@@ -2602,6 +2602,71 @@ void QuitGameStep(bool host, uint64_t t) {
     UE_LOGI("[QUIT] host: QuitGame returned (ok=%d)", ok ? 1 : 0);
 }
 
+// VOTVCOOP_ENTITY_PROBE=chipcue: a woodchipper's chipping on every peer. HOST: 40 s the woodchipper nearest it, or one
+// spawned 2 m before it; 110 s its chippingSnd(true), as its intake runs it when it eats; 130 s chippingSnd(false). Every
+// peer, each 2 s from 60 s to 150 s (`[CHIP]`): that chipper's chip loop sound active, and its power2.
+bool ChipCueMode() {
+    static const bool v = coop::config::ReadEnv("VOTVCOOP_ENTITY_PROBE") == "chipcue";
+    return v;
+}
+
+void ChipCueStep(bool host, uint64_t t) {
+    namespace E = ue_wrap::engine;
+    void* const me = coop::players::Registry::Get().Local();
+    if (!me) return;
+    ue_wrap::FVector mine{};
+    E::TryGetActorLocation(me, mine);
+    auto nearest = [&]() -> void* {
+        void* best = nullptr;
+        float bestD = 1e30f;
+        for (void* o : R::FindObjectsByClass(L"woodchipper_C")) {
+            ue_wrap::FVector at{};
+            if (!o || !R::IsLive(o) || R::NameStartsWith(R::NameOf(o), L"Default__") || !E::TryGetActorLocation(o, at)) continue;
+            const float d = (at.X - mine.X) * (at.X - mine.X) + (at.Y - mine.Y) * (at.Y - mine.Y);
+            if (d < bestD) { bestD = d; best = o; }
+        }
+        return best;
+    };
+    static int s_step = 0;
+    if (host && s_step == 0 && t >= 40000u) {
+        s_step = 1;
+        if (!nearest()) {
+            void* const cls = CR::ResolveClass(L"woodchipper_C", CR::AnyFamily(), CR::Load::Immediate).cls;
+            const ue_wrap::FRotator rot = E::GetCameraRotation();
+            const float yaw = rot.Yaw * 3.14159265f / 180.f;
+            void* const c = cls ? E::SpawnActor(cls, {mine.X + 200.f * std::cos(yaw), mine.Y + 200.f * std::sin(yaw), mine.Z}) : nullptr;
+            UE_LOGI("[CHIP] host: a woodchipper spawned %p", c);
+        }
+    }
+    auto chipping = [&](bool on) {
+        void* const c = nearest();
+        ue_wrap::ParamFrame f(c ? R::FindDispatchFunctionCached(R::ClassOf(c), L"chippingSnd") : nullptr);
+        return f.valid() && f.Set<bool>(L"active", on) && ue_wrap::Call(c, f);
+    };
+    if (host && s_step == 1 && t >= 110000u) {
+        s_step = 2;
+        UE_LOGI("[CHIP] host: chippingSnd(true)=%d", chipping(true) ? 1 : 0);
+    }
+    if (host && s_step == 2 && t >= 130000u) {
+        s_step = 3;
+        UE_LOGI("[CHIP] host: chippingSnd(false)=%d", chipping(false) ? 1 : 0);
+    }
+    static uint64_t s_next = 0;
+    if (t < 60000u || t > 150000u || t < s_next) return;
+    s_next = t + 2000u;
+    void* const c = nearest();
+    if (!c) return;
+    const int32_t lo = R::FindPropertyOffset(R::ClassOf(c), L"woodchipper_chiploop");
+    void* const loop = lo >= 0 ? *reinterpret_cast<void**>(static_cast<char*>(c) + lo) : nullptr;
+    ue_wrap::ParamFrame act(loop ? R::FindDispatchFunctionCached(R::ClassOf(loop), L"IsActive") : nullptr);
+    const bool active = act.valid() && ue_wrap::Call(loop, act) && act.Get<bool>(L"ReturnValue");
+    const int32_t po = R::FindPropertyOffset(R::ClassOf(c), L"power2");
+    const float power2 = po >= 0 ? *reinterpret_cast<const float*>(static_cast<const char*>(c) + po) : -1.f;
+    UE_LOGI("[CHIP] %s t=%llu: chip loop active=%d power2=%.2f", host ? "host" : "client",
+            static_cast<unsigned long long>(t / 1000u), active ? 1 : 0, power2);
+    if (host && t >= 145000u) UE_LOGI("[ENTITY] done");
+}
+
 // VOTVCOOP_ENTITY_PROBE=catalog: HOST, at 20 s, the game's store table (list_store) and prop table (list_props), a row a
 // line (`[CATALOG]`, the table, the row, then each column's name and value), every column read through the engine's own
 // column getter.
@@ -3132,6 +3197,10 @@ void Tick(coop::net::Session* session) {
     }
     if (QuitGameMode()) {
         QuitGameStep(host, t);
+        return;
+    }
+    if (ChipCueMode()) {
+        ChipCueStep(host, t);
         return;
     }
     if (Catalog()) {
