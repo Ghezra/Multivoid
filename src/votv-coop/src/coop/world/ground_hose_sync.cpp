@@ -48,6 +48,7 @@ constexpr float kTakeReachCm = 800.f;     // a removal's sender from the nearest
 constexpr size_t kMaxClientHoses = 64;    // hoses the host lays for clients, all told
 constexpr auto kStateLife = std::chrono::seconds(10);   // a state whose faucet is not here yet waits this long
 constexpr auto kEchoLife = std::chrono::seconds(5);     // a client's route the host has not answered by then was refused
+constexpr auto kFaucetWait = std::chrono::seconds(5);   // a route whose faucet the build lane has not made here yet
 constexpr auto kSweepEvery = std::chrono::seconds(1);
 constexpr auto kAssemblyTtl = std::chrono::seconds(20);
 
@@ -70,6 +71,7 @@ struct Intent {
     uint8_t op = 0;
     std::wstring key;
     SaveRecord rec;
+    Clock::time_point at{};
 };
 std::vector<Intent> g_intents;
 size_t g_clientLaid = 0;
@@ -176,48 +178,55 @@ void Ends(const SaveRecord& r, void*& faucet, void*& sprinkler) {
 
 // ---- HOST ----------------------------------------------------------------------------------------------------------
 
-void HostRoute(coop::net::Session& s, const Intent& in) {
+// False to try again on a later poll: a faucet the client built crosses on the build lane, maybe after its hose.
+bool HostRoute(coop::net::Session& s, const Intent& in, Clock::time_point now) {
     void* body = Body(in.slot);
     ue_wrap::FVector by{};
-    if (!s.IsSlotWorldReady(in.slot) || !body || !E::TryGetActorLocation(body, by)) return;
+    if (!s.IsSlotWorldReady(in.slot) || !body || !E::TryGetActorLocation(body, by)) return true;
     const auto& pts = in.rec.vectors[0];
     if (DistSq(by, pts.back()) > kRouteReachCm * kRouteReachCm) {
         ++g_refused;
         UE_LOGW("ground_hose: slot %d's hose '%ls' ends out of its reach -- refused", in.slot, in.key.c_str());
-        return;
+        return true;
     }
     void* faucet = nullptr;
     void* sprinkler = nullptr;
     Ends(in.rec, faucet, sprinkler);
-    if (!faucet) {
+    std::wstring faucetKey, sprinklerKey;
+    H::RecordKeys(in.rec, faucetKey, sprinklerKey);
+    // A hose the host has, cut from its faucet: the faucet's own take-up drops the hose's first point and unties it.
+    const bool cut = !ValidKey(faucetKey) && HoseByKey(in.key);
+    if (!faucet && !cut) {
+        if (now - in.at < kFaucetWait) return false;
         ++g_refused;
         UE_LOGW("ground_hose: slot %d's hose '%ls' names no faucet of this world -- refused", in.slot, in.key.c_str());
-        return;
+        return true;
     }
-    if (H::FindFaucet(in.key)) return;   // a key that is a faucet's is no hose's
+    if (H::FindFaucet(in.key)) return true;   // a key that is a faucet's is no hose's
     void* hose = HoseByKey(in.key);
-    if (hose && H::IsLaying(hose)) return;   // the host's own player is laying it again: that edit stands
+    if (hose && H::IsLaying(hose)) return true;   // the host's own player is laying it again: that edit stands
     const bool made = !hose;
     if (made) {
         if (g_clientLaid >= kMaxClientHoses) {
             ++g_refused;
             UE_LOGW("ground_hose: %zu hoses laid for clients -- slot %d's refused", g_clientLaid, in.slot);
-            return;
+            return true;
         }
         hose = H::Spawn({pts.front()[0], pts.front()[1], pts.front()[2]});
-        if (!hose) return;
+        if (!hose) return true;
     }
     // LookupOnly: a client named these classes, so they cost an index lookup and never a load.
     if (!H::Apply(hose, in.rec, faucet, sprinkler, ue_wrap::save_record::ClassLoad::LookupOnly)) {
         if (made) E::DestroyActor(hose);
         UE_LOGW("ground_hose: slot %d's hose '%ls' would not load", in.slot, in.key.c_str());
-        return;
+        return true;
     }
     if (made) ++g_clientLaid;
     ++g_routes;
     g_rows[in.key].pending = true;
     UE_LOGI("ground_hose: slot %d %s '%ls' (%zu points, sprinkler %s) on the host", in.slot, made ? "laid" : "re-laid",
             in.key.c_str(), pts.size(), sprinkler ? "tied" : "none");
+    return true;
 }
 
 void HostTake(coop::net::Session& s, const Intent& in) {
@@ -242,12 +251,12 @@ void HostTake(coop::net::Session& s, const Intent& in) {
     UE_LOGI("ground_hose: slot %d took up '%ls'", in.slot, in.key.c_str());
 }
 
-void HostPoll(coop::net::Session& s) {
+void HostPoll(coop::net::Session& s, Clock::time_point now) {
     std::vector<Intent> intents;
     intents.swap(g_intents);
-    for (const Intent& in : intents) {
-        if (in.op == kOpState) HostRoute(s, in);
-        else HostTake(s, in);
+    for (Intent& in : intents) {
+        if (in.op != kOpState) HostTake(s, in);
+        else if (!HostRoute(s, in, now)) g_intents.push_back(std::move(in));
     }
     std::vector<void*> hoses;
     H::ListHoses(hoses);
@@ -415,8 +424,13 @@ void Tick() {
         g_world = world;
         Reset();
     }
-    if (!H::HoseClass()) return;   // nothing has loaded a hose yet
-    if (s->role() == coop::net::Role::Host) HostPoll(*s);
+    // Nothing here has loaded a hose yet (no coil was ever held here): a hose another peer laid loads the class.
+    if (!H::HoseClass()) {
+        const bool owed = s->role() == coop::net::Role::Host ? !g_intents.empty() : !g_inbox.empty();
+        if (!owed || !H::LoadHoseClass()) return;
+        UE_LOGI("ground_hose: the hose class loaded here for a hose another peer laid");
+    }
+    if (s->role() == coop::net::Role::Host) HostPoll(*s, now);
     else if (s->role() == coop::net::Role::Client) ClientPoll(*s, now);
 }
 
@@ -451,6 +465,7 @@ void OnIntentChunk(const coop::net::BlobChunkPayload& p, int senderSlot) {
     }
     if (g_intents.size() >= 32) return;
     in.slot = senderSlot;
+    in.at = Clock::now();
     g_intents.push_back(std::move(in));
 }
 

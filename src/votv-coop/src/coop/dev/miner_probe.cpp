@@ -7,7 +7,9 @@
 // as a use with the item in hand reaches the body. BOTH, every 2 s: every rig's key, upgrades, points and power (`[MINER] rig`),
 // so the two peers' lines can be compared. VOTVCOOP_MINER_RUN=1 (Trello "Coolers disappear from Frames"): the host powers
 // its built rig (`powered` set, the rig's own `plugged`) and the client adds two coolers at 60 s instead of the slot; every
-// peer logs the rig, its heat with it, every 10 s to 6 min.
+// peer logs the rig, its heat with it, every 10 s to 6 min. VOTVCOOP_MINER_HEAT=1 with it (VOTV-MP/Multivoid issue 252): the
+// host fills its rig's points to the cap from 80 s, every 10 s, and no client claims, so every mining tick past the cap
+// heats it, to its fire past 100.
 
 #include "coop/dev/miner_probe.h"
 
@@ -74,6 +76,11 @@ void Rigs(std::vector<void*>& out) {
 int32_t IntField(void* obj, const wchar_t* name) {
     const int32_t off = R::FindPropertyOffset(R::ClassOf(obj), name);
     return off >= 0 ? *reinterpret_cast<const int32_t*>(static_cast<const char*>(obj) + off) : -999;
+}
+
+void* PtrField(void* obj, const wchar_t* name) {
+    const int32_t off = R::FindPropertyOffset(R::ClassOf(obj), name);
+    return off >= 0 ? *reinterpret_cast<void* const*>(static_cast<const char*>(obj) + off) : nullptr;
 }
 
 int BoolField(void* obj, const wchar_t* name) {
@@ -167,14 +174,19 @@ void Report() {
     for (void* r : rigs) {
         ue_wrap::FVector p{};
         E::TryGetActorLocation(r, p);
-        UE_LOGI("[MINER] rig key=%ls gpu=%d slots=%d fans=%d points=%d powered=%d heat=%.1f at=(%.0f,%.0f,%.0f)",
+        UE_LOGI("[MINER] rig key=%ls gpu=%d slots=%d fans=%d points=%d powered=%d heat=%.1f max=%d fire=%d at=(%.0f,%.0f,%.0f)",
                 KeyOf(r).c_str(), IntField(r, L"upg_gpu"), IntField(r, L"upg_slots"), IntField(r, L"upg_fans"),
-                IntField(r, L"accumulatedPoints"), BoolField(r, L"powered"), FloatField(r, L"overheat"), p.X, p.Y, p.Z);
+                IntField(r, L"accumulatedPoints"), BoolField(r, L"powered"), FloatField(r, L"overheat"), IntField(r, L"maxPoints"), (PtrField(r, L"flameBase") ? 1 : 0), p.X, p.Y, p.Z);
     }
 }
 
 uint64_t g_startAt = 0, g_reportAt = 0;
 bool g_done = false, g_clientAdd = false, g_hostBuilt = false;
+
+bool Heat() {
+    static const bool on = coop::config::ReadEnv("VOTVCOOP_MINER_HEAT") == "1";
+    return on;
+}
 
 }  // namespace
 
@@ -191,7 +203,7 @@ void Tick(coop::net::Session* session) {
         if (host) {
             void* rig = Spawn();
             UE_LOGI("[MINER] host: spawned a rig key=%ls", rig ? KeyOf(rig).c_str() : L"-");
-        } else {
+        } else if (!(Run() && Heat())) {
             void* rig = Nearest();
             UE_LOGI("[MINER] client: claimed key=%ls (ran=%d)", rig ? KeyOf(rig).c_str() : L"-", rig && Claim(rig) ? 1 : 0);
         }
@@ -216,6 +228,15 @@ void Tick(coop::net::Session* session) {
             UE_LOGI("[MINER] client: added a slot key=%ls (ran=%d)", rig ? KeyOf(rig).c_str() : L"-",
                     rig && UseItem(rig, L"scrap_metal") ? 1 : 0);
         }
+    }
+    static uint64_t s_fillAt = 80000u;
+    if (host && Run() && Heat() && t >= s_fillAt && t < 330000u) {
+        s_fillAt = t + 10000u;
+        void* rig = Nearest();
+        const int32_t po = rig ? R::FindPropertyOffset(R::ClassOf(rig), L"accumulatedPoints") : -1;
+        const int32_t cap = rig ? IntField(rig, L"maxPoints") : -1;
+        if (po >= 0 && cap > 0) *reinterpret_cast<int32_t*>(static_cast<char*>(rig) + po) = cap;
+        UE_LOGI("[MINER] host: filled the rig's points to its cap %d", cap);
     }
     if (t < 20000 || Now() < g_reportAt || (Run() && t > 360000u)) return;
     g_reportAt = Now() + (Run() && t > 70000u ? 10000 : 2000);

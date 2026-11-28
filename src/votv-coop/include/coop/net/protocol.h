@@ -34,7 +34,7 @@ inline constexpr uint32_t kMagic = 0x564D5450u;
 // This file is past the 1500-line hard cap and stays there: it is the single-feature exception the
 // rule names. One wire format, whose enum, payload structs and static_asserts are read together;
 // splitting it would put a kind's number in one file and its bytes in another.
-inline constexpr uint16_t kProtocolVersion = 366;
+inline constexpr uint16_t kProtocolVersion = 369;
 
 // The build line. Ghezra/Multivoid's builds are their own line, shown "bg283" where upstream's are "b283": its numbers
 // are minted apart from upstream's, so the same number names two different wires. A line build sets kLineBit, and
@@ -1733,7 +1733,7 @@ enum class ReliableKind : uint16_t {
     // CLIENT->HOST a board's picture after a stroke, HOST->ALL the world's picture (coop/world/whiteboard_sync),
     // chunked (BlobChunkPayload): [u64 board key][u32 picture length][base64 text]. Never relayed past the host; not
     // pre-world.
-    BoardImage = 351,
+    BoardImage = 354,
 
     // CLIENT->HOST: water a client's bucket took on its own -- the game's own fill while the bucket is carried,
     // where the host's rows pin the copy and the client's change would otherwise be overwritten within a tick
@@ -1767,6 +1767,15 @@ enum class ReliableKind : uint16_t {
     // HOST->ALL: the camera a TV shows, or none, the setting client's skipped; to a joiner, every TV set. Never relayed;
     // not pre-world. TvCameraPayload.
     TvCameraState = 350,
+    // CLIENT->HOST: a photo this client's player took, its camera's place and flash (coop/props/photo_flash_sync); the
+    // host shows it and sends it on as EventCue 139 or 140. Never relayed; not pre-world. PhotoFlashAskPayload.
+    PhotoFlashAsk = 351,
+    // CLIENT->HOST: a soap bar this client's player used on its sponge, one taken on its copy (coop/props/soap_sync).
+    // Never relayed; not pre-world. SoapCountPayload, the count its copy has left.
+    SoapUseAsk = 352,
+    // HOST->ALL: a soap bar's count after a use, the host's or a client's it judged, or the host's count back to a refused
+    // asker. Never relayed; not pre-world; a joiner reads it in the bar's record. SoapCountPayload.
+    SoapCount = 353,
 
     // Client to host: this client's work on an ATV's wheels or spare (atv_part's op): a wheel unbolted, a held wheel
     // fitted or stowed as the spare, the spare taken. The client's own body is cancelled; the host judges the sender
@@ -2790,6 +2799,7 @@ static_assert(sizeof(TapeAskPayload) == 8, "TapeAskPayload must be 8 bytes");
 inline constexpr uint8_t kTapeMended  = 1;  // the host's prop is at full again; one use taken
 inline constexpr uint8_t kTapeFine    = 2;  // the host's prop was at full; no use taken
 inline constexpr uint8_t kTapeRefused = 3;  // no tape, no prop or not in reach
+inline constexpr uint8_t kTapeUses    = 4;  // to every other client: the tape's uses after a repair (`prop` 0)
 struct TapeStatePayload {
     uint32_t tape;
     uint32_t prop;
@@ -2870,6 +2880,21 @@ struct TvCameraPayload {
     WireKey camKey;
 };
 static_assert(sizeof(TvCameraPayload) == 36, "TvCameraPayload must be 36 bytes");
+
+// A photo a client's player took (PhotoFlashAsk): the camera's place, and whether its flash fired.
+struct PhotoFlashAskPayload {
+    float loc[3];
+    uint8_t flash;   // 1 the flash fired
+    uint8_t pad[3];  // zero
+};
+static_assert(sizeof(PhotoFlashAskPayload) == 16, "PhotoFlashAskPayload must be 16 bytes");
+
+// A soap bar's count (SoapUseAsk, SoapCount): the bar by host element id, and its soapamount.
+struct SoapCountPayload {
+    uint32_t eid;
+    int32_t amount;
+};
+static_assert(sizeof(SoapCountPayload) == 8, "SoapCountPayload must be 8 bytes");
 
 // A cremator's fuel and valve (CrematorFuel), named by the cremator lane's key.
 struct CrematorFuelPayload {
@@ -3057,22 +3082,22 @@ struct CarChargerIntentPayload {
 };
 static_assert(sizeof(CarChargerIntentPayload) == 16, "CarChargerIntentPayload must be 16 bytes");
 
-// AgravState. `lifted` 1: these bodies were seen rising on the host (lift them at `vz`); 0: their gravity came back on
-// (drop them; `vz` is zero).
+// AgravState. `lifted` 1: these bodies were seen rising on the host (lift them at `vz`, spinning at `w`); 0: their
+// gravity came back on (drop them; `vz` and `w` are zero).
 struct AgravRow {
     uint32_t eid;     // 4 -- host element id
     int16_t  vz;      // 2 -- the host body's rise, in tenths of a cm/s
-    uint16_t _pad;    // 2 -- zero
+    int16_t  w[3];    // 6 -- the host body's spin, in tenths of a degree a second
 };
-static_assert(sizeof(AgravRow) == 8, "AgravRow must be 8 bytes");
-inline constexpr int kAgravRowsMax = 28;   // 228 bytes in all, the reliable payload's most
+static_assert(sizeof(AgravRow) == 12, "AgravRow must be 12 bytes");
+inline constexpr int kAgravRowsMax = 18;   // 220 bytes in all, within the reliable payload's 228
 struct AgravStatePayload {
     uint8_t  lifted;                // 1 -- 1 lifted, 0 dropped
     uint8_t  _pad;                  // 1 -- zero
     uint16_t count;                 // 2 -- 1..kAgravRowsMax
-    AgravRow row[kAgravRowsMax];    // 224 -- only the first `count` are read
+    AgravRow row[kAgravRowsMax];    // 216 -- only the first `count` are read
 };
-static_assert(sizeof(AgravStatePayload) == 228, "AgravStatePayload must be 228 bytes");
+static_assert(sizeof(AgravStatePayload) == 220, "AgravStatePayload must be 220 bytes");
 static_assert(sizeof(AgravStatePayload) <= 256 - 20 - 8,
               "AgravStatePayload must fit in one reliable datagram (kMaxReliablePayload)");
 

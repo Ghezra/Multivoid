@@ -140,7 +140,12 @@ a second) and to a joiner at its ready edge (`MinerState` op 0); a client writes
 sells the rig, so it travels through a hand and the record lane carries its counts at a drop: the host takes a client's
 record for a rig only when the sender's own drop awaits it and every number is in range (the points at 512 at most),
 and sends its own state back to the sender otherwise (`coop/props/miner_sync`) `[?]` until the rig proof. A client's own fire on its copy is cancelled, and fire
-itself stays on every peer separately.
+itself stays on every peer separately. A rig's heat is the host's on every copy (VOTV-MP/Multivoid issue 252, a heat each
+peer ran apart, on a build before this lane): nothing in the game but the rig's own tick and fire raises it, a client's
+copy runs neither, and its heat is the host's state `[V]` (`coop/dev/miner_probe`, `VOTVCOOP_MINER_RUN=1` and
+`VOTVCOOP_MINER_HEAT=1`, three peers: the host's powered rig held at its points cap for four minutes, both clients' heat
+the host's within a reading, a joiner's too; two GPUs past the cap did not outrun the cooling, so an overheat itself is
+not run).
 
 ### The floppy slot
 

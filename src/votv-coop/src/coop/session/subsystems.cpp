@@ -173,6 +173,7 @@
 #include "coop/creatures/firetank_sync.h"  // the Firetank's flame on every machine
 #include "coop/creatures/gray_sync.h"      // the Grays' touch and ATV lockout on every machine
 #include "coop/world/sirenpost_sync.h"     // the siren post in one place for every player
+#include "coop/world/skele_chair_sync.h"   // the skeleton in the centre chair for every player
 #include "coop/world/wanderer_sync.h"     // the ghost log, booth, sheet ghost and William in one place
 #include "coop/world/anomaly_ask.h"       // a client asks the host to run an Anomalous act
 #include "coop/world/hexpillar_sync.h"    // the basalt pillars are the host's
@@ -199,6 +200,10 @@
 #include "coop/interactables/door_dent_sync.h"
 #include "coop/interactables/camera_aim_sync.h"
 #include "coop/interactables/camera_screen_sync.h"
+#include "coop/props/coast_grab.h"
+#include "coop/interactables/woodchipper_chip_sync.h"
+#include "coop/props/photo_flash_sync.h"
+#include "coop/props/soap_sync.h"
 #include "coop/interactables/window_sync.h"
 #include "coop/session/join_progress.h"
 #include "coop/session/world_load_episode.h"
@@ -378,6 +383,7 @@ void Install(coop::net::Session& session) {
     coop::firetank_sync::Install(&session);  // the Firetank's flame on every machine
     coop::gray_sync::Install(&session);      // the Grays' touch and ATV lockout on every machine
     coop::sirenpost_sync::Install(&session); // the siren post in one place for every player
+    coop::skele_chair_sync::Install(&session);  // the skeleton in the centre chair for every player
     coop::wanderer_sync::Install(&session);  // the Anomalous wanderers in one place for every player
     coop::anomaly_ask::Install(&session);    // a client asks the host to run an Anomalous act
     coop::hexpillar_sync::Install(&session); // the basalt pillars are the host's
@@ -445,6 +451,9 @@ void Install(coop::net::Session& session) {
     coop::camera_watch_sync::Install(&session);  // a camera's green light: any player watches it
     coop::door_dent_sync::Install(&session);  // a hit door's leaves stand where the host's do
     coop::camera_aim_sync::Install(&session);  // a camera points where its turner pointed it
+    coop::photo_flash_sync::Install(&session);  // a camera's shutter and flash on every peer
+    coop::soap_sync::Install(&session);  // a soap bar's uses are the host's
+    coop::woodchipper_chip_sync::Install(&session);  // a woodchipper's chipping on every peer
     coop::camera_screen_sync::Install(&session);  // a camera's name and a TV's camera are the host's
     coop::grime_sync::Install(&session);  // surface grime (walls/ceiling/floor dirt decals)
     coop::trash_pile_sync::Install(&session);  // trash pile collect counters
@@ -715,6 +724,7 @@ DisconnectStats DisconnectAll() {
     coop::firetank_sync::OnDisconnect();
     coop::gray_sync::OnDisconnect();
     coop::sirenpost_sync::OnDisconnect();
+    coop::skele_chair_sync::OnDisconnect();
     coop::wanderer_sync::OnDisconnect();
     coop::anomaly_ask::OnDisconnect();
     coop::hexpillar_sync::OnDisconnect();
@@ -764,6 +774,10 @@ DisconnectStats DisconnectAll() {
     coop::door_dent_sync::OnDisconnect();
     coop::camera_aim_sync::OnDisconnect();
     coop::camera_screen_sync::OnDisconnect();
+    coop::coast_grab::OnDisconnect();
+    coop::woodchipper_chip_sync::OnDisconnect();
+    coop::photo_flash_sync::OnDisconnect();
+    coop::soap_sync::OnDisconnect();
     coop::broom_stroke::OnDisconnect();  // with no session the game's broom sweeps as written
     coop::verb_lanes::OnDisconnect();  // and each verb lane's counters and summary line (a sender's queue goes with its slot)
     coop::kerfus_lanes::OnDisconnect();  // and the Kerfus lanes' records and waiting states
@@ -822,7 +836,7 @@ void TickGameplay(coop::net::Session& session, bool isConnected, bool isHost,
     { PP::Scope _s{PP::Bucket::Interactable}; ue_wrap::ScopedWalkTimer _w{"sync:atv"}; coop::atv_sync::Tick(); }  // ATV: the host judges its own seat and grab, a client asks the host; the syncer streams its pose (host+client)
     { PP::Scope _s{PP::Bucket::Interactable}; ue_wrap::ScopedWalkTimer _w{"sync:drone"}; coop::drone_sync::Tick(); }  // delivery drone: host streams transform / client suppresses tick + mirrors
     { PP::Scope _s{PP::Bucket::Interactable}; ue_wrap::ScopedWalkTimer _w{"sync:turbine"}; coop::turbine_sync::Tick(); }  // wind turbines: host ~1 Hz driver-float poll / client deferred-apply retry
-    { PP::Scope _s{PP::Bucket::Interactable}; ue_wrap::ScopedWalkTimer _w{"sync:woodchipper"}; coop::woodchipper_sync::Tick(); coop::generator_sync::Tick(); coop::flood_sync::Tick(); coop::kerfur_dress_sync::Tick(); coop::chip_scrap_sync::Tick(); coop::prop_switch_sync::Tick(); coop::butter_churn_sync::Tick(); coop::rdrone_sync::Tick(); coop::photo_sync::Tick(); coop::tape_sync::Tick(); coop::bucket_pour::Tick(); coop::gasoline_sync::Tick(); coop::custom_picture_sync::Tick(); coop::kerfur_camera::Tick(session); coop::arir_ship_sync::Tick(); coop::shrimp_eater_authority::Tick(); coop::arir_rep_sync::Tick(); coop::arir_tower_ship_sync::Tick(); coop::obelisk_sync::Tick(); coop::scout_target::Tick(); coop::soltomia_sync::Tick(); coop::flyover_sync::Tick(); coop::hole_sync::Tick(); coop::firetank_sync::Tick(); coop::gray_sync::Tick(); coop::sirenpost_sync::Tick(); coop::wanderer_sync::Tick(); coop::hexpillar_sync::Tick(); coop::fridge_knock_sync::Tick(); coop::nisse_sync::Tick(); coop::wolfgang_sync::Tick(); coop::birch_sync::Tick(); coop::event_box_authority::Tick(); coop::cave_rock_sync::Tick(); coop::chair_seat::Tick(); }  // woodchippers: the host's intents and its changed chippers, the burn read once a second / the client's held states
+    { PP::Scope _s{PP::Bucket::Interactable}; ue_wrap::ScopedWalkTimer _w{"sync:woodchipper"}; coop::woodchipper_sync::Tick(); coop::generator_sync::Tick(); coop::flood_sync::Tick(); coop::kerfur_dress_sync::Tick(); coop::chip_scrap_sync::Tick(); coop::prop_switch_sync::Tick(); coop::butter_churn_sync::Tick(); coop::rdrone_sync::Tick(); coop::photo_sync::Tick(); coop::tape_sync::Tick(); coop::bucket_pour::Tick(); coop::gasoline_sync::Tick(); coop::custom_picture_sync::Tick(); coop::kerfur_camera::Tick(session); coop::arir_ship_sync::Tick(); coop::shrimp_eater_authority::Tick(); coop::arir_rep_sync::Tick(); coop::arir_tower_ship_sync::Tick(); coop::obelisk_sync::Tick(); coop::scout_target::Tick(); coop::soltomia_sync::Tick(); coop::flyover_sync::Tick(); coop::hole_sync::Tick(); coop::firetank_sync::Tick(); coop::gray_sync::Tick(); coop::sirenpost_sync::Tick(); coop::skele_chair_sync::Tick(); coop::wanderer_sync::Tick(); coop::hexpillar_sync::Tick(); coop::fridge_knock_sync::Tick(); coop::nisse_sync::Tick(); coop::wolfgang_sync::Tick(); coop::birch_sync::Tick(); coop::event_box_authority::Tick(); coop::cave_rock_sync::Tick(); coop::chair_seat::Tick(); }  // woodchippers: the host's intents and its changed chippers, the burn read once a second / the client's held states
     { PP::Scope _s{PP::Bucket::Interactable}; ue_wrap::ScopedWalkTimer _w{"sync:glowstick"}; coop::glowstick_sync::Tick(); }  // a glowstick's stick: the sticks a player ended published, the waits for a struck prop retried
     { PP::Scope _s{PP::Bucket::Interactable}; ue_wrap::ScopedWalkTimer _w{"sync:atv_host"}; coop::atv_host_sync::Tick(); }  // the ATVs' fuel, health and modules
     { PP::Scope _s{PP::Bucket::Interactable}; ue_wrap::ScopedWalkTimer _w{"sync:alarm"}; coop::alarm_sync::Tick(); }  // base radar alarm: 1 Hz active-bit poll BOTH roles (host broadcasts transitions; client forwards local ones)
@@ -898,7 +912,7 @@ void TickGameplay(coop::net::Session& session, bool isConnected, bool isHost,
     // later, where a dispatch is safe.
     { PP::Scope _s{PP::Bucket::Interactable}; ue_wrap::ScopedWalkTimer _w{"sync:coingun"}; coop::coingun_sync::Tick(); }
     { PP::Scope _s{PP::Bucket::Interactable}; ue_wrap::ScopedWalkTimer _w{"sync:window"}; coop::window_sync::Tick(); }  // base-window clean: deferred-apply retry (wipes go at the verb)
-    { PP::Scope _s{PP::Bucket::Interactable}; ue_wrap::ScopedWalkTimer _w{"sync:window_stroke"}; coop::window_stroke_sync::Tick(); coop::window_dirt_sync::Tick(); coop::camera_watch_sync::Tick(); coop::door_dent_sync::Tick(); coop::camera_aim_sync::Tick(); coop::camera_screen_sync::Tick(); }  // bay-window dabs: send observed, replay received
+    { PP::Scope _s{PP::Bucket::Interactable}; ue_wrap::ScopedWalkTimer _w{"sync:window_stroke"}; coop::window_stroke_sync::Tick(); coop::window_dirt_sync::Tick(); coop::camera_watch_sync::Tick(); coop::door_dent_sync::Tick(); coop::camera_aim_sync::Tick(); coop::camera_screen_sync::Tick(); coop::coast_grab::Tick(); coop::woodchipper_chip_sync::Tick(); coop::photo_flash_sync::Tick(); coop::soap_sync::Tick(); }  // bay-window dabs: send observed, replay received
     { PP::Scope _s{PP::Bucket::Interactable}; ue_wrap::ScopedWalkTimer _w{"sync:grime"}; coop::grime_sync::Tick(); }  // surface grime: the lowering verbs' watches + the end-of-play subscription, until they take
     { PP::Scope _s{PP::Bucket::Interactable}; ue_wrap::ScopedWalkTimer _w{"sync:movement_ledger"}; coop::movement_ledger::Tick(session); }  // HOST: throttled per-slot summary + the wire-vs-actor divergence sample (an ENGINE read, hence game thread)
     { PP::Scope _s{PP::Bucket::Interactable}; ue_wrap::ScopedWalkTimer _w{"sync:npc_host"}; coop::npc_sync::TickPoseStream(); }  // HOST: read NPCs -> publish EntityPose batch (host-only, no-op on client)

@@ -9,8 +9,8 @@
 # Order follows the principle-7 split -- bootstrap and loader, then src/ue_wrap/ (engine
 # wrapper), then src/coop/ (gameplay and network), then src/ui/ and src/harness/, with the
 # resource scripts last. The developer drills and probes of src/coop/dev/ are a list of their
-# own (sources_dev.cmake), as are the cheat tools (sources_cheats.cmake) and the props lanes
-# (sources_props.cmake), appended at the end.
+# own (sources_dev.cmake), as are the cheat tools (sources_cheats.cmake), the props lanes
+# (sources_props.cmake) and the event actors' lanes (sources_events.cmake), appended at the end.
 # The src/ue_wrap/ lines are two lists in sources_ue_wrap.cmake, expanded in place.
 
 include(${CMAKE_CURRENT_LIST_DIR}/sources_ue_wrap.cmake)
@@ -350,6 +350,7 @@ set(VOTVCOOP_SOURCES
     src/coop/interactables/door_dent_sync.cpp
     src/coop/interactables/camera_aim_sync.cpp
     src/coop/interactables/camera_screen_sync.cpp
+    src/coop/interactables/woodchipper_chip_sync.cpp
     src/coop/interactables/door_state_verbs.cpp
     src/coop/interactables/lightgroup_verbs.cpp
     src/coop/interactables/verb_lanes.cpp
@@ -682,32 +683,13 @@ set(VOTVCOOP_SOURCES
     src/coop/props/prop_fire_sync.cpp
     src/coop/props/shrimp_eater_authority.cpp
     src/coop/voice/camcorder_voice.cpp
-    src/coop/world/arir_rep_sync.cpp
-    src/coop/world/arir_ship_sync.cpp
-    src/coop/world/arir_tower_ship_sync.cpp
     src/coop/world/build_sync.cpp
     src/coop/world/cave_rock_sync.cpp
     src/coop/world/cover_sync.cpp
-    src/coop/world/event_box_authority.cpp
     src/coop/world/flood_sync.cpp
     src/coop/world/ground_hose_sync.cpp
-    src/coop/world/host_event_presence.cpp
     src/coop/world/media_device_sync.cpp
-    src/coop/world/obelisk_sync.cpp
-    src/coop/world/soltomia_sync.cpp
-    src/coop/world/flyover_sync.cpp
-    src/coop/world/hole_sync.cpp
     src/coop/world/whiteboard_sync.cpp
-    src/coop/creatures/firetank_sync.cpp
-    src/coop/creatures/gray_sync.cpp
-    src/coop/world/sirenpost_sync.cpp
-    src/coop/world/wanderer_sync.cpp
-    src/coop/world/anomaly_ask.cpp
-    src/coop/world/hexpillar_sync.cpp
-    src/coop/world/fridge_knock_sync.cpp
-    src/coop/creatures/nisse_sync.cpp
-    src/coop/creatures/wolfgang_sync.cpp
-    src/coop/creatures/birch_sync.cpp
     src/coop/world/sound_relay.cpp
     src/ue_wrap/devices/kitchen.cpp
     src/ue_wrap/world/media_device.cpp
@@ -720,6 +702,8 @@ include(${CMAKE_CURRENT_LIST_DIR}/sources_cheats.cmake)
 list(APPEND VOTVCOOP_SOURCES ${VOTVCOOP_CHEATS_SOURCES})
 include(${CMAKE_CURRENT_LIST_DIR}/sources_props.cmake)
 list(APPEND VOTVCOOP_SOURCES ${VOTVCOOP_PROPS_SOURCES})
+include(${CMAKE_CURRENT_LIST_DIR}/sources_events.cmake)
+list(APPEND VOTVCOOP_SOURCES ${VOTVCOOP_EVENTS_SOURCES})
 
 # The net library's translation units (coop-net, CMakeLists.txt): the session and what its closure
 # stands on, which reaches no engine object -- the game-side calls of the session are NetHooks the

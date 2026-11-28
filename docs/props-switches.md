@@ -66,7 +66,10 @@ alarm again reached slot 1 and a slot that joined after.
 
 ## Known limits
 
-The press's own sound plays on the presser's machine alone. The salt lamp's action is a lick, not a light; the UV light,
+The press's own click plays on the presser's machine; on every other peer the lane plays it at the prop when it applies the
+switch (the floor lamp, the wall lights and the spotlight; the beacon's `open` plays its own, and the desk lamp and the hot
+plate have none), but not for the switches a joiner's snapshot sets. `[V]` (`lamps`, build 367: slot 1's presses clicked on
+the host, and the host's on slot 1). The salt lamp's action is a lick, not a light; the UV light,
 the neon sign and the motion light have no switch of their own and follow their cord.
 
 ## Code map

@@ -93,6 +93,20 @@ the box and the surface are widened by 40 cm, as the host's copy of a carried bu
 where the puppet's hand is. A fill is written, repainted (`upd`, which a copy in a client's hand does not tick) and sent as a
 row; a refusal sends the host's row to the sender, which puts its copy back.
 
+## A soap bar's uses
+
+A soap bar (`prop_food_soap_C`) used on a held dry sponge takes one of its `soapamount`, which its record keeps, and soaps
+the sponge; at none it goes. A client's use took one from its own copy alone, so the host's bar and the other copies kept
+the full count. Now (`coop/props/soap_sync`) a client's use that took one asks the host (`SoapUseAsk`, the bar's element
+id); the host judges it (a sponge in the sender's hand, its body within 6 m of the bar, four a second), takes one from its
+own bar while more than one is left, and sends the count to every client (`SoapCount`), as it does after its own use; a
+refused ask sends the host's count, which puts the asker's copy back. The last use, which destroys the bar, stays the prop
+lane's ask. A sponge's own soap is not shared, as the game keeps it in the hand: a held item is a view actor the hand
+respawns at every switch and its record has no soap, so the soap lasts while one player holds the sponge and every effect
+of it is that player's `[V]` (`coop/dev/entity_probe`, `soap`, three peers: slot 1's copy read 10 against the host's 5 and
+took the host's count at its first use, slot 1's two uses took the host's bar from 5 to 3, and the host's own use reached
+slot 1 at 2; slot 2 joined after the uses and is not read).
+
 ## A dropped item
 
 A bucket, bag or trowel a client drops reaches the host in the drop's save record. A class gate refuses a record the sender's own
@@ -104,6 +118,7 @@ host's copy has an element id `[?]`.
 ## Open
 
 - The pour props a sponge's dip births (`prop_sponge_bucketpour_C`, the bucket's `getFromWater`) come from its own peer `[?]`.
-- A soap's and a sponge's own amounts are not in their drop records: the host's copies read the class defaults `[?]`.
+- A sponge's soap is its holder's own (see a soap bar's uses); the host's bound on a client's sponge stroke stays a soapy
+  sponge's.
 - A watered plant from a held bucket and a trowel's wall repair belong to other lanes.
 - Every behaviour above is `[?]` until the lane's drill has run on the rig.
