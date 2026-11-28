@@ -3,6 +3,7 @@
 #include "ue_wrap/actors/ground_hose.h"
 
 #include "ue_wrap/core/call.h"
+#include "ue_wrap/core/class_resolve.h"
 #include "ue_wrap/core/object_index.h"
 #include "ue_wrap/core/reflection.h"
 #include "ue_wrap/engine/engine.h"
@@ -54,6 +55,13 @@ bool Default(void* obj) { return R::NameStartsWith(R::NameOf(obj), L"Default__")
 }  // namespace
 
 void* HoseClass() { return object_index::ClassByName(L"groundHose_C"); }
+
+void* LoadHoseClass() {
+    if (void* cls = HoseClass()) return cls;
+    namespace CR = class_resolve;
+    const CR::Resolved r = CR::ResolveClass(L"groundHose_C", CR::AnyFamily(), CR::Load::Budgeted);
+    return r.state == CR::ClassState::Found ? r.cls : nullptr;
+}
 
 void ListHoses(std::vector<void*>& out) {
     out.clear();

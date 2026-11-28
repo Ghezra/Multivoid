@@ -28,8 +28,10 @@ namespace ue_wrap::build_piece {
 // is stuck to (names[0], attachto), which the save's load attaches it to. A string of Christmas lights (xmaslight_C) is
 // what a held spool's clicks lay, point by point, until its right click finishes it: its record carries the points
 // (vectors[0]), whose load lays them again, and its action 7 takes it back into the hand. Its colours and blink are its
-// own tick's, on each machine.
-enum class Kind { None, Nail, Unfinished, Wall, WetWall, Poster, Rug, Sticker, Lights };
+// own tick's, on each machine. A faucet (faucet_C) is what a faucet kit's use leaves on the ground above water: its
+// record carries its tap (`active`, bools[0]) and its hose's key (names[0]), and its action 7 takes it back up as the
+// kit, with a short hose's coil.
+enum class Kind { None, Nail, Unfinished, Wall, WetWall, Poster, Rug, Sticker, Lights, Faucet };
 
 // The kind of a class this file names, by its leaf name ("nail_long_C"). None for any other.
 Kind KindOfClass(const std::wstring& className);
@@ -45,7 +47,8 @@ void List(std::vector<void*>& out);
 std::wstring KeyOf(void* piece);
 
 // The piece's own record (getData). A string of lights' record also carries its `nolight` (a last bools group of one),
-// which the game's own save does not: a spool without lights lays a string that has none.
+// which the game's own save does not: a spool without lights lays a string that has none. A faucet's tap and hose key
+// are left out (off, None): the appliance lane carries the tap and the hose lane the tie, so the record is its place.
 bool Capture(void* piece, save_record::SaveRecord& out);
 
 // A piece of the record's class at its transform and scale, loading the class if nothing has. Null on failure.
@@ -56,6 +59,7 @@ void* Spawn(const save_record::SaveRecord& r);
 // frame after processKeys; a broken record's `aea` only attaches it, so a tie the nail still has is broken first. A
 // sticker is attached to `endA`, the actor it is stuck to; a poster or rug is painted again. A string of lights is laid
 // from the record once, on the string just made: its load adds every point again, so a finished one is left as it is.
+// A faucet keeps the tap and the hose key it has.
 // `load` governs how the record's classes resolve (see save_record::ClassLoad).
 bool Apply(void* piece, const save_record::SaveRecord& r, void* endA, void* endB, save_record::ClassLoad load);
 

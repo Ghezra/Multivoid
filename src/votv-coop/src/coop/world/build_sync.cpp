@@ -272,6 +272,7 @@ const char* KindName(B::Kind k) {
     case B::Kind::Rug: return "rug";
     case B::Kind::Sticker: return "sticker";
     case B::Kind::Lights: return "string of lights";
+    case B::Kind::Faucet: return "faucet";
     default: return "piece";
     }
 }
@@ -484,9 +485,9 @@ bool Lost(coop::net::Session& s, const std::wstring& key, Known& k, Clock::time_
     void* b = nullptr;
     // A nail whose ends are gone went with them; an end the host still has comes back, and the nail with it. A poster
     // goes into the hand of the player who takes it down (its action 7), as a rug or a string of lights does; a sticker's
-    // action 7 peels it off.
+    // action 7 peels it off; a faucet's takes it up as its kit.
     const bool takeable = kind == B::Kind::Unfinished || kind == B::Kind::Poster || kind == B::Kind::Rug ||
-                          kind == B::Kind::Sticker || kind == B::Kind::Lights ||
+                          kind == B::Kind::Sticker || kind == B::Kind::Lights || kind == B::Kind::Faucet ||
                           (kind == B::Kind::Nail && NailEnds(k.rec, a, b));
     if (k.confirmed && takeable && near) {
         if (!SendIntent(s, kOpGone, key, nullptr)) return false;

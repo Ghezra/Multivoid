@@ -50,6 +50,8 @@ constexpr ClassRow kClasses[] = {
     {L"sticker_C", Kind::Sticker},
     // A string of Christmas lights, which a held spool lays (prop_xmaslights_C, prop_xmaslights_nolight_C).
     {L"xmaslight_C", Kind::Lights},
+    // A faucet a faucet kit (prop_faucet_C) leaves on the ground above water.
+    {L"faucet_C", Kind::Faucet},
 };
 
 template <class T>
@@ -193,6 +195,10 @@ bool Capture(void* piece, SR::SaveRecord& out) {
     void* fn = piece ? R::FindDispatchFunctionCached(R::ClassOf(piece), L"getData") : nullptr;
     if (!fn || !SR::CaptureRecordVia(piece, fn, out)) return false;
     if (KindOf(piece) == Kind::Lights) out.bools.push_back({ReadFlag(piece, L"nolight")});
+    if (KindOf(piece) == Kind::Faucet) {
+        out.bools = {{false}};
+        out.names = {{L"None"}};
+    }
     return true;
 }
 
@@ -243,6 +249,16 @@ bool Apply(void* piece, const SR::SaveRecord& r, void* endA, void* endB, SR::Cla
         WriteFlag(piece, L"nolight", game.bools.back()[0]);
         game.bools.pop_back();
         return SR::ApplyRecordVia(piece, loadFn, game, load);
+    }
+    if (KindOf(piece) == Kind::Faucet) {
+        // Its loadData sets the tap and the hose key from the record, which carries neither: they stay as they are.
+        const bool active = ReadFlag(piece, L"active");
+        R::FName hoseKey{};
+        const bool keyed = ReadField(piece, L"hose_key", hoseKey);
+        if (!SR::ApplyRecordVia(piece, loadFn, r, load)) return false;
+        WriteFlag(piece, L"active", active);
+        if (keyed) WriteField(piece, L"hose_key", hoseKey);
+        return true;
     }
     if (!SR::ApplyRecordVia(piece, loadFn, r, load)) return false;
     // A poster's loadData restores its picture (`type`, `filename`) but paints nothing: its begin play's setPoster does,

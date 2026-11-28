@@ -21,6 +21,10 @@ namespace ue_wrap::ground_hose {
 // groundHose_C, once something has loaded it (the coil's class names it). Null before.
 void* HoseClass();
 
+// groundHose_C, loaded now when nothing has: a peer that never held a coil has not loaded it, and a hose another peer
+// laid must still be laid here. Null while this tick's load budget is spent (ask again) or when the class is not found.
+void* LoadHoseClass();
+
 // Every live hose of this world.
 void ListHoses(std::vector<void*>& out);
 
