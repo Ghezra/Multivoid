@@ -57,6 +57,7 @@ constexpr ClientAuthorship AuthorshipOf(ReliableKind k) {
     case ReliableKind::CameraNameAsk:
     case ReliableKind::TvCameraAsk:
     case ReliableKind::PhotoFlashAsk:
+    case ReliableKind::SoapUseAsk:
     case ReliableKind::GasCanSpend:
     case ReliableKind::PictureAsk:
     case ReliableKind::MinerIntent:
@@ -332,6 +333,7 @@ constexpr ClientAuthorship AuthorshipOf(ReliableKind k) {
     case ReliableKind::CameraAimState:
     case ReliableKind::CameraNameState:
     case ReliableKind::TvCameraState:
+    case ReliableKind::SoapCount:
     case ReliableKind::MinerState:
     case ReliableKind::FireExtState:
     case ReliableKind::CoverState:

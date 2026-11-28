@@ -34,7 +34,7 @@ inline constexpr uint32_t kMagic = 0x564D5450u;
 // This file is past the 1500-line hard cap and stays there: it is the single-feature exception the
 // rule names. One wire format, whose enum, payload structs and static_asserts are read together;
 // splitting it would put a kind's number in one file and its bytes in another.
-inline constexpr uint16_t kProtocolVersion = 367;
+inline constexpr uint16_t kProtocolVersion = 368;
 
 // The build line. Ghezra/Multivoid's builds are their own line, shown "bg283" where upstream's are "b283": its numbers
 // are minted apart from upstream's, so the same number names two different wires. A line build sets kLineBit, and
@@ -1765,6 +1765,12 @@ enum class ReliableKind : uint16_t {
     // CLIENT->HOST: a photo this client's player took, its camera's place and flash (coop/props/photo_flash_sync); the
     // host shows it and sends it on as EventCue 139 or 140. Never relayed; not pre-world. PhotoFlashAskPayload.
     PhotoFlashAsk = 351,
+    // CLIENT->HOST: a soap bar this client's player used on its sponge, one taken on its copy (coop/props/soap_sync).
+    // Never relayed; not pre-world. SoapCountPayload, the count its copy has left.
+    SoapUseAsk = 352,
+    // HOST->ALL: a soap bar's count after a use, the host's or a client's it judged, or the host's count back to a refused
+    // asker. Never relayed; not pre-world; a joiner reads it in the bar's record. SoapCountPayload.
+    SoapCount = 353,
 
     // Client to host: this client's work on an ATV's wheels or spare (atv_part's op): a wheel unbolted, a held wheel
     // fitted or stowed as the spare, the spare taken. The client's own body is cancelled; the host judges the sender
@@ -2877,6 +2883,13 @@ struct PhotoFlashAskPayload {
     uint8_t pad[3];  // zero
 };
 static_assert(sizeof(PhotoFlashAskPayload) == 16, "PhotoFlashAskPayload must be 16 bytes");
+
+// A soap bar's count (SoapUseAsk, SoapCount): the bar by host element id, and its soapamount.
+struct SoapCountPayload {
+    uint32_t eid;
+    int32_t amount;
+};
+static_assert(sizeof(SoapCountPayload) == 8, "SoapCountPayload must be 8 bytes");
 
 // A cremator's fuel and valve (CrematorFuel), named by the cremator lane's key.
 struct CrematorFuelPayload {

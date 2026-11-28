@@ -201,6 +201,7 @@
 #include "coop/props/coast_grab.h"
 #include "coop/interactables/woodchipper_chip_sync.h"
 #include "coop/props/photo_flash_sync.h"
+#include "coop/props/soap_sync.h"
 #include "coop/interactables/window_sync.h"
 #include "coop/session/join_progress.h"
 #include "coop/session/world_load_episode.h"
@@ -447,6 +448,7 @@ void Install(coop::net::Session& session) {
     coop::door_dent_sync::Install(&session);  // a hit door's leaves stand where the host's do
     coop::camera_aim_sync::Install(&session);  // a camera points where its turner pointed it
     coop::photo_flash_sync::Install(&session);  // a camera's shutter and flash on every peer
+    coop::soap_sync::Install(&session);  // a soap bar's uses are the host's
     coop::woodchipper_chip_sync::Install(&session);  // a woodchipper's chipping on every peer
     coop::camera_screen_sync::Install(&session);  // a camera's name and a TV's camera are the host's
     coop::grime_sync::Install(&session);  // surface grime (walls/ceiling/floor dirt decals)
@@ -769,6 +771,7 @@ DisconnectStats DisconnectAll() {
     coop::coast_grab::OnDisconnect();
     coop::woodchipper_chip_sync::OnDisconnect();
     coop::photo_flash_sync::OnDisconnect();
+    coop::soap_sync::OnDisconnect();
     coop::broom_stroke::OnDisconnect();  // with no session the game's broom sweeps as written
     coop::verb_lanes::OnDisconnect();  // and each verb lane's counters and summary line (a sender's queue goes with its slot)
     coop::kerfus_lanes::OnDisconnect();  // and the Kerfus lanes' records and waiting states
@@ -902,7 +905,7 @@ void TickGameplay(coop::net::Session& session, bool isConnected, bool isHost,
     // later, where a dispatch is safe.
     { PP::Scope _s{PP::Bucket::Interactable}; ue_wrap::ScopedWalkTimer _w{"sync:coingun"}; coop::coingun_sync::Tick(); }
     { PP::Scope _s{PP::Bucket::Interactable}; ue_wrap::ScopedWalkTimer _w{"sync:window"}; coop::window_sync::Tick(); }  // base-window clean: deferred-apply retry (wipes go at the verb)
-    { PP::Scope _s{PP::Bucket::Interactable}; ue_wrap::ScopedWalkTimer _w{"sync:window_stroke"}; coop::window_stroke_sync::Tick(); coop::window_dirt_sync::Tick(); coop::camera_watch_sync::Tick(); coop::door_dent_sync::Tick(); coop::camera_aim_sync::Tick(); coop::camera_screen_sync::Tick(); coop::coast_grab::Tick(); coop::woodchipper_chip_sync::Tick(); coop::photo_flash_sync::Tick(); }  // bay-window dabs: send observed, replay received
+    { PP::Scope _s{PP::Bucket::Interactable}; ue_wrap::ScopedWalkTimer _w{"sync:window_stroke"}; coop::window_stroke_sync::Tick(); coop::window_dirt_sync::Tick(); coop::camera_watch_sync::Tick(); coop::door_dent_sync::Tick(); coop::camera_aim_sync::Tick(); coop::camera_screen_sync::Tick(); coop::coast_grab::Tick(); coop::woodchipper_chip_sync::Tick(); coop::photo_flash_sync::Tick(); coop::soap_sync::Tick(); }  // bay-window dabs: send observed, replay received
     { PP::Scope _s{PP::Bucket::Interactable}; ue_wrap::ScopedWalkTimer _w{"sync:grime"}; coop::grime_sync::Tick(); }  // surface grime: the lowering verbs' watches + the end-of-play subscription, until they take
     { PP::Scope _s{PP::Bucket::Interactable}; ue_wrap::ScopedWalkTimer _w{"sync:movement_ledger"}; coop::movement_ledger::Tick(session); }  // HOST: throttled per-slot summary + the wire-vs-actor divergence sample (an ENGINE read, hence game thread)
     { PP::Scope _s{PP::Bucket::Interactable}; ue_wrap::ScopedWalkTimer _w{"sync:npc_host"}; coop::npc_sync::TickPoseStream(); }  // HOST: read NPCs -> publish EntityPose batch (host-only, no-op on client)
