@@ -128,6 +128,7 @@ inline constexpr RefFn kRefFns[] = {
     {L"prop_xmastree_c", L"woken", L"prop_xmastree_c.woken", 0x6a2d5d90ab51fa2dull, 0x66d70d36fe9e422aull},
     {L"rufus_skeleton_animblueprint_c", L"blueprintupdateanimation", L"rufus_skeleton_animblueprint_c.blueprintupdateanimation", 0x86ca63c8a831a98full, 0xf4ab9b5d37adac21ull},
     {L"rug_c", L"intcoms_texturepickerapply", L"rug_c.intcoms_texturepickerapply", 0x9cae09fff7d3c9f8ull, 0x85b0a5697471a0deull},
+    {L"saveslot_c", L"addrecipe", L"saveslot_c.addrecipe", 0x39c755abd2dba39cull, 0x699bbef1599de936ull},
     {L"shitduende_rigged_skeleton_animblueprint_c", L"blueprintupdateanimation", L"shitduende_rigged_skeleton_animblueprint_c.blueprintupdateanimation", 0x86ca63c8a831a98full, 0x13309a9ea9590d69ull},
     {L"shrimpeatermaster_c", L"eat", L"shrimpeatermaster_c.eat", 0x6a2d5d90ab51fa2dull, 0x505a9edec74bb079ull},
     {L"sirenpost_c", L"receivetick", L"sirenpost_c.receivetick", 0x6082ffdfa2cda429ull, 0x374e116649164efdull},

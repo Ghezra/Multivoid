@@ -71,6 +71,8 @@
 #include "ue_wrap/world/world_instances.h"
 #include "ue_wrap/world/whiteboard.h"
 #include "coop/world/whiteboard_sync.h"
+#include "coop/props/craft_sync.h"
+#include "ue_wrap/world/economy.h"
 #include "ue_wrap/world/world_singleton.h"
 
 #include <windows.h>
@@ -2699,9 +2701,24 @@ void CraftStep(bool host, uint64_t t) {
     static uint64_t s_next = 0;
     if (t < 35000u || t > 130000u || t < s_next) return;
     s_next = t + 5000u;
-    UE_LOGI("[CRAFT] %s t=%llu: bench %d; within 4 m: coal %d, coal pieces %d", host ? "host" : "client",
-            static_cast<unsigned long long>(t / 1000u), bench ? 1 : 0, around(L"prop_coal_C", s_benchAt),
-            around(L"prop_coal_s_C", s_benchAt));
+    // Whether this save has learned the two coal recipes, and the craft sounds played here at a bench.
+    auto knows = [](const wchar_t* recipe) {
+        void* const save = ue_wrap::economy::SaveSlotPtr();
+        const int32_t off = save ? R::FindPropertyOffset(R::ClassOf(save), L"crafts") : -1;
+        if (off < 0) return -1;
+        struct Arr {
+            const R::FName* data;
+            int32_t num, max;
+        };
+        const Arr a = *reinterpret_cast<const Arr*>(static_cast<const char*>(save) + off);
+        for (int32_t i = 0; a.data && i < a.num; ++i)
+            if (R::ToString(a.data[i]) == recipe) return 1;
+        return 0;
+    };
+    UE_LOGI("[CRAFT] %s t=%llu: bench %d; within 4 m: coal %d, coal pieces %d; learned coalToSmall %d coalToBig %d; "
+            "sounds at a bench %u, 2D refused %u", host ? "host" : "client", static_cast<unsigned long long>(t / 1000u),
+            bench ? 1 : 0, around(L"prop_coal_C", s_benchAt), around(L"prop_coal_s_C", s_benchAt), knows(L"coalToSmall"),
+            knows(L"coalToBig"), coop::craft_sync::SoundsPlayed(), coop::craft_sync::SoundsRefused());
     if (host && t >= 125000u) UE_LOGI("[ENTITY] done");
 }
 
