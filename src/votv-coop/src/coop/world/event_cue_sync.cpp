@@ -29,6 +29,8 @@
 #include "coop/world/hexpillar_sync.h"
 #include "coop/world/fridge_knock_sync.h"
 #include "coop/world/agrav_sync.h"
+#include "coop/interactables/woodchipper_chip_sync.h"
+#include "coop/props/photo_flash_sync.h"
 #include "coop/world/soltomia_sync.h"
 #include "coop/world/world_sound_sync.h"
 
@@ -298,6 +300,8 @@ void OnReliable(const coop::net::EventCuePayload& payload) {
     if (coop::hexpillar_sync::OnCue(payload)) return; // the basalt pillars' rise
     if (coop::fridge_knock_sync::OnCue(payload)) return;  // the basement fridge's knocks
     if (coop::agrav_sync::OnCue(payload)) return;  // the Ariral float's show
+    if (coop::woodchipper_chip_sync::OnCue(payload)) return;  // a woodchipper's chipping
+    if (coop::photo_flash_sync::OnCue(payload)) return;  // a camera's shutter and flash
     if (payload.cueId >= static_cast<uint32_t>(kCueCount)) {
         UE_LOGW("event_cue: OnReliable unknown cueId=%u (have %d cues) -- dropping (newer host?)",
                 payload.cueId, kCueCount);

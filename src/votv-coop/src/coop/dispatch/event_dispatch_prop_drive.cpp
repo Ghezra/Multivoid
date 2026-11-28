@@ -30,6 +30,7 @@
 #include "coop/props/tape_sync.h"
 #include "coop/props/custom_picture_sync.h"
 #include "coop/interactables/window_dirt_sync.h"
+#include "coop/props/photo_flash_sync.h"  // a camera's shutter and flash, every player's
 #include "coop/interactables/camera_screen_sync.h"  // a camera's name and a TV's camera, the host's
 #include "coop/interactables/camera_aim_sync.h"  // a camera turned by any player, the host's
 #include "coop/interactables/door_dent_sync.h"  // a hit door's leaves, the host's
@@ -605,6 +606,18 @@ bool HandlePropDriveEvent(net::Session& session,
         ::coop::bucket_pour::OnAsk(msg.senderPeerSlot, p);
         break;
     }
+    case net::ReliableKind::PhotoFlashAsk: {
+        // CLIENT->HOST a photo its player took (coop/props/photo_flash_sync).
+        if (session.role() != net::Role::Host || msg.payloadLen != sizeof(net::PhotoFlashAskPayload)) {
+            UE_LOGW("event_feed: a photo flash row the wrong way or of %zu bytes from slot %d -- dropping",
+                    static_cast<size_t>(msg.payloadLen), msg.senderPeerSlot);
+            break;
+        }
+        net::PhotoFlashAskPayload p{};
+        std::memcpy(&p, msg.payload, sizeof(p));
+        ::coop::photo_flash_sync::OnAsk(msg.senderPeerSlot, p);
+        break;
+    }
     case net::ReliableKind::CameraNameAsk:
     case net::ReliableKind::CameraNameState:
     case net::ReliableKind::TvCameraAsk:
@@ -743,7 +756,7 @@ bool HandlePropDriveEvent(net::Session& session,
             break;
         }
         std::memcpy(&p, msg.payload, sizeof(p));
-        if (p.tape == 0 || p.result < net::kTapeMended || p.result > net::kTapeRefused) {
+        if (p.tape == 0 || p.result < net::kTapeMended || p.result > net::kTapeUses) {
             UE_LOGW("event_feed: a tape answer malformed -- dropping");
             break;
         }

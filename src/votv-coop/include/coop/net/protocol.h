@@ -34,7 +34,7 @@ inline constexpr uint32_t kMagic = 0x564D5450u;
 // This file is past the 1500-line hard cap and stays there: it is the single-feature exception the
 // rule names. One wire format, whose enum, payload structs and static_asserts are read together;
 // splitting it would put a kind's number in one file and its bytes in another.
-inline constexpr uint16_t kProtocolVersion = 366;
+inline constexpr uint16_t kProtocolVersion = 367;
 
 // The build line. Ghezra/Multivoid's builds are their own line, shown "bg283" where upstream's are "b283": its numbers
 // are minted apart from upstream's, so the same number names two different wires. A line build sets kLineBit, and
@@ -1762,6 +1762,9 @@ enum class ReliableKind : uint16_t {
     // HOST->ALL: the camera a TV shows, or none, the setting client's skipped; to a joiner, every TV set. Never relayed;
     // not pre-world. TvCameraPayload.
     TvCameraState = 350,
+    // CLIENT->HOST: a photo this client's player took, its camera's place and flash (coop/props/photo_flash_sync); the
+    // host shows it and sends it on as EventCue 139 or 140. Never relayed; not pre-world. PhotoFlashAskPayload.
+    PhotoFlashAsk = 351,
 
     // Client to host: this client's work on an ATV's wheels or spare (atv_part's op): a wheel unbolted, a held wheel
     // fitted or stowed as the spare, the spare taken. The client's own body is cancelled; the host judges the sender
@@ -2785,6 +2788,7 @@ static_assert(sizeof(TapeAskPayload) == 8, "TapeAskPayload must be 8 bytes");
 inline constexpr uint8_t kTapeMended  = 1;  // the host's prop is at full again; one use taken
 inline constexpr uint8_t kTapeFine    = 2;  // the host's prop was at full; no use taken
 inline constexpr uint8_t kTapeRefused = 3;  // no tape, no prop or not in reach
+inline constexpr uint8_t kTapeUses    = 4;  // to every other client: the tape's uses after a repair (`prop` 0)
 struct TapeStatePayload {
     uint32_t tape;
     uint32_t prop;
@@ -2865,6 +2869,14 @@ struct TvCameraPayload {
     WireKey camKey;
 };
 static_assert(sizeof(TvCameraPayload) == 36, "TvCameraPayload must be 36 bytes");
+
+// A photo a client's player took (PhotoFlashAsk): the camera's place, and whether its flash fired.
+struct PhotoFlashAskPayload {
+    float loc[3];
+    uint8_t flash;   // 1 the flash fired
+    uint8_t pad[3];  // zero
+};
+static_assert(sizeof(PhotoFlashAskPayload) == 16, "PhotoFlashAskPayload must be 16 bytes");
 
 // A cremator's fuel and valve (CrematorFuel), named by the cremator lane's key.
 struct CrematorFuelPayload {

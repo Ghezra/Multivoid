@@ -97,6 +97,24 @@ Health HealthOf(void* prop) {
     return h;
 }
 
+// HOST: a tape's uses after a repair, to every client but `skipSlot` (the repairer, whose answer carries them): a peer
+// that has not used the tape shows its count right (before, its own until its first use).
+void SendUses(uint32_t tape, int32_t uses, int skipSlot) {
+    N::TapeStatePayload p{};
+    p.tape = tape;
+    p.uses = uses;
+    p.result = N::kTapeUses;
+    g_session->SendReliable(N::ReliableKind::TapeState, &p, sizeof(p), skipSlot);
+}
+
+// HOST: after its own player's click, the tape's uses to every client.
+void OnUsePost(const sg::Call& c) {
+    if (!IsHost() || !c.object || !R::IsLive(c.object) || !g_session->connected()) return;
+    int32_t* const uses = FieldOf<int32_t>(c.object, s_uses);
+    const EL::ElementId eid = EL::Registry::Get().EidForActor(c.object);
+    if (uses && eid != EL::kInvalidId) SendUses(static_cast<uint32_t>(eid), *uses, -1);
+}
+
 void Answer(int slot, uint32_t tape, uint32_t prop, uint8_t result, int32_t uses) {
     N::TapeStatePayload p{};
     p.tape = tape;
@@ -128,6 +146,8 @@ void Install(N::Session* session) {
     if (g_watched) return;
     g_watched = true;
     if (!sg::WatchName(kRowUse, kTagUse, &OnUsePre, nullptr)) UE_LOGE("tape_sync: the watch on the tape's use was refused");
+    if (!sg::WatchName(kRowUse, kTagUse + 1, nullptr, &OnUsePost))
+        UE_LOGE("tape_sync: the watch after the tape's use was refused -- a host's repair leaves the others' counts");
 }
 
 void Tick() {
@@ -170,14 +190,21 @@ void OnAsk(int senderSlot, const N::TapeAskPayload& p) {
     --*uses;
     ++g_mended;
     Answer(senderSlot, p.tape, p.prop, N::kTapeMended, *uses);
+    SendUses(p.tape, *uses, senderSlot);
     UE_LOGI("tape_sync: HOST slot %d mended prop eid %u with tape eid %u: health %.1f -> %.1f, %d uses left", senderSlot,
             p.prop, p.tape, was, h.full, *uses);
 }
 
 void OnState(const N::TapeStatePayload& p) {
     if (!IsClient()) return;
-    ++g_answered;
     void* const tape = EL::LiveActorOfType(static_cast<EL::ElementId>(p.tape), EL::ElementType::Prop);
+    if (p.result == N::kTapeUses) {
+        int32_t* const uses = IsTape(tape) ? FieldOf<int32_t>(tape, s_uses) : nullptr;
+        if (uses && p.uses >= 0) *uses = p.uses;
+        UE_LOGI("tape_sync: CLIENT tape eid %u has the host's %d uses left (written=%d)", p.tape, p.uses, uses ? 1 : 0);
+        return;
+    }
+    ++g_answered;
     void* const prop = EL::LiveActorOfType(static_cast<EL::ElementId>(p.prop), EL::ElementType::Prop);
     int32_t* const uses = FieldOf<int32_t>(tape, s_uses);
     void** const propp = FieldOf<void*>(tape, s_prop);
