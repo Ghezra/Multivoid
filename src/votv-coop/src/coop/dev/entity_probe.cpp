@@ -2456,7 +2456,16 @@ void BagSelectStep(bool host, uint64_t t) {
             const float d = std::sqrt((at.X - mine.X) * (at.X - mine.X) + (at.Y - mine.Y) * (at.Y - mine.Y));
             s_target = o;
             s_what = d > 600.f ? "the bag in the water" : "the dropped bag";
-            standBy(o);
+            if (d > 600.f) {
+                // In the water: 70 cm from the bag, at its height, so it is within the hand's reach of the eye.
+                ue_wrap::FVector bag{};
+                E::TryGetActorLocation(o, bag);
+                const float dx = mine.X - bag.X, dy = mine.Y - bag.Y, dd = std::sqrt(dx * dx + dy * dy);
+                E::TeleportTo(me, {bag.X + (dd > 1.f ? dx / dd : 1.f) * 70.f, bag.Y + (dd > 1.f ? dy / dd : 0.f) * 70.f, bag.Z},
+                              {0.f, 0.f, 0.f});
+            } else {
+                standBy(o);
+            }
             break;
         }
         // The rested retry of the dropped disc.
@@ -2525,14 +2534,32 @@ void BagSelectStep(bool host, uint64_t t) {
     const uint64_t now = ::GetTickCount64();
     static std::unique_ptr<coop::director::AimedGrab> s_grab;
     static void* s_grabFor = nullptr;
+    // A player looks before pressing: the aim is held ten ticks, so the game's own look-at has run on it.
+    static int s_aimedTicks = 0;
     if (s_grabFor != s_target) {
         s_grab = std::make_unique<coop::director::AimedGrab>(me, s_target);
+        s_grab->HoldAtAim();
         s_grabFor = s_target;
+        s_aimedTicks = 0;
     }
     const coop::director::GrabState gstate = s_grab->Tick();
     if (!s_lookMs && s_grab->Aimed()) {
         s_lookMs = now - s_aimAt + 1;
         UE_LOGI("[BAGS] client: the trace took %s after %llu ms", s_what, static_cast<unsigned long long>(s_lookMs - 1));
+    }
+    if (s_grab->Aimed() && ++s_aimedTicks == 10) {
+        // What the game's use reads at the press: the player's look flag, and the body it looks at.
+        int32_t lo = -1;
+        uint8_t lm = 0;
+        const bool looking = R::FindBoolProperty(R::ClassOf(me), L"isLookingAt", lo, lm) && (static_cast<const uint8_t*>(me)[lo] & lm);
+        void* const root = E::RootComponentOf(s_target);
+        const int32_t smo = R::FindPropertyOffset(R::ClassOf(s_target), L"StaticMesh");
+        void* const sm = smo >= 0 ? *reinterpret_cast<void**>(static_cast<char*>(s_target) + smo) : nullptr;
+        UE_LOGI("[BAGS] client: at the press -- isLookingAt=%d lookAtActor is it=%d root simulates=%d StaticMesh simulates=%d "
+                "parked=%d", looking ? 1 : 0, E::ReadMainPlayerLookAtActor(me) == s_target ? 1 : 0,
+                root && E::IsComponentSimulatingPhysics(root) ? 1 : 0, sm && E::IsComponentSimulatingPhysics(sm) ? 1 : 0,
+                coop::prop_drive_stream::IsParked(s_target) ? 1 : 0);
+        s_grab->Fire();
     }
     if (gstate != coop::director::GrabState::Working || now - s_aimAt > 8000u) {
         const bool held = gstate == coop::director::GrabState::Grabbed;
