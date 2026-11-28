@@ -329,6 +329,8 @@ constexpr ClientAuthorship AuthorshipOf(ReliableKind k) {
     case ReliableKind::GasCanState:
     case ReliableKind::PictureState:
     case ReliableKind::WindowImage:
+    case ReliableKind::WindowSplotch:
+    case ReliableKind::WindowTile:
     case ReliableKind::CameraWatchState:
     case ReliableKind::DoorDentState:
     case ReliableKind::CameraAimState:
