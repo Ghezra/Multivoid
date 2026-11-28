@@ -581,6 +581,7 @@ void DisconnectSlot(coop::net::Session& session, int slot) {
     coop::sleep_sync::OnDisconnectForSlot(slot);  // the leaver's rest state back to awake, told to every client
     coop::owner_entity_sync::OnPeerLeftSlot(slot);  // destroy the leaver's owner-entity mirrors (its eyer dies with it)
     coop::ground_hose_sync::OnPeerLeftSlot(slot);  // the leaver's half-sent hoses
+    coop::whiteboard_sync::OnPeerLeftSlot(slot);  // the leaver's half-sent board pictures
     coop::build_sync::OnPeerLeftSlot(slot);  // the leaver's half-sent pieces
     coop::camera_watch_sync::OnPeerLeftSlot(slot);  // the leaver watches nothing
     coop::hook_sync::OnPeerLeftSlot(slot);  // the leaver's OWNER-PHASE hook mirrors; anchored ones are the host's and stay

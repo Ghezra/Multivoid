@@ -19,8 +19,7 @@ namespace ue_wrap::whiteboard {
 // Every placed whiteboard in the world, up to `max`. A full object-array walk: call it on a timer, never per frame.
 void FindBoards(std::vector<void*>& out, size_t max);
 
-// The prop's drawing surface (its `whiteboardobj` child actor), or null. `IsBoard` says whether the prop is one.
-bool IsBoard(void* prop);
+// The prop's drawing surface (its `whiteboardobj` child actor), or null.
 void* SurfaceOf(void* prop);
 
 // Whether the surface holds a render target, so its picture can be read and written right now.
@@ -36,7 +35,8 @@ bool ApplyPicture(void* surface, const std::string& picture);
 // Whether a stroke is being drawn on the surface at this instant (the surface's `Active`).
 bool IsActive(void* surface);
 
-// A stable, cross-peer identity for a board: FNV-1a 64 over its full object path.
+// A stable, cross-peer identity for a board: FNV-1a 64 over its prop's sync key, which a mirror shares with the prop it
+// copies. 0 while the prop has no key yet: an object path differs between peers, so it is never used.
 uint64_t KeyOf(void* prop);
 
 }  // namespace ue_wrap::whiteboard

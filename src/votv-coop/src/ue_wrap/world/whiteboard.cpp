@@ -9,7 +9,6 @@
 #include "ue_wrap/core/reflection.h"
 #include "ue_wrap/core/reflection_props.h"
 #include "ue_wrap/actors/prop.h"
-#include "ue_wrap/core/script_fingerprint.h"
 
 #include <cstring>
 
@@ -84,11 +83,6 @@ void FindBoards(std::vector<void*>& out, size_t max) {
     }
 }
 
-bool IsBoard(void* prop) {
-    if (!prop || !R::IsLive(prop)) return false;
-    return R::ToString(R::NameOf(R::ClassOf(prop))) == L"prop_whiteboard_C";
-}
-
 void* SurfaceOf(void* prop) {
     if (!Resolve() || !prop || !R::IsLive(prop)) return nullptr;
     void* surface = nullptr;
@@ -138,10 +132,10 @@ bool ApplyPicture(void* surface, const std::string& picture) {
 
 uint64_t KeyOf(void* prop) {
     if (!prop || !R::IsLive(prop)) return 0;
-    // The prop's own sync key first: a mirror carries the same Aprop_Key as the prop it copies, while a full object
-    // path differs between the two peers. The path is the fallback for a prop whose key has not been stamped yet.
-    std::string id = Narrow(ue_wrap::prop::GetKeyString(prop));
-    if (id.empty()) id = ue_wrap::script_fingerprint::PathOf(prop);
+    // The prop's own sync key: a mirror carries the same Aprop_Key as the prop it copies, while a full object path
+    // differs between the two peers. A prop whose key has not been stamped yet is no board to the lane until it is.
+    const std::string id = Narrow(ue_wrap::prop::GetKeyString(prop));
+    if (id.empty() || id == "None") return 0;
     uint64_t h = 1469598103934665603ull;
     for (char c : id) {
         h ^= static_cast<uint8_t>(c);
