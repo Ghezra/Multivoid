@@ -26,4 +26,5 @@ set(VOTVCOOP_EVENTS_SOURCES
     src/coop/creatures/wolfgang_sync.cpp
     src/coop/creatures/birch_sync.cpp
     src/coop/world/skele_chair_sync.cpp
+    src/coop/world/dig_sync.cpp
 )

@@ -31,7 +31,9 @@ namespace ue_wrap::build_piece {
 // own tick's, on each machine. A faucet (faucet_C) is what a faucet kit's use leaves on the ground above water: its
 // record carries its tap (`active`, bools[0]) and its hose's key (names[0]), and its action 7 takes it back up as the
 // kit, with a short hose's coil.
-enum class Kind { None, Nail, Unfinished, Wall, WetWall, Poster, Rug, Sticker, Lights, Faucet };
+// A buried item (dirthole_item_C and its two variants) is loot under the ground: its record carries its item's name and
+// class, its life (`time`, `s`) and its grab and show flags; a dirt hole dug over it reveals the item (coop/world/dig_sync).
+enum class Kind { None, Nail, Unfinished, Wall, WetWall, Poster, Rug, Sticker, Lights, Faucet, Buried };
 
 // The kind of a class this file names, by its leaf name ("nail_long_C"). None for any other.
 Kind KindOfClass(const std::wstring& className);
@@ -71,8 +73,8 @@ void* NailEndA(void* nail);
 void* NailEndB(void* nail);
 
 // A copy that runs nothing of its own: a nail drops no item when it goes and, while `tieHeld`, no force breaks its tie;
-// an unfinished wall counts no bricks, a wet wall does not dry. Called on every poll, as an unfinished wall's own upd
-// turns its overlap back on.
+// an unfinished wall counts no bricks, a wet wall does not dry, a buried item does not run out its life (the host's
+// ends it). Called on every poll, as an unfinished wall's own upd turns its overlap back on.
 void Park(void* piece, bool tieHeld = true);
 
 // A finished wall's health and its maximum, both times `k`: the cracks read their ratio, and Damage on this copy never

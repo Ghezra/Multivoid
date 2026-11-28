@@ -34,7 +34,7 @@ inline constexpr uint32_t kMagic = 0x564D5450u;
 // This file is past the 1500-line hard cap and stays there: it is the single-feature exception the
 // rule names. One wire format, whose enum, payload structs and static_asserts are read together;
 // splitting it would put a kind's number in one file and its bytes in another.
-inline constexpr uint16_t kProtocolVersion = 373;
+inline constexpr uint16_t kProtocolVersion = 374;
 
 // The build line. Ghezra/Multivoid's builds are their own line, shown "bg283" where upstream's are "b283": its numbers
 // are minted apart from upstream's, so the same number names two different wires. A line build sets kLineBit, and
@@ -1755,6 +1755,20 @@ enum class ReliableKind : uint16_t {
     // relayed; not pre-world. CraftRecipePayload.
     CraftRecipe = 358,
 
+    // CLIENT->HOST: a dirt hole this client's player dug with a shovel, its own reveal refused and the hole taken away
+    // (coop/world/dig_sync); the host judges it and digs the same hole, whose reveal and hole the prop lanes carry. Never
+    // relayed; not pre-world. DigAskPayload.
+    DigAsk = 359,
+
+    // CLIENT->HOST a check of this client's player's metal detector, HOST->ALL its own or a client's it passed on
+    // (coop/props/detector_sync): the hit, its normal, the strength and whether anything was found. Not pre-world.
+    // DetectorPulsePayload.
+    DetectorPulse = 360,
+
+    // HOST->ALL a dirt hole the host's world has (op 0, its place and ground) or no longer has (op 1); CLIENT->HOST a
+    // hole's copy this client's player filled (op 1). coop/world/dig_sync. Not pre-world. DigHolePayload.
+    DigHole = 361,
+
     // CLIENT->HOST: water a client's bucket took on its own -- the game's own fill while the bucket is carried,
     // where the host's rows pin the copy and the client's change would otherwise be overwritten within a tick
     // (coop/props/bucket_sync, from the pin). The host judges the sender (its body within reach of its copy) and
@@ -2929,6 +2943,39 @@ struct CraftRecipePayload {
     char name[64];
 };
 static_assert(sizeof(CraftRecipePayload) == 64, "CraftRecipePayload must be 64 bytes");
+
+// A dirt hole a client's player dug (DigAsk): its place and rotation as the shovel's notify spawned it, and its ground
+// (`mattype`: 0 dirt or grass, 1 gravel, 2 sand).
+struct DigAskPayload {
+    float x, y, z;
+    float pitch, yaw, roll;
+    int32_t ground;
+};
+static_assert(sizeof(DigAskPayload) == 28, "DigAskPayload must be 28 bytes");
+
+// A metal detector's check (DetectorPulse): the trace's hit, its normal (each axis times 127), the strength (0 to 255),
+// flags (1 the trace hit, 2 something was found) and, from the host, the slot of the player whose detector it is.
+struct DetectorPulsePayload {
+    float x, y, z;
+    int8_t nx, ny, nz;
+    uint8_t powr;
+    uint8_t flags;
+    uint8_t slot;
+    uint8_t _pad[2];
+};
+static_assert(sizeof(DetectorPulsePayload) == 20, "DetectorPulsePayload must be 20 bytes");
+
+// A dirt hole (DigHole): the host's id for it, the op (0 there, 1 gone), its ground (`mattype`) and, for op 0, its
+// place and rotation.
+struct DigHolePayload {
+    uint32_t id;
+    uint8_t op;
+    uint8_t ground;
+    uint8_t _pad[2];
+    float x, y, z;
+    float pitch, yaw, roll;
+};
+static_assert(sizeof(DigHolePayload) == 32, "DigHolePayload must be 32 bytes");
 
 // A cremator's fuel and valve (CrematorFuel), named by the cremator lane's key.
 struct CrematorFuelPayload {

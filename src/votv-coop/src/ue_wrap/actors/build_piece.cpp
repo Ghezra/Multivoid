@@ -4,6 +4,7 @@
 
 #include "ue_wrap/core/asset_load.h"
 #include "ue_wrap/core/call.h"
+#include "ue_wrap/core/fname_utils.h"
 #include "ue_wrap/core/class_resolve.h"
 #include "ue_wrap/core/object_index.h"
 #include "ue_wrap/core/reflection.h"
@@ -52,6 +53,10 @@ constexpr ClassRow kClasses[] = {
     {L"xmaslight_C", Kind::Lights},
     // A faucet a faucet kit (prop_faucet_C) leaves on the ground above water.
     {L"faucet_C", Kind::Faucet},
+    // Loot under the ground: the underground spawner's, and an item a player buried in a dirt hole.
+    {L"dirthole_item_C", Kind::Buried},
+    {L"dirthole_item_3am_C", Kind::Buried},
+    {L"dirthole_item_goreSlither_C", Kind::Buried},
 };
 
 template <class T>
@@ -261,6 +266,13 @@ bool Apply(void* piece, const SR::SaveRecord& r, void* endA, void* endB, SR::Cla
         return true;
     }
     if (!SR::ApplyRecordVia(piece, loadFn, r, load)) return false;
+    // A buried item's loadData does not run actor_save_C's, which sets the key: the record's key is written here, as the
+    // save's own load gives it.
+    if (KindOf(piece) == Kind::Buried) {
+        const R::FName key = fname_utils::StringToFName(r.key);
+        if (key.ComparisonIndex != 0) WriteField(piece, L"Key", key);
+        return true;
+    }
     // A poster's loadData restores its picture (`type`, `filename`) but paints nothing: its begin play's setPoster does,
     // a frame after a spawn, so a record applied to a poster already up repaints it here.
     if (KindOf(piece) == Kind::Poster) return CallNoArgs(piece, L"setPoster") || true;
@@ -304,6 +316,7 @@ void Park(void* piece, bool tieHeld) {
         if (void* overlap = LiveObj(piece, L"Overlap")) engine::SetComponentCollisionEnabled(overlap, 0);
         break;
     case Kind::WetWall:
+    case Kind::Buried:
         if (engine::IsActorTickEnabled(piece)) engine::SetActorTickEnabled(piece, false);
         break;
     default:

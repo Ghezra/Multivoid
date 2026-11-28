@@ -273,6 +273,7 @@ const char* KindName(B::Kind k) {
     case B::Kind::Sticker: return "sticker";
     case B::Kind::Lights: return "string of lights";
     case B::Kind::Faucet: return "faucet";
+    case B::Kind::Buried: return "buried item";
     default: return "piece";
     }
 }

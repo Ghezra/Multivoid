@@ -87,6 +87,8 @@
 #include "coop/world/anomaly_ask.h"
 #include "coop/world/whiteboard_sync.h"
 #include "coop/props/craft_sync.h"
+#include "coop/props/detector_sync.h"
+#include "coop/world/dig_sync.h"
 #include "coop/props/chip_scrap_sync.h"
 #include "coop/world/sus_hole_intent.h"
 #include "ue_wrap/core/log.h"
@@ -620,6 +622,53 @@ bool HandlePropDriveEvent(net::Session& session,
         net::PhotoFlashAskPayload p{};
         std::memcpy(&p, msg.payload, sizeof(p));
         ::coop::photo_flash_sync::OnAsk(msg.senderPeerSlot, p);
+        break;
+    }
+    case net::ReliableKind::DigAsk: {
+        // CLIENT->HOST a dirt hole its player dug (coop/world/dig_sync).
+        if (session.role() != net::Role::Host || msg.payloadLen != sizeof(net::DigAskPayload)) {
+            UE_LOGW("event_feed: a dig ask the wrong way or of %zu bytes from slot %d -- dropping",
+                    static_cast<size_t>(msg.payloadLen), msg.senderPeerSlot);
+            break;
+        }
+        net::DigAskPayload p{};
+        std::memcpy(&p, msg.payload, sizeof(p));
+        if (!std::isfinite(p.x) || !std::isfinite(p.y) || !std::isfinite(p.z) || !std::isfinite(p.pitch) ||
+            !std::isfinite(p.yaw) || !std::isfinite(p.roll) || std::fabs(p.x) > net::kMaxCoord ||
+            std::fabs(p.y) > net::kMaxCoord || std::fabs(p.z) > net::kMaxCoord) {
+            UE_LOGW("event_feed: a dig ask out of range from slot %d -- dropping", msg.senderPeerSlot);
+            break;
+        }
+        ::coop::dig_sync::OnAsk(msg.senderPeerSlot, p);
+        break;
+    }
+    case net::ReliableKind::DigHole: {
+        // HOST->ALL a dirt hole there or gone; CLIENT->HOST a hole's copy it filled (coop/world/dig_sync).
+        if (msg.payloadLen != sizeof(net::DigHolePayload)) {
+            UE_LOGW("event_feed: a dirt hole of %zu bytes from slot %d -- dropping",
+                    static_cast<size_t>(msg.payloadLen), msg.senderPeerSlot);
+            break;
+        }
+        net::DigHolePayload p{};
+        std::memcpy(&p, msg.payload, sizeof(p));
+        if (!std::isfinite(p.x) || !std::isfinite(p.y) || !std::isfinite(p.z) || !std::isfinite(p.pitch) ||
+            !std::isfinite(p.yaw) || !std::isfinite(p.roll) || std::fabs(p.x) > net::kMaxCoord ||
+            std::fabs(p.y) > net::kMaxCoord || std::fabs(p.z) > net::kMaxCoord)
+            break;
+        ::coop::dig_sync::OnHole(msg.senderPeerSlot, p);
+        break;
+    }
+    case net::ReliableKind::DetectorPulse: {
+        // CLIENT->HOST its detector's check; HOST->ALL one it passed on (coop/props/detector_sync).
+        if (msg.payloadLen != sizeof(net::DetectorPulsePayload)) {
+            UE_LOGW("event_feed: a detector check of %zu bytes from slot %d -- dropping",
+                    static_cast<size_t>(msg.payloadLen), msg.senderPeerSlot);
+            break;
+        }
+        net::DetectorPulsePayload p{};
+        std::memcpy(&p, msg.payload, sizeof(p));
+        if (std::fabs(p.x) > net::kMaxCoord || std::fabs(p.y) > net::kMaxCoord || std::fabs(p.z) > net::kMaxCoord) break;
+        ::coop::detector_sync::OnPulse(msg.senderPeerSlot, p);
         break;
     }
     case net::ReliableKind::CraftRecipe: {
