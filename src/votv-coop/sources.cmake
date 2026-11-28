@@ -570,6 +570,7 @@ set(VOTVCOOP_SOURCES
     src/harness/autotest/autotest_hud_tint.cpp
     src/harness/autotest/autotest_eventforce.cpp
     src/harness/autotest/autotest_alarmforce.cpp
+    src/harness/autotest/autotest_board.cpp
     src/harness/autotest/autotest_piramidforce.cpp
     src/harness/autotest/autotest_wisplane.cpp
     src/harness/autotest/autotest_navprobe.cpp
@@ -688,6 +689,7 @@ set(VOTVCOOP_SOURCES
     src/coop/world/flood_sync.cpp
     src/coop/world/ground_hose_sync.cpp
     src/coop/world/media_device_sync.cpp
+    src/coop/world/whiteboard_sync.cpp
     src/coop/world/sound_relay.cpp
     src/ue_wrap/devices/kitchen.cpp
     src/ue_wrap/world/media_device.cpp
