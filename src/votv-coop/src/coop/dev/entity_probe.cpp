@@ -17,6 +17,7 @@
 #include "coop/interactables/interactable_sync.h"
 #include "coop/dev/director/director.h"
 #include "coop/dev/drill_hand.h"
+#include "coop/player/hand_item.h"
 #include "coop/config/config_registry.h"
 #include "coop/player/skin_registry.h"
 #include "coop/session/player_handshake.h"
@@ -2602,6 +2603,168 @@ void QuitGameStep(bool host, uint64_t t) {
     UE_LOGI("[QUIT] host: QuitGame returned (ok=%d)", ok ? 1 : 0);
 }
 
+// VOTVCOOP_ENTITY_PROBE=soap: a soap bar's uses. HOST 40 s: a soap bar of five 1.5 m before it. CLIENT slot 1, 55 s: a
+// sponge into its hand; 60 s and 64 s: the bar's own playerUsedOn with its held sponge, its sponge dried between, as a
+// player's use with a dry sponge runs it. HOST 80 s: a sponge into its hand and one use of its own. Every peer, each 4 s
+// from 35 s (`[SOAP]`): every bar's element id and count, and its held sponge's soap.
+bool SoapMode() {
+    static const bool v = coop::config::ReadEnv("VOTVCOOP_ENTITY_PROBE") == "soap";
+    return v;
+}
+
+void SoapStep(bool host, uint64_t t) {
+    namespace E = ue_wrap::engine;
+    void* const me = coop::players::Registry::Get().Local();
+    if (!me) return;
+    const int slot = coop::players::Registry::Get().LocalPeerId();
+    auto bar = []() -> void* {
+        for (void* o : R::FindObjectsByClass(L"prop_food_soap_C"))
+            if (o && R::IsLive(o) && !R::NameStartsWith(R::NameOf(o), L"Default__")) return o;
+        return nullptr;
+    };
+    auto field = [](void* o, const wchar_t* n) -> char* {
+        const int32_t off = o ? R::FindPropertyOffset(R::ClassOf(o), n) : -1;
+        return off >= 0 ? static_cast<char*>(o) + off : nullptr;
+    };
+    auto use = [&](void* b) {
+        void* const sponge = coop::hand_item::LocalHandActor();
+        if (char* const s = field(sponge, L"soapamount")) *reinterpret_cast<float*>(s) = 0.f;
+        ue_wrap::ParamFrame f(b ? R::FindDispatchFunctionCached(R::ClassOf(b), L"playerUsedOn") : nullptr);
+        return sponge && f.valid() && f.Set<void*>(L"player", me) && f.Set<void*>(L"holdObject", sponge) && ue_wrap::Call(b, f);
+    };
+    static int s_step = 0;
+    if (host && s_step == 0 && t >= 40000u) {
+        s_step = 1;
+        ue_wrap::FVector at{};
+        E::TryGetActorLocation(me, at);
+        const float yaw = E::GetCameraRotation().Yaw * 3.14159265f / 180.f;
+        void* const cls = CR::ResolveClass(L"prop_food_soap_C", CR::AnyFamily(), CR::Load::Immediate).cls;
+        void* const b = cls ? E::SpawnActor(cls, {at.X + 150.f * std::cos(yaw), at.Y + 150.f * std::sin(yaw), at.Z}) : nullptr;
+        char* const n = field(b, L"soapamount");
+        const int32_t was = n ? *reinterpret_cast<int32_t*>(n) : -1;
+        if (n) *reinterpret_cast<int32_t*>(n) = 5;
+        UE_LOGI("[SOAP] host: a soap bar %p (its own count %d, set to 5)", b, was);
+    }
+    if (!host && slot == 1 && s_step == 0 && t >= 55000u) {
+        s_step = 1;
+        UE_LOGI("[SOAP] slot 1: a sponge into its hand (ok=%d)",
+                coop::dev::drill_hand::TakeIntoHandNow(L"sponge", L"prop_sponge_C") ? 1 : 0);
+    }
+    if (!host && slot == 1 && (s_step == 1 || s_step == 2) && t >= (s_step == 1 ? 60000u : 64000u)) {
+        ++s_step;
+        UE_LOGI("[SOAP] slot 1: used the bar with its sponge (ran=%d)", use(bar()) ? 1 : 0);
+    }
+    if (host && s_step == 1 && t >= 80000u) {
+        s_step = 2;
+        const bool took = coop::dev::drill_hand::TakeIntoHandNow(L"sponge", L"prop_sponge_C");
+        UE_LOGI("[SOAP] host: a sponge into its hand (ok=%d)", took ? 1 : 0);
+    }
+    if (host && s_step == 2 && t >= 84000u) {
+        s_step = 3;
+        UE_LOGI("[SOAP] host: used the bar with its sponge (ran=%d)", use(bar()) ? 1 : 0);
+    }
+    static uint64_t s_next = 0;
+    if (t < 35000u || t > 120000u || t < s_next) return;
+    s_next = t + 4000u;
+    void* const b = bar();
+    char* const n = field(b, L"soapamount");
+    char* const sp = field(coop::hand_item::LocalHandActor(), L"soapamount");
+    UE_LOGI("[SOAP] %s t=%llu: bar eid=%u count=%d; held sponge soap=%.0f", host ? "host" : "client",
+            static_cast<unsigned long long>(t / 1000u), b ? static_cast<unsigned>(coop::element::Registry::Get().EidForActor(b)) : 0u,
+            n ? *reinterpret_cast<int32_t*>(n) : -1, sp ? *reinterpret_cast<float*>(sp) : -1.f);
+    if (host && t >= 115000u) UE_LOGI("[ENTITY] done");
+}
+
+// VOTVCOOP_ENTITY_PROBE=xmaslights: strings of Christmas lights laid and taken down. HOST 40 s: a string of three points
+// 2 m before it, laid as a held spool's clicks lay one (the string's own addLight, then Finish). CLIENT slot 1, 50 s: one
+// of its own beside its body, without lights (`nolight`, as the no-light spool lays). Slot 1, 75 s: takes the host's
+// down with its action 7, as its radial menu does. Every peer, each 5 s from 35 s (`[XMAS]`): every string, its key,
+// whether it is finished, its nolight, its point and light counts, and its place.
+bool XmasMode() {
+    static const bool v = coop::config::ReadEnv("VOTVCOOP_ENTITY_PROBE") == "xmaslights";
+    return v;
+}
+
+int32_t XmasCount(void* o, const wchar_t* arr) {
+    const int32_t off = R::FindPropertyOffset(R::ClassOf(o), arr);
+    return off >= 0 ? *reinterpret_cast<const int32_t*>(static_cast<const char*>(o) + off + 8) : -1;
+}
+
+void* XmasLay(const ue_wrap::FVector& at, float yaw, bool noLight) {
+    namespace E = ue_wrap::engine;
+    void* const cls = CR::ResolveClass(L"xmaslight_C", CR::AnyFamily(), CR::Load::Immediate).cls;
+    void* const s = cls ? E::SpawnActor(cls, at) : nullptr;
+    if (!s) return nullptr;
+    if (noLight) {
+        int32_t off = -1;
+        uint8_t mask = 0;
+        if (R::FindBoolProperty(R::ClassOf(s), L"nolight", off, mask)) static_cast<uint8_t*>(s)[off] |= mask;
+    }
+    const float c = std::cos(yaw + 1.5708f), n = std::sin(yaw + 1.5708f);
+    for (int i = 0; i < 3; ++i) {
+        ue_wrap::ParamFrame f(R::FindDispatchFunctionCached(R::ClassOf(s), L"addLight"));
+        const ue_wrap::FVector p{at.X + c * 80.f * i, at.Y + n * 80.f * i, at.Z + 60.f + 20.f * (i % 2)};
+        if (!f.valid() || !f.Set<ue_wrap::FVector>(L"loc", p) || !ue_wrap::Call(s, f)) return nullptr;
+    }
+    ue_wrap::ParamFrame fin(R::FindDispatchFunctionCached(R::ClassOf(s), L"Finish"));
+    return fin.valid() && ue_wrap::Call(s, fin) ? s : nullptr;
+}
+
+void XmasStep(bool host, uint64_t t) {
+    namespace E = ue_wrap::engine;
+    void* const me = coop::players::Registry::Get().Local();
+    if (!me) return;
+    ue_wrap::FVector mine{};
+    E::TryGetActorLocation(me, mine);
+    const float yaw = E::GetCameraRotation().Yaw * 3.14159265f / 180.f;
+    const int slot = coop::players::Registry::Get().LocalPeerId();
+    static int s_step = 0;
+    if (host && s_step == 0 && t >= 40000u) {
+        s_step = 1;
+        void* const s = XmasLay({mine.X + 200.f * std::cos(yaw), mine.Y + 200.f * std::sin(yaw), mine.Z}, yaw, false);
+        UE_LOGI("[XMAS] host: laid a string %p", s);
+    }
+    if (!host && slot == 1 && s_step == 0 && t >= 50000u) {
+        s_step = 1;
+        void* const s = XmasLay({mine.X - 150.f * std::sin(yaw), mine.Y + 150.f * std::cos(yaw), mine.Z}, yaw, true);
+        UE_LOGI("[XMAS] slot 1: laid a string without lights %p", s);
+    }
+    if (!host && slot == 1 && s_step == 1 && t >= 75000u) {
+        s_step = 2;
+        void* pick = nullptr;
+        float pickD = -1.f;
+        for (void* o : R::FindObjectsByClass(L"xmaslight_C")) {
+            ue_wrap::FVector at{};
+            if (!o || !R::IsLive(o) || R::NameStartsWith(R::NameOf(o), L"Default__") || BoolOf(o, L"nolight") == 1 ||
+                !E::TryGetActorLocation(o, at))
+                continue;
+            const float d = (at.X - mine.X) * (at.X - mine.X) + (at.Y - mine.Y) * (at.Y - mine.Y);
+            if (d > pickD) { pickD = d; pick = o; }
+        }
+        ue_wrap::ParamFrame pf(pick ? R::FindDispatchFunction(R::ClassOf(pick), L"actionOptionIndex", nullptr) : nullptr);
+        const bool ran = pf.valid() && pf.Set<void*>(L"player", me) && pf.Set<uint8_t>(L"action", 7) && ue_wrap::Call(pick, pf);
+        UE_LOGI("[XMAS] slot 1: took the host's string down (%.0f m away, ran=%d)", pickD >= 0.f ? std::sqrt(pickD) / 100.f : -1.f,
+                ran ? 1 : 0);
+    }
+    static uint64_t s_next = 0;
+    if (t < 35000u || t > 160000u || t < s_next) return;
+    s_next = t + 5000u;
+    int n = 0;
+    for (void* o : R::FindObjectsByClass(L"xmaslight_C")) {
+        ue_wrap::FVector at{};
+        if (!o || !R::IsLive(o) || R::NameStartsWith(R::NameOf(o), L"Default__") || !E::TryGetActorLocation(o, at)) continue;
+        ++n;
+        static R::InstanceOffset s_key(L"Key");
+        const int32_t ko = s_key.Of(o);
+        const std::wstring key = ko >= 0 ? R::ToString(*reinterpret_cast<const R::FName*>(static_cast<const char*>(o) + ko)) : L"?";
+        UE_LOGI("[XMAS] %s t=%llu: string key=%ls fin=%d nolight=%d points=%d lights=%d at=(%.0f,%.0f,%.0f)",
+                host ? "host" : "client", static_cast<unsigned long long>(t / 1000u), key.c_str(), BoolOf(o, L"fin"),
+                BoolOf(o, L"nolight"), XmasCount(o, L"spheres"), XmasCount(o, L"lights"), at.X, at.Y, at.Z);
+    }
+    UE_LOGI("[XMAS] %s t=%llu: %d strings", host ? "host" : "client", static_cast<unsigned long long>(t / 1000u), n);
+    if (host && t >= 155000u) UE_LOGI("[ENTITY] done");
+}
+
 // VOTVCOOP_ENTITY_PROBE=chipcue: a woodchipper's chipping on every peer. HOST: 40 s the woodchipper nearest it, or one
 // spawned 2 m before it; 110 s its chippingSnd(true), as its intake runs it when it eats; 130 s chippingSnd(false). Every
 // peer, each 2 s from 60 s to 150 s (`[CHIP]`): that chipper's chip loop sound active, and its power2.
@@ -3197,6 +3360,14 @@ void Tick(coop::net::Session* session) {
     }
     if (QuitGameMode()) {
         QuitGameStep(host, t);
+        return;
+    }
+    if (SoapMode()) {
+        SoapStep(host, t);
+        return;
+    }
+    if (XmasMode()) {
+        XmasStep(host, t);
         return;
     }
     if (ChipCueMode()) {
