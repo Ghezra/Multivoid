@@ -45,6 +45,9 @@
 #include "ue_wrap/actors/bucket.h"
 #include "ue_wrap/actors/prop_use.h"
 #include "ue_wrap/engine/engine_physics.h"
+#include "ue_wrap/actors/ground_hose.h"
+#include "ue_wrap/core/asset_load.h"
+#include "ue_wrap/devices/appliance.h"
 #include "ue_wrap/devices/atv.h"
 #include "ue_wrap/devices/cremator.h"
 #include "ue_wrap/devices/laptop.h"
@@ -2603,6 +2606,169 @@ void QuitGameStep(bool host, uint64_t t) {
     UE_LOGI("[QUIT] host: QuitGame returned (ok=%d)", ok ? 1 : 0);
 }
 
+// VOTVCOOP_ENTITY_PROBE=hosefaucet: a faucet and a hose a client lays where the host never held a coil. CLIENT slot 1,
+// 50 s: a faucet 1.5 m before it, as a faucet kit's use leaves one; 55 s: a hose from it, laying (its tick on), as the
+// coil's first use starts one; 58 s: the hose finished along three points from the faucet to 4 m past it, as the coil's
+// second use finishes it. Slot 1, 95 s: the faucet's own action 7, as its radial menu takes it up. Every peer, each 5 s
+// from 35 s (`[HOSE]`): whether the hose class is loaded, every faucet's key and every hose's key, laying and faucet.
+bool HoseFaucetMode() {
+    static const bool v = coop::config::ReadEnv("VOTVCOOP_ENTITY_PROBE") == "hosefaucet";
+    return v;
+}
+
+void HoseFaucetStep(bool host, uint64_t t) {
+    namespace E = ue_wrap::engine;
+    namespace H = ue_wrap::ground_hose;
+    void* const me = coop::players::Registry::Get().Local();
+    if (!me) return;
+    const int slot = coop::players::Registry::Get().LocalPeerId();
+    static void* s_faucet = nullptr;
+    static void* s_hose = nullptr;
+    static int s_step = 0;
+    auto live = [](void* o) { return o && R::IsLive(o); };
+    if (!host && slot == 1 && s_step == 0 && t >= 50000u) {
+        s_step = 1;
+        ue_wrap::FVector at{};
+        E::TryGetActorLocation(me, at);
+        const float yaw = E::GetCameraRotation().Yaw * 3.14159265f / 180.f;
+        void* const cls = ue_wrap::asset_load::LoadObjectByPath(L"/Game/objects/faucet.faucet_C");
+        s_faucet = cls ? E::SpawnActor(cls, {at.X + 150.f * std::cos(yaw), at.Y + 150.f * std::sin(yaw), at.Z - 80.f}) : nullptr;
+        UE_LOGI("[HOSE] slot 1: a faucet %p", s_faucet);
+    }
+    if (!host && slot == 1 && s_step == 1 && t >= 55000u) {
+        s_step = 2;
+        ue_wrap::asset_load::LoadObjectByPath(L"/Game/objects/prop_hose.prop_hose_C");
+        ue_wrap::FVector f{};
+        if (live(s_faucet) && E::TryGetActorLocation(s_faucet, f) && (s_hose = H::Spawn(f)) != nullptr)
+            E::SetActorTickEnabled(s_hose, true);
+        UE_LOGI("[HOSE] slot 1: a hose laying from it %p", s_hose);
+    }
+    if (!host && slot == 1 && s_step == 2 && t >= 58000u) {
+        s_step = 3;
+        ue_wrap::FVector f{}, m{};
+        ue_wrap::save_record::SaveRecord rec;
+        bool ok = false;
+        if (live(s_faucet) && live(s_hose) && E::TryGetActorLocation(s_faucet, f) && E::TryGetActorLocation(me, m) &&
+            H::Capture(s_hose, rec)) {
+            const float dx = f.X - m.X, dy = f.Y - m.Y, d = std::sqrt(dx * dx + dy * dy) + 1.f;
+            const float ex = f.X + 400.f * dx / d, ey = f.Y + 400.f * dy / d;
+            rec.vectors = {{{f.X, f.Y, f.Z - 70.f}, {(f.X + ex) / 2, (f.Y + ey) / 2, f.Z}, {ex, ey, f.Z}}};
+            rec.names = {{ue_wrap::appliance::GetKeyString(s_faucet), L"None"}};
+            ok = H::Apply(s_hose, rec, s_faucet, nullptr, ue_wrap::save_record::ClassLoad::Immediate);
+        }
+        UE_LOGI("[HOSE] slot 1: the hose finished (ok=%d)", ok ? 1 : 0);
+    }
+    if (!host && slot == 1 && s_step == 3 && t >= 95000u) {
+        s_step = 4;
+        UE_LOGI("[HOSE] slot 1: the faucet's action 7 (ok=%d)",
+                live(s_faucet) && ue_wrap::appliance::CallAction(s_faucet, me, 7) ? 1 : 0);
+    }
+    static uint64_t s_next = 0;
+    if (t < 35000u || t > 175000u || t < s_next) return;
+    s_next = t + 5000u;
+    std::wstring faucets, hoses;
+    for (void* o : R::FindObjectsByClass(L"faucet_C"))
+        if (live(o) && !R::NameStartsWith(R::NameOf(o), L"Default__")) faucets += ue_wrap::appliance::GetKeyString(o) + L" ";
+    std::vector<void*> hs;
+    H::ListHoses(hs);
+    for (void* h : hs)
+        hoses += H::KeyOf(h) + (H::IsLaying(h) ? L"(laying" : L"(done") + (H::FaucetOf(h) ? L",tied) " : L",untied) ");
+    UE_LOGI("[HOSE] %s t=%llu: hose class %d; faucets [%ls]; hoses [%ls]", host ? "host" : "client",
+            static_cast<unsigned long long>(t / 1000u), H::HoseClass() ? 1 : 0, faucets.c_str(), hoses.c_str());
+    if (host && t >= 170000u) UE_LOGI("[ENTITY] done");
+}
+
+// VOTVCOOP_ENTITY_PROBE=skelechair: the skeleton in the centre chair. HOST 40 s: every triggerBase_skeleChair_C, every
+// trigger box whose `objects` names one (its class, name, place, count and filter), skeletonChair_C's class chain and the
+// centre chair. HOST 60 s: slot 1 moved into that box, so the host's box runs for its puppet and slot 1's own; HOST 80 s,
+// with no skeleton yet, the trigger's own runTrigger. Every peer, each 5 s from 35 s (`[SKELE]`):
+// every skeletonChair_C here and its place, and the centre chair's place and yaw.
+bool SkeleMode() {
+    static const bool v = coop::config::ReadEnv("VOTVCOOP_ENTITY_PROBE") == "skelechair";
+    return v;
+}
+
+void SkeleStep(coop::net::Session& session, bool host, uint64_t t) {
+    namespace E = ue_wrap::engine;
+    auto live = [](const wchar_t* cls) {
+        std::vector<void*> out;
+        for (void* o : R::FindObjectsByClass(cls))
+            if (o && R::IsLive(o) && !R::NameStartsWith(R::NameOf(o), L"Default__")) out.push_back(o);
+        return out;
+    };
+    auto chair = [&]() -> void* {
+        void* const gm = R::FindObjectByClass(L"mainGamemode_C");
+        ue_wrap::ParamFrame f(gm ? R::FindDispatchFunctionCached(R::ClassOf(gm), L"getObjectFromKey") : nullptr);
+        const R::FName key = ue_wrap::fname_utils::StringToFName(L"centerChair");
+        if (!f.valid() || !(f.Set<R::FName>(L"key", key) || f.Set<R::FName>(L"Key", key)) || !ue_wrap::Call(gm, f)) return nullptr;
+        void* const o = f.Get<void*>(L"output");
+        return o && R::IsLive(o) ? o : nullptr;
+    };
+    static int s_step = 0;
+    static ue_wrap::FVector s_box{};
+    if (host && s_step == 0 && t >= 40000u) {
+        s_step = 1;
+        const auto trig = live(L"triggerBase_skeleChair_C");
+        for (void* tr : trig) {
+            ue_wrap::FVector at{};
+            E::TryGetActorLocation(tr, at);
+            UE_LOGI("[SKELE] host: trigger %ls at (%.0f,%.0f,%.0f)", R::ToString(R::NameOf(tr)).c_str(), at.X, at.Y, at.Z);
+        }
+        for (const wchar_t* bc : {L"trigger_box_C", L"trigger_box_N_C", L"trigger_box_AB_C"})
+            for (void* box : live(bc)) {
+                const int32_t off = R::FindPropertyOffset(R::ClassOf(box), L"objects");
+                if (off < 0) continue;
+                void** const data = *reinterpret_cast<void***>(static_cast<char*>(box) + off);
+                const int32_t num = *reinterpret_cast<int32_t*>(static_cast<char*>(box) + off + 8);
+                for (int32_t i = 0; data && i < num && i < 64; ++i) {
+                    void* const o = data[i];
+                    if (!o || !R::IsLive(o) || !R::NameEquals(R::NameOf(R::ClassOf(o)), L"triggerBase_skeleChair_C")) continue;
+                    ue_wrap::FVector at{};
+                    E::TryGetActorLocation(box, at);
+                    s_box = at;
+                    const int32_t no = R::FindPropertyOffset(R::ClassOf(box), L"n");
+                    const int32_t fo = R::FindPropertyOffset(R::ClassOf(box), L"filter");
+                    UE_LOGI("[SKELE] host: box %ls (%ls) at (%.0f,%.0f,%.0f) n=%d filter=%d names it", R::ToString(R::NameOf(box)).c_str(), bc,
+                            at.X, at.Y, at.Z, no >= 0 ? *reinterpret_cast<int32_t*>(static_cast<char*>(box) + no) : -1,
+                            fo >= 0 ? *reinterpret_cast<int32_t*>(static_cast<char*>(box) + fo + 8) : -1);
+                }
+            }
+        void* const cls = CR::ResolveClass(L"skeletonChair_C", CR::AnyFamily(), CR::Load::Immediate).cls;
+        std::wstring chain;
+        for (void* c = cls; c; c = R::SuperStructOf(c)) chain += R::ToString(R::NameOf(c)) + L" < ";
+        UE_LOGI("[SKELE] host: skeletonChair_C chain %ls; %zu trigger(s); centre chair %p", chain.c_str(), trig.size(), chair());
+    }
+    if (host && s_step == 1 && t >= 60000u) {
+        s_step = 2;
+        UE_LOGI("[SKELE] host: slot 1 moved into the box (ok=%d)",
+                coop::teleport_client::OrderToPose(session, 1, s_box, ue_wrap::FRotator{}) ? 1 : 0);
+    }
+    if (host && s_step == 2 && t >= 80000u) {
+        s_step = 3;
+        if (!live(L"skeletonChair_C").empty()) return;
+        const auto trig = live(L"triggerBase_skeleChair_C");
+        void* const tr = trig.empty() ? nullptr : trig.front();
+        ue_wrap::ParamFrame f(tr ? R::FindDispatchFunctionCached(R::ClassOf(tr), L"runTrigger") : nullptr);
+        const bool ran = f.valid() && f.Set<void*>(L"owner", nullptr) && f.Set<int32_t>(L"index", 0) && ue_wrap::Call(tr, f);
+        UE_LOGI("[SKELE] host: runTrigger ran=%d", ran ? 1 : 0);
+    }
+    static uint64_t s_next = 0;
+    if (t < 35000u || t > 120000u || t < s_next) return;
+    s_next = t + 5000u;
+    const auto sk = live(L"skeletonChair_C");
+    ue_wrap::FVector at{};
+    if (!sk.empty()) E::TryGetActorLocation(sk.front(), at);
+    void* const c = chair();
+    ue_wrap::FVector ca{};
+    ue_wrap::FRotator cr{};
+    if (c) E::TryGetActorLocation(c, ca);
+    const float yaw = c && E::TryGetActorRotation(c, cr) ? cr.Yaw : 0.f;
+    UE_LOGI("[SKELE] %s t=%llu: %zu skeleton(s) first at (%.0f,%.0f,%.0f); centre chair %ls at (%.0f,%.0f,%.0f) yaw %.0f",
+            host ? "host" : "client", static_cast<unsigned long long>(t / 1000u), sk.size(), at.X, at.Y, at.Z,
+            c ? R::ToString(R::NameOf(c)).c_str() : L"-", ca.X, ca.Y, ca.Z, yaw);
+    if (host && t >= 115000u) UE_LOGI("[ENTITY] done");
+}
+
 // VOTVCOOP_ENTITY_PROBE=soap: a soap bar's uses. HOST 40 s: a soap bar of five 1.5 m before it. CLIENT slot 1, 55 s: a
 // sponge into its hand; 60 s and 64 s: the bar's own playerUsedOn with its held sponge, its sponge dried between, as a
 // player's use with a dry sponge runs it. HOST 80 s: a sponge into its hand and one use of its own. Every peer, each 4 s
@@ -3364,6 +3530,14 @@ void Tick(coop::net::Session* session) {
     }
     if (SoapMode()) {
         SoapStep(host, t);
+        return;
+    }
+    if (HoseFaucetMode()) {
+        HoseFaucetStep(host, t);
+        return;
+    }
+    if (SkeleMode()) {
+        SkeleStep(*session, host, t);
         return;
     }
     if (XmasMode()) {
