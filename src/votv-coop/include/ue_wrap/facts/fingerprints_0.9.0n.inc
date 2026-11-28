@@ -140,6 +140,7 @@ inline constexpr RefFn kRefFns[] = {
     {L"tomtenisse1_skeleton_animblueprint_c", L"blueprintupdateanimation", L"tomtenisse1_skeleton_animblueprint_c.blueprintupdateanimation", 0x86ca63c8a831a98full, 0x092f0f854cd6a61cull},
     {L"trigger_agrav_c", L"cloak", L"trigger_agrav_c.cloak", 0x8ea54034b5cf168full, 0x5d0b1250188de96bull},
     {L"trigger_box_n_c", L"bndevt__box_k2node_componentboundevent_0_componentbeginoverlapsignature__delegatesignature", L"trigger_box_n_c.bndevt__box_k2node_componentboundevent_0_componentbeginoverlapsignature__delegatesignature", 0x068571522f5f0453ull, 0x195164057268e502ull},
+    {L"triggerbase_skelechair_c", L"runtrigger", L"triggerbase_skelechair_c.runtrigger", 0xce1a7ca786fd2555ull, 0x68744141d690d53full},
     {L"ufodropper_c", L"bndevt__ufodropper_box_k2node_componentboundevent_0_componentbeginoverlapsignature__delegatesignature", L"ufodropper_c.bndevt__ufodropper_box_k2node_componentboundevent_0_componentbeginoverlapsignature__delegatesignature", 0x068571522f5f0453ull, 0x8cdb1b36d27b14eaull},
     {L"ufodropper_c", L"forcedeploy", L"ufodropper_c.forcedeploy", 0x6a2d5d90ab51fa2dull, 0xd2a8d690e2593498ull},
     {L"ufodropper_c", L"receivebeginplay", L"ufodropper_c.receivebeginplay", 0x6a2d5d90ab51fa2dull, 0x14ac73a6d7f96b7cull},

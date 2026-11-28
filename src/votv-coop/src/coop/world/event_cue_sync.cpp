@@ -25,6 +25,7 @@
 #include "coop/creatures/firetank_sync.h"
 #include "coop/creatures/gray_sync.h"
 #include "coop/world/sirenpost_sync.h"
+#include "coop/world/skele_chair_sync.h"
 #include "coop/world/wanderer_sync.h"
 #include "coop/world/hexpillar_sync.h"
 #include "coop/world/fridge_knock_sync.h"
@@ -302,6 +303,7 @@ void OnReliable(const coop::net::EventCuePayload& payload) {
     if (coop::agrav_sync::OnCue(payload)) return;  // the Ariral float's show
     if (coop::woodchipper_chip_sync::OnCue(payload)) return;  // a woodchipper's chipping
     if (coop::photo_flash_sync::OnCue(payload)) return;  // a camera's shutter and flash
+    if (coop::skele_chair_sync::OnCue(payload)) return;  // the skeleton in the centre chair
     if (payload.cueId >= static_cast<uint32_t>(kCueCount)) {
         UE_LOGW("event_cue: OnReliable unknown cueId=%u (have %d cues) -- dropping (newer host?)",
                 payload.cueId, kCueCount);
