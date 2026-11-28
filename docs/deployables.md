@@ -145,6 +145,20 @@ that player's machine alone. Now each is a piece as a poster is, a record applie
 peers: the host's laid rug and sticker were made on slot 1, slot 1's were made on the host, and a slot joining later
 found all four, every sticker's picture the same everywhere; a sticker stuck to a moving prop is not run).
 
+Christmas lights ride it too. A held spool (`prop_xmaslights_C`, `prop_xmaslights_nolight_C`) lays an `xmaslight_C`
+point by point with its clicks and finishes it with its right click (the string's `Finish`, which destroys the spool);
+the string's record carries its points, whose load lays them again, and its action 7 takes it back into the hand. A
+string was on its layer's machine alone. Now a finished string is a piece (one still being laid is its layer's, so the
+lane neither sends it nor takes it for one the host lacks), made on the others from its record. Its colours and blink are
+its own tick's on each machine, from the points. The record also carries the string's `nolight`, which the game's own save
+does not: a string from a no-light spool has no lights on any peer, and a joiner whose save laid it with lights has them
+taken off. A finished string is never loaded again, as its load adds every point once more. A piece this player has taken
+away is not made again by a host state sent before the host's answer (a joiner's replay goes to every client) for 5 s
+`[V]` (`coop/dev/entity_probe`, `xmaslights`, three peers: the host's string made on slot 1, slot 1's no-light string
+made on the host without lights, slot 1's take-down of the host's string taken on the host and every client, and a slot
+joining later found the one string left, without lights; the take-down at the joiner's replay was seen once before the
+hold and not run since).
+
 ## Who owns what
 
 | State | Owner | Shape |
@@ -155,7 +169,7 @@ found all four, every sticker's picture the same everywhere; a sticker stuck to 
 | an anchored hook taken back with the use key | the host | a client's pickup is asked of the host by the hook's save key; the taker's copy runs the game's pickup once the host has taken its hook away |
 | a garden hose being laid | the peer whose player lays it | not sent until it is finished |
 | a finished garden hose, its points and its two ends | the host | the hose's own save record; a client's change is a route the host checks |
-| a nail, a custom wall in each stage, a poster on a wall, a laid rug and a sticker | the host | the piece's own save record; a client's new piece or removal is an intent the host checks |
+| a nail, a custom wall in each stage, a poster on a wall, a laid rug, a sticker and a finished string of Christmas lights | the host | the piece's own save record; a client's new piece or removal is an intent the host checks |
 
 ## Wire messages
 
@@ -168,7 +182,7 @@ found all four, every sticker's picture the same everywhere; a sticker stuck to 
 | `HookRetrieve` | a client to the host (op 0); the host to all (op 1) | an anchored hook's save key: a client's pickup of it; or that it is gone, and whose pickup it was |
 | `GroundHoseState` | the host to all | a finished hose's own record, or its key when it went; chunked |
 | `GroundHoseIntent` | a client to the host | a hose its player finished or changed, as its record, or took up; chunked |
-| `BuildState` | the host to all | a nail's, a custom wall's or a poster's own record, or its key when it went; chunked |
+| `BuildState` | the host to all | a nail's, a custom wall's, a poster's, a rug's, a sticker's or a string of lights' own record, or its key when it went; chunked |
 | `WallPreview` | a holder to the host; the host to all | a wall builder's aiming preview: editing, the cube's world transform, the two pivots |
 | `BuildIntent` | a client to the host | a piece its player made, as its record, or took away, a wall it hit or repaired, or a nail its pull snapped; chunked |
 
@@ -206,5 +220,5 @@ only through the save.
 | the props a tie claims for the driven-prop channel | `coop/items/hook_prop_claim` |
 | an anchored hook taken back with the use key | `coop/items/hook_retrieve` |
 | the garden hose lane | `coop/world/ground_hose_sync`; the hose, its faucet and sprinkler `ue_wrap/actors/ground_hose` |
-| nails, custom walls and posters | `coop/world/build_sync`; the pieces `ue_wrap/actors/build_piece`; `coop/dev/poster_probe`, `coop/dev/wall_fill_probe` |
+| nails, custom walls, posters, rugs, stickers and Christmas lights | `coop/world/build_sync`; the pieces `ue_wrap/actors/build_piece`; `coop/dev/poster_probe`, `coop/dev/wall_fill_probe` |
 | the wall builder's aiming preview | `coop/items/wall_preview_sync`; `coop/dev/wall_preview_probe` |
