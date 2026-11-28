@@ -1,6 +1,6 @@
 # More events
 
-The basement fridge's knocks, the Arirals' bomb box, an Ariral's punch on a door and the Ariral float's show. The other story events, the weather and the sounds played at a
+The basement fridge's knocks, the Arirals' bomb box, an Ariral's punch on a door, the Ariral float's show and the skeleton in the centre chair. The other story events, the weather and the sounds played at a
 place are on [events-and-weather.md](events-and-weather.md).
 
 ## What the game does
@@ -26,6 +26,10 @@ The Ariral's float (`trigger_agrav_C`, spawned on the host alone; its bodies are
 switches that body's gravity. Its show is on the trigger: `cloak(true)` plays a timeline that fades its shimmer in
 (`dynmat_0`, `dynmat_1`, `pointlight1`), its `pointlight` is attached to player 0's camera and shown, and its
 `arirhover_cue` hums; at the end the hum stops, the light is destroyed and `cloak(false)` fades the shimmer out.
+
+The skeleton in the centre chair comes from a level box, `trigger_box_N_skeleChair` (one touch, no class list), which runs
+`triggerBase_skeleChair_C`: it turns the centre chair (the seat keyed `centerChair`, else the first seat) to its own
+rotation, makes it static and spawns a `skeletonChair_C` at its own place, a plain actor the game does not save.
 
 ## How it works
 
@@ -57,6 +61,11 @@ hum. The host watches the trigger's `cloak` and sends its begin as EventCue 135 
 client spawns its own copy of the trigger there, which never runs its `runTrigger` (no gather, no gravity of its own),
 and on it runs `cloak`, attaches the light to its own camera and starts the hum, and at the end undoes them.
 
+The skeleton chair (`coop/world/skele_chair_sync`): each machine ran its own box for whoever touched it there, and no
+lane carried the skeleton, so it sat in one player's chair alone. The host's box sees a client's puppet as it sees its
+own player, so the host's run is the one: a client's own run of the trigger is refused, the host sends its run as
+EventCue 141 at the trigger, and every client runs its own trigger once, unless a skeleton already sits there.
+
 ## Who owns what
 
 | State | Owner | How it crosses |
@@ -66,6 +75,7 @@ and on it runs `cloak`, attaches the light to its own camera and starts the hum,
 | the Ariral's sounds | the host | `SoundAt`, the follower's ubergraph a host-world caller |
 | a hit door's leaves | the host | `DoorDentState` after each `addDamage` |
 | the float's show | the host | EventCue 135 and 136 at its `cloak` |
+| the skeleton in the centre chair | the host | EventCue 141 at its trigger's run; a client's own run refused |
 
 ## Wire messages
 
@@ -77,12 +87,14 @@ and on it runs `cloak`, attaches the light to its own camera and starts the hum,
 | `SoundAt` | the host to all | an Ariral's sound, by its index in the sound table |
 | `DoorDentState` (344) | the host to all | a hit door's two leaves, by the door lane's key |
 | `EventCue` 135, 136 | the host to all | the float's show begins at the trigger; it ends |
+| `EventCue` 141 | the host to all; the host to one joiner | the skeleton chair's trigger ran, at its place |
 
 ## Late join
 
 The big knock happens once a session and is not replayed to a joiner; its figure behind the door is the host's to have
 shown. A bomb box a client opened is gone from the host's world, which a joiner loads. A joiner gets every door the
-host sent a dent for, as it stands then. A joiner while the float's show is on gets its begin.
+host sent a dent for, as it stands then. A joiner while the float's show is on gets its begin. A joiner while the
+host's skeleton sits in the chair gets its run at its world-ready, since the save does not keep the skeleton.
 
 ## Measured
 
@@ -97,6 +109,9 @@ door's leaves were set on both clients to the host's. Before it, a client heard 
 `[V]` (`coop/dev/event_probe`, `agrav`, three peers, build 365): the host sent 39 lifted bodies where it had sent 2 or
 3 from `buf`; slot 1 showed the float's light and hum at its begin, slot 2 joining mid-float got the begin, and both
 ended the show at the host's end.
+`[V]` (`coop/dev/entity_probe`, `skelechair`, three peers, build 368): before, the host's run of the trigger left both
+clients without a skeleton. After, slot 1 moved into the box: its own run was refused, the host's box ran for its
+puppet, and slot 1 and slot 2, which joined later, each had the one skeleton at the trigger.
 
 ## Known limits
 
@@ -112,4 +127,5 @@ knock the frame it starts. The fridge's quiet knock plays its sound alone on a c
 | the Ariral's sounds | `coop/world/sound_relay`, `coop/world/sound_catalog` |
 | a hit door's leaves | `coop/interactables/door_dent_sync` |
 | the float's show | `coop/world/agrav_sync` |
-| the drills | `coop/dev/entity_probe` (`fridge`, `bombbox`, `sndpath`), `coop/dev/week3_drill` (`lantern`) |
+| the skeleton chair | `coop/world/skele_chair_sync` |
+| the drills | `coop/dev/entity_probe` (`fridge`, `bombbox`, `sndpath`, `skelechair`), `coop/dev/week3_drill` (`lantern`) |
