@@ -91,6 +91,7 @@ inline constexpr RefFn kRefFns[] = {
     {L"prop_bombbox_c", L"actionoptionindex", L"prop_bombbox_c.actionoptionindex", 0x5a7351a33bbf62a6ull, 0xf64f79a32a354f9dull},
     {L"prop_butterchurn_c", L"actionoptionindex", L"prop_butterchurn_c.actionoptionindex", 0x5a7351a33bbf62a6ull, 0x0b1e0dd415c375b7ull},
     {L"prop_butterchurn_c", L"playerusedon", L"prop_butterchurn_c.playerusedon", 0x2c4f0c15ebdccee4ull, 0x3593c7fff1316687ull},
+    {L"prop_c", L"playergrabbed_pre", L"prop_c.playergrabbed_pre", 0xed240d6c0d44084eull, 0xc493dccba09bbbe8ull},
     {L"prop_camera_bad_c", L"addangle", L"prop_camera_bad_c.addangle", 0x85d1c1a6cf6471f4ull, 0x10e00f5647b3a732ull},
     {L"prop_camera_bad_c", L"setangle", L"prop_camera_bad_c.setangle", 0x85d1c1a6cf6471f4ull, 0x43e6216c0447a4fbull},
     {L"prop_cookingfood_doughburger_c", L"actionoptionindex", L"prop_cookingfood_doughburger_c.actionoptionindex", 0x5a7351a33bbf62a6ull, 0x5dd319d14c3dd29eull},
