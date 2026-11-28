@@ -25,8 +25,11 @@ namespace ue_wrap::build_piece {
 // A rug on the floor (rug_C, rug_c_C the custom one) is what a held rug's put leaves; its record carries its type, skin,
 // name and custom picture file, and its action 7 takes it back into the hand. A sticker (sticker_C) is what a sticker
 // sheet's press leaves on what it hit: its record carries its picture's name (strings[0]) and the key of the actor it
-// is stuck to (names[0], attachto), which the save's load attaches it to.
-enum class Kind { None, Nail, Unfinished, Wall, WetWall, Poster, Rug, Sticker };
+// is stuck to (names[0], attachto), which the save's load attaches it to. A string of Christmas lights (xmaslight_C) is
+// what a held spool's clicks lay, point by point, until its right click finishes it: its record carries the points
+// (vectors[0]), whose load lays them again, and its action 7 takes it back into the hand. Its colours and blink are its
+// own tick's, on each machine.
+enum class Kind { None, Nail, Unfinished, Wall, WetWall, Poster, Rug, Sticker, Lights };
 
 // The kind of a class this file names, by its leaf name ("nail_long_C"). None for any other.
 Kind KindOfClass(const std::wstring& className);
@@ -34,13 +37,15 @@ Kind KindOfClass(const std::wstring& className);
 // The kind of a live actor.
 Kind KindOf(void* actor);
 
-// Every live piece of this world, of every class a loaded class lists.
+// Every live piece of this world, of every class a loaded class lists. A string of lights still being laid is not one
+// until it is finished: its holder's clicks are adding points to it.
 void List(std::vector<void*>& out);
 
 // The piece's Aactor_save_C::Key as it stands, without minting one. "" or "None" when it has none.
 std::wstring KeyOf(void* piece);
 
-// The piece's own record (getData).
+// The piece's own record (getData). A string of lights' record also carries its `nolight` (a last bools group of one),
+// which the game's own save does not: a spool without lights lays a string that has none.
 bool Capture(void* piece, save_record::SaveRecord& out);
 
 // A piece of the record's class at its transform and scale, loading the class if nothing has. Null on failure.
@@ -49,7 +54,8 @@ void* Spawn(const save_record::SaveRecord& r);
 // Hand `r` to the piece (loadData, which runs a wall's Init). A nail then takes `endA` and `endB`, the actors its record's
 // keys name in this world (NailKeys; either may be null), and its `aea` attaches and ties it, as the save's load does a
 // frame after processKeys; a broken record's `aea` only attaches it, so a tie the nail still has is broken first. A
-// sticker is attached to `endA`, the actor it is stuck to; a poster or rug is painted again.
+// sticker is attached to `endA`, the actor it is stuck to; a poster or rug is painted again. A string of lights is laid
+// from the record once, on the string just made: its load adds every point again, so a finished one is left as it is.
 // `load` governs how the record's classes resolve (see save_record::ClassLoad).
 bool Apply(void* piece, const save_record::SaveRecord& r, void* endA, void* endB, save_record::ClassLoad load);
 

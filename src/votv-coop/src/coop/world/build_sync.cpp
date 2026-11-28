@@ -123,6 +123,10 @@ struct Pending {
 std::unordered_map<std::wstring, Pending> g_inbox;
 std::unordered_set<std::wstring> g_freed;   // host nails whose ties this copy let go: an end is in this player's hands
 std::unordered_map<std::wstring, Clock::time_point> g_saveKeys;   // pieces the save made here, till the host names them
+// Pieces this player took away, till the host's answer: a state of one the host sent before it took it (a joiner's replay
+// goes to every client) would make it again here.
+constexpr auto kTakenLife = std::chrono::seconds(5);
+std::unordered_map<std::wstring, Clock::time_point> g_takenHere;
 bool g_seeded = false;
 
 uint32_t g_sent = 0, g_applied = 0, g_made = 0, g_refused = 0, g_taken = 0, g_changes = 0, g_reties = 0, g_snaps = 0;
@@ -267,6 +271,7 @@ const char* KindName(B::Kind k) {
     case B::Kind::Poster: return "poster";
     case B::Kind::Rug: return "rug";
     case B::Kind::Sticker: return "sticker";
+    case B::Kind::Lights: return "string of lights";
     default: return "piece";
     }
 }
@@ -478,12 +483,14 @@ bool Lost(coop::net::Session& s, const std::wstring& key, Known& k, Clock::time_
     void* a = nullptr;
     void* b = nullptr;
     // A nail whose ends are gone went with them; an end the host still has comes back, and the nail with it. A poster
-    // goes into the hand of the player who takes it down (its action 7), as a rug does; a sticker's action 7 peels it off.
+    // goes into the hand of the player who takes it down (its action 7), as a rug or a string of lights does; a sticker's
+    // action 7 peels it off.
     const bool takeable = kind == B::Kind::Unfinished || kind == B::Kind::Poster || kind == B::Kind::Rug ||
-                          kind == B::Kind::Sticker ||
+                          kind == B::Kind::Sticker || kind == B::Kind::Lights ||
                           (kind == B::Kind::Nail && NailEnds(k.rec, a, b));
     if (k.confirmed && takeable && near) {
         if (!SendIntent(s, kOpGone, key, nullptr)) return false;
+        g_takenHere[key] = now + kTakenLife;
         UE_LOGI("build_sync: this player took %s '%ls' away -- the host takes it", KindName(kind), key.c_str());
         return true;
     }
@@ -681,6 +688,15 @@ void ClientPoll(coop::net::Session& s, Clock::time_point now) {
     for (auto it = g_inbox.begin(); it != g_inbox.end();) {
         const auto p = here.find(it->first);
         void* piece = p == here.end() ? nullptr : p->second;
+        const auto taken = g_takenHere.find(it->first);
+        if (taken != g_takenHere.end() && (it->second.op == kOpGone || now >= taken->second)) {
+            g_takenHere.erase(taken);
+        } else if (taken != g_takenHere.end() && !piece) {
+            UE_LOGI("build_sync: the host's state of '%ls', which this player took away, came before its answer -- not "
+                    "made again", it->first.c_str());
+            it = g_inbox.erase(it);
+            continue;
+        }
         if (it->second.op == kOpGone) {
             if (piece) B::DestroyQuiet(piece);
             g_known.erase(it->first);
@@ -700,6 +716,7 @@ void Reset() {
     g_known.clear();
     g_inbox.clear();
     g_saveKeys.clear();
+    g_takenHere.clear();
     g_freed.clear();
     g_seeded = false;
     g_clientMade = 0;

@@ -10,6 +10,7 @@
 #include "ue_wrap/core/reflection_props.h"
 #include "ue_wrap/engine/engine.h"
 #include "ue_wrap/engine/engine_attach.h"
+#include "ue_wrap/engine/engine_component.h"
 #include "ue_wrap/engine/engine_pawn.h"
 
 #include <cstdint>
@@ -47,6 +48,8 @@ constexpr ClassRow kClasses[] = {
     {L"rug_C", Kind::Rug},
     {L"rug_c_C", Kind::Rug},
     {L"sticker_C", Kind::Sticker},
+    // A string of Christmas lights, which a held spool lays (prop_xmaslights_C, prop_xmaslights_nolight_C).
+    {L"xmaslight_C", Kind::Lights},
 };
 
 template <class T>
@@ -87,6 +90,13 @@ bool CallNoArgs(void* obj, const wchar_t* name) {
 }
 
 bool Default(void* obj) { return R::NameStartsWith(R::NameOf(obj), L"Default__"); }
+
+bool ReadFlag(void* obj, const wchar_t* name) {
+    int32_t off = -1;
+    uint8_t mask = 0;
+    return obj && R::FindBoolProperty(R::ClassOf(obj), name, off, mask) && off >= 0 &&
+           (static_cast<const uint8_t*>(obj)[off] & mask) != 0;
+}
 
 // The tie's profile (PhysicsConstraint.ConstraintInstance.ProfileInstance) and its struct. Null when it cannot be read.
 uint8_t* TieProfile(void* nail, void*& profile) {
@@ -167,7 +177,9 @@ void List(std::vector<void*>& out) {
         void* cls = object_index::ClassByName(c.name);
         if (!cls) continue;
         object_index::ForEachInstance(cls, [](void* ctx, void* obj, int32_t) {
-            if (R::IsLive(obj) && !Default(obj)) static_cast<std::vector<void*>*>(ctx)->push_back(obj);
+            // A string of lights being laid is its layer's until the spool's right click finishes it (`fin`).
+            if (R::IsLive(obj) && !Default(obj) && (KindOf(obj) != Kind::Lights || ReadFlag(obj, L"fin")))
+                static_cast<std::vector<void*>*>(ctx)->push_back(obj);
         }, &out);
     }
 }
@@ -179,7 +191,9 @@ std::wstring KeyOf(void* piece) {
 
 bool Capture(void* piece, SR::SaveRecord& out) {
     void* fn = piece ? R::FindDispatchFunctionCached(R::ClassOf(piece), L"getData") : nullptr;
-    return fn && SR::CaptureRecordVia(piece, fn, out);
+    if (!fn || !SR::CaptureRecordVia(piece, fn, out)) return false;
+    if (KindOf(piece) == Kind::Lights) out.bools.push_back({ReadFlag(piece, L"nolight")});
+    return true;
 }
 
 void* Spawn(const SR::SaveRecord& r) {
@@ -199,7 +213,38 @@ void* Spawn(const SR::SaveRecord& r) {
 
 bool Apply(void* piece, const SR::SaveRecord& r, void* endA, void* endB, SR::ClassLoad load) {
     void* loadFn = piece ? R::FindDispatchFunctionCached(R::ClassOf(piece), L"loadData") : nullptr;
-    if (!loadFn || !SR::ApplyRecordVia(piece, loadFn, r, load)) return false;
+    if (!loadFn) return false;
+    // A string of lights: its points are laid once, by the load on the string just made (it adds each, then finishes);
+    // its nolight, the last bools group, is set first, as the spool sets it on the string it spawns.
+    if (KindOf(piece) == Kind::Lights) {
+        if (r.bools.empty() || r.bools.back().size() != 1) return false;
+        if (ReadFlag(piece, L"fin")) {
+            // A string the game's own save laid (a joiner's world) has its lights whatever its spool was: the save keeps
+            // no nolight. A string without them loses its point lights here, as its tick reads none at nolight.
+            if (r.bools.back()[0] && !ReadFlag(piece, L"nolight")) {
+                WriteFlag(piece, L"nolight", true);
+                struct Arr {
+                    void** data;
+                    int32_t num, max;
+                };
+                Arr* const lights = [&]() -> Arr* {
+                    const int32_t off = R::FindPropertyOffset(R::ClassOf(piece), L"lights");
+                    return off >= 0 ? reinterpret_cast<Arr*>(static_cast<uint8_t*>(piece) + off) : nullptr;
+                }();
+                if (lights) {
+                    for (int32_t i = 0; i < lights->num; ++i)
+                        if (lights->data[i] && R::IsLive(lights->data[i])) engine::DestroyComponent(lights->data[i], piece);
+                    lights->num = 0;
+                }
+            }
+            return true;
+        }
+        SR::SaveRecord game = r;
+        WriteFlag(piece, L"nolight", game.bools.back()[0]);
+        game.bools.pop_back();
+        return SR::ApplyRecordVia(piece, loadFn, game, load);
+    }
+    if (!SR::ApplyRecordVia(piece, loadFn, r, load)) return false;
     // A poster's loadData restores its picture (`type`, `filename`) but paints nothing: its begin play's setPoster does,
     // a frame after a spawn, so a record applied to a poster already up repaints it here.
     if (KindOf(piece) == Kind::Poster) return CallNoArgs(piece, L"setPoster") || true;
