@@ -79,6 +79,20 @@ end that is not tied now as `None` `[V]` (`harness/autotest/autotest_ground_hose
 from each peer laid by its record, the host's faucet running the sprinkler on both, the client's cut and
 its taking up of the host's hose, each checked on the other).
 
+A hose's faucet is built: a faucet kit (`prop_faucet_C`) used on the ground above water leaves a `faucet_C`, a save
+actor whose record carries its tap and its hose's key, and whose action 7 takes it back up as the kit (a hose of fewer
+than three points back into its coil; a longer one loses its first point and is cut from the faucet). A faucet a client
+built was its own: the host had none under its key, so it refused that client's hose as naming no faucet of its world,
+and the others saw neither. Now a faucet is a piece of the build lane below, made on the others from its record and taken
+up on all when its builder takes it; its tap is the appliance lane's and its tie the hose lane's, so the record the lane
+carries leaves both out and a copy keeps its own. A client's hose that reaches the host before its faucet waits up to 5 s
+for it, and a hose the host has, cut from its faucet by that take-up, is laid again without one. A peer that never held
+a coil has not loaded the hose's class, and the lane did nothing there until something had: it now loads the class for a
+hose another peer laid `[V]` as far as run (`coop/dev/entity_probe`, `hosefaucet`, three peers: slot 1's faucet made on
+the host, slot 1's hose from it laid on the host tied to it, a slot joining later found both, and slot 1's take-up took
+the faucet away on every peer and left the same two-point hose, untied, on all three; the rig's host had the hose's
+class loaded already, so the load is not run).
+
 A nail and a custom wall (`coop/world/build_sync`) are save actors the game rebuilds from their own records
 (`ue_wrap/actors/build_piece`). A nail gun's projectile, or a nail pressed by hand, leaves a `nail_C` (or one of its five
 kinds) that ties the actor it went into to the one behind it, or to the world, with a physics constraint; its record
@@ -169,7 +183,7 @@ hold and not run since).
 | an anchored hook taken back with the use key | the host | a client's pickup is asked of the host by the hook's save key; the taker's copy runs the game's pickup once the host has taken its hook away |
 | a garden hose being laid | the peer whose player lays it | not sent until it is finished |
 | a finished garden hose, its points and its two ends | the host | the hose's own save record; a client's change is a route the host checks |
-| a nail, a custom wall in each stage, a poster on a wall, a laid rug, a sticker and a finished string of Christmas lights | the host | the piece's own save record; a client's new piece or removal is an intent the host checks |
+| a nail, a custom wall in each stage, a poster on a wall, a laid rug, a sticker, a finished string of Christmas lights and a built faucet | the host | the piece's own save record; a client's new piece or removal is an intent the host checks |
 
 ## Wire messages
 
@@ -182,7 +196,7 @@ hold and not run since).
 | `HookRetrieve` | a client to the host (op 0); the host to all (op 1) | an anchored hook's save key: a client's pickup of it; or that it is gone, and whose pickup it was |
 | `GroundHoseState` | the host to all | a finished hose's own record, or its key when it went; chunked |
 | `GroundHoseIntent` | a client to the host | a hose its player finished or changed, as its record, or took up; chunked |
-| `BuildState` | the host to all | a nail's, a custom wall's, a poster's, a rug's, a sticker's or a string of lights' own record, or its key when it went; chunked |
+| `BuildState` | the host to all | a nail's, a custom wall's, a poster's, a rug's, a sticker's, a string of lights' or a faucet's own record, or its key when it went; chunked |
 | `WallPreview` | a holder to the host; the host to all | a wall builder's aiming preview: editing, the cube's world transform, the two pivots |
 | `BuildIntent` | a client to the host | a piece its player made, as its record, or took away, a wall it hit or repaired, or a nail its pull snapped; chunked |
 
@@ -207,6 +221,7 @@ only through the save.
 | A real wall builder's or nail gun's press by a player was not run: the drill places walls and fires projectiles as the tools' own scripts do, and the preview probe presses the tool's LMB and RMB through their own handlers | `[?]` `harness/autotest/autotest_build.cpp`, `coop/dev/wall_preview_probe` |
 | The host captures every piece's record twice a second; the cost with hundreds of nails is not measured | `[?]` `coop/world/build_sync` |
 | A garden hose reaches the others only once it is finished: while one player lays it, the others see the faucet without it. A sprinkler a hose ties is made static by the coil on the laying peer only | `[V]` `coop/world/ground_hose_sync` sends no laying hose; `prop_sprinkler_C`'s `connectHose` calls `setPropProps`, which the lane does not replay |
+| A faucet's take-up leaves its kit, and a short hose's coil, on its taker's machine alone: the mod keeps them there as that client's own props, so the others do not see them on the ground | `[V]` (`coop/dev/entity_probe`, `hosefaucet`: slot 1's take-up logged the kit adopted locally, and the host had none) |
 | The drill lays hoses by their records and runs the cut by the hose's own `detachSprinkler`; a hose walked out with a coil, and a cut by grabbing the sprinkler, are not driven on the rig | `[?]` `harness/autotest/autotest_ground_hose.cpp` |
 | A client's hook into the ATV ties the host's ATV against the client's puppet; whether the ATV lane's corrector carries that pull back to the client's copy is not measured | `[?]` `coop/items/hook_constraint` ties any keyed actor the bite resolves; `coop/interactables/atv_sync` corrects rather than parks |
 
@@ -220,5 +235,5 @@ only through the save.
 | the props a tie claims for the driven-prop channel | `coop/items/hook_prop_claim` |
 | an anchored hook taken back with the use key | `coop/items/hook_retrieve` |
 | the garden hose lane | `coop/world/ground_hose_sync`; the hose, its faucet and sprinkler `ue_wrap/actors/ground_hose` |
-| nails, custom walls, posters, rugs, stickers and Christmas lights | `coop/world/build_sync`; the pieces `ue_wrap/actors/build_piece`; `coop/dev/poster_probe`, `coop/dev/wall_fill_probe` |
+| nails, custom walls, posters, rugs, stickers, Christmas lights and faucets | `coop/world/build_sync`; the pieces `ue_wrap/actors/build_piece`; `coop/dev/poster_probe`, `coop/dev/wall_fill_probe` |
 | the wall builder's aiming preview | `coop/items/wall_preview_sync`; `coop/dev/wall_preview_probe` |

@@ -261,6 +261,17 @@ client's copy as well, leaving that client a gun of its own beside the host's. A
 `coop/world/event_box_authority` is refused, so only the host's runs. `[V]` (arm `gun`, red `week4_red=box_local`: slot
 1's walk-in into its own garage box left it a gun nobody else had; after, its box was refused and it had none.)
 
+The skeleton in the centre chair is one such box's: `trigger_box_N_skeleChair` (one touch, no class list) runs
+`triggerBase_skeleChair_C`, which turns the centre chair (the seat keyed `centerChair`, else the first seat) to its own
+rotation, makes it static and spawns a `skeletonChair_C` at its own place, a plain actor that no lane carried and the
+game does not save. Each machine ran its own box for whoever touched it there, so the skeleton sat in one player's chair
+alone. Now the host's run is the one (`coop/world/skele_chair_sync`): a client's own run is refused, the host sends its
+run (`EventCue` 141, the trigger's place) and every client runs its own trigger once, unless a skeleton already sits
+there; a joiner is sent it at its world-ready while the host's skeleton stands. `[V]` (`coop/dev/entity_probe`,
+`skelechair`, three peers: before, the host's run left the clients without a skeleton; after, slot 1 moved into the box,
+its own run was refused, the host's box ran for its puppet, and slot 1 and slot 2, which joined later, each had the one
+skeleton at the trigger.)
+
 The Rozital scouts (day 32, `tentacleBall_C`, five from `tentacleBallsFollower_C`) run on the host alone, and a client
 holds mirrors. A hostile ball traces from its light to each body within 150 m and, at a player, chases player 0 and calms
 its buddies; within 40 m it pins the first player its sphere finds, once player 0's camera has open sky above it: that
@@ -508,6 +519,7 @@ ending. Tests:
 | the Hole Repair | the host | its controller's box refused on a client; its room's place sent; its guards and Igetis mirrored |
 | the warning obelisk's fall | the host | its begin play sent; a client's own copy falls and lands, its push off and its prop births ended |
 | a story box whose walk-in makes shared props | the host | the host's box sees a client's puppet; a client's own copy of a listed box refused |
+| the skeleton in the centre chair | the host | its trigger's run sent; a client's own run refused, its copy run on the cue |
 | the lantern prank's notepad | the host | a client's use asked and run on the host's copy; the Ariral it sends mirrored |
 | the picnic's warp arrows | the host | each by its place and its end, on the fixture lane; a loaded one bound by place |
 | the Arirals' shrimp eater | the host | a client's `eat` refused; the host's refused near or in view of a client's player |
@@ -592,6 +604,7 @@ bit and the flood's level are sent to the joiner at its ready edge, and the host
 | the sixth week's flyovers | `coop/world/flyover_sync`, `coop/creatures/npc_world_enum`; `coop/dev/week6_drill` |
 | the Hole Repair | `coop/world/hole_sync`, `coop/world/spawn_authority`; `docs/npcs-and-kerfur.md`; `coop/dev/week6_drill` |
 | the warning obelisk, the garage box | `coop/world/obelisk_sync`, `coop/world/event_box_authority`; `coop/dev/week4_drill` |
+| the skeleton in the centre chair | `coop/world/skele_chair_sync`; `coop/dev/entity_probe` (`skelechair`) |
 | the radio tower's ship, the lantern prank | `coop/world/arir_tower_ship_sync`; `coop/props/prop_act_host`, `coop/props/prop_act_request`, `coop/creatures/npc_world_enum`; `coop/dev/week3_drill` |
 | a host-only event's count | `coop/world/host_event_presence` (fed by `coop/world/event_active_sync`) |
 | the Ariral's float | `coop/world/agrav_sync`, `ue_wrap/engine/engine_physics` (the gravity switch); `coop/dev/event_probe` |
