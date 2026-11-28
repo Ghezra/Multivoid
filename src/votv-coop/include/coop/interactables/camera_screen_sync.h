@@ -7,7 +7,9 @@
 // TvCameraAsk/State:
 //   CLIENT -- its own rename or TV pick runs at once; after it, the camera's name or the TV's camera goes to the host.
 //   HOST   -- writes a client's name on its camera, or binds its TV to that camera; after its own change or a client's,
-//             sends it to every other player, and every name and TV changed this session to a joiner.
+//             sends it to every other player, and every name and TV changed this session to a joiner. Each second it
+//             names to every client any camera whose name they were not told, its game-given default `CAM_<n>` too
+//             (numbered by each machine's own list, so a camera made after a join, an Omega turned on, was apart).
 //   CLIENT -- writes the host's name, or binds its own TV to its own copy of the camera by that copy's name.
 // Game thread.
 

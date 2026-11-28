@@ -50,6 +50,13 @@ own copy being named apart. A watch after the camera slot's commit sends a clien
 (`TvCameraAsk`); the host binds its own TV and sends it to the others (`TvCameraState`). Each peer binds a TV by its own
 copy of the camera's name.
 
+The game's default name, `CAM_<n>`, is the camera's place in that machine's own list, which only grows. A joiner got
+every camera's name, but a camera made later (an Omega a client turned on, a camera built) was numbered apart, so a
+client's `CAM_0007` was the host's `CAM_0006` and the host found no camera by the client's name. Once a second the
+host now names, to every client, any camera whose name they were not told, its default too `[V]` (`kcam` mode with
+the kerfur convert drill, three peers: before, slot 1's turned-on Omega's camera was `CAM_0006` on the host and
+`CAM_0007` on both clients; after, it was the host's `CAM_0006` on all three, and slot 2's next one `CAM_0007`).
+
 ## Who owns what
 
 | State | Owner | How it crosses |

@@ -52,6 +52,10 @@ bool g_watched = false, g_settled = false;
 bool g_applying = false;
 std::unordered_map<std::wstring, std::wstring> g_names;   // HOST: camera key -> name, renamed this session
 std::unordered_map<uint32_t, std::wstring> g_tvs;         // HOST: TV eid -> camera key ("" none), changed this session
+// HOST: camera key -> the name every client was last told, its default `CAM_<n>` too: a camera that comes after a
+// join (an Omega turned on, a camera built) is numbered apart on each machine unless the host names it.
+std::unordered_map<std::wstring, std::wstring> g_told;
+uint64_t g_nextSweep = 0;
 // CLIENT: a host's name for a camera this client cannot name yet (a joiner's Kerfur camera before its Omega's element
 // id), tried again each half second for up to a minute.
 struct PendingName {
@@ -60,7 +64,10 @@ struct PendingName {
 };
 std::unordered_map<std::wstring, PendingName> g_pendingNames;
 uint64_t g_nextRetry = 0;
-uint32_t g_asks = 0, g_states = 0, g_applied = 0;
+uint32_t g_asks = 0, g_states = 0, g_applied = 0, g_defaultsTold = 0;
+
+constexpr const wchar_t* kCameraClasses[] = {L"prop_camera_bad_C", L"prop_camera_C", L"prop_camera_good_C",
+                                             L"prop_camera_ultra_C", L"prop_camera_s_C", L"prop_camera_cursed_C"};
 
 bool IsHost() { return g_session && g_session->running() && g_session->role() == N::Role::Host; }
 bool IsClient() { return g_session && g_session->running() && g_session->role() == N::Role::Client; }
@@ -164,6 +171,7 @@ void OnCommitPost(const sg::Call& call) {
     const N::CameraNamePayload p = NamePayload(key, name);
     if (IsHost()) {
         g_names[key] = name;
+        g_told[key] = name;
         Send(N::ReliableKind::CameraNameState, &p, sizeof(p), -1);
     } else {
         Send(N::ReliableKind::CameraNameAsk, &p, sizeof(p), -1);
@@ -188,6 +196,29 @@ void OnSecurityPost(const sg::Call& call) {
             camKey.empty() ? L"no camera" : L"camera ", camKey.c_str());
 }
 
+// HOST, each second: a camera whose name its clients were not told (a new one, or a default the host's game gave it)
+// is named to every client.
+void SweepNames(uint64_t now) {
+    if (!IsHost() || !g_session->connected() || now < g_nextSweep) return;
+    g_nextSweep = now + 1000;
+    for (const wchar_t* cls : kCameraClasses) {
+        static void* found[128];
+        const int n = ue_wrap::world_instances::Find(cls, found, 128);
+        for (int i = 0; i < n; ++i) {
+            const std::wstring key = coop::interactable_sync::CameraKeyOf(found[i]);
+            std::wstring name;
+            if (key.empty() || !ReadName(found[i], name) || name.empty()) continue;
+            auto it = g_told.find(key);
+            if (it != g_told.end() && it->second == name) continue;
+            const N::CameraNamePayload p = NamePayload(key, name);
+            if (!Send(N::ReliableKind::CameraNameState, &p, sizeof(p), -1)) continue;
+            g_told[key] = name;
+            if (++g_defaultsTold <= 8)
+                UE_LOGI("camera_screen_sync: HOST camera '%ls' is '%ls' -- named to every client", key.c_str(), name.c_str());
+        }
+    }
+}
+
 }  // namespace
 
 void Install(N::Session* session) {
@@ -201,6 +232,7 @@ void Install(N::Session* session) {
 
 void Tick() {
     const uint64_t now = ::GetTickCount64();
+    SweepNames(now);
     if (IsClient() && !g_pendingNames.empty() && now >= g_nextRetry) {
         g_nextRetry = now + 500;
         for (auto it = g_pendingNames.begin(); it != g_pendingNames.end();) {
@@ -236,6 +268,7 @@ void OnNameAsk(int senderSlot, const N::CameraNamePayload& p) {
         return;
     }
     g_names[key] = name;
+    g_told[key] = name;
     ++g_applied;
     Send(N::ReliableKind::CameraNameState, &p, sizeof(p), senderSlot);
     UE_LOGI("camera_screen_sync: HOST slot %d named camera '%ls' '%ls'", senderSlot, key.c_str(), name.c_str());
@@ -285,8 +318,7 @@ void SendJoinSnapshotForSlot(int slot) {
     // Every camera's name, not only those renamed: an unnamed camera takes CAM_<n> by its place in each machine's own
     // list of cameras, so the same camera is numbered apart on each peer, and a TV is found by that name.
     std::unordered_map<std::wstring, std::wstring> all = g_names;
-    for (const wchar_t* cls : {L"prop_camera_bad_C", L"prop_camera_C", L"prop_camera_good_C", L"prop_camera_ultra_C",
-                               L"prop_camera_s_C", L"prop_camera_cursed_C"}) {
+    for (const wchar_t* cls : kCameraClasses) {
         static void* found[128];
         const int n = ue_wrap::world_instances::Find(cls, found, 128);
         for (int i = 0; i < n; ++i) {
@@ -309,9 +341,11 @@ void SendJoinSnapshotForSlot(int slot) {
 
 void OnDisconnect() {
     if (g_asks || g_states || g_applied)
-        UE_LOGI("camera_screen_sync: session end -- client asks %u, host states %u, applied %u", g_asks, g_states,
-                g_applied);
+        UE_LOGI("camera_screen_sync: session end -- client asks %u, host states %u (defaults named %u), applied %u",
+                g_asks, g_states, g_defaultsTold, g_applied);
     g_names.clear();
+    g_told.clear();
+    g_defaultsTold = 0;
     g_tvs.clear();
     g_pendingNames.clear();
     g_asks = g_states = g_applied = 0;
