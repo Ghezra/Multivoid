@@ -34,7 +34,7 @@ inline constexpr uint32_t kMagic = 0x564D5450u;
 // This file is past the 1500-line hard cap and stays there: it is the single-feature exception the
 // rule names. One wire format, whose enum, payload structs and static_asserts are read together;
 // splitting it would put a kind's number in one file and its bytes in another.
-inline constexpr uint16_t kProtocolVersion = 371;
+inline constexpr uint16_t kProtocolVersion = 372;
 
 // The build line. Ghezra/Multivoid's builds are their own line, shown "bg283" where upstream's are "b283": its numbers
 // are minted apart from upstream's, so the same number names two different wires. A line build sets kLineBit, and
@@ -1745,6 +1745,11 @@ enum class ReliableKind : uint16_t {
     // window (coop/interactables/window_dirt_sync). Never relayed; not pre-world.
     WindowTile = 356,
 
+    // CLIENT->HOST: a craft this client's player picked at a workbench, its own run refused (coop/props/craft_sync); the
+    // host judges it and runs the bench's own craftItem, whose destroys and spawns the prop lanes carry. Never relayed;
+    // not pre-world. CraftAskPayload.
+    CraftAsk = 357,
+
     // CLIENT->HOST: water a client's bucket took on its own -- the game's own fill while the bucket is carried,
     // where the host's rows pin the copy and the client's change would otherwise be overwritten within a tick
     // (coop/props/bucket_sync, from the pin). The host judges the sender (its body within reach of its copy) and
@@ -2905,6 +2910,14 @@ struct SoapCountPayload {
     int32_t amount;
 };
 static_assert(sizeof(SoapCountPayload) == 8, "SoapCountPayload must be 8 bytes");
+
+// A craft a client's player picked (CraftAsk): the workbench by host element id, and the crafting menu's pick, a
+// list_craftrecipes row name and a 0 or 1, in ASCII, zero-terminated.
+struct CraftAskPayload {
+    uint32_t eid;
+    char result[60];
+};
+static_assert(sizeof(CraftAskPayload) == 64, "CraftAskPayload must be 64 bytes");
 
 // A cremator's fuel and valve (CrematorFuel), named by the cremator lane's key.
 struct CrematorFuelPayload {

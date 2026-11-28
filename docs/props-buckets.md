@@ -107,6 +107,23 @@ of it is that player's `[V]` (`coop/dev/entity_probe`, `soap`, three peers: slot
 took the host's count at its first use, slot 1's two uses took the host's bar from 5 to 3, and the host's own use reached
 slot 1 at 2; slot 2 joined after the uses and is not read).
 
+## A workbench's craft
+
+A workbench (`prop_workbench_C`) crafts through its own `craftItem`, which the crafting menu's pick runs on the picking
+player's machine: the bench's `Update` reads the props in its box, and when the pick is one of the crafts they make, the
+recipe (`list_craftrecipes`) joins the save's learned recipes, its ingredients in the box are destroyed, its results
+spawned over the bench and a 2D sound played. A client's craft destroyed the ingredients for every player (a client's
+destroy of a prop crosses) but spawned its results on that client alone (a client's spawn of a shared prop never reaches
+the host), so the results were lost to the world `[V]` (before: slot 1's coalToSmall left its own copy four coal pieces
+and the host none, and the host's coal gone). Now (`coop/props/craft_sync`) a client's `craftItem` is refused and asked of
+the host (`CraftAsk`: the bench's element id and the pick); the client plays the craft sound for its own player. The host
+judges it (a workbench, the sender's body within 4 m of it, two a second, a pick of letters, digits and underscores) and
+runs the bench's own `craftItem` on its copy, whose destroys and spawns the prop lanes carry to every player, and its save
+learns the recipe. A refused craft, or one whose ingredients are not on the host's bench, does nothing, without a word to
+the asker `[V]` (`coop/dev/entity_probe`, `craft`, three peers: slot 1's coalToSmall ran on the host, which lost its coal
+and gained four pieces, as slot 1 did; the host's own craft then made one coal of the four on every peer, and slot 2,
+joining later, found the same two coals).
+
 ## A dropped item
 
 A bucket, bag or trowel a client drops reaches the host in the drop's save record. A class gate refuses a record the sender's own

@@ -2608,6 +2608,103 @@ void QuitGameStep(bool host, uint64_t t) {
     UE_LOGI("[QUIT] host: QuitGame returned (ok=%d)", ok ? 1 : 0);
 }
 
+// VOTVCOOP_ENTITY_PROBE=craft: the workbench's crafting. HOST 40 s: a workbench 1.2 m before it (each peer uses the bench nearest its player); 46 s and 76 s, a coal
+// (prop_coal_C) dropped onto it. CLIENT slot 1, 60 s: its copy's own Update, then its craftItem with the first craft it
+// offers (coalToSmall: the coal into four coal pieces), as the crafting menu's pick runs it. HOST 90 s: the same on its
+// own copy. Every peer, each 5 s from 35 s (`[CRAFT]`): the coals and coal pieces within 4 m of the bench.
+bool CraftMode() {
+    static const bool v = coop::config::ReadEnv("VOTVCOOP_ENTITY_PROBE") == "craft";
+    return v;
+}
+
+void CraftStep(bool host, uint64_t t) {
+    namespace E = ue_wrap::engine;
+    void* const me = coop::players::Registry::Get().Local();
+    if (!me) return;
+    const int slot = coop::players::Registry::Get().LocalPeerId();
+    auto around = [](const wchar_t* cls, const ue_wrap::FVector& at) {
+        int n = 0;
+        for (void* o : R::FindObjectsByClass(cls)) {
+            ue_wrap::FVector p{};
+            if (!o || !R::IsLive(o) || R::NameStartsWith(R::NameOf(o), L"Default__") || !E::TryGetActorLocation(o, p)) continue;
+            if ((p.X - at.X) * (p.X - at.X) + (p.Y - at.Y) * (p.Y - at.Y) + (p.Z - at.Z) * (p.Z - at.Z) < 400.f * 400.f) ++n;
+        }
+        return n;
+    };
+    auto spawn = [&](const wchar_t* cls, const ue_wrap::FVector& at) -> void* {
+        void* const c = CR::ResolveClass(cls, CR::AnyFamily(), CR::Load::Immediate).cls;
+        return c ? E::SpawnActor(c, at) : nullptr;
+    };
+    // The bench's own Update, then its craftItem with the first craft it offers.
+    auto craft = [&](void* bench) -> std::wstring {
+        ue_wrap::ParamFrame u(bench ? R::FindDispatchFunctionCached(R::ClassOf(bench), L"Update") : nullptr);
+        if (!u.valid() || !ue_wrap::Call(bench, u)) return L"(no update)";
+        const int32_t off = R::FindPropertyOffset(R::ClassOf(bench), L"objectCrafts");
+        if (off < 0) return L"(no objectCrafts)";
+        struct Str {
+            const wchar_t* data;
+            int32_t num, max;
+        };
+        struct Arr {
+            const Str* data;
+            int32_t num, max;
+        };
+        const Arr a = *reinterpret_cast<const Arr*>(static_cast<const char*>(bench) + off);
+        if (a.num <= 0 || !a.data || !a.data[0].data) return L"(nothing to craft)";
+        const std::wstring pick(a.data[0].data);
+        ue_wrap::ParamFrame c(R::FindDispatchFunctionCached(R::ClassOf(bench), L"craftItem"));
+        const bool ran = c.valid() && ue_wrap::field_io::WriteFStringField(c.data(), c.ParamOffset(L"result"), pick) &&
+                         ue_wrap::Call(bench, c);
+        return pick + (ran ? L" (ran)" : L" (did not run)");
+    };
+    static int s_step = 0;
+    static ue_wrap::FVector s_benchAt{};
+    // The bench nearest this player (every player stands at the host's place): the save may hold others.
+    ue_wrap::FVector mine{};
+    E::TryGetActorLocation(me, mine);
+    void* bench = nullptr;
+    float bestD = 600.f * 600.f;
+    for (void* o : R::FindObjectsByClass(L"prop_workbench_C")) {
+        ue_wrap::FVector p{};
+        if (!o || !R::IsLive(o) || R::NameStartsWith(R::NameOf(o), L"Default__") || !E::TryGetActorLocation(o, p)) continue;
+        const float d = (p.X - mine.X) * (p.X - mine.X) + (p.Y - mine.Y) * (p.Y - mine.Y);
+        if (d < bestD) { bestD = d; bench = o; }
+    }
+    if (bench) E::TryGetActorLocation(bench, s_benchAt);
+    if (host && s_step == 0 && t >= 40000u) {
+        s_step = 1;
+        ue_wrap::FVector at{};
+        E::TryGetActorLocation(me, at);
+        const float yaw = E::GetCameraRotation().Yaw * 3.14159265f / 180.f;
+        void* const b = spawn(L"prop_workbench_C", {at.X + 120.f * std::cos(yaw), at.Y + 120.f * std::sin(yaw), at.Z - 60.f});
+        UE_LOGI("[CRAFT] host: a workbench %p", b);
+    }
+    if (host && (s_step == 1 || s_step == 3) && t >= (s_step == 1 ? 46000u : 76000u) && bench) {
+        ++s_step;
+        UE_LOGI("[CRAFT] host: the bench %ls at (%.0f,%.0f,%.0f)", R::ToString(R::NameOf(bench)).c_str(), s_benchAt.X,
+                s_benchAt.Y, s_benchAt.Z);
+        UE_LOGI("[CRAFT] host: a coal dropped onto the bench %p", spawn(L"prop_coal_C", {s_benchAt.X, s_benchAt.Y, s_benchAt.Z + 140.f}));
+    }
+    if (!host && slot == 1 && s_step == 0 && t >= 60000u && bench) {
+        UE_LOGI("[CRAFT] slot 1: the bench %ls at (%.0f,%.0f,%.0f)", R::ToString(R::NameOf(bench)).c_str(), s_benchAt.X,
+                s_benchAt.Y, s_benchAt.Z);
+        s_step = 1;
+        UE_LOGI("[CRAFT] slot 1: crafted %ls", craft(bench).c_str());
+    }
+    if (host && s_step == 2 && t >= 60000u) s_step = 3;
+    if (host && s_step == 4 && t >= 90000u && bench) {
+        s_step = 5;
+        UE_LOGI("[CRAFT] host: crafted %ls", craft(bench).c_str());
+    }
+    static uint64_t s_next = 0;
+    if (t < 35000u || t > 130000u || t < s_next) return;
+    s_next = t + 5000u;
+    UE_LOGI("[CRAFT] %s t=%llu: bench %d; within 4 m: coal %d, coal pieces %d", host ? "host" : "client",
+            static_cast<unsigned long long>(t / 1000u), bench ? 1 : 0, around(L"prop_coal_C", s_benchAt),
+            around(L"prop_coal_s_C", s_benchAt));
+    if (host && t >= 125000u) UE_LOGI("[ENTITY] done");
+}
+
 // VOTVCOOP_ENTITY_PROBE=whiteboard: a whiteboard's strokes on every peer. HOST 40 s: the world's first board, or one
 // spawned 2.2 m before it; 46 s, turned until its view traces onto the board. A stroke is the game's own: the drawer
 // aims at the board, its surface's initDraw(true, a pen), a sweep of its view across the board while the surface's tick
@@ -3655,6 +3752,10 @@ void Tick(coop::net::Session* session) {
     }
     if (SoapMode()) {
         SoapStep(host, t);
+        return;
+    }
+    if (CraftMode()) {
+        CraftStep(host, t);
         return;
     }
     if (BoardMode()) {

@@ -124,6 +124,7 @@ inline constexpr RefFn kRefFns[] = {
     {L"prop_sponge_bucketpour_c", L"receivebeginplay", L"prop_sponge_bucketpour_c.receivebeginplay", 0x6a2d5d90ab51fa2dull, 0xfdeb19d0b033b691ull},
     {L"prop_spotlighthead_c", L"upd", L"prop_spotlighthead_c.upd", 0x6a2d5d90ab51fa2dull, 0x98983d0780731adaull},
     {L"prop_tv2_c", L"setassecurity", L"prop_tv2_c.setassecurity", 0x793b271ec1f42602ull, 0x3bfd6d2064fb65a1ull},
+    {L"prop_workbench_c", L"craftitem", L"prop_workbench_c.craftitem", 0xe27fce3e62fd2066ull, 0x6b83d6dc83443d3aull},
     {L"prop_xmastree_c", L"woken", L"prop_xmastree_c.woken", 0x6a2d5d90ab51fa2dull, 0x66d70d36fe9e422aull},
     {L"rufus_skeleton_animblueprint_c", L"blueprintupdateanimation", L"rufus_skeleton_animblueprint_c.blueprintupdateanimation", 0x86ca63c8a831a98full, 0xf4ab9b5d37adac21ull},
     {L"rug_c", L"intcoms_texturepickerapply", L"rug_c.intcoms_texturepickerapply", 0x9cae09fff7d3c9f8ull, 0x85b0a5697471a0deull},
