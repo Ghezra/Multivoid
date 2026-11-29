@@ -19,6 +19,7 @@
 #include "coop/dev/director/director.h"
 #include "coop/dev/drill_hand.h"
 #include "coop/player/hand_item.h"
+#include "coop/interactables/grime_judge.h"
 #include "coop/config/config_registry.h"
 #include "coop/player/skin_registry.h"
 #include "coop/session/player_handshake.h"
@@ -73,6 +74,8 @@
 #include "ue_wrap/actors/save_record.h"
 #include "ue_wrap/actors/photo_store.h"
 #include "ue_wrap/devices/grime.h"
+#include "ue_wrap/actors/prop.h"
+#include "ue_wrap/actors/swinger.h"
 #include "ue_wrap/actors/spawner_stamp.h"
 #include "ue_wrap/engine/data_table.h"
 #include "ue_wrap/engine/engine_pawn.h"
@@ -6350,6 +6353,131 @@ void SwitchStep(coop::net::Session& session, bool host, uint64_t t) {
     if (host && t >= 95000u) UE_LOGI("[ENTITY] done");
 }
 
+// VOTVCOOP_ENTITY_PROBE=spray: the save's fridge's doors and a pressure washer's spray. Every peer, 35 s: the save's fridge
+// nearest the host's spot and the cleanable stain nearest it. Slot 1: 40 s beside the fridge; 50 s its open of the bottom
+// door, 58 s its close; the host 64 s its open of the top door, 72 s its close. Slot 1: 80 s 3 m from the stain, a pressure
+// washer in its hand, filled; 82-90 s its left button held at the stain. The host: 96 s the same, 98-106 s. Every peer, each
+// 2 s (`[SPRAY]`): each door's `opened`, the fridge's `openedtop`/`openedbottom`, the stain's process and the judge's counts.
+bool SprayMode() {
+    static const bool v = coop::config::ReadEnv("VOTVCOOP_ENTITY_PROBE") == "spray";
+    return v;
+}
+void* SprayDoor(void* fridge, const wchar_t* comp) {
+    const int32_t co = fridge ? R::FindPropertyOffset(R::ClassOf(fridge), comp) : -1;
+    void* const c = co >= 0 ? *reinterpret_cast<void**>(static_cast<char*>(fridge) + co) : nullptr;
+    const int32_t ao = c ? R::FindPropertyOffset(R::ClassOf(c), L"ChildActor") : -1;
+    void* const a = ao >= 0 ? *reinterpret_cast<void**>(static_cast<char*>(c) + ao) : nullptr;
+    return a && R::IsLive(a) ? a : nullptr;
+}
+void SprayStep(bool host, uint64_t t) {
+    void* const me = coop::players::Registry::Get().Local();
+    if (!me) return;
+    const bool slot1 = !host && coop::players::Registry::Get().LocalPeerId() == 1;
+    static void* s_fridge = nullptr;
+    static ue_wrap::FVector s_stain{};
+    static bool s_have = false, s_haveStain = false;
+    static int s_step = 0;
+    const ue_wrap::FVector spot{-1044.f, 576.f, 6651.f};
+    if (!s_have && t >= 35000u) {
+        s_have = true;
+        s_fridge = WireNearest(L"prop_fridge_C", spot);
+        if (!s_fridge) {
+            float best = 1e18f;
+            for (void* o : R::FindObjectsByClass(L"prop_fridge_C")) {
+                ue_wrap::FVector q{};
+                if (!o || !R::IsLive(o) || R::NameStartsWith(R::NameOf(o), L"Default__") || !E::TryGetActorLocation(o, q)) continue;
+                const float d = (q.X - spot.X) * (q.X - spot.X) + (q.Y - spot.Y) * (q.Y - spot.Y);
+                if (d < best) { best = d; s_fridge = o; }
+            }
+        }
+        void* const d = NearestStain(spot, 50.f);
+        s_haveStain = d && E::TryGetActorLocation(d, s_stain);
+        ue_wrap::FVector f{};
+        if (s_fridge) E::TryGetActorLocation(s_fridge, f);
+        void* const db = SprayDoor(s_fridge, L"door_b");
+        void* const dt = SprayDoor(s_fridge, L"door_t");
+        UE_LOGI("[SPRAY] %s: the fridge %p at (%.0f,%.0f,%.0f), doors b=%p '%ls' t=%p '%ls'; the stain %ls at (%.0f,%.0f,%.0f)",
+                host ? "host" : "client", s_fridge, f.X, f.Y, f.Z, db, db ? ue_wrap::prop::GetKeyString(db).c_str() : L"",
+                dt, dt ? ue_wrap::prop::GetKeyString(dt).c_str() : L"", d ? R::ClassNameOf(d).c_str() : L"(none)",
+                s_stain.X, s_stain.Y, s_stain.Z);
+    }
+    if (!s_have) return;
+    void* const doorB = SprayDoor(s_fridge, L"door_b");
+    void* const doorT = SprayDoor(s_fridge, L"door_t");
+    auto stand = [&](const ue_wrap::FVector& at, float off) {
+        ue_wrap::FVector body{};
+        E::TryGetActorLocation(me, body);
+        return E::TeleportTo(me, ue_wrap::FVector{at.X + off, at.Y, at.Z + 100.f}, ue_wrap::FRotator{});
+    };
+    auto door = [](void* d, bool open) {
+        return d && (open ? ue_wrap::swinger::CallOpen(d, false) : ue_wrap::swinger::CallClose(d));
+    };
+    auto lmb = [&](const wchar_t* fn) {
+        void* const hand = coop::hand_item::LocalHandActor();
+        ue_wrap::ParamFrame f(hand ? R::FindDispatchFunctionCached(R::ClassOf(hand), fn) : nullptr);
+        if (!f.valid()) return false;
+        f.Set<void*>(L"player", me);
+        return ue_wrap::Call(hand, f);
+    };
+    auto aim = [&]() {
+        ue_wrap::FVector eye{};
+        if (s_haveStain && E::ReadMainPlayerCameraLocation(me, eye))
+            E::SetControlRotation(E::GetController(me), coop::director::LookAt(eye, s_stain));
+    };
+    // The sprayer's own timeline: slot 1 from 80 s, the host from 96 s.
+    const uint64_t base = slot1 ? 80000u : 96000u;
+    if ((slot1 || host) && s_haveStain) {
+        if (s_step == 10 && t >= base) {
+            s_step = 11;
+            const bool st = stand(s_stain, 300.f);
+            const bool in = coop::dev::drill_hand::TakeIntoHandNow(L"rifle_4", L"prop_waterShooter_C");
+            void* const hand = coop::hand_item::LocalHandActor();
+            const bool full = hand && SetFloat(hand, L"level", 100.f);
+            UE_LOGI("[SPRAY] %s: 3 m from the stain (ok=%d), a pressure washer in hand (ok=%d, %ls), filled (ok=%d)",
+                    host ? "host" : "slot 1", st ? 1 : 0, in ? 1 : 0,
+                    hand ? R::ClassNameOf(hand).c_str() : L"nothing", full ? 1 : 0);
+        }
+        if (s_step == 11 && t >= base + 2000u) { s_step = 12; aim(); UE_LOGI("[SPRAY] %s: its button down (ran=%d)", host ? "host" : "slot 1", lmb(L"playerHandUse_LMB") ? 1 : 0); }
+        if (s_step == 12) aim();
+        if (s_step == 12 && t >= base + 10000u) { s_step = 13; UE_LOGI("[SPRAY] %s: its button up (ran=%d)", host ? "host" : "slot 1", lmb(L"playerHandRelease_LMB") ? 1 : 0); }
+    }
+    if (slot1 && s_fridge) {
+        ue_wrap::FVector f{};
+        E::TryGetActorLocation(s_fridge, f);
+        if (s_step == 0 && t >= 40000u) { s_step = 1; UE_LOGI("[SPRAY] slot 1: beside the fridge (ok=%d)", stand(f, 200.f) ? 1 : 0); }
+        if (s_step == 1 && t >= 50000u) { s_step = 2; UE_LOGI("[SPRAY] slot 1: its open of the bottom door (ran=%d)", door(doorB, true) ? 1 : 0); }
+        if (s_step == 2 && t >= 58000u) { s_step = 10; UE_LOGI("[SPRAY] slot 1: its close of the bottom door (ran=%d)", door(doorB, false) ? 1 : 0); }
+    }
+    if (host && s_fridge) {
+        if (s_step == 0 && t >= 64000u) { s_step = 1; UE_LOGI("[SPRAY] host: its open of the top door (ran=%d)", door(doorT, true) ? 1 : 0); }
+        if (s_step == 1 && t >= 72000u) { s_step = 10; UE_LOGI("[SPRAY] host: its close of the top door (ran=%d)", door(doorT, false) ? 1 : 0); }
+    }
+    static uint64_t s_next = 0;
+    if (t < 44000u || t > 125000u || t < s_next) return;
+    s_next = t + 2000u;
+    auto flag = [](void* o, const wchar_t* n) {
+        int32_t off = -1;
+        uint8_t mask = 0;
+        return o && R::FindBoolProperty(R::ClassOf(o), n, off, mask) ? ((*(static_cast<uint8_t*>(o) + off) & mask) ? 1 : 0) : -1;
+    };
+    float process = -1.f;
+    if (s_haveStain) {
+        void* const d = NearestStain(s_stain, 0.f);
+        ue_wrap::FVector q{};
+        if (d && E::TryGetActorLocation(d, q) && std::fabs(q.X - s_stain.X) < 5.f && std::fabs(q.Y - s_stain.Y) < 5.f)
+            ue_wrap::grime::ReadProcess(d, process);
+    }
+    const coop::grime_judge::Stats j = coop::grime_judge::GetStats();
+    UE_LOGI("[SPRAY] %s t=%llu: doors b %d t %d; the fridge's bottom %d top %d powered %d; the stain %.1f; drops %zu; judge "
+            "asked %llu granted %llu tool %llu notool %llu reach %llu",
+            host ? "host" : "client", static_cast<unsigned long long>(t / 1000u), flag(doorB, L"opened"),
+            flag(doorT, L"opened"), flag(s_fridge, L"openedbottom"), flag(s_fridge, L"openedtop"), flag(s_fridge, L"powered"),
+            process, R::FindObjectsByClass(L"prop_sponge_p_C").size(), static_cast<unsigned long long>(j.asked),
+            static_cast<unsigned long long>(j.granted), static_cast<unsigned long long>(j.toolGrants),
+            static_cast<unsigned long long>(j.refusedNotool), static_cast<unsigned long long>(j.refusedReach));
+    if (host && t >= 118000u) UE_LOGI("[ENTITY] done");
+}
+
 void ScrapStep(coop::net::Session& session, bool host, uint64_t t) {
     static int s_step = 0;
     static ue_wrap::FVector s_place{};
@@ -6694,6 +6822,10 @@ void Tick(coop::net::Session* session) {
     }
     if (SoapMode()) {
         SoapStep(host, t);
+        return;
+    }
+    if (SprayMode()) {
+        SprayStep(host, t);
         return;
     }
     if (SwitchMode()) {
