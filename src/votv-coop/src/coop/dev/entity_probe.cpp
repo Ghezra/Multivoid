@@ -40,6 +40,7 @@
 #include "ue_wrap/engine/engine_attach.h"
 #include "ue_wrap/engine/hit_result.h"
 #include "coop/props/wire_sync.h"
+#include "coop/props/joint_sync.h"
 #include "ue_wrap/core/sdk_profile_names.h"
 #include "ue_wrap/engine/engine_mainplayer.h"
 #include "ue_wrap/engine/engine_physics.h"
@@ -4529,6 +4530,136 @@ void WireStep(coop::net::Session& session, bool host, uint64_t t) {
     if (host && t >= 105000u) UE_LOGI("[ENTITY] done");
 }
 
+// VOTVCOOP_ENTITY_PROBE=joint: welds, a strut and glue. HOST 40 s: three pairs of bulbs 2 m before it (y -150, 0,
+// +150, each pair 40 cm apart), a glue bottle resting on a fourth bulb, and every client beside them. Slot 1, 60 s: a
+// weld of the first pair, made as the welder makes one. HOST 66 s: a weld of the second pair; 72 s: a strut between the
+// third pair, made as the strut maker makes one. Every peer, each 2 s (`[JOINT]`): whether each pair's first bulb is
+// attached to its second, the welds, struts tied and glue points near, and the lane's counters.
+bool JointMode() {
+    static const bool v = coop::config::ReadEnv("VOTVCOOP_ENTITY_PROBE") == "joint";
+    return v;
+}
+void* JointWeld(void* a, void* b) {
+    void* const cls = R::FindClass(L"weld_C");
+    ue_wrap::FVector la{}, lb{};
+    if (!cls || !a || !b || !E::TryGetActorLocation(a, la) || !E::TryGetActorLocation(b, lb)) return nullptr;
+    void* const w = E::SpawnActor(cls, la);
+    if (!w) return nullptr;
+    E::AttachActorToActorKeepWorld(w, a, false);
+    ue_wrap::ParamFrame f(R::FindDispatchFunctionCached(R::ClassOf(w), L"weld"));
+    if (f.valid() && f.Set<void*>(L"weld_a", a) && f.Set<void*>(L"weld_b", b) && f.Set<ue_wrap::FVector>(L"weldb", lb))
+        ue_wrap::Call(w, f);
+    return w;
+}
+void JointStep(coop::net::Session& session, bool host, uint64_t t) {
+    void* const me = coop::players::Registry::Get().Local();
+    if (!me) return;
+    const int slot = coop::players::Registry::Get().LocalPeerId();
+    static ue_wrap::FVector s_base{};
+    static bool s_haveBase = false;
+    static int s_step = 0;
+    if (host && s_step == 0 && t >= 40000u) {
+        s_step = 1;
+        ue_wrap::FVector at{};
+        E::TryGetActorLocation(me, at);
+        s_base = {at.X + 200.f, at.Y, at.Z};
+        s_haveBase = true;
+        for (float y : {-150.f, 0.f, 150.f})
+            for (float dx : {0.f, 40.f}) SpawnStamped(L"prop_wireComponent_bulb_C", ue_wrap::FVector{s_base.X + dx, s_base.Y + y, s_base.Z});
+        void* glue = nullptr;
+        for (float pitch : {-90.f, 90.f, 0.f}) {
+            const float y = s_base.Y + 300.f + pitch;
+            SpawnStamped(L"prop_wireComponent_bulb_C", ue_wrap::FVector{s_base.X, y, s_base.Z});
+            glue = SpawnStamped(L"prop_glue_C", ue_wrap::FVector{s_base.X, y, s_base.Z + 20.f});
+            if (glue) E::SetActorRotation(glue, ue_wrap::FRotator{pitch, 0.f, 0.f});
+        }
+        UE_LOGI("[JOINT] host: seven bulbs and a glue bottle laid (glue ok=%d)", glue ? 1 : 0);
+        for (int c = 1; c <= 2; ++c)
+            coop::teleport_client::OrderToPose(session, c, ue_wrap::FVector{at.X + 50.f, at.Y + 100.f * c, at.Z + 20.f},
+                                               ue_wrap::FRotator{});
+    }
+    if (!host && !s_haveBase) {
+        if (coop::RemotePlayer* const hp = coop::players::Registry::Get().Puppet(0); hp && hp->valid()) {
+            ue_wrap::FVector at{};
+            if (E::TryGetActorLocation(hp->GetActor(), at)) {
+                s_base = {at.X + 200.f, at.Y, at.Z};
+                s_haveBase = true;
+            }
+        }
+    }
+    if (!s_haveBase) return;
+    auto bulb = [&](float y, float dx) {
+        return WireNearest(L"prop_wireComponent_bulb_C", ue_wrap::FVector{s_base.X + dx, s_base.Y + y, s_base.Z});
+    };
+    void* const a1 = bulb(-150.f, 0.f); void* const b1 = bulb(-150.f, 40.f);
+    void* const a2 = bulb(0.f, 0.f);    void* const b2 = bulb(0.f, 40.f);
+    void* const a3 = bulb(150.f, 0.f);  void* const b3 = bulb(150.f, 40.f);
+    if (!host && slot == 1 && s_step == 0 && t >= 60000u) {
+        s_step = 1;
+        UE_LOGI("[JOINT] slot 1: a weld of the first pair made (ok=%d)", JointWeld(a1, b1) ? 1 : 0);
+    }
+    if (host && s_step == 1 && t >= 66000u) {
+        s_step = 2;
+        UE_LOGI("[JOINT] host: a weld of the second pair made (ok=%d)", JointWeld(a2, b2) ? 1 : 0);
+    }
+    if (host && s_step == 2 && t >= 72000u) {
+        s_step = 3;
+        ue_wrap::FVector la{}, lb{};
+        void* const cls = R::FindClass(L"prop_gst_C");
+        void* gst = nullptr;
+        if (cls && a3 && b3 && E::TryGetActorLocation(a3, la) && E::TryGetActorLocation(b3, lb)) {
+            const ue_wrap::FVector mid{(la.X + lb.X) / 2, (la.Y + lb.Y) / 2, (la.Z + lb.Z) / 2 + 10.f};
+            gst = E::BeginDeferredSpawn(cls, mid, ue_wrap::FRotator{});
+            if (gst) {
+                auto set = [&](const wchar_t* n, const void* v, size_t sz) {
+                    const int32_t off = R::FindPropertyOffset(R::ClassOf(gst), n);
+                    if (off >= 0) std::memcpy(static_cast<char*>(gst) + off, v, sz);
+                };
+                const bool yes = true;
+                set(L"actor_a", &a3, sizeof(void*));
+                set(L"actor_b", &b3, sizeof(void*));
+                set(L"fix_a", &yes, 1);
+                set(L"fix_b", &yes, 1);
+                set(L"loc_b", &lb, sizeof(lb));
+                E::FinishDeferredSpawn(gst, mid, ue_wrap::FRotator{});
+                ue_wrap::ParamFrame f(R::FindDispatchFunctionCached(R::ClassOf(gst), L"attach"));
+                if (f.valid()) ue_wrap::Call(gst, f);
+            }
+        }
+        UE_LOGI("[JOINT] host: a strut between the third pair made (ok=%d)", gst ? 1 : 0);
+    }
+    static uint64_t s_next = 0;
+    if ((host && t < 50000u) || t > 200000u || t < s_next) return;
+    s_next = t + 2000u;
+    auto tied = [](void* a, void* b) {
+        void* parent = nullptr;
+        if (a && b && E::GetAttachParentActor(a, parent) && parent == b) return 1;
+        return a && b && E::GetAttachParentActor(b, parent) && parent == a ? 1 : 0;
+    };
+    auto within = [&](const wchar_t* cls) {
+        int n = 0;
+        for (void* o : R::FindObjectsByClass(cls)) {
+            ue_wrap::FVector q{};
+            if (o && R::IsLive(o) && !R::NameStartsWith(R::NameOf(o), L"Default__") && E::TryGetActorLocation(o, q) &&
+                (q.X - s_base.X) * (q.X - s_base.X) + (q.Y - s_base.Y) * (q.Y - s_base.Y) < 1000.f * 1000.f)
+                ++n;
+        }
+        return n;
+    };
+    int gstTied = 0;
+    for (void* o : R::FindObjectsByClass(L"prop_gst_C")) {
+        const int32_t off = o && R::IsLive(o) ? R::FindPropertyOffset(R::ClassOf(o), L"actor_a") : -1;
+        if (off >= 0 && *reinterpret_cast<void**>(static_cast<char*>(o) + off)) ++gstTied;
+    }
+    UE_LOGI("[JOINT] %s t=%llu: pairs %d%d%d%d%d%d, welded %d%d, struts %d (tied %d), welds %d, glue points %d; welds %u, "
+            "ties %u, glues %u, refused %u",
+            host ? "host" : "client", static_cast<unsigned long long>(t / 1000u), a1 ? 1 : 0, b1 ? 1 : 0, a2 ? 1 : 0, b2 ? 1 : 0,
+            a3 ? 1 : 0, b3 ? 1 : 0, tied(a1, b1), tied(a2, b2), within(L"prop_gst_C"), gstTied, within(L"weld_C"),
+            within(L"gluePoint_C"), coop::joint_sync::Welds(), coop::joint_sync::Ties(), coop::joint_sync::Glues(),
+            coop::joint_sync::Refused());
+    if (host && t >= 105000u) UE_LOGI("[ENTITY] done");
+}
+
 void ScrapStep(coop::net::Session& session, bool host, uint64_t t) {
     static int s_step = 0;
     static ue_wrap::FVector s_place{};
@@ -4873,6 +5004,10 @@ void Tick(coop::net::Session* session) {
     }
     if (SoapMode()) {
         SoapStep(host, t);
+        return;
+    }
+    if (JointMode()) {
+        JointStep(*session, host, t);
         return;
     }
     if (WireMode()) {
