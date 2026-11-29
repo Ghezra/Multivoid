@@ -308,6 +308,12 @@ showed on both clients, a late joiner included, and wound down with the host's. 
 ordered to the far beam's place and stood there; the host's own trip through the same beam (the game's own teleport)
 landed beside it.
 
+`[V]` (`coop/dev/entity_probe`, `circuit`, host and slot 1): a host battery fed each of the seventeen logic parts, each
+lighting a bulb of its own, and six display parts; slot 1 showed the same parts on as the host at every sample for a minute
+(the flipflop's, both gates', the route's, the sequence's and the laser receiver's bulbs, and the pixel, both polarized
+panes, the buzzer and the laser sensor). The parts dark on both stay dark under a steady battery with nothing set (a not,
+a switch, a reader with no disc). Not seen: the laser itself, which did not stand where it was laid.
+
 ## Welds, struts and glue
 
 Each of these ties two props, and each was made on the machine of the player who made it, so the props stood tied
