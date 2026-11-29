@@ -5762,6 +5762,126 @@ void CircuitStep(coop::net::Session& session, bool host, uint64_t t) {
     if (host && t >= 110000u) UE_LOGI("[ENTITY] done");
 }
 
+// VOTVCOOP_ENTITY_PROBE=glue: a glue point on a prop, the host's and a client's. HOST 40 s: a glue bottle laid with its
+// physics off, a crate frozen where its nozzle's trace ends (its own tick glues it), and a second crate frozen 1.5 m before
+// slot 1's view. Slot 1, 44 s: a glue bottle into its hand; 50-70 s: its body moved each tick so the bottle's nozzle meets
+// the second crate's near face, as a player presses it there. Every peer, each 2 s (`[GLUE]`): the glue points on each
+// crate.
+void* GlueFrozen(const wchar_t* cls, const ue_wrap::FVector& at) {
+    void* const a = SpawnStamped(cls, at);
+    const int32_t mo = a ? R::FindPropertyOffset(R::ClassOf(a), L"StaticMesh") : -1;
+    void* const mesh = mo >= 0 ? *reinterpret_cast<void**>(static_cast<char*>(a) + mo) : nullptr;
+    if (mesh) E::SetComponentSimulatePhysics(mesh, false);
+    return a;
+}
+bool GlueNozzle(void* bottle, ue_wrap::FVector& at, ue_wrap::FVector& fwd) {
+    const int32_t go = bottle ? R::FindPropertyOffset(R::ClassOf(bottle), L"glue") : -1;
+    void* const g = go >= 0 ? *reinterpret_cast<void**>(static_cast<char*>(bottle) + go) : nullptr;
+    ue_wrap::FRotator rot{};
+    if (!g || !R::IsLive(g) || !E::TryGetComponentLocation(g, at) || !E::TryGetComponentWorldRotation(g, rot)) return false;
+    const float p = rot.Pitch * 0.0174533f, y = rot.Yaw * 0.0174533f;
+    fwd = {std::cos(p) * std::cos(y), std::cos(p) * std::sin(y), std::sin(p)};
+    return true;
+}
+bool GlueMode() {
+    static const bool v = coop::config::ReadEnv("VOTVCOOP_ENTITY_PROBE") == "glue";
+    return v;
+}
+void GlueStep(bool host, uint64_t t) {
+    void* const me = coop::players::Registry::Get().Local();
+    if (!me) return;
+    const bool slot1 = !host && coop::players::Registry::Get().LocalPeerId() == 1;
+    static int s_step = 0;
+    static ue_wrap::FVector s_crateA{}, s_crateB{};
+    if (host && s_step == 0 && t >= 40000u) {
+        coop::RemotePlayer* const p1 = coop::players::Registry::Get().Puppet(1);
+        void* const body = p1 && p1->valid() ? p1->GetActor() : nullptr;
+        if (!body) return;
+        s_step = 1;
+        ue_wrap::FVector at{}, b{}, nz{}, fwd{};
+        E::TryGetActorLocation(me, at);
+        void* const bottle = GlueFrozen(L"prop_glue_C", ue_wrap::FVector{at.X + 300.f, at.Y, at.Z});
+        int ok = bottle ? 1 : 0;
+        if (bottle && GlueNozzle(bottle, nz, fwd)) {
+            s_crateA = {nz.X + fwd.X * 30.f, nz.Y + fwd.Y * 30.f, nz.Z + fwd.Z * 30.f};
+            void* const crate = GlueFrozen(L"prop_box_C", s_crateA);
+            ue_wrap::FVector o{}, e{};
+            if (crate && E::GetActorBounds(crate, true, o, e)) {   // its near face where the nozzle's trace ends
+                const float reach = std::fabs(e.X * fwd.X) + std::fabs(e.Y * fwd.Y) + std::fabs(e.Z * fwd.Z);
+                s_crateA = {nz.X + fwd.X * (reach + 6.f), nz.Y + fwd.Y * (reach + 6.f), nz.Z + fwd.Z * (reach + 6.f)};
+                E::SetActorLocation(crate, s_crateA);
+                ok += 10;
+            }
+        }
+        ue_wrap::FRotator rot{};
+        E::TryGetActorLocation(body, b);
+        E::TryGetActorRotation(body, rot);
+        const float y = rot.Yaw * 0.0174533f;
+        s_crateB = {b.X + 150.f * std::cos(y), b.Y + 150.f * std::sin(y), b.Z + 40.f};
+        ok += GlueFrozen(L"prop_box_C", s_crateB) ? 100 : 0;
+        UE_LOGI("[GLUE] host: the bottle, its crate and slot 1's crate laid (ok=%03d; crate A %.0f,%.0f,%.0f, B %.0f,%.0f,%.0f)", ok,
+                s_crateA.X, s_crateA.Y, s_crateA.Z, s_crateB.X, s_crateB.Y, s_crateB.Z);
+    }
+    auto crateNear = [&](const ue_wrap::FVector& v, float within) -> void* {
+        void* best = nullptr;
+        float bestD = within * within;
+        for (void* o : R::FindObjectsByClass(L"prop_box_C")) {
+            ue_wrap::FVector q{};
+            if (!o || !R::IsLive(o) || R::NameStartsWith(R::NameOf(o), L"Default__") || !E::TryGetActorLocation(o, q)) continue;
+            const float d = (q.X - v.X) * (q.X - v.X) + (q.Y - v.Y) * (q.Y - v.Y) + (q.Z - v.Z) * (q.Z - v.Z);
+            if (d < bestD) {
+                bestD = d;
+                best = o;
+            }
+        }
+        return best;
+    };
+    if (slot1) {
+        if (s_step == 0 && t >= 44000u) {
+            s_step = 1;
+            bool ok = coop::dev::drill_hand::TakeIntoHandNow(L"glue", L"prop_glue_C");
+            UE_LOGI("[GLUE] slot 1: a glue bottle into its hand (ok=%d)", ok ? 1 : 0);
+        }
+        static void* s_target = nullptr;
+        if (!s_target && t >= 48000u) {
+            ue_wrap::FVector at{};
+            E::TryGetActorLocation(me, at);
+            s_target = crateNear(at, 300.f);
+        }
+        void* const bottle = coop::hand_item::LocalHandActor();
+        ue_wrap::FVector nz{}, fwd{}, c{}, o{}, e{}, mine{};
+        if (s_target && bottle && t >= 50000u && t < 70000u && GlueNozzle(bottle, nz, fwd) && E::TryGetActorLocation(s_target, c) &&
+            E::GetActorBounds(s_target, true, o, e) && E::TryGetActorLocation(me, mine)) {
+            const float reach = std::fabs(e.X * fwd.X) + std::fabs(e.Y * fwd.Y) + std::fabs(e.Z * fwd.Z);
+            const ue_wrap::FVector want{o.X - fwd.X * (reach + 4.f), o.Y - fwd.Y * (reach + 4.f), o.Z - fwd.Z * (reach + 4.f)};
+            E::SetActorLocation(me, ue_wrap::FVector{mine.X + want.X - nz.X, mine.Y + want.Y - nz.Y, mine.Z + want.Z - nz.Z});
+            static bool s_said = false;
+            if (!s_said) {
+                s_said = true;
+                UE_LOGI("[GLUE] slot 1: its body moved so its bottle's nozzle meets the crate");
+            }
+        }
+    }
+    static uint64_t s_next = 0;
+    if (t < 42000u || t > 200000u || t < s_next) return;
+    s_next = t + 2000u;
+    std::string line;
+    int n = 0;
+    for (void* g : R::FindObjectsByClass(L"gluePoint_C")) {
+        if (!g || !R::IsLive(g) || R::NameStartsWith(R::NameOf(g), L"Default__")) continue;
+        const int32_t go = R::FindPropertyOffset(R::ClassOf(g), L"glueda");
+        void* const on = go >= 0 ? *reinterpret_cast<void**>(static_cast<char*>(g) + go) : nullptr;
+        char buf[96];
+        std::snprintf(buf, sizeof(buf), " [on %ls eid %u]", on && R::IsLive(on) ? R::ClassNameOf(on).c_str() : L"-",
+                      on && R::IsLive(on) ? static_cast<unsigned>(coop::element::Registry::Get().EidForActor(on)) : 0u);
+        line += buf;
+        ++n;
+    }
+    UE_LOGI("[GLUE] %s t=%llu: %d glue point(s):%s", host ? "host" : "client", static_cast<unsigned long long>(t / 1000u), n,
+            line.c_str());
+    if (host && t >= 100000u) UE_LOGI("[ENTITY] done");
+}
+
 void ScrapStep(coop::net::Session& session, bool host, uint64_t t) {
     static int s_step = 0;
     static ue_wrap::FVector s_place{};
@@ -6106,6 +6226,10 @@ void Tick(coop::net::Session* session) {
     }
     if (SoapMode()) {
         SoapStep(host, t);
+        return;
+    }
+    if (GlueMode()) {
+        GlueStep(host, t);
         return;
     }
     if (CircuitMode()) {
