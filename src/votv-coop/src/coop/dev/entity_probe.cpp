@@ -2616,6 +2616,48 @@ void QuitGameStep(bool host, uint64_t t) {
     UE_LOGI("[QUIT] host: QuitGame returned (ok=%d)", ok ? 1 : 0);
 }
 
+// VOTVCOOP_ENTITY_PROBE=mblood: a body's blood. HOST 40 s: a fallingBody_C dropped from 15 m, 3 m before the host; it
+// stains the ground where it lands. Every peer, each 5 s from 35 s (`[MBLOOD]`): the blood marks (grime_blood2_C) within
+// 20 m of that spot, which the host names to the clients at 38 s.
+bool MbloodMode() {
+    static const bool v = coop::config::ReadEnv("VOTVCOOP_ENTITY_PROBE") == "mblood";
+    return v;
+}
+void MbloodStep(bool host, uint64_t t) {
+    static ue_wrap::FVector s_spot{};
+    static bool s_have = false;
+    void* const me = coop::players::Registry::Get().Local();
+    if (!me) return;
+    if (!s_have) {
+        // Every peer counts around the host's body (a client's copy of it) at 38 s.
+        void* body = host ? me : nullptr;
+        if (!host) {
+            coop::RemotePlayer* const rp = coop::players::Registry::Get().Puppet(0);
+            body = rp && rp->valid() ? rp->GetActor() : nullptr;
+        }
+        if (t >= 38000u && body && E::TryGetActorLocation(body, s_spot)) s_have = true;
+    }
+    static bool s_dropped = false;
+    if (host && s_have && !s_dropped && t >= 40000u) {
+        s_dropped = true;
+        void* const cls = CR::ResolveClass(L"fallingBody_C", CR::AnyFamily(), CR::Load::Immediate).cls;
+        void* const b = cls ? E::SpawnActor(cls, ue_wrap::FVector{s_spot.X + 300.f, s_spot.Y, s_spot.Z + 1500.f}) : nullptr;
+        UE_LOGI("[MBLOOD] host: a falling body dropped from 15 m: %p", b);
+    }
+    static uint64_t s_next = 0;
+    if (!s_have || t < 35000u || t > 120000u || t < s_next) return;
+    s_next = t + 5000u;
+    int n = 0;
+    for (void* d : R::FindObjectsByClass(L"grime_blood2_C")) {
+        ue_wrap::FVector q{};
+        if (!d || !R::IsLive(d) || R::NameStartsWith(R::NameOf(d), L"Default__") || !E::TryGetActorLocation(d, q)) continue;
+        if ((q.X - s_spot.X) * (q.X - s_spot.X) + (q.Y - s_spot.Y) * (q.Y - s_spot.Y) <= 2000.f * 2000.f) ++n;
+    }
+    UE_LOGI("[MBLOOD] %s t=%llu: %d blood mark(s) within 20 m", host ? "host" : "client",
+            static_cast<unsigned long long>(t / 1000u), n);
+    if (host && t >= 100000u) UE_LOGI("[ENTITY] done");
+}
+
 // VOTVCOOP_ENTITY_PROBE=kcam (with the kerfur convert drill, which turns slot 1's Omega off and on): each 5 s from
 // 35 s every peer logs the gamemode's allSecurityCameras, each entry's class and the actor it hangs off, and every live
 // camera on an Omega that the list lacks (`[KCAM]`).
@@ -4200,6 +4242,10 @@ void Tick(coop::net::Session* session) {
     }
     if (SoapMode()) {
         SoapStep(host, t);
+        return;
+    }
+    if (MbloodMode()) {
+        MbloodStep(host, t);
         return;
     }
     if (KcamMode()) {
