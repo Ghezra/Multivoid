@@ -183,23 +183,14 @@ void Show(const N::EventCuePayload& p) {
     if (!cls) cls = ue_wrap::asset_load::LoadObjectByPath(L"/Game/objects/soltomiaCleaning.soltomiaCleaning_C");
     const ue_wrap::FVector at{p.x, p.y, p.z};
     const ue_wrap::FRotator rot{0.f, g_yaw, 0.f};
-    // The box's run can fire again while she already stands here (a second overlap, the ATV rolling out and back),
-    // and the host sends the show once per run: a copy that is already here is moved, never doubled. Each cue used
-    // to spawn one more and only the newest took `opened`, so the earlier ones stood forever playing it.
+    // One copy at a time. A copy still standing when a show comes is an earlier Soltomia's (the host sends once per
+    // instance): mid-montage with its mesh hidden by the throw, or one whose `opened` never came. Re-showing it would
+    // not stop a montage already running, whose end destroys it and takes this show with it, so it is ended and this
+    // show makes a fresh copy, which runs the show's own steps and has not played.
     if (void* const seen = g_copy.load(std::memory_order_acquire); seen && R::IsLive(seen)) {
-        ue_wrap::engine::SetActorLocation(seen, at);
-        ue_wrap::engine::SetActorRotation(seen, rot);
-        // A show does what a show does. This branch is reached when the host's Soltomia ended while the copy lived
-        // on -- mid-montage with its mesh hidden by the throw, or with an `opened` that never came -- so the stale
-        // copy takes the show's effects again and its played flag clears with them.
-        Run(Field(seen, L"squeak"), L"Activate", 0);
-        ue_wrap::engine::SetActorHiddenInGame(seen, false);
-        Run(Field(seen, L"ParticleSystem"), L"Activate", 1);
-        WriteBool(seen, L"active", true);
-        Run(seen, L"talking");
-        g_openedPlayed = false;
-        UE_LOGI("soltomia: the host's Soltomia shows here again, and this copy shows it again");
-        return;
+        g_copy.store(nullptr, std::memory_order_release);
+        ue_wrap::engine::DestroyActor(seen);
+        UE_LOGI("soltomia: a show came while an earlier copy stood -- it is ended, and a fresh copy is made");
     }
     // Its class is on the world-actor lane's list, which refuses a client's own spawn of it: this one is let through.
     if (cls) coop::world_actor_sync::detail::SetIncomingClass(cls);
