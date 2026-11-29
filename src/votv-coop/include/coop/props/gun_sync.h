@@ -8,7 +8,8 @@
 //   SHOOTER -- after each of its own hitscan shots, sends its eye, aim, pellets and spread (GunShot); a client's to
 //              the host, which passes it on.
 //   OTHERS  -- play the gun's fire sound and muzzle flash on their copy of the shooter's hand item, and trace each pellet
-//              from the shooter's eye to leave the bullet hole and its material's impact sound where it lands.
+//              from the shooter's eye to leave the bullet hole and the material's impact sound and particles where it
+//              lands.
 // Game thread.
 
 #pragma once
@@ -31,6 +32,7 @@ void OnShot(int senderSlot, const coop::net::GunShotPayload& p);
 uint32_t Sent();
 uint32_t Shown();
 uint32_t Holes();
+uint32_t Particles();
 
 void OnDisconnect();
 

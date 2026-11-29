@@ -17,6 +17,7 @@
 #include "ue_wrap/core/call.h"
 #include "ue_wrap/core/log.h"
 #include "ue_wrap/core/reflection.h"
+#include "ue_wrap/core/reflection_props.h"
 #include "ue_wrap/core/script_gate.h"
 #include "ue_wrap/core/trace.h"
 #include "ue_wrap/engine/engine.h"
@@ -46,7 +47,7 @@ constexpr uint64_t kMinGapMs = 25;   // a client's shots past forty a second are
 N::Session* g_session = nullptr;
 bool g_watched = false, g_settled = false;
 uint64_t g_lastAt[N::kMaxPeers] = {};
-uint32_t g_sent = 0, g_shown = 0, g_holes = 0, g_dropped = 0;
+uint32_t g_sent = 0, g_shown = 0, g_holes = 0, g_dropped = 0, g_particles = 0;
 std::mt19937 g_rng{0x47554E31u};
 
 bool IsHost() { return g_session && g_session->running() && g_session->role() == N::Role::Host; }
@@ -132,6 +133,27 @@ void Impact(void* ctx, const ue_wrap::trace::Hit& hit) {
     struct Head { void* step; void* impact; void* soft; void* damaged; };
     void* const impact = f.Get<Head>(L"Data").impact;
     if (impact && R::IsLive(impact)) E::PlaySoundAtLocation(ctx, impact, hit.point, nullptr, 1.f, 1.f);
+    // The material's impact particles (the struct's particles_damage), at the hit, as the shot spawns them.
+    static int32_t s_partOff = -2;
+    if (s_partOff == -2) {
+        void* const st = R::FindObject(L"struct_physSound");
+        s_partOff = st ? ue_wrap::reflection::FindPropertyOffsetByPrefix(st, L"particles_damage_") : -1;
+        if (s_partOff < 0) UE_LOGW("gun_sync: struct_physSound's particles_damage not found -- impacts play no particles");
+    }
+    const int32_t dataOff = f.ParamOffset(L"Data");
+    void* const part = s_partOff >= 0 && dataOff >= 0 ? *reinterpret_cast<void* const*>(static_cast<const uint8_t*>(f.data()) + dataOff + s_partOff) : nullptr;
+    if (!part || !R::IsLive(part) || !gs) return;
+    ue_wrap::ParamFrame e(R::FindFunction(R::ClassOf(gs), L"SpawnEmitterAtLocation"));
+    if (!e.valid()) return;
+    const float yaw = std::atan2(hit.normal.Y, hit.normal.X) * 57.2957795f;
+    const float pitch = std::asin(std::fmax(-1.f, std::fmin(1.f, hit.normal.Z))) * 57.2957795f;
+    e.Set<void*>(L"WorldContextObject", ctx);
+    e.Set<void*>(L"EmitterTemplate", part);
+    e.Set<FVector>(L"Location", hit.point);
+    e.Set<ue_wrap::FRotator>(L"Rotation", ue_wrap::FRotator{pitch, yaw, 0.f});
+    e.Set<FVector>(L"Scale", FVector{1.f, 1.f, 1.f});
+    e.Set<bool>(L"bAutoDestroy", true);
+    if (ue_wrap::Call(gs, e)) ++g_particles;
 }
 
 // The shot as this peer shows it: the sound and flash on its copy of the gun, and each pellet's landing.
@@ -220,12 +242,13 @@ void OnShot(int senderSlot, const N::GunShotPayload& in) {
 uint32_t Sent() { return g_sent; }
 uint32_t Shown() { return g_shown; }
 uint32_t Holes() { return g_holes; }
+uint32_t Particles() { return g_particles; }
 
 void OnDisconnect() {
     if (g_sent || g_shown || g_dropped)
         UE_LOGI("gun_sync: session end -- shots sent %u, shown %u, bullet holes %u, a client's past the pace %u", g_sent,
                 g_shown, g_holes, g_dropped);
-    g_sent = g_shown = g_holes = g_dropped = 0;
+    g_sent = g_shown = g_holes = g_dropped = g_particles = 0;
     for (uint64_t& t : g_lastAt) t = 0;
 }
 
