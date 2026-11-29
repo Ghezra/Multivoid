@@ -2739,8 +2739,11 @@ void GunStep(bool host, uint64_t t) {
             ue_wrap::asset_load::LoadObjectByPath(L"/Game/objects/npc/npc_zombie.npc_zombie_C");
         if (body && E::TryGetActorLocation(body, at) && E::TryGetActorRotation(body, rot)) {
             const float yaw = rot.Yaw * 3.14159265f / 180.f;
+            // A bolt or a fireball falls as it flies: the zombie closer for them.
+            const std::string g = coop::config::ReadEnv("VOTVCOOP_GUN");
+            const float ahead = (g == "crossbow" || g == "fireball") ? 350.f : 600.f;
             void* const z = coop::dev::spawn_npc::SpawnAt(L"npc_zombie_C",
-                                                           ue_wrap::FVector{at.X + 600.f * std::cos(yaw), at.Y + 600.f * std::sin(yaw), at.Z});
+                                                           ue_wrap::FVector{at.X + ahead * std::cos(yaw), at.Y + ahead * std::sin(yaw), at.Z});
             UE_LOGI("[GUN] host: a zombie spawned 6 m before slot 1: %p", z);
         }
     }
@@ -2749,11 +2752,13 @@ void GunStep(bool host, uint64_t t) {
     if (!host && slot == 1) {
         if (s_step == 0 && t >= 98000u) {
             s_step = 1;
-            // VOTVCOOP_GUN=shotgun: the shotgun's eight pellets a shot, else the pistol.
-            static const bool s_shotgun = coop::config::ReadEnv("VOTVCOOP_GUN") == "shotgun";
-            UE_LOGI("[GUN] slot 1: a %s into its hand (ok=%d)", s_shotgun ? "shotgun" : "pistol",
-                    coop::dev::drill_hand::TakeIntoHandNow(s_shotgun ? L"fungun_shotgun" : L"fungun_pistol",
-                                                           s_shotgun ? L"prop_funGun_shotgun_C" : L"prop_funGun_pistol_C") ? 1 : 0);
+            // VOTVCOOP_GUN=shotgun|crossbow|fireball: that gun, else the pistol.
+            const std::string g = coop::config::ReadEnv("VOTVCOOP_GUN");
+            const wchar_t* row = g == "shotgun" ? L"fungun_shotgun" : g == "crossbow" ? L"fungun_crossbow"
+                                 : g == "fireball" ? L"fungun_fireballgun" : L"fungun_pistol";
+            const wchar_t* cls = g == "shotgun" ? L"prop_funGun_shotgun_C" : g == "crossbow" ? L"prop_funGun_crossbow_C"
+                                 : g == "fireball" ? L"prop_funGun_fireballgun_C" : L"prop_funGun_pistol_C";
+            UE_LOGI("[GUN] slot 1: %ls into its hand (ok=%d)", cls, coop::dev::drill_hand::TakeIntoHandNow(row, cls) ? 1 : 0);
         }
         if (s_step == 1 && t >= 100000u && s_shots < 12 && t >= s_nextShot) {
             s_nextShot = t + 600u;
@@ -2795,9 +2800,10 @@ void GunStep(bool host, uint64_t t) {
     s_next = t + 2000u;
     void* const z = zombie();
     const int32_t oh = z ? R::FindPropertyOffset(R::ClassOf(z), L"health") : -1;
-    UE_LOGI("[GUN] %s t=%llu: sent %u, shown %u, holes %u, particles %u; zombie %p health %.1f", host ? "host" : "client",
-            static_cast<unsigned long long>(t / 1000u), coop::gun_sync::Sent(), coop::gun_sync::Shown(),
-            coop::gun_sync::Holes(), coop::gun_sync::Particles(), z, oh >= 0 ? *reinterpret_cast<float*>(static_cast<char*>(z) + oh) : -1.f);
+    UE_LOGI("[GUN] %s t=%llu: sent %u, shown %u, holes %u, particles %u, bolts %u, bolt copies %u; zombie %p health %.1f",
+            host ? "host" : "client", static_cast<unsigned long long>(t / 1000u), coop::gun_sync::Sent(),
+            coop::gun_sync::Shown(), coop::gun_sync::Holes(), coop::gun_sync::Particles(), coop::gun_sync::Bolts(),
+            coop::gun_sync::BoltCopies(), z, oh >= 0 ? *reinterpret_cast<float*>(static_cast<char*>(z) + oh) : -1.f);
     if (host && t >= 125000u) UE_LOGI("[ENTITY] done");
 }
 
