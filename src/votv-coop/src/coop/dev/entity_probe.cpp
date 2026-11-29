@@ -5174,6 +5174,109 @@ void Batch5Step(coop::net::Session& session, bool host, uint64_t t) {
     if (host && t >= 120000u) UE_LOGI("[ENTITY] done");
 }
 
+// VOTVCOOP_ENTITY_PROBE=batch6: an argm, a radiant argem, an unwise arir and a fillable pot. HOST 40 s: the four 3 m
+// before it (the arir beside slot 1's place), every client beside them. Slot 1, 60 s: its use of the argm. HOST 65 s: a
+// shrimp's hit on the argem; 70-86 s: five shrimps' hits on the arir; 90 and 98 s: two dirt clumps into the pot. Every
+// peer, each 2 s (`[BATCH6]`): the argm's `taken`, the argem's `i`, the arir's `i`, the pot's `dirtlevel`.
+bool Batch6Mode() {
+    static const bool v = coop::config::ReadEnv("VOTVCOOP_ENTITY_PROBE") == "batch6";
+    return v;
+}
+constexpr float kBatch6Ys[4] = {-250.f, -100.f, 100.f, 250.f};   // each prop's place beside the layout's base
+void Batch6Step(coop::net::Session& session, bool host, uint64_t t) {
+    void* const me = coop::players::Registry::Get().Local();
+    if (!me) return;
+    const int slot = coop::players::Registry::Get().LocalPeerId();
+    static ue_wrap::FVector s_base{};
+    static bool s_haveBase = false;
+    static int s_step = 0;
+    static void* s_found[4] = {};
+    if (host && s_step == 0 && t >= 40000u) {
+        s_step = 1;
+        ue_wrap::FVector at{};
+        E::TryGetActorLocation(me, at);
+        s_base = {at.X + 300.f, at.Y, at.Z};
+        s_haveBase = true;
+        int ok = 0;
+        const wchar_t* cls[4] = {L"prop_argm_C", L"prop_radArgem_C", L"prop_unwiseArir_C", L"prop_emptyFillablePot_C"};
+        for (int k = 0; k < 4; ++k)
+            ok = ok * 10 + (SpawnStamped(cls[k], ue_wrap::FVector{s_base.X, s_base.Y + kBatch6Ys[k], s_base.Z}) ? 1 : 0);
+        UE_LOGI("[BATCH6] host: the four laid (ok=%04d)", ok);
+        for (int k = 1; k <= 2; ++k)
+            coop::teleport_client::OrderToPose(session, k, ue_wrap::FVector{at.X + 150.f, at.Y + 100.f * k, at.Z + 20.f},
+                                               ue_wrap::FRotator{});
+    }
+    if (!host && !s_found[0]) {
+        if (coop::RemotePlayer* const hp = coop::players::Registry::Get().Puppet(0); hp && hp->valid()) {
+            ue_wrap::FVector at{};
+            if (E::TryGetActorLocation(hp->GetActor(), at)) {
+                s_base = {at.X + 300.f, at.Y, at.Z};
+                s_haveBase = true;
+            }
+        }
+    }
+    if (!s_haveBase) return;
+    const wchar_t* const names[4] = {L"prop_argm_C", L"prop_radArgem_C", L"prop_unwiseArir_C", L"prop_emptyFillablePot_C"};
+    for (int k = 0; k < 4; ++k)
+        s_found[k] = WireNearest(names[k], ue_wrap::FVector{s_base.X, s_base.Y + kBatch6Ys[k], s_base.Z});
+    void* const argm = s_found[0];
+    void* const rad = s_found[1];
+    void* const unwise = s_found[2];
+    void* const pot = s_found[3];
+    const wchar_t* const kHit = L"BndEvt__StaticMesh_K2Node_ComponentBoundEvent_0_ComponentHitSignature__DelegateSignature";
+    auto hitWith = [&](void* o, const wchar_t* fn, const wchar_t* cls, int chip) {
+        void* const thing = SpawnStamped(cls, ue_wrap::FVector{s_base.X - 150.f, s_base.Y, s_base.Z + 30.f});
+        if (thing && chip >= 0) {
+            const int32_t oc = R::FindPropertyOffset(R::ClassOf(thing), L"chiptype");
+            if (oc >= 0) *(static_cast<uint8_t*>(thing) + oc) = static_cast<uint8_t>(chip);
+        }
+        ue_wrap::ParamFrame f(o && thing ? R::FindDispatchFunctionCached(R::ClassOf(o), fn) : nullptr);
+        if (!f.valid()) return false;
+        f.Set<void*>(L"OtherActor", thing);
+        return ue_wrap::Call(o, f);
+    };
+    if (!host && slot == 1 && s_step == 0 && t >= 60000u) {
+        s_step = 1;
+        ue_wrap::ParamFrame f(argm ? R::FindDispatchFunctionCached(R::ClassOf(argm), L"actionOptionIndex") : nullptr);
+        bool ran = false;
+        if (f.valid()) {
+            f.Set<void*>(L"player", me);
+            f.Set<uint8_t>(L"action", 4);
+            ran = ue_wrap::Call(argm, f);
+        }
+        UE_LOGI("[BATCH6] slot 1: its use of the argm (ran=%d)", ran ? 1 : 0);
+    }
+    if (host && s_step == 1 && t >= 65000u) {
+        s_step = 2;
+        UE_LOGI("[BATCH6] host: a shrimp's hit on the argem (ran=%d)", hitWith(rad, kHit, L"prop_food_shrimp_C", -1) ? 1 : 0);
+    }
+    if (host && s_step >= 2 && s_step < 7 && t >= 70000u + 4000u * static_cast<uint64_t>(s_step - 2)) {
+        ++s_step;
+        UE_LOGI("[BATCH6] host: shrimp %d's hit on the arir (ran=%d)", s_step - 2,
+                hitWith(unwise, kHit, L"prop_food_shrimp_C", -1) ? 1 : 0);
+    }
+    if (host && s_step >= 7 && s_step < 9 && t >= 90000u + 8000u * static_cast<uint64_t>(s_step - 7)) {
+        ++s_step;
+        UE_LOGI("[BATCH6] host: dirt clump %d into the pot (ran=%d)", s_step - 7,
+                hitWith(pot, L"BndEvt__prop_emptyFillablePot_dirtCollide_K2Node_ComponentBoundEvent_0_ComponentBeginOverlapSignature__DelegateSignature",
+                        L"prop_garbageClump_C", 9) ? 1 : 0);
+    }
+    static uint64_t s_next = 0;
+    if ((host && t < 50000u) || t > 200000u || t < s_next) return;
+    s_next = t + 2000u;
+    auto num = [](void* o, const wchar_t* n, bool byte) {
+        const int32_t off = o ? R::FindPropertyOffset(R::ClassOf(o), n) : -1;
+        if (off < 0) return -1;
+        return byte ? static_cast<int>(*(static_cast<uint8_t*>(o) + off)) : *reinterpret_cast<int32_t*>(static_cast<char*>(o) + off);
+    };
+    UE_LOGI("[BATCH6] %s t=%llu: argm taken %d; argem i %d; arir i %d; pot dirt %d (eid %u, pots %d)", host ? "host" : "client",
+            static_cast<unsigned long long>(t / 1000u), num(argm, L"taken", true), num(rad, L"i", false),
+            num(unwise, L"i", false), num(pot, L"dirtlevel", true),
+            static_cast<unsigned>(coop::element::Registry::Get().EidForActor(pot)),
+            static_cast<int>(R::FindObjectsByClass(L"prop_emptyFillablePot_C").size()));
+    if (host && t >= 120000u) UE_LOGI("[ENTITY] done");
+}
+
 void ScrapStep(coop::net::Session& session, bool host, uint64_t t) {
     static int s_step = 0;
     static ue_wrap::FVector s_place{};
@@ -5518,6 +5621,10 @@ void Tick(coop::net::Session* session) {
     }
     if (SoapMode()) {
         SoapStep(host, t);
+        return;
+    }
+    if (Batch6Mode()) {
+        Batch6Step(*session, host, t);
         return;
     }
     if (Batch5Mode()) {
