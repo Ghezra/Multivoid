@@ -77,6 +77,7 @@
 #include "coop/props/craft_sync.h"
 #include "coop/props/detector_sync.h"
 #include "coop/props/flame_sync.h"
+#include "coop/props/gun_sync.h"
 #include "coop/world/dig_sync.h"
 #include "ue_wrap/world/economy.h"
 #include "ue_wrap/world/world_singleton.h"
@@ -2617,6 +2618,105 @@ void QuitGameStep(bool host, uint64_t t) {
     UE_LOGI("[QUIT] host: QuitGame returned (ok=%d)", ok ? 1 : 0);
 }
 
+// VOTVCOOP_ENTITY_PROBE=gun: a client's pistol. HOST 95 s: a zombie spawned 6 m before slot 1, along its facing.
+// Slot 1: 98 s a pistol into its hand; from 100 s, every 0.6 s, twelve shots (firePrimary, the magazine kept full),
+// each aimed at its copy of the zombie's chest. Every peer, each 2 s from 96 s (`[GUN]`): the gun lane's counters and
+// the zombie's health here.
+bool GunMode() {
+    static const bool v = coop::config::ReadEnv("VOTVCOOP_ENTITY_PROBE") == "gun";
+    return v;
+}
+void GunStep(bool host, uint64_t t) {
+    void* const me = coop::players::Registry::Get().Local();
+    if (!me) return;
+    const int slot = coop::players::Registry::Get().LocalPeerId();
+    auto zombie = [&]() -> void* {
+        for (void* o : R::FindObjectsByClass(L"npc_zombie_C"))
+            if (o && R::IsLive(o) && !R::NameStartsWith(R::NameOf(o), L"Default__")) return o;
+        return nullptr;
+    };
+    // A story save forbids the guns (a held one is dropped with "the g*ns are prohibited!") unless the gamemode's
+    // unlockFunGunsInStory is set: the drill sets it on every peer.
+    static bool s_unlocked = false;
+    if (!s_unlocked && t >= 90000u) {
+        s_unlocked = true;
+        for (void* g : R::FindObjectsByClass(L"mainGamemode_C")) {
+            if (!g || !R::IsLive(g) || R::NameStartsWith(R::NameOf(g), L"Default__")) continue;
+            const int32_t off = R::FindPropertyOffset(R::ClassOf(g), L"unlockFunGunsInStory");
+            if (off >= 0) *reinterpret_cast<bool*>(static_cast<char*>(g) + off) = true;
+            UE_LOGI("[GUN] %s: the guns unlocked in story for the drill (field %d)", host ? "host" : "client", off >= 0 ? 1 : 0);
+        }
+    }
+    static int s_step = 0;
+    if (host && s_step == 0 && t >= 95000u) {
+        s_step = 1;
+        coop::RemotePlayer* const rp = coop::players::Registry::Get().Puppet(1);
+        void* const body = rp && rp->valid() ? rp->GetActor() : nullptr;
+        ue_wrap::FVector at{};
+        ue_wrap::FRotator rot{};
+        if (!ue_wrap::object_index::ClassByName(L"npc_zombie_C"))
+            ue_wrap::asset_load::LoadObjectByPath(L"/Game/objects/npc/npc_zombie.npc_zombie_C");
+        if (body && E::TryGetActorLocation(body, at) && E::TryGetActorRotation(body, rot)) {
+            const float yaw = rot.Yaw * 3.14159265f / 180.f;
+            void* const z = coop::dev::spawn_npc::SpawnAt(L"npc_zombie_C",
+                                                           ue_wrap::FVector{at.X + 600.f * std::cos(yaw), at.Y + 600.f * std::sin(yaw), at.Z});
+            UE_LOGI("[GUN] host: a zombie spawned 6 m before slot 1: %p", z);
+        }
+    }
+    static int s_shots = 0;
+    static uint64_t s_nextShot = 0;
+    if (!host && slot == 1) {
+        if (s_step == 0 && t >= 98000u) {
+            s_step = 1;
+            UE_LOGI("[GUN] slot 1: a pistol into its hand (ok=%d)",
+                    coop::dev::drill_hand::TakeIntoHandNow(L"fungun_pistol", L"prop_funGun_pistol_C") ? 1 : 0);
+        }
+        if (s_step == 1 && t >= 100000u && s_shots < 12 && t >= s_nextShot) {
+            s_nextShot = t + 600u;
+            ++s_shots;
+            void* gun = coop::hand_item::LocalHandActor();
+            if (!gun) {
+                const int32_t oh = R::FindPropertyOffset(R::ClassOf(me), L"holding_actor");
+                void* const h = oh >= 0 ? *reinterpret_cast<void**>(static_cast<char*>(me) + oh) : nullptr;
+                gun = h && R::IsLive(h) ? h : nullptr;
+            }
+            void* const z = zombie();
+            ue_wrap::FVector zat{}, eye{};
+            if (s_shots <= 2)
+                UE_LOGI("[GUN] slot 1: shot %d: hand %p (%ls), zombie %p", s_shots, gun,
+                        gun ? R::ClassNameOf(gun).c_str() : L"-", z);
+            if (gun && z && E::TryGetActorLocation(z, zat)) {
+                ue_wrap::ParamFrame v(R::FindDispatchFunctionCached(R::ClassOf(gun), L"getView"));
+                if (v.valid() && ue_wrap::Call(gun, v)) eye = v.Get<ue_wrap::FVector>(L"outLocation");
+                const float dx = zat.X - eye.X, dy = zat.Y - eye.Y, dz = zat.Z + 40.f - eye.Z;
+                ue_wrap::FRotator rot = E::GetControlRotation(E::GetController(me));
+                rot.Yaw = std::atan2(dy, dx) * 180.f / 3.14159265f;
+                rot.Pitch = std::atan2(dz, std::sqrt(dx * dx + dy * dy)) * 180.f / 3.14159265f;
+                E::SetControlRotation(E::GetController(me), rot);
+                const int32_t oa = R::FindPropertyOffset(R::ClassOf(gun), L"ammo_primary");
+                const int32_t orl = R::FindPropertyOffset(R::ClassOf(gun), L"reload_primary");
+                if (oa >= 0) *reinterpret_cast<int32_t*>(static_cast<char*>(gun) + oa) = 30;
+                if (orl >= 0) *reinterpret_cast<float*>(static_cast<char*>(gun) + orl) = 0.f;
+                // The left button, as a player fires: it names the player the gun's holder and damager, then fires.
+                ue_wrap::ParamFrame f(R::FindDispatchFunctionCached(R::ClassOf(gun), L"playerHandUse_LMB"));
+                bool ran = f.valid() && f.Set<void*>(L"player", me) && ue_wrap::Call(gun, f);
+                ue_wrap::ParamFrame up(R::FindDispatchFunctionCached(R::ClassOf(gun), L"playerHandRelease_LMB"));
+                if (up.valid() && up.Set<void*>(L"player", me)) ue_wrap::Call(gun, up);
+                if (s_shots <= 3) UE_LOGI("[GUN] slot 1: shot %d at the zombie (ran=%d)", s_shots, ran ? 1 : 0);
+            }
+        }
+    }
+    static uint64_t s_next = 0;
+    if (t < 96000u || t > 130000u || t < s_next) return;
+    s_next = t + 2000u;
+    void* const z = zombie();
+    const int32_t oh = z ? R::FindPropertyOffset(R::ClassOf(z), L"health") : -1;
+    UE_LOGI("[GUN] %s t=%llu: sent %u, shown %u, holes %u; zombie %p health %.1f", host ? "host" : "client",
+            static_cast<unsigned long long>(t / 1000u), coop::gun_sync::Sent(), coop::gun_sync::Shown(),
+            coop::gun_sync::Holes(), z, oh >= 0 ? *reinterpret_cast<float*>(static_cast<char*>(z) + oh) : -1.f);
+    if (host && t >= 125000u) UE_LOGI("[ENTITY] done");
+}
+
 // VOTVCOOP_ENTITY_PROBE=flame: a client's flamethrower. HOST 95 s: three coals spawned 4 m before slot 1, along its
 // facing. Slot 1: 98 s a flamethrower into its hand, 100 s its left button down, facing the coals a little down;
 // 106 s up. Every peer, each 2 s from 96 s (`[FLAME]`): the flame lane's counters, and its copy of slot 1's flame active.
@@ -4556,6 +4656,10 @@ void Tick(coop::net::Session* session) {
     }
     if (SoapMode()) {
         SoapStep(host, t);
+        return;
+    }
+    if (GunMode()) {
+        GunStep(host, t);
         return;
     }
     if (FlameMode()) {
