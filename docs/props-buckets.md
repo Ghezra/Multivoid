@@ -390,8 +390,8 @@ Each of these ran on the machine that touched it, or rolled on every copy. Now:
 `[V]` (`coop/dev/entity_probe`, `batch4`, three peers): slot 1's vaccine shot left the syringe used on all three, its
 sky piece's capture was the host's and both clients captured, its toy flew on the host with its whirr on both clients,
 and its step into the obelisk's box woke the host's, which hummed on all three until slot 1's hook freed it. The host's
-upside-down sauce poured 64 drops, which both clients counted down without pouring, and both clients refused the
-crystal's timer. Not seen: the crystal's burial (its roll did not come up).
+upside-down sauce poured 64 drops, which both clients counted down without pouring; slot 2 refused its copy's crystal
+timer (slot 1's mirrored copy started none). Not seen: the crystal's burial (its roll did not come up).
 
 ## A dropped item
 
