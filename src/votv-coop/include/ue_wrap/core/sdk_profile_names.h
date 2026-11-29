@@ -196,6 +196,9 @@ inline constexpr const wchar_t* kWorldActorAllowlist[] = {
     L"fire_C",                     // a ground fire: the bomb bottle's break mints two (prop_bombBottle_C)
     L"puffballExplosion_C",        // a mature puffball's burst, minted by its break (prop_puffballMature_C)
     L"mushroomSpore_C",            // and the spores the burst throws
+    L"arirGun_shoot_C",            // a wire gun's shots, minted by its wirePass (prop_wireComponent_rozgun_C); a held
+    L"tentacleBallShot_C",         //   arir gun's own shot is a bytecode spawn no source row names, which this list
+    L"kavotiaShot_C",              //   never reaches (coop/props/arir_gun_sync fires every peer's copy)
 };
 inline constexpr size_t kWorldActorAllowlistSize =
     sizeof(kWorldActorAllowlist) / sizeof(kWorldActorAllowlist[0]);
