@@ -255,7 +255,8 @@ weapons from `list_weapons` and refused every shot as "no swinging item". Now:
   `particles_damage`) where it lands.
 - **A fired prop:** a fun gun's own bullet function is a player's spawn verb (`coop/props/prop_spawn_authoring`), so the
   prop a gun fires (the nerf gun's dart, the flare gun's flare, the prop gun's prop) crosses to the host as a player's
-  birth with its velocity, and the host flies it.
+  birth with its velocity, and the host flies it. (`[V]` `propgun`: slot 1's prop gun, loaded with a brick, fired three;
+  all three bricks stood on the host as on slot 1.)
 - **The fireball gun** is the explosion lane's fourth launcher (`coop/world/explosion_request`): a client's fireball
   born in its fire body is a shot (`ProjectileFired`, projectile 3, launcher 4), and its blast a request the host
   judges against the shot's origin at the fireball's 2500 cm/s, then makes with the fireball class's own force, damage
@@ -308,6 +309,10 @@ showed on both clients, a late joiner included, and wound down with the host's. 
 ordered to the far beam's place and stood there; the host's own trip through the same beam (the game's own teleport)
 landed beside it.
 
+`[V]` (`coop/dev/entity_probe`, `spark`, host and slot 1): slot 1's spark aimed at a lone bulb, its RMB held 8 s: the host
+ran it once a second and the bulb showed on, on the host and slot 1, the whole hold, and went out on both at the release.
+A single LMB pass lit the host's bulb for one frame, which no power sweep names, so slot 1 did not see it.
+
 `[V]` (`coop/dev/entity_probe`, `circuit`, host and slot 1): a host battery fed each of the seventeen logic parts, each
 lighting a bulb of its own, and six display parts; slot 1 showed the same parts on as the host at every sample for a minute
 (the flipflop's, both gates', the route's, the sequence's and the laser receiver's bulbs, and the pixel, both polarized
@@ -343,6 +348,10 @@ client's strut maker were not run.
 each point its bottle left was asked of the host, which made it on its copy, and the host and slot 1 each held 16 points
 on that crate at the end, slot 2 (joining after) made the host's. Asks closer than half a second apart were refused, as
 the pacing holds them. Not run: the host's own bottle on a prop (its nozzle in the test met nothing).
+
+`[V]` (`coop/dev/entity_probe`, `strut`, three peers): slot 1, a strut maker in its hand, aimed at one crate, pressed RMB,
+aimed at a second and let go; its ask reached the host, which made the strut between the two, and slot 1 tied its copy as
+the host's; slot 2, joining after, was sent the strut.
 
 ## What a wasp nest, the wend skull and a bomb bottle mint
 

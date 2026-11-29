@@ -11,6 +11,7 @@
 #include "coop/element/element.h"
 #include "coop/element/registry.h"
 #include "atv_seat.h"
+#include "coop/dev/director/aim_fan.h"
 #include "coop/dev/director/aimed_grab.h"
 #include "coop/props/prop_drive_stream.h"
 #include "coop/interactables/atv_sync.h"
@@ -5882,6 +5883,276 @@ void GlueStep(bool host, uint64_t t) {
     if (host && t >= 100000u) UE_LOGI("[ENTITY] done");
 }
 
+// VOTVCOOP_ENTITY_PROBE=strut: a client's strut maker. HOST 40 s: two crates frozen 1.5 m before slot 1's view, 1.6 m
+// apart. Slot 1, 44 s: a strut maker into its hand (its row named by the class default's `name`); then its view turned until
+// its own look trace names the first crate, the maker's own RMB; its view turned to the second, the maker's own release.
+// Every peer, each 2 s (`[STRUT]`): the struts by the crates and the element ids of their two ends.
+bool StrutMode() {
+    static const bool v = coop::config::ReadEnv("VOTVCOOP_ENTITY_PROBE") == "strut";
+    return v;
+}
+void StrutStep(bool host, uint64_t t) {
+    void* const me = coop::players::Registry::Get().Local();
+    if (!me) return;
+    const bool slot1 = !host && coop::players::Registry::Get().LocalPeerId() == 1;
+    static int s_step = 0;
+    static ue_wrap::FVector s_mid{};
+    static bool s_haveMid = false;
+    if (host && s_step == 0 && t >= 40000u) {
+        coop::RemotePlayer* const p1 = coop::players::Registry::Get().Puppet(1);
+        void* const body = p1 && p1->valid() ? p1->GetActor() : nullptr;
+        if (!body) return;
+        s_step = 1;
+        ue_wrap::FVector b{};
+        ue_wrap::FRotator rot{};
+        E::TryGetActorLocation(body, b);
+        E::TryGetActorRotation(body, rot);
+        const float y = rot.Yaw * 0.0174533f;
+        s_mid = {b.X + 150.f * std::cos(y), b.Y + 150.f * std::sin(y), b.Z + 20.f};
+        s_haveMid = true;
+        int ok = 0;
+        for (int k = -1; k <= 1; k += 2)
+            ok += GlueFrozen(L"prop_box_C", ue_wrap::FVector{s_mid.X - 80.f * k * std::sin(y), s_mid.Y + 80.f * k * std::cos(y), s_mid.Z}) ? 1 : 0;
+        UE_LOGI("[STRUT] host: %d crate(s) before slot 1", ok);
+    }
+    auto crates = [&](const ue_wrap::FVector& at, void** out) {
+        int n = 0;
+        for (void* o : R::FindObjectsByClass(L"prop_box_C")) {
+            ue_wrap::FVector q{};
+            if (n < 2 && o && R::IsLive(o) && !R::NameStartsWith(R::NameOf(o), L"Default__") && E::TryGetActorLocation(o, q) &&
+                (q.X - at.X) * (q.X - at.X) + (q.Y - at.Y) * (q.Y - at.Y) < 400.f * 400.f)
+                out[n++] = o;
+        }
+        return n;
+    };
+    if (slot1) {
+        static coop::director::AimFan s_fan;
+        static void* s_crate[2] = {};
+        ue_wrap::FVector at{};
+        E::TryGetActorLocation(me, at);
+        if (s_step == 0 && t >= 44000u) {
+            s_step = 1;
+            void* const cdo = R::FindClassDefaultObject(L"prop_gstMaker_C");
+            const int32_t on = cdo ? R::FindPropertyOffset(R::ClassOf(cdo), L"name") : -1;
+            std::wstring row = L"gstMaker";
+            if (on >= 0) row = R::ToString(*reinterpret_cast<R::FName*>(static_cast<char*>(cdo) + on));
+            UE_LOGI("[STRUT] slot 1: a strut maker '%ls' into its hand (ok=%d)", row.c_str(),
+                    coop::dev::drill_hand::TakeIntoHandNow(row.c_str(), L"prop_gstMaker_C") ? 1 : 0);
+        }
+        if (s_step == 1 && t >= 48000u) {
+            if (crates(at, s_crate) == 2) s_step = 2;
+        }
+        auto aimAt = [&](void* target) {
+            ue_wrap::FVector o{}, e{};
+            if (!target || !E::GetActorBounds(target, true, o, e)) return -1;
+            const bool aimed = E::ReadMainPlayerHitActor(me) == target;
+            const auto st = s_fan.Tick(me, o, aimed);
+            return st == coop::director::AimFan::State::Aimed ? 1 : st == coop::director::AimFan::State::Failed ? -1 : 0;
+        };
+        auto call = [&](const wchar_t* fn) {
+            void* const maker = coop::hand_item::LocalHandActor();
+            ue_wrap::ParamFrame f(maker ? R::FindDispatchFunctionCached(R::ClassOf(maker), fn) : nullptr);
+            if (!f.valid()) return false;
+            f.Set<void*>(L"player", me);
+            return ue_wrap::Call(maker, f);
+        };
+        if (s_step == 2) {
+            const int a = aimAt(s_crate[0]);
+            if (a != 0) {
+                UE_LOGI("[STRUT] slot 1: aimed at the first crate (%d), the maker's RMB (ran=%d)", a, a > 0 && call(L"playerHandUse_RMB") ? 1 : 0);
+                s_fan = coop::director::AimFan();
+                s_step = a > 0 ? 3 : 9;
+            }
+        } else if (s_step == 3) {
+            const int a = aimAt(s_crate[1]);
+            if (a != 0) {
+                UE_LOGI("[STRUT] slot 1: aimed at the second crate (%d), the maker's release (ran=%d)", a,
+                        a > 0 && call(L"playerHandRelease_RMB") ? 1 : 0);
+                s_step = 9;
+            }
+        }
+    }
+    static uint64_t s_next = 0;
+    if (t < 42000u || t > 200000u || t < s_next) return;
+    s_next = t + 2000u;
+    std::string line;
+    int n = 0;
+    for (void* g : R::FindObjectsByClass(L"prop_gst_C")) {
+        if (!g || !R::IsLive(g) || R::NameStartsWith(R::NameOf(g), L"Default__")) continue;
+        auto end = [&](const wchar_t* f) -> unsigned {
+            const int32_t o = R::FindPropertyOffset(R::ClassOf(g), f);
+            void* const a = o >= 0 ? *reinterpret_cast<void**>(static_cast<char*>(g) + o) : nullptr;
+            return a && R::IsLive(a) ? static_cast<unsigned>(coop::element::Registry::Get().EidForActor(a)) : 0u;
+        };
+        char buf[80];
+        std::snprintf(buf, sizeof(buf), " [eid %u: %u-%u]", static_cast<unsigned>(coop::element::Registry::Get().EidForActor(g)),
+                      end(L"actor_a"), end(L"actor_b"));
+        line += buf;
+        ++n;
+    }
+    UE_LOGI("[STRUT] %s t=%llu: %d strut(s):%s", host ? "host" : "client", static_cast<unsigned long long>(t / 1000u), n, line.c_str());
+    if (host && t >= 100000u) UE_LOGI("[ENTITY] done");
+}
+
+// VOTVCOOP_ENTITY_PROBE=spark: a client's wire spark on a bulb with no wire. HOST 40 s: a bulb frozen 1.5 m before slot 1's
+// view. Slot 1, 44 s: a spark into its hand (its row the class default's `name`), its view turned until its look trace names
+// the bulb; 52 s: the spark's own LMB (one pass); 58 s: its RMB, held, released at 66 s. Every peer, each half second from
+// 50 s to 86 s (`[SPARK]`): whether it shows the bulb on.
+bool SparkMode() {
+    static const bool v = coop::config::ReadEnv("VOTVCOOP_ENTITY_PROBE") == "spark";
+    return v;
+}
+void SparkStep(bool host, uint64_t t) {
+    void* const me = coop::players::Registry::Get().Local();
+    if (!me) return;
+    const bool slot1 = !host && coop::players::Registry::Get().LocalPeerId() == 1;
+    static int s_step = 0;
+    if (host && s_step == 0 && t >= 40000u) {
+        coop::RemotePlayer* const p1 = coop::players::Registry::Get().Puppet(1);
+        void* const body = p1 && p1->valid() ? p1->GetActor() : nullptr;
+        if (!body) return;
+        s_step = 1;
+        ue_wrap::FVector b{};
+        ue_wrap::FRotator rot{};
+        E::TryGetActorLocation(body, b);
+        E::TryGetActorRotation(body, rot);
+        const float y = rot.Yaw * 0.0174533f;
+        UE_LOGI("[SPARK] host: a bulb before slot 1 (ok=%d)",
+                GlueFrozen(L"prop_wireComponent_bulb_C", ue_wrap::FVector{b.X + 150.f * std::cos(y), b.Y + 150.f * std::sin(y), b.Z + 20.f}) ? 1 : 0);
+    }
+    auto bulbNear = [&](const ue_wrap::FVector& at) -> void* {
+        for (void* o : R::FindObjectsByClass(L"prop_wireComponent_bulb_C")) {
+            ue_wrap::FVector q{};
+            if (o && R::IsLive(o) && !R::NameStartsWith(R::NameOf(o), L"Default__") && E::TryGetActorLocation(o, q) &&
+                (q.X - at.X) * (q.X - at.X) + (q.Y - at.Y) * (q.Y - at.Y) < 400.f * 400.f)
+                return o;
+        }
+        return nullptr;
+    };
+    static void* s_bulb = nullptr;
+    coop::RemotePlayer* const p1 = host ? coop::players::Registry::Get().Puppet(1) : nullptr;
+    void* const body1 = host ? (p1 && p1->valid() ? p1->GetActor() : nullptr) : me;
+    if (!s_bulb && body1 && t >= 42000u) {
+        ue_wrap::FVector at{};
+        if (E::TryGetActorLocation(body1, at)) s_bulb = bulbNear(at);
+    }
+    if (slot1) {
+        static coop::director::AimFan s_fan;
+        auto call = [&](const wchar_t* fn) {
+            void* const spark = coop::hand_item::LocalHandActor();
+            ue_wrap::ParamFrame f(spark ? R::FindDispatchFunctionCached(R::ClassOf(spark), fn) : nullptr);
+            if (!f.valid()) return false;
+            f.Set<void*>(L"player", me);
+            return ue_wrap::Call(spark, f);
+        };
+        if (s_step == 0 && t >= 44000u) {
+            s_step = 1;
+            void* const cdo = R::FindClassDefaultObject(L"prop_wireSpark_C");
+            const int32_t on = cdo ? R::FindPropertyOffset(R::ClassOf(cdo), L"name") : -1;
+            std::wstring row = L"wireSpark";
+            if (on >= 0) row = R::ToString(*reinterpret_cast<R::FName*>(static_cast<char*>(cdo) + on));
+            UE_LOGI("[SPARK] slot 1: a spark '%ls' into its hand (ok=%d)", row.c_str(),
+                    coop::dev::drill_hand::TakeIntoHandNow(row.c_str(), L"prop_wireSpark_C") ? 1 : 0);
+        }
+        if (s_step == 1 && s_bulb) {   // aimed, and the aim held through the presses
+            ue_wrap::FVector o{}, e{};
+            if (E::GetActorBounds(s_bulb, true, o, e)) {
+                const bool aimed = E::ReadMainPlayerHitActor(me) == s_bulb;
+                const auto st = s_fan.Tick(me, o, aimed);
+                if (st != coop::director::AimFan::State::Working) {
+                    UE_LOGI("[SPARK] slot 1: its view %s the bulb", st == coop::director::AimFan::State::Aimed ? "names" : "never named");
+                    s_step = st == coop::director::AimFan::State::Aimed ? 2 : 9;
+                }
+            }
+        }
+        if (s_step == 2 && t >= 52000u) { s_step = 3; UE_LOGI("[SPARK] slot 1: the spark's LMB (ran=%d)", call(L"playerHandUse_LMB") ? 1 : 0); }
+        if (s_step == 3 && t >= 58000u) { s_step = 4; UE_LOGI("[SPARK] slot 1: the spark's RMB, held (ran=%d)", call(L"playerHandUse_RMB") ? 1 : 0); }
+        if (s_step == 4 && t >= 66000u) { s_step = 5; UE_LOGI("[SPARK] slot 1: the RMB let go (ran=%d)", call(L"playerHandRelease_RMB") ? 1 : 0); }
+    }
+    static uint64_t s_next = 0;
+    if (t < 50000u || t > 86000u || t < s_next || !s_bulb) return;
+    s_next = t + 500u;
+    static std::string s_line;
+    s_line += coop::wire_sync::PartShown(static_cast<uint32_t>(coop::element::Registry::Get().EidForActor(s_bulb))) ? '1' : '0';
+    if (s_line.size() % 8 == 0)
+        UE_LOGI("[SPARK] %s t=%llu: the bulb on, each half second: %s", host ? "host" : "client",
+                static_cast<unsigned long long>(t / 1000u), s_line.c_str());
+    if (host && t >= 85500u) UE_LOGI("[ENTITY] done");
+}
+
+// VOTVCOOP_ENTITY_PROBE=propgun: a client's prop gun, loaded with a brick. Slot 1, 44 s: the prop gun into its hand, its
+// `prop` the row `brick`; 50, 53 and 56 s: a shot by the gun's own LMB, its view level. Every peer, each 2 s
+// (`[PROPGUN]`): the bricks (props named `brick`) within 30 m of slot 1's body.
+bool PropGunMode() {
+    static const bool v = coop::config::ReadEnv("VOTVCOOP_ENTITY_PROBE") == "propgun";
+    return v;
+}
+void PropGunStep(bool host, uint64_t t) {
+    void* const me = coop::players::Registry::Get().Local();
+    if (!me) return;
+    const bool slot1 = !host && coop::players::Registry::Get().LocalPeerId() == 1;
+    static bool s_unlocked = false;
+    if (!s_unlocked) {
+        s_unlocked = true;
+        for (void* g : R::FindObjectsByClass(L"mainGamemode_C")) {
+            if (!g || !R::IsLive(g) || R::NameStartsWith(R::NameOf(g), L"Default__")) continue;
+            const int32_t off = R::FindPropertyOffset(R::ClassOf(g), L"unlockFunGunsInStory");
+            if (off >= 0) *reinterpret_cast<bool*>(static_cast<char*>(g) + off) = true;
+        }
+    }
+    static int s_step = 0;
+    if (slot1) {
+        if (s_step == 0 && t >= 44000u) {
+            s_step = 1;
+            UE_LOGI("[PROPGUN] slot 1: the prop gun into its hand (ok=%d)",
+                    coop::dev::drill_hand::TakeIntoHandNow(L"fungun_propgun", L"prop_funGun_propgun_C") ? 1 : 0);
+        }
+        if (s_step >= 1 && s_step <= 3 && t >= 47000u + 3000u * static_cast<uint64_t>(s_step)) {
+            void* const gun = coop::hand_item::LocalHandActor();
+            const int32_t gp = gun ? R::FindPropertyOffset(R::ClassOf(gun), L"prop") : -1;
+            const int on = 0;
+            if (gp >= 0) *reinterpret_cast<R::FName*>(static_cast<char*>(gun) + gp) = ue_wrap::fname_utils::StringToFName(L"brick");
+            ue_wrap::FRotator rot = E::GetControlRotation(E::GetController(me));
+            rot.Pitch = 5.f;
+            E::SetControlRotation(E::GetController(me), rot);
+            bool ran = false;
+            if (gun && R::IsLive(gun)) {
+                if (const int32_t o = R::FindPropertyOffset(R::ClassOf(gun), L"ammo_primary"); o >= 0)
+                    *reinterpret_cast<int32_t*>(static_cast<char*>(gun) + o) = 30;
+                if (const int32_t o = R::FindPropertyOffset(R::ClassOf(gun), L"reload_primary"); o >= 0)
+                    *reinterpret_cast<float*>(static_cast<char*>(gun) + o) = 0.f;
+                ue_wrap::ParamFrame f(R::FindDispatchFunctionCached(R::ClassOf(gun), L"playerHandUse_LMB"));
+                ran = f.valid() && f.Set<void*>(L"player", me) && ue_wrap::Call(gun, f);
+                ue_wrap::ParamFrame up(R::FindDispatchFunctionCached(R::ClassOf(gun), L"playerHandRelease_LMB"));
+                if (up.valid() && up.Set<void*>(L"player", me)) ue_wrap::Call(gun, up);
+            }
+            UE_LOGI("[PROPGUN] slot 1: shot %d (loaded %d, ran=%d)", s_step, on >= 0 && gp >= 0 ? 1 : 0, ran ? 1 : 0);
+            ++s_step;
+        }
+    }
+    static uint64_t s_next = 0;
+    if (t < 42000u || t > 200000u || t < s_next) return;
+    s_next = t + 2000u;
+    void* body = me;
+    if (!slot1) {
+        coop::RemotePlayer* const rp = coop::players::Registry::Get().Puppet(1);
+        body = rp && rp->valid() ? rp->GetActor() : nullptr;
+    }
+    ue_wrap::FVector at{};
+    if (!body || !E::TryGetActorLocation(body, at)) return;
+    int n = 0;
+    for (void* o : R::FindObjectsByClass(L"prop_C")) {
+        ue_wrap::FVector q{};
+        const int32_t pn = o ? R::FindPropertyOffset(R::ClassOf(o), L"name") : -1;
+        if (o && R::IsLive(o) && !R::NameStartsWith(R::NameOf(o), L"Default__") && pn >= 0 &&
+            R::NameEquals(*reinterpret_cast<R::FName*>(static_cast<char*>(o) + pn), L"brick") && E::TryGetActorLocation(o, q) &&
+            (q.X - at.X) * (q.X - at.X) + (q.Y - at.Y) * (q.Y - at.Y) < 3000.f * 3000.f)
+            ++n;
+    }
+    UE_LOGI("[PROPGUN] %s t=%llu: %d brick(s) within 30 m of slot 1", host ? "host" : "client", static_cast<unsigned long long>(t / 1000u), n);
+    if (host && t >= 85000u) UE_LOGI("[ENTITY] done");
+}
+
 void ScrapStep(coop::net::Session& session, bool host, uint64_t t) {
     static int s_step = 0;
     static ue_wrap::FVector s_place{};
@@ -6226,6 +6497,18 @@ void Tick(coop::net::Session* session) {
     }
     if (SoapMode()) {
         SoapStep(host, t);
+        return;
+    }
+    if (PropGunMode()) {
+        PropGunStep(host, t);
+        return;
+    }
+    if (SparkMode()) {
+        SparkStep(host, t);
+        return;
+    }
+    if (StrutMode()) {
+        StrutStep(host, t);
         return;
     }
     if (GlueMode()) {
