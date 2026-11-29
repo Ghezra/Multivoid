@@ -41,6 +41,7 @@
 #include "ue_wrap/engine/hit_result.h"
 #include "coop/props/wire_sync.h"
 #include "coop/props/joint_sync.h"
+#include "coop/props/arir_gun_sync.h"
 #include "ue_wrap/core/sdk_profile_names.h"
 #include "ue_wrap/engine/engine_mainplayer.h"
 #include "ue_wrap/engine/engine_physics.h"
@@ -4737,6 +4738,93 @@ void SpawnsStep(coop::net::Session& session, bool host, uint64_t t) {
     if (host && t >= 115000u) UE_LOGI("[ENTITY] done");
 }
 
+// VOTVCOOP_ENTITY_PROBE=arir: an arir gun and an arir crate. HOST 40 s: a crate 3 m before it, and every client beside
+// it. Slot 1, 55 s: an arir gun into its hand; 60 s: it opens it; 64 s, 67 s, 70 s: a shot each. Slot 1, 80 s: its use
+// of the crate. Every peer, each 2 s (`[ARIR]`): the crate's alarm, the slappers and shooters within 200 m, the beams
+// alive, and the gun lane's counters.
+bool ArirMode() {
+    static const bool v = coop::config::ReadEnv("VOTVCOOP_ENTITY_PROBE") == "arir";
+    return v;
+}
+void ArirStep(coop::net::Session& session, bool host, uint64_t t) {
+    void* const me = coop::players::Registry::Get().Local();
+    if (!me) return;
+    const int slot = coop::players::Registry::Get().LocalPeerId();
+    static ue_wrap::FVector s_base{};
+    static bool s_haveBase = false;
+    static int s_step = 0;
+    if (host && s_step == 0 && t >= 40000u) {
+        s_step = 1;
+        ue_wrap::FVector at{};
+        E::TryGetActorLocation(me, at);
+        s_base = {at.X + 300.f, at.Y, at.Z};
+        s_haveBase = true;
+        UE_LOGI("[ARIR] host: a crate laid (ok=%d)", SpawnStamped(L"prop_arirContainer_v2_C", s_base) ? 1 : 0);
+        for (int k = 1; k <= 2; ++k)
+            coop::teleport_client::OrderToPose(session, k, ue_wrap::FVector{at.X + 150.f, at.Y + 100.f * k, at.Z + 20.f},
+                                               ue_wrap::FRotator{});
+    }
+    if (!host && !s_haveBase) {
+        if (coop::RemotePlayer* const hp = coop::players::Registry::Get().Puppet(0); hp && hp->valid()) {
+            ue_wrap::FVector at{};
+            if (E::TryGetActorLocation(hp->GetActor(), at)) {
+                s_base = {at.X + 300.f, at.Y, at.Z};
+                s_haveBase = true;
+            }
+        }
+    }
+    if (!s_haveBase) return;
+    void* const crate = WireNearest(L"prop_arirContainer_v2_C", s_base);
+    auto field = [](void* o, const wchar_t* n) -> char* {
+        const int32_t off = o ? R::FindPropertyOffset(R::ClassOf(o), n) : -1;
+        return off >= 0 ? static_cast<char*>(o) + off : nullptr;
+    };
+    if (!host && slot == 1) {
+        void* const gun = coop::hand_item::LocalHandActor();
+        if (s_step == 0 && t >= 55000u) {
+            s_step = 1;
+            UE_LOGI("[ARIR] slot 1: an arir gun into its hand (ok=%d)",
+                    coop::dev::drill_hand::TakeIntoHandNow(L"arirGun", L"prop_arirGun_C") ? 1 : 0);
+        }
+        auto call = [&](void* o, const wchar_t* fn, int action) {
+            ue_wrap::ParamFrame f(o ? R::FindDispatchFunctionCached(R::ClassOf(o), fn) : nullptr);
+            if (!f.valid()) return false;
+            f.Set<void*>(L"player", me);
+            if (action >= 0) f.Set<uint8_t>(L"action", static_cast<uint8_t>(action));
+            return ue_wrap::Call(o, f);
+        };
+        if (s_step == 1 && t >= 60000u) { s_step = 2; UE_LOGI("[ARIR] slot 1: opens its gun (ran=%d)", call(gun, L"actionOptionIndex", 4) ? 1 : 0); }
+        for (int k = 0; k < 3; ++k)
+            if (s_step == 2 + k && t >= 64000u + 3000u * k) {
+                s_step = 3 + k;
+                if (char* u = field(gun, L"usable")) *reinterpret_cast<bool*>(u) = true;
+                if (char* rl = field(gun, L"reload")) *reinterpret_cast<float*>(rl) = 0.f;
+                UE_LOGI("[ARIR] slot 1: shot %d (ran=%d, opened=%d)", k + 1, call(gun, L"playerHandUse_LMB", -1) ? 1 : 0,
+                        field(gun, L"opened") ? *field(gun, L"opened") : -1);
+            }
+        if (s_step == 5 && t >= 80000u) { s_step = 6; UE_LOGI("[ARIR] slot 1: uses the crate (ran=%d)", call(crate, L"actionOptionIndex", 4) ? 1 : 0); }
+    }
+    static uint64_t s_next = 0;
+    if ((host && t < 50000u) || t > 200000u || t < s_next) return;
+    s_next = t + 2000u;
+    auto within = [&](const wchar_t* cls, float m) {
+        int n = 0;
+        for (void* o : R::FindObjectsByClass(cls)) {
+            ue_wrap::FVector q{};
+            if (o && R::IsLive(o) && !R::NameStartsWith(R::NameOf(o), L"Default__") && E::TryGetActorLocation(o, q) &&
+                (q.X - s_base.X) * (q.X - s_base.X) + (q.Y - s_base.Y) * (q.Y - s_base.Y) < m * m * 10000.f)
+                ++n;
+        }
+        return n;
+    };
+    UE_LOGI("[ARIR] %s t=%llu: crate %d alarm %d; slappers %d, shooters %d, beams %d; sent %u, shown %u",
+            host ? "host" : "client", static_cast<unsigned long long>(t / 1000u), crate ? 1 : 0,
+            field(crate, L"alarm") ? *field(crate, L"alarm") : -1, within(L"arirSlapper_C", 200.f),
+            within(L"npc_ariral_shooter_C", 200.f), within(L"arirGun_shoot_C", 200.f), coop::arir_gun_sync::Sent(),
+            coop::arir_gun_sync::Shown());
+    if (host && t >= 110000u) UE_LOGI("[ENTITY] done");
+}
+
 void ScrapStep(coop::net::Session& session, bool host, uint64_t t) {
     static int s_step = 0;
     static ue_wrap::FVector s_place{};
@@ -5081,6 +5169,10 @@ void Tick(coop::net::Session* session) {
     }
     if (SoapMode()) {
         SoapStep(host, t);
+        return;
+    }
+    if (ArirMode()) {
+        ArirStep(*session, host, t);
         return;
     }
     if (SpawnsMode()) {
