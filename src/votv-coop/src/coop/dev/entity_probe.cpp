@@ -2616,6 +2616,139 @@ void QuitGameStep(bool host, uint64_t t) {
     UE_LOGI("[QUIT] host: QuitGame returned (ok=%d)", ok ? 1 : 0);
 }
 
+// VOTVCOOP_ENTITY_PROBE=vend: a vending machine. HOST 40 s: slot 1 set 1.5 m before the vending machine nearest the
+// host. Every peer, 45 s: its copy powered (the drill's own, so the cord does not matter). Slot 1: 50 s and 56 s a coin
+// (pmoney_c_5) into its hand and put in (playerUsedOn); 63 s the first item it can afford bought (action 4, looking at
+// it); 75 s its change asked (action 7). Every peer, each 5 s from 35 s (`[VEND]`): the machine's balance, its stock
+// summed, and the props within 3 m of its coin and item spots.
+bool VendMode() {
+    static const bool v = coop::config::ReadEnv("VOTVCOOP_ENTITY_PROBE") == "vend";
+    return v;
+}
+void VendStep(coop::net::Session& session, bool host, uint64_t t) {
+    void* const me = coop::players::Registry::Get().Local();
+    if (!me) return;
+    const int slot = coop::players::Registry::Get().LocalPeerId();
+    ue_wrap::FVector mine{};
+    E::TryGetActorLocation(me, mine);
+    static void* s_m = nullptr;
+    if (!s_m || !R::IsLive(s_m)) {
+        s_m = nullptr;
+        float best = 1e12f;
+        for (const wchar_t* cls : {L"prop_vending_C", L"prop_vending_soda_C"})
+            for (void* o : R::FindObjectsByClass(cls)) {
+                ue_wrap::FVector q{};
+                if (!o || !R::IsLive(o) || R::NameStartsWith(R::NameOf(o), L"Default__") || !E::TryGetActorLocation(o, q)) continue;
+                const float d = (q.X - mine.X) * (q.X - mine.X) + (q.Y - mine.Y) * (q.Y - mine.Y);
+                if (d < best) { best = d; s_m = o; }
+            }
+    }
+    void* const m = s_m;
+    if (!m) return;
+    auto field = [](void* o, const wchar_t* n) -> char* {
+        const int32_t off = R::FindPropertyOffset(R::ClassOf(o), n);
+        return off >= 0 ? static_cast<char*>(o) + off : nullptr;
+    };
+    struct IArr { int32_t* data; int32_t num, max; };
+    struct NArr { R::FName* data; int32_t num, max; };
+    auto call = [&](const wchar_t* fn, uint8_t action, void* hold, const R::FName* name) {
+        ue_wrap::ParamFrame f(R::FindDispatchFunctionCached(R::ClassOf(m), fn));
+        if (!f.valid()) return false;
+        f.Set<void*>(L"player", me);
+        if (hold) f.Set<void*>(L"holdObject", hold);
+        if (name) f.Set<R::FName>(L"holdPropName", *name);
+        if (f.ParamOffset(L"action") >= 0) f.Set<uint8_t>(L"action", action);
+        return ue_wrap::Call(m, f);
+    };
+    static int s_step = 0;
+    if (host && s_step == 0 && t >= 40000u) {
+        s_step = 1;
+        ue_wrap::FVector at{};
+        ue_wrap::FRotator rot{};
+        E::TryGetActorLocation(m, at);
+        // Out from the machine toward its item tray (`spawn`, on its front), 1.5 m, facing it.
+        void* const tray = field(m, L"spawn") ? *reinterpret_cast<void**>(field(m, L"spawn")) : nullptr;
+        ue_wrap::FVector tr{};
+        float dx = 1.f, dy = 0.f;
+        if (tray && ue_wrap::engine::TryGetComponentLocation(tray, tr)) {
+            dx = tr.X - at.X;
+            dy = tr.Y - at.Y;
+            const float len = std::sqrt(dx * dx + dy * dy);
+            if (len > 1.f) { dx /= len; dy /= len; } else { dx = 1.f; dy = 0.f; }
+        }
+        const ue_wrap::FVector to{at.X + 150.f * dx, at.Y + 150.f * dy, at.Z + 90.f};
+        rot.Yaw = std::atan2(-dy, -dx) * 180.f / 3.14159265f;
+        const bool ok = coop::teleport_client::OrderToPose(session, 1, to, ue_wrap::FRotator{0.f, rot.Yaw, 0.f});
+        UE_LOGI("[VEND] host: slot 1 set before the vending machine %p at (%.0f,%.0f,%.0f) (ok=%d)", m, at.X, at.Y, at.Z, ok ? 1 : 0);
+    }
+    static bool s_powered = false;
+    if (!s_powered && t >= 45000u) {
+        s_powered = true;
+        if (char* pw = field(m, L"powered")) *reinterpret_cast<bool*>(pw) = true;
+        UE_LOGI("[VEND] %s: its vending machine copy powered for the drill", host ? "host" : "client");
+    }
+    if (!host && slot == 1) {
+        auto coin = [&](const char* when) {
+            bool ok = coop::dev::drill_hand::TakeIntoHandNow(L"pmoney_c_5", L"prop_physmoney_s_C");
+            if (!ok) ok = coop::dev::drill_hand::TakeIntoHandNow(L"pmoney_c_5", L"prop_physmoney_C");
+            void* const hand = coop::hand_item::LocalHandActor();
+            const R::FName n = ue_wrap::fname_utils::StringToFName(L"pmoney_c_5");
+            const bool ran = hand && call(L"playerUsedOn", 0, hand, &n);
+            UE_LOGI("[VEND] slot 1: %s coin into its hand (ok=%d) and put in (ran=%d)", when, ok ? 1 : 0, ran ? 1 : 0);
+        };
+        if (s_step == 0 && t >= 50000u) { s_step = 1; coin("a first"); }
+        if (s_step == 1 && t >= 56000u) { s_step = 10; coin("a second"); }
+        if (s_step == 10 && t >= 60000u) { s_step = 2; coin("a third"); }
+        if (s_step == 2 && t >= 66000u) {
+            s_step = 3;
+            NArr* const items = reinterpret_cast<NArr*>(field(m, L"retarget_items"));
+            IArr* const amt = reinterpret_cast<IArr*>(field(m, L"retarget_amounts"));
+            IArr* const pr = reinterpret_cast<IArr*>(field(m, L"retarget_prices"));
+            const int32_t bal = field(m, L"balance") ? *reinterpret_cast<int32_t*>(field(m, L"balance")) : 0;
+            int pick = -1;
+            for (int i = 0; items && amt && pr && i < items->num && i < amt->num && i < pr->num; ++i)
+                if (amt->data[i] > 0 && pr->data[i] <= bal) { pick = i; break; }
+            if (pick >= 0) {
+                *reinterpret_cast<bool*>(field(m, L"lookAtButtons")) = true;
+                *reinterpret_cast<R::FName*>(field(m, L"lookAtItem")) = items->data[pick];
+            }
+            UE_LOGI("[VEND] slot 1: buys '%ls' (price %d, balance %d) (ran=%d)",
+                    pick >= 0 ? R::ToString(items->data[pick]).c_str() : L"nothing", pick >= 0 ? pr->data[pick] : 0, bal,
+                    pick >= 0 && call(L"actionOptionIndex", 4, nullptr, nullptr) ? 1 : 0);
+        }
+        if (s_step == 3 && t >= 75000u) {
+            s_step = 4;
+            UE_LOGI("[VEND] slot 1: asks its change (ran=%d)", call(L"actionOptionIndex", 7, nullptr, nullptr) ? 1 : 0);
+        }
+    }
+    static uint64_t s_next = 0;
+    if (t < 35000u || t > 110000u || t < s_next) return;
+    s_next = t + 5000u;
+    const int32_t bal = field(m, L"balance") ? *reinterpret_cast<int32_t*>(field(m, L"balance")) : -1;
+    IArr* const amt = reinterpret_cast<IArr*>(field(m, L"retarget_amounts"));
+    int stock = 0;
+    for (int i = 0; amt && amt->data && i < amt->num; ++i) stock += amt->data[i];
+    ue_wrap::FVector at{};
+    E::TryGetActorLocation(m, at);
+    int foods = 0, coins = 0;
+    for (const wchar_t* cls : {L"prop_physmoney_s_C", L"prop_physmoney_C"})
+        for (void* o : R::FindObjectsByClass(cls)) {
+            ue_wrap::FVector q{};
+            if (o && R::IsLive(o) && !R::NameStartsWith(R::NameOf(o), L"Default__") && E::TryGetActorLocation(o, q) &&
+                (q.X - at.X) * (q.X - at.X) + (q.Y - at.Y) * (q.Y - at.Y) < 300.f * 300.f)
+                ++coins;
+        }
+    for (void* o : R::FindObjectsByClass(L"prop_food_C")) {
+        ue_wrap::FVector q{};
+        if (o && R::IsLive(o) && !R::NameStartsWith(R::NameOf(o), L"Default__") && E::TryGetActorLocation(o, q) &&
+            (q.X - at.X) * (q.X - at.X) + (q.Y - at.Y) * (q.Y - at.Y) < 300.f * 300.f)
+            ++foods;
+    }
+    UE_LOGI("[VEND] %s t=%llu: machine %p balance %d, stock %d; within 3 m: coins %d, foods %d", host ? "host" : "client",
+            static_cast<unsigned long long>(t / 1000u), m, bal, stock, coins, foods);
+    if (host && t >= 105000u) UE_LOGI("[ENTITY] done");
+}
+
 // VOTVCOOP_ENTITY_PROBE=mblood: a body's blood. HOST 40 s: a fallingBody_C dropped from 15 m, 3 m before the host; it
 // stains the ground where it lands. Every peer, each 5 s from 35 s (`[MBLOOD]`): the blood marks (grime_blood2_C) within
 // 20 m of that spot, which the host names to the clients at 38 s.
@@ -4242,6 +4375,10 @@ void Tick(coop::net::Session* session) {
     }
     if (SoapMode()) {
         SoapStep(host, t);
+        return;
+    }
+    if (VendMode()) {
+        VendStep(*session, host, t);
         return;
     }
     if (MbloodMode()) {
