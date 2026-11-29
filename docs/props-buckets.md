@@ -172,6 +172,26 @@ On the rig (`VOTVCOOP_ENTITY_PROBE=dig`, three players) `[V]`:
 
 Not checked on the rig: the real shovel montage (the drill's `useShovel` plays no notify there), a fill, or a bury.
 
+## A vending machine
+
+A vending machine (`prop_vending_C`, and the soda machine) keeps its balance and each item's stock in its own fields. A
+coin (`pmoney_`) used on it adds to the balance, action 4 buys the item the player looks at, and action 7 drops the
+balance back as coins. Each ran on the machine that did it, so every player had a different balance and stock, and a
+client's coins and purchases were its own. Now (`coop/props/vending_sync`):
+
+- **Client:** its coin, buy and change go to the host (`VendingAsk`), and its own copy runs none of them. The coin it
+  put in leaves its hand at once. A buy or change that its copy says would fail runs locally, only to show the game's
+  hint. Its restock timer is refused.
+- **Host:** checks each ask (a vending machine, the sender within 4 m, three a second, a coin by its name, the stock
+  and balance for a buy) and runs its own machine's verb. The coins and items that verb drops sync through the prop
+  lanes. It sends each machine's balance and stock (`VendingState`) when either changes and to a joiner, and a client
+  writes them and redraws the item boxes.
+
+`[V]` (`coop/dev/entity_probe`, `vend`, three peers, the machine powered for the drill): slot 1 put in three 5 coins
+(the host's balance went 5, 10, 15), bought chips (balance 5, stock 140 to 139) and took its change (one coin). The
+chips and the coin dropped on the host and appeared on both clients. Every peer showed the same balance and stock,
+including the client that joined after.
+
 ## A dropped item
 
 A bucket, bag or trowel a client drops reaches the host in the drop's save record. A class gate refuses a record the sender's own

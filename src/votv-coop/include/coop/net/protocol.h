@@ -34,7 +34,7 @@ inline constexpr uint32_t kMagic = 0x564D5450u;
 // This file is past the 1500-line hard cap and stays there: it is the single-feature exception the
 // rule names. One wire format, whose enum, payload structs and static_asserts are read together;
 // splitting it would put a kind's number in one file and its bytes in another.
-inline constexpr uint16_t kProtocolVersion = 374;
+inline constexpr uint16_t kProtocolVersion = 375;
 
 // The build line. Ghezra/Multivoid's builds are their own line, shown "bg283" where upstream's are "b283": its numbers
 // are minted apart from upstream's, so the same number names two different wires. A line build sets kLineBit, and
@@ -1769,6 +1769,14 @@ enum class ReliableKind : uint16_t {
     // hole's copy this client's player filled (op 1). coop/world/dig_sync. Not pre-world. DigHolePayload.
     DigHole = 361,
 
+    // CLIENT->HOST a vending machine's coin put in, buy or change (coop/props/vending_sync): the host judges it and runs
+    // its own machine's verb, whose coins and items the prop lanes carry. Never relayed; not pre-world. VendingAskPayload.
+    VendingAsk = 362,
+
+    // HOST->ALL a vending machine's balance and stock (coop/props/vending_sync), when either changes and to a joiner.
+    // Not pre-world. VendingStatePayload.
+    VendingState = 363,
+
     // CLIENT->HOST: water a client's bucket took on its own -- the game's own fill while the bucket is carried,
     // where the host's rows pin the copy and the client's change would otherwise be overwritten within a tick
     // (coop/props/bucket_sync, from the pin). The host judges the sender (its body within reach of its copy) and
@@ -2976,6 +2984,27 @@ struct DigHolePayload {
     float pitch, yaw, roll;
 };
 static_assert(sizeof(DigHolePayload) == 32, "DigHolePayload must be 32 bytes");
+
+// A vending machine ask (VendingAsk): the machine's element id, the op (1 a coin put in, 2 a buy, 3 change) and, for a
+// coin, its prop name (`pmoney_...`), for a buy, the item looked at.
+struct VendingAskPayload {
+    uint32_t eid;
+    uint8_t op;
+    uint8_t _pad[3];
+    char name[40];
+};
+static_assert(sizeof(VendingAskPayload) == 48, "VendingAskPayload must be 48 bytes");
+
+// A vending machine's state (VendingState): its element id, balance and the stock of each of its items in order.
+inline constexpr int kVendingMaxItems = 32;
+struct VendingStatePayload {
+    uint32_t eid;
+    int32_t balance;
+    uint8_t count;
+    uint8_t _pad[3];
+    int32_t amounts[kVendingMaxItems];
+};
+static_assert(sizeof(VendingStatePayload) == 140, "VendingStatePayload must be 140 bytes");
 
 // A cremator's fuel and valve (CrematorFuel), named by the cremator lane's key.
 struct CrematorFuelPayload {
