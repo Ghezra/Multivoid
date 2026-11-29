@@ -26,6 +26,7 @@
 #include "coop/props/prop_fire_sync.h"
 #include "coop/props/wire_sync.h"  // a wire, its circuit and its parts, the host's
 #include "coop/props/joint_sync.h"  // a weld, a strut and a glue point, the host's
+#include "coop/props/arir_gun_sync.h"  // an arir gun's beam, every player's
 #include "coop/props/roomba_sync.h"  // a robot cleaner's switch, the host's
 #include "coop/props/prop_switch_sync.h"  // a light's or the hot plate's switch, the host's
 #include "coop/props/photo_sync.h"  // a printed photo's picture, the host's save's
@@ -744,6 +745,14 @@ bool HandlePropDriveEvent(net::Session& session,
         net::GlueBornPayload p{};
         std::memcpy(&p, msg.payload, sizeof(p));
         ::coop::joint_sync::OnGlueBorn(p);
+        break;
+    }
+    case net::ReliableKind::ArirGun: {
+        // CLIENT->HOST its arir gun, HOST->ALL a player's (coop/props/arir_gun_sync).
+        if (msg.payloadLen != sizeof(net::ArirGunPayload)) break;
+        net::ArirGunPayload p{};
+        std::memcpy(&p, msg.payload, sizeof(p));
+        ::coop::arir_gun_sync::OnState(msg.senderPeerSlot, p);
         break;
     }
     case net::ReliableKind::BoltShot: {

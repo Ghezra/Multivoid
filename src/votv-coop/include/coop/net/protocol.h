@@ -34,7 +34,7 @@ inline constexpr uint32_t kMagic = 0x564D5450u;
 // This file is past the 1500-line hard cap and stays there: it is the single-feature exception the
 // rule names. One wire format, whose enum, payload structs and static_asserts are read together;
 // splitting it would put a kind's number in one file and its bytes in another.
-inline constexpr uint16_t kProtocolVersion = 380;
+inline constexpr uint16_t kProtocolVersion = 381;
 
 // The build line. Ghezra/Multivoid's builds are their own line, shown "bg283" where upstream's are "b283": its numbers
 // are minted apart from upstream's, so the same number names two different wires. A line build sets kLineBit, and
@@ -1838,6 +1838,11 @@ enum class ReliableKind : uint16_t {
     // every one. Not pre-world. GlueBornPayload.
     GlueBorn = 378,
 
+    // CLIENT->HOST its arir gun's shot or its opening or closing, HOST->ALL a player's (coop/props/arir_gun_sync): every
+    // other peer fires, opens or closes its copy; the host's copy of a client's gun fires the beam whose hits count.
+    // Not pre-world. ArirGunPayload.
+    ArirGun = 379,
+
     // CLIENT->HOST: water a client's bucket took on its own -- the game's own fill while the bucket is carried,
     // where the host's rows pin the copy and the client's change would otherwise be overwritten within a tick
     // (coop/props/bucket_sync, from the pin). The host judges the sender (its body within reach of its copy) and
@@ -3243,6 +3248,15 @@ struct GlueBornPayload {
     float rel[3];
 };
 static_assert(sizeof(GlueBornPayload) == 16, "GlueBornPayload must be 16 bytes");
+
+// An arir gun's shot (op 0) or its opening (op 1, value 1 open, 0 shut) (ArirGun): the holder's slot (the host's word).
+struct ArirGunPayload {
+    uint8_t slot;
+    uint8_t op;
+    uint8_t value;
+    uint8_t _pad;
+};
+static_assert(sizeof(ArirGunPayload) == 4, "ArirGunPayload must be 4 bytes");
 
 // A cremator's fuel and valve (CrematorFuel), named by the cremator lane's key.
 struct CrematorFuelPayload {
