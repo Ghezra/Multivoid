@@ -5277,6 +5277,113 @@ void Batch6Step(coop::net::Session& session, bool host, uint64_t t) {
     if (host && t >= 120000u) UE_LOGI("[ENTITY] done");
 }
 
+// VOTVCOOP_ENTITY_PROBE=parts: a wire piston, a motor, a wire gun and two teleport beams. HOST 40 s: a battery and the
+// parts 3 m before it, the second beam 12 m off as the first's `tpto`, every client beside them; 45 s: wires from the
+// battery to the piston, the motor and the gun; 60 s: slot 1 sent onto the first beam; 66 s: a wire to the first beam.
+// Every peer, each 2 s (`[PARTS]`): the piston's `alpha`, the motor's part's yaw, the shots within 30 m, and where this
+// machine's own player stands.
+constexpr float kPartsYs[4] = {-300.f, -100.f, 100.f, 300.f};   // piston, motor, gun, first beam
+bool PartsMode() {
+    static const bool v = coop::config::ReadEnv("VOTVCOOP_ENTITY_PROBE") == "parts";
+    return v;
+}
+void PartsStep(coop::net::Session& session, bool host, uint64_t t) {
+    void* const me = coop::players::Registry::Get().Local();
+    if (!me) return;
+    static ue_wrap::FVector s_base{};
+    static bool s_haveBase = false;
+    static int s_step = 0;
+    static void* s_battery = nullptr;
+    const wchar_t* const names[4] = {L"prop_wireComponent_piston_C", L"prop_wireComponent_axis_C",
+                                     L"prop_wireComponent_rozgun_C", L"prop_wireComponent_tpBeam_C"};
+    if (host && s_step == 0 && t >= 40000u) {
+        s_step = 1;
+        ue_wrap::FVector at{};
+        E::TryGetActorLocation(me, at);
+        s_base = {at.X + 300.f, at.Y, at.Z};
+        s_haveBase = true;
+        int ok = 0;
+        s_battery = SpawnStamped(L"prop_wirebattery_C", ue_wrap::FVector{s_base.X - 100.f, s_base.Y, s_base.Z});
+        ok = s_battery ? 1 : 0;
+        for (int k = 0; k < 4; ++k)
+            ok = ok * 10 + (SpawnStamped(names[k], ue_wrap::FVector{s_base.X, s_base.Y + kPartsYs[k], s_base.Z}) ? 1 : 0);
+        ok = ok * 10 + (SpawnStamped(names[3], ue_wrap::FVector{s_base.X + 1200.f, s_base.Y + 300.f, s_base.Z}) ? 1 : 0);
+        UE_LOGI("[PARTS] host: the battery and parts laid (ok=%06d)", ok);
+        for (int k = 1; k <= 2; ++k)
+            coop::teleport_client::OrderToPose(session, k, ue_wrap::FVector{at.X + 150.f, at.Y - 100.f * k, at.Z + 20.f},
+                                               ue_wrap::FRotator{});
+    }
+    if (!host) {
+        static bool s_found = false;
+        if (!s_found) {
+            if (coop::RemotePlayer* const hp = coop::players::Registry::Get().Puppet(0); hp && hp->valid()) {
+                ue_wrap::FVector at{};
+                if (E::TryGetActorLocation(hp->GetActor(), at)) {
+                    s_base = {at.X + 300.f, at.Y, at.Z};
+                    s_haveBase = true;
+                    s_found = WireNearest(names[0], ue_wrap::FVector{s_base.X, s_base.Y + kPartsYs[0], s_base.Z}) != nullptr;
+                }
+            }
+        }
+    }
+    if (!s_haveBase) return;
+    void* part[4];
+    for (int k = 0; k < 4; ++k) part[k] = WireNearest(names[k], ue_wrap::FVector{s_base.X, s_base.Y + kPartsYs[k], s_base.Z});
+    void* const away = WireNearest(names[3], ue_wrap::FVector{s_base.X + 1200.f, s_base.Y + 300.f, s_base.Z});
+    if (host && s_step == 1 && t >= 45000u) {
+        s_step = 2;
+        if (part[3] && away) {
+            const int32_t ot = R::FindPropertyOffset(R::ClassOf(part[3]), L"tpto");
+            if (ot >= 0) *reinterpret_cast<void**>(static_cast<char*>(part[3]) + ot) = away;
+        }
+        int ok = 0;
+        for (int k = 0; k < 3; ++k) ok = ok * 10 + (WireDraw(s_battery, part[k]) ? 1 : 0);
+        UE_LOGI("[PARTS] host: wires to the piston, the motor and the gun (ok=%03d)", ok);
+    }
+    if (host && s_step == 2 && t >= 60000u && part[3]) {
+        s_step = 3;
+        ue_wrap::FVector at{};
+        E::TryGetActorLocation(part[3], at);
+        coop::teleport_client::OrderToPose(session, 1, ue_wrap::FVector{at.X, at.Y, at.Z + 100.f}, ue_wrap::FRotator{});
+        UE_LOGI("[PARTS] host: slot 1 sent onto the first beam");
+    }
+    if (host && s_step == 3 && t >= 66000u) {
+        s_step = 4;
+        UE_LOGI("[PARTS] host: a wire to the first beam (ok=%d)", WireDraw(s_battery, part[3]) ? 1 : 0);
+    }
+    if (host && s_step == 4 && t >= 80000u && part[3]) {
+        s_step = 5;
+        ue_wrap::FVector at{}, far2{};
+        E::TryGetActorLocation(part[3], at);
+        if (away) E::TryGetActorLocation(away, far2);
+        UE_LOGI("[PARTS] host: its own player onto the first beam (the far beam at %.0f,%.0f,%.0f; ran=%d)", far2.X, far2.Y,
+                far2.Z, E::SetActorLocation(me, ue_wrap::FVector{at.X, at.Y, at.Z + 100.f}) ? 1 : 0);
+    }
+    static uint64_t s_next = 0;
+    if ((host && t < 50000u) || t > 200000u || t < s_next) return;
+    s_next = t + 2000u;
+    const int32_t oa = part[0] ? R::FindPropertyOffset(R::ClassOf(part[0]), L"alpha") : -1;
+    const float alpha = oa >= 0 ? *reinterpret_cast<float*>(static_cast<char*>(part[0]) + oa) : -1.f;
+    const int32_t oc = part[1] ? R::FindPropertyOffset(R::ClassOf(part[1]), L"component") : -1;
+    void* const turn = oc >= 0 ? *reinterpret_cast<void**>(static_cast<char*>(part[1]) + oc) : nullptr;
+    ue_wrap::FRotator rot{};
+    const bool haveRot = turn && R::IsLive(turn) && E::TryGetComponentWorldRotation(turn, rot);
+    int shots = 0;
+    for (const wchar_t* cls : {L"arirGun_shoot_C", L"tentacleBallShot_C", L"kavotiaShot_C"})
+        for (void* o : R::FindObjectsByClass(cls)) {
+            ue_wrap::FVector q{};
+            if (o && R::IsLive(o) && !R::NameStartsWith(R::NameOf(o), L"Default__") && E::TryGetActorLocation(o, q) &&
+                (q.X - s_base.X) * (q.X - s_base.X) + (q.Y - s_base.Y) * (q.Y - s_base.Y) < 3000.f * 3000.f)
+                ++shots;
+        }
+    ue_wrap::FVector mine{};
+    E::TryGetActorLocation(me, mine);
+    UE_LOGI("[PARTS] %s t=%llu: piston alpha %.2f; motor yaw %s%.0f; shots %d; this player at %.0f,%.0f,%.0f",
+            host ? "host" : "client", static_cast<unsigned long long>(t / 1000u), alpha, haveRot ? "" : "?", rot.Yaw, shots,
+            mine.X, mine.Y, mine.Z);
+    if (host && t >= 120000u) UE_LOGI("[ENTITY] done");
+}
+
 void ScrapStep(coop::net::Session& session, bool host, uint64_t t) {
     static int s_step = 0;
     static ue_wrap::FVector s_place{};
@@ -5621,6 +5728,10 @@ void Tick(coop::net::Session* session) {
     }
     if (SoapMode()) {
         SoapStep(host, t);
+        return;
+    }
+    if (PartsMode()) {
+        PartsStep(*session, host, t);
         return;
     }
     if (Batch6Mode()) {
