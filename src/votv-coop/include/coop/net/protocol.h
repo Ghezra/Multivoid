@@ -34,7 +34,7 @@ inline constexpr uint32_t kMagic = 0x564D5450u;
 // This file is past the 1500-line hard cap and stays there: it is the single-feature exception the
 // rule names. One wire format, whose enum, payload structs and static_asserts are read together;
 // splitting it would put a kind's number in one file and its bytes in another.
-inline constexpr uint16_t kProtocolVersion = 384;
+inline constexpr uint16_t kProtocolVersion = 385;
 
 // The build line. Ghezra/Multivoid's builds are their own line, shown "bg283" where upstream's are "b283": its numbers
 // are minted apart from upstream's, so the same number names two different wires. A line build sets kLineBit, and
@@ -3081,13 +3081,14 @@ struct PropVerbAskPayload {
 };
 static_assert(sizeof(PropVerbAskPayload) == 8, "PropVerbAskPayload must be 8 bytes");
 
-// A chest's or hive's state (PropVerbState): its element id, its kind (1 chest, 2 hive), its flags (a chest's 1 key, 2
-// open, 4 gold; a hive's 1 bees, 2 full) and a hive's honey.
+// A prop's state (PropVerbState): its element id, its kind (coop/props/prop_verb_sync), its flags, `catchUp` set on a
+// joiner's catch-up (a count kind then takes its count without playing it), and a kind's value.
 struct PropVerbStatePayload {
     uint32_t eid;
     uint8_t kind;
     uint8_t flags;
-    uint8_t _pad[2];
+    uint8_t catchUp;
+    uint8_t _pad;
     int32_t value;
 };
 static_assert(sizeof(PropVerbStatePayload) == 12, "PropVerbStatePayload must be 12 bytes");
