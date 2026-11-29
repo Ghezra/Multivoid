@@ -57,6 +57,7 @@ constexpr int kTagEnd = 0x534F4C45;      // 'SOLE'
 std::atomic<N::Session*> g_session{nullptr};
 bool g_begin = false, g_box = false, g_opened = false, g_end = false, g_hooked = false;
 std::atomic<void*> g_copy{nullptr};   // CLIENT: the copy this lane spawned
+bool g_openedPlayed = false;   // CLIENT: the copy already played its montage; a second cue must not restart it
 float g_yaw = 0.f;                    // CLIENT: the host's Soltomia's yaw, which its cue 111 brings before its place
 std::mutex g_bornMx;
 std::vector<void*> g_born;            // CLIENT: what the copy's throw made, ended next tick
@@ -123,7 +124,19 @@ sg::Verdict OnClientRefusePre(const sg::Call& call) {
 }
 
 // HOST: its box ran; once shown it is sent, yaw first.
+// HOST: the box's run is sent once per Soltomia instance, not once per overlap. `g_sentFor` is the instance the
+// show went out for; its end clears it, so a later Soltomia in the same session is sent again.
+std::atomic<void*> g_sentFor{nullptr};
+
+void OnEndPost(const sg::Call& call) {
+    if (call.tag != kTagEnd || !call.object) return;
+    void* expected = call.object;
+    if (g_sentFor.compare_exchange_strong(expected, nullptr)) UE_LOGI("soltomia: its end -- the show may be sent again");
+}
+
 void OnBoxPost(const sg::Call& call) {
+    if (g_sentFor.load(std::memory_order_acquire) == call.object) return;   // already sent for this instance
+    g_sentFor.store(call.object, std::memory_order_release);
     if (call.tag != kTagBox || IsClient() || !call.object || ReadBool(call.object, L"active") != 1) return;
     ue_wrap::FVector at{};
     ue_wrap::FRotator rot{};
@@ -166,6 +179,15 @@ void Show(const N::EventCuePayload& p) {
     if (!cls) cls = ue_wrap::asset_load::LoadObjectByPath(L"/Game/objects/soltomiaCleaning.soltomiaCleaning_C");
     const ue_wrap::FVector at{p.x, p.y, p.z};
     const ue_wrap::FRotator rot{0.f, g_yaw, 0.f};
+    // The box's run can fire again while she already stands here (a second overlap, the ATV rolling out and back),
+    // and the host sends the show once per run: a copy that is already here is moved, never doubled. Each cue used
+    // to spawn one more and only the newest took `opened`, so the earlier ones stood forever playing it.
+    if (void* const seen = g_copy.load(std::memory_order_acquire); seen && R::IsLive(seen)) {
+        ue_wrap::engine::SetActorLocation(seen, at);
+        ue_wrap::engine::SetActorRotation(seen, rot);
+        UE_LOGI("soltomia: the host's Soltomia shows here again, and this copy moves to it");
+        return;
+    }
     // Its class is on the world-actor lane's list, which refuses a client's own spawn of it: this one is let through.
     if (cls) coop::world_actor_sync::detail::SetIncomingClass(cls);
     void* const copy = cls ? ue_wrap::engine::BeginDeferredSpawn(cls, at, rot) : nullptr;
@@ -176,6 +198,7 @@ void Show(const N::EventCuePayload& p) {
     }
     // Known before its begin play runs, which the gate refuses for it.
     g_copy.store(copy, std::memory_order_release);
+    g_openedPlayed = false;   // a fresh copy has not played its montage yet
     ue_wrap::engine::FinishDeferredSpawn(copy, at, rot);
     if (!R::IsLive(copy)) {
         g_copy.store(nullptr, std::memory_order_release);
@@ -203,7 +226,7 @@ void Tick() {
         UE_LOGI("soltomia: its box is watched");
     if (!g_opened && (g_opened = sg::WatchName(kRowOpened, kTagOpened, nullptr, &OnOpenedPost)))
         UE_LOGI("soltomia: its opened is watched");
-    if (!g_end && (g_end = sg::WatchName(kRowDestroyed, kTagEnd, &OnClientRefusePre, nullptr)))
+    if (!g_end && (g_end = sg::WatchName(kRowDestroyed, kTagEnd, &OnClientRefusePre, &OnEndPost)))
         UE_LOGI("soltomia: its end is watched");
     if (!g_hooked && s->role() == N::Role::Client &&
         (g_hooked = ue_wrap::ufunction_hook::InstallPostHook(ue_wrap::facts::Resolve(kRowBeginDeferredSpawn),
@@ -220,6 +243,8 @@ bool OnCue(const N::EventCuePayload& p) {
     } else if (p.cueId == kCueSoltomiaShow) {
         Show(p);
     } else {
+        if (g_openedPlayed) { UE_LOGI("soltomia: opened again on a copy that already played it -- ignored"); return true; }
+        g_openedPlayed = true;
         void* const copy = g_copy.load(std::memory_order_acquire);
         const bool ran = copy && R::IsLive(copy) && Run(copy, L"opened");
         UE_LOGI("soltomia: the host's Soltomia is opened on, and this copy plays it (ran=%d)", ran ? 1 : 0);
