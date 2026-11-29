@@ -4908,6 +4908,136 @@ void Batch3Step(coop::net::Session& session, bool host, uint64_t t) {
     if (host && t >= 110000u) UE_LOGI("[ENTITY] done");
 }
 
+// VOTVCOOP_ENTITY_PROBE=batch4: an obelisk, a vaccine, a sky piece, a water toy, a sauce and a fossil crystal. HOST
+// 40 s: the six 3 m before it, every client beside them. Slot 1: 60 s its vaccine shot, 63 s its sky piece's capture,
+// 66 s its toy's start, 70 s its step into the obelisk's walk box, 95 s a hook pulling the obelisk at 400.
+// HOST 74-80 s: the sauce held upside down. Every peer, each 2 s (`[BATCH4]`): the vaccine's `used`, the toy's zero-g
+// part and whirr, the obelisk's hum and physics, the sauce's drops, and the crystals and buried items within 30 m.
+bool Batch4Mode() {
+    static const bool v = coop::config::ReadEnv("VOTVCOOP_ENTITY_PROBE") == "batch4";
+    return v;
+}
+void Batch4Step(coop::net::Session& session, bool host, uint64_t t) {
+    void* const me = coop::players::Registry::Get().Local();
+    if (!me) return;
+    const int slot = coop::players::Registry::Get().LocalPeerId();
+    static ue_wrap::FVector s_base{};
+    static bool s_haveBase = false;
+    static int s_step = 0;
+    if (host && s_step == 0 && t >= 40000u) {
+        s_step = 1;
+        ue_wrap::FVector at{};
+        E::TryGetActorLocation(me, at);
+        s_base = {at.X + 300.f, at.Y, at.Z};
+        s_haveBase = true;
+        int ok = 0;
+        float y = -250.f;
+        for (const wchar_t* c : {L"prop_vaccine_C", L"prop_skypiece_C", L"prop_watoy_C", L"prop_sauce_C", L"prop_fossCrys_C"}) {
+            ok = ok * 10 + (SpawnStamped(c, ue_wrap::FVector{s_base.X, s_base.Y + y, s_base.Z}) ? 1 : 0);
+            y += 100.f;
+        }
+        ok = ok * 10 + (SpawnStamped(L"prop_obelisk_C", ue_wrap::FVector{s_base.X + 400.f, s_base.Y, s_base.Z + 50.f}) ? 1 : 0);
+        UE_LOGI("[BATCH4] host: the six laid (ok=%06d)", ok);
+        for (int k = 1; k <= 2; ++k)
+            coop::teleport_client::OrderToPose(session, k, ue_wrap::FVector{at.X + 150.f, at.Y + 100.f * k, at.Z + 20.f},
+                                               ue_wrap::FRotator{});
+    }
+    if (!host && !s_haveBase) {
+        if (coop::RemotePlayer* const hp = coop::players::Registry::Get().Puppet(0); hp && hp->valid()) {
+            ue_wrap::FVector at{};
+            if (E::TryGetActorLocation(hp->GetActor(), at)) {
+                s_base = {at.X + 300.f, at.Y, at.Z};
+                s_haveBase = true;
+            }
+        }
+    }
+    if (!s_haveBase) return;
+    void* const vac = WireNearest(L"prop_vaccine_C", s_base);
+    void* const sky = WireNearest(L"prop_skypiece_C", s_base);
+    void* const toy = WireNearest(L"prop_watoy_C", s_base);
+    void* const sauce = WireNearest(L"prop_sauce_C", s_base);
+    void* const obe = WireNearest(L"prop_obelisk_C", s_base);
+    auto use = [&](void* o) {
+        ue_wrap::ParamFrame f(o ? R::FindDispatchFunctionCached(R::ClassOf(o), L"actionOptionIndex") : nullptr);
+        if (!f.valid()) return false;
+        f.Set<void*>(L"player", me);
+        f.Set<uint8_t>(L"action", 4);
+        return ue_wrap::Call(o, f);
+    };
+    if (!host && slot == 1) {
+        if (s_step == 0 && t >= 60000u) { s_step = 1; UE_LOGI("[BATCH4] slot 1: its vaccine shot (ran=%d)", use(vac) ? 1 : 0); }
+        if (s_step == 1 && t >= 63000u) { s_step = 2; UE_LOGI("[BATCH4] slot 1: its sky piece's capture (ran=%d)", use(sky) ? 1 : 0); }
+        if (s_step == 2 && t >= 66000u) { s_step = 3; UE_LOGI("[BATCH4] slot 1: its toy's start (ran=%d)", use(toy) ? 1 : 0); }
+        if (s_step == 3 && t >= 70000u) {
+            s_step = 4;
+            ue_wrap::ParamFrame f(obe ? R::FindDispatchFunctionCached(R::ClassOf(obe),
+                L"BndEvt__obelisk_walk_K2Node_ComponentBoundEvent_0_ComponentBeginOverlapSignature__DelegateSignature") : nullptr);
+            bool ran = false;
+            if (f.valid()) {
+                f.Set<void*>(L"OtherActor", me);
+                ran = ue_wrap::Call(obe, f);
+            }
+            UE_LOGI("[BATCH4] slot 1: its step into the obelisk's walk box (ran=%d)", ran ? 1 : 0);
+        }
+    }
+    if (!host && slot == 1 && s_step == 4 && t >= 95000u) {
+        s_step = 5;
+        void* hook = nullptr;
+        const CR::Resolved hc = CR::ResolveClass(L"hook_C", CR::AnyFamily(), CR::Load::Immediate);
+        if (hc.state == CR::ClassState::Found && hc.cls) hook = E::SpawnActor(hc.cls, ue_wrap::FVector{s_base.X, s_base.Y, s_base.Z + 500.f});
+        const int32_t ot = hook ? R::FindPropertyOffset(R::ClassOf(hook), L"tensionLinear") : -1;
+        if (ot >= 0) *reinterpret_cast<float*>(static_cast<char*>(hook) + ot) = 400.f;
+        ue_wrap::ParamFrame f(obe && ot >= 0 ? R::FindDispatchFunctionCached(R::ClassOf(obe), L"hookTension") : nullptr);
+        bool ran = false;
+        if (f.valid()) {
+            f.Set<void*>(L"hook", hook);
+            ran = ue_wrap::Call(obe, f);
+        }
+        UE_LOGI("[BATCH4] slot 1: a hook's pull on the obelisk (hook %d, ran=%d)", hook ? 1 : 0, ran ? 1 : 0);
+    }
+    if (host && sauce && t >= 74000u && t < 80000u) E::SetActorRotation(sauce, ue_wrap::FRotator{0.f, 0.f, 180.f});
+    static uint64_t s_next = 0;
+    if ((host && t < 50000u) || t > 200000u || t < s_next) return;
+    s_next = t + 2000u;
+    auto flag = [](void* o, const wchar_t* n) {
+        const int32_t off = o ? R::FindPropertyOffset(R::ClassOf(o), n) : -1;
+        return off >= 0 ? (*(static_cast<char*>(o) + off) ? 1 : 0) : -1;
+    };
+    auto comp = [](void* o, const wchar_t* n) -> void* {
+        const int32_t off = o ? R::FindPropertyOffset(R::ClassOf(o), n) : -1;
+        void* const c = off >= 0 ? *reinterpret_cast<void**>(static_cast<char*>(o) + off) : nullptr;
+        return c && R::IsLive(c) ? c : nullptr;
+    };
+    auto active = [&](void* o, const wchar_t* n) {
+        void* const c = comp(o, n);
+        ue_wrap::ParamFrame f(c ? R::FindDispatchFunctionCached(R::ClassOf(c), L"IsActive") : nullptr);
+        return f.valid() && ue_wrap::Call(c, f) && f.Get<bool>(L"ReturnValue") ? 1 : 0;
+    };
+    auto physics = [&](void* o) {
+        void* const m = comp(o, L"StaticMesh");
+        ue_wrap::ParamFrame f(m ? R::FindDispatchFunctionCached(R::ClassOf(m), L"IsSimulatingPhysics") : nullptr);
+        return f.valid() && ue_wrap::Call(m, f) && f.Get<bool>(L"ReturnValue") ? 1 : 0;
+    };
+    auto within = [&](const wchar_t* cls) {
+        int n = 0;
+        for (void* o : R::FindObjectsByClass(cls)) {
+            ue_wrap::FVector q{};
+            if (o && R::IsLive(o) && !R::NameStartsWith(R::NameOf(o), L"Default__") && E::TryGetActorLocation(o, q) &&
+                (q.X - s_base.X) * (q.X - s_base.X) + (q.Y - s_base.Y) * (q.Y - s_base.Y) < 3000.f * 3000.f)
+                ++n;
+        }
+        return n;
+    };
+    const int32_t od = sauce ? R::FindPropertyOffset(R::ClassOf(sauce), L"drops") : -1;
+    UE_LOGI("[BATCH4] %s t=%llu: vaccine used %d; toy zero-g %d whirr %d; obelisk hum %d physics %d; sauce drops %d; "
+            "crystals %d, buried %d",
+            host ? "host" : "client", static_cast<unsigned long long>(t / 1000u), flag(vac, L"used"), comp(toy, L"a") ? 1 : 0,
+            active(toy, L"audio"), active(obe, L"obelisk_loop"), physics(obe),
+            od >= 0 ? *reinterpret_cast<int32_t*>(static_cast<char*>(sauce) + od) : -1, within(L"prop_fossCrys_C"),
+            within(L"dirthole_item_C"));
+    if (host && t >= 120000u) UE_LOGI("[ENTITY] done");
+}
+
 void ScrapStep(coop::net::Session& session, bool host, uint64_t t) {
     static int s_step = 0;
     static ue_wrap::FVector s_place{};
@@ -5252,6 +5382,10 @@ void Tick(coop::net::Session* session) {
     }
     if (SoapMode()) {
         SoapStep(host, t);
+        return;
+    }
+    if (Batch4Mode()) {
+        Batch4Step(*session, host, t);
         return;
     }
     if (Batch3Mode()) {
