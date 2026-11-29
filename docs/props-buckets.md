@@ -88,10 +88,19 @@ answer, its row, which ends the ask; only a further rise asks again. A refused b
 doubling to 8 s on each refusal in a row (a copy floating in water fills at every tick of its own), and an ask with no
 answer in 3 s is given up. The host
 judges it on its own copy, by the game's own fill rule: the sender's body within 3 m of it, the copy upright, a water volume's
-box holding its bottom point, and the level no higher than that water's surface less its bottom point, nor `maxHeight`. Both
+box holding its bottom point, and the level no higher than that water's surface less its bottom point, nor `maxHeight`. A
+water volume is `waterVolume_C` or any loaded subclass of it (the dirty, black and blood water, the basement flood, an
+aquarium's, a spawned one: the game's float list fills a bucket in any of them), not frozen. Both
 the box and the surface are widened by 40 cm, as the host's copy of a carried bucket is its holder's hand mirror, which stands
 where the puppet's hand is. A fill is written, repainted (`upd`, which a copy in a client's hand does not tick) and sent as a
-row; a refusal sends the host's row to the sender, which puts its copy back.
+row; a refusal sends the host's row to the sender, which puts its copy back, and says where the host's copy, the sender's
+body and its hand mirror stood.
+
+`[V]` (`coop/dev/entity_probe`, `carryfill`, three peers): a bucket the host put in the basement flood
+(`waterVolume_basementFlooder_C`), its own tick off, with slot 1 beside it: slot 1's copy filled itself to 38 and asked. On
+the build before, the host refused it ("it stands in no water here") and its 0.0 wiped slot 1's water, as players saw; now
+the host took it to 38.0, and its row reached slot 1. A bucket filled in the hand (`getFromWater`) and set down was the
+host's already: its record carried 35 (33.3 after its splash) to every copy.
 
 ## A soap bar's uses
 

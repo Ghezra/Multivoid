@@ -10,6 +10,7 @@
 #include "coop/element/registry.h"
 #include "coop/net/protocol.h"
 #include "coop/net/session.h"
+#include "coop/player/hand_item.h"
 #include "coop/player/players_registry.h"
 #include "coop/player/remote_player.h"
 #include "coop/props/bucket_hold_ledger.h"
@@ -608,33 +609,61 @@ void* ObjField(void* obj, const wchar_t* name) {
     return v && R::IsLive(v) ? v : nullptr;
 }
 
-// The surface of the water `bottom` stands in: a waterVolume_C whose box holds it (widened by `slack`), and that water's
-// own `depth_w`, the world height the game's float list fills a bucket to (prop_bucket_C's tick: the list's depth less
-// its bottom point). False when no water volume holds it.
+// Every loaded class that is waterVolume_C or descends from it, by name: the dirty, black and blood water, an aquarium's, a
+// basement flood's and a spawned one are its subclasses, and the game's float list fills a bucket in any of them. Classes
+// load lazily, so the names are taken again at most every 10 s.
+const std::vector<std::wstring>& WaterClasses() {
+    static std::vector<std::wstring> names;
+    static uint64_t takenAt = 0;
+    const uint64_t now = Now();
+    if (takenAt && now < takenAt + 10000) return names;
+    takenAt = now;
+    names.clear();
+    OI::ForEachClass([](void* ctx, void* cls, void*) {
+        for (void* c = cls; c; c = R::SuperStructOf(c))
+            if (R::NameEquals(R::NameOf(c), L"waterVolume_C")) {
+                static_cast<std::vector<std::wstring>*>(ctx)->push_back(R::ToString(R::NameOf(cls)));
+                return;
+            }
+    }, &names);
+    return names;
+}
+
+// The surface of the water `bottom` stands in: a water volume (waterVolume_C or a subclass, not frozen) whose box holds it
+// (widened by `slack`), and that water's own `depth_w`, the world height the game's float list fills a bucket to
+// (prop_bucket_C's tick: the list's depth less its bottom point). False when no water volume holds it.
 bool WaterSurfaceAt(const ue_wrap::FVector& bottom, float slack, float& surface) {
     static void* found[64];
-    const int n = ue_wrap::world_instances::Find(L"waterVolume_C", found, 64);
-    for (int i = 0; i < n; ++i) {
-        void* const vol = found[i];
-        void* const box = ObjField(vol, L"Box");
-        const int32_t extOff = box ? R::FindPropertyOffset(R::ClassOf(box), L"BoxExtent") : -1;
-        const int32_t depthOff = vol ? R::FindPropertyOffset(R::ClassOf(vol), L"depth_w") : -1;
-        ue_wrap::FVector at{}, scale{};
-        ue_wrap::FRotator rot{};
-        if (extOff < 0 || depthOff < 0 || !E::TryGetComponentLocation(box, at) ||
-            !E::TryGetComponentWorldRotation(box, rot) || !E::TryGetComponentWorldScale(box, scale))
-            continue;
-        ue_wrap::FVector ext{};
-        std::memcpy(&ext, static_cast<const char*>(box) + extOff, sizeof(ext));
-        // The bottom point in the box's own axes (yaw only: a water volume is not tilted).
-        const float yaw = rot.Yaw * 0.0174532925f;
-        const float dx = bottom.X - at.X, dy = bottom.Y - at.Y, dz = bottom.Z - at.Z;
-        const float lx = dx * std::cos(yaw) + dy * std::sin(yaw), ly = -dx * std::sin(yaw) + dy * std::cos(yaw);
-        if (std::fabs(lx) > std::fabs(ext.X * scale.X) + slack || std::fabs(ly) > std::fabs(ext.Y * scale.Y) + slack ||
-            std::fabs(dz) > std::fabs(ext.Z * scale.Z) + slack)
-            continue;
-        std::memcpy(&surface, static_cast<const char*>(vol) + depthOff, sizeof(surface));
-        if (std::isfinite(surface)) return true;
+    for (const std::wstring& cls : WaterClasses()) {
+        const int n = ue_wrap::world_instances::Find(cls.c_str(), found, 64);
+        for (int i = 0; i < n; ++i) {
+            void* const vol = found[i];
+            int32_t frozenOff = -1;
+            uint8_t frozenMask = 0;
+            if (R::FindBoolProperty(R::ClassOf(vol), L"frozen", frozenOff, frozenMask) &&
+                (static_cast<const uint8_t*>(vol)[frozenOff] & frozenMask) != 0)
+                continue;   // ice: the game's own fill (getFromWater) skips a frozen volume
+            void* const box = ObjField(vol, L"Box");
+            const int32_t extOff = box ? R::FindPropertyOffset(R::ClassOf(box), L"BoxExtent") : -1;
+            const int32_t depthOff = vol ? R::FindPropertyOffset(R::ClassOf(vol), L"depth_w") : -1;
+            ue_wrap::FVector at{}, scale{};
+            ue_wrap::FRotator rot{};
+            if (extOff < 0 || depthOff < 0 || !E::TryGetComponentLocation(box, at) ||
+                !E::TryGetComponentWorldRotation(box, rot) || !E::TryGetComponentWorldScale(box, scale))
+                continue;
+            ue_wrap::FVector ext{};
+            std::memcpy(&ext, static_cast<const char*>(box) + extOff, sizeof(ext));
+            // The bottom point in the box's own axes (yaw only: a water volume is not tilted).
+            const float yaw = rot.Yaw * 0.0174532925f;
+            const float dx = bottom.X - at.X, dy = bottom.Y - at.Y, dz = bottom.Z - at.Z;
+            const float lx = dx * std::cos(yaw) + dy * std::sin(yaw), ly = -dx * std::sin(yaw) + dy * std::cos(yaw);
+            if (std::fabs(lx) > std::fabs(ext.X * scale.X) + slack ||
+                std::fabs(ly) > std::fabs(ext.Y * scale.Y) + slack ||
+                std::fabs(dz) > std::fabs(ext.Z * scale.Z) + slack)
+                continue;
+            std::memcpy(&surface, static_cast<const char*>(vol) + depthOff, sizeof(surface));
+            if (std::isfinite(surface)) return true;
+        }
     }
     return false;
 }
@@ -727,17 +756,23 @@ void OnFillAsk(int senderSlot, uint32_t eid, float level) {
         UE_LOGW("bucket_sync: slot %d's fill of eid %u refused (no water bucket stands there)", senderSlot, eid);
         return;
     }
-    // Every refusal answers with the host's row, which ends the sender's ask and puts its copy back.
-    auto refuse = [&](const char* why) {
-        Note(Count::FillRefused);
-        const bool sent = SendRowTo(senderSlot, bucket);
-        UE_LOGW("bucket_sync: slot %d's fill of eid %u to %.1f refused (%s) -- the host's %.1f sent back (ok=%d)",
-                senderSlot, eid, level, why, now.height, sent ? 1 : 0);
-    };
     // The sender carries the bucket, so its body is beside the host's copy of it.
     coop::RemotePlayer* rp = coop::players::Registry::Get().Puppet(static_cast<uint8_t>(senderSlot));
     void* body = rp && rp->valid() ? rp->GetActor() : nullptr;
     ue_wrap::FVector at{}, by{};
+    // Every refusal answers with the host's row, which ends the sender's ask and puts its copy back. It names where the
+    // host's copy and the sender's body and hand stand, so a refusal says which copy the host judged.
+    auto refuse = [&](const char* why) {
+        Note(Count::FillRefused);
+        const bool sent = SendRowTo(senderSlot, bucket);
+        void* const hand = coop::hand_item::MirrorActorForSlot(static_cast<uint8_t>(senderSlot));
+        ue_wrap::FVector h{};
+        const bool haveHand = hand && R::IsLive(hand) && E::TryGetActorLocation(hand, h);
+        UE_LOGW("bucket_sync: slot %d's fill of eid %u to %.1f refused (%s) -- the host's %.1f sent back (ok=%d); its copy "
+                "%ls at (%.0f,%.0f,%.0f), the body at (%.0f,%.0f,%.0f), the hand mirror %ls at (%.0f,%.0f,%.0f)",
+                senderSlot, eid, level, why, now.height, sent ? 1 : 0, R::ClassNameOf(bucket).c_str(), at.X, at.Y, at.Z,
+                by.X, by.Y, by.Z, haveHand ? R::ClassNameOf(hand).c_str() : L"(none)", h.X, h.Y, h.Z);
+    };
     if (!body || !R::IsLive(body) || !E::TryGetActorLocation(bucket, at) || !E::TryGetActorLocation(body, by))
         return refuse("its body or the bucket did not read");
     const float dx = at.X - by.X, dy = at.Y - by.Y, dz = at.Z - by.Z;
