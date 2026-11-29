@@ -1777,6 +1777,14 @@ enum class ReliableKind : uint16_t {
     // Not pre-world. VendingStatePayload.
     VendingState = 363,
 
+    // CLIENT->HOST a treasure chest's open or gold, or a bee box's bees or honey (coop/props/prop_verb_sync): the host
+    // judges it and does it on its own copy. Never relayed; not pre-world. PropVerbAskPayload.
+    PropVerbAsk = 364,
+
+    // HOST->ALL a treasure chest's or bee box's state (coop/props/prop_verb_sync), when it changes and to a joiner. Not
+    // pre-world. PropVerbStatePayload.
+    PropVerbState = 365,
+
     // CLIENT->HOST: water a client's bucket took on its own -- the game's own fill while the bucket is carried,
     // where the host's rows pin the copy and the client's change would otherwise be overwritten within a tick
     // (coop/props/bucket_sync, from the pin). The host judges the sender (its body within reach of its copy) and
@@ -3005,6 +3013,26 @@ struct VendingStatePayload {
     int32_t amounts[kVendingMaxItems];
 };
 static_assert(sizeof(VendingStatePayload) == 140, "VendingStatePayload must be 140 bytes");
+
+// A chest's or hive's ask (PropVerbAsk): its element id and the op (1 open, 2 take the gold, 3 bees put in, 4 honey
+// taken).
+struct PropVerbAskPayload {
+    uint32_t eid;
+    uint8_t op;
+    uint8_t _pad[3];
+};
+static_assert(sizeof(PropVerbAskPayload) == 8, "PropVerbAskPayload must be 8 bytes");
+
+// A chest's or hive's state (PropVerbState): its element id, its kind (1 chest, 2 hive), its flags (a chest's 1 key, 2
+// open, 4 gold; a hive's 1 bees, 2 full) and a hive's honey.
+struct PropVerbStatePayload {
+    uint32_t eid;
+    uint8_t kind;
+    uint8_t flags;
+    uint8_t _pad[2];
+    int32_t value;
+};
+static_assert(sizeof(PropVerbStatePayload) == 12, "PropVerbStatePayload must be 12 bytes");
 
 // A cremator's fuel and valve (CrematorFuel), named by the cremator lane's key.
 struct CrematorFuelPayload {

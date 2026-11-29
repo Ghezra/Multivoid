@@ -11,6 +11,7 @@ set(VOTVCOOP_PROPS_SOURCES
     src/coop/props/craft_sync.cpp
     src/coop/props/detector_sync.cpp
     src/coop/props/vending_sync.cpp
+    src/coop/props/prop_verb_sync.cpp
     src/coop/props/prop_act_families.cpp
     src/coop/props/prop_act_lines.cpp
     src/coop/props/prop_act_omega.cpp

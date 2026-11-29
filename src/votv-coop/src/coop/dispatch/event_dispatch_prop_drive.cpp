@@ -89,6 +89,7 @@
 #include "coop/props/craft_sync.h"
 #include "coop/props/detector_sync.h"
 #include "coop/props/vending_sync.h"
+#include "coop/props/prop_verb_sync.h"
 #include "coop/world/dig_sync.h"
 #include "coop/props/chip_scrap_sync.h"
 #include "coop/world/sus_hole_intent.h"
@@ -654,6 +655,22 @@ bool HandlePropDriveEvent(net::Session& session,
         std::memcpy(&p, msg.payload, sizeof(p));
         p.name[sizeof(p.name) - 1] = 0;
         ::coop::vending_sync::OnAsk(msg.senderPeerSlot, p);
+        break;
+    }
+    case net::ReliableKind::PropVerbAsk: {
+        // CLIENT->HOST a chest's or hive's verb (coop/props/prop_verb_sync).
+        if (session.role() != net::Role::Host || msg.payloadLen != sizeof(net::PropVerbAskPayload)) break;
+        net::PropVerbAskPayload p{};
+        std::memcpy(&p, msg.payload, sizeof(p));
+        ::coop::prop_verb_sync::OnAsk(msg.senderPeerSlot, p);
+        break;
+    }
+    case net::ReliableKind::PropVerbState: {
+        // HOST->ALL a chest's or hive's state (coop/props/prop_verb_sync).
+        if (session.role() != net::Role::Client || msg.payloadLen != sizeof(net::PropVerbStatePayload)) break;
+        net::PropVerbStatePayload p{};
+        std::memcpy(&p, msg.payload, sizeof(p));
+        ::coop::prop_verb_sync::OnState(p);
         break;
     }
     case net::ReliableKind::VendingState: {
