@@ -34,7 +34,7 @@ inline constexpr uint32_t kMagic = 0x564D5450u;
 // This file is past the 1500-line hard cap and stays there: it is the single-feature exception the
 // rule names. One wire format, whose enum, payload structs and static_asserts are read together;
 // splitting it would put a kind's number in one file and its bytes in another.
-inline constexpr uint16_t kProtocolVersion = 378;
+inline constexpr uint16_t kProtocolVersion = 379;
 
 // The build line. Ghezra/Multivoid's builds are their own line, shown "bg283" where upstream's are "b283": its numbers
 // are minted apart from upstream's, so the same number names two different wires. A line build sets kLineBit, and
@@ -1818,6 +1818,26 @@ enum class ReliableKind : uint16_t {
     // sound and effects. Not pre-world. WirePowerPayload.
     WirePower = 373,
 
+    // CLIENT->HOST a weld this client's player made (coop/props/joint_sync): its two props and places, which the host
+    // welds. Never relayed; not pre-world. WeldAskPayload.
+    WeldAsk = 374,
+
+    // HOST->ALL a weld the host's world made, its save key, props and places (coop/props/joint_sync): every peer welds
+    // its copies. Not pre-world. WeldBornPayload.
+    WeldBorn = 375,
+
+    // CLIENT->HOST a strut this client's player set with the strut maker (coop/props/joint_sync): its place and two
+    // ends, which the host makes. Never relayed; not pre-world. GstAskPayload.
+    GstAsk = 376,
+
+    // HOST->ALL a strut's two ends (coop/props/joint_sync): every peer ties its copy of the strut, to a joiner every
+    // strut tied. Not pre-world. GstTiePayload.
+    GstTie = 377,
+
+    // HOST->ALL a glue point the host's glue left on a prop (coop/props/joint_sync): every peer puts one there, a joiner
+    // every one. Not pre-world. GlueBornPayload.
+    GlueBorn = 378,
+
     // CLIENT->HOST: water a client's bucket took on its own -- the game's own fill while the bucket is carried,
     // where the host's rows pin the copy and the client's change would otherwise be overwritten within a tick
     // (coop/props/bucket_sync, from the pin). The host judges the sender (its body within reach of its copy) and
@@ -3163,6 +3183,66 @@ struct WirePowerPayload {
 static_assert(sizeof(WirePowerPayload) == 164, "WirePowerPayload must be 164 bytes");
 static_assert(sizeof(WireBornPayload) <= 256 - 20 - 8 && sizeof(WirePowerPayload) <= 256 - 20 - 8,
               "the wire payloads must fit in one reliable datagram (kMaxReliablePayload)");
+
+// A weld a client's player made (WeldAsk): prop A, the weld's place in A's frame, prop B and the place it is welded at
+// in B's frame, and the client's number for its own weld.
+struct WeldAskPayload {
+    uint16_t nonce;
+    uint8_t _pad[2];
+    uint32_t eidA;
+    float relA[3];
+    uint32_t eidB;
+    float relB[3];
+};
+static_assert(sizeof(WeldAskPayload) == 36, "WeldAskPayload must be 36 bytes");
+
+// A weld the host's world made (WeldBorn): the slot whose ask made it (0xFF for none) with that ask's number, its save
+// key and the ask's fields.
+struct WeldBornPayload {
+    uint8_t asker;
+    uint8_t _pad;
+    uint16_t nonce;
+    char key[kWireKeyChars];
+    uint32_t eidA;
+    float relA[3];
+    uint32_t eidB;
+    float relB[3];
+};
+static_assert(sizeof(WeldBornPayload) == 68, "WeldBornPayload must be 68 bytes");
+
+// A strut a client's player set (GstAsk): the strut maker's ghost's place, turn and scale, end B's place, and each end's
+// prop (0 for none) and whether it is fixed.
+struct GstAskPayload {
+    float loc[3];
+    float rot[3];
+    float scale[3];
+    float locB[3];
+    uint32_t eidA;
+    uint32_t eidB;
+    uint8_t fixA;
+    uint8_t fixB;
+    uint8_t _pad[2];
+};
+static_assert(sizeof(GstAskPayload) == 60, "GstAskPayload must be 60 bytes");
+
+// A strut's ends (GstTie): the strut, each end's prop (0 for none) and whether it is fixed, and end B's place.
+struct GstTiePayload {
+    uint32_t eid;
+    uint32_t eidA;
+    uint32_t eidB;
+    uint8_t fixA;
+    uint8_t fixB;
+    uint8_t _pad[2];
+    float locB[3];
+};
+static_assert(sizeof(GstTiePayload) == 28, "GstTiePayload must be 28 bytes");
+
+// A glue point on a prop (GlueBorn): the prop and the point's place in its frame.
+struct GlueBornPayload {
+    uint32_t eid;
+    float rel[3];
+};
+static_assert(sizeof(GlueBornPayload) == 16, "GlueBornPayload must be 16 bytes");
 
 // A cremator's fuel and valve (CrematorFuel), named by the cremator lane's key.
 struct CrematorFuelPayload {

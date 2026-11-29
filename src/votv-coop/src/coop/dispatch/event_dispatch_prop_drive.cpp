@@ -25,6 +25,7 @@
 #include "coop/interactables/kitchen_sync.h"  // a microwave's and a mini oven's controls
 #include "coop/props/prop_fire_sync.h"
 #include "coop/props/wire_sync.h"  // a wire, its circuit and its parts, the host's
+#include "coop/props/joint_sync.h"  // a weld, a strut and a glue point, the host's
 #include "coop/props/roomba_sync.h"  // a robot cleaner's switch, the host's
 #include "coop/props/prop_switch_sync.h"  // a light's or the hot plate's switch, the host's
 #include "coop/props/photo_sync.h"  // a printed photo's picture, the host's save's
@@ -698,6 +699,51 @@ bool HandlePropDriveEvent(net::Session& session,
         net::WirePowerPayload p{};
         std::memcpy(&p, msg.payload, sizeof(p));
         ::coop::wire_sync::OnPower(p);
+        break;
+    }
+    case net::ReliableKind::WeldAsk: {
+        // CLIENT->HOST a weld its player made (coop/props/joint_sync).
+        if (session.role() != net::Role::Host || msg.payloadLen != sizeof(net::WeldAskPayload)) break;
+        net::WeldAskPayload p{};
+        std::memcpy(&p, msg.payload, sizeof(p));
+        ::coop::joint_sync::OnWeldAsk(msg.senderPeerSlot, p);
+        break;
+    }
+    case net::ReliableKind::WeldBorn: {
+        // HOST->ALL a weld the host's world made (coop/props/joint_sync).
+        if (session.role() != net::Role::Client || msg.payloadLen != sizeof(net::WeldBornPayload)) break;
+        net::WeldBornPayload p{};
+        std::memcpy(&p, msg.payload, sizeof(p));
+        ::coop::joint_sync::OnWeldBorn(p);
+        break;
+    }
+    case net::ReliableKind::GstAsk: {
+        // CLIENT->HOST a strut its player set (coop/props/joint_sync).
+        if (session.role() != net::Role::Host || msg.payloadLen != sizeof(net::GstAskPayload)) break;
+        net::GstAskPayload p{};
+        std::memcpy(&p, msg.payload, sizeof(p));
+        bool ok = true;
+        for (int i = 0; i < 3; ++i)
+            ok = ok && std::isfinite(p.loc[i]) && std::isfinite(p.rot[i]) && std::isfinite(p.scale[i]) &&
+                 std::isfinite(p.locB[i]) && std::fabs(p.loc[i]) <= net::kMaxCoord && std::fabs(p.locB[i]) <= net::kMaxCoord &&
+                 std::fabs(p.scale[i]) <= 1000.f;
+        if (ok) ::coop::joint_sync::OnGstAsk(msg.senderPeerSlot, p);
+        break;
+    }
+    case net::ReliableKind::GstTie: {
+        // HOST->ALL a strut's ends (coop/props/joint_sync).
+        if (session.role() != net::Role::Client || msg.payloadLen != sizeof(net::GstTiePayload)) break;
+        net::GstTiePayload p{};
+        std::memcpy(&p, msg.payload, sizeof(p));
+        ::coop::joint_sync::OnGstTie(p);
+        break;
+    }
+    case net::ReliableKind::GlueBorn: {
+        // HOST->ALL a glue point on a prop (coop/props/joint_sync).
+        if (session.role() != net::Role::Client || msg.payloadLen != sizeof(net::GlueBornPayload)) break;
+        net::GlueBornPayload p{};
+        std::memcpy(&p, msg.payload, sizeof(p));
+        ::coop::joint_sync::OnGlueBorn(p);
         break;
     }
     case net::ReliableKind::BoltShot: {
