@@ -7,13 +7,12 @@
 // half the time adds one to `honey`; past 100 `full` is set. playerUsedOn with bees in the hand (no bees yet) sets
 // `hasBees`; with the empty jar and `full`, it destroys the jar, puts a honey jar in the player's inventory, empties
 // `full` and `honey` and spawns a wasp swarm. upd paints it full or not and ticks it while it has bees.
-// prop_obelisk_C: any overlap of `walk` shuts that box and 10 s later wakes `obelisk_loop` and `obelisk_on` and flickers
-// `billboard`; a hook's `hookTension` over 350 makes it a loose prop (setPropProps) and puts it out. prop_vaccine_C: a
-// use or RMB, unused, sets `used`, renames it empty (Init) and gives the user its effect and a 5 hurt. prop_skypiece_C:
-// a use runs `Capture` (its picture taken again, its sound, its flash). prop_watoy_C: a use runs `Activate` once (a
-// zero-g part `a`, its whirr, its push along `arrow` each tick). prop_sauce_C: its tick, tilted, pours `drops` one by one.
-// The duck's begin play loops a 60-300 s delay that hops it unseen and quacks; the llama's timer scares (Jump, `h`); the
-// dream plush's sphere writes the toucher's machine's dream odds; the motion light's Overlap shows its light near a pawn.
+// prop_obelisk_C: a touch of `walk` wakes it 10 s on (`obelisk_loop`, `obelisk_on`, `billboard`); a hook past 350
+// frees it (setPropProps). prop_vaccine_C: a use, unused, sets `used` and renames it (Init). prop_skypiece_C: a use
+// runs `Capture`. prop_watoy_C: a use runs `Activate` (a zero-g part `a`, its whirr). prop_sauce_C: its tilted tick
+// pours `drops`. prop_duc_C: its begin play loops a 60-300 s delay that hops it unseen and quacks. prop_llama_C: its
+// timer scares (Jump, `h`). prop_dreamplush_C: its sphere sets its machine's dream odds. prop_motionLight_C: its
+// Overlap shows its light near a pawn.
 
 #include "coop/props/prop_verb_sync.h"
 
