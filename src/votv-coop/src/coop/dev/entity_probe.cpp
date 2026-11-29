@@ -5384,6 +5384,183 @@ void PartsStep(coop::net::Session& session, bool host, uint64_t t) {
     if (host && t >= 120000u) UE_LOGI("[ENTITY] done");
 }
 
+// VOTVCOOP_ENTITY_PROBE=ritual: a ritual knife, a furfur altar and its two pieces, a blood pipe, and the level's rune
+// altar. HOST 40 s: the five 3 m before it, every client beside them; 50 s: each piece turned to the altar and touched
+// to its slot; 55 s: a burning blood gib in the altar's sphere. Slot 1, 62 s: its knife's stab out; HOST 78 s: slot 1
+// sent beside the rune altar; slot 1, 80 s: its knife's check of that altar; HOST 98 s: slot 1 back; slot 1, 92 s: its
+// blood pipe's spray. Every peer, each 2 s (`[RITUAL]`): the knife's `bloody`, the altar's slots and `activated`, the
+// furfur plushes near, and the blood marks on this machine.
+constexpr float kRitualYs[3] = {-250.f, 0.f, -100.f};   // the knife, the altar, the pipe
+int RitualBlood() {
+    std::vector<void*> classes;
+    ue_wrap::object_index::ForEachClass([](void* ctx, void* cls, void*) { static_cast<std::vector<void*>*>(ctx)->push_back(cls); },
+                                        &classes);
+    int n = 0;
+    for (void* cls : classes) {
+        if (!R::NameStartsWith(R::NameOf(cls), L"grime_blood")) continue;
+        ue_wrap::object_index::ForEachInstance(cls, [](void* c, void* o, int32_t) {
+            if (o && R::IsLive(o) && !R::NameStartsWith(R::NameOf(o), L"Default__")) ++*static_cast<int*>(c);
+        }, &n);
+    }
+    return n;
+}
+bool RitualMode() {
+    static const bool v = coop::config::ReadEnv("VOTVCOOP_ENTITY_PROBE") == "ritual";
+    return v;
+}
+void RitualStep(coop::net::Session& session, bool host, uint64_t t) {
+    void* const me = coop::players::Registry::Get().Local();
+    if (!me) return;
+    const int slot = coop::players::Registry::Get().LocalPeerId();
+    static ue_wrap::FVector s_base{}, s_home{};
+    static bool s_haveBase = false;
+    static int s_step = 0;
+    const wchar_t* const names[3] = {L"prop_ritualKnife_C", L"prop_furfurPAltar_C", L"prop_bloodPipe_C"};
+    if (host && s_step == 0 && t >= 40000u) {
+        s_step = 1;
+        E::TryGetActorLocation(me, s_home);
+        s_base = {s_home.X + 300.f, s_home.Y, s_home.Z};
+        s_haveBase = true;
+        int ok = 0;
+        for (int k = 0; k < 3; ++k)
+            ok = ok * 10 + (SpawnStamped(names[k], ue_wrap::FVector{s_base.X + (k == 1 ? 150.f : 0.f), s_base.Y + kRitualYs[k], s_base.Z}) ? 1 : 0);
+        for (const wchar_t* c : {L"prop_furfurPaltar_1_C", L"prop_furfurPaltar_2_C"})
+            ok = ok * 10 + (SpawnStamped(c, ue_wrap::FVector{s_base.X, s_base.Y + (c[18] == L'1' ? 200.f : 300.f), s_base.Z}) ? 1 : 0);
+        UE_LOGI("[RITUAL] host: the five laid (ok=%05d)", ok);
+        for (int k = 1; k <= 2; ++k)
+            coop::teleport_client::OrderToPose(session, k, ue_wrap::FVector{s_home.X + 150.f, s_home.Y + 100.f * k, s_home.Z + 20.f},
+                                               ue_wrap::FRotator{});
+    }
+    if (!host) {
+        static bool s_found = false;
+        if (!s_found) {
+            if (coop::RemotePlayer* const hp = coop::players::Registry::Get().Puppet(0); hp && hp->valid()) {
+                ue_wrap::FVector at{};
+                if (E::TryGetActorLocation(hp->GetActor(), at)) {
+                    s_base = {at.X + 300.f, at.Y, at.Z};
+                    s_haveBase = true;
+                    s_found = WireNearest(names[0], ue_wrap::FVector{s_base.X, s_base.Y + kRitualYs[0], s_base.Z}) != nullptr;
+                }
+            }
+        }
+    }
+    if (!s_haveBase) return;
+    void* const knife = WireNearest(names[0], ue_wrap::FVector{s_base.X, s_base.Y + kRitualYs[0], s_base.Z});
+    void* const altar = WireNearest(names[1], ue_wrap::FVector{s_base.X + 150.f, s_base.Y, s_base.Z});
+    void* const pipe = WireNearest(names[2], ue_wrap::FVector{s_base.X, s_base.Y + kRitualYs[2], s_base.Z});
+    auto call0 = [](void* o, const wchar_t* fn, auto&& set) {
+        ue_wrap::ParamFrame f(o ? R::FindDispatchFunctionCached(R::ClassOf(o), fn) : nullptr);
+        if (!f.valid()) return false;
+        set(f);
+        return ue_wrap::Call(o, f);
+    };
+    if (host && s_step == 1 && t >= 50000u && altar) {
+        s_step = 2;
+        ue_wrap::FRotator rot{};
+        E::TryGetActorRotation(altar, rot);
+        int ok = 0;
+        const wchar_t* slotFn[2] = {
+            L"BndEvt__prop_furfurPaltar_1_K2Node_ComponentBoundEvent_0_ComponentBeginOverlapSignature__DelegateSignature",
+            L"BndEvt__prop_furfurPaltar_2_K2Node_ComponentBoundEvent_1_ComponentBeginOverlapSignature__DelegateSignature"};
+        for (int k = 0; k < 2; ++k) {
+            void* const piece = WireNearest(k ? L"prop_furfurPaltar_2_C" : L"prop_furfurPaltar_1_C", s_base);
+            if (piece) E::SetActorRotation(piece, rot);
+            ok = ok * 10 + (piece && call0(altar, slotFn[k], [&](ue_wrap::ParamFrame& f) { f.Set<void*>(L"OtherActor", piece); }) ? 1 : 0);
+        }
+        UE_LOGI("[RITUAL] host: the two pieces touched to their slots (ok=%02d)", ok);
+    }
+    if (host && s_step == 2 && t >= 55000u && altar) {
+        s_step = 3;
+        const int32_t os = R::FindPropertyOffset(R::ClassOf(altar), L"sphere");
+        void* const sphere = os >= 0 ? *reinterpret_cast<void**>(static_cast<char*>(altar) + os) : nullptr;
+        ue_wrap::FVector at{};
+        if (sphere) E::TryGetComponentLocation(sphere, at);
+        void* const gib = SpawnStamped(L"prop_bloodGib_C", at);
+        UE_LOGI("[RITUAL] host: a burning blood gib in the altar's sphere (gib %d, lit=%d)", gib ? 1 : 0,
+                call0(gib, L"ignite", [](ue_wrap::ParamFrame& f) { f.Set<float>(L"fuel", 10.f); }) ? 1 : 0);
+    }
+    if (!host && slot == 1) {
+        if (s_step == 0 && t >= 62000u) {
+            s_step = 1;
+            const int32_t op = knife ? R::FindPropertyOffset(R::ClassOf(knife), L"pl") : -1;
+            if (op >= 0) *reinterpret_cast<void**>(static_cast<char*>(knife) + op) = me;
+            UE_LOGI("[RITUAL] slot 1: its knife's stab out (ran=%d)", call0(knife, L"montageEvent", [](ue_wrap::ParamFrame& f) {
+                f.Set<R::FName>(L"Name", ue_wrap::fname_utils::StringToFName(L"stabout"));
+            }) ? 1 : 0);
+        }
+        if (s_step == 1 && t >= 80000u) {
+            s_step = 2;
+            void* rune = nullptr;
+            for (void* o : R::FindObjectsByClass(L"altar_C"))
+                if (o && R::IsLive(o) && !R::NameStartsWith(R::NameOf(o), L"Default__")) { rune = o; break; }
+            UE_LOGI("[RITUAL] slot 1: its check of the rune altar (altar %d, ran=%d)", rune ? 1 : 0,
+                    call0(rune, L"check", [](ue_wrap::ParamFrame&) {}) ? 1 : 0);
+        }
+        if (s_step == 2 && t >= 92000u) {
+            s_step = 3;
+            UE_LOGI("[RITUAL] slot 1: its blood pipe's spray (ran=%d)", call0(pipe, L"actionOptionIndex", [&](ue_wrap::ParamFrame& f) {
+                f.Set<void*>(L"player", me);
+                f.Set<uint8_t>(L"action", 4);
+            }) ? 1 : 0);
+        }
+    }
+    if (host && s_step == 3 && t >= 78000u) {
+        s_step = 4;
+        static void* found[4];
+        const int n = ue_wrap::world_instances::Find(L"altar_C", found, 4);
+        ue_wrap::FVector at{};
+        if (n > 0 && E::TryGetActorLocation(found[0], at))
+            coop::teleport_client::OrderToPose(session, 1, ue_wrap::FVector{at.X + 200.f, at.Y, at.Z + 100.f}, ue_wrap::FRotator{});
+        UE_LOGI("[RITUAL] host: slot 1 sent beside the rune altar (%d found, at %.0f,%.0f,%.0f)", n, at.X, at.Y, at.Z);
+    }
+    if (host && s_step == 4 && t >= 98000u) {
+        s_step = 5;
+        coop::teleport_client::OrderToPose(session, 1, ue_wrap::FVector{s_home.X + 150.f, s_home.Y + 100.f, s_home.Z + 20.f},
+                                           ue_wrap::FRotator{});
+        UE_LOGI("[RITUAL] host: slot 1 back");
+    }
+    static uint64_t s_next = 0;
+    if ((host && t < 50000u) || t > 200000u || t < s_next) return;
+    s_next = t + 2000u;
+    auto flag = [](void* o, const wchar_t* n) {
+        const int32_t off = o ? R::FindPropertyOffset(R::ClassOf(o), n) : -1;
+        return off >= 0 ? (*(static_cast<char*>(o) + off) ? 1 : 0) : -1;
+    };
+    // HOST, 55-100 s: the altar held upright and the gib in its sphere kept burning (the probe's own scaffolding).
+    float upZ = -9.f;
+    int burning = -1;
+    if (altar) {
+        ue_wrap::FRotator rot{};
+        E::TryGetActorRotation(altar, rot);
+        if (host && t >= 55000u && t < 100000u) E::SetActorRotation(altar, ue_wrap::FRotator{0.f, rot.Yaw, 0.f});
+        upZ = std::cos(rot.Pitch * 0.0174533f) * std::cos(rot.Roll * 0.0174533f);
+        const int32_t os = R::FindPropertyOffset(R::ClassOf(altar), L"sphere");
+        void* const sphere = os >= 0 ? *reinterpret_cast<void**>(static_cast<char*>(altar) + os) : nullptr;
+        ue_wrap::FVector at{};
+        if (sphere && E::TryGetComponentLocation(sphere, at))
+            if (void* const gib = WireNearest(L"prop_bloodGib_C", at)) {
+                const int32_t of = R::FindPropertyOffset(R::ClassOf(gib), L"flameBase");
+                void* const fb = of >= 0 ? *reinterpret_cast<void**>(static_cast<char*>(gib) + of) : nullptr;
+                burning = fb && R::IsLive(fb) ? 1 : 0;
+                if (host && t >= 55000u && t < 100000u) {
+                    E::SetActorLocation(gib, at);
+                    if (!burning) call0(gib, L"ignite", [](ue_wrap::ParamFrame& f) { f.Set<float>(L"fuel", 10.f); });
+                }
+            }
+    }
+    int plush = 0;
+    for (void* o : R::FindObjectsByClass(L"prop_furfurPlush_C")) {
+        ue_wrap::FVector q{};
+        if (o && R::IsLive(o) && !R::NameStartsWith(R::NameOf(o), L"Default__") && E::TryGetActorLocation(o, q) &&
+            (q.X - s_base.X) * (q.X - s_base.X) + (q.Y - s_base.Y) * (q.Y - s_base.Y) < 3000.f * 3000.f)
+            ++plush;
+    }
+    UE_LOGI("[RITUAL] %s t=%llu: knife bloody %d; altar slots %d%d, activated %d (up %.2f, gib burning %d); plushes %d; "
+            "blood marks %d", host ? "host" : "client", static_cast<unsigned long long>(t / 1000u), flag(knife, L"bloody"),
+            flag(altar, L"has_1"), flag(altar, L"has_2"), flag(altar, L"activated"), upZ, burning, plush, RitualBlood());
+    if (host && t >= 120000u) UE_LOGI("[ENTITY] done");
+}
+
 void ScrapStep(coop::net::Session& session, bool host, uint64_t t) {
     static int s_step = 0;
     static ue_wrap::FVector s_place{};
@@ -5728,6 +5905,10 @@ void Tick(coop::net::Session* session) {
     }
     if (SoapMode()) {
         SoapStep(host, t);
+        return;
+    }
+    if (RitualMode()) {
+        RitualStep(*session, host, t);
         return;
     }
     if (PartsMode()) {
