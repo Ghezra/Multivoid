@@ -5561,6 +5561,105 @@ void RitualStep(coop::net::Session& session, bool host, uint64_t t) {
     if (host && t >= 120000u) UE_LOGI("[ENTITY] done");
 }
 
+// VOTVCOOP_ENTITY_PROBE=carryfill: a client's bucket fill in water of a waterVolume_C subclass (dirty, black, blood, an
+// aquarium, a basement flood, a spawned one). HOST 40 s: the count of each water class's live volumes, then an empty bucket,
+// its own tick and physics off, 15 cm under the surface of the nearest subclass volume (its `depth_w`), once slot 1 has been
+// ordered beside it (40 s). A client's copy simulates and fills by its own tick there, which asks the host; slot 1, 55 s:
+// its copy to 30 cm besides. Every peer, each 5 s (`[CFILL]`): the bucket's water. The host's answer is the lane's line.
+bool CarryFillMode() {
+    static const bool v = coop::config::ReadEnv("VOTVCOOP_ENTITY_PROBE") == "carryfill";
+    return v;
+}
+void CarryFillStep(coop::net::Session& session, bool host, uint64_t t) {
+    void* const me = coop::players::Registry::Get().Local();
+    if (!me) return;
+    const bool slot1 = !host && coop::players::Registry::Get().LocalPeerId() == 1;
+    static ue_wrap::FVector s_wet{};
+    static bool s_have = false;
+    static int s_step = 0;
+    if (!s_have && t >= 38000u) {
+        void* const anchor = host ? me : (coop::players::Registry::Get().Puppet(0) ? coop::players::Registry::Get().Puppet(0)->actor() : nullptr);
+        ue_wrap::FVector at{};
+        if (anchor && E::TryGetActorLocation(anchor, at)) {
+            float bestD = 1e18f;
+            std::string counts;
+            for (const wchar_t* cls : {L"waterVolume_C", L"waterVolume_dirty_C", L"waterVolume_black_C", L"waterVolume_blood_C",
+                                       L"waterVolume_aquarium_C", L"waterVolume_basementFlooder_C", L"waterVolume_spawnable_C"}) {
+                int n = 0;
+                for (void* v : R::FindObjectsByClass(cls)) {
+                    if (!v || !R::IsLive(v) || R::NameStartsWith(R::NameOf(v), L"Default__")) continue;
+                    ++n;
+                    if (cls[13] == L'C') continue;   // the plain class: the host's check already finds it
+                    const int32_t bo = R::FindPropertyOffset(R::ClassOf(v), L"Box");
+                    const int32_t dw = R::FindPropertyOffset(R::ClassOf(v), L"depth_w");
+                    void* const box = bo >= 0 ? *reinterpret_cast<void**>(static_cast<char*>(v) + bo) : nullptr;
+                    ue_wrap::FVector c{};
+                    if (!box || dw < 0 || !E::TryGetComponentLocation(box, c)) continue;
+                    float surface = 0.f;
+                    std::memcpy(&surface, static_cast<char*>(v) + dw, sizeof(surface));
+                    const float d = (c.X - at.X) * (c.X - at.X) + (c.Y - at.Y) * (c.Y - at.Y);
+                    if (d < bestD) {
+                        bestD = d;
+                        s_wet = ue_wrap::FVector{c.X, c.Y, surface - 15.f};
+                        s_have = true;
+                    }
+                }
+                counts += " " + std::string(cls, cls + std::wcslen(cls)) + "=" + std::to_string(n);
+            }
+            UE_LOGI("[CFILL] %s: water classes%s; the nearest subclass volume's water at (%.0f,%.0f,%.0f)", host ? "host" : "client",
+                    counts.c_str(), s_wet.X, s_wet.Y, s_wet.Z);
+            if (!s_have) s_have = true, s_wet = at, s_step = 99;   // no subclass volume: nothing to test
+        }
+    }
+    if (!s_have || s_step == 99) return;
+    if (host && s_step == 0 && t >= 40000u) {
+        s_step = 1;
+        coop::teleport_client::OrderToPose(session, 1, ue_wrap::FVector{s_wet.X + 120.f, s_wet.Y, s_wet.Z + 110.f}, ue_wrap::FRotator{});
+    }
+    if (host && s_step == 1 && t >= 46000u) {
+        s_step = 2;
+        const CR::Resolved rc = CR::ResolveClass(L"prop_bucket_C", CR::AnyFamily(), CR::Load::Immediate);
+        void* const b = rc.cls ? E::SpawnActor(rc.cls, s_wet) : nullptr;
+        if (b) {
+            E::SetActorTickEnabled(b, false);
+            const int32_t mo = R::FindPropertyOffset(R::ClassOf(b), L"StaticMesh");
+            void* const mesh = mo >= 0 ? *reinterpret_cast<void**>(static_cast<char*>(b) + mo) : nullptr;
+            if (mesh) E::SetComponentSimulatePhysics(mesh, false);
+            ue_wrap::bucket::WritePlain(b, 0.f, 0, 0.f, false, false);
+            coop::bucket_sync::MarkDirty(b);
+        }
+        UE_LOGI("[CFILL] host: an empty bucket in the subclass water, its tick and physics off (ok=%d)", b ? 1 : 0);
+    }
+    auto nearest = [&]() -> void* {
+        void* best = nullptr;
+        float bestD = 300.f * 300.f;
+        for (void* b : R::FindObjectsByClass(L"prop_bucket_C")) {
+            ue_wrap::FVector q{};
+            if (!b || !R::IsLive(b) || R::NameStartsWith(R::NameOf(b), L"Default__") || !E::TryGetActorLocation(b, q)) continue;
+            const float d = (q.X - s_wet.X) * (q.X - s_wet.X) + (q.Y - s_wet.Y) * (q.Y - s_wet.Y) + (q.Z - s_wet.Z) * (q.Z - s_wet.Z);
+            if (d < bestD) {
+                bestD = d;
+                best = b;
+            }
+        }
+        return best;
+    };
+    if (slot1 && s_step == 0 && t >= 55000u) {
+        s_step = 1;
+        void* const b = nearest();
+        UE_LOGI("[CFILL] slot 1: its copy of the bucket to 30, as the game's fill writes it (found=%d)",
+                b && ue_wrap::bucket::WritePlain(b, 30.f, 0, 0.f, false, false) ? 1 : 0);
+    }
+    static uint64_t s_next = 0;
+    if (t < 42000u || t > 200000u || t < s_next) return;
+    s_next = t + 5000u;
+    void* const b = nearest();
+    ue_wrap::bucket::Plain pl;
+    UE_LOGI("[CFILL] %s t=%llu: the bucket's water %.1f", host ? "host" : "client", static_cast<unsigned long long>(t / 1000u),
+            b && ue_wrap::bucket::ReadPlain(b, pl) ? pl.height : -1.f);
+    if (host && t >= 90000u) UE_LOGI("[ENTITY] done");
+}
+
 void ScrapStep(coop::net::Session& session, bool host, uint64_t t) {
     static int s_step = 0;
     static ue_wrap::FVector s_place{};
@@ -5905,6 +6004,10 @@ void Tick(coop::net::Session* session) {
     }
     if (SoapMode()) {
         SoapStep(host, t);
+        return;
+    }
+    if (CarryFillMode()) {
+        CarryFillStep(*session, host, t);
         return;
     }
     if (RitualMode()) {
