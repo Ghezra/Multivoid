@@ -45,6 +45,8 @@ uint32_t PartsOn();
 uint32_t Refused();
 // Whether this peer shows the part `eid` on: a client, the host's word; the host, its circuit passed it within 0.5 s.
 bool PartShown(uint32_t eid);
+// HOST, the drill's: the longest gap between two passes of the part `eid` since the last ask (ms), and it starts again.
+uint64_t PartPassGapMax(uint32_t eid);
 
 void OnDisconnect();
 

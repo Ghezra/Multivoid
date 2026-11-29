@@ -313,6 +313,12 @@ landed beside it.
 ran it once a second and the bulb showed on, on the host and slot 1, the whole hold, and went out on both at the release.
 A single LMB pass lit the host's bulb for one frame, which no power sweep names, so slot 1 did not see it.
 
+A part is on for the clients while the host's circuit passed it within 300 ms or within its last four frames: a steady
+circuit's passes came 110-220 ms apart on the rig (the 150 ms it had first blinked a jet's flame and a laser's beam off and
+on for a client, 9 samples in 100). `[V]` (`coop/dev/entity_probe`, `boom`, host and slot 1): a battery's jet and laser
+showed on, on slot 1, in all 99 half-second samples after they lit; a lit hydrogen balloon's burst, an explosive vehicle's
+blast on impact and a wire dynamite's blast were three explosions on the host and three on slot 1.
+
 `[V]` (`coop/dev/entity_probe`, `circuit`, host and slot 1): a host battery fed each of the seventeen logic parts, each
 lighting a bulb of its own, and six display parts; slot 1 showed the same parts on as the host at every sample for a minute
 (the flipflop's, both gates', the route's, the sequence's and the laser receiver's bulbs, and the pixel, both polarized
