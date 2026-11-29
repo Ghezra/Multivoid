@@ -13,6 +13,7 @@ set(VOTVCOOP_PROPS_SOURCES
     src/coop/props/vending_sync.cpp
     src/coop/props/prop_verb_sync.cpp
     src/coop/props/flame_sync.cpp
+    src/coop/props/wire_sync.cpp
     src/coop/props/gun_sync.cpp
     src/coop/props/prop_act_families.cpp
     src/coop/props/prop_act_lines.cpp

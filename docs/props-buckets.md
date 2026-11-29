@@ -267,6 +267,29 @@ crossbow sent 12 bolts, each flown on the host and slot 2, and one that struck a
 host (51 damage) and killed it. Slot 1's fireball gun had both its shots and both blasts accepted by the host, whose
 blasts killed the zombie.
 
+## Wires and their circuits
+
+A wire (`wire_C`, an actor_save keyed actor) is drawn with the wire tool between two props, a building piece or another
+wire's end, and its circuit is a pulse a frame: a battery, a button, a sensor or a spark calls the wire's `pass`, which
+calls `wirePass` on the part at its far end and `pass` on the wire it feeds. A wire existed only on the machine that drew
+it, and every machine ran its own circuits. Now (`coop/props/wire_sync`) the host makes every wire: a client's drawing
+is an ask (`WireAsk`) the host makes on its own copies, and the host's own and every asked wire go to all as `WireBorn`
+with the save key it gives the wire (the game's `GetKey` hands one back without keeping it). A cut is an ask too
+(`WireCut`). A joiner is told every wire made and cut this session. Only the host's circuits run: a client refuses
+every wire's `pass` and every part's `wirePass`, and its spark (one, or held) and its wire button presses go to the host
+(`WirePulse`). The host sends the parts its circuits turn on and off (`WirePower`), and a client shows a bulb, pixel,
+polarized pane, buzzer, laser, laser sensor or teleport beam by running its `wirePass` while it is on (the beam's
+teleport is refused on a client), and a jet's or turbine's flame and sound. Still the host's alone: a piston's slide,
+a motor's turn, a magnet's pull and a gripper's grab move only the host's copies, and the wire gun's shots and a
+teleport beam's teleport of a client's player are not carried. A wire saved before this build may have no key a client
+shares, so a client's spark or cut of one does nothing.
+
+`[V]` (`coop/dev/entity_probe`, `wire`, three peers): the host laid a battery, a button and two bulbs and drew a wire
+from the battery to the second bulb, which lit on all three. Slot 1 drew a wire from the button to the first bulb (its
+copy took the host's key), pressed the button twice (the host ran each press, and the first bulb lit on slot 1 and
+slot 2) and cut the host's wire, which went from all three and put the second bulb out. Slot 2, joining after both
+wires, found the first in its save and was sent the second.
+
 ## A dropped item
 
 A bucket, bag or trowel a client drops reaches the host in the drop's save record. A class gate refuses a record the sender's own

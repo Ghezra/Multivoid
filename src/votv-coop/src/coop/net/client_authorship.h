@@ -66,6 +66,9 @@ constexpr ClientAuthorship AuthorshipOf(ReliableKind k) {
     case ReliableKind::FlameState:  // a client's own flame; the host's passes them on
     case ReliableKind::GunShot:  // a client's own shot; the host's passes them on
     case ReliableKind::BoltShot:  // a client's own bolt; the host's passes them on
+    case ReliableKind::WireAsk:
+    case ReliableKind::WireCut:  // a client's own cut; the host's are its own
+    case ReliableKind::WirePulse:
     case ReliableKind::DigHole:  // a hole's copy this client filled; the host's are its own
     case ReliableKind::DetectorPulse:  // a client's own detector; the host's passes them on
     case ReliableKind::GasCanSpend:
@@ -342,6 +345,8 @@ constexpr ClientAuthorship AuthorshipOf(ReliableKind k) {
     case ReliableKind::WindowTile:
     case ReliableKind::CraftRecipe:
     case ReliableKind::VendingState:
+    case ReliableKind::WireBorn:
+    case ReliableKind::WirePower:
     case ReliableKind::PropVerbState:
     case ReliableKind::CameraWatchState:
     case ReliableKind::DoorDentState:
