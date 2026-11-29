@@ -184,7 +184,15 @@ constexpr const wchar_t* kBirchOutputs[] = {L"birch_C", nullptr};
 constexpr const wchar_t* kGamemodeOutputs[] = {L"geomOcta_C",   L"eg_C",       L"ufo_ballfo_C", L"ufo_boofo_spawn1_C",
                                                L"ufo_pillfo_C", L"ufo_joel_C", L"theBody_C",    L"npc_funguy_C",
                                                nullptr};
+// A wasp nest's loop mints its swarms, the wend skull's ignite its wendigo and ten, a bomb bottle's break two ground
+// fires; each one's client copy is refused that body (coop/world/spawn_authority).
+constexpr const wchar_t* kWaspNestOutputs[] = {L"waspSwarm_C", nullptr};
+constexpr const wchar_t* kWendSkullOutputs[] = {L"wendigoDreamer_C", L"wendussy_C", nullptr};
+constexpr const wchar_t* kBombBottleOutputs[] = {L"fire_C", nullptr};
 constexpr ExSpawnSource kExSpawnSources[] = {
+    {L"prop_waspnest_C",         kWaspNestOutputs},   // a wasp nest's swarms
+    {L"prop_wendSkull_C",        kWendSkullOutputs},  // the wend skull's wendigo
+    {L"prop_bombBottle_C",       kBombBottleOutputs}, // a bomb bottle's ground fires
     {L"trigger_wispSwarm_C",     nullptr},          // the wisps event swarm
     {L"piramidSpawner_C",        nullptr},          // the piramid event chain
     {L"ticker_wispSpawner_C",    nullptr},          // the ambient sky wisps
