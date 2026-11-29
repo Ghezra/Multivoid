@@ -4825,6 +4825,89 @@ void ArirStep(coop::net::Session& session, bool host, uint64_t t) {
     if (host && t >= 110000u) UE_LOGI("[ENTITY] done");
 }
 
+// VOTVCOOP_ENTITY_PROBE=batch3: an arir lamp, a rune, a dodecahedron and a mature puffball. HOST 40 s: the four 3 m
+// before it, and every client beside them. Slot 1, 60 s: its switch of the lamp; 66 s: its grab of the rune. HOST 72 s:
+// 400 fire damage to the dodecahedron; 80 s: the puffball's break. Every peer, each 2 s (`[BATCH3]`): the lamp's
+// `opened`, the rune's `active`, the dodecahedron's `isactive`, and the bursts and spores within 30 m.
+bool Batch3Mode() {
+    static const bool v = coop::config::ReadEnv("VOTVCOOP_ENTITY_PROBE") == "batch3";
+    return v;
+}
+void Batch3Step(coop::net::Session& session, bool host, uint64_t t) {
+    void* const me = coop::players::Registry::Get().Local();
+    if (!me) return;
+    const int slot = coop::players::Registry::Get().LocalPeerId();
+    static ue_wrap::FVector s_base{};
+    static bool s_haveBase = false;
+    static int s_step = 0;
+    if (host && s_step == 0 && t >= 40000u) {
+        s_step = 1;
+        ue_wrap::FVector at{};
+        E::TryGetActorLocation(me, at);
+        s_base = {at.X + 300.f, at.Y, at.Z};
+        s_haveBase = true;
+        int ok = 0;
+        float y = -150.f;
+        for (const wchar_t* c : {L"prop_arirLamp_C", L"prop_rune_C", L"prop_dodec_C", L"prop_puffballMature_C"}) {
+            ok = ok * 10 + (SpawnStamped(c, ue_wrap::FVector{s_base.X, s_base.Y + y, s_base.Z}) ? 1 : 0);
+            y += 100.f;
+        }
+        UE_LOGI("[BATCH3] host: the four laid (ok=%04d)", ok);
+        for (int k = 1; k <= 2; ++k)
+            coop::teleport_client::OrderToPose(session, k, ue_wrap::FVector{at.X + 150.f, at.Y + 100.f * k, at.Z + 20.f},
+                                               ue_wrap::FRotator{});
+    }
+    if (!host && !s_haveBase) {
+        if (coop::RemotePlayer* const hp = coop::players::Registry::Get().Puppet(0); hp && hp->valid()) {
+            ue_wrap::FVector at{};
+            if (E::TryGetActorLocation(hp->GetActor(), at)) {
+                s_base = {at.X + 300.f, at.Y, at.Z};
+                s_haveBase = true;
+            }
+        }
+    }
+    if (!s_haveBase) return;
+    void* const lamp = WireNearest(L"prop_arirLamp_C", s_base);
+    void* const rune = WireNearest(L"prop_rune_C", s_base);
+    void* const dodec = WireNearest(L"prop_dodec_C", s_base);
+    void* const puff = WireNearest(L"prop_puffballMature_C", s_base);
+    auto call = [&](void* o, const wchar_t* fn, int action, float damage) {
+        ue_wrap::ParamFrame f(o ? R::FindDispatchFunctionCached(R::ClassOf(o), fn) : nullptr);
+        if (!f.valid()) return false;
+        if (f.ParamOffset(L"player") >= 0) f.Set<void*>(L"player", me);
+        if (action >= 0) f.Set<uint8_t>(L"action", static_cast<uint8_t>(action));
+        if (damage > 0.f && f.ParamOffset(L"damage") >= 0) f.Set<float>(L"damage", damage);
+        return ue_wrap::Call(o, f);
+    };
+    if (!host && slot == 1) {
+        if (s_step == 0 && t >= 60000u) { s_step = 1; UE_LOGI("[BATCH3] slot 1: switches the lamp (ran=%d)", call(lamp, L"actionOptionIndex", 4, 0.f) ? 1 : 0); }
+        if (s_step == 1 && t >= 66000u) { s_step = 2; UE_LOGI("[BATCH3] slot 1: grabs the rune (ran=%d)", call(rune, L"actionOptionIndex", 4, 0.f) ? 1 : 0); }
+    }
+    if (host && s_step == 1 && t >= 72000u) { s_step = 2; UE_LOGI("[BATCH3] host: fire damage to the dodecahedron (ran=%d)", call(dodec, L"fireDamage", -1, 400.f) ? 1 : 0); }
+    if (host && s_step == 2 && t >= 80000u) { s_step = 3; UE_LOGI("[BATCH3] host: the puffball's break (ran=%d)", call(puff, L"broken", -1, 0.f) ? 1 : 0); }
+    static uint64_t s_next = 0;
+    if ((host && t < 50000u) || t > 200000u || t < s_next) return;
+    s_next = t + 2000u;
+    auto flag = [](void* o, const wchar_t* n) {
+        const int32_t off = o ? R::FindPropertyOffset(R::ClassOf(o), n) : -1;
+        return off >= 0 ? (*(static_cast<char*>(o) + off) ? 1 : 0) : -1;
+    };
+    auto within = [&](const wchar_t* cls) {
+        int n = 0;
+        for (void* o : R::FindObjectsByClass(cls)) {
+            ue_wrap::FVector q{};
+            if (o && R::IsLive(o) && !R::NameStartsWith(R::NameOf(o), L"Default__") && E::TryGetActorLocation(o, q) &&
+                (q.X - s_base.X) * (q.X - s_base.X) + (q.Y - s_base.Y) * (q.Y - s_base.Y) < 3000.f * 3000.f)
+                ++n;
+        }
+        return n;
+    };
+    UE_LOGI("[BATCH3] %s t=%llu: lamp opened %d, rune active %d, dodec active %d; bursts %d, spores %d",
+            host ? "host" : "client", static_cast<unsigned long long>(t / 1000u), flag(lamp, L"opened"), flag(rune, L"active"),
+            flag(dodec, L"isactive"), within(L"puffballExplosion_C"), within(L"mushroomSpore_C"));
+    if (host && t >= 110000u) UE_LOGI("[ENTITY] done");
+}
+
 void ScrapStep(coop::net::Session& session, bool host, uint64_t t) {
     static int s_step = 0;
     static ue_wrap::FVector s_place{};
@@ -5169,6 +5252,10 @@ void Tick(coop::net::Session* session) {
     }
     if (SoapMode()) {
         SoapStep(host, t);
+        return;
+    }
+    if (Batch3Mode()) {
+        Batch3Step(*session, host, t);
         return;
     }
     if (ArirMode()) {
