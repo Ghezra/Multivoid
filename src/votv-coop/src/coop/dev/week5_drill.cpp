@@ -155,7 +155,9 @@ void TickScouts(bool host, int slot, uint64_t t) {
             host ? "" : " (own)", d1, g_pinFrames);
 }
 
-// The garage Soltomia: the host fires its row, walks its own player into its box at 40 s and runs its opened at 70 s.
+// The garage Soltomia: the host fires its row, walks its own player into its box at 40 s, runs the box's overlap again at
+// 50 s and 55 s (the box shows her once; each repeat must send nothing), runs its opened at 70 s and again at 76 s (a
+// client's copy plays it once).
 void TickSolto(bool host, uint64_t t) {
     const std::vector<void*> solts = Live(L"soltomiaCleaning_C");
     if (host && g_step == 0 && t >= 30000u) {
@@ -188,11 +190,27 @@ void TickSolto(bool host, uint64_t t) {
         UE_LOGI("[WEEK5] host: the box had not run; its handler with this player (ran=%d, active=%d)", ran ? 1 : 0,
                 Bool(solts[0], L"active"));
     }
-    if (host && g_step == 2 && t >= 70000u && !solts.empty()) {
-        g_step = 3;
+    static int s_repeats = 0;
+    if (host && g_step == 2 && s_repeats < 2 && t >= 50000u + 5000u * static_cast<uint64_t>(s_repeats) && box && me) {
+        ++s_repeats;
+        void* const fn = R::FindFunction(R::ClassOf(solts[0]),
+                                         L"BndEvt__soltomiaCleaning_Box_K2Node_ComponentBoundEvent_0_"
+                                         L"ComponentBeginOverlapSignature__DelegateSignature");
+        ue_wrap::ParamFrame f(fn);
+        bool ran = false;
+        if (f.valid()) {
+            f.Set<void*>(L"OverlappedComponent", box);
+            f.Set<void*>(L"OtherActor", me);
+            ran = ue_wrap::Call(solts[0], f);
+        }
+        UE_LOGI("[WEEK5] host: the box's overlap again, %d (ran=%d)", s_repeats, ran ? 1 : 0);
+    }
+    if (host && (g_step == 2 || g_step == 3) && t >= (g_step == 2 ? 70000u : 76000u) && !solts.empty()) {
+        ++g_step;
         void* const fn = R::FindFunction(R::ClassOf(solts[0]), L"opened");
         ue_wrap::ParamFrame f(fn);
-        UE_LOGI("[WEEK5] host: the Soltomia's opened run (ok=%d)", f.valid() && ue_wrap::Call(solts[0], f) ? 1 : 0);
+        UE_LOGI("[WEEK5] host: the Soltomia's opened run %d (ok=%d)", g_step - 2,
+                f.valid() && ue_wrap::Call(solts[0], f) ? 1 : 0);
     }
     if (t < 25000u || t > 150000u || Now() < g_nextLog) return;
     g_nextLog = Now() + 3000u;
