@@ -100,6 +100,7 @@ set(VOTVCOOP_SOURCES
     src/coop/creatures/kerfur_command.cpp
     src/coop/creatures/kerfur_command_answer.cpp
     src/coop/creatures/kerfur_command_seat.cpp
+    src/coop/creatures/kerfur_reports_guard.cpp
     src/coop/creatures/kerfur_command_wire.cpp
     src/coop/creatures/kerfur_command_wire_selftest.cpp
     src/coop/creatures/kerfur_disc_carry.cpp

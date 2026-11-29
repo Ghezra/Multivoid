@@ -85,6 +85,7 @@
 #include "coop/props/prop_spawn_authoring.h"  // a PLAYER's spawn verb vs the world's own spawns
 #include "coop/creatures/kerfur_convert.h"  // host-authoritative kerfur on/off conversion (the dupe fix)
 #include "coop/creatures/kerfur_command.h"  // host-authoritative kerfur menu command relay, serving the requester
+#include "coop/creatures/kerfur_reports_guard.h"  // an Omega's get-reports walks the dishes once, on the host
 #include "coop/creatures/kerfur_command_seat.h"  // the one seat where an Omega's radial command is decided, on every route
 #include "coop/creatures/kerfur_command_wire.h"  // a kerfur command's chunks, dropped with the peer that sent them
 #include "coop/creatures/kerfur_command_answer.h"  // a consumed-held answer owed to a peer that left
@@ -480,6 +481,7 @@ void Install(coop::net::Session& session) {
     coop::served_player::Install(&session);  // HOST: the player-0 read seams the next two lanes serve through
     coop::kerfus_lanes::Install(session);  // the plain kerfur: a client refuses its brain and its verbs, the host sends its state
     coop::kerfur_command::Install(&session);  // host-authoritative kerfur menu relay, serving the requester
+    coop::kerfur_reports_guard::Install(&session);  // one get-reports chain per Omega, on the host alone
     coop::kerfur_command_seat::Install(&session);  // the actionName watch: a relayed radial command is cancelled where it is picked and sent to the host (CLIENT) or handed back (HOST)
     coop::remover_request::Install(&session);  // CLIENT: the remover press becomes a request (init watch); HOST: its judge
     coop::cheats::Install(&session);  // a panel's cheat runs here on the host, or goes to it from a client as a request
@@ -632,6 +634,7 @@ DisconnectStats DisconnectAll() {
     ReleaseSessionGateHold();
     coop::kerfur_entity::OnDisconnect();  // clear the KerfurId table + free its reserved host ids
     coop::kerfur_command::OnDisconnect();  // drop pending menu commands
+    coop::kerfur_reports_guard::OnDisconnect();
     coop::kerfur_command_seat::OnDisconnect();  // drop the cached session (the watch stays registered)
     coop::kerfur_dress_sync::OnDisconnect();  // the words held for unbound Omegas, the pat budgets
     coop::requester_feedback::OnDisconnect();  // say the routed counts, close the scope
@@ -922,7 +925,7 @@ void TickGameplay(coop::net::Session& session, bool isConnected, bool isHost,
     // later, where a dispatch is safe.
     { PP::Scope _s{PP::Bucket::Interactable}; ue_wrap::ScopedWalkTimer _w{"sync:coingun"}; coop::coingun_sync::Tick(); }
     { PP::Scope _s{PP::Bucket::Interactable}; ue_wrap::ScopedWalkTimer _w{"sync:window"}; coop::window_sync::Tick(); }  // base-window clean: deferred-apply retry (wipes go at the verb)
-    { PP::Scope _s{PP::Bucket::Interactable}; ue_wrap::ScopedWalkTimer _w{"sync:window_stroke"}; coop::window_stroke_sync::Tick(); coop::window_dirt_sync::Tick(); coop::camera_watch_sync::Tick(); coop::door_dent_sync::Tick(); coop::camera_aim_sync::Tick(); coop::camera_screen_sync::Tick(); coop::coast_grab::Tick(); coop::woodchipper_chip_sync::Tick(); coop::photo_flash_sync::Tick(); coop::soap_sync::Tick(); coop::craft_sync::Tick(); coop::detector_sync::Tick(); coop::dig_sync::Tick(); }  // bay-window dabs: send observed, replay received
+    { PP::Scope _s{PP::Bucket::Interactable}; ue_wrap::ScopedWalkTimer _w{"sync:window_stroke"}; coop::window_stroke_sync::Tick(); coop::window_dirt_sync::Tick(); coop::camera_watch_sync::Tick(); coop::door_dent_sync::Tick(); coop::camera_aim_sync::Tick(); coop::camera_screen_sync::Tick(); coop::coast_grab::Tick(); coop::woodchipper_chip_sync::Tick(); coop::photo_flash_sync::Tick(); coop::soap_sync::Tick(); coop::craft_sync::Tick(); coop::detector_sync::Tick(); coop::dig_sync::Tick(); coop::kerfur_reports_guard::Tick(); }  // bay-window dabs: send observed, replay received
     { PP::Scope _s{PP::Bucket::Interactable}; ue_wrap::ScopedWalkTimer _w{"sync:grime"}; coop::grime_sync::Tick(); }  // surface grime: the lowering verbs' watches + the end-of-play subscription, until they take
     { PP::Scope _s{PP::Bucket::Interactable}; ue_wrap::ScopedWalkTimer _w{"sync:movement_ledger"}; coop::movement_ledger::Tick(session); }  // HOST: throttled per-slot summary + the wire-vs-actor divergence sample (an ENGINE read, hence game thread)
     { PP::Scope _s{PP::Bucket::Interactable}; ue_wrap::ScopedWalkTimer _w{"sync:npc_host"}; coop::npc_sync::TickPoseStream(); }  // HOST: read NPCs -> publish EntityPose batch (host-only, no-op on client)

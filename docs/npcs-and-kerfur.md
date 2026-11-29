@@ -213,6 +213,20 @@ an id the character's spawn carries (`coop/creatures/kerfur_reconcile`). The rob
 are data-only subclasses, so the spawned class is the skin; the same bodies serve as player skins
 on [players.md](players.md).
 
+Get the reports walks the dishes once, on the host alone (`coop/creatures/kerfur_reports_guard`). In state 4 the
+Omega's `move` takes the held disc and starts `doTask`, a chain that walks to each of the day's required dishes; each
+dish's montage completes by adding its report to the disc and spending one read-write, and done, the Omega walks back
+and tosses the disc. A client's copy follows the host's state and disc, and its idle walk's failure handlers call
+`move` many times a second, so the copy ran the chain too: each `move` in state 4 with a disc cleared the done dishes
+and restarted it, a `move` without one took the disc the client held, and the copy could toss a short disc of its
+own. The host's own press also starts a second chain, through the interrupted idle walk's `move`. Now a client's
+copy refuses its `doTask`, its state-4 `move` and its disc toss, and the host refuses a `move` that would restart a
+running chain. `[V]` (`coop/dev/entity_probe`, `kreports`, three peers, the Omega set down at each dish target since
+the rig's walks there fail): with the host pressing and with a client pressing, the host's Omega spent one read-write
+per dish (32 to 29 over three dishes) and tossed a disc of 29 read-writes and 3 reports that every player saw; with
+the guard, both clients refused their copy's get-reports `move` and the host its second chain. The doubled spend a
+player reported was not reproduced on the rig.
+
 A custom-colour Omega or Kerfus (`prop_kerfurOmega_col_C`, `kerfurOmega_col_C`, `p_kerfus_col_C`) holds its colour in
 `hsv`. The game's colour picker calls the prop's `intComs_applyColor`, which stores `RGBToHSV` of the colour and repaints
 that copy alone, so a colour one player picked was seen by nobody else. The colour is the host's
@@ -315,7 +329,7 @@ the joiner at its ready edge.
 | Limit | Evidence |
 |---|---|
 | The Omega's take-object, kill and sit-on-the-ATV verbs are not synced; its outfit and pat are (`kerfur_dress_sync`) | `[V]` `coop/creatures/kerfur_command`, the verb table |
-| The Omega's floppy state is not synced, so a relayed get-reports diverges on its result; its accessories and carried object likewise | `[V]` no lane under `coop/creatures` carries them |
+| The Omega's accessories and carried object are not synced; its floppy state on a client's copy follows the host's, and the copy no longer runs get-reports itself (`kerfur_reports_guard`) | `[V]` no lane under `coop/creatures` carries them |
 | The Puddle, Shadow Figura and Skerfuro are one player's own (they come for, or show to, the player who set them off). A Killer Birch's angry walk and its kill read the host's view alone, a pillar's spread and the birch's moves lean toward the host's player, and a Nisse's or Wolfgang's own acts (presents, feeding) run on the host's copy only | `[V]` `coop/creatures/birch_sync`, `coop/world/hexpillar_sync`: the game's own reads of player 0 |
 | Only one stalker class is owned per peer so far | `[V]` `coop/creatures/owner_entity_sync`, the member table |
 | The conversion is detected by a poll, five times a second, not at the verb | `[V]` `coop/creatures/kerfur_convert`; the lane reads the result rather than the call, because a peer's own conversion has already happened by the time any watch of ours runs |
