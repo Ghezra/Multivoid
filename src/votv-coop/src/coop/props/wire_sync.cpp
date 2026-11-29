@@ -65,7 +65,7 @@ UE_FACT_FN(kRowCut, "wire_sync", L"wire_C", L"actionOptionIndex", Declared);
 
 struct Row { const ue_wrap::facts::Function* row; int tag; sg::PreFn pre; sg::PostFn post; };
 
-constexpr uint64_t kOnForMs = 150;      // a part passed within this long is on
+constexpr uint64_t kOnForMs = 300;      // a part passed within this long is on (a steady circuit's passes: 110-220 ms apart)
 constexpr uint64_t kPowerEveryMs = 50;  // HOST: how often the parts' edges go out
 constexpr uint64_t kHoldForMs = 2500;   // HOST: a held spark not renewed within this long is let go
 constexpr uint64_t kPendingMs = 4000;   // CLIENT: a drawn wire the host made no copy of within this long is taken down
@@ -341,7 +341,11 @@ sg::Verdict OnPassPre(const sg::Call& c) {
     return sg::Verdict::Cancel;
 }
 
-struct Lit { uint64_t last; bool sent; };
+// A part is on while its circuit passed it within kOnForMs or within the last kOnForFrames host frames: a host frame that
+// stalls past kOnForMs (a save, a load) is not a power lost, which would blink every lit part off and on for the clients.
+constexpr uint64_t kOnForFrames = 4;
+uint64_t g_frame = 0;   // HOST: the lane's ticks
+struct Lit { uint64_t last; bool sent; uint64_t lastFrame; uint64_t maxGap; };
 std::unordered_map<uint32_t, Lit> g_lit;   // HOST: the parts that show, by eid
 
 sg::Verdict OnPartPre(const sg::Call& c) {
@@ -353,7 +357,10 @@ void OnPartPost(const sg::Call& c) {
     if (!IsHost() || !IsPart(c.object) || ShowOf(c.object) == Show::None) return;
     if (const uint32_t eid = EidOf(c.object)) {
         Lit& l = g_lit[eid];
-        l.last = ::GetTickCount64();
+        const uint64_t now = ::GetTickCount64();
+        if (l.last && now - l.last > l.maxGap) l.maxGap = now - l.last;
+        l.last = now;
+        l.lastFrame = g_frame;
     }
 }
 
@@ -514,6 +521,7 @@ void Install(N::Session* session) {
 }
 
 void Tick() {
+    ++g_frame;
     if (g_watched && !g_settled) {
         sg::ResolvePendingNames();
         static const struct { const ue_wrap::facts::Function* row; int tag; } kRows[] = {
@@ -587,7 +595,7 @@ void Tick() {
     s_next = now + kPowerEveryMs;
     N::WirePowerPayload p{};
     for (auto it = g_lit.begin(); it != g_lit.end();) {
-        const bool on = now < it->second.last + kOnForMs;
+        const bool on = now < it->second.last + kOnForMs || g_frame <= it->second.lastFrame + kOnForFrames;
         if (on != it->second.sent) {
             if (p.n == N::kWirePowerMax) {
                 g_session->SendReliable(N::ReliableKind::WirePower, &p, sizeof(p));
@@ -721,6 +729,18 @@ uint32_t Cuts() { return g_cuts; }
 uint32_t Pulses() { return g_pulses; }
 uint32_t PartsOn() { return g_partsOn; }
 uint32_t Refused() { return g_refused; }
+uint64_t PartPassGapMax(uint32_t eid) {
+    const auto it = g_lit.find(eid);
+    if (it == g_lit.end()) return 0;
+    const uint64_t g = it->second.maxGap;
+    it->second.maxGap = 0;
+    return g;
+}
+bool PartShown(uint32_t eid) {
+    if (IsClient()) return g_on.count(eid) != 0;
+    const auto it = g_lit.find(eid);
+    return it != g_lit.end() && ::GetTickCount64() < it->second.last + 500;   // HOST: its circuit passed it this half second
+}
 
 void OnDisconnect() {
     if (g_made || g_cuts || g_pulses || g_partsOn || g_refused)

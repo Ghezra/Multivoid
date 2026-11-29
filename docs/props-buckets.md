@@ -88,10 +88,19 @@ answer, its row, which ends the ask; only a further rise asks again. A refused b
 doubling to 8 s on each refusal in a row (a copy floating in water fills at every tick of its own), and an ask with no
 answer in 3 s is given up. The host
 judges it on its own copy, by the game's own fill rule: the sender's body within 3 m of it, the copy upright, a water volume's
-box holding its bottom point, and the level no higher than that water's surface less its bottom point, nor `maxHeight`. Both
+box holding its bottom point, and the level no higher than that water's surface less its bottom point, nor `maxHeight`. A
+water volume is `waterVolume_C` or any loaded subclass of it (the dirty, black and blood water, the basement flood, an
+aquarium's, a spawned one: the game's float list fills a bucket in any of them), not frozen. Both
 the box and the surface are widened by 40 cm, as the host's copy of a carried bucket is its holder's hand mirror, which stands
 where the puppet's hand is. A fill is written, repainted (`upd`, which a copy in a client's hand does not tick) and sent as a
-row; a refusal sends the host's row to the sender, which puts its copy back.
+row; a refusal sends the host's row to the sender, which puts its copy back, and says where the host's copy, the sender's
+body and its hand mirror stood.
+
+`[V]` (`coop/dev/entity_probe`, `carryfill`, three peers): a bucket the host put in the basement flood
+(`waterVolume_basementFlooder_C`), its own tick off, with slot 1 beside it: slot 1's copy filled itself to 38 and asked. On
+the build before, the host refused it ("it stands in no water here") and its 0.0 wiped slot 1's water, as players saw; now
+the host took it to 38.0, and its row reached slot 1. A bucket filled in the hand (`getFromWater`) and set down was the
+host's already: its record carried 35 (33.3 after its splash) to every copy.
 
 ## A soap bar's uses
 
@@ -246,7 +255,8 @@ weapons from `list_weapons` and refused every shot as "no swinging item". Now:
   `particles_damage`) where it lands.
 - **A fired prop:** a fun gun's own bullet function is a player's spawn verb (`coop/props/prop_spawn_authoring`), so the
   prop a gun fires (the nerf gun's dart, the flare gun's flare, the prop gun's prop) crosses to the host as a player's
-  birth with its velocity, and the host flies it.
+  birth with its velocity, and the host flies it. (`[V]` `propgun`: slot 1's prop gun, loaded with a brick, fired three;
+  all three bricks stood on the host as on slot 1.)
 - **The fireball gun** is the explosion lane's fourth launcher (`coop/world/explosion_request`): a client's fireball
   born in its fire body is a shot (`ProjectileFired`, projectile 3, launcher 4), and its blast a request the host
   judges against the shot's origin at the fireball's 2500 cm/s, then makes with the fireball class's own force, damage
@@ -299,6 +309,22 @@ showed on both clients, a late joiner included, and wound down with the host's. 
 ordered to the far beam's place and stood there; the host's own trip through the same beam (the game's own teleport)
 landed beside it.
 
+`[V]` (`coop/dev/entity_probe`, `spark`, host and slot 1): slot 1's spark aimed at a lone bulb, its RMB held 8 s: the host
+ran it once a second and the bulb showed on, on the host and slot 1, the whole hold, and went out on both at the release.
+A single LMB pass lit the host's bulb for one frame, which no power sweep names, so slot 1 did not see it.
+
+A part is on for the clients while the host's circuit passed it within 300 ms or within its last four frames: a steady
+circuit's passes came 110-220 ms apart on the rig (the 150 ms it had first blinked a jet's flame and a laser's beam off and
+on for a client, 9 samples in 100). `[V]` (`coop/dev/entity_probe`, `boom`, host and slot 1): a battery's jet and laser
+showed on, on slot 1, in all 99 half-second samples after they lit; a lit hydrogen balloon's burst, an explosive vehicle's
+blast on impact and a wire dynamite's blast were three explosions on the host and three on slot 1.
+
+`[V]` (`coop/dev/entity_probe`, `circuit`, host and slot 1): a host battery fed each of the seventeen logic parts, each
+lighting a bulb of its own, and six display parts; slot 1 showed the same parts on as the host at every sample for a minute
+(the flipflop's, both gates', the route's, the sequence's and the laser receiver's bulbs, and the pixel, both polarized
+panes, the buzzer and the laser sensor). The parts dark on both stay dark under a steady battery with nothing set (a not,
+a switch, a reader with no disc). Not seen: the laser itself, which did not stand where it was laid.
+
 ## Welds, struts and glue
 
 Each of these ties two props, and each was made on the machine of the player who made it, so the props stood tied
@@ -313,14 +339,25 @@ there alone. Now (`coop/props/joint_sync`) they are the host's:
   makes; the strut crosses as the host's prop, and its ends go to all (`GstTie`), a joiner every strut, so each copy
   is tied as the host's. A client's own `attach` is refused.
 - **Glue:** a glue bottle's tick leaves a `gluePoint_C` where its nozzle touches, and two that meet tie their props. A
-  client refuses the bottle's own tick; the host's points on a prop go to all (`GlueBorn`), a joiner every one. A
-  point on the level stays the host's alone.
+  client refuses the tick of every copy but the bottle in its own player's hand, which glues as the game does: a point
+  it leaves on a prop is taken away there and asked of the host (`GlueAsk`: the prop and the point's place in its frame),
+  which makes it on its copy when the sender's body is within 4 m, two a second at most. Every point the host makes on a
+  prop goes to all (`GlueBorn`), a joiner every one. A point on the level stays its maker's alone.
 
 `[V]` (`coop/dev/entity_probe`, `joint`, three peers): slot 1 welded one pair of props, the host welded another and
 made a strut between a third. Both welds held on all three (slot 1's weld its own weld actor, keyed as the host's),
 the strut was tied on both clients, and slot 2, joining after, was sent both welds and the strut's tie. Each client
 refused its copies' glue bottle ticks; the host's one glue point landed on the level, so a point on a prop and a
 client's strut maker were not run.
+
+`[V]` (`coop/dev/entity_probe`, `glue`, three peers): slot 1, a glue bottle in its hand, pressed its nozzle to a crate;
+each point its bottle left was asked of the host, which made it on its copy, and the host and slot 1 each held 16 points
+on that crate at the end, slot 2 (joining after) made the host's. Asks closer than half a second apart were refused, as
+the pacing holds them. Not run: the host's own bottle on a prop (its nozzle in the test met nothing).
+
+`[V]` (`coop/dev/entity_probe`, `strut`, three peers): slot 1, a strut maker in its hand, aimed at one crate, pressed RMB,
+aimed at a second and let go; its ask reached the host, which made the strut between the two, and slot 1 tied its copy as
+the host's; slot 2, joining after, was sent the strut.
 
 ## What a wasp nest, the wend skull and a bomb bottle mint
 
@@ -444,6 +481,32 @@ arir) takes its count without playing it.
 host's argem's shrimp and the arir's five showed on both clients (its `i` 5 on all three); the host's first dirt clump
 filled the pot to 3 on all three and its second turned it on all three, a late joiner included. Not seen: a slap (its
 odds did not come up in five shrimps).
+
+## A ritual knife, a rune altar and a furfur altar
+
+- **A ritual knife** (`prop_ritualKnife_C`): its stab out bloodies it (`bloody`, its material in `upd`); a client's is
+  told to the host, which bloodies its copy, and `bloody` is named, every client's copy bloodied too. Its gib crosses on
+  the prop lanes and its hurt is its user's.
+- **A rune altar** (`altar_C`, the level's): its `check` (a knife's stab in beside it) mints a lambert when its four
+  runes are of their kinds. A client's check is refused and asked of the host, which runs the check of its own altar
+  nearest that player (within 30 m), so only the host's runes count and its lambert crosses on the prop lanes.
+- **A furfur altar** (`prop_furfurPAltar_C`): a client refuses its slots' touches and its tick. The host's `has_1`,
+  `has_2` and `activated` are named, every client shutting each slot to its piece (the pieces' places cross as props)
+  and, as it wakes, flashing its light and playing its sound; its furfur plush crosses on the prop lanes.
+
+A blood pipe's spray (`prop_bloodPipe_C`) falls through the blood master, whose marks the spill lane already carries
+(coop/world/spill_sync): a client's drops go to the host. Its spray was run on the rig, but among the other blood falling
+there it was not told apart.
+
+`[V]` (`coop/dev/entity_probe`, `ritual`, three peers): the host's two pieces filled the furfur altar's slots on all
+three, and a burning gib in its sphere woke it, whose plush and `activated` reached both clients, a late joiner
+included. Slot 1's knife stab was the host's and bloodied the knife on all three; slot 1's check of the rune altar was
+run by the host.
+
+`[V]` (`coop/dev/entity_probe`, `switch`, three peers): slot 1 beside a bomb box (`prop_bombbox_C`) opened it; the host
+granted the open (213 of its 834 cm reach), and its blast and the box's going showed on the host and slot 1. Slot 1's use of
+a cockroach nest added a roach to its own master, which roach_sync took back to the host's count (5 to 4, 6 to 5) within a
+second each time.
 
 ## A dropped item
 

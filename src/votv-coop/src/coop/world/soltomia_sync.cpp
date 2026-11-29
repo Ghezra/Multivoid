@@ -105,15 +105,15 @@ bool Run(void* obj, const wchar_t* fnName, int reset = -1) {
     return ue_wrap::Call(obj, f);
 }
 
-void Send(uint32_t cue, float x, float y, float z) {
+bool Send(uint32_t cue, float x, float y, float z) {
     N::Session* const s = g_session.load(std::memory_order_acquire);
-    if (!s || !s->connected() || s->role() != N::Role::Host || RedHost()) return;
+    if (!s || !s->connected() || s->role() != N::Role::Host || RedHost()) return false;
     N::EventCuePayload p{};
     p.cueId = cue;
     p.x = x;
     p.y = y;
     p.z = z;
-    s->SendReliable(N::ReliableKind::EventCue, &p, sizeof(p));
+    return s->SendReliable(N::ReliableKind::EventCue, &p, sizeof(p));
 }
 
 // CLIENT: the copy's own begin play, box and end: the ATV, the doors and the event are the host's.
@@ -123,28 +123,32 @@ sg::Verdict OnClientRefusePre(const sg::Call& call) {
     return sg::Verdict::Cancel;
 }
 
-// HOST: its box ran; once shown it is sent, yaw first.
 // HOST: the box's run is sent once per Soltomia instance, not once per overlap. `g_sentFor` is the instance the
 // show went out for; its end clears it, so a later Soltomia in the same session is sent again.
 std::atomic<void*> g_sentFor{nullptr};
 
+// HOST: her end clears the sent instance. A world change can tear her down without this, so OnDisconnect clears
+// it too, or the next session would match a stale address and never send her.
 void OnEndPost(const sg::Call& call) {
     if (call.tag != kTagEnd || !call.object) return;
     void* expected = call.object;
     if (g_sentFor.compare_exchange_strong(expected, nullptr)) UE_LOGI("soltomia: its end -- the show may be sent again");
 }
 
+// HOST: its box ran; once shown it is sent, yaw first.
 void OnBoxPost(const sg::Call& call) {
-    if (g_sentFor.load(std::memory_order_acquire) == call.object) return;   // already sent for this instance
-    g_sentFor.store(call.object, std::memory_order_release);
     if (call.tag != kTagBox || IsClient() || !call.object || ReadBool(call.object, L"active") != 1) return;
+    if (g_sentFor.load(std::memory_order_acquire) == call.object) return;   // already sent for this instance
     ue_wrap::FVector at{};
     ue_wrap::FRotator rot{};
     if (!ue_wrap::engine::TryGetActorLocation(call.object, at)) return;
     ue_wrap::engine::TryGetActorRotation(call.object, rot);
-    Send(kCueSoltomiaYaw, rot.Yaw, 0.f, 0.f);
-    Send(kCueSoltomiaShow, at.X, at.Y, at.Z);
-    UE_LOGI("soltomia: the host's Soltomia shows at (%.0f,%.0f,%.0f) yaw %.0f -- sent", at.X, at.Y, at.Z, rot.Yaw);
+    // Both cues or neither: a host playing alone has no client to take them, and recording the instance there
+    // would keep her from a client that joins before the next overlap.
+    const bool yaw = Send(kCueSoltomiaYaw, rot.Yaw, 0.f, 0.f);
+    const bool show = Send(kCueSoltomiaShow, at.X, at.Y, at.Z);
+    if (yaw && show) g_sentFor.store(call.object, std::memory_order_release);
+    UE_LOGI("soltomia: the host's Soltomia shows at (%.0f,%.0f,%.0f) yaw %.0f -- sent=%d", at.X, at.Y, at.Z, rot.Yaw, (yaw && show) ? 1 : 0);
 }
 
 void OnOpenedPost(const sg::Call& call) {
@@ -179,14 +183,14 @@ void Show(const N::EventCuePayload& p) {
     if (!cls) cls = ue_wrap::asset_load::LoadObjectByPath(L"/Game/objects/soltomiaCleaning.soltomiaCleaning_C");
     const ue_wrap::FVector at{p.x, p.y, p.z};
     const ue_wrap::FRotator rot{0.f, g_yaw, 0.f};
-    // The box's run can fire again while she already stands here (a second overlap, the ATV rolling out and back),
-    // and the host sends the show once per run: a copy that is already here is moved, never doubled. Each cue used
-    // to spawn one more and only the newest took `opened`, so the earlier ones stood forever playing it.
+    // One copy at a time. A copy still standing when a show comes is an earlier Soltomia's (the host sends once per
+    // instance): mid-montage with its mesh hidden by the throw, or one whose `opened` never came. Re-showing it would
+    // not stop a montage already running, whose end destroys it and takes this show with it, so it is ended and this
+    // show makes a fresh copy, which runs the show's own steps and has not played.
     if (void* const seen = g_copy.load(std::memory_order_acquire); seen && R::IsLive(seen)) {
-        ue_wrap::engine::SetActorLocation(seen, at);
-        ue_wrap::engine::SetActorRotation(seen, rot);
-        UE_LOGI("soltomia: the host's Soltomia shows here again, and this copy moves to it");
-        return;
+        g_copy.store(nullptr, std::memory_order_release);
+        ue_wrap::engine::DestroyActor(seen);
+        UE_LOGI("soltomia: a show came while an earlier copy stood -- it is ended, and a fresh copy is made");
     }
     // Its class is on the world-actor lane's list, which refuses a client's own spawn of it: this one is let through.
     if (cls) coop::world_actor_sync::detail::SetIncomingClass(cls);
@@ -244,15 +248,17 @@ bool OnCue(const N::EventCuePayload& p) {
         Show(p);
     } else {
         if (g_openedPlayed) { UE_LOGI("soltomia: opened again on a copy that already played it -- ignored"); return true; }
-        g_openedPlayed = true;
         void* const copy = g_copy.load(std::memory_order_acquire);
         const bool ran = copy && R::IsLive(copy) && Run(copy, L"opened");
+        if (ran) g_openedPlayed = true;   // only a montage that actually started is the copy's one
         UE_LOGI("soltomia: the host's Soltomia is opened on, and this copy plays it (ran=%d)", ran ? 1 : 0);
     }
     return true;
 }
 
 void OnDisconnect() {
+    g_openedPlayed = false;   // both outlive a session otherwise: a stale address or a played flag
+    g_sentFor.store(nullptr, std::memory_order_release);
     g_copy.store(nullptr, std::memory_order_release);
     std::lock_guard<std::mutex> lk(g_bornMx);
     g_born.clear();
