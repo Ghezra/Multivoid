@@ -34,7 +34,7 @@ inline constexpr uint32_t kMagic = 0x564D5450u;
 // This file is past the 1500-line hard cap and stays there: it is the single-feature exception the
 // rule names. One wire format, whose enum, payload structs and static_asserts are read together;
 // splitting it would put a kind's number in one file and its bytes in another.
-inline constexpr uint16_t kProtocolVersion = 375;
+inline constexpr uint16_t kProtocolVersion = 376;
 
 // The build line. Ghezra/Multivoid's builds are their own line, shown "bg283" where upstream's are "b283": its numbers
 // are minted apart from upstream's, so the same number names two different wires. A line build sets kLineBit, and
@@ -1789,6 +1789,10 @@ enum class ReliableKind : uint16_t {
     // shows it on its copy of that player's hand item; the host's casts make the fires. Not pre-world. FlameStatePayload.
     FlameState = 366,
 
+    // CLIENT->HOST its fun gun's hitscan shot, HOST->ALL a player's (coop/props/gun_sync): every other peer plays its
+    // sound and flash and leaves its bullet holes. Not pre-world. GunShotPayload.
+    GunShot = 367,
+
     // CLIENT->HOST: water a client's bucket took on its own -- the game's own fill while the bucket is carried,
     // where the host's rows pin the copy and the client's change would otherwise be overwritten within a tick
     // (coop/props/bucket_sync, from the pin). The host judges the sender (its body within reach of its copy) and
@@ -3046,6 +3050,17 @@ struct FlameStatePayload {
     uint8_t _pad[2];
 };
 static_assert(sizeof(FlameStatePayload) == 4, "FlameStatePayload must be 4 bytes");
+
+// A fun gun's shot (GunShot): the shooter's slot (the host's word), its pellets, its eye, its aim and its spread.
+struct GunShotPayload {
+    uint8_t slot;
+    uint8_t pellets;
+    uint8_t _pad[2];
+    float x, y, z;
+    float pitch, yaw;
+    float spread;
+};
+static_assert(sizeof(GunShotPayload) == 28, "GunShotPayload must be 28 bytes");
 
 // A cremator's fuel and valve (CrematorFuel), named by the cremator lane's key.
 struct CrematorFuelPayload {

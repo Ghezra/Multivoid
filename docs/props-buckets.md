@@ -226,6 +226,30 @@ other `fireRay` is refused, so the host's fires, which the fire lane carries, ar
 host spawned. The host showed slot 1's flame, cast about 350 times from its copy and lit two of the coals, which burned
 and went out on all three peers; slot 2 showed the flame and put it out with slot 1's release.
 
+## A fun gun
+
+A fun gun (`prop_funGun_C`, and the pistol, shotgun, minigun and the other guns that are its data-only children) fires
+through `fireBulletPrimary`: one or more 100 m line traces from the holder's view, each hit's damage (the struck
+actor's `addDamage`, the holder the damager) and push, the struck material's impact sound and particles, a bullet hole,
+and the gun's own fire sound and muzzle flash. All of it ran on the shooter's machine. A client's hit on a creature
+already went to the host as the hit lane's intent (`coop/player/hit_intent`), but the host's judge knew only melee
+weapons from `list_weapons` and refused every shot as "no swinging item". Now:
+
+- **Damage:** the judge takes a fun gun in the shooter's hand as a 100 m reach whose damage is capped at the `damage` of
+  the host's copy of that gun (`coop/player/hit_judge`). Its facing, sight and on-target checks stand.
+- **The shot** (`coop/props/gun_sync`): after each of its own hitscan shots, the shooter sends its eye, aim, pellets
+  and spread (`GunShot`; a client's through the host, at most forty a second). Every other peer plays the gun's fire
+  sound and muzzle flash on its copy of the shooter's hand item, and traces each pellet from the shooter's eye, with its
+  own spread, to leave the bullet hole and the material's impact sound where it lands. The impact particles are not
+  shown. The guns that fire their own projectiles (crossbow, flare gun, fireball gun, prop gun, nerf gun) are not this
+  lane's.
+
+A story save forbids the guns: a held one is dropped with "the g*ns are prohibited!" unless the game is sandbox or
+Christmas, or the gamemode's `unlockFunGunsInStory` is set. `[V]` (`coop/dev/entity_probe`, `gun`, three peers, the drill
+setting that flag): before, slot 1's pistol shots at a zombie were refused by the host as "no swinging item" and it
+stayed at 40 health. After, its shots killed the host's zombie, gone on every peer, and each showed on the host and
+slot 2 with its sound, flash and bullet hole.
+
 ## A dropped item
 
 A bucket, bag or trowel a client drops reaches the host in the drop's save record. A class gate refuses a record the sender's own

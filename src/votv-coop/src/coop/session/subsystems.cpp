@@ -210,6 +210,7 @@
 #include "coop/props/vending_sync.h"  // a vending machine's coins, buys, balance and stock are the host's
 #include "coop/props/prop_verb_sync.h"  // a treasure chest's and a bee box's state are the host's
 #include "coop/props/flame_sync.h"  // a flamethrower's flame is every player's, its fires the host's
+#include "coop/props/gun_sync.h"  // a fun gun's shot is seen and heard by every player
 #include "coop/world/dig_sync.h"  // the buried loot and the holes dug into it are the host's
 #include "coop/interactables/window_sync.h"
 #include "coop/session/join_progress.h"
@@ -465,6 +466,7 @@ void Install(coop::net::Session& session) {
     coop::vending_sync::Install(&session);  // a vending machine's coins, buys, balance and stock are the host's
     coop::prop_verb_sync::Install(&session);  // a treasure chest's and a bee box's state are the host's
     coop::flame_sync::Install(&session);  // a flamethrower's flame is every player's, its fires the host's
+    coop::gun_sync::Install(&session);  // a fun gun's shot is seen and heard by every player
     coop::dig_sync::Install(&session);  // the buried loot and the holes dug into it are the host's
     coop::woodchipper_chip_sync::Install(&session);  // a woodchipper's chipping on every peer
     coop::camera_screen_sync::Install(&session);  // a camera's name and a TV's camera are the host's
@@ -799,6 +801,7 @@ DisconnectStats DisconnectAll() {
     coop::vending_sync::OnDisconnect();
     coop::prop_verb_sync::OnDisconnect();
     coop::flame_sync::OnDisconnect();
+    coop::gun_sync::OnDisconnect();
     coop::dig_sync::OnDisconnect();
     coop::broom_stroke::OnDisconnect();  // with no session the game's broom sweeps as written
     coop::verb_lanes::OnDisconnect();  // and each verb lane's counters and summary line (a sender's queue goes with its slot)
@@ -934,7 +937,7 @@ void TickGameplay(coop::net::Session& session, bool isConnected, bool isHost,
     // later, where a dispatch is safe.
     { PP::Scope _s{PP::Bucket::Interactable}; ue_wrap::ScopedWalkTimer _w{"sync:coingun"}; coop::coingun_sync::Tick(); }
     { PP::Scope _s{PP::Bucket::Interactable}; ue_wrap::ScopedWalkTimer _w{"sync:window"}; coop::window_sync::Tick(); }  // base-window clean: deferred-apply retry (wipes go at the verb)
-    { PP::Scope _s{PP::Bucket::Interactable}; ue_wrap::ScopedWalkTimer _w{"sync:window_stroke"}; coop::window_stroke_sync::Tick(); coop::window_dirt_sync::Tick(); coop::camera_watch_sync::Tick(); coop::door_dent_sync::Tick(); coop::camera_aim_sync::Tick(); coop::camera_screen_sync::Tick(); coop::coast_grab::Tick(); coop::woodchipper_chip_sync::Tick(); coop::photo_flash_sync::Tick(); coop::soap_sync::Tick(); coop::craft_sync::Tick(); coop::detector_sync::Tick(); coop::vending_sync::Tick(); coop::prop_verb_sync::Tick(); coop::flame_sync::Tick(); coop::dig_sync::Tick(); coop::kerfur_reports_guard::Tick(); }  // bay-window dabs: send observed, replay received
+    { PP::Scope _s{PP::Bucket::Interactable}; ue_wrap::ScopedWalkTimer _w{"sync:window_stroke"}; coop::window_stroke_sync::Tick(); coop::window_dirt_sync::Tick(); coop::camera_watch_sync::Tick(); coop::door_dent_sync::Tick(); coop::camera_aim_sync::Tick(); coop::camera_screen_sync::Tick(); coop::coast_grab::Tick(); coop::woodchipper_chip_sync::Tick(); coop::photo_flash_sync::Tick(); coop::soap_sync::Tick(); coop::craft_sync::Tick(); coop::detector_sync::Tick(); coop::vending_sync::Tick(); coop::prop_verb_sync::Tick(); coop::flame_sync::Tick(); coop::gun_sync::Tick(); coop::dig_sync::Tick(); coop::kerfur_reports_guard::Tick(); }  // bay-window dabs: send observed, replay received
     { PP::Scope _s{PP::Bucket::Interactable}; ue_wrap::ScopedWalkTimer _w{"sync:grime"}; coop::grime_sync::Tick(); }  // surface grime: the lowering verbs' watches + the end-of-play subscription, until they take
     { PP::Scope _s{PP::Bucket::Interactable}; ue_wrap::ScopedWalkTimer _w{"sync:movement_ledger"}; coop::movement_ledger::Tick(session); }  // HOST: throttled per-slot summary + the wire-vs-actor divergence sample (an ENGINE read, hence game thread)
     { PP::Scope _s{PP::Bucket::Interactable}; ue_wrap::ScopedWalkTimer _w{"sync:npc_host"}; coop::npc_sync::TickPoseStream(); }  // HOST: read NPCs -> publish EntityPose batch (host-only, no-op on client)

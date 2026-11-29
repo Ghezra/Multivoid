@@ -91,6 +91,7 @@
 #include "coop/props/vending_sync.h"
 #include "coop/props/prop_verb_sync.h"
 #include "coop/props/flame_sync.h"
+#include "coop/props/gun_sync.h"
 #include "coop/world/dig_sync.h"
 #include "coop/props/chip_scrap_sync.h"
 #include "coop/world/sus_hole_intent.h"
@@ -656,6 +657,18 @@ bool HandlePropDriveEvent(net::Session& session,
         std::memcpy(&p, msg.payload, sizeof(p));
         p.name[sizeof(p.name) - 1] = 0;
         ::coop::vending_sync::OnAsk(msg.senderPeerSlot, p);
+        break;
+    }
+    case net::ReliableKind::GunShot: {
+        // CLIENT->HOST its shot, HOST->ALL a player's (coop/props/gun_sync).
+        if (msg.payloadLen != sizeof(net::GunShotPayload)) break;
+        net::GunShotPayload p{};
+        std::memcpy(&p, msg.payload, sizeof(p));
+        if (!std::isfinite(p.x) || !std::isfinite(p.y) || !std::isfinite(p.z) || !std::isfinite(p.pitch) ||
+            !std::isfinite(p.yaw) || !std::isfinite(p.spread) || std::fabs(p.x) > net::kMaxCoord ||
+            std::fabs(p.y) > net::kMaxCoord || std::fabs(p.z) > net::kMaxCoord)
+            break;
+        ::coop::gun_sync::OnShot(msg.senderPeerSlot, p);
         break;
     }
     case net::ReliableKind::FlameState: {
