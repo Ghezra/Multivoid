@@ -62,6 +62,9 @@
 #include "ue_wrap/devices/window_canvas.h"
 #include "coop/interactables/window_stroke_sync.h"
 #include "ue_wrap/core/object_index.h"
+#include "ue_wrap/core/script_gate.h"
+#include "ue_wrap/facts/function_row.h"
+#include "coop/dev/spawn_npc.h"
 #include "ue_wrap/actors/save_record.h"
 #include "ue_wrap/actors/photo_store.h"
 #include "ue_wrap/devices/grime.h"
@@ -83,6 +86,7 @@
 #include <cstdint>
 #include <algorithm>
 #include <cstdio>
+#include <atomic>
 #include <cstring>
 #include <cwchar>
 #include <map>
@@ -2612,6 +2616,237 @@ void QuitGameStep(bool host, uint64_t t) {
     UE_LOGI("[QUIT] host: QuitGame returned (ok=%d)", ok ? 1 : 0);
 }
 
+// VOTVCOOP_ENTITY_PROBE=kcam (with the kerfur convert drill, which turns slot 1's Omega off and on): each 5 s from
+// 35 s every peer logs the gamemode's allSecurityCameras, each entry's class and the actor it hangs off, and every live
+// camera on an Omega that the list lacks (`[KCAM]`).
+bool KcamMode() {
+    static const bool v = coop::config::ReadEnv("VOTVCOOP_ENTITY_PROBE") == "kcam";
+    return v;
+}
+void KcamStep(bool host, uint64_t t) {
+    static uint64_t s_next = 0;
+    if (t < 35000u || t > 175000u || t < s_next) return;
+    s_next = t + 5000u;
+    void* gm = nullptr;
+    for (void* g : R::FindObjectsByClass(L"mainGamemode_C"))
+        if (g && R::IsLive(g) && !R::NameStartsWith(R::NameOf(g), L"Default__")) gm = g;
+    const int32_t off = gm ? R::FindPropertyOffset(R::ClassOf(gm), L"allSecurityCameras") : -1;
+    if (off < 0) {
+        UE_LOGI("[KCAM] %s t=%llu: no gamemode list", host ? "host" : "client", static_cast<unsigned long long>(t / 1000u));
+        return;
+    }
+    struct Arr { void** data; int32_t num, max; };
+    const Arr a = *reinterpret_cast<const Arr*>(static_cast<char*>(gm) + off);
+    UE_LOGI("[KCAM] %s t=%llu: allSecurityCameras %d", host ? "host" : "client", static_cast<unsigned long long>(t / 1000u),
+            a.num);
+    std::vector<void*> listed;
+    for (int32_t i = 0; a.data && i < a.num && i < 64; ++i) {
+        void* const c = a.data[i];
+        listed.push_back(c);
+        void* const parent = c && R::IsLive(c) ? E::ParentActorOf(c) : nullptr;
+        const int32_t oa = c && R::IsLive(c) ? R::FindPropertyOffset(R::ClassOf(c), L"active") : -1;
+        const int32_t on = c && R::IsLive(c) ? R::FindPropertyOffset(R::ClassOf(c), L"cameraName") : -1;
+        const bool act = oa >= 0 && *reinterpret_cast<const bool*>(static_cast<char*>(c) + oa);
+        const std::wstring nm = on >= 0 ? ue_wrap::field_io::ReadFStringAt(static_cast<const uint8_t*>(c), on) : L"?";
+        UE_LOGI("[KCAM]   %d: %p %ls on %ls %p, active %d, name '%ls'", i, c,
+                c && R::IsLive(c) ? R::ClassNameOf(c).c_str() : L"(dead)", parent ? R::ClassNameOf(parent).c_str() : L"-",
+                parent, act ? 1 : 0, nm.c_str());
+    }
+    for (void* c : R::FindObjectsByClass(L"prop_camera_good_C")) {
+        if (!c || !R::IsLive(c) || R::NameStartsWith(R::NameOf(c), L"Default__")) continue;
+        void* const parent = E::ParentActorOf(c);
+        if (!parent || R::ClassNameOf(parent).rfind(L"kerfurOmega", 0) != 0) continue;
+        if (std::find(listed.begin(), listed.end(), c) != listed.end()) continue;
+        UE_LOGI("[KCAM]   NOT LISTED: the camera %p on %ls %p", c, R::ClassNameOf(parent).c_str(), parent);
+    }
+    if (host && t >= 170000u) UE_LOGI("[ENTITY] done");
+}
+
+// VOTVCOOP_ENTITY_PROBE=kreports: an Omega's get-reports and its disc. HOST 40 s: an Omega spawned. HOST 50 s: a red
+// disc into its hand and its own get_reports on the Omega. CLIENT slot 1, 115 s: the same with its own disc, on its
+// copy (the seat asks the host). Every peer counts the Omega's doTask, move and its montage's completion (each spends
+// one of the disc's read-writes), and each 3 s logs the nearest Omega's state, disc and done dishes (`[KREP]`).
+bool KrepMode() {
+    static const bool v = coop::config::ReadEnv("VOTVCOOP_ENTITY_PROBE") == "kreports";
+    return v;
+}
+UE_FACT_FN(kRowKrepDoTask, "dev.entity_probe", L"kerfurOmega_C", L"doTask", Declared);
+UE_FACT_FN(kRowKrepMove, "dev.entity_probe", L"kerfurOmega_C", L"move", Declared);
+UE_FACT_FN(kRowKrepToss, "dev.entity_probe", L"kerfurOmega_C", L"OnNotifyBegin_7AC3DD824D2A2EBB4E59308080CEAB45", Declared);
+UE_FACT_FN(kRowKrepLoad, "dev.entity_probe", L"kerfurOmega_C", L"loadData", Declared);
+UE_FACT_FN(kRowKrepDone, "dev.entity_probe", L"kerfurOmega_C", L"OnCompleted_66CE33D54AFADA773A1C96B1EFEE3284", Declared);
+std::atomic<uint32_t> g_krepTasks{0}, g_krepMoves{0}, g_krepDone{0};
+
+template <typename T>
+T KrepField(void* o, const wchar_t* name) {
+    const int32_t off = o ? R::FindPropertyOffset(R::ClassOf(o), name) : -1;
+    T v{};
+    if (off >= 0) std::memcpy(&v, static_cast<char*>(o) + off, sizeof(T));
+    return v;
+}
+int32_t KrepArrayNum(void* o, const wchar_t* name) {
+    const int32_t off = o ? R::FindPropertyOffset(R::ClassOf(o), name) : -1;
+    return off >= 0 ? *reinterpret_cast<const int32_t*>(static_cast<char*>(o) + off + sizeof(void*)) : -1;
+}
+void KrepLog(const char* what, void* o) {
+    UE_LOGI("[KREP] %s on %p: state %u, hasFloppy %d, readWrites %d, data %d, done dishes %d", what, o,
+            static_cast<unsigned>(KrepField<uint8_t>(o, L"state")), KrepField<bool>(o, L"hasFloppy") ? 1 : 0,
+            KrepField<int32_t>(o, L"floppyReadwrites"), KrepArrayNum(o, L"floppyData"), KrepArrayNum(o, L"doneDishes"));
+}
+ue_wrap::script_gate::Verdict KrepPre(const ue_wrap::script_gate::Call& c) {
+    const std::string from = c.callerFunction ? "move/doTask from " + [&] {
+        const std::wstring w = R::ToString(R::NameOf(c.callerFunction));
+        return std::string(w.begin(), w.end());
+    }() : std::string("move/doTask from native/reflected");
+    if (c.tag == 0x4B524501) { if (++g_krepTasks <= 40) { UE_LOGI("[KREP] doTask %s", from.c_str()); KrepLog("doTask", c.object); } }
+    else if (c.tag == 0x4B524502) { if (++g_krepMoves <= 60) { UE_LOGI("[KREP] move %s", from.c_str()); KrepLog("move", c.object); } }
+    else if (c.tag == 0x4B524505) { KrepLog("a disc toss notify", c.object); }
+    else if (c.tag == 0x4B524504) {
+        UE_LOGI("[KREP] loadData on %p, called from %ls", c.object,
+                c.callerFunction ? R::ToString(R::NameOf(c.callerFunction)).c_str() : L"native/reflected");
+        KrepLog("before loadData", c.object);
+    }
+    else if (c.tag == 0x4B524503) { if (++g_krepDone <= 40) KrepLog("montage completed (one read-write)", c.object); }
+    return ue_wrap::script_gate::Verdict::Run;
+}
+
+void KrepStep(bool host, uint64_t t) {
+    namespace sg = ue_wrap::script_gate;
+    static bool s_watched = false;
+    if (!s_watched) {
+        s_watched = true;
+        const bool ok = sg::WatchName(kRowKrepDoTask, 0x4B524501, &KrepPre, nullptr) &&
+                        sg::WatchName(kRowKrepMove, 0x4B524502, &KrepPre, nullptr) &&
+                        sg::WatchName(kRowKrepDone, 0x4B524503, &KrepPre, nullptr) &&
+                        sg::WatchName(kRowKrepLoad, 0x4B524504, &KrepPre, nullptr) &&
+                        sg::WatchName(kRowKrepToss, 0x4B524505, &KrepPre, nullptr);
+        UE_LOGI("[KREP] watches %s", ok ? "taken" : "REFUSED");
+    }
+    sg::ResolvePendingNames();
+    void* const me = coop::players::Registry::Get().Local();
+    if (!me) return;
+    const int slot = coop::players::Registry::Get().LocalPeerId();
+    ue_wrap::FVector mine{};
+    E::TryGetActorLocation(me, mine);
+    auto omega = [&]() -> void* {
+        void* best = nullptr;
+        float bestD = 1e12f;
+        for (void* o : R::FindObjectsByClass(L"kerfurOmega_C")) {
+            ue_wrap::FVector q{};
+            if (!o || !R::IsLive(o) || R::NameStartsWith(R::NameOf(o), L"Default__") || !E::TryGetActorLocation(o, q))
+                continue;
+            const float d = (q.X - mine.X) * (q.X - mine.X) + (q.Y - mine.Y) * (q.Y - mine.Y);
+            if (d < bestD) { bestD = d; best = o; }
+        }
+        return best;
+    };
+    static void* s_disc = nullptr;
+    auto take = [&](const char* who) {
+        void* const cls = R::FindClass(L"prop_floppyDisc_R_C");
+        void* disc = cls ? E::SpawnActor(cls, ue_wrap::FVector{mine.X + 60.f, mine.Y, mine.Z}) : nullptr;
+        bool collected = false;
+        const bool held = disc && E::CallMainPlayerHoldObject(me, disc, collected) && collected;
+        s_disc = held ? disc : nullptr;
+        UE_LOGI("[KREP] %s: a red disc into its hand (held=%d)", who, held ? 1 : 0);
+    };
+    auto press = [&](const char* who) {
+        void* const o = omega();
+        void* const hand = KrepField<void*>(me, L"holding_actor");
+        void* const disc = hand && R::IsLive(hand) ? hand : (s_disc && R::IsLive(s_disc) ? s_disc : nullptr);
+        const bool held = disc != nullptr;
+        void* const fn = o ? R::FindFunction(R::ClassOf(o), L"actionName") : nullptr;
+        std::wstring name = L"Get_reports";
+        R::FString fs{name.data(), static_cast<int32_t>(name.size()) + 1, static_cast<int32_t>(name.size()) + 1};
+        ue_wrap::ParamFrame pf(fn);
+        bool ran = false;
+        if (pf.valid() && held) {
+            pf.Set<void*>(L"player", me);
+            pf.Set<R::FString>(L"name", fs);
+            ran = ue_wrap::Call(o, pf);
+        }
+        UE_LOGI("[KREP] %s: a red disc held=%d (readWrites %d), get_reports on the Omega %p ran=%d", who, held ? 1 : 0,
+                disc ? KrepField<int32_t>(disc, L"readwrites") : -1, o, ran ? 1 : 0);
+        if (o) KrepLog("after the press", o);
+    };
+    static int s_step = 0;
+    if (host && s_step == 0 && t >= 40000u) {
+        s_step = 1;
+        coop::dev::spawn_npc::SpawnKerfurOmega();
+        UE_LOGI("[KREP] host: an Omega spawned");
+    }
+    // VOTVCOOP_KREP_WHO=client: slot 1 presses; else the host does.
+    static const bool s_clientPress = coop::config::ReadEnv("VOTVCOOP_KREP_WHO") == "client";
+    if (host && s_step == 1 && t >= 44000u && !s_clientPress) {
+        s_step = 5;
+        take("host");
+    }
+    if (host && s_step == 5 && t >= 50000u) {
+        s_step = 2;
+        press("host");
+    }
+    if (host && s_step == 1 && t >= 50000u && s_clientPress) s_step = 2;
+    if (!host && slot == 1 && s_clientPress && s_step == 0 && t >= 55000u) {
+        s_step = 1;
+        take("slot 1");
+    }
+    if (!host && slot == 1 && s_step == 1 && t >= 65000u) {
+        s_step = 2;
+        // Beside the Omega first, within an arm's reach.
+        if (void* o = omega()) {
+            ue_wrap::FVector q{};
+            E::TryGetActorLocation(o, q);
+            E::SetActorLocation(me, ue_wrap::FVector{q.X + 120.f, q.Y, q.Z + 20.f});
+            mine = {q.X + 120.f, q.Y, q.Z + 20.f};
+        }
+        press("slot 1");
+    }
+    // HOST: the Omega set down at each dish's target as its walk there begins, so the walk ends there at once (the rig's
+    // walks to the dishes fail).
+    if (host && (s_step == 2)) {
+        static ue_wrap::FVector s_lastTarget{};
+        for (void* o : R::FindObjectsByClass(L"kerfurOmega_C")) {
+            if (!o || !R::IsLive(o) || R::NameStartsWith(R::NameOf(o), L"Default__")) continue;
+            // Done (the dishes read): beside slot 1, which it walks back to and tosses the disc at.
+            if (KrepField<uint8_t>(o, L"state") == 0 && KrepField<bool>(o, L"gatheredFloppies") &&
+                KrepField<bool>(o, L"hasFloppy")) {
+                static uint64_t s_besideAt = 0;
+                void* const body = [&]() -> void* {
+                    coop::RemotePlayer* const rp = coop::players::Registry::Get().Puppet(1);
+                    return rp && rp->valid() ? rp->GetActor() : nullptr;
+                }();
+                ue_wrap::FVector b{};
+                if (body && t >= s_besideAt && E::TryGetActorLocation(body, b)) {
+                    s_besideAt = t + 6000u;
+                    E::SetActorLocation(o, ue_wrap::FVector{b.X + 150.f, b.Y, b.Z + 30.f});
+                    UE_LOGI("[KREP] host: the done Omega %p set down beside slot 1", o);
+                }
+                continue;
+            }
+            if (KrepField<uint8_t>(o, L"state") != 4 || !KrepField<bool>(o, L"hasFloppy")) continue;
+            const ue_wrap::FVector tl = KrepField<ue_wrap::FVector>(o, L"targetloc");
+            if ((tl.X == 0.f && tl.Y == 0.f) || (tl.X == s_lastTarget.X && tl.Y == s_lastTarget.Y)) continue;
+            s_lastTarget = tl;
+            E::SetActorLocation(o, ue_wrap::FVector{tl.X, tl.Y, tl.Z + 60.f});
+            UE_LOGI("[KREP] host: the Omega %p set down at its dish target (%.0f,%.0f,%.0f)", o, tl.X, tl.Y, tl.Z);
+        }
+    }
+    static uint64_t s_next = 0;
+    if (t < 35000u || t > 245000u || t < s_next) return;
+    s_next = t + 3000u;
+    UE_LOGI("[KREP] %s t=%llu: doTask %u, move %u, completions %u", host ? "host" : "client",
+            static_cast<unsigned long long>(t / 1000u), g_krepTasks.load(), g_krepMoves.load(), g_krepDone.load());
+    if (void* o = omega()) KrepLog("now", o);
+    for (const wchar_t* dc : {L"prop_floppyDisc_C", L"prop_floppyDisc_R_C", L"prop_floppyDisc_O_C", L"prop_floppyDisc_B_C"})
+    for (void* d : R::FindObjectsByClass(dc)) {
+        ue_wrap::FVector q{};
+        if (!d || !R::IsLive(d) || R::NameStartsWith(R::NameOf(d), L"Default__") || !E::TryGetActorLocation(d, q)) continue;
+        if ((q.X - mine.X) * (q.X - mine.X) + (q.Y - mine.Y) * (q.Y - mine.Y) > 1500.f * 1500.f) continue;
+        UE_LOGI("[KREP] %s disc %p (%ls) within 15 m: readWrites %d, data %d", host ? "host" : "client", d,
+                R::ClassNameOf(d).c_str(), KrepField<int32_t>(d, L"readwrites"), KrepArrayNum(d, L"data"));
+    }
+    if (host && t >= 240000u) UE_LOGI("[ENTITY] done");
+}
+
 // VOTVCOOP_ENTITY_PROBE=dig: buried loot, digging and the metal detector. HOST 40 s: the underground spawner's own
 // timer run twice. HOST 50 s and 88 s: a coal buried (a dirthole_item_C named coal) 2 m before slot 1's body; 44 s, slot 1 moved beside the nearest buried item, on the landscape. CLIENT slot
 // 1, 60 s: a dig over the first coal, as its shovel digs one (dig_sync's drill door). Slot 1, 72 s: a shovel into its
@@ -3965,6 +4200,14 @@ void Tick(coop::net::Session* session) {
     }
     if (SoapMode()) {
         SoapStep(host, t);
+        return;
+    }
+    if (KcamMode()) {
+        KcamStep(host, t);
+        return;
+    }
+    if (KrepMode()) {
+        KrepStep(host, t);
         return;
     }
     if (DigMode()) {
