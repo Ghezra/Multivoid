@@ -34,7 +34,7 @@ inline constexpr uint32_t kMagic = 0x564D5450u;
 // This file is past the 1500-line hard cap and stays there: it is the single-feature exception the
 // rule names. One wire format, whose enum, payload structs and static_asserts are read together;
 // splitting it would put a kind's number in one file and its bytes in another.
-inline constexpr uint16_t kProtocolVersion = 376;
+inline constexpr uint16_t kProtocolVersion = 377;
 
 // The build line. Ghezra/Multivoid's builds are their own line, shown "bg283" where upstream's are "b283": its numbers
 // are minted apart from upstream's, so the same number names two different wires. A line build sets kLineBit, and
@@ -1793,6 +1793,10 @@ enum class ReliableKind : uint16_t {
     // sound and flash and leaves its bullet holes. Not pre-world. GunShotPayload.
     GunShot = 367,
 
+    // CLIENT->HOST its crossbow's bolt, HOST->ALL a player's (coop/props/gun_sync): every other peer flies a copy of it,
+    // whose damage is refused (the shooter's hit lane carries that). Not pre-world. BoltShotPayload.
+    BoltShot = 368,
+
     // CLIENT->HOST: water a client's bucket took on its own -- the game's own fill while the bucket is carried,
     // where the host's rows pin the copy and the client's change would otherwise be overwritten within a tick
     // (coop/props/bucket_sync, from the pin). The host judges the sender (its body within reach of its copy) and
@@ -3061,6 +3065,17 @@ struct GunShotPayload {
     float spread;
 };
 static_assert(sizeof(GunShotPayload) == 28, "GunShotPayload must be 28 bytes");
+
+// A crossbow's bolt (BoltShot): the shooter's slot (the host's word), whether it is the Zeus bolt, where it began and
+// its velocity.
+struct BoltShotPayload {
+    uint8_t slot;
+    uint8_t zeus;
+    uint8_t _pad[2];
+    float loc[3];
+    float vel[3];
+};
+static_assert(sizeof(BoltShotPayload) == 28, "BoltShotPayload must be 28 bytes");
 
 // A cremator's fuel and valve (CrematorFuel), named by the cremator lane's key.
 struct CrematorFuelPayload {
@@ -6140,8 +6155,8 @@ static_assert(sizeof(ExplosionSpawnPayload) <= 256 - 20 - 8,
 
 // A client's own launcher fired (ProjectileFired); the host keeps the shot for the blast that names it.
 struct ProjectileFiredPayload {
-    uint8_t  projClass;   // 1 rocket, 2 sticky bomb
-    uint8_t  launcher;    // 1 prop_funGun_rpg_C, 2 prop_funGun_stickyLauncher_C, 3 car1_witch_C
+    uint8_t  projClass;   // 1 rocket, 2 sticky bomb, 3 fireball
+    uint8_t  launcher;    // 1 prop_funGun_rpg_C, 2 prop_funGun_stickyLauncher_C, 3 car1_witch_C, 4 prop_funGun_fireballgun_C
     uint32_t shotId;      // nonzero, unique per slot per session
     float    origin[3];
 };
@@ -6150,7 +6165,8 @@ static_assert(sizeof(ProjectileFiredPayload) <= 256 - 20 - 8, "ProjectileFiredPa
 // An explosion a client's own player caused (ExplosionRequest), which the host performs.
 struct ExplosionRequestPayload {
     uint8_t  kind;        // 1 projectile, 2 hand, 3 self
-    uint8_t  srcClass;    // 1 rocket, 2 sticky bomb, 3 grenade, 4 pipe bomb, 5 the player, 6 poop grenade, 7 soap grenade
+    uint8_t  srcClass;    // 1 rocket, 2 sticky bomb, 3 grenade, 4 pipe bomb, 5 the player, 6 poop grenade, 7 soap grenade,
+                          // 8 fireball
     uint32_t shotId;      // projectile; 0 otherwise
     float    pillLevel;   // self; 0 otherwise
     float    loc[3];      // projectile, hand; 0 for self
