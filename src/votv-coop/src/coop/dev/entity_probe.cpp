@@ -5660,6 +5660,108 @@ void CarryFillStep(coop::net::Session& session, bool host, uint64_t t) {
     if (host && t >= 90000u) UE_LOGI("[ENTITY] done");
 }
 
+// VOTVCOOP_ENTITY_PROBE=circuit: every logic part and every display part on a host battery. HOST 40 s: a battery, the
+// seventeen logic parts each with a bulb beside it, and the six display parts, 3 m before it; every client beside them;
+// 45 s: a wire from the battery to each logic part and each display part, and from each logic part to its bulb. Every
+// peer, each 2 s from 50 s (`[CIRCUIT]`): which of the seventeen bulbs and six display parts it shows on (1) or off (0),
+// in the one order, so the host's line and each client's line compare character by character.
+constexpr const wchar_t* kCircuitLogic[] = {L"capacitor", L"delay", L"delayInit", L"delayInv", L"flipflop", L"gateAnd",
+                                            L"gateOr", L"not", L"reader", L"route", L"sequence", L"wireless", L"binary",
+                                            L"switch", L"pulsar", L"pendulum", L"laserReceiver"};
+constexpr const wchar_t* kCircuitShow[] = {L"pixel", L"polarized", L"polarizedRef", L"piezo", L"laser", L"laserSensor"};
+constexpr int kCircuitLogicN = 17, kCircuitShowN = 6;
+std::wstring CircuitClass(const wchar_t* part) { return std::wstring(L"prop_wireComponent_") + part + L"_C"; }
+bool CircuitMode() {
+    static const bool v = coop::config::ReadEnv("VOTVCOOP_ENTITY_PROBE") == "circuit";
+    return v;
+}
+void CircuitStep(coop::net::Session& session, bool host, uint64_t t) {
+    void* const me = coop::players::Registry::Get().Local();
+    if (!me) return;
+    static ue_wrap::FVector s_base{};
+    static bool s_haveBase = false;
+    static int s_step = 0;
+    static void* s_battery = nullptr;
+    auto logicAt = [&](int k) { return ue_wrap::FVector{s_base.X, s_base.Y - 600.f + 70.f * static_cast<float>(k), s_base.Z}; };
+    auto bulbAt = [&](int k) { ue_wrap::FVector v = logicAt(k); v.X += 80.f; return v; };
+    auto showAt = [&](int k) { return ue_wrap::FVector{s_base.X + 250.f, s_base.Y - 200.f + 80.f * static_cast<float>(k), s_base.Z}; };
+    if (host && s_step == 0 && t >= 40000u) {
+        s_step = 1;
+        ue_wrap::FVector at{};
+        E::TryGetActorLocation(me, at);
+        s_base = {at.X + 300.f, at.Y, at.Z};
+        s_haveBase = true;
+        s_battery = SpawnStamped(L"prop_wirebattery_C", ue_wrap::FVector{s_base.X - 200.f, s_base.Y, s_base.Z});
+        int ok = 0;
+        for (int k = 0; k < kCircuitLogicN; ++k) {
+            ok += SpawnStamped(CircuitClass(kCircuitLogic[k]).c_str(), logicAt(k)) ? 1 : 0;
+            ok += SpawnStamped(L"prop_wireComponent_bulb_C", bulbAt(k)) ? 1 : 0;
+        }
+        for (int k = 0; k < kCircuitShowN; ++k) ok += SpawnStamped(CircuitClass(kCircuitShow[k]).c_str(), showAt(k)) ? 1 : 0;
+        UE_LOGI("[CIRCUIT] host: a battery (%d) and %d of %d parts laid", s_battery ? 1 : 0, ok, 2 * kCircuitLogicN + kCircuitShowN);
+        for (int k = 1; k <= 2; ++k)
+            coop::teleport_client::OrderToPose(session, k, ue_wrap::FVector{at.X + 150.f, at.Y + 100.f * k, at.Z + 20.f},
+                                               ue_wrap::FRotator{});
+    }
+    if (!host && !s_haveBase) {
+        if (coop::RemotePlayer* const hp = coop::players::Registry::Get().Puppet(0); hp && hp->valid()) {
+            ue_wrap::FVector at{};
+            if (E::TryGetActorLocation(hp->GetActor(), at)) {
+                s_base = {at.X + 300.f, at.Y, at.Z};
+                s_haveBase = WireNearest(CircuitClass(kCircuitLogic[0]).c_str(), logicAt(0)) != nullptr;
+            }
+        }
+    }
+    if (!s_haveBase) return;
+    auto at = [&](const wchar_t* cls, const ue_wrap::FVector& v) -> void* {
+        void* best = nullptr;
+        float bestD = 35.f * 35.f;   // the parts stand 70 cm apart: the nearest within half that is the one laid there
+        for (void* o : R::FindObjectsByClass(cls)) {
+            ue_wrap::FVector q{};
+            if (!o || !R::IsLive(o) || R::NameStartsWith(R::NameOf(o), L"Default__") || !E::TryGetActorLocation(o, q)) continue;
+            const float d = (q.X - v.X) * (q.X - v.X) + (q.Y - v.Y) * (q.Y - v.Y);
+            if (d < bestD) {
+                bestD = d;
+                best = o;
+            }
+        }
+        return best;
+    };
+    if (host && s_step == 1 && t >= 45000u) {
+        s_step = 2;
+        int ok = 0, n = 0;
+        for (int k = 0; k < kCircuitLogicN; ++k) {
+            void* const part = at(CircuitClass(kCircuitLogic[k]).c_str(), logicAt(k));
+            void* const bulb = at(L"prop_wireComponent_bulb_C", bulbAt(k));
+            ok += WireDraw(s_battery, part) ? 1 : 0;
+            ok += WireDraw(part, bulb) ? 1 : 0;
+            n += 2;
+        }
+        for (int k = 0; k < kCircuitShowN; ++k) {
+            ok += WireDraw(s_battery, at(CircuitClass(kCircuitShow[k]).c_str(), showAt(k))) ? 1 : 0;
+            ++n;
+        }
+        UE_LOGI("[CIRCUIT] host: %d of %d wires drawn", ok, n);
+    }
+    static uint64_t s_next = 0;
+    if ((host && t < 50000u) || t > 200000u || t < s_next) return;
+    s_next = t + 2000u;
+    std::string bulbs, shows;
+    for (int k = 0; k < kCircuitLogicN; ++k) {
+        void* const bulb = at(L"prop_wireComponent_bulb_C", bulbAt(k));
+        const uint32_t eid = bulb ? static_cast<uint32_t>(coop::element::Registry::Get().EidForActor(bulb)) : 0;
+        bulbs += !bulb ? '-' : coop::wire_sync::PartShown(eid) ? '1' : '0';
+    }
+    for (int k = 0; k < kCircuitShowN; ++k) {
+        void* const part = at(CircuitClass(kCircuitShow[k]).c_str(), showAt(k));
+        const uint32_t eid = part ? static_cast<uint32_t>(coop::element::Registry::Get().EidForActor(part)) : 0;
+        shows += !part ? '-' : coop::wire_sync::PartShown(eid) ? '1' : '0';
+    }
+    UE_LOGI("[CIRCUIT] %s t=%llu: bulbs %s, displays %s", host ? "host" : "client", static_cast<unsigned long long>(t / 1000u),
+            bulbs.c_str(), shows.c_str());
+    if (host && t >= 110000u) UE_LOGI("[ENTITY] done");
+}
+
 void ScrapStep(coop::net::Session& session, bool host, uint64_t t) {
     static int s_step = 0;
     static ue_wrap::FVector s_place{};
@@ -6004,6 +6106,10 @@ void Tick(coop::net::Session* session) {
     }
     if (SoapMode()) {
         SoapStep(host, t);
+        return;
+    }
+    if (CircuitMode()) {
+        CircuitStep(*session, host, t);
         return;
     }
     if (CarryFillMode()) {

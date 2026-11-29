@@ -43,6 +43,8 @@ uint32_t Cuts();
 uint32_t Pulses();
 uint32_t PartsOn();
 uint32_t Refused();
+// Whether this peer shows the part `eid` on: a client, the host's word; the host, its circuit passed it within 0.5 s.
+bool PartShown(uint32_t eid);
 
 void OnDisconnect();
 

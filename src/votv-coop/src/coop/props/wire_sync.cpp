@@ -721,6 +721,11 @@ uint32_t Cuts() { return g_cuts; }
 uint32_t Pulses() { return g_pulses; }
 uint32_t PartsOn() { return g_partsOn; }
 uint32_t Refused() { return g_refused; }
+bool PartShown(uint32_t eid) {
+    if (IsClient()) return g_on.count(eid) != 0;
+    const auto it = g_lit.find(eid);
+    return it != g_lit.end() && ::GetTickCount64() < it->second.last + 500;   // HOST: its circuit passed it this half second
+}
 
 void OnDisconnect() {
     if (g_made || g_cuts || g_pulses || g_partsOn || g_refused)
