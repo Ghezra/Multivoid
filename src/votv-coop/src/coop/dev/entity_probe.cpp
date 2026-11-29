@@ -5038,6 +5038,142 @@ void Batch4Step(coop::net::Session& session, bool host, uint64_t t) {
     if (host && t >= 120000u) UE_LOGI("[ENTITY] done");
 }
 
+// VOTVCOOP_ENTITY_PROBE=batch5: a duck, a llama, a dream plush and a motion light. HOST 40 s: the first three 3 m before
+// it, the light 12 m off, every client beside them; every peer powers its light. Slot 1, 60 s: its use of the duck. HOST
+// 70 s: the llama's scare; 78 s: fire on the plush. Slot 1, 80 s: the plush's sphere touched by the host's body. HOST
+// 85 s: slot 1 sent to the light, 90 s the duck dropped under its fall line (its tick hops it), 100 s slot 1 back. Each
+// peer, each 2 s (`[BATCH5]`): the duck's place, the llama's `h` and light, the plush's `isevil` and this machine's
+// dream odds, the motion light's light.
+bool Batch5Mode() {
+    static const bool v = coop::config::ReadEnv("VOTVCOOP_ENTITY_PROBE") == "batch5";
+    return v;
+}
+void Batch5Step(coop::net::Session& session, bool host, uint64_t t) {
+    void* const me = coop::players::Registry::Get().Local();
+    if (!me) return;
+    const int slot = coop::players::Registry::Get().LocalPeerId();
+    static ue_wrap::FVector s_base{}, s_home{};
+    static bool s_haveBase = false, s_powered = false;
+    static int s_step = 0;
+    if (host && s_step == 0 && t >= 40000u) {
+        s_step = 1;
+        E::TryGetActorLocation(me, s_home);
+        s_base = {s_home.X + 300.f, s_home.Y, s_home.Z};
+        s_haveBase = true;
+        int ok = 0;
+        float y = -150.f;
+        for (const wchar_t* c : {L"prop_duc_C", L"prop_llama_C", L"prop_dreamplush_C"}) {
+            ok = ok * 10 + (SpawnStamped(c, ue_wrap::FVector{s_base.X, s_base.Y + y, s_base.Z}) ? 1 : 0);
+            y += 150.f;
+        }
+        ok = ok * 10 + (SpawnStamped(L"prop_motionLight_C", ue_wrap::FVector{s_base.X + 1200.f, s_base.Y, s_base.Z}) ? 1 : 0);
+        UE_LOGI("[BATCH5] host: the four laid (ok=%04d)", ok);
+        for (int k = 1; k <= 2; ++k)
+            coop::teleport_client::OrderToPose(session, k, ue_wrap::FVector{s_home.X + 150.f, s_home.Y + 100.f * k, s_home.Z + 20.f},
+                                               ue_wrap::FRotator{});
+    }
+    static void* s_duc = nullptr;   // held once found: its hop takes it far from the layout
+    if (!host && !s_duc) {
+        if (coop::RemotePlayer* const hp = coop::players::Registry::Get().Puppet(0); hp && hp->valid()) {
+            ue_wrap::FVector at{};
+            if (E::TryGetActorLocation(hp->GetActor(), at)) {
+                s_base = {at.X + 300.f, at.Y, at.Z};
+                s_haveBase = true;
+            }
+        }
+    }
+    if (!s_haveBase) return;
+    if (!s_duc || !R::IsLive(s_duc)) s_duc = WireNearest(L"prop_duc_C", s_base);
+    void* const duc = s_duc;
+    void* const llama = WireNearest(L"prop_llama_C", s_base);
+    void* const dream = WireNearest(L"prop_dreamplush_C", s_base);
+    void* const light = WireNearest(L"prop_motionLight_C", ue_wrap::FVector{s_base.X + 1200.f, s_base.Y, s_base.Z});
+    auto call = [&](void* o, const wchar_t* fn, auto&& set) {
+        ue_wrap::ParamFrame f(o ? R::FindDispatchFunctionCached(R::ClassOf(o), fn) : nullptr);
+        if (!f.valid()) return false;
+        set(f);
+        return ue_wrap::Call(o, f);
+    };
+    if (light && !s_powered) {
+        const int32_t op = R::FindPropertyOffset(R::ClassOf(light), L"power");
+        if (op >= 0) *(static_cast<char*>(light) + op) = 1;
+        s_powered = op >= 0;
+        UE_LOGI("[BATCH5] %s: its motion light powered (%d)", host ? "host" : "client", s_powered ? 1 : 0);
+    }
+    if (!host && slot == 1) {
+        if (s_step == 0 && t >= 60000u) {
+            s_step = 1;
+            UE_LOGI("[BATCH5] slot 1: its use of the duck (ran=%d)", call(duc, L"actionOptionIndex", [&](ue_wrap::ParamFrame& f) {
+                f.Set<void*>(L"player", me);
+                f.Set<uint8_t>(L"action", 4);
+            }) ? 1 : 0);
+        }
+        if (s_step == 1 && t >= 80000u) {
+            s_step = 2;
+            coop::RemotePlayer* const hp = coop::players::Registry::Get().Puppet(0);
+            void* const body = hp && hp->valid() ? hp->GetActor() : nullptr;
+            UE_LOGI("[BATCH5] slot 1: the plush's sphere touched by the host's body (ran=%d)",
+                    call(dream, L"BndEvt__prop_dreamplush_dreamrad_K2Node_ComponentBoundEvent_0_ComponentBeginOverlapSignature__DelegateSignature",
+                         [&](ue_wrap::ParamFrame& f) { f.Set<void*>(L"OtherActor", body); }) ? 1 : 0);
+        }
+    }
+    if (host && s_step == 4 && t >= 90000u) {
+        s_step = 5;
+        ue_wrap::FVector at{};
+        E::TryGetActorLocation(duc, at);
+        UE_LOGI("[BATCH5] host: the duck dropped out of the world (from %.0f,%.0f,%.0f; ran=%d)", at.X, at.Y, at.Z,
+                duc && E::SetActorLocation(duc, ue_wrap::FVector{at.X, at.Y, -1020000.f}) ? 1 : 0);
+    }
+    if (host && s_step == 1 && t >= 70000u) {
+        s_step = 2;
+        UE_LOGI("[BATCH5] host: the llama's scare (ran=%d)", call(llama, L"Jump", [](ue_wrap::ParamFrame&) {}) ? 1 : 0);
+    }
+    if (host && s_step == 2 && t >= 78000u) {
+        s_step = 3;
+        UE_LOGI("[BATCH5] host: fire on the plush (ran=%d)",
+                call(dream, L"fireDamage", [](ue_wrap::ParamFrame& f) { f.Set<float>(L"damage", 10.f); }) ? 1 : 0);
+    }
+    if (host && s_step == 3 && t >= 85000u && light) {
+        s_step = 4;
+        ue_wrap::FVector at{};
+        E::TryGetActorLocation(light, at);
+        coop::teleport_client::OrderToPose(session, 1, ue_wrap::FVector{at.X + 120.f, at.Y, at.Z + 20.f}, ue_wrap::FRotator{});
+        UE_LOGI("[BATCH5] host: slot 1 sent to the motion light");
+    }
+    if (host && s_step == 5 && t >= 100000u) {
+        s_step = 6;
+        coop::teleport_client::OrderToPose(session, 1, ue_wrap::FVector{s_home.X + 150.f, s_home.Y + 100.f, s_home.Z + 20.f},
+                                           ue_wrap::FRotator{});
+        UE_LOGI("[BATCH5] host: slot 1 sent back");
+    }
+    static uint64_t s_next = 0;
+    if ((host && t < 50000u) || t > 200000u || t < s_next) return;
+    s_next = t + 2000u;
+    auto flag = [](void* o, const wchar_t* n) {
+        const int32_t off = o ? R::FindPropertyOffset(R::ClassOf(o), n) : -1;
+        return off >= 0 ? (*(static_cast<char*>(o) + off) ? 1 : 0) : -1;
+    };
+    auto visible = [](void* o, const wchar_t* n) {
+        const int32_t off = o ? R::FindPropertyOffset(R::ClassOf(o), n) : -1;
+        void* const c = off >= 0 ? *reinterpret_cast<void**>(static_cast<char*>(o) + off) : nullptr;
+        ue_wrap::ParamFrame f(c && R::IsLive(c) ? R::FindDispatchFunctionCached(R::ClassOf(c), L"IsVisible") : nullptr);
+        return f.valid() && ue_wrap::Call(c, f) && f.Get<bool>(L"ReturnValue") ? 1 : 0;
+    };
+    float odds = -9.f;
+    if (dream) {
+        const int32_t og = R::FindPropertyOffset(R::ClassOf(dream), L"gamemode");
+        void* const gm = og >= 0 ? *reinterpret_cast<void**>(static_cast<char*>(dream) + og) : nullptr;
+        const int32_t oo = gm && R::IsLive(gm) ? R::FindPropertyOffset(R::ClassOf(gm), L"dreamProbability") : -1;
+        if (oo >= 0) odds = *reinterpret_cast<float*>(static_cast<char*>(gm) + oo);
+    }
+    ue_wrap::FVector d{};
+    E::TryGetActorLocation(duc, d);
+    UE_LOGI("[BATCH5] %s t=%llu: duck at %.0f,%.0f,%.0f; llama h %d light %d; plush evil %d, dream odds %.0f; motion light %d",
+            host ? "host" : "client", static_cast<unsigned long long>(t / 1000u), d.X, d.Y, d.Z, flag(llama, L"h"),
+            visible(llama, L"pointlight"), flag(dream, L"isevil"), odds, visible(light, L"pointlight"));
+    if (host && t >= 120000u) UE_LOGI("[ENTITY] done");
+}
+
 void ScrapStep(coop::net::Session& session, bool host, uint64_t t) {
     static int s_step = 0;
     static ue_wrap::FVector s_place{};
@@ -5382,6 +5518,10 @@ void Tick(coop::net::Session* session) {
     }
     if (SoapMode()) {
         SoapStep(host, t);
+        return;
+    }
+    if (Batch5Mode()) {
+        Batch5Step(*session, host, t);
         return;
     }
     if (Batch4Mode()) {
