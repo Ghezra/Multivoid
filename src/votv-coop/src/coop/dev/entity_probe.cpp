@@ -76,6 +76,7 @@
 #include "coop/world/whiteboard_sync.h"
 #include "coop/props/craft_sync.h"
 #include "coop/props/detector_sync.h"
+#include "coop/props/flame_sync.h"
 #include "coop/world/dig_sync.h"
 #include "ue_wrap/world/economy.h"
 #include "ue_wrap/world/world_singleton.h"
@@ -2616,6 +2617,76 @@ void QuitGameStep(bool host, uint64_t t) {
     UE_LOGI("[QUIT] host: QuitGame returned (ok=%d)", ok ? 1 : 0);
 }
 
+// VOTVCOOP_ENTITY_PROBE=flame: a client's flamethrower. HOST 95 s: three coals spawned 4 m before slot 1, along its
+// facing. Slot 1: 98 s a flamethrower into its hand, 100 s its left button down, facing the coals a little down;
+// 106 s up. Every peer, each 2 s from 96 s (`[FLAME]`): the flame lane's counters, and its copy of slot 1's flame active.
+bool FlameMode() {
+    static const bool v = coop::config::ReadEnv("VOTVCOOP_ENTITY_PROBE") == "flame";
+    return v;
+}
+void FlameStep(bool host, uint64_t t) {
+    void* const me = coop::players::Registry::Get().Local();
+    if (!me) return;
+    const int slot = coop::players::Registry::Get().LocalPeerId();
+    static int s_step = 0;
+    if (host && s_step == 0 && t >= 95000u) {
+        s_step = 1;
+        coop::RemotePlayer* const rp = coop::players::Registry::Get().Puppet(1);
+        void* const body = rp && rp->valid() ? rp->GetActor() : nullptr;
+        ue_wrap::FVector at{};
+        ue_wrap::FRotator rot{};
+        void* const cls = CR::ResolveClass(L"prop_coal_C", CR::AnyFamily(), CR::Load::Immediate).cls;
+        if (body && cls && E::TryGetActorLocation(body, at) && E::TryGetActorRotation(body, rot)) {
+            const float yaw = rot.Yaw * 3.14159265f / 180.f;
+            int n = 0;
+            for (int i = -1; i <= 1; ++i)
+                n += E::SpawnActor(cls, ue_wrap::FVector{at.X + 400.f * std::cos(yaw) - 40.f * i * std::sin(yaw),
+                                                         at.Y + 400.f * std::sin(yaw) + 40.f * i * std::cos(yaw), at.Z - 40.f})
+                         ? 1 : 0;
+            UE_LOGI("[FLAME] host: %d coals spawned 4 m before slot 1 (yaw %.0f)", n, rot.Yaw);
+        }
+    }
+    if (!host && slot == 1) {
+        auto lmb = [&](const wchar_t* fn) {
+            void* const hand = coop::hand_item::LocalHandActor();
+            ue_wrap::ParamFrame f(hand ? R::FindDispatchFunctionCached(R::ClassOf(hand), fn) : nullptr);
+            if (!f.valid()) return false;
+            f.Set<void*>(L"player", me);
+            return ue_wrap::Call(hand, f);
+        };
+        if (s_step == 0 && t >= 98000u) {
+            s_step = 1;
+            UE_LOGI("[FLAME] slot 1: a flamethrower into its hand (ok=%d)",
+                    coop::dev::drill_hand::TakeIntoHandNow(L"flamethrower", L"prop_flamethrower_C") ? 1 : 0);
+        }
+        if (s_step == 1 && t >= 100000u) {
+            s_step = 2;
+            ue_wrap::FRotator rot = E::GetControlRotation(E::GetController(me));
+            rot.Pitch = -12.f;
+            E::SetControlRotation(E::GetController(me), rot);
+            UE_LOGI("[FLAME] slot 1: its left button down (ran=%d)", lmb(L"playerHandUse_LMB") ? 1 : 0);
+        }
+        if (s_step == 2 && t >= 106000u) {
+            s_step = 3;
+            UE_LOGI("[FLAME] slot 1: its left button up (ran=%d)", lmb(L"playerHandRelease_LMB") ? 1 : 0);
+        }
+    }
+    static uint64_t s_next = 0;
+    if (t < 96000u || t > 130000u || t < s_next) return;
+    s_next = t + 2000u;
+    bool active = false;
+    if (void* const m = coop::hand_item::MirrorActorForSlot(1)) {
+        const int32_t off = R::FindPropertyOffset(R::ClassOf(m), L"eff_flamethrower");
+        void* const eff = off >= 0 ? *reinterpret_cast<void**>(static_cast<char*>(m) + off) : nullptr;
+        ue_wrap::ParamFrame f(eff ? R::FindDispatchFunctionCached(R::ClassOf(eff), L"IsActive") : nullptr);
+        if (f.valid() && ue_wrap::Call(eff, f)) active = f.Get<bool>(L"ReturnValue");
+    }
+    UE_LOGI("[FLAME] %s t=%llu: sent %u, shown %u, host casts %u; slot 1's flame here active %d", host ? "host" : "client",
+            static_cast<unsigned long long>(t / 1000u), coop::flame_sync::Sent(), coop::flame_sync::Shown(),
+            coop::flame_sync::Casts(), active ? 1 : 0);
+    if (host && t >= 125000u) UE_LOGI("[ENTITY] done");
+}
+
 // VOTVCOOP_ENTITY_PROBE=chive: a treasure chest and a bee box. HOST 40 s: a chest and a bee box spawned 2.5 m before
 // it; 46 s a treasure key dropped onto the chest; 72 s its hive filled (full, as its honey rolls would). Slot 1: 55 s
 // the chest opened (action 4), 60 s its gold taken (action 7), 65 s bees (`bhive`) into its hand and put in, 80 s an
@@ -4485,6 +4556,10 @@ void Tick(coop::net::Session* session) {
     }
     if (SoapMode()) {
         SoapStep(host, t);
+        return;
+    }
+    if (FlameMode()) {
+        FlameStep(host, t);
         return;
     }
     if (ChiveMode()) {
