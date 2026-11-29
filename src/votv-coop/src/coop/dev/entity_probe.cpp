@@ -2616,6 +2616,116 @@ void QuitGameStep(bool host, uint64_t t) {
     UE_LOGI("[QUIT] host: QuitGame returned (ok=%d)", ok ? 1 : 0);
 }
 
+// VOTVCOOP_ENTITY_PROBE=chive: a treasure chest and a bee box. HOST 40 s: a chest and a bee box spawned 2.5 m before
+// it; 46 s a treasure key dropped onto the chest; 72 s its hive filled (full, as its honey rolls would). Slot 1: 55 s
+// the chest opened (action 4), 60 s its gold taken (action 7), 65 s bees (`bhive`) into its hand and put in, 80 s an
+// empty jar into its hand and the honey taken. Every peer, each 5 s from 35 s (`[CHIVE]`): the chest's key, lid and
+// gold, the hive's bees, fullness and honey, and the points.
+bool ChiveMode() {
+    static const bool v = coop::config::ReadEnv("VOTVCOOP_ENTITY_PROBE") == "chive";
+    return v;
+}
+void ChiveStep(bool host, uint64_t t) {
+    void* const me = coop::players::Registry::Get().Local();
+    if (!me) return;
+    const int slot = coop::players::Registry::Get().LocalPeerId();
+    auto nearest = [&](const wchar_t* cls) -> void* {
+        ue_wrap::FVector mine{};
+        E::TryGetActorLocation(me, mine);
+        void* best = nullptr;
+        float bd = 1e12f;
+        for (void* o : R::FindObjectsByClass(cls)) {
+            ue_wrap::FVector q{};
+            if (!o || !R::IsLive(o) || R::NameStartsWith(R::NameOf(o), L"Default__") || !E::TryGetActorLocation(o, q)) continue;
+            const float d = (q.X - mine.X) * (q.X - mine.X) + (q.Y - mine.Y) * (q.Y - mine.Y);
+            if (d < bd) { bd = d; best = o; }
+        }
+        return best;
+    };
+    auto flag = [](void* o, const wchar_t* n) {
+        const int32_t off = o ? R::FindPropertyOffset(R::ClassOf(o), n) : -1;
+        return off >= 0 && *reinterpret_cast<bool*>(static_cast<char*>(o) + off);
+    };
+    auto setFlag = [](void* o, const wchar_t* n, bool v) {
+        const int32_t off = o ? R::FindPropertyOffset(R::ClassOf(o), n) : -1;
+        if (off >= 0) *reinterpret_cast<bool*>(static_cast<char*>(o) + off) = v;
+    };
+    auto call = [&](void* o, const wchar_t* fn, int action) {
+        ue_wrap::ParamFrame f(o ? R::FindDispatchFunctionCached(R::ClassOf(o), fn) : nullptr);
+        if (!f.valid()) return false;
+        f.Set<void*>(L"player", me);
+        if (action >= 0) f.Set<uint8_t>(L"action", static_cast<uint8_t>(action));
+        return ue_wrap::Call(o, f);
+    };
+    static ue_wrap::FVector s_chestAt{};
+    static int s_step = 0;
+    if (host) {
+        if (s_step == 0 && t >= 40000u) {
+            s_step = 1;
+            ue_wrap::FVector at{};
+            E::TryGetActorLocation(me, at);
+            s_chestAt = {at.X + 250.f, at.Y + 120.f, at.Z};
+            void* const cc = CR::ResolveClass(L"prop_treasureChest_C", CR::AnyFamily(), CR::Load::Immediate).cls;
+            void* const hc = CR::ResolveClass(L"prop_beebox_C", CR::AnyFamily(), CR::Load::Immediate).cls;
+            void* const c = cc ? E::SpawnActor(cc, s_chestAt) : nullptr;
+            void* const h = hc ? E::SpawnActor(hc, ue_wrap::FVector{at.X + 250.f, at.Y - 120.f, at.Z}) : nullptr;
+            UE_LOGI("[CHIVE] host: a chest %p and a bee box %p spawned", c, h);
+        }
+        if (s_step == 1 && t >= 46000u) {
+            s_step = 2;
+            void* const kc = CR::ResolveClass(L"prop_treasureKey_C", CR::AnyFamily(), CR::Load::Immediate).cls;
+            void* const c = nearest(L"prop_treasureChest_C");
+            ue_wrap::FVector ca{};
+            if (c) E::TryGetActorLocation(c, ca);
+            void* const k = kc && c ? E::SpawnActor(kc, ue_wrap::FVector{ca.X, ca.Y, ca.Z + 60.f}) : nullptr;
+            // A spawned chest has no gold, and the key's fall may miss its sphere: the drill gives it both, as the key's
+            // touch and the treasure's spawner would.
+            setFlag(c, L"hasKey", true);
+            setFlag(c, L"hasGold", true);
+            ue_wrap::ParamFrame f(c ? R::FindDispatchFunctionCached(R::ClassOf(c), L"upd") : nullptr);
+            if (f.valid()) ue_wrap::Call(c, f);
+            UE_LOGI("[CHIVE] host: a key dropped onto the chest: %p; the chest given its key and gold", k);
+        }
+        if (s_step == 2 && t >= 72000u) {
+            s_step = 3;
+            void* const h = nearest(L"prop_beebox_C");
+            setFlag(h, L"full", true);
+            ue_wrap::ParamFrame f(h ? R::FindDispatchFunctionCached(R::ClassOf(h), L"upd") : nullptr);
+            if (f.valid()) ue_wrap::Call(h, f);
+            UE_LOGI("[CHIVE] host: its hive filled for the drill");
+        }
+    } else if (slot == 1) {
+        void* const c = nearest(L"prop_treasureChest_C");
+        void* const h = nearest(L"prop_beebox_C");
+        if (s_step == 0 && t >= 55000u) { s_step = 1; UE_LOGI("[CHIVE] slot 1: opens the chest (ran=%d)", call(c, L"actionOptionIndex", 4) ? 1 : 0); }
+        if (s_step == 1 && t >= 60000u) { s_step = 2; UE_LOGI("[CHIVE] slot 1: takes the gold (ran=%d)", call(c, L"actionOptionIndex", 7) ? 1 : 0); }
+        if (s_step == 2 && t >= 65000u) {
+            s_step = 3;
+            const bool held = coop::dev::drill_hand::TakeIntoHandNow(L"bhive", L"prop_C");
+            UE_LOGI("[CHIVE] slot 1: bees into its hand (ok=%d) and put in (ran=%d)", held ? 1 : 0, call(h, L"playerUsedOn", -1) ? 1 : 0);
+        }
+        if (s_step == 3 && t >= 80000u) {
+            s_step = 4;
+            const bool held = coop::dev::drill_hand::TakeIntoHandNow(L"cleanjar", L"prop_cleanjar_C");
+            UE_LOGI("[CHIVE] slot 1: an empty jar into its hand (ok=%d) and the honey taken (ran=%d)", held ? 1 : 0,
+                    call(h, L"playerUsedOn", -1) ? 1 : 0);
+        }
+    }
+    static uint64_t s_next = 0;
+    if (t < 35000u || t > 110000u || t < s_next) return;
+    s_next = t + 5000u;
+    void* const c = nearest(L"prop_treasureChest_C");
+    void* const h = nearest(L"prop_beebox_C");
+    int32_t points = -1;
+    ue_wrap::economy::ReadPoints(&points);
+    const int32_t ho = h ? R::FindPropertyOffset(R::ClassOf(h), L"honey") : -1;
+    UE_LOGI("[CHIVE] %s t=%llu: chest key %d open %d gold %d; hive bees %d full %d honey %d; points %d", host ? "host" : "client",
+            static_cast<unsigned long long>(t / 1000u), flag(c, L"hasKey") ? 1 : 0, flag(c, L"opened") ? 1 : 0,
+            flag(c, L"hasGold") ? 1 : 0, flag(h, L"hasBees") ? 1 : 0, flag(h, L"full") ? 1 : 0,
+            ho >= 0 ? *reinterpret_cast<int32_t*>(static_cast<char*>(h) + ho) : -1, points);
+    if (host && t >= 105000u) UE_LOGI("[ENTITY] done");
+}
+
 // VOTVCOOP_ENTITY_PROBE=vend: a vending machine. HOST 40 s: slot 1 set 1.5 m before the vending machine nearest the
 // host. Every peer, 45 s: its copy powered (the drill's own, so the cord does not matter). Slot 1: 50 s and 56 s a coin
 // (pmoney_c_5) into its hand and put in (playerUsedOn); 63 s the first item it can afford bought (action 4, looking at
@@ -4375,6 +4485,10 @@ void Tick(coop::net::Session* session) {
     }
     if (SoapMode()) {
         SoapStep(host, t);
+        return;
+    }
+    if (ChiveMode()) {
+        ChiveStep(host, t);
         return;
     }
     if (VendMode()) {
