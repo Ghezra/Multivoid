@@ -38,6 +38,8 @@
 #include "ue_wrap/core/types.h"
 #include "ue_wrap/engine/engine.h"
 #include "ue_wrap/engine/engine_attach.h"
+#include "ue_wrap/engine/hit_result.h"
+#include "coop/props/wire_sync.h"
 #include "ue_wrap/core/sdk_profile_names.h"
 #include "ue_wrap/engine/engine_mainplayer.h"
 #include "ue_wrap/engine/engine_physics.h"
@@ -4402,6 +4404,131 @@ void* SpawnStamped(const wchar_t* name, const ue_wrap::FVector& at) {
     return E::FinishDeferredSpawn(a, at, ue_wrap::FRotator{}) ? a : nullptr;
 }
 
+// VOTVCOOP_ENTITY_PROBE=wire: wires and their circuit. HOST 40 s: a battery, a button and two bulbs 2 m before it, and
+// every client moved beside them. HOST 55 s: a wire from the battery to the second bulb, drawn as the wire tool draws.
+// Slot 1, 65 s: a wire from the button to the first bulb; 75 s and 80 s: a press of the button; 90 s: a cut of the
+// host's wire. Every peer, each 2 s from 50 s (`[WIRE]`): the wires near the layout, each bulb lit or not, and the
+// lane's counters.
+bool WireMode() {
+    static const bool v = coop::config::ReadEnv("VOTVCOOP_ENTITY_PROBE") == "wire";
+    return v;
+}
+void* WireNearest(const wchar_t* cls, const ue_wrap::FVector& at, int skip = 0) {
+    std::vector<std::pair<float, void*>> v;
+    for (void* o : R::FindObjectsByClass(cls)) {
+        ue_wrap::FVector q{};
+        if (!o || !R::IsLive(o) || R::NameStartsWith(R::NameOf(o), L"Default__") || !E::TryGetActorLocation(o, q)) continue;
+        const float d = (q.X - at.X) * (q.X - at.X) + (q.Y - at.Y) * (q.Y - at.Y) + (q.Z - at.Z) * (q.Z - at.Z);
+        if (d < 1500.f * 1500.f) v.push_back({d, o});
+    }
+    std::sort(v.begin(), v.end(), [](const auto& a, const auto& b) { return a.first < b.first; });
+    return skip < static_cast<int>(v.size()) ? v[skip].second : nullptr;
+}
+void* WireDraw(void* a, void* b) {
+    void* const me = coop::players::Registry::Get().Local();
+    void* const cls = R::FindClass(L"wire_C");
+    ue_wrap::FVector la{}, lb{};
+    if (!me || !cls || !a || !b || !E::TryGetActorLocation(a, la) || !E::TryGetActorLocation(b, lb)) return nullptr;
+    void* const w = E::SpawnActor(cls, la);
+    if (!w) return nullptr;
+    ue_wrap::ParamFrame fa(R::FindDispatchFunctionCached(R::ClassOf(w), L"attach_a"));
+    if (fa.valid() && ue_wrap::hit_result::Write(fa, L"hit", a, E::RootComponentOf(a), la) && fa.Set<void*>(L"player", me))
+        ue_wrap::Call(w, fa);
+    if (!R::IsLive(w)) return nullptr;
+    ue_wrap::ParamFrame fb(R::FindDispatchFunctionCached(R::ClassOf(w), L"attach_b"));
+    if (fb.valid() && ue_wrap::hit_result::Write(fb, L"hit", b, E::RootComponentOf(b), lb) && fb.Set<void*>(L"player", me))
+        ue_wrap::Call(w, fb);
+    return R::IsLive(w) ? w : nullptr;
+}
+bool WireLit(void* bulb) {
+    const int32_t off = bulb ? R::FindPropertyOffset(R::ClassOf(bulb), L"pointlight") : -1;
+    void* const c = off >= 0 ? *reinterpret_cast<void**>(static_cast<char*>(bulb) + off) : nullptr;
+    if (!c || !R::IsLive(c)) return false;
+    ue_wrap::ParamFrame f(R::FindDispatchFunctionCached(R::ClassOf(c), L"IsVisible"));
+    return f.valid() && ue_wrap::Call(c, f) && f.Get<bool>(L"ReturnValue");
+}
+void WireStep(coop::net::Session& session, bool host, uint64_t t) {
+    void* const me = coop::players::Registry::Get().Local();
+    if (!me) return;
+    const int slot = coop::players::Registry::Get().LocalPeerId();
+    static ue_wrap::FVector s_base{};
+    static bool s_haveBase = false;
+    static int s_step = 0;
+    if (host && s_step == 0 && t >= 40000u) {
+        s_step = 1;
+        ue_wrap::FVector at{};
+        E::TryGetActorLocation(me, at);
+        s_base = {at.X + 200.f, at.Y, at.Z};
+        s_haveBase = true;
+        struct P { const wchar_t* cls; float dy; };
+        static const P kLay[] = {{L"prop_wireComponent_button_C", 0.f}, {L"prop_wireComponent_bulb_C", 60.f},
+                                 {L"prop_wirebattery_C", -60.f}, {L"prop_wireComponent_bulb_C", -120.f}};
+        for (const P& q : kLay) {
+            void* const a = SpawnStamped(q.cls, ue_wrap::FVector{s_base.X, s_base.Y + q.dy, s_base.Z});
+            UE_LOGI("[WIRE] host: %ls laid (ok=%d)", q.cls, a ? 1 : 0);
+        }
+        for (int c = 1; c <= 2; ++c)
+            coop::teleport_client::OrderToPose(session, c, ue_wrap::FVector{at.X + 50.f, at.Y + 100.f * c, at.Z + 20.f},
+                                               ue_wrap::FRotator{});
+    }
+    if (!host && !s_haveBase) {
+        if (coop::RemotePlayer* const hp = coop::players::Registry::Get().Puppet(0); hp && hp->valid()) {
+            ue_wrap::FVector at{};
+            if (E::TryGetActorLocation(hp->GetActor(), at)) {
+                s_base = {at.X + 200.f, at.Y, at.Z};
+                s_haveBase = true;
+            }
+        }
+    }
+    if (!s_haveBase) return;
+    auto at = [&](float dy) { return ue_wrap::FVector{s_base.X, s_base.Y + dy, s_base.Z}; };
+    void* const button = WireNearest(L"prop_wireComponent_button_C", at(0.f));
+    void* const bulb1 = WireNearest(L"prop_wireComponent_bulb_C", at(60.f));
+    void* const battery = WireNearest(L"prop_wirebattery_C", at(-60.f));
+    void* const bulb2 = WireNearest(L"prop_wireComponent_bulb_C", at(-120.f));
+    static void* s_hostWire = nullptr;
+    if (host && s_step == 1 && t >= 55000u) {
+        s_step = 2;
+        s_hostWire = WireDraw(battery, bulb2);
+        UE_LOGI("[WIRE] host: a wire from the battery to the second bulb drawn (ok=%d)", s_hostWire ? 1 : 0);
+    }
+    if (!host && slot == 1) {
+        if (s_step == 0 && t >= 65000u) {
+            s_step = 1;
+            UE_LOGI("[WIRE] slot 1: a wire from the button to the first bulb drawn (ok=%d)", WireDraw(button, bulb1) ? 1 : 0);
+        }
+        auto press = [&](const char* which) {
+            ue_wrap::ParamFrame f(button ? R::FindDispatchFunctionCached(R::ClassOf(button), L"actionOptionIndex") : nullptr);
+            const bool ok = f.valid() && f.Set<void*>(L"player", me) && f.Set<uint8_t>(L"action", 4) && ue_wrap::Call(button, f);
+            UE_LOGI("[WIRE] slot 1: %s press of the button (ran=%d)", which, ok ? 1 : 0);
+        };
+        if (s_step == 1 && t >= 75000u) { s_step = 2; press("a first"); }
+        if (s_step == 2 && t >= 80000u) { s_step = 3; press("a second"); }
+        if (s_step == 3 && t >= 90000u) {
+            s_step = 4;
+            void* const w = WireNearest(L"wire_C", at(-90.f));
+            ue_wrap::ParamFrame f(w ? R::FindDispatchFunctionCached(R::ClassOf(w), L"actionOptionIndex") : nullptr);
+            const bool ok = f.valid() && f.Set<void*>(L"player", me) && f.Set<uint8_t>(L"action", 4) && ue_wrap::Call(w, f);
+            UE_LOGI("[WIRE] slot 1: a cut of the wire nearest the battery (ran=%d)", ok ? 1 : 0);
+        }
+    }
+    static uint64_t s_next = 0;
+    if ((host && t < 50000u) || t > 200000u || t < s_next) return;
+    s_next = t + 2000u;
+    int wires = 0;
+    for (void* o : R::FindObjectsByClass(L"wire_C")) {
+        ue_wrap::FVector q{};
+        if (o && R::IsLive(o) && !R::NameStartsWith(R::NameOf(o), L"Default__") && E::TryGetActorLocation(o, q) &&
+            (q.X - s_base.X) * (q.X - s_base.X) + (q.Y - s_base.Y) * (q.Y - s_base.Y) < 1000.f * 1000.f)
+            ++wires;
+    }
+    UE_LOGI("[WIRE] %s t=%llu: parts %d%d%d%d, wires %d, bulb1 lit %d, bulb2 lit %d; made %u, cuts %u, pulses %u, on %u, refused %u",
+            host ? "host" : "client", static_cast<unsigned long long>(t / 1000u), button ? 1 : 0, bulb1 ? 1 : 0, battery ? 1 : 0,
+            bulb2 ? 1 : 0, wires, WireLit(bulb1) ? 1 : 0, WireLit(bulb2) ? 1 : 0, coop::wire_sync::WiresMade(),
+            coop::wire_sync::Cuts(), coop::wire_sync::Pulses(), coop::wire_sync::PartsOn(), coop::wire_sync::Refused());
+    if (host && t >= 105000u) UE_LOGI("[ENTITY] done");
+}
+
 void ScrapStep(coop::net::Session& session, bool host, uint64_t t) {
     static int s_step = 0;
     static ue_wrap::FVector s_place{};
@@ -4746,6 +4873,10 @@ void Tick(coop::net::Session* session) {
     }
     if (SoapMode()) {
         SoapStep(host, t);
+        return;
+    }
+    if (WireMode()) {
+        WireStep(*session, host, t);
         return;
     }
     if (PgunMode()) {
