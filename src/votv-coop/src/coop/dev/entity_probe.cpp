@@ -6153,6 +6153,107 @@ void PropGunStep(bool host, uint64_t t) {
     if (host && t >= 85000u) UE_LOGI("[ENTITY] done");
 }
 
+// VOTVCOOP_ENTITY_PROBE=boom: a hydrogen balloon, an explosive vehicle, wire dynamite, a wire jet and a wire laser.
+// HOST 40 s: the balloon, the vehicle and a battery with the dynamite, the jet and the laser (all frozen) 15 m before it;
+// every client beside the host. 45 s: wires from the battery to the jet and the laser; 50 s: the balloon lit, 53 s
+// broken; 60 s: 500 impact damage to the vehicle; 68 s: a wire to the dynamite. Every peer, each 2 s (`[BOOM]`): the explosions born
+// near the layout since the start, whether it shows the jet and the laser on (each half second), and whether the balloon, the vehicle and
+// the dynamite still stand.
+bool BoomMode() {
+    static const bool v = coop::config::ReadEnv("VOTVCOOP_ENTITY_PROBE") == "boom";
+    return v;
+}
+void BoomStep(coop::net::Session& session, bool host, uint64_t t) {
+    void* const me = coop::players::Registry::Get().Local();
+    if (!me) return;
+    static ue_wrap::FVector s_base{};
+    static bool s_haveBase = false;
+    static int s_step = 0;
+    static void* s_battery = nullptr;
+    const wchar_t* const names[5] = {L"prop_balloon_h_C", L"prop_explodVehicle_C", L"prop_wireComponent_dynamite_C",
+                                     L"prop_wireComponent_jet_C", L"prop_wireComponent_laser_C"};
+    auto spot = [&](int k) { return ue_wrap::FVector{s_base.X, s_base.Y - 400.f + 200.f * static_cast<float>(k), s_base.Z + 30.f}; };
+    if (host && s_step == 0 && t >= 40000u) {
+        s_step = 1;
+        ue_wrap::FVector at{};
+        E::TryGetActorLocation(me, at);
+        s_base = {at.X + 1500.f, at.Y, at.Z};
+        s_haveBase = true;
+        int ok = 0;
+        for (int k = 0; k < 5; ++k) ok = ok * 10 + (GlueFrozen(names[k], spot(k)) ? 1 : 0);
+        s_battery = GlueFrozen(L"prop_wirebattery_C", ue_wrap::FVector{s_base.X - 150.f, s_base.Y, s_base.Z + 30.f});
+        UE_LOGI("[BOOM] host: the five laid (ok=%05d), the battery (%d)", ok, s_battery ? 1 : 0);
+        for (int k = 1; k <= 2; ++k)
+            coop::teleport_client::OrderToPose(session, k, ue_wrap::FVector{at.X + 150.f, at.Y + 100.f * k, at.Z + 20.f},
+                                               ue_wrap::FRotator{});
+    }
+    if (!host && !s_haveBase) {
+        if (coop::RemotePlayer* const hp = coop::players::Registry::Get().Puppet(0); hp && hp->valid()) {
+            ue_wrap::FVector at{};
+            if (E::TryGetActorLocation(hp->GetActor(), at)) {
+                s_base = {at.X + 1500.f, at.Y, at.Z};
+                s_haveBase = WireNearest(names[3], spot(3)) != nullptr;
+            }
+        }
+    }
+    if (!s_haveBase) return;
+    void* part[5];
+    for (int k = 0; k < 5; ++k) part[k] = WireNearest(names[k], spot(k));
+    if (host && s_step == 1 && t >= 45000u) {
+        s_step = 2;
+        UE_LOGI("[BOOM] host: wires to the jet and the laser (ok=%d%d)", WireDraw(s_battery, part[3]) ? 1 : 0,
+                WireDraw(s_battery, part[4]) ? 1 : 0);
+    }
+    auto call = [](void* o, const wchar_t* fn, float damage) {
+        ue_wrap::ParamFrame f(o ? R::FindDispatchFunctionCached(R::ClassOf(o), fn) : nullptr);
+        if (!f.valid()) return false;
+        if (damage > 0.f) f.Set<float>(L"damage", damage);
+        return ue_wrap::Call(o, f);
+    };
+    if (host && s_step == 2 && t >= 50000u) {   // a balloon bursts into a blast only while it burns (its `flamebase`)
+        s_step = 3;
+        ue_wrap::ParamFrame f(part[0] ? R::FindDispatchFunctionCached(R::ClassOf(part[0]), L"ignite") : nullptr);
+        UE_LOGI("[BOOM] host: the balloon lit (ran=%d)", f.valid() && f.Set<float>(L"fuel", 10.f) && ue_wrap::Call(part[0], f) ? 1 : 0);
+    }
+    if (host && s_step == 3 && t >= 53000u) { s_step = 4; UE_LOGI("[BOOM] host: the balloon broken (ran=%d)", call(part[0], L"broken", 0.f) ? 1 : 0); }
+    if (host && s_step == 4 && t >= 60000u) {
+        s_step = 5;
+        // Its `canexplode` follows setPropProps' `active`, which the frozen spawn cleared.
+        if (const int32_t oc = part[1] ? R::FindPropertyOffset(R::ClassOf(part[1]), L"canexplode") : -1; oc >= 0)
+            *(static_cast<char*>(part[1]) + oc) = 1;
+        UE_LOGI("[BOOM] host: 500 impact damage to the vehicle (ran=%d)", call(part[1], L"impactDamageCPP", 500.f) ? 1 : 0);
+    }
+    if (host && s_step == 5 && t >= 68000u) {
+        s_step = 6;
+        UE_LOGI("[BOOM] host: a wire to the dynamite (ok=%d)", WireDraw(s_battery, part[2]) ? 1 : 0);
+    }
+    // The explosions born near the layout: each one counted once, by its pointer, while it lives.
+    static std::vector<void*> s_seen;
+    for (void* o : R::FindObjectsByClass(L"explosion_C")) {
+        ue_wrap::FVector q{};
+        if (!o || !R::IsLive(o) || R::NameStartsWith(R::NameOf(o), L"Default__") || !E::TryGetActorLocation(o, q)) continue;
+        if ((q.X - s_base.X) * (q.X - s_base.X) + (q.Y - s_base.Y) * (q.Y - s_base.Y) > 2000.f * 2000.f) continue;
+        if (std::find(s_seen.begin(), s_seen.end(), o) == s_seen.end()) s_seen.push_back(o);
+    }
+    static uint64_t s_next = 0;
+    if ((host && t < 46000u) || t > 200000u || t < s_next) return;
+    s_next = t + 500u;
+    auto shown = [](void* o) {
+        return o && coop::wire_sync::PartShown(static_cast<uint32_t>(coop::element::Registry::Get().EidForActor(o))) ? 1 : 0;
+    };
+    if (host && part[3] && s_battery) {
+        ue_wrap::ParamFrame ti(R::FindDispatchFunctionCached(R::ClassOf(s_battery), L"GetActorTickInterval"));
+        const float iv = ti.valid() && ue_wrap::Call(s_battery, ti) ? ti.Get<float>(L"ReturnValue") : -1.f;
+        UE_LOGI("[BOOM] host: the battery's tick interval %.3f s; the jet's longest gap between passes %llu ms", iv,
+                static_cast<unsigned long long>(coop::wire_sync::PartPassGapMax(
+                    static_cast<uint32_t>(coop::element::Registry::Get().EidForActor(part[3])))));
+    }
+    UE_LOGI("[BOOM] %s t=%llu: explosions %zu; jet %d, laser %d; standing: balloon %d, vehicle %d, dynamite %d",
+            host ? "host" : "client", static_cast<unsigned long long>(t / 1000u), s_seen.size(), shown(part[3]), shown(part[4]),
+            part[0] ? 1 : 0, part[1] ? 1 : 0, part[2] ? 1 : 0);
+    if (host && t >= 95000u) UE_LOGI("[ENTITY] done");
+}
+
 void ScrapStep(coop::net::Session& session, bool host, uint64_t t) {
     static int s_step = 0;
     static ue_wrap::FVector s_place{};
@@ -6497,6 +6598,10 @@ void Tick(coop::net::Session* session) {
     }
     if (SoapMode()) {
         SoapStep(host, t);
+        return;
+    }
+    if (BoomMode()) {
+        BoomStep(*session, host, t);
         return;
     }
     if (PropGunMode()) {
