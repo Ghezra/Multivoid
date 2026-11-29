@@ -212,6 +212,20 @@ its hive): slot 1 opened the chest and took its gold, and the host's chest opene
 10200 on the host and slot 1. Slot 1's bees and its honey reached the host's hive, and the host's filled hive showed on
 slot 1. The client that joined later found the chest open without its gold and the hive emptied.
 
+## A flamethrower
+
+A flamethrower (`prop_flamethrower_C`) held with the left button down shows its flame and sound and ticks `fireRay`, a
+sphere cast along the flame that ignites what is near its hit. All of it ran on the holder's machine, and a client's
+ignites were refused by the fire lane, so others never saw a player's flame and a client's flamethrower lit nothing.
+Now (`coop/props/flame_sync`) the holder's start and end go out (`FlameState`; a client's through the host), and every
+other peer shows the flame and its sound on its copy of the holder's hand item, a joiner the flames lit now. The host
+casts `fireRay` from its copy of a client's flamethrower each tick the flame is on, and its own as the game does; every
+other `fireRay` is refused, so the host's fires, which the fire lane carries, are the only ones.
+
+`[V]` (`coop/dev/entity_probe`, `flame`, three peers): slot 1 held a flamethrower's trigger 6 s toward three coals the
+host spawned. The host showed slot 1's flame, cast about 350 times from its copy and lit two of the coals, which burned
+and went out on all three peers; slot 2 showed the flame and put it out with slot 1's release.
+
 ## A dropped item
 
 A bucket, bag or trowel a client drops reaches the host in the drop's save record. A class gate refuses a record the sender's own

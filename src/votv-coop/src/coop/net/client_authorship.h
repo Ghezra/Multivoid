@@ -63,6 +63,7 @@ constexpr ClientAuthorship AuthorshipOf(ReliableKind k) {
     case ReliableKind::DigAsk:
     case ReliableKind::VendingAsk:
     case ReliableKind::PropVerbAsk:
+    case ReliableKind::FlameState:  // a client's own flame; the host's passes them on
     case ReliableKind::DigHole:  // a hole's copy this client filled; the host's are its own
     case ReliableKind::DetectorPulse:  // a client's own detector; the host's passes them on
     case ReliableKind::GasCanSpend:

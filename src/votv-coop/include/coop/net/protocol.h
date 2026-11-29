@@ -1785,6 +1785,10 @@ enum class ReliableKind : uint16_t {
     // pre-world. PropVerbStatePayload.
     PropVerbState = 365,
 
+    // CLIENT->HOST its flamethrower's flame on or off, HOST->ALL a player's (coop/props/flame_sync): every other peer
+    // shows it on its copy of that player's hand item; the host's casts make the fires. Not pre-world. FlameStatePayload.
+    FlameState = 366,
+
     // CLIENT->HOST: water a client's bucket took on its own -- the game's own fill while the bucket is carried,
     // where the host's rows pin the copy and the client's change would otherwise be overwritten within a tick
     // (coop/props/bucket_sync, from the pin). The host judges the sender (its body within reach of its copy) and
@@ -3033,6 +3037,15 @@ struct PropVerbStatePayload {
     int32_t value;
 };
 static_assert(sizeof(PropVerbStatePayload) == 12, "PropVerbStatePayload must be 12 bytes");
+
+// A flamethrower's flame (FlameState): the slot of the player holding it (the host's word; a client's own is its
+// sender's) and whether it is on.
+struct FlameStatePayload {
+    uint8_t slot;
+    uint8_t on;
+    uint8_t _pad[2];
+};
+static_assert(sizeof(FlameStatePayload) == 4, "FlameStatePayload must be 4 bytes");
 
 // A cremator's fuel and valve (CrematorFuel), named by the cremator lane's key.
 struct CrematorFuelPayload {

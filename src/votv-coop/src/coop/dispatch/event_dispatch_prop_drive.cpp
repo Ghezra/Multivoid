@@ -90,6 +90,7 @@
 #include "coop/props/detector_sync.h"
 #include "coop/props/vending_sync.h"
 #include "coop/props/prop_verb_sync.h"
+#include "coop/props/flame_sync.h"
 #include "coop/world/dig_sync.h"
 #include "coop/props/chip_scrap_sync.h"
 #include "coop/world/sus_hole_intent.h"
@@ -655,6 +656,14 @@ bool HandlePropDriveEvent(net::Session& session,
         std::memcpy(&p, msg.payload, sizeof(p));
         p.name[sizeof(p.name) - 1] = 0;
         ::coop::vending_sync::OnAsk(msg.senderPeerSlot, p);
+        break;
+    }
+    case net::ReliableKind::FlameState: {
+        // CLIENT->HOST its flame, HOST->ALL a player's (coop/props/flame_sync).
+        if (msg.payloadLen != sizeof(net::FlameStatePayload)) break;
+        net::FlameStatePayload p{};
+        std::memcpy(&p, msg.payload, sizeof(p));
+        ::coop::flame_sync::OnState(msg.senderPeerSlot, p);
         break;
     }
     case net::ReliableKind::PropVerbAsk: {
