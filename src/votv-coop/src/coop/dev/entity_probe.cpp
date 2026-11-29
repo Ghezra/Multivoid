@@ -4660,6 +4660,83 @@ void JointStep(coop::net::Session& session, bool host, uint64_t t) {
     if (host && t >= 105000u) UE_LOGI("[ENTITY] done");
 }
 
+// VOTVCOOP_ENTITY_PROBE=spawns: what a wasp nest, the wend skull and a bomb bottle mint. HOST 40 s: the three 3 m
+// before it, and every client beside them. Slot 1, 55 s: its copy of the nest's `hitted` (refused). HOST 60 s: the
+// nest's `hitted`; 75 s: the skull's `ignite`; 85 s: the bottle's `broken`. Every peer, each 2 s (`[SPAWNS]`): the
+// nest's `active`, and the swarms, wendigos, wendussies and ground fires within 20 m.
+bool SpawnsMode() {
+    static const bool v = coop::config::ReadEnv("VOTVCOOP_ENTITY_PROBE") == "spawns";
+    return v;
+}
+void SpawnsStep(coop::net::Session& session, bool host, uint64_t t) {
+    void* const me = coop::players::Registry::Get().Local();
+    if (!me) return;
+    const int slot = coop::players::Registry::Get().LocalPeerId();
+    static ue_wrap::FVector s_base{};
+    static bool s_haveBase = false;
+    static int s_step = 0;
+    if (host && s_step == 0 && t >= 40000u) {
+        s_step = 1;
+        ue_wrap::FVector at{};
+        E::TryGetActorLocation(me, at);
+        s_base = {at.X + 300.f, at.Y, at.Z};
+        s_haveBase = true;
+        const bool a = SpawnStamped(L"prop_waspnest_C", ue_wrap::FVector{s_base.X, s_base.Y - 150.f, s_base.Z}) != nullptr;
+        const bool b = SpawnStamped(L"prop_wendSkull_C", ue_wrap::FVector{s_base.X, s_base.Y, s_base.Z}) != nullptr;
+        const bool c = SpawnStamped(L"prop_bombBottle_C", ue_wrap::FVector{s_base.X, s_base.Y + 150.f, s_base.Z}) != nullptr;
+        UE_LOGI("[SPAWNS] host: a nest, a skull and a bomb bottle laid (ok=%d%d%d)", a ? 1 : 0, b ? 1 : 0, c ? 1 : 0);
+        for (int k = 1; k <= 2; ++k)
+            coop::teleport_client::OrderToPose(session, k, ue_wrap::FVector{at.X + 50.f, at.Y + 100.f * k, at.Z + 20.f},
+                                               ue_wrap::FRotator{});
+    }
+    if (!host && !s_haveBase) {
+        if (coop::RemotePlayer* const hp = coop::players::Registry::Get().Puppet(0); hp && hp->valid()) {
+            ue_wrap::FVector at{};
+            if (E::TryGetActorLocation(hp->GetActor(), at)) {
+                s_base = {at.X + 300.f, at.Y, at.Z};
+                s_haveBase = true;
+            }
+        }
+    }
+    if (!s_haveBase) return;
+    void* const nest = WireNearest(L"prop_waspnest_C", s_base);
+    void* const skull = WireNearest(L"prop_wendSkull_C", s_base);
+    void* const bomb = WireNearest(L"prop_bombBottle_C", s_base);
+    auto run = [&](void* o, const wchar_t* fn) {
+        ue_wrap::ParamFrame f(o ? R::FindDispatchFunctionCached(R::ClassOf(o), fn) : nullptr);
+        if (!f.valid()) return false;
+        if (f.ParamOffset(L"chance") >= 0) f.Set<float>(L"chance", 1.f);
+        if (f.ParamOffset(L"fuel") >= 0) f.Set<float>(L"fuel", 100.f);
+        return ue_wrap::Call(o, f);
+    };
+    if (!host && slot == 1 && s_step == 0 && t >= 55000u) {
+        s_step = 1;
+        UE_LOGI("[SPAWNS] slot 1: its nest copy's hitted run (ran=%d)", run(nest, L"hitted") ? 1 : 0);
+    }
+    if (host && s_step == 1 && t >= 60000u) { s_step = 2; UE_LOGI("[SPAWNS] host: the nest's hitted (ran=%d)", run(nest, L"hitted") ? 1 : 0); }
+    if (host && s_step == 2 && t >= 75000u) { s_step = 3; UE_LOGI("[SPAWNS] host: the skull's ignite (ran=%d)", run(skull, L"ignite") ? 1 : 0); }
+    if (host && s_step == 3 && t >= 85000u) { s_step = 4; UE_LOGI("[SPAWNS] host: the bottle's broken (ran=%d)", run(bomb, L"broken") ? 1 : 0); }
+    static uint64_t s_next = 0;
+    if ((host && t < 50000u) || t > 200000u || t < s_next) return;
+    s_next = t + 2000u;
+    auto within = [&](const wchar_t* cls) {
+        int n = 0;
+        for (void* o : R::FindObjectsByClass(cls)) {
+            ue_wrap::FVector q{};
+            if (o && R::IsLive(o) && !R::NameStartsWith(R::NameOf(o), L"Default__") && E::TryGetActorLocation(o, q) &&
+                (q.X - s_base.X) * (q.X - s_base.X) + (q.Y - s_base.Y) * (q.Y - s_base.Y) < 2000.f * 2000.f)
+                ++n;
+        }
+        return n;
+    };
+    const int32_t oa = nest ? R::FindPropertyOffset(R::ClassOf(nest), L"active") : -1;
+    UE_LOGI("[SPAWNS] %s t=%llu: nest %d skull %d bomb %d, nest active %d; swarms %d, wendigos %d, wendussies %d, fires %d",
+            host ? "host" : "client", static_cast<unsigned long long>(t / 1000u), nest ? 1 : 0, skull ? 1 : 0, bomb ? 1 : 0,
+            oa >= 0 && *(static_cast<char*>(nest) + oa) ? 1 : 0, within(L"waspSwarm_C"), within(L"wendigoDreamer_C"),
+            within(L"wendussy_C"), within(L"fire_C"));
+    if (host && t >= 115000u) UE_LOGI("[ENTITY] done");
+}
+
 void ScrapStep(coop::net::Session& session, bool host, uint64_t t) {
     static int s_step = 0;
     static ue_wrap::FVector s_place{};
@@ -5004,6 +5081,10 @@ void Tick(coop::net::Session* session) {
     }
     if (SoapMode()) {
         SoapStep(host, t);
+        return;
+    }
+    if (SpawnsMode()) {
+        SpawnsStep(*session, host, t);
         return;
     }
     if (JointMode()) {
