@@ -6254,6 +6254,102 @@ void BoomStep(coop::net::Session& session, bool host, uint64_t t) {
     if (host && t >= 95000u) UE_LOGI("[ENTITY] done");
 }
 
+// VOTVCOOP_ENTITY_PROBE=switch: two wall lights and a tripod spotlight's head, a bomb box and a cockroach nest. HOST
+// 40 s: the three lights and the nest 3 m before it (frozen), the bomb box 12 m off; every client beside them; 64 s: slot 1
+// sent beside the box. Slot 1: 50, 53 and 56 s its use (action 4) of each light; 62 s its use of the nest (its addRoach);
+// 78 s its open of the bomb box.
+// Every peer, each 2 s (`[SWITCH]`): each light's `active`, the roach master's roach count, the explosions near the box
+// and whether the box stands.
+bool SwitchMode() {
+    static const bool v = coop::config::ReadEnv("VOTVCOOP_ENTITY_PROBE") == "switch";
+    return v;
+}
+void SwitchStep(coop::net::Session& session, bool host, uint64_t t) {
+    void* const me = coop::players::Registry::Get().Local();
+    if (!me) return;
+    const int slot = coop::players::Registry::Get().LocalPeerId();
+    static ue_wrap::FVector s_base{};
+    static bool s_haveBase = false;
+    static int s_step = 0;
+    const wchar_t* const names[5] = {L"prop_lightIntWall1_C", L"prop_lightIntWall2_C", L"prop_spotlightHead_tripod_C",
+                                     L"prop_cockroachNest_C", L"prop_bombbox_C"};
+    auto spot = [&](int k) {
+        return k == 4 ? ue_wrap::FVector{s_base.X + 1200.f, s_base.Y, s_base.Z + 30.f}
+                      : ue_wrap::FVector{s_base.X, s_base.Y - 300.f + 200.f * static_cast<float>(k), s_base.Z + 30.f};
+    };
+    if (host && s_step == 0 && t >= 40000u) {
+        s_step = 1;
+        ue_wrap::FVector at{};
+        E::TryGetActorLocation(me, at);
+        s_base = {at.X + 300.f, at.Y, at.Z};
+        s_haveBase = true;
+        int ok = 0;
+        for (int k = 0; k < 5; ++k) ok = ok * 10 + ((k == 4 ? SpawnStamped(names[k], spot(k)) : GlueFrozen(names[k], spot(k))) ? 1 : 0);
+        UE_LOGI("[SWITCH] host: the five laid (ok=%05d)", ok);
+        for (int k = 1; k <= 2; ++k)
+            coop::teleport_client::OrderToPose(session, k, ue_wrap::FVector{at.X + 150.f, at.Y + 100.f * k, at.Z + 20.f},
+                                               ue_wrap::FRotator{});
+    }
+    if (!host && !s_haveBase) {
+        if (coop::RemotePlayer* const hp = coop::players::Registry::Get().Puppet(0); hp && hp->valid()) {
+            ue_wrap::FVector at{};
+            if (E::TryGetActorLocation(hp->GetActor(), at)) {
+                s_base = {at.X + 300.f, at.Y, at.Z};
+                s_haveBase = WireNearest(names[0], spot(0)) != nullptr;
+            }
+        }
+    }
+    if (!s_haveBase) return;
+    void* part[5];
+    for (int k = 0; k < 5; ++k) part[k] = WireNearest(names[k], spot(k));
+    auto use = [&](void* o) {
+        ue_wrap::ParamFrame f(o ? R::FindDispatchFunctionCached(R::ClassOf(o), L"actionOptionIndex") : nullptr);
+        if (!f.valid()) return false;
+        f.Set<void*>(L"player", me);
+        f.Set<uint8_t>(L"action", 4);
+        return ue_wrap::Call(o, f);
+    };
+    if (!host && slot == 1) {
+        if (s_step <= 2 && t >= 50000u + 3000u * static_cast<uint64_t>(s_step)) {
+            UE_LOGI("[SWITCH] slot 1: its use of %ls (ran=%d)", names[s_step], use(part[s_step]) ? 1 : 0);
+            ++s_step;
+        }
+        if (s_step == 3 && t >= 62000u) { s_step = 4; UE_LOGI("[SWITCH] slot 1: its use of the nest (ran=%d)", use(part[3]) ? 1 : 0); }
+        if (s_step == 4 && t >= 78000u) { s_step = 5; UE_LOGI("[SWITCH] slot 1: its open of the bomb box (ran=%d)", use(part[4]) ? 1 : 0); }
+    }
+    if (host && s_step == 1 && t >= 64000u && part[4]) {   // slot 1 beside the bomb box, within its reach
+        s_step = 2;
+        ue_wrap::FVector b{};
+        E::TryGetActorLocation(part[4], b);
+        coop::teleport_client::OrderToPose(session, 1, ue_wrap::FVector{b.X - 200.f, b.Y, b.Z + 60.f}, ue_wrap::FRotator{});
+        UE_LOGI("[SWITCH] host: slot 1 sent beside the bomb box");
+    }
+    static std::vector<void*> s_seen;
+    for (void* o : R::FindObjectsByClass(L"explosion_C")) {
+        ue_wrap::FVector q{};
+        const ue_wrap::FVector b = spot(4);
+        if (!o || !R::IsLive(o) || R::NameStartsWith(R::NameOf(o), L"Default__") || !E::TryGetActorLocation(o, q)) continue;
+        if ((q.X - b.X) * (q.X - b.X) + (q.Y - b.Y) * (q.Y - b.Y) > 800.f * 800.f) continue;
+        if (std::find(s_seen.begin(), s_seen.end(), o) == s_seen.end()) s_seen.push_back(o);
+    }
+    static uint64_t s_next = 0;
+    if ((host && t < 46000u) || t > 200000u || t < s_next) return;
+    s_next = t + 2000u;
+    auto flag = [](void* o, const wchar_t* n) {
+        const int32_t off = o ? R::FindPropertyOffset(R::ClassOf(o), n) : -1;
+        return off >= 0 ? (*(static_cast<char*>(o) + off) ? 1 : 0) : -1;
+    };
+    int roaches = -1;   // the roach master's own count: its roaches are its components, not actors
+    for (void* m : R::FindObjectsByClass(L"cockroachMaster_C")) {
+        const int32_t ro = m && R::IsLive(m) && !R::NameStartsWith(R::NameOf(m), L"Default__") ? R::FindPropertyOffset(R::ClassOf(m), L"roaches") : -1;
+        if (ro >= 0) roaches = *reinterpret_cast<int32_t*>(static_cast<char*>(m) + ro + sizeof(void*));
+    }
+    UE_LOGI("[SWITCH] %s t=%llu: lights %d %d %d; the roach master's roaches %d; explosions by the box %zu, the box stands %d",
+            host ? "host" : "client", static_cast<unsigned long long>(t / 1000u), flag(part[0], L"active"),
+            flag(part[1], L"active"), flag(part[2], L"active"), roaches, s_seen.size(), part[4] ? 1 : 0);
+    if (host && t >= 95000u) UE_LOGI("[ENTITY] done");
+}
+
 void ScrapStep(coop::net::Session& session, bool host, uint64_t t) {
     static int s_step = 0;
     static ue_wrap::FVector s_place{};
@@ -6598,6 +6694,10 @@ void Tick(coop::net::Session* session) {
     }
     if (SoapMode()) {
         SoapStep(host, t);
+        return;
+    }
+    if (SwitchMode()) {
+        SwitchStep(*session, host, t);
         return;
     }
     if (BoomMode()) {

@@ -64,6 +64,10 @@ client's switch left the host's lamps off. The smoke detector (`coop/dev/entity_
 copy, slot 1's silence switched the host's off, slot 1's own alarm was refused and its copy put back, and the host's
 alarm again reached slot 1 and a slot that joined after.
 
+`[V]` (`coop/dev/entity_probe`, `VOTVCOOP_ENTITY_PROBE=switch`, three peers on build 388): slot 1's use of the two wall
+lights (`prop_lightIntWall1_C`, `prop_lightIntWall2_C`) turned each on on the host and slot 1, and slot 2, joining after,
+had both on. A tripod spotlight's head laid alone was not found where it was laid on slot 1, so its switch was not run.
+
 ## Known limits
 
 The press's own click plays on the presser's machine; on every other peer the lane plays it at the prop when it applies the

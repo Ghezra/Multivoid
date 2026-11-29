@@ -503,6 +503,11 @@ three, and a burning gib in its sphere woke it, whose plush and `activated` reac
 included. Slot 1's knife stab was the host's and bloodied the knife on all three; slot 1's check of the rune altar was
 run by the host.
 
+`[V]` (`coop/dev/entity_probe`, `switch`, three peers): slot 1 beside a bomb box (`prop_bombbox_C`) opened it; the host
+granted the open (213 of its 834 cm reach), and its blast and the box's going showed on the host and slot 1. Slot 1's use of
+a cockroach nest added a roach to its own master, which roach_sync took back to the host's count (5 to 4, 6 to 5) within a
+second each time.
+
 ## A dropped item
 
 A bucket, bag or trowel a client drops reaches the host in the drop's save record. A class gate refuses a record the sender's own
