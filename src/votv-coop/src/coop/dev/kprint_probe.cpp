@@ -7,7 +7,8 @@
 // own length), lifts each printed object 80 cm at 150 s (it falls and rests) and toggles its light at 165 s. EVERY
 // PEER, every 3 s from 95 s: each printer (active, height, model) and each printed object (element id, name, loaded,
 // sections, physics, light, bites, where). VOTVCOOP_KPRINT_CLASS names the printer class (3dPrinter_desktop_C, its
-// subclass).
+// subclass). VOTVCOOP_KPRINT_USE=1: slot 1 also runs its own E-menu on each printed object, the light at 190 s and a
+// bite at 205 s, and the host's DONE waits to 230 s.
 
 #include "coop/dev/kprint_probe.h"
 
@@ -15,6 +16,7 @@
 #include "coop/element/registry.h"
 #include "coop/net/session.h"
 #include "coop/player/players_registry.h"
+#include "ue_wrap/actors/prop_use.h"
 #include "ue_wrap/core/asset_load.h"
 #include "ue_wrap/core/call.h"
 #include "ue_wrap/core/field_io.h"
@@ -132,7 +134,24 @@ void AllowCustomContent() {
 }
 
 uint64_t g_armedAt = 0, g_reportAt = 0;
-int g_step = 0, g_printed = 0;
+int g_step = 0, g_printed = 0, g_used = 0;
+
+bool UseArm() {
+    static const bool on = coop::config::ReadEnv("VOTVCOOP_KPRINT_USE") == "1";
+    return on;
+}
+
+// Slot 1's own action on each printed object, as its E-menu runs it: printer_sync's watch judges it.
+void UseAll(uint8_t action, const char* what) {
+    void* const me = coop::players::Registry::Get().Local();
+    for (void* o : All(L"printedObject_C")) {
+        FVector at{};
+        E::TryGetActorLocation(o, at);
+        const bool ran = me && ue_wrap::prop_use::CallActionOptionIndex(o, me, nullptr, at, action, nullptr);
+        UE_LOGI("[KPRINT] client: %hs on printed eid=%u (ran=%d)", what,
+                static_cast<unsigned>(coop::element::Registry::Get().EidForActor(o)), ran ? 1 : 0);
+    }
+}
 
 }  // namespace
 
@@ -198,9 +217,18 @@ void Tick(coop::net::Session* session) {
             if (off >= 0) static_cast<uint8_t*>(o)[off] ^= 1;
             UE_LOGI("[KPRINT] host: toggled a printed object's light (updLight ran=%d)", CallNoArgs(o, L"updLight") ? 1 : 0);
         }
-    } else if (host && g_step == 4 && t >= 185000) {
+    } else if (host && g_step == 4 && t >= (UseArm() ? 230000u : 185000u)) {
         g_step = 5;
         UE_LOGI("[KPRINT] DONE");
+    }
+    if (UseArm() && !host && coop::players::Registry::Get().LocalPeerId() == 1) {
+        if (g_used == 0 && t >= 190000) {
+            g_used = 1;
+            UseAll(5, "light");
+        } else if (g_used == 1 && t >= 205000) {
+            g_used = 2;
+            UseAll(4, "bite");
+        }
     }
     if (t < 95000 || t > 400000 || Now() < g_reportAt) return;
     g_reportAt = Now() + 3000;

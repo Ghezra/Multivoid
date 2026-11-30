@@ -132,8 +132,10 @@ by key. With one client reading as lacking the model (`VOTVCOOP_PRINTER_MODEL_FA
 asset folder): joined before the print, the host refused it and the chat line stood on all three; joined after, the
 game's load of its save-loaded copy was refused, the copy was adopted as a placeholder and the line stood on the host and
 that client. A print left to its own length (45 s for a 20 cm cube): the asker's copy of the printer ran it, its height
-within a step of the host's; at its end its own object was destroyed and the host's came, one object on each peer. Not
-measured: a player's own hold and throw of a printed object, a client's light toggle and bite, a copy with another hash
+within a step of the host's; at its end its own object was destroyed and the host's came, one object on each peer. A
+client's own E-menu on the printed object (`VOTVCOOP_KPRINT_USE=1`, three peers): its light toggle turned off the light
+the host had turned on, on all three; its bite of a one-bite print ended the object on the host at once, and neither
+client showed it after. Not measured: a player's own hold and throw of a printed object, a copy with another hash
 (`differs`), and a joiner arriving mid-print.
 
 ## Wire messages
