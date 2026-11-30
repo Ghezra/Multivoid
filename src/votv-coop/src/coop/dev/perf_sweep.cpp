@@ -18,6 +18,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <cstdlib>
 #include <cstdint>
 #include <fstream>
 #include <string>
@@ -36,7 +37,13 @@ constexpr uint64_t kBaseMs = 30000;       // the baseline before the first spawn
 constexpr uint64_t kGroupMs = 8000;       // one prop group's window: its spawn, then its settle
 constexpr uint64_t kNpcMs = 10000;        // one creature class's window
 constexpr uint64_t kHoldMs = 60000;       // everything standing
-constexpr size_t kGroupSize = 20;
+constexpr size_t kGroupSizeDefault = 20;
+// VOTVCOOP_PERF_FIRST and VOTVCOOP_PERF_GROUP: the first prop class and the group size, to walk a stretch of the list
+// one class at a time (each named before its spawn, so a spawn that takes the game down names its class).
+size_t EnvSize(const char* name, size_t dflt) {
+    const std::string v = coop::config::ReadEnv(name);
+    return v.empty() ? dflt : static_cast<size_t>(std::strtoull(v.c_str(), nullptr, 10));
+}
 constexpr float kGridCm = 150.f;
 constexpr int kGridRow = 30;
 constexpr float kNpcOffCm = 4000.f;
@@ -105,6 +112,12 @@ void HostSweep(uint64_t t) {
         if (t < kStartMs || (ns.peers < 2 && t < kStartLatestMs)) return;
         g_sweepAt = t;
         if (!g_loaded) LoadClasses();
+        g_nextProp = (std::min)(g_props.size(), EnvSize("VOTVCOOP_PERF_FIRST", 0));
+        // VOTVCOOP_PERF_COUNT: that many prop classes and no creatures.
+        if (const size_t count = EnvSize("VOTVCOOP_PERF_COUNT", 0)) {
+            g_props.resize((std::min)(g_props.size(), g_nextProp + count));
+            g_npcs.clear();
+        }
         void* const me = coop::players::Registry::Get().Local();
         if (me) E::TryGetActorLocation(me, g_origin);
         // The grid starts 3 m off the host, toward +x and +y.
@@ -118,15 +131,17 @@ void HostSweep(uint64_t t) {
     }
     if (t < g_nextAt) return;
     if (g_nextProp < g_props.size()) {
-        const size_t end = (std::min)(g_props.size(), g_nextProp + kGroupSize);
+        const size_t groupSize = (std::max<size_t>)(1, EnvSize("VOTVCOOP_PERF_GROUP", kGroupSizeDefault));
+        const size_t end = (std::min)(g_props.size(), g_nextProp + groupSize);
         std::string names;
         size_t ok = 0;
         for (size_t i = g_nextProp; i < end; ++i) {
+            if (groupSize == 1) UE_LOGI("[SWEEP] host: spawning prop %zu %ls", i, g_props[i].c_str());
             void* const a = Spawn(g_props[i], GridAt(g_spawned + g_failed));
             if (a) { ++ok; ++g_spawned; } else ++g_failed;
             names += std::string(g_props[i].begin(), g_props[i].end()) + (a ? "" : "(x)") + " ";
         }
-        const size_t group = g_nextProp / kGroupSize;
+        const size_t group = g_nextProp / groupSize;
         g_phase = "props" + std::to_string(group);
         UE_LOGI("[SWEEP] group %s: %zu of %zu spawned: %s", g_phase.c_str(), ok, end - g_nextProp, names.c_str());
         g_nextProp = end;
