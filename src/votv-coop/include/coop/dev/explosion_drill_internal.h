@@ -143,6 +143,11 @@ void RequestClientReset();
 // on the host's world rule); true once held. Tick judges, true once it has printed its final line.
 bool RequestHostBegin();
 bool RequestHostTick(Arm arm);
+
+// VOTVCOOP_EXPLOSION_DRILL_PEERS=N: true once this peer has seen N players (itself and each puppet with a body) for
+// 10 s, so an observer that joins after slot 1 witnesses the blast; true at once when unset. Both halves wait on it
+// before their bounds start. Game thread.
+bool PlayersWitnessed();
 void RequestHostReset();
 
 // ---- the witch car arm (explosion_drill_witch.cpp) ----

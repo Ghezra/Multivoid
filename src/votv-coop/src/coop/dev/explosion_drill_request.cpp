@@ -13,6 +13,7 @@
 
 #include "explosion_drill_source.h"  // the source arms' shared types and verbs (co-located private header)
 
+#include "coop/config/config.h"
 #include "coop/dev/drill_hand.h"
 #include "coop/player/hand_item.h"
 #include "coop/player/players_registry.h"
@@ -25,6 +26,7 @@
 #include <chrono>
 #include <cstdint>
 #include <cstdio>
+#include <cstdlib>
 
 namespace coop::dev::explosion_drill::detail {
 
@@ -375,6 +377,21 @@ bool Judge(const Spec& sp, const ES::Counters& s0, const ER::Counters& q0) {
 
 }  // namespace
 
+bool PlayersWitnessed() {
+    static const int want = std::atoi(coop::config::ReadEnv("VOTVCOOP_EXPLOSION_DRILL_PEERS").c_str());
+    static Clock::time_point allAt{};
+    if (want <= 1) return true;
+    if (allAt != Clock::time_point{}) return Past(allAt, std::chrono::seconds(10));
+    auto& reg = coop::players::Registry::Get();
+    int seen = 1;
+    for (uint8_t slot = 0; slot < coop::players::kMaxPeers; ++slot)
+        if (slot != reg.LocalPeerId() && reg.LifeOf(slot) != coop::players::PuppetLife::None) ++seen;
+    if (seen < want) return false;
+    allAt = Clock::now();
+    Info("request: %d players seen, the arm begins in 10 s", seen);
+    return false;
+}
+
 bool RequestClientTick(Arm arm, const ES::Counters& sync0, const ER::Counters& req0) {
     Req& q = g_req;
     const Spec* sp = SpecOf(arm);
@@ -388,6 +405,16 @@ bool RequestClientTick(Arm arm, const ES::Counters& sync0, const ER::Counters& r
         if (!Past(q.startAt, kVerdictBound)) return false;
         Abandon("the client's own streams never started (the load tail did not settle)");
         return true;
+    }
+    static bool sWitnessed = false;
+    if (q.phase != RP::Leg && !sWitnessed) {
+        if (!PlayersWitnessed()) {
+            if (!Past(q.startAt, kVerdictBound)) return false;
+            Abandon("VOTVCOOP_EXPLOSION_DRILL_PEERS: the players never all came");
+            return true;
+        }
+        sWitnessed = true;
+        q.startAt = Clock::now();  // the arm's own bounds run from here
     }
     if (q.phase != RP::Leg) {
         const bool ready = Setup(*sp);

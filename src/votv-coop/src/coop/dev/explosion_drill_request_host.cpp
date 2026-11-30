@@ -55,7 +55,10 @@ bool RequestHostTick(Arm arm) {
     const RequestWant& w = RequestWantOf(arm);
     const ES::Counters s = ES::GetCounters();
     const ER::Counters c = ER::GetCounters();
-    if (h.at == Clock::time_point{}) h.at = Clock::now();
+    if (h.at == Clock::time_point{}) {
+        if (!PlayersWitnessed()) return false;
+        h.at = Clock::now();
+    }
     uint64_t accepted = 0;
     Miss     m;
     Compare(m, "shotsAccepted", c.shotsAccepted - h.req0.shotsAccepted, w.shots);
