@@ -516,7 +516,20 @@ void RunHost() {
     Mark("host_plants", Join(fresh));
     if (!Await("host_plants_seen")) return;
 
-    // 6. The client's own explosion: no plant on the host.
+    // 6. The client's own explosion: no plant on the host. Step 5's spores still in flight are waited out first (up to 30 s):
+    // one landing inside this window planted a mushroom the client had no part in (three peers).
+    for (int i = 0; i < 60; ++i) {
+        int spores = 0;
+        OnGameThread([&] {
+            if (void* cls = ue_wrap::object_index::ClassByName(L"mushroomSpore_C"))
+                ue_wrap::object_index::ForEachInstance(cls, [](void* c, void* obj, int32_t) {
+                    if (obj && R::IsLive(obj) && !R::NameStartsWith(R::NameOf(obj), L"Default__")) ++*static_cast<int*>(c);
+                }, &spores);
+        });
+        if (spores == 0) break;
+        ::Sleep(500);
+    }
+    ::Sleep(2000);   // the last spore's plant is born a moment after the spore goes
     plantsBefore = ShroomPlants();
     Mark("client_throw_go");
     if (!Await("client_threw")) return;

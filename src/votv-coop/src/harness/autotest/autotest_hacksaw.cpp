@@ -409,8 +409,8 @@ int BoolCall(void* obj, const wchar_t* fnName) {
     ue_wrap::ParamFrame f(fn);
     if (!fn || !f.valid() || !ue_wrap::Call(obj, f)) return -1;
     bool v = false;
-    for (const wchar_t* name : {L"ReturnValue", L"return"})
-        if (f.GetRaw(name, &v, static_cast<int32_t>(sizeof(v)))) return v ? 1 : 0;
+    for (const wchar_t* name : {L"ReturnValue", L"return"})   // asked quietly first: a miss read through GetRaw logs an ERROR
+        if (f.ParamOffset(name) >= 0 && f.GetRaw(name, &v, static_cast<int32_t>(sizeof(v)))) return v ? 1 : 0;
     return 2;
 }
 
