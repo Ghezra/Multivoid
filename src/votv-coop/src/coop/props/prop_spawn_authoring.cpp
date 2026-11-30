@@ -16,6 +16,7 @@
 #include "ue_wrap/core/script_gate.h"
 #include "ue_wrap/core/ufunction_hook.h"   // CurrentCallerFrame -- the calling Blueprint frame
 #include "ue_wrap/facts/function_row.h"
+#include "ue_wrap/world/explosion_source.h" // KindOfProjectileClass -- a launcher's projectile is the explosion lane's
 
 namespace coop::prop_spawn_authoring {
 namespace {
@@ -193,6 +194,12 @@ bool BirthIsPlayerAuthored(void* born) {
     }
     if (caller == g_toolUberFn) return true;
     if (GunShotFrame(const_cast<void*>(caller))) {
+        // A launcher's rocket, sticky bomb or fireball is the explosion lane's shot (coop/world/explosion_request): its
+        // flight stays the shooter's and its blast is the host's on request. Crossed as a player's birth, the host flew
+        // a live copy of a client's rocket that blew up on its own, a second blast for one shot (three peers).
+        if (born && ue_wrap::explosion_source::KindOfProjectileClass(R::ClassOf(born)) !=
+                        ue_wrap::explosion_source::Kind::None)
+            return false;
         static bool s_said = false;
         if (!s_said) {
             s_said = true;

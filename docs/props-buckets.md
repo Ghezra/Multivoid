@@ -258,7 +258,10 @@ weapons from `list_weapons` and refused every shot as "no swinging item". Now:
   `particles_damage`) where it lands.
 - **A fired prop:** a fun gun's own bullet function is a player's spawn verb (`coop/props/prop_spawn_authoring`), so the
   prop a gun fires (the nerf gun's dart, the flare gun's flare, the prop gun's prop) crosses to the host as a player's
-  birth with its velocity, and the host flies it. (`[V]` `propgun`: slot 1's prop gun, loaded with a brick, fired three;
+  birth with its velocity, and the host flies it. Not a launcher's rocket, sticky bomb or fireball: those are the
+  explosion lane's shots, flown by the shooter alone, whose blast the host makes on request. Crossed as a birth, the
+  host's live copy of a client's rocket blew up beside the shooter, a second blast for one shot (`[V]` the explosion
+  drill's `request_rocket`, three peers: one blast on each after the fix). (`[V]` `propgun`: slot 1's prop gun, loaded with a brick, fired three;
   all three bricks stood on the host as on slot 1.)
 - **The fireball gun** is the explosion lane's fourth launcher (`coop/world/explosion_request`): a client's fireball
   born in its fire body is a shot (`ProjectileFired`, projectile 3, launcher 4), and its blast a request the host
