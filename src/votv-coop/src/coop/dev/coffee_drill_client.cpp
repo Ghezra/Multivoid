@@ -301,7 +301,7 @@ void ArmCancel() {
         // A prop moved by a scripted actor move, not a player: the copy falls onto the maker's mesh.
         if (!E::SetActorLocation(cup, {mp.X, mp.Y, mp.Z + kAboveCm})) return FailArm("the scripted lift of the cup did not run");
         // This peer's own write, not its body's push: unannounced, the lift read as a push near the player, the claim made
-        // this client the cup's author and the host's copy fell into the host's maker (three peers, 2026-11-30).
+        // this client the cup's author and the host's copy fell into the host's maker (three peers).
         coop::props::body_push::Rebase(cup);
         UE_LOGI("[COFFEE] client lifted its copy of the cup %.0f uu over its copy of the maker (cancelled so far %llu)",
                 kAboveCm, static_cast<unsigned long long>(c.cancelled0));
