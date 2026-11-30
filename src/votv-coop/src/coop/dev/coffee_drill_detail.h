@@ -38,6 +38,9 @@ inline constexpr float   kOverMakerCm = 45.f;   // a carried cup counts as over 
 inline constexpr float   kFeetCm = 150.f;       // a carry has arrived only with the player this near the maker's height
 inline constexpr float   kReleaseMinCm = 10.f;  // a cup is let go only this far above the maker's origin ...
 inline constexpr float   kReleaseMaxCm = 120.f; // ... and not farther
+// ... and only once it has steadied in the hand: the aim at the maker swings the held cup, and a let-go mid-swing threw it
+// at 875 cm/s off the ledge, 4 m from the maker (three peers, 2026-11-30).
+inline constexpr float   kReleaseMaxCmS = 60.f;
 
 // ---- the cast (coffee_drill_cast.cpp) ----
 

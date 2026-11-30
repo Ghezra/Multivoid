@@ -12,6 +12,7 @@
 #include "coop/interactables/cord_sync.h"
 #include "coop/net/session.h"
 #include "coop/player/players_registry.h"
+#include "coop/props/body_push.h"
 #include "coop/props/prop_key_index.h"
 #include "coop/session/join_progress.h"
 #include "coop/session/net_pump.h"  // HasAnnouncedWorldReady
@@ -20,6 +21,7 @@
 #include "ue_wrap/devices/appliance.h"
 #include "ue_wrap/devices/coffee.h"
 #include "ue_wrap/engine/engine.h"
+#include "ue_wrap/engine/engine_attach.h"  // GetActorRootPhysicsVelocity: the carried cup steadied
 #include "ue_wrap/engine/engine_pawn.h"
 
 #include <cmath>
@@ -298,6 +300,9 @@ void ArmCancel() {
         c.cancelled0 = coop::coffee_state::ReadForDrill().cancelled;
         // A prop moved by a scripted actor move, not a player: the copy falls onto the maker's mesh.
         if (!E::SetActorLocation(cup, {mp.X, mp.Y, mp.Z + kAboveCm})) return FailArm("the scripted lift of the cup did not run");
+        // This peer's own write, not its body's push: unannounced, the lift read as a push near the player, the claim made
+        // this client the cup's author and the host's copy fell into the host's maker (three peers, 2026-11-30).
+        coop::props::body_push::Rebase(cup);
         UE_LOGI("[COFFEE] client lifted its copy of the cup %.0f uu over its copy of the maker (cancelled so far %llu)",
                 kAboveCm, static_cast<unsigned long long>(c.cancelled0));
         Arrived();
@@ -390,6 +395,10 @@ void ArmCarry(void* player) {
         E::SetControlRotation(ctrl, D::LookAt(E::GetCameraLocation(), over));
         const float up = cp.Z - mp.Z;
         if (std::hypot(cp.X - mp.X, cp.Y - mp.Y) > kOverMakerCm || up < kReleaseMinCm || up > kReleaseMaxCm) return;
+        ue_wrap::FVector lin{}, ang{};
+        if (ue_wrap::engine::GetActorRootPhysicsVelocity(cup, lin, ang) &&
+            std::sqrt(lin.X * lin.X + lin.Y * lin.Y + lin.Z * lin.Z) > kReleaseMaxCmS)
+            return;
         if (!D::CallOnPlayer(player, L"dropGrabObject")) return FailArm("dropGrabObject did not run");
         UE_LOGI("[COFFEE] client let go of the cup over the maker");
         c.sub = 7;
