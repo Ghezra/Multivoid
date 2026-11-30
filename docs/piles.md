@@ -143,7 +143,20 @@ other player kept the pile. Now a client's `turnIntoScrap` is refused at the scr
 (`ChipScrapAsk`: the pile's id, and its place for a pile with none); the host judges the sender's reach and runs it on
 its own pile, and the scrap and the pile's end cross as props (`coop/props/chip_scrap_sync`). `[V]` (the fork's entity
 probe, mode `scrap`: before, slot 1's scoop left its pile count one below the host's; after, all three peers, a late
-joiner too, lost the pile, and the host's scrap reached the client at the pile's place)
+joiner too, lost the pile, and the host's scrap reached the client at the pile's place). The host's judge takes a
+pile of any class under `actorChipPile_C`: before, a client's scoop of a leaf pile (`actorChipPile_leaves_C`) was
+refused as "no trash pile here".
+
+The rake's own swing notify sweeps fallen leaves first: the nearest `grime_fallenLeaves_C` at its trace's hit becomes a
+`prop_garbageClump_leaves_C` spawned above it, and the leaf is destroyed; only with no leaf there does it scoop a pile.
+On a client the grime lane held the leaf's destroy and the clump was a prop no other player got, so the leaf stood on
+every machine and a clump lay on the raker's alone. Now the client's sweep is taken back (the clump its notify spawned
+is destroyed, the grime judge names the leaf it held) and asked of the host (`ChipScrapAsk` with the element id
+`kChipScrapLeavesId` and the leaf's place); the host judges the sender (a rake in its hand, its body within 6 m) and
+makes the clump and ends the leaf on its own copy, the clump crossing as a prop and the leaf's end on the grime lane.
+`[V]` (the fork's entity probe, mode `rake`, three peers: before, slot 1's sweep left the leaf on every machine and a
+clump on its own; after, the leaf ended on all three, the host's clump landed as the same leaf pile everywhere, and slot
+1's scoop of that pile ran on the host)
 
 ### The broom
 
@@ -218,6 +231,7 @@ replacement for the position key.
 | a broom stroke | the host | a client's stroke is what it read of its holder; the host runs the stroke with those reads, reach- and rate-checked |
 | a native a joiner has not bound | the host | only host messages move it (converts, position corrections, pose streams); the joiner runs no morph of it (`coop/props/trash_morph_gate`), and a clump of it is held still from its load spawn (`coop/props/trash_native_hold`) |
 | a shovel's or rake's scoop | the host, by intent | a client's `turnIntoScrap` is refused and sent as the pile's id and place; the host runs it, reach- and rate-checked |
+| a rake's sweep of fallen leaves | the host, by intent | a client's clump is taken back and the sweep sent as the leaf's place; the host makes the clump and ends the leaf, rake- and reach-checked |
 | bagging a pile | the host, by intent | a client's press is refused at the script-body gate and sent as the target's id; the host spawns the bag and destroys the target, so the prop seams carry both |
 
 ## Wire messages
@@ -227,7 +241,7 @@ replacement for the position key.
 | `GrabIntent`, `ThrowIntent` | a client to the host | the pile id; the release or a hard throw with its direction |
 | `PackTrashIntent` | a client to the host | the id of the pile or clump a client bagged, and whether the tool was a folded bag or a roll |
 | `GarbageBinState` | the host to all | a garbage container's listed props (the key of every keyed one, a chunked message) and its canHold and canCollect, when its `checkPickup` runs or a listed prop dies, and every container to a joiner, once the scan index is current |
-| `ChipScrapAsk` | a client to the host | the id and place of a pile a client's shovel or rake scooped |
+| `ChipScrapAsk` | a client to the host | the id and place of a pile a client's shovel or rake scooped, or `kChipScrapLeavesId` and the place of the fallen leaves its rake swept |
 | `BroomStroke` | a client to the host | the segment, heading and velocity a broom stroke read of its holder |
 | `PropConvert` | the host to all | the atomic pile-clump convert: id, form, pose, scale, chip type, context |
 | `TrashCarryPose` (stream) | the host to all | per-id poses for client-grabbed clumps and the clumps a broom sets rolling |

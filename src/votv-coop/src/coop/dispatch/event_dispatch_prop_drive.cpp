@@ -98,6 +98,7 @@
 #include "coop/world/dig_sync.h"
 #include "coop/props/chip_scrap_sync.h"
 #include "coop/world/sus_hole_intent.h"
+#include "coop/creatures/npc_montage_relay.h"
 #include "ue_wrap/core/log.h"
 #include "ue_wrap/devices/atv.h"   // ClampCharge: a host state's battery
 
@@ -1723,6 +1724,19 @@ bool HandlePropDriveEvent(net::Session& session,
         net::SusHoleIntentPayload p{};
         std::memcpy(&p, msg.payload, sizeof(p));
         ::coop::sus_hole_intent::OnIntent(session, msg.senderPeerSlot, p);
+        break;
+    }
+    case net::ReliableKind::NpcMontage: {
+        // HOST->ALL a creature's montage start (coop/creatures/npc_montage_relay).
+        if (session.role() == net::Role::Host || msg.payloadLen != sizeof(net::NpcMontagePayload)) {
+            UE_LOGW("event_feed: a creature montage the wrong way or of %zu bytes from slot %d -- dropping",
+                    static_cast<size_t>(msg.payloadLen), msg.senderPeerSlot);
+            break;
+        }
+        net::NpcMontagePayload p{};
+        std::memcpy(&p, msg.payload, sizeof(p));
+        p.component[sizeof(p.component) - 1] = p.montage[sizeof(p.montage) - 1] = p.section[sizeof(p.section) - 1] = 0;
+        ::coop::npc_montage_relay::OnReliable(p);
         break;
     }
     case net::ReliableKind::ArirRepIntent: {

@@ -33,7 +33,21 @@ round: its BeginPlay, tick, timelines and sounds run on a mirror, with its actor
 target, and only the twelve entries that decide (the wander, the target, the leave, the fire verdict) are refused
 `[V]` (`octa_drill`). What the host decides crosses as `GeomOctaEvent` (`coop/creatures/geom_octa_sync` on the
 host, `geom_octa_relay` on a client) and runs in the mirror's own Blueprint; a joiner mid-attack is replayed it
-(`docs/coop-entity-expression-map.md`). The host
+(`docs/coop-entity-expression-map.md`).
+
+A creature's montages (its swing, its grab, its eat) start where its graph decides them, so a parked mirror played none
+of the host's and a mirror whose graph still runs played its own. The host's starts cross (`coop/creatures/
+npc_montage_relay`): a post hook on `PlayMontageCallbackProxy::CreateProxyObjectForPlayMontage` notes the proxy, and
+the next tick reads its anim instance's montage on an Npc element and sends its start once (`NpcMontage`: the element,
+the mesh component's name, the montage, its section, rate and position). A client plays it on the copy's named
+component (`Montage_Play`, then `Montage_JumpToSection`) and stops a start its copy's own graph made. It is a start, not
+a stream: each copy plays the montage out with its own animation. The classes whose montages cross on a lane of their
+own are left out (the Geom Octa, the kerfurs, the wisps, the Igetis, the pyramid, the Soltomia). `[V]` (`coop/dev/
+entity_probe`, mode `feed`, three peers: the hunting Ariral's idle and attack, the lantern prank's Ariral, a pig-beater
+Ariral's and a deer's montages played on the clients' copies, each copy's own start stopped); the other creatures'
+are `[?]`.
+
+The host
 streams a pose batch every tick, rotated fair-share when more characters are tracked than a batch
 holds, and the mirror interpolates it in the same window a remote player uses
 (`coop/creatures/npc_pose_drive`); a landing edge that depends on movement-component state is
@@ -303,6 +317,7 @@ pat and the join is the drill's, `kdress_drill`; the forged asks and pats are `h
 | `AnomalyAsk` | a client to the host | an Anomalous act this client's game ran and the host runs instead: op 1 the basalt stone's dig at a place, op 2 its player woke with the Christmas tree up |
 | `EntitySpawn`, `EntityDestroy` | the host to all | class, id, transform, scale, whether save-persisted; the id |
 | `EntityPose` (stream) | the host to all | a pose batch, fair-share rotated |
+| `NpcMontage` | the host to all | a creature's montage start: its element, the mesh component, the montage, its section, rate and position |
 | `OwnerEntitySpawn`, `OwnerEntityPose`, `OwnerEntityDestroy` | the owner to all | a stalker's birth, pose and death |
 | `WispGrab`, `WispTear` | the host to the victim; the host to all | the grab and its delay; the tear to play on the mirror |
 | `OrbEvent` | the host to all; the host to the toucher | the orb's id and its encounter's begin; the orb's id and that it caught this player |

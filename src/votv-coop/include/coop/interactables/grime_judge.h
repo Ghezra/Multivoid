@@ -73,6 +73,13 @@ uintptr_t OpenVerb();
 bool TakeHeld(void* decal);
 bool HoldIsOff();
 
+// CLIENT, from the chip scrap lane's watch on a rake's sweep (prop_rake_C's `clean` notify): the sweep destroys the fallen
+// leaves it rakes, which the seam holds. OpenRake, in the PRE, opens the sweep's window; CloseRake, in the POST, closes it
+// and returns the first decal whose destroy the seam held inside it (nullptr for none), which the lane asks of the host.
+// The window is the body's own: the notify is a Blueprint body the game thread runs to its end. Game thread.
+void OpenRake();
+void* CloseRake();
+
 // DEV-DRILL ONLY: what the lane has done in this process, read by the drills that judge it; and the rain's roof test the
 // judge runs on the host's copy, which a drill's pick of a decal the rain washes asks too (true: no WorldStatic object
 // within the trace above the decal). Game thread.

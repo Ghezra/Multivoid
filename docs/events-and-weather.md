@@ -407,6 +407,23 @@ photo once, whoever took it first, as the game's do-once does. `[V]` (`coop/dev/
 held 7 and slot 1 100. Slot 1's wake took every peer to 11.13, the game's own scaling of +5, its photo to 22.38, and its
 second photo was refused as paid.) The swing is `[?]`: the drill's world held no follower.
 
+The food a player gives the hunting Ariral (`npc_arirFollower_C`, the `arirFollower` event's) is its own route. Every
+half second the follower takes the held item of the first player within 1 m (`forceDrop`, then its `pickup`: a shrimp
+pack +20, another food +3) and punches an empty hand. On the host a client's puppet never holds anything, so the
+host's follower punched a client holding food, the punch was refused on the puppet, and the client kept its food; on
+the client its copy ran the same loop on its own. The grab is the host's (`coop/creatures/arir_feed`): a punch on a
+puppet whose owner holds a food (its hand lane's announce, spent through `coop/player/hand_spend`) is the feed
+instead, the food spawned at the puppet and given to the follower's own `pickup` and eat animation, and the owner told
+to empty its hand (`EventCue` 143); any other punch is delivered to its owner as a `PlayerHit`. A copy's `pickup`, its
+`forceDrop` of its own player and its punch on that player are refused on a client, and a puppet's `forceDrop` (which
+would drop the machine's own hand) on every machine. The event's follower did not reach a client at all: its trigger
+(`trigger_spawnFollowingArir_C`) is now a spawn source of the npc lane (`coop/creatures/npc_world_enum`). `[V]`
+(`coop/dev/entity_probe`, mode `feed`, three peers: before, slot 1 had no copy of the follower, its shrimp pack beside
+the host's follower stayed in its hand and every peer stayed at 0; after, slot 1's empty hand took the host's slap as a
+`PlayerHit`, its shrimp pack was eaten by the host's follower, its hand emptied and every peer went to 20.00, and the
+host's own feed reached every peer.) In the game picnic food earns nothing: no script of the picnic or its basket calls
+`addAriralRep` on this build.
+
 ### Sounds played at a place
 
 `PlaySoundAtLocation` is a local one-shot, so a sound a Blueprint plays at a place on one machine is heard there alone:
@@ -533,6 +550,7 @@ ending. Tests:
 | `FloodState`, `FloodIntent` | the host to all; a client to the host | a pipe's `damaged` or the flood's level; a client's repair |
 | `AgravState` | the host to all | the props the Ariral's float lifted or dropped, by host element id |
 | `ArirRepIntent` | a client to the host | a change to the Arirals' reputation its own player made: the amount and its cause |
+| `EventCue` 143 | the host to the fed client | the hunting Ariral ate the food this player held: its hand empties |
 | `SoundAt` | either role; the host judges a client's and sends it to the other clients | a sound's index in the sound table, place, volume and pitch, and the sender's table digest |
 
 ## Late join
@@ -587,6 +605,7 @@ bit and the flood's level are sent to the joiner at its ready edge, and the host
 | the alarm, emails, the task | `coop/world/alarm_sync`, `coop/world/email_sync`, `coop/world/daily_task_sync`, `ue_wrap/world/email` |
 | the basement flood | `coop/world/flood_sync`; `coop/dev/flood_drill` |
 | the Arirals' shrimp and reputation | `coop/props/shrimp_eater_authority`, `coop/world/arir_rep_sync`; `coop/dev/week2_drill` |
+| the hunting Ariral's grab and feed | `coop/creatures/arir_feed`, `coop/creatures/creature_hit`, `coop/player/player_damage`; `coop/dev/entity_probe` (mode `feed`) |
 | the Rozital scouts | `coop/creatures/scout_target`, `coop/creatures/served_player`; `coop/dev/week5_drill` |
 | the garage Soltomia | `coop/world/soltomia_sync`; `coop/dev/week5_drill` |
 | the sixth week's flyovers | `coop/world/flyover_sync`, `coop/creatures/npc_world_enum`; `coop/dev/week6_drill` |

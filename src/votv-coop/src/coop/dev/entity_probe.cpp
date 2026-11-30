@@ -18,6 +18,7 @@
 #include "coop/interactables/interactable_sync.h"
 #include "coop/dev/director/director.h"
 #include "coop/dev/drill_hand.h"
+#include "coop/dev/event_trigger.h"
 #include "coop/player/hand_item.h"
 #include "coop/interactables/grime_judge.h"
 #include "coop/config/config_registry.h"
@@ -59,6 +60,7 @@
 #include "ue_wrap/devices/laptop.h"
 #include "ue_wrap/devices/security_camera.h"
 #include "ue_wrap/core/fname_utils.h"
+#include "ue_wrap/core/trace.h"
 #include "ue_wrap/core/object_path.h"
 #include "ue_wrap/core/ftext_utils.h"
 #include "ue_wrap/core/field_io.h"
@@ -3014,8 +3016,10 @@ void VendStep(coop::net::Session& session, bool host, uint64_t t) {
     if (!s_m || !R::IsLive(s_m)) {
         s_m = nullptr;
         float best = 1e12f;
+        // VOTVCOOP_VEND_CLASS=soda: only the soda machine.
+        static const bool s_soda = coop::config::ReadEnv("VOTVCOOP_VEND_CLASS") == "soda";
         for (const wchar_t* cls : {L"prop_vending_C", L"prop_vending_soda_C"})
-            for (void* o : R::FindObjectsByClass(cls)) {
+            for (void* o : s_soda && cls[13] != L's' ? std::vector<void*>{} : R::FindObjectsByClass(cls)) {
                 ue_wrap::FVector q{};
                 if (!o || !R::IsLive(o) || R::NameStartsWith(R::NameOf(o), L"Default__") || !E::TryGetActorLocation(o, q)) continue;
                 const float d = (q.X - mine.X) * (q.X - mine.X) + (q.Y - mine.Y) * (q.Y - mine.Y);
@@ -6478,6 +6482,246 @@ void SprayStep(bool host, uint64_t t) {
     if (host && t >= 118000u) UE_LOGI("[ENTITY] done");
 }
 
+// VOTVCOOP_ENTITY_PROBE=rake: a rake's swing over fallen leaves. Every peer, 35 s: two fallen-leaves decals laid on the floor
+// beside the host's spot, the same places on every peer. Slot 1: 50 s 1.2 m off the leaf,
+// a rake in its hand (0.5 m off); from 52 s its view on the leaf; 54 s and 60 s its RMB (the swing whose `clean` notify rakes). The host:
+// 72 s the same on the leaf nearest that one, 76 s and 82 s its RMB. Every peer, each 2 s (`[RAKE]`): whether each leaf still
+// stands, the leaf clumps within 1 m of it and the grime judge's held destroys.
+bool RakeMode() {
+    static const bool v = coop::config::ReadEnv("VOTVCOOP_ENTITY_PROBE") == "rake";
+    return v;
+}
+void* RakeLeafNear(const ue_wrap::FVector& at, float within, const ue_wrap::FVector* not_at) {
+    void* best = nullptr;
+    float bestD = within * within;
+    for (void* o : R::FindObjectsByClass(L"grime_fallenLeaves_C")) {
+        ue_wrap::FVector q{};
+        if (!o || !R::IsLive(o) || R::NameStartsWith(R::NameOf(o), L"Default__") || !E::TryGetActorLocation(o, q)) continue;
+        if (not_at && std::fabs(q.X - not_at->X) < 30.f && std::fabs(q.Y - not_at->Y) < 30.f) continue;
+        const float d = (q.X - at.X) * (q.X - at.X) + (q.Y - at.Y) * (q.Y - at.Y) + (q.Z - at.Z) * (q.Z - at.Z);
+        if (d < bestD) { bestD = d; best = o; }
+    }
+    return best;
+}
+void RakeStep(bool host, uint64_t t) {
+    void* const me = coop::players::Registry::Get().Local();
+    if (!me) return;
+    const bool slot1 = !host && coop::players::Registry::Get().LocalPeerId() == 1;
+    static ue_wrap::FVector s_leaf[2]{};
+    static bool s_have[2] = {false, false};
+    static int s_step = 0;
+    static uint64_t s_tryAt = 0;
+    const ue_wrap::FVector spot{-1044.f, 576.f, 6651.f};
+    // Two leaves on the floor beside the host's spot, laid by every peer at the same place, as a save's leaves stand: the same
+    // position, so the same grime key on each machine (the spill lane takes only a leaf spawner's own).
+    if (!s_have[0] && t >= 35000u && t >= s_tryAt) {
+        s_tryAt = t + 1000u;
+        const CR::Resolved rc = CR::ResolveClass(L"grime_fallenLeaves_C", CR::AnyFamily(), CR::Load::Immediate);
+        for (int i = 0; i < 2 && rc.cls; ++i) {
+            // The first 1.5 m off the spot (slot 1 is moved beside it), the second 0.5 m behind it (the host stays where it is:
+            // a teleport of the host's own body measured landing it under the world).
+            s_leaf[i] = ue_wrap::FVector{i == 0 ? spot.X + 150.f : spot.X - 50.f, spot.Y, spot.Z - 88.f};
+            void* const l = E::SpawnActor(rc.cls, s_leaf[i]);
+            s_have[i] = l != nullptr;
+            UE_LOGI("[RAKE] %s: leaf %d laid at (%.0f,%.0f,%.0f) (ok=%d)", host ? "host" : "client", i + 1, s_leaf[i].X,
+                    s_leaf[i].Y, s_leaf[i].Z, l ? 1 : 0);
+        }
+    }
+    auto rmb = [&](const wchar_t* fn) {
+        void* const hand = coop::hand_item::LocalHandActor();
+        ue_wrap::ParamFrame f(hand ? R::FindDispatchFunctionCached(R::ClassOf(hand), fn) : nullptr);
+        if (!f.valid()) return false;
+        f.Set<void*>(L"player", me);
+        return ue_wrap::Call(hand, f);
+    };
+    const int k = slot1 ? 0 : 1;
+    const uint64_t base = slot1 ? 50000u : 72000u;
+    if ((slot1 || host) && s_have[k]) {
+        const ue_wrap::FVector& at = s_leaf[k];
+        if (s_step == 0 && t >= base) {
+            s_step = 1;
+            const bool st = host || E::TeleportTo(me, ue_wrap::FVector{at.X + 50.f, at.Y, spot.Z}, ue_wrap::FRotator{});
+            UE_LOGI("[RAKE] %s: 0.5 m off its leaf (ok=%d), a rake in hand (ok=%d)", host ? "host" : "slot 1", st ? 1 : 0,
+                    coop::dev::drill_hand::TakeIntoHandNow(L"rake", L"prop_rake_C") ? 1 : 0);
+        }
+        if (s_step >= 1 && s_step < 9 && t >= base + 2000u) {
+            ue_wrap::FVector eye{};
+            if (E::ReadMainPlayerCameraLocation(me, eye))
+                E::SetControlRotation(E::GetController(me), coop::director::LookAt(eye, at));
+        }
+        if ((s_step == 1 && t >= base + 4000u) || (s_step == 3 && t >= base + 10000u)) {
+            ++s_step;
+            const bool ran = rmb(L"playerHandUse_RMB");
+            void* const rake = coop::hand_item::LocalHandActor();   // the swing's montage runs the clean notify itself
+            UE_LOGI("[RAKE] %s: its RMB (ran=%d)", host ? "host" : "slot 1", ran ? 1 : 0);
+            {   // what the rake's own trace meets: the view, the arm's 200, WorldStatic and WorldDynamic
+                ue_wrap::FVector eye{}, body{};
+                E::ReadMainPlayerCameraLocation(me, eye);
+                E::TryGetActorLocation(me, body);
+                const ue_wrap::FRotator rot = E::GetControlRotation(E::GetController(me));
+                const float pr = rot.Pitch * 0.0174533f, yr = rot.Yaw * 0.0174533f;
+                const ue_wrap::FVector end{eye.X + 200.f * std::cos(pr) * std::cos(yr), eye.Y + 200.f * std::cos(pr) * std::sin(yr),
+                                           eye.Z + 200.f * std::sin(pr)};
+                const uint8_t types[2] = {0, 1};
+                void* const ign[1] = {me};
+                ue_wrap::trace::Hit h;
+                const bool tr = ue_wrap::trace::LineHitForObjects(rake ? rake : me, eye, end, types, 2, ign, 1, &h);
+                UE_LOGI("[RAKE] %s: body (%.0f,%.0f,%.0f) eye (%.0f,%.0f,%.0f) pitch %.0f; trace %d blocked %d by %ls at (%.0f,%.0f,%.0f), "
+                        "%.0f from the leaf", host ? "host" : "slot 1", body.X, body.Y, body.Z, eye.X, eye.Y, eye.Z, rot.Pitch, tr ? 1 : 0,
+                        h.blocked ? 1 : 0, h.actor ? R::ClassNameOf(h.actor).c_str() : L"-", h.point.X, h.point.Y, h.point.Z,
+                        std::sqrt((h.point.X - at.X) * (h.point.X - at.X) + (h.point.Y - at.Y) * (h.point.Y - at.Y) +
+                                  (h.point.Z - at.Z) * (h.point.Z - at.Z)));
+            }
+        }
+        if ((s_step == 2 && t >= base + 6000u) || (s_step == 4 && t >= base + 12000u)) {
+            ++s_step;
+            if (s_step == 5) s_step = 9;
+            rmb(L"playerHandRelease_RMB");
+        }
+    }
+    static uint64_t s_next = 0;
+    if (t < 44000u || t > 125000u || t < s_next) return;
+    s_next = t + 2000u;
+    int stands[2] = {-1, -1};
+    size_t clumps[2] = {0, 0};
+    for (int i = 0; i < 2; ++i) {
+        if (!s_have[i]) continue;
+        void* const l = RakeLeafNear(s_leaf[i], 30.f, nullptr);
+        stands[i] = l ? 1 : 0;
+        for (void* o : R::FindObjectsByClass(L"prop_garbageClump_leaves_C")) {
+            ue_wrap::FVector q{};
+            if (!o || !R::IsLive(o) || R::NameStartsWith(R::NameOf(o), L"Default__") || !E::TryGetActorLocation(o, q)) continue;
+            if ((q.X - s_leaf[i].X) * (q.X - s_leaf[i].X) + (q.Y - s_leaf[i].Y) * (q.Y - s_leaf[i].Y) < 100.f * 100.f) ++clumps[i];
+        }
+    }
+    const coop::grime_judge::Stats j = coop::grime_judge::GetStats();
+    UE_LOGI("[RAKE] %s t=%llu: leaf 1 stands %d, clumps %zu; leaf 2 stands %d, clumps %zu; judge held %llu asked %llu granted "
+            "%llu notool %llu",
+            host ? "host" : "client", static_cast<unsigned long long>(t / 1000u), stands[0], clumps[0], stands[1], clumps[1],
+            static_cast<unsigned long long>(j.held), static_cast<unsigned long long>(j.asked),
+            static_cast<unsigned long long>(j.granted), static_cast<unsigned long long>(j.refusedNotool));
+    if (host && t >= 100000u) UE_LOGI("[ENTITY] done");
+}
+
+// VOTVCOOP_ENTITY_PROBE=feed: a player feeding the hunting Ariral (npc_arirFollower_C). The follower's loop takes the
+// item from the hand of the first mainPlayer_C within 1 m of it (its pickup: a shrimp pack +20, other food +3) and
+// punches an empty hand. The timeline is FeedStep's own comment. Every peer, each 0.5 s (`[FEED]`): the followers, the
+// nearest one's distance to this player, its `fed`, `eat`, `eat_s` and `slapped`, the montage its `throwhands` plays,
+// this player's hand and the reputation; the host also each puppet's holding_actor.
+bool FeedMode() {
+    static const bool v = coop::config::ReadEnv("VOTVCOOP_ENTITY_PROBE") == "feed";
+    return v;
+}
+void* FeedObj(void* o, const wchar_t* n) {
+    const int32_t off = o ? R::FindPropertyOffset(R::ClassOf(o), n) : -1;
+    void* const v = off >= 0 ? *reinterpret_cast<void**>(static_cast<char*>(o) + off) : nullptr;
+    return v && R::IsLive(v) ? v : nullptr;
+}
+int FeedFlag(void* o, const wchar_t* n) {
+    int32_t off = -1;
+    uint8_t mask = 0;
+    return o && R::FindBoolProperty(R::ClassOf(o), n, off, mask) ? ((*(static_cast<uint8_t*>(o) + off) & mask) ? 1 : 0) : -1;
+}
+// The montage the follower's `throwhands` plays now, by name, or empty.
+std::wstring FeedMontage(void* follower) {
+    void* const mesh = FeedObj(follower, L"throwhands");
+    if (!mesh) return L"";
+    ue_wrap::ParamFrame g(R::FindDispatchFunctionCached(R::ClassOf(mesh), L"GetAnimInstance"));
+    void* const anim = g.valid() && ue_wrap::Call(mesh, g) ? g.Get<void*>(L"ReturnValue") : nullptr;
+    if (!anim) return L"";
+    ue_wrap::ParamFrame m(R::FindDispatchFunctionCached(R::ClassOf(anim), L"GetCurrentActiveMontage"));
+    void* const montage = m.valid() && ue_wrap::Call(anim, m) ? m.Get<void*>(L"ReturnValue") : nullptr;
+    return montage ? R::ToString(R::NameOf(montage)) : L"";
+}
+void FeedStep(bool host, uint64_t t) {
+    void* const me = coop::players::Registry::Get().Local();
+    if (!me) return;
+    const bool slot1 = !host && coop::players::Registry::Get().LocalPeerId() == 1;
+    const ue_wrap::FVector spot{-1044.f, 576.f, 6651.f};
+    static int s_step = 0;
+    auto followers = [] {
+        std::vector<void*> v;
+        for (void* o : R::FindObjectsByClass(L"npc_arirFollower_C"))
+            if (o && R::IsLive(o) && !R::NameStartsWith(R::NameOf(o), L"Default__")) v.push_back(o);
+        return v;
+    };
+    // HOST 35, 60 and 80 s: the arirFollower event; each follower held at the pin (2.5 m off the host's spot until 80 s,
+    // then beside the host). Slot 1: 48 s beside it, hand empty (the slap); 56 s 3 m off; 66 s beside the next one, a
+    // shrimp pack in hand (the feed); 74 s 3 m off. HOST 82 s: a shrimp pack in its own hand.
+    auto fire = [] {
+        bool ok = false;
+        for (const auto& ev : coop::dev::event_trigger::Events())
+            if (std::strcmp(ev.name, "arirFollower") == 0) ok = coop::dev::event_trigger::Trigger(ev);
+        return ok;
+    };
+    if (host && ((s_step == 0 && t >= 35000u) || (s_step == 1 && t >= 60000u) || (s_step == 2 && t >= 80000u))) {
+        ++s_step;
+        UE_LOGI("[FEED] host: the arirFollower event #%d (ok=%d)", s_step, fire() ? 1 : 0);
+    }
+    if (host && t >= 38000u && t < 100000u) {
+        const ue_wrap::FVector pin = t < 80000u ? ue_wrap::FVector{spot.X + 250.f, spot.Y, spot.Z}
+                                                : ue_wrap::FVector{spot.X + 70.f, spot.Y, spot.Z};
+        for (void* f : followers()) E::TeleportTo(f, pin, ue_wrap::FRotator{});
+    }
+    const ue_wrap::FVector beside{spot.X + 250.f + 60.f, spot.Y, spot.Z};
+    const ue_wrap::FVector away{spot.X - 300.f, spot.Y, spot.Z};
+    if (slot1 && s_step == 0 && t >= 48000u) {
+        s_step = 1;
+        UE_LOGI("[FEED] slot 1: beside the follower (ok=%d), hand emptied (ok=%d)", E::TeleportTo(me, beside, ue_wrap::FRotator{}) ? 1 : 0,
+                coop::dev::drill_hand::TakeIntoHandNow(L"None", nullptr) ? 1 : 0);
+    }
+    if (slot1 && (s_step == 1 || s_step == 3) && t >= (s_step == 1 ? 56000u : 74000u)) {
+        ++s_step;
+        UE_LOGI("[FEED] slot 1: 3 m away (ok=%d)", E::TeleportTo(me, away, ue_wrap::FRotator{}) ? 1 : 0);
+    }
+    if (slot1 && s_step == 2 && t >= 66000u) {
+        s_step = 3;
+        const bool st = E::TeleportTo(me, beside, ue_wrap::FRotator{});
+        UE_LOGI("[FEED] slot 1: beside the follower (ok=%d), a shrimp pack in hand (ok=%d)", st ? 1 : 0,
+                coop::dev::drill_hand::TakeIntoHandNow(L"shrimp", L"prop_food_shrimp_C") ? 1 : 0);
+    }
+    if (host && s_step == 3 && t >= 82000u) {
+        s_step = 4;
+        UE_LOGI("[FEED] host: a shrimp pack in hand (ok=%d)",
+                coop::dev::drill_hand::TakeIntoHandNow(L"shrimp", L"prop_food_shrimp_C") ? 1 : 0);
+    }
+    static uint64_t s_next = 0;
+    if (t < 36000u || t > 104000u || t < s_next) return;
+    s_next = t + 500u;
+    const std::vector<void*> fs = followers();
+    ue_wrap::FVector body{};
+    E::TryGetActorLocation(me, body);
+    void* closest = nullptr;
+    float bestD = 1e18f;
+    for (void* f : fs) {
+        ue_wrap::FVector q{};
+        if (!E::TryGetActorLocation(f, q)) continue;
+        const float d = (q.X - body.X) * (q.X - body.X) + (q.Y - body.Y) * (q.Y - body.Y) + (q.Z - body.Z) * (q.Z - body.Z);
+        if (d < bestD) { bestD = d; closest = f; }
+    }
+    float rep = -9999.f;
+    if (void* const ss = ue_wrap::economy::SaveSlotPtr()) {
+        const int32_t off = R::FindPropertyOffset(R::ClassOf(ss), L"arirReputation");
+        if (off >= 0) std::memcpy(&rep, static_cast<uint8_t*>(ss) + off, sizeof(rep));
+    }
+    void* const held = FeedObj(me, L"holding_actor");
+    std::wstring puppets;
+    if (host)
+        for (int k = 1; k < 4; ++k) {
+            coop::RemotePlayer* const rp = coop::players::Registry::Get().Puppet(static_cast<uint8_t>(k));
+            void* const pb = rp ? rp->actor() : nullptr;
+            if (!pb) continue;
+            void* const ph = FeedObj(pb, L"holding_actor");
+            puppets += L" slot" + std::to_wstring(k) + L"=" + (ph ? R::ClassNameOf(ph) : std::wstring(L"nothing"));
+        }
+    UE_LOGI("[FEED] %s t=%llu: followers %zu, nearest %.0f cm, fed %d eat %d eat_s %d slapped %d; montage '%ls'; hand %ls; shrimps %zu; rep %.2f;%ls",
+            host ? "host" : "client", static_cast<unsigned long long>(t / 1000u), fs.size(), closest ? std::sqrt(bestD) : -1.f,
+            FeedFlag(closest, L"fed"), FeedFlag(closest, L"eat"), FeedFlag(closest, L"eat_s"), FeedFlag(closest, L"slapped"), FeedMontage(closest).c_str(),
+            held ? R::ClassNameOf(held).c_str() : L"nothing", R::FindObjectsByClass(L"prop_food_shrimp_C").size(), rep,
+            puppets.c_str());
+    if (host && t >= 102000u) UE_LOGI("[ENTITY] done");
+}
+
 void ScrapStep(coop::net::Session& session, bool host, uint64_t t) {
     static int s_step = 0;
     static ue_wrap::FVector s_place{};
@@ -6822,6 +7066,14 @@ void Tick(coop::net::Session* session) {
     }
     if (SoapMode()) {
         SoapStep(host, t);
+        return;
+    }
+    if (FeedMode()) {
+        FeedStep(host, t);
+        return;
+    }
+    if (RakeMode()) {
+        RakeStep(host, t);
         return;
     }
     if (SprayMode()) {

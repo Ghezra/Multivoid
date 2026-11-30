@@ -165,6 +165,8 @@ constexpr const wchar_t* kSuperFogOutputs[] = {L"HoelUfo_C", nullptr};
 constexpr const wchar_t* kSignalScreenOutputs[] = {L"ufo_trifo_C", nullptr};
 // The lantern prank's notepad mints the Ariral that bashes the door (a follower child) when it is used, on the host.
 constexpr const wchar_t* kBusterNoteOutputs[] = {L"arirSlapper_C", nullptr};
+// The arirFollower event's trigger mints the hunting Ariral at its own place, on the host (a client's event is not run).
+constexpr const wchar_t* kFollowerTriggerOutputs[] = {L"npc_arirFollower_C", nullptr};
 // The basalt stone mints the first pillar, and each pillar the next (coop/world/hexpillar_sync).
 constexpr const wchar_t* kPillarOutputs[] = {L"hexpillar_C", nullptr};
 // The Christmas tree's wake and the vengeful soul mint the Nisse (coop/creatures/nisse_sync).
@@ -235,6 +237,7 @@ constexpr ExSpawnSource kExSpawnSources[] = {
     {L"birchSpawner_C",          kBirchOutputs},    // the Killer Birch's spawner
     {L"blackballSpawner_C",      nullptr},          // the orb event: its ubergraph mints npc_orborb_C
     {L"prop_notebook_busterSpawner_C", kBusterNoteOutputs},  // the lantern prank's notepad: arirSlapper_C
+    {L"trigger_spawnFollowingArir_C", kFollowerTriggerOutputs},  // the arirFollower event: the hunting Ariral
 };
 
 // Whether `cls`'s own name is one of `names` (null-terminated). One render, then plain compares.
@@ -335,7 +338,8 @@ void InstallExSpawnCatch() {
                 "ufoDropper_tank_C -> firetankDeploy_C -> firetank_C, boarInvasion_C -> firetank_C + "
                 "npc_ariral_shooter_C, superFog_C -> HoelUfo_C, analogDScreenTest_C -> ufo_trifo_C, "
                 "blackballSpawner_C -> npc_orborb_C, "
-                "prop_notebook_busterSpawner_C -> arirSlapper_C; EX_CallMath spawns now enroll)");
+                "prop_notebook_busterSpawner_C -> arirSlapper_C, trigger_spawnFollowingArir_C -> npc_arirFollower_C; "
+                "EX_CallMath spawns now enroll)");
     } else {
         UE_LOGW("npc-sync[ex-spawn]: InstallPostHook FAILED -- EX_CallMath creature spawns will "
                 "NOT mirror this session (event-swarm wisps host-only)");

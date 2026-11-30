@@ -372,6 +372,7 @@ constexpr ClientAuthorship AuthorshipOf(ReliableKind k) {
     case ReliableKind::GarbageBinState:
     case ReliableKind::SwingerRestPose:
     case ReliableKind::GeomOctaEvent:
+    case ReliableKind::NpcMontage:
     case ReliableKind::DevLoadFiller:
     case ReliableKind::VentCrawlState:
     case ReliableKind::CrematorState:

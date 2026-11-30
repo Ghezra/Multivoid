@@ -1,10 +1,13 @@
-// coop/props/chip_scrap_sync.h -- a shovel's or a rake's scoop of a trash pile is the host's.
+// coop/props/chip_scrap_sync.h -- a shovel's or a rake's scoop of a trash pile, and a rake's sweep of fallen leaves, are the
+// host's.
 //
 // The shovel's dig (mainPlayer_C's montage notify) and the rake run the pile's own actorChipPile_C::turnIntoScrap, which
 // mints the pile's scrap (a prop) and destroys the pile. A client ran it on its own copy alone: it saw the scrap and
 // the pile gone, and every other player kept the pile. CLIENT: its turnIntoScrap is cancelled and asked of the host
 // (ChipScrapAsk: the pile's element id, and its place for a pile with none). HOST: it judges the sender's reach and runs
-// the pile's turnIntoScrap on its own copy; the scrap and the pile's end cross as props. Game thread.
+// the pile's turnIntoScrap on its own copy; the scrap and the pile's end cross as props. A rake's sweep of fallen leaves the
+// same way: the client's leaf destroy is held, its clump taken away and the sweep asked (ChipScrapAsk, kChipScrapLeavesId);
+// the host makes the clump and ends the leaf. Game thread.
 
 #pragma once
 

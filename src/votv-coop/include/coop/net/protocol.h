@@ -34,7 +34,7 @@ inline constexpr uint32_t kMagic = 0x564D5450u;
 // This file is past the 1500-line hard cap and stays there: it is the single-feature exception the
 // rule names. One wire format, whose enum, payload structs and static_asserts are read together;
 // splitting it would put a kind's number in one file and its bytes in another.
-inline constexpr uint16_t kProtocolVersion = 388;
+inline constexpr uint16_t kProtocolVersion = 389;
 
 // The build line. Ghezra/Multivoid's builds are their own line, shown "bg283" where upstream's are "b283": its numbers
 // are minted apart from upstream's, so the same number names two different wires. A line build sets kLineBit, and
@@ -1847,6 +1847,11 @@ enum class ReliableKind : uint16_t {
     // copy of that prop and sends it to all as GlueBorn. Never relayed; not pre-world. GlueBornPayload.
     GlueAsk = 380,
 
+    // HOST->ALL: a montage a creature's graph started on the host, on an Npc element (coop/creatures/npc_montage_relay):
+    // each client's copy plays it on the named component. A start, sent once; never relayed; not pre-world. Late join:
+    // none. NpcMontagePayload.
+    NpcMontage = 381,
+
     // CLIENT->HOST: water a client's bucket took on its own -- the game's own fill while the bucket is carried,
     // where the host's rows pin the copy and the client's change would otherwise be overwritten within a tick
     // (coop/props/bucket_sync, from the pin). The host judges the sender (its body within reach of its copy) and
@@ -3487,6 +3492,18 @@ struct ArirRepIntentPayload {
     uint8_t _pad[3];   // 3 -- zero
 };
 static_assert(sizeof(ArirRepIntentPayload) == 8, "ArirRepIntentPayload must be 8 bytes");
+
+// A creature's montage start (NpcMontage): its element, the mesh component's name, the montage's object name and the
+// section it is in, ASCII and zero-terminated, and its play rate and position.
+struct NpcMontagePayload {
+    uint32_t eid;            // 4  -- the Npc element
+    float    rate;           // 4
+    float    start;          // 4  -- s into the montage
+    char     component[32];  // 32
+    char     montage[64];    // 64
+    char     section[32];    // 32
+};
+static_assert(sizeof(NpcMontagePayload) == 140, "NpcMontagePayload must be 140 bytes");
 
 // An Anomalous entity's act a client asks of the host (AnomalyAsk): which, and where.
 inline constexpr uint8_t kAnomalyAskDigPillar = 1;   // the basalt pillar's stone, dug up at the place
@@ -5533,7 +5550,9 @@ static_assert(sizeof(FireflySpawnPayload) == 12, "FireflySpawnPayload must be 12
 
 // One cosmetic emitter cue (EventCue): the registry index and the world position. cueId is on the
 // wire and the registry is append-only.
-// A client's scoop of a trash pile (ChipScrapAsk): the pile's element id (0 for a pile with none) and its place.
+// A client's scoop of a trash pile (ChipScrapAsk): the pile's element id (0 for a pile with none) and its place. An element
+// id of kChipScrapLeavesId is a rake's sweep of fallen leaves instead, its place the leaf's (coop/props/chip_scrap_sync).
+inline constexpr uint32_t kChipScrapLeavesId = 0xFFFFFFFFu;
 struct ChipScrapAskPayload {
     uint32_t elementId;
     float    x, y, z;

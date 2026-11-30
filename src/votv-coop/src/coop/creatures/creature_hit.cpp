@@ -2,6 +2,7 @@
 
 #include "coop/creatures/creature_hit.h"
 
+#include "coop/creatures/arir_feed.h"
 #include "coop/creatures/npc_mirror_brain.h"
 #include "coop/element/element.h"
 #include "coop/element/registry.h"
@@ -48,6 +49,9 @@ bool IsDelivered(void* actor) {
     if (actor && R::ClassNameOf(actor) == L"hoelUfoAttack_C") return true;
     // The Killer Birch, a world-actor mirror on a client whose tick is parked (coop/creatures/birch_sync).
     if (actor && R::ClassNameOf(actor) == L"birch_C") return true;
+    // The hunting Ariral (and the lantern prank's under it), whose copy's grab and punch are refused on a client
+    // (coop/creatures/arir_feed); a punch on a client holding food is the host's feed instead.
+    if (coop::arir_feed::IsFollower(actor)) return true;
     return IsCreature(actor) && coop::npc_mirror_brain::IsParkedClass(R::ClassOf(actor));
 }
 

@@ -8,6 +8,7 @@
 
 #include "coop/config/config.h"
 #include "coop/config/config_registry.h"
+#include "coop/creatures/arir_feed.h"
 #include "coop/creatures/creature_hit.h"
 #include "coop/element/element.h"
 #include "coop/element/registry.h"
@@ -372,9 +373,19 @@ void DeliverToOwner(const sg::Call& c, bool punch) {
     auto* s = g_session.load(std::memory_order_acquire);
     if (!s || !s->connected() || s->role() != coop::net::Role::Host) return;
     if (!punch && DeliverFromCremator(c, coop::net::kCrematorHitVerbDamage)) return;
-    if (!coop::creature_hit::IsDelivered(c.callerObject)) return;
+    if (!coop::creature_hit::IsDelivered(c.callerObject)) {
+        static uint32_t s_undelivered = 0;
+        if (punch && ++s_undelivered <= 5)
+            UE_LOGI("player_damage: a punch on a puppet by %ls (caller %ls) is not a delivered creature's -- refused only",
+                    c.callerObject ? R::ClassNameOf(c.callerObject).c_str() : L"no frame",
+                    c.callerFunction ? R::ToString(R::NameOf(c.callerFunction)).c_str() : L"none");
+        return;
+    }
     const uint8_t slot = coop::players::Registry::Get().PeerIdOfActor(c.object);
     if (slot == coop::players::kPeerIdHost || slot >= coop::players::kMaxPeers) return;
+    // The hunting Ariral punches a body whose hand is empty, and a puppet's always is here: a peer holding a food is
+    // fed instead (coop/creatures/arir_feed).
+    if (punch && coop::arir_feed::IsFollower(c.callerObject) && coop::arir_feed::HostFeed(c.callerObject, slot)) return;
     if (WalkerSparesPuppet(c.callerObject, slot)) return;
     const coop::net::PlayerHitPayload p = punch ? BuildPunch(c) : BuildAddDamage(c);
     if (!coop::player_hit::Deliver(slot, p)) return;   // not sent: not delivered (Deliver says and counts it)
@@ -467,11 +478,24 @@ void WatchMirrorHit(const sg::Call& c) {
                 R::ClassNameOf(c.callerObject).c_str());
 }
 
+// CLIENT: the hunting Ariral's copy punches the bodies beside it from its own graph; the host's follower is the one
+// that hits, and its hit on this player arrives as a PlayerHit (coop/creatures/arir_feed).
+bool RefuseFollowerCopyHit(const sg::Call& c) {
+    if (!c.callerObject || coop::player_hit::InApply()) return false;
+    auto* s = g_session.load(std::memory_order_acquire);
+    if (!s || !s->connected() || s->role() != coop::net::Role::Client) return false;
+    if (!coop::players::Registry::Get().IsLocal(c.object) || !coop::arir_feed::IsFollower(c.callerObject)) return false;
+    static uint32_t s_refused = 0;
+    if (++s_refused <= 3) UE_LOGI("player_damage: the hunting Ariral copy's own hit on this player refused -- the host's lands");
+    return true;
+}
+
 sg::Verdict OnHitVerbPre(const sg::Call& c) {
     if (!c.object) return sg::Verdict::Run;
     const bool ragdoll = c.tag == kRagdollTag;
     const bool punch   = c.tag == kPunchTag;
     if (!coop::players::Registry::Get().IsPuppet(c.object)) {
+        if (!ragdoll && RefuseFollowerCopyHit(c)) return sg::Verdict::Cancel;
         if (!ragdoll) WatchMirrorHit(c);
         return sg::Verdict::Run;
     }

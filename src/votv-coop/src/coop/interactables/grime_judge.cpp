@@ -396,6 +396,8 @@ bool      g_seamArmed = false;
 int       g_allow = 0;            // AllowDestroy scopes open: the lane's own destroys
 uintptr_t g_verbBit = 0;          // the scope bit a clean or wallFixer_fix body carries
 void*     g_heldInVerb = nullptr; // the decal whose destroy the PRE held inside a verb: the POST asks zero for it
+bool      g_rakeOpen = false;     // a rake's sweep body is running (OpenRake .. CloseRake)
+void*     g_heldInRake = nullptr; // the first decal whose destroy the PRE held inside that sweep
 const char g_verbOwner = 0;       // the address the scope bit is taken for
 
 // The dev red arm of the hold: the client's destroy runs as the game wrote it, so the decal is gone before the host's word.
@@ -415,6 +417,7 @@ sg::Verdict OnDestroyPre(void* context, void* /*sourceObject*/, const uint8_t* /
     void* const caller = UH::CurrentCallerFrame().function;
     const bool inVerb = caller && g_verbBit != 0 && (sg::ScopeBits(caller) & g_verbBit) != 0;
     if (inVerb) g_heldInVerb = context;
+    if (g_rakeOpen && !g_heldInRake) g_heldInRake = context;
     if (++g_stats.held <= 8)
         UE_LOGI("grime_judge: held the destroy of decal %p (%s) (#%llu)%s", context,
                 inVerb ? "inside a clean or a wall fixer's repair" : "by another path",
@@ -475,6 +478,18 @@ bool TakeHeld(void* decal) {
 }
 
 bool HoldIsOff() { return g_seamSettled && !g_seamFn; }
+
+void OpenRake() {
+    g_rakeOpen = true;
+    g_heldInRake = nullptr;
+}
+
+void* CloseRake() {
+    g_rakeOpen = false;
+    void* const held = g_heldInRake;
+    g_heldInRake = nullptr;
+    return held;
+}
 
 // The keys a sender's queue could not take, answered with the host's value, a few a tick: a refusal of a known decal is never
 // silent, so the asker's lowered copy is raised back, and a key refused again before its answer is one answer (a set).
