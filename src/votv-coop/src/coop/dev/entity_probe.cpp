@@ -18,6 +18,7 @@
 #include "coop/interactables/interactable_sync.h"
 #include "coop/dev/director/director.h"
 #include "coop/dev/drill_hand.h"
+#include "ue_wrap/devices/power_control.h"
 #include "coop/dev/event_trigger.h"
 #include "coop/player/hand_item.h"
 #include "coop/interactables/grime_judge.h"
@@ -6722,6 +6723,157 @@ void FeedStep(bool host, uint64_t t) {
     if (host && t >= 102000u) UE_LOGI("[ENTITY] done");
 }
 
+// VOTVCOOP_ENTITY_PROBE=fork: a fork held into a powered cord socket (the sphere overlap that sparks, blows and blacks the
+// base out through powerControl's solar). Every peer, 35 s: the cord socket nearest the host's spot on its floor, its
+// `powered` set. HOST 36 s: a
+// fork spawned 1.5 m from it. Slot 1: 45 s between the socket and the fork, held there; from 53 s its grab of it; once held, its view on the socket
+// from the held distance, stepping 1 m closer over 6 s. HOST 75 s: its fork put onto the socket. Every peer, each 0.5 s (`[FORK]`): the socket's `powered`, the panel's breakers, the
+// fork's distance to the socket, whether this player's grab holds it and the explosions standing.
+bool ForkMode() {
+    static const bool v = coop::config::ReadEnv("VOTVCOOP_ENTITY_PROBE") == "fork";
+    return v;
+}
+int ForkPowered(void* o) {
+    int32_t off = -1;
+    uint8_t mask = 0;
+    return o && R::IsLive(o) && R::FindBoolProperty(R::ClassOf(o), L"powered", off, mask)
+               ? ((*(static_cast<uint8_t*>(o) + off) & mask) ? 1 : 0)
+               : -1;
+}
+// The fork nearest `at`: the host's, spawned beside the socket, not one a save left elsewhere.
+void* ForkFind(const ue_wrap::FVector& at) {
+    void* best = nullptr;
+    float bestD = 1e18f;
+    for (void* o : R::FindObjectsByClass(L"prop_fork_C")) {
+        ue_wrap::FVector q{};
+        if (!o || !R::IsLive(o) || R::NameStartsWith(R::NameOf(o), L"Default__") || !E::TryGetActorLocation(o, q)) continue;
+        const float d = (q.X - at.X) * (q.X - at.X) + (q.Y - at.Y) * (q.Y - at.Y) + (q.Z - at.Z) * (q.Z - at.Z);
+        if (d < bestD) { bestD = d; best = o; }
+    }
+    return best;
+}
+void ForkStep(bool host, uint64_t t) {
+    void* const me = coop::players::Registry::Get().Local();
+    if (!me) return;
+    const bool slot1 = !host && coop::players::Registry::Get().LocalPeerId() == 1;
+    const ue_wrap::FVector spot{-1044.f, 576.f, 6651.f};
+    static void* s_socket = nullptr;
+    static bool s_looked = false;
+    static ue_wrap::FVector s_sock{};
+    static int s_step = 0;
+    static uint64_t s_holdUntil = 0;
+    static float s_held = 0.f;
+    static std::unique_ptr<coop::director::AimedGrab> s_grab;
+    if (!s_looked && t >= 35000u) {
+        s_looked = true;
+        float best = 1e18f;
+        for (void* o : R::FindObjectsByClass(L"cordsocket_C")) {
+            ue_wrap::FVector q{};
+            if (!o || ForkPowered(o) < 0 || R::NameStartsWith(R::NameOf(o), L"Default__") || !E::TryGetActorLocation(o, q)) continue;
+            if (std::fabs(q.Z - spot.Z) > 250.f) continue;   // the spot's floor: a basement piece a client teleports into is not loaded
+            const float d = (q.X - spot.X) * (q.X - spot.X) + (q.Y - spot.Y) * (q.Y - spot.Y) + (q.Z - spot.Z) * (q.Z - spot.Z);
+            if (d < best) { best = d; s_socket = o; s_sock = q; }
+        }
+        // The probe's own power on it, on every peer: the base's breakers decide `powered`, and the spot's floor may have
+        // none on in the rig's save.
+        if (s_socket && ForkPowered(s_socket) == 0) {
+            int32_t off = -1;
+            uint8_t mask = 0;
+            if (R::FindBoolProperty(R::ClassOf(s_socket), L"powered", off, mask)) *(static_cast<uint8_t*>(s_socket) + off) |= mask;
+        }
+        UE_LOGI("[FORK] %s: the powered socket %p at (%.0f,%.0f,%.0f), %.1f m from the spot", host ? "host" : "client", s_socket,
+                s_sock.X, s_sock.Y, s_sock.Z, s_socket ? std::sqrt(best) / 100.f : -1.f);
+    }
+    // The socket's facing, flattened: the room side of its wall. The fork lies 1.5 m along it; the grabber stands between.
+    ue_wrap::FVector way = s_socket ? E::GetActorForwardVector(s_socket) : ue_wrap::FVector{1.f, 0.f, 0.f};
+    way.Z = 0.f;
+    const float wl = std::sqrt(way.X * way.X + way.Y * way.Y);
+    if (wl > 0.1f) { way.X /= wl; way.Y /= wl; } else way = ue_wrap::FVector{1.f, 0.f, 0.f};
+    static bool s_saidWay = false;
+    if (s_socket && !s_saidWay) {
+        s_saidWay = true;
+        UE_LOGI("[FORK] %s: the socket faces (%.2f,%.2f)", host ? "host" : "client", way.X, way.Y);
+    }
+    if (host && s_socket && s_step == 0 && t >= 36000u) {
+        s_step = 1;
+        void* cls = ue_wrap::object_index::ClassByName(L"prop_fork_C");
+        if (!cls) cls = R::FindClass(L"prop_fork_C");
+        void* const f = cls ? E::SpawnActor(cls, ue_wrap::FVector{s_sock.X + way.X * 150.f, s_sock.Y + way.Y * 150.f, s_sock.Z + 40.f}) : nullptr;
+        UE_LOGI("[FORK] host: a fork spawned 1.5 m from the socket (%p)", f);
+    }
+    if (slot1 && s_socket) {
+        void* const f = ForkFind(s_sock);
+        ue_wrap::FVector fp{};
+        if (s_step == 0 && t >= 45000u && f && E::TryGetActorLocation(f, fp)) {
+            s_step = 1;
+            UE_LOGI("[FORK] slot 1: beside the fork (ok=%d)",
+                    E::TeleportTo(me, ue_wrap::FVector{s_sock.X + way.X * 60.f, s_sock.Y + way.Y * 60.f, s_sock.Z + 80.f}, ue_wrap::FRotator{}) ? 1 : 0);
+        }
+        // Held at the stand until 53 s: a level piece streams in only round a player, and one teleported into it
+        // before then falls through its floor.
+        if (s_step == 1 && t < 53000u) {
+            const ue_wrap::FVector stand{s_sock.X + way.X * 60.f, s_sock.Y + way.Y * 60.f, s_sock.Z + 80.f};
+            ue_wrap::FVector body{};
+            if (E::TryGetActorLocation(me, body) && std::fabs(body.Z - stand.Z) > 30.f) E::TeleportTo(me, stand, ue_wrap::FRotator{});
+        }
+        if (s_step == 1 && t >= 53000u && f) {
+            if (!s_grab) s_grab = std::make_unique<coop::director::AimedGrab>(me, f);
+            const coop::director::GrabState gs = s_grab->Tick();
+            if (gs != coop::director::GrabState::Working) {
+                s_step = gs == coop::director::GrabState::Grabbed ? 2 : 9;
+                ue_wrap::FVector eye{};
+                if (s_step == 2 && E::ReadMainPlayerCameraLocation(me, eye) && E::TryGetActorLocation(f, fp))
+                    s_held = std::sqrt((fp.X - eye.X) * (fp.X - eye.X) + (fp.Y - eye.Y) * (fp.Y - eye.Y) + (fp.Z - eye.Z) * (fp.Z - eye.Z));
+                s_holdUntil = t + 6000u;
+                UE_LOGI("[FORK] slot 1: the grab %s (%s), held %.0f cm from its eye", s_step == 2 ? "took the fork" : "failed",
+                        s_step == 2 ? "" : s_grab->Why(), s_held);
+            }
+        }
+        if (s_step == 2) {
+            // Stand so the eye is the held distance off the socket, toward the spot, and look at it.
+            ue_wrap::FVector body{}, eye{};
+            E::TryGetActorLocation(me, body);
+            const float rise = E::ReadMainPlayerCameraLocation(me, eye) ? eye.Z - body.Z : 64.f;
+            // Stepping in over the hold, so the fork is pressed to the wall at the socket.
+            const float left = s_holdUntil > t ? static_cast<float>(s_holdUntil - t) / 6000.f : 0.f;
+            const float d = (s_held > 20.f ? s_held : 150.f) - 100.f + 90.f * left;
+            const ue_wrap::FVector want{s_sock.X + way.X * d, s_sock.Y + way.Y * d, s_sock.Z + 80.f};
+            if ((body.X - want.X) * (body.X - want.X) + (body.Y - want.Y) * (body.Y - want.Y) > 400.f)
+                E::TeleportTo(me, want, ue_wrap::FRotator{});
+            E::SetControlRotation(E::GetController(me),
+                                  coop::director::LookAt(ue_wrap::FVector{want.X, want.Y, want.Z + rise}, s_sock));
+            if (t >= s_holdUntil) {
+                s_step = 3;
+                UE_LOGI("[FORK] slot 1: done holding it at the socket");
+            }
+        }
+    }
+    // HOST 75 s: its own fork put onto the socket, the overlap the game's own fork makes, run where the host's copy is.
+    static int s_hostPut = 0;
+    if (host && s_socket && s_hostPut == 0 && t >= 75000u) {
+        s_hostPut = 1;
+        void* const hf = ForkFind(s_sock);
+        UE_LOGI("[FORK] host: its fork put onto the socket (ok=%d)",
+                hf && E::TeleportTo(hf, ue_wrap::FVector{s_sock.X + way.X * 5.f, s_sock.Y + way.Y * 5.f, s_sock.Z}, ue_wrap::FRotator{}) ? 1 : 0);
+    }
+    static uint64_t s_next = 0;
+    if (t < 36000u || t > 100000u || t < s_next) return;
+    s_next = t + 500u;
+    void* const f = ForkFind(s_sock);
+    ue_wrap::FVector fp{};
+    const float fd = f && s_socket && E::TryGetActorLocation(f, fp)
+                         ? std::sqrt((fp.X - s_sock.X) * (fp.X - s_sock.X) + (fp.Y - s_sock.Y) * (fp.Y - s_sock.Y) +
+                                     (fp.Z - s_sock.Z) * (fp.Z - s_sock.Z))
+                         : -1.f;
+    uint8_t mask = 0;
+    void* const panel = ue_wrap::power_control::Panel();
+    const bool pread = panel && ue_wrap::power_control::ReadPress(panel, mask);
+    UE_LOGI("[FORK] %s t=%llu: socket powered %d; panel 0x%02X (read=%d); fork %.0f cm from it, held by me %d; explosions %zu",
+            host ? "host" : "client", static_cast<unsigned long long>(t / 1000u), ForkPowered(s_socket), mask, pread ? 1 : 0, fd,
+            f && coop::director::Grabbing(me) == f ? 1 : 0, R::FindObjectsByClass(L"explosion_C").size());
+    if (host && t >= 95000u) UE_LOGI("[ENTITY] done");
+}
+
 void ScrapStep(coop::net::Session& session, bool host, uint64_t t) {
     static int s_step = 0;
     static ue_wrap::FVector s_place{};
@@ -7066,6 +7218,10 @@ void Tick(coop::net::Session* session) {
     }
     if (SoapMode()) {
         SoapStep(host, t);
+        return;
+    }
+    if (ForkMode()) {
+        ForkStep(host, t);
         return;
     }
     if (FeedMode()) {
