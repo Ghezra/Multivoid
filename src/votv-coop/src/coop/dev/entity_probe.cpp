@@ -51,6 +51,7 @@
 #include "ue_wrap/engine/engine_physics.h"
 #include "ue_wrap/engine/engine_component.h"
 #include "ue_wrap/actors/bucket.h"
+#include "ue_wrap/actors/vitals.h"
 #include "ue_wrap/actors/prop_use.h"
 #include "ue_wrap/engine/engine_physics.h"
 #include "ue_wrap/actors/ground_hose.h"
@@ -6382,6 +6383,142 @@ void SwitchStep(coop::net::Session& session, bool host, uint64_t t) {
     if (host && t >= 95000u) UE_LOGI("[ENTITY] done");
 }
 
+// VOTVCOOP_ENTITY_PROBE=tools: the held tools the Store audit calls the holder's own, and the pizza. HOST 60 s: a raw
+// steak, a carrot, a can and a pizza on the floor 3 m before it, 60 cm apart across its view, and slot 1 sent 1.5 m
+// before them. Slot 1, its own items into its hand and its view onto each target, as the game's own uses run: 70 s the
+// knife's left use on the steak, 76 s on the carrot (slice); 82 s the spatula's right use on the can (its flip); 88 s the
+// pizza's open (action 10), 92 s and 96 s two bites (action 4, its food written to 20 first); 102 s the red string's left
+// use on the floor left of the row and 106 s its release on the floor right of it. Every peer, each 3 s from 62 s
+// (`[TOOLS]`): its own count of steaks, patties, carrots, cut carrots and ropes near the row, the can's place, and the
+// pizza's open and health.
+bool ToolsMode() {
+    static const bool v = coop::config::ReadEnv("VOTVCOOP_ENTITY_PROBE") == "tools";
+    return v;
+}
+int ToolsNear(const wchar_t* sub, const ue_wrap::FVector& at) {
+    struct Scan { ue_wrap::FVector at; int n; } scan{at, 0};
+    std::vector<void*> classes;
+    ue_wrap::object_index::ForEachClass([](void* ctx, void* cls, void*) { static_cast<std::vector<void*>*>(ctx)->push_back(cls); },
+                                        &classes);
+    for (void* cls : classes) {
+        if (R::ToString(R::NameOf(cls)).find(sub) == std::wstring::npos) continue;
+        ue_wrap::object_index::ForEachInstance(cls, [](void* ctx, void* o, int32_t) {
+            auto* s = static_cast<Scan*>(ctx);
+            ue_wrap::FVector q{};
+            if (!o || !R::IsLive(o) || R::NameStartsWith(R::NameOf(o), L"Default__") || !E::TryGetActorLocation(o, q)) return;
+            if ((q.X - s->at.X) * (q.X - s->at.X) + (q.Y - s->at.Y) * (q.Y - s->at.Y) < 600.f * 600.f) ++s->n;
+        }, &scan);
+    }
+    return scan.n;
+}
+void ToolsStep(coop::net::Session& session, bool host, uint64_t t) {
+    void* const me = coop::players::Registry::Get().Local();
+    if (!me) return;
+    static ue_wrap::FVector s_base{};
+    static bool s_haveBase = false;
+    static int s_step = 0;
+    auto spot = [&](int k) { return ue_wrap::FVector{s_base.X, s_base.Y + 60.f * static_cast<float>(k - 1), s_base.Z + 30.f}; };
+    if (host && s_step == 0 && t >= 60000u) {
+        s_step = 1;
+        ue_wrap::FVector at{};
+        E::TryGetActorLocation(me, at);
+        s_base = {at.X + 300.f, at.Y, at.Z};
+        s_haveBase = true;
+        const wchar_t* const cls[4] = {L"prop_cookingFood_rawSteak_C", L"prop_carrot_C", L"prop_cannedFood_C", L"prop_pizza_C"};
+        int ok = 0;
+        for (int k = 0; k < 4; ++k) ok = ok * 10 + (SpawnStamped(cls[k], spot(k)) ? 1 : 0);
+        UE_LOGI("[TOOLS] host: laid steak, carrot, can and pizza (ok=%04d)", ok);
+        coop::teleport_client::OrderToPose(session, 1, ue_wrap::FVector{at.X + 150.f, s_base.Y + 30.f, at.Z + 20.f},
+                                           ue_wrap::FRotator{});
+    }
+    if (!host && !s_haveBase) {
+        if (coop::RemotePlayer* const hp = coop::players::Registry::Get().Puppet(0); hp && hp->valid()) {
+            ue_wrap::FVector at{};
+            if (E::TryGetActorLocation(hp->GetActor(), at)) {
+                s_base = {at.X + 300.f, at.Y, at.Z};
+                s_haveBase = WireNearest(L"prop_pizza_C", spot(3)) != nullptr;
+            }
+        }
+    }
+    if (!s_haveBase) return;
+    void* const steak = WireNearest(L"prop_cookingFood_rawSteak_C", spot(0));
+    void* const carrot = WireNearest(L"prop_carrot_C", spot(1));
+    void* const can = WireNearest(L"prop_cannedFood_C", spot(2));
+    void* const pizza = WireNearest(L"prop_pizza_C", spot(3));
+    auto aim = [&](const ue_wrap::FVector& at) {
+        ue_wrap::FVector eye{};
+        if (E::ReadMainPlayerCameraLocation(me, eye)) E::SetControlRotation(E::GetController(me), coop::director::LookAt(eye, at));
+    };
+    auto aimAt = [&](void* o) {
+        ue_wrap::FVector at{};
+        if (o && E::TryGetActorLocation(o, at)) aim(at);
+    };
+    // The player's look trace as it lands on `o`: the knife and the spatula read their target from `hitresult`, which a
+    // view turned this tick has not traced yet.
+    auto target = [&](void* o) {
+        ue_wrap::FVector at{};
+        void* const root = o ? ue_wrap::engine::RootComponentOf(o) : nullptr;
+        return root && E::TryGetActorLocation(o, at) && ue_wrap::hit_result::WriteField(me, L"hitresult", o, root, at);
+    };
+    auto handCall = [&](const wchar_t* fn) {
+        void* const item = coop::hand_item::LocalHandActor();
+        ue_wrap::ParamFrame f(item ? R::FindDispatchFunctionCached(R::ClassOf(item), fn) : nullptr);
+        if (!f.valid()) return false;
+        f.Set<void*>(L"player", me);
+        return ue_wrap::Call(item, f);
+    };
+    auto action = [&](void* o, uint8_t a) {
+        ue_wrap::ParamFrame f(o ? R::FindDispatchFunctionCached(R::ClassOf(o), L"actionOptionIndex") : nullptr);
+        if (!f.valid()) return false;
+        f.Set<void*>(L"player", me);
+        f.Set<uint8_t>(L"action", a);
+        return ue_wrap::Call(o, f);
+    };
+    if (!host && coop::players::Registry::Get().LocalPeerId() == 1) {
+        static const uint64_t kAt[] = {66000u, 70000u, 74000u, 76000u, 78000u, 82000u, 88000u, 92000u, 96000u, 99000u,
+                                       102000u, 104000u, 106000u};
+        static const int kKind[] = {0, 1, 2, 3, 4, 5, 6, 7, 7, 8, 9, 10, 11};
+        static size_t s_next = 0;
+        const ue_wrap::FVector left{s_base.X, s_base.Y - 150.f, s_base.Z - 80.f};
+        const ue_wrap::FVector right{s_base.X, s_base.Y + 210.f, s_base.Z - 80.f};
+        while (s_next < std::size(kAt) && t >= kAt[s_next]) {
+            const int k = kKind[s_next++];
+            bool ok = false;
+            const char* what = "";
+            switch (k) {
+            case 0: what = "the knife into the hand"; ok = coop::dev::drill_hand::TakeIntoHandNow(L"ut_knife", L"prop_kitchenKnife_C"); aimAt(steak); break;
+            case 1: what = "the knife's use on the steak"; aimAt(steak); ok = target(steak) && handCall(L"playerHandUse_LMB"); break;
+            case 2: what = "the view onto the carrot"; aimAt(carrot); ok = carrot != nullptr; break;
+            case 3: what = "the knife's use on the carrot"; aimAt(carrot); ok = target(carrot) && handCall(L"playerHandUse_LMB"); break;
+            case 4: what = "the spatula into the hand"; ok = coop::dev::drill_hand::TakeIntoHandNow(L"ut_spatula", L"prop_spatula_C"); aimAt(can); break;
+            case 5: what = "the spatula's flip of the can"; aimAt(can); ok = target(can) && handCall(L"playerHandUse_RMB"); break;
+            case 6: what = "the pizza's open"; aimAt(pizza); ok = action(pizza, 10); break;
+            case 7: what = "a bite of the pizza"; ue_wrap::vitals::Write(ue_wrap::vitals::Field::Food, 20.f); aimAt(pizza); ok = action(pizza, 4); break;
+            case 8: what = "the red string into the hand"; ok = coop::dev::drill_hand::TakeIntoHandNow(L"rope", L"prop_rope_C"); aim(left); break;
+            case 9: what = "the string's use on the floor"; aim(left); ok = handCall(L"playerHandUse_LMB"); break;
+            case 10: what = "the view along the row"; aim(right); ok = true; break;
+            default: what = "the string's release on the floor"; aim(right); ok = handCall(L"playerHandRelease_LMB"); break;
+            }
+            UE_LOGI("[TOOLS] slot 1: %hs (ok=%d)", what, ok ? 1 : 0);
+        }
+    }
+    static uint64_t s_report = 0;
+    if (t < 62000u || t > 150000u || t < s_report) return;
+    s_report = t + 3000u;
+    ue_wrap::FVector cp{};
+    const bool canRead = can && E::TryGetActorLocation(can, cp);
+    const int32_t ho = pizza ? R::FindPropertyOffset(R::ClassOf(pizza), L"health") : -1;
+    const ue_wrap::FVector mid = spot(1);
+    UE_LOGI("[TOOLS] %s t=%llu: steaks %d patties %d carrots %d ropes %d | can %d at (%.0f,%.0f,%.0f) | pizza open=%d health=%d",
+            host ? "host" : "client", static_cast<unsigned long long>(t / 1000u), ToolsNear(L"rawSteak", mid),
+            ToolsNear(L"rawPatty", mid), ToolsNear(L"arrot", mid), ToolsNear(L"rope_C", mid), canRead ? 1 : 0, cp.X, cp.Y,
+            cp.Z, [&] { int32_t off = -1; uint8_t mask = 0;
+                        return pizza && R::FindBoolProperty(R::ClassOf(pizza), L"open", off, mask) && off >= 0
+                                   ? ((static_cast<uint8_t*>(pizza)[off] & mask) ? 1 : 0) : -1; }(),
+            ho >= 0 ? *reinterpret_cast<int32_t*>(static_cast<uint8_t*>(pizza) + ho) : -1);
+    if (host && t >= 140000u) UE_LOGI("[ENTITY] done");
+}
+
 // VOTVCOOP_ENTITY_PROBE=charge: the two battery chargers. HOST 60 s: a battery charger 2 m before it, powered, slot 1 at
 // 20; a car battery charger 1.5 m to its side, its cord in by its own cordPlugged; an ATV battery beside that at 10.
 // Slot 1, 80 s: its take of the battery charger's slot 1 (lookingAt 0, its press); 95 s: both clips of the car charger on
@@ -7387,6 +7524,10 @@ void Tick(coop::net::Session* session) {
     }
     if (ChargeMode()) {
         ChargeStep(*session, host, t);
+        return;
+    }
+    if (ToolsMode()) {
+        ToolsStep(*session, host, t);
         return;
     }
     if (BoomMode()) {
