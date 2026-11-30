@@ -1070,6 +1070,7 @@ void GasStep(bool host, uint64_t t) {
 // CLIENT slot 1, 55, 60 and 65 s: picks, on its copies nearest the host, the gamemode's first frame picture, first poster
 // and second poster (each piece's intComs_texturePickerApply, as the picker's apply calls it). HOST 80 s: picks the
 // second frame picture on its frame. Every peer, each 5 s to 140 s (`[PIC]`): the three pieces' file names.
+// VOTVCOOP_PIC_FRAME names another frame class (prop_picture_s_C, _t_C, _v_C).
 bool PicMode() {
     static const bool v = coop::config::ReadEnv("VOTVCOOP_ENTITY_PROBE") == "picture";
     return v;
@@ -1125,12 +1126,20 @@ std::wstring PicName(void* piece) {
     return off >= 0 ? R::ToString(*reinterpret_cast<R::FName*>(static_cast<char*>(piece) + off)) : L"-";
 }
 
+const wchar_t* PicFrameClass() {
+    static const std::wstring c = [] {
+        const std::string v = coop::config::ReadEnv("VOTVCOOP_PIC_FRAME");
+        return v.empty() ? std::wstring(L"prop_picture_h_C") : std::wstring(v.begin(), v.end());
+    }();
+    return c.c_str();
+}
+
 void PicStep(bool host, uint64_t t) {
     static int s_step = 0;
     void* const me = coop::players::Registry::Get().Local();
     coop::RemotePlayer* const hp = host ? nullptr : coop::players::Registry::Get().Puppet(0);
     void* const ref = host ? me : (hp ? hp->actor() : nullptr);
-    void* const frame = PicNearest(L"prop_picture_h_C", ref);
+    void* const frame = PicNearest(PicFrameClass(), ref);
     void* const held = PicNearest(L"prop_poster_C_C", ref);
     void* const wall = PicNearest(L"poster_C", ref);
     if (host && s_step == 0 && t >= 40000u && me) {
@@ -1141,7 +1150,7 @@ void PicStep(bool host, uint64_t t) {
         E::TryGetActorRotation(me, rot);
         const float yaw = rot.Yaw * 0.0174532925f;
         int k = 0;
-        for (const wchar_t* c : {L"prop_picture_h_C", L"prop_poster_C_C", L"poster_C"}) {
+        for (const wchar_t* c : {PicFrameClass(), L"prop_poster_C_C", L"poster_C"}) {
             const CR::Resolved rc = CR::ResolveClass(c, CR::AnyFamily(), CR::Load::Immediate);
             const float side = (static_cast<float>(k++) - 1.f) * 120.f;
             const ue_wrap::FVector to{at.X + 250.f * std::cos(yaw) - side * std::sin(yaw),
