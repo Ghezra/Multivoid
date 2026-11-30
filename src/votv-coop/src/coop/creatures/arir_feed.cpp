@@ -31,7 +31,6 @@ namespace E  = ue_wrap::engine;
 namespace sg = ue_wrap::script_gate;
 
 UE_FACT_FN(kRowPickup, "arir_feed", L"npc_arirFollower_C", L"pickup", Declared);
-UE_FACT_FN(kRowPickupAnim, "arir_feed", L"npc_arirFollower_C", L"pickupAnimm", Declared);
 UE_FACT_FN(kRowForceDrop, "arir_feed", L"mainPlayer_C", L"forceDrop", Declared);
 constexpr int kPickupTag = 0x41524650;     // 'ARFP'
 constexpr int kForceDropTag = 0x41524644;  // 'ARFD'
