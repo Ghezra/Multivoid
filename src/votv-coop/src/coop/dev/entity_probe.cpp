@@ -6358,6 +6358,127 @@ void SwitchStep(coop::net::Session& session, bool host, uint64_t t) {
     if (host && t >= 95000u) UE_LOGI("[ENTITY] done");
 }
 
+// VOTVCOOP_ENTITY_PROBE=charge: the two battery chargers. HOST 60 s: a battery charger 2 m before it, powered, slot 1 at
+// 20; a car battery charger 1.5 m to its side, its cord in by its own cordPlugged; an ATV battery beside that at 10.
+// Slot 1, 80 s: its take of the battery charger's slot 1 (lookingAt 0, its press); 95 s: both clips of the car charger on
+// the battery, red on red and blue on blue. Every peer, each 5 s from 62 s (`[CHARGE]`): the charger's slots, powered and
+// plugged; the car charger's clips, done and cord; the battery's charge and pins.
+bool ChargeMode() {
+    static const bool v = coop::config::ReadEnv("VOTVCOOP_ENTITY_PROBE") == "charge";
+    return v;
+}
+bool ProbeSetBool(void* o, const wchar_t* n, bool v) {
+    int32_t off = -1;
+    uint8_t mask = 0;
+    if (!o || !R::FindBoolProperty(R::ClassOf(o), n, off, mask) || off < 0) return false;
+    uint8_t& b = static_cast<uint8_t*>(o)[off];
+    b = v ? static_cast<uint8_t>(b | mask) : static_cast<uint8_t>(b & ~mask);
+    return true;
+}
+int ProbeGetBool(void* o, const wchar_t* n) {
+    int32_t off = -1;
+    uint8_t mask = 0;
+    if (!o || !R::FindBoolProperty(R::ClassOf(o), n, off, mask) || off < 0) return -1;
+    return (static_cast<uint8_t*>(o)[off] & mask) ? 1 : 0;
+}
+float ProbeGetFloat(void* o, const wchar_t* n) {
+    const int32_t off = o ? R::FindPropertyOffset(R::ClassOf(o), n) : -1;
+    float v = -99.f;
+    if (off >= 0) std::memcpy(&v, static_cast<uint8_t*>(o) + off, sizeof(v));
+    return v;
+}
+void** ProbeRef(void* o, const wchar_t* n) {
+    const int32_t off = o ? R::FindPropertyOffset(R::ClassOf(o), n) : -1;
+    return off >= 0 ? reinterpret_cast<void**>(static_cast<uint8_t*>(o) + off) : nullptr;
+}
+unsigned ProbeEid(void* o) {
+    return o && R::IsLive(o) ? static_cast<unsigned>(coop::element::Registry::Get().EidForActor(o)) : 0u;
+}
+void ChargeStep(coop::net::Session& session, bool host, uint64_t t) {
+    void* const me = coop::players::Registry::Get().Local();
+    if (!me) return;
+    static ue_wrap::FVector s_base{};
+    static bool s_haveBase = false;
+    static int s_step = 0;
+    auto spot = [&](int k) {
+        return ue_wrap::FVector{s_base.X, s_base.Y + 150.f * static_cast<float>(k), s_base.Z + 30.f};
+    };
+    if (host && s_step == 0 && t >= 60000u) {
+        s_step = 1;
+        ue_wrap::FVector at{};
+        E::TryGetActorLocation(me, at);
+        s_base = {at.X + 200.f, at.Y, at.Z};
+        s_haveBase = true;
+        void* const ch = SpawnStamped(L"prop_batteryCharger_C", spot(0));
+        void* const car = SpawnStamped(L"prop_carBatteryCharger_C", spot(1));
+        void* const bat = SpawnStamped(L"prop_atvcarbattery_C", spot(2));
+        const bool b1 = SetFloat(ch, L"b1", 20.f) && ProbeSetBool(ch, L"powered", true);
+        // The cord's own event: it sets `plugged` and turns the charger's tick on, which the flag alone does not.
+        ue_wrap::ParamFrame cf(car ? R::FindDispatchFunctionCached(R::ClassOf(car), L"cordPlugged") : nullptr);
+        const bool cord = cf.valid() && ue_wrap::Call(car, cf);
+        const bool charge = SetFloat(bat, L"battery", 10.f);
+        UE_LOGI("[CHARGE] host: laid charger=%d car=%d battery=%d (slot 1 at 20 and powered=%d, cord=%d, charge 10=%d)",
+                ch ? 1 : 0, car ? 1 : 0, bat ? 1 : 0, b1 ? 1 : 0, cord ? 1 : 0, charge ? 1 : 0);
+        for (int k = 1; k <= 2; ++k)
+            coop::teleport_client::OrderToPose(session, k, ue_wrap::FVector{at.X + 80.f, at.Y + 60.f * k, at.Z + 20.f},
+                                               ue_wrap::FRotator{});
+    }
+    if (!host && !s_haveBase) {
+        if (coop::RemotePlayer* const hp = coop::players::Registry::Get().Puppet(0); hp && hp->valid()) {
+            ue_wrap::FVector at{};
+            if (E::TryGetActorLocation(hp->GetActor(), at)) {
+                s_base = {at.X + 200.f, at.Y, at.Z};
+                s_haveBase = WireNearest(L"prop_batteryCharger_C", spot(0)) != nullptr;
+            }
+        }
+    }
+    if (!s_haveBase) return;
+    void* const ch = WireNearest(L"prop_batteryCharger_C", spot(0));
+    void* const car = WireNearest(L"prop_carBatteryCharger_C", spot(1));
+    void* const bat = WireNearest(L"prop_atvcarbattery_C", spot(2));
+    if (!host && coop::players::Registry::Get().LocalPeerId() == 1) {
+        if (s_step == 0 && t >= 80000u && ch) {
+            s_step = 1;
+            const int32_t lo = R::FindPropertyOffset(R::ClassOf(ch), L"lookingAt");
+            if (lo >= 0) *reinterpret_cast<int32_t*>(static_cast<uint8_t*>(ch) + lo) = 0;
+            ue_wrap::ParamFrame f(R::FindDispatchFunctionCached(R::ClassOf(ch), L"actionOptionIndex"));
+            bool ran = false;
+            if (f.valid()) {
+                f.Set<void*>(L"player", me);
+                f.Set<uint8_t>(L"action", 4);
+                ran = ue_wrap::Call(ch, f);
+            }
+            UE_LOGI("[CHARGE] slot 1: its take of the charger's slot 1 (lookingAt=%d, ran=%d)", lo >= 0 ? 1 : 0, ran ? 1 : 0);
+        }
+        if (s_step == 1 && t >= 95000u && car && bat) {
+            s_step = 2;
+            void** const red = ProbeRef(car, L"carBatteryRed");
+            void** const blue = ProbeRef(car, L"carBatteryBlue");
+            if (red) *red = bat;
+            if (blue) *blue = bat;
+            const bool ok = red && blue && ProbeSetBool(car, L"pluggedRedToRed", true) &&
+                            ProbeSetBool(car, L"pluggedBlueToRed", false);
+            UE_LOGI("[CHARGE] slot 1: both clips of the car charger on the battery, red on red (ok=%d)", ok ? 1 : 0);
+        }
+    }
+    static uint64_t s_next = 0;
+    if (t < 62000u || t > 200000u || t < s_next) return;
+    s_next = t + 5000u;
+    void** const red = ProbeRef(car, L"carBatteryRed");
+    void** const blue = ProbeRef(car, L"carBatteryBlue");
+    const int32_t po = ch ? R::FindPropertyOffset(R::ClassOf(ch), L"plugged") : -1;
+    UE_LOGI("[CHARGE] %s t=%llu: charger eid=%u slots %.1f %.1f %.1f %.1f powered=%d plugged=%d | car eid=%u red=%u "
+            "blue=%u redToRed=%d blueToRed=%d done=%d cord=%d | battery eid=%u charge=%.2f pins %d/%d",
+            host ? "host" : "client", static_cast<unsigned long long>(t / 1000u), ProbeEid(ch), ProbeGetFloat(ch, L"b1"),
+            ProbeGetFloat(ch, L"b2"), ProbeGetFloat(ch, L"b3"), ProbeGetFloat(ch, L"b4"), ProbeGetBool(ch, L"powered"),
+            po >= 0 ? *reinterpret_cast<int32_t*>(static_cast<uint8_t*>(ch) + po) : -1, ProbeEid(car),
+            ProbeEid(red ? *red : nullptr), ProbeEid(blue ? *blue : nullptr), ProbeGetBool(car, L"pluggedRedToRed"),
+            ProbeGetBool(car, L"pluggedBlueToRed"), ProbeGetBool(car, L"doneCharging"), ProbeGetBool(car, L"plugged"),
+            ProbeEid(bat), ProbeGetFloat(bat, L"battery"), ProbeGetBool(bat, L"plugged_red"),
+            ProbeGetBool(bat, L"plugged_blue"));
+    if (host && t >= 160000u) UE_LOGI("[ENTITY] done");
+}
+
 // VOTVCOOP_ENTITY_PROBE=spray: the save's fridge's doors and a pressure washer's spray. Every peer, 35 s: the save's fridge
 // nearest the host's spot and the cleanable stain nearest it. Slot 1: 40 s beside the fridge; 50 s its open of the bottom
 // door, 58 s its close; the host 64 s its open of the top door, 72 s its close. Slot 1: 80 s 3 m from the stain, a pressure
@@ -7238,6 +7359,10 @@ void Tick(coop::net::Session* session) {
     }
     if (SwitchMode()) {
         SwitchStep(*session, host, t);
+        return;
+    }
+    if (ChargeMode()) {
+        ChargeStep(*session, host, t);
         return;
     }
     if (BoomMode()) {

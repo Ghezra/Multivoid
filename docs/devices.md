@@ -461,13 +461,17 @@ tick while powered. Its slots are the host's (`coop/interactables/battery_charge
 row when a slot fills or empties, its battery count or power changes, every 2 s while a charge moves, and to a joiner,
 and a client writes it and refuses its own tick. A client's put runs on its copy, as the game's does, and is told with
 the battery's charge; one the host refuses comes back as a battery beside the sender. A client's take is cancelled and
-asked, and the host's answer puts the battery into its inventory at the host's charge.
+asked, and the host's answer puts the battery into its inventory at the host's charge. `[V]` (`coop/dev/entity_probe`,
+`VOTVCOOP_ENTITY_PROBE=charge`, three peers): slot 1's take of a slot at 20 ran on the host and the battery reached
+slot 1 at 20, the slot empty on all three.
 
 The car battery charger charges an ATV battery while its cord is in and both clips sit on it the right way round. Its
 clips and every loose ATV battery's charge are the host's (`coop/interactables/car_charger_sync`): the host sends a
 charger's clips when they change and a battery's charge when it moves (every 2 s, or at once past 5 points), and a
 client writes them and refuses its charger's tick, so the charge and the spark are the host's. A client's clip move is
-seen against the host's last row and asked; the host sets it and each battery's pins from its clips.
+seen against the host's last row and asked; the host sets it and each battery's pins from its clips. `[V]` (the same
+probe): slot 1's clips, red on red and blue on blue, reached the host and both clients, and the battery charged on the
+host at a sixtieth of a point a second, from 10 to 11, with both clients following.
 
 ### The computer and the economy
 
