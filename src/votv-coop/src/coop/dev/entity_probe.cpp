@@ -6383,7 +6383,7 @@ void SwitchStep(coop::net::Session& session, bool host, uint64_t t) {
     if (host && t >= 95000u) UE_LOGI("[ENTITY] done");
 }
 
-// VOTVCOOP_ENTITY_PROBE=tools: the held tools the Store audit calls the holder's own, and the pizza. HOST 60 s: a raw
+// VOTVCOOP_ENTITY_PROBE=tools: four held tools whose effect may reach the world, and the pizza. HOST 60 s: a raw
 // steak, a carrot, a can and a pizza on the floor 3 m before it, 60 cm apart across its view, and slot 1 sent 1.5 m
 // before them. Slot 1, its own items into its hand and its view onto each target, as the game's own uses run: 70 s the
 // knife's left use on the steak, 76 s on the carrot (slice); 82 s the spatula's right use on the can (its flip); 88 s the

@@ -12,12 +12,7 @@
 // runs `Capture`. prop_watoy_C: a use runs `Activate` (a zero-g part `a`, its whirr). prop_sauce_C: its tilted tick
 // pours `drops`. prop_duc_C: its begin play loops a 60-300 s delay that hops it unseen and quacks. prop_llama_C: its
 // timer scares (Jump, `h`). prop_dreamplush_C: its sphere sets its machine's dream odds. prop_motionLight_C: its
-// Overlap shows its light near a pawn. prop_pizza_C: actionOptionIndex action 10 or 11 flips `open` and plays its box's
-// lid (whose notify sets `opened`); action 4, while `opened`, feeds the player, takes one from `health` (its slices),
-// runs updSlices and, at none left, pizzaEaten. The save keeps `open` and `health`; loadData replays openAnim. A food's
-// `slice` (the kitchen knife's left use calls it through int_objects) spawns what it cuts into (a raw steak's patties, a
-// carrot's pieces) and destroys the food: declared by prop_cookingFood_C, the raw steak, the carrot, the fish, the cheese
-// wedge, both cooked potatoes and the blood gib.
+// Overlap shows its light near a pawn.
 
 #include "coop/props/prop_verb_sync.h"
 
@@ -110,6 +105,12 @@ UE_FACT_FN(kRowFurSlot2, "prop_verb_sync", L"prop_furfurPAltar_C",
            L"BndEvt__prop_furfurPaltar_2_K2Node_ComponentBoundEvent_1_ComponentBeginOverlapSignature__DelegateSignature",
            Declared);
 UE_FACT_FN(kRowFurTick, "prop_verb_sync", L"prop_furfurPAltar_C", L"ReceiveTick", Declared);
+// prop_pizza_C: actionOptionIndex action 10 or 11 flips `open` and plays its box's
+// lid (whose notify sets `opened`); action 4, while `opened`, feeds the player, takes one from `health` (its slices),
+// runs updSlices and, at none left, pizzaEaten. The save keeps `open` and `health`; loadData replays openAnim. A food's
+// `slice` (the kitchen knife's left use calls it through int_objects) spawns what it cuts into (a raw steak's patties, a
+// carrot's pieces) and destroys the food: declared by prop_cookingFood_C, the raw steak, the carrot, the fish, the cheese
+// wedge, both cooked potatoes and the blood gib.
 UE_FACT_FN(kRowPizzaAction, "prop_verb_sync", L"prop_pizza_C", L"actionOptionIndex", Declared);
 UE_FACT_FN(kRowSliceFood, "prop_verb_sync", L"prop_cookingFood_C", L"slice", Declared);
 UE_FACT_FN(kRowSliceSteak, "prop_verb_sync", L"prop_cookingFood_rawSteak_C", L"slice", Declared);
