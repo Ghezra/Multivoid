@@ -444,9 +444,10 @@ void Session::SendStreamsTick(std::chrono::steady_clock::time_point now,
                 // the occupancy the headroom rule reads, and the rejection count the per-second
                 // diagnostics report. These are the sends the reserve exists to protect, so they
                 // are never gated -- they are only counted.
-                auto noteSent = [&](EResult rc, int bytes) {
+                auto noteSent = [&](EResult rc, int bytes, MsgType type) {
                     if (rc != k_EResultOK) { ++sendFails; return; }
                     net_stats::AddSent(static_cast<uint32_t>(bytes));
+                    net_stats::AddStreamBytes(static_cast<uint8_t>(type), static_cast<uint32_t>(bytes));
                     admission_.NoteHanded(i, bytes);
                     // What the rate is being spent on besides the reliable stream. The send-rate
                     // law bounds a CONNECTION-WIDE rate against measured delivery, and only the
@@ -468,7 +469,7 @@ void Session::SendStreamsTick(std::chrono::steady_clock::time_point now,
                     const EResult rc = sockets->SendMessageToConnection(
                         hConn, &pkt, sizeof(pkt),
                         k_nSteamNetworkingSend_UnreliableNoDelay, nullptr);
-                    noteSent(rc, static_cast<int>(sizeof(pkt)));
+                    noteSent(rc, static_cast<int>(sizeof(pkt)), MsgType::PoseSnapshot);
                 }
                 // A joiner still loading gets no held-prop pose, as it gets no relayed one: the
                 // release and the stick that close a hold are not sent to a world that is not ready
@@ -482,7 +483,7 @@ void Session::SendStreamsTick(std::chrono::steady_clock::time_point now,
                     const EResult rc = sockets->SendMessageToConnection(
                         hConn, &pkt, sizeof(pkt),
                         k_nSteamNetworkingSend_UnreliableNoDelay, nullptr);
-                    noteSent(rc, static_cast<int>(sizeof(pkt)));
+                    noteSent(rc, static_cast<int>(sizeof(pkt)), MsgType::PropPose);
                 }
                 if (haveRagdoll) {
                     RagdollPosePacket pkt{};
@@ -492,7 +493,7 @@ void Session::SendStreamsTick(std::chrono::steady_clock::time_point now,
                     const EResult rc = sockets->SendMessageToConnection(
                         hConn, &pkt, sizeof(pkt),
                         k_nSteamNetworkingSend_UnreliableNoDelay, nullptr);
-                    noteSent(rc, static_cast<int>(sizeof(pkt)));
+                    noteSent(rc, static_cast<int>(sizeof(pkt)), MsgType::RagdollPose);
                 }
                 if (haveHand) {  // hand-item view-relative transform (while holding)
                     HandPosePacket pkt{};
@@ -502,7 +503,7 @@ void Session::SendStreamsTick(std::chrono::steady_clock::time_point now,
                     const EResult rc = sockets->SendMessageToConnection(
                         hConn, &pkt, sizeof(pkt),
                         k_nSteamNetworkingSend_UnreliableNoDelay, nullptr);
-                    noteSent(rc, static_cast<int>(sizeof(pkt)));
+                    noteSent(rc, static_cast<int>(sizeof(pkt)), MsgType::HandPose);
                 }
                 if (haveDeskCursor) {  // coords-panel live cursor (while desk-claimed + moving)
                     DeskCursorPosePacket pkt{};
@@ -512,7 +513,7 @@ void Session::SendStreamsTick(std::chrono::steady_clock::time_point now,
                     const EResult rc = sockets->SendMessageToConnection(
                         hConn, &pkt, sizeof(pkt),
                         k_nSteamNetworkingSend_UnreliableNoDelay, nullptr);
-                    noteSent(rc, static_cast<int>(sizeof(pkt)));
+                    noteSent(rc, static_cast<int>(sizeof(pkt)), MsgType::DeskCursorPose);
                 }
                 if (npcMsgLen > 0) {  // NPC pose batch -- body built once above; stamp the header per-peer
                     PacketHeader npcHdr{};  // build + memcpy (npcBuf is uint8_t[]; no misaligned PacketHeader lvalue)
@@ -521,7 +522,7 @@ void Session::SendStreamsTick(std::chrono::steady_clock::time_point now,
                     const EResult rc = sockets->SendMessageToConnection(
                         hConn, npcBuf, static_cast<uint32_t>(npcMsgLen),
                         k_nSteamNetworkingSend_UnreliableNoDelay, nullptr);
-                    noteSent(rc, static_cast<int>(static_cast<uint32_t>(npcMsgLen)));
+                    noteSent(rc, static_cast<int>(static_cast<uint32_t>(npcMsgLen)), MsgType::EntityPose);
                 }
                 if (waMsgLen > 0) {  // WorldActor pose batch -- body built once above; stamp the header
                                      // per-peer
@@ -531,7 +532,7 @@ void Session::SendStreamsTick(std::chrono::steady_clock::time_point now,
                     const EResult rc = sockets->SendMessageToConnection(
                         hConn, waBuf, static_cast<uint32_t>(waMsgLen),
                         k_nSteamNetworkingSend_UnreliableNoDelay, nullptr);
-                    noteSent(rc, static_cast<int>(static_cast<uint32_t>(waMsgLen)));
+                    noteSent(rc, static_cast<int>(static_cast<uint32_t>(waMsgLen)), MsgType::WorldActorPose);
                 }
                 if (tcMsgLen > 0) {  // trash-clump carry batch -- body built once above; stamp per-peer
                     PacketHeader tcHdr{};
@@ -540,7 +541,7 @@ void Session::SendStreamsTick(std::chrono::steady_clock::time_point now,
                     const EResult rc = sockets->SendMessageToConnection(
                         hConn, tcBuf, static_cast<uint32_t>(tcMsgLen),
                         k_nSteamNetworkingSend_UnreliableNoDelay, nullptr);
-                    noteSent(rc, static_cast<int>(static_cast<uint32_t>(tcMsgLen)));
+                    noteSent(rc, static_cast<int>(static_cast<uint32_t>(tcMsgLen)), MsgType::TrashCarryPose);
                 }
                 // A joiner still loading gets no driven-prop pose either: the end edge that would hand
                 // its copy back is not sent to a world that is not ready (session_lanes.h), so a park
@@ -554,7 +555,7 @@ void Session::SendStreamsTick(std::chrono::steady_clock::time_point now,
                     const EResult rc = sockets->SendMessageToConnection(
                         hConn, pdBuf, static_cast<uint32_t>(pdMsgLen),
                         k_nSteamNetworkingSend_UnreliableNoDelay, nullptr);
-                    noteSent(rc, static_cast<int>(static_cast<uint32_t>(pdMsgLen)));
+                    noteSent(rc, static_cast<int>(static_cast<uint32_t>(pdMsgLen)), MsgType::PropDrivePose);
                 }
                 if (clockDue) {  // HOST world-clock snapshot -- same body to every peer
                     ClockPosePacket pkt{};
@@ -563,7 +564,7 @@ void Session::SendStreamsTick(std::chrono::steady_clock::time_point now,
                     const EResult rc = sockets->SendMessageToConnection(
                         hConn, &pkt, sizeof(pkt),
                         k_nSteamNetworkingSend_UnreliableNoDelay, nullptr);
-                    noteSent(rc, static_cast<int>(sizeof(pkt)));
+                    noteSent(rc, static_cast<int>(sizeof(pkt)), MsgType::ClockPose);
                 }
                 if (deskSimDue) {  // HOST download-sim output vector -- same body to every peer
                     DeskSimPosePacket pkt{};
@@ -572,7 +573,7 @@ void Session::SendStreamsTick(std::chrono::steady_clock::time_point now,
                     const EResult rc = sockets->SendMessageToConnection(
                         hConn, &pkt, sizeof(pkt),
                         k_nSteamNetworkingSend_UnreliableNoDelay, nullptr);
-                    noteSent(rc, static_cast<int>(sizeof(pkt)));
+                    noteSent(rc, static_cast<int>(sizeof(pkt)), MsgType::DeskSimPose);
                 }
                 if (dishPoseDue) {  // HOST dish-pose batch -- same body to every peer
                     DishPosePacket pkt{};
@@ -581,7 +582,7 @@ void Session::SendStreamsTick(std::chrono::steady_clock::time_point now,
                     const EResult rc = sockets->SendMessageToConnection(
                         hConn, &pkt, sizeof(pkt),
                         k_nSteamNetworkingSend_UnreliableNoDelay, nullptr);
-                    noteSent(rc, static_cast<int>(sizeof(pkt)));
+                    noteSent(rc, static_cast<int>(sizeof(pkt)), MsgType::DishPose);
                 }
                 if (reelPoseDue) {  // HOST reel corrector -- same body to every peer
                     ReelPosePacket pkt{};
@@ -590,7 +591,7 @@ void Session::SendStreamsTick(std::chrono::steady_clock::time_point now,
                     const EResult rc = sockets->SendMessageToConnection(
                         hConn, &pkt, sizeof(pkt),
                         k_nSteamNetworkingSend_UnreliableNoDelay, nullptr);
-                    noteSent(rc, static_cast<int>(sizeof(pkt)));
+                    noteSent(rc, static_cast<int>(sizeof(pkt)), MsgType::ReelPose);
                 }
             }
         }

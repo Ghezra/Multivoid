@@ -126,7 +126,10 @@ bool Session::SendReliableToSlot(int peerSlot, ReliableKind kind, const void* pa
     const SendOutcome rc = backlog_.SendOrQueue(peerSlot, static_cast<int>(LaneForKind(kind)),
                                                hConn, wire, total, admission_);
     if (rc == SendOutcome::Streamed) rateControl_.NoteReliableQueued(peerSlot, total);
-    if (rc != SendOutcome::Dropped) net_stats::AddReliableSent(static_cast<uint16_t>(kind));
+    if (rc != SendOutcome::Dropped) {
+        net_stats::AddReliableSent(static_cast<uint16_t>(kind));
+        net_stats::AddKindBytes(static_cast<uint16_t>(kind), static_cast<uint32_t>(total));
+    }
     return rc != SendOutcome::Dropped;
 }
 
@@ -192,6 +195,7 @@ bool Session::TrySendReliableToSlot(int peerSlot, ReliableKind kind, const void*
         return false;
     }
     net_stats::AddSent(static_cast<uint32_t>(total));
+    net_stats::AddKindBytes(static_cast<uint16_t>(kind), static_cast<uint32_t>(total));
     admission_.NoteHanded(peerSlot, total);
     rateControl_.NoteReliableQueued(peerSlot, total);
     return true;
@@ -255,7 +259,10 @@ bool Session::SendReliable(ReliableKind kind, const void* payload, int len, int 
         // Delivery per slot: the stream or the backlog counts as sent.
         const SendOutcome rc = backlog_.SendOrQueue(i, laneIdx, hConn, wire, total, admission_);
         if (rc == SendOutcome::Streamed) rateControl_.NoteReliableQueued(i, total);
-        if (rc != SendOutcome::Dropped) anySuccess = true;
+        if (rc != SendOutcome::Dropped) {
+            anySuccess = true;
+            net_stats::AddKindBytes(static_cast<uint16_t>(kind), static_cast<uint32_t>(total));
+        }
     }
     if (anySuccess) net_stats::AddReliableSent(static_cast<uint16_t>(kind));
     return anySuccess;
@@ -325,7 +332,10 @@ bool Session::SendReliableBatch(ReliableKind kind, const void* payloads, int pay
         const SendOutcome rc = backlog_.SendOrQueueBatch(i, laneIdx, hConn, t_batchWire.data(), total,
                                                          count, admission_, streamed);
         if (streamed > 0) rateControl_.NoteReliableQueued(i, streamed * total);
-        if (rc != SendOutcome::Dropped) anySuccess = true;
+        if (rc != SendOutcome::Dropped) {
+            anySuccess = true;
+            net_stats::AddKindBytes(static_cast<uint16_t>(kind), static_cast<uint32_t>(total) * static_cast<uint32_t>(count));
+        }
     }
     return anySuccess;
 }

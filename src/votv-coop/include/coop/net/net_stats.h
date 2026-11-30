@@ -37,6 +37,14 @@ uint32_t ReliableSent(uint16_t kind);
 enum class KindTable { ApplyPause, ReliableSent };
 void NoteKindPastSpace(KindTable table, unsigned kind);
 
+// The wire bytes of a reliable message of `kind` handed to one peer (the stream or the backlog), and of one stream
+// datagram of MsgType `type`: what a session's traffic is spent on. Read by the dev perf sweep as a before/after pair;
+// nothing in the shipping path reads them.
+void AddKindBytes(uint16_t kind, uint32_t bytes);
+uint64_t KindBytes(uint16_t kind);
+void AddStreamBytes(uint8_t type, uint32_t bytes);
+uint64_t StreamBytes(uint8_t type);
+
 // One wire packet entering Session::HandleMessage (full datagram length).
 void AddRecv(uint32_t bytes);
 

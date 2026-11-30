@@ -15,6 +15,8 @@ std::atomic<uint64_t> g_bytesRecv{0};
 std::atomic<uint64_t> g_packetsSent{0};
 std::atomic<uint64_t> g_packetsRecv{0};
 std::atomic<uint32_t> g_reliableSent[coop::net::kReliableKindSpace] = {};
+std::atomic<uint64_t> g_kindBytes[coop::net::kReliableKindSpace] = {};
+std::atomic<uint64_t> g_streamBytes[256] = {};
 std::atomic<float>    g_inBps{0.f};
 std::atomic<float>    g_outBps{0.f};
 std::atomic<float>    g_inPktps{0.f};
@@ -31,6 +33,8 @@ void ResetSession() {
     g_packetsSent.store(0, std::memory_order_relaxed);
     g_packetsRecv.store(0, std::memory_order_relaxed);
     for (auto& n : g_reliableSent) n.store(0, std::memory_order_relaxed);
+    for (auto& n : g_kindBytes) n.store(0, std::memory_order_relaxed);
+    for (auto& n : g_streamBytes) n.store(0, std::memory_order_relaxed);
     PublishRates(0.f, 0.f, 0.f, 0.f, 0, -1, false);
 }
 
@@ -55,6 +59,15 @@ void AddReliableSent(uint16_t kind) {
 uint32_t ReliableSent(uint16_t kind) {
     return kind < coop::net::kReliableKindSpace ? g_reliableSent[kind].load(std::memory_order_relaxed) : 0;
 }
+
+void AddKindBytes(uint16_t kind, uint32_t bytes) {
+    if (kind < coop::net::kReliableKindSpace) g_kindBytes[kind].fetch_add(bytes, std::memory_order_relaxed);
+}
+uint64_t KindBytes(uint16_t kind) {
+    return kind < coop::net::kReliableKindSpace ? g_kindBytes[kind].load(std::memory_order_relaxed) : 0;
+}
+void AddStreamBytes(uint8_t type, uint32_t bytes) { g_streamBytes[type].fetch_add(bytes, std::memory_order_relaxed); }
+uint64_t StreamBytes(uint8_t type) { return g_streamBytes[type].load(std::memory_order_relaxed); }
 
 void AddRecv(uint32_t bytes) {
     g_bytesRecv.fetch_add(bytes, std::memory_order_relaxed);
