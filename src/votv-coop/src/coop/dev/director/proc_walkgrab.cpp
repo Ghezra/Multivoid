@@ -265,11 +265,13 @@ void SayWhatBlocks(const PlayerContext& ctx, const std::vector<ue_wrap::FVector>
         if (!E::TryGetActorLocation(o, at)) continue;
         const float dist = HorizDist(at, ctx.pos);
         if (dist > 900.f) continue;
+        // Only a door's fields are read: a name match is not a door (indoorAmbienceVolume_C matches "door", and reading
+        // the door's offsets on one faulted).
+        const bool isDoor = doorsOk && D::IsDoor(o);
         bool open = false;
-        const int openRead = doorsOk && D::TryReadOpenIntent(o, open) ? (open ? 1 : 0) : -1;
+        const int openRead = isDoor && D::TryReadOpenIntent(o, open) ? (open ? 1 : 0) : -1;
         UE_LOGW("director/diag: doorlike %ls %ls at=(%.0f,%.0f,%.0f) dist=%.0f dz=%.0f isDoor=%d open=%d", cls.c_str(),
-                R::ToString(R::NameOf(o)).c_str(), at.X, at.Y, at.Z, dist, at.Z - ctx.pos.Z,
-                doorsOk && D::IsDoor(o) ? 1 : 0, openRead);
+                R::ToString(R::NameOf(o)).c_str(), at.X, at.Y, at.Z, dist, at.Z - ctx.pos.Z, isDoor ? 1 : 0, openRead);
         ++found;
     }
     UE_LOGW("director/diag: %d door-like actors within 900 cm", found);
