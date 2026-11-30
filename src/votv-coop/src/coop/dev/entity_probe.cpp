@@ -1133,6 +1133,21 @@ const wchar_t* PicFrameClass() {
     }();
     return c.c_str();
 }
+// The gamemode's picker lists for that frame: prop_picture_<x>_C reads filenames_pics<x> and pics_<x>.
+const wchar_t* PicFrameNames() {
+    static const std::wstring n = [] {
+        const std::wstring c = PicFrameClass();
+        return L"filenames_pics" + c.substr(13, c.size() - 15);
+    }();
+    return n.c_str();
+}
+const wchar_t* PicFrameTexs() {
+    static const std::wstring n = [] {
+        const std::wstring c = PicFrameClass();
+        return L"pics_" + c.substr(13, c.size() - 15);
+    }();
+    return n.c_str();
+}
 
 void PicStep(bool host, uint64_t t) {
     static int s_step = 0;
@@ -1167,7 +1182,7 @@ void PicStep(bool host, uint64_t t) {
     std::wstring picked;
     if (slot1 && s_step == 0 && t >= 55000u && frame) {
         s_step = 1;
-        const bool ran = PicPick(frame, L"filenames_picsh", L"pics_h", 0, picked);
+        const bool ran = PicPick(frame, PicFrameNames(), PicFrameTexs(), 0, picked);
         UE_LOGI("[PIC] client: picked '%ls' for its frame (ran=%d)", picked.c_str(), ran ? 1 : 0);
     }
     if (slot1 && s_step == 1 && t >= 60000u && held) {
@@ -1182,7 +1197,7 @@ void PicStep(bool host, uint64_t t) {
     }
     if (host && s_step == 1 && t >= 80000u && frame) {
         s_step = 2;
-        const bool ran = PicPick(frame, L"filenames_picsh", L"pics_h", 1, picked);
+        const bool ran = PicPick(frame, PicFrameNames(), PicFrameTexs(), 1, picked);
         UE_LOGI("[PIC] host: picked '%ls' for its frame (ran=%d)", picked.c_str(), ran ? 1 : 0);
     }
     static uint64_t s_next = 0;

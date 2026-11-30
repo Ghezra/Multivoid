@@ -85,18 +85,6 @@ std::vector<void*> All(const wchar_t* cls) {
     return out;
 }
 
-void* NearestTo(const wchar_t* cls, const FVector& at, float radiusCm) {
-    void* best = nullptr;
-    float bestD = radiusCm * radiusCm;
-    for (void* o : All(cls)) {
-        FVector l{};
-        if (!E::TryGetActorLocation(o, l)) continue;
-        const float d = Dist2(l, at);
-        if (d <= bestD) { bestD = d; best = o; }
-    }
-    return best;
-}
-
 int Hidden(void* a) {
     int32_t off = -1;
     uint8_t mask = 0;
@@ -271,12 +259,33 @@ bool HandHoldsCrowbar() {
     return h && R::ClassNameOf(h) == L"prop_crowbar_C";
 }
 
+// The boards standing when this client first looks: the save's own (a base room sign stands by the join spot) are not the
+// host's fixture, which comes after; one of them pried here was the wrong board (three peers).
+std::vector<std::wstring> g_boardsBefore;
+bool g_boardsTaken = false;
+
 void ClientFind(void* me) {
     FVector mine{};
     if (!E::TryGetActorLocation(me, mine)) return;
+    if (!g_boardsTaken) {
+        g_boardsTaken = true;
+        for (const wchar_t* name : kBoardClasses)
+            for (void* o : All(name)) g_boardsBefore.push_back(PR::GetInteractableKeyString(o));
+    }
     void* board = nullptr;
-    for (const wchar_t* name : kBoardClasses)
-        if (void* b = NearestTo(name, mine, kClientNearCm)) { board = b; break; }
+    for (const wchar_t* name : kBoardClasses) {
+        void* best = nullptr;
+        float bestD = kClientNearCm * kClientNearCm;
+        for (void* o : All(name)) {
+            FVector l{};
+            if (!E::TryGetActorLocation(o, l) || Dist2(l, mine) > bestD) continue;
+            const std::wstring key = PR::GetInteractableKeyString(o);
+            if (std::find(g_boardsBefore.begin(), g_boardsBefore.end(), key) != g_boardsBefore.end()) continue;
+            bestD = Dist2(l, mine);
+            best = o;
+        }
+        if (best) { board = best; break; }
+    }
     if (!board || !KeyReads(PR::GetInteractableKeyString(board))) {
         if (Now() - g_clientMs > kBoundMs) ClientSay(Outcome::Invalid, "client: no board bound within %s of the client", "500 cm");
         return;
@@ -414,6 +423,8 @@ void OnDisconnect() {
     g_host = HostStep::WaitClient;
     g_client = ClientStep::WaitReady;
     g_foundLogged = false;
+    g_boardsBefore.clear();
+    g_boardsTaken = false;
 }
 
 }  // namespace coop::dev::crowbarpry_drill
