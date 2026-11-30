@@ -79,6 +79,7 @@ struct Row {
     bool pending = true;
 };
 std::unordered_map<std::wstring, Row> g_rows;
+std::unordered_set<std::wstring> g_sharedSaid;   // HOST: the keys pieces share, said once each
 struct Intent {
     int slot = 0;
     uint8_t op = 0;
@@ -179,6 +180,9 @@ bool RecordSane(const SaveRecord& r) {
 uint64_t Print(const SaveRecord& r) {
     SaveRecord c = r;
     c.xform = {};
+    // A buried item's floats are its life (`time`, `s`), which runs down on the host every tick; a copy's does not run
+    // (B::Park) and the host ends the item itself, so the life is not a change to send.
+    if (B::KindOfClass(c.className) == B::Kind::Buried) c.floats.clear();
     std::vector<uint8_t> b;
     W::SerSave(b, c);
     return coop::blob_chunks::Fnv64(b);
@@ -406,6 +410,16 @@ void HostPoll(coop::net::Session& s) {
     std::unordered_set<std::wstring> seen;
     for (void* p : pieces) {
         std::wstring key = B::KeyOf(p);
+        // Pieces that share a key (the underground spawner's buried items all take one) cannot be told apart by it,
+        // here or on a client: the first of them is the key's piece, and the rest are not sent. Before, each poll sent
+        // every one of them in turn, each taking the key's row from the last -- 190 records twice a second on a fresh
+        // save, about 340 KB/s to the clients for nothing.
+        if (ValidKey(key) && seen.count(key)) {
+            if (g_sharedSaid.insert(key).second)
+                UE_LOGW("build_sync: %s '%ls' shares its key with an earlier piece -- the first is the key's, the rest are "
+                        "not sent (said once per key)", KindName(B::KindOf(p)), key.c_str());
+            continue;
+        }
         if (ValidKey(key)) seen.insert(key);
         if (SendPiece(s, p, key)) seen.insert(key);
     }
@@ -714,6 +728,7 @@ void ClientPoll(coop::net::Session& s, Clock::time_point now) {
 
 void Reset() {
     g_rows.clear();
+    g_sharedSaid.clear();
     g_intents.clear();
     g_known.clear();
     g_inbox.clear();
