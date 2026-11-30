@@ -159,7 +159,10 @@ up its item, and the buried item goes. A hole has no save. Before, the host's bu
 - **Spawner** (`coop/world/dig_sync`). A client's timer is refused. After its own run, the host runs it once for each
   client's body, so loot still turns up around every player. Buried items cross on the build lane (`Kind::Buried`).
   Their copies don't tick (so they never run out their own life), and get their key from the record, because the
-  item's own `loadData` doesn't set it.
+  item's own `loadData` doesn't set it. Their life (the record's floats) is not a change the host sends, and pieces
+  that share a key (a fresh save's 190 spawner items take one) cross as the first of them alone: before, the host
+  sent every one of them twice a second, about 340 KB/s to the clients on an idle fresh save; after, the host's whole
+  outflow was about 30 KB/s (the dev perf sweep, `coop/dev/perf_sweep`, mode `idle`, three peers).
 - **Dig**. A hole's reveal is refused on a client. A hole the client's own player dug goes to the host (`DigAsk`: place,
   rotation, ground) and is taken away. The host checks it (the sender within 5 m, three a second) and digs the same
   hole, whose reveal runs there and whose item crosses on the prop lanes.
