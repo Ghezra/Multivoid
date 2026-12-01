@@ -7078,6 +7078,78 @@ void LeftoverStep(coop::net::Session& session, bool host, uint64_t t) {
     if (host && t >= 100000u) UE_LOGI("[ENTITY] done");
 }
 
+// VOTVCOOP_ENTITY_PROBE=compost: a compost bucket's level and harvest. HOST 60 s: a compost bucket 3 m before it and slot 1
+// sent 1.5 m before it; 63 s its level to 5 (its upd). Slot 1: 70 s scrap paper into its hand, 72 s its use on the bucket (the
+// harvest, asked of the host). Every peer, each 3 s from 62 s (`[COMPOST]`): the bucket's level and the fertilizer by slot 1.
+bool CompostMode() {
+    static const bool v = coop::config::ReadEnv("VOTVCOOP_ENTITY_PROBE") == "compost";
+    return v;
+}
+void CompostStep(coop::net::Session& session, bool host, uint64_t t) {
+    void* const me = coop::players::Registry::Get().Local();
+    if (!me) return;
+    static ue_wrap::FVector s_base{};
+    static bool s_have = false;
+    static int s_step = 0;
+    const ue_wrap::FVector place{s_base.X, s_base.Y, s_base.Z + 30.f};
+    if (host && s_step == 0 && t >= 60000u) {
+        s_step = 1;
+        ue_wrap::FVector at{};
+        E::TryGetActorLocation(me, at);
+        s_base = {at.X + 300.f, at.Y, at.Z};
+        s_have = true;
+        UE_LOGI("[COMPOST] host: laid a compost bucket (ok=%d)",
+                SpawnStamped(L"prop_compostBucket_C", ue_wrap::FVector{s_base.X, s_base.Y, s_base.Z + 30.f}) ? 1 : 0);
+        coop::teleport_client::OrderToPose(session, 1, ue_wrap::FVector{at.X + 150.f, at.Y, at.Z + 20.f}, ue_wrap::FRotator{});
+    }
+    if (!host && !s_have)
+        if (coop::RemotePlayer* const hp = coop::players::Registry::Get().Puppet(0); hp && hp->valid()) {
+            ue_wrap::FVector at{};
+            if (E::TryGetActorLocation(hp->GetActor(), at)) {
+                s_base = {at.X + 300.f, at.Y, at.Z};
+                s_have = WireNearest(L"prop_compostBucket_C", ue_wrap::FVector{s_base.X, s_base.Y, s_base.Z + 30.f}) != nullptr;
+            }
+        }
+    if (!s_have) return;
+    void* const bucket = WireNearest(L"prop_compostBucket_C", place);
+    const int32_t lo = bucket ? R::FindPropertyOffset(R::ClassOf(bucket), L"level") : -1;
+    if (host && s_step == 1 && t >= 63000u && lo >= 0) {
+        s_step = 2;
+        *reinterpret_cast<int32_t*>(static_cast<char*>(bucket) + lo) = 5;
+        ue_wrap::ParamFrame f(R::FindDispatchFunctionCached(R::ClassOf(bucket), L"upd"));
+        UE_LOGI("[COMPOST] host: the bucket's level to 5 (upd ran=%d)", f.valid() && ue_wrap::Call(bucket, f) ? 1 : 0);
+    }
+    if (!host && coop::players::Registry::Get().LocalPeerId() == 1) {
+        static int s_did = 0;
+        if (s_did == 0 && t >= 70000u) {
+            s_did = 1;
+            UE_LOGI("[COMPOST] slot 1: scrap paper into its hand (ok=%d)",
+                    coop::dev::drill_hand::TakeIntoHandNow(L"scrap_paper", L"prop_C") ? 1 : 0);
+        }
+        if (s_did == 1 && t >= 72000u) {
+            s_did = 2;
+            std::wstring name;
+            void* held = nullptr;
+            ue_wrap::FVector at{};
+            const bool ok = bucket && E::TryGetActorLocation(bucket, at) && ue_wrap::miner::ReadHold(me, name, held) && held &&
+                            ue_wrap::prop_use::CallPlayerUsedOn(bucket, me, nullptr, at, nullptr, held,
+                                                                ue_wrap::fname_utils::StringToFName(name));
+            UE_LOGI("[COMPOST] slot 1: its %ls used on the bucket (ok=%d)", name.c_str(), ok ? 1 : 0);
+        }
+    }
+    static uint64_t s_report = 0;
+    if (t < 62000u || t > 100000u || t < s_report) return;
+    s_report = t + 3000u;
+    coop::RemotePlayer* const one = coop::players::Registry::Get().Puppet(1);
+    void* const oneBody = !host && coop::players::Registry::Get().LocalPeerId() == 1 ? me : (one && one->valid() ? one->GetActor() : nullptr);
+    ue_wrap::FVector ob{};
+    E::TryGetActorLocation(oneBody, ob);
+    UE_LOGI("[COMPOST] %s t=%llu: level %d | fertilizer by slot 1 %d", host ? "host" : "client",
+            static_cast<unsigned long long>(t / 1000u), lo >= 0 ? *reinterpret_cast<int32_t*>(static_cast<char*>(bucket) + lo) : -1,
+            ToolsNear(L"fertilizer", ob));
+    if (host && t >= 92000u) UE_LOGI("[ENTITY] done");
+}
+
 // VOTVCOOP_ENTITY_PROBE=charge: the two battery chargers. HOST 60 s: a battery charger 2 m before it, powered, slot 1 at
 // 20; a car battery charger 1.5 m to its side, its cord in by its own cordPlugged; an ATV battery beside that at 10.
 // Slot 1, 80 s: its take of the battery charger's slot 1 (lookingAt 0, its press); 95 s: both clips of the car charger on
@@ -8107,6 +8179,10 @@ void Tick(coop::net::Session* session) {
     }
     if (LeftoverMode()) {
         LeftoverStep(*session, host, t);
+        return;
+    }
+    if (CompostMode()) {
+        CompostStep(*session, host, t);
         return;
     }
     if (BoomMode()) {

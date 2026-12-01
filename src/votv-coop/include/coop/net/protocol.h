@@ -34,7 +34,7 @@ inline constexpr uint32_t kMagic = 0x564D5450u;
 // This file is past the 1500-line hard cap and stays there: it is the single-feature exception the
 // rule names. One wire format, whose enum, payload structs and static_asserts are read together;
 // splitting it would put a kind's number in one file and its bytes in another.
-inline constexpr uint16_t kProtocolVersion = 394;
+inline constexpr uint16_t kProtocolVersion = 395;
 
 // The build line. Ghezra/Multivoid's builds are their own line, shown "bg283" where upstream's are "b283": its numbers
 // are minted apart from upstream's, so the same number names two different wires. A line build sets kLineBit, and
@@ -4451,7 +4451,7 @@ static_assert(sizeof(BucketStatePayload) <= 256 - 20 - 8,
 // byte, 0 a unit from the held bag to the world bag, 1 a unit from the world bag to the held bag.
 inline constexpr uint8_t kPropActVerbBytes = 28;
 // UsedOn (a held item used on a world prop that turns it into another, coop/props/prop_act_usedon) names the prop and carries
-// its kind in `verb`, one byte 1..7; HostAction (a client's action 4 on a prop the host runs, coop/props/prop_act_hostact) its
+// its kind in `verb`, one byte 1..8; HostAction (a client's action 4 on a prop the host runs, coop/props/prop_act_hostact) its
 // kind, one byte 1..4.
 enum class PropActFamily : uint8_t { Pocket = 1, Use = 2, Hold = 3, OmegaPutOn = 4, OmegaTakeOff = 5, BucketSoap = 6, BucketJar = 7,
                                      BucketDip = 8, BucketMix = 9, BucketTrowel = 10, BagTransfer = 11, UsedOn = 12, HostAction = 13 };
