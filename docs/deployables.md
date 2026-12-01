@@ -347,3 +347,7 @@ A sonic gun's blast pushes and damages the physics props around its holder's cam
 host's pose overwrote. Its own knockback, sound and wave stay the shooter's, and its eye and aim go to the host
 (`GunShotAsk` shot 3), which pushes and damages its own props the same way, level geometry shielding as the blast's own
 trace does. `[V]` (`sonic`, three peers): three boxes slot 1 blasted moved 3.6 m on the host and on slot 1's copy alike.
+A disc box's sticks (`discs`, a list of their kinds, at most 20) are the host's. A client's take (action 7) and put run on
+its copy, the taken stick crossing as its birth, and the list's change is asked of the host (ops 36, 37), whose sweep
+names the whole list (kind 39). `[V]` (`discs`, three peers): slot 1's put and take changed the host's list, and the
+second client took it.

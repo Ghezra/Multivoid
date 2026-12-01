@@ -9440,6 +9440,73 @@ void SonicStep(coop::net::Session& session, bool host, uint64_t t) {
     if (host && t >= 80000u) UE_LOGI("[ENTITY] done");
 }
 
+// VOTVCOOP_ENTITY_PROBE=discs: a disc box's take and put. HOST 60 s: a disc box 3 m before it, slot 1 sent 1.5 m before it.
+// Slot 1: 66 s its take (action 7); 72 s a USB stick into its hand, 74 s its put (playerUsedOn); 80 s its take again. Every
+// peer, each 2 s from 62 s (`[DISCS]`): the box's list.
+bool DiscsMode() {
+    static const bool v = coop::config::ReadEnv("VOTVCOOP_ENTITY_PROBE") == "discs";
+    return v;
+}
+void DiscsStep(coop::net::Session& session, bool host, uint64_t t) {
+    void* const me = coop::players::Registry::Get().Local();
+    if (!me) return;
+    static ue_wrap::FVector s_base{};
+    static bool s_have = false;
+    static int s_step = 0;
+    const auto spot = [&]() { return ue_wrap::FVector{s_base.X + 300.f, s_base.Y, s_base.Z + 30.f}; };
+    if (host && s_step == 0 && t >= 60000u) {
+        s_step = 1;
+        E::TryGetActorLocation(me, s_base);
+        s_have = true;
+        UE_LOGI("[DISCS] host: laid a disc box (ok=%d)", SpawnStamped(L"prop_discBox_C", spot()) ? 1 : 0);
+        coop::teleport_client::OrderToPose(session, 1, ue_wrap::FVector{s_base.X + 150.f, s_base.Y, s_base.Z + 20.f}, ue_wrap::FRotator{});
+    }
+    if (!host && !s_have)
+        if (coop::RemotePlayer* const hp = coop::players::Registry::Get().Puppet(0); hp && hp->valid())
+            if (E::TryGetActorLocation(hp->GetActor(), s_base)) s_have = Tools2NearestOf(L"prop_discBox_C", spot(), 200.f) != nullptr;
+    if (!s_have) return;
+    void* const box = Tools2NearestOf(L"prop_discBox_C", spot(), 200.f);
+    if (!host && coop::players::Registry::Get().LocalPeerId() == 1) {
+        static int s_did = 0;
+        if (s_did == 0 && t >= 66000u) {
+            s_did = 1;
+            UE_LOGI("[DISCS] slot 1: its take (ran=%d)",
+                    box && ue_wrap::prop_use::CallActionOptionIndex(box, me, nullptr, {}, 7, nullptr) ? 1 : 0);
+        }
+        if (s_did == 1 && t >= 72000u) {
+            s_did = 2;
+            const std::wstring row = RowOfClass(L"prop_usb_C");
+            UE_LOGI("[DISCS] slot 1: a USB stick into its hand (ok=%d)",
+                    !row.empty() && coop::dev::drill_hand::TakeIntoHandNow(row.c_str(), L"prop_usb_C") ? 1 : 0);
+        }
+        if (s_did == 2 && t >= 74000u) {
+            s_did = 3;
+            ue_wrap::FVector at{};
+            E::TryGetActorLocation(box, at);
+            UE_LOGI("[DISCS] slot 1: its put (ran=%d)",
+                    box && ue_wrap::prop_use::CallPlayerUsedOn(box, me, E::RootComponentOf(box), at, nullptr,
+                                                               coop::hand_item::LocalHandActor(), R::FName{}) ? 1 : 0);
+        }
+        if (s_did == 3 && t >= 80000u) {
+            s_did = 4;
+            UE_LOGI("[DISCS] slot 1: its second take (ran=%d)",
+                    box && ue_wrap::prop_use::CallActionOptionIndex(box, me, nullptr, {}, 7, nullptr) ? 1 : 0);
+        }
+    }
+    static uint64_t s_report = 0;
+    if (t < 62000u || t > 92000u || t < s_report) return;
+    s_report = t + 2000u;
+    const int32_t off = box ? R::FindPropertyOffset(R::ClassOf(box), L"discs") : -1;
+    std::string list;
+    if (off >= 0) {
+        const auto* a = reinterpret_cast<const int32_t* const*>(static_cast<const char*>(box) + off);
+        const int32_t num = *reinterpret_cast<const int32_t*>(static_cast<const char*>(box) + off + 8);
+        for (int32_t i = 0; i < num && i < 24; ++i) list += static_cast<char>('0' + (*a)[i]);
+    }
+    UE_LOGI("[DISCS] %s t=%llu: discs [%s]", host ? "host" : "client", static_cast<unsigned long long>(t / 1000u), list.c_str());
+    if (host && t >= 88000u) UE_LOGI("[ENTITY] done");
+}
+
 // VOTVCOOP_ENTITY_PROBE=charge: the two battery chargers. HOST 60 s: a battery charger 2 m before it, powered, slot 1 at
 // 20; a car battery charger 1.5 m to its side, its cord in by its own cordPlugged; an ATV battery beside that at 10.
 // Slot 1, 80 s: its take of the battery charger's slot 1 (lookingAt 0, its press); 95 s: both clips of the car charger on
@@ -10589,6 +10656,10 @@ void Tick(coop::net::Session* session) {
     }
     if (SonicMode()) {
         SonicStep(*session, host, t);
+        return;
+    }
+    if (DiscsMode()) {
+        DiscsStep(*session, host, t);
         return;
     }
     if (BoomMode()) {
