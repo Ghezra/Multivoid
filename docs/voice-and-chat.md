@@ -54,8 +54,12 @@ states relayed on change. A developer flag replaces the microphone with a test t
 
 A third push-to-talk key, the radio (`voice.radio_ptt_key`, H by default, which no game control uses; set in the V
 panel, where the key's button takes the next key pressed, or Off), sends the voice marked as radio. Every other player
-hears it at any distance and from no side, at 0.8 of a voice beside them, with a quiet static under it (band-limited
-noise and a rare crackle, about -26 dB) (`coop/voice/voice_playback`). Each other player heard over the radio right now is listed down the left edge of the screen, an amber sounding speaker beside the name (`ui/hud`). While the host's game runs an event (its
+hears it at any distance and from no side, at 0.8 of a voice beside them, through a radio's sound made at the
+listener (`coop/voice/radio_fx`): a band-pass of 350 Hz to 3.2 kHz, heavy compression (6:1 over -24 dB) and a light
+saturation, a slight pitch warble, pink noise and a rare crackle under it (about -30 dB) whose gate closes in a
+silence, a short burst of static as a transmission starts and, about once in six seconds of voice, a signal drop of
+40 to 120 ms under a louder burst. The mixer runs it only for a channel whose frames come over the radio, so the
+same player's proximity voice is never touched (`coop/voice/voice_playback`). Each other player heard over the radio right now is listed down the left edge of the screen, an amber sounding speaker beside the name (`ui/hud`). While the host's game runs an event (its
 `activeEvents` count above zero, what refuses sleep and blocks a save) the radios are jammed: the host tells every
 player (`RadioJam`, on change and to a joiner), a player's radio key sends nothing and plays it a louder static alone,
 and the host's session drops a radio frame it is sent before storing or relaying it (`coop/voice/voice_chat`,

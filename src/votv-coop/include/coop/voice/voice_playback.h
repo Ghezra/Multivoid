@@ -15,6 +15,7 @@
 
 #pragma once
 
+#include "coop/voice/radio_fx.h"
 #include "coop/config/config_registry.h"
 #include "coop/net/protocol.h"
 #include "coop/player/players_registry.h"  // kMaxPeers
@@ -29,11 +30,11 @@ namespace coop::voice {
 // The vertical fade scales with the range: 3200 cm of fade at the 4800 cm default (SVC's 32-block
 // fade over its 48-block range).
 constexpr float kVerticalFadeRatio = 3200.0f / 4800.0f;
-// The radio: a voice over it is heard at 0.8 of a voice beside the listener, with static at about -26 dB under it;
+// The radio: a voice over it is heard at 0.8 of a voice beside the listener, with static at about -30 dB under it, through the radio's own sound (coop/voice/radio_fx);
 // the jam's static, heard by the player pressing the key during an event, is louder.
 constexpr float kRadioGain = 0.8f;
-constexpr float kRadioStatic = 0.05f;
-constexpr float kJamStatic = 0.08f;
+constexpr float kRadioStatic = 0.03f;
+constexpr float kJamStatic = 0.05f;
 
 // The row's default range, read where it lives.
 inline float DefaultRangeCm() {
@@ -124,6 +125,9 @@ private:
         std::atomic<int64_t> lastFrameMs{0};
         std::atomic<bool> whispering{false};
         std::atomic<bool> radio{false};   // the newest frame came over the radio: one level, no distance, static
+        // The radio's sound for this channel: the audio callback's alone, started as each transmission starts.
+        RadioFx fx;
+        bool fxOn = false;
 
         // Mixer position (GT writes, callback reads; per-component atomics --
         // a torn read across components misplaces one 10 ms block, inaudible).

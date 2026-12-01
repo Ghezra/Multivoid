@@ -416,6 +416,7 @@ void Playback::MixOutput(float* out, uint32_t frameCount) {
         if (avail == 0) {
             // Underrun: re-prebuffer before this channel speaks again.
             ch.primed.store(false, std::memory_order_release);
+            ch.fxOn = false;   // a radio voice that comes back is a new transmission
             continue;
         }
 
@@ -447,11 +448,23 @@ void Playback::MixOutput(float* out, uint32_t frameCount) {
 
         const uint32_t take =
             avail < frameCount ? static_cast<uint32_t>(avail) : frameCount;
-        const float hiss = radio && slot != self ? kRadioStatic * vol : 0.0f;
+        // A radio voice through the radio's sound, its static under it; a proximity voice as it came.
+        const bool viaRadio = radio && slot != self;
+        if (!viaRadio) {
+            ch.fxOn = false;
+        } else if (!ch.fxOn) {
+            ch.fx.Start(static_cast<uint32_t>(read) * 2654435761u + static_cast<uint32_t>(slot));
+            ch.fxOn = true;
+        }
+        const float hiss = viaRadio ? kRadioStatic * vol : 0.0f;
         for (uint32_t i = 0; i < take; ++i) {
-            const float s =
-                static_cast<float>(ch.ring[(read + i) % Channel::kRingSamples]) / 32768.0f;
-            const float n = hiss != 0.0f ? NextStatic() * hiss : 0.0f;
+            float s = static_cast<float>(ch.ring[(read + i) % Channel::kRingSamples]) / 32768.0f;
+            float n = 0.0f;
+            if (viaRadio) {
+                float noise = 0.0f;
+                s = ch.fx.Process(s, noise);
+                n = noise * hiss;
+            }
             out[2 * i + 0] += s * gainL + n;
             out[2 * i + 1] += s * gainR + n;
             if (i < camFrames) {
