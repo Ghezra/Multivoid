@@ -198,6 +198,7 @@ inline constexpr RefFn kRefFns[] = {
     {L"prop_hook_erie_c", L"hithand", L"prop_hook_erie_c.hithand", 0x645a7bdb9e062287ull, 0x4136b6cfa37416ebull},
     {L"prop_hook_erie_c", L"lonetimer", L"prop_hook_erie_c.lonetimer", 0x6a2d5d90ab51fa2dull, 0x4048e7d8bafc46caull},
     {L"prop_impostor_c", L"receivetick", L"prop_impostor_c.receivetick", 0x6082ffdfa2cda429ull, 0xc8b28529fa0e1bd6ull},
+    {L"prop_lambert_c", L"healing", L"prop_lambert_c.healing", 0x6a2d5d90ab51fa2dull, 0xc027dcda34054ddbull},
     {L"prop_lamp_c", L"upd", L"prop_lamp_c.upd", 0x6a2d5d90ab51fa2dull, 0xe86984b41fb898cbull},
     {L"prop_lightintwall1_c", L"upd", L"prop_lightintwall1_c.upd", 0x6a2d5d90ab51fa2dull, 0x25cb18fd45db84f3ull},
     {L"prop_llama_c", L"checkjump", L"prop_llama_c.checkjump", 0x6a2d5d90ab51fa2dull, 0x47c6f4b53af5e818ull},

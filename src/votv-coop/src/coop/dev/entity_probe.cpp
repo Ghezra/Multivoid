@@ -8344,6 +8344,79 @@ void GroupYStep(coop::net::Session& session, bool host, uint64_t t) {
     if (host && t >= 100000u) UE_LOGI("[ENTITY] done");
 }
 
+// VOTVCOOP_ENTITY_PROBE=groupz: a Lambert's heal and a table clock's alarm. HOST 60 s: slot 1 sent 4 m from it; 62 s a
+// Lambert beside where slot 1 stands and a table clock 2 m before the host, the host's health to 50. Slot 1: 70 s its copy of
+// the clock's alarm set to 7:30 and on (as its menu writes it). Every peer, each 3 s from 62 s (`[GROUPZ]`): its own health
+// and the clock's alarm.
+bool GroupZMode() {
+    static const bool v = coop::config::ReadEnv("VOTVCOOP_ENTITY_PROBE") == "groupz";
+    return v;
+}
+void GroupZStep(coop::net::Session& session, bool host, uint64_t t) {
+    void* const me = coop::players::Registry::Get().Local();
+    if (!me) return;
+    static ue_wrap::FVector s_base{};
+    static bool s_have = false;
+    static int s_step = 0;
+    if (host && s_step == 0 && t >= 60000u) {
+        s_step = 1;
+        ue_wrap::FVector at{};
+        E::TryGetActorLocation(me, at);
+        s_base = at;
+        s_have = true;
+        coop::teleport_client::OrderToPose(session, 1, ue_wrap::FVector{at.X + 400.f, at.Y, at.Z + 20.f}, ue_wrap::FRotator{});
+    }
+    if (host && s_step == 1 && t >= 62000u) {
+        s_step = 2;
+        const int a = SpawnStamped(L"prop_lambert_C", ue_wrap::FVector{s_base.X + 400.f, s_base.Y + 60.f, s_base.Z + 30.f}) ? 1 : 0;
+        const int b = SpawnStamped(L"prop_tableclock_C", ue_wrap::FVector{s_base.X + 200.f, s_base.Y - 100.f, s_base.Z + 30.f}) ? 1 : 0;
+        UE_LOGI("[GROUPZ] host: laid a Lambert by slot 1 (ok=%d) and a table clock (ok=%d), its health to 50 (ok=%d)", a, b,
+                ue_wrap::vitals::Write(ue_wrap::vitals::Field::Health, 50.f) ? 1 : 0);
+    }
+    if (!host && !s_have)
+        if (coop::RemotePlayer* const hp = coop::players::Registry::Get().Puppet(0); hp && hp->valid()) {
+            ue_wrap::FVector at{};
+            if (E::TryGetActorLocation(hp->GetActor(), at)) {
+                s_base = at;
+                s_have = WireNearest(L"prop_tableclock_C", ue_wrap::FVector{at.X + 200.f, at.Y - 100.f, at.Z + 30.f}) != nullptr;
+            }
+        }
+    if (!s_have) return;
+    void* const clock = WireNearest(L"prop_tableclock_C", ue_wrap::FVector{s_base.X + 200.f, s_base.Y - 100.f, s_base.Z + 30.f});
+    auto i32 = [](void* o, const wchar_t* f) {
+        const int32_t off = o ? R::FindPropertyOffset(R::ClassOf(o), f) : -1;
+        return off >= 0 ? reinterpret_cast<int32_t*>(static_cast<char*>(o) + off) : nullptr;
+    };
+    auto b8 = [](void* o, const wchar_t* f) {
+        const int32_t off = o ? R::FindPropertyOffset(R::ClassOf(o), f) : -1;
+        return off >= 0 ? reinterpret_cast<uint8_t*>(static_cast<char*>(o) + off) : nullptr;
+    };
+    if (!host && coop::players::Registry::Get().LocalPeerId() == 1) {
+        static bool s_did = false;
+        if (!s_did && t >= 70000u && clock) {
+            s_did = true;
+            int32_t* const h = i32(clock, L"alarmHour");
+            int32_t* const m = i32(clock, L"alarmMin");
+            uint8_t* const a = b8(clock, L"alarm");
+            if (h) *h = 7;
+            if (m) *m = 30;
+            if (a) *a = 1;
+            UE_LOGI("[GROUPZ] slot 1: its clock's alarm to 7:30, on (ok=%d)", h && m && a ? 1 : 0);
+        }
+    }
+    static uint64_t s_report = 0;
+    if (t < 62000u || t > 110000u || t < s_report) return;
+    s_report = t + 3000u;
+    float health = -1.f;
+    ue_wrap::vitals::Read(ue_wrap::vitals::Field::Health, &health);
+    const int32_t* const h = i32(clock, L"alarmHour");
+    const int32_t* const m = i32(clock, L"alarmMin");
+    const uint8_t* const a = b8(clock, L"alarm");
+    UE_LOGI("[GROUPZ] %s t=%llu: health %.1f | clock alarm %d at %d:%02d", host ? "host" : "client",
+            static_cast<unsigned long long>(t / 1000u), static_cast<double>(health), a ? (*a ? 1 : 0) : -1, h ? *h : -1, m ? *m : -1);
+    if (host && t >= 100000u) UE_LOGI("[ENTITY] done");
+}
+
 // VOTVCOOP_ENTITY_PROBE=charge: the two battery chargers. HOST 60 s: a battery charger 2 m before it, powered, slot 1 at
 // 20; a car battery charger 1.5 m to its side, its cord in by its own cordPlugged; an ATV battery beside that at 10.
 // Slot 1, 80 s: its take of the battery charger's slot 1 (lookingAt 0, its press); 95 s: both clips of the car charger on
@@ -9433,6 +9506,10 @@ void Tick(coop::net::Session* session) {
     }
     if (GroupYMode()) {
         GroupYStep(*session, host, t);
+        return;
+    }
+    if (GroupZMode()) {
+        GroupZStep(*session, host, t);
         return;
     }
     if (BoomMode()) {
