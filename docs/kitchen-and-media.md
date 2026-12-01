@@ -150,9 +150,18 @@ client's replay destroys its own held item, as the game's verb does, and commits
 result on its copy (the library's replace for the tray, the gamemode's own spawn by row name for the mold and the meatball),
 so the result and the old prop's end reach every player.
 
+Two held items act the same way on what the player looks at. Flour's left click on a water bucket of 30 or more lowers the
+water to 5 and makes a dough ball above it; a client's made the dough ball on that client alone while the host put the
+bucket's water back. A scuba tank's left click on a scuba mask with no tank puts the tank's fuel in the mask; a client's
+filled its own copy alone. Both now go through the same family: the host checks the bucket's water or that the mask has no
+tank, writes the bucket (`bucket_sync` tells every player) and spawns the dough ball, or writes the mask's fuel, which
+`prop_verb_sync`'s sweep names to every player with the mask's own `init`.
+
 `[V]` (`coop/dev/entity_probe`, `usedon`, three peers): slot 1's cookie dough, dough ball and fries on the host's tray, mold
 and meatball made a cookie tray, a filled mold and a streamer bait on the host; slot 1 showed the same three, the originals
-gone, and slot 2 was sent the cookie tray.
+gone, and slot 2 was sent the cookie tray. Slot 1's flour on the host's bucket of 40 left 5 and a dough ball on the host and
+slot 1, slot 2 sent the dough ball; slot 1's tank on the mask the host had emptied gave the mask its fuel on the host, slot 1
+and slot 2.
 
 ## Wire messages
 

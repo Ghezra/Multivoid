@@ -6746,8 +6746,10 @@ void PooStep(coop::net::Session& session, bool host, uint64_t t) {
 // VOTVCOOP_ENTITY_PROBE=usedon: a client's held item used on a world prop that turns it into another. HOST 60 s: a baking tray,
 // a bread mold and a meatball 3 m before it, 80 cm apart across its view, and slot 1 sent 1.5 m before them. Slot 1, its item
 // into its hand and its use on each target through the target's own playerUsedOn: 66 s and 68 s cookie dough on the tray,
-// 74 s and 76 s a dough ball on the mold, 82 s and 84 s fries on the meatball. Every peer, each 3 s from 62 s (`[USEDON]`):
-// at each place, the target and what it turns into.
+// 74 s and 76 s a dough ball on the mold, 82 s and 84 s fries on the meatball. HOST 60 s also: a water bucket (filled to 40
+// at 62 s) and a scuba mask, whose tank it takes off at 62 s. Slot 1: 90 s and 92 s flour on the bucket (its look-at set to
+// it), 98 s and 100 s a scuba tank on the mask (its look trace on it). Every peer, each 3 s from 62 s (`[USEDON]`): at each
+// place, the target and what it turns into; the bucket's water, the dough balls by it, the mask's fuel and the tanks by it.
 bool UsedOnMode() {
     static const bool v = coop::config::ReadEnv("VOTVCOOP_ENTITY_PROBE") == "usedon";
     return v;
@@ -6768,7 +6770,9 @@ void UsedOnStep(coop::net::Session& session, bool host, uint64_t t) {
         s_have = true;
         int ok = 0;
         for (int k = 0; k < 3; ++k) ok = ok * 10 + (SpawnStamped(kTarget[k], spot(k)) ? 1 : 0);
-        UE_LOGI("[USEDON] host: laid the tray, the mold and the meatball (ok=%03d)", ok);
+        ok = ok * 10 + (SpawnStamped(L"prop_bucket_C", spot(3)) ? 1 : 0);
+        ok = ok * 10 + (SpawnStamped(L"prop_equipment_scuba_C", spot(4)) ? 1 : 0);
+        UE_LOGI("[USEDON] host: laid the tray, the mold, the meatball, the bucket and the mask (ok=%05d)", ok);
         coop::teleport_client::OrderToPose(session, 1, ue_wrap::FVector{at.X + 150.f, at.Y, at.Z + 20.f}, ue_wrap::FRotator{});
     }
     if (!host && !s_have)
@@ -6780,11 +6784,56 @@ void UsedOnStep(coop::net::Session& session, bool host, uint64_t t) {
             }
         }
     if (!s_have) return;
+    auto fuelOf = [](void* o) {
+        const int32_t off = o ? R::FindPropertyOffset(R::ClassOf(o), L"fuel") : -1;
+        return off >= 0 ? *reinterpret_cast<float*>(static_cast<char*>(o) + off) : -9.f;
+    };
+    if (host && s_step == 1 && t >= 62000u) {
+        s_step = 2;
+        void* const bucket = WireNearest(L"prop_bucket_C", spot(3));
+        ue_wrap::bucket::Plain bp;
+        const bool filled = bucket && ue_wrap::bucket::ReadPlain(bucket, bp) &&
+                            ue_wrap::bucket::WritePlain(bucket, 40.f, bp.soap, bp.alcoholP, bp.alcohol, bp.alcReady);
+        if (filled) coop::bucket_sync::MarkDirty(bucket);
+        void* const mask = WireNearest(L"prop_equipment_scuba_C", spot(4));
+        ue_wrap::ParamFrame f(mask ? R::FindDispatchFunctionCached(R::ClassOf(mask), L"actionOptionIndex") : nullptr);
+        const bool off = f.valid() && f.Set<void*>(L"player", me) && f.Set<uint8_t>(L"action", 4) && ue_wrap::Call(mask, f);
+        UE_LOGI("[USEDON] host: the bucket filled to 40 (ok=%d), the mask's tank taken off (ok=%d, fuel now %.1f)", filled ? 1 : 0,
+                off ? 1 : 0, static_cast<double>(fuelOf(mask)));
+    }
     if (!host && coop::players::Registry::Get().LocalPeerId() == 1) {
-        static const uint64_t kAt[] = {66000u, 68000u, 74000u, 76000u, 82000u, 84000u};
+        static const uint64_t kAt[] = {66000u, 68000u, 74000u, 76000u, 82000u, 84000u, 90000u, 92000u, 98000u, 100000u};
         static size_t s_next = 0;
         while (s_next < std::size(kAt) && t >= kAt[s_next]) {
             const size_t k = s_next++;
+            if (k >= 6) {
+                const bool flour = k < 8;
+                bool ok = false;
+                if (k % 2 == 0) {
+                    ok = flour ? coop::dev::drill_hand::TakeIntoHandNow(L"flour", L"prop_flour_C")
+                               : coop::dev::drill_hand::TakeIntoHandNow(L"scuba_t", L"prop_scubaTank_C");
+                    UE_LOGI("[USEDON] slot 1: %s into the hand (ok=%d)", flour ? "flour" : "a scuba tank", ok ? 1 : 0);
+                    continue;
+                }
+                void* const o = flour ? WireNearest(L"prop_bucket_C", spot(3)) : WireNearest(L"prop_equipment_scuba_C", spot(4));
+                void* const item = coop::hand_item::LocalHandActor();
+                ue_wrap::FVector at{};
+                if (o && item && E::TryGetActorLocation(o, at)) {
+                    if (flour) {
+                        const int32_t la = R::FindPropertyOffset(R::ClassOf(me), L"lookAtActor");
+                        if (la >= 0) *reinterpret_cast<void**>(static_cast<char*>(me) + la) = o;
+                    } else {
+                        const int32_t mo = R::FindPropertyOffset(R::ClassOf(o), L"StaticMesh");
+                        void* const mesh = mo >= 0 ? *reinterpret_cast<void**>(static_cast<char*>(o) + mo) : nullptr;
+                        ue_wrap::hit_result::WriteField(me, L"hitresult", o, mesh, at);
+                    }
+                    ue_wrap::ParamFrame f(R::FindDispatchFunctionCached(R::ClassOf(item), L"playerHandUse_LMB"));
+                    ok = f.valid() && f.Set<void*>(L"player", me) && ue_wrap::Call(item, f);
+                }
+                UE_LOGI("[USEDON] slot 1: %s used on the %s (ok=%d)", flour ? "flour" : "the tank", flour ? "bucket" : "mask",
+                        ok ? 1 : 0);
+                continue;
+            }
             const int target = static_cast<int>(k / 2);
             bool ok = false;
             if (k % 2 == 0) {
@@ -6806,13 +6855,19 @@ void UsedOnStep(coop::net::Session& session, bool host, uint64_t t) {
         }
     }
     static uint64_t s_report = 0;
-    if (t < 62000u || t > 120000u || t < s_report) return;
+    if (t < 62000u || t > 130000u || t < s_report) return;
     s_report = t + 3000u;
-    UE_LOGI("[USEDON] %s t=%llu: trays %d cookie trays %d | molds %d filled molds %d | meatballs %d foods %d",
+    void* const bucket = WireNearest(L"prop_bucket_C", spot(3));
+    ue_wrap::bucket::Plain bp;
+    const float water = bucket && ue_wrap::bucket::ReadPlain(bucket, bp) ? bp.height : -1.f;
+    UE_LOGI("[USEDON] %s t=%llu: trays %d cookie trays %d | molds %d filled molds %d | meatballs %d foods %d | bucket water %.1f "
+            "dough balls %d | mask fuel %.1f tanks %d",
             host ? "host" : "client", static_cast<unsigned long long>(t / 1000u), ToolsNear(L"prop_bakingtray_C", spot(0)),
             ToolsNear(L"cookietray", spot(0)), ToolsNear(L"prop_breadmold_C", spot(1)), ToolsNear(L"cfood_breadmold", spot(1)),
-            ToolsNear(L"prop_meatball_C", spot(2)), ToolsNear(L"prop_food_C", spot(2)));
-    if (host && t >= 110000u) UE_LOGI("[ENTITY] done");
+            ToolsNear(L"prop_meatball_C", spot(2)), ToolsNear(L"prop_food_C", spot(2)), static_cast<double>(water),
+            ToolsNear(L"doughball", spot(3)), static_cast<double>(fuelOf(WireNearest(L"prop_equipment_scuba_C", spot(4)))),
+            ToolsNear(L"scubaTank", spot(4)));
+    if (host && t >= 120000u) UE_LOGI("[ENTITY] done");
 }
 
 // VOTVCOOP_ENTITY_PROBE=charge: the two battery chargers. HOST 60 s: a battery charger 2 m before it, powered, slot 1 at
