@@ -8478,6 +8478,59 @@ void GroupQStep(coop::net::Session& session, bool host, uint64_t t) {
     if (host && t >= 100000u) UE_LOGI("[ENTITY] done");
 }
 
+// VOTVCOOP_ENTITY_PROBE=groupj: a gray boar and a spooky pumpkin. HOST 60 s: a boar 6 m before it and a pumpkin 3 m before it,
+// slot 1 sent 1.5 m before it. Slot 1: 70 s its take of the pumpkin (action 4, asked of the host). Every peer, each 3 s from
+// 62 s (`[GROUPJ]`): the pumpkins there and the boar's place.
+bool GroupJMode() {
+    static const bool v = coop::config::ReadEnv("VOTVCOOP_ENTITY_PROBE") == "groupj";
+    return v;
+}
+void GroupJStep(coop::net::Session& session, bool host, uint64_t t) {
+    void* const me = coop::players::Registry::Get().Local();
+    if (!me) return;
+    static ue_wrap::FVector s_base{};
+    static bool s_have = false;
+    static int s_step = 0;
+    if (host && s_step == 0 && t >= 60000u) {
+        s_step = 1;
+        ue_wrap::FVector at{};
+        E::TryGetActorLocation(me, at);
+        s_base = at;
+        s_have = true;
+        const int a = SpawnStamped(L"prop_boarGray_C", ue_wrap::FVector{at.X + 600.f, at.Y, at.Z + 40.f}) ? 1 : 0;
+        const int b = SpawnStamped(L"prop_spookyPumpkin_C", ue_wrap::FVector{at.X + 300.f, at.Y, at.Z + 30.f}) ? 1 : 0;
+        UE_LOGI("[GROUPJ] host: laid a boar (ok=%d) and a pumpkin (ok=%d)", a, b);
+        coop::teleport_client::OrderToPose(session, 1, ue_wrap::FVector{at.X + 150.f, at.Y, at.Z + 20.f}, ue_wrap::FRotator{});
+    }
+    if (!host && !s_have)
+        if (coop::RemotePlayer* const hp = coop::players::Registry::Get().Puppet(0); hp && hp->valid()) {
+            ue_wrap::FVector at{};
+            if (E::TryGetActorLocation(hp->GetActor(), at)) {
+                s_base = at;
+                s_have = WireNearest(L"prop_spookyPumpkin_C", ue_wrap::FVector{at.X + 300.f, at.Y, at.Z + 30.f}) != nullptr;
+            }
+        }
+    if (!s_have) return;
+    if (!host && coop::players::Registry::Get().LocalPeerId() == 1) {
+        static bool s_did = false;
+        if (!s_did && t >= 70000u) {
+            s_did = true;
+            void* const pk = WireNearest(L"prop_spookyPumpkin_C", ue_wrap::FVector{s_base.X + 300.f, s_base.Y, s_base.Z + 30.f});
+            UE_LOGI("[GROUPJ] slot 1: its take of the pumpkin (ran=%d)",
+                    pk && ue_wrap::prop_use::CallActionOptionIndex(pk, me, nullptr, {}, 4, nullptr) ? 1 : 0);
+        }
+    }
+    static uint64_t s_report = 0;
+    if (t < 62000u || t > 110000u || t < s_report) return;
+    s_report = t + 3000u;
+    ue_wrap::FVector boar{};
+    void* const b = WireNearest(L"prop_boarGray_C", ue_wrap::FVector{s_base.X + 600.f, s_base.Y, s_base.Z});
+    E::TryGetActorLocation(b, boar);
+    UE_LOGI("[GROUPJ] %s t=%llu: pumpkins %d | boar at (%.0f, %.0f, %.0f)", host ? "host" : "client",
+            static_cast<unsigned long long>(t / 1000u), GroupACount(L"prop_spookyPumpkin_C", s_base), boar.X, boar.Y, boar.Z);
+    if (host && t >= 100000u) UE_LOGI("[ENTITY] done");
+}
+
 // VOTVCOOP_ENTITY_PROBE=charge: the two battery chargers. HOST 60 s: a battery charger 2 m before it, powered, slot 1 at
 // 20; a car battery charger 1.5 m to its side, its cord in by its own cordPlugged; an ATV battery beside that at 10.
 // Slot 1, 80 s: its take of the battery charger's slot 1 (lookingAt 0, its press); 95 s: both clips of the car charger on
@@ -9575,6 +9628,10 @@ void Tick(coop::net::Session* session) {
     }
     if (GroupQMode()) {
         GroupQStep(*session, host, t);
+        return;
+    }
+    if (GroupJMode()) {
+        GroupJStep(*session, host, t);
         return;
     }
     if (BoomMode()) {
