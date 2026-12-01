@@ -173,6 +173,16 @@ made on the host without lights, slot 1's take-down of the host's string taken o
 joining later found the one string left, without lights; the take-down at the joiner's replay was seen once before the
 hold and not run since).
 
+A candle a player stands somewhere (a held `prop_candle_C`'s put leaves a `candle_C`) is a piece of the build lane: its
+record carries its colour and what is left of its burn, each lit copy burns it down on its own tick, and only its being lit
+or not counts as a change. Its use takes it back into the hand, on the taker's machine, and the host ends it for the
+others. Two births that are not pieces go to the host the same way: a medium TV's spawner (`prop_tvSpawner_C`) makes its
+TV at random in its begin play and ends itself, which a client refuses, so the host's TV is the one; and a pencil's use on
+a torn sheet (`prop_pencil_C`) makes a drawable paper (`prop_paper_drawable_C`) where the sheet was, which goes to the host
+as a torn sheet does. `[V]` (`coop/dev/entity_probe`, `groupa`, three peers): the host's spawner left one TV on every
+peer; slot 1's drawable paper and candle were made by the host and reached the second client, and its use of the candle
+ended it on all three.
+
 ## Who owns what
 
 | State | Owner | Shape |
@@ -183,7 +193,7 @@ hold and not run since).
 | an anchored hook taken back with the use key | the host | a client's pickup is asked of the host by the hook's save key; the taker's copy runs the game's pickup once the host has taken its hook away |
 | a garden hose being laid | the peer whose player lays it | not sent until it is finished |
 | a finished garden hose, its points and its two ends | the host | the hose's own save record; a client's change is a route the host checks |
-| a nail, a custom wall in each stage, a poster on a wall, a laid rug, a sticker, a finished string of Christmas lights and a built faucet | the host | the piece's own save record; a client's new piece or removal is an intent the host checks |
+| a nail, a custom wall in each stage, a poster on a wall, a laid rug, a sticker, a finished string of Christmas lights, a built faucet and a standing candle | the host | the piece's own save record; a client's new piece or removal is an intent the host checks |
 
 ## Wire messages
 
@@ -196,7 +206,7 @@ hold and not run since).
 | `HookRetrieve` | a client to the host (op 0); the host to all (op 1) | an anchored hook's save key: a client's pickup of it; or that it is gone, and whose pickup it was |
 | `GroundHoseState` | the host to all | a finished hose's own record, or its key when it went; chunked |
 | `GroundHoseIntent` | a client to the host | a hose its player finished or changed, as its record, or took up; chunked |
-| `BuildState` | the host to all | a nail's, a custom wall's, a poster's, a rug's, a sticker's, a string of lights' or a faucet's own record, or its key when it went; chunked |
+| `BuildState` | the host to all | a nail's, a custom wall's, a poster's, a rug's, a sticker's, a string of lights', a faucet's or a candle's own record, or its key when it went; chunked |
 | `WallPreview` | a holder to the host; the host to all | a wall builder's aiming preview: editing, the cube's world transform, the two pivots |
 | `BuildIntent` | a client to the host | a piece its player made, as its record, or took away, a wall it hit or repaired, or a nail its pull snapped; chunked |
 
@@ -235,5 +245,5 @@ only through the save.
 | the props a tie claims for the driven-prop channel | `coop/items/hook_prop_claim` |
 | an anchored hook taken back with the use key | `coop/items/hook_retrieve` |
 | the garden hose lane | `coop/world/ground_hose_sync`; the hose, its faucet and sprinkler `ue_wrap/actors/ground_hose` |
-| nails, custom walls, posters, rugs, stickers, Christmas lights and faucets | `coop/world/build_sync`; the pieces `ue_wrap/actors/build_piece`; `coop/dev/poster_probe`, `coop/dev/wall_fill_probe` |
+| nails, custom walls, posters, rugs, stickers, Christmas lights, faucets and candles | `coop/world/build_sync`; the pieces `ue_wrap/actors/build_piece`; `coop/dev/poster_probe`, `coop/dev/wall_fill_probe` |
 | the wall builder's aiming preview | `coop/items/wall_preview_sync`; `coop/dev/wall_preview_probe` |

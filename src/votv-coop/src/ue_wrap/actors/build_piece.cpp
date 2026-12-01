@@ -57,6 +57,8 @@ constexpr ClassRow kClasses[] = {
     {L"dirthole_item_C", Kind::Buried},
     {L"dirthole_item_3am_C", Kind::Buried},
     {L"dirthole_item_goreSlither_C", Kind::Buried},
+    // A candle a held candle's put leaves standing (prop_candle_C spawns it, its use takes it back).
+    {L"candle_C", Kind::Candle},
 };
 
 template <class T>

@@ -183,6 +183,11 @@ uint64_t Print(const SaveRecord& r) {
     // A buried item's floats are its life (`time`, `s`), which runs down on the host every tick; a copy's does not run
     // (B::Park) and the host ends the item itself, so the life is not a change to send.
     if (B::KindOfClass(c.className) == B::Kind::Buried) c.floats.clear();
+    // A candle's float is its burn left (`time`), which every lit copy's own tick burns down: only its being lit is a change
+    // (a lighter's or a neighbour's flame), and the record then sent carries the burn.
+    if (B::KindOfClass(c.className) == B::Kind::Candle)
+        for (auto& g : c.floats)
+            for (float& f : g) f = f > 0.f ? 1.f : 0.f;
     std::vector<uint8_t> b;
     W::SerSave(b, c);
     return coop::blob_chunks::Fnv64(b);
@@ -278,6 +283,7 @@ const char* KindName(B::Kind k) {
     case B::Kind::Lights: return "string of lights";
     case B::Kind::Faucet: return "faucet";
     case B::Kind::Buried: return "buried item";
+    case B::Kind::Candle: return "candle";
     default: return "piece";
     }
 }
@@ -500,9 +506,9 @@ bool Lost(coop::net::Session& s, const std::wstring& key, Known& k, Clock::time_
     void* b = nullptr;
     // A nail whose ends are gone went with them; an end the host still has comes back, and the nail with it. A poster
     // goes into the hand of the player who takes it down (its action 7), as a rug or a string of lights does; a sticker's
-    // action 7 peels it off; a faucet's takes it up as its kit.
+    // action 7 peels it off; a faucet's takes it up as its kit; a candle's use takes it back into the hand.
     const bool takeable = kind == B::Kind::Unfinished || kind == B::Kind::Poster || kind == B::Kind::Rug ||
-                          kind == B::Kind::Sticker || kind == B::Kind::Lights || kind == B::Kind::Faucet ||
+                          kind == B::Kind::Sticker || kind == B::Kind::Lights || kind == B::Kind::Faucet || kind == B::Kind::Candle ||
                           (kind == B::Kind::Nail && NailEnds(k.rec, a, b));
     if (k.confirmed && takeable && near) {
         if (!SendIntent(s, kOpGone, key, nullptr)) return false;

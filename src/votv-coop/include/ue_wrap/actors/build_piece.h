@@ -33,7 +33,9 @@ namespace ue_wrap::build_piece {
 // kit, with a short hose's coil.
 // A buried item (dirthole_item_C and its two variants) is loot under the ground: its record carries its item's name and
 // class, its life (`time`, `s`) and its grab and show flags; a dirt hole dug over it reveals the item (coop/world/dig_sync).
-enum class Kind { None, Nail, Unfinished, Wall, WetWall, Poster, Rug, Sticker, Lights, Faucet, Buried };
+// A candle (candle_C) is what a held candle's put leaves standing: its record carries its colour (`type`) and what is left
+// of its burn (`time`), which each copy's own tick burns down; any use takes it back into the hand as the candle item.
+enum class Kind { None, Nail, Unfinished, Wall, WetWall, Poster, Rug, Sticker, Lights, Faucet, Buried, Candle };
 
 // The kind of a class this file names, by its leaf name ("nail_long_C"). None for any other.
 Kind KindOfClass(const std::wstring& className);

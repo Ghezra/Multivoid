@@ -7150,6 +7150,84 @@ void CompostStep(coop::net::Session& session, bool host, uint64_t t) {
     if (host && t >= 92000u) UE_LOGI("[ENTITY] done");
 }
 
+// VOTVCOOP_ENTITY_PROBE=groupa: a TV spawner, a pencil's paper and a candle. HOST 60 s: a TV spawner 3 m before it and slot 1
+// sent 1.5 m before it. Slot 1: 66 s a drawable paper born on its own copy 1 m aside (as a pencil's use on a sheet makes
+// it), 68 s a candle standing 1 m to the other side (as a held candle's put leaves it), 80 s the candle's use (taken back
+// into the hand). Every peer, each 3 s from 62 s (`[GROUPA]`): the TVs, spawners, drawable papers and candles there.
+bool GroupAMode() {
+    static const bool v = coop::config::ReadEnv("VOTVCOOP_ENTITY_PROBE") == "groupa";
+    return v;
+}
+int GroupACount(const wchar_t* cls, const ue_wrap::FVector& at) {
+    int n = 0;
+    for (void* o : R::FindObjectsByClass(cls)) {
+        ue_wrap::FVector q{};
+        if (!o || !R::IsLive(o) || R::NameStartsWith(R::NameOf(o), L"Default__") || !E::TryGetActorLocation(o, q)) continue;
+        if ((q.X - at.X) * (q.X - at.X) + (q.Y - at.Y) * (q.Y - at.Y) < 800.f * 800.f) ++n;
+    }
+    return n;
+}
+void* GroupAPlain(const wchar_t* name, const ue_wrap::FVector& at) {
+    const CR::Resolved r = CR::ResolveClass(name, CR::AnyFamily(), CR::Load::Immediate);
+    if (r.state != CR::ClassState::Found || !r.cls) return nullptr;
+    void* const a = E::BeginDeferredSpawn(r.cls, at, ue_wrap::FRotator{});
+    return a && E::FinishDeferredSpawn(a, at, ue_wrap::FRotator{}) ? a : nullptr;
+}
+void GroupAStep(coop::net::Session& session, bool host, uint64_t t) {
+    void* const me = coop::players::Registry::Get().Local();
+    if (!me) return;
+    static ue_wrap::FVector s_base{};
+    static bool s_have = false;
+    static int s_step = 0;
+    if (host && s_step == 0 && t >= 60000u) {
+        s_step = 1;
+        ue_wrap::FVector at{};
+        E::TryGetActorLocation(me, at);
+        s_base = {at.X + 300.f, at.Y, at.Z};
+        s_have = true;
+        UE_LOGI("[GROUPA] host: laid a TV spawner (ok=%d)",
+                SpawnStamped(L"prop_tvSpawner_C", ue_wrap::FVector{s_base.X, s_base.Y, s_base.Z + 30.f}) ? 1 : 0);
+        coop::teleport_client::OrderToPose(session, 1, ue_wrap::FVector{at.X + 150.f, at.Y, at.Z + 20.f}, ue_wrap::FRotator{});
+    }
+    if (!host && !s_have)
+        if (coop::RemotePlayer* const hp = coop::players::Registry::Get().Puppet(0); hp && hp->valid()) {
+            ue_wrap::FVector at{};
+            if (t >= 62000u && E::TryGetActorLocation(hp->GetActor(), at)) {
+                s_base = {at.X + 300.f, at.Y, at.Z};
+                s_have = true;
+            }
+        }
+    if (!s_have) return;
+    if (!host && coop::players::Registry::Get().LocalPeerId() == 1) {
+        static int s_did = 0;
+        if (s_did == 0 && t >= 66000u) {
+            s_did = 1;
+            UE_LOGI("[GROUPA] slot 1: a drawable paper born here (ok=%d)",
+                    GroupAPlain(L"prop_paper_drawable_C", ue_wrap::FVector{s_base.X, s_base.Y + 100.f, s_base.Z + 30.f}) ? 1 : 0);
+        }
+        if (s_did == 1 && t >= 68000u) {
+            s_did = 2;
+            UE_LOGI("[GROUPA] slot 1: a candle put down (ok=%d)",
+                    GroupAPlain(L"candle_C", ue_wrap::FVector{s_base.X, s_base.Y - 100.f, s_base.Z + 5.f}) ? 1 : 0);
+        }
+        if (s_did == 2 && t >= 80000u) {
+            s_did = 3;
+            void* const c = WireNearest(L"candle_C", ue_wrap::FVector{s_base.X, s_base.Y - 100.f, s_base.Z});
+            UE_LOGI("[GROUPA] slot 1: the candle's use (ok=%d)",
+                    c && ue_wrap::prop_use::CallActionOptionIndex(c, me, nullptr, {}, 4, nullptr) ? 1 : 0);
+        }
+    }
+    static uint64_t s_report = 0;
+    if (t < 62000u || t > 100000u || t < s_report) return;
+    s_report = t + 3000u;
+    UE_LOGI("[GROUPA] %s t=%llu: tv %d | spawner %d | drawable paper %d | candle %d | candle item %d", host ? "host" : "client",
+            static_cast<unsigned long long>(t / 1000u),
+            GroupACount(L"prop_tv2_floor_C", s_base) + GroupACount(L"prop_tv2_floor1_C", s_base),
+            GroupACount(L"prop_tvSpawner_C", s_base), GroupACount(L"prop_paper_drawable_C", s_base),
+            GroupACount(L"candle_C", s_base), GroupACount(L"prop_candle_C", s_base));
+    if (host && t >= 92000u) UE_LOGI("[ENTITY] done");
+}
+
 // VOTVCOOP_ENTITY_PROBE=charge: the two battery chargers. HOST 60 s: a battery charger 2 m before it, powered, slot 1 at
 // 20; a car battery charger 1.5 m to its side, its cord in by its own cordPlugged; an ATV battery beside that at 10.
 // Slot 1, 80 s: its take of the battery charger's slot 1 (lookingAt 0, its press); 95 s: both clips of the car charger on
@@ -8183,6 +8261,10 @@ void Tick(coop::net::Session* session) {
     }
     if (CompostMode()) {
         CompostStep(*session, host, t);
+        return;
+    }
+    if (GroupAMode()) {
+        GroupAStep(*session, host, t);
         return;
     }
     if (BoomMode()) {

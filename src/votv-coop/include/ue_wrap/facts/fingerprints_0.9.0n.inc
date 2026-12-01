@@ -209,6 +209,7 @@ inline constexpr RefFn kRefFns[] = {
     {L"prop_treasurechest_c", L"actionoptionindex", L"prop_treasurechest_c.actionoptionindex", 0x5a7351a33bbf62a6ull, 0x78a0ecb953a4cda9ull},
     {L"prop_treasurechest_c", L"bndevt__prop_treasurechest_sphere_k2node_componentboundevent_0_componentbeginoverlapsignature__delegatesignature", L"prop_treasurechest_c.bndevt__prop_treasurechest_sphere_k2node_componentboundevent_0_componentbeginoverlapsignature__delegatesignature", 0x068571522f5f0453ull, 0x649026d5ed312459ull},
     {L"prop_tv2_c", L"setassecurity", L"prop_tv2_c.setassecurity", 0x793b271ec1f42602ull, 0x3bfd6d2064fb65a1ull},
+    {L"prop_tvspawner_c", L"receivebeginplay", L"prop_tvspawner_c.receivebeginplay", 0x6a2d5d90ab51fa2dull, 0x008b275d306ca5e5ull},
     {L"prop_vaccine_c", L"actionoptionindex", L"prop_vaccine_c.actionoptionindex", 0x5a7351a33bbf62a6ull, 0x3fae957a61981291ull},
     {L"prop_vaccine_c", L"playerhanduse_rmb", L"prop_vaccine_c.playerhanduse_rmb", 0x5de5f12d89a97b5eull, 0x3a60a125e08e95cbull},
     {L"prop_vending_c", L"actionoptionindex", L"prop_vending_c.actionoptionindex", 0x5a7351a33bbf62a6ull, 0xb0c317b4557681fdull},
