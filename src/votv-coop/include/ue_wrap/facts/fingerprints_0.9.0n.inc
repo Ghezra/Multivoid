@@ -257,6 +257,7 @@ inline constexpr RefFn kRefFns[] = {
     {L"prop_smokedetec_c", L"alarm", L"prop_smokedetec_c.alarm", 0xa8e5c532be8faa23ull, 0xa8a87f6eb31ee180ull},
     {L"prop_smokedetec_c", L"check", L"prop_smokedetec_c.check", 0x6a2d5d90ab51fa2dull, 0x249b324724dd76a2ull},
     {L"prop_snowballroll_c", L"actionoptionindex", L"prop_snowballroll_c.actionoptionindex", 0x5a7351a33bbf62a6ull, 0xc459046f5f0ebd9eull},
+    {L"prop_sonicgun_c", L"playerhanduse_lmb", L"prop_sonicgun_c.playerhanduse_lmb", 0x5de5f12d89a97b5eull, 0xb21861fec678da51ull},
     {L"prop_spatula_c", L"playerhanduse_rmb", L"prop_spatula_c.playerhanduse_rmb", 0x5de5f12d89a97b5eull, 0xba27f29359901cf9ull},
     {L"prop_sponge_bucketpour_c", L"receivebeginplay", L"prop_sponge_bucketpour_c.receivebeginplay", 0x6a2d5d90ab51fa2dull, 0xfdeb19d0b033b691ull},
     {L"prop_spookypumpkin_c", L"actionoptionindex", L"prop_spookypumpkin_c.actionoptionindex", 0x5a7351a33bbf62a6ull, 0x59c4daeb1551fc77ull},

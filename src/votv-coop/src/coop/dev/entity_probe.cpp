@@ -9380,6 +9380,66 @@ void ShotgunsStep(coop::net::Session& session, bool host, uint64_t t) {
     if (host && t >= 86000u) UE_LOGI("[ENTITY] done");
 }
 
+// VOTVCOOP_ENTITY_PROBE=sonic: a sonic gun's blast. HOST 60 s: three boxes 2 m before it, 0.5 m apart, slot 1 sent 1 m
+// behind it facing them. Slot 1: 66 s a sonic gun into its hand, 68 s its blast. Every peer, each 1 s from 62 s (`[SONIC]`):
+// the boxes' mean distance from where they were laid.
+bool SonicMode() {
+    static const bool v = coop::config::ReadEnv("VOTVCOOP_ENTITY_PROBE") == "sonic";
+    return v;
+}
+void SonicStep(coop::net::Session& session, bool host, uint64_t t) {
+    void* const me = coop::players::Registry::Get().Local();
+    if (!me) return;
+    static ue_wrap::FVector s_base{};
+    static bool s_have = false;
+    static int s_step = 0;
+    const auto spot = [&](int k) { return ue_wrap::FVector{s_base.X + 200.f, s_base.Y + 50.f * static_cast<float>(k - 1), s_base.Z + 30.f}; };
+    if (host && s_step == 0 && t >= 60000u) {
+        s_step = 1;
+        E::TryGetActorLocation(me, s_base);
+        s_have = true;
+        int n = 0;
+        for (int k = 0; k < 3; ++k) n += SpawnStamped(L"prop_box_C", spot(k)) ? 1 : 0;
+        UE_LOGI("[SONIC] host: laid %d boxes", n);
+        coop::teleport_client::OrderToPose(session, 1, ue_wrap::FVector{s_base.X + 100.f, s_base.Y, s_base.Z + 20.f}, ue_wrap::FRotator{});
+    }
+    if (!host && !s_have)
+        if (coop::RemotePlayer* const hp = coop::players::Registry::Get().Puppet(0); hp && hp->valid())
+            if (E::TryGetActorLocation(hp->GetActor(), s_base)) s_have = Tools2NearestOf(L"prop_box_C", spot(1), 100.f) != nullptr;
+    if (!s_have) return;
+    static void* s_box[3] = {};
+    static ue_wrap::FVector s_at[3] = {};
+    for (int k = 0; k < 3; ++k)
+        if (!s_box[k] && (s_box[k] = Tools2NearestOf(L"prop_box_C", spot(k), 40.f)) != nullptr) E::TryGetActorLocation(s_box[k], s_at[k]);
+    if (!host && coop::players::Registry::Get().LocalPeerId() == 1) {
+        static int s_did = 0;
+        if (s_did == 0 && t >= 66000u) {
+            s_did = 1;
+            const std::wstring row = RowOfClass(L"prop_sonicGun_C");
+            UE_LOGI("[SONIC] slot 1: a sonic gun into its hand (ok=%d)",
+                    !row.empty() && coop::dev::drill_hand::TakeIntoHandNow(row.c_str(), L"prop_sonicGun_C") ? 1 : 0);
+        }
+        if (s_did == 1 && t >= 68000u) {
+            s_did = 2;
+            UE_LOGI("[SONIC] slot 1: its blast (ran=%d)", CallPlayer(coop::hand_item::LocalHandActor(), L"playerHandUse_LMB", me) ? 1 : 0);
+        }
+    }
+    static uint64_t s_report = 0;
+    if (t < 62000u || t > 84000u || t < s_report) return;
+    s_report = t + 1000u;
+    float sum = 0.f;
+    int n = 0;
+    for (int k = 0; k < 3; ++k) {
+        ue_wrap::FVector q{};
+        if (!s_box[k] || !R::IsLive(s_box[k]) || !E::TryGetActorLocation(s_box[k], q)) continue;
+        sum += std::sqrt((q.X - s_at[k].X) * (q.X - s_at[k].X) + (q.Y - s_at[k].Y) * (q.Y - s_at[k].Y) + (q.Z - s_at[k].Z) * (q.Z - s_at[k].Z));
+        ++n;
+    }
+    UE_LOGI("[SONIC] %s t=%llu: boxes %d moved %.0f cm on average", host ? "host" : "client", static_cast<unsigned long long>(t / 1000u), n,
+            n ? sum / static_cast<float>(n) : 0.f);
+    if (host && t >= 80000u) UE_LOGI("[ENTITY] done");
+}
+
 // VOTVCOOP_ENTITY_PROBE=charge: the two battery chargers. HOST 60 s: a battery charger 2 m before it, powered, slot 1 at
 // 20; a car battery charger 1.5 m to its side, its cord in by its own cordPlugged; an ATV battery beside that at 10.
 // Slot 1, 80 s: its take of the battery charger's slot 1 (lookingAt 0, its press); 95 s: both clips of the car charger on
@@ -10525,6 +10585,10 @@ void Tick(coop::net::Session* session) {
     }
     if (ShotgunsMode()) {
         ShotgunsStep(*session, host, t);
+        return;
+    }
+    if (SonicMode()) {
+        SonicStep(*session, host, t);
         return;
     }
     if (BoomMode()) {

@@ -24,6 +24,8 @@
 #include "ue_wrap/core/cached_obj_ref.h"
 #include "ue_wrap/core/call.h"
 #include "ue_wrap/core/log.h"
+#include "ue_wrap/engine/engine_attach.h"
+#include "ue_wrap/core/object_index.h"
 #include "ue_wrap/core/reflection.h"
 #include "ue_wrap/core/reflection_props.h"
 #include "ue_wrap/core/script_gate.h"
@@ -60,13 +62,16 @@ UE_FACT_FN(kRowIgetisFire, "gun_sync", L"prop_funGun_igetis_C", L"fireBulletPrim
 // The doohickey gun's fire: a laser actor that shoots its beam and damage in its own begin play, so a client's is refused
 // before it is made and asked of the host from the player's eyes.
 UE_FACT_FN(kRowDoohickeyFire, "gun_sync", L"prop_funGun_doohickey_C", L"fireBulletPrimary", Declared);
+// The sonic gun's blast: it pushes and damages the physics props around its holder's camera. A client's ran on copies the
+// host's pose overwrote, so its eye and aim go to the host, which runs the same push and damage on its own.
+UE_FACT_FN(kRowSonicBlast, "gun_sync", L"prop_sonicGun_C", L"playerHandUse_LMB", Declared);
 UE_FACT_FN(kRowBoltBegin, "gun_sync", L"crossbowBolt_C", L"ReceiveBeginPlay", Declared);
 constexpr int kTagBoltFire = 0x47554E32, kTagBoltBegin = 0x47554E33;   // 'GUN2', 'GUN3'
 UE_FACT_FN(kRowPlungerThrow, "gun_sync", L"prop_plunger_C", L"playerHandUse_RMB", Declared);
 UE_FACT_FN(kRowPlungerBegin, "gun_sync", L"plungerProjectile_C", L"ReceiveBeginPlay", Declared);
 UE_FACT_FN(kRowPlungerTick, "gun_sync", L"plungerProjectile_C", L"ReceiveTick", Declared);
 constexpr int kTagPlungerThrow = 0x47554E34, kTagPlungerBegin = 0x47554E35, kTagPlungerTick = 0x47554E36;   // 'GUN4'..'GUN6'
-constexpr int kTagShotGunFire = 0x47554E37, kTagDoohickeyFire = 0x47554E38;   // 'GUN7', 'GUN8'
+constexpr int kTagShotGunFire = 0x47554E37, kTagDoohickeyFire = 0x47554E38, kTagSonic = 0x47554E39;   // 'GUN7'..'GUN9'
 constexpr uint8_t kKindBolt = 0, kKindZeus = 1, kKindPlunger = 2;
 constexpr uint64_t kPlungerGapMs = 250;      // a client's plungers past four a second are not passed on
 constexpr uint64_t kPlungerLifeMs = 4000;    // a copy that never lands ends here
@@ -411,8 +416,8 @@ void TickPlungerFlights() {
 // A kavotia's or Igetis gun's fire body running on this machine for its own player, the shot classes it fires and the
 // shots there before it.
 int g_inShotGunFire = 0;
-constexpr const wchar_t* kShotClasses[] = {L"kavotiaShot_C", L"tentacleBallShot_C", L"doohickeyLazer_C"};
-constexpr uint8_t kShotDoohickey = 2;
+constexpr const wchar_t* kShotClasses[] = {L"kavotiaShot_C", L"tentacleBallShot_C", L"doohickeyLazer_C", L"prop_sonicGun_C"};
+constexpr uint8_t kShotDoohickey = 2, kShotSonic = 3;   // the sonic gun's row is a blast, not a class the host spawns
 uint64_t g_shotAskAt[N::kMaxPeers] = {};
 uint32_t g_shotsAsked = 0, g_shotsFired = 0;
 std::vector<void*> g_shotsBefore;
@@ -446,6 +451,83 @@ sg::Verdict OnDoohickeyFirePre(const sg::Call& c) {
     if (g_session->SendReliable(N::ReliableKind::GunShotAsk, &p, sizeof(p)) && ++g_shotsAsked <= 6)
         UE_LOGI("gun_sync: CLIENT its doohickey's laser at (%.0f, %.0f, %.0f) -- asked of the host", p.locX, p.locY, p.locZ);
     return sg::Verdict::Cancel;
+}
+
+// CLIENT: its own sonic blast ran here (its own knockback, sound and wave); its eye and aim go to the host.
+void OnSonicPost(const sg::Call& c) {
+    if (c.tag != kTagSonic || !IsClient() || !g_session->connected() || c.object != coop::hand_item::LocalHandActor()) return;
+    void* const me = coop::players::Registry::Get().Local();
+    static void* s_eyesFn = nullptr;
+    if (!s_eyesFn)
+        if (void* const cls = R::FindClass(L"Actor")) s_eyesFn = R::FindFunction(cls, L"GetActorEyesViewPoint");
+    ue_wrap::ParamFrame f(s_eyesFn);
+    if (!me || !f.valid() || !ue_wrap::Call(me, f)) return;
+    const ue_wrap::FVector eye = f.Get<ue_wrap::FVector>(L"OutLocation");
+    const ue_wrap::FRotator aim = f.Get<ue_wrap::FRotator>(L"OutRotation");
+    N::GunShotAskPayload p{};
+    p.shot = kShotSonic;
+    p.locX = eye.X;
+    p.locY = eye.Y;
+    p.locZ = eye.Z;
+    p.pitch = aim.Pitch;
+    p.yaw = aim.Yaw;
+    if (g_session->SendReliable(N::ReliableKind::GunShotAsk, &p, sizeof(p)) && ++g_shotsAsked <= 6)
+        UE_LOGI("gun_sync: CLIENT its sonic blast at (%.0f, %.0f, %.0f) -- asked of the host", p.locX, p.locY, p.locZ);
+}
+
+// HOST: the sonic gun's push and damage, as its own blast does them, on the physics props within its radius of `eye`. Each
+// takes the aim times 7500 and the gun's force, scaled by how squarely it lies ahead and by (1 - distance / 10 m) cubed,
+// over (mass / 100 + 1); an object takes that falloff of the gun's damage. Level geometry between the eye and the prop
+// shields it, as the blast's own trace does (to the prop's place, where the blast traces to its nearest point).
+int SonicBlast(const ue_wrap::FVector& eye, const ue_wrap::FRotator& aim) {
+    void* const cdo = R::FindClassDefaultObject(L"prop_sonicGun_C");
+    const auto fieldOr = [cdo](const wchar_t* n, float d) {
+        const int32_t off = cdo ? R::FindPropertyOffset(R::ClassOf(cdo), n) : -1;
+        return off >= 0 ? *reinterpret_cast<const float*>(static_cast<const char*>(cdo) + off) : d;
+    };
+    const float radius = std::fmin(fieldOr(L"radius", 500.f), 2000.f), force = fieldOr(L"forceMultiply", 1.f),
+                damage = fieldOr(L"damage", 0.f);
+    constexpr float kDeg = 0.017453292f;
+    const ue_wrap::FVector fwd{std::cos(aim.Pitch * kDeg) * std::cos(aim.Yaw * kDeg), std::cos(aim.Pitch * kDeg) * std::sin(aim.Yaw * kDeg),
+                               std::sin(aim.Pitch * kDeg)};
+    std::vector<void*> props;
+    if (void* const base = R::FindClass(L"prop_C"))
+        ue_wrap::object_index::ForEachInstanceOfKind(
+            base, [](void* ctx, void* o, int32_t) { static_cast<std::vector<void*>*>(ctx)->push_back(o); }, &props);
+    static void* s_massFn = nullptr;
+    if (!s_massFn)
+        if (void* const pc = R::FindClass(L"PrimitiveComponent")) s_massFn = R::FindFunction(pc, L"GetMass");
+    int pushed = 0;
+    for (void* o : props) {
+        ue_wrap::FVector at{};
+        if (!o || !R::IsLive(o) || R::NameStartsWith(R::NameOf(o), L"Default__") || !E::TryGetActorLocation(o, at)) continue;
+        const ue_wrap::FVector d{at.X - eye.X, at.Y - eye.Y, at.Z - eye.Z};
+        const float dist = std::sqrt(d.X * d.X + d.Y * d.Y + d.Z * d.Z);
+        if (dist > radius || dist < 1.f || !E::IsActorRootSimulatingPhysics(o)) continue;
+        // The blast's own sight test: level geometry between the eye and the prop shields it.
+        static constexpr uint8_t kStatic[] = {0};
+        ue_wrap::trace::Hit wall{};
+        // A prop's origin may sit at its base on the floor: the test aims 20 cm above it and stops 10 cm short.
+        const ue_wrap::FVector up{at.X, at.Y, at.Z + 20.f};
+        const ue_wrap::FVector to{up.X - (up.X - eye.X) * 10.f / dist, up.Y - (up.Y - eye.Y) * 10.f / dist, up.Z - (up.Z - eye.Z) * 10.f / dist};
+        if (!ue_wrap::trace::LineHitForObjects(o, eye, to, kStatic, 1, nullptr, 0, &wall) || wall.blocked) continue;
+        const float fall = std::pow(1.f - std::fmin(dist, 1000.f) / 1000.f, 3.f);
+        const float ahead = std::fmax(0.f, (d.X * fwd.X + d.Y * fwd.Y + d.Z * fwd.Z) / dist);
+        ue_wrap::ParamFrame mf(s_massFn);
+        void* const root = E::RootComponentOf(o);
+        const float mass = root && mf.valid() && ue_wrap::Call(root, mf) ? mf.Get<float>(L"ReturnValue") : 100.f;
+        const float k = 7500.f * ahead * fall / (mass / 100.f + 1.f) * force;
+        ue_wrap::FVector lin{}, ang{};
+        if (k > 0.f && E::GetActorRootPhysicsVelocity(o, lin, ang)) {
+            E::SetActorRootPhysicsVelocity(o, ue_wrap::FVector{lin.X + fwd.X * k, lin.Y + fwd.Y * k, lin.Z + fwd.Z * k}, ang);
+            ++pushed;
+        }
+        if (damage > 0.f && fall > 0.f) {
+            ue_wrap::ParamFrame df(R::FindDispatchFunctionCached(R::ClassOf(o), L"addDamage"));
+            if (df.valid() && df.Set<float>(L"damage", damage * fall)) ue_wrap::Call(o, df);
+        }
+    }
+    return pushed;
 }
 
 sg::Verdict OnShotGunFirePre(const sg::Call& c) {
@@ -503,6 +585,11 @@ void OnGunShotAsk(int senderSlot, const N::GunShotAskPayload& p) {
         return;
     }
     g_shotAskAt[senderSlot] = now;
+    if (p.shot == kShotSonic) {
+        const int pushed = SonicBlast(ue_wrap::FVector{p.locX, p.locY, p.locZ}, ue_wrap::FRotator{p.pitch, p.yaw, 0.f});
+        if (++g_shotsFired <= 6) UE_LOGI("gun_sync: HOST ran slot %d's sonic blast (%d props pushed)", senderSlot, pushed);
+        return;
+    }
     void* const cls = R::FindClass(kShotClasses[p.shot]);
     const ue_wrap::FVector at{p.locX, p.locY, p.locZ};
     const ue_wrap::FRotator rot{p.pitch, p.yaw, p.roll};
@@ -523,7 +610,8 @@ void Install(N::Session* session) {
         !sg::WatchName(kRowPlungerTick, kTagPlungerTick, &OnPlungerTickPre, nullptr) ||
         !sg::WatchName(kRowKavotiaFire, kTagShotGunFire, &OnShotGunFirePre, &OnShotGunFirePost) ||
         !sg::WatchName(kRowIgetisFire, kTagShotGunFire, &OnShotGunFirePre, &OnShotGunFirePost) ||
-        !sg::WatchName(kRowDoohickeyFire, kTagDoohickeyFire, &OnDoohickeyFirePre, nullptr))
+        !sg::WatchName(kRowDoohickeyFire, kTagDoohickeyFire, &OnDoohickeyFirePre, nullptr) ||
+        !sg::WatchName(kRowSonicBlast, kTagSonic, nullptr, &OnSonicPost))
         UE_LOGE("gun_sync: a watch on the fun gun's shot, the crossbow's bolt or the plunger's throw was refused");
 }
 

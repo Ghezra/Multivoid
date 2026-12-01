@@ -343,3 +343,7 @@ peers): both of slot 1's shots were fired by the host and mirrored on both clien
 (`doohickeyLazer_C`) shoots its beam and damage in its own begin play, so a client's fire is refused before the laser is
 made and asked of the host from the player's eyes; the host's laser is a world actor every peer mirrors, the shooter's
 own copy included. `[V]` (`shotguns`): the laser began at slot 1's eyes on the host and both clients.
+A sonic gun's blast pushes and damages the physics props around its holder's camera; a client's ran on copies the
+host's pose overwrote. Its own knockback, sound and wave stay the shooter's, and its eye and aim go to the host
+(`GunShotAsk` shot 3), which pushes and damages its own props the same way, level geometry shielding as the blast's own
+trace does. `[V]` (`sonic`, three peers): three boxes slot 1 blasted moved 3.6 m on the host and on slot 1's copy alike.
