@@ -34,7 +34,7 @@ inline constexpr uint32_t kMagic = 0x564D5450u;
 // This file is past the 1500-line hard cap and stays there: it is the single-feature exception the
 // rule names. One wire format, whose enum, payload structs and static_asserts are read together;
 // splitting it would put a kind's number in one file and its bytes in another.
-inline constexpr uint16_t kProtocolVersion = 409;
+inline constexpr uint16_t kProtocolVersion = 410;
 
 // The build line. Ghezra/Multivoid's builds are their own line, shown "bg283" where upstream's are "b283": its numbers
 // are minted apart from upstream's, so the same number names two different wires. A line build sets kLineBit, and
@@ -1879,6 +1879,9 @@ enum class ReliableKind : uint16_t {
     // a dingus's blast): the prop by its eid and the explosion as the host would send it (coop/world/explosion_sync). The
     // host makes it if its own copy of the prop still stands. Never relayed; not pre-world. PropExplosionRequestPayload.
     PropExplosionRequest = 388,
+    // CLIENT->HOST a strike its player's lightning rod made (coop/world/weather_lightning): its place. The host makes its own
+    // strike there, which goes to every other peer as LightningStrike. Never relayed; not pre-world. LightningStrikePayload.
+    RodStrike = 389,
 
     // CLIENT->HOST: water a client's bucket took on its own -- the game's own fill while the bucket is carried,
     // where the host's rows pin the copy and the client's change would otherwise be overwritten within a tick

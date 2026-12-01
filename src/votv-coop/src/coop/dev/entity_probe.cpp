@@ -8417,6 +8417,67 @@ void GroupZStep(coop::net::Session& session, bool host, uint64_t t) {
     if (host && t >= 100000u) UE_LOGI("[ENTITY] done");
 }
 
+// VOTVCOOP_ENTITY_PROBE=groupq: held tools whose use was the holder's alone. HOST 60 s: slot 1 sent 1.5 m before it. Slot 1:
+// 66 s a doohickey into its hand, 68 s its fire (its left use, which fires the laser); 72 s a lightning rod into its hand,
+// 74 s its left use (a strike at its aim); 78 s a rifle into its hand, 80 s its left use. Each item's row is read off a copy
+// spawned a moment here. Every peer, each 3 s from 62 s (`[GROUPQ]`): held or prop blasts made
+// (host) or asked (client), and lightning strikes in the world.
+bool GroupQMode() {
+    static const bool v = coop::config::ReadEnv("VOTVCOOP_ENTITY_PROBE") == "groupq";
+    return v;
+}
+// A prop class's list_props row: the `name` its default spawn carries (a copy made and ended here).
+std::wstring RowOfClass(const wchar_t* cls) {
+    const CR::Resolved r = CR::ResolveClass(cls, CR::AnyFamily(), CR::Load::Immediate);
+    if (r.state != CR::ClassState::Found || !r.cls) return L"";
+    void* const a = E::SpawnActor(r.cls, ue_wrap::FVector{0.f, 0.f, -100000.f});
+    static R::InstanceOffset s_name(L"name");
+    const int32_t off = a ? s_name.Of(a) : -1;
+    const std::wstring row = off >= 0 ? R::ToString(*reinterpret_cast<const R::FName*>(static_cast<const char*>(a) + off)) : L"";
+    if (a) E::DestroyActor(a);
+    return row;
+}
+void GroupQStep(coop::net::Session& session, bool host, uint64_t t) {
+    void* const me = coop::players::Registry::Get().Local();
+    if (!me) return;
+    static int s_step = 0;
+    if (host && s_step == 0 && t >= 60000u) {
+        s_step = 1;
+        ue_wrap::FVector at{};
+        E::TryGetActorLocation(me, at);
+        coop::teleport_client::OrderToPose(session, 1, ue_wrap::FVector{at.X + 150.f, at.Y, at.Z + 20.f}, ue_wrap::FRotator{});
+    }
+    if (!host && coop::players::Registry::Get().LocalPeerId() == 1) {
+        static int s_did = 0;
+        static const wchar_t* const kItem[3] = {L"prop_funGun_doohickey_C", L"prop_lightningRod_C", L"prop_rifle_C"};
+        static const wchar_t* const kUse[3] = {L"playerHandUse_LMB", L"playerHandUse_LMB", L"playerHandUse_LMB"};
+        static const uint64_t kAt[6] = {66000u, 68000u, 72000u, 74000u, 78000u, 80000u};
+        while (s_did < 6 && t >= kAt[s_did]) {
+            const int k = s_did / 2;
+            if (s_did % 2 == 0) {
+                const std::wstring row = RowOfClass(kItem[k]);
+                UE_LOGI("[GROUPQ] slot 1: %ls (row %ls) into its hand (ok=%d)", kItem[k], row.c_str(),
+                        !row.empty() && coop::dev::drill_hand::TakeIntoHandNow(row.c_str(), kItem[k]) ? 1 : 0);
+            } else {
+                void* const held = coop::hand_item::LocalHandActor();
+                ue_wrap::ParamFrame f(held ? R::FindDispatchFunctionCached(R::ClassOf(held), kUse[k]) : nullptr);
+                if (f.valid()) f.Set<void*>(L"player", me);
+                UE_LOGI("[GROUPQ] slot 1: its %ls's %ls (ran=%d)", kItem[k], kUse[k], f.valid() && ue_wrap::Call(held, f) ? 1 : 0);
+            }
+            ++s_did;
+        }
+    }
+    static uint64_t s_report = 0;
+    if (t < 62000u || t > 110000u || t < s_report) return;
+    s_report = t + 3000u;
+    int strikes = 0;
+    for (void* o : R::FindObjectsByClass(L"lightningStrike_C"))
+        if (o && R::IsLive(o) && !R::NameStartsWith(R::NameOf(o), L"Default__")) ++strikes;
+    UE_LOGI("[GROUPQ] %s t=%llu: blasts made or asked %u | strikes %d", host ? "host" : "client",
+            static_cast<unsigned long long>(t / 1000u), coop::explosion_sync::PropRequestsMade(), strikes);
+    if (host && t >= 100000u) UE_LOGI("[ENTITY] done");
+}
+
 // VOTVCOOP_ENTITY_PROBE=charge: the two battery chargers. HOST 60 s: a battery charger 2 m before it, powered, slot 1 at
 // 20; a car battery charger 1.5 m to its side, its cord in by its own cordPlugged; an ATV battery beside that at 10.
 // Slot 1, 80 s: its take of the battery charger's slot 1 (lookingAt 0, its press); 95 s: both clips of the car charger on
@@ -9510,6 +9571,10 @@ void Tick(coop::net::Session* session) {
     }
     if (GroupZMode()) {
         GroupZStep(*session, host, t);
+        return;
+    }
+    if (GroupQMode()) {
+        GroupQStep(*session, host, t);
         return;
     }
     if (BoomMode()) {
