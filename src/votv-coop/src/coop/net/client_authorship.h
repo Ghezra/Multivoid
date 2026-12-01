@@ -72,6 +72,7 @@ constexpr ClientAuthorship AuthorshipOf(ReliableKind k) {
     case ReliableKind::WeldAsk:
     case ReliableKind::GstAsk:
     case ReliableKind::GlueAsk:
+    case ReliableKind::FishAsk:
     case ReliableKind::ArirGun:  // a client's own gun; the host's passes them on
     case ReliableKind::DigHole:  // a hole's copy this client filled; the host's are its own
     case ReliableKind::DetectorPulse:  // a client's own detector; the host's passes them on
@@ -373,6 +374,7 @@ constexpr ClientAuthorship AuthorshipOf(ReliableKind k) {
     case ReliableKind::SwingerRestPose:
     case ReliableKind::GeomOctaEvent:
     case ReliableKind::NpcMontage:
+    case ReliableKind::FishState:
     case ReliableKind::DevLoadFiller:
     case ReliableKind::VentCrawlState:
     case ReliableKind::CrematorState:

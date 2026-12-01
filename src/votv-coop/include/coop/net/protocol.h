@@ -34,7 +34,7 @@ inline constexpr uint32_t kMagic = 0x564D5450u;
 // This file is past the 1500-line hard cap and stays there: it is the single-feature exception the
 // rule names. One wire format, whose enum, payload structs and static_asserts are read together;
 // splitting it would put a kind's number in one file and its bytes in another.
-inline constexpr uint16_t kProtocolVersion = 389;
+inline constexpr uint16_t kProtocolVersion = 390;
 
 // The build line. Ghezra/Multivoid's builds are their own line, shown "bg283" where upstream's are "b283": its numbers
 // are minted apart from upstream's, so the same number names two different wires. A line build sets kLineBit, and
@@ -1851,6 +1851,15 @@ enum class ReliableKind : uint16_t {
     // each client's copy plays it on the named component. A start, sent once; never relayed; not pre-world. Late join:
     // none. NpcMontagePayload.
     NpcMontage = 381,
+    // CLIENT->HOST: this client's fishing rod, as its hand holds it (coop/props/fishing_sync): a cast, the line's length,
+    // the reel-in and the bait its new rod came with, and the asks to load an aimed-at bait or give the loaded one back.
+    // The host judges the sender's hand and the rod's state, does it on its mirror of that hand and tells the others.
+    // Never relayed; not pre-world. FishPayload.
+    FishAsk = 382,
+    // HOST->ALL: a player's rod as the host holds it: a cast (the line's start velocity), its length, the reel-in, the
+    // bait and a catch on the line (the caught prop's element id). Each peer shows it on that player's rod. Late join:
+    // every rod's bait, every line out and every catch on one. Not pre-world. FishPayload.
+    FishState = 383,
 
     // CLIENT->HOST: water a client's bucket took on its own -- the game's own fill while the bucket is carried,
     // where the host's rows pin the copy and the client's change would otherwise be overwritten within a tick
@@ -6562,6 +6571,21 @@ struct FireExtPayload {
     float    life;  // op 0: the charge, 0..1; ops 1, 2: the hand's charge; op 3: zero
 };
 static_assert(sizeof(FireExtPayload) == 12, "FireExtPayload must be 12 bytes");
+// A player's fishing rod (FishAsk, FishState; coop/props/fishing_sync).
+inline constexpr uint8_t kFishOpCast = 1, kFishOpLength = 2, kFishOpReel = 3, kFishOpBait = 4, kFishOpCatch = 5,
+                         kFishOpLoadAsk = 6, kFishOpUnloadAsk = 7;
+inline constexpr int kFishBaitChars = 32;
+struct FishPayload {
+    uint8_t  op;      // kFishOp*
+    uint8_t  slot;    // FishState: the holder's slot; FishAsk: zero
+    uint8_t  pad[2];  // zero
+    uint32_t eid;     // catch: the caught prop's element id; load ask: the bait prop's; otherwise zero
+    float    vel[3];  // cast: the line's start velocity, cm/s; otherwise zero
+    float    length;  // cast and length: the line's length, cm; otherwise zero
+    float    luck, eat, lure;          // cast and bait: the rod's bait figures; otherwise zero
+    char     bait[kFishBaitChars];     // cast and bait: the bait's prop row, ASCII, NUL-padded; empty for none
+};
+static_assert(sizeof(FishPayload) == 68, "FishPayload must be 68 bytes");
 
 #pragma pack(pop)
 

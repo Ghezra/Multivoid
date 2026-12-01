@@ -6522,6 +6522,170 @@ void ToolsStep(coop::net::Session& session, bool host, uint64_t t) {
     if (host && t >= 140000u) UE_LOGI("[ENTITY] done");
 }
 
+// VOTVCOOP_ENTITY_PROBE=fish: a client's fishing rod. HOST 60 s: a fish bait 3 m before it and slot 1 sent 1.5 m before
+// that; 84 s: slot 1 sent to the edge of the nearest water. Slot 1: 66 s its rod into the hand; 70 s the rod's right use on the
+// bait (the load, asked of the host); its left use (the cast) once it was moved 10 m, 4 s and 6 s on the line 25 shorter;
+// the right use (the reel-in) 3 s after a catch shows on its line or 30 s after the cast; 3 s on, the right use again (the
+// bait given back, while it has one). Every peer, each 3 s from 62 s
+// (`[FISH]`): slot 1's rod as it shows it (its own, or its mirror of that hand), its bait, its line, the line's length and
+// float, the catch on it, and the bait props near slot 1.
+bool FishMode() {
+    static const bool v = coop::config::ReadEnv("VOTVCOOP_ENTITY_PROBE") == "fish";
+    return v;
+}
+void* FishObj(void* o, const wchar_t* f) {
+    const int32_t off = o ? R::FindPropertyOffset(R::ClassOf(o), f) : -1;
+    void* const v = off >= 0 ? *reinterpret_cast<void**>(static_cast<char*>(o) + off) : nullptr;
+    return v && R::IsLive(v) ? v : nullptr;
+}
+float FishFl(void* o, const wchar_t* f) {
+    const int32_t off = o ? R::FindPropertyOffset(R::ClassOf(o), f) : -1;
+    return off >= 0 ? *reinterpret_cast<float*>(static_cast<char*>(o) + off) : -1.f;
+}
+void FishStep(coop::net::Session& session, bool host, uint64_t t) {
+    void* const me = coop::players::Registry::Get().Local();
+    if (!me) return;
+    const bool one = !host && coop::players::Registry::Get().LocalPeerId() == 1;
+    static ue_wrap::FVector s_bait{};
+    static int s_step = 0;
+    if (host && s_step == 0 && t >= 60000u) {
+        s_step = 1;
+        ue_wrap::FVector at{};
+        E::TryGetActorLocation(me, at);
+        s_bait = {at.X + 300.f, at.Y, at.Z + 30.f};
+        UE_LOGI("[FISH] host: laid a fish bait (ok=%d)", SpawnStamped(L"prop_fishbait_shroom_1_C", s_bait) ? 1 : 0);
+        coop::teleport_client::OrderToPose(session, 1, ue_wrap::FVector{at.X + 150.f, at.Y, at.Z + 20.f}, ue_wrap::FRotator{});
+    }
+    if (host && s_step == 1 && t >= 84000u) {
+        // The water: the nearest volume, not frozen, at least 50 m across, by its actor's bounds (as the bucket drill finds
+        // it); slot 1 stood 2 m off its west edge, facing east across it.
+        s_step = 2;
+        static void* vols[64];
+        const int n = ue_wrap::world_instances::Find(L"waterVolume_C", vols, 64);
+        ue_wrap::FVector at{}, best{}, bestExt{};
+        E::TryGetActorLocation(me, at);
+        float bestD = 1e18f;
+        for (int i = 0; i < n; ++i) {
+            ue_wrap::FVector o{}, x{};
+            int32_t fo = -1;
+            uint8_t fm = 0;
+            const bool frozen = R::FindBoolProperty(R::ClassOf(vols[i]), L"frozen", fo, fm) && fo >= 0 &&
+                                (static_cast<uint8_t*>(vols[i])[fo] & fm) != 0;
+            if (!E::GetActorBounds(vols[i], false, o, x)) continue;
+            UE_LOGI("[FISH] host: water %d %ls at (%.0f,%.0f,%.0f) half (%.0f,%.0f,%.0f)%s", i, R::ToString(R::NameOf(vols[i])).c_str(),
+                    o.X, o.Y, o.Z, x.X, x.Y, x.Z, frozen ? " frozen" : "");
+            if (frozen || x.X < 2500.f || x.Y < 2500.f) continue;
+            const float d = (o.X - at.X) * (o.X - at.X) + (o.Y - at.Y) * (o.Y - at.Y);
+            if (d < bestD) {
+                bestD = d;
+                best = o;
+                bestExt = x;
+            }
+        }
+        const ue_wrap::FVector stand{best.X - bestExt.X - 200.f, best.Y, best.Z + bestExt.Z + 150.f};
+        UE_LOGI("[FISH] host: %d water volumes; slot 1 sent to (%.0f,%.0f,%.0f), the west edge of the water at (%.0f,%.0f,%.0f)", n,
+                stand.X, stand.Y, stand.Z, best.X, best.Y, best.Z);
+        if (bestD < 1e18f) coop::teleport_client::OrderToPose(session, 1, stand, ue_wrap::FRotator{});
+    }
+    void* const rod = one ? coop::hand_item::LocalHandActor() : coop::hand_item::MirrorActorForSlot(1);
+    auto handCall = [&](const wchar_t* fn) {
+        ue_wrap::ParamFrame f(rod ? R::FindDispatchFunctionCached(R::ClassOf(rod), fn) : nullptr);
+        if (!f.valid()) return false;
+        f.Set<void*>(L"player", me);
+        return ue_wrap::Call(rod, f);
+    };
+    if (one) {
+        static uint64_t kAt[] = {66000u, 70000u, ~0ull, ~0ull, ~0ull, ~0ull, ~0ull};
+        static size_t s_next = 0;
+        static ue_wrap::FVector s_from{};
+        ue_wrap::FVector now{};
+        E::TryGetActorLocation(me, now);
+        if (s_next == 2 && kAt[2] == ~0ull) {
+            if (s_from.X == 0.f && s_from.Y == 0.f) s_from = now;
+            const float dx = now.X - s_from.X, dy = now.Y - s_from.Y;
+            if (dx * dx + dy * dy > 1000.f * 1000.f) {
+                kAt[2] = t + 2000u;
+                kAt[3] = t + 6000u;
+                kAt[4] = t + 8000u;
+                kAt[5] = t + 32000u;   // the reel-in: 30 s after the cast at the latest, before the water drowns slot 1
+            }
+        }
+        // A catch on this player's own line brings the reel-in to 3 s on; the give-back follows the reel-in by 3 s.
+        if (s_next == 5 && kAt[5] != ~0ull) {
+            void* const own = coop::hand_item::LocalHandActor();
+            void* const ownLine = own ? FishObj(own, L"string") : nullptr;
+            if (ownLine && FishObj(ownLine, L"catched") && t + 3000u < kAt[5]) kAt[5] = t + 3000u;
+        }
+        if (s_next == 6 && kAt[6] == ~0ull) kAt[6] = t + 3000u;
+        if (s_bait.X == 0.f && s_bait.Y == 0.f)
+            if (coop::RemotePlayer* const hp = coop::players::Registry::Get().Puppet(0); hp && hp->valid()) {
+                ue_wrap::FVector at{};
+                if (E::TryGetActorLocation(hp->GetActor(), at)) s_bait = {at.X + 300.f, at.Y, at.Z + 30.f};
+            }
+        void* const bait = WireNearest(L"prop_fishbait_shroom_1_C", s_bait);
+        while (s_next < std::size(kAt) && t >= kAt[s_next]) {
+            const size_t k = s_next++;
+            bool ok = false;
+            const char* what = "";
+            ue_wrap::FVector eye{}, ba{};
+            if (k == 0) {
+                what = "the rod into the hand";
+                ok = coop::dev::drill_hand::TakeIntoHandNow(L"fishingRod", L"prop_fishingRod_C");
+            } else if (k == 1) {
+                what = "the rod's right use on the bait (its load)";
+                if (bait && E::TryGetActorLocation(bait, ba) && E::ReadMainPlayerCameraLocation(me, eye))
+                    E::SetControlRotation(E::GetController(me), coop::director::LookAt(eye, ba));
+                void* const mesh = FishObj(bait, L"StaticMesh");
+                ok = bait && mesh && ue_wrap::hit_result::WriteField(me, L"hitresult", bait, mesh, ba) && handCall(L"playerHandUse_RMB");
+            } else if (k == 2) {
+                what = "the rod's left use (the cast)";
+                E::SetControlRotation(E::GetController(me), ue_wrap::FRotator{20.f, 0.f, 0.f});
+                ok = handCall(L"playerHandUse_LMB");
+            } else if (k == 3 || k == 4) {
+                what = "the line 25 shorter";
+                ok = handCall(L"Down");
+            } else {
+                what = k == 5 ? "the rod's right use (the reel-in)" : "the rod's right use (the bait given back)";
+                ok = handCall(L"playerHandUse_RMB");
+            }
+            UE_LOGI("[FISH] slot 1: %s (ok=%d)", what, ok ? 1 : 0);
+        }
+    }
+    static uint64_t s_report = 0;
+    if (t < 62000u || t > 150000u || t < s_report) return;
+    s_report = t + 3000u;
+    const bool isRod = rod && R::IsLive(rod) && R::NameEquals(R::NameOf(R::ClassOf(rod)), L"prop_fishingRod_C");
+    void* const line = isRod ? FishObj(rod, L"string") : nullptr;
+    void* const buoy = line ? FishObj(line, L"buoycomp") : nullptr;
+    void* const fish = line ? FishObj(line, L"catched") : nullptr;
+    ue_wrap::FVector bp{}, holder{};
+    if (buoy) E::TryGetComponentLocation(buoy, bp);
+    coop::RemotePlayer* const hp = coop::players::Registry::Get().Puppet(1);
+    void* const holderBody = one ? me : (hp && hp->valid() ? hp->GetActor() : nullptr);
+    E::TryGetActorLocation(holderBody, holder);
+    std::wstring row;
+    if (isRod) {
+        const int32_t bo = R::FindPropertyOffset(R::ClassOf(rod), L"bait");
+        if (bo >= 0) row = R::ToString(*reinterpret_cast<R::FName*>(static_cast<char*>(rod) + bo));
+    }
+    const coop::element::ElementId fe = fish ? coop::element::Registry::Get().EidForActor(fish) : coop::element::kInvalidId;
+    const std::wstring fishCls = fish ? R::ToString(R::NameOf(R::ClassOf(fish))) : std::wstring(L"-");
+    ue_wrap::FVector rodAt{}, endAt{}, lineAt{}, hookAt{};
+    if (isRod) E::TryGetActorLocation(rod, rodAt);
+    if (void* const end = isRod ? FishObj(rod, L"end") : nullptr) E::TryGetComponentLocation(end, endAt);
+    if (line) E::TryGetActorLocation(line, lineAt);
+    if (void* const hook = line ? FishObj(line, L"hookcomp") : nullptr) E::TryGetComponentLocation(hook, hookAt);
+    UE_LOGI("[FISH] %s places: holder (%.0f,%.0f,%.0f) rod (%.0f,%.0f,%.0f) tip (%.0f,%.0f,%.0f) line (%.0f,%.0f,%.0f) hook (%.0f,%.0f,%.0f)",
+            host ? "host" : one ? "slot 1" : "client", holder.X, holder.Y, holder.Z, rodAt.X, rodAt.Y, rodAt.Z, endAt.X, endAt.Y,
+            endAt.Z, lineAt.X, lineAt.Y, lineAt.Z, hookAt.X, hookAt.Y, hookAt.Z);
+    UE_LOGI("[FISH] %s t=%llu: rod %d bait '%ls' luck %.2f | line %d length %.0f float (%.0f,%.0f,%.0f) | catch %ls eid %u | "
+            "baits near slot 1: %d",
+            host ? "host" : one ? "slot 1" : "client", static_cast<unsigned long long>(t / 1000u), isRod ? 1 : 0, row.c_str(),
+            static_cast<double>(FishFl(rod, L"luck")), line ? 1 : 0, static_cast<double>(FishFl(rod, L"length")), bp.X, bp.Y,
+            bp.Z, fishCls.c_str(), fe == coop::element::kInvalidId ? 0u : static_cast<unsigned>(fe), ToolsNear(L"fishbait", holder));
+    if (host && t >= 140000u) UE_LOGI("[ENTITY] done");
+}
+
 // VOTVCOOP_ENTITY_PROBE=charge: the two battery chargers. HOST 60 s: a battery charger 2 m before it, powered, slot 1 at
 // 20; a car battery charger 1.5 m to its side, its cord in by its own cordPlugged; an ATV battery beside that at 10.
 // Slot 1, 80 s: its take of the battery charger's slot 1 (lookingAt 0, its press); 95 s: both clips of the car charger on
@@ -7531,6 +7695,10 @@ void Tick(coop::net::Session* session) {
     }
     if (ToolsMode()) {
         ToolsStep(*session, host, t);
+        return;
+    }
+    if (FishMode()) {
+        FishStep(*session, host, t);
         return;
     }
     if (BoomMode()) {
