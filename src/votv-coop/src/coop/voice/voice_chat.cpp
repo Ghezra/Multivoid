@@ -172,6 +172,7 @@ void PublishUiSnapshot(coop::net::Session* s) {
         snap.icons[i] = static_cast<uint8_t>(
             i == snap.localSlot ? LocalHudIcon() : IconForSlot(i));
         snap.slotVolume[i] = g_playback.SlotVolume(i);
+        snap.onRadio[i] = i != snap.localSlot && g_playback.IsOnRadio(i) ? 1 : 0;
     }
     snap.localIcon = static_cast<uint8_t>(LocalHudIcon());
     snap.enabled = g_enabled ? 1 : 0;

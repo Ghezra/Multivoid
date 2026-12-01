@@ -29,11 +29,11 @@ namespace coop::voice {
 // The vertical fade scales with the range: 3200 cm of fade at the 4800 cm default (SVC's 32-block
 // fade over its 48-block range).
 constexpr float kVerticalFadeRatio = 3200.0f / 4800.0f;
-// The radio: a voice over it is heard at 0.8 of a voice beside the listener, with static at about -34 dB under it;
+// The radio: a voice over it is heard at 0.8 of a voice beside the listener, with static at about -26 dB under it;
 // the jam's static, heard by the player pressing the key during an event, is louder.
 constexpr float kRadioGain = 0.8f;
-constexpr float kRadioStatic = 0.02f;
-constexpr float kJamStatic = 0.05f;
+constexpr float kRadioStatic = 0.05f;
+constexpr float kJamStatic = 0.08f;
 
 // The row's default range, read where it lives.
 inline float DefaultRangeCm() {

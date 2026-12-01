@@ -34,6 +34,7 @@ enum class VoiceIcon : uint8_t {
     Disconnected,  // voice transport down (local HUD only for now)
     Disabled,      // peer turned the module off
     MicMuted,
+    Radio,         // heard over the radio: the HUD's radio list
 };
 
 struct PeerVoiceState {
@@ -93,6 +94,7 @@ struct UiSnapshot {
     float   thresholdDb = -50.0f;
     float   gainDb = 0.0f;
     float   distanceCm = 0.0f;  // the applied range (cm; 0 = unlimited): the session's, not a Resolve
+    uint8_t onRadio[coop::players::kMaxPeers] = {};  // 1: another player heard here over the radio now
 };
 void GetUiSnapshot(UiSnapshot& out);
 void  SetSlotVolume(int slot, float v);
