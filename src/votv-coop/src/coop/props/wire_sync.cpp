@@ -59,6 +59,9 @@ UE_FACT_FN(kRowSparkL, "wire_sync", L"prop_wireSpark_C", L"playerHandUse_LMB", D
 UE_FACT_FN(kRowSparkR, "wire_sync", L"prop_wireSpark_C", L"playerHandUse_RMB", Declared);
 UE_FACT_FN(kRowSparkUp, "wire_sync", L"prop_wireSpark_C", L"playerHandRelease_RMB", Declared);
 UE_FACT_FN(kRowButton, "wire_sync", L"prop_wireComponent_button_C", L"actionOptionIndex", Declared);
+// The switch's action 5 flips `active` (its sprite with it). A client's own flip runs here and goes to the host, whose copy
+// flips for the circuit; prop_verb_sync's sweep names `active` to every player.
+UE_FACT_FN(kRowSwitch, "wire_sync", L"prop_wireComponent_switch_C", L"actionOptionIndex", Declared);
 UE_FACT_FN(kRowAttachA, "wire_sync", L"wire_C", L"attach_a", Declared);
 UE_FACT_FN(kRowAttachB, "wire_sync", L"wire_C", L"attach_b", Declared);
 UE_FACT_FN(kRowCut, "wire_sync", L"wire_C", L"actionOptionIndex", Declared);
@@ -468,6 +471,20 @@ sg::Verdict OnButtonPre(const sg::Call& c) {
     return sg::Verdict::Cancel;
 }
 
+sg::Verdict OnSwitchPre(const sg::Call& c) {
+    if (g_applying || !IsClient()) return sg::Verdict::Run;
+    const int32_t off = R::FindParamOffset(c.function, L"action");
+    const int32_t po = R::FindParamOffset(c.function, L"player");
+    if (off < 0 || po < 0 || c.locals[off] != 5) return sg::Verdict::Run;
+    void* const player = *reinterpret_cast<void* const*>(c.locals + po);
+    if (!player || !coop::players::Registry::Get().IsLocal(player)) return sg::Verdict::Run;   // the sweep's own flip
+    N::WirePulsePayload p{};
+    p.mode = N::kWirePulseSwitch;
+    p.eid = EidOf(c.object);
+    if (p.eid) g_session->SendReliable(N::ReliableKind::WirePulse, &p, sizeof(p));
+    return sg::Verdict::Run;
+}
+
 struct Hold { N::WirePulsePayload p; uint64_t until; };
 Hold g_hold[N::kMaxPeers] = {};   // HOST
 
@@ -519,6 +536,7 @@ void Install(N::Session* session) {
         {&kRowTp, 0x57495233, &OnTpPre, nullptr},              {&kRowSparkL, 0x57495234, &OnSparkLmbPre, nullptr},
         {&kRowSparkR, 0x57495235, nullptr, &OnSparkRmbPost},   {&kRowSparkUp, 0x57495236, nullptr, &OnSparkUpPost},
         {&kRowButton, 0x57495237, &OnButtonPre, nullptr},      {&kRowAttachA, 0x57495238, &OnAttachAPre, nullptr},
+        {&kRowSwitch, 0x5749523C, &OnSwitchPre, nullptr},
         {&kRowAttachB, 0x57495239, &OnAttachBPre, &OnAttachBPost}, {&kRowCut, 0x5749523A, &OnCutPre, nullptr},
         {&kRowTeleport, 0x5749523B, &OnTeleportPre, nullptr}};   // 'WIR1'..
     for (const Row& r : kRows)
@@ -700,6 +718,14 @@ void OnPulse(int senderSlot, const N::WirePulsePayload& p) {
     case N::kWirePulseLetGo:
         h.until = 0;
         break;
+    case N::kWirePulseSwitch: {
+        void* const sw = EL::LiveActorOfType(p.eid, EL::ElementType::Prop);
+        if (!sw || !R::NameEquals(R::NameOf(R::ClassOf(sw)), L"prop_wireComponent_switch_C")) break;
+        ue_wrap::ParamFrame f(R::FindDispatchFunctionCached(R::ClassOf(sw), L"actionOptionIndex"));
+        if (f.valid() && f.Set<uint8_t>(L"action", 5) && ue_wrap::Call(sw, f) && ++g_pulses <= 8)
+            UE_LOGI("wire_sync: HOST slot %d's switch flipped", senderSlot);
+        break;
+    }
     case N::kWirePulseButton: {
         void* const b = EL::LiveActorOfType(p.eid, EL::ElementType::Prop);
         if (!b || !R::NameEquals(R::NameOf(R::ClassOf(b)), L"prop_wireComponent_button_C")) break;

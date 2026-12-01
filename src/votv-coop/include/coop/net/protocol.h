@@ -34,7 +34,7 @@ inline constexpr uint32_t kMagic = 0x564D5450u;
 // This file is past the 1500-line hard cap and stays there: it is the single-feature exception the
 // rule names. One wire format, whose enum, payload structs and static_asserts are read together;
 // splitting it would put a kind's number in one file and its bytes in another.
-inline constexpr uint16_t kProtocolVersion = 406;
+inline constexpr uint16_t kProtocolVersion = 408;
 
 // The build line. Ghezra/Multivoid's builds are their own line, shown "bg283" where upstream's are "b283": its numbers
 // are minted apart from upstream's, so the same number names two different wires. A line build sets kLineBit, and
@@ -3243,7 +3243,7 @@ static_assert(sizeof(WireCutPayload) == 32, "WireCutPayload must be 32 bytes");
 // A client's spark or press (WirePulse): mode 0 a spark on a wire (by key), 1 a spark on a wire part (by eid), 2 a
 // spark held on a wire or part (by key or eid), 3 that spark let go, 4 a press of a wire button (by eid).
 inline constexpr uint8_t kWirePulseWire = 0, kWirePulsePart = 1, kWirePulseHold = 2, kWirePulseLetGo = 3,
-                         kWirePulseButton = 4;
+                         kWirePulseButton = 4, kWirePulseSwitch = 5;
 struct WirePulsePayload {
     uint8_t mode;
     uint8_t _pad[3];

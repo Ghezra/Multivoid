@@ -8186,6 +8186,164 @@ void GroupNStep(coop::net::Session& session, bool host, uint64_t t) {
     if (host && t >= 92000u) UE_LOGI("[ENTITY] done");
 }
 
+// VOTVCOOP_ENTITY_PROBE=groupw: an Arg2's size, a safe's opening, a plank's cut and a honey jar's eat. HOST 60 s: an Arg2, a
+// safe, a plank and a honey jar 3 m before it, 80 cm apart, and slot 1 sent 1.5 m before them; 63 s the Arg2's size to 10
+// (its upd). Slot 1: 68 s its copy of the safe opened (as a crack's end runs it, asked of the host), 72 s the plank cut (its
+// Cut, as a saw's right use runs it, at its middle), 76 s the honey jar eaten (action 4, asked of the host). Every peer,
+// each 3 s from 62 s (`[GROUPW]`): the Arg2's size, the props by the safe, the planks and the jars.
+bool GroupWMode() {
+    static const bool v = coop::config::ReadEnv("VOTVCOOP_ENTITY_PROBE") == "groupw";
+    return v;
+}
+void GroupWStep(coop::net::Session& session, bool host, uint64_t t) {
+    void* const me = coop::players::Registry::Get().Local();
+    if (!me) return;
+    static ue_wrap::FVector s_base{};
+    static bool s_have = false;
+    static int s_step = 0;
+    auto spot = [&](int k) { return ue_wrap::FVector{s_base.X, s_base.Y + 80.f * static_cast<float>(k - 2), s_base.Z + 30.f}; };
+    const wchar_t* const kCls[4] = {L"prop_arg2_C", L"prop_safe_C", L"customPlank_C", L"prop_jar_honey_C"};
+    if (host && s_step == 0 && t >= 60000u) {
+        s_step = 1;
+        ue_wrap::FVector at{};
+        E::TryGetActorLocation(me, at);
+        s_base = {at.X + 300.f, at.Y, at.Z};
+        s_have = true;
+        int ok = 0;
+        for (int k = 0; k < 4; ++k) ok = ok * 10 + (SpawnStamped(kCls[k], spot(k)) ? 1 : 0);
+        UE_LOGI("[GROUPW] host: laid the four (ok=%04d)", ok);
+        coop::teleport_client::OrderToPose(session, 1, ue_wrap::FVector{at.X + 150.f, at.Y, at.Z + 20.f}, ue_wrap::FRotator{});
+    }
+    if (!host && !s_have)
+        if (coop::RemotePlayer* const hp = coop::players::Registry::Get().Puppet(0); hp && hp->valid()) {
+            ue_wrap::FVector at{};
+            if (E::TryGetActorLocation(hp->GetActor(), at)) {
+                s_base = {at.X + 300.f, at.Y, at.Z};
+                s_have = WireNearest(kCls[0], spot(0)) != nullptr;
+            }
+        }
+    if (!s_have) return;
+    void* o[4];
+    for (int k = 0; k < 4; ++k) o[k] = WireNearest(kCls[k], spot(k));
+    if (host && s_step == 1 && t >= 63000u) {
+        s_step = 2;
+        const int32_t so = o[0] ? R::FindPropertyOffset(R::ClassOf(o[0]), L"size") : -1;
+        if (so >= 0) *reinterpret_cast<int32_t*>(static_cast<char*>(o[0]) + so) = 10;
+        ue_wrap::ParamFrame f(o[0] ? R::FindDispatchFunctionCached(R::ClassOf(o[0]), L"upd") : nullptr);
+        UE_LOGI("[GROUPW] host: the Arg2's size to 10 (ok=%d)", so >= 0 && f.valid() && ue_wrap::Call(o[0], f) ? 1 : 0);
+    }
+    if (!host && coop::players::Registry::Get().LocalPeerId() == 1) {
+        static int s_did = 0;
+        if (s_did == 0 && t >= 68000u) {
+            s_did = 1;
+            ue_wrap::ParamFrame f(o[1] ? R::FindDispatchFunctionCached(R::ClassOf(o[1]), L"opened") : nullptr);
+            UE_LOGI("[GROUPW] slot 1: its safe opened (ran=%d)", f.valid() && ue_wrap::Call(o[1], f) ? 1 : 0);
+        }
+        if (s_did == 1 && t >= 72000u) {
+            s_did = 2;
+            bool ran = false;
+            ue_wrap::FVector at{};
+            if (o[2] && E::TryGetActorLocation(o[2], at)) {
+                ue_wrap::ParamFrame f(R::FindDispatchFunctionCached(R::ClassOf(o[2]), L"Cut"));
+                if (f.valid() && ue_wrap::hit_result::Write(f, L"hit", o[2], E::RootComponentOf(o[2]), at))
+                    ran = ue_wrap::Call(o[2], f);
+            }
+            UE_LOGI("[GROUPW] slot 1: the plank cut (ran=%d)", ran ? 1 : 0);
+        }
+        if (s_did == 2 && t >= 76000u) {
+            s_did = 3;
+            UE_LOGI("[GROUPW] slot 1: the honey jar eaten (ran=%d)",
+                    o[3] && ue_wrap::prop_use::CallActionOptionIndex(o[3], me, nullptr, {}, 4, nullptr) ? 1 : 0);
+        }
+    }
+    static uint64_t s_report = 0;
+    if (t < 62000u || t > 110000u || t < s_report) return;
+    s_report = t + 3000u;
+    const int32_t so = o[0] ? R::FindPropertyOffset(R::ClassOf(o[0]), L"size") : -1;
+    int nearSafe = 0;
+    ue_wrap::FVector sat{};
+    if (o[1] && E::TryGetActorLocation(o[1], sat))
+        for (void* a : R::FindObjectsByClass(L"prop_C")) {
+            ue_wrap::FVector q{};
+            if (a && R::IsLive(a) && E::TryGetActorLocation(a, q) &&
+                (q.X - sat.X) * (q.X - sat.X) + (q.Y - sat.Y) * (q.Y - sat.Y) + (q.Z - sat.Z) * (q.Z - sat.Z) < 150.f * 150.f)
+                ++nearSafe;
+        }
+    UE_LOGI("[GROUPW] %s t=%llu: arg2 size %d | plain props by the safe %d | planks %d | honey jars %d, clean jars %d",
+            host ? "host" : "client", static_cast<unsigned long long>(t / 1000u),
+            so >= 0 ? *reinterpret_cast<int32_t*>(static_cast<char*>(o[0]) + so) : -1, nearSafe, GroupACount(kCls[2], s_base),
+            GroupACount(kCls[3], s_base), GroupACount(L"prop_cleanjar_C", s_base));
+    if (host && t >= 100000u) UE_LOGI("[ENTITY] done");
+}
+
+// VOTVCOOP_ENTITY_PROBE=groupy: an oil lamp, a wire switch, a pumpkin pie and a shrimp plate. HOST 60 s: the four 3 m before
+// it, 80 cm apart, and slot 1 sent 1.5 m before them; 62 s the lamp's fuel to 50. Slot 1: 66 s the lamp's use (action 4), 70 s
+// the switch's flip (action 5), 74 s a slice of the pie (action 4), 78 s a shrimp (action 4). Every peer, each 3 s from 62 s
+// (`[GROUPY]`): the lamp lit, the switch on, the pie's slices left and the shrimps left.
+bool GroupYMode() {
+    static const bool v = coop::config::ReadEnv("VOTVCOOP_ENTITY_PROBE") == "groupy";
+    return v;
+}
+void GroupYStep(coop::net::Session& session, bool host, uint64_t t) {
+    void* const me = coop::players::Registry::Get().Local();
+    if (!me) return;
+    static ue_wrap::FVector s_base{};
+    static bool s_have = false;
+    static int s_step = 0;
+    auto spot = [&](int k) { return ue_wrap::FVector{s_base.X, s_base.Y + 80.f * static_cast<float>(k - 2), s_base.Z + 30.f}; };
+    const wchar_t* const kCls[4] = {L"prop_lamp_C", L"prop_wireComponent_switch_C", L"prop_pumpkinpie_C", L"prop_food_shrimp_C"};
+    auto field = [](void* o, const wchar_t* f, bool b) {
+        const int32_t off = o ? R::FindPropertyOffset(R::ClassOf(o), f) : -1;
+        if (off < 0) return -1;
+        return b ? (*reinterpret_cast<uint8_t*>(static_cast<char*>(o) + off) ? 1 : 0) : *reinterpret_cast<int32_t*>(static_cast<char*>(o) + off);
+    };
+    if (host && s_step == 0 && t >= 60000u) {
+        s_step = 1;
+        ue_wrap::FVector at{};
+        E::TryGetActorLocation(me, at);
+        s_base = {at.X + 300.f, at.Y, at.Z};
+        s_have = true;
+        int ok = 0;
+        for (int k = 0; k < 4; ++k) ok = ok * 10 + (SpawnStamped(kCls[k], spot(k)) ? 1 : 0);
+        UE_LOGI("[GROUPY] host: laid the four (ok=%04d)", ok);
+        coop::teleport_client::OrderToPose(session, 1, ue_wrap::FVector{at.X + 150.f, at.Y, at.Z + 20.f}, ue_wrap::FRotator{});
+    }
+    if (!host && !s_have)
+        if (coop::RemotePlayer* const hp = coop::players::Registry::Get().Puppet(0); hp && hp->valid()) {
+            ue_wrap::FVector at{};
+            if (E::TryGetActorLocation(hp->GetActor(), at)) {
+                s_base = {at.X + 300.f, at.Y, at.Z};
+                s_have = WireNearest(kCls[0], spot(0)) != nullptr;
+            }
+        }
+    if (!s_have) return;
+    void* o[4];
+    for (int k = 0; k < 4; ++k) o[k] = WireNearest(kCls[k], spot(k));
+    if (host && s_step == 1 && t >= 62000u) {
+        s_step = 2;
+        const int32_t fo = o[0] ? R::FindPropertyOffset(R::ClassOf(o[0]), L"fuel") : -1;
+        if (fo >= 0) *reinterpret_cast<float*>(static_cast<char*>(o[0]) + fo) = 50.f;
+        UE_LOGI("[GROUPY] host: the lamp's fuel to 50 (ok=%d)", fo >= 0 ? 1 : 0);
+    }
+    if (!host && coop::players::Registry::Get().LocalPeerId() == 1) {
+        static int s_did = 0;
+        static const uint64_t kAt[] = {66000u, 70000u, 74000u, 78000u};
+        static const uint8_t kAct[] = {4, 5, 4, 4};
+        while (s_did < 4 && t >= kAt[s_did]) {
+            const int k = s_did++;
+            UE_LOGI("[GROUPY] slot 1: %ls's action %u (ran=%d)", kCls[k], static_cast<unsigned>(kAct[k]),
+                    o[k] && ue_wrap::prop_use::CallActionOptionIndex(o[k], me, nullptr, {}, kAct[k], nullptr) ? 1 : 0);
+        }
+    }
+    static uint64_t s_report = 0;
+    if (t < 62000u || t > 110000u || t < s_report) return;
+    s_report = t + 3000u;
+    UE_LOGI("[GROUPY] %s t=%llu: lamp lit %d | switch on %d | pie slices %d | shrimps %d", host ? "host" : "client",
+            static_cast<unsigned long long>(t / 1000u), field(o[0], L"active", true), field(o[1], L"active", true),
+            field(o[2], L"piecesLeft", false), field(o[3], L"shrimps", false));
+    if (host && t >= 100000u) UE_LOGI("[ENTITY] done");
+}
+
 // VOTVCOOP_ENTITY_PROBE=charge: the two battery chargers. HOST 60 s: a battery charger 2 m before it, powered, slot 1 at
 // 20; a car battery charger 1.5 m to its side, its cord in by its own cordPlugged; an ATV battery beside that at 10.
 // Slot 1, 80 s: its take of the battery charger's slot 1 (lookingAt 0, its press); 95 s: both clips of the car charger on
@@ -9267,6 +9425,14 @@ void Tick(coop::net::Session* session) {
     }
     if (GroupNMode()) {
         GroupNStep(*session, host, t);
+        return;
+    }
+    if (GroupWMode()) {
+        GroupWStep(*session, host, t);
+        return;
+    }
+    if (GroupYMode()) {
+        GroupYStep(*session, host, t);
         return;
     }
     if (BoomMode()) {
