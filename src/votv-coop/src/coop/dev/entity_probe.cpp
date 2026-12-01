@@ -7340,6 +7340,79 @@ void GroupBStep(coop::net::Session& session, bool host, uint64_t t) {
     if (host && t >= 92000u) UE_LOGI("[ENTITY] done");
 }
 
+// VOTVCOOP_ENTITY_PROBE=groupc: a varg's coal and a Tio's gift. HOST 60 s: a varg and a Tio 3 m before it and slot 1 sent
+// 1.5 m before it; 66 s the varg's song ends (coal), 80 s it enters water (varg). Slot 1: 70 s 51 hits on the Tio, each
+// its own swing's addDamage. Every peer, each 3 s from 62 s (`[GROUPC]`): the varg's name, the Tio's hits and the gifts.
+bool GroupCMode() {
+    static const bool v = coop::config::ReadEnv("VOTVCOOP_ENTITY_PROBE") == "groupc";
+    return v;
+}
+void GroupCStep(coop::net::Session& session, bool host, uint64_t t) {
+    void* const me = coop::players::Registry::Get().Local();
+    if (!me) return;
+    static ue_wrap::FVector s_base{};
+    static bool s_have = false;
+    static int s_step = 0;
+    auto run0 = [](void* o, const wchar_t* fn) {
+        ue_wrap::ParamFrame f(o ? R::FindDispatchFunctionCached(R::ClassOf(o), fn) : nullptr);
+        return f.valid() && ue_wrap::Call(o, f);
+    };
+    if (host && s_step == 0 && t >= 60000u) {
+        s_step = 1;
+        ue_wrap::FVector at{};
+        E::TryGetActorLocation(me, at);
+        s_base = {at.X + 300.f, at.Y, at.Z};
+        s_have = true;
+        const bool v = SpawnStamped(L"prop_varg_C", ue_wrap::FVector{s_base.X, s_base.Y + 80.f, s_base.Z + 30.f}) != nullptr;
+        const bool l = SpawnStamped(L"prop_shitlog_C", ue_wrap::FVector{s_base.X, s_base.Y - 80.f, s_base.Z + 30.f}) != nullptr;
+        UE_LOGI("[GROUPC] host: laid a varg (ok=%d) and a Tio (ok=%d)", v ? 1 : 0, l ? 1 : 0);
+        coop::teleport_client::OrderToPose(session, 1, ue_wrap::FVector{at.X + 150.f, at.Y, at.Z + 20.f}, ue_wrap::FRotator{});
+    }
+    if (!host && !s_have)
+        if (coop::RemotePlayer* const hp = coop::players::Registry::Get().Puppet(0); hp && hp->valid()) {
+            ue_wrap::FVector at{};
+            if (t >= 62000u && E::TryGetActorLocation(hp->GetActor(), at)) {
+                s_base = {at.X + 300.f, at.Y, at.Z};
+                s_have = true;
+            }
+        }
+    if (!s_have) return;
+    void* const varg = WireNearest(L"prop_varg_C", ue_wrap::FVector{s_base.X, s_base.Y + 80.f, s_base.Z});
+    void* const tio = WireNearest(L"prop_shitlog_C", ue_wrap::FVector{s_base.X, s_base.Y - 80.f, s_base.Z});
+    if (host && s_step == 1 && t >= 66000u) {
+        s_step = 2;
+        UE_LOGI("[GROUPC] host: the varg's song ended (ran=%d)",
+                run0(varg, L"BndEvt__prop_varg_joleMonkeMode_K2Node_ComponentBoundEvent_0_OnAudioFinished__DelegateSignature") ? 1 : 0);
+    }
+    if (host && s_step == 2 && t >= 80000u) {
+        s_step = 3;
+        UE_LOGI("[GROUPC] host: the varg in water (ran=%d)", run0(varg, L"enteredTheWater") ? 1 : 0);
+    }
+    if (!host && coop::players::Registry::Get().LocalPeerId() == 1) {
+        static bool s_did = false;
+        if (!s_did && t >= 70000u && tio) {
+            s_did = true;
+            int ran = 0;
+            for (int i = 0; i < 51; ++i) {
+                ue_wrap::ParamFrame f(R::FindDispatchFunctionCached(R::ClassOf(tio), L"addDamage"));
+                if (f.valid() && f.Set<void*>(L"actor", me) && f.Set<float>(L"damage", 5.f) && ue_wrap::Call(tio, f)) ++ran;
+            }
+            UE_LOGI("[GROUPC] slot 1: %d hits on the Tio", ran);
+        }
+    }
+    static uint64_t s_report = 0;
+    if (t < 62000u || t > 100000u || t < s_report) return;
+    s_report = t + 3000u;
+    static R::InstanceOffset s_name(L"name");
+    const int32_t no = varg ? s_name.Of(varg) : -1;
+    const int32_t ho = tio ? R::FindPropertyOffset(R::ClassOf(tio), L"hits") : -1;
+    UE_LOGI("[GROUPC] %s t=%llu: varg '%ls' | Tio hits %d | gifts %d", host ? "host" : "client",
+            static_cast<unsigned long long>(t / 1000u),
+            no >= 0 ? R::ToString(*reinterpret_cast<R::FName*>(static_cast<char*>(varg) + no)).c_str() : L"-",
+            ho >= 0 ? *reinterpret_cast<int32_t*>(static_cast<char*>(tio) + ho) : -1, GroupACount(L"prop_xmasgift_C", s_base));
+    if (host && t >= 92000u) UE_LOGI("[ENTITY] done");
+}
+
 // VOTVCOOP_ENTITY_PROBE=charge: the two battery chargers. HOST 60 s: a battery charger 2 m before it, powered, slot 1 at
 // 20; a car battery charger 1.5 m to its side, its cord in by its own cordPlugged; an ATV battery beside that at 10.
 // Slot 1, 80 s: its take of the battery charger's slot 1 (lookingAt 0, its press); 95 s: both clips of the car charger on
@@ -8381,6 +8454,10 @@ void Tick(coop::net::Session* session) {
     }
     if (GroupBMode()) {
         GroupBStep(*session, host, t);
+        return;
+    }
+    if (GroupCMode()) {
+        GroupCStep(*session, host, t);
         return;
     }
     if (BoomMode()) {
