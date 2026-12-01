@@ -377,6 +377,13 @@ void* HostSpawnPlacedProp(const coop::net::PropDropIntentPayload& p, const std::
     return actor;
 }
 
+// A cig pack's empty pack, which its last cig leaves: a prop of the `cigop` row.
+bool IsEmptyCigPack(void* actor) {
+    static R::InstanceOffset s_name(L"name");
+    const int32_t off = actor && ue_wrap::prop::IsDescendantOfProp(actor) ? s_name.Of(actor) : -1;
+    return off >= 0 && R::ToString(*reinterpret_cast<const R::FName*>(static_cast<const char*>(actor) + off)) == L"cigop";
+}
+
 // A plunger a thrown plunger's projectile left stuck where it landed: frozen, born of no player verb.
 bool IsStuckPlunger(void* actor) {
     if (!actor || R::ClassNameOf(actor) != L"prop_plunger_C") return false;
@@ -485,10 +492,11 @@ void Tick(coop::net::Session* session) {
         // tore it out. Like a menu prop and unlike a freshBirth it is not born into a hand: it falls
         // where it was torn, so it goes as an ordinary drop intent and its host copy is not put to sleep. A pencil turns a sheet
         // into a drawable paper the same way (prop_pencil_C's left use, the sheet ended for everyone): that birth goes too,
-        // as does a thrown plunger's (its projectile, landed, leaves a frozen prop_plunger_C stuck where it hit).
+        // as does a thrown plunger's (its projectile, landed, leaves a frozen prop_plunger_C stuck where it hit) and a cig
+        // pack's last cig's (the pack ends and leaves its empty pack, the `cigop` row, where it was).
         const bool isSheetLikeBirth =
             ue_wrap::notebook::IsNotebookSheet(e.actor) || ue_wrap::notebook::IsDrawablePaper(e.actor) ||
-            IsStuckPlunger(e.actor);
+            IsStuckPlunger(e.actor) || IsEmptyCigPack(e.actor);
         const bool freshBirth = !parked &&
             (isDiscBirth ||
              (ue_wrap::tape_caddy::EnsureResolved() &&
@@ -603,7 +611,7 @@ void Tick(coop::net::Session* session) {
         UE_LOGI("[PROP-DROP] CLIENT authored %s key='%ls' cls='%ls' name='%ls' loc=(%.1f,%.1f,%.1f) drain |v|=%.1f cm/s throw seq %u%s",
                 freshBirth     ? "FRESH-BIRTH intent"
                 : e.playerSpawn ? "PLAYER-SPAWN intent"
-                : isSheetLikeBirth ? "SHEET-LIKE BIRTH intent (a torn sheet, a drawn paper, a stuck plunger)"
+                : isSheetLikeBirth ? "SHEET-LIKE BIRTH intent (a torn sheet, a drawn paper, a stuck plunger, an empty cig pack)"
                                 : "drop intent",
                 key.c_str(), cls.c_str(),
                 WireToWide(p.propName.len, p.propName.data, sizeof(p.propName.data)).c_str(),

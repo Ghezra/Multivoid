@@ -7488,6 +7488,86 @@ void GroupDStep(coop::net::Session& session, bool host, uint64_t t) {
     if (host && t >= 92000u) UE_LOGI("[ENTITY] done");
 }
 
+// VOTVCOOP_ENTITY_PROBE=groupe: a cig pack's last cig and a copper wire's uses. HOST 60 s: a copper wire 3 m before it,
+// slot 1 sent 1.5 m before it; 66 s the wire's uses to 2. Slot 1: 68 s a cig pack with one cig into its hand, 70 s its
+// right use (the last cig, the pack left empty). Every peer, each 3 s from 62 s (`[GROUPE]`): the empty packs within 30 m
+// of slot 1 and the wire's uses.
+bool GroupEMode() {
+    static const bool v = coop::config::ReadEnv("VOTVCOOP_ENTITY_PROBE") == "groupe";
+    return v;
+}
+void GroupEStep(coop::net::Session& session, bool host, uint64_t t) {
+    void* const me = coop::players::Registry::Get().Local();
+    if (!me) return;
+    static ue_wrap::FVector s_base{};
+    static bool s_have = false;
+    static int s_step = 0;
+    if (host && s_step == 0 && t >= 60000u) {
+        s_step = 1;
+        ue_wrap::FVector at{};
+        E::TryGetActorLocation(me, at);
+        s_base = {at.X + 300.f, at.Y, at.Z};
+        s_have = true;
+        const bool w = SpawnStamped(L"prop_copperwire_C", ue_wrap::FVector{s_base.X, s_base.Y + 80.f, s_base.Z + 30.f}) != nullptr;
+        UE_LOGI("[GROUPE] host: laid a copper wire (ok=%d)", w ? 1 : 0);
+        coop::teleport_client::OrderToPose(session, 1, ue_wrap::FVector{at.X + 150.f, at.Y, at.Z + 20.f}, ue_wrap::FRotator{});
+    }
+    if (!host && !s_have)
+        if (coop::RemotePlayer* const hp = coop::players::Registry::Get().Puppet(0); hp && hp->valid()) {
+            ue_wrap::FVector at{};
+            if (t >= 62000u && E::TryGetActorLocation(hp->GetActor(), at)) {
+                s_base = {at.X + 300.f, at.Y, at.Z};
+                s_have = true;
+            }
+        }
+    if (!s_have) return;
+    void* const wire = WireNearest(L"prop_copperwire_C", ue_wrap::FVector{s_base.X, s_base.Y + 80.f, s_base.Z});
+    const int32_t uo = wire ? R::FindPropertyOffset(R::ClassOf(wire), L"uses") : -1;
+    if (host && s_step == 1 && t >= 66000u && uo >= 0) {
+        s_step = 2;
+        *reinterpret_cast<int32_t*>(static_cast<char*>(wire) + uo) = 2;
+        UE_LOGI("[GROUPE] host: the wire's uses to 2");
+    }
+    const bool one = !host && coop::players::Registry::Get().LocalPeerId() == 1;
+    if (one) {
+        static int s_did = 0;
+        if (s_did == 0 && t >= 68000u) {
+            s_did = 1;
+            const bool ok = coop::dev::drill_hand::TakeIntoHandNow(L"cigp", L"prop_cigpack_C");
+            void* const held = coop::hand_item::LocalHandActor();
+            const int32_t ao = held ? R::FindPropertyOffset(R::ClassOf(held), L"amount") : -1;
+            if (ao >= 0) *reinterpret_cast<int32_t*>(static_cast<char*>(held) + ao) = 1;
+            UE_LOGI("[GROUPE] slot 1: a cig pack with one cig into its hand (ok=%d, amount set=%d)", ok ? 1 : 0, ao >= 0 ? 1 : 0);
+        }
+        if (s_did == 1 && t >= 70000u) {
+            s_did = 2;
+            void* const held = coop::hand_item::LocalHandActor();
+            ue_wrap::ParamFrame f(held ? R::FindDispatchFunctionCached(R::ClassOf(held), L"playerHandUse_RMB") : nullptr);
+            UE_LOGI("[GROUPE] slot 1: its last cig taken (ok=%d)",
+                    f.valid() && f.Set<void*>(L"player", me) && ue_wrap::Call(held, f) ? 1 : 0);
+        }
+    }
+    static uint64_t s_report = 0;
+    if (t < 62000u || t > 100000u || t < s_report) return;
+    s_report = t + 3000u;
+    coop::RemotePlayer* const p1 = coop::players::Registry::Get().Puppet(1);
+    void* const oneBody = one ? me : (p1 && p1->valid() ? p1->GetActor() : nullptr);
+    ue_wrap::FVector ob{};
+    E::TryGetActorLocation(oneBody, ob);
+    int packs = 0;
+    static R::InstanceOffset s_name(L"name");
+    for (void* o : R::FindObjectsByClass(L"prop_C")) {
+        ue_wrap::FVector q{};
+        if (!o || !R::IsLive(o) || R::NameStartsWith(R::NameOf(o), L"Default__") || !E::TryGetActorLocation(o, q)) continue;
+        const int32_t no = s_name.Of(o);
+        if (no < 0 || R::ToString(*reinterpret_cast<R::FName*>(static_cast<char*>(o) + no)) != L"cigop") continue;
+        if ((q.X - ob.X) * (q.X - ob.X) + (q.Y - ob.Y) * (q.Y - ob.Y) <= 3000.f * 3000.f) ++packs;
+    }
+    UE_LOGI("[GROUPE] %s t=%llu: empty packs %d | wire uses %d", host ? "host" : "client",
+            static_cast<unsigned long long>(t / 1000u), packs, uo >= 0 ? *reinterpret_cast<int32_t*>(static_cast<char*>(wire) + uo) : -1);
+    if (host && t >= 92000u) UE_LOGI("[ENTITY] done");
+}
+
 // VOTVCOOP_ENTITY_PROBE=charge: the two battery chargers. HOST 60 s: a battery charger 2 m before it, powered, slot 1 at
 // 20; a car battery charger 1.5 m to its side, its cord in by its own cordPlugged; an ATV battery beside that at 10.
 // Slot 1, 80 s: its take of the battery charger's slot 1 (lookingAt 0, its press); 95 s: both clips of the car charger on
@@ -8537,6 +8617,10 @@ void Tick(coop::net::Session* session) {
     }
     if (GroupDMode()) {
         GroupDStep(*session, host, t);
+        return;
+    }
+    if (GroupEMode()) {
+        GroupEStep(*session, host, t);
         return;
     }
     if (BoomMode()) {
