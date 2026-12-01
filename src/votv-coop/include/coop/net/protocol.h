@@ -34,7 +34,7 @@ inline constexpr uint32_t kMagic = 0x564D5450u;
 // This file is past the 1500-line hard cap and stays there: it is the single-feature exception the
 // rule names. One wire format, whose enum, payload structs and static_asserts are read together;
 // splitting it would put a kind's number in one file and its bytes in another.
-inline constexpr uint16_t kProtocolVersion = 414;
+inline constexpr uint16_t kProtocolVersion = 415;
 
 // The build line. Ghezra/Multivoid's builds are their own line, shown "bg283" where upstream's are "b283": its numbers
 // are minted apart from upstream's, so the same number names two different wires. A line build sets kLineBit, and
@@ -1885,6 +1885,9 @@ enum class ReliableKind : uint16_t {
     // CLIENT->HOST a clump its player's garbage gun fired (coop/props/garbage_gun_sync): its start and speed. The host makes
     // the clump, which crosses as its own birth. Never relayed; not pre-world. GarbageShotPayload.
     GarbageShot = 390,
+    // HOST->ALL an open container's glued props (coop/props/open_container_sync), on a change; to a joiner, every container
+    // that holds one. Never relayed; not pre-world. OpenContainerStatePayload.
+    OpenContainerState = 391,
 
     // CLIENT->HOST: water a client's bucket took on its own -- the game's own fill while the bucket is carried,
     // where the host's rows pin the copy and the client's change would otherwise be overwritten within a tick
@@ -6436,6 +6439,17 @@ struct ExplosionSpawnPayload {
     uint32_t ignoreId;                   // per ignoreKind; 0 when none
 };
 static_assert(sizeof(ExplosionSpawnPayload) == 72, "ExplosionSpawnPayload must be 72 bytes");
+
+// An open container's glued props (OpenContainerState): the container's and each prop's element id, sorted.
+inline constexpr uint16_t kOpenContainerItems = 48;
+struct OpenContainerStatePayload {
+    uint32_t containerEid;
+    uint16_t count;
+    uint16_t _pad;
+    uint32_t items[kOpenContainerItems];
+};
+static_assert(sizeof(OpenContainerStatePayload) == 200, "OpenContainerStatePayload must be 200 bytes");
+static_assert(sizeof(OpenContainerStatePayload) <= 256 - 20 - 8, "OpenContainerStatePayload must fit in one reliable datagram");
 
 // A clump a client's garbage gun fired (GarbageShot): where it started and its speed.
 struct GarbageShotPayload {

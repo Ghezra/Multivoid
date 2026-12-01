@@ -13,6 +13,7 @@
 
 #include "event_dispatch.h"  // co-located private header (src tree, not include/)
 
+#include "coop/props/open_container_sync.h"
 #include "coop/creatures/ambient_creature_sync.h"
 #include "coop/creatures/walker_gaze_host.h"
 #include "coop/creatures/walker_state_client.h"
@@ -1470,6 +1471,15 @@ bool HandlePropDriveEvent(net::Session& session,
             if (!p.eid || !inRange(p.hsv[0], 360.f) || !inRange(p.hsv[1], 1.f) || !inRange(p.hsv[2], 64.f)) break;
             ::coop::kerfur_color_sync::OnState(p);
         }
+        break;
+    }
+    case net::ReliableKind::OpenContainerState: {
+        // HOST->ALL an open container's glued props (coop/props/open_container_sync). Exact length, a count it can hold.
+        if (session.role() != net::Role::Client || msg.payloadLen != sizeof(net::OpenContainerStatePayload)) break;
+        net::OpenContainerStatePayload p{};
+        std::memcpy(&p, msg.payload, sizeof(p));
+        if (!p.containerEid || p.count > net::kOpenContainerItems) break;
+        ::coop::open_container_sync::OnState(p);
         break;
     }
     case net::ReliableKind::PrintAsk:

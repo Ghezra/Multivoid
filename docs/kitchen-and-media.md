@@ -274,3 +274,14 @@ object (a save-loaded copy adopted by its key), and every butter churn's milk, s
 | the GPU mining rig | `coop/props/miner_sync`; `coop/dev/miner_probe` |
 | the fire extinguisher's foam | `coop/props/fireext_sync`; `coop/dev/foam_probe` |
 | the 3D printer and its printed objects | `coop/props/printer_sync`, `coop/props/printer_models`; `coop/dev/kprint_probe` |
+
+## Open containers
+
+A bowl, a plate, a fridge shelf, a basket or a waste basket (`prop_openContainer_C` and its kinds) glues what lies in it
+to itself while it stands upright (its `itemsInside`, each attached and frozen) and lets go of one that wakes. On the host
+the glued props ride the container; a client's copies never glued, so a moved bowl left its contents behind there. The
+host sends each container's glued props by element id on a change, and every container that holds one to a joiner
+(`OpenContainerState`, `coop/props/open_container_sync`); a client attaches each named copy to its container's copy where
+it stands and detaches one the host let go. `[V]` (`coop/dev/entity_probe` `bowls`, three peers): a patty laid in a bowl
+was glued on every peer and rode the bowl when the host moved it and when a client's physgun moved it; the joiner was sent
+the save's fourteen glued containers.

@@ -277,6 +277,7 @@ constexpr ClientAuthorship AuthorshipOf(ReliableKind k) {
     case ReliableKind::CarChargerState:
     case ReliableKind::AgravState:
     case ReliableKind::KerfurColorState:
+    case ReliableKind::OpenContainerState:
     case ReliableKind::PrintCheck:
     case ReliableKind::PrintNotice:
     case ReliableKind::PrintedState:

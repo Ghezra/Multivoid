@@ -8966,6 +8966,91 @@ void Tools2Step(coop::net::Session& session, bool host, uint64_t t) {
     if (host && t >= 112000u) UE_LOGI("[ENTITY] done");
 }
 
+// VOTVCOOP_ENTITY_PROBE=bowls: an open container's glue of what lies in it. HOST 60 s: a large bowl 3 m before it, slot 1
+// sent 1.5 m before it; 64 s a raw patty laid in the bowl; 72 s the bowl moved 1 m aside on the host's copy. Slot 1: 80 s a
+// physgun into its hand, 82 s its pickup set to the bowl, 84 s the bowl moved 1 m along x on its copy, 94 s its pickup cleared.
+// Every peer, each 3 s from 62 s (`[BOWLS]`): the bowl's and the patty's places and whether the patty is attached.
+bool BowlsMode() {
+    static const bool v = coop::config::ReadEnv("VOTVCOOP_ENTITY_PROBE") == "bowls";
+    return v;
+}
+void BowlsStep(coop::net::Session& session, bool host, uint64_t t) {
+    void* const me = coop::players::Registry::Get().Local();
+    if (!me) return;
+    static ue_wrap::FVector s_base{};
+    static bool s_have = false;
+    static int s_step = 0;
+    const auto spot = [&]() { return ue_wrap::FVector{s_base.X + 300.f, s_base.Y, s_base.Z + 10.f}; };
+    if (host && s_step == 0 && t >= 60000u) {
+        s_step = 1;
+        E::TryGetActorLocation(me, s_base);
+        s_have = true;
+        const ue_wrap::FVector at = spot();
+        const int a = SpawnStamped(L"prop_openContainer_bowl_L_C", at) ? 1 : 0;
+        UE_LOGI("[BOWLS] host: laid a bowl (ok=%d)", a);
+        coop::teleport_client::OrderToPose(session, 1, ue_wrap::FVector{s_base.X + 150.f, s_base.Y, s_base.Z + 20.f}, ue_wrap::FRotator{});
+    }
+    if (!host && !s_have)
+        if (coop::RemotePlayer* const hp = coop::players::Registry::Get().Puppet(0); hp && hp->valid())
+            if (E::TryGetActorLocation(hp->GetActor(), s_base))
+                s_have = Tools2NearestOf(L"prop_openContainer_bowl_L_C", spot(), 400.f) != nullptr;
+    if (!s_have) return;
+    static void* s_bowl = nullptr;
+    static void* s_patty = nullptr;
+    if (!s_bowl || !R::IsLive(s_bowl)) s_bowl = Tools2NearestOf(L"prop_openContainer_bowl_L_C", spot(), 600.f);
+    if (!s_patty || !R::IsLive(s_patty)) s_patty = Tools2NearestOf(L"prop_cookingFood_rawPatty_C", spot(), 600.f);
+    if (host && s_step == 1 && t >= 64000u) {
+        s_step = 2;
+        ue_wrap::FVector at{};
+        const bool ok = s_bowl && E::TryGetActorLocation(s_bowl, at) &&
+                        SpawnStamped(L"prop_cookingFood_rawPatty_C", ue_wrap::FVector{at.X, at.Y, at.Z + 8.f});
+        UE_LOGI("[BOWLS] host: laid a patty in the bowl (ok=%d)", ok ? 1 : 0);
+    }
+    if (host && s_step == 2 && t >= 72000u) {
+        s_step = 3;
+        ue_wrap::FVector at{};
+        const bool ok = s_bowl && E::TryGetActorLocation(s_bowl, at) && E::SetActorLocation(s_bowl, ue_wrap::FVector{at.X, at.Y + 100.f, at.Z + 5.f});
+        UE_LOGI("[BOWLS] host: the bowl moved 1 m aside (ok=%d)", ok ? 1 : 0);
+    }
+    if (!host && coop::players::Registry::Get().LocalPeerId() == 1) {
+        static int s_did = 0;
+        void* const gun = coop::hand_item::LocalHandActor();
+        const int32_t po = gun ? R::FindPropertyOffset(R::ClassOf(gun), L"objectPickup") : -1;
+        if (s_did == 0 && t >= 80000u) {
+            s_did = 1;
+            UE_LOGI("[BOWLS] slot 1: a physgun into its hand (ok=%d)",
+                    coop::dev::drill_hand::TakeIntoHandNow(L"physgun", L"prop_physgun_C") ? 1 : 0);
+        }
+        if (s_did == 1 && t >= 82000u) {
+            s_did = 2;
+            if (po >= 0) *reinterpret_cast<void**>(static_cast<char*>(gun) + po) = s_bowl;
+            UE_LOGI("[BOWLS] slot 1: its pickup set to the bowl (ok=%d)", po >= 0 && s_bowl ? 1 : 0);
+        }
+        if (s_did == 2 && t >= 84000u) {
+            s_did = 3;
+            ue_wrap::FVector at{};
+            const bool ok = s_bowl && E::TryGetActorLocation(s_bowl, at) && E::SetActorLocation(s_bowl, ue_wrap::FVector{at.X + 100.f, at.Y, at.Z + 2.f});
+            UE_LOGI("[BOWLS] slot 1: the bowl moved 1 m on along x on its copy (ok=%d)", ok ? 1 : 0);
+        }
+        if (s_did == 3 && t >= 94000u) {
+            s_did = 4;
+            if (po >= 0) *reinterpret_cast<void**>(static_cast<char*>(gun) + po) = nullptr;
+            UE_LOGI("[BOWLS] slot 1: its pickup cleared");
+        }
+    }
+    static uint64_t s_report = 0;
+    if (t < 62000u || t > 110000u || t < s_report) return;
+    s_report = t + 3000u;
+    ue_wrap::FVector a{}, b{};
+    E::TryGetActorLocation(s_bowl, a);
+    E::TryGetActorLocation(s_patty, b);
+    void* parent = nullptr;
+    const bool glued = s_patty && R::IsLive(s_patty) && E::GetAttachParentActor(s_patty, parent) && parent != nullptr;
+    UE_LOGI("[BOWLS] %s t=%llu: bowl (%.0f, %.0f, %.0f) | patty (%.0f, %.0f, %.0f) glued %d", host ? "host" : "client",
+            static_cast<unsigned long long>(t / 1000u), a.X, a.Y, a.Z, b.X, b.Y, b.Z, glued ? 1 : 0);
+    if (host && t >= 106000u) UE_LOGI("[ENTITY] done");
+}
+
 // VOTVCOOP_ENTITY_PROBE=charge: the two battery chargers. HOST 60 s: a battery charger 2 m before it, powered, slot 1 at
 // 20; a car battery charger 1.5 m to its side, its cord in by its own cordPlugged; an ATV battery beside that at 10.
 // Slot 1, 80 s: its take of the battery charger's slot 1 (lookingAt 0, its press); 95 s: both clips of the car charger on
@@ -10087,6 +10172,10 @@ void Tick(coop::net::Session* session) {
     }
     if (Tools2Mode()) {
         Tools2Step(*session, host, t);
+        return;
+    }
+    if (BowlsMode()) {
+        BowlsStep(*session, host, t);
         return;
     }
     if (BoomMode()) {
