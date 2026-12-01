@@ -18,6 +18,7 @@
 #include "coop/interactables/interactable_sync.h"
 #include "coop/dev/director/director.h"
 #include "coop/dev/drill_hand.h"
+#include "ue_wrap/actors/miner.h"
 #include "ue_wrap/devices/power_control.h"
 #include "coop/dev/event_trigger.h"
 #include "coop/player/hand_item.h"
@@ -6742,6 +6743,78 @@ void PooStep(coop::net::Session& session, bool host, uint64_t t) {
     if (host && t >= 100000u) UE_LOGI("[ENTITY] done");
 }
 
+// VOTVCOOP_ENTITY_PROBE=usedon: a client's held item used on a world prop that turns it into another. HOST 60 s: a baking tray,
+// a bread mold and a meatball 3 m before it, 80 cm apart across its view, and slot 1 sent 1.5 m before them. Slot 1, its item
+// into its hand and its use on each target through the target's own playerUsedOn: 66 s and 68 s cookie dough on the tray,
+// 74 s and 76 s a dough ball on the mold, 82 s and 84 s fries on the meatball. Every peer, each 3 s from 62 s (`[USEDON]`):
+// at each place, the target and what it turns into.
+bool UsedOnMode() {
+    static const bool v = coop::config::ReadEnv("VOTVCOOP_ENTITY_PROBE") == "usedon";
+    return v;
+}
+void UsedOnStep(coop::net::Session& session, bool host, uint64_t t) {
+    void* const me = coop::players::Registry::Get().Local();
+    if (!me) return;
+    static ue_wrap::FVector s_base{};
+    static bool s_have = false;
+    static int s_step = 0;
+    auto spot = [&](int k) { return ue_wrap::FVector{s_base.X, s_base.Y + 80.f * static_cast<float>(k - 1), s_base.Z + 30.f}; };
+    const wchar_t* const kTarget[3] = {L"prop_bakingtray_C", L"prop_breadmold_C", L"prop_meatball_C"};
+    if (host && s_step == 0 && t >= 60000u) {
+        s_step = 1;
+        ue_wrap::FVector at{};
+        E::TryGetActorLocation(me, at);
+        s_base = {at.X + 300.f, at.Y, at.Z};
+        s_have = true;
+        int ok = 0;
+        for (int k = 0; k < 3; ++k) ok = ok * 10 + (SpawnStamped(kTarget[k], spot(k)) ? 1 : 0);
+        UE_LOGI("[USEDON] host: laid the tray, the mold and the meatball (ok=%03d)", ok);
+        coop::teleport_client::OrderToPose(session, 1, ue_wrap::FVector{at.X + 150.f, at.Y, at.Z + 20.f}, ue_wrap::FRotator{});
+    }
+    if (!host && !s_have)
+        if (coop::RemotePlayer* const hp = coop::players::Registry::Get().Puppet(0); hp && hp->valid()) {
+            ue_wrap::FVector at{};
+            if (E::TryGetActorLocation(hp->GetActor(), at)) {
+                s_base = {at.X + 300.f, at.Y, at.Z};
+                s_have = WireNearest(kTarget[2], spot(2)) != nullptr;
+            }
+        }
+    if (!s_have) return;
+    if (!host && coop::players::Registry::Get().LocalPeerId() == 1) {
+        static const uint64_t kAt[] = {66000u, 68000u, 74000u, 76000u, 82000u, 84000u};
+        static size_t s_next = 0;
+        while (s_next < std::size(kAt) && t >= kAt[s_next]) {
+            const size_t k = s_next++;
+            const int target = static_cast<int>(k / 2);
+            bool ok = false;
+            if (k % 2 == 0) {
+                static const wchar_t* const kItem[3][2] = {{L"cookiedough", L"prop_cookingFood_cookiedough_C"},
+                                                          {L"doughball", L"prop_doughball_C"},
+                                                          {L"french_sl", L"prop_food_C"}};
+                ok = coop::dev::drill_hand::TakeIntoHandNow(kItem[target][0], kItem[target][1]);
+                UE_LOGI("[USEDON] slot 1: %ls into the hand (ok=%d)", kItem[target][0], ok ? 1 : 0);
+                continue;
+            }
+            void* const o = WireNearest(kTarget[target], spot(target));
+            std::wstring name;
+            void* held = nullptr;
+            ue_wrap::FVector at{};
+            if (o && E::TryGetActorLocation(o, at) && ue_wrap::miner::ReadHold(me, name, held) && held)
+                ok = ue_wrap::prop_use::CallPlayerUsedOn(o, me, nullptr, at, nullptr, held,
+                                                         ue_wrap::fname_utils::StringToFName(name));
+            UE_LOGI("[USEDON] slot 1: its %ls used on the %ls (ok=%d)", name.c_str(), kTarget[target], ok ? 1 : 0);
+        }
+    }
+    static uint64_t s_report = 0;
+    if (t < 62000u || t > 120000u || t < s_report) return;
+    s_report = t + 3000u;
+    UE_LOGI("[USEDON] %s t=%llu: trays %d cookie trays %d | molds %d filled molds %d | meatballs %d foods %d",
+            host ? "host" : "client", static_cast<unsigned long long>(t / 1000u), ToolsNear(L"prop_bakingtray_C", spot(0)),
+            ToolsNear(L"cookietray", spot(0)), ToolsNear(L"prop_breadmold_C", spot(1)), ToolsNear(L"cfood_breadmold", spot(1)),
+            ToolsNear(L"prop_meatball_C", spot(2)), ToolsNear(L"prop_food_C", spot(2)));
+    if (host && t >= 110000u) UE_LOGI("[ENTITY] done");
+}
+
 // VOTVCOOP_ENTITY_PROBE=charge: the two battery chargers. HOST 60 s: a battery charger 2 m before it, powered, slot 1 at
 // 20; a car battery charger 1.5 m to its side, its cord in by its own cordPlugged; an ATV battery beside that at 10.
 // Slot 1, 80 s: its take of the battery charger's slot 1 (lookingAt 0, its press); 95 s: both clips of the car charger on
@@ -7759,6 +7832,10 @@ void Tick(coop::net::Session* session) {
     }
     if (PooMode()) {
         PooStep(*session, host, t);
+        return;
+    }
+    if (UsedOnMode()) {
+        UsedOnStep(*session, host, t);
         return;
     }
     if (BoomMode()) {

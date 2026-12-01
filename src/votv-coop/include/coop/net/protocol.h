@@ -34,7 +34,7 @@ inline constexpr uint32_t kMagic = 0x564D5450u;
 // This file is past the 1500-line hard cap and stays there: it is the single-feature exception the
 // rule names. One wire format, whose enum, payload structs and static_asserts are read together;
 // splitting it would put a kind's number in one file and its bytes in another.
-inline constexpr uint16_t kProtocolVersion = 391;
+inline constexpr uint16_t kProtocolVersion = 392;
 
 // The build line. Ghezra/Multivoid's builds are their own line, shown "bg283" where upstream's are "b283": its numbers
 // are minted apart from upstream's, so the same number names two different wires. A line build sets kLineBit, and
@@ -4446,10 +4446,11 @@ static_assert(sizeof(BucketStatePayload) <= 256 - 20 - 8,
 // BucketJar (a held clean jar filled from a brewed bucket) nothing; BucketDip (a held sponge dipped in a water bucket) one byte,
 // 1 when the client's copy has soap in it; BucketMix (a held cement bag onto a water bucket) the units the mix takes, an int32
 // 1..20; BucketTrowel (a held trowel into a concrete bucket) nothing; BagTransfer (a held cement bag against a world bag) one
-// byte, 0 a unit from the held bag to the world bag, 1 a unit from the world bag to the held bag.
+// byte, 0 a unit from the held bag to the world bag, 1 a unit from the world bag to the held bag. UsedOn (a held item used on a
+// world prop that turns it into another, coop/props/prop_act_usedon) names the prop and carries its kind, one byte 1..3.
 inline constexpr uint8_t kPropActVerbBytes = 28;
 enum class PropActFamily : uint8_t { Pocket = 1, Use = 2, Hold = 3, OmegaPutOn = 4, OmegaTakeOff = 5, BucketSoap = 6, BucketJar = 7,
-                                     BucketDip = 8, BucketMix = 9, BucketTrowel = 10, BagTransfer = 11 };
+                                     BucketDip = 8, BucketMix = 9, BucketTrowel = 10, BagTransfer = 11, UsedOn = 12 };
 enum class PropActReason : uint8_t { Granted = 0, Gone = 1, WrongFamily = 2, Held = 3, Reach = 4, QueueFull = 5 };
 inline constexpr uint8_t kPropActReasons = 6;   // Granted..QueueFull: the per-reason counter width
 
