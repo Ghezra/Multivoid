@@ -9051,6 +9051,94 @@ void BowlsStep(coop::net::Session& session, bool host, uint64_t t) {
     if (host && t >= 106000u) UE_LOGI("[ENTITY] done");
 }
 
+// VOTVCOOP_ENTITY_PROBE=misc: a yogurt's open, a librarian's light, the car keys' alarm and a gas bottle's spill. HOST 60 s:
+// a yogurt, a librarian and a gas bottle 3 m before it, 1 m apart, slot 1 sent 1.5 m before them; 80 s its gas bottle's
+// break (its `broken`); 92 s its car's alarm. Slot 1: 66 s its open of the yogurt (action 4); 70 s its light of the
+// librarian (attemptIgnite); 86 s its car's alarm. Every peer, each 3 s from 62 s (`[MISC]`): the yogurt's open, cap and
+// uses, the librarian's light and seconds.
+bool MiscMode() {
+    static const bool v = coop::config::ReadEnv("VOTVCOOP_ENTITY_PROBE") == "misc";
+    return v;
+}
+void MiscStep(coop::net::Session& session, bool host, uint64_t t) {
+    void* const me = coop::players::Registry::Get().Local();
+    if (!me) return;
+    static ue_wrap::FVector s_base{};
+    static bool s_have = false;
+    static int s_step = 0;
+    const auto spot = [&](int k) { return ue_wrap::FVector{s_base.X + 300.f, s_base.Y + 100.f * static_cast<float>(k), s_base.Z + 30.f}; };
+    const auto run0 = [](void* a, const wchar_t* fn) {
+        ue_wrap::ParamFrame f(a ? R::FindDispatchFunctionCached(R::ClassOf(a), fn) : nullptr);
+        return f.valid() && ue_wrap::Call(a, f);
+    };
+    if (host && s_step == 0 && t >= 60000u) {
+        s_step = 1;
+        E::TryGetActorLocation(me, s_base);
+        s_have = true;
+        const int a = SpawnStamped(L"prop_arirGamerYogur_C", spot(0)) ? 1 : 0;
+        const int b = SpawnStamped(L"prop_librarian_C", spot(1)) ? 1 : 0;
+        const int c = SpawnStamped(L"prop_gasBottle_C", spot(2)) ? 1 : 0;
+        UE_LOGI("[MISC] host: laid a yogurt (ok=%d), a librarian (ok=%d) and a gas bottle (ok=%d)", a, b, c);
+        coop::teleport_client::OrderToPose(session, 1, ue_wrap::FVector{s_base.X + 150.f, s_base.Y, s_base.Z + 20.f}, ue_wrap::FRotator{});
+    }
+    if (!host && !s_have)
+        if (coop::RemotePlayer* const hp = coop::players::Registry::Get().Puppet(0); hp && hp->valid())
+            if (E::TryGetActorLocation(hp->GetActor(), s_base)) s_have = WireNearest(L"prop_librarian_C", spot(1)) != nullptr;
+    if (!s_have) return;
+    void* const yog = WireNearest(L"prop_arirGamerYogur_C", spot(0));
+    void* const lib = WireNearest(L"prop_librarian_C", spot(1));
+    if (host && s_step == 1 && t >= 80000u) {
+        s_step = 2;
+        void* const gas = WireNearest(L"prop_gasBottle_C", spot(2));
+        UE_LOGI("[MISC] host: its gas bottle's break (ran=%d)", run0(gas, L"broken") ? 1 : 0);
+    }
+    if (!host && coop::players::Registry::Get().LocalPeerId() == 1) {
+        static int s_did = 0;
+        if (s_did == 0 && t >= 66000u) {
+            s_did = 1;
+            UE_LOGI("[MISC] slot 1: its open of the yogurt (ran=%d)",
+                    yog && ue_wrap::prop_use::CallActionOptionIndex(yog, me, nullptr, {}, 4, nullptr) ? 1 : 0);
+        }
+        if (s_did == 1 && t >= 70000u) {
+            s_did = 2;
+            UE_LOGI("[MISC] slot 1: its light of the librarian (ran=%d)", run0(lib, L"attemptIgnite") ? 1 : 0);
+        }
+        if (s_did == 2 && t >= 86000u) {
+            s_did = 3;
+            void* car = nullptr;
+            for (void* g : R::FindObjectsByClass(L"mainGamemode_C")) {
+                const int32_t off = g && R::IsLive(g) ? R::FindPropertyOffset(R::ClassOf(g), L"car") : -1;
+                if (off >= 0 && !R::NameStartsWith(R::NameOf(g), L"Default__")) car = *reinterpret_cast<void**>(static_cast<char*>(g) + off);
+            }
+            UE_LOGI("[MISC] slot 1: its car's alarm (ran=%d)", car && run0(car, L"alarm") ? 1 : 0);
+        }
+    }
+    if (host && s_step == 2 && t >= 92000u) {
+        s_step = 3;
+        void* car = nullptr;
+        for (void* g : R::FindObjectsByClass(L"mainGamemode_C")) {
+            const int32_t off = g && R::IsLive(g) ? R::FindPropertyOffset(R::ClassOf(g), L"car") : -1;
+            if (off >= 0 && !R::NameStartsWith(R::NameOf(g), L"Default__")) car = *reinterpret_cast<void**>(static_cast<char*>(g) + off);
+        }
+        UE_LOGI("[MISC] host: its car's alarm (ran=%d)", car && run0(car, L"alarm") ? 1 : 0);
+    }
+    static uint64_t s_report = 0;
+    if (t < 62000u || t > 100000u || t < s_report) return;
+    s_report = t + 3000u;
+    const auto i32 = [](void* a, const wchar_t* f) {
+        const int32_t off = a ? R::FindPropertyOffset(R::ClassOf(a), f) : -1;
+        return off >= 0 ? *reinterpret_cast<const int32_t*>(static_cast<const char*>(a) + off) : -1;
+    };
+    const auto b8 = [](void* a, const wchar_t* f) {
+        const int32_t off = a ? R::FindPropertyOffset(R::ClassOf(a), f) : -1;
+        return off >= 0 ? static_cast<int>(*(static_cast<const uint8_t*>(a) + off)) : -1;
+    };
+    UE_LOGI("[MISC] %s t=%llu: yogurt open %d cap %d uses %d | librarian lig %d secs %d", host ? "host" : "client",
+            static_cast<unsigned long long>(t / 1000u), b8(yog, L"open"), b8(yog, L"cap"), i32(yog, L"uses"), b8(lib, L"lig"),
+            i32(lib, L"secs"));
+    if (host && t >= 96000u) UE_LOGI("[ENTITY] done");
+}
+
 // VOTVCOOP_ENTITY_PROBE=charge: the two battery chargers. HOST 60 s: a battery charger 2 m before it, powered, slot 1 at
 // 20; a car battery charger 1.5 m to its side, its cord in by its own cordPlugged; an ATV battery beside that at 10.
 // Slot 1, 80 s: its take of the battery charger's slot 1 (lookingAt 0, its press); 95 s: both clips of the car charger on
@@ -10176,6 +10264,10 @@ void Tick(coop::net::Session* session) {
     }
     if (BowlsMode()) {
         BowlsStep(*session, host, t);
+        return;
+    }
+    if (MiscMode()) {
+        MiscStep(*session, host, t);
         return;
     }
     if (BoomMode()) {
