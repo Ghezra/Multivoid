@@ -6457,8 +6457,11 @@ void ToolsStep(coop::net::Session& session, bool host, uint64_t t) {
     // view turned this tick has not traced yet.
     auto target = [&](void* o) {
         ue_wrap::FVector at{};
-        void* const root = o ? ue_wrap::engine::RootComponentOf(o) : nullptr;
-        return root && E::TryGetActorLocation(o, at) && ue_wrap::hit_result::WriteField(me, L"hitresult", o, root, at);
+        // The prop's simulating mesh, as the trace would hit it (the spatula's flip sets that component's velocity).
+        const int32_t mo = o ? R::FindPropertyOffset(R::ClassOf(o), L"StaticMesh") : -1;
+        void* const mesh = mo >= 0 ? *reinterpret_cast<void**>(static_cast<char*>(o) + mo) : nullptr;
+        void* const comp = mesh ? mesh : (o ? ue_wrap::engine::RootComponentOf(o) : nullptr);
+        return comp && E::TryGetActorLocation(o, at) && ue_wrap::hit_result::WriteField(me, L"hitresult", o, comp, at);
     };
     auto handCall = [&](const wchar_t* fn) {
         void* const item = coop::hand_item::LocalHandActor();

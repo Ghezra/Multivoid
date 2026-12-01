@@ -364,7 +364,12 @@ State WantAfter(const Leg& l, const State& from) {
 bool TakeHand(Hand h) {
     switch (h) {
     case Hand::None:   return coop::dev::drill_hand::TakeIntoHandNow(L"None", nullptr);
-    case Hand::Wrench: return coop::dev::drill_hand::TakeIntoHandNow(L"tool_w", kWrenchClass);
+    case Hand::Wrench: {
+        // VOTVCOOP_ATV_PART_TOOL=powertool: the impact driver, which the host judges as a wrench, takes the wrench's legs.
+        static const bool power = coop::config::ReadEnv("VOTVCOOP_ATV_PART_TOOL") == "powertool";
+        return power ? coop::dev::drill_hand::TakeIntoHandNow(L"powertool", kPowerToolClass)
+                     : coop::dev::drill_hand::TakeIntoHandNow(L"tool_w", kWrenchClass);
+    }
     case Hand::Wheel:  return coop::dev::drill_hand::TakeIntoHandNow(kPartItem, kPartClass);
     default:           return true;
     }

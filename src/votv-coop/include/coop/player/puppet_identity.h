@@ -37,6 +37,9 @@ void OnDisconnect();
 // then, and not recounted after.
 int WatchesLive();
 
+// How many name watches the module's table declares: what WatchesLive reaches when every one resolved.
+int WatchCount();
+
 // A row's name and how many times it refused a puppet since the process started. The drills' read.
 struct RowCounter {
     const char* row;

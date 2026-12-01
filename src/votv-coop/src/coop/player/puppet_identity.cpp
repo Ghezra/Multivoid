@@ -413,6 +413,8 @@ void Tick() {
         scan::ArmWindow(scan::kWispPWindow, false);
 }
 
+int WatchCount() { return kWatchCount; }
+
 int WatchesLive() { return g_live; }
 
 const RowCounter* Counters(int& n) {
