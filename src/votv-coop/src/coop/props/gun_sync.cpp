@@ -57,13 +57,16 @@ UE_FACT_FN(kRowBoltFire, "gun_sync", L"prop_funGun_crossbow_C", L"fireBulletPrim
 // The kavotia and Igetis guns' own fire bodies: each fires a shot actor, which a client asks of the host.
 UE_FACT_FN(kRowKavotiaFire, "gun_sync", L"prop_funGun_kavotia_C", L"fireBulletPrimary", Declared);
 UE_FACT_FN(kRowIgetisFire, "gun_sync", L"prop_funGun_igetis_C", L"fireBulletPrimary", Declared);
+// The doohickey gun's fire: a laser actor that shoots its beam and damage in its own begin play, so a client's is refused
+// before it is made and asked of the host from the player's eyes.
+UE_FACT_FN(kRowDoohickeyFire, "gun_sync", L"prop_funGun_doohickey_C", L"fireBulletPrimary", Declared);
 UE_FACT_FN(kRowBoltBegin, "gun_sync", L"crossbowBolt_C", L"ReceiveBeginPlay", Declared);
 constexpr int kTagBoltFire = 0x47554E32, kTagBoltBegin = 0x47554E33;   // 'GUN2', 'GUN3'
 UE_FACT_FN(kRowPlungerThrow, "gun_sync", L"prop_plunger_C", L"playerHandUse_RMB", Declared);
 UE_FACT_FN(kRowPlungerBegin, "gun_sync", L"plungerProjectile_C", L"ReceiveBeginPlay", Declared);
 UE_FACT_FN(kRowPlungerTick, "gun_sync", L"plungerProjectile_C", L"ReceiveTick", Declared);
 constexpr int kTagPlungerThrow = 0x47554E34, kTagPlungerBegin = 0x47554E35, kTagPlungerTick = 0x47554E36;   // 'GUN4'..'GUN6'
-constexpr int kTagShotGunFire = 0x47554E37;   // 'GUN7'
+constexpr int kTagShotGunFire = 0x47554E37, kTagDoohickeyFire = 0x47554E38;   // 'GUN7', 'GUN8'
 constexpr uint8_t kKindBolt = 0, kKindZeus = 1, kKindPlunger = 2;
 constexpr uint64_t kPlungerGapMs = 250;      // a client's plungers past four a second are not passed on
 constexpr uint64_t kPlungerLifeMs = 4000;    // a copy that never lands ends here
@@ -408,7 +411,8 @@ void TickPlungerFlights() {
 // A kavotia's or Igetis gun's fire body running on this machine for its own player, the shot classes it fires and the
 // shots there before it.
 int g_inShotGunFire = 0;
-constexpr const wchar_t* kShotClasses[] = {L"kavotiaShot_C", L"tentacleBallShot_C"};
+constexpr const wchar_t* kShotClasses[] = {L"kavotiaShot_C", L"tentacleBallShot_C", L"doohickeyLazer_C"};
+constexpr uint8_t kShotDoohickey = 2;
 uint64_t g_shotAskAt[N::kMaxPeers] = {};
 uint32_t g_shotsAsked = 0, g_shotsFired = 0;
 std::vector<void*> g_shotsBefore;
@@ -418,6 +422,32 @@ void ListShots(std::vector<void*>& out) {
         for (void* o : R::FindObjectsByClass(cls))
             if (o && R::IsLive(o) && !R::NameStartsWith(R::NameOf(o), L"Default__")) out.push_back(o);
 }
+// CLIENT: its own doohickey's fire is refused and its laser asked of the host, from where its player's eyes look.
+sg::Verdict OnDoohickeyFirePre(const sg::Call& c) {
+    if (c.tag != kTagDoohickeyFire || !IsClient() || !g_session->connected() || c.object != coop::hand_item::LocalHandActor())
+        return sg::Verdict::Run;
+    void* const me = coop::players::Registry::Get().Local();
+    // The gun's own start: its character's eyes viewpoint.
+    static void* s_eyesFn = nullptr;
+    if (!s_eyesFn)
+        if (void* const cls = R::FindClass(L"Actor")) s_eyesFn = R::FindFunction(cls, L"GetActorEyesViewPoint");
+    ue_wrap::ParamFrame f(s_eyesFn);
+    if (!me || !f.valid() || !ue_wrap::Call(me, f)) return sg::Verdict::Run;
+    const ue_wrap::FVector eye = f.Get<ue_wrap::FVector>(L"OutLocation");
+    const ue_wrap::FRotator aim = f.Get<ue_wrap::FRotator>(L"OutRotation");
+    N::GunShotAskPayload p{};
+    p.shot = kShotDoohickey;
+    p.locX = eye.X;
+    p.locY = eye.Y;
+    p.locZ = eye.Z;
+    p.pitch = aim.Pitch;
+    p.yaw = aim.Yaw;
+    p.roll = 0.f;
+    if (g_session->SendReliable(N::ReliableKind::GunShotAsk, &p, sizeof(p)) && ++g_shotsAsked <= 6)
+        UE_LOGI("gun_sync: CLIENT its doohickey's laser at (%.0f, %.0f, %.0f) -- asked of the host", p.locX, p.locY, p.locZ);
+    return sg::Verdict::Cancel;
+}
+
 sg::Verdict OnShotGunFirePre(const sg::Call& c) {
     if (c.tag == kTagShotGunFire && IsClient() && c.object == coop::hand_item::LocalHandActor()) {
         ++g_inShotGunFire;
@@ -492,7 +522,8 @@ void Install(N::Session* session) {
         !sg::WatchName(kRowPlungerBegin, kTagPlungerBegin, &OnPlungerBeginPre, nullptr) ||
         !sg::WatchName(kRowPlungerTick, kTagPlungerTick, &OnPlungerTickPre, nullptr) ||
         !sg::WatchName(kRowKavotiaFire, kTagShotGunFire, &OnShotGunFirePre, &OnShotGunFirePost) ||
-        !sg::WatchName(kRowIgetisFire, kTagShotGunFire, &OnShotGunFirePre, &OnShotGunFirePost))
+        !sg::WatchName(kRowIgetisFire, kTagShotGunFire, &OnShotGunFirePre, &OnShotGunFirePost) ||
+        !sg::WatchName(kRowDoohickeyFire, kTagDoohickeyFire, &OnDoohickeyFirePre, nullptr))
         UE_LOGE("gun_sync: a watch on the fun gun's shot, the crossbow's bolt or the plunger's throw was refused");
 }
 

@@ -9323,8 +9323,8 @@ void RemoteStep(coop::net::Session& session, bool host, uint64_t t) {
 }
 
 // VOTVCOOP_ENTITY_PROBE=shotguns: a kavotia gun's and an Igetis gun's shot. HOST 60 s: slot 1 sent 1.5 m before it. Slot 1:
-// 66 s a kavotia gun into its hand, 68 s its fire; 74 s an Igetis gun into its hand, 76 s its fire. Every peer, each 1 s
-// from 62 s (`[SHOTGUNS]`): the kavotia and tentacle-ball shots it holds.
+// 66 s a kavotia gun into its hand, 68 s its fire; 74 s an Igetis gun into its hand, 76 s its fire; 80 s a doohickey gun,
+// 82 s its fire. Every peer, each 1 s from 62 s (`[SHOTGUNS]`): the kavotia and tentacle-ball shots it holds.
 bool ShotgunsMode() {
     static const bool v = coop::config::ReadEnv("VOTVCOOP_ENTITY_PROBE") == "shotguns";
     return v;
@@ -9352,14 +9352,16 @@ void ShotgunsStep(coop::net::Session& session, bool host, uint64_t t) {
             ue_wrap::ParamFrame f(fn);
             return fn && f.valid() && ue_wrap::Call(gun, f);
         };
-        static const uint64_t kAt[] = {66000u, 68000u, 74000u, 76000u};
+        static const uint64_t kAt[] = {66000u, 68000u, 74000u, 76000u, 80000u, 82000u};
         if (s_did == 0 && t >= 65000u)   // a story save keeps fun guns locked, and the hand drops a locked one
             for (void* g : R::FindObjectsByClass(L"mainGamemode_C")) {
                 const int32_t off = g && R::IsLive(g) ? R::FindPropertyOffset(R::ClassOf(g), L"unlockFunGunsInStory") : -1;
                 if (off >= 0 && !R::NameStartsWith(R::NameOf(g), L"Default__")) *reinterpret_cast<bool*>(static_cast<char*>(g) + off) = true;
             }
-        if (s_did < 4 && t >= kAt[s_did]) {
+        if (s_did < 6 && t >= kAt[s_did]) {
             const int k = s_did++;
+            if (k == 4) UE_LOGI("[SHOTGUNS] slot 1: a doohickey gun into its hand (ok=%d)", take(L"prop_funGun_doohickey_C") ? 1 : 0);
+            if (k == 5) UE_LOGI("[SHOTGUNS] slot 1: its fire (ran=%d)", fire() ? 1 : 0);
             if (k == 0) UE_LOGI("[SHOTGUNS] slot 1: a kavotia gun into its hand (ok=%d)", take(L"prop_funGun_kavotia_C") ? 1 : 0);
             if (k == 2) UE_LOGI("[SHOTGUNS] slot 1: an Igetis gun into its hand (ok=%d)", take(L"prop_funGun_igetis_C") ? 1 : 0);
             if (k == 1 || k == 3) UE_LOGI("[SHOTGUNS] slot 1: its fire (ran=%d)", fire() ? 1 : 0);

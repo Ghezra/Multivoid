@@ -339,4 +339,7 @@ switch lane's 6 m, on every peer.
 A kavotia gun's and an Igetis gun's shot (`kavotiaShot_C`, `tentacleBallShot_C`) is a world actor the host mirrors; a
 client's own was its alone. The shot a client's own fire makes is removed when the fire returns and asked of the host
 (`GunShotAsk`, `coop/props/gun_sync`), which fires it within 6 m of the shooter for every peer. `[V]` (`shotguns`, three
-peers): both of slot 1's shots were fired by the host and mirrored on both clients.
+peers): both of slot 1's shots were fired by the host and mirrored on both clients. A doohickey gun's laser
+(`doohickeyLazer_C`) shoots its beam and damage in its own begin play, so a client's fire is refused before the laser is
+made and asked of the host from the player's eyes; the host's laser is a world actor every peer mirrors, the shooter's
+own copy included. `[V]` (`shotguns`): the laser began at slot 1's eyes on the host and both clients.
