@@ -34,7 +34,7 @@ inline constexpr uint32_t kMagic = 0x564D5450u;
 // This file is past the 1500-line hard cap and stays there: it is the single-feature exception the
 // rule names. One wire format, whose enum, payload structs and static_asserts are read together;
 // splitting it would put a kind's number in one file and its bytes in another.
-inline constexpr uint16_t kProtocolVersion = 393;
+inline constexpr uint16_t kProtocolVersion = 394;
 
 // The build line. Ghezra/Multivoid's builds are their own line, shown "bg283" where upstream's are "b283": its numbers
 // are minted apart from upstream's, so the same number names two different wires. A line build sets kLineBit, and
@@ -3105,7 +3105,8 @@ static_assert(sizeof(VendingStatePayload) == 140, "VendingStatePayload must be 1
 
 // A chest's or hive's ask (PropVerbAsk): its element id and the op (1 open, 2 take the gold, 3 bees put in, 4 honey
 // taken, and the rest of coop/props/prop_verb_sync's). Op 21, a tripod's turn, carries its angles in `_pad`, little-endian:
-// x + 45 in 7 bits, y + 90 in 8, z in 9; every other op leaves `_pad` zero.
+// x + 45 in 7 bits, y + 90 in 8, z in 9. Op 22, an eaten food's leftover, carries its kind in `_pad[0]` (1 a banana, 2 a
+// food box) and `eid` 0 for a food eaten from the hand; every other op leaves `_pad` zero.
 struct PropVerbAskPayload {
     uint32_t eid;
     uint8_t op;

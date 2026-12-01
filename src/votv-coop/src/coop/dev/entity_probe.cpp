@@ -6993,6 +6993,91 @@ void HostActStep(coop::net::Session& session, bool host, uint64_t t) {
     if (host && t >= 110000u) UE_LOGI("[ENTITY] done");
 }
 
+// VOTVCOOP_ENTITY_PROBE=leftover: a client's eaten banana and food box leave their leftovers on the host. HOST 60 s: a banana
+// and a food box 3 m before it, 80 cm apart, and slot 1 sent 1.5 m before them. Slot 1, each food's own eaten (the last
+// bite's call): 70 s the banana, 74 s the food box; 80 s a banana into its hand, 82 s that banana's eaten. Every peer, each
+// 3 s from 62 s (`[LEFTOVER]`): the bananas and husks by the first place, the food boxes and empty boxes by the second, and
+// the husks by slot 1.
+bool LeftoverMode() {
+    static const bool v = coop::config::ReadEnv("VOTVCOOP_ENTITY_PROBE") == "leftover";
+    return v;
+}
+int NamedNear(const wchar_t* row, const ue_wrap::FVector& at) {
+    int n = 0;
+    for (void* o : R::FindObjectsByClass(L"prop_C")) {
+        ue_wrap::FVector q{};
+        const int32_t off = o && R::IsLive(o) ? R::FindPropertyOffset(R::ClassOf(o), L"name") : -1;
+        if (off < 0 || !E::TryGetActorLocation(o, q)) continue;
+        if ((q.X - at.X) * (q.X - at.X) + (q.Y - at.Y) * (q.Y - at.Y) > 600.f * 600.f) continue;
+        if (R::ToString(*reinterpret_cast<R::FName*>(static_cast<char*>(o) + off)) == row) ++n;
+    }
+    return n;
+}
+void LeftoverStep(coop::net::Session& session, bool host, uint64_t t) {
+    void* const me = coop::players::Registry::Get().Local();
+    if (!me) return;
+    static ue_wrap::FVector s_base{};
+    static bool s_have = false;
+    static int s_step = 0;
+    auto spot = [&](int k) { return ue_wrap::FVector{s_base.X, s_base.Y + 80.f * static_cast<float>(k - 1), s_base.Z + 30.f}; };
+    if (host && s_step == 0 && t >= 60000u) {
+        s_step = 1;
+        ue_wrap::FVector at{};
+        E::TryGetActorLocation(me, at);
+        s_base = {at.X + 300.f, at.Y, at.Z};
+        s_have = true;
+        const bool a = SpawnStamped(L"prop_food_banana_C", spot(0)) != nullptr;
+        const bool b = SpawnStamped(L"prop_foodBox_C", spot(1)) != nullptr;
+        UE_LOGI("[LEFTOVER] host: laid a banana and a food box (ok=%d%d)", a ? 1 : 0, b ? 1 : 0);
+        coop::teleport_client::OrderToPose(session, 1, ue_wrap::FVector{at.X + 150.f, at.Y, at.Z + 20.f}, ue_wrap::FRotator{});
+    }
+    if (!host && !s_have)
+        if (coop::RemotePlayer* const hp = coop::players::Registry::Get().Puppet(0); hp && hp->valid()) {
+            ue_wrap::FVector at{};
+            if (E::TryGetActorLocation(hp->GetActor(), at)) {
+                s_base = {at.X + 300.f, at.Y, at.Z};
+                s_have = WireNearest(L"prop_foodBox_C", spot(1)) != nullptr;
+            }
+        }
+    if (!s_have) return;
+    auto eaten = [&](void* food) {
+        ue_wrap::ParamFrame f(food ? R::FindDispatchFunctionCached(R::ClassOf(food), L"eaten") : nullptr);
+        return f.valid() && f.Set<void*>(L"player", me) && ue_wrap::Call(food, f);
+    };
+    if (!host && coop::players::Registry::Get().LocalPeerId() == 1) {
+        static int s_did = 0;
+        if (s_did == 0 && t >= 70000u) {
+            s_did = 1;
+            UE_LOGI("[LEFTOVER] slot 1: the banana's eaten (ok=%d)", eaten(WireNearest(L"prop_food_banana_C", spot(0))) ? 1 : 0);
+        }
+        if (s_did == 1 && t >= 74000u) {
+            s_did = 2;
+            UE_LOGI("[LEFTOVER] slot 1: the food box's eaten (ok=%d)", eaten(WireNearest(L"prop_foodBox_C", spot(1))) ? 1 : 0);
+        }
+        if (s_did == 2 && t >= 80000u) {
+            s_did = 3;
+            UE_LOGI("[LEFTOVER] slot 1: a banana into its hand (ok=%d)",
+                    coop::dev::drill_hand::TakeIntoHandNow(L"banana", L"prop_food_banana_C") ? 1 : 0);
+        }
+        if (s_did == 3 && t >= 82000u) {
+            s_did = 4;
+            UE_LOGI("[LEFTOVER] slot 1: its hand's banana's eaten (ok=%d)", eaten(coop::hand_item::LocalHandActor()) ? 1 : 0);
+        }
+    }
+    static uint64_t s_report = 0;
+    if (t < 62000u || t > 110000u || t < s_report) return;
+    s_report = t + 3000u;
+    coop::RemotePlayer* const one = coop::players::Registry::Get().Puppet(1);
+    void* const oneBody = !host && coop::players::Registry::Get().LocalPeerId() == 1 ? me : (one && one->valid() ? one->GetActor() : nullptr);
+    ue_wrap::FVector ob{};
+    E::TryGetActorLocation(oneBody, ob);
+    UE_LOGI("[LEFTOVER] %s t=%llu: bananas %d husks %d | food boxes %d empty boxes %d | husks by slot 1 %d",
+            host ? "host" : "client", static_cast<unsigned long long>(t / 1000u), ToolsNear(L"prop_food_banana_C", spot(0)),
+            ToolsNear(L"bananaHusk", spot(0)), ToolsNear(L"prop_foodBox_C", spot(1)), NamedNear(L"g_foodbox", spot(1)),
+            ToolsNear(L"bananaHusk", ob));
+    if (host && t >= 100000u) UE_LOGI("[ENTITY] done");
+}
+
 // VOTVCOOP_ENTITY_PROBE=charge: the two battery chargers. HOST 60 s: a battery charger 2 m before it, powered, slot 1 at
 // 20; a car battery charger 1.5 m to its side, its cord in by its own cordPlugged; an ATV battery beside that at 10.
 // Slot 1, 80 s: its take of the battery charger's slot 1 (lookingAt 0, its press); 95 s: both clips of the car charger on
@@ -8018,6 +8103,10 @@ void Tick(coop::net::Session* session) {
     }
     if (HostActMode()) {
         HostActStep(*session, host, t);
+        return;
+    }
+    if (LeftoverMode()) {
+        LeftoverStep(*session, host, t);
         return;
     }
     if (BoomMode()) {
