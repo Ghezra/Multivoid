@@ -92,6 +92,7 @@
 #include "coop/props/detector_sync.h"
 #include "coop/props/flame_sync.h"
 #include "coop/props/gun_sync.h"
+#include "coop/world/explosion_sync.h"
 #include "coop/voice/repeater_voice.h"
 #include "coop/dev/nail_act.h"
 #include "coop/world/dig_sync.h"
@@ -8094,6 +8095,60 @@ void GroupVStep(coop::net::Session& session, bool host, uint64_t t) {
     if (host && t >= 100000u) UE_LOGI("[ENTITY] done");
 }
 
+// VOTVCOOP_ENTITY_PROBE=groupx: a client's shared prop's explosion (coop/world/explosion_sync). HOST 60 s: a bomb barrel 4 m
+// before it and slot 1 sent 1.5 m before the host. Slot 1: 70 s its copy of the barrel broken (as its last hit runs it).
+// Every peer, each 3 s from 62 s (`[GROUPX]`): the barrels there, the explosions applied here and the prop explosions made
+// (host) or asked (client).
+bool GroupXMode() {
+    static const bool v = coop::config::ReadEnv("VOTVCOOP_ENTITY_PROBE") == "groupx";
+    return v;
+}
+void GroupXStep(coop::net::Session& session, bool host, uint64_t t) {
+    void* const me = coop::players::Registry::Get().Local();
+    if (!me) return;
+    static ue_wrap::FVector s_base{};
+    static bool s_have = false;
+    static int s_step = 0;
+    if (host && s_step == 0 && t >= 60000u) {
+        s_step = 1;
+        ue_wrap::FVector at{};
+        E::TryGetActorLocation(me, at);
+        s_base = {at.X + 400.f, at.Y, at.Z};
+        s_have = true;
+        UE_LOGI("[GROUPX] host: laid a bomb barrel (ok=%d)",
+                SpawnStamped(L"prop_bombBarrel_C", ue_wrap::FVector{s_base.X, s_base.Y, s_base.Z + 40.f}) ? 1 : 0);
+        coop::teleport_client::OrderToPose(session, 1, ue_wrap::FVector{at.X + 150.f, at.Y, at.Z + 20.f}, ue_wrap::FRotator{});
+    }
+    if (!host && !s_have)
+        if (coop::RemotePlayer* const hp = coop::players::Registry::Get().Puppet(0); hp && hp->valid()) {
+            ue_wrap::FVector at{};
+            if (E::TryGetActorLocation(hp->GetActor(), at)) {
+                s_base = {at.X + 400.f, at.Y, at.Z};
+                s_have = WireNearest(L"prop_bombBarrel_C", ue_wrap::FVector{s_base.X, s_base.Y, s_base.Z + 40.f}) != nullptr;
+            }
+        }
+    if (!s_have) return;
+    if (!host && coop::players::Registry::Get().LocalPeerId() == 1) {
+        static bool s_did = false;
+        if (!s_did && t >= 70000u) {
+            s_did = true;
+            void* const b = WireNearest(L"prop_bombBarrel_C", ue_wrap::FVector{s_base.X, s_base.Y, s_base.Z + 40.f});
+            ue_wrap::ParamFrame f(b ? R::FindDispatchFunctionCached(R::ClassOf(b), L"broken") : nullptr);
+            UE_LOGI("[GROUPX] slot 1: its barrel broken (ran=%d)", f.valid() && ue_wrap::Call(b, f) ? 1 : 0);
+        }
+    }
+    static uint64_t s_report = 0;
+    if (t < 62000u || t > 100000u || t < s_report) return;
+    s_report = t + 3000u;
+    const coop::explosion_sync::Counters c = coop::explosion_sync::GetCounters();
+    uint32_t applied = 0;
+    for (uint32_t a : c.applied) applied += a;
+    UE_LOGI("[GROUPX] %s t=%llu: barrels %d | captured %u, applied %u, dissolved %u | prop explosions %u", host ? "host" : "client",
+            static_cast<unsigned long long>(t / 1000u), GroupACount(L"prop_bombBarrel_C", s_base), c.captured, applied, c.dissolved,
+            coop::explosion_sync::PropRequestsMade());
+    if (host && t >= 92000u) UE_LOGI("[ENTITY] done");
+}
+
 // VOTVCOOP_ENTITY_PROBE=charge: the two battery chargers. HOST 60 s: a battery charger 2 m before it, powered, slot 1 at
 // 20; a car battery charger 1.5 m to its side, its cord in by its own cordPlugged; an ATV battery beside that at 10.
 // Slot 1, 80 s: its take of the battery charger's slot 1 (lookingAt 0, its press); 95 s: both clips of the car charger on
@@ -9167,6 +9222,10 @@ void Tick(coop::net::Session* session) {
     }
     if (GroupVMode()) {
         GroupVStep(*session, host, t);
+        return;
+    }
+    if (GroupXMode()) {
+        GroupXStep(*session, host, t);
         return;
     }
     if (BoomMode()) {

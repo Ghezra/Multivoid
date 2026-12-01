@@ -34,7 +34,7 @@ inline constexpr uint32_t kMagic = 0x564D5450u;
 // This file is past the 1500-line hard cap and stays there: it is the single-feature exception the
 // rule names. One wire format, whose enum, payload structs and static_asserts are read together;
 // splitting it would put a kind's number in one file and its bytes in another.
-inline constexpr uint16_t kProtocolVersion = 404;
+inline constexpr uint16_t kProtocolVersion = 405;
 
 // The build line. Ghezra/Multivoid's builds are their own line, shown "bg283" where upstream's are "b283": its numbers
 // are minted apart from upstream's, so the same number names two different wires. A line build sets kLineBit, and
@@ -1875,6 +1875,10 @@ enum class ReliableKind : uint16_t {
     // CLIENT->HOST a voice frame of its player's recording on a mic repeater, HOST->ALL the recorder's (coop/voice/
     // repeater_voice): every peer keeps the repeater's clip. Not pre-world; late join: none. RepeaterFramePayload.
     RepeaterFrame = 387,
+    // CLIENT->HOST an explosion a shared prop's own graph made on this client (a barrel's or mine's break, a lithium's or
+    // a dingus's blast): the prop by its eid and the explosion as the host would send it (coop/world/explosion_sync). The
+    // host makes it if its own copy of the prop still stands. Never relayed; not pre-world. PropExplosionRequestPayload.
+    PropExplosionRequest = 388,
 
     // CLIENT->HOST: water a client's bucket took on its own -- the game's own fill while the bucket is carried,
     // where the host's rows pin the copy and the client's change would otherwise be overwritten within a tick
@@ -6424,6 +6428,13 @@ struct ExplosionSpawnPayload {
     uint32_t ignoreId;                   // per ignoreKind; 0 when none
 };
 static_assert(sizeof(ExplosionSpawnPayload) == 72, "ExplosionSpawnPayload must be 72 bytes");
+
+// A shared prop's explosion made on a client (PropExplosionRequest): the prop's eid and the explosion, as ExplosionSpawn.
+struct PropExplosionRequestPayload {
+    uint32_t eid;
+    ExplosionSpawnPayload blast;
+};
+static_assert(sizeof(PropExplosionRequestPayload) == 76, "PropExplosionRequestPayload must be 76 bytes");
 static_assert(sizeof(ExplosionSpawnPayload) <= 256 - 20 - 8,
               "ExplosionSpawnPayload must fit in one reliable datagram");
 
