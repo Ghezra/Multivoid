@@ -25,7 +25,7 @@ constexpr int kTagDipped = 0x50424430;   // "PBD0"
 constexpr const char* kDead = "a client's sponge dipped in a water bucket runs on its own copy only, unasked, and the copies diverge";
 
 constexpr float kDipMinHeight = 10.f;    // the BP's dipped does nothing at or below this
-constexpr float kDipWater = 4.f;         // the water a dip takes: prop_bucket_C::dipped's own `height -= 4` (40000000)
+constexpr float kDipWater = 2.f;         // the water a dip takes: prop_bucket_C::dipped's own `height -= 2` (40000000 is 2.0; 4.0 would be 40800000)
 
 // Set by the PRE when the nested dipped of the replay runs; the commit word.
 bool g_dipRan = false;
