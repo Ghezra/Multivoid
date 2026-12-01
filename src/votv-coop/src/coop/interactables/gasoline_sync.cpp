@@ -15,6 +15,7 @@
 #include "coop/net/session.h"
 #include "coop/net/wire_key_util.h"
 #include "ue_wrap/core/log.h"
+#include "ue_wrap/core/object_index.h"
 #include "ue_wrap/core/reflection.h"
 #include "ue_wrap/core/script_gate.h"
 #include "ue_wrap/devices/cremator.h"
@@ -55,6 +56,19 @@ bool g_watched = false;
 bool g_settled = false;
 uint64_t g_nextMs = 0;
 void* g_found[kCap];
+// Every gas can and every can of its kinds (the big can, its full variant, the mini and the funny can), into g_found.
+int FindCans() {
+    struct Ctx { int n; } ctx{0};
+    if (void* const base = ue_wrap::object_index::ClassByName(kCanClass))
+        ue_wrap::object_index::ForEachInstanceOfKind(
+            base,
+            [](void* c, void* obj, int32_t) {
+                Ctx* const x = static_cast<Ctx*>(c);
+                if (x->n < kCap && obj && R::IsLive(obj) && !R::NameStartsWith(R::NameOf(obj), L"Default__")) g_found[x->n++] = obj;
+            },
+            &ctx);
+    return ctx.n;
+}
 
 // HOST: the values last sent.
 struct Sent {
@@ -126,7 +140,7 @@ void HostScan() {
         s = Sent{gas, pouring, false};
         SendCremator(c, key, gas, pouring, -1);
     }
-    n = ue_wrap::world_instances::Find(kCanClass, g_found, kCap);
+    n = FindCans();
     for (int i = 0; i < n; ++i) {
         const uint32_t eid = EidOf(g_found[i]);
         const float* const a = AmountOf(g_found[i]);
@@ -140,7 +154,7 @@ void HostScan() {
 
 // CLIENT: its copies against the host's values: a fall is this player's spend, a rise is put back.
 void ClientScan() {
-    const int n = ue_wrap::world_instances::Find(kCanClass, g_found, kCap);
+    const int n = FindCans();
     for (int i = 0; i < n; ++i) {
         const uint32_t eid = EidOf(g_found[i]);
         float* const a = AmountOf(g_found[i]);
@@ -211,7 +225,7 @@ void SendJoinSnapshotForSlot(int slot) {
             SendCremator(g_found[i], key, gas, pouring, slot))
             ++sent;
     }
-    n = ue_wrap::world_instances::Find(kCanClass, g_found, kCap);
+    n = FindCans();
     for (int i = 0; i < n; ++i) {
         const uint32_t eid = EidOf(g_found[i]);
         const float* const a = AmountOf(g_found[i]);

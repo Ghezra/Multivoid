@@ -216,6 +216,7 @@
 #include "coop/props/wire_sync.h"  // a wire, its circuit and its parts, the host's
 #include "coop/props/joint_sync.h"  // a weld, a strut and a glue point, the host's
 #include "coop/props/arir_gun_sync.h"  // an arir gun's beam is every player's, its hits the host's
+#include "coop/props/verb_birth.h"  // what a client's verb on a shared prop makes is the host's
 #include "coop/props/gun_sync.h"  // a fun gun's shot is seen and heard by every player
 #include "coop/voice/repeater_voice.h"  // a mic repeater's clip and stream are every player's
 #include "coop/world/dig_sync.h"  // the buried loot and the holes dug into it are the host's
@@ -496,6 +497,7 @@ void Install(coop::net::Session& session) {
     coop::dev::dev_lanes::Install(session);  // [dev] the drills', probes' and selftests' installs (each a no-op unless its knob is set)
     coop::host_spawn_watcher::Install(&session);  // HOST mirrors the ambient spawner outputs (the pinecone scare) the line above cancels on the client -- BeginDeferred POST -> PropSpawn-by-eid
     coop::prop_spawn_authoring::Install(session.role() == coop::net::Role::Client);  // CLIENT: the script-gate bracket that tells a PLAYER's spawn (menu / toolgun) from the world's own -- read by the seam below
+    coop::verb_birth::Install(&session);  // a client's verb on a shared prop: what it makes is the host's
     coop::prop_drop_intent::Install(&session);  // CLIENT FinishSpawn post-hook (chains after host_spawn_watcher's) -> place detect -> host DROP INTENT
     coop::kerfur_entity::SetSession(&session);  // the stable-KerfurId authority table: the session for the host id-allocation role gate and the broadcasts
     coop::kerfur_convert::Install(&session);  // host-authoritative kerfur on/off conversion (a client's verb refused -> request; the host's verb converges at its return)

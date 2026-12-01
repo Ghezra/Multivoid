@@ -7908,6 +7908,192 @@ void GroupRStep(coop::net::Session& session, bool host, uint64_t t) {
     if (host && t >= 106000u) UE_LOGI("[ENTITY] done");
 }
 
+// VOTVCOOP_ENTITY_PROBE=groupk: the subclasses the lanes now take as their parents. HOST 60 s: a store pizza (pizza_1), a
+// rune (rune_0), a hidden argem (radArgem_3), a big full gas can and a mop bucket 3 m before it, 80 cm apart, and slot 1
+// sent 1.5 m before them; 63 s the mop bucket to 40 cm of water, the can to 7 of fuel, the argem's reveal (`ht`). Slot 1:
+// 68 s the pizza's lid (action 10), 72 s the rune's grab (action 4), 76 s flour into its hand, 78 s the flour on the mop
+// bucket. Every peer, each 3 s from 62 s (`[GROUPK]`): the pizza's lid, the rune active, the argem shown, the can's fuel,
+// the bucket's water and the dough balls by it.
+bool GroupKMode() {
+    static const bool v = coop::config::ReadEnv("VOTVCOOP_ENTITY_PROBE") == "groupk";
+    return v;
+}
+void GroupKStep(coop::net::Session& session, bool host, uint64_t t) {
+    void* const me = coop::players::Registry::Get().Local();
+    if (!me) return;
+    static ue_wrap::FVector s_base{};
+    static bool s_have = false;
+    static int s_step = 0;
+    auto spot = [&](int k) { return ue_wrap::FVector{s_base.X, s_base.Y + 80.f * static_cast<float>(k - 2), s_base.Z + 30.f}; };
+    const wchar_t* const kCls[5] = {L"prop_pizza_1_C", L"prop_rune_0_C", L"prop_radArgem_3_C", L"prop_gascan_big_full_C",
+                                    L"prop_bucket_mop_C"};
+    auto bool_ = [](void* o, const wchar_t* f) {
+        const int32_t off = o ? R::FindPropertyOffset(R::ClassOf(o), f) : -1;
+        return off >= 0 ? (*reinterpret_cast<uint8_t*>(static_cast<char*>(o) + off) != 0 ? 1 : 0) : -1;
+    };
+    auto float_ = [](void* o, const wchar_t* f) {
+        const int32_t off = o ? R::FindPropertyOffset(R::ClassOf(o), f) : -1;
+        return off >= 0 ? *reinterpret_cast<float*>(static_cast<char*>(o) + off) : -1.f;
+    };
+    if (host && s_step == 0 && t >= 60000u) {
+        s_step = 1;
+        ue_wrap::FVector at{};
+        E::TryGetActorLocation(me, at);
+        s_base = {at.X + 300.f, at.Y, at.Z};
+        s_have = true;
+        int ok = 0;
+        for (int k = 0; k < 5; ++k) ok = ok * 10 + (SpawnStamped(kCls[k], spot(k)) ? 1 : 0);
+        UE_LOGI("[GROUPK] host: laid the five (ok=%05d)", ok);
+        coop::teleport_client::OrderToPose(session, 1, ue_wrap::FVector{at.X + 150.f, at.Y, at.Z + 20.f}, ue_wrap::FRotator{});
+    }
+    if (!host && !s_have)
+        if (coop::RemotePlayer* const hp = coop::players::Registry::Get().Puppet(0); hp && hp->valid()) {
+            ue_wrap::FVector at{};
+            if (E::TryGetActorLocation(hp->GetActor(), at)) {
+                s_base = {at.X + 300.f, at.Y, at.Z};
+                s_have = WireNearest(kCls[4], spot(4)) != nullptr;
+            }
+        }
+    if (!s_have) return;
+    void* o[5];
+    for (int k = 0; k < 5; ++k) o[k] = WireNearest(kCls[k], spot(k));
+    if (host && s_step == 1 && t >= 63000u) {
+        s_step = 2;
+        ue_wrap::bucket::Plain bp;
+        const bool filled = o[4] && ue_wrap::bucket::ReadPlain(o[4], bp) &&
+                            ue_wrap::bucket::WritePlain(o[4], bp.maxHeight > 0.f ? bp.maxHeight : 20.f, bp.soap, bp.alcoholP, bp.alcohol,
+                                                        bp.alcReady);   // full: the mop bucket holds less than a plain one
+        if (filled) coop::bucket_sync::MarkDirty(o[4]);
+        const int32_t ao = o[3] ? R::FindPropertyOffset(R::ClassOf(o[3]), L"amount") : -1;
+        if (ao >= 0) *reinterpret_cast<float*>(static_cast<char*>(o[3]) + ao) = 7.f;
+        ue_wrap::ParamFrame f(o[2] ? R::FindDispatchFunctionCached(R::ClassOf(o[2]), L"ht") : nullptr);
+        UE_LOGI("[GROUPK] host: the bucket filled (ok=%d), the can's fuel set (ok=%d), the argem revealed (ok=%d)", filled ? 1 : 0,
+                ao >= 0 ? 1 : 0, f.valid() && ue_wrap::Call(o[2], f) ? 1 : 0);
+    }
+    if (!host && coop::players::Registry::Get().LocalPeerId() == 1) {
+        static int s_did = 0;
+        if (s_did == 0 && t >= 68000u) {
+            s_did = 1;
+            UE_LOGI("[GROUPK] slot 1: the pizza's lid (ran=%d)",
+                    o[0] && ue_wrap::prop_use::CallActionOptionIndex(o[0], me, nullptr, {}, 10, nullptr) ? 1 : 0);
+        }
+        if (s_did == 1 && t >= 72000u) {
+            s_did = 2;
+            UE_LOGI("[GROUPK] slot 1: the rune's grab (ran=%d)",
+                    o[1] && ue_wrap::prop_use::CallActionOptionIndex(o[1], me, nullptr, {}, 4, nullptr) ? 1 : 0);
+        }
+        if (s_did == 2 && t >= 76000u) {
+            s_did = 3;
+            UE_LOGI("[GROUPK] slot 1: flour into its hand (ok=%d)",
+                    coop::dev::drill_hand::TakeIntoHandNow(L"flour", L"prop_flour_C") ? 1 : 0);
+        }
+        if (s_did == 3 && t >= 78000u) {
+            s_did = 4;
+            void* const item = coop::hand_item::LocalHandActor();
+            bool ok = false;
+            if (o[4] && item) {
+                const int32_t la = R::FindPropertyOffset(R::ClassOf(me), L"lookAtActor");
+                if (la >= 0) *reinterpret_cast<void**>(static_cast<char*>(me) + la) = o[4];
+                ue_wrap::ParamFrame f(R::FindDispatchFunctionCached(R::ClassOf(item), L"playerHandUse_LMB"));
+                ok = f.valid() && f.Set<void*>(L"player", me) && ue_wrap::Call(item, f);
+            }
+            UE_LOGI("[GROUPK] slot 1: its flour on the mop bucket (ok=%d)", ok ? 1 : 0);
+        }
+    }
+    static uint64_t s_report = 0;
+    if (t < 62000u || t > 110000u || t < s_report) return;
+    s_report = t + 3000u;
+    ue_wrap::bucket::Plain bp{};
+    const bool read = o[4] && ue_wrap::bucket::ReadPlain(o[4], bp);
+    UE_LOGI("[GROUPK] %s t=%llu: pizza open %d | rune active %d | argem shown %d | can fuel %.1f | bucket water %.1f, dough balls %d",
+            host ? "host" : "client", static_cast<unsigned long long>(t / 1000u), bool_(o[0], L"open"), bool_(o[1], L"active"),
+            bool_(o[2], L"b"), static_cast<double>(float_(o[3], L"amount")), read ? static_cast<double>(bp.height) : -1.0,
+            ToolsNear(L"doughball", spot(4)));
+    if (host && t >= 100000u) UE_LOGI("[ENTITY] done");
+}
+
+// VOTVCOOP_ENTITY_PROBE=groupv: what a client's verb on a shared prop makes (coop/props/verb_birth). HOST 60 s: a log, a
+// bait box, a cookie tray, a mushroom, an empty bottle and a gas can (10 of fuel) 3 m before it, 80 cm apart, and slot 1 sent
+// 1.5 m before them. Slot 1: 66 s the log broken (as its chop's last hit runs it), 68 s the bait box opened (action 4), 70 s
+// the cookie tray's take (action 4), 72 s the mushroom cut (slice), 74 s the bottle filled from the can (gascanFuel). Every
+// peer, each 3 s from 62 s (`[GROUPV]`): what each made, by it.
+bool GroupVMode() {
+    static const bool v = coop::config::ReadEnv("VOTVCOOP_ENTITY_PROBE") == "groupv";
+    return v;
+}
+void GroupVStep(coop::net::Session& session, bool host, uint64_t t) {
+    void* const me = coop::players::Registry::Get().Local();
+    if (!me) return;
+    static ue_wrap::FVector s_base{};
+    static bool s_have = false;
+    static int s_step = 0;
+    auto spot = [&](int k) { return ue_wrap::FVector{s_base.X, s_base.Y + 80.f * static_cast<float>(k - 3), s_base.Z + 30.f}; };
+    const wchar_t* const kCls[6] = {L"prop_logcut_C", L"prop_ubaitBox_C", L"prop_cookietray_C", L"prop_food_mushroom_C",
+                                    L"prop_emptyBottle_C", L"prop_gascan_C"};
+    if (host && s_step == 0 && t >= 60000u) {
+        s_step = 1;
+        ue_wrap::FVector at{};
+        E::TryGetActorLocation(me, at);
+        s_base = {at.X + 300.f, at.Y, at.Z};
+        s_have = true;
+        int ok = 0;
+        for (int k = 0; k < 6; ++k) ok = ok * 10 + (SpawnStamped(kCls[k], spot(k)) ? 1 : 0);
+        UE_LOGI("[GROUPV] host: laid the six (ok=%06d)", ok);
+        coop::teleport_client::OrderToPose(session, 1, ue_wrap::FVector{at.X + 150.f, at.Y, at.Z + 20.f}, ue_wrap::FRotator{});
+    }
+    if (!host && !s_have)
+        if (coop::RemotePlayer* const hp = coop::players::Registry::Get().Puppet(0); hp && hp->valid()) {
+            ue_wrap::FVector at{};
+            if (E::TryGetActorLocation(hp->GetActor(), at)) {
+                s_base = {at.X + 300.f, at.Y, at.Z};
+                s_have = WireNearest(kCls[5], spot(5)) != nullptr;
+            }
+        }
+    if (!s_have) return;
+    if (host && s_step == 1 && t >= 63000u) {
+        s_step = 2;
+        void* const can = WireNearest(kCls[5], spot(5));
+        const int32_t ao = can ? R::FindPropertyOffset(R::ClassOf(can), L"amount") : -1;
+        if (ao >= 0) *reinterpret_cast<float*>(static_cast<char*>(can) + ao) = 20.f;   // a bottle's fill takes 15
+        UE_LOGI("[GROUPV] host: the can's fuel to 20 (ok=%d)", ao >= 0 ? 1 : 0);
+    }
+    if (!host && coop::players::Registry::Get().LocalPeerId() == 1) {
+        static int s_did = 0;
+        static const uint64_t kAt[] = {66000u, 68000u, 70000u, 72000u, 74000u};
+        while (s_did < 5 && t >= kAt[s_did]) {
+            const int k = s_did++;
+            void* const o = WireNearest(kCls[k], spot(k));
+            bool ran = false;
+            if (o && (k == 1 || k == 2)) {
+                ran = ue_wrap::prop_use::CallActionOptionIndex(o, me, nullptr, {}, 4, nullptr);
+            } else if (o) {
+                ue_wrap::ParamFrame f(R::FindDispatchFunctionCached(R::ClassOf(o), k == 0 ? L"broken" : k == 3 ? L"slice" : L"gascanFuel"));
+                if (f.valid()) {
+                    if (k == 4) {
+                        f.Set<void*>(L"gascan", WireNearest(kCls[5], spot(5)));
+                        f.Set<void*>(L"player", me);
+                    }
+                    ran = ue_wrap::Call(o, f);
+                }
+            }
+            UE_LOGI("[GROUPV] slot 1: %ls's verb (ran=%d)", kCls[k], ran ? 1 : 0);
+        }
+    }
+    static uint64_t s_report = 0;
+    if (t < 62000u || t > 110000u || t < s_report) return;
+    s_report = t + 3000u;
+    int baits = 0;
+    for (const wchar_t* b : {L"prop_fishbait_ultra_luck_C", L"prop_fishbait_ultra_lure_C", L"prop_fishbait_ultra_nobite_C",
+                             L"prop_fishbait_ultra_ultimate_C"})
+        baits += GroupACount(b, s_base);
+    UE_LOGI("[GROUPV] %s t=%llu: logs %d, log pieces %d | bait boxes %d, baits %d | trays %d, cookies %d | mushrooms %d, slices %d | "
+            "empty bottles %d, gas bottles %d", host ? "host" : "client", static_cast<unsigned long long>(t / 1000u),
+            GroupACount(kCls[0], s_base), ToolsNear(L"logcut_0", s_base) + ToolsNear(L"coal_s", s_base), GroupACount(kCls[1], s_base), baits,
+            GroupACount(kCls[2], s_base), ToolsNear(L"cookie", s_base), GroupACount(kCls[3], s_base), ToolsNear(L"fishbaitm", s_base),
+            GroupACount(kCls[4], s_base), GroupACount(L"prop_gasBottle_C", s_base));
+    if (host && t >= 100000u) UE_LOGI("[ENTITY] done");
+}
+
 // VOTVCOOP_ENTITY_PROBE=charge: the two battery chargers. HOST 60 s: a battery charger 2 m before it, powered, slot 1 at
 // 20; a car battery charger 1.5 m to its side, its cord in by its own cordPlugged; an ATV battery beside that at 10.
 // Slot 1, 80 s: its take of the battery charger's slot 1 (lookingAt 0, its press); 95 s: both clips of the car charger on
@@ -8973,6 +9159,14 @@ void Tick(coop::net::Session* session) {
     }
     if (GroupRMode()) {
         GroupRStep(*session, host, t);
+        return;
+    }
+    if (GroupKMode()) {
+        GroupKStep(*session, host, t);
+        return;
+    }
+    if (GroupVMode()) {
+        GroupVStep(*session, host, t);
         return;
     }
     if (BoomMode()) {

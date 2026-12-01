@@ -78,7 +78,13 @@ uint32_t g_soundsPlayed = 0, g_soundsRefused = 0;
 bool IsHost() { return g_session && g_session->running() && g_session->role() == N::Role::Host; }
 bool IsClient() { return g_session && g_session->running() && g_session->role() == N::Role::Client; }
 
-bool IsBench(void* obj) { return obj && R::IsLive(obj) && R::NameEquals(R::NameOf(R::ClassOf(obj)), kBenchClass); }
+// A workbench, or one of its kinds (the portable bench, the cutting board), which craft through its craftItem.
+bool IsBench(void* obj) {
+    if (!obj || !R::IsLive(obj)) return false;
+    for (void* c = R::ClassOf(obj); c; c = R::SuperStructOf(c))
+        if (R::NameEquals(R::NameOf(c), kBenchClass)) return true;
+    return false;
+}
 
 // A recipe pick as the menu writes it (a list_craftrecipes row name and a 0 or 1), or a row name: letters, digits and
 // underscores.

@@ -99,11 +99,14 @@ Show ShowOf(void* part) {
                                              L"prop_wireComponent_piezo_C",     L"prop_wireComponent_laserSensor_C",
                                              L"prop_wireComponent_laser_C",     L"prop_wireComponent_tpBeam_C",
                                              L"prop_wireComponent_piston_C",    L"prop_wireComponent_axis_C"};
-    const R::FName& n = R::NameOf(R::ClassOf(part));
-    for (const wchar_t* c : kReplay)
-        if (R::NameEquals(n, c)) return Show::Replay;
-    if (R::NameEquals(n, L"prop_wireComponent_jet_C")) return Show::Jet;
-    if (R::NameEquals(n, L"prop_wireComponent_turbine_C")) return Show::Turbine;
+    // The part's class or one it descends from (the teleport orb is a teleport beam).
+    for (void* cls = part ? R::ClassOf(part) : nullptr; cls; cls = R::SuperStructOf(cls)) {
+        const R::FName& n = R::NameOf(cls);
+        for (const wchar_t* c : kReplay)
+            if (R::NameEquals(n, c)) return Show::Replay;
+        if (R::NameEquals(n, L"prop_wireComponent_jet_C")) return Show::Jet;
+        if (R::NameEquals(n, L"prop_wireComponent_turbine_C")) return Show::Turbine;
+    }
     return Show::None;
 }
 
@@ -370,8 +373,10 @@ sg::Verdict OnTpPre(const sg::Call&) { return IsClient() ? sg::Verdict::Cancel :
 uint64_t g_tpAt[N::kMaxPeers] = {};
 uint32_t g_tpSent = 0;
 sg::Verdict OnTeleportPre(const sg::Call& c) {
-    if (!IsHost() || !c.callerObject || !R::NameEquals(R::NameOf(R::ClassOf(c.callerObject)), L"prop_wireComponent_tpBeam_C"))
-        return sg::Verdict::Run;
+    bool beam = false;   // a teleport beam, or the orb, which is one
+    for (void* cls = c.callerObject ? R::ClassOf(c.callerObject) : nullptr; cls && !beam; cls = R::SuperStructOf(cls))
+        beam = R::NameEquals(R::NameOf(cls), L"prop_wireComponent_tpBeam_C");
+    if (!IsHost() || !beam) return sg::Verdict::Run;
     const uint8_t slot = coop::players::Registry::Get().PeerIdOfActor(c.object);
     if (slot == 0 || slot >= N::kMaxPeers) return sg::Verdict::Run;   // the host's own player, or no player's
     const int32_t ot = R::FindPropertyOffset(c.function, L"newTransform");
