@@ -8761,6 +8761,98 @@ void Births2Step(coop::net::Session& session, bool host, uint64_t t) {
     if (host && t >= 112000u) UE_LOGI("[ENTITY] done");
 }
 
+// VOTVCOOP_ENTITY_PROBE=states: a gas tank's fill, a glowstick's colour and a wind machine's wind. HOST 60 s: a gas tank,
+// a colourable glowstick and a wind machine 3 m before it, 1 m apart, slot 1 sent 1.5 m before them; 62 s its tank's fuel set
+// to 500. Slot 1: 66 s a gas can into its hand, 68 s its fill from the tank; 72 s the glowstick's colour picked red; 76 s
+// the wind machine's colour picked (0.8, 0.6, 0). Every peer, each 3 s from 62 s (`[STATES]`): the tank's fuel, the
+// glowstick's hsv and the world's wind.
+bool StatesMode() {
+    static const bool v = coop::config::ReadEnv("VOTVCOOP_ENTITY_PROBE") == "states";
+    return v;
+}
+bool StatesPick(void* a, float r, float g, float b) {
+    void* const fn = a ? R::FindDispatchFunctionCached(R::ClassOf(a), L"intComs_applyColor") : nullptr;
+    ue_wrap::ParamFrame f(fn);
+    const float color[4] = {r, g, b, 1.f};
+    return fn && f.valid() && f.SetRaw(L"color", color, sizeof(color)) && ue_wrap::Call(a, f);
+}
+float StatesFloat(void* a, const wchar_t* field) {
+    const int32_t off = a ? R::FindPropertyOffset(R::ClassOf(a), field) : -1;
+    return off >= 0 ? *reinterpret_cast<const float*>(static_cast<const char*>(a) + off) : -1.f;
+}
+void* StatesObj(void* a, const wchar_t* field) {
+    const int32_t off = a ? R::FindPropertyOffset(R::ClassOf(a), field) : -1;
+    return off >= 0 ? *reinterpret_cast<void* const*>(static_cast<const char*>(a) + off) : nullptr;
+}
+void StatesStep(coop::net::Session& session, bool host, uint64_t t) {
+    void* const me = coop::players::Registry::Get().Local();
+    if (!me) return;
+    static ue_wrap::FVector s_base{};
+    static bool s_have = false;
+    static int s_step = 0;
+    const auto spot = [&](int k) { return ue_wrap::FVector{s_base.X + 300.f, s_base.Y + 100.f * static_cast<float>(k), s_base.Z + 30.f}; };
+    if (host && s_step == 0 && t >= 60000u) {
+        s_step = 1;
+        E::TryGetActorLocation(me, s_base);
+        s_have = true;
+        const int a = SpawnStamped(L"prop_firetankGastank_C", spot(0)) ? 1 : 0;
+        const int b = SpawnStamped(L"prop_glowstick_col_C", spot(1)) ? 1 : 0;
+        const int c = SpawnStamped(L"prop_winder_C", spot(2)) ? 1 : 0;
+        UE_LOGI("[STATES] host: laid a gas tank (ok=%d), a glowstick (ok=%d) and a wind machine (ok=%d)", a, b, c);
+        coop::teleport_client::OrderToPose(session, 1, ue_wrap::FVector{s_base.X + 150.f, s_base.Y, s_base.Z + 20.f}, ue_wrap::FRotator{});
+    }
+    if (host && s_step == 1 && t >= 62000u) {
+        s_step = 2;
+        void* const tank = WireNearest(L"prop_firetankGastank_C", spot(0));
+        const int32_t off = tank ? R::FindPropertyOffset(R::ClassOf(tank), L"fuel") : -1;
+        if (off >= 0) *reinterpret_cast<float*>(static_cast<char*>(tank) + off) = 500.f;
+        UE_LOGI("[STATES] host: its tank's fuel set to 500 (ok=%d)", off >= 0 ? 1 : 0);
+    }
+    if (!host && !s_have)
+        if (coop::RemotePlayer* const hp = coop::players::Registry::Get().Puppet(0); hp && hp->valid())
+            if (E::TryGetActorLocation(hp->GetActor(), s_base)) s_have = WireNearest(L"prop_winder_C", spot(2)) != nullptr;
+    if (!s_have) return;
+    void* const tank = WireNearest(L"prop_firetankGastank_C", spot(0));
+    void* const glow = WireNearest(L"prop_glowstick_col_C", spot(1));
+    void* const wind = WireNearest(L"prop_winder_C", spot(2));
+    if (!host && coop::players::Registry::Get().LocalPeerId() == 1) {
+        static int s_did = 0;
+        if (s_did == 0 && t >= 66000u) {
+            s_did = 1;
+            const std::wstring row = RowOfClass(L"prop_gascan_C");
+            const float none = 0.f;
+            UE_LOGI("[STATES] slot 1: a gas can into its hand (ok=%d)",
+                    !row.empty() && coop::dev::drill_hand::TakeIntoHandNow(row.c_str(), L"prop_gascan_C", &none) ? 1 : 0);
+        }
+        if (s_did == 1 && t >= 68000u) {
+            s_did = 2;
+            ue_wrap::FVector at{};
+            E::TryGetActorLocation(tank, at);
+            const bool ran = tank && ue_wrap::prop_use::CallPlayerUsedOn(tank, me, E::RootComponentOf(tank), at, nullptr,
+                                                                         coop::hand_item::LocalHandActor(), R::FName{});
+            UE_LOGI("[STATES] slot 1: its fill from the tank (ran=%d, its tank's fuel now %.1f)", ran ? 1 : 0, StatesFloat(tank, L"fuel"));
+        }
+        if (s_did == 2 && t >= 72000u) {
+            s_did = 3;
+            UE_LOGI("[STATES] slot 1: the glowstick picked red (ran=%d)", StatesPick(glow, 1.f, 0.f, 0.f) ? 1 : 0);
+        }
+        if (s_did == 3 && t >= 76000u) {
+            s_did = 4;
+            UE_LOGI("[STATES] slot 1: the wind machine picked (0.8, 0.6, 0) (ran=%d)", StatesPick(wind, 0.8f, 0.6f, 0.f) ? 1 : 0);
+        }
+    }
+    static uint64_t s_report = 0;
+    if (t < 62000u || t > 100000u || t < s_report) return;
+    s_report = t + 3000u;
+    const int32_t ho = glow ? R::FindPropertyOffset(R::ClassOf(glow), L"hsv") : -1;
+    const float* const hsv = ho >= 0 ? reinterpret_cast<const float*>(static_cast<const char*>(glow) + ho) : nullptr;
+    void* const dw = StatesObj(StatesObj(wind, L"gamemode"), L"directionalWind");
+    UE_LOGI("[STATES] %s t=%llu: tank fuel %.1f | glow hsv (%.1f, %.2f, %.2f) | wind strength %.2f speed %.2f", host ? "host" : "client",
+            static_cast<unsigned long long>(t / 1000u), StatesFloat(tank, L"fuel"), hsv ? hsv[0] : -1.f, hsv ? hsv[1] : -1.f,
+            hsv ? hsv[2] : -1.f, StatesFloat(dw, L"windStrength_total"), StatesFloat(dw, L"windSpeed_total"));
+    if (host && t >= 94000u) UE_LOGI("[ENTITY] done");
+}
+
 // VOTVCOOP_ENTITY_PROBE=charge: the two battery chargers. HOST 60 s: a battery charger 2 m before it, powered, slot 1 at
 // 20; a car battery charger 1.5 m to its side, its cord in by its own cordPlugged; an ATV battery beside that at 10.
 // Slot 1, 80 s: its take of the battery charger's slot 1 (lookingAt 0, its press); 95 s: both clips of the car charger on
@@ -9874,6 +9966,10 @@ void Tick(coop::net::Session* session) {
     }
     if (Births2Mode()) {
         Births2Step(*session, host, t);
+        return;
+    }
+    if (StatesMode()) {
+        StatesStep(*session, host, t);
         return;
     }
     if (BoomMode()) {

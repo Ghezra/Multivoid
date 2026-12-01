@@ -255,6 +255,10 @@ a joiner (`KerfurColorState`). A client writes `hsv` and runs the class's own pa
 `[V]` (`coop/dev/kgamer_probe`, `VOTVCOOP_KGAMER_COLOR=1`, three peers: a client's green on the Omega's prop held on
 every peer through a turn-on, a turn-off and a turn-on again, its material green on each; on the Kerfus every peer held
 the green; a client joining after it all took the green Omega.)
+The same lane carries the colourable glowstick (`prop_glowstick_col_C`) and the wind machine (`prop_winder_C`), whose
+apply is their whole effect (a glowstick's light, the world's wind): the host keeps the last picked colour, and each copy
+runs the class's own apply with it. `[V]` (`coop/dev/entity_probe` `states`, three peers): slot 1's red glowstick and its
+wind pick ran on the host and both clients; the joiner was sent the glowstick's colour.
 
 ### The dingus
 

@@ -315,3 +315,6 @@ returns and its start and speed go to the host (GarbageShot, `coop/props/garbage
 the shooter's body; the host's clump, and the chip pile it lands as, cross as the host's. A rolling snowball's snowman is a
 conversion asked of the host (`coop/props/prop_act_request`): the host's snowman is a world actor every peer mirrors.
 `[V]` (`births2`, three peers): two client shots became two host piles on every peer; slot 1's snowman stood on all three.
+A Firetank's gas tank fills a held gas can from its `fuel`. A client's fill runs on its own copy and the fuel it took is
+asked of the host (op 29), whose sweep names the tank's fuel to every peer (kind 36). `[V]` (`states`, three peers): slot 1
+took 100 of the host's 500 and every copy held 400.
