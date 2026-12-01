@@ -212,6 +212,7 @@ constexpr ClientAuthorship AuthorshipOf(ReliableKind k) {
     case ReliableKind::ExplosionRequest:
     case ReliableKind::PropExplosionRequest:
     case ReliableKind::RodStrike:
+    case ReliableKind::GarbageShot:
     case ReliableKind::AtvExplodeRequest:
     case ReliableKind::PropIgniteIntent:
     case ReliableKind::AtvSeat:

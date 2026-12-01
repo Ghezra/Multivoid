@@ -8679,6 +8679,88 @@ void PhysgunStep(coop::net::Session& session, bool host, uint64_t t) {
     if (host && t >= 102000u) UE_LOGI("[ENTITY] done");
 }
 
+// VOTVCOOP_ENTITY_PROBE=births2: a held tool's or a verb's births. HOST 60 s: a rolling snowball 3 m before it, slot 1 sent
+// 1.5 m before it. Slot 1: 66 s a garbage gun into its hand, 68 s its LMB; 72 s a star spawner into its hand, 74 s its LMB;
+// 78 s its snowman of the snowball (action 4); 100 s a garbage gun into its hand again, 102 s its LMB. Every peer, each 3 s from
+// 62 s (`[BIRTHS2]`): the clumps within 30 m, the stars, snowballs and snowmen there.
+bool Births2Mode() {
+    static const bool v = coop::config::ReadEnv("VOTVCOOP_ENTITY_PROBE") == "births2";
+    return v;
+}
+void Births2Step(coop::net::Session& session, bool host, uint64_t t) {
+    void* const me = coop::players::Registry::Get().Local();
+    if (!me) return;
+    static ue_wrap::FVector s_base{};
+    static bool s_have = false;
+    static int s_step = 0;
+    const auto spot = [&]() { return ue_wrap::FVector{s_base.X + 300.f, s_base.Y, s_base.Z + 30.f}; };
+    if (host && s_step == 0 && t >= 60000u) {
+        s_step = 1;
+        E::TryGetActorLocation(me, s_base);
+        s_have = true;
+        UE_LOGI("[BIRTHS2] host: laid a snowball (ok=%d)", SpawnStamped(L"prop_snowballRoll_C", spot()) ? 1 : 0);
+        coop::teleport_client::OrderToPose(session, 1, ue_wrap::FVector{s_base.X + 150.f, s_base.Y, s_base.Z + 20.f}, ue_wrap::FRotator{});
+    }
+    if (!host && !s_have)
+        if (coop::RemotePlayer* const hp = coop::players::Registry::Get().Puppet(0); hp && hp->valid())
+            if (E::TryGetActorLocation(hp->GetActor(), s_base)) s_have = WireNearest(L"prop_snowballRoll_C", spot()) != nullptr;
+    if (!s_have) return;
+    if (!host && coop::players::Registry::Get().LocalPeerId() == 1) {
+        static int s_did = 0;
+        const auto take = [&](const wchar_t* cls) {
+            const std::wstring row = RowOfClass(cls);
+            return !row.empty() && coop::dev::drill_hand::TakeIntoHandNow(row.c_str(), cls);
+        };
+        if (s_did == 0 && t >= 66000u) {
+            s_did = 1;
+            UE_LOGI("[BIRTHS2] slot 1: a garbage gun into its hand (ok=%d)", take(L"prop_garbageGun_C") ? 1 : 0);
+        }
+        if (s_did == 1 && t >= 68000u) {
+            s_did = 2;
+            UE_LOGI("[BIRTHS2] slot 1: its garbage gun's LMB (ran=%d)",
+                    CallPlayer(coop::hand_item::LocalHandActor(), L"playerHandUse_LMB", me) ? 1 : 0);
+        }
+        if (s_did == 2 && t >= 72000u) {
+            s_did = 3;
+            UE_LOGI("[BIRTHS2] slot 1: a star spawner into its hand (ok=%d)", take(L"prop_ceilingstarsspawn_C") ? 1 : 0);
+        }
+        if (s_did == 3 && t >= 74000u) {
+            s_did = 4;
+            UE_LOGI("[BIRTHS2] slot 1: its star spawner's LMB (ran=%d)",
+                    CallPlayer(coop::hand_item::LocalHandActor(), L"playerHandUse_LMB", me) ? 1 : 0);
+        }
+        if (s_did == 4 && t >= 78000u) {
+            s_did = 5;
+            void* const ball = WireNearest(L"prop_snowballRoll_C", spot());
+            UE_LOGI("[BIRTHS2] slot 1: its snowman of the snowball (ran=%d)",
+                    ball && ue_wrap::prop_use::CallActionOptionIndex(ball, me, nullptr, {}, 4, nullptr) ? 1 : 0);
+        }
+        if (s_did == 5 && t >= 100000u) {
+            s_did = 6;
+            UE_LOGI("[BIRTHS2] slot 1: a garbage gun into its hand again (ok=%d)", take(L"prop_garbageGun_C") ? 1 : 0);
+        }
+        if (s_did == 6 && t >= 102000u) {
+            s_did = 7;
+            UE_LOGI("[BIRTHS2] slot 1: its garbage gun's second LMB (ran=%d)",
+                    CallPlayer(coop::hand_item::LocalHandActor(), L"playerHandUse_LMB", me) ? 1 : 0);
+        }
+    }
+    static uint64_t s_report = 0;
+    if (t < 62000u || t > 116000u || t < s_report) return;
+    s_report = t + 3000u;
+    int clumps = 0;
+    for (void* o : R::FindObjectsByClass(L"prop_garbageClump_C")) {
+        ue_wrap::FVector q{};
+        if (o && R::IsLive(o) && !R::NameStartsWith(R::NameOf(o), L"Default__") && E::TryGetActorLocation(o, q) &&
+            (q.X - s_base.X) * (q.X - s_base.X) + (q.Y - s_base.Y) * (q.Y - s_base.Y) < 3000.f * 3000.f)
+            ++clumps;
+    }
+    UE_LOGI("[BIRTHS2] %s t=%llu: clumps %d | stars %d | snowballs %d | snowmen %d", host ? "host" : "client",
+            static_cast<unsigned long long>(t / 1000u), clumps,
+            GroupACount(L"ceilingstars_C", s_base), GroupACount(L"prop_snowballRoll_C", s_base), GroupACount(L"snowman_C", s_base));
+    if (host && t >= 112000u) UE_LOGI("[ENTITY] done");
+}
+
 // VOTVCOOP_ENTITY_PROBE=charge: the two battery chargers. HOST 60 s: a battery charger 2 m before it, powered, slot 1 at
 // 20; a car battery charger 1.5 m to its side, its cord in by its own cordPlugged; an ATV battery beside that at 10.
 // Slot 1, 80 s: its take of the battery charger's slot 1 (lookingAt 0, its press); 95 s: both clips of the car charger on
@@ -9788,6 +9870,10 @@ void Tick(coop::net::Session* session) {
     }
     if (PhysgunMode()) {
         PhysgunStep(*session, host, t);
+        return;
+    }
+    if (Births2Mode()) {
+        Births2Step(*session, host, t);
         return;
     }
     if (BoomMode()) {

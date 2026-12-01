@@ -34,7 +34,7 @@ inline constexpr uint32_t kMagic = 0x564D5450u;
 // This file is past the 1500-line hard cap and stays there: it is the single-feature exception the
 // rule names. One wire format, whose enum, payload structs and static_asserts are read together;
 // splitting it would put a kind's number in one file and its bytes in another.
-inline constexpr uint16_t kProtocolVersion = 412;
+inline constexpr uint16_t kProtocolVersion = 413;
 
 // The build line. Ghezra/Multivoid's builds are their own line, shown "bg283" where upstream's are "b283": its numbers
 // are minted apart from upstream's, so the same number names two different wires. A line build sets kLineBit, and
@@ -1882,6 +1882,9 @@ enum class ReliableKind : uint16_t {
     // CLIENT->HOST a strike its player's lightning rod made (coop/world/weather_lightning): its place. The host makes its own
     // strike there, which goes to every other peer as LightningStrike. Never relayed; not pre-world. LightningStrikePayload.
     RodStrike = 389,
+    // CLIENT->HOST a clump its player's garbage gun fired (coop/props/garbage_gun_sync): its start and speed. The host makes
+    // the clump, which crosses as its own birth. Never relayed; not pre-world. GarbageShotPayload.
+    GarbageShot = 390,
 
     // CLIENT->HOST: water a client's bucket took on its own -- the game's own fill while the bucket is carried,
     // where the host's rows pin the copy and the client's change would otherwise be overwritten within a tick
@@ -6432,6 +6435,13 @@ struct ExplosionSpawnPayload {
     uint32_t ignoreId;                   // per ignoreKind; 0 when none
 };
 static_assert(sizeof(ExplosionSpawnPayload) == 72, "ExplosionSpawnPayload must be 72 bytes");
+
+// A clump a client's garbage gun fired (GarbageShot): where it started and its speed.
+struct GarbageShotPayload {
+    float locX, locY, locZ;   // world cm
+    float velX, velY, velZ;   // cm/s
+};
+static_assert(sizeof(GarbageShotPayload) == 24, "GarbageShotPayload must be 24 bytes");
 
 // A shared prop's explosion made on a client (PropExplosionRequest): the prop's eid and the explosion, as ExplosionSpawn.
 struct PropExplosionRequestPayload {

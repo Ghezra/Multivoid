@@ -208,6 +208,8 @@ constexpr const wchar_t* kPuffballOutputs[] = {L"puffballExplosion_C", nullptr};
 constexpr const wchar_t* kPuffBurstOutputs[] = {L"mushroomSpore_C", nullptr};
 // A wire gun fires one of three shots, by its `type`, from the host's circuit (a client's wirePass is refused).
 constexpr const wchar_t* kRozgunOutputs[] = {L"arirGun_shoot_C", L"tentacleBallShot_C", L"kavotiaShot_C", nullptr};
+// A rolling snowball's action 4 mints its snowman (a client's is asked of the host, coop/props/prop_act_request).
+constexpr const wchar_t* kSnowballOutputs[] = {L"snowman_C", nullptr};
 constexpr ExSpawnSource kExSpawnSources[] = {
     {L"prop_waspnest_C",         kWaspNestOutputs},   // a wasp nest's swarms
     {L"prop_waspnest_bee_C",     kWaspNestOutputs},   // and the bee nest's, a wasp nest of its own kind
@@ -218,6 +220,7 @@ constexpr ExSpawnSource kExSpawnSources[] = {
     {L"prop_puffballMature_C",   kPuffballOutputs},   // a mature puffball's burst
     {L"puffballExplosion_C",     kPuffBurstOutputs},  // the burst's spores
     {L"prop_wireComponent_rozgun_C", kRozgunOutputs}, // a wire gun's shots
+    {L"prop_snowballRoll_C",     kSnowballOutputs}, // a rolling snowball's snowman
     {L"trigger_wispSwarm_C",     nullptr},          // the wisps event swarm
     {L"piramidSpawner_C",        nullptr},          // the piramid event chain
     {L"ticker_wispSpawner_C",    nullptr},          // the ambient sky wisps
