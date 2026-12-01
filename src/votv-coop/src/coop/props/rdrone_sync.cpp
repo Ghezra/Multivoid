@@ -323,6 +323,20 @@ void ClaimSeat() {
     if (ours) coop::prop_syncer::Claim(seat, N::PropSyncReason::Ride);
 }
 
+// Every peer: the prop its own player's physgun holds (its `objectPickup`; the soft physgun's too) is its to sync while held:
+// the beam moves its own copy, which the host's pose would otherwise overwrite.
+void ClaimHeld() {
+    void* const gun = coop::hand_item::LocalHandActor();
+    bool physgun = false;
+    for (void* c = gun ? R::ClassOf(gun) : nullptr; c && !physgun; c = R::SuperStructOf(c))
+        physgun = R::NameEquals(R::NameOf(c), L"prop_physgun_C");
+    if (!physgun) return;
+    static R::InstanceOffset s_pick(L"objectPickup");
+    const int32_t off = s_pick.Of(gun);
+    void* const held = off >= 0 ? *reinterpret_cast<void**>(static_cast<char*>(gun) + off) : nullptr;
+    if (held && R::IsLive(held) && ue_wrap::prop::IsDescendantOfProp(held)) coop::prop_syncer::Claim(held, N::PropSyncReason::Tool);
+}
+
 float Clamp(float v) { return std::isfinite(v) ? (v > kMaxAxis ? kMaxAxis : v < -kMaxAxis ? -kMaxAxis : v) : 0.f; }
 
 }  // namespace
@@ -346,6 +360,7 @@ void Tick() {
     if (IsHost() || IsClient()) {
         ClaimRide();
         ClaimSeat();
+        ClaimHeld();
     }
     if (!g_watched || g_settled) return;
     sg::ResolvePendingNames();

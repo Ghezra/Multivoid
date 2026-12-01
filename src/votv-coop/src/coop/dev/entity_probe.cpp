@@ -8582,6 +8582,103 @@ void SeatsStep(coop::net::Session& session, bool host, uint64_t t) {
     if (host && t >= 94000u) UE_LOGI("[ENTITY] done");
 }
 
+// VOTVCOOP_ENTITY_PROBE=physgun: a prop a client's physgun holds is that client's to sync (coop/props/rdrone_sync). HOST 60 s:
+// a box 3 m before it, slot 1 sent 1.5 m before it. Slot 1: 66 s a physgun into its hand, 68 s its pickup set to the box (as
+// its grab sets it), 70 s the box moved 1 m up on its copy, 80 s its pickup cleared. A soft physgun 1.5 m aside of the box:
+// slot 1 charges its copy at 72 s (refused), the host its own at 84 s; slot 1 takes a soft physgun into its hand at 86 s and
+// charges it at 88 s. Every peer, each 3 s from 62 s (`[PHYSGUN]`): the box's place, the soft physguns and gravity guns there.
+bool PhysgunMode() {
+    static const bool v = coop::config::ReadEnv("VOTVCOOP_ENTITY_PROBE") == "physgun";
+    return v;
+}
+void PhysgunStep(coop::net::Session& session, bool host, uint64_t t) {
+    void* const me = coop::players::Registry::Get().Local();
+    if (!me) return;
+    static ue_wrap::FVector s_base{};
+    static bool s_have = false;
+    static int s_step = 0;
+    const auto spot = [&]() { return ue_wrap::FVector{s_base.X + 300.f, s_base.Y, s_base.Z + 30.f}; };
+    if (host && s_step == 0 && t >= 60000u) {
+        s_step = 1;
+        E::TryGetActorLocation(me, s_base);
+        s_have = true;
+        void* const box = R::FindClass(L"prop_box_C");
+        UE_LOGI("[PHYSGUN] host: laid a box (ok=%d) and a soft physgun (ok=%d)", box && E::SpawnActor(box, spot()) ? 1 : 0,
+                SpawnStamped(L"prop_physgun_soft_C", ue_wrap::FVector{s_base.X + 300.f, s_base.Y + 150.f, s_base.Z + 30.f}) ? 1 : 0);
+        coop::teleport_client::OrderToPose(session, 1, ue_wrap::FVector{s_base.X + 150.f, s_base.Y, s_base.Z + 20.f}, ue_wrap::FRotator{});
+    }
+    if (!host && !s_have)
+        if (coop::RemotePlayer* const hp = coop::players::Registry::Get().Puppet(0); hp && hp->valid())
+            if (E::TryGetActorLocation(hp->GetActor(), s_base)) s_have = WireNearest(L"prop_box_C", spot()) != nullptr;
+    if (!s_have) return;
+    void* const box = WireNearest(L"prop_box_C", spot());
+    const auto charge = [&](const char* who) {
+        void* const soft = WireNearest(L"prop_physgun_soft_C", ue_wrap::FVector{s_base.X + 300.f, s_base.Y + 150.f, s_base.Z + 30.f});
+        void* const f = soft ? R::FindDispatchFunction(R::ClassOf(soft), L"microwaveElec", nullptr) : nullptr;
+        alignas(16) unsigned char parms[256] = {};
+        if (f) R::CallFunction(soft, f, parms);
+        UE_LOGI("[PHYSGUN] %s: charged its soft physgun (ok=%d)", who, f ? 1 : 0);
+    };
+    static bool s_charged = false;
+    if (host && !s_charged && t >= 84000u) {
+        s_charged = true;
+        charge("host");
+    }
+    if (!host && coop::players::Registry::Get().LocalPeerId() == 1) {
+        static int s_did = 0;
+        if (!s_charged && t >= 72000u) {
+            s_charged = true;
+            charge("slot 1");
+        }
+        void* const gun = coop::hand_item::LocalHandActor();
+        const int32_t po = gun ? R::FindPropertyOffset(R::ClassOf(gun), L"objectPickup") : -1;
+        if (s_did == 0 && t >= 66000u) {
+            s_did = 1;
+            UE_LOGI("[PHYSGUN] slot 1: a physgun into its hand (ok=%d)",
+                    coop::dev::drill_hand::TakeIntoHandNow(L"physgun", L"prop_physgun_C") ? 1 : 0);
+        }
+        if (s_did == 1 && t >= 68000u) {
+            s_did = 2;
+            if (po >= 0) *reinterpret_cast<void**>(static_cast<char*>(gun) + po) = box;
+            UE_LOGI("[PHYSGUN] slot 1: its pickup set to the box (ok=%d)", po >= 0 && box ? 1 : 0);
+        }
+        if (s_did == 2 && t >= 70000u) {
+            s_did = 3;
+            ue_wrap::FVector at{};
+            const bool ok = box && E::TryGetActorLocation(box, at) && E::SetActorLocation(box, ue_wrap::FVector{at.X, at.Y, at.Z + 100.f});
+            UE_LOGI("[PHYSGUN] slot 1: the box moved up 1 m on its copy (ok=%d)", ok ? 1 : 0);
+        }
+        if (s_did == 3 && t >= 80000u) {
+            s_did = 4;
+            if (po >= 0) *reinterpret_cast<void**>(static_cast<char*>(gun) + po) = nullptr;
+            UE_LOGI("[PHYSGUN] slot 1: its pickup cleared");
+        }
+        if (s_did == 4 && t >= 86000u) {
+            s_did = 5;
+            const std::wstring row = RowOfClass(L"prop_physgun_soft_C");
+            UE_LOGI("[PHYSGUN] slot 1: a soft physgun into its hand (ok=%d)",
+                    !row.empty() && coop::dev::drill_hand::TakeIntoHandNow(row.c_str(), L"prop_physgun_soft_C") ? 1 : 0);
+        }
+        if (s_did == 5 && t >= 88000u) {
+            s_did = 6;
+            void* const held = coop::hand_item::LocalHandActor();
+            void* const f = held ? R::FindDispatchFunction(R::ClassOf(held), L"microwaveElec", nullptr) : nullptr;
+            alignas(16) unsigned char parms[256] = {};
+            if (f) R::CallFunction(held, f, parms);
+            UE_LOGI("[PHYSGUN] slot 1: charged the soft physgun in its hand (ok=%d)", f ? 1 : 0);
+        }
+    }
+    static uint64_t s_report = 0;
+    if (t < 62000u || t > 108000u || t < s_report) return;
+    s_report = t + 3000u;
+    ue_wrap::FVector at{};
+    E::TryGetActorLocation(box, at);
+    UE_LOGI("[PHYSGUN] %s t=%llu: box at (%.0f, %.0f, %.0f) | soft %d gravgun %d", host ? "host" : "client",
+            static_cast<unsigned long long>(t / 1000u), at.X, at.Y, at.Z, GroupACount(L"prop_physgun_soft_C", s_base),
+            GroupACount(L"prop_gravgun_C", s_base));
+    if (host && t >= 102000u) UE_LOGI("[ENTITY] done");
+}
+
 // VOTVCOOP_ENTITY_PROBE=charge: the two battery chargers. HOST 60 s: a battery charger 2 m before it, powered, slot 1 at
 // 20; a car battery charger 1.5 m to its side, its cord in by its own cordPlugged; an ATV battery beside that at 10.
 // Slot 1, 80 s: its take of the battery charger's slot 1 (lookingAt 0, its press); 95 s: both clips of the car charger on
@@ -9687,6 +9784,10 @@ void Tick(coop::net::Session* session) {
     }
     if (SeatsMode()) {
         SeatsStep(*session, host, t);
+        return;
+    }
+    if (PhysgunMode()) {
+        PhysgunStep(*session, host, t);
         return;
     }
     if (BoomMode()) {

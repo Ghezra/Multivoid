@@ -230,7 +230,7 @@ only through the save.
 | Limit | Evidence |
 |---|---|
 | A hook whose save key the wire cannot carry (over 31 characters), or that has none, is not taken on a client: the press is refused there. The lane's hooks carry 23; the game's own keys and the level's hook were not measured | `[?]` `coop/items/hook_retrieve` |
-| The timed explosives, the fishing rod and the physgun are not synced | `[V]` no lane carries them |
+| The timed explosives and the fishing rod are not synced | `[V]` no lane carries them |
 | A client's hit or repair shows on its own copy at once; the host and the other clients see it one network trip later, and a host's own change reaches the clients on the next poll, within half a second | `[RD]` `coop/world/build_sync` |
 | A client's pull snaps a host nail by its own physics, and the host takes its word within the hold and reach checks; a snap the host refuses was not run, and the drill grabs through the player's physics handle as the game's grab does rather than by a press | `[?]` `harness/autotest/autotest_build.cpp` step R |
 | A real wall builder's or nail gun's press by a player was not run: the drill places walls and fires projectiles as the tools' own scripts do, and the preview probe presses the tool's LMB and RMB through their own handlers | `[?]` `harness/autotest/autotest_build.cpp`, `coop/dev/wall_preview_probe` |
@@ -304,3 +304,9 @@ A swivel seat or a swing seat a player sits on, and the prop a player paddles fr
 (`coop/props/rdrone_sync`, a ride claim as the sled's): the seat's turn, the swing's push and the paddle's stroke were that
 player's forces on a copy the host's pose then overwrote. `[V]` (`seats`, three peers): slot 1 seated on each seat had its
 claim granted by the host.
+A prop a player's physgun holds is that player's to sync while it holds it (a claim of its own reason, `Tool`): the
+physgun's pull was that player's force on a copy the host's pose overwrote. A soft physgun in the world is the host's to
+tick and charge; one in a player's hand turns into a gravity gun there, and that gun is the player's birth (the hand-tool
+frame of `coop/props/prop_spawn_authoring`). `[V]` (`physgun`, three peers): slot 1's hold of a box was granted and its
+place crossed; slot 1's charge of a world soft physgun was refused; its soft physgun in hand became one gravity gun on
+every peer.

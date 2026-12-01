@@ -215,6 +215,8 @@ inline constexpr RefFn kRefFns[] = {
     {L"prop_obelisk_c", L"hooktension", L"prop_obelisk_c.hooktension", 0x9881b29bb68cb4abull, 0xc05ecc4ead1f35a1ull},
     {L"prop_officetape_c", L"playerhanduse_lmb", L"prop_officetape_c.playerhanduse_lmb", 0x5de5f12d89a97b5eull, 0x2af42934997f7d3cull},
     {L"prop_photo_c", L"loadimage", L"prop_photo_c.loadimage", 0x6a2d5d90ab51fa2dull, 0xfff000ed1825a3a3ull},
+    {L"prop_physgun_soft_c", L"microwaveelec", L"prop_physgun_soft_c.microwaveelec", 0x6a2d5d90ab51fa2dull, 0x3f6c3f84fb986ab6ull},
+    {L"prop_physgun_soft_c", L"receivetick", L"prop_physgun_soft_c.receivetick", 0x6082ffdfa2cda429ull, 0xd13122f5a04fa25bull},
     {L"prop_picture_h_c", L"intcoms_texturepickerapply", L"prop_picture_h_c.intcoms_texturepickerapply", 0x9cae09fff7d3c9f8ull, 0x42d7704ab7c01e8cull},
     {L"prop_pizza_c", L"actionoptionindex", L"prop_pizza_c.actionoptionindex", 0x5a7351a33bbf62a6ull, 0x9bfeca2b634b982dull},
     {L"prop_plunger_c", L"playerhanduse_rmb", L"prop_plunger_c.playerhanduse_rmb", 0x5de5f12d89a97b5eull, 0x1f470c309d359f6dull},
