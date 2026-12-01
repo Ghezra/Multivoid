@@ -6917,6 +6917,82 @@ void UsedOnStep(coop::net::Session& session, bool host, uint64_t t) {
     if (host && t >= 135000u) UE_LOGI("[ENTITY] done");
 }
 
+// VOTVCOOP_ENTITY_PROBE=hostact: a client's action 4 on props that make props and keep state. HOST 60 s: a bandage bag, a
+// scuba mask (a tank of 50 put in it at 63 s), a toilet roll and a brick stack 3 m before it, 80 cm apart, and slot 1 sent 1.5 m before them.
+// Slot 1, the props' own actionOptionIndex(4): 70 s the bag, 74 s the mask, 78 s and 80 s the roll, 84 s and 86 s the stack.
+// Every peer, each 3 s from 62 s (`[HOSTACT]`): the bags and everything bandage by the first place, the mask's fuel and the
+// tanks by it, the roll's sheets and the paper sheets by it, the stack's bricks.
+bool HostActMode() {
+    static const bool v = coop::config::ReadEnv("VOTVCOOP_ENTITY_PROBE") == "hostact";
+    return v;
+}
+void HostActStep(coop::net::Session& session, bool host, uint64_t t) {
+    void* const me = coop::players::Registry::Get().Local();
+    if (!me) return;
+    static ue_wrap::FVector s_base{};
+    static bool s_have = false;
+    static int s_step = 0;
+    auto spot = [&](int k) { return ue_wrap::FVector{s_base.X, s_base.Y + 80.f * static_cast<float>(k - 1), s_base.Z + 30.f}; };
+    const wchar_t* const kTarget[4] = {L"prop_bandageBag_C", L"prop_equipment_scuba_C", L"prop_toiletPaperRoll_C",
+                                       L"prop_container_brickstack_C"};
+    if (host && s_step == 0 && t >= 60000u) {
+        s_step = 1;
+        ue_wrap::FVector at{};
+        E::TryGetActorLocation(me, at);
+        s_base = {at.X + 300.f, at.Y, at.Z};
+        s_have = true;
+        int ok = 0;
+        for (int k = 0; k < 4; ++k) ok = ok * 10 + (SpawnStamped(kTarget[k], spot(k)) ? 1 : 0);
+        UE_LOGI("[HOSTACT] host: laid the bag, the mask, the roll and the stack (ok=%04d)", ok);
+        coop::teleport_client::OrderToPose(session, 1, ue_wrap::FVector{at.X + 150.f, at.Y, at.Z + 20.f}, ue_wrap::FRotator{});
+    }
+    if (!host && !s_have)
+        if (coop::RemotePlayer* const hp = coop::players::Registry::Get().Puppet(0); hp && hp->valid()) {
+            ue_wrap::FVector at{};
+            if (E::TryGetActorLocation(hp->GetActor(), at)) {
+                s_base = {at.X + 300.f, at.Y, at.Z};
+                s_have = WireNearest(kTarget[3], spot(3)) != nullptr;
+            }
+        }
+    if (!s_have) return;
+    if (host && s_step == 1 && t >= 63000u) {   // after the sweep's first look, so the tank goes out as a change
+        s_step = 2;
+        if (void* const mask = WireNearest(kTarget[1], spot(1))) {   // a tank in the mask, for slot 1 to take off
+            const int32_t fo = R::FindPropertyOffset(R::ClassOf(mask), L"fuel");
+            if (fo >= 0) *reinterpret_cast<float*>(static_cast<char*>(mask) + fo) = 50.f;
+            ue_wrap::ParamFrame f(R::FindDispatchFunctionCached(R::ClassOf(mask), L"init"));
+            if (f.valid()) ue_wrap::Call(mask, f);
+        }
+    }
+    if (!host && coop::players::Registry::Get().LocalPeerId() == 1) {
+        static const uint64_t kAt[] = {70000u, 74000u, 78000u, 80000u, 84000u, 86000u};
+        static const int kWhich[] = {0, 1, 2, 2, 3, 3};
+        static size_t s_next = 0;
+        while (s_next < std::size(kAt) && t >= kAt[s_next]) {
+            const int k = kWhich[s_next++];
+            void* const o = WireNearest(kTarget[k], spot(k));
+            const bool ok = o && ue_wrap::prop_use::CallActionOptionIndex(o, me, nullptr, {}, 4, nullptr);
+            UE_LOGI("[HOSTACT] slot 1: action 4 on the %ls (ok=%d)", kTarget[k], ok ? 1 : 0);
+        }
+    }
+    static uint64_t s_report = 0;
+    if (t < 62000u || t > 120000u || t < s_report) return;
+    s_report = t + 3000u;
+    auto num = [](void* o, const wchar_t* f) -> double {
+        const int32_t off = o ? R::FindPropertyOffset(R::ClassOf(o), f) : -1;
+        if (off < 0) return -999.0;
+        return std::wstring(f) == L"fuel" ? static_cast<double>(*reinterpret_cast<float*>(static_cast<char*>(o) + off))
+                                          : static_cast<double>(*reinterpret_cast<int32_t*>(static_cast<char*>(o) + off));
+    };
+    UE_LOGI("[HOSTACT] %s t=%llu: bags %d bandage things %d | mask fuel %.1f tanks %d | roll sheets %.0f paper sheets %d | "
+            "stack bricks %.0f stacks %d",
+            host ? "host" : "client", static_cast<unsigned long long>(t / 1000u), ToolsNear(L"bandageBag", spot(0)),
+            ToolsNear(L"andage", spot(0)), num(WireNearest(kTarget[1], spot(1)), L"fuel"), ToolsNear(L"scubaTank", spot(1)),
+            num(WireNearest(kTarget[2], spot(2)), L"sheets"), ToolsNear(L"papersheet", spot(2)),
+            num(WireNearest(kTarget[3], spot(3)), L"bricks"), ToolsNear(L"brickstack", spot(3)));
+    if (host && t >= 110000u) UE_LOGI("[ENTITY] done");
+}
+
 // VOTVCOOP_ENTITY_PROBE=charge: the two battery chargers. HOST 60 s: a battery charger 2 m before it, powered, slot 1 at
 // 20; a car battery charger 1.5 m to its side, its cord in by its own cordPlugged; an ATV battery beside that at 10.
 // Slot 1, 80 s: its take of the battery charger's slot 1 (lookingAt 0, its press); 95 s: both clips of the car charger on
@@ -7938,6 +8014,10 @@ void Tick(coop::net::Session* session) {
     }
     if (UsedOnMode()) {
         UsedOnStep(*session, host, t);
+        return;
+    }
+    if (HostActMode()) {
+        HostActStep(*session, host, t);
         return;
     }
     if (BoomMode()) {
