@@ -139,6 +139,21 @@ client showed it after. The desktop printer (`3dPrinter_desktop_C`, `VOTVCOOP_KP
 print, light toggle and bite on three peers. Not measured: a player's own hold and throw of a printed object, a copy with another hash
 (`differs`), and a joiner arriving mid-print.
 
+### A held item used on a world prop that turns it into another
+
+A baking tray used with cookie dough in the hand becomes a tray of raw cookies (the library's `replaceProp`), a bread mold
+used with a dough ball becomes a filled mold, and a meatball used with fries makes a streamer bait beside it (each the
+game's `playerUsedOn`). A client's result was born on that client alone, since no player spawn verb authored it, while the
+tray's and the mold's end crossed: everyone else lost the item. Now a client's use is cancelled and asked of the host as a
+prop_act family (`UsedOn`, `coop/props/prop_act_usedon`): the host checks the hand holds the right item and grants; the
+client's replay destroys its own held item, as the game's verb does, and commits; the host spends the hold and makes the
+result on its copy (the library's replace for the tray, the gamemode's own spawn by row name for the mold and the meatball),
+so the result and the old prop's end reach every player.
+
+`[V]` (`coop/dev/entity_probe`, `usedon`, three peers): slot 1's cookie dough, dough ball and fries on the host's tray, mold
+and meatball made a cookie tray, a filled mold and a streamer bait on the host; slot 1 showed the same three, the originals
+gone, and slot 2 was sent the cookie tray.
+
 ## Wire messages
 
 | Message | Direction | Carries |
