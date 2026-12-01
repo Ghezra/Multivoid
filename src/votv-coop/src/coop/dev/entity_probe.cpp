@@ -55,6 +55,8 @@
 #include "ue_wrap/actors/bucket.h"
 #include "ue_wrap/actors/vitals.h"
 #include "ue_wrap/actors/prop_use.h"
+#include "ue_wrap/devices/serverbox.h"
+#include "ue_wrap/actors/prop_fire.h"
 #include "ue_wrap/engine/engine_physics.h"
 #include "ue_wrap/actors/ground_hose.h"
 #include "ue_wrap/core/asset_load.h"
@@ -8853,6 +8855,117 @@ void StatesStep(coop::net::Session& session, bool host, uint64_t t) {
     if (host && t >= 94000u) UE_LOGI("[ENTITY] done");
 }
 
+// VOTVCOOP_ENTITY_PROBE=tools2: a cookinator's shot, a party demon's hit and a server breaker. HOST 60 s: a raw patty and a
+// party demon 3 m before it, 1 m apart, slot 1 sent 1.5 m before them; 86 s slot 1 sent 1.5 m from the nearest server box.
+// Slot 1: 66 s a cookinator into its hand, 68 s its shot at the patty; 72 s its hit of the demon (addDamage 10); 94 s a
+// server breaker into its hand, 96 s its look set on the box and its right use.
+// Every peer, each 3 s from 62 s (`[TOOLS2]`): the food at the patty's place, the demon's flame and the box's broken flag.
+bool Tools2Mode() {
+    static const bool v = coop::config::ReadEnv("VOTVCOOP_ENTITY_PROBE") == "tools2";
+    return v;
+}
+void* Tools2NearestOf(const wchar_t* cls, const ue_wrap::FVector& at, float within) {
+    void* best = nullptr;
+    float bd = within * within;
+    for (void* o : R::FindObjectsByClass(cls)) {
+        ue_wrap::FVector q{};
+        if (!o || !R::IsLive(o) || R::NameStartsWith(R::NameOf(o), L"Default__") || !E::TryGetActorLocation(o, q)) continue;
+        const float d = (q.X - at.X) * (q.X - at.X) + (q.Y - at.Y) * (q.Y - at.Y) + (q.Z - at.Z) * (q.Z - at.Z);
+        if (d < bd) {
+            bd = d;
+            best = o;
+        }
+    }
+    return best;
+}
+void Tools2Step(coop::net::Session& session, bool host, uint64_t t) {
+    void* const me = coop::players::Registry::Get().Local();
+    if (!me) return;
+    static ue_wrap::FVector s_base{};
+    static bool s_have = false;
+    static int s_step = 0;
+    const auto spot = [&](int k) { return ue_wrap::FVector{s_base.X + 300.f, s_base.Y + 100.f * static_cast<float>(k), s_base.Z + 30.f}; };
+    if (host && s_step == 0 && t >= 60000u) {
+        s_step = 1;
+        E::TryGetActorLocation(me, s_base);
+        s_have = true;
+        const int a = SpawnStamped(L"prop_cookingFood_rawPatty_C", spot(0)) ? 1 : 0;
+        const int b = SpawnStamped(L"prop_partydemon_C", spot(1)) ? 1 : 0;
+        UE_LOGI("[TOOLS2] host: laid a raw patty (ok=%d) and a party demon (ok=%d)", a, b);
+        coop::teleport_client::OrderToPose(session, 1, ue_wrap::FVector{s_base.X + 150.f, s_base.Y, s_base.Z + 20.f}, ue_wrap::FRotator{});
+    }
+    static void* s_box = nullptr;
+    if (s_have && !s_box) s_box = Tools2NearestOf(L"serverBox_C", s_base, 1.0e6f);
+    if (host && s_step == 1 && t >= 86000u) {
+        s_step = 2;
+        ue_wrap::FVector at{};
+        const bool ok = s_box && E::TryGetActorLocation(s_box, at) &&
+                        coop::teleport_client::OrderToPose(session, 1, ue_wrap::FVector{at.X + 150.f, at.Y, at.Z + 20.f}, ue_wrap::FRotator{});
+        UE_LOGI("[TOOLS2] host: slot 1 sent 1.5 m from the nearest server box (ok=%d)", ok ? 1 : 0);
+    }
+    if (!host && !s_have)
+        if (coop::RemotePlayer* const hp = coop::players::Registry::Get().Puppet(0); hp && hp->valid())
+            if (E::TryGetActorLocation(hp->GetActor(), s_base)) s_have = WireNearest(L"prop_partydemon_C", spot(1)) != nullptr;
+    if (!s_have) return;
+    void* const demon = WireNearest(L"prop_partydemon_C", spot(1));
+    if (!host && coop::players::Registry::Get().LocalPeerId() == 1) {
+        static int s_did = 0;
+        const auto take = [&](const wchar_t* cls) {
+            const std::wstring row = RowOfClass(cls);
+            return !row.empty() && coop::dev::drill_hand::TakeIntoHandNow(row.c_str(), cls);
+        };
+        if (s_did == 0 && t >= 66000u) {
+            s_did = 1;
+            UE_LOGI("[TOOLS2] slot 1: a cookinator into its hand (ok=%d)", take(L"prop_cookinator_C") ? 1 : 0);
+        }
+        if (s_did == 1 && t >= 68000u) {
+            s_did = 2;
+            void* const gun = coop::hand_item::LocalHandActor();
+            void* const patty = Tools2NearestOf(L"prop_cookingFood_rawPatty_C", spot(0), 150.f);
+            ue_wrap::FVector at{};
+            E::TryGetActorLocation(patty, at);
+            void* const fn = gun ? R::FindDispatchFunctionCached(R::ClassOf(gun), L"fired") : nullptr;
+            ue_wrap::ParamFrame f(fn);
+            const bool ran = fn && f.valid() && patty &&
+                             ue_wrap::hit_result::Write(f, L"hit", patty, E::RootComponentOf(patty), at) && ue_wrap::Call(gun, f);
+            UE_LOGI("[TOOLS2] slot 1: its cookinator's shot at the patty (ran=%d)", ran ? 1 : 0);
+        }
+        if (s_did == 2 && t >= 72000u) {
+            s_did = 3;
+            void* const fn = demon ? R::FindDispatchFunctionCached(R::ClassOf(demon), L"addDamage") : nullptr;
+            ue_wrap::ParamFrame f(fn);
+            const bool ran = fn && f.valid() && f.Set<float>(L"damage", 10.f) && ue_wrap::Call(demon, f);
+            UE_LOGI("[TOOLS2] slot 1: its hit of the party demon (ran=%d)", ran ? 1 : 0);
+        }
+        if (s_did == 3 && t >= 94000u) {
+            s_did = 4;
+            ue_wrap::FVector at{};
+            E::TryGetActorLocation(s_box, at);
+            const bool held = take(L"prop_serverBreaker_C");
+            const bool look = s_box && ue_wrap::hit_result::WriteField(me, L"hitResult", s_box, E::RootComponentOf(s_box), at);
+            UE_LOGI("[TOOLS2] slot 1: a server breaker into its hand (ok=%d), its look on the box (ok=%d)", held ? 1 : 0, look ? 1 : 0);
+        }
+        if (s_did == 4 && t >= 96000u) {
+            s_did = 5;
+            ue_wrap::FVector at{};
+            E::TryGetActorLocation(s_box, at);
+            const bool look = s_box && ue_wrap::hit_result::WriteField(me, L"hitResult", s_box, E::RootComponentOf(s_box), at);
+            UE_LOGI("[TOOLS2] slot 1: its server breaker's right use, its look on the box again (ok=%d) (ran=%d)", look ? 1 : 0,
+                    CallPlayer(coop::hand_item::LocalHandActor(), L"playerHandUse_RMB", me) ? 1 : 0);
+        }
+    }
+    static uint64_t s_report = 0;
+    if (t < 62000u || t > 116000u || t < s_report) return;
+    s_report = t + 3000u;
+    void* const food = Tools2NearestOf(L"prop_food_C", spot(0), 150.f);
+    ue_wrap::prop::FireState fire{};
+    ue_wrap::prop::ReadPropFire(demon, fire);
+    UE_LOGI("[TOOLS2] %s t=%llu: food %ls | demon burning %d | box broken %d", host ? "host" : "client",
+            static_cast<unsigned long long>(t / 1000u), food ? R::ToString(R::NameOf(R::ClassOf(food))).c_str() : L"none",
+            fire.burning ? 1 : 0, s_box && ue_wrap::serverbox::ReadIsBroken(s_box) ? 1 : 0);
+    if (host && t >= 112000u) UE_LOGI("[ENTITY] done");
+}
+
 // VOTVCOOP_ENTITY_PROBE=charge: the two battery chargers. HOST 60 s: a battery charger 2 m before it, powered, slot 1 at
 // 20; a car battery charger 1.5 m to its side, its cord in by its own cordPlugged; an ATV battery beside that at 10.
 // Slot 1, 80 s: its take of the battery charger's slot 1 (lookingAt 0, its press); 95 s: both clips of the car charger on
@@ -9970,6 +10083,10 @@ void Tick(coop::net::Session* session) {
     }
     if (StatesMode()) {
         StatesStep(*session, host, t);
+        return;
+    }
+    if (Tools2Mode()) {
+        Tools2Step(*session, host, t);
         return;
     }
     if (BoomMode()) {

@@ -318,3 +318,7 @@ conversion asked of the host (`coop/props/prop_act_request`): the host's snowman
 A Firetank's gas tank fills a held gas can from its `fuel`. A client's fill runs on its own copy and the fuel it took is
 asked of the host (op 29), whose sweep names the tank's fuel to every peer (kind 36). `[V]` (`states`, three peers): slot 1
 took 100 of the host's 500 and every copy held 400.
+A cookinator's shot at a shared cooking food is asked of the host (op 30), whose copy cooks it, so the cooked food is the
+host's birth. A server breaker's break of a server box is asked of the host on the server lane (a `ServerRepair` with its
+break flag), which breaks its box within reach. A party demon's hit lights it as a player's light (`coop/props/prop_fire_sync`).
+`[V]` (`tools2`, three peers): the patty cooked, the demon burned and box 23 broke on every peer.

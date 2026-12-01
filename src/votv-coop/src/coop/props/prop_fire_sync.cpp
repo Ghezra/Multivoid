@@ -115,7 +115,9 @@ sg::Verdict OnIgnitePre(const sg::Call& c) {
     if (!coop::spawn_authority::IsActiveClientSession() || g_applying) return sg::Verdict::Run;
     const std::wstring key = KeyOf(c.object);
     if (key.empty()) return sg::Verdict::Run;
-    if (!coop::salt_rocket_ignite::LocalLightRunning()) return sg::Verdict::Cancel;   // the host rolls a spread
+    // A party demon's hit lights it (its addDamage's ignite): the player's own hit, so the host lights it as a light.
+    const bool demonHit = c.callerFunction && R::NameEquals(R::NameOf(c.callerFunction), L"ExecuteUbergraph_prop_partydemon");
+    if (!coop::salt_rocket_ignite::LocalLightRunning() && !demonHit) return sg::Verdict::Cancel;   // the host rolls a spread
     const int32_t off = c.function ? R::FindParamOffset(c.function, L"fuel") : -1;
     float fuel = 0.f;
     if (off < 0 || !c.locals) return sg::Verdict::Cancel;

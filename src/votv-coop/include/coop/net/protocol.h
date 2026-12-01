@@ -34,7 +34,7 @@ inline constexpr uint32_t kMagic = 0x564D5450u;
 // This file is past the 1500-line hard cap and stays there: it is the single-feature exception the
 // rule names. One wire format, whose enum, payload structs and static_asserts are read together;
 // splitting it would put a kind's number in one file and its bytes in another.
-inline constexpr uint16_t kProtocolVersion = 413;
+inline constexpr uint16_t kProtocolVersion = 414;
 
 // The build line. Ghezra/Multivoid's builds are their own line, shown "bg283" where upstream's are "b283": its numbers
 // are minted apart from upstream's, so the same number names two different wires. A line build sets kLineBit, and
@@ -4341,6 +4341,7 @@ static_assert(sizeof(ServerStatePayload) == 100, "ServerStatePayload must be 100
 // the fix. A sender without the reward fields leaves the bytes zero and kRepairSettles clear: fix only.
 inline constexpr uint8_t kRepairSettles = 0x01;  // flags: the reward fields are filled
 inline constexpr uint8_t kRepairLol     = 0x02;  // flags: the widget ran in lol mode (the larger rewards)
+inline constexpr uint8_t kRepairBreak   = 0x04;  // flags: not a repair but a server breaker's break (no reward fields)
 struct ServerRepairPayload {
     uint8_t  box;     // 1 -- servers[] index
     uint8_t  flags;   // 1 -- kRepair* bits
