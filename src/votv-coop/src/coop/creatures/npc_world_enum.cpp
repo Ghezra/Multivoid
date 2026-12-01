@@ -171,6 +171,14 @@ constexpr const wchar_t* kFollowerTriggerOutputs[] = {L"npc_arirFollower_C", nul
 constexpr const wchar_t* kPillarOutputs[] = {L"hexpillar_C", nullptr};
 // The Christmas tree's wake and the vengeful soul mint the Nisse (coop/creatures/nisse_sync).
 constexpr const wchar_t* kNisseOutputs[] = {L"tomtenisse_C", nullptr};
+// The Christmas tree also mints its Krampus at a new day (a client's is refused, coop/world/spawn_authority).
+constexpr const wchar_t* kTreeOutputs[] = {L"tomtenisse_C", L"npc_krampus_C", nullptr};
+// A dead deer's night roll, a totem's burn, an underground slither, an Erie hold and the Erie plush's burst and anger.
+constexpr const wchar_t* kDeadDeerOutputs[] = {L"deer_ded_C", nullptr};
+constexpr const wchar_t* kTotemOutputs[] = {L"wendussy_C", nullptr};
+constexpr const wchar_t* kSlitherOutputs[] = {L"npc_goreSlither_C", nullptr};
+constexpr const wchar_t* kErieHoldOutputs[] = {L"eriePlushLive_C", L"erieDrag_C", nullptr};
+constexpr const wchar_t* kEriePlushOutputs[] = {L"eriePlushLive_C", L"npc_angryErieFlesh_C", nullptr};
 // Wolfgang: the cave spawner mints her head, a head its body, young and nest, the nest the nesting Wolfgang
 // (coop/creatures/wolfgang_sync). The cave spawner's Antibreather stays its own.
 constexpr const wchar_t* kCaveOutputs[] = {L"centipedeHead_C", nullptr};
@@ -231,7 +239,12 @@ constexpr ExSpawnSource kExSpawnSources[] = {
     {L"analogDScreenTest_C",     kSignalScreenOutputs},  // the signal screen: spawn_trifo mints the TriFO
     {L"prop_hexpillar_C",        kPillarOutputs},   // the basalt stone: its digUp mints the first pillar
     {L"hexpillar_C",             kPillarOutputs},   // a basalt pillar: its tick mints the next
-    {L"prop_xmastree_C",         kNisseOutputs},    // the Christmas tree: its woken mints three Nisse
+    {L"prop_xmastree_C",         kTreeOutputs},     // the Christmas tree: its woken mints three Nisse, a new day a Krampus
+    {L"prop_deadDeer_C",         kDeadDeerOutputs}, // a dead deer's night roll
+    {L"prop_wtotem_1_C",         kTotemOutputs},    // a wendigo totem's burn
+    {L"prop_slitherUnderground_C", kSlitherOutputs}, // an underground slither
+    {L"prop_erieHold_C",         kErieHoldOutputs}, // an Erie hold's Erie
+    {L"prop_eriePlush_C",        kEriePlushOutputs}, // the Erie plush's burst and anger
     {L"nisse_soul_C",            kNisseOutputs},    // the vengeful soul: its tick mints Nisse
     {L"antibreatherSPawner_C",   kCaveOutputs},     // the cave: cencipede mints Wolfgang
     {L"centipedeHead_C",         kWolfgangOutputs}, // Wolfgang: her body, young and nest

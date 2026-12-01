@@ -161,6 +161,36 @@ UE_FACT_FN(kRowBeginPlayTvSpawner, "spawn_authority", L"prop_tvSpawner_C", L"Rec
 // A goose's Rufus (an NPC mirror on a client) dies of a hard landing in its ImpactDamage: a mirror's own landing ended it on that
 // client alone while the host's stood. Its death is the host's, and crosses as the NPC's destroy.
 UE_FACT_FN(kRowImpactRufus, "spawn_authority", L"rufus_C", L"ImpactDamage", Declared);
+// A dead deer's begin play loops a timer that, at night, mints a deer_ded_C far off: the host's crosses (an EX spawn source).
+UE_FACT_FN(kRowBeginPlayDeadDeer, "spawn_authority", L"prop_deadDeer_C", L"ReceiveBeginPlay", Declared);
+// A bird nest's tick lays its eggs and feathers; the host's are props that cross.
+UE_FACT_FN(kRowGenEggBirdnest, "spawn_authority", L"prop_birdnest_C", L"genEgg", Declared);
+// A dying dingus's song's end spawns its gibs and a blast and ends it: the host's cross.
+UE_FACT_FN(kRowSongEndDingusDies, "spawn_authority", L"prop_dingusDies_C", L"BndEvt__prop_dingusDies_DUDUDUWU_DUWU_K2Node_ComponentBoundEvent_0_OnAudioFinished__DelegateSignature", Declared);
+// A golden ingot's countdown ends in an Argg and its own end: the host's cross.
+UE_FACT_FN(kRowTickGoldenIngot, "spawn_authority", L"prop_goldenIngot_C", L"ReceiveTick", Declared);
+// A Mimic's tick vanishes it against its machine's camera: a far client ended the one beside another player.
+UE_FACT_FN(kRowTickImpostor, "spawn_authority", L"prop_impostor_C", L"ReceiveTick", Declared);
+// The Erie plush's own life (its timers, its eating, its writing, its anger and its burst) is the host's copy's.
+UE_FACT_FN(kRowTimerEriePlushCheese, "spawn_authority", L"prop_eriePlush_C", L"eatCheeseTimer", Declared);
+UE_FACT_FN(kRowTimerEriePlushLone, "spawn_authority", L"prop_eriePlush_C", L"loneTimer", Declared);
+UE_FACT_FN(kRowEatEriePlush, "spawn_authority", L"prop_eriePlush_C", L"eatCheese", Declared);
+UE_FACT_FN(kRowHitEriePlush, "spawn_authority", L"prop_eriePlush_C", L"BndEvt__prop_eriePlush_StaticMesh_K2Node_ComponentBoundEvent_0_ComponentHitSignature__DelegateSignature", Declared);
+UE_FACT_FN(kRowWriteEriePlush, "spawn_authority", L"prop_eriePlush_C", L"Write", Declared);
+UE_FACT_FN(kRowAngerEriePlush, "spawn_authority", L"prop_eriePlush_C", L"anger", Declared);
+UE_FACT_FN(kRowBurstEriePlush, "spawn_authority", L"prop_eriePlush_C", L"fuck", Declared);
+// The Erie hook's hunt for cheese (its timers, its hops, its eating, its bite) is the host's copy's.
+UE_FACT_FN(kRowTimerHookErie, "spawn_authority", L"prop_hook_erie_C", L"loneTimer", Declared);
+UE_FACT_FN(kRowHopHookErie, "spawn_authority", L"prop_hook_erie_C", L"cheeseHop", Declared);
+UE_FACT_FN(kRowEatHookErie, "spawn_authority", L"prop_hook_erie_C", L"eatCheeseClass", Declared);
+UE_FACT_FN(kRowBiteHookErie, "spawn_authority", L"prop_hook_erie_C", L"hitHand", Declared);
+// An Erie hold's begin play mints its Erie (alive, or dragged) and ends it: the host's cross (EX spawn sources).
+UE_FACT_FN(kRowBeginPlayErieHold, "spawn_authority", L"prop_erieHold_C", L"ReceiveBeginPlay", Declared);
+// An underground slither's begin play mints its gore slither and ends it: the host's crosses.
+UE_FACT_FN(kRowBeginPlaySlither, "spawn_authority", L"prop_slitherUnderground_C", L"ReceiveBeginPlay", Declared);
+// A Christmas tree's midnight gifts and its Krampus are the host's: each machine rolled its own.
+UE_FACT_FN(kRowGiftsXmasTree, "spawn_authority", L"prop_xmastree_C", L"spawnGifts", Declared);
+UE_FACT_FN(kRowKrampusXmasTree, "spawn_authority", L"prop_xmastree_C", L"spawnKrampus", Declared);
 
 // One row: the facts row a client must not run, and the tag its refusal log carries.
 struct Row {
@@ -329,6 +359,26 @@ constexpr Row kRows[] = {
     {&kRowBeginPlayPuffBurst,             "puffballExplosion.ReceiveBeginPlay"},
     {&kRowBeginPlayTvSpawner,             "tvSpawner.ReceiveBeginPlay"},
     {&kRowImpactRufus,                    "rufus.ImpactDamage"},
+    {&kRowBeginPlayDeadDeer, "deadDeer.ReceiveBeginPlay"},
+    {&kRowGenEggBirdnest, "birdnest.genEgg"},
+    {&kRowSongEndDingusDies, "dingusDies.songEnd"},
+    {&kRowTickGoldenIngot, "goldenIngot.ReceiveTick"},
+    {&kRowTickImpostor, "impostor.ReceiveTick"},
+    {&kRowTimerEriePlushCheese, "eriePlush.eatCheeseTimer"},
+    {&kRowTimerEriePlushLone, "eriePlush.loneTimer"},
+    {&kRowEatEriePlush, "eriePlush.eatCheese"},
+    {&kRowHitEriePlush, "eriePlush.hit"},
+    {&kRowWriteEriePlush, "eriePlush.Write"},
+    {&kRowAngerEriePlush, "eriePlush.anger"},
+    {&kRowBurstEriePlush, "eriePlush.burst"},
+    {&kRowTimerHookErie, "hookErie.loneTimer"},
+    {&kRowHopHookErie, "hookErie.cheeseHop"},
+    {&kRowEatHookErie, "hookErie.eatCheeseClass"},
+    {&kRowBiteHookErie, "hookErie.hitHand"},
+    {&kRowBeginPlayErieHold, "erieHold.ReceiveBeginPlay"},
+    {&kRowBeginPlaySlither, "slitherUnderground.ReceiveBeginPlay"},
+    {&kRowGiftsXmasTree, "xmastree.spawnGifts"},
+    {&kRowKrampusXmasTree, "xmastree.spawnKrampus"},
     // A fossil crystal's timer rolls its hop and its burial (a buried item born, the crystal gone); the host's hop
     // crosses as the prop's motion, its buried item on the build lane and its going as a prop destroy.
     {&kRowTimerJumpFossCrys,              "fossCrys.timerJump"},

@@ -203,6 +203,9 @@ inline constexpr const wchar_t* kWorldActorAllowlist[] = {
     L"arirGun_shoot_C",            // a wire gun's shots, minted by its wirePass (prop_wireComponent_rozgun_C); a held
     L"tentacleBallShot_C",         //   arir gun's own shot is a bytecode spawn no source row names, which this list
     L"kavotiaShot_C",              //   never reaches (coop/props/arir_gun_sync fires every peer's copy)
+    L"eriePlushLive_C",            // the Erie alive, minted by an Erie hold or the Erie plush's burst (each refused on a client)
+    L"erieDrag_C",                 // the Erie dragged, minted by an Erie hold
+    L"npc_angryErieFlesh_C",       // the Erie plush's anger; loaded only with the plush, so it is matched here by name
 };
 inline constexpr size_t kWorldActorAllowlistSize =
     sizeof(kWorldActorAllowlist) / sizeof(kWorldActorAllowlist[0]);

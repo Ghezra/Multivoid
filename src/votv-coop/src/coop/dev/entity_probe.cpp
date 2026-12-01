@@ -8149,6 +8149,43 @@ void GroupXStep(coop::net::Session& session, bool host, uint64_t t) {
     if (host && t >= 92000u) UE_LOGI("[ENTITY] done");
 }
 
+// VOTVCOOP_ENTITY_PROBE=groupn: the spawners that mint creatures, the host's alone (coop/world/spawn_authority, the EX spawn
+// sources). HOST 60 s: an underground slither and an Erie hold 4 m before it, and slot 1 sent 1.5 m before it. Every peer,
+// each 3 s from 62 s (`[GROUPN]`): the spawners there and the gore slithers and Eries in the world.
+bool GroupNMode() {
+    static const bool v = coop::config::ReadEnv("VOTVCOOP_ENTITY_PROBE") == "groupn";
+    return v;
+}
+void GroupNStep(coop::net::Session& session, bool host, uint64_t t) {
+    void* const me = coop::players::Registry::Get().Local();
+    if (!me) return;
+    static ue_wrap::FVector s_base{};
+    static int s_step = 0;
+    if (host && s_step == 0 && t >= 60000u) {
+        s_step = 1;
+        ue_wrap::FVector at{};
+        E::TryGetActorLocation(me, at);
+        s_base = {at.X + 400.f, at.Y, at.Z};
+        const int a = SpawnStamped(L"prop_slitherUnderground_C", ue_wrap::FVector{s_base.X, s_base.Y - 100.f, s_base.Z + 40.f}) ? 1 : 0;
+        const int b = SpawnStamped(L"prop_erieHold_C", ue_wrap::FVector{s_base.X, s_base.Y + 100.f, s_base.Z + 40.f}) ? 1 : 0;
+        UE_LOGI("[GROUPN] host: laid a slither (ok=%d) and an Erie hold (ok=%d)", a, b);
+        coop::teleport_client::OrderToPose(session, 1, ue_wrap::FVector{at.X + 150.f, at.Y, at.Z + 20.f}, ue_wrap::FRotator{});
+    }
+    static uint64_t s_report = 0;
+    if (t < 62000u || t > 100000u || t < s_report) return;
+    s_report = t + 3000u;
+    auto count = [](const wchar_t* cls) {
+        int n = 0;
+        for (void* o : R::FindObjectsByClass(cls))
+            if (o && R::IsLive(o) && !R::NameStartsWith(R::NameOf(o), L"Default__")) ++n;
+        return n;
+    };
+    UE_LOGI("[GROUPN] %s t=%llu: slither spawners %d, gore slithers %d | Erie holds %d, Eries alive %d, Eries dragged %d",
+            host ? "host" : "client", static_cast<unsigned long long>(t / 1000u), count(L"prop_slitherUnderground_C"),
+            count(L"npc_goreSlither_C"), count(L"prop_erieHold_C"), count(L"eriePlushLive_C"), count(L"erieDrag_C"));
+    if (host && t >= 92000u) UE_LOGI("[ENTITY] done");
+}
+
 // VOTVCOOP_ENTITY_PROBE=charge: the two battery chargers. HOST 60 s: a battery charger 2 m before it, powered, slot 1 at
 // 20; a car battery charger 1.5 m to its side, its cord in by its own cordPlugged; an ATV battery beside that at 10.
 // Slot 1, 80 s: its take of the battery charger's slot 1 (lookingAt 0, its press); 95 s: both clips of the car charger on
@@ -9226,6 +9263,10 @@ void Tick(coop::net::Session* session) {
     }
     if (GroupXMode()) {
         GroupXStep(*session, host, t);
+        return;
+    }
+    if (GroupNMode()) {
+        GroupNStep(*session, host, t);
         return;
     }
     if (BoomMode()) {
