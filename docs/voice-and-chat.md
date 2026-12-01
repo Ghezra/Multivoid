@@ -61,7 +61,7 @@ silence, a short burst of static as a transmission starts and, about once in six
 40 to 120 ms under a louder burst. The mixer runs it only for a channel whose frames come over the radio, so the
 same player's proximity voice is never touched (`coop/voice/voice_playback`). Each other player heard over the radio right now is listed down the left edge of the screen, an amber sounding speaker beside the name (`ui/hud`). While the host's game runs an event (its
 `activeEvents` count above zero, what refuses sleep and blocks a save) the radios are jammed: the host tells every
-player (`RadioJam`, on change and to a joiner), a player's radio key sends nothing and plays it a louder static alone,
+player (`RadioJam`, on change and to a joiner), a player's radio key sends nothing, plays it a louder static alone and shows it a red cross and "Radio Interference" at the head of the radio list,
 and the host's session drops a radio frame it is sent before storing or relaying it (`coop/voice/voice_chat`,
 `coop/net/session_voice`). Push-to-talk and whisper are untouched by either. `[V]` (three peers, a client's test tone
 on the radio key: the host and the second client heard it as radio frames; with the host's jam forced, the client got

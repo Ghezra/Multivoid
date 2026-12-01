@@ -95,6 +95,7 @@ struct UiSnapshot {
     float   gainDb = 0.0f;
     float   distanceCm = 0.0f;  // the applied range (cm; 0 = unlimited): the session's, not a Resolve
     uint8_t onRadio[coop::players::kMaxPeers] = {};  // 1: another player heard here over the radio now
+    uint8_t radioJammed = 0;   // 1: this player holds the radio key while an event jams it
 };
 void GetUiSnapshot(UiSnapshot& out);
 void  SetSlotVolume(int slot, float v);
