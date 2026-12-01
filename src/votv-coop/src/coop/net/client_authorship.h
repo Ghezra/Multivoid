@@ -64,6 +64,7 @@ constexpr ClientAuthorship AuthorshipOf(ReliableKind k) {
     case ReliableKind::VendingAsk:
     case ReliableKind::PropVerbAsk:
     case ReliableKind::FlameState:  // a client's own flame; the host's passes them on
+    case ReliableKind::CrankCue:    // a client's own crank; the host's passes them on
     case ReliableKind::GunShot:  // a client's own shot; the host's passes them on
     case ReliableKind::BoltShot:  // a client's own bolt; the host's passes them on
     case ReliableKind::WireAsk:

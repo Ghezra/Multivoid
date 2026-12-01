@@ -146,6 +146,7 @@ inline constexpr RefFn kRefFns[] = {
     {L"prop_emptyfillablepot_c", L"bndevt__prop_emptyfillablepot_dirtcollide_k2node_componentboundevent_0_componentbeginoverlapsignature__delegatesignature", L"prop_emptyfillablepot_c.bndevt__prop_emptyfillablepot_dirtcollide_k2node_componentboundevent_0_componentbeginoverlapsignature__delegatesignature", 0x068571522f5f0453ull, 0x6178e6b7d1da0a07ull},
     {L"prop_emptyfillablepot_c", L"broken", L"prop_emptyfillablepot_c.broken", 0x6a2d5d90ab51fa2dull, 0x0957952f085653f7ull},
     {L"prop_emptyfillablepot_c", L"broken_fire", L"prop_emptyfillablepot_c.broken_fire", 0x6a2d5d90ab51fa2dull, 0x0957952f085653f7ull},
+    {L"prop_equipment_flashlight_c_c", L"crank", L"prop_equipment_flashlight_c_c.crank", 0x6a2d5d90ab51fa2dull, 0xb877cb15b45ba8e5ull},
     {L"prop_equipment_scuba_c", L"actionoptionindex", L"prop_equipment_scuba_c.actionoptionindex", 0x5a7351a33bbf62a6ull, 0x640cb4dee0f18fb5ull},
     {L"prop_fish_c", L"slice", L"prop_fish_c.slice", 0x43a6e052893ced77ull, 0x5a4370095091b683ull},
     {L"prop_fishingrod_c", L"playerhanduse_rmb", L"prop_fishingrod_c.playerhanduse_rmb", 0x5de5f12d89a97b5eull, 0xcb128e5e99a44411ull},

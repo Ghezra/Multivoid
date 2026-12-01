@@ -826,6 +826,14 @@ bool HandlePropDriveEvent(net::Session& session,
         ::coop::flame_sync::OnState(msg.senderPeerSlot, p);
         break;
     }
+    case net::ReliableKind::CrankCue: {
+        // CLIENT->HOST its crank, HOST->ALL a player's (coop/props/flame_sync).
+        if (msg.payloadLen != sizeof(net::CrankCuePayload)) break;
+        net::CrankCuePayload p{};
+        std::memcpy(&p, msg.payload, sizeof(p));
+        ::coop::flame_sync::OnCrank(msg.senderPeerSlot, p);
+        break;
+    }
     case net::ReliableKind::PropVerbAsk: {
         // CLIENT->HOST a chest's or hive's verb (coop/props/prop_verb_sync).
         if (session.role() != net::Role::Host || msg.payloadLen != sizeof(net::PropVerbAskPayload)) break;

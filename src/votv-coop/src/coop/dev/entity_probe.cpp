@@ -7413,6 +7413,81 @@ void GroupCStep(coop::net::Session& session, bool host, uint64_t t) {
     if (host && t >= 92000u) UE_LOGI("[ENTITY] done");
 }
 
+// VOTVCOOP_ENTITY_PROBE=groupd: a thrown plunger and a crank flashlight. HOST 60 s: slot 1 sent 1.5 m before it. Slot 1:
+// 66 s a plunger into its hand, 68 s its throw (the plunger's own right use, as the hand's press runs it), 74 s a crank
+// flashlight into its hand, 77 s to 80 s a crank each second. Every peer, each 3 s from 62 s (`[GROUPD]`): the plungers
+// within 30 m of slot 1's body, those frozen, and the cranks shown here.
+bool GroupDMode() {
+    static const bool v = coop::config::ReadEnv("VOTVCOOP_ENTITY_PROBE") == "groupd";
+    return v;
+}
+void GroupDStep(coop::net::Session& session, bool host, uint64_t t) {
+    void* const me = coop::players::Registry::Get().Local();
+    if (!me) return;
+    static bool s_sent = false;
+    if (host && !s_sent && t >= 60000u) {
+        s_sent = true;
+        ue_wrap::FVector at{};
+        E::TryGetActorLocation(me, at);
+        coop::teleport_client::OrderToPose(session, 1, ue_wrap::FVector{at.X + 150.f, at.Y, at.Z + 20.f}, ue_wrap::FRotator{});
+    }
+    const bool one = !host && coop::players::Registry::Get().LocalPeerId() == 1;
+    if (one) {
+        static int s_did = 0;
+        if (s_did == 0 && t >= 66000u) {
+            s_did = 1;
+            UE_LOGI("[GROUPD] slot 1: a plunger into its hand (ok=%d)",
+                    coop::dev::drill_hand::TakeIntoHandNow(L"plunger", L"prop_plunger_C") ? 1 : 0);
+        }
+        if (s_did == 1 && t >= 68000u) {
+            s_did = 2;
+            std::wstring name;
+            void* held = nullptr;
+            bool ok = ue_wrap::miner::ReadHold(me, name, held) && held;
+            if (ok) {
+                ue_wrap::ParamFrame f(R::FindDispatchFunctionCached(R::ClassOf(held), L"playerHandUse_RMB"));
+                ok = f.valid() && f.Set<void*>(L"player", me) && ue_wrap::Call(held, f);
+            }
+            UE_LOGI("[GROUPD] slot 1: its %ls thrown (ok=%d)", name.c_str(), ok ? 1 : 0);
+        }
+        if (s_did == 2 && t >= 74000u) {
+            s_did = 3;
+            UE_LOGI("[GROUPD] slot 1: a crank flashlight into its hand (ok=%d)",
+                    coop::dev::drill_hand::TakeIntoHandNow(L"flashlight_c", L"prop_equipment_flashlight_c_C") ? 1 : 0);
+        }
+        static uint64_t s_nextCrank = 77000u;
+        if (s_did == 3 && t >= s_nextCrank && t <= 80500u) {
+            s_nextCrank = t + 1000u;
+            void* const held = coop::hand_item::LocalHandActor();
+            ue_wrap::ParamFrame f(held ? R::FindDispatchFunctionCached(R::ClassOf(held), L"crank") : nullptr);
+            UE_LOGI("[GROUPD] slot 1: a crank (ok=%d)", f.valid() && ue_wrap::Call(held, f) ? 1 : 0);
+        }
+    }
+    static uint64_t s_report = 0;
+    if (t < 62000u || t > 100000u || t < s_report) return;
+    s_report = t + 3000u;
+    coop::RemotePlayer* const p1 = coop::players::Registry::Get().Puppet(1);
+    void* const oneBody = one ? me : (p1 && p1->valid() ? p1->GetActor() : nullptr);
+    ue_wrap::FVector ob{};
+    if (!E::TryGetActorLocation(oneBody, ob)) return;
+    int n = 0, frozen = 0;
+    for (void* o : R::FindObjectsByClass(L"prop_plunger_C")) {
+        ue_wrap::FVector q{};
+        if (!o || !R::IsLive(o) || R::NameStartsWith(R::NameOf(o), L"Default__") || !E::TryGetActorLocation(o, q)) continue;
+        if ((q.X - ob.X) * (q.X - ob.X) + (q.Y - ob.Y) * (q.Y - ob.Y) > 3000.f * 3000.f) continue;
+        ++n;
+        int32_t off = -1;
+        uint8_t mask = 0;
+        if (R::FindBoolProperty(R::ClassOf(o), L"frozen", off, mask) && off >= 0 && (static_cast<uint8_t*>(o)[off] & mask)) {
+            ++frozen;
+            UE_LOGI("[GROUPD]   a stuck plunger at (%.0f, %.0f, %.0f)", q.X, q.Y, q.Z);
+        }
+    }
+    UE_LOGI("[GROUPD] %s t=%llu: plungers %d | frozen %d | cranks shown %u", host ? "host" : "client",
+            static_cast<unsigned long long>(t / 1000u), n, frozen, coop::flame_sync::Cranks());
+    if (host && t >= 92000u) UE_LOGI("[ENTITY] done");
+}
+
 // VOTVCOOP_ENTITY_PROBE=charge: the two battery chargers. HOST 60 s: a battery charger 2 m before it, powered, slot 1 at
 // 20; a car battery charger 1.5 m to its side, its cord in by its own cordPlugged; an ATV battery beside that at 10.
 // Slot 1, 80 s: its take of the battery charger's slot 1 (lookingAt 0, its press); 95 s: both clips of the car charger on
@@ -8458,6 +8533,10 @@ void Tick(coop::net::Session* session) {
     }
     if (GroupCMode()) {
         GroupCStep(*session, host, t);
+        return;
+    }
+    if (GroupDMode()) {
+        GroupDStep(*session, host, t);
         return;
     }
     if (BoomMode()) {

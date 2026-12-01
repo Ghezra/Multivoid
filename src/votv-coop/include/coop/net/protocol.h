@@ -34,7 +34,7 @@ inline constexpr uint32_t kMagic = 0x564D5450u;
 // This file is past the 1500-line hard cap and stays there: it is the single-feature exception the
 // rule names. One wire format, whose enum, payload structs and static_asserts are read together;
 // splitting it would put a kind's number in one file and its bytes in another.
-inline constexpr uint16_t kProtocolVersion = 398;
+inline constexpr uint16_t kProtocolVersion = 399;
 
 // The build line. Ghezra/Multivoid's builds are their own line, shown "bg283" where upstream's are "b283": its numbers
 // are minted apart from upstream's, so the same number names two different wires. A line build sets kLineBit, and
@@ -1864,6 +1864,10 @@ enum class ReliableKind : uint16_t {
     // zero) no radio voice crosses, and the host drops any it is sent (coop/voice/voice_chat). Sent on change; late
     // join: the current state. Not pre-world. RadioJamPayload.
     RadioJam = 384,
+    // CLIENT->HOST its crank flashlight's crank, HOST->ALL a player's (coop/props/flame_sync): every other peer runs the
+    // crank on its copy of that player's hand item, which lights its lamp a moment. Not pre-world; late join: none, a
+    // crank is a moment. CrankCuePayload.
+    CrankCue = 385,
 
     // CLIENT->HOST: water a client's bucket took on its own -- the game's own fill while the bucket is carried,
     // where the host's rows pin the copy and the client's change would otherwise be overwritten within a tick
@@ -3134,6 +3138,13 @@ struct FlameStatePayload {
     uint8_t _pad[2];
 };
 static_assert(sizeof(FlameStatePayload) == 4, "FlameStatePayload must be 4 bytes");
+
+// A crank flashlight's crank (CrankCue): the slot of the player holding it (the host's word; a client's own is its sender's).
+struct CrankCuePayload {
+    uint8_t slot;
+    uint8_t _pad[3];
+};
+static_assert(sizeof(CrankCuePayload) == 4, "CrankCuePayload must be 4 bytes");
 
 // A fun gun's shot (GunShot): the shooter's slot (the host's word), its pellets, its eye, its aim and its spread.
 struct GunShotPayload {

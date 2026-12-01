@@ -377,6 +377,15 @@ void* HostSpawnPlacedProp(const coop::net::PropDropIntentPayload& p, const std::
     return actor;
 }
 
+// A plunger a thrown plunger's projectile left stuck where it landed: frozen, born of no player verb.
+bool IsStuckPlunger(void* actor) {
+    if (!actor || R::ClassNameOf(actor) != L"prop_plunger_C") return false;
+    int32_t off = -1;
+    uint8_t mask = 0;
+    return R::FindBoolProperty(R::ClassOf(actor), L"frozen", off, mask) && off >= 0 &&
+           (static_cast<const uint8_t*>(actor)[off] & mask) != 0;
+}
+
 }  // namespace
 
 void Install(coop::net::Session* session) {
@@ -475,9 +484,11 @@ void Tick(coop::net::Session* session) {
         // needs the host-authoritative keyed-prop birth route or it exists only for the client that
         // tore it out. Like a menu prop and unlike a freshBirth it is not born into a hand: it falls
         // where it was torn, so it goes as an ordinary drop intent and its host copy is not put to sleep. A pencil turns a sheet
-        // into a drawable paper the same way (prop_pencil_C's left use, the sheet ended for everyone): that birth goes too.
-        const bool isNotebookSheet =
-            ue_wrap::notebook::IsNotebookSheet(e.actor) || ue_wrap::notebook::IsDrawablePaper(e.actor);
+        // into a drawable paper the same way (prop_pencil_C's left use, the sheet ended for everyone): that birth goes too,
+        // as does a thrown plunger's (its projectile, landed, leaves a frozen prop_plunger_C stuck where it hit).
+        const bool isSheetLikeBirth =
+            ue_wrap::notebook::IsNotebookSheet(e.actor) || ue_wrap::notebook::IsDrawablePaper(e.actor) ||
+            IsStuckPlunger(e.actor);
         const bool freshBirth = !parked &&
             (isDiscBirth ||
              (ue_wrap::tape_caddy::EnsureResolved() &&
@@ -499,7 +510,7 @@ void Tick(coop::net::Session* session) {
         // NOT a freshBirth: that kind means a device put an item in a hand and sleeps the host's
         // copy, while a menu prop is dropped in the world at the player's aim and must fall on the
         // host exactly as it falls here -- the transform block below sends its real physics state.
-        if (!parked && !freshBirth && !e.containerExtract && !e.playerSpawn && !isNotebookSheet) {
+        if (!parked && !freshBirth && !e.containerExtract && !e.playerSpawn && !isSheetLikeBirth) {
             probe::NoteDrainExit(e.actor, "not-a-place-nor-whitelisted-birth", e.tries, key);
             continue;
         }
@@ -586,13 +597,13 @@ void Tick(coop::net::Session* session) {
         probe::NoteDrainExit(e.actor,
                              freshBirth     ? "authored-fresh-birth"
                              : e.playerSpawn ? "authored-player-spawn"
-                             : isNotebookSheet ? "authored-notebook-sheet"
+                             : isSheetLikeBirth ? "authored-sheet-like-birth"
                                              : "authored-drop-intent",
                              e.tries, key);
         UE_LOGI("[PROP-DROP] CLIENT authored %s key='%ls' cls='%ls' name='%ls' loc=(%.1f,%.1f,%.1f) drain |v|=%.1f cm/s throw seq %u%s",
                 freshBirth     ? "FRESH-BIRTH intent"
                 : e.playerSpawn ? "PLAYER-SPAWN intent"
-                : isNotebookSheet ? "NOTEBOOK-SHEET intent"
+                : isSheetLikeBirth ? "SHEET-LIKE BIRTH intent (a torn sheet, a drawn paper, a stuck plunger)"
                                 : "drop intent",
                 key.c_str(), cls.c_str(),
                 WireToWide(p.propName.len, p.propName.data, sizeof(p.propName.data)).c_str(),

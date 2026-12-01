@@ -179,9 +179,10 @@ or not counts as a change. Its use takes it back into the hand, on the taker's m
 others. Two births that are not pieces go to the host the same way: a medium TV's spawner (`prop_tvSpawner_C`) makes its
 TV at random in its begin play and ends itself, which a client refuses, so the host's TV is the one; and a pencil's use on
 a torn sheet (`prop_pencil_C`) makes a drawable paper (`prop_paper_drawable_C`) where the sheet was, which goes to the host
-as a torn sheet does. `[V]` (`coop/dev/entity_probe`, `groupa`, three peers): the host's spawner left one TV on every
+as a torn sheet does, as does a thrown plunger's: its projectile flies on the thrower's machine alone and, landed, leaves a
+frozen plunger stuck where it hit, which the host makes for everyone. `[V]` (`coop/dev/entity_probe`, `groupa`, three peers): the host's spawner left one TV on every
 peer; slot 1's drawable paper and candle were made by the host and reached the second client, and its use of the candle
-ended it on all three.
+ended it on all three; (`groupd`) slot 1's thrown plunger stood frozen where it landed on the host and the second client.
 
 ## Who owns what
 
