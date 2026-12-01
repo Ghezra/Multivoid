@@ -8531,6 +8531,57 @@ void GroupJStep(coop::net::Session& session, bool host, uint64_t t) {
     if (host && t >= 100000u) UE_LOGI("[ENTITY] done");
 }
 
+// VOTVCOOP_ENTITY_PROBE=seats: a seat's drive claimed by its sitter (coop/props/rdrone_sync). HOST 60 s: a swivel seat and a
+// swing seat 3 m before it, 1 m apart, and slot 1 sent 1.5 m before them. Slot 1: 66 s its seat set to the swivel seat (as its
+// sit sets it), 74 s to the swing seat, 82 s cleared. Every peer, each 3 s from 62 s (`[SEATS]`): the seats' places.
+bool SeatsMode() {
+    static const bool v = coop::config::ReadEnv("VOTVCOOP_ENTITY_PROBE") == "seats";
+    return v;
+}
+void SeatsStep(coop::net::Session& session, bool host, uint64_t t) {
+    void* const me = coop::players::Registry::Get().Local();
+    if (!me) return;
+    static ue_wrap::FVector s_base{};
+    static bool s_have = false;
+    static int s_step = 0;
+    auto spot = [&](int k) { return ue_wrap::FVector{s_base.X + 300.f, s_base.Y + 100.f * static_cast<float>(k), s_base.Z + 30.f}; };
+    if (host && s_step == 0 && t >= 60000u) {
+        s_step = 1;
+        E::TryGetActorLocation(me, s_base);
+        s_have = true;
+        const int a = SpawnStamped(L"prop_seat_C", spot(0)) ? 1 : 0;
+        const int b = SpawnStamped(L"prop_sitSwingSeat_C", spot(1)) ? 1 : 0;
+        UE_LOGI("[SEATS] host: laid a swivel seat (ok=%d) and a swing seat (ok=%d)", a, b);
+        coop::teleport_client::OrderToPose(session, 1, ue_wrap::FVector{s_base.X + 150.f, s_base.Y, s_base.Z + 20.f}, ue_wrap::FRotator{});
+    }
+    if (!host && !s_have)
+        if (coop::RemotePlayer* const hp = coop::players::Registry::Get().Puppet(0); hp && hp->valid()) {
+            if (E::TryGetActorLocation(hp->GetActor(), s_base)) s_have = WireNearest(L"prop_seat_C", spot(0)) != nullptr;
+        }
+    if (!s_have) return;
+    if (!host && coop::players::Registry::Get().LocalPeerId() == 1) {
+        static int s_did = 0;
+        const int32_t so = R::FindPropertyOffset(R::ClassOf(me), L"sittingOn");
+        static const uint64_t kAt[] = {66000u, 74000u, 82000u};
+        while (s_did < 3 && t >= kAt[s_did]) {
+            void* const seat = s_did == 0 ? WireNearest(L"prop_seat_C", spot(0)) : s_did == 1 ? WireNearest(L"prop_sitSwingSeat_C", spot(1)) : nullptr;
+            if (so >= 0) *reinterpret_cast<void**>(static_cast<char*>(me) + so) = seat;
+            UE_LOGI("[SEATS] slot 1: its seat set to %s (ok=%d)", s_did == 0 ? "the swivel seat" : s_did == 1 ? "the swing seat" : "none",
+                    so >= 0 ? 1 : 0);
+            ++s_did;
+        }
+    }
+    static uint64_t s_report = 0;
+    if (t < 62000u || t > 100000u || t < s_report) return;
+    s_report = t + 3000u;
+    ue_wrap::FVector a{}, b{};
+    E::TryGetActorLocation(WireNearest(L"prop_seat_C", spot(0)), a);
+    E::TryGetActorLocation(WireNearest(L"prop_sitSwingSeat_C", spot(1)), b);
+    UE_LOGI("[SEATS] %s t=%llu: swivel seat (%.0f, %.0f, %.0f) | swing seat (%.0f, %.0f, %.0f)", host ? "host" : "client",
+            static_cast<unsigned long long>(t / 1000u), a.X, a.Y, a.Z, b.X, b.Y, b.Z);
+    if (host && t >= 94000u) UE_LOGI("[ENTITY] done");
+}
+
 // VOTVCOOP_ENTITY_PROBE=charge: the two battery chargers. HOST 60 s: a battery charger 2 m before it, powered, slot 1 at
 // 20; a car battery charger 1.5 m to its side, its cord in by its own cordPlugged; an ATV battery beside that at 10.
 // Slot 1, 80 s: its take of the battery charger's slot 1 (lookingAt 0, its press); 95 s: both clips of the car charger on
@@ -9632,6 +9683,10 @@ void Tick(coop::net::Session* session) {
     }
     if (GroupJMode()) {
         GroupJStep(*session, host, t);
+        return;
+    }
+    if (SeatsMode()) {
+        SeatsStep(*session, host, t);
         return;
     }
     if (BoomMode()) {

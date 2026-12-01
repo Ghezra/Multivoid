@@ -300,3 +300,7 @@ An IGP and a gravity gun in a running microwave (a blast, a charge into a soft p
 ran on every copy; a client refuses each, and the host's blast, conversion, pose and hits cross. A spooky pumpkin's take is
 asked of the host (op 28), whose copy counts it on the Halloween master. `[V]` (`groupj`, three peers): the boar stood at the
 host's place on slot 1; slot 1's pumpkin take ran on the host.
+A swivel seat or a swing seat a player sits on, and the prop a player paddles from, is that player's to sync while it sits
+(`coop/props/rdrone_sync`, a ride claim as the sled's): the seat's turn, the swing's push and the paddle's stroke were that
+player's forces on a copy the host's pose then overwrote. `[V]` (`seats`, three peers): slot 1 seated on each seat had its
+claim granted by the host.
