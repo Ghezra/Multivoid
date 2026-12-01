@@ -144,6 +144,7 @@ void Playback::ResetSlot(int slot) {
     ch.primed.store(false);
     ch.lastFrameMs.store(0);
     ch.whispering.store(false);
+    ch.radio.store(false);
     ch.posValid.store(false);
 }
 
@@ -297,6 +298,9 @@ void Playback::DeliverInOrder(Channel& ch, const coop::net::VoiceFramePayload& f
 
     ch.whispering.store((f.flags & coop::net::kVoiceFlagWhisper) != 0,
                         std::memory_order_relaxed);
+    const bool radio = (f.flags & coop::net::kVoiceFlagRadio) != 0;
+    ch.radio.store(radio, std::memory_order_relaxed);
+    if (radio) radioFrames_.fetch_add(1, std::memory_order_relaxed);
     ch.lastFrameMs.store(NowMs(), std::memory_order_relaxed);
 }
 
@@ -361,6 +365,27 @@ static void SpatialGains(float sx, float sy, float sz, float lx, float ly, float
     gainR = g * volR;
 }
 
+bool Playback::IsOnRadio(int slot) const {
+    if (slot < 0 || slot >= coop::players::kMaxPeers) return false;
+    const Channel& ch = channels_[slot];
+    const int64_t last = ch.lastFrameMs.load(std::memory_order_relaxed);
+    return ch.radio.load(std::memory_order_relaxed) && last != 0 && NowMs() - last < 250;
+}
+
+// One sample of the radio's static: white noise through a band (a fast low-pass less a slow one, the hiss of a
+// small speaker) with a rare crackle. The audio callback's alone.
+float Playback::NextStatic() {
+    noiseState_ ^= noiseState_ << 13;
+    noiseState_ ^= noiseState_ >> 17;
+    noiseState_ ^= noiseState_ << 5;
+    const float white = static_cast<float>(static_cast<int32_t>(noiseState_)) / 2147483648.0f;
+    noiseLow_ += 0.45f * (white - noiseLow_);
+    noiseHigh_ += 0.03f * (noiseLow_ - noiseHigh_);
+    float s = (noiseLow_ - noiseHigh_) * 2.0f;
+    if ((noiseState_ & 0x7FFu) == 0u) s += (noiseState_ & 0x800u) ? 0.6f : -0.6f;
+    return s;
+}
+
 void Playback::MixOutput(float* out, uint32_t frameCount) {
     std::memset(out, 0, sizeof(float) * 2 * frameCount);
     // The camera mix, while a recording runs here: the first kCamBlockFrames of the block (a callback is far
@@ -398,7 +423,14 @@ void Playback::MixOutput(float* out, uint32_t frameCount) {
         float gainL = 1.0f, gainR = 1.0f;
         float camL = 0.0f, camR = 0.0f;
         const bool whispering = ch.whispering.load(std::memory_order_relaxed);
-        if (ch.posValid.load(std::memory_order_relaxed)) {
+        const bool radio = ch.radio.load(std::memory_order_relaxed);
+        if (radio) {
+            // Over the radio: every player hears it at one level, below a voice beside them, from no side.
+            gainL = gainR = kRadioGain;
+            if (cam && ch.posValid.load(std::memory_order_relaxed))
+                SpatialGains(ch.posX.load(std::memory_order_relaxed), ch.posY.load(std::memory_order_relaxed),
+                             ch.posZ.load(std::memory_order_relaxed), cx, cy, cz, camYawRad, range, whispering, camL, camR);
+        } else if (ch.posValid.load(std::memory_order_relaxed)) {
             const float sx = ch.posX.load(std::memory_order_relaxed);
             const float sy = ch.posY.load(std::memory_order_relaxed);
             const float sz = ch.posZ.load(std::memory_order_relaxed);
@@ -415,11 +447,13 @@ void Playback::MixOutput(float* out, uint32_t frameCount) {
 
         const uint32_t take =
             avail < frameCount ? static_cast<uint32_t>(avail) : frameCount;
+        const float hiss = radio && slot != self ? kRadioStatic * vol : 0.0f;
         for (uint32_t i = 0; i < take; ++i) {
             const float s =
                 static_cast<float>(ch.ring[(read + i) % Channel::kRingSamples]) / 32768.0f;
-            out[2 * i + 0] += s * gainL;
-            out[2 * i + 1] += s * gainR;
+            const float n = hiss != 0.0f ? NextStatic() * hiss : 0.0f;
+            out[2 * i + 0] += s * gainL + n;
+            out[2 * i + 1] += s * gainR + n;
             if (i < camFrames) {
                 camBuf[2 * i + 0] += s * camL;
                 camBuf[2 * i + 1] += s * camR;
@@ -428,6 +462,16 @@ void Playback::MixOutput(float* out, uint32_t frameCount) {
         ch.ringRead.store(read + take, std::memory_order_release);
         // (take < frameCount leaves silence for the tail -- the underrun
         // re-prime triggers on the next callback when avail hits 0.)
+    }
+
+    // The jam: this player pressed the radio key during an event, and hears only static, louder than the radio's.
+    if (jamStatic_.load(std::memory_order_relaxed)) {
+        const float level = kJamStatic * master;
+        for (uint32_t i = 0; i < frameCount; ++i) {
+            const float n = NextStatic() * level;
+            out[2 * i + 0] += n;
+            out[2 * i + 1] += n;
+        }
     }
 
     // The camera block to its ring: dropped whole when the game thread has not drained a second of it.

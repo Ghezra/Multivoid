@@ -52,6 +52,8 @@ void SubscribeRows();
 
 // Wire ingest (display-only state).
 void OnVoiceState(const coop::net::VoiceStatePayload& p, uint8_t senderSlot);
+// CLIENT: the host's word on the radios (jammed while an event runs).
+void OnRadioJam(const coop::net::RadioJamPayload& p);
 
 // Host: replay known peer voice states to a late joiner.
 void ReplayPeerStatesToSlot(int peerSlot);

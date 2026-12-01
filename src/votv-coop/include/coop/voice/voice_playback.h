@@ -29,6 +29,11 @@ namespace coop::voice {
 // The vertical fade scales with the range: 3200 cm of fade at the 4800 cm default (SVC's 32-block
 // fade over its 48-block range).
 constexpr float kVerticalFadeRatio = 3200.0f / 4800.0f;
+// The radio: a voice over it is heard at 0.8 of a voice beside the listener, with static at about -34 dB under it;
+// the jam's static, heard by the player pressing the key during an event, is louder.
+constexpr float kRadioGain = 0.8f;
+constexpr float kRadioStatic = 0.02f;
+constexpr float kJamStatic = 0.05f;
 
 // The row's default range, read where it lives.
 inline float DefaultRangeCm() {
@@ -69,6 +74,12 @@ public:
 
     // Live-tunable (dev menu).
     void SetMasterVolume(float v) { masterVolume_.store(v, std::memory_order_relaxed); }
+    // The jam's static, heard by this player alone while it holds the radio key during a jam. Any thread.
+    void SetJamStatic(bool on) { jamStatic_.store(on, std::memory_order_relaxed); }
+    // Whether `slot`'s voice is coming over the radio (its newest frame's flag), and how many radio frames this peer
+    // decoded since its devices opened. Any thread.
+    bool IsOnRadio(int slot) const;
+    uint32_t RadioFramesHeard() const { return radioFrames_.load(std::memory_order_relaxed); }
     float MasterVolume() const { return masterVolume_.load(std::memory_order_relaxed); }
     // The proximity range (cm; 0 = unlimited): the session's voice.distance_cm, applied live by
     // the row's subscriber; the mixer thread reads it.
@@ -112,6 +123,7 @@ private:
         // TalkCache + per-frame whisper state (icons + attenuation radius).
         std::atomic<int64_t> lastFrameMs{0};
         std::atomic<bool> whispering{false};
+        std::atomic<bool> radio{false};   // the newest frame came over the radio: one level, no distance, static
 
         // Mixer position (GT writes, callback reads; per-component atomics --
         // a torn read across components misplaces one 10 ms block, inaudible).
@@ -140,6 +152,12 @@ private:
     std::vector<float> camScratch_;   // 2 * kCamBlockFrames
     std::atomic<uint64_t> camWrite_{0}, camRead_{0}, camDropped_{0};
     std::atomic<float> masterVolume_{1.0f};
+    std::atomic<bool> jamStatic_{false};
+    std::atomic<uint32_t> radioFrames_{0};
+    // The static's generator: the audio callback's own state.
+    uint32_t noiseState_ = 0x9E3779B9u;
+    float noiseLow_ = 0.f, noiseHigh_ = 0.f;
+    float NextStatic();
     std::atomic<float> distanceCm_{4800.0f};
     int jitterThreshold_ = 3;
     int prebufferFrames_ = 5;

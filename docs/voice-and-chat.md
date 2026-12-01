@@ -50,6 +50,20 @@ and a whisper stays local `[?]`. A peer is drawn as talking when a
 frame of theirs decoded within the last quarter second; mute, disabled and whisper are presence
 states relayed on change. A developer flag replaces the microphone with a test tone.
 
+### The radio
+
+A third push-to-talk key, the radio (`voice.radio_ptt_key`, H by default, which no game control uses; set in the V
+panel, where the key's button takes the next key pressed, or Off), sends the voice marked as radio. Every other player
+hears it at any distance and from no side, at 0.8 of a voice beside them, with a quiet static under it (band-limited
+noise and a rare crackle, about -34 dB) (`coop/voice/voice_playback`). While the host's game runs an event (its
+`activeEvents` count above zero, what refuses sleep and blocks a save) the radios are jammed: the host tells every
+player (`RadioJam`, on change and to a joiner), a player's radio key sends nothing and plays it a louder static alone,
+and the host's session drops a radio frame it is sent before storing or relaying it (`coop/voice/voice_chat`,
+`coop/net/session_voice`). Push-to-talk and whisper are untouched by either. `[V]` (three peers, a client's test tone
+on the radio key: the host and the second client heard it as radio frames; with the host's jam forced, the client got
+the jam, its key played the static and no radio frame reached anyone; by hand on the rig, the jam's static was heard
+by the presser alone and push-to-talk had none.)
+
 ### The camcorder
 
 The camcorder (`prop_vidcam_C`) records through the gamemode's camera manager, on the MSC_Record
@@ -87,6 +101,7 @@ seconds long).
 | `ChatSpeaker`, `ChatLine` | the host to all | who the following line is from; the committed line with its sequence |
 | `VoiceFrame` (stream) | the speaker, relayed by the host | one twenty-millisecond frame, sequenced |
 | `VoiceState` | each peer, relayed | muted, disabled, whispering |
+| `RadioJam` | the host to all | the radios jammed (an event runs) or clear |
 
 ## Late join
 

@@ -34,7 +34,7 @@ inline constexpr uint32_t kMagic = 0x564D5450u;
 // This file is past the 1500-line hard cap and stays there: it is the single-feature exception the
 // rule names. One wire format, whose enum, payload structs and static_asserts are read together;
 // splitting it would put a kind's number in one file and its bytes in another.
-inline constexpr uint16_t kProtocolVersion = 390;
+inline constexpr uint16_t kProtocolVersion = 391;
 
 // The build line. Ghezra/Multivoid's builds are their own line, shown "bg283" where upstream's are "b283": its numbers
 // are minted apart from upstream's, so the same number names two different wires. A line build sets kLineBit, and
@@ -1860,6 +1860,10 @@ enum class ReliableKind : uint16_t {
     // bait and a catch on the line (the caught prop's element id). Each peer shows it on that player's rod. Late join:
     // every rod's bait, every line out and every catch on one. Not pre-world. FishPayload.
     FishState = 383,
+    // HOST->ALL: whether the radios are jammed: while the host's game runs an event (its activeEvents count above
+    // zero) no radio voice crosses, and the host drops any it is sent (coop/voice/voice_chat). Sent on change; late
+    // join: the current state. Not pre-world. RadioJamPayload.
+    RadioJam = 384,
 
     // CLIENT->HOST: water a client's bucket took on its own -- the game's own fill while the bucket is carried,
     // where the host's rows pin the copy and the client's change would otherwise be overwritten within a tick
@@ -2359,10 +2363,12 @@ static_assert(sizeof(DeskCursorPosePacket) == 28, "DeskCursorPosePacket must be 
 // One 20 ms Opus frame (MsgType::VoiceFrame). The datagram carries 8 + opusLen bytes. seq is the
 // per-sender voice sequence the jitter buffer orders by. A stop marker (flag bit 1, opusLen 0)
 // ends a burst: the receiver flushes and resets its decoder. Whisper (bit 0) halves the
-// attenuation radius. The speaker is the header's senderSlot.
+// attenuation radius. Radio (bit 2) is heard by every player at one level, with no distance or pan, and over static.
+// The speaker is the header's senderSlot.
 inline constexpr int kVoiceMaxOpusBytes = 200;  // encoder hard cap (48 kbps VOIP ~ 120 B typical)
 inline constexpr uint8_t kVoiceFlagWhisper = 0x01;
 inline constexpr uint8_t kVoiceFlagStop    = 0x02;
+inline constexpr uint8_t kVoiceFlagRadio   = 0x04;
 struct VoiceFramePayload {
     uint8_t  flags;     // kVoiceFlag*
     uint8_t  _pad;
@@ -2379,6 +2385,13 @@ static_assert(sizeof(VoiceFramePayload) == kVoiceFrameHeadBytes + kVoiceMaxOpusB
               "VoiceFramePayload layout drifted");
 static_assert(sizeof(VoiceFramePacket) == 228,  // 20+8+200; kMaxPacketBytes (256) declared below
               "VoiceFramePacket must fit one datagram");
+
+// The radios jammed or not (ReliableKind::RadioJam).
+struct RadioJamPayload {
+    uint8_t jammed;   // 1 while the host's game runs an event
+    uint8_t pad[3];   // zero
+};
+static_assert(sizeof(RadioJamPayload) == 4, "RadioJamPayload must be 4 bytes");
 
 // Voice presence for the icon surfaces (ReliableKind::VoiceState).
 struct VoiceStatePayload {
