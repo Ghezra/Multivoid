@@ -9207,6 +9207,119 @@ void GunsStep(coop::net::Session& session, bool host, uint64_t t) {
     if (host && t >= 96000u) UE_LOGI("[ENTITY] done");
 }
 
+// VOTVCOOP_ENTITY_PROBE=stars: a star spawner's ceiling stars. Slot 1: 66 s itself moved 1.5 m from the nearest server box,
+// 68 s a star spawner into its hand, 70 s its look set on the box and its left use. Every peer, each 3 s from 62 s
+// (`[STARS]`): the ceiling stars within 4 m of that box.
+bool StarsMode() {
+    static const bool v = coop::config::ReadEnv("VOTVCOOP_ENTITY_PROBE") == "stars";
+    return v;
+}
+void StarsStep(coop::net::Session& session, bool host, uint64_t t) {
+    void* const me = coop::players::Registry::Get().Local();
+    if (!me) return;
+    static void* s_box = nullptr;
+    static ue_wrap::FVector s_at{};
+    if (!s_box) {
+        ue_wrap::FVector base{};
+        if (!E::TryGetActorLocation(me, base)) return;
+        s_box = Tools2NearestOf(L"serverBox_C", base, 1.0e6f);
+        if (!s_box || !E::TryGetActorLocation(s_box, s_at)) return;
+    }
+    if (host && t >= 60000u) {
+        static bool s_sent = false;
+        if (!s_sent) {
+            s_sent = true;
+            UE_LOGI("[STARS] host: slot 1 sent 1.5 m from the nearest server box (ok=%d)",
+                    coop::teleport_client::OrderToPose(session, 1, ue_wrap::FVector{s_at.X + 150.f, s_at.Y, s_at.Z + 20.f}, ue_wrap::FRotator{}) ? 1 : 0);
+        }
+    }
+    if (!host && coop::players::Registry::Get().LocalPeerId() == 1) {
+        static int s_did = 0;
+        if (s_did == 0 && t >= 68000u) {
+            s_did = 1;
+            const std::wstring row = RowOfClass(L"prop_ceilingstarsspawn_C");
+            UE_LOGI("[STARS] slot 1: a star spawner into its hand (ok=%d)",
+                    !row.empty() && coop::dev::drill_hand::TakeIntoHandNow(row.c_str(), L"prop_ceilingstarsspawn_C") ? 1 : 0);
+        }
+        if (s_did == 1 && t >= 70000u) {
+            s_did = 2;
+            const bool look = ue_wrap::hit_result::WriteField(me, L"hitResult", s_box, E::RootComponentOf(s_box),
+                                                              ue_wrap::FVector{s_at.X, s_at.Y, s_at.Z + 40.f});
+            UE_LOGI("[STARS] slot 1: its look on the box (ok=%d) and its left use (ran=%d)", look ? 1 : 0,
+                    CallPlayer(coop::hand_item::LocalHandActor(), L"playerHandUse_LMB", me) ? 1 : 0);
+        }
+    }
+    static uint64_t s_report = 0;
+    if (t < 62000u || t > 100000u || t < s_report) return;
+    s_report = t + 3000u;
+    int n = 0;
+    for (void* o : R::FindObjectsByClass(L"ceilingstars_C")) {
+        ue_wrap::FVector q{};
+        if (o && R::IsLive(o) && !R::NameStartsWith(R::NameOf(o), L"Default__") && E::TryGetActorLocation(o, q) &&
+            (q.X - s_at.X) * (q.X - s_at.X) + (q.Y - s_at.Y) * (q.Y - s_at.Y) < 400.f * 400.f)
+            ++n;
+    }
+    UE_LOGI("[STARS] %s t=%llu: ceiling stars %d", host ? "host" : "client", static_cast<unsigned long long>(t / 1000u), n);
+    if (host && t >= 92000u) UE_LOGI("[ENTITY] done");
+}
+
+// VOTVCOOP_ENTITY_PROBE=remote: a TV remote's press of a desk lamp from 10 m. HOST 60 s: a desk lamp 3 m before it, slot 1
+// sent 10 m before it. Slot 1: 66 s a TV remote into its hand, 68 s the remote linked to the lamp (its objectUse, use 1),
+// 70 s its right use. Every peer, each 3 s from 62 s (`[REMOTE]`): whether the lamp is on.
+bool RemoteMode() {
+    static const bool v = coop::config::ReadEnv("VOTVCOOP_ENTITY_PROBE") == "remote";
+    return v;
+}
+void RemoteStep(coop::net::Session& session, bool host, uint64_t t) {
+    void* const me = coop::players::Registry::Get().Local();
+    if (!me) return;
+    static ue_wrap::FVector s_base{};
+    static bool s_have = false;
+    static int s_step = 0;
+    const auto spot = [&]() { return ue_wrap::FVector{s_base.X + 300.f, s_base.Y, s_base.Z + 30.f}; };
+    if (host && s_step == 0 && t >= 60000u) {
+        s_step = 1;
+        E::TryGetActorLocation(me, s_base);
+        s_have = true;
+        UE_LOGI("[REMOTE] host: laid a desk lamp (ok=%d)", SpawnStamped(L"prop_deskLamp_C", spot()) ? 1 : 0);
+        coop::teleport_client::OrderToPose(session, 1, ue_wrap::FVector{s_base.X + 1300.f, s_base.Y, s_base.Z + 20.f}, ue_wrap::FRotator{});
+    }
+    if (!host && !s_have)
+        if (coop::RemotePlayer* const hp = coop::players::Registry::Get().Puppet(0); hp && hp->valid())
+            if (E::TryGetActorLocation(hp->GetActor(), s_base)) s_have = Tools2NearestOf(L"prop_deskLamp_C", spot(), 200.f) != nullptr;
+    if (!s_have) return;
+    void* const lamp = Tools2NearestOf(L"prop_deskLamp_C", spot(), 200.f);
+    if (!host && coop::players::Registry::Get().LocalPeerId() == 1) {
+        static int s_did = 0;
+        if (s_did == 0 && t >= 66000u) {
+            s_did = 1;
+            const std::wstring row = RowOfClass(L"prop_tvremote_C");
+            UE_LOGI("[REMOTE] slot 1: a TV remote into its hand (ok=%d)",
+                    !row.empty() && coop::dev::drill_hand::TakeIntoHandNow(row.c_str(), L"prop_tvremote_C") ? 1 : 0);
+        }
+        void* const rem = coop::hand_item::LocalHandActor();
+        if (s_did == 1 && t >= 68000u) {
+            s_did = 2;
+            const int32_t uo = rem ? R::FindPropertyOffset(R::ClassOf(rem), L"objectUse") : -1;
+            const int32_t ut = rem ? R::FindPropertyOffset(R::ClassOf(rem), L"useType") : -1;
+            if (uo >= 0) *reinterpret_cast<void**>(static_cast<char*>(rem) + uo) = lamp;
+            if (ut >= 0) *(static_cast<uint8_t*>(rem) + ut) = 1;   // its second use, action 5: the lamp's switch
+            UE_LOGI("[REMOTE] slot 1: its remote linked to the lamp (ok=%d)", uo >= 0 && ut >= 0 && lamp ? 1 : 0);
+        }
+        if (s_did == 2 && t >= 70000u) {
+            s_did = 3;
+            UE_LOGI("[REMOTE] slot 1: its right use (ran=%d)", CallPlayer(rem, L"playerHandUse_RMB", me) ? 1 : 0);
+        }
+    }
+    static uint64_t s_report = 0;
+    if (t < 62000u || t > 96000u || t < s_report) return;
+    s_report = t + 3000u;
+    const int32_t ao = lamp ? R::FindPropertyOffset(R::ClassOf(lamp), L"active") : -1;
+    UE_LOGI("[REMOTE] %s t=%llu: lamp on %d", host ? "host" : "client", static_cast<unsigned long long>(t / 1000u),
+            ao >= 0 ? static_cast<int>(*(static_cast<const uint8_t*>(lamp) + ao)) : -1);
+    if (host && t >= 92000u) UE_LOGI("[ENTITY] done");
+}
+
 // VOTVCOOP_ENTITY_PROBE=charge: the two battery chargers. HOST 60 s: a battery charger 2 m before it, powered, slot 1 at
 // 20; a car battery charger 1.5 m to its side, its cord in by its own cordPlugged; an ATV battery beside that at 10.
 // Slot 1, 80 s: its take of the battery charger's slot 1 (lookingAt 0, its press); 95 s: both clips of the car charger on
@@ -10340,6 +10453,14 @@ void Tick(coop::net::Session* session) {
     }
     if (GunsMode()) {
         GunsStep(*session, host, t);
+        return;
+    }
+    if (StarsMode()) {
+        StarsStep(*session, host, t);
+        return;
+    }
+    if (RemoteMode()) {
+        RemoteStep(*session, host, t);
         return;
     }
     if (BoomMode()) {

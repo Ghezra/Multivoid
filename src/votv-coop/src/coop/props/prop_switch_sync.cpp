@@ -11,6 +11,7 @@
 // `alarm`, so the switch is read where it lands, whatever pressed it.
 
 #include "coop/props/prop_switch_sync.h"
+#include "coop/player/hand_item.h"
 
 #include "coop/element/element.h"
 #include "coop/element/registry.h"
@@ -411,9 +412,11 @@ void OnIntent(int senderSlot, const N::PropSwitchPayload& p) {
     coop::RemotePlayer* const rp = coop::players::Registry::Get().Puppet(static_cast<uint8_t>(senderSlot));
     void* const body = rp ? rp->actor() : nullptr;
     ue_wrap::FVector bodyAt{}, at{};
+    // A TV remote in the sender's hand presses its linked prop from anywhere (its RMB runs the prop's own action).
+    const bool remote = coop::hand_item::HeldClassIs(static_cast<uint8_t>(senderSlot), L"prop_tvremote_C");
     const bool reach = body && E::TryGetActorLocation(body, bodyAt) && E::TryGetActorLocation(obj, at) &&
-                       (bodyAt.X - at.X) * (bodyAt.X - at.X) + (bodyAt.Y - at.Y) * (bodyAt.Y - at.Y) +
-                               (bodyAt.Z - at.Z) * (bodyAt.Z - at.Z) <= kReachCm * kReachCm;
+                       (remote || (bodyAt.X - at.X) * (bodyAt.X - at.X) + (bodyAt.Y - at.Y) * (bodyAt.Y - at.Y) +
+                                          (bodyAt.Z - at.Z) * (bodyAt.Z - at.Z) <= kReachCm * kReachCm);
     const bool onRefused = kKinds[kind].offOnly && want.on && !cur.on;
     if (!reach || cur == want || onRefused) {
         if (onRefused)
