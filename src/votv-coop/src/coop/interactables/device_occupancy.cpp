@@ -10,6 +10,7 @@
 #include "coop/interactables/desk_input_sync.h"  // PingActiveSlot, the desk FSM-hold
 #include "coop/net/session.h"
 #include "coop/net/wire_key_util.h"
+#include "coop/player/chair_seat.h"   // a sofa's own sit boxes: the aimed seat, and a seat another holds
 #include "coop/player/players_registry.h"
 #include "coop/player/puppet_events.h"   // AddLifeListener: a client pinger dead
 #include "coop/player/remote_player.h"  // IsRagdollDisplayed: a client pinger knocked down
@@ -338,6 +339,13 @@ void OnUseInputPre(void* self, void*, void*) {
     // pawn by construction.
     void* aimed = ue_wrap::engine::ReadMainPlayerLookAtActor(self);
     if (!aimed) return;
+
+    // A prop that carries more than one sit box (a sofa): the press seats this player on the box he aimed at, and a
+    // box another player holds refuses here, before the sit -- nothing is stood up, nothing is clipped.
+    if (coop::chair_seat::OnAimSit(self, aimed)) {
+        DS::ClearAimForDispatch(self);
+        return;
+    }
 
     // A passenger only looks around: the use key does nothing while it rides (or asks to).
     if (coop::atv_passenger::Riding()) {
