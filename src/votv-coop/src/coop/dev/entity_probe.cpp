@@ -92,6 +92,7 @@
 #include "coop/props/detector_sync.h"
 #include "coop/props/flame_sync.h"
 #include "coop/props/gun_sync.h"
+#include "coop/dev/nail_act.h"
 #include "coop/world/dig_sync.h"
 #include "ue_wrap/world/economy.h"
 #include "ue_wrap/world/world_singleton.h"
@@ -7676,6 +7677,170 @@ void GroupFStep(coop::net::Session& session, bool host, uint64_t t) {
     if (host && t >= 98000u) UE_LOGI("[ENTITY] done");
 }
 
+// VOTVCOOP_ENTITY_PROBE=groupg: a balloon tied to a nail, a baguette's plush and a goose's Rufus. HOST 60 s: two boxes 3 m
+// before it 60 cm apart, two baguettes and a goose to their side, slot 1 sent 1.5 m before them; 64 s the boxes nailed
+// together (the nailgun's own nailNail); 66 s a balloon pack into its hand, 67 s its left use on the nail. Slot 1: 70 s a
+// balloon pack into its hand, 71 s its left use on the nail; 76 s a cigarette lit here and its seat set, 77 s its eat of a
+// baguette (asked of the host; its replay's `eaten` makes the plush of the other), 84 s the seat cleared; 88 s its copy
+// of the goose broken. Every peer, each 3 s from 62 s (`[GROUPG]`): the balloons by the nail and those tied, the
+// baguettes and plushes by them, and the Rufus here.
+bool GroupGMode() {
+    static const bool v = coop::config::ReadEnv("VOTVCOOP_ENTITY_PROBE") == "groupg";
+    return v;
+}
+class GroupGVoice final : public coop::dev::nail_act::Voice {
+public:
+    void Info(const char* line) override { UE_LOGI("[GROUPG] %s", line); }
+    void Warn(const char* line) override { UE_LOGW("[GROUPG] %s", line); }
+    void Event(const char* line) override { UE_LOGI("[GROUPG] %s", line); }
+    void Unmeasured(const char* act, const char* line) override { UE_LOGW("[GROUPG] %s: %s", act, line); }
+    std::string TransformOf(void* actor) override {
+        ue_wrap::FVector at{};
+        char b[96] = "unread";
+        if (E::TryGetActorLocation(actor, at)) std::snprintf(b, sizeof(b), "(%.0f,%.0f,%.0f)", at.X, at.Y, at.Z);
+        return b;
+    }
+    std::string LabelOf(void* actor) override { return actor ? "box" : "none"; }
+    std::string NailState(void*) override { return "-"; }
+};
+void GroupGStep(coop::net::Session& session, bool host, uint64_t t) {
+    void* const me = coop::players::Registry::Get().Local();
+    if (!me) return;
+    static ue_wrap::FVector s_base{};
+    static bool s_have = false;
+    static int s_step = 0;
+    auto at = [&](float dx, float dy) { return ue_wrap::FVector{s_base.X + dx, s_base.Y + dy, s_base.Z + 30.f}; };
+    auto tieTo = [&](void* nail, const char* who) {
+        // A pack of this machine's own: its left use is the hand's Blueprint, which reads only the player's hit and itself.
+        static ue_wrap::CachedObjRef s_pack;
+        if (!s_pack.Get()) {
+            const CR::Resolved r = CR::ResolveClass(L"prop_balloonPack_C", CR::AnyFamily(), CR::Load::Immediate);
+            void* const cls = r.state == CR::ClassState::Found ? r.cls : nullptr;
+            ue_wrap::FVector m{};
+            E::TryGetActorLocation(me, m);
+            s_pack.Set(cls ? E::SpawnActor(cls, ue_wrap::FVector{m.X, m.Y, m.Z + 400.f}) : nullptr);
+        }
+        void* const pack = s_pack.Get();
+        ue_wrap::FVector q{};
+        bool ok = nail && pack && E::TryGetActorLocation(nail, q) &&
+                  ue_wrap::hit_result::WriteField(me, L"hitresult", nail, E::RootComponentOf(nail), q);
+        if (ok) {
+            ue_wrap::ParamFrame f(R::FindDispatchFunctionCached(R::ClassOf(pack), L"playerHandUse_LMB"));
+            ok = f.valid() && f.Set<void*>(L"player", me) && ue_wrap::Call(pack, f);
+        }
+        UE_LOGI("[GROUPG] %s: its balloon pack used on the nail (ok=%d; nail %d, pack %d)", who, ok ? 1 : 0, nail ? 1 : 0,
+                pack ? 1 : 0);
+    };
+    if (host && s_step == 0 && t >= 60000u) {
+        s_step = 1;
+        ue_wrap::FVector me0{};
+        E::TryGetActorLocation(me, me0);
+        s_base = {me0.X + 300.f, me0.Y, me0.Z};
+        s_have = true;
+        void* const box = R::FindClass(L"prop_box_C");
+        int ok = (box && E::SpawnActor(box, at(0.f, 0.f))) ? 1 : 0;
+        ok = ok * 10 + ((box && E::SpawnActor(box, at(0.f, 60.f))) ? 1 : 0);
+        ok = ok * 10 + (SpawnStamped(L"prop_cookingFood_french_C", at(-100.f, -150.f)) ? 1 : 0);
+        ok = ok * 10 + (SpawnStamped(L"prop_cookingFood_french_C", at(-100.f, -110.f)) ? 1 : 0);
+        ok = ok * 10 + (SpawnStamped(L"prop_goose_C", at(0.f, -300.f)) ? 1 : 0);
+        UE_LOGI("[GROUPG] host: laid two boxes, two baguettes and a goose (ok=%05d)", ok);
+        coop::teleport_client::OrderToPose(session, 1, ue_wrap::FVector{me0.X + 150.f, me0.Y - 60.f, me0.Z + 20.f}, ue_wrap::FRotator{});
+    }
+    if (!host && !s_have)
+        if (coop::RemotePlayer* const hp = coop::players::Registry::Get().Puppet(0); hp && hp->valid()) {
+            ue_wrap::FVector h{};
+            if (E::TryGetActorLocation(hp->GetActor(), h)) {
+                s_base = {h.X + 300.f, h.Y, h.Z};
+                s_have = WireNearest(L"prop_goose_C", at(0.f, -300.f)) != nullptr;
+            }
+        }
+    if (!s_have) return;
+    if (host && s_step == 1 && t >= 64000u) {
+        s_step = 2;
+        static GroupGVoice v;
+        void* const a = WireNearest(L"prop_box_C", at(0.f, 0.f));
+        void* const b = WireNearest(L"prop_box_C", at(0.f, 60.f));
+        void* nail = nullptr;
+        const bool ok = a && b && a != b &&
+                        coop::dev::nail_act::NailThePair(v, "groupg", "G1",
+                                                         ue_wrap::asset_load::LoadObjectByPath(L"/Game/objects/nail.nail_C"), a, b, nail);
+        UE_LOGI("[GROUPG] host: the boxes nailed (ok=%d)", ok ? 1 : 0);
+    }
+    if (host && s_step == 2 && t >= 66000u) {
+        s_step = 3;
+
+    }
+    if (host && s_step == 3 && t >= 67000u) {
+        s_step = 4;
+        tieTo(WireNearest(L"nail_C", at(0.f, 30.f)), "host");
+    }
+    const bool one = !host && coop::players::Registry::Get().LocalPeerId() == 1;
+    static ue_wrap::CachedObjRef s_cig;
+    if (one) {
+        static int s_did = 0;
+        if (s_did == 0 && t >= 70000u) {
+            s_did = 1;
+
+        }
+        if (s_did == 1 && t >= 71000u) {
+            s_did = 2;
+            tieTo(WireNearest(L"nail_C", at(0.f, 30.f)), "slot 1");
+        }
+        const int32_t so = R::FindPropertyOffset(R::ClassOf(me), L"sittingOn");
+        if (s_did == 2 && t >= 76000u) {
+            s_did = 3;
+            const CR::Resolved cig = CR::ResolveClass(L"cig_C", CR::AnyFamily(), CR::Load::Immediate);
+            ue_wrap::FVector q{};
+            E::TryGetActorLocation(me, q);
+            void* const c = cig.state == CR::ClassState::Found && cig.cls ? E::SpawnActor(cig.cls, ue_wrap::FVector{q.X, q.Y, q.Z + 300.f}) : nullptr;
+            s_cig.Set(c);
+            void* const seat = WireNearest(L"prop_box_C", at(0.f, 0.f));
+            if (so >= 0) *reinterpret_cast<void**>(static_cast<char*>(me) + so) = seat;
+            UE_LOGI("[GROUPG] slot 1: a cigarette lit here (ok=%d) and its seat set (ok=%d)", c ? 1 : 0, so >= 0 && seat ? 1 : 0);
+        }
+        if (s_did == 3 && t >= 77000u) {
+            s_did = 4;
+            // Its last bite's `eaten`, as the granted eat's replay runs it on this machine.
+            void* const bag = WireNearest(L"prop_cookingFood_french_C", at(-100.f, -150.f));
+            ue_wrap::ParamFrame f(bag ? R::FindDispatchFunctionCached(R::ClassOf(bag), L"eaten") : nullptr);
+            UE_LOGI("[GROUPG] slot 1: its baguette eaten (ran=%d)", f.valid() && f.Set<void*>(L"player", me) && ue_wrap::Call(bag, f) ? 1 : 0);
+        }
+        if (s_did == 4 && t >= 84000u) {
+            s_did = 5;
+            if (so >= 0) *reinterpret_cast<void**>(static_cast<char*>(me) + so) = nullptr;
+            if (void* const c = s_cig.Get()) E::DestroyActor(c);
+            UE_LOGI("[GROUPG] slot 1: its seat cleared, the cigarette gone");
+        }
+        if (s_did == 5 && t >= 88000u) {
+            s_did = 6;
+            void* const goose = WireNearest(L"prop_goose_C", at(0.f, -300.f));
+            ue_wrap::ParamFrame f(goose ? R::FindDispatchFunctionCached(R::ClassOf(goose), L"broken") : nullptr);
+            UE_LOGI("[GROUPG] slot 1: its goose broken (ran=%d)", f.valid() && ue_wrap::Call(goose, f) ? 1 : 0);
+        }
+    }
+    static uint64_t s_report = 0;
+    if (t < 62000u || t > 110000u || t < s_report) return;
+    s_report = t + 3000u;
+    const ue_wrap::FVector nailAt = at(0.f, 30.f);
+    int balloons = 0, tied = 0;
+    for (const wchar_t* cls : {L"prop_balloon_C", L"prop_balloon_b_C", L"prop_balloon_h_C"})
+        for (void* o : R::FindObjectsByClass(cls)) {
+            ue_wrap::FVector q{};
+            if (!o || !R::IsLive(o) || R::NameStartsWith(R::NameOf(o), L"Default__") || !E::TryGetActorLocation(o, q)) continue;
+            if ((q.X - nailAt.X) * (q.X - nailAt.X) + (q.Y - nailAt.Y) * (q.Y - nailAt.Y) > 1500.f * 1500.f) continue;
+            ++balloons;
+            const int32_t no = R::FindPropertyOffset(R::ClassOf(o), L"nail");
+            if (no >= 0 && *reinterpret_cast<void**>(static_cast<char*>(o) + no)) ++tied;
+        }
+    int rufus = 0;
+    for (void* o : R::FindObjectsByClass(L"rufus_C"))
+        if (o && R::IsLive(o) && !R::NameStartsWith(R::NameOf(o), L"Default__")) ++rufus;
+    UE_LOGI("[GROUPG] %s t=%llu: balloons %d, tied %d | baguettes %d, plushes %d | geese %d, Rufus %d", host ? "host" : "client",
+            static_cast<unsigned long long>(t / 1000u), balloons, tied, GroupACount(L"prop_cookingFood_french_C", s_base),
+            GroupACount(L"prop_moniquePlush_C", s_base), GroupACount(L"prop_goose_C", s_base), rufus);
+    if (host && t >= 102000u) UE_LOGI("[ENTITY] done");
+}
+
 // VOTVCOOP_ENTITY_PROBE=charge: the two battery chargers. HOST 60 s: a battery charger 2 m before it, powered, slot 1 at
 // 20; a car battery charger 1.5 m to its side, its cord in by its own cordPlugged; an ATV battery beside that at 10.
 // Slot 1, 80 s: its take of the battery charger's slot 1 (lookingAt 0, its press); 95 s: both clips of the car charger on
@@ -8733,6 +8898,10 @@ void Tick(coop::net::Session* session) {
     }
     if (GroupFMode()) {
         GroupFStep(*session, host, t);
+        return;
+    }
+    if (GroupGMode()) {
+        GroupGStep(*session, host, t);
         return;
     }
     if (BoomMode()) {

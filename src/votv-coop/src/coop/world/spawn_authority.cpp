@@ -158,6 +158,9 @@ UE_FACT_FN(kRowTimerJumpFossCrys, "spawn_authority", L"prop_fossCrys_C", L"timer
 // The medium TV's spawner prop spawns its TV (one of two, at random) in its begin play and destroys itself: a client's copy made a
 // second TV of its own beside the host's. The host's TV and the spawner's end both cross.
 UE_FACT_FN(kRowBeginPlayTvSpawner, "spawn_authority", L"prop_tvSpawner_C", L"ReceiveBeginPlay", Declared);
+// A goose's Rufus (an NPC mirror on a client) dies of a hard landing in its ImpactDamage: a mirror's own landing ended it on that
+// client alone while the host's stood. Its death is the host's, and crosses as the NPC's destroy.
+UE_FACT_FN(kRowImpactRufus, "spawn_authority", L"rufus_C", L"ImpactDamage", Declared);
 
 // One row: the facts row a client must not run, and the tag its refusal log carries.
 struct Row {
@@ -325,6 +328,7 @@ constexpr Row kRows[] = {
     {&kRowAttemptExplodePuffball,         "puffballMature.attemptExplode"},
     {&kRowBeginPlayPuffBurst,             "puffballExplosion.ReceiveBeginPlay"},
     {&kRowBeginPlayTvSpawner,             "tvSpawner.ReceiveBeginPlay"},
+    {&kRowImpactRufus,                    "rufus.ImpactDamage"},
     // A fossil crystal's timer rolls its hop and its burial (a buried item born, the crystal gone); the host's hop
     // crosses as the prop's motion, its buried item on the build lane and its going as a prop destroy.
     {&kRowTimerJumpFossCrys,              "fossCrys.timerJump"},

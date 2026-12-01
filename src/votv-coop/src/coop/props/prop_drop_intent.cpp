@@ -393,6 +393,19 @@ bool IsStuckPlunger(void* actor) {
            (static_cast<const uint8_t*>(actor)[off] & mask) != 0;
 }
 
+// A balloon a balloon pack's left use tied to a nail: its setNail wrote `nailKey` inside the use, before the drain reads it,
+// so the record the intent carries names the nail (coop/props/prop_verb_sync ties every copy by it).
+bool IsTiedBalloon(void* actor) {
+    static R::InstanceOffset s_key(L"nailKey");
+    void* const base = actor ? R::FindClass(L"prop_balloon_C") : nullptr;
+    if (!base || !ue_wrap::prop::WalksToBase(R::ClassOf(actor), base)) return false;
+    const int32_t off = s_key.Of(actor);
+    return off >= 0 && R::ToString(*reinterpret_cast<const R::FName*>(static_cast<const char*>(actor) + off)) != L"None";
+}
+
+// The Monique plush a baguette's eat makes of the baguette beside it (seated, a cigarette lit): born of no player verb.
+bool IsMoniquePlush(void* actor) { return actor && R::ClassNameOf(actor) == L"prop_moniquePlush_C"; }
+
 }  // namespace
 
 void Install(coop::net::Session* session) {
@@ -493,10 +506,11 @@ void Tick(coop::net::Session* session) {
         // where it was torn, so it goes as an ordinary drop intent and its host copy is not put to sleep. A pencil turns a sheet
         // into a drawable paper the same way (prop_pencil_C's left use, the sheet ended for everyone): that birth goes too,
         // as does a thrown plunger's (its projectile, landed, leaves a frozen prop_plunger_C stuck where it hit) and a cig
-        // pack's last cig's (the pack ends and leaves its empty pack, the `cigop` row, where it was).
+        // pack's last cig's (the pack ends and leaves its empty pack, the `cigop` row, where it was), a balloon pack's
+        // balloon tied to a nail, and the Monique plush a baguette's eat leaves in place of another baguette.
         const bool isSheetLikeBirth =
             ue_wrap::notebook::IsNotebookSheet(e.actor) || ue_wrap::notebook::IsDrawablePaper(e.actor) ||
-            IsStuckPlunger(e.actor) || IsEmptyCigPack(e.actor);
+            IsStuckPlunger(e.actor) || IsEmptyCigPack(e.actor) || IsTiedBalloon(e.actor) || IsMoniquePlush(e.actor);
         const bool freshBirth = !parked &&
             (isDiscBirth ||
              (ue_wrap::tape_caddy::EnsureResolved() &&
@@ -611,7 +625,7 @@ void Tick(coop::net::Session* session) {
         UE_LOGI("[PROP-DROP] CLIENT authored %s key='%ls' cls='%ls' name='%ls' loc=(%.1f,%.1f,%.1f) drain |v|=%.1f cm/s throw seq %u%s",
                 freshBirth     ? "FRESH-BIRTH intent"
                 : e.playerSpawn ? "PLAYER-SPAWN intent"
-                : isSheetLikeBirth ? "SHEET-LIKE BIRTH intent (a torn sheet, a drawn paper, a stuck plunger, an empty cig pack)"
+                : isSheetLikeBirth ? "SHEET-LIKE BIRTH intent (a torn sheet, a drawn paper, a stuck plunger, an empty cig pack, a tied balloon, a plush)"
                                 : "drop intent",
                 key.c_str(), cls.c_str(),
                 WireToWide(p.propName.len, p.propName.data, sizeof(p.propName.data)).c_str(),
