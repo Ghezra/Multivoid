@@ -6750,6 +6750,9 @@ void PooStep(coop::net::Session& session, bool host, uint64_t t) {
 // at 62 s) and a scuba mask, whose tank it takes off at 62 s. Slot 1: 90 s and 92 s flour on the bucket (its look-at set to
 // it), 98 s and 100 s a scuba tank on the mask (its look trace on it). Every peer, each 3 s from 62 s (`[USEDON]`): at each
 // place, the target and what it turns into; the bucket's water, the dough balls by it, the mask's fuel and the tanks by it.
+// HOST 60 s also a torch holder and a camcorder tripod; slot 1: 106 s and 108 s a torch in the holder, 114 s and 116 s a
+// camcorder on the tripod, 122 s the tripod turned (angles 20, 0, 30, its setAngle). Each peer reports the torches and
+// camcorders by them and the tripod's angles.
 bool UsedOnMode() {
     static const bool v = coop::config::ReadEnv("VOTVCOOP_ENTITY_PROBE") == "usedon";
     return v;
@@ -6772,7 +6775,9 @@ void UsedOnStep(coop::net::Session& session, bool host, uint64_t t) {
         for (int k = 0; k < 3; ++k) ok = ok * 10 + (SpawnStamped(kTarget[k], spot(k)) ? 1 : 0);
         ok = ok * 10 + (SpawnStamped(L"prop_bucket_C", spot(3)) ? 1 : 0);
         ok = ok * 10 + (SpawnStamped(L"prop_equipment_scuba_C", spot(4)) ? 1 : 0);
-        UE_LOGI("[USEDON] host: laid the tray, the mold, the meatball, the bucket and the mask (ok=%05d)", ok);
+        ok = ok * 10 + (SpawnStamped(L"prop_torchHolder_C", spot(5)) ? 1 : 0);
+        ok = ok * 10 + (SpawnStamped(L"prop_vidcamTripod_C", spot(-1)) ? 1 : 0);
+        UE_LOGI("[USEDON] host: laid the tray, the mold, the meatball, the bucket, the mask, the holder and the tripod (ok=%07d)", ok);
         coop::teleport_client::OrderToPose(session, 1, ue_wrap::FVector{at.X + 150.f, at.Y, at.Z + 20.f}, ue_wrap::FRotator{});
     }
     if (!host && !s_have)
@@ -6802,10 +6807,44 @@ void UsedOnStep(coop::net::Session& session, bool host, uint64_t t) {
                 off ? 1 : 0, static_cast<double>(fuelOf(mask)));
     }
     if (!host && coop::players::Registry::Get().LocalPeerId() == 1) {
-        static const uint64_t kAt[] = {66000u, 68000u, 74000u, 76000u, 82000u, 84000u, 90000u, 92000u, 98000u, 100000u};
+        static const uint64_t kAt[] = {66000u, 68000u, 74000u, 76000u, 82000u, 84000u, 90000u, 92000u, 98000u, 100000u,
+                                       106000u, 108000u, 114000u, 116000u, 122000u};
         static size_t s_next = 0;
         while (s_next < std::size(kAt) && t >= kAt[s_next]) {
             const size_t k = s_next++;
+            if (k >= 10) {
+                bool ok = false;
+                if (k == 14) {   // the tripod turned as its ActionName turns it: the angles, then its own setAngle
+                    void* const tri = WireNearest(L"prop_vidcamTripod_C", spot(-1));
+                    const int32_t xo = tri ? R::FindPropertyOffset(R::ClassOf(tri), L"angle_x") : -1;
+                    const int32_t zo = tri ? R::FindPropertyOffset(R::ClassOf(tri), L"angle_z") : -1;
+                    if (xo >= 0 && zo >= 0) {
+                        *reinterpret_cast<int32_t*>(static_cast<char*>(tri) + xo) = 20;
+                        *reinterpret_cast<int32_t*>(static_cast<char*>(tri) + zo) = 30;
+                        ue_wrap::ParamFrame f(R::FindDispatchFunctionCached(R::ClassOf(tri), L"setAngle"));
+                        ok = f.valid() && ue_wrap::Call(tri, f);
+                    }
+                    UE_LOGI("[USEDON] slot 1: the tripod turned to 20, 0, 30 (ok=%d)", ok ? 1 : 0);
+                    continue;
+                }
+                const bool torch = k < 12;
+                if (k % 2 == 0) {
+                    ok = torch ? coop::dev::drill_hand::TakeIntoHandNow(L"torch", L"prop_torch_C")
+                               : coop::dev::drill_hand::TakeIntoHandNow(L"vidcam", L"prop_vidcam_C");
+                    UE_LOGI("[USEDON] slot 1: %s into the hand (ok=%d)", torch ? "a torch" : "a camcorder", ok ? 1 : 0);
+                    continue;
+                }
+                void* const o = torch ? WireNearest(L"prop_torchHolder_C", spot(5)) : WireNearest(L"prop_vidcamTripod_C", spot(-1));
+                std::wstring name;
+                void* held = nullptr;
+                ue_wrap::FVector at{};
+                if (o && E::TryGetActorLocation(o, at) && ue_wrap::miner::ReadHold(me, name, held) && held)
+                    ok = ue_wrap::prop_use::CallPlayerUsedOn(o, me, nullptr, at, nullptr, held,
+                                                             ue_wrap::fname_utils::StringToFName(name));
+                UE_LOGI("[USEDON] slot 1: %s used on the %s (ok=%d)", torch ? "the torch" : "the camcorder",
+                        torch ? "holder" : "tripod", ok ? 1 : 0);
+                continue;
+            }
             if (k >= 6) {
                 const bool flour = k < 8;
                 bool ok = false;
@@ -6855,7 +6894,7 @@ void UsedOnStep(coop::net::Session& session, bool host, uint64_t t) {
         }
     }
     static uint64_t s_report = 0;
-    if (t < 62000u || t > 130000u || t < s_report) return;
+    if (t < 62000u || t > 145000u || t < s_report) return;
     s_report = t + 3000u;
     void* const bucket = WireNearest(L"prop_bucket_C", spot(3));
     ue_wrap::bucket::Plain bp;
@@ -6867,7 +6906,15 @@ void UsedOnStep(coop::net::Session& session, bool host, uint64_t t) {
             ToolsNear(L"prop_meatball_C", spot(2)), ToolsNear(L"prop_food_C", spot(2)), static_cast<double>(water),
             ToolsNear(L"doughball", spot(3)), static_cast<double>(fuelOf(WireNearest(L"prop_equipment_scuba_C", spot(4)))),
             ToolsNear(L"scubaTank", spot(4)));
-    if (host && t >= 120000u) UE_LOGI("[ENTITY] done");
+    void* const tri = WireNearest(L"prop_vidcamTripod_C", spot(-1));
+    auto angle = [&](const wchar_t* f) {
+        const int32_t off = tri ? R::FindPropertyOffset(R::ClassOf(tri), f) : -1;
+        return off >= 0 ? *reinterpret_cast<int32_t*>(static_cast<char*>(tri) + off) : -999;
+    };
+    UE_LOGI("[USEDON] %s t=%llu: torches by the holder %d | camcorders by the tripod %d, its angles %d %d %d",
+            host ? "host" : "client", static_cast<unsigned long long>(t / 1000u), ToolsNear(L"prop_torch_C", spot(5)),
+            ToolsNear(L"prop_vidcam_C", spot(-1)), angle(L"angle_x"), angle(L"angle_y"), angle(L"angle_z"));
+    if (host && t >= 135000u) UE_LOGI("[ENTITY] done");
 }
 
 // VOTVCOOP_ENTITY_PROBE=charge: the two battery chargers. HOST 60 s: a battery charger 2 m before it, powered, slot 1 at

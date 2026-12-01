@@ -3104,7 +3104,8 @@ struct VendingStatePayload {
 static_assert(sizeof(VendingStatePayload) == 140, "VendingStatePayload must be 140 bytes");
 
 // A chest's or hive's ask (PropVerbAsk): its element id and the op (1 open, 2 take the gold, 3 bees put in, 4 honey
-// taken).
+// taken, and the rest of coop/props/prop_verb_sync's). Op 21, a tripod's turn, carries its angles in `_pad`, little-endian:
+// x + 45 in 7 bits, y + 90 in 8, z in 9; every other op leaves `_pad` zero.
 struct PropVerbAskPayload {
     uint32_t eid;
     uint8_t op;

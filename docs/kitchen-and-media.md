@@ -157,11 +157,20 @@ filled its own copy alone. Both now go through the same family: the host checks 
 tank, writes the bucket (`bucket_sync` tells every player) and spawns the dough ball, or writes the mask's fuel, which
 `prop_verb_sync`'s sweep names to every player with the mask's own `init`.
 
+A torch used on a torch holder, and a camcorder on its tripod, are mounted the same way: the holder's `putTorch` and the
+tripod's `putCamOn` copy the held item's record onto a new one attached to them. A client's stood on that client alone, so
+for everyone else the torch or the camcorder was gone. Now the host runs them on its mirror of the asker's hand, which
+carries the item's record (a new item of the class when the mirror is already gone), and the mounted item reaches every
+player. A tripod's turns (its `ActionName` rotations and its wheel while used) step its angles and run `setAngle`; a client's
+are told to the host (`PropVerbAsk` op 21, the three angles packed in its spare bytes), which turns its own, and its sweep
+names the angles to every player, the camcorder on it turning with the host's.
+
 `[V]` (`coop/dev/entity_probe`, `usedon`, three peers): slot 1's cookie dough, dough ball and fries on the host's tray, mold
 and meatball made a cookie tray, a filled mold and a streamer bait on the host; slot 1 showed the same three, the originals
 gone, and slot 2 was sent the cookie tray. Slot 1's flour on the host's bucket of 40 left 5 and a dough ball on the host and
 slot 1, slot 2 sent the dough ball; slot 1's tank on the mask the host had emptied gave the mask its fuel on the host, slot 1
-and slot 2.
+and slot 2. Slot 1's torch in the host's holder and camcorder on its tripod stood mounted on all three, and its turn of the
+tripod to 20, 0, 30 reached the host and slot 2.
 
 ## Wire messages
 
