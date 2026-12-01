@@ -8,7 +8,7 @@ on them are asked of the host. The identity, birth and drop of the props themsel
 A water bucket (`prop_bucket_C`, and the base's mop bucket `prop_bucket_mop_C`, a bucket with nothing of its own) holds
 `height` of water up to `maxHeight`, with `soap` and a brewing `alcoholP` that turns `alcohol` on at 1. Its tick eases
 `height_interp` toward `height` and redraws the water; tipped, it pours; upright and in the water float list (`waterFloatMaster`'s `actorsInWater`, which a `waterVolume_C` overlap fills), it rises to the water's surface (`depth_w`) less its bottom point (`calcPoints`), inside `maxHeight`. A held soap adds its amount
-to `soap`, a sponge or mop dipped takes 4 cm of water or one soap (a mop's dip names no tool), a clean jar takes a part of a brewed bucket's water. A cement bag
+to `soap`, a sponge or mop dipped takes 2 cm of water or one soap (a mop's dip names no tool), a clean jar takes a part of a brewed bucket's water. A cement bag
 on a bucket with water makes it (`lib.replaceProp`) a concrete bucket (`prop_concreteBucket_C`) of
 round(`height` / `maxHeight` * 20) `units`; a trowel takes one unit, the last turns the bucket back into a water bucket, and 600 s
 dry it. A bag gives or takes one unit of another bag. Before the lane, each peer ran all of it on its own copies.
@@ -44,7 +44,7 @@ Six families of `PropActRequest` (`coop/props/prop_act_bucket*`; the registry is
 |---|---|---|---|
 | 6 | a held soap on a bucket without alcohol | the held class, the amount 0 to 10 | `soap` plus the amount, the soap's use spent |
 | 7 | a clean jar on a brewed bucket | the held jar, alcohol and more than a third of the water | the water down by `maxHeight` / 2.4, the jar's use spent |
-| 8 | a held sponge or mop dipped | water above 10 cm, the branch (soap or water) equals the host's | one soap, or 4 cm of water |
+| 8 | a held sponge or mop dipped | water above 10 cm, the branch (soap or water) equals the host's | one soap, or 2 cm of water |
 | 9 | a held cement bag on a bucket | `canConcrete`, the units the water makes equal the client's | a concrete bucket of that many units replaces the bucket |
 | 10 | a held trowel in a concrete bucket | the concrete is not dry | `takeConcrete` on the host's copy |
 | 11 | a unit between the held bag and a world bag | the world bag can give or take | the world bag's units, one more or less |
