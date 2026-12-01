@@ -34,7 +34,7 @@ inline constexpr uint32_t kMagic = 0x564D5450u;
 // This file is past the 1500-line hard cap and stays there: it is the single-feature exception the
 // rule names. One wire format, whose enum, payload structs and static_asserts are read together;
 // splitting it would put a kind's number in one file and its bytes in another.
-inline constexpr uint16_t kProtocolVersion = 402;
+inline constexpr uint16_t kProtocolVersion = 403;
 
 // The build line. Ghezra/Multivoid's builds are their own line, shown "bg283" where upstream's are "b283": its numbers
 // are minted apart from upstream's, so the same number names two different wires. A line build sets kLineBit, and
@@ -1869,6 +1869,12 @@ enum class ReliableKind : uint16_t {
     // crank on its copy of that player's hand item, which lights its lamp a moment. Not pre-world; late join: none, a
     // crank is a moment. CrankCuePayload.
     CrankCue = 385,
+    // CLIENT->HOST its player's use of a mic repeater (a recording's start, a play, a clear, a stream's start or end),
+    // HOST->ALL a player's (coop/voice/repeater_voice). Not pre-world; late join: none. RepeaterCuePayload.
+    RepeaterCue = 386,
+    // CLIENT->HOST a voice frame of its player's recording on a mic repeater, HOST->ALL the recorder's (coop/voice/
+    // repeater_voice): every peer keeps the repeater's clip. Not pre-world; late join: none. RepeaterFramePayload.
+    RepeaterFrame = 387,
 
     // CLIENT->HOST: water a client's bucket took on its own -- the game's own fill while the bucket is carried,
     // where the host's rows pin the copy and the client's change would otherwise be overwritten within a tick
@@ -2388,6 +2394,13 @@ struct VoiceFramePacket {
 };
 static_assert(sizeof(VoiceFramePayload) == kVoiceFrameHeadBytes + kVoiceMaxOpusBytes,
               "VoiceFramePayload layout drifted");
+
+// A voice frame of a mic repeater's recording (RepeaterFrame): the repeater's eid and the recorder's frame.
+struct RepeaterFramePayload {
+    uint32_t eid;
+    VoiceFramePayload frame;
+};
+static_assert(sizeof(RepeaterFramePayload) == 4 + sizeof(VoiceFramePayload), "RepeaterFramePayload layout");
 static_assert(sizeof(VoiceFramePacket) == 228,  // 20+8+200; kMaxPacketBytes (256) declared below
               "VoiceFramePacket must fit one datagram");
 
@@ -3139,6 +3152,18 @@ struct FlameStatePayload {
     uint8_t _pad[2];
 };
 static_assert(sizeof(FlameStatePayload) == 4, "FlameStatePayload must be 4 bytes");
+
+// A mic repeater's cue (RepeaterCue): the repeater's eid, what happened (kRepeater*) and the player who did it (the host's
+// word; a client's own is its sender's).
+inline constexpr uint8_t kRepeaterRecord = 1, kRepeaterPlay = 2, kRepeaterClear = 3, kRepeaterStreamOn = 4,
+                         kRepeaterStreamOff = 5;
+struct RepeaterCuePayload {
+    uint32_t eid;
+    uint8_t op;
+    uint8_t slot;
+    uint8_t _pad[2];
+};
+static_assert(sizeof(RepeaterCuePayload) == 8, "RepeaterCuePayload must be 8 bytes");
 
 // A crank flashlight's crank (CrankCue): the slot of the player holding it (the host's word; a client's own is its sender's).
 struct CrankCuePayload {

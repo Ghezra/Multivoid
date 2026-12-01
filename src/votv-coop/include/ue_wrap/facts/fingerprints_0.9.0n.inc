@@ -179,6 +179,7 @@ inline constexpr RefFn kRefFns[] = {
     {L"prop_lightintwall1_c", L"upd", L"prop_lightintwall1_c.upd", 0x6a2d5d90ab51fa2dull, 0x25cb18fd45db84f3ull},
     {L"prop_llama_c", L"checkjump", L"prop_llama_c.checkjump", 0x6a2d5d90ab51fa2dull, 0x47c6f4b53af5e818ull},
     {L"prop_meatball_c", L"playerusedon", L"prop_meatball_c.playerusedon", 0x2c4f0c15ebdccee4ull, 0xf39a23822b450febull},
+    {L"prop_micrepeater_c", L"actionoptionindex", L"prop_micrepeater_c.actionoptionindex", 0x5a7351a33bbf62a6ull, 0x27c42c83f594c030ull},
     {L"prop_motionlight_c", L"overlap", L"prop_motionlight_c.overlap", 0x6a2d5d90ab51fa2dull, 0xc8cf554d85fe51acull},
     {L"prop_notebook_busterspawner_c", L"actionoptionindex", L"prop_notebook_busterspawner_c.actionoptionindex", 0x5a7351a33bbf62a6ull, 0xb5bc7bb4c8a30acfull},
     {L"prop_obelisk_c", L"bndevt__obelisk_walk_k2node_componentboundevent_0_componentbeginoverlapsignature__delegatesignature", L"prop_obelisk_c.bndevt__obelisk_walk_k2node_componentboundevent_0_componentbeginoverlapsignature__delegatesignature", 0x068571522f5f0453ull, 0x7abffdb69eef9152ull},

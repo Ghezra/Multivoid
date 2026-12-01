@@ -95,6 +95,7 @@
 #include "coop/props/vending_sync.h"
 #include "coop/props/prop_verb_sync.h"
 #include "coop/props/flame_sync.h"
+#include "coop/voice/repeater_voice.h"
 #include "coop/props/gun_sync.h"
 #include "coop/world/dig_sync.h"
 #include "coop/props/chip_scrap_sync.h"
@@ -824,6 +825,22 @@ bool HandlePropDriveEvent(net::Session& session,
         net::FlameStatePayload p{};
         std::memcpy(&p, msg.payload, sizeof(p));
         ::coop::flame_sync::OnState(msg.senderPeerSlot, p);
+        break;
+    }
+    case net::ReliableKind::RepeaterCue: {
+        // CLIENT->HOST its use of a mic repeater, HOST->ALL a player's (coop/voice/repeater_voice).
+        if (msg.payloadLen != sizeof(net::RepeaterCuePayload)) break;
+        net::RepeaterCuePayload p{};
+        std::memcpy(&p, msg.payload, sizeof(p));
+        ::coop::voice::repeater_voice::OnCue(msg.senderPeerSlot, p);
+        break;
+    }
+    case net::ReliableKind::RepeaterFrame: {
+        // CLIENT->HOST its recording's frames, HOST->ALL the recorder's (coop/voice/repeater_voice).
+        if (msg.payloadLen != sizeof(net::RepeaterFramePayload)) break;
+        net::RepeaterFramePayload p{};
+        std::memcpy(&p, msg.payload, sizeof(p));
+        ::coop::voice::repeater_voice::OnFrame(msg.senderPeerSlot, p);
         break;
     }
     case net::ReliableKind::CrankCue: {

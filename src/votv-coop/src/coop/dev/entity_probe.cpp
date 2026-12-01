@@ -92,6 +92,7 @@
 #include "coop/props/detector_sync.h"
 #include "coop/props/flame_sync.h"
 #include "coop/props/gun_sync.h"
+#include "coop/voice/repeater_voice.h"
 #include "coop/dev/nail_act.h"
 #include "coop/world/dig_sync.h"
 #include "ue_wrap/world/economy.h"
@@ -7841,6 +7842,72 @@ void GroupGStep(coop::net::Session& session, bool host, uint64_t t) {
     if (host && t >= 102000u) UE_LOGI("[ENTITY] done");
 }
 
+// VOTVCOOP_ENTITY_PROBE=groupr: a mic repeater's recording, play and stream (run with the voice's test tone and activation
+// mode, so a peer's voice transmits throughout). HOST 60 s: a mic repeater 3 m before it, slot 1 sent 1.5 m before it.
+// Slot 1: 66 s its record (action 5), 72 s its record again (the end). HOST: 76 s its play (action 8; it has no recording
+// of its own). Slot 1: 86 s its stream (action 13), 92 s its stream again (the end). Every peer, each 3 s from 62 s
+// (`[GROUPR]`): its recording's state and the lane's counters.
+bool GroupRMode() {
+    static const bool v = coop::config::ReadEnv("VOTVCOOP_ENTITY_PROBE") == "groupr";
+    return v;
+}
+void GroupRStep(coop::net::Session& session, bool host, uint64_t t) {
+    void* const me = coop::players::Registry::Get().Local();
+    if (!me) return;
+    static ue_wrap::FVector s_base{};
+    static bool s_have = false;
+    static int s_step = 0;
+    const ue_wrap::FVector spot{s_base.X, s_base.Y, s_base.Z + 30.f};
+    auto act = [&](uint8_t action, const char* who) {
+        void* const rep = WireNearest(L"prop_micRepeater_C", spot);
+        UE_LOGI("[GROUPR] %s: action %u on the repeater (ran=%d)", who, static_cast<unsigned>(action),
+                rep && ue_wrap::prop_use::CallActionOptionIndex(rep, me, nullptr, {}, action, nullptr) ? 1 : 0);
+    };
+    if (host && s_step == 0 && t >= 60000u) {
+        s_step = 1;
+        ue_wrap::FVector at{};
+        E::TryGetActorLocation(me, at);
+        s_base = {at.X + 300.f, at.Y, at.Z};
+        s_have = true;
+        UE_LOGI("[GROUPR] host: laid a mic repeater (ok=%d)",
+                SpawnStamped(L"prop_micRepeater_C", ue_wrap::FVector{s_base.X, s_base.Y, s_base.Z + 30.f}) ? 1 : 0);
+        coop::teleport_client::OrderToPose(session, 1, ue_wrap::FVector{at.X + 150.f, at.Y, at.Z + 20.f}, ue_wrap::FRotator{});
+    }
+    if (!host && !s_have)
+        if (coop::RemotePlayer* const hp = coop::players::Registry::Get().Puppet(0); hp && hp->valid()) {
+            ue_wrap::FVector at{};
+            if (E::TryGetActorLocation(hp->GetActor(), at)) {
+                s_base = {at.X + 300.f, at.Y, at.Z};
+                s_have = WireNearest(L"prop_micRepeater_C", ue_wrap::FVector{s_base.X, s_base.Y, s_base.Z + 30.f}) != nullptr;
+            }
+        }
+    if (!s_have) return;
+    if (host && s_step == 1 && t >= 76000u) {
+        s_step = 2;
+        act(8, "host");
+    }
+    if (!host && coop::players::Registry::Get().LocalPeerId() == 1) {
+        static int s_did = 0;
+        static const uint64_t kAt[] = {66000u, 72000u, 86000u, 92000u};
+        static const uint8_t kAct[] = {5, 5, 13, 13};
+        while (s_did < 4 && t >= kAt[s_did]) {
+            act(kAct[s_did], "slot 1");
+            ++s_did;
+        }
+    }
+    static uint64_t s_report = 0;
+    if (t < 62000u || t > 110000u || t < s_report) return;
+    s_report = t + 3000u;
+    void* const rep = WireNearest(L"prop_micRepeater_C", spot);
+    const int32_t ro = rep ? R::FindPropertyOffset(R::ClassOf(rep), L"recorded") : -1;
+    void* const rec = ro >= 0 ? *reinterpret_cast<void**>(static_cast<char*>(rep) + ro) : nullptr;
+    namespace RV = coop::voice::repeater_voice;
+    UE_LOGI("[GROUPR] %s t=%llu: own recording %d | recorded %u, clip frames %u, played from clips %u, from streams %u",
+            host ? "host" : "client", static_cast<unsigned long long>(t / 1000u), rec ? 1 : 0, RV::Recorded(), RV::ClipFrames(),
+            RV::PlayedFromClips(), RV::PlayedFromStreams());
+    if (host && t >= 106000u) UE_LOGI("[ENTITY] done");
+}
+
 // VOTVCOOP_ENTITY_PROBE=charge: the two battery chargers. HOST 60 s: a battery charger 2 m before it, powered, slot 1 at
 // 20; a car battery charger 1.5 m to its side, its cord in by its own cordPlugged; an ATV battery beside that at 10.
 // Slot 1, 80 s: its take of the battery charger's slot 1 (lookingAt 0, its press); 95 s: both clips of the car charger on
@@ -8902,6 +8969,10 @@ void Tick(coop::net::Session* session) {
     }
     if (GroupGMode()) {
         GroupGStep(*session, host, t);
+        return;
+    }
+    if (GroupRMode()) {
+        GroupRStep(*session, host, t);
         return;
     }
     if (BoomMode()) {

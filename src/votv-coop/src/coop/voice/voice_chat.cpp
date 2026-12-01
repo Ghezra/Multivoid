@@ -8,6 +8,7 @@
 #include "coop/player/remote_player.h"
 #include "coop/voice/voice_capture.h"
 #include "coop/voice/camcorder_voice.h"
+#include "coop/voice/repeater_voice.h"
 #include "coop/voice/voice_playback.h"
 
 #include "coop/config/config.h"
@@ -253,6 +254,7 @@ void Install(coop::net::Session* session) {
     if (g_installed) return;
     g_installed = true;
     coop::voice::camcorder_voice::Install();   // the recorder's merger launch: the camera's voice track joins its wav
+    coop::voice::repeater_voice::Install(session);   // a mic repeater's use: its clip and stream are every player's
 
     g_enabled = CFG::ResolveFlag(coop::config_registry::rows::voice_enabled);
     g_installAt = Clock::now();
@@ -321,6 +323,7 @@ void Tick() {
         if (g_loopback)
             g_playback.OnFrame(localSlot != coop::players::kPeerIdUnknown ? localSlot : 0, f);
         if (coop::voice::camcorder_voice::WantsSelf()) g_playback.OnSelfFrame(localSlot, f);   // the camera hears it
+        coop::voice::repeater_voice::OnOwnFrame(f);   // a recording on a mic repeater keeps it
     }
 
     // Inbound: the session voice inbox into the jitter buffers. One batch drain is one lock per
@@ -332,8 +335,10 @@ void Tick() {
     for (int i = 0; i < got; ++i) {
         const auto& vm = inbox[i];
         if (vm.senderSlot >= 0 && vm.senderSlot < coop::net::kMaxPeers &&
-            vm.senderSlot != localSlot)  // own relayed echo never plays (host never relays back, belt+braces)
+            vm.senderSlot != localSlot) {  // own relayed echo never plays (host never relays back, belt+braces)
             g_playback.OnFrame(vm.senderSlot, vm.frame);
+            coop::voice::repeater_voice::OnPeerFrame(g_playback, vm.senderSlot, vm.frame);   // a repeater it streams through
+        }
     }
     g_playback.TickDecode();
 
@@ -370,6 +375,7 @@ void Tick() {
 
     // A camcorder recording here: the voices as heard at the camera, streamed to its voice track.
     coop::voice::camcorder_voice::Tick(g_playback, localSlot != coop::players::kPeerIdUnknown ? localSlot : -1, g_loopback);
+    coop::voice::repeater_voice::Tick(g_playback);
 
     // VoiceState edges (display-only; first connected tick sends the baseline).
     // voiceDisabled is part of the edge. It is constant inside this gate today, since Tick

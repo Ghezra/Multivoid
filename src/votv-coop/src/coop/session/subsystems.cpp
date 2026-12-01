@@ -217,6 +217,7 @@
 #include "coop/props/joint_sync.h"  // a weld, a strut and a glue point, the host's
 #include "coop/props/arir_gun_sync.h"  // an arir gun's beam is every player's, its hits the host's
 #include "coop/props/gun_sync.h"  // a fun gun's shot is seen and heard by every player
+#include "coop/voice/repeater_voice.h"  // a mic repeater's clip and stream are every player's
 #include "coop/world/dig_sync.h"  // the buried loot and the holes dug into it are the host's
 #include "coop/interactables/window_sync.h"
 #include "coop/session/join_progress.h"
@@ -819,6 +820,7 @@ DisconnectStats DisconnectAll() {
     coop::joint_sync::OnDisconnect();
     coop::arir_gun_sync::OnDisconnect();
     coop::gun_sync::OnDisconnect();
+    coop::voice::repeater_voice::OnDisconnect();
     coop::dig_sync::OnDisconnect();
     coop::broom_stroke::OnDisconnect();  // with no session the game's broom sweeps as written
     coop::verb_lanes::OnDisconnect();  // and each verb lane's counters and summary line (a sender's queue goes with its slot)

@@ -685,6 +685,7 @@ set(VOTVCOOP_SOURCES
     src/coop/props/prop_fire_sync.cpp
     src/coop/props/shrimp_eater_authority.cpp
     src/coop/voice/camcorder_voice.cpp
+    src/coop/voice/repeater_voice.cpp
     src/coop/world/build_sync.cpp
     src/coop/world/cave_rock_sync.cpp
     src/coop/world/cover_sync.cpp

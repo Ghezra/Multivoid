@@ -41,6 +41,11 @@ inline float DefaultRangeCm() {
     return ::coop::config_registry::rows::voice_distance_cm.row->defF;
 }
 
+// The channels past the players': a mic repeater's clip or stream, heard from the repeater (coop/voice/repeater_voice).
+inline constexpr int kRepeaterChannels = 4;
+inline constexpr int kRepeaterChannelBase = coop::players::kMaxPeers;
+inline constexpr int kChannels = coop::players::kMaxPeers + kRepeaterChannels;
+
 struct PlaybackConfig {
     std::string device;          // output device name substring ("" = system default)
     float volume = 1.0f;         // master voice volume 0..3 (SVC range)
@@ -141,7 +146,7 @@ private:
     void PushPcm(Channel& ch, const int16_t* samples, int count);
     void MixOutput(float* out, uint32_t frameCount);
 
-    Channel channels_[coop::players::kMaxPeers];
+    Channel channels_[kChannels];   // the players' slots, then the repeater channels
 
     std::atomic<float> listenerX_{0}, listenerY_{0}, listenerZ_{0}, listenerYaw_{0};
 
