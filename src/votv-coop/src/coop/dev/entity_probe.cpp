@@ -7568,6 +7568,114 @@ void GroupEStep(coop::net::Session& session, bool host, uint64_t t) {
     if (host && t >= 92000u) UE_LOGI("[ENTITY] done");
 }
 
+// VOTVCOOP_ENTITY_PROBE=groupf: a client's take of a mounted torch and a thrown plunger's flight. HOST 60 s: slot 1 sent
+// 1.5 m before the map's torch holder at (-1420, 290, 5525), whose torch its begin play made (on the host alone: a client's
+// copy makes none). Slot 1: 68 s its take of the holder's torch (action 7, asked of the host); 76 s a plunger into its
+// hand, 78 s its throw.
+// HOST: 84 s a plunger into its hand, 86 s its throw. Every peer, each 3 s from 62 s (`[GROUPF]`): the torches at the
+// holder's hold, the holder's own torch, slot 1's hand (a torch or not), the frozen plungers within 30 m of slot 1, and
+// the plungers this peer threw, flew for others and ended.
+bool GroupFMode() {
+    static const bool v = coop::config::ReadEnv("VOTVCOOP_ENTITY_PROBE") == "groupf";
+    return v;
+}
+void GroupFStep(coop::net::Session& session, bool host, uint64_t t) {
+    void* const me = coop::players::Registry::Get().Local();
+    if (!me) return;
+    static int s_step = 0;
+    const ue_wrap::FVector spot{-1420.f, 290.f, 5525.f};
+    auto throwHeld = [&](const char* who) {
+        std::wstring name;
+        void* held = nullptr;
+        bool ok = ue_wrap::miner::ReadHold(me, name, held) && held;
+        if (ok) {
+            ue_wrap::ParamFrame f(R::FindDispatchFunctionCached(R::ClassOf(held), L"playerHandUse_RMB"));
+            ok = f.valid() && f.Set<void*>(L"player", me) && ue_wrap::Call(held, f);
+        }
+        UE_LOGI("[GROUPF] %s: its %ls thrown (ok=%d)", who, name.c_str(), ok ? 1 : 0);
+    };
+    void* const holder = WireNearest(L"prop_torchHolder_C", spot);
+    if (host && s_step == 0 && t >= 60000u) {
+        s_step = 3;
+        ue_wrap::FVector at{};
+        const bool found = holder && E::TryGetActorLocation(holder, at);
+        UE_LOGI("[GROUPF] host: the map's torch holder at (%.0f, %.0f, %.0f) (found=%d)", at.X, at.Y, at.Z, found ? 1 : 0);
+        coop::teleport_client::OrderToPose(session, 1, ue_wrap::FVector{spot.X, spot.Y - 150.f, spot.Z - 20.f}, ue_wrap::FRotator{});
+    }
+    if (host && s_step == 3 && t >= 84000u) {
+        s_step = 4;
+        UE_LOGI("[GROUPF] host: a plunger into its hand (ok=%d)",
+                coop::dev::drill_hand::TakeIntoHandNow(L"plunger", L"prop_plunger_C") ? 1 : 0);
+    }
+    if (host && s_step == 4 && t >= 86000u) {
+        s_step = 5;
+        throwHeld("host");
+    }
+    const bool one = !host && coop::players::Registry::Get().LocalPeerId() == 1;
+    if (one) {
+        static int s_did = 0;
+        if (s_did == 0 && t >= 68000u) {
+            s_did = 1;
+            UE_LOGI("[GROUPF] slot 1: its take of the holder's torch (ran=%d)",
+                    holder && ue_wrap::prop_use::CallActionOptionIndex(holder, me, nullptr, {}, 7, nullptr) ? 1 : 0);
+        }
+        if (s_did == 1 && t >= 76000u) {
+            s_did = 2;
+            UE_LOGI("[GROUPF] slot 1: a plunger into its hand (ok=%d)",
+                    coop::dev::drill_hand::TakeIntoHandNow(L"plunger", L"prop_plunger_C") ? 1 : 0);
+        }
+        if (s_did == 2 && t >= 78000u) {
+            s_did = 3;
+            throwHeld("slot 1");
+        }
+    }
+    static uint64_t s_report = 0;
+    if (t < 62000u || t > 100000u || t < s_report) return;
+    s_report = t + 3000u;
+    ue_wrap::FVector hold{};
+    int mounted = 0;
+    if (holder) {
+        const int32_t ho = R::FindPropertyOffset(R::ClassOf(holder), L"hold");
+        void* const comp = ho >= 0 ? *reinterpret_cast<void**>(static_cast<char*>(holder) + ho) : nullptr;
+        if (!(comp && E::TryGetComponentLocation(comp, hold))) E::TryGetActorLocation(holder, hold);
+        for (void* o : R::FindObjectsByClass(L"prop_torch_C")) {
+            ue_wrap::FVector q{};
+            if (!o || !R::IsLive(o) || R::NameStartsWith(R::NameOf(o), L"Default__") || !E::TryGetActorLocation(o, q)) continue;
+            if ((q.X - hold.X) * (q.X - hold.X) + (q.Y - hold.Y) * (q.Y - hold.Y) + (q.Z - hold.Z) * (q.Z - hold.Z) <= 40.f * 40.f)
+                ++mounted;
+        }
+    }
+    const int32_t to = holder ? R::FindPropertyOffset(R::ClassOf(holder), L"torch") : -1;
+    void* const own = to >= 0 ? *reinterpret_cast<void**>(static_cast<char*>(holder) + to) : nullptr;
+    bool oneTorch = false;
+    if (one) {
+        std::wstring name;
+        void* held = nullptr;
+        oneTorch = ue_wrap::miner::ReadHold(me, name, held) && held && R::NameEquals(R::NameOf(R::ClassOf(held)), L"prop_torch_C");
+    } else {
+        oneTorch = coop::hand_item::HeldClassIsA(1, L"prop_torch_C");
+    }
+    coop::RemotePlayer* const p1 = coop::players::Registry::Get().Puppet(1);
+    void* const oneBody = one ? me : (p1 && p1->valid() ? p1->GetActor() : nullptr);
+    ue_wrap::FVector ob{};
+    E::TryGetActorLocation(oneBody, ob);
+    int frozen = 0;
+    for (void* o : R::FindObjectsByClass(L"prop_plunger_C")) {
+        ue_wrap::FVector q{};
+        if (!o || !R::IsLive(o) || R::NameStartsWith(R::NameOf(o), L"Default__") || !E::TryGetActorLocation(o, q)) continue;
+        if ((q.X - ob.X) * (q.X - ob.X) + (q.Y - ob.Y) * (q.Y - ob.Y) > 3000.f * 3000.f) continue;
+        int32_t off = -1;
+        uint8_t mask = 0;
+        if (R::FindBoolProperty(R::ClassOf(o), L"frozen", off, mask) && off >= 0 && (static_cast<uint8_t*>(o)[off] & mask)) ++frozen;
+    }
+    UE_LOGI("[GROUPF] %s t=%llu: torches at the hold %d | holder's own torch %d | slot 1 holds a torch %d | frozen plungers %d"
+            " | plungers thrown %u, flown here %u, ended %u",
+            host ? "host" : "client", static_cast<unsigned long long>(t / 1000u), mounted, own && R::IsLive(own) ? 1 : 0,
+            oneTorch ? 1 : 0, frozen, coop::gun_sync::Plungers(), coop::gun_sync::PlungerCopies(),
+            coop::gun_sync::PlungersLanded());
+    if (host && t >= 98000u) UE_LOGI("[ENTITY] done");
+}
+
 // VOTVCOOP_ENTITY_PROBE=charge: the two battery chargers. HOST 60 s: a battery charger 2 m before it, powered, slot 1 at
 // 20; a car battery charger 1.5 m to its side, its cord in by its own cordPlugged; an ATV battery beside that at 10.
 // Slot 1, 80 s: its take of the battery charger's slot 1 (lookingAt 0, its press); 95 s: both clips of the car charger on
@@ -8621,6 +8729,10 @@ void Tick(coop::net::Session* session) {
     }
     if (GroupEMode()) {
         GroupEStep(*session, host, t);
+        return;
+    }
+    if (GroupFMode()) {
+        GroupFStep(*session, host, t);
         return;
     }
     if (BoomMode()) {

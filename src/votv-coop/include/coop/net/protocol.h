@@ -34,7 +34,7 @@ inline constexpr uint32_t kMagic = 0x564D5450u;
 // This file is past the 1500-line hard cap and stays there: it is the single-feature exception the
 // rule names. One wire format, whose enum, payload structs and static_asserts are read together;
 // splitting it would put a kind's number in one file and its bytes in another.
-inline constexpr uint16_t kProtocolVersion = 400;
+inline constexpr uint16_t kProtocolVersion = 401;
 
 // The build line. Ghezra/Multivoid's builds are their own line, shown "bg283" where upstream's are "b283": its numbers
 // are minted apart from upstream's, so the same number names two different wires. A line build sets kLineBit, and
@@ -1793,8 +1793,9 @@ enum class ReliableKind : uint16_t {
     // sound and flash and leaves its bullet holes. Not pre-world. GunShotPayload.
     GunShot = 367,
 
-    // CLIENT->HOST its crossbow's bolt, HOST->ALL a player's (coop/props/gun_sync): every other peer flies a copy of it,
-    // whose damage is refused (the shooter's hit lane carries that). Not pre-world. BoltShotPayload.
+    // CLIENT->HOST its crossbow's bolt or thrown plunger, HOST->ALL a player's (coop/props/gun_sync): every other peer
+    // flies a copy of it, a bolt's damage refused (the shooter's hit lane carries that), a plunger's landing left to the
+    // thrower's own (its stuck plunger is the host's). Not pre-world. BoltShotPayload.
     BoltShot = 368,
 
     // CLIENT->HOST a wire this client's player drew (coop/props/wire_sync): its two ends, which the host makes it from.
@@ -3157,11 +3158,11 @@ struct GunShotPayload {
 };
 static_assert(sizeof(GunShotPayload) == 28, "GunShotPayload must be 28 bytes");
 
-// A crossbow's bolt (BoltShot): the shooter's slot (the host's word), whether it is the Zeus bolt, where it began and
-// its velocity.
+// A crossbow's bolt or a thrown plunger (BoltShot): the shooter's slot (the host's word), what flies (0 a bolt, 1 the Zeus
+// bolt, 2 a plunger), where it began and its velocity.
 struct BoltShotPayload {
     uint8_t slot;
-    uint8_t zeus;
+    uint8_t kind;
     uint8_t _pad[2];
     float loc[3];
     float vel[3];
@@ -4466,9 +4467,11 @@ static_assert(sizeof(BucketStatePayload) <= 256 - 20 - 8,
 inline constexpr uint8_t kPropActVerbBytes = 28;
 // UsedOn (a held item used on a world prop that turns it into another, coop/props/prop_act_usedon) names the prop and carries
 // its kind in `verb`, one byte 1..8; HostAction (a client's action 4 on a prop the host runs, coop/props/prop_act_hostact) its
-// kind, one byte 1..4.
+// kind, one byte 1..4. TorchTake (a client's take of the torch a torch holder holds, coop/props/prop_act_torch) names the
+// mounted torch and carries nothing.
 enum class PropActFamily : uint8_t { Pocket = 1, Use = 2, Hold = 3, OmegaPutOn = 4, OmegaTakeOff = 5, BucketSoap = 6, BucketJar = 7,
-                                     BucketDip = 8, BucketMix = 9, BucketTrowel = 10, BagTransfer = 11, UsedOn = 12, HostAction = 13 };
+                                     BucketDip = 8, BucketMix = 9, BucketTrowel = 10, BagTransfer = 11, UsedOn = 12, HostAction = 13,
+                                     TorchTake = 14 };
 enum class PropActReason : uint8_t { Granted = 0, Gone = 1, WrongFamily = 2, Held = 3, Reach = 4, QueueFull = 5 };
 inline constexpr uint8_t kPropActReasons = 6;   // Granted..QueueFull: the per-reason counter width
 

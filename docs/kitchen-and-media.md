@@ -161,7 +161,14 @@ A torch used on a torch holder, and a camcorder on its tripod, are mounted the s
 tripod's `putCamOn` copy the held item's record onto a new one attached to them. A client's stood on that client alone, so
 for everyone else the torch or the camcorder was gone. Now the host runs them on its mirror of the asker's hand, which
 carries the item's record (a new item of the class when the mirror is already gone), and the mounted item reaches every
-player. A tripod's turns (its `ActionName` rotations and its wheel while used) step its angles and run `setAngle`; a client's
+player. A holder's take (action 7) is the reverse: the mounted torch's record into the taker's hands. A client's copy never
+knew the host's torch, so its take showed "No torch"; and every client's copy of a holder made a torch of its own in its
+begin play beside the host's. Now a client's copy makes none (its `spawnTorch` cleared before the body), and a client's
+take is asked of the host naming the mounted torch (`prop_act` family 14, `coop/props/prop_act_torch`): once granted, its
+copy of the holder runs its own take on that torch, which goes into the taker's hands, and at the commit the host empties
+its holder and ends the torch for everyone. `[V]` (`coop/dev/entity_probe`, `groupf`, three peers): at a map holder, slot
+1's copy held one torch, not two; its take was granted, the torch left the holder on the host and both clients, and slot 1
+held it. A tripod's turns (its `ActionName` rotations and its wheel while used) step its angles and run `setAngle`; a client's
 are told to the host (`PropVerbAsk` op 21, the three angles packed in its spare bytes), which turns its own, and its sweep
 names the angles to every player, the camcorder on it turning with the host's.
 
