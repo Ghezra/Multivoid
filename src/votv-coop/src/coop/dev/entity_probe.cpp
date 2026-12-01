@@ -6686,6 +6686,62 @@ void FishStep(coop::net::Session& session, bool host, uint64_t t) {
     if (host && t >= 140000u) UE_LOGI("[ENTITY] done");
 }
 
+// VOTVCOOP_ENTITY_PROBE=poo: a poo's splats. HOST 60 s: a poo dropped from 1.5 m 3 m before it (its impact's splat) and
+// a second laid on the floor 1 m to its side, slot 1 sent 1.2 m before the second. Slot 1, 72 s: its own step on the
+// second (the poo's steppedOn, its player and a hit on the poo). Every peer, each 3 s from 62 s (`[POO]`): the poo splats
+// near the two poos.
+bool PooMode() {
+    static const bool v = coop::config::ReadEnv("VOTVCOOP_ENTITY_PROBE") == "poo";
+    return v;
+}
+void PooStep(coop::net::Session& session, bool host, uint64_t t) {
+    void* const me = coop::players::Registry::Get().Local();
+    if (!me) return;
+    static ue_wrap::FVector s_base{};
+    static bool s_have = false;
+    static int s_step = 0;
+    if (host && s_step == 0 && t >= 60000u) {
+        s_step = 1;
+        ue_wrap::FVector at{};
+        E::TryGetActorLocation(me, at);
+        s_base = {at.X + 300.f, at.Y, at.Z};
+        s_have = true;
+        const bool a = SpawnStamped(L"prop_poo_C", ue_wrap::FVector{s_base.X, s_base.Y, s_base.Z + 150.f}) != nullptr;
+        const bool b = SpawnStamped(L"prop_poo_C", ue_wrap::FVector{s_base.X, s_base.Y + 100.f, s_base.Z - 60.f}) != nullptr;
+        UE_LOGI("[POO] host: dropped a poo and laid another (ok=%d%d)", a ? 1 : 0, b ? 1 : 0);
+        coop::teleport_client::OrderToPose(session, 1, ue_wrap::FVector{s_base.X - 120.f, s_base.Y + 100.f, at.Z + 20.f},
+                                           ue_wrap::FRotator{});
+    }
+    if (!host && !s_have)
+        if (coop::RemotePlayer* const hp = coop::players::Registry::Get().Puppet(0); hp && hp->valid()) {
+            ue_wrap::FVector at{};
+            if (E::TryGetActorLocation(hp->GetActor(), at)) {
+                s_base = {at.X + 300.f, at.Y, at.Z};
+                s_have = WireNearest(L"prop_poo_C", ue_wrap::FVector{s_base.X, s_base.Y + 100.f, s_base.Z - 60.f}) != nullptr;
+            }
+        }
+    if (!s_have) return;
+    if (!host && coop::players::Registry::Get().LocalPeerId() == 1 && s_step == 0 && t >= 72000u) {
+        s_step = 1;
+        const ue_wrap::FVector laid{s_base.X, s_base.Y + 100.f, s_base.Z - 60.f};
+        void* const poo = WireNearest(L"prop_poo_C", laid);
+        ue_wrap::FVector pa{};
+        const int32_t mo = poo ? R::FindPropertyOffset(R::ClassOf(poo), L"StaticMesh") : -1;
+        void* const mesh = mo >= 0 ? *reinterpret_cast<void**>(static_cast<char*>(poo) + mo) : nullptr;
+        ue_wrap::ParamFrame f(poo ? R::FindDispatchFunctionCached(R::ClassOf(poo), L"steppedOn") : nullptr);
+        const bool ok = poo && mesh && E::TryGetActorLocation(poo, pa) && f.valid() && f.Set<void*>(L"player", me) &&
+                        ue_wrap::hit_result::Write(f, L"hit", poo, mesh, pa) && ue_wrap::Call(poo, f);
+        UE_LOGI("[POO] slot 1: its step on the laid poo at (%.0f,%.0f,%.0f) (ok=%d)", pa.X, pa.Y, pa.Z, ok ? 1 : 0);
+    }
+    static uint64_t s_report = 0;
+    if (t < 62000u || t > 110000u || t < s_report) return;
+    s_report = t + 3000u;
+    const ue_wrap::FVector mid{s_base.X, s_base.Y + 50.f, s_base.Z};
+    UE_LOGI("[POO] %s t=%llu: poo splats near the poos %d, poos %d", host ? "host" : "client",
+            static_cast<unsigned long long>(t / 1000u), ToolsNear(L"grime_poo", mid), ToolsNear(L"prop_poo", mid));
+    if (host && t >= 100000u) UE_LOGI("[ENTITY] done");
+}
+
 // VOTVCOOP_ENTITY_PROBE=charge: the two battery chargers. HOST 60 s: a battery charger 2 m before it, powered, slot 1 at
 // 20; a car battery charger 1.5 m to its side, its cord in by its own cordPlugged; an ATV battery beside that at 10.
 // Slot 1, 80 s: its take of the battery charger's slot 1 (lookingAt 0, its press); 95 s: both clips of the car charger on
@@ -7699,6 +7755,10 @@ void Tick(coop::net::Session* session) {
     }
     if (FishMode()) {
         FishStep(*session, host, t);
+        return;
+    }
+    if (PooMode()) {
+        PooStep(*session, host, t);
         return;
     }
     if (BoomMode()) {

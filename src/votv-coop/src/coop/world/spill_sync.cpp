@@ -21,6 +21,7 @@
 #include "ue_wrap/core/log.h"
 #include "ue_wrap/core/object_index.h"
 #include "ue_wrap/core/reflection.h"
+#include "ue_wrap/core/script_gate.h"
 #include "ue_wrap/core/ufunction_hook.h"
 #include "ue_wrap/engine/engine.h"
 #include "ue_wrap/engine/engine_mainplayer.h"
@@ -43,6 +44,8 @@ namespace R = ue_wrap::reflection;
 using Payload = coop::net::SpillPayload;
 
 UE_FACT_FN(kRowFinishSpawningActor, "spill_sync", L"GameplayStatics", L"FinishSpawningActor", Declared);
+// prop_poo_C: its physicsImpact hit over 25 and its steppedOn (the stepping player slips) each leave a grime_poo_C.
+UE_FACT_FN(kRowPooStep, "spill_sync", L"prop_poo_C", L"steppedOn", Declared);
 
 constexpr float kReachCm = 1500.f;       // a client's spill from its body: a cup tipped or thrown near it
 constexpr float kSameSpotCm = 0.001f;    // a decal of the class this near is the one a state names: a copy, and the save's
@@ -56,12 +59,15 @@ const wchar_t* const kLeafClass = L"grime_fallenLeaves_C";
 // falling body at its impact, the meat eater, the killer Kerfur and the angry Erie flesh.
 constexpr const wchar_t* kWorldBlood[] = {L"birch_C", L"fallingBody_C", L"meatEater_C", L"murderKerfur_C",
                                           L"npc_angryErieFlesh_C"};
+constexpr int kTagPooStep = 0x53504C31;   // 'SPL1'
 constexpr float kGone = -1.f;            // a payload's process: the spill was wiped away (state) or taken (intent)
 
 std::atomic<coop::net::Session*> g_session{nullptr};
 std::atomic<bool> g_live{false}, g_host{false};
 ue_wrap::facts::Resolved g_finish;
 bool g_hooked = false;
+bool g_pooWatched = false, g_pooSettled = false;
+bool g_pooStep = false;   // CLIENT: inside this player's own step on a poo, whose splat is this player's to tell
 uint32_t g_world = 0;
 
 // Filled inside the FinishSpawningActor callback, which only reads and stamps; drained on the next tick.
@@ -197,6 +203,22 @@ int RemoteHolderOf(void* source) {
     return 0;
 }
 
+// A poo of any kind: its class or an ancestor is prop_poo_C. Reads only.
+bool IsPoo(void* actor) {
+    for (void* c = actor ? R::ClassOf(actor) : nullptr; c; c = R::SuperStructOf(c))
+        if (R::NameEquals(R::NameOf(c), L"prop_poo_C")) return true;
+    return false;
+}
+
+// CLIENT: this player's own step on a poo, bracketed: its splat is told to the host.
+ue_wrap::script_gate::Verdict OnPooStepPre(const ue_wrap::script_gate::Call& c) {
+    if (c.tag == kTagPooStep && !g_host.load(std::memory_order_relaxed)) g_pooStep = true;
+    return ue_wrap::script_gate::Verdict::Run;
+}
+void OnPooStepPost(const ue_wrap::script_gate::Call& c) {
+    if (c.tag == kTagPooStep) g_pooStep = false;
+}
+
 // Inside FinishSpawningActor: reads and stamps only, no engine call.
 void OnFinishSpawnPost(void* /*context*/, void* source, void* spawned) {
     if (!g_live.load(std::memory_order_relaxed) || !spawned) return;
@@ -244,6 +266,18 @@ void OnFinishSpawnPost(void* /*context*/, void* source, void* spawned) {
         g_leafLanded.push_back(leaf);
         if (g_leafLanded.size() > g_leafPeak) g_leafPeak = g_leafLanded.size();
         coop::grime_sync::IndexNow(spawned);   // a leaf raked at once still has its end sent: the lane has it as it is born
+        return;
+    }
+    // A poo's splat (prop_poo_C and its kinds): an impact's is the host's, each machine's copy having struck where its own
+    // copy fell, so a client's own copy's goes; a client's own step on one (its player slips) leaves it where it stepped,
+    // and the host makes it. No splash: it is a mark, as blood is.
+    if (source && GS::IsDecal(spawned) && g_landed.size() < kCap && IsPoo(source)) {
+        Landed l;
+        l.decal.Set(spawned);
+        l.blood = true;
+        if (g_pooStep && !g_host.load(std::memory_order_relaxed)) l.held = true;
+        else l.world = true;
+        g_landed.push_back(l);
         return;
     }
     // Blood: the falling drops' marks (bloodDecalMaster_C, any bleeding body: on a client, its own player's bleeding) and
@@ -408,7 +442,7 @@ void HostTick(coop::net::Session& s) {
         void* d = GS::SpawnSpill(sp);
         if (!d) continue;
         ++g_made;
-        const bool blood = sp.className.rfind(L"grime_blood", 0) == 0;
+        const bool blood = sp.className.rfind(L"grime_blood", 0) == 0 || sp.className.rfind(L"grime_poo", 0) == 0;
         UE_LOGI("spill: slot %d spilled a %ls -- made on the host", in.slot, sp.className.c_str());
         if (!blood) {
             coop::prop_sound::PlaySpillSplashAt(d, sp.location);   // the client's flight splashed there alone
@@ -549,6 +583,19 @@ void Tick() {
         g_hooked = true;
         g_pourSize = GS::DefaultProjectileSize();
         UE_LOGI("spill: watching FinishSpawningActor for spilled decals (projectile default size %.2f)", g_pourSize);
+    }
+    if (!g_pooWatched) {
+        g_pooWatched = true;
+        if (!ue_wrap::script_gate::WatchName(kRowPooStep, kTagPooStep, &OnPooStepPre, &OnPooStepPost))
+            UE_LOGE("spill: the watch on prop_poo_C.steppedOn was refused -- a client's step on a poo leaves its splat there alone");
+    }
+    if (!g_pooSettled) {
+        ue_wrap::script_gate::ResolvePendingNames();
+        if (ue_wrap::script_gate::NameWatchSettled(kRowPooStep, kTagPooStep)) {
+            g_pooSettled = true;
+            if (!ue_wrap::script_gate::NameWatchLive(kRowPooStep, kTagPooStep))
+                UE_LOGE("spill: the watch on prop_poo_C.steppedOn is not live -- a client's step on a poo leaves its splat there alone");
+        }
     }
     const uint32_t world = ue_wrap::world_identity::Generation();
     if (world != g_world) {

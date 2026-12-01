@@ -171,6 +171,7 @@ inline constexpr RefFn kRefFns[] = {
     {L"prop_photo_c", L"loadimage", L"prop_photo_c.loadimage", 0x6a2d5d90ab51fa2dull, 0xfff000ed1825a3a3ull},
     {L"prop_picture_h_c", L"intcoms_texturepickerapply", L"prop_picture_h_c.intcoms_texturepickerapply", 0x9cae09fff7d3c9f8ull, 0x42d7704ab7c01e8cull},
     {L"prop_pizza_c", L"actionoptionindex", L"prop_pizza_c.actionoptionindex", 0x5a7351a33bbf62a6ull, 0x9bfeca2b634b982dull},
+    {L"prop_poo_c", L"steppedon", L"prop_poo_c.steppedon", 0xe87a23146f2bd561ull, 0x355a931dbc9ea14aull},
     {L"prop_poster_c", L"intcoms_texturepickerapply", L"prop_poster_c.intcoms_texturepickerapply", 0x9cae09fff7d3c9f8ull, 0xd178c5e047054c41ull},
     {L"prop_puffballmature_c", L"attemptexplode", L"prop_puffballmature_c.attemptexplode", 0x6a2d5d90ab51fa2dull, 0xd87c27e8c1ba1e67ull},
     {L"prop_rake_c", L"onnotifybegin_0f7346af4815d1b767e7e1b865f06c02", L"prop_rake_c.onnotifybegin_0f7346af4815d1b767e7e1b865f06c02", 0xbd4b34393d7d5e19ull, 0x1efc4d11036dace8ull},
