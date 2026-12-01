@@ -3023,10 +3023,12 @@ void ChiveStep(bool host, uint64_t t) {
     int32_t points = -1;
     ue_wrap::economy::ReadPoints(&points);
     const int32_t ho = h ? R::FindPropertyOffset(R::ClassOf(h), L"honey") : -1;
-    UE_LOGI("[CHIVE] %s t=%llu: chest key %d open %d gold %d; hive bees %d full %d honey %d; points %d", host ? "host" : "client",
-            static_cast<unsigned long long>(t / 1000u), flag(c, L"hasKey") ? 1 : 0, flag(c, L"opened") ? 1 : 0,
-            flag(c, L"hasGold") ? 1 : 0, flag(h, L"hasBees") ? 1 : 0, flag(h, L"full") ? 1 : 0,
-            ho >= 0 ? *reinterpret_cast<int32_t*>(static_cast<char*>(h) + ho) : -1, points);
+    int swarms = 0;
+    for (void* w : R::FindObjectsByClass(L"waspSwarm_C")) swarms += w && R::IsLive(w) && !R::NameStartsWith(R::NameOf(w), L"Default__");
+    UE_LOGI("[CHIVE] %s t=%llu: chest key %d open %d gold %d; hive bees %d full %d honey %d; points %d; wasp swarms %d",
+            host ? "host" : "client", static_cast<unsigned long long>(t / 1000u), flag(c, L"hasKey") ? 1 : 0,
+            flag(c, L"opened") ? 1 : 0, flag(c, L"hasGold") ? 1 : 0, flag(h, L"hasBees") ? 1 : 0, flag(h, L"full") ? 1 : 0,
+            ho >= 0 ? *reinterpret_cast<int32_t*>(static_cast<char*>(h) + ho) : -1, points, swarms);
     if (host && t >= 105000u) UE_LOGI("[ENTITY] done");
 }
 
