@@ -25,7 +25,7 @@ namespace R = ue_wrap::reflection;
 // probes under two slots. A name watch, class-scoped or not, holds two keyed slots, so the name table
 // takes 1536 name watches. A two-peer smoke on 0.9.0n held 163-166 per peer (the measurement the
 // 11-bit table was sized on) and the 0.10.0 port's held 374-378; the prop lanes' declared rows filled a
-// client's 12-bit name table on 0.9.0n (2026-12-01, a beehive branch's watches dead), so 13 bits.
+// client's 12-bit name table on 0.9.0n (a beehive branch's watches came up dead), so 13 bits.
 constexpr int kSlotBits = 13;
 constexpr int kSlots = 1 << kSlotBits;
 constexpr int kMaxKeyed = kSlots * 3 / 8;
