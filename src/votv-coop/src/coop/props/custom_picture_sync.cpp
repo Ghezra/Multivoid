@@ -6,8 +6,9 @@
 // `posters`; the apply sets `filename` and runs setTex, which, `custom` set, finds `filename` in filenames_posters. Its
 // put spawns a poster_C with its `type`, `filename` and `custom`. poster_C: its press, `custom` set, opens the picker;
 // the apply sets `filename` and runs setPoster. prop_rug_c_C (a held custom rug) and rug_C (one laid, rug_c_C the
-// custom one): the apply sets `filename` and runs setSkin, which finds it in the gamemode's `rugs`. Each saves
-// `filename` in its record's strings.
+// custom one): the apply sets `filename` and runs setSkin, which finds it in the gamemode's `rugs`. prop_flag_C: its
+// action opens the picker over the gamemode's `flags`; the apply sets `filename` and blanks the cloth, and setTex finds it
+// in filenames_flags. Each saves `filename` in its record's strings.
 
 #include "coop/props/custom_picture_sync.h"
 
@@ -52,6 +53,7 @@ UE_FACT_FN(kRowHeld, "custom_picture_sync", L"prop_poster_C", L"intComs_textureP
 UE_FACT_FN(kRowWall, "custom_picture_sync", L"poster_C", L"intComs_texturePickerApply", Declared);
 UE_FACT_FN(kRowHeldRug, "custom_picture_sync", L"prop_rug_c_C", L"intComs_texturePickerApply", Declared);
 UE_FACT_FN(kRowRug, "custom_picture_sync", L"rug_C", L"intComs_texturePickerApply", Declared);
+UE_FACT_FN(kRowFlag, "custom_picture_sync", L"prop_flag_C", L"intComs_texturePickerApply", Declared);
 constexpr int kTag = 0x43505301;  // 'CPS'
 
 constexpr float kReachCm = 800.f;
@@ -63,12 +65,12 @@ constexpr const wchar_t* kPropClasses[] = {
     L"prop_picture_h_C", L"prop_picture_s_C", L"prop_picture_t_C", L"prop_picture_v_C", L"prop_poster_C",
     L"prop_poster_C_C",  L"prop_poster_0_C",  L"prop_poster_1_C",  L"prop_poster_2_C",  L"prop_poster_3_C",
     L"prop_poster_4_C",  L"prop_poster_5_C",  L"prop_poster_6_C",  L"prop_poster_7_C",  L"prop_poster_8_C",
-    L"prop_rug_c_C",
+    L"prop_rug_c_C",      L"prop_flag_C",      L"prop_flag_L_C",    L"prop_flag_S_C",
 };
 
-// A frame; a held poster; a poster on a wall; a held custom rug; a rug laid. A wall poster and a laid rug are build
+// A frame; a held poster; a poster on a wall; a held custom rug; a rug laid; a flag. A wall poster and a laid rug are build
 // pieces (coop/world/build_sync), named on the wire by their save key; the rest by their element id.
-enum class Family : uint8_t { None, Frame, Held, Wall, HeldRug, Rug };
+enum class Family : uint8_t { None, Frame, Held, Wall, HeldRug, Rug, Flag };
 
 bool Keyed(Family f) { return f == Family::Wall || f == Family::Rug; }
 
@@ -92,13 +94,15 @@ Family FamilyOf(void* obj) {
     if (R::NameStartsWith(cls, L"poster_")) return Family::Wall;
     if (R::NameStartsWith(cls, L"prop_rug_")) return Family::HeldRug;
     if (R::NameStartsWith(cls, L"rug_")) return Family::Rug;
+    if (R::NameStartsWith(cls, L"prop_flag_")) return Family::Flag;
     return Family::None;
 }
 
 const wchar_t* PaintFn(Family f) {
     switch (f) {
     case Family::Frame: return L"upd";
-    case Family::Held: return L"setTex";
+    case Family::Held:
+    case Family::Flag: return L"setTex";
     case Family::Wall: return L"setPoster";
     case Family::HeldRug:
     case Family::Rug: return L"setSkin";
@@ -113,6 +117,7 @@ const char* FamilyName(Family f) {
     case Family::Wall: return "wall poster";
     case Family::HeldRug: return "held rug";
     case Family::Rug: return "laid rug";
+    case Family::Flag: return "flag";
     default: return "?";
     }
 }
@@ -244,7 +249,7 @@ void Install(N::Session* session) {
     g_session = session;
     if (g_watched) return;
     g_watched = true;
-    for (const auto* row : {&kRowFrame, &kRowHeld, &kRowWall, &kRowHeldRug, &kRowRug})
+    for (const auto* row : {&kRowFrame, &kRowHeld, &kRowWall, &kRowHeldRug, &kRowRug, &kRowFlag})
         if (!sg::WatchName(*row, kTag, nullptr, &OnApplyPost))
             UE_LOGE("custom_picture_sync: a watch on a picker's apply was refused");
 }
@@ -252,14 +257,14 @@ void Install(N::Session* session) {
 void Tick() {
     if (!g_watched || g_settled) return;
     sg::ResolvePendingNames();
-    for (const auto* row : {&kRowFrame, &kRowHeld, &kRowWall, &kRowHeldRug, &kRowRug})
+    for (const auto* row : {&kRowFrame, &kRowHeld, &kRowWall, &kRowHeldRug, &kRowRug, &kRowFlag})
         if (!sg::NameWatchSettled(*row, kTag)) return;
     g_settled = true;
     int live = 0;
-    for (const auto* row : {&kRowFrame, &kRowHeld, &kRowWall, &kRowHeldRug, &kRowRug})
+    for (const auto* row : {&kRowFrame, &kRowHeld, &kRowWall, &kRowHeldRug, &kRowRug, &kRowFlag})
         live += sg::NameWatchLive(*row, kTag) ? 1 : 0;
-    if (live == 5) UE_LOGI("custom_picture_sync: the watches on the pickers' apply are live");
-    else UE_LOGE("custom_picture_sync: %d of 5 picker watches live -- a pick on the others stays on its picker's machine",
+    if (live == 6) UE_LOGI("custom_picture_sync: the watches on the pickers' apply are live");
+    else UE_LOGE("custom_picture_sync: %d of 6 picker watches live -- a pick on the others stays on its picker's machine",
                  live);
 }
 

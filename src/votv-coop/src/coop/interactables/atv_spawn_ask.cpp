@@ -7,6 +7,7 @@
 #include "coop/player/players_registry.h"
 #include "coop/player/remote_player.h"
 #include "ue_wrap/core/cached_obj_ref.h"
+#include "ue_wrap/core/class_resolve.h"
 #include "ue_wrap/core/log.h"
 #include "ue_wrap/core/object_index.h"
 #include "ue_wrap/core/reflection.h"
@@ -28,6 +29,7 @@ namespace E = ue_wrap::engine;
 
 constexpr float kReachCm = 2000.f;
 constexpr uint64_t kAskGapMs = 3000;
+constexpr uint8_t kAtv = 0, kWitch = 1;   // AtvSpawnAskPayload::kind
 
 N::Session* g_session = nullptr;
 std::vector<ue_wrap::CachedObjRef> g_remove;   // CLIENT: the asked ATVs, removed on the next tick
@@ -50,14 +52,15 @@ void OnPlayerSpawnedAtv(void* atv) {
     ue_wrap::FRotator rot{};
     if (!E::TryGetActorLocation(atv, at)) return;
     E::TryGetActorRotation(atv, rot);
-    N::AtvSpawnAskPayload p{at.X, at.Y, at.Z, rot.Yaw};
+    N::AtvSpawnAskPayload p{at.X, at.Y, at.Z, rot.Yaw, 0, {}};
+    p.kind = R::NameStartsWith(R::NameOf(R::ClassOf(atv)), L"car1_witch") ? kWitch : kAtv;
     const bool sent = g_session->SendReliable(N::ReliableKind::AtvSpawnAsk, &p, sizeof(p));
     ue_wrap::CachedObjRef ref;
     ref.Set(atv);
     g_remove.push_back(ref);
     ++g_asked;
-    UE_LOGI("atv_spawn_ask: this player's spawn menu made an ATV at (%.0f, %.0f, %.0f) -- asked of the host (sent=%d), "
-            "this copy removed", at.X, at.Y, at.Z, sent ? 1 : 0);
+    UE_LOGI("atv_spawn_ask: this player's spawn menu made %s at (%.0f, %.0f, %.0f) -- asked of the host (sent=%d), "
+            "this copy removed", p.kind == kWitch ? "a witch broom" : "an ATV", at.X, at.Y, at.Z, sent ? 1 : 0);
 }
 
 void Tick() {
@@ -78,9 +81,15 @@ void OnAsk(N::Session& session, const N::AtvSpawnAskPayload& p, int slot) {
     else if (!body || !E::TryGetActorLocation(body, at)) why = "no body for it here";
     else if (std::hypot(p.x - at.X, p.y - at.Y, p.z - at.Z) > kReachCm) why = "the place is out of its reach";
     else if (g_lastAsk[slot] && now - g_lastAsk[slot] < kAskGapMs) why = "it asked under 3 s ago";
+    else if (p.kind != kAtv && p.kind != kWitch) why = "no such kind";
     void* atv = nullptr;
     if (!why) {
-        void* const cls = ue_wrap::object_index::ClassByName(L"ATV_C");
+        const wchar_t* const name = p.kind == kWitch ? L"car1_witch_C" : L"ATV_C";
+        void* cls = ue_wrap::object_index::ClassByName(name);
+        if (!cls) {   // the broom's class is loaded only once something has spawned one
+            namespace CR = ue_wrap::class_resolve;
+            cls = CR::ResolveClass(name, CR::AnyFamily(), CR::Load::Immediate).cls;
+        }
         const ue_wrap::FVector loc{p.x, p.y, p.z};
         const ue_wrap::FRotator rot{0.f, p.yaw, 0.f};
         atv = cls ? E::BeginDeferredSpawn(cls, loc, rot) : nullptr;
@@ -94,8 +103,8 @@ void OnAsk(N::Session& session, const N::AtvSpawnAskPayload& p, int slot) {
     }
     g_lastAsk[slot] = now;
     ++g_granted;
-    UE_LOGI("atv_spawn_ask: slot %d's spawn-menu ATV made here at (%.0f, %.0f, %.0f) -- the ATV lane announces it",
-            slot, p.x, p.y, p.z);
+    UE_LOGI("atv_spawn_ask: slot %d's spawn-menu %s made here at (%.0f, %.0f, %.0f) -- the ATV lane announces it",
+            slot, p.kind == kWitch ? "witch broom" : "ATV", p.x, p.y, p.z);
 }
 
 void OnDisconnect() {

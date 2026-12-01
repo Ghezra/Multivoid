@@ -34,7 +34,7 @@ inline constexpr uint32_t kMagic = 0x564D5450u;
 // This file is past the 1500-line hard cap and stays there: it is the single-feature exception the
 // rule names. One wire format, whose enum, payload structs and static_asserts are read together;
 // splitting it would put a kind's number in one file and its bytes in another.
-inline constexpr uint16_t kProtocolVersion = 396;
+inline constexpr uint16_t kProtocolVersion = 397;
 
 // The build line. Ghezra/Multivoid's builds are their own line, shown "bg283" where upstream's are "b283": its numbers
 // are minted apart from upstream's, so the same number names two different wires. A line build sets kLineBit, and
@@ -1656,7 +1656,7 @@ enum class ReliableKind : uint16_t {
     // pre-world. Late join: none, the float lasts seconds and its props rest where the joiner's world loads them.
     // AgravStatePayload.
     AgravState = 320,
-    // Client to host: this client's player took an ATV from the spawn menu (coop/interactables/atv_spawn_ask). The
+    // Client to host: this client's player took an ATV or the witch broom from the spawn menu (atv_spawn_ask). The
     // client's own ATV is removed and the host, judging the sender (world ready, the place within 20 m of its
     // body, one ask per 3 s), spawns the ATV there, which the ATV lane's AtvSpawn brings to every peer, the asker's
     // included. Never relayed. Not pre-world. Late join: none, an ask is an act. AtvSpawnAskPayload.
@@ -3497,12 +3497,15 @@ static_assert(sizeof(AgravStatePayload) == 220, "AgravStatePayload must be 220 b
 static_assert(sizeof(AgravStatePayload) <= 256 - 20 - 8,
               "AgravStatePayload must fit in one reliable datagram (kMaxReliablePayload)");
 
-// AtvSpawnAsk: where the client's spawn menu put its ATV, and its yaw.
+// AtvSpawnAsk: where the client's spawn menu put its ATV, its yaw, and which: 0 an ATV (ATV_C), 1 the witch broom
+// (car1_witch_C, an ATV's subclass).
 struct AtvSpawnAskPayload {
-    float x, y, z;  // 12
-    float yaw;      // 4
+    float x, y, z;     // 12
+    float yaw;         // 4
+    uint8_t kind;      // 1
+    uint8_t _pad[3];   // 3
 };
-static_assert(sizeof(AtvSpawnAskPayload) == 16, "AtvSpawnAskPayload must be 16 bytes");
+static_assert(sizeof(AtvSpawnAskPayload) == 20, "AtvSpawnAskPayload must be 20 bytes");
 
 // What a client's own player did to the Arirals' reputation (ArirRepIntent): the amount and its cause.
 namespace arir_rep_cause {

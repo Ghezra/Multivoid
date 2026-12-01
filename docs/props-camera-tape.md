@@ -20,12 +20,12 @@ none, or says the prop is fine when it is at full. A prop's health is the host's
 client's repair mended its own copy and the host's prop broke as before.
 
 A picture frame (`prop_picture_h_C`, and its `_s`, `_t` and `_v` sizes, which inherit it), a held poster
-(`prop_poster_C`), a poster on a wall (`poster_C`), a held custom rug (`prop_rug_c_C`) and a laid one (`rug_c_C`),
-pressed with the world's custom content on, open the gamemode's
+(`prop_poster_C`), a poster on a wall (`poster_C`), a held custom rug (`prop_rug_c_C`), a laid one (`rug_c_C`) and a
+flag (`prop_flag_C`, and its `_L` and `_S` sizes), pressed with the world's custom content on, open the gamemode's
 picker over the player's own custom pictures (the files in `%LOCALAPPDATA%\VotV\Assets\paintings\<size>` and
-`posters` and `rugs`). The pick (`intComs_texturePickerApply`) sets the piece's `filename` and paints it: a frame through
-`upd`, a held poster through `setTex`, a wall poster through `setPoster`, a rug through `setSkin`, each loading that
-file. A sticker sheet's pick only names the next sticker it presses, whose record carries the name. Each saves `filename` in its
+`posters`, `rugs` and `flags`). The pick (`intComs_texturePickerApply`) sets the piece's `filename` and paints it: a frame through
+`upd`, a held poster through `setTex`, a wall poster through `setPoster`, a rug through `setSkin`, a flag through `setTex`
+(its own apply only blanks the cloth), each loading that file. A sticker sheet's pick only names the next sticker it presses, whose record carries the name. Each saves `filename` in its
 record. A pick set it on the picker's machine alone.
 
 ## How it works
@@ -66,6 +66,8 @@ a second), writes the name on its own piece, paints it with the piece's own func
 that file from its own folder, so every player is taken to have the same custom picture files. A refused pick is
 answered with the host's name, which takes it back. A poster put on a wall, a laid rug and a sticker carry their
 picture's name in their build record ([deployables.md](deployables.md)).
+A flag's pick crosses the same way, named by its element. `[V]` (`coop/dev/entity_probe`, `groupb`, three peers: slot 1's
+pick on the host's flag was asked of the host, which painted it and named it to both clients).
 
 ## Who owns what
 
@@ -76,7 +78,7 @@ picture's name in their build record ([deployables.md](deployables.md)).
 | the gallery a capture appends to | each machine | a client's print is also appended to the host's |
 | a prop's health under the tape | the host | a client's click asked; the answer runs the click on its copy |
 | the tape's uses | the host | in each answer |
-| a frame's, poster's or rug's custom picture | the host | a client's pick asked by its file name; the name sent to all |
+| a frame's, poster's, rug's or flag's custom picture | the host | a client's pick asked by its file name; the name sent to all |
 | the custom picture files | each player's own folder | never; every player is taken to have the same files |
 | a photo's shutter and flash | the taker | asked of the host, shown on every other peer |
 

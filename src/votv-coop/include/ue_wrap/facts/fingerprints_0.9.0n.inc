@@ -149,6 +149,7 @@ inline constexpr RefFn kRefFns[] = {
     {L"prop_equipment_scuba_c", L"actionoptionindex", L"prop_equipment_scuba_c.actionoptionindex", 0x5a7351a33bbf62a6ull, 0x640cb4dee0f18fb5ull},
     {L"prop_fish_c", L"slice", L"prop_fish_c.slice", 0x43a6e052893ced77ull, 0x5a4370095091b683ull},
     {L"prop_fishingrod_c", L"playerhanduse_rmb", L"prop_fishingrod_c.playerhanduse_rmb", 0x5de5f12d89a97b5eull, 0xcb128e5e99a44411ull},
+    {L"prop_flag_c", L"intcoms_texturepickerapply", L"prop_flag_c.intcoms_texturepickerapply", 0x9cae09fff7d3c9f8ull, 0x70ddd6bfbaba49adull},
     {L"prop_flamethrower_c", L"fireray", L"prop_flamethrower_c.fireray", 0x6a2d5d90ab51fa2dull, 0x33a798791c80ed39ull},
     {L"prop_flamethrower_c", L"playerhandrelease_lmb", L"prop_flamethrower_c.playerhandrelease_lmb", 0x5de5f12d89a97b5eull, 0x90019868584ec518ull},
     {L"prop_flamethrower_c", L"playerhanduse_lmb", L"prop_flamethrower_c.playerhanduse_lmb", 0x5de5f12d89a97b5eull, 0x422d56b252a49a87ull},

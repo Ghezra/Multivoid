@@ -5,6 +5,7 @@
 // VOTVCOOP_ENTITY_PROBE=real: the game's own spawns instead -- 35 s the super fog as its event spawns it (its own
 // spawnUfo mints the Thunder Wisp), 75 s the signal screen's spawn_trifo (the TriFO).
 
+#include "coop/interactables/atv_spawn_ask.h"
 #include "coop/dev/entity_probe.h"
 
 #include "coop/config/config.h"
@@ -7228,6 +7229,117 @@ void GroupAStep(coop::net::Session& session, bool host, uint64_t t) {
     if (host && t >= 92000u) UE_LOGI("[ENTITY] done");
 }
 
+// VOTVCOOP_ENTITY_PROBE=groupb: a flag's picture and a spawn-menu witch broom. HOST 60 s: a flag 3 m before it and slot 1
+// sent 1.5 m before it. Slot 1: 68 s the flag's first picture picked (its apply, as the picker calls it), 72 s a witch broom
+// made on its own copy 4 m aside and asked of the host as its spawn menu's is (every peer's gamemode set to Halloween,
+// outside which the broom ends itself). Every peer, each 3 s from 62 s
+// (`[GROUPB]`): the flag's picture name, and the brooms and ATVs there.
+bool GroupBMode() {
+    static const bool v = coop::config::ReadEnv("VOTVCOOP_ENTITY_PROBE") == "groupb";
+    return v;
+}
+void GroupBStep(coop::net::Session& session, bool host, uint64_t t) {
+    void* const me = coop::players::Registry::Get().Local();
+    if (!me) return;
+    static ue_wrap::FVector s_base{};
+    static bool s_have = false;
+    static int s_step = 0;
+    if (host && s_step == 0 && t >= 60000u) {
+        s_step = 1;
+        ue_wrap::FVector at{};
+        E::TryGetActorLocation(me, at);
+        s_base = {at.X + 300.f, at.Y, at.Z};
+        s_have = true;
+        UE_LOGI("[GROUPB] host: laid a flag (ok=%d)",
+                SpawnStamped(L"prop_flag_C", ue_wrap::FVector{s_base.X, s_base.Y, s_base.Z + 30.f}) ? 1 : 0);
+        coop::teleport_client::OrderToPose(session, 1, ue_wrap::FVector{at.X + 150.f, at.Y, at.Z + 20.f}, ue_wrap::FRotator{});
+    }
+    if (!host && !s_have)
+        if (coop::RemotePlayer* const hp = coop::players::Registry::Get().Puppet(0); hp && hp->valid()) {
+            ue_wrap::FVector at{};
+            if (t >= 62000u && E::TryGetActorLocation(hp->GetActor(), at)) {
+                s_base = {at.X + 300.f, at.Y, at.Z};
+                s_have = true;
+            }
+        }
+    if (!s_have) return;
+    void* const flag = WireNearest(L"prop_flag_C", s_base);
+    // The broom's begin play ends it, with a refund, outside Halloween: every peer's gamemode is told it is Halloween.
+    static bool s_halloween = false;
+    if (!s_halloween && flag) {
+        static R::InstanceOffset s_gm(L"gamemode");
+        const int32_t go = s_gm.Of(flag);
+        void* const gm = go >= 0 ? *reinterpret_cast<void**>(static_cast<char*>(flag) + go) : nullptr;
+        int32_t off = -1;
+        uint8_t mask = 0;
+        if (gm && R::IsLive(gm) && R::FindBoolProperty(R::ClassOf(gm), L"isHalloween", off, mask) && off >= 0) {
+            static_cast<uint8_t*>(gm)[off] |= mask;
+            s_halloween = true;
+            UE_LOGI("[GROUPB] %s: the gamemode's isHalloween set", host ? "host" : "client");
+        }
+    }
+    // And outside story mode (the game instance's `gamemode` 0): every peer's is 1 from 70 s to 80 s (the host's,
+    // whose clock runs ahead, to 90 s) alone, then put back.
+    static int s_mode = 0;   // 0 untouched, 1 set, 2 put back
+    static uint8_t s_was = 0;
+    if (s_mode < 2 && t >= 70000u) {
+        void* const gi = ue_wrap::world_singleton::GameInstance();
+        const int32_t mo = gi ? R::FindPropertyOffset(R::ClassOf(gi), L"gamemode") : -1;
+        uint8_t* const mode = mo >= 0 ? static_cast<uint8_t*>(gi) + mo : nullptr;
+        if (mode && s_mode == 0) {
+            s_was = *mode;
+            *mode = 1;
+            s_mode = 1;
+            UE_LOGI("[GROUPB] %s: the game instance's mode %u -> 1 for the broom", host ? "host" : "client", s_was);
+        } else if (mode && s_mode == 1 && t >= (host ? 90000u : 80000u)) {
+            *mode = s_was;
+            s_mode = 2;
+            UE_LOGI("[GROUPB] %s: the game instance's mode put back to %u", host ? "host" : "client", s_was);
+        }
+    }
+    if (!host && coop::players::Registry::Get().LocalPeerId() == 1) {
+        static int s_did = 0;
+        if (s_did == 0 && t >= 68000u) {
+            s_did = 1;
+            // The gamemode's flag list is the player's own pictures (iscustom), which the rig has none of: a name is handed
+            // to the apply as the picker hands one.
+            std::wstring picked;
+            bool ok = flag && PicPick(flag, L"filenames_flags", L"flags", 0, picked);
+            if (flag && !ok) {
+                picked = L"drill_flag";
+                ue_wrap::ParamFrame f(R::FindDispatchFunctionCached(R::ClassOf(flag), L"intComs_texturePickerApply"));
+                if (f.valid()) {
+                    f.Set<int32_t>(L"index", 0);
+                    f.Set<R::FName>(L"pickedfilename", ue_wrap::fname_utils::StringToFName(picked));
+                    ok = ue_wrap::Call(flag, f);
+                }
+            }
+            UE_LOGI("[GROUPB] slot 1: the flag's picture '%ls' picked (ok=%d)", picked.c_str(), ok ? 1 : 0);
+        }
+        if (s_did == 1 && t >= 72000u) {
+            s_did = 2;
+            const CR::Resolved r = CR::ResolveClass(L"car1_witch_C", CR::AnyFamily(), CR::Load::Immediate);
+            const ue_wrap::FVector at{s_base.X, s_base.Y + 400.f, s_base.Z + 60.f};
+            void* const a = r.cls ? E::BeginDeferredSpawn(r.cls, at, ue_wrap::FRotator{}) : nullptr;
+            const bool ok = a && E::FinishDeferredSpawn(a, at, ue_wrap::FRotator{});
+            if (ok) coop::atv_spawn_ask::OnPlayerSpawnedAtv(a);
+            UE_LOGI("[GROUPB] slot 1: a witch broom made and asked of the host (ok=%d)", ok ? 1 : 0);
+        }
+    }
+    static uint64_t s_report = 0;
+    if (t < 62000u || t > 100000u || t < s_report) return;
+    s_report = t + 3000u;
+    UE_LOGI("[GROUPB] %s t=%llu: flag '%ls' | broom %d | atv %d", host ? "host" : "client",
+            static_cast<unsigned long long>(t / 1000u), flag ? PicName(flag).c_str() : L"-",
+            GroupACount(L"car1_witch_C", s_base), GroupACount(L"ATV_C", s_base));
+    for (void* o : R::FindObjectsByClass(L"car1_witch_C")) {
+        ue_wrap::FVector q{};
+        if (!o || !R::IsLive(o) || R::NameStartsWith(R::NameOf(o), L"Default__") || !E::TryGetActorLocation(o, q)) continue;
+        UE_LOGI("[GROUPB]   a broom '%ls' at (%.0f, %.0f, %.0f)", ue_wrap::atv::GetKeyString(o).c_str(), q.X, q.Y, q.Z);
+    }
+    if (host && t >= 92000u) UE_LOGI("[ENTITY] done");
+}
+
 // VOTVCOOP_ENTITY_PROBE=charge: the two battery chargers. HOST 60 s: a battery charger 2 m before it, powered, slot 1 at
 // 20; a car battery charger 1.5 m to its side, its cord in by its own cordPlugged; an ATV battery beside that at 10.
 // Slot 1, 80 s: its take of the battery charger's slot 1 (lookingAt 0, its press); 95 s: both clips of the car charger on
@@ -8265,6 +8377,10 @@ void Tick(coop::net::Session* session) {
     }
     if (GroupAMode()) {
         GroupAStep(*session, host, t);
+        return;
+    }
+    if (GroupBMode()) {
+        GroupBStep(*session, host, t);
         return;
     }
     if (BoomMode()) {
