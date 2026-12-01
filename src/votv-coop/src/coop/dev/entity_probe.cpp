@@ -9139,6 +9139,74 @@ void MiscStep(coop::net::Session& session, bool host, uint64_t t) {
     if (host && t >= 96000u) UE_LOGI("[ENTITY] done");
 }
 
+// VOTVCOOP_ENTITY_PROBE=guns: a zero-g gun's and a disintegrator's shot at a shared box. HOST 60 s: two boxes 3 m before it,
+// 1 m apart, slot 1 sent 1.5 m before them. Slot 1: 66 s a zero-g gun into its hand, 68 s its look on the first box, 69 s
+// its shot; 76 s a disintegrator into its hand, 78 s its look on the second box, 79 s its shot. Every peer, each 2 s from
+// 62 s (`[GUNS]`): the first box's height and whether a zero-g component is on it, and whether the second box stands.
+bool GunsMode() {
+    static const bool v = coop::config::ReadEnv("VOTVCOOP_ENTITY_PROBE") == "guns";
+    return v;
+}
+void GunsStep(coop::net::Session& session, bool host, uint64_t t) {
+    void* const me = coop::players::Registry::Get().Local();
+    if (!me) return;
+    static ue_wrap::FVector s_base{};
+    static bool s_have = false;
+    static int s_step = 0;
+    const auto spot = [&](int k) { return ue_wrap::FVector{s_base.X + 300.f, s_base.Y + 100.f * static_cast<float>(k), s_base.Z + 30.f}; };
+    if (host && s_step == 0 && t >= 60000u) {
+        s_step = 1;
+        E::TryGetActorLocation(me, s_base);
+        s_have = true;
+        const int a = SpawnStamped(L"prop_box_C", spot(0)) ? 1 : 0;
+        const int b = SpawnStamped(L"prop_box_C", spot(1)) ? 1 : 0;
+        UE_LOGI("[GUNS] host: laid two boxes (ok=%d, %d)", a, b);
+        coop::teleport_client::OrderToPose(session, 1, ue_wrap::FVector{s_base.X + 150.f, s_base.Y, s_base.Z + 20.f}, ue_wrap::FRotator{});
+    }
+    if (!host && !s_have)
+        if (coop::RemotePlayer* const hp = coop::players::Registry::Get().Puppet(0); hp && hp->valid())
+            if (E::TryGetActorLocation(hp->GetActor(), s_base)) s_have = Tools2NearestOf(L"prop_box_C", spot(1), 150.f) != nullptr;
+    if (!s_have) return;
+    static void* s_a = nullptr;
+    static void* s_b = nullptr;
+    if (!s_a) s_a = Tools2NearestOf(L"prop_box_C", spot(0), 80.f);
+    if (!s_b) s_b = Tools2NearestOf(L"prop_box_C", spot(1), 80.f);
+    if (!host && coop::players::Registry::Get().LocalPeerId() == 1) {
+        static int s_did = 0;
+        const auto take = [&](const wchar_t* cls) {
+            const std::wstring row = RowOfClass(cls);
+            return !row.empty() && coop::dev::drill_hand::TakeIntoHandNow(row.c_str(), cls);
+        };
+        const auto look = [&](void* at) {
+            ue_wrap::FVector eye{}, to{};
+            const bool ok = at && R::IsLive(at) && E::ReadMainPlayerCameraLocation(me, eye) && E::TryGetActorLocation(at, to);
+            if (ok) E::SetControlRotation(E::GetController(me), coop::director::LookAt(eye, to));
+            return ok;
+        };
+        static const uint64_t kAt[] = {66000u, 68000u, 69000u, 76000u, 78000u, 79000u};
+        if (s_did < 6 && t >= kAt[s_did]) {
+            const int k = s_did++;
+            if (k == 0) UE_LOGI("[GUNS] slot 1: a zero-g gun into its hand (ok=%d)", take(L"prop_zerogun_C") ? 1 : 0);
+            if (k == 1) UE_LOGI("[GUNS] slot 1: its look on the first box (ok=%d)", look(s_a) ? 1 : 0);
+            if (k == 2 || k == 5)
+                UE_LOGI("[GUNS] slot 1: its shot (ran=%d)", CallPlayer(coop::hand_item::LocalHandActor(), L"playerHandUse_LMB", me) ? 1 : 0);
+            if (k == 3) UE_LOGI("[GUNS] slot 1: a disintegrator into its hand (ok=%d)", take(L"prop_arirDisint_C") ? 1 : 0);
+            if (k == 4) UE_LOGI("[GUNS] slot 1: its look on the second box (ok=%d)", look(s_b) ? 1 : 0);
+        }
+    }
+    static uint64_t s_report = 0;
+    if (t < 62000u || t > 100000u || t < s_report) return;
+    s_report = t + 2000u;
+    ue_wrap::FVector a{};
+    const bool aLive = s_a && R::IsLive(s_a) && E::TryGetActorLocation(s_a, a);
+    int zerog = 0;
+    for (void* c : R::FindObjectsByClass(L"comp_zerog_C"))
+        if (c && R::IsLive(c) && R::OuterOf(c) == s_a) ++zerog;
+    UE_LOGI("[GUNS] %s t=%llu: first box z %.0f (live %d) zero-g %d | second box live %d", host ? "host" : "client",
+            static_cast<unsigned long long>(t / 1000u), a.Z, aLive ? 1 : 0, zerog, s_b && R::IsLive(s_b) ? 1 : 0);
+    if (host && t >= 96000u) UE_LOGI("[ENTITY] done");
+}
+
 // VOTVCOOP_ENTITY_PROBE=charge: the two battery chargers. HOST 60 s: a battery charger 2 m before it, powered, slot 1 at
 // 20; a car battery charger 1.5 m to its side, its cord in by its own cordPlugged; an ATV battery beside that at 10.
 // Slot 1, 80 s: its take of the battery charger's slot 1 (lookingAt 0, its press); 95 s: both clips of the car charger on
@@ -10268,6 +10336,10 @@ void Tick(coop::net::Session* session) {
     }
     if (MiscMode()) {
         MiscStep(*session, host, t);
+        return;
+    }
+    if (GunsMode()) {
+        GunsStep(*session, host, t);
         return;
     }
     if (BoomMode()) {
