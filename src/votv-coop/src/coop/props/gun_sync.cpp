@@ -20,6 +20,7 @@
 #include "coop/net/session.h"
 #include "coop/player/hand_item.h"
 #include "coop/player/players_registry.h"
+#include "coop/player/remote_player.h"
 #include "ue_wrap/core/cached_obj_ref.h"
 #include "ue_wrap/core/call.h"
 #include "ue_wrap/core/log.h"
@@ -34,8 +35,10 @@
 
 #include <windows.h>
 
+#include <algorithm>
 #include <cmath>
 #include <cstdint>
+#include <iterator>
 #include <random>
 #include <vector>
 
@@ -51,12 +54,16 @@ using ue_wrap::FVector;
 UE_FACT_FN(kRowShot, "gun_sync", L"prop_funGun_C", L"fireBulletPrimary", Declared);
 constexpr int kTagShot = 0x47554E31;   // 'GUN1'
 UE_FACT_FN(kRowBoltFire, "gun_sync", L"prop_funGun_crossbow_C", L"fireBulletPrimary", Declared);
+// The kavotia and Igetis guns' own fire bodies: each fires a shot actor, which a client asks of the host.
+UE_FACT_FN(kRowKavotiaFire, "gun_sync", L"prop_funGun_kavotia_C", L"fireBulletPrimary", Declared);
+UE_FACT_FN(kRowIgetisFire, "gun_sync", L"prop_funGun_igetis_C", L"fireBulletPrimary", Declared);
 UE_FACT_FN(kRowBoltBegin, "gun_sync", L"crossbowBolt_C", L"ReceiveBeginPlay", Declared);
 constexpr int kTagBoltFire = 0x47554E32, kTagBoltBegin = 0x47554E33;   // 'GUN2', 'GUN3'
 UE_FACT_FN(kRowPlungerThrow, "gun_sync", L"prop_plunger_C", L"playerHandUse_RMB", Declared);
 UE_FACT_FN(kRowPlungerBegin, "gun_sync", L"plungerProjectile_C", L"ReceiveBeginPlay", Declared);
 UE_FACT_FN(kRowPlungerTick, "gun_sync", L"plungerProjectile_C", L"ReceiveTick", Declared);
 constexpr int kTagPlungerThrow = 0x47554E34, kTagPlungerBegin = 0x47554E35, kTagPlungerTick = 0x47554E36;   // 'GUN4'..'GUN6'
+constexpr int kTagShotGunFire = 0x47554E37;   // 'GUN7'
 constexpr uint8_t kKindBolt = 0, kKindZeus = 1, kKindPlunger = 2;
 constexpr uint64_t kPlungerGapMs = 250;      // a client's plungers past four a second are not passed on
 constexpr uint64_t kPlungerLifeMs = 4000;    // a copy that never lands ends here
@@ -398,7 +405,81 @@ void TickPlungerFlights() {
     }
 }
 
+// A kavotia's or Igetis gun's fire body running on this machine for its own player, the shot classes it fires and the
+// shots there before it.
+int g_inShotGunFire = 0;
+constexpr const wchar_t* kShotClasses[] = {L"kavotiaShot_C", L"tentacleBallShot_C"};
+uint64_t g_shotAskAt[N::kMaxPeers] = {};
+uint32_t g_shotsAsked = 0, g_shotsFired = 0;
+std::vector<void*> g_shotsBefore;
+void ListShots(std::vector<void*>& out) {
+    out.clear();
+    for (const wchar_t* cls : kShotClasses)
+        for (void* o : R::FindObjectsByClass(cls))
+            if (o && R::IsLive(o) && !R::NameStartsWith(R::NameOf(o), L"Default__")) out.push_back(o);
+}
+sg::Verdict OnShotGunFirePre(const sg::Call& c) {
+    if (c.tag == kTagShotGunFire && IsClient() && c.object == coop::hand_item::LocalHandActor()) {
+        ++g_inShotGunFire;
+        ListShots(g_shotsBefore);
+    }
+    return sg::Verdict::Run;
+}
+// CLIENT: the shot its own fire made is removed here and asked of the host, which fires it for every peer.
+void OnShotGunFirePost(const sg::Call& c) {
+    if (c.tag != kTagShotGunFire || g_inShotGunFire <= 0) return;
+    --g_inShotGunFire;
+    if (!IsClient() || !g_session->connected()) return;
+    std::vector<void*> now;
+    ListShots(now);
+    for (void* a : now) {
+        if (std::find(g_shotsBefore.begin(), g_shotsBefore.end(), a) != g_shotsBefore.end()) continue;
+        int shot = -1;
+        for (int i = 0; i < static_cast<int>(std::size(kShotClasses)); ++i)
+            if (R::NameEquals(R::NameOf(R::ClassOf(a)), kShotClasses[i])) shot = i;
+        ue_wrap::FVector at{};
+        ue_wrap::FRotator rot{};
+        if (shot < 0 || !E::TryGetActorLocation(a, at) || !E::TryGetActorRotation(a, rot)) continue;
+        N::GunShotAskPayload p{};
+        p.shot = static_cast<uint8_t>(shot);
+        p.locX = at.X;
+        p.locY = at.Y;
+        p.locZ = at.Z;
+        p.pitch = rot.Pitch;
+        p.yaw = rot.Yaw;
+        p.roll = rot.Roll;
+        E::DestroyActor(a);
+        if (g_session->SendReliable(N::ReliableKind::GunShotAsk, &p, sizeof(p)) && ++g_shotsAsked <= 6)
+            UE_LOGI("gun_sync: CLIENT its %ls at (%.0f, %.0f, %.0f) -- asked of the host", kShotClasses[shot], p.locX, p.locY, p.locZ);
+    }
+    g_shotsBefore.clear();
+}
+
 }  // namespace
+
+void OnGunShotAsk(int senderSlot, const N::GunShotAskPayload& p) {
+    if (!IsHost() || senderSlot < 1 || senderSlot >= static_cast<int>(N::kMaxPeers) || p.shot >= std::size(kShotClasses)) return;
+    const float v[] = {p.locX, p.locY, p.locZ, p.pitch, p.yaw, p.roll};
+    for (float x : v)
+        if (!std::isfinite(x) || std::fabs(x) > N::kMaxCoord) return;
+    coop::RemotePlayer* const rp = coop::players::Registry::Get().Puppet(static_cast<uint8_t>(senderSlot));
+    ue_wrap::FVector body{};
+    const bool atBody = rp && rp->valid() && E::TryGetActorLocation(rp->GetActor(), body) &&
+                      (p.locX - body.X) * (p.locX - body.X) + (p.locY - body.Y) * (p.locY - body.Y) +
+                              (p.locZ - body.Z) * (p.locZ - body.Z) <= 600.f * 600.f;
+    const uint64_t now = ::GetTickCount64();
+    if (!atBody || (g_shotAskAt[senderSlot] && now < g_shotAskAt[senderSlot] + 200)) {
+        UE_LOGI("gun_sync: HOST refused slot %d's %ls (%s)", senderSlot, kShotClasses[p.shot], atBody ? "too soon" : "not at its body");
+        return;
+    }
+    g_shotAskAt[senderSlot] = now;
+    void* const cls = R::FindClass(kShotClasses[p.shot]);
+    const ue_wrap::FVector at{p.locX, p.locY, p.locZ};
+    const ue_wrap::FRotator rot{p.pitch, p.yaw, p.roll};
+    void* const a = cls ? E::BeginDeferredSpawn(cls, at, rot) : nullptr;
+    const bool ok = a && E::FinishDeferredSpawn(a, at, rot);
+    if (ok && ++g_shotsFired <= 6) UE_LOGI("gun_sync: HOST fired slot %d's %ls", senderSlot, kShotClasses[p.shot]);
+}
 
 void Install(N::Session* session) {
     g_session = session;
@@ -409,7 +490,9 @@ void Install(N::Session* session) {
         !sg::WatchName(kRowBoltBegin, kTagBoltBegin, &OnBoltBeginPre, nullptr) ||
         !sg::WatchName(kRowPlungerThrow, kTagPlungerThrow, &OnPlungerThrowPre, &OnPlungerThrowPost) ||
         !sg::WatchName(kRowPlungerBegin, kTagPlungerBegin, &OnPlungerBeginPre, nullptr) ||
-        !sg::WatchName(kRowPlungerTick, kTagPlungerTick, &OnPlungerTickPre, nullptr))
+        !sg::WatchName(kRowPlungerTick, kTagPlungerTick, &OnPlungerTickPre, nullptr) ||
+        !sg::WatchName(kRowKavotiaFire, kTagShotGunFire, &OnShotGunFirePre, &OnShotGunFirePost) ||
+        !sg::WatchName(kRowIgetisFire, kTagShotGunFire, &OnShotGunFirePre, &OnShotGunFirePost))
         UE_LOGE("gun_sync: a watch on the fun gun's shot, the crossbow's bolt or the plunger's throw was refused");
 }
 

@@ -336,3 +336,7 @@ A TV remote presses the prop it is linked to from anywhere: its right use runs t
 host through the prop's lane. The switch and verb lanes judge such an ask without their reach when the sender holds a
 remote (the hand lane's word). `[V]` (`remote`, three peers): slot 1's remote switched a desk lamp on from 10 m, past the
 switch lane's 6 m, on every peer.
+A kavotia gun's and an Igetis gun's shot (`kavotiaShot_C`, `tentacleBallShot_C`) is a world actor the host mirrors; a
+client's own was its alone. The shot a client's own fire makes is removed when the fire returns and asked of the host
+(`GunShotAsk`, `coop/props/gun_sync`), which fires it within 6 m of the shooter for every peer. `[V]` (`shotguns`, three
+peers): both of slot 1's shots were fired by the host and mirrored on both clients.

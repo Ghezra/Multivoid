@@ -191,6 +191,8 @@ inline constexpr RefFn kRefFns[] = {
     {L"prop_fungun_c", L"firebulletprimary", L"prop_fungun_c.firebulletprimary", 0x6a2d5d90ab51fa2dull, 0x8957b0da87603decull},
     {L"prop_fungun_crossbow_c", L"firebulletprimary", L"prop_fungun_crossbow_c.firebulletprimary", 0x6a2d5d90ab51fa2dull, 0xd6cf430d3b72a7ccull},
     {L"prop_fungun_fireballgun_c", L"firebulletprimary", L"prop_fungun_fireballgun_c.firebulletprimary", 0x6a2d5d90ab51fa2dull, 0x97aaa53bcec2e986ull},
+    {L"prop_fungun_igetis_c", L"firebulletprimary", L"prop_fungun_igetis_c.firebulletprimary", 0x6a2d5d90ab51fa2dull, 0x4bb8cb3fc8fa8345ull},
+    {L"prop_fungun_kavotia_c", L"firebulletprimary", L"prop_fungun_kavotia_c.firebulletprimary", 0x6a2d5d90ab51fa2dull, 0x77a085def8e7c846ull},
     {L"prop_furfurpaltar_c", L"bndevt__prop_furfurpaltar_1_k2node_componentboundevent_0_componentbeginoverlapsignature__delegatesignature", L"prop_furfurpaltar_c.bndevt__prop_furfurpaltar_1_k2node_componentboundevent_0_componentbeginoverlapsignature__delegatesignature", 0x068571522f5f0453ull, 0x5deb14c42e61cbe3ull},
     {L"prop_furfurpaltar_c", L"bndevt__prop_furfurpaltar_2_k2node_componentboundevent_1_componentbeginoverlapsignature__delegatesignature", L"prop_furfurpaltar_c.bndevt__prop_furfurpaltar_2_k2node_componentboundevent_1_componentbeginoverlapsignature__delegatesignature", 0x068571522f5f0453ull, 0xc9cce8bf04417120ull},
     {L"prop_furfurpaltar_c", L"receivetick", L"prop_furfurpaltar_c.receivetick", 0x6082ffdfa2cda429ull, 0x94a4c15658f07aa0ull},

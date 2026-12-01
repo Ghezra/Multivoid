@@ -34,7 +34,7 @@ inline constexpr uint32_t kMagic = 0x564D5450u;
 // This file is past the 1500-line hard cap and stays there: it is the single-feature exception the
 // rule names. One wire format, whose enum, payload structs and static_asserts are read together;
 // splitting it would put a kind's number in one file and its bytes in another.
-inline constexpr uint16_t kProtocolVersion = 415;
+inline constexpr uint16_t kProtocolVersion = 416;
 
 // The build line. Ghezra/Multivoid's builds are their own line, shown "bg283" where upstream's are "b283": its numbers
 // are minted apart from upstream's, so the same number names two different wires. A line build sets kLineBit, and
@@ -1888,6 +1888,9 @@ enum class ReliableKind : uint16_t {
     // HOST->ALL an open container's glued props (coop/props/open_container_sync), on a change; to a joiner, every container
     // that holds one. Never relayed; not pre-world. OpenContainerStatePayload.
     OpenContainerState = 391,
+    // CLIENT->HOST a shot its player's kavotia or Igetis gun fired (coop/props/gun_sync): the shot's class and its spawn
+    // transform. The host fires it, a world actor every peer mirrors. Never relayed; not pre-world. GunShotAskPayload.
+    GunShotAsk = 392,
 
     // CLIENT->HOST: water a client's bucket took on its own -- the game's own fill while the bucket is carried,
     // where the host's rows pin the copy and the client's change would otherwise be overwritten within a tick
@@ -6439,6 +6442,15 @@ struct ExplosionSpawnPayload {
     uint32_t ignoreId;                   // per ignoreKind; 0 when none
 };
 static_assert(sizeof(ExplosionSpawnPayload) == 72, "ExplosionSpawnPayload must be 72 bytes");
+
+// A client's fun gun shot for the host to fire (GunShotAsk): which shot class, where it began and its rotation.
+struct GunShotAskPayload {
+    uint8_t shot;      // coop/props/gun_sync's shot row
+    uint8_t _pad[3];
+    float locX, locY, locZ;
+    float pitch, yaw, roll;
+};
+static_assert(sizeof(GunShotAskPayload) == 28, "GunShotAskPayload must be 28 bytes");
 
 // An open container's glued props (OpenContainerState): the container's and each prop's element id, sorted.
 inline constexpr uint16_t kOpenContainerItems = 48;

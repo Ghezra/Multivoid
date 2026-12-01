@@ -17,6 +17,7 @@
 #include <cstdint>
 
 namespace coop::net {
+struct GunShotAskPayload;
 class Session;
 struct GunShotPayload;
 struct BoltShotPayload;
@@ -51,5 +52,10 @@ uint32_t PlungerCopies();    // others' thrown plungers flown here
 uint32_t PlungersLanded();   // of those, ended here (landed or out of life)
 
 void OnDisconnect();
+
+// A kavotia or Igetis gun fires a shot actor (kavotiaShot_C, tentacleBallShot_C), a world actor the host mirrors; a
+// client's own was its alone. CLIENT: the shot its own gun's fire made is removed and asked of the host (GunShotAsk).
+// HOST: a client's shot, fired within 6 m of the sender's body, five a second at most, mirrored to every peer. Game thread.
+void OnGunShotAsk(int senderSlot, const coop::net::GunShotAskPayload& p);
 
 }  // namespace coop::gun_sync

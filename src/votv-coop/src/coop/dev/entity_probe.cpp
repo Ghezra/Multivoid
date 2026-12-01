@@ -9322,6 +9322,62 @@ void RemoteStep(coop::net::Session& session, bool host, uint64_t t) {
     if (host && t >= 92000u) UE_LOGI("[ENTITY] done");
 }
 
+// VOTVCOOP_ENTITY_PROBE=shotguns: a kavotia gun's and an Igetis gun's shot. HOST 60 s: slot 1 sent 1.5 m before it. Slot 1:
+// 66 s a kavotia gun into its hand, 68 s its fire; 74 s an Igetis gun into its hand, 76 s its fire. Every peer, each 1 s
+// from 62 s (`[SHOTGUNS]`): the kavotia and tentacle-ball shots it holds.
+bool ShotgunsMode() {
+    static const bool v = coop::config::ReadEnv("VOTVCOOP_ENTITY_PROBE") == "shotguns";
+    return v;
+}
+void ShotgunsStep(coop::net::Session& session, bool host, uint64_t t) {
+    void* const me = coop::players::Registry::Get().Local();
+    if (!me) return;
+    if (host) {
+        static bool s_sent = false;
+        ue_wrap::FVector at{};
+        if (!s_sent && t >= 60000u && E::TryGetActorLocation(me, at)) {
+            s_sent = true;
+            coop::teleport_client::OrderToPose(session, 1, ue_wrap::FVector{at.X + 150.f, at.Y, at.Z + 20.f}, ue_wrap::FRotator{});
+        }
+    }
+    if (!host && coop::players::Registry::Get().LocalPeerId() == 1) {
+        static int s_did = 0;
+        const auto take = [&](const wchar_t* cls) {
+            const std::wstring row = RowOfClass(cls);
+            return !row.empty() && coop::dev::drill_hand::TakeIntoHandNow(row.c_str(), cls);
+        };
+        const auto fire = [&]() {
+            void* const gun = coop::hand_item::LocalHandActor();
+            void* const fn = gun ? R::FindDispatchFunctionCached(R::ClassOf(gun), L"fireBulletPrimary") : nullptr;
+            ue_wrap::ParamFrame f(fn);
+            return fn && f.valid() && ue_wrap::Call(gun, f);
+        };
+        static const uint64_t kAt[] = {66000u, 68000u, 74000u, 76000u};
+        if (s_did == 0 && t >= 65000u)   // a story save keeps fun guns locked, and the hand drops a locked one
+            for (void* g : R::FindObjectsByClass(L"mainGamemode_C")) {
+                const int32_t off = g && R::IsLive(g) ? R::FindPropertyOffset(R::ClassOf(g), L"unlockFunGunsInStory") : -1;
+                if (off >= 0 && !R::NameStartsWith(R::NameOf(g), L"Default__")) *reinterpret_cast<bool*>(static_cast<char*>(g) + off) = true;
+            }
+        if (s_did < 4 && t >= kAt[s_did]) {
+            const int k = s_did++;
+            if (k == 0) UE_LOGI("[SHOTGUNS] slot 1: a kavotia gun into its hand (ok=%d)", take(L"prop_funGun_kavotia_C") ? 1 : 0);
+            if (k == 2) UE_LOGI("[SHOTGUNS] slot 1: an Igetis gun into its hand (ok=%d)", take(L"prop_funGun_igetis_C") ? 1 : 0);
+            if (k == 1 || k == 3) UE_LOGI("[SHOTGUNS] slot 1: its fire (ran=%d)", fire() ? 1 : 0);
+        }
+    }
+    static uint64_t s_report = 0;
+    if (t < 62000u || t > 90000u || t < s_report) return;
+    s_report = t + 1000u;
+    const auto count = [](const wchar_t* cls) {
+        int n = 0;
+        for (void* o : R::FindObjectsByClass(cls)) n += o && R::IsLive(o) && !R::NameStartsWith(R::NameOf(o), L"Default__");
+        return n;
+    };
+    UE_LOGI("[SHOTGUNS] %s t=%llu: kavotia shots %d | tentacle balls %d", host ? "host" : "client",
+            static_cast<unsigned long long>(t / 1000u), count(L"kavotiaShot_C"), count(L"tentacleBallShot_C"));
+    if (host && t >= 86000u) UE_LOGI("[ENTITY] done");
+}
+
 // VOTVCOOP_ENTITY_PROBE=charge: the two battery chargers. HOST 60 s: a battery charger 2 m before it, powered, slot 1 at
 // 20; a car battery charger 1.5 m to its side, its cord in by its own cordPlugged; an ATV battery beside that at 10.
 // Slot 1, 80 s: its take of the battery charger's slot 1 (lookingAt 0, its press); 95 s: both clips of the car charger on
@@ -10463,6 +10519,10 @@ void Tick(coop::net::Session* session) {
     }
     if (RemoteMode()) {
         RemoteStep(*session, host, t);
+        return;
+    }
+    if (ShotgunsMode()) {
+        ShotgunsStep(*session, host, t);
         return;
     }
     if (BoomMode()) {
