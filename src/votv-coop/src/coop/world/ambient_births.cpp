@@ -33,14 +33,17 @@ bool g_fullSaid = false;
 
 // The class objects, by name. A pointer is dropped when the index unlists its class (the listing id moves). A null
 // one is asked again when the index's class set has moved since the last ask, and once per pump tick besides: a class
-// answers null while it loads and its finishing moves no number (object_index.h:55-58). Never per birth. The residual:
-// a birth in the very tick its class finished loading is missed; the class loads with the spawner that hard-references it.
+// answers null while it loads and its finishing moves no number (object_index.h:55-58). Never per birth. A birth in the
+// very tick its class finished loading goes unheard (a hexahive's whole field of holes is born in that tick), so a class
+// that resolves while recording is walked once on the next pump, and each instance the listener did not hear is a birth.
 void*    g_cls[kClasses] = {};
 uint64_t g_listingId[kClasses] = {};
 uint64_t g_unlistSeen = 0;
 uint64_t g_setAsked = ~uint64_t{0};
 uint64_t g_tick = 0;  // the pump tick, counted by Install
 uint64_t g_tickAsked = ~uint64_t{0};
+bool     g_catchUp[kClasses] = {};  // resolved while recording: its standing instances not yet walked
+std::vector<void*> g_heard;         // what the listener pushed of a class whose walk is still owed
 
 std::vector<Event> g_raw;      // what the listener heard, in order
 std::vector<Event> g_ready;    // what Settle passed on, in order
@@ -71,6 +74,7 @@ bool Recognise(void* cls, Class& out) {
         if (!g_cls[i] && ask) {
             g_cls[i] = OI::ClassByName(kNames[i]);
             g_listingId[i] = g_cls[i] ? OI::ClassListingId(g_cls[i]) : 0;
+            if (g_cls[i] && g_active) g_catchUp[i] = true;
         }
         if (g_cls[i] && g_cls[i] == cls) {
             out = static_cast<Class>(i);
@@ -91,7 +95,9 @@ void Push(const Event& e) {
 // The engine's announcements: a class compare and a push, no engine call.
 void OnCreated(void*, void* obj, void* cls, int32_t index) {
     Class c;
-    if (g_active && Recognise(cls, c)) Push(Event{obj, index, Kind::Birth, c});
+    if (!g_active || !Recognise(cls, c)) return;
+    if (g_catchUp[static_cast<size_t>(c)]) g_heard.push_back(obj);
+    Push(Event{obj, index, Kind::Birth, c});
 }
 
 // An actor's end of play, from the death seam's drain: the engine ends it at EndPlay, well before the object is freed,
@@ -166,6 +172,33 @@ void SeedOne(void* ctx, void* obj, int32_t index) {
     Push(Event{obj, index, Kind::Birth, *static_cast<Class*>(ctx)});
 }
 
+void CatchOne(void* ctx, void* obj, int32_t index) {
+    for (void* h : g_heard)
+        if (h == obj) return;
+    if (R::NameStartsWith(R::NameOf(obj), L"Default__")) return;
+    Push(Event{obj, index, Kind::Birth, *static_cast<Class*>(ctx)});
+}
+
+// Each pump while recording: a class still unresolved is asked (Recognise asks only when a birth comes), and a class
+// resolved since the last pump has its standing instances walked once.
+void CatchUp() {
+    void* none = nullptr;
+    Class unused;
+    Recognise(none, unused);
+    size_t caught = 0;
+    for (size_t i = 0; i < kClasses; ++i) {
+        if (!g_catchUp[i]) continue;
+        g_catchUp[i] = false;
+        if (!g_cls[i]) continue;
+        Class c = static_cast<Class>(i);
+        const size_t before = g_raw.size();
+        OI::ForEachInstance(g_cls[i], &CatchOne, &c);
+        caught += g_raw.size() - before;
+    }
+    g_heard.clear();
+    if (caught) UE_LOGI("ambient_births: %zu ambient actors born in their class's loading tick, caught by its walk", caught);
+}
+
 }  // namespace
 
 // The session pump calls this every tick until the session ends: the end subscriptions are asked until they take, the
@@ -173,7 +206,10 @@ void SeedOne(void* ctx, void* obj, int32_t index) {
 void Install() {
     ++g_tick;
     SubscribeEnds();
-    if (g_active) return;
+    if (g_active) {
+        CatchUp();
+        return;
+    }
     if (!g_listening) {
         g_raw.reserve(kCap);
         g_ready.reserve(kCap);
@@ -190,6 +226,7 @@ void Install() {
     g_loading.clear();
     g_fullSaid = false;
     g_setAsked = ~uint64_t{0};  // the seed below asks each class by name once
+    g_heard.clear();
     g_active = true;
     for (size_t i = 0; i < kClasses; ++i) {
         Class c = static_cast<Class>(i);
@@ -197,6 +234,7 @@ void Install() {
         void* cls = OI::ClassByName(kNames[i]);
         if (cls && Recognise(cls, seen)) OI::ForEachInstance(cls, &SeedOne, &c);
     }
+    for (bool& b : g_catchUp) b = false;  // the seed walked what stands
     UE_LOGI("ambient_births: recording; %zu ambient actors stand", g_raw.size());
 }
 
