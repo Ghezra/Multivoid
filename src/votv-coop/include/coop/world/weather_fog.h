@@ -50,6 +50,10 @@ void ApplyFromHost(void* cycle, const coop::net::WeatherStatePayload& payload);
 // weather_sync::TickConnect.
 void TickClientReconcile(void* cycle);
 
+// The fog's ghost a spawnGhost call left behind: announced a second after the call, when the deferred spawn has landed.
+// Any thread's tick; self-gated.
+void TickGhostAnnounce();
+
 // HOST per-tick fog-edge detector (THROTTLED internally to ~3 Hz -- the super-fog
 // check walks GUObjectArray). Returns true when the host's (kFogActive,
 // kSuperFogActive, kPermanentFog) tuple CHANGED since the last fire, so

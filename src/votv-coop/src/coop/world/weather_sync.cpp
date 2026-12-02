@@ -566,6 +566,7 @@ void TickConnect() {
     // window clears once the host is known clear. Self-gated and throttled.
     if (g_installed) {
         coop::weather_fog::TickClientReconcile(ResolveCycle());
+        coop::weather_fog::TickGhostAnnounce();   // a fog ghost a spawnGhost call left behind
     }
 }
 
