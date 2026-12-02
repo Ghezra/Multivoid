@@ -4,6 +4,7 @@
 // (and begin play when `debug`) shows the actor, sets `canJump` and activates its `audio`. `throw`, once it may jump and
 // its trace to that camera is clear, spawns the props at it, hides, and 3 s later ends.
 // bunnySpawner_C (an eaten bunny egg's) hides the ominous bunny and ends its collision as it mints the angry bunny.
+// church_C: its tick, while it is not on screen, takes it to a random navmesh point (tp) turned to the ground there.
 
 #include "coop/world/prank_sync.h"
 
@@ -43,6 +44,19 @@ constexpr Row kRows[] = {
 constexpr uint64_t kPollMs = 250;
 constexpr float kFindCm = 300.f;
 
+// The level actors whose place is the host's: each one of its class in the level, moved by its own random roll.
+constexpr const wchar_t* kPlaced[] = {L"church_C"};
+constexpr float kMovedCm = 50.f, kTurnedDeg = 2.f;
+struct Place {
+    ue_wrap::FVector at{};
+    ue_wrap::FRotator rot{};
+    bool told = false;
+};
+Place g_placeTold[sizeof(kPlaced) / sizeof(kPlaced[0])];
+uint64_t g_placeNext = 0;
+ue_wrap::FVector g_placeWanted{};   // CLIENT: the place of the last place cue, for the turn cue that follows it
+bool g_placeHave = false;
+
 N::Session* g_session = nullptr;
 std::unordered_map<void*, bool> g_told;   // HOST: each actor's hidden flag as last sent (its birth's until then)
 bool g_ready[N::kMaxPeers] = {};
@@ -67,13 +81,52 @@ std::vector<void*>& Instances(const wchar_t* cls, std::vector<void*>& out) {
     return out;
 }
 
+bool SendCue(uint32_t cue, float x, float y, float z) {
+    N::EventCuePayload p{};
+    p.cueId = cue;
+    p.x = x;
+    p.y = y;
+    p.z = z;
+    return g_session->connected() && g_session->SendReliable(N::ReliableKind::EventCue, &p, sizeof(p));
+}
+
+void HostPlaces(uint64_t now) {
+    if (now < g_placeNext) return;
+    g_placeNext = now + 1000;
+    static std::vector<void*> s_found;
+    for (uint32_t i = 0; i < sizeof(kPlaced) / sizeof(kPlaced[0]); ++i) {
+        void* a = nullptr;
+        for (void* o : Instances(kPlaced[i], s_found))
+            if (o && R::IsLive(o) && !R::NameStartsWith(R::NameOf(o), L"Default__")) a = o;
+        ue_wrap::FVector at{};
+        ue_wrap::FRotator rot{};
+        if (!a || !E::TryGetActorLocation(a, at) || !E::TryGetActorRotation(a, rot)) continue;
+        Place& t = g_placeTold[i];
+        const float dx = at.X - t.at.X, dy = at.Y - t.at.Y, dz = at.Z - t.at.Z;
+        const bool moved = !t.told || dx * dx + dy * dy + dz * dz > kMovedCm * kMovedCm ||
+                           std::fabs(rot.Pitch - t.rot.Pitch) > kTurnedDeg || std::fabs(rot.Yaw - t.rot.Yaw) > kTurnedDeg ||
+                           std::fabs(rot.Roll - t.rot.Roll) > kTurnedDeg;
+        if (!moved) continue;
+        if (SendCue(kCuePlace, at.X, at.Y, at.Z) && SendCue(kCueTurn, rot.Pitch, rot.Yaw, rot.Roll)) {
+            if (t.told) UE_LOGI("prank_sync: HOST %ls at (%.0f, %.0f, %.0f) -- sent to every client", kPlaced[i], at.X, at.Y, at.Z);
+            t = Place{at, rot, true};
+        }
+    }
+}
+
 void HostPoll() {
-    // A joiner at its world-ready: every flag that is not its birth's again (a copy already there is unchanged by it).
+    // A joiner at its world-ready: every flag that is not its birth's again (a copy already there is unchanged by it),
+    // and every place.
     for (int slot = 1; slot < static_cast<int>(N::kMaxPeers); ++slot) {
         const bool ready = g_session->connected() && g_session->IsSlotWorldReady(slot);
-        if (ready && !g_ready[slot]) g_told.clear();
+        if (ready && !g_ready[slot]) {
+            g_told.clear();
+            for (Place& t : g_placeTold) t.told = false;
+            g_placeNext = 0;
+        }
         g_ready[slot] = ready;
     }
+    HostPlaces(::GetTickCount64());
     const uint64_t now = ::GetTickCount64();
     if (now < g_next) return;
     g_next = now + kPollMs;
@@ -113,8 +166,27 @@ void Tick() {
 }
 
 bool OnCue(const N::EventCuePayload& p) {
-    if (p.cueId != kCueShow && p.cueId != kCueHide) return false;
+    if (p.cueId != kCueShow && p.cueId != kCueHide && p.cueId != kCuePlace && p.cueId != kCueTurn) return false;
     if (!IsClient() || !std::isfinite(p.x) || !std::isfinite(p.y) || !std::isfinite(p.z)) return true;
+    if (p.cueId == kCuePlace) {
+        if (std::fabs(p.x) > N::kMaxCoord || std::fabs(p.y) > N::kMaxCoord || std::fabs(p.z) > N::kMaxCoord) return true;
+        g_placeWanted = ue_wrap::FVector{p.x, p.y, p.z};
+        g_placeHave = true;
+        return true;
+    }
+    if (p.cueId == kCueTurn) {
+        if (!g_placeHave) return true;
+        g_placeHave = false;
+        static std::vector<void*> s_placed;
+        for (const wchar_t* cls : kPlaced)
+            for (void* a : Instances(cls, s_placed)) {
+                if (!a || !R::IsLive(a) || R::NameStartsWith(R::NameOf(a), L"Default__")) continue;
+                const bool ok = E::SetActorLocation(a, g_placeWanted) && E::SetActorRotation(a, ue_wrap::FRotator{p.x, p.y, p.z});
+                UE_LOGI("prank_sync: CLIENT %ls put at the host's (%.0f, %.0f, %.0f) (ok=%d)", cls, g_placeWanted.X,
+                        g_placeWanted.Y, g_placeWanted.Z, ok ? 1 : 0);
+            }
+        return true;
+    }
     static std::vector<void*> s_found;
     void* best = nullptr;
     const Row* bestRow = nullptr;
@@ -154,6 +226,8 @@ bool OnCue(const N::EventCuePayload& p) {
 
 void OnDisconnect() {
     g_told.clear();
+    for (Place& t : g_placeTold) t = Place{};
+    g_placeHave = false;
     for (bool& r : g_ready) r = false;
     g_session = nullptr;
 }

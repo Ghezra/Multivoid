@@ -260,6 +260,23 @@ UE_FACT_FN(kRowBunnyRepeat, "spawn_authority", L"ominousBunny_C", L"CustomEvent"
 UE_FACT_FN(kRowBunnyThrow, "spawn_authority", L"ominousBunny_C", L"throwItems", Declared);
 UE_FACT_FN(kRowBunnyDone, "spawn_authority", L"ominousBunny_C", L"finishTalking_eggsCollected", Declared);
 UE_FACT_FN(kRowBunnyDestroyed, "spawn_authority", L"ominousBunny_C", L"ReceiveDestroyed", Declared);
+// The church and the fires: the wandering church's own roll to a new place (its place is the host's,
+// coop/world/prank_sync); the angry church's storm, anger, truck and player strikes and its herb's harvest; the protection
+// volume's strikes on the pawns in it; the meat eater's carcass roll; the green fire spawner's roll and a green fire's
+// ignite and put-out. Each ran on every copy; the host's run, strikes, fires and ends cross.
+UE_FACT_FN(kRowChurchTick, "spawn_authority", L"church_C", L"ReceiveTick", Declared);
+UE_FACT_FN(kRowChurchTp, "spawn_authority", L"church_C", L"tp", Declared);
+UE_FACT_FN(kRowChurchStorm, "spawn_authority", L"outsideChurch_C", L"init_lightningStorm", Declared);
+UE_FACT_FN(kRowChurchAngry, "spawn_authority", L"outsideChurch_C", L"setAngry", Declared);
+UE_FACT_FN(kRowChurchTruck, "spawn_authority", L"outsideChurch_C", L"truckLightning", Declared);
+UE_FACT_FN(kRowChurchAtPlayer, "spawn_authority", L"outsideChurch_C", L"fireLightningAtPlayer", Declared);
+UE_FACT_FN(kRowChurchStrike, "spawn_authority", L"outsideChurch_C", L"lightningStrike", Declared);
+UE_FACT_FN(kRowChurchHarvested, "spawn_authority", L"outsideChurch_C", L"harvestedHerb", Declared);
+UE_FACT_FN(kRowStolasTick, "spawn_authority", L"stolasProtectionVolume_C", L"ReceiveTick", Declared);
+UE_FACT_FN(kRowMeatEaterTick, "spawn_authority", L"meatEater_C", L"ReceiveTick", Declared);
+UE_FACT_FN(kRowGreenFireSpawnerTick, "spawn_authority", L"greenFireSpawner_C", L"ReceiveTick", Declared);
+UE_FACT_FN(kRowGreenFireIgnite, "spawn_authority", L"greenfire_C", L"doignite", Declared);
+UE_FACT_FN(kRowGreenFireOut, "spawn_authority", L"greenfire_C", L"extinguishFire", Declared);
 // The UFO that lifts a Firetank picks a Kerfur on its own timer and turns it into its prop: the host's pick crosses.
 UE_FACT_FN(kRowKillKerfurUfoAbducter, "spawn_authority", L"ufoAbducter_C", L"killKerfur", Declared);
 
@@ -460,6 +477,19 @@ constexpr Row kRows[] = {
     {&kRowKillKerfurUfoAbducter, "ufoAbducter.killKerfur"},
     {&kRowTickSlitherItem, "slitherItem.ReceiveTick"},
     {&kRowTimerFireballAsmodena, "asmodena.timerFireball"},
+    {&kRowChurchTick, "church.ReceiveTick"},
+    {&kRowChurchTp, "church.tp"},
+    {&kRowChurchStorm, "outsideChurch.init_lightningStorm"},
+    {&kRowChurchAngry, "outsideChurch.setAngry"},
+    {&kRowChurchTruck, "outsideChurch.truckLightning"},
+    {&kRowChurchAtPlayer, "outsideChurch.fireLightningAtPlayer"},
+    {&kRowChurchStrike, "outsideChurch.lightningStrike"},
+    {&kRowChurchHarvested, "outsideChurch.harvestedHerb"},
+    {&kRowStolasTick, "stolasVolume.ReceiveTick"},
+    {&kRowMeatEaterTick, "meatEater.ReceiveTick"},
+    {&kRowGreenFireSpawnerTick, "greenFireSpawner.ReceiveTick"},
+    {&kRowGreenFireIgnite, "greenfire.doignite"},
+    {&kRowGreenFireOut, "greenfire.extinguishFire"},
     {&kRowEasterZoneTick, "easterZone.ReceiveTick"},
     {&kRowEasterZoneExplode, "easterZone.explode"},
     {&kRowBunnyFin, "ominousBunny.fin"},

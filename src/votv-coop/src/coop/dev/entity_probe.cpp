@@ -10520,6 +10520,59 @@ void EasterStep(coop::net::Session& session, bool host, uint64_t t) {
     if (host && t >= 114000u) UE_LOGI("[ENTITY] done");
 }
 
+// VOTVCOOP_ENTITY_PROBE=church: the church and the fires the host's (coop/world/prank_sync, the catch, the refusals).
+// HOST 60 s: the wandering church moved 8 m; 66 s: a lightning height probe 15 m away (its strikes); 72 s: a green fire
+// 6 m before it; 84 s: that fire ended. Every peer, each 2 s from 62 s (`[CHURCH]`): the church's place, green fires,
+// lightning strikes and probes.
+bool ChurchMode() {
+    static const bool v = coop::config::ReadEnv("VOTVCOOP_ENTITY_PROBE") == "church";
+    return v;
+}
+void ChurchStep(bool host, uint64_t t) {
+    void* const me = coop::players::Registry::Get().Local();
+    if (!me) return;
+    static int s_did = 0;
+    static ue_wrap::FVector s_base{};
+    const auto count = [](const wchar_t* cls) {
+        int n = 0;
+        for (void* o : R::FindObjectsByClass(cls)) n += o && R::IsLive(o) && !R::NameStartsWith(R::NameOf(o), L"Default__");
+        return n;
+    };
+    const auto church = []() -> void* {
+        for (void* o : R::FindObjectsByClass(L"church_C"))
+            if (o && R::IsLive(o) && !R::NameStartsWith(R::NameOf(o), L"Default__")) return o;
+        return nullptr;
+    };
+    if (host && s_did == 0 && t >= 60000u) {
+        s_did = 1;
+        E::TryGetActorLocation(me, s_base);
+        void* const c = church();
+        ue_wrap::FVector at{};
+        const bool ok = c && E::TryGetActorLocation(c, at) && E::SetActorLocation(c, ue_wrap::FVector{at.X + 800.f, at.Y, at.Z});
+        UE_LOGI("[CHURCH] host: the church moved 8 m (ok=%d)", ok ? 1 : 0);
+    } else if (host && s_did == 1 && t >= 66000u) {
+        s_did = 2;
+        UE_LOGI("[CHURCH] host: a lightning probe (ok=%d)",
+                SpawnStamped(L"lightningHeightAnalyzer_C", ue_wrap::FVector{s_base.X + 1500.f, s_base.Y, s_base.Z}) ? 1 : 0);
+    } else if (host && s_did == 2 && t >= 72000u) {
+        s_did = 3;
+        UE_LOGI("[CHURCH] host: a green fire (ok=%d)",
+                SpawnStamped(L"greenfire_C", ue_wrap::FVector{s_base.X + 600.f, s_base.Y, s_base.Z}) ? 1 : 0);
+    } else if (host && s_did == 3 && t >= 84000u) {
+        s_did = 4;
+        UE_LOGI("[CHURCH] host: the green fire ended (ok=%d)", E::DestroyActor(Tools2NearestOf(L"greenfire_C", s_base, 3000.f)) ? 1 : 0);
+    }
+    static uint64_t s_report = 0;
+    if (t < 62000u || t > 102000u || t < s_report) return;
+    s_report = t + 2000u;
+    ue_wrap::FVector at{};
+    if (void* const c = church()) E::TryGetActorLocation(c, at);
+    UE_LOGI("[CHURCH] %s t=%llu: church at (%.0f, %.0f, %.0f) | green fires %d | strikes %d | probes %d", host ? "host" : "client",
+            static_cast<unsigned long long>(t / 1000u), at.X, at.Y, at.Z, count(L"greenfire_C"), count(L"lightningStrike_C"),
+            count(L"lightningHeightAnalyzer_C"));
+    if (host && t >= 100000u) UE_LOGI("[ENTITY] done");
+}
+
 // VOTVCOOP_ENTITY_PROBE=charge: the two battery chargers. HOST 60 s: a battery charger 2 m before it, powered, slot 1 at
 // 20; a car battery charger 1.5 m to its side, its cord in by its own cordPlugged; an ATV battery beside that at 10.
 // Slot 1, 80 s: its take of the battery charger's slot 1 (lookingAt 0, its press); 95 s: both clips of the car charger on
@@ -11713,6 +11766,10 @@ void Tick(coop::net::Session* session) {
     }
     if (EasterMode()) {
         EasterStep(*session, host, t);
+        return;
+    }
+    if (ChurchMode()) {
+        ChurchStep(host, t);
         return;
     }
     if (PlankMode()) {

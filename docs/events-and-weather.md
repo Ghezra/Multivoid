@@ -429,7 +429,8 @@ lag), and each client holds a budget of eight asks refilled at four a second. Ea
 host then plays the sound and sends it to every client but the asker; its own sounds go to every client. A client's own
 copy of the knocker or the church plays nothing, so the host's sound is the only one it hears, and its relayed play has no
 Blueprint caller, so nothing echoes `[?]`. The wandering church (`church_C`) is on the list as the host's world: its tick
-moves it, unseen, to a random place on the navigation mesh and rings its bell there. A client's puppet stepping
+moves it, unseen, to a random place on the navigation mesh and rings its bell there; the place is the host's too
+(`docs/events-more.md`). A client's puppet stepping
 into the knocker's box, a metre cube in front of the main computer, starts the knocks on the host three seconds
 later, the knocker's own delay `[V]` (`coop/dev/week2_drill`, arm `knock`). A sound is a one-shot, so a joining peer has nothing to be given: a
 sound it missed is gone, as it is for a player who was not near. The drill is `coop/dev/sound_drill` (`sound_drill`: a

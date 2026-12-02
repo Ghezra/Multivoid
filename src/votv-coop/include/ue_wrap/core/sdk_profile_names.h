@@ -213,6 +213,7 @@ inline constexpr const wchar_t* kWorldActorAllowlist[] = {
     L"saltpile_C",                 // the salt event's pile, its heart a prop
     L"grime_oil_C",                // the oil prank's stains, minted by its spawners; wipes ride grime_sync by place
     L"ominousBunny_C",             // the Easter bunny, minted by the Easter zone's animation
+    L"greenfire_C",                // a green fire, minted by its spawner's roll on the host
     L"puffballExplosion_C",        // a mature puffball's burst, minted by its break (prop_puffballMature_C)
     L"mushroomSpore_C",            // and the spores the burst throws
     L"arirGun_shoot_C",            // a wire gun's shots, minted by its wirePass (prop_wireComponent_rozgun_C); a held

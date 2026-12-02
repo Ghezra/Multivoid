@@ -1,11 +1,13 @@
-// coop/world/prank_sync.h -- the hidden flag of a few event actors, the host's on every peer.
+// coop/world/prank_sync.h -- the hidden flag of a few event actors, and the wandering church's place, the host's.
 //
 // The eventer's jumping alien (alienJump_C) waits hidden until a player enters its box, shows and hums, and soon throws
 // props at player 0's camera and ends; the Easter bunny (ominousBunny_C) is hidden by an eaten egg's spawner as the
 // angry bunny comes. Both are world-actor mirrors on a client, whose own box, throw and spawns are refused
 // (coop/world/spawn_authority), so the flag is the host's: it sends each change (EventCue 145 a show, 146 a hide, at the
 // actor's place; again to every client at a joiner's world-ready), and a client's copy there shows or hides, the alien
-// humming as it shows. Their ends cross as world actors'. HOST and CLIENT. Game thread.
+// humming as it shows. Their ends cross as world actors'. The wandering church (church_C, in the level) goes to a random
+// place while no one sees it; a client's own roll is refused, and the host sends its place and turn at a move and to a
+// joiner (147 and 148), which a client's church takes. HOST and CLIENT. Game thread.
 
 #pragma once
 
@@ -20,6 +22,8 @@ namespace coop::prank_sync {
 
 inline constexpr uint32_t kCueShow = 145;   // the event actor at x, y, z shows
 inline constexpr uint32_t kCueHide = 146;   // it hides
+inline constexpr uint32_t kCuePlace = 147;  // the wandering church is at x, y, z (its turn follows)
+inline constexpr uint32_t kCueTurn = 148;   // its turn: x pitch, y yaw, z roll
 
 void Install(coop::net::Session* session);
 void Tick();

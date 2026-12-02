@@ -77,6 +77,7 @@ EventCue 141 at the trigger, and every client runs its own trigger once, unless 
 | the float's show | the host | EventCue 135 and 136 at its `cloak` |
 | the skeleton in the centre chair | the host | EventCue 141 at its trigger's run; a client's own run refused |
 | the Easter zone and the ominous bunny | the host | the zone's count and the bunny's spawns refused on a client; a client's egg give asked; the hide sent |
+| the church's place, its storm, the green fires | the host | the place sent; a client's roll, storm and fire acts refused; the fires mirrored |
 | the salt pile, the oil stains, the jumping alien | the host | mirrored; the alien's show sent, its begin play, box and throw refused on a client |
 
 ## Wire messages
@@ -171,6 +172,18 @@ approach). `[V]` (`coop/dev/entity_probe`, `easter`, three peers: the host's bun
 the client, slot 1's egg given on the host and gone on every peer, the hide shown on both, and the bunny's end making
 the host's angry bunny alone, mirrored with the clients' own refused).
 
+## The church and the fires
+
+The wandering church's roll to a new place runs on the host alone (a client's tick and `tp` are refused,
+`coop/world/spawn_authority`), and the host sends its place and turn at each move and to a joiner (EventCue 147 and 148,
+`coop/world/prank_sync`), which a client's church takes. The angry church's storm, anger, truck and player strikes and
+its herb's harvest, the protection volume's strikes on the pawns in it and the meat eater's carcass roll run on the host
+alone too. A green fire's spawner rolls on the host, a catch source whose fire is a world actor on every client; a
+client's fire neither ignites nor goes out on its own, and the host's end crosses. `[V]` (`coop/dev/entity_probe`,
+`church`, three peers: the church's place on both clients, the green fire mirrored with every client ignite refused and
+ended with the host's). Whether a strike a lightning probe's bytecode makes reaches a client is not measured: the drill's
+probe made none on the host.
+
 ## Known limits
 
 A client's fridge knocks start one network trip after the host's: the host looks at its fridge every frame and sends a
@@ -191,3 +204,4 @@ knock the frame it starts. The fridge's quiet knock plays its sound alone on a c
 | the drills | `coop/dev/entity_probe` (`fridge`, `bombbox`, `sndpath`, `skelechair`), `coop/dev/week3_drill` (`lantern`) |
 | the Easter zone and the ominous bunny | `coop/world/easter_sync`, `coop/world/prank_sync`, `coop/world/spawn_authority`, `coop/creatures/npc_world_enum`; `coop/dev/entity_probe` (`easter`) |
 | the salt pile, the oil stains, the jumping alien | `coop/world/prank_sync`, `coop/creatures/npc_world_enum`, `coop/world/spawn_authority`; `coop/dev/entity_probe` (`pranks`) |
+| the church and the fires | `coop/world/prank_sync`, `coop/world/spawn_authority`, `coop/creatures/npc_world_enum`; `coop/dev/entity_probe` (`church`) |
