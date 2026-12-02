@@ -371,3 +371,9 @@ crosses when its drawer's screen closes (`coop/props/paper_draw_sync`, `PaperIma
 the host, which takes it from a drawer within 8 m and sends it on, and each peer draws it over its copy; a joiner gets every
 paper drawn this session. `[V]` (`paper`, three peers): slot 1's red paper hashed the same on the host and reached the
 second client.
+The Store's bunny doll (`ragdoll_bunnydoll_C`) is a ragdoll, not a prop, so every peer's doll lay and fell on its own.
+It is known by its save key, kept in its own `key` field (a new doll takes a random one on the host), so the copies a save
+loads on every peer are one doll (`coop/props/doll_sync`, `DollPose`). The host sends a doll's place (its body's, the
+skeletal mesh's) when it moves and to a joiner; a client keeps its copy's ragdoll physics and puts it at the host's place
+when it strays past 30 cm. A client dragging a doll drives it, its place to the host within 6 m of its body. `[V]` (`doll`,
+three peers): the host's doll reached slot 1, slot 1's drag moved the host's, and the joiner's saved copy was put there.

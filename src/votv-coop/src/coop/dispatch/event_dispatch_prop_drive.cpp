@@ -14,6 +14,7 @@
 #include "event_dispatch.h"  // co-located private header (src tree, not include/)
 
 #include "coop/props/open_container_sync.h"
+#include "coop/props/doll_sync.h"
 #include "coop/props/paper_draw_sync.h"
 #include "coop/creatures/ambient_creature_sync.h"
 #include "coop/creatures/walker_gaze_host.h"
@@ -1056,6 +1057,14 @@ bool HandlePropDriveEvent(net::Session& session,
         net::BlobChunkPayload chunk{};
         std::memcpy(&chunk, msg.payload, sizeof(chunk));
         ::coop::whiteboard_sync::OnChunk(chunk, msg.senderPeerSlot);
+        break;
+    }
+    case net::ReliableKind::DollPose: {
+        // HOST->ALL a bunny doll's place, CLIENT->HOST a drag (coop/props/doll_sync). Exact length.
+        if (msg.payloadLen != sizeof(net::DollPosePayload)) break;
+        net::DollPosePayload p{};
+        std::memcpy(&p, msg.payload, sizeof(p));
+        ::coop::doll_sync::OnPose(p, msg.senderPeerSlot);
         break;
     }
     case net::ReliableKind::PaperImage: {

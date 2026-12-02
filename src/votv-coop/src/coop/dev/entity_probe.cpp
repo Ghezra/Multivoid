@@ -9790,6 +9790,88 @@ void PaperStep(coop::net::Session& session, bool host, uint64_t t) {
     if (host && t >= 92000u) UE_LOGI("[ENTITY] done");
 }
 
+// VOTVCOOP_ENTITY_PROBE=doll: the Store's bunny doll, a ragdoll. HOST 60 s: a bunny doll 2 m before it, slot 1 sent 1 m
+// before it; 70 s the doll moved 1.5 m aside on the host's copy. Slot 1: 78 s its grab of the doll (its grabbing_actor set),
+// 80 s its copy moved 1 m along x, 86 s its grab released. Every peer, each 2 s from 62 s (`[DOLL]`): the dolls it holds and
+// the nearest one's place.
+// The doll's body (its skeletal mesh): where it is, and a teleport of it.
+bool DollMeshPlace(void* doll, ue_wrap::FVector& at) {
+    const int32_t off = doll ? R::FindPropertyOffset(R::ClassOf(doll), L"skeletalMesh") : -1;
+    void* const m = off >= 0 ? *reinterpret_cast<void**>(static_cast<char*>(doll) + off) : nullptr;
+    return m && ue_wrap::engine::TryGetComponentLocation(m, at);
+}
+bool DollMeshMove(void* doll, const ue_wrap::FVector& to) {
+    const int32_t off = doll ? R::FindPropertyOffset(R::ClassOf(doll), L"skeletalMesh") : -1;
+    void* const m = off >= 0 ? *reinterpret_cast<void**>(static_cast<char*>(doll) + off) : nullptr;
+    void* const sc = R::FindClass(L"SceneComponent");
+    ue_wrap::ParamFrame f(sc ? R::FindFunction(sc, L"K2_SetWorldLocation") : nullptr);
+    E::SetActorLocation(doll, to);
+    return m && f.valid() && f.Set<ue_wrap::FVector>(L"NewLocation", to) && f.Set<bool>(L"bSweep", false) &&
+           f.Set<bool>(L"bTeleport", true) && ue_wrap::Call(m, f);
+}
+bool DollMode() {
+    static const bool v = coop::config::ReadEnv("VOTVCOOP_ENTITY_PROBE") == "doll";
+    return v;
+}
+void DollStep(coop::net::Session& session, bool host, uint64_t t) {
+    void* const me = coop::players::Registry::Get().Local();
+    if (!me) return;
+    static ue_wrap::FVector s_base{};
+    static bool s_have = false;
+    static int s_step = 0;
+    if (host && s_step == 0 && t >= 60000u) {
+        s_step = 1;
+        E::TryGetActorLocation(me, s_base);
+        s_have = true;
+        void* const cls = R::FindClass(L"ragdoll_bunnydoll_C");
+        const ue_wrap::FVector at{s_base.X + 200.f, s_base.Y, s_base.Z + 40.f};
+        void* const a = cls ? E::BeginDeferredSpawn(cls, at, ue_wrap::FRotator{}) : nullptr;
+        UE_LOGI("[DOLL] host: laid a bunny doll (ok=%d)", a && E::FinishDeferredSpawn(a, at, ue_wrap::FRotator{}) ? 1 : 0);
+        coop::teleport_client::OrderToPose(session, 1, ue_wrap::FVector{s_base.X + 100.f, s_base.Y, s_base.Z + 20.f}, ue_wrap::FRotator{});
+    }
+    if (!host && !s_have)
+        if (coop::RemotePlayer* const hp = coop::players::Registry::Get().Puppet(0); hp && hp->valid())
+            s_have = E::TryGetActorLocation(hp->GetActor(), s_base);
+    if (!s_have) return;
+    void* const doll = Tools2NearestOf(L"ragdoll_bunnydoll_C", s_base, 2000.f);
+    if (host && s_step == 1 && t >= 70000u) {
+        s_step = 2;
+        ue_wrap::FVector at{};
+        const bool ok = DollMeshPlace(doll, at) && DollMeshMove(doll, ue_wrap::FVector{at.X, at.Y + 150.f, at.Z + 20.f});
+        UE_LOGI("[DOLL] host: the doll moved 1.5 m aside (ok=%d)", ok ? 1 : 0);
+    }
+    if (!host && coop::players::Registry::Get().LocalPeerId() == 1) {
+        static int s_did = 0;
+        const int32_t go = R::FindPropertyOffset(R::ClassOf(me), L"grabbing_actor");
+        if (s_did == 0 && t >= 78000u) {
+            s_did = 1;
+            if (go >= 0) *reinterpret_cast<void**>(static_cast<char*>(me) + go) = doll;
+            UE_LOGI("[DOLL] slot 1: its grab of the doll (ok=%d)", go >= 0 && doll ? 1 : 0);
+        }
+        if (s_did == 1 && t >= 80000u) {
+            s_did = 2;
+            ue_wrap::FVector at{};
+            const bool ok = DollMeshPlace(doll, at) && DollMeshMove(doll, ue_wrap::FVector{at.X + 100.f, at.Y, at.Z + 10.f});
+            UE_LOGI("[DOLL] slot 1: the doll moved 1 m along x on its copy (ok=%d)", ok ? 1 : 0);
+        }
+        if (s_did == 2 && t >= 86000u) {
+            s_did = 3;
+            if (go >= 0) *reinterpret_cast<void**>(static_cast<char*>(me) + go) = nullptr;
+            UE_LOGI("[DOLL] slot 1: its grab released");
+        }
+    }
+    static uint64_t s_report = 0;
+    if (t < 62000u || t > 150000u || t < s_report) return;
+    s_report = t + 2000u;
+    int n = 0;
+    for (void* o : R::FindObjectsByClass(L"ragdoll_bunnydoll_C")) n += o && R::IsLive(o) && !R::NameStartsWith(R::NameOf(o), L"Default__");
+    ue_wrap::FVector at{};
+    DollMeshPlace(doll, at);
+    UE_LOGI("[DOLL] %s t=%llu: dolls %d | nearest at (%.0f, %.0f, %.0f)", host ? "host" : "client", static_cast<unsigned long long>(t / 1000u),
+            n, at.X, at.Y, at.Z);
+    if (host && t >= 130000u) UE_LOGI("[ENTITY] done");
+}
+
 // VOTVCOOP_ENTITY_PROBE=charge: the two battery chargers. HOST 60 s: a battery charger 2 m before it, powered, slot 1 at
 // 20; a car battery charger 1.5 m to its side, its cord in by its own cordPlugged; an ATV battery beside that at 10.
 // Slot 1, 80 s: its take of the battery charger's slot 1 (lookingAt 0, its press); 95 s: both clips of the car charger on
@@ -10963,6 +11045,10 @@ void Tick(coop::net::Session* session) {
     }
     if (PaperMode()) {
         PaperStep(*session, host, t);
+        return;
+    }
+    if (DollMode()) {
+        DollStep(*session, host, t);
         return;
     }
     if (BoomMode()) {

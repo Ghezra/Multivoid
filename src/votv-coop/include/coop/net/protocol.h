@@ -34,7 +34,7 @@ inline constexpr uint32_t kMagic = 0x564D5450u;
 // This file is past the 1500-line hard cap and stays there: it is the single-feature exception the
 // rule names. One wire format, whose enum, payload structs and static_asserts are read together;
 // splitting it would put a kind's number in one file and its bytes in another.
-inline constexpr uint16_t kProtocolVersion = 418;
+inline constexpr uint16_t kProtocolVersion = 419;
 
 // The build line. Ghezra/Multivoid's builds are their own line, shown "bg283" where upstream's are "b283": its numbers
 // are minted apart from upstream's, so the same number names two different wires. A line build sets kLineBit, and
@@ -1896,6 +1896,9 @@ enum class ReliableKind : uint16_t {
     // paper_draw_sync), chunked (BlobChunkPayload): [u32 paper eid][u32 length][PNG]. Never relayed past the host; not
     // pre-world.
     PaperImage = 393,
+    // HOST->ALL a bunny doll's place when it moves, its end, and to a joiner; CLIENT->HOST the place of a doll its player
+    // drags (coop/props/doll_sync). Never relayed; not pre-world. DollPosePayload.
+    DollPose = 394,
 
     // CLIENT->HOST: water a client's bucket took on its own -- the game's own fill while the bucket is carried,
     // where the host's rows pin the copy and the client's change would otherwise be overwritten within a tick
@@ -6447,6 +6450,16 @@ struct ExplosionSpawnPayload {
     uint32_t ignoreId;                   // per ignoreKind; 0 when none
 };
 static_assert(sizeof(ExplosionSpawnPayload) == 72, "ExplosionSpawnPayload must be 72 bytes");
+
+// A bunny doll's place (DollPose): its save key, its place and turn, and flags (1 a client drags it, 2 it ended).
+struct DollPosePayload {
+    WireKey key;
+    float x, y, z;
+    float pitch, yaw, roll;
+    uint8_t flags;
+    uint8_t _pad[3];
+};
+static_assert(sizeof(DollPosePayload) == 60, "DollPosePayload must be 60 bytes");
 
 // A client's fun gun shot for the host to fire (GunShotAsk): which shot class, where it began and its rotation.
 struct GunShotAskPayload {
