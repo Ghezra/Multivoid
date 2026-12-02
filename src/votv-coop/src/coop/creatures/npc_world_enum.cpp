@@ -225,6 +225,14 @@ constexpr const wchar_t* kSlitherFieldOutputs[] = {L"npc_goreSlither_C", nullptr
 constexpr const wchar_t* kTreehouseOutputs[] = {L"npc_ariral_shooter_C", L"npc_ariral_pigBeater_C", nullptr};
 constexpr const wchar_t* kFiretankOutputs[] = {L"ufoAbducter_C", nullptr};
 constexpr const wchar_t* kConsoleOutputs[] = {L"rufus_C", L"thiccfus_C", nullptr};
+// The living Erie's spawns (its forms, its drag, its chop, its white fire), the dragged Erie's and the chop's Erie, a dug
+// hole's rise and the angry flesh's missiles: each one's client copy is refused the body that spawns them.
+constexpr const wchar_t* kErieLiveOutputs[] = {L"eriePlushLive_C", L"eriePlushLive_evil_C", L"eriePlushLive_good_C",
+                                               L"erieDrag_C", L"erieDrag_evil_C", L"erieDrag_good_C", L"erieChop_C",
+                                               L"fire_white_C", nullptr};
+constexpr const wchar_t* kErieAgainOutputs[] = {L"eriePlushLive_C", L"eriePlushLive_evil_C", L"eriePlushLive_good_C", nullptr};
+constexpr const wchar_t* kDugHoleOutputs[] = {L"erieRise_C", nullptr};
+constexpr const wchar_t* kFleshOutputs[] = {L"artilleryMissle_C", nullptr};
 constexpr ExSpawnSource kExSpawnSources[] = {
     {L"prop_waspnest_C",         kWaspNestOutputs},   // a wasp nest's swarms
     {L"prop_waspnest_bee_C",     kWaspNestOutputs},   // and the bee nest's, a wasp nest of its own kind
@@ -285,6 +293,15 @@ constexpr ExSpawnSource kExSpawnSources[] = {
     {L"treehouse_C",             kTreehouseOutputs},         // the treehouse's Ariral shooters
     {L"firetank_C",              kFiretankOutputs},          // the UFO that lifts a beaten Firetank
     {L"ui_console_C",            kConsoleOutputs},           // the console's Rufus and thiccfus
+    {L"eriePlushLive_C",         kErieLiveOutputs},          // the living Erie's spawns, and its evil and good forms'
+    {L"eriePlushLive_evil_C",    kErieLiveOutputs},
+    {L"eriePlushLive_good_C",    kErieLiveOutputs},
+    {L"erieDrag_C",              kErieAgainOutputs},         // the dragged Erie lets its Erie go
+    {L"erieDrag_evil_C",         kErieAgainOutputs},
+    {L"erieDrag_good_C",         kErieAgainOutputs},
+    {L"erieChop_C",              kErieAgainOutputs},         // the chop's new Erie
+    {L"dirthole_C",              kDugHoleOutputs},           // a dug hole's rising Erie
+    {L"npc_angryErieFlesh_C",    kFleshOutputs},             // the angry flesh's missiles
 };
 
 // The spawns a client's copy of a source makes that no refusal reaches: the cave spawner's begin-play loop mints its

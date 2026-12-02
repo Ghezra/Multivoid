@@ -12,6 +12,7 @@
 #include "coop/props/paper_draw_sync.h"
 #include "coop/building/building_ask.h"
 #include "coop/creatures/kerfur_hold_sync.h"
+#include "coop/creatures/erie_sync.h"
 #include "coop/creatures/ambient_creature_sync.h"
 #include "coop/creatures/walker_gaze_host.h"
 #include "coop/creatures/walker_state_client.h"
@@ -968,6 +969,16 @@ bool HandlePropDriveEvent(net::Session& session,
         std::memcpy(&chunk, msg.payload, sizeof(chunk));
         if (msg.kind == net::ReliableKind::KerfurHoldAsk) ::coop::kerfur_hold_sync::OnAskChunk(chunk, msg.senderPeerSlot);
         else ::coop::kerfur_hold_sync::OnAnswerChunk(chunk);
+        break;
+    }
+    case net::ReliableKind::EriePlushAsk:
+    case net::ReliableKind::EriePlushAnswer: {
+        // CLIENT->HOST an act on the living Erie, HOST->CLIENT its answer (coop/creatures/erie_sync); chunked.
+        if (msg.payloadLen != sizeof(net::BlobChunkPayload)) break;
+        net::BlobChunkPayload chunk{};
+        std::memcpy(&chunk, msg.payload, sizeof(chunk));
+        if (msg.kind == net::ReliableKind::EriePlushAsk) ::coop::erie_sync::OnAskChunk(chunk, msg.senderPeerSlot);
+        else ::coop::erie_sync::OnAnswerChunk(chunk);
         break;
     }
     case net::ReliableKind::BuildingAsk: {

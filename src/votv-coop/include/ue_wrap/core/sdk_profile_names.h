@@ -198,6 +198,14 @@ inline constexpr const wchar_t* kWorldActorAllowlist[] = {
     L"wendussy_C",                 // and its ten
     L"fire_C",                     // a ground fire: the bomb bottle's break mints two (prop_bombBottle_C)
     L"ufoAbducter_C",              // the UFO that lifts a beaten Firetank, minted by the Firetank (firetank_C)
+    L"eriePlushLive_evil_C",       // the living Erie turned evil, and turned good: the leaf names, matched exactly
+    L"eriePlushLive_good_C",
+    L"erieDrag_evil_C",            // the dragged Erie's evil and good forms
+    L"erieDrag_good_C",
+    L"erieChop_C",                 // the sliced Erie's chop, which mints a new Erie at its end
+    L"erieRise_C",                 // an Erie rising from a dug hole
+    L"fire_white_C",               // the white fire an Erie's descent leaves
+    L"artilleryMissle_C",          // the angry flesh's missile
     L"puffballExplosion_C",        // a mature puffball's burst, minted by its break (prop_puffballMature_C)
     L"mushroomSpore_C",            // and the spores the burst throws
     L"arirGun_shoot_C",            // a wire gun's shots, minted by its wirePass (prop_wireComponent_rozgun_C); a held

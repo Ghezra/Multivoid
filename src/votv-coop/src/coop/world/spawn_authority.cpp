@@ -208,6 +208,24 @@ UE_FACT_FN(kRowTickSlitherItem, "spawn_authority", L"dirthole_item_goreSlither_C
 // Asmodena's Omega throws fireballs at the creatures near it on its own timer: a client's copy chose its own targets
 // and threw its own. The host's throw (its montage) and blast cross.
 UE_FACT_FN(kRowTimerFireballAsmodena, "spawn_authority", L"kerfurOmega_asmodena_C", L"timerFireball", Declared);
+// The Erie family's own spawning bodies, which ran on every copy: the living Erie's reputation turn, its descent's white
+// fire, its clip check, theft, throw, burn, bonk, regen and its end's drop; the dragged Erie's tick; the chop's end; the
+// Erie zone's rise; a dug Erie's rise; the angry flesh's missile flight. The host's run and what it spawns cross.
+UE_FACT_FN(kRowErieReduceRep, "spawn_authority", L"eriePlushLive_C", L"reduceRep", Declared);
+UE_FACT_FN(kRowErieDescend, "spawn_authority", L"eriePlushLive_C", L"descend", Declared);
+UE_FACT_FN(kRowErieCheckClip, "spawn_authority", L"eriePlushLive_C", L"checkClip", Declared);
+UE_FACT_FN(kRowErieStealing, "spawn_authority", L"eriePlushLive_C", L"stealing", Declared);
+UE_FACT_FN(kRowErieThrow, "spawn_authority", L"eriePlushLive_C", L"throw", Declared);
+UE_FACT_FN(kRowErieFireDamage, "spawn_authority", L"eriePlushLive_C", L"fireDamage", Declared);
+UE_FACT_FN(kRowErieBonked, "spawn_authority", L"eriePlushLive_C", L"bonked", Declared);
+UE_FACT_FN(kRowErieRegen, "spawn_authority", L"eriePlushLive_C", L"regen", Declared);
+UE_FACT_FN(kRowErieDestroyed, "spawn_authority", L"eriePlushLive_C", L"ReceiveDestroyed", Declared);
+UE_FACT_FN(kRowErieDragTick, "spawn_authority", L"erieDrag_C", L"ReceiveTick", Declared);
+UE_FACT_FN(kRowErieChopEnd, "spawn_authority", L"erieChop_C", L"anim_clothes__FinishedFunc", Declared);
+UE_FACT_FN(kRowErieZoneTick, "spawn_authority", L"erieZone_C", L"ReceiveTick", Declared);
+UE_FACT_FN(kRowErieRiseDone, "spawn_authority", L"erieRise_C", L"OnCompleted_7485A2DE4EC0D8B801273ABF7396B39B", Declared);
+UE_FACT_FN(kRowErieRiseNotify, "spawn_authority", L"erieRise_C", L"OnNotifyBegin_7485A2DE4EC0D8B801273ABF7396B39B", Declared);
+UE_FACT_FN(kRowMissileTick, "spawn_authority", L"artilleryMissle_C", L"ReceiveTick", Declared);
 // The UFO that lifts a Firetank picks a Kerfur on its own timer and turns it into its prop: the host's pick crosses.
 UE_FACT_FN(kRowKillKerfurUfoAbducter, "spawn_authority", L"ufoAbducter_C", L"killKerfur", Declared);
 
@@ -408,6 +426,21 @@ constexpr Row kRows[] = {
     {&kRowKillKerfurUfoAbducter, "ufoAbducter.killKerfur"},
     {&kRowTickSlitherItem, "slitherItem.ReceiveTick"},
     {&kRowTimerFireballAsmodena, "asmodena.timerFireball"},
+    {&kRowErieReduceRep, "erie.reduceRep"},
+    {&kRowErieDescend, "erie.descend"},
+    {&kRowErieCheckClip, "erie.checkClip"},
+    {&kRowErieStealing, "erie.stealing"},
+    {&kRowErieThrow, "erie.throw"},
+    {&kRowErieFireDamage, "erie.fireDamage"},
+    {&kRowErieBonked, "erie.bonked"},
+    {&kRowErieRegen, "erie.regen"},
+    {&kRowErieDestroyed, "erie.ReceiveDestroyed"},
+    {&kRowErieDragTick, "erieDrag.ReceiveTick"},
+    {&kRowErieChopEnd, "erieChop.anim_clothes__FinishedFunc"},
+    {&kRowErieZoneTick, "erieZone.ReceiveTick"},
+    {&kRowErieRiseDone, "erieRise.OnCompleted"},
+    {&kRowErieRiseNotify, "erieRise.OnNotifyBegin"},
+    {&kRowMissileTick, "artilleryMissle.ReceiveTick"},
     // A fossil crystal's timer rolls its hop and its burial (a buried item born, the crystal gone); the host's hop
     // crosses as the prop's motion, its buried item on the build lane and its going as a prop destroy.
     {&kRowTimerJumpFossCrys,              "fossCrys.timerJump"},

@@ -9984,6 +9984,93 @@ void OmegaHoldStep(coop::net::Session& session, bool host, uint64_t t) {
     if (host && t >= 96000u) UE_LOGI("[ENTITY] done");
 }
 
+// VOTVCOOP_ENTITY_PROBE=erie: a client's acts on the living Erie (coop/creatures/erie_sync). HOST 60 s: a living Erie
+// 2 m before it, slot 1 sent 1 m before it. Slot 1, through the Erie's own bodies on its copy: 66 s a cheese into its
+// hand, 68 s the feed (playerUsedOn); 74 s a hit (addDamage); 80 s a cut (slice); 92 s the pick-up of the nearest Erie
+// (actionOptionIndex 7). Every peer, each 2 s from 62 s (`[ERIE]`): the Eries, chops, drags and Erie holds, and the hand.
+bool ErieMode() {
+    static const bool v = coop::config::ReadEnv("VOTVCOOP_ENTITY_PROBE") == "erie";
+    return v;
+}
+void ErieStep(coop::net::Session& session, bool host, uint64_t t) {
+    void* const me = coop::players::Registry::Get().Local();
+    if (!me) return;
+    static ue_wrap::FVector s_base{};
+    static bool s_have = false;
+    const auto count = [](const wchar_t* cls) {
+        int n = 0;
+        for (void* o : R::FindObjectsByClass(cls)) n += o && R::IsLive(o) && !R::NameStartsWith(R::NameOf(o), L"Default__");
+        return n;
+    };
+    const auto erie = [&]() -> void* {
+        for (const wchar_t* c : {L"eriePlushLive_C", L"eriePlushLive_evil_C", L"eriePlushLive_good_C"})
+            if (void* o = Tools2NearestOf(c, s_base, 3000.f)) return o;
+        return nullptr;
+    };
+    if (host && !s_have && t >= 60000u) {
+        E::TryGetActorLocation(me, s_base);
+        s_have = true;
+        UE_LOGI("[ERIE] host: two living Eries (ok=%d %d)",
+                SpawnStamped(L"eriePlushLive_C", ue_wrap::FVector{s_base.X + 200.f, s_base.Y, s_base.Z + 30.f}) ? 1 : 0,
+                SpawnStamped(L"eriePlushLive_C", ue_wrap::FVector{s_base.X + 200.f, s_base.Y + 400.f, s_base.Z + 30.f}) ? 1 : 0);
+        coop::teleport_client::OrderToPose(session, 1, ue_wrap::FVector{s_base.X + 100.f, s_base.Y, s_base.Z + 20.f}, ue_wrap::FRotator{});
+    }
+    if (!host && !s_have)
+        if (coop::RemotePlayer* const hp = coop::players::Registry::Get().Puppet(0); hp && hp->valid())
+            if (E::TryGetActorLocation(hp->GetActor(), s_base)) s_have = erie() != nullptr;
+    if (!s_have) return;
+    if (!host && coop::players::Registry::Get().LocalPeerId() == 1) {
+        static int s_did = 0;
+        ue_wrap::FVector mine{};
+        E::TryGetActorLocation(me, mine);
+        if (s_did == 0 && t >= 66000u) {
+            s_did = 1;
+            void* const cls = R::FindClass(L"prop_food_cheese_C");
+            void* const item = cls ? E::SpawnActor(cls, ue_wrap::FVector{mine.X + 60.f, mine.Y, mine.Z}) : nullptr;
+            bool collected = false;
+            UE_LOGI("[ERIE] slot 1: a cheese into its hand (held=%d)",
+                    item && E::CallMainPlayerHoldObject(me, item, collected) && collected ? 1 : 0);
+        } else if (s_did == 1 && t >= 68000u) {
+            s_did = 2;
+            void* hand = nullptr;
+            const int32_t hf = R::FindPropertyOffset(R::ClassOf(me), L"holding_actor");
+            if (hf >= 0) std::memcpy(&hand, static_cast<uint8_t*>(me) + hf, sizeof(hand));
+            UE_LOGI("[ERIE] slot 1: the feed (ran=%d)", BaskCall(erie(), L"playerUsedOn", [&](ue_wrap::ParamFrame& f) {
+                        f.Set<void*>(L"player", me);
+                        f.Set<void*>(L"holdObject", hand);
+                    }) ? 1 : 0);
+        } else if (s_did == 2 && t >= 74000u) {
+            s_did = 3;
+            UE_LOGI("[ERIE] slot 1: a hit (ran=%d)", BaskCall(erie(), L"addDamage", [&](ue_wrap::ParamFrame& f) {
+                        f.Set<void*>(L"actor", me);
+                        f.Set<float>(L"damage", 10.f);
+                    }) ? 1 : 0);
+        } else if (s_did == 3 && t >= 80000u) {
+            s_did = 4;
+            UE_LOGI("[ERIE] slot 1: the pick-up (ran=%d)", BaskCall(erie(), L"actionOptionIndex", [&](ue_wrap::ParamFrame& f) {
+                        f.Set<void*>(L"player", me);
+                        f.Set<uint8_t>(L"action", 7);
+                    }) ? 1 : 0);
+        } else if (s_did == 4 && t >= 86000u) {
+            s_did = 5;
+            UE_LOGI("[ERIE] slot 1: a cut of the other (ran=%d)", BaskCall(erie(), L"slice", [&](ue_wrap::ParamFrame& f) {
+                        f.Set<bool>(L"clean", false);
+                    }) ? 1 : 0);
+        }
+    }
+    static uint64_t s_report = 0;
+    if (t < 62000u || t > 104000u || t < s_report) return;
+    s_report = t + 2000u;
+    void* hand = nullptr;
+    const int32_t hf = R::FindPropertyOffset(R::ClassOf(me), L"holding_actor");
+    if (hf >= 0) std::memcpy(&hand, static_cast<uint8_t*>(me) + hf, sizeof(hand));
+    UE_LOGI("[ERIE] %s t=%llu: Eries %d (evil %d good %d) | chops %d | drags %d | Erie holds %d | the hand holds %ls",
+            host ? "host" : "client", static_cast<unsigned long long>(t / 1000u), count(L"eriePlushLive_C"),
+            count(L"eriePlushLive_evil_C"), count(L"eriePlushLive_good_C"), count(L"erieChop_C"), count(L"erieDrag_C"),
+            count(L"prop_erieHold_C"), hand && R::IsLive(hand) ? R::ClassNameOf(hand).c_str() : L"nothing");
+    if (host && t >= 102000u) UE_LOGI("[ENTITY] done");
+}
+
 // VOTVCOOP_ENTITY_PROBE=plank: a saw's cut of a plank. HOST 60 s: a plank 2 m before it, slot 1 sent 1 m before it. Slot 1:
 // 66 s a saw into its hand, 68 s its look set on the plank and its right use. Every peer, each 2 s from 62 s (`[PLANK]`): the
 // planks there and their scales.
@@ -11376,6 +11463,10 @@ void Tick(coop::net::Session* session) {
     }
     if (OmegaHoldMode()) {
         OmegaHoldStep(*session, host, t);
+        return;
+    }
+    if (ErieMode()) {
+        ErieStep(*session, host, t);
         return;
     }
     if (PlankMode()) {
