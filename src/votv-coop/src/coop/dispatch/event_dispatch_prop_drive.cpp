@@ -13,6 +13,8 @@
 #include "coop/building/building_ask.h"
 #include "coop/creatures/kerfur_hold_sync.h"
 #include "coop/creatures/erie_sync.h"
+#include "coop/creatures/zombie_sync.h"
+#include "coop/world/halloween_sync.h"
 #include "coop/creatures/ambient_creature_sync.h"
 #include "coop/creatures/walker_gaze_host.h"
 #include "coop/creatures/walker_state_client.h"
@@ -951,6 +953,22 @@ bool HandlePropDriveEvent(net::Session& session,
         net::DollPosePayload p{};
         std::memcpy(&p, msg.payload, sizeof(p));
         ::coop::doll_sync::OnPose(p, msg.senderPeerSlot);
+        break;
+    }
+    case net::ReliableKind::ZombieState: {
+        // HOST->ALL a zombie's skin and rise (coop/creatures/zombie_sync); the handler takes a client's.
+        if (msg.payloadLen != sizeof(net::ZombieStatePayload)) break;
+        net::ZombieStatePayload p{};
+        std::memcpy(&p, msg.payload, sizeof(p));
+        ::coop::zombie_sync::OnState(p);
+        break;
+    }
+    case net::ReliableKind::HalloweenPumpkins: {
+        // HOST->ALL the Halloween mode's pumpkins (coop/world/halloween_sync); chunked.
+        if (msg.payloadLen != sizeof(net::BlobChunkPayload)) break;
+        net::BlobChunkPayload chunk{};
+        std::memcpy(&chunk, msg.payload, sizeof(chunk));
+        ::coop::halloween_sync::OnPumpkinsChunk(chunk);
         break;
     }
     case net::ReliableKind::KerfurHoldState: {

@@ -71,6 +71,10 @@ The host reads each Omega's held prop (`holdObject`, attached to its `grabPivot`
 
 The living Erie (`eriePlushLive_C`, and its evil and good forms) is the host's. A client's copy is a world-actor mirror whose own spawning bodies are refused (`coop/world/spawn_authority`: the reputation turn, the descent's white fire, the clip check, theft, throw, burn, bonk, regen and its end's drop), as are the dragged Erie's tick, the chop's end, the Erie zone's rise, a dug Erie's rise and the angry flesh's missile flight; the host's are catch sources and what they spawn crosses (the forms, drags, chop, rise, white fire and missiles are on the world-actor list, matched by their leaf names). A client player's feed, hit and cut on its copy go to the host (`coop/creatures/erie_sync`, `EriePlushAsk`): the feed's food is built in the puppet's hand for the Erie's own `playerUsedOn`, and the answer ends the client's food. `[V]` (`coop/dev/entity_probe`, `erie`: slot 1's feed, hit and cut run on the host's Erie, the cut's chop shown on the client, the Erie counts the same on both). The pick-up drags the Erie off as an `erieDrag_C`, a world actor no client hand carries for the others: a client's is cancelled. The evil Erie hold's small fireball flies at its own holder and stays that machine's.
 
+### Zombies and the Halloween mode
+
+A zombie's skin is rolled by its construction script from its `randomZombieSkin` list on every copy, and its rise from the ground (hidden, the animation's `rise`, then `riseTL` lifting the mesh 3 m) is started by its landing, which a mirror's refused graph never runs. The host reads each zombie's skin (its place in the list), hidden flag, `rise` and mesh height ten times a second and sends a change to every client, the set to a joiner (`ZombieState`, `coop/creatures/zombie_sync`); a client's copy wears that skin and rises with the host's. The alien summoner's dropper, the dropper's alien zombies, missiles, wisps and ship, the horde's zombies, the corpse zombie's bloody skeleton and the skerfuro's skeletons are catch sources, so the host's cross. A client refuses the dropper's begin play and arrival, the horde's waves and the Halloween master's pumpkin count (`coop/world/spawn_authority`); its mirror of the dropper plays its own descent (`forceDeploy`). The Halloween pumpkins are the host's set (`HalloweenPumpkins`, `coop/world/halloween_sync`): a client ends the pumpkins the host lacks, makes the ones it lacks and writes the master's count, and its take is asked of the host (`AnomalyAsk` op 3), which runs it with the asker's body. `[V]` (`coop/dev/entity_probe`, `halloween`, three peers: the host's three pumpkins made on both clients and slot 1's own ended; slot 1's take run on the host, counted 1, and the pumpkin gone on every peer; a zombie dropped 3 m rose on both clients as on the host; the alien summoner's dropper mirrored with its begin play refused and its descent played, its alien zombies the host's). The dropper's hints and its heal of the player are the host's alone.
+
 ### Which spawners a client refuses
 
 A connected client ticks no shared-world spawner and rolls no shared-world spawn RNG: shared
@@ -330,7 +334,9 @@ pat and the join is the drill's, `kdress_drill`; the forged asks and pats are `h
 
 | Kind | Direction | Carries |
 |---|---|---|
-| `AnomalyAsk` | a client to the host | an Anomalous act this client's game ran and the host runs instead: op 1 the basalt stone's dig at a place, op 2 its player woke with the Christmas tree up |
+| `AnomalyAsk` | a client to the host | an Anomalous act this client's game ran and the host runs instead: op 1 the basalt stone's dig at a place, op 2 its player woke with the Christmas tree up, op 3 its take of a Halloween pumpkin at a place |
+| `ZombieState` | the host to all and to a joiner | a zombie's skin, hidden flag, `rise` and mesh height |
+| `HalloweenPumpkins` | the host to all and to a joiner | the Halloween pumpkins' places and the master's count |
 | `EntitySpawn`, `EntityDestroy` | the host to all | class, id, transform, scale, whether save-persisted; the id |
 | `EntityPose` (stream) | the host to all | a pose batch, fair-share rotated |
 | `NpcMontage` | the host to all | a creature's montage start: its element, the mesh component, the montage, its section, rate and position |
@@ -382,6 +388,7 @@ the joiner at its ready edge.
 | the killer wisp | `coop/creatures/wisp_attack_sync`, `coop/creatures/wisp_grab_hold`, `coop/creatures/wisp_tear_mirror`, `coop/player/ragdoll_gate` |
 | the black orb | `coop/creatures/orb_authority`, `coop/player/puppet_identity` (its touch row); `harness/autotest/autotest_orb.cpp` (`orb_drill`) |
 | roaches | `coop/creatures/roach_sync` |
+| zombies and Halloween | `coop/creatures/zombie_sync`, `coop/world/halloween_sync` |
 | the kerfur | `coop/creatures/kerfur_entity`, `coop/creatures/kerfur_convert` with its host and client halves, `coop/creatures/kerfur_form_assembler`, `coop/creatures/kerfur_command`, `coop/creatures/kerfur_command_seat`, `coop/creatures/kerfur_command_answer`, `coop/creatures/kerfur_command_wire`, `coop/creatures/kerfur_disc_carry`, `coop/creatures/kerfur_prop_adoption`, `coop/creatures/kerfur_reconcile`, `coop/creatures/served_player`, `coop/creatures/kerfur_dress_sync` with `ue_wrap/actors/kerfur_dress`, `coop/creatures/kerfur_color_sync` |
 | the dingus | `coop/props/dingus_sync` with `dingus_judge`; `ue_wrap/actors/dingus` |
 | the kerfus | `coop/creatures/kerfus_lanes` with `kerfus_brain`, `kerfus_state`, `kerfus_intent` and `kerfus_follow`; `ue_wrap/actors/kerfus` |

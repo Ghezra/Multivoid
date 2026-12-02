@@ -235,6 +235,8 @@ constexpr const wchar_t* kDugHoleOutputs[] = {L"erieRise_C", nullptr};
 constexpr const wchar_t* kFleshOutputs[] = {L"artilleryMissle_C", nullptr};
 // A Rufus's death mints its corpse (only the host's Rufus dies: a mirror's ImpactDamage is refused).
 constexpr const wchar_t* kRufusOutputs[] = {L"rufusCorpse_C", nullptr};
+// The alien summoner zombie's landing mints the alien dropper.
+constexpr const wchar_t* kSummonerOutputs[] = {L"ufoAlienDropper_C", nullptr};
 constexpr ExSpawnSource kExSpawnSources[] = {
     {L"prop_waspnest_C",         kWaspNestOutputs},   // a wasp nest's swarms
     {L"prop_waspnest_bee_C",     kWaspNestOutputs},   // and the bee nest's, a wasp nest of its own kind
@@ -305,6 +307,11 @@ constexpr ExSpawnSource kExSpawnSources[] = {
     {L"dirthole_C",              kDugHoleOutputs},           // a dug hole's rising Erie
     {L"npc_angryErieFlesh_C",    kFleshOutputs},             // the angry flesh's missiles
     {L"rufus_C",                 kRufusOutputs},             // a Rufus's corpse
+    {L"npc_zombie_alienSummoner_C", kSummonerOutputs},       // the alien summoner's dropper
+    {L"ufoAlienDropper_C",       nullptr},                   // the dropper's alien zombies, missiles, wisps and ship
+    {L"zombieHordeController_C", nullptr},                   // the Halloween horde's zombies
+    {L"npc_zombie_corpse_C",     nullptr},                   // the corpse zombie's bloody skeleton
+    {L"npc_zombie_skerfuro_C",   nullptr},                   // the skerfuro's summoned skeletons
 };
 
 // The spawns a client's copy of a source makes that no refusal reaches: the cave spawner's begin-play loop mints its

@@ -34,7 +34,7 @@ inline constexpr uint32_t kMagic = 0x564D5450u;
 // This file is past the 1500-line hard cap and stays there: it is the single-feature exception the
 // rule names. One wire format, whose enum, payload structs and static_asserts are read together;
 // splitting it would put a kind's number in one file and its bytes in another.
-inline constexpr uint16_t kProtocolVersion = 421;
+inline constexpr uint16_t kProtocolVersion = 422;
 
 // The build line. Ghezra/Multivoid's builds are their own line, shown "bg283" where upstream's are "b283": its numbers
 // are minted apart from upstream's, so the same number names two different wires. A line build sets kLineBit, and
@@ -1918,6 +1918,13 @@ enum class ReliableKind : uint16_t {
     EriePlushAsk = 411,
     // HOST->CLIENT: the answer to a feed: [u8 0 refused | 1 fed][f32 0]. BlobChunkPayload.
     EriePlushAnswer = 412,
+    // HOST->ALL: a zombie's skin (its place in its randomZombieSkin list), hidden flag, its animation's `rise` and its
+    // mesh's height, at a change and to a joiner at its world-ready (coop/creatures/zombie_sync). Not relayed; not
+    // pre-world. ZombieStatePayload.
+    ZombieState = 413,
+    // HOST->ALL: the Halloween mode's pumpkins, [u32 the master's count][u16 n][n x f32 x, y, z], at a change and to a
+    // joiner at its world-ready (coop/world/halloween_sync). Not relayed; not pre-world. BlobChunkPayload.
+    HalloweenPumpkins = 414,
 
     // CLIENT->HOST: water a client's bucket took on its own -- the game's own fill while the bucket is carried,
     // where the host's rows pin the copy and the client's change would otherwise be overwritten within a tick
@@ -3635,6 +3642,7 @@ static_assert(sizeof(NpcMontagePayload) == 140, "NpcMontagePayload must be 140 b
 // An Anomalous entity's act a client asks of the host (AnomalyAsk): which, and where.
 inline constexpr uint8_t kAnomalyAskDigPillar = 1;   // the basalt pillar's stone, dug up at the place
 inline constexpr uint8_t kAnomalyAskNisseWoken = 2;  // the sender woke with the Christmas tree up; the place is its body
+inline constexpr uint8_t kAnomalyAskPumpkinTake = 3; // the sender took the Halloween pumpkin at the place
 struct AnomalyAskPayload {
     uint8_t op;          // kAnomalyAsk*
     uint8_t pad[3];
@@ -6523,6 +6531,16 @@ struct DollPosePayload {
     WireClassName cls;   // the ragdoll's class, so a peer that lacks it makes one
 };
 static_assert(sizeof(DollPosePayload) == 124, "DollPosePayload must be 124 bytes");
+
+// A zombie's skin, hidden flag, rise and mesh height (ZombieState).
+struct ZombieStatePayload {
+    uint32_t eid;
+    int16_t skin;     // its place in the zombie's randomZombieSkin list, -1 for none of them
+    uint8_t hidden;   // 1 while the actor is hidden (before its rise)
+    uint8_t rise;     // 1 while its animation's `rise` is set
+    float meshZ;      // the mesh's relative height (the rise lifts it from 3 m below)
+};
+static_assert(sizeof(ZombieStatePayload) == 12, "ZombieStatePayload must be 12 bytes");
 
 // An Omega's held prop and murder mode (KerfurHoldState).
 struct KerfurHoldStatePayload {

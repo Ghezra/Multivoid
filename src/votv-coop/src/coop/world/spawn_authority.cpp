@@ -230,6 +230,16 @@ UE_FACT_FN(kRowMissileTick, "spawn_authority", L"artilleryMissle_C", L"ReceiveTi
 // rolled its own locker and spilled its own props. The host's scene and props cross.
 UE_FACT_FN(kRowLockerHeadGamemode, "spawn_authority", L"mainGamemode_C", L"ticker_lockerHead", Declared);
 UE_FACT_FN(kRowBeginPlayLockerCorpse, "spawn_authority", L"lockerCorpse_C", L"ReceiveBeginPlay", Declared);
+// The Halloween mode's spawners: the alien dropper's begin play (its mortar, lightning, wisps, ship and heal timers)
+// and its arrival (the alien zombies and the horde), the zombie horde's waves, and the master's pumpkin count (whose
+// thirteenth mints the horde). A client's mirror of the dropper descends by its timeline (coop/world/halloween_sync);
+// the host's spawns cross through the catch.
+UE_FACT_FN(kRowDropperBeginPlay, "spawn_authority", L"ufoAlienDropper_C", L"ReceiveBeginPlay", Declared);
+UE_FACT_FN(kRowDropperArrived, "spawn_authority", L"ufoAlienDropper_C", L"Timeline_0__FinishedFunc", Declared);
+UE_FACT_FN(kRowHordeBeginPlay, "spawn_authority", L"zombieHordeController_C", L"ReceiveBeginPlay", Declared);
+UE_FACT_FN(kRowHordeTimer, "spawn_authority", L"zombieHordeController_C", L"spawnZombieTimer", Declared);
+UE_FACT_FN(kRowHordeWave, "spawn_authority", L"zombieHordeController_C", L"initiateWave", Declared);
+UE_FACT_FN(kRowHalloweenAddPumpkin, "spawn_authority", L"halloweenMaster_C", L"addPumpkin", Declared);
 // The UFO that lifts a Firetank picks a Kerfur on its own timer and turns it into its prop: the host's pick crosses.
 UE_FACT_FN(kRowKillKerfurUfoAbducter, "spawn_authority", L"ufoAbducter_C", L"killKerfur", Declared);
 
@@ -430,6 +440,12 @@ constexpr Row kRows[] = {
     {&kRowKillKerfurUfoAbducter, "ufoAbducter.killKerfur"},
     {&kRowTickSlitherItem, "slitherItem.ReceiveTick"},
     {&kRowTimerFireballAsmodena, "asmodena.timerFireball"},
+    {&kRowDropperBeginPlay, "alienDropper.ReceiveBeginPlay"},
+    {&kRowDropperArrived, "alienDropper.Timeline_0__FinishedFunc"},
+    {&kRowHordeBeginPlay, "zombieHorde.ReceiveBeginPlay"},
+    {&kRowHordeTimer, "zombieHorde.spawnZombieTimer"},
+    {&kRowHordeWave, "zombieHorde.initiateWave"},
+    {&kRowHalloweenAddPumpkin, "halloweenMaster.addPumpkin"},
     {&kRowLockerHeadGamemode, "gamemode.ticker_lockerHead"},
     {&kRowBeginPlayLockerCorpse, "lockerCorpse.ReceiveBeginPlay"},
     {&kRowErieReduceRep, "erie.reduceRep"},

@@ -10293,6 +10293,114 @@ void DollStep(coop::net::Session& session, bool host, uint64_t t) {
     if (host && t >= 130000u) UE_LOGI("[ENTITY] done");
 }
 
+// VOTVCOOP_ENTITY_PROBE=halloween: the Halloween pumpkins, a zombie's rise and the alien dropper (coop/world/
+// halloween_sync, coop/creatures/zombie_sync). HOST 60 s: a Halloween master named the gamemode's, three pumpkins 2 to 4 m
+// before it, slot 1 sent 1 m before it. Slot 1, 64 s: a pumpkin of its own beside it (the host has none there); 72 s
+// the take of the nearest pumpkin (actionOptionIndex). HOST 80 s: a zombie 3 m up beside it (its landing rises it);
+// 100 s: the alien summoner 4 m up 15 m away. Every peer, each 2 s from 62 s (`[HLW]`): pumpkins, the master's count,
+// zombies and the nearest one's skin, hidden, rise and mesh height, droppers and alien zombies.
+bool HalloweenMode() {
+    static const bool v = coop::config::ReadEnv("VOTVCOOP_ENTITY_PROBE") == "halloween";
+    return v;
+}
+void HalloweenStep(coop::net::Session& session, bool host, uint64_t t) {
+    void* const me = coop::players::Registry::Get().Local();
+    if (!me) return;
+    static ue_wrap::FVector s_base{};
+    static bool s_have = false;
+    static int s_hostDid = 0;
+    const auto count = [](const wchar_t* cls) {
+        int n = 0;
+        for (void* o : R::FindObjectsByClass(cls)) n += o && R::IsLive(o) && !R::NameStartsWith(R::NameOf(o), L"Default__");
+        return n;
+    };
+    void* const gm = ue_wrap::world_singleton::Gamemode();
+    if (host && s_hostDid == 0 && t >= 60000u) {
+        s_hostDid = 1;
+        E::TryGetActorLocation(me, s_base);
+        s_have = true;
+        void* const master = SpawnStamped(L"halloweenMaster_C", ue_wrap::FVector{s_base.X, s_base.Y, s_base.Z - 500.f});
+        const bool named = master && gm && BaskWrite(gm, L"halloweenMaster", master);
+        int made = 0;
+        for (int i = 0; i < 3; ++i)
+            made += SpawnStamped(L"halloweenPumpkin_C", ue_wrap::FVector{s_base.X + 200.f + 100.f * i, s_base.Y - 150.f, s_base.Z}) ? 1 : 0;
+        UE_LOGI("[HLW] host: a master (named=%d) and %d pumpkin(s)", named ? 1 : 0, made);
+        coop::teleport_client::OrderToPose(session, 1, ue_wrap::FVector{s_base.X + 100.f, s_base.Y, s_base.Z + 20.f}, ue_wrap::FRotator{});
+    }
+    if (host && s_hostDid == 1 && t >= 80000u) {
+        s_hostDid = 2;
+        UE_LOGI("[HLW] host: a zombie 3 m up (ok=%d)",
+                SpawnStamped(L"npc_zombie_C", ue_wrap::FVector{s_base.X - 300.f, s_base.Y + 200.f, s_base.Z + 300.f}) ? 1 : 0);
+    }
+    if (host && s_hostDid == 2 && t >= 100000u) {
+        s_hostDid = 3;
+        UE_LOGI("[HLW] host: the alien summoner 4 m up (ok=%d)",
+                SpawnStamped(L"npc_zombie_alienSummoner_C", ue_wrap::FVector{s_base.X - 1500.f, s_base.Y, s_base.Z + 400.f}) ? 1 : 0);
+    }
+    if (!host && !s_have)
+        if (coop::RemotePlayer* const hp = coop::players::Registry::Get().Puppet(0); hp && hp->valid())
+            s_have = E::TryGetActorLocation(hp->GetActor(), s_base);
+    if (!s_have) return;
+    if (!host && coop::players::Registry::Get().LocalPeerId() == 1) {
+        static int s_did = 0;
+        ue_wrap::FVector mine{};
+        E::TryGetActorLocation(me, mine);
+        if (s_did == 0 && t >= 64000u) {
+            s_did = 1;
+            UE_LOGI("[HLW] slot 1: a pumpkin of its own (ok=%d)",
+                    SpawnStamped(L"halloweenPumpkin_C", ue_wrap::FVector{mine.X, mine.Y + 300.f, mine.Z}) ? 1 : 0);
+        } else if (s_did == 1 && t >= 72000u) {
+            s_did = 2;
+            void* const p = Tools2NearestOf(L"halloweenPumpkin_C", mine, 1000.f);
+            UE_LOGI("[HLW] slot 1: the take of the nearest pumpkin (ran=%d)", BaskCall(p, L"actionOptionIndex", [&](ue_wrap::ParamFrame& f) {
+                        f.Set<void*>(L"player", me);
+                        f.Set<uint8_t>(L"action", 0);
+                    }) ? 1 : 0);
+        }
+    }
+    static uint64_t s_report = 0;
+    if (t < 62000u || t > 136000u || t < s_report) return;
+    s_report = t + 2000u;
+    int32_t counted = -1;
+    void* master = nullptr;
+    const int32_t mo = gm ? R::FindPropertyOffset(R::ClassOf(gm), L"halloweenMaster") : -1;
+    if (mo >= 0) std::memcpy(&master, static_cast<uint8_t*>(gm) + mo, sizeof(master));
+    const int32_t co = master && R::IsLive(master) ? R::FindPropertyOffset(R::ClassOf(master), L"pumpkins") : -1;
+    if (co >= 0) std::memcpy(&counted, static_cast<uint8_t*>(master) + co, sizeof(counted));
+    void* const z = Tools2NearestOf(L"npc_zombie_C", s_base, 3000.f);
+    int skinAt = -1, hidden = -1, rise = -1;
+    float meshZ = 0.f;
+    if (z) {
+        void* body = nullptr;
+        const int32_t bo = R::FindPropertyOffset(R::ClassOf(z), L"Mesh");
+        if (bo >= 0) std::memcpy(&body, static_cast<uint8_t*>(z) + bo, sizeof(body));
+        if (body) {
+            meshZ = ue_wrap::engine::GetComponentRelativeLocation(body).Z;
+            void* worn = nullptr;
+            const int32_t so = R::FindPropertyOffset(R::ClassOf(body), L"SkeletalMesh");
+            if (so >= 0) std::memcpy(&worn, static_cast<uint8_t*>(body) + so, sizeof(worn));
+            const int32_t lo = R::FindPropertyOffset(R::ClassOf(z), L"randomZombieSkin");
+            struct Arr { void* const* d; int32_t n, m; } a{};
+            if (lo >= 0) std::memcpy(&a, static_cast<uint8_t*>(z) + lo, sizeof(a));
+            for (int32_t i = 0; worn && a.d && i < a.n && i < 256; ++i)
+                if (a.d[i] == worn) skinAt = i;
+        }
+        int32_t off = -1;
+        uint8_t mask = 0;
+        if (R::FindBoolProperty(R::ClassOf(z), L"bHidden", off, mask) && off >= 0) hidden = (static_cast<uint8_t*>(z)[off] & mask) ? 1 : 0;
+        void* anim = nullptr;
+        const int32_t ao = R::FindPropertyOffset(R::ClassOf(z), L"anim");
+        if (ao >= 0) std::memcpy(&anim, static_cast<uint8_t*>(z) + ao, sizeof(anim));
+        if (anim && R::IsLive(anim) && R::FindBoolProperty(R::ClassOf(anim), L"rise", off, mask) && off >= 0)
+            rise = (static_cast<uint8_t*>(anim)[off] & mask) ? 1 : 0;
+    }
+    UE_LOGI("[HLW] %s t=%llu: pumpkins %d (counted %d) | zombies %d, nearest skin %d hidden %d rise %d mesh %.0f | droppers %d | "
+            "alien zombies %d",
+            host ? "host" : "client", static_cast<unsigned long long>(t / 1000u), count(L"halloweenPumpkin_C"), counted,
+            count(L"npc_zombie_C"), skinAt, hidden, rise, meshZ, count(L"ufoAlienDropper_C"), count(L"npc_zombie_alien_C"));
+    if (host && t >= 134000u) UE_LOGI("[ENTITY] done");
+}
+
 // VOTVCOOP_ENTITY_PROBE=charge: the two battery chargers. HOST 60 s: a battery charger 2 m before it, powered, slot 1 at
 // 20; a car battery charger 1.5 m to its side, its cord in by its own cordPlugged; an ATV battery beside that at 10.
 // Slot 1, 80 s: its take of the battery charger's slot 1 (lookingAt 0, its press); 95 s: both clips of the car charger on
@@ -11474,6 +11582,10 @@ void Tick(coop::net::Session* session) {
     }
     if (ErieMode()) {
         ErieStep(*session, host, t);
+        return;
+    }
+    if (HalloweenMode()) {
+        HalloweenStep(*session, host, t);
         return;
     }
     if (PlankMode()) {
