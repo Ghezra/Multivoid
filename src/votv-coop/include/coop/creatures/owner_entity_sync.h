@@ -50,6 +50,15 @@ void OnSpawnMsg(const coop::net::OwnerEntitySpawnPayload& p, int senderPeerSlot)
 void OnPoseMsg(const coop::net::OwnerEntityPosePayload& p, int senderPeerSlot);
 void OnDestroyMsg(const coop::net::OwnerEntityDestroyPayload& p, int senderPeerSlot);
 
+// OWNER side: announce an actor this peer spawned by a path the BeginDeferred observer never sees -- the black
+// fog's spawnGhost spawns its eyer inside the function, so there is no spawn-transform parameter to read, but the
+// actor is placed by the time the call returns. False when the lane does not carry that actor's class, already
+// owns that actor (the deferred observer's own spawns), or its owned table is full. Game thread.
+bool AnnounceOwnedActor(void* actor);
+
+// Whether this peer already owns that actor: the deferred observer's spawns, and the ones announced above.
+bool IsOwnedActor(void* actor);
+
 // A peer left: destroy every mirror keyed to its slot (DisconnectSlot fanout).
 void OnPeerLeftSlot(int slot);
 

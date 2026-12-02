@@ -2,6 +2,7 @@
 
 #include "coop/world/weather_fog.h"
 
+#include "coop/creatures/owner_entity_sync.h"   // the fog's ghost is an owner-entity: announced here
 #include "coop/net/protocol.h"
 #include "ue_wrap/core/call.h"
 #include "ue_wrap/engine/engine.h"
@@ -12,12 +13,15 @@
 #include "ue_wrap/core/script_gate.h"
 #include "ue_wrap/core/sdk_profile.h"
 #include "ue_wrap/facts/function_row.h"
+#include "ue_wrap/world/world_instances.h"   // the eyers before and after a spawnGhost call
 #include "ue_wrap/world/world_singleton.h"
 
 #include <cmath>
 #include <atomic>
 #include <chrono>
 #include <cstdint>
+#include <algorithm>
+#include <vector>
 
 namespace coop::weather_fog {
 namespace {
@@ -94,9 +98,44 @@ void* LiveBlackFog() { return WS::Find(P::name::BlackFogClass); }
 bool HostHasSuperFog() { return LiveSuperFog() != nullptr; }
 bool HostHasBlackFog() { return LiveBlackFog() != nullptr; }
 
-sg::Verdict OnSpawnGhostPre(const sg::Call&) {
-    return g_isClient.load(std::memory_order_acquire) ? sg::Verdict::Cancel : sg::Verdict::Run;
+// Which eyer_C actors stood in the world before the call: the fog spawns one ghost per call, so the agent the
+// call leaves behind is the one that was not there.
+std::vector<int32_t> g_eyersBefore;
+std::chrono::steady_clock::time_point g_announceAt{};   // when to look for the ghost a call left behind
+
+void SnapshotEyers() {
+    g_eyersBefore.clear();
+    static void* buf[64];
+    const int n = ue_wrap::world_instances::Find(L"eyer_C", buf, 64);
+    for (int i = 0; i < n; ++i)
+        if (buf[i]) g_eyersBefore.push_back(R::InternalIndexOf(buf[i]));
 }
+
+void* FreshEyer() {
+    static void* buf[64];
+    const int n = ue_wrap::world_instances::Find(L"eyer_C", buf, 64);
+    for (int i = 0; i < n; ++i) {
+        if (!buf[i]) continue;
+        const int32_t idx = R::InternalIndexOf(buf[i]);
+        if (std::find(g_eyersBefore.begin(), g_eyersBefore.end(), idx) == g_eyersBefore.end()) return buf[i];
+    }
+    return nullptr;
+}
+
+// The fog rolls a ghost for the peer that owns it: each peer KEEPS its own roll (the owner-entity lane's
+// doctrine, coop/creatures/owner_entity_sync), so a client runs this too. Suppressing it on a client left
+// that peer with nothing at all -- the host's ghost is never announced (docs/events-and-weather.md lists it as
+// a known limit: the probe read host 4, client 0).
+sg::Verdict OnSpawnGhostPre(const sg::Call&) {
+    UE_LOGI("weather_fog: spawnGhost called (client=%d) -- the fog's ghost timer is running",
+            g_isClient.load(std::memory_order_acquire) ? 1 : 0);
+    // The ghost is not in the world yet at the call's end: the spawn is deferred, so the diff is finished by
+    // TickGhostAnnounce a second later.
+    SnapshotEyers();
+    g_announceAt = std::chrono::steady_clock::now() + std::chrono::milliseconds(1000);
+    return sg::Verdict::Run;
+}
+
 
 // Compute the host's active-fog bits from the live cycle. All reads are cheap: the fog slot
 // is a pointer read, super fog goes through the cache, the permanent flag is a bool read.
@@ -124,6 +163,22 @@ bool OnSpawnFogPreSuppress(void* /*self*/, void* /*params*/) {
 }
 
 }  // namespace
+
+// The ghost a spawnGhost call left behind, a second after it: ours, so every other peer renders a mirror, the way a
+// native spawn's own announce does.
+void TickGhostAnnounce() {
+    if (g_announceAt == std::chrono::steady_clock::time_point{}) return;
+    if (std::chrono::steady_clock::now() < g_announceAt) return;
+    g_announceAt = std::chrono::steady_clock::time_point{};
+    void* const ghost = FreshEyer();
+    g_eyersBefore.clear();
+    if (!ghost) {
+        UE_LOGW("weather_fog: no new eyer_C a second after a spawnGhost call");
+        return;
+    }
+    if (coop::owner_entity_sync::AnnounceOwnedActor(ghost))
+        UE_LOGI("weather_fog: the fog's ghost was announced (a spawn the deferred seam cannot see)");
+}
 
 bool Install(bool isHost) {
     // Update the role every call, before the latch early-out: a process can reconnect with a

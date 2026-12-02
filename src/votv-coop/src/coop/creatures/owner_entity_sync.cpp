@@ -471,6 +471,56 @@ void OnPeerLeftSlot(int slot) {
     }
 }
 
+bool IsOwnedActor(void* actor) {
+    if (!actor) return false;
+    for (const Owned& o : g_owned)
+        if (o.actor == actor) return true;
+    return false;
+}
+
+bool AnnounceOwnedActor(void* actor) {
+    if (!GT::IsGameThread() || !actor || !R::IsLive(actor)) return false;
+    if (coop::prop_echo_suppress::InMirrorSpawnScope()) return false;   // our own mirror spawn
+    auto* s = g_session.load(std::memory_order_acquire);
+    if (!s || !s->connected()) return false;
+    const int classId = ClassIdOf(R::ClassOf(actor));
+    if (classId < 0) return false;   // not a class this lane carries
+    if (IsOwnedActor(actor)) return false;   // the deferred observer already announced it
+    if (g_owned.size() >= kMaxOwned) {
+        UE_LOGW("owner_entity: owned cap %zu hit -- NOT announcing this '%ls' actor", kMaxOwned,
+                kOwnerEntityClasses[classId]);
+        return false;
+    }
+    // The actor stands where the spawn put it: a caller announces after its own spawn call has returned.
+    ue_wrap::FVector at{};
+    ue_wrap::FRotator rot{};
+    if (!E::TryGetActorLocation(actor, at) || !E::TryGetActorRotation(actor, rot)) return false;
+    Owned o{};
+    o.seq = g_nextSeq++;
+    if (g_nextSeq == 0) g_nextSeq = 1;
+    o.classId = static_cast<uint8_t>(classId);
+    o.actor = actor;
+    o.idx = R::InternalIndexOf(actor);
+    o.x = at.X;
+    o.y = at.Y;
+    o.z = at.Z;
+    o.yaw = rot.Yaw;
+    o.lastAnnounceMs = NowMs();
+    g_owned.push_back(o);
+
+    coop::net::OwnerEntitySpawnPayload p{};
+    p.seq = o.seq;
+    p.classId = o.classId;
+    p.x = o.x; p.y = o.y; p.z = o.z; p.yaw = o.yaw;
+    const bool sent = s->SendReliable(coop::net::ReliableKind::OwnerEntitySpawn, &p, sizeof(p));
+    if (sent)
+        UE_LOGI("owner_entity: OWN '%ls' announced seq=%u at (%.0f,%.0f,%.0f) -- a spawn the deferred seam cannot see",
+                kOwnerEntityClasses[classId], o.seq, o.x, o.y, o.z);
+    else
+        UE_LOGW("owner_entity: announce send FAILED for seq=%u (keepalive re-announces)", o.seq);
+    return sent;
+}
+
 void OnDisconnect() {
     // Mirrors are OUR spawned actors -- they must not linger into SP. The
     // fanout runs on the game thread (net_pump teardown).
