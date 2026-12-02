@@ -366,3 +366,8 @@ A custom plank (`customPlank_C`) is an Aprop_C whose construction never mints a 
 included. It now takes a synthetic Key at its birth (`coop/props/prop_synth_key`), on the host and for a client's own cut,
 so a plank crosses keyed with its scale, and a saw's cut ends the plank and leaves its halves on every peer. `[V]`
 (`plank`, three peers): slot 1's cut of the host's plank left two half-length planks on the host and both clients.
+A drawable paper's drawing (`prop_paper_drawable_C`, its 210x128 render target) lived on the drawer's machine alone. It
+crosses when its drawer's screen closes (`coop/props/paper_draw_sync`, `PaperImage`): the picture as PNG, a client's to
+the host, which takes it from a drawer within 8 m and sends it on, and each peer draws it over its copy; a joiner gets every
+paper drawn this session. `[V]` (`paper`, three peers): slot 1's red paper hashed the same on the host and reached the
+second client.
