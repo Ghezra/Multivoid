@@ -208,6 +208,10 @@ constexpr const wchar_t* kPuffballOutputs[] = {L"puffballExplosion_C", nullptr};
 constexpr const wchar_t* kPuffBurstOutputs[] = {L"mushroomSpore_C", nullptr};
 // A wire gun fires one of three shots, by its `type`, from the host's circuit (a client's wirePass is refused).
 constexpr const wchar_t* kRozgunOutputs[] = {L"arirGun_shoot_C", L"tentacleBallShot_C", L"kavotiaShot_C", nullptr};
+// An eaten bunny egg's spawner mints the angry bunny, and the bunny its lasers (the egg's eat is the host's,
+// coop/props/prop_act_request).
+constexpr const wchar_t* kBunnySpawnerOutputs[] = {L"superHolyShitAngryBunny_C", nullptr};
+constexpr const wchar_t* kAngryBunnyOutputs[] = {L"doohickeyLazer_red_C", nullptr};
 // A rolling snowball's action 4 mints its snowman (a client's is asked of the host, coop/props/prop_act_request).
 constexpr const wchar_t* kSnowballOutputs[] = {L"snowman_C", nullptr};
 constexpr ExSpawnSource kExSpawnSources[] = {
@@ -221,6 +225,8 @@ constexpr ExSpawnSource kExSpawnSources[] = {
     {L"puffballExplosion_C",     kPuffBurstOutputs},  // the burst's spores
     {L"prop_wireComponent_rozgun_C", kRozgunOutputs}, // a wire gun's shots
     {L"prop_snowballRoll_C",     kSnowballOutputs}, // a rolling snowball's snowman
+    {L"bunnySpawner_C",          kBunnySpawnerOutputs}, // an eaten bunny egg's angry bunny
+    {L"superHolyShitAngryBunny_C", kAngryBunnyOutputs}, // the angry bunny's lasers
     {L"trigger_wispSwarm_C",     nullptr},          // the wisps event swarm
     {L"piramidSpawner_C",        nullptr},          // the piramid event chain
     {L"ticker_wispSpawner_C",    nullptr},          // the ambient sky wisps

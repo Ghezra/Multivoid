@@ -205,6 +205,8 @@ inline constexpr const wchar_t* kWorldActorAllowlist[] = {
     L"kavotiaShot_C",              //   never reaches (coop/props/arir_gun_sync fires every peer's copy)
     L"eriePlushLive_C",            // the Erie alive, minted by an Erie hold or the Erie plush's burst (each refused on a client)
     L"erieDrag_C",                 // the Erie dragged, minted by an Erie hold
+    L"superHolyShitAngryBunny_C",  // the angry bunny an eaten bunny egg's spawner mints (bunnySpawner_C, the host's eat)
+    L"doohickeyLazer_red_C",       // and its lasers
     L"ceilingstars_C",             // ceiling stars, stuck by the host for a client's star spawner (coop/props/gun_sync)
     L"doohickeyLazer_C",           // a doohickey gun's laser, fired by the host for a client's shot (coop/props/gun_sync)
     L"snowman_C",                  // a snowman, minted by a rolling snowball's action 4 (asked of the host, coop/props/prop_act_request)

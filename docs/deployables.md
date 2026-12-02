@@ -358,3 +358,7 @@ A held evil Erie hold's hits are its holder's (each throws a small fireball at t
 `erieDrag_C`. A client holder's drag is removed and asked of the host as a shot is, and a host holder's is caught as the
 Erie hold's own births are (`kExSpawnSources`); the host's drag is a world actor every peer mirrors. `[V]` (`evilerie`,
 three peers): slot 1's 100th hit left the host's drag, mirrored on slot 1 until the host's ended.
+A bunny egg's last bite (`eaten`) starts the easter bunny's anger (a `bunnySpawner_C`, if none runs). A client's is refused
+on its machine and asked of the host (op 38), whose spawner mints the angry bunny and the bunny its lasers, world actors
+every peer mirrors (both in `kExSpawnSources`); the bunny hunts the host's player. `[V]` (`bunny`, three peers): slot 1's
+four bites started the host's spawner, and the bunny and its lasers stood on both clients.
