@@ -351,3 +351,6 @@ A disc box's sticks (`discs`, a list of their kinds, at most 20) are the host's.
 its copy, the taken stick crossing as its birth, and the list's change is asked of the host (ops 36, 37), whose sweep
 names the whole list (kind 39). `[V]` (`discs`, three peers): slot 1's put and take changed the host's list, and the
 second client took it.
+A star spawner sticks ceiling stars (`ceilingstars_C`, a save actor, not a prop) where its holder looks. A client's own
+stars are removed when its use returns and asked of the host (`GunShotAsk`), which sticks them there as a world actor
+every peer mirrors. `[V]` (`stars`, three peers): slot 1's stars stood on the host and both clients.

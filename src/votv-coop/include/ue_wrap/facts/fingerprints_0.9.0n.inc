@@ -132,6 +132,7 @@ inline constexpr RefFn kRefFns[] = {
     {L"prop_camera_bad_c", L"addangle", L"prop_camera_bad_c.addangle", 0x85d1c1a6cf6471f4ull, 0x10e00f5647b3a732ull},
     {L"prop_camera_bad_c", L"setangle", L"prop_camera_bad_c.setangle", 0x85d1c1a6cf6471f4ull, 0x43e6216c0447a4fbull},
     {L"prop_carrot_c", L"slice", L"prop_carrot_c.slice", 0x43a6e052893ced77ull, 0x154a02fe21451da1ull},
+    {L"prop_ceilingstarsspawn_c", L"playerhanduse_lmb", L"prop_ceilingstarsspawn_c.playerhanduse_lmb", 0x5de5f12d89a97b5eull, 0xad2ab02e9416b9f4ull},
     {L"prop_coalvein_c", L"damagebyplayer", L"prop_coalvein_c.damagebyplayer", 0x2a978be437712e83ull, 0xa1d857a46fdc4d90ull},
     {L"prop_compostbucket_c", L"freezed", L"prop_compostbucket_c.freezed", 0x6a2d5d90ab51fa2dull, 0xf9c0864deb75a1e7ull},
     {L"prop_compostbucket_c", L"playerusedon", L"prop_compostbucket_c.playerusedon", 0x2c4f0c15ebdccee4ull, 0x76ddd13a5b0432adull},
