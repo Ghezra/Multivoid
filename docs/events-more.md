@@ -85,7 +85,7 @@ EventCue 141 at the trigger, and every client runs its own trigger once, unless 
 | `EventCue` 134 | the host to all | the fridge's quiet knock, its volume and pitch |
 | `PropActRequest` (convert) | a client to the host | the bomb box's open |
 | `SoundAt` | the host to all | an Ariral's sound, by its index in the sound table |
-| `DoorDentState` (344) | the host to all | a hit door's two leaves, by the door lane's key |
+| `DoorDentState` (356) | the host to all | a hit door's two leaves, by the door lane's key |
 | `EventCue` 135, 136 | the host to all | the float's show begins at the trigger; it ends |
 | `EventCue` 141 | the host to all; the host to one joiner | the skeleton chair's trigger ran, at its place |
 

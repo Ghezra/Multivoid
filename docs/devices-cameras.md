@@ -70,14 +70,14 @@ the kerfur convert drill, three peers: before, slot 1's turned-on Omega's camera
 
 | Kind | Direction | Carries |
 |---|---|---|
-| `CameraWatchAsk` (342) | a client to the host | the camera its player watches, or none |
-| `CameraWatchState` (343) | the host to all | a camera watched or no longer watched |
-| `CameraAimAsk` (345) | a client to the host | a camera it turned and its `rot_x`, `rot_y` and `zoom` |
-| `CameraAimState` (346) | the host to all but the turner, or a joiner | a camera's targets |
-| `CameraNameAsk` (347) | a client to the host | a camera it renamed and its name |
-| `CameraNameState` (348) | the host to all but the renamer, or a joiner | a camera's name |
-| `TvCameraAsk` (349) | a client to the host | a TV and the camera it shows, or none |
-| `TvCameraState` (350) | the host to all but the setter, or a joiner | a TV and the camera it shows, or none |
+| `CameraWatchAsk` (354) | a client to the host | the camera its player watches, or none |
+| `CameraWatchState` (355) | the host to all | a camera watched or no longer watched |
+| `CameraAimAsk` (357) | a client to the host | a camera it turned and its `rot_x`, `rot_y` and `zoom` |
+| `CameraAimState` (358) | the host to all but the turner, or a joiner | a camera's targets |
+| `CameraNameAsk` (359) | a client to the host | a camera it renamed and its name |
+| `CameraNameState` (360) | the host to all but the renamer, or a joiner | a camera's name |
+| `TvCameraAsk` (361) | a client to the host | a TV and the camera it shows, or none |
+| `TvCameraState` (362) | the host to all but the setter, or a joiner | a TV and the camera it shows, or none |
 
 ## Late join
 

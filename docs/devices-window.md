@@ -57,8 +57,8 @@ Never `setDraw`, `endDraw`, `setCode` or `dirty` from outside: the session belon
 | Kind | Direction | Carries |
 |---|---|---|
 | `WindowStroke` | any peer to the host, the host to all | a dab: its corner, its edge, the brush's opacity and colour |
-| `WindowSplotch` (355) | the host to all | a splotch: its top-left pixel, its edge and its rotation |
-| `WindowTile` (356) | the host to all (chunked) | one 128 px tile of the picture: `[u16 x][u16 y][u16 w][u16 h][JPEG]` |
+| `WindowSplotch` (367) | the host to all | a splotch: its top-left pixel, its edge and its rotation |
+| `WindowTile` (368) | the host to all (chunked) | one 128 px tile of the picture: `[u16 x][u16 y][u16 w][u16 h][JPEG]` |
 | `WindowImage` | the host to all, or to a joiner (chunked) | the window's whole picture, in parts of 50 KB |
 
 ## Late join
@@ -146,7 +146,7 @@ board by the host's picture.
 
 | Kind | Direction | Payload | Meaning |
 |---|---|---|---|
-| `BoardImage` (354) | client → host, host → all | `BlobChunkPayload` | a board's picture: `[u64 board key][u32 revision][u32 length][base64 text]`; a client's names the revision it was drawn on, the host's the revision it is |
+| `BoardImage` (366) | client → host, host → all | `BlobChunkPayload` | a board's picture: `[u64 board key][u32 revision][u32 length][base64 text]`; a client's names the revision it was drawn on, the host's the revision it is |
 
 The key is FNV-1a 64 over the board prop's sync key, which a mirror shares with the prop it copies; a board whose prop has
 no key yet is not listed until it has one (an object path differs between peers). A part is exact length; the lane

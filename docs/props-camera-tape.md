@@ -91,7 +91,7 @@ pick on the host's flag was asked of the host, which painted it and named it to 
 | `TapeState` | the host to the asker | mended, at full or refused, and the tape's uses |
 | `PictureAsk` | a client to the host | a frame, poster or rug and the picked file name |
 | `PictureState` | the host to all, a joiner or a refused asker | a piece and its file name |
-| `PhotoFlashAsk` (351) | a client to the host | a photo's camera place and flash |
+| `PhotoFlashAsk` (363) | a client to the host | a photo's camera place and flash |
 | `EventCue` 139, 140 | the host to all but the taker | a photo's shutter, and its flash |
 
 ## Late join
