@@ -93,41 +93,9 @@ the host, slot 1's hose from it laid on the host tied to it, a slot joining late
 the faucet away on every peer and left the same two-point hose, untied, on all three; the rig's host had the hose's
 class loaded already, so the load is not run).
 
-A nail and a custom wall (`coop/world/build_sync`) are save actors the game rebuilds from their own records
-(`ue_wrap/actors/build_piece`). A nail gun's projectile, or a nail pressed by hand, leaves a `nail_C` (or one of its five
-kinds) that ties the actor it went into to the one behind it, or to the world, with a physics constraint; its record
-carries both ends' keys and the pins. A wall builder places a `customWall_unfinished_C`; bricks of its material finish it
-into a `customWall_C`, or a `customWall_wetConcrete_C` that dries into one. The host sends each piece's record when it is
-new or changed and its key once when it goes. A client makes the host's piece on its copy, or applies the record to its
-piece of that key, a nail tied to that peer's actors of the record's keys. A client's copy runs nothing of its own: a nail
-drops no item when it goes and no force breaks its tie (so a pin, `nail_pin_C`, which destroys itself as it snaps, goes
-on a client only as the host's), an unfinished wall counts no bricks, wet concrete does not dry, and a wall's health and
-maximum are scaled by 10,000, so the cracks read the host's ratio and no hit there breaks it. The one tie a client's
-force breaks is a host nail in the board its player holds: that tie is breakable there as the game has it, and a pull
-that snaps it goes to the host as a snap (`BuildIntent` op 4, from bg286). The host's copy of a held board follows the
-holder kinematically and never strains its own tie, so the host takes the client's word: when that client's hold drives
-one of the nail's ends on the host and the nail is within 8 m, the host snaps its nail as force does (a pin goes and
-drops its item), and its state answers either way, so a refused snap is tied again. A piece a client's player
-makes keeps its key and goes to the host, which checks the class, the world and the reach (30 m) and makes its own under
-that key; one the host does not answer in 10 s was refused and goes. A nail or unfinished wall that player takes away
-goes to the host as a removal within 8 m, and the host destroys its own, dropping what the game drops; a piece lost on a
-client otherwise is made again from its record. A wall's health on a client's copy moves only by what that peer does to
-it -- its player's hit or repair, or a prop it threw -- so the client watches it every frame and sends the difference from
-the host's last value to the host (within 30 m), showing it on its copy until the host answers. The host applies it as it
-arrives, a loss through its wall's own `Damage`, which breaks and drops there, a gain as `fix` adds it, up to the maximum,
-and sends the wall's state at once; a refused change is answered with the state as it was. A host nail whose tie is
-broken outright on a client's copy is tied again from the host's record once 1.5 s have passed without the host's own snap
-`[V]` (`harness/autotest/autotest_build.cpp`, each run with a rejoin: nails fired by each peer through two boards, the
-held tie and a tie broken outright on the client's copy, a host pin whose board the client shoves and then grabs and
-drags until the pin snaps on both, each peer's removal
-with its one dropped nail item on both, an unfinished wall, its finish, a wet wall drying, a client's hit and repair shown
-on its copy within 110 ms and on the host's wall, a log thrown by each peer counted once, the host's break, a client's
-wall builder). Bricks fill an unfinished wall on the host alone: a brick prop whose name is the wall's material that
-touches the host's wall counts there and goes, and the wall's record carries the count to every copy. A client's brick
-counts when the host's copy of it, following the client's hold, touches the host's wall `[V]` (`coop/dev/wall_fill_probe`,
-`VOTVCOOP_WALL_FILL_PROBE=1`: two bricks the host dropped and one a client grabbed through the use key's chain and
-carried in each counted on the host, the client's copy reading the same count a second later and the brick gone on both;
-with the requirement at 3, the client's brick finished the wall on both).
+Walls, nails and posters are upstream's building lane (`coop/building`): the host builds them, every client holds the
+host's, and a client's own building acts are cancelled with a hint until the host performs them for it. The fork's own
+nail and wall lane gave way to it at the bg420 merge.
 
 The wall builder's aiming preview -- `pivot_a` where its holder aims, and while the left button is held the `cube` that
 is the wall to be placed and `pivot_b`, its far corner -- is moved by the tool's own tick on the holder's machine alone.
@@ -138,23 +106,11 @@ builder and sends it on. Each peer shows it on its mirror of that hand every fra
 Content rule set on in the process: the host's mirror of a client's tool showed its aim point, the cube at the
 client's location and scale from the press, followed its stretch as the client turned, and hid at the cancel).
 
-A poster on a wall rides the same lane. A poster item's put spawns a `poster_C` (the treehouse's and the custom poster's
-classes too), a save actor whose record carries its picture (`type`, and `filename` for a custom one); the poster's own
-action 7 takes it down into the taker's hand and destroys it, and the item is a prop the prop lanes carry. Each ran on the
-one machine, so a poster put up or taken down on one peer stayed as it was on the others. The host now sends each
-poster as a piece, a client's put-up goes to it as a new piece and a client's take-down as a removal within 8 m, and a
-record applied to a poster already up repaints it through the poster's own `setPoster` (`coop/world/build_sync`) `[V]`
-(`coop/dev/poster_probe`: before, the host's new poster never reached the client and a poster the client took down stayed
-on the host's wall; after, the host's new poster was made on the client with its picture, the client's take-down took the
-host's down, and the client's new poster was made on the host with its picture, both peers ending with the same six
-posters). A custom poster's image is a file in each player's own posters folder, so another peer shows its own image by
-that name, or none.
-
-Rugs laid on the floor and stickers ride the same lane. A held rug's put leaves a `rug_C` (`rug_c_C` for a custom
+Rugs laid on the floor and stickers ride the fork's piece lane (`coop/world/build_sync`, `ue_wrap/actors/build_piece`), the save actors upstream's building family does not cover. A held rug's put leaves a `rug_C` (`rug_c_C` for a custom
 one), whose record carries its type, skin and custom picture file and whose action 7 takes it back into the hand; a
 sticker sheet's press leaves a `sticker_C` on what it hit, whose record carries its picture's name and the key of the
 actor it is stuck to, and whose action 7 peels it off. Neither crossed before: a rug or sticker laid by one player was on
-that player's machine alone. Now each is a piece as a poster is, a record applied to a rug repaints it through its own
+that player's machine alone. Now each is a piece: the host sends its record when it is new or changed, a client's goes to the host, a record applied to a rug repaints it through its own
 `setSkin`, and a sticker is attached to the actor its key names here `[V]` (`coop/dev/entity_probe`, `rugs`, three
 peers: the host's laid rug and sticker were made on slot 1, slot 1's were made on the host, and a slot joining later
 found all four, every sticker's picture the same everywhere; a sticker stuck to a moving prop is not run).
@@ -231,10 +187,6 @@ only through the save.
 |---|---|
 | A hook whose save key the wire cannot carry (over 31 characters), or that has none, is not taken on a client: the press is refused there. The lane's hooks carry 23; the game's own keys and the level's hook were not measured | `[?]` `coop/items/hook_retrieve` |
 | The timed explosives and the fishing rod are not synced | `[V]` no lane carries them |
-| A client's hit or repair shows on its own copy at once; the host and the other clients see it one network trip later, and a host's own change reaches the clients on the next poll, within half a second | `[RD]` `coop/world/build_sync` |
-| A client's pull snaps a host nail by its own physics, and the host takes its word within the hold and reach checks; a snap the host refuses was not run, and the drill grabs through the player's physics handle as the game's grab does rather than by a press | `[?]` `harness/autotest/autotest_build.cpp` step R |
-| A real wall builder's or nail gun's press by a player was not run: the drill places walls and fires projectiles as the tools' own scripts do, and the preview probe presses the tool's LMB and RMB through their own handlers | `[?]` `harness/autotest/autotest_build.cpp`, `coop/dev/wall_preview_probe` |
-| The host captures every piece's record twice a second; the cost with hundreds of nails is not measured | `[?]` `coop/world/build_sync` |
 | A garden hose reaches the others only once it is finished: while one player lays it, the others see the faucet without it. A sprinkler a hose ties is made static by the coil on the laying peer only | `[V]` `coop/world/ground_hose_sync` sends no laying hose; `prop_sprinkler_C`'s `connectHose` calls `setPropProps`, which the lane does not replay |
 | A faucet's take-up leaves its kit, and a short hose's coil, on its taker's machine alone: the mod keeps them there as that client's own props, so the others do not see them on the ground | `[V]` (`coop/dev/entity_probe`, `hosefaucet`: slot 1's take-up logged the kit adopted locally, and the host had none) |
 | The drill lays hoses by their records and runs the cut by the hose's own `detachSprinkler`; a hose walked out with a coil, and a cut by grabbing the sprinkler, are not driven on the rig | `[?]` `harness/autotest/autotest_ground_hose.cpp` |
@@ -250,7 +202,8 @@ only through the save.
 | the props a tie claims for the driven-prop channel | `coop/items/hook_prop_claim` |
 | an anchored hook taken back with the use key | `coop/items/hook_retrieve` |
 | the garden hose lane | `coop/world/ground_hose_sync`; the hose, its faucet and sprinkler `ue_wrap/actors/ground_hose` |
-| nails, custom walls, posters, rugs, stickers, Christmas lights, faucets and candles | `coop/world/build_sync`; the pieces `ue_wrap/actors/build_piece`; `coop/dev/poster_probe`, `coop/dev/wall_fill_probe` |
+| rugs, stickers, Christmas lights, faucets, buried loot and candles | `coop/world/build_sync`; the pieces `ue_wrap/actors/build_piece` |
+| walls, nails and posters (upstream's) | `coop/building/`; `coop/dev/poster_probe`, `coop/dev/wall_fill_probe` |
 | the wall builder's aiming preview | `coop/items/wall_preview_sync`; `coop/dev/wall_preview_probe` |
 
 ## What a client's verb on a shared prop makes

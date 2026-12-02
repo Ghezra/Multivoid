@@ -672,7 +672,6 @@ set(VOTVCOOP_SOURCES
     src/harness/autotest/autotest_join_drop.cpp
     src/harness/autotest/autotest_prop_fire.cpp
     src/harness/autotest/autotest_ground_hose.cpp
-    src/harness/autotest/autotest_build.cpp
     src/harness/autotest/autotest_browser_filter.cpp
     src/harness/autotest/autotest_disc_race.cpp
     src/harness/autotest/autotest_mushroom.cpp

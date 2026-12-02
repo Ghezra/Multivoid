@@ -7,11 +7,9 @@
 #include "coop/net/blob_chunks.h"
 #include "coop/net/protocol.h"
 #include "coop/net/session.h"
-#include "coop/player/local_streams.h"
 #include "coop/player/players_registry.h"
 #include "coop/player/remote_player.h"
 #include "coop/props/prop_key_index.h"
-#include "coop/props/remote_prop.h"
 #include "coop/session/join_progress.h"
 #include "coop/session/net_pump.h"
 #include "coop/session/poll_timer.h"
@@ -48,20 +46,14 @@ using SaveRecord = ue_wrap::save_record::SaveRecord;
 
 constexpr uint8_t kOpState = 1;   // BuildState: the record. BuildIntent: a piece this client made, its record
 constexpr uint8_t kOpGone = 2;    // the piece went (state) or this client took it away (intent)
-constexpr uint8_t kOpChange = 3;  // intent only: this client's player hit (below zero) or repaired a wall by this much
-constexpr uint8_t kOpSnap = 4;    // intent only: this client's player's pull broke the nail's tie on its copy
 
 constexpr size_t kMaxElements = 4096;      // every value of a record, all told
-constexpr float kMakeReachCm = 3000.f;     // a client's new piece from its sender: a nail flies
+constexpr float kMakeReachCm = 3000.f;     // a client's new piece from its sender
 constexpr float kTakeReachCm = 800.f;      // a removal's sender from the piece
-constexpr float kChangeReachCm = 3000.f;   // a hit's or repair's sender from the wall
-constexpr float kMaxChange = 100000.f;     // one hit or repair, at most
 constexpr size_t kMaxClientPieces = 512;   // pieces the host makes for clients, all told
-constexpr float kWallHealthScale = 10000.f;
-constexpr auto kStateLife = std::chrono::seconds(10);   // a nail state whose ends are not here yet waits this long
+constexpr auto kStateLife = std::chrono::seconds(10);   // a sticker state whose surface is not here yet waits this long
 constexpr auto kEchoLife = std::chrono::seconds(10);    // a piece of this player's the host has not answered was refused
 constexpr auto kSaveLife = std::chrono::seconds(20);    // a piece of the save the host never names is not the host's
-constexpr auto kSnapWait = std::chrono::milliseconds(1500);   // a snap the host's state has not named by then is tied again
 constexpr auto kSweepEvery = std::chrono::seconds(1);
 constexpr auto kAssemblyTtl = std::chrono::seconds(20);
 
@@ -85,7 +77,6 @@ struct Intent {
     uint8_t op = 0;
     std::wstring key;
     SaveRecord rec;
-    float change = 0.f;
 };
 std::vector<Intent> g_intents;
 size_t g_clientMade = 0;
@@ -97,15 +88,10 @@ struct Known {
     uint64_t print = 0;        // the print of the record last applied here, or of this player's own piece
     bool confirmed = false;    // the host's state has named it
     Clock::time_point since{};
-    float health = 0.f;        // a wall's health as last applied here, scaled
-    bool hasHealth = false;
-    Clock::time_point snapped{};   // when this copy's nail was first seen broken, the host's not
-    bool snapSent = false;         // this player's pull broke it here, and the host was told
-    // This copy's remakes of a lost piece and re-ties of a snapped nail, and the earliest the next may run (Backoff):
-    // a piece the game takes away again, or a tie it breaks again, was made every poll for good. A piece that has
-    // held for kHeld starts over.
-    uint8_t remakes = 0, reties = 0;
-    Clock::time_point remakeAfter{}, retieAfter{};
+    // This copy's remakes of a lost piece, and the earliest the next may run (Backoff): a piece the game takes away
+    // again was made every poll for good. A piece that has held for kHeld starts over.
+    uint8_t remakes = 0;
+    Clock::time_point remakeAfter{};
 };
 std::unordered_map<std::wstring, Known> g_known;
 constexpr uint8_t kFreeTries = 3;
@@ -122,7 +108,6 @@ struct Pending {
     Clock::time_point at{};
 };
 std::unordered_map<std::wstring, Pending> g_inbox;
-std::unordered_set<std::wstring> g_freed;   // host nails whose ties this copy let go: an end is in this player's hands
 std::unordered_map<std::wstring, Clock::time_point> g_saveKeys;   // pieces the save made here, till the host names them
 // Pieces this player took away, till the host's answer: a state of one the host sent before it took it (a joiner's replay
 // goes to every client) would make it again here.
@@ -130,8 +115,7 @@ constexpr auto kTakenLife = std::chrono::seconds(5);
 std::unordered_map<std::wstring, Clock::time_point> g_takenHere;
 bool g_seeded = false;
 
-uint32_t g_sent = 0, g_applied = 0, g_made = 0, g_refused = 0, g_taken = 0, g_changes = 0, g_reties = 0, g_snaps = 0;
-std::atomic<unsigned> g_changesSent{0};
+uint32_t g_sent = 0, g_applied = 0, g_made = 0, g_refused = 0, g_taken = 0;
 
 coop::net::Session* Live() {
     coop::net::Session* s = g_session.load(std::memory_order_acquire);
@@ -155,7 +139,7 @@ size_t Count(const G& groups) {
 }
 
 // A piece's record as the wire may carry it: a class this lane carries, its transform in the world, its values few and
-// finite, and a nail's two keys.
+// finite.
 bool RecordSane(const SaveRecord& r) {
     const B::Kind kind = B::KindOfClass(r.className);
     if (kind == B::Kind::None) return false;
@@ -171,11 +155,10 @@ bool RecordSane(const SaveRecord& r) {
     for (const auto& g : r.vectors)
         for (const auto& v : g)
             if (!InWorld(v[0]) || !InWorld(v[1]) || !InWorld(v[2])) return false;
-    std::wstring a, b;
-    return kind != B::Kind::Nail || B::NailKeys(r, a, b);
+    return true;
 }
 
-// What a piece is, for "has it changed": its whole record but its transform, which a nail on a moving prop changes
+// What a piece is, for "has it changed": its whole record but its transform, which a sticker on a moving prop changes
 // every frame and the prop's own lane carries.
 uint64_t Print(const SaveRecord& r) {
     SaveRecord c = r;
@@ -193,27 +176,20 @@ uint64_t Print(const SaveRecord& r) {
     return coop::blob_chunks::Fnv64(b);
 }
 
-std::vector<uint8_t> Blob(uint8_t op, const std::wstring& key, const SaveRecord* rec, float change = 0.f) {
+std::vector<uint8_t> Blob(uint8_t op, const std::wstring& key, const SaveRecord* rec) {
     std::vector<uint8_t> b;
     W::AppU8(b, op);
     W::AppWStr(b, key);
     if (rec) W::SerSave(b, *rec);
-    if (op == kOpChange) W::AppF32(b, change);
     return b;
 }
 
-bool Parse(const std::vector<uint8_t>& b, uint8_t& op, std::wstring& key, SaveRecord& rec, float& change) {
+bool Parse(const std::vector<uint8_t>& b, uint8_t& op, std::wstring& key, SaveRecord& rec) {
     size_t o = 0;
     if (!W::RdU8(b, o, op) || !W::RdWStr(b, o, key) || !ValidKey(key)) return false;
-    if (op == kOpGone || op == kOpSnap) return o == b.size();
-    if (op == kOpChange)
-        return W::RdF32(b, o, change) && o == b.size() && std::isfinite(change) && change != 0.f &&
-               std::fabs(change) <= kMaxChange;
+    if (op == kOpGone) return o == b.size();
     return op == kOpState && W::DeSave(b, o, rec) && o == b.size() && rec.key == key && RecordSane(rec);
 }
-
-// Whether a nail's record has it broken (bools[0] = broken, static, nailed).
-bool RecordBroken(const SaveRecord& r) { return !r.bools.empty() && !r.bools[0].empty() && r.bools[0][0]; }
 
 std::unordered_map<std::wstring, void*> PiecesByKey() {
     std::vector<void*> pieces;
@@ -241,8 +217,8 @@ void* ResolveKey(const std::wstring& key) {
     return a && R::IsLive(a) ? a : nullptr;
 }
 
-// A nail's two ends in this world. False when an end its record names is not here (yet).
-bool NailEnds(const SaveRecord& r, void*& a, void*& b) {
+// A sticker's surface in this world. False when the surface its record names is not here (yet).
+bool StickerEnds(const SaveRecord& r, void*& a, void*& b) {
     std::wstring ka, kb;
     a = b = nullptr;
     if (!B::NailKeys(r, ka, kb)) return true;
@@ -254,7 +230,7 @@ bool NailEnds(const SaveRecord& r, void*& a, void*& b) {
 bool ApplyHere(void* piece, const SaveRecord& r, ue_wrap::save_record::ClassLoad load) {
     void* a = nullptr;
     void* b = nullptr;
-    NailEnds(r, a, b);
+    StickerEnds(r, a, b);
     return B::Apply(piece, r, a, b, load);
 }
 
@@ -273,11 +249,6 @@ bool Within(void* body, float x, float y, float z, float reach) {
 
 const char* KindName(B::Kind k) {
     switch (k) {
-    case B::Kind::Nail: return "nail";
-    case B::Kind::Unfinished: return "unfinished wall";
-    case B::Kind::Wall: return "wall";
-    case B::Kind::WetWall: return "wet wall";
-    case B::Kind::Poster: return "poster";
     case B::Kind::Rug: return "rug";
     case B::Kind::Sticker: return "sticker";
     case B::Kind::Lights: return "string of lights";
@@ -351,54 +322,6 @@ bool SendPiece(coop::net::Session& s, void* p, std::wstring& key) {
     return true;
 }
 
-// A client's hit or repair on its copy of a wall, as it comes: the host's wall takes it, a hit through its own Damage,
-// and its state goes out at once. A refused one sends the state anyway, which takes back what the client showed.
-void HostChange(coop::net::Session& s, const Intent& in) {
-    void* wall = PieceByKey(in.key);
-    float h = 0.f;
-    ue_wrap::FVector at{};
-    if (!s.IsSlotWorldReady(in.slot) || !B::WallHealth(wall, h) || !E::TryGetActorLocation(wall, at)) return;
-    if (!Within(Body(in.slot), at.X, at.Y, at.Z, kChangeReachCm)) {
-        ++g_refused;
-        UE_LOGW("build_sync: slot %d's change to '%ls' out of reach -- refused", in.slot, in.key.c_str());
-    } else {
-        ++g_changes;
-        UE_LOGI("build_sync: slot %d %s wall '%ls' by %.2f (health %.2f)", in.slot, in.change < 0.f ? "hit" : "repaired",
-                in.key.c_str(), std::fabs(in.change), h);
-        if (in.change < 0.f) B::HitWall(wall, -in.change);
-        else B::RepairWall(wall, in.change);
-    }
-    if (!R::IsLive(wall)) return;   // broken: the poll sends its going
-    g_rows[in.key].pending = true;
-    std::wstring key;
-    SendPiece(s, wall, key);
-}
-
-// A client's pull broke its copy of a nail in the board its player holds. The host judges it: its nail snaps, as force
-// snaps one, when that player's hold drives one of the nail's ends here and the nail is in its reach; the nail's state
-// goes out at once either way, so a refused snap is tied again there.
-void HostSnap(coop::net::Session& s, const Intent& in) {
-    void* nail = PieceByKey(in.key);
-    ue_wrap::FVector at{};
-    if (!s.IsSlotWorldReady(in.slot) || B::KindOf(nail) != B::Kind::Nail || !E::TryGetActorLocation(nail, at)) return;
-    void* a = B::NailEndA(nail);
-    void* b = B::NailEndB(nail);
-    const bool drives = (a && coop::remote_prop::DrivingSlotOf(a) == in.slot) ||
-                        (b && coop::remote_prop::DrivingSlotOf(b) == in.slot);
-    if (!drives || !Within(Body(in.slot), at.X, at.Y, at.Z, kTakeReachCm)) {
-        ++g_refused;
-        UE_LOGW("build_sync: slot %d's snap of '%ls' -- %s, refused", in.slot, in.key.c_str(),
-                drives ? "out of reach" : "its hold drives neither end");
-    } else if (B::SnapNail(nail)) {
-        ++g_snaps;
-        UE_LOGI("build_sync: slot %d's pull snapped nail '%ls'", in.slot, in.key.c_str());
-    }
-    if (!R::IsLive(nail)) return;   // a pin went as it snapped: the poll sends its going
-    g_rows[in.key].pending = true;
-    std::wstring key;
-    SendPiece(s, nail, key);
-}
-
 void HostPoll(coop::net::Session& s) {
     std::vector<Intent> intents;
     intents.swap(g_intents);
@@ -448,9 +371,8 @@ void HostPoll(coop::net::Session& s) {
 
 // ---- CLIENT --------------------------------------------------------------------------------------------------------
 
-bool SendIntent(coop::net::Session& s, uint8_t op, const std::wstring& key, const SaveRecord* rec,
-                float change = 0.f) {
-    const std::vector<uint8_t> blob = Blob(op, key, rec, change);
+bool SendIntent(coop::net::Session& s, uint8_t op, const std::wstring& key, const SaveRecord* rec) {
+    const std::vector<uint8_t> blob = Blob(op, key, rec);
     return coop::blob_chunks::SendBlob(&s, coop::net::ReliableKind::BuildIntent, ++g_blobSeq, blob);
 }
 
@@ -461,7 +383,7 @@ bool Make(const std::wstring& key, const SaveRecord& rec, void* piece, bool last
     if (piece && k.confirmed && k.print == print) return true;
     void* a = nullptr;
     void* b = nullptr;
-    if (!NailEnds(rec, a, b) && !lastTry) return false;
+    if (!StickerEnds(rec, a, b) && !lastTry) return false;
     const bool made = !piece;
     if (made) {
         piece = B::Spawn(rec);
@@ -478,11 +400,7 @@ bool Make(const std::wstring& key, const SaveRecord& rec, void* piece, bool last
         B::DestroyQuiet(piece);
         return false;
     }
-    B::ScaleWallHealth(piece, kWallHealthScale);
-    B::Park(piece, !g_freed.count(key));
-    k.hasHealth = B::WallHealth(piece, k.health);
-    k.snapped = {};
-    k.snapSent = false;
+    B::Park(piece);
     k.ref.Set(piece);
     k.rec = rec;
     k.print = print;
@@ -498,18 +416,12 @@ bool Make(const std::wstring& key, const SaveRecord& rec, void* piece, bool last
 // True when it is dealt with.
 bool Lost(coop::net::Session& s, const std::wstring& key, Known& k, Clock::time_point now) {
     const B::Kind kind = B::KindOfClass(k.rec.className);
-    g_freed.erase(key);
-    if (k.snapSent) return true;   // a pin this player's pull snapped: the host's answer makes it again or names it gone
     void* body = coop::players::Registry::Get().Local();
     const bool near = Within(body, k.rec.xform[4], k.rec.xform[5], k.rec.xform[6], kTakeReachCm);
-    void* a = nullptr;
-    void* b = nullptr;
-    // A nail whose ends are gone went with them; an end the host still has comes back, and the nail with it. A poster
-    // goes into the hand of the player who takes it down (its action 7), as a rug or a string of lights does; a sticker's
-    // action 7 peels it off; a faucet's takes it up as its kit; a candle's use takes it back into the hand.
-    const bool takeable = kind == B::Kind::Unfinished || kind == B::Kind::Poster || kind == B::Kind::Rug ||
-                          kind == B::Kind::Sticker || kind == B::Kind::Lights || kind == B::Kind::Faucet || kind == B::Kind::Candle ||
-                          (kind == B::Kind::Nail && NailEnds(k.rec, a, b));
+    // A rug or a string of lights goes into the hand of the player who takes it up (its action 7); a sticker's action 7
+    // peels it off; a faucet's takes it up as its kit; a candle's use takes it back into the hand.
+    const bool takeable = kind == B::Kind::Rug || kind == B::Kind::Sticker || kind == B::Kind::Lights ||
+                          kind == B::Kind::Faucet || kind == B::Kind::Candle;
     if (k.confirmed && takeable && near) {
         if (!SendIntent(s, kOpGone, key, nullptr)) return false;
         g_takenHere[key] = now + kTakenLife;
@@ -533,80 +445,6 @@ bool Lost(coop::net::Session& s, const std::wstring& key, Known& k, Clock::time_
     return false;
 }
 
-void SendSnap(coop::net::Session& s, const std::wstring& key, Known& k) {
-    if (!SendIntent(s, kOpSnap, key, nullptr)) return;
-    UE_LOGI("build_sync: this player's pull snapped nail '%ls' here -- the host judges it", key.c_str());
-    k.snapSent = true;
-    k.print = 0;   // the host's answer is applied even when it is the record this copy last had
-}
-
-// The host's nails in the board in this player's hands: their ties are let go here, as the game has them, so the pull
-// breaks one as it would, and the break goes to the host. A tie no hand pulls is held again.
-void WatchTies(coop::net::Session& s) {
-    void* held = coop::local_streams::LastHeldActor();
-    if (!held && g_freed.empty()) return;
-    for (auto& e : g_known) {
-        Known& k = e.second;
-        if (!k.confirmed || B::KindOfClass(k.rec.className) != B::Kind::Nail || g_inbox.count(e.first)) continue;
-        const bool freed = g_freed.count(e.first) > 0;
-        void* nail = k.ref.Get();
-        if (!nail) {
-            if (freed && !k.snapSent) SendSnap(s, e.first, k);   // a pin goes as it snaps
-            continue;
-        }
-        if (RecordBroken(k.rec)) {   // the host's is broken: no tie here to hold or let go
-            g_freed.erase(e.first);
-            continue;
-        }
-        const bool inHand = held && (B::NailEndA(nail) == held || B::NailEndB(nail) == held);
-        if (inHand && !freed) {
-            B::FreeNail(nail);
-            g_freed.insert(e.first);
-        } else if (!inHand && freed && !B::NailBroken(nail)) {
-            B::HoldNail(nail);
-            g_freed.erase(e.first);
-        } else if (freed && !k.snapSent && B::NailBroken(nail)) {
-            SendSnap(s, e.first, k);
-        }
-    }
-}
-
-// Every frame: a host wall whose health moved on this copy by this player's hit or repair goes to the host, and this
-// copy shows it at once, unscaled, until the host's state answers; a host wall's state is applied as it comes.
-void ClientWatch(coop::net::Session& s, Clock::time_point now) {
-    if (!coop::net_pump::HasAnnouncedWorldReady() ||
-        coop::join_progress::CurrentPhase() != coop::join_progress::Phase::Idle)
-        return;
-    for (auto it = g_inbox.begin(); it != g_inbox.end();) {
-        const auto k = g_known.find(it->first);
-        void* wall = k == g_known.end() || !k->second.hasHealth ? nullptr : k->second.ref.Get();
-        if (!wall || it->second.op != kOpState) {
-            ++it;
-            continue;
-        }
-        Make(it->first, it->second.rec, wall, true, now);
-        it = g_inbox.erase(it);
-    }
-    WatchTies(s);
-    for (auto& e : g_known) {
-        Known& k = e.second;
-        void* wall = k.confirmed && k.hasHealth ? k.ref.Get() : nullptr;
-        float h = 0.f;
-        if (!wall || !B::WallHealth(wall, h) || std::fabs(h - k.health) <= 0.01f) continue;
-        const float change = h - k.health;
-        if (!SendIntent(s, kOpChange, e.first, nullptr, change)) continue;
-        UE_LOGI("build_sync: this player %s wall '%ls' by %.2f -- the host takes it", change < 0.f ? "hit" : "repaired",
-                e.first.c_str(), std::fabs(change));
-        // A hit that would break it here stays just above nothing: the host's wall breaks, and its going answers.
-        float shown = k.health + change * kWallHealthScale;
-        if (shown < kWallHealthScale) shown = kWallHealthScale;
-        B::SetWallHealth(wall, shown);
-        B::WallHealth(wall, k.health);
-        k.print = 0;   // the host's answer is applied even when it is the record this copy last had
-        ++g_changesSent;
-    }
-}
-
 void ClientPoll(coop::net::Session& s, Clock::time_point now) {
     if (!coop::net_pump::HasAnnouncedWorldReady() ||
         coop::join_progress::CurrentPhase() != coop::join_progress::Phase::Idle)
@@ -617,7 +455,7 @@ void ClientPoll(coop::net::Session& s, Clock::time_point now) {
         for (const auto& e : here) g_saveKeys.emplace(e.first, now);
     }
     for (const auto& e : here) {
-        B::Park(e.second, !g_freed.count(e.first));
+        B::Park(e.second);
         if (g_known.count(e.first) || g_saveKeys.count(e.first)) continue;
         // A piece this player made: the host makes its own under this key, and its state answers.
         SaveRecord rec;
@@ -631,56 +469,18 @@ void ClientPoll(coop::net::Session& s, Clock::time_point now) {
         UE_LOGI("build_sync: this player made %s '%ls' -- the host makes it", KindName(B::KindOf(e.second)),
                 e.first.c_str());
     }
-    // A host nail whose tie broke here alone (a copy's tie is held, so only something that breaks it outright) is tied
-    // again once the host has had time to name a snap.
-    for (auto& e : g_known) {
-        Known& k = e.second;
-        const auto p = here.find(e.first);
-        if (!k.confirmed || p == here.end() || g_inbox.count(e.first)) continue;
-        // [dev] the red arm: one host nail read as broken here however often it is tied again.
-        static const bool s_nailArm = coop::dev_refuse::Armed("nail");
-        static std::wstring s_nailKey;
-        bool broken = B::NailBroken(p->second);
-        if (s_nailArm && !broken && B::KindOf(p->second) == B::Kind::Nail && (s_nailKey.empty() || s_nailKey == e.first)) {
-            s_nailKey = e.first;
-            broken = true;
-        }
-        if (!broken || RecordBroken(k.rec)) {
-            k.snapped = {};
-            if (k.reties && now - k.since > kHeld) k.reties = 0;
-            continue;
-        }
-        if (k.snapped == Clock::time_point{}) {
-            k.snapped = now;
-            continue;
-        }
-        if (now - k.snapped < kSnapWait || now < k.retieAfter) continue;
-        const uint8_t tries = k.reties < 0xFF ? ++k.reties : k.reties;
-        k.retieAfter = now + Backoff(static_cast<uint8_t>(tries + 1));
-        if (tries == kFreeTries + 1)
-            UE_LOGW("build_sync: the host's nail '%ls' was tied again %u times here and snapped each time -- tied less "
-                    "often", e.first.c_str(), static_cast<unsigned>(kFreeTries));
-        k.print = 0;
-        const SaveRecord rec = k.rec;
-        if (Make(e.first, rec, p->second, true, now)) {
-            ++g_reties;
-            UE_LOGI("build_sync: the host's nail '%ls' snapped here alone -- tied again", e.first.c_str());
-            static unsigned s_refused = 0;
-            if (s_nailArm && e.first == s_nailKey) coop::dev_refuse::Refuse("nail", s_refused);
-        }
-    }
     for (auto it = g_known.begin(); it != g_known.end();) {
         Known& k = it->second;
         bool present = here.count(it->first) > 0;
-        // [dev] the red arm's first loss: one host wall here, taken away once (a wall, so the loss is a remake).
+        // [dev] the red arm's first loss: one host rug here, taken away once (a rug, so the loss is a remake).
         static bool s_lostOne = false;
         if (present && !s_lostOne && k.confirmed && coop::dev_refuse::Armed("buildlose") &&
-            B::KindOf(here[it->first]) == B::Kind::Wall) {
+            B::KindOf(here[it->first]) == B::Kind::Rug) {
             s_lostOne = true;
             B::DestroyQuiet(here[it->first]);
             here.erase(it->first);
             present = false;
-            UE_LOGI("[REFUSE] buildlose: the host's wall '%ls' taken away here", it->first.c_str());
+            UE_LOGI("[REFUSE] buildlose: the host's rug '%ls' taken away here", it->first.c_str());
         }
         if (!k.confirmed && now - k.since > kEchoLife) {
             if (present) B::DestroyQuiet(here[it->first]);
@@ -740,7 +540,6 @@ void Reset() {
     g_inbox.clear();
     g_saveKeys.clear();
     g_takenHere.clear();
-    g_freed.clear();
     g_seeded = false;
     g_clientMade = 0;
 }
@@ -758,7 +557,6 @@ void Tick() {
         g_asmState.Sweep(now, kAssemblyTtl);
         g_asmIntent.Sweep(now, kAssemblyTtl);
     }
-    if (s->role() == coop::net::Role::Client && ue_wrap::world_identity::Generation() == g_world) ClientWatch(*s, now);
     if (!g_poll.Due(now)) return;
     const uint32_t world = ue_wrap::world_identity::Generation();
     if (world != g_world) {
@@ -777,8 +575,7 @@ void OnStateChunk(const coop::net::BlobChunkPayload& p, int senderSlot) {
     uint8_t op = 0;
     std::wstring key;
     SaveRecord rec;
-    float change = 0.f;
-    if (!Parse(blob, op, key, rec, change) || op == kOpChange || op == kOpSnap) {
+    if (!Parse(blob, op, key, rec)) {
         UE_LOGW("build_sync: a malformed piece from the host -- dropped");
         return;
     }
@@ -795,21 +592,14 @@ void OnIntentChunk(const coop::net::BlobChunkPayload& p, int senderSlot) {
     std::vector<uint8_t> blob;
     if (!g_asmIntent.OnChunk(p, static_cast<uint8_t>(senderSlot), blob)) return;
     Intent in;
-    if (!Parse(blob, in.op, in.key, in.rec, in.change)) {
+    if (!Parse(blob, in.op, in.key, in.rec)) {
         UE_LOGW("build_sync: a malformed piece from slot %d -- dropped", senderSlot);
         return;
     }
     in.slot = senderSlot;
-    if (in.op == kOpChange || in.op == kOpSnap) {
-        if (in.op == kOpChange) HostChange(*s, in);
-        else HostSnap(*s, in);
-        return;
-    }
     if (g_intents.size() >= 64) return;
     g_intents.push_back(std::move(in));
 }
-
-unsigned WallChangesSent() { return g_changesSent.load(); }
 
 void QueueConnectBroadcastForSlot(int /*slot*/) {
     for (auto& entry : g_rows) entry.second.pending = true;
@@ -821,11 +611,10 @@ void OnPeerLeftSlot(int slot) {
 }
 
 void OnDisconnect() {
-    if (g_sent || g_applied || g_made || g_refused || g_taken || g_changes || g_reties || g_snaps)
-        UE_LOGI("build_sync: session end -- states sent=%u made here=%u client pieces=%u taken=%u wall changes=%u "
-                "snaps=%u re-tied=%u refused=%u", g_sent, g_applied, g_made, g_taken, g_changes, g_snaps, g_reties,
-                g_refused);
-    g_sent = g_applied = g_made = g_refused = g_taken = g_changes = g_reties = g_snaps = 0;
+    if (g_sent || g_applied || g_made || g_refused || g_taken)
+        UE_LOGI("build_sync: session end -- states sent=%u made here=%u client pieces=%u taken=%u refused=%u", g_sent,
+                g_applied, g_made, g_taken, g_refused);
+    g_sent = g_applied = g_made = g_refused = g_taken = 0;
     Reset();
     g_asmState.Clear();
     g_asmIntent.Clear();

@@ -367,12 +367,12 @@ void ReportLoops(const char* role) {
     }
     std::vector<void*> pieces;
     ue_wrap::build_piece::List(pieces);
-    int walls = 0, nails = 0;
-    for (void* pc : pieces) {
-        const auto k = ue_wrap::build_piece::KindOf(pc);
-        walls += k == ue_wrap::build_piece::Kind::Wall;
-        nails += k == ue_wrap::build_piece::Kind::Nail;
-    }
+    const auto live = [](const wchar_t* cls) {
+        int n = 0;
+        for (void* o : R::FindObjectsByClass(cls)) n += o && R::IsLive(o) && !R::NameStartsWith(R::NameOf(o), L"Default__");
+        return n;
+    };
+    const int walls = live(L"customWall_C"), nails = live(L"nail_C");
     UE_LOGI("[I42] %s alarm %s; towers%s; radio %s; %zu pieces (%d walls, %d nails)", role,
             ar ? (alarm ? "on" : "off") : "?", towers.c_str(), radio.c_str(), pieces.size(), walls, nails);
 }

@@ -229,7 +229,6 @@ void SpawnEnvGatedTests(coop::net::Role role) {
     SpawnIf("VOTVCOOP_RUN_JOIN_DROP", "join window drop drill", &JoinDropThread, role);
     SpawnIf("VOTVCOOP_RUN_PROP_FIRE", "burning prop drill", &PropFireThread, role);
     SpawnIf("VOTVCOOP_RUN_GROUND_HOSE", "garden hose drill", &GroundHoseThread, role);
-    SpawnIf("VOTVCOOP_RUN_BUILD", "nail and wall drill", &BuildThread, role);
     SpawnIf("VOTVCOOP_RUN_DISC_RACE", "disc race drill", &DiscRaceThread, role);
     SpawnIf("VOTVCOOP_RUN_MUSHROOM", "mushroom drill", &MushroomThread, role);
     SpawnIf("VOTVCOOP_RUN_CROWBAR", "crowbar drill", &CrowbarThread, role);
