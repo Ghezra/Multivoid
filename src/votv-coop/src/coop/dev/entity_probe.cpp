@@ -9889,6 +9889,101 @@ void BuildAskStep(coop::net::Session& session, bool host, uint64_t t) {
     if (host && t >= 102000u) UE_LOGI("[ENTITY] done");
 }
 
+// VOTVCOOP_ENTITY_PROBE=omegahold: an Omega's carried object and murder mode, and a client's take_object
+// (coop/creatures/kerfur_hold_sync). HOST 40 s: an Omega, Asmodena's Omega and a zombie beside it; slot 1 sent beside the
+// Omega. Slot 1: 55 s a banana into its hand; 60 s take_object on the Omega (the give); 70 s take_object again (the take
+// back); 80 s kill. Every peer, each 2 s from 50 s (`[OHOLD]`): the Omega's held object, whether it is attached to it,
+// murder mode, and the hand's item.
+bool OmegaHoldMode() {
+    static const bool v = coop::config::ReadEnv("VOTVCOOP_ENTITY_PROBE") == "omegahold";
+    return v;
+}
+void OmegaHoldStep(coop::net::Session& session, bool host, uint64_t t) {
+    void* const me = coop::players::Registry::Get().Local();
+    if (!me) return;
+    ue_wrap::FVector mine{};
+    E::TryGetActorLocation(me, mine);
+    const auto omega = [&]() -> void* {
+        void* best = nullptr;
+        float bestD = 1e12f;
+        for (void* o : R::FindObjectsByClass(L"kerfurOmega_C")) {
+            ue_wrap::FVector q{};
+            if (!o || !R::IsLive(o) || R::NameStartsWith(R::NameOf(o), L"Default__") || !E::TryGetActorLocation(o, q)) continue;
+            const float d = (q.X - mine.X) * (q.X - mine.X) + (q.Y - mine.Y) * (q.Y - mine.Y);
+            if (d < bestD) {
+                bestD = d;
+                best = o;
+            }
+        }
+        return best;
+    };
+    const auto press = [&](const wchar_t* verb) {
+        void* const o = omega();
+        void* const fn = o ? R::FindFunction(R::ClassOf(o), L"actionName") : nullptr;
+        std::wstring name = verb;
+        R::FString fs{name.data(), static_cast<int32_t>(name.size()) + 1, static_cast<int32_t>(name.size()) + 1};
+        ue_wrap::ParamFrame pf(fn);
+        bool ran = false;
+        if (pf.valid()) {
+            pf.Set<void*>(L"player", me);
+            pf.Set<R::FString>(L"name", fs);
+            ran = ue_wrap::Call(o, pf);
+        }
+        UE_LOGI("[OHOLD] slot 1: %ls on the Omega %p (ran=%d)", verb, o, ran ? 1 : 0);
+    };
+    static int s_step = 0;
+    if (host && s_step == 0 && t >= 40000u) {
+        s_step = 1;
+        ue_wrap::FVector at{mine.X + 250.f, mine.Y, mine.Z + 30.f};
+        void* const o = SpawnStamped(L"kerfurOmega_C", at);
+        UE_LOGI("[OHOLD] host: an Omega (%d), Asmodena (%d) and a zombie beside her (%d)", o ? 1 : 0,
+                SpawnStamped(L"kerfurOmega_asmodena_C", ue_wrap::FVector{at.X - 3000.f, at.Y, at.Z + 50.f}) ? 1 : 0,
+                SpawnStamped(L"npc_zombie_C", ue_wrap::FVector{at.X - 3300.f, at.Y, at.Z + 50.f}) ? 1 : 0);
+        coop::teleport_client::OrderToPose(session, 1, ue_wrap::FVector{mine.X + 100.f, mine.Y, mine.Z + 20.f}, ue_wrap::FRotator{});
+    }
+    if (!host && coop::players::Registry::Get().LocalPeerId() == 1) {
+        static int s_did = 0;
+        if (s_did == 0 && t >= 55000u) {
+            s_did = 1;
+            void* const cls = R::FindClass(L"prop_food_banana_C");
+            void* const item = cls ? E::SpawnActor(cls, ue_wrap::FVector{mine.X + 60.f, mine.Y, mine.Z}) : nullptr;
+            bool collected = false;
+            UE_LOGI("[OHOLD] slot 1: a banana into its hand (held=%d)",
+                    item && E::CallMainPlayerHoldObject(me, item, collected) && collected ? 1 : 0);
+        } else if (s_did == 1 && t >= 60000u) {
+            s_did = 2;
+            press(L"take_object");
+        } else if (s_did == 2 && t >= 70000u) {
+            s_did = 3;
+            press(L"take_object");
+        } else if (s_did == 3 && t >= 80000u) {
+            s_did = 4;
+            press(L"kill");
+        }
+    }
+    static uint64_t s_report = 0;
+    if (t < 50000u || t > 98000u || t < s_report) return;
+    s_report = t + 2000u;
+    void* const o = omega();
+    void* held = nullptr;
+    const int32_t ho = o ? R::FindPropertyOffset(R::ClassOf(o), L"holdObject") : -1;
+    if (ho >= 0) std::memcpy(&held, static_cast<uint8_t*>(o) + ho, sizeof(held));
+    if (held && !R::IsLive(held)) held = nullptr;
+    void* parent = nullptr;
+    const bool attached = held && E::GetAttachParentActor(held, parent) && parent == o;
+    int32_t ko = -1;
+    uint8_t km = 0;
+    const bool kill = o && R::FindBoolProperty(R::ClassOf(o), L"kill", ko, km) && ko >= 0 && (static_cast<uint8_t*>(o)[ko] & km);
+    void* hand = nullptr;
+    const int32_t hf = R::FindPropertyOffset(R::ClassOf(me), L"holding_actor");
+    if (hf >= 0) std::memcpy(&hand, static_cast<uint8_t*>(me) + hf, sizeof(hand));
+    UE_LOGI("[OHOLD] %s t=%llu: the Omega holds %ls (attached=%d) | murder mode %d | the hand holds %ls",
+            host ? "host" : "client", static_cast<unsigned long long>(t / 1000u),
+            held ? R::ClassNameOf(held).c_str() : L"nothing", attached ? 1 : 0, kill ? 1 : 0,
+            hand && R::IsLive(hand) ? R::ClassNameOf(hand).c_str() : L"nothing");
+    if (host && t >= 96000u) UE_LOGI("[ENTITY] done");
+}
+
 // VOTVCOOP_ENTITY_PROBE=plank: a saw's cut of a plank. HOST 60 s: a plank 2 m before it, slot 1 sent 1 m before it. Slot 1:
 // 66 s a saw into its hand, 68 s its look set on the plank and its right use. Every peer, each 2 s from 62 s (`[PLANK]`): the
 // planks there and their scales.
@@ -11277,6 +11372,10 @@ void Tick(coop::net::Session* session) {
     }
     if (BuildAskMode()) {
         BuildAskStep(*session, host, t);
+        return;
+    }
+    if (OmegaHoldMode()) {
+        OmegaHoldStep(*session, host, t);
         return;
     }
     if (PlankMode()) {

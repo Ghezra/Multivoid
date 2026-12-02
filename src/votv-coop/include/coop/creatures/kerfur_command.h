@@ -42,6 +42,7 @@ enum class Command : uint8_t {
     FixServers = 3,
     GetReports = 4,
     FixTransformers = 5,
+    Kill = 6,   // murder mode (startKill): the host's Omega, shown on every copy (kerfur_hold_sync)
     Invalid = 0xFF,
 };
 

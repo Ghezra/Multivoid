@@ -79,6 +79,7 @@ inline constexpr RefFn kRefFns[] = {
     {L"kavotia_c", L"timeline_0__finishedfunc", L"kavotia_c.timeline_0__finishedfunc", 0x6a2d5d90ab51fa2dull, 0xe73b01a4c911e4ddull},
     {L"kavotia_skeleton_animblueprint_c", L"blueprintupdateanimation", L"kavotia_skeleton_animblueprint_c.blueprintupdateanimation", 0x86ca63c8a831a98full, 0x833d5cdfeac36a1cull},
     {L"kefrus_face_skeleton_animblueprint_c", L"blueprintupdateanimation", L"kefrus_face_skeleton_animblueprint_c.blueprintupdateanimation", 0x86ca63c8a831a98full, 0xaba68335ed3fffe9ull},
+    {L"kerfuromega_asmodena_c", L"timerfireball", L"kerfuromega_asmodena_c.timerfireball", 0x6a2d5d90ab51fa2dull, 0x87abf7163ae807b9ull},
     {L"kerfuromega_c", L"dotask", L"kerfuromega_c.dotask", 0x6a2d5d90ab51fa2dull, 0x8cbb26e787c9a4f3ull},
     {L"kerfuromega_c", L"loaddata", L"kerfuromega_c.loaddata", 0x1b94a3f408b8535aull, 0x35744697b0a61f1dull},
     {L"kerfuromega_c", L"move", L"kerfuromega_c.move", 0x2003a352df0b2f57ull, 0xb1f8d65073beaeb1ull},

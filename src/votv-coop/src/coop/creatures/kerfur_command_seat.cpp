@@ -6,6 +6,7 @@
 #include "coop/config/config_registry.h"
 #include "coop/creatures/kerfur_command.h"
 #include "coop/creatures/kerfur_dress_sync.h"
+#include "coop/creatures/kerfur_hold_sync.h"
 #include "coop/creatures/served_player.h"
 #include "coop/net/session.h"
 #include "coop/player/players_registry.h"  // kPeerIdHost
@@ -68,6 +69,9 @@ sg::Verdict OnActionNamePre(const sg::Call& c) {
         return sg::Verdict::Run;
     }
     if (untaken) return sg::Verdict::Run;
+    // take_object moves an item between a player's hand and the Omega: a client's goes to the host (kerfur_hold_sync).
+    if (isClient && _wcsicmp(name.c_str(), L"take_object") == 0 && coop::kerfur_hold_sync::OnClientTakeObject(c.object))
+        return sg::Verdict::Cancel;
     if (!coop::kerfur_command::TryRecordMenuCommand(c.object, name, isClient)) return sg::Verdict::Run;
     UE_LOGI("kerfur_command_seat: %s '%ls' on kerfur %p taken at the seat, %s", isClient ? "client" : "host",
             name.c_str(), c.object, c.callerFunction ? "from a Blueprint call" : "from a reflected call");

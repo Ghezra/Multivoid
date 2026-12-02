@@ -11,6 +11,7 @@
 #include "coop/props/doll_sync.h"
 #include "coop/props/paper_draw_sync.h"
 #include "coop/building/building_ask.h"
+#include "coop/creatures/kerfur_hold_sync.h"
 #include "coop/creatures/ambient_creature_sync.h"
 #include "coop/creatures/walker_gaze_host.h"
 #include "coop/creatures/walker_state_client.h"
@@ -949,6 +950,24 @@ bool HandlePropDriveEvent(net::Session& session,
         net::DollPosePayload p{};
         std::memcpy(&p, msg.payload, sizeof(p));
         ::coop::doll_sync::OnPose(p, msg.senderPeerSlot);
+        break;
+    }
+    case net::ReliableKind::KerfurHoldState: {
+        // HOST->ALL an Omega's held prop and murder mode (coop/creatures/kerfur_hold_sync); the handler takes a client's.
+        if (msg.payloadLen != sizeof(net::KerfurHoldStatePayload)) break;
+        net::KerfurHoldStatePayload p{};
+        std::memcpy(&p, msg.payload, sizeof(p));
+        ::coop::kerfur_hold_sync::OnState(p);
+        break;
+    }
+    case net::ReliableKind::KerfurHoldAsk:
+    case net::ReliableKind::KerfurHoldAnswer: {
+        // CLIENT->HOST a take_object, HOST->CLIENT its answer; chunked. Each handler takes its own role's.
+        if (msg.payloadLen != sizeof(net::BlobChunkPayload)) break;
+        net::BlobChunkPayload chunk{};
+        std::memcpy(&chunk, msg.payload, sizeof(chunk));
+        if (msg.kind == net::ReliableKind::KerfurHoldAsk) ::coop::kerfur_hold_sync::OnAskChunk(chunk, msg.senderPeerSlot);
+        else ::coop::kerfur_hold_sync::OnAnswerChunk(chunk);
         break;
     }
     case net::ReliableKind::BuildingAsk: {

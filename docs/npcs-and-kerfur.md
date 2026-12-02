@@ -63,6 +63,10 @@ roll, owns the entity it rolled, and broadcasts it so every other peer renders a
 (`coop/creatures/owner_entity_sync`). The first member is the night stalker, the eyes that watch
 from the dark.
 
+### The Omega's carried object and murder mode
+
+The host reads each Omega's held prop (`holdObject`, attached to its `grabPivot`) and murder mode (`kill`) twice a second and sends a change to every client (`KerfurHoldState`), the whole set to a joiner at its world-ready; a client attaches its copy of the prop to its copy of the Omega and runs `startKill` on a copy whose host is in murder mode (`coop/creatures/kerfur_hold_sync`). A client's `take_object` is cancelled at the seat and asked of the host (`KerfurHoldAsk`): a give carries the hand item's record, which the host builds in the puppet's hand (`kerfur_disc_carry::HandScope`) for the Omega's own `holdObject_kerf`, and the answer (`KerfurHoldAnswer`) ends the client's item; a take back ends the host's held prop and sends its record, which the client makes and puts into its own inventory. `kill` is a relayed command (`kerfur_command`, wire id 6). Asmodena's Omega throws fireballs at creatures on a timer of its own: a client's copy no longer does (`spawn_authority`), and the host's throw and blast cross. `[V]` (`coop/dev/entity_probe`, `omegahold`: slot 1's banana given, held by the Omega and attached on the client's copy, taken back into slot 1's inventory, slot 1's `kill` run on the host and shown on its copy; every one of the client's Asmodena timers refused). The fireball in flight is not mirrored: a client sees the throw and the blast.
+
 ### Which spawners a client refuses
 
 A connected client ticks no shared-world spawner and rolls no shared-world spawn RNG: shared
@@ -352,8 +356,8 @@ the joiner at its ready edge.
 
 | Limit | Evidence |
 |---|---|
-| The Omega's take-object, kill and sit-on-the-ATV verbs are not synced; its outfit and pat are (`kerfur_dress_sync`) | `[V]` `coop/creatures/kerfur_command`, the verb table |
-| The Omega's accessories and carried object are not synced; its floppy state on a client's copy follows the host's, and the copy no longer runs get-reports itself (`kerfur_reports_guard`) | `[V]` no lane under `coop/creatures` carries them |
+| The Omega's sit-on-the-ATV verb is not synced; its take_object, kill, outfit and pat are (`kerfur_hold_sync`, `kerfur_command`, `kerfur_dress_sync`) | `[V]` `coop/creatures/kerfur_command`, the verb table |
+| The Omega's equipment screen is the presser's own; its floppy state on a client's copy follows the host's, and the copy no longer runs get-reports itself (`kerfur_reports_guard`) | `[V]` the object viewer is a widget |
 | The Puddle, Shadow Figura and Skerfuro are one player's own (they come for, or show to, the player who set them off). A Killer Birch's angry walk and its kill read the host's view alone, a pillar's spread and the birch's moves lean toward the host's player, and a Nisse's or Wolfgang's own acts (presents, feeding) run on the host's copy only | `[V]` `coop/creatures/birch_sync`, `coop/world/hexpillar_sync`: the game's own reads of player 0 |
 | Only one stalker class is owned per peer so far | `[V]` `coop/creatures/owner_entity_sync`, the member table |
 | The conversion is detected by a poll, five times a second, not at the verb | `[V]` `coop/creatures/kerfur_convert`; the lane reads the result rather than the call, because a peer's own conversion has already happened by the time any watch of ours runs |

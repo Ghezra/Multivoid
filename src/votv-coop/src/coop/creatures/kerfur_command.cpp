@@ -117,6 +117,7 @@ const wchar_t* VerbName(Command c) {
         case Command::FixServers:      return L"fix_servers";
         case Command::GetReports:      return L"get_reports";
         case Command::FixTransformers: return L"fix_transformers";
+        case Command::Kill:            return L"kill";
         default:                       return nullptr;
     }
 }
@@ -405,6 +406,7 @@ Command CommandFromActionName(const std::wstring& name) {
     if (is(L"fix_servers"))      return Command::FixServers;
     if (is(L"get_reports"))      return Command::GetReports;
     if (is(L"fix_transformers")) return Command::FixTransformers;
+    if (is(L"kill"))             return Command::Kill;
     return Command::Invalid;  // turn_off (kerfur_convert) / take_object / equipment / pat
 }
 
@@ -460,7 +462,7 @@ void OnCommandChunk(const coop::net::BlobChunkPayload& chunk, uint8_t senderPeer
         case kcw::Feed::Ok:         break;
     }
     const coop::net::KerfurCommandPayload& payload = req.head;
-    if (payload.command > static_cast<uint8_t>(Command::FixTransformers)) {
+    if (payload.command > static_cast<uint8_t>(Command::Kill)) {
         Refuse(senderPeerSlot, "unknown command");
         return;
     }

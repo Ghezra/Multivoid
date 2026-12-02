@@ -205,6 +205,9 @@ UE_FACT_FN(kRowTankShooterTreehouse, "spawn_authority", L"treehouse_C", L"trySpa
 // A buried gore slither's tick digs its hole when a pawn comes near: a client's copy of the host's buried slither dug a
 // second hole beside the host's, which crosses (coop/world/dig_sync).
 UE_FACT_FN(kRowTickSlitherItem, "spawn_authority", L"dirthole_item_goreSlither_C", L"ReceiveTick", Declared);
+// Asmodena's Omega throws fireballs at the creatures near it on its own timer: a client's copy chose its own targets
+// and threw its own. The host's throw (its montage) and blast cross.
+UE_FACT_FN(kRowTimerFireballAsmodena, "spawn_authority", L"kerfurOmega_asmodena_C", L"timerFireball", Declared);
 // The UFO that lifts a Firetank picks a Kerfur on its own timer and turns it into its prop: the host's pick crosses.
 UE_FACT_FN(kRowKillKerfurUfoAbducter, "spawn_authority", L"ufoAbducter_C", L"killKerfur", Declared);
 
@@ -404,6 +407,7 @@ constexpr Row kRows[] = {
     {&kRowTankShooterTreehouse, "treehouse.trySpawnTankShooter"},
     {&kRowKillKerfurUfoAbducter, "ufoAbducter.killKerfur"},
     {&kRowTickSlitherItem, "slitherItem.ReceiveTick"},
+    {&kRowTimerFireballAsmodena, "asmodena.timerFireball"},
     // A fossil crystal's timer rolls its hop and its burial (a buried item born, the crystal gone); the host's hop
     // crosses as the prop's motion, its buried item on the build lane and its going as a prop destroy.
     {&kRowTimerJumpFossCrys,              "fossCrys.timerJump"},

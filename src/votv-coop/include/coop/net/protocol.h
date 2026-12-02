@@ -1905,6 +1905,14 @@ enum class ReliableKind : uint16_t {
     // relayed; not pre-world. BlobChunkPayload: [u8 op][u32 eid][u32 eid2][wstr class][f32 x9][i32 a][i32 b][u8 flags]
     // [wstr name][f32 amount][a nail's record].
     BuildingAsk = 407,
+    // HOST->ALL: an Omega's held prop (its element id, 0 for none) and murder mode, at a change and to a joiner at its
+    // world-ready (coop/creatures/kerfur_hold_sync). Not relayed; not pre-world. KerfurHoldStatePayload.
+    KerfurHoldState = 408,
+    // CLIENT->HOST: a client's take_object on an Omega: [u8 op 1 give | 2 take back][u32 omega eid][the hand item's record
+    // if a give]. Never relayed; not pre-world. BlobChunkPayload.
+    KerfurHoldAsk = 409,
+    // HOST->CLIENT: the answer: [u8 0 refused | 1 taken | 2 returned][the item's record if returned]. BlobChunkPayload.
+    KerfurHoldAnswer = 410,
 
     // CLIENT->HOST: water a client's bucket took on its own -- the game's own fill while the bucket is carried,
     // where the host's rows pin the copy and the client's change would otherwise be overwritten within a tick
@@ -6509,6 +6517,15 @@ struct DollPosePayload {
     uint8_t _pad[3];
 };
 static_assert(sizeof(DollPosePayload) == 60, "DollPosePayload must be 60 bytes");
+
+// An Omega's held prop and murder mode (KerfurHoldState).
+struct KerfurHoldStatePayload {
+    uint32_t eid;
+    uint32_t held;   // the held prop's element id, 0 for none
+    uint8_t kill;    // 1 in murder mode
+    uint8_t _pad[3];
+};
+static_assert(sizeof(KerfurHoldStatePayload) == 12, "KerfurHoldStatePayload must be 12 bytes");
 
 // A client's fun gun shot for the host to fire (GunShotAsk): which shot class, where it began and its rotation.
 struct GunShotAskPayload {
