@@ -9657,6 +9657,77 @@ void BunnyStep(coop::net::Session& session, bool host, uint64_t t) {
     if (host && t >= 92000u) UE_LOGI("[ENTITY] done");
 }
 
+// VOTVCOOP_ENTITY_PROBE=spawners: the world spawners whose rolls were each machine's. Every peer at 60 s runs the
+// treehouse's pig shooter, the slither field's Spawn and the sugarcane's Spawn (spawning the field and the grower beside
+// it where the level has none); a client's are refused. HOST 60 s: the Firetank's UFO 10 m up, a blue brain cheese ticked
+// forty times and the boar war's event 20 m off. Every peer, each 2 s from
+// 62 s (`[SPAWNERS]`): what they made.
+bool SpawnersMode() {
+    static const bool v = coop::config::ReadEnv("VOTVCOOP_ENTITY_PROBE") == "spawners";
+    return v;
+}
+void SpawnersStep(bool host, uint64_t t) {
+    void* const me = coop::players::Registry::Get().Local();
+    if (!me) return;
+    const auto count = [](const wchar_t* cls) {
+        int n = 0;
+        for (void* o : R::FindObjectsByClass(cls)) n += o && R::IsLive(o) && !R::NameStartsWith(R::NameOf(o), L"Default__");
+        return n;
+    };
+    static bool s_did = false;
+    if (!s_did && t >= 60000u) {
+        s_did = true;
+        ue_wrap::FVector at{};
+        E::TryGetActorLocation(me, at);
+        for (const wchar_t* c : {L"goreSlithersSpawner_C", L"sugarcaneGrower_C"})
+            if (host && count(c) == 0)
+                UE_LOGI("[SPAWNERS] host: no %ls in the level -- one spawned (ok=%d)", c,
+                        SpawnStamped(c, ue_wrap::FVector{at.X + 600.f, at.Y, at.Z}) ? 1 : 0);
+        UE_LOGI("[SPAWNERS] %s: treehouse pig shooter (ran=%d), slither field (ran=%d), sugarcane (ran=%d)",
+                host ? "host" : "client", RunOn(L"treehouse_C", L"trySpawnPigShooter") ? 1 : 0,
+                RunOn(L"goreSlithersSpawner_C", L"Spawn") ? 1 : 0, RunOn(L"sugarcaneGrower_C", L"Spawn") ? 1 : 0);
+        if (host) {
+            UE_LOGI("[SPAWNERS] host: the Firetank's UFO (ok=%d)",
+                    SpawnStamped(L"ufoAbducter_C", ue_wrap::FVector{at.X, at.Y + 800.f, at.Z + 1000.f}) ? 1 : 0);
+            // A blue brain cheese's tick rolls its slither at one in ten: forty ticks of one, run as the engine runs them.
+            void* const cheese = SpawnStamped(L"prop_food_blueBrainCheese_C", ue_wrap::FVector{at.X + 300.f, at.Y, at.Z + 30.f});
+            int ticks = 0;
+            if (cheese)
+                if (void* const f = R::FindDispatchFunction(R::ClassOf(cheese), L"ReceiveTick", nullptr))
+                    for (int i = 0; i < 40; ++i) {
+                        ue_wrap::ParamFrame pf(f);
+                        ticks += pf.valid() && ue_wrap::Call(cheese, pf);
+                    }
+            UE_LOGI("[SPAWNERS] host: a blue brain cheese (ok=%d), its tick run %d times", cheese ? 1 : 0, ticks);
+            UE_LOGI("[SPAWNERS] host: the boar war's event (ok=%d)",
+                    SpawnStamped(L"event_fossilBoarWar_C", ue_wrap::FVector{at.X - 2000.f, at.Y, at.Z}) ? 1 : 0);
+        }
+    }
+    static uint64_t s_report = 0;
+    if (t < 62000u || t > 100000u || t < s_report) return;
+    s_report = t + 2000u;
+    UE_LOGI("[SPAWNERS] %s t=%llu: pig beaters %d | shooters %d | gore slithers %d | underground slithers %d | dirt holes %d "
+            "| growing plants %d | UFOs %d | cheese slithers %d | fossilhounds %d | gray boars %d", host ? "host" : "client",
+            static_cast<unsigned long long>(t / 1000u), count(L"npc_ariral_pigBeater_C"), count(L"npc_ariral_shooter_C"),
+            count(L"npc_goreSlither_C"), count(L"prop_slitherUnderground_C"), count(L"dirthole_C"), count(L"growingPlant_C"),
+            count(L"ufoAbducter_C"), count(L"npc_goreSlither_cheese_C"), count(L"fossilhound_C"), count(L"grayboar_C"));
+    std::map<std::wstring, int> holes;
+    for (void* o : R::FindObjectsByClass(L"dirthole_C"))
+        if (o && R::IsLive(o) && !R::NameStartsWith(R::NameOf(o), L"Default__")) ++holes[R::ClassNameOf(o)];
+    for (const auto& [c, n] : holes) UE_LOGI("[SPAWNERS] %s   holes of %ls: %d", host ? "host" : "client", c.c_str(), n);
+    static bool s_listed = false;
+    if (!s_listed && t >= 80000u) {
+        s_listed = true;
+        for (void* o : R::FindObjectsByClass(L"dirthole_C")) {
+            ue_wrap::FVector q{};
+            if (!o || !R::IsLive(o) || R::NameStartsWith(R::NameOf(o), L"Default__") || !E::TryGetActorLocation(o, q)) continue;
+            UE_LOGI("[SPAWNERS] %s   hole %ls '%ls' at (%.0f,%.0f,%.0f)", host ? "host" : "client", R::ClassNameOf(o).c_str(),
+                    R::ToString(R::NameOf(o)).c_str(), q.X, q.Y, q.Z);
+        }
+    }
+    if (host && t >= 96000u) UE_LOGI("[ENTITY] done");
+}
+
 // VOTVCOOP_ENTITY_PROBE=plank: a saw's cut of a plank. HOST 60 s: a plank 2 m before it, slot 1 sent 1 m before it. Slot 1:
 // 66 s a saw into its hand, 68 s its look set on the plank and its right use. Every peer, each 2 s from 62 s (`[PLANK]`): the
 // planks there and their scales.
@@ -11037,6 +11108,10 @@ void Tick(coop::net::Session* session) {
     }
     if (BunnyMode()) {
         BunnyStep(*session, host, t);
+        return;
+    }
+    if (SpawnersMode()) {
+        SpawnersStep(host, t);
         return;
     }
     if (PlankMode()) {

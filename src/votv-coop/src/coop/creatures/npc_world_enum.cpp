@@ -21,6 +21,7 @@
 #include "coop/creatures/npc_sync.h"
 #include "coop/world/world_actor_sync.h"  // HostEnrollExSpawn -- the WA branch of the EX-catch drain
 #include "ue_wrap/engine/engine.h"   // TryGetActorLocation / TryGetActorRotation
+#include "ue_wrap/engine/engine_pawn.h"  // DestroyActor: a client's own Antibreather ends
 #include "ue_wrap/actors/kerfur.h"   // HasSaveKey -- the walk's savePersisted gate
 #include "ue_wrap/core/log.h"
 #include "ue_wrap/core/reflection.h"
@@ -180,8 +181,8 @@ constexpr const wchar_t* kSlitherOutputs[] = {L"npc_goreSlither_C", nullptr};
 constexpr const wchar_t* kErieHoldOutputs[] = {L"eriePlushLive_C", L"erieDrag_C", nullptr};
 constexpr const wchar_t* kEriePlushOutputs[] = {L"eriePlushLive_C", L"npc_angryErieFlesh_C", nullptr};
 // Wolfgang: the cave spawner mints her head, a head its body, young and nest, the nest the nesting Wolfgang
-// (coop/creatures/wolfgang_sync). The cave spawner's Antibreather stays its own.
-constexpr const wchar_t* kCaveOutputs[] = {L"centipedeHead_C", nullptr};
+// (coop/creatures/wolfgang_sync). The cave spawner also mints its Antibreather, which a client ends at its birth.
+constexpr const wchar_t* kCaveOutputs[] = {L"centipedeHead_C", L"antibreather_C", nullptr};
 constexpr const wchar_t* kWolfgangOutputs[] = {L"centipedeSegmet_C", L"centipedeSegmet_jr_C", L"wolfgangJr_C",
                                                L"eggyWolfgang_C", nullptr};
 constexpr const wchar_t* kNestOutputs[] = {L"parentWolfgang_C", nullptr};
@@ -214,6 +215,16 @@ constexpr const wchar_t* kBunnySpawnerOutputs[] = {L"superHolyShitAngryBunny_C",
 constexpr const wchar_t* kAngryBunnyOutputs[] = {L"doohickeyLazer_red_C", nullptr};
 // A rolling snowball's action 4 mints its snowman (a client's is asked of the host, coop/props/prop_act_request).
 constexpr const wchar_t* kSnowballOutputs[] = {L"snowman_C", nullptr};
+// The moon's fossilhound roll and the boar war's hounds, the late-game Killer Wisp, the blue brain cheese's slither and
+// the slither field's (each a client's own refused: coop/world/spawn_authority, coop/props/food_tick_gate), the
+// treehouse's Ariral shooters, the Firetank's UFO and the console's Rufus and thiccfus (host commands).
+constexpr const wchar_t* kFossilhoundOutputs[] = {L"fossilhound_C", nullptr};
+constexpr const wchar_t* kKillerWispOutputs[] = {L"killerwisp_C", nullptr};
+constexpr const wchar_t* kBrainCheeseOutputs[] = {L"npc_goreSlither_cheese_C", nullptr};
+constexpr const wchar_t* kSlitherFieldOutputs[] = {L"npc_goreSlither_C", nullptr};
+constexpr const wchar_t* kTreehouseOutputs[] = {L"npc_ariral_shooter_C", L"npc_ariral_pigBeater_C", nullptr};
+constexpr const wchar_t* kFiretankOutputs[] = {L"ufoAbducter_C", nullptr};
+constexpr const wchar_t* kConsoleOutputs[] = {L"rufus_C", L"thiccfus_C", nullptr};
 constexpr ExSpawnSource kExSpawnSources[] = {
     {L"prop_waspnest_C",         kWaspNestOutputs},   // a wasp nest's swarms
     {L"prop_waspnest_bee_C",     kWaspNestOutputs},   // and the bee nest's, a wasp nest of its own kind
@@ -265,6 +276,26 @@ constexpr ExSpawnSource kExSpawnSources[] = {
     {L"blackballSpawner_C",      nullptr},          // the orb event: its ubergraph mints npc_orborb_C
     {L"prop_notebook_busterSpawner_C", kBusterNoteOutputs},  // the lantern prank's notepad: arirSlapper_C
     {L"trigger_spawnFollowingArir_C", kFollowerTriggerOutputs},  // the arirFollower event: the hunting Ariral
+    {L"ticker_fossilhoundSpawner_C", kFossilhoundOutputs},   // the moon's fossilhound
+    {L"event_fossilBoarWar_C",   kFossilhoundOutputs},       // the boar war's hounds (its boars are props)
+    {L"ticker_yellowWispSpawner_C", kKillerWispOutputs},     // the late-game Killer Wisp
+    {L"prop_food_blueBrainCheese_C", kBrainCheeseOutputs},   // the blue brain cheese's slither
+    {L"goreSlithersSpawner_C",   kSlitherFieldOutputs},      // the slither field's gore slither
+    {L"shroomCircle_C",          nullptr},                   // a fairy ring's special
+    {L"treehouse_C",             kTreehouseOutputs},         // the treehouse's Ariral shooters
+    {L"firetank_C",              kFiretankOutputs},          // the UFO that lifts a beaten Firetank
+    {L"ui_console_C",            kConsoleOutputs},           // the console's Rufus and thiccfus
+};
+
+// The spawns a client's copy of a source makes that no refusal reaches: the cave spawner's begin-play loop mints its
+// Antibreather beside the rock and the Wolfgang roll it must keep. The client ends its own at the next drain, and
+// the host's crosses through the catch.
+struct ClientEnd {
+    const wchar_t* source;
+    const wchar_t* output;
+};
+constexpr ClientEnd kClientEnds[] = {
+    {L"antibreatherSPawner_C", L"antibreather_C"},
 };
 
 // Whether `cls`'s own name is one of `names` (null-terminated). One render, then plain compares.
@@ -296,6 +327,26 @@ std::mutex g_pendingMx;
 std::vector<PendingExSpawn> g_pendingExSpawns;        // queued actors awaiting the GT drain
 constexpr size_t kMaxPendingExSpawns = 256;           // sanity cap (a swarm is 32)
 
+// A client's own spawn the host makes too (kClientEnds), queued for the drain to end. Cheap first: the source's
+// class name against the one or two rows, only while connected.
+std::vector<PendingExSpawn> g_clientEnds;
+void NoteClientEnd(void* srcObj, void* spawned) {
+    auto* s = coop::npc_sync::GetSession();
+    if (!s || !s->connected()) return;
+    void* srcCls = R::ClassOf(srcObj);
+    void* cls = R::ClassOf(spawned);
+    if (!srcCls || !cls) return;
+    const std::wstring srcName = R::ToString(R::NameOf(srcCls));
+    for (const ClientEnd& e : kClientEnds) {
+        if (_wcsicmp(srcName.c_str(), e.source) != 0) continue;
+        const wchar_t* one[] = {e.output, nullptr};
+        if (!NamesOneOf(cls, one)) continue;
+        std::lock_guard<std::mutex> lk(g_pendingMx);
+        if (g_clientEnds.size() < kMaxPendingExSpawns) g_clientEnds.push_back({spawned, R::InternalIndexOf(spawned)});
+        return;
+    }
+}
+
 // The Func-thunk post-native callback: fires for every deferred-spawn dispatch, visible or
 // EX_CallMath, deep inside the engine spawn, so it stays cheap. Cheapest gates first: the
 // atomic session, role and lifecycle gates run before the source-class name compare, so a
@@ -309,7 +360,12 @@ constexpr size_t kMaxPendingExSpawns = 256;           // sanity cap (a swarm is 
 void OnBeginDeferredExSpawn(void* /*context*/, void* srcObj, void* spawned) {
     if (!spawned || !srcObj) return;
     auto* s = coop::npc_sync::GetSession();
-    if (!s || s->role() != coop::net::Role::Host) return;
+    if (!s) return;
+    if (s->role() == coop::net::Role::Client) {
+        NoteClientEnd(srcObj, spawned);
+        return;
+    }
+    if (s->role() != coop::net::Role::Host) return;
     // IsInstalled is the lifecycle-armed proxy for both lanes (they install together at session
     // start). The NPC-specific disabled gate lives in the drain's NPC branch, so a degraded NPC
     // lifecycle cannot silently drop world-actor catches.
@@ -418,12 +474,30 @@ void DrainPendingExSpawns() {
     }
 }
 
+void DrainClientEnds() {
+    std::vector<PendingExSpawn> ends;
+    {
+        std::lock_guard<std::mutex> lk(g_pendingMx);
+        if (g_clientEnds.empty()) return;
+        ends.swap(g_clientEnds);
+    }
+    static int s_ended = 0;
+    for (const PendingExSpawn& e : ends) {
+        if (!e.actor || !R::IsLiveByIndex(e.actor, e.internalIdx)) continue;
+        if (coop::npc_sync::GetNpcIdForActor(e.actor) != coop::element::kInvalidId) continue;  // a mirror: never ours
+        if (ue_wrap::engine::DestroyActor(e.actor) && (++s_ended == 1 || (s_ended & (s_ended - 1)) == 0))
+            UE_LOGI("npc-sync[client-end]: this client's own '%ls' ended at its birth -- the host's crosses (%d so far)",
+                    R::ClassNameOf(e.actor).c_str(), s_ended);
+    }
+}
+
 void ClearPendingExSpawns() {
     // The disconnect edge: entries queued in the disconnecting tick must never survive into the
     // next session, since a stale address could recycle into an unrelated live actor and pass
     // the liveness gate. Called from the npc_sync disconnect.
     std::lock_guard<std::mutex> lk(g_pendingMx);
     g_pendingExSpawns.clear();
+    g_clientEnds.clear();
 }
 
 int RegisterExistingWorldNpcs(int joiningSlot) {

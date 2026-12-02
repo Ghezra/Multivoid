@@ -191,6 +191,22 @@ UE_FACT_FN(kRowBeginPlaySlither, "spawn_authority", L"prop_slitherUnderground_C"
 // A Christmas tree's midnight gifts and its Krampus are the host's: each machine rolled its own.
 UE_FACT_FN(kRowGiftsXmasTree, "spawn_authority", L"prop_xmastree_C", L"spawnGifts", Declared);
 UE_FACT_FN(kRowKrampusXmasTree, "spawn_authority", L"prop_xmastree_C", L"spawnKrampus", Declared);
+// The world's own spawners whose rolls were each machine's: the slither field's Spawn (holes, buried slithers, a gore
+// slither), the gray boars' night tick, the sugarcane's Spawn, the Furfur altar's burial tick, a fairy ring's attempt
+// (it moves the ring and mints its mushrooms and its special) and the treehouse's two Ariral shooters. The host's
+// cross: its props and buried items on their lanes, its creatures through the source-gated catch.
+UE_FACT_FN(kRowSpawnGoreSlithers, "spawn_authority", L"goreSlithersSpawner_C", L"Spawn", Declared);
+UE_FACT_FN(kRowTickGrayBoarSpawner, "spawn_authority", L"grayBoarSpawner_C", L"ReceiveTick", Declared);
+UE_FACT_FN(kRowSpawnSugarcane, "spawn_authority", L"sugarcaneGrower_C", L"Spawn", Declared);
+UE_FACT_FN(kRowTickFurfurAltar, "spawn_authority", L"furfurAltarSpawner_C", L"ReceiveTick", Declared);
+UE_FACT_FN(kRowAttemptShroomCircle, "spawn_authority", L"shroomCircle_C", L"spawnAttempt", Declared);
+UE_FACT_FN(kRowPigShooterTreehouse, "spawn_authority", L"treehouse_C", L"trySpawnPigShooter", Declared);
+UE_FACT_FN(kRowTankShooterTreehouse, "spawn_authority", L"treehouse_C", L"trySpawnTankShooter", Declared);
+// A buried gore slither's tick digs its hole when a pawn comes near: a client's copy of the host's buried slither dug a
+// second hole beside the host's, which crosses (coop/world/dig_sync).
+UE_FACT_FN(kRowTickSlitherItem, "spawn_authority", L"dirthole_item_goreSlither_C", L"ReceiveTick", Declared);
+// The UFO that lifts a Firetank picks a Kerfur on its own timer and turns it into its prop: the host's pick crosses.
+UE_FACT_FN(kRowKillKerfurUfoAbducter, "spawn_authority", L"ufoAbducter_C", L"killKerfur", Declared);
 
 // One row: the facts row a client must not run, and the tag its refusal log carries.
 struct Row {
@@ -379,6 +395,15 @@ constexpr Row kRows[] = {
     {&kRowBeginPlaySlither, "slitherUnderground.ReceiveBeginPlay"},
     {&kRowGiftsXmasTree, "xmastree.spawnGifts"},
     {&kRowKrampusXmasTree, "xmastree.spawnKrampus"},
+    {&kRowSpawnGoreSlithers, "goreSlithersSpawner.Spawn"},
+    {&kRowTickGrayBoarSpawner, "grayBoarSpawner.ReceiveTick"},
+    {&kRowSpawnSugarcane, "sugarcaneGrower.Spawn"},
+    {&kRowTickFurfurAltar, "furfurAltarSpawner.ReceiveTick"},
+    {&kRowAttemptShroomCircle, "shroomCircle.spawnAttempt"},
+    {&kRowPigShooterTreehouse, "treehouse.trySpawnPigShooter"},
+    {&kRowTankShooterTreehouse, "treehouse.trySpawnTankShooter"},
+    {&kRowKillKerfurUfoAbducter, "ufoAbducter.killKerfur"},
+    {&kRowTickSlitherItem, "slitherItem.ReceiveTick"},
     // A fossil crystal's timer rolls its hop and its burial (a buried item born, the crystal gone); the host's hop
     // crosses as the prop's motion, its buried item on the build lane and its going as a prop destroy.
     {&kRowTimerJumpFossCrys,              "fossCrys.timerJump"},

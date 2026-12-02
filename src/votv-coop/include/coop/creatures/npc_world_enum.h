@@ -54,6 +54,10 @@ void InstallExSpawnCatch();
 // per net-pump tick (TickPoseStream head). Cheap no-op when the queue is empty. Game thread.
 void DrainPendingExSpawns();
 
+// Client: end this machine's own spawns that the host makes too (the cave's Antibreather), queued by the same catch.
+// Call once per net-pump tick. Cheap no-op when the queue is empty. Game thread.
+void DrainClientEnds();
+
 // Drop any queued-but-undrained EX-spawn entries. Disconnect edge (npc_sync::OnDisconnect):
 // a stale queued address must never survive into the next session. Any thread.
 void ClearPendingExSpawns();

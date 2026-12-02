@@ -120,7 +120,9 @@ void TickPoseStream() {
     // batch. Runs on the game thread from the net-pump tick; the batch is serialized once and
     // stamped per peer in session_streams.
     auto* s = GetSession();
-    if (!s || s->role() != coop::net::Role::Host) return;
+    if (!s) return;
+    coop::npc_world_enum::DrainClientEnds();   // a client's own spawns the host makes too (no-op on the host)
+    if (s->role() != coop::net::Role::Host) return;
     const bool connected = s->connected();
 
     // Wisp lane: enroll EX_CallMath-caught spawns queued since the last tick (the

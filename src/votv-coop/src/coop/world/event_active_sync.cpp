@@ -129,6 +129,7 @@ const LaneOwned kLaneOwnedClasses[] = {
     { "ufo_joel_C", "ufo_sync" },
     { "midasufotest_C", "ufo_sync" },
     { "newsky_C", "sky_sync" },
+    { "ufoAbducter_C", "world_actor_sync" },             // the Firetank's UFO: its mirror's own begin play sets the event
 };
 const char* LaneFor(const std::string& className) {
     for (const auto& e : kLaneOwnedClasses)
