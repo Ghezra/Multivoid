@@ -76,6 +76,8 @@ EventCue 141 at the trigger, and every client runs its own trigger once, unless 
 | a hit door's leaves | the host | `DoorDentState` after each `addDamage` |
 | the float's show | the host | EventCue 135 and 136 at its `cloak` |
 | the skeleton in the centre chair | the host | EventCue 141 at its trigger's run; a client's own run refused |
+| the Easter zone and the ominous bunny | the host | the zone's count and the bunny's spawns refused on a client; a client's egg give asked; the hide sent |
+| the salt pile, the oil stains, the jumping alien | the host | mirrored; the alien's show sent, its begin play, box and throw refused on a client |
 
 ## Wire messages
 
@@ -147,6 +149,28 @@ the host's follower stayed in its hand and every peer stayed at 0; after, slot 1
 host's own feed reached every peer.) In the game picnic food earns nothing: no script of the picnic or its basket calls
 `addAriralRep` on this build.
 
+## The eventer's pranks and the Easter bunny
+
+The eventer's salt pile (`saltpile_C`, the `salt` row) and its jumping alien (`alienJump_C`, the `alienJump` prank) are
+catch outputs on the world-actor lane, and the oil prank's spawners (`oilStainSpawn_C`) are a catch source for their
+stains (`grime_oil_C`), so each crosses as the host's; a stain's wipe converges by place on the grime lane. A client's
+alien runs none of its own begin play, box or throw (`coop/world/spawn_authority`): the host sends its show (EventCue 145,
+`coop/world/prank_sync`) and only the host's throws, at the host's camera. The Ariral that fuels and mends the ATV is
+caught at its spawn. `[V]` (`coop/dev/entity_probe`, `pranks`, three peers: the salt pile and the six oil stains on both
+clients, the alien mirrored with its begin play refused and shown and humming on both when the host's showed).
+
+The Easter event is the host's. The Easter zone's carrot count and its animation's explosion run on the host alone (a
+client's are refused, `coop/world/spawn_authority`); the zone is a catch source for the ominous bunny (`ominousBunny_C`),
+a world-actor mirror on a client whose own spawns are refused: its eggs and thrown items at its talk's end, its harmless
+blow-up when its eggs are in, and the angry bunny its end mints otherwise (the bunny is a catch source for that). Its
+eggs are the host's props. The bunny takes only an egg of its own, so a client's give is cancelled on its copy and asked
+of the host with both element ids (`EasterEggGive`, `coop/world/easter_sync`), and the host runs it with the asker's body
+and the host's egg. An eaten egg's spawner hides the bunny on the host; the hide crosses (EventCue 146,
+`coop/world/prank_sync`). Each player's talk with the bunny is that player's own (its hints play on each viewer's
+approach). `[V]` (`coop/dev/entity_probe`, `easter`, three peers: the host's bunny on both clients, its twelve eggs on
+the client, slot 1's egg given on the host and gone on every peer, the hide shown on both, and the bunny's end making
+the host's angry bunny alone, mirrored with the clients' own refused).
+
 ## Known limits
 
 A client's fridge knocks start one network trip after the host's: the host looks at its fridge every frame and sends a
@@ -165,3 +189,5 @@ knock the frame it starts. The fridge's quiet knock plays its sound alone on a c
 | the Arirals' reputation | `coop/world/arir_rep_sync`; `coop/dev/week2_drill` (`rep`) |
 | the hunting Ariral's grab and feed | `coop/creatures/arir_feed`, `coop/creatures/creature_hit`, `coop/player/player_damage`; `coop/dev/entity_probe` (mode `feed`) |
 | the drills | `coop/dev/entity_probe` (`fridge`, `bombbox`, `sndpath`, `skelechair`), `coop/dev/week3_drill` (`lantern`) |
+| the Easter zone and the ominous bunny | `coop/world/easter_sync`, `coop/world/prank_sync`, `coop/world/spawn_authority`, `coop/creatures/npc_world_enum`; `coop/dev/entity_probe` (`easter`) |
+| the salt pile, the oil stains, the jumping alien | `coop/world/prank_sync`, `coop/creatures/npc_world_enum`, `coop/world/spawn_authority`; `coop/dev/entity_probe` (`pranks`) |
