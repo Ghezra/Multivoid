@@ -234,6 +234,14 @@ client's player in the box who is not looking at it; a client's own `appear` is 
 showed the ship on all three peers and took it away from all three, and slot 1's own `appear` was refused; before, slot
 1's own showed on slot 1 alone.)
 
+The eventer's salt pile (`saltpile_C`, the `salt` row) and its jumping alien (`alienJump_C`, the `alienJump` prank) are
+catch outputs on the world-actor lane, and the oil prank's spawners (`oilStainSpawn_C`) are a catch source for their
+stains (`grime_oil_C`), so each crosses as the host's; a stain's wipe converges by place on the grime lane. A client's
+alien runs none of its own begin play, box or throw (`coop/world/spawn_authority`): the host sends its show (EventCue 145,
+`coop/world/prank_sync`) and only the host's throws, at the host's camera. The Ariral that fuels and mends the ATV is
+caught at its spawn. `[V]` (`coop/dev/entity_probe`, `pranks`, three peers: the salt pile and the six oil stains on both
+clients, the alien mirrored with its begin play refused and shown and humming on both when the host's showed).
+
 The lantern prank (day 15, `arirBuster`) leaves two crates and a notepad (`prop_notebook_busterSpawner_C`) at the
 buildings by the Hole; they are props, and cross as any prop. Any use of the notepad swaps it for a plain notebook and
 sends an Ariral at the door (`arirSlapper_C`, a follower child). A client's use ran on its own copy: the notepad went
@@ -499,6 +507,7 @@ ending. Tests:
 | the warning obelisk's fall | the host | its begin play sent; a client's own copy falls and lands, its push off and its prop births ended |
 | a story box whose walk-in makes shared props | the host | the host's box sees a client's puppet; a client's own copy of a listed box refused |
 | the lantern prank's notepad | the host | a client's use asked and run on the host's copy; the Ariral it sends mirrored |
+| the salt pile, the oil stains, the jumping alien | the host | mirrored; the alien's show sent, its begin play, box and throw refused on a client |
 | the picnic's warp arrows | the host | each by its place and its end, on the fixture lane; a loaded one bound by place |
 | the Arirals' shrimp eater | the host | a client's `eat` refused; the host's refused near or in view of a client's player |
 | the Arirals' reputation | the host | sent as it moves and to a joiner; a client's own `addAriralRep` refused |
@@ -584,6 +593,7 @@ bit and the flood's level are sent to the joiner at its ready edge, and the host
 | the Hole Repair | `coop/world/hole_sync`, `coop/world/spawn_authority`; `docs/npcs-and-kerfur.md`; `coop/dev/week6_drill` |
 | the warning obelisk, the garage box | `coop/world/obelisk_sync`, `coop/world/event_box_authority`; `coop/dev/week4_drill` |
 | the radio tower's ship, the lantern prank | `coop/world/arir_tower_ship_sync`; `coop/props/prop_act_host`, `coop/props/prop_act_request`, `coop/creatures/npc_world_enum`; `coop/dev/week3_drill` |
+| the salt pile, the oil stains, the jumping alien | `coop/world/prank_sync`, `coop/creatures/npc_world_enum`, `coop/world/spawn_authority`; `coop/dev/entity_probe` (`pranks`) |
 | a host-only event's count | `coop/world/host_event_presence` (fed by `coop/world/event_active_sync`) |
 | the Ariral's float | `coop/world/agrav_sync`, `ue_wrap/engine/engine_physics` (the gravity switch); `coop/dev/event_probe` |
 | sounds played at a place | `coop/world/sound_relay`, `coop/world/sound_catalog`, `coop/world/sound_judge`, `ue_wrap/world/physsound_table`, `ue_wrap/core/object_path`; `coop/dev/sound_drill`, `coop/dev/cleansound_drill` |
