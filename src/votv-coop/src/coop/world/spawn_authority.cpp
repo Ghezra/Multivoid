@@ -249,6 +249,17 @@ UE_FACT_FN(kRowAlienJumpThrow, "spawn_authority", L"alienJump_C",
            L"throw", Declared);
 UE_FACT_FN(kRowAlienJumpBox, "spawn_authority", L"alienJump_C",
            L"BndEvt__hillRollerSpawner_Box_K2Node_ComponentBoundEvent_1_ComponentBeginOverlapSignature__DelegateSignature", Declared);
+// The Easter event: the zone's carrot count and its animation's explosion (which mint the ominous bunny), and the bunny's
+// own spawns: its eggs and thrown items at its talk's end, its harmless blow-up when its eggs are in, and the angry
+// bunny its end mints if they are not. The host's run and spawns cross; a client's egg give is asked
+// (coop/world/easter_sync).
+UE_FACT_FN(kRowEasterZoneTick, "spawn_authority", L"easterZone_C", L"ReceiveTick", Declared);
+UE_FACT_FN(kRowEasterZoneExplode, "spawn_authority", L"easterZone_C", L"explode", Declared);
+UE_FACT_FN(kRowBunnyFin, "spawn_authority", L"ominousBunny_C", L"fin", Declared);
+UE_FACT_FN(kRowBunnyRepeat, "spawn_authority", L"ominousBunny_C", L"CustomEvent", Declared);
+UE_FACT_FN(kRowBunnyThrow, "spawn_authority", L"ominousBunny_C", L"throwItems", Declared);
+UE_FACT_FN(kRowBunnyDone, "spawn_authority", L"ominousBunny_C", L"finishTalking_eggsCollected", Declared);
+UE_FACT_FN(kRowBunnyDestroyed, "spawn_authority", L"ominousBunny_C", L"ReceiveDestroyed", Declared);
 // The UFO that lifts a Firetank picks a Kerfur on its own timer and turns it into its prop: the host's pick crosses.
 UE_FACT_FN(kRowKillKerfurUfoAbducter, "spawn_authority", L"ufoAbducter_C", L"killKerfur", Declared);
 
@@ -449,6 +460,13 @@ constexpr Row kRows[] = {
     {&kRowKillKerfurUfoAbducter, "ufoAbducter.killKerfur"},
     {&kRowTickSlitherItem, "slitherItem.ReceiveTick"},
     {&kRowTimerFireballAsmodena, "asmodena.timerFireball"},
+    {&kRowEasterZoneTick, "easterZone.ReceiveTick"},
+    {&kRowEasterZoneExplode, "easterZone.explode"},
+    {&kRowBunnyFin, "ominousBunny.fin"},
+    {&kRowBunnyRepeat, "ominousBunny.CustomEvent"},
+    {&kRowBunnyThrow, "ominousBunny.throwItems"},
+    {&kRowBunnyDone, "ominousBunny.finishTalking_eggsCollected"},
+    {&kRowBunnyDestroyed, "ominousBunny.ReceiveDestroyed"},
     {&kRowAlienJumpBeginPlay, "alienJump.ReceiveBeginPlay"},
     {&kRowAlienJumpThrow, "alienJump.throw"},
     {&kRowAlienJumpBox, "alienJump.box"},

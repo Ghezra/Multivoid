@@ -242,6 +242,18 @@ alien runs none of its own begin play, box or throw (`coop/world/spawn_authority
 caught at its spawn. `[V]` (`coop/dev/entity_probe`, `pranks`, three peers: the salt pile and the six oil stains on both
 clients, the alien mirrored with its begin play refused and shown and humming on both when the host's showed).
 
+The Easter event is the host's. The Easter zone's carrot count and its animation's explosion run on the host alone (a
+client's are refused, `coop/world/spawn_authority`); the zone is a catch source for the ominous bunny (`ominousBunny_C`),
+a world-actor mirror on a client whose own spawns are refused: its eggs and thrown items at its talk's end, its harmless
+blow-up when its eggs are in, and the angry bunny its end mints otherwise (the bunny is a catch source for that). Its
+eggs are the host's props. The bunny takes only an egg of its own, so a client's give is cancelled on its copy and asked
+of the host with both element ids (`EasterEggGive`, `coop/world/easter_sync`), and the host runs it with the asker's body
+and the host's egg. An eaten egg's spawner hides the bunny on the host; the hide crosses (EventCue 146,
+`coop/world/prank_sync`). Each player's talk with the bunny is that player's own (its hints play on each viewer's
+approach). `[V]` (`coop/dev/entity_probe`, `easter`, three peers: the host's bunny on both clients, its twelve eggs on
+the client, slot 1's egg given on the host and gone on every peer, the hide shown on both, and the bunny's end making
+the host's angry bunny alone, mirrored with the clients' own refused).
+
 The lantern prank (day 15, `arirBuster`) leaves two crates and a notepad (`prop_notebook_busterSpawner_C`) at the
 buildings by the Hole; they are props, and cross as any prop. Any use of the notepad swaps it for a plain notebook and
 sends an Ariral at the door (`arirSlapper_C`, a follower child). A client's use ran on its own copy: the notepad went
@@ -508,6 +520,7 @@ ending. Tests:
 | a story box whose walk-in makes shared props | the host | the host's box sees a client's puppet; a client's own copy of a listed box refused |
 | the lantern prank's notepad | the host | a client's use asked and run on the host's copy; the Ariral it sends mirrored |
 | the salt pile, the oil stains, the jumping alien | the host | mirrored; the alien's show sent, its begin play, box and throw refused on a client |
+| the Easter zone and the ominous bunny | the host | the zone's count and the bunny's spawns refused on a client; a client's egg give asked; the hide sent |
 | the picnic's warp arrows | the host | each by its place and its end, on the fixture lane; a loaded one bound by place |
 | the Arirals' shrimp eater | the host | a client's `eat` refused; the host's refused near or in view of a client's player |
 | the Arirals' reputation | the host | sent as it moves and to a joiner; a client's own `addAriralRep` refused |
@@ -593,6 +606,7 @@ bit and the flood's level are sent to the joiner at its ready edge, and the host
 | the Hole Repair | `coop/world/hole_sync`, `coop/world/spawn_authority`; `docs/npcs-and-kerfur.md`; `coop/dev/week6_drill` |
 | the warning obelisk, the garage box | `coop/world/obelisk_sync`, `coop/world/event_box_authority`; `coop/dev/week4_drill` |
 | the radio tower's ship, the lantern prank | `coop/world/arir_tower_ship_sync`; `coop/props/prop_act_host`, `coop/props/prop_act_request`, `coop/creatures/npc_world_enum`; `coop/dev/week3_drill` |
+| the Easter zone and the ominous bunny | `coop/world/easter_sync`, `coop/world/prank_sync`, `coop/world/spawn_authority`, `coop/creatures/npc_world_enum`; `coop/dev/entity_probe` (`easter`) |
 | the salt pile, the oil stains, the jumping alien | `coop/world/prank_sync`, `coop/creatures/npc_world_enum`, `coop/world/spawn_authority`; `coop/dev/entity_probe` (`pranks`) |
 | a host-only event's count | `coop/world/host_event_presence` (fed by `coop/world/event_active_sync`) |
 | the Ariral's float | `coop/world/agrav_sync`, `ue_wrap/engine/engine_physics` (the gravity switch); `coop/dev/event_probe` |

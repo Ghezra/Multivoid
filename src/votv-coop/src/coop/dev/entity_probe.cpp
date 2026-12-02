@@ -10451,6 +10451,75 @@ void PrankStep(bool host, uint64_t t) {
     if (host && t >= 110000u) UE_LOGI("[ENTITY] done");
 }
 
+// VOTVCOOP_ENTITY_PROBE=easter: the Easter bunny the host's (coop/world/easter_sync, coop/world/prank_sync). HOST 60 s:
+// an ominous bunny 3 m before it, slot 1 sent 1 m before it; 64 s: its talk's end (fin: the eggs and the thrown items).
+// Slot 1, 72 s: an egg given to the bunny (playerUsedOn). HOST 84 s: the bunny hidden, as an eaten egg's spawner does;
+// 92 s: the bunny ended with its eggs out (the angry bunny). Every peer, each 2 s from 62 s (`[EASTER]`): bunnies and
+// whether the nearest hides, eggs, angry bunnies.
+bool EasterMode() {
+    static const bool v = coop::config::ReadEnv("VOTVCOOP_ENTITY_PROBE") == "easter";
+    return v;
+}
+void EasterStep(coop::net::Session& session, bool host, uint64_t t) {
+    void* const me = coop::players::Registry::Get().Local();
+    if (!me) return;
+    static ue_wrap::FVector s_base{};
+    static bool s_have = false;
+    static int s_hostDid = 0;
+    const auto count = [](const wchar_t* cls) {
+        int n = 0;
+        for (void* o : R::FindObjectsByClass(cls)) n += o && R::IsLive(o) && !R::NameStartsWith(R::NameOf(o), L"Default__");
+        return n;
+    };
+    const auto bunny = [&]() { return Tools2NearestOf(L"ominousBunny_C", s_base, 5000.f); };
+    if (host && s_hostDid == 0 && t >= 60000u) {
+        s_hostDid = 1;
+        E::TryGetActorLocation(me, s_base);
+        s_have = true;
+        UE_LOGI("[EASTER] host: an ominous bunny (ok=%d)",
+                SpawnStamped(L"ominousBunny_C", ue_wrap::FVector{s_base.X + 300.f, s_base.Y, s_base.Z}) ? 1 : 0);
+        coop::teleport_client::OrderToPose(session, 1, ue_wrap::FVector{s_base.X + 150.f, s_base.Y + 100.f, s_base.Z + 20.f}, ue_wrap::FRotator{});
+    } else if (host && s_hostDid == 1 && t >= 64000u) {
+        s_hostDid = 2;
+        UE_LOGI("[EASTER] host: the bunny's talk ends (ran=%d)", BaskCall(bunny(), L"fin") ? 1 : 0);
+    } else if (host && s_hostDid == 2 && t >= 84000u) {
+        s_hostDid = 3;
+        void* const b = bunny();
+        UE_LOGI("[EASTER] host: the bunny hidden (ok=%d)", b && E::SetActorHiddenInGame(b, true) ? 1 : 0);
+    } else if (host && s_hostDid == 3 && t >= 92000u) {
+        s_hostDid = 4;
+        UE_LOGI("[EASTER] host: the bunny ended (ok=%d)", E::DestroyActor(bunny()) ? 1 : 0);
+    }
+    if (!host && !s_have)
+        if (coop::RemotePlayer* const hp = coop::players::Registry::Get().Puppet(0); hp && hp->valid())
+            s_have = E::TryGetActorLocation(hp->GetActor(), s_base);
+    if (!s_have) return;
+    if (!host && coop::players::Registry::Get().LocalPeerId() == 1) {
+        static int s_did = 0;
+        if (s_did == 0 && t >= 72000u) {
+            s_did = 1;
+            void* const egg = Tools2NearestOf(L"prop_easteregg_bunnyOwn_C", s_base, 1e7f);
+            UE_LOGI("[EASTER] slot 1: an egg given to the bunny (egg=%d ran=%d)", egg ? 1 : 0,
+                    BaskCall(bunny(), L"playerUsedOn", [&](ue_wrap::ParamFrame& f) {
+                        f.Set<void*>(L"player", me);
+                        f.Set<void*>(L"holdObject", egg);
+                    }) ? 1 : 0);
+        }
+    }
+    static uint64_t s_report = 0;
+    if (t < 62000u || t > 116000u || t < s_report) return;
+    s_report = t + 2000u;
+    void* const b = bunny();
+    int hidden = -1;
+    int32_t off = -1;
+    uint8_t mask = 0;
+    if (b && R::FindBoolProperty(R::ClassOf(b), L"bHidden", off, mask) && off >= 0) hidden = (static_cast<uint8_t*>(b)[off] & mask) ? 1 : 0;
+    UE_LOGI("[EASTER] %s t=%llu: bunnies %d (nearest hidden %d) | eggs %d | angry bunnies %d", host ? "host" : "client",
+            static_cast<unsigned long long>(t / 1000u), count(L"ominousBunny_C"), hidden, count(L"prop_easteregg_bunnyOwn_C"),
+            count(L"superHolyShitAngryBunny_C"));
+    if (host && t >= 114000u) UE_LOGI("[ENTITY] done");
+}
+
 // VOTVCOOP_ENTITY_PROBE=charge: the two battery chargers. HOST 60 s: a battery charger 2 m before it, powered, slot 1 at
 // 20; a car battery charger 1.5 m to its side, its cord in by its own cordPlugged; an ATV battery beside that at 10.
 // Slot 1, 80 s: its take of the battery charger's slot 1 (lookingAt 0, its press); 95 s: both clips of the car charger on
@@ -11640,6 +11709,10 @@ void Tick(coop::net::Session* session) {
     }
     if (PrankMode()) {
         PrankStep(host, t);
+        return;
+    }
+    if (EasterMode()) {
+        EasterStep(*session, host, t);
         return;
     }
     if (PlankMode()) {

@@ -1,10 +1,11 @@
-// coop/world/prank_sync.h -- the eventer's jumping alien, the host's on every peer.
+// coop/world/prank_sync.h -- the hidden flag of a few event actors, the host's on every peer.
 //
-// The alienJump prank's alien (alienJump_C) waits hidden by the base until a player enters its box, shows and hums, and
-// soon throws props at player 0's camera and ends. The eventer mints it on the host (a catch output now, mirrored on the
-// world-actor lane); a client refuses its copy's begin play, box and throw (coop/world/spawn_authority), so only the
-// host's throws. The host sends its show (EventCue 145, its place; again to every client at a joiner's world-ready), and
-// a client's copy shows and hums there; its end crosses as the world actor's. HOST and CLIENT. Game thread.
+// The eventer's jumping alien (alienJump_C) waits hidden until a player enters its box, shows and hums, and soon throws
+// props at player 0's camera and ends; the Easter bunny (ominousBunny_C) is hidden by an eaten egg's spawner as the
+// angry bunny comes. Both are world-actor mirrors on a client, whose own box, throw and spawns are refused
+// (coop/world/spawn_authority), so the flag is the host's: it sends each change (EventCue 145 a show, 146 a hide, at the
+// actor's place; again to every client at a joiner's world-ready), and a client's copy there shows or hides, the alien
+// humming as it shows. Their ends cross as world actors'. HOST and CLIENT. Game thread.
 
 #pragma once
 
@@ -17,7 +18,8 @@ struct EventCuePayload;
 
 namespace coop::prank_sync {
 
-inline constexpr uint32_t kCueAlienShow = 145;   // the jumping alien at x, y, z shows
+inline constexpr uint32_t kCueShow = 145;   // the event actor at x, y, z shows
+inline constexpr uint32_t kCueHide = 146;   // it hides
 
 void Install(coop::net::Session* session);
 void Tick();

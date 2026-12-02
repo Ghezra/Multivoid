@@ -219,6 +219,7 @@ constexpr ClientAuthorship AuthorshipOf(ReliableKind k) {
     case ReliableKind::BuildingAsk:  // a client's building act, asked of the host
     case ReliableKind::KerfurHoldAsk:  // a client's take_object on an Omega
     case ReliableKind::EriePlushAsk:   // a client's act on the living Erie
+    case ReliableKind::EasterEggGive:  // a client's egg for the ominous bunny
     case ReliableKind::AtvExplodeRequest:
     case ReliableKind::PropIgniteIntent:
     case ReliableKind::AtvSeat:

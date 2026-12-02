@@ -1,0 +1,116 @@
+// coop/world/easter_sync.cpp -- see coop/world/easter_sync.h.
+//
+// 0.9.0n ominousBunny_C.playerUsedOn(player, hit, lookAtComponent, holdObject, holdPropName): with an egg of its own
+// (prop_easteregg_bunnyOwn_C in its egg list) it ends the egg and answers; the last egg finishes its talk, whose end
+// blows it up harmlessly (explosion_C at no damage) and ends it, with the Easter achievement.
+
+#include "coop/world/easter_sync.h"
+
+#include "coop/element/registry.h"
+#include "coop/net/protocol.h"
+#include "coop/net/session.h"
+#include "coop/player/players_registry.h"
+#include "coop/player/remote_player.h"
+#include "ue_wrap/core/call.h"
+#include "ue_wrap/core/log.h"
+#include "ue_wrap/core/reflection.h"
+#include "ue_wrap/core/reflection_props.h"
+#include "ue_wrap/core/script_gate.h"
+#include "ue_wrap/engine/engine.h"
+#include "ue_wrap/facts/function_row.h"
+
+#include <windows.h>
+
+#include <cstring>
+
+namespace coop::easter_sync {
+namespace {
+
+namespace E  = ue_wrap::engine;
+namespace EL = coop::element;
+namespace N  = coop::net;
+namespace R  = ue_wrap::reflection;
+namespace SG = ue_wrap::script_gate;
+
+UE_FACT_FN(kRowGive, "easter_sync", L"ominousBunny_C", L"playerUsedOn", Declared);
+constexpr int kTagGive = 0x45535431;   // 'EST1'
+constexpr float kReachCm = 800.f;
+constexpr uint64_t kGapMs = 500;       // one give a half second per sender
+
+N::Session* g_session = nullptr;
+bool g_watched = false;
+bool g_bypass = false;
+uint64_t g_lastAt[N::kMaxPeers] = {};
+
+bool IsHost() { return g_session && g_session->running() && g_session->role() == N::Role::Host; }
+bool IsClient() { return g_session && g_session->connected() && g_session->role() == N::Role::Client; }
+
+uint32_t EidOf(void* actor) {
+    const EL::ElementId e = actor ? EL::Registry::Get().EidForActor(actor) : EL::kInvalidId;
+    return e == EL::kInvalidId ? 0u : static_cast<uint32_t>(e);
+}
+
+R::ParamOffset g_holdOff{L"holdObject"};
+
+SG::Verdict OnPre(const SG::Call& c) {
+    if (!IsClient() || !c.object || g_bypass) return SG::Verdict::Run;
+    void* egg = nullptr;
+    const int32_t off = g_holdOff.Of(c.function);
+    if (off >= 0 && c.locals) std::memcpy(&egg, c.locals + off, sizeof(egg));
+    if (!egg || !R::IsLive(egg) || !R::NameStartsWith(R::NameOf(R::ClassOf(egg)), L"prop_easteregg")) return SG::Verdict::Run;
+    N::EasterEggGivePayload p{};
+    p.bunny = EidOf(c.object);
+    p.egg = EidOf(egg);
+    if (!p.bunny || !p.egg) return SG::Verdict::Run;   // a bunny or an egg no host element names: its own
+    const bool sent = g_session->SendReliableToSlot(0, N::ReliableKind::EasterEggGive, &p, sizeof(p));
+    UE_LOGI("easter_sync: CLIENT its egg eid %u for the bunny eid %u asked of the host (sent=%d)", p.egg, p.bunny, sent ? 1 : 0);
+    return SG::Verdict::Cancel;
+}
+
+}  // namespace
+
+void Install(N::Session* session) { g_session = session; }
+
+void Tick() {
+    if (!g_session || !g_session->running() || g_watched) return;
+    g_watched = SG::WatchName(kRowGive, kTagGive, &OnPre, nullptr);
+    if (g_watched) UE_LOGI("easter_sync: the watch on the ominous bunny's egg give is taken");
+}
+
+void OnGive(const N::EasterEggGivePayload& p, int senderSlot) {
+    if (!IsHost() || senderSlot <= 0 || senderSlot >= static_cast<int>(N::kMaxPeers)) return;
+    const uint64_t now = ::GetTickCount64();
+    if (now - g_lastAt[senderSlot] < kGapMs) return;
+    g_lastAt[senderSlot] = now;
+    void* const bunny = EL::LiveActorOfType(static_cast<EL::ElementId>(p.bunny), EL::ElementType::WorldActor);
+    void* const egg = EL::LiveActorOfType(static_cast<EL::ElementId>(p.egg), EL::ElementType::Prop);
+    coop::RemotePlayer* const rp = coop::players::Registry::Get().Puppet(static_cast<uint8_t>(senderSlot));
+    void* const body = rp && rp->valid() ? rp->GetActor() : nullptr;
+    ue_wrap::FVector a{}, b{};
+    const bool inReach = body && bunny && E::TryGetActorLocation(body, a) && E::TryGetActorLocation(bunny, b) &&
+                      (a.X - b.X) * (a.X - b.X) + (a.Y - b.Y) * (a.Y - b.Y) + (a.Z - b.Z) * (a.Z - b.Z) <= kReachCm * kReachCm;
+    if (!bunny || !egg || !inReach || !R::NameStartsWith(R::NameOf(R::ClassOf(egg)), L"prop_easteregg") ||
+        !R::NameEquals(R::NameOf(R::ClassOf(bunny)), L"ominousBunny_C")) {
+        UE_LOGW("easter_sync: HOST slot %d's egg eid %u for the bunny eid %u refused (bunny=%d egg=%d reach=%d)", senderSlot,
+                p.egg, p.bunny, bunny ? 1 : 0, egg ? 1 : 0, inReach ? 1 : 0);
+        return;
+    }
+    void* const f = R::FindDispatchFunctionCached(R::ClassOf(bunny), L"playerUsedOn");
+    ue_wrap::ParamFrame pf(f);
+    bool ran = false;
+    if (f && pf.valid()) {
+        pf.Set<void*>(L"player", body);
+        pf.Set<void*>(L"holdObject", egg);
+        g_bypass = true;
+        ran = ue_wrap::Call(bunny, pf);
+        g_bypass = false;
+    }
+    UE_LOGI("easter_sync: HOST slot %d gave its egg eid %u to the bunny eid %u (ran=%d)", senderSlot, p.egg, p.bunny, ran ? 1 : 0);
+}
+
+void OnDisconnect() {
+    for (uint64_t& t : g_lastAt) t = 0;
+    g_session = nullptr;
+}
+
+}  // namespace coop::easter_sync

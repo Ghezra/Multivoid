@@ -235,6 +235,8 @@ constexpr const wchar_t* kDugHoleOutputs[] = {L"erieRise_C", nullptr};
 constexpr const wchar_t* kFleshOutputs[] = {L"artilleryMissle_C", nullptr};
 // A Rufus's death mints its corpse (only the host's Rufus dies: a mirror's ImpactDamage is refused).
 constexpr const wchar_t* kRufusOutputs[] = {L"rufusCorpse_C", nullptr};
+// The Easter zone's animation mints the ominous bunny; the bunny's end without its eggs, the angry bunny.
+constexpr const wchar_t* kEasterZoneOutputs[] = {L"ominousBunny_C", nullptr};
 // The oil prank's spawners mint its stains.
 constexpr const wchar_t* kOilOutputs[] = {L"grime_oil_C", nullptr};
 // The alien summoner zombie's landing mints the alien dropper.
@@ -315,6 +317,8 @@ constexpr ExSpawnSource kExSpawnSources[] = {
     {L"npc_zombie_corpse_C",     nullptr},                   // the corpse zombie's bloody skeleton
     {L"npc_zombie_skerfuro_C",   nullptr},                   // the skerfuro's summoned skeletons
     {L"oilStainSpawn_C",         kOilOutputs},               // the oil prank's stains
+    {L"easterZone_C",            kEasterZoneOutputs},        // the Easter bunny
+    {L"ominousBunny_C",          kBunnySpawnerOutputs},      // the angry bunny its end mints
     {L"event_arirFuelsAtv_C",    nullptr},                   // the Ariral that fuels and mends the ATV
     {L"event_arirFuelsAtv_toolbox_C", nullptr},
 };

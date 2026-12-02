@@ -167,6 +167,7 @@
 #include "coop/creatures/zombie_sync.h"
 #include "coop/world/halloween_sync.h"
 #include "coop/world/prank_sync.h"
+#include "coop/world/easter_sync.h"
 #include "coop/creatures/kerfur_camera.h"   // a client's Omega camera on its laptop list
 #include "coop/world/arir_rep_sync.h"   // the Arirals' reputation is the host's
 #include "coop/creatures/arir_feed.h"      // the hunting Ariral's grab at a client's hand is the host's
@@ -331,7 +332,8 @@ void InstallLoadWatchers(coop::net::Session& session) {
     coop::erie_sync::Install(&session);  // a client's acts on the living Erie
     coop::zombie_sync::Install(&session);      // a zombie's skin and its rise from the ground
     coop::halloween_sync::Install(&session);   // the Halloween pumpkins, and the alien dropper's descent
-    coop::prank_sync::Install(&session);       // the eventer's jumping alien
+    coop::prank_sync::Install(&session);       // the hidden flag of the jumping alien and the ominous bunny
+    coop::easter_sync::Install(&session);      // a client's Easter egg for the ominous bunny
     coop::kerfur_hold_sync::Install(&session);  // an Omega's carried object and murder mode, a client's take_object
     coop::kerfur_dress_sync::Install(&session);  // an Omega's outfit: the watch on its updateDrip, from the load window on
 }
@@ -696,6 +698,7 @@ DisconnectStats DisconnectAll() {
     coop::zombie_sync::OnDisconnect();
     coop::halloween_sync::OnDisconnect();
     coop::prank_sync::OnDisconnect();
+    coop::easter_sync::OnDisconnect();
     coop::kerfur_hold_sync::OnDisconnect();
     coop::kerfur_dress_sync::OnDisconnect();  // the words held for unbound Omegas, the pat budgets
     coop::requester_feedback::OnDisconnect();  // say the routed counts, close the scope
@@ -921,7 +924,7 @@ void TickGameplay(coop::net::Session& session, bool isConnected, bool isHost,
     { PP::Scope _s{PP::Bucket::Interactable}; ue_wrap::ScopedWalkTimer _w{"sync:atv"}; coop::atv_sync::Tick(); }  // ATV: the host judges its own seat and grab, a client asks the host; the syncer streams its pose (host+client)
     { PP::Scope _s{PP::Bucket::Interactable}; ue_wrap::ScopedWalkTimer _w{"sync:drone"}; coop::drone_sync::Tick(); }  // delivery drone: host streams transform / client suppresses tick + mirrors
     { PP::Scope _s{PP::Bucket::Interactable}; ue_wrap::ScopedWalkTimer _w{"sync:turbine"}; coop::turbine_sync::Tick(); }  // wind turbines: host ~1 Hz driver-float poll / client deferred-apply retry
-    { PP::Scope _s{PP::Bucket::Interactable}; ue_wrap::ScopedWalkTimer _w{"sync:woodchipper"}; coop::woodchipper_sync::Tick(); coop::generator_sync::Tick(); coop::flood_sync::Tick(); coop::kerfur_dress_sync::Tick(); coop::kerfur_hold_sync::Tick(); coop::erie_sync::Tick(); coop::zombie_sync::Tick(); coop::halloween_sync::Tick(); coop::prank_sync::Tick(); coop::chip_scrap_sync::Tick(); coop::prop_switch_sync::Tick(); coop::butter_churn_sync::Tick(); coop::rdrone_sync::Tick(); coop::photo_sync::Tick(); coop::tape_sync::Tick(); coop::bucket_pour::Tick(); coop::gasoline_sync::Tick(); coop::custom_picture_sync::Tick(); coop::kerfur_camera::Tick(session); coop::arir_ship_sync::Tick(); coop::shrimp_eater_authority::Tick(); coop::arir_rep_sync::Tick(); coop::arir_feed::Tick(); coop::npc_montage_relay::Tick(); coop::arir_tower_ship_sync::Tick(); coop::obelisk_sync::Tick(); coop::scout_target::Tick(); coop::soltomia_sync::Tick(); coop::flyover_sync::Tick(); coop::hole_sync::Tick(); coop::firetank_sync::Tick(); coop::gray_sync::Tick(); coop::sirenpost_sync::Tick(); coop::skele_chair_sync::Tick(); coop::wanderer_sync::Tick(); coop::hexpillar_sync::Tick(); coop::fridge_knock_sync::Tick(); coop::nisse_sync::Tick(); coop::wolfgang_sync::Tick(); coop::birch_sync::Tick(); coop::event_box_authority::Tick(); coop::cave_rock_sync::Tick(); coop::chair_seat::Tick(); }  // woodchippers: the host's intents and its changed chippers, the burn read once a second / the client's held states
+    { PP::Scope _s{PP::Bucket::Interactable}; ue_wrap::ScopedWalkTimer _w{"sync:woodchipper"}; coop::woodchipper_sync::Tick(); coop::generator_sync::Tick(); coop::flood_sync::Tick(); coop::kerfur_dress_sync::Tick(); coop::kerfur_hold_sync::Tick(); coop::erie_sync::Tick(); coop::zombie_sync::Tick(); coop::halloween_sync::Tick(); coop::prank_sync::Tick(); coop::easter_sync::Tick(); coop::chip_scrap_sync::Tick(); coop::prop_switch_sync::Tick(); coop::butter_churn_sync::Tick(); coop::rdrone_sync::Tick(); coop::photo_sync::Tick(); coop::tape_sync::Tick(); coop::bucket_pour::Tick(); coop::gasoline_sync::Tick(); coop::custom_picture_sync::Tick(); coop::kerfur_camera::Tick(session); coop::arir_ship_sync::Tick(); coop::shrimp_eater_authority::Tick(); coop::arir_rep_sync::Tick(); coop::arir_feed::Tick(); coop::npc_montage_relay::Tick(); coop::arir_tower_ship_sync::Tick(); coop::obelisk_sync::Tick(); coop::scout_target::Tick(); coop::soltomia_sync::Tick(); coop::flyover_sync::Tick(); coop::hole_sync::Tick(); coop::firetank_sync::Tick(); coop::gray_sync::Tick(); coop::sirenpost_sync::Tick(); coop::skele_chair_sync::Tick(); coop::wanderer_sync::Tick(); coop::hexpillar_sync::Tick(); coop::fridge_knock_sync::Tick(); coop::nisse_sync::Tick(); coop::wolfgang_sync::Tick(); coop::birch_sync::Tick(); coop::event_box_authority::Tick(); coop::cave_rock_sync::Tick(); coop::chair_seat::Tick(); }  // woodchippers: the host's intents and its changed chippers, the burn read once a second / the client's held states
     { PP::Scope _s{PP::Bucket::Interactable}; ue_wrap::ScopedWalkTimer _w{"sync:glowstick"}; coop::glowstick_sync::Tick(); }  // a glowstick's stick: the sticks a player ended published, the waits for a struck prop retried
     { PP::Scope _s{PP::Bucket::Interactable}; ue_wrap::ScopedWalkTimer _w{"sync:atv_host"}; coop::atv_host_sync::Tick(); }  // the ATVs' fuel, health and modules
     { PP::Scope _s{PP::Bucket::Interactable}; ue_wrap::ScopedWalkTimer _w{"sync:alarm"}; coop::alarm_sync::Tick(); }  // base radar alarm: 1 Hz active-bit poll BOTH roles (host broadcasts transitions; client forwards local ones)

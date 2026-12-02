@@ -15,6 +15,7 @@
 #include "coop/creatures/erie_sync.h"
 #include "coop/creatures/zombie_sync.h"
 #include "coop/world/halloween_sync.h"
+#include "coop/world/easter_sync.h"
 #include "coop/creatures/ambient_creature_sync.h"
 #include "coop/creatures/walker_gaze_host.h"
 #include "coop/creatures/walker_state_client.h"
@@ -953,6 +954,14 @@ bool HandlePropDriveEvent(net::Session& session,
         net::DollPosePayload p{};
         std::memcpy(&p, msg.payload, sizeof(p));
         ::coop::doll_sync::OnPose(p, msg.senderPeerSlot);
+        break;
+    }
+    case net::ReliableKind::EasterEggGive: {
+        // CLIENT->HOST an egg for the ominous bunny (coop/world/easter_sync); the handler takes the host's.
+        if (msg.payloadLen != sizeof(net::EasterEggGivePayload)) break;
+        net::EasterEggGivePayload p{};
+        std::memcpy(&p, msg.payload, sizeof(p));
+        ::coop::easter_sync::OnGive(p, msg.senderPeerSlot);
         break;
     }
     case net::ReliableKind::ZombieState: {

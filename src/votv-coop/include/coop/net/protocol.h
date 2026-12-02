@@ -34,7 +34,7 @@ inline constexpr uint32_t kMagic = 0x564D5450u;
 // This file is past the 1500-line hard cap and stays there: it is the single-feature exception the
 // rule names. One wire format, whose enum, payload structs and static_asserts are read together;
 // splitting it would put a kind's number in one file and its bytes in another.
-inline constexpr uint16_t kProtocolVersion = 422;
+inline constexpr uint16_t kProtocolVersion = 423;
 
 // The build line. Ghezra/Multivoid's builds are their own line, shown "bg283" where upstream's are "b283": its numbers
 // are minted apart from upstream's, so the same number names two different wires. A line build sets kLineBit, and
@@ -1925,6 +1925,9 @@ enum class ReliableKind : uint16_t {
     // HOST->ALL: the Halloween mode's pumpkins, [u32 the master's count][u16 n][n x f32 x, y, z], at a change and to a
     // joiner at its world-ready (coop/world/halloween_sync). Not relayed; not pre-world. BlobChunkPayload.
     HalloweenPumpkins = 414,
+    // CLIENT->HOST: a client's Easter egg given to the ominous bunny on its copy, cancelled there (coop/world/
+    // easter_sync): the bunny's and the egg's element ids. Never relayed; not pre-world. EasterEggGivePayload.
+    EasterEggGive = 415,
 
     // CLIENT->HOST: water a client's bucket took on its own -- the game's own fill while the bucket is carried,
     // where the host's rows pin the copy and the client's change would otherwise be overwritten within a tick
@@ -6531,6 +6534,13 @@ struct DollPosePayload {
     WireClassName cls;   // the ragdoll's class, so a peer that lacks it makes one
 };
 static_assert(sizeof(DollPosePayload) == 124, "DollPosePayload must be 124 bytes");
+
+// A client's Easter egg for the ominous bunny (EasterEggGive): the bunny's world-actor id and the egg's prop id.
+struct EasterEggGivePayload {
+    uint32_t bunny;
+    uint32_t egg;
+};
+static_assert(sizeof(EasterEggGivePayload) == 8, "EasterEggGivePayload must be 8 bytes");
 
 // A zombie's skin, hidden flag, rise and mesh height (ZombieState).
 struct ZombieStatePayload {
