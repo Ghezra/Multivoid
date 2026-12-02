@@ -248,7 +248,7 @@ void Sample1s(bool host, uint64_t t) {
     g_s.worstMs = 0.0;
 }
 
-// At 300 s, once: every reliable kind this peer sent since the sweep armed, by messages and wire bytes (`[SWEEP] kind`),
+// At 300 s, once: every reliable kind this peer sent since the sweep armed, by messages and wire bytes (one `kind k<n>` line each),
 // so a quiet game's whole traffic is accounted kind by kind, not only the top ten of each 10 s.
 std::vector<uint32_t> g_countAt0;
 std::vector<uint64_t> g_bytesAt0;
