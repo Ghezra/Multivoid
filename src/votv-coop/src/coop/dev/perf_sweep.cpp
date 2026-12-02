@@ -248,6 +248,36 @@ void Sample1s(bool host, uint64_t t) {
     g_s.worstMs = 0.0;
 }
 
+// At 300 s, once: every reliable kind this peer sent since the sweep armed, by messages and wire bytes (`[SWEEP] kind`),
+// so a quiet game's whole traffic is accounted kind by kind, not only the top ten of each 10 s.
+std::vector<uint32_t> g_countAt0;
+std::vector<uint64_t> g_bytesAt0;
+bool g_kindsSaid = false;
+void Kinds(bool host, uint64_t t) {
+    if (g_countAt0.empty()) {
+        g_countAt0.resize(coop::net::kReliableKindSpace);
+        g_bytesAt0.resize(coop::net::kReliableKindSpace);
+        for (size_t k = 0; k < g_countAt0.size(); ++k) {
+            g_countAt0[k] = coop::net::net_stats::ReliableSent(static_cast<uint16_t>(k));
+            g_bytesAt0[k] = coop::net::net_stats::KindBytes(static_cast<uint16_t>(k));
+        }
+        return;
+    }
+    if (g_kindsSaid || t < 300000u) return;
+    g_kindsSaid = true;
+    int kinds = 0;
+    for (size_t k = 0; k < g_countAt0.size(); ++k) {
+        const uint32_t n = coop::net::net_stats::ReliableSent(static_cast<uint16_t>(k)) - g_countAt0[k];
+        const uint64_t b = coop::net::net_stats::KindBytes(static_cast<uint16_t>(k)) - g_bytesAt0[k];
+        if (!n && !b) continue;
+        ++kinds;
+        UE_LOGI("[SWEEP] %s kind k%zu sent=%u bytes=%llu over %llus", host ? "host" : "client", k, n,
+                static_cast<unsigned long long>(b), static_cast<unsigned long long>(t / 1000u));
+    }
+    UE_LOGI("[SWEEP] %s kinds done: %d kinds sent in %llus", host ? "host" : "client", kinds,
+            static_cast<unsigned long long>(t / 1000u));
+}
+
 }  // namespace
 
 void Tick(coop::net::Session* session) {
@@ -269,6 +299,7 @@ void Tick(coop::net::Session* session) {
     if (host) HostSweep(t);
     Sample1s(host, t);
     Mix(host, t);
+    Kinds(host, t);
 }
 
 }  // namespace coop::dev::perf_sweep
