@@ -52,6 +52,7 @@ constexpr ClientAuthorship AuthorshipOf(ReliableKind k) {
     case ReliableKind::TapeAsk:
     case ReliableKind::BucketPourAsk:
     case ReliableKind::BoardImage:  // a board's finished picture, from the peer that drew it
+    case ReliableKind::PaperImage:  // a drawable paper's finished picture, from the peer that drew it
     case ReliableKind::BucketFillAsk:
     case ReliableKind::CameraWatchAsk:
     case ReliableKind::CameraAimAsk:

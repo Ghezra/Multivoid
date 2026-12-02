@@ -55,6 +55,7 @@
 #include "ue_wrap/engine/engine_component.h"
 #include "ue_wrap/actors/bucket.h"
 #include "ue_wrap/actors/vitals.h"
+#include "ue_wrap/actors/paper_canvas.h"
 #include "ue_wrap/actors/prop_use.h"
 #include "ue_wrap/devices/serverbox.h"
 #include "ue_wrap/actors/prop_fire.h"
@@ -9716,6 +9717,79 @@ void PlankStep(coop::net::Session& session, bool host, uint64_t t) {
     if (host && t >= 86000u) UE_LOGI("[ENTITY] done");
 }
 
+// VOTVCOOP_ENTITY_PROBE=paper: a drawable paper's drawing. HOST 60 s: a drawable paper 2 m before it, slot 1 sent 1 m before
+// it. Slot 1: 66 s a pencil into its hand, 68 s its drawing screen opened on the paper (the gamemode's enterDrawPaper), 70 s
+// the paper's render target painted red, 72 s the screen closed (its active interface cleared). Every peer, each 2 s from
+// 62 s (`[PAPER]`): a hash of its copy's picture.
+bool PaperMode() {
+    static const bool v = coop::config::ReadEnv("VOTVCOOP_ENTITY_PROBE") == "paper";
+    return v;
+}
+void PaperStep(coop::net::Session& session, bool host, uint64_t t) {
+    void* const me = coop::players::Registry::Get().Local();
+    if (!me) return;
+    static ue_wrap::FVector s_base{};
+    static bool s_have = false;
+    const auto spot = [&]() { return ue_wrap::FVector{s_base.X + 200.f, s_base.Y, s_base.Z + 30.f}; };
+    if (host && !s_have && t >= 60000u) {
+        E::TryGetActorLocation(me, s_base);
+        s_have = true;
+        UE_LOGI("[PAPER] host: laid a drawable paper (ok=%d)", SpawnStamped(L"prop_paper_drawable_C", spot()) ? 1 : 0);
+        coop::teleport_client::OrderToPose(session, 1, ue_wrap::FVector{s_base.X + 100.f, s_base.Y, s_base.Z + 20.f}, ue_wrap::FRotator{});
+    }
+    if (!host && !s_have)
+        if (coop::RemotePlayer* const hp = coop::players::Registry::Get().Puppet(0); hp && hp->valid())
+            if (E::TryGetActorLocation(hp->GetActor(), s_base)) s_have = Tools2NearestOf(L"prop_paper_drawable_C", spot(), 300.f) != nullptr;
+    if (!s_have) return;
+    void* const paper = Tools2NearestOf(L"prop_paper_drawable_C", spot(), 300.f);
+    if (!host && coop::players::Registry::Get().LocalPeerId() == 1) {
+        static int s_did = 0;
+        void* gm = nullptr;
+        for (void* g : R::FindObjectsByClass(L"mainGamemode_C"))
+            if (g && R::IsLive(g) && !R::NameStartsWith(R::NameOf(g), L"Default__")) gm = g;
+        if (s_did == 0 && t >= 66000u) {
+            s_did = 1;
+            const std::wstring row = RowOfClass(L"prop_pencil_C");
+            UE_LOGI("[PAPER] slot 1: a pencil into its hand (ok=%d)",
+                    !row.empty() && coop::dev::drill_hand::TakeIntoHandNow(row.c_str(), L"prop_pencil_C") ? 1 : 0);
+        }
+        if (s_did == 1 && t >= 68000u) {
+            s_did = 2;
+            ue_wrap::ParamFrame f(gm ? R::FindDispatchFunctionCached(R::ClassOf(gm), L"enterDrawPaper") : nullptr);
+            const bool ran = f.valid() && paper && f.Set<void*>(L"paperDraw", paper) &&
+                             f.Set<void*>(L"pencil", coop::hand_item::LocalHandActor()) && ue_wrap::Call(gm, f);
+            UE_LOGI("[PAPER] slot 1: its drawing screen opened (ran=%d)", ran ? 1 : 0);
+        }
+        if (s_did == 2 && t >= 70000u) {
+            s_did = 3;
+            const int32_t off = paper ? R::FindPropertyOffset(R::ClassOf(paper), L"rt") : -1;
+            void* const rt = off >= 0 ? *reinterpret_cast<void**>(static_cast<char*>(paper) + off) : nullptr;
+            void* const rl = R::FindClass(L"KismetRenderingLibrary");
+            ue_wrap::ParamFrame f(rl ? R::FindFunction(rl, L"ClearRenderTarget2D") : nullptr);
+            const bool ran = rt && f.valid() && f.Set<void*>(L"WorldContextObject", paper) && f.Set<void*>(L"TextureRenderTarget", rt) &&
+                             f.Set<ue_wrap::FLinearColor>(L"ClearColor", ue_wrap::FLinearColor{1.f, 0.f, 0.f, 1.f}) &&
+                             ue_wrap::Call(R::FindClassDefaultObject(L"KismetRenderingLibrary"), f);
+            UE_LOGI("[PAPER] slot 1: the paper painted red (ran=%d)", ran ? 1 : 0);
+        }
+        if (s_did == 3 && t >= 72000u) {
+            s_did = 4;
+            const int32_t off = R::FindPropertyOffset(R::ClassOf(me), L"activeInterface");
+            if (off >= 0) *reinterpret_cast<void**>(static_cast<char*>(me) + off) = nullptr;
+            UE_LOGI("[PAPER] slot 1: its drawing screen closed (ok=%d)", off >= 0 ? 1 : 0);
+        }
+    }
+    static uint64_t s_report = 0;
+    if (t < 62000u || t > 96000u || t < s_report) return;
+    s_report = t + 2000u;
+    std::vector<uint8_t> png;
+    const bool ok = paper && ue_wrap::paper_canvas::ReadPicture(paper, png);
+    uint32_t h = 2166136261u;
+    for (uint8_t b : png) h = (h ^ b) * 16777619u;
+    UE_LOGI("[PAPER] %s t=%llu: paper %d picture %zu bytes hash %08x", host ? "host" : "client", static_cast<unsigned long long>(t / 1000u),
+            ok ? 1 : 0, png.size(), h);
+    if (host && t >= 92000u) UE_LOGI("[ENTITY] done");
+}
+
 // VOTVCOOP_ENTITY_PROBE=charge: the two battery chargers. HOST 60 s: a battery charger 2 m before it, powered, slot 1 at
 // 20; a car battery charger 1.5 m to its side, its cord in by its own cordPlugged; an ATV battery beside that at 10.
 // Slot 1, 80 s: its take of the battery charger's slot 1 (lookingAt 0, its press); 95 s: both clips of the car charger on
@@ -10885,6 +10959,10 @@ void Tick(coop::net::Session* session) {
     }
     if (PlankMode()) {
         PlankStep(*session, host, t);
+        return;
+    }
+    if (PaperMode()) {
+        PaperStep(*session, host, t);
         return;
     }
     if (BoomMode()) {

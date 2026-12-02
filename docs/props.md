@@ -354,8 +354,11 @@ the editor while another peer holds it; the close then reaches it as an ordinary
 over 56,092 bytes (`coop/props/disc_record_ceiling.h`) is refused and stays on its peer.
 
 A page torn out of a notebook is `prop_notebook_paper_C`, born by a client's prop birth route
-(`coop/props/prop_drop_intent`). The drawn pixels of `prop_paper_drawable_C` are in no save record and do not cross;
-that paper has a claim only. `[RD]` for the Blueprints, `[?]` until the notebook drill has run.
+(`coop/props/prop_drop_intent`). A drawable paper's drawing (`prop_paper_drawable_C`, its 210x128 render target)
+crosses when its drawer's screen closes (`coop/props/paper_draw_sync`, PaperImage): the picture as PNG, a client's to
+the host, which takes it from a drawer within 8 m and sends it on, and each peer draws it over its copy; a joiner gets
+every paper drawn this session. `[V]` for the paper (`coop/dev/entity_probe` `paper`, three peers: slot 1's red paper
+hashed the same on the host and reached the second client); `[RD]` for the notebook, `[?]` until its drill has run.
 
 ### Sleeping bags and mattresses
 
