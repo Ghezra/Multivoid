@@ -305,6 +305,13 @@ void HostTake(coop::net::Session& s, const Intent& in) {
 // The piece's record to every client when it is new or changed since it was last sent; `key` is set to its key. True
 // when the piece is keyed and its record is sane, sent or not.
 bool SendPiece(coop::net::Session& s, void* p, std::wstring& key) {
+    // A buried item's record does not change once it is sent (its life, the one thing that runs, is no change: Print), and
+    // the game buries hundreds around the players: a capture of each, twice a second, cost the host's frame 15-20 ms.
+    if (B::KindOf(p) == B::Kind::Buried) {
+        key = B::KeyOf(p);
+        const auto it = g_rows.find(key);
+        if (ValidKey(key) && it != g_rows.end() && it->second.print && !it->second.pending && it->second.ref.Is(p)) return true;
+    }
     SaveRecord rec;
     if (!B::Capture(p, rec)) return false;   // getData keys a piece that had no key yet
     key = B::KeyOf(p);
