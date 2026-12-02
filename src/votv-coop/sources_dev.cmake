@@ -10,6 +10,7 @@ set(VOTVCOOP_DEV_SOURCES
     src/coop/dev/store_table_probe.cpp
     src/coop/dev/order_selftest.cpp
     src/coop/dev/bind_wait_selftest.cpp
+    src/coop/dev/building_nail_selftest.cpp
     src/coop/dev/prop_tool_park_selftest.cpp
     src/coop/dev/meadow_selftest.cpp
     src/coop/dev/meadow_selftest_rows.cpp
@@ -24,8 +25,32 @@ set(VOTVCOOP_DEV_SOURCES
     src/coop/dev/build_probe_place.cpp
     src/coop/dev/build_probe_watch.cpp
     src/coop/dev/nail_act.cpp
+    src/coop/dev/build_state_probe.cpp
+    src/coop/dev/build_state_probe_carry.cpp
+    src/coop/dev/build_state_probe_constraints.cpp
+    src/coop/dev/build_state_probe_keys.cpp
+    src/coop/dev/build_state_probe_log.cpp
+    src/coop/dev/build_state_probe_nailb.cpp
+    src/coop/dev/build_state_probe_naild.cpp
+    src/coop/dev/build_state_probe_naile.cpp
+    src/coop/dev/build_state_probe_nailc.cpp
+    src/coop/dev/build_state_probe_p3a.cpp
+    src/coop/dev/build_state_probe_p3a_fix.cpp
+    src/coop/dev/build_state_probe_take.cpp
+    src/coop/dev/build_state_probe_nail.cpp
+    src/coop/dev/build_state_probe_place.cpp
+    src/coop/dev/build_state_probe_wall.cpp
+    src/coop/dev/build_state_probe_watch.cpp
     src/coop/dev/build_identity_census.cpp
     src/coop/dev/build_identity_drill.cpp
+    src/coop/dev/building_join_drill.cpp
+    src/coop/dev/building_state_drill.cpp
+    src/coop/dev/building_state_drill_host.cpp
+    src/coop/dev/building_state_drill_client.cpp
+    src/coop/dev/building_state_drill_h8.cpp
+    src/coop/dev/building_state_drill_nail_acts.cpp
+    src/coop/dev/building_state_drill_nail_client.cpp
+    src/coop/dev/building_state_drill_nail_host.cpp
     src/coop/dev/feedback_probe.cpp
     src/coop/dev/kerfur_seat_probe.cpp
     src/coop/dev/requester_feedback_exercise.cpp

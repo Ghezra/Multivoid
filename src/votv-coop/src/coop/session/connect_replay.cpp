@@ -95,6 +95,9 @@
 #include "coop/net/snapshot_send_scope.h"  // the divergence deletes pass the slot's join gate
 #include "coop/creatures/npc_sync.h"
 #include "coop/creatures/npc_world_enum.h"  // RegisterExistingWorldNpcs
+#include "coop/building/building_enrol.h"  // the pieces the host already has
+#include "coop/building/building_join.h"  // the pieces lost since a joiner's save was cut
+#include "coop/building/building_snapshot.h"  // and what a joiner is told of them
 #include "coop/world/world_actor_sync.h"  // non-Character event-actor transform mirror (sibling of npc_sync)
 #include "coop/creatures/piramid_sync.h"  // piramid event choreography lane (mirror brain suppression + PyramidGather)
 #include "coop/player/players_registry.h"
@@ -162,6 +165,7 @@ void ConnectReplayForSlot(int slot) {
         coop::join_window_baseline::SendDivergenceDeletes(slot);
         coop::hook_retrieve::SendJoinGone(slot);  // and the anchored hooks it holds that were taken since: its copy goes too
         coop::dingus_sync::SendJoinFound(slot);  // and every dingus found this session: a copy bound later is marked at its bind
+        coop::building_join::SendJoinGone(slot);  // and the walls, nails and posters the same way (read from the world, before the rows below are made)
         coop::prop_nametag::SendJoinTags(slot);  // and every tag put on this session, ahead of the snapshot's props: a copy its save loaded takes it, one the snapshot births waits for it
     }
     // Every dish code, sent here and held by the join gate until the snapshot completes, so a set that goes whole lands
@@ -254,6 +258,8 @@ void ConnectReplayForSlot(int slot) {
     coop::grime_sync::QueueConnectBroadcastForSlot(slot);  // surface grime process (adopt=1)
     coop::trash_pile_sync::QueueConnectBroadcastForSlot(slot);  // pile counters (adopt=1) + depleted-key replay
     coop::npc_world_enum::RegisterExistingWorldNpcs(slot);  // pre-existing/level-load NPCs (the save's kerfur) -> the peers already in; the joiner (slot) is skipped, its connect broadcast below sends it and it adopts its twin
+    coop::building_enrol::EnrolLivePieces();  // the level's and the save's walls, nails and posters get rows (after the join's deletes above, which read the world, never rows)
+    coop::building_snapshot::SendPiecesToSlot(slot);  // and every piece with a row goes to the joiner, then the replay's end: held behind the prop snapshot's spawns
     coop::npc_sync::QueueConnectBroadcastForSlot(slot);  // existing NPCs -> joiner
     coop::kerfur_dress_sync::SendJoin(slot);  // and every Omega's outfit, dressed or not: its copies are told by eid first, and a copy not bound yet holds the word
     coop::world_actor_sync::QueueConnectBroadcastForSlot(slot);  // existing event WorldActors -> joiner

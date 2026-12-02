@@ -10,6 +10,9 @@
 #include "coop/net/fake_link_steps.h"  // NoteOrigin: the joiner's `wr` origin
 #include "coop/net/protocol.h"
 #include "coop/net/session.h"
+#include "coop/building/building_adopt.h"
+#include "coop/building/building_nail.h"
+#include "coop/dev/building_join_drill.h"
 #include "coop/creatures/npc_adoption.h"
 #include "coop/creatures/kerfur_prop_adoption.h"  // OnClientWorldReady: the deferred-adoption per-world reset
 #include "coop/element/bind_wait.h"  // Clear: the messages held for the old world's binds
@@ -209,6 +212,9 @@ const char* TickWorldReadyAnnounce(coop::net::Session& session, void* localNow, 
                 // A fresh connect replay is about to arrive: reset the deferred-adoption per-world
                 // state so the new world re-adopts its save NPCs and re-sweeps orphans.
                 coop::npc_adoption::OnClientWorldReady();
+                coop::building_adopt::Reset();  // the pieces still being looked up for the old world's replay go
+                coop::building_nail::OnClientWorldReady();  // the nails the game built before the session: no constraint between two props
+                coop::dev::building_join_drill::NoteWorldReady();  // [dev] the rejoined client reads what the host lost (a latched read when off)
                 coop::kerfur_prop_adoption::OnClientWorldReady();  // drop the stale prop-kerfur pending set
                 coop::rdrone_sync::OnClientWorldReady();  // the drone states held and the sled ridden in the old world go
                 coop::butter_churn_sync::OnClientWorldReady();  // the churn states held for the old world go

@@ -261,6 +261,9 @@
 #include "coop/session/player_handshake.h"  // TickSkinConverge
 #include "coop/player/skin_preview.h"
 #include "coop/net/session.h"
+#include "coop/building/building_adopt.h"  // a joiner's copies of the host's pieces
+#include "coop/building/building_join.h"  // and the pieces the host lost since its save was cut
+#include "coop/building/building_lifecycle.h"  // the building lane's session
 #include "coop/creatures/npc_adoption.h"
 #include "coop/creatures/kerfur_prop_adoption.h"
 #include "coop/creatures/npc_mirror.h"
@@ -375,6 +378,7 @@ void Install(coop::net::Session& session) {
     coop::roach_sync::Install(&session);  // roach infestation: host paged snapshots, client ordinal apply + consumption intents
     coop::owner_entity_sync::Install(&session);  // owner-entity lane: eyer per-peer owned + cross-peer display mirrors
     coop::hook_sync::Install(&session);  // hook lane: owner-phase stream + mirrors, and the ReceiveTick park they depend on
+    coop::building_lifecycle::Install(&session);  // the walls, nails and posters: the host's rows, a joiner's adoption
     coop::inventory_pickup_sync::Install(&session);  // inventory-collect blip (PlaySound2D observer)
     coop::chat_sync::Install(&session);  // T-chat (the ui/chat_input send path)
     coop::command_sync::Install(&session);  // the chat input's `/` route: the host's own line, a client's request
@@ -577,6 +581,7 @@ void DisconnectSlot(coop::net::Session& session, int slot) {
     coop::daily_task_sync::OnPeerGone(static_cast<uint8_t>(slot));  // a departed slot is owed no task
     coop::kerfur_command_wire::OnPeerGone(static_cast<uint8_t>(slot));  // a kerfur command it had half sent
     coop::photo_sync::OnPeerGone(static_cast<uint8_t>(slot));  // a picture it had half sent
+    coop::building_join::ClearJoinPieces(slot);  // the piece keys kept at its save cut
     coop::garbage_bin_sync::OnPeerGone(static_cast<uint8_t>(slot));  // a replay it was still owed
     coop::kerfur_command_answer::OnPeerGone(static_cast<uint8_t>(slot));  // a consumed-held answer it was owed
     coop::signal_sync::OnDisconnectSlot(slot);
@@ -651,6 +656,9 @@ DisconnectStats DisconnectAll() {
     coop::piramid_sync::OnDisconnect();  // drop pending gather + gather-edge map + restored-tick set (hooks stay latched)
     coop::geom_octa_sync::OnDisconnect();  // the host's verdict counts and the counters (the watches stay latched)
     coop::npc_adoption::OnSessionEnd();  // drop pending deferred adoptions + reset latches
+    coop::building_adopt::Reset();  // the pieces still being looked up
+    coop::building_join::OnSessionEnd();  // the piece keys kept at each joiner's save cut
+    coop::building_lifecycle::OnSessionEnd();  // the piece rows, never the actors
     coop::kerfur_prop_adoption::OnSessionEnd();  // drop pending prop-form kerfur adoptions
     coop::dev::dev_lanes::EndSession();  // [dev] the probes' verdicts, before the prop seams reset below, then each drill back to its first step
     coop::rig_verdict::Rearm();  // a drill that restarts after this says its own verdict, after the probes said theirs
@@ -936,6 +944,8 @@ void TickGameplay(coop::net::Session& session, bool isConnected, bool isHost,
     coop::atv_passenger::Tick();  // this player's passenger ask, its seat and the seat's end
     coop::build_sync::Tick();  // the nails' and walls' poll
     coop::kitchen_sync::Tick();  // the machines' poll
+    coop::building_adopt::Tick();  // a piece the key index could not answer for is asked again (a counter compare while none waits)
+    coop::building_join::Tick();  // the watch the nail's suppressed drop stands on settles
     coop::moderation::cremate::Tick();  // HOST: the begin-overlap watch until registered, then the trips' recorded events
     coop::dev::dev_lanes::TickDrills(session);  // [dev] the drills' and censuses' legs (a single read each when off)
     coop::player_damage::Tick();  // impact-entry PRE cancels lazy install (non-local bodies)

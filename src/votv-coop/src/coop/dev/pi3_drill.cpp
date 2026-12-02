@@ -282,7 +282,7 @@ void StillTick(coop::net::Session* session, ArmId arm) {
 const char* NotReady(coop::net::Session* session, ArmId arm) {
     const bool host = session->role() == coop::net::Role::Host;
     if (!OB::Live()) return "observer";
-    if (PI::WatchesLive() != PI::WatchCount()) return "pi";
+    if (PI::WatchesLive() != PI::WatchCount()) return "pi";  // settled, every watch live
     int ids[3];
     const int n = WaitSpecs(arm, /*spawner=*/true, ids);
     for (int i = 0; i < n; ++i)

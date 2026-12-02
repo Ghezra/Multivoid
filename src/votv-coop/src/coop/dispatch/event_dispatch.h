@@ -1,6 +1,6 @@
 // coop/dispatch/event_dispatch.h -- INTERNAL per-domain reliable-message handlers for
 // coop::event_feed::Update's dispatch switch. event_feed.cpp handles the session and handshake
-// kinds inline and chains these nine families from its default case; each family's own switch is
+// kinds inline and chains the families declared below from its default case; each family's own switch is
 // where its kinds are declared.
 //
 // Sibling-internal header, the coop/net/session_lanes.h shape: not part of the public coop/ include
@@ -128,6 +128,13 @@ bool HandleEconomyEvent(net::Session& session,
 // drill's report, client to host; DevContainerParity is the container join drill's.
 bool HandlePropDriveEvent(net::Session& session,
                           const net::Session::ReliableMessage& msg);
+
+// Device family: the machines a player runs, each a host state to all and a client's ask to the host. The
+// extinguisher (FireExtState, FireExtIntent), the mining rig (MinerState, MinerIntent), the robot cleaner
+// (RoombaState, RoombaIntent) and the woodchipper (WoodchipperState, WoodchipperIntent) each check the
+// direction against role() and the exact length here, then hand the payload to the device's own module.
+bool HandlePropDeviceEvent(net::Session& session,
+                           const net::Session::ReliableMessage& msg);
 
 // Ambient and world-event family: fireflies, scheduled events with their cues and snapshots,
 // alarms, the server box, roaches, inventory pickups, chat, the host's world save, and the time, sky and

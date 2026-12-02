@@ -69,6 +69,7 @@ set(VOTVCOOP_SOURCES
     src/coop/dispatch/event_dispatch_entity.cpp
     src/coop/dispatch/event_dispatch_intent.cpp
     src/coop/dispatch/event_dispatch_prop_drive.cpp
+    src/coop/dispatch/event_dispatch_prop_device.cpp
     src/coop/dispatch/event_dispatch_requester_feedback.cpp
     src/coop/dispatch/event_dispatch_atv_part.cpp
     src/coop/dispatch/event_dispatch_kerfur_command.cpp
@@ -289,6 +290,17 @@ set(VOTVCOOP_SOURCES
     src/coop/bug_report/report_selftest.cpp
     src/coop/bug_report/report_bundle.cpp
     src/coop/bug_report/report_files.cpp
+    src/coop/building/building_lifecycle.cpp
+    src/coop/building/building_enrol.cpp
+    src/coop/building/building_snapshot.cpp
+    src/coop/building/building_adopt.cpp
+    src/coop/building/building_join.cpp
+    src/coop/building/building_state.cpp
+    src/coop/building/building_birth.cpp
+    src/coop/building/building_watch.cpp
+    src/coop/building/building_apply.cpp
+    src/coop/building/building_inert.cpp
+    src/coop/building/building_nail.cpp
     src/coop/element/element.cpp
     src/coop/element/object_scan_hub.cpp
     src/coop/element/element_deleter.cpp
@@ -305,6 +317,7 @@ set(VOTVCOOP_SOURCES
     src/coop/element/portable_identity.cpp
     src/ue_wrap/core/component_calls.cpp
     src/ue_wrap/core/kismet_timer.cpp
+    src/coop/save/join_capture.cpp
     src/coop/save/join_window_baseline.cpp
     src/coop/save/save_transfer.cpp
     src/coop/save/slot_file_read.cpp

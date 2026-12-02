@@ -416,6 +416,7 @@ void Tick() {
 int WatchCount() { return kWatchCount; }
 
 int WatchesLive() { return g_live; }
+int WatchCount() { return kWatchCount; }
 
 const RowCounter* Counters(int& n) {
     n = kRowCount;

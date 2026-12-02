@@ -229,7 +229,10 @@
 #include "coop/dev/host_settle_drill.h"  // [dev] a join in the host's start-up waits for it
 #include "coop/dev/impact_damage_probe.h"  // [dev] what impactDamage receives, logged per call
 #include "coop/dev/build_probe.h"  // [dev] the nail, wall and poster measured: damage routes, brick overlap
+#include "coop/dev/build_state_probe.h"  // [dev] how a nail, a wall and a poster are born, changed and found
 #include "coop/dev/build_identity_drill.h"  // [dev] the nail, wall and poster pieces carry keys the prop lane reads, across a rejoin
+#include "coop/dev/building_join_drill.h"  // [dev] the host's walls and posters bound on a joiner, a lost one deleted by name
+#include "coop/dev/building_state_drill.h"  // [dev] the host's walls and posters born, changed and removed on every client
 #include "coop/dev/prop_birth_key_probe.h"  // the place/birth seam's key timing and drain exits
 #include "coop/dev/oven_progress_drill.h"  // [dev] the oven's screws and lid raised on one screen, read on the other
 #include "coop/dev/pried_drill.h"  // [dev] a plank, a radiator and a security TV pried, judged from the host
@@ -331,6 +334,7 @@ void EndSession() {
     coop::dev::join_prop_loss_drill::OnDisconnect();  // [dev] the cans, the pair and the steps belong to one session
     coop::dev::impact_damage_probe::OnDisconnect();  // [dev] the session's call count is said and cleared
     coop::dev::build_probe::OnDisconnect();  // [dev] the steps and the peers' marks start over; the world records stay
+    coop::dev::build_state_probe::OnDisconnect();  // [dev] the steps and the peers' marks start over
     coop::dev::feedback_probe::OnDisconnect();  // [dev] the window's dropped count is said
     coop::dev::kerfur_seat_probe::OnDisconnect();  // [dev] the session's call counts are said and cleared
     coop::dev::requester_feedback_exercise::OnDisconnect();  // [dev] the once-latch clears
@@ -694,7 +698,10 @@ void TickProbes(coop::net::Session& session, bool isConnected, bool isHost) {
     coop::dev::keypad_probe::Install();  // dev-only keypad digit-entry RE probe (ini keypad_probe=1)
     coop::dev::keypad_probe::Tick();  // synthetic inputNumber sequence -> does it append inPassword + flip isAcc
     coop::dev::build_probe::Tick(session);  // [dev] the building probe, with or without a session (a latched read when off)
+    coop::dev::build_state_probe::Tick(session);  // [dev] the building-state probe, with or without a session (a latched read when off)
     coop::dev::build_identity_drill::Tick(session);  // [dev] the building identity drill (a latched read when off)
+    coop::dev::building_join_drill::Tick(session);  // [dev] the building join drill (a latched read when off)
+    coop::dev::building_state_drill::Tick(session);  // [dev] the building state drill (a latched read when off)
 }
 
 }  // namespace coop::dev::dev_lanes

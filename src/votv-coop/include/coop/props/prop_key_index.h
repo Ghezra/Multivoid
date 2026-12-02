@@ -46,9 +46,17 @@ void Tick();
 enum class Read : uint8_t { Hit, Miss, Pending };
 
 // The family of keyed actors a holder belongs to. Prop is the index's own: a prop_C and the trash pile, each
-// with its key field; every holder is of it today. Resolve and Find read the Prop lane; ResolveIn and FindIn
-// read the lane named.
-enum class Lane : uint8_t { Prop, Building };
+// with its key field. Building is a lane registered with RegisterLane: the nail, wall, unfinished wall and poster,
+// which keep their key in actor_save's field. Resolve and Find read the Prop lane; ResolveIn and FindIn read the
+// lane named; AnotherHolder reads every lane.
+// Count is the number of lanes, never a lane itself.
+enum class Lane : uint8_t { Prop, Building, Count };
+
+// Register a lane other than Prop: `isClass` says a class (that no other lane owns) is of it, and `epoch` is a
+// counter that moves whenever `isClass` may answer differently for a class already asked (a lane whose roots load
+// one by one), so the index drops what it memoised. A registered lane's holders are read from actor_save's key
+// field. Idempotent per lane; the Prop lane takes no registration. Game thread.
+void RegisterLane(Lane lane, bool (*isClass)(void* cls), uint64_t (*epoch)());
 
 // The live actor of the current world that holds `key` in the Prop lane, the lowest slot of those that do; a
 // child actor and a player's hand are never one. `out` is set on Hit only.
@@ -56,6 +64,13 @@ Read Resolve(const std::wstring& key, void** out);
 
 // Resolve for a lane named.
 Read ResolveIn(Lane lane, const std::wstring& key, void** out);
+
+// For a caller that asks about many keys at one instant: CatchUp catches the object index up and reads the births that have
+// finished loading, once, and ResolveInNow then reads each key as the index stands, a miss catching up no further (Pending
+// while a young birth is still loading, as ResolveIn reads it after its own catch-up). False when the catch-up could not
+// run (no session index, or inside an object-index drain): the reads after it answer from what the index holds.
+bool CatchUp();
+Read ResolveInNow(Lane lane, const std::wstring& key, void** out);
 
 // Resolve for a caller whose "not yet" and "not here" are the same answer: the actor on Hit, else null. A
 // Pending answered so is counted in the summary, and the first of a session is named. A wire message whose key
@@ -90,11 +105,13 @@ size_t Size();
 // answer otherwise until then. Game thread.
 uint64_t Version();
 
-// [dev] Every entry as the store holds it, for the parity probe's stale count.
+// [dev] Every entry as the store holds it, for the parity probe's stale count, each with its lane: a reader that
+// treats the actor as a prop skips the other lanes'.
 struct DebugEntry {
     void*        actor;
     int32_t      idx;
     std::wstring key;
+    Lane         lane;
 };
 void DebugCollect(std::vector<DebugEntry>& out);
 

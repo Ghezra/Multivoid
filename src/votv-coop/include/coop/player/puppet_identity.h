@@ -37,7 +37,7 @@ void OnDisconnect();
 // then, and not recounted after.
 int WatchesLive();
 
-// How many name watches the module's table declares: what WatchesLive reaches when every one resolved.
+// How many name watches the module's table holds: WatchesLive() equals it when every one is live.
 int WatchCount();
 
 // A row's name and how many times it refused a puppet since the process started. The drills' read.

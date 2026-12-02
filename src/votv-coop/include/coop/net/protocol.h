@@ -34,7 +34,7 @@ inline constexpr uint32_t kMagic = 0x564D5450u;
 // This file is past the 1500-line hard cap and stays there: it is the single-feature exception the
 // rule names. One wire format, whose enum, payload structs and static_asserts are read together;
 // splitting it would put a kind's number in one file and its bytes in another.
-inline constexpr uint16_t kProtocolVersion = 419;
+inline constexpr uint16_t kProtocolVersion = 420;
 
 // The build line. Ghezra/Multivoid's builds are their own line, shown "bg283" where upstream's are "b283": its numbers
 // are minted apart from upstream's, so the same number names two different wires. A line build sets kLineBit, and
@@ -1331,12 +1331,12 @@ enum class ReliableKind : uint16_t {
     // ANY->ALL: this peer's player changed a microwave's or a mini oven's setting, started or stopped it, opened or
     // closed a microwave's door, or changed a grill's coals, fire
     // or lid; the host's burn of a grill's coals goes the same way. A client's copy is relayed. Not pre-world. Late join: every machine not at its defaults, at the ready edge. KitchenStatePayload.
-    KitchenState = 287,
+    KitchenState = 302,
     // HOST->ALL: a placed radio's or TV's track, time, play state and mode, and a TV's channel and picture, on a change and
     // every few seconds while it plays. A track is a hash a peer looks up in its own catalog. CLIENT->HOST: what this
     // client's player changed through its interface; never relayed, the host's next state answers. Not pre-world. Late join: every device again at
     // the ready edge. MediaDeviceStatePayload.
-    MediaDeviceState = 288,
+    MediaDeviceState = 303,
     // HOST->ALL: a plant's identity, place and values, at once on an edge a viewer sees and every few seconds while it changes,
     // or its end. Not relayed, not pre-world. Late join: every plant again at the ready edge. PlantStatePayload.
     PlantState = 224,
@@ -1348,26 +1348,26 @@ enum class ReliableKind : uint16_t {
     // HOST->ALL: a keyed prop of the host's burns, with its flame's fuel and speed, at the edge, on a refuel and every 2 s while
     // it burns, or it stopped. A client's copy shows that flame and burns nothing down. Not relayed, not pre-world. Late join:
     // every burning prop again at the ready edge. PropFirePayload.
-    PropFireState = 289,
+    PropFireState = 304,
     // CLIENT->HOST: this client's player lit a keyed prop with a lighter or a torch, with the fuel the light gives. Never relayed;
     // the host lights its own copy and its next PropFireState answers. PropFirePayload.
-    PropFireRequest = 290,
+    PropFireRequest = 305,
     // HOST->ALL: a finished garden hose of the host's, as its own save record, when it is new or changed, or its key once
     // when it went. A client lays it on its copy, tied to its faucet and sprinkler. Not relayed, not pre-world. Late
     // join: every hose again at the ready edge. BlobChunkPayload: [u8 op 1 state | 2 gone][wstr key][record if state].
-    GroundHoseState = 291,
+    GroundHoseState = 306,
     // CLIENT->HOST: a hose this client's player finished laying or changed (op 1, its record), or took up (op 2). Never
     // relayed; the host lays or takes up its own and its next GroundHoseState answers. BlobChunkPayload, as above.
-    GroundHoseIntent = 292,
+    GroundHoseIntent = 307,
     // HOST->ALL: a piece of the host's a player built -- a nail, or a custom wall unfinished, wet or finished -- as its own
     // save record, when it is new or changed, or its key once when it went. A client makes it on its copy, or applies the
     // record to its piece of that key, a nail tied to the actors its keys name there. Not relayed, not pre-world. Late join:
     // every piece again at the ready edge. BlobChunkPayload: [u8 op 1 state | 2 gone][wstr key][record if state].
-    BuildState = 293,
+    BuildState = 308,
     // CLIENT->HOST: a piece this client's player made (op 1, its record), took away (op 2), a wall it hit or repaired
     // (op 3, [f32] the health it lost, negative, or gained), or a nail its pull snapped (op 4). Never relayed; the host
     // makes, destroys, hits, repairs or snaps its own and its BuildState answers. BlobChunkPayload, as above.
-    BuildIntent = 294,
+    BuildIntent = 309,
     // CLIENT->HOST: this client's player pressed the toolgun's prop-properties tool on a keyed prop, with the tool's
     // own static, frozen, active and sleep, seen from this camera point at this hit point. The host judges the sender's
     // right, a toolgun in its hand, who holds the prop and the sight, applies the tool's values through the game's
@@ -1581,35 +1581,35 @@ enum class ReliableKind : uint16_t {
     // second) and once as it ends, a client's to the host, which checks its mirror of that hand is a wall builder and
     // sends it on, the host's own to everyone. Each peer shows it on its mirror of that hand. Not pre-world.
     // WallPreviewPayload.
-    WallPreview = 295,
+    WallPreview = 310,
     // A portable generator's fuel and on/off (coop/interactables/generator_sync): the host's, to every client when one
     // changes, once a second while one runs, and to a joiner (GeneratorState); a client's pour or start/stop press, to the
     // host, which judges it and runs it on its copy (GeneratorIntent). Not pre-world. GeneratorPayload.
-    GeneratorState = 296,
-    GeneratorIntent = 297,
+    GeneratorState = 311,
+    GeneratorIntent = 312,
     // HOST->ALL: the Antibreather cave's entrance rock shut or open (coop/world/cave_rock_sync), when it changes and to a
     // joiner. Not pre-world. CaveRockPayload.
-    CaveRockState = 299,
+    CaveRockState = 313,
     // A chair a player sits on (coop/player/chair_seat). HOST->ALL: who sits on which chair, when it changes and every
     // seat to a joiner (op 0 sit, op 1 stand), and the word to a sitter to get up (op 2), when another player takes its
     // chair or the host refused its sit. CLIENT->HOST: this client's player sat down on a chair (op 0) or got up (op 1);
     // the host judges the reach, the chair free and not held, and files it. Not pre-world. ChairSeatPayload.
-    ChairSeatState = 300,
-    ChairSeatIntent = 301,
+    ChairSeatState = 314,
+    ChairSeatIntent = 315,
     // Where a keyed prop rests (coop/props/prop_rest_sync). CLIENT->HOST: the host element ids of props this client's
     // own copy moved with no stream on, now at rest; the host answers the sender alone. Never relayed. Not pre-world.
     // PropRestQueryPayload. HOST->CLIENT: the host's own pose of each asked prop it holds at rest, in no hand and under
     // no row, and 30 s after a joiner's world is ready every keyed prop at rest, paced; the client puts a resting copy
     // off by over 2 cm or 3 degrees there. To one client. Trust: from the host alone. PropRestPosePayload.
-    PropRestQuery = 302,
-    PropRestPose = 303,
+    PropRestQuery = 316,
+    PropRestPose = 317,
     // A custom-colour Kerfur Omega's or Kerfus's colour, its `hsv` (coop/creatures/kerfur_color_sync). HOST->ALL: an
     // actor's colour when the host's picker applied one, when a kerfur changed form, and every one to a joiner; a client
     // writes it and repaints. Not pre-world. KerfurColorPayload. CLIENT->HOST: this client's player picked a colour for
     // one (the picker's colour, as the game's intComs_applyColor takes it); the host judges the reach and applies it on
     // its own copy, and its KerfurColorState answers. Never relayed. Not pre-world. KerfurColorIntentPayload.
-    KerfurColorState = 306,
-    KerfurColorIntent = 307,
+    KerfurColorState = 318,
+    KerfurColorIntent = 319,
     // A 3D printer's print and the object it prints (coop/props/printer_sync), VOTV-MP/Multivoid#49. A print is the
     // host's, and runs only when every connected player holds the same model folder. CLIENT->HOST: this client's player
     // asked its copy of a printer to print a model (PrintAsk); the host judges the reach and checks the model. HOST->
@@ -1621,16 +1621,16 @@ enum class ReliableKind : uint16_t {
     // object rides the held-prop stream by its element id.
     // Never relayed. Not pre-world. PrintAskPayload, PrintCheckPayload, PrintCheckReplyPayload, PrintNoticePayload,
     // PrintedStatePayload, PrintedIntentPayload.
-    PrintAsk = 308,
-    PrintCheck = 309,
-    PrintCheckReply = 310,
-    PrintNotice = 311,
-    PrintedState = 312,
-    PrintedIntent = 313,
+    PrintAsk = 320,
+    PrintCheck = 321,
+    PrintCheckReply = 322,
+    PrintNotice = 323,
+    PrintedState = 324,
+    PrintedIntent = 325,
     // HOST->ALL: a printer began printing a model, or its print ended (PrinterState); a client's copy runs the game's own
     // print between the two, and its own object at the end is refused. To a joiner, each printer printing. Not
     // pre-world. PrinterStatePayload.
-    PrinterState = 314,
+    PrinterState = 326,
     // The battery charger's four slots (coop/interactables/battery_charger_sync). HOST->ALL: each charger's slots,
     // battery count and power when they change, every 2 s while one charges, and every one to a joiner; a client writes
     // them and runs no charge of its own. Not pre-world. ChargerStatePayload. CLIENT->HOST: this client's player put the
@@ -1639,308 +1639,308 @@ enum class ReliableKind : uint16_t {
     // own copy, and a refused put's battery is spawned beside the sender. Never relayed. Not pre-world.
     // ChargerIntentPayload. HOST->ONE CLIENT: a take the host ran, with the battery's charge; the client puts that
     // battery into its own inventory as the game's take does. ChargerGivePayload.
-    ChargerState = 315,
-    ChargerIntent = 316,
-    ChargerGive = 317,
+    ChargerState = 327,
+    ChargerIntent = 328,
+    ChargerGive = 329,
     // The car battery charger's clips and a loose ATV battery's charge (coop/interactables/car_charger_sync). HOST->ALL:
     // a car charger's clips (the battery each is on and its polarity) and a loose battery's charge and pins, when they
     // change, a charge every 2 s while it moves, and every one to a joiner; a client writes them and runs no charge of its
     // own. Not pre-world. CarChargerStatePayload. CLIENT->HOST: this client's player moved a clip, as the charger's own
     // used event and drag left it here; the host judges the reach and the batteries and sets it on its own copy, and its
     // row answers. Never relayed. Not pre-world. CarChargerIntentPayload.
-    CarChargerState = 318,
-    CarChargerIntent = 319,
+    CarChargerState = 330,
+    CarChargerIntent = 331,
     // The Ariral's float (trigger_agrav_C, coop/world/agrav_sync). HOST->ALL: the bodies the host's event set rising, each
     // with the rise the host measured, and those whose gravity came back on, by host element id;
     // a client switches its own copy the same way and asks the host where a dropped one rests. Never relayed. Not
     // pre-world. Late join: none, the float lasts seconds and its props rest where the joiner's world loads them.
     // AgravStatePayload.
-    AgravState = 320,
+    AgravState = 332,
     // Client to host: this client's player took an ATV or the witch broom from the spawn menu (atv_spawn_ask). The
     // client's own ATV is removed and the host, judging the sender (world ready, the place within 20 m of its
     // body, one ask per 3 s), spawns the ATV there, which the ATV lane's AtvSpawn brings to every peer, the asker's
     // included. Never relayed. Not pre-world. Late join: none, an ask is an act. AtvSpawnAskPayload.
-    AtvSpawnAsk = 321,
+    AtvSpawnAsk = 333,
     // Client to host: a change to the Arirals' reputation this client's own player made (coop/world/arir_rep_sync): its
     // wake, its swing at the follower, its photo of the visit ship. The client's own addAriralRep is refused; the host
     // judges the sender (world ready, the cause's own amount, one a second, a photo once) and makes the change, whose
     // value then goes to every peer. Never relayed. Not pre-world. Late join: none, an ask is an act. ArirRepIntentPayload.
-    ArirRepIntent = 322,
+    ArirRepIntent = 334,
     // Client to host: this client's own game ran an Anomalous entity's act that is the host's to run (its own copy is
     // cancelled): op 1, its dirt hole dug up the basalt pillar's buried stone at `x, y, z`; op 2, its player woke with
     // the Christmas tree up (the Nisse). The host judges the sender's reach and runs the act on its own copy. Never
     // relayed; not pre-world. Late join: none, an ask is an act. AnomalyAskPayload.
-    AnomalyAsk = 323,
+    AnomalyAsk = 335,
     // Client to host: this client's shovel or rake scooped a trash pile, asked instead of run (its own turnIntoScrap
     // is cancelled). The host judges the sender's reach and runs the pile's turnIntoScrap on its copy; the scrap and
     // the pile's end cross as props. Never relayed; not pre-world. Late join: none, an ask is an act.
     // ChipScrapAskPayload.
-    ChipScrapAsk = 324,
+    ChipScrapAsk = 336,
     // HOST->ALL: a light's or the hot plate's switch (a lamp, a wall light, a spotlight's head, the beacon, the hot
     // plate) landed on the host's copy (coop/props/prop_switch_sync); to a joiner, every one at its ready edge. Never
     // relayed; not pre-world. PropSwitchPayload.
-    PropSwitchState = 325,
+    PropSwitchState = 337,
     // CLIENT->HOST: this client's press of such a switch, run on its copy and asked of the host, which judges the
     // sender's reach and switches its own copy, whose PropSwitchState answers; a refusal is answered with the host's
     // state, to the asker. Never relayed. PropSwitchPayload.
-    PropSwitchIntent = 326,
+    PropSwitchIntent = 338,
     // HOST->ALL: a butter churn's milk, churning speed and butter (coop/props/butter_churn_sync), when a churn, a pour or a
     // take changed them; to a joiner, every churn at its ready edge; to one asker, a refusal's state, or the grant of a
     // take (`grant`), which its copy runs into its own inventory. Never relayed; not pre-world. ButterChurnStatePayload.
-    ButterChurnState = 327,
+    ButterChurnState = 339,
     // CLIENT->HOST: this client's churn, pour or take of a churn's butter. The host judges the sender's reach and runs
     // it on its own copy; a take is granted to one asker. Never relayed. ButterChurnAskPayload.
-    ButterChurnAsk = 328,
+    ButterChurnAsk = 340,
     // HOST->ALL: a remote drone's switch and energy (coop/props/rdrone_sync), when its switch changes or its energy
     // crosses a 5% step; to a joiner, every drone; to one asker, a refused switch's state. The host flies the drone and
     // its pose rides the drive stream. Never relayed; not pre-world. RdroneStatePayload.
-    RdroneState = 329,
+    RdroneState = 341,
     // CLIENT->HOST: this client's flight of a drone from its laptop (op 1, the sliders' summed moves) or its press of
     // the drone's switch (op 2, judged by reach). The host runs it on its own copy. Never relayed. RdroneAskPayload.
-    RdroneAsk = 330,
+    RdroneAsk = 342,
     // Both ways, chunked (BlobChunkPayload), a picture in parts (coop/props/photo_sync): CLIENT->HOST op 1, this
     // client's camera print, its capture; HOST->ALL op 2, a printed photo's picture with its index in the host's save,
     // naming the printer when a client's print filed it. Never relayed; not pre-world.
-    PhotoImage = 331,
+    PhotoImage = 343,
     // CLIENT->HOST: this client's tape click on a prop (coop/props/tape_sync). Never relayed. TapeAskPayload.
-    TapeAsk = 332,
+    TapeAsk = 344,
     // HOST->the asker: the host's answer to a tape click: mended, at full or refused, and the tape's uses left. Never
     // relayed. TapeStatePayload.
-    TapeState = 333,
+    TapeState = 345,
     // CLIENT->HOST: the pour blobs this client's tipped bucket spawned in its world, their place and velocity, which the
     // host spawns itself (coop/props/bucket_pour). Never relayed; not pre-world. BucketPourAskPayload.
-    BucketPourAsk = 334,
+    BucketPourAsk = 346,
     // HOST->ALL: a cremator's fuel and fuel valve (coop/interactables/gasoline_sync), on a change; to a joiner, every
     // cremator. Never relayed; not pre-world. CrematorFuelPayload.
-    CrematorFuel = 335,
+    CrematorFuel = 347,
     // HOST->ALL: a gas can's fuel (coop/interactables/gasoline_sync), on a change; to a joiner, every can. Never relayed;
     // not pre-world. GasCanPayload.
-    GasCanState = 336,
+    GasCanState = 348,
     // CLIENT->HOST: this client's copy of a gas can lost fuel to its player's pour; the host takes it as the can's fuel,
     // never higher. Never relayed. GasCanPayload.
-    GasCanSpend = 337,
+    GasCanSpend = 349,
     // CLIENT->HOST: this client's custom picture pick on a frame or poster, its file name (coop/props/custom_picture_sync).
     // Never relayed; not pre-world. CustomPicturePayload.
-    PictureAsk = 338,
+    PictureAsk = 350,
     // HOST->ALL: a frame's or poster's custom picture file name; to a joiner, every named frame and held poster; to a
     // refused asker, the host's name. Never relayed; not pre-world. CustomPicturePayload.
-    PictureState = 339,
+    PictureState = 351,
     // HOST->ALL, chunked (BlobChunkPayload): the bay window's whole grime picture in parts
     // (coop/interactables/window_dirt_sync): to a joiner at its connect, and in place of its tiles when most of the
     // window changed at once. Never relayed; not pre-world.
-    WindowImage = 340,
+    WindowImage = 352,
 
     // CLIENT->HOST a board's picture after a stroke, drawn on the revision named; HOST->ALL the world's picture at its
     // revision (coop/world/whiteboard_sync), chunked (BlobChunkPayload): [u64 board key][u32 revision][u32 picture
     // length][base64 text]. Never relayed past the host; not pre-world.
-    BoardImage = 354,
+    BoardImage = 366,
 
     // HOST->ALL: a dirt splotch the host's window drew (its `dirty`: mat_cleanbrush_glassdirt at a random place, size
     // and angle); every client draws the same splotch (coop/interactables/window_stroke_sync). Never relayed; not
     // pre-world. WindowSplotchPayload.
-    WindowSplotch = 355,
+    WindowSplotch = 367,
 
     // HOST->ALL, chunked (BlobChunkPayload): one tile of the bay window's picture, [u16 x][u16 y][u16 w][u16 h][JPEG],
     // after a change no other message carried (a dab of a sponge no one holds); a client draws it over that part of its
     // window (coop/interactables/window_dirt_sync). Never relayed; not pre-world.
-    WindowTile = 356,
+    WindowTile = 368,
 
     // CLIENT->HOST: a craft this client's player picked at a workbench, its own run refused (coop/props/craft_sync); the
     // host judges it and runs the bench's own craftItem, whose destroys and spawns the prop lanes carry. Never relayed;
     // not pre-world. CraftAskPayload.
-    CraftAsk = 357,
+    CraftAsk = 369,
 
     // HOST->ALL: a recipe the host's save learned (saveSlot_C::addRecipe), which each client's own save slot takes, as its
     // crafting book shows it; to a joiner, every learned recipe at its world-ready (coop/props/craft_sync). Never
     // relayed; not pre-world. CraftRecipePayload.
-    CraftRecipe = 358,
+    CraftRecipe = 370,
 
     // CLIENT->HOST: a dirt hole this client's player dug with a shovel, its own reveal refused and the hole taken away
     // (coop/world/dig_sync); the host judges it and digs the same hole, whose reveal and hole the prop lanes carry. Never
     // relayed; not pre-world. DigAskPayload.
-    DigAsk = 359,
+    DigAsk = 371,
 
     // CLIENT->HOST a check of this client's player's metal detector, HOST->ALL its own or a client's it passed on
     // (coop/props/detector_sync): the hit, its normal, the strength and whether anything was found. Not pre-world.
     // DetectorPulsePayload.
-    DetectorPulse = 360,
+    DetectorPulse = 372,
 
     // HOST->ALL a dirt hole the host's world has (op 0, its place and ground) or no longer has (op 1); CLIENT->HOST a
     // hole's copy this client's player filled (op 1). coop/world/dig_sync. Not pre-world. DigHolePayload.
-    DigHole = 361,
+    DigHole = 373,
 
     // CLIENT->HOST a vending machine's coin put in, buy or change (coop/props/vending_sync): the host judges it and runs
     // its own machine's verb, whose coins and items the prop lanes carry. Never relayed; not pre-world. VendingAskPayload.
-    VendingAsk = 362,
+    VendingAsk = 374,
 
     // HOST->ALL a vending machine's balance and stock (coop/props/vending_sync), when either changes and to a joiner.
     // Not pre-world. VendingStatePayload.
-    VendingState = 363,
+    VendingState = 375,
 
     // CLIENT->HOST a treasure chest's open or gold, or a bee box's bees or honey (coop/props/prop_verb_sync): the host
     // judges it and does it on its own copy. Never relayed; not pre-world. PropVerbAskPayload.
-    PropVerbAsk = 364,
+    PropVerbAsk = 376,
 
     // HOST->ALL a treasure chest's or bee box's state (coop/props/prop_verb_sync), when it changes and to a joiner. Not
     // pre-world. PropVerbStatePayload.
-    PropVerbState = 365,
+    PropVerbState = 377,
 
     // CLIENT->HOST its flamethrower's flame on or off, HOST->ALL a player's (coop/props/flame_sync): every other peer
     // shows it on its copy of that player's hand item; the host's casts make the fires. Not pre-world. FlameStatePayload.
-    FlameState = 366,
+    FlameState = 378,
 
     // CLIENT->HOST its fun gun's hitscan shot, HOST->ALL a player's (coop/props/gun_sync): every other peer plays its
     // sound and flash and leaves its bullet holes. Not pre-world. GunShotPayload.
-    GunShot = 367,
+    GunShot = 379,
 
     // CLIENT->HOST its crossbow's bolt or thrown plunger, HOST->ALL a player's (coop/props/gun_sync): every other peer
     // flies a copy of it, a bolt's damage refused (the shooter's hit lane carries that), a plunger's landing left to the
     // thrower's own (its stuck plunger is the host's). Not pre-world. BoltShotPayload.
-    BoltShot = 368,
+    BoltShot = 380,
 
     // CLIENT->HOST a wire this client's player drew (coop/props/wire_sync): its two ends, which the host makes it from.
     // Never relayed; not pre-world. WireAskPayload.
-    WireAsk = 369,
+    WireAsk = 381,
 
     // HOST->ALL a wire the host's world has, its save key and its two ends (coop/props/wire_sync): every peer makes its
     // copy, a joiner every wire made this session. Not pre-world. WireBornPayload.
-    WireBorn = 370,
+    WireBorn = 382,
 
     // CLIENT->HOST a wire this client's player cut, HOST->ALL a wire the host's world lost (coop/props/wire_sync), by its
     // save key. Not pre-world. WireCutPayload.
-    WireCut = 371,
+    WireCut = 383,
 
     // CLIENT->HOST this client's player's spark on a wire or a wire part, its spark held there or let go, or its press
     // of a wire button (coop/props/wire_sync): the host runs it in its circuit. Never relayed; not pre-world.
     // WirePulsePayload.
-    WirePulse = 372,
+    WirePulse = 384,
 
     // HOST->ALL the wire parts its circuits turned on or off (coop/props/wire_sync): every client shows their light,
     // sound and effects. Not pre-world. WirePowerPayload.
-    WirePower = 373,
+    WirePower = 385,
 
     // CLIENT->HOST a weld this client's player made (coop/props/joint_sync): its two props and places, which the host
     // welds. Never relayed; not pre-world. WeldAskPayload.
-    WeldAsk = 374,
+    WeldAsk = 386,
 
     // HOST->ALL a weld the host's world made, its save key, props and places (coop/props/joint_sync): every peer welds
     // its copies. Not pre-world. WeldBornPayload.
-    WeldBorn = 375,
+    WeldBorn = 387,
 
     // CLIENT->HOST a strut this client's player set with the strut maker (coop/props/joint_sync): its place and two
     // ends, which the host makes. Never relayed; not pre-world. GstAskPayload.
-    GstAsk = 376,
+    GstAsk = 388,
 
     // HOST->ALL a strut's two ends (coop/props/joint_sync): every peer ties its copy of the strut, to a joiner every
     // strut tied. Not pre-world. GstTiePayload.
-    GstTie = 377,
+    GstTie = 389,
 
     // HOST->ALL a glue point the host's glue left on a prop (coop/props/joint_sync): every peer puts one there, a joiner
     // every one. Not pre-world. GlueBornPayload.
-    GlueBorn = 378,
+    GlueBorn = 390,
 
     // CLIENT->HOST its arir gun's shot or its opening or closing, HOST->ALL a player's (coop/props/arir_gun_sync): every
     // other peer fires, opens or closes its copy; the host's copy of a client's gun fires the beam whose hits count.
     // Not pre-world. ArirGunPayload.
-    ArirGun = 379,
+    ArirGun = 391,
 
     // CLIENT->HOST a glue point its player's glue bottle left on a prop (coop/props/joint_sync): the host makes it on its
     // copy of that prop and sends it to all as GlueBorn. Never relayed; not pre-world. GlueBornPayload.
-    GlueAsk = 380,
+    GlueAsk = 392,
 
     // HOST->ALL: a montage a creature's graph started on the host, on an Npc element (coop/creatures/npc_montage_relay):
     // each client's copy plays it on the named component. A start, sent once; never relayed; not pre-world. Late join:
     // none. NpcMontagePayload.
-    NpcMontage = 381,
+    NpcMontage = 393,
     // CLIENT->HOST: this client's fishing rod, as its hand holds it (coop/props/fishing_sync): a cast, the line's length,
     // the reel-in and the bait its new rod came with, and the asks to load an aimed-at bait or give the loaded one back.
     // The host judges the sender's hand and the rod's state, does it on its mirror of that hand and tells the others.
     // Never relayed; not pre-world. FishPayload.
-    FishAsk = 382,
+    FishAsk = 394,
     // HOST->ALL: a player's rod as the host holds it: a cast (the line's start velocity), its length, the reel-in, the
     // bait and a catch on the line (the caught prop's element id). Each peer shows it on that player's rod. Late join:
     // every rod's bait, every line out and every catch on one. Not pre-world. FishPayload.
-    FishState = 383,
+    FishState = 395,
     // HOST->ALL: whether the radios are jammed: while the host's game runs an event (its activeEvents count above
     // zero) no radio voice crosses, and the host drops any it is sent (coop/voice/voice_chat). Sent on change; late
     // join: the current state. Not pre-world. RadioJamPayload.
-    RadioJam = 384,
+    RadioJam = 396,
     // CLIENT->HOST its crank flashlight's crank, HOST->ALL a player's (coop/props/flame_sync): every other peer runs the
     // crank on its copy of that player's hand item, which lights its lamp a moment. Not pre-world; late join: none, a
     // crank is a moment. CrankCuePayload.
-    CrankCue = 385,
+    CrankCue = 397,
     // CLIENT->HOST its player's use of a mic repeater (a recording's start, a play, a clear, a stream's start or end),
     // HOST->ALL a player's (coop/voice/repeater_voice). Not pre-world; late join: none. RepeaterCuePayload.
-    RepeaterCue = 386,
+    RepeaterCue = 398,
     // CLIENT->HOST a voice frame of its player's recording on a mic repeater, HOST->ALL the recorder's (coop/voice/
     // repeater_voice): every peer keeps the repeater's clip. Not pre-world; late join: none. RepeaterFramePayload.
-    RepeaterFrame = 387,
+    RepeaterFrame = 399,
     // CLIENT->HOST an explosion a shared prop's own graph made on this client (a barrel's or mine's break, a lithium's or
     // a dingus's blast): the prop by its eid and the explosion as the host would send it (coop/world/explosion_sync). The
     // host makes it if its own copy of the prop still stands. Never relayed; not pre-world. PropExplosionRequestPayload.
-    PropExplosionRequest = 388,
+    PropExplosionRequest = 400,
     // CLIENT->HOST a strike its player's lightning rod made (coop/world/weather_lightning): its place. The host makes its own
     // strike there, which goes to every other peer as LightningStrike. Never relayed; not pre-world. LightningStrikePayload.
-    RodStrike = 389,
+    RodStrike = 401,
     // CLIENT->HOST a clump its player's garbage gun fired (coop/props/garbage_gun_sync): its start and speed. The host makes
     // the clump, which crosses as its own birth. Never relayed; not pre-world. GarbageShotPayload.
-    GarbageShot = 390,
+    GarbageShot = 402,
     // HOST->ALL an open container's glued props (coop/props/open_container_sync), on a change; to a joiner, every container
     // that holds one. Never relayed; not pre-world. OpenContainerStatePayload.
-    OpenContainerState = 391,
+    OpenContainerState = 403,
     // CLIENT->HOST a shot its player's kavotia, Igetis or doohickey gun fired (coop/props/gun_sync): the shot's class
     // and its spawn transform. The host fires it, a world actor every peer mirrors. Never relayed; not pre-world.
     // GunShotAskPayload.
-    GunShotAsk = 392,
+    GunShotAsk = 404,
     // CLIENT->HOST a drawable paper's picture when its drawer's screen closes; HOST->ALL the world's (coop/props/
     // paper_draw_sync), chunked (BlobChunkPayload): [u32 paper eid][u32 length][PNG]. Never relayed past the host; not
     // pre-world.
-    PaperImage = 393,
+    PaperImage = 405,
     // HOST->ALL a bunny doll's place when it moves, its end, and to a joiner; CLIENT->HOST the place of a doll its player
     // drags (coop/props/doll_sync). Never relayed; not pre-world. DollPosePayload.
-    DollPose = 394,
+    DollPose = 406,
 
     // CLIENT->HOST: water a client's bucket took on its own -- the game's own fill while the bucket is carried,
     // where the host's rows pin the copy and the client's change would otherwise be overwritten within a tick
     // (coop/props/bucket_sync, from the pin). The host judges the sender (its body within reach of its copy) and
     // writes the level on its own bucket, which goes out as a BucketState row. Never relayed; not pre-world.
-    BucketFillAsk = 341,
+    BucketFillAsk = 353,
     // CLIENT->HOST: the camera this client's player watches (coop/interactables/camera_watch_sync): its laptop open on the
     // cameras panel with a camera selected, or none. Never relayed; not pre-world. CameraWatchAskPayload.
-    CameraWatchAsk = 342,
+    CameraWatchAsk = 354,
     // HOST->ALL: a camera watched by any player, or by none any more; to a joiner, every watched camera. Never relayed;
     // not pre-world. CameraWatchStatePayload.
-    CameraWatchState = 343,
+    CameraWatchState = 355,
     // HOST->ALL: a base door's two leaves where the host's addDamage left them (coop/interactables/door_dent_sync); to a
     // joiner, every door sent. Never relayed; not pre-world. DoorDentStatePayload.
-    DoorDentState = 344,
+    DoorDentState = 356,
     // CLIENT->HOST: a security camera this client's player turned, its aim targets after the turn
     // (coop/interactables/camera_aim_sync). Never relayed; not pre-world. CameraAimPayload.
-    CameraAimAsk = 345,
+    CameraAimAsk = 357,
     // HOST->ALL: a camera's aim targets after a turn, the turning client's skipped; to a joiner, every camera turned.
     // Never relayed; not pre-world. CameraAimPayload.
-    CameraAimState = 346,
+    CameraAimState = 358,
     // CLIENT->HOST: a security camera this client's player renamed at the laptop (coop/interactables/camera_screen_sync).
     // Never relayed; not pre-world. CameraNamePayload.
-    CameraNameAsk = 347,
+    CameraNameAsk = 359,
     // HOST->ALL: a camera's name, the renaming client's skipped; to a joiner, every camera renamed. Never relayed; not
     // pre-world. CameraNamePayload.
-    CameraNameState = 348,
+    CameraNameState = 360,
     // CLIENT->HOST: the camera a TV this client's player set shows, or none (camera_screen_sync). Never relayed; not
     // pre-world. TvCameraPayload.
-    TvCameraAsk = 349,
+    TvCameraAsk = 361,
     // HOST->ALL: the camera a TV shows, or none, the setting client's skipped; to a joiner, every TV set. Never relayed;
     // not pre-world. TvCameraPayload.
-    TvCameraState = 350,
+    TvCameraState = 362,
     // CLIENT->HOST: a photo this client's player took, its camera's place and flash (coop/props/photo_flash_sync); the
     // host shows it and sends it on as EventCue 139 or 140. Never relayed; not pre-world. PhotoFlashAskPayload.
-    PhotoFlashAsk = 351,
+    PhotoFlashAsk = 363,
     // CLIENT->HOST: a soap bar this client's player used on its sponge, one taken on its copy (coop/props/soap_sync).
     // Never relayed; not pre-world. SoapCountPayload, the count its copy has left.
-    SoapUseAsk = 352,
+    SoapUseAsk = 364,
     // HOST->ALL: a soap bar's count after a use, the host's or a client's it judged, or the host's count back to a refused
     // asker. Never relayed; not pre-world; a joiner reads it in the bar's record. SoapCountPayload.
-    SoapCount = 353,
+    SoapCount = 365,
 
     // Client to host: this client's work on an ATV's wheels or spare (atv_part's op): a wheel unbolted, a held wheel
     // fitted or stowed as the spare, the spare taken. The client's own body is cancelled; the host judges the sender
@@ -2031,6 +2031,25 @@ enum class ReliableKind : uint16_t {
     // other client; the host's own goes to every client, which plays it as it stands. Not pre-world. Late join: none, a
     // sound is a one-shot. SoundAtPayload.
     SoundAt = 282,
+
+    // Host to one joining client, at its connect replay (coop/building/building_snapshot): the walls, nails and
+    // posters the host holds, each named by its save key, and the pieces its save held that the host has lost
+    // since. op 0 piece: one the host holds now, with its element id, the key it carries, the key it was found with
+    // (the same unless the host made it unique) and its class; the joiner binds its own copy of it to that id. op 1
+    // gone: the joiner's save held a piece under this key that the host no longer holds; the joiner destroys its
+    // copy. op 2 end: the last op of the replay for the slot. Every piece the host holds is sent at every replay.
+    // Never relayed; refused from a client; not pre-world. Late join: this is it. BuildingSnapshotPayload.
+    BuildingSnapshot = 300,
+
+    // Host to every ready client (and to a joiner behind its join gate), as chunked blobs (coop/net/blob_chunks), one
+    // op per blob (coop/building/building_state): a wall, poster or nail is born (op 1: its element id, key, class and
+    // record, the record carrying the transform), its record changes (op 2, the record again), or it is destroyed
+    // (op 3); a join sends op 2 after each piece of BuildingSnapshot, which carries the identity; ops 4 and 5 are dev
+    // marks the building state drill sends and a peer accepts only while that drill is on. A birth and a state carry
+    // whether the host's wall took damage since it loaded, which decides the crack a client shows, and a nail's the
+    // element ids of its two ends and its attachment, with its transform relative to it. Never relayed; refused
+    // from a client; not pre-world. Late join: the join's op 2 per piece, before BuildingSnapshot's end. kBuildingState*.
+    BuildingState = 301,
 };
 
 #pragma pack(push, 1)
@@ -4705,6 +4724,30 @@ struct HookRetrievePayload {
     uint8_t pad[2];  // 2 -- zero
 };
 static_assert(sizeof(HookRetrievePayload) == 36, "HookRetrievePayload must be 36 bytes");
+
+// BuildingSnapshot. A piece is named by its save key; the host's element id binds the joiner's copy.
+inline constexpr uint8_t kBuildingSnapshotPiece = 0;  // a piece the host holds
+inline constexpr uint8_t kBuildingSnapshotGone  = 1;  // a piece the joiner's save held that the host has lost
+inline constexpr uint8_t kBuildingSnapshotEnd   = 2;  // the replay's last op for the slot
+struct BuildingSnapshotPayload {
+    uint8_t       op;       // 1 -- kBuildingSnapshot*
+    uint8_t       pad[3];   // 3 -- zero
+    uint32_t      eid;      // 4 -- piece: the host's element id; else 0
+    float         locX, locY, locZ;  // 12 -- world cm: piece: where it stands; gone: where the lost copy stood at the cut; end: 0
+    WireKey       key;      // 32 -- piece: the key it carries now; gone: the key the joiner's copy holds; end: empty
+    WireKey       origKey;  // 32 -- piece: the key it was found with, equal to `key` unless the host re-keyed it; else empty
+    WireClassName cls;      // 64 -- piece: its class; else empty
+};
+static_assert(sizeof(BuildingSnapshotPayload) == 148, "BuildingSnapshotPayload must be 148 bytes");
+static_assert(sizeof(BuildingSnapshotPayload) <= 256 - 20 - 8,
+              "BuildingSnapshotPayload must fit in one reliable datagram");
+
+// BuildingState: the op byte at the head of each blob (the layout of every op is in coop/building/building_state.h).
+inline constexpr uint8_t kBuildingStateBirth    = 1;  // a wall, poster or nail is born: identity and record
+inline constexpr uint8_t kBuildingStateState    = 2;  // its record changed, or the join's copy of it
+inline constexpr uint8_t kBuildingStateDestroy  = 3;  // it ended
+inline constexpr uint8_t kBuildingStateMark     = 4;  // [dev] the building state drill's expected state
+inline constexpr uint8_t kBuildingStateNailMark = 5;  // [dev] the same for a nail: its ends, attachment, flags and poses
 
 // One chunk of a serialized blob, shared by every chunked kind; the assembly key is (sender slot,
 // kind, blobSeq); chunks arrive in order; coop/blob_chunks owns send and reassembly. The email
