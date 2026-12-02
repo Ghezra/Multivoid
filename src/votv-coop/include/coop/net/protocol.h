@@ -6523,7 +6523,8 @@ struct KerfurHoldStatePayload {
     uint32_t eid;
     uint32_t held;   // the held prop's element id, 0 for none
     uint8_t kill;    // 1 in murder mode
-    uint8_t _pad[3];
+    uint8_t onAtv;   // 1 while it sits on an ATV (sitOnCar): its animation's isOnATV
+    uint8_t _pad[2];
 };
 static_assert(sizeof(KerfurHoldStatePayload) == 12, "KerfurHoldStatePayload must be 12 bytes");
 

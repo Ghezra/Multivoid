@@ -356,7 +356,7 @@ the joiner at its ready edge.
 
 | Limit | Evidence |
 |---|---|
-| The Omega's sit-on-the-ATV verb is not synced; its take_object, kill, outfit and pat are (`kerfur_hold_sync`, `kerfur_command`, `kerfur_dress_sync`) | `[V]` `coop/creatures/kerfur_command`, the verb table |
+| The Omega's seat on an ATV is shown on a client's copy (its animation's isOnATV, `kerfur_hold_sync`), not driven on the rig; its take_object, kill, outfit and pat are synced (`kerfur_hold_sync`, `kerfur_command`, `kerfur_dress_sync`) | `[V]` `coop/creatures/kerfur_command`, the verb table |
 | The Omega's equipment screen is the presser's own; its floppy state on a client's copy follows the host's, and the copy no longer runs get-reports itself (`kerfur_reports_guard`) | `[V]` the object viewer is a widget |
 | The Puddle, Shadow Figura and Skerfuro are one player's own (they come for, or show to, the player who set them off). A Killer Birch's angry walk and its kill read the host's view alone, a pillar's spread and the birch's moves lean toward the host's player, and a Nisse's or Wolfgang's own acts (presents, feeding) run on the host's copy only | `[V]` `coop/creatures/birch_sync`, `coop/world/hexpillar_sync`: the game's own reads of player 0 |
 | Only one stalker class is owned per peer so far | `[V]` `coop/creatures/owner_entity_sync`, the member table |

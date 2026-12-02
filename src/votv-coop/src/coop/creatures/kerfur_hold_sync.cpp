@@ -114,8 +114,22 @@ bool Capture(void* actor, SR::SaveRecord& rec) {
 
 struct Told {
     uint32_t held = 0;
-    uint8_t kill = 0;
+    uint8_t kill = 0, onAtv = 0;
 };
+
+// The Omega's animation's isOnATV, which sitOnCar and getOffCar set (the ATV calls them on the host's alone).
+bool ReadOnAtv(void* omega) {
+    void* const anim = LiveField(omega, L"anim");
+    return anim && ReadFlag(anim, L"isOnATV");
+}
+void WriteOnAtv(void* omega, bool on) {
+    void* const anim = LiveField(omega, L"anim");
+    int32_t off = -1;
+    uint8_t mask = 0;
+    if (!anim || !R::FindBoolProperty(R::ClassOf(anim), L"isOnATV", off, mask) || off < 0) return;
+    uint8_t& b = static_cast<uint8_t*>(anim)[off];
+    b = on ? static_cast<uint8_t>(b | mask) : static_cast<uint8_t>(b & ~mask);
+}
 std::unordered_map<uint32_t, Told> g_told;
 bool g_ready[N::kMaxPeers] = {};
 uint64_t g_nextPoll = 0;
@@ -125,6 +139,7 @@ N::KerfurHoldStatePayload StateOf(void* omega, uint32_t eid) {
     p.eid = eid;
     p.held = EidOf(LiveField(omega, L"holdObject"));
     p.kill = ReadFlag(omega, L"kill") ? 1 : 0;
+    p.onAtv = ReadOnAtv(omega) ? 1 : 0;
     return p;
 }
 
@@ -145,14 +160,16 @@ void HostPoll() {
         if (!eid) continue;
         const N::KerfurHoldStatePayload p = StateOf(o, eid);
         for (int slot = 1; slot < static_cast<int>(N::kMaxPeers); ++slot)
-            if (joiner[slot] && (p.held || p.kill))
+            if (joiner[slot] && (p.held || p.kill || p.onAtv))
                 g_session->SendReliableToSlot(slot, N::ReliableKind::KerfurHoldState, &p, sizeof(p));
         Told& t = g_told[eid];
-        if (t.held == p.held && t.kill == p.kill) continue;
+        if (t.held == p.held && t.kill == p.kill && t.onAtv == p.onAtv) continue;
         if (g_session->connected() && g_session->SendReliable(N::ReliableKind::KerfurHoldState, &p, sizeof(p))) {
-            UE_LOGI("kerfur_hold: HOST Omega eid %u holds %u, murder mode %u -- named to every client", eid, p.held, p.kill);
+            UE_LOGI("kerfur_hold: HOST Omega eid %u holds %u, murder mode %u, on an ATV %u -- named to every client", eid,
+                    p.held, p.kill, p.onAtv);
             t.held = p.held;
             t.kill = p.kill;
+            t.onAtv = p.onAtv;
         }
     }
 }
@@ -161,7 +178,7 @@ void HostPoll() {
 
 struct Wanted {
     uint32_t held = 0;
-    uint8_t kill = 0;
+    uint8_t kill = 0, onAtv = 0;
     bool done = false;
 };
 std::unordered_map<uint32_t, Wanted> g_wanted;
@@ -189,6 +206,7 @@ void ClientApply() {
                 }
             }
         }
+        if ((w.onAtv != 0) != ReadOnAtv(omega)) WriteOnAtv(omega, w.onAtv != 0);   // its seat pose, as the host's
         if (w.kill && !ReadFlag(omega, L"kill")) {
             CallNoArgs(omega, L"startKill");
             UE_LOGI("kerfur_hold: CLIENT Omega eid %u is in murder mode here, as the host's", e.first);
@@ -334,10 +352,11 @@ bool OnClientTakeObject(void* omega) {
 }
 
 void OnState(const N::KerfurHoldStatePayload& p) {
-    if (!IsClient() || !p.eid || p.kill > 1) return;
+    if (!IsClient() || !p.eid || p.kill > 1 || p.onAtv > 1) return;
     Wanted& w = g_wanted[p.eid];
     w.held = p.held;
     w.kill = p.kill;
+    w.onAtv = p.onAtv;
     w.done = false;
 }
 

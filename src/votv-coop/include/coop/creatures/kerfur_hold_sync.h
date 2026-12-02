@@ -1,7 +1,8 @@
 // coop/creatures/kerfur_hold_sync.h -- an Omega's carried object and murder mode on every peer, and a client's take_object.
 //
 // HOST: twice a second each Omega's held prop (holdObject, attached to its grabPivot) and murder mode (`kill`, set by
-// startKill: the axe shown, the face angry, the game's event set) are read, and a change goes to every client
+// startKill: the axe shown, the face angry, the game's event set) and its seat on an ATV (its animation's isOnATV, which
+// the ATV sets on the host's alone) are read, and a change goes to every client
 // (KerfurHoldState), the whole set to a joiner at its world-ready. CLIENT: the copy of the held prop is attached to the
 // copy of the Omega's grabPivot, and a copy whose host is in murder mode runs its own startKill.
 // A client's take_object (the radial's give or take back) is cancelled at the seat (kerfur_command_seat) and asked of
