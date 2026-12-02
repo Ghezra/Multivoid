@@ -25,6 +25,10 @@ namespace {
 namespace R = reflection;
 namespace SR = save_record;
 
+// A piece's record names its own class (a buried item, a wall poster, a custom wall), which is no prop's: resolved in any
+// family, as the save's own load finds it.
+const class_resolve::Family& OwnClass() { return class_resolve::AnyFamily(); }
+
 struct ClassRow {
     const wchar_t* name;
     Kind kind;
@@ -255,19 +259,19 @@ bool Apply(void* piece, const SR::SaveRecord& r, void* endA, void* endB, SR::Cla
         SR::SaveRecord game = r;
         WriteFlag(piece, L"nolight", game.bools.back()[0]);
         game.bools.pop_back();
-        return SR::ApplyRecordVia(piece, loadFn, game, load);
+        return SR::ApplyRecordVia(piece, loadFn, game, load, OwnClass());
     }
     if (KindOf(piece) == Kind::Faucet) {
         // Its loadData sets the tap and the hose key from the record, which carries neither: they stay as they are.
         const bool active = ReadFlag(piece, L"active");
         R::FName hoseKey{};
         const bool keyed = ReadField(piece, L"hose_key", hoseKey);
-        if (!SR::ApplyRecordVia(piece, loadFn, r, load)) return false;
+        if (!SR::ApplyRecordVia(piece, loadFn, r, load, OwnClass())) return false;
         WriteFlag(piece, L"active", active);
         if (keyed) WriteField(piece, L"hose_key", hoseKey);
         return true;
     }
-    if (!SR::ApplyRecordVia(piece, loadFn, r, load)) return false;
+    if (!SR::ApplyRecordVia(piece, loadFn, r, load, OwnClass())) return false;
     // A buried item's loadData does not run actor_save_C's, which sets the key: the record's key is written here, as the
     // save's own load gives it.
     if (KindOf(piece) == Kind::Buried) {
