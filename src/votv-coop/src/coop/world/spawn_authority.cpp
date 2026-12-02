@@ -226,6 +226,10 @@ UE_FACT_FN(kRowErieZoneTick, "spawn_authority", L"erieZone_C", L"ReceiveTick", D
 UE_FACT_FN(kRowErieRiseDone, "spawn_authority", L"erieRise_C", L"OnCompleted_7485A2DE4EC0D8B801273ABF7396B39B", Declared);
 UE_FACT_FN(kRowErieRiseNotify, "spawn_authority", L"erieRise_C", L"OnNotifyBegin_7485A2DE4EC0D8B801273ABF7396B39B", Declared);
 UE_FACT_FN(kRowMissileTick, "spawn_authority", L"artilleryMissle_C", L"ReceiveTick", Declared);
+// The gamemode's locker roll mints the gore-in-a-locker scene, whose begin play spills gore and food props: a client
+// rolled its own locker and spilled its own props. The host's scene and props cross.
+UE_FACT_FN(kRowLockerHeadGamemode, "spawn_authority", L"mainGamemode_C", L"ticker_lockerHead", Declared);
+UE_FACT_FN(kRowBeginPlayLockerCorpse, "spawn_authority", L"lockerCorpse_C", L"ReceiveBeginPlay", Declared);
 // The UFO that lifts a Firetank picks a Kerfur on its own timer and turns it into its prop: the host's pick crosses.
 UE_FACT_FN(kRowKillKerfurUfoAbducter, "spawn_authority", L"ufoAbducter_C", L"killKerfur", Declared);
 
@@ -426,6 +430,8 @@ constexpr Row kRows[] = {
     {&kRowKillKerfurUfoAbducter, "ufoAbducter.killKerfur"},
     {&kRowTickSlitherItem, "slitherItem.ReceiveTick"},
     {&kRowTimerFireballAsmodena, "asmodena.timerFireball"},
+    {&kRowLockerHeadGamemode, "gamemode.ticker_lockerHead"},
+    {&kRowBeginPlayLockerCorpse, "lockerCorpse.ReceiveBeginPlay"},
     {&kRowErieReduceRep, "erie.reduceRep"},
     {&kRowErieDescend, "erie.descend"},
     {&kRowErieCheckClip, "erie.checkClip"},

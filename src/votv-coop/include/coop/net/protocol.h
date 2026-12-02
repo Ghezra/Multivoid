@@ -34,7 +34,7 @@ inline constexpr uint32_t kMagic = 0x564D5450u;
 // This file is past the 1500-line hard cap and stays there: it is the single-feature exception the
 // rule names. One wire format, whose enum, payload structs and static_asserts are read together;
 // splitting it would put a kind's number in one file and its bytes in another.
-inline constexpr uint16_t kProtocolVersion = 420;
+inline constexpr uint16_t kProtocolVersion = 421;
 
 // The build line. Ghezra/Multivoid's builds are their own line, shown "bg283" where upstream's are "b283": its numbers
 // are minted apart from upstream's, so the same number names two different wires. A line build sets kLineBit, and
@@ -1896,8 +1896,8 @@ enum class ReliableKind : uint16_t {
     // paper_draw_sync), chunked (BlobChunkPayload): [u32 paper eid][u32 length][PNG]. Never relayed past the host; not
     // pre-world.
     PaperImage = 405,
-    // HOST->ALL a bunny doll's place when it moves, its end, and to a joiner; CLIENT->HOST the place of a doll its player
-    // drags (coop/props/doll_sync). Never relayed; not pre-world. DollPosePayload.
+    // HOST->ALL a ragdoll's place (a corpse, a body bag, the bunny doll) when it moves, its end, and to a joiner;
+    // CLIENT->HOST the place of one its player drags (coop/props/doll_sync). Never relayed; not pre-world. DollPosePayload.
     DollPose = 406,
     // CLIENT->HOST: a building act of this client's player that upstream's building lane cancels here -- a wall builder's
     // wall, a poster put up or taken down, a nail put in, a hit on a nail or a wall, a wall fixed -- asked of the host,
@@ -6513,15 +6513,16 @@ struct ExplosionSpawnPayload {
 };
 static_assert(sizeof(ExplosionSpawnPayload) == 72, "ExplosionSpawnPayload must be 72 bytes");
 
-// A bunny doll's place (DollPose): its save key, its place and turn, and flags (1 a client drags it, 2 it ended).
+// A ragdoll's place (DollPose): its save key, its place and turn, flags (1 a client drags it, 2 it ended) and its class.
 struct DollPosePayload {
     WireKey key;
     float x, y, z;
     float pitch, yaw, roll;
     uint8_t flags;
     uint8_t _pad[3];
+    WireClassName cls;   // the ragdoll's class, so a peer that lacks it makes one
 };
-static_assert(sizeof(DollPosePayload) == 60, "DollPosePayload must be 60 bytes");
+static_assert(sizeof(DollPosePayload) == 124, "DollPosePayload must be 124 bytes");
 
 // An Omega's held prop and murder mode (KerfurHoldState).
 struct KerfurHoldStatePayload {

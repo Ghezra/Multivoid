@@ -1,8 +1,9 @@
-// coop/props/doll_sync.h -- the Store's bunny doll (ragdoll_bunnydoll_C) is the host's, on every peer.
+// coop/props/doll_sync.h -- the ragdolls (ragdoll_C's kinds: corpses, body bags, the bunny doll) are the host's, on every peer.
 // Gameplay/network layer (principle 7).
 //
-// The bunny doll is a ragdoll (ragdoll_C), not a prop: no prop lane named it, so each peer's doll lay and fell on its own
-// machine, and one a player bought or dragged stood where it did there alone. A doll is known by its save key (a new one
+// A ragdoll is not a prop: no prop lane named it, so each peer's lay and fell on its own machine, one a player dragged stood
+// where it did there alone, and a creature's corpse (made on the host, where creatures die) was the host's alone. The
+// player's own ragdoll (playerRagdoll_C) is its own lane's. The message carries the class, so a client makes one it lacks. A doll is known by its save key (a new one
 // takes a synthetic key on the host, coop/props/prop_synth_key), so the copies every peer loads from the save are one doll.
 // HOST: each doll's place goes to every client (DollPose) when it moves, ten times a second at most, and to a joiner; a
 // doll's end goes too. CLIENT: a doll it lacks is made with the host's key; each copy keeps its own ragdoll physics (its

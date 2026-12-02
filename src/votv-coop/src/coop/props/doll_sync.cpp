@@ -19,6 +19,7 @@
 #include "ue_wrap/engine/engine_mainplayer.h"
 #include "ue_wrap/engine/engine_pawn.h"
 
+#include <algorithm>
 #include <cmath>
 #include <string>
 #include <unordered_map>
@@ -32,7 +33,20 @@ namespace R = ue_wrap::reflection;
 namespace E = ue_wrap::engine;
 namespace N = coop::net;
 
-constexpr const wchar_t* kDoll = L"ragdoll_bunnydoll_C";
+// The ragdolls: ragdoll_C and its kinds (corpses, body bags, the Ariral legs, the mattress, the Duende bodies, the bunny
+// doll), but the player's own (playerRagdoll_C, its own lane's) and the bone-save test.
+constexpr const wchar_t* kRagdoll = L"ragdoll_C";
+bool Excluded(void* cls) {
+    const std::wstring n = R::ToString(R::NameOf(cls));
+    return n.rfind(L"playerRagdoll", 0) == 0 || n.rfind(L"ragdoll_boneTransformSaveTest", 0) == 0;
+}
+bool IsRagdollClass(void* cls) {
+    void* const base = ue_wrap::object_index::ClassByName(kRagdoll);
+    int hops = 0;
+    for (void* c = cls; base && c && hops < 16; c = R::SuperStructOf(c), ++hops)
+        if (c == base) return !Excluded(cls);
+    return false;
+}
 constexpr uint8_t kHeld = 1, kGone = 2;
 constexpr uint64_t kSendMs = 100;          // a doll's place, ten times a second at most
 constexpr float kStrayCm = 30.f;           // CLIENT: a copy this far from the host's place is put there
@@ -55,8 +69,16 @@ std::wstring g_dragging;                              // CLIENT: the doll this p
 
 std::vector<void*> Dolls() {
     std::vector<void*> out;
-    for (void* o : R::FindObjectsByClass(kDoll))
-        if (o && R::IsLive(o) && !R::NameStartsWith(R::NameOf(o), L"Default__")) out.push_back(o);
+    void* const base = ue_wrap::object_index::IsSeeded() ? ue_wrap::object_index::ClassByName(kRagdoll) : nullptr;
+    if (base)
+        ue_wrap::object_index::ForEachInstanceOfKind(
+            base, [](void* ctx, void* o, int32_t) { static_cast<std::vector<void*>*>(ctx)->push_back(o); }, &out);
+    out.erase(std::remove_if(out.begin(), out.end(),
+                             [](void* o) {
+                                 return !o || !R::IsLive(o) || R::NameStartsWith(R::NameOf(o), L"Default__") ||
+                                        Excluded(R::ClassOf(o));
+                             }),
+              out.end());
     return out;
 }
 // A ragdoll keeps its save key in its own `key` (an FName), which the prop key reader does not know. A doll with none (a
@@ -112,9 +134,15 @@ bool Moved(const Sent& s, const ue_wrap::FVector& at, const ue_wrap::FRotator& r
     return dx * dx + dy * dy + dz * dz > 1.f || std::fabs(rot.Yaw - s.rot.Yaw) > 1.f || std::fabs(rot.Pitch - s.rot.Pitch) > 1.f ||
            std::fabs(rot.Roll - s.rot.Roll) > 1.f;
 }
-N::DollPosePayload Make(const std::wstring& key, const ue_wrap::FVector& at, const ue_wrap::FRotator& rot, uint8_t flags) {
+N::DollPosePayload Make(const std::wstring& key, const ue_wrap::FVector& at, const ue_wrap::FRotator& rot, uint8_t flags,
+                        void* doll = nullptr) {
     N::DollPosePayload p{};
     N::WireKeyFromString(key, p.key);
+    if (doll) {
+        const std::wstring cls = R::ToString(R::NameOf(R::ClassOf(doll)));
+        for (wchar_t ch : cls)
+            if (p.cls.len < sizeof(p.cls.data)) p.cls.data[p.cls.len++] = static_cast<char>(ch);
+    }
     p.x = at.X;
     p.y = at.Y;
     p.z = at.Z;
@@ -141,9 +169,11 @@ void HostTick() {
         if (!ReadPlace(d, at, rot)) continue;
         Sent& s = g_sent[key];
         if (s.live && !Moved(s, at, rot)) continue;
-        const N::DollPosePayload p = Make(key, at, rot, 0);
+        const N::DollPosePayload p = Make(key, at, rot, 0, d);
         if (g_session->SendReliable(N::ReliableKind::DollPose, &p, sizeof(p))) {
-            if (!s.live) UE_LOGI("doll_sync: HOST doll '%ls' at (%.0f, %.0f, %.0f) -- sent to every client", key.c_str(), at.X, at.Y, at.Z);
+            if (!s.live)
+                UE_LOGI("doll_sync: HOST %ls '%ls' at (%.0f, %.0f, %.0f) -- sent to every client", R::ClassNameOf(d).c_str(),
+                        key.c_str(), at.X, at.Y, at.Z);
             s = Sent{at, rot, true};
         }
     }
@@ -166,13 +196,13 @@ void ClientTick() {
     void* const me = coop::players::Registry::Get().Local();
     E::MainPlayerGrabState gs{};
     void* const held = me && E::ReadMainPlayerGrabState(me, gs) ? gs.grabbingActor : nullptr;
-    const bool isDoll = held && R::IsLive(held) && R::NameEquals(R::NameOf(R::ClassOf(held)), kDoll);
+    const bool isDoll = held && R::IsLive(held) && IsRagdollClass(R::ClassOf(held));
     const std::wstring key = isDoll ? KeyOf(held, false) : std::wstring{};
     if (!key.empty()) {
         ue_wrap::FVector at{};
         ue_wrap::FRotator rot{};
         if (ReadPlace(held, at, rot)) {
-            const N::DollPosePayload p = Make(key, at, rot, kHeld);
+            const N::DollPosePayload p = Make(key, at, rot, kHeld, held);
             g_session->SendReliable(N::ReliableKind::DollPose, &p, sizeof(p));
             if (g_dragging != key) UE_LOGI("doll_sync: CLIENT drags doll '%ls' -- its place to the host", key.c_str());
         }
@@ -184,7 +214,7 @@ void ClientTick() {
             ue_wrap::FVector at{};
             ue_wrap::FRotator rot{};
             if (ReadPlace(d, at, rot)) {
-                const N::DollPosePayload p = Make(g_dragging, at, rot, 0);
+                const N::DollPosePayload p = Make(g_dragging, at, rot, 0, d);
                 g_session->SendReliable(N::ReliableKind::DollPose, &p, sizeof(p));
             }
         }
@@ -238,9 +268,14 @@ void OnPose(const N::DollPosePayload& p, int senderSlot) {
     }
     if (key == g_dragging) return;   // this player drives the doll it drags
     if (!d) {
-        // The doll's class loads here if this peer has none yet (a joiner with no doll of its own).
+        // The ragdoll's class loads here if this peer has none yet (a joiner with no corpse of its own); it must be one.
         namespace CR = ue_wrap::class_resolve;
-        const CR::Resolved r = CR::ResolveClass(kDoll, CR::AnyFamily(), CR::Load::Immediate);
+        const std::wstring cls(p.cls.data, p.cls.data + (p.cls.len < sizeof(p.cls.data) ? p.cls.len : sizeof(p.cls.data)));
+        const CR::Resolved r = CR::ResolveClass(cls.c_str(), CR::AnyFamily(), CR::Load::Immediate);
+        if (r.state != CR::ClassState::Found || !r.cls || !IsRagdollClass(r.cls)) {
+            UE_LOGW("doll_sync: CLIENT the host's '%ls' is no ragdoll class here ('%ls') -- not made", key.c_str(), cls.c_str());
+            return;
+        }
         const ue_wrap::FVector at{p.x, p.y, p.z};
         const ue_wrap::FRotator rot{p.pitch, p.yaw, p.roll};
         d = r.state == CR::ClassState::Found && r.cls ? E::BeginDeferredSpawn(r.cls, at, rot) : nullptr;
@@ -249,7 +284,7 @@ void OnPose(const N::DollPosePayload& p, int senderSlot) {
             return;
         }
         const bool keyed = SetKey(d, key);
-        UE_LOGI("doll_sync: CLIENT made the host's doll '%ls' (keyed=%d)", key.c_str(), keyed ? 1 : 0);
+        UE_LOGI("doll_sync: CLIENT made the host's %ls '%ls' (keyed=%d)", cls.c_str(), key.c_str(), keyed ? 1 : 0);
         return;
     }
     ue_wrap::FVector at{};
@@ -271,7 +306,7 @@ void SendJoin(int slot) {
         ue_wrap::FVector at{};
         ue_wrap::FRotator rot{};
         if (key.empty() || !ReadPlace(d, at, rot)) continue;
-        const N::DollPosePayload p = Make(key, at, rot, 0);
+        const N::DollPosePayload p = Make(key, at, rot, 0, d);
         if (g_session->SendReliableToSlot(slot, N::ReliableKind::DollPose, &p, sizeof(p))) ++sent;
     }
     if (sent) UE_LOGI("doll_sync: %d doll(s) sent to joiner slot %d", sent, slot);

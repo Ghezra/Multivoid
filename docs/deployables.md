@@ -342,3 +342,12 @@ loads on every peer are one doll (`coop/props/doll_sync`, `DollPose`). The host 
 skeletal mesh's) when it moves and to a joiner; a client keeps its copy's ragdoll physics and puts it at the host's place
 when it strays past 30 cm. A client dragging a doll drives it, its place to the host within 6 m of its body. `[V]` (`doll`,
 three peers): the host's doll reached slot 1, slot 1's drag moved the host's, and the joiner's saved copy was put there.
+The same lane carries every ragdoll (`ragdoll_C`'s kinds: the zombie and Erie-zombie corpses, the body bags, the Ariral
+legs, the mattress, the Duende bodies), but the player's own (`playerRagdoll_C`, the player lane's) and the bone-save
+test. A corpse is made where its creature dies, on the host, so before it lay there alone; the message carries the
+class, and a client that has none makes one (a class that is no ragdoll is refused). A Rufus's corpse (`rufusCorpse_C`)
+is minted by its death, a source of the EX spawn catch, so it crosses as a world actor. The gamemode's locker roll
+(`ticker_lockerHead`) and the locker scene's begin play (`lockerCorpse_C`, which spills gore and a food prop) are refused
+on a client; the host's scene crosses as a world actor and its props by the prop lanes. `[V]` (`corpse`, three peers): the
+host's zombie corpse was made on both clients, followed the host's move, took slot 1's drag (every peer then held the
+same place) and ended on every peer with the host's; the second client's joined copy was put at the host's place.

@@ -206,6 +206,8 @@ inline constexpr const wchar_t* kWorldActorAllowlist[] = {
     L"erieRise_C",                 // an Erie rising from a dug hole
     L"fire_white_C",               // the white fire an Erie's descent leaves
     L"artilleryMissle_C",          // the angry flesh's missile
+    L"rufusCorpse_C",              // a Rufus's corpse, minted by its death on the host
+    L"lockerCorpse_C",             // the gore-in-a-locker scene, minted by the gamemode's locker roll
     L"puffballExplosion_C",        // a mature puffball's burst, minted by its break (prop_puffballMature_C)
     L"mushroomSpore_C",            // and the spores the burst throws
     L"arirGun_shoot_C",            // a wire gun's shots, minted by its wirePass (prop_wireComponent_rozgun_C); a held

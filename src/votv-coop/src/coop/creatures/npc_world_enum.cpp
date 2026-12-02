@@ -194,7 +194,7 @@ constexpr const wchar_t* kBirchOutputs[] = {L"birch_C", nullptr};
 // The Body's and the Mushroom Duende's timers (tickerBody, tickerFunguy).
 constexpr const wchar_t* kGamemodeOutputs[] = {L"geomOcta_C",   L"eg_C",       L"ufo_ballfo_C", L"ufo_boofo_spawn1_C",
                                                L"ufo_pillfo_C", L"ufo_joel_C", L"theBody_C",    L"npc_funguy_C",
-                                               nullptr};
+                                               L"lockerCorpse_C", nullptr};
 // A wasp nest's loop mints its swarms, the wend skull's ignite its wendigo and ten, a bomb bottle's break two ground
 // fires; each one's client copy is refused that body (coop/world/spawn_authority).
 constexpr const wchar_t* kWaspNestOutputs[] = {L"waspSwarm_C", nullptr};
@@ -233,6 +233,8 @@ constexpr const wchar_t* kErieLiveOutputs[] = {L"eriePlushLive_C", L"eriePlushLi
 constexpr const wchar_t* kErieAgainOutputs[] = {L"eriePlushLive_C", L"eriePlushLive_evil_C", L"eriePlushLive_good_C", nullptr};
 constexpr const wchar_t* kDugHoleOutputs[] = {L"erieRise_C", nullptr};
 constexpr const wchar_t* kFleshOutputs[] = {L"artilleryMissle_C", nullptr};
+// A Rufus's death mints its corpse (only the host's Rufus dies: a mirror's ImpactDamage is refused).
+constexpr const wchar_t* kRufusOutputs[] = {L"rufusCorpse_C", nullptr};
 constexpr ExSpawnSource kExSpawnSources[] = {
     {L"prop_waspnest_C",         kWaspNestOutputs},   // a wasp nest's swarms
     {L"prop_waspnest_bee_C",     kWaspNestOutputs},   // and the bee nest's, a wasp nest of its own kind
@@ -302,6 +304,7 @@ constexpr ExSpawnSource kExSpawnSources[] = {
     {L"erieChop_C",              kErieAgainOutputs},         // the chop's new Erie
     {L"dirthole_C",              kDugHoleOutputs},           // a dug hole's rising Erie
     {L"npc_angryErieFlesh_C",    kFleshOutputs},             // the angry flesh's missiles
+    {L"rufus_C",                 kRufusOutputs},             // a Rufus's corpse
 };
 
 // The spawns a client's copy of a source makes that no refusal reaches: the cave spawner's begin-play loop mints its

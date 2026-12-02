@@ -10224,8 +10224,14 @@ bool DollMeshMove(void* doll, const ue_wrap::FVector& to) {
            f.Set<bool>(L"bTeleport", true) && ue_wrap::Call(m, f);
 }
 bool DollMode() {
-    static const bool v = coop::config::ReadEnv("VOTVCOOP_ENTITY_PROBE") == "doll";
+    static const bool v = coop::config::ReadEnv("VOTVCOOP_ENTITY_PROBE") == "doll" ||
+                          coop::config::ReadEnv("VOTVCOOP_ENTITY_PROBE") == "corpse";
     return v;
+}
+// The ragdoll the doll drill lays: the bunny doll, or for `corpse` a zombie's corpse (ragdoll_zombie_C), one no client has.
+const wchar_t* DollClass() {
+    static const bool corpse = coop::config::ReadEnv("VOTVCOOP_ENTITY_PROBE") == "corpse";
+    return corpse ? L"ragdoll_zombie_C" : L"ragdoll_bunnydoll_C";
 }
 void DollStep(coop::net::Session& session, bool host, uint64_t t) {
     void* const me = coop::players::Registry::Get().Local();
@@ -10237,17 +10243,18 @@ void DollStep(coop::net::Session& session, bool host, uint64_t t) {
         s_step = 1;
         E::TryGetActorLocation(me, s_base);
         s_have = true;
-        void* const cls = R::FindClass(L"ragdoll_bunnydoll_C");
+        const CR::Resolved rc = CR::ResolveClass(DollClass(), CR::AnyFamily(), CR::Load::Immediate);
+        void* const cls = rc.state == CR::ClassState::Found ? rc.cls : nullptr;
         const ue_wrap::FVector at{s_base.X + 200.f, s_base.Y, s_base.Z + 40.f};
         void* const a = cls ? E::BeginDeferredSpawn(cls, at, ue_wrap::FRotator{}) : nullptr;
-        UE_LOGI("[DOLL] host: laid a bunny doll (ok=%d)", a && E::FinishDeferredSpawn(a, at, ue_wrap::FRotator{}) ? 1 : 0);
+        UE_LOGI("[DOLL] host: laid a %ls (ok=%d)", DollClass(), a && E::FinishDeferredSpawn(a, at, ue_wrap::FRotator{}) ? 1 : 0);
         coop::teleport_client::OrderToPose(session, 1, ue_wrap::FVector{s_base.X + 100.f, s_base.Y, s_base.Z + 20.f}, ue_wrap::FRotator{});
     }
     if (!host && !s_have)
         if (coop::RemotePlayer* const hp = coop::players::Registry::Get().Puppet(0); hp && hp->valid())
             s_have = E::TryGetActorLocation(hp->GetActor(), s_base);
     if (!s_have) return;
-    void* const doll = Tools2NearestOf(L"ragdoll_bunnydoll_C", s_base, 2000.f);
+    void* const doll = Tools2NearestOf(DollClass(), s_base, 2000.f);
     if (host && s_step == 1 && t >= 70000u) {
         s_step = 2;
         ue_wrap::FVector at{};
@@ -10278,7 +10285,7 @@ void DollStep(coop::net::Session& session, bool host, uint64_t t) {
     if (t < 62000u || t > 150000u || t < s_report) return;
     s_report = t + 2000u;
     int n = 0;
-    for (void* o : R::FindObjectsByClass(L"ragdoll_bunnydoll_C")) n += o && R::IsLive(o) && !R::NameStartsWith(R::NameOf(o), L"Default__");
+    for (void* o : R::FindObjectsByClass(DollClass())) n += o && R::IsLive(o) && !R::NameStartsWith(R::NameOf(o), L"Default__");
     ue_wrap::FVector at{};
     DollMeshPlace(doll, at);
     UE_LOGI("[DOLL] %s t=%llu: dolls %d | nearest at (%.0f, %.0f, %.0f)", host ? "host" : "client", static_cast<unsigned long long>(t / 1000u),

@@ -261,8 +261,8 @@ and aim are captured when the intent arrives), the sight to the point and the po
 cuts the damage to the item's most and runs the creature's own `addDamage` with a null damager; health, death and
 the destroy are the host's, and nothing is answered. The swinger's liveness is judged by the health its pose stream
 carries (a dead player's pose says 0, and the puppet's `dead` flag is never set by a peer's death): at most 0 refuses
-the swing `dead`. A zombie the host kills this way leaves its ragdoll body on the host alone: the body's class has no
-lane (owed). A ranged tool's hit is not a swing and is refused. `[RD]`
+the swing `dead`. A zombie the host kills this way leaves its ragdoll body, which the ragdoll lane (`coop/props/doll_sync`)
+makes on every peer. A ranged tool's hit is not a swing and is refused. `[RD]`
 
 **The Geom Octa.** It is a character of the NPC lane. The host's night roll (an Octa, or else a night egg) is a
 source row of the EX spawn catch, the dev menu's button spawns through the interceptor, and the allowlist gives
