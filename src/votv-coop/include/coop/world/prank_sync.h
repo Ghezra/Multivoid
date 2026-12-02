@@ -6,8 +6,10 @@
 // (coop/world/spawn_authority), so the flag is the host's: it sends each change (EventCue 145 a show, 146 a hide, at the
 // actor's place; again to every client at a joiner's world-ready), and a client's copy there shows or hides, the alien
 // humming as it shows. Their ends cross as world actors'. The wandering church (church_C, in the level) goes to a random
-// place while no one sees it; a client's own roll is refused, and the host sends its place and turn at a move and to a
-// joiner (147 and 148), which a client's church takes. HOST and CLIENT. Game thread.
+// place while no one sees it, and the wandering graffiti (rorGraf_C) likewise; a client's own roll is refused, and the
+// host sends each one's place and turn at a move and to a joiner (147 and 148 the church's, 149 and 150 the graffiti's),
+// which a client's copy takes. The falling sky (triggerFallingSky_C) is each player's own: a puppet's touch of a
+// machine's trigger is refused there. HOST and CLIENT. Game thread.
 
 #pragma once
 
@@ -24,6 +26,8 @@ inline constexpr uint32_t kCueShow = 145;   // the event actor at x, y, z shows
 inline constexpr uint32_t kCueHide = 146;   // it hides
 inline constexpr uint32_t kCuePlace = 147;  // the wandering church is at x, y, z (its turn follows)
 inline constexpr uint32_t kCueTurn = 148;   // its turn: x pitch, y yaw, z roll
+inline constexpr uint32_t kCueGrafPlace = 149;  // the wandering graffiti is at x, y, z (its turn follows)
+inline constexpr uint32_t kCueGrafTurn = 150;   // its turn
 
 void Install(coop::net::Session* session);
 void Tick();

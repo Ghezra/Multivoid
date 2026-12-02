@@ -5,16 +5,22 @@
 // its trace to that camera is clear, spawns the props at it, hides, and 3 s later ends.
 // bunnySpawner_C (an eaten bunny egg's) hides the ominous bunny and ends its collision as it mints the angry bunny.
 // church_C: its tick, while it is not on screen, takes it to a random navmesh point (tp) turned to the ground there.
+// rorGraf_C: 10 s after its begin play, and whenever its spot was not seen lately, it moves to a new random spot (move).
+// triggerFallingSky_C: its sphere's overlap by any actor mints the falling sky on this machine's camera and ends it.
 
 #include "coop/world/prank_sync.h"
 
 #include "coop/net/protocol.h"
 #include "coop/net/session.h"
+#include "coop/player/players_registry.h"
 #include "ue_wrap/core/call.h"
 #include "ue_wrap/core/log.h"
 #include "ue_wrap/core/object_index.h"
 #include "ue_wrap/core/reflection.h"
+#include "ue_wrap/core/reflection_props.h"
+#include "ue_wrap/core/script_gate.h"
 #include "ue_wrap/engine/engine.h"
+#include "ue_wrap/facts/function_row.h"
 
 #include <windows.h>
 
@@ -29,6 +35,7 @@ namespace {
 namespace E = ue_wrap::engine;
 namespace N = coop::net;
 namespace R = ue_wrap::reflection;
+namespace SG = ue_wrap::script_gate;
 
 // The classes whose hidden flag crosses: each one's flag at its birth, and whether a show starts its `audio`.
 struct Row {
@@ -44,8 +51,16 @@ constexpr Row kRows[] = {
 constexpr uint64_t kPollMs = 250;
 constexpr float kFindCm = 300.f;
 
-// The level actors whose place is the host's: each one of its class in the level, moved by its own random roll.
-constexpr const wchar_t* kPlaced[] = {L"church_C"};
+// The level actors whose place is the host's: each one of its class in the level, moved by its own random roll, and its
+// cues (its place, then its turn).
+struct Placed {
+    const wchar_t* cls;
+    uint32_t placeCue, turnCue;
+};
+constexpr Placed kPlaced[] = {
+    {L"church_C", kCuePlace, kCueTurn},
+    {L"rorGraf_C", kCueGrafPlace, kCueGrafTurn},
+};
 constexpr float kMovedCm = 50.f, kTurnedDeg = 2.f;
 struct Place {
     ue_wrap::FVector at{};
@@ -96,7 +111,7 @@ void HostPlaces(uint64_t now) {
     static std::vector<void*> s_found;
     for (uint32_t i = 0; i < sizeof(kPlaced) / sizeof(kPlaced[0]); ++i) {
         void* a = nullptr;
-        for (void* o : Instances(kPlaced[i], s_found))
+        for (void* o : Instances(kPlaced[i].cls, s_found))
             if (o && R::IsLive(o) && !R::NameStartsWith(R::NameOf(o), L"Default__")) a = o;
         ue_wrap::FVector at{};
         ue_wrap::FRotator rot{};
@@ -107,11 +122,32 @@ void HostPlaces(uint64_t now) {
                            std::fabs(rot.Pitch - t.rot.Pitch) > kTurnedDeg || std::fabs(rot.Yaw - t.rot.Yaw) > kTurnedDeg ||
                            std::fabs(rot.Roll - t.rot.Roll) > kTurnedDeg;
         if (!moved) continue;
-        if (SendCue(kCuePlace, at.X, at.Y, at.Z) && SendCue(kCueTurn, rot.Pitch, rot.Yaw, rot.Roll)) {
-            if (t.told) UE_LOGI("prank_sync: HOST %ls at (%.0f, %.0f, %.0f) -- sent to every client", kPlaced[i], at.X, at.Y, at.Z);
+        if (SendCue(kPlaced[i].placeCue, at.X, at.Y, at.Z) && SendCue(kPlaced[i].turnCue, rot.Pitch, rot.Yaw, rot.Roll)) {
+            if (t.told)
+                UE_LOGI("prank_sync: HOST %ls at (%.0f, %.0f, %.0f) -- sent to every client", kPlaced[i].cls, at.X, at.Y, at.Z);
             t = Place{at, rot, true};
         }
     }
+}
+
+// The falling sky is each player's own: a puppet's touch of a machine's trigger is refused there, so a client's body does
+// not drop the sky on the host's camera, nor the host's on a client's.
+UE_FACT_FN(kRowFallingSky, "prank_sync", L"triggerFallingSky_C",
+           L"BndEvt__triggerFallingSky_Sphere_K2Node_ComponentBoundEvent_0_ComponentBeginOverlapSignature__DelegateSignature",
+           Declared);
+constexpr int kTagFallingSky = 0x50524B31;   // 'PRK1'
+bool g_watched = false;
+R::ParamOffset g_otherOff{L"OtherActor"};
+
+SG::Verdict OnSkyPre(const SG::Call& c) {
+    if (!g_session || !g_session->running()) return SG::Verdict::Run;
+    void* other = nullptr;
+    const int32_t off = g_otherOff.Of(c.function);
+    if (off >= 0 && c.locals) std::memcpy(&other, c.locals + off, sizeof(other));
+    if (!other || !coop::players::Registry::Get().IsPuppetBody(other)) return SG::Verdict::Run;
+    static int s_said = 0;
+    if (++s_said <= 4) UE_LOGI("prank_sync: a puppet's touch of the falling sky's trigger refused -- each player's own");
+    return SG::Verdict::Cancel;
 }
 
 void HostPoll() {
@@ -162,29 +198,37 @@ void HostPoll() {
 void Install(N::Session* session) { g_session = session; }
 
 void Tick() {
+    if (g_session && g_session->running() && !g_watched) g_watched = SG::WatchName(kRowFallingSky, kTagFallingSky, &OnSkyPre, nullptr);
     if (IsHost()) HostPoll();
 }
 
 bool OnCue(const N::EventCuePayload& p) {
-    if (p.cueId != kCueShow && p.cueId != kCueHide && p.cueId != kCuePlace && p.cueId != kCueTurn) return false;
+    const Placed* placed = nullptr;
+    bool turn = false;
+    for (const Placed& pl : kPlaced)
+        if (p.cueId == pl.placeCue || p.cueId == pl.turnCue) {
+            placed = &pl;
+            turn = p.cueId == pl.turnCue;
+        }
+    if (p.cueId != kCueShow && p.cueId != kCueHide && !placed) return false;
     if (!IsClient() || !std::isfinite(p.x) || !std::isfinite(p.y) || !std::isfinite(p.z)) return true;
-    if (p.cueId == kCuePlace) {
+    if (placed && !turn) {
         if (std::fabs(p.x) > N::kMaxCoord || std::fabs(p.y) > N::kMaxCoord || std::fabs(p.z) > N::kMaxCoord) return true;
         g_placeWanted = ue_wrap::FVector{p.x, p.y, p.z};
         g_placeHave = true;
         return true;
     }
-    if (p.cueId == kCueTurn) {
+    if (placed) {
         if (!g_placeHave) return true;
         g_placeHave = false;
         static std::vector<void*> s_placed;
-        for (const wchar_t* cls : kPlaced)
-            for (void* a : Instances(cls, s_placed)) {
-                if (!a || !R::IsLive(a) || R::NameStartsWith(R::NameOf(a), L"Default__")) continue;
-                const bool ok = E::SetActorLocation(a, g_placeWanted) && E::SetActorRotation(a, ue_wrap::FRotator{p.x, p.y, p.z});
-                UE_LOGI("prank_sync: CLIENT %ls put at the host's (%.0f, %.0f, %.0f) (ok=%d)", cls, g_placeWanted.X,
-                        g_placeWanted.Y, g_placeWanted.Z, ok ? 1 : 0);
-            }
+        const wchar_t* const cls = placed->cls;
+        for (void* a : Instances(cls, s_placed)) {
+            if (!a || !R::IsLive(a) || R::NameStartsWith(R::NameOf(a), L"Default__")) continue;
+            const bool ok = E::SetActorLocation(a, g_placeWanted) && E::SetActorRotation(a, ue_wrap::FRotator{p.x, p.y, p.z});
+            UE_LOGI("prank_sync: CLIENT %ls put at the host's (%.0f, %.0f, %.0f) (ok=%d)", cls, g_placeWanted.X,
+                    g_placeWanted.Y, g_placeWanted.Z, ok ? 1 : 0);
+        }
         return true;
     }
     static std::vector<void*> s_found;
@@ -228,6 +272,7 @@ void OnDisconnect() {
     g_told.clear();
     for (Place& t : g_placeTold) t = Place{};
     g_placeHave = false;
+    g_watched = false;
     for (bool& r : g_ready) r = false;
     g_session = nullptr;
 }

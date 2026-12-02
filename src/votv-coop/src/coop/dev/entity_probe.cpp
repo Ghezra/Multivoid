@@ -10573,6 +10573,55 @@ void ChurchStep(bool host, uint64_t t) {
     if (host && t >= 100000u) UE_LOGI("[ENTITY] done");
 }
 
+// VOTVCOOP_ENTITY_PROBE=apparitions: the world's movers the host's, the falling sky each player's (coop/world/prank_sync).
+// HOST 60 s: the wandering graffiti moved 3 m; 66 s: the falling sky's trigger touched by slot 1's puppet (refused).
+// Every peer, each 2 s from 62 s (`[APPAR]`): the graffiti's place, falling-sky triggers and skies, mannequin movers,
+// spookers.
+bool ApparMode() {
+    static const bool v = coop::config::ReadEnv("VOTVCOOP_ENTITY_PROBE") == "apparitions";
+    return v;
+}
+void ApparStep(bool host, uint64_t t) {
+    void* const me = coop::players::Registry::Get().Local();
+    if (!me) return;
+    static int s_did = 0;
+    const auto first = [](const wchar_t* cls) -> void* {
+        for (void* o : R::FindObjectsByClass(cls))
+            if (o && R::IsLive(o) && !R::NameStartsWith(R::NameOf(o), L"Default__")) return o;
+        return nullptr;
+    };
+    const auto count = [](const wchar_t* cls) {
+        int n = 0;
+        for (void* o : R::FindObjectsByClass(cls)) n += o && R::IsLive(o) && !R::NameStartsWith(R::NameOf(o), L"Default__");
+        return n;
+    };
+    if (host && s_did == 0 && t >= 60000u) {
+        s_did = 1;
+        void* const g = first(L"rorGraf_C");
+        ue_wrap::FVector at{};
+        const bool ok = g && E::TryGetActorLocation(g, at) && E::SetActorLocation(g, ue_wrap::FVector{at.X + 300.f, at.Y, at.Z});
+        UE_LOGI("[APPAR] host: the graffiti moved 3 m (ok=%d)", ok ? 1 : 0);
+    } else if (host && s_did == 1 && t >= 66000u) {
+        s_did = 2;
+        coop::RemotePlayer* const rp = coop::players::Registry::Get().Puppet(1);
+        void* const body = rp && rp->valid() ? rp->GetActor() : nullptr;
+        void* const trig = first(L"triggerFallingSky_C");
+        const bool ran = body && BaskCall(trig,
+            L"BndEvt__triggerFallingSky_Sphere_K2Node_ComponentBoundEvent_0_ComponentBeginOverlapSignature__DelegateSignature",
+            [&](ue_wrap::ParamFrame& f) { f.Set<void*>(L"OtherActor", body); });
+        UE_LOGI("[APPAR] host: slot 1's puppet touches the falling sky's trigger (trigger=%d ran=%d)", trig ? 1 : 0, ran ? 1 : 0);
+    }
+    static uint64_t s_report = 0;
+    if (t < 62000u || t > 90000u || t < s_report) return;
+    s_report = t + 2000u;
+    ue_wrap::FVector at{};
+    if (void* const g = first(L"rorGraf_C")) E::TryGetActorLocation(g, at);
+    UE_LOGI("[APPAR] %s t=%llu: graffiti at (%.0f, %.0f, %.0f) | sky triggers %d, skies %d | mannequin movers %d | spookers %d",
+            host ? "host" : "client", static_cast<unsigned long long>(t / 1000u), at.X, at.Y, at.Z, count(L"triggerFallingSky_C"),
+            count(L"skyFallingEvent_C"), count(L"mannequinTp_C"), count(L"spooker_C"));
+    if (host && t >= 88000u) UE_LOGI("[ENTITY] done");
+}
+
 // VOTVCOOP_ENTITY_PROBE=charge: the two battery chargers. HOST 60 s: a battery charger 2 m before it, powered, slot 1 at
 // 20; a car battery charger 1.5 m to its side, its cord in by its own cordPlugged; an ATV battery beside that at 10.
 // Slot 1, 80 s: its take of the battery charger's slot 1 (lookingAt 0, its press); 95 s: both clips of the car charger on
@@ -11770,6 +11819,10 @@ void Tick(coop::net::Session* session) {
     }
     if (ChurchMode()) {
         ChurchStep(host, t);
+        return;
+    }
+    if (ApparMode()) {
+        ApparStep(host, t);
         return;
     }
     if (PlankMode()) {

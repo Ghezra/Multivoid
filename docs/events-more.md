@@ -184,6 +184,18 @@ client's fire neither ignites nor goes out on its own, and the host's end crosse
 ended with the host's). Whether a strike a lightning probe's bytecode makes reaches a client is not measured: the drill's
 probe made none on the host.
 
+## The world's movers and each player's scares
+
+The wandering graffiti (`rorGraf_C`) moves to a new spot while unseen, as the church does: a client's `move` is refused and
+the host's place and turn cross (EventCue 149 and 150, `coop/world/prank_sync`). The mannequin mover (`mannequinTp_C`)
+and the spooker (`spooker_C`), which move and throw shared props while their machine's camera does not see them, run
+on the host alone; the props they move cross as props. The falling sky (`triggerFallingSky_C`) stays each player's own,
+but a puppet's touch of a machine's trigger is refused there, so a client's body no longer drops the sky on the host.
+The other apparitions are each player's by design (Figura, the boneman, the symbol apparition, the lake glow's pull,
+the wake-up gears, the flesh rain, the lamp blinker and the flickerer): each shows to, or acts on, its own viewer.
+`[V]` (`coop/dev/entity_probe`, `apparitions`: the graffiti's move put on the client, the client's mannequin mover,
+spooker and graffiti move refused, and slot 1's puppet's touch of the host's sky trigger refused).
+
 ## Known limits
 
 A client's fridge knocks start one network trip after the host's: the host looks at its fridge every frame and sends a
@@ -205,3 +217,4 @@ knock the frame it starts. The fridge's quiet knock plays its sound alone on a c
 | the Easter zone and the ominous bunny | `coop/world/easter_sync`, `coop/world/prank_sync`, `coop/world/spawn_authority`, `coop/creatures/npc_world_enum`; `coop/dev/entity_probe` (`easter`) |
 | the salt pile, the oil stains, the jumping alien | `coop/world/prank_sync`, `coop/creatures/npc_world_enum`, `coop/world/spawn_authority`; `coop/dev/entity_probe` (`pranks`) |
 | the church and the fires | `coop/world/prank_sync`, `coop/world/spawn_authority`, `coop/creatures/npc_world_enum`; `coop/dev/entity_probe` (`church`) |
+| the world's movers, the falling sky | `coop/world/prank_sync`, `coop/world/spawn_authority`; `coop/dev/entity_probe` (`apparitions`) |

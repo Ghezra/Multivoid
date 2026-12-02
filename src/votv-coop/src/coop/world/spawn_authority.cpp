@@ -277,6 +277,12 @@ UE_FACT_FN(kRowMeatEaterTick, "spawn_authority", L"meatEater_C", L"ReceiveTick",
 UE_FACT_FN(kRowGreenFireSpawnerTick, "spawn_authority", L"greenFireSpawner_C", L"ReceiveTick", Declared);
 UE_FACT_FN(kRowGreenFireIgnite, "spawn_authority", L"greenfire_C", L"doignite", Declared);
 UE_FACT_FN(kRowGreenFireOut, "spawn_authority", L"greenfire_C", L"extinguishFire", Declared);
+// The world's own movers of shared things: the wandering graffiti's move (its place is the host's,
+// coop/world/prank_sync), the mannequin mover's tick (it moves the shop's mannequins while unseen) and the spooker's
+// tick (it throws an unseen prop near the camera). Each ran on every copy; the host's moves cross as places and props.
+UE_FACT_FN(kRowGrafMove, "spawn_authority", L"rorGraf_C", L"move", Declared);
+UE_FACT_FN(kRowMannequinTpTick, "spawn_authority", L"mannequinTp_C", L"ReceiveTick", Declared);
+UE_FACT_FN(kRowSpookerTick, "spawn_authority", L"spooker_C", L"ReceiveTick", Declared);
 // The UFO that lifts a Firetank picks a Kerfur on its own timer and turns it into its prop: the host's pick crosses.
 UE_FACT_FN(kRowKillKerfurUfoAbducter, "spawn_authority", L"ufoAbducter_C", L"killKerfur", Declared);
 
@@ -477,6 +483,9 @@ constexpr Row kRows[] = {
     {&kRowKillKerfurUfoAbducter, "ufoAbducter.killKerfur"},
     {&kRowTickSlitherItem, "slitherItem.ReceiveTick"},
     {&kRowTimerFireballAsmodena, "asmodena.timerFireball"},
+    {&kRowGrafMove, "rorGraf.move"},
+    {&kRowMannequinTpTick, "mannequinTp.ReceiveTick"},
+    {&kRowSpookerTick, "spooker.ReceiveTick"},
     {&kRowChurchTick, "church.ReceiveTick"},
     {&kRowChurchTp, "church.tp"},
     {&kRowChurchStorm, "outsideChurch.init_lightningStorm"},
