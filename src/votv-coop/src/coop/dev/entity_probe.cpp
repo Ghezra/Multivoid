@@ -9656,6 +9656,66 @@ void BunnyStep(coop::net::Session& session, bool host, uint64_t t) {
     if (host && t >= 92000u) UE_LOGI("[ENTITY] done");
 }
 
+// VOTVCOOP_ENTITY_PROBE=plank: a saw's cut of a plank. HOST 60 s: a plank 2 m before it, slot 1 sent 1 m before it. Slot 1:
+// 66 s a saw into its hand, 68 s its look set on the plank and its right use. Every peer, each 2 s from 62 s (`[PLANK]`): the
+// planks there and their scales.
+bool PlankMode() {
+    static const bool v = coop::config::ReadEnv("VOTVCOOP_ENTITY_PROBE") == "plank";
+    return v;
+}
+void PlankStep(coop::net::Session& session, bool host, uint64_t t) {
+    void* const me = coop::players::Registry::Get().Local();
+    if (!me) return;
+    static ue_wrap::FVector s_base{};
+    static bool s_have = false;
+    const auto spot = [&]() { return ue_wrap::FVector{s_base.X + 200.f, s_base.Y, s_base.Z + 30.f}; };
+    if (host && !s_have && t >= 60000u) {
+        E::TryGetActorLocation(me, s_base);
+        s_have = true;
+        UE_LOGI("[PLANK] host: laid a plank (ok=%d)", SpawnStamped(L"customPlank_C", spot()) ? 1 : 0);
+        coop::teleport_client::OrderToPose(session, 1, ue_wrap::FVector{s_base.X + 100.f, s_base.Y, s_base.Z + 20.f}, ue_wrap::FRotator{});
+    }
+    if (!host && !s_have)
+        if (coop::RemotePlayer* const hp = coop::players::Registry::Get().Puppet(0); hp && hp->valid())
+            s_have = E::TryGetActorLocation(hp->GetActor(), s_base);
+    if (!s_have) return;
+    if (!host && coop::players::Registry::Get().LocalPeerId() == 1) {
+        static int s_did = 0;
+        if (s_did == 0 && t >= 66000u) {
+            s_did = 1;
+            const std::wstring row = RowOfClass(L"prop_saw_C");
+            UE_LOGI("[PLANK] slot 1: a saw into its hand (ok=%d)",
+                    !row.empty() && coop::dev::drill_hand::TakeIntoHandNow(row.c_str(), L"prop_saw_C") ? 1 : 0);
+        }
+        if (s_did == 1 && t >= 68000u) {
+            s_did = 2;
+            void* const plank = Tools2NearestOf(L"customPlank_C", spot(), 300.f);
+            ue_wrap::FVector at{};
+            E::TryGetActorLocation(plank, at);
+            const bool look = plank && ue_wrap::hit_result::WriteField(me, L"hitResult", plank, E::RootComponentOf(plank), at);
+            UE_LOGI("[PLANK] slot 1: its look on the plank (ok=%d) and its cut (ran=%d)", look ? 1 : 0,
+                    CallPlayer(coop::hand_item::LocalHandActor(), L"playerHandUse_RMB", me) ? 1 : 0);
+        }
+    }
+    static uint64_t s_report = 0;
+    if (t < 62000u || t > 90000u || t < s_report) return;
+    s_report = t + 2000u;
+    std::string list;
+    int n = 0;
+    for (void* o : R::FindObjectsByClass(L"customPlank_C")) {
+        ue_wrap::FVector q{};
+        if (!o || !R::IsLive(o) || R::NameStartsWith(R::NameOf(o), L"Default__") || !E::TryGetActorLocation(o, q)) continue;
+        if ((q.X - s_base.X) * (q.X - s_base.X) + (q.Y - s_base.Y) * (q.Y - s_base.Y) > 800.f * 800.f) continue;
+        ++n;
+        const ue_wrap::FVector sc = E::GetActorScale3D(o);
+        char b[48];
+        std::snprintf(b, sizeof(b), " %.2f", sc.X);
+        list += b;
+    }
+    UE_LOGI("[PLANK] %s t=%llu: planks %d, scales%s", host ? "host" : "client", static_cast<unsigned long long>(t / 1000u), n, list.c_str());
+    if (host && t >= 86000u) UE_LOGI("[ENTITY] done");
+}
+
 // VOTVCOOP_ENTITY_PROBE=charge: the two battery chargers. HOST 60 s: a battery charger 2 m before it, powered, slot 1 at
 // 20; a car battery charger 1.5 m to its side, its cord in by its own cordPlugged; an ATV battery beside that at 10.
 // Slot 1, 80 s: its take of the battery charger's slot 1 (lookingAt 0, its press); 95 s: both clips of the car charger on
@@ -10821,6 +10881,10 @@ void Tick(coop::net::Session* session) {
     }
     if (BunnyMode()) {
         BunnyStep(*session, host, t);
+        return;
+    }
+    if (PlankMode()) {
+        PlankStep(*session, host, t);
         return;
     }
     if (BoomMode()) {
