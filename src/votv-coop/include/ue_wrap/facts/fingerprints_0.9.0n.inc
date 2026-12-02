@@ -167,6 +167,7 @@ inline constexpr RefFn kRefFns[] = {
     {L"prop_equipment_flashlight_c_c", L"crank", L"prop_equipment_flashlight_c_c.crank", 0x6a2d5d90ab51fa2dull, 0xb877cb15b45ba8e5ull},
     {L"prop_equipment_scuba_c", L"actionoptionindex", L"prop_equipment_scuba_c.actionoptionindex", 0x5a7351a33bbf62a6ull, 0x640cb4dee0f18fb5ull},
     {L"prop_eriehold_c", L"receivebeginplay", L"prop_eriehold_c.receivebeginplay", 0x6a2d5d90ab51fa2dull, 0xa2fe447eaf693677ull},
+    {L"prop_eriehold_evil_c", L"playerhitwith", L"prop_eriehold_evil_c.playerhitwith", 0x7a13222404a59f11ull, 0x9c6c9d5e38b4cffeull},
     {L"prop_erieplush_c", L"anger", L"prop_erieplush_c.anger", 0x6a2d5d90ab51fa2dull, 0xed804de49392d30bull},
     {L"prop_erieplush_c", L"bndevt__prop_erieplush_staticmesh_k2node_componentboundevent_0_componenthitsignature__delegatesignature", L"prop_erieplush_c.bndevt__prop_erieplush_staticmesh_k2node_componentboundevent_0_componenthitsignature__delegatesignature", 0x28c5926c7d6d77e6ull, 0xa256740825dfecd8ull},
     {L"prop_erieplush_c", L"eatcheese", L"prop_erieplush_c.eatcheese", 0x6a2d5d90ab51fa2dull, 0x3001d8b735c32e5aull},

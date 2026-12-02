@@ -247,6 +247,7 @@ constexpr ExSpawnSource kExSpawnSources[] = {
     {L"prop_wtotem_1_C",         kTotemOutputs},    // a wendigo totem's burn
     {L"prop_slitherUnderground_C", kSlitherOutputs}, // an underground slither
     {L"prop_erieHold_C",         kErieHoldOutputs}, // an Erie hold's Erie
+    {L"prop_erieHold_evil_C",    kErieHoldOutputs}, // an evil Erie hold's drag-off at its 100th bonk
     {L"prop_eriePlush_C",        kEriePlushOutputs}, // the Erie plush's burst and anger
     {L"nisse_soul_C",            kNisseOutputs},    // the vengeful soul: its tick mints Nisse
     {L"antibreatherSPawner_C",   kCaveOutputs},     // the cave: cencipede mints Wolfgang

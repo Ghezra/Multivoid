@@ -9560,6 +9560,55 @@ void DartStep(coop::net::Session& session, bool host, uint64_t t) {
     if (host && t >= 92000u) UE_LOGI("[ENTITY] done");
 }
 
+// VOTVCOOP_ENTITY_PROBE=evilerie: a held evil Erie hold's 100th hit drags it off. HOST 60 s: slot 1 sent 1 m before it. Slot
+// 1: 66 s an evil Erie hold into its hand, 68 s its count set to 99 and a hit with it (playerHitWith). Every peer, each 2 s
+// from 62 s (`[EVIL]`): the dragged Eries.
+bool EvilErieMode() {
+    static const bool v = coop::config::ReadEnv("VOTVCOOP_ENTITY_PROBE") == "evilerie";
+    return v;
+}
+void EvilErieStep(coop::net::Session& session, bool host, uint64_t t) {
+    void* const me = coop::players::Registry::Get().Local();
+    if (!me) return;
+    if (host) {
+        static bool s_sent = false;
+        ue_wrap::FVector at{};
+        if (!s_sent && t >= 60000u && E::TryGetActorLocation(me, at)) {
+            s_sent = true;
+            coop::teleport_client::OrderToPose(session, 1, ue_wrap::FVector{at.X + 100.f, at.Y, at.Z + 20.f}, ue_wrap::FRotator{});
+        }
+    }
+    if (!host && coop::players::Registry::Get().LocalPeerId() == 1) {
+        static int s_did = 0;
+        if (s_did == 0 && t >= 66000u) {
+            s_did = 1;
+            const std::wstring row = RowOfClass(L"prop_erieHold_evil_C");
+            UE_LOGI("[EVIL] slot 1: an evil Erie hold into its hand (ok=%d)",
+                    !row.empty() && coop::dev::drill_hand::TakeIntoHandNow(row.c_str(), L"prop_erieHold_evil_C") ? 1 : 0);
+        }
+        if (s_did == 1 && t >= 68000u) {
+            s_did = 2;
+            void* const hold = coop::hand_item::LocalHandActor();
+            const int32_t off = hold ? R::FindPropertyOffset(R::ClassOf(hold), L"bonks") : -1;
+            if (off >= 0) *reinterpret_cast<int32_t*>(static_cast<char*>(hold) + off) = 99;
+            ue_wrap::FVector at{};
+            E::TryGetActorLocation(me, at);
+            void* const fn = hold ? R::FindDispatchFunctionCached(R::ClassOf(hold), L"playerHitWith") : nullptr;
+            ue_wrap::ParamFrame f(fn);
+            const bool ran = fn && f.valid() && ue_wrap::hit_result::Write(f, L"hit", me, E::RootComponentOf(me), at) &&
+                             f.Set<void*>(L"player", me) && ue_wrap::Call(hold, f);
+            UE_LOGI("[EVIL] slot 1: its count set to 99 (ok=%d) and its hit (ran=%d)", off >= 0 ? 1 : 0, ran ? 1 : 0);
+        }
+    }
+    static uint64_t s_report = 0;
+    if (t < 62000u || t > 92000u || t < s_report) return;
+    s_report = t + 2000u;
+    int drags = 0;
+    for (void* d : R::FindObjectsByClass(L"erieDrag_C")) drags += d && R::IsLive(d) && !R::NameStartsWith(R::NameOf(d), L"Default__");
+    UE_LOGI("[EVIL] %s t=%llu: dragged Eries %d", host ? "host" : "client", static_cast<unsigned long long>(t / 1000u), drags);
+    if (host && t >= 88000u) UE_LOGI("[ENTITY] done");
+}
+
 // VOTVCOOP_ENTITY_PROBE=charge: the two battery chargers. HOST 60 s: a battery charger 2 m before it, powered, slot 1 at
 // 20; a car battery charger 1.5 m to its side, its cord in by its own cordPlugged; an ATV battery beside that at 10.
 // Slot 1, 80 s: its take of the battery charger's slot 1 (lookingAt 0, its press); 95 s: both clips of the car charger on
@@ -10717,6 +10766,10 @@ void Tick(coop::net::Session* session) {
     }
     if (DartMode()) {
         DartStep(*session, host, t);
+        return;
+    }
+    if (EvilErieMode()) {
+        EvilErieStep(*session, host, t);
         return;
     }
     if (BoomMode()) {

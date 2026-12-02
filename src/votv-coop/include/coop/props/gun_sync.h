@@ -57,7 +57,7 @@ void OnDisconnect();
 // client's own was its alone. CLIENT: the shot its own gun's fire made is removed and asked of the host (GunShotAsk). A
 // doohickey's laser (doohickeyLazer_C) shoots in its own begin play, so its fire is refused before it is made and asked
 // from the player's eyes; the host's laser is mirrored to every peer, the shooter included. A star spawner's ceiling stars
-// (ceilingstars_C) go as a kavotia's shot does.
+// (ceilingstars_C) go as a kavotia's shot does, and so does the erieDrag_C a held evil Erie hold's 100th hit leaves.
 // HOST: a client's shot, fired within 6 m of the sender's body, five a second at most, mirrored to every peer. Game thread.
 void OnGunShotAsk(int senderSlot, const coop::net::GunShotAskPayload& p);
 

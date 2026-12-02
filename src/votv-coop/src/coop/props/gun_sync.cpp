@@ -68,6 +68,9 @@ UE_FACT_FN(kRowSonicBlast, "gun_sync", L"prop_sonicGun_C", L"playerHandUse_LMB",
 // The star spawner's use: it sticks ceiling stars (ceilingstars_C, a save actor, not a prop) where its holder looks. A
 // client's are its alone, so they go as a shot does: removed when the use returns and asked of the host.
 UE_FACT_FN(kRowStarsUse, "gun_sync", L"prop_ceilingstarsspawn_C", L"playerHandUse_LMB", Declared);
+// The evil Erie hold, held: each hit with it throws a small fireball at its holder (the holder's own), and the 100th drags
+// it off as an erieDrag_C, a world actor. A client holder's drag goes as a shot does.
+UE_FACT_FN(kRowEvilHit, "gun_sync", L"prop_erieHold_evil_C", L"playerHitWith", Declared);
 UE_FACT_FN(kRowBoltBegin, "gun_sync", L"crossbowBolt_C", L"ReceiveBeginPlay", Declared);
 constexpr int kTagBoltFire = 0x47554E32, kTagBoltBegin = 0x47554E33;   // 'GUN2', 'GUN3'
 UE_FACT_FN(kRowPlungerThrow, "gun_sync", L"prop_plunger_C", L"playerHandUse_RMB", Declared);
@@ -420,8 +423,8 @@ void TickPlungerFlights() {
 // shots there before it.
 int g_inShotGunFire = 0;
 constexpr const wchar_t* kShotClasses[] = {L"kavotiaShot_C", L"tentacleBallShot_C", L"doohickeyLazer_C", L"prop_sonicGun_C",
-                                           L"ceilingstars_C"};
-constexpr uint8_t kShotDoohickey = 2, kShotSonic = 3;   // the sonic gun's row is a blast, not a class the host spawns
+                                           L"ceilingstars_C", L"erieDrag_C"};
+constexpr uint8_t kShotDoohickey = 2, kShotSonic = 3, kShotDrag = 5;   // the sonic gun's row is a blast, not a class the host spawns
 uint64_t g_shotAskAt[N::kMaxPeers] = {};
 uint32_t g_shotsAsked = 0, g_shotsFired = 0;
 std::vector<void*> g_shotsBefore;
@@ -598,6 +601,11 @@ void OnGunShotAsk(int senderSlot, const N::GunShotAskPayload& p) {
     const ue_wrap::FVector at{p.locX, p.locY, p.locZ};
     const ue_wrap::FRotator rot{p.pitch, p.yaw, p.roll};
     void* const a = cls ? E::BeginDeferredSpawn(cls, at, rot) : nullptr;
+    if (a && p.shot == kShotDrag) {   // the hold's own spawn has the dragged Erie follow its velocity
+        int32_t off = -1;
+        uint8_t mask = 0;
+        if (R::FindBoolProperty(R::ClassOf(a), L"followVelocity", off, mask) && off >= 0) *(static_cast<uint8_t*>(a) + off) |= mask;
+    }
     const bool ok = a && E::FinishDeferredSpawn(a, at, rot);
     if (ok && ++g_shotsFired <= 6) UE_LOGI("gun_sync: HOST fired slot %d's %ls", senderSlot, kShotClasses[p.shot]);
 }
@@ -616,7 +624,8 @@ void Install(N::Session* session) {
         !sg::WatchName(kRowIgetisFire, kTagShotGunFire, &OnShotGunFirePre, &OnShotGunFirePost) ||
         !sg::WatchName(kRowDoohickeyFire, kTagDoohickeyFire, &OnDoohickeyFirePre, nullptr) ||
         !sg::WatchName(kRowSonicBlast, kTagSonic, nullptr, &OnSonicPost) ||
-        !sg::WatchName(kRowStarsUse, kTagShotGunFire, &OnShotGunFirePre, &OnShotGunFirePost))
+        !sg::WatchName(kRowStarsUse, kTagShotGunFire, &OnShotGunFirePre, &OnShotGunFirePost) ||
+        !sg::WatchName(kRowEvilHit, kTagShotGunFire, &OnShotGunFirePre, &OnShotGunFirePost))
         UE_LOGE("gun_sync: a watch on the fun gun's shot, the crossbow's bolt or the plunger's throw was refused");
 }
 

@@ -354,3 +354,7 @@ second client took it.
 A star spawner sticks ceiling stars (`ceilingstars_C`, a save actor, not a prop) where its holder looks. A client's own
 stars are removed when its use returns and asked of the host (`GunShotAsk`), which sticks them there as a world actor
 every peer mirrors. `[V]` (`stars`, three peers): slot 1's stars stood on the host and both clients.
+A held evil Erie hold's hits are its holder's (each throws a small fireball at the holder); its 100th drags it off as an
+`erieDrag_C`. A client holder's drag is removed and asked of the host as a shot is, and a host holder's is caught as the
+Erie hold's own births are (`kExSpawnSources`); the host's drag is a world actor every peer mirrors. `[V]` (`evilerie`,
+three peers): slot 1's 100th hit left the host's drag, mirrored on slot 1 until the host's ended.
