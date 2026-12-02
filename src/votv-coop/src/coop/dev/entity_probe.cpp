@@ -10622,6 +10622,53 @@ void ApparStep(bool host, uint64_t t) {
     if (host && t >= 88000u) UE_LOGI("[ENTITY] done");
 }
 
+// VOTVCOOP_ENTITY_PROBE=hunt: the host's hunters go for the nearest player (coop/creatures/hunt_target). HOST 60 s: slot 1
+// sent 25 m away; 64 s: a wasp swarm and a Krampus 5 m from slot 1; 96 s: both ended. Every peer, each 2 s from 62 s
+// (`[HUNT]`): the swarm's and the Krampus's distance to the host's player and to slot 1's.
+bool HuntMode() {
+    static const bool v = coop::config::ReadEnv("VOTVCOOP_ENTITY_PROBE") == "hunt";
+    return v;
+}
+void HuntStep(coop::net::Session& session, bool host, uint64_t t) {
+    void* const me = coop::players::Registry::Get().Local();
+    if (!me) return;
+    static int s_did = 0;
+    static ue_wrap::FVector s_base{};
+    const ue_wrap::FVector away{s_base.X + 2500.f, s_base.Y, s_base.Z + 20.f};
+    if (host && s_did == 0 && t >= 60000u) {
+        s_did = 1;
+        E::TryGetActorLocation(me, s_base);
+        coop::teleport_client::OrderToPose(session, 1, ue_wrap::FVector{s_base.X + 2500.f, s_base.Y, s_base.Z + 20.f}, ue_wrap::FRotator{});
+        UE_LOGI("[HUNT] host: slot 1 sent 25 m away");
+    } else if (host && s_did == 1 && t >= 64000u) {
+        s_did = 2;
+        const bool w = SpawnStamped(L"waspSwarm_C", ue_wrap::FVector{away.X + 300.f, away.Y + 300.f, away.Z + 100.f}) != nullptr;
+        const bool k = SpawnStamped(L"npc_krampus_C", ue_wrap::FVector{away.X + 500.f, away.Y - 300.f, away.Z + 50.f}) != nullptr;
+        UE_LOGI("[HUNT] host: a wasp swarm (ok=%d) and a Krampus (ok=%d) by slot 1", w ? 1 : 0, k ? 1 : 0);
+    } else if (host && s_did == 2 && t >= 96000u) {
+        s_did = 3;
+        E::DestroyActor(Tools2NearestOf(L"waspSwarm_C", away, 1e6f));
+        E::DestroyActor(Tools2NearestOf(L"npc_krampus_C", away, 1e6f));
+        UE_LOGI("[HUNT] host: both ended");
+    }
+    if (!host || s_did < 2) return;
+    static uint64_t s_report = 0;
+    if (t < 62000u || t > 100000u || t < s_report) return;
+    s_report = t + 2000u;
+    coop::RemotePlayer* const rp = coop::players::Registry::Get().Puppet(1);
+    void* const p1 = rp && rp->valid() ? rp->GetActor() : nullptr;
+    const auto dist = [](void* a, void* b) {
+        ue_wrap::FVector p{}, q{};
+        if (!a || !b || !E::TryGetActorLocation(a, p) || !E::TryGetActorLocation(b, q)) return -1.f;
+        return std::sqrt((p.X - q.X) * (p.X - q.X) + (p.Y - q.Y) * (p.Y - q.Y) + (p.Z - q.Z) * (p.Z - q.Z)) / 100.f;
+    };
+    void* const w = Tools2NearestOf(L"waspSwarm_C", away, 1e6f);
+    void* const k = Tools2NearestOf(L"npc_krampus_C", away, 1e6f);
+    UE_LOGI("[HUNT] host t=%llu: swarm to host %.1f m, to slot 1 %.1f m | Krampus to host %.1f m, to slot 1 %.1f m",
+            static_cast<unsigned long long>(t / 1000u), dist(w, me), dist(w, p1), dist(k, me), dist(k, p1));
+    if (t >= 98000u) UE_LOGI("[ENTITY] done");
+}
+
 // VOTVCOOP_ENTITY_PROBE=charge: the two battery chargers. HOST 60 s: a battery charger 2 m before it, powered, slot 1 at
 // 20; a car battery charger 1.5 m to its side, its cord in by its own cordPlugged; an ATV battery beside that at 10.
 // Slot 1, 80 s: its take of the battery charger's slot 1 (lookingAt 0, its press); 95 s: both clips of the car charger on
@@ -11823,6 +11870,10 @@ void Tick(coop::net::Session* session) {
     }
     if (ApparMode()) {
         ApparStep(host, t);
+        return;
+    }
+    if (HuntMode()) {
+        HuntStep(*session, host, t);
         return;
     }
     if (PlankMode()) {

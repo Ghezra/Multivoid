@@ -75,6 +75,16 @@ The living Erie (`eriePlushLive_C`, and its evil and good forms) is the host's. 
 
 A zombie's skin is rolled by its construction script from its `randomZombieSkin` list on every copy, and its rise from the ground (hidden, the animation's `rise`, then `riseTL` lifting the mesh 3 m) is started by its landing, which a mirror's refused graph never runs. The host reads each zombie's skin (its place in the list), hidden flag, `rise` and mesh height ten times a second and sends a change to every client, the set to a joiner (`ZombieState`, `coop/creatures/zombie_sync`); a client's copy wears that skin and rises with the host's. The alien summoner's dropper, the dropper's alien zombies, missiles, wisps and ship, the horde's zombies, the corpse zombie's bloody skeleton and the skerfuro's skeletons are catch sources, so the host's cross. A client refuses the dropper's begin play and arrival, the horde's waves and the Halloween master's pumpkin count (`coop/world/spawn_authority`); its mirror of the dropper plays its own descent (`forceDeploy`). The Halloween pumpkins are the host's set (`HalloweenPumpkins`, `coop/world/halloween_sync`): a client ends the pumpkins the host lacks, makes the ones it lacks and writes the master's count, and its take is asked of the host (`AnomalyAsk` op 3), which runs it with the asker's body. `[V]` (`coop/dev/entity_probe`, `halloween`, three peers: the host's three pumpkins made on both clients and slot 1's own ended; slot 1's take run on the host, counted 1, and the pumpkin gone on every peer; a zombie dropped 3 m rose on both clients as on the host; the alien summoner's dropper mirrored with its begin play refused and its descent played, its alien zombies the host's). The dropper's hints and its heal of the player are the host's alone.
 
+### The hunters
+
+Krampus, the angry Easter bunny, a wasp swarm and the wend skull's ten read "the player" as player 0, so on the host
+they went for the host's player alone. Once a second the host serves each one the nearest player
+(`coop/creatures/hunt_target`, through `coop/creatures/served_player`: the `GetPlayerPawn(0)` or `GetPlayerCharacter(0)`
+read its graph makes), switching only to a player 3 m nearer than the one it has; a hit on a puppet reaches its player by
+the player damage lane. Their camera reads stay the host's. `[V]` for the choice (`coop/dev/entity_probe`, `hunt`: a
+swarm and a Krampus 5 m from slot 1 and 25 m from the host were served slot 1 within a second); the chase that follows
+is `[?]`, the Krampus's walk in that run having been its own roam.
+
 ### Which spawners a client refuses
 
 A connected client ticks no shared-world spawner and rolls no shared-world spawn RNG: shared
@@ -389,6 +399,7 @@ the joiner at its ready edge.
 | the black orb | `coop/creatures/orb_authority`, `coop/player/puppet_identity` (its touch row); `harness/autotest/autotest_orb.cpp` (`orb_drill`) |
 | roaches | `coop/creatures/roach_sync` |
 | zombies and Halloween | `coop/creatures/zombie_sync`, `coop/world/halloween_sync` |
+| the hunters | `coop/creatures/hunt_target`, `coop/creatures/served_player` |
 | the kerfur | `coop/creatures/kerfur_entity`, `coop/creatures/kerfur_convert` with its host and client halves, `coop/creatures/kerfur_form_assembler`, `coop/creatures/kerfur_command`, `coop/creatures/kerfur_command_seat`, `coop/creatures/kerfur_command_answer`, `coop/creatures/kerfur_command_wire`, `coop/creatures/kerfur_disc_carry`, `coop/creatures/kerfur_prop_adoption`, `coop/creatures/kerfur_reconcile`, `coop/creatures/served_player`, `coop/creatures/kerfur_dress_sync` with `ue_wrap/actors/kerfur_dress`, `coop/creatures/kerfur_color_sync` |
 | the dingus | `coop/props/dingus_sync` with `dingus_judge`; `ue_wrap/actors/dingus` |
 | the kerfus | `coop/creatures/kerfus_lanes` with `kerfus_brain`, `kerfus_state`, `kerfus_intent` and `kerfus_follow`; `ue_wrap/actors/kerfus` |

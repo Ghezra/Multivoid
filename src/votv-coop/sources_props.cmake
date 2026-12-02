@@ -96,6 +96,7 @@ set(VOTVCOOP_PROPS_SOURCES
     src/coop/world/halloween_sync.cpp
     src/coop/world/prank_sync.cpp
     src/coop/world/easter_sync.cpp
+    src/coop/creatures/hunt_target.cpp
     src/coop/props/doll_sync.cpp
     src/coop/props/prop_drop_intent.cpp
     src/coop/props/hit_target_prop.cpp
