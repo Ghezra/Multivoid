@@ -103,6 +103,7 @@ const ClassRow kClassRowMap[] = {
     { "grayEventController_C", "graysforest" },
     { "arirBusterSpawner_C", "arirBuster" },
     { "saltpile_C", "salt" },
+    { "alienJump_C", "alienJump" },
     { "superEgger_C", "eggvasion" },
     { "boarInvasion_C", "boarwar" },
     { "dreamer_dreambase_C", "dreambase" },

@@ -36,6 +36,7 @@
 #include "coop/interactables/woodchipper_chip_sync.h"
 #include "coop/props/photo_flash_sync.h"
 #include "coop/world/soltomia_sync.h"
+#include "coop/world/prank_sync.h"
 #include "coop/world/world_sound_sync.h"
 
 #include "ue_wrap/core/asset_load.h"
@@ -296,6 +297,7 @@ void OnReliable(const coop::net::EventCuePayload& payload) {
     if (coop::obelisk_sync::OnCue(payload)) return;  // the warning obelisk's fall
     if (coop::scout_target::OnCue(payload)) return;  // a scout's pin of this player
     if (coop::soltomia_sync::OnCue(payload)) return;  // the garage Soltomia
+    if (coop::prank_sync::OnCue(payload)) return;  // the eventer's jumping alien shows
     if (coop::flyover_sync::OnCue(payload)) return;   // the sixth week's flyovers
     if (coop::hole_sync::OnCue(payload)) return;      // the Hole Repair's bottom room
     if (coop::firetank_sync::OnCue(payload)) return;  // the Firetank's flame

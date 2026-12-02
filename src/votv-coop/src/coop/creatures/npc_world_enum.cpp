@@ -160,7 +160,7 @@ struct ExSpawnSource {
 // The sixth week's flyovers are mirrored with a lane for what their actor pose does not carry (coop/world/flyover_sync).
 constexpr const wchar_t* kEventerOutputs[] = {L"ventCrawler_C",     L"superEgger_C",     L"morningUfo_C", L"rozitBorg_C",
                                               L"ufoDropper_body_C", L"ufoDropper_car_C", L"ufoDropper_tank_C",
-                                              L"ufoDropper_pig_C",  nullptr};
+                                              L"ufoDropper_pig_C",  L"alienJump_C",      L"saltpile_C",   nullptr};
 // The super fog mints its Thunder Wisp; the signal screen, among its other births, the TriFO.
 constexpr const wchar_t* kSuperFogOutputs[] = {L"HoelUfo_C", nullptr};
 constexpr const wchar_t* kSignalScreenOutputs[] = {L"ufo_trifo_C", nullptr};
@@ -235,6 +235,8 @@ constexpr const wchar_t* kDugHoleOutputs[] = {L"erieRise_C", nullptr};
 constexpr const wchar_t* kFleshOutputs[] = {L"artilleryMissle_C", nullptr};
 // A Rufus's death mints its corpse (only the host's Rufus dies: a mirror's ImpactDamage is refused).
 constexpr const wchar_t* kRufusOutputs[] = {L"rufusCorpse_C", nullptr};
+// The oil prank's spawners mint its stains.
+constexpr const wchar_t* kOilOutputs[] = {L"grime_oil_C", nullptr};
 // The alien summoner zombie's landing mints the alien dropper.
 constexpr const wchar_t* kSummonerOutputs[] = {L"ufoAlienDropper_C", nullptr};
 constexpr ExSpawnSource kExSpawnSources[] = {
@@ -312,6 +314,9 @@ constexpr ExSpawnSource kExSpawnSources[] = {
     {L"zombieHordeController_C", nullptr},                   // the Halloween horde's zombies
     {L"npc_zombie_corpse_C",     nullptr},                   // the corpse zombie's bloody skeleton
     {L"npc_zombie_skerfuro_C",   nullptr},                   // the skerfuro's summoned skeletons
+    {L"oilStainSpawn_C",         kOilOutputs},               // the oil prank's stains
+    {L"event_arirFuelsAtv_C",    nullptr},                   // the Ariral that fuels and mends the ATV
+    {L"event_arirFuelsAtv_toolbox_C", nullptr},
 };
 
 // The spawns a client's copy of a source makes that no refusal reaches: the cave spawner's begin-play loop mints its

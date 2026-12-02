@@ -240,6 +240,15 @@ UE_FACT_FN(kRowHordeBeginPlay, "spawn_authority", L"zombieHordeController_C", L"
 UE_FACT_FN(kRowHordeTimer, "spawn_authority", L"zombieHordeController_C", L"spawnZombieTimer", Declared);
 UE_FACT_FN(kRowHordeWave, "spawn_authority", L"zombieHordeController_C", L"initiateWave", Declared);
 UE_FACT_FN(kRowHalloweenAddPumpkin, "spawn_authority", L"halloweenMaster_C", L"addPumpkin", Declared);
+// The eventer's jumping alien: its begin play owns this machine's camera and arms its throw, its box shows it, and its
+// throw flings props at that camera. A client's mirror runs none of them; the host's show crosses (coop/world/prank_sync)
+// and its throw's props the prop lane.
+UE_FACT_FN(kRowAlienJumpBeginPlay, "spawn_authority", L"alienJump_C",
+           L"ReceiveBeginPlay", Declared);
+UE_FACT_FN(kRowAlienJumpThrow, "spawn_authority", L"alienJump_C",
+           L"throw", Declared);
+UE_FACT_FN(kRowAlienJumpBox, "spawn_authority", L"alienJump_C",
+           L"BndEvt__hillRollerSpawner_Box_K2Node_ComponentBoundEvent_1_ComponentBeginOverlapSignature__DelegateSignature", Declared);
 // The UFO that lifts a Firetank picks a Kerfur on its own timer and turns it into its prop: the host's pick crosses.
 UE_FACT_FN(kRowKillKerfurUfoAbducter, "spawn_authority", L"ufoAbducter_C", L"killKerfur", Declared);
 
@@ -440,6 +449,9 @@ constexpr Row kRows[] = {
     {&kRowKillKerfurUfoAbducter, "ufoAbducter.killKerfur"},
     {&kRowTickSlitherItem, "slitherItem.ReceiveTick"},
     {&kRowTimerFireballAsmodena, "asmodena.timerFireball"},
+    {&kRowAlienJumpBeginPlay, "alienJump.ReceiveBeginPlay"},
+    {&kRowAlienJumpThrow, "alienJump.throw"},
+    {&kRowAlienJumpBox, "alienJump.box"},
     {&kRowDropperBeginPlay, "alienDropper.ReceiveBeginPlay"},
     {&kRowDropperArrived, "alienDropper.Timeline_0__FinishedFunc"},
     {&kRowHordeBeginPlay, "zombieHorde.ReceiveBeginPlay"},

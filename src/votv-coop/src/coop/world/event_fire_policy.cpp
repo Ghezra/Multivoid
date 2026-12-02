@@ -90,21 +90,21 @@ const NoReplayRow kNoReplayRows[] = {
     { "eggvasion", "npc and world-actor lanes (eventer and egger EX-catch)" },
     { "boarwar", "creature spawn (no lane yet)" },
     { "soltoClean", "soltomiaCleaning_C's show and throw ride soltomia_sync (EventCue 110-112) on a copy" },
-    { "salt", "save-actor spawn (no lane)" }, { "rozitalHole", "host-only controller; its room rides hole_sync (EventCue 117), its guards the npc lane" },
+    { "salt", "world-actor lane (eventer EX-catch); its heart the prop lane" }, { "rozitalHole", "host-only controller; its room rides hole_sync (EventCue 117), its guards the npc lane" },
     { "dreambase", "save-actor spawn (no lane)" },
     { "fallbody_0", "world-actor lane (eventer EX-catch); its deploy rides flyover_sync (EventCue 114)" },
     { "fallbody_1", "world-actor lane (eventer EX-catch); its deploy rides flyover_sync (EventCue 114)" },
     { "fallcar_0", "world-actor lane (eventer EX-catch); its deploy rides flyover_sync (EventCue 114)" },
     // The prank layer (host-local RNG; thrown-prop outputs ride the prop lane):
     { "food", "prank special (prop lane)" }, { "drive", "prank special (prop lane)" },
-    { "atvFuel", "prank special (prop lane)" }, { "atvFix", "prank special (prop lane)" },
+    { "atvFuel", "prank special: the ATV lane, its Ariral the catch" }, { "atvFix", "prank special: the ATV lane, its Ariral the catch" },
     { "poisonFood", "prank special (prop lane)" }, { "expDrive", "prank special (prop lane)" },
     { "cookiebox", "prank special (prop lane)" }, { "trashPiles", "prank special (prop lane)" },
-    { "vaccine", "prank special (prop lane)" }, { "oil", "prank special (prop lane)" },
+    { "vaccine", "prank special (prop lane)" }, { "oil", "prank special: its stains the world-actor lane (oilStainSpawn_C EX-catch)" },
     { "begos", "prank special (prop lane)" }, { "gascans", "prank special (prop lane)" },
     { "bombBox", "prank special (prop lane)" },
     { "rockThrow", "prank spawner (no lane)" }, { "hillRoller", "prank spawner (no lane)" },
-    { "alienJump", "prank spawner (no lane)" }, { "trashBase", "prank spawner (no lane)" },
+    { "alienJump", "world-actor lane (eventer EX-catch); its show rides prank_sync (EventCue 145)" }, { "trashBase", "prank spawner (no lane)" },
 };
 
 // The interaction rows: the row's entire effect is the prank special, host-local RNG.

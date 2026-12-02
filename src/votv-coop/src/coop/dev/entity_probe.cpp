@@ -102,6 +102,7 @@
 #include "coop/world/dig_sync.h"
 #include "ue_wrap/world/economy.h"
 #include "ue_wrap/world/world_singleton.h"
+#include "coop/world/event_fire_sync.h"
 
 #include <windows.h>
 
@@ -10401,6 +10402,55 @@ void HalloweenStep(coop::net::Session& session, bool host, uint64_t t) {
     if (host && t >= 134000u) UE_LOGI("[ENTITY] done");
 }
 
+// VOTVCOOP_ENTITY_PROBE=pranks: the eventer's pranks made the host's (coop/world/prank_sync, the catch). HOST 60 s: the
+// salt event; 66 s: the oil prank; 72 s: the jumping alien prank; 80 s: the nearest alien shown, as its box does.
+// Every peer, each 2 s from 62 s (`[PRANK]`): salt piles, oil spawners, oil stains, aliens and whether the nearest hides.
+bool PrankMode() {
+    static const bool v = coop::config::ReadEnv("VOTVCOOP_ENTITY_PROBE") == "pranks";
+    return v;
+}
+void PrankStep(bool host, uint64_t t) {
+    void* const me = coop::players::Registry::Get().Local();
+    if (!me) return;
+    namespace EF = coop::event_fire_sync;
+    static int s_did = 0;
+    if (host && s_did == 0 && t >= 60000u) {
+        s_did = 1;
+        UE_LOGI("[PRANK] host: the salt event (ok=%d)", EF::HostFire(EF::FireKind::RunEvent, L"salt", L"") ? 1 : 0);
+    } else if (host && s_did == 1 && t >= 66000u) {
+        s_did = 2;
+        UE_LOGI("[PRANK] host: the oil prank (ok=%d)", EF::HostFire(EF::FireKind::SpecialEvent, L"oil", L"") ? 1 : 0);
+    } else if (host && s_did == 2 && t >= 72000u) {
+        s_did = 3;
+        UE_LOGI("[PRANK] host: the jumping alien (ok=%d)", EF::HostFire(EF::FireKind::SpecialEvent, L"alienJump", L"") ? 1 : 0);
+    } else if (host && s_did == 3 && t >= 80000u) {
+        s_did = 4;
+        ue_wrap::FVector at{};
+        E::TryGetActorLocation(me, at);
+        void* const a = Tools2NearestOf(L"alienJump_C", at, 1e6f);
+        UE_LOGI("[PRANK] host: the alien shown (ok=%d)", a && E::SetActorHiddenInGame(a, false) ? 1 : 0);
+    }
+    const auto count = [](const wchar_t* cls) {
+        int n = 0;
+        for (void* o : R::FindObjectsByClass(cls)) n += o && R::IsLive(o) && !R::NameStartsWith(R::NameOf(o), L"Default__");
+        return n;
+    };
+    static uint64_t s_report = 0;
+    if (t < 62000u || t > 112000u || t < s_report) return;
+    s_report = t + 2000u;
+    ue_wrap::FVector at{};
+    E::TryGetActorLocation(me, at);
+    void* const a = Tools2NearestOf(L"alienJump_C", at, 1e6f);
+    int hidden = -1;
+    int32_t off = -1;
+    uint8_t mask = 0;
+    if (a && R::FindBoolProperty(R::ClassOf(a), L"bHidden", off, mask) && off >= 0) hidden = (static_cast<uint8_t*>(a)[off] & mask) ? 1 : 0;
+    UE_LOGI("[PRANK] %s t=%llu: salt piles %d | oil spawners %d | oil stains %d | aliens %d (nearest hidden %d)",
+            host ? "host" : "client", static_cast<unsigned long long>(t / 1000u), count(L"saltpile_C"), count(L"oilStainSpawn_C"),
+            count(L"grime_oil_C"), count(L"alienJump_C"), hidden);
+    if (host && t >= 110000u) UE_LOGI("[ENTITY] done");
+}
+
 // VOTVCOOP_ENTITY_PROBE=charge: the two battery chargers. HOST 60 s: a battery charger 2 m before it, powered, slot 1 at
 // 20; a car battery charger 1.5 m to its side, its cord in by its own cordPlugged; an ATV battery beside that at 10.
 // Slot 1, 80 s: its take of the battery charger's slot 1 (lookingAt 0, its press); 95 s: both clips of the car charger on
@@ -11586,6 +11636,10 @@ void Tick(coop::net::Session* session) {
     }
     if (HalloweenMode()) {
         HalloweenStep(*session, host, t);
+        return;
+    }
+    if (PrankMode()) {
+        PrankStep(host, t);
         return;
     }
     if (PlankMode()) {
