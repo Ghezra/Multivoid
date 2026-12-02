@@ -93,9 +93,21 @@ the host, slot 1's hose from it laid on the host tied to it, a slot joining late
 the faucet away on every peer and left the same two-point hose, untied, on all three; the rig's host had the hose's
 class loaded already, so the load is not run).
 
-Walls, nails and posters are upstream's building lane (`coop/building`): the host builds them, every client holds the
-host's, and a client's own building acts are cancelled with a hint until the host performs them for it. The fork's own
-nail and wall lane gave way to it at the bg420 merge.
+Walls, nails and posters are upstream's building lane (`coop/building`): the host builds them and every client holds the
+host's. The fork's own nail and wall lane gave way to it at the bg420 merge. Upstream cancels a client's own building act
+with a hint; the fork asks the host to do it instead (`coop/building/building_ask`, `BuildingAsk`, kind 407): a wall
+builder's wall, a poster put up, a poster taken down (its take runs on the client, whose hand gets the item), a nail
+put in by hand, nailgun or hammer (made on the client, read, ended there without its drop, and made and tied on the
+host from its record), a hit on a nail, a hit on a wall by the player or what it holds, and a wallfixer's fix. The host
+checks the asker's reach (30 m for the wall builder and the nail, 8 m otherwise) and does the act as the game's own body
+does; upstream's lane carries the result. A poster's picker runs on the client, and its pick is
+`coop/props/custom_picture_sync`'s, which now finds a wall poster by its classes. Off while upstream's
+`building_state_drill` runs. A fork fix in upstream's lane: its family names compare without case, so 0.9.0n's
+`poster_C`, whose name reads `poster_c`, is no longer refused its birth `[V]` (`coop/dev/entity_probe`, `buildask`:
+slot 1's wall builder, poster put, take, nail, nail hit, wall hit and fix each done on the host, and the pieces, poster
+items and the wall's health the same on both peers; upstream's building state (walls and nails) and join drills still
+pass). The drill aims the tools by writing their components, and makes its nail as a nailgun's makes one; a real press
+of each is not run.
 
 The wall builder's aiming preview -- `pivot_a` where its holder aims, and while the left button is held the `cube` that
 is the wall to be placed and `pivot_b`, its far corner -- is moved by the tool's own tick on the holder's machine alone.

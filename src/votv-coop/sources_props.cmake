@@ -89,6 +89,7 @@ set(VOTVCOOP_PROPS_SOURCES
     src/coop/props/garbage_gun_sync.cpp
     src/coop/props/open_container_sync.cpp
     src/coop/props/paper_draw_sync.cpp
+    src/coop/building/building_ask.cpp
     src/coop/props/doll_sync.cpp
     src/coop/props/prop_drop_intent.cpp
     src/coop/props/hit_target_prop.cpp

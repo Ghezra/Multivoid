@@ -242,6 +242,7 @@
 #include "coop/props/open_container_sync.h"
 #include "coop/props/doll_sync.h"
 #include "coop/props/paper_draw_sync.h"
+#include "coop/building/building_ask.h"
 #include "coop/props/pack_trash_intent.h"
 #include "coop/interactables/verb_lanes.h"  // the interactable lanes on a device's own verbs, at the script gate
 #include "coop/creatures/kerfus_lanes.h"  // the plain kerfur: its brain on the host, its state and drive, its verbs
@@ -464,7 +465,8 @@ void Install(coop::net::Session& session) {
     coop::prop_fire_sync::Install(&session);  // the host burns every keyed prop
     coop::ground_hose_sync::Install(&session);  // the host's garden hoses
     coop::atv_passenger::Install(&session);  // this player in an ATV's passenger spot
-    coop::build_sync::Install(&session);  // the host's nails and walls
+    coop::build_sync::Install(&session);  // the host's rugs, stickers, lights, faucets, buried loot and candles
+    coop::building_ask::Install(&session);  // a client's building acts, asked of the host
     coop::props::prop_food_state::Install();  // the food family claims its own live state off the record lane
     coop::subsystems::desk::Install(session);
     coop::oven_progress_sync::Install(&session);  // the oven's screws and lid: each screen's bits, merged
@@ -627,6 +629,7 @@ void DisconnectSlot(coop::net::Session& session, int slot) {
     coop::ground_hose_sync::OnPeerLeftSlot(slot);  // the leaver's half-sent hoses
     coop::whiteboard_sync::OnPeerLeftSlot(slot);  // the leaver's half-sent board pictures
     coop::build_sync::OnPeerLeftSlot(slot);  // the leaver's half-sent pieces
+    coop::building_ask::OnPeerLeftSlot(slot);  // and its half-sent asks
     coop::camera_watch_sync::OnPeerLeftSlot(slot);  // the leaver watches nothing
     coop::hook_sync::OnPeerLeftSlot(slot);  // the leaver's OWNER-PHASE hook mirrors; anchored ones are the host's and stay
     coop::player_inventory_sync::OnDisconnectForSlot(slot);  // re-arm the on-join push; the leaver's profile stays held
@@ -687,6 +690,7 @@ DisconnectStats DisconnectAll() {
     coop::sound_relay::OnDisconnect();
     coop::desk_short_sync::OnDisconnect();
     coop::build_sync::OnDisconnect();
+    coop::building_ask::OnDisconnect();
     coop::kitchen_sync::OnDisconnect();
     coop::plant_gate::OnDisconnect();  // say the refused counts, start the next session from zero
     coop::woodchipper_gate::OnDisconnect();  // say the refused ticks and the asks, start the next session from zero
@@ -942,7 +946,8 @@ void TickGameplay(coop::net::Session& session, bool isConnected, bool isHost,
     coop::prop_fire_sync::Tick();  // the burning props' poll
     coop::ground_hose_sync::Tick();  // the hoses' poll
     coop::atv_passenger::Tick();  // this player's passenger ask, its seat and the seat's end
-    coop::build_sync::Tick();  // the nails' and walls' poll
+    coop::build_sync::Tick();  // the laid pieces' poll
+    coop::building_ask::Tick();  // a client's nail act's nail, its hits on walls
     coop::kitchen_sync::Tick();  // the machines' poll
     coop::building_adopt::Tick();  // a piece the key index could not answer for is asked again (a counter compare while none waits)
     coop::building_join::Tick();  // the watch the nail's suppressed drop stands on settles

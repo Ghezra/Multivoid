@@ -1359,14 +1359,14 @@ enum class ReliableKind : uint16_t {
     // CLIENT->HOST: a hose this client's player finished laying or changed (op 1, its record), or took up (op 2). Never
     // relayed; the host lays or takes up its own and its next GroundHoseState answers. BlobChunkPayload, as above.
     GroundHoseIntent = 307,
-    // HOST->ALL: a piece of the host's a player built -- a nail, or a custom wall unfinished, wet or finished -- as its own
-    // save record, when it is new or changed, or its key once when it went. A client makes it on its copy, or applies the
-    // record to its piece of that key, a nail tied to the actors its keys name there. Not relayed, not pre-world. Late join:
-    // every piece again at the ready edge. BlobChunkPayload: [u8 op 1 state | 2 gone][wstr key][record if state].
+    // HOST->ALL: a piece of the host's a player laid -- a rug, a sticker, a string of lights, a faucet, buried loot or a
+    // candle (walls, nails and posters are coop/building's) -- as its own save record, when it is new or changed, or its key
+    // once when it went. A client makes it on its copy, or applies the record to its piece of that key, a sticker stuck to
+    // the actor its key names there. Not relayed, not pre-world. Late join: every piece again at the ready edge.
+    // BlobChunkPayload: [u8 op 1 state | 2 gone][wstr key][record if state].
     BuildState = 308,
-    // CLIENT->HOST: a piece this client's player made (op 1, its record), took away (op 2), a wall it hit or repaired
-    // (op 3, [f32] the health it lost, negative, or gained), or a nail its pull snapped (op 4). Never relayed; the host
-    // makes, destroys, hits, repairs or snaps its own and its BuildState answers. BlobChunkPayload, as above.
+    // CLIENT->HOST: a piece this client's player made (op 1, its record) or took away (op 2). Never relayed; the host makes
+    // or destroys its own and its BuildState answers. BlobChunkPayload, as above.
     BuildIntent = 309,
     // CLIENT->HOST: this client's player pressed the toolgun's prop-properties tool on a keyed prop, with the tool's
     // own static, frozen, active and sleep, seen from this camera point at this hit point. The host judges the sender's
@@ -1899,6 +1899,12 @@ enum class ReliableKind : uint16_t {
     // HOST->ALL a bunny doll's place when it moves, its end, and to a joiner; CLIENT->HOST the place of a doll its player
     // drags (coop/props/doll_sync). Never relayed; not pre-world. DollPosePayload.
     DollPose = 406,
+    // CLIENT->HOST: a building act of this client's player that upstream's building lane cancels here -- a wall builder's
+    // wall, a poster put up or taken down, a nail put in, a hit on a nail or a wall, a wall fixed -- asked of the host,
+    // which judges the reach and does it, and the building lane carries the piece (coop/building/building_ask). Never
+    // relayed; not pre-world. BlobChunkPayload: [u8 op][u32 eid][u32 eid2][wstr class][f32 x9][i32 a][i32 b][u8 flags]
+    // [wstr name][f32 amount][a nail's record].
+    BuildingAsk = 407,
 
     // CLIENT->HOST: water a client's bucket took on its own -- the game's own fill while the bucket is carried,
     // where the host's rows pin the copy and the client's change would otherwise be overwritten within a tick

@@ -68,8 +68,8 @@ constexpr const wchar_t* kPropClasses[] = {
     L"prop_rug_c_C",      L"prop_flag_C",      L"prop_flag_L_C",    L"prop_flag_S_C",
 };
 
-// A frame; a held poster; a poster on a wall; a held custom rug; a rug laid; a flag. A wall poster and a laid rug are build
-// pieces (coop/world/build_sync), named on the wire by their save key; the rest by their element id.
+// A frame; a held poster; a poster on a wall; a held custom rug; a rug laid; a flag. A wall poster and a laid rug are
+// named on the wire by their save key; the rest by their element id.
 enum class Family : uint8_t { None, Frame, Held, Wall, HeldRug, Rug, Flag };
 
 bool Keyed(Family f) { return f == Family::Wall || f == Family::Rug; }
@@ -155,11 +155,19 @@ uint32_t EidOf(void* obj) {
     return eid == EL::kInvalidId ? 0u : static_cast<uint32_t>(eid);
 }
 
+// A laid rug is a build piece of the fork's (coop/world/build_sync); a wall poster is upstream's building family, found by
+// its classes.
+constexpr const wchar_t* kWallPosterClasses[] = {L"poster_C", L"poster_c_C", L"poster_treehouse_C"};
 void* PieceByKey(const std::wstring& key) {
     std::vector<void*> pieces;
     B::List(pieces);
     for (void* p : pieces)
         if (Keyed(FamilyOf(p)) && B::KeyOf(p) == key) return p;
+    for (const wchar_t* cls : kWallPosterClasses) {
+        const int n = ue_wrap::world_instances::Find(cls, g_found, kCap);
+        for (int i = 0; i < n; ++i)
+            if (B::KeyOf(g_found[i]) == key) return g_found[i];
+    }
     return nullptr;
 }
 

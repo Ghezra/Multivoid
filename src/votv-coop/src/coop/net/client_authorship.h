@@ -216,6 +216,7 @@ constexpr ClientAuthorship AuthorshipOf(ReliableKind k) {
     case ReliableKind::GarbageShot:
     case ReliableKind::GunShotAsk:
     case ReliableKind::DollPose:  // a client's drag of a doll; the host's handler takes the client role's only
+    case ReliableKind::BuildingAsk:  // a client's building act, asked of the host
     case ReliableKind::AtvExplodeRequest:
     case ReliableKind::PropIgniteIntent:
     case ReliableKind::AtvSeat:

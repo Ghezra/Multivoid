@@ -10,6 +10,7 @@
 #include "coop/props/open_container_sync.h"
 #include "coop/props/doll_sync.h"
 #include "coop/props/paper_draw_sync.h"
+#include "coop/building/building_ask.h"
 #include "coop/creatures/ambient_creature_sync.h"
 #include "coop/creatures/walker_gaze_host.h"
 #include "coop/creatures/walker_state_client.h"
@@ -948,6 +949,14 @@ bool HandlePropDriveEvent(net::Session& session,
         net::DollPosePayload p{};
         std::memcpy(&p, msg.payload, sizeof(p));
         ::coop::doll_sync::OnPose(p, msg.senderPeerSlot);
+        break;
+    }
+    case net::ReliableKind::BuildingAsk: {
+        // CLIENT->HOST a client's building act (coop/building/building_ask). Chunked; the handler takes the host's alone.
+        if (msg.payloadLen != sizeof(net::BlobChunkPayload)) break;
+        net::BlobChunkPayload chunk{};
+        std::memcpy(&chunk, msg.payload, sizeof(chunk));
+        ::coop::building_ask::OnChunk(chunk, msg.senderPeerSlot);
         break;
     }
     case net::ReliableKind::PaperImage: {

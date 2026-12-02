@@ -112,6 +112,7 @@
 #include <atomic>
 #include <cstring>
 #include <cwchar>
+#include <functional>
 #include <map>
 #include <memory>
 #include <fstream>
@@ -9728,6 +9729,166 @@ void SpawnersStep(bool host, uint64_t t) {
     if (host && t >= 96000u) UE_LOGI("[ENTITY] done");
 }
 
+// VOTVCOOP_ENTITY_PROBE=buildask: a client's building acts, asked of the host (coop/building/building_ask). HOST 60 s: two
+// boxes, a finished wall, a wall builder and a poster item before it, slot 1 sent 1 m before it. Slot 1, by the game's own
+// bodies on what the host made: 66 s the wall builder's addWall; 70 s the poster item's put, its hit on the ground below;
+// 74 s the take of the poster that put made; 78 s tryGetNail, then a nail between the two boxes as a nailgun's makes one;
+// 84 s a hit on that nail; 88 s a hit on the wall; 92 s its fix. Every peer, each 2 s from 62 s (`[BASK]`): the pieces
+// there and the wall's health.
+bool BuildAskMode() {
+    static const bool v = coop::config::ReadEnv("VOTVCOOP_ENTITY_PROBE") == "buildask";
+    return v;
+}
+bool BaskCall(void* obj, const wchar_t* fn, const std::function<void(ue_wrap::ParamFrame&)>& set = {}) {
+    void* const f = obj ? R::FindDispatchFunction(R::ClassOf(obj), fn, nullptr) : nullptr;
+    ue_wrap::ParamFrame pf(f);
+    if (!f || !pf.valid()) return false;
+    if (set) set(pf);
+    return ue_wrap::Call(obj, pf);
+}
+template <class T>
+bool BaskWrite(void* obj, const wchar_t* name, const T& v) {
+    const int32_t off = obj ? R::FindPropertyOffset(R::ClassOf(obj), name) : -1;
+    if (off < 0) return false;
+    std::memcpy(static_cast<uint8_t*>(obj) + off, &v, sizeof(v));
+    return true;
+}
+void BuildAskStep(coop::net::Session& session, bool host, uint64_t t) {
+    void* const me = coop::players::Registry::Get().Local();
+    if (!me) return;
+    static ue_wrap::FVector s_base{};
+    static bool s_have = false;
+    const auto at = [&](float x, float y, float z) { return ue_wrap::FVector{s_base.X + x, s_base.Y + y, s_base.Z + z}; };
+    if (host && !s_have && t >= 60000u) {
+        E::TryGetActorLocation(me, s_base);
+        s_have = true;
+        UE_LOGI("[BASK] host: boxes (%d %d), wall (%d), wall builder (%d), poster item (%d)",
+                SpawnStamped(L"prop_box_C", at(300.f, 0.f, 30.f)) ? 1 : 0, SpawnStamped(L"prop_box_C", at(300.f, 70.f, 30.f)) ? 1 : 0,
+                SpawnStamped(L"customWall_C", at(0.f, 400.f, 0.f)) ? 1 : 0,
+                SpawnStamped(L"prop_wallbuilder_C", at(200.f, -200.f, 30.f)) ? 1 : 0,
+                SpawnStamped(L"prop_poster_C", at(200.f, -300.f, 30.f)) ? 1 : 0);
+        coop::teleport_client::OrderToPose(session, 1, at(100.f, 0.f, 20.f), ue_wrap::FRotator{});
+    }
+    if (!host && !s_have)
+        if (coop::RemotePlayer* const hp = coop::players::Registry::Get().Puppet(0); hp && hp->valid())
+            if (E::TryGetActorLocation(hp->GetActor(), s_base)) s_have = Tools2NearestOf(L"prop_wallbuilder_C", at(200.f, -200.f, 30.f), 300.f) != nullptr;
+    if (!s_have) return;
+    if (!host && coop::players::Registry::Get().LocalPeerId() == 1) {
+        static int s_step = 0;
+        static const uint64_t kAt[] = {66000u, 70000u, 74000u, 78000u, 84000u, 88000u, 92000u};
+        if (s_step < 7 && t >= kAt[s_step]) {
+            const int step = s_step++;
+            if (step == 0) {
+                // The holder's aim puts the tool's `rot` where the wall goes: here 4 m before the boxes.
+                void* const tool = Tools2NearestOf(L"prop_wallbuilder_C", at(200.f, -200.f, 30.f), 400.f);
+                void* rot = nullptr;
+                const int32_t ro = tool ? R::FindPropertyOffset(R::ClassOf(tool), L"rot") : -1;
+                if (ro >= 0) std::memcpy(&rot, static_cast<uint8_t*>(tool) + ro, sizeof(rot));
+                const ue_wrap::FVector spot = at(-300.f, 0.f, 0.f);
+                const bool placed = BaskCall(rot, L"K2_SetWorldLocation", [&](ue_wrap::ParamFrame& f) {
+                    f.Set(L"NewLocation", spot);
+                    f.Set<bool>(L"bTeleport", true);
+                });
+                UE_LOGI("[BASK] slot 1: the wall builder's addWall (aimed=%d ran=%d)", placed ? 1 : 0, BaskCall(tool, L"addWall") ? 1 : 0);
+            } else if (step == 1) {
+                void* const item = Tools2NearestOf(L"prop_poster_C", at(200.f, -300.f, 30.f), 400.f);
+                ue_wrap::FVector p{};
+                E::TryGetActorLocation(item, p);
+                ue_wrap::trace::Hit h;
+                const bool hit = item && ue_wrap::trace::LineHitStatDyn(me, ue_wrap::FVector{p.X, p.Y, p.Z + 50.f},
+                                                                        ue_wrap::FVector{p.X, p.Y, p.Z - 500.f}, &h) && h.blocked;
+                void* decal = nullptr;
+                const int32_t dOff = item ? R::FindPropertyOffset(R::ClassOf(item), L"decal") : -1;
+                if (dOff >= 0) std::memcpy(&decal, static_cast<uint8_t*>(item) + dOff, sizeof(decal));
+                const bool aimed = hit && BaskWrite<void*>(item, L"holdingPlayer", me) &&
+                                   ue_wrap::engine::WriteMainPlayerHitResult(me, h.actor, h.component, h.point) &&
+                                   BaskCall(decal, L"K2_SetWorldLocation", [&](ue_wrap::ParamFrame& f) {
+                                       f.Set(L"NewLocation", h.point);
+                                       f.Set<bool>(L"bTeleport", true);
+                                   });
+                UE_LOGI("[BASK] slot 1: the poster item's put (aimed=%d ran=%d)", aimed ? 1 : 0,
+                        aimed && BaskCall(item, L"put") ? 1 : 0);
+            } else if (step == 2) {
+                void* const poster = Tools2NearestOf(L"poster_C", at(200.f, -300.f, 30.f), 600.f);
+                UE_LOGI("[BASK] slot 1: the poster's take (found=%d ran=%d)", poster ? 1 : 0,
+                        BaskCall(poster, L"actionOptionIndex", [&](ue_wrap::ParamFrame& f) {
+                            f.Set<void*>(L"player", me);
+                            f.Set<uint8_t>(L"action", 7);
+                        }) ? 1 : 0);
+            } else if (step == 3) {
+                const bool asked = BaskCall(me, L"tryGetNail");
+                void* const a = Tools2NearestOf(L"prop_box_C", at(300.f, 0.f, 30.f), 200.f);
+                void* b = nullptr;
+                for (void* o : R::FindObjectsByClass(L"prop_box_C")) {
+                    ue_wrap::FVector q{};
+                    if (o && o != a && R::IsLive(o) && !R::NameStartsWith(R::NameOf(o), L"Default__") && E::TryGetActorLocation(o, q) &&
+                        (q.X - s_base.X - 300.f) * (q.X - s_base.X - 300.f) + (q.Y - s_base.Y - 35.f) * (q.Y - s_base.Y - 35.f) < 300.f * 300.f)
+                        b = o;
+                }
+                ue_wrap::FVector pa{};
+                E::TryGetActorLocation(a, pa);
+                void* nail = nullptr;
+                if (a && b && a != b) {
+                    const CR::Resolved r = CR::ResolveClass(L"nail_C", CR::AnyFamily(), CR::Load::Immediate);
+                    nail = r.state == CR::ClassState::Found ? E::SpawnActor(r.cls, pa) : nullptr;
+                    R::FName ka{}, kb{};
+                    const int32_t ko = R::FindPropertyOffset(R::ClassOf(a), L"Key");
+                    if (nail && ko >= 0) {
+                        std::memcpy(&ka, static_cast<uint8_t*>(a) + ko, sizeof(ka));
+                        std::memcpy(&kb, static_cast<uint8_t*>(b) + ko, sizeof(kb));
+                        BaskWrite<void*>(nail, L"actor_a", a);
+                        BaskWrite<void*>(nail, L"actor_b", b);
+                        BaskWrite(nail, L"actor_a_key", ka);
+                        BaskWrite(nail, L"actor_b_key", kb);
+                        BaskCall(nail, L"aea");
+                    }
+                }
+                UE_LOGI("[BASK] slot 1: tryGetNail (ran=%d) and a nail between the boxes (box a=%d b=%d made=%d)", asked ? 1 : 0,
+                        a ? 1 : 0, b && b != a ? 1 : 0, nail ? 1 : 0);
+            } else if (step == 4) {
+                void* const nail = Tools2NearestOf(L"nail_C", at(300.f, 0.f, 30.f), 3000.f);
+                ue_wrap::FVector np{};
+                E::TryGetActorLocation(nail, np);
+                UE_LOGI("[BASK] slot 1: the nail stands %.0f cm from box A's spot", std::sqrt((np.X - s_base.X - 300.f) * (np.X - s_base.X - 300.f) +
+                        (np.Y - s_base.Y) * (np.Y - s_base.Y) + (np.Z - s_base.Z - 30.f) * (np.Z - s_base.Z - 30.f)));
+                UE_LOGI("[BASK] slot 1: a hit on the nail (found=%d ran=%d)", nail ? 1 : 0,
+                        BaskCall(nail, L"addDamage", [&](ue_wrap::ParamFrame& f) {
+                            f.Set<void*>(L"actor", me);
+                            f.Set<float>(L"damage", 10.f);
+                        }) ? 1 : 0);
+            } else if (step == 5) {
+                void* const wall = Tools2NearestOf(L"customWall_C", at(0.f, 400.f, 0.f), 300.f);
+                UE_LOGI("[BASK] slot 1: a hit on the wall (found=%d ran=%d)", wall ? 1 : 0,
+                        BaskCall(wall, L"addDamage", [&](ue_wrap::ParamFrame& f) {
+                            f.Set<void*>(L"actor", me);
+                            f.Set<float>(L"damage", 30.f);
+                        }) ? 1 : 0);
+            } else {
+                void* const wall = Tools2NearestOf(L"customWall_C", at(0.f, 400.f, 0.f), 300.f);
+                UE_LOGI("[BASK] slot 1: the wall's fix (found=%d ran=%d)", wall ? 1 : 0, BaskCall(wall, L"fix") ? 1 : 0);
+            }
+        }
+    }
+    static uint64_t s_report = 0;
+    if (t < 62000u || t > 104000u || t < s_report) return;
+    s_report = t + 2000u;
+    const auto count = [](const wchar_t* cls) {
+        int n = 0;
+        for (void* o : R::FindObjectsByClass(cls)) n += o && R::IsLive(o) && !R::NameStartsWith(R::NameOf(o), L"Default__");
+        return n;
+    };
+    float health = -1.f;
+    if (void* const wall = Tools2NearestOf(L"customWall_C", at(0.f, 400.f, 0.f), 300.f)) {
+        const int32_t off = R::FindPropertyOffset(R::ClassOf(wall), L"health");
+        if (off >= 0) std::memcpy(&health, static_cast<uint8_t*>(wall) + off, sizeof(health));
+    }
+    UE_LOGI("[BASK] %s t=%llu: unfinished walls %d | walls %d | posters %d | poster items %d | nails %d | wall health %.1f",
+            host ? "host" : "client", static_cast<unsigned long long>(t / 1000u), count(L"customWall_unfinished_C"),
+            count(L"customWall_C"), count(L"poster_C") + count(L"poster_c_C"), count(L"prop_poster_C"), count(L"nail_C"),
+            static_cast<double>(health));
+    if (host && t >= 102000u) UE_LOGI("[ENTITY] done");
+}
+
 // VOTVCOOP_ENTITY_PROBE=plank: a saw's cut of a plank. HOST 60 s: a plank 2 m before it, slot 1 sent 1 m before it. Slot 1:
 // 66 s a saw into its hand, 68 s its look set on the plank and its right use. Every peer, each 2 s from 62 s (`[PLANK]`): the
 // planks there and their scales.
@@ -11112,6 +11273,10 @@ void Tick(coop::net::Session* session) {
     }
     if (SpawnersMode()) {
         SpawnersStep(host, t);
+        return;
+    }
+    if (BuildAskMode()) {
+        BuildAskStep(*session, host, t);
         return;
     }
     if (PlankMode()) {
