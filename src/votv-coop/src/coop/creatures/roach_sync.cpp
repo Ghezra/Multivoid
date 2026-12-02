@@ -302,7 +302,7 @@ long long SummonEveryMs() {
     g_lookEveryMs = 10000;  // the summoner not found: a summon every 10 s
     for (void* t : R::FindObjectsByClass(L"ticker_roachSummoner_C")) {
         if (!t || R::NameStartsWith(R::NameOf(t), L"Default__")) continue;
-        ue_wrap::ParamFrame f(R::FindFunction(R::ClassOf(t), L"GetActorTickInterval"));
+        ue_wrap::ParamFrame f(R::FindDispatchFunction(R::ClassOf(t), L"GetActorTickInterval", nullptr));
         if (f.valid() && ue_wrap::Call(t, f)) {
             const float v = f.Get<float>(L"ReturnValue");
             if (v > 0.1f) g_lookEveryMs = static_cast<long long>(v * 1000.f);
