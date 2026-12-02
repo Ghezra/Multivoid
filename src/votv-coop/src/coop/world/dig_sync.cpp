@@ -168,11 +168,13 @@ void OnDigNotifyPost(const sg::Call& c) {
 }
 
 // CLIENT: a hole's reveal is the host's. One its own player dug goes to the host, and is taken away here. HOST: every
-// hole of its own is named to the clients.
+// hole of its own is named to the clients, but a sus hole's own (a child actor of susDirtHole_C, which comes and goes
+// with it on the fixture lane): named, it stood twice on every client.
 sg::Verdict OnHoleBeginPre(const sg::Call& c) {
     if (c.tag != kTagHole || !c.object) return sg::Verdict::Run;
     if (IsHost()) {
-        if (g_newHoles.size() < 64) g_newHoles.push_back(c.object);
+        if (g_newHoles.size() < 64 && !R::NameStartsWith(R::NameOf(c.object), L"ChildActor_"))
+            g_newHoles.push_back(c.object);
         return sg::Verdict::Run;
     }
     if (!IsClient()) return sg::Verdict::Run;
