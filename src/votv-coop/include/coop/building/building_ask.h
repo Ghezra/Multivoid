@@ -1,24 +1,13 @@
 // coop/building/building_ask.h -- [fork] a client's building acts, asked of the host and done there.
 //
-// Upstream's building lane (coop/building) makes every wall, nail and poster the host's and cancels a client's own act
-// with a hint (building_inert). This lane takes the acts the hint answered and asks the host to do them; the host judges
-// the sender's reach and does each as the game's own body does, and upstream's lane carries the piece to every peer.
-//   wall builder   the release's addWall is cancelled here and its spawn sent: the class, the `rot` component's world
-//                  transform, shape, material and the cheat flag; the host spawns it as addWall does (a cheat builder's
-//                  then buildWall).
-//   poster put     the held poster's put is cancelled and sent: its poster class, the decal's world transform, type,
-//                  filename, custom and the item's element id; the host spawns the poster and ends its copy of the item.
-//   poster take    the take runs here (the item it spawns into this hand is a prop the prop lanes carry, and this copy of
-//                  the poster goes); the host is asked to end its poster.
-//   poster picker  the picker runs here; its pick is coop/props/custom_picture_sync's.
-//   nail           the hand nail's press or the nailgun's or hammer's tryGetNail runs here; the nail this player's world
-//                  then makes is read (its record names its ends' keys), sent, and ended here without its drop; the host
-//                  makes it from the record and ties it (processKeys), as the save's load does.
-//   nail hit       a client's addDamage on a nail copy (the hit that pulls it out) is sent; the host runs its own's.
-//   wall hit       a client's addDamage on a wall copy by this player, or by what this player holds, is sent; the host
-//                  runs its wall's Damage.
-//   wall fix       a wallfixer's fix on a copy that is not whole is sent (and `isFine` left false, so the tool spends
-//                  what it spends); the host runs its wall's fix.
+// Upstream's lane (coop/building) cancels a client's own wall, nail and poster act with a hint (building_inert); this lane
+// asks the host instead, which checks the sender's reach and does the act as the game's body does, and upstream's lane
+// carries the piece to every peer. A wall builder's addWall and a poster's put are cancelled here and sent as their spawn
+// (class, component transform, fields; a put also names its item, which the host ends). A poster's take runs here (the
+// hand takes the item, this copy goes) and the host ends its poster; its picker runs here (custom_picture_sync). A nail
+// act (the hand nail's press, tryGetNail) runs here: the nail it makes is read once its ends are set, sent, and ended here
+// without its drop, and the host makes it from the record and ties it (processKeys). A hit on a nail copy, a hit on a wall
+// copy by this player or what it holds, and a wallfixer's fix of a copy not whole are sent, and the host runs its own's.
 // Off while upstream's building_state_drill runs, so its h8 judges upstream's lane. CLIENT and HOST, game thread.
 
 #pragma once
