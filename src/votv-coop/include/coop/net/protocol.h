@@ -3476,7 +3476,8 @@ struct ChairSeatPayload {
     uint32_t eid;     // 4 -- the chair prop's element id (ops 0 and 1)
     uint8_t  op;      // 1 -- kChairSeat*
     uint8_t  slot;    // 1 -- the sitter (the host's ops; an intent's is the sender's own, unread)
-    uint8_t  _pad[2]; // 2 -- zero
+    uint8_t  seat;    // 1 -- which of the prop's own sit boxes (a sofa's cushion, 0 for a one-seat prop)
+    uint8_t  _pad;    // 1 -- zero
 };
 static_assert(sizeof(ChairSeatPayload) == 8, "ChairSeatPayload must be 8 bytes");
 
