@@ -70,6 +70,9 @@ constexpr ClientAuthorship AuthorshipOf(ReliableKind k) {
     case ReliableKind::DetectorPulse:  // a client's own detector; the host's passes them on
     case ReliableKind::MinerIntent:
 
+    case ReliableKind::WireAsk:
+    case ReliableKind::WireCut:  // a client's own cut; the host's are its own
+    case ReliableKind::WirePulse:
     case ReliableKind::CoverIntent:
     case ReliableKind::FireExtIntent:
     case ReliableKind::ChairSeatIntent:
@@ -363,6 +366,8 @@ constexpr ClientAuthorship AuthorshipOf(ReliableKind k) {
     case ReliableKind::PropActState:
     case ReliableKind::CraftRecipe:
     case ReliableKind::CrematorFuel:
+    case ReliableKind::WireBorn:
+    case ReliableKind::WirePower:
     case ReliableKind::CoverState:
     case ReliableKind::FireExtState:
     case ReliableKind::DeskShortState:
