@@ -224,11 +224,10 @@ void GetUp(int slot, uint32_t eid, const char* why) {
 
 // HOST: whether a player other than `slot` has `chair` in hand.
 bool HeldByOther(void* chair, int slot) {
-    // A prop that is merely DRIVEN (pushed, coasting after a throw) is not in a hand: counting a drive stood
-    // sitters up with "another player took the chair" every time the prop moved.
-    if (!coop::prop_drive_host::InAHand(chair)) return false;
-    // In a hand, and driven by a slot other than this sitter's: a held prop is a drive, a driven one is not held.
-    return coop::remote_prop::DrivingSlotOf(chair, slot) >= 0;
+    // Any drive by another slot counts: the rule the review asked for is that a prop which MOVES under a sitter stands
+    // him up, a lift and a push alike (a carried chair must not carry its sitter with it).
+    if (coop::remote_prop::DrivingSlotOf(chair, slot) >= 0) return true;
+    return slot != coop::players::Registry::Get().LocalPeerId() && coop::local_streams::LastHeldActor() == chair;
 }
 
 // HOST: judges `slot`'s sit on chair `eid`.
