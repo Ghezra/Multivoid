@@ -17,6 +17,7 @@
 #include "coop/session/net_pump.h"      // IsInAnnouncedWorld: a client's own world load runs natively
 #include "coop/world/weather_rain.h"
 
+#include "ue_wrap/actors/prop_use.h"
 #include "ue_wrap/core/log.h"
 #include "ue_wrap/core/object_index.h"
 #include "ue_wrap/core/reflection.h"
@@ -45,7 +46,7 @@ namespace {
 namespace E  = ue_wrap::engine;
 namespace G  = ue_wrap::grime;
 namespace HI = coop::hand_item;
-namespace R  = ue_wrap::reflection;
+namespace PU = ue_wrap::prop_use;
 
 // ---- the game's own numbers, each with the line of the Blueprint dump it stands on ----------------------------------
 // The look-at trace every hand verb reads through: mainPlayer.armLength, 200 (mainPlayer.cpp:33, set to 200 again with
@@ -64,9 +65,11 @@ constexpr float kSprayRadiusCm = 20.0f;
 constexpr float kSprayReachCm = 1500.0f;
 // One call's fall of a sponge: grime_C::clean takes `Sub * cleanStrength * 1.2` (lines 220-222 of the grime_C dump); the sponge's Sub is
 // getStrength * 4 (prop_sponge.cpp:134), and getStrength is the sponge's `strength` and double that with soap
-// (prop_sponge.cpp:756-761). `strength`'s 1.5 (prop_sponge.cpp:9) is the property's default and getStrength's body does not show it as
-// the value it returns; the measure run agrees with it: a stroke of Sub 6 fell 14.4 on a decal of cleanStrength 2, the judge's step read 28.8.
-constexpr float kSpongeStrength = 1.5f;
+// (prop_sponge.cpp:756-761). `strength` is read from the held class's default object (ue_wrap/actors/prop_use): 1.5 on the base
+// sponge (prop_sponge.cpp:9), 3 on solto, 100 on mega, and no Blueprint writes it on an instance. The dump prints getStrength's
+// output parameter and the property under one name; its bytecode returns the property: the block at @122 sets the out variable
+// from the instance variable `strength`, the one at @48 from `strength * 2` when `soapAmount > 0` (the
+// control-flow dump of prop_sponge's getStrength).
 constexpr float kSpongeSoapFactor = 2.0f;
 constexpr float kSpongeSubFactor = 4.0f;
 constexpr float kCleanFactor = 1.2f;
@@ -151,6 +154,25 @@ bool RainOpen() {
     return s;
 }
 
+// The dev red arm of the tool route: every sponge is metered at the base sponge's strength, as it was before the held class's
+// own was read, so a stronger kind's stroke is cut. Resolved once.
+bool SpongeBase() {
+    static const bool s = ::coop::config::ResolveFlag(::coop::config_registry::rows::grime_sponge_base);
+    return s;
+}
+
+// The `strength` of the sponge in `slot`'s hand, from its class's default object. False when the held class is not loaded on
+// this peer or its default does not read.
+bool HeldSpongeStrength(uint8_t slot, float& out) {
+    const std::wstring held = SpongeBase() ? std::wstring(kSpongeCls) : HI::HeldClass(slot);
+    void* const cls = ue_wrap::object_index::ClassByName(held.c_str());
+    return cls && PU::ReadSpongeClassStrength(cls, out);
+}
+
+// What a route refused for, where the refusal has its own counter: a setting or a class value it could not read, or a decal no
+// sponge can clean. Everything else a refused route counts is its route's own: no tool, reach, the rain.
+enum class Cause : uint8_t { None, HeldStrength, DecalStrength, Uncleanable, CleanableUnread, Pose, RainSetting };
+
 // One route's verdict: held or not, the fall it allows, the sender's measured distance and why it did not hold.
 struct Route {
     bool        ok = false;
@@ -158,37 +180,33 @@ struct Route {
     float       dist = -1.f;
     float       allowed = -1.f;  // the reach the authority allowed for it, its pose allowance included
     const char* why = nullptr;
+    Cause       cause = Cause::None;  // set when the route refused for a reason with a counter of its own, not for reach or the weather
 };
 
-// The cleaning tool's own `strength`, read off the mirror of the sender's hand: a mop is a sponge's subclass and cleans with
-// a strength of its own (the sponge's 1.5 is only the property's default the sponge class ships), so the step a stroke is
-// allowed has to come from the tool the sender actually holds. The constant when the mirror or the property cannot be read,
-// which is the sponge's own value.
-float ToolStrength(uint8_t slot) {
-    void* const tool = HI::MirrorActorForSlot(slot);
-    float v = kSpongeStrength;
-    if (!tool) return v;
-    const int32_t off = R::FindPropertyOffset(R::ClassOf(tool), L"strength");
-    if (off < 0) return v;
-    std::memcpy(&v, static_cast<const uint8_t*>(tool) + off, sizeof(v));
-    return std::isfinite(v) && v > 0.f ? v : kSpongeStrength;
-}
-
 // The tool route: the verb's own tool in the sender's hand and the decal within the trace and overlap of it. A crack is the
-// wall fixer's (a sponge's clean returns without a fall on it), every other decal the sponge's.
+// wall fixer's (a sponge's clean returns without a fall on it), every other decal the sponge's. The tool is any class that
+// descends from the verb's (the cheat variant of the wall fixer, `prop_wallfixer_Child_C`, is a child of it with no override;
+// a sponge's kinds each carry their own `strength`, which sets the step).
 Route ToolRoute(coop::net::Session& s, uint8_t slot, void* decal, const ue_wrap::FVector& centre, float halfDiag,
                 bool& inHand) {
     Route r;
     const bool crack = G::IsCrack(decal);
-    // A base class or below: a mop (`prop_mop_C`) is a sponge's subclass and runs the sponge's own clean, so an exact class
-    // name would turn every mop stroke away as `notool`.
     // The pressure washer is no sponge: its drops are, and they fly from it, so it holds the sponge's route with its own reach.
     const bool spray = !crack && !HI::HeldClassIsA(slot, kSpongeCls) && HI::HeldClassIsA(slot, kSprayCls);
     inHand = spray || HI::HeldClassIsA(slot, crack ? kFixerCls : kSpongeCls);
     if (!inHand) { r.why = "no tool in hand"; return r; }
     if (!crack) {
         bool cleanable = false;
-        if (!G::ReadIsCleanable(decal, cleanable) || !cleanable) { r.why = "a decal a sponge cannot clean"; return r; }
+        if (!G::ReadIsCleanable(decal, cleanable)) {
+            r.why = "the decal's isCleanable does not read";
+            r.cause = Cause::CleanableUnread;
+            return r;
+        }
+        if (!cleanable) {
+            r.why = "a decal a sponge cannot clean";
+            r.cause = Cause::Uncleanable;
+            return r;
+        }
     }
     const float overlap = crack ? kFixerRadiusCm : spray ? kSprayRadiusCm : kSpongeRadiusCm;
     const float reach = (spray ? kSprayReachCm : kArmLengthCm) + overlap + halfDiag + kReachSlackCm;
@@ -196,13 +214,31 @@ Route ToolRoute(coop::net::Session& s, uint8_t slot, void* decal, const ue_wrap:
         coop::element::IntentTarget::ForClientIntent(s, slot, reach).AuthorizeSegment(centre, centre);
     r.dist = subject.distUU;
     r.allowed = subject.reachUU;
-    if (!subject) { r.why = coop::element::OutcomeName(subject.outcome); return r; }
+    if (!subject) {
+        r.why = coop::element::OutcomeName(subject.outcome);
+        // The body was read a moment before (HasBody); a pose that fails to read here is its own cause, not a reach.
+        if (subject.outcome == coop::element::IntentOutcome::NoBody) r.cause = Cause::Pose;
+        return r;
+    }
     float cleanStrength = 1.0f;
-    if (!crack && !G::ReadCleanStrength(decal, cleanStrength)) { r.why = "the decal's strength does not read"; return r; }
+    if (!crack && !G::ReadCleanStrength(decal, cleanStrength)) {
+        r.why = "the decal's strength does not read";
+        r.cause = Cause::DecalStrength;
+        return r;
+    }
+    float spongeStrength = 0.f;
+    // A spray's drop is a prop_sponge_p_C, whose step the base sponge's strength bounds (see kSprayRadiusCm).
+    void* const baseSponge = spray ? ue_wrap::object_index::ClassByName(kSpongeCls) : nullptr;
+    if (!crack && !(spray ? baseSponge && PU::ReadSpongeClassStrength(baseSponge, spongeStrength)
+                          : HeldSpongeStrength(slot, spongeStrength))) {
+        r.why = "the held sponge's strength does not read";
+        r.cause = Cause::HeldStrength;
+        return r;
+    }
     r.ok = true;
     // A sponge with soap is the strongest call it makes; the host does not read the client's soap.
     r.step = crack ? kFixerStepCm
-                   : (spray ? kSpongeStrength : ToolStrength(slot)) * kSpongeSoapFactor * kSpongeSubFactor * cleanStrength * kCleanFactor;
+                   : spongeStrength * kSpongeSoapFactor * kSpongeSubFactor * cleanStrength * kCleanFactor;
     return r;
 }
 
@@ -234,7 +270,11 @@ Route RainRoute(coop::net::Session& s, uint8_t slot, const std::wstring& key, vo
     // The rain's pass does nothing in winter: it returns when getSeason reads 2 (lines 1593-1597 of the daynightCycle dump),
     // which the gamemode's isWinter holds, Christmas included.
     bool winter = false;
-    if (!G::ReadWinter(winter)) { r.why = "the season does not read"; return r; }
+    if (!G::ReadWinter(winter)) {
+        r.why = "the season does not read";
+        r.cause = Cause::RainSetting;
+        return r;
+    }
     if (winter) { r.why = "winter: the rain's pass cleans nothing"; return r; }
     bool resist = false;
     bool cleanable = false;
@@ -242,12 +282,17 @@ Route RainRoute(coop::net::Session& s, uint8_t slot, const std::wstring& key, vo
     if (!G::ReadResistRain(decal, resist) || !G::ReadIsCleanable(decal, cleanable) ||
         !G::ReadCleanStrength(decal, cleanStrength)) {
         r.why = "the decal's rain settings do not read";
+        r.cause = Cause::RainSetting;
         return r;
     }
     if (resist) { r.why = "a decal the rain leaves alone"; return r; }
     if (!cleanable) { r.why = "a decal a clean cannot lower"; return r; }
     const Roof roof = RoofOf(decal);
-    if (roof == Roof::Unread) { r.why = "the roof trace does not run"; return r; }
+    if (roof == Roof::Unread) {
+        r.why = "the roof trace does not run";
+        r.cause = Cause::RainSetting;
+        return r;
+    }
     if (roof == Roof::Roofed) { r.why = "a roofed decal"; return r; }
     const coop::element::IntentSubject subject =
         coop::element::IntentTarget::ForClientIntent(s, slot, kRainRadiusCm).AuthorizeSegment(centre, centre);
@@ -310,8 +355,8 @@ bool Execute(coop::net::Session& s, Slot& sl, Item& it, uint8_t slot) {
     ue_wrap::FVector centre{};
     float halfDiag = 0.f;
     if (!G::ReadBox(decal, centre, halfDiag)) {
-        ++g_stats.refusedReach;
-        Refuse(slot, "refused reach: the decal's box does not read");
+        ++g_stats.refusedBox;
+        Refuse(slot, "refused box: the decal's box does not read");
         answerHost();
         return consume();
     }
@@ -327,15 +372,42 @@ bool Execute(coop::net::Session& s, Slot& sl, Item& it, uint8_t slot) {
     }
     if (!tool.ok && !rain.ok) {
         // The reason is the route the sender was on: the tool in its hand, or the rain the host is in, else no tool.
-        if (inHand) {
-            ++g_stats.refusedReach;
-            Refuse(slot, "refused reach: the decal lies beyond the tool's reach");
-        } else if (raining) {
-            ++g_stats.refusedRain;
-            Refuse(slot, "refused rain: the host's rain would not wash that decal");
-        } else {
-            ++g_stats.refusedNotool;
-            Refuse(slot, "refused notool: nothing in hand that cleans, and the host is not raining");
+        switch (tool.cause) {
+        case Cause::DecalStrength:
+            ++g_stats.refusedDecalStrength;
+            Refuse(slot, "refused decal strength: the decal's cleanStrength does not read");
+            break;
+        case Cause::HeldStrength:
+            ++g_stats.refusedStrength;
+            Refuse(slot, "refused strength: the held sponge's class does not give its strength");
+            break;
+        case Cause::Uncleanable:
+            ++g_stats.refusedUncleanable;
+            Refuse(slot, "refused uncleanable: a decal no sponge can clean");
+            break;
+        case Cause::CleanableUnread:
+            ++g_stats.refusedCleanableUnread;
+            Refuse(slot, "refused cleanable unread: the decal's isCleanable does not read");
+            break;
+        case Cause::Pose:
+            ++g_stats.refusedPose;
+            Refuse(slot, "refused pose: the sender's pose did not read at the reach check");
+            break;
+        default:
+            if (inHand) {
+                ++g_stats.refusedReach;
+                Refuse(slot, "refused reach: the decal lies beyond the tool's reach");
+            } else if (raining && rain.cause == Cause::RainSetting) {
+                ++g_stats.refusedRainSetting;
+                Refuse(slot, "refused rain setting: a setting the rain's test reads does not read");
+            } else if (raining) {
+                ++g_stats.refusedRain;
+                Refuse(slot, "refused rain: the host's rain would not wash that decal");
+            } else {
+                ++g_stats.refusedNotool;
+                Refuse(slot, "refused notool: nothing in hand that cleans, and the host is not raining");
+            }
+            break;
         }
         if (ProbeLog())
             UE_LOGI("grime_judge: DENY slot=%u key='%ls' asked %.2f of %.2f -- tool: %s (%.0f uu); rain: %s (%.0f uu)",
@@ -595,7 +667,8 @@ void OnDisconnect() {
     if (t.asked || t.held || t.heldOff)
         UE_LOGI("grime_judge: session end -- asked=%llu coalesced=%llu granted=%llu cut=%llu ended=%llu (tool=%llu rain=%llu) "
                 "already=%llu refused: kind=%llu queue=%llu nodecal=%llu nobody=%llu reach=%llu notool=%llu rain=%llu; "
-                "dead=%llu; client destroys held=%llu left to run=%llu",
+                "dead=%llu strength=%llu decalstrength=%llu uncleanable=%llu box=%llu rainsetting=%llu cleanableunread=%llu pose=%llu; "
+                "client destroys held=%llu left to run=%llu",
                 static_cast<unsigned long long>(t.asked), static_cast<unsigned long long>(t.coalesced),
                 static_cast<unsigned long long>(t.granted), static_cast<unsigned long long>(t.clamped),
                 static_cast<unsigned long long>(t.ended), static_cast<unsigned long long>(t.toolGrants),
@@ -604,6 +677,10 @@ void OnDisconnect() {
                 static_cast<unsigned long long>(t.refusedNodecal), static_cast<unsigned long long>(t.refusedNobody),
                 static_cast<unsigned long long>(t.refusedReach), static_cast<unsigned long long>(t.refusedNotool),
                 static_cast<unsigned long long>(t.refusedRain), static_cast<unsigned long long>(t.refusedDead),
+                static_cast<unsigned long long>(t.refusedStrength), static_cast<unsigned long long>(t.refusedDecalStrength),
+                static_cast<unsigned long long>(t.refusedUncleanable), static_cast<unsigned long long>(t.refusedBox),
+                static_cast<unsigned long long>(t.refusedRainSetting), static_cast<unsigned long long>(t.refusedCleanableUnread),
+                static_cast<unsigned long long>(t.refusedPose),
                 static_cast<unsigned long long>(t.held),
                 static_cast<unsigned long long>(t.heldOff));
     g_stats = Stats{};

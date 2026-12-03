@@ -16,6 +16,7 @@
 #include "ue_wrap/core/call.h"
 #include "ue_wrap/core/log.h"
 #include "ue_wrap/engine/engine.h"
+#include "ue_wrap/engine/engine_component.h"
 #include "ue_wrap/core/object_index.h"
 #include "ue_wrap/core/reflection.h"
 #include "ue_wrap/core/reflection_props.h"
@@ -58,7 +59,8 @@ int PartHidden(void* tower, const wchar_t* part) {
     const int32_t off = tower ? R::FindPropertyOffset(R::ClassOf(tower), part) : -1;
     void* c = off >= 0 ? *reinterpret_cast<void* const*>(static_cast<const char*>(tower) + off) : nullptr;
     if (!c || !R::IsLive(c)) return -1;
-    return (static_cast<const uint8_t*>(c)[ue_wrap::profile::off::USceneComponent_HiddenFlagsByte] & 0x04) ? 1 : 0;
+    bool hidden = false;
+    return ue_wrap::engine::ReadComponentHiddenInGame(c, hidden) ? (hidden ? 1 : 0) : -1;
 }
 
 size_t Poofs() {

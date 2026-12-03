@@ -39,7 +39,7 @@ void RunSelftest();                               // the pure decisions, once pe
 // to the sender stays WrongFamily (a family's budget answers QueueFull). MTA sends a reason byte per cause (CGame.cpp:3359) because its client rolls back a
 // predicted entry; ours cancels at PRE and shows one line, so every refusal of the act is one reply reason.
 enum class Tally : uint8_t { TargetGone, BadCommit, HeldAtDisconnect, DestroyFailed, QueueFullUnready, BadSender,
-                             GrantUnsent, UnpackRollFailed, FitUnread, FitBadFamily, FitTrash, FitNotProp, FitDenied, FitNoUseRow,
+                             GrantUnsent, UnpackRollFailed, ConvertFailed, FitUnread, FitBadFamily, FitTrash, FitNotProp, FitDenied, FitNoUseRow,
                              FitCollectRefused, FitPickupRefused, FitIgnoreSave, FitChild, FitPhysics, FitCanCollect,
                              FitCanHold, FitHeavy, FitMeshRoot, FitVolume, FitSaveClass, FitEquipRow, FitNotEdible,
                              FitFamilyArg, FitFamilyRule, FitFamilyHand, FitFamilyBudget, FitFamilyUnread,
@@ -96,6 +96,7 @@ uint32_t MaxDepthOf(int slot);                                    // the deepest
 uint32_t AnsweredTotal(int slot);                                 // the sum of AnsweredFor over every reason
 uint32_t CommitsOf(int slot, internal::CommitStep s);             // commits taken per step
 uint32_t UnpacksRolled();                                   // unpacks (an MRE's, a kit's) rolled on the host for a client
+uint32_t ConversionsRun();                                  // conversions (a raw food's, the bomb box's, the notepad's) the host ran for a client
 
 namespace dev {   // called only from src/coop/dev/ (the act drills); compiled always, inert unless called
 // Would the judge accept `family` on `actor`? FamilyFits' path with no tally bumped. `*first` is the term that

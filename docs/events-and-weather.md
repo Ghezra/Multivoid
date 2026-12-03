@@ -82,10 +82,11 @@ handler needs a Sandbox or flying world). The black fog and the rolling fog the 
 funnel through the engine's finish-spawning call, where a client-side catch destroys any birth
 the host did not command (`coop/world/weather_event_births`). The black fog's whole show plays round the local
 camera and runs on its own clock for about three minutes, so the host's weather state carries whether one lives: a
-client spawns its own copy at the host's start, or at a join while it runs, and destroys it at the host's end; the
-eyes its timer spawns stay the host's, a client's copy refused them (`coop/world/weather_fog`) `[V]` (`coop/dev/blackfog_probe`:
-the client's fog began and ended in the same second as the host's). The rolling fog's density follows a noise its controller seeds at random on
-each peer; the host's state carries its time, pace and duration too, which a client writes on its copy (issue 55).
+client spawns its own copy at the host's start, or at a join while it runs, and runs it out through its own fade at the host's end (a destroy from outside leaves the ambience muted and plays the end's thump, `[RD]` the blackFog blueprint); the
+eyes its timer spawns stay the host's, a client's copy refused them (`coop/world/weather_fog`) `[RD]` (the fork's first log probe, since replaced by the verdict drill `coop/dev/blackfog_probe`, not yet run on this build:
+the client's fog began and ended in the same second as the host's). The rolling fog's density follows a noise its
+controller seeds at random on each peer; the host's state carries its time, pace and duration too, which a client writes on
+its copy (Ghezra/Multivoid issue 55). The actor rolls that time 0.2 s after it is made, so the host announces its fog only after the script gate has seen the roll, and a client's mirror, which rolls its own at the same delay, gets the host's time written back at once (`coop/world/weather_fog`).
 
 Fireflies are the one peer-symmetric weather: the spawner rolls a ring around the local camera,
 so every peer keeps its own and shares each spawn, and the union is fireflies near everyone
@@ -301,6 +302,21 @@ host has none (116: the host's saucers, sent to a joiner at its world-ready, the
 with the lane off, its mothership stood at alpha 0 and its saucers never showed; after, its mothership tracked the host's
 alpha, its UFO showed and flew, its saucers showed and blinked its lights, and the host's car reached it.)
 
+### The basement fridge and the skeleton chair
+
+The basement fridge (`fridgeGlow_C`) rolls its own knocks on each machine: past day 14 its `timer_3knock` may run
+`startKnocking` once a session (three knocks with a world camera shake each, then the figure), and its
+`timer_removeObscurity` may run `knockObscurity` (a quieter knock). A client refuses both timers; the host's fridge is the
+one, and `coop/world/fridge_knock_sync` sends a knock that started (`knocked` set: EventCue 133; `knockamount` spent: 134,
+its volume and pitch), which the client plays on its own fridge. A joiner whose world-ready finds the host's fridge
+mid-knock (`knocking` set) is sent 133 and runs the knock from its start; the quiet knock is one sound with no state
+that stands, so a joiner is sent none `[?]`. The centre chair's skeleton (`triggerBase_skeleChair_C::runTrigger`, a level
+box touched once) is the host's too (`coop/world/skele_chair_sync`, EventCue 141): a client's own run is refused, the host's
+run is sent at the trigger's place and run once on each client unless a skeleton already sits there, and a joiner is sent
+it while the host's skeleton stands. The skeleton is a plain actor the game does not save, so the cue is its only carrier
+`[?]`. The drill is `coop/dev/event_cue_drill` (arms `fridge`, `fridge_quiet`, `skeleton`, `join_fridge`, `join_skeleton`;
+red: the client's `event_cue_send_off`); its rig proof is owed `[?]`.
+
 ### The ambient UFOs
 
 The gamemode arms five timers at begin play, each rolling and re-arming itself: the ball (high over player 0's
@@ -365,39 +381,17 @@ world-ready, past four a second per sender, or naming no pipe or another op is d
 The flood drill (`coop/dev/flood_drill`: `rig: VERDICT flood-burst`, `-mend`, `-far`, `-join`, `-mendold`) reads each of
 these on the peers' own copies, and its red arms withhold the send, the judge and the joiner's replay `[?]`.
 
-### The Ariral's float
+### The Arirals' bomb box
 
-The Ariral's float (`trigger_agrav_C`, the `agrav` event) runs on the host alone: five seconds in, the trigger gathers
-the physics bodies within 100 m of the host's camera into `comps`, shuffles a copy, turns each one's gravity off and
-sets it rising at 10 cm/s (added to its own velocity) with a random spin, and after its time turns each back on, one a
-tick. A client ran none of it, so only the host saw the room float. The host now watches each body in a live trigger's
-`comps` that simulates (a frozen prop does not move), five times a second while any waits or is lifted and once a second
-otherwise: one whose gravity went off and that it then sees rise 3 cm is sent as an `AgravState` lifted row with the
-speed it rose at, and one sent whose gravity comes back on as a dropped row, by host element id; a body that never rises
-(blocked, or asleep) is not sent. A client switches its own copy's gravity the same way and sets it rising at the host's
-speed, and once a second sets a lifted copy rising again when it has stopped and no drive row holds it (a host coast of
-a body the float knocked ends with its copy asleep where the host's was); a dropped copy, once it rests, asks the host
-where its prop rests (`coop/props/prop_rest_sync`), so every copy comes down where the host's did, and the lifted row
-carries the body's spin, which a copy is set to (`coop/world/agrav_sync`; `coop/dev/event_probe` with `agrav`, and
-`VOTVCOOP_AGRAV_TRACE=1` for each body's height at its lift and drop on every peer).
-
-### The Arirals' shrimp
-
-From day 11 the Arirals eat a shrimp pack left out: `shrimpEaterMaster_C`'s `eat`, every 15 s, takes the shrimp nearest
-the last one it ate and, unless player 0 is within 100 m of that spot or the shrimp was rendered in the last 5 s, plays
-the eat sound, leaves an empty pack and destroys the shrimp (a loyal reputation stops it). Every peer ran its own against
-its own player: a client's eat destroyed the shrimp for everyone through the prop destroy seam, its empty pack stayed on
-that client, and a shrimp beside a client was eaten by the host's. The eater is the host's
-(`coop/props/shrimp_eater_authority`): a client's `eat` is refused, and the host's is refused as well for a shrimp a client's player is
-within 100 m of the spot, or had in view in the last 5 s (its streamed eye and aim, read twice a second); the host's own
-player stays the game's check. `[V]` (`coop/dev/week2_drill`, arm `shrimp`, red `week2_red=shrimp_open`: a shrimp beside
-slot 1 was eaten within 15 s before and kept after; one 150 m from every player was eaten once, by the host, and all three
-peers ended on the same 2 shrimps and 9 empty packs, where before they ended on 10 and 11).
-
-### The Arirals' reputation
-
-The reputation is the host's, sent to every player as it moves, and what a client's own player does to it is asked of
-the host; that and the hunting Ariral's grab at a client's hand are on [events-more.md](events-more.md#the-arirals-reputation).
+The Arirals' bomb box (`prop_bombbox_C`, a `trigger_eventer` gift) spawns an explosion at its `exp` point on action 4 and
+destroys itself. A client's blast was its own world's, which the explosion lane removes there, and no request reached the
+host, so the box never exploded (Ghezra/Multivoid issue 64). A client's action 4 on the box is now asked of the host as a
+conversion is (`coop/props/prop_act_request`, `prop_act_host`): the host runs the box's own `actionOptionIndex`, its
+explosion reaches every peer through the explosion lane, and its destroy removes the box everywhere. The act drill's
+convert phase covers it (`prop_act_drill=convert`, `prop_act_convert_rows=bomb box`): the host counts one conversion and one
+captured explosion, the client sees the explosion applied and the box gone; with `prop_act_convert_off=1` the row FAILs
+with "bomb box: the host processed the commit with no conversion: 0 conversions on the host, 1 expected", and
+the whole phase with a rejoin leaves the joiner none of the raw props, the box among them `[V]`.
 
 ### Sounds played at a place
 
@@ -552,7 +546,7 @@ bit and the flood's level are sent to the joiner at its ready edge, and the host
 | The sky's earth teleport plays its two sounds on every client (`coop/world/world_sound_sync`, EventCue ids from 100, found by the sound the host's `PlaySound2D` is given); its black hole and its light ride SkyState | `[?]` `harness/autotest/autotest_world_sound.cpp`: the cue received and the play call made on the client (the rewritten drill has not run yet); `[RD]` for the rest |
 | A photo a client takes of the Ariral float earns no reputation: the float's trigger binds its `photoTaken` in its own `runTrigger`, which only the host's copy runs, and running it on a client would start the float there | `[RD]` `trigger_agrav_C.runTrigger` |
 | The alien sounds are each player's own: the event is replayed, and each peer's three noisers walk around its own player, sound and leave when that player sees one. A player does not hear the noisers around another. A joiner whose world is up while the host's noisers are out is sent the event once at its ready edge (the join snapshot, one row for the three noisers) and gets noisers of its own | `[?]` `harness/autotest/autotest_world_sound.cpp`: three noisers on each peer, and on a rejoined client (the rewritten drill has not run yet) |
-| A harvest's sound is the harvester's alone: no other peer plays it | `[RD]` the harvest half of #104 waits for the host to perform every harvest (#115): the host's own `growingPlant_C::harvestSound` call then sends an EventCue id 102 at the plant |
+| Another player's harvest sounds here: the plant's own `harvestSound` is called on a copy whose crop ends or whose bush empties in a `PlantState`, and on the host's copy of a bush a client emptied; no cue crosses, and a join's snapshot sounds nothing (it carries no end) | `[?]` `harness/autotest/autotest_farm_harvest.cpp` counts the calls (`GetHarvestCounts().sounds`: one for the host's take and one for the client's asked crop on the client, one for the client's bush on the host); red `plant_harvest_sound_off`; a ripe crop that ends otherwise sounds as a harvest too, since a `PlantState` end does not name its cause |
 | A joiner who arrives during a black fog gets a whole one, from its fade-in | `[?]` `coop/world/weather_fog` |
 | The eyes a black fog spawns on the host are not mirrored to clients | `[V]` `coop/dev/blackfog_probe` (host 4, client 0) |
 | The flesh rain is rolled by every peer's own hour pulse and is not mirrored (the sky eye and the jellyfish are not: `SkyState` carries the eye, the world-actor lane the host's fish, and a client's own `setEye` and path spawn are refused) | `[RD]` the clock's hour roll; the jellyfish is on the world-actor mirror's list, but its spawn happens inside a Blueprint where the mirror's catch does not see it |

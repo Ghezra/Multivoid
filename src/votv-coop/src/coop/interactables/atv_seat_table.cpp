@@ -3,6 +3,8 @@
 
 #include "coop/interactables/atv_seat_table.h"
 
+#include "coop/config/config.h"
+#include "coop/config/config_registry.h"
 #include "coop/dev/atv_riders_arm.h"
 #include "coop/interactables/atv_drill_events.h"
 #include "coop/interactables/atv_rider_watch.h"
@@ -120,7 +122,10 @@ bool ResolveSeat(const std::wstring& key, uint8_t seatIndex, void*& atv, int32_t
     if (seatIndex > 1) return false;
     void* actor = ResolveAtv(key, atvIdx);
     if (!actor) return false;
-    const bool placed = seatIndex == 0 ? ue_wrap::atv::GetSeatTransform(actor, loc, rot)
+    // The red `atv_driver_seat_playerhit` seats the driver where the game parks its hidden player, over the passenger's place.
+    static const bool s_playerHit = coop::config::ResolveFlag(coop::config_registry::rows::atv_driver_seat_playerhit);
+    const bool placed = seatIndex == 0 ? (s_playerHit ? ue_wrap::atv::GetPlayerHitTransform(actor, loc, rot)
+                                                      : ue_wrap::atv::GetSeatTransform(actor, loc, rot))
                                        : ue_wrap::atv_passenger_seat::BodyTransform(actor, loc, rot);
     if (!placed) return false;
     atv = actor;

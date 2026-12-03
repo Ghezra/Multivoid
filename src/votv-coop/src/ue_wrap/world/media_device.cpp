@@ -55,6 +55,7 @@ Field g_brightness{L"brightness"};
 Field g_squeezeX{L"squeeze_x"};
 Field g_squeezeY{L"squeeze_y"};
 Field g_gamemode{L"gamemode"};
+Field g_interface{L"interface"};
 
 void* g_layoutClass[2] = {nullptr, nullptr};
 int32_t g_stride = 0, g_link = -1;
@@ -161,6 +162,17 @@ bool CustomContentAllowed(void* actor) {
     if (!fn) return false;
     ParamFrame f(fn);
     return f.valid() && f.Set<void*>(L"__WorldContext", actor) && Call(lib, f) && f.Get<bool>(L"isCustom");
+}
+
+// The catalog row of `track` this peer can open, or null: not in its catalog, or its Custom Content rule is off.
+const uint8_t* FindRow(void* actor, uint64_t track) {
+    const uint8_t* found = nullptr;
+    if (CustomContentAllowed(actor)) ForEachRow(actor, [&](const uint8_t* row) {
+        if (RowTrack(row) != track) return false;
+        found = row;
+        return true;
+    });
+    return found;
 }
 
 bool Seek(void* player, int64_t ticks) {
@@ -276,6 +288,13 @@ bool Read(void* actor, State& out) {
     out = value;
     return true;
 }
+bool IsReady(void* actor) {
+    const Kind kind = KindOf(actor);
+    // A TV makes its dynamic material, takes its channel and sets its interface in its BeginPlay, 0.2 s after it is born. A
+    // channel taken before that is taken again by it, found busy and dropped with the channel still held, so nothing is written
+    // to a TV until its interface is set.
+    return kind == Kind::Radio || (kind == Kind::Tv && Object(actor, g_interface) != nullptr);
+}
 
 namespace {
 bool g_refuseOpen = false;   // [dev] dev::SetRefuseOpen
@@ -288,14 +307,17 @@ void SetRefuseOpen(bool on) { g_refuseOpen = on; }
 
 Apply ApplyState(void* actor, const State& state, bool* opened) {
     const Kind kind = KindOf(actor);
-    if (kind == Kind::None || !Layout(actor)) return Apply::Waiting;
+    if (kind == Kind::None || !Layout(actor) || !IsReady(actor)) return Apply::Waiting;
     const int32_t data = g_data.Of(actor), mode = g_mode.Of(actor), pause = g_pause.Of(actor);
     if (data < 0 || mode < 0 || pause < 0) return Apply::Waiting;
     auto* base = static_cast<uint8_t*>(actor);
     base[mode] = state.mode;
     if (kind == Kind::Tv) {
         const int32_t channel = Value<int32_t>(actor, g_channel, -1);
-        if (channel != state.channel) ApplyChannel(actor, channel, state.channel);
+        if (channel != state.channel) {
+            ApplyChannel(actor, channel, state.channel);
+            if (opened) *opened = true;  // a busy channel is reset to none by the game, so this repeats until it frees
+        }
         ApplyPicture(actor, state);
     }
     if (!state.track) return Apply::Done;
@@ -306,12 +328,7 @@ Apply ApplyState(void* actor, const State& state, bool* opened) {
     base[pause] = state.playing ? 0 : 1;  // its opened callback reads this
     if (RowTrack(base + data) != state.track || !HasOpenMedia(player)) {
         if (kind == Kind::Tv && !Powered(actor)) return Apply::Waiting;  // its openLink does nothing until its cord is in
-        const uint8_t* found = nullptr;
-        if (CustomContentAllowed(actor)) ForEachRow(actor, [&](const uint8_t* row) {
-            if (RowTrack(row) != state.track) return false;
-            found = row;
-            return true;
-        });
+        const uint8_t* const found = FindRow(actor, state.track);
         if (!found) {
             if (Query(player, L"IsPlaying", playing) && playing) Command(player, L"Pause");
             return Apply::NoSuchTrack;
@@ -331,6 +348,17 @@ Apply ApplyState(void* actor, const State& state, bool* opened) {
     if (time - state.ticks > kSeekSlackTicks || state.ticks - time > kSeekSlackTicks) Seek(player, state.ticks);
     if (playing != state.playing) Command(player, state.playing ? L"Play" : L"Pause");
     return Apply::Done;
+}
+
+bool IsOpen(void* actor) {
+    if (KindOf(actor) == Kind::None || !Layout(actor)) return false;
+    void* const player = Object(actor, g_player);
+    bool preparing = false;
+    return player && Query(player, L"IsPreparing", preparing) && !preparing && HasOpenMedia(player);
+}
+
+bool HasTrack(void* actor, uint64_t track) {
+    return KindOf(actor) != Kind::None && (track == 0 || (Layout(actor) && FindRow(actor, track) != nullptr));
 }
 
 uint64_t CatalogTrack(void* actor, int index) {

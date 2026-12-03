@@ -58,8 +58,10 @@ messages, the late-join answer, the known limits with their evidence, and the co
 | [join.md](join.md) | Joining a game: admission, the save transfer, the connect replay, the join window, and the late-join rule every lane answers |
 | [players.md](players.md) | The remote player: the puppet, the pose stream, names, skins, damage, death, sleep, inventory, moderation |
 | [props.md](props.md) | Props: identity, the birth and death seams, holding and throwing, containers, the props that change on their own |
-| [props-buckets.md](props-buckets.md) | Buckets and cement bags: the host's water and concrete, the rows, a client's verbs as asked families, a tipped bucket's pour, a dropped item's record gate; a soap bar's uses and a workbench's craft, asked of the host |
-| [props-switches.md](props-switches.md) | A light's or the hot plate's switch: the host's state, a client's press asked and judged, the plate's heat level, the joiner's snapshot |
+| [props-switches.md](props-switches.md) | A light's, the hot plate's or the smoke alarm's switch, and the butter churn: the host's state, a client's press asked and judged, the plate's heat level, the joiner's snapshot |
+| [props-buckets.md](props-buckets.md) | Buckets and cement bags: the host's water and concrete, the rows, a client's verbs as asked families, a dropped item's record gate |
+| [radio-and-tv.md](radio-and-tv.md) | Radios and TVs: the placed radio, the TV and the ATV's radio keep the host's track, time and picture on every peer |
+| [props-printer.md](props-printer.md) | The 3D printer: the host's print, the job a client's copy follows, the printed object and its stand-in, a client's ask and the host's node |
 | [props-camera-tape.md](props-camera-tape.md) | The printer camera, the tape and custom pictures: a printed photo's picture from the host's save, a client's print filed there, a tape's repair asked of the host, a frame's or poster's custom picture by its file name |
 | [prop-coasting.md](prop-coasting.md) | Props in motion with no hand on them: the host's drive set, its feeders (a hook, a broom, a birth, a let-go, a body's push), the cap and the rest rule |
 | [deployables.md](deployables.md) | The tools that leave an actor behind: the grappling hook and rope, the owner's stream, the anchor handoff, the tie that lives on the host |

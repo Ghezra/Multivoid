@@ -255,7 +255,13 @@ void Judge(N::Session& s, uint8_t slot, const Payload& p) {
             target = true;
         }
     }
-    if (!why && !coop::hand_item::HeldClassIsA(slot, kToolboxClass)) why = "no toolbox in the hand";   // or duct tape
+    // Any toolbox kind repairs: the duct tape is a prop_toolbox_C subclass with no body of its own. The drill's red
+    // (held_class_exact) asks for the plain toolbox alone. Item classes are hard imports of the game's list_props
+    // datatable (SoftObjectPathsCount 0, each item class and its default object imported), loaded at boot on every peer, so the
+    // host lists a held toolbox kind.
+    if (!why && !(coop::hand_item::HeldClassExactForDrill() ? coop::hand_item::HeldClassIs(slot, kToolboxClass)
+                                                            : coop::hand_item::HeldClassIsA(slot, kToolboxClass)))
+        why = "no toolbox in the hand";
     if (!why && (!Damaged(pipe, damaged) || !damaged)) why = "the pipe is whole";
     if (why && JudgeOff()) why = nullptr;   // the drill's red: every check passes
     if (why) {

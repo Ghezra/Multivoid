@@ -19,9 +19,11 @@ inline constexpr uint64_t kJoinBoundMs = 420000;   // a peer's boot, join and wo
 // of the two levels differed by 0 to 0.4 unit (the rise is about half a unit a second); the margin over that is 1.1.
 inline constexpr float kLevelTolUu = 1.5f;
 
-enum class Arm : uint8_t { Off, Burst, Mend, Far, Join, MendOld };
+enum class Arm : uint8_t { Off, Burst, Mend, Far, Join, MendOld, MendTape };
 Arm ArmOf();
 const char* ArmName();
+// The arms where the client walks to the pipe and repairs it: with a toolbox (mend) or a roll of duct tape (mend_tape).
+inline bool Mends(Arm a) { return a == Arm::Mend || a == Arm::MendTape; }
 
 // ---- the log, the chat, the verdict and the bound ----
 void Fact(const char* fmt, ...);

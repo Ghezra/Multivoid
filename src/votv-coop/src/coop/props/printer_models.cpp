@@ -3,9 +3,13 @@
 #include "coop/props/printer_models.h"
 
 #include "coop/config/config.h"
+#include "coop/config/config_registry.h"
+#include "ue_wrap/core/cached_obj_ref.h"
 #include "ue_wrap/core/field_io.h"
 #include "ue_wrap/core/log.h"
+#include "ue_wrap/core/object_index.h"
 #include "ue_wrap/core/reflection.h"
+#include "ue_wrap/core/reflection_props.h"
 
 #include <windows.h>
 
@@ -20,6 +24,7 @@ namespace coop::printer_models {
 namespace {
 
 namespace R  = ue_wrap::reflection;
+namespace OI = ue_wrap::object_index;
 namespace fs = std::filesystem;
 
 constexpr uint64_t kFnvBasis = 0xcbf29ce484222325ull, kFnvPrime = 0x100000001b3ull;
@@ -28,10 +33,25 @@ void Mix(uint64_t& h, const void* data, size_t n) {
     for (size_t i = 0; i < n; ++i) h = (h ^ b[i]) * kFnvPrime;
 }
 
+// The game's gamemode, found through the object index (no walk of the object array) and kept until its slot says it is gone.
+void* Gamemode() {
+    static ue_wrap::CachedObjRef ref;
+    if (void* const live = ref.Get()) return live;
+    void* found = nullptr;
+    if (void* const cls = OI::ClassByName(L"mainGamemode_C"))
+        OI::ForEachInstance(cls, [](void* ctx, void* obj, int32_t) {
+            void*& out = *static_cast<void**>(ctx);
+            if (!out && obj && R::IsLive(obj) && !R::NameStartsWith(R::NameOf(obj), L"Default__")) out = obj;
+        }, &found);
+    ref.Set(found);
+    return found;
+}
+
 // lib_C's GetAssetFolder: the gamemode's `assetFolder`, or the player's local app data.
 fs::path AssetFolder() {
-    void* const gm = R::FindObjectByClass(L"mainGamemode_C");
-    const int32_t off = gm ? R::FindPropertyOffset(R::ClassOf(gm), L"assetFolder") : -1;
+    static R::InstanceOffset assetFolderOffset{L"assetFolder"};
+    void* const gm = Gamemode();
+    const int32_t off = gm ? assetFolderOffset.Of(gm) : -1;
     std::wstring set = off >= 0 ? ue_wrap::field_io::ReadFStringAt(gm, off) : std::wstring();
     if (!set.empty()) return fs::path(set);
     wchar_t buf[MAX_PATH] = {};
@@ -47,6 +67,12 @@ struct FileRow {
     int64_t time;
 };
 
+// The signature of a model folder from outside: each file's path inside it, its size and its change time, subfolders
+// included, in path order (the listing reads each file's attributes with the directory entry, so a call is one listing and
+// no read of a file). A model whose signature is the one its hash was made under has the same hash, so N printed objects of
+// one model, and every later event naming it, hash once; any file of the folder rewritten in place (a texture, a material,
+// a file in a subfolder) moves its size or time and so the signature. `properties.cfg` is left out: the game rewrites it as
+// a player edits a model's settings, and it is not the model's identity.
 struct Cached {
     uint64_t signature = 0;
     uint64_t hash = 0;
@@ -72,11 +98,20 @@ bool IsPlainName(const std::wstring& name) {
     return !u.empty() && u.size() <= 95;
 }
 
+bool HasModel(const std::wstring& name) {
+    if (!IsPlainName(name)) return false;
+    const fs::path root = AssetFolder();
+    if (root.empty()) return false;
+    std::error_code ec;
+    return fs::is_regular_file(root / L"meshes" / L"printer" / name / (name + L".obj"), ec);
+}
+
 uint64_t ModelHash(const std::wstring& name) {
     if (!IsPlainName(name)) return 0;
-    // The rig's seam: its game copies share one asset folder, so a peer is told to read as lacking every model
-    // (VOTVCOOP_PRINTER_MODEL_FAKE=missing) or as holding another copy of each (=differs).
-    static const std::string fake = coop::config::ReadEnv("VOTVCOOP_PRINTER_MODEL_FAKE");
+    // The rig's seam (the dev row printer_model_fake): its game copies share one asset folder, so a peer is told to read as
+    // lacking every model
+    // (missing) or as holding another copy of each (differs).
+    static const std::string fake = coop::config::ResolveEnum(coop::config_registry::rows::printer_model_fake);
     if (fake == "missing") return 0;
     if (fake == "differs") return ModelHashOnDisc(name) ^ 0x5a5a5a5a5a5a5a5aull;
     return ModelHashOnDisc(name);
@@ -88,8 +123,10 @@ uint64_t ModelHashOnDisc(const std::wstring& name) {
     const fs::path root = AssetFolder();
     if (root.empty()) return 0;
     const fs::path dir = root / L"meshes" / L"printer" / name;
+    // The folder is listed and signed on each call; its bytes are read only when that signature is new. A read is on the
+    // game thread, in the event that asked (a print's start, a printed object's state); it is bounded by one model's folder
+    // and happens once per signature.
     std::error_code ec;
-    if (!fs::is_regular_file(dir / (name + L".obj"), ec)) return 0;
     std::vector<FileRow> files;
     for (fs::recursive_directory_iterator it(dir, fs::directory_options::skip_permission_denied, ec), end;
          !ec && it != end; it.increment(ec)) {
@@ -99,11 +136,14 @@ uint64_t ModelHashOnDisc(const std::wstring& name) {
         std::wstring rel = fs::relative(f.path, dir, ec).generic_wstring();
         if (ec) continue;
         f.rel = Lower(rel);
+        if (f.rel == L"properties.cfg") continue;  // the game rewrites it as a player edits a model's settings: not its identity
         f.size = static_cast<uint64_t>(it->file_size(ec));
         f.time = static_cast<int64_t>(it->last_write_time(ec).time_since_epoch().count());
         files.push_back(std::move(f));
     }
     if (ec) return 0;
+    const std::wstring meshFile = Lower(name) + L".obj";
+    if (std::none_of(files.begin(), files.end(), [&](const FileRow& f) { return f.rel == meshFile; })) return 0;
     std::sort(files.begin(), files.end(), [](const FileRow& a, const FileRow& b) { return a.rel < b.rel; });
     uint64_t sig = kFnvBasis;
     for (const FileRow& f : files) {

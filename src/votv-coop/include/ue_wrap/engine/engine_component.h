@@ -42,6 +42,18 @@ bool TryGetComponentWorldScale(void* component, FVector& out);
 // (0,0,0) on null.
 FVector GetComponentRelativeLocation(void* component);
 
+// USceneComponent::K2_SetRelativeLocation (no sweep, a teleport): the component's own setter, which the engine runs on
+// the component's own rules (a component that is not Movable refuses it after construction). False when `sceneComponent`
+// is null or the call does not dispatch. Game thread.
+bool SetComponentRelativeLocation(void* sceneComponent, const FVector& location);
+
+// USceneComponent::RelativeRotation, read raw at the sdk_profile.h offset. False on a null component, `out` then zero.
+bool TryGetComponentRelativeRotation(void* component, FRotator& out);
+
+// USceneComponent::bAbsoluteRotation: whether the component's rotation ignores its parent's. The bit's place is
+// reflected once. False on a null component or when the property does not resolve, `out` then untouched.
+bool TryGetComponentRotationAbsolute(void* component, bool& out);
+
 // A UParticleSystemComponent's `Template`, read raw at a reflection-resolved offset; the cue sync
 // matches a live PSC to its cue by it, because the EX_CallMath spawn that created it is invisible
 // to the detour. nullptr if unresolved.
@@ -52,6 +64,16 @@ void* GetParticleSystemTemplate(void* particleSystemComponent);
 // Pass propagate=false to hide a component whose children must stay visible (ACharacter::Mesh can
 // be the body mesh's AttachParent). Game thread.
 bool SetComponentVisible(void* component, bool visible = true, bool propagate = true);
+
+// USceneComponent::IsVisible: whether the component is visible, its own flag and no parent's. False on a null or dead
+// component and on a function that does not resolve (the three are not told apart). Game thread.
+bool IsComponentVisible(void* component);
+
+// A USceneComponent's own bVisible / bHiddenInGame flag. The byte and bit come from the property, resolved once on
+// the USceneComponent class (every subclass shares the layout). False, with `out` untouched, on a null or dead
+// component or a property that does not resolve. Game thread.
+bool ReadComponentVisible(void* component, bool& out);
+bool ReadComponentHiddenInGame(void* component, bool& out);
 
 // UPrimitiveComponent::SetCastShadow: whether the component casts shadows from any light (the setter marks the
 // render state dirty, which a bit write does not). False when the function does not resolve. Game thread.
@@ -68,10 +90,11 @@ bool SetSkeletalMesh(void* skeletalMeshComponent, void* skeletalMeshAsset);
 // USkeletalMeshComponent::SetAnimClass: assign and instantiate an AnimBP class. Game thread.
 bool SetAnimClass(void* skeletalMeshComponent, void* animBlueprintClass);
 
-// UPrimitiveComponent::CreateDynamicMaterialInstance: the slot's MID, parented to its current
-// material; overriding a texture parameter re-skins the slot with no cooked material (the skins,
+// UPrimitiveComponent::CreateDynamicMaterialInstance: the slot's MID, parented to `sourceMaterial`, else to its current
+// material (a section made at run time has none, so it names one); overriding a texture parameter re-skins the slot with
+// no cooked material (the skins,
 // docs/players.md). Game thread.
-void* CreateDynamicMaterialInstance(void* component, int32_t elementIndex);
+void* CreateDynamicMaterialInstance(void* component, int32_t elementIndex, void* sourceMaterial = nullptr);
 
 // UMaterialInstanceDynamic::SetTextureParameterValue; the kel body materials expose their diffuse
 // as 'tex'. Game thread.
@@ -88,6 +111,14 @@ bool SetScalarParameterValue(void* materialInstanceDynamic, const reflection::FN
 // is null, the name is NAME_None, or the call does not dispatch (the engine answers 0 for an unknown name, so a
 // caller that must tell the two apart passes a name it knows the material has). Game thread.
 bool GetScalarParameterValue(void* materialInstanceDynamic, const reflection::FName& param, float& out);
+
+// UMaterialInstanceDynamic::K2_GetVectorParameterValue: the vector the material holds now, as a linear colour. False when
+// the material is null or the call does not dispatch (the engine answers black for an unknown name). Game thread.
+bool GetVectorParameterValue(void* materialInstanceDynamic, const wchar_t* paramName, FLinearColor& out);
+
+// UMaterialInstanceDynamic::SetVectorParameterValue. False when the material is null or the call does not dispatch.
+// Game thread.
+bool SetVectorParameterValue(void* materialInstanceDynamic, const wchar_t* paramName, const FLinearColor& value);
 
 // UStaticMeshComponent::SetStaticMesh, resolved on the owning class; recomputes bounds and
 // collision. Rejects null: a caller that has failed to resolve a mesh and one that means "no mesh"

@@ -18,7 +18,20 @@ CFG_FLAG(atv_corrector, "atv_corrector", "dev", true, "VOTVCOOP_ATV_CORRECTOR",
 CFG_STRING(atv_spawn_drill, "atv_spawn_drill", "dev", "", "VOTVCOOP_ATV_SPAWN_DRILL", false,
     "Drill (BOTH peers): a client holds one actor per ATV the host holds, none the host does not. run -- one is "
     "spawned once the client's world is ready; join -- while it loads, so its save carries it; park -- as run, with "
-    "atv_park_first_spawn=1 on the client; divergence -- as join, destroyed as the stream ends. The DONE line ends it.")
+    "atv_park_first_spawn=1 on the client; divergence -- as join, destroyed as the stream ends; menu -- the client takes "
+    "the ATV from its spawn menu: the host must make it, the client mirror it, and no ATV may stand on the client of "
+    "its own; nocheat -- the host does not let its players cheat, the client takes the ATV from its menu, and no ATV "
+    "may stand anywhere. The DONE line ends it.")
+CFG_FLAG(atv_spawn_cancel_off, "atv_spawn_cancel_off", "dev", false, "VOTVCOOP_ATV_SPAWN_CANCEL_OFF",
+    "Developer red arm: never set (CLIENT). 1 asks the host for the spawn menu's ATV but lets the client's own spawn "
+    "run, so the ATV spawn drill's menu arm must FAIL with an ATV standing on the client.")
+CFG_FLAG(atv_spawn_cheat_mirror_off, "atv_spawn_cheat_mirror_off", "dev", false, "VOTVCOOP_ATV_SPAWN_CHEAT_MIRROR_OFF",
+    "Developer red arm: never set (CLIENT). 1 skips the client's own read of the host's cheat setting, so the spawn "
+    "menu's ATV is asked of the host although the host does not let its players cheat (the ATV spawn drill's nocheat arm).")
+CFG_FLAG(atv_spawn_host_cheat_check_off, "atv_spawn_host_cheat_check_off", "dev", false,
+    "VOTVCOOP_ATV_SPAWN_HOST_CHEAT_CHECK_OFF",
+    "Developer red arm: never set (HOST). 1 skips the host's cheat check on a client's spawn-menu ATV, so an ask from a "
+    "player it has not let cheat is made; with the client's mirror off too, the nocheat arm must FAIL with an ATV standing.")
 CFG_FLAG(atv_park_first_spawn, "atv_park_first_spawn", "dev", false, "VOTVCOOP_ATV_PARK_FIRST_SPAWN",
     "Developer: the first ATV arrival that would spawn a mirror is parked once per session, as if the world were "
     "not ready, and spawned by the park's hand-back (the ATV spawn drill's park arm).")
@@ -74,7 +87,7 @@ CFG_FLAG(atv_eject_red, "atv_eject_red", "dev", false, "VOTVCOOP_ATV_EJECT_RED",
 CFG_ENUM(atv_gate_drill, "atv_gate_drill", "dev", "off",
     "off|green|atv_gate_off|atv_ack_off|atv_judge_off|atv_dup_module|atv_refund_off|atv_publish_off|atv_joiner_rows_off|"
     "atv_bits_off|atv_gate_hold_off|atv_park_off|battery_refund_off|battery_spawn_off|local_destroy_off|battery_in_off|"
-    "battery_out_off|battery_publish_off|battery_judge_off|battery_join_off|carried_can",
+    "battery_out_off|battery_publish_off|battery_judge_off|battery_join_off|carried_can|tape_repair",
     "VOTVCOOP_ATV_GATE_DRILL",
     "Drill (BOTH peers, plus a third client as observer): the client, the host and the observer do each act a player does "
     "at an ATV -- a refuel, a repair, a module fitted and taken off, the seat, lights, brake, turbo and horn, a drive -- and "
@@ -97,7 +110,11 @@ CFG_ENUM(atv_gate_drill, "atv_gate_drill", "dev", "off",
     "rejoined copy's battery. carried_can is one step alone (the three peers, no rejoin): the host spawns a big full gas can "
     "beside itself, the client's director walks to it and takes it with the game's grab (no hotbar hand), and pours it into "
     "the ATV through the ATV's gascanFuel; the host's fuel must rise, and the verdict is 'rig: VERDICT atv' on step 1c. Its "
-    "red is the host's gascan_exact_class: FAIL, the host refused the request. MUTATES the ATV.")
+    "red is the host's gascan_exact_class: FAIL, the host refused the request. tape_repair is two steps alone (the three "
+    "peers, no rejoin): 2t, the host seeds the ATV damaged and says 'held-class: <cls> listed on the host: yes|no' (nothing is staged for it), and the client "
+    "repairs it with a roll of duct tape in its hand, as step 2 does with a toolbox; 2f, the ATV damaged again, a second "
+    "forged repair on that roll must be refused as no_item (the tape has one use, the class's own `fixes`). Its red is the "
+    "host's held_class_exact: FAIL at 2t, the host refused the request as no_item. MUTATES the ATV.")
 CFG_ENUM(atv_riders_drill, "atv_riders_drill", "dev", "off",
     "off|on|drive_control|seat_announce_off|body_attach_off|invite_off|rider_stamp_off|mirror_ride_off|mirror_invite_off|"
     "resend_rider_off|birth_seat_off|bind_ride_off|reveal_ride_off|release_seat_off|release_ride_off|getoff_cancel_off|"
@@ -140,3 +157,33 @@ CFG_ENUM(atv_part_red, "atv_part_red", "dev", "off", "off|cancel_off|tool_judge_
     "wrench's last step runs on the client's own copy and the part drill's first leg must FAIL (no ask was made). "
     "tool_judge_off (HOST): an unbolt is not judged against the tool the sender's hand holds, so the drill's "
     "empty-hand unbolt must FAIL (the host ran it).")
+CFG_ENUM(atv_engine_drill, "atv_engine_drill", "dev", "off", "off|on|host_drives|join", "VOTVCOOP_ATV_ENGINE_DRILL",
+    "Drill (set on BOTH peers). The peer that drives sits in the host's chosen ATV and holds the throttle; the other peer's "
+    "copy must sound it: the engine loop (audio_car_drive_loop) active from the seat's announced change, the drive sound "
+    "(audio_car_drive_start) active while the throttle is shown, and both off at the seat's change to empty. on: the client "
+    "in slot 1 drives and the host listens. host_drives: the host drives and the client listens. join: host_drives, and the "
+    "listening client leaves with the host still on the throttle and rejoins (mp.py --rejoin --rejoin-marker "
+    "'atv-engine: REJOIN' --rejoin-env VOTVCOOP_ATV_ENGINE_REJOIN=1); the rejoined copy must sound the engine, with no "
+    "start cue, from the snapshot's seat. Each step is decided on events the lane records (coop/interactables/"
+    "atv_drill_events), never a clock; the run ends on rig: VERDICT atv-engine PASS|FAIL|INVALID, said by the peer that "
+    "decided it. The reds are the rows atv_engine_sound_off, atv_engine_throttle_off, atv_engine_stop_off and "
+    "atv_engine_adopt_cue on the "
+    "listening peer. MUTATES the ATV.")
+CFG_FLAG(atv_engine_sound_off, "atv_engine_sound_off", "dev", false, "VOTVCOOP_ATV_ENGINE_SOUND_OFF",
+    "Developer red arm: never set (the LISTENING peer). 1 starts no engine sound on the copy of an ATV another peer drives, "
+    "so the ATV engine drill must FAIL at its first step (the loop is not active at the seat's change).")
+CFG_FLAG(atv_engine_throttle_off, "atv_engine_throttle_off", "dev", false, "VOTVCOOP_ATV_ENGINE_THROTTLE_OFF",
+    "Developer red arm: never set (the LISTENING peer). 1 never runs the drive sound of the driver's throttle on the copy, "
+    "so the ATV engine drill must FAIL at its second step (the drive-start component is not active with the throttle "
+    "shown).")
+CFG_FLAG(atv_engine_stop_off, "atv_engine_stop_off", "dev", false, "VOTVCOOP_ATV_ENGINE_STOP_OFF",
+    "Developer red arm: never set (the LISTENING peer). 1 never stops the engine of a copy whose seat emptied, so the ATV "
+    "engine drill must FAIL at its third step (the loop is still active at the seat's change to empty).")
+CFG_FLAG(atv_driver_seat_playerhit, "atv_driver_seat_playerhit", "dev", false, "VOTVCOOP_ATV_DRIVER_SEAT_PLAYERHIT",
+    "Developer red arm: never set. 1 seats a remote driver's body at the ATV's playerHit (where the game parks its hidden "
+    "player, about 1.15 m above and 1 m behind the seat) instead of ahead of the camera on the seat, so the riders "
+    "drill's remote_seat_off check must FAIL.")
+CFG_FLAG(atv_engine_adopt_cue, "atv_engine_adopt_cue", "dev", false, "VOTVCOOP_ATV_ENGINE_ADOPT_CUE",
+    "Developer red arm: never set (the LISTENING peer, in the join mode). 1 plays the engine's start cue for a seat adopted "
+    "from a snapshot, as for a live one, so the ATV engine drill's join arm must FAIL at its first step (the rejoined copy's "
+    "start cue component is active).")

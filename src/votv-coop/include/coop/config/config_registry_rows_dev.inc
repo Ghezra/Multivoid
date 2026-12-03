@@ -59,10 +59,7 @@ CFG_FLAG(window_synth, "window_synth", "dev", false, "VOTVCOOP_WINDOW_SYNTH",
     "epsilon, and the client applies it.")
 CFG_FLAG(window_stroke_log, "window_stroke_log", "dev", false, nullptr,
     "Diagnostic logging for the bay-window dab sync (every dab sent and received).")
-CFG_FLAG(weather_observer_log, "weather_observer_log", "dev", false, nullptr,
-    "Diagnostic logging for the weather sync observers.")
-CFG_FLAG(weather_probe, "weather_probe", "dev", false, nullptr,
-    "Diagnostic probe block for the weather subsystem.")
+#include "coop/config/config_registry_rows_dev_weather.inc"
 CFG_FLAG(meadow_selftest, "meadow_selftest", "dev", false, "VOTVCOOP_MEADOW_SELFTEST",
     "Autonomous selftest: the laptop signal database lane, every writer on the host and a client's row.")
 CFG_FLAG(board_drill_off, "board_drill_off", "dev", false, "VOTVCOOP_BOARD_DRILL_OFF",
@@ -409,6 +406,14 @@ CFG_ENUM(rig_verdict_selftest, "rig_verdict_selftest", "dev", "off", "off|pass|f
     "PASS|FAIL|INVALID' (the value), once per connection life (said again after the host's last client left), so "
     "the rig's end-on-verdict watch can be shown all three endings with no drill: pass ends the run after the done "
     "grace, fail at once as a failure, invalid at once as inconclusive.")
+CFG_ENUM(rig_flashlight, "rig_flashlight", "dev", "off", "off|on", "VOTVCOOP_RIG_FLASHLIGHT",
+    "Dev (rig runs): with on, the local player holds a charged flashlight and its light is switched on through "
+    "the game's own toggle at each world-up milestone (hosting, world-ready, joined, solo-world), and the charge "
+    "is topped up every 20 s while it is lit, so a watcher sees what the peers walk through at night. The rig's "
+    "launcher sets it on for every run except the hands-on session and a run whose environment sets one of "
+    "VOTVCOOP_RUN_FLASHLIGHT_TEST, VOTVCOOP_RUN_FLASH_BATTERY, VOTVCOOP_RUN_BEAM_LOOK, VOTVCOOP_EQUIP_DRILL, "
+    "VOTVCOOP_BLACKOUT_DRILL, VOTVCOOP_LIGHT_DRILL, VOTVCOOP_BADSUN_DRILL or VOTVCOOP_MIDNIGHT_DRILL; a value the "
+    "caller sets wins. Logs 'flashlight_setup: rig light (<milestone>): ... -> ON'.")
 CFG_ENUM(kerfur_serve_disc, "kerfur_serve_disc", "dev", "off", "off|on|swap|wh|busy", "VOTVCOOP_KERFUR_SERVE_DISC",
     "Measurement (BOTH peers, with kerfur_serve_drill=1): replaces the drill's legs A to C. The client walks to the "
     "host, takes a red disc in hand, aims at the host's Omega and presses get_reports through the player's own "
@@ -422,50 +427,8 @@ CFG_ENUM(kerfur_serve_disc, "kerfur_serve_disc", "dev", "off", "off|on|swap|wh|b
     "hand once the first was consumed (refused, the second disc kept, no new copy). '[KERFUR-SERVE] leg D:' is the "
     "result line and it ends on 'rig: VERDICT kerfur-serve-disc PASS|FAIL|INVALID' (FAIL names the failing field, "
     "INVALID is a step that could not run).")
-CFG_FLAG(door_drill, "door_drill", "dev", false, "VOTVCOOP_DOOR_DRILL",
-    "Drill (BOTH peers): the client walks with the bot director to the nearest door its navmesh "
-    "reaches and uses it as a player does -- three presses, each followed by a stay in its sensor until "
-    "the door's own next check (stepped in from outside it mid-swing, from outside after the swing, "
-    "from the approach point) and a walk away, then a weapon's hits; each peer logs every change in "
-    "what each door's own sensor holds, puppets and local players apart, and its open flag, and the "
-    "walked door's own sensor events. Lines tagged [DOOR-DRILL].")
-CFG_FLAG(door_drill_host, "door_drill_host", "dev", false, "VOTVCOOP_DOOR_DRILL_HOST",
-    "With door_drill: the walker runs on the HOST instead of the client, so its own player in its own "
-    "door is single player's reading of the same phases -- the control for the client's run.")
-CFG_FLAG(blackout_drill, "blackout_drill", "dev", false, "VOTVCOOP_BLACKOUT_DRILL",
-    "Drill (BOTH peers): once a client's world is ready the host lights the power panel's light groups and "
-    "shuts its blackout doors, then fires the solar event, cutting every breaker on both peers (the client "
-    "replays it), turning the groups off and opening the doors on their lanes; each peer's DONE comes once "
-    "its own copy reads every breaker cut, every group off and every blackout door open. For the lanes' dev "
-    "probe (channel_shadow_probe=1) to watch a blackout that changes what they carry. Lines tagged "
-    "[BLACKOUT-DRILL]; the client's DONE line ends it. MUTATES the world (the power), so it is armed per run.")
-CFG_STRING(blackout_drill_door, "blackout_drill_door", "dev", "", "VOTVCOOP_BLACKOUT_DRILL_DOOR", false,
-    "With blackout_drill: the object name of a door the blackout does not open (e.g. door11_207, the base "
-    "bedroom's). The host shuts it before the fire and makes it inactive once its breakers read cut, if the "
-    "blackout left it active; once the client's copy reads the blackout it walks to that door and presses "
-    "it, which runs on the host, and the door must open by hand, as single player opens an inactive door "
-    "while the lights' power is off. Empty skips the leg.")
-CFG_FLAG(blackout_drill_control, "blackout_drill_control", "dev", false, "VOTVCOOP_BLACKOUT_DRILL_CONTROL",
-    "With blackout_drill and blackout_drill_door: the control for the door leg. No fire: the host makes the "
-    "named door inactive with the power on, and the client's press, run on the host, must leave it shut, as "
-    "single player's own clause does while the lights have power.")
-CFG_FLAG(light_drill, "light_drill", "dev", false, "VOTVCOOP_LIGHT_DRILL",
-    "Drill (BOTH peers): the light switch with the lowest key in the switch lane whose group the group "
-    "lane names and whose breaker is on, pressed by the client through the switch's own use() -- its "
-    "own copy of the group must not move -- and back by the host whenever a client's press moved its "
-    "group; each peer logs every change of the group. Lines tagged [LIGHT-DRILL]; the client's DONE "
-    "line ends it.")
-CFG_FLAG(keypad_drill, "keypad_drill", "dev", false, "VOTVCOOP_KEYPAD_DRILL",
-    "Drill (BOTH peers): the client walks to the nearest keypad that gates a door and types the "
-    "password through the numpad, a numpad cancel after two digits and a wrong code on the keys, each "
-    "ended by its own copy landing on the host's verdict with the gated door's power; the host logs "
-    "every keypad's changes. Lines tagged [KEYPAD-DRILL]; the client's DONE line ends it.")
-CFG_STRING(keypad_drill_blackout, "keypad_drill_blackout", "dev", "", "VOTVCOOP_KEYPAD_DRILL_BLACKOUT", false,
-    "With keypad_drill: restore -- the host breaks a generator as the client's world is ready, the client walks "
-    "only once its copy reads the blackout, the host restores the power (the repair, the light's breaker on) "
-    "once the client stands at a keypad, and the client types only once its copy reads the power back, its keys "
-    "pressed through the click that needs the light's power; stale -- the same, then the client's own light "
-    "power written off, as the old power lane left a client, which its key legs must FAIL.")
+// The door, blackout, light and keypad drills: their own file, one concept.
+#include "coop/config/config_registry_rows_dev_power_doors.inc"
 CFG_FLAG(physmods_drill, "physmods_drill", "dev", false, "VOTVCOOP_PHYSMODS_DRILL",
     "Drill (BOTH peers), on an empty desk: the host plugs a module through the desk's plugInModule, the "
     "client plugs a second of that type into another slot, the host unplugs its own through the desk's E "
@@ -552,11 +515,18 @@ CFG_FLAG(drone_call_drill, "drone_call_drill", "dev", false, "VOTVCOOP_DRONE_CAL
     "Lines tagged [DRONE-CALL-DRILL].")
 CFG_STRING(sat_console_drill, "sat_console_drill", "dev", "", "VOTVCOOP_SAT_CONSOLE_DRILL", false,
     "Drill (BOTH peers): run -- a client types sd.cal, sauce.get and sv.hash at its SAT console; the host runs "
-    "them on the terminal it keeps for that client and sends the lines back. rejoin -- the client leaves in the "
+    "them on the terminal it keeps for that console and sends the lines back. rejoin -- the client leaves in the "
     "middle of an sd.calall (run with --rejoin-marker) and, back, is told its terminal is busy and gets the "
     "run's lines again. discard -- the only client leaves in the middle (run with --rejoin-marker and no observer): the "
     "session ends and the host checks, in the next one, that the discarded terminal's run stopped and it went at a "
-    "GC. Lines tagged [SAT-DRILL].")
+    "GC. holds -- the host enters one SAT console and the client another: both must be held, then the client entering "
+    "the host's console must be refused with the host's hold kept (red: sat_console_one_key=1 on both). conflict -- "
+    "the host zeroes five dishes, the client types sd.calall at its console, and the host's own sd.calall at another "
+    "console must be refused with the running console's name; conflict_red -- the client types a line that ends at "
+    "once, so the host's must run and the drill must FAIL. Lines tagged [SAT-DRILL].")
+CFG_FLAG(sat_console_one_key, "sat_console_one_key", "dev", false, "VOTVCOOP_SAT_CONSOLE_ONE_KEY",
+    "Developer red arm: never set (BOTH peers). 1 makes every SAT console claim the one key \"sat\", as before each "
+    "had its own, so the SAT console drill's holds arm must FAIL: the second console is refused.")
 CFG_STRING(calib_drill, "calib_drill", "dev", "", "VOTVCOOP_CALIB_DRILL", false,
     "Drill (BOTH peers): the host holds four dishes at values no dish rests at. A client writes another value into "
     "its copy of the first, which the lane must put back within 3 s while the host's never takes it; writes it "
@@ -622,7 +592,7 @@ CFG_STRING(toggle_drill, "toggle_drill", "dev", "", "VOTVCOOP_TOGGLE_DRILL", fal
 // The swinger drill's row: its own file, one concept, included as _dev_nb.inc is below.
 #include "coop/config/config_registry_rows_dev_swinger.inc"
 CFG_STRING(door_drill_door, "door_drill_door", "dev", "", "VOTVCOOP_DOOR_DRILL_DOOR", false,
-    "With door_drill: the object name of the one door the walker walks to (e.g. "
+    "With door_drill or door_drill_arm: the object name of the one door the walker walks to, or the dent arms hit (e.g. "
     "door_GEN_VARIABLE_door_C_CAT_45); empty walks the nearest one its navmesh reaches.")
 CFG_FLAG(lookat_aim_drill, "lookat_aim_drill", "dev", false, "VOTVCOOP_LOOKAT_AIM_DRILL",
     "Drill (BOTH peers): walk to the nearest prop with the bot director, turn the camera onto it, "
@@ -728,86 +698,16 @@ CFG_FLAG(class_resolve_lookup_only, "class_resolve_lookup_only", "dev", false, "
     "Developer red arm of the class-resolve drill: never set. On the CLIENT, the resolver's registry step is off, so "
     "a class the client has not loaded is not loaded and the host's spawn of it is dropped, as before the resolver; "
     "the host's verdict is FAIL.")
-// The prop key index's probes: their own file, one concept, included as _dev_probes.inc is above.
-#include "coop/config/config_registry_rows_dev_key_index.inc"
-// The permissions and action-log selftests' red arms: their own file, one concept, included as
-// _dev_port.inc is above.
-#include "coop/config/config_registry_rows_dev_selftest.inc"
-// The explosion lane's drill, birth line and selftest red arms: their own file, as _dev_port.inc is above.
-#include "coop/config/config_registry_rows_dev_explosion.inc"
-// The Geom Octa lane's drill and red arm: their own file, one concept, included as _dev_port.inc is above.
-#include "coop/config/config_registry_rows_dev_octa.inc"
-// The fire lane's drill: its own file, one concept, included as _dev_port.inc is above.
-#include "coop/config/config_registry_rows_dev_fire.inc"
-// The cord lane's drill: its own file, one concept, included as _dev_port.inc is above.
-#include "coop/config/config_registry_rows_dev_cord.inc"
-// The coffee lane's drill and red arm: their own file, one concept, included as _dev_port.inc is above.
-#include "coop/config/config_registry_rows_dev_coffee.inc"
-// The pile deferral drill's row: its own file, one concept, included as _dev_port.inc is above.
-#include "coop/config/config_registry_rows_dev_pile.inc"
-// The ATV lane's rows (its probe, corrector arm, spawn drill, health drill): their own file, as _dev_port.inc is above.
-#include "coop/config/config_registry_rows_dev_atv.inc"
-// The server boxes' drills (the repair and its pay, the upgrade install): their own file, one concept, included
-// as _dev_port.inc is above.
-#include "coop/config/config_registry_rows_dev_server.inc"
-// The puppet-identity arc's selftests and drill (PI-1, PI-2, PI-3): their own file, one concept, included as
-// _dev_port.inc is above.
-#include "coop/config/config_registry_rows_dev_pi.inc"
-// The NPC-spawner arc's native-spawn probe (NB): the same shape, the last rows of the list.
-#include "coop/config/config_registry_rows_dev_nb.inc"
-// The Vulkan overlay arc's probes and the ambient drills' red arms: a file each, one concept each, as _dev_nb.inc is above.
-#include "coop/config/config_registry_rows_dev_vulkan.inc"
-#include "coop/config/config_registry_rows_dev_ambient.inc"
+// The fork's week drills' red arms: a file each, one concept each.
 #include "coop/config/config_registry_rows_dev_week2.inc"
 #include "coop/config/config_registry_rows_dev_week3.inc"
 #include "coop/config/config_registry_rows_dev_week4.inc"
 #include "coop/config/config_registry_rows_dev_week5.inc"
 #include "coop/config/config_registry_rows_dev_week6.inc"
-
-// The cremator probe's and lever lane's rows: their own file, one concept, included as _dev_vulkan.inc is above.
-#include "coop/config/config_registry_rows_dev_cremator.inc"
-
-// The woodchipper lane's drill and red arms: their own file, one concept, included as _dev_cremator.inc is above.
-#include "coop/config/config_registry_rows_dev_woodchipper.inc"
-// The world-sound lane's drill and red arms: their own file, one concept.
-#include "coop/config/config_registry_rows_dev_world_sound.inc"
-// The sound relay's red arms: their own file, one concept.
-#include "coop/config/config_registry_rows_dev_sound_relay.inc"
-// The prop-properties tool's red arms: their own file, one concept.
-#include "coop/config/config_registry_rows_dev_prop_props.inc"
-// The held item's record drill and its red arms: their own file, one concept.
-#include "coop/config/config_registry_rows_dev_hand_record.inc"
-// The disc drills' rows: their own file, one concept.
-#include "coop/config/config_registry_rows_dev_disc.inc"
-// The equipment drill's rows: their own file, one concept.
-#include "coop/config/config_registry_rows_dev_equip.inc"
-// The drone hover drill's bump arm and red: their own file, one concept.
-#include "coop/config/config_registry_rows_dev_drone.inc"
-// The video camera hint drill and its red: their own file, one concept.
-#include "coop/config/config_registry_rows_dev_vidcam.inc"
-// The nightmare lane's drill, staging and red arms: their own file, one concept.
-#include "coop/config/config_registry_rows_dev_nightmare.inc"
-// The level-visit lane's drill and red arms: their own file, one concept.
-#include "coop/config/config_registry_rows_dev_level_visit.inc"
-// The cover drill's rows: their own file, one concept.
-#include "coop/config/config_registry_rows_dev_cover.inc"
-// The cargo lift drill's rows: their own file, one concept.
-#include "coop/config/config_registry_rows_dev_cargo_lift.inc"
-// The ambient UFOs' drill and red arm: their own file, one concept.
-#include "coop/config/config_registry_rows_dev_ufo.inc"
-// The black orb's drill and red arm: their own file, one concept.
-#include "coop/config/config_registry_rows_dev_orb.inc"
-// The earth teleport's sky drill and red arm: their own file, one concept.
-#include "coop/config/config_registry_rows_dev_sky_tp.inc"
-// The robot cleaner's drill and red arms: their own file, one concept.
-#include "coop/config/config_registry_rows_dev_roomba.inc"
-// The drive box drill and its red arm: their own file, one concept.
-#include "coop/config/config_registry_rows_dev_drive_box.inc"
-// The remote player's footsteps: the ground line, the crouch drill and its red arm: their own file, one concept.
-#include "coop/config/config_registry_rows_dev_footsteps.inc"
-#include "coop/config/config_registry_rows_dev_flood.inc"  // the basement flood's drill and red arms: their own file
-#include "coop/config/config_registry_rows_dev_basedmove.inc"
 CFG_FLAG(voice_radio_hold, "voice_radio_hold", "dev", false, "VOTVCOOP_VOICE_RADIO_HOLD",
     "The radio key counts as held: the radio drill's speaker, with the test tone.")
 CFG_FLAG(voice_radio_jam, "voice_radio_jam", "dev", false, "VOTVCOOP_VOICE_RADIO_JAM",
     "HOST: the radios are jammed as if an event ran: the radio drill's jam.")
+
+// The sibling row files that follow (the prop key index probes on): config_registry_rows_dev_siblings.inc.
+#include "coop/config/config_registry_rows_dev_siblings.inc"

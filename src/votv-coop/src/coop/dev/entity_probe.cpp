@@ -936,11 +936,11 @@ void AtvStep(bool host, uint64_t t) {
     if (mySlot == 1 && atv && s_satAt) {
         if (s_step == 2 && t >= s_satAt + 10000u) {
             s_step = 3;
-            UE_LOGI("[ATV] client: throttle down (ran=%d)", ue_wrap::atv::ReplayThrottle(atv, true) ? 1 : 0);
+            UE_LOGI("[ATV] client: throttle down (the driver's own key; its sound on the others is atv_engine's)");
         }
         if (s_step == 3 && t >= s_satAt + 14000u) {
             s_step = 4;
-            UE_LOGI("[ATV] client: throttle up (ran=%d)", ue_wrap::atv::ReplayThrottle(atv, false) ? 1 : 0);
+            UE_LOGI("[ATV] client: throttle up");
         }
         if (s_step == 4 && t >= s_satAt + 20000u) {
             s_step = 5;
@@ -3607,9 +3607,8 @@ void DigStep(coop::net::Session& session, bool host, uint64_t t) {
     const size_t buried = live(L"dirthole_item_C", centre, 4000.f).size();
     const size_t holes = live(L"dirthole_C", centre, 4000.f).size();
     const size_t coals = live(L"prop_coal_C", centre, 4000.f).size();
-    UE_LOGI("[DIG] %s t=%llu: within 40 m of slot 1: buried %zu, holes %zu, coals %zu; detector sent %u, pulses shown %u, beeps %u",
-            host ? "host" : "client", static_cast<unsigned long long>(t / 1000u), buried, holes, coals,
-            coop::detector_sync::Sent(), coop::detector_sync::Shown(), coop::detector_sync::Beeps());
+    UE_LOGI("[DIG] %s t=%llu: within 40 m of slot 1: buried %zu, holes %zu, coals %zu",
+            host ? "host" : "client", static_cast<unsigned long long>(t / 1000u), buried, holes, coals);
     // Slot 1's detector: its hit, its direction and the nearest buried item, with the game's own facing test.
     if (!host && slot == 1 && s_step == 5) {
         void* const hand = coop::hand_item::LocalHandActor();
@@ -7333,8 +7332,7 @@ void GroupBStep(coop::net::Session& session, bool host, uint64_t t) {
             const ue_wrap::FVector at{s_base.X, s_base.Y + 400.f, s_base.Z + 60.f};
             void* const a = r.cls ? E::BeginDeferredSpawn(r.cls, at, ue_wrap::FRotator{}) : nullptr;
             const bool ok = a && E::FinishDeferredSpawn(a, at, ue_wrap::FRotator{});
-            if (ok) coop::atv_spawn_ask::OnPlayerSpawnedAtv(a);
-            UE_LOGI("[GROUPB] slot 1: a witch broom made and asked of the host (ok=%d)", ok ? 1 : 0);
+            UE_LOGI("[GROUPB] slot 1: a witch broom made here (ok=%d; the spawn menu's ask is atv_spawn_ask's)", ok ? 1 : 0);
         }
     }
     static uint64_t s_report = 0;

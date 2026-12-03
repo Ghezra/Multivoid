@@ -21,6 +21,10 @@
 // runs the game's native x20. An awake client at x20 is unplayable, and this rest restores the client's
 // needs without speeding its game.
 
+#include <cstddef>
+
+#include "coop/session/subsystems.h"  // DisconnectEdge
+
 namespace coop::net { class Session; }
 
 namespace coop::sleep_rest {
@@ -49,8 +53,17 @@ bool Resting();
 enum class WatchState { Pending, Live, Dead };
 WatchState Watches();
 
+// A lane that burns or counts on the world's time step asks to be told at each edge of the host's world factor: the host's
+// sleep speeding the world up, and its end, or the rule holding it at 1. Called on the game thread after the host's sleep
+// state was evaluated, once per change of the factor the host's world reads. The table is fixed (kMaxFactorEdgeSubscribers);
+// a subscriber is added once at install and never removed, and a second Subscribe of the same function is a no-op. False when
+// it is full.
+using FactorEdgeFn = void (*)();
+inline constexpr size_t kMaxFactorEdgeSubscribers = 4;
+bool SubscribeFactorEdge(FactorEdgeFn fn);
+
 // The session ended: a client's rest in progress is handed back at factor 1, and a host's sleep takes the game's factor.
 // A host's last client left with the session living on: the host's sleep is declared again with nobody connected.
-void OnDisconnect();
+void OnDisconnect(coop::subsystems::DisconnectEdge edge);
 
 }  // namespace coop::sleep_rest

@@ -58,7 +58,7 @@ public:
         uint8_t payload[kMaxReliablePayload];
     };
 
-    Session() = default;
+    Session();  // out of line: the bulk state it owns is incomplete here
     ~Session();
     Session(const Session&) = delete;
     Session& operator=(const Session&) = delete;
@@ -164,6 +164,11 @@ public:
     // Client: the latest reel corrector plus isNew.
     bool TryGetHostReelPose(ReelPosePayload& out, bool* outIsNew = nullptr);
 
+    // Host: a running 3D print's row, one PrinterProgress datagram per printer per publish; a waiting row is replaced.
+    void PublishPrinterProgress(const PrinterProgressRow& row);
+    // Client: every row merged since the last take, the newest per printer.
+    bool TakeHostPrinterProgress(std::vector<PrinterProgressRow>& out);
+
     // Client: swap out the latest NPC pose batch, consumed once (false when nothing new arrived);
     // `out` keeps its capacity, and a reader that keeps it allocates nothing.
     bool TakeRemoteNpcBatch(std::vector<EntityPoseSnapshot>& out);
@@ -190,28 +195,17 @@ public:
     // Single-target reliable send; false if peerSlot is out of range, not connected, or the payload
     // does not fit. `senderSlot` is the header's origin (0 = self; the late-join replay passes the
     // replayed peer's slot). True means delivered, from the GNS stream or the backlog the net
-    // thread drains; false means never. The save stream alone bypasses this through
+    // thread drains; false means never. The bulk transfer alone bypasses this through
     // TrySendReliableToSlot.
     bool SendReliableToSlot(int peerSlot, ReliableKind kind, const void* payload,
                             int len, uint8_t senderSlot = 0);
 
     // One direct GNS attempt, no backlog: false on send-buffer backpressure, which is the
-    // save-transfer pump's pacing signal (retry next tick). Its two callers are that pump and the
-    // link probe, which must not be queued either -- a probe delayed behind our own backlog would
-    // time that queue instead of the link.
+    // bulk pump's pacing signal (retry next tick). Its callers are that pump and the link probe, which
+    // must not be queued either -- a probe delayed behind our own
+    // backlog would time that queue instead of the link.
     bool TrySendReliableToSlot(int peerSlot, ReliableKind kind, const void* payload,
                                int len, uint8_t senderSlot = 0);
-
-    // The bulk sink: SaveTransferChunk payloads (~56 KB, over the inbox slot) go to this callback
-    // on the net thread instead of the inbox. coop/save registers its assembler at install; the
-    // sink is thread-safe and never touches the engine.
-    using BulkSinkFn = void (*)(const uint8_t* data, int len);
-    void SetBulkSink(BulkSinkFn sink) { bulkSink_.store(sink, std::memory_order_release); }
-
-    // SaveTransferBegin goes to the same net-thread lane as the chunks, so Begin is always
-    // processed before chunk 0 and chunks with no Begin are rejected outright. The bulk sink's
-    // contract.
-    void SetSaveBeginSink(BulkSinkFn sink) { saveBeginSink_.store(sink, std::memory_order_release); }
 
     // Host: until event_feed marks a joining slot world-ready (ClientWorldReady), the send paths
     // drop world-mutating kinds to it (IsPreWorldSendableKind in session_lanes.h); the world-ready
@@ -248,6 +242,9 @@ public:
     // Game thread: pop one delivered reliable message (a FIFO of arrivals across peers).
     bool TryGetReliable(ReliableMessage& out);
 
+    // The bulk transfer (coop/net/bulk), game thread: TickBulk each net_pump tick and from the teardown after a Stop (where a
+    // stopped session's streams get their sinks' Aborted); NoteBulkWorldChange on this peer's own world change.
+    void TickBulk();  void NoteBulkWorldChange();
     // Voice: one VoiceFrame datagram (kVoiceFrameHeadBytes + frame.opusLen) to every world-ready
     // peer (a client: to the host). Fire and forget; the jitter buffer and PLC cover a dropped
     // frame. Game thread.
@@ -398,6 +395,9 @@ private:
     bool StartP2P(bool relayOnly);  // rungs 1-3: signaling + CreateListenSocketP2P / Connect
 
     void NetThread();
+    // The paced path's two refusals (the send buffer's headroom, the time bound), each counted when it refuses:
+    // TrySendReliableToSlot's and the bulk sender's pre-copy test both ask it. `totalBytes` is the whole message.
+    bool AdmitsPaced_(int peerSlot, int totalBytes);
     // Per-peer message dispatch; peerSlot is the sender (from m_nConnUserData on the host, 0 on a
     // client). A pending tag routes to HandlePendingMessage instead. `hConn` is the connection the
     // message arrived on: the reliable inbox takes it only while the slot still holds that handle.
@@ -674,6 +674,7 @@ private:
     // them is in host_; what the host receives of a client's driven-prop rows is in origin_).
     EidPoseQueue<TrashClumpPoseSnapshot> trashCarryPoses_;
     EidPoseQueue<PropDriveRow>       propDrivePoses_;
+    EidPoseQueue<PrinterProgressRow> printerRows_;
     // The batch kinds only the host originates: a host refuses each from a client, said once per
     // kind and per session (the net thread sets, Stop clears).
     enum class HostBatch : uint8_t { Npc, WorldActor, TrashCarry, Count };
@@ -716,12 +717,8 @@ private:
     std::atomic<bool> voiceRadioJammed_{false};
     std::atomic<uint32_t> voiceRadioDropped_{0};
 
-    // The bulk-chunk sink (SetBulkSink): written once at install, read per message on the net
-    // thread.
-    std::atomic<BulkSinkFn> bulkSink_{nullptr};
-    // The SaveTransferBegin sink (SetSaveBeginSink), the same lifetime.
-    std::atomic<BulkSinkFn> saveBeginSink_{nullptr};
-
+    struct BulkHub;  // the bulk transfer's worker, receiver and sender across Start and Stop (session_bulk.h)
+    std::unique_ptr<BulkHub> bulk_;
     // Per-slot world-ready flags (see MarkSlotWorldReady).
     std::array<std::atomic<bool>, kMaxPeers> slotWorldReady_{};
     // The receive lanes holding the receive loop paused (see SetApplyPause); reset by Start.

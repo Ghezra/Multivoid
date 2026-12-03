@@ -64,8 +64,11 @@ set(VOTVCOOP_SOURCES_UE_WRAP_2
     src/ue_wrap/engine/save_capture.cpp
     src/ue_wrap/engine/save_to_slot_hook.cpp
     src/ue_wrap/engine/engine_audio.cpp
+    src/ue_wrap/engine/engine_audio_stream.cpp
     src/ue_wrap/engine/engine_bones.cpp
     src/ue_wrap/engine/engine_component.cpp
+    src/ue_wrap/engine/engine_anim.cpp
+    src/ue_wrap/engine/engine_procmesh.cpp
     src/ue_wrap/engine/engine_timeline.cpp
     src/ue_wrap/engine/hit_result.cpp
     src/ue_wrap/engine/engine_hurt_flash.cpp
@@ -105,7 +108,9 @@ set(VOTVCOOP_SOURCES_UE_WRAP_2
     src/ue_wrap/devices/atv.cpp
     src/ue_wrap/devices/atv_passenger_seat.cpp
     src/ue_wrap/devices/cargo_lift.cpp
+    src/ue_wrap/devices/metal_detector.cpp
     src/ue_wrap/devices/atv_condition.cpp
+    src/ue_wrap/devices/atv_engine.cpp
     src/ue_wrap/devices/atv_parts.cpp
     src/ue_wrap/devices/drone.cpp
     src/ue_wrap/devices/drone_console.cpp
@@ -152,6 +157,8 @@ set(VOTVCOOP_SOURCES_UE_WRAP_2
     src/ue_wrap/actors/dingus.cpp
     src/ue_wrap/actors/item_spawn.cpp
     src/ue_wrap/actors/woodchipper.cpp
+    src/ue_wrap/actors/generator_portable.cpp
+    src/ue_wrap/actors/gas_can.cpp
     src/ue_wrap/actors/chip_pile.cpp
     src/ue_wrap/engine/engine_pawn.cpp
     src/ue_wrap/engine/engine_physics.cpp
@@ -170,6 +177,7 @@ set(VOTVCOOP_SOURCES_UE_WRAP_2
     src/ue_wrap/desk/signal_dynamic.cpp
     src/ue_wrap/desk/meadow_store.cpp
     src/ue_wrap/desk/saved_signals.cpp
+    src/ue_wrap/actors/anim_state_machine.cpp
     src/ue_wrap/actors/puppet.cpp
     src/ue_wrap/actors/character_base.cpp
     src/ue_wrap/actors/character_floor.cpp

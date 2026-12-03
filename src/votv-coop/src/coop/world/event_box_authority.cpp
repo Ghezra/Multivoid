@@ -2,9 +2,8 @@
 
 #include "coop/world/event_box_authority.h"
 
-#include "coop/config/config.h"
-#include "coop/config/config_registry.h"
 #include "coop/net/session.h"
+#include "coop/world/event_cue_sync.h"   // RefusalsOff: the drill's red arm
 #include "coop/world/spawn_authority.h"
 
 #include "ue_wrap/core/log.h"
@@ -32,14 +31,8 @@ constexpr const wchar_t* kShared[] = {
 std::atomic<coop::net::Session*> g_session{nullptr};
 bool g_registered = false;
 
-// [dev] week4_red=box_local, the week four drill's red arm: a client's own box runs, as before.
-bool RedLocal() {
-    static const bool s_red = coop::config::ResolveEnum(coop::config_registry::rows::week4_red) == "box_local";
-    return s_red;
-}
-
 sg::Verdict OnOverlapPre(const sg::Call& call) {
-    if (call.tag != kTag || !call.object || RedLocal() || !coop::spawn_authority::IsActiveClientSession())
+    if (call.tag != kTag || !call.object || !coop::spawn_authority::IsActiveClientSession() || coop::event_cue_sync::RefusalsOff())
         return sg::Verdict::Run;
     for (const wchar_t* name : kShared) {
         if (!R::NameStartsWith(R::NameOf(call.object), name)) continue;

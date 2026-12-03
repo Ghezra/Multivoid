@@ -98,7 +98,6 @@ bool Spared(void* actor, const std::wstring& cls, bool onHandAxis) {
     if (it != g_selfAuthored.end() && R::SlotSerial(R::InternalIndexOf(actor)) == it->second) return true;
     if (coop::prop_lifecycle::IsPerPlayerPropClass(cls)) return true;
     // A wire-suppressed variant (the hidden mushroom stage) is swept whatever its lifespan: the host keeps its own.
-    if (coop::prop_lifecycle::IsWireSuppressedPropClass(cls)) return false;
     float lifeLeft = 0.f;
     return E::TryGetActorLifeSpan(actor, lifeLeft) && lifeLeft > 0.f;
 }
@@ -159,8 +158,7 @@ static void RunDivergenceSweep_(void* localPlayer) {
     }
     coop::dev::pile_orphan_drill::NoteSweepBegin();  // [dev] the orphan drill's precondition (a latched bool read when off)
     // The universe is what the host snapshot can express a binding for: keyed interactables and the
-    // keyless trash lineage (a chip pile or a garbage clump at rest, eid-expressed), plus the
-    // wire-suppressed intermediate the client already destroys on sight while connected. Any other
+    // keyless trash lineage (a chip pile or a garbage clump at rest, eid-expressed). Any other
     // keyless actor (a pre-Init Aprop_C) is outside it and never swept.
     // The keyed candidates are the client's own local Prop elements from the registry, never a
     // GUObjectArray scan: deletion by tracked membership, as MTA's CElementGroup iterates its

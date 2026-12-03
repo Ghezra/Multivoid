@@ -11,9 +11,14 @@
 #include "coop/session/join_seed.h"  // the inline seed selftest
 #include "coop/config/config.h"
 #include "coop/dev/atv_gate_drill.h"
+#include "coop/dev/atv_engine_drill.h"
 #include "coop/dev/atv_riders_drill.h"
 #include "coop/dev/cremator_drill.h"
 #include "coop/dev/drive_box_drill.h"
+#include "coop/dev/drive_deny_drill.h"
+#include "coop/dev/roach_drill.h"
+#include "coop/dev/a1_drill.h"
+#include "coop/dev/generator_drill.h"
 #include "coop/dev/director/director.h"
 #include "coop/dev/mannequin_walker_drill.h"
 #include "ue_wrap/core/log.h"
@@ -212,6 +217,9 @@ void SpawnEnvGatedTests(coop::net::Role role) {
     SpawnIf("VOTVCOOP_RUN_CAN_STATE", "canned food state drill", &CanStateThread, role);
     SpawnIf("VOTVCOOP_RUN_FOOD_STATE", "world food state drill", &FoodStateThread, role);
     SpawnIfEnum(coop::config_registry::rows::world_sound_drill, "world sound drill", &WorldSoundThread, role);
+    // Containers: photos in a record, a nested container, a garbage container, a container that breaks.
+    SpawnIf("VOTVCOOP_RUN_CONTAINER_GAPS", "container gaps drill", &ContainerGapsThread, role);
+    SpawnIf("VOTVCOOP_RUN_MUSHROOM", "mushroom drill", &MushroomThread, role);
 
     SpawnIf("VOTVCOOP_RUN_PLANT_STATE", "plant drill", &PlantStateThread, role);
     // The cargo lift, the base's elevator, as each peer sees it.
@@ -245,6 +253,10 @@ void SpawnEnvGatedTests(coop::net::Role role) {
     SpawnIf("VOTVCOOP_RUN_FARM_HARVEST", "farm harvest drill", &FarmHarvestThread, role);
     // The signal desk's back plates and a station's door, as each peer sees them.
     SpawnIfEnum(coop::config_registry::rows::cover_drill, "cover drill", &CoverThread, role);
+
+    // The signal desk's back plates and a station's door, as each peer sees them.
+    SpawnIfEnum(coop::config_registry::rows::cover_drill, "cover drill", &CoverThread, role);
+    SpawnIf("VOTVCOOP_RUN_FARM_HARVEST", "farm harvest drill", &FarmHarvestThread, role);
     SpawnIf("VOTVCOOP_RUN_SV_REQUEST", "sv.request drill", &SvRequestThread, role);
     SpawnIf("VOTVCOOP_RUN_MODULE_BUY", "module row drill", &ModuleBuyThread, role);
     // A device's claim when its user ragdolls.
@@ -302,6 +314,7 @@ void SpawnEnvGatedTests(coop::net::Role role) {
     // death chain, and our seam shown to refuse the menu travel it asks for.
     SpawnIf("VOTVCOOP_RUN_SLIP_DRILL", "slip / death re-entry drill", &SlipDrillThread, role);
     SpawnIf("VOTVCOOP_RUN_SPILL", "spill drill", &SpillThread, role);
+    SpawnIf("VOTVCOOP_RUN_GROUND_HOSE", "garden hose drill", &GroundHoseThread, role);
 
     // The ambient creatures: deer and walking trees; dirt holes and beehive branches; a sus hole around a client.
     SpawnIf("VOTVCOOP_RUN_AMBIENT_CREATURE", "ambient creature drill", &AmbientCreatureThread, role);
@@ -314,6 +327,13 @@ void SpawnEnvGatedTests(coop::net::Role role) {
     SpawnIfEnum(coop::config_registry::rows::cremator_drill, "cremator drill", &coop::dev::cremator_drill::Thread, role);
     // A drive box pocketed and taken out of the inventory keeps its drives, on both peers.
     SpawnIfEnum(coop::config_registry::rows::drive_box_drill, "drive box drill", &coop::dev::drive_box_drill::Thread, role);
+    // A rack take denied after its drive's row came: the host destroys the drive on every peer.
+    SpawnIfRow(coop::config_registry::rows::drive_deny_drill, "drive deny drill", &coop::dev::drive_deny_drill::Thread, role);
+    // The roach lane's client-side effects: the roaches a client's cap lets it take, and its burger look.
+    SpawnIfEnum(coop::config_registry::rows::roach_drill, "roach drill", &coop::dev::roach_drill::Thread, role);
+    // The a1 drill: the main effects of the script gate's loop naming, the fog's noise, the skin lines' switches and the
+    // refused trip to a sub-level.
+    SpawnIfEnum(coop::config_registry::rows::a1_drill, "a1 drill", &coop::dev::a1_drill::Thread, role);
     // The class-resolve drill: the host spawns prop classes the client has not loaded, and the client must load and
     // mirror each.
     SpawnIfRow(coop::config_registry::rows::class_resolve_drill, "class-resolve drill", &ClassResolveDrillThread, role);
@@ -322,6 +342,8 @@ void SpawnEnvGatedTests(coop::net::Role role) {
     // The woodchipper drill: the client pours a gas can and presses the button (1), or feeds a paper to the running
     // chipper (feed); the host judges each.
     SpawnIfEnum(coop::config_registry::rows::woodchipper_drill, "woodchipper drill", &WoodchipperThread, role);
+    // The portable generator: the client's pour from a hand and from a carried can, and its switch, judged by the host.
+    SpawnIfEnum(coop::config_registry::rows::generator_drill, "generator drill", &coop::dev::generator_drill::Thread, role);
     // The prop-properties tool: the host presses it on a prop it laid, the client takes a toolgun into its hand.
     SpawnIf("VOTVCOOP_RUN_PROP_PROPS", "prop-properties drill", &PropPropsThread, role);
     // The nightmare lane: both peers, or a staging value (sleeper, dreamer) for one.
@@ -344,6 +366,13 @@ void SpawnEnvGatedTests(coop::net::Role role) {
     SpawnIfEnum(coop::config_registry::rows::atv_gate_drill, "ATV drill", &coop::dev::atv_gate_drill::Thread, role);
     // The ATV's riders: the driver's body and the host's kerfur on every peer, green and fifteen reds, three peers and a rejoin.
     SpawnIfEnum(coop::config_registry::rows::atv_riders_drill, "ATV riders drill", &coop::dev::atv_riders_drill::Thread, role);
+    // The ATV's engine: the client drives, and the host's copy of the ATV must sound it from the seat to the dismount.
+    SpawnIfEnum(coop::config_registry::rows::atv_engine_drill, "ATV engine drill", &coop::dev::atv_engine_drill::Thread, role);
+    SpawnIfEnum(coop::config_registry::rows::media_device_drill, "media device drill", &MediaDeviceDrillThread, role);
+    // A light's and the hot plate's switch: the client's press is asked of the host, a joiner is sent every switch.
+    SpawnIfEnum(coop::config_registry::rows::switch_drill, "switch drill", &SwitchDrillThread, role);
+    // The butter churn: the client's crank, pour and take are asked of the host, which keeps the milk and the butter.
+    SpawnIfEnum(coop::config_registry::rows::churn_drill, "churn drill", &ChurnDrillThread, role);
 }
 
 }  // namespace harness::autotest

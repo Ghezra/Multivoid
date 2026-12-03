@@ -98,14 +98,11 @@ struct BoolAt {
 };
 struct Offsets {
     int32_t grow = -1, fertilizer = -1, water = -1, fruitGrow = -1, dryness = -1, amount = -1;
-    int32_t plantType = -1, amountRange = -1;  // in the instance: its `data` row's type byte and crop range (two ints)
     int32_t plant = -1, attachParent = -1;   // FName fields
+    int32_t plantType = -1, amountRange = -1;  // in the instance: its `data` row's type byte and crop range (two ints)
     BoolAt hideDirt, grew;
     bool Complete() const { return grow >= 0 && fertilizer >= 0 && water >= 0 && fruitGrow >= 0 && dryness >= 0 && amount >= 0; }
 };
-
-// struct_farmPlant's plantType: 1 a bush, 2 a tree; a harvest takes any other whole.
-constexpr uint8_t kTypeBush = 1, kTypeTree = 2;
 BoolAt FindBool(void* cls, const wchar_t* name) {
     BoolAt b;
     if (!R::FindBoolProperty(cls, name, b.off, b.mask)) b = BoolAt{};
@@ -123,6 +120,8 @@ const Offsets& OffsetsOf(void* plant) {
     o.fruitGrow = R::FindPropertyOffset(cls, L"fruitGrow");
     o.dryness = R::FindPropertyOffset(cls, L"dryness");
     o.amount = R::FindPropertyOffset(cls, L"amount");
+    o.plant = R::FindPropertyOffset(cls, L"plant");
+    o.attachParent = R::FindPropertyOffset(cls, L"attachParent");
     const int32_t data = R::FindPropertyOffset(cls, L"data");
     if (void* row = data >= 0 ? R::PropertyInnerStruct(cls, L"data") : nullptr) {
         const int32_t type = R::FindPropertyOffsetByPrefix(row, L"plantType_");
@@ -130,8 +129,6 @@ const Offsets& OffsetsOf(void* plant) {
         if (type >= 0) o.plantType = data + type;
         if (range >= 0) o.amountRange = data + range;
     }
-    o.plant = R::FindPropertyOffset(cls, L"plant");
-    o.attachParent = R::FindPropertyOffset(cls, L"attachParent");
     o.hideDirt = FindBool(cls, L"hideDirt");
     o.grew = FindBool(cls, L"grew");
     return s_byClass.emplace(cls, o).first->second;
@@ -326,6 +323,9 @@ bool Read(void* plant, Values& out) {
     return true;
 }
 
+// struct_farmPlant's plantType: 1 a bush, 2 a tree; a harvest takes any other whole.
+constexpr uint8_t kTypeBush = 1, kTypeTree = 2;
+
 bool HarvestTakesPlant(void* plant) {
     const Offsets& o = OffsetsOf(plant);
     if (!o.Complete() || o.plantType < 0 || o.amountRange < 0) return false;
@@ -335,7 +335,11 @@ bool HarvestTakesPlant(void* plant) {
     return type != kTypeBush && type != kTypeTree && At<float>(plant, o.grow) >= 1.f && crop;
 }
 
-void HarvestSound(void* plant) { CallPlain(plant, L"harvestSound"); }
+bool HarvestSound(void* plant) {
+    if (!plant || !R::IsLive(plant)) return false;
+    void* const fn = R::FindDispatchFunctionCached(R::ClassOf(plant), L"harvestSound");
+    return fn && component_calls::CallParamless(plant, fn);
+}
 
 bool RunHarvest(void* plant, void* player) {
     if (!plant || !R::IsLive(plant)) return false;

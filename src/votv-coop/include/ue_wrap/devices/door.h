@@ -44,6 +44,11 @@ bool TryReadOpen(void* door, bool& open);
 // apply, its snapshot and its shadow poll.
 bool TryReadOpenIntent(void* door, bool& open);
 
+// Read the door's isMoving, the swing's own flag: set by doorOpen, doorClose and the jam shake as they start,
+// cleared by the swing's end. False on a null door or an unresolved field, leaving `moving` untouched. A byte
+// read, no dispatch. Game thread.
+bool TryReadMoving(void* door, bool& moving);
+
 // The door's own entry verbs, the ones a player's press, a melee hit and a crowbar's pry run.
 // The host runs them on its copy for a client (coop/interactables/door_verb_intent), so the
 // door's own body decides the whole press or hit once, on the authority. Each dispatches the
@@ -88,6 +93,9 @@ bool WriteActive(void* door, bool on);
 // is off only if it does not. False on a null door or an unresolved field. Game thread.
 bool TryReadIgnoresBlackout(void* door, bool& ignores);
 
+// Read the door's superClosed, a flag its own open gate refuses on. False on a null door or an unresolved field. Game thread.
+bool TryReadSuperClosed(void* door, bool& closed);
+
 // Whether the door is in its swing's finish window: its move timeline has stopped at the end its dir points
 // to while isMoving still holds, the swing's end function (move__FinishedFunc, which copies the timeline's
 // direction into dir and derives isOpened from it) not yet run. The timeline's final tick stops it, updates it
@@ -131,6 +139,10 @@ void* PartOf(void* door, const wchar_t* name);
 // thread.
 void ForceOpen(void* door);
 void ForceClose(void* door);
+// Stop the door's swing timeline where it stands (UTimelineComponent::Stop). A force-snap writes the swing's output,
+// not the timeline's position, so a door whose own swing is playing is stopped first, or the timeline's next tick
+// writes the leaves from where it still is. Game thread.
+void StopSwing(void* door);
 
 // Apply a door state with the right visual for this peer: near the local camera (visible and
 // within tick range) the native animated swing; far, the force-snap, invisible anyway, where

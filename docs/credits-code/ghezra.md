@@ -212,7 +212,8 @@ One contributor's code, from the [credit ledger](../credits.md#the-ledger).
   written. On top, the take-back has its own message kind and build, a joiner loses a hook taken
   while it loaded, and the drill proves each case.
 - **A prop's nametag** ([#113](https://github.com/VOTV-MP/Multivoid/pull/113)): a nametag put on a prop showed only on the peer that clicked it; now a client's tag is asked of the host, which puts it on its copy and tells every peer. Kept as written; on top, the tag has its own message kind and build, a joiner gets the tags put on while it loaded, and the drill proves each case.
-- **A fuse or an upgrade a client installs from its hand** ([#110](https://github.com/VOTV-MP/Multivoid/pull/110)): a client's fuse insert or generator upgrade from its hand was refused and rolled back above the easiest difficulties, because the host only took an install against a spend it saw in the world; now the host takes it against the hand the client holds. Kept as written; on top, the two time windows became the hand lane's own facts (the last held item and one use per hold, judged as the request arrives, the judge the ATV already used), an item pays for one install only, and the drills prove a forged and a doubled install refused.
+- **A fuse or an upgrade a client installs from its hand** ([#110](https://github.com/VOTV-MP/Multivoid/pull/110)): a client's fuse insert or generator upgrade from its hand was refused and rolled back above the easiest difficulties, because the host only took an install against a spend it saw in the world; now the host takes it against the hand the client holds.
+  Kept as written; on top, the two time windows became the hand lane's own facts (the last held item and one use per hold, judged as the request arrives, the judge the ATV already used), an item pays for one install only, and the drills prove a forged and a doubled install refused.
 - **The refiner's cap label** ([#106](https://github.com/VOTV-MP/Multivoid/pull/106)): the refiner's cap label (the cap button's tag and the screen's
   level) showed a different level on each peer; now every peer repaints its own label from the
   synced cap level and module, a joiner included. Kept as written: the repaint at the cap press
@@ -359,10 +360,20 @@ One contributor's code, from the [credit ledger](../credits.md#the-ledger).
   build. On top: the find is caught as the game makes it instead of scanned twice a second; a client's report is judged by the host
   (its reach, a budget, a live dingus) and told to everyone; a copy born later, or loaded found from a save, is marked as it appears;
   drills with reds, and a hostile arm that forges reports.
-- **Every gas can pours** ([#195](https://github.com/VOTV-MP/Multivoid/pull/195), the woodchipper and ATV half): the host took a client's
-  pour only from the plain can in the hand. Kept as written: a subclass in the hand, or a can carried by the grab, pours. On top:
-  both judges test the class by a cached pointer, and drills pour from a mini can and a carried big can, each with a red. The
-  generator half waits for #141.
+- **Every gas can pours** ([#195](https://github.com/VOTV-MP/Multivoid/pull/195)): the host took a client's
+  pour only from the plain can in the hand. Kept as written: a subclass in the hand, or a can carried by the grab, pours, into the
+  woodchipper, the ATV and the generator (the generator's carried-can leg is in his probe). On top:
+  the three judges ask one check for a can in the hand or carried, by a cached pointer, a carried can bounded by the host's own
+  copy of it, and drills pour from a mini can and a carried big can, each with a red.
+- **A portable generator's fuel and switch are the host's** ([#141](https://github.com/VOTV-MP/Multivoid/pull/141)): a client's pour into a
+  portable generator, or press of its start, ran on its own copy, so the host's generator stayed empty and off while the client's ran.
+  Kept as written: his probe, and the rule that a client's pour and press go to the host, which checks reach and the can, runs them,
+  and sends the generator's state to everyone and every generator to a joiner; renumbered from build 295 to this tree's build, and its
+  dispatch case moved to the devices family. On top: the generator takes the woodchipper's shape (the engine access in its own file,
+  the state announced at the game's own `activateOutlets` and `fuelup`, a state held for a copy not bound yet, a refusal answered
+  with the host's state), the host's sleep announces its time-step edges so a burning copy realigns, and a verdict drill replaces
+  his probe, with a red at each leg: a plain can poured, the switch pressed and refused at the gate, a carried can the host had
+  drained, a carried big can, and a joiner reading a state changed after its world was cut. Its page is [fuel-machines](../fuel-machines.md).
 
 - **A prop on its side stops streaming** ([#186](https://github.com/VOTV-MP/Multivoid/pull/186), its turn-measure commit): a still prop lying at pitch -90 reads back a new
   yaw and roll of the same sum on every read, so the per-axis check never saw it stop and its stream ran for minutes. Kept as
@@ -381,3 +392,102 @@ One contributor's code, from the [credit ledger](../credits.md#the-ledger).
   copy and all of them to a joiner, and each copy is held to the host's row as it ticks; a client's soap, dip, mix, trowel and bag
   transfer are asked of the host through the prop actions' request and judged by the game's own rules, the held bag counted by
   the host; a dropped bucket's record is checked against the class's bounds; drills with reds, and a hostile arm that forges the asks.
+
+- **A held item's subclass counts as the item** ([#202](https://github.com/VOTV-MP/Multivoid/pull/202)): the host judged a client's held item by its exact class name, so the rapid RPG
+  (an RPG with nothing of its own) had its shot refused as "no launcher", and duct tape (a toolbox with nothing of its own) was refused at the
+  ATV repair. Kept as written: the held class's parent chain is walked by the judges, the grenades and the other spends staying exact.
+  On top: drills fire the rapid RPG and repair the ATV with duct tape, each with a red. The same refusal was found in the grime judge's
+  wall fixer by request #201, and that fix is `9482fd13b`.
+- **Duct tape mends a burst pipe** ([#205](https://github.com/VOTV-MP/Multivoid/pull/205)): the host's judge of a client's pipe repair compared the held class exactly and refused duct tape
+  as "no toolbox in the hand". Kept as written: the duct tape's class is taken beside the toolbox's. On top: the flood drill mends the pipe
+  with duct tape, with a red.
+- **A raw patty, sausage or dough converts on the host** ([#209](https://github.com/VOTV-MP/Multivoid/pull/209)): these foods act through their own action 4, which makes another food and
+  destroys the one pressed, so the prop act lane never saw it and a client converted its own copy. Kept as written: each has its own
+  row, the client asks and removes its copy only on the grant, and the host runs the conversion, so the new food is the host's spawn on every
+  peer; renumbered from kConvert 8 to 9 to this tree's kFamily. On top: a conversion that did not end the host's copy is counted, the
+  convertible classes are counted once, the lane's pure decisions have their own file, a joiner is sent the converted food and never the
+  raw one, and a drill converts each raw food with reds, one of them for the joiner.
+- **The lantern prank's notepad runs on the host** ([#233](https://github.com/VOTV-MP/Multivoid/pull/233)): a client's use of the notepad ran on its copy, so the notepad went for everyone
+  and the door-bashing Ariral stood on that client alone. Kept as written: the use is asked of the host and run there as a raw patty's
+  conversion is, and the Ariral the notepad mints is caught at its spawn and mirrored like any follower. On top: the drill reads the
+  Ariral on the host and its mirror on the client, with a red that leaves the notepad out of the spawn catch.
+- **A bleeding body's blood marks reach every peer** ([#175](https://github.com/VOTV-MP/Multivoid/pull/175)): the marks a bleeding
+  player's drops leave, and the blood event's, were made on one machine alone, so nobody else saw them. Kept as written: they ride
+  the spill lane, the host sending its own and a client's own drops going to the host as a held spill's would, and his probe. On
+  top: the marks get a replay record of their own, so a joiner sees them, a client lets fall only its own player's drops, and a
+  verdict drill bleeds a body across a rejoin, with a red.
+- **A black fog the host rolls reaches every client** ([#165](https://github.com/VOTV-MP/Multivoid/pull/165)): the black fog came
+  on the host alone. Kept as written: the weather state carries a live black fog, a client starts its own copy at the host's start
+  edge and refuses its copy's ghost spawn, his probe, and the fogs found through the object index instead of an array walk. On
+  top: the bit follows the fog's own birth and end, the client's copy ends through its own fade, and the probe says a verdict on
+  the client's birds and eyes, with a red and a joiner arm.
+- **The picnic's warp arrows cross by place** ([#228](https://github.com/VOTV-MP/Multivoid/pull/228)): the picnic's two arrows
+  were spawned on the host alone, and every joiner's census ended its loaded branches. Kept as written: the arrows cross on the
+  fixture lane as a family of their own, a client binding a loaded arrow at the host's place or spawning a copy, and the host names
+  its standing branches and arrows at each join; renumbered from build 316 to this tree's build. On top: the births record seeds a
+  class the tick it first resolves, so the join-time sweep and its two array walks go, and a verdict drill counts the arrows across
+  a rejoin, with a red.
+- **The client's drone hides its sack when the host unhooks it** ([#166](https://github.com/VOTV-MP/Multivoid/pull/166), its
+  first half): a client's stopped drone never ran the host's `dropSack`, so it drew a second sack. Kept as written: the client
+  shows or hides its copy's sack mesh on the host's `hasSack`. On top: the mesh is set again until it takes, and the drone drill
+  judges the hide, with a red. The PR's other halves wait for their own lanes.
+- **A client's crop harvest is the host's, and so is its yield** ([#115](https://github.com/VOTV-MP/Multivoid/pull/115)): a client's
+  harvest of a ripe crop ran on its own copy, so its yield stayed on its screen alone, and a white mushroom was held off the wire, so
+  a client never saw one. Kept as written: a client sends its harvest of a ripe crop to the host as a plant edit, which the host
+  checks and runs as the plant's own harvest, and the white mushroom crosses as any prop, only the host's turning into a puffball;
+  his harvest drill. On top: the harvest bit moves the build, a harvest of a plant the host no longer holds is refused,
+  never read as a planting, and answered with that plant's end, a client clears a white mushroom's timer at its own BeginPlay
+  instead of a poll, and the drills decide on events, each with a red.
+- **The mushrooms measured** ([#107](https://github.com/VOTV-MP/Multivoid/pull/107)): his drill reads the mushroom spawner, a
+  client's pickup, the growing stage, the puffball and the spore's planting on both peers. Kept as written, with the hit result's
+  optional physical material. On top: it ends on the family verdict, with two reds that drop the spawner's and the spore's rows.
+- **A client's scoop of a trash pile is the host's** ([#248](https://github.com/VOTV-MP/Multivoid/pull/248)): a client's shovel or rake
+  scoop of a trash pile ran on its own copy, so the pile and what it gave stayed on that screen alone. Kept as written: the client
+  asks the host, and the scoop is run there. On top: the host's judge rides the intent queue and checks the tool, that the pile is
+  still there and that the player is in reach, the dig sound goes to the asker, and the pile drill forges asks, each with a red.
+- **A client's spawn-menu ATV is made by the host** ([#221](https://github.com/VOTV-MP/Multivoid/pull/221)): an ATV a client took
+  from the spawn menu stood on that client alone. Kept as written: the client asks the host with its place and yaw, and the host
+  makes the ATV for a sender whose world is ready, near its body, one ask in a while, and the ATV lane announces it to everyone;
+  renumbered from kind 300 to 305 and from build 316 to this tree's build. On top: the client's copy is cancelled at the menu's
+  spawn verb instead of removed a tick later, the host judges the ask like a cheat-menu spawn (a client whose host disallows
+  cheats is refused), a refused player is told why, and a drill presses the menu as a player does, with reds.
+- **Each SAT console its own terminal** ([#224](https://github.com/VOTV-MP/Multivoid/pull/224)): one claim held every SAT console,
+  and a client's line ran on a terminal kept per typist. Kept as written: a terminal per console on the host, every line typed
+  there run at that console's dish and server, each console's lines and busy flag on every peer and a joiner, a clashing long
+  calibration refused with the other console's name, and the claim per console; build 316 dropped. On top: a line runs only for
+  the player holding its console, a refused player leaves at the terminal's own enter instead of a few ticks late, the terminals
+  and the shown console have files of their own, and drills hold two consoles at once and clash two calibrations, with reds.
+- **The garage Soltomia on every screen** ([#238](https://github.com/VOTV-MP/Multivoid/pull/238)): the day-34 Soltomia ran
+  on the host alone, so a client saw its ATV move and a sponge appear from nothing. Kept as written: the host sends its show and
+  its opening, and a client's copy shows and throws with its own gameplay refused. On top: the show crosses once per Soltomia
+  and never doubles a copy, its end crosses too, a joiner is shown the Soltomia that stands when it arrives, and a drill opens
+  the garage the game's way (its keypad code, then the door) and proves the show, the joiner and the end, each with a red.
+- **The tower panel asked again forever** ([#217](https://github.com/VOTV-MP/Multivoid/pull/217), reported): a client re-asked
+  a coordinate tower's panel every two seconds. The report led to the root: the re-ask came from a two-second poll, and the
+  panel now converges on the host's row and on its own montage's end, with a failed ask said once. The back-off was not taken.
+- **A light's or the hot plate's switch** ([#249](https://github.com/VOTV-MP/Multivoid/pull/249)): a lamp, a wall light, a spotlight,
+  the beacon and the hot plate flipped their switch on the presser's machine alone. Kept as written: the host sends each
+  change with the plate's heat level, and every switch to a joiner. On top: a client's press is refused where it enters and
+  asked of the host, judged by the project's intent queue and reach, a refusal answered with the host's state; the lamps'
+  save records no longer write the switch on the host; and a drill presses seven props, refuses a far ask, keeps a forged
+  record and rejoins, each with a red.
+- **A laid garden hose on every peer** ([#91](https://github.com/VOTV-MP/Multivoid/pull/91)), brought over from Watchers of the
+  Void (ElvardFIC, MIT; see `THIRD-PARTY-NOTICES.md`): a hose laid from a faucet to a sprinkler stood on its layer's copy alone.
+  Kept as written: the hose crosses as its own save record, tied to its faucet and sprinkler by key, and a client's lay, change
+  or take-up goes to the host; renumbered from kinds 240/241 to 312/313 and from build 279 to this tree's build. On top: the
+  lane takes the game's own finish, cut and pickup events instead of a poll; the host builds a client's hose from checked
+  points and ends (reach, the faucet's connector, the step, the sprinkler at the end, a length cap), with a budget and live
+  caps, and answers every refusal with its own hose; a joiner is sent the host's hoses and the removals since its save was
+  cut; and a drill lays, runs, cuts, forges and rejoins, each with a red.
+- **A metal detector on every peer** ([#292](https://github.com/VOTV-MP/Multivoid/pull/292), its detector half): a detector's check, its beep and its pulse showed on
+  its holder's screen alone. Kept as written: the check crosses as its own message (renumbered to kind 356 and this
+  tree's build), and every player sees and hears every detector. On top: the check is read from the game's own
+  checkRadius after it runs, not a poll; the host bounds a client's found check by its reach and a rate budget and
+  passes the rest on; a remote holder's beep is one kept sound restarted as the game's is; and a drill sends a near
+  and a forged far check, each with a red. The PR's dig, hole and spawner half waits for its own lane.
+- **A monster's or a body's blood, and a poo's splat, on every peer** ([#259](https://github.com/VOTV-MP/Multivoid/pull/259), [#269](https://github.com/VOTV-MP/Multivoid/pull/269)): the world's blood marks and
+  a poo's splat landed on each peer by itself. Kept as written: the host's marks cross on the spill lane, and a client's
+  step on a poo is told to the host. On top: every mark is matched to one decal on a joiner, so the twin marks the game's
+  save collapses come back; the host keeps its marks for a rejoiner when its last client leaves; a decal class a joiner
+  lacks is loaded from the lane's own table; and a drill lays blood, poo and a step and rejoins, each with a red, and
+  measures one cleaned twin on both peers.

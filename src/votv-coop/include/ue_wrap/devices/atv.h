@@ -194,16 +194,34 @@ bool Dismount(void* atv);
 // or component, or an unreadable transform. Game thread.
 bool GetSeatTransform(void* atv, FVector& loc, FRotator& rot);
 
+// The world transform of the ATV's `playerHit`, where the ATV's own sit puts its hidden player (location and rotation).
+// False on null, an unresolved ATV_C or component, or an unreadable transform. Game thread.
+bool GetPlayerHitTransform(void* atv, FVector& loc, FRotator& rot);
+
 // The engine's sound on a copy no local player drives. The game switches it only in its own sit (the start cue, the drive
-// loop and the exhaust on), its dismount (all off, the stop cue played) and the driver's keys (sound_drive: the drive or
-// the brake sound, the loop's volume and pitch eased, from input_forward, input_back and brake).
-// GetThrottle: the driver's forward or back key is down on this copy. ReplayThrottle: input_forward set to `on` (input_back
-// clear) and the copy's sound_drive run. EngineSound: on, the start cue, the drive loop and the exhaust started; off, every
-// engine sound stopped, the keys cleared and the stop cue played. False on null, an unresolved field or a failed call.
-// Game thread.
+// loop and the exhaust on, ATV.cpp:542-558), its dismount (all off, the stop cue played, :584-644) and the driver's keys
+// (sound_drive: the drive or the brake sound and the loop's volume and pitch eased). A copy gets the SOUND side of each and
+// never the game's state: sound_drive also writes `isDrive`, which the tick reads for the fuel burn, the battery drain and
+// the wheels' damping (:3270, :3475, :4219), so a copy nobody sits in would burn and drain.
+// The six components the sound is made of, in the order the reads and the drive take them.
+enum class EngineComponent : uint8_t { StartCue, DriveLoop, DriveStart, DriveBrake, Exhaust, Stop };
+// GetThrottle: the driver's forward or back key is down on this copy (false when the fields did not resolve).
+// ReadIsDown: the game's own isDown() (fuel, battery or health at 0, underwater, zapped), a pure function; false when the
+// call did not run. EngineStart: the sit's tail, the loop and the exhaust on and the start cue too when `withCue`; the game
+// starts nothing on a down ATV, and neither does this (true). `anyOn` is true once a component switched on, so a start that
+// failed part way is still something to stop. EngineStop: the dismount's, every sound off, the drive sound
+// eased back when `wasDriving`, the stop cue unless down. EngineStopCueOff: the stop cue alone off, for a copy the game's own
+// dismount just played it on while another peer's engine runs on. DriveSound: the sound branch of sound_drive, the drive
+// sound and the volume timeline's Play on, or the brake sound and its Reverse off; nothing on a down ATV (true). Each
+// returns false on null, an unresolved field or a failed call. ReadEngineComponentActive: UActorComponent::IsActive of one
+// component; false when it could not be read, `active` then untouched. Game thread.
 bool GetThrottle(void* atv);
-bool ReplayThrottle(void* atv, bool on);
-bool EngineSound(void* atv, bool on);
+bool ReadIsDown(void* atv, bool& down);
+bool EngineStart(void* atv, bool withCue, bool& anyOn);
+bool EngineStop(void* atv, bool wasDriving);
+bool EngineStopCueOff(void* atv);
+bool DriveSound(void* atv, bool on);
+bool ReadEngineComponentActive(void* atv, EngineComponent c, bool& active);
 
 // The world location of the ATV's `sitarrow`, the point a riding kerfur's pivot goes. False on null, an unresolved ATV_C or
 // an unreadable component. Game thread.

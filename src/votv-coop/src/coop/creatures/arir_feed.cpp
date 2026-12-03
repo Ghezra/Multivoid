@@ -95,7 +95,9 @@ bool HostFeed(void* follower, uint8_t slot) {
     if (!s || !s->connected() || s->role() != N::Role::Host || !IsFollower(follower)) return false;
     if (!coop::hand_item::HeldClassIsA(slot, kFoodBase)) return false;
     const std::wstring held = coop::hand_item::HeldClass(slot);
-    if (!coop::hand_spend::SpendA(slot, kFoodBase, 1)) {
+    // One use a held food: the hand lane's hold of it pays for one feed.
+    bool unread = false;
+    if (!coop::hand_spend::SpendA(slot, kFoodBase, [](const std::wstring&, uint32_t& uses) { uses = 1; return true; }, unread)) {
         UE_LOGI("arir_feed: slot %u's %ls has no hold left to give -- the follower's punch goes on", slot, held.c_str());
         return false;
     }

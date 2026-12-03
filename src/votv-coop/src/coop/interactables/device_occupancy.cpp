@@ -23,6 +23,7 @@
 #include "ue_wrap/core/game_thread.h"
 #include "ue_wrap/core/log.h"
 #include "ue_wrap/core/reflection.h"
+#include "ue_wrap/core/script_gate.h"
 #include "ue_wrap/core/sdk_profile.h"
 #include "ue_wrap/desk/dish.h"         // a SAT console named by its dish
 #include "ue_wrap/desk/sat_console.h"  // the dish a SAT console's panel controls
@@ -39,16 +40,27 @@ namespace coop::device_occupancy {
 namespace {
 
 UE_FACT_FN(kRowUseInput, "device_occupancy", L"mainPlayer_C", L"InpActEvt_use_K2Node_InputActionEvent_41", Declared);
+// The SAT terminal's own enter, which panel_SATconsole_C calls three frames after it enters the player's interface.
+UE_FACT_FN(kRowConsoleEnter, "device_occupancy", L"ui_console_C", L"Enter", Declared);
+constexpr int kTagConsoleEnter = 0x44434E45;  // 'DCNE'
 
 namespace R  = ue_wrap::reflection;
 namespace P  = ue_wrap::profile;
 namespace DS = ue_wrap::device_screen;
 namespace GT = ue_wrap::game_thread;
+namespace sg = ue_wrap::script_gate;
 
 using coop::net::WireKeyFromString;
 using coop::net::StringFromWireKey;
 
 std::atomic<coop::net::Session*> g_session{nullptr};
+
+// The SAT console drill's red arm: every console claims the one key "sat", as before each had its own (a developer knob,
+// off). Both places a claim key is made go through it, so the table never holds a per-console key while it is on.
+std::wstring ConsoleKey(std::wstring key) {
+    static const bool oneKey = coop::config::ResolveFlag(coop::config_registry::rows::sat_console_one_key);
+    return oneKey && key.rfind(L"sat_", 0) == 0 ? std::wstring(L"sat") : key;
+}
 
 // The busy table: claim key to holding peer slot. On the host this is the authoritative
 // arbitration table; on a client it is the host-broadcast mirror the deny gate reads. All
@@ -284,29 +296,6 @@ void ForceExitLocal(void* local, const std::wstring& key, uint8_t holder) {
     PushBusyLine(key, fresh ? g_memoName : std::wstring(), holder);
 }
 
-// A SAT console's refusal waits a few ticks before it exits the player: the panel's own use enters the terminal
-// three frames after the interface (panel_SATconsole_C: delayframes 3, then the widget's enter), and an exit
-// before that left the next console entered closed again at once. Other devices exit at once, as before.
-constexpr uint64_t kSatExitTicks = 10;
-struct LaterExit {
-    std::wstring key;
-    uint8_t holder = 0xFF;
-    uint64_t due = 0;
-};
-LaterExit g_laterExit;
-
-// Exit the local player from `key`, which `holder` holds: now, or a SAT console's a few ticks later.
-void DenyExit(void* local, const std::wstring& key, uint8_t holder) {
-    if (key.rfind(L"sat_", 0) == 0) {
-        g_localKey.clear();
-        g_pendingSend = false;
-        g_laterExit = LaterExit{key, holder, coop::net_pump::TickSerial() + kSatExitTicks};
-        return;
-    }
-    ForceExitLocal(local, key, holder);
-    g_localWidget = DS::ReadActiveInterface(local);
-}
-
 // Whether a press at `aimed` would open the device's screen. The signal desk (analogDScreenTest_C, the "desk" claim) is
 // one actor for every console on it, and only its coordinates button (`button_coords`) enters the screen: its
 // actionOptionIndex compares the pressed component with each button. Its other buttons -- the import and export, the
@@ -321,6 +310,58 @@ bool PressOpensScreen(void* self, void* aimed, const std::wstring& key) {
     void* const pressed = *reinterpret_cast<void* const*>(static_cast<const uint8_t*>(self) + s_offLookComp);
     void* const coords = *reinterpret_cast<void* const*>(static_cast<const uint8_t*>(aimed) + s_offCoords);
     return pressed && pressed == coords;
+}
+
+// A SAT console's refusal waits for the panel's own enter before it exits the player: the panel's use enters the
+// interface, then (panel_SATconsole_C, DelayFrames(3) and the ubergraph resumed at @96) calls the terminal's Enter, and an
+// exit before that left the next console entered closed again at once. The terminal's Enter is watched: each run is
+// counted, and a refusal is due once one has run since the interface was entered. Other devices exit at once.
+uint32_t g_enterSerial = 0;  // the Enters of the local player's shown interface run so far
+uint32_t g_edgeSerial = 0;   // g_enterSerial when the local player's interface was last entered
+bool g_enterWatched = false;
+
+// Only an Enter of the interface the local player shows counts: another terminal's (a kept host terminal) is not its entry.
+void OnConsoleEnterPost(const sg::Call& c) {
+    void* const local = coop::players::Registry::Get().Local();
+    if (local && c.object && c.object == DS::ReadActiveInterface(local)) ++g_enterSerial;
+}
+
+void WatchConsoleEnter() {
+    if (g_enterWatched) return;
+    g_enterWatched = sg::WatchName(kRowConsoleEnter, kTagConsoleEnter, nullptr, OnConsoleEnterPost);
+    if (!g_enterWatched)
+        UE_LOGW("device_occupancy: the SAT terminal's Enter watch did not register -- a refused console's exit never comes");
+}
+
+struct LaterExit {
+    std::wstring key;
+    uint8_t holder = 0xFF;
+    void* widget = nullptr;     // the interface the refusal is of
+    uint32_t edgeSerial = 0;    // the enter count when that interface was entered
+};
+LaterExit g_laterExit;
+
+// Exit the local player from `key`, which `holder` holds: now, or a SAT console's once its panel's enter has run.
+void DenyExit(void* local, const std::wstring& key, uint8_t holder) {
+    if (key.rfind(L"sat_", 0) == 0) {
+        g_localKey.clear();
+        g_pendingSend = false;
+        // A watch that is not live would never see the enter: the player is exited now, as at any other device.
+        if (!sg::NameWatchLive(kRowConsoleEnter, kTagConsoleEnter)) {
+            static bool said = false;
+            if (!said) {
+                said = true;
+                UE_LOGW("device_occupancy: the SAT terminal's Enter watch is not live -- a refused console exits at once");
+            }
+            ForceExitLocal(local, key, holder);
+            g_localWidget = DS::ReadActiveInterface(local);
+            return;
+        }
+        if (void* const widget = DS::ReadActiveInterface(local)) g_laterExit = LaterExit{key, holder, widget, g_edgeSerial};
+        return;
+    }
+    ForceExitLocal(local, key, holder);
+    g_localWidget = DS::ReadActiveInterface(local);
 }
 
 // The use-input deny gate (pre clears the aim, post restores). Both roles: any peer aiming
@@ -368,7 +409,7 @@ void OnUseInputPre(void* self, void*, void*) {
     }
 
     if (!DS::EnsureResolved()) return;
-    const std::wstring key = DS::ClassifyDeviceActorClaimKey(aimed);
+    const std::wstring key = ConsoleKey(DS::ClassifyDeviceActorClaimKey(aimed));
     if (key.empty()) return;  // not aiming at an enterable device
     // The aim memo is written unconditionally, before the busy check: the rising-edge and
     // lost-race denies see the table free at this press, so a deny-gated write would leave
@@ -429,6 +470,7 @@ void InstallObservers() {
 void Install(coop::net::Session* session) {
     g_session.store(session, std::memory_order_release);
     InstallObservers();
+    WatchConsoleEnter();
     if (!coop::puppet_events::AddLifeListener(&OnPuppetLife))
         UE_LOGW("device_occupancy: the life listener list is full -- a client that dies mid-ping keeps the desk");
 }
@@ -465,15 +507,22 @@ void Tick() {
 
     const uint8_t mySlot = LocalSlot();
 
-    // A SAT console's refusal, due: the player is exited now, whichever interface it shows.
-    if (!g_laterExit.key.empty() && coop::net_pump::TickSerial() >= g_laterExit.due) {
+    // A SAT console's refusal: the refused screen stays up until the panel's own enter has run, then the player is exited
+    // from it, and only while it still shows that screen. A player who has left or gone elsewhere is exited from nothing,
+    // and the interface read below takes the edge.
+    if (!g_laterExit.key.empty()) {
+        void* const shown = DS::ReadActiveInterface(local);
+        const bool same = shown && shown == g_laterExit.widget &&
+                          ConsoleKey(DS::ClassifyWidgetClaimKey(shown)) == g_laterExit.key;
+        if (same && g_enterSerial == g_laterExit.edgeSerial) return;
         const LaterExit e = std::move(g_laterExit);
         g_laterExit = LaterExit{};
-        if (DS::ReadActiveInterface(local)) ForceExitLocal(local, e.key, e.holder);
-        g_localWidget = DS::ReadActiveInterface(local);
-        return;
+        if (same) {
+            ForceExitLocal(local, e.key, e.holder);
+            g_localWidget = DS::ReadActiveInterface(local);
+            return;
+        }
     }
-    if (!g_laterExit.key.empty()) return;  // the refused screen stays up until its exit
 
     // The pending claim retry: the rising edge fired before the slot was assigned or before the
     // channel accepted the send (a menu-window client). The falling edge clears this, so a retry
@@ -515,7 +564,8 @@ void Tick() {
 
     // The rising edge: classify and claim.
     if (w) {
-        const std::wstring key = DS::ClassifyWidgetClaimKey(w);
+        g_edgeSerial = g_enterSerial;
+        const std::wstring key = ConsoleKey(DS::ClassifyWidgetClaimKey(w));
         if (!key.empty()) {
             uint8_t holder = 0xFF;
             if (BusyByOther(key, mySlot, &holder)) {
@@ -669,6 +719,10 @@ uint8_t HolderOf(const wchar_t* key) {
     std::lock_guard<std::mutex> lk(g_mutex);
     auto it = g_busy.find(key);
     return it == g_busy.end() ? 0xFF : it->second;
+}
+
+std::wstring SatClaimKey(void* panel) {
+    return panel && DS::EnsureResolved() ? ConsoleKey(DS::ClassifyDeviceActorClaimKey(panel)) : std::wstring();
 }
 
 bool KnockedDown(uint8_t slot) { return PlayerDown(slot); }

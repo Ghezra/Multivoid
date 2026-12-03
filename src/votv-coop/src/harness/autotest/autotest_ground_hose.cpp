@@ -1,322 +1,398 @@
-// harness/autotest/autotest_ground_hose.cpp -- TEST-ONLY: a garden hose laid by each peer, run, cut and taken up.
+// harness/autotest/autotest_ground_hose.cpp -- TEST-ONLY: a garden hose laid by each peer, run, cut and taken up; a joiner
+// told what changed in its join window; a forged client refused.
 //
-// Each peer has a faucet under one Key (the save holds none, and a spawned one does not cross); the host drops two
-// sprinklers, which cross as props. The host lays a hose from the faucet to the first: the client's copy must be laid,
-// tied to its own faucet and sprinkler. The host runs the faucet: the client's sprinkler must spray. The client lays a
-// second hose to the second sprinkler, its tick run first as the coil's would: the host must lay it, tied. The client
-// cuts it from its sprinkler: the host's must be cut. The client takes up the first: the host's must go. A hose is
-// laid here by its record, as the game's own load lays one, not walked out. Gated by VOTVCOOP_RUN_GROUND_HOSE; the
-// folder is VOTVCOOP_CAN_DIR.
+// Each peer has its faucets under the host's keys (a spawned one does not cross; a rejoin's save holds the host's); the host
+// drops two sprinklers, which cross as props. Gated by VOTVCOOP_RUN_GROUND_HOSE on both peers; the peers' folder is
+// VOTVCOOP_CAN_DIR. Every leg is decided by an event, never a clock (ground_hose_drill.h), and the peer that finds a leg
+// missing says `rig: VERDICT ground-hose FAIL`, the host `PASS`. A hose is laid by its record, as the game's own load lays
+// one, not walked out. Arms, each its own run, the verdict line naming the arm:
+//   green      the chain: the host lays a hose from its first faucet to the first sprinkler, which the client must have
+//              laid and tied (h1); the host runs both faucets and the sprinkler sprays on the client (on); the client lays a
+//              hose from the second faucet to the second sprinkler, which the host must lay, tied, running it (h2); the
+//              client cuts it from its sprinkler, which the host's must be (cut); the client takes up the host's first
+//              hose, which the host must do and tell the others (took), and which stays gone on the client (final).
+//   red_state  ground_hose_red=no_state on the HOST: h1 FAILs on the client.
+//   red_intent ground_hose_red=no_intent on the CLIENT: h2 FAILs on the host.
 
 #include "harness/autotest.h"
+#include "disc_drills.h"   // co-located private header (src tree, not include/)
+#include "ground_hose_drill.h"
+#include "harness/autotest/meet.h"
+#include "harness/autotest/peer_signal.h"
 
 #include "coop/config/config.h"
+#include "coop/interactables/interactable_sync.h"
 #include "coop/player/players_registry.h"
-#include "coop/props/prop_key_index.h"
+#include "coop/save/save_transfer.h"
 #include "coop/session/net_pump.h"
+#include "coop/world/ground_hose_sync.h"
+#include "harness/session_runtime.h"
 #include "ue_wrap/actors/ground_hose.h"
-#include "ue_wrap/actors/prop.h"
-#include "ue_wrap/core/asset_load.h"
-#include "ue_wrap/core/fname_utils.h"
-#include "ue_wrap/core/game_thread.h"
+#include "ue_wrap/core/cached_obj_ref.h"
 #include "ue_wrap/core/log.h"
-#include "ue_wrap/core/object_index.h"
-#include "ue_wrap/core/reflection.h"
-#include "ue_wrap/core/reflection_props.h"
-#include "ue_wrap/core/types.h"
 #include "ue_wrap/devices/appliance.h"
 #include "ue_wrap/engine/engine.h"
 
 #include <windows.h>
 
-#include <atomic>
 #include <cstdint>
-#include <cstring>
-#include <fstream>
-#include <functional>
 #include <string>
+
+// The other arms.
+//   forge      VOTVCOOP_GROUND_HOSE_FORGE=1 on both peers: the host lays a hose on a far faucet (hose); the client sends four
+//              forged routes (a first point away from its faucet, a step too long, a sprinkler end that is no sprinkler, a
+//              route one point past the cap), which the host must refuse each by its reason, lay none and answer each
+//              (forge); the client re-lays its copy of the host's hose, which the host must refuse and answer, leaving its
+//              hose as it was (relay); the client's copy must be the host's hose again (answer).
+//   red_judge  forge with ground_hose_red=no_judge on the HOST: the forged routes are laid, and the host says FAIL (forge).
+//   join       VOTVCOOP_GROUND_HOSE_REJOIN=1 on both peers, mp.py smoke --rejoin: the chain ends with h1, the client's first
+//              life leaves, and the host, once it has cut the returning client's save and before that client is ready, takes
+//              up its first hose and lays a new one from the second faucet to the second sprinkler. The rejoined life
+//              (VOTVCOOP_GROUND_HOSE_REJOINED=1, --rejoin-env) loads that save, with the faucets and the first hose in it,
+//              and the host's set at its ready edge must lay the new hose, tied, and take up the first (join).
+//   red_join   join with ground_hose_red=no_join on the HOST: the set is withheld, a broadcast in the window having no ready
+//              client to go to, so the new hose is missing and the first still stands on the joiner, and it says FAIL (join).
 
 namespace harness::autotest {
 namespace {
 
 namespace A = ue_wrap::appliance;
+namespace D = harness::autotest::ground_hose_drill;
 namespace E = ue_wrap::engine;
 namespace H = ue_wrap::ground_hose;
-namespace R = ue_wrap::reflection;
-using SaveRecord = ue_wrap::save_record::SaveRecord;
+namespace PS = harness::autotest::peer_signal;
+using D::Counters;
+using D::Fix;
+using D::Mode;
+using disc_drill::OnGameThread;
 
-constexpr const wchar_t* kFaucetPath = L"/Game/objects/faucet.faucet_C";
-constexpr const wchar_t* kSprinklerPath = L"/Game/objects/prop_sprinkler.prop_sprinkler_C";
-constexpr const wchar_t* kCoilPath = L"/Game/objects/prop_hose.prop_hose_C";
-constexpr const wchar_t* kHostHose = L"mvdrill_hose_host";
-constexpr const wchar_t* kClientHose = L"mvdrill_hose_client";
-
-std::string g_dir;
-int g_fails = 0;
-
-template <class Fn>
-void OnGameThread(Fn&& fn) {
-    ue_wrap::game_thread::RunAndWait([&fn](std::atomic<int>& d) { fn(); d.store(1); });
+// A hose from a faucet to a sprinkler that must be there: D::LayHose lays a free end for a null sprinkler, which a chain
+// leg's missing sprinkler is not.
+void* LayChainHose(const std::wstring& key, void* faucet, void* sprinkler) {
+    return sprinkler ? D::LayHose(key, faucet, sprinkler) : nullptr;
 }
 
-void Mark(const char* name, const std::string& body = "x") {
-    std::string tmp = g_dir + "\\" + name + ".tmp";
-    { std::ofstream(tmp, std::ios::binary | std::ios::trunc) << body; }
-    ::MoveFileExA(tmp.c_str(), (g_dir + "\\" + name).c_str(), MOVEFILE_REPLACE_EXISTING);
+// The host's faucets and sprinklers: two of each, so a hose of each peer has a faucet and a sprinkler of its own.
+bool ChainFixture(Fix& fx) {
+    fx.fkAt = D::Near(100.f, 0.f);
+    fx.fk2At = D::Near(100.f, 200.f);
+    fx.fk = D::SpawnFaucet(L"", fx.fkAt);
+    fx.fk2 = D::SpawnFaucet(L"", fx.fk2At);
+    fx.s1 = D::SpawnProp(D::kSprinklerPath, D::Near(250.f, -80.f));
+    fx.s2 = D::SpawnProp(D::kSprinklerPath, D::Near(250.f, 80.f));
+    return !fx.fk.empty() && fx.fk != L"None" && !fx.fk2.empty() && fx.fk2 != L"None" && fx.fk != fx.fk2 && !fx.s1.empty() &&
+           !fx.s2.empty();
 }
 
-bool Await(const char* name, std::string* body = nullptr, int seconds = 240) {
-    for (int i = 0; i < seconds * 10; ++i) {
-        std::ifstream f(g_dir + "\\" + name, std::ios::binary);
-        if (f) {
-            if (body) body->assign(std::istreambuf_iterator<char>(f), {});
-            return true;
-        }
-        ::Sleep(100);
+// The steps both peers walk, in the one order. `host` is whether this peer is the host.
+bool Chain(const Fix& fx, bool host, Mode mode) {
+    ue_wrap::CachedObjRef clientHose;   // the hose this player laid
+    Counters afterCut;                  // the host's counters once the client's cut was handled
+    const auto hostSeen = [&] { return D::Tied(D::kHostHose, fx.fk, fx.s1); };
+    const auto hostText = [&] { return D::Reading(D::kHostHose, fx.fk, fx.s1); };
+    const auto clientSeen = [&] { return D::Tied(D::kClientHose, fx.fk2, fx.s2); };
+    const auto clientText = [&] { return D::Reading(D::kClientHose, fx.fk2, fx.s2); };
+
+    // h1: the host's hose, laid by its record: the client's copy is laid, tied to its own faucet and sprinkler.
+    if (host) {
+        if (!D::Act("h1", true, true, [&] {
+                void* h = LayChainHose(D::kHostHose, D::Faucet(fx.fk), D::Prop(fx.s1));
+                if (!h) return D::Invalid("the host's hose could not be laid");
+                return D::TiedHose(h, fx.fk, fx.s1) || D::Fail("h1", "the host's hose is not tied right after the host laid it");
+            }))
+            return false;
+    } else if (!D::Judge("h1", "the host's hose is laid on the client, tied", D::StatesHandled, hostSeen, hostText)) {
+        return false;
     }
-    UE_LOGW("ground-hose: VERDICT ABORT -- no '%hs' from the other peer", name);
-    return false;
-}
+    if (mode == Mode::Join) return true;
 
-void Check(bool ok, const char* what) {
-    UE_LOGI("ground-hose: %hs %hs", ok ? "PASS" : "FAIL", what);
-    if (!ok) ++g_fails;
-}
-
-std::string Narrow(const std::wstring& w) { return std::string(w.begin(), w.end()); }
-std::wstring Widen(const std::string& s) { return std::wstring(s.begin(), s.end()); }
-
-// `pred` on the game thread, every 100 ms until it holds or `seconds` pass.
-bool WaitFor(const std::function<bool()>& pred, int seconds = 10) {
-    for (int i = 0; i < seconds * 10; ++i) {
-        bool ok = false;
-        OnGameThread([&] { ok = pred(); });
-        if (ok) return true;
-        ::Sleep(100);
+    // on: the host runs both faucets, and the sprinkler of the first sprays on both peers. The client's faucets turn on by
+    // the appliance lane; the sprinkler follows its hose's faucet by the game's own refresh, in the same call.
+    if (host) {
+        if (!D::Act("on", true, false, [&] {
+                void* player = coop::players::Registry::Get().Local();
+                A::CallAction(D::Faucet(fx.fk), player, A::kTapToggleAction);
+                A::CallAction(D::Faucet(fx.fk2), player, A::kTapToggleAction);
+                return D::Sprays(D::Prop(fx.s1)) || D::Fail("on", "the host's faucet does not run its sprinkler on the host");
+            }))
+            return false;
+    } else if (!D::Judge("on", "the host's faucet runs the sprinkler on the client",
+                         [&](const Counters&, uint32_t) { return D::FaucetOn(D::Faucet(fx.fk)) && D::FaucetOn(D::Faucet(fx.fk2)); },
+                         [&] { return D::Sprays(D::Prop(fx.s1)); }, hostText)) {
+        return false;
     }
-    return false;
-}
 
-void* HoseByKey(const std::wstring& key) {
-    std::vector<void*> hoses;
-    H::ListHoses(hoses);
-    for (void* h : hoses)
-        if (H::KeyOf(h) == key) return h;
-    return nullptr;
-}
-
-bool ReadFlag(void* obj, const wchar_t* name, bool& out) {
-    int32_t off = -1;
-    uint8_t mask = 0;
-    if (!obj || !R::FindBoolProperty(R::ClassOf(obj), name, off, mask) || off < 0 || !mask) return false;
-    out = (static_cast<const uint8_t*>(obj)[off] & mask) != 0;
-    return true;
-}
-
-bool Sprays(void* sprinkler) {
-    bool on = false;
-    return ReadFlag(sprinkler, L"active", on) && on;
-}
-
-ue_wrap::FVector Near(float dx, float dy) {
-    void* pawn = coop::players::Registry::Get().Local();
-    ue_wrap::FVector me{};
-    if (pawn) E::TryGetActorLocation(pawn, me);
-    return {me.X + dx, me.Y + dy, me.Z};
-}
-
-// A faucet before this player, under `key` when one is given. Returns its Key.
-std::wstring SpawnFaucet(const std::wstring& key) {
-    void* cls = ue_wrap::asset_load::LoadObjectByPath(kFaucetPath);
-    void* made = cls ? E::SpawnActor(cls, Near(100.f, 0.f)) : nullptr;
-    if (!made) return {};
-    if (!key.empty()) {
-        const int32_t off = R::FindPropertyOffset(R::ClassOf(made), L"Key");
-        const R::FName name = ue_wrap::fname_utils::StringToFName(key.c_str());
-        if (off >= 0) std::memcpy(static_cast<uint8_t*>(made) + off, &name, sizeof(name));
+    // h2: the client lays a hose from the second faucet to the second sprinkler: the host lays it, tied, running it.
+    if (!host) {
+        if (!D::Act("h2", false, true, [&] {
+                void* h = LayChainHose(D::kClientHose, D::Faucet(fx.fk2), D::Prop(fx.s2));
+                if (!h) return D::Invalid("this player's hose could not be laid");
+                clientHose.Set(h);
+                return D::TiedHose(h, fx.fk2, fx.s2) || D::Fail("h2", "this player's hose is not tied right after it laid it");
+            }))
+            return false;
+    } else if (!D::Judge("h2", "the client's hose is laid on the host, tied, and runs its sprinkler", D::IntentsHandled,
+                         [&] { return clientSeen() && D::Sprays(D::Prop(fx.s2)); }, clientText)) {
+        return false;
     }
-    A::EnsureResolved();
-    return A::GetKeyString(made);
-}
 
-std::wstring SpawnSprinkler(float dy) {
-    void* cls = ue_wrap::asset_load::LoadObjectByPath(kSprinklerPath);
-    void* made = cls ? E::SpawnActor(cls, Near(250.f, dy)) : nullptr;
-    return made ? ue_wrap::prop::GetInteractableKeyString(made) : std::wstring();
-}
-
-bool HoseLoaded() {
-    if (H::HoseClass()) return true;
-    ue_wrap::asset_load::LoadObjectByPath(kCoilPath);
-    return H::HoseClass() != nullptr;
-}
-
-// A hose from the faucet to the sprinkler under `key`, laid by its record. `laying` first runs its tick, as a coil's hose
-// laying behind its player does.
-void* LayHose(const std::wstring& key, void* faucet, void* sprinkler, bool laying) {
-    ue_wrap::FVector f{}, s{};
-    if (!HoseLoaded() || !faucet || !sprinkler || !E::TryGetActorLocation(faucet, f) || !E::TryGetActorLocation(sprinkler, s))
-        return nullptr;
-    void* hose = H::Spawn(f);
-    if (!hose) return nullptr;
-    if (laying) {
-        E::SetActorTickEnabled(hose, true);
-        return hose;
+    // cut: the client cuts its hose from the sprinkler.
+    if (!host) {
+        if (!D::Act("cut", false, true, [&] {
+                void* h = clientHose.Get();
+                if (!h) return D::Invalid("this player's hose is gone");
+                H::CallDetachSprinkler(h);
+                return !H::SprinklerOf(h) || D::Fail("cut", "this player's hose is still tied to its sprinkler after its own cut");
+            }))
+            return false;
+    } else if (!D::Judge("cut", "the client's cut is made on the host", D::IntentsHandled,
+                         [&] {
+                             void* h = D::HoseByKey(D::kClientHose);
+                             return h && !H::SprinklerOf(h) && !D::Sprays(D::Prop(fx.s2));
+                         },
+                         clientText, &afterCut)) {
+        return false;
     }
-    SaveRecord rec;
-    if (!H::Capture(hose, rec)) return nullptr;
-    rec.key = key;
-    rec.vectors = {{{f.X, f.Y, f.Z - 70.f}, {(f.X + s.X) / 2, (f.Y + s.Y) / 2, s.Z}, {s.X, s.Y, s.Z}}};
-    rec.names = {{A::GetKeyString(faucet), ue_wrap::prop::GetInteractableKeyString(sprinkler)}};
-    return H::Apply(hose, rec, faucet, sprinkler, ue_wrap::save_record::ClassLoad::Immediate) ? hose : nullptr;
-}
 
-void* Faucet(const std::wstring& key) { return H::FindFaucet(key); }
-void* Prop(const std::wstring& key) { return coop::prop_key_index::Find(key); }
-
-void RunHost() {
-    if (!Await("client_ready", nullptr, 480)) return;
-    std::wstring fk, s1, s2;
-    OnGameThread([&] {
-        fk = SpawnFaucet(L"");
-        s1 = SpawnSprinkler(-80.f);
-        s2 = SpawnSprinkler(80.f);
-    });
-    Check(!fk.empty() && fk != L"None" && !s1.empty() && !s2.empty(), "a faucet and two sprinklers stand");
-    if (fk.empty() || s1.empty() || s2.empty()) return;
-    Mark("ends", Narrow(fk) + "\n" + Narrow(s1) + "\n" + Narrow(s2));
-    if (!Await("ends_seen", nullptr, 60)) return;
-
-    bool laid = false;
-    OnGameThread([&] { laid = LayHose(kHostHose, Faucet(fk), Prop(s1), false) != nullptr; });
-    Check(laid && WaitFor([&] {
-              void* h = HoseByKey(kHostHose);
-              return h && H::FaucetOf(h) == Faucet(fk) && H::SprinklerOf(h) == Prop(s1);
-          }),
-          "the host's hose is laid, tied");
-    Mark("h1");
-    if (!Await("h1_seen", nullptr, 30)) return;
-
-    OnGameThread([&] { A::CallAction(Faucet(fk), coop::players::Registry::Get().Local(), A::kTapToggleAction); });
-    Check(WaitFor([&] { return Sprays(Prop(s1)); }), "the host's faucet runs its sprinkler");
-    Mark("on");
-    if (!Await("on_seen", nullptr, 30)) return;
-
-    if (!Await("h2", nullptr, 60)) return;
-    Check(WaitFor([&] {
-              void* h = HoseByKey(kClientHose);
-              return h && H::FaucetOf(h) == Faucet(fk) && H::SprinklerOf(h) == Prop(s2);
-          }),
-          "the client's hose is laid here, tied");
-    Check(WaitFor([&] { return Sprays(Prop(s2)); }), "the client's hose runs its sprinkler here");
-    Mark("h2_seen");
-
-    if (!Await("cut", nullptr, 30)) return;
-    Check(WaitFor([&] {
-              void* h = HoseByKey(kClientHose);
-              return h && !H::SprinklerOf(h) && !Sprays(Prop(s2));
-          }),
-          "the client's cut is made here");
-    Mark("cut_seen");
-
-    if (!Await("took", nullptr, 30)) return;
-    Check(WaitFor([&] { return HoseByKey(kHostHose) == nullptr; }), "the client took up the host's hose here");
-    Mark("took_seen");
-    Await("client_done", nullptr, 30);
-    OnGameThread([&] {
-        if (void* h = HoseByKey(kClientHose)) E::DestroyActor(h);
-        for (const std::wstring& k : {s1, s2})
-            if (void* p = Prop(k)) E::DestroyActor(p);
-        if (void* f = Faucet(fk)) E::DestroyActor(f);
-    });
-    UE_LOGI("ground-hose: DONE on host fails=%d", g_fails);
-}
-
-void RunClient() {
-    bool ready = false;
-    for (int i = 0; i < 480 && !ready; ++i) {
-        OnGameThread([&] { ready = coop::players::Registry::Get().Local() && coop::net_pump::HasAnnouncedWorldReady(); });
-        if (!ready) ::Sleep(500);
+    // took: the client takes up the host's hose. The host must take it up, and tell the others.
+    if (!host) {
+        if (!D::Act("took", false, true, [&] {
+                void* h = D::HoseByKey(D::kHostHose);
+                if (!h) return D::Invalid("the host's hose is not here to take up");
+                E::DestroyActor(h);
+                return true;
+            }))
+            return false;
+    } else if (!D::Judge("took", "the client's take-up of the host's hose is done by the host and told", D::IntentsHandled,
+                         [&] {
+                             const Counters c = coop::ground_hose_sync::ReadCounters();
+                             return c.takesDone > afterCut.takesDone && !D::HoseByKey(D::kHostHose) &&
+                                    c.statesAttempted > afterCut.statesAttempted;
+                         },
+                         [&] {
+                             const Counters c = coop::ground_hose_sync::ReadCounters();
+                             return "takes " + std::to_string(afterCut.takesDone) + "->" + std::to_string(c.takesDone) +
+                                    ", states told " + std::to_string(afterCut.statesAttempted) + "->" +
+                                    std::to_string(c.statesAttempted) + "; " + hostText();
+                         })) {
+        return false;
     }
-    ::Sleep(8000);
-    OnGameThread([] { HoseLoaded(); });
-    Mark("client_ready");
-    std::string ends;
-    if (!Await("ends", &ends, 120)) return;
-    const size_t a = ends.find('\n'), b = ends.find('\n', a + 1);
-    const std::wstring fk = Widen(ends.substr(0, a)), s1 = Widen(ends.substr(a + 1, b - a - 1)), s2 = Widen(ends.substr(b + 1));
-    std::wstring mine;
-    OnGameThread([&] { mine = SpawnFaucet(fk); });
-    Check(mine == fk, "this faucet takes the host's key");
-    Check(WaitFor([&] { return Prop(s1) && Prop(s2); }), "the host's sprinklers crossed");
-    ::Sleep(4000);   // the interactable lane lists a new faucet on its scan
-    Mark("ends_seen");
 
-    if (!Await("h1", nullptr, 30)) return;
-    Check(WaitFor([&] {
-              void* h = HoseByKey(kHostHose);
-              return h && H::FaucetOf(h) == Faucet(fk) && H::SprinklerOf(h) == Prop(s1) && !H::IsLaying(h);
-          }),
-          "the host's hose is laid here, tied");
-    Mark("h1_seen");
+    // final: what the host sent since, handled, the hose is still taken up on the client.
+    if (host) return D::Act("final", true, false, nullptr);
+    return D::Judge("final", "the host's hose stays taken up on the client", D::StatesHandled,
+                    [&] { return D::HoseByKey(D::kHostHose) == nullptr; }, hostText);
+}
 
-    if (!Await("on", nullptr, 30)) return;
-    Check(WaitFor([&] { return Sprays(Prop(s1)); }), "the host's faucet runs the sprinkler here");
-    Mark("on_seen");
-
-    void* hose = nullptr;
-    OnGameThread([&] { hose = LayHose(kClientHose, Faucet(fk), Prop(s2), true); });
-    ::Sleep(1200);   // the lane sees it laying
-    bool laid = false;
+// The join arm, host side. The rejoined life loads the host's live save, which already holds the host's hose, its faucets and
+// its sprinklers, so the lane's own state of them is no news to it. What the join set is for is what changes inside the join
+// window, after the host cut the joiner's save and before the joiner's world is ready: a broadcast then has no world-ready
+// client and sends none, so the set at the ready edge is the one way the joiner hears of it. Inside the window the host takes
+// up the hose the save carries (a gone, which the set names from the keys it kept at the cut) and lays a new hose, kJoinHose,
+// from its second faucet to its second sprinkler (a state). The red arm no_join withholds the set: neither reaches the joiner
+// (the broadcast was skipped), the hose taken up stays on its copy and the new one is missing, and it says FAIL. False after
+// the verdict was said (or a word never came). The red would not fail if a broadcast reached a joiner that is not world-ready
+// or were retried to it after its ready edge: SendState sends none to it and the dirty entry settles, so only the set can.
+bool HostRejoin(const Fix& fx) {
+    auto& session = harness::session_runtime::Session();
+    const uint32_t life1Gen = session.peerGenerationForSlot(1);
+    uint32_t capturesBefore = 0;
+    OnGameThread([&] { capturesBefore = coop::save_transfer::WorldCapturesFor(1); });
+    PS::Mark("host_ack", "1");
+    if (!D::Until("the client's life 1 gone from slot 1", 300, [&session, life1Gen] {
+            return !session.IsSlotConnected(1) || session.peerGenerationForSlot(1) != life1Gen;
+        }))
+        return false;
+    // The only client gone, the lane closes its session (OnDisconnect on the last-peer-left edge) and zeroes its counts; a
+    // snapshot taken before that reset would be subtracted from the next session's counts. Wait for the reset, then every
+    // count below is this rejoined session's own.
+    if (!D::UntilGame("this host's lane to close the left session", D::kBoundSec,
+                      [] { return coop::ground_hose_sync::ReadCounters().statesSent == 0; }))
+        return false;
+    // The cut of the returning client's world: the count of captures of slot 1 rising names this life's own, which the flag
+    // alone cannot while life 1's still stands.
+    if (!D::UntilGame("this host to cut the returning client's world", 400, [&] {
+            return coop::save_transfer::WorldTakenFor(1) && coop::save_transfer::WorldCapturesFor(1) > capturesBefore;
+        }))
+        return false;
+    // Inside the window, in one game-thread task: the world-ready edge is set on this thread, so what is read here holds
+    // while the two changes are made.
+    bool open = false, lost = false, laid = false;
     OnGameThread([&] {
-        void* f = Faucet(fk);
-        void* s = Prop(s2);
-        ue_wrap::FVector fa{}, sa{};
-        SaveRecord rec;
-        if (!hose || !R::IsLive(hose) || !f || !s || !E::TryGetActorLocation(f, fa) || !E::TryGetActorLocation(s, sa) ||
-            !H::Capture(hose, rec))
-            return;
-        rec.key = kClientHose;
-        rec.vectors = {{{fa.X, fa.Y, fa.Z - 70.f}, {(fa.X + sa.X) / 2, (fa.Y + sa.Y) / 2, sa.Z}, {sa.X, sa.Y, sa.Z}}};
-        rec.names = {{fk, s2}};
-        laid = H::Apply(hose, rec, f, s, ue_wrap::save_record::ClassLoad::Immediate);
+        open = !session.IsSlotWorldReady(1);
+        if (!open) return;
+        void* carried = D::HoseByKey(D::kHostHose);
+        lost = carried != nullptr;
+        if (!carried) return;
+        E::DestroyActor(carried);
+        laid = LayChainHose(D::kJoinHose, D::Faucet(fx.fk2), D::Prop(fx.s2)) != nullptr;
     });
-    Check(laid, "this player's hose is laid and finished");
-    Mark("h2");
-    if (!Await("h2_seen", nullptr, 30)) return;
+    if (!open) return D::Invalid("the join window closed before the host could act inside it");
+    if (!lost) return D::Invalid("the host's hose was not standing when the joiner's world was cut");
+    if (!laid) return D::Invalid("the host's hose of the join window could not be laid");
+    std::string word;
+    if (!D::AwaitMark("rejoin_ready", word, 400)) return false;
+    // The keys again: a mark written before the rejoined life began would not count for it.
+    PS::Mark("e_ends", D::EndsLine(fx));
+    // The lane owes the joiner its set at the joiner's ready edge, and the words it owes are sent or dropped one by one: the
+    // count of words it sent in this session is what the joiner must have handled.
+    if (!D::UntilGame("this host's lane to owe the rejoined life its set", 120,
+                      [] { return coop::ground_hose_sync::ReadCounters().joinsAttempted > 0; }))
+        return false;
+    if (!D::UntilGame("this host's lane to send or drop what it owes", D::kBoundSec,
+                      [] { return coop::ground_hose_sync::ReadCounters().owedPending == 0; }))
+        return false;
+    const Counters now = D::Snap();
+    // The set is the new hose's state and the gone of the one taken up: fewer words owed means the cut held no hose of the
+    // host's, and the window changed nothing for the joiner to be told.
+    if (now.joinsAttempted < 2) return D::Invalid("this host's lane kept no hose of the cut, so owed no gone");
+    PS::Mark("sent_join", std::to_string(now.joinsSent));
+    return D::AwaitMark("ok_join", word, D::kBoundSec);
+}
 
-    OnGameThread([&] {
-        if (void* h = HoseByKey(kClientHose)) H::CallDetachSprinkler(h);
+// The client's first life, after h1: it leaves as a player's quit does (network first) once the host watches its slot, so
+// the host sees slot 1 empty at once.
+void LeaveForRejoin() {
+    std::string word;
+    if (!D::AwaitMark("host_ack", word, D::kBoundSec)) return;
+    OnGameThread([] {
+        auto& s = harness::session_runtime::Session();
+        if (s.running()) coop::net_pump::FleeAfterNativeMenuTravel(s, "ground-hose: life 1 leaves for the rejoin");
     });
-    Check(WaitFor([&] {
-              void* h = HoseByKey(kClientHose);
-              return h && !H::SprinklerOf(h);
-          }, 3),
-          "this player cut its hose from the sprinkler");
-    Mark("cut");
-    if (!Await("cut_seen", nullptr, 30)) return;
+    PS::WaitFor("this life's session stopped", 15, [] { return !harness::session_runtime::Session().running(); }, false);
+    UE_LOGI("ground-hose: LIFE 1 DONE");
+}
 
+// The rejoined life loads the host's live save, which holds the host's faucets, its sprinklers and the hose it laid first, so
+// this life spawns none of them: a faucet made here would be a second one under the host's key. It reads them as the lane
+// resolves them. The host's set is sent at this life's ready edge, and what the join window changed since the save was cut
+// reaches this copy only by it: the hose the host laid inside the window must be here, tied to the second faucet and
+// sprinkler, and the hose the host took up there must be gone. The settle is the host's count of the words it sent, which
+// this lane has received (a gone counts as a word) with none waiting for an end.
+void RunRejoined() {
+    if (!D::UntilGame("this life's player and announced world", D::kWorldSec, [] {
+            return coop::players::Registry::Get().Local() && coop::net_pump::HasAnnouncedWorldReady();
+        }))
+        return;
+    PS::Mark("rejoin_ready", "1");
+    std::string line;
+    Fix fx;
+    if (!D::AwaitMark("e_ends", line, D::kBoundSec)) return;
+    if (!D::ParseEnds(line, fx)) {
+        D::Invalid("the host's keys line is malformed");
+        return;
+    }
+    if (!D::SetArm(Mode::Join, fx.hostRed, D::OwnRed())) return;
+    // The save's own: the second faucet and sprinkler a hose of the window is tied to (the hose taken up is read by the
+    // host's own count of what its cut held, since the host's gone may have been applied by now).
+    if (!D::UntilGame("the save's two faucets and second sprinkler here", D::kBoundSec, [&] {
+            return D::Faucet(fx.fk) && D::Faucet(fx.fk2) && D::Prop(fx.s2);
+        }))
+        return;
+    if (D::Judge("join", "the rejoined client is laid the hose of the join window, tied, and the hose taken up there is gone",
+                 D::StatesHandled,
+                 [&] { return D::Tied(D::kJoinHose, fx.fk2, fx.s2) && !D::HoseByKey(D::kHostHose); },
+                 [&] {
+                     return D::Reading(D::kJoinHose, fx.fk2, fx.s2) + "; the host's hose taken up in the window is " +
+                            (D::HoseByKey(D::kHostHose) ? "still here" : "gone");
+                 }))
+        UE_LOGI("ground-hose: REJOIN DONE");
+}
+
+void RunHost(Mode mode) {
+    if (!disc_drill::HostWorldUp()) return;
+    std::string clientRed;
+    if (!D::AwaitMark("client_ready", clientRed, D::kWorldSec)) return;
+    if (!D::SetArm(mode, D::OwnRed(), clientRed)) return;
+    Fix fx;
+    fx.hostRed = D::OwnRed();
+    bool made = false;
+    if (mode == Mode::Forge) made = D::ForgeFixture(fx);
+    else OnGameThread([&] { made = ChainFixture(fx); });
+    if (!made) {
+        if (mode != Mode::Forge) D::Invalid("the fixture could not be made");
+        return;
+    }
+    // The host judges a client's route by the client's body here: its puppet must stand before the client may act.
+    if (!D::UntilGame("the client's puppet on the host", D::kBoundSec, [] {
+            coop::RemotePlayer* p = coop::players::Registry::Get().Puppet(1);
+            return p && p->valid();
+        }))
+        return;
+    // Before the keys are marked: the client acts only on them.
+    const Counters before = D::Snap();
+    PS::Mark("ends", D::EndsLine(fx));
+    std::string word;
+    if (!D::AwaitMark("ends_seen", word, D::kBoundSec)) return;
+    if (mode == Mode::Forge) {
+        if (D::ForgeHost(fx, before))
+            D::Pass("a forged client's four routes were each refused by its reason and answered, none was laid, and its refused "
+                    "re-lay of the host's hose was undone by the host's answer");
+        return;
+    }
+    if (!Chain(fx, true, mode)) return;
+    if (mode == Mode::Join && !HostRejoin(fx)) return;
+    D::Pass(mode == Mode::Join ? "the rejoined client lost the hose taken up in its join window and was laid the one laid there, tied"
+                               : "a hose of each peer crossed, ran its sprinkler, was cut and was taken up");
+}
+
+void RunClient(Mode mode) {
+    if (!disc_drill::HostPuppetUp()) return;
+    if (!meet::WalkToHost(D::kTag)) {
+        D::Invalid("this client could not walk to the host");
+        return;
+    }
+    PS::Mark("client_ready", D::OwnRed());
+    std::string line;
+    Fix fx;
+    if (!D::AwaitMark("ends", line, D::kBoundSec)) return;
+    if (!D::ParseEnds(line, fx)) {
+        D::Invalid("the host's keys line is malformed");
+        return;
+    }
+    if (!D::SetArm(mode, fx.hostRed, D::OwnRed())) return;
+    if (mode == Mode::Forge) {
+        if (!D::ForgeCopyFaucet(fx)) return;
+        PS::Mark("ends_seen", "1");
+        D::ForgeClient(fx);
+        return;
+    }
+    // This peer's faucets, at the host's places under its keys. The class of the host's hose is not loaded here: the lane
+    // loads it when the host's hose is laid.
+    const bool green = mode == Mode::Green;
+    std::wstring a, b;
     OnGameThread([&] {
-        if (void* h = HoseByKey(kHostHose)) E::DestroyActor(h);
+        a = D::SpawnFaucet(fx.fk, fx.fkAt);
+        if (green) b = D::SpawnFaucet(fx.fk2, fx.fk2At);
     });
-    Mark("took");
-    if (!Await("took_seen", nullptr, 30)) return;
-    ::Sleep(1500);
-    Check(WaitFor([&] { return HoseByKey(kHostHose) == nullptr; }, 2), "the host's hose stays taken up here");
-    Mark("client_done");
-    UE_LOGI("ground-hose: DONE on client fails=%d", g_fails);
+    if (a != fx.fk || (green && b != fx.fk2)) {
+        D::Invalid("this peer's faucet did not take the host's key");
+        return;
+    }
+    // The sprinklers cross as props; each faucet must be in the appliance lane's index before the host runs its own, or the
+    // state has no copy to land on.
+    if (!D::UntilGame("the host's sprinklers crossed and the faucets in the appliance lane's index", D::kBoundSec, [&] {
+            void* f = D::Faucet(fx.fk);
+            void* g = green ? D::Faucet(fx.fk2) : nullptr;
+            // The index names a faucet by its lane key (mv_...), never the game key: indexed is a non-empty key.
+            return D::Prop(fx.s1) && (!green || D::Prop(fx.s2)) && f && !coop::interactable_sync::ApplianceKey(f).empty() &&
+                   (!green || (g && !coop::interactable_sync::ApplianceKey(g).empty()));
+        }))
+        return;
+    PS::Mark("ends_seen", "1");
+    if (!Chain(fx, false, mode)) return;
+    if (mode == Mode::Join) LeaveForRejoin();
 }
 
 }  // namespace
 
 DWORD WINAPI GroundHoseThread(LPVOID /*arg*/) {
-    g_dir = coop::config::ReadEnv("VOTVCOOP_CAN_DIR");
-    if (g_dir.empty()) {
-        UE_LOGW("ground-hose: VERDICT ABORT -- VOTVCOOP_CAN_DIR is not set");
-        return 0;
-    }
-    if (IsClientRole()) RunClient();
-    else RunHost();
+    if (!PS::Begin(D::kTag)) return 0;
+    const Mode mode = D::ModeOfRun();
+    const bool client = IsClientRole();
+    if (client && coop::config::ReadEnv("VOTVCOOP_GROUND_HOSE_REJOINED") == "1") RunRejoined();
+    else if (client) RunClient(mode);
+    else RunHost(mode);
     return 0;
 }
 

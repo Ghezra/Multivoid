@@ -386,6 +386,10 @@ msgstr ""
 msgid "(no preview)"
 msgstr ""
 
+#: src/ui/voice_panel.cpp
+msgid "(off while voices play through the game)"
+msgstr ""
+
 #: src/ui/scoreboard.cpp
 msgid "(others can find your game)"
 msgstr ""
@@ -821,6 +825,10 @@ msgstr ""
 msgid "Files that will be included"
 msgstr ""
 
+#: src/ui/voice_panel_players.cpp
+msgid "Filter by name"
+msgstr ""
+
 #: src/ui/loading_screen.cpp
 #, c-format
 msgid "Finding a route to %s"
@@ -972,6 +980,13 @@ msgstr ""
 msgid "MULTIVOID SETTINGS CHECK"
 msgstr ""
 
+#: src/ui/voice_panel.cpp
+msgid ""
+"Mainly for the in-game video camera: with this on, the camera records\n"
+"other players' voices, and voices come from where each player stands.\n"
+"Turn it off to send voices to a separate output device instead."
+msgstr ""
+
 #: include/coop/config/config_registry_rows.inc
 msgid "Maximum voice audibility distance in centimeters (4800 = 48 m); 0 = unlimited (a whisper stays local); the host's setting in a session. A value of 1..99 is a near-mute range, the host's to choose."
 msgstr ""
@@ -1029,7 +1044,7 @@ msgstr ""
 msgid "Multivoid could not hook this game version where its scripts run, so it cannot match objects between players and no session can start. Check for a Multivoid update made for your game version."
 msgstr ""
 
-#: src/ui/scoreboard.cpp
+#: src/ui/scoreboard.cpp src/ui/voice_panel_players.cpp
 msgid "Mute for me"
 msgstr ""
 
@@ -1119,6 +1134,10 @@ msgstr ""
 msgid "No microphone -- voice is receive-only."
 msgstr ""
 
+#: src/ui/voice_panel_players.cpp
+msgid "No other players"
+msgstr ""
+
 #: src/ui/voice_panel.cpp
 msgid "No output device -- you can't hear voice."
 msgstr ""
@@ -1151,8 +1170,16 @@ msgstr ""
 msgid "Not changeable right now"
 msgstr ""
 
+#: src/coop/interactables/atv_spawn_ask.cpp
+msgid "Not connected to the host."
+msgstr ""
+
 #: src/coop/props/container_act_request.cpp
 msgid "Not enough space."
+msgstr ""
+
+#: src/coop/interactables/atv_spawn_ask.cpp
+msgid "Not ready to place this yet."
 msgstr ""
 
 #: src/coop/cheats/cheat_request.cpp
@@ -1269,7 +1296,11 @@ msgstr ""
 msgid "Ping"
 msgstr ""
 
-#: src/coop/comms/peer_action_feed.cpp src/ui/admin_panel.cpp src/ui/hud.cpp src/ui/scoreboard.cpp
+#: src/ui/voice_panel.cpp
+msgid "Play voices through the game's sound"
+msgstr ""
+
+#: src/coop/comms/peer_action_feed.cpp src/ui/admin_panel.cpp src/ui/scoreboard.cpp
 msgid "Player"
 msgstr ""
 
@@ -1297,7 +1328,7 @@ msgstr ""
 msgid "Player tools"
 msgstr ""
 
-#: src/ui/cheat_world_pane.cpp src/ui/dev_menu.cpp
+#: src/ui/cheat_world_pane.cpp src/ui/dev_menu.cpp src/ui/voice_panel_players.cpp
 msgid "Players"
 msgstr ""
 
@@ -1412,7 +1443,7 @@ msgstr ""
 msgid "Release toast"
 msgstr ""
 
-#: src/coop/dispatch/event_feed.cpp src/ui/admin_panel.cpp src/ui/cheat_player_picker.cpp src/ui/scoreboard.cpp
+#: src/coop/dispatch/event_feed.cpp src/ui/admin_panel.cpp src/ui/cheat_player_picker.cpp src/ui/scoreboard.cpp src/ui/voice_panel_players.cpp
 msgid "Remote player"
 msgstr ""
 
@@ -1760,6 +1791,10 @@ msgstr ""
 msgid "That is busy right now."
 msgstr ""
 
+#: src/coop/props/printer_job_client.cpp
+msgid "That is not a model the host can print."
+msgstr ""
+
 #: src/coop/world/cover_sync.cpp
 msgid "That is not available right now."
 msgstr ""
@@ -1881,6 +1916,10 @@ msgstr ""
 msgid "The host could not check the password."
 msgstr ""
 
+#: src/coop/interactables/atv_spawn_ask.cpp
+msgid "The host could not place this."
+msgstr ""
+
 #: src/coop/net/end_reason.cpp
 msgid "The host could not prove its identity."
 msgstr ""
@@ -1898,6 +1937,10 @@ msgid "The host could not send its challenge."
 msgstr ""
 
 #: src/coop/net/end_reason.cpp
+msgid "The host could not send its world to this machine."
+msgstr ""
+
+#: src/coop/net/end_reason.cpp
 msgid "The host did not answer through the signaling server. It may be offline, or reconnecting -- try again in a minute."
 msgstr ""
 
@@ -1907,6 +1950,14 @@ msgstr ""
 
 #: src/coop/props/remover_request.cpp
 msgid "The host does not allow the remover"
+msgstr ""
+
+#: src/coop/props/printer_job_client.cpp
+msgid "The host does not have that model."
+msgstr ""
+
+#: src/coop/props/printer_job_client.cpp
+msgid "The host does not know that printer."
 msgstr ""
 
 #: src/coop/cheats/cheat_request.cpp
@@ -1921,12 +1972,20 @@ msgstr ""
 msgid "The host has no randomness to challenge with."
 msgstr ""
 
-#: src/coop/cheats/cheat_request.cpp src/ui/player_tools_pane.cpp
+#: src/coop/cheats/cheat_request.cpp src/coop/interactables/atv_spawn_ask.cpp src/ui/player_tools_pane.cpp
 msgid "The host has not allowed cheats."
+msgstr ""
+
+#: src/coop/props/printer_job_client.cpp
+msgid "The host has not allowed you to use the printer"
 msgstr ""
 
 #: src/ui/player_tools_pane.cpp
 msgid "The host has not given you the cheat tools."
+msgstr ""
+
+#: src/coop/props/printer_job_client.cpp
+msgid "The host is printing your model."
 msgstr ""
 
 #: src/ui/loading_screen.cpp
@@ -1998,6 +2057,10 @@ msgid "The host's world arrived damaged and could not be used."
 msgstr ""
 
 #: src/coop/net/end_reason.cpp
+msgid "The host's world is too large to download."
+msgstr ""
+
+#: src/coop/net/end_reason.cpp
 msgid "The host's world would not load on this machine."
 msgstr ""
 
@@ -2007,6 +2070,10 @@ msgstr ""
 
 #: src/coop/net/end_reason.cpp
 msgid "The join failed before it started. The log has the error."
+msgstr ""
+
+#: src/coop/props/printer_job_client.cpp
+msgid "The printer is already printing."
 msgstr ""
 
 #: src/coop/props/prop_tool_flags.cpp
@@ -2082,6 +2149,10 @@ msgid "This machine has no working connection to the signaling server, so the ho
 msgstr ""
 
 #: src/coop/net/end_reason.cpp
+msgid "This machine sent the host a malformed transfer."
+msgstr ""
+
+#: src/coop/net/end_reason.cpp
 msgid "This machine sent the host more than a player can. Wait ten minutes before joining again."
 msgstr ""
 
@@ -2149,6 +2220,10 @@ msgstr ""
 
 #: src/ui/hud.cpp
 msgid "To stop, look at the camera and press Alt+E. A click or E alone only pauses it."
+msgstr ""
+
+#: src/coop/interactables/atv_spawn_ask.cpp
+msgid "Too far away to place this."
 msgstr ""
 
 #: src/coop/cheats/cheat_request.cpp
@@ -2346,6 +2421,10 @@ msgstr ""
 msgid "Voice volume"
 msgstr ""
 
+#: src/coop/interactables/atv_spawn_ask.cpp
+msgid "Wait a moment before placing another."
+msgstr ""
+
 #: src/ui/server_browser_panels.cpp
 #, c-format
 msgid "Waiting for the %s list..."
@@ -2420,6 +2499,10 @@ msgstr ""
 msgid "You are too far from that."
 msgstr ""
 
+#: src/coop/props/printer_job_client.cpp
+msgid "You are too far from the printer."
+msgstr ""
+
 #: src/ui/game_build_dialog.cpp
 msgid "You can play anyway. This message will not show again for this game version."
 msgstr ""
@@ -2465,6 +2548,10 @@ msgstr ""
 msgid "Your identity proof did not verify."
 msgstr ""
 
+#: src/coop/props/printer_job_client.cpp
+msgid "Your last print is still running."
+msgstr ""
+
 #: src/ui/scoreboard.cpp
 msgid "Your mic is muted -- click to unmute"
 msgstr ""
@@ -2494,6 +2581,10 @@ msgstr ""
 msgid "Your net.ice=relay keeps your address from other players, and a direct connection would show it to the host. Join a lobby that is not direct, or remove net.ice from multivoid.ini."
 msgstr ""
 
+#: src/ui/voice_panel_players.cpp
+msgid "Your own volume for each player's voice; only you hear the change."
+msgstr ""
+
 #: src/ui/scoreboard.cpp
 #, c-format
 msgid "Your player id %s"
@@ -2501,6 +2592,11 @@ msgstr ""
 
 #: src/ui/cheat_access_pane.cpp
 msgid "Your players now see Items, Economy and Events under Player tools. Each use is a request you check and run: it is logged on your machine and shown in your chat. Players are offered only the safe events and no explosives; story events and anything that moves players stay yours alone."
+msgstr ""
+
+#: src/coop/save/save_transfer.cpp
+#, c-format
+msgid "Your world's save is too large for a friend to download (%1$u MB; the limit is 128 MB). Players can't join this world. Remove some placed objects or start a new world to host."
 msgstr ""
 
 #: src/ui/cheat_events_pane.cpp
@@ -3042,7 +3138,7 @@ msgstr ""
 msgid "updated just now"
 msgstr ""
 
-#: src/ui/scoreboard.cpp
+#: src/ui/scoreboard.cpp src/ui/voice_panel_players.cpp
 #, c-format
 msgid "volume %.2fx"
 msgstr ""

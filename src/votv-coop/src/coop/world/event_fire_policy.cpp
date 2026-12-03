@@ -81,7 +81,7 @@ const NoReplayRow kNoReplayRows[] = {
     // grays and the tentacle balls are mirrored; the eventer's other outputs are not (its catch
     // enrols only what a client's copy is kept inert for, npc_world_enum), so they stay host-only:
     { "ventCrawler", "npc lane (allowlisted; eventer EX-catch)" },
-    { "ventKnocker", "world-actor spawn (no lane yet: the eventer's catch leaves kocker_C out)" },
+    { "ventKnocker", "host-only actor; its count rides host_event_presence (EventCue 104), its knocks the sound relay" },
     { "tentacleBalls", "npc lane (follower EX-catch); the host's balls hunt any player (scout_target)" },
     { "morningGay", "world-actor lane (eventer EX-catch); its show and look ride flyover_sync (EventCue 113)" },
     { "borgRozital", "world-actor lane (eventer EX-catch); its alpha rides flyover_sync (EventCue 115)" },
@@ -89,7 +89,8 @@ const NoReplayRow kNoReplayRows[] = {
     { "graystank", "creature spawn (no lane yet)" }, { "arirBuster", "creature spawn (no lane yet)" },
     { "eggvasion", "npc and world-actor lanes (eventer and egger EX-catch)" },
     { "boarwar", "creature spawn (no lane yet)" },
-    { "soltoClean", "soltomiaCleaning_C's show and throw ride soltomia_sync (EventCue 110-112) on a copy" },
+    { "soltoClean", "soltomiaCleaning_C's show, throw and end ride soltomia_sync (EventCue 110-112 and 131) on a copy; "
+                    "a joiner is answered by its SendJoin" },
     { "salt", "world-actor lane (eventer EX-catch); its heart the prop lane" }, { "rozitalHole", "host-only controller; its room rides hole_sync (EventCue 117), its guards the npc lane" },
     { "dreambase", "save-actor spawn (no lane)" },
     { "fallbody_0", "world-actor lane (eventer EX-catch); its deploy rides flyover_sync (EventCue 114)" },

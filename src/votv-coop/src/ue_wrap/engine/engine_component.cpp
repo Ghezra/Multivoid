@@ -9,6 +9,7 @@
 #include "ue_wrap/core/fname_utils.h"
 #include "ue_wrap/core/log.h"
 #include "ue_wrap/core/reflection.h"
+#include "ue_wrap/core/reflection_props.h"
 #include "ue_wrap/core/sdk_profile.h"
 
 #include <cstdint>
@@ -179,6 +180,25 @@ FVector GetComponentRelativeLocation(void* component) {
         reinterpret_cast<uint8_t*>(component) + P::off::USceneComponent_RelativeLocation);
 }
 
+bool TryGetComponentRelativeRotation(void* component, FRotator& out) {
+    out = FRotator{};
+    if (!component) return false;
+    out = *reinterpret_cast<FRotator*>(
+        reinterpret_cast<uint8_t*>(component) + P::off::USceneComponent_RelativeRotation);
+    return true;
+}
+
+bool TryGetComponentRotationAbsolute(void* component, bool& out) {
+    if (!component || !SceneCompClass()) return false;
+    // A bitfield: the byte and the mask come from the property's own record, resolved once.
+    static int32_t sOff = -2;
+    static uint8_t sMask = 0;
+    if (sOff == -2 && !R::FindBoolProperty(g_sceneCompClass, L"bAbsoluteRotation", sOff, sMask)) sOff = -1;
+    if (sOff < 0) return false;
+    out = (static_cast<const uint8_t*>(component)[sOff] & sMask) != 0;
+    return true;
+}
+
 
 void* GetParticleSystemTemplate(void* particleSystemComponent) {
     if (!particleSystemComponent) return nullptr;
@@ -223,6 +243,43 @@ bool SetComponentVisible(void* component, bool visible, bool propagate) {
     return true;
 }
 
+bool IsComponentVisible(void* component) {
+    if (!component || !R::IsLive(component)) return false;
+    ParamFrame f(R::FindDispatchFunctionCached(R::ClassOf(component), L"IsVisible"));
+    return f.valid() && Call(component, f) && f.Get<bool>(L"ReturnValue");
+}
+
+namespace {
+// One flag's storage on USceneComponent, which every scene component shares: the byte offset and bit mask
+// FindBoolProperty reports, latched at the first read that finds them.
+struct FlagSlot {
+    bool resolved = false;
+    int32_t off = -1;
+    uint8_t mask = 0;
+};
+
+bool ReadSceneFlag(FlagSlot& slot, const wchar_t* name, void* component, bool& out) {
+    if (!component || !R::IsLive(component)) return false;
+    if (!slot.resolved) {
+        void* sceneClass = R::FindClass(L"SceneComponent");
+        if (!sceneClass || !R::FindBoolProperty(sceneClass, name, slot.off, slot.mask) || slot.off < 0) return false;
+        slot.resolved = true;
+    }
+    out = (static_cast<const uint8_t*>(component)[slot.off] & slot.mask) != 0;
+    return true;
+}
+}  // namespace
+
+bool ReadComponentVisible(void* component, bool& out) {
+    static FlagSlot sSlot;
+    return ReadSceneFlag(sSlot, L"bVisible", component, out);
+}
+
+bool ReadComponentHiddenInGame(void* component, bool& out) {
+    static FlagSlot sSlot;
+    return ReadSceneFlag(sSlot, L"bHiddenInGame", component, out);
+}
+
 bool SetComponentCastShadow(void* component, bool castShadow) {
     if (!component || !R::IsLive(component)) return false;
     static void* sFn = nullptr;
@@ -235,7 +292,7 @@ bool SetComponentCastShadow(void* component, bool castShadow) {
     return Call(component, f);
 }
 
-void* CreateDynamicMaterialInstance(void* component, int32_t elementIndex) {
+void* CreateDynamicMaterialInstance(void* component, int32_t elementIndex, void* sourceMaterial) {
     if (!component || !ResolveMidFns()) {
         UE_LOGE("engine: CreateDynamicMaterialInstance unresolved (comp=%p fn=%p)",
                 component, g_createMidFn);
@@ -243,7 +300,8 @@ void* CreateDynamicMaterialInstance(void* component, int32_t elementIndex) {
     }
     ParamFrame f(g_createMidFn);
     f.Set<int32_t>(L"ElementIndex", elementIndex);
-    // SourceMaterial stays null (use the slot's current material as the MID parent);
+    f.Set<void*>(L"SourceMaterial", sourceMaterial);
+    // A null SourceMaterial uses the slot's current material as the MID parent;
     // OptionalName stays zeroed (FName{0,0} == NAME_None).
     if (!Call(component, f)) return nullptr;
     return f.Get<void*>(L"ReturnValue");
@@ -282,6 +340,47 @@ bool GetScalarParameterValue(void* materialInstanceDynamic, const R::FName& para
     if (!Call(materialInstanceDynamic, f)) return false;
     out = f.Get<float>(L"ReturnValue");
     return true;
+}
+
+bool GetVectorParameterValue(void* materialInstanceDynamic, const wchar_t* paramName, FLinearColor& out) {
+    static void* fn = nullptr;
+    if (!materialInstanceDynamic || !paramName) return false;
+    if (!fn) {
+        if (!g_midClass) g_midClass = R::FindClass(L"MaterialInstanceDynamic");
+        if (g_midClass) fn = R::FindFunction(g_midClass, L"K2_GetVectorParameterValue");
+    }
+    ParamFrame f(fn);
+    if (!f.valid() || f.ParamOffset(L"ReturnValue") < 0) return false;
+    f.Set<R::FName>(L"ParameterName", ue_wrap::fname_utils::StringToFName(paramName));
+    if (!Call(materialInstanceDynamic, f)) return false;
+    out = f.Get<FLinearColor>(L"ReturnValue");
+    return true;
+}
+
+bool SetVectorParameterValue(void* materialInstanceDynamic, const wchar_t* paramName, const FLinearColor& value) {
+    static void* fn = nullptr;
+    if (!materialInstanceDynamic || !paramName) return false;
+    if (!fn) {
+        if (!g_midClass) g_midClass = R::FindClass(L"MaterialInstanceDynamic");
+        if (g_midClass) fn = R::FindFunction(g_midClass, L"SetVectorParameterValue");
+    }
+    ParamFrame f(fn);
+    if (!f.valid()) return false;
+    f.Set<R::FName>(L"ParameterName", ue_wrap::fname_utils::StringToFName(paramName));
+    f.Set<FLinearColor>(L"Value", value);
+    return Call(materialInstanceDynamic, f);
+}
+
+bool SetComponentRelativeLocation(void* sceneComponent, const FVector& location) {
+    static void* fn = nullptr;
+    if (!sceneComponent) return false;
+    if (!fn && SceneCompClass()) fn = R::FindFunction(g_sceneCompClass, L"K2_SetRelativeLocation");
+    ParamFrame f(fn);
+    if (!f.valid()) return false;
+    f.Set<FVector>(L"NewLocation", location);
+    f.Set<bool>(L"bSweep", false);
+    f.Set<bool>(L"bTeleport", true);
+    return Call(sceneComponent, f);
 }
 
 bool DestroyComponent(void* component, void* contextObject) {

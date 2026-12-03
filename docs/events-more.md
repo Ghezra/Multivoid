@@ -218,3 +218,37 @@ knock the frame it starts. The fridge's quiet knock plays its sound alone on a c
 | the salt pile, the oil stains, the jumping alien | `coop/world/prank_sync`, `coop/creatures/npc_world_enum`, `coop/world/spawn_authority`; `coop/dev/entity_probe` (`pranks`) |
 | the church and the fires | `coop/world/prank_sync`, `coop/world/spawn_authority`, `coop/creatures/npc_world_enum`; `coop/dev/entity_probe` (`church`) |
 | the world's movers, the falling sky | `coop/world/prank_sync`, `coop/world/spawn_authority`; `coop/dev/entity_probe` (`apparitions`) |
+
+## The Arirals' reputation
+
+The reputation is the host's, sent to every player as it moves, and what a client's own player does to it is asked of
+the host; that and the hunting Ariral's grab at a client's hand are on [events-more.md](events-more.md#the-arirals-reputation).
+
+## The Arirals' shrimp
+
+From day 11 the Arirals eat a shrimp pack left out: `shrimpEaterMaster_C`'s `eat`, every 15 s, takes the shrimp nearest
+the last one it ate and, unless player 0 is within 100 m of that spot or the shrimp was rendered in the last 5 s, plays
+the eat sound, leaves an empty pack and destroys the shrimp (a loyal reputation stops it). Every peer ran its own against
+its own player: a client's eat destroyed the shrimp for everyone through the prop destroy seam, its empty pack stayed on
+that client, and a shrimp beside a client was eaten by the host's. The eater is the host's
+(`coop/props/shrimp_eater_authority`): a client's `eat` is refused, and the host's is refused as well for a shrimp a client's player is
+within 100 m of the spot, or had in view in the last 5 s (its streamed eye and aim, read twice a second); the host's own
+player stays the game's check. `[V]` (`coop/dev/week2_drill`, arm `shrimp`, red `week2_red=shrimp_open`: a shrimp beside
+slot 1 was eaten within 15 s before and kept after; one 150 m from every player was eaten once, by the host, and all three
+peers ended on the same 2 shrimps and 9 empty packs, where before they ended on 10 and 11).
+
+## The Ariral's float
+
+The Ariral's float (`trigger_agrav_C`, the `agrav` event) runs on the host alone: five seconds in, the trigger gathers
+the physics bodies within 100 m of the host's camera into `comps`, shuffles a copy, turns each one's gravity off and
+sets it rising at 10 cm/s (added to its own velocity) with a random spin, and after its time turns each back on, one a
+tick. A client ran none of it, so only the host saw the room float. The host now watches each body in a live trigger's
+`comps` that simulates (a frozen prop does not move), five times a second while any waits or is lifted and once a second
+otherwise: one whose gravity went off and that it then sees rise 3 cm is sent as an `AgravState` lifted row with the
+speed it rose at, and one sent whose gravity comes back on as a dropped row, by host element id; a body that never rises
+(blocked, or asleep) is not sent. A client switches its own copy's gravity the same way and sets it rising at the host's
+speed, and once a second sets a lifted copy rising again when it has stopped and no drive row holds it (a host coast of
+a body the float knocked ends with its copy asleep where the host's was); a dropped copy, once it rests, asks the host
+where its prop rests (`coop/props/prop_rest_sync`), so every copy comes down where the host's did, and the lifted row
+carries the body's spin, which a copy is set to (`coop/world/agrav_sync`; `coop/dev/event_probe` with `agrav`, and
+`VOTVCOOP_AGRAV_TRACE=1` for each body's height at its lift and drop on every peer).

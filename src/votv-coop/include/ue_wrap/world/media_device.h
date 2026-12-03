@@ -45,8 +45,20 @@ enum class Apply : uint8_t { Done, Waiting, NoSuchTrack };
 // Move the device to `state`: a TV's channel and picture, the device's own openLink for another track, which finishes
 // later, then its time, play or pause and mode. NoSuchTrack when this peer cannot open it, and then it is paused: its
 // catalog has no such track, or its Custom Content rule is off, which openLink refuses with a hint on every call, so it is
-// never called then. `opened`, when given, is set when this call ran the device's openLink.
+// never called then. `opened`, when given, is set when this call ran the device's openLink or changed a TV's channel.
 Apply ApplyState(void* actor, const State& state, bool* opened = nullptr);
+
+// Whether the device has run its own BeginPlay: a radio always, a TV once its interface is set. ApplyState does nothing to a TV
+// before that (Apply::Waiting), and a caller that acts on a TV waits for it.
+bool IsReady(void* actor);
+
+// Whether the device's player has media open: not preparing one, and a url loaded. A track named in `data` is not yet that: a
+// file the player cannot open leaves `data` set and this false.
+bool IsOpen(void* actor);
+
+// Whether this peer can open `track` on this device (no track, 0, always): in its catalog, with its Custom Content rule on. A
+// host that takes a client's edit asks this first, so a track it cannot open changes nothing.
+bool HasTrack(void* actor, uint64_t track);
 
 namespace dev {
 // [dev] the red arm (coop/config/dev_refuse, "media"): ApplyState's openLink is skipped and counted, as a device whose

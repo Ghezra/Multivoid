@@ -268,6 +268,12 @@ bool CallWriteToLog(void* term, const std::wstring& text, uint8_t bracketsType) 
     return Call(term, f);
 }
 
+bool CallEnter(void* term) {
+    if (!g_resolved || !IsTerminal(term)) return false;
+    ParamFrame f(TerminalFn(term, L"Enter"));
+    return f.valid() && Call(term, f);
+}
+
 bool ConsumeInput(void* term) {
     if (!g_resolved || !IsTerminal(term)) return false;
     if (!WriteFStringField(term, g_offCommand, std::wstring())) return false;
@@ -299,22 +305,21 @@ void* FindPanelByName(const std::wstring& name) {
     return root && R::ToString(R::NameOf(root)) == name ? root : nullptr;
 }
 
-void* RootPanel() {
-    if (!EnsureResolved() || g_offDeskRoot < 0) return nullptr;
-    return ReadObject(console_desk::Instance(), g_offDeskRoot);
-}
-
 size_t Panels(void** out, size_t cap) {
-    if (!EnsureResolved()) return 0;
+    if (!out || !cap || !EnsureResolved()) return 0;
     void* desk = console_desk::Instance();
     if (!desk) return 0;
     const auto* arr = At<TArrayView>(desk, g_offDeskPanels);
-    if (!arr->data || arr->num <= 0) return 0;
-    void* const* elems = reinterpret_cast<void* const*>(arr->data);
+    void* const* elems = arr->data && arr->num > 0 ? reinterpret_cast<void* const*>(arr->data) : nullptr;
     size_t n = 0;
-    for (int32_t i = 0; i < arr->num && n < cap; ++i)
+    for (int32_t i = 0; elems && i < arr->num && n < cap; ++i)
         if (elems[i] && R::IsLive(elems[i])) out[n++] = elems[i];
     return n;
+}
+
+void* RootPanel() {
+    if (!EnsureResolved() || g_offDeskRoot < 0) return nullptr;
+    return ReadObject(console_desk::Instance(), g_offDeskRoot);
 }
 
 void* PanelDish(void* panel) {

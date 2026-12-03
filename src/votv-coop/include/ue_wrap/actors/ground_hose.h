@@ -7,6 +7,7 @@
 // the plants round it while the hose's faucet runs; grabbing it, or its action, calls the hose's detachSprinkler.
 // A hose's save record (getData) is the actor_save_C base, `vectors[0]` = the points and `names[0]` = [faucet key,
 // sprinkler key]; loadData takes them back and processKeys ties the hose to the two keys' actors. Game thread.
+// Adapted from Watchers of the Void (ElvardFIC/WatchersOfTheVoid, MIT); see THIRD-PARTY-NOTICES.md.
 
 #pragma once
 
@@ -21,8 +22,8 @@ namespace ue_wrap::ground_hose {
 // groundHose_C, once something has loaded it (the coil's class names it). Null before.
 void* HoseClass();
 
-// groundHose_C, loaded now when nothing has: a peer that never held a coil has not loaded it, and a hose another peer
-// laid must still be laid here. Null while this tick's load budget is spent (ask again) or when the class is not found.
+// HoseClass, the class loaded from its asset when this peer has not loaded it (class_resolve, Immediate): a lane with a
+// hose to lay does not wait for a coil to have loaded it. Null when the class cannot be loaded.
 void* LoadHoseClass();
 
 // Every live hose of this world.
@@ -49,12 +50,21 @@ void* FindFaucet(const std::wstring& key);
 void* Spawn(const FVector& loc);
 
 // Hand `r` to the hose (loadData), tie it to `faucet` and `sprinkler` both ways (either may be null; a sprinkler tied
-// before and not now is detached by the hose's own detachSprinkler), then finish it as the coil does. `load` governs how
-// the record's classes resolve (see save_record::ClassLoad).
+// before and not now is detached by the hose's own detachSprinkler), then finish it as the coil does.
 bool Apply(void* hose, const save_record::SaveRecord& r, void* faucet, void* sprinkler, save_record::ClassLoad load);
 
 // The hose's own detachSprinkler.
 bool CallDetachSprinkler(void* hose);
+
+// The hose a faucet or a sprinkler holds (its `hose` field), or null.
+void* FaucetHose(void* faucet);
+void* SprinklerHose(void* sprinkler);
+
+// Whether `actor` is a prop_sprinkler_C, the one class the hose's BP casts its sprinkler end to.
+bool IsSprinkler(void* actor);
+
+// The faucet's connector in the world: where a hose laid on it starts (its first point is the connector's location).
+bool FaucetConnector(void* faucet, FVector& out);
 
 // The record's two keys (names[0]); false when the record does not carry them.
 bool RecordKeys(const save_record::SaveRecord& r, std::wstring& faucetKey, std::wstring& sprinklerKey);

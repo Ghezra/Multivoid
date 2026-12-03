@@ -60,6 +60,7 @@ constexpr ClientAuthorship AuthorshipOf(ReliableKind k) {
     case ReliableKind::TvCameraAsk:
     case ReliableKind::PhotoFlashAsk:
     case ReliableKind::SoapUseAsk:
+
     case ReliableKind::CraftAsk:
     case ReliableKind::DigAsk:
     case ReliableKind::VendingAsk:
@@ -83,21 +84,22 @@ constexpr ClientAuthorship AuthorshipOf(ReliableKind k) {
     case ReliableKind::GasCanSpend:
     case ReliableKind::PictureAsk:
     case ReliableKind::MinerIntent:
-    case ReliableKind::FireExtIntent:
+
     case ReliableKind::CoverIntent:
+    case ReliableKind::FireExtIntent:
     case ReliableKind::ChairSeatIntent:
     case ReliableKind::PropRestQuery:
     case ReliableKind::ChargerIntent:
     case ReliableKind::CarChargerIntent:
     case ReliableKind::KerfurColorIntent:
     case ReliableKind::PrintAsk:
-    case ReliableKind::PrintCheckReply:
     case ReliableKind::PrintedIntent:
     case ReliableKind::WallPreview:
     case ReliableKind::GroundHoseIntent:
     case ReliableKind::SpillIntent:
     case ReliableKind::SpillPourIntent:
     case ReliableKind::BuildIntent:
+
     case ReliableKind::DeskShortRequest:
     case ReliableKind::ContainerBreakRequest:
     case ReliableKind::DingusReport:
@@ -115,6 +117,11 @@ constexpr ClientAuthorship AuthorshipOf(ReliableKind k) {
     case ReliableKind::OrderRequest:
     case ReliableKind::FireflySpawn:
     case ReliableKind::SaveTransferRequest:
+    // The bulk transfer runs both ways: a client sends a stream (a picture) and the receiver's End for the host's.
+    // The host's receiver bounds what a client may send (types, direction, size, budget, flood buckets).
+    case ReliableKind::BulkBegin:
+    case ReliableKind::BulkChunk:
+    case ReliableKind::BulkEnd:
     case ReliableKind::ClientWorldReady:
     case ReliableKind::TrashPileState:
     case ReliableKind::InventoryPickup:
@@ -235,6 +242,7 @@ constexpr ClientAuthorship AuthorshipOf(ReliableKind k) {
     case ReliableKind::PropSyncClaim:
     case ReliableKind::DevParityReport:
     case ReliableKind::DevContainerParity:
+    case ReliableKind::DevDrillMarker:
     case ReliableKind::PropPropsIntent:
     case ReliableKind::WalkerSeen:
     case ReliableKind::CheatRequest:
@@ -269,8 +277,6 @@ constexpr ClientAuthorship AuthorshipOf(ReliableKind k) {
     case ReliableKind::SkyState:
     case ReliableKind::DroneState:
     case ReliableKind::PropConvert:
-    case ReliableKind::SaveTransferBegin:
-    case ReliableKind::SaveTransferChunk:
     case ReliableKind::TurbineState:
     case ReliableKind::WoodchipperState:
     case ReliableKind::GeneratorState:
@@ -290,10 +296,11 @@ constexpr ClientAuthorship AuthorshipOf(ReliableKind k) {
     case ReliableKind::AgravState:
     case ReliableKind::KerfurColorState:
     case ReliableKind::OpenContainerState:
-    case ReliableKind::PrintCheck:
-    case ReliableKind::PrintNotice:
     case ReliableKind::PrintedState:
-    case ReliableKind::PrinterState:
+
+    case ReliableKind::PrintReply:
+    case ReliableKind::PrinterJob:
+    case ReliableKind::PrinterJobEnd:
     case ReliableKind::AtvHostState:
     case ReliableKind::SkySignalState:
     case ReliableKind::EmailAppend:

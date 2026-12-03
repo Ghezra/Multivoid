@@ -53,7 +53,10 @@ so each peer polls the player's active-interface field for the edge; the host ar
 first-wins claim table, a client claims optimistically and force-exits if the host answers that
 another slot holds the device, and a second peer's press is denied with the game's own denied
 sound (`coop/interactables/device_occupancy`). The claim engages only on the screen edge; the
-desk's physical buttons never set it, which is why the input lane below is claim-free.
+desk's physical buttons never set it, which is why the input lane below is claim-free. Nor are they denied: the
+desk is one actor for every console on it, and only its coordinates button enters the screen, so a press is refused
+only on that button, and the import and export, processing and analyzer buttons work while another player is in the
+coordinates view `[V]` (by hand, on the rig).
 While a peer's ping runs, the host keeps the desk claimed for that peer after it leaves, so no
 other aim moves the dots its machine is consuming. A pinger knocked down (a faint, a KO, a death)
 holds it no longer: its ragdoll left the desk as any exit does, and the next player can sit while the
@@ -75,7 +78,33 @@ Every input-class scalar (knob speeds, filter toggles, polarity direction, volum
 row, the target level, the unit power toggles) is polled four times a second and sent as a
 field-granular delta (`coop/interactables/desk_input_sync`); receivers apply it through the
 field's native side-effect path and prime their own poll baseline for that field, so nothing
-echoes. The cooldown charge is detected as an upward jump, and the same jump classifies the
+echoes. The frequency and polarity dials' speeds are read every frame instead, so a scroll leaves
+at once and a nudge shorter than the poll is not lost. While a peer turns a dial, and after it
+stops until the host's stream shows where it stopped (a second and a half at most), that peer keeps
+its own desk's offset and match for the dial rather than the stream's; at its stop it sends the
+offset, which the host takes, clamped to the range the desk's tick holds it to, and its stream
+carries on. The dial answers the turning hand without a round trip, and every peer settles where
+it stopped `[?]` (the desk dial drill, `desk_dial_drill=turn`: a client turns the polarity dial three times by wheel
+notches and says in the lobby chat where its own dial stopped, and at each line the host's dial must be at rest and read
+that offset; its red is `dev.dial_handoff_off`; first rig run pending). The change's first measurement, with a probe
+since removed, three peers, each client turning a dial by wheel notches, then the second client the first's dial while
+the first turned the other; the before arm was the build without the lane: the turner's display moved in 10 to 51 ms and
+did not move past its stop, against up to 523 ms past it before; the host moved in 33 to 66 ms,
+against 239 to 282; the other client in 120 to 180 ms, against 251 to 269; all three settled on
+the same offsets in both arms, and an earlier two-peer run lost a 150 ms nudge before. The cost
+is one delta per notch rather than four a second at most, and a stopped offset per stop: the four
+turns' DeskInput deltas, counted where received, went from 63 to 135. One player turns a dial at a time: a notch adds
+to the dial's one speed, so two players turning it at once left it spinning on every peer when both had turned back
+(speed 6 against 0, the dial still climbing 8 s on). The host gives a free dial to the first player whose speed reaches
+it and says so (`DeskInputField::DialHolder`); every peer then takes only the holder's speeds and stopped offset, and
+another player's own notch is put back on its desk at once, with the deny click and a line naming the holder. The holder
+lets go with its stopped offset, its leave (which also leaves the dial at rest, the way an MTA element keeps its state when its syncer goes), or 3 s stopped without one; a joiner is told the holders, with the holder's speed, at its world-ready `[?]` (`desk_dial_drill=same`, three peers: the
+first client turns the polarity dial up and holds, the second turns it down against it, and the host's dial and the
+second's keep the first's speed; then the first turns back to rest and the host and the second read rest, the host at the
+offset the first stopped at; its red is `dev.dial_holder_off`; first rig run pending). The change's first measurement,
+with the probe since removed, had both clients turn the frequency dial 40 ms apart, the second's turn inside the first's:
+the dial followed the first alone, the second's one raced notch refused by the host, and it stopped at speed 0 on every
+peer. The cooldown charge is detected as an upward jump, and the same jump classifies the
 quick-scan, whose accepted-branch effects the mirrors replay.
 
 The signal view's settings ride the same poll: the two bounds of `remapValue` and `visualizerMode`, graph or
@@ -218,6 +247,9 @@ eraser shows on each client's own eraser (`coop/interactables/eraser_press_inten
 rack is presser index-operations the host terminates, a full canonical array back, and a deny
 ring for races (`coop/interactables/drive_rack_sync`): a take that lost a race is reaped by the host, by the row its
 drive sends, whichever comes first, through the host's own destroy, so no copy of the loser's drive stands
+(VOTV-MP/Multivoid#210), the row-first order measured by `coop/dev/drive_deny_drill` `[?]` (its red,
+`drive_take_reap_off`, leaves the drive standing). A box that goes holding drives (a pocket destroys it) leaves its
+
 (VOTV-MP/Multivoid#210). A box that goes holding drives (a pocket destroys it) leaves its
 rows with the host under its save key, and the box the host spawns from a client's placement of it (the client took it
 out of its inventory; the drop intent names the key the pocket parked) gets them back at the lane's first sight of it,
@@ -344,7 +376,7 @@ measured). Nine of the ten have a row on the laptop's panel, since no widget car
 | Kind | Direction | Carries |
 |---|---|---|
 | `DeviceClaim` | a client to the host; the host to all | a claim, a release, the busy table |
-| `DeskInput`, `DeskScanEvent`, `DeskState`, `DeskLogLine` | the presser, relayed | a field delta; a quick-scan; the desk scalars; a one-shot log line |
+| `DeskInput`, `DeskScanEvent`, `DeskState`, `DeskLogLine` | the presser, relayed | a field delta (a dial's stopped offset among them); a quick-scan; the desk scalars; a one-shot log line |
 | `DeskSimPose` (stream), `DeskCursorPose` (stream) | the host to all; the mover to all | the simulation outputs; the cursor |
 | `DeskSndFx` | the presser, relayed | an audio effect event |
 | `SkySignalState`, `SkySignalCatch`, `DishAimState` | the host; the host; the occupant | the signal set; a catch; committed coordinates |
@@ -406,7 +438,7 @@ arrive with the save and never again.
 | Concept | Files |
 |---|---|
 | occupancy | `coop/interactables/device_occupancy` |
-| the desk | `coop/interactables/desk_input_sync`, `coop/interactables/desk_sim_sync`, `coop/interactables/desk_ping_sync`, `coop/interactables/desk_cursor_sync`, `coop/interactables/desk_snd_fx`, `coop/interactables/console_state_sync` |
+| the desk | `coop/interactables/desk_input_sync`, `coop/interactables/desk_sim_sync`, `coop/interactables/desk_ping_sync`, `coop/interactables/desk_cursor_sync`, `coop/interactables/desk_snd_fx`, `coop/interactables/console_state_sync`; the dial drill `coop/dev/desk_dial_drill` |
 | signals, the catch, the dishes | `coop/interactables/signal_sync`, `coop/interactables/signal_wire`, `coop/interactables/signal_catch_sync`, `coop/interactables/dish_sync`, `coop/interactables/dish_calib_sync`, `coop/interactables/download_arm_sync` |
 | the deck and the refiner | `coop/interactables/deck_play_sync`, `coop/interactables/comp_sync` |
 | drives, racks, modules, tapes | `coop/interactables/drive_sync`, `coop/interactables/drive_payload_sync`, `coop/interactables/eraser_press_intent`, `coop/interactables/drive_rack_sync`, `coop/interactables/physmods_sync`, `coop/interactables/tape_caddy_sync` |

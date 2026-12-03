@@ -27,10 +27,14 @@
 #include "coop/dev/ragdoll_bone_overlay.h"
 #include "coop/save/join_window_baseline.h"
 #include "coop/save/save_transfer.h"
+#include "coop/save/save_transfer_selftest.h"
 #include "coop/dev/spawn_menu_unlock.h"
 #include "coop/dev/pile_orphan_drill.h"  // the orphan drill's signal clock, started at boot
 #include "coop/dev/building_join_drill.h"  // the building join drill's signal clock, started at boot
+#include "coop/dev/wa_keep_drill.h"  // the keep drill's signal clock, started at boot
+#include "coop/dev/host_keep_drill.h"  // the host-keeps drill's signal clock, started at boot
 #include "coop/dev/building_state_drill.h"  // the building state drill's signal clock and mark op
+#include "coop/dev/seams_drill.h"  // the seams drill's subscribers, taken at boot
 #include "coop/dev/spawn_npc.h"
 #include "coop/dev/world_first_check.h"
 #include "coop/session/teleport_client.h"
@@ -525,10 +529,15 @@ void Start() {
     // The pile orphan drill's peer-signal clock, at boot: the host writes its staging signal when the joiner's
     // world is cut, before the joiner has a pawn, and the helper takes only a signal written after its Begin.
     coop::dev::pile_orphan_drill::Init();
+    // The seams drill's five subscribers, on the first game-thread task and before any world loads, so the profile store's first
+    // call in the host's world is counted (a no-op unless seams_drill is set).
+    GT::Post([] { coop::dev::seams_drill::Subscribe(); });
 
     // The building join drill's peer-signal clock, at boot, for the same reason: the host leaves its signal when the
     // rejoiner's world is cut.
     coop::dev::building_join_drill::Init();
+    coop::dev::wa_keep_drill::Init();  // the keep drill's signal clock, at boot: the host's word is read by the rejoined client
+    coop::dev::host_keep_drill::Init();  // the host-keeps drill's signal clock, at boot: the host's word is read by the rejoined client
     coop::dev::building_state_drill::Init();  // the same, and the wire kind's mark op
 
     // The other dev features (snow, restore vitals, teleport clients, the position and camera
@@ -542,9 +551,10 @@ void Start() {
     // object_overlay=1 so the smoke exercises the draw path.
     coop::dev::object_overlay::InitFromIni();
     coop::dev::ragdoll_bone_overlay::InitFromIni();
-    // The save transfer's sinks on the session, and a sweep of stale crash-leftover zcoop_ slots
-    // (age-gated, never a live sibling's).
+    // The save transfer's type on the bulk transfer, its boot selftest, and a sweep of stale crash-leftover zcoop_ slots
+    // (age-gated, never a running process's).
     coop::save_transfer::Install(&session_runtime::Session());
+    coop::save_transfer::RunSelftest();  // before any join arms the client: it drives the sink and resets it
     coop::join_window_baseline::Install(&session_runtime::Session());
     coop::save_transfer::CleanupStaleSlotsAtBoot();
     // The player-list scoreboard (a second overlay surface, on tilde); the roster reads this

@@ -32,7 +32,7 @@ echoes. A write no verb makes, a save's load, reaches a joiner in the connect sn
 while a peer's connection goes is sent again each tick. No channel polls: a dev probe
 (`channel_shadow_probe`) polls every indexed instance and logs a change the lane neither sent nor
 applied as a `SHADOW MISS`, and sends nothing. A door is sent again where its swing ends
-(`move__FinishedFunc`), for a swing that settles otherwise than it began.
+(`move__FinishedFunc`), for a swing that settles otherwise than it began. A hit pushes a door's leaves part of the way open (`door_C::addDamage`); after one that leaves the door at rest the host sends the two leaves' places when they moved (`coop/interactables/door_dent_sync`, `DoorDentState`) (Ghezra/Multivoid issue 63). A dent is the door's rest pose: every swing and the jam's shake end at a fixed pose and erase it, so a hit that starts a swing sends none, the swing's end makes the host forget the door's dent, and the shake's end sends the rest pose again (a jammed door sends no `DoorState`, so a client's copy never shakes). A client writes a dent as soon as its copy rests; otherwise it holds the latest dent of each door and writes it at its copy's own rest edge, or when the door index first holds the door. A `DoorState` received for that door after the dent erases the held dent. The drill is `door_drill_arm=dent|dent-swing|dent-join` (with `door_drill_door`): the host hits the shut door once and sends a drill marker with its leaves, the client judges its copy's leaves against them (`dent-swing` makes the dent reach a copy still swinging; `dent-join` adds a rejoined client, which the host sends a marker of its own once its snapshot is sent); `door_dent_send_off` (host), `door_dent_pending_off` (client) and `door_dent_replay_off` (host, the join replay sends no dent) are its red arms. `[?]` the join arm has not run on the rig.
 
 The key is the game's own for the save-persisted instances and a portable identity computed
 by both peers for the rest (`coop/element/portable_identity`): the game mints a random key per
@@ -328,6 +328,8 @@ transform, so the grime lane's position key names it on both and a partial wipe 
 removes a decal its own projectile leaves; when the liquid was in its player's hand it sends the decal first
 (`SpillIntent`), and the host checks its class and that it lies within 15 m of the sender, makes it and sends it back.
 A spill wiped away is said by whoever wiped it, the host's to everyone and a client's to the host, which wipes its own
+within reach. Blood rides the same lane, without a splash: a bleeding body's drops and the blood event's marks (Ghezra/Multivoid#38), and a monster's or a body's own `grime_blood2_C` (the killer birch, a falling body, the meat eater, the killer Kerfur, the angry Erie flesh), whose client copies' marks are removed. A poo's splat rides it too: a `prop_poo_C` leaves a `grime_poo_C` where an impact over 25 strikes it and where a player steps on it (the step also slips that player). An impact's splat is the host's, sent without a splash, and a client's own copy's is removed; a client's own step is marked on the scope of the poo's `steppedOn` body (the script gate unwinds it on every path out, and only the client's own player's step is marked), so its splat stays where it stepped and goes to the host as its bleeding would. The spill drill's steps G and H (`harness/autotest/autotest_spill_world`, reds `world_blood_off`, `poo_lane_off`, `poo_step_watch_off`, and the rejoin's `blood_replay_off` and `spill_class_load_off`) are built and not yet run `[?]`. The decal classes the lane carries are a fixed table (the four liquids, the fallen leaves, `grime_blood2_C` and its drip, `grime_poo_C`), each row the class's `/Game/objects/<class>.<class>_C`, compared without case, and the table is an allow-list: a name outside it is refused and counted, on the host's intent path and on the client's word path, a wipe too, before any search or destroy, whatever this process has loaded. A class of the table that this process has not loaded (a poo's splat on a machine that has met no poo) is asked of the object index after a drain, else loaded once from its row and pinned; a load that found nothing is not tried again, and a class loaded but not yet visible is asked for again at the next word. A refusal is counted by kind and said once per window with its reason. A client's intents are bounded on the host, each kind by a token bucket per slot that every intent spends before anything is searched, loaded or made, a refused one too: marks 12 at once and 8 a second (a bleeding body drops at most every 0.25 s and a step's splat comes once a stride), spills and wipes 16 and 16 a second (the grime lane's own ask queue refills at 16 a second, and a bottle's whole pour left 7 to 10 decals); an intent out of reach is refused and counted (a wipe too), and for a poo's splat a live poo within 4 m of it is needed. A poo's splats are counted apart from blood; the host's world blood and poo splats keep a record of their own, so a bleeding body's drops never push them out of a joiner's replay. Fallen leaves ride the same lane: the wind's timer has every `autumnLeafSpawner_C` trace a random spot and spawn a `grime_fallenLeaves_C` there on each machine, so each peer grew its own; the host's go out as its spills, without a splash, and a client's own are removed `[V]` (`coop/dev/clean_drill`'s `leaves` arm, build 4be79d00, three peers: the host's 3 leaves stood on every client at the host's places and none of a client's own; with the leaf lane off all 3 of a client's own stood on it alone). The leaves have a pending list and a record for a joiner's replay of their own, so a wind burst neither goes untaken nor pushes a spill out of it, and a leaf's end is the grime lane's alone `[?]` (the `leaves_join` arm, a client rejoining after they fell, is built and not yet run). A spill that just landed carries its splash: every peer whose own flight did not land it plays the
+
 within reach. Blood rides the same lane (Ghezra/Multivoid#38): the marks the falling drops leave (`bloodDecalMaster_C`'s
 `grime_blood` decals, a bleeding body's) and the blood event's (`blooder_C`, the host's) were each machine's alone. The
 host sends its own as its spills; a client's own drops go to the host as a spill of its hand would, and its own mark
@@ -449,67 +451,42 @@ door-verb, keypad and container lanes wait. The leave-timer face rides the same 
 its own drone's setting, which every peer's copy takes from the drone's state stream, and the console's
 click plays on the presser's machine and on the host.
 
-### The woodchipper and the portable generator
+### The woodchipper
 
-The two machines a gas can fuels and a button starts are the host's, each a small lane of its own:
-[fuel-machines.md](fuel-machines.md).
+A woodchipper keeps its fuel (0 to 100) and whether it is on. A gas can fills it through its `gascanFuel`, its button
+flips it on or off, its own tick burns fuel while it runs and switches it off at 0, and a prop that enters its intake
+box is destroyed and chipped into a garbage clump. Each of those ran only on the copy it happened on, so a client's pour
+or press never reached the host, whose copy the save keeps, and a host's never reached a client `[V]`. The host's copy is
+now the machine (`coop/interactables/woodchipper_sync`, `coop/interactables/woodchipper_gate`):
 
-### The battery charger
+- A client's copy is refused its tick and its intake at the script gate, as the foods' and the plants' ticks are; the
+  host's copy eats, destroys the prop through the prop destroy path and drops the clump `[?]`. A client's held or thrown
+  prop is a host copy its drive keeps unsimulated, which `canChip` refuses; at the overlap's resume the host sets it
+  simulating while the chipper is on, idle and fuelled, and the chipper takes it `[V]`; a refused copy is set back `[?]`. The chip's loop sound and blade animation, which the host's intake starts and stops through `chippingSnd`, reach every client as EventCue 137 and 138 and run on the copy at that place (`coop/interactables/woodchipper_chip_sync`); a joiner is sent 137 for each chipper that is chipping at its world-ready (`chipping && active`, checkActive's own argument), and a cue whose copy is not there yet waits for it `[?]` (drill arms `chipper`, `join_chipper` of `coop/dev/event_cue_drill`).
+- Every change of the host's chipper is announced by the game's own `checkActive`, and by the button's body for a press
+  at fuel 0, so a watch on each sends the chipper's fuel and on/off at once, one message per changed chipper per tick. The
+  burn is the one thing nothing announces: while a chipper's fuel moves it is read and sent once a second. A client
+  writes both onto its copy and, when the on/off changed, runs the game's own `checkActive` on it, so the copy's motor and
+  its sounds start as in single player `[?]`; a state for a chipper it has not resolved yet is held, the newest per key,
+  and the held keys are retried when the prop index moves.
+- A client's pour runs on its copy as the game wrote it (its can drains and sounds), and the fuel the copy gained is
+  sent to the host; its press of the button is refused on the copy and sent as the state it wanted. The host judges each
+  (the sender's world, the chipper by key and class, a living sender, its reach, a bounded queue and rate, the gas can
+  in the sender's hand and the room in the tank for a pour, the state wanted for a press), adds the fuel it has room for
+  and runs `checkActive`, or runs the game's own press with the sender's puppet as the player, inside the requester
+  feedback scope, and answers a refused intent with the state, to the sender alone, whenever it can name the chipper (a
+  key that names none has no state to send). A client can refill a chipper to full on demand, at the intent budget of
+  four a second; it cannot overfill it, and no gas can drains but the one in the client's own hand `[?]`. A can carried by the grab bounds a pour by the host's own copy of it, and a can in the hand by the tank's room alone, since the host holds no number of a held item's own (`hand_item::CarriedGasCanContent`). A gas can is any class of the plain can's line (big, full, mini, funny), in the hand or carried by the grab; a can whose class the host has never loaded (one in no world it holds) is refused, since a host never loads a class a client names `[?]`.
+- At a joiner's ready edge the host sends every chipper, its fuel and switch (the class is not carried by the generic prop record), and the prop a
+  chipper took or left is the ordinary prop state, no flip pending. A mid-chip chipper shows no chip animation or sound `[?]`.
 
-The battery charger holds four rechargeable batteries as charges (`b1`..`b4`, -1 empty) and raises them in its own
-tick while powered. Its slots are the host's (`coop/interactables/battery_charger_sync`): the host sends a charger's
-row when a slot fills or empties, its battery count or power changes, every 2 s while a charge moves, and to a joiner,
-and a client writes it and refuses its own tick. A client's put runs on its copy, as the game's does, and is told with
-the battery's charge; one the host refuses comes back as a battery beside the sender. A client's take is cancelled and
-asked, and the host's answer puts the battery into its inventory at the host's charge. `[V]` (`coop/dev/entity_probe`,
-`VOTVCOOP_ENTITY_PROBE=charge`, three peers): slot 1's take of a slot at 20 ran on the host and the battery reached
-slot 1 at 20, the slot empty on all three.
-
-The car battery charger charges an ATV battery while its cord is in and both clips sit on it the right way round. Its
-clips and every loose ATV battery's charge are the host's (`coop/interactables/car_charger_sync`): the host sends a
-charger's clips when they change and a battery's charge when it moves (every 2 s, or at once past 5 points), and a
-client writes them and refuses its charger's tick, so the charge and the spark are the host's. A client's clip move is
-seen against the host's last row and asked; the host sets it and each battery's pins from its clips. `[V]` (the same
-probe): slot 1's clips, red on red and blue on blue, reached the host and both clients, and the battery charged on the
-host at a sixtieth of a point a second, from 10 to 11, with both clients following.
+`[?]` until the drills run (`autotest_woodchipper.cpp`, the `woodchipper_drill` row; `autotest_chipper_feed.cpp`, the flip).
 
 ### The computer and the economy
 
 The base laptop (its tab and inbox), the shared balance, the upgrade levels, the shop orders, the
 coin gun and the floppy slot are in [base-computer.md](base-computer.md). They ride the engine
 above and the drone's host-only sale.
-
-### The signal servers
-
-A base runs dozens of signal boxes, and the game breaks them on its own timer and on world events: lightning, damage,
-triggers, the desk's virus. Three verbs write a box's state -- its break, the virus's typed break and its fix -- and
-the script-body gate watches all three by name. A client refuses every one of them through its whole connected
-session, since each break is a world event the host's own game makes, and its player's own repair -- the fix the
-gamemode's repair widget calls when the minigame succeeds -- goes to the host as an intent, which the host runs on its
-box when it is broken and within the player's reach, answering a refusal with its state to that player alone. The
-widget's points are the shared balance's, so a client's own credit from the widget is refused and the intent carries
-what the reward reads (the lol mode and the solve time): the host pays the repair (15, or 50 in lol mode, nothing for
-a box broken by damage) and a record under its own best time (30, or 100) in the same step as the fix, and a repair it
-refuses pays nothing. The lol mode and the solve time are the client's report, which the host cannot check: a time
-under a second settles no record, and the host's best rides the server row to every peer, so each widget judges a
-record against the best the host pays from. The repair count stays the player's; the points total is the host's, its
-payment counting it. The host polls each box's broken and damaged flags, the repair type its break rolled, and the
-three totals the gamemode keeps for the farm, broadcasts a change at once after a repair and within a second
-otherwise, and a client writes the flags and the type and calls the box's own re-skin, which is notify-free and so
-repaints without firing the notice a real break fires. The box list, the verbs, the label, the break state and the
-repair widget resolve in one engine wrapper (`ue_wrap/devices/serverbox`); the lane beside it owns the wire half --
-the row, its width, the poll, the repair intent and who may author any of it (`coop/interactables/serverbox_sync`).
-
-A box also takes up to three physical upgrades, a count of its own that its break dice weigh. A player
-installs one by using a held upgrade on the box, which destroys the upgrade, and takes one out with E at
-the box's upgrade bay, which hands a new upgrade over; both run on the machine of the player who acted.
-The two verbs are watched on the box's class at the script-body gate, and each sends what its body
-changed: a client sends the host an install or a take-out, naming the box by its place in the
-gamemode's list; the host applies it within the game's own limits, re-meshes the box and sends every
-box's count, which every peer adopts. An op that lost a race goes back to its author with the counts --
-a refused install is refunded by an upgrade the host spawns at the box, a refused take-out's upgrade is
-removed from its author's hand -- and a joiner gets every box's count at its world-ready
-(`coop/interactables/server_upgrade_sync`).
 
 ## Who owns what
 

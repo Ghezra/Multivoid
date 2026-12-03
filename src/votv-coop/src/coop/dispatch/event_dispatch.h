@@ -92,6 +92,10 @@ bool HandleCheatEvent(net::Session& session,
 
 // ATV part family: a client's work on an ATV's wheels or spare. AtvPartIntent checks role()==Host and a
 // client sender slot here and hands the request to the host's judge (coop/interactables/atv_part_intent).
+
+// ATV part family: a client's work on an ATV's wheels or spare, and its spawn-menu ATV. AtvPartIntent checks
+// role()==Host and a client sender slot here and hands the request to the host's judge
+// (coop/interactables/atv_part_intent); AtvSpawnAsk does the same for the spawn (coop/interactables/atv_spawn_ask).
 bool HandleAtvPartEvent(net::Session& session,
                         const net::Session::ReliableMessage& msg);
 
@@ -133,6 +137,39 @@ bool HandlePropDriveEvent(net::Session& session,
 // extinguisher (FireExtState, FireExtIntent), the mining rig (MinerState, MinerIntent), the robot cleaner
 // (RoombaState, RoombaIntent) and the woodchipper (WoodchipperState, WoodchipperIntent) each check the
 // direction against role() and the exact length here, then hand the payload to the device's own module.
+
+// PropHoldRefused the host's refusal of a second hold, to every client; SusHoleIntent a client's sus hole for the host
+// to make, dropped on a client; ChipScrapAsk a client's shovel or rake scoop of a trash pile, for the host to judge
+// and run; GroundHoseState a laid garden hose's record or its end, host to all, and GroundHoseIntent a client's hose
+// route or take-up for the host to judge (both chunked blobs, the wrong way dropped here).
+bool HandlePropDriveEvent(net::Session& session,
+                          const net::Session::ReliableMessage& msg);
+
+// Food family: FoodState a world food's condition, host to all, FoodBite a client's bite and FoodRelease the food it
+// let go, client to host, FoodHand the food in a hand, holder to all.
+bool HandleFoodEvent(net::Session& session,
+                     const net::Session::ReliableMessage& msg);
+
+// Ambient family: AmbientTreeState a walking tree's size and landing and AmbientFixtureState a dirt hole's or beehive
+// branch's place, host to all; WalkerSeen whether the player a walker hunts has it on screen, client to host, and
+// WalkerState the host's walker's pose and the player it hunts, host to all.
+bool HandleAmbientEvent(net::Session& session,
+                        const net::Session::ReliableMessage& msg);
+
+// Developer family: DevLoadFiller is the developer filler of the syncer drill's load arm, host to client;
+// DevParityReport is the pile deferral drill's report, client to host; DevContainerParity is the container join
+// drill's; DevDrillMarker is a drill's ordered marker, both ways.
+bool HandleDevEvent(net::Session& session,
+                    const net::Session::ReliableMessage& msg);
+
+// Device family: the machines a player runs, each a host state to all and a client's ask to the host. The
+// extinguisher (FireExtState, FireExtIntent), the mining rig (MinerState, MinerIntent), the robot cleaner
+// (RoombaState, RoombaIntent), the woodchipper (WoodchipperState, WoodchipperIntent), the portable generator
+// (GeneratorState, GeneratorIntent), a light or the hot plate switch (PropSwitchState, PropSwitchIntent) and a butter
+// churn (ButterChurnState, ButterChurnAsk) each check the direction against role() and the length here, then hand the
+// payload to the device's own module. A placed radio or TV (MediaDeviceState) is one kind both ways, so the module reads
+// the role and this checks the slot and the fields. A player's metal detector check (DetectorPulse) is also one kind both
+// ways, a client's to the host and the host's to the others: the module reads the role and the slot.
 bool HandlePropDeviceEvent(net::Session& session,
                            const net::Session::ReliableMessage& msg);
 

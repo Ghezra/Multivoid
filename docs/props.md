@@ -391,93 +391,6 @@ byte, and the host accepts only that class and action. The packed mattress is a 
 like any prop, so the ordinary prop lifecycle carries it. `[V]` `bed_bunkMattress` and `prop_sleepingbag_mattress`
 Blueprint decompiles.
 
-### Props that change on their own
-
-A joiner loads the host's save, so every keyed world prop is a real save-loaded actor with its full Blueprint brain
-ticking on every peer, and no wire carries arbitrary per-prop scalars. A prop whose brain advances a local accumulator
-(concrete drying, a wall curing, food rotting, a plant growing) therefore simulates on each peer independently and
-drifts; a prop whose change is derived from the shared clock does not. The rule is that the host owns autonomous
-progression, in one of three shapes chosen per prop: park the brain and let the host author the progression through the
-existing lanes (the pile shape); a host corrector that re-snaps a deterministic, clamped accrual when the game keeps
-re-enabling the tick (the tape reel, at one hertz); or an anchor, a start stamp every peer computes from, valid only
-while the rate is constant ([architecture.md](architecture.md), where the authority is going). The reel corrector and
-the food's tick gate and the buckets' lane are built.
-
-A world food takes the first shape (`coop/props/prop_food_sync`), cooking progress included. Its tick rolls temperature and spoilage and, at the
-ends of the range, spawns a burnt or frozen copy and destroys itself, so a client's copy is refused its tick at the
-script gate (`coop/props/food_tick_gate`: `prop_food_C.ReceiveTick` and the five subclasses that declare their own, a
-switch on the actor's tick being undone by the food's `init` and the coffee cup's BeginPlay) and takes the host's
-temperature, ripeness and uses, sent when they move, and the two poison fields a bite reads (written only by an MRE's
-`spawn`, on the content it poisons; every FoodState carries them, so a content's birth, a change and a join all deliver them
-and the SP save record, which holds none, is not their carrier). A client's bite runs on its copy, for its own hunger and effects, and goes to the host as `FoodBite`; the host
-judges it within 400 uu of the sender's body (the door's and the coffee's reach) and takes at most one bite per 200 ms
-from a slot, and its count answers. A bite it refuses changes nothing there and is answered with the food's own
-`FoodState` to that slot, once a second at most, which puts the client's count back; the client's hunger and effects
-stay its own. A last bite is already the host's through the prop act lane. A joiner gets every food again at its ready
-edge, and a value whose copy is not born yet waits for it with no time limit (512 at most; at the cap the oldest is dropped and logged). A copy whose tick is refused paints what the tick would, its steam and its frozen look. A food in a hand is its
-holder's: it keeps its tick, its condition goes out as `FoodHand`, and the copy the others show in that hand is refused
-its tick on every peer and takes it. A client that lets a food go sends `FoodRelease`, taken from the player's drop bodies (`simulateDrop`,
-`forceDrop`), since the host's new copy has none of what the hand kept, and the host takes over `[V]`
-(`harness/autotest/autotest_food_state.cpp`: conditions, bites from each peer, a last bite, one burnt food on both, a
-burn written on a client's copy, steam and the frozen flag, a held food shown both ways, a throw from each peer, a
-rejoin; the verbs by reflection and the food `prop_food_C`). The host judges a release as a bite, within reach, with
-its temperature in 0 to 2000, its ripeness finite and in -1 to 1e9, and its use count no higher than the host copy's;
-one whose copy is not born yet waits 30 s for it, judged against where the sender stood, and a refused release is
-answered like a refused bite. A held food placed down, not thrown, is run by the same drill on both peers `[?]`. The white mushroom (`prop_food_mushroom7_C`) turns itself: its BeginPlay sets a looping 180 s timer whose `Transform` makes a `prop_puffballMature_C` one time in twenty and ends the mushroom. It crosses as any prop, whoever made it (a harvest, a spawner, the save, a hand). The roll is the host's: a client clears each copy's timer (`K2_ClearTimer` on `Transform`, the inverse of the Blueprint's own set) from the food lane's poll (`coop/props/prop_food_sync`), and the host's puffball and the mushroom's end reach it as a birth and a destroy. It used to be held off the wire altogether, taken for a hidden growing stage, so a client never saw a white mushroom at all. `[V]` on the rig (`harness/autotest/autotest_farm_harvest.cpp`): a white mushroom from each peer's harvest stands on both, every host copy's timer is set and no client copy's, and the host's two turned into two puffballs that stand on the client while its two copies went.
-
-The kitchen's machines and a placed radio or TV are on [kitchen-and-media.md](kitchen-and-media.md).
-
-A keyed prop's fire (`coop/props/prop_fire_sync`) is its `flameBase`, whose fuel burns it down through its own
-`fireDamage`, which only the host decides, so the host owns it. The host polls the burning props and sends each one's
-flame, its fuel and the speed it spends it, at its edge, on a refuel, every 2 s while it burns and once when it goes
-out (`PropFireState`); a client's copy shows that flame, lit by `prop_C`'s own `ignite`, and burns nothing down. A
-prop's `ignite` is refused on a client's copy whatever called it; inside the client's own lighter or torch it is that
-player's light and goes to the host with its fuel (`PropFireRequest`), and the host, with the sender within 8 m of the
-prop, lights its own copy, as single player would. A flame spreading or a burning body is the host's to roll. Salt
-rockets keep their own lane, a prop in a hand is left to its holder, and a joiner gets every burning prop again at its
-ready edge `[V]` (`harness/autotest/autotest_prop_fire.cpp`, three runs: a log the host lights and puts out, shown and
-out on the client, and a log the client's lighter lights by its own click, its copy unlit at the click and the host's
-flame back on it).
-
-The robot cleaner (`prop_roomba_C`) drives itself by physics, its turns its own, and its overlap takes items from the
-trash piles it passes into its own container. It is the host's: a client refuses the cleaner's tick and its pickup at
-the script-body gate, and while the host's cleaner runs the host claims its drive, so every copy follows the host's pose
-on the drive stream and a client turns the brushes itself. A client's press of the switch (action 5) is refused and
-asked of the host (`RoombaIntent`), which judges the reach and presses its own cleaner; every change of its `active`
-goes out (`RoombaState`), to a joiner too, and a copy takes it through the cleaner's own `use`
-(`coop/props/roomba_sync`) `[V]` (`coop/dev/roomba_probe`: the host's cleaner switched on, the client's copy within 10
-cm of it each second and resting 1 cm from it; the client's press switched the host's off and its own).
-
-A mop bucket (`prop_bucket_C`) holds its water as `Height`, with `soap` and the alcohol it brews beside it. Its tick
-pours the water out while it is tipped, fills it under water and brews; its left click fills it from water, waters a
-plant or throws the water out, a sponge dips in it and a jar takes from it. A cement bag's left click on a bucket with
-water and `canConcrete` turns it (`lib.replaceProp`) into a concrete bucket (`prop_concreteBucket_C`) of round(Height /
-MaxHeight * 20) `units`, taken from the bag. The trowel's left click takes one unit, a tip spills five, a 600 s timer
-dries it, and an empty one turns back into a mop bucket. All of it used to run on the peer it ran on and nowhere else: a
-client's water and mix stayed on its screen, and its concrete bucket existed only there (`coop/props/bucket_sync`). The
-host sends a mop bucket, a concrete bucket or a cement bag when it changes (`BucketState`): a bucket's own tick marks it
-when its state moved past a row's worth since the host last told it, and a verb the host runs marks what it changed. One
-bucket goes at most ten times a second, and with nothing changed the lane does no work. A joiner gets every one at its
-world-ready, the lane's one walk of the buckets. A client puts each row on its copy through the bucket's own `upd` or
-the concrete bucket's `updStage`. The client's concrete buckets are refused their tick at the script-body gate, so the
-spill, the drying and the turn back are the host's. Its mop buckets keep their tick for the water's look while tipped,
-and a change to one outside that tick, which is one of its own verbs, goes to the host as the water and soap the verb
-left (`BucketIntent` op 0). Its player's cement bag on a bucket (op 1) and trowel on a concrete bucket (op 2) are
-refused there and asked of the host, the trowel taking its load at once. The host judges each ask within 6 m of the
-sender's body, mixes with the bag's own rule and `lib.replaceProp`, whose births reach every client as any host birth,
-and runs `takeConcrete` on its own copy. A refused ask is answered with the host's row of the bucket to the sender
-alone, which puts its copy back. `[V]` on the rig, three peers (`coop/dev/bucket_drill`: fill, throw out, fill, mix,
-take, and the last take that turns it back, once by a client and once by the host): every step's water, units, stage and
-bag on all three peers; before the lane a client's every step stayed on its own copy, and its concrete bucket had no
-host element. The lane, its ReceiveTick watch included (21,000 calls a second), cost 0.56 ms a second on the host and
-0.45 to 0.54 on a client, against 0.64 and 1.03 to 1.06 when the host read them on a timer. A class counts by its parent
-chain: the base's mop bucket, `prop_bucket_mop_C`, a `prop_bucket_C` with nothing of its own, stood on each peer alone
-under an exact match (Ghezra/Multivoid issue 42) `[V]` (`VOTVCOOP_BUCKET_CLASS`, `VOTVCOOP_BUCKET_EXACT=1` its red arm:
-a client's fill read 35 there and 0 elsewhere; now every step matches on all three).
-
-A bucket's water and concrete and a cement bag's units are the host's ([props-buckets.md](props-buckets.md)); so are a
-light's switch ([props-switches.md](props-switches.md)), a photo's picture, a tape's repair and a custom picture ([props-camera-tape.md](props-camera-tape.md)).
-
 ## Who owns what
 
 | State | Owner | Shape |
@@ -553,7 +466,7 @@ edge that reaches a joiner before the prop it names is kept until the prop resol
 |---|---|
 | Two players who grab one keyed prop inside one round trip both hold it until the host's refusal reaches the one it did not keep, so the refused player sees the prop in hand for that round trip before it is taken away. A swinger's drag has no such judge: two peers dragging one lid each move their own copy. A release delayed past another peer's whole later hold of the prop still puts it back where the first holder let go, and a join's snapshot row read before a live stick, unstick or release can reach the joiner after it and undo it there, until the window's late re-flush corrects the prop | `[V]` the grab race (`coop/dev/director/grab_race_probe`): both peers fired the grab within 20 ms of each other, three runs; the host refused the client's hold each time, the client let go with no release, and over a 4 s watch no sample on either peer had two holders and the client's copy followed the host's stream in 138 of 139; `[V]` `coop/props/remote_prop_drive` leaves a door the local player drags to that drag; `[RD]` the rows carry no version; the join gate holds a live stick or release behind the snapshot rows, so a joiner applies the rows first `[?]` |
 | A prop let go of without a throw (a drop, a place) is flown by the host and streamed to rest, so the player who let go sees its own copy pulled onto the host's path, and past 32 coasting props a let-go lands by each peer's own physics. Before the host flew it, a fire extinguisher dropped from the hand ended between 0.2 and 152.6 cm apart on the two peers over fourteen drops, the widest where the client's copy stayed on a surface about a metre up that the host's copy landed on and rolled off | `[V]` the fire extinguisher drill (`coop/dev/fireext_drill`): the host's rest line (its last watch line where its copy had not settled) against the client's last watch line, which prints a move of 3 cm or more |
-| A prop whose own grab prelude adds to the base one gets only the base one on a receiver: the sprinkler's also detaches its hose, so the hose stays tied to a sprinkler another peer carries away. The glowstick's replaces the base one with its own release, which a receiver runs at a hold's begin (`coop/props/glowstick_sync`) before the base one | `[V]` the sprinkler and glowstick Blueprints: `prop_sprinkler_C`'s prelude calls `prop_C::playerGrabbed_pre` and `hose->detachSprinkler`, `prop_glowstick_C`'s calls `releaseGlowstick` alone; `coop/props/remote_prop` runs the base prelude |
+| A prop whose own grab prelude adds to the base one gets only the base one on a receiver: the sprinkler's also detaches its hose; the grabber's own cut reaches the others through the garden hose lane ([deployables.md](deployables.md)), which a grab of the sprinkler has not been driven through on the rig. The glowstick's replaces the base one with its own release, which a receiver runs at a hold's begin (`coop/props/glowstick_sync`) before the base one | `[V]` the sprinkler and glowstick Blueprints: `prop_sprinkler_C`'s prelude calls `prop_C::playerGrabbed_pre` and `hose->detachSprinkler`, `prop_glowstick_C`'s calls `releaseGlowstick` alone; `coop/props/remote_prop` runs the base prelude; `[?]` the sprinkler grab through `coop/world/ground_hose_sync` |
 | Only the prop-properties tool's press crosses. The stacker sets flags on the props it stacks and on its parent, a grab that unfreezes a frozen prop and a wall-mount that writes static and frozen directly each change the peer that did it alone | `[?]` `coop/props/prop_tool_flags` catches `tool_propProps_C::init` only; not yet measured in a two-peer run |
 | Another peer's hold can carry away the chair this peer sits in at the laptop, which single player never allows: the laptop freezes the seat only on the machine whose player sits | `[V]` the laptop Blueprint: `stabilizeSeat` sets the seat frozen, and the exit's `setPropProps` clears it; `coop/props/remote_prop` unfreezes a held copy at the hold's first pose |
 | A nested container's contents travel in container slices only: the player inventory's records and a prop's own record never carry them, so a container a client carries in its inventory across a rejoin, or one whose own record a prop lane sends, still names its slot as before; and several signal photos in one record, slice or inventory can pass that path's bound (a photo is 8.7 to 23.3 KB, a bound 32 to 56 KB), which refuses that carrier whole with a log | `[V]` `ue_wrap/actors/inventory` and `coop/props/prop_save_data` strip the nested contents, `coop/props/container_contents_io` attaches them; `coop/props/container_contents_publish`, `coop/items/player_inventory_sync` refuse | 

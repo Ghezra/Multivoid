@@ -67,17 +67,36 @@ a mirror and a save-loaded copy, and the host takes its hook while the client ho
 A garden hose (`coop/world/ground_hose_sync`) is laid on one peer: the coil used on a faucet spawns a
 `groundHose_C` there, and until the coil finishes it the hose's tick lays a point wherever that peer's own
 player walks. So only a finished hose crosses, as its own save record: its points and the keys of its
-faucet and sprinkler. The host sends each of its finished hoses when it is new or changed and its key once
-when it goes; a client lays the record on its copy, makes the copy when it has none, and ties it to its own
+faucet and sprinkler. The game announces what changes a finished hose, and the lane polls none of it: the hose's
+`finish`, `detachSprinkler` and, from a faucet's pickup, `gen` are watched through the script gate, and its
+end is the engine's end of play `[?]` until the rig proof; the one poll is a client's state whose faucet or
+sprinkler is not bound there yet, since no seam names that moment (the object index's listeners tell a birth, not the
+key written after it; the prop key index holds props, not the faucet; the appliance channel's callback runs on every
+hub pass). The host sends each hose an announcement names and
+its key when it goes; a client lays the record on its copy, makes the copy when it has none, and ties it to its own
 faucet and sprinkler of those keys, so the faucet's water, which the appliance lane already shares, runs
 its sprinkler there too. A hose a client lays, re-lays, cuts from its sprinkler or takes up goes to the host
-as a route or a removal; the host checks it (a faucet of its world, the points in the world and no more
-than 512, the sender by the hose's end or, for a removal, within 8 m of it) and lays or takes up its own,
-and its state answers. A client that changed a hose drops a host state older than its change until the
-answer comes. The hose's `getData` keeps the key of a sprinkler cut since, so the lane's record names an
-end that is not tied now as `None` `[V]` (`harness/autotest/autotest_ground_hose.cpp`, twice: a hose
-from each peer laid by its record, the host's faucet running the sprinkler on both, the client's cut and
-its taking up of the host's hose, each checked on the other).
+as a route or a removal; the host judges it (`coop/world/ground_hose_judge`: the sender by the hose's end or, for a removal,
+within 8 m of it; a faucet of its world that holds no other hose, and the same one a re-lay already holds, a free
+key, a first point at the faucet's connector, a last point within 50 cm of the sprinkler it names, steps of at most
+4 m, at most 512 points a route (the game has no bound: ours), at most 16 hoses a sender and 64 in all, the
+hoses of a client that left staying in the 64) `[?]` and lays a record it builds from the checked points and keys, or
+takes up its own, and its state answers; a route that names no faucet is judged only for a hose the host holds, the
+faucet's pickup. A refusal is counted by reason and answered with the host's hose of that key as an answer, which the
+client lays whatever it sent since (or a gone), the answers charged to the sender's reply budget by their chunks. A
+joiner is sent the host's hoses alone at its ready edge, and a gone for each hose its save held that the host has taken up since:
+the host keeps the keys of the standing hoses when each save is cut (`join_capture`), and a broadcast with no
+world-ready client sends none and retries none, so the set is the one way a change in the join window reaches the joiner. A client that changed a hose drops an ordinary host state older than its
+change until the host's answer comes. The hose's `getData` keeps the key of a sprinkler cut since, so the lane's record
+names an end that is not tied now as `None` `[?]`. The drill (`harness/autotest/autotest_ground_hose.cpp`) `[?]` until
+its rig proof decides each leg by the lane's own counts and never by a clock, in seven arms: green (a hose from each
+peer laid by its record, the host's faucets running the sprinkler on both, the client's cut, and its taking up of the
+host's hose, which the host must do and tell); red_state and red_intent (the lane sends no state, or no intent);
+forge (the host's hose far from both players; a client's four forged routes, each refused by its own reason, answered
+and none laid, one of them a route past the cap; then the client's re-lay of its copy of the host's hose, refused and
+answered, its copy the host's again) with red_judge (the host's judge off); join (the host, between the cut of a returning client's save and
+its ready edge, takes up the hose the save carries and lays a new one; the rejoined client must be laid the new hose, tied,
+and told the first gone) with red_join (the set is withheld).
 
 A hose's faucet is built: a faucet kit (`prop_faucet_C`) used on the ground above water leaves a `faucet_C`, a save
 actor whose record carries its tap and its hose's key, and whose action 7 takes it back up as the kit (a hose of fewer
@@ -188,15 +207,14 @@ standing on every peer.
 A hook its thrower still owns reaches a joiner on its keepalive. An anchored hook is a save actor
 of the host's and arrives with the save, and the game's own load re-resolves both of its attach
 keys in the joiner's world, and its pickup goes through the host like any other copy's. A garden hose arrives with the save and again from the host at the ready edge,
-which re-ties it in the joiner's world and carries what changed after the save was taken. Nails and walls arrive
-with the save and again at the ready edge, keyed, so the joiner applies the host's record to the piece its save made; a
-piece of the joiner's save the host does not name within 20 s goes. The deployables that are not built reach a joiner
-only through the save.
+which re-ties it in the joiner's world and carries what changed after the save was taken. The deployables that are not
+built reach a joiner only through the save.
 
 ## Known limits
 
 | Limit | Evidence |
 |---|---|
+| The deployables other than the hook, the rope and the garden hose (nail gun, wall builder, explosives, fishing rod, physgun) are not synced; a nail or a wall placed by one peer reaches the others only through the save at their next join | `[V]` no lane under `coop/props` catches them |
 | A hook whose save key the wire cannot carry (over 31 characters), or that has none, is not taken on a client: the press is refused there. The lane's hooks carry 23; the game's own keys and the level's hook were not measured | `[?]` `coop/items/hook_retrieve` |
 | The timed explosives and the fishing rod are not synced | `[V]` no lane carries them |
 | A garden hose reaches the others only once it is finished: while one player lays it, the others see the faucet without it. A sprinkler a hose ties is made static by the coil on the laying peer only | `[V]` `coop/world/ground_hose_sync` sends no laying hose; `prop_sprinkler_C`'s `connectHose` calls `setPropProps`, which the lane does not replay |

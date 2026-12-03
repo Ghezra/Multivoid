@@ -4,6 +4,7 @@
 
 #include "coop/config/config.h"
 #include "coop/config/config_registry.h"
+#include "coop/dev/host_keep_drill.h"  // [dev] the keep drill: a fixture sent to a joiner, its census-end, a client's copy
 #include "coop/net/protocol.h"
 #include "coop/net/session.h"
 #include "coop/net/wire_key_util.h"
@@ -22,6 +23,7 @@
 #include "ue_wrap/core/script_gate.h"
 #include "ue_wrap/core/types.h"
 #include "ue_wrap/engine/engine.h"
+#include "ue_wrap/engine/world_identity.h"  // AddWorldChangeListener: the kept fixtures belong to one world
 #include "ue_wrap/facts/function_row.h"
 
 #include <atomic>
@@ -58,7 +60,7 @@ std::vector<AB::Event> g_events;  // reused by every drain
 Counters g_counters;              // the drill's read
 
 // The field drill's red arms, read once: no_bind leaves a loaded branch unbound by its key (the host's branch then comes as a
-// copy beside it), no_census makes the census-end end nothing.
+// copy beside it), no_census makes the census-end end nothing, no_ships makes the client take no warp arrow.
 bool RedArm(const char* arm) {
     static const std::string s_arm = coop::config::ResolveEnum(coop::config_registry::rows::ambient_field_red);
     return s_arm == arm;
@@ -289,6 +291,7 @@ void HostPass(coop::net::Session& s) {
                 k.sentHasNest = hasNest;
                 ++sends;
                 ++g_counters.sent;
+                coop::dev::host_keep_drill::NoteFixtureSent(obj, k.wire.id, k.wire.family);
             } else {
                 again = true;
             }
@@ -297,7 +300,10 @@ void HostPass(coop::net::Session& s) {
                 if (!k.pendingSlots.Has(slot)) continue;
                 if (s.SendReliableToSlot(slot, coop::net::ReliableKind::AmbientFixtureState, &k.wire, sizeof(Payload))) {
                     k.pendingSlots.Clear(slot);
+                    k.sentAny = true;  // a joiner holds it now, so its end must reach that joiner
+                    k.sentHasNest = hasNest;
                     ++g_counters.sent;
+                    coop::dev::host_keep_drill::NoteFixtureSent(obj, k.wire.id, k.wire.family);
                 } else
                     again = true;
             }
@@ -324,6 +330,7 @@ void HostPass(coop::net::Session& s) {
             g_censusSlots.Clear(slot);
             ++g_counters.censusSent;
             UE_LOGI("ambient_fixture_sync: census to slot %d complete, %zu fixtures stand", slot, g_known.size());
+            coop::dev::host_keep_drill::NoteCensusEnd(slot);
         } else {
             again = true;
         }
@@ -422,6 +429,7 @@ void ReadLoaded() {
     g_counters.loaded = g_loaded.size();
     for (const Ref& r : g_shipCandidates)
         if (Live(r)) g_loadedShips.push_back(r);
+    g_counters.shipsLoaded = g_loadedShips.size();
     UE_LOGI("ambient_fixture_sync: the load brought %zu keyed branches and %zu warp arrows", g_loaded.size(),
             g_loadedShips.size());
     g_loadCandidates.clear();
@@ -502,6 +510,7 @@ void ApplyCensus() {
         AC::Destroy(r.obj);
         ++ships;
     }
+    g_counters.shipsEnded += ships;
     UE_LOGI("ambient_fixture_sync: census end -- %zu loaded branches and %zu warp arrows the host lacks ended", ended, ships);
     g_loaded.clear();
     g_loadedShips.clear();
@@ -532,11 +541,13 @@ void ApplyInbox() {
         }
         const bool branch = p.family == fam::kBranch;
         const bool ship = p.family == fam::kShip;
+        if (ship && RedArm("no_ships")) continue;
         auto it = g_copies.find(p.id);
         if (!p.alive) {
             if (it == g_copies.end()) continue;
             EndBranch(it->second.actor);
             g_copies.erase(it);
+            if (ship) ++g_counters.shipEnds;
             UE_LOGI("ambient_fixture_sync: fixture %u ended here", p.id);
             continue;
         }
@@ -569,6 +580,7 @@ void ApplyInbox() {
             ++(ship ? g_counters.shipCopies : branch ? g_counters.branchCopies : g_counters.holeCopies);
         }
         Copy& stored = g_copies.emplace(p.id, c).first->second;
+        coop::dev::host_keep_drill::NoteFixtureHeld(p.id, p.family);  // [dev] the keep drill: a copy made, or a loaded fixture bound
         if (branch) ApplyNest(stored, p.hasNest);
     }
 }
@@ -607,7 +619,31 @@ void ResolveWatches() {
 
 }  // namespace
 
-void Install(coop::net::Session* session) { g_session.store(session); }
+namespace {
+
+// The world changed: the fixtures a host kept across its last client's leaving name actors of the world that left, and
+// their addresses can be taken by new ones. They go now; the id counter stays, so no number is ever given twice. A client
+// holds none of these, so this is a no-op there.
+void OnWorldChange() noexcept {
+    g_known.clear();
+    g_ends.clear();
+    g_censusSlots.ClearAll();
+    g_work = false;
+}
+
+}  // namespace
+
+void Install(coop::net::Session* session) {
+    g_session.store(session);
+    static bool s_listening = false;  // a latched one-time registration
+    static bool s_said = false;       // a refusal is said once, not per pump tick
+    if (s_listening) return;
+    s_listening = ue_wrap::world_identity::AddWorldChangeListener(&OnWorldChange, "ambient_fixture_sync");
+    if (!s_listening && !s_said) {
+        s_said = true;
+        UE_LOGE("ambient_fixture_sync: the world-change list is full -- a host's kept fixtures outlive their world");
+    }
+}
 
 void Tick() {
     coop::net::Session* s = g_session.load();
@@ -625,40 +661,12 @@ void OnState(const coop::net::AmbientFixtureStatePayload& p) { g_inbox.push_back
 
 Counters Read() { return g_counters; }
 
-namespace {
-
-// HOST: the branches and warp arrows that stand now, the save's own among them. The births record seeds at the session's
-// start, before the gamemode's loadObjects has made the save's, and a joiner's census-end then ended each of its loaded
-// ones. Holes are not swept: a hole copy is spawned beside the joiner's loaded one, never bound to it.
-void SweepStanding() {
-    if (!IsHost()) return;
-    size_t found = 0;
-    for (const auto& [cls, family] : {std::pair<const wchar_t*, uint8_t>{L"beehiveBranch_C", fam::kBranch},
-                                      std::pair<const wchar_t*, uint8_t>{L"arirShipVanishing_C", fam::kShip}}) {
-        if (family == fam::kShip && RedWeek2NoShips()) continue;
-        for (void* o : R::FindObjectsByClass(cls)) {
-            if (!o || !R::IsLive(o) || R::NameStartsWith(R::NameOf(o), L"Default__")) continue;
-            const int32_t index = R::InternalIndexOf(o);
-            if (index < 0) continue;
-            const auto it = g_known.find(o);
-            if (it != g_known.end() && it->second.index == index) continue;
-            Known& k = Ensure(o, index, family);
-            if (family == fam::kBranch) TryReadKey(o, k);
-            ++found;
-        }
-    }
-    if (found) UE_LOGI("ambient_fixture_sync: %zu standing branches and warp arrows the births record had not named", found);
-}
-
-}  // namespace
-
 // A joiner is sent every fixture the host holds, to it alone, and then the census-end; a branch whose key is not known yet
 // is sent to everyone when it is. MTA sends a joiner the whole element tree in one add packet
 // (reference/mtasa-blue/Server/mods/deathmatch/logic/CMapManager.cpp:195-301), but a joiner's world here is a save, not an
 // empty world, so the snapshot needs an end marker that one atomic packet does not.
 void QueueConnectBroadcastForSlot(int slot) {
     if (slot <= 0 || slot >= coop::players::kMaxPeers) return;
-    SweepStanding();
     for (auto& kv : g_known) {
         Known& k = kv.second;
         if (k.wire.family == fam::kBranch && !k.keyKnown) continue;
@@ -669,7 +677,22 @@ void QueueConnectBroadcastForSlot(int slot) {
     g_work = true;
 }
 
-void OnDisconnect() {
+void OnDisconnect(coop::subsystems::DisconnectEdge edge) {
+    // A host whose last client left lives on: its fixtures and their numbers stay (a rejoiner is sent the same ones, none
+    // reused), and what the departed peers held goes: the joiners a fixture was still owed to, the census-ends owed, the
+    // ends queued for them. A world change drops the fixtures (OnWorldChange). MTA: CGame::QuitPlayer deletes the
+    // player's element alone, reference/mtasa-blue/Server/mods/deathmatch/logic/CGame.cpp:1596.
+    if (edge == coop::subsystems::DisconnectEdge::LastPeerLeft) {
+        for (auto& kv : g_known) {
+            kv.second.pendingSlots.ClearAll();
+            kv.second.sentAny = false;  // no client holds it now: a death while alone queues no end for a joiner who never had it
+        }
+        g_censusSlots.ClearAll();
+        g_ends.clear();
+        UE_LOGI("ambient_fixture_sync: the last client left -- %zu fixture(s) stay with the host, the next number is %u",
+                g_known.size(), g_nextId);
+        return;
+    }
     g_counters = Counters{};
     if (g_session.load() && g_session.load()->role() == coop::net::Role::Client) {
         for (const auto& kv : g_spawned)

@@ -484,10 +484,10 @@ void RegisterPropMirror(coop::element::ElementId eid,
         coop::pile_look::OnBound(static_cast<uint32_t>(eid), actor);
         coop::drive_payload_sync::OnBound(static_cast<uint32_t>(eid), actor, senderSlot);  // a data drive's row, by its author
         coop::walker_state_client::OnBound(actor, key);  // a walker copy takes the host's held pose and hunt
-        coop::roomba_sync::OnBound(static_cast<uint32_t>(eid), actor, cls.c_str());  // a cleaner copy joins the brush list and takes its held state
         coop::prop_switch_sync::OnBound(static_cast<uint32_t>(eid), actor);  // a light or hot plate copy takes its held switch
         coop::butter_churn_sync::OnBound(static_cast<uint32_t>(eid), actor);  // a churn copy takes its held state
-        coop::rdrone_sync::OnBound(static_cast<uint32_t>(eid), actor);  // a churn copy takes its held state  // a light or hot plate copy takes its held switch
+        coop::roomba_sync::OnBound(static_cast<uint32_t>(eid), actor, cls.c_str());  // a cleaner copy joins the brush list and takes its held state
+        coop::rdrone_sync::OnBound(static_cast<uint32_t>(eid), actor);  // a remote drone copy takes its held state
         coop::miner_sync::OnBound(static_cast<uint32_t>(eid), actor);  // a mining rig copy takes the state the host sent before it was here
         coop::bucket_sync::OnBound(static_cast<uint32_t>(eid), actor);  // a bucket or bag copy takes the row the host sent before it was here
         coop::dingus_sync::OnBound(actor, key);  // a dingus copy under a found key goes quiet at its bind, on every role

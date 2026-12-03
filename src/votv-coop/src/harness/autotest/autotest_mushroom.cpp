@@ -1,26 +1,32 @@
 // harness/autotest/autotest_mushroom.cpp -- TEST-ONLY: the mushrooms on two peers, the host's alone.
-//
-// The game makes mushrooms three ways, each driven here through the game's own classes:
-//   - a wild mushroom: a mushroomSpawner_C named by a list_shrooms row makes the prop at its own transform. The
-//     host's stands on the client once; the client picks it up and it leaves the host's world. A client's own
-//     spawner makes nothing on either peer (coop/world/spawn_authority).
-//   - the white mushroom, prop_food_mushroom7_C: the host's stands on the client once, its puffball timer cleared there;
-//     the host's Transform makes a mature puffball, which stands on the client once, and the client's copy goes.
-//   - a mushroom plant, growingPlant_shroom_7_C: a puffball's explosion throws 0 to 3 spores, and a spore's hit on
-//     grass, dirt or gravel plants one. Thrown spores can rest without planting, so each peer also runs a spore's
-//     hit event on traced ground with its physical material. The host's plants stand on the client under their
-//     keys; a client's explosions and spore hit plant nothing on either peer.
-// Each check logs `mushroom: PASS|FAIL <what>` or `mushroom: SKIP <why>`, ending with `mushroom: DONE fails=N`.
-// Gated by VOTVCOOP_RUN_MUSHROOM; the folder is VOTVCOOP_CAN_DIR.
+// Legs, each through the game's own classes: (1-3) a mushroomSpawner_C named by a list_shrooms row makes the host's wild
+// mushroom, which stands on the client once; the client picks it up; the client's own spawner makes nothing. (4) the
+// white mushroom prop_food_mushroom7_C crosses as any prop, only the host's copy keeps its puffball timer, and its
+// Transform makes a mature puffball that stands on the client once, the white mushroom gone. (5, 6) a spore's hit on
+// grass, dirt or gravel plants a growingPlant_shroom_7_C, the one way a puffball's spores plant: each peer runs the
+// spore's hit event on traced ground with its physical material. The host's plant stands on the client; a client's hit
+// plants nothing on either peer. A FAIL rests on a cause at a synchronous call's return (a count, a spawn_authority
+// refusal counter, a duplicate that arrived) and is said at once; an arrival (a birth, a state, an end) is the event
+// that passes, and a lapse of its bound, or a missing precondition, says INVALID. The host says PASS.
+// Gated by VOTVCOOP_RUN_MUSHROOM; the folder is VOTVCOOP_CAN_DIR. Reds, on the client: mushroom_red=no_spawner_row
+// (leg 3 says FAIL) and no_spore_row (leg 6 says FAIL).
 
 #include "harness/autotest.h"
 #include "harness/autotest/peer_signal.h"
 
+#include "coop/net/protocol.h"
 #include "coop/player/hand_item.h"
 #include "coop/player/players_registry.h"
 #include "coop/player/remote_player.h"
+#include "coop/props/join_membership_sweep.h"
+#include "coop/props/prop_act_request.h"
+#include "coop/props/prop_food_sync.h"
 #include "coop/props/prop_key_index.h"
+#include "coop/session/host_world_settle.h"
+#include "coop/session/join_progress.h"
 #include "coop/session/net_pump.h"
+#include "coop/session/rig_verdict.h"
+#include "coop/world/spawn_authority.h"
 #include "ue_wrap/actors/food.h"
 #include "ue_wrap/actors/growing_plant.h"
 #include "ue_wrap/actors/prop.h"
@@ -38,6 +44,7 @@
 #include "ue_wrap/engine/engine.h"
 #include "ue_wrap/engine/engine_mainplayer.h"
 #include "ue_wrap/engine/hit_result.h"
+#include "ue_wrap/core/cached_obj_ref.h"
 #include "ue_wrap/core/call.h"
 
 #include <windows.h>
@@ -59,28 +66,54 @@ namespace R  = ue_wrap::reflection;
 namespace E  = ue_wrap::engine;
 namespace GP = ue_wrap::growing_plant;
 namespace PS = harness::autotest::peer_signal;
+namespace RV = coop::rig_verdict;
 using PS::Await;
 using PS::AwaitText;
 using PS::Mark;
 using PS::WaitFor;
 
-int g_fails = 0;
+constexpr const char* kTag = "mushroom";
+constexpr const char* kSpawnerTag = "mushroomSpawner.Spawn";        // spawn_authority's rows
+constexpr const char* kSporeTag = "mushroomSpore.SphereHit";
+constexpr int kArrivalBound = 20;   // seconds a peer's births, states and ends have to cross: a lapse is INVALID
+int g_held = 0;   // the checks this peer judged that held
 
 template <class Fn>
 void OnGameThread(Fn&& fn) {
     ue_wrap::game_thread::RunAndWait([&fn](std::atomic<int>& d) { fn(); d.store(1); });
 }
 
-void Check(bool ok, const std::string& what) {
+// True when the check held. One that fails says the verdict now and the caller ends its run. A FAIL rests on an event that shows
+// its cause (a count at a synchronous call's return, a refusal counter, a duplicate that arrived), never on a bound.
+bool Check(bool ok, const std::string& what) {
     if (ok) {
+        ++g_held;
         UE_LOGI("mushroom: PASS %hs", what.c_str());
-    } else {
-        ++g_fails;
-        UE_LOGW("mushroom: FAIL %hs", what.c_str());
+        return true;
     }
+    UE_LOGW("mushroom: FAIL %hs", what.c_str());
+    RV::Say(kTag, RV::Outcome::Fail, "%s", what.c_str());
+    return false;
 }
 
-void Skip(const std::string& why) { UE_LOGW("mushroom: SKIP %hs", why.c_str()); }
+// A leg that cannot run measures nothing: INVALID, and the caller ends its run.
+void Invalid(const std::string& why) { RV::Say(kTag, RV::Outcome::Invalid, "%s", why.c_str()); }
+
+// An arrival (a birth, a state, an end crossing from the other peer): the event passes, a lapse of the bound is INVALID.
+// False when the verdict is said.
+template <class Pred>
+bool Arrives(const char* what, Pred pred, int seconds = kArrivalBound) {
+    if (WaitFor(what, seconds, pred, false)) return true;
+    Invalid(std::string("nothing arrived within the bound: ") + what);
+    return false;
+}
+
+// This peer's count of the calls spawn_authority's row refused. Game thread inside.
+uint64_t RefusalNow(const char* tag) {
+    uint64_t n = 0;
+    OnGameThread([&] { n = coop::spawn_authority::RefusalCount(tag); });
+    return n;
+}
 
 std::string Narrow(const std::wstring& w) {
     std::string out;
@@ -185,14 +218,13 @@ std::set<std::string> KeysNear(const ue_wrap::FVector& at, float radius) {
     return keys;
 }
 
-// How many copies of `key` stand within `radius` of `at`, of the same class: one, or a duplicate.
-int CopiesNear(const std::string& key, const std::string& cls, const ue_wrap::FVector& at, float radius) {
+// How many props of class `cls` stand within `radius` of `at`: one, or a duplicate.
+int CopiesNear(const std::string& cls, const ue_wrap::FVector& at, float radius) {
     int n = 0;
     OnGameThread([&] {
         const std::wstring wc = Widen(cls);
         for (const NearProp& p : PropsNear(at, radius, wc.c_str())) n += (p.cls == cls) ? 1 : 0;
     });
-    (void)key;
     return n;
 }
 
@@ -311,9 +343,8 @@ std::set<std::string> Split(const std::string& s) {
     return out;
 }
 
-// The plants that appeared since `before`, read after `seconds` more for the spores in flight to land.
-std::set<std::string> PlantsSince(const std::set<std::string>& before, int seconds) {
-    ::Sleep(static_cast<DWORD>(seconds) * 1000);
+// The mushroom plants that stand now and did not in `before`.
+std::set<std::string> NewPlants(const std::set<std::string>& before) {
     std::set<std::string> fresh;
     for (const std::string& k : ShroomPlants())
         if (!before.count(k)) fresh.insert(k);
@@ -345,217 +376,203 @@ bool SporeHit() {
     return ok;
 }
 
-// The live spores and where they are, logged: what an explosion threw and where it went.
-void LogSpores(const char* when) {
+// ---- the picker ----
+
+// This client's one press on the mushroom: its hand holds it (the event that passes), or the host's act judge refused it (the
+// cause that fails, counted by prop_act_request); a lapse of the bound is INVALID. False when the verdict is said.
+bool PickUp(const std::string& key) {
+    namespace PA = coop::prop_act_request::dev;
+    const auto refusals = [] {
+        uint32_t n = 0;
+        for (uint8_t r = 1; r < coop::net::kPropActReasons; ++r) n += PA::RefusedCount(static_cast<coop::net::PropActReason>(r));
+        return n;
+    };
+    uint32_t was = 0;
+    bool pressed = false;
     OnGameThread([&] {
-        void* cls = R::FindClass(L"mushroomSpore_C");
-        if (!cls) {
-            UE_LOGI("mushroom: spores %hs: the class is not loaded", when);
-            return;
-        }
-        struct Acc { int n = 0; std::string where; } acc;
-        ue_wrap::object_index::ForEachInstance(cls, [](void* c, void* obj, int32_t) {
-            auto* a = static_cast<Acc*>(c);
-            if (R::NameStartsWith(R::NameOf(obj), L"Default__")) return;
-            ue_wrap::FVector p{};
-            if (!E::TryGetActorLocation(obj, p)) return;
-            ++a->n;
-            if (a->n <= 4) a->where += " (" + FormatPoint(p) + ")";
-        }, &acc);
-        UE_LOGI("mushroom: spores %hs: %d live%hs", when, acc.n, acc.where.c_str());
+        was = refusals();
+        void* player = coop::players::Registry::Get().Local();
+        void* prop = coop::prop_key_index::Find(Widen(key));
+        bool collected = false;
+        pressed = player && prop && E::CallMainPlayerHoldObject(player, prop, collected);
+    });
+    if (!pressed) {
+        Invalid("2: the press on the host's mushroom did not run (no player, no copy, or no hold call)");
+        return false;
+    }
+    int outcome = 0;
+    const bool decided = WaitFor("the mushroom in the hand", kArrivalBound, [&] {
+        OnGameThread([&] {
+            if (refusals() > was) outcome = 2;
+            else if (coop::hand_item::LocalHandActor() != nullptr) outcome = 1;
+        });
+        return outcome != 0;
+    }, false);
+    if (outcome == 2) return Check(false, "2: the host refused the client's pickup of its mushroom");
+    if (!decided) {
+        Invalid("2: the client's hand held nothing and no refusal came after its press");
+        return false;
+    }
+    return Check(true, "2: the client's player picked the host's mushroom up");
+}
+
+// ---- readiness ----
+
+bool WaitHostReady() {
+    return WaitFor("the host's player and a settled world", 240, [&] {
+        bool ok = false;
+        OnGameThread([&] {
+            ok = coop::players::Registry::Get().Local() && coop::host_world_settle::Settled() &&
+                 ue_wrap::object_index::IsSeeded() && ue_wrap::object_index::Backlog() == 0;
+        });
+        return ok;
     });
 }
 
-// Puffball explosions 150 cm over plantable ground, `count` of them 5 s apart, or until one plants when
-// `untilPlanted`. Returns how many were set off; 0 when no ground or class was found.
-int Explode(int count, bool untilPlanted, const std::set<std::string>& before) {
-    ue_wrap::FVector at{};
-    if (!PlantableGround(at)) return 0;
-    at.Z += 150.f;
-    int n = 0;
-    for (; n < count; ++n) {
-        if (!SpawnAt(L"puffballExplosion_C", nullptr, at)) break;
-        ::Sleep(300);
-        LogSpores("0.3 s after an explosion");
-        ::Sleep(2000);
-        LogSpores("2.3 s after it");
-        if (untilPlanted && !PlantsSince(before, 5).empty()) return n + 1;
-        if (!untilPlanted) ::Sleep(5000);
-    }
-    return n;
-}
-
-// ---- the picker ----
-
-bool PickUp(const std::string& key) {
-    for (int attempt = 0; attempt < 5; ++attempt) {
+bool WaitClientReady() {
+    return WaitFor("the client's world and the host's puppet", 240, [&] {
+        bool ok = false;
         OnGameThread([&] {
-            void* player = coop::players::Registry::Get().Local();
-            void* prop = coop::prop_key_index::Find(Widen(key));
-            bool collected = false;
-            if (player && prop) E::CallMainPlayerHoldObject(player, prop, collected);
+            coop::RemotePlayer* puppet = coop::players::Registry::Get().Puppet(0);
+            ok = coop::players::Registry::Get().Local() && puppet && puppet->valid() && coop::net_pump::HasAnnouncedWorldReady() &&
+                 coop::join_progress::CurrentPhase() == coop::join_progress::Phase::Idle && coop::net_pump::IsWorldSettled() &&
+                 coop::join_membership_sweep::HasLoadTailQuiesced();
         });
-        if (WaitFor("the mushroom in the hand", 3, [&] {
-                bool held = false;
-                OnGameThread([&] { held = coop::hand_item::LocalHandActor() != nullptr; });
-                return held;
-            }, false))
-            return true;
-    }
-    return false;
+        return ok;
+    });
 }
 
 // ---- the two roles ----
 
 void RunHost() {
+    if (!WaitHostReady()) return;
     if (!Await("client_ready")) return;
 
-    // 1. The host's wild mushroom.
+    // 1. The host's wild mushroom: the spawner's Spawn is synchronous, so the prop is counted the moment its key is minted.
     const std::wstring prop = FirstShroomProp();
     UE_LOGI("mushroom: the first list_shrooms prop is '%ls'", prop.c_str());
     ue_wrap::FVector at{};
-    std::string wildKey = "none", wildCls, wildAt;
     if (prop.empty() || !Beside(150.f, 0.f, at)) {
-        Skip("1: no list_shrooms prop or no host player");
-    } else {
-        const std::set<std::string> before = KeysNear(at, 150.f);
-        Check(RunSpawner(at, prop), "1: the host's mushroom spawner ran its Spawn");
-        std::vector<NearProp> fresh;
-        WaitFor("the host's wild mushroom", 10, [&] { return !(fresh = NewSince(before, at, 150.f)).empty(); }, false);
-        Check(fresh.size() == 1, "1: the host's spawner made one mushroom (" + std::to_string(fresh.size()) + ")");
-        if (!fresh.empty()) {
-            wildKey = fresh[0].key;
-            wildCls = fresh[0].cls;
-            wildAt = FormatPoint(fresh[0].at);
-            UE_LOGI("mushroom: the host's wild mushroom %hs %hs at %hs", wildCls.c_str(), wildKey.c_str(),
-                    wildAt.c_str());
-        }
+        Invalid("1: no list_shrooms prop or no host player");
+        return;
     }
+    const std::set<std::string> beforeWild = KeysNear(at, 150.f);
+    if (!RunSpawner(at, prop)) {
+        Invalid("1: the host's mushroom spawner did not run its Spawn (no class, no spawn, or no dispatch)");
+        return;
+    }
+    std::vector<NearProp> wild;
+    if (!Arrives("the host's wild mushroom", [&] {
+            wild = NewSince(beforeWild, at, 150.f);
+            return !wild.empty() && !wild[0].key.empty();
+        }))
+        return;
+    if (!Check(wild.size() == 1, "1: the host's spawner made one mushroom (" + std::to_string(wild.size()) + ")")) return;
+    const std::string wildKey = wild[0].key, wildCls = wild[0].cls, wildAt = FormatPoint(wild[0].at);
+    UE_LOGI("mushroom: the host's wild mushroom %hs %hs at %hs", wildCls.c_str(), wildKey.c_str(), wildAt.c_str());
     Mark("wild", wildKey + "|" + wildCls + "|" + wildAt);
     if (!Await("wild_seen")) return;
 
-    // 2. The client picks it up: it leaves the host's world.
+    // 2. The client picks it up: it leaves the host's world (the client says FAIL if its pickup was refused).
     if (!Await("wild_picked")) return;
-    if (wildKey != "none") {
-        const bool gone = WaitFor("the picked mushroom gone from the host", 15, [&] { return !HasKey(wildKey); }, false);
-        Check(gone, "2: the client's pickup took the host's mushroom out of the world");
-    }
+    if (!Arrives("the picked mushroom gone from the host", [&] { return !HasKey(wildKey); })) return;
+    Check(true, "2: the client's pickup took the host's mushroom out of the world");
+    // Every keyed prop the host holds before the client's spawner runs: what the client's call could add.
+    std::set<std::string> beforeClientSpawn;
+    OnGameThread([&] { beforeClientSpawn = KeysOf(PropsNear(at, 1.0e7f)); });
     Mark("wild_gone_seen");
 
-    // 3. The client's own spawner: nothing on the host where it stood.
+    // 3. The client's own spawner: the client says FAIL unless its gate refused the call and nothing was born; with nothing
+    // born there is nothing to cross, so the host reads once.
     std::string clientSpot;
     if (!AwaitText("client_spawner", clientSpot)) return;
-    if (clientSpot != "none") {
+    {
         const ue_wrap::FVector cAt = ParsePoint(clientSpot);
-        const std::set<std::string> before = KeysNear(cAt, 150.f);
-        ::Sleep(3000);
-        Check(NewSince(before, cAt, 150.f).empty(), "3: the client's own spawner made nothing on the host");
+        if (!Check(NewSince(beforeClientSpawn, cAt, 150.f).empty(), "3: the client's own spawner made nothing on the host")) return;
     }
     Mark("client_spawner_seen");
 
-    // 4. The host's white mushroom crosses; its Transform, the host's alone, makes a mature puffball the client sees.
-    std::string puffKey = "none", puffCls, puffAt;
+    // 4. The white mushroom crosses, its timer is the host's alone; its Transform makes a mature puffball the client sees.
     ue_wrap::FVector gAt{};
-    if (Beside(-150.f, 0.f, gAt)) {
-        void* young = SpawnAt(L"prop_food_mushroom7_C", L"/Game/objects/prop_food_mushroom7.prop_food_mushroom7_C", gAt);
-        Check(young != nullptr, "4: the host's white mushroom stands");
-        Mark("young", FormatPoint(gAt));
-        if (!Await("young_seen")) return;
-        constexpr float kAnywhere = 1.0e7f;  // the stage falls before it turns: the puffball is found by class
-        std::set<std::string> before;
-        OnGameThread([&] { before = KeysOf(PropsNear(gAt, kAnywhere, L"prop_puffballMature_C")); });
-        bool turned = false;
-        for (int i = 0; i < 400 && young && !turned; ++i) {
-            OnGameThread([&] {
-                if (R::IsLive(young)) ue_wrap::component_calls::CallParamlessNamed(young, L"Transform");
-                turned = !R::IsLive(young);
-            });
+    if (!Beside(-150.f, 0.f, gAt)) {
+        Invalid("4: no host player to stand the white mushroom beside");
+        return;
+    }
+    ue_wrap::CachedObjRef young;
+    void* made = SpawnAt(L"prop_food_mushroom7_C", L"/Game/objects/prop_food_mushroom7.prop_food_mushroom7_C", gAt);
+    OnGameThread([&] { young.Set(made); });
+    bool hostArmed = false;
+    std::string youngKey;
+    OnGameThread([&] {
+        if (void* p = young.Get()) {
+            hostArmed = ue_wrap::food::PuffballTransformArmed(p);
+            youngKey = Narrow(ue_wrap::prop::GetKeyString(p));
         }
-        Check(turned, "4: the white mushroom's Transform turned it");
-        std::vector<NearProp> fresh;
-        WaitFor("the host's mature puffball", 10, [&] {
-            fresh.clear();
+    });
+    if (youngKey.empty() || !hostArmed) {
+        Invalid("4: the host's white mushroom did not stand with its own puffball timer set (the game's BeginPlay)");
+        return;
+    }
+    Mark("young", youngKey);
+    if (!Await("young_seen")) return;
+    constexpr float kAnywhere = 1.0e7f;  // the mushroom falls before it turns: the puffball is found by class
+    std::set<std::string> beforePuff;
+    OnGameThread([&] { beforePuff = KeysOf(PropsNear(gAt, kAnywhere, L"prop_puffballMature_C")); });
+    bool turned = false;
+    for (int i = 0; i < 400 && !turned; ++i) {
+        OnGameThread([&] {
+            void* p = young.Get();
+            if (p) ue_wrap::component_calls::CallParamlessNamed(p, L"Transform");
+            turned = young.Get() == nullptr;
+        });
+    }
+    if (!turned) {
+        Invalid("4: the white mushroom's own Transform did not turn it in 400 calls");
+        return;
+    }
+    std::vector<NearProp> puffs;
+    if (!Arrives("the host's mature puffball", [&] {
+            puffs.clear();
             OnGameThread([&] {
                 for (NearProp& p : PropsNear(gAt, kAnywhere, L"prop_puffballMature_C"))
-                    if (!before.count(p.key)) fresh.push_back(p);
+                    if (!beforePuff.count(p.key)) puffs.push_back(p);
             });
-            return !fresh.empty();
-        }, false);
-        Check(fresh.size() == 1, "4: the Transform made one mature puffball (" + std::to_string(fresh.size()) + ")");
-        if (!fresh.empty()) {
-            puffKey = fresh[0].key;
-            puffCls = fresh[0].cls;
-            puffAt = FormatPoint(fresh[0].at);
-        }
-    } else {
-        Mark("young", "none");
-        if (!Await("young_seen")) return;
-    }
-    Mark("puffball", puffKey + "|" + puffCls + "|" + puffAt);
+            return !puffs.empty();
+        }))
+        return;
+    if (!Check(puffs.size() == 1, "4: the Transform made one mature puffball (" + std::to_string(puffs.size()) + ")")) return;
+    Mark("puffball", puffs[0].key + "|" + puffs[0].cls + "|" + FormatPoint(puffs[0].at));
     if (!Await("puffball_seen")) return;
 
-    // 5. The host's puffball explosion: the plants its spores make stand on the client.
-    std::set<std::string> plantsBefore = ShroomPlants();
-    std::set<std::string> fresh;
-    const int set = Explode(10, true, plantsBefore);
-    if (set == 0) {
-        Skip("5: no grass, dirt or gravel within 60 m of the host, or no puffball explosion class");
-    } else {
-        fresh = PlantsSince(plantsBefore, 10);
-        UE_LOGI("mushroom: the host's %d explosion(s) planted %d mushroom plant(s): %hs", set,
-                static_cast<int>(fresh.size()), Join(fresh).c_str());
-        if (fresh.empty()) Skip("5: the host's thrown spores came to rest without planting (the game's surface test)");
+    // 5. The host's spore hit: its body plants one mushroom plant, which stands on the client. The hit is synchronous; the plant is
+    // the arrival.
+    const std::set<std::string> beforeHit = ShroomPlants();
+    if (!SporeHit()) {
+        Invalid("5: the host's spore hit did not dispatch (no plantable ground, component or material, or no spore class)");
+        return;
     }
-    {
-        const std::set<std::string> beforeHit = ShroomPlants();
-        Check(SporeHit(), "5: the host's spore hit ran");
-        const std::set<std::string> hit = PlantsSince(beforeHit, 3);
-        Check(hit.size() == 1, "5: the host's spore hit planted one mushroom plant (" + Join(hit) + ")");
-        fresh.insert(hit.begin(), hit.end());
-    }
-    Mark("host_plants", Join(fresh));
+    std::set<std::string> hit;
+    if (!Arrives("the host's spore hit's plant", [&] { return !(hit = NewPlants(beforeHit)).empty(); })) return;
+    if (!Check(hit.size() == 1, "5: the host's spore hit planted one mushroom plant (" + Join(hit) + ")")) return;
+    Mark("host_plants", Join(hit));
     if (!Await("host_plants_seen")) return;
 
-    // 6. The client's own explosion: no plant on the host. Step 5's spores still in flight are waited out first (up to 30 s):
-    // one landing inside this window planted a mushroom the client had no part in (three peers).
-    for (int i = 0; i < 60; ++i) {
-        int spores = 0;
-        OnGameThread([&] {
-            if (void* cls = ue_wrap::object_index::ClassByName(L"mushroomSpore_C"))
-                ue_wrap::object_index::ForEachInstance(cls, [](void* c, void* obj, int32_t) {
-                    if (obj && R::IsLive(obj) && !R::NameStartsWith(R::NameOf(obj), L"Default__")) ++*static_cast<int*>(c);
-                }, &spores);
-        });
-        if (spores == 0) break;
-        ::Sleep(500);
-    }
-    ::Sleep(2000);   // the last spore's plant is born a moment after the spore goes
-    plantsBefore = ShroomPlants();
+    // 6. The client's own spore hit: the client says FAIL unless its gate refused the body and no plant stood after the call. With
+    // no plant made there is nothing to cross, so the host reads once.
+    const std::set<std::string> plantsBefore = ShroomPlants();
     Mark("client_throw_go");
     if (!Await("client_threw")) return;
-    const std::set<std::string> after = PlantsSince(plantsBefore, 10);
-    Check(after.empty(), "6: the client's own explosions and spore hit planted nothing on the host (" + Join(after) + ")");
+    const std::set<std::string> after = NewPlants(plantsBefore);
+    if (!Check(after.empty(), "6: the client's own spore hit planted nothing on the host (" + Join(after) + ")")) return;
     Mark("host_done");
     if (!Await("client_done")) return;
-    UE_LOGI("mushroom: DONE fails=%d", g_fails);
+    RV::Say(kTag, RV::Outcome::Pass,
+            "the host's spawner, the client's pickup, the client's own spawner, the white mushroom and its puffball, the host's "
+            "spore hit and the client's own spore hit held (%d checks on the host)", g_held);
 }
 
 void RunClient() {
-    bool ready = false;
-    for (int i = 0; i < 480 && !ready; ++i) {
-        OnGameThread([&] { ready = coop::net_pump::HasAnnouncedWorldReady(); });
-        if (!ready) ::Sleep(500);
-    }
-    if (!WaitFor("the host's puppet", 60, [&] {
-            bool have = false;
-            OnGameThread([&] {
-                coop::RemotePlayer* p = coop::players::Registry::Get().Puppet(0);
-                have = p && p->valid();
-            });
-            return have;
-        }))
-        return;
-    ::Sleep(10000);  // the join settles before the props are read (local/rig notes)
+    if (!WaitClientReady()) return;
     Mark("client_ready");
 
     // 1. The host's wild mushroom stands here, once.
@@ -568,53 +585,80 @@ void RunClient() {
         std::getline(in, wildCls, '|');
         std::getline(in, wildAt, '|');
     }
-    if (wildKey != "none") {
-        const ue_wrap::FVector at = ParsePoint(wildAt);
-        const bool there = WaitFor("the host's wild mushroom here", 15, [&] { return HasKey(wildKey); }, false);
-        Check(there, "1: the host's wild mushroom stands on the client under its key");
-        Check(CopiesNear(wildKey, wildCls, at, 100.f) == 1,
-              "1: one copy of it here (" + std::to_string(CopiesNear(wildKey, wildCls, at, 100.f)) + ")");
+    if (!Arrives("the host's wild mushroom here", [&] { return HasKey(wildKey); })) return;
+    {
+        const int copies = CopiesNear(wildCls, ParsePoint(wildAt), 100.f);
+        if (!Check(copies == 1, "1: the host's wild mushroom stands on the client under its key, one copy (" +
+                                    std::to_string(copies) + ")"))
+            return;
     }
     Mark("wild_seen");
 
     // 2. This player picks it up.
-    if (wildKey != "none") Check(PickUp(wildKey), "2: the client's player picked the host's mushroom up");
+    if (!PickUp(wildKey)) return;
     Mark("wild_picked");
     if (!Await("wild_gone_seen")) return;
 
-    // 3. This peer's own spawner makes nothing here.
+    // 3. This peer's own spawner makes nothing here: its gate refuses the call (the cause), and the call is synchronous.
     const std::wstring prop = FirstShroomProp();
     ue_wrap::FVector at{};
     if (prop.empty() || !Beside(150.f, 0.f, at)) {
-        Skip("3: no list_shrooms prop or no client player");
-        Mark("client_spawner", "none");
-    } else {
+        Invalid("3: no list_shrooms prop or no client player");
+        return;
+    }
+    {
         const std::set<std::string> before = KeysNear(at, 150.f);
-        RunSpawner(at, prop);
-        ::Sleep(3000);
+        const uint64_t was = RefusalNow(kSpawnerTag);
+        const bool ran = RunSpawner(at, prop);
+        const uint64_t refused = RefusalNow(kSpawnerTag) - was;
         const std::vector<NearProp> fresh = NewSince(before, at, 150.f);
-        Check(fresh.empty(), "3: the client's own spawner made nothing here (" + std::to_string(fresh.size()) + ")");
+        if (refused == 0) {
+            if (!ran) Invalid("3: the client's spawner call did not dispatch and the gate counted none");
+            else Check(false, "3: the client's own spawner was not refused here (refused +0, " + std::to_string(fresh.size()) +
+                                  " mushrooms made)");
+            return;
+        }
+        if (!Check(fresh.empty(), "3: the client's own spawner was refused " + std::to_string(refused) + " time(s) and made nothing here (" +
+                                      std::to_string(fresh.size()) + ")"))
+            return;
         Mark("client_spawner", FormatPoint(at));
     }
     if (!Await("client_spawner_seen")) return;
 
-    // 4. The host's white mushroom is here once, its puffball timer cleared; after the host's Transform its copy goes and
-    // the mature puffball is here, once.
-    std::string young;
-    if (!AwaitText("young", young)) return;
-    ue_wrap::FVector youngAt{};
-    if (young != "none") {
-        ::Sleep(3000);
-        int n = 0, armed = 0;
-        youngAt = ParsePoint(young);
+    // 4. The host's white mushroom stands here once with its puffball timer cleared (only the host's turns); its mature
+    // puffball is here, once, and the white mushroom is gone.
+    std::string youngKey;
+    if (!AwaitText("young", youngKey)) return;
+    if (!Arrives("the host's white mushroom here", [&] { return HasKey(youngKey); })) return;
+    {
+        ue_wrap::FVector copyAt{};
         OnGameThread([&] {
-            for (const NearProp& p : PropsNear(youngAt, 300.f, L"prop_food_mushroom7_C")) {
-                ++n;
-                if (p.actor && ue_wrap::food::PuffballTransformArmed(p.actor)) ++armed;
-            }
+            if (void* copy = coop::prop_key_index::Find(Widen(youngKey))) E::TryGetActorLocation(copy, copyAt);
         });
-        Check(n == 1, "4: the host's white mushroom stands here once (" + std::to_string(n) + " here)");
-        Check(armed == 0, "4: its puffball timer is cleared here (" + std::to_string(armed) + " armed)");
+        const int copies = CopiesNear("prop_food_mushroom7_C", copyAt, 100.f);
+        if (!Check(copies == 1, "4: the host's white mushroom stands on the client under its key, one copy (" +
+                                    std::to_string(copies) + ")"))
+            return;
+        // The timer clears at the copy's BeginPlay (prop_food_sync's watch): the clear is the event, a failed clear the cause.
+        const uint64_t failedWas = coop::props::prop_food_sync::GetPuffballClears().failed;
+        int outcome = 0;
+        const bool decided = WaitFor("the white mushroom's timer cleared here", kArrivalBound, [&] {
+            OnGameThread([&] {
+                void* copy = coop::prop_key_index::Find(Widen(youngKey));
+                if (coop::props::prop_food_sync::GetPuffballClears().failed > failedWas) outcome = 2;
+                else if (copy && !ue_wrap::food::PuffballTransformArmed(copy)) outcome = 1;
+            });
+            return outcome != 0;
+        }, false);
+        if (outcome == 2) {
+            Check(false, "4: the white mushroom's puffball timer did not clear on the client");
+            return;
+        }
+        if (!decided) {
+            Invalid("4: the white mushroom's puffball timer was still set on the client at the bound");
+            return;
+        }
+        Check(true, "4: the white mushroom's puffball timer is cleared on the client");
     }
     Mark("young_seen");
     std::string puff;
@@ -626,46 +670,48 @@ void RunClient() {
         std::getline(in, puffCls, '|');
         std::getline(in, puffAt, '|');
     }
-    if (puffKey != "none") {
-        const bool there = WaitFor("the host's mature puffball here", 15, [&] { return HasKey(puffKey); }, false);
-        Check(there, "4: the host's mature puffball stands on the client under its key");
-        Check(CopiesNear(puffKey, puffCls, ParsePoint(puffAt), 100.f) == 1, "4: one copy of it here");
-        int left = 0;
-        OnGameThread([&] { left = static_cast<int>(PropsNear(youngAt, 1000.f, L"prop_food_mushroom7_C").size()); });
-        Check(left == 0, "4: the white mushroom's copy went with the host's Transform (" + std::to_string(left) + " left)");
-    }
+    if (!Arrives("the host's mature puffball here", [&] { return HasKey(puffKey); })) return;
+    if (!Check(CopiesNear(puffCls, ParsePoint(puffAt), 100.f) == 1,
+               "4: the host's mature puffball stands on the client under its key, one copy"))
+        return;
+    if (!Arrives("the white mushroom gone from the client", [&] { return !HasKey(youngKey); })) return;
+    Check(true, "4: the host's white mushroom is gone from the client once it turned");
     Mark("puffball_seen");
 
-    // 5. The host's spores' plants stand here.
+    // 5. The host's spore hit's plant stands here.
     std::string hostPlants;
     if (!AwaitText("host_plants", hostPlants)) return;
     const std::set<std::string> want = Split(hostPlants);
-    if (!want.empty()) {
-        std::set<std::string> have;
-        const bool all = WaitFor("the host's mushroom plants here", 20, [&] {
-            have = ShroomPlants();
+    if (!Arrives("the host's mushroom plants here", [&] {
+            const std::set<std::string> have = ShroomPlants();
             for (const std::string& k : want)
                 if (!have.count(k)) return false;
             return true;
-        }, false);
-        Check(all, "5: every mushroom plant the host's spores made stands on the client (" + hostPlants + ")");
-    }
+        }))
+        return;
+    Check(true, "5: every mushroom plant the host's spore hit made stands on the client (" + hostPlants + ")");
     Mark("host_plants_seen");
 
-    // 6. This peer's own explosion plants nothing here.
+    // 6. This peer's own spore hit plants nothing here: its body is refused (the cause) and no plant stands when the
+    // synchronous call returns.
     if (!Await("client_throw_go")) return;
     const std::set<std::string> before = ShroomPlants();
-    const int set = Explode(8, false, before);
-    UE_LOGI("mushroom: the client set off %d explosion(s)", set);
-    const bool hitRan = SporeHit();  // dispatched or not, its body is refused here: the check is the plant count
-    if (set == 0) Skip("6: no plantable ground near the client, or no puffball explosion class");
-    const std::set<std::string> after = PlantsSince(before, 10);
+    const uint64_t was = RefusalNow(kSporeTag);
+    const bool hitRan = SporeHit();
+    const uint64_t refused = RefusalNow(kSporeTag) - was;
+    const std::set<std::string> after = NewPlants(before);
+    if (refused == 0) {
+        if (!hitRan) Invalid("6: the client's spore hit did not dispatch (no plantable ground, component or material) and the gate counted none");
+        else Check(false, "6: the client's own spore hit was not refused here (refused +0, plants made: " + Join(after) + ")");
+        return;
+    }
+    if (!Check(after.empty(), "6: the client's own spore hit was refused " + std::to_string(refused) +
+                                  " time(s) and planted nothing here (" + Join(after) + ")"))
+        return;
     Mark("client_threw");
-    if (set > 0 || hitRan)
-        Check(after.empty(), "6: the client's own explosions and spore hit planted nothing here (" + Join(after) + ")");
     if (!Await("host_done")) return;
     Mark("client_done");
-    UE_LOGI("mushroom: DONE fails=%d", g_fails);
+    UE_LOGI("mushroom: the client's %d checks held", g_held);
 }
 
 }  // namespace

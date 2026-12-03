@@ -62,6 +62,25 @@ follows it); the mix and transfer judges refuse what the count cannot pay, and a
 count `[?]`. A trowel's take is the game's own rule. The host's own player's verb on a target a client has reserved is
 cancelled for that round trip.
 
+## The metal detector
+
+`comp_metalDetector_C::checkRadius` runs every 0.25 s while the detector is
+on. It traces 5 m along the detector's own forward vector, finds the closest buried item within 25 m of the hit that
+lies ahead of the hit along that vector, and sets the strength (`powr`, 0 to 1) and the beep interval (`maxt`, 1 s down
+to 0.05 s as `powr` to the fourth rises, 2 s with nothing found). Only with an item found does it show a pulse at the
+hit (`eff_metalDetectorPulse`) and beep at the pitch 1 to 1.5 (`powr` squared); with none the beep stays at 0.8. After
+each of its own checks, the holder sends what the game wrote (`DetectorPulse`, `coop/props/detector_sync`, read by
+`ue_wrap/devices/metal_detector`): with an item found, the hit, its normal and the strength; with none, an empty check.
+The host judges a client's check by its budget (a detector checks four times a second; a burst of six, refilled five a
+second) and, for a found one, its hit within 10 m of the client's body; it plays what passes and passes it on, with
+the slot of the sender it saw whatever the message says. The other players show the pulse and beep at the holder's
+body, on the game's own interval and pitch, while the holder's checks keep coming. A check is a transient act, so a
+joiner is replayed nothing: the checks of a detector already on reach it once it is world ready. Each found check
+restarts that holder's one beep on the others' machines, as the game's does on the holder's, besides the tick's. The drill
+is `detector_drill` (`pulse`, `forged`).
+
+## A dropped item
+
 ## A tipped bucket's pour
 
 A water bucket tipped while it simulates, in a player's grab, pours from its tick: 0.1 s after the tick cuts `height` to what
@@ -127,14 +146,28 @@ the host), so the results were lost to the world `[V]` (before: slot 1's coalToS
 and the host none, and the host's coal gone). Now (`coop/props/craft_sync`) a client's `craftItem` is refused and asked of
 the host (`CraftAsk`: the bench's element id and the pick). The host judges it (a workbench, the sender's body within 4 m
 of it, two a second, a pick of letters, digits and underscores) and runs the bench's own `craftItem` on its copy, whose
-destroys and spawns the prop lanes carry to every player. A refused craft, or one whose ingredients are not on the host's
-bench, does nothing, without a word to the asker.
+destroys and spawns the prop lanes carry to every player. The host runs it inside the asker's requester-feedback scope
+(`coop/requester_feedback`), so the game's own words for the craft are the asker's, never the host's: "Cannot craft" for a
+pick the bench's box cannot make (`craftItem` reads the box itself, so the host needs no check of its own) and "New craft
+recipe added". A craft the host refuses (out of reach, too fast, a malformed pick) plays the game's refusal sound for the
+asker alone, and a craft that arrives while those seams are not up yet is refused, counted and said once. A client whose
+link is down refuses its craft, which would run on its copy alone.
 
 The learned recipes are the host's save's `crafts`, which `saveSlot_C::addRecipe` appends to (with its "New craft recipe
 added" hint and the crafting book's refresh); the workbench's craft is its only caller. Each recipe the host's save
-learns goes to every client (`CraftRecipe`), whose own save slot's `addRecipe` takes it, so every player's crafting book
-shows it; a joiner gets the host's whole list at its world-ready, and `addRecipe` does nothing for a name already known.
-The name is read from the list `addRecipe` appended to, as its parameter is a reference its frame does not hold.
+learns goes to every client (`CraftRecipe`) at that moment, whose own save slot's `addRecipe` takes it, so every player's
+crafting book shows it, and `addRecipe` does nothing for a name already known. A joiner's save carries what the host
+knew at the join's capture (the host's live save slot, taken through the game's own save path, `crafts` included); the
+session's pre-world gate drops a live `CraftRecipe` to a slot before its world-ready, so the host sends the whole list
+again at the joiner's world-ready, which covers a recipe learned since the capture and costs nothing for one the save
+already carried. The name is read from the list `addRecipe` appended to, as its parameter is a reference its frame does
+not hold. A client learns each received recipe quietly: its `addRecipe` runs with `addHint` refused for the span of that call
+(a script-gate watch that cancels only while the flag is set), so a joiner with N recipes gets no burst of N hints. One
+rule: the "new recipe" hint belongs to the player who crafted, the host's own craft showing it on the host and a client's
+reaching that client through the scope. Accepted: a host's cheat-menu write to `crafts` reaches clients at their next join
+only, and a recipe that is new to the asker's book but already known to the host's gives the asker no hint. A recipe sent
+to a peer whose save is not loaded yet is dropped there and covered by the send at its world-ready; the craft itself is
+instantaneous, and its destroys and births reach a joiner through the prop lanes' snapshot.
 
 The craft sound was the game's 2D `craftsound`, played on the machine that ran the craft. A pre-hook on
 `GameplayStatics::PlaySound2D` refuses it on every peer when a workbench plays it; the host plays it at the bench instead,
@@ -554,44 +587,3 @@ host's argem's shrimp and the arir's five showed on both clients (its `i` 5 on a
 filled the pot to 3 on all three and its second turned it on all three, a late joiner included. Not seen: a slap (its
 odds did not come up in five shrimps).
 
-## A ritual knife, a rune altar and a furfur altar
-
-- **A ritual knife** (`prop_ritualKnife_C`): its stab out bloodies it (`bloody`, its material in `upd`); a client's is
-  told to the host, which bloodies its copy, and `bloody` is named, every client's copy bloodied too. Its gib crosses on
-  the prop lanes and its hurt is its user's.
-- **A rune altar** (`altar_C`, the level's): its `check` (a knife's stab in beside it) mints a lambert when its four
-  runes are of their kinds. A client's check is refused and asked of the host, which runs the check of its own altar
-  nearest that player (within 30 m), so only the host's runes count and its lambert crosses on the prop lanes.
-- **A furfur altar** (`prop_furfurPAltar_C`): a client refuses its slots' touches and its tick. The host's `has_1`,
-  `has_2` and `activated` are named, every client shutting each slot to its piece (the pieces' places cross as props)
-  and, as it wakes, flashing its light and playing its sound; its furfur plush crosses on the prop lanes.
-
-A blood pipe's spray (`prop_bloodPipe_C`) falls through the blood master, whose marks the spill lane already carries
-(coop/world/spill_sync): a client's drops go to the host. Its spray was run on the rig, but among the other blood falling
-there it was not told apart.
-
-`[V]` (`coop/dev/entity_probe`, `ritual`, three peers): the host's two pieces filled the furfur altar's slots on all
-three, and a burning gib in its sphere woke it, whose plush and `activated` reached both clients, a late joiner
-included. Slot 1's knife stab was the host's and bloodied the knife on all three; slot 1's check of the rune altar was
-run by the host.
-
-`[V]` (`coop/dev/entity_probe`, `switch`, three peers): slot 1 beside a bomb box (`prop_bombbox_C`) opened it; the host
-granted the open (213 of its 834 cm reach), and its blast and the box's going showed on the host and slot 1. Slot 1's use of
-a cockroach nest added a roach to its own master, which roach_sync took back to the host's count (5 to 4, 6 to 5) within a
-second each time.
-
-## A dropped item
-
-A bucket, bag or trowel a client drops reaches the host in the drop's save record. A class gate refuses a record the sender's own
-drop does not await, and one with a number past its class's range (the water above `maxHeight`, soap above 10000, concrete
-above 20 units or above the units the bucket had when its sender took it, a bag above its cap, a trowel above 5). A refusal
-is final for the record: the element's rows are not held back, and the host's row of the element goes to the sender, when the
-host's copy has an element id `[?]`.
-
-## Open
-
-- The pour props a sponge's dip births (`prop_sponge_bucketpour_C`, the bucket's `getFromWater`) come from its own peer `[?]`.
-- A sponge's soap is its holder's own (see a soap bar's uses); the host's bound on a client's sponge stroke stays a soapy
-  sponge's.
-- A watered plant from a held bucket and a trowel's wall repair belong to other lanes.
-- Every behaviour above is `[?]` until the lane's drill has run on the rig.

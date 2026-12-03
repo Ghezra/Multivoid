@@ -101,6 +101,10 @@ struct Tally {
 };
 Tally Tallies();
 
+// DEV-DRILL ONLY: whether the lane holds `decal` under a key, so that its end of play is sent as an end (a host) and applied
+// (a client): the decal's own end, not the key's. Game thread.
+bool HasKey(void* decal);
+
 // DEV-DRILL ONLY: the quantised position key this module would index `actor` under. The
 // scan-parity drill uses it so its independent walk counts DISTINCT CELLS the way the index
 // does. An instance count over-reads, because the grid is not collision-free: the rig's save puts

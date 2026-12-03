@@ -1,9 +1,10 @@
 // coop/dispatch/event_dispatch_prop_drive.cpp -- the reliable kinds of world props and world state that no family file
-// of its own carries: a driven prop's stream and its syncer, a second hold refused, containers and pries, food and hand
-// records, covers, dingus finds, plants, floods, sounds, the ATV, spills, buckets, ambient fixtures and creatures, sus
-// holes, the walker and the developer reports. The machines a player runs are event_dispatch_prop_device.cpp's. Each
-// case validates at the trust boundary and hands off to its module. The switch below is the family's membership
-// declaration; nothing re-lists it. Family contract per coop/dispatch/event_dispatch.h: true iff msg.kind is in it.
+// of its own carries: a driven prop's stream and its syncer, a second hold refused, containers and pries, hand records,
+// covers, dingus finds, plants, floods, sounds, the ATV, spills, buckets and sus holes. The machines a player runs are
+// event_dispatch_prop_device.cpp's, a world food's event_dispatch_food.cpp's, the ambient creatures' and fixtures'
+// event_dispatch_ambient.cpp's and the developer reports' event_dispatch_dev.cpp's. Each case validates at the trust
+// boundary and hands off to its module. The switch below is the family's membership declaration; nothing re-lists it.
+// Family contract per coop/dispatch/event_dispatch.h: true iff msg.kind is in it.
 
 #include "event_dispatch.h"  // co-located private header (src tree, not include/)
 
@@ -47,7 +48,6 @@
 #include "coop/interactables/gasoline_sync.h"  // the cremator's fuel and a gas can's, the host's  // a client's tipped bucket's pour, the host's to spawn   // a tape's repair, the host's
 #include "coop/props/rdrone_sync.h"  // a remote drone's flight, switch and energy, the host's
 #include "coop/props/butter_churn_sync.h"  // a butter churn's milk, speed and butter, the host's
-#include "coop/world/cover_sync.h"    // the desk's back plates and the stations' doors
 #include "coop/player/hand_record_sync.h"  // a held item's own record on its hand mirrors
 #include "coop/items/wall_preview_sync.h"  // a wall builder's aiming preview
 #include "coop/world/build_sync.h"
@@ -59,9 +59,10 @@
 #include "coop/world/plant_sync.h"
 #include "coop/world/media_device_sync.h"            // a placed radio's track and play state
 #include "coop/interactables/generator_sync.h"
+
+#include "coop/props/printer_sync.h"
 #include "coop/world/flood_sync.h"
 #include "coop/creatures/kerfur_color_sync.h"
-#include "coop/props/printer_sync.h"
 #include "coop/creatures/kerfur_dress_sync.h"
 #include "coop/world/cave_rock_sync.h"
 #include "coop/player/chair_seat.h"
@@ -75,10 +76,8 @@
 #include "coop/props/prop_drive_stream.h"  // the driven-prop end edge
 #include "coop/props/prop_hold_claim.h"    // the client's receiver of a refused hold
 #include "coop/props/dingus_sync.h"  // a found dingus: a client's report, the host's word
-#include "coop/props/prop_food_sync.h"     // a world food's condition and a client's bite
 #include "coop/props/prop_pry_host.h"      // a client's pry ask, judged by the host
 #include "coop/props/prop_pry_sync.h"      // the host's pried-prop state, applied by a client
-#include "coop/player/hand_record_sync.h"  // a held item's own record on its hand mirrors
 #include "coop/world/cover_sync.h"  // the desk's back plates and the stations' doors
 #include "coop/props/prop_syncer.h"        // the client's answer receiver
 #include "coop/props/bucket_sync.h"        // a bucket's water and concrete: the host's rows, a client's asks
@@ -86,6 +85,7 @@
 
 #include "coop/world/anomaly_ask.h"
 #include "coop/world/whiteboard_sync.h"
+
 #include "coop/props/craft_sync.h"
 #include "coop/props/detector_sync.h"
 #include "coop/props/vending_sync.h"
@@ -124,6 +124,15 @@ void DropFish(const net::Session::ReliableMessage& msg) {
     if ((n & (n - 1)) == 0)
         UE_LOGW("event_feed: a fishing message dropped (the wrong way, of %zu bytes or out of range), from slot %d: %llu so far",
                 static_cast<size_t>(msg.payloadLen), msg.senderPeerSlot, static_cast<unsigned long long>(n));
+}
+
+// A printed model's bounds in whole centimetres, as a stand-in box is built from them: a half extent from 0 to 40 m and a
+// centre within 40 m either side of the mesh's origin. A box past that would be a physics body of a size no print has.
+bool PrintBoundsSane(const int16_t half[3], const int16_t centre[3]) {
+    constexpr int kMaxCm = 4000;
+    for (int i = 0; i < 3; ++i)
+        if (half[i] < 0 || half[i] > kMaxCm || centre[i] < -kMaxCm || centre[i] > kMaxCm) return false;
+    return true;
 }
 
 }  // namespace
@@ -242,88 +251,6 @@ bool HandlePropDriveEvent(net::Session& session,
         ::coop::prop_hold_claim::OnRefused(p);
         break;
     }
-    case net::ReliableKind::FoodState: {
-        // HOST->ALL: refused from a client at the host's edge (client_authorship).
-        if (msg.payloadLen < sizeof(net::FoodStatePayload)) {
-            UE_LOGW("event_feed: FoodState payload too short (%zu < %zu)",
-                    static_cast<size_t>(msg.payloadLen), sizeof(net::FoodStatePayload));
-            break;
-        }
-        net::FoodStatePayload p{};
-        std::memcpy(&p, msg.payload, sizeof(p));
-        if (p.key.len == 0 || p.key.len > sizeof(p.key.data) || !std::isfinite(p.temperature) ||
-            !std::isfinite(p.ripeness) || !std::isfinite(p.poisonDelay) || !std::isfinite(p.poisonStrength)) {
-            UE_LOGW("event_feed: FoodState malformed -- dropping");
-            break;
-        }
-        ::coop::props::prop_food_sync::OnState(p);
-        break;
-    }
-    case net::ReliableKind::FoodBite: {
-        // CLIENT->HOST: never relayed. The host's lane judges it.
-        if (session.role() != net::Role::Host || msg.senderPeerSlot < 1 || msg.senderPeerSlot >= net::kMaxPeers) {
-            UE_LOGW("event_feed: FoodBite from slot %d on this role -- dropping", msg.senderPeerSlot);
-            break;
-        }
-        if (msg.payloadLen < sizeof(net::FoodBitePayload)) {
-            UE_LOGW("event_feed: FoodBite payload too short (%zu < %zu)",
-                    static_cast<size_t>(msg.payloadLen), sizeof(net::FoodBitePayload));
-            break;
-        }
-        net::FoodBitePayload p{};
-        std::memcpy(&p, msg.payload, sizeof(p));
-        if (p.key.len == 0 || p.key.len > sizeof(p.key.data)) {
-            UE_LOGW("event_feed: FoodBite malformed -- dropping");
-            break;
-        }
-        ::coop::props::prop_food_sync::OnBite(msg.senderPeerSlot, p);
-        break;
-    }
-    case net::ReliableKind::FoodRelease: {
-        // CLIENT->HOST: never relayed. The host's lane judges it.
-        if (session.role() != net::Role::Host || msg.senderPeerSlot < 1 || msg.senderPeerSlot >= net::kMaxPeers) {
-            UE_LOGW("event_feed: FoodRelease from slot %d on this role -- dropping", msg.senderPeerSlot);
-            break;
-        }
-        if (msg.payloadLen < sizeof(net::FoodStatePayload)) {
-            UE_LOGW("event_feed: FoodRelease payload too short (%zu < %zu)",
-                    static_cast<size_t>(msg.payloadLen), sizeof(net::FoodStatePayload));
-            break;
-        }
-        net::FoodStatePayload p{};
-        std::memcpy(&p, msg.payload, sizeof(p));
-        if (p.key.len == 0 || p.key.len > sizeof(p.key.data) || !std::isfinite(p.temperature) ||
-            !std::isfinite(p.ripeness)) {
-            UE_LOGW("event_feed: FoodRelease malformed -- dropping");
-            break;
-        }
-        ::coop::props::prop_food_sync::OnRelease(msg.senderPeerSlot, p);
-        break;
-    }
-    case net::ReliableKind::FoodHand: {
-        // ANY->ALL: a client's copy is relayed at the host's receive edge (session_lanes.h).
-        if (msg.senderPeerSlot < 0 || msg.senderPeerSlot >= net::kMaxPeers) {
-            UE_LOGW("event_feed: FoodHand from invalid senderPeerSlot=%d -- dropping", msg.senderPeerSlot);
-            break;
-        }
-        if (msg.payloadLen < sizeof(net::FoodHandPayload)) {
-            UE_LOGW("event_feed: FoodHand payload too short (%zu < %zu)",
-                    static_cast<size_t>(msg.payloadLen), sizeof(net::FoodHandPayload));
-            break;
-        }
-        net::FoodHandPayload p{};
-        std::memcpy(&p, msg.payload, sizeof(p));
-        if (!std::isfinite(p.temperature) || !std::isfinite(p.ripeness)) {
-            UE_LOGW("event_feed: FoodHand malformed -- dropping");
-            break;
-        }
-        if (p.uses < 0) {  // every receiver judges it; the host has relayed it already
-            ::coop::props::prop_food_sync::OnBadHand(msg.senderPeerSlot);
-            break;
-        }
-        ::coop::props::prop_food_sync::OnHand(msg.senderPeerSlot, p);
-        break;
-    }
     case net::ReliableKind::KitchenState: {
         // ANY->ALL: a client's copy is relayed at the host's receive edge (session_lanes.h).
         if (msg.senderPeerSlot < 0 || msg.senderPeerSlot >= net::kMaxPeers) {
@@ -343,27 +270,6 @@ bool HandlePropDriveEvent(net::Session& session,
             break;
         }
         ::coop::kitchen_sync::OnState(msg.senderPeerSlot, p);
-        break;
-    }
-    case net::ReliableKind::MediaDeviceState: {
-        // HOST->ALL, or a client's edit to the host: never relayed.
-        if (msg.senderPeerSlot < 0 || msg.senderPeerSlot >= net::kMaxPeers) {
-            UE_LOGW("event_feed: MediaDeviceState from invalid senderPeerSlot=%d -- dropping", msg.senderPeerSlot);
-            break;
-        }
-        if (msg.payloadLen < sizeof(net::MediaDeviceStatePayload)) {
-            UE_LOGW("event_feed: MediaDeviceState payload too short (%zu < %zu)",
-                    static_cast<size_t>(msg.payloadLen), sizeof(net::MediaDeviceStatePayload));
-            break;
-        }
-        net::MediaDeviceStatePayload p{};
-        std::memcpy(&p, msg.payload, sizeof(p));
-        if (p.key.len == 0 || p.key.len > sizeof(p.key.data) || p.ticks < 0 || p.playing > 1 || p.mode > 3 ||
-            !std::isfinite(p.volume) || !std::isfinite(p.brightness) || !std::isfinite(p.squeezeX) || !std::isfinite(p.squeezeY)) {
-            UE_LOGW("event_feed: MediaDeviceState malformed -- dropping");
-            break;
-        }
-        ::coop::media_device_sync::OnState(msg.senderPeerSlot, p);
         break;
     }
     case net::ReliableKind::HandRecord: {
@@ -784,19 +690,6 @@ bool HandlePropDriveEvent(net::Session& session,
         ::coop::dig_sync::OnHole(msg.senderPeerSlot, p);
         break;
     }
-    case net::ReliableKind::DetectorPulse: {
-        // CLIENT->HOST its detector's check; HOST->ALL one it passed on (coop/props/detector_sync).
-        if (msg.payloadLen != sizeof(net::DetectorPulsePayload)) {
-            UE_LOGW("event_feed: a detector check of %zu bytes from slot %d -- dropping",
-                    static_cast<size_t>(msg.payloadLen), msg.senderPeerSlot);
-            break;
-        }
-        net::DetectorPulsePayload p{};
-        std::memcpy(&p, msg.payload, sizeof(p));
-        if (std::fabs(p.x) > net::kMaxCoord || std::fabs(p.y) > net::kMaxCoord || std::fabs(p.z) > net::kMaxCoord) break;
-        ::coop::detector_sync::OnPulse(msg.senderPeerSlot, p);
-        break;
-    }
     case net::ReliableKind::CraftRecipe: {
         // HOST->ALL a recipe the host's save learned (coop/props/craft_sync).
         if (session.role() == net::Role::Host || msg.senderPeerSlot != 0 ||
@@ -1138,57 +1031,6 @@ bool HandlePropDriveEvent(net::Session& session,
         ::coop::rdrone_sync::OnAsk(msg.senderPeerSlot, p);
         break;
     }
-    case net::ReliableKind::ButterChurnState: {
-        // HOST->ALL (coop/props/butter_churn_sync). Exact length.
-        net::ButterChurnStatePayload p{};
-        if (session.role() == net::Role::Host || msg.payloadLen != sizeof(p)) {
-            UE_LOGW("event_feed: a butter churn state the wrong way or of %zu bytes from slot %d -- dropping",
-                    static_cast<size_t>(msg.payloadLen), msg.senderPeerSlot);
-            break;
-        }
-        std::memcpy(&p, msg.payload, sizeof(p));
-        if (p.eid == 0 || p.hasButter > 1 || p.grant > 1 || !std::isfinite(p.speed) || !std::isfinite(p.milk)) {
-            UE_LOGW("event_feed: a butter churn state malformed -- dropping");
-            break;
-        }
-        ::coop::butter_churn_sync::OnState(p);
-        break;
-    }
-    case net::ReliableKind::ButterChurnAsk: {
-        // CLIENT->HOST (coop/props/butter_churn_sync). Exact length.
-        net::ButterChurnAskPayload p{};
-        if (session.role() != net::Role::Host || msg.payloadLen != sizeof(p)) {
-            UE_LOGW("event_feed: a butter churn ask the wrong way or of %zu bytes from slot %d -- dropping",
-                    static_cast<size_t>(msg.payloadLen), msg.senderPeerSlot);
-            break;
-        }
-        std::memcpy(&p, msg.payload, sizeof(p));
-        if (p.eid == 0 || p.op < 1 || p.op > 3) {
-            UE_LOGW("event_feed: a butter churn ask malformed -- dropping");
-            break;
-        }
-        ::coop::butter_churn_sync::OnAsk(msg.senderPeerSlot, p);
-        break;
-    }
-    case net::ReliableKind::PropSwitchState:
-    case net::ReliableKind::PropSwitchIntent: {
-        // PropSwitchState HOST->ALL, PropSwitchIntent CLIENT->HOST (coop/props/prop_switch_sync). Exact length.
-        const bool intent = msg.kind == net::ReliableKind::PropSwitchIntent;
-        net::PropSwitchPayload p{};
-        if (intent != (session.role() == net::Role::Host) || msg.payloadLen != sizeof(p)) {
-            UE_LOGW("event_feed: a light switch message the wrong way or of %zu bytes from slot %d -- dropping",
-                    static_cast<size_t>(msg.payloadLen), msg.senderPeerSlot);
-            break;
-        }
-        std::memcpy(&p, msg.payload, sizeof(p));
-        if (p.on > 1 || p.head > 1 || p.level > 4 || p.eid == 0) {
-            UE_LOGW("event_feed: a light switch message malformed -- dropping");
-            break;
-        }
-        if (intent) ::coop::prop_switch_sync::OnIntent(msg.senderPeerSlot, p);
-        else ::coop::prop_switch_sync::OnState(p);
-        break;
-    }
     case net::ReliableKind::WallPreview: {
         // Any peer to the host, the host to all (coop/items/wall_preview_sync). Exact length.
         if (msg.payloadLen != sizeof(net::WallPreviewPayload)) break;
@@ -1248,24 +1090,6 @@ bool HandlePropDriveEvent(net::Session& session,
         std::memcpy(&c, msg.payload, sizeof(c));
         if (intent) ::coop::build_sync::OnIntentChunk(c, msg.senderPeerSlot);
         else ::coop::build_sync::OnStateChunk(c, msg.senderPeerSlot);
-        break;
-    }
-    case net::ReliableKind::GeneratorState:
-    case net::ReliableKind::GeneratorIntent: {
-        // GeneratorState HOST->ALL, GeneratorIntent CLIENT->HOST.
-        const bool intent = msg.kind == net::ReliableKind::GeneratorIntent;
-        if (intent != (session.role() == net::Role::Host) || msg.payloadLen < sizeof(net::GeneratorPayload)) {
-            UE_LOGW("event_feed: a generator message the wrong way or too short from slot %d -- dropping", msg.senderPeerSlot);
-            break;
-        }
-        net::GeneratorPayload p{};
-        std::memcpy(&p, msg.payload, sizeof(p));
-        if (p.active > 1 || p.op > net::kGeneratorOpPress || !std::isfinite(p.fuel)) {
-            UE_LOGW("event_feed: generator message malformed -- dropping");
-            break;
-        }
-        if (intent) ::coop::generator_sync::OnIntent(msg.senderPeerSlot, p);
-        else ::coop::generator_sync::OnState(p);
         break;
     }
     case net::ReliableKind::CaveRockState: {
@@ -1449,74 +1273,6 @@ bool HandlePropDriveEvent(net::Session& session,
         ::coop::open_container_sync::OnState(p);
         break;
     }
-    case net::ReliableKind::PrintAsk:
-    case net::ReliableKind::PrintCheck:
-    case net::ReliableKind::PrintCheckReply:
-    case net::ReliableKind::PrintNotice:
-    case net::ReliableKind::PrintedState:
-    case net::ReliableKind::PrintedIntent:
-    case net::ReliableKind::PrinterState: {
-        // The 3D printer's lane (coop/props/printer_sync): each kind its exact length, the right way, and its text
-        // lengths inside their fields.
-        const auto k = msg.kind;
-        const bool toHost = k == net::ReliableKind::PrintAsk || k == net::ReliableKind::PrintCheckReply ||
-                            k == net::ReliableKind::PrintedIntent;
-        const size_t want = k == net::ReliableKind::PrintAsk          ? sizeof(net::PrintAskPayload)
-                            : k == net::ReliableKind::PrintCheck      ? sizeof(net::PrintCheckPayload)
-                            : k == net::ReliableKind::PrintCheckReply ? sizeof(net::PrintCheckReplyPayload)
-                            : k == net::ReliableKind::PrintNotice     ? sizeof(net::PrintNoticePayload)
-                            : k == net::ReliableKind::PrintedState    ? sizeof(net::PrintedStatePayload)
-                            : k == net::ReliableKind::PrinterState    ? sizeof(net::PrinterStatePayload)
-                                                                      : sizeof(net::PrintedIntentPayload);
-        if (toHost != (session.role() == net::Role::Host) || msg.payloadLen != want) {
-            UE_LOGW("event_feed: a printer message the wrong way or the wrong length from slot %d -- dropping",
-                    msg.senderPeerSlot);
-            break;
-        }
-        if (k == net::ReliableKind::PrintAsk) {
-            net::PrintAskPayload p{};
-            std::memcpy(&p, msg.payload, sizeof(p));
-            if (!p.printerEid || !p.nameLen || p.nameLen > net::kPrintNameMax) break;
-            ::coop::printer_sync::OnAsk(msg.senderPeerSlot, p);
-        } else if (k == net::ReliableKind::PrintCheck) {
-            net::PrintCheckPayload p{};
-            std::memcpy(&p, msg.payload, sizeof(p));
-            if (!p.nameLen || p.nameLen > net::kPrintNameMax) break;
-            ::coop::printer_sync::OnCheck(p);
-        } else if (k == net::ReliableKind::PrintCheckReply) {
-            net::PrintCheckReplyPayload p{};
-            std::memcpy(&p, msg.payload, sizeof(p));
-            ::coop::printer_sync::OnCheckReply(msg.senderPeerSlot, p);
-        } else if (k == net::ReliableKind::PrintNotice) {
-            net::PrintNoticePayload p{};
-            std::memcpy(&p, msg.payload, sizeof(p));
-            if (!p.nameLen || p.nameLen > net::kPrintNameMax || p.reason > net::kPrintDiffers) break;
-            ::coop::printer_sync::OnNotice(p);
-        } else if (k == net::ReliableKind::PrintedState) {
-            net::PrintedStatePayload p{};
-            std::memcpy(&p, msg.payload, sizeof(p));
-            if (!p.eid || p.op > net::kPrintedGone || p.keyLen > net::kPrintKeyMax || p.nameLen > net::kPrintNameMax)
-                break;
-            if (p.op == net::kPrintedBorn &&
-                (!p.nameLen || !std::isfinite(p.loc[0]) || !std::isfinite(p.loc[1]) || !std::isfinite(p.loc[2]) ||
-                 !std::isfinite(p.rot[0]) || !std::isfinite(p.rot[1]) || !std::isfinite(p.rot[2])))
-                break;
-            ::coop::printer_sync::OnState(p);
-        } else if (k == net::ReliableKind::PrinterState) {
-            net::PrinterStatePayload p{};
-            std::memcpy(&p, msg.payload, sizeof(p));
-            if (!p.printerEid || p.op > net::kPrinterRunEnd || p.nameLen > net::kPrintNameMax ||
-                (p.op == net::kPrinterRunStart && !p.nameLen))
-                break;
-            ::coop::printer_sync::OnPrinterState(p);
-        } else {
-            net::PrintedIntentPayload p{};
-            std::memcpy(&p, msg.payload, sizeof(p));
-            if (!p.eid || p.op > net::kPrintedLacking) break;
-            ::coop::printer_sync::OnIntent(msg.senderPeerSlot, p);
-        }
-        break;
-    }
     case net::ReliableKind::FloodState:
     case net::ReliableKind::FloodIntent: {
         // FloodState HOST->ALL, FloodIntent CLIENT->HOST.
@@ -1533,6 +1289,86 @@ bool HandlePropDriveEvent(net::Session& session,
         }
         if (intent) ::coop::flood_sync::OnIntent(msg.senderPeerSlot, p);
         else ::coop::flood_sync::OnState(p);
+        break;
+    }
+    case net::ReliableKind::PrintAsk:
+    case net::ReliableKind::PrintReply:
+    case net::ReliableKind::PrintedState:
+    case net::ReliableKind::PrintedIntent: {
+        // The 3D printer's lane (coop/props/printer_sync): each kind its exact length, the right way, and its text
+        // lengths inside their fields.
+        const auto k = msg.kind;
+        const bool toHost = k == net::ReliableKind::PrintAsk || k == net::ReliableKind::PrintedIntent;
+        const size_t want = k == net::ReliableKind::PrintAsk        ? sizeof(net::PrintAskPayload)
+                            : k == net::ReliableKind::PrintReply    ? sizeof(net::PrintReplyPayload)
+                            : k == net::ReliableKind::PrintedState ? sizeof(net::PrintedStatePayload)
+                                                                   : sizeof(net::PrintedIntentPayload);
+        if (toHost != (session.role() == net::Role::Host) || msg.payloadLen != want) {
+            UE_LOGW("event_feed: a printer message the wrong way or the wrong length from slot %d -- dropping",
+                    msg.senderPeerSlot);
+            break;
+        }
+        if (k == net::ReliableKind::PrintAsk) {
+            net::PrintAskPayload p{};
+            std::memcpy(&p, msg.payload, sizeof(p));
+            if (!p.printerEid || !p.nameLen || p.nameLen > net::kPrintNameMax) break;
+            bool tailZero = true;  // the name's bytes past its length are zero, as a sender's own struct leaves them
+            for (int i = p.nameLen; i < net::kPrintNameMax; ++i) tailZero = tailZero && p.name[i] == 0;
+            if (!tailZero) break;
+            ::coop::printer_sync::OnAsk(msg.senderPeerSlot, p);
+        } else if (k == net::ReliableKind::PrintReply) {
+            net::PrintReplyPayload p{};
+            std::memcpy(&p, msg.payload, sizeof(p));
+            if (!p.printerEid || p.reason > net::kPrintReplyNoPrinter || p.pad[0] || p.pad[1] || p.pad[2]) break;
+            ::coop::printer_sync::OnReply(p);
+        } else if (k == net::ReliableKind::PrintedState) {
+            net::PrintedStatePayload p{};
+            std::memcpy(&p, msg.payload, sizeof(p));
+            if (!p.eid || p.op > net::kPrintedGone || p.keyLen > net::kPrintKeyMax || p.nameLen > net::kPrintNameMax ||
+                p.pad2)
+                break;
+            if (p.op == net::kPrintedBorn &&
+                (!p.nameLen || !PrintBoundsSane(p.half, p.centre) || !std::isfinite(p.loc[0]) || !std::isfinite(p.loc[1]) || !std::isfinite(p.loc[2]) ||
+                 !std::isfinite(p.rot[0]) || !std::isfinite(p.rot[1]) || !std::isfinite(p.rot[2])))
+                break;
+            ::coop::printer_sync::OnState(p);
+        } else {
+            net::PrintedIntentPayload p{};
+            std::memcpy(&p, msg.payload, sizeof(p));
+            if (!p.eid || p.op > net::kPrintedBite || p.value > 1 || p.pad) break;
+            ::coop::printer_sync::OnIntent(msg.senderPeerSlot, p);
+        }
+        break;
+    }
+    case net::ReliableKind::PrinterJob:
+    case net::ReliableKind::PrinterJobEnd: {
+        // HOST->ALL (coop/props/printer_sync): the exact length, the right way, every float finite and a model name
+        // that fits its field.
+        const bool begin = msg.kind == net::ReliableKind::PrinterJob;
+        const size_t want = begin ? sizeof(net::PrinterJobPayload) : sizeof(net::PrinterJobEndPayload);
+        if (session.role() == net::Role::Host || msg.payloadLen != want) {
+            UE_LOGW("event_feed: a printer job message the wrong way or the wrong length from slot %d -- dropping",
+                    msg.senderPeerSlot);
+            break;
+        }
+        if (begin) {
+            net::PrinterJobPayload p{};
+            std::memcpy(&p, msg.payload, sizeof(p));
+            const float v[] = {p.meshLoc[0], p.meshLoc[1], p.meshLoc[2], p.offset[0], p.offset[1], p.offset[2],
+                               p.s,          p.hz,         p.headX,      p.headY,     p.moverY};
+            bool sane = p.printerEid && p.job && p.nameLen && p.nameLen <= net::kPrintNameMax &&
+                        p.flags <= net::kPrinterJobResumed;
+            for (const uint8_t b : p.pad2) sane = sane && b == 0;
+            sane = sane && PrintBoundsSane(p.half, p.centre);
+            for (const float f : v) sane = sane && std::isfinite(f) && std::fabs(f) <= 1.0e6f;
+            if (!sane) break;
+            ::coop::printer_sync::OnJob(p);
+        } else {
+            net::PrinterJobEndPayload p{};
+            std::memcpy(&p, msg.payload, sizeof(p));
+            if (!p.printerEid || !p.job || p.reason > net::kPrinterJobGone || p.pad) break;
+            ::coop::printer_sync::OnJobEnd(p);
+        }
         break;
     }
     case net::ReliableKind::SoundAt: {
@@ -1588,65 +1424,6 @@ bool HandlePropDriveEvent(net::Session& session,
         ::coop::atv_host_sync::OnState(p);
         break;
     }
-    case net::ReliableKind::DevLoadFiller: {
-        // HOST->CLIENT, developer only: one message of the prop syncer drill's load arm. A client never sends it;
-        // the drill drops it at once when its row is off.
-        if (session.role() == net::Role::Host) {
-            UE_LOGW("event_feed: DevLoadFiller received on the host -- dropping");
-            break;
-        }
-        if (msg.payloadLen < sizeof(net::DevLoadFillerPayload)) {
-            UE_LOGW("event_feed: DevLoadFiller payload too short (%zu < %zu)",
-                    static_cast<size_t>(msg.payloadLen), sizeof(net::DevLoadFillerPayload));
-            break;
-        }
-        net::DevLoadFillerPayload p{};
-        std::memcpy(&p, msg.payload, sizeof(p));
-        ::coop::dev::prop_syncer_drill::OnFiller(p.seq, p.total);
-        break;
-    }
-    case net::ReliableKind::DevParityReport: {
-        // CLIENT->HOST, developer only: one chunk of a joiner's pose report for the pile deferral drill. Refused on a
-        // client; the report module drops it at once when the drill row is off.
-        if (session.role() != net::Role::Host) {
-            UE_LOGW("event_feed: DevParityReport received on a client -- dropping");
-            break;
-        }
-        if (msg.payloadLen < sizeof(net::BlobChunkPayload)) {
-            UE_LOGW("event_feed: DevParityReport payload too short (%zu < %zu)",
-                    static_cast<size_t>(msg.payloadLen), sizeof(net::BlobChunkPayload));
-            break;
-        }
-        net::BlobChunkPayload chunk{};
-        std::memcpy(&chunk, msg.payload, sizeof(chunk));
-        const uint8_t slot =
-            (msg.senderPeerSlot >= 0 && msg.senderPeerSlot < net::kMaxPeers)
-                ? static_cast<uint8_t>(msg.senderPeerSlot)
-                : static_cast<uint8_t>(0xFF);
-        ::coop::dev::pile_defer_report::OnChunk(chunk, slot);
-        break;
-    }
-    case net::ReliableKind::DevContainerParity: {
-        // CLIENT->HOST, developer only: one chunk of a joiner's container content report for the container join
-        // drill. Refused on a client; the report module drops it at once until the drill enables it.
-        if (session.role() != net::Role::Host) {
-            UE_LOGW("event_feed: DevContainerParity received on a client -- dropping");
-            break;
-        }
-        if (msg.payloadLen < sizeof(net::BlobChunkPayload)) {
-            UE_LOGW("event_feed: DevContainerParity payload too short (%zu < %zu)",
-                    static_cast<size_t>(msg.payloadLen), sizeof(net::BlobChunkPayload));
-            break;
-        }
-        net::BlobChunkPayload chunk{};
-        std::memcpy(&chunk, msg.payload, sizeof(chunk));
-        const uint8_t slot =
-            (msg.senderPeerSlot >= 0 && msg.senderPeerSlot < net::kMaxPeers)
-                ? static_cast<uint8_t>(msg.senderPeerSlot)
-                : static_cast<uint8_t>(0xFF);
-        ::coop::dev::container_parity::OnChunk(chunk, slot);
-        break;
-    }
     case net::ReliableKind::SpillState:
     case net::ReliableKind::SpillIntent: {
         // SpillState HOST->ALL, SpillIntent CLIENT->HOST.
@@ -1678,48 +1455,6 @@ bool HandlePropDriveEvent(net::Session& session,
         std::memcpy(&p, msg.payload, sizeof(p));
         if (intent) ::coop::spill_sync::OnPourIntent(msg.senderPeerSlot, p);
         else ::coop::spill_sync::OnPour(p);
-        break;
-    }
-    case net::ReliableKind::AmbientTreeState: {
-        // HOST->ALL.
-        if (session.role() == net::Role::Host) {
-            UE_LOGW("event_feed: AmbientTreeState from slot %d -- dropping (host-authored)", msg.senderPeerSlot);
-            break;
-        }
-        if (msg.payloadLen < sizeof(net::AmbientTreeStatePayload)) {
-            UE_LOGW("event_feed: AmbientTreeState payload too short (%zu < %zu)",
-                    static_cast<size_t>(msg.payloadLen), sizeof(net::AmbientTreeStatePayload));
-            break;
-        }
-        net::AmbientTreeStatePayload p{};
-        std::memcpy(&p, msg.payload, sizeof(p));
-        if (p.landed > 1 || !std::isfinite(p.scale) || p.scale <= 0.f) {
-            UE_LOGW("event_feed: AmbientTreeState malformed -- dropping");
-            break;
-        }
-        ::coop::ambient_creature_sync::OnTreeState(p);
-        break;
-    }
-    case net::ReliableKind::AmbientFixtureState: {
-        // HOST->ALL.
-        if (session.role() == net::Role::Host) {
-            UE_LOGW("event_feed: AmbientFixtureState from slot %d -- dropping (host-authored)", msg.senderPeerSlot);
-            break;
-        }
-        if (msg.payloadLen < sizeof(net::AmbientFixtureStatePayload)) {
-            UE_LOGW("event_feed: AmbientFixtureState payload too short (%zu < %zu)",
-                    static_cast<size_t>(msg.payloadLen), sizeof(net::AmbientFixtureStatePayload));
-            break;
-        }
-        net::AmbientFixtureStatePayload p{};
-        std::memcpy(&p, msg.payload, sizeof(p));
-        if (p.family > net::ambient_fixture::kShip || p.alive > 1 || p.hasNest > 1 || p.birthKey.len > sizeof(p.birthKey.data) ||
-            !std::isfinite(p.x) || !std::isfinite(p.y) || !std::isfinite(p.z) || !std::isfinite(p.pitch) || !std::isfinite(p.yaw) ||
-            !std::isfinite(p.roll)) {
-            UE_LOGW("event_feed: AmbientFixtureState malformed -- dropping");
-            break;
-        }
-        ::coop::ambient_fixture_sync::OnState(p);
         break;
     }
     case net::ReliableKind::SusHoleIntent: {
@@ -1779,44 +1514,6 @@ bool HandlePropDriveEvent(net::Session& session,
         net::ChipScrapAskPayload p{};
         std::memcpy(&p, msg.payload, sizeof(p));
         ::coop::chip_scrap_sync::OnAsk(static_cast<uint8_t>(msg.senderPeerSlot), p);
-        break;
-    }
-    case net::ReliableKind::WalkerSeen: {
-        // CLIENT->HOST. The flag, the key, the sender's standing as the walker's target and its distance are the module's to
-        // judge, counted there.
-        if (session.role() != net::Role::Host || msg.senderPeerSlot < 1 || msg.senderPeerSlot >= net::kMaxPeers) {
-            UE_LOGW("event_feed: WalkerSeen from slot %d -- dropping (a client's, to the host)", msg.senderPeerSlot);
-            break;
-        }
-        if (msg.payloadLen < sizeof(net::WalkerSeenPayload)) {
-            UE_LOGW("event_feed: WalkerSeen payload too short (%zu < %zu)",
-                    static_cast<size_t>(msg.payloadLen), sizeof(net::WalkerSeenPayload));
-            break;
-        }
-        net::WalkerSeenPayload p{};
-        std::memcpy(&p, msg.payload, sizeof(p));
-        ::coop::walker_gaze_host::OnSeen(p, static_cast<uint8_t>(msg.senderPeerSlot));
-        break;
-    }
-    case net::ReliableKind::WalkerState: {
-        // HOST->ALL.
-        if (session.role() == net::Role::Host) {
-            UE_LOGW("event_feed: WalkerState from slot %d -- dropping (host-authored)", msg.senderPeerSlot);
-            break;
-        }
-        if (msg.payloadLen < sizeof(net::WalkerStatePayload)) {
-            UE_LOGW("event_feed: WalkerState payload too short (%zu < %zu)",
-                    static_cast<size_t>(msg.payloadLen), sizeof(net::WalkerStatePayload));
-            break;
-        }
-        net::WalkerStatePayload p{};
-        std::memcpy(&p, msg.payload, sizeof(p));
-        if (p.looking > 1 || p.key.len == 0 || p.key.len > sizeof(p.key.data) ||
-            (p.target >= net::kMaxPeers && p.target != 0xFF)) {
-            UE_LOGW("event_feed: WalkerState malformed -- dropping");
-            break;
-        }
-        ::coop::walker_state_client::OnState(p);
         break;
     }
     case net::ReliableKind::GarbageBinState: {

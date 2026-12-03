@@ -4,10 +4,12 @@
 # appends VOTVCOOP_PROPS_SOURCES to VOTVCOOP_SOURCES.
 
 set(VOTVCOOP_PROPS_SOURCES
+    src/coop/props/prop_act_decide.cpp
     src/coop/props/prop_act_host.cpp
     src/coop/props/coast_grab.cpp
     src/coop/props/photo_flash_sync.cpp
     src/coop/props/soap_sync.cpp
+
     src/coop/props/craft_sync.cpp
     src/coop/props/detector_sync.cpp
     src/coop/props/vending_sync.cpp
@@ -41,6 +43,8 @@ set(VOTVCOOP_PROPS_SOURCES
     src/coop/props/remote_prop_convert.cpp
     src/coop/props/remote_prop_destroy.cpp
     src/coop/props/roomba_sync.cpp
+    src/coop/props/prop_switch_sync.cpp
+    src/coop/props/butter_churn_sync.cpp
     src/coop/props/fireext_thrust_sync.cpp
     src/coop/props/fireext_sync.cpp
     src/coop/props/fishing_sync.cpp
@@ -110,7 +114,11 @@ set(VOTVCOOP_PROPS_SOURCES
     src/coop/props/prop_birth_ledger.cpp
     src/coop/props/prop_nametag.cpp
     src/coop/props/disc_record_ceiling.cpp
+    src/coop/props/detector_sync.cpp
     src/coop/props/prop_record_gates.cpp
+    src/coop/props/prop_record_awaits.cpp
+    src/coop/props/prop_record_claims.cpp
+    src/coop/props/prop_record_claims_selftest.cpp
     src/coop/props/glowstick_stick_record.cpp
     src/coop/props/glowstick_stick_judge.cpp
     src/coop/props/glowstick_struck.cpp
@@ -135,7 +143,6 @@ set(VOTVCOOP_PROPS_SOURCES
     src/coop/props/trash_clump_pose_stream.cpp
     src/coop/props/trash_sweep.cpp
     src/coop/props/prop_drive_host.cpp
-    src/coop/props/bucket_sync.cpp
     src/coop/props/prop_rest_sync.cpp
     src/coop/props/prop_drive_rules_selftest.cpp
     src/coop/props/prop_drive_stream.cpp
@@ -168,9 +175,6 @@ set(VOTVCOOP_PROPS_SOURCES
     src/coop/props/container_truth.cpp
     src/coop/props/container_view_close.cpp
     src/coop/props/container_writer_watch.cpp
-    src/coop/props/chip_scrap_sync.cpp
-    src/coop/props/prop_switch_sync.cpp
-    src/coop/props/butter_churn_sync.cpp
     src/coop/props/rdrone_sync.cpp
     src/coop/props/photo_sync.cpp
     src/coop/props/tape_sync.cpp

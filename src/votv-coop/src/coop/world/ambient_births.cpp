@@ -17,12 +17,12 @@ namespace DS = coop::element::death_seam;
 namespace OI = ue_wrap::object_index;
 namespace R = ue_wrap::reflection;
 
-constexpr size_t kClasses = 12;
+constexpr size_t kClasses = 13;
 constexpr const wchar_t* kNames[kClasses] = {L"walkingTree_C", L"susDirtHole_C", L"beehiveBranch_C", L"prop_waspnest_bee_C",
-                                             L"arirShipVanishing_C", L"hexpillar_C", L"centipedeHead_C", L"wolfgangJr_C",
-                                             L"parentWolfgang_C", L"eggyWolfgang_C", L"centipedeSegmet_C",
+                                             L"arirShipVanishing_C", L"blackFog_C", L"hexpillar_C", L"centipedeHead_C",
+                                             L"wolfgangJr_C", L"parentWolfgang_C", L"eggyWolfgang_C", L"centipedeSegmet_C",
                                              L"centipedeSegmet_jr_C"};
-constexpr size_t kEndClasses = 5;   // the classes whose deaths are asked for: the first five
+constexpr size_t kEndClasses = 6;   // the classes whose deaths are asked for: the first six
 
 // A level load brings the hexahive's field of holes in one go; a queue this size holds every ambient actor of a world.
 constexpr size_t kCap = 4096;
@@ -33,17 +33,17 @@ bool g_fullSaid = false;
 
 // The class objects, by name. A pointer is dropped when the index unlists its class (the listing id moves). A null
 // one is asked again when the index's class set has moved since the last ask, and once per pump tick besides: a class
-// answers null while it loads and its finishing moves no number (object_index.h:55-58). Never per birth. A birth in the
-// very tick its class finished loading goes unheard (a hexahive's whole field of holes is born in that tick), so a class
-// that resolves while recording is walked once on the next pump, and each instance the listener did not hear is a birth.
+// answers null while it loads and its finishing moves no number (object_index.h:55-58). Never per birth. A birth heard
+// while its class still answers null is not recognised, so the tick a class first resolves it is seeded once: every
+// instance the index lists then is announced as a birth (the header allows a repeat).
 void*    g_cls[kClasses] = {};
 uint64_t g_listingId[kClasses] = {};
+bool     g_seeded[kClasses] = {};       // this class's standing instances have been announced since it last resolved
+bool     g_seedPending[kClasses] = {};  // it resolved just now: the next pump tick seeds it
 uint64_t g_unlistSeen = 0;
 uint64_t g_setAsked = ~uint64_t{0};
 uint64_t g_tick = 0;  // the pump tick, counted by Install
 uint64_t g_tickAsked = ~uint64_t{0};
-bool     g_catchUp[kClasses] = {};  // resolved while recording: its standing instances not yet walked
-std::vector<void*> g_heard;         // what the listener pushed of a class whose walk is still owed
 
 std::vector<Event> g_raw;      // what the listener heard, in order
 std::vector<Event> g_ready;    // what Settle passed on, in order
@@ -56,6 +56,12 @@ void SayFull(const char* which) {
             kCap);
 }
 
+void Resolve(size_t i) {
+    g_cls[i] = OI::ClassByName(kNames[i]);
+    g_listingId[i] = g_cls[i] ? OI::ClassListingId(g_cls[i]) : 0;
+    if (g_cls[i] && !g_seeded[i]) g_seedPending[i] = true;
+}
+
 bool Recognise(void* cls, Class& out) {
     const uint64_t v = OI::ClassUnlistVersion();
     if (v != g_unlistSeen) {
@@ -63,6 +69,7 @@ bool Recognise(void* cls, Class& out) {
         for (size_t i = 0; i < kClasses; ++i) {
             if (!g_cls[i] || OI::ClassListingId(g_cls[i]) == g_listingId[i]) continue;
             g_cls[i] = nullptr;
+            g_seeded[i] = g_seedPending[i] = false;  // a class loaded again has new instances to seed
             g_setAsked = ~uint64_t{0};  // the dropped class is asked again now
         }
     }
@@ -71,11 +78,7 @@ bool Recognise(void* cls, Class& out) {
     g_setAsked = set;
     g_tickAsked = g_tick;
     for (size_t i = 0; i < kClasses; ++i) {
-        if (!g_cls[i] && ask) {
-            g_cls[i] = OI::ClassByName(kNames[i]);
-            g_listingId[i] = g_cls[i] ? OI::ClassListingId(g_cls[i]) : 0;
-            if (g_cls[i] && g_active) g_catchUp[i] = true;
-        }
+        if (!g_cls[i] && ask) Resolve(i);
         if (g_cls[i] && g_cls[i] == cls) {
             out = static_cast<Class>(i);
             return true;
@@ -95,9 +98,7 @@ void Push(const Event& e) {
 // The engine's announcements: a class compare and a push, no engine call.
 void OnCreated(void*, void* obj, void* cls, int32_t index) {
     Class c;
-    if (!g_active || !Recognise(cls, c)) return;
-    if (g_catchUp[static_cast<size_t>(c)]) g_heard.push_back(obj);
-    Push(Event{obj, index, Kind::Birth, c});
+    if (g_active && Recognise(cls, c)) Push(Event{obj, index, Kind::Birth, c});
 }
 
 // An actor's end of play, from the death seam's drain: the engine ends it at EndPlay, well before the object is freed,
@@ -108,14 +109,14 @@ void OnEnd(const DS::ActorEnd& end) {
     if (g_active) Push(Event{end.actor, end.actorIndex, Kind::Death, C});
 }
 
-// The five class subscriptions, asked again each pump until the seam installs and every class name resolves; then
+// The death subscriptions (the first kEndClasses classes), asked again each pump until the seam installs and every class name resolves; then
 // never again (the seam's table has no unsubscribe).
 void SubscribeEnds() {
     static bool s_all = false;
     static bool s_one[kEndClasses] = {};
     if (s_all || !DS::Install()) return;
     const DS::ClassHandler handlers[kEndClasses] = {&OnEnd<Class::Tree>, &OnEnd<Class::Hole>, &OnEnd<Class::Branch>,
-                                                    &OnEnd<Class::Nest>, &OnEnd<Class::Ship>};
+                                                    &OnEnd<Class::Nest>, &OnEnd<Class::Ship>, &OnEnd<Class::BlackFog>};
     bool all = true;
     for (size_t i = 0; i < kEndClasses; ++i) {
         if (!s_one[i]) s_one[i] = DS::SubscribeClass(kNames[i], handlers[i]);
@@ -172,32 +173,43 @@ void SeedOne(void* ctx, void* obj, int32_t index) {
     Push(Event{obj, index, Kind::Birth, *static_cast<Class*>(ctx)});
 }
 
-void CatchOne(void* ctx, void* obj, int32_t index) {
-    for (void* h : g_heard)
-        if (h == obj) return;
-    if (R::NameStartsWith(R::NameOf(obj), L"Default__")) return;
-    Push(Event{obj, index, Kind::Birth, *static_cast<Class*>(ctx)});
-}
-
-// Each pump while recording: a class still unresolved is asked (Recognise asks only when a birth comes), and a class
-// resolved since the last pump has its standing instances walked once.
-void CatchUp() {
-    void* none = nullptr;
-    Class unused;
-    Recognise(none, unused);
-    size_t caught = 0;
+// Each pump tick: a null class is asked for by name, and a class that resolved since its instances were last announced has
+// them announced now. A class loads with the first thing that needs it, and the save's own actors are born in that very
+// tick, before the class answers to its name: those births were heard and not recognised.
+void SeedLate() {
     for (size_t i = 0; i < kClasses; ++i) {
-        if (!g_catchUp[i]) continue;
-        g_catchUp[i] = false;
-        if (!g_cls[i]) continue;
+        if (!g_cls[i]) Resolve(i);
+        if (!g_seedPending[i] || !g_cls[i]) continue;
+        g_seedPending[i] = false;
+        g_seeded[i] = true;
         Class c = static_cast<Class>(i);
         const size_t before = g_raw.size();
-        OI::ForEachInstance(g_cls[i], &CatchOne, &c);
-        caught += g_raw.size() - before;
+        OI::ForEachInstance(g_cls[i], &SeedOne, &c);
+        if (g_raw.size() != before)
+            UE_LOGI("ambient_births: %ls resolved after its first births: %zu standing announced", kNames[i], g_raw.size() - before);
     }
-    g_heard.clear();
-    if (caught) UE_LOGI("ambient_births: %zu ambient actors born in their class's loading tick, caught by its walk", caught);
 }
+
+// Every instance that stands, announced as a birth: every class is asked by name once. Births it repeats are the
+// header's allowed repeat.
+void SeedStanding() {
+    g_setAsked = ~uint64_t{0};
+    for (size_t i = 0; i < kClasses; ++i) g_seeded[i] = g_seedPending[i] = false;
+    for (size_t i = 0; i < kClasses; ++i) {
+        Class c = static_cast<Class>(i);
+        Class seen;
+        void* cls = OI::ClassByName(kNames[i]);
+        if (cls && Recognise(cls, seen)) {
+            g_seeded[i] = true;
+            g_seedPending[i] = false;
+            OI::ForEachInstance(cls, &SeedOne, &c);
+        }
+    }
+}
+
+// A host whose last client left: the queues and the recording stay, and the lanes that dropped what they tracked (the
+// fog; the fixture lane keeps its own) are told every standing instance again, appended behind the events kept.
+bool g_reseed = false;
 
 }  // namespace
 
@@ -207,7 +219,13 @@ void Install() {
     ++g_tick;
     SubscribeEnds();
     if (g_active) {
-        CatchUp();
+        SeedLate();
+        if (g_reseed) {
+            g_reseed = false;
+            const size_t before = g_raw.size();
+            SeedStanding();
+            UE_LOGI("ambient_births: the last client left; %zu standing ambient actors announced again", g_raw.size() - before);
+        }
         return;
     }
     if (!g_listening) {
@@ -225,16 +243,9 @@ void Install() {
     g_ready.clear();
     g_loading.clear();
     g_fullSaid = false;
-    g_setAsked = ~uint64_t{0};  // the seed below asks each class by name once
-    g_heard.clear();
+    g_reseed = false;
     g_active = true;
-    for (size_t i = 0; i < kClasses; ++i) {
-        Class c = static_cast<Class>(i);
-        Class seen;
-        void* cls = OI::ClassByName(kNames[i]);
-        if (cls && Recognise(cls, seen)) OI::ForEachInstance(cls, &SeedOne, &c);
-    }
-    for (bool& b : g_catchUp) b = false;  // the seed walked what stands
+    SeedStanding();
     UE_LOGI("ambient_births: recording; %zu ambient actors stand", g_raw.size());
 }
 
@@ -250,7 +261,14 @@ void Drain(Mask mask, std::vector<Event>& out) {
     g_ready.resize(keep);
 }
 
-void OnDisconnect() {
+void OnDisconnect(coop::subsystems::DisconnectEdge edge) {
+    // The queues hold what happened since the last drain (a lane drains every tick), the death of a fixture the host
+    // keeps among it: they stay, and so does the recording. A queued object is checked live or compared by its slot by
+    // each consumer, so none needs dropping on a world change.
+    if (edge == coop::subsystems::DisconnectEdge::LastPeerLeft) {
+        g_reseed = true;
+        return;
+    }
     g_active = false;
     g_raw.clear();
     g_ready.clear();

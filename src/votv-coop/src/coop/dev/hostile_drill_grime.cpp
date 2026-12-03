@@ -6,6 +6,8 @@
 
 #include "hostile_drill_grime_detail.h"  // co-located private header (src tree, not include/)
 
+#include "coop/config/config.h"
+#include "coop/config/config_registry.h"
 #include "coop/dev/drill_chat.h"
 #include "ue_wrap/core/log.h"
 
@@ -42,9 +44,32 @@ const Spec kSpecs[] = {
     // The far arm, then the client leaves and rejoins: its decal at its world-ready must read the host's value from before
     // the refused fall (a fall lowered before it was judged would be in the snapshot).
     {"grime_joinleak", Arm::Joinleak, Pick::Far,  false, true,  Weather::Dry},
+    // One real stroke of a prop_sponge_mega_C on a fresh decal, which takes it past its end: granted to the end at the mega's
+    // own strength (ended, no cut), where the base sponge's step would cut it. The red is grime_sponge_base.
+    {"grime_mega",     Arm::Mega,     Pick::Near, true,  true,  Weather::Any},
 };
 
 }  // namespace
+
+namespace {
+bool TrowelChild() {
+    static const bool s = ::coop::config::ResolveFlag(::coop::config_registry::rows::grime_trowel_child);
+    return s;
+}
+}  // namespace
+
+const wchar_t* FixerCls() { return TrowelChild() ? L"prop_wallfixer_Child_C" : L"prop_wallfixer_C"; }
+
+const wchar_t* FixerPath() {
+    return TrowelChild() ? L"/Game/objects/prop_wallfixer_Child.prop_wallfixer_Child_C"
+                         : L"/Game/objects/prop_wallfixer.prop_wallfixer_C";
+}
+
+const wchar_t* SpongeCls(Arm a) { return a == Arm::Mega ? L"prop_sponge_mega_C" : L"prop_sponge_C"; }
+
+const wchar_t* SpongePath(Arm a) {
+    return a == Arm::Mega ? L"/Game/objects/prop_sponge_mega.prop_sponge_mega_C" : L"/Game/objects/prop_sponge.prop_sponge_C";
+}
 
 const Spec* SpecOf(Arm a) {
     for (const Spec& s : kSpecs)

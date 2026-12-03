@@ -1,0 +1,87 @@
+// harness/autotest/autotest_spill_detail.h -- co-located private header of the spill drill (autotest_spill*.cpp): the reads the
+// drill's steps share and the blood and world steps' halves. Not a public header.
+#pragma once
+
+#include "ue_wrap/core/game_thread.h"
+#include "ue_wrap/core/types.h"
+
+#include <atomic>
+#include <functional>
+#include <string>
+#include <vector>
+
+namespace harness::autotest::spill_drill {
+
+// Runs `fn` on the game thread and waits for it.
+template <class Fn>
+void OnGameThread(Fn&& fn) {
+    ue_wrap::game_thread::RunAndWait([&fn](std::atomic<int>& d) { fn(); d.store(1); });
+}
+
+// Polls `pred` on the game thread every 100 ms for at most `seconds`; true when it held.
+bool WaitFor(const std::function<bool()>& pred, int seconds = 10);
+
+// The local player's pawn, or null.
+void* Me();
+
+// Every live decal of exactly `cls`, the class resolved first. Game thread.
+std::vector<void*> Decals(const wchar_t* cls);
+
+// One decal as the peers pass it: its class and place. Rows() writes them as one line of whitespace-separated tokens,
+// ParseRows() reads them back, AllHere() says whether every row lies here at its place as many times as the rows hold it,
+// and LogOff() logs the rows that do not.
+struct Row {
+    std::wstring cls;
+    ue_wrap::FVector at{};
+};
+std::string Rows(const std::vector<void*>& decals);
+std::vector<Row> ParseRows(const std::string& s);
+bool AllHere(const std::vector<Row>& rows);
+void LogOff(const char* what, const std::vector<Row>& rows);
+
+// The drill's own reads and its verdict word, which the legs of the other files report through (autotest_spill.cpp). `Clean` is
+// the decal's own clean by `sub` (past its dirt it ends the decal), `Pour` every decal of `cls` a bottle leaves while it
+// pours, `Near` the decals of `cls` within `cm` of `at`, `Check` a PASS or FAIL line that counts, `RejoinSays` the rejoined
+// client's word to the host.
+extern int g_fails;
+inline constexpr const wchar_t* kWinePath = L"/Game/objects/prop_snack_wine.prop_snack_wine_C";   // step C's
+std::string Narrow(const std::wstring& w);
+std::wstring Widen(const std::string& s);
+void Check(bool ok, const char* what);
+bool Clean(void* decal, float sub, void* sponge);
+std::vector<void*> Pour(const wchar_t* path, const wchar_t* cls, float side, bool open, bool breakIt, const char* what);
+size_t Near(const wchar_t* cls, const ue_wrap::FVector& at, float cm);
+void RejoinSays(const std::string& word);
+
+// The class-load leg (autotest_spill_load.cpp), the rejoin step's last word. REJOINED CLIENT: once its replay is checked it names the
+// first class of the lane's table its process has not loaded (none: it says NOT MEASURED and the verdict goes on) and judges the host's
+// word of it; HOST: asks its lane for a decal of that class once the client has said so. Each returns false when the run ends there.
+bool ClassLoadClient();
+bool ClassLoadHost();
+
+// The twin_clean arm (autotest_spill_twin.cpp, config spill_drill=twin_clean): whether it is set, and its halves, which run the
+// whole drill of the arm on each peer. `HostPuppetUp` is the client's start (the world is up and the host's puppet exists), and
+// TwinStageHost/TwinStageClient are step G's blood half (autotest_spill_world.cpp): the host's falling body and its marks on both.
+bool TwinCleanArm();
+void TwinCleanHost();
+void TwinCleanClient();
+bool HostPuppetUp();
+bool TwinStageHost();
+bool TwinStageClient();
+
+// Step F, a bleeding body's blood (autotest_spill_blood.cpp). Each returns false when the run ends there: its verdict is said
+// and the other peer told.
+bool BloodHostStep();
+bool BloodClientStep();
+
+// Steps G and H, the marks a monster, a body and a poo leave (autotest_spill_world.cpp). Each returns false when the run ends
+// there: its verdict is said and the other peer told.
+bool WorldHostStep();
+bool WorldClientStep();
+// HOST: a falling body and a poo let fall beside it, their marks taken by its lane and kept for the rejoin step; `when` names the
+// moment for the log. False ends the run.
+bool HostMakesMarks(const char* when);
+// HOST: the rows of the marks the world steps made that still stand, for the rejoined client (empty when none).
+std::string HostMarkRows();
+
+}  // namespace harness::autotest::spill_drill

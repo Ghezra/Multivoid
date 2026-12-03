@@ -64,6 +64,9 @@ int32_t g_sensorOverlapsOff = -1;  // Adoor_C::sensorOverlaps (TArray<AActor*>)
 // blackout leaves it alone, measured).
 int32_t g_activeOff      = -1;     // Adoor_C::Active (power): the byte, and its bit among the door's packed bools
 uint8_t g_activeMask     = 0;
+// Adoor_C::superClosed: a flag the door's own open gate refuses on, read for a dev drill's failure line only.
+int32_t g_superClosedOff = -1;
+uint8_t g_superClosedMask = 0;
 
 // A door class whose required fields or verbs did not resolve: asked again only when another class
 // object comes, said once for it.
@@ -144,6 +147,9 @@ bool EnsureResolved() {
     uint8_t ignoreBlackoutMask = 0;
     if (!R::FindBoolProperty(doorCls, L"ignoreBlackout", ignoreBlackoutOff, ignoreBlackoutMask))
         ignoreBlackoutOff = -1;
+    int32_t superClosedOff = -1;
+    uint8_t superClosedMask = 0;
+    if (!R::FindBoolProperty(doorCls, L"superClosed", superClosedOff, superClosedMask)) superClosedOff = -1;
     const int32_t moveOff = R::FindPropertyOffset(doorCls, L"move");
     int32_t playingOff = -1;
     uint8_t playingMask = 0;
@@ -191,6 +197,8 @@ bool EnsureResolved() {
     g_moveDirOff   = moveDirOff;
     g_activeOff      = activeOff;
     g_activeMask     = activeMask;
+    g_superClosedOff = superClosedOff;
+    g_superClosedMask = superClosedMask;
     g_resolved.store(true, std::memory_order_release);
     UE_LOGI("door: resolved door_C=%p Key@0x%04X isOpened@0x%04X dir@0x%04X move@0x%04X "
             "sensorOverlaps@0x%04X Active@0x%04X doorOpen=%p doorClose=%p", doorCls, keyOff,
@@ -243,6 +251,12 @@ bool TryReadOpen(void* door, bool& open) {
     if (!door || g_isOpenedOff < 0) return false;
     open = *reinterpret_cast<const bool*>(
         reinterpret_cast<const char*>(door) + g_isOpenedOff);
+    return true;
+}
+
+bool TryReadMoving(void* door, bool& moving) {
+    if (!door || g_isMovingOff < 0) return false;
+    moving = *reinterpret_cast<const bool*>(reinterpret_cast<const char*>(door) + g_isMovingOff);
     return true;
 }
 
@@ -335,6 +349,12 @@ bool TryReadIgnoresBlackout(void* door, bool& ignores) {
     return true;
 }
 
+bool TryReadSuperClosed(void* door, bool& closed) {
+    if (!door || !g_resolved.load(std::memory_order_acquire) || g_superClosedOff < 0) return false;
+    closed = (*(reinterpret_cast<const uint8_t*>(door) + g_superClosedOff) & g_superClosedMask) != 0;
+    return true;
+}
+
 bool TryReadFinishWindow(void* door, bool& inWindow, bool& toOpen) {
     if (!door || g_isMovingOff < 0 || g_dirOff < 0 || g_moveAlphaOff < 0) return false;
     const char* base = reinterpret_cast<const char*>(door);
@@ -385,6 +405,16 @@ static void ForceTo(void* door, bool open) {
 
 void ForceOpen(void* door)  { if (door) ForceTo(door, true); }
 void ForceClose(void* door) { if (door) ForceTo(door, false); }
+
+void StopSwing(void* door) {
+    if (!door || g_moveOff < 0) return;
+    void* const move = *reinterpret_cast<void* const*>(reinterpret_cast<const char*>(door) + g_moveOff);
+    if (!move || !R::IsLive(move)) return;
+    if (void* fn = R::FindDispatchFunctionCached(R::ClassOf(move), L"Stop")) {
+        ParamFrame f(fn);
+        if (f.valid()) Call(move, f);
+    }
+}
 
 void SmartApply(void* door, bool open) {
     if (!door) return;

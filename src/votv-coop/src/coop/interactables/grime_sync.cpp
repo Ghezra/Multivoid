@@ -16,6 +16,7 @@
 
 #include "coop/config/config.h"
 #include "coop/element/death_seam.h"
+#include "coop/interactables/decal_end_tally.h"
 #include "coop/interactables/grime_judge.h"
 #include "coop/net/protocol.h"
 #include "coop/net/refusal_tally.h"
@@ -233,10 +234,15 @@ void ApplyResolved(void* actor, const std::wstring& key, float target, const cha
     // first, so its own end of play here is no wipe of this peer's and is not sent again.
     if (target <= coop::net::kGrimeGone + kProcessEps) {
         coop::grime_sync::ForgetDecal(actor);
+        const std::wstring cls = R::ClassNameOf(actor);
+        ue_wrap::FVector at{};
+        E::TryGetActorLocation(actor, at);
         const coop::grime_judge::AllowDestroy allow;   // this peer's own apply of the host's end: the hold lets it through
         const bool ok = E::DestroyActor(actor);
         if (g_replayWindow.load(std::memory_order_relaxed)) g_lowered.fetch_add(1, std::memory_order_relaxed);
-        UE_LOGI("grime: a decal another peer ended is destroyed here (%s) ok=%d key='%ls'", why, ok ? 1 : 0, key.c_str());
+        if (ok) coop::decal_end_tally::Note(coop::decal_end_tally::Lane::GrimeApplied, cls, at);
+        UE_LOGI("grime: a decal another peer ended is destroyed here (%s) ok=%d %ls at (%.0f %.0f %.0f) key='%ls'", why, ok ? 1 : 0,
+                cls.c_str(), at.X, at.Y, at.Z, key.c_str());
         return;
     }
     float cur = 0.f;
@@ -481,17 +487,19 @@ std::wstring KeyOf(void* actor, int32_t idx, int32_t serial) {
 
 // A live fall, to the host (a client's ask) or to every client (the host's own). `skipSlot` leaves one client out: the
 // asker of a granted fall, whose own copy already stands at what it asked.
-void Send(const std::wstring& key, float value, int skipSlot = -1) {
+bool Send(const std::wstring& key, float value, int skipSlot = -1) {
     auto* s = g_session.load(std::memory_order_acquire);
-    if (!s || !s->connected()) return;
+    if (!s || !s->connected()) return false;
     coop::net::KeyedScalarPayload p{};
     WireKeyFromString(key, p.key);
     p.value = value;
     p.adopt = 0;  // a live fall: receivers apply the minimum
-    if (!s->SendReliable(coop::net::ReliableKind::GrimeState, &p, sizeof(p), skipSlot))
+    if (!s->SendReliable(coop::net::ReliableKind::GrimeState, &p, sizeof(p), skipSlot)) {
         UE_LOGW("grime: SendReliable failed key='%ls'", key.c_str());
-    else if (ProbeLog())
-        UE_LOGI("grime: sent process=%.3f key='%ls'", value, key.c_str());
+        return false;
+    }
+    if (ProbeLog()) UE_LOGI("grime: sent process=%.3f key='%ls'", value, key.c_str());
+    return true;
 }
 
 sg::Verdict OnLowerPre(const sg::Call& call) {
@@ -586,8 +594,11 @@ void OnGrimeEnd(const DS::ActorEnd& end) {
     if (s && s->role() == coop::net::Role::Client) return;
     const float ended = GoneOff() ? 0.f : coop::net::kGrimeGone;
     Lower(key, ended);
-    Send(key, ended);
+    const bool sent = Send(key, ended);
     g_endsSent.fetch_add(1, std::memory_order_relaxed);
+    if (sent && coop::decal_end_tally::Armed())
+        coop::decal_end_tally::Note(coop::decal_end_tally::Lane::GrimeSent, held ? R::ClassNameOf(end.actor) : std::wstring(),
+                                    coop::decal_end_tally::AtBits(exact.x, exact.y, exact.z));
 }
 
 // The values refused at the receive edge: the first after a quiet spell is said at once, the rest of a burst summed.
@@ -769,6 +780,8 @@ void AnswerAsker(coop::net::Session& session, const std::wstring& key, float hos
     p.adopt = 1;
     session.SendReliableToSlot(askerSlot, coop::net::ReliableKind::GrimeState, &p, sizeof(p));
 }
+
+bool HasKey(void* decal) { return IndexCurrent() && g_posKeyByActor.count(decal) != 0; }
 
 Tally Tallies() {
     return Tally{g_replays.load(std::memory_order_relaxed), g_passes.load(std::memory_order_relaxed),

@@ -192,3 +192,59 @@ back, which slot 1's board took; slot 2 joining later got revision 3, and all th
 | `src/ue_wrap/world/whiteboard.cpp` | the props and surfaces, the picture's read and write |
 | `src/coop/world/whiteboard_sync.cpp` | the stroke trigger, the blob send, the host's judge and relay, the held picture, the join replay |
 | `src/coop/dev/entity_probe.cpp` (`whiteboard`) | the stroke drill |
+
+## The battery charger
+
+The battery charger holds four rechargeable batteries as charges (`b1`..`b4`, -1 empty) and raises them in its own
+tick while powered. Its slots are the host's (`coop/interactables/battery_charger_sync`): the host sends a charger's
+row when a slot fills or empties, its battery count or power changes, every 2 s while a charge moves, and to a joiner,
+and a client writes it and refuses its own tick. A client's put runs on its copy, as the game's does, and is told with
+the battery's charge; one the host refuses comes back as a battery beside the sender. A client's take is cancelled and
+asked, and the host's answer puts the battery into its inventory at the host's charge. `[V]` (`coop/dev/entity_probe`,
+`VOTVCOOP_ENTITY_PROBE=charge`, three peers): slot 1's take of a slot at 20 ran on the host and the battery reached
+slot 1 at 20, the slot empty on all three.
+
+The car battery charger charges an ATV battery while its cord is in and both clips sit on it the right way round. Its
+clips and every loose ATV battery's charge are the host's (`coop/interactables/car_charger_sync`): the host sends a
+charger's clips when they change and a battery's charge when it moves (every 2 s, or at once past 5 points), and a
+client writes them and refuses its charger's tick, so the charge and the spark are the host's. A client's clip move is
+seen against the host's last row and asked; the host sets it and each battery's pins from its clips. `[V]` (the same
+probe): slot 1's clips, red on red and blue on blue, reached the host and both clients, and the battery charged on the
+host at a sixtieth of a point a second, from 10 to 11, with both clients following.
+
+## The woodchipper and the portable generator
+
+The two machines a gas can fuels and a button starts are the host's, each a small lane of its own:
+[fuel-machines.md](fuel-machines.md).
+
+## The signal servers
+
+A base runs dozens of signal boxes, and the game breaks them on its own timer and on world events: lightning, damage,
+triggers, the desk's virus. Three verbs write a box's state -- its break, the virus's typed break and its fix -- and
+the script-body gate watches all three by name. A client refuses every one of them through its whole connected
+session, since each break is a world event the host's own game makes, and its player's own repair -- the fix the
+gamemode's repair widget calls when the minigame succeeds -- goes to the host as an intent, which the host runs on its
+box when it is broken and within the player's reach, answering a refusal with its state to that player alone. The
+widget's points are the shared balance's, so a client's own credit from the widget is refused and the intent carries
+what the reward reads (the lol mode and the solve time): the host pays the repair (15, or 50 in lol mode, nothing for
+a box broken by damage) and a record under its own best time (30, or 100) in the same step as the fix, and a repair it
+refuses pays nothing. The lol mode and the solve time are the client's report, which the host cannot check: a time
+under a second settles no record, and the host's best rides the server row to every peer, so each widget judges a
+record against the best the host pays from. The repair count stays the player's; the points total is the host's, its
+payment counting it. The host polls each box's broken and damaged flags, the repair type its break rolled, and the
+three totals the gamemode keeps for the farm, broadcasts a change at once after a repair and within a second
+otherwise, and a client writes the flags and the type and calls the box's own re-skin, which is notify-free and so
+repaints without firing the notice a real break fires. The box list, the verbs, the label, the break state and the
+repair widget resolve in one engine wrapper (`ue_wrap/devices/serverbox`); the lane beside it owns the wire half --
+the row, its width, the poll, the repair intent and who may author any of it (`coop/interactables/serverbox_sync`).
+
+A box also takes up to three physical upgrades, a count of its own that its break dice weigh. A player
+installs one by using a held upgrade on the box, which destroys the upgrade, and takes one out with E at
+the box's upgrade bay, which hands a new upgrade over; both run on the machine of the player who acted.
+The two verbs are watched on the box's class at the script-body gate, and each sends what its body
+changed: a client sends the host an install or a take-out, naming the box by its place in the
+gamemode's list; the host applies it within the game's own limits, re-meshes the box and sends every
+box's count, which every peer adopts. An op that lost a race goes back to its author with the counts --
+a refused install is refunded by an upgrade the host spawns at the box, a refused take-out's upgrade is
+removed from its author's hand -- and a joiner gets every box's count at its world-ready
+(`coop/interactables/server_upgrade_sync`).

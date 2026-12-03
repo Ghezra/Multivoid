@@ -70,6 +70,9 @@
 #include "coop/props/craft_sync.h"
 #include "coop/world/wanderer_sync.h"
 #include "coop/player/chair_seat.h"
+
+#include "coop/world/fridge_knock_sync.h"
+#include "coop/interactables/woodchipper_chip_sync.h"
 #include "coop/interactables/woodchipper_sync.h"
 #include "coop/interactables/atv_host_sync.h"
 #include "coop/interactables/keypad_sync.h"
@@ -136,12 +139,11 @@
 #include "coop/props/butter_churn_sync.h"  // every butter churn's milk, speed and butter
 #include "coop/props/prop_switch_sync.h"  // every light's and hot plate's switch
 #include "coop/props/roomba_sync.h"  // every robot cleaner's switch
-#include "coop/props/miner_sync.h"   // every mining rig's counts and points
-#include "coop/props/fireext_sync.h"  // every extinguisher's thrust and every spray
-#include "coop/world/cover_sync.h"    // the desk's plates and every station's door
+
 #include "coop/world/vent_crawler_sync.h"
 #include "coop/world/weather_sync.h"
 #include "ue_wrap/core/log.h"
+#include "coop/world/soltomia_sync.h"
 
 namespace coop::subsystems {
 
@@ -199,8 +201,10 @@ void ConnectReplayForSlot(int slot) {
     coop::order_queue_sync::QueueConnectBroadcastForSlot(slot);  // the delivery order queue: a reset + every queued order
     coop::turbine_sync::QueueConnectBroadcastForSlot(slot);  // wind-turbine facing/spin snap
     coop::woodchipper_sync::QueueConnectBroadcastForSlot(slot);  // every woodchipper again
-    coop::generator_sync::SendJoin(slot);                        // and every portable generator
+    coop::woodchipper_chip_sync::SendJoin(slot);  // and each one that is chipping: the cue is an edge, the state above carries none
     coop::flood_sync::SendJoin(slot);                            // and the basement's pipes and flood
+    coop::generator_sync::SendJoin(slot);                        // and every portable generator
+    coop::soltomia_sync::SendJoin(slot);                         // and the garage Soltomia, read as it stands
     coop::kerfur_color_sync::SendJoin(slot);                     // and every custom-colour kerfur's colour
     coop::open_container_sync::SendJoin(slot);                   // and every open container's glued props
     coop::paper_draw_sync::SendJoin(slot);                       // and every paper drawn this session
@@ -220,10 +224,13 @@ void ConnectReplayForSlot(int slot) {
     coop::hole_sync::SendJoin(slot);                             // and the Hole's rooms and controller
     coop::flyover_sync::SendJoin(slot);                          // and the drop saucers the host has
     coop::chair_seat::SendJoin(slot);                            // and who sits on which chair
+
+    coop::fridge_knock_sync::SendJoin(slot);                     // and the basement fridge, while it is mid-knock
     coop::atv_host_sync::QueueConnectBroadcastForSlot(slot);  // every ATV's host state again
     coop::device_occupancy::QueueConnectBroadcastForSlot(slot);  // live device claims (busy table)
     coop::download_arm_sync::QueueConnectResetForSlot(slot);  // a reset since the capture, ahead of the desk's seed: the game's order is reset, catch, arm
     coop::console_state_sync::QueueConnectBroadcastForSlot(slot);  // sky-signal snapshot + desk adopt
+    coop::desk_input_sync::SendDialHoldersToSlot(slot);  // who holds each dial, with its speed: a joiner mid-turn must refuse the second hand
     coop::desk_input_sync::SeedPingAttributionFromMachine();  // a SOLO host's ping edge is absorbed unwired (PollOnce gated on connected) -- re-derive from ground truth so a mid-ping joiner gets the FSM-hold
     coop::desk_snd_fx::QueueConnectBroadcastForSlot(slot);  // desk loop-sound ground truth (a mid-loop joiner gets the ON)
     coop::physmods_sync::QueueConnectBroadcastForSlot(slot);  // canonical module array (ground truth over save drift)
@@ -343,6 +350,7 @@ void ConnectReplayForSlot(int slot) {
     // you were not in across your screen; it is there when you open the chat.
     coop::chat_sync::QueueConnectBroadcastForSlot(slot);
     coop::spill_sync::QueueConnectBroadcastForSlot(slot);  // every live spill again
+    coop::ground_hose_sync::QueueConnectBroadcastForSlot(slot);  // every hose again
     coop::vent_crawler_sync::QueueConnectBroadcastForSlot(slot);  // the vent crawl's state, when one began in this world
     coop::desk_short_sync::SendCurrentToSlot(slot);  // the base computer, when the host's is shorting at this ready edge
 }

@@ -343,6 +343,17 @@ inline constexpr const wchar_t* MainPlayerArmEndParam = L"end";
 // The kerfur AnimBP generated class (the asset AnimBlueprint_kerfurOmega_regular plus the '_C'
 // suffix of BP-generated classes).
 inline constexpr const wchar_t* AnimBPKerfurRegularClass = L"AnimBlueprint_kerfurOmega_regular_C";
+// That AnimBP has a state machine of two states, normalState and atvState; atvState plays the sit pose a kerfur and
+// the puppet ride in. The engine's own UAnimInstance getters (AnimGetter natives) report a machine's state by the index
+// ue_wrap/actors/anim_state_machine derives from the class's anim nodes (the node types it walks are the two structs below).
+inline constexpr const wchar_t* AnimInstanceClass = L"AnimInstance";
+inline constexpr const wchar_t* AnimBPKerfurNormalState = L"normalState";
+inline constexpr const wchar_t* AnimBPKerfurAtvState = L"atvState";
+inline constexpr const wchar_t* AnimNodeBaseStruct = L"AnimNode_Base";
+inline constexpr const wchar_t* AnimNodeStateMachineStruct = L"AnimNode_StateMachine";
+inline constexpr const wchar_t* GetCurrentStateNameFn = L"GetCurrentStateName";                        // (MachineIndex)->FName
+inline constexpr const wchar_t* GetCurrentStateElapsedFn = L"GetInstanceCurrentStateElapsedTime";      // (MachineIndex)->float s
+inline constexpr const wchar_t* GetTransitionCrossfadeFn = L"GetInstanceTransitionCrossfadeDuration";  // (MachineIndex, TransitionIndex)->float s
 
 // The dev freecam: a spawned ACameraActor the view is pointed at (SetViewTargetWithBlend), look
 // from the game's own control rotation, moved by WASD per frame.
@@ -565,11 +576,6 @@ inline constexpr const wchar_t* MaterialInstanceConstantClassName = L"MaterialIn
 // UActorComponent::RegisterComponent (which creates the FSceneProxy); the class-default light_R's
 // SceneProxy stays null under reflection-only writes.
 inline constexpr const wchar_t* SpotLightComponentClass = L"SpotLightComponent";
-
-// The autotest's give/equip/battery setup: AmainPlayer_C::addPropToPlayer(FName prop), the
-// cheat-menu path (spawns the actor, adds it to the inventory and may auto-equip an equipment
-// item).
-inline constexpr const wchar_t* MainPlayerAddPropToPlayerFn = L"addPropToPlayer";
 
 // The standard flashlight's battery class (Aprop_batts_C): a TSubclassOf written into
 // saveSlot.flashlightBattery marks "a battery is inserted" (a class reference, not an instance).

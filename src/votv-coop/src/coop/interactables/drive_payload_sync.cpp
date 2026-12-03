@@ -2,14 +2,16 @@
 
 #include "coop/interactables/drive_payload_sync.h"
 
+#include "coop/config/config.h"
+#include "coop/config/config_registry.h"
 #include "coop/element/bind_wait.h"
 #include "coop/element/registry.h"
-#include "coop/interactables/desk_snd_fx.h"     // ScopedWireApply (the shared desk wire guard)
+#include "coop/interactables/desk_snd_fx.h"    // ScopedWireApply (the shared desk wire guard)
 #include "coop/interactables/drive_rack_sync.h"  // TryConsumeDenyReap: a denied rack take's ghost
 #include "coop/interactables/signal_wire.h"
 #include "coop/net/blob_chunks.h"
 #include "coop/net/session.h"
-#include "coop/props/prop_save_data.h"           // DeclareClassOwnedElsewhere
+#include "coop/props/prop_record_claims.h"           // DeclareClassOwnedElsewhere
 
 #include "ue_wrap/core/cached_obj_ref.h"
 #include "ue_wrap/core/log.h"
@@ -440,7 +442,7 @@ void SweepNotes() {
 
 void Install(coop::net::Session* session) {
     // This lane owns prop_drive's data_0 by eid; the save-record lane must not write it from a second address space.
-    coop::prop_save_data::DeclareClassOwnedElsewhere(L"prop_drive_C");
+    coop::prop_record_claims::DeclareClassOwnedElsewhere(L"prop_drive_C");
     g_session.store(session, std::memory_order_release);
     if (g_reg != Reg::Pending) return;
     g_reg = sg::WatchName(kRowUpd, kTagUpd, nullptr, &OnUpdPost) ? Reg::Registered : Reg::Refused;
@@ -561,24 +563,32 @@ void OnPeerLeft(uint8_t slot) {
         it = it->second.slot == slot ? g_brought.erase(it) : std::next(it);
     for (auto it = g_broughtPending.begin(); it != g_broughtPending.end();)
         it = it->slot == slot ? g_broughtPending.erase(it) : std::next(it);
+    for (TakenRow& t : g_takenRows)
+        if (t.slot == slot) t = TakenRow{};   // a recycled slot's client must not meet the last one's rows
     g_nextRefusalSay[slot] = {};
 }
 
 bool ReapTakenRow(uint8_t slot, uint64_t rowHash) {
-    if (!rowHash) return false;
+    // drive_take_reap_off: the denied take's drive is not found among the rows taken lately, the drive deny drill's red arm.
+    static const bool off = coop::config::ResolveFlag(coop::config_registry::rows::drive_take_reap_off);
+    if (off || !rowHash) return false;
     const auto now = Clock::now();
+    // The newest match: two drives of one content from one slot within the window are the later take's, the one a deny
+    // that came after the winner's removal belongs to.
+    TakenRow* newest = nullptr;
     for (TakenRow& t : g_takenRows) {
         if (t.slot != slot || t.hash != rowHash || now - t.at > kTakenTtl) continue;
-        void* const actor = t.ref.Get();
-        const uint32_t eid = t.eid;
-        t = TakenRow{};
-        if (!actor) return false;
-        ue_wrap::engine::DestroyActor(actor);   // the host's destroy: the seam sends it to every peer
-        UE_LOGW("drive_payload_sync: reaped the denied rack-take ghost eid=%u from slot %u (its row came before the deny)",
-                eid, slot);
-        return true;
+        if (!newest || t.at > newest->at) newest = &t;
     }
-    return false;
+    if (!newest) return false;
+    void* const actor = newest->ref.Get();
+    const uint32_t eid = newest->eid;
+    *newest = TakenRow{};
+    if (!actor) return false;
+    ue_wrap::engine::DestroyActor(actor);   // the host's destroy: the seam sends it to every peer
+    UE_LOGW("drive_payload_sync: reaped the denied rack-take ghost eid=%u from slot %u (its row came before the deny)", eid,
+            slot);
+    return true;
 }
 
 void OnDisconnect() {

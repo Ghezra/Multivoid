@@ -55,7 +55,7 @@ ClassSlot g_widgets[] = {
     { L"ui_arcade_invaders_C",          nullptr },  // -> "arcade:<posKey>"
 };
 const wchar_t* const g_widgetKeys[] = {
-    L"desk", L"sat", L"radar", L"reactor", L"laptop", nullptr, nullptr };
+    L"desk", nullptr, L"radar", L"reactor", L"laptop", nullptr, nullptr };  // the SAT console's key is its panel's (SatKey)
 
 // Device actor classes (the aim/deny side).
 ClassSlot g_devices[] = {
@@ -69,7 +69,7 @@ ClassSlot g_devices[] = {
     { L"prop_arcade_C",        nullptr },  // -> "arcade:<posKey>"
 };
 const wchar_t* const g_deviceKeys[] = {
-    L"desk", L"sat", L"radar", L"reactor", L"laptop", L"laptop", nullptr, nullptr };
+    L"desk", nullptr, L"radar", L"reactor", L"laptop", L"laptop", nullptr, nullptr };  // as above: SatKey
 
 void* g_playerCls = nullptr;
 void* g_setActiveInterfaceFn = nullptr;
@@ -372,6 +372,16 @@ bool ForceExitInterface(void* player) {
             (*(reinterpret_cast<const uint8_t*>(player) + g_off3D) & g_mask3D) != 0;
         f.Set<bool>(L"isActiveINterface3D", is3D);
     }
+    return ue_wrap::Call(player, f);
+}
+
+bool EnterInterface(void* player, void* widget) {
+    if (!player || !widget || !R::IsLive(player) || !R::IsLive(widget) || !EnsureResolved() || !g_setActiveInterfaceFn)
+        return false;
+    ue_wrap::ParamFrame f(g_setActiveInterfaceFn);
+    if (!f.valid()) return false;
+    f.Set<void*>(L"activeInterface", widget);
+    f.Set<bool>(L"isActiveINterface3D", true);
     return ue_wrap::Call(player, f);
 }
 
