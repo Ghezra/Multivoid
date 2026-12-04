@@ -84,6 +84,9 @@ constexpr Spec kSpecs[] = {
     {"stars_join", Arm::StarsJoin, 14, nullptr, L"prop_ceilingstarsSpawn_C",
      L"/Game/objects/prop_ceilingstarsSpawn.prop_ceilingstarsSpawn_C", 1, Show::Made, L"ceilingstars_C", false, true, nullptr,
      true, nullptr, L"prop_rocket_C", Use::Hand, true, 150.f},
+    // A plunger thrown level 15 m ahead: the host flies it and the plunger it leaves where it lands stands here.
+    {"plunger", Arm::Plunger, 15, nullptr, L"prop_plunger_C", L"/Game/objects/prop_plunger.prop_plunger_C", 1, Show::Made,
+     L"prop_plunger_C", false, false, nullptr, false, nullptr, L"prop_rocket_C", Use::Throw, true},
     // The shooter holds nothing and reports the Erie hold's drag-off: refused as no item held, and the host makes nothing.
     {"hosted_forged", Arm::HostedForged, 13, nullptr, nullptr, nullptr, 0, Show::Made, L"erieDrag_C", false, false, "gun not held",
      false, nullptr, L"prop_rocket_C", Use::Hit, true},
