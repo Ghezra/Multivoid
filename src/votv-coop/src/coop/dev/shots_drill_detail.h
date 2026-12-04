@@ -57,7 +57,7 @@ enum class Use : uint8_t { Gun, Hand, Hit };
 // fireball is the fireball gun, a launcher whose fireball the watcher sees no copy of: its blast is the host's on request.
 // The hosted arms from kavotia on are shots_drill_hosted.cpp's.
 enum class Arm : uint8_t { Pistol, Crossbow, Rpg, Shotgun, Sticky, NotHolder, ImpactOver, Join, ForgedKey, ExtraHits, Flare,
-                           Fireball, Kavotia, Igetis, Doohickey, Sonic, Erie, HostedForged };
+                           Fireball, Kavotia, Igetis, Doohickey, Sonic, Erie, HostedForged, Stars, StarsJoin };
 
 // One arm: the gun the shooter holds (the game's hand row, class and asset path; null for an arm that holds none), the shot
 // table's row id the host's judge counts it under (a forged arm: the row its report names), how many fire bodies the shooter
@@ -80,6 +80,7 @@ struct Spec {
     const wchar_t* blastCls = L"prop_rocket_C";  // a blast arm: the projectile the host must hold none of its own of
     Use            use = Use::Gun;         // how the shooter uses its item
     bool           hosted = false;         // the row is a hosted one: the host must make what it judged
+    float          groundCm = 0.f;         // a ground arm's distance ahead, when not the rpg's 20 m
 };
 
 // ---- the hosted arms (shots_drill_hosted.cpp) ----
