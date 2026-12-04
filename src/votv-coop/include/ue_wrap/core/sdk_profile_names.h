@@ -228,6 +228,8 @@ inline constexpr const wchar_t* kWorldActorAllowlist[] = {
     L"doohickeyLazer_C",           // a doohickey gun's laser, fired by the host for a client's shot (coop/shots/shot_hosted)
     L"snowman_C",                  // a snowman, minted by a rolling snowball's action 4 (asked of the host, coop/props/prop_act_request)
     L"npc_angryErieFlesh_C",       // the Erie plush's anger; loaded only with the plush, so it is matched here by name
+    L"plungerProjectile_C",        // a thrown plunger's flight (coop/shots/shot_hosted); a host thrower's caught as an
+                                   // ex-spawn of prop_plunger_C (npc_world_enum)
 };
 inline constexpr size_t kWorldActorAllowlistSize =
     sizeof(kWorldActorAllowlist) / sizeof(kWorldActorAllowlist[0]);

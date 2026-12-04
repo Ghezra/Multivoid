@@ -62,7 +62,7 @@ CFG_FLAG(shots_hosted_make_off, "shots_hosted_make_off", "dev", false, "VOTVCOOP
     "hosted shot(s) and made 0'.")
 CFG_ENUM(shots_drill, "shots_drill", "dev", "off",
     "off|pistol|crossbow|rpg|shotgun|sticky|not_holder|impact_over|join|forged_key|extra_hits|flare|fireball|kavotia|igetis"
-    "|doohickey|sonic|erie|hosted_forged|stars|stars_join",
+    "|doohickey|sonic|erie|hosted_forged|stars|stars_join|plunger",
     "VOTVCOOP_SHOTS_DRILL",
     "Drill, the shot mechanism's arms, on THREE peers (--observer): the host, the client in slot 1 that shoots and the client "
     "in slot 2 that watches. Set on every peer; each reads its role from its slot. The host holds the gamemode's gun rule and "
@@ -89,6 +89,8 @@ CFG_ENUM(shots_drill, "shots_drill", "dev", "off",
     "stars is the star spawner aimed at the ground 1.5 m ahead: the host sticks the stars where the aim strikes, and the "
     "watcher passes on their mirror standing here; stars_join is stars twice with a new watcher joined between, which "
     "must find the first. "
+    "plunger is a plunger thrown level 15 m ahead: the host flies its projectile, and the watcher passes on the plunger it "
+    "left where it landed standing here. "
     "The "
     "judge's reds forge a report the host must refuse: not_holder (the shooter holds nothing and reports a sticky launcher's "
     "shot: refused as 'gun not held') and impact_over (the shooter holds the pistol and reports a shot of it whose entry "
