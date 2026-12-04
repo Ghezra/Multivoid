@@ -223,7 +223,8 @@ inline constexpr const wchar_t* kWorldActorAllowlist[] = {
     L"erieDrag_C",                 // the Erie dragged, minted by an Erie hold
     L"superHolyShitAngryBunny_C",  // the angry bunny an eaten bunny egg's spawner mints (bunnySpawner_C, the host's eat)
     L"doohickeyLazer_red_C",       // and its lasers
-    L"ceilingstars_C",             // ceiling stars, stuck by the host for a client's star spawner (coop/shots/shot_hosted)
+    L"ceilingstars_C",             // the star spawner's ceiling stars (coop/shots/shot_hosted), a host holder's caught as an
+                                   // ex-spawn of prop_ceilingstarsSpawn_C (npc_world_enum)
     L"doohickeyLazer_C",           // a doohickey gun's laser, fired by the host for a client's shot (coop/shots/shot_hosted)
     L"snowman_C",                  // a snowman, minted by a rolling snowball's action 4 (asked of the host, coop/props/prop_act_request)
     L"npc_angryErieFlesh_C",       // the Erie plush's anger; loaded only with the plush, so it is matched here by name

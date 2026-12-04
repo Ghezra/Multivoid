@@ -243,6 +243,8 @@ constexpr const wchar_t* kGreenFireOutputs[] = {L"greenfire_C", nullptr};
 constexpr const wchar_t* kOilOutputs[] = {L"grime_oil_C", nullptr};
 // The alien summoner zombie's landing mints the alien dropper.
 constexpr const wchar_t* kSummonerOutputs[] = {L"ufoAlienDropper_C", nullptr};
+// The star spawner's ceiling stars; a client's are the host's to make (coop/shots/shot_hosted).
+constexpr const wchar_t* kStarsOutputs[] = {L"ceilingstars_C", nullptr};
 constexpr ExSpawnSource kExSpawnSources[] = {
     {L"prop_waspnest_C",         kWaspNestOutputs},   // a wasp nest's swarms
     {L"prop_waspnest_bee_C",     kWaspNestOutputs},   // and the bee nest's, a wasp nest of its own kind
@@ -283,6 +285,7 @@ constexpr ExSpawnSource kExSpawnSources[] = {
     {L"prop_slitherUnderground_C", kSlitherOutputs}, // an underground slither
     {L"prop_erieHold_C",         kErieHoldOutputs}, // an Erie hold's Erie
     {L"prop_erieHold_evil_C",    kErieHoldOutputs}, // an evil Erie hold's drag-off at its 100th bonk
+    {L"prop_ceilingstarsSpawn_C", kStarsOutputs},   // the star spawner's ceiling stars
     {L"prop_eriePlush_C",        kEriePlushOutputs}, // the Erie plush's burst and anger
     {L"nisse_soul_C",            kNisseOutputs},    // the vengeful soul: its tick mints Nisse
     {L"antibreatherSPawner_C",   kCaveOutputs},     // the cave: cencipede mints Wolfgang
