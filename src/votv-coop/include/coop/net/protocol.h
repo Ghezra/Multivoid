@@ -4639,7 +4639,15 @@ inline constexpr uint8_t kPropActVerbBytes = 28;
 enum class PropActFamily : uint8_t { Pocket = 1, Use = 2, Hold = 3, OmegaPutOn = 4, OmegaTakeOff = 5, BucketSoap = 6, BucketJar = 7,
                                      BucketDip = 8, BucketMix = 9, BucketTrowel = 10, BagTransfer = 11, Chest = 12, Hive = 13,
                                      Switch = 14, ChurnCrank = 15, ChurnPour = 16, Vending = 17,
-                                     UsedOn = 18, HostAction = 19, TorchTake = 20 };
+                                     UsedOn = 18, HostAction = 19, TorchTake = 20,
+                                     // The fork's own families take bytes from 201 on, clear of upstream's: Curio, Critter, Stock
+                                     // and Gadget (props whose state the host keeps, coop/props/prop_act_curio and its kin),
+                                     // Consume (a client's own use of a counted prop, replayed and committed), Touch and Shot (a
+                                     // press or a shot on a prop of no state family) and Self (a verb on the asker's own player:
+                                     // its keys, its eat's leftover). Each carries its op in the first byte of `verb` and the
+                                     // op's own argument bytes after it, the rest zero (each family's file).
+                                     Curio = 201, Critter = 202, Stock = 203, Gadget = 204, Consume = 205, Touch = 206, Shot = 207,
+                                     Self = 208 };
 enum class PropActReason : uint8_t { Granted = 0, Gone = 1, WrongFamily = 2, Held = 3, Reach = 4, QueueFull = 5, Dead = 6 };
 inline constexpr uint8_t kPropActReasons = 7;   // Granted..Dead: the per-reason counter width
 

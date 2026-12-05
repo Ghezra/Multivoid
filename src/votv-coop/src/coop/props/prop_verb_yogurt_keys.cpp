@@ -36,7 +36,6 @@ UE_FACT_FN(kRowYogurtEat, "prop_verb_sync", L"prop_arirGamerYogur_C", L"actionOp
 // prop_librarian_C: its light.
 UE_FACT_FN(kRowLibrarianIgnite, "prop_verb_sync", L"prop_librarian_C", L"attemptIgnite", Declared);
 // ATV_C::alarm: the car keys' locator.
-UE_FACT_FN(kRowCarAlarm, "prop_verb_sync", L"ATV_C", L"alarm", Declared);
 constexpr int kTagYogurtEat = 0x50565347, kTagLibrarianIgnite = 0x50565348, kTagCarAlarm = 0x50565349;  // 'PVS'
 
 // The car keys' alarm, as the host sounded it: each copy sounds its own car.
@@ -61,37 +60,8 @@ int32_t g_usesBefore = 0;
 bool g_openBefore = false;
 bool g_alarmReplay = false;   // the host's word (or a client's ask) replayed: no press
 
-// The live car the gamemode keys (mainGamemode_C::car), or null.
-void* GamemodeCar() {
-    for (void* g : R::FindObjectsByClass(L"mainGamemode_C")) {
-        if (!g || !R::IsLive(g) || R::NameStartsWith(R::NameOf(g), L"Default__")) continue;
-        const int32_t off = R::FindPropertyOffset(R::ClassOf(g), L"car");
-        void* const car = off >= 0 ? *reinterpret_cast<void* const*>(static_cast<const char*>(g) + off) : nullptr;
-        if (car && R::IsLive(car)) return car;
-    }
-    return nullptr;
-}
 
-// The car's own alarm, run as a replay.
-void SoundCar(void* car) {
-    g_alarmReplay = true;
-    Run0(car, L"alarm");
-    g_alarmReplay = false;
-}
 
-// HOST: every world-ready client but `skipSlot` (whose own car beeped already) sounds its car, at the host's.
-void SendAlarmCue(N::Session& s, int skipSlot) {
-    void* const car = GamemodeCar();
-    ue_wrap::FVector at{};
-    if (car) E::TryGetActorLocation(car, at);
-    N::EventCuePayload q{};
-    q.cueId = kCueCarAlarm;
-    q.x = at.X;
-    q.y = at.Y;
-    q.z = at.Z;
-    for (int slot = 1; slot < static_cast<int>(N::kMaxPeers); ++slot)
-        if (slot != skipSlot && s.IsSlotWorldReady(slot)) s.SendReliableToSlot(slot, N::ReliableKind::EventCue, &q, sizeof(q));
-}
 
 // ---- the family's table entries ----
 
@@ -150,27 +120,12 @@ bool Valid(const N::PropVerbStatePayload& p) {
     return p.value >= 0 && p.value <= kMaxSecs && (p.flags >> 1) == p.value / kSecsStep;
 }
 
-bool OwnsVerb(uint8_t op) {
-    return op == kOpLibrarian || op == kOpCarAlarm || op == kOpYogurtOpen || op == kOpYogurtCount;
-}
-bool Targetless(uint8_t op) { return op == kOpCarAlarm; }
+bool OwnsVerb(uint8_t op) { return op == kOpLibrarian || op == kOpYogurtOpen || op == kOpYogurtCount; }
 float ReachOf(uint8_t op) { return OwnsVerb(op) ? kReachCm : 0.f; }
 
-// HOST: a client's car keys: the keys work from anywhere, so no prop and no reach. The asker's own car beeped already.
-bool JudgeAlarm(N::Session& s, uint8_t slot, const N::PropVerbAskPayload& p) {
-    if (p.arg[0] || p.arg[1] || p.arg[2]) { Refuse(s, slot, 0, Why::BadOp, nullptr); return true; }
-    void* const car = GamemodeCar();
-    if (!car) { Refuse(s, slot, 0, Why::NotNow, nullptr); return true; }
-    SoundCar(car);
-    SendAlarmCue(s, slot);
-    ++CountsRef().ran;
-    UE_LOGI("prop_verb: HOST sounded slot %u's car alarm", static_cast<unsigned>(slot));
-    return true;
-}
 
 // HOST: a yogurt's open (its cap in arg[0]) or count-down, or a librarian's light, its sender in reach of it.
 bool Judge(N::Session& s, uint8_t slot, void* prop, const N::PropVerbAskPayload& p) {
-    if (p.op == kOpCarAlarm) return JudgeAlarm(s, slot, p);
     const uint32_t eid = EidOf(prop);
     const bool argsOk = p.op == kOpYogurtOpen ? p.arg[0] <= 1 && !p.arg[1] && !p.arg[2] : !p.arg[0] && !p.arg[1] && !p.arg[2];
     const bool classOk = p.op == kOpLibrarian ? IsKind(prop, kLibrarian) : IsKind(prop, kYogurt);
@@ -225,20 +180,10 @@ sg::Verdict OnLibrarianIgnitePre(const sg::Call& c) {
     return AskOrRun(c.object, kOpLibrarian) ? sg::Verdict::Cancel : sg::Verdict::Run;
 }
 
-// The car's alarm: a client's own press is asked of the host; the host's goes to every client.
-void OnCarAlarmPost(const sg::Call& c) {
-    if (g_alarmReplay || !c.object || c.object != GamemodeCar()) return;
-    if (IsHost()) {
-        if (N::Session* const s = LaneSession(); s && s->connected()) SendAlarmCue(*s, -1);
-        return;
-    }
-    if (Live()) Ask(nullptr, kOpCarAlarm);
-}
 
 const Watch kWatches[] = {
     {&kRowYogurtEat, kTagYogurtEat, &OnYogurtEatPre, &OnYogurtEatPost},
     {&kRowLibrarianIgnite, kTagLibrarianIgnite, &OnLibrarianIgnitePre, nullptr},
-    {&kRowCarAlarm, kTagCarAlarm, nullptr, &OnCarAlarmPost},
 };
 constexpr const wchar_t* kName = L"the gamer yogurt, the librarian candle and the car keys";
 
@@ -258,16 +203,6 @@ void Reset() {
     g_alarmReplay = false;
 }
 
-// CLIENT: the host's car alarm: this copy sounds its own car.
-bool Cue(const N::EventCuePayload& p) {
-    if (p.cueId != kCueCarAlarm) return false;
-    void* const car = GamemodeCar();
-    if (!car || IsHost()) return true;
-    SoundCar(car);
-    static int s_said = 0;
-    if (++s_said <= 6) UE_LOGI("prop_verb: CLIENT the host's car alarm sounded on this copy");
-    return true;
-}
 
 }  // namespace
 
@@ -282,11 +217,9 @@ const Family kYogurtKeys{.name = kName,
                          .flagsOnly = true,
                          .judge = &Judge,
                          .ownsVerb = &OwnsVerb,
-                         .targetless = &Targetless,
                          .reachOf = &ReachOf,
                          .install = &Install,
                          .settle = &Settle,
-                         .reset = &Reset,
-                         .cue = &Cue};
+                         .reset = &Reset};
 
 }  // namespace coop::prop_verb_sync::internal

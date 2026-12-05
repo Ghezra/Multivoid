@@ -35,7 +35,6 @@ namespace sg = ue_wrap::script_gate;
 UE_FACT_FN(kRowVargCoal, "prop_verb_sync", L"prop_varg_C",
            L"BndEvt__prop_varg_joleMonkeMode_K2Node_ComponentBoundEvent_0_OnAudioFinished__DelegateSignature", Declared);
 UE_FACT_FN(kRowVargWater, "prop_verb_sync", L"prop_varg_C", L"enteredTheWater", Declared);
-UE_FACT_FN(kRowTioHit, "prop_verb_sync", L"prop_shitlog_C", L"addDamage", Declared);
 constexpr int kTagVargCoal = 0x50565332, kTagVargWater = 0x50565333, kTagTioHit = 0x50565334;  // 'PVS'
 
 constexpr const wchar_t* kVarg = L"prop_varg_C";
@@ -73,43 +72,14 @@ void Write(void* prop, const N::PropVerbStatePayload& p, bool /*join: the look f
 
 bool Valid(const N::PropVerbStatePayload& p) { return p.flags <= kCoal && p.granted == 0 && p.value == 0; }
 
-bool OwnsVerb(uint8_t op) { return op == kOpTioHit; }
-bool Targets(void* prop, uint8_t op) { return op == kOpTioHit && IsKind(prop, kTio); }
-float ReachOf(uint8_t op) { return OwnsVerb(op) ? kReachCm : 0.f; }
 
-// HOST: a client's hit of a Tio, its sender in reach of it. It takes no argument.
-bool Judge(N::Session& s, uint8_t slot, void* prop, const N::PropVerbAskPayload& p) {
-    const uint32_t eid = EidOf(prop);
-    if (p.op != kOpTioHit || !IsKind(prop, kTio) || p.arg[0] || p.arg[1] || p.arg[2]) {
-        Refuse(s, slot, eid, Why::BadOp, prop);
-        return true;
-    }
-    // Its own hit, as that player's swing: its count, and past 50 its gift (a host birth, which crosses).
-    ue_wrap::ParamFrame f(R::FindDispatchFunctionCached(R::ClassOf(prop), L"addDamage"));
-    if (f.valid() && f.Set<void*>(L"actor", BodyOf(slot)) && f.Set<float>(L"damage", 1.f)) ue_wrap::Call(prop, f);
-    ++CountsRef().ran;
-    UE_LOGI("prop_verb: HOST slot %u's hit of Tio eid %u ran", static_cast<unsigned>(slot), eid);
-    return true;
-}
 
 // CLIENT: a varg's coal and its water are the host's.
 sg::Verdict OnRefusePre(const sg::Call&) { return Live() ? sg::Verdict::Cancel : sg::Verdict::Run; }
 
-// CLIENT: a Tio's hit is the host's to count. This machine's own player's swing plays its knock here and is asked of the
-// host; every other hit on a client's copy is the host's copy's to see.
-sg::Verdict OnTioHitPre(const sg::Call& c) {
-    if (!Live() || !IsKind(c.object, kTio)) return sg::Verdict::Run;
-    coop::hit_intent::Swing swing;
-    if (coop::hit_intent::ReadLocalSwing(c, swing)) {
-        Sound(c.object, L"shitlog", true);
-        Ask(c.object, kOpTioHit);
-    }
-    return sg::Verdict::Cancel;
-}
 
 const Watch kWatches[] = {{&kRowVargCoal, kTagVargCoal, &OnRefusePre, nullptr},
-                          {&kRowVargWater, kTagVargWater, &OnRefusePre, nullptr},
-                          {&kRowTioHit, kTagTioHit, &OnTioHitPre, nullptr}};
+                          {&kRowVargWater, kTagVargWater, &OnRefusePre, nullptr}};
 
 void Install() {
     if (g_installed) return;
@@ -133,10 +103,6 @@ const Family kVargTio{.name = L"the varg plush and the Tio",
                       .valid = &Valid,
                       .swept = true,
                       .flagsOnly = true,
-                      .judge = &Judge,
-                      .ownsVerb = &OwnsVerb,
-                      .targets = &Targets,
-                      .reachOf = &ReachOf,
                       .install = &Install,
                       .settle = &Settle};
 

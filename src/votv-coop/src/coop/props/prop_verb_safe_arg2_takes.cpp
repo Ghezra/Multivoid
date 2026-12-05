@@ -40,9 +40,6 @@ namespace N  = coop::net;
 namespace R  = ue_wrap::reflection;
 namespace sg = ue_wrap::script_gate;
 
-UE_FACT_FN(kRowSafeOpened, "prop_verb_sync", L"prop_safe_C", L"opened", Declared);
-UE_FACT_FN(kRowPopcorn, "prop_verb_sync", L"prop_popcorn_C", L"microwave", Declared);
-UE_FACT_FN(kRowTimeclock, "prop_verb_sync", L"prop_timeclock_C", L"playerHandUse_RMB", Declared);
 UE_FACT_FN(kRowPieTake, "prop_verb_sync", L"prop_pumpkinpie_C", L"actionOptionIndex", Declared);
 UE_FACT_FN(kRowShrimpTake, "prop_verb_sync", L"prop_food_shrimp_C", L"actionOptionIndex", Declared);
 UE_FACT_FN(kRowArg2Hit, "prop_verb_sync", L"prop_arg2_C",
@@ -146,8 +143,7 @@ bool Valid(const N::PropVerbStatePayload& p) {
     }
 }
 
-bool OwnsVerb(uint8_t op) { return op == kOpSafeOpen || op == kOpCountDown; }
-bool Targets(void* prop, uint8_t op) { return op == kOpSafeOpen && IsKind(prop, kSafe); }
+bool OwnsVerb(uint8_t op) { return op == kOpCountDown; }
 float ReachOf(uint8_t op) { return OwnsVerb(op) ? kReachCm : 0.f; }
 
 // HOST: a client's safe opening or a take's count, its sender in reach of the prop. Neither takes an argument.
@@ -157,19 +153,6 @@ bool Judge(N::Session& s, uint8_t slot, void* prop, const N::PropVerbAskPayload&
     const bool counted = KindOf(prop) == kKindCount;
     if (p.arg[0] || p.arg[1] || p.arg[2] || (p.op == kOpSafeOpen && !safe) || (p.op == kOpCountDown && !counted)) {
         Refuse(s, slot, eid, Why::BadOp, prop);
-        return true;
-    }
-    if (p.op == kOpSafeOpen) {
-        if (!g_opened.insert(eid).second) {
-            Refuse(s, slot, eid, Why::NotNow, prop);
-            return true;
-        }
-        // Unlocked and opened once: the loot is the host's births.
-        if (bool* const locked = BoolAt(prop, L"locked")) *locked = false;
-        Run0(prop, L"opened");
-        Run0(prop, L"updLock");
-        ++CountsRef().ran;
-        UE_LOGI("prop_verb: HOST slot %u's opening of safe eid %u ran", static_cast<unsigned>(slot), eid);
         return true;
     }
     int32_t* const n = IntAt(prop, CountField(prop));
@@ -189,11 +172,6 @@ bool Judge(N::Session& s, uint8_t slot, void* prop, const N::PropVerbAskPayload&
 // CLIENT: an Arg2's shrimp hit, a popcorn bag's pops and the time clock's slow or fast world are the host's.
 sg::Verdict OnRefusePre(const sg::Call&) { return Live() ? sg::Verdict::Cancel : sg::Verdict::Run; }
 
-// CLIENT: a safe's opening is the host's: its copy unlocks and spawns the loot once.
-sg::Verdict OnSafeOpenedPre(const sg::Call& c) {
-    if (!Live() || !IsKind(c.object, kSafe)) return sg::Verdict::Run;
-    return AskOrRun(c.object, kOpSafeOpen) ? sg::Verdict::Cancel : sg::Verdict::Run;
-}
 
 // CLIENT: a counted take (a pie's slice, a shrimp) runs here; a fall of its count is asked of the host.
 sg::Verdict OnCountTakePre(const sg::Call& c) {
@@ -213,9 +191,6 @@ void OnCountTakePost(const sg::Call& c) {
 }
 
 const Watch kWatches[] = {{&kRowArg2Hit, kTagArg2Hit, &OnRefusePre, nullptr},
-                          {&kRowSafeOpened, kTagSafeOpened, &OnSafeOpenedPre, nullptr},
-                          {&kRowPopcorn, kTagPopcorn, &OnRefusePre, nullptr},
-                          {&kRowTimeclock, kTagTimeclock, &OnRefusePre, nullptr},
                           {&kRowPieTake, kTagPieTake, &OnCountTakePre, &OnCountTakePost},
                           {&kRowShrimpTake, kTagShrimpTake, &OnCountTakePre, &OnCountTakePost}};
 
@@ -249,7 +224,6 @@ const Family kSafeArg2Takes{.name = L"the safe, the Arg2, the wire switch, the o
                             .flagsOnly = true,
                             .judge = &Judge,
                             .ownsVerb = &OwnsVerb,
-                            .targets = &Targets,
                             .reachOf = &ReachOf,
                             .install = &Install,
                             .settle = &Settle,

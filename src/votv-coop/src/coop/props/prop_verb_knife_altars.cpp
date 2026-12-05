@@ -42,7 +42,6 @@ namespace E  = ue_wrap::engine;
 namespace sg = ue_wrap::script_gate;
 
 UE_FACT_FN(kRowKnifeUpd, "prop_verb_sync", L"prop_ritualKnife_C", L"upd", Declared);
-UE_FACT_FN(kRowAltarCheck, "prop_verb_sync", L"altar_C", L"check", Declared);
 UE_FACT_FN(kRowFurSlot1, "prop_verb_sync", L"prop_furfurPAltar_C",
            L"BndEvt__prop_furfurPaltar_1_K2Node_ComponentBoundEvent_0_ComponentBeginOverlapSignature__DelegateSignature",
            Declared);
@@ -92,24 +91,6 @@ void* SoundAsset(const wchar_t* name) {
     return found;
 }
 
-// HOST: the rune altar nearest the asking player's body, within reach.
-void* AltarNear(void* body) {
-    ue_wrap::FVector by{};
-    if (!body || !E::TryGetActorLocation(body, by)) return nullptr;
-    static std::vector<void*> found;
-    void* best = nullptr;
-    float bestD = kAltarReachCm * kAltarReachCm;
-    for (void* a : InstancesOf(kAltar, false, found)) {
-        ue_wrap::FVector at{};
-        if (!a || !R::IsLive(a) || !E::TryGetActorLocation(a, at)) continue;
-        const float d = (at.X - by.X) * (at.X - by.X) + (at.Y - by.Y) * (at.Y - by.Y) + (at.Z - by.Z) * (at.Z - by.Z);
-        if (d < bestD) {
-            bestD = d;
-            best = a;
-        }
-    }
-    return best;
-}
 
 // ---- the family's table entries ----
 
@@ -167,8 +148,7 @@ bool Valid(const N::PropVerbStatePayload& p) {
     return p.kind == kKindKnife ? p.flags <= 1 : p.flags <= (kFurHas1 | kFurHas2 | kFurActive);
 }
 
-bool OwnsVerb(uint8_t op) { return op == kOpBloody || op == kOpAltar; }
-bool Targetless(uint8_t op) { return op == kOpAltar; }
+bool OwnsVerb(uint8_t op) { return op == kOpBloody; }
 float ReachOf(uint8_t op) { return op == kOpBloody ? kKnifeReachCm : kReachCm; }
 
 // HOST: a knife's blood (its sender in reach of the knife), or a rune altar's check (of no prop: the altar nearest the
@@ -177,17 +157,6 @@ bool Judge(N::Session& s, uint8_t slot, void* prop, const N::PropVerbAskPayload&
     const uint32_t eid = prop ? EidOf(prop) : 0u;
     if (p.arg[0] || p.arg[1] || p.arg[2]) {
         Refuse(s, slot, eid, Why::BadOp, prop);
-        return true;
-    }
-    if (p.op == kOpAltar) {
-        void* const altar = AltarNear(BodyOf(slot));
-        if (!altar) {
-            Refuse(s, slot, 0, Why::NotNow, nullptr);  // no rune altar near
-            return true;
-        }
-        Run0(altar, L"check");
-        ++CountsRef().ran;
-        UE_LOGI("prop_verb: HOST ran slot %u's rune altar check", static_cast<unsigned>(slot));
         return true;
     }
     if (!IsKind(prop, kKnife)) {
@@ -227,12 +196,6 @@ void OnKnifeUpdPost(const sg::Call& c) {
     if (!Live() || !IsKind(c.object, kKnife) || !GetBool(c.object, L"bloody")) return;
     if (const uint32_t eid = EidOf(c.object); eid && g_bloodAsked.insert(eid).second) Ask(c.object, kOpBloody);
 }
-// CLIENT: a rune altar's check is the host's, of its own altar.
-sg::Verdict OnAltarCheckPre(const sg::Call&) {
-    if (!Live()) return sg::Verdict::Run;
-    Ask(nullptr, kOpAltar);
-    return sg::Verdict::Cancel;
-}
 // CLIENT: a furfur altar's slots and waking are the host's (its pieces' places and its plush cross on the prop lanes).
 sg::Verdict OnFurPre(const sg::Call&) {
     if (!Live()) return sg::Verdict::Run;
@@ -242,7 +205,6 @@ sg::Verdict OnFurPre(const sg::Call&) {
 
 const Watch kWatches[] = {
     {&kRowKnifeUpd, kTagKnifeUpd, nullptr, &OnKnifeUpdPost},
-    {&kRowAltarCheck, kTagAltarCheck, &OnAltarCheckPre, nullptr},
     {&kRowFurSlot1, kTagFurSlot1, &OnFurPre, nullptr},
     {&kRowFurSlot2, kTagFurSlot2, &OnFurPre, nullptr},
     {&kRowFurTick, kTagFurTick, &OnFurPre, nullptr},
@@ -273,7 +235,6 @@ const Family kKnifeAltars{.name = kName,
                           .flagsOnly = true,
                           .judge = &Judge,
                           .ownsVerb = &OwnsVerb,
-                          .targetless = &Targetless,
                           .reachOf = &ReachOf,
                           .install = &Install,
                           .settle = &Settle,

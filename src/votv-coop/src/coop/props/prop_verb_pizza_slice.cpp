@@ -34,14 +34,6 @@ namespace R  = ue_wrap::reflection;
 namespace sg = ue_wrap::script_gate;
 
 UE_FACT_FN(kRowPizzaAction, "prop_verb_sync", L"prop_pizza_C", L"actionOptionIndex", Declared);
-UE_FACT_FN(kRowSliceFood, "prop_verb_sync", L"prop_cookingFood_C", L"slice", Declared);
-UE_FACT_FN(kRowSliceSteak, "prop_verb_sync", L"prop_cookingFood_rawSteak_C", L"slice", Declared);
-UE_FACT_FN(kRowSliceCarrot, "prop_verb_sync", L"prop_carrot_C", L"slice", Declared);
-UE_FACT_FN(kRowSliceFish, "prop_verb_sync", L"prop_fish_C", L"slice", Declared);
-UE_FACT_FN(kRowSliceCheese, "prop_verb_sync", L"prop_food_cheese_c_C", L"slice", Declared);
-UE_FACT_FN(kRowSlicePotato, "prop_verb_sync", L"prop_food_potatoCooked_C", L"slice", Declared);
-UE_FACT_FN(kRowSlicePotatoH, "prop_verb_sync", L"prop_food_potatoCooked_h_C", L"slice", Declared);
-UE_FACT_FN(kRowSliceGib, "prop_verb_sync", L"prop_bloodGib_C", L"slice", Declared);
 constexpr int kTagPizzaAction = 0x50565323;
 // One tag per class whose `slice` is watched, kTagSlice up to kTagSlice + 7.
 constexpr int kTagSlice = 0x50565324;
@@ -63,11 +55,6 @@ int32_t g_pizzaHealth = 0;
 bool g_installed = false;
 bool g_settled = false;
 
-bool Sliceable(void* o) {
-    for (const wchar_t* cls : kSliceable)
-        if (IsKind(o, cls)) return true;
-    return false;
-}
 
 // ---- the family's table entries ----
 
@@ -100,23 +87,16 @@ bool Valid(const N::PropVerbStatePayload& p) {
     return p.granted == 0 && p.value >= 0 && p.value <= kMaxHealth && (p.flags >> 1) == p.value;
 }
 
-bool OwnsVerb(uint8_t op) { return op >= kOpLid && op <= kOpSlice; }
-bool Targets(void* prop, uint8_t op) { return op == kOpSlice && Sliceable(prop); }
+bool OwnsVerb(uint8_t op) { return op == kOpLid || op == kOpBite; }
 float ReachOf(uint8_t) { return kReachCm; }
 
 // HOST: a pizza's lid or bite, or a food's slice, its sender in reach of it. None takes an argument.
 bool Judge(N::Session& s, uint8_t slot, void* prop, const N::PropVerbAskPayload& p) {
     const uint32_t eid = EidOf(prop);
     const bool pizza = IsKind(prop, kPizza);
-    const bool bad = p.arg[0] || p.arg[1] || p.arg[2] || (p.op == kOpSlice ? !Sliceable(prop) : !pizza);
+    const bool bad = p.arg[0] || p.arg[1] || p.arg[2] || !pizza;
     if (bad) {
         Refuse(s, slot, eid, Why::BadOp, prop);
-        return true;
-    }
-    if (p.op == kOpSlice) {
-        Run0(prop, L"slice");  // its pieces are host-born and its end the host's destroy, both of which reach every peer
-        ++CountsRef().ran;
-        UE_LOGI("prop_verb: HOST slot %u's slice of food eid %u ran", static_cast<unsigned>(slot), eid);
         return true;
     }
     if (p.op == kOpLid) {
@@ -162,23 +142,9 @@ void OnPizzaActionPost(const sg::Call& c) {
     if (h && *h < g_pizzaHealth) Ask(c.object, kOpBite);
 }
 
-// CLIENT: a food's slice is the host's: what it cuts into is born on the host and reaches every player, and the food's
-// end is the host's destroy. A food with no element id yet is cut here.
-sg::Verdict OnSlicePre(const sg::Call& c) {
-    if (!Live() || !c.object) return sg::Verdict::Run;
-    return AskOrRun(c.object, kOpSlice) ? sg::Verdict::Cancel : sg::Verdict::Run;
-}
 
 const Watch kWatches[] = {
     {&kRowPizzaAction, kTagPizzaAction, &OnPizzaActionPre, &OnPizzaActionPost},
-    {&kRowSliceFood, kTagSlice, &OnSlicePre, nullptr},
-    {&kRowSliceSteak, kTagSlice + 1, &OnSlicePre, nullptr},
-    {&kRowSliceCarrot, kTagSlice + 2, &OnSlicePre, nullptr},
-    {&kRowSliceFish, kTagSlice + 3, &OnSlicePre, nullptr},
-    {&kRowSliceCheese, kTagSlice + 4, &OnSlicePre, nullptr},
-    {&kRowSlicePotato, kTagSlice + 5, &OnSlicePre, nullptr},
-    {&kRowSlicePotatoH, kTagSlice + 6, &OnSlicePre, nullptr},
-    {&kRowSliceGib, kTagSlice + 7, &OnSlicePre, nullptr},
 };
 constexpr const wchar_t* kName = L"the pizza and a food's slice";
 
@@ -212,7 +178,6 @@ const Family kPizzaSlice{.name = kName,
                          .flagsOnly = true,
                          .judge = &Judge,
                          .ownsVerb = &OwnsVerb,
-                         .targets = &Targets,
                          .reachOf = &ReachOf,
                          .install = &Install,
                          .settle = &Settle,

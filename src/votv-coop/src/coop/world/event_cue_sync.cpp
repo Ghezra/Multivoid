@@ -31,7 +31,7 @@
 #include "coop/world/hole_sync.h"
 #include "coop/creatures/firetank_sync.h"
 #include "coop/creatures/gray_sync.h"
-#include "coop/props/prop_verb_sync.h"
+#include "coop/props/prop_act_self.h"
 #include "coop/world/hexpillar_sync.h"
 #include "coop/world/agrav_sync.h"
 #include "coop/world/prank_sync.h"
@@ -326,7 +326,7 @@ void OnReliable(const coop::net::EventCuePayload& payload) {
     if (coop::gray_sync::OnCue(payload)) return;      // the Grays' ATV lockout
     if (coop::hexpillar_sync::OnCue(payload)) return; // the basalt pillars' rise
     if (coop::agrav_sync::OnCue(payload)) return;  // the Ariral float's show
-    if (coop::prop_verb_sync::OnCue(payload)) return;  // the car keys' alarm
+    if (coop::prop_act_self::OnCue(payload)) return;  // the car keys' alarm
     if (payload.cueId >= static_cast<uint32_t>(kCueCount)) {
         UE_LOGW("event_cue: OnReliable unknown cueId=%u (have %d cues) -- dropping (newer host?)",
                 payload.cueId, kCueCount);
