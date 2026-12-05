@@ -10,9 +10,8 @@
 # wrapper), then src/coop/ (gameplay and network), then src/ui/ and src/harness/, with the
 # resource scripts last. The developer drills and probes of src/coop/dev/ are a list of their
 # own (sources_dev.cmake), as are the cheat tools (sources_cheats.cmake), the props lanes
-# (sources_props.cmake) and the event actors' lanes (sources_events.cmake), appended at the end.
-
-# (sources_props.cmake) and the world lanes (sources_world.cmake), appended at the end.
+# (sources_props.cmake), the world lanes (sources_world.cmake), the items lanes (sources_items.cmake), the shot
+# mechanism (sources_shots.cmake) and the event actors' lanes (sources_events.cmake), appended at the end.
 # The src/ue_wrap/ lines are two lists in sources_ue_wrap.cmake, expanded in place.
 
 include(${CMAKE_CURRENT_LIST_DIR}/sources_ue_wrap.cmake)
@@ -24,13 +23,6 @@ set(VOTVCOOP_SOURCES
     src/loader/cppmod_entry.cpp
     src/loader/cppmod_stubs.asm
     ${VOTVCOOP_SOURCES_UE_WRAP_1}
-    src/coop/items/hook_sync.cpp
-    src/coop/items/hook_anchor.cpp
-    src/coop/items/hook_retrieve.cpp
-    src/coop/items/hook_prop_claim.cpp
-    src/coop/items/hook_constraint.cpp
-    src/coop/items/broom_stroke.cpp
-    src/coop/items/broom_push.cpp
     ${VOTVCOOP_SOURCES_UE_WRAP_2}
     src/coop/player/movement_ledger.cpp
     src/coop/player/remote_player.cpp
@@ -138,12 +130,6 @@ set(VOTVCOOP_SOURCES
     src/coop/interactables/atv_hit_guard.cpp
     src/coop/interactables/atv_damage_gate.cpp
     src/coop/interactables/drone_sync.cpp
-    src/coop/items/coingun_sync.cpp
-    src/coop/items/coingun_arbiter.cpp
-    src/coop/items/coingun_collect.cpp
-    src/coop/items/point_sack_intent.cpp
-    src/coop/items/order_sync.cpp
-    src/coop/items/order_queue_sync.cpp
     src/coop/world/agrav_sync.cpp
     src/coop/interactables/serverbox_sync.cpp
     src/coop/interactables/server_upgrade_sync.cpp
@@ -156,6 +142,11 @@ set(VOTVCOOP_SOURCES
     src/coop/interactables/window_dirt_sync.cpp
 
     src/coop/interactables/decal_end_tally.cpp
+    src/coop/interactables/grime_census.cpp
+    src/coop/interactables/grime_decal_client.cpp
+    src/coop/interactables/grime_decal_drain.cpp
+    src/coop/interactables/grime_decal_host.cpp
+    src/coop/interactables/grime_decal_wire.cpp
     src/coop/interactables/grime_sync.cpp
     src/coop/interactables/grime_judge.cpp
     src/coop/session/boot_selftests.cpp
@@ -185,7 +176,6 @@ set(VOTVCOOP_SOURCES
     src/coop/player/vidcam_hint.cpp
     src/coop/player/skin_preview.cpp
     src/coop/player/flashlight_click_sound.cpp
-    src/coop/items/inventory_pickup_sync.cpp
     src/coop/session/shutdown.cpp
     src/coop/player/players_registry.cpp
     src/coop/player/puppet_identity.cpp
@@ -302,6 +292,11 @@ set(VOTVCOOP_SOURCES
     src/coop/session/world_ready_answer.cpp
     src/coop/player/local_streams.cpp
     src/coop/interactables/device_occupancy.cpp
+    src/coop/interactables/claim_table.cpp
+    src/coop/interactables/desk_fsm_hold.cpp
+    src/coop/interactables/claim_deny_gate.cpp
+    src/coop/interactables/claim_classes.cpp
+    src/coop/interactables/device_classes.cpp
     src/coop/interactables/notebook_sync.cpp
     src/coop/interactables/console_state_sync.cpp
     src/coop/interactables/desk_cursor_sync.cpp
@@ -342,7 +337,7 @@ set(VOTVCOOP_SOURCES
     src/coop/interactables/cremator_state.cpp
     src/coop/interactables/cremator_occupancy.cpp
     src/coop/interactables/cremator_intent.cpp
-    src/coop/interactables/gasoline_sync.cpp
+    src/coop/interactables/cremator_fuel.cpp
     src/coop/interactables/cremator_client_guard.cpp
     src/coop/interactables/laptop_sync.cpp
     src/coop/interactables/laptop_tab.cpp
@@ -362,7 +357,6 @@ set(VOTVCOOP_SOURCES
     src/coop/creatures/wisp_attack_sync.cpp
     src/coop/creatures/wisp_grab_hold.cpp
     src/coop/creatures/wisp_tear_mirror.cpp
-    src/coop/items/player_inventory_sync.cpp
     src/coop/player/player_profile_store.cpp
     src/coop/player/stat_orders.cpp
     src/coop/player/stat_orders_wire.cpp
@@ -371,11 +365,8 @@ set(VOTVCOOP_SOURCES
     src/coop/build_trust/build_trust_selftest.cpp
     src/coop/build_trust/self_identity.cpp
     src/coop/game_build/game_build.cpp
-    src/coop/items/inventory_wire.cpp
-    src/coop/items/save_record_wire.cpp
     src/ue_wrap/actors/inventory.cpp
     src/ue_wrap/hotbar/icons.cpp
-    src/coop/items/hotbar_icon_edge.cpp
     src/ue_wrap/actors/save_record.cpp
     src/ue_wrap/actors/photo_store.cpp
     src/coop/interactables/signal_wire.cpp
@@ -578,9 +569,15 @@ set(VOTVCOOP_SOURCES
     src/harness/autotest/autotest_world_sound.cpp
     src/harness/autotest/autotest_saveui.cpp
     src/harness/autotest/autotest_spill.cpp
+    src/harness/autotest/autotest_grime_class.cpp
+    src/harness/autotest/autotest_grime_fence.cpp
+    src/harness/autotest/autotest_grime_join.cpp
+    src/harness/autotest/autotest_grime_twin.cpp
     src/harness/autotest/autotest_spill_blood.cpp
+    src/harness/autotest/autotest_spill_keywalk.cpp
     src/harness/autotest/autotest_spill_load.cpp
-    src/harness/autotest/autotest_spill_twin.cpp
+    src/harness/autotest/autotest_spill_sponge.cpp
+    src/harness/autotest/autotest_spill_poo.cpp
     src/harness/autotest/autotest_spill_world.cpp
     src/harness/autotest/autotest_drone_hover.cpp
     src/harness/autotest/autotest_desk_short.cpp
@@ -612,6 +609,7 @@ set(VOTVCOOP_SOURCES
     src/harness/autotest/autotest_container_gaps_bin.cpp
     src/harness/autotest/autotest_media.cpp
     src/harness/autotest/autotest_switch.cpp
+    src/harness/autotest/autotest_switch_arms.cpp
     src/harness/autotest/autotest_switch_join.cpp
     src/harness/autotest/autotest_switch_smoke.cpp
     src/harness/autotest/autotest_churn.cpp
@@ -688,6 +686,10 @@ include(${CMAKE_CURRENT_LIST_DIR}/sources_world.cmake)
 list(APPEND VOTVCOOP_SOURCES ${VOTVCOOP_WORLD_SOURCES})
 include(${CMAKE_CURRENT_LIST_DIR}/sources_events.cmake)
 list(APPEND VOTVCOOP_SOURCES ${VOTVCOOP_EVENTS_SOURCES})
+include(${CMAKE_CURRENT_LIST_DIR}/sources_items.cmake)
+list(APPEND VOTVCOOP_SOURCES ${VOTVCOOP_ITEMS_SOURCES})
+include(${CMAKE_CURRENT_LIST_DIR}/sources_shots.cmake)
+list(APPEND VOTVCOOP_SOURCES ${VOTVCOOP_SHOTS_SOURCES})
 
 # The net library's translation units (coop-net, CMakeLists.txt): the session and what its closure
 # stands on, which reaches no engine object -- the game-side calls of the session are NetHooks the

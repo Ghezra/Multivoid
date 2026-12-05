@@ -12,7 +12,7 @@ namespace {
 
 // The seven kinds that name a class, as indices 0..6 (Kind::None is 0 in the enum, so a kind's slot is its value
 // less one).
-constexpr int kCount = static_cast<int>(Kind::Fireball);
+constexpr int kCount = static_cast<int>(Kind::SoapGrenade);
 
 void*    g_cls[kCount] = {};
 uint64_t g_unlistVersion = ~0ull;
@@ -45,7 +45,6 @@ const wchar_t* ClassName(Kind k) {
         case Kind::Player:      return L"mainPlayer_C";
         case Kind::PoopGrenade: return L"prop_grenade_poop_C";
         case Kind::SoapGrenade: return L"prop_grenade_soap_C";
-        case Kind::Fireball:    return L"fireball_C";
         case Kind::None:        break;
     }
     return nullptr;
@@ -55,28 +54,11 @@ Kind KindOfClass(void* cls) {
     UE_ASSERT_GAME_THREAD("explosion_source::KindOfClass");
     if (!cls) return Kind::None;
     Sync();
-    // The class, then the classes it descends from: a source's data-only child (the sticky pipe bomb) is that source.
-    for (void* c = cls; c; c = reflection::SuperStructOf(c)) {
-        for (int i = 0; i < kCount; ++i) {
-            if (void* known = g_cls[i]) {
-                if (known == c) return At(i);
-            } else if (reflection::NameEquals(reflection::NameOf(c), ClassName(At(i)))) {
-                return At(i);
-            }
-        }
-    }
-    return Kind::None;
-}
-
-Kind KindOfProjectileClass(void* cls) {
-    UE_ASSERT_GAME_THREAD("explosion_source::KindOfProjectileClass");
-    if (!cls) return Kind::None;
-    Sync();
-    for (const Kind k : {Kind::Rocket, Kind::Sticky, Kind::Fireball}) {
-        if (void* known = g_cls[static_cast<int>(k) - 1]) {
-            if (known == cls) return k;
-        } else if (reflection::NameEquals(reflection::NameOf(cls), ClassName(k))) {
-            return k;
+    for (int i = 0; i < kCount; ++i) {
+        if (void* known = g_cls[i]) {
+            if (known == cls) return At(i);
+        } else if (reflection::NameEquals(reflection::NameOf(cls), ClassName(At(i)))) {
+            return At(i);
         }
     }
     return Kind::None;

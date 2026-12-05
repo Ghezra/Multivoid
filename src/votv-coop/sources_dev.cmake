@@ -293,6 +293,11 @@ set(VOTVCOOP_DEV_SOURCES
     src/coop/dev/explosion_drill_source.cpp
     src/coop/dev/explosion_drill_source_verbs.cpp
     src/coop/dev/explosion_drill_source_measure.cpp
+    src/coop/dev/explosion_drill_source_shots.cpp
+    src/coop/dev/shots_drill.cpp
+    src/coop/dev/shots_drill_host.cpp
+    src/coop/dev/shots_drill_peer.cpp
+    src/coop/dev/shots_drill_reds.cpp
     src/coop/dev/fire_ignite_drill.cpp
     src/coop/dev/cord_drill.cpp
     src/coop/dev/cord_drill_cast.cpp
@@ -623,6 +628,12 @@ set(VOTVCOOP_DEV_SOURCES
     src/coop/dev/bucket_drill_watch.cpp
     src/coop/dev/sound_drill.cpp
     src/coop/dev/generator_drill.cpp
+    src/coop/dev/item_contents_drill.cpp
+    src/coop/dev/item_contents_drill_carried.cpp
+    src/coop/dev/item_contents_drill_claims.cpp
+    src/coop/dev/item_contents_drill_common.cpp
+    src/coop/dev/item_contents_drill_hand.cpp
+    src/coop/dev/item_contents_drill_refile.cpp
     src/coop/dev/event_cue_drill.cpp
     src/coop/dev/event_cue_drill_arms.cpp
     src/coop/dev/puppet_gravgun_drill.cpp
@@ -632,6 +643,19 @@ set(VOTVCOOP_DEV_SOURCES
     src/coop/dev/bulk_drill_host.cpp
     src/coop/dev/bulk_drill_client.cpp
     src/coop/dev/detector_drill.cpp
+    src/coop/dev/vending_drill.cpp
+    src/coop/dev/vending_drill_client.cpp
+    src/coop/dev/vending_drill_host.cpp
+    src/coop/dev/cremator_fuel_drill.cpp
+    src/coop/dev/cremator_fuel_drill_client.cpp
+    src/coop/dev/cremator_fuel_drill_host.cpp
+    src/coop/dev/claims_drill.cpp
+    src/coop/dev/claims_drill_client.cpp
+    src/coop/dev/claims_drill_host.cpp
+    src/coop/dev/holiday_drill.cpp
+    src/coop/dev/prop_act_verb_drill.cpp
+    src/coop/dev/prop_act_verb_drill_host.cpp
+    src/coop/dev/prop_act_verb_drill_peers.cpp
 )
 # Per-developer local sources: a gitignored file on this box may append its own entries to
 # VOTVCOOP_DEV_SOURCES and add its own include root. Absent from the public tree; a no-op without it.

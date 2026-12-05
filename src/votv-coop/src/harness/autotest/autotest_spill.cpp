@@ -7,7 +7,7 @@
 //    turned over: its own decal goes, the host makes it and hears the splash, the client has it back once. F. Blood: each peer lets five drops of blood fall through the blood master, the
 //    client first; the other peer must hold each mark at its place once, and the client's own stay once each (red arm:
 //    blood_lane_off). G, H. A falling body and a poo let fall on the host leave marks the client must hold once, and
-//    its own copy's are removed; a client's step on a poo is told to the host (autotest_spill_world.cpp; red arms:
+//    its own copy's are removed; a client's step on a poo is told to the host (autotest_spill_poo.cpp; red arms:
 //    world_blood_off, poo_lane_off, poo_step_watch_off). E. The client is killed; the host spills and lets a body and a
 //    poo fall while it is away and in its join window; the rejoined client must have every live host spill and mark at
 //    its place, once; the rejoined client reports and the host alone judges (VOTVCOOP_SPILL_REJOIN=1 runs the rejoined half; red
@@ -23,7 +23,6 @@
 
 #include "coop/config/config.h"
 #include "coop/dev/drill_hand.h"
-#include "coop/interactables/grime_sync.h"
 #include "coop/net/session.h"
 #include "coop/player/hand_item.h"
 #include "coop/player/players_registry.h"
@@ -142,7 +141,7 @@ size_t Near(const wchar_t* cls, const ue_wrap::FVector& at, float cm) {
 
 // The coffee decals within `cm` of `at` that this world did not hold in `before`: the ones the step's own spill made. A decal
 // the world already held there (a spill of the save, or of a level) is not counted, and with `say` every one near is told
-// with its key and place, so a count that is not one names whose the others are.
+// with its place, so a count that is not one names whose the others are.
 size_t NearNew(const std::vector<void*>& before, const ue_wrap::FVector& at, float cm, bool say) {
     size_t n = 0;
     for (void* d : Decals(kCoffee)) {
@@ -154,8 +153,8 @@ size_t NearNew(const std::vector<void*>& before, const ue_wrap::FVector& at, flo
         const bool old = std::find(before.begin(), before.end(), d) != before.end();
         if (!old) ++n;
         if (say)
-            UE_LOGI("spill-drill: a coffee decal %.0f cm from the host's spill at (%.0f %.0f %.0f), key '%ls', %s", dist, l.X,
-                    l.Y, l.Z, coop::grime_sync::DebugPosKeyForActor(d).c_str(),
+            UE_LOGI("spill-drill: a coffee decal %.0f cm from the host's spill at (%.0f %.0f %.0f), %s", dist, l.X,
+                    l.Y, l.Z,
                     old ? "held before this step" : "new since this step began");
     }
     if (say) UE_LOGI("spill-drill: %zu new coffee decal(s) within %.0f cm of the host's spill", n, cm);
@@ -481,17 +480,22 @@ void RunHost() {
 
 bool WorldReady() {
     bool ready = false;
-    for (int i = 0; i < 480 && !ready; ++i) {
+    std::string stop;
+    for (int i = 0; i < 480 && !ready && !PS::Peek("gt_stop", stop); ++i) {
         OnGameThread([&] { ready = Me() && coop::net_pump::HasAnnouncedWorldReady(); });
         if (!ready) ::Sleep(500);
     }
     return ready;
 }
 
-// The world is up and the host's puppet exists here.
+// The world is up and the host's puppet exists here. A grime arm's host that says `gt_stop` ends both waits, so a decided
+// verdict leaves no second INVALID after a bound; no other drill leaves that carrier.
 bool HostPuppetUp() {
     WorldReady();
-    return PS::WaitFor("the host's puppet", 60, [&] {
+    bool stopped = false;
+    const bool got = PS::WaitFor("the host's puppet", 60, [&] {
+        std::string s;
+        if (PS::Peek("gt_stop", s)) return stopped = true;
         bool have = false;
         OnGameThread([&] {
             coop::RemotePlayer* p = coop::players::Registry::Get().Puppet(0);
@@ -499,6 +503,7 @@ bool HostPuppetUp() {
         });
         return have;
     });
+    return got && !stopped;
 }
 
 void RunClient() {
@@ -777,10 +782,10 @@ void RunRejoin() {
 
 DWORD WINAPI SpillThread(LPVOID /*arg*/) {
     if (!harness::autotest::peer_signal::Begin("spill-drill")) return 0;
-    const bool twin = spill_drill::TwinCleanArm();
-    if (!IsClientRole()) twin ? spill_drill::TwinCleanHost() : spill_drill::RunHost();
+    const bool grime = spill_drill::GrimeTwinArm(), walk = spill_drill::KeyWalkArm();
+    if (!IsClientRole()) grime ? spill_drill::GrimeTwinHost() : walk ? spill_drill::KeyWalkHost() : spill_drill::RunHost();
     else if (coop::config::ReadEnv("VOTVCOOP_SPILL_REJOIN") == "1") spill_drill::RunRejoin();
-    else twin ? spill_drill::TwinCleanClient() : spill_drill::RunClient();
+    else grime ? spill_drill::GrimeTwinClient() : walk ? spill_drill::KeyWalkClient() : spill_drill::RunClient();
     return 0;
 }
 

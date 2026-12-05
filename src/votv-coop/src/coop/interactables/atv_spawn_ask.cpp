@@ -63,6 +63,12 @@ bool CancelOff() {
     return off;
 }
 
+// The drill's witch arm, its red (HOST): the ask's kind is ignored, so a broom is made as an ATV_C. Never set.
+bool KindOff() {
+    static const bool off = coop::config::ResolveFlag(coop::config_registry::rows::atv_spawn_kind_off);
+    return off;
+}
+
 // The drill's nocheat arm, its red: the client skips its cheat mirror (CLIENT) and the host skips its cheat check (HOST),
 // so an ask goes out and is made although the host has not let its player cheat. Never set.
 bool CheatMirrorOff() {
@@ -165,6 +171,8 @@ sg::Verdict OnMenuSpawn(const sg::Call& c) {
     if (!ue_wrap::votv_lib::PropToObject(prop, c.object, obj) || !obj.objectClass) return sg::Verdict::Run;
     void* atvCls = ue_wrap::object_index::ClassByName(L"ATV_C");
     if (!atvCls || !R::IsDescendantOfAny(obj.objectClass, &atvCls, 1)) return sg::Verdict::Run;
+    // The witch broom (car1_witch_C) is an ATV's subclass: the ask names which, so the host makes the same one.
+    const uint8_t kind = R::NameEquals(R::NameOf(obj.objectClass), L"car1_witch_C") ? kWitch : kAtv;
 
     if (!g_session->connected()) {
         // No host to ask, and this client's own spawn would be the duplicate the ask exists to prevent.
@@ -176,8 +184,6 @@ sg::Verdict OnMenuSpawn(const sg::Call& c) {
     }
     const auto& x = *reinterpret_cast<const ue_wrap::FTransform*>(c.locals + sXformOff);
     const ue_wrap::FRotator rot = E::QuatToRotator(x.RotX, x.RotY, x.RotZ, x.RotW);
-    // The witch broom (car1_witch_C) is an ATV's subclass, made by the host the same way.
-    const uint8_t kind = R::NameStartsWith(R::NameOf(obj.objectClass), L"car1_witch") ? kWitch : kAtv;
     const N::AtvSpawnAskPayload p{x.TX, x.TY, x.TZ, rot.Yaw, kind, {}};
     const bool cancel = !CancelOff();
     // The ATV is the host's to make either way: a refusal found here still cancels this client's own spawn, and asks nothing.
@@ -193,7 +199,7 @@ sg::Verdict OnMenuSpawn(const sg::Call& c) {
     ++g_asked;
     if (!sent) ++g_sendFailed;
     UE_LOGI("atv_spawn_ask: this player's spawn menu took %s for (%.0f, %.0f, %.0f) -- asked of the host (sent=%d), "
-            "this client's own spawn %s", p.kind == kWitch ? "a witch broom" : "an ATV", p.x, p.y, p.z, sent ? 1 : 0,
+            "this client's own spawn %s", kind == kWitch ? "a witch broom" : "an ATV", p.x, p.y, p.z, sent ? 1 : 0,
             cancel ? "cancelled" : "left to run (the red arm)");
     // A cancelled verb leaves the menu's own actor local null, which its spawn() still hands to the gamemode's addUndo. That
     // call ends in removeUndoDuplicates, which blanks an undo entry holding no valid object and then removes it, so the
@@ -226,12 +232,18 @@ void OnAsk(N::Session& session, const N::AtvSpawnAskPayload& p, int slot) {
         hint = l10n::T("Too far away to place this.");
     } else if (p.kind != kAtv && p.kind != kWitch) {
         why = "no such kind";
+    } else if ((p._pad[0] | p._pad[1] | p._pad[2]) != 0) {
+        why = "its padding is not zero";   // a payload no build of ours sends: refused like a forged kind
     }
     void* atv = nullptr;
     if (!why) {
-        const wchar_t* const name = p.kind == kWitch ? L"car1_witch_C" : L"ATV_C";
+        const wchar_t* const name = p.kind == kWitch && !KindOff() ? L"car1_witch_C" : L"ATV_C";
         void* cls = ue_wrap::object_index::ClassByName(name);
-        if (!cls) {   // the broom's class is loaded only once something has spawned one
+        if (!cls) {
+            // The broom's class is loaded only once something has spawned one, and the ask must be answered now, so it is
+            // loaded Immediate: one synchronous load on the game thread, which this runs on. It is reached only by an ask
+            // that passed every refusal above, and each of those paid the ask bucket (one ask per 3 s a slot), which bounds
+            // how often it can happen.
             namespace CR = ue_wrap::class_resolve;
             cls = CR::ResolveClass(name, CR::AnyFamily(), CR::Load::Immediate).cls;
         }

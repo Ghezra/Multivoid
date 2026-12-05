@@ -74,6 +74,7 @@
 #include "coop/props/hacksaw_cut.h"
 #include "coop/props/prop_food_sync.h"
 #include "coop/player/hand_record_sync.h"  // a held item's own record on its hand mirrors
+#include "coop/items/item_contents.h"  // the host's count of the items a player owns
 #include "coop/world/cover_sync.h"  // the desk's back plates and the stations' doors are the host's
 #include "coop/world/plant_gate.h"  // the plant bodies a client refuses: its counts end with the session
 #include "coop/interactables/woodchipper_gate.h"  // the chipper bodies a client refuses: its counts end with the session
@@ -217,7 +218,6 @@
 #include "coop/props/coast_grab.h"
 #include "coop/props/soap_sync.h"
 #include "coop/props/detector_sync.h"  // a metal detector's beep and pulse, every player's
-#include "coop/props/vending_sync.h"  // a vending machine's coins, buys, balance and stock are the host's
 #include "coop/props/prop_verb_sync.h"  // a treasure chest's and a bee box's state are the host's
 #include "coop/props/flame_sync.h"  // a flamethrower's flame is every player's, its fires the host's
 #include "coop/props/wire_sync.h"  // a wire, its circuit and its parts, the host's
@@ -236,10 +236,10 @@
 #include "coop/props/photo_sync.h"  // a printed photo's picture is the host's save's on every peer
 #include "coop/props/tape_sync.h"  // a tape's repair is the host's
 #include "coop/props/bucket_pour.h"  // a client's tipped bucket pours on the host
-#include "coop/interactables/gasoline_sync.h"  // the cremator's fuel and a gas can's are the host's
 #include "coop/props/custom_picture_sync.h"  // a custom picture's file name is the host's
 #include "coop/props/rdrone_sync.h"  // the remote drone is the host's; a ridden sled its rider's to sync
 
+#include "coop/interactables/cremator_fuel.h"  // the cremator's fuel, valve and nozzle are the host's
 
 namespace coop::subsystems {
 
@@ -299,6 +299,7 @@ DisconnectStats DisconnectAll(DisconnectEdge edge) {
     coop::cremator_hit::OnDisconnect();  // say the cremator hits sent and applied, forget the once-per-session latches
     coop::vent_crawler_sync::OnDisconnect();
     coop::hand_record_sync::OnDisconnect();  // the hands' records and half-assemblies
+    coop::item_contents::OnDisconnect();  // the held pours are dropped; the counts stay with the world
     coop::cover_sync::OnDisconnect();  // the covers sent, the asks and states queued
     coop::sound_relay::OnDisconnect();
     coop::desk_short_sync::OnDisconnect();
@@ -311,7 +312,7 @@ DisconnectStats DisconnectAll(DisconnectEdge edge) {
     coop::sleepingbag_sync::OnDisconnect();
     coop::item_activate::OnDisconnect();
     coop::weather_sync::OnDisconnect();
-    coop::explosion_sync::OnDisconnect();  // the class table and the counters, and the request lane's queues, shot tables and client state
+    coop::explosion_sync::OnDisconnect();  // the class table, the counters, the request lane's queues, the shots lane's tables
     coop::explosion_parking::OnDisconnect();  // the counters, after a summary
     coop::interactable_sync::OnDisconnect();
     coop::keypad_sync::OnDisconnect();
@@ -408,6 +409,7 @@ DisconnectStats DisconnectAll(DisconnectEdge edge) {
     coop::door_dent_sync::OnDisconnect();
     coop::craft_sync::OnDisconnect();
     coop::detector_sync::OnDisconnect();
+    coop::cremator_fuel::OnDisconnect();  // the values sent and known
     coop::element::Registry::Get().ReportBandPeaksAtSessionEnd();  // the drains above freed their ids: say each id band's peak
     // Every pin on a world-scoped object is session-scoped, so after a full teardown the
     // world-scoped pin count must be zero. A non-zero answer names the module still anchoring the
@@ -438,7 +440,6 @@ DisconnectStats DisconnectAll(DisconnectEdge edge) {
     coop::photo_sync::OnDisconnect();  // the parts held, the prints due, the pictures sent
     coop::tape_sync::OnDisconnect();  // the counts said
     coop::bucket_pour::OnDisconnect();  // the blobs held, the budgets
-    coop::gasoline_sync::OnDisconnect();  // the values sent and known
     coop::custom_picture_sync::OnDisconnect();  // the counts said
     coop::kerfur_color_sync::OnDisconnect();
     coop::cave_rock_sync::OnDisconnect();
@@ -466,7 +467,6 @@ DisconnectStats DisconnectAll(DisconnectEdge edge) {
     coop::camera_screen_sync::OnDisconnect();
     coop::coast_grab::OnDisconnect();
     coop::soap_sync::OnDisconnect();
-    coop::vending_sync::OnDisconnect();
     coop::prop_verb_sync::OnDisconnect();
     coop::flame_sync::OnDisconnect();
     coop::wire_sync::OnDisconnect();

@@ -21,6 +21,7 @@ set(VOTVCOOP_WORLD_SOURCES
     src/coop/world/time_sync.cpp
     src/coop/world/ufo_sync.cpp
     src/coop/world/day_edge.cpp
+    src/coop/world/decal_inbox.cpp
     src/coop/world/sky_sync.cpp
     src/coop/world/power_decay.cpp
     src/coop/world/power_grid.cpp
@@ -69,6 +70,7 @@ set(VOTVCOOP_WORLD_SOURCES
     src/coop/world/plant_edit_gate.cpp
     src/coop/world/world_sound_sync.cpp
     src/coop/world/weather_sync.cpp
+    src/coop/world/holiday_sync.cpp
     src/coop/world/ground_hose_sync.cpp
     src/coop/world/ground_hose_judge.cpp
     src/coop/world/ground_hose_wire.cpp

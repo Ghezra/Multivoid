@@ -52,14 +52,16 @@ The eight enterable devices admit one peer at a time. Entering dispatches inside
 so each peer polls the player's active-interface field for the edge; the host arbitrates a
 first-wins claim table, a client claims optimistically and force-exits if the host answers that
 another slot holds the device, and a second peer's press is denied with the game's own denied
-sound (`coop/interactables/device_occupancy`). The claim engages only on the screen edge; the
+sound (`coop/interactables/device_occupancy`). The open screen claims on its edge, and a lane (a feature
+that must keep a claim after the screen closes, as a notebook does until the host has its text) may hold it too, and
+the host may end a claim whose holder does not answer its request; the
 desk's physical buttons never set it, which is why the input lane below is claim-free. Nor are they denied: the
 desk is one actor for every console on it, and only its coordinates button enters the screen, so a press is refused
 only on that button, and the import and export, processing and analyzer buttons work while another player is in the
 coordinates view `[V]` (by hand, on the rig).
 While a peer's ping runs, the host keeps the desk claimed for that peer after it leaves, so no
 other aim moves the dots its machine is consuming. A pinger knocked down (a faint, a KO, a death)
-holds it no longer: its ragdoll left the desk as any exit does, and the next player can sit while the
+stops holding it: its ragdoll left the desk as any exit does, and the next player can sit while the
 machine runs on `[?]` (`harness/autotest/autotest_seat_ragdoll.cpp`: the host faints mid-ping, or a client faints or
 is killed, and the desk's hold reads free once the host's reconcile has run twice after it saw the knock-down; before
 the change the next player was force-exited until the ping ended, 13 s; an exit mid-ping keeps the desk to the ping
@@ -375,7 +377,7 @@ measured). Nine of the ten have a row on the laptop's panel, since no widget car
 
 | Kind | Direction | Carries |
 |---|---|---|
-| `DeviceClaim` | a client to the host; the host to all | a claim, a release, the busy table |
+| `DeviceClaim` | a client to the host; the host to all, or to one peer | a claim, a release, the busy table; the host's end request, its ended verdict and its refusal |
 | `DeskInput`, `DeskScanEvent`, `DeskState`, `DeskLogLine` | the presser, relayed | a field delta (a dial's stopped offset among them); a quick-scan; the desk scalars; a one-shot log line |
 | `DeskSimPose` (stream), `DeskCursorPose` (stream) | the host to all; the mover to all | the simulation outputs; the cursor |
 | `DeskSndFx` | the presser, relayed | an audio effect event |

@@ -5,7 +5,6 @@
 #include "coop/creatures/hit_target_creature.h"
 #include "coop/element/element.h"
 #include "coop/net/intent_queue.h"
-#include "coop/player/hand_item.h"
 #include "coop/net/net_clock.h"
 #include "coop/net/protocol.h"
 #include "coop/net/session.h"
@@ -14,7 +13,6 @@
 #include "coop/player/puppet_drive.h"
 #include "coop/player/remote_player.h"
 #include "coop/player/roster_ledger.h"
-#include "coop/props/gun_sync.h"
 #include "coop/props/hit_target_prop.h"
 
 #include "ue_wrap/core/log.h"
@@ -47,6 +45,9 @@ constexpr int kTag = 0x43484954;  // 'CHIT'
 
 std::atomic<coop::net::Session*> g_session{nullptr};
 coop::net::Session* LoadSession() { return g_session.load(std::memory_order_acquire); }
+
+// Set once at the shots' install, before the watch can fire a client's call.
+ShotRouter g_shotRouter = nullptr;
 
 float Dist(const FVector& a, const FVector& b) {
     const float dx = a.X - b.X, dy = a.Y - b.Y, dz = a.Z - b.Z;
@@ -99,16 +100,12 @@ FVector HitPoint(const sg::Call& c, const ParamLayout& layout) {
 
 sg::Verdict OnAddDamagePre(const sg::Call& c) {
     coop::net::Session* s = LoadSession();
-    if (!s || !s->connected()) return sg::Verdict::Run;
-    // A copy of another player's crossbow bolt (coop/props/gun_sync) is owned by a gun, and deals no damage on any
-    // peer: the shooter's own bolt's hit is the one this lane carries.
-    {
-        const ParamLayout& layout = LayoutOf(c.function);
-        const uint8_t* bytes = ParamBytes(c, layout.actor);
-        void* const damager = bytes ? *reinterpret_cast<void* const*>(bytes) : nullptr;
-        if (damager && coop::gun_sync::IsCopyDamager(damager)) return sg::Verdict::Cancel;
+    if (!s || !s->connected() || s->role() != coop::net::Role::Client) return sg::Verdict::Run;
+    // A gun's hit is the shots' to send and to answer for: the swing claims below would make a melee intent of it.
+    if (g_shotRouter) {
+        sg::Verdict verdict = sg::Verdict::Run;
+        if (g_shotRouter(c, verdict)) return verdict;
     }
-    if (s->role() != coop::net::Role::Client) return sg::Verdict::Run;
     // The targets are asked in turn; a claim has read the swing as this machine's own player's, and hands it back.
     Swing swing;
     bool byProp = false;
@@ -149,10 +146,6 @@ sg::Verdict OnAddDamagePre(const sg::Call& c) {
 // bounds a client's swing rate; the held item's own reload is not read.
 constexpr coop::net::IntentBudget kBudget{4.0f, 2.0f};
 constexpr size_t kMaxPending = 8;
-// A fun gun's hits (a hit sent while the sender holds one) run from their own queue: a shotgun's pellets and an
-// automatic's rate come many to a second, each judged as a swing is and capped at the gun's own damage.
-constexpr coop::net::IntentBudget kGunBudget{24.0f, 20.0f};
-constexpr size_t kGunMaxPending = 32;
 
 // An intent with the sender's eye and its unit aim vector as the host held them when the intent arrived: it is judged
 // against the pose the swing was made at, not the pose of the tick that serves it.
@@ -172,7 +165,6 @@ constexpr int kMaxReasons = 24;   // the serve's own six and the judge's eleven,
 
 struct Slot {
     coop::net::IntentQueue<Queued> queue;
-    coop::net::IntentQueue<Queued> gunQueue;
     Reason reasons[kMaxReasons];
 };
 coop::roster_ledger::PerSlotState<Slot> g_slots;
@@ -266,15 +258,6 @@ void ServeQueues(coop::net::Session& s) {
             Serve(s, slot, q);
             return coop::net::Served::Done;
         });
-        // A gun's hits come many at once: as many as its budget allows in a tick.
-        for (int n = 0; n < 8 && !g_slots[slot].gunQueue.empty(); ++n) {
-            const size_t before = g_slots[slot].gunQueue.size();
-            g_slots[slot].gunQueue.Serve(kGunBudget, coop::net::NowMs, [&](const Queued& q) {
-                Serve(s, slot, q);
-                return coop::net::Served::Done;
-            });
-            if (g_slots[slot].gunQueue.size() == before) break;   // out of budget this tick
-        }
     }
 }
 
@@ -310,11 +293,12 @@ bool ReadLocalSwing(const sg::Call& c, Swing& out) {
     return true;
 }
 
+void SetShotRouter(ShotRouter router) { g_shotRouter = router; }
+
 void Install(coop::net::Session* session) {
     g_session.store(session, std::memory_order_release);
-    if (!session || g_reg != Reg::Pending) return;
-    // A client cancels the hit by this watch; on the host it only refuses a bolt copy's damage (coop/props/gun_sync).
-    // The gate refuses a watch it cannot keep for the process.
+    if (!session || session->role() != coop::net::Role::Client || g_reg != Reg::Pending) return;
+    // A client cancels the hit by this watch; the gate refuses a watch it cannot keep for the process.
     g_reg = sg::WatchName(kRowAddDamage, kTag, &OnAddDamagePre, nullptr) ? Reg::Registered : Reg::Refused;
 }
 
@@ -342,11 +326,8 @@ void OnIntent(int senderSlot, const coop::net::HitIntentPayload& payload) {
     }
     // Slot 0 is the host, whose own swings never arrive over the wire.
     if (senderSlot < 1 || senderSlot >= coop::players::kMaxPeers) return;
-    const bool gun = coop::hand_item::HeldClassIsA(static_cast<uint8_t>(senderSlot), L"prop_funGun_C");
-    coop::net::IntentQueue<Queued>& queue = gun ? g_slots[senderSlot].gunQueue : g_slots[senderSlot].queue;
-    const size_t cap = gun ? kGunMaxPending : kMaxPending;
     // A full queue refuses before anything is read: a flood must not pay the eye read per message.
-    if (queue.size() >= cap) {
+    if (g_slots[senderSlot].queue.size() >= kMaxPending) {
         Refuse(senderSlot, "queue full");
         return;
     }
@@ -357,7 +338,7 @@ void OnIntent(int senderSlot, const coop::net::HitIntentPayload& payload) {
     coop::RemotePlayer& rp = coop::puppet_drive::Puppet(senderSlot);
     q.haveEye = rp.valid() && rp.HasPose() && rp.TryGetEyePosition(q.eye);
     if (q.haveEye) q.aim = rp.GetLatestAimDirection();
-    queue.Push(std::move(q), cap);   // room was checked above
+    g_slots[senderSlot].queue.Push(std::move(q), kMaxPending);   // room was checked above
 }
 
 void OnDisconnect() {

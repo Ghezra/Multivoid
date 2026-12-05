@@ -13,7 +13,6 @@
 #include "coop/player/hand_item.h"
 #include "coop/player/players_registry.h"
 #include "coop/player/remote_player.h"
-#include "coop/props/bucket_hold_ledger.h"
 #include "coop/dev/perf_probe.h"
 #include "coop/props/prop_element_tracker.h"
 #include "coop/props/prop_record_awaits.h"
@@ -535,7 +534,6 @@ const N::BucketRow* HostRow(uint32_t eid) {
 void Install(coop::net::Session* session) {
     g_session.store(session, std::memory_order_release);
     detail::RegisterRecordGate();
-    coop::bucket_hold::Install();
     // The host's mint of an element id wakes the rows owed to a slot whose refused record named a copy with none.
     static bool sFullSaid = false;
     if (coop::prop_element_tracker::SubscribeHostPropExpressed(&OnExpressed) || sFullSaid) return;

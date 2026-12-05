@@ -32,7 +32,6 @@
 #include "coop/props/wire_sync.h"  // a wire, its circuit and its parts, the host's
 #include "coop/props/joint_sync.h"  // a weld, a strut and a glue point, the host's
 #include "coop/props/arir_gun_sync.h"  // an arir gun's beam, every player's
-#include "coop/props/prop_switch_sync.h"  // a light's or the hot plate's switch, the host's
 #include "coop/props/photo_sync.h"  // a printed photo's picture, the host's save's
 #include "coop/props/tape_sync.h"
 #include "coop/props/custom_picture_sync.h"
@@ -45,9 +44,7 @@
 #include "coop/interactables/door_dent_sync.h"  // a hit door's leaves, the host's
 #include "coop/interactables/camera_watch_sync.h"  // a camera watched by any player, the host's  // the bay window's grime picture, the host's  // a frame's or poster's custom picture name, the host's
 #include "coop/props/bucket_pour.h"
-#include "coop/interactables/gasoline_sync.h"  // the cremator's fuel and a gas can's, the host's  // a client's tipped bucket's pour, the host's to spawn   // a tape's repair, the host's
 #include "coop/props/rdrone_sync.h"  // a remote drone's flight, switch and energy, the host's
-#include "coop/props/butter_churn_sync.h"  // a butter churn's milk, speed and butter, the host's
 #include "coop/player/hand_record_sync.h"  // a held item's own record on its hand mirrors
 #include "coop/items/wall_preview_sync.h"  // a wall builder's aiming preview
 #include "coop/world/build_sync.h"
@@ -55,6 +52,8 @@
 #include "coop/interactables/garbage_bin_sync.h"
 #include "coop/props/container_break.h"
 #include "coop/world/spill_sync.h"
+#include "coop/items/item_contents.h"      // the host's count of a held item, set on its holder
+#include "coop/interactables/cremator_fuel.h"  // the cremator's fuel, valve and nozzle, the host's
 #include "coop/world/plant_edit_gate.h"
 #include "coop/world/plant_sync.h"
 #include "coop/world/media_device_sync.h"            // a placed radio's track and play state
@@ -88,7 +87,6 @@
 
 #include "coop/props/craft_sync.h"
 #include "coop/props/detector_sync.h"
-#include "coop/props/vending_sync.h"
 #include "coop/props/prop_verb_sync.h"
 #include "coop/props/flame_sync.h"
 #include "coop/voice/repeater_voice.h"
@@ -396,41 +394,6 @@ bool HandlePropDriveEvent(net::Session& session,
         ::coop::tape_sync::OnAsk(msg.senderPeerSlot, p);
         break;
     }
-    case net::ReliableKind::CrematorFuel: {
-        // HOST->ALL (coop/interactables/gasoline_sync). Exact length.
-        net::CrematorFuelPayload p{};
-        if (session.role() == net::Role::Host || msg.payloadLen != sizeof(p)) {
-            UE_LOGW("event_feed: a cremator fuel row the wrong way or of %zu bytes -- dropping",
-                    static_cast<size_t>(msg.payloadLen));
-            break;
-        }
-        std::memcpy(&p, msg.payload, sizeof(p));
-        if (p.key.len > sizeof(p.key.data) || p.pouring > 1 || !std::isfinite(p.gas)) {
-            UE_LOGW("event_feed: a cremator fuel row malformed -- dropping");
-            break;
-        }
-        ::coop::gasoline_sync::OnCrematorFuel(p);
-        break;
-    }
-    case net::ReliableKind::GasCanState:
-    case net::ReliableKind::GasCanSpend: {
-        // HOST->ALL a can's fuel; CLIENT->HOST a client's spend of it (coop/interactables/gasoline_sync). Exact length.
-        net::GasCanPayload p{};
-        const bool state = msg.kind == net::ReliableKind::GasCanState;
-        if ((session.role() == net::Role::Host) == state || msg.payloadLen != sizeof(p)) {
-            UE_LOGW("event_feed: a gas can row the wrong way or of %zu bytes from slot %d -- dropping",
-                    static_cast<size_t>(msg.payloadLen), msg.senderPeerSlot);
-            break;
-        }
-        std::memcpy(&p, msg.payload, sizeof(p));
-        if (p.eid == 0 || !std::isfinite(p.amount)) {
-            UE_LOGW("event_feed: a gas can row malformed -- dropping");
-            break;
-        }
-        if (state) ::coop::gasoline_sync::OnCanState(p);
-        else ::coop::gasoline_sync::OnCanSpend(msg.senderPeerSlot, p);
-        break;
-    }
     case net::ReliableKind::BucketPourAsk: {
         // CLIENT->HOST (coop/props/bucket_pour). Exact length.
         net::BucketPourAskPayload p{};
@@ -475,19 +438,6 @@ bool HandlePropDriveEvent(net::Session& session,
             break;
         }
         ::coop::dig_sync::OnAsk(msg.senderPeerSlot, p);
-        break;
-    }
-    case net::ReliableKind::VendingAsk: {
-        // CLIENT->HOST a vending machine's coin, buy or change (coop/props/vending_sync).
-        if (session.role() != net::Role::Host || msg.payloadLen != sizeof(net::VendingAskPayload)) {
-            UE_LOGW("event_feed: a vending ask the wrong way or of %zu bytes from slot %d -- dropping",
-                    static_cast<size_t>(msg.payloadLen), msg.senderPeerSlot);
-            break;
-        }
-        net::VendingAskPayload p{};
-        std::memcpy(&p, msg.payload, sizeof(p));
-        p.name[sizeof(p.name) - 1] = 0;
-        ::coop::vending_sync::OnAsk(msg.senderPeerSlot, p);
         break;
     }
     case net::ReliableKind::WireAsk: {
@@ -663,15 +613,6 @@ bool HandlePropDriveEvent(net::Session& session,
         net::PropVerbStatePayload p{};
         std::memcpy(&p, msg.payload, sizeof(p));
         ::coop::prop_verb_sync::OnState(p);
-        break;
-    }
-    case net::ReliableKind::VendingState: {
-        // HOST->ALL a vending machine's balance and stock (coop/props/vending_sync).
-        if (session.role() != net::Role::Client || msg.payloadLen != sizeof(net::VendingStatePayload)) break;
-        net::VendingStatePayload p{};
-        std::memcpy(&p, msg.payload, sizeof(p));
-        if (p.count > net::kVendingMaxItems) break;
-        ::coop::vending_sync::OnState(p);
         break;
     }
     case net::ReliableKind::DigHole: {
@@ -1273,6 +1214,22 @@ bool HandlePropDriveEvent(net::Session& session,
         ::coop::open_container_sync::OnState(p);
         break;
     }
+    case net::ReliableKind::CrematorFuel: {
+        // HOST->ALL (coop/interactables/cremator_fuel). Exact length.
+        net::CrematorFuelPayload p{};
+        if (session.role() == net::Role::Host || msg.payloadLen != sizeof(p)) {
+            UE_LOGW("event_feed: a cremator fuel row the wrong way or of %zu bytes -- dropping",
+                    static_cast<size_t>(msg.payloadLen));
+            break;
+        }
+        std::memcpy(&p, msg.payload, sizeof(p));
+        if (p.key.len > sizeof(p.key.data) || p.pouring > 1 || p.nozzleInCan > 1 || !std::isfinite(p.gas)) {
+            UE_LOGW("event_feed: a cremator fuel row malformed -- dropping");
+            break;
+        }
+        ::coop::cremator_fuel::OnCrematorFuel(p);
+        break;
+    }
     case net::ReliableKind::FloodState:
     case net::ReliableKind::FloodIntent: {
         // FloodState HOST->ALL, FloodIntent CLIENT->HOST.
@@ -1575,6 +1532,24 @@ bool HandlePropDriveEvent(net::Session& session,
     case net::ReliableKind::BucketState:
         ::coop::bucket_sync::OnStateWire(msg.payload, msg.payloadLen, msg.senderPeerSlot);   // HOST->ALL: checked there
         break;
+    case net::ReliableKind::ItemContentState: {
+        // HOST->HOLDER (coop/items/item_contents). Exact length.
+        net::ItemContentStatePayload p{};
+        if (session.role() == net::Role::Host || msg.payloadLen != sizeof(p)) {
+            UE_LOGW("event_feed: an item content state the wrong way or of %zu bytes from slot %d -- dropping",
+                    static_cast<size_t>(msg.payloadLen), msg.senderPeerSlot);
+            break;
+        }
+        std::memcpy(&p, msg.payload, sizeof(p));
+        const bool keyed = p.key.len > 0 && p.key.len <= sizeof(p.key.data);
+        if (p.op > net::kItemContentOpRestore || p.pad[0] != 0 || p.pad[1] != 0 || p.pad[2] != 0 || !std::isfinite(p.value) ||
+            p.value < 0.f || (p.op == net::kItemContentOpRestore) == keyed) {
+            UE_LOGW("event_feed: an item content state malformed -- dropping");
+            break;
+        }
+        ::coop::item_contents::OnState(p);
+        break;
+    }
     default:
         return false;  // not a driven-prop kind -> event_feed tries the next family
     }

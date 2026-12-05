@@ -7,12 +7,11 @@ set(VOTVCOOP_PROPS_SOURCES
     src/coop/props/prop_act_decide.cpp
     src/coop/props/prop_act_host.cpp
     src/coop/props/coast_grab.cpp
+    src/coop/props/prop_act_judge.cpp
     src/coop/props/photo_flash_sync.cpp
     src/coop/props/soap_sync.cpp
 
     src/coop/props/craft_sync.cpp
-    src/coop/props/detector_sync.cpp
-    src/coop/props/vending_sync.cpp
     src/coop/props/prop_verb_sync.cpp
     src/coop/props/flame_sync.cpp
     src/coop/props/wire_sync.cpp
@@ -21,14 +20,21 @@ set(VOTVCOOP_PROPS_SOURCES
     src/coop/props/arir_gun_sync.cpp
     src/coop/props/actor_frame.cpp
     src/coop/props/gun_sync.cpp
+    src/coop/props/prop_act_vending.cpp
+    src/coop/props/vending_record_gate.cpp
     src/coop/props/prop_act_families.cpp
+    src/coop/props/prop_act_state.cpp
+    src/coop/props/prop_act_chest.cpp
+    src/coop/props/prop_act_hive.cpp
+    src/coop/props/prop_act_switch.cpp
     src/coop/props/prop_act_lines.cpp
     src/coop/props/prop_act_omega.cpp
     src/coop/props/prop_act_usedon.cpp
     src/coop/props/prop_act_hostact.cpp
     src/coop/props/prop_act_torch.cpp
     src/coop/props/verb_birth.cpp
-    src/coop/props/prop_act_request.cpp
+    src/coop/props/prop_act_ask.cpp
+    src/coop/props/prop_act_replay.cpp
     src/coop/props/prop_act_selftest.cpp
     src/coop/props/snack_act.cpp
     src/coop/props/prop_hold.cpp
@@ -43,8 +49,7 @@ set(VOTVCOOP_PROPS_SOURCES
     src/coop/props/remote_prop_convert.cpp
     src/coop/props/remote_prop_destroy.cpp
     src/coop/props/roomba_sync.cpp
-    src/coop/props/prop_switch_sync.cpp
-    src/coop/props/butter_churn_sync.cpp
+    src/coop/props/prop_act_churn.cpp
     src/coop/props/fireext_thrust_sync.cpp
     src/coop/props/fireext_sync.cpp
     src/coop/props/fishing_sync.cpp
@@ -83,7 +88,6 @@ set(VOTVCOOP_PROPS_SOURCES
     src/coop/props/bucket_sync.cpp
     src/coop/props/bucket_pin.cpp
     src/coop/props/bucket_record_gate.cpp
-    src/coop/props/bucket_hold_ledger.cpp
     src/coop/props/prop_act_bucket_soap.cpp
     src/coop/props/prop_act_bucket_dip.cpp
     src/coop/props/prop_act_bucket_concrete.cpp

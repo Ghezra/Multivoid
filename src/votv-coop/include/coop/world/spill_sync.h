@@ -32,8 +32,13 @@ void Install(coop::net::Session* session);
 // The hook's install, the decals the hook saw, the inboxes.
 void Tick();
 
-// A client's receiver of the host's decal.
+// A client's receiver of the host's decal: the word joins the decal inbox (coop/world/decal_inbox), which the tick applies in
+// the order it arrived.
 void OnState(const coop::net::SpillPayload& p);
+
+// HOST: whether the lane holds `decal` for a later Broadcast: it has landed, and its word is not sent yet. The grime lane mints
+// such a decal's element quietly (a bind goes out behind the word, at the Broadcast), whoever indexes it first.
+bool HoldsForBroadcast(void* decal);
 
 // The host's receiver of a client's spill.
 void OnIntent(int senderSlot, const coop::net::SpillPayload& p);

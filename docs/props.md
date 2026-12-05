@@ -503,7 +503,7 @@ edge that reaches a joiner before the prop it names is kept until the prop resol
 | a world food's condition | `coop/props/prop_food_sync`, `ue_wrap/actors/food` |
 | a keyed prop's fire | `coop/props/prop_fire_sync`, `ue_wrap/actors/prop_fire` |
 | the robot cleaner | `coop/props/roomba_sync`; `coop/dev/roomba_probe` |
-| a world bucket, a concrete bucket and a cement bag | `coop/props/bucket_sync`, `bucket_pin`, `bucket_record_gate`, `bucket_hold_ledger`, `prop_act_bucket*`; `ue_wrap/actors/bucket` |
+| a world bucket, a concrete bucket and a cement bag | `coop/props/bucket_sync`, `bucket_pin`, `bucket_record_gate`, `prop_act_bucket*`, `coop/items/item_contents` (the held bag and bucket counts); `ue_wrap/actors/bucket` |
 | a record that changes in place | `coop/props/prop_record_refresh` (the drive box, the reel case), `coop/props/prop_can_state` (the canned food) |
 | notebook sync | `coop/interactables/notebook_sync`, `coop/props/prop_save_data`, `ue_wrap/actors/notebook` |
 | the pocket blip | `coop/items/inventory_pickup_sync` |

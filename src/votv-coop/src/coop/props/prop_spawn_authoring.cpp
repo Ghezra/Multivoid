@@ -6,6 +6,7 @@
 #include "coop/config/config_registry.h"
 #include "coop/interactables/atv_spawn_ask.h"  // a spawn-menu ATV is asked of the host and cancelled here
 #include "coop/props/prop_lifecycle.h"     // DestroyLocalProp -- a ghost the unscrew left, destroyed with no broadcast
+#include "coop/shots/shot_rows.h"   // IsShotActorClass -- a gun's shot actor is the shots lane's
 
 #include "ue_wrap/core/cached_obj_ref.h"
 #include "ue_wrap/core/fname_utils.h"     // StringToFName -- the two verb names, once
@@ -209,12 +210,10 @@ bool BirthIsPlayerAuthored(void* born) {
     }
     if (caller == g_toolUberFn) return true;
     if (GunShotFrame(const_cast<void*>(caller))) {
-        // A launcher's rocket, sticky bomb or fireball is the explosion lane's shot (coop/world/explosion_request): its
-        // flight stays the shooter's and its blast is the host's on request. Crossed as a player's birth, the host flew
-        // a live copy of a client's rocket that blew up on its own, a second blast for one shot (three peers).
-        if (born && ue_wrap::explosion_source::KindOfProjectileClass(R::ClassOf(born)) !=
-                        ue_wrap::explosion_source::Kind::None)
-            return false;
+        // A rocket, sticky bomb or bolt is the shots lane's shot actor (coop/shots): its flight stays the shooter's,
+        // watchers see a show copy and its blast is the host's on request. Crossed as a player's birth, the host flew a
+        // live copy of a client's rocket that blew up on its own, a second blast for one shot (three peers).
+        if (born && coop::shots::IsShotActorClass(R::ClassOf(born))) return false;
         static bool s_said = false;
         if (!s_said) {
             s_said = true;

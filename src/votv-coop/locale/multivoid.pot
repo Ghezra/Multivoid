@@ -342,6 +342,11 @@ msgstr ""
 msgid "%s (you)"
 msgstr ""
 
+#: src/coop/interactables/claim_deny_gate.cpp
+#, c-format
+msgid "%s can't be used now."
+msgstr ""
+
 #: src/ui/cheat_items_pane.cpp
 msgid "(Q closes it too)"
 msgstr ""
@@ -1968,6 +1973,11 @@ msgstr ""
 msgid "The host ended the session."
 msgstr ""
 
+#: src/coop/interactables/claim_deny_gate.cpp
+#, c-format
+msgid "The host ended your use of %s."
+msgstr ""
+
 #: src/coop/net/end_reason.cpp
 msgid "The host has no randomness to challenge with."
 msgstr ""
@@ -2505,6 +2515,10 @@ msgstr ""
 
 #: src/ui/game_build_dialog.cpp
 msgid "You can play anyway. This message will not show again for this game version."
+msgstr ""
+
+#: src/coop/props/prop_act_lines.cpp
+msgid "You can't do that while you are down."
 msgstr ""
 
 #: src/coop/props/prop_act_lines.cpp
@@ -3079,6 +3093,10 @@ msgstr ""
 
 #: src/coop/dev/event_trigger.cpp
 msgid "thick rolling fog NOW (weatherFogController_C, 5-20 min)"
+msgstr ""
+
+#: src/coop/interactables/claim_deny_gate.cpp
+msgid "this device"
 msgstr ""
 
 #: src/ui/admin_panel.cpp

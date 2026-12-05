@@ -45,8 +45,6 @@ constexpr ClientAuthorship AuthorshipOf(ReliableKind k) {
     case ReliableKind::PropFireRequest:
     case ReliableKind::HandRecord:
     case ReliableKind::RoombaIntent:
-    case ReliableKind::PropSwitchIntent:
-    case ReliableKind::ButterChurnAsk:
     case ReliableKind::RdroneAsk:
     case ReliableKind::PhotoImage:  // op 1 a client's print; op 2 is the host's, its handler checks the role
     case ReliableKind::TapeAsk:
@@ -63,7 +61,6 @@ constexpr ClientAuthorship AuthorshipOf(ReliableKind k) {
 
     case ReliableKind::CraftAsk:
     case ReliableKind::DigAsk:
-    case ReliableKind::VendingAsk:
     case ReliableKind::PropVerbAsk:
     case ReliableKind::FlameState:  // a client's own flame; the host's passes them on
     case ReliableKind::CrankCue:    // a client's own crank; the host's passes them on
@@ -81,7 +78,6 @@ constexpr ClientAuthorship AuthorshipOf(ReliableKind k) {
     case ReliableKind::ArirGun:  // a client's own gun; the host's passes them on
     case ReliableKind::DigHole:  // a hole's copy this client filled; the host's are its own
     case ReliableKind::DetectorPulse:  // a client's own detector; the host's passes them on
-    case ReliableKind::GasCanSpend:
     case ReliableKind::PictureAsk:
     case ReliableKind::MinerIntent:
 
@@ -216,7 +212,6 @@ constexpr ClientAuthorship AuthorshipOf(ReliableKind k) {
     case ReliableKind::CargoLiftIntent:
     case ReliableKind::RemoverRequest:
     case ReliableKind::HitIntent:
-    case ReliableKind::ProjectileFired:
     case ReliableKind::ExplosionRequest:
     case ReliableKind::PropExplosionRequest:
     case ReliableKind::RodStrike:
@@ -253,6 +248,8 @@ constexpr ClientAuthorship AuthorshipOf(ReliableKind k) {
     case ReliableKind::ChipScrapAsk:
     case ReliableKind::AnomalyAsk:
     case ReliableKind::OvenProgressState:
+    case ReliableKind::ShotReport:
+    case ReliableKind::ShotHit:
         return ClientAuthorship::Client;
     // The Host row matches MTA's protected element data, which a client may not write: opt-in there
     // (reference/mtasa-blue/Server/mods/deathmatch/logic/CGame.cpp:2743-2755), the only mode here.
@@ -364,18 +361,12 @@ constexpr ClientAuthorship AuthorshipOf(ReliableKind k) {
     case ReliableKind::PlantState:
     case ReliableKind::PropFireState:
     case ReliableKind::RoombaState:
-    case ReliableKind::PropSwitchState:
-    case ReliableKind::ButterChurnState:
     case ReliableKind::RdroneState:
     case ReliableKind::TapeState:
-    case ReliableKind::CrematorFuel:
-    case ReliableKind::GasCanState:
     case ReliableKind::PictureState:
     case ReliableKind::WindowImage:
     case ReliableKind::WindowSplotch:
     case ReliableKind::WindowTile:
-    case ReliableKind::CraftRecipe:
-    case ReliableKind::VendingState:
     case ReliableKind::WireBorn:
     case ReliableKind::WirePower:
     case ReliableKind::WeldBorn:
@@ -388,15 +379,17 @@ constexpr ClientAuthorship AuthorshipOf(ReliableKind k) {
     case ReliableKind::CameraNameState:
     case ReliableKind::TvCameraState:
     case ReliableKind::SoapCount:
-    case ReliableKind::MinerState:
-    case ReliableKind::FireExtState:
+    case ReliableKind::PropActState:
+    case ReliableKind::CraftRecipe:
+    case ReliableKind::CrematorFuel:
     case ReliableKind::CoverState:
-    case ReliableKind::GroundHoseState:
+    case ReliableKind::FireExtState:
+    case ReliableKind::DeskShortState:
+    case ReliableKind::GarbageBinState:
+    case ReliableKind::MinerState:
     case ReliableKind::SpillState:
     case ReliableKind::SpillPour:
     case ReliableKind::BuildState:
-    case ReliableKind::DeskShortState:
-    case ReliableKind::GarbageBinState:
     case ReliableKind::SwingerRestPose:
     case ReliableKind::GeomOctaEvent:
     case ReliableKind::NpcMontage:
@@ -418,6 +411,11 @@ constexpr ClientAuthorship AuthorshipOf(ReliableKind k) {
     case ReliableKind::BucketState:
     case ReliableKind::BuildingSnapshot:
     case ReliableKind::BuildingState:
+    case ReliableKind::GroundHoseState:
+    case ReliableKind::ItemContentState:
+    case ReliableKind::ShotCue:
+    case ReliableKind::DecalBind:
+    case ReliableKind::DecalDrainDone:
         return ClientAuthorship::Host;
     }
     return ClientAuthorship::NotAKind;  // a value that names no kind: refused like Host

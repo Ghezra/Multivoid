@@ -12,6 +12,8 @@
 #include "coop/player/hand_item.h"
 #include "coop/player/players_registry.h"
 #include "coop/player/remote_player.h"
+#include "coop/shots/shot_cue.h"
+#include "coop/shots/shot_fire_body.h"
 #include "coop/world/explosion_parking.h"
 #include "coop/world/explosion_request.h"
 #include "coop/world/salt_rocket_flight.h"
@@ -155,10 +157,11 @@ void DescribeRoot(void* actor, char* out, size_t cap) {
                   rel, scale.X, scale.Y, scale.Z, scaleFailed ? "?" : "");
 }
 
-// Every Blueprint deferred spawn passes here: a null test and one client-session test. A host or single player
-// stops there, or, when the host's birth line is on (one plain flag), tests the class (up to three pointer or name
-// tests and a two-step super walk) and logs a match. A client runs the projectile note's class compare, then the same
-// class test and super walk on a miss.
+// Every Blueprint deferred spawn passes here: a null test, the shot lane's birth note (two flag tests while no gun's
+// fire body runs) and one client-session test. A host or single player stops there, or, while a rocket of its own gun is
+// cued and unspent, or when the host's birth line is on (one plain flag), tests the class (up to three pointer or name
+// tests and a two-step super walk); the first tells the show lane its rocket blasted, the second logs a match.
+// A client runs the class test and super walk.
 //
 // A match is dissolved: the Blueprint's result is nulled, so what it does with the spawn reads nothing, and the
 // unfinished actor is destroyed by a posted task, never inside the callback (the native call is still on the
@@ -189,8 +192,13 @@ uint32_t SharedPropEid(void* o) {
 
 bool BuildSpawn(void* actor, int classId, coop::net::ExplosionSpawnPayload& p);
 
+// here a rocket or sticky bomb born inside its launcher's fire body is noted before the filter (the shot lane's birth
+// note), and an explosion's birth sends its request (coop/world/explosion_request_client.cpp) before the dissolve nulls
+// the result.
 void OnBirth(void* /*context*/, void* sourceObject, void* result) {
     if (!result) return;
+    // Both roles: a shot actor born inside this peer's own gun body is the shot's, on a host as on a client.
+    coop::shots::OnBirth(sourceObject, result);
     if (!coop::spawn_authority::IsActiveClientSession()) {
         // HOST: a prop whose blast a client's request just made here goes off once: its own copy, set off by that blast's
         // push a moment later, makes none of its own.
@@ -209,6 +217,13 @@ void OnBirth(void* /*context*/, void* sourceObject, void* result) {
                 return;
             }
         }
+        // A blast born of a rocket or sticky bomb this host's own gun body fired ends that rocket's show copies and spends
+        // the shot's entry. The class test is paid only while such a shot is cued and unspent.
+        if (coop::shots::cue::WatchingOwnBlasts()) {
+            bool hostByName = false;
+            if (X::ClassIdOf(R::ClassOf(result), hostByName) == static_cast<int>(X::Cls::Explosion))
+                coop::shots::cue::OnOwnBlast(sourceObject);
+        }
         if (g_birthLog) {
             bool hostByName = false;
             const int classId = X::ClassIdOf(R::ClassOf(result), hostByName);
@@ -218,7 +233,6 @@ void OnBirth(void* /*context*/, void* sourceObject, void* result) {
         }
         return;
     }
-    coop::explosion_request::OnClientProjectileBirth(result);
     bool byName = false;
     const int classId = X::ClassIdOf(R::ClassOf(result), byName);
     if (classId < 0) return;
@@ -408,6 +422,7 @@ void Tick() {
         X::Reset();
         ue_wrap::explosion_source::Reset();
         coop::explosion_request::OnWorldChange();
+        coop::shots::OnWorldChange();
         coop::salt_rocket_flight::OnWorldChange();
         coop::salt_rocket_ignite::OnWorldChange();
     }
@@ -419,6 +434,7 @@ void Tick() {
 
 void OnDisconnect() {
     coop::explosion_request::OnDisconnect();
+    coop::shots::OnDisconnect();
     coop::salt_rocket_flight::OnDisconnect();
     coop::salt_rocket_ignite::OnDisconnect();
     const Counters c = GetCounters();
