@@ -185,4 +185,7 @@ set(VOTVCOOP_PROPS_SOURCES
     src/coop/props/container_writer_watch.cpp
     src/coop/props/rdrone_sync.cpp
     src/coop/props/bucket_pour.cpp
+    src/coop/props/hand_verb_deny.cpp
+    src/coop/props/photo_sync.cpp
+    src/coop/props/tape_sync.cpp
 )
