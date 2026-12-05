@@ -136,6 +136,7 @@
 
 #include "coop/interactables/cremator_fuel.h"  // every cremator's fuel, valve and nozzle
 #include "coop/props/prop_act_state.h"  // every prop of the state families (a chest, a hive)
+#include "coop/props/wire_sync.h"  // the wires made and cut, the parts on and every wire switch
 #include "coop/props/roomba_sync.h"  // every robot cleaner's switch
 #include "coop/world/ground_hose_sync.h"
 #include "coop/interactables/grime_decal_drain.h"
@@ -313,6 +314,8 @@ void ConnectReplayForSlot(int slot) {
     coop::cremator_fuel::SendJoinSnapshotForSlot(slot);
     // Every treasure chest's and bee box's state, as a snapshot.
     coop::prop_act_state::SendJoinSnapshotForSlot(slot);
+    // The wires made and cut this session, the parts their circuits light, and every wire switch.
+    coop::wire_sync::SendJoinSnapshotForSlot(slot);
     // The desk's back plates and every transformer station's door.
     coop::cover_sync::SendJoinSnapshotForSlot(slot);
     // Every spray, every thrusting extinguisher and every partly spent charge.

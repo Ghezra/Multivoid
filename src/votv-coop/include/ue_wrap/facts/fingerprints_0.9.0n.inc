@@ -141,6 +141,7 @@ inline constexpr RefFn kRefFns[] = {
     {L"prop_vending_c", L"playerusedon", L"prop_vending_c.playerusedon", 0x2c4f0c15ebdccee4ull, 0x97975c5db2fead67ull},
     {L"prop_vending_c", L"timercheckstock", L"prop_vending_c.timercheckstock", 0x6a2d5d90ab51fa2dull, 0x6966c8421072392cull},
     {L"prop_wirecomponent_button_c", L"actionoptionindex", L"prop_wirecomponent_button_c.actionoptionindex", 0x5a7351a33bbf62a6ull, 0xf6492d0ff01af7e1ull},
+    {L"prop_wirecomponent_switch_c", L"actionoptionindex", L"prop_wirecomponent_switch_c.actionoptionindex", 0x5a7351a33bbf62a6ull, 0xc5cab10add5521e6ull},
     {L"prop_wirecomponent_tpbeam_c", L"tp", L"prop_wirecomponent_tpbeam_c.tp", 0x6a2d5d90ab51fa2dull, 0x9c6218c3154ee847ull},
     {L"prop_wirespark_c", L"playerhandrelease_rmb", L"prop_wirespark_c.playerhandrelease_rmb", 0x5de5f12d89a97b5eull, 0x6af05734f7a3e3e8ull},
     {L"prop_wirespark_c", L"playerhanduse_lmb", L"prop_wirespark_c.playerhanduse_lmb", 0x5de5f12d89a97b5eull, 0x3d5398ba53f67774ull},
