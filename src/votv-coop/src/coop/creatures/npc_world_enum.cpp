@@ -263,6 +263,7 @@ constexpr ExSpawnSource kExSpawnSources[] = {
     {L"trigger_wispSwarm_C",     nullptr},          // the wisps event swarm
     {L"piramidSpawner_C",        nullptr},          // the piramid event chain
     {L"ticker_wispSpawner_C",    nullptr},          // the ambient sky wisps
+    {L"ticker_yellowWispSpawner_C", nullptr},  // the late-game Killer Wisp
     {L"ticker_egSpawner_C",      nullptr},          // the ambient night eggs, one eg_C per roll
     {L"ticker_deerSpawner_C",    nullptr},          // the ambient deer
     {L"ticker_treeSpawner_C",    nullptr},          // the walking trees
