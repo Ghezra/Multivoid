@@ -1,5 +1,5 @@
-// coop/world/build_sync.h -- rugs, stickers, strings of lights, faucets, buried loot and candles are the host's, and every
-// peer has them. (Walls, nails and posters are upstream's building lane, coop/building.)
+// coop/world/build_sync.h -- buried loot is the host's, and every peer has it. (Walls, nails and posters, and the laid
+// pieces -- rugs, stickers, strings of lights, faucets, candles -- are the building lane's, coop/building.)
 //
 // Each is a save actor its own record rebuilds (ue_wrap/actors/build_piece), so the lane carries records by save key:
 //   - HOST: a poll sends each piece's record when it is new or changed (BuildState), and its key once when it goes. A

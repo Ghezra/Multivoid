@@ -209,12 +209,15 @@ void Refuse(const char* why, uint8_t op) {
     UE_LOGW("building_state: op %u dropped (%s)", static_cast<unsigned>(op), why);
 }
 
+// Without regard to case, as the engine's names compare: a class's name reads with the spelling its name entry was first
+// made with (0.9.0n's poster reads poster_c).
+bool SameName(const std::wstring& a, const wchar_t* b) { return _wcsicmp(a.c_str(), b) == 0; }
+
 }  // namespace
 
-// Without regard to case: a class's name reads in another case in some worlds (0.9.0n's poster reads poster_c).
 bool IsFamilyName(const std::wstring& name) {
     for (const wchar_t* f : kFamily)
-        if (_wcsicmp(name.c_str(), f) == 0) return true;
+        if (SameName(name, f)) return true;
     return false;
 }
 

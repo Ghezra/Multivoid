@@ -138,11 +138,15 @@ size_t Count(const G& groups) {
     return n;
 }
 
+// The pieces this lane carries: buried loot alone. The laid pieces (a rug, a sticker, a string of lights, a faucet, a
+// candle) are coop/building's (building_laid), the host's lane for every laid piece.
+bool Carried(B::Kind k) { return k == B::Kind::Buried; }
+
 // A piece's record as the wire may carry it: a class this lane carries, its transform in the world, its values few and
 // finite.
 bool RecordSane(const SaveRecord& r) {
     const B::Kind kind = B::KindOfClass(r.className);
-    if (kind == B::Kind::None) return false;
+    if (!Carried(kind)) return false;
     for (size_t i = 0; i < r.xform.size(); ++i)
         if (!std::isfinite(r.xform[i]) || (i >= 4 && i <= 6 && !InWorld(r.xform[i]))) return false;
     const size_t n = Count(r.bools) + Count(r.floats) + Count(r.ints) + Count(r.strings) + r.signals.size() +
@@ -198,7 +202,7 @@ std::unordered_map<std::wstring, void*> PiecesByKey() {
     for (void* p : pieces) {
         const std::wstring key = B::KeyOf(p);
         // Only a piece this lane can send: one the host cannot name is never judged here as not the host's.
-        if (ValidKey(key) && B::KindOf(p) != B::Kind::None) out.emplace(key, p);
+        if (ValidKey(key) && Carried(B::KindOf(p))) out.emplace(key, p);
     }
     return out;
 }
