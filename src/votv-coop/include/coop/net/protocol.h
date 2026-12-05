@@ -1847,7 +1847,7 @@ enum class ReliableKind : uint16_t {
     // HOST->ALL a wire switch's `active` (coop/props/wire_sync), where its own action menu ends on the host, a refused
     // ask's answer to its asker alone, and every switch to a joiner: each copy flips by its own action. Not pre-world.
     // PropSwitchPayload (eid, on; head and level zero).
-    WireSwitchState = 464,
+    WireSwitchState = 466,
 
     // CLIENT->HOST a weld this client's player made (coop/props/joint_sync): its two props and places, which the host
     // welds. Never relayed; not pre-world. WeldAskPayload.
@@ -1884,10 +1884,10 @@ enum class ReliableKind : uint16_t {
     TapeState = 406,
     // CLIENT->HOST: this client's printer camera printed (coop/props/photo_sync): may it file a print? Its makePhoto is
     // cancelled until the answer, so its paper stays in its pocket on a refusal. Never relayed. PhotoAskPayload.
-    PhotoAsk = 465,
+    PhotoAsk = 467,
     // HOST->the asker: the print granted (the capture is to follow as PhotoImage op 1) or refused. Never relayed.
     // PhotoGrantPayload.
-    PhotoGrant = 466,
+    PhotoGrant = 468,
     // CLIENT->HOST a glue point its player's glue bottle left on a prop (coop/props/joint_sync): the host judges it and
     // makes it on its copy of that prop, sent to all as GlueBorn. Never relayed; not pre-world. GlueBornPayload.
     GlueAsk = 430,
@@ -2116,10 +2116,10 @@ enum class ReliableKind : uint16_t {
     // and asked of the host (coop/building/building_laid_ask), or the grant's done with the record of the piece its own body
     // laid. A chunked blob: u8 op (1 ask, 2 done), u32 seq, u8 act (1 put, 2 take), u8 kind; an ask's put then f32 place[3],
     // its take u32 the piece's building element id; a done's put then u8 laid and the record. Never relayed; not pre-world.
-    BuildPieceAsk = 442,
+    BuildPieceAsk = 464,
     // HOST->the asker: the host's answer to an ask: granted (the asker's own body runs the act and its done follows) or
     // refused with the reason. Never relayed. BuildPieceAnswerPayload.
-    BuildPieceAnswer = 443,
+    BuildPieceAnswer = 465,
 };
 
 #pragma pack(push, 1)
