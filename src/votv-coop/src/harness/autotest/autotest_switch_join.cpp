@@ -169,18 +169,6 @@ void RunRefuseClient(bool remote) {
         PS::Mark("end", "I the copy of the lamp did not come");
         return;
     }
-    // remote: a TV remote into this client's hand, its list_props row read off a throwaway of its class.
-    if (remote) {
-        bool held = false;
-        OnGameThread([&] {
-            const std::wstring row = coop::dev::drill_props::RowOfClass(kRemoteClass);
-            held = !row.empty() && coop::dev::drill_hand::TakeIntoHandNow(row.c_str(), kRemoteClass);
-        });
-        if (!held) {
-            Decide(tag, RV::Outcome::Invalid, "the TV remote could not be put in the client's hand");
-            return;
-        }
-    }
     // The walk away, by the director to a navmesh point past what the judge allows from the lamp.
     ue_wrap::FVector lamp{};
     ue_wrap::FVector goal{};
@@ -226,6 +214,18 @@ void RunRefuseClient(bool remote) {
         Decide(tag, RV::Outcome::Invalid, "the walk ended %.0f cm from the lamp, short of the %.0f cm that is past the judge's reach",
                awayCm, kMinAwayCm);
         return;
+    }
+    // remote: a TV remote into this client's hand once the walk is over (the director clears the hand to walk), its list_props row read off a throwaway of its class.
+    if (remote) {
+        bool held = false;
+        OnGameThread([&] {
+            const std::wstring row = coop::dev::drill_props::RowOfClass(kRemoteClass);
+            held = !row.empty() && coop::dev::drill_hand::TakeIntoHandNow(row.c_str(), kRemoteClass);
+        });
+        if (!held) {
+            Decide(tag, RV::Outcome::Invalid, "the TV remote could not be put in the client's hand");
+            return;
+        }
     }
     char away[32];
     std::snprintf(away, sizeof(away), "%.0f", awayCm);
