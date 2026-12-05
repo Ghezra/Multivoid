@@ -34,6 +34,8 @@ enum class Tag : uint16_t {
     kWire = 16,        // the wire drill: a client's verb sent, the host's words behind its own
     kPicture = 17,     // the custom picture drill: the piece the host names, the names it holds, the client's pick
     kCount = 18,
+    kJoint = 4,        // the joint drill: a client's weld or strut sent, the host's words behind its own
+    kCount = 5,
 };
 
 // kGrime's tokens: the client's last stroke is made and every ask it sent is ahead of this marker on the ordered stream
