@@ -35,7 +35,8 @@ enum class Tag : uint16_t {
     kPicture = 17,     // the custom picture drill: the piece the host names, the names it holds, the client's pick
     kJoint = 18,       // the joint drill: a client's weld or strut sent, the host's words behind its own
     kLaid = 19,        // the laid pieces drill: the piece the host names and its point count, the client's seen word
-    kCount = 20,
+    kPropActPort = 20, // the ported families' drill: the props the host names, each step's answer, the host's states
+    kCount = 21,
 };
 
 // kGrime's tokens: the client's last stroke is made and every ask it sent is ahead of this marker on the ordered stream
@@ -58,7 +59,7 @@ void OnMarker(int senderSlot, const coop::net::DevDrillMarkerPayload& p);
 uint32_t Last(Tag tag);
 uint32_t Count(Tag tag);
 // The token of the marker received at `index` under `tag` (0-based, in arrival order): 0 before it arrived or once more than
-// eight later ones have.
+// thirty-two later ones have.
 uint32_t TokenAt(Tag tag, uint32_t index);
 
 }  // namespace coop::dev::drill_marker

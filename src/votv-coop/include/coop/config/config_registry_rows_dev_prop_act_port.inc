@@ -18,9 +18,11 @@ CFG_FLAG(prop_act_self_any, "prop_act_self_any", "dev", false, "VOTVCOOP_PROP_AC
     "Developer red arm of the ported families' drill's forged arm (the HOST): never set. A Self ask (a verb on the asker's own "
     "player) is judged without the check that the player it names is the sender's own, so a forged ask naming another player "
     "runs and the drill must say FAIL (the forged ask ran).")
-CFG_ENUM(prop_act_port_drill, "prop_act_port_drill", "dev", "off",
-    "off|curio|critter|stock|consume|gadget|touch|shot|self|forged|tell|gate|join", "VOTVCOOP_PROP_ACT_PORT_DRILL",
-    "Drill (the host and BOTH clients, the same value): the families ported from the fork's prop verb lane, on prop_act. The host "
+CFG_STRING(prop_act_port_drill, "prop_act_port_drill", "dev", "off", "VOTVCOOP_PROP_ACT_PORT_DRILL", false,
+    "Drill (the host and BOTH clients, the same value): an arm of curio|critter|stock|consume|gadget|touch|shot|self|forged|"
+    "tell|gate|join, or a comma list of them run one after another in one session (a batch: each arm its own props, the arm "
+    "before's taken away, its own verdict and a time limit, then the host's `rig: VERDICT actport-batch DONE n=<count>`). The families ported from the "
+    "fork's prop verb lane, on prop_act. The host "
     "spawns the arm's props ahead of its player; the first client (the asker) is walked to each by the director and presses the "
     "game's own verb, the second (the witness) is the copy that is judged. Each arm runs its family's verbs in a row, each judged "
     "at the host's own event (the verb it ran, the commit it took) and on the witness's copy: rig: VERDICT actport-<arm>. forged: "
