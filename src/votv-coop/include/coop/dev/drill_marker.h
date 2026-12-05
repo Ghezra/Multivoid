@@ -32,6 +32,8 @@ enum class Tag : uint16_t {
     kHolidays = 14,     // the holidays drill: the host's word that the set is forced, the client's ready word, the verdict's end word
     kPropActDrill = 15, // the act drill's client-to-host step words: upright, grabbed and the verdict of a step
     kCount = 16,
+    kWire = 3,         // the wire drill: a client's verb sent, the host's words behind its own
+    kCount = 4,
 };
 
 // kGrime's tokens: the client's last stroke is made and every ask it sent is ahead of this marker on the ordered stream

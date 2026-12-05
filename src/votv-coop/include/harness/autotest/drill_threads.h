@@ -348,4 +348,7 @@ DWORD WINAPI SwitchDrillThread(LPVOID arg);
 DWORD WINAPI ChurnDrillThread(LPVOID arg);
 
 
+// wire_drill, the host and client 1 (client 2 for the join arm) -- harness/autotest/autotest_wire_drill.cpp
+DWORD WINAPI WireDrillThread(LPVOID arg);
+
 }  // namespace harness::autotest
