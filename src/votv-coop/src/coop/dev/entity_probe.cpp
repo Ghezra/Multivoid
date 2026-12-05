@@ -611,7 +611,7 @@ void PhotoStep(bool host, uint64_t t) {
     }
     if (host && s_step == 6 && t >= 100000u) {
         s_step = 7;
-        s_clientPrint = coop::photo_sync::LastClientPrint();
+        s_clientPrint = -1;   // the photo lane names no client print to a probe; its drill (photo_tape_drill) does
         const CR::Resolved rc = CR::ResolveClass(L"prop_photo_C", CR::AnyFamily(), CR::Load::Immediate);
         ue_wrap::FVector at{};
         ue_wrap::FRotator rot{};
@@ -4568,10 +4568,9 @@ void WireStep(coop::net::Session& session, bool host, uint64_t t) {
             (q.X - s_base.X) * (q.X - s_base.X) + (q.Y - s_base.Y) * (q.Y - s_base.Y) < 1000.f * 1000.f)
             ++wires;
     }
-    UE_LOGI("[WIRE] %s t=%llu: parts %d%d%d%d, wires %d, bulb1 lit %d, bulb2 lit %d; made %u, cuts %u, pulses %u, on %u, refused %u",
+    UE_LOGI("[WIRE] %s t=%llu: parts %d%d%d%d, wires %d, bulb1 lit %d, bulb2 lit %d",
             host ? "host" : "client", static_cast<unsigned long long>(t / 1000u), button ? 1 : 0, bulb1 ? 1 : 0, battery ? 1 : 0,
-            bulb2 ? 1 : 0, wires, WireLit(bulb1) ? 1 : 0, WireLit(bulb2) ? 1 : 0, coop::wire_sync::WiresMade(),
-            coop::wire_sync::Cuts(), coop::wire_sync::Pulses(), coop::wire_sync::PartsOn(), coop::wire_sync::Refused());
+            bulb2 ? 1 : 0, wires, WireLit(bulb1) ? 1 : 0, WireLit(bulb2) ? 1 : 0);
     if (host && t >= 105000u) UE_LOGI("[ENTITY] done");
 }
 
@@ -4696,12 +4695,10 @@ void JointStep(coop::net::Session& session, bool host, uint64_t t) {
         const int32_t off = o && R::IsLive(o) ? R::FindPropertyOffset(R::ClassOf(o), L"actor_a") : -1;
         if (off >= 0 && *reinterpret_cast<void**>(static_cast<char*>(o) + off)) ++gstTied;
     }
-    UE_LOGI("[JOINT] %s t=%llu: pairs %d%d%d%d%d%d, welded %d%d, struts %d (tied %d), welds %d, glue points %d; welds %u, "
-            "ties %u, glues %u, refused %u",
+    UE_LOGI("[JOINT] %s t=%llu: pairs %d%d%d%d%d%d, welded %d%d, struts %d (tied %d), welds %d, glue points %d",
             host ? "host" : "client", static_cast<unsigned long long>(t / 1000u), a1 ? 1 : 0, b1 ? 1 : 0, a2 ? 1 : 0, b2 ? 1 : 0,
             a3 ? 1 : 0, b3 ? 1 : 0, tied(a1, b1), tied(a2, b2), within(L"prop_gst_C"), gstTied, within(L"weld_C"),
-            within(L"gluePoint_C"), coop::joint_sync::Welds(), coop::joint_sync::Ties(), coop::joint_sync::Glues(),
-            coop::joint_sync::Refused());
+            within(L"gluePoint_C"));
     if (host && t >= 105000u) UE_LOGI("[ENTITY] done");
 }
 
@@ -6287,9 +6284,7 @@ void BoomStep(coop::net::Session& session, bool host, uint64_t t) {
     if (host && part[3] && s_battery) {
         ue_wrap::ParamFrame ti(R::FindDispatchFunctionCached(R::ClassOf(s_battery), L"GetActorTickInterval"));
         const float iv = ti.valid() && ue_wrap::Call(s_battery, ti) ? ti.Get<float>(L"ReturnValue") : -1.f;
-        UE_LOGI("[BOOM] host: the battery's tick interval %.3f s; the jet's longest gap between passes %llu ms", iv,
-                static_cast<unsigned long long>(coop::wire_sync::PartPassGapMax(
-                    static_cast<uint32_t>(coop::element::Registry::Get().EidForActor(part[3])))));
+        UE_LOGI("[BOOM] host: the battery's tick interval %.3f s", iv);
     }
     UE_LOGI("[BOOM] %s t=%llu: explosions %zu; jet %d, laser %d; standing: balloon %d, vehicle %d, dynamite %d",
             host ? "host" : "client", static_cast<unsigned long long>(t / 1000u), s_seen.size(), shown(part[3]), shown(part[4]),

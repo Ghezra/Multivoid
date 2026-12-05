@@ -31,11 +31,9 @@ enum class Tag : uint16_t {
     kGrime = 12,       // the grime twin drill: a client's strokes, sent behind its asks (kGrimeStrokes); the host's judge fences on it; and a joiner's armed word
     kHolidays = 14,     // the holidays drill: the host's word that the set is forced, the client's ready word, the verdict's end word
     kPropActDrill = 15, // the act drill's client-to-host step words: upright, grabbed and the verdict of a step
-    kCount = 16,
-    kWire = 3,         // the wire drill: a client's verb sent, the host's words behind its own
-    kCount = 4,
-    kPicture = 11,     // the custom picture drill: the piece the host names, the names it holds, the client's pick
-    kCount = 12,
+    kWire = 16,        // the wire drill: a client's verb sent, the host's words behind its own
+    kPicture = 17,     // the custom picture drill: the piece the host names, the names it holds, the client's pick
+    kCount = 18,
 };
 
 // kGrime's tokens: the client's last stroke is made and every ask it sent is ahead of this marker on the ordered stream
