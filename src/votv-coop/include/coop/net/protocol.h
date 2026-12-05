@@ -1870,6 +1870,15 @@ enum class ReliableKind : uint16_t {
     // copy of that prop and sends it to all as GlueBorn. Never relayed; not pre-world. GlueBornPayload.
     GlueAsk = 378,
 
+    // Both ways, chunked (BlobChunkPayload), a picture in parts (coop/props/photo_sync): CLIENT->HOST op 1, this
+    // client's camera print, its capture; HOST->ALL op 2, a printed photo's picture with its index in the host's save,
+    // naming the printer when a client's print filed it. Never relayed; not pre-world.
+    PhotoImage = 334,
+    // CLIENT->HOST: this client's tape click on a prop (coop/props/tape_sync). Never relayed. TapeAskPayload.
+    TapeAsk = 335,
+    // HOST->the asker: the host's answer to a tape click: mended, at full or refused, and the tape's uses left. Never
+    // relayed. TapeStatePayload.
+    TapeState = 336,
 
     // Client to host: this client's work on an ATV's wheels or spare (atv_part's op): a wheel unbolted, a held wheel
     // fitted or stowed as the spare, the spare taken. The client's own body is cancelled; the host judges the sender
@@ -3386,6 +3395,26 @@ struct GlueBornPayload {
     float rel[3];
 };
 static_assert(sizeof(GlueBornPayload) == 16, "GlueBornPayload must be 16 bytes");
+
+// A client's tape click (TapeAsk): the tape's element id and the prop's it names.
+struct TapeAskPayload {
+    uint32_t tape;
+    uint32_t prop;
+};
+static_assert(sizeof(TapeAskPayload) == 8, "TapeAskPayload must be 8 bytes");
+
+// The host's answer (TapeState): the click's result and the tape's uses after it.
+inline constexpr uint8_t kTapeMended  = 1;  // the host's prop is at full again; one use taken
+inline constexpr uint8_t kTapeFine    = 2;  // the host's prop was at full; no use taken
+inline constexpr uint8_t kTapeRefused = 3;  // no tape, no prop or not in reach
+struct TapeStatePayload {
+    uint32_t tape;
+    uint32_t prop;
+    int32_t  uses;
+    uint8_t  result;
+    uint8_t  pad[3];  // zero
+};
+static_assert(sizeof(TapeStatePayload) == 16, "TapeStatePayload must be 16 bytes");
 
 // FloodState / FloodIntent. A burst pipe (burstWaterPipe_C) or a flood volume (waterVolume_basementFlooder_C), both placed in
 // the level, is named by its object name. op 0 a pipe's state (`damaged`), op 1 a volume's level (getLevel's units), op 2

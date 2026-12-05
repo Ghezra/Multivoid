@@ -77,6 +77,8 @@ set(VOTVCOOP_SOURCES
     src/coop/interactables/woodchipper_sync.cpp
     src/coop/creatures/kerfur_dress_sync.cpp
     src/coop/props/chip_scrap_sync.cpp
+    src/coop/props/photo_sync.cpp
+    src/coop/props/tape_sync.cpp
     src/coop/interactables/generator_sync.cpp
     src/coop/interactables/woodchipper_gate.cpp
     src/coop/interactables/generator_gate.cpp

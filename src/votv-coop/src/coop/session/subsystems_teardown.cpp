@@ -236,6 +236,8 @@
 #include "coop/interactables/cremator_fuel.h"  // the cremator's fuel, valve and nozzle are the host's
 #include "coop/props/wire_sync.h"  // a wire, its circuit and its parts, the host's
 #include "coop/props/joint_sync.h"  // a weld, a strut and a glue point, the host's
+#include "coop/props/photo_sync.h"  // a printed photo's picture is the host's save's on every peer
+#include "coop/props/tape_sync.h"   // a tape's repair is the host's
 
 namespace coop::subsystems {
 
@@ -408,6 +410,8 @@ DisconnectStats DisconnectAll(DisconnectEdge edge) {
     coop::cremator_fuel::OnDisconnect();  // the values sent and known
     coop::wire_sync::OnDisconnect();
     coop::joint_sync::OnDisconnect();
+    coop::photo_sync::OnDisconnect();  // the parts held, the prints due, the pictures sent
+    coop::tape_sync::OnDisconnect();  // the counts said
     coop::element::Registry::Get().ReportBandPeaksAtSessionEnd();  // the drains above freed their ids: say each id band's peak
     // Every pin on a world-scoped object is session-scoped, so after a full teardown the
     // world-scoped pin count must be zero. A non-zero answer names the module still anchoring the

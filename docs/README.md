@@ -60,6 +60,7 @@ messages, the late-join answer, the known limits with their evidence, and the co
 | [props.md](props.md) | Props: identity, the birth and death seams, holding and throwing, containers, the props that change on their own |
 | [props-switches.md](props-switches.md) | A light's, the hot plate's or the smoke alarm's switch, and the butter churn: the host's state, a client's press asked and judged, the plate's heat level, the joiner's snapshot |
 | [props-buckets.md](props-buckets.md) | Buckets and cement bags: the host's water and concrete, the rows, a client's verbs as asked families, a dropped item's record gate |
+| [props-camera-tape.md](props-camera-tape.md) | The printer camera and the tape: a printed photo's picture from the host's save, a client's print filed there, a tape's repair asked of the host |
 | [radio-and-tv.md](radio-and-tv.md) | Radios and TVs: the placed radio, the TV and the ATV's radio keep the host's track, time and picture on every peer |
 | [props-printer.md](props-printer.md) | The 3D printer: the host's print, the job a client's copy follows, the printed object and its stand-in, a client's ask and the host's node |
 | [props-camera-tape.md](props-camera-tape.md) | The printer camera, the tape and custom pictures: a printed photo's picture from the host's save, a client's print filed there, a tape's repair asked of the host, a frame's or poster's custom picture by its file name |
