@@ -451,18 +451,36 @@ bool HandlePropDriveEvent(net::Session& session,
         break;
     }
     case net::ReliableKind::PropVerbAsk: {
-        // CLIENT->HOST a chest's or hive's verb (coop/props/prop_verb_sync).
-        if (session.role() != net::Role::Host || msg.payloadLen != sizeof(net::PropVerbAskPayload)) break;
+        // CLIENT->HOST (coop/props/prop_verb_sync). Exact length.
         net::PropVerbAskPayload p{};
+        if (session.role() != net::Role::Host || msg.payloadLen != sizeof(p)) {
+            UE_LOGW("event_feed: a prop verb ask the wrong way or of %zu bytes from slot %d -- dropping",
+                    static_cast<size_t>(msg.payloadLen), msg.senderPeerSlot);
+            break;
+        }
         std::memcpy(&p, msg.payload, sizeof(p));
+        if (p.eid == ::coop::element::kInvalidId) {
+            // (an op the lane does not know, an eid of no prop, or arguments its family refuses, is the lane's own refusal)
+            UE_LOGW("event_feed: a prop verb ask malformed -- dropping");
+            break;
+        }
         ::coop::prop_verb_sync::OnAsk(msg.senderPeerSlot, p);
         break;
     }
     case net::ReliableKind::PropVerbState: {
-        // HOST->ALL a chest's or hive's state (coop/props/prop_verb_sync).
-        if (session.role() != net::Role::Client || msg.payloadLen != sizeof(net::PropVerbStatePayload)) break;
+        // HOST->ALL (coop/props/prop_verb_sync). Exact length; a kind no family owns, or a state its family's check refuses
+        // (a flag, grant or value out of range), is dropped.
         net::PropVerbStatePayload p{};
+        if (session.role() == net::Role::Host || msg.payloadLen != sizeof(p)) {
+            UE_LOGW("event_feed: a prop verb state the wrong way or of %zu bytes from slot %d -- dropping",
+                    static_cast<size_t>(msg.payloadLen), msg.senderPeerSlot);
+            break;
+        }
         std::memcpy(&p, msg.payload, sizeof(p));
+        if (p.eid == 0 || p.eid == ::coop::element::kInvalidId || p.join > 1 || !::coop::prop_verb_sync::WellFormed(p)) {
+            UE_LOGW("event_feed: a prop verb state malformed -- dropping");
+            break;
+        }
         ::coop::prop_verb_sync::OnState(p);
         break;
     }

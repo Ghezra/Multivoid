@@ -1678,12 +1678,15 @@ enum class ReliableKind : uint16_t {
     // hole's copy this client's player filled (op 1). coop/world/dig_sync. Not pre-world. DigHolePayload.
     DigHole = 415,
 
-    // CLIENT->HOST a treasure chest's open or gold, or a bee box's bees or honey (coop/props/prop_verb_sync): the host
-    // judges it and does it on its own copy. Never relayed; not pre-world. PropVerbAskPayload.
+    // CLIENT->HOST: this client's verb on such a prop (a chest's open, a hive's bees, a family's own), refused on its copy
+    // and asked, and its answer to a grant (done or not). The host judges the sender's reach and the prop's state and runs
+    // the verb on its own copy; a two-phase verb is reserved for one asker. Never relayed. PropVerbAskPayload.
     PropVerbAsk = 416,
 
-    // HOST->ALL a treasure chest's or bee box's state (coop/props/prop_verb_sync), when it changes and to a joiner. Not
-    // pre-world. PropVerbStatePayload.
+    // HOST->ALL: a prop verb family's prop (coop/props/prop_verb_sync and its families, prop_verb_*) whose state a verb or
+    // its own tick changed; to a joiner, every one at its ready edge (`join`); to one asker, a refusal's state, or the grant
+    // of a two-phase verb (`granted`), which its copy runs on its own side. Never relayed; not pre-world.
+    // PropVerbStatePayload.
     PropVerbState = 417,
 
     // CLIENT->HOST its flamethrower's flame on or off, HOST->ALL a player's (coop/props/flame_sync): every other peer
@@ -3146,28 +3149,29 @@ struct DigHolePayload {
 };
 static_assert(sizeof(DigHolePayload) == 32, "DigHolePayload must be 32 bytes");
 
-// A chest's or hive's ask (PropVerbAsk): its element id and the op (1 open, 2 take the gold, 3 bees put in, 4 honey
-// taken, and the rest of coop/props/prop_verb_sync's). Op 21, a tripod's turn, carries its angles in `_pad`, little-endian:
-// x + 45 in 7 bits, y + 90 in 8, z in 9. Op 22, an eaten food's leftover, carries its kind in `_pad[0]` (1 a banana, 2 a
-// food box) and `eid` 0 for a food eaten from the hand; every other op leaves `_pad` zero.
-struct PropVerbAskPayload {
-    uint32_t eid;
-    uint8_t op;
-    uint8_t _pad[3];
-};
-static_assert(sizeof(PropVerbAskPayload) == 8, "PropVerbAskPayload must be 8 bytes");
-
-// A prop's state (PropVerbState): its element id, its kind (coop/props/prop_verb_sync), its flags, `catchUp` set on a
-// joiner's catch-up (a count kind then takes its count without playing it), and a kind's value.
+// A prop verb family's prop (PropVerbState): its element id, its kind and what its flags and value hold, each the family's
+// (coop/props/prop_verb_*: 1 a treasure chest, its 1 key, 2 open, 4 gold; 2 a bee box, its 1 bees, 2 full, and its honey
+// in steps of ten as the value). The client checks each against its family before its copy is looked up.
 struct PropVerbStatePayload {
     uint32_t eid;
-    uint8_t kind;
-    uint8_t flags;
-    uint8_t catchUp;
-    uint8_t _pad;
-    int32_t value;
+    uint8_t  kind;
+    uint8_t  flags;
+    uint8_t  granted;  // 0 none; a grant of the family's (a hive's 1 bees, 2 honey): this slot's copy runs its own verb
+    uint8_t  join;     // 1: a joiner's snapshot, which plays no transition
+    int32_t  value;
 };
 static_assert(sizeof(PropVerbStatePayload) == 12, "PropVerbStatePayload must be 12 bytes");
+
+// A client's verb on a prop verb family's prop, or its answer to a grant (PropVerbAsk): the prop's element id (0 for an op
+// of no prop) and the op (1 a chest's open, 2 its gold, 3 a hive's bees, 4 its honey; 5 the bees went in, 6 they did not,
+// 7 the honey was taken, 8 it was not; each later family's ops in its own file), and the op's argument bytes, zero for an
+// op that takes none (its family judges them).
+struct PropVerbAskPayload {
+    uint32_t eid;
+    uint8_t  op;
+    uint8_t  arg[3];
+};
+static_assert(sizeof(PropVerbAskPayload) == 8, "PropVerbAskPayload must be 8 bytes");
 
 // A flamethrower's flame (FlameState): the slot of the player holding it (the host's word; a client's own is its
 // sender's) and whether it is on.

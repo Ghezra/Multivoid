@@ -13,6 +13,35 @@ set(VOTVCOOP_PROPS_SOURCES
 
     src/coop/props/craft_sync.cpp
     src/coop/props/prop_verb_sync.cpp
+    src/coop/props/prop_verb_helpers.cpp
+    src/coop/props/prop_verb_wasp_nest.cpp
+    src/coop/props/prop_verb_arir_crate.cpp
+    src/coop/props/prop_verb_lamp_rune.cpp
+    src/coop/props/prop_verb_obelisk.cpp
+    src/coop/props/prop_verb_duck_llama.cpp
+    src/coop/props/prop_verb_argm_argem_arir_pot.cpp
+    src/coop/props/prop_verb_knife_altars.cpp
+    src/coop/props/prop_verb_pizza_slice.cpp
+    src/coop/props/prop_verb_spatula.cpp
+    src/coop/props/prop_verb_scuba_mask.cpp
+    src/coop/props/prop_verb_vidcam_tripod.cpp
+    src/coop/props/prop_verb_brick_stack_roll.cpp
+    src/coop/props/prop_verb_banana_food_box.cpp
+    src/coop/props/prop_verb_compost_bucket.cpp
+    src/coop/props/prop_verb_varg_tio.cpp
+    src/coop/props/prop_verb_copper_wire.cpp
+    src/coop/props/prop_verb_balloon_goose.cpp
+    src/coop/props/prop_verb_dirty_jar.cpp
+    src/coop/props/prop_verb_safe_arg2_takes.cpp
+    src/coop/props/prop_verb_lambert_clock.cpp
+    src/coop/props/prop_verb_igp_boar.cpp
+    src/coop/props/prop_verb_soft_physgun.cpp
+    src/coop/props/prop_verb_gas_tank.cpp
+    src/coop/props/prop_verb_cookinator.cpp
+    src/coop/props/prop_verb_yogurt_keys.cpp
+    src/coop/props/prop_verb_zerog_disint.cpp
+    src/coop/props/prop_verb_disc_box.cpp
+    src/coop/props/prop_verb_bunny_egg.cpp
     src/coop/props/flame_sync.cpp
     src/coop/props/save_key.cpp
     src/coop/props/arir_gun_sync.cpp

@@ -119,3 +119,5 @@
 #include "coop/config/config_registry_rows_dev_wire.inc"
 // The printer camera and tape drill and its red arms: their own file, one concept.
 #include "coop/config/config_registry_rows_dev_photo_tape.inc"
+// The prop verb lane's red rows: their own file, one concept.
+#include "coop/config/config_registry_rows_dev_prop_verb.inc"

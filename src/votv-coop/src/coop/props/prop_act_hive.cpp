@@ -8,7 +8,8 @@
 // and fills the ASKER'S hand, which on the host is a puppet's, so the host cannot run it: the asker's copy replays it (the family
 // is Apply::AtCommit), and the host judges the ask, reserves the hive, spends the held item through the hand lane at the commit
 // and writes the state (host first: nothing of the hive changes on any peer before the host's commit).
-// The wasp swarm the BP spawns at a honey take is the asker's alone until the swarm is a synced entity.
+// A honey take angers the hive: the host's commit sends a wasp swarm for a minute, a world actor every peer mirrors; the
+// asker's own swarm, born of its replay, is refused there as every client's is (the wasp nest's lane, prop_verb_wasp_nest).
 // The hive's state (bees, full, honey) is the family's state kind 2: every peer's copy takes it from the host.
 // Prior art for the shape: Ghezra/Multivoid's prop verb lane (#311), adopted into prop_act.
 
@@ -29,9 +30,11 @@
 #include "ue_wrap/core/cached_obj_ref.h"
 #include "ue_wrap/core/call.h"
 #include "ue_wrap/core/log.h"
+#include "ue_wrap/core/object_index.h"
 #include "ue_wrap/core/reflection.h"
 #include "ue_wrap/core/reflection_props.h"
 #include "ue_wrap/core/script_gate.h"
+#include "ue_wrap/engine/engine.h"
 #include "ue_wrap/facts/function_row.h"
 
 #include <cstdint>
@@ -278,6 +281,18 @@ std::optional<Tally> FailedApply(uint8_t slot, void* hive, const char* what, Tal
     return term;
 }
 
+// HOST: a honey take angers the hive: a wasp swarm at it for a minute (its `lifespan`), as the game's own take sends one.
+void SendSwarm(void* hive) {
+    void* const cls = ue_wrap::object_index::ClassByName(L"waspSwarm_C");
+    ue_wrap::FVector at{};
+    void* const swarm =
+        cls && ue_wrap::engine::TryGetActorLocation(hive, at) ? ue_wrap::engine::BeginDeferredSpawn(cls, at, ue_wrap::FRotator{}) : nullptr;
+    if (!swarm) return;
+    const int32_t off = R::FindPropertyOffset(R::ClassOf(swarm), L"lifespan");
+    if (off >= 0) *reinterpret_cast<float*>(static_cast<char*>(swarm) + off) = 60.f;
+    ue_wrap::engine::FinishDeferredSpawn(swarm, at, ue_wrap::FRotator{});
+}
+
 std::optional<Tally> ApplyAtCommit(uint8_t slot, void* hive) {
     if (!InRoster(slot) || !g_judged[slot].valid) return Tally::FitFamilyArg;
     const Judged j = g_judged[slot];
@@ -295,6 +310,7 @@ std::optional<Tally> ApplyAtCommit(uint8_t slot, void* hive) {
     } else {
         WriteFlag(hive, s_full, false);
         if (int32_t* const h = Honey(hive)) *h = 0;
+        SendSwarm(hive);
     }
     CallNamed(hive, L"upd");
     UE_LOGI("prop_act: slot %u %s a bee box", static_cast<unsigned>(slot), j.op == kOpBees ? "put bees in" : "took the honey of");
