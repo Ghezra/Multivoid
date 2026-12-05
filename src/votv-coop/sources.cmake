@@ -622,6 +622,9 @@ set(VOTVCOOP_SOURCES
     src/harness/autotest/autotest_joint_drill.cpp
     src/harness/autotest/autotest_joint_drill_host.cpp
     src/harness/autotest/autotest_joint_drill_client.cpp
+    src/harness/autotest/autotest_wire_parts_drill.cpp
+    src/harness/autotest/autotest_wire_parts_drill_host.cpp
+    src/harness/autotest/autotest_wire_parts_drill_client.cpp
     src/harness/autotest/media_drill_device.cpp
     src/ui/input_focus.cpp
     src/harness/screenshot.cpp
