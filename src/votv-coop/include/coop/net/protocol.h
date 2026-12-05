@@ -1869,10 +1869,6 @@ enum class ReliableKind : uint16_t {
     // every one. Not pre-world. GlueBornPayload.
     GlueBorn = 428,
 
-    // CLIENT->HOST a glue point its player's glue bottle left on a prop (coop/props/joint_sync): the host makes it on its
-    // copy of that prop and sends it to all as GlueBorn. Never relayed; not pre-world. GlueBornPayload.
-    GlueAsk = 430,
-
     // Both ways, chunked (BlobChunkPayload), a picture in parts (coop/props/photo_sync): CLIENT->HOST op 1, this
     // client's camera print, its capture; HOST->ALL op 2, a printed photo's picture with its index in the host's save,
     // naming the printer when a client's print filed it. Never relayed; not pre-world.
