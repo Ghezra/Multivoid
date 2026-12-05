@@ -246,7 +246,6 @@
 #include "coop/interactables/battery_charger_sync.h"
 #include "coop/interactables/car_charger_sync.h"
 #include "coop/world/agrav_sync.h"
-#include "coop/interactables/kitchen_sync.h"
 #include "coop/props/prop_fire_sync.h"
 #include "coop/world/build_sync.h"
 #include "coop/props/fishing_sync.h"  // a fishing rod's line, bait and catch, every player's
@@ -549,7 +548,6 @@ void Install(coop::net::Session& session) {
     coop::paper_draw_sync::Install(&session);  // a drawable paper's drawing, the drawer's through the host to every peer
     coop::verb_birth::Install(&session);  // a client's verb on a shared prop: what it makes is the host's
     coop::kerfur_reports_guard::Install(&session);  // one get-reports chain per Omega, on the host alone
-    coop::kitchen_sync::Install(&session);  // a microwave's and a mini oven's controls
 }
 
 void ClientConnectEdge(coop::net::Session& session) {
@@ -811,7 +809,6 @@ void TickGameplay(coop::net::Session& session, bool isConnected, bool isHost,
     coop::atv_passenger::Tick();  // this player's passenger ask, its seat and the seat's end
     coop::build_sync::Tick();  // the laid pieces' poll
     coop::building_ask::Tick();  // a client's nail act's nail, its hits on walls
-    coop::kitchen_sync::Tick();  // the machines' poll
     { PP::Scope _s{PP::Bucket::Interactable}; ue_wrap::ScopedWalkTimer _w{"sync:propsave"}; coop::prop_save_data::Drive(); }  // budgeted park applies + the 1 Hz assembler sweep
     { PP::Scope _s{PP::Bucket::Interactable}; ue_wrap::ScopedWalkTimer _w{"sync:window_dirt_sync"}; coop::window_dirt_sync::Tick(); }
     { PP::Scope _s{PP::Bucket::Interactable}; ue_wrap::ScopedWalkTimer _w{"sync:camera_watch_sync"}; coop::camera_watch_sync::Tick(); }

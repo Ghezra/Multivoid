@@ -87,7 +87,6 @@
 #include "coop/world/spill_sync.h"
 #include "coop/world/plant_sync.h"
 #include "coop/world/media_device_sync.h"  // every radio again
-#include "coop/interactables/kitchen_sync.h"  // the machines not at their defaults
 #include "coop/props/prop_food_sync.h"  // every world food's condition again
 #include "coop/props/prop_drive_host.h"    // HOST: the props a hook drags, streamed while they move
 #include "coop/interactables/verb_lanes.h"  // the interactable lanes on a device's own verbs, at the script gate
@@ -242,7 +241,6 @@ void ConnectReplayForSlot(int slot) {
     coop::ground_hose_sync::QueueConnectBroadcastForSlot(slot);  // every hose again
     coop::garbage_bin_sync::QueueConnectBroadcastForSlot(slot);  // every garbage container again
     coop::build_sync::QueueConnectBroadcastForSlot(slot);  // every nail and wall again
-    coop::kitchen_sync::QueueConnectBroadcastForSlot(slot);  // the machines not at their defaults
     coop::oven_progress_sync::QueueConnectBroadcastForSlot(slot);  // each oven's screws out and lid off
     coop::props::prop_food_sync::QueueConnectBroadcastForSlot(slot);  // every world food's condition again
     coop::plant_sync::QueueConnectBroadcastForSlot(slot);  // every plant again

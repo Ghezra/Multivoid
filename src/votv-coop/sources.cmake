@@ -672,7 +672,6 @@ set(VOTVCOOP_SOURCES
     src/coop/props/printer_models.cpp
     src/coop/props/printer_sync.cpp
     src/coop/interactables/atv_passenger.cpp
-    src/coop/interactables/kitchen_sync.cpp
     src/coop/items/wall_preview_sync.cpp
     src/coop/player/chair_seat.cpp
     src/coop/props/prop_fire_sync.cpp

@@ -34,7 +34,7 @@ inline constexpr uint32_t kMagic = 0x564D5450u;
 // This file is past the 1500-line hard cap and stays there: it is the single-feature exception the
 // rule names. One wire format, whose enum, payload structs and static_asserts are read together;
 // splitting it would put a kind's number in one file and its bytes in another.
-inline constexpr uint16_t kProtocolVersion = 426;
+inline constexpr uint16_t kProtocolVersion = 427;
 
 // The build line. Ghezra/Multivoid's builds are their own line, shown "bg283" where upstream's are "b283": its numbers
 // are minted apart from upstream's, so the same number names two different wires. A line build sets kLineBit, and
@@ -161,7 +161,7 @@ enum class MsgType : uint8_t {
 inline constexpr size_t kReliableKindSpace = 1024;
 
 // Payload kinds carried inside a Reliable message. A retired value is never reused: 16, 17, 21,
-// 22, 24, 26, 29, 43, 44, 71, 138, 188, 306, 307, 308, 309, 317, 318, 416 and 417 stay unassigned; 32 and 128 are reserved. Two bytes on the wire
+// 22, 24, 26, 29, 43, 44, 71, 138, 188, 306, 307, 308, 309, 317, 318, 381, 416 and 417 stay unassigned; 32 and 128 are reserved. Two bytes on the wire
 // (ReliableHeader::kind), so a kind may take any value below kReliableKindSpace. The first kind at or past 256
 // ships with a kProtocolVersion bump: an older build reads only the low byte.
 enum class ReliableKind : uint16_t {
@@ -1320,10 +1320,6 @@ enum class ReliableKind : uint16_t {
     // ANY->ALL: the condition of the food in this peer's hand, for the copy the others show there. A client's is
     // relayed. Sent when it moves and every few seconds while held, which is also a joiner's copy. FoodHandPayload.
     FoodHand = 220,
-    // ANY->ALL: this peer's player changed a microwave's or a mini oven's setting, started or stopped it, opened or
-    // closed a microwave's door, or changed a grill's coals, fire
-    // or lid; the host's burn of a grill's coals goes the same way. A client's copy is relayed. Not pre-world. Late join: every machine not at its defaults, at the ready edge. KitchenStatePayload.
-    KitchenState = 381,
     // HOST->ALL: a plant's identity, place and values, at once on an edge a viewer sees and every few seconds while it changes,
     // or its end. Not relayed, not pre-world. Late join: every plant again at the ready edge. PlantStatePayload.
     PlantState = 224,
@@ -3668,22 +3664,6 @@ struct PropFirePayload {
 };
 static_assert(sizeof(PropFirePayload) == 44, "PropFirePayload must be 44 bytes");
 
-namespace kitchen_flags {
-inline constexpr uint8_t kDoorOpen = 1;  // its `opened`
-inline constexpr uint8_t kStopped = 2;   // this peer's run ended before its timer did
-}  // namespace kitchen_flags
-
-// A microwave's, a mini oven's or a grill's controls (KitchenState).
-struct KitchenStatePayload {
-    WireKey key;        // 32 -- the machine's Key
-    uint8_t kind;       // 1  -- ue_wrap::kitchen::Kind
-    uint8_t active;     // 1
-    uint8_t lid;        // 1  -- a grill's
-    uint8_t microwave;  // 1  -- kitchen_flags
-    int32_t mode;       // 4  -- a setting, 0 to 4, or a grill's coals, 0 to 16
-    float   remaining;  // 4  -- a running microwave's seconds left, or a grill's burn through its coal
-};
-static_assert(sizeof(KitchenStatePayload) == 44, "KitchenStatePayload must be 44 bytes");
 // AtvSpawnAsk: where the client's spawn menu put its ATV, its yaw, and which: 0 an ATV (ATV_C), 1 the witch broom
 // (car1_witch_C, an ATV's subclass).
 struct AtvSpawnAskPayload {
@@ -4614,7 +4594,7 @@ enum class PropActFamily : uint8_t { Pocket = 1, Use = 2, Hold = 3, OmegaPutOn =
                                      // its keys, its eat's leftover). Each carries its op in the first byte of `verb` and the
                                      // op's own argument bytes after it, the rest zero (each family's file).
                                      Curio = 201, Critter = 202, Stock = 203, Gadget = 204, Consume = 205, Touch = 206, Shot = 207,
-                                     Self = 208 };
+                                     Self = 208, Kitchen = 209 };
 enum class PropActReason : uint8_t { Granted = 0, Gone = 1, WrongFamily = 2, Held = 3, Reach = 4, QueueFull = 5, Dead = 6 };
 inline constexpr uint8_t kPropActReasons = 7;   // Granted..Dead: the per-reason counter width
 

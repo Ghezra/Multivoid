@@ -8,7 +8,9 @@
 // rolled `cap`) and each later one feeds and spends a `uses`; a disc box's action 7 takes its last USB stick into the hand. At
 // playerUsedOn: a held USB stick goes into a disc box (`discs`, at most 20, the stick destroyed), and a held gas can is filled
 // from a Firetank gas tank (its refuel: min(the tank's fuel, 1000, 100 - the can's amount)). The feed, the hand and the can are
-// the player's own; the count is shared. A client's use is cancelled and asked: the host reserves the prop, the client's copy
+// the player's own; the count is shared. A grill's action 7 takes its lid into the hand (`hasLid`, a lid prop named bbq_1); its
+// playerUsedOn puts a held lid back (the lid destroyed); its addCoal, from a held coal's left use, adds one of its `coals` (at most
+// 16, the coal destroyed); the grill's state is the kitchen family's (coop/props/prop_act_kitchen). A client's use is cancelled and asked: the host reserves the prop, the client's copy
 // replays the game's own use under prop_act's latch (its player fed, its hand filled) and commits whether the count moved; at the
 // commit the host spends the count on its copy, the hand's stick by the hand lane, and the stock family tells it
 // (coop/props/prop_act_stock). An abort puts the asker's copy back. Ported from Ghezra/Multivoid's prop verb lane, where the
@@ -17,6 +19,8 @@
 #include "prop_act_kit.h"  // co-located private header
 
 #include "coop/props/prop_act_port_dev.h"   // the asks it counts
+
+#include "ue_wrap/devices/kitchen.h"
 
 #include "coop/element/element.h"
 #include "coop/element/registry.h"
@@ -68,23 +72,30 @@ UE_FACT_FN(kRowYogurt, "prop_act_consume", L"prop_arirGamerYogur_C", L"actionOpt
 UE_FACT_FN(kRowDiscTake, "prop_act_consume", L"prop_discBox_C", L"actionOptionIndex", Declared);
 UE_FACT_FN(kRowDiscPut, "prop_act_consume", L"prop_discBox_C", L"playerUsedOn", Declared);
 UE_FACT_FN(kRowTankFill, "prop_act_consume", L"prop_firetankGastank_C", L"playerUsedOn", Declared);
+UE_FACT_FN(kRowLidTake, "prop_act_consume", L"prop_bbq_C", L"actionOptionIndex", Declared);
+UE_FACT_FN(kRowLidPut, "prop_act_consume", L"prop_bbq_C", L"playerUsedOn", Declared);
+UE_FACT_FN(kRowCoal, "prop_act_consume", L"prop_bbq_C", L"addCoal", Declared);
 constexpr int kTagBase = 0x504D4E00;   // "PMN" + the watch's place
 
 // The ops (verb[0]). A disc put carries the held stick's kind (byte 1, 0..2); a gas fill the held can's amount (bytes 1..4, a
 // little-endian float, 0..100); the others carry nothing.
-enum Op : uint8_t { kOpVaccine = 1, kOpPizza, kOpPie, kOpShrimp, kOpYogurt, kOpDiscTake, kOpDiscPut, kOpFill, kOpEnd };
+enum Op : uint8_t { kOpVaccine = 1, kOpPizza, kOpPie, kOpShrimp, kOpYogurt, kOpDiscTake, kOpDiscPut, kOpFill, kOpLidTake, kOpLidPut,
+                   kOpCoal, kOpEnd };
 constexpr const char* kOpName[] = {"", "vaccine shot", "pizza bite", "pumpkin pie slice", "shrimp", "gamer yogurt", "disc box take",
-                                   "disc box put", "gas tank fill"};
+                                   "disc box put", "gas tank fill", "grill lid take", "grill lid put", "grill coal"};
 constexpr const wchar_t* kTargets[] = {L"prop_vaccine_C", L"prop_pizza_C", L"prop_pumpkinpie_C", L"prop_food_shrimp_C", L"prop_arirGamerYogur_C",
-                                       L"prop_discBox_C", L"prop_firetankGastank_C", nullptr};
+                                       L"prop_discBox_C", L"prop_firetankGastank_C", L"prop_bbq_C", nullptr};
 constexpr const wchar_t* kUsb = L"prop_usb_C";
 constexpr const wchar_t* kUsbSuper = L"prop_usb_super_C";
 constexpr const wchar_t* kGasCan = L"prop_gascan_C";
+constexpr const wchar_t* kGrill = L"prop_bbq_C";
+constexpr const wchar_t* kCoal = L"prop_coal_s_C";
+constexpr const wchar_t* kLidRow = L"bbq_1";   // the lid prop's row, which the grill's put matches the held prop by
 constexpr uint8_t kActUse = 4, kActDisc = 7;
-constexpr int32_t kMaxDiscs = 20;
+constexpr int32_t kMaxDiscs = 20, kMaxCoals = 16;
 constexpr float kCanMax = 100.f, kTakeMax = 1000.f;   // the refuel's own bounds: a can holds 100, a fill takes at most 1000
 constexpr const char* kDead =
-    "a client's own use of a vaccine, a pizza, pie, shrimp bowl, yogurt, disc box or gas tank spends the count on its copy alone";
+    "a client's own use of a vaccine, a pizza, pie, shrimp bowl, yogurt, disc box, gas tank or grill spends the count on its copy alone";
 
 uint32_t EidOf(void* prop) {
     const EL::ElementId eid = EL::Registry::Get().EidForActor(prop);
@@ -113,7 +124,12 @@ uint8_t OpOf(const sg::Call& c, void* held) {
         const float* const f = K::FloatAt(o, L"fuel");
         return Is(held, kGasCan) && f && *f > 0.f ? kOpFill : 0;
     }
+    if (c.tag == kTagBase + 9)    // a grill's put of a held lid
+        return K::PropNameIs(held, kLidRow) && !K::GetBool(o, L"hasLid") ? kOpLidPut : 0;
+    if (c.tag == kTagBase + 10)   // a grill's coal, from a held coal's left use
+        return Is(held, kCoal) && Count(o, L"coals") < kMaxCoals ? kOpCoal : 0;
     const uint8_t a = K::ActionOf(c);
+    if (Is(o, kGrill)) return c.tag == kTagBase + 8 && a == kActDisc && K::GetBool(o, L"hasLid") ? kOpLidTake : 0;
     if (Is(o, L"prop_discBox_C")) return a == kActDisc && Discs(o) > 0 ? kOpDiscTake : 0;
     if (a != kActUse) return 0;
     if (Is(o, L"prop_vaccine_C")) return !K::GetBool(o, L"used") ? kOpVaccine : 0;
@@ -149,7 +165,7 @@ sg::Verdict PreUse(const sg::Call& c) {
         const float a = amount ? std::clamp(*amount, 0.f, kCanMax) : kCanMax;
         std::memcpy(p.verb + 1, &a, sizeof(a));
     }
-    if (op == kOpDiscPut || op == kOpFill) coop::hand_item::AnnounceHeldNow(*s, local, held);   // the hold goes ahead of the ask
+    if (op == kOpDiscPut || op == kOpFill || op == kOpLidPut || op == kOpCoal) coop::hand_item::AnnounceHeldNow(*s, local, held);   // the hold goes ahead of the ask
     const bool ok = RQ::Ask(p, N::PropActFamily::Consume);
     if (ok) K::dev::NoteAsked();
     UE_LOGI("prop_act_consume: CLIENT %s of eid %u asked of the host (ok=%d)", kOpName[op], static_cast<unsigned>(eid), ok ? 1 : 0);
@@ -172,6 +188,9 @@ int32_t CountOf(void* o, uint8_t op) {
     case kOpYogurt:   return Count(o, L"uses");
     case kOpDiscTake:
     case kOpDiscPut:  return Discs(o);
+    case kOpLidTake:
+    case kOpLidPut:   return K::GetBool(o, L"hasLid") ? 1 : 0;
+    case kOpCoal:     return Count(o, L"coals");
     default:          return 0;
     }
 }
@@ -182,7 +201,15 @@ bool RunVerb(void* target, void* local, const PF::Verb& verb) {
     ue_wrap::FVector at{};
     E::TryGetActorLocation(target, at);
     g_before = Before{CountOf(target, op), K::GetBool(target, L"open"), K::FloatAt(target, L"fuel") ? *K::FloatAt(target, L"fuel") : 0.f};
-    if (op == kOpDiscPut || op == kOpFill) {
+    if (op == kOpCoal) {
+        // The coal's own left use adds it and destroys the held coal: the add replayed, the coal let go as the game's use does.
+        E::MainPlayerGrabState g{};
+        if (!E::ReadMainPlayerGrabState(local, g) || !g.holdingActor) return false;
+        K::Run0(target, L"addCoal");
+        if (Count(target, L"coals") > g_before.count) E::DestroyActor(g.holdingActor);
+        return true;
+    }
+    if (op == kOpDiscPut || op == kOpFill || op == kOpLidPut) {
         E::MainPlayerGrabState g{};
         static R::InstanceOffset s_holdName(L"holding_name");
         const int32_t off = s_holdName.Of(local);
@@ -191,7 +218,8 @@ bool RunVerb(void* target, void* local, const PF::Verb& verb) {
         std::memcpy(&holdName, static_cast<const char*>(local) + off, sizeof(holdName));
         return ue_wrap::prop_use::CallPlayerUsedOn(target, local, nullptr, at, nullptr, g.holdingActor, holdName);
     }
-    return ue_wrap::prop_use::CallActionOptionIndex(target, local, nullptr, at, op == kOpDiscTake ? kActDisc : kActUse, nullptr);
+    const uint8_t action = op == kOpDiscTake || op == kOpLidTake ? kActDisc : kActUse;
+    return ue_wrap::prop_use::CallActionOptionIndex(target, local, nullptr, at, action, nullptr);
 }
 
 // 1 when the replay moved the count (or opened the yogurt, or drew the tank), 0 when the copy's own use refused.
@@ -204,7 +232,8 @@ uint8_t CommitWord(void* target, const PF::Verb& verb) {
     if (op == kOpYogurt && !g_before.open) return K::GetBool(target, L"open") ? 1 : 0;
     if (op == kOpVaccine) return K::GetBool(target, L"used") ? 1 : 0;
     const int32_t now = CountOf(target, op);
-    return (op == kOpDiscPut ? now > g_before.count : now < g_before.count) ? 1 : 0;
+    const bool adds = op == kOpDiscPut || op == kOpLidPut || op == kOpCoal;
+    return (adds ? now > g_before.count : now < g_before.count) ? 1 : 0;
 }
 
 // ---- the host's half ----
@@ -229,7 +258,7 @@ std::optional<Tally> Judge(N::Session& session, uint8_t slot, const N::PropActRe
     if (!K::ZeroFrom(req.verb, argEnd)) return Tally::FitFamilyArg;
     const wchar_t* const want = op == kOpVaccine ? L"prop_vaccine_C" : op == kOpPizza ? L"prop_pizza_C" : op == kOpPie ? L"prop_pumpkinpie_C"
                               : op == kOpShrimp ? L"prop_food_shrimp_C" : op == kOpYogurt ? L"prop_arirGamerYogur_C"
-                              : op == kOpFill ? L"prop_firetankGastank_C" : L"prop_discBox_C";
+                              : op == kOpFill ? L"prop_firetankGastank_C" : op >= kOpLidTake ? kGrill : L"prop_discBox_C";
     if (!Is(target, want)) return Tally::FitFamilyArg;
     Judged j{true, op};
     switch (op) {
@@ -258,6 +287,17 @@ std::optional<Tally> Judge(N::Session& session, uint8_t slot, const N::PropActRe
         if (!coop::hand_item::HeldClassIsA(slot, kGasCan)) return Tally::FitFamilyHand;
         j.take = fuel ? std::min({*fuel, kTakeMax, kCanMax - amount}) : 0.f;
         if (!(j.take > 0.f)) return Tally::FitFamilyRule;   // an empty tank, or a full can
+        break;
+    }
+    case kOpLidTake: if (!K::GetBool(target, L"hasLid")) return Tally::FitFamilyRule; break;
+    case kOpLidPut:
+    case kOpCoal: {
+        if (op == kOpLidPut ? K::GetBool(target, L"hasLid") : Count(target, L"coals") >= kMaxCoals) return Tally::FitFamilyRule;
+        coop::hand_item::ApplyOwedNow(session, slot);
+        // The lid is a plain prop of the lid's row: the hold's row names it. A coal is its class.
+        if (op == kOpLidPut ? coop::hand_item::HeldItem(slot) != kLidRow : !coop::hand_item::HeldClassIsA(slot, kCoal))
+            return Tally::FitFamilyHand;
+        j.cls = coop::hand_item::HeldClass(slot);
         break;
     }
     default: return Tally::FitFamilyArg;
@@ -315,6 +355,13 @@ std::optional<Tally> Apply(uint8_t slot, void* target) {
     case kOpFill:
         if (float* const fuel = K::FloatAt(target, L"fuel")) *fuel = std::fmax(0.f, *fuel - j.take);
         break;
+    case kOpLidTake: ue_wrap::kitchen::ApplyLid(target, false); break;
+    case kOpLidPut:
+    case kOpCoal:
+        if (!coop::hand_spend::Spend(slot, j.cls.c_str(), 1)) return Tally::FitFamilyHand;
+        if (j.op == kOpLidPut) ue_wrap::kitchen::ApplyLid(target, true);
+        else if (Count(target, L"coals") < kMaxCoals) ue_wrap::kitchen::ApplyMode(target, Count(target, L"coals") + 1);
+        break;
     default: return Tally::FitFamilyArg;
     }
     UE_LOGI("prop_act_consume: slot %u's %s spent on the host's eid %u", static_cast<unsigned>(slot), kOpName[j.op], EidOf(target));
@@ -350,6 +397,9 @@ const PF::WatchDef kWatches[] = {
     {kRowDiscTake, kTagBase + 4, &PreUse, "disc box take", kDead},
     {kRowDiscPut, kTagBase + 5, &PreUse, "disc box put", kDead},
     {kRowTankFill, kTagBase + 6, &PreUse, "gas tank fill", kDead},
+    {kRowLidTake, kTagBase + 8, &PreUse, "grill lid take", kDead},
+    {kRowLidPut, kTagBase + 9, &PreUse, "grill lid put", kDead},
+    {kRowCoal, kTagBase + 10, &PreUse, "grill coal", kDead},
 };
 
 const PF::Family kFamily = {

@@ -39,7 +39,6 @@ constexpr ClientAuthorship AuthorshipOf(ReliableKind k) {
     case ReliableKind::FoodBite:
     case ReliableKind::FoodRelease:
     case ReliableKind::FoodHand:
-    case ReliableKind::KitchenState:
     case ReliableKind::MediaDeviceState:
     case ReliableKind::PlantEdit:
     case ReliableKind::PropFireRequest:

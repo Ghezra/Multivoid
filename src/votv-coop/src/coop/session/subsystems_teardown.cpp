@@ -172,7 +172,6 @@
 #include "coop/interactables/battery_charger_sync.h"
 #include "coop/interactables/car_charger_sync.h"
 #include "coop/world/agrav_sync.h"
-#include "coop/interactables/kitchen_sync.h"
 #include "coop/props/prop_fire_sync.h"
 #include "coop/world/build_sync.h"
 #include "coop/props/fishing_sync.h"  // a fishing rod's line, bait and catch, every player's
@@ -433,7 +432,6 @@ DisconnectStats DisconnectAll(DisconnectEdge edge) {
     coop::kerfur_hold_sync::OnDisconnect();
     coop::build_sync::OnDisconnect();
     coop::building_ask::OnDisconnect();
-    coop::kitchen_sync::OnDisconnect();
     coop::prop_fire_sync::OnDisconnect();
     coop::whiteboard_sync::OnDisconnect();
     coop::wall_preview_sync::OnDisconnect();  // the previews shown
