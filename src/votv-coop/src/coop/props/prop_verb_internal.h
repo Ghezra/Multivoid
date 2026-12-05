@@ -91,18 +91,8 @@ extern const Family kObelisk;  // prop_verb_obelisk.cpp
 extern const Family kDuckLlama;  // prop_verb_duck_llama.cpp
 extern const Family kArgmArgemArirPot;  // prop_verb_argm_argem_arir_pot.cpp
 extern const Family kKnifeAltars;  // prop_verb_knife_altars.cpp
-extern const Family kPizzaSlice;  // prop_verb_pizza_slice.cpp
-extern const Family kScubaMask;  // prop_verb_scuba_mask.cpp
-extern const Family kVidcamTripod;  // prop_verb_vidcam_tripod.cpp
-extern const Family kBrickStackRoll;  // prop_verb_brick_stack_roll.cpp
-extern const Family kCompostBucket;  // prop_verb_compost_bucket.cpp
 extern const Family kVargTio;  // prop_verb_varg_tio.cpp
-extern const Family kCopperWire;  // prop_verb_copper_wire.cpp
 extern const Family kSafeArg2Takes;  // prop_verb_safe_arg2_takes.cpp
-extern const Family kLambertClock;  // prop_verb_lambert_clock.cpp
-extern const Family kGasTank;  // prop_verb_gas_tank.cpp
-extern const Family kYogurtKeys;  // prop_verb_yogurt_keys.cpp
-extern const Family kDiscBox;  // prop_verb_disc_box.cpp
 const Family* const* Families();
 
 // ---- the core's helpers for a family ----

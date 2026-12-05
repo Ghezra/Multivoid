@@ -14,6 +14,8 @@
 
 #include "prop_act_kit.h"  // co-located private header
 
+#include "coop/props/prop_act_port_dev.h"   // the asks it counts
+
 #include "coop/config/config.h"
 #include "coop/config/config_registry.h"
 #include "coop/element/element.h"
@@ -111,6 +113,7 @@ sg::Verdict AskHost(uint8_t op, const void* arg = nullptr, size_t argLen = 0) {
         p.verb[0] = static_cast<char>(op);
         if (arg && argLen) std::memcpy(p.verb + 1, arg, argLen);
         ok = RQ::Ask(p, N::PropActFamily::Self);
+        if (ok) K::dev::NoteAsked();
     }
     UE_LOGI("prop_act_self: CLIENT %s asked of the host (ok=%d)", kOpName[op], ok ? 1 : 0);
     return sg::Verdict::Cancel;
@@ -247,6 +250,7 @@ bool MakeLeftover(uint8_t slot, const Leftover& l) {
 }
 
 bool ApplyHostRun(N::Session& s, uint8_t slot, const N::PropActRequestPayload& req, void*) {
+    const K::HostRunScope running;
     const uint8_t op = static_cast<uint8_t>(req.verb[0]);
     bool ok = false;
     switch (op) {
@@ -282,6 +286,10 @@ bool ApplyHostRun(N::Session& s, uint8_t slot, const N::PropActRequestPayload& r
 }
 
 void OnDisconnect() {
+    // The session's asks of the ported families (prop_act_kit counts them, every family's), said once at its end.
+    const K::dev::Seen seen = K::dev::Read();
+    if (seen.asked) UE_LOGI("prop_act_kit: session end -- %u asks of the ported families, %u answered (%u granted)", seen.asked,
+                            seen.replies, seen.granted);
     g_spawnedAt = 0;
     g_leftFor.clear();
     g_alarmReplay = false;
@@ -308,8 +316,12 @@ const PF::Family kFamily = {
     .onDisconnect = &OnDisconnect,
     .budget = {4.0f, 2.0f},
     .applyHostRun = &ApplyHostRun,
+    // The target is the asker's own body, at no distance from itself; the judge's check that the player named is the sender's own
+    // is what refuses an ask naming another, wherever that one stands.
+    .reachUU = 1.0e7f,
     .ignoresReservation = true,   // a verb on the asker's own player reserves nothing and moves nothing of another's
     .ignoresHold = true,
+    .onReply = &K::OnReply,
 };
 const PF::Registrar kRegister(kFamily);
 

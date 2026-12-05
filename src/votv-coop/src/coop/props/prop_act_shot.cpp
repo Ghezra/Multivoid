@@ -189,6 +189,7 @@ void* AddComp(void* actor, const wchar_t* cls) {
 }
 
 bool ApplyHostRun(N::Session&, uint8_t slot, const N::PropActRequestPayload& req, void* prop) {
+    const K::HostRunScope running;
     const uint8_t op = static_cast<uint8_t>(req.verb[0]);
     bool ok = false;
     switch (op) {
@@ -247,6 +248,7 @@ const PF::Family kFamily = {
     // A gun's shot carries 50 m (a cookinator's 30); a goose breaks where a throw or a blast left it, near its breaker.
     .reachUU = 5000.0f,
     .ignoresHold = true,   // a shot does not take its prop from whoever holds it
+    .onReply = &K::OnReply,
 };
 const PF::Registrar kRegister(kFamily);
 

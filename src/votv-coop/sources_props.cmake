@@ -21,18 +21,8 @@ set(VOTVCOOP_PROPS_SOURCES
     src/coop/props/prop_verb_duck_llama.cpp
     src/coop/props/prop_verb_argm_argem_arir_pot.cpp
     src/coop/props/prop_verb_knife_altars.cpp
-    src/coop/props/prop_verb_pizza_slice.cpp
-    src/coop/props/prop_verb_scuba_mask.cpp
-    src/coop/props/prop_verb_vidcam_tripod.cpp
-    src/coop/props/prop_verb_brick_stack_roll.cpp
-    src/coop/props/prop_verb_compost_bucket.cpp
     src/coop/props/prop_verb_varg_tio.cpp
-    src/coop/props/prop_verb_copper_wire.cpp
     src/coop/props/prop_verb_safe_arg2_takes.cpp
-    src/coop/props/prop_verb_lambert_clock.cpp
-    src/coop/props/prop_verb_gas_tank.cpp
-    src/coop/props/prop_verb_yogurt_keys.cpp
-    src/coop/props/prop_verb_disc_box.cpp
     src/coop/props/flame_sync.cpp
     src/coop/props/save_key.cpp
     src/coop/props/arir_gun_sync.cpp
@@ -61,6 +51,9 @@ set(VOTVCOOP_PROPS_SOURCES
     src/coop/props/prop_act_self.cpp
     src/coop/props/prop_act_touch.cpp
     src/coop/props/prop_act_shot.cpp
+    src/coop/props/prop_act_stock.cpp
+    src/coop/props/prop_act_consume.cpp
+    src/coop/props/prop_act_gadget.cpp
     src/coop/props/verb_birth.cpp
     src/coop/props/prop_act_ask.cpp
     src/coop/props/prop_act_replay.cpp

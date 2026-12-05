@@ -9,6 +9,7 @@
 
 #include "coop/net/protocol.h"
 #include "coop/props/prop_act_families.h"
+#include "coop/props/prop_act_port_dev.h"   // the counts the drill reads
 
 #include "ue_wrap/core/script_gate.h"
 #include "ue_wrap/core/types.h"
@@ -27,11 +28,14 @@ bool IsKind(void* o, const wchar_t* cls);
 // The index of the first class of `classes` (null-terminated) that `o` is of, or -1.
 int KindIndex(void* o, const wchar_t* const* classes);
 // A property of `o` by name, as a pointer into it; null when the class has none.
-bool* BoolAt(void* o, const wchar_t* name);
 int32_t* IntAt(void* o, const wchar_t* name);
 float* FloatAt(void* o, const wchar_t* name);
 uint8_t* ByteAt(void* o, const wchar_t* name);
+// A bool property by name, through its byte and mask (a Blueprint's bools may share a byte): read, and written; HasBool is
+// whether the class has it.
 bool GetBool(void* o, const wchar_t* name);
+void SetBool(void* o, const wchar_t* name, bool v);
+bool HasBool(void* o, const wchar_t* name);
 // The prop's row name (prop_C::name) is `want`.
 bool PropNameIs(void* o, const wchar_t* want);
 // `o`'s function `fn` with no parameters (upd, init, set).
@@ -56,6 +60,15 @@ void* BodyOf(uint8_t slot);
 // The first live instance of `cls` or of a class beneath it, by the object index; null when none (or the index is not seeded).
 void* AnyInstanceOf(const wchar_t* cls);
 
+// HOST: a ported family's verb runs for a client now (its applyHostRun): the game's body it calls is the host's own run, which
+// another family's watch on the same prop lets through (the verb's reservation is the asker's, not another's).
+struct HostRunScope {
+    HostRunScope();
+    ~HostRunScope();
+    bool outer;
+};
+bool InHostRun();
+
 // ---- the session ----
 
 coop::net::Session* Linked();   // the session while its link is up, either role
@@ -70,6 +83,8 @@ bool Ask(void* target, coop::element::ElementType type, coop::net::PropActFamily
          size_t argLen = 0);
 // The verb's bytes from `from` on are all zero.
 bool ZeroFrom(const coop::prop_act_families::Verb& v, size_t from);
+// CLIENT: a HostRun family's answer to an ask of the ported families' (its Family::onReply); an ask is counted by dev::NoteAsked.
+void OnReply(uint32_t eid, const coop::prop_act_families::Verb& verb, bool granted);
 
 // ---- the six-byte state ----
 

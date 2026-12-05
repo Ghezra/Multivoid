@@ -37,8 +37,10 @@
 #include "ue_wrap/core/script_gate.h"
 #include "ue_wrap/facts/function_row.h"
 
+#include <cmath>
 #include <cstddef>
 #include <cstdint>
+#include <cstring>
 #include <optional>
 #include <vector>
 
@@ -63,6 +65,8 @@ UE_FACT_FN(kRowPad, "prop_act_switch", L"prop_cookingPad_C", L"upd", Declared);
 UE_FACT_FN(kRowBeacon, "prop_act_switch", L"prop_beacon_C", L"Open", Declared);
 UE_FACT_FN(kRowSmoke, "prop_act_switch", L"prop_smokeDetec_C", L"alarm", Declared);
 UE_FACT_FN(kRowOilLamp, "prop_act_switch", L"prop_lamp_C", L"upd", Declared);
+// A gas can's pour into the oil lamp refills its fuel, which rides the state.
+UE_FACT_FN(kRowOilLampFuel, "prop_act_switch", L"prop_lamp_C", L"gascanFuel", Declared);
 UE_FACT_FN(kRowSmokeCheck, "prop_act_switch", L"prop_smokeDetec_C", L"check", Declared);
 // The tripod's head is made in initSpotlight: until it is, a state for the tripod has no head to land on.
 UE_FACT_FN(kRowInit, "prop_act_switch", L"prop_spotlight_C", L"initSpotlight", Declared);
@@ -117,6 +121,7 @@ constexpr int kTagSmokeCheck = 0x50415390;
 constexpr int kTagInit = 0x50415391;
 constexpr int kMaxLevel = 4;              // the hot plate steps its level modulo 5
 constexpr size_t kStateLen = 2;           // the state's bytes: on, level
+constexpr size_t kLampStateLen = 6;       // the oil lamp's: on, level, and its fuel (a float)
 constexpr uint64_t kRecheckMs = 250;
 constexpr uint8_t kRecheckTries = 20;     // five seconds, for one beacon
 constexpr size_t kMaxRechecks = 16;       // the beacons offered a state again at once
@@ -296,6 +301,13 @@ void ClickFor(void* obj, int kind) {
 
 // ---- the state ----
 
+// The oil lamp's fuel rides its state (Ghezra/Multivoid's prop verb lane carried it alone): a copy whose fuel ran out before the
+// host's puts its own light out in its tick, and a joiner's lamp shows the host's fuel.
+float* FuelOf(void* obj, int kind) {
+    const int32_t off = kind >= 0 && kKinds[kind].fuel ? R::FindPropertyOffset(R::ClassOf(obj), kKinds[kind].fuel) : -1;
+    return off >= 0 ? reinterpret_cast<float*>(static_cast<char*>(obj) + off) : nullptr;
+}
+
 bool ReadBytes(void* prop, uint8_t* buf, uint8_t& len) {
     void* const obj = SwitchedOf(prop);
     const int kind = KindOf(obj);
@@ -304,10 +316,27 @@ bool ReadBytes(void* prop, uint8_t* buf, uint8_t& len) {
     buf[0] = st.on ? 1 : 0;
     buf[1] = st.level;
     len = static_cast<uint8_t>(kStateLen);
+    if (const float* const fuel = FuelOf(obj, kind)) {
+        std::memcpy(buf + kStateLen, fuel, sizeof(float));
+        len = static_cast<uint8_t>(kLampStateLen);
+    }
     return true;
 }
 
-bool ValidBytes(const uint8_t* buf, uint8_t len) { return len == kStateLen && buf[0] <= 1 && buf[1] <= kMaxLevel; }
+bool ValidBytes(const uint8_t* buf, uint8_t len) {
+    if ((len != kStateLen && len != kLampStateLen) || buf[0] > 1 || buf[1] > kMaxLevel) return false;
+    float fuel = 0.f;
+    if (len == kLampStateLen) std::memcpy(&fuel, buf + kStateLen, sizeof(fuel));
+    return std::isfinite(fuel) && fuel >= 0.f;
+}
+
+// The change told: the switch, the level and the fuel's coarse step (one per 5 fuel; its burn would make every frame a change).
+uint64_t SignatureOf(const uint8_t* buf, uint8_t len) {
+    float fuel = 0.f;
+    if (len == kLampStateLen) std::memcpy(&fuel, buf + kStateLen, sizeof(fuel));
+    const uint32_t step = fuel <= 0.f ? 0u : static_cast<uint32_t>(fuel / 5.f) + 1u;
+    return (static_cast<uint64_t>(len) << 48) | (static_cast<uint64_t>(buf[0]) << 40) | (static_cast<uint64_t>(buf[1]) << 32) | step;
+}
 
 // A beacon that did not take a LIVE state is offered it again by Tick. Its `open` does nothing while its animation plays, and the
 // animation announces no end: `animat` is read at the top of the BP's `open` (prop_beacon.cpp:38 of the BP dump) and nothing in the
@@ -350,9 +379,10 @@ void DisarmRecheck(void* prop) {
 // reconcile window is up (the host's snapshot rides inside it) and one offered again: a joiner hears no burst of switches it never
 // saw pressed.
 bool WriteBytes(void* prop, const uint8_t* buf, uint8_t len, bool join) {
-    if (len != kStateLen) return false;
+    if (len != kStateLen && len != kLampStateLen) return false;
     void* const obj = SwitchedOf(prop);
     const int kind = KindOf(obj);
+    if (float* const fuel = len == kLampStateLen ? FuelOf(obj, kind) : nullptr) std::memcpy(fuel, buf + kStateLen, sizeof(float));
     State cur;
     if (!ReadState(obj, kind, cur)) return false;
     State want;
@@ -604,6 +634,7 @@ const PF::WatchDef kWatches[] = {
     {kRowBeacon, kTagBase + 5, &PreBeacon, "beacon", kBeaconDead, &PostBeacon},
     {kRowSmoke, kTagBase + 6, nullptr, "smoke alarm", kBodyDead, &PostBody},
     {kRowOilLamp, kTagBase + 7, nullptr, "oil lamp", kBodyDead, &PostBody},
+    {kRowOilLampFuel, kTagBase + 8, nullptr, "oil lamp's fuel", kBodyDead, &PostBody},
     {kRowSmokeCheck, kTagSmokeCheck, &PreSmokeCheck, "smoke check", kSmokeCheckDead, nullptr},
     {kRowInit, kTagInit, nullptr, "spotlight head's making", kInitDead, &PostInit},
     {kRowAction, kTagPress, &PrePress, "action press", kPressDead, nullptr},
@@ -634,6 +665,7 @@ const PF::Family kFamily = {
     .read = &ReadBytes,
     .write = &WriteBytes,
     .valid = &ValidBytes,
+    .signature = &SignatureOf,
     .install = &Install,
 };
 const PF::Registrar kRegister(kFamily);

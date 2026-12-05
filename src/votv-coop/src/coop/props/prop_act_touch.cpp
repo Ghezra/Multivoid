@@ -187,6 +187,7 @@ bool Flip(void* prop, void* body) {
 }
 
 bool ApplyHostRun(N::Session&, uint8_t slot, const N::PropActRequestPayload& req, void* prop) {
+    const K::HostRunScope running;
     const uint8_t op = static_cast<uint8_t>(req.verb[0]);
     void* const body = K::BodyOf(slot);
     bool ok = false;
@@ -206,7 +207,7 @@ bool ApplyHostRun(N::Session&, uint8_t slot, const N::PropActRequestPayload& req
     case kOpSafe:
         // Unlocked and opened once: the loot is the host's births.
         g_opened.insert(EidOf(prop));
-        if (bool* const locked = K::BoolAt(prop, L"locked")) *locked = false;
+        K::SetBool(prop, L"locked", false);
         K::Run0(prop, L"opened");
         K::Run0(prop, L"updLock");
         ok = true;
@@ -258,6 +259,7 @@ const PF::Family kFamily = {
     .budget = {4.0f, 2.0f},
     .applyHostRun = &ApplyHostRun,
     .reachUU = 400.0f,   // a held tool's or a knife's press lands at the use trace's length past a prop's bounds
+    .onReply = &K::OnReply,
 };
 const PF::Registrar kRegister(kFamily);
 

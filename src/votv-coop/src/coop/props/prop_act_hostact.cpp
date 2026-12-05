@@ -10,7 +10,8 @@
 // give the same brick or tank twice. Now a client's action 4 is cancelled and asked of the host (coop/props/prop_act_families,
 // applied at the grant): the host runs the prop's own action 4 with the asker's body as its player, or, for the brick stack,
 // counts the brick off, spawns it at the socket and ends the stack at none (the brick is the host's, and the asker picks it up:
-// the host cannot put an item in a client's hands). prop_verb_sync's sweep names each one's state. Game thread.
+// the host cannot put an item in a client's hands). The stock family keeps each one's count (coop/props/prop_act_stock), told
+// here as the apply moves it. Game thread.
 
 #include "coop/element/element.h"
 #include "coop/net/intent_bucket.h"
@@ -21,10 +22,12 @@
 #include "coop/player/remote_player.h"
 #include "coop/props/prop_act_families.h"
 #include "coop/props/prop_act_request.h"
+#include "coop/props/prop_act_state.h"
+
+#include "prop_act_kit.h"  // co-located private header: the gamemode's spawn of a row
 
 #include "ue_wrap/actors/prop_use.h"
 #include "ue_wrap/core/call.h"
-#include "ue_wrap/core/fname_utils.h"
 #include "ue_wrap/core/log.h"
 #include "ue_wrap/core/reflection.h"
 #include "ue_wrap/core/reflection_props.h"
@@ -33,7 +36,6 @@
 #include "ue_wrap/engine/engine_component.h"
 #include "ue_wrap/engine/engine_pawn.h"
 #include "ue_wrap/facts/function_row.h"
-#include "ue_wrap/world/world_singleton.h"
 
 #include <cstring>
 #include <optional>
@@ -132,19 +134,6 @@ std::optional<Tally> Judge(N::Session&, uint8_t slot, const N::PropActRequestPay
     return std::nullopt;
 }
 
-// The gamemode's own spawn of a prop row at `at`: the host's, so it reaches every player.
-void* SpawnRow(const wchar_t* row, const ue_wrap::FVector& at) {
-    void* const gamemode = ue_wrap::world_singleton::Gamemode();
-    void* const fn = gamemode ? R::FindFunction(R::ClassOf(gamemode), L"spawnPropThroughGamemode") : nullptr;
-    ue_wrap::ParamFrame f(fn);
-    const R::FName name = ue_wrap::fname_utils::StringToFName(row);
-    const ue_wrap::FTransform xform = ue_wrap::MakeTransform(at);
-    if (!f.valid() || !f.SetRaw(L"prop", &name, sizeof(name)) || !f.SetRaw(L"InputPin", &xform, sizeof(xform)) ||
-        !f.Set<int32_t>(L"Amount", 1) || !ue_wrap::Call(gamemode, f))
-        return nullptr;
-    return f.Get<void*>(L"actor ");
-}
-
 bool Apply(uint8_t slot, void* target) {
     const uint8_t kind = KindOf(target);
     if (!kind || !Gives(kind, target)) return false;
@@ -154,7 +143,7 @@ bool Apply(uint8_t slot, void* target) {
         void* const socket = Field<void*>(target, L"a") ? *Field<void*>(target, L"a") : nullptr;
         ue_wrap::FVector at{};
         if (!socket || !E::TryGetComponentLocation(socket, at)) E::TryGetActorLocation(target, at);
-        ok = SpawnRow(L"brick", at) != nullptr;
+        ok = coop::prop_act_kit::SpawnRow(L"brick", at) != nullptr;
         if (ok && --*bricks <= 0) E::DestroyActor(target);
     } else {
         coop::RemotePlayer* const rp = coop::players::Registry::Get().Puppet(slot);
@@ -165,6 +154,7 @@ bool Apply(uint8_t slot, void* target) {
         ok = ok && (kind != kRoll || !R::IsLive(target) || *Field<int32_t>(target, L"sheets") >= 0);
     }
     UE_LOGI("prop_act: slot %u's action on the host: %s (ok=%d)", static_cast<unsigned>(slot), kWhat[kind], ok ? 1 : 0);
+    if (ok && R::IsLive(target)) coop::prop_act_state::Changed(target);   // a mask's tank, a roll's sheets, a stack's bricks
     return ok;
 }
 

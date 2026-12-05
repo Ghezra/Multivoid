@@ -346,7 +346,7 @@ void Sweep() {
 namespace internal {
 
 const Family* const* Families() {
-    static const Family* const kAll[] = {&kWaspNest, &kArirCrate, &kLampRune, &kObelisk, &kDuckLlama, &kArgmArgemArirPot, &kKnifeAltars, &kPizzaSlice, &kScubaMask, &kVidcamTripod, &kBrickStackRoll, &kCompostBucket, &kVargTio, &kCopperWire, &kSafeArg2Takes, &kLambertClock, &kGasTank, &kYogurtKeys, &kDiscBox, nullptr};
+    static const Family* const kAll[] = {&kWaspNest, &kArirCrate, &kLampRune, &kObelisk, &kDuckLlama, &kArgmArgemArirPot, &kKnifeAltars, &kVargTio, &kSafeArg2Takes, nullptr};
     return kAll;
 }
 

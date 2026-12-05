@@ -10,7 +10,7 @@
 // at the commit the host spends the hold (coop/player/hand_spend) and makes the result on its copy, the gamemode's own spawn by
 // row name or the library's replace, so the result and the old prop's end reach every player. Flour's left click on a water
 // bucket of 30 or more (its water to 5, a dough ball 25 cm above) and a scuba tank's on a mask with no tank (the fuel into the
-// mask, its init) act on what the player looks at; the host writes the bucket (bucket_sync) or the mask (prop_verb_sync). A
+// mask, its init) act on what the player looks at; the host writes the bucket (bucket_sync) or the mask (prop_act_stock). A
 // torch in a holder and a camcorder on its tripod are mounted by the host's putTorch and putCamOn on its mirror of the asker's
 // hand (a new item when it is gone); scrap paper on a compost bucket at level 5 empties it and gives fertilizer, at the asker.
 
@@ -24,6 +24,9 @@
 #include "coop/player/remote_player.h"
 #include "coop/props/prop_act_families.h"
 #include "coop/props/prop_act_request.h"
+#include "coop/props/prop_act_state.h"
+
+#include "prop_act_kit.h"  // co-located private header: the gamemode's spawn of a row
 
 #include "coop/props/bucket_sync.h"
 
@@ -32,7 +35,6 @@
 #include "ue_wrap/actors/miner.h"
 #include "ue_wrap/core/cached_obj_ref.h"
 #include "ue_wrap/core/call.h"
-#include "ue_wrap/core/fname_utils.h"
 #include "ue_wrap/core/log.h"
 #include "ue_wrap/core/object_index.h"
 #include "ue_wrap/core/reflection.h"
@@ -40,7 +42,6 @@
 #include "ue_wrap/engine/engine.h"
 #include "ue_wrap/engine/engine_pawn.h"
 #include "ue_wrap/facts/function_row.h"
-#include "ue_wrap/world/world_singleton.h"
 
 #include <cstring>
 #include <optional>
@@ -284,18 +285,7 @@ std::optional<Tally> Judge(N::Session& session, uint8_t slot, const N::PropActRe
     return std::nullopt;
 }
 
-// The gamemode's own spawn of a prop row at `at`, as the spawn menu makes one: the host's, so it reaches every player.
-void* SpawnRow(const wchar_t* row, const ue_wrap::FVector& at) {
-    void* const gamemode = ue_wrap::world_singleton::Gamemode();
-    void* const fn = gamemode ? R::FindFunction(R::ClassOf(gamemode), L"spawnPropThroughGamemode") : nullptr;
-    ue_wrap::ParamFrame f(fn);
-    const R::FName name = ue_wrap::fname_utils::StringToFName(row);
-    const ue_wrap::FTransform xform = ue_wrap::MakeTransform(at);
-    if (!f.valid() || !f.SetRaw(L"prop", &name, sizeof(name)) || !f.SetRaw(L"InputPin", &xform, sizeof(xform)) ||
-        !f.Set<int32_t>(L"Amount", 1) || !ue_wrap::Call(gamemode, f))
-        return nullptr;
-    return f.Get<void*>(L"actor ");
-}
+using coop::prop_act_kit::SpawnRow;
 
 // A commit of 1: the hold spent, the result made on the host's copy and the old prop ended where the game ends it.
 std::optional<Tally> Apply(uint8_t slot, void* target) {
@@ -356,13 +346,14 @@ std::optional<Tally> Apply(uint8_t slot, void* target) {
         SetFloatField(target, L"fuel", j.fuel);
         ue_wrap::ParamFrame f(R::FindDispatchFunctionCached(R::ClassOf(target), L"init"));
         if (f.valid()) ue_wrap::Call(target, f);
-        made = target;   // the mask's fuel goes out on prop_verb_sync's sweep
+        made = target;   // the mask's fuel is the stock family's state, told below
         break;
     }
     default: break;
     }
     UE_LOGI("prop_act: slot %u's use made %s on the host (ok=%d)", static_cast<unsigned>(slot), kConversions[j.kind].what,
             made ? 1 : 0);
+    if (made && R::IsLive(target)) coop::prop_act_state::Changed(target);   // a mask's tank, a compost bucket's level, a tripod's
     return made ? std::nullopt : std::optional<Tally>(Tally::FitFamilyUnread);
 }
 

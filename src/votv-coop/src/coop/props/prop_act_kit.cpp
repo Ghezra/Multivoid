@@ -2,6 +2,8 @@
 
 #include "prop_act_kit.h"  // co-located private header
 
+#include "coop/props/prop_act_port_dev.h"   // the asks and answers it counts
+
 #include "coop/element/registry.h"
 #include "coop/net/session.h"
 #include "coop/player/players_registry.h"
@@ -58,7 +60,24 @@ void* SoundAsset(const wchar_t* name) {
     return found;
 }
 
+dev::Seen g_seen;
+bool g_hostRun = false;
+
 }  // namespace
+
+HostRunScope::HostRunScope() : outer(g_hostRun) { g_hostRun = true; }
+HostRunScope::~HostRunScope() { g_hostRun = outer; }
+bool InHostRun() { return g_hostRun; }
+
+void OnReply(uint32_t eid, const coop::prop_act_families::Verb&, bool granted) {
+    ++g_seen.replies;
+    if (granted) ++g_seen.granted;
+    g_seen.lastEid = eid;
+}
+namespace dev {
+Seen Read() { return g_seen; }
+void NoteAsked() { ++g_seen.asked; }
+}  // namespace dev
 
 bool IsKind(void* o, const wchar_t* cls) {
     if (!o || !R::IsLive(o)) return false;
@@ -73,13 +92,26 @@ int KindIndex(void* o, const wchar_t* const* classes) {
     return -1;
 }
 
-bool* BoolAt(void* o, const wchar_t* name) { return FieldAt<bool>(o, name); }
 int32_t* IntAt(void* o, const wchar_t* name) { return FieldAt<int32_t>(o, name); }
 float* FloatAt(void* o, const wchar_t* name) { return FieldAt<float>(o, name); }
 uint8_t* ByteAt(void* o, const wchar_t* name) { return FieldAt<uint8_t>(o, name); }
+bool HasBool(void* o, const wchar_t* name) {
+    int32_t off = -1;
+    uint8_t mask = 0;
+    return o && R::IsLive(o) && R::FindBoolProperty(R::ClassOf(o), name, off, mask) && off >= 0;
+}
 bool GetBool(void* o, const wchar_t* name) {
-    const bool* const b = BoolAt(o, name);
-    return b && *b;
+    int32_t off = -1;
+    uint8_t mask = 0;
+    if (!o || !R::IsLive(o) || !R::FindBoolProperty(R::ClassOf(o), name, off, mask) || off < 0) return false;
+    return (static_cast<const uint8_t*>(o)[off] & mask) != 0;
+}
+void SetBool(void* o, const wchar_t* name, bool v) {
+    int32_t off = -1;
+    uint8_t mask = 0;
+    if (!o || !R::IsLive(o) || !R::FindBoolProperty(R::ClassOf(o), name, off, mask) || off < 0) return;
+    uint8_t& b = static_cast<uint8_t*>(o)[off];
+    b = v ? static_cast<uint8_t>(b | mask) : static_cast<uint8_t>(b & ~mask);
 }
 
 bool PropNameIs(void* o, const wchar_t* want) {
@@ -184,7 +216,9 @@ bool Ask(void* target, coop::element::ElementType type, N::PropActFamily family,
     std::memset(p.verb, 0, sizeof(p.verb));
     p.verb[0] = static_cast<char>(op);
     if (arg && argLen) std::memcpy(p.verb + 1, arg, argLen);
-    return RQ::Ask(p, family);
+    const bool ok = RQ::Ask(p, family);
+    if (ok) dev::NoteAsked();
+    return ok;
 }
 
 bool ZeroFrom(const coop::prop_act_families::Verb& v, size_t from) {
