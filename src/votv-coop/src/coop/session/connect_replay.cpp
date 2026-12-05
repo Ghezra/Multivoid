@@ -139,6 +139,7 @@
 #include "coop/props/prop_verb_sync.h"  // every prop of the prop verb families
 #include "coop/props/wire_sync.h"  // the wires made and cut, the parts on and every wire switch
 #include "coop/props/photo_sync.h"  // every printed picture
+#include "coop/props/joint_sync.h"  // every weld, strut tie and glue point on a prop
 #include "coop/props/roomba_sync.h"  // every robot cleaner's switch
 #include "coop/world/ground_hose_sync.h"
 #include "coop/interactables/grime_decal_drain.h"
@@ -322,6 +323,8 @@ void ConnectReplayForSlot(int slot) {
     coop::wire_sync::SendJoinSnapshotForSlot(slot);
     // Every printed picture: a joiner's save carries none.
     coop::photo_sync::SendJoinSnapshotForSlot(slot);
+    // Every weld, strut tie and glue point on a prop made this session.
+    coop::joint_sync::SendJoinSnapshotForSlot(slot);
     // The desk's back plates and every transformer station's door.
     coop::cover_sync::SendJoinSnapshotForSlot(slot);
     // Every spray, every thrusting extinguisher and every partly spent charge.
