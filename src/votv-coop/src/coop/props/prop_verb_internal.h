@@ -84,15 +84,6 @@ struct Family {
 };
 
 // The families, each defined in its own file, and their list (in the core), null-terminated.
-extern const Family kWaspNest;   // prop_verb_wasp_nest.cpp
-extern const Family kArirCrate;  // prop_verb_arir_crate.cpp
-extern const Family kLampRune;  // prop_verb_lamp_rune.cpp
-extern const Family kObelisk;  // prop_verb_obelisk.cpp
-extern const Family kDuckLlama;  // prop_verb_duck_llama.cpp
-extern const Family kArgmArgemArirPot;  // prop_verb_argm_argem_arir_pot.cpp
-extern const Family kKnifeAltars;  // prop_verb_knife_altars.cpp
-extern const Family kVargTio;  // prop_verb_varg_tio.cpp
-extern const Family kSafeArg2Takes;  // prop_verb_safe_arg2_takes.cpp
 const Family* const* Families();
 
 // ---- the core's helpers for a family ----

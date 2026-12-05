@@ -2,7 +2,8 @@
 // feeds or hands something to that player and spends a count the host keeps. Two-phase: reserved, granted, replayed on the asker's
 // copy, committed, and written at the commit (Apply::AtCommit).
 //
-// 0.9.0n, each at actionOptionIndex: a pizza's action 4, while its box is open, feeds the player and takes one of its `health` (slices); a pumpkin pie's hands a slice
+// 0.9.0n, each at actionOptionIndex: a vaccine's action 4 is its shot (its user's effect and hurt) and leaves it `used`; a
+// pizza's action 4, while its box is open, feeds the player and takes one of its `health` (slices); a pumpkin pie's hands a slice
 // and a shrimp bowl's drops a shrimp (`piecesLeft`, `shrimps`; each ends at none); a gamer yogurt's first opens it (`open`, a
 // rolled `cap`) and each later one feeds and spends a `uses`; a disc box's action 7 takes its last USB stick into the hand. At
 // playerUsedOn: a held USB stick goes into a disc box (`discs`, at most 20, the stick destroyed), and a held gas can is filled
@@ -59,6 +60,7 @@ namespace PS = coop::prop_act_stock;
 namespace K  = coop::prop_act_kit;
 using coop::prop_act_host::Tally;
 
+UE_FACT_FN(kRowVaccine, "prop_act_consume", L"prop_vaccine_C", L"actionOptionIndex", Declared);
 UE_FACT_FN(kRowPizza, "prop_act_consume", L"prop_pizza_C", L"actionOptionIndex", Declared);
 UE_FACT_FN(kRowPie, "prop_act_consume", L"prop_pumpkinpie_C", L"actionOptionIndex", Declared);
 UE_FACT_FN(kRowShrimp, "prop_act_consume", L"prop_food_shrimp_C", L"actionOptionIndex", Declared);
@@ -70,10 +72,10 @@ constexpr int kTagBase = 0x504D4E00;   // "PMN" + the watch's place
 
 // The ops (verb[0]). A disc put carries the held stick's kind (byte 1, 0..2); a gas fill the held can's amount (bytes 1..4, a
 // little-endian float, 0..100); the others carry nothing.
-enum Op : uint8_t { kOpPizza = 2, kOpPie, kOpShrimp, kOpYogurt, kOpDiscTake, kOpDiscPut, kOpFill, kOpEnd };
-constexpr const char* kOpName[] = {"", "", "pizza bite", "pumpkin pie slice", "shrimp", "gamer yogurt", "disc box take",
+enum Op : uint8_t { kOpVaccine = 1, kOpPizza, kOpPie, kOpShrimp, kOpYogurt, kOpDiscTake, kOpDiscPut, kOpFill, kOpEnd };
+constexpr const char* kOpName[] = {"", "vaccine shot", "pizza bite", "pumpkin pie slice", "shrimp", "gamer yogurt", "disc box take",
                                    "disc box put", "gas tank fill"};
-constexpr const wchar_t* kTargets[] = {L"prop_pizza_C", L"prop_pumpkinpie_C", L"prop_food_shrimp_C", L"prop_arirGamerYogur_C",
+constexpr const wchar_t* kTargets[] = {L"prop_vaccine_C", L"prop_pizza_C", L"prop_pumpkinpie_C", L"prop_food_shrimp_C", L"prop_arirGamerYogur_C",
                                        L"prop_discBox_C", L"prop_firetankGastank_C", nullptr};
 constexpr const wchar_t* kUsb = L"prop_usb_C";
 constexpr const wchar_t* kUsbSuper = L"prop_usb_super_C";
@@ -82,7 +84,7 @@ constexpr uint8_t kActUse = 4, kActDisc = 7;
 constexpr int32_t kMaxDiscs = 20;
 constexpr float kCanMax = 100.f, kTakeMax = 1000.f;   // the refuel's own bounds: a can holds 100, a fill takes at most 1000
 constexpr const char* kDead =
-    "a client's own use of a pizza, pie, shrimp bowl, yogurt, disc box or gas tank spends the count on its copy alone";
+    "a client's own use of a vaccine, a pizza, pie, shrimp bowl, yogurt, disc box or gas tank spends the count on its copy alone";
 
 uint32_t EidOf(void* prop) {
     const EL::ElementId eid = EL::Registry::Get().EidForActor(prop);
@@ -114,6 +116,7 @@ uint8_t OpOf(const sg::Call& c, void* held) {
     const uint8_t a = K::ActionOf(c);
     if (Is(o, L"prop_discBox_C")) return a == kActDisc && Discs(o) > 0 ? kOpDiscTake : 0;
     if (a != kActUse) return 0;
+    if (Is(o, L"prop_vaccine_C")) return !K::GetBool(o, L"used") ? kOpVaccine : 0;
     if (Is(o, L"prop_pizza_C")) return K::GetBool(o, L"open") && Count(o, L"health") > 0 ? kOpPizza : 0;
     if (Is(o, L"prop_pumpkinpie_C")) return Count(o, L"piecesLeft") > 0 ? kOpPie : 0;
     if (Is(o, L"prop_food_shrimp_C")) return Count(o, L"shrimps") > 0 ? kOpShrimp : 0;
@@ -199,6 +202,7 @@ uint8_t CommitWord(void* target, const PF::Verb& verb) {
         return f && *f < g_before.fuel ? 1 : 0;
     }
     if (op == kOpYogurt && !g_before.open) return K::GetBool(target, L"open") ? 1 : 0;
+    if (op == kOpVaccine) return K::GetBool(target, L"used") ? 1 : 0;
     const int32_t now = CountOf(target, op);
     return (op == kOpDiscPut ? now > g_before.count : now < g_before.count) ? 1 : 0;
 }
@@ -220,15 +224,16 @@ std::optional<Tally> Judge(N::Session& session, uint8_t slot, const N::PropActRe
     if (!InRoster(slot)) return Tally::FitFamilyArg;
     g_judged[slot] = Judged{};
     const uint8_t op = static_cast<uint8_t>(req.verb[0]);
-    if (op < kOpPizza || op >= kOpEnd) return Tally::FitFamilyArg;
+    if (op < kOpVaccine || op >= kOpEnd) return Tally::FitFamilyArg;
     const size_t argEnd = op == kOpFill ? 5 : op == kOpDiscPut ? 2 : 1;
     if (!K::ZeroFrom(req.verb, argEnd)) return Tally::FitFamilyArg;
-    const wchar_t* const want = op == kOpPizza ? L"prop_pizza_C" : op == kOpPie ? L"prop_pumpkinpie_C"
+    const wchar_t* const want = op == kOpVaccine ? L"prop_vaccine_C" : op == kOpPizza ? L"prop_pizza_C" : op == kOpPie ? L"prop_pumpkinpie_C"
                               : op == kOpShrimp ? L"prop_food_shrimp_C" : op == kOpYogurt ? L"prop_arirGamerYogur_C"
                               : op == kOpFill ? L"prop_firetankGastank_C" : L"prop_discBox_C";
     if (!Is(target, want)) return Tally::FitFamilyArg;
     Judged j{true, op};
     switch (op) {
+    case kOpVaccine:  if (K::GetBool(target, L"used")) return Tally::FitFamilyRule; break;
     case kOpPizza:    if (!K::GetBool(target, L"open") || Count(target, L"health") <= 0) return Tally::FitFamilyRule; break;
     case kOpPie:      if (Count(target, L"piecesLeft") <= 0) return Tally::FitFamilyRule; break;
     case kOpShrimp:   if (Count(target, L"shrimps") <= 0) return Tally::FitFamilyRule; break;
@@ -276,6 +281,10 @@ std::optional<Tally> Apply(uint8_t slot, void* target) {
     if (!InRoster(slot) || !g_judged[slot].valid) return Tally::FitFamilyArg;
     const Judged j = g_judged[slot];
     switch (j.op) {
+    case kOpVaccine:
+        K::SetBool(target, L"used", true);
+        K::Run0(target, L"Init");   // its own look, empty
+        break;
     case kOpPizza:  Spend(target, L"health", L"updSlices", false); break;
     case kOpPie:    Spend(target, L"piecesLeft", L"upd", true); break;
     case kOpShrimp: Spend(target, L"shrimps", L"upd", true); break;
@@ -325,9 +334,15 @@ void OnDisconnect() {
     g_before = Before{};
 }
 
+// HOST: its own player's shot used a vaccine: the critter family's state tells it.
+void PostVaccine(const sg::Call& c) {
+    if (K::IsHost() && c.object) coop::prop_act_state::Changed(c.object);
+}
+
 // ---- the registry's entry ----
 
 const PF::WatchDef kWatches[] = {
+    {kRowVaccine, kTagBase + 7, &PreUse, "vaccine shot", kDead, &PostVaccine},
     {kRowPizza, kTagBase + 0, &PreUse, "pizza bite", kDead},
     {kRowPie, kTagBase + 1, &PreUse, "pumpkin pie slice", kDead},
     {kRowShrimp, kTagBase + 2, &PreUse, "shrimp", kDead},

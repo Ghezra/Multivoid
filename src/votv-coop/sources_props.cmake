@@ -14,15 +14,6 @@ set(VOTVCOOP_PROPS_SOURCES
     src/coop/props/craft_sync.cpp
     src/coop/props/prop_verb_sync.cpp
     src/coop/props/prop_verb_helpers.cpp
-    src/coop/props/prop_verb_wasp_nest.cpp
-    src/coop/props/prop_verb_arir_crate.cpp
-    src/coop/props/prop_verb_lamp_rune.cpp
-    src/coop/props/prop_verb_obelisk.cpp
-    src/coop/props/prop_verb_duck_llama.cpp
-    src/coop/props/prop_verb_argm_argem_arir_pot.cpp
-    src/coop/props/prop_verb_knife_altars.cpp
-    src/coop/props/prop_verb_varg_tio.cpp
-    src/coop/props/prop_verb_safe_arg2_takes.cpp
     src/coop/props/flame_sync.cpp
     src/coop/props/save_key.cpp
     src/coop/props/arir_gun_sync.cpp
@@ -54,6 +45,8 @@ set(VOTVCOOP_PROPS_SOURCES
     src/coop/props/prop_act_stock.cpp
     src/coop/props/prop_act_consume.cpp
     src/coop/props/prop_act_gadget.cpp
+    src/coop/props/prop_act_curio.cpp
+    src/coop/props/prop_act_critter.cpp
     src/coop/props/verb_birth.cpp
     src/coop/props/prop_act_ask.cpp
     src/coop/props/prop_act_replay.cpp
