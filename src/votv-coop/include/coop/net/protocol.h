@@ -1888,6 +1888,10 @@ enum class ReliableKind : uint16_t {
     // HOST->the asker: the print granted (the capture is to follow as PhotoImage op 1) or refused. Never relayed.
     // PhotoGrantPayload.
     PhotoGrant = 466,
+    // CLIENT->HOST a glue point its player's glue bottle left on a prop (coop/props/joint_sync): the host judges it and
+    // makes it on its copy of that prop, sent to all as GlueBorn. Never relayed; not pre-world. GlueBornPayload.
+    GlueAsk = 378,
+
 
     // Client to host: this client's work on an ATV's wheels or spare (atv_part's op): a wheel unbolted, a held wheel
     // fitted or stowed as the spare, the spare taken. The client's own body is cancelled; the host judges the sender
