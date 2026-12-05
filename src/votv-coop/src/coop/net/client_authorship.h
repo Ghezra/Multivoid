@@ -55,6 +55,7 @@ constexpr ClientAuthorship AuthorshipOf(ReliableKind k) {
     case ReliableKind::CameraNameAsk:
     case ReliableKind::TvCameraAsk:
     case ReliableKind::PictureAsk:
+    case ReliableKind::BuildPieceAsk:
     case ReliableKind::PhotoFlashAsk:
     case ReliableKind::SoapUseAsk:
 
@@ -372,6 +373,7 @@ constexpr ClientAuthorship AuthorshipOf(ReliableKind k) {
     case ReliableKind::SoapCount:
     case ReliableKind::PropActState:
     case ReliableKind::PictureState:
+    case ReliableKind::BuildPieceAnswer:
     case ReliableKind::CraftRecipe:
     case ReliableKind::CrematorFuel:
     case ReliableKind::WireBorn:
