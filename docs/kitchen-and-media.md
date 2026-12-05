@@ -26,15 +26,8 @@ count, the lid's own press and its return from each peer, and a lit grill for a 
 The butter churn (`prop_butterchurn_C`) takes a held milk carton poured on it (its `playerUsedOn`: the carton destroyed,
 `milkPercent` 100), is cranked by its action 4 (`speed` raised, its tick on), turns the milk to butter in its own tick
 (`hasButter`), and its action 7 puts the butter in the taker's inventory. Each peer ran that alone, so a client's churn
-made butter on its machine only and two players could each take one. It is the host's (`coop/props/butter_churn_sync`):
-a client's crank and take are refused at the script-body gate and asked of the host (`ButterChurnAsk`), and its pour
-runs on its copy, where the carton is in its hand, and is asked too. The host judges the sender's reach (6 m), cranks
-its own churn, pours, or clears the butter and grants the take to that one asker, whose copy then runs its own action 7
-into its own inventory. Each change goes to every client (`ButterChurnState`), which writes the host's milk and butter
-and replays a crank through its copy's own action 4, so its crank turns and its sound plays; a joiner gets every churn at
-its ready edge `[V]` (`coop/dev/entity_probe`, `VOTVCOOP_ENTITY_PROBE=churn`, three peers: slot 1's ten cranks made
-the host's butter, its copy and a slot that joined after showed it, and slot 1's take was granted to it alone, the
-butter pocketed and every peer's churn empty after). A pour is not run on the rig: it wants a carton in a hand.
+made butter on its machine only and two players could each take one. It is the host's, two families of prop_act's
+registry (`coop/props/prop_act_churn`: the crank, and the pour and take); see [props-switches.md](props-switches.md).
 
 ### Radios and TVs
 
@@ -269,7 +262,7 @@ object (a save-loaded copy adopted by its key), and every butter churn's milk, s
 | What | Where |
 |---|---|
 | a microwave's, a mini oven's and a grill's controls | `coop/interactables/kitchen_sync`, `ue_wrap/devices/kitchen` |
-| the butter churn | `coop/props/butter_churn_sync`; `coop/dev/entity_probe` (`churn`) |
+| the butter churn | `coop/props/prop_act_churn`; `harness/autotest/autotest_churn` |
 | a placed radio or TV | `coop/world/media_device_sync`, `ue_wrap/world/media_device` |
 | the GPU mining rig | `coop/props/miner_sync`; `coop/dev/miner_probe` |
 | the fire extinguisher's foam | `coop/props/fireext_sync`; `coop/dev/foam_probe` |

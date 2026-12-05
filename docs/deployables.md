@@ -266,8 +266,8 @@ A safe a client cracks or hacks opens on the host: its `opened`, which spawns th
 (`PropVerbAsk` op 25), whose copy unlocks and opens once. An Arg2's shrimp hit, which grows it and at last lays an egg, ran
 on whichever copy the shrimp struck; a client refuses it, and the sweep names its `size`. A honey jar eaten in the world
 leaves its clean jar, which now goes to the host as a torn sheet does. The Erie gun's plushes, the fish gun's fish and the
-comet rifle's comet are a player's births, as a fun gun's are (`coop/props/prop_spawn_authoring`). The oil lamp is a switch
-like the desk lamp (`coop/props/prop_switch_sync`), and the sweep names its fuel so a client's copy lights. A wire switch's
+comet rifle's comet are a player's births, as a fun gun's are (`coop/props/prop_spawn_authoring`). The oil lamp's fuel is
+named by the sweep so a client's copy lights; its switch is not yet one of prop_act's Switch family (`coop/props/prop_act_switch`). A wire switch's
 flip goes to the host, whose circuit runs it, and the sweep names its state (`coop/props/wire_sync`, `WirePulse` mode 5). A
 popcorn bag's pops in a microwave are the host's (a client refuses its `microwave`), and the time clock's slow or fast world
 is refused on a client. A pumpkin pie's slice and a shrimp plate's shrimp run on the taker's machine, and the fall of the

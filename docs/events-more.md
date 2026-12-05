@@ -252,3 +252,11 @@ a body the float knocked ends with its copy asleep where the host's was); a drop
 where its prop rests (`coop/props/prop_rest_sync`), so every copy comes down where the host's did, and the lifted row
 carries the body's spin, which a copy is set to (`coop/world/agrav_sync`; `coop/dev/event_probe` with `agrav`, and
 `VOTVCOOP_AGRAV_TRACE=1` for each body's height at its lift and drop on every peer).
+
+## Known limits
+
+| Limit | Evidence |
+|---|---|
+| A joiner's UFO copy starts its flight from the beginning, so it trails the host's by the time the UFO had flown | `[?]` `coop/world/ufo_sync` |
+| Trigger-volume fires (a bed event, a scare a player walks into) run per peer, as the single-player design intends | `[V]` by design, not a gap |
+| Only the pyramid and the alarm have had the one-event-at-a-time pass; every other event rides the generic lanes on the per-row replay policy | `[V]` `coop/world/event_fire_sync`, the replay allowlist |

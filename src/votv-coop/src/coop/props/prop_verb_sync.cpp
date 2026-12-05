@@ -234,8 +234,6 @@ bool Execute(N::Session& s, uint8_t slot, const N::PropVerbAskPayload& p) {
 // ---- the client's held states ----
 
 std::map<uint32_t, N::PropVerbStatePayload> g_held;
-bool g_holdGrants = false;                      // [dev] the rig keeps grants unrun
-std::vector<N::PropVerbStatePayload> g_kept;    // the grants it keeps, in arrival order
 uint64_t g_heldDropSayMs = 0;
 
 void Hold(const N::PropVerbStatePayload& p) {
@@ -260,11 +258,6 @@ bool TakeState(const N::PropVerbStatePayload& p) {
     uint8_t kind = 0;
     const Family* const fam = FamilyOf(prop, kind);
     if (!fam || kind != p.kind) return false;
-    if (p.granted && g_holdGrants) {
-        ++g_counts.grantsHeld;
-        g_kept.push_back(p);
-        return true;
-    }
     if (p.granted) {
         ++g_counts.grantsRun;
         const uint8_t answer = fam->runGrant ? fam->runGrant(prop, p.granted) : (fam->answerNot ? fam->answerNot(p.granted) : 0);
@@ -487,12 +480,6 @@ bool Ask(void* prop, uint8_t op, uint8_t a0, uint8_t a1, uint8_t a2) {
 
 }  // namespace internal
 
-Counts Read() {
-    Counts c = g_counts;
-    c.held = static_cast<uint32_t>(g_held.size());
-    return c;
-}
-
 void Install(N::Session* session) {
     g_session = session;
     if (g_watched) return;
@@ -641,8 +628,6 @@ void OnClientWorldReady() {
     for (const Family* const* f = internal::Families(); *f; ++f)
         if ((*f)->reset) (*f)->reset();
     g_held.clear();
-    g_kept.clear();
-    g_holdGrants = false;
     g_pendingAnswer.clear();
     g_applying = nullptr;
 }
@@ -659,32 +644,5 @@ void OnDisconnect() {
     g_unaskedSaid = false;
     g_sweepAt = 0;
 }
-
-namespace dev {
-
-bool Seed(void* prop, uint8_t flags, int32_t value) {
-    uint8_t kind = 0;
-    const Family* const fam = internal::IsHost() ? FamilyOf(prop, kind) : nullptr;
-    if (!fam) return false;
-    N::PropVerbStatePayload p{};
-    p.kind = kind;
-    p.flags = flags;
-    p.value = value;
-    if (fam->write) fam->write(prop, p, false);
-    return internal::SendState(prop, -1, 0, false);
-}
-
-bool ForgeAsk(void* prop, uint8_t op) { return internal::IsClient() && PropOfEid(internal::EidOf(prop)) && SendAsk(internal::EidOf(prop), op); }
-
-void HoldGrants(bool on) {
-    g_holdGrants = on;
-    if (on) return;
-    std::vector<N::PropVerbStatePayload> kept;
-    kept.swap(g_kept);
-    for (const N::PropVerbStatePayload& p : kept)
-        if (!TakeState(p)) UE_LOGW("prop_verb: CLIENT a kept grant for prop eid %u found no copy -- dropped", p.eid);
-}
-
-}  // namespace dev
 
 }  // namespace coop::prop_verb_sync

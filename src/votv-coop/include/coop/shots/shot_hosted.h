@@ -2,10 +2,8 @@
 // never made on its machine (its body cancelled at the gate, its shot actor dissolved at its birth, or its body's reach
 // cut) and its report is the ask; the judge (shot_judge.h) bounds it as any report (a new number, the row's bucket, the
 // shooter alive, the item held, the origin within reach, an aimed row's end in front of its aim), then the host makes it:
-//   - a shot actor (the kavotia shot, the Igetis shot, the doohickey's laser) is spawned facing the aim and owned by the
-//     shooter's puppet, so its own trace leaves the shooter's body out as the game's own leaves its player out; its begin
-//     play traces, damages and blasts on the host, whose creatures and props those are, and its blast is the explosion
-//     lane's host blast every peer sees;
+//   - a shot actor (the kavotia shot, the Igetis shot, the doohickey's laser) is spawned facing the aim, owned by the
+//     shooter's puppet so its trace leaves that body out; it traces, damages and blasts on the host, a blast every peer sees;
 //   - the Erie hold's drag-off (erieDrag_C) and a thrown plunger's projectile (plungerProjectile_C, its `vel` the aim at
 //     the row's speed) are spawned as their item's own spawn writes them and enrolled in the world-actor lane, which
 //     mirrors them to every peer and to a joiner; the plunger the projectile leaves where it lands is the host's prop;

@@ -62,7 +62,7 @@ enum class Why : uint8_t {
     NotWorldReady, QueueFull, BadOp, Dead, NoProp, OutOfReach, NoTarget, NotNow, NoItem, Reserved, NotHolder, kCount
 };
 
-// What this peer has done this session, which the [dev] prop verb drill reads for its events. A read.
+// What this peer has done this session, said at its end.
 struct Counts {
     // HOST
     uint32_t ran = 0;        // a client's one-phase verb run on the host's copy (a chest's open or gold)
@@ -82,18 +82,6 @@ struct Counts {
     uint32_t held = 0;         // states held for a copy not bound yet
     uint32_t heldDropped = 0;  // states past the bound of the held, dropped (said)
     uint32_t grantsRun = 0;    // a grant whose body ran here
-    uint32_t grantsHeld = 0;   // a grant kept unrun while the rig holds grants
 };
-Counts Read();
-
-// The rig's seams (the [dev] prop verb drill). Seed: the host writes a prop's state (its family's flags and value, as a
-// client's copy takes them) and sends it to every client; false for a prop of no family, or off the host. ForgeAsk: the
-// client sends `op` for `prop` as no press of the game would. HoldGrants: the client keeps each grant it receives unrun
-// and unanswered, so the host's reservation stays open while the rig asks again; off, the kept grants run in order.
-namespace dev {
-bool Seed(void* prop, uint8_t flags, int32_t value);
-bool ForgeAsk(void* prop, uint8_t op);
-void HoldGrants(bool on);
-}  // namespace dev
 
 }  // namespace coop::prop_verb_sync
