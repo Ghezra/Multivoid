@@ -13,9 +13,10 @@ enum class Kind : uint8_t { None, Rocket, Sticky, Grenade, Pipebomb, Player, Poo
 // prop_grenade_soap_C, fireball_C (the fireball gun's); null for None.
 const wchar_t* ClassName(Kind k);
 
-// The kind whose class is exactly `cls`, never a subclass (prop_moabRocket_C derives from prop_rocket_C and is not
-// a source): a class held by Resolve is compared by pointer, one not held yet by the class's own name. None for
-// any other class, and for null. Game thread.
+// The kind whose class is `cls`: a class held by Resolve is compared by pointer, one not held yet by the class's own
+// name. A child class takes its nearest listed parent's kind only for a thrown explosive (the sticky pipe bomb is a pipe
+// bomb); a rocket's child is no source (prop_moabRocket_C derives from prop_rocket_C and is the radar lane's). None
+// for any other class, and for null. Game thread.
 Kind KindOfClass(void* cls);
 
 // Each class by object_index::ClassByName once the index backlog is empty, re-resolved when the index's listing

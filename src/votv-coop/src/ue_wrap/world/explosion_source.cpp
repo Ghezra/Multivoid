@@ -51,20 +51,35 @@ const wchar_t* ClassName(Kind k) {
     return nullptr;
 }
 
+namespace {
+
+// The kind whose class is exactly `c`, else None.
+Kind ExactKind(void* c) {
+    for (int i = 0; i < kCount; ++i) {
+        if (void* known = g_cls[i]) {
+            if (known == c) return At(i);
+        } else if (reflection::NameEquals(reflection::NameOf(c), ClassName(At(i)))) {
+            return At(i);
+        }
+    }
+    return Kind::None;
+}
+
+// A kind a child class takes from its parent: the thrown explosives alone, whose data-only children (the sticky pipe
+// bomb) blow up as their parent does. A rocket's child is not a rocket: prop_moabRocket_C is the radar lane's.
+bool Inherited(Kind k) {
+    return k == Kind::Grenade || k == Kind::Pipebomb || k == Kind::PoopGrenade || k == Kind::SoapGrenade;
+}
+
+}  // namespace
+
 Kind KindOfClass(void* cls) {
     UE_ASSERT_GAME_THREAD("explosion_source::KindOfClass");
     if (!cls) return Kind::None;
     Sync();
-    // The class, then the classes it descends from: a source's data-only child (the sticky pipe bomb) is that source.
-    for (void* c = cls; c; c = reflection::SuperStructOf(c)) {
-        for (int i = 0; i < kCount; ++i) {
-            if (void* known = g_cls[i]) {
-                if (known == c) return At(i);
-            } else if (reflection::NameEquals(reflection::NameOf(c), ClassName(At(i)))) {
-                return At(i);
-            }
-        }
-    }
+    if (const Kind k = ExactKind(cls); k != Kind::None) return k;
+    for (void* c = reflection::SuperStructOf(cls); c; c = reflection::SuperStructOf(c))
+        if (const Kind k = ExactKind(c); k != Kind::None) return Inherited(k) ? k : Kind::None;
     return Kind::None;
 }
 
