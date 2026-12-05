@@ -13,7 +13,7 @@ namespace coop::net { class Session; }
 
 namespace coop::dev::prop_act_port_drill::detail {
 
-enum class Arm : uint8_t { Off, Curio, Critter, Stock, Consume, Gadget, Touch, Shot, Self, Forged, Tell, Gate, Join };
+enum class Arm : uint8_t { Off, Curio, Critter, Stock, Consume, Gadget, Touch, Shot, Self, Forged, Tell, Gate, Join, Kitchen, Grill };
 enum class Who : uint8_t { Host, Asker, Witness };
 
 inline constexpr uint8_t kAskerSlot = 1, kWitnessSlot = 2;
@@ -30,7 +30,7 @@ struct Step {
     bool commit;            // the host's event is the asker's commit (Apply::AtCommit), else its own run (Apply::HostRun)
     Press press;
     uint8_t action;
-    const wchar_t* fn;
+    const wchar_t* fn;      // Call: the function; Action: a bool of the asker's copy set before the press (null: none)
     const wchar_t* hold;    // a row taken into the hand before the press (null: none), and its class
     const wchar_t* holdCls;
     bool state;             // the witness's copy is judged against the host's state after the step
@@ -89,6 +89,9 @@ uint32_t EidOf(void* prop);
 bool ReadState(void* prop, uint8_t& flags, int32_t& value);
 // HOST: the prop's family writes the flags and value onto the host's copy (its kind byte kept) and tells every client.
 bool SeedState(void* prop, uint8_t flags, int32_t value);
+// A bool property of `o` by name set (its byte and mask): what the press stands on that no state carries (a cord's power, the
+// knob looked at). False when the class has none.
+bool SetBoolField(void* o, const wchar_t* name, bool v);
 
 // ---- prop_act_port_drill_host.cpp ----
 void HostTick(coop::net::Session& s);

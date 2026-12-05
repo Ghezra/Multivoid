@@ -127,11 +127,16 @@ void Seed() {
             coop::prop_act_state::Changed(p);
         }
         if (arm == Arm::Gate) SeedState(p, 1, 0);   // the varg is coal
+        if (arm == Arm::Kitchen && cls == L"prop_microwave_C") SetBoolField(p, L"powered", true);   // as a cord would
+        // A grill with four coals and its lid: burning for the put out, out for the ignite (a call) and the lid's take.
+        if ((arm == Arm::Grill || arm == Arm::Consume) && cls == L"prop_bbq_C")
+            SeedState(p, arm == Arm::Grill && steps[i].press != Press::Call ? 3 : 2, 4);
         if (arm == Arm::Join) {
             if (cls == L"prop_arirLamp_C") SeedState(p, 1, 0);                               // slid open
             if (cls == L"prop_argm_C") SeedState(p, 1, 0);                                   // taken
             if (cls == L"prop_pizza_C") SeedState(p, static_cast<uint8_t>(1 | (3 << 1)), 3);  // open, three slices
             if (cls == L"prop_tableclock_C") SeedState(p, 0, 7 | (30 << 5) | (1 << 11));      // set for 7:30
+            if (cls == L"prop_microwave_C") SeedState(p, 0, 3);                              // set to its fourth time
         }
         if (Ended()) return;
     }

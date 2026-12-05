@@ -20,6 +20,8 @@
 #include "coop/props/prop_act_state.h"
 
 #include "ue_wrap/core/log.h"
+#include "ue_wrap/core/reflection.h"
+#include "ue_wrap/core/reflection_props.h"
 
 #include <windows.h>
 
@@ -73,11 +75,25 @@ const Step kConsume[] = {
     {"pumpkin pie slice", L"prop_pumpkinpie_C", F(PropActFamily::Consume), true, kAct, 4, nullptr, nullptr, nullptr, true},
     {"gamer yogurt open", L"prop_arirGamerYogur_C", F(PropActFamily::Consume), true, kAct, 4, nullptr, nullptr, nullptr, true},
     {"disc box take", L"prop_discBox_C", F(PropActFamily::Consume), true, kAct, 7, nullptr, nullptr, nullptr, true},
+    {"grill lid take", L"prop_bbq_C", F(PropActFamily::Consume), true, kAct, 7, nullptr, nullptr, nullptr, true},
     {"pizza bite", L"prop_pizza_C", F(PropActFamily::Consume), true, kAct, 4, nullptr, nullptr, nullptr, true},
 };
 const Step kGadget[] = {
     {"tripod turn", L"prop_vidcamTripod_C", F(PropActFamily::Gadget), false, Press::Turn, 0, nullptr, nullptr, nullptr, true},
     {"clock alarm switch", L"prop_tableclock_C", F(PropActFamily::Gadget), false, kAct, 5, nullptr, nullptr, nullptr, true},
+};
+// The kitchen: the microwave's timer and its start (its copy powered, as a cord would), the mini oven's switch and dial (the
+// knob looked at). The grill, an arm of its own (a row of six props runs past the walk's reach): its fire put out (the host seeds
+// it burning, with coals) and lit (another, seeded out).
+const Step kKitchen[] = {
+    {"microwave timer", L"prop_microwave_C", F(PropActFamily::Kitchen), false, kAct, 4, nullptr, nullptr, nullptr, true},
+    {"microwave start", L"prop_microwave_C", F(PropActFamily::Kitchen), false, kAct, 8, L"powered", nullptr, nullptr, true},
+    {"mini oven switch", L"prop_minioven_C", F(PropActFamily::Kitchen), false, kAct, 4, L"input_switch", nullptr, nullptr, true},
+    {"mini oven dial", L"prop_minioven_C", F(PropActFamily::Kitchen), false, kAct, 4, L"input_temp", nullptr, nullptr, true},
+};
+const Step kGrill[] = {
+    {"grill put out", L"prop_bbq_C", F(PropActFamily::Kitchen), false, kAct, 4, nullptr, nullptr, nullptr, true},
+    {"grill ignite", L"prop_bbq_C", F(PropActFamily::Kitchen), false, kCall, 0, L"attemptIgnite", nullptr, nullptr, true},
 };
 const Step kTouch[] = {
     {"carrot slice", L"prop_carrot_C", F(PropActFamily::Touch), false, kCall, 0, L"slice", nullptr, nullptr, false},
@@ -110,6 +126,7 @@ const Step kJoin[] = {
     {"argm", L"prop_argm_C", F(PropActFamily::Critter), false, kAct, 0, nullptr, nullptr, nullptr, true},
     {"pizza", L"prop_pizza_C", F(PropActFamily::Stock), false, kAct, 0, nullptr, nullptr, nullptr, true},
     {"table clock", L"prop_tableclock_C", F(PropActFamily::Gadget), false, kAct, 0, nullptr, nullptr, nullptr, true},
+    {"microwave", L"prop_microwave_C", F(PropActFamily::Kitchen), false, kAct, 0, nullptr, nullptr, nullptr, true},
 };
 
 template <size_t N>
@@ -129,7 +146,8 @@ char Mark() {
 const char* TagOf(Arm arm) {
     static const char* const kTags[] = {"actport",         "actport-curio", "actport-critter", "actport-stock", "actport-consume",
                                         "actport-gadget",  "actport-touch", "actport-shot",    "actport-self",  "actport-forged",
-                                        "actport-tell",    "actport-gate",  "actport-join"};
+                                        "actport-tell",    "actport-gate",  "actport-join",  "actport-kitchen", "actport-grill"};
+    static_assert(sizeof(kTags) / sizeof(kTags[0]) == static_cast<size_t>(Arm::Grill) + 1, "a tag for every arm");
     return kTags[static_cast<size_t>(arm)];
 }
 
@@ -141,7 +159,7 @@ const std::vector<Arm>& Arms() {
         std::vector<Arm> out;
         const std::string v = coop::config::ResolveString(::coop::config_registry::rows::prop_act_port_drill);
         static const char* const kNames[] = {"off", "curio", "critter", "stock", "consume", "gadget", "touch", "shot", "self",
-                                             "forged", "tell", "gate", "join"};
+                                             "forged", "tell", "gate", "join", "kitchen", "grill"};
         size_t at = 0;
         while (at <= v.size() && out.size() < 31) {   // a batch index rides five bits of the ready word
             const size_t comma = v.find(',', at);
@@ -177,6 +195,8 @@ const Step* Steps(size_t& n) {
     case Arm::Tell:    return Of(kTell, n);
     case Arm::Gate:    return Of(kGate, n);
     case Arm::Join:    return Of(kJoin, n);
+    case Arm::Kitchen: return Of(kKitchen, n);
+    case Arm::Grill:   return Of(kGrill, n);
     default:           n = 0; return nullptr;
     }
 }
@@ -308,6 +328,16 @@ bool SeedState(void* prop, uint8_t flags, int32_t value) {
     // A seed that did not land leaves the drill measuring the class default: its verdict is Invalid, said at once.
     Finish(RV::Outcome::Invalid, "the host could not seed the state of a prop (flags %u value %d)", static_cast<unsigned>(flags), value);
     return false;
+}
+
+bool SetBoolField(void* o, const wchar_t* name, bool v) {
+    namespace R = ue_wrap::reflection;
+    int32_t off = -1;
+    uint8_t mask = 0;
+    if (!o || !R::IsLive(o) || !R::FindBoolProperty(R::ClassOf(o), name, off, mask) || off < 0 || !mask) return false;
+    uint8_t* const b = static_cast<uint8_t*>(o) + off;
+    *b = v ? static_cast<uint8_t>(*b | mask) : static_cast<uint8_t>(*b & ~mask);
+    return true;
 }
 
 }  // namespace coop::dev::prop_act_port_drill::detail

@@ -152,7 +152,9 @@ bool Press(size_t i, void* copy) {
     ue_wrap::FVector at{};
     if (copy) E::TryGetActorLocation(copy, at);
     switch (st.press) {
-    case Press::Action:  return me && copy && ue_wrap::prop_use::CallActionOptionIndex(copy, me, nullptr, at, st.action, nullptr);
+    case Press::Action:
+        if (copy && st.fn) SetBoolField(copy, st.fn, true);
+        return me && copy && ue_wrap::prop_use::CallActionOptionIndex(copy, me, nullptr, at, st.action, nullptr);
     case Press::Call:    return copy && Call0(copy, st.fn);
     case Press::Turn:    return copy && Turn(copy);
     case Press::Fired:   return copy && Fire(copy, st.fn);
