@@ -267,7 +267,7 @@ A safe a client cracks or hacks opens on the host: its `opened`, which spawns th
 on whichever copy the shrimp struck; a client refuses it, and the sweep names its `size`. A honey jar eaten in the world
 leaves its clean jar, which now goes to the host as a torn sheet does. The Erie gun's plushes, the fish gun's fish and the
 comet rifle's comet are a player's births, as a fun gun's are (`coop/props/prop_spawn_authoring`). The oil lamp's fuel is
-named by the sweep so a client's copy lights; its switch is not yet one of prop_act's Switch family (`coop/props/prop_act_switch`). A wire switch's
+named by the sweep so a client's copy lights; its switch is prop_act's Switch family's (`coop/props/prop_act_switch`). A wire switch's
 flip goes to the host, whose circuit runs it, and the sweep names its state (`coop/props/wire_sync`, `WirePulse` mode 5). A
 popcorn bag's pops in a microwave are the host's (a client refuses its `microwave`), and the time clock's slow or fast world
 is refused on a client. A pumpkin pie's slice and a shrimp plate's shrimp run on the taker's machine, and the fall of the
@@ -316,8 +316,8 @@ shared prop is removed when its shot returns and asked of the host (ops 34, 35),
 within 50 m, so the float and the end cross as the host's pose and destroy. `[V]` (`guns`, three peers): the box slot 1
 shot rose on the host and on slot 1's copy; the box it disintegrated ended on every peer.
 A TV remote presses the prop it is linked to from anywhere: its right use runs that prop's own action, which goes to the
-host through the prop's lane. The switch and verb lanes judge such an ask without their reach when the sender holds a
-remote (the hand lane's word). `[V]` (`remote`, three peers): slot 1's remote switched a desk lamp on from 10 m, past the
+host through the prop's lane. prop_act's judge (a family with `remoteReach`, the switches) and the verb lane judge such an
+ask without their reach when the sender holds a remote (the hand lane's word). `[V]` (`remote`, three peers): slot 1's remote switched a desk lamp on from 10 m, past the
 switch lane's 6 m, on every peer.
 A kavotia gun's and an Igetis gun's shot (`kavotiaShot_C`, `tentacleBallShot_C`) is a world actor the host mirrors; a
 client's own was its alone. The shot a client's own fire makes is removed when the fire returns and asked of the host
