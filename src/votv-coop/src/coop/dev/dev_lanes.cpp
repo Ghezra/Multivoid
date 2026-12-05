@@ -228,6 +228,7 @@
 
 #include "coop/dev/blackfog_probe.h"   // [dev] the host rolls a black fog, logged on both
 #include "coop/dev/event_cue_drill.h"   // [dev] the host-only world events' drill: each event the EventCue lane shows a client
+#include "coop/dev/photo_tape_drill.h"   // [dev] a printed photo's picture and a tape's repair are the host's
 #include "coop/dev/puppet_gravgun_drill.h"   // [dev] a puppet's gravity gun component ticks nowhere but its owner's machine
 #include "coop/dev/detector_drill.h"   // [dev] the metal detector lane: a client's checks reach the host, a forged far one does not
 #include "coop/dev/vending_drill.h"   // [dev] a vending machine's coins, buys and stock are the host's
@@ -376,6 +377,7 @@ void EndSession() {
     coop::dev::atv_health_drill::OnDisconnect();  // [dev] the phases and the walk belong to one session
     coop::dev::atv_eject_drill::OnDisconnect();  // [dev] the phases and the walk belong to one session
     coop::dev::atv_part_drill::OnDisconnect();  // [dev] back to the first step, the spawned ATV forgotten
+    coop::dev::photo_tape_drill::OnDisconnect();  // [dev] back to the first step
     coop::dev::drill_chat::Reset();  // [dev] the queued lines and the talk budget belong to one session
     coop::dev::fall_drill::OnDisconnect();  // [dev] the drop belongs to one session
     coop::dev::remover_drill::OnDisconnect();  // [dev] the props and the toolgun belong to one session
@@ -716,6 +718,7 @@ void TickDrills(coop::net::Session& session) {
     coop::dev::sound_drill::Tick(&session);  // [dev] the sound relay's drill (a latched read when off)
     coop::dev::blackfog_probe::Tick(&session);  // [dev] the black fog (a latched read when off)
     coop::dev::event_cue_drill::Tick(&session);  // [dev] the host-only world events' drill (a latched enum read when off)
+    coop::dev::photo_tape_drill::Tick(&session);  // [dev] the printer camera and tape drill (a latched enum read when off)
     coop::dev::puppet_gravgun_drill::Tick(&session);  // [dev] the puppet gravity gun drill (a latched read when off)
     coop::dev::detector_drill::Tick(&session);  // [dev] the metal detector drill (a latched enum read when off)
     coop::dev::vending_drill::Tick(&session);  // [dev] the vending machine drill (a latched enum read when off)
