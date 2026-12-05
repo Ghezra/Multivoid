@@ -66,8 +66,6 @@ constexpr ClientAuthorship AuthorshipOf(ReliableKind k) {
     case ReliableKind::CrankCue:    // a client's own crank; the host's passes them on
     case ReliableKind::RepeaterCue:    // a client's own use of a mic repeater; the host's passes them on
     case ReliableKind::RepeaterFrame:  // a client's own recording's frames; the host's passes them on
-    case ReliableKind::GunShot:  // a client's own shot; the host's passes them on
-    case ReliableKind::BoltShot:  // a client's own bolt; the host's passes them on
     case ReliableKind::WireAsk:
     case ReliableKind::WireCut:  // a client's own cut; the host's are its own
     case ReliableKind::WirePulse:
@@ -216,7 +214,6 @@ constexpr ClientAuthorship AuthorshipOf(ReliableKind k) {
     case ReliableKind::PropExplosionRequest:
     case ReliableKind::RodStrike:
     case ReliableKind::GarbageShot:
-    case ReliableKind::GunShotAsk:
     case ReliableKind::DollPose:  // a client's drag of a doll; the host's handler takes the client role's only
     case ReliableKind::BuildingAsk:  // a client's building act, asked of the host
     case ReliableKind::KerfurHoldAsk:  // a client's take_object on an Omega

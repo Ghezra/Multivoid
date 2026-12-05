@@ -19,7 +19,6 @@ set(VOTVCOOP_PROPS_SOURCES
     src/coop/props/joint_sync.cpp
     src/coop/props/arir_gun_sync.cpp
     src/coop/props/actor_frame.cpp
-    src/coop/props/gun_sync.cpp
     src/coop/props/prop_act_vending.cpp
     src/coop/props/vending_record_gate.cpp
     src/coop/props/prop_act_families.cpp

@@ -500,14 +500,9 @@ already went to the host as the hit lane's intent (`coop/player/hit_intent`), bu
 weapons from `list_weapons` and refused every shot as "no swinging item". Now:
 
 - **Damage:** the judge takes a fun gun in the shooter's hand as a 100 m reach whose damage is capped at the `damage` of
-  the host's copy of that gun (`coop/player/hit_judge`). Its facing, sight and on-target checks stand. A gun's hits,
-  sent while one is held, run from their own queue of 32 at 24 then 20 a second (a swing's is 8 at 4 then 2), so a
-  shotgun's pellets and an automatic's rate are not refused as a full queue.
-- **The shot** (`coop/props/gun_sync`): after each of its own hitscan shots, the shooter sends its eye, aim, pellets
-  and spread (`GunShot`; a client's through the host, at most forty a second). Every other peer plays the gun's fire
-  sound and muzzle flash on its copy of the shooter's hand item, and traces each pellet from the shooter's eye, with its
-  own spread, to leave the bullet hole and the material's impact sound and particles (`physSound`'s
-  `particles_damage`) where it lands.
+  the host's copy of that gun (`coop/player/hit_judge`). Its facing, sight and on-target checks stand.
+- **The shot** is the shots lane's (`coop/shots`): a gun's fire body is a numbered shot the host judges by the gun's
+  row, and a judged shot is cued to its watchers and shown on the shooter's mirror.
 - **A fired prop:** a fun gun's own bullet function is a player's spawn verb (`coop/props/prop_spawn_authoring`), so the
   prop a gun fires (the nerf gun's dart, the flare gun's flare, the prop gun's prop) crosses to the host as a player's
   birth with its velocity, and the host flies it. Not a launcher's rocket, sticky bomb or fireball: those are the
@@ -515,14 +510,10 @@ weapons from `list_weapons` and refused every shot as "no swinging item". Now:
   host's live copy of a client's rocket blew up beside the shooter, a second blast for one shot (`[V]` the explosion
   drill's `request_rocket`, three peers: one blast on each after the fix). (`[V]` `propgun`: slot 1's prop gun, loaded with a brick, fired three;
   all three bricks stood on the host as on slot 1.)
-- **The fireball gun** is the explosion lane's fourth launcher (`coop/world/explosion_request`): a client's fireball
-  born in its fire body is a shot (`ProjectileFired`, projectile 3, launcher 4), and its blast a request the host
-  judges against the shot's origin at the fireball's 2500 cm/s, then makes with the fireball class's own force, damage
-  and radius and its fire. As for a rocket, the other peers see the blast, not the flight.
-- **The crossbow's bolt** (`crossbowBolt_C`, a flying actor) is owned by its shooter, so its hit is the shooter's and
-  the hit lane carries a client's. It also goes out as it begins (`BoltShot`, through the host), and every other peer
-  flies a copy owned by its copy of the shooter's crossbow. A copy's damage is refused on every peer (the `addDamage`
-  watch now runs on the host too, for this alone); its push and its sticking stand.
+- **The fireball gun** is a launcher row of the shots lane (row 8): a client's fireball born in its fire body is a
+  judged shot, and its blast a request the host judges against the shot at the fireball's 2500 cm/s, then makes with the
+  fireball class's own force, damage and radius and its fire. As for a rocket, the other peers see the blast.
+- **The crossbow's bolt** is a shot actor of the shots lane, shown to watchers as an inert copy.
 
 A story save forbids the guns: a held one is dropped with "the g*ns are prohibited!" unless the game is sandbox or
 Christmas, or the gamemode's `unlockFunGunsInStory` is set. `[V]` (`coop/dev/entity_probe`, `gun`, three peers, the drill

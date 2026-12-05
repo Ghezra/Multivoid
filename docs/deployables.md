@@ -167,9 +167,9 @@ others. Two births that are not pieces go to the host the same way: a medium TV'
 TV at random in its begin play and ends itself, which a client refuses, so the host's TV is the one; and a pencil's use on
 a torn sheet (`prop_pencil_C`) makes a drawable paper (`prop_paper_drawable_C`) where the sheet was, which goes to the host
 as a torn sheet does, as does a thrown plunger's: landed, its projectile leaves a frozen plunger stuck where it hit,
-which the host makes for everyone. The flight itself goes out as it begins (`BoltShot`, kind 2, through the host, as a
-crossbow's bolt does): every other player flies a copy with the thrower's velocity, its swing and its tick refused (the
-tick's landing would stick a second plunger), and the copy ends where its flight turns. `[V]` (`coop/dev/entity_probe`, `groupa`, three peers): the host's spawner left one TV on every
+which the host makes for everyone. The flight is the host's too: a client's throw is a hosted shot of the shots lane
+(`coop/shots/shot_hosted`), whose projectile the host spawns with the throw's velocity and every peer mirrors as a world
+actor (the shots drill's `plunger` arm). `[V]` (`coop/dev/entity_probe`, `groupa`, three peers): the host's spawner left one TV on every
 peer; slot 1's drawable paper and candle were made by the host and reached the second client, and its use of the candle
 ended it on all three; (`groupd`) slot 1's thrown plunger stood frozen where it landed on the host and the second client;
 (`groupf`) slot 1's and the host's thrown plungers each flew on the two other players and ended there, two frozen plungers
@@ -321,21 +321,21 @@ remote (the hand lane's word). `[V]` (`remote`, three peers): slot 1's remote sw
 switch lane's 6 m, on every peer.
 A kavotia gun's and an Igetis gun's shot (`kavotiaShot_C`, `tentacleBallShot_C`) is a world actor the host mirrors; a
 client's own was its alone. The shot a client's own fire makes is removed when the fire returns and asked of the host
-(`GunShotAsk`, `coop/props/gun_sync`), which fires it within 6 m of the shooter for every peer. `[V]` (`shotguns`, three
+as a hosted shot (`coop/shots/shot_hosted`), which the host judges as any shot report and fires for every peer. `[V]` (`shotguns`, three
 peers): both of slot 1's shots were fired by the host and mirrored on both clients. A doohickey gun's laser
 (`doohickeyLazer_C`) shoots its beam and damage in its own begin play, so a client's fire is refused before the laser is
 made and asked of the host from the player's eyes; the host's laser is a world actor every peer mirrors, the shooter's
 own copy included. `[V]` (`shotguns`): the laser began at slot 1's eyes on the host and both clients.
 A sonic gun's blast pushes and damages the physics props around its holder's camera; a client's ran on copies the
 host's pose overwrote. Its own knockback, sound and wave stay the shooter's, and its eye and aim go to the host
-(`GunShotAsk` shot 3), which pushes and damages its own props the same way, level geometry shielding as the blast's own
+(a hosted shot of `coop/shots/shot_hosted`), which pushes and damages its own props the same way, level geometry shielding as the blast's own
 trace does. `[V]` (`sonic`, three peers): three boxes slot 1 blasted moved 3.6 m on the host and on slot 1's copy alike.
 A disc box's sticks (`discs`, a list of their kinds, at most 20) are the host's. A client's take (action 7) and put run on
 its copy, the taken stick crossing as its birth, and the list's change is asked of the host (ops 36, 37), whose sweep
 names the whole list (kind 39). `[V]` (`discs`, three peers): slot 1's put and take changed the host's list, and the
 second client took it.
 A star spawner sticks ceiling stars (`ceilingstars_C`, a save actor, not a prop) where its holder looks. A client's own
-stars are removed when its use returns and asked of the host (`GunShotAsk`), which sticks them there as a world actor
+stars are removed when its use returns and asked of the host (a hosted shot, `coop/shots/shot_hosted`), which sticks them there as a world actor
 every peer mirrors. `[V]` (`stars`, three peers): slot 1's stars stood on the host and both clients.
 A held evil Erie hold's hits are its holder's (each throws a small fireball at the holder); its 100th drags it off as an
 `erieDrag_C`. A client holder's drag is removed and asked of the host as a shot is, and a host holder's is caught as the

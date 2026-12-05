@@ -28,7 +28,6 @@
 #include "coop/items/inventory_pickup_sync.h"
 #include "coop/world/sky_sync.h"
 #include "coop/props/garbage_gun_sync.h"
-#include "coop/props/gun_sync.h"
 #include "coop/world/weather_lightning.h"
 #include "coop/world/weather_redsky.h"
 #include "coop/world/creature_event_relay.h"
@@ -501,15 +500,6 @@ bool HandleWorldEvent(const net::Session::ReliableMessage& msg) {
         std::memcpy(&p, msg.payload, sizeof(p));
         const int slot = msg.senderPeerSlot;
         ue_wrap::game_thread::Post([p, slot] { ::coop::weather_lightning::OnRodStrike(slot, p); });
-        break;
-    }
-    case net::ReliableKind::GunShotAsk: {
-        // CLIENT->HOST a shot its kavotia or Igetis gun fired (coop/props/gun_sync). Never relayed.
-        if (msg.payloadLen != sizeof(net::GunShotAskPayload)) break;
-        net::GunShotAskPayload p{};
-        std::memcpy(&p, msg.payload, sizeof(p));
-        const int slot = msg.senderPeerSlot;
-        ue_wrap::game_thread::Post([p, slot] { ::coop::gun_sync::OnGunShotAsk(slot, p); });
         break;
     }
     case net::ReliableKind::GarbageShot: {

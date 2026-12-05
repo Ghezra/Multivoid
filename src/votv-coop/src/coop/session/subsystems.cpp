@@ -297,7 +297,6 @@
 #include "coop/props/joint_sync.h"  // a weld, a strut and a glue point, the host's
 #include "coop/props/arir_gun_sync.h"  // an arir gun's beam is every player's, its hits the host's
 #include "coop/props/verb_birth.h"  // what a client's verb on a shared prop makes is the host's
-#include "coop/props/gun_sync.h"  // a fun gun's shot is seen and heard by every player
 #include "coop/voice/repeater_voice.h"  // a mic repeater's clip and stream are every player's
 #include "coop/world/dig_sync.h"  // the buried loot and the holes dug into it are the host's
 #include "coop/props/garbage_gun_sync.h"
@@ -543,7 +542,6 @@ void Install(coop::net::Session& session) {
     coop::wire_sync::Install(&session);  // a wire, its circuit and its parts, the host's
     coop::joint_sync::Install(&session);  // a weld, a strut and a glue point, the host's
     coop::arir_gun_sync::Install(&session);  // an arir gun's beam is every player's, its hits the host's
-    coop::gun_sync::Install(&session);  // a fun gun's shot is seen and heard by every player
     coop::dig_sync::Install(&session);  // the buried loot and the holes dug into it are the host's
     coop::camera_screen_sync::Install(&session);  // a camera's name and a TV's camera are the host's
     coop::garbage_gun_sync::Install(&session);  // a client's garbage gun clump is made by the host
@@ -820,7 +818,6 @@ void TickGameplay(coop::net::Session& session, bool isConnected, bool isHost,
     { PP::Scope _s{PP::Bucket::Interactable}; ue_wrap::ScopedWalkTimer _w{"sync:soap_sync"}; coop::soap_sync::Tick(); }
     { PP::Scope _s{PP::Bucket::Interactable}; ue_wrap::ScopedWalkTimer _w{"sync:prop_verb_sync"}; coop::prop_verb_sync::Tick(); }
     { PP::Scope _s{PP::Bucket::Interactable}; ue_wrap::ScopedWalkTimer _w{"sync:flame_sync"}; coop::flame_sync::Tick(); }
-    { PP::Scope _s{PP::Bucket::Interactable}; ue_wrap::ScopedWalkTimer _w{"sync:gun_sync"}; coop::gun_sync::Tick(); }
     { PP::Scope _s{PP::Bucket::Interactable}; ue_wrap::ScopedWalkTimer _w{"sync:wire_sync"}; coop::wire_sync::Tick(); }
     { PP::Scope _s{PP::Bucket::Interactable}; ue_wrap::ScopedWalkTimer _w{"sync:joint_sync"}; coop::joint_sync::Tick(); }
     { PP::Scope _s{PP::Bucket::Interactable}; ue_wrap::ScopedWalkTimer _w{"sync:arir_gun_sync"}; coop::arir_gun_sync::Tick(); }

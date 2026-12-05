@@ -95,7 +95,6 @@
 #include "coop/props/craft_sync.h"
 #include "coop/props/detector_sync.h"
 #include "coop/props/flame_sync.h"
-#include "coop/props/gun_sync.h"
 #include "coop/world/explosion_sync.h"
 #include "coop/voice/repeater_voice.h"
 #include "coop/dev/nail_act.h"
@@ -2847,10 +2846,9 @@ void GunStep(bool host, uint64_t t) {
     s_next = t + 2000u;
     void* const z = zombie();
     const int32_t oh = z ? R::FindPropertyOffset(R::ClassOf(z), L"health") : -1;
-    UE_LOGI("[GUN] %s t=%llu: sent %u, shown %u, holes %u, particles %u, bolts %u, bolt copies %u; zombie %p health %.1f",
-            host ? "host" : "client", static_cast<unsigned long long>(t / 1000u), coop::gun_sync::Sent(),
-            coop::gun_sync::Shown(), coop::gun_sync::Holes(), coop::gun_sync::Particles(), coop::gun_sync::Bolts(),
-            coop::gun_sync::BoltCopies(), z, oh >= 0 ? *reinterpret_cast<float*>(static_cast<char*>(z) + oh) : -1.f);
+    // The shots lane's own counters are its drill's (coop/dev/shots_drill); this probe reads the zombie's health alone.
+    UE_LOGI("[GUN] %s t=%llu: zombie %p health %.1f", host ? "host" : "client", static_cast<unsigned long long>(t / 1000u),
+            z, oh >= 0 ? *reinterpret_cast<float*>(static_cast<char*>(z) + oh) : -1.f);
     if (host && t >= 125000u) UE_LOGI("[ENTITY] done");
 }
 
@@ -7677,11 +7675,9 @@ void GroupFStep(coop::net::Session& session, bool host, uint64_t t) {
         uint8_t mask = 0;
         if (R::FindBoolProperty(R::ClassOf(o), L"frozen", off, mask) && off >= 0 && (static_cast<uint8_t*>(o)[off] & mask)) ++frozen;
     }
-    UE_LOGI("[GROUPF] %s t=%llu: torches at the hold %d | holder's own torch %d | slot 1 holds a torch %d | frozen plungers %d"
-            " | plungers thrown %u, flown here %u, ended %u",
+    UE_LOGI("[GROUPF] %s t=%llu: torches at the hold %d | holder's own torch %d | slot 1 holds a torch %d | frozen plungers %d",
             host ? "host" : "client", static_cast<unsigned long long>(t / 1000u), mounted, own && R::IsLive(own) ? 1 : 0,
-            oneTorch ? 1 : 0, frozen, coop::gun_sync::Plungers(), coop::gun_sync::PlungerCopies(),
-            coop::gun_sync::PlungersLanded());
+            oneTorch ? 1 : 0, frozen);
     if (host && t >= 98000u) UE_LOGI("[ENTITY] done");
 }
 

@@ -1705,15 +1705,6 @@ enum class ReliableKind : uint16_t {
     // shows it on its copy of that player's hand item; the host's casts make the fires. Not pre-world. FlameStatePayload.
     FlameState = 418,
 
-    // CLIENT->HOST its fun gun's hitscan shot, HOST->ALL a player's (coop/props/gun_sync): every other peer plays its
-    // sound and flash and leaves its bullet holes. Not pre-world. GunShotPayload.
-    GunShot = 419,
-
-    // CLIENT->HOST its crossbow's bolt or thrown plunger, HOST->ALL a player's (coop/props/gun_sync): every other peer
-    // flies a copy of it, a bolt's damage refused (the shooter's hit lane carries that), a plunger's landing left to the
-    // thrower's own (its stuck plunger is the host's). Not pre-world. BoltShotPayload.
-    BoltShot = 420,
-
     // CLIENT->HOST a wire this client's player drew (coop/props/wire_sync): its two ends, which the host makes it from.
     // Never relayed; not pre-world. WireAskPayload.
     WireAsk = 421,
@@ -1804,10 +1795,6 @@ enum class ReliableKind : uint16_t {
     // HOST->ALL an open container's glued props (coop/props/open_container_sync), on a change; to a joiner, every container
     // that holds one. Never relayed; not pre-world. OpenContainerStatePayload.
     OpenContainerState = 443,
-    // CLIENT->HOST a shot its player's kavotia, Igetis or doohickey gun fired (coop/props/gun_sync): the shot's class
-    // and its spawn transform. The host fires it, a world actor every peer mirrors. Never relayed; not pre-world.
-    // GunShotAskPayload.
-    GunShotAsk = 444,
     // CLIENT->HOST a drawable paper's picture when its drawer's screen closes; HOST->ALL the world's (coop/props/
     // paper_draw_sync), chunked (BlobChunkPayload): [u32 paper eid][u32 length][PNG]. Never relayed past the host; not
     // pre-world.
@@ -3213,28 +3200,6 @@ struct CrankCuePayload {
     uint8_t _pad[3];
 };
 static_assert(sizeof(CrankCuePayload) == 4, "CrankCuePayload must be 4 bytes");
-
-// A fun gun's shot (GunShot): the shooter's slot (the host's word), its pellets, its eye, its aim and its spread.
-struct GunShotPayload {
-    uint8_t slot;
-    uint8_t pellets;
-    uint8_t _pad[2];
-    float x, y, z;
-    float pitch, yaw;
-    float spread;
-};
-static_assert(sizeof(GunShotPayload) == 28, "GunShotPayload must be 28 bytes");
-
-// A crossbow's bolt or a thrown plunger (BoltShot): the shooter's slot (the host's word), what flies (0 a bolt, 1 the Zeus
-// bolt, 2 a plunger), where it began and its velocity.
-struct BoltShotPayload {
-    uint8_t slot;
-    uint8_t kind;
-    uint8_t _pad[2];
-    float loc[3];
-    float vel[3];
-};
-static_assert(sizeof(BoltShotPayload) == 28, "BoltShotPayload must be 28 bytes");
 
 // One end of a wire (coop/props/wire_sync): what it is on (kind 1 a prop, 2 a building piece, by eid; 3 another wire,
 // by save key), which of that wire's ends (comp 1 its first, 2 its second; 0 for a prop's or piece's body), and where,
@@ -6648,15 +6613,6 @@ struct KerfurHoldStatePayload {
     uint8_t _pad[2];
 };
 static_assert(sizeof(KerfurHoldStatePayload) == 12, "KerfurHoldStatePayload must be 12 bytes");
-
-// A client's fun gun shot for the host to fire (GunShotAsk): which shot class, where it began and its rotation.
-struct GunShotAskPayload {
-    uint8_t shot;      // coop/props/gun_sync's shot row
-    uint8_t _pad[3];
-    float locX, locY, locZ;
-    float pitch, yaw, roll;
-};
-static_assert(sizeof(GunShotAskPayload) == 28, "GunShotAskPayload must be 28 bytes");
 
 // An open container's glued props (OpenContainerState): the container's and each prop's element id, sorted.
 inline constexpr uint16_t kOpenContainerItems = 48;
