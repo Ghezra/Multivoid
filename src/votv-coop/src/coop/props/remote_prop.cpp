@@ -30,7 +30,6 @@
 #include "coop/props/rdrone_sync.h"  // OnBound: a drone copy bound after the host sent its state
 #include "coop/props/prop_act_state.h"  // Retry: a state family copy bound after the host sent its state
 #include "coop/props/wire_sync.h"  // OnBound: a wire, switch or part held for a copy not bound yet
-#include "coop/props/prop_verb_sync.h"  // OnBound: a prop verb family's copy bound after the host sent its state
 #include "coop/props/custom_picture_sync.h"  // OnBound: a frame, poster, rug or flag copy takes its held name
 #include "coop/props/joint_sync.h"  // OnBound: a weld, a tie or a glue point held for a copy not bound yet
 #include "coop/props/roomba_sync.h"  // OnBound: a cleaner copy bound after the host sent its state takes the state here
@@ -489,7 +488,6 @@ void RegisterPropMirror(coop::element::ElementId eid,
         coop::walker_state_client::OnBound(actor, key);  // a walker copy takes the host's held pose and hunt
         coop::prop_act_state::Retry(actor, static_cast<uint32_t>(eid));  // a state family copy takes the state held for it
         coop::wire_sync::OnBound(static_cast<uint32_t>(eid), actor);  // a wire switch's held state, a part's look, a wire's end
-        coop::prop_verb_sync::OnBound(static_cast<uint32_t>(eid), actor);  // a prop verb family's copy takes its held state
         coop::custom_picture_sync::OnBound(static_cast<uint32_t>(eid), actor);  // a frame, poster, rug or flag copy takes its held name
         coop::joint_sync::OnBound(static_cast<uint32_t>(eid), actor);  // a weld, a strut's tie or a glue point on it
         coop::roomba_sync::OnBound(static_cast<uint32_t>(eid), actor, cls.c_str());  // a cleaner copy joins the brush list and takes its held state

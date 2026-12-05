@@ -252,8 +252,8 @@ cookies and the empty tray, each made by the host and seen by the second client.
 ## Subclasses the lanes take as their parents
 
 Several lanes named their classes exactly and missed the store's and the world's data-only kinds of them. Now they take a
-class and its descendants: the prop verb lane (`coop/props/prop_verb_sync`: the store pizzas and the boxless ones, the runes,
-the Arir and argem kinds, the bee nest; its host sweep walks the kinds, and a hidden argem's reveal is part of its state), the
+class and its descendants: the fork's prop_act families (`coop/props/prop_act_curio` and its kin: the store pizzas and the
+boxless ones, the runes, the Arir and argem kinds, the bee nest; a hidden argem's reveal is part of its state), the
 craft lane (the portable bench and the cutting board), the gas can lane (the big can, its full kind, the mini and the funny
 can), the used-on family (the mop bucket is a water bucket), the wire lane (the teleport orb is a beam), the EX spawn catch
 (the bee nest's swarms) and the explosion source (the sticky pipe bomb is a pipe bomb). `[V]` (`groupk`, three peers): slot
@@ -263,8 +263,8 @@ can's fuel showed on slot 1.
 ## More of a client's uses that are the host's
 
 A safe a client cracks or hacks opens on the host: its `opened`, which spawns the safe's objects, is asked of the host
-(`PropVerbAsk` op 25), whose copy unlocks and opens once. An Arg2's shrimp hit, which grows it and at last lays an egg, ran
-on whichever copy the shrimp struck; a client refuses it, and the sweep names its `size`. A honey jar eaten in the world
+(`coop/props/prop_act_touch`), whose copy unlocks and opens once. An Arg2's shrimp hit, which grows it and at last lays an
+egg, ran on whichever copy the shrimp struck; a client refuses it, and the host's hit tells its `size` (`prop_act_critter`). A honey jar eaten in the world
 leaves its clean jar, which now goes to the host as a torn sheet does. The Erie gun's plushes, the fish gun's fish and the
 comet rifle's comet are a player's births, as a fun gun's are (`coop/props/prop_spawn_authoring`). The oil lamp's fuel is
 named by the sweep so a client's copy lights; its switch is prop_act's Switch family's (`coop/props/prop_act_switch`). A wire switch's

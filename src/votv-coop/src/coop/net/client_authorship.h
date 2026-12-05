@@ -61,7 +61,6 @@ constexpr ClientAuthorship AuthorshipOf(ReliableKind k) {
 
     case ReliableKind::CraftAsk:
     case ReliableKind::DigAsk:
-    case ReliableKind::PropVerbAsk:
     case ReliableKind::FlameState:  // a client's own flame; the host's passes them on
     case ReliableKind::CrankCue:    // a client's own crank; the host's passes them on
     case ReliableKind::RepeaterCue:    // a client's own use of a mic repeater; the host's passes them on
@@ -364,7 +363,6 @@ constexpr ClientAuthorship AuthorshipOf(ReliableKind k) {
     case ReliableKind::WindowImage:
     case ReliableKind::WindowSplotch:
     case ReliableKind::WindowTile:
-    case ReliableKind::PropVerbState:
     case ReliableKind::CameraWatchState:
     case ReliableKind::DoorDentState:
     case ReliableKind::CameraAimState:

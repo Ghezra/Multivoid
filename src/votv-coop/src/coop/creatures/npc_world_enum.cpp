@@ -200,9 +200,9 @@ constexpr const wchar_t* kGamemodeOutputs[] = {L"geomOcta_C",   L"eg_C",       L
 constexpr const wchar_t* kWaspNestOutputs[] = {L"waspSwarm_C", nullptr};
 constexpr const wchar_t* kWendSkullOutputs[] = {L"wendigoDreamer_C", L"wendussy_C", nullptr};
 constexpr const wchar_t* kBombBottleOutputs[] = {L"fire_C", nullptr};
-// A goose plush's break mints a hundred Rufus (a client's break is asked of the host, coop/props/prop_verb_sync).
+// A goose plush's break mints a hundred Rufus (a client's break is asked of the host, coop/props/prop_act_shot).
 constexpr const wchar_t* kGooseOutputs[] = {L"rufus_C", nullptr};
-// An arir crate's first use mints an Ariral slapper (a client's is asked of the host, coop/props/prop_verb_sync).
+// An arir crate's first use mints an Ariral slapper (a client's is asked of the host, coop/props/prop_act_curio).
 constexpr const wchar_t* kArirCrateOutputs[] = {L"arirSlapper_C", nullptr};
 // A mature puffball's break mints its burst, and the burst its spores (whose hit's planting is refused on a client).
 constexpr const wchar_t* kPuffballOutputs[] = {L"puffballExplosion_C", nullptr};

@@ -94,7 +94,7 @@ bool GunShotFrame(void* fn) {
 
 // A held tool that fires props of its own (not a fun gun): the Erie gun's plushes, the fish gun's fish, the comet rifle's
 // comet, a charged soft physgun's gravity gun. Any function of its class is a frame of its holder's use, and only the player
-// holding it runs one (a client refuses a world soft physgun's tick, coop/props/prop_verb_sync).
+// holding it runs one (a client refuses a world soft physgun's tick, coop/props/prop_act_touch).
 bool HandToolFrame(void* fn) {
     static const wchar_t* const kTools[] = {L"prop_erieGun_C", L"prop_fishGun_C", L"prop_rifleComet_C", L"prop_physgun_soft_C"};
     for (void* c = fn ? R::OuterOf(fn) : nullptr; c; c = R::SuperStructOf(c))

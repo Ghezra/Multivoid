@@ -121,8 +121,6 @@
 #include "coop/config/config_registry_rows_dev_wire.inc"
 // The printer camera and tape drill and its red arms: their own file, one concept.
 #include "coop/config/config_registry_rows_dev_photo_tape.inc"
-// The prop verb lane's red rows: their own file, one concept.
-#include "coop/config/config_registry_rows_dev_prop_verb.inc"
 // The families ported from the prop verb lane onto prop_act, their drill and its red arms: their own file, one concept.
 #include "coop/config/config_registry_rows_dev_prop_act_port.inc"
 // The joint lane's drill and its red arms: their own file, one concept.

@@ -9,7 +9,7 @@
 // is Apply::AtCommit), and the host judges the ask, reserves the hive, spends the held item through the hand lane at the commit
 // and writes the state (host first: nothing of the hive changes on any peer before the host's commit).
 // A honey take angers the hive: the host's commit sends a wasp swarm for a minute, a world actor every peer mirrors; the
-// asker's own swarm, born of its replay, is refused there as every client's is (the wasp nest's lane, prop_verb_wasp_nest).
+// asker's own swarm, born of its replay, is refused there as every client's is (coop/creatures/hunt_target).
 // The hive's state (bees, full, honey) is the family's state kind 2: every peer's copy takes it from the host.
 // Prior art for the shape: Ghezra/Multivoid's prop verb lane (#311), adopted into prop_act.
 

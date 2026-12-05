@@ -148,7 +148,7 @@ water to 5 and makes a dough ball above it; a client's made the dough ball on th
 bucket's water back. A scuba tank's left click on a scuba mask with no tank puts the tank's fuel in the mask; a client's
 filled its own copy alone. Both now go through the same family: the host checks the bucket's water or that the mask has no
 tank, writes the bucket (`bucket_sync` tells every player) and spawns the dough ball, or writes the mask's fuel, which
-`prop_verb_sync`'s sweep names to every player with the mask's own `init`.
+the stock family (`coop/props/prop_act_stock`) tells every player, the mask's own `init` showing it.
 
 A torch used on a torch holder, and a camcorder on its tripod, are mounted the same way: the holder's `putTorch` and the
 tripod's `putCamOn` copy the held item's record onto a new one attached to them. A client's stood on that client alone, so
@@ -162,8 +162,8 @@ copy of the holder runs its own take on that torch, which goes into the taker's 
 its holder and ends the torch for everyone. `[V]` (`coop/dev/entity_probe`, `groupf`, three peers): at a map holder, slot
 1's copy held one torch, not two; its take was granted, the torch left the holder on the host and both clients, and slot 1
 held it. A tripod's turns (its `ActionName` rotations and its wheel while used) step its angles and run `setAngle`; a client's
-are told to the host (`PropVerbAsk` op 21, the three angles packed in its spare bytes), which turns its own, and its sweep
-names the angles to every player, the camcorder on it turning with the host's.
+`setAngle` is cancelled and its angles asked of the host as the state it wants (`coop/props/prop_act_gadget`), which turns its
+own and tells every player the angles, the camcorder on it turning with the host's.
 
 `[V]` (`coop/dev/entity_probe`, `usedon`, three peers): slot 1's cookie dough, dough ball and fries on the host's tray, mold
 and meatball made a cookie tray, a filled mold and a streamer bait on the host; slot 1 showed the same three, the originals
@@ -181,7 +181,7 @@ and moved its own copy's count, so a stack or a mask could give the same brick o
 shared one is cancelled and asked of the host (`HostAction`, `coop/props/prop_act_hostact`, applied at the grant): the host
 runs the prop's own action 4 with the asker's body as its player, or counts a brick off the stack and spawns it at the
 stack's socket (the host cannot put an item in a client's hands, so the asker picks the brick up). The mask's fuel, the
-roll's sheets and the stack's bricks go out on `prop_verb_sync`'s sweep. A poo striking a toilet roll is the host's strike
+roll's sheets and the stack's bricks are the stock family's state, told as the host's apply moves them. A poo striking a toilet roll is the host's strike
 alone: a client's copy is refused it, and the host's explosion and both ends reach every player.
 
 `[V]` (`coop/dev/entity_probe`, `hostact`, three peers): slot 1's action 4 opened the host's bandage bag, took the tank of 50
@@ -192,8 +192,8 @@ slot 1; slot 2 had the host's tank and counts.
 
 An eaten banana leaves its husk (a slip hazard) and an eaten food box its empty box, from the food's own `eaten`, which runs
 on the eater's machine: a client's stood on that client alone. A client's `eaten` of either is now refused there and asked
-of the host (`PropVerbAsk` op 22), which spawns the leftover where the world food stands, ahead of the eat's commit on the
-one lane, or at the eater for a food eaten from the hand; the host's own eats leave theirs as before. `[V]`
+of the host (`coop/props/prop_act_self`, an ask naming the eater's own player), which spawns the leftover where the world
+food stands, or at the eater for a food eaten from the hand or one the eat's commit has ended already; the host's own eats leave theirs as before. `[V]`
 (`coop/dev/entity_probe`, `leftover`, three peers): slot 1's world banana and food box and a banana from its hand left two
 husks and an empty box on the host and slot 1.
 
@@ -202,7 +202,7 @@ husks and an empty box on the host and slot 1.
 A compost bucket (an open container) eats the foods put in it on each tick of its own (`freezed`, by their volume) and
 builds a level from 0 to 5, and scrap paper used on it at 5 empties it and gives fertilizer. Each copy ate its own foods and
 built its own level, and a client's harvest emptied its copy alone, so the host's stayed full and the fertilizer could be
-taken again. Now its `freezed` runs on the host alone (the eaten foods' ends cross), `prop_verb_sync`'s sweep names its level
+taken again. Now its `freezed` runs on the host alone (the eaten foods' ends cross) and tells its level (`coop/props/prop_act_stock`)
 to every player (each copy's own `upd` shows it), and a client's harvest joins the used-on family: the host empties its
 bucket and spawns the fertilizer at the asker. `[V]` (`coop/dev/entity_probe`, `compost`, three peers): the host's bucket at
 level 5 showed 5 on slot 1; slot 1's scrap paper took it to 0 on both, and the fertilizer stood by slot 1 on all three.
@@ -211,7 +211,7 @@ level 5 showed 5 on slot 1; slot 1's scrap paper took it to 0 on both, and the f
 
 A varg plush, lit, plays its song and at the song's end names itself coal (its look follows its name); water names it a
 varg again. Each copy changed its own, and the host's change was never shown. Now a client refuses both, and
-`prop_verb_sync`'s sweep names coal or not to every player, whose copy takes the name and its look. A Tio (`prop_shitlog_C`)
+the host's tells coal or not to every player (`coop/props/prop_act_curio`), whose copy takes the name and its look. A Tio (`prop_shitlog_C`)
 counts its hits and past 50 gives a gift, six a day. A client's own hit counted on its copy and gave its gift there alone;
 now the client plays its knock and asks the host, whose copy counts the hit and gives the gift, which crosses as a host
 birth. `[V]` (`coop/dev/entity_probe`, `groupc`, three peers): the host's varg turned coal and back on slot 1, and the
@@ -228,8 +228,8 @@ Monique plush (`prop_moniquePlush_C`): its `eaten` spawns the plush where that b
 the destroy crossed and the plush stood on that client alone; the plush now goes to the host as a torn sheet does. A
 balloon pack's left use on a nail (`prop_balloonPack_C`) spawns a balloon tied to it (`setNail`, which writes `nailKey`):
 a client's tied balloon goes to the host the same way, its record carrying the key, and on every peer a balloon with a key
-and no nail is tied to the nail of that key by its own `setNail` (`coop/props/prop_verb_sync`; a client's copy of the
-host's nail is not in its gamemode's key map, where the game's own `processKeys` looks). `[V]` (`groupg`, three peers): the
+and no nail was tied to the nail of that key by its own `setNail` by the fork's prop verb lane; the tie is now
+`coop/building/building_nail`'s, whose watch on `setNail` leaves the host's tie the one that holds `[?]`. `[V]` (`groupg`, three peers): the
 host's and slot 1's balloons stood tied to the host's nail on all three peers; slot 1's eaten baguette left one plush, made
 by the host and seen by the second client, and the other baguette gone.
 

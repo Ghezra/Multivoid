@@ -397,7 +397,7 @@ bool IsStuckPlunger(void* actor) {
 }
 
 // A balloon a balloon pack's left use tied to a nail: its setNail wrote `nailKey` inside the use, before the drain reads it,
-// so the record the intent carries names the nail (coop/props/prop_verb_sync ties every copy by it).
+// so the record the intent carries names the nail (coop/building/building_nail ties the copies by it).
 bool IsTiedBalloon(void* actor) {
     static R::InstanceOffset s_key(L"nailKey");
     void* const base = actor ? R::FindClass(L"prop_balloon_C") : nullptr;

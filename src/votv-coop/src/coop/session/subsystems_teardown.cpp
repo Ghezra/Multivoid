@@ -218,7 +218,6 @@
 #include "coop/props/coast_grab.h"
 #include "coop/props/soap_sync.h"
 #include "coop/props/detector_sync.h"  // a metal detector's beep and pulse, every player's
-#include "coop/props/prop_verb_sync.h"  // a treasure chest's and a bee box's state are the host's
 #include "coop/props/flame_sync.h"  // a flamethrower's flame is every player's, its fires the host's
 #include "coop/props/arir_gun_sync.h"  // an arir gun's beam is every player's, its hits the host's
 #include "coop/props/verb_birth.h"  // what a client's verb on a shared prop makes is the host's
@@ -466,7 +465,6 @@ DisconnectStats DisconnectAll(DisconnectEdge edge) {
     coop::camera_screen_sync::OnDisconnect();
     coop::coast_grab::OnDisconnect();
     coop::soap_sync::OnDisconnect();
-    coop::prop_verb_sync::OnDisconnect();
     coop::flame_sync::OnDisconnect();
     coop::arir_gun_sync::OnDisconnect();
     coop::voice::repeater_voice::OnDisconnect();

@@ -12,8 +12,6 @@ set(VOTVCOOP_PROPS_SOURCES
     src/coop/props/soap_sync.cpp
 
     src/coop/props/craft_sync.cpp
-    src/coop/props/prop_verb_sync.cpp
-    src/coop/props/prop_verb_helpers.cpp
     src/coop/props/flame_sync.cpp
     src/coop/props/save_key.cpp
     src/coop/props/arir_gun_sync.cpp

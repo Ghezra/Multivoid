@@ -34,7 +34,7 @@ inline constexpr uint32_t kMagic = 0x564D5450u;
 // This file is past the 1500-line hard cap and stays there: it is the single-feature exception the
 // rule names. One wire format, whose enum, payload structs and static_asserts are read together;
 // splitting it would put a kind's number in one file and its bytes in another.
-inline constexpr uint16_t kProtocolVersion = 425;
+inline constexpr uint16_t kProtocolVersion = 426;
 
 // The build line. Ghezra/Multivoid's builds are their own line, shown "bg283" where upstream's are "b283": its numbers
 // are minted apart from upstream's, so the same number names two different wires. A line build sets kLineBit, and
@@ -161,7 +161,7 @@ enum class MsgType : uint8_t {
 inline constexpr size_t kReliableKindSpace = 1024;
 
 // Payload kinds carried inside a Reliable message. A retired value is never reused: 16, 17, 21,
-// 22, 24, 26, 29, 43, 44, 71, 138, 188, 306, 307, 308, 309, 317 and 318 stay unassigned; 32 and 128 are reserved. Two bytes on the wire
+// 22, 24, 26, 29, 43, 44, 71, 138, 188, 306, 307, 308, 309, 317, 318, 416 and 417 stay unassigned; 32 and 128 are reserved. Two bytes on the wire
 // (ReliableHeader::kind), so a kind may take any value below kReliableKindSpace. The first kind at or past 256
 // ships with a kProtocolVersion bump: an older build reads only the low byte.
 enum class ReliableKind : uint16_t {
@@ -1678,17 +1678,6 @@ enum class ReliableKind : uint16_t {
     // hole's copy this client's player filled (op 1). coop/world/dig_sync. Not pre-world. DigHolePayload.
     DigHole = 415,
 
-    // CLIENT->HOST: this client's verb on such a prop (a chest's open, a hive's bees, a family's own), refused on its copy
-    // and asked, and its answer to a grant (done or not). The host judges the sender's reach and the prop's state and runs
-    // the verb on its own copy; a two-phase verb is reserved for one asker. Never relayed. PropVerbAskPayload.
-    PropVerbAsk = 416,
-
-    // HOST->ALL: a prop verb family's prop (coop/props/prop_verb_sync and its families, prop_verb_*) whose state a verb or
-    // its own tick changed; to a joiner, every one at its ready edge (`join`); to one asker, a refusal's state, or the grant
-    // of a two-phase verb (`granted`), which its copy runs on its own side. Never relayed; not pre-world.
-    // PropVerbStatePayload.
-    PropVerbState = 417,
-
     // CLIENT->HOST its flamethrower's flame on or off, HOST->ALL a player's (coop/props/flame_sync): every other peer
     // shows it on its copy of that player's hand item; the host's casts make the fires. Not pre-world. FlameStatePayload.
     FlameState = 418,
@@ -3157,30 +3146,6 @@ struct DigHolePayload {
 };
 static_assert(sizeof(DigHolePayload) == 32, "DigHolePayload must be 32 bytes");
 
-// A prop verb family's prop (PropVerbState): its element id, its kind and what its flags and value hold, each the family's
-// (coop/props/prop_verb_*: 1 a treasure chest, its 1 key, 2 open, 4 gold; 2 a bee box, its 1 bees, 2 full, and its honey
-// in steps of ten as the value). The client checks each against its family before its copy is looked up.
-struct PropVerbStatePayload {
-    uint32_t eid;
-    uint8_t  kind;
-    uint8_t  flags;
-    uint8_t  granted;  // 0 none; a grant of the family's (a hive's 1 bees, 2 honey): this slot's copy runs its own verb
-    uint8_t  join;     // 1: a joiner's snapshot, which plays no transition
-    int32_t  value;
-};
-static_assert(sizeof(PropVerbStatePayload) == 12, "PropVerbStatePayload must be 12 bytes");
-
-// A client's verb on a prop verb family's prop, or its answer to a grant (PropVerbAsk): the prop's element id (0 for an op
-// of no prop) and the op (1 a chest's open, 2 its gold, 3 a hive's bees, 4 its honey; 5 the bees went in, 6 they did not,
-// 7 the honey was taken, 8 it was not; each later family's ops in its own file), and the op's argument bytes, zero for an
-// op that takes none (its family judges them).
-struct PropVerbAskPayload {
-    uint32_t eid;
-    uint8_t  op;
-    uint8_t  arg[3];
-};
-static_assert(sizeof(PropVerbAskPayload) == 8, "PropVerbAskPayload must be 8 bytes");
-
 // A flamethrower's flame (FlameState): the slot of the player holding it (the host's word; a client's own is its
 // sender's) and whether it is on.
 struct FlameStatePayload {
@@ -3252,9 +3217,11 @@ struct PhotoFlashAskPayload {
 static_assert(sizeof(PhotoFlashAskPayload) == 16, "PhotoFlashAskPayload must be 16 bytes");
 
 // A state family's prop (PropActState): its element id, the family's state kind (1 a treasure chest, 2 a bee box, 3 a switch, 4 a
-// butter churn's crank, 5 its level, 6 a vending machine) and the family's own bytes of state, `len` of them (a chest's one byte of
-// flags; a hive's flags byte and its honey; a switch's on byte and its level byte; a churn's crank one byte, its level the milk as a
-// float and a butter byte; a vending machine's balance as an int32, a count byte and that many int16 stocks). The wire carries
+// butter churn's crank, 5 its level, 6 a vending machine; the fork's 201..204 the curios, critters, stock and gadgets) and the
+// family's own bytes of state, `len` of them (a chest's one byte of flags; a hive's flags byte and its honey; a switch's on byte and
+// its level byte, and an oil lamp's fuel as a float after them; a churn's crank one byte, its level the milk as a float and a butter
+// byte; a vending machine's balance as an int32, a count byte and that many int16 stocks; a fork family's six, coop/props/
+// prop_act_kit: the prop's class in its family, a flags byte and an int32). The wire carries
 // the 8 bytes before `bytes` and `len` bytes after them (the ShotReport shape). `join` is 1 for a joiner's snapshot, which plays
 // no transition. `pad` is zero, and a receiver refuses a message that sets it; the family's own `valid` demands its exact length.
 inline constexpr uint8_t kPropActStateMaxBytes = 200;
