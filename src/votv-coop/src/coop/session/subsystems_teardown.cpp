@@ -220,8 +220,6 @@
 #include "coop/props/detector_sync.h"  // a metal detector's beep and pulse, every player's
 #include "coop/props/prop_verb_sync.h"  // a treasure chest's and a bee box's state are the host's
 #include "coop/props/flame_sync.h"  // a flamethrower's flame is every player's, its fires the host's
-#include "coop/props/wire_sync.h"  // a wire, its circuit and its parts, the host's
-#include "coop/props/joint_sync.h"  // a weld, a strut and a glue point, the host's
 #include "coop/props/arir_gun_sync.h"  // an arir gun's beam is every player's, its hits the host's
 #include "coop/props/verb_birth.h"  // what a client's verb on a shared prop makes is the host's
 #include "coop/voice/repeater_voice.h"  // a mic repeater's clip and stream are every player's
@@ -232,10 +230,7 @@
 #include "coop/props/paper_draw_sync.h"
 #include "coop/building/building_ask.h"
 #include "coop/props/prop_save_data.h"
-#include "coop/props/photo_sync.h"  // a printed photo's picture is the host's save's on every peer
-#include "coop/props/tape_sync.h"  // a tape's repair is the host's
 #include "coop/props/bucket_pour.h"  // a client's tipped bucket pours on the host
-#include "coop/props/custom_picture_sync.h"  // a custom picture's file name is the host's
 #include "coop/props/rdrone_sync.h"  // the remote drone is the host's; a ridden sled its rider's to sync
 
 #include "coop/interactables/cremator_fuel.h"  // the cremator's fuel, valve and nozzle are the host's
@@ -436,10 +431,7 @@ DisconnectStats DisconnectAll(DisconnectEdge edge) {
     coop::whiteboard_sync::OnDisconnect();
     coop::wall_preview_sync::OnDisconnect();  // the previews shown
     coop::rdrone_sync::OnDisconnect();  // the drone states held and known, the sled ridden
-    coop::photo_sync::OnDisconnect();  // the parts held, the prints due, the pictures sent
-    coop::tape_sync::OnDisconnect();  // the counts said
     coop::bucket_pour::OnDisconnect();  // the blobs held, the budgets
-    coop::custom_picture_sync::OnDisconnect();  // the counts said
     coop::kerfur_color_sync::OnDisconnect();
     coop::cave_rock_sync::OnDisconnect();
     coop::shrimp_eater_authority::OnDisconnect();
@@ -468,8 +460,6 @@ DisconnectStats DisconnectAll(DisconnectEdge edge) {
     coop::soap_sync::OnDisconnect();
     coop::prop_verb_sync::OnDisconnect();
     coop::flame_sync::OnDisconnect();
-    coop::wire_sync::OnDisconnect();
-    coop::joint_sync::OnDisconnect();
     coop::arir_gun_sync::OnDisconnect();
     coop::voice::repeater_voice::OnDisconnect();
     coop::dig_sync::OnDisconnect();

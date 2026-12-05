@@ -293,8 +293,6 @@
 #include "coop/props/detector_sync.h"  // a metal detector's beep and pulse, every player's
 #include "coop/props/prop_verb_sync.h"  // a treasure chest's and a bee box's state are the host's
 #include "coop/props/flame_sync.h"  // a flamethrower's flame is every player's, its fires the host's
-#include "coop/props/wire_sync.h"  // a wire, its circuit and its parts, the host's
-#include "coop/props/joint_sync.h"  // a weld, a strut and a glue point, the host's
 #include "coop/props/arir_gun_sync.h"  // an arir gun's beam is every player's, its hits the host's
 #include "coop/props/verb_birth.h"  // what a client's verb on a shared prop makes is the host's
 #include "coop/voice/repeater_voice.h"  // a mic repeater's clip and stream are every player's
@@ -305,10 +303,7 @@
 #include "coop/props/paper_draw_sync.h"
 #include "coop/building/building_ask.h"
 #include "coop/props/prop_save_data.h"
-#include "coop/props/photo_sync.h"  // a printed photo's picture is the host's save's on every peer
-#include "coop/props/tape_sync.h"  // a tape's repair is the host's
 #include "coop/props/bucket_pour.h"  // a client's tipped bucket pours on the host
-#include "coop/props/custom_picture_sync.h"  // a custom picture's file name is the host's
 #include "coop/props/rdrone_sync.h"  // the remote drone is the host's; a ridden sled its rider's to sync
 #include "coop/world/creature_event_relay.h"  // the host's creature events, carried to every client's count
 
@@ -501,10 +496,7 @@ void Install(coop::net::Session& session) {
     // The shutdown install and the window title are called from the boot timeline directly, not
     // here: they must work before the local player is possessed, since a player may close the
     // window on the splash.
-    coop::photo_sync::Install(&session);  // a printed photo's picture is the host's save's on every peer
-    coop::tape_sync::Install(&session);  // a tape's repair is the host's
     coop::bucket_pour::Install(&session);  // a client's tipped bucket pours on the host
-    coop::custom_picture_sync::Install(&session);  // a custom picture's file name is the host's
     coop::rdrone_sync::Install(&session);  // the remote drone is the host's; a ridden sled its rider's to sync
     coop::kerfur_color_sync::Install(&session);  // a custom-colour kerfur's colour: the host's
     coop::arir_ship_sync::Install(&session);  // the Ariral ship in the sky
@@ -539,8 +531,6 @@ void Install(coop::net::Session& session) {
     coop::soap_sync::Install(&session);  // a soap bar's uses are the host's
     coop::prop_verb_sync::Install(&session);  // a treasure chest's and a bee box's state are the host's
     coop::flame_sync::Install(&session);  // a flamethrower's flame is every player's, its fires the host's
-    coop::wire_sync::Install(&session);  // a wire, its circuit and its parts, the host's
-    coop::joint_sync::Install(&session);  // a weld, a strut and a glue point, the host's
     coop::arir_gun_sync::Install(&session);  // an arir gun's beam is every player's, its hits the host's
     coop::dig_sync::Install(&session);  // the buried loot and the holes dug into it are the host's
     coop::camera_screen_sync::Install(&session);  // a camera's name and a TV's camera are the host's
@@ -627,7 +617,6 @@ void DisconnectSlot(coop::net::Session& session, int slot) {
     coop::ground_hose_sync::OnPeerLeftSlot(slot);  // the leaver's half-sent hoses
     coop::hook_sync::OnPeerLeftSlot(slot);  // the leaver's OWNER-PHASE hook mirrors; anchored ones are the host's and stay
     coop::player_inventory_sync::OnDisconnectForSlot(slot);  // re-arm the on-join push; the leaver's profile stays held
-    coop::photo_sync::OnPeerGone(static_cast<uint8_t>(slot));  // a picture it had half sent
     coop::wall_preview_sync::OnPeerLeft(static_cast<uint8_t>(slot));  // the leaver's preview goes
     coop::chair_seat::OnPeerLeft(slot);  // the chair it sat on is free
     coop::whiteboard_sync::OnPeerLeftSlot(slot);  // the leaver's half-sent board pictures
@@ -818,8 +807,6 @@ void TickGameplay(coop::net::Session& session, bool isConnected, bool isHost,
     { PP::Scope _s{PP::Bucket::Interactable}; ue_wrap::ScopedWalkTimer _w{"sync:soap_sync"}; coop::soap_sync::Tick(); }
     { PP::Scope _s{PP::Bucket::Interactable}; ue_wrap::ScopedWalkTimer _w{"sync:prop_verb_sync"}; coop::prop_verb_sync::Tick(); }
     { PP::Scope _s{PP::Bucket::Interactable}; ue_wrap::ScopedWalkTimer _w{"sync:flame_sync"}; coop::flame_sync::Tick(); }
-    { PP::Scope _s{PP::Bucket::Interactable}; ue_wrap::ScopedWalkTimer _w{"sync:wire_sync"}; coop::wire_sync::Tick(); }
-    { PP::Scope _s{PP::Bucket::Interactable}; ue_wrap::ScopedWalkTimer _w{"sync:joint_sync"}; coop::joint_sync::Tick(); }
     { PP::Scope _s{PP::Bucket::Interactable}; ue_wrap::ScopedWalkTimer _w{"sync:arir_gun_sync"}; coop::arir_gun_sync::Tick(); }
     { PP::Scope _s{PP::Bucket::Interactable}; ue_wrap::ScopedWalkTimer _w{"sync:dig_sync"}; coop::dig_sync::Tick(); }
     { PP::Scope _s{PP::Bucket::Interactable}; ue_wrap::ScopedWalkTimer _w{"sync:kerfur_reports_guard"}; coop::kerfur_reports_guard::Tick(); }
@@ -836,7 +823,6 @@ void TickGameplay(coop::net::Session& session, bool isConnected, bool isHost,
     coop::bucket_pour::Tick();
     coop::cave_rock_sync::Tick();
     coop::chair_seat::Tick();
-    coop::custom_picture_sync::Tick();
     coop::easter_sync::Tick();
     coop::erie_sync::Tick();
     coop::firetank_sync::Tick();
@@ -849,12 +835,10 @@ void TickGameplay(coop::net::Session& session, bool isConnected, bool isHost,
     coop::kerfur_hold_sync::Tick();
     coop::nisse_sync::Tick();
     coop::npc_montage_relay::Tick();
-    coop::photo_sync::Tick();
     coop::prank_sync::Tick();
     coop::rdrone_sync::Tick();
     coop::scout_target::Tick();
     coop::shrimp_eater_authority::Tick();
-    coop::tape_sync::Tick();
     coop::wolfgang_sync::Tick();
     coop::zombie_sync::Tick();
 }

@@ -1642,24 +1642,9 @@ enum class ReliableKind : uint16_t {
     // CLIENT->HOST: this client's flight of a drone from its laptop (op 1, the sliders' summed moves) or its press of
     // the drone's switch (op 2, judged by reach). The host runs it on its own copy. Never relayed. RdroneAskPayload.
     RdroneAsk = 403,
-    // Both ways, chunked (BlobChunkPayload), a picture in parts (coop/props/photo_sync): CLIENT->HOST op 1, this
-    // client's camera print, its capture; HOST->ALL op 2, a printed photo's picture with its index in the host's save,
-    // naming the printer when a client's print filed it. Never relayed; not pre-world.
-    PhotoImage = 404,
-    // CLIENT->HOST: this client's tape click on a prop (coop/props/tape_sync). Never relayed. TapeAskPayload.
-    TapeAsk = 405,
-    // HOST->the asker: the host's answer to a tape click: mended, at full or refused, and the tape's uses left. Never
-    // relayed. TapeStatePayload.
-    TapeState = 406,
     // CLIENT->HOST: the pour blobs this client's tipped bucket spawned in its world, their place and velocity, which the
     // host spawns itself (coop/props/bucket_pour). Never relayed; not pre-world. BucketPourAskPayload.
     BucketPourAsk = 407,
-    // CLIENT->HOST: this client's custom picture pick on a frame or poster, its file name (coop/props/custom_picture_sync).
-    // Never relayed; not pre-world. CustomPicturePayload.
-    PictureAsk = 408,
-    // HOST->ALL: a frame's or poster's custom picture file name; to a joiner, every named frame and held poster; to a
-    // refused asker, the host's name. Never relayed; not pre-world. CustomPicturePayload.
-    PictureState = 409,
     // HOST->ALL, chunked (BlobChunkPayload): the bay window's whole grime picture in parts
     // (coop/interactables/window_dirt_sync): to a joiner at its connect, and in place of its tiles when most of the
     // window changed at once. Never relayed; not pre-world.
@@ -1705,55 +1690,10 @@ enum class ReliableKind : uint16_t {
     // shows it on its copy of that player's hand item; the host's casts make the fires. Not pre-world. FlameStatePayload.
     FlameState = 418,
 
-    // CLIENT->HOST a wire this client's player drew (coop/props/wire_sync): its two ends, which the host makes it from.
-    // Never relayed; not pre-world. WireAskPayload.
-    WireAsk = 421,
-
-    // HOST->ALL a wire the host's world has, its save key and its two ends (coop/props/wire_sync): every peer makes its
-    // copy, a joiner every wire made this session. Not pre-world. WireBornPayload.
-    WireBorn = 422,
-
-    // CLIENT->HOST a wire this client's player cut, HOST->ALL a wire the host's world lost (coop/props/wire_sync), by its
-    // save key. Not pre-world. WireCutPayload.
-    WireCut = 423,
-
-    // CLIENT->HOST this client's player's spark on a wire or a wire part, its spark held there or let go, or its press
-    // of a wire button (coop/props/wire_sync): the host runs it in its circuit. Never relayed; not pre-world.
-    // WirePulsePayload.
-    WirePulse = 424,
-
-    // HOST->ALL the wire parts its circuits turned on or off (coop/props/wire_sync): every client shows their light,
-    // sound and effects. Not pre-world. WirePowerPayload.
-    WirePower = 425,
-
-    // CLIENT->HOST a weld this client's player made (coop/props/joint_sync): its two props and places, which the host
-    // welds. Never relayed; not pre-world. WeldAskPayload.
-    WeldAsk = 426,
-
-    // HOST->ALL a weld the host's world made, its save key, props and places (coop/props/joint_sync): every peer welds
-    // its copies. Not pre-world. WeldBornPayload.
-    WeldBorn = 427,
-
-    // CLIENT->HOST a strut this client's player set with the strut maker (coop/props/joint_sync): its place and two
-    // ends, which the host makes. Never relayed; not pre-world. GstAskPayload.
-    GstAsk = 428,
-
-    // HOST->ALL a strut's two ends (coop/props/joint_sync): every peer ties its copy of the strut, to a joiner every
-    // strut tied. Not pre-world. GstTiePayload.
-    GstTie = 429,
-
-    // HOST->ALL a glue point the host's glue left on a prop (coop/props/joint_sync): every peer puts one there, a joiner
-    // every one. Not pre-world. GlueBornPayload.
-    GlueBorn = 430,
-
     // CLIENT->HOST its arir gun's shot or its opening or closing, HOST->ALL a player's (coop/props/arir_gun_sync): every
     // other peer fires, opens or closes its copy; the host's copy of a client's gun fires the beam whose hits count.
     // Not pre-world. ArirGunPayload.
     ArirGun = 431,
-
-    // CLIENT->HOST a glue point its player's glue bottle left on a prop (coop/props/joint_sync): the host makes it on its
-    // copy of that prop and sends it to all as GlueBorn. Never relayed; not pre-world. GlueBornPayload.
-    GlueAsk = 432,
 
     // HOST->ALL: a montage a creature's graph started on the host, on an Npc element (coop/creatures/npc_montage_relay):
     // each client's copy plays it on the named component. A start, sent once; never relayed; not pre-world. Late join:
@@ -3023,27 +2963,6 @@ struct RdroneAskPayload {
 };
 static_assert(sizeof(RdroneAskPayload) == 20, "RdroneAskPayload must be 20 bytes");
 
-// A client's tape click (TapeAsk): the tape's element id and the prop's it names.
-struct TapeAskPayload {
-    uint32_t tape;
-    uint32_t prop;
-};
-static_assert(sizeof(TapeAskPayload) == 8, "TapeAskPayload must be 8 bytes");
-
-// The host's answer (TapeState): the click's result and the tape's uses after it.
-inline constexpr uint8_t kTapeMended  = 1;  // the host's prop is at full again; one use taken
-inline constexpr uint8_t kTapeFine    = 2;  // the host's prop was at full; no use taken
-inline constexpr uint8_t kTapeRefused = 3;  // no tape, no prop or not in reach
-inline constexpr uint8_t kTapeUses    = 4;  // to every other client: the tape's uses after a repair (`prop` 0)
-struct TapeStatePayload {
-    uint32_t tape;
-    uint32_t prop;
-    int32_t  uses;
-    uint8_t  result;
-    uint8_t  pad[3];  // zero
-};
-static_assert(sizeof(TapeStatePayload) == 16, "TapeStatePayload must be 16 bytes");
-
 // One pour blob of a client's tipped bucket (BucketPourAsk): where it was born and its velocity, cm and cm/s.
 struct BucketPourBlob {
     float px, py, pz;
@@ -3201,132 +3120,6 @@ struct CrankCuePayload {
 };
 static_assert(sizeof(CrankCuePayload) == 4, "CrankCuePayload must be 4 bytes");
 
-// One end of a wire (coop/props/wire_sync): what it is on (kind 1 a prop, 2 a building piece, by eid; 3 another wire,
-// by save key), which of that wire's ends (comp 1 its first, 2 its second; 0 for a prop's or piece's body), and where,
-// in the actor's own frame.
-inline constexpr uint8_t kWireEndProp = 1, kWireEndBuilding = 2, kWireEndWire = 3;
-inline constexpr int kWireKeyChars = 32;
-struct WireEnd {
-    uint8_t kind;
-    uint8_t comp;
-    uint8_t _pad[2];
-    uint32_t eid;
-    float rel[3];
-    char key[kWireKeyChars];
-};
-static_assert(sizeof(WireEnd) == 52, "WireEnd must be 52 bytes");
-
-// A wire a client's player drew (WireAsk): its ends, and the client's number for its own copy.
-struct WireAskPayload {
-    uint16_t nonce;
-    uint8_t _pad[2];
-    WireEnd a;
-    WireEnd b;
-};
-static_assert(sizeof(WireAskPayload) == 108, "WireAskPayload must be 108 bytes");
-
-// A wire the host's world has (WireBorn): its save key and ends, the slot whose ask made it (0xFF for none) with that
-// ask's number, and whether it goes to a joiner.
-struct WireBornPayload {
-    uint8_t asker;
-    uint8_t join;
-    uint16_t nonce;
-    char key[kWireKeyChars];
-    WireEnd a;
-    WireEnd b;
-};
-static_assert(sizeof(WireBornPayload) == 140, "WireBornPayload must be 140 bytes");
-
-// A wire cut or lost (WireCut), by its save key.
-struct WireCutPayload {
-    char key[kWireKeyChars];
-};
-static_assert(sizeof(WireCutPayload) == 32, "WireCutPayload must be 32 bytes");
-
-// A client's spark or press (WirePulse): mode 0 a spark on a wire (by key), 1 a spark on a wire part (by eid), 2 a
-// spark held on a wire or part (by key or eid), 3 that spark let go, 4 a press of a wire button (by eid).
-inline constexpr uint8_t kWirePulseWire = 0, kWirePulsePart = 1, kWirePulseHold = 2, kWirePulseLetGo = 3,
-                         kWirePulseButton = 4, kWirePulseSwitch = 5;
-struct WirePulsePayload {
-    uint8_t mode;
-    uint8_t _pad[3];
-    uint32_t eid;
-    char key[kWireKeyChars];
-};
-static_assert(sizeof(WirePulsePayload) == 40, "WirePulsePayload must be 40 bytes");
-
-// The wire parts the host's circuits turned on or off (WirePower), up to kWirePowerMax a message.
-inline constexpr int kWirePowerMax = 32;
-struct WirePowerPayload {
-    uint8_t n;
-    uint8_t _pad[3];
-    uint32_t eid[kWirePowerMax];
-    uint8_t on[kWirePowerMax];
-};
-static_assert(sizeof(WirePowerPayload) == 164, "WirePowerPayload must be 164 bytes");
-static_assert(sizeof(WireBornPayload) <= 256 - 20 - 8 && sizeof(WirePowerPayload) <= 256 - 20 - 8,
-              "the wire payloads must fit in one reliable datagram (kMaxReliablePayload)");
-
-// A weld a client's player made (WeldAsk): prop A, the weld's place in A's frame, prop B and the place it is welded at
-// in B's frame, and the client's number for its own weld.
-struct WeldAskPayload {
-    uint16_t nonce;
-    uint8_t _pad[2];
-    uint32_t eidA;
-    float relA[3];
-    uint32_t eidB;
-    float relB[3];
-};
-static_assert(sizeof(WeldAskPayload) == 36, "WeldAskPayload must be 36 bytes");
-
-// A weld the host's world made (WeldBorn): the slot whose ask made it (0xFF for none) with that ask's number, its save
-// key and the ask's fields.
-struct WeldBornPayload {
-    uint8_t asker;
-    uint8_t _pad;
-    uint16_t nonce;
-    char key[kWireKeyChars];
-    uint32_t eidA;
-    float relA[3];
-    uint32_t eidB;
-    float relB[3];
-};
-static_assert(sizeof(WeldBornPayload) == 68, "WeldBornPayload must be 68 bytes");
-
-// A strut a client's player set (GstAsk): the strut maker's ghost's place, turn and scale, end B's place, and each end's
-// prop (0 for none) and whether it is fixed.
-struct GstAskPayload {
-    float loc[3];
-    float rot[3];
-    float scale[3];
-    float locB[3];
-    uint32_t eidA;
-    uint32_t eidB;
-    uint8_t fixA;
-    uint8_t fixB;
-    uint8_t _pad[2];
-};
-static_assert(sizeof(GstAskPayload) == 60, "GstAskPayload must be 60 bytes");
-
-// A strut's ends (GstTie): the strut, each end's prop (0 for none) and whether it is fixed, and end B's place.
-struct GstTiePayload {
-    uint32_t eid;
-    uint32_t eidA;
-    uint32_t eidB;
-    uint8_t fixA;
-    uint8_t fixB;
-    uint8_t _pad[2];
-    float locB[3];
-};
-static_assert(sizeof(GstTiePayload) == 28, "GstTiePayload must be 28 bytes");
-
-// A glue point on a prop (GlueBorn): the prop and the point's place in its frame.
-struct GlueBornPayload {
-    uint32_t eid;
-    float rel[3];
-};
-static_assert(sizeof(GlueBornPayload) == 16, "GlueBornPayload must be 16 bytes");
-
 // An arir gun's shot (op 0) or its opening (op 1, value 1 open, 0 shut) (ArirGun): the holder's slot (the host's word).
 struct ArirGunPayload {
     uint8_t slot;
@@ -3335,17 +3128,6 @@ struct ArirGunPayload {
     uint8_t _pad;
 };
 static_assert(sizeof(ArirGunPayload) == 4, "ArirGunPayload must be 4 bytes");
-
-// A custom picture's file name (PictureAsk, PictureState) on a frame or held poster (`eid`, `key` empty) or a poster on
-// a wall (its save `key`, `eid` zero). The name is UTF-16, `len` units; never the picture itself.
-struct CustomPicturePayload {
-    uint32_t eid;
-    WireKey  key;
-    uint8_t  len;        // 0..94; 0 no picture
-    uint8_t  pad[3];     // zero
-    uint16_t name[94];
-};
-static_assert(sizeof(CustomPicturePayload) == 228, "CustomPicturePayload must be 228 bytes (the reliable cap)");
 
 // A wall builder's aiming preview (WallPreview): the tool's own components, in world space.
 struct WallPreviewPayload {

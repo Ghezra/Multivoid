@@ -14,9 +14,7 @@ set(VOTVCOOP_PROPS_SOURCES
     src/coop/props/craft_sync.cpp
     src/coop/props/prop_verb_sync.cpp
     src/coop/props/flame_sync.cpp
-    src/coop/props/wire_sync.cpp
     src/coop/props/save_key.cpp
-    src/coop/props/joint_sync.cpp
     src/coop/props/arir_gun_sync.cpp
     src/coop/props/actor_frame.cpp
     src/coop/props/prop_act_vending.cpp
@@ -179,8 +177,5 @@ set(VOTVCOOP_PROPS_SOURCES
     src/coop/props/container_view_close.cpp
     src/coop/props/container_writer_watch.cpp
     src/coop/props/rdrone_sync.cpp
-    src/coop/props/photo_sync.cpp
-    src/coop/props/tape_sync.cpp
-    src/coop/props/custom_picture_sync.cpp
     src/coop/props/bucket_pour.cpp
 )

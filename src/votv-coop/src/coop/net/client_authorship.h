@@ -46,8 +46,6 @@ constexpr ClientAuthorship AuthorshipOf(ReliableKind k) {
     case ReliableKind::HandRecord:
     case ReliableKind::RoombaIntent:
     case ReliableKind::RdroneAsk:
-    case ReliableKind::PhotoImage:  // op 1 a client's print; op 2 is the host's, its handler checks the role
-    case ReliableKind::TapeAsk:
     case ReliableKind::BucketPourAsk:
     case ReliableKind::BoardImage:  // a board's finished picture, from the peer that drew it
     case ReliableKind::PaperImage:  // a drawable paper's finished picture, from the peer that drew it
@@ -66,17 +64,10 @@ constexpr ClientAuthorship AuthorshipOf(ReliableKind k) {
     case ReliableKind::CrankCue:    // a client's own crank; the host's passes them on
     case ReliableKind::RepeaterCue:    // a client's own use of a mic repeater; the host's passes them on
     case ReliableKind::RepeaterFrame:  // a client's own recording's frames; the host's passes them on
-    case ReliableKind::WireAsk:
-    case ReliableKind::WireCut:  // a client's own cut; the host's are its own
-    case ReliableKind::WirePulse:
-    case ReliableKind::WeldAsk:
-    case ReliableKind::GstAsk:
-    case ReliableKind::GlueAsk:
     case ReliableKind::FishAsk:
     case ReliableKind::ArirGun:  // a client's own gun; the host's passes them on
     case ReliableKind::DigHole:  // a hole's copy this client filled; the host's are its own
     case ReliableKind::DetectorPulse:  // a client's own detector; the host's passes them on
-    case ReliableKind::PictureAsk:
     case ReliableKind::MinerIntent:
 
     case ReliableKind::CoverIntent:
@@ -359,16 +350,9 @@ constexpr ClientAuthorship AuthorshipOf(ReliableKind k) {
     case ReliableKind::PropFireState:
     case ReliableKind::RoombaState:
     case ReliableKind::RdroneState:
-    case ReliableKind::TapeState:
-    case ReliableKind::PictureState:
     case ReliableKind::WindowImage:
     case ReliableKind::WindowSplotch:
     case ReliableKind::WindowTile:
-    case ReliableKind::WireBorn:
-    case ReliableKind::WirePower:
-    case ReliableKind::WeldBorn:
-    case ReliableKind::GstTie:
-    case ReliableKind::GlueBorn:
     case ReliableKind::PropVerbState:
     case ReliableKind::CameraWatchState:
     case ReliableKind::DoorDentState:

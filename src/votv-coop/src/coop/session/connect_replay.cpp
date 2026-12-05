@@ -132,8 +132,6 @@
 #include "coop/interactables/camera_aim_sync.h"  // every camera turned
 #include "coop/interactables/door_dent_sync.h"  // every hit door's leaves
 #include "coop/interactables/camera_watch_sync.h"  // every watched camera  // the bay window's grime picture
-#include "coop/props/custom_picture_sync.h"  // every named frame and held poster
-#include "coop/props/photo_sync.h"  // every printed picture
 #include "coop/props/rdrone_sync.h"  // every remote drone's switch and energy
 
 #include "coop/interactables/cremator_fuel.h"  // every cremator's fuel, valve and nozzle
@@ -299,10 +297,6 @@ void ConnectReplayForSlot(int slot) {
     coop::roomba_sync::SendJoinSnapshotForSlot(slot);
     // Every remote drone's switch and energy.
     coop::rdrone_sync::SendJoinSnapshotForSlot(slot);
-    // Every printed picture: a joiner's save carries none.
-    coop::photo_sync::SendJoinSnapshotForSlot(slot);
-    // Every frame and held poster with a custom picture, by its file name.
-    coop::custom_picture_sync::SendJoinSnapshotForSlot(slot);
     // The bay window's grime as the host's window shows it now.
     coop::window_dirt_sync::SendJoinSnapshotForSlot(slot);
     // Every camera some player watches.
