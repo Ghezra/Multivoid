@@ -65,7 +65,7 @@ uint64_t g_nextPass = 0;
 std::unordered_map<void*, float> g_sentRise;   // HOST: every pillar born (the birth hub), and the `a` last sent
 std::vector<void*> g_join[N::kMaxPeers];       // HOST: a joiner's pillars, sent in batches
 void* g_pillars[kCap];
-ue_wrap::FVector g_at{};                       // CLIENT: the place 131 named
+ue_wrap::FVector g_at{};                       // CLIENT: the place 151 named
 bool g_haveAt = false;
 struct Pending { ue_wrap::FVector at; float a; uint64_t until; };
 std::vector<Pending> g_pending;                // CLIENT: rises whose mirror has not come yet

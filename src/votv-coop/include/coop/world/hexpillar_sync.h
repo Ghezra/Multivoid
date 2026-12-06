@@ -22,8 +22,8 @@ struct EventCuePayload;
 namespace coop::hexpillar_sync {
 
 // The EventCue ids; the cue registry's ids are append-only.
-inline constexpr uint32_t kCuePillarAt = 131;    // a pillar's place
-inline constexpr uint32_t kCuePillarRise = 132;  // x = its `a`; applies to the pillar 131 named
+inline constexpr uint32_t kCuePillarAt = 151;    // a pillar's place
+inline constexpr uint32_t kCuePillarRise = 152;  // x = its `a`; applies to the pillar 151 named
 
 inline constexpr const wchar_t* kPillarClass = L"hexpillar_C";
 
