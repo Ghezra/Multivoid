@@ -522,7 +522,6 @@ set(VOTVCOOP_DEV_SOURCES
     src/coop/dev/radar_probe.cpp
     src/coop/dev/entity_probe.cpp
     src/coop/dev/cleansound_drill.cpp
-    src/coop/dev/satperf_probe.cpp
     src/coop/dev/sit_probe.cpp
     src/coop/dev/join_stall_probe.cpp
     src/coop/dev/kdisc_watch.cpp
