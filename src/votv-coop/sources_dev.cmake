@@ -521,6 +521,25 @@ set(VOTVCOOP_DEV_SOURCES
     src/coop/dev/gravgun_drill.cpp
     src/coop/dev/radar_probe.cpp
     src/coop/dev/entity_probe.cpp
+    src/coop/dev/entity_probe_01.cpp
+    src/coop/dev/entity_probe_02.cpp
+    src/coop/dev/entity_probe_03.cpp
+    src/coop/dev/entity_probe_04.cpp
+    src/coop/dev/entity_probe_05.cpp
+    src/coop/dev/entity_probe_06.cpp
+    src/coop/dev/entity_probe_07.cpp
+    src/coop/dev/entity_probe_08.cpp
+    src/coop/dev/entity_probe_09.cpp
+    src/coop/dev/entity_probe_10.cpp
+    src/coop/dev/entity_probe_11.cpp
+    src/coop/dev/entity_probe_12.cpp
+    src/coop/dev/entity_probe_13.cpp
+    src/coop/dev/entity_probe_14.cpp
+    src/coop/dev/entity_probe_15.cpp
+    src/coop/dev/entity_probe_16.cpp
+    src/coop/dev/entity_probe_17.cpp
+    src/coop/dev/entity_probe_18.cpp
+    src/coop/dev/entity_probe_19.cpp
     src/coop/dev/cleansound_drill.cpp
     src/coop/dev/sit_probe.cpp
     src/coop/dev/join_stall_probe.cpp

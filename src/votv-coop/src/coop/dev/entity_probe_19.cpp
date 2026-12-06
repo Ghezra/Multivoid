@@ -1,0 +1,470 @@
+// src/coop/dev/entity_probe_19.cpp -- part 19 of 19 of entity_probe (see coop/dev/entity_probe.h); its arms are told where
+// each is defined. TEST-ONLY.
+
+#include "entity_probe_detail.h"   // co-located private header
+
+namespace coop::dev::entity_probe::detail {
+
+void FeedStep(bool host, uint64_t t) {
+    void* const me = coop::players::Registry::Get().Local();
+    if (!me) return;
+    const bool slot1 = !host && coop::players::Registry::Get().LocalPeerId() == 1;
+    const ue_wrap::FVector spot{-1044.f, 576.f, 6651.f};
+    static int s_step = 0;
+    auto followers = [] {
+        std::vector<void*> v;
+        for (void* o : R::FindObjectsByClass(L"npc_arirFollower_C"))
+            if (o && R::IsLive(o) && !R::NameStartsWith(R::NameOf(o), L"Default__")) v.push_back(o);
+        return v;
+    };
+    // HOST 35, 60 and 80 s: the arirFollower event; each follower held at the pin (2.5 m off the host's spot until 80 s,
+    // then beside the host). Slot 1: 48 s beside it, hand empty (the slap); 56 s 3 m off; 66 s beside the next one, a
+    // shrimp pack in hand (the feed); 74 s 3 m off. HOST 82 s: a shrimp pack in its own hand.
+    auto fire = [] {
+        bool ok = false;
+        for (const auto& ev : coop::dev::event_trigger::Events())
+            if (std::strcmp(ev.name, "arirFollower") == 0) ok = coop::dev::event_trigger::Trigger(ev);
+        return ok;
+    };
+    if (host && ((s_step == 0 && t >= 35000u) || (s_step == 1 && t >= 60000u) || (s_step == 2 && t >= 80000u))) {
+        ++s_step;
+        UE_LOGI("[FEED] host: the arirFollower event #%d (ok=%d)", s_step, fire() ? 1 : 0);
+    }
+    if (host && t >= 38000u && t < 100000u) {
+        const ue_wrap::FVector pin = t < 80000u ? ue_wrap::FVector{spot.X + 250.f, spot.Y, spot.Z}
+                                                : ue_wrap::FVector{spot.X + 70.f, spot.Y, spot.Z};
+        for (void* f : followers()) E::TeleportTo(f, pin, ue_wrap::FRotator{});
+    }
+    const ue_wrap::FVector beside{spot.X + 250.f + 60.f, spot.Y, spot.Z};
+    const ue_wrap::FVector away{spot.X - 300.f, spot.Y, spot.Z};
+    if (slot1 && s_step == 0 && t >= 48000u) {
+        s_step = 1;
+        UE_LOGI("[FEED] slot 1: beside the follower (ok=%d), hand emptied (ok=%d)", E::TeleportTo(me, beside, ue_wrap::FRotator{}) ? 1 : 0,
+                coop::dev::drill_hand::TakeIntoHandNow(L"None", nullptr) ? 1 : 0);
+    }
+    if (slot1 && (s_step == 1 || s_step == 3) && t >= (s_step == 1 ? 56000u : 74000u)) {
+        ++s_step;
+        UE_LOGI("[FEED] slot 1: 3 m away (ok=%d)", E::TeleportTo(me, away, ue_wrap::FRotator{}) ? 1 : 0);
+    }
+    if (slot1 && s_step == 2 && t >= 66000u) {
+        s_step = 3;
+        const bool st = E::TeleportTo(me, beside, ue_wrap::FRotator{});
+        UE_LOGI("[FEED] slot 1: beside the follower (ok=%d), a shrimp pack in hand (ok=%d)", st ? 1 : 0,
+                coop::dev::drill_hand::TakeIntoHandNow(L"shrimp", L"prop_food_shrimp_C") ? 1 : 0);
+    }
+    if (host && s_step == 3 && t >= 82000u) {
+        s_step = 4;
+        UE_LOGI("[FEED] host: a shrimp pack in hand (ok=%d)",
+                coop::dev::drill_hand::TakeIntoHandNow(L"shrimp", L"prop_food_shrimp_C") ? 1 : 0);
+    }
+    static uint64_t s_next = 0;
+    if (t < 36000u || t > 104000u || t < s_next) return;
+    s_next = t + 500u;
+    const std::vector<void*> fs = followers();
+    ue_wrap::FVector body{};
+    E::TryGetActorLocation(me, body);
+    void* closest = nullptr;
+    float bestD = 1e18f;
+    for (void* f : fs) {
+        ue_wrap::FVector q{};
+        if (!E::TryGetActorLocation(f, q)) continue;
+        const float d = (q.X - body.X) * (q.X - body.X) + (q.Y - body.Y) * (q.Y - body.Y) + (q.Z - body.Z) * (q.Z - body.Z);
+        if (d < bestD) { bestD = d; closest = f; }
+    }
+    float rep = -9999.f;
+    if (void* const ss = ue_wrap::economy::SaveSlotPtr()) {
+        const int32_t off = R::FindPropertyOffset(R::ClassOf(ss), L"arirReputation");
+        if (off >= 0) std::memcpy(&rep, static_cast<uint8_t*>(ss) + off, sizeof(rep));
+    }
+    void* const held = FeedObj(me, L"holding_actor");
+    std::wstring puppets;
+    if (host)
+        for (int k = 1; k < 4; ++k) {
+            coop::RemotePlayer* const rp = coop::players::Registry::Get().Puppet(static_cast<uint8_t>(k));
+            void* const pb = rp ? rp->actor() : nullptr;
+            if (!pb) continue;
+            void* const ph = FeedObj(pb, L"holding_actor");
+            puppets += L" slot" + std::to_wstring(k) + L"=" + (ph ? R::ClassNameOf(ph) : std::wstring(L"nothing"));
+        }
+    UE_LOGI("[FEED] %s t=%llu: followers %zu, nearest %.0f cm, fed %d eat %d eat_s %d slapped %d; montage '%ls'; hand %ls; shrimps %zu; rep %.2f;%ls",
+            host ? "host" : "client", static_cast<unsigned long long>(t / 1000u), fs.size(), closest ? std::sqrt(bestD) : -1.f,
+            FeedFlag(closest, L"fed"), FeedFlag(closest, L"eat"), FeedFlag(closest, L"eat_s"), FeedFlag(closest, L"slapped"), FeedMontage(closest).c_str(),
+            held ? R::ClassNameOf(held).c_str() : L"nothing", R::FindObjectsByClass(L"prop_food_shrimp_C").size(), rep,
+            puppets.c_str());
+    if (host && t >= 102000u) UE_LOGI("[ENTITY] done");
+}
+
+// VOTVCOOP_ENTITY_PROBE=fork: a fork held into a powered cord socket (the sphere overlap that sparks, blows and blacks the
+// base out through powerControl's solar). Every peer, 35 s: the cord socket nearest the host's spot on its floor, its
+// `powered` set. HOST 36 s: a
+// fork spawned 1.5 m from it. Slot 1: 45 s between the socket and the fork, held there; from 53 s its grab of it; once held, its view on the socket
+// from the held distance, stepping 1 m closer over 6 s. HOST 75 s: its fork put onto the socket. Every peer, each 0.5 s (`[FORK]`): the socket's `powered`, the panel's breakers, the
+// fork's distance to the socket, whether this player's grab holds it and the explosions standing.
+bool ForkMode() {
+    static const bool v = coop::config::ReadEnv("VOTVCOOP_ENTITY_PROBE") == "fork";
+    return v;
+}
+
+int ForkPowered(void* o) {
+    int32_t off = -1;
+    uint8_t mask = 0;
+    return o && R::IsLive(o) && R::FindBoolProperty(R::ClassOf(o), L"powered", off, mask)
+               ? ((*(static_cast<uint8_t*>(o) + off) & mask) ? 1 : 0)
+               : -1;
+}
+
+// The fork nearest `at`: the host's, spawned beside the socket, not one a save left elsewhere.
+void* ForkFind(const ue_wrap::FVector& at) {
+    void* best = nullptr;
+    float bestD = 1e18f;
+    for (void* o : R::FindObjectsByClass(L"prop_fork_C")) {
+        ue_wrap::FVector q{};
+        if (!o || !R::IsLive(o) || R::NameStartsWith(R::NameOf(o), L"Default__") || !E::TryGetActorLocation(o, q)) continue;
+        const float d = (q.X - at.X) * (q.X - at.X) + (q.Y - at.Y) * (q.Y - at.Y) + (q.Z - at.Z) * (q.Z - at.Z);
+        if (d < bestD) { bestD = d; best = o; }
+    }
+    return best;
+}
+
+void ForkStep(bool host, uint64_t t) {
+    void* const me = coop::players::Registry::Get().Local();
+    if (!me) return;
+    const bool slot1 = !host && coop::players::Registry::Get().LocalPeerId() == 1;
+    const ue_wrap::FVector spot{-1044.f, 576.f, 6651.f};
+    static void* s_socket = nullptr;
+    static bool s_looked = false;
+    static ue_wrap::FVector s_sock{};
+    static int s_step = 0;
+    static uint64_t s_holdUntil = 0;
+    static float s_held = 0.f;
+    static std::unique_ptr<coop::director::AimedGrab> s_grab;
+    if (!s_looked && t >= 35000u) {
+        s_looked = true;
+        float best = 1e18f;
+        for (void* o : R::FindObjectsByClass(L"cordsocket_C")) {
+            ue_wrap::FVector q{};
+            if (!o || ForkPowered(o) < 0 || R::NameStartsWith(R::NameOf(o), L"Default__") || !E::TryGetActorLocation(o, q)) continue;
+            if (std::fabs(q.Z - spot.Z) > 250.f) continue;   // the spot's floor: a basement piece a client teleports into is not loaded
+            const float d = (q.X - spot.X) * (q.X - spot.X) + (q.Y - spot.Y) * (q.Y - spot.Y) + (q.Z - spot.Z) * (q.Z - spot.Z);
+            if (d < best) { best = d; s_socket = o; s_sock = q; }
+        }
+        // The probe's own power on it, on every peer: the base's breakers decide `powered`, and the spot's floor may have
+        // none on in the rig's save.
+        if (s_socket && ForkPowered(s_socket) == 0) {
+            int32_t off = -1;
+            uint8_t mask = 0;
+            if (R::FindBoolProperty(R::ClassOf(s_socket), L"powered", off, mask)) *(static_cast<uint8_t*>(s_socket) + off) |= mask;
+        }
+        UE_LOGI("[FORK] %s: the powered socket %p at (%.0f,%.0f,%.0f), %.1f m from the spot", host ? "host" : "client", s_socket,
+                s_sock.X, s_sock.Y, s_sock.Z, s_socket ? std::sqrt(best) / 100.f : -1.f);
+    }
+    // The socket's facing, flattened: the room side of its wall. The fork lies 1.5 m along it; the grabber stands between.
+    ue_wrap::FVector way = s_socket ? E::GetActorForwardVector(s_socket) : ue_wrap::FVector{1.f, 0.f, 0.f};
+    way.Z = 0.f;
+    const float wl = std::sqrt(way.X * way.X + way.Y * way.Y);
+    if (wl > 0.1f) { way.X /= wl; way.Y /= wl; } else way = ue_wrap::FVector{1.f, 0.f, 0.f};
+    static bool s_saidWay = false;
+    if (s_socket && !s_saidWay) {
+        s_saidWay = true;
+        UE_LOGI("[FORK] %s: the socket faces (%.2f,%.2f)", host ? "host" : "client", way.X, way.Y);
+    }
+    if (host && s_socket && s_step == 0 && t >= 36000u) {
+        s_step = 1;
+        void* cls = ue_wrap::object_index::ClassByName(L"prop_fork_C");
+        if (!cls) cls = R::FindClass(L"prop_fork_C");
+        void* const f = cls ? E::SpawnActor(cls, ue_wrap::FVector{s_sock.X + way.X * 150.f, s_sock.Y + way.Y * 150.f, s_sock.Z + 40.f}) : nullptr;
+        UE_LOGI("[FORK] host: a fork spawned 1.5 m from the socket (%p)", f);
+    }
+    if (slot1 && s_socket) {
+        void* const f = ForkFind(s_sock);
+        ue_wrap::FVector fp{};
+        if (s_step == 0 && t >= 45000u && f && E::TryGetActorLocation(f, fp)) {
+            s_step = 1;
+            UE_LOGI("[FORK] slot 1: beside the fork (ok=%d)",
+                    E::TeleportTo(me, ue_wrap::FVector{s_sock.X + way.X * 60.f, s_sock.Y + way.Y * 60.f, s_sock.Z + 80.f}, ue_wrap::FRotator{}) ? 1 : 0);
+        }
+        // Held at the stand until 53 s: a level piece streams in only round a player, and one teleported into it
+        // before then falls through its floor.
+        if (s_step == 1 && t < 53000u) {
+            const ue_wrap::FVector stand{s_sock.X + way.X * 60.f, s_sock.Y + way.Y * 60.f, s_sock.Z + 80.f};
+            ue_wrap::FVector body{};
+            if (E::TryGetActorLocation(me, body) && std::fabs(body.Z - stand.Z) > 30.f) E::TeleportTo(me, stand, ue_wrap::FRotator{});
+        }
+        if (s_step == 1 && t >= 53000u && f) {
+            if (!s_grab) s_grab = std::make_unique<coop::director::AimedGrab>(me, f);
+            const coop::director::GrabState gs = s_grab->Tick();
+            if (gs != coop::director::GrabState::Working) {
+                s_step = gs == coop::director::GrabState::Grabbed ? 2 : 9;
+                ue_wrap::FVector eye{};
+                if (s_step == 2 && E::ReadMainPlayerCameraLocation(me, eye) && E::TryGetActorLocation(f, fp))
+                    s_held = std::sqrt((fp.X - eye.X) * (fp.X - eye.X) + (fp.Y - eye.Y) * (fp.Y - eye.Y) + (fp.Z - eye.Z) * (fp.Z - eye.Z));
+                s_holdUntil = t + 6000u;
+                UE_LOGI("[FORK] slot 1: the grab %s (%s), held %.0f cm from its eye", s_step == 2 ? "took the fork" : "failed",
+                        s_step == 2 ? "" : s_grab->Why(), s_held);
+            }
+        }
+        if (s_step == 2) {
+            // Stand so the eye is the held distance off the socket, toward the spot, and look at it.
+            ue_wrap::FVector body{}, eye{};
+            E::TryGetActorLocation(me, body);
+            const float rise = E::ReadMainPlayerCameraLocation(me, eye) ? eye.Z - body.Z : 64.f;
+            // Stepping in over the hold, so the fork is pressed to the wall at the socket.
+            const float left = s_holdUntil > t ? static_cast<float>(s_holdUntil - t) / 6000.f : 0.f;
+            const float d = (s_held > 20.f ? s_held : 150.f) - 100.f + 90.f * left;
+            const ue_wrap::FVector want{s_sock.X + way.X * d, s_sock.Y + way.Y * d, s_sock.Z + 80.f};
+            if ((body.X - want.X) * (body.X - want.X) + (body.Y - want.Y) * (body.Y - want.Y) > 400.f)
+                E::TeleportTo(me, want, ue_wrap::FRotator{});
+            E::SetControlRotation(E::GetController(me),
+                                  coop::director::LookAt(ue_wrap::FVector{want.X, want.Y, want.Z + rise}, s_sock));
+            if (t >= s_holdUntil) {
+                s_step = 3;
+                UE_LOGI("[FORK] slot 1: done holding it at the socket");
+            }
+        }
+    }
+    // HOST 75 s: its own fork put onto the socket, the overlap the game's own fork makes, run where the host's copy is.
+    static int s_hostPut = 0;
+    if (host && s_socket && s_hostPut == 0 && t >= 75000u) {
+        s_hostPut = 1;
+        void* const hf = ForkFind(s_sock);
+        UE_LOGI("[FORK] host: its fork put onto the socket (ok=%d)",
+                hf && E::TeleportTo(hf, ue_wrap::FVector{s_sock.X + way.X * 5.f, s_sock.Y + way.Y * 5.f, s_sock.Z}, ue_wrap::FRotator{}) ? 1 : 0);
+    }
+    static uint64_t s_next = 0;
+    if (t < 36000u || t > 100000u || t < s_next) return;
+    s_next = t + 500u;
+    void* const f = ForkFind(s_sock);
+    ue_wrap::FVector fp{};
+    const float fd = f && s_socket && E::TryGetActorLocation(f, fp)
+                         ? std::sqrt((fp.X - s_sock.X) * (fp.X - s_sock.X) + (fp.Y - s_sock.Y) * (fp.Y - s_sock.Y) +
+                                     (fp.Z - s_sock.Z) * (fp.Z - s_sock.Z))
+                         : -1.f;
+    uint8_t mask = 0;
+    void* const panel = ue_wrap::power_control::Panel();
+    const bool pread = panel && ue_wrap::power_control::ReadPress(panel, mask);
+    UE_LOGI("[FORK] %s t=%llu: socket powered %d; panel 0x%02X (read=%d); fork %.0f cm from it, held by me %d; explosions %zu",
+            host ? "host" : "client", static_cast<unsigned long long>(t / 1000u), ForkPowered(s_socket), mask, pread ? 1 : 0, fd,
+            f && coop::director::Grabbing(me) == f ? 1 : 0, R::FindObjectsByClass(L"explosion_C").size());
+    if (host && t >= 95000u) UE_LOGI("[ENTITY] done");
+}
+
+void ScrapStep(coop::net::Session& session, bool host, uint64_t t) {
+    static int s_step = 0;
+    static ue_wrap::FVector s_place{};
+    static bool s_havePlace = false;
+    static void* piles[16384];
+    const int n = ue_wrap::world_instances::Find(L"actorChipPile_C", piles, 16384);
+    void* const me = coop::players::Registry::Get().Local();
+    ue_wrap::FVector meAt{};
+    if (me) E::TryGetActorLocation(me, meAt);
+    if (host && s_step == 0 && t >= 40000u && n > 0) {
+        s_step = 1;
+        E::TryGetActorLocation(piles[0], s_place);
+        s_havePlace = true;
+        UE_LOGI("[SCRAP] host: slot 1 moved beside the pile at (%.0f,%.0f,%.0f) (ok=%d)", s_place.X, s_place.Y, s_place.Z,
+                coop::teleport_client::OrderToPose(session, 1, ue_wrap::FVector{s_place.X + 150.f, s_place.Y, s_place.Z + 120.f},
+                                                   ue_wrap::FRotator{}) ? 1 : 0);
+    }
+    if (!host && s_step == 0 && t >= 55000u && coop::players::Registry::Get().LocalPeerId() == 1) {
+        s_step = 1;
+        void* best = nullptr;
+        float bestD = 500.f * 500.f;
+        for (int k = 0; k < n; ++k) {
+            ue_wrap::FVector at{};
+            if (!E::TryGetActorLocation(piles[k], at)) continue;
+            const float dx = at.X - meAt.X, dy = at.Y - meAt.Y, dz = at.Z - meAt.Z, d = dx * dx + dy * dy + dz * dz;
+            if (d < bestD) {
+                bestD = d;
+                best = piles[k];
+                s_place = at;
+            }
+        }
+        s_havePlace = best != nullptr;
+        ue_wrap::ParamFrame pf(best ? R::FindDispatchFunction(R::ClassOf(best), L"turnIntoScrap", nullptr) : nullptr);
+        const bool ran = pf.valid() && ue_wrap::Call(best, pf);
+        UE_LOGI("[SCRAP] client: the pile at (%.0f,%.0f,%.0f) scooped as the shovel does (found=%d ran=%d)", s_place.X,
+                s_place.Y, s_place.Z, best ? 1 : 0, ran ? 1 : 0);
+    }
+    // A client learns the place from the pile nearest its body once it stands there.
+    if (!host && !s_havePlace && t >= 50000u) {
+        for (int k = 0; k < n; ++k) {
+            ue_wrap::FVector at{};
+            if (!E::TryGetActorLocation(piles[k], at)) continue;
+            const float dx = at.X - meAt.X, dy = at.Y - meAt.Y;
+            if (dx * dx + dy * dy < 400.f * 400.f) {
+                s_place = at;
+                s_havePlace = true;
+            }
+        }
+    }
+    static uint64_t s_next = 0;
+    if (t < 30000u || t > 120000u || t < s_next) return;
+    s_next = t + 5000u;
+    int atPlace = 0;
+    for (int k = 0; k < n && s_havePlace; ++k) {
+        ue_wrap::FVector at{};
+        if (!E::TryGetActorLocation(piles[k], at)) continue;
+        const float dx = at.X - s_place.X, dy = at.Y - s_place.Y, dz = at.Z - s_place.Z;
+        atPlace += dx * dx + dy * dy + dz * dz < 150.f * 150.f ? 1 : 0;
+    }
+    UE_LOGI("[SCRAP] %s t=%llu: piles=%d placeKnown=%d pileAtPlace=%d", host ? "host" : "client",
+            static_cast<unsigned long long>(t / 1000u), n, s_havePlace ? 1 : 0, atPlace);
+    if (t >= 115000u) UE_LOGI("[ENTITY] done");
+}
+
+void FourStep(coop::net::Session& session, bool host, uint64_t t) {
+    static int s_step = 0;
+    const bool slot1 = !host && coop::players::Registry::Get().LocalPeerId() == 1;
+    void* const me = coop::players::Registry::Get().Local();
+    ue_wrap::FVector meAt{};
+    ue_wrap::FRotator meRot{};
+    if (me) {
+        E::TryGetActorLocation(me, meAt);
+        E::TryGetActorRotation(me, meRot);
+    }
+    if (host && s_step == 0 && t >= 40000u) {
+        s_step = 1;
+        ue_wrap::FVector at{};
+        void* const stone = First(L"prop_hexpillar_C");
+        if (stone && E::TryGetActorLocation(stone, at))
+            UE_LOGI("[FOUR] host: slot 1 moved beside the stone (ok=%d)",
+                    coop::teleport_client::OrderToPose(session, 1, ue_wrap::FVector{at.X + 300.f, at.Y, at.Z + 150.f},
+                                                       ue_wrap::FRotator{}) ? 1 : 0);
+    }
+    if (slot1 && s_step == 0 && t >= 55000u) {
+        s_step = 1;
+        UE_LOGI("[FOUR] client: its own digUp of the stone (ran=%d)", RunOn(L"prop_hexpillar_C", L"digUp") ? 1 : 0);
+    }
+    if (host && s_step == 1 && t >= 70000u) {
+        s_step = 2;
+        void* const p = First(L"hexpillar_C");
+        UE_LOGI("[FOUR] host: the pillar's a set to 0.95 (ok=%d)", p && SetFloat(p, L"a", 0.95f) ? 1 : 0);
+    }
+    if (host && s_step == 2 && t >= 80000u) {
+        s_step = 3;
+        const bool ran = RunOn(L"antibreatherSPawner_C", L"cencipede");
+        // The spawner's loop ends its Wolfgang while player 0 is far and not looking: let go of her.
+        void* const cave = First(L"antibreatherSPawner_C");
+        const int32_t off = cave ? R::FindPropertyOffset(R::ClassOf(cave), L"brether") : -1;
+        if (off >= 0) std::memset(static_cast<uint8_t*>(cave) + off, 0, sizeof(void*));
+        UE_LOGI("[FOUR] host: the cave spawner's cencipede (ran=%d), its hold on her let go (ok=%d)", ran ? 1 : 0,
+                off >= 0 ? 1 : 0);
+    }
+    if (slot1 && s_step == 1 && t >= 90000u) {
+        s_step = 2;
+        UE_LOGI("[FOUR] client: its own cave spawner's cencipede (ran=%d)",
+                RunOn(L"antibreatherSPawner_C", L"cencipede") ? 1 : 0);
+    }
+    const float yaw = meRot.Yaw * 0.0174532925f;
+    const CR::Resolved tree = CR::ResolveClass(L"prop_xmastree_C", CR::AnyFamily(), CR::Load::Immediate);
+    if (host && s_step == 3 && t >= 100000u) {
+        s_step = 4;
+        void* const n = SpawnStamped(L"tomtenisse_C", ue_wrap::FVector{meAt.X + 500.f * std::cos(yaw),
+                                                                     meAt.Y + 500.f * std::sin(yaw), meAt.Z});
+        UE_LOGI("[FOUR] host: a Nisse (ok=%d) beside the host", n ? 1 : 0);
+    }
+    // A raw tree is not a keyed prop and lasts seconds: each side stands its own just before the wake.
+    if (host && s_step == 4 && t >= 112000u && !First(L"prop_xmastree_C")) {
+        void* const tr = tree.cls ? E::SpawnActor(tree.cls, ue_wrap::FVector{meAt.X + 600.f * std::cos(yaw),
+                                                                              meAt.Y + 600.f * std::sin(yaw), meAt.Z})
+                                  : nullptr;
+        UE_LOGI("[FOUR] host: a Christmas tree beside the host (ok=%d)", tr ? 1 : 0);
+    }
+    if (slot1 && s_step == 2 && t >= 113000u && !First(L"prop_xmastree_C") && tree.cls)
+        E::SpawnActor(tree.cls, ue_wrap::FVector{meAt.X + 600.f, meAt.Y, meAt.Z});
+    if (slot1 && s_step == 2 && t >= 115000u) {
+        s_step = 3;
+        void* const tr = First(L"prop_xmastree_C");
+        const bool marked = SetBool(tr, L"sleptThroughMidnight", true);
+        UE_LOGI("[FOUR] client: its tree's night marked (ok=%d) and its woken (ran=%d)", marked ? 1 : 0,
+                RunOn(L"prop_xmastree_C", L"woken") ? 1 : 0);
+    }
+    if (host && s_step == 4 && t >= 130000u) {
+        s_step = 5;
+        const ue_wrap::FVector at{meAt.X - 2500.f * std::cos(yaw), meAt.Y - 2500.f * std::sin(yaw), meAt.Z};
+        void* const b = SpawnStamped(L"birch_C", at);
+        bool set = b != nullptr;
+        set = set && SetBool(b, L"angry", true) && SetBool(b, L"active", true) && SetBool(b, L"appeared", true);
+        set = set && SetFloat(b, L"lookAwayTime", 5.f);
+        const bool moved = b && coop::teleport_client::OrderToPose(
+                                    session, 1, ue_wrap::FVector{at.X + 60.f, at.Y, at.Z + 100.f}, ue_wrap::FRotator{});
+        UE_LOGI("[FOUR] host: a birch 25 m behind (ok=%d), angry and looked away from (set=%d), slot 1 into it (ok=%d)",
+                b ? 1 : 0, set ? 1 : 0, moved ? 1 : 0);
+    }
+    // The birch's tick spends its anger at once; once slot 1 stands at it, it is angry again, each 10 s.
+    static uint64_t s_reArm = 0;
+    if (host && s_step == 5 && t >= 140000u && t >= s_reArm && t < 230000u) {
+        s_reArm = t + 10000u;
+        void* const b = First(L"birch_C");
+        ue_wrap::FVector bAt{};
+        if (b && E::TryGetActorLocation(b, bAt)) {
+            coop::teleport_client::OrderToPose(session, 1, ue_wrap::FVector{bAt.X, bAt.Y + 90.f, bAt.Z + 100.f},
+                                               ue_wrap::FRotator{});
+            UE_LOGI("[FOUR] host: the birch angry again (ok=%d), slot 1 moved to it", SetBool(b, L"angry", true) ? 1 : 0);
+        }
+    }
+    static uint64_t s_next = 0;
+    if (t < 30000u || t > 300000u || t < s_next) return;
+    s_next = t + 10000u;
+    static const wchar_t* const kSeen[] = {L"hexpillar_C", L"centipedeHead_C", L"centipedeSegmet_C",
+                                           L"tomtenisse_C", L"birch_C",         L"prop_xmastree_C"};
+    std::wstring line;
+    void* all[512];
+    for (const wchar_t* cls : kSeen) {
+        const int n = ue_wrap::world_instances::Find(cls, all, 512);
+        int mirrors = 0;
+        for (int k = 0; k < n; ++k) mirrors += coop::world_actor_sync::IsMirroredActor(all[k]) ? 1 : 0;
+        line += std::wstring(cls) + L"=" + std::to_wstring(n) + L"/" + std::to_wstring(mirrors) + L" ";
+    }
+    UE_LOGI("[FOUR] %s t=%llu: (count/mirrors) %ls", host ? "host" : "client", static_cast<unsigned long long>(t / 1000u),
+            line.c_str());
+    if (void* const b = host ? First(L"birch_C") : nullptr) {
+        auto bit = [&](const wchar_t* n) {
+            int32_t off = -1;
+            uint8_t mask = 0;
+            return R::FindBoolProperty(R::ClassOf(b), n, off, mask) ? ((static_cast<const uint8_t*>(b)[off] & mask) ? 1 : 0) : -1;
+        };
+        auto flt = [&](const wchar_t* n) {
+            const int32_t off = R::FindPropertyOffset(R::ClassOf(b), n);
+            float v = -1.f;
+            if (off >= 0) std::memcpy(&v, static_cast<const uint8_t*>(b) + off, sizeof(v));
+            return v;
+        };
+        ue_wrap::FVector bAt{}, pAt{};
+        E::TryGetActorLocation(b, bAt);
+        coop::RemotePlayer* const rp = coop::players::Registry::Get().Puppet(1);
+        if (rp && rp->actor()) E::TryGetActorLocation(rp->actor(), pAt);
+        const float dx = bAt.X - pAt.X, dy = bAt.Y - pAt.Y, dz = bAt.Z - pAt.Z;
+        UE_LOGI("[FOUR] host birch: newvar_1=%d active=%d appeared=%d angry=%d rendered=%d lookAway=%.1f lookAt=%.1f "
+                "slot1 at %.0f cm", bit(L"NewVar_1"), bit(L"active"), bit(L"appeared"), bit(L"angry"), bit(L"rendered"),
+                flt(L"lookAwayTime"), flt(L"lookAtTime"), std::sqrt(dx * dx + dy * dy + dz * dz));
+    }
+    if (t >= 290000u) UE_LOGI("[ENTITY] done");
+}
+
+void HostStep(uint64_t now, uint64_t t) {
+    if (g_spawned && now - g_spawnedAt >= 12000u) {
+        const bool live = R::IsLive(g_spawned);
+        UE_LOGI("[ENTITY] host: destroy %ls (live=%d ok=%d)", R::ClassNameOf(g_spawned).c_str(), live ? 1 : 0,
+                live && E::DestroyActor(g_spawned) ? 1 : 0);
+        g_spawned = nullptr;
+    }
+    const uint64_t first = Anom() ? 80000u : 35000u;
+    if (g_next >= ListCount() || t < first + static_cast<uint64_t>(g_next) * 20000u) return;
+    const wchar_t* const name = List()[g_next++];
+    const CR::Resolved r = CR::ResolveClass(name, CR::AnyFamily(), CR::Load::Immediate);
+    void* const me = coop::players::Registry::Get().Local();
+    ue_wrap::FVector at{};
+    ue_wrap::FRotator rot{};
+    if (!me || !E::TryGetActorLocation(me, at)) return;
+    E::TryGetActorRotation(me, rot);
+    const float yaw = rot.Yaw * 0.0174532925f;
+    const ue_wrap::FVector to{at.X + 3000.f * std::cos(yaw), at.Y + 3000.f * std::sin(yaw), at.Z + 200.f};
+    g_spawned = r.state == CR::ClassState::Found && r.cls ? E::SpawnActor(r.cls, to) : nullptr;
+    g_spawnedAt = now;
+    UE_LOGI("[ENTITY] host: spawn %ls (class %s, spawned=%d)", name,
+            r.state == CR::ClassState::Found ? "found" : r.state == CR::ClassState::Absent ? "absent" : "not ready",
+            g_spawned ? 1 : 0);
+}
+
+}  // namespace coop::dev::entity_probe::detail
