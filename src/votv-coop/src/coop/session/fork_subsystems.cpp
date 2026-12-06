@@ -42,7 +42,6 @@
 #include "coop/props/paper_draw_sync.h"
 #include "coop/props/photo_sync.h"  // a printed photo's picture is the host's save's on every peer
 #include "coop/props/prop_act_curio.h"  // the arir crate alarms the host raised, a furfur altar's flash
-#include "coop/props/prop_fire_sync.h"
 #include "coop/props/prop_save_data.h"
 #include "coop/props/rdrone_sync.h"  // the remote drone is the host's; a ridden sled its rider's to sync
 #include "coop/props/shrimp_eater_authority.h"   // the Arirals eat a shrimp no player is near or watching
@@ -71,7 +70,6 @@
 #include "coop/world/prank_sync.h"
 #include "coop/world/sirenpost_sync.h"     // the siren post in one place for every player
 #include "coop/world/wanderer_sync.h"     // the ghost log, booth, sheet ghost and William in one place
-#include "coop/world/whiteboard_sync.h"
 #include "coop/dev/perf_probe.h"
 #include "ue_wrap/core/walk_timer.h"
 
@@ -115,10 +113,8 @@ void Install(coop::net::Session& session) {
     coop::battery_charger_sync::Install(&session);  // the battery charger's slots: the host's rows, a client's put and take
     coop::agrav_sync::Install(&session);  // the Ariral's float, the props it lifts on every peer
     coop::car_charger_sync::Install(&session);  // the car charger's clips and a loose ATV battery's charge
-    coop::whiteboard_sync::Install(&session);  // a whiteboard's picture: the drawing peer's, through the host, to every peer
     coop::fishing_sync::Install(&session);  // a fishing rod: every player's line, its bait and its catch, the rolls the host's
     coop::wall_preview_sync::Install(&session);  // a wall builder's preview: its holder sends it, each mirror shows it
-    coop::prop_fire_sync::Install(&session);  // the host burns every keyed prop
     coop::atv_passenger::Install(&session);  // this player in an ATV's passenger spot
     coop::build_sync::Install(&session);  // the host's rugs, stickers, lights, faucets, buried loot and candles
     coop::building_ask::Install(&session);  // a client's building acts, asked of the host
@@ -143,7 +139,6 @@ void DisconnectSlot(coop::net::Session& session, int slot) {
     coop::photo_sync::OnPeerGone(static_cast<uint8_t>(slot));  // a picture it had half sent
     coop::wall_preview_sync::OnPeerLeft(static_cast<uint8_t>(slot));  // the leaver's preview goes
     coop::chair_seat::OnPeerLeft(slot);  // the chair it sat on is free
-    coop::whiteboard_sync::OnPeerLeftSlot(slot);  // the leaver's half-sent board pictures
     coop::build_sync::OnPeerLeftSlot(slot);  // the leaver's half-sent pieces
     coop::building_ask::OnPeerLeftSlot(slot);  // and its half-sent asks
     coop::kerfur_hold_sync::OnPeerLeftSlot(slot);
@@ -159,14 +154,12 @@ void Tick(coop::net::Session& session) {
     { PP::Scope _s{PP::Bucket::Interactable}; ue_wrap::ScopedWalkTimer _w{"sync:wire_sync"}; coop::wire_sync::Tick(); }
     { PP::Scope _s{PP::Bucket::Interactable}; ue_wrap::ScopedWalkTimer _w{"sync:tape_sync"}; coop::tape_sync::Tick(); }
     { PP::Scope _s{PP::Bucket::Interactable}; ue_wrap::ScopedWalkTimer _w{"sync:photo_sync"}; coop::photo_sync::Tick(); }
-    coop::whiteboard_sync::Tick();  // the boards, the stroke trigger's sends, and the host's change safety net
     coop::kerfur_color_sync::Tick();  // the picker's watches, a client's asks and the colours it parked
     coop::kerfur_convert::PaintGamerCopies();  // a client's gamer Omega copy gets the rainbow its own tick paints
     coop::battery_charger_sync::Tick();  // the host's rows of the chargers that changed, a client's parked rows
     coop::agrav_sync::Tick();  // the host's watch of the float's bodies
     coop::car_charger_sync::Tick();  // the host's clip and charge rows, a client's clip moves
     { PP::Scope _s{PP::Bucket::Interactable}; ue_wrap::ScopedWalkTimer _w{"sync:fishing"}; coop::fishing_sync::Tick(); }  // the holder's rod told; HOST: the mirrors' bait and catches
-    coop::prop_fire_sync::Tick();  // the burning props' poll
     coop::atv_passenger::Tick();  // this player's passenger ask, its seat and the seat's end
     coop::build_sync::Tick();  // the laid pieces' poll
     coop::building_ask::Tick();  // a client's nail act's nail, its hits on walls

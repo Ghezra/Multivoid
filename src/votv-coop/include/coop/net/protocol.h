@@ -34,7 +34,7 @@ inline constexpr uint32_t kMagic = 0x564D5450u;
 // This file is past the 1500-line hard cap and stays there: it is the single-feature exception the
 // rule names. One wire format, whose enum, payload structs and static_asserts are read together;
 // splitting it would put a kind's number in one file and its bytes in another.
-inline constexpr uint16_t kProtocolVersion = 427;
+inline constexpr uint16_t kProtocolVersion = 428;
 
 // The build line. Ghezra/Multivoid's builds are their own line, shown "bg283" where upstream's are "b283": its numbers
 // are minted apart from upstream's, so the same number names two different wires. A line build sets kLineBit, and
@@ -161,7 +161,7 @@ enum class MsgType : uint8_t {
 inline constexpr size_t kReliableKindSpace = 1024;
 
 // Payload kinds carried inside a Reliable message. A retired value is never reused: 16, 17, 21,
-// 22, 24, 26, 29, 43, 44, 71, 138, 188, 306, 307, 308, 309, 317, 318, 381, 416 and 417 stay unassigned; 32 and 128 are reserved. Two bytes on the wire
+// 22, 24, 26, 29, 43, 44, 71, 138, 188, 306, 307, 308, 309, 317, 318, 381, 382, 383, 411, 416 and 417 stay unassigned; 32 and 128 are reserved. Two bytes on the wire
 // (ReliableHeader::kind), so a kind may take any value below kReliableKindSpace. The first kind at or past 256
 // ships with a kProtocolVersion bump: an older build reads only the low byte.
 enum class ReliableKind : uint16_t {
@@ -1221,8 +1221,8 @@ enum class ReliableKind : uint16_t {
     // the release. Same lane as ContainerState. SwingerRestPosePayload.
     SwingerRestPose = 192,
 
-    // CLIENT->HOST: this client's player lit a salt rocket (the lighter's attemptIgnite or ignite, or the torch's
-    // ignite), which the client's own copy refused to run. The host judges the sender's reach and the tool its hand
+    // CLIENT->HOST: this client's player lit a prop with an igniting tool (the lighter's ignite, the torch's, the flamethrower's, the
+    // toolgun's, a flare's, the sauce's; for a salt rocket also the lighter's attemptIgnite), which the client's own copy refused to run. The host judges the sender's reach and the tool its hand
     // held, then runs the same verb on its own copy; the rocket's fire() then claims the flight and EX-1 applies the
     // blast. Never relayed; not pre-world; a running client's own, never parked. Late join: a rocket lit before the
     // joiner's world is ready is a claimed row on the host, which the drive lane's world-ready answer replays.
@@ -1328,13 +1328,6 @@ enum class ReliableKind : uint16_t {
     // The host judges it (coop/world/plant_edit_gate) and answers a refused edit of a plant it holds with that plant's
     // PlantState. PlantStatePayload.
     PlantEdit = 225,
-    // HOST->ALL: a keyed prop of the host's burns, with its flame's fuel and speed, at the edge, on a refuel and every 2 s while
-    // it burns, or it stopped. A client's copy shows that flame and burns nothing down. Not relayed, not pre-world. Late join:
-    // every burning prop again at the ready edge. PropFirePayload.
-    PropFireState = 382,
-    // CLIENT->HOST: this client's player lit a keyed prop with a lighter or a torch, with the fuel the light gives. Never relayed;
-    // the host lights its own copy and its next PropFireState answers. PropFirePayload.
-    PropFireRequest = 383,
     // HOST->ALL: a piece of the host's a player laid -- a rug, a sticker, a string of lights, a faucet, buried loot or a
     // candle (walls, nails and posters are coop/building's) -- as its own save record, when it is new or changed, or its key
     // once when it went. A client makes it on its copy, or applies the record to its piece of that key, a sticker stuck to
@@ -1466,7 +1459,8 @@ enum class ReliableKind : uint16_t {
     CrematorIntent = 227,
     // HOST->OWNER: a cremator on the host hurt this peer's puppet, and the peer's own machine applies it to its own
     // player. Verb 0 is the machine's damage call (the owner decides the amount: the Blueprint's own split on its
-    // health), verb 1 its ignite (igniteSeconds, clamped by the receiver). The key is the cremator's lane key, which
+    // health), verb 1 its ignite (igniteSeconds, clamped by the receiver); a fire on the host that reaches the puppet sends the ignite
+    // too, with an empty key. The key is the cremator's lane key, which
     // the owner's copy resolves. Host-authored: a client's copy is refused at the host's receive edge; sent to one
     // slot, never relayed; Default lane, not pre-world. Late join: none, a hit is an act and the machine hits again
     // each second. PROVISIONAL number, final at landing. CrematorHitPayload.
@@ -1646,10 +1640,6 @@ enum class ReliableKind : uint16_t {
     // window changed at once. Never relayed; not pre-world.
     WindowImage = 410,
 
-    // CLIENT->HOST a board's picture after a stroke, drawn on the revision named; HOST->ALL the world's picture at its
-    // revision (coop/world/whiteboard_sync), chunked (BlobChunkPayload): [u64 board key][u32 revision][u32 picture
-    // length][base64 text]. Never relayed past the host; not pre-world.
-    BoardImage = 411,
 
     // HOST->ALL: a dirt splotch the host's window drew (its `dirty`: mat_cleanbrush_glassdirt at a random place, size
     // and angle); every client draws the same splotch (coop/interactables/window_stroke_sync). Never relayed; not
@@ -2425,8 +2415,10 @@ inline constexpr int kPropDrivePoseDatagramMax =
     kMaxPropDriveBatchEntries * static_cast<int>(sizeof(PropDriveRow));
 
 // A ragdolling player's pelvis: world location and rotation, linear and angular velocity, read off
-// the sender's own ragdoll actor and sent unreliably while ragdolled. The receiver writes the
-// velocities onto its mirror body's pelvis each packet and drives the puppet's rotation from it.
+// the sender's own ragdoll actor and sent unreliably while ragdolled. The receiver places a fallen peer's
+// display from the location (where a plush spawns, where a body is placed) and follows it; the linear
+// velocity drives both displays, the angular one only the plush's pelvis. The rotation is not read (its
+// removal is a wire change of its own).
 struct RagdollPoseSnapshot {
     float x, y, z;                    // pelvis world location (cm)
     float pitch, yaw, roll;           // pelvis world rotation (deg)
@@ -2434,6 +2426,15 @@ struct RagdollPoseSnapshot {
     float angVelX, angVelY, angVelZ;  // pelvis angular velocity (deg/s)
 };
 static_assert(sizeof(RagdollPoseSnapshot) == 48, "RagdollPoseSnapshot must be 48 bytes");
+
+// The receive caps of a ragdoll pose's velocities: a vector over either is scaled down to it and the pose kept
+// (coop/net/ragdoll_pose_clamp.h), since both are written into PhysX.
+// Linear, cm/s: well past any fall a pelvis survives.
+inline constexpr float kMaxRagdollLinVelCms = 5000.f;
+// Angular, deg/s: a display bound on the most spin a viewer writes into its PhysX, not the engine's ceiling. The game sets
+// UPhysicsSettings::MaxAngularVelocity to 7.2e6 deg/s (read live on the rig), so the engine gives no limit of its own.
+// The bound is proved by the ragdoll drill: every honest arm fails when a pose of its falls was scaled down to a cap.
+inline constexpr float kMaxRagdollAngVelDeg = 3600.f;
 
 struct RagdollPosePacket {
     PacketHeader        header;  // 20
@@ -3213,13 +3214,14 @@ struct PhotoFlashAskPayload {
 static_assert(sizeof(PhotoFlashAskPayload) == 16, "PhotoFlashAskPayload must be 16 bytes");
 
 // A state family's prop (PropActState): its element id, the family's state kind (1 a treasure chest, 2 a bee box, 3 a switch, 4 a
-// butter churn's crank, 5 its level, 6 a vending machine; the fork's 201..204 the curios, critters, stock and gadgets) and the
-// family's own bytes of state, `len` of them (a chest's one byte of flags; a hive's flags byte and its honey; a switch's on byte and
-// its level byte, and an oil lamp's fuel as a float after them; a churn's crank one byte, its level the milk as a float and a butter
-// byte; a vending machine's balance as an int32, a count byte and that many int16 stocks; a fork family's six, coop/props/
-// prop_act_kit: the prop's class in its family, a flags byte and an int32). The wire carries
-// the 8 bytes before `bytes` and `len` bytes after them (the ShotReport shape). `join` is 1 for a joiner's snapshot, which plays
-// no transition. `pad` is zero, and a receiver refuses a message that sets it; the family's own `valid` demands its exact length.
+// butter churn's crank, 5 its level, 6 a vending machine, 7 a wasp nest, 8 a dodecahedron, 9 a rune, 10 fire, 11 an arir crate's alarm;
+// the fork's 201..209 its families') and the family's own bytes of state, `len` of them (a chest's one byte of flags; a hive's flags
+// byte and its honey; a switch's on byte and its level byte, and an oil lamp's fuel as a float after them; a churn's crank one
+// byte, its level the milk as a float and a butter byte; a vending machine's balance as an int32, a count byte and that many int16
+// stocks; a nest's active byte; a dodecahedron's isActive byte; a rune's active byte; a crate's alarm byte; a fork family's six,
+// coop/props/prop_act_kit: the prop's class in its family, a flags byte and an int32). The wire carries the 8 bytes before `bytes`
+// and `len` bytes after them (the ShotReport shape). `join` is 1 for a joiner's snapshot, which plays no transition. `pad` is
+// zero, and a receiver refuses a message that sets it; the family's own `valid` demands its exact length.
 inline constexpr uint8_t kPropActStateMaxBytes = 200;
 struct PropActStatePayload {
     uint32_t eid;
@@ -3653,16 +3655,6 @@ struct CaveRockPayload {
     uint8_t _pad[3];   // 3 -- zero
 };
 static_assert(sizeof(CaveRockPayload) == 36, "CaveRockPayload must be 36 bytes");
-
-// A burning prop (PropFireState), or a client's light (PropFireRequest).
-struct PropFirePayload {
-    WireKey key;        // 32 -- the prop's key
-    float   fuel;       // 4 -- the flame's fuel, or the light's
-    float   fuelSpeed;  // 4 -- how fast the flame spends it; 0 on a request
-    uint8_t burning;    // 1 -- 0: the flame went out
-    uint8_t _pad[3];    // 3 -- zero
-};
-static_assert(sizeof(PropFirePayload) == 44, "PropFirePayload must be 44 bytes");
 
 // AtvSpawnAsk: where the client's spawn menu put its ATV, its yaw, and which: 0 an ATV (ATV_C), 1 the witch broom
 // (car1_witch_C, an ATV's subclass).
@@ -4221,6 +4213,9 @@ static_assert(sizeof(KeypadIntentPayload) <= 256 - 20 - 8,
 //   2 end      host to the holder: end the claim `gen` (the holder answers with a release, or the host ends it)
 //   3 ended    host to all: the claim `gen` of `slot` was ended by the host; its holder loses it
 //   4 refused  host to the asker alone, never a row of a table: the claim was refused for `reason`
+// `rev` is the board revision the host's class provider (claim_classes::Rule::revisionOf) names for the key: it rides an
+// op 0 or op 3 free of a key whose class has a provider and is zero otherwise; the host ignores a client's `rev`.
+// An op 0 whose `slot` is kAnnounceNoHolder is the host's announce of a revision (no row ends, `slot` holds nothing).
 // A client may send ops 0 and 1 only. `gen` rises per key on every grant of the host, wrapping 255 to 1 (0 = none);
 // a holder obeys an op 2 or 3 only for the generation of its own claim.
 namespace claim_op {
@@ -4235,7 +4230,7 @@ namespace claim_refusal {
 inline constexpr uint8_t kNone = 0;
 inline constexpr uint8_t kClassCap = 1;      // the key's class lets a peer hold this many
 inline constexpr uint8_t kRowCap = 2;        // the peer holds as many keys as a slot may
-inline constexpr uint8_t kCooldown = 3;      // the host ended this peer's claim of the key a moment ago
+inline constexpr uint8_t kCooldown = 3;      // the host asked this peer to end its claim of the key a moment ago
 inline constexpr uint8_t kUnknownClass = 4;  // no class registered for the key
 inline constexpr uint8_t kRate = 5;          // the peer claims faster than its budget
 }  // namespace claim_refusal
@@ -4245,8 +4240,11 @@ struct DeviceClaimPayload {
     uint8_t  op;         // 1  -- claim_op::k*
     uint8_t  gen;        // 1  -- the host's grant generation of the key (ops 1, 2, 3); zero otherwise
     uint8_t  reason;     // 1  -- claim_refusal::k* (op 4 only); zero otherwise
+    uint32_t rev;        // 4  -- the class provider's revision of the key (ops 0 and 3, host to all); zero otherwise
 };
-static_assert(sizeof(DeviceClaimPayload) == 36, "DeviceClaimPayload must be 36 bytes");
+// The `slot` of the host's announce of a revision (op 0): no peer holds anything; 0xFF stays "no slot".
+inline constexpr uint8_t kAnnounceNoHolder = 0xFE;
+static_assert(sizeof(DeviceClaimPayload) == 40, "DeviceClaimPayload must be 40 bytes");
 static_assert(sizeof(DeviceClaimPayload) <= 256 - 20 - 8,
               "DeviceClaimPayload must fit in one reliable datagram");
 
@@ -4578,21 +4576,27 @@ inline constexpr uint8_t kPropActVerbBytes = 28;
 // verb, the host spends the carton at the commit) carries op 1 pour, 2 take. The Vending family (a vending machine's coin, buy and
 // change, which the host runs on its own copy) carries the op in the first byte of `verb`: 1 a coin (bytes 1..4 a number of the
 // asker's own, which its answer carries back; the host reads the coin from the hand lane), 2 a buy (the item's name, NUL-padded,
-// in bytes 1..27), 3 change. Dead is the answer to an asker the host holds as dead, for every verb.
-// UsedOn (a held item used on a world prop that turns it into another, coop/props/prop_act_usedon) names the prop and carries
-// its kind in `verb`, one byte 1..8; HostAction (a client's action 4 on a prop the host runs, coop/props/prop_act_hostact) its
-// kind, one byte 1..4. TorchTake (a client's take of the torch a torch holder holds, coop/props/prop_act_torch) names the
-// mounted torch and carries nothing.
+// in bytes 1..27), 3 change. The Rune family (a rune's grab, which the host runs on its own copy) carries an all-zero `verb`. The
+// WaspNest, Dodec and Fire families have no verb: they are state only (the host's own game wakes them or sets them alight), so a request naming any is
+// refused as an unknown family. Fire is an aspect of any burning prop (its state kind 10, one byte). The Crate family (the arir crate's
+// alarm, which the host runs on its own copy) carries an all-zero `verb` and its state kind 11, one byte: `alarm`. Dead is the answer to
+// an asker the host holds as dead, for every verb.
+// Ghezra/Multivoid's, above upstream's: UsedOn (a held item used on a world prop that turns it into another,
+// coop/props/prop_act_usedon) names the prop and carries its kind in `verb`, one byte 1..8; HostAction (a client's action 4 on a
+// prop the host runs, coop/props/prop_act_hostact) its kind, one byte 1..4. TorchTake (a client's take of the torch a torch holder
+// holds, coop/props/prop_act_torch) names the mounted torch and carries nothing.
 enum class PropActFamily : uint8_t { Pocket = 1, Use = 2, Hold = 3, OmegaPutOn = 4, OmegaTakeOff = 5, BucketSoap = 6, BucketJar = 7,
                                      BucketDip = 8, BucketMix = 9, BucketTrowel = 10, BagTransfer = 11, Chest = 12, Hive = 13,
-                                     Switch = 14, ChurnCrank = 15, ChurnPour = 16, Vending = 17,
-                                     UsedOn = 18, HostAction = 19, TorchTake = 20,
+                                     Switch = 14, ChurnCrank = 15, ChurnPour = 16, Vending = 17, WaspNest = 18, Dodec = 19, Rune = 20, Fire = 21,
+                                     Crate = 22,
+                                     UsedOn = 23, HostAction = 24, TorchTake = 25,
                                      // The fork's own families take bytes from 201 on, clear of upstream's: Curio, Critter, Stock
                                      // and Gadget (props whose state the host keeps, coop/props/prop_act_curio and its kin),
                                      // Consume (a client's own use of a counted prop, replayed and committed), Touch and Shot (a
-                                     // press or a shot on a prop of no state family) and Self (a verb on the asker's own player:
-                                     // its keys, its eat's leftover). Each carries its op in the first byte of `verb` and the
-                                     // op's own argument bytes after it, the rest zero (each family's file).
+                                     // press or a shot on a prop of no state family), Self (a verb on the asker's own player:
+                                     // its keys, its eat's leftover) and Kitchen (the kitchen machines). Each carries its op in
+                                     // the first byte of `verb` and the op's own argument bytes after it, the rest zero (each
+                                     // family's file).
                                      Curio = 201, Critter = 202, Stock = 203, Gadget = 204, Consume = 205, Touch = 206, Shot = 207,
                                      Self = 208, Kitchen = 209 };
 enum class PropActReason : uint8_t { Granted = 0, Gone = 1, WrongFamily = 2, Held = 3, Reach = 4, QueueFull = 5, Dead = 6 };
@@ -6666,8 +6670,8 @@ struct AtvExplodeRequestPayload {
 static_assert(sizeof(AtvExplodeRequestPayload) == 36, "AtvExplodeRequestPayload must be 36 bytes");
 static_assert(sizeof(AtvExplodeRequestPayload) <= 256 - 20 - 8, "AtvExplodeRequestPayload must fit in one reliable datagram");
 
-// A client's light on a salt rocket (PropIgniteIntent): the rocket by its prop key, or by its host eid when it has
-// none, and which verb ran. The host's fuel (the game's own 10) is not on the wire.
+// A client's light on a prop (PropIgniteIntent): the prop by its prop key, or by its host eid when it has
+// none, and which verb ran (a salt rocket's attemptIgnite is verb 0, every prop's ignite verb 1). The tool's fuel is not on the wire.
 struct PropIgniteIntentPayload {
     WireKey  key;         // len 0 = keyless: the eid names the rocket
     uint32_t elementId;   // the host's eid of the rocket

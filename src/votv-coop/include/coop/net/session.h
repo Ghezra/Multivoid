@@ -320,6 +320,8 @@ public:
     // What the net thread last published about this slot's link: delivered and still-owed reliable
     // bytes, with the sample's time on the net clock. See SendRateControl::Published. Any thread.
     SendRateControl::Published LinkDeliveryOf(int slot) const { return rateControl_.PublishedFor(slot); }
+    // What all the links together delivered per second over the last two seconds (SendRateControl::GoodputSumBps): the delivery the object-content lane's egress budget reads. Any thread.
+    int64_t LinkGoodputSumBps() const { return rateControl_.GoodputSumBps(); }
 
     // The slot's occupancy generation: a host-minted, never reused, non-zero token naming who holds
     // the slot; 0 = empty. A change between reads is a replacement, which lowest-free slot reuse

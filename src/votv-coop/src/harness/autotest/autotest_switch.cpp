@@ -1,7 +1,7 @@
 // harness/autotest/autotest_switch.cpp -- TEST-ONLY: a light's and the hot plate's switch are the host's
 // (coop/props/prop_act_switch, a family of prop_act). A verdict is decided by an event; a bound passing with none is INVALID. Armed by
 // switch_drill on both peers (VOTVCOOP_CAN_DIR); the host drops a desk lamp, a floor lamp, a wall light, a spotlight head,
-// a hot plate, a beacon and a spotlight tripod by the game's own spawn, in a row in front of itself.
+// a hot plate, a beacon, a spotlight tripod and an arir lamp by the game's own spawn, in a row in front of itself.
 //   press   The client walks to each prop with the director and presses its switch by the prop's own verb, the one the use
 //         key ends in (the plate's switch, then its heat level; the tripod head's "use" by name). The family cancels the
 //         press on the client's copy and asks the host: the copy must not change and the press must be asked once (FAIL
@@ -61,12 +61,13 @@ using disc_drill::OnGameThread;
 
 // ---- the cast ----
 
-HostCount ReadHost() {
+HostCount ReadHost(uint32_t eid) {
     HostCount h;
     h.granted = AH::AnsweredFor(1, coop::net::PropActReason::Granted);
     h.refused = AH::AnsweredTotal(1) - h.granted;
     const AS::Counts s = AS::Read();
     h.changes = s.changes;
+    h.told = eid ? AS::dev::ToldOf(eid, SW::kStateKind) : 0;
     h.resent = s.resent;
     const SW::Counts c = SW::Read();
     h.clicks = c.clicks;
@@ -271,7 +272,7 @@ void RunHost() {
         HostCount h0;
         OnGameThread([&] {
             was = ReadSw(SwitchedOf(eids[pr.prop], pr.prop), pr.prop);
-            h0 = ReadHost();
+            h0 = ReadHost(eids[pr.prop]);
         });
         PS::Mark(Sig("go", k).c_str());
         std::string said;
@@ -281,7 +282,7 @@ void RunHost() {
         HostCount h1;
         OnGameThread([&] {
             host = ReadSw(SwitchedOf(eids[pr.prop], pr.prop), pr.prop);
-            h1 = ReadHost();
+            h1 = ReadHost(eids[pr.prop]);
         });
         Sw client;
         if (!host.ok || !ParseSw(said, client)) {
@@ -301,9 +302,10 @@ void RunHost() {
                    h1.granted - h0.granted, h1.refused - h0.refused, h1.unlanded - h0.unlanded);
             return;
         }
-        if (h1.changes - h0.changes != 1) {
-            Decide(kTag, RV::Outcome::Fail, "the host told %u changes for the client's one press of %s", h1.changes - h0.changes,
-                   pr.what);
+        // This lamp's own count: `changes` is every prop's, and a lamp's birth is told in the same window.
+        if (h1.told - h0.told != 1) {
+            Decide(kTag, RV::Outcome::Fail, "the host told %u states of its %s for the client's one press of %s", h1.told - h0.told,
+                   c.name, pr.what);
             return;
         }
         if (!(client == host)) {

@@ -280,11 +280,10 @@ void Tools2Step(coop::net::Session& session, bool host, uint64_t t) {
     if (t < 62000u || t > 116000u || t < s_report) return;
     s_report = t + 3000u;
     void* const food = Tools2NearestOf(L"prop_food_C", spot(0), 150.f);
-    ue_wrap::prop::FireState fire{};
-    ue_wrap::prop::ReadPropFire(demon, fire);
+    const bool burning = demon && ue_wrap::prop::PropBurning(demon);
     UE_LOGI("[TOOLS2] %s t=%llu: food %ls | demon burning %d | box broken %d", host ? "host" : "client",
             static_cast<unsigned long long>(t / 1000u), food ? R::ToString(R::NameOf(R::ClassOf(food))).c_str() : L"none",
-            fire.burning ? 1 : 0, s_box && ue_wrap::serverbox::ReadIsBroken(s_box) ? 1 : 0);
+            burning ? 1 : 0, s_box && ue_wrap::serverbox::ReadIsBroken(s_box) ? 1 : 0);
     if (host && t >= 112000u) UE_LOGI("[ENTITY] done");
 }
 

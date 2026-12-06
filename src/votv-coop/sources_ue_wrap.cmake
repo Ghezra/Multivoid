@@ -9,6 +9,7 @@ set(VOTVCOOP_SOURCES_UE_WRAP_1
     src/ue_wrap/core/caller_locals.cpp
     src/ue_wrap/core/scan_ledger.cpp
     src/ue_wrap/core/sig_scan.cpp
+    src/ue_wrap/core/safe_read.cpp
     src/ue_wrap/core/gc_pin.cpp
     src/ue_wrap/core/reflection.cpp
     src/ue_wrap/core/reflection_call.cpp
@@ -79,6 +80,8 @@ set(VOTVCOOP_SOURCES_UE_WRAP_2
     src/ue_wrap/engine/scs_rig.cpp
     src/ue_wrap/engine/engine_playerragdoll.cpp
     src/ue_wrap/engine/engine_attach.cpp
+    src/ue_wrap/engine/engine_physics_asset.cpp
+    src/ue_wrap/engine/engine_skel_physics.cpp
     src/ue_wrap/devices/door.cpp
     src/ue_wrap/devices/cord.cpp
     src/ue_wrap/devices/base_window.cpp
@@ -165,6 +168,7 @@ set(VOTVCOOP_SOURCES_UE_WRAP_2
     src/ue_wrap/engine/engine_physics.cpp
     src/ue_wrap/engine/world_identity.cpp
     src/ue_wrap/engine/engine_nav.cpp
+    src/ue_wrap/engine/engine_cvar.cpp
     src/ue_wrap/engine/engine_widget.cpp
     src/ue_wrap/engine/umg_build.cpp
     src/ue_wrap/engine/save_browser.cpp
@@ -215,11 +219,11 @@ set(VOTVCOOP_SOURCES_UE_WRAP_2
     src/ue_wrap/actors/vitals.cpp
     src/ue_wrap/actors/effects.cpp
     src/ue_wrap/world/game_mode.cpp
-    src/ue_wrap/world/whiteboard.cpp
     src/ue_wrap/world/world_singleton.cpp
     src/ue_wrap/world/world_instances.cpp
     src/ue_wrap/world/game_rules.cpp
     src/ue_wrap/world/upgrades.cpp
     src/ue_wrap/world/game_rules_pane.cpp
     src/ue_wrap/engine/spawn_menu.cpp
+    src/ue_wrap/actors/whiteboard.cpp
 )

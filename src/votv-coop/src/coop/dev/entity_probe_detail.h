@@ -87,8 +87,6 @@
 #include "ue_wrap/engine/data_table.h"
 #include "ue_wrap/engine/engine_pawn.h"
 #include "ue_wrap/world/world_instances.h"
-#include "ue_wrap/world/whiteboard.h"
-#include "coop/world/whiteboard_sync.h"
 #include "coop/props/craft_sync.h"
 #include "coop/props/detector_sync.h"
 #include "coop/props/flame_sync.h"
@@ -229,8 +227,6 @@ bool DigMode();
 void DigStep(coop::net::Session& session, bool host, uint64_t t);
 bool CraftMode();
 void CraftStep(bool host, uint64_t t);
-bool BoardMode();
-void BoardStep(bool host, uint64_t t);
 bool HoseFaucetMode();
 void HoseFaucetStep(bool host, uint64_t t);
 bool SkeleMode();

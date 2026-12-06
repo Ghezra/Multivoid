@@ -29,7 +29,10 @@ set(VOTVCOOP_SOURCES
     src/coop/player/pose_bases.cpp
     src/coop/player/puppet_seat.cpp
     src/coop/player/remote_player_based.cpp
-    src/coop/player/remote_player_ragdoll.cpp
+    src/coop/player/peer_ragdoll.cpp
+    src/coop/player/peer_ragdoll_follow.cpp
+    src/coop/player/remote_player_ragdoll_seams.cpp
+    src/coop/player/peer_ragdoll_asset.cpp
     src/coop/player/client_model.cpp
     src/coop/player/skin_effects.cpp
     src/coop/player/skin_registry.cpp
@@ -274,6 +277,20 @@ set(VOTVCOOP_SOURCES
     src/coop/save/save_transfer_selftest.cpp
     src/coop/save/slot_file_read.cpp
     src/coop/save/save_indicator_suppress.cpp
+    src/coop/object_content/content.cpp
+    src/coop/object_content/content_adapter.cpp
+    src/coop/object_content/content_budget.cpp
+    src/coop/object_content/content_dev.cpp
+    src/coop/object_content/content_selftest.cpp
+    src/coop/object_content/content_join.cpp
+    src/coop/object_content/content_send.cpp
+    src/coop/object_content/content_sink.cpp
+    src/coop/object_content/content_state.cpp
+    src/coop/object_content/formats/png.cpp
+    src/coop/object_content/kinds/whiteboard.cpp
+    src/coop/object_content/kinds/whiteboard_index.cpp
+    src/coop/object_content/kinds/whiteboard_lane.cpp
+    src/coop/object_content/kinds/whiteboard_reach.cpp
     src/coop/session/session_join.cpp
     src/coop/session/session_manager.cpp
     src/coop/session/join_beacon.cpp
@@ -299,6 +316,7 @@ set(VOTVCOOP_SOURCES
     src/coop/session/world_event_subsystems.cpp
     src/coop/session/world_ready_answer.cpp
     src/coop/player/local_streams.cpp
+    src/coop/player/local_streams_ragdoll.cpp
     src/coop/interactables/device_occupancy.cpp
     src/coop/interactables/claim_table.cpp
     src/coop/interactables/desk_fsm_hold.cpp
@@ -504,6 +522,7 @@ set(VOTVCOOP_SOURCES
     src/coop/commands/command_sync.cpp
     src/harness/harness.cpp
     src/harness/session_runtime.cpp
+    src/harness/session_selftests.cpp
     src/harness/join_leave.cpp
     src/harness/pump.cpp
     src/harness/world_boot.cpp
@@ -545,7 +564,6 @@ set(VOTVCOOP_SOURCES
     src/harness/autotest/autotest_hud_tint.cpp
     src/harness/autotest/autotest_eventforce.cpp
     src/harness/autotest/autotest_alarmforce.cpp
-    src/harness/autotest/autotest_board.cpp
     src/harness/autotest/autotest_piramidforce.cpp
     src/harness/autotest/autotest_wisplane.cpp
     src/harness/autotest/autotest_navprobe.cpp
@@ -662,7 +680,6 @@ set(VOTVCOOP_SOURCES
     src/harness/autotest/autotest_farm_harvest.cpp
     src/harness/autotest/autotest_level_travel.cpp
     src/harness/autotest/autotest_join_drop.cpp
-    src/harness/autotest/autotest_prop_fire.cpp
     src/harness/autotest/autotest_browser_filter.cpp
     src/harness/autotest/autotest_disc_race.cpp
     src/harness/autotest/autotest_mushroom.cpp
@@ -682,13 +699,11 @@ set(VOTVCOOP_SOURCES
     src/coop/interactables/atv_passenger.cpp
     src/coop/items/wall_preview_sync.cpp
     src/coop/player/chair_seat.cpp
-    src/coop/props/prop_fire_sync.cpp
     src/coop/props/shrimp_eater_authority.cpp
     src/coop/voice/camcorder_voice.cpp
     src/coop/voice/repeater_voice.cpp
     src/coop/world/build_sync.cpp
     src/coop/world/cave_rock_sync.cpp
-    src/coop/world/whiteboard_sync.cpp
     src/ue_wrap/devices/kitchen.cpp
     src/ui/server_browser_filter.cpp
 
@@ -744,6 +759,7 @@ set(VOTVCOOP_NET_SOURCES
     src/coop/net/link_kind.cpp
     src/coop/net/session_relay.cpp
     src/coop/net/origin_context.cpp
+    src/coop/net/ragdoll_pose_clamp.cpp
     src/coop/net/stream_refusals.cpp
     src/coop/net/stream_slot_selftest.cpp
     src/coop/net/apply_pause_selftest.cpp
@@ -769,8 +785,8 @@ set(VOTVCOOP_NET_SOURCES
     src/coop/net/master_slots.cpp
     src/coop/net/blob_chunks.cpp
     src/coop/net/crc32.cpp
-    src/coop/net/bulk/bulk_log.cpp
     src/coop/net/bulk/bulk_types.cpp
+    src/coop/net/bulk/picture_type.cpp
     src/coop/net/bulk/bulk_receive.cpp
     src/coop/net/bulk/bulk_receive_drain.cpp
     src/coop/net/bulk/bulk_send.cpp

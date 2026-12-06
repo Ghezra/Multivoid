@@ -481,10 +481,6 @@ void Tick(coop::net::Session* session) {
         CraftStep(host, t);
         return;
     }
-    if (BoardMode()) {
-        BoardStep(host, t);
-        return;
-    }
     if (HoseFaucetMode()) {
         HoseFaucetStep(host, t);
         return;

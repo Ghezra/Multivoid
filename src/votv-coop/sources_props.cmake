@@ -22,13 +22,19 @@ set(VOTVCOOP_PROPS_SOURCES
     src/coop/props/wire_sync_ends.cpp
     src/coop/props/wire_sync_judge.cpp
     src/coop/props/wire_sync_power.cpp
-    src/coop/props/save_key.cpp
     src/coop/props/joint_sync.cpp
     src/coop/props/joint_sync_judge.cpp
-    src/coop/props/actor_frame.cpp
     src/coop/props/prop_act_families.cpp
     src/coop/props/prop_act_state.cpp
+    src/coop/props/prop_act_run.cpp
     src/coop/props/prop_act_chest.cpp
+    src/coop/props/prop_act_nest.cpp
+    src/coop/props/prop_act_fire.cpp
+    src/coop/props/prop_act_fire_state.cpp
+    src/coop/props/prop_act_fire_ask.cpp
+    src/coop/props/prop_act_fire_ask_host.cpp
+    src/coop/props/prop_act_rune.cpp
+    src/coop/props/prop_act_crate.cpp
     src/coop/props/prop_act_hive.cpp
     src/coop/props/prop_act_switch.cpp
     src/coop/props/prop_act_lines.cpp

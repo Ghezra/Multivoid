@@ -2,20 +2,45 @@
 
 #include "ue_wrap/actors/prop_fire.h"
 
+#include "ue_wrap/actors/save_record.h"
 #include "ue_wrap/actors/prop.h"
+#include "ue_wrap/core/cached_obj_ref.h"
 #include "ue_wrap/core/call.h"
+#include "ue_wrap/core/log.h"
 #include "ue_wrap/core/object_index.h"
 #include "ue_wrap/core/reflection.h"
+#include "ue_wrap/core/sdk_profile.h"
 #include "ue_wrap/core/reflection_props.h"
+#include "ue_wrap/world/world_singleton.h"
 
 #include <cstdint>
 #include <cstring>
+#include <vector>
 
 namespace ue_wrap::prop {
 
+namespace {
+
+// The offset of `flameBase`, a field prop_C declares and every descendant inherits at that one offset, resolved from prop_C's own
+// class (a CachedObjRef, re-found after a world change) and not through an InstanceOffset, which holds one class at a time and
+// would re-resolve, and warn, on each change of class along a mixed walk. -1 for an object that is no prop_C descendant (the
+// garbage clump is a Prop element and not one), with no lookup and no log.
+int32_t FlameBaseOffset(void* prop) {
+    static CachedObjRef s_propCls;
+    static int32_t s_off = -1;
+    if (!prop || !IsDescendantOfProp(prop)) return -1;
+    if (!s_propCls.Alive()) {
+        s_propCls.Set(object_index::ClassByName(profile::name::PropClass));
+        s_off = s_propCls.Raw() ? reflection::FindPropertyOffset(s_propCls.Raw(), L"flameBase") : -1;
+        if (s_propCls.Raw() && s_off < 0) UE_LOGW("prop_fire: prop_C declares no 'flameBase'");
+    }
+    return s_off;
+}
+
+}  // namespace
+
 bool PropFlameBaseValid(void* prop) {
-    static reflection::InstanceOffset kFlameBase{L"flameBase"};
-    const int32_t off = kFlameBase.Of(prop);
+    const int32_t off = FlameBaseOffset(prop);
     if (off < 0) return false;
     void* flame = nullptr;
     std::memcpy(&flame, reinterpret_cast<const uint8_t*>(prop) + off, sizeof(flame));
@@ -67,89 +92,79 @@ bool CallIgnite(void* prop, float fuel) {
     return frame.valid() && frame.Set(L"fuel", fuel) && Call(prop, frame);
 }
 
+bool CallExtinguishFire(void* prop) {
+    void* fn = reflection::FindDispatchFunctionCached(reflection::ClassOf(prop), L"extinguishFire");
+    if (!fn) return false;
+    ParamFrame frame(fn);
+    return frame.valid() && Call(prop, frame);
+}
+
 namespace {
 
-void* Flame(void* prop) {
-    static reflection::InstanceOffset kFlameBase{L"flameBase"};
-    const int32_t off = prop ? kFlameBase.Of(prop) : -1;
-    if (off < 0) return nullptr;
-    void* flame = nullptr;
-    std::memcpy(&flame, reinterpret_cast<const uint8_t*>(prop) + off, sizeof(flame));
-    return flame && reflection::IsLive(flame) ? flame : nullptr;
-}
+void* g_torchClass = nullptr;   // prop_torch_C, latched at its first name match
 
-template <class T>
-bool ReadField(void* obj, const wchar_t* name, T& out) {
-    const int32_t off = reflection::FindPropertyOffset(reflection::ClassOf(obj), name);
-    if (off < 0) return false;
-    std::memcpy(&out, static_cast<const uint8_t*>(obj) + off, sizeof(out));
-    return true;
-}
-
-template <class T>
-bool WriteField(void* obj, const wchar_t* name, const T& v) {
-    const int32_t off = reflection::FindPropertyOffset(reflection::ClassOf(obj), name);
-    if (off < 0) return false;
-    std::memcpy(static_cast<uint8_t*>(obj) + off, &v, sizeof(v));
-    return true;
-}
-
-bool ReadBurning(void* flame, bool& out) {
-    int32_t off = -1;
+// The torch's own light: it keeps `burning`, a point light and an emitter of its own, and no flame component for long (its `ignite`
+// makes one through prop_C's and puts it out a frame later), so its fire is that bool.
+bool TorchBurning(void* prop) {
+    static reflection::BoolOffset kBurning{L"burning"};
+    int32_t byteOff = -1;
     uint8_t mask = 0;
-    if (!reflection::FindBoolProperty(reflection::ClassOf(flame), L"isBurning", off, mask) || off < 0 || !mask) return false;
-    out = (static_cast<const uint8_t*>(flame)[off] & mask) != 0;
-    return true;
+    if (!kBurning.Of(prop, byteOff, mask)) return false;
+    return (*(static_cast<const uint8_t*>(prop) + byteOff) & mask) != 0;
 }
 
 }  // namespace
 
-bool ReadPropFire(void* prop, FireState& out) {
-    out = FireState{};
-    void* flame = Flame(prop);
-    if (!flame) return true;
-    if (!ReadBurning(flame, out.burning)) return false;
-    if (!out.burning) return true;
-    if (!ReadField(flame, L"fuel", out.fuel) || !ReadField(flame, L"fuelSpeed", out.fuelSpeed)) return false;
-    if (out.fuel <= 0.f) out = FireState{};   // its own end leaves a spent fuel for a frame before the flame goes
+bool HasOwnFlame(void* prop) {
+    void* const cls = prop ? reflection::ClassOf(prop) : nullptr;
+    if (!cls) return false;
+    if (cls == g_torchClass) return true;
+    if (!reflection::NameEquals(reflection::NameOf(cls), L"prop_torch_C")) return false;
+    g_torchClass = cls;
     return true;
 }
 
-void ListBurningProps(std::vector<void*>& out) {
-    out.clear();
-    void* cls = object_index::ClassByName(L"comp_flammable_C");
-    if (!cls) return;
-    object_index::ForEachInstance(cls, [](void* ctx, void* flame, int32_t) {
-        void* owner = nullptr;
-        if (!reflection::IsLive(flame) || !ReadField(flame, L"owner", owner) || !owner || !reflection::IsLive(owner)) return;
-        if (!IsDescendantOfProp(owner) || Flame(owner) != flame) return;
-        FireState s;
-        if (ReadPropFire(owner, s) && s.burning) static_cast<std::vector<void*>*>(ctx)->push_back(owner);
-    }, &out);
+bool PropBurning(void* prop) {
+    if (HasOwnFlame(prop)) return TorchBurning(prop);
+    static reflection::BoolOffset kBurning{L"isBurning"};
+    const int32_t off = FlameBaseOffset(prop);
+    if (off < 0) return false;
+    void* flame = nullptr;
+    std::memcpy(&flame, reinterpret_cast<const uint8_t*>(prop) + off, sizeof(flame));
+    int32_t byteOff = -1;
+    uint8_t mask = 0;
+    if (!flame || !reflection::IsLive(flame) || !kBurning.Of(flame, byteOff, mask)) return false;
+    return (*(static_cast<const uint8_t*>(flame) + byteOff) & mask) != 0;
 }
 
-bool CallExtinguish(void* prop) {
-    void* flame = Flame(prop);
-    if (!flame) return true;
-    void* fn = reflection::FindDispatchFunctionCached(reflection::ClassOf(flame), L"extinguish");
-    if (!fn) return false;
-    ParamFrame frame(fn);
-    return frame.valid() && Call(flame, frame);
+bool IsFlammableComponent(void* obj) {
+    void* const cls = obj ? reflection::ClassOf(obj) : nullptr;
+    return cls && reflection::NameEquals(reflection::NameOf(cls), L"comp_flammable_C");
 }
 
-bool ApplyPropFire(void* prop, const FireState& state) {
-    if (!state.burning) return CallExtinguish(prop);
-    FireState now;
-    if (!ReadPropFire(prop, now)) return false;
-    if (!now.burning) {
-        void* base = object_index::ClassByName(L"prop_C");
-        void* fn = base ? reflection::FindDispatchFunctionCached(base, L"ignite") : nullptr;
-        if (!fn) return false;
-        ParamFrame frame(fn);
-        if (!frame.valid() || !frame.Set(L"fuel", state.fuel) || !Call(prop, frame)) return false;
+void* FlammableOwner(void* component) {
+    static reflection::InstanceOffset kOwner{L"owner"};
+    const int32_t off = component ? kOwner.Of(component) : -1;
+    if (off < 0) return nullptr;
+    void* owner = nullptr;
+    std::memcpy(&owner, static_cast<const uint8_t*>(component) + off, sizeof(owner));
+    return owner && reflection::IsLive(owner) ? owner : nullptr;
+}
+
+void ForEachBurningObject(void (*visit)(void* ctx, void* actor), void* ctx) {
+    static reflection::InstanceOffset kBurningList{L"allBurningObjects"};
+    void* const gm = world_singleton::Gamemode();
+    const int32_t off = gm ? kBurningList.Of(gm) : -1;
+    if (off < 0) return;
+    const save_record::Arr list = save_record::ReadArr(gm, off);
+    std::vector<void*> actors;
+    actors.reserve(static_cast<size_t>(list.num));
+    for (int32_t i = 0; i < list.num; ++i) {
+        void* a = nullptr;
+        std::memcpy(&a, list.data + static_cast<size_t>(i) * sizeof(void*), sizeof(a));
+        if (a && save_record::PlausibleObjPtr(a) && reflection::IsLive(a)) actors.push_back(a);
     }
-    void* flame = Flame(prop);
-    return flame && WriteField(flame, L"fuel", state.fuel) && WriteField(flame, L"fuelSpeed", state.fuelSpeed);
+    for (void* a : actors) visit(ctx, a);
 }
 
 }  // namespace ue_wrap::prop

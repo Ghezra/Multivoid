@@ -5,7 +5,9 @@
 // playerHandUse_RMB, the wall light in wirePass) and run `upd`; the hot plate's action 8 is its switch and its action 5 steps
 // its `power` (0..4). The spotlight head flips `active` in toggleLight, which its action, its right click and its tripod's
 // "use" end in; the tripod (prop_spotlight_C) holds the head as its child actor `lighhead`. The beacon sets `isActive` in
-// `open`. The oil lamp (prop_lamp_C) flips `active` in its action 4 while its `fuel` lasts and runs `upd`. prop_smokeDetec_C sets `isActive` from `alarm`'s `activate`: its once-a-second timer runs `check`, which sounds it
+// `open`; the arir lamp's action 4 flips `opened`, its `open` plays the timeline and its `inst` snaps it. The oil lamp
+// (prop_lamp_C) flips `active` in its action 4 while its `fuel` lasts and runs `upd`. prop_smokeDetec_C sets
+// `isActive` from `alarm`'s `activate`: its once-a-second timer runs `check`, which sounds it
 // when `checkFire` finds a fire in its sphere, and its action 5 silences it; a client's own `check` is cancelled, since the
 // host's fires are the shared ones. A client's press is cancelled where it enters and asked of the host as the state it wants
 // (Family::wanted: a second press before the answer asks for the state past the first), as MTA's server judges a client's change
@@ -68,6 +70,7 @@ UE_FACT_FN(kRowOilLamp, "prop_act_switch", L"prop_lamp_C", L"upd", Declared);
 // A gas can's pour into the oil lamp refills its fuel, which rides the state.
 UE_FACT_FN(kRowOilLampFuel, "prop_act_switch", L"prop_lamp_C", L"gascanFuel", Declared);
 UE_FACT_FN(kRowSmokeCheck, "prop_act_switch", L"prop_smokeDetec_C", L"check", Declared);
+UE_FACT_FN(kRowLamp, "prop_act_switch", L"prop_arirLamp_C", L"open", Declared);
 // The tripod's head is made in initSpotlight: until it is, a state for the tripod has no head to land on.
 UE_FACT_FN(kRowInit, "prop_act_switch", L"prop_spotlight_C", L"initSpotlight", Declared);
 // The presses' entries, watched where the player's verb enters: the action menu's function by name (every class's, so the
@@ -89,7 +92,11 @@ struct Kind {
     uint8_t levelAction;   // and the one that steps the level (0: none)
     bool offOnly;          // a client may ask it off, never on (the smoke alarm: the host's fires sound it)
     bool click;            // the press plays `lightswitch` at the prop, which an apply of the field does not (the desk lamp, the
-                           // hot plate and the smoke alarm have none; the beacon's `open` plays its own)
+                           // hot plate, the smoke alarm and the arir lamp have none; the beacon's `open` plays its own)
+    // The body that shows a field written on a copy (a kind with no `setFn`): `applyFn` for a live state, `joinFn` for a joiner's
+    // snapshot, which plays no transition. The lamp's `open` plays its timeline toward `opened` and its `inst` snaps it there.
+    const wchar_t* applyFn = L"upd";
+    const wchar_t* joinFn = L"upd";
     const wchar_t* fuel = nullptr;  // a float the switch needs above zero to go on (the oil lamp's `fuel`); null: none
 };
 const Kind kKinds[] = {
@@ -100,20 +107,21 @@ const Kind kKinds[] = {
     {L"prop_cookingPad_C", L"active", nullptr, nullptr, false, true, 8, 5, false, false},
     {L"prop_beacon_C", L"isActive", L"Open", L"condition", true, false, 0, 0, false, false},
     {L"prop_smokeDetec_C", L"isActive", L"alarm", L"activate", false, false, 5, 0, true, false},
-    {L"prop_lamp_C", L"active", nullptr, nullptr, false, false, 4, 0, false, false, L"fuel"},
+    {L"prop_arirLamp_C", L"opened", nullptr, nullptr, false, false, 4, 0, false, false, L"open", L"inst"},
+    {L"prop_lamp_C", L"active", nullptr, nullptr, false, false, 4, 0, false, false, L"upd", L"upd", L"fuel"},
 };
 constexpr size_t kKindCount = sizeof(kKinds) / sizeof(kKinds[0]);
-constexpr int kSpotKind = 3, kBeaconKind = 5, kOilLampKind = 7;
+constexpr int kSpotKind = 3, kBeaconKind = 5, kOilLampKind = 8;
 constexpr const wchar_t* kTripodClass = L"prop_spotlight_C";
 
 // The classes of the state (their descendants follow): every switched class and the spotlight's tripod, whose head is the
 // switched prop of its own element id. The classes whose save record carries the switch at bools[1][0]: the head's own record,
 // the tripod's (its head's `active`).
 constexpr const wchar_t* kClasses[] = {L"prop_deskLamp_C", L"prop_floorlamp_C", L"prop_lightIntWall1_C", L"prop_spotlightHead_C",
-                                       L"prop_spotlight_C", L"prop_cookingPad_C", L"prop_beacon_C", L"prop_smokeDetec_C",
+                                       L"prop_spotlight_C", L"prop_cookingPad_C", L"prop_beacon_C", L"prop_smokeDetec_C", L"prop_arirLamp_C",
                                        L"prop_lamp_C", nullptr};
 constexpr const wchar_t* kRecordCarriers[] = {L"prop_deskLamp_C", L"prop_floorlamp_C", L"prop_lightIntWall1_C",
-                                              L"prop_spotlightHead_C", L"prop_spotlight_C", L"prop_beacon_C"};
+                                              L"prop_spotlightHead_C", L"prop_spotlight_C", L"prop_beacon_C", L"prop_arirLamp_C"};
 
 constexpr int kTagBase = 0x50415300;      // 'PAS' + the kind's index
 constexpr int kTagPress = 0x50415380;     // the action menu's watch; the right clicks and the toggle follow it
@@ -271,10 +279,11 @@ void* SwitchedOf(void* target) {
     return ObjectAt(target, s_head);
 }
 
-// The state set on this copy through the prop's own body: `open(condition)`, or the fields written and `upd` run. True when
+// The state set on this copy through the prop's own body: `open(condition)`, or the fields written and the kind's `applyFn` run
+// (its `joinFn` for a joiner's snapshot: `upd` for the lights, the lamp's `open` and `inst`). True when
 // the body ran; whether it changed anything is the caller's to read back, as the beacon's `open` does nothing while its
 // animation plays.
-bool Apply(void* obj, int kind, const State& st) {
+bool Apply(void* obj, int kind, const State& st, bool join) {
     void* const cls = R::ClassOf(obj);
     if (kKinds[kind].setFn) {
         ue_wrap::ParamFrame f(R::FindDispatchFunctionCached(cls, kKinds[kind].setFn));
@@ -288,8 +297,8 @@ bool Apply(void* obj, int kind, const State& st) {
     uint8_t& b = *(static_cast<uint8_t*>(obj) + off);
     b = st.on ? static_cast<uint8_t>(b | mask) : static_cast<uint8_t>(b & ~mask);
     if (int32_t* const lv = LevelOf(obj, kind)) *lv = st.level;
-    void* const upd = R::FindDispatchFunctionCached(cls, L"upd");
-    return upd && R::CallFunction(obj, upd, nullptr);
+    void* const show = R::FindDispatchFunctionCached(cls, join ? kKinds[kind].joinFn : kKinds[kind].applyFn);
+    return show && R::CallFunction(obj, show, nullptr);
 }
 
 // The click of a press another player made, played here at the prop as the presser's machine played it: an apply of the
@@ -393,7 +402,7 @@ bool WriteBytes(void* prop, const uint8_t* buf, uint8_t len, bool join) {
         return true;
     }
     g_applying = obj;
-    const bool ran = Apply(obj, kind, want);
+    const bool ran = Apply(obj, kind, want, join);
     g_applying = nullptr;
     State after;
     const bool landed = ReadState(obj, kind, after) && after == want;
@@ -588,7 +597,7 @@ bool ApplyHostRun(N::Session&, uint8_t slot, const N::PropActRequestPayload& req
         coop::prop_act_state::SendStateTo(slot, target);
         return true;
     }
-    Apply(obj, kind, want);
+    Apply(obj, kind, want, false);
     State after;
     if (!ReadState(obj, kind, after) || !(after == want)) {
         ++g_counts.unlanded;
@@ -633,8 +642,9 @@ const PF::WatchDef kWatches[] = {
     {kRowPad, kTagBase + 4, nullptr, "hot plate", kBodyDead, &PostBody},
     {kRowBeacon, kTagBase + 5, &PreBeacon, "beacon", kBeaconDead, &PostBeacon},
     {kRowSmoke, kTagBase + 6, nullptr, "smoke alarm", kBodyDead, &PostBody},
-    {kRowOilLamp, kTagBase + 7, nullptr, "oil lamp", kBodyDead, &PostBody},
-    {kRowOilLampFuel, kTagBase + 8, nullptr, "oil lamp's fuel", kBodyDead, &PostBody},
+    {kRowLamp, kTagBase + 7, nullptr, "arir lamp", kBodyDead, &PostBody},
+    {kRowOilLamp, kTagBase + 8, nullptr, "oil lamp", kBodyDead, &PostBody},
+    {kRowOilLampFuel, kTagBase + 9, nullptr, "oil lamp's fuel", kBodyDead, &PostBody},
     {kRowSmokeCheck, kTagSmokeCheck, &PreSmokeCheck, "smoke check", kSmokeCheckDead, nullptr},
     {kRowInit, kTagInit, nullptr, "spotlight head's making", kInitDead, &PostInit},
     {kRowAction, kTagPress, &PrePress, "action press", kPressDead, nullptr},

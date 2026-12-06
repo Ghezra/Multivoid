@@ -826,6 +826,10 @@ msgstr ""
 msgid "Exchanging identities with the host"
 msgstr ""
 
+#: include/coop/config/config_registry_rows.inc
+msgid "Fallen players fall as the plush Kel"
+msgstr ""
+
 #: src/ui/bug_report_pane.cpp
 msgid "Files that will be included"
 msgstr ""
@@ -837,6 +841,10 @@ msgstr ""
 #: src/ui/loading_screen.cpp
 #, c-format
 msgid "Finding a route to %s"
+msgstr ""
+
+#: src/coop/object_content/kinds/whiteboard_lane.cpp
+msgid "Finish saving your other board first."
 msgstr ""
 
 #: src/ui/player_tools_pane.cpp
@@ -1216,6 +1224,10 @@ msgstr ""
 
 #: src/ui/net_stats_panel.cpp
 msgid "Off by default; persists across sessions."
+msgstr ""
+
+#: include/coop/config/config_registry_rows.inc
+msgid "Off: a fallen player falls in their own body. On: as the plush Kel, the single-player look. Applies from the next fall."
 msgstr ""
 
 #: src/ui/admin_panel.cpp
@@ -1670,6 +1682,10 @@ msgstr ""
 
 #: src/coop/props/prop_act_lines.cpp
 msgid "Someone else has that item."
+msgstr ""
+
+#: src/coop/object_content/kinds/whiteboard_lane.cpp
+msgid "Someone else is drawing on this board."
 msgstr ""
 
 #: src/coop/net/end_reason.cpp
@@ -2141,6 +2157,10 @@ msgstr ""
 msgid "This Multivoid (b%1$s) is made for VOTV %2$s. Your game is a version it has not been tested on."
 msgstr ""
 
+#: src/coop/object_content/kinds/whiteboard_lane.cpp
+msgid "This board is still being saved."
+msgstr ""
+
 #: src/ui/config_review_panel.cpp
 msgid "This key holds your body skin -- if the winning value is not the one you expect, keep the other line."
 msgstr ""
@@ -2164,6 +2184,10 @@ msgstr ""
 
 #: src/coop/net/end_reason.cpp
 msgid "This machine sent the host more than a player can. Wait ten minutes before joining again."
+msgstr ""
+
+#: src/coop/net/end_reason.cpp
+msgid "This machine sent the host pictures an honest sender never makes."
 msgstr ""
 
 #: src/coop/net/end_reason.cpp
@@ -2431,6 +2455,10 @@ msgstr ""
 msgid "Voice volume"
 msgstr ""
 
+#: src/coop/object_content/kinds/whiteboard_lane.cpp
+msgid "Wait a moment before drawing on this board again."
+msgstr ""
+
 #: src/coop/interactables/atv_spawn_ask.cpp
 msgid "Wait a moment before placing another."
 msgstr ""
@@ -2529,6 +2557,10 @@ msgstr ""
 msgid "You can't see that from there"
 msgstr ""
 
+#: src/coop/object_content/kinds/whiteboard_lane.cpp
+msgid "You cannot draw on this board from here."
+msgstr ""
+
 #: src/coop/net/end_reason.cpp
 msgid "You were sent to the crematorium."
 msgstr ""
@@ -2606,6 +2638,10 @@ msgstr ""
 
 #: src/ui/cheat_access_pane.cpp
 msgid "Your players now see Items, Economy and Events under Player tools. Each use is a request you check and run: it is logged on your machine and shown in your chat. Players are offered only the safe events and no explosives; story events and anything that moves players stay yours alone."
+msgstr ""
+
+#: src/coop/object_content/kinds/whiteboard_lane.cpp
+msgid "Your turn on this board has ended."
 msgstr ""
 
 #: src/coop/save/save_transfer.cpp

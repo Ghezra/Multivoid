@@ -238,6 +238,8 @@
 #include "coop/dev/claims_drill.h"   // [dev] the claims base: a lane's claim, the host's end request and bound, the classes and the bucket
 #include "coop/dev/holiday_drill.h"   // [dev] the world's holidays are the host's: a client's flags, a broom, an ATV
 #include "coop/dev/prop_act_verb_drill.h"   // [dev] a treasure chest's and a bee box's verbs and state are the host's, on prop_act
+#include "coop/dev/prop_act_fire_drill.h"   // [dev] fire is the host's and every peer shows it
+#include "coop/dev/pd_measure.h"   // [dev] what a hit the host runs on its own prop yields, and what reaches a client
 #include "coop/dev/camera_lane_drill.h"   // [dev] the camera lanes: a camera's aim and a TV's camera are the host's
 #include "coop/dev/prop_act_port_drill.h"   // [dev] the families ported from the prop verb lane onto prop_act
 #include "coop/dev/native_spawn_probe.h"  // [dev] every allowlisted creature a Blueprint graph spawns here
@@ -252,6 +254,8 @@
 #include "coop/dev/pile_orphan_drill.h"  // [dev] a pile and a clump the host loses after the capture must be gone from the joiner after its sweep
 #include "coop/dev/chipscrap_drill.h"  // [dev] a client scoops a trash pile with a shovel, the host judging the counts
 #include "coop/dev/craft_drill.h"  // [dev] a client's craft at a workbench is the host's, its book told quietly
+#include "coop/dev/content_measure.h"  // [dev] the whiteboard measure drill: the stroke facts a picture lane stands on
+#include "coop/dev/content_proof.h"  // [dev] the whiteboard proof legs: board, claim, cross, claimjoin, handoff, cap, share, hostile
 #include "coop/dev/order_selftest.h"  // exercise host-side order pricing end to end
 #include "coop/dev/physmods_drill.h"  // [dev] a module plug and unplug are sent at their verbs, and a rejoin's load sends none
 #include "coop/dev/pinecone_probe.h"
@@ -286,6 +290,7 @@
 #include "coop/dev/crowbarpry_drill.h"   // [dev] a client pries a board, its crowbar judged on the host
 #include "coop/dev/clean_drill.h"  // [dev] the grime lane's clean and leaves drill arms
 #include "coop/dev/bucket_drill.h"  // [dev] a bucket's water and a bag's units are the host's: each verb judged on both peers
+#include "coop/dev/ragdoll_body_drill.h"  // [dev] how a viewer shows a fallen peer: rises, ends, recovers, joins, the receive caps
 #include "coop/net/session.h"
 
 #include "ue_wrap/core/walk_timer.h"
@@ -448,7 +453,11 @@ void EndSession() {
     coop::dev::cremator_fuel_drill::OnDisconnect();  // [dev] the client's walk is cancelled and its run judged afresh; a host that finished its legs keeps the machine for the joiner
     coop::dev::picture_drill::OnDisconnect();  // [dev] the client's walk is cancelled
     coop::dev::claims_drill::OnDisconnect();  // [dev] the client's walk is cancelled and the drill starts afresh
+    coop::dev::content_proof::OnDisconnect();  // [dev] the content drill starts afresh for the next session
     coop::dev::holiday_drill::OnDisconnect();  // [dev] the drill starts afresh for the next session
+    coop::dev::prop_act_verb_drill::OnDisconnect();  // [dev] the walks are cancelled and the steps start over; a host that finished its legs keeps the props for a joiner
+    coop::dev::prop_act_fire_drill::OnDisconnect();  // [dev] the fire drill's steps start over; a host that lit a fire for a joiner keeps it
+    coop::dev::pd_measure::OnDisconnect();  // [dev] the steps and the words start over
     coop::dev::prop_act_verb_drill::OnDisconnect();
     coop::dev::camera_lane_drill::OnDisconnect();  // [dev] the camera lanes' drill: its walk cancelled
     coop::dev::prop_act_port_drill::OnDisconnect();  // [dev] the ported families' drill: its walks cancelled, its steps start over  // [dev] the walks are cancelled and the steps start over; a host that finished its legs keeps the props for a joiner
@@ -463,6 +472,7 @@ void EndSession() {
     coop::dev::printer_drill::OnDisconnect();  // [dev] back to the first step (the join arm remembers its first life)
     coop::dev::kdress_drill::OnDisconnect();  // [dev] back to the first step
     coop::dev::bucket_drill::OnDisconnect();  // [dev] back to the first step
+    coop::dev::ragdoll_body_drill::OnDisconnect();  // [dev] back to the first step, the auto get-up given back
     coop::dev::miner_drill::OnDisconnect();  // [dev] back to the first step
     coop::dev::fieldmask_drill::OnDisconnect();  // [dev] back to the first step
     coop::dev::body_push_drill::OnDisconnect();  // [dev] a rejoin runs the drill again
@@ -593,6 +603,8 @@ void TickDrills(coop::net::Session& session) {
     coop::dev::pile_defer_drill::Tick(&session);  // [dev] the pile deferral drill (a latched enum read when off)
     coop::dev::chipscrap_drill::Tick(&session);  // [dev] the chip pile scoop drill (a latched enum read when off)
     coop::dev::craft_drill::Tick(&session);  // [dev] the workbench craft drill (a latched enum read when off)
+    coop::dev::content_measure::Tick(&session);  // [dev] the whiteboard measure drill (a latched enum read when off)
+    coop::dev::content_proof::Tick(&session);  // [dev] the whiteboard proof legs (a latched enum read when off)
     coop::dev::download_drill::Tick(&session);  // [dev] the download drill (two short string compares when off)
     coop::dev::laptop_drill::Tick(&session);  // [dev] the laptop drill (a latched read when off)
     coop::dev::laptop_power_drill::Tick(&session);  // [dev] the laptop power drill (a bool read when off)
@@ -625,6 +637,7 @@ void TickDrills(coop::net::Session& session) {
     coop::dev::crowbarpry_drill::Tick(&session);  // [dev] the crowbar pry drill (a latched read when off)
     coop::dev::clean_drill::Tick(&session);  // [dev] the grime lane's clean and leaves arms (a latched enum read when off)
     coop::dev::bucket_drill::Tick(&session);  // [dev] the bucket drill (a latched enum read when off)
+    coop::dev::ragdoll_body_drill::Tick(&session);  // [dev] the fallen peer's drill (a latched enum read when off)
     coop::dev::drive_selftest::Tick();  // [dev] rack-lane e2e circles (single bool read when off; 5 s self-throttle)
     coop::dev::rack_birth_drill::Tick();  // [dev] the rack birth drill (a latched read when off)
     coop::dev::burn_revive_drill::Tick();  // [dev] the burn revive drill (a latched read when off)
@@ -734,6 +747,9 @@ void TickDrills(coop::net::Session& session) {
     coop::dev::picture_drill::Tick(&session);  // [dev] the custom picture drill (a latched enum read when off)
     coop::dev::claims_drill::Tick(&session);  // [dev] the claims drill (a latched enum read when off)
     coop::dev::holiday_drill::Tick(&session);  // [dev] the holidays drill (a latched enum read when off)
+    coop::dev::prop_act_verb_drill::Tick(&session);  // [dev] the chest and bee box drill (a latched enum read when off)
+    coop::dev::prop_act_fire_drill::Tick(&session);  // [dev] the fire drill (a latched enum read when off)
+    coop::dev::pd_measure::Tick(&session);  // [dev] the host-run hit measure (a latched enum read when off)
     coop::dev::prop_act_verb_drill::Tick(&session);
     coop::dev::camera_lane_drill::Tick(&session);  // [dev] the camera lanes' drill (a latched enum read when off)
     coop::dev::prop_act_port_drill::Tick(&session);  // [dev] the ported families' drill (a latched enum read when off)  // [dev] the chest and bee box drill (a latched enum read when off)

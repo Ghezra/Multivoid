@@ -159,17 +159,9 @@ and a client's verbs on them are asked of the host ([props-buckets.md](props-buc
 
 The kitchen's machines and a placed radio or TV are on [kitchen-and-media.md](kitchen-and-media.md).
 
-A keyed prop's fire (`coop/props/prop_fire_sync`) is its `flameBase`, whose fuel burns it down through its own
-`fireDamage`, which only the host decides, so the host owns it. The host polls the burning props and sends each one's
-flame, its fuel and the speed it spends it, at its edge, on a refuel, every 2 s while it burns and once when it goes
-out (`PropFireState`); a client's copy shows that flame, lit by `prop_C`'s own `ignite`, and burns nothing down. A
-prop's `ignite` is refused on a client's copy whatever called it; inside the client's own lighter or torch it is that
-player's light and goes to the host with its fuel (`PropFireRequest`), and the host, with the sender within 8 m of the
-prop, lights its own copy, as single player would. A flame spreading or a burning body is the host's to roll. Salt
-rockets keep their own lane, a prop in a hand is left to its holder, and a joiner gets every burning prop again at its
-ready edge `[V]` (`harness/autotest/autotest_prop_fire.cpp`, three runs: a log the host lights and puts out, shown and
-out on the client, and a log the client's lighter lights by its own click, its copy unlit at the click and the host's
-flame back on it).
+A prop's fire is the host's: prop_act's Fire family (`coop/props/prop_act_fire*`, state kind 10, one `burning`
+byte) keeps a peer's copy from running its own fire and shows the host's, and a client's light is asked of the host
+([coop-entity-expression-map.md](coop-entity-expression-map.md); drill `prop_act_fire_drill`).
 
 The robot cleaner (`prop_roomba_C`) drives itself by physics, its turns its own, and its overlap takes items from the
 trash piles it passes into its own container. It is the host's: a client refuses the cleaner's tick and its pickup at

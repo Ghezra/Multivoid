@@ -21,14 +21,14 @@ public:
     static constexpr std::chrono::seconds kWindow{10};
     static constexpr int kSlots = 17;   // the senders told apart in a window's sum: slots 0..15, and the rest as one
 
-    // The door a line goes out through: ue_wrap::log::Write, or a lane's own (the bulk transfer's, which its selftest
-    // mutes). Printf-style.
-    using Writer = void (*)(ue_wrap::log::Level level, const char* fmt, ...);
-
     // `lane` names the lane in every line ("signal_sync"); a static string.
-    explicit RefusalTally(const char* lane, Writer writer = &ue_wrap::log::Write) : lane_(lane), writer_(writer) {}
+    explicit RefusalTally(const char* lane) : lane_(lane) {}
 
-    // One refusal of a row from `slot`, for the reason `why` (a static string).
+    // The sender byte of an event no peer caused (a bulk Begin dropped before any peer is named, a list at its own cap):
+    // its first line is its `why` alone, its sums say "no sender", and it is told apart from the other senders.
+    static constexpr std::uint8_t kNoSender = 255;
+
+    // One refusal of a row from `slot`, for the reason `why` (a static string); for kNoSender `why` is the whole event.
     void Note(std::uint8_t slot, const char* why, Clock::time_point now);
     // Closes a window past its span: the burst's summed line, if more than its first refusal came.
     // Cheap when no window is open; call it from the lane's tick.
@@ -40,11 +40,11 @@ public:
 
 private:
     const char* lane_;
-    Writer writer_;
     bool open_ = false;
     Clock::time_point openedAt_{};
     // Refusals after the first, per sender: slots below kSlots - 1 by number, every other sender in the last bucket.
     std::uint32_t perSlot_[kSlots] = {};
+    std::uint32_t noSender_ = 0;   // the same, for kNoSender
     std::uint32_t more_ = 0;       // refusals in the open window after its first
     std::uint8_t lastSlot_ = 0;
     const char* lastWhy_ = "";

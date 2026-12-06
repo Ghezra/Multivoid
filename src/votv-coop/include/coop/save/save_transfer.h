@@ -73,10 +73,31 @@ void CancelForSlot(int peerSlot);
 // replays at its world-ready. False again when the slot leaves. Host, game thread.
 bool WorldTakenFor(int peerSlot);
 
+// Whether any joiner's Save stream is in flight: handed to the bulk sender and not yet sent whole (its Sent state, every
+// chunk handed over; the joiner's load of the world after its End is not the stream), a cancel or a refusal ending it
+// sooner. The object-content lane's egress budget narrows to a sixth of the delivery while it is true. Host, game thread.
+bool SaveStreaming();
+
 // How many world captures the host has begun for `peerSlot` since the process started. Never reset: a reader
 // that holds the count of an earlier occupant's capture waits for a larger one to name the next capture
 // itself, which WorldTakenFor cannot do while the slot's old flag still stands. Host, game thread.
 uint32_t WorldCapturesFor(int peerSlot);
+
+namespace dev {
+// [dev] The content drill's share leg reads a joiner's Save as the "sent N bytes in T ms" line says it: the slot, the bytes and the
+// milliseconds from the Begin to the last chunk (-1 when the span was not observed). Called on the game thread. A null fn: none.
+using SentFn = void (*)(int slot, uint32_t bytes, int64_t ms);
+void SetSentObserver(SentFn fn);
+
+// [dev] The same leg reads a Save's start: the slot and the stream's total bytes, called on the host's game thread the tick the
+// Begin is in the transport (the total is known at the handover). A null fn: none.
+using BeginFn = void (*)(int slot, uint32_t totalBytes);
+void SetBeginObserver(BeginFn fn);
+
+// [dev] The bytes of `peerSlot`'s Save the host has handed to the transport so far, read from the stream's handle (the beacon's
+// own number); -1 when no Save stream is handed over for the slot. Host, game thread.
+int64_t SentBytesFor(int peerSlot);
+}  // namespace dev
 
 // Client side.
 

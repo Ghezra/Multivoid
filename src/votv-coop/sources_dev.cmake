@@ -370,6 +370,7 @@ set(VOTVCOOP_DEV_SOURCES
     src/coop/dev/fireext_drill.cpp
     src/coop/dev/fireext_drill_runaway.cpp
     src/coop/dev/fireext_drill_foam.cpp
+    src/coop/dev/fireext_drill_foam_join.cpp
     src/coop/dev/level_ground.cpp
     src/coop/dev/body_push_drill.cpp
     src/coop/dev/body_push_drill_client.cpp
@@ -401,6 +402,7 @@ set(VOTVCOOP_DEV_SOURCES
     src/coop/dev/puppet_head_probe.cpp
     src/coop/dev/puppet_reg_probe.cpp
     src/coop/dev/pi0_selftest.cpp
+    src/coop/dev/frame_gaps.cpp
     src/coop/dev/perf_probe.cpp
     src/coop/dev/perf_sweep.cpp
     src/coop/dev/input_focus_probe.cpp
@@ -424,6 +426,24 @@ set(VOTVCOOP_DEV_SOURCES
     src/coop/dev/craft_drill.cpp
     src/coop/dev/craft_drill_client.cpp
     src/coop/dev/craft_drill_host.cpp
+    src/coop/dev/content_measure.cpp
+    src/coop/dev/content_measure_boards.cpp
+    src/coop/dev/content_measure_firstdraw.cpp
+    src/coop/dev/content_measure_formats.cpp
+    src/coop/dev/content_measure_formats_walk.cpp
+    src/coop/dev/content_measure_pixels.cpp
+    src/coop/dev/content_measure_ready.cpp
+    src/coop/dev/content_measure_replay.cpp
+    src/coop/dev/content_measure_watch.cpp
+    src/coop/dev/content_proof.cpp
+    src/coop/dev/content_proof_board.cpp
+    src/coop/dev/content_proof_host.cpp
+    src/coop/dev/content_proof_host_legs.cpp
+    src/coop/dev/content_proof_client.cpp
+    src/coop/dev/content_proof_forge.cpp
+    src/coop/dev/content_proof_hostile.cpp
+    src/coop/dev/content_proof_noise.cpp
+    src/coop/dev/content_proof_share.cpp
     src/coop/dev/client_model_probe.cpp
     src/coop/dev/atv_eject_drill.cpp
     src/coop/dev/atv_gate_drill.cpp
@@ -641,6 +661,7 @@ set(VOTVCOOP_DEV_SOURCES
     src/coop/dev/atvspawn_probe.cpp
     src/coop/dev/bucket_drill.cpp
     src/coop/dev/bucket_drill_stage.cpp
+    src/coop/dev/bucket_drill_calendar.cpp
     src/coop/dev/bucket_drill_spots.cpp
     src/coop/dev/bucket_drill_walk.cpp
     src/coop/dev/bucket_drill_verbs.cpp
@@ -650,6 +671,17 @@ set(VOTVCOOP_DEV_SOURCES
     src/coop/dev/bucket_drill_join.cpp
     src/coop/dev/bucket_drill_alc.cpp
     src/coop/dev/bucket_drill_watch.cpp
+    src/coop/dev/ragdoll_body_drill.cpp
+    src/coop/dev/ragdoll_body_drill_asset.cpp
+    src/coop/dev/ragdoll_body_drill_cost.cpp
+    src/coop/dev/ragdoll_body_drill_drive.cpp
+    src/coop/dev/ragdoll_body_drill_hostile.cpp
+    src/coop/dev/ragdoll_body_drill_joints.cpp
+    src/coop/dev/ragdoll_body_drill_join.cpp
+    src/coop/dev/ragdoll_body_drill_push.cpp
+    src/coop/dev/ragdoll_body_drill_rounds.cpp
+    src/coop/dev/ragdoll_body_drill_stand.cpp
+    src/coop/dev/ragdoll_body_drill_view.cpp
     src/coop/dev/sound_drill.cpp
     src/coop/dev/generator_drill.cpp
     src/coop/dev/item_contents_drill.cpp
@@ -683,6 +715,9 @@ set(VOTVCOOP_DEV_SOURCES
     src/coop/dev/prop_act_verb_drill.cpp
     src/coop/dev/prop_act_verb_drill_host.cpp
     src/coop/dev/prop_act_verb_drill_peers.cpp
+    src/coop/dev/prop_act_verb_drill_crate.cpp
+    src/coop/dev/prop_act_fire_drill.cpp
+    src/coop/dev/pd_measure.cpp
     src/coop/dev/camera_lane_drill.cpp
     src/coop/dev/prop_act_port_drill.cpp
     src/coop/dev/prop_act_port_drill_host.cpp

@@ -1,9 +1,9 @@
-// coop/props/prop_act_curio.cpp -- the curios (family 201 of prop_act's registry, state kind 201): twelve props whose look the
-// host keeps, and the client verbs on them the host runs. See coop/props/prop_act_curio.h.
+// coop/props/prop_act_curio.cpp -- the curios (family 201 of prop_act's registry, state kind 201): seven props whose look the
+// host keeps, and the client verbs on them the host runs. See coop/props/prop_act_curio.h. The wasp nest, the arir crate's
+// alarm, the arir lamp, the rune and the dodecahedron are upstream's (its WaspNest, Crate, Rune and Dodec families and the
+// switch's lamp kind).
 //
-// 0.9.0n. A wasp nest wakes on `hitted` (`active`, its cloud and buzz) and sleeps in water. An arir crate's first use sounds its
-// alarm 10 s and sends an Ariral; an arir lamp's action 4 slides it (`opened`); a rune's use is its grab, `active` its lights; a
-// dodecahedron's fire damage wakes it (`isactive`). An obelisk wakes for a step into its walk box and a hook's pull past 350 frees
+// 0.9.0n. An obelisk wakes for a step into its walk box and a hook's pull past 350 frees
 // it; a sky piece's action 4 captures, a water toy's starts its flight, a sauce upside down pours a drop at a time. A varg lit
 // turns to coal and back in water; a ritual knife's stab bloodies it; a furfur altar takes its two pieces and wakes. Each ran on
 // the machine that touched it. Now a client's verb is cancelled and asked (Apply::HostRun): the host runs it on its copy for the
@@ -60,13 +60,6 @@ namespace CR = ue_wrap::class_resolve;
 namespace K  = coop::prop_act_kit;
 using coop::prop_act_host::Tally;
 
-UE_FACT_FN(kRowNestHit, "prop_act_curio", L"prop_waspnest_C", L"hitted", Declared);
-UE_FACT_FN(kRowNestWater, "prop_act_curio", L"prop_waspnest_C", L"enterWater", Declared);
-UE_FACT_FN(kRowCrateUse, "prop_act_curio", L"prop_arirContainer_v2_C", L"actionOptionIndex", Declared);
-UE_FACT_FN(kRowLampUse, "prop_act_curio", L"prop_arirLamp_C", L"actionOptionIndex", Declared);
-UE_FACT_FN(kRowRuneUse, "prop_act_curio", L"prop_rune_C", L"actionOptionIndex", Declared);
-UE_FACT_FN(kRowRuneActive, "prop_act_curio", L"prop_rune_C", L"SetActive", Declared);
-UE_FACT_FN(kRowDodecWake, "prop_act_curio", L"prop_dodec_C", L"Activate", Declared);
 UE_FACT_FN(kRowObeliskWalk, "prop_act_curio", L"prop_obelisk_C",
            L"BndEvt__obelisk_walk_K2Node_ComponentBoundEvent_0_ComponentBeginOverlapSignature__DelegateSignature", Declared);
 UE_FACT_FN(kRowObeliskHook, "prop_act_curio", L"prop_obelisk_C", L"hookTension", Declared);
@@ -88,24 +81,20 @@ UE_FACT_FN(kRowFurTick, "prop_act_curio", L"prop_furfurPAltar_C", L"ReceiveTick"
 constexpr int kTagBase = 0x504D4300;   // "PMC" + the watch's place
 
 // The classes of the state, in the order a prop's kind byte names them.
-enum Kind : uint8_t { kNest, kCrate, kLamp, kRune, kDodec, kObelisk, kSky, kToy, kSauce, kVarg, kKnife, kFur, kKinds };
-constexpr const wchar_t* kClasses[] = {L"prop_waspnest_C", L"prop_arirContainer_v2_C", L"prop_arirLamp_C", L"prop_rune_C",
-                                       L"prop_dodec_C", L"prop_obelisk_C", L"prop_skypiece_C", L"prop_watoy_C", L"prop_sauce_C",
+enum Kind : uint8_t { kObelisk, kSky, kToy, kSauce, kVarg, kKnife, kFur, kKinds };
+constexpr const wchar_t* kClasses[] = {L"prop_obelisk_C", L"prop_skypiece_C", L"prop_watoy_C", L"prop_sauce_C",
                                        L"prop_varg_C", L"prop_ritualKnife_C", L"prop_furfurPAltar_C", nullptr};
 // The ops a client asks (verb[0]), each of one kind; none takes an argument.
-enum Op : uint8_t { kOpAlarm = 1, kOpLamp, kOpRune, kOpWake, kOpPull, kOpSky, kOpToy, kOpBlood, kOpEnd };
-constexpr Kind kOpKind[] = {kKinds, kCrate, kLamp, kRune, kObelisk, kObelisk, kSky, kToy, kKnife};
-constexpr const char* kOpName[] = {"", "arir crate alarm", "arir lamp switch", "rune grab", "obelisk waking", "obelisk pull",
-                                   "sky piece capture", "water toy start", "ritual knife blood"};
+enum Op : uint8_t { kOpWake = 1, kOpPull, kOpSky, kOpToy, kOpBlood, kOpEnd };
+constexpr Kind kOpKind[] = {kKinds, kObelisk, kObelisk, kSky, kToy, kKnife};
+constexpr const char* kOpName[] = {"", "obelisk waking", "obelisk pull", "sky piece capture", "water toy start", "ritual knife blood"};
 
 constexpr uint8_t kActUse = 4;
-constexpr uint8_t kOn = 1;                            // the one flag of a nest, crate, lamp, rune, dodecahedron, toy, varg, knife
+constexpr uint8_t kOn = 1;                            // the one flag of a toy, a varg, a knife
 constexpr uint8_t kAwake = 1, kLoose = 2;             // an obelisk
 constexpr uint8_t kFurHas1 = 1, kFurHas2 = 2, kFurActive = 4;
 constexpr float kPullTension = 350.f;                 // a hook's pull past this frees an obelisk
 constexpr int32_t kMaxDrops = 0xFFFF;                 // a sauce's drops (64 in a full one), bounded for the receive check
-constexpr uint64_t kAlarmMs = 10000;                  // an arir crate's alarm sounds this long
-constexpr uint64_t kOwnAlarmMs = 10500;               // the BP's own alarm ends after its 0.1 s and 10 s delays
 constexpr uint64_t kFlashMs = 2000;                   // a woken furfur altar's light shows this long
 constexpr const char* kDead = "a client's verb on a curio runs on its own copy alone, unasked, and the copies diverge";
 constexpr const char* kTellDead = "a curio's own change on the host is told to no client, and a joiner's copy keeps the class default";
@@ -141,9 +130,7 @@ void* g_applying = nullptr;                        // CLIENT: the copy a host's 
 struct Deadline {
     ue_wrap::CachedObjRef prop;
     uint64_t at;
-    bool ours = false;   // HOST: an alarm the host raised for a client, which it ends itself
 };
-std::vector<Deadline> g_alarms;    // HOST: the crates whose alarm sounds, each told at its deadline
 std::vector<Deadline> g_flashes;   // CLIENT: a woken furfur altar's light, while it shows
 
 // ---- the state ----
@@ -153,11 +140,6 @@ bool ReadKv(void* prop, K::Kv& kv) {
     if (kind < 0) return false;
     kv = K::Kv{static_cast<uint8_t>(kind), 0, 0};
     switch (kind) {
-    case kNest:  kv.flags = K::GetBool(prop, L"active") ? kOn : 0; return true;
-    case kCrate: kv.flags = K::GetBool(prop, L"alarm") ? kOn : 0; return true;
-    case kLamp:  kv.flags = K::GetBool(prop, L"opened") ? kOn : 0; return true;
-    case kRune:  kv.flags = K::GetBool(prop, L"active") ? kOn : 0; return true;
-    case kDodec: kv.flags = K::GetBool(prop, L"isactive") ? kOn : 0; return true;
     case kObelisk:
         kv.flags = static_cast<uint8_t>((K::CompActive(prop, L"obelisk_loop") ? kAwake : 0) | (g_loose.count(EidOf(prop)) ? kLoose : 0));
         return true;
@@ -249,38 +231,6 @@ bool Write(void* prop, const uint8_t* buf, uint8_t len, bool join) {
     const uint32_t eid = EidOf(prop);
     g_applying = prop;
     switch (kv.kind) {
-    case kNest:
-        K::SetBool(prop, L"active", on);
-        K::Sound(prop, L"particlesystem", on);
-        K::Sound(prop, L"wasps_cue", on);
-        break;
-    case kCrate: {
-        const bool was = K::GetBool(prop, L"alarm");
-        K::SetBool(prop, L"alarm", on);
-        K::Sound(prop, L"arircratealarm", on);
-        if (was && !on && !join) K::Sound(prop, L"arircratealarm_s", true);
-        break;
-    }
-    case kLamp:
-        // The lamp slides open or shut: its own `open` plays its timeline toward `opened`.
-        if (K::GetBool(prop, L"opened") != on) {
-            K::SetBool(prop, L"opened", on);
-            K::Run0(prop, L"open");
-        }
-        break;
-    case kRune: {
-        ue_wrap::ParamFrame f(R::FindDispatchFunctionCached(R::ClassOf(prop), L"SetActive"));
-        if (f.valid() && f.Set<bool>(L"active", on)) ue_wrap::Call(prop, f);
-        break;
-    }
-    case kDodec: {
-        // The host's woken dodecahedron's glow; its lift and its shots are the host's.
-        K::SetBool(prop, L"isactive", on);
-        void* const c = K::Comp(prop, L"eff_doohickey");
-        ue_wrap::ParamFrame f(c ? R::FindDispatchFunctionCached(R::ClassOf(c), L"SetActive") : nullptr);
-        if (f.valid() && f.Set<bool>(L"bNewActive", on)) ue_wrap::Call(c, f);
-        break;
-    }
     case kObelisk:
         if ((kv.flags & kLoose) && g_loose.insert(eid).second) {
             Loosen(prop);
@@ -366,16 +316,7 @@ bool ClientOwn(const sg::Call& c) {
     return K::IsClient() && c.object && c.object != g_applying && PF::SharedTarget(c.object, EL::ElementType::Prop, eid);
 }
 
-// An arir crate's first use wakes its alarm, whose Ariral and sound are the host's: the copy is marked alarmed so its own use runs
-// only its sparks, its jerk of this player's view and its punch (this player's own), and the alarm is asked.
-sg::Verdict PreCrate(const sg::Call& c) {
-    if (!ClientOwn(c) || K::GetBool(c.object, L"alarm") || AskOff()) return sg::Verdict::Run;
-    K::SetBool(c.object, L"alarm", true);
-    AskHost(c.object, kOpAlarm);
-    return sg::Verdict::Run;
-}
-
-// The host's own sky piece capture is counted; a client's lamp, rune, sky piece and toy are asked.
+// The host's own sky piece capture is counted; a client's sky piece and toy are asked.
 sg::Verdict PreUse(const sg::Call& c) {
     const int kind = KindOf(c.object);
     if (K::IsHost() && kind == kSky && K::ActionOf(c) == kActUse) {
@@ -383,10 +324,8 @@ sg::Verdict PreUse(const sg::Call& c) {
         return sg::Verdict::Run;
     }
     if (!ClientOwn(c)) return sg::Verdict::Run;
-    if (kind == kRune) return AskHost(c.object, kOpRune);   // any use of a rune is its grab
     if (K::ActionOf(c) != kActUse) return sg::Verdict::Run;
-    return kind == kLamp ? AskHost(c.object, kOpLamp) : kind == kSky ? AskHost(c.object, kOpSky)
-         : kind == kToy  ? AskHost(c.object, kOpToy)  : sg::Verdict::Run;
+    return kind == kSky ? AskHost(c.object, kOpSky) : kind == kToy ? AskHost(c.object, kOpToy) : sg::Verdict::Run;
 }
 
 // An obelisk's waking is the host's: this machine's own player's step into its box is asked, as that player's body.
@@ -425,18 +364,6 @@ void Tell(void* prop) {
 }
 void PostTell(const sg::Call& c) { Tell(c.object); }
 
-// HOST: a crate's own use (the host's player's) raised the BP's alarm, which its own delay ends inside a latent resume no watch
-// sees: its end is told at the same 10 s (Tick). An alarm the host raised for a client runs no BP delay and is ended there too.
-void PostCrate(const sg::Call& c) {
-    if (!K::IsHost() || !c.object) return;
-    Tell(c.object);
-    if (!K::GetBool(c.object, L"alarm")) return;
-    for (const Deadline& d : g_alarms)
-        if (d.prop.Get() == c.object) return;
-    g_alarms.push_back({ue_wrap::CachedObjRef{}, N::NowMs() + kOwnAlarmMs, false});
-    g_alarms.back().prop.Set(c.object);
-}
-
 // CLIENT: a knife's blood is asked once a knife, after its own upd bloodied this copy (the stab is this player's own); HOST: told.
 void PostKnife(const sg::Call& c) {
     if (K::IsHost()) return Tell(c.object);
@@ -452,8 +379,7 @@ std::optional<Tally> Judge(N::Session&, uint8_t slot, const N::PropActRequestPay
     const Op op = OpOf(req);
     if (op == 0 || op >= kOpEnd || !K::ZeroFrom(req.verb, 1) || KindOf(prop) != kOpKind[op]) return Tally::FitFamilyArg;
     const uint32_t eid = EidOf(prop);
-    const bool now = op == kOpAlarm  ? !K::GetBool(prop, L"alarm")                // alarmed already
-                   : op == kOpWake   ? !K::CompActive(prop, L"obelisk_loop") && !g_loose.count(eid)
+    const bool now = op == kOpWake   ? !K::CompActive(prop, L"obelisk_loop") && !g_loose.count(eid)
                    : op == kOpPull   ? !g_loose.count(eid)                        // loose already
                    : op == kOpToy    ? !K::Comp(prop, L"a")                       // flying already
                    : op == kOpBlood  ? !K::GetBool(prop, L"bloody")
@@ -461,38 +387,6 @@ std::optional<Tally> Judge(N::Session&, uint8_t slot, const N::PropActRequestPay
     if (!now) return Tally::FitFamilyRule;
     if (!coop::prop_act_judge::TakeBudget(static_cast<uint8_t>(N::PropActFamily::Curio), slot)) return Tally::FitFamilyBudget;
     return std::nullopt;
-}
-
-// HOST: a client's crate alarm, as the crate's own first use runs it without its player's parts (they jerk player 0's view, the
-// host's): the treehouse's tank shooter, else an Ariral slapper 100 m off (both cross as NPCs), then its alarm for 10 s.
-void HostAlarm(void* o) {
-    K::SetBool(o, L"alarm", true);
-    const int32_t os = R::FindPropertyOffset(R::ClassOf(o), L"slapper");
-    void** const slapper = os >= 0 ? reinterpret_cast<void**>(static_cast<char*>(o) + os) : nullptr;
-    if (slapper && !(*slapper && R::IsLive(*slapper))) {
-        void* shooter = nullptr;
-        if (void* const gm = K::Comp(o, L"gamemode")) {
-            ue_wrap::ParamFrame k(R::FindDispatchFunctionCached(R::ClassOf(gm), L"getObjectFromKey"));
-            void* tree = nullptr;
-            if (k.valid() && k.Set<R::FName>(L"itemToFind", ue_wrap::fname_utils::StringToFName(L"treehouse")) && ue_wrap::Call(gm, k))
-                tree = k.Get<void*>(L"output");
-            if (tree && R::IsLive(tree) && K::IsKind(tree, L"treehouse_C")) {
-                ue_wrap::ParamFrame t(R::FindDispatchFunctionCached(R::ClassOf(tree), L"tryspawntankshooter"));
-                if (t.valid() && ue_wrap::Call(tree, t)) shooter = t.Get<void*>(L"output_get");
-            }
-        }
-        if (!(shooter && R::IsLive(shooter))) {
-            ue_wrap::FVector at{};
-            E::TryGetActorLocation(o, at);
-            const float a = static_cast<float>(N::NowMs() % 360) * 3.14159265f / 180.f;
-            const ue_wrap::FVector to{at.X + 10000.f * std::cos(a), at.Y + 10000.f * std::sin(a), at.Z + 2500.f};
-            const CR::Resolved r = CR::ResolveClass(L"arirSlapper_C", CR::AnyFamily(), CR::Load::Immediate);
-            if (r.state == CR::ClassState::Found && r.cls) *slapper = E::SpawnActor(r.cls, to);
-        }
-    }
-    g_alarms.push_back({ue_wrap::CachedObjRef{}, N::NowMs() + kAlarmMs, true});
-    g_alarms.back().prop.Set(o);
-    K::Sound(o, L"arircratealarm", true);
 }
 
 bool RunAction(void* o, uint8_t action, void* player) {
@@ -506,9 +400,6 @@ bool ApplyHostRun(N::Session&, uint8_t slot, const N::PropActRequestPayload& req
     const Op op = OpOf(req);
     const uint32_t eid = EidOf(prop);
     switch (op) {
-    case kOpAlarm: HostAlarm(prop); break;
-    case kOpLamp:
-    case kOpRune:
     case kOpToy:
         if (!RunAction(prop, kActUse, K::BodyOf(slot))) return false;
         break;
@@ -543,7 +434,6 @@ void OnDisconnect() {
     g_bloodAsked.clear();
     g_captures.clear();
     g_toyTold.clear();
-    g_alarms.clear();
     g_flashes.clear();
     g_applying = nullptr;
 }
@@ -551,13 +441,6 @@ void OnDisconnect() {
 // ---- the registry's entry ----
 
 const PF::WatchDef kWatches[] = {
-    {kRowNestHit, kTagBase + 0, nullptr, "wasp nest woken", kTellDead, &PostTell},
-    {kRowNestWater, kTagBase + 1, nullptr, "wasp nest in water", kTellDead, &PostTell},
-    {kRowCrateUse, kTagBase + 2, &PreCrate, "arir crate alarm", kDead, &PostCrate},
-    {kRowLampUse, kTagBase + 3, &PreUse, "arir lamp switch", kDead, &PostTell},
-    {kRowRuneUse, kTagBase + 4, &PreUse, "rune grab", kDead, &PostTell},
-    {kRowRuneActive, kTagBase + 5, nullptr, "rune lights", kTellDead, &PostTell},
-    {kRowDodecWake, kTagBase + 6, nullptr, "dodecahedron waking", kTellDead, &PostTell},
     {kRowObeliskWalk, kTagBase + 7, &PreObeliskWalk, "obelisk waking", kDead, &PostTell},
     {kRowObeliskHook, kTagBase + 8, &PreObeliskHook, "obelisk pull", kDead, &PostTell},
     {kRowSkyUse, kTagBase + 9, &PreUse, "sky piece capture", kDead, &PostTell},
@@ -600,27 +483,10 @@ const PF::Registrar kRegister(kFamily);
 
 }  // namespace
 
-// HOST: an alarm the host raised for a client ends at its deadline: nothing announces it, since no BP delay runs for it (HostAlarm
-// writes the BP's alarm itself). CLIENT: a furfur altar's flash ends. Each list holds the few raised, read only at their deadlines.
+// CLIENT: a furfur altar's flash ends. The list holds the few raised, read only at their deadlines.
 void Tick() {
-    if (g_alarms.empty() && g_flashes.empty()) return;
+    if (g_flashes.empty()) return;
     const uint64_t now = N::NowMs();
-    for (size_t i = 0; i < g_alarms.size();) {
-        if (now < g_alarms[i].at) {
-            ++i;
-            continue;
-        }
-        void* const crate = g_alarms[i].prop.Get();
-        const bool ours = g_alarms[i].ours;
-        g_alarms.erase(g_alarms.begin() + static_cast<std::ptrdiff_t>(i));
-        if (!crate || !K::IsHost()) continue;
-        if (ours) {
-            K::Sound(crate, L"arircratealarm", false);
-            K::Sound(crate, L"arircratealarm_s", true);
-            K::SetBool(crate, L"alarm", false);
-        }
-        Tell(crate);
-    }
     for (size_t i = 0; i < g_flashes.size();) {
         if (now < g_flashes[i].at) {
             ++i;

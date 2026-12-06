@@ -42,6 +42,7 @@
 #include "coop/props/remote_prop.h"
 #include "coop/props/save_identity_bind.h"  // BindUnboundReCreates: re-bind on re-seed
 #include "coop/save/save_transfer.h"
+#include "coop/object_content/content.h"  // the object-content lane
 #include "coop/session/subsystems.h"
 
 #include "ue_wrap/engine/engine.h"
@@ -97,7 +98,9 @@ constexpr uint8_t kPuppetGone = 1, kSubsystemsGone = 2;
 std::array<uint8_t, coop::players::kMaxPeers> g_departed{};
 
 // The consumers of a slot's departure (SubscribeSlotDeparted); added once at install, game thread.
-SlotDepartedFn g_departedSubs[kMaxSlotSubscribers];
+// Unbounded, as the object index keeps its listeners (Source's entity list, entitylist.h:82): a fixed table refuses its
+// next consumer at boot.
+std::vector<SlotDepartedFn> g_departedSubs;
 
 // A slot's occupant leaves, in the order of every ordinary departure: its puppet (with the line that says so), then the
 // per-slot subsystem fan-out; each piece is skipped when `done` says it ran, and is recorded in it as it runs. `guid` is the
@@ -115,8 +118,7 @@ void DepartSlot_(coop::net::Session& s, int slot, uint16_t playerNo, const std::
         // The seams drill's red arm (never set): the departure is not announced.
         static const bool redSkips = coop::config::ResolveEnum(coop::config_registry::rows::seams_red) == "slotend";
         if (!guid.empty() && !redSkips) {
-            for (const SlotDepartedFn fn : g_departedSubs)
-                if (fn) fn(slot, guid);
+            for (size_t i = 0; i < g_departedSubs.size(); ++i) g_departedSubs[i](slot, guid);
         }
     }
 }
@@ -236,12 +238,10 @@ void OnSlotReplaced_TearDownWorld(int slot, const coop::roster_ledger::Row& outg
 bool SubscribeSlotDeparted(SlotDepartedFn fn) {
     UE_ASSERT_GAME_THREAD("net_pump::SubscribeSlotDeparted");
     if (!fn) return false;
-    for (SlotDepartedFn& s : g_departedSubs) {
-        if (s == fn) return true;
-        if (!s) { s = fn; return true; }
-    }
-    UE_LOGW("net_pump: the slot-departed table is full (%zu) -- the subscriber is refused", kMaxSlotSubscribers);
-    return false;
+    for (size_t i = 0; i < g_departedSubs.size(); ++i)
+        if (g_departedSubs[i] == fn) return true;
+    g_departedSubs.push_back(fn);
+    return true;
 }
 
 void OnSessionStart() {
@@ -416,6 +416,7 @@ void Tick(coop::net::Session& session) {
     // The host's world captures and the hand-over of each to the bulk sender; a no-op without a joiner waiting.
     if (session.role() == coop::net::Role::Host) coop::save_transfer::TickHost();
     session.TickBulk();  // the bulk transfer: closed connections, the receiver's streams, the sender's pump
+    coop::object_content::Tick();  // the picture lane: strikes, armed writes, the host's fan-out and send sets, a client's held copies
     coop::net::fake_link_steps::Tick();  // the fake-link steps that came due
 
 

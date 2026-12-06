@@ -37,7 +37,6 @@ namespace EL = coop::element;
 namespace R  = ue_wrap::reflection;
 
 constexpr size_t   kMaxHeld = 4096;        // the bound of the states held for copies not bound yet
-constexpr size_t   kBornCap = 1024;        // the births the game thread has not drained
 
 N::Session* g_session = nullptr;
 Counts g_counts;
@@ -78,6 +77,9 @@ uint64_t Key(uint32_t eid, uint8_t kind) { return (static_cast<uint64_t>(eid) <<
 // after a send that went out.
 std::map<uint64_t, uint64_t> g_told;
 
+// The states told to every client, by (eid, kind): the drills read one prop's own count, where Counts::changes is every prop's.
+std::map<uint64_t, uint32_t> g_toldCount;
+
 // The change test. MTA tells element data only when it differs from what was set (MTA's
 // CStaticFunctionDefinitions.cpp:1019); ours is the same compare on the family's signature, which a family may quantise: the hive's
 // pollinate adds one honey per roll, so its honey counts in steps of ten (the payload still carries the exact bytes). A family
@@ -104,6 +106,14 @@ const PF::Family* FamilyFor(void* prop, uint8_t kind) {
     return fam && PF::InStateClasses(*fam, prop) ? fam : nullptr;
 }
 
+// The live actor an element id names, for a state of `fam`: a class family's is a Prop; an aspect's is whatever the element is (a
+// prop, a world actor), taken by the element's own type, so the aspect need not know which.
+void* ActorOf(const PF::Family& fam, uint32_t eid) {
+    if (!fam.aspect) return EL::LiveActorOfType(static_cast<EL::ElementId>(eid), EL::ElementType::Prop);
+    const EL::Element* const el = EL::Registry::Get().Get(static_cast<EL::ElementId>(eid));
+    return el ? EL::LiveActorOfType(static_cast<EL::ElementId>(eid), el->GetType()) : nullptr;
+}
+
 // `prop`'s state of `fam` into `p`: false when it holds no element id or does not read.
 bool Build(void* prop, const PF::Family* fam, N::PropActStatePayload& p, bool join) {
     p = N::PropActStatePayload{};
@@ -128,6 +138,7 @@ bool Send(const PF::Family& fam, const N::PropActStatePayload& p, int slot) {
     if (slot < 0 && ok) {
         if (!fam.event) g_told[Key(p.eid, p.kind)] = Sig(fam, p);
         ++g_counts.changes;
+        ++g_toldCount[Key(p.eid, p.kind)];
     }
     return ok;
 }
@@ -135,30 +146,23 @@ bool Send(const PF::Family& fam, const N::PropActStatePayload& p, int slot) {
 // ---- the host's births: a prop expressed with a state past its class's default is told once ----
 
 std::mutex g_bornMutex;
-uint32_t g_born[kBornCap];
-size_t g_bornCount = 0;
+std::vector<uint32_t> g_born;    // filled by the callback under the mutex
+std::vector<uint32_t> g_taken;   // the game thread's copy: swapped with g_born, so both keep their capacity
 std::atomic<size_t> g_bornPending{0};
 std::atomic<bool> g_accepting{false};
-std::atomic<bool> g_bornOverflowed{false};
 bool g_subscribed = false;
 bool g_subscribeSaid = false;
 
-std::atomic<uint32_t> g_bornDroppedProps{0};
-
 // MarkPropElement's callback, any thread: a prop of a state family is recognised by its class pointer alone and its eid queued, as
 // dingus_sync does (anything else costs a pointer compare); the state is read on the game thread, never here. Nothing is queued
-// while no client is connected: the host's own world load expresses every prop, and a joiner is sent its snapshot.
+// while no client is connected: the host's own world load expresses every prop, and a joiner is sent its snapshot. The queue
+// grows and is drained whole, so no birth is dropped.
 void OnExpressed(void* actor, EL::ElementId eid) {
     if (!g_accepting.load(std::memory_order_acquire)) return;
     if (!actor || !PF::StateFamilyOfClass(R::ClassOf(actor))) return;
     std::lock_guard<std::mutex> lk(g_bornMutex);
-    if (g_bornCount >= kBornCap) {
-        g_bornOverflowed.store(true, std::memory_order_release);
-        g_bornDroppedProps.fetch_add(1, std::memory_order_relaxed);
-        return;
-    }
-    g_born[g_bornCount++] = static_cast<uint32_t>(eid);
-    g_bornPending.store(g_bornCount, std::memory_order_release);
+    g_born.push_back(static_cast<uint32_t>(eid));
+    g_bornPending.store(g_born.size(), std::memory_order_release);
 }
 
 // The state of each state class as the game makes it, read once off the class's default object. A descendant class of a family's
@@ -191,22 +195,15 @@ bool IsDefaultState(const PF::Family& fam, void* prop, const uint8_t* bytes, uin
 }
 
 void DrainBorn() {
-    if (g_bornPending.load(std::memory_order_acquire) == 0 && !g_bornOverflowed.load(std::memory_order_acquire)) return;
-    uint32_t taken[kBornCap];
-    size_t n = 0;
+    if (g_bornPending.load(std::memory_order_acquire) == 0) return;
     {
         std::lock_guard<std::mutex> lk(g_bornMutex);
-        for (; n < g_bornCount; ++n) taken[n] = g_born[n];
-        g_bornCount = 0;
+        g_taken.swap(g_born);
+        g_born.clear();
         g_bornPending.store(0, std::memory_order_release);
     }
-    if (g_bornOverflowed.exchange(false)) {
-        g_counts.bornDropped += g_bornDroppedProps.exchange(0, std::memory_order_relaxed);
-        UE_LOGW("prop_act_state: the birth queue was full (%zu) -- a prop born past it is told at its next change or at the next "
-                "joiner's snapshot (%u props dropped this session)", kBornCap, g_counts.bornDropped);
-    }
-    for (size_t i = 0; i < n; ++i) {
-        void* const prop = EL::LiveActorOfType(static_cast<EL::ElementId>(taken[i]), EL::ElementType::Prop);
+    for (const uint32_t eid : g_taken) {
+        void* const prop = EL::LiveActorOfType(static_cast<EL::ElementId>(eid), EL::ElementType::Prop);
         const PF::Family* const fam = FamilyFor(prop, 0);
         N::PropActStatePayload p{};
         if (!Build(prop, fam, p, false) || IsDefaultState(*fam, prop, p.bytes, p.len)) continue;
@@ -214,6 +211,7 @@ void DrainBorn() {
         if (told != g_told.end() && told->second == Sig(*fam, p)) continue;
         if (Send(*fam, p, -1)) ++g_counts.born;
     }
+    g_taken.clear();
 }
 
 // ---- the client's held states ----
@@ -320,11 +318,13 @@ struct Snapshot {
     int slot;
     int sent = 0;
     int failed = 0;
+    const PF::Family* aspect = nullptr;   // the aspect whose own provider is visiting; null for the class sweep
 };
 
 void SnapshotVisit(void* ctx, void* prop) {
     Snapshot& s = *static_cast<Snapshot*>(ctx);
-    const PF::Family* const fam = FamilyFor(prop, 0);   // the level kind of the class
+    if (s.aspect && (!prop || !R::IsLive(prop))) return;
+    const PF::Family* const fam = s.aspect ? s.aspect : FamilyFor(prop, 0);   // the level kind of the class, or the aspect's
     N::PropActStatePayload p{};
     if (!Build(prop, fam, p, true)) return;
     if (Send(*fam, p, s.slot)) {
@@ -347,6 +347,12 @@ void SendJoinSnapshotForSlot(int slot) {
     PF::RefreshStateClasses();
     for (size_t f = 0; f < PF::StateFamilyCount(); ++f) {
         if (PF::StateFamilyAt(f).event) continue;   // an event has no level for a joiner to take
+        if (PF::StateFamilyAt(f).aspect) {   // an aspect holds no classes: its own provider names the elements to send
+            s.aspect = &PF::StateFamilyAt(f);
+            s.aspect->snapshotVisit(&SnapshotVisit, &s);
+            s.aspect = nullptr;
+            continue;
+        }
         for (const std::wstring& cls : PF::ResolvedClassNames(PF::StateFamilyAt(f)))   // the named classes and their loaded descendants
             ue_wrap::world_instances::ForEach(cls.c_str(), &SnapshotVisit, &s);
     }
@@ -374,7 +380,7 @@ void OnState(const N::PropActStatePayload& p) {
         return;
     }
     if (p.join != 0) ++g_joinedByKind[p.kind];
-    void* const prop = EL::LiveActorOfType(static_cast<EL::ElementId>(p.eid), EL::ElementType::Prop);
+    void* const prop = ActorOf(*fam, p.eid);
     if (Write(*fam, prop, p)) {
         if (!fam->event) g_held.erase(Key(p.eid, p.kind));   // a level written is newer than any held of its kind; an event touches none
         return;
@@ -412,30 +418,34 @@ void OnClientWorldReady() {
 
 void OnDisconnect() {
     if (g_counts.changes || g_counts.snapshot || g_counts.received)
-        UE_LOGI("prop_act_state: session end -- changes %u, snapshot %u, resent %u, born %u (dropped %u); received %u, written %u, "
+        UE_LOGI("prop_act_state: session end -- changes %u, snapshot %u, resent %u, born %u; received %u, written %u, "
                 "held %zu (dropped %u), rejected %u", g_counts.changes, g_counts.snapshot, g_counts.resent, g_counts.born,
-                g_counts.bornDropped, g_counts.received, g_counts.written, g_held.size(), g_counts.heldDropped, g_counts.rejected);
+                g_counts.received, g_counts.written, g_held.size(), g_counts.heldDropped, g_counts.rejected);
     OnClientWorldReady();
     g_told.clear();
+    g_toldCount.clear();
     g_counts = Counts{};
     std::fill(std::begin(g_sentByKind), std::end(g_sentByKind), 0u);
     std::fill(std::begin(g_joinedByKind), std::end(g_joinedByKind), 0u);
     g_accepting.store(false, std::memory_order_release);
     {
         std::lock_guard<std::mutex> lk(g_bornMutex);
-        g_bornCount = 0;
+        g_born.clear();
         g_bornPending.store(0, std::memory_order_release);
     }
-    g_bornOverflowed.store(false, std::memory_order_release);
     for (bool& said : g_rejectSaid) said = false;
     g_heldDropSaid = false;
     for (bool& said : g_snapshotFailSaid) said = false;
-    g_bornDroppedProps.store(0, std::memory_order_relaxed);
 }
 
 namespace dev {
 
 void SetOnWrite(OnWriteFn fn) { g_onWrite = fn; }
+
+uint32_t ToldOf(uint32_t eid, uint8_t kind) {
+    const auto it = g_toldCount.find(Key(eid, kind));
+    return it == g_toldCount.end() ? 0u : it->second;
+}
 
 bool Seed(void* prop, const uint8_t* bytes, uint8_t len) {
     const PF::Family* const fam = IsHost() && prop && R::IsLive(prop) ? PF::StateFamilyOf(prop) : nullptr;

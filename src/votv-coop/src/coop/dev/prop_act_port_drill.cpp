@@ -58,10 +58,8 @@ constexpr Press kAct = Press::Action, kCall = Press::Call;
 
 // The steps of each arm. A verb the host runs (HostRun) is judged at its run; a client's own use (Consume) at its commit.
 const Step kCurio[] = {
-    {"arir lamp switch", L"prop_arirLamp_C", F(PropActFamily::Curio), false, kAct, 4, nullptr, nullptr, nullptr, true},
     {"sky piece capture", L"prop_skypiece_C", F(PropActFamily::Curio), false, kAct, 4, nullptr, nullptr, nullptr, true},
     {"water toy start", L"prop_watoy_C", F(PropActFamily::Curio), false, kAct, 4, nullptr, nullptr, nullptr, true},
-    {"arir crate alarm", L"prop_arirContainer_v2_C", F(PropActFamily::Curio), false, kAct, 4, nullptr, nullptr, nullptr, true},
 };
 const Step kCritter[] = {
     {"duck quack", L"prop_duc_C", F(PropActFamily::Critter), false, kAct, 4, nullptr, nullptr, nullptr, true},
@@ -113,16 +111,16 @@ const Step kSelf[] = {
 const Step kForged[] = {
     {"forged leftover", nullptr, F(PropActFamily::Self), false, Press::HandEat, 0, nullptr, L"banana", L"prop_food_banana_C", false},
 };
-// The tell arm's: the host's own player switches the lamp. The gate arm's: the asker's copy of a coal varg takes a water entry.
+// The tell arm's: the host's own player captures with a sky piece. The gate arm's: the asker's copy of a coal varg takes a water entry.
 // The join arm's: the props whose state the host seeds before the joiner's cut.
 const Step kTell[] = {
-    {"host's own lamp switch", L"prop_arirLamp_C", F(PropActFamily::Curio), false, kAct, 4, nullptr, nullptr, nullptr, true},
+    {"host's own sky piece capture", L"prop_skypiece_C", F(PropActFamily::Curio), false, kAct, 4, nullptr, nullptr, nullptr, true},
 };
 const Step kGate[] = {
     {"varg in water", L"prop_varg_C", F(PropActFamily::Curio), false, kCall, 0, L"enteredTheWater", nullptr, nullptr, false},
 };
 const Step kJoin[] = {
-    {"arir lamp", L"prop_arirLamp_C", F(PropActFamily::Curio), false, kAct, 0, nullptr, nullptr, nullptr, true},
+    {"varg", L"prop_varg_C", F(PropActFamily::Curio), false, kAct, 0, nullptr, nullptr, nullptr, true},
     {"argm", L"prop_argm_C", F(PropActFamily::Critter), false, kAct, 0, nullptr, nullptr, nullptr, true},
     {"pizza", L"prop_pizza_C", F(PropActFamily::Stock), false, kAct, 0, nullptr, nullptr, nullptr, true},
     {"table clock", L"prop_tableclock_C", F(PropActFamily::Gadget), false, kAct, 0, nullptr, nullptr, nullptr, true},

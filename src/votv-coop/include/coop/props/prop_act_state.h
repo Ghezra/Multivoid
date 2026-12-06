@@ -7,7 +7,8 @@
 // by default), to every live prop of every family when a peer's world is ready (a joiner's snapshot, which plays no transition),
 // and for a prop it expressed with a state past its class's default. A client writes it through the family's own `write`, holds
 // one for a copy not bound yet and writes it at the bind. A family whose state is an EVENT (Family::event) is the exception: told
-// on every Changed, never held, never repeated to a joiner. The shape is MTA's element data: one store the host synchronises,
+// on every Changed, never held, never repeated to a joiner. A family that is an ASPECT (Family::aspect: fire) is a level of any
+// element beside its class's own family: its element is resolved by its own type, and its joiner's snapshot is its own provider's. The shape is MTA's element data: one store the host synchronises,
 // sent at the entity's add to a joiner (CEntityAddPacket.cpp:178-181), and a client's change to protected data dropped
 // (CGame.cpp:2745-2752). Game thread unless marked.
 
@@ -67,7 +68,6 @@ struct Counts {
     uint32_t snapshotFailed = 0;   // a prop the snapshot could not send (said once per slot)
     uint32_t resent = 0;       // a state sent to one slot (an aborted commit's)
     uint32_t born = 0;         // a prop expressed with a state past its class's default, told
-    uint32_t bornDropped = 0;  // births the queue could not hold: told at their next change or the next joiner's snapshot
     // CLIENT
     uint32_t received = 0;     // a state of the host's taken
     uint32_t written = 0;      // a state written onto a copy (live or at its bind)
@@ -87,6 +87,8 @@ namespace dev {   // called only from src/coop/dev/ (the drills); compiled alway
 // CLIENT: called after each state the engine wrote onto a copy, held or live; null by default.
 using OnWriteFn = void (*)(void* prop, uint8_t kind, const uint8_t* bytes, uint8_t len, bool join);
 void SetOnWrite(OnWriteFn fn);
+// HOST: the states of `kind` told to every client for element `eid` this session (Counts::changes is every prop's).
+uint32_t ToldOf(uint32_t eid, uint8_t kind);
 // HOST: the prop's family writes the state onto the host's copy as a client's copy takes it, then tells every client. False for a
 // prop of no family, off the host, or a write that did not land.
 bool Seed(void* prop, const uint8_t* bytes, uint8_t len);

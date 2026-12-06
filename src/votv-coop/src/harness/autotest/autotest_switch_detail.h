@@ -51,6 +51,7 @@ inline constexpr Cast kCast[] = {
     {L"prop_cookingPad_C", "hot plate", L"active", true, false, false},
     {L"prop_beacon_C", "beacon", L"isActive", false, false, false},
     {L"prop_spotlight_C", "spotlight tripod", L"active", false, true, true},
+    {L"prop_arirLamp_C", "arir lamp", L"opened", false, false, false},
 };
 inline constexpr size_t kCastCount = sizeof(kCast) / sizeof(kCast[0]);
 
@@ -71,6 +72,7 @@ inline constexpr Press kPresses[] = {
     {4, 5, false, "the hot plate's heat level"},
     {5, 4, false, "the beacon's switch"},
     {6, 0, true, "the spotlight tripod's use"},
+    {7, 4, false, "the arir lamp's switch"},
 };
 inline constexpr size_t kPressCount = sizeof(kPresses) / sizeof(kPresses[0]);
 inline constexpr uint8_t kStepAction = 5;   // the hot plate's heat level step (its action 8 is its switch)
@@ -85,11 +87,12 @@ struct Sw {
 
 // The host's counts of the asker's slot (1), the events the host's verdicts read: asks the host granted (its body ran and told the
 // state, or it answered the asker with the state it holds), asks it refused (any reason), states it told every client or one asker, the clicks
-// played here and the asks whose body ran and landed. Game thread.
+// played here and the asks whose body ran and landed; `told` is the states told every client for the one element `ReadHost` was given
+// (`changes` is every prop's, a lamp's birth included). Game thread.
 struct HostCount {
-    uint32_t granted = 0, refused = 0, changes = 0, resent = 0, clicks = 0, ran = 0, unlanded = 0;
+    uint32_t granted = 0, refused = 0, changes = 0, told = 0, resent = 0, clicks = 0, ran = 0, unlanded = 0;
 };
-HostCount ReadHost();
+HostCount ReadHost(uint32_t eid = 0);
 
 // CLIENT: a raw PropActRequest of the Switch family for element `eid`, asking it `on` and `level`, as no press made it (a forged ask); `id` is a
 // request id no real ask holds, so the host's reply is the stale-reply seam's. False when the session refused it.

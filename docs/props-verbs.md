@@ -128,6 +128,7 @@ change then reaches it live.
 | the state engine: told states, snapshot, held states, births | `coop/props/prop_act_state` |
 | the chest family | `coop/props/prop_act_chest.cpp` |
 | the hive family | `coop/props/prop_act_hive.cpp` |
+| the arir crate family (its alarm is the host's, its user leg the presser's) | `coop/props/prop_act_crate.cpp` |
 | the drill | `coop/dev/prop_act_verb_drill*.cpp` and its reds |
 | the ported families and what they share | `coop/props/prop_act_curio`, `_critter`, `_stock`, `_gadget`, `_consume`, `_touch`, `_shot`, `_self`, `prop_act_kit` |
 | their drill | `coop/dev/prop_act_port_drill*.cpp` and its reds (`config_registry_rows_dev_prop_act_port.inc`) |

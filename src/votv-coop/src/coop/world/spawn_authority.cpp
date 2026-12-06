@@ -149,12 +149,15 @@ UE_FACT_FN(kRowUfoMidasGamemode, "spawn_authority", L"mainGamemode_C", L"ufo_mid
 UE_FACT_FN(kRowTickerBodyGamemode, "spawn_authority", L"mainGamemode_C", L"tickerBody", Declared);
 UE_FACT_FN(kRowTickerFunguyGamemode, "spawn_authority", L"mainGamemode_C", L"tickerFunguy", Declared);
 UE_FACT_FN(kRowGenImpostorPropsMaster, "spawn_authority", L"impostorPropsMaster_C", L"gen", Declared);
-UE_FACT_FN(kRowReceiveTickBirchSpawner, "spawn_authority", L"birchSpawner_C", L"ReceiveTick", Declared);
-UE_FACT_FN(kRowHittedWaspnest, "spawn_authority", L"prop_waspnest_C", L"hitted", Declared);
 UE_FACT_FN(kRowMicrowaveWendSkull, "spawn_authority", L"prop_wendSkull_C", L"microwave", Declared);
-UE_FACT_FN(kRowBrokenBombBottle, "spawn_authority", L"prop_bombBottle_C", L"broken", Declared);
 UE_FACT_FN(kRowAttemptExplodePuffball, "spawn_authority", L"prop_puffballMature_C", L"attemptExplode", Declared);
 UE_FACT_FN(kRowBeginPlayPuffBurst, "spawn_authority", L"puffballExplosion_C", L"ReceiveBeginPlay", Declared);
+UE_FACT_FN(kRowBeginPlayLaser, "spawn_authority", L"doohickeyLazer_C", L"ReceiveBeginPlay", Declared);
+UE_FACT_FN(kRowSpawnTotemWendussy, "spawn_authority", L"wendussy_C", L"spawnTotem", Declared);
+UE_FACT_FN(kRowDisappearWendussy, "spawn_authority", L"wendussy_C", L"disappear", Declared);
+UE_FACT_FN(kRowReceiveTickBirchSpawner, "spawn_authority", L"birchSpawner_C", L"ReceiveTick", Declared);
+UE_FACT_FN(kRowHittedWaspnest, "spawn_authority", L"prop_waspnest_C", L"hitted", Declared);
+UE_FACT_FN(kRowBrokenBombBottle, "spawn_authority", L"prop_bombBottle_C", L"broken", Declared);
 UE_FACT_FN(kRowTimerJumpFossCrys, "spawn_authority", L"prop_fossCrys_C", L"timerJump", Declared);
 // The medium TV's spawner prop spawns its TV (one of two, at random) in its begin play and destroys itself: a client's copy made a
 // second TV of its own beside the host's. The host's TV and the spawner's end both cross.
@@ -438,6 +441,20 @@ constexpr Row kRows[] = {
     // The Mimic: the level's impostor master mints a prop_impostor_C at a random map point on its looping timer's
     // handler. The host's crosses as a prop.
     {&kRowGenImpostorPropsMaster,         "impostorPropsMaster.gen"},
+    // The wend skull's `microwave` rolls its ignite, whose wendigo and ten cross on the world-actor lane (its ignite is the fire
+    // lane's). A mature puffball rolls its own burst on a timer (attemptExplode), and its burst's begin play throws spores; the
+    // host's burst and spores cross on the world-actor lane, so a client's copy rolls and throws none.
+    {&kRowMicrowaveWendSkull,             "wendSkull.microwave"},
+    {&kRowAttemptExplodePuffball,         "puffballMature.attemptExplode"},
+    {&kRowBeginPlayPuffBurst,             "puffballExplosion.ReceiveBeginPlay"},
+    // The host's minted bodies are inert on a client's mirror where they act on the shared world. A dodecahedron's laser shoots at
+    // its begin play and every 0.05 s after: it damages whatever it hits, pushes physics bodies and bounces itself. A wendussy
+    // mints a totem every 30 s (spawnTotem) and, when it vanishes in view, a wendigoDreamer (disappear), all of which cross from
+    // the host. Its scare, its owner (player 0) and its camera reads stay the local player's own. A wasp swarm only chases and
+    // stings player 0, the local player, and the dreamer and spore bodies hold no other world effect, so they run.
+    {&kRowBeginPlayLaser,                 "doohickeyLazer.ReceiveBeginPlay"},
+    {&kRowSpawnTotemWendussy,             "wendussy.spawnTotem"},
+    {&kRowDisappearWendussy,              "wendussy.disappear"},
     // The Killer Birch: its spawner mints the birch in its tick when its player is in its area; the host's spawner
     // reads every player's body, and its birch crosses (coop/creatures/birch_sync).
     {&kRowReceiveTickBirchSpawner,        "birchSpawner.ReceiveTick"},
@@ -446,12 +463,7 @@ constexpr Row kRows[] = {
     // ignite, whose wendigo crosses (its ignite is the fire lane's). A bomb bottle's `broken` mints two ground fires,
     // which cross.
     {&kRowHittedWaspnest,                 "waspnest.hitted"},
-    {&kRowMicrowaveWendSkull,             "wendSkull.microwave"},
     {&kRowBrokenBombBottle,               "bombBottle.broken"},
-    // A mature puffball rolls its own burst on a timer (attemptExplode), and its burst's begin play throws spores; the
-    // host's burst and spores cross on the world-actor lane, so a client's copy rolls and throws none.
-    {&kRowAttemptExplodePuffball,         "puffballMature.attemptExplode"},
-    {&kRowBeginPlayPuffBurst,             "puffballExplosion.ReceiveBeginPlay"},
     {&kRowBeginPlayTvSpawner,             "tvSpawner.ReceiveBeginPlay"},
     {&kRowImpactRufus,                    "rufus.ImpactDamage"},
     {&kRowBeginPlayDeadDeer, "deadDeer.ReceiveBeginPlay"},

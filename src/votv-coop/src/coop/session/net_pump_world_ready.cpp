@@ -25,6 +25,7 @@
 #include "coop/props/prop_act_state.h"  // OnClientWorldReady: the prop states held
 #include "coop/props/custom_picture_sync.h"  // OnClientWorldReady: the picture names held
 #include "coop/props/roomba_sync.h"  // OnClientWorldReady: the cleaners bound and the states held
+#include "coop/player/peer_ragdoll_asset.h"  // PrepareForSession: the fallen peer's body asset
 #include "coop/session/rig_ready.h"
 #include "coop/props/prop_element_tracker.h"
 #include "coop/session/world_load_episode.h"  // the announce waits on the load-tail quiescence latch
@@ -232,6 +233,7 @@ const char* TickWorldReadyAnnounce(coop::net::Session& session, void* localNow, 
                 coop::prop_act_state::OnClientWorldReady();  // the prop states held for the old world go
                 coop::custom_picture_sync::OnClientWorldReady();  // the picture names held for the old world go
                 coop::roomba_sync::OnClientWorldReady();  // the cleaners bound and the states held for the old world go
+                coop::peer_ragdoll_asset::PrepareForSession();  // the fallen peer's body asset: loaded, checked, patched and pinned for this world
                 coop::element::bind_wait::Clear("the world changed");  // the messages held for the old world's binds
                 coop::props::bracket_position_wait::Reset();  // and the spawns a bracket of the old world kept
                 coop::event_fire_sync::OnClientWorldReady();  // the fires queued in the join window replay now

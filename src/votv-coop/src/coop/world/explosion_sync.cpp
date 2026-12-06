@@ -381,7 +381,7 @@ void Install(coop::net::Session* s) {
     g_session.store(s, std::memory_order_release);
     coop::explosion_request::Install(s);
     coop::salt_rocket_flight::Install(s);
-    coop::salt_rocket_ignite::Install(s);
+    coop::salt_rocket_ignite::Install();
     const bool birthSettled = g_hookInstalled || g_gaveUp;
     const bool captureSettled = g_captureInstalled || g_captureGaveUp;
     if (birthSettled && captureSettled) return;
@@ -439,14 +439,12 @@ void Tick() {
     X::Resolve();
     coop::explosion_request::Tick();
     coop::salt_rocket_flight::Tick();
-    coop::salt_rocket_ignite::Tick();
 }
 
 void OnDisconnect() {
     coop::explosion_request::OnDisconnect();
     coop::shots::OnDisconnect();
     coop::salt_rocket_flight::OnDisconnect();
-    coop::salt_rocket_ignite::OnDisconnect();
     const Counters c = GetCounters();
     if (c.dissolved || c.captured || c.applied[0] || c.applied[1] || c.applied[2])
         UE_LOGI("[EXPLOSION] session end: dissolved=%u byName=%u destroyedByTask=%u captured=%u sendFailed=%u "

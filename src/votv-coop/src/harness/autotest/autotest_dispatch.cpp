@@ -236,7 +236,6 @@ void SpawnEnvGatedTests(coop::net::Role role) {
     SpawnIf("VOTVCOOP_RUN_TV_STATE", "placed TV drill", &TvStateThread, role);
     SpawnIf("VOTVCOOP_RUN_LEVEL_TRAVEL", "level travel drill", &LevelTravelThread, role);
     SpawnIf("VOTVCOOP_RUN_JOIN_DROP", "join window drop drill", &JoinDropThread, role);
-    SpawnIf("VOTVCOOP_RUN_PROP_FIRE", "burning prop drill", &PropFireThread, role);
     SpawnIf("VOTVCOOP_RUN_GROUND_HOSE", "garden hose drill", &GroundHoseThread, role);
     SpawnIf("VOTVCOOP_RUN_DISC_RACE", "disc race drill", &DiscRaceThread, role);
     SpawnIf("VOTVCOOP_RUN_MUSHROOM", "mushroom drill", &MushroomThread, role);
@@ -321,7 +320,6 @@ void SpawnEnvGatedTests(coop::net::Role role) {
     SpawnIf("VOTVCOOP_RUN_AMBIENT_CREATURE", "ambient creature drill", &AmbientCreatureThread, role);
     SpawnIf("VOTVCOOP_RUN_AMBIENT_FIELD", "ambient field drill", &AmbientFieldThread, role);
     // The whiteboard drill: the host's join answer carries a board's picture to the client, which must apply it.
-    SpawnIf("VOTVCOOP_RUN_BOARD_TEST", "whiteboard picture drill", &BoardDrillThread, role);
     SpawnIf("VOTVCOOP_RUN_SUS_HOLE", "sus hole drill", &SusHoleThread, role);
     // The cremator drill: the host pulls its lever and the client's copy must show the run, then show it again after a
     // rejoin (1); a client sent into the running machine must die by it (g3).

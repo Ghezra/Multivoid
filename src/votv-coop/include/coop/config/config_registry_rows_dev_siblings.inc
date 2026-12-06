@@ -117,6 +117,14 @@
 #include "coop/config/config_registry_rows_dev_claims.inc"
 // The holidays drill and its two red arms: their own file, one concept.
 #include "coop/config/config_registry_rows_dev_holidays.inc"
+// The object-content lane's drill rows (the hostile arm, the cap knob and the red arms): their own file, one concept.
+#include "coop/config/config_registry_rows_dev_content.inc"
+// The fallen peer's body: the anatomical limits of its physics asset's joints: their own file, one concept.
+#include "coop/config/config_registry_rows_dev_ragdoll.inc"
+// The fallen peer's drill: its arm and eleven red knobs: their own file, one concept.
+#include "coop/config/config_registry_rows_dev_ragdoll_drill.inc"
+// The fire drill's red arms: their own file, one concept.
+#include "coop/config/config_registry_rows_dev_prop_act_fire.inc"
 // The wire lane's drill and its red arms: their own file, one concept.
 #include "coop/config/config_registry_rows_dev_wire.inc"
 // The printer camera and tape drill and its red arms: their own file, one concept.

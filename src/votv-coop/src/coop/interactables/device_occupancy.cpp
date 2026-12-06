@@ -89,10 +89,21 @@ void FireClaimEnded(const std::wstring& key) {
     for (ClaimEndedFn fn : g_claimEnded) fn(key.c_str());
 }
 
-// Each lane that holds a driver in `drivers` is told `cause`; an EndFn may Drop, so the mask is a copy.
-void TellLanes(uint16_t drivers, const std::wstring& key, EndCause cause) {
+// The lanes told of a free that carries a revision (RegisterFreeRev).
+std::vector<FreeRevFn> g_freeRev;
+
+// The lane told of the host's end or refusal of a claim of a key of its prefix (RegisterHostVerdict): one per prefix.
+struct VerdictLane {
+    std::wstring prefix;
+    HostVerdictFn fn;
+};
+std::vector<VerdictLane> g_hostVerdict;
+
+// Each lane that holds a driver in `drivers` is told `cause` and the host's `reason` byte (0: none); an EndFn may Drop,
+// so the mask is a copy.
+void TellLanes(uint16_t drivers, const std::wstring& key, EndCause cause, uint8_t reason = 0) {
     for (size_t id = 0; id < g_lanes.size(); ++id)
-        if ((drivers & (1u << (1 + id))) && g_lanes[id].end) g_lanes[id].end(key.c_str(), cause);
+        if ((drivers & (1u << (1 + id))) && g_lanes[id].end) g_lanes[id].end(key.c_str(), cause, reason);
 }
 
 // Remove the record of `key`; the drivers it held (0 when it was not there).
@@ -171,7 +182,7 @@ void ScanLanes() {
     for (const Due& d : due) {
         Lane& lane = g_lanes[d.lane];
         ++lane.stats.droppedByBound;
-        if (lane.end) lane.end(d.key.c_str(), EndCause::Expired);
+        if (lane.end) lane.end(d.key.c_str(), EndCause::Expired, 0);
         DropDriver(d.key, LaneDriver(d.lane), true);
     }
 }
@@ -309,8 +320,9 @@ LaneId RegisterLane(const char* name, EndFn end, uint32_t keepMaxMs) {
     return static_cast<LaneId>(g_lanes.size() - 1);
 }
 
-ClaimResult Claim(const wchar_t* keyW, Driver d, uint8_t* holderOut) {
+ClaimResult Claim(const wchar_t* keyW, Driver d, uint8_t* holderOut, uint8_t* refusalOut) {
     if (holderOut) *holderOut = 0xFF;
+    if (refusalOut) *refusalOut = coop::net::claim_refusal::kNone;
     const std::wstring key = keyW ? keyW : L"";
     auto* s = ActiveSession();
     if (!s || key.empty() || d.bit > kMaxLanes || (IsLane(d) && LaneOf(d) >= g_lanes.size()))
@@ -334,6 +346,7 @@ ClaimResult Claim(const wchar_t* keyW, Driver d, uint8_t* holderOut) {
             if (g.refusal != coop::net::claim_refusal::kNone)
                 UE_LOGI("claims: refused '%ls' -- %s", key.c_str(), claim_table::RefusalName(g.refusal));
             if (holderOut) *holderOut = g.holder;
+            if (refusalOut) *refusalOut = g.refusal;
             return ClaimResult::Busy;
         }
         rec.gen = claim_table::GenOf(key);
@@ -362,7 +375,7 @@ void Drop(const wchar_t* key, Driver d) {
     if (key) DropDriver(key, d, false);
 }
 
-void Lose(const std::wstring& keyIn, LoseWhy why, uint8_t holder) {
+void Lose(const std::wstring& keyIn, LoseWhy why, uint8_t holder, uint8_t reason) {
     const std::wstring key = keyIn;  // the caller's may be the record's own
     const Record* found = FindRecord(key);
     if (!found) return;
@@ -370,7 +383,7 @@ void Lose(const std::wstring& keyIn, LoseWhy why, uint8_t holder) {
     const uint16_t drivers = TakeRecord(key);
     const bool onInterface = (drivers & Mask(kInterface)) != 0;
     if (g_ifaceKey == key) g_ifaceKey.clear();
-    TellLanes(drivers, key, EndCause::Lost);
+    TellLanes(drivers, key, EndCause::Lost, reason);
     FireClaimEnded(key);
     if (!onInterface) return;
     void* local = coop::players::Registry::Get().Local();
@@ -422,7 +435,7 @@ void Refused(const std::wstring& key, uint8_t reason) {
     if (!r || r->gen != 0) return;
     UE_LOGI("claims: refused '%ls' -- %s", key.c_str(), claim_table::RefusalName(reason));
     claim_table::Note(dev::Seen::RefusedHere, key, 0xFF, 0, reason);
-    Lose(key, LoseWhy::Refused, 0xFF);
+    Lose(key, LoseWhy::Refused, 0xFF, reason);
 }
 
 void Install(coop::net::Session* session) {
@@ -440,6 +453,7 @@ void Tick() {
     ScanLanes();
     claim_table::FlushTally();
     claim_table::HostTick(s);
+    TickHeldRows();
     // The desk FSM-hold reconciler runs regardless of the widget layer (a remote ping needs no
     // local screen resolved).
     desk_fsm_hold::ReconcileDeskFsmHold(s);
@@ -517,6 +531,46 @@ void RegisterClaimEnded(ClaimEndedFn fn) {
     for (ClaimEndedFn f : g_claimEnded)
         if (f == fn) return;
     g_claimEnded.push_back(fn);
+}
+
+void RegisterFreeRev(FreeRevFn fn) {
+    if (!fn) return;
+    for (FreeRevFn f : g_freeRev)
+        if (f == fn) return;
+    g_freeRev.push_back(fn);
+}
+
+void NoteFreeRev(const std::wstring& key, uint32_t rev, uint8_t endingSlot) {
+    for (FreeRevFn fn : g_freeRev) fn(key.c_str(), rev, endingSlot);
+}
+
+void RegisterHostVerdict(const wchar_t* prefix, HostVerdictFn fn) {
+    if (!prefix || !*prefix || !fn) return;
+    for (const VerdictLane& v : g_hostVerdict) {
+        if (v.prefix != prefix) continue;
+        if (v.fn != fn) UE_LOGE("device_occupancy: the prefix '%ls' already has a host-verdict hook -- the second is refused", prefix);
+        return;
+    }
+    if (g_hostVerdict.size() >= static_cast<size_t>(kMaxLanes)) {
+        UE_LOGE("device_occupancy: no host-verdict slot left for the prefix '%ls'", prefix);
+        return;
+    }
+    g_hostVerdict.push_back(VerdictLane{prefix, fn});
+}
+
+void NoteHostVerdict(const std::wstring& key, uint8_t slot, uint8_t op, uint8_t reason) {
+    for (const VerdictLane& v : g_hostVerdict) {
+        if (key.compare(0, v.prefix.size(), v.prefix) != 0) continue;
+        v.fn(key.c_str(), slot, op, reason);
+        return;
+    }
+}
+
+bool AnnounceRev(int peerSlot, const wchar_t* key, uint32_t rev) {
+    auto* s = ActiveSession();
+    if (!s || !key || s->role() != coop::net::Role::Host || !s->connected()) return false;
+    if (peerSlot < 1 || peerSlot >= coop::net::kMaxPeers) return false;   // a client's slot: never the host's own
+    return claim_table::SendAnnounce(s, peerSlot, key, rev);
 }
 
 bool LocalHolds(const wchar_t* key) {

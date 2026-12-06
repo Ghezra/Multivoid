@@ -194,9 +194,14 @@ inline constexpr const wchar_t* kWorldActorAllowlist[] = {
                                    // kExSpawnSourceClasses lets the Func-thunk drain reach
                                    // world_actor_sync::HostEnrollExSpawn, which allocates the eid.
     L"waspSwarm_C",                // a wasp nest's swarm, minted by the nest's loop (prop_waspnest_C)
+    L"doohickeyLazer_C",           // a woken dodecahedron's laser, minted by its shot timer (prop_dodec_C)
     L"wendigoDreamer_C",           // the wend skull's wendigo, minted by its ignite (prop_wendSkull_C)
     L"wendussy_C",                 // and its ten
-    L"fire_C",                     // a ground fire: the bomb bottle's break mints two (prop_bombBottle_C)
+    L"puffballExplosion_C",        // a mature puffball's burst, minted by its break (prop_puffballMature_C)
+    L"mushroomSpore_C",            // and the spores the burst throws
+    L"fire_C",                     // a ground fire: a bomb bottle's break mints two (prop_bombBottle_C), a lit cigarette in a bed one
+                                   // (cig_C); its box, size and rate ride the birth blob (coop/world/world_actor_fire)
+    // Ghezra/Multivoid's, the classes its own lanes mint on the host:
     L"ufoAbducter_C",              // the UFO that lifts a beaten Firetank, minted by the Firetank (firetank_C)
     L"eriePlushLive_evil_C",       // the living Erie turned evil, and turned good: the leaf names, matched exactly
     L"eriePlushLive_good_C",
@@ -214,8 +219,6 @@ inline constexpr const wchar_t* kWorldActorAllowlist[] = {
     L"grime_oil_C",                // the oil prank's stains, minted by its spawners; wipes ride grime_sync by place
     L"ominousBunny_C",             // the Easter bunny, minted by the Easter zone's animation
     L"greenfire_C",                // a green fire, minted by its spawner's roll on the host
-    L"puffballExplosion_C",        // a mature puffball's burst, minted by its break (prop_puffballMature_C)
-    L"mushroomSpore_C",            // and the spores the burst throws
     L"arirGun_shoot_C",            // a wire gun's shots, minted by its wirePass (prop_wireComponent_rozgun_C); a held
     L"tentacleBallShot_C",         //   arir gun's own shot is a bytecode spawn no source row names, which this list
     L"kavotiaShot_C",              //   never reaches (coop/props/arir_gun_sync fires every peer's copy)
@@ -225,7 +228,6 @@ inline constexpr const wchar_t* kWorldActorAllowlist[] = {
     L"doohickeyLazer_red_C",       // and its lasers
     L"ceilingstars_C",             // the star spawner's ceiling stars (coop/shots/shot_hosted), a host holder's caught as an
                                    // ex-spawn of prop_ceilingstarsSpawn_C (npc_world_enum)
-    L"doohickeyLazer_C",           // a doohickey gun's laser, fired by the host for a client's shot (coop/shots/shot_hosted)
     L"snowman_C",                  // a snowman, minted by a rolling snowball's action 4 (asked of the host, coop/props/prop_act_request)
     L"npc_angryErieFlesh_C",       // the Erie plush's anger; loaded only with the plush, so it is matched here by name
     L"plungerProjectile_C",        // a thrown plunger's flight (coop/shots/shot_hosted); a host thrower's caught as an

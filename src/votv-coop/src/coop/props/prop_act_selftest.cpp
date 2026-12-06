@@ -3,6 +3,7 @@
 // verdict sends, the commit's rows and the client's reply decision, each from a stated input -- states no honest run
 // lines up.
 
+#include "coop/props/prop_act_families.h"
 #include "coop/props/prop_act_host.h"
 #include "coop/props/prop_act_omega.h"
 #include "coop/props/prop_act_request.h"
@@ -42,8 +43,14 @@ bool SameReply(const std::optional<PropActReplyPayload>& r, uint16_t id, uint8_t
 constexpr uint8_t kPocket = static_cast<uint8_t>(coop::net::PropActFamily::Pocket);
 constexpr uint8_t kUse = static_cast<uint8_t>(coop::net::PropActFamily::Use);
 constexpr uint8_t kHold = static_cast<uint8_t>(coop::net::PropActFamily::Hold);
-// The last wire byte of the family enum: the registry holds a family for every byte up to it, and none past it.
-constexpr uint8_t kLastFamily = static_cast<uint8_t>(coop::net::PropActFamily::TorchTake);
+// The last wire byte of a family with a verb: the registry holds a verb family for every byte up to it and none past it, except
+// the state-only families (Apply::None), which sit between the vending machine and the rune and are no verb.
+constexpr uint8_t kLastFamily = static_cast<uint8_t>(coop::net::PropActFamily::Rune);
+constexpr uint8_t kVendingFamily = static_cast<uint8_t>(coop::net::PropActFamily::Vending);
+constexpr uint8_t kNestFamily = static_cast<uint8_t>(coop::net::PropActFamily::WaspNest);
+constexpr uint8_t kDodecFamily = static_cast<uint8_t>(coop::net::PropActFamily::Dodec);
+constexpr uint8_t kFireFamily = static_cast<uint8_t>(coop::net::PropActFamily::Fire);
+constexpr uint8_t kCrateFamily = static_cast<uint8_t>(coop::net::PropActFamily::Crate);
 
 // An act the game would perform: every read passed and every term of the three fits holds.
 H::ActTraits Fitting() {
@@ -312,18 +319,96 @@ void RunSelftest() {
     check(H::KnownFamily(1) && H::KnownFamily(2) && H::KnownFamily(3), "family: 1..3 are verbs");
     check(H::KnownFamily(4) && H::KnownFamily(5), "family: 4 and 5 are the Omega verbs");
     check(H::KnownFamily(6) && H::KnownFamily(11), "family: 6 and 11 are bucket verbs");
-    check(H::KnownFamily(static_cast<uint8_t>(coop::net::PropActFamily::ChurnPour)) &&
-              H::KnownFamily(static_cast<uint8_t>(coop::net::PropActFamily::Vending)),
-          "family: the churn's pour and take and the vending machine are verbs");
-    check(H::KnownFamily(kLastFamily - 2) && H::KnownFamily(kLastFamily - 1) && H::KnownFamily(kLastFamily),
+    check(H::KnownFamily(kVendingFamily - 1) && H::KnownFamily(kVendingFamily), "family: the churn's pour and take and the vending machine are verbs");
+    check(H::KnownFamily(kLastFamily), "family: the rune's grab is a verb");
+    // A family whose entry the registrar refused is silently absent (a pointer null, a cap passed): every one of the state and host-run
+    // families, the chest to the rune, must be in the table.
+    for (uint8_t id = static_cast<uint8_t>(coop::net::PropActFamily::Chest); id <= kLastFamily; ++id)
+        check(coop::prop_act_families::Find(id) != nullptr, "family: every family from the chest to the rune is registered");
+    // Ghezra/Multivoid's, above upstream's: the used-on verb, the host action and the torch take.
+    check(H::KnownFamily(static_cast<uint8_t>(coop::net::PropActFamily::UsedOn)) &&
+              H::KnownFamily(static_cast<uint8_t>(coop::net::PropActFamily::HostAction)) &&
+              H::KnownFamily(static_cast<uint8_t>(coop::net::PropActFamily::TorchTake)),
           "family: the used-on verb, the host action and the torch take are verbs");
     check(!H::KnownFamily(kLastFamily + 1), "family: the byte past the last family is no verb");
+    // The two families past the rune: the fire aspect (state only) and the arir crate's alarm (a host-run verb) are in the table too.
+    check(coop::prop_act_families::Find(kFireFamily) != nullptr && coop::prop_act_families::Find(kCrateFamily) != nullptr,
+          "family: the fire aspect and the arir crate are registered");
+    check(H::KnownFamily(kCrateFamily), "family: the arir crate's alarm is a verb");
+    check(!H::KnownFamily(kNestFamily) && !H::KnownFamily(kDodecFamily) && !H::KnownFamily(kFireFamily),
+          "family: a state-only family (the wasp nest, the dodecahedron, the fire aspect) is no verb a peer may ask");
+    // An aspect (a state of any element beside its class's own family) and the registrar's refusals of its malformed forms.
+    {
+        namespace PF = coop::prop_act_families;
+        static const wchar_t* const kClassOne[] = {L"prop_aspect_selftest_C", nullptr};
+        const auto read = [](void*, uint8_t*, uint8_t&) { return false; };
+        const auto write = [](void*, const uint8_t*, uint8_t, bool) { return false; };
+        const auto valid = [](const uint8_t*, uint8_t) { return true; };
+        const auto visit = [](void (*)(void*, void*), void*) {};
+        PF::Family classFam{};
+        classFam.id = 200;
+        classFam.name = "selftest class";
+        classFam.apply = PF::Apply::None;
+        classFam.stateKind = 200;
+        classFam.stateClasses = kClassOne;
+        classFam.read = read;
+        classFam.write = write;
+        classFam.valid = valid;
+        PF::Family aspect{};
+        aspect.id = 201;
+        aspect.name = "selftest aspect";
+        aspect.apply = PF::Apply::None;
+        aspect.stateKind = 201;
+        aspect.aspect = true;
+        aspect.read = read;
+        aspect.write = write;
+        aspect.valid = valid;
+        aspect.snapshotVisit = visit;
+        check(PF::IsComplete(classFam) && PF::IsComplete(aspect), "aspect: a class family and an aspect are each complete");
+        PF::Family beside = aspect;
+        beside.stateClasses = kClassOne;   // an aspect stands beside the class family of its element's class and names none itself
+        check(!PF::IsComplete(beside), "aspect: an aspect that names a class is refused (it never enters the class map)");
+        beside = aspect;
+        beside.snapshotVisit = nullptr;
+        check(!PF::IsComplete(beside), "aspect: an aspect with no snapshot of its own is refused (the class sweep never reaches it)");
+        beside = aspect;
+        beside.event = true;
+        check(!PF::IsComplete(beside), "aspect: an aspect is a level, never an event");
+        beside = aspect;
+        beside.apply = PF::Apply::AtGrant;
+        check(!PF::IsComplete(beside), "aspect: an aspect is state only, with no verb a peer asks");
+        beside = classFam;
+        beside.snapshotVisit = visit;
+        check(!PF::IsComplete(beside), "aspect: a class family has no snapshot of its own");
+        beside = aspect;
+        beside.read = nullptr;
+        check(!PF::IsComplete(beside), "aspect: an aspect with no read is refused");
+    }
+    // The registered table: an aspect stands beside the class families (fire beside a prop's own family) and never enters the class
+    // map. Covered without a world: each state family is found by its byte and by its kind, an aspect names no class, resolves to
+    // none, holds no event and carries its own snapshot, and the fire aspect is registered. Not covered here (it needs a live
+    // element): the state engine's resolve of an aspect's actor by the element's own type, a Prop or a WorldActor, which the fire
+    // drill's `fire` and `firec` arms read on a client.
+    {
+        namespace PF = coop::prop_act_families;
+        bool found = true, aspectsOwn = true, fire = false;
+        for (size_t i = 0; i < PF::StateFamilyCount(); ++i) {
+            const PF::Family& f = PF::StateFamilyAt(i);
+            if (PF::FindState(f.stateKind) != &f || PF::Find(f.id) != &f) found = false;
+            if (!f.aspect) continue;
+            if (f.stateClasses || f.event || !f.snapshotVisit || !PF::ResolvedClassNames(f).empty()) aspectsOwn = false;
+            if (f.id == kFireFamily) fire = true;
+        }
+        check(found, "aspect: every state family is found by its byte and by its kind, an aspect beside the class families");
+        check(aspectsOwn, "aspect: every registered aspect names no class, holds no event and carries its own snapshot");
+        check(fire, "aspect: the fire aspect is registered");
+    }
     check(H::IsPropFamily(3) && !H::IsPropFamily(4) && !H::IsPropFamily(5) && !H::IsPropFamily(0),
           "family: the prop census judges 1..3 only");
     check(H::FirstRefusal(4, Fitting()) == Tally::FitBadFamily, "refusal: an Omega verb is no prop verb");
     check(H::FirstRefusal(0, Fitting()) == Tally::FitBadFamily, "refusal: a byte that is no verb is named");
     // A bad verb byte that reached the fit would be refused whatever the traits say (the judge's second defence).
-    constexpr uint8_t kBadVerbs[] = {0, kLastFamily + 1, 255};
+    constexpr uint8_t kBadVerbs[] = {0, kNestFamily, kDodecFamily, kLastFamily + 1, 255};
     for (const uint8_t bad : kBadVerbs) {
         check(!H::KnownFamily(bad), "family: a byte outside 1..the last family is no verb");
         check(H::FirstRefusal(bad, Fitting()) == Tally::FitBadFamily,

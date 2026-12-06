@@ -41,12 +41,10 @@ constexpr ClientAuthorship AuthorshipOf(ReliableKind k) {
     case ReliableKind::FoodHand:
     case ReliableKind::MediaDeviceState:
     case ReliableKind::PlantEdit:
-    case ReliableKind::PropFireRequest:
     case ReliableKind::HandRecord:
     case ReliableKind::RoombaIntent:
     case ReliableKind::RdroneAsk:
     case ReliableKind::BucketPourAsk:
-    case ReliableKind::BoardImage:  // a board's finished picture, from the peer that drew it
     case ReliableKind::PaperImage:  // a drawable paper's finished picture, from the peer that drew it
     case ReliableKind::BucketFillAsk:
     case ReliableKind::CameraWatchAsk:
@@ -356,7 +354,6 @@ constexpr ClientAuthorship AuthorshipOf(ReliableKind k) {
     case ReliableKind::AmbientTreeState:
     case ReliableKind::AmbientFixtureState:
     case ReliableKind::PlantState:
-    case ReliableKind::PropFireState:
     case ReliableKind::RoombaState:
     case ReliableKind::RdroneState:
     case ReliableKind::WindowImage:

@@ -10,10 +10,12 @@
 #include "coop/net/bulk/bulk_selftest.h"
 
 #include "bulk_selftest_rig.h"  // co-located: the instruments
-#include "coop/net/bulk/bulk_log.h"  // SetLogSink: the scenarios' own lines are muted
+#include "ue_wrap/core/log.h"
+#include "coop/net/bulk/picture_type.h"
 
 #include <atomic>
 #include <chrono>
+#include <cstring>
 #include <mutex>
 
 namespace coop::net::bulk {
@@ -41,10 +43,12 @@ void AuditSink(Checker& check, TestSink& sink, const EndLog* ends, const char* l
 
 namespace {
 
+using Capture = ue_wrap::log::Capture;
+
 // The scenarios refuse, replay and abort on purpose, and the module says so on every one: those lines are held by a
-// LogCapture and never reach the process log, unless their scenario fails, which prints the last of them. Only the
-// selftest's own verdict lines (printed directly) reach the log otherwise.
-void Scenario(LogCapture& held, Checker& check, const char* name, void (*run)(Checker&)) {
+// Capture and never reach the process log, unless their scenario fails, which prints the last of them. Only the
+// selftest's own verdict lines (written uncaptured) reach the log otherwise.
+void Scenario(Capture& held, Checker& check, const char* name, void (*run)(Checker&)) {
     held.Clear();
     const int failedBefore = check.total - check.pass;
     run(check);
@@ -52,7 +56,7 @@ void Scenario(LogCapture& held, Checker& check, const char* name, void (*run)(Ch
 }
 
 // The same for a scenario that reads the held lines.
-void Scenario(LogCapture& held, Checker& check, const char* name, void (*run)(Checker&, LogCapture&)) {
+void Scenario(Capture& held, Checker& check, const char* name, void (*run)(Checker&, Capture&)) {
     held.Clear();
     const int failedBefore = check.total - check.pass;
     run(check, held);
@@ -435,7 +439,7 @@ void TestEndings(Checker& check) {
 
 // What a hostile host can make this side hold or write. Its Begins have no budget here, so the bounds are the outbox's,
 // the tally's and the sink's guard.
-void TestHostFlood(Checker& check, LogCapture& held) {
+void TestHostFlood(Checker& check, Capture& held) {
     // An unregistered type: nothing owed a sink, and the outbox stops at its bound.
     RxRig o;
     for (uint32_t i = 1; i <= 100; ++i) o.Begin(o.host, MkBegin(i, 7, 1, 1, 0, 0));
@@ -500,7 +504,7 @@ void TestApplyThrows(Checker& check) {
 // The line each ended stream owes: an applied stream says its one INFO line, whatever its type (a peer's applied
 // streams are bounded by its flood bucket); a failed end of another type goes through a tally's window, so a sender
 // whose streams keep failing cannot make the log the cost.
-void TestEndLines(Checker& check, LogCapture& held) {
+void TestEndLines(Checker& check, Capture& held) {
     const Bytes data = Pattern(300, 8);
     RxRig s;
     s.Stream(s.client, 1, kPic, data);
@@ -526,18 +530,67 @@ void TestEndLines(Checker& check, LogCapture& held) {
 }
 
 // A wide string reaches the log in UTF-8 whatever the process locale is: a user name outside ASCII is in the Save's paths.
-void TestLogUtf8(Checker& check, LogCapture& held) {
-    BULK_LOGI("path '%ls' written", L"C:\\Users\\\u041f\u0440\u0438\u0432\u0435\u0442\\Saved");
+void TestLogUtf8(Checker& check, Capture& held) {
+    UE_LOGI("path '%ls' written", L"C:\\Users\\\u041f\u0440\u0438\u0432\u0435\u0442\\Saved");
     check(held.Count(ue_wrap::log::Level::Info) == 1 &&
               held.Holds("path 'C:\\Users\\\xD0\x9F\xD1\x80\xD0\xB8\xD0\xB2\xD0\xB5\xD1\x82\\Saved' written"),
           "a wide string with non-ASCII text is logged whole, as UTF-8");
+}
+
+// The Picture type's pieces: its meta is canonical or malformed, its spec never deflates, and its sink is handed the sizes
+// the Begin announced (a kind's bound is held to them before a byte is received).
+void TestPictureType(Checker& check) {
+    PictureMeta m;
+    m.key = 0x1122334455667788ull;
+    m.kind = 3;
+    m.revision = 77;
+    uint8_t wire[kMetaBytes];
+    EncodePictureMeta(m, wire);
+    PictureMeta back;
+    check(DecodePictureMeta(wire, back) && back.key == m.key && back.kind == 3 && back.flags == 0 && back.revision == 77,
+          "a picture meta round-trips");
+    uint8_t padBent[kMetaBytes];
+    std::memcpy(padBent, wire, sizeof(wire));
+    padBent[kMetaBytes - 1] = 1;
+    check(!DecodePictureMeta(padBent, back), "a picture meta with a non-zero pad byte is malformed");
+    uint8_t flagBent[kMetaBytes];
+    std::memcpy(flagBent, wire, sizeof(wire));
+    flagBent[10] = 1;  // the low byte of `flags`
+    check(!DecodePictureMeta(flagBent, back), "a picture meta with a flag nobody defined is malformed");
+
+    TestSink sink;
+    const TypeSpec spec = PictureSpec(&sink);
+    check(!spec.allowDeflate && spec.maxBytes == spec.maxRawBytes && spec.type == kTypePicture &&
+              spec.directions == (kHostToClient | kClientToHost) && !spec.emptyAllowed && !spec.preWorld,
+          "the Picture type never deflates and flows both ways");
+
+    TypeRegistry types;
+    BulkWorker worker;
+    types.Register(spec);
+    BulkReceiver rx(types, worker);
+    BulkReceiver::Hooks h;
+    h.violation = [](const Peer&, Violation, const char*) {};
+    h.worldReady = [](const Peer&) { return true; };
+    h.queueEnd = [](const Peer&, const BulkEndPayload&) { return true; };
+    rx.SetHooks(std::move(h));
+    const Peer client{10, 1, true};
+    const BulkBeginPayload plain = MkBegin(1, kTypePicture, 100, 100, 0, 0);
+    const BulkBeginPayload packed = MkBegin(2, kTypePicture, 50, 100, kFlagDeflated, 0);
+    rx.OnBegin(client, reinterpret_cast<const uint8_t*>(&plain), sizeof(plain), 1000);
+    rx.OnBegin(client, reinterpret_cast<const uint8_t*>(&packed), sizeof(packed), 1000);
+    rx.Tick();
+    const uint64_t k1 = (10ull << 32) | 1, k2 = (10ull << 32) | 2;
+    check(sink.Announced(k1) == std::make_pair(100u, 100u), "the sink is handed the Begin's announced sizes");
+    check(sink.Admits(k2) == 0 && sink.AbortedWith(k2, Reason::Bound), "a deflated Begin of the Picture type is refused bound");
+    rx.EndAll();
+    check(sink.AbortedWith(k1, Reason::Leaving), "the admitted Picture stream ends once, at the receiver's end");
 }
 
 bool RunSelftestBody() {
     const auto started = std::chrono::steady_clock::now();
     Checker check;
     {
-        LogCapture held;
+        Capture held;
         Scenario(held, check, "bulk selftest: happy paths", TestHappyPaths);
         Scenario(held, check, "bulk selftest: refusals", TestRefusals);
         Scenario(held, check, "bulk selftest: id rules", TestIdRules);
@@ -552,6 +605,8 @@ bool RunSelftestBody() {
         Scenario(held, check, "bulk selftest: sender faults", TestSenderFaults);
         Scenario(held, check, "bulk selftest: misbehaviour", TestMisbehaviour);
         Scenario(held, check, "bulk selftest: threaded", TestThreaded);
+        Scenario(held, check, "bulk selftest: coalesce", TestCoalesce);
+        Scenario(held, check, "bulk selftest: picture type", TestPictureType);
     }
     const long long ms = std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::steady_clock::now() - started).count();
     if (check.pass == check.total) {

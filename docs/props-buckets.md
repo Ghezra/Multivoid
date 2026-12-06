@@ -258,6 +258,24 @@ host's copy has an element id `[?]`.
 
 ## A pizza and a food's slice
 
+A workbench (`prop_workbench_C`) crafts through its own `craftItem`, which the crafting menu's pick runs on the picking
+player's machine: the bench's `Update` reads the props in its box, and when the pick is one of the crafts they make, the
+recipe (`list_craftrecipes`) joins the save's learned recipes, its ingredients in the box are destroyed, its results
+spawned over the bench and a 2D sound played. A client's craft destroyed the ingredients for every player (a client's
+destroy of a prop crosses) but spawned its results on that client alone (a client's spawn of a shared prop never reaches
+the host), so the results were lost to the world `[V]` (before: slot 1's coalToSmall left its own copy four coal pieces
+and the host none, and the host's coal gone). Now (`coop/props/craft_sync`) a client's `craftItem` is refused and asked of
+the host (`CraftAsk`: the bench's element id and the pick). The host judges it (a workbench, the sender's body within 4 m
+of it, two a second, a pick of letters, digits and underscores) and runs the bench's own `craftItem` on its copy, whose
+destroys and spawns the prop lanes carry to every player. The host runs it inside the asker's requester-feedback scope
+(`coop/requester_feedback`), so the game's own words for the craft are the asker's, never the host's: "Cannot craft" for a
+pick the bench's box cannot make (`craftItem` reads the box itself, so the host needs no check of its own) and "New craft
+recipe added". A craft the host refuses (out of reach, too fast, a malformed pick) plays the game's refusal sound for the
+asker alone, and a craft that arrives while those seams are not up yet is refused, counted and said once. A client whose
+link is down refuses its craft, which would run on its copy alone. A workbench is `prop_workbench_C` or one of its kinds,
+the portable bench and the cutting board, which declare no `craftItem` of their own and craft through the workbench's;
+the lane resolves the workbench's class once and compares pointers up the bench's class chain, so a kind is judged,
+asked and heard as the workbench is. The craft drill's `kind` arm crafts at a portable bench (red: `craft_bench_kinds_off`).
 A pizza (`prop_pizza_C`) flips its box's `open` on action 10 or 11 and plays the lid, and on action 4, while open, feeds
 the player and takes a slice off its `health`, redrawing the slices and ending in `pizzaEaten` at none. A kitchen
 knife's left use calls `slice` on the food it hits, which spawns what the food cuts into (a raw steak's four patties, a

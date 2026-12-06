@@ -82,6 +82,7 @@
 #include "coop/world/media_device_sync.h"
 #include "coop/dev/dev_lanes.h"  // the developer drills, probes and selftests, wired in one place
 #include "coop/save/save_transfer.h"
+#include "coop/object_content/content.h"  // the object-content lane
 #include "coop/session/join_beacon.h"
 #include "coop/interactables/interactable_sync.h"
 #include "coop/interactables/atv_part_intent.h"  // a client's work on an ATV's wheels and spare
@@ -172,11 +173,9 @@
 #include "coop/interactables/battery_charger_sync.h"
 #include "coop/interactables/car_charger_sync.h"
 #include "coop/world/agrav_sync.h"
-#include "coop/props/prop_fire_sync.h"
 #include "coop/world/build_sync.h"
 #include "coop/props/fishing_sync.h"  // a fishing rod's line, bait and catch, every player's
 #include "coop/items/wall_preview_sync.h"       // a wall builder's aiming preview on every peer
-#include "coop/world/whiteboard_sync.h"
 #include "coop/creatures/kerfur_color_sync.h"   // a custom-colour kerfur's colour
 #include "coop/creatures/kerfur_hold_sync.h"
 #include "coop/creatures/erie_sync.h"
@@ -397,6 +396,7 @@ DisconnectStats DisconnectAll(DisconnectEdge edge) {
     // against Elements, so it must outlive their drain) and the ephemeral zcoop_<pid> slot the join wrote, which the
     // boot sweep's one-hour cutoff would otherwise collect. On a host this clears its own per-slot streams only.
     coop::save_transfer::OnDisconnect();
+    coop::object_content::OnDisconnect();  // the picture lane's tables
     coop::save_notice::OnDisconnect();  // drop the save count and the once-said latch
     coop::fridge_knock_sync::OnDisconnect();
     coop::skele_chair_sync::OnDisconnect();
@@ -432,8 +432,6 @@ DisconnectStats DisconnectAll(DisconnectEdge edge) {
     coop::kerfur_hold_sync::OnDisconnect();
     coop::build_sync::OnDisconnect();
     coop::building_ask::OnDisconnect();
-    coop::prop_fire_sync::OnDisconnect();
-    coop::whiteboard_sync::OnDisconnect();
     coop::wall_preview_sync::OnDisconnect();  // the previews shown
     coop::rdrone_sync::OnDisconnect();  // the drone states held and known, the sled ridden
     coop::bucket_pour::OnDisconnect();  // the blobs held, the budgets

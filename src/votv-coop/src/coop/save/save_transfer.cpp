@@ -65,6 +65,8 @@ namespace {
 namespace B = coop::net::bulk;
 
 coop::net::Session* g_session = nullptr;  // set once at Install (boot), read thereafter
+dev::SentFn g_sentObserver = nullptr;      // the content drill's share leg
+dev::BeginFn g_beginObserver = nullptr;    // the same leg, at a Save's start
 
 // The most a joiner may be sent: the Save type's bound (it does not deflate). A capture past it is refused before any
 // Begin (RefuseTooLarge_).
@@ -182,10 +184,11 @@ bool HostWorldComingIn_() {
 // The host's stream, once handed to the bulk sender.
 
 // The Begin is in the transport: the timing line starts here. Once.
-void NoteBegun_(HostStream& hs) {
+void NoteBegun_(int slot, HostStream& hs) {
     if (hs.begun) return;
     hs.begun = true;
     hs.beginAt = std::chrono::steady_clock::now();
+    if (g_beginObserver) g_beginObserver(slot, hs.totalBytes);
 }
 
 // "sent N bytes in T ms": the Begin handed over to the last chunk handed over, both read from the handle's states
@@ -197,11 +200,13 @@ void NoteSent_(int slot, HostStream& hs, bool sentSeen) {
     if (!sentSeen || !hs.begun) {
         UE_LOGI("save_transfer: slot %d sent %u bytes (the %s state was never observed: no timing)", slot, hs.totalBytes,
                 hs.begun ? "Sent" : "Sending");
+        if (g_sentObserver) g_sentObserver(slot, hs.totalBytes, -1);
         return;
     }
-    UE_LOGI("save_transfer: slot %d sent %u bytes in %lld ms", slot, hs.totalBytes,
-            static_cast<long long>(std::chrono::duration_cast<std::chrono::milliseconds>(
-                std::chrono::steady_clock::now() - hs.beginAt).count()));
+    const long long ms = static_cast<long long>(std::chrono::duration_cast<std::chrono::milliseconds>(
+        std::chrono::steady_clock::now() - hs.beginAt).count());
+    UE_LOGI("save_transfer: slot %d sent %u bytes in %lld ms", slot, hs.totalBytes, ms);
+    if (g_sentObserver) g_sentObserver(slot, hs.totalBytes, ms);
 }
 
 // The sender's end callback (game thread, from the bulk tick): the joiner applied the world, or the stream ended
@@ -269,7 +274,7 @@ bool SendSave_(int slot, HostStream& hs) {
 // One tick of a handed-over stream: its begin, its sent line and the beacon, all read from the handle.
 void PumpStream_(int slot, HostStream& hs) {
     const B::SendStatus st = B::Status(hs.handle);
-    if (st.state == B::SendState::Sending) NoteBegun_(hs);
+    if (st.state == B::SendState::Sending) NoteBegun_(slot, hs);
     // The sender said the dev hold (bulk: [dev] holdAtPct); the beacon is skipped too: a stalled stream reports no new
     // number.
     if (st.held) return;
@@ -286,6 +291,17 @@ void PumpStream_(int slot, HostStream& hs) {
 const std::wstring& HostSlot() { return g_hostSlot; }
 
 uint32_t HostSlotSerial() { return g_hostSlotSerial.load(std::memory_order_acquire); }
+
+namespace dev {
+void SetSentObserver(SentFn fn) { g_sentObserver = fn; }
+void SetBeginObserver(BeginFn fn) { g_beginObserver = fn; }
+
+int64_t SentBytesFor(int peerSlot) {
+    if (peerSlot < 1 || peerSlot >= coop::net::kMaxPeers || !g_host[peerSlot].handle.Valid()) return -1;
+    const B::SendStatus st = B::Status(g_host[peerSlot].handle);
+    return static_cast<int64_t>(st.sentBytes < st.totalBytes ? st.sentBytes : st.totalBytes);
+}
+}  // namespace dev
 
 void Install(coop::net::Session* session) {
     g_session = session;
@@ -531,6 +547,12 @@ void OnDisconnect() {
 
 bool WorldTakenFor(int peerSlot) {
     return peerSlot >= 1 && peerSlot < coop::net::kMaxPeers && g_worldTaken[peerSlot];
+}
+
+bool SaveStreaming() {
+    for (const HostStream& hs : g_host)
+        if (hs.handle.Valid() && !hs.sentSaid) return true;
+    return false;
 }
 
 uint32_t WorldCapturesFor(int peerSlot) {

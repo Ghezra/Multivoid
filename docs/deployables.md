@@ -281,8 +281,8 @@ asked of the host (op 29), whose sweep names the tank's fuel to every peer (kind
 took 100 of the host's 500 and every copy held 400.
 A cookinator's shot at a shared cooking food is asked of the host (op 30), whose copy cooks it, so the cooked food is the
 host's birth. A server breaker's break of a server box is asked of the host on the server lane (a `ServerRepair` with its
-break flag), which breaks its box within reach. A party demon's hit lights it as a player's light (`coop/props/prop_fire_sync`).
-`[V]` (`tools2`, three peers): the patty cooked, the demon burned and box 23 broke on every peer.
+break flag), which breaks its box within reach. A party demon lit on the host shows its fire on every peer (`coop/props/prop_act_fire`), but a client's hit no longer lights it: upstream's light ask takes a held igniting tool only, and the demon's hit is its own `addDamage`.
+`[V]` (`tools2`, three peers): the patty cooked and box 23 broke on every peer; since the upstream merge of 2026-12-05 slot 1's hit leaves the demon unlit.
 An Ariral gamer yogurt's open (its first action 4, which rolls its cap) and its eats are asked of the host (ops 33 and 26),
 whose sweep names its open, cap and uses (kind 38). A librarian candle's light is asked of the host (op 31), whose sweep
 names whether it burns and its seconds (kind 37). The car keys' alarm sounds the ATV on the presser's machine and is asked

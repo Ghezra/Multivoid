@@ -161,9 +161,6 @@ struct ExSpawnSource {
 constexpr const wchar_t* kEventerOutputs[] = {L"ventCrawler_C",     L"superEgger_C",     L"morningUfo_C", L"rozitBorg_C",
                                               L"ufoDropper_body_C", L"ufoDropper_car_C", L"ufoDropper_tank_C",
                                               L"ufoDropper_pig_C",  L"alienJump_C",      L"saltpile_C",   nullptr};
-// The super fog mints its Thunder Wisp; the signal screen, among its other births, the TriFO.
-constexpr const wchar_t* kSuperFogOutputs[] = {L"HoelUfo_C", nullptr};
-constexpr const wchar_t* kSignalScreenOutputs[] = {L"ufo_trifo_C", nullptr};
 // The lantern prank's notepad mints the Ariral that bashes the door (a follower child) when it is used, on the host.
 constexpr const wchar_t* kBusterNoteOutputs[] = {L"arirSlapper_C", nullptr};
 // The arirFollower event's trigger mints the hunting Ariral at its own place, on the host (a client's event is not run).
@@ -195,18 +192,26 @@ constexpr const wchar_t* kBirchOutputs[] = {L"birch_C", nullptr};
 constexpr const wchar_t* kGamemodeOutputs[] = {L"geomOcta_C",   L"eg_C",       L"ufo_ballfo_C", L"ufo_boofo_spawn1_C",
                                                L"ufo_pillfo_C", L"ufo_joel_C", L"theBody_C",    L"npc_funguy_C",
                                                L"lockerCorpse_C", nullptr};
-// A wasp nest's loop mints its swarms, the wend skull's ignite its wendigo and ten, a bomb bottle's break two ground
-// fires; each one's client copy is refused that body (coop/world/spawn_authority).
+// The super fog mints its Thunder Wisp; the signal screen, among its other births, the TriFO.
+constexpr const wchar_t* kSuperFogOutputs[] = {L"HoelUfo_C", nullptr};
+constexpr const wchar_t* kSignalScreenOutputs[] = {L"ufo_trifo_C", nullptr};
+// A wasp nest's loop mints its swarms; the nest's client copy never runs it (coop/props/prop_act_nest).
 constexpr const wchar_t* kWaspNestOutputs[] = {L"waspSwarm_C", nullptr};
+// A woken dodecahedron's shot timer mints its lasers; its client copy never runs the tick that arms it.
+constexpr const wchar_t* kDodecOutputs[] = {L"doohickeyLazer_C", nullptr};
+// The wend skull's ignite mints its wendigo and ten; a mature puffball's break mints its burst, and the burst its spores. Each one's
+// client copy is refused that body (coop/world/spawn_authority).
 constexpr const wchar_t* kWendSkullOutputs[] = {L"wendigoDreamer_C", L"wendussy_C", nullptr};
-constexpr const wchar_t* kBombBottleOutputs[] = {L"fire_C", nullptr};
+constexpr const wchar_t* kPuffballOutputs[] = {L"puffballExplosion_C", nullptr};
+constexpr const wchar_t* kPuffBurstOutputs[] = {L"mushroomSpore_C", nullptr};
+// A bomb bottle's break mints two ground fires; a lit cigarette left burning in a bed mints one. A client's bottle copy is refused that
+// body (coop/world/spawn_authority); a client's own cigarette keeps its own fire, as an owner with no element does.
+constexpr const wchar_t* kFireOutputs[] = {L"fire_C", nullptr};
+// Ghezra/Multivoid's own sources' outputs:
 // A goose plush's break mints a hundred Rufus (a client's break is asked of the host, coop/props/prop_act_shot).
 constexpr const wchar_t* kGooseOutputs[] = {L"rufus_C", nullptr};
 // An arir crate's first use mints an Ariral slapper (a client's is asked of the host, coop/props/prop_act_curio).
 constexpr const wchar_t* kArirCrateOutputs[] = {L"arirSlapper_C", nullptr};
-// A mature puffball's break mints its burst, and the burst its spores (whose hit's planting is refused on a client).
-constexpr const wchar_t* kPuffballOutputs[] = {L"puffballExplosion_C", nullptr};
-constexpr const wchar_t* kPuffBurstOutputs[] = {L"mushroomSpore_C", nullptr};
 // A wire gun fires one of three shots, by its `type`, from the host's circuit (a client's wirePass is refused).
 constexpr const wchar_t* kRozgunOutputs[] = {L"arirGun_shoot_C", L"tentacleBallShot_C", L"kavotiaShot_C", nullptr};
 // An eaten bunny egg's spawner mints the angry bunny, and the bunny its lasers (the egg's eat is the host's,
@@ -248,14 +253,16 @@ constexpr const wchar_t* kStarsOutputs[] = {L"ceilingstars_C", nullptr};
 // A thrown plunger's projectile; a client's is the host's to make (coop/shots/shot_hosted).
 constexpr const wchar_t* kPlungerOutputs[] = {L"plungerProjectile_C", nullptr};
 constexpr ExSpawnSource kExSpawnSources[] = {
+    {L"prop_bombBottle_C",       kFireOutputs},       // a bomb bottle's ground fires
+    {L"cig_C",                   kFireOutputs},       // a cigarette's fire in the bed
     {L"prop_waspnest_C",         kWaspNestOutputs},   // a wasp nest's swarms
-    {L"prop_waspnest_bee_C",     kWaspNestOutputs},   // and the bee nest's, a wasp nest of its own kind
+    {L"prop_dodec_C",            kDodecOutputs},      // a woken dodecahedron's lasers
     {L"prop_wendSkull_C",        kWendSkullOutputs},  // the wend skull's wendigo
-    {L"prop_bombBottle_C",       kBombBottleOutputs}, // a bomb bottle's ground fires
-    {L"prop_goose_C",            kGooseOutputs},      // a goose plush's hundred Rufus
-    {L"prop_arirContainer_v2_C", kArirCrateOutputs},  // an arir crate's slapper
     {L"prop_puffballMature_C",   kPuffballOutputs},   // a mature puffball's burst
     {L"puffballExplosion_C",     kPuffBurstOutputs},  // the burst's spores
+    {L"prop_waspnest_bee_C",     kWaspNestOutputs},   // and the bee nest's, a wasp nest of its own kind
+    {L"prop_goose_C",            kGooseOutputs},      // a goose plush's hundred Rufus
+    {L"prop_arirContainer_v2_C", kArirCrateOutputs},  // an arir crate's slapper
     {L"prop_wireComponent_rozgun_C", kRozgunOutputs}, // a wire gun's shots
     {L"prop_snowballRoll_C",     kSnowballOutputs}, // a rolling snowball's snowman
     {L"bunnySpawner_C",          kBunnySpawnerOutputs}, // an eaten bunny egg's angry bunny

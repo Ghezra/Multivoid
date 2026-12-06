@@ -12,7 +12,6 @@
 #include "coop/props/open_container_sync.h"
 #include "coop/props/doll_sync.h"
 #include "coop/props/paper_draw_sync.h"
-#include "coop/props/prop_fire_sync.h"
 #include "coop/props/fishing_sync.h"  // a fishing rod's line, bait and catch, every player's
 #include "coop/props/arir_gun_sync.h"  // an arir gun's beam, every player's
 #include "coop/props/soap_sync.h"         // a soap bar's uses, the host's
@@ -23,7 +22,6 @@
 #include "coop/props/photo_sync.h"  // a printed photo's picture, the host's save's
 #include "coop/props/tape_sync.h"   // a tape's repair, the host's
 #include "coop/props/prop_rest_sync.h"
-#include "coop/world/whiteboard_sync.h"
 #include "coop/props/flame_sync.h"
 #include "coop/voice/repeater_voice.h"
 #include "coop/world/dig_sync.h"
@@ -216,20 +214,6 @@ bool HandleForkPropEvent(net::Session& session, const net::Session::ReliableMess
         ::coop::bucket_sync::OnFillAsk(msg.senderPeerSlot, p.eid, p.level);
         break;
     }
-    case net::ReliableKind::BoardImage: {
-        if (!EitherWay(session, msg)) { DropWay(msg); break; }
-        // CLIENT->HOST a board's finished picture, HOST->ALL the world's (coop/world/whiteboard_sync); the host also
-        // relays its own. Chunked, exact part fields; the lane reassembles.
-        if (msg.payloadLen != sizeof(net::BlobChunkPayload)) {
-            UE_LOGW("event_feed: a board picture part of %zu bytes from slot %d -- dropping",
-                    static_cast<size_t>(msg.payloadLen), msg.senderPeerSlot);
-            break;
-        }
-        net::BlobChunkPayload chunk{};
-        std::memcpy(&chunk, msg.payload, sizeof(chunk));
-        ::coop::whiteboard_sync::OnChunk(chunk, msg.senderPeerSlot);
-        break;
-    }
     case net::ReliableKind::DollPose: {
         if (!EitherWay(session, msg)) { DropWay(msg); break; }
         // HOST->ALL a bunny doll's place, CLIENT->HOST a drag (coop/props/doll_sync). Exact length.
@@ -246,29 +230,6 @@ bool HandleForkPropEvent(net::Session& session, const net::Session::ReliableMess
         net::BlobChunkPayload chunk{};
         std::memcpy(&chunk, msg.payload, sizeof(chunk));
         ::coop::paper_draw_sync::OnChunk(chunk, msg.senderPeerSlot);
-        break;
-    }
-    case net::ReliableKind::PropFireState:
-    case net::ReliableKind::PropFireRequest: {
-        // PropFireState HOST->ALL, PropFireRequest CLIENT->HOST.
-        const bool request = msg.kind == net::ReliableKind::PropFireRequest;
-        if (request != (session.role() == net::Role::Host)) {
-            UE_LOGW("event_feed: a prop fire message the wrong way from slot %d -- dropping", msg.senderPeerSlot);
-            break;
-        }
-        if (msg.payloadLen != sizeof(net::PropFirePayload)) {
-            UE_LOGW("event_feed: prop fire payload of %zu bytes, not %zu",
-                    static_cast<size_t>(msg.payloadLen), sizeof(net::PropFirePayload));
-            break;
-        }
-        net::PropFirePayload p{};
-        std::memcpy(&p, msg.payload, sizeof(p));
-        if (p.burning > 1 || !std::isfinite(p.fuel) || !std::isfinite(p.fuelSpeed)) {
-            UE_LOGW("event_feed: prop fire message malformed -- dropping");
-            break;
-        }
-        if (request) ::coop::prop_fire_sync::OnRequest(msg.senderPeerSlot, p);
-        else ::coop::prop_fire_sync::OnState(p);
         break;
     }
     case net::ReliableKind::BuildState:

@@ -2,7 +2,7 @@
 //
 // A flamethrower (prop_flamethrower_C) held with the left button down shows its flame and sound and ticks fireRay: a
 // sphere cast along the flame that ignites everything near its hit. Each ran on the holder's machine alone, and a
-// client's ignites were refused by the fire lane (coop/props/prop_fire_sync), so a client's flamethrower showed and
+// client's ignites were refused by the fire lane (coop/props/prop_act_fire), so a client's flamethrower showed and
 // burnt nothing for anyone else and lit nothing at all. Now:
 //   HOLDER -- its flame's start and end go out (FlameState): a client's to the host, which passes it on.
 //   OTHERS -- show the flame and its sound on their copy of the holder's hand item.

@@ -86,11 +86,13 @@ uint32_t ReconcilePasses();
 //   Lost       the claim was lost (a lost race, the host ended it or refused it); the record is already gone
 //   Closed     the world went down or the session ended; the record is already gone
 //   Expired    the lane's driver outlived keepMaxMs and is dropped
+// `reason` is the host's op 3/4 reason when the end came from one (claim_refusal::k*; 0 for none, and for every end the
+// host's verdict did not name).
 using LaneId = uint8_t;
 constexpr LaneId kNoLane = 0xFF;
 constexpr int kMaxLanes = 8;
 enum class EndCause : uint8_t { Requested, Lost, Closed, Expired };
-using EndFn = void (*)(const wchar_t* key, EndCause cause);
+using EndFn = void (*)(const wchar_t* key, EndCause cause, uint8_t reason);
 
 struct Driver {
     uint8_t bit;
@@ -107,9 +109,10 @@ LaneId RegisterLane(const char* name, EndFn end, uint32_t keepMaxMs);
 
 enum class ClaimResult : uint8_t { Granted, Busy };
 // Claim `key` for `driver`. Busy: this peer's table names another holder (`*holder` gets it), or the host refused the
-// claim at once (`*holder` stays 0xFF). A claim on a key this peer already holds adds the driver to its record. A
-// client's claim is optimistic: the host's verdict arrives later and, when it is a loss, ends the record.
-ClaimResult Claim(const wchar_t* key, Driver driver, uint8_t* holder = nullptr);
+// claim at once (`*holder` stays 0xFF, and `*refusal` gets the claim_refusal::k* code; a client's claim is refused later,
+// by an op 4, and ends its record). A claim on a key this peer already holds adds the driver to its record. A client's claim
+// is optimistic: the host's verdict arrives later and, when it is a loss, ends the record.
+ClaimResult Claim(const wchar_t* key, Driver driver, uint8_t* holder = nullptr, uint8_t* refusal = nullptr);
 // Remove `driver` from the record of `key`; with none left the claim ends: the release goes out and ClaimEnded fires.
 void Drop(const wchar_t* key, Driver driver);
 
@@ -124,6 +127,27 @@ struct LaneStats {
 // row, nothing. A lane on the host that needs the key, the class age cap and a developer's trigger call it. Game thread.
 void RequestEnd(const wchar_t* key);
 
+// A free of a key whose class has a revision provider (claim_classes::Rule::revisionOf), as this CLIENT hears it: the
+// key, the host's revision of it and the slot that ended (the free's `slot`; coop::net::kAnnounceNoHolder for the host's
+// announce, which ends no row). Called for an op 0 and an op 3. Game thread.
+using FreeRevFn = void (*)(const wchar_t* key, uint32_t rev, uint8_t endingSlot);
+void RegisterFreeRev(FreeRevFn fn);
+
+// HOST: announce the revision `rev` of `key` to `peerSlot` alone: an op 0 with the slot kAnnounceNoHolder. No row is
+// written or erased on the receiver and its observer's FreedHere does not fire; the receiver's RegisterFreeRev fns hear
+// it. Not the host's own slot, and nothing on a client. True when the send took it; false when no word was sent. Game thread.
+bool AnnounceRev(int peerSlot, const wchar_t* key, uint32_t rev);
+
+// HOST: the lane that owns the keys beginning with `prefix` hears each verdict the host sends that ends, refuses or loses a
+// claim of such a key: `op` is claim_op::kEnded (3, the host ended the claim after its bound; `slot` is the holder it ended),
+// claim_op::kRefused (4, the host refused `slot`'s claim; `reason` is the claim_refusal::k* code, 0 for an ended one) or
+// claim_op::kClaim (1, `slot`'s claim lost the race to the holder; `reason` 0). Called
+// on the game thread AFTER the verdict is queued, so what the hook queues for `slot` goes out behind the verdict. One fn per
+// prefix, looked up by the key's prefix: a second fn for a registered prefix is refused. Registered once on either role (a
+// client never sends a verdict, so its hook never fires).
+using HostVerdictFn = void (*)(const wchar_t* key, uint8_t slot, uint8_t op, uint8_t reason);
+void RegisterHostVerdict(const wchar_t* prefix, HostVerdictFn fn);
+
 namespace dev {
 LaneStats LaneStatsOf(const char* lane);
 
@@ -133,10 +157,12 @@ uint16_t DriversOf(const wchar_t* key);
 // What a drill reads of the claim table, as each change happens (the observer is called on the game thread, inside the
 // change: it queues, never acts). HOST: Granted (a new row), Freed (a row released, its holder left or the world went
 // down), EndAsked (an end request sent), EndedByBound (a row ended after its bound), BoundFired (a bound's scheduled end
-// ran: the row is gone, unless a red arm skipped it), Refused (a claim refused, counted before the reply cap). CLIENT:
-// Echoed (the host granted this peer's claim), RefusedHere (a refusal applied to a claim not yet granted), EndedHere (the
-// host's end of this peer's claim applied), FreedHere (a release broadcast arrived).
-enum class Seen : uint8_t { Granted, Freed, EndAsked, EndedByBound, BoundFired, Refused, Echoed, RefusedHere, EndedHere, FreedHere };
+// ran: the row is gone, unless a red arm skipped it), Refused (a claim refused, counted before the reply cap), CapFired (the
+// class's age cap asked an end: EndAsked follows). CLIENT: Echoed (the host granted this peer's claim), RefusedHere (a
+// refusal applied to a claim not yet granted), EndedHere (the host's end of this peer's claim applied), FreedHere (a
+// release broadcast arrived), MirroredHere (a verdict wrote a row of the mirror).
+enum class Seen : uint8_t { Granted, Freed, EndAsked, EndedByBound, BoundFired, Refused, Echoed, RefusedHere, EndedHere,
+                            FreedHere, CapFired, MirroredHere };
 struct Event {
     Seen what;
     std::wstring key;
@@ -146,6 +172,12 @@ struct Event {
 };
 using ObserverFn = void (*)(const Event&);
 void SetObserver(ObserverFn fn);
+
+// CLIENT, test-only: may the mirror apply this verdict row now? Asked once at the row's arrival (`first`, ageMs 0), and each tick
+// the row waits (ageMs: how long). A row it refuses waits, behind any earlier waiting row of its key, and applies in arrival
+// order once it says yes. None set (the product's state): every row applies at its arrival. Game thread.
+using MirrorGateFn = bool (*)(const wchar_t* key, uint32_t ageMs, bool first);
+void SetMirrorGate(MirrorGateFn fn);
 }  // namespace dev
 
 // A lane that keeps state per claim registers here to be told when the LOCAL claim `key` is over, however it

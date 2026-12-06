@@ -155,7 +155,6 @@ DWORD WINAPI EventForceTestThread(LPVOID arg);
 // VOTVCOOP_RUN_ALARMFORCE_TEST, host -- harness/autotest/autotest_alarmforce.cpp
 void RunAutonomousAlarmForceTest();
 DWORD WINAPI AlarmForceTestThread(LPVOID arg);
-DWORD WINAPI BoardDrillThread(LPVOID arg);
 
 // VOTVCOOP_RUN_WISPLANE_TEST, host -- harness/autotest/autotest_wisplane.cpp
 void RunAutonomousWispLaneTest();
@@ -299,9 +298,6 @@ DWORD WINAPI JoinDropThread(LPVOID arg);
 
 // VOTVCOOP_RUN_LEVEL_TRAVEL, both peers -- harness/autotest/autotest_level_travel.cpp
 DWORD WINAPI LevelTravelThread(LPVOID arg);
-
-// VOTVCOOP_RUN_PROP_FIRE, both peers -- harness/autotest/autotest_prop_fire.cpp
-DWORD WINAPI PropFireThread(LPVOID arg);
 
 // VOTVCOOP_RUN_RADIO_STATE, both peers -- harness/autotest/autotest_radio_state.cpp
 DWORD WINAPI RadioStateThread(LPVOID arg);

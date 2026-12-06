@@ -658,6 +658,9 @@ msgstr "[[Everything scales with the screen automatically; this is your extra zo
 msgid "Exchanging identities with the host"
 msgstr "[[Exchanging identities with the host]]"
 
+msgid "Fallen players fall as the plush Kel"
+msgstr "[[Fallen players fall as the plush Kel]]"
+
 msgid "Files that will be included"
 msgstr "[[Files that will be included]]"
 
@@ -667,6 +670,9 @@ msgstr "[[Filter by name]]"
 #, c-format
 msgid "Finding a route to %s"
 msgstr "[[Finding a route to %s]]"
+
+msgid "Finish saving your other board first."
+msgstr "[[Finish saving your other board first.]]"
 
 msgid "Free camera"
 msgstr "[[Free camera]]"
@@ -970,6 +976,9 @@ msgstr ""
 
 msgid "Off by default; persists across sessions."
 msgstr "[[Off by default; persists across sessions.]]"
+
+msgid "Off: a fallen player falls in their own body. On: as the plush Kel, the single-player look. Applies from the next fall."
+msgstr "[[Off: a fallen player falls in their own body. On: as the plush Kel, the single-player look. Applies from the next fall.]]"
 
 msgid "Offline (seen before)"
 msgstr "[[Offline (seen before)]]"
@@ -1343,6 +1352,9 @@ msgstr "[[Snow]]"
 msgid "Someone else has that item."
 msgstr "[[Someone else has that item.]]"
 
+msgid "Someone else is drawing on this board."
+msgstr "[[Someone else is drawing on this board.]]"
+
 msgid "Something was sent before the identity was proved."
 msgstr "[[Something was sent before the identity was proved.]]"
 
@@ -1700,6 +1712,9 @@ msgstr "[[This Multivoid (b%1$s) is made for VOTV %2$s. Your game is VOTV %3$s, 
 msgid "This Multivoid (b%1$s) is made for VOTV %2$s. Your game is a version it has not been tested on."
 msgstr "[[This Multivoid (b%1$s) is made for VOTV %2$s. Your game is a version it has not been tested on.]]"
 
+msgid "This board is still being saved."
+msgstr "[[This board is still being saved.]]"
+
 msgid "This key holds your body skin -- if the winning value is not the one you expect, keep the other line."
 msgstr "[[This key holds your body skin -- if the winning value is not the one you expect, keep the other line.]]"
 
@@ -1718,6 +1733,9 @@ msgstr "[[This machine sent the host a malformed transfer.]]"
 
 msgid "This machine sent the host more than a player can. Wait ten minutes before joining again."
 msgstr "[[This machine sent the host more than a player can. Wait ten minutes before joining again.]]"
+
+msgid "This machine sent the host pictures an honest sender never makes."
+msgstr "[[This machine sent the host pictures an honest sender never makes.]]"
 
 msgid "This machine told the host its world was ready far more often than a join does."
 msgstr "[[This machine told the host its world was ready far more often than a join does.]]"
@@ -1927,6 +1945,9 @@ msgstr "[[Voice range: %s (your server's; multivoid.ini until the settings page)
 msgid "Voice volume"
 msgstr "[[Voice volume]]"
 
+msgid "Wait a moment before drawing on this board again."
+msgstr "[[Wait a moment before drawing on this board again.]]"
+
 msgid "Wait a moment before placing another."
 msgstr "[[Wait a moment before placing another.]]"
 
@@ -2001,6 +2022,9 @@ msgstr "[[You can't do that with this item.]]"
 msgid "You can't see that from there"
 msgstr "[[You can't see that from there]]"
 
+msgid "You cannot draw on this board from here."
+msgstr "[[You cannot draw on this board from here.]]"
+
 msgid "You were sent to the crematorium."
 msgstr "[[You were sent to the crematorium.]]"
 
@@ -2060,6 +2084,9 @@ msgstr "[[Your player id %s]]"
 
 msgid "Your players now see Items, Economy and Events under Player tools. Each use is a request you check and run: it is logged on your machine and shown in your chat. Players are offered only the safe events and no explosives; story events and anything that moves players stay yours alone."
 msgstr "[[Your players now see Items, Economy and Events under Player tools. Each use is a request you check and run: it is logged on your machine and shown in your chat. Players are offered only the safe events and no explosives; story events and anything that moves players stay yours alone.]]"
+
+msgid "Your turn on this board has ended."
+msgstr "[[Your turn on this board has ended.]]"
 
 #, c-format
 msgid "Your world's save is too large for a friend to download (%1$u MB; the limit is 128 MB). Players can't join this world. Remove some placed objects or start a new world to host."

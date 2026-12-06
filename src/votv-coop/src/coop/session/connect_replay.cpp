@@ -25,6 +25,7 @@
 #include "coop/interactables/sat_console_sync.h"  // the SAT console's shared commands run on the host
 #include "coop/world/daily_task_sync.h"
 #include "coop/interactables/device_occupancy.h"
+#include "coop/object_content/content.h"
 #include "coop/world/email_sync.h"
 #include "coop/interactables/laptop_sync.h"  // the stationary PC lane
 #include "coop/interactables/laptop_tab.h"  // the tab the PC's user is on
@@ -80,7 +81,6 @@
 #include "coop/world/power_panel.h"
 #include "coop/world/sky_sync.h"
 #include "coop/interactables/window_sync.h"
-#include "coop/props/prop_fire_sync.h"
 #include "coop/world/build_sync.h"
 #include "coop/world/ground_hose_sync.h"
 #include "coop/interactables/garbage_bin_sync.h"
@@ -107,7 +107,6 @@
 #include "coop/player/hand_record_sync.h"  // every held item's own record
 #include "coop/items/item_contents.h"  // the keys the host corrected for the joiner
 #include "coop/world/cover_sync.h"  // the desk's plates and every station's door
-#include "coop/world/whiteboard_sync.h"
 #include "coop/props/fireext_sync.h"  // every spray, thrust and partly spent extinguisher
 #include "coop/props/fishing_sync.h"  // every rod's bait, line and catch
 #include "coop/props/miner_sync.h"   // every mining rig's counts and points
@@ -178,7 +177,6 @@ void ConnectReplayForSlot(int slot) {
     coop::dish_hashcode_sync::QueueConnectBroadcastForSlot(slot);
     coop::prop_snapshot::TriggerForSlot(slot);
     coop::bucket_sync::OnPeerWorldReady(slot);  // every bucket's water and concrete
-    coop::whiteboard_sync::OnPeerWorldReady(slot);  // every board's picture
     coop::battery_charger_sync::OnPeerWorldReady(slot);  // every battery charger's slots
     coop::car_charger_sync::OnPeerWorldReady(slot);  // the car chargers' clips, the loose ATV batteries
     coop::prop_rest_sync::OnPeerWorldReady(slot);  // and in 30 s, once its world settled, every keyed prop's rest pose
@@ -230,6 +228,7 @@ void ConnectReplayForSlot(int slot) {
     coop::fridge_knock_sync::SendJoin(slot);                     // and the basement fridge, while it is mid-knock
     coop::atv_host_sync::QueueConnectBroadcastForSlot(slot);  // every ATV's host state again
     coop::device_occupancy::QueueConnectBroadcastForSlot(slot);  // live device claims (busy table)
+    coop::object_content::OnPeerWorldReady(slot);  // the boards newer than its save: their revisions, then their pictures, after the claims they gate
     coop::download_arm_sync::QueueConnectResetForSlot(slot);  // a reset since the capture, ahead of the desk's seed: the game's order is reset, catch, arm
     coop::console_state_sync::QueueConnectBroadcastForSlot(slot);  // sky-signal snapshot + desk adopt
     coop::desk_input_sync::SendDialHoldersToSlot(slot);  // who holds each dial, with its speed: a joiner mid-turn must refuse the second hand
@@ -237,7 +236,6 @@ void ConnectReplayForSlot(int slot) {
     coop::desk_snd_fx::QueueConnectBroadcastForSlot(slot);  // desk loop-sound ground truth (a mid-loop joiner gets the ON)
     coop::physmods_sync::QueueConnectBroadcastForSlot(slot);  // canonical module array (ground truth over save drift)
     coop::media_device_sync::QueueConnectBroadcastForSlot(slot);  // every radio again
-    coop::prop_fire_sync::QueueConnectBroadcastForSlot(slot);  // every burning prop again
     coop::ground_hose_sync::QueueConnectBroadcastForSlot(slot);  // every hose again
     coop::garbage_bin_sync::QueueConnectBroadcastForSlot(slot);  // every garbage container again
     coop::build_sync::QueueConnectBroadcastForSlot(slot);  // every nail and wall again
