@@ -2,6 +2,8 @@
 
 #include "coop/creatures/hunt_target.h"
 
+#include "coop/config/config.h"
+#include "coop/config/config_registry.h"
 #include "coop/creatures/served_player.h"
 #include "coop/net/protocol.h"
 #include "coop/net/session.h"
@@ -24,17 +26,24 @@ namespace N  = coop::net;
 namespace R  = ue_wrap::reflection;
 namespace SP = coop::served_player;
 
-// The hunters, each with the player-0 read its graph makes.
+// The hunters, each with the player-0 reads its graph makes. Krampus reads two: GetPlayerPawn(0) for its chase and its
+// fireballs' aim, and lib.getMainPlayer for the player its attack radius stabs (`stabplayer`); both answer the one it hunts,
+// or its stab lands on the host wherever the host stands (Ghezra/Multivoid issue 81).
 struct Hunter {
     const wchar_t* cls;
     uint8_t seams;
 };
 constexpr Hunter kHunters[] = {
-    {L"npc_krampus_C", SP::kPlayerPawn},
+    {L"npc_krampus_C", static_cast<uint8_t>(SP::kPlayerPawn | SP::kMainPlayer)},
     {L"superHolyShitAngryBunny_C", SP::kPlayerPawn},
     {L"waspSwarm_C", SP::kPlayerCharacter},
     {L"wendussy_C", SP::kPlayerCharacter},
 };
+// [dev] the hunt probe's red (config_registry_rows_dev.inc): Krampus is served through GetPlayerPawn(0) alone.
+bool StabOff() {
+    static const bool s = coop::config::ResolveFlag(coop::config_registry::rows::hunt_stab_off);
+    return s;
+}
 constexpr uint64_t kPeriodMs = 1000;
 constexpr float kSwitchCm = 300.f;   // a new target must be this much nearer than the one it has
 
@@ -87,7 +96,7 @@ void ServeAll() {
             }
             if (want == had) continue;
             if (want == 0) SP::Unserve(a);
-            else if (!SP::Serve(a, want, h.seams)) continue;
+            else if (!SP::Serve(a, want, StabOff() ? static_cast<uint8_t>(h.seams & ~SP::kMainPlayer) : h.seams)) continue;
             ++g_switches;
             UE_LOGI("hunt_target: HOST %ls hunts %s%u", h.cls, want ? "slot " : "the host ", static_cast<unsigned>(want));
         }

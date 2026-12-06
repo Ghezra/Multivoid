@@ -706,6 +706,10 @@ CFG_FLAG(voice_radio_hold, "voice_radio_hold", "dev", false, "VOTVCOOP_VOICE_RAD
     "The radio key counts as held: the radio drill's speaker, with the test tone.")
 CFG_FLAG(voice_radio_jam, "voice_radio_jam", "dev", false, "VOTVCOOP_VOICE_RADIO_JAM",
     "HOST: the radios are jammed as if an event ran: the radio drill's jam.")
+CFG_FLAG(hunt_stab_off, "hunt_stab_off", "dev", false, "VOTVCOOP_HUNT_STAB_OFF",
+    "Developer red arm of the entity probe's hunt mode (the HOST): never set. Krampus is served its hunted player through "
+    "GetPlayerPawn(0) alone, as before issue 81: its stab reads lib.getMainPlayer, the host, and the probe's [HUNT] line must "
+    "say it stabs THE HOST while it hunts slot 1.")
 
 // The sibling row files that follow (the prop key index probes on): config_registry_rows_dev_siblings.inc.
 #include "coop/config/config_registry_rows_dev_siblings.inc"

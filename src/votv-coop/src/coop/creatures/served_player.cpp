@@ -113,7 +113,8 @@ NativeSeam g_gpp{&kRowGetPlayerPawn, kPlayerPawn, &OnPawnPost};
 // read is answered in full, as the body would: the out parameter is the only thing it writes -- null while
 // the client's body is absent, which takes the insert's own refusal rather than the host's hand. A walking
 // mannequin reads it for one flag with no test of its own, so it keeps the host's while that body is absent; so does
-// the Grays' controller, whose one read is the body its Despawn knocks down (coop/creatures/gray_sync).
+// the Grays' controller, whose one read is the body its Despawn knocks down (coop/creatures/gray_sync), and so does Krampus,
+// whose reads are the player its attack radius stabs and the line to it (coop/creatures/hunt_target).
 sg::Verdict OnMainPlayerPre(const sg::Call& c) {
     if (g_records.empty() || !c.callerObject) return sg::Verdict::Run;
     void* pawn = nullptr;
@@ -126,7 +127,8 @@ sg::Verdict OnMainPlayerPre(const sg::Call& c) {
     }
     uint8_t* out = sOutOff >= 0 ? sg::OutParamPtr(c, sOutOff) : nullptr;
     if (!out) return sg::Verdict::Run;
-    if (ue_wrap::ambient_creature::IsWalker(c.callerObject) || R::ClassNameOf(c.callerObject) == L"grayEventController_C") {
+    if (ue_wrap::ambient_creature::IsWalker(c.callerObject) || R::ClassNameOf(c.callerObject) == L"grayEventController_C" ||
+        R::ClassNameOf(c.callerObject) == L"npc_krampus_C") {
         if (!pawn) return sg::Verdict::Run;
     } else if (!K::IsInsertPlayerRead(c.callerFunction, c.callerLocals, out)) {
         return sg::Verdict::Run;

@@ -3,6 +3,8 @@
 
 #include "entity_probe_detail.h"   // co-located private header
 
+#include "ue_wrap/actors/puppet.h"
+
 namespace coop::dev::entity_probe::detail {
 
 void ChurchStep(bool host, uint64_t t) {
@@ -100,9 +102,11 @@ void ApparStep(bool host, uint64_t t) {
     if (host && t >= 88000u) UE_LOGI("[ENTITY] done");
 }
 
+void** ProbeRef(void* o, const wchar_t* n);   // below, with the charge mode's readers
 // VOTVCOOP_ENTITY_PROBE=hunt: the host's hunters go for the nearest player (coop/creatures/hunt_target). HOST 60 s: slot 1
-// sent 25 m away; 64 s: a wasp swarm and a Krampus 5 m from slot 1; 96 s: both ended. Every peer, each 2 s from 62 s
-// (`[HUNT]`): the swarm's and the Krampus's distance to the host's player and to slot 1's.
+// sent 25 m away; 64 s: a wasp swarm 5 m from slot 1 and a Krampus 1 m from it, in its attack radius; 96 s: both ended. Every peer, each 2 s from 62 s
+// (`[HUNT]`): the swarm's and the Krampus's distance to the host's player and to slot 1's, and the player Krampus's attack
+// radius stabs (its `stabplayer`: the host, slot 1 or none yet; Ghezra/Multivoid issue 81).
 bool HuntMode() {
     static const bool v = coop::config::ReadEnv("VOTVCOOP_ENTITY_PROBE") == "hunt";
     return v;
@@ -122,10 +126,36 @@ void HuntStep(coop::net::Session& session, bool host, uint64_t t) {
     } else if (host && s_did == 1 && t >= 64000u) {
         s_did = 2;
         const bool w = SpawnStamped(L"waspSwarm_C", ue_wrap::FVector{away.X + 300.f, away.Y + 300.f, away.Z + 100.f}) != nullptr;
-        const bool k = SpawnStamped(L"npc_krampus_C", ue_wrap::FVector{away.X + 500.f, away.Y - 300.f, away.Z + 50.f}) != nullptr;
+        // Krampus beside slot 1's puppet where it stands (not the point it was sent to), inside its attack radius.
+        coop::RemotePlayer* const rp1 = coop::players::Registry::Get().Puppet(1);
+        ue_wrap::FVector p1at = away;
+        if (rp1 && rp1->valid()) E::TryGetActorLocation(rp1->GetActor(), p1at);
+        const bool k = SpawnStamped(L"npc_krampus_C", ue_wrap::FVector{p1at.X + 80.f, p1at.Y, p1at.Z + 20.f}) != nullptr;
         UE_LOGI("[HUNT] host: a wasp swarm (ok=%d) and a Krampus (ok=%d) by slot 1", w ? 1 : 0, k ? 1 : 0);
-    } else if (host && s_did == 2 && t >= 96000u) {
+    } else if (host && s_did == 2 && t >= 67000u) {
+        // Served by now. Krampus is frozen on slot 1's puppet, then its own playeroverlap runs: its stab takes the player its
+        // lib.getMainPlayer read names (slot 1 when served; the host, out of sight here, under hunt_stab_off).
         s_did = 3;
+        coop::RemotePlayer* const rp1 = coop::players::Registry::Get().Puppet(1);
+        void* const kr = Tools2NearestOf(L"npc_krampus_C", away, 1e6f);
+        ue_wrap::FVector p1at{};
+        bool moved = rp1 && rp1->valid() && kr && E::TryGetActorLocation(rp1->GetActor(), p1at);
+        if (moved) {
+            ue_wrap::puppet::DisableCharacterTicks(kr);
+            moved = E::SetActorLocation(kr, ue_wrap::FVector{p1at.X + 60.f, p1at.Y, p1at.Z + 20.f});
+        }
+        UE_LOGI("[HUNT] host: Krampus frozen on slot 1 (ok=%d)", moved ? 1 : 0);
+    } else if (host && s_did == 3 && t >= 69000u) {
+        s_did = 4;
+        void* const kr = Tools2NearestOf(L"npc_krampus_C", away, 1e6f);
+        // Its stab runs only in mode 0 or 1 (walking); one frozen mid-leap is in another.
+        const int32_t modeOff = kr ? R::FindPropertyOffset(R::ClassOf(kr), L"mode") : -1;
+        if (modeOff >= 0) static_cast<uint8_t*>(kr)[modeOff] = 0;
+        ue_wrap::ParamFrame f(kr ? R::FindDispatchFunctionCached(R::ClassOf(kr), L"playeroverlap") : nullptr);
+        const bool ran = f.valid() && ue_wrap::Call(kr, f);
+        UE_LOGI("[HUNT] host: Krampus's playeroverlap run (ok=%d)", ran ? 1 : 0);
+    } else if (host && s_did == 4 && t >= 96000u) {
+        s_did = 5;
         E::DestroyActor(Tools2NearestOf(L"waspSwarm_C", away, 1e6f));
         E::DestroyActor(Tools2NearestOf(L"npc_krampus_C", away, 1e6f));
         UE_LOGI("[HUNT] host: both ended");
@@ -143,8 +173,10 @@ void HuntStep(coop::net::Session& session, bool host, uint64_t t) {
     };
     void* const w = Tools2NearestOf(L"waspSwarm_C", away, 1e6f);
     void* const k = Tools2NearestOf(L"npc_krampus_C", away, 1e6f);
-    UE_LOGI("[HUNT] host t=%llu: swarm to host %.1f m, to slot 1 %.1f m | Krampus to host %.1f m, to slot 1 %.1f m",
-            static_cast<unsigned long long>(t / 1000u), dist(w, me), dist(w, p1), dist(k, me), dist(k, p1));
+    void* const* const stab = k ? ProbeRef(k, L"stabplayer") : nullptr;
+    const char* const stabs = !stab || !*stab ? "none" : *stab == me ? "THE HOST" : *stab == p1 ? "slot 1" : "another";
+    UE_LOGI("[HUNT] host t=%llu: swarm to host %.1f m, to slot 1 %.1f m | Krampus to host %.1f m, to slot 1 %.1f m, stabs %s",
+            static_cast<unsigned long long>(t / 1000u), dist(w, me), dist(w, p1), dist(k, me), dist(k, p1), stabs);
     if (t >= 98000u) UE_LOGI("[ENTITY] done");
 }
 

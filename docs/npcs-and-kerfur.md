@@ -80,8 +80,10 @@ A zombie's skin is rolled by its construction script from its `randomZombieSkin`
 Krampus, the angry Easter bunny, a wasp swarm and the wend skull's ten read "the player" as player 0, so on the host
 they went for the host's player alone. Once a second the host serves each one the nearest player
 (`coop/creatures/hunt_target`, through `coop/creatures/served_player`: the `GetPlayerPawn(0)` or `GetPlayerCharacter(0)`
-read its graph makes), switching only to a player 3 m nearer than the one it has; a hit on a puppet reaches its player by
-the player damage lane. Their camera reads stay the host's. `[V]` for the choice (`coop/dev/entity_probe`, `hunt`: a
+read its graph makes, and Krampus's `lib.getMainPlayer`, the player its attack radius stabs), switching only to a player
+3 m nearer than the one it has; a hit on a puppet reaches its player by the player damage lane. Before Krampus's stab read
+was served, its fireballs hit the client it hunted and its stab the host, wherever the host stood
+([#81](https://github.com/Ghezra/Multivoid/issues/81)). Their camera reads stay the host's. `[V]` for the choice (`coop/dev/entity_probe`, `hunt`: a
 swarm and a Krampus 5 m from slot 1 and 25 m from the host were served slot 1 within a second); the chase that follows
 is `[?]`, the Krampus's walk in that run having been its own roam.
 
