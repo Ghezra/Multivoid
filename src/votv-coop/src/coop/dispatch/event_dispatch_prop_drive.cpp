@@ -96,6 +96,7 @@
 
 #include <cmath>
 #include <cstring>
+#include <unordered_set>
 
 namespace coop::event_feed {
 
@@ -122,6 +123,23 @@ void DropFish(const net::Session::ReliableMessage& msg) {
 
 // A printed model's bounds in whole centimetres, as a stand-in box is built from them: a half extent from 0 to 40 m and a
 // centre within 40 m either side of the mesh's origin. A box past that would be a physics body of a size no print has.
+// The way a fork lane's kind may come (none is in the host relay's list, so a client hears it from the host alone): a
+// client's ask to the host, from a client's slot; the host's word to a client, from slot 0; or either. A message the
+// other way, or from a slot the way does not name, is dropped and said once a kind.
+bool ToHost(const net::Session& s, const net::Session::ReliableMessage& m) {
+    return s.role() == net::Role::Host && m.senderPeerSlot > 0 && m.senderPeerSlot < static_cast<int>(net::kMaxPeers);
+}
+bool ToClient(const net::Session& s, const net::Session::ReliableMessage& m) {
+    return s.role() == net::Role::Client && m.senderPeerSlot == 0;
+}
+bool EitherWay(const net::Session& s, const net::Session::ReliableMessage& m) { return ToHost(s, m) || ToClient(s, m); }
+void DropWay(const net::Session::ReliableMessage& m) {
+    static std::unordered_set<uint16_t> s_said;
+    if (s_said.insert(static_cast<uint16_t>(m.kind)).second)
+        UE_LOGW("event_feed: kind %u the wrong way or from slot %d -- dropping (said once a kind)",
+                static_cast<unsigned>(m.kind), m.senderPeerSlot);
+}
+
 bool PrintBoundsSane(const int16_t half[3], const int16_t centre[3]) {
     constexpr int kMaxCm = 4000;
     for (int i = 0; i < 3; ++i)
@@ -388,6 +406,7 @@ bool HandlePropDriveEvent(net::Session& session,
         break;
     }
     case net::ReliableKind::ArirGun: {
+        if (!EitherWay(session, msg)) { DropWay(msg); break; }
         // CLIENT->HOST its arir gun, HOST->ALL a player's (coop/props/arir_gun_sync).
         if (msg.payloadLen != sizeof(net::ArirGunPayload)) break;
         net::ArirGunPayload p{};
@@ -396,6 +415,7 @@ bool HandlePropDriveEvent(net::Session& session,
         break;
     }
     case net::ReliableKind::FlameState: {
+        if (!EitherWay(session, msg)) { DropWay(msg); break; }
         // CLIENT->HOST its flame, HOST->ALL a player's (coop/props/flame_sync).
         if (msg.payloadLen != sizeof(net::FlameStatePayload)) break;
         net::FlameStatePayload p{};
@@ -404,6 +424,7 @@ bool HandlePropDriveEvent(net::Session& session,
         break;
     }
     case net::ReliableKind::RepeaterCue: {
+        if (!EitherWay(session, msg)) { DropWay(msg); break; }
         // CLIENT->HOST its use of a mic repeater, HOST->ALL a player's (coop/voice/repeater_voice).
         if (msg.payloadLen != sizeof(net::RepeaterCuePayload)) break;
         net::RepeaterCuePayload p{};
@@ -412,6 +433,7 @@ bool HandlePropDriveEvent(net::Session& session,
         break;
     }
     case net::ReliableKind::RepeaterFrame: {
+        if (!EitherWay(session, msg)) { DropWay(msg); break; }
         // CLIENT->HOST its recording's frames, HOST->ALL the recorder's (coop/voice/repeater_voice).
         if (msg.payloadLen != sizeof(net::RepeaterFramePayload)) break;
         net::RepeaterFramePayload p{};
@@ -420,6 +442,7 @@ bool HandlePropDriveEvent(net::Session& session,
         break;
     }
     case net::ReliableKind::CrankCue: {
+        if (!EitherWay(session, msg)) { DropWay(msg); break; }
         // CLIENT->HOST its crank, HOST->ALL a player's (coop/props/flame_sync).
         if (msg.payloadLen != sizeof(net::CrankCuePayload)) break;
         net::CrankCuePayload p{};
@@ -428,6 +451,7 @@ bool HandlePropDriveEvent(net::Session& session,
         break;
     }
     case net::ReliableKind::DigHole: {
+        if (!EitherWay(session, msg)) { DropWay(msg); break; }
         // HOST->ALL a dirt hole there or gone; CLIENT->HOST a hole's copy it filled (coop/world/dig_sync).
         if (msg.payloadLen != sizeof(net::DigHolePayload)) {
             UE_LOGW("event_feed: a dirt hole of %zu bytes from slot %d -- dropping",
@@ -582,6 +606,7 @@ bool HandlePropDriveEvent(net::Session& session,
         break;
     }
     case net::ReliableKind::BoardImage: {
+        if (!EitherWay(session, msg)) { DropWay(msg); break; }
         // CLIENT->HOST a board's finished picture, HOST->ALL the world's (coop/world/whiteboard_sync); the host also
         // relays its own. Chunked, exact part fields; the lane reassembles.
         if (msg.payloadLen != sizeof(net::BlobChunkPayload)) {
@@ -595,6 +620,7 @@ bool HandlePropDriveEvent(net::Session& session,
         break;
     }
     case net::ReliableKind::DollPose: {
+        if (!EitherWay(session, msg)) { DropWay(msg); break; }
         // HOST->ALL a bunny doll's place, CLIENT->HOST a drag (coop/props/doll_sync). Exact length.
         if (msg.payloadLen != sizeof(net::DollPosePayload)) break;
         net::DollPosePayload p{};
@@ -603,6 +629,7 @@ bool HandlePropDriveEvent(net::Session& session,
         break;
     }
     case net::ReliableKind::EasterEggGive: {
+        if (!ToHost(session, msg)) { DropWay(msg); break; }
         // CLIENT->HOST an egg for the ominous bunny (coop/world/easter_sync); the handler takes the host's.
         if (msg.payloadLen != sizeof(net::EasterEggGivePayload)) break;
         net::EasterEggGivePayload p{};
@@ -611,6 +638,7 @@ bool HandlePropDriveEvent(net::Session& session,
         break;
     }
     case net::ReliableKind::ZombieState: {
+        if (!ToClient(session, msg)) { DropWay(msg); break; }
         // HOST->ALL a zombie's skin and rise (coop/creatures/zombie_sync); the handler takes a client's.
         if (msg.payloadLen != sizeof(net::ZombieStatePayload)) break;
         net::ZombieStatePayload p{};
@@ -619,6 +647,7 @@ bool HandlePropDriveEvent(net::Session& session,
         break;
     }
     case net::ReliableKind::HalloweenPumpkins: {
+        if (!ToClient(session, msg)) { DropWay(msg); break; }
         // HOST->ALL the Halloween mode's pumpkins (coop/world/halloween_sync); chunked.
         if (msg.payloadLen != sizeof(net::BlobChunkPayload)) break;
         net::BlobChunkPayload chunk{};
@@ -627,6 +656,7 @@ bool HandlePropDriveEvent(net::Session& session,
         break;
     }
     case net::ReliableKind::KerfurHoldState: {
+        if (!ToClient(session, msg)) { DropWay(msg); break; }
         // HOST->ALL an Omega's held prop and murder mode (coop/creatures/kerfur_hold_sync); the handler takes a client's.
         if (msg.payloadLen != sizeof(net::KerfurHoldStatePayload)) break;
         net::KerfurHoldStatePayload p{};
@@ -636,6 +666,10 @@ bool HandlePropDriveEvent(net::Session& session,
     }
     case net::ReliableKind::KerfurHoldAsk:
     case net::ReliableKind::KerfurHoldAnswer: {
+        if (msg.kind == net::ReliableKind::KerfurHoldAsk ? !ToHost(session, msg) : !ToClient(session, msg)) {
+            DropWay(msg);
+            break;
+        }
         // CLIENT->HOST a take_object, HOST->CLIENT its answer; chunked. Each handler takes its own role's.
         if (msg.payloadLen != sizeof(net::BlobChunkPayload)) break;
         net::BlobChunkPayload chunk{};
@@ -646,6 +680,10 @@ bool HandlePropDriveEvent(net::Session& session,
     }
     case net::ReliableKind::EriePlushAsk:
     case net::ReliableKind::EriePlushAnswer: {
+        if (msg.kind == net::ReliableKind::EriePlushAsk ? !ToHost(session, msg) : !ToClient(session, msg)) {
+            DropWay(msg);
+            break;
+        }
         // CLIENT->HOST an act on the living Erie, HOST->CLIENT its answer (coop/creatures/erie_sync); chunked.
         if (msg.payloadLen != sizeof(net::BlobChunkPayload)) break;
         net::BlobChunkPayload chunk{};
@@ -655,6 +693,7 @@ bool HandlePropDriveEvent(net::Session& session,
         break;
     }
     case net::ReliableKind::BuildingAsk: {
+        if (!ToHost(session, msg)) { DropWay(msg); break; }
         // CLIENT->HOST a client's building act (coop/building/building_ask). Chunked; the handler takes the host's alone.
         if (msg.payloadLen != sizeof(net::BlobChunkPayload)) break;
         net::BlobChunkPayload chunk{};
@@ -663,6 +702,7 @@ bool HandlePropDriveEvent(net::Session& session,
         break;
     }
     case net::ReliableKind::PaperImage: {
+        if (!EitherWay(session, msg)) { DropWay(msg); break; }
         // CLIENT->HOST a paper's finished drawing, HOST->ALL the world's (coop/props/paper_draw_sync). Chunked.
         if (msg.payloadLen != sizeof(net::BlobChunkPayload)) break;
         net::BlobChunkPayload chunk{};
@@ -671,8 +711,9 @@ bool HandlePropDriveEvent(net::Session& session,
         break;
     }
     case net::ReliableKind::WindowImage: {
+        if (!ToClient(session, msg)) { DropWay(msg); break; }
         // HOST->ALL, chunked (coop/interactables/window_dirt_sync); the handler takes the host's alone.
-        if (session.role() == net::Role::Host || msg.payloadLen < sizeof(net::BlobChunkPayload)) {
+        if (session.role() == net::Role::Host || msg.payloadLen != sizeof(net::BlobChunkPayload)) {
             UE_LOGW("event_feed: a window picture part the wrong way or of %zu bytes from slot %d -- dropping",
                     static_cast<size_t>(msg.payloadLen), msg.senderPeerSlot);
             break;
@@ -683,8 +724,9 @@ bool HandlePropDriveEvent(net::Session& session,
         break;
     }
     case net::ReliableKind::WindowTile: {
+        if (!ToClient(session, msg)) { DropWay(msg); break; }
         // HOST->ALL, chunked: one tile of the window's picture (coop/interactables/window_dirt_sync), the host's alone.
-        if (session.role() == net::Role::Host || msg.payloadLen < sizeof(net::BlobChunkPayload)) {
+        if (session.role() == net::Role::Host || msg.payloadLen != sizeof(net::BlobChunkPayload)) {
             UE_LOGW("event_feed: a window tile part the wrong way or of %zu bytes from slot %d -- dropping",
                     static_cast<size_t>(msg.payloadLen), msg.senderPeerSlot);
             break;
@@ -698,7 +740,7 @@ bool HandlePropDriveEvent(net::Session& session,
         // HOST->ALL: a dirt splotch the host's window drew (coop/interactables/window_stroke_sync). Its values land in
         // a canvas draw, so each is bounded here, as a dab's is.
         if (session.role() == net::Role::Host || msg.senderPeerSlot != 0 ||
-            msg.payloadLen < sizeof(net::WindowSplotchPayload)) {
+            msg.payloadLen != sizeof(net::WindowSplotchPayload)) {
             UE_LOGW("event_feed: a window splotch the wrong way or of %zu bytes from slot %d -- dropping",
                     static_cast<size_t>(msg.payloadLen), msg.senderPeerSlot);
             break;
@@ -748,6 +790,7 @@ bool HandlePropDriveEvent(net::Session& session,
         break;
     }
     case net::ReliableKind::WallPreview: {
+        if (!EitherWay(session, msg)) { DropWay(msg); break; }
         // Any peer to the host, the host to all (coop/items/wall_preview_sync). Exact length.
         if (msg.payloadLen != sizeof(net::WallPreviewPayload)) break;
         net::WallPreviewPayload p{};
@@ -763,8 +806,8 @@ bool HandlePropDriveEvent(net::Session& session,
             UE_LOGW("event_feed: a prop fire message the wrong way from slot %d -- dropping", msg.senderPeerSlot);
             break;
         }
-        if (msg.payloadLen < sizeof(net::PropFirePayload)) {
-            UE_LOGW("event_feed: prop fire payload too short (%zu < %zu)",
+        if (msg.payloadLen != sizeof(net::PropFirePayload)) {
+            UE_LOGW("event_feed: prop fire payload of %zu bytes, not %zu",
                     static_cast<size_t>(msg.payloadLen), sizeof(net::PropFirePayload));
             break;
         }
@@ -801,7 +844,7 @@ bool HandlePropDriveEvent(net::Session& session,
             UE_LOGW("event_feed: a built piece's message the wrong way from slot %d -- dropping", msg.senderPeerSlot);
             break;
         }
-        if (msg.payloadLen < sizeof(net::BlobChunkPayload)) break;
+        if (msg.payloadLen != sizeof(net::BlobChunkPayload)) break;
         net::BlobChunkPayload c{};
         std::memcpy(&c, msg.payload, sizeof(c));
         if (intent) ::coop::build_sync::OnIntentChunk(c, msg.senderPeerSlot);
@@ -809,8 +852,9 @@ bool HandlePropDriveEvent(net::Session& session,
         break;
     }
     case net::ReliableKind::CaveRockState: {
+        if (!ToClient(session, msg)) { DropWay(msg); break; }
         // HOST->ALL.
-        if (session.role() == net::Role::Host || msg.payloadLen < sizeof(net::CaveRockPayload)) {
+        if (session.role() == net::Role::Host || msg.payloadLen != sizeof(net::CaveRockPayload)) {
             UE_LOGW("event_feed: a cave rock state the wrong way or too short from slot %d -- dropping", msg.senderPeerSlot);
             break;
         }
@@ -1022,6 +1066,7 @@ bool HandlePropDriveEvent(net::Session& session,
         break;
     }
     case net::ReliableKind::WireCut: {
+        if (!EitherWay(session, msg)) { DropWay(msg); break; }
         // CLIENT->HOST a cut, HOST->ALL a wire lost (coop/props/wire_sync).
         if (msg.payloadLen != sizeof(net::WireCutPayload)) break;
         net::WireCutPayload p{};
@@ -1102,8 +1147,9 @@ bool HandlePropDriveEvent(net::Session& session,
         break;
     }
     case net::ReliableKind::PhotoImage: {
+        if (!EitherWay(session, msg)) { DropWay(msg); break; }
         // Both ways, chunked (coop/props/photo_sync); the handler checks each op's direction.
-        if (msg.payloadLen < sizeof(net::BlobChunkPayload)) {
+        if (msg.payloadLen != sizeof(net::BlobChunkPayload)) {
             UE_LOGW("event_feed: PhotoImage payload too short (%zu < %zu)", static_cast<size_t>(msg.payloadLen),
                     sizeof(net::BlobChunkPayload));
             break;
