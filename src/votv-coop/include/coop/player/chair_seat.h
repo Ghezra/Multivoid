@@ -21,6 +21,14 @@ struct ChairSeatPayload;
 
 namespace coop::chair_seat {
 
+// A use press aimed at one of a prop's own sit boxes on a prop that carries more than one: the player sits on the box
+// he aimed at (the game would seat him on the nearest), and a cushion another player holds refuses before anything moves
+// -- no stand-up, no clip. False when the game's own sit should keep the press. Game thread.
+bool OnAimSit(void* player, void* aimed);
+
+// Whether a slot other than `exceptSlot` holds that seat. The host's own table on the host, the last state on a client.
+bool SeatTaken(uint32_t eid, int seat, int exceptSlot);
+
 void Install(coop::net::Session* session);
 
 // The local player's sit and stand edges; the host's chair-held test. Once per pump tick.
