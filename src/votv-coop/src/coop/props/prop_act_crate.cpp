@@ -63,7 +63,7 @@ constexpr const char* kDead = "a client's press of an arir crate runs its own al
 constexpr const char* kActionDead = "a client's press of an arir crate runs no user leg: its sparks, jerk and punch are lost";
 
 R::BoolOffset s_alarm(L"alarm");
-R::InstanceOffset s_cue(L"arirCrateAlarm"), s_stop(L"arirCrateAlarm_s");
+R::InstanceOffset s_cue(L"arirCrateAlarm"), s_stop(L"arirCrateAlarm_s"), s_sparks(L"sparksH_cue");
 
 sg::EntryReader g_graphEntry;
 int32_t g_depthEntry[kMaxDepth] = {};   // the entry of the graph call open at each nesting depth, which its POST reads
@@ -98,6 +98,12 @@ bool CallEntry(void* crate, int32_t entry) {
     return f.valid() && f.Set<int32_t>(L"EntryPoint", entry) && ue_wrap::Call(crate, f);
 }
 
+// Whether a component is active now (UActorComponent::IsActive); false when the call does not run.
+bool ComponentActive(void* comp) {
+    ue_wrap::ParamFrame f(comp ? R::FindDispatchFunctionCached(R::ClassOf(comp), L"IsActive") : nullptr);
+    return f.valid() && ue_wrap::Call(comp, f) && f.Get<bool>(L"ReturnValue");
+}
+
 // ---- the state ----
 
 bool Read(void* prop, uint8_t* buf, uint8_t& len) {
@@ -111,6 +117,8 @@ bool Read(void* prop, uint8_t* buf, uint8_t& len) {
 // CLIENT: the host's alarm onto this copy, on a transition of the copy's own `alarm` only: a refusal's repeat of the state arrives as a
 // live write too. 0 -> 1 turns the cue on (entry 1863's own call); 1 -> 0 turns it off and plays the stop sound (entry 15's own calls),
 // a joiner's snapshot without the sound. The flag is written once the calls landed, so a write that did not land is retried whole.
+// A live 0 -> 1 also sparks the crate (its sparksH_cue, the press's own sound), which the presser's leg alone made, so the presser
+// heard it and nobody else (Ghezra/Multivoid issue 72); a copy whose own presser's leg is sparking now is left to it.
 bool Write(void* prop, const uint8_t* buf, uint8_t len, bool join) {
     bool cur = false;
     if (len != 1 || !FlagOf(prop, cur)) return false;
@@ -122,6 +130,11 @@ bool Write(void* prop, const uint8_t* buf, uint8_t len, bool join) {
     bool ok = want ? CC::Activate(cue) : CC::CallParamlessNamed(cue, L"Deactivate");
     if (stop) ok = CC::Activate(stop) && ok;
     if (!ok) return false;
+    if (want && !join)
+        if (void* const sparks = ComponentOf(prop, s_sparks); sparks && !ComponentActive(sparks) && CC::Activate(sparks)) {
+            static uint32_t s_sparked = 0;
+            if (++s_sparked <= 3) UE_LOGI("prop_act_crate: the host's alarm sparked this copy (#%u)", s_sparked);
+        }
     WriteAlarm(prop, want);
     return true;
 }
@@ -197,7 +210,10 @@ bool ApplyHostRun(N::Session&, uint8_t slot, const N::PropActRequestPayload&, vo
         return true;
     }
     if (!CallEntry(crate, kAlarmEntry) || !FlagOf(crate, alarm) || !alarm) return false;
-    UE_LOGI("prop_act: slot %u's alarm of an arir crate ran on the host", static_cast<unsigned>(slot));
+    // The press's sparks, which the presser's leg plays on the asker's copy alone: the host's player hears them too (issue 72).
+    void* const sparks = ComponentOf(crate, s_sparks);
+    const bool sparked = sparks && !ComponentActive(sparks) && CC::Activate(sparks);
+    UE_LOGI("prop_act: slot %u's alarm of an arir crate ran on the host (sparked=%d)", static_cast<unsigned>(slot), sparked ? 1 : 0);
     coop::prop_act_state::Changed(crate);
     return true;
 }
