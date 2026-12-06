@@ -6,6 +6,7 @@
 #include "coop/session/desk_subsystems.h"
 #include "coop/session/devices_subsystems.h"
 #include "coop/session/power_subsystems.h"
+#include "coop/session/fork_subsystems.h"   // Ghezra/Multivoid's lanes
 #include "coop/session/props_subsystems.h"
 #include "coop/session/world_event_subsystems.h"
 
@@ -51,7 +52,6 @@
 #include "coop/props/prop_act_state.h"  // a state family's prop (a chest, a hive) is the host's on every peer
 #include "coop/props/prop_act_switch.h"  // a beacon whose copy did not take the host's state is offered it again
 #include "coop/props/prop_act_vending.h"  // a vending class listed after the install is declared the state kind's
-#include "coop/props/custom_picture_sync.h"  // a custom picture's file name is the host's
 #include "coop/props/roomba_sync.h"           // the robot cleaner: the host drives it and owns its switch
 #include "coop/props/fireext_thrust_sync.h"  // an extinguisher in runaway thrust: the host's
 #include "coop/props/dingus_sync.h"            // the dingus found once for every player
@@ -231,6 +231,7 @@
 #include "coop/items/hook_anchor.h"
 #include "coop/items/hook_sync.h"  // the hook lane: owner-phase stream, mirrors, the tick park
 #include "coop/world/ground_hose_sync.h"
+#include "coop/world/spill_sync.h"
 #include "coop/world/weather_sync.h"
 
 #include "ue_wrap/core/log.h"
@@ -241,77 +242,8 @@
 #include "coop/interactables/woodchipper_chip_sync.h"
 #include "coop/props/photo_flash_sync.h"
 #include "coop/props/craft_sync.h"  // a workbench's crafting is the host's
-#include "coop/props/container_view_close.h"  // a view into a container ends where the player's reach does
-#include "coop/creatures/kerfur_reports_guard.h"  // an Omega's get-reports walks the dishes once, on the host
-#include "coop/interactables/battery_charger_sync.h"
-#include "coop/interactables/car_charger_sync.h"
-#include "coop/world/agrav_sync.h"
-#include "coop/props/prop_fire_sync.h"
-#include "coop/world/build_sync.h"
-#include "coop/props/fishing_sync.h"  // a fishing rod's line, bait and catch, every player's
-#include "coop/items/wall_preview_sync.h"       // a wall builder's aiming preview on every peer
-#include "coop/world/whiteboard_sync.h"
-#include "coop/creatures/kerfur_color_sync.h"   // a custom-colour kerfur's colour
-#include "coop/creatures/kerfur_hold_sync.h"
-#include "coop/creatures/erie_sync.h"
-#include "coop/creatures/zombie_sync.h"
-#include "coop/world/halloween_sync.h"
-#include "coop/world/prank_sync.h"
-#include "coop/world/easter_sync.h"
-#include "coop/creatures/hunt_target.h"
-#include "coop/creatures/kerfur_camera.h"   // a client's Omega camera on its laptop list
-#include "coop/world/arir_rep_sync.h"   // the Arirals' reputation is the host's
-#include "coop/creatures/arir_feed.h"      // the hunting Ariral's grab at a client's hand is the host's
-#include "coop/creatures/npc_montage_relay.h"  // a creature's montage starts on every copy
-#include "coop/world/arir_ship_sync.h"   // the Ariral ship in the sky
-#include "coop/world/arir_tower_ship_sync.h"   // the tower's Ariral ship is the host's
-#include "coop/world/event_box_authority.h"   // a shared event box fires on the host alone
-#include "coop/world/obelisk_sync.h"   // the warning obelisk falls on every machine
-#include "coop/creatures/scout_target.h"   // the Rozital scouts hunt and pin any player
-#include "coop/world/flyover_sync.h"    // the sixth week's flyovers on every machine
-#include "coop/world/hole_sync.h"       // the Hole Repair opens on every machine
-#include "coop/creatures/firetank_sync.h"  // the Firetank's flame on every machine
-#include "coop/creatures/gray_sync.h"      // the Grays' touch and ATV lockout on every machine
-#include "coop/world/sirenpost_sync.h"     // the siren post in one place for every player
-#include "coop/world/wanderer_sync.h"     // the ghost log, booth, sheet ghost and William in one place
-#include "coop/world/anomaly_ask.h"       // a client asks the host to run an Anomalous act
-#include "coop/world/hexpillar_sync.h"    // the basalt pillars are the host's
-#include "coop/creatures/nisse_sync.h"    // the Nisse are the host's
-#include "coop/creatures/wolfgang_sync.h" // Wolfgang is the host's
-#include "coop/creatures/birch_sync.h"    // the Killer Birch is the host's
-#include "coop/world/host_event_presence.h"   // a host-only event counts on every client
-#include "coop/props/shrimp_eater_authority.h"   // the Arirals eat a shrimp no player is near or watching
-#include "coop/world/cave_rock_sync.h"   // the Antibreather cave's entrance
-#include "coop/player/chair_seat.h"      // a player sitting on a chair
-#include "coop/interactables/atv_passenger.h"
-#include "coop/interactables/window_dirt_sync.h"
-#include "coop/interactables/camera_watch_sync.h"
-#include "coop/interactables/camera_aim_sync.h"
-#include "coop/interactables/camera_screen_sync.h"
-#include "coop/props/coast_grab.h"
-#include "coop/props/soap_sync.h"
 #include "coop/props/detector_sync.h"  // a metal detector's beep and pulse, every player's
-#include "coop/props/prop_act_curio.h"  // the arir crate alarms the host raised, a furfur altar's flash
-#include "coop/props/flame_sync.h"  // a flamethrower's flame is every player's, its fires the host's
-#include "coop/props/arir_gun_sync.h"  // an arir gun's beam is every player's, its hits the host's
-#include "coop/props/verb_birth.h"  // what a client's verb on a shared prop makes is the host's
-#include "coop/voice/repeater_voice.h"  // a mic repeater's clip and stream are every player's
-#include "coop/world/dig_sync.h"  // the buried loot and the holes dug into it are the host's
-#include "coop/props/garbage_gun_sync.h"
-#include "coop/props/open_container_sync.h"
-#include "coop/props/doll_sync.h"
-#include "coop/props/paper_draw_sync.h"
-#include "coop/building/building_ask.h"
-#include "coop/props/prop_save_data.h"
-#include "coop/props/bucket_pour.h"  // a client's tipped bucket pours on the host
-#include "coop/props/rdrone_sync.h"  // the remote drone is the host's; a ridden sled its rider's to sync
-#include "coop/world/creature_event_relay.h"  // the host's creature events, carried to every client's count
-
 #include "coop/interactables/cremator_fuel.h"  // the cremator's fuel, valve and nozzle are the host's
-#include "coop/props/wire_sync.h"  // a wire, its circuit and its parts, the host's
-#include "coop/props/joint_sync.h"  // a weld, a strut and a glue point, the host's
-#include "coop/props/photo_sync.h"  // a printed photo's picture is the host's save's on every peer
-#include "coop/props/tape_sync.h"   // a tape's repair is the host's
 
 namespace coop::subsystems {
 
@@ -329,13 +261,7 @@ void InstallLoadWatchers(coop::net::Session& session) {
     coop::atv_gate::Install(&session);  // an ATV's acts at their own functions, from the load window on
     coop::kerfur_dress_sync::Install(&session);  // an Omega's outfit: the watch on its updateDrip, from the load window on
     coop::printer_sync::Install(&session);  // a 3D print: a client's press, its parked printer and the host's job, watched from the load window on
-    coop::erie_sync::Install(&session);  // a client's acts on the living Erie
-    coop::zombie_sync::Install(&session);      // a zombie's skin and its rise from the ground
-    coop::halloween_sync::Install(&session);   // the Halloween pumpkins, and the alien dropper's descent
-    coop::prank_sync::Install(&session);       // the hidden flag of the jumping alien and the ominous bunny
-    coop::easter_sync::Install(&session);      // a client's Easter egg for the ominous bunny
-    coop::hunt_target::Install(&session);      // the host's hunters go for the nearest player
-    coop::kerfur_hold_sync::Install(&session);  // an Omega's carried object and murder mode, a client's take_object
+    coop::fork_subsystems::InstallLoadWatchers(session);  // Ghezra/Multivoid's lanes watched from the load window on
     coop::holiday_sync::Install(&session);  // a client's setJolly takes the host's holidays, and its ATV's april1st: watched from the load window on
 }
 
@@ -373,7 +299,6 @@ void Install(coop::net::Session& session) {
     coop::orb_authority::Install(&session);  // the black orb's encounter is the host's: its begin and timeline watches
     coop::ufo_sync::Install(&session);  // the ambient UFOs fly the host's paths; the Midas run is relayed
     coop::prop_act_state::Install(&session);  // a treasure chest's, a bee box's and a switch's state is the host's on every peer
-    coop::custom_picture_sync::Install(&session);  // a custom picture's file name is the host's
     coop::roomba_sync::Install(&session);  // the robot cleaner: a client refuses its tick and pickup, its switch is the host's
     coop::puppet_identity::Install(&session);  // a puppet's touch of a wisp, a grunt, a trigger box or a dream box acts on no machine's player
     coop::chip_scrap_sync::Install(&session);  // a shovel's or rake's scoop of a trash pile is the host's
@@ -498,56 +423,10 @@ void Install(coop::net::Session& session) {
     coop::craft_sync::Install(&session);  // a workbench's crafting is the host's
     coop::detector_sync::Install(&session);  // a metal detector's beep and pulse, every player's
     coop::cremator_fuel::Install(&session);  // the cremator's fuel follows its own functions
-    coop::wire_sync::Install(&session);  // a wire, its circuit and its parts, the host's
-    coop::joint_sync::Install(&session);  // a weld, a strut and a glue point, the host's
-    coop::photo_sync::Install(&session);  // a printed photo's picture is the host's save's on every peer
-    coop::tape_sync::Install(&session);   // a tape's repair is the host's
     // The shutdown install and the window title are called from the boot timeline directly, not
     // here: they must work before the local player is possessed, since a player may close the
     // window on the splash.
-    coop::bucket_pour::Install(&session);  // a client's tipped bucket pours on the host
-    coop::rdrone_sync::Install(&session);  // the remote drone is the host's; a ridden sled its rider's to sync
-    coop::kerfur_color_sync::Install(&session);  // a custom-colour kerfur's colour: the host's
-    coop::arir_ship_sync::Install(&session);  // the Ariral ship in the sky
-    coop::arir_rep_sync::Install(&session);  // the Arirals' reputation is the host's
-    coop::arir_feed::Install(&session);  // the hunting Ariral's grab at a client's hand is the host's
-    coop::npc_montage_relay::Install(&session);  // a creature's montage starts on every copy
-    coop::scout_target::Install(&session);  // the Rozital scouts hunt and pin any player
-    coop::hole_sync::Install(&session);      // the Hole Repair opens on every machine
-    coop::firetank_sync::Install(&session);  // the Firetank's flame on every machine
-    coop::gray_sync::Install(&session);      // the Grays' touch and ATV lockout on every machine
-    coop::anomaly_ask::Install(&session);    // a client asks the host to run an Anomalous act
-    coop::hexpillar_sync::Install(&session); // the basalt pillars are the host's
-    coop::nisse_sync::Install(&session);     // the Nisse are the host's
-    coop::wolfgang_sync::Install(&session);  // Wolfgang is the host's
-    coop::birch_sync::Install(&session);     // the Killer Birch is the host's
-    coop::shrimp_eater_authority::Install(&session);  // the Arirals' shrimp eating
-    coop::cave_rock_sync::Install(&session);  // the Antibreather cave's entrance
-    coop::chair_seat::Install(&session);  // a player sitting on a chair
-    coop::battery_charger_sync::Install(&session);  // the battery charger's slots: the host's rows, a client's put and take
-    coop::agrav_sync::Install(&session);  // the Ariral's float, the props it lifts on every peer
-    coop::car_charger_sync::Install(&session);  // the car charger's clips and a loose ATV battery's charge
-    coop::whiteboard_sync::Install(&session);  // a whiteboard's picture: the drawing peer's, through the host, to every peer
-    coop::fishing_sync::Install(&session);  // a fishing rod: every player's line, its bait and its catch, the rolls the host's
-    coop::wall_preview_sync::Install(&session);  // a wall builder's preview: its holder sends it, each mirror shows it
-    coop::prop_fire_sync::Install(&session);  // the host burns every keyed prop
-    coop::atv_passenger::Install(&session);  // this player in an ATV's passenger spot
-    coop::build_sync::Install(&session);  // the host's rugs, stickers, lights, faucets, buried loot and candles
-    coop::building_ask::Install(&session);  // a client's building acts, asked of the host
-    coop::window_dirt_sync::Install(&session);  // the bay window's grime is the host's picture
-    coop::camera_watch_sync::Install(&session);  // a camera's green light: any player watches it
-    coop::camera_aim_sync::Install(&session);  // a camera points where its turner pointed it
-    coop::soap_sync::Install(&session);  // a soap bar's uses are the host's
-    coop::flame_sync::Install(&session);  // a flamethrower's flame is every player's, its fires the host's
-    coop::arir_gun_sync::Install(&session);  // an arir gun's beam is every player's, its hits the host's
-    coop::dig_sync::Install(&session);  // the buried loot and the holes dug into it are the host's
-    coop::camera_screen_sync::Install(&session);  // a camera's name and a TV's camera are the host's
-    coop::garbage_gun_sync::Install(&session);  // a client's garbage gun clump is made by the host
-    coop::open_container_sync::Install(&session);  // an open container's glued props, the host's
-    coop::doll_sync::Install(&session);  // a bunny doll: the host's, by its save key, on every peer
-    coop::paper_draw_sync::Install(&session);  // a drawable paper's drawing, the drawer's through the host to every peer
-    coop::verb_birth::Install(&session);  // a client's verb on a shared prop: what it makes is the host's
-    coop::kerfur_reports_guard::Install(&session);  // one get-reports chain per Omega, on the host alone
+    coop::fork_subsystems::Install(session);  // Ghezra/Multivoid's lanes
 }
 
 void ClientConnectEdge(coop::net::Session& session) {
@@ -623,19 +502,8 @@ void DisconnectSlot(coop::net::Session& session, int slot) {
     coop::owner_entity_sync::OnPeerLeftSlot(slot);  // destroy the leaver's owner-entity mirrors (its eyer dies with it)
     coop::ground_hose_sync::OnPeerLeftSlot(slot);  // the leaver's half-sent hoses
     coop::hook_sync::OnPeerLeftSlot(slot);  // the leaver's OWNER-PHASE hook mirrors; anchored ones are the host's and stay
-    coop::photo_sync::OnPeerGone(static_cast<uint8_t>(slot));  // a picture it had half sent
     coop::player_inventory_sync::OnDisconnectForSlot(slot);  // re-arm the on-join push; the leaver's profile stays held
-    coop::wall_preview_sync::OnPeerLeft(static_cast<uint8_t>(slot));  // the leaver's preview goes
-    coop::chair_seat::OnPeerLeft(slot);  // the chair it sat on is free
-    coop::whiteboard_sync::OnPeerLeftSlot(slot);  // the leaver's half-sent board pictures
-    coop::build_sync::OnPeerLeftSlot(slot);  // the leaver's half-sent pieces
-    coop::building_ask::OnPeerLeftSlot(slot);  // and its half-sent asks
-    coop::kerfur_hold_sync::OnPeerLeftSlot(slot);
-    coop::erie_sync::OnPeerLeftSlot(slot);
-    coop::zombie_sync::OnPeerLeftSlot(slot);
-    coop::halloween_sync::OnPeerLeftSlot(slot);
-    coop::camera_watch_sync::OnPeerLeftSlot(slot);  // the leaver watches nothing
-
+    coop::fork_subsystems::DisconnectSlot(session, slot);  // Ghezra/Multivoid's lanes
     coop::detector_sync::OnPeerLeft(static_cast<uint8_t>(slot));  // its detector's check budget and what was last heard of it
 }
 
@@ -682,7 +550,7 @@ void TickGameplay(coop::net::Session& session, bool isConnected, bool isHost,
     { PP::Scope _s{PP::Bucket::Interactable}; ue_wrap::ScopedWalkTimer _w{"sync:server"}; coop::serverbox_sync::Tick(); }  // the server boxes: the watches settled, then the HOST's 1 Hz poll -> broadcast on change
     { PP::Scope _s{PP::Bucket::Interactable}; ue_wrap::ScopedWalkTimer _w{"sync:server_upgrade"}; coop::server_upgrade_sync::Tick(); }  // a parked canonical, applied once the servers resolve
     { PP::Scope _s{PP::Bucket::Interactable}; ue_wrap::ScopedWalkTimer _w{"sync:slot"}; coop::floppy_slot_sync::Tick(); coop::mirror_slot_entry::Tick(); }  // device slots: 1 Hz digest-gated poll -> HOST canonical, CLIENT claim; the mirror entry's watches settle
-    { PP::Scope _s{PP::Bucket::Interactable}; ue_wrap::ScopedWalkTimer _w{"puppet_identity.settle"}; coop::puppet_identity::Tick(); coop::orb_authority::Tick(); coop::ufo_sync::Tick(); coop::roomba_sync::Tick(); coop::prop_act_switch::Tick(); coop::prop_act_vending::Tick(); coop::custom_picture_sync::Tick(); }  // the watches settle, the per-world pointers follow the class set
+    { PP::Scope _s{PP::Bucket::Interactable}; ue_wrap::ScopedWalkTimer _w{"puppet_identity.settle"}; coop::puppet_identity::Tick(); coop::orb_authority::Tick(); coop::ufo_sync::Tick(); coop::roomba_sync::Tick(); coop::prop_act_switch::Tick(); coop::prop_act_vending::Tick(); }  // the watches settle, the per-world pointers follow the class set
     { PP::Scope _s{PP::Bucket::Interactable}; ue_wrap::ScopedWalkTimer _w{"sync:prop_act_state"}; coop::prop_act_state::Tick(); }  // the state families: HOST tells the props it expressed with a state past the class default
     { PP::Scope _s{PP::Bucket::Interactable}; ue_wrap::ScopedWalkTimer _w{"sync:roach"}; coop::roach_sync::Tick(); }  // roach infestation: HOST 1 Hz population poll -> paged broadcast; CLIENT liveness-scan -> consumption intents
     { PP::Scope _s{PP::Bucket::Interactable}; ue_wrap::ScopedWalkTimer _w{"sync:owner_entity"}; coop::owner_entity_sync::Tick(); }  // owner-entity: 4 Hz own-pose stream + keepalive + death-watch + mirror prune
@@ -735,10 +603,6 @@ void TickGameplay(coop::net::Session& session, bool isConnected, bool isHost,
     { PP::Scope _s{PP::Bucket::Interactable}; ue_wrap::ScopedWalkTimer _w{"sync:craft_sync"}; coop::craft_sync::Tick(); }
     { PP::Scope _s{PP::Bucket::Interactable}; ue_wrap::ScopedWalkTimer _w{"sync:detector_sync"}; coop::detector_sync::Tick(); }
     { PP::Scope _s{PP::Bucket::Interactable}; ue_wrap::ScopedWalkTimer _w{"sync:cremator_fuel"}; coop::cremator_fuel::Tick(); }
-    { PP::Scope _s{PP::Bucket::Interactable}; ue_wrap::ScopedWalkTimer _w{"sync:joint_sync"}; coop::joint_sync::Tick(); }
-    { PP::Scope _s{PP::Bucket::Interactable}; ue_wrap::ScopedWalkTimer _w{"sync:wire_sync"}; coop::wire_sync::Tick(); }
-    { PP::Scope _s{PP::Bucket::Interactable}; ue_wrap::ScopedWalkTimer _w{"sync:tape_sync"}; coop::tape_sync::Tick(); }
-    { PP::Scope _s{PP::Bucket::Interactable}; ue_wrap::ScopedWalkTimer _w{"sync:photo_sync"}; coop::photo_sync::Tick(); }
     { PP::Scope _s{PP::Bucket::Interactable}; ue_wrap::ScopedWalkTimer _w{"sync:grime"}; coop::grime_sync::Tick(); }  // surface grime: the lowering verbs' watches + the end-of-play subscription, until they take
     { PP::Scope _s{PP::Bucket::Interactable}; ue_wrap::ScopedWalkTimer _w{"sync:movement_ledger"}; coop::movement_ledger::Tick(session); }  // HOST: throttled per-slot summary + the wire-vs-actor divergence sample (an ENGINE read, hence game thread)
     { PP::Scope _s{PP::Bucket::Interactable}; ue_wrap::ScopedWalkTimer _w{"sync:npc_host"}; coop::npc_sync::TickPoseStream(); }  // HOST: read NPCs -> publish EntityPose batch (host-only, no-op on client)
@@ -798,60 +662,7 @@ void TickGameplay(coop::net::Session& session, bool isConnected, bool isHost,
     { PP::Scope _s{PP::Bucket::Balance};       coop::balance_sync::Tick(); }  // host polls saveSlot.Points + broadcasts on change; client retries the pending mirror apply
     { PP::Scope _s{PP::Bucket::Balance};       ue_wrap::ScopedWalkTimer _w{"sync:upgrades"}; coop::upgrade_sync::Tick(session); }  // host polls the upgrade struct + broadcasts on change, and runs one queued purchase a tick a client; client retries the pending mirror
     coop::dev::dev_lanes::TickProbes(session, isConnected, isHost);  // [dev] the RE probes, each self-installing when its knob is set
-    coop::whiteboard_sync::Tick();  // the boards, the stroke trigger's sends, and the host's change safety net
-    coop::kerfur_color_sync::Tick();  // the picker's watches, a client's asks and the colours it parked
-    coop::kerfur_convert::PaintGamerCopies();  // a client's gamer Omega copy gets the rainbow its own tick paints
-    coop::battery_charger_sync::Tick();  // the host's rows of the chargers that changed, a client's parked rows
-    coop::agrav_sync::Tick();  // the host's watch of the float's bodies
-    coop::car_charger_sync::Tick();  // the host's clip and charge rows, a client's clip moves
-    { PP::Scope _s{PP::Bucket::Interactable}; ue_wrap::ScopedWalkTimer _w{"sync:fishing"}; coop::fishing_sync::Tick(); }  // the holder's rod told; HOST: the mirrors' bait and catches
-    coop::prop_fire_sync::Tick();  // the burning props' poll
-    coop::atv_passenger::Tick();  // this player's passenger ask, its seat and the seat's end
-    coop::build_sync::Tick();  // the laid pieces' poll
-    coop::building_ask::Tick();  // a client's nail act's nail, its hits on walls
-    { PP::Scope _s{PP::Bucket::Interactable}; ue_wrap::ScopedWalkTimer _w{"sync:propsave"}; coop::prop_save_data::Drive(); }  // budgeted park applies + the 1 Hz assembler sweep
-    { PP::Scope _s{PP::Bucket::Interactable}; ue_wrap::ScopedWalkTimer _w{"sync:window_dirt_sync"}; coop::window_dirt_sync::Tick(); }
-    { PP::Scope _s{PP::Bucket::Interactable}; ue_wrap::ScopedWalkTimer _w{"sync:camera_watch_sync"}; coop::camera_watch_sync::Tick(); }
-    { PP::Scope _s{PP::Bucket::Interactable}; ue_wrap::ScopedWalkTimer _w{"sync:camera_aim_sync"}; coop::camera_aim_sync::Tick(); }
-    { PP::Scope _s{PP::Bucket::Interactable}; ue_wrap::ScopedWalkTimer _w{"sync:camera_screen_sync"}; coop::camera_screen_sync::Tick(); }
-    { PP::Scope _s{PP::Bucket::Interactable}; ue_wrap::ScopedWalkTimer _w{"sync:coast_grab"}; coop::coast_grab::Tick(); }
-    { PP::Scope _s{PP::Bucket::Interactable}; ue_wrap::ScopedWalkTimer _w{"sync:soap_sync"}; coop::soap_sync::Tick(); }
-    coop::prop_act_curio::Tick();  // the few arir crate alarms the host raised end at their ten seconds; a furfur altar's flash
-    { PP::Scope _s{PP::Bucket::Interactable}; ue_wrap::ScopedWalkTimer _w{"sync:flame_sync"}; coop::flame_sync::Tick(); }
-    { PP::Scope _s{PP::Bucket::Interactable}; ue_wrap::ScopedWalkTimer _w{"sync:arir_gun_sync"}; coop::arir_gun_sync::Tick(); }
-    { PP::Scope _s{PP::Bucket::Interactable}; ue_wrap::ScopedWalkTimer _w{"sync:dig_sync"}; coop::dig_sync::Tick(); }
-    { PP::Scope _s{PP::Bucket::Interactable}; ue_wrap::ScopedWalkTimer _w{"sync:kerfur_reports_guard"}; coop::kerfur_reports_guard::Tick(); }
-    { PP::Scope _s{PP::Bucket::Interactable}; coop::open_container_sync::Tick(session); }  // HOST: each open container's glued props; client: glue its copies
-    { PP::Scope _s{PP::Bucket::Interactable}; coop::paper_draw_sync::Tick(session); }  // a drawing screen's close sends its paper
-    { PP::Scope _s{PP::Bucket::Interactable}; coop::doll_sync::Tick(session); }  // HOST: each doll's place; client: its drag
-    coop::creature_event_relay::Tick();  // CLIENT: the killer wisp mirrors' per-viewer event, the loop their parked tick stops
-    { PP::Scope _s{PP::Bucket::Interactable}; ue_wrap::ScopedWalkTimer _w{"puppet_identity.settle"}; coop::puppet_identity::Tick(); coop::orb_authority::Tick(); coop::ufo_sync::Tick(); coop::roomba_sync::Tick(); coop::wall_preview_sync::Tick(); }  // the watches settle, the per-world pointers follow the class set
-    // The fork-only lanes' ticks.
-    coop::arir_feed::Tick();
-    coop::arir_rep_sync::Tick();
-    coop::arir_ship_sync::Tick();
-    coop::birch_sync::Tick();
-    coop::bucket_pour::Tick();
-    coop::cave_rock_sync::Tick();
-    coop::chair_seat::Tick();
-    coop::easter_sync::Tick();
-    coop::erie_sync::Tick();
-    coop::firetank_sync::Tick();
-    coop::gray_sync::Tick();
-    coop::halloween_sync::Tick();
-    coop::hexpillar_sync::Tick();
-    coop::hole_sync::Tick();
-    coop::hunt_target::Tick();
-    coop::kerfur_camera::Tick(session);
-    coop::kerfur_hold_sync::Tick();
-    coop::nisse_sync::Tick();
-    coop::npc_montage_relay::Tick();
-    coop::prank_sync::Tick();
-    coop::rdrone_sync::Tick();
-    coop::scout_target::Tick();
-    coop::shrimp_eater_authority::Tick();
-    coop::wolfgang_sync::Tick();
-    coop::zombie_sync::Tick();
+    coop::fork_subsystems::Tick(session);  // Ghezra/Multivoid's lanes
 }
 
 }  // namespace coop::subsystems
