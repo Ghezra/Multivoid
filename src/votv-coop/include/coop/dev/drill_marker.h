@@ -36,7 +36,8 @@ enum class Tag : uint16_t {
     kJoint = 18,       // the joint drill: a client's weld or strut sent, the host's words behind its own
     kLaid = 19,        // the laid pieces drill: the piece the host names and its point count, the client's seen word
     kPropActPort = 20, // the ported families' drill: the props the host names, each step's answer, the host's states
-    kCount = 21,
+    kCameraLane = 21,  // the camera lanes' drill: the asker's press, the witness's copies, the host's TV
+    kCount = 22,
 };
 
 // kGrime's tokens: the client's last stroke is made and every ask it sent is ahead of this marker on the ordered stream
