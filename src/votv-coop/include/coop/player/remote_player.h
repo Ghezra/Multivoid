@@ -306,8 +306,6 @@ private:
     // interpolated. ApplyToEngine drives the movement mode from bit 0: set is falling, clear is
     // walking; the AnimBP reads no MovementMode (its foot IK lives in normalState's cached pose).
     uint8_t          curStateBits_ = 0;
-    // The AnimBP's seat pose as ApplyToEngine last set it for the seat bit (kStateBitSeated): set on the bit's edges.
-    bool             chairPose_ = false;
     // The ragdoll display. Its whole lifecycle (the wire-bit edge arming a rise, the first pose
     // packet completing it as the puppet's own body or the plush, the pose stream, the drive, the
     // teardown) lives in coop/player/peer_ragdoll.h; the glue here keys off its returns

@@ -3,6 +3,8 @@
 
 #include "autotest_atv_passenger_detail.h"   // co-located private header
 
+#include "ue_wrap/devices/atv_passenger_seat.h"
+
 namespace harness::autotest::detail {
 
 void RunClient() {

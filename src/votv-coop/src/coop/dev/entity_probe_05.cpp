@@ -3,6 +3,8 @@
 
 #include "entity_probe_detail.h"   // co-located private header
 
+#include "coop/props/flame_sync.h"
+
 namespace coop::dev::entity_probe::detail {
 
 // VOTVCOOP_ENTITY_PROBE=pgun: a client's projectile guns. Every peer, 90 s: the guns unlocked in story. Slot 1, from

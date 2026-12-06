@@ -43,8 +43,10 @@ void OnDisconnect();
 // A puppet's chair pose (coop/player/remote_player): on a chair the source sits at the seat, its capsule there and
 // attached to the chair, so the stream's pose is the seat's and the AnimBP's seat pose (the ATV's, which a kerfur rides
 // in) shows it, applied on the seated bit's edges; a seat owner (an ATV's or a chair's own) sets the pose itself.
-// `pose` is the puppet's latch of the pose it holds. True while it sits on a chair. Game thread.
-bool PuppetPose(void* actor, bool seatOwned, bool seatedBit, bool& pose);
+// The pose each puppet holds is latched here by its actor. True while it sits on a chair. Game thread.
+bool PuppetPose(void* actor, bool seatOwned, bool seatedBit);
+// The puppet's AnimBP no longer holds the seat pose (its actor is destroyed, or a ragdoll's restore stood it up). Game thread.
+void ForgetPose(void* actor);
 // Where a chair-seated puppet's body is drawn: the seat pose draws it 145 cm above its actor and its hips 80 cm behind,
 // as the ATV's seat does (ue_wrap/devices/atv_passenger_seat), so the actor goes that far below and ahead of `at`.
 ue_wrap::FVector SeatedBodyAt(ue_wrap::FVector at, float yawDeg);

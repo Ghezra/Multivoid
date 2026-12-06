@@ -11,7 +11,8 @@
 # resource scripts last. The developer drills and probes of src/coop/dev/ are a list of their
 # own (sources_dev.cmake), as are the cheat tools (sources_cheats.cmake), the props lanes
 # (sources_props.cmake), the world lanes (sources_world.cmake), the items lanes (sources_items.cmake), the shot
-# mechanism (sources_shots.cmake) and the event actors' lanes (sources_events.cmake), appended at the end.
+# mechanism (sources_shots.cmake), the event actors' lanes (sources_events.cmake) and the fork's own units outside
+# those (sources_fork.cmake), appended at the end.
 # The src/ue_wrap/ lines are two lists in sources_ue_wrap.cmake, expanded in place.
 
 include(${CMAKE_CURRENT_LIST_DIR}/sources_ue_wrap.cmake)
@@ -64,8 +65,6 @@ set(VOTVCOOP_SOURCES
     src/coop/dispatch/event_dispatch_entity.cpp
     src/coop/dispatch/event_dispatch_intent.cpp
     src/coop/dispatch/event_dispatch_prop_drive.cpp
-    src/coop/dispatch/event_dispatch_fork_props.cpp
-    src/coop/dispatch/event_dispatch_fork_world.cpp
     src/coop/dispatch/event_dispatch_prop_device.cpp
     src/coop/dispatch/event_dispatch_food.cpp
     src/coop/dispatch/event_dispatch_ambient.cpp
@@ -82,8 +81,6 @@ set(VOTVCOOP_SOURCES
     src/coop/interactables/woodchipper_sync.cpp
     src/coop/creatures/kerfur_dress_sync.cpp
     src/coop/props/chip_scrap_sync.cpp
-    src/coop/props/photo_sync.cpp
-    src/coop/props/tape_sync.cpp
     src/coop/interactables/generator_sync.cpp
     src/coop/interactables/woodchipper_gate.cpp
     src/coop/interactables/generator_gate.cpp
@@ -102,7 +99,6 @@ set(VOTVCOOP_SOURCES
     src/coop/creatures/kerfur_command.cpp
     src/coop/creatures/kerfur_command_answer.cpp
     src/coop/creatures/kerfur_command_seat.cpp
-    src/coop/creatures/kerfur_reports_guard.cpp
     src/coop/creatures/kerfur_command_wire.cpp
     src/coop/creatures/kerfur_command_wire_selftest.cpp
     src/coop/creatures/kerfur_disc_carry.cpp
@@ -116,7 +112,6 @@ set(VOTVCOOP_SOURCES
     src/coop/creatures/kerfus_lanes.cpp
     src/coop/creatures/kerfus_state.cpp
     src/coop/creatures/served_player.cpp
-    src/coop/creatures/scout_target.cpp
     src/coop/interactables/keypad_sync.cpp
     src/coop/interactables/keypad_verbs.cpp
     src/coop/interactables/sleepingbag_sync.cpp
@@ -137,7 +132,6 @@ set(VOTVCOOP_SOURCES
     src/coop/interactables/atv_hit_guard.cpp
     src/coop/interactables/atv_damage_gate.cpp
     src/coop/interactables/drone_sync.cpp
-    src/coop/world/agrav_sync.cpp
     src/coop/interactables/serverbox_sync.cpp
     src/coop/interactables/server_upgrade_sync.cpp
     src/coop/interactables/sat_console_table.cpp
@@ -146,7 +140,6 @@ set(VOTVCOOP_SOURCES
     src/coop/interactables/sat_console_sync.cpp
     src/coop/interactables/window_sync.cpp
     src/coop/interactables/window_stroke_sync.cpp
-    src/coop/interactables/window_dirt_sync.cpp
 
     src/coop/interactables/decal_end_tally.cpp
     src/coop/interactables/grime_census.cpp
@@ -251,9 +244,6 @@ set(VOTVCOOP_SOURCES
     src/coop/building/building_apply.cpp
     src/coop/building/building_inert.cpp
     src/coop/building/building_nail.cpp
-    src/coop/building/building_laid.cpp
-    src/coop/building/building_laid_ask.cpp
-    src/coop/building/building_laid_judge.cpp
     src/coop/element/element.cpp
     src/coop/element/object_scan_hub.cpp
     src/coop/element/element_deleter.cpp
@@ -307,7 +297,6 @@ set(VOTVCOOP_SOURCES
     src/coop/session/connect_replay.cpp
     src/coop/session/session_gate_hold.cpp
     src/coop/session/subsystems.cpp
-    src/coop/session/fork_subsystems.cpp
     src/coop/session/subsystems_teardown.cpp
     src/coop/session/desk_subsystems.cpp
     src/coop/session/devices_subsystems.cpp
@@ -332,17 +321,12 @@ set(VOTVCOOP_SOURCES
     src/coop/interactables/oven_progress_sync.cpp
     src/coop/interactables/oven_repair_judge.cpp
     src/coop/interactables/drive_payload_sync.cpp
-    src/coop/interactables/battery_charger_sync.cpp
-    src/coop/interactables/car_charger_sync.cpp
     src/coop/interactables/drive_sync.cpp
     src/coop/interactables/eraser_press_intent.cpp
     src/coop/interactables/drone_call_intent.cpp
     src/coop/interactables/door_verb_intent.cpp
     src/coop/interactables/camera_toggle_intent.cpp
-    src/coop/interactables/camera_watch_sync.cpp
     src/coop/interactables/door_dent_sync.cpp
-    src/coop/interactables/camera_aim_sync.cpp
-    src/coop/interactables/camera_screen_sync.cpp
     src/coop/interactables/woodchipper_chip_sync.cpp
     src/coop/interactables/door_state_verbs.cpp
     src/coop/interactables/lightgroup_verbs.cpp
@@ -373,7 +357,6 @@ set(VOTVCOOP_SOURCES
     src/coop/interactables/floppy_slot_entry.cpp
     src/coop/interactables/mirror_slot_entry.cpp
     src/coop/interactables/floppy_slot_sync.cpp
-    src/coop/interactables/floppy_slot_swap.cpp
     src/coop/interactables/floppybox_sync.cpp
     src/coop/interactables/signal_catch_sync.cpp
     src/coop/player/sleep_rest.cpp
@@ -395,7 +378,6 @@ set(VOTVCOOP_SOURCES
     src/ue_wrap/actors/inventory.cpp
     src/ue_wrap/hotbar/icons.cpp
     src/ue_wrap/actors/save_record.cpp
-    src/ue_wrap/actors/photo_store.cpp
     src/coop/interactables/signal_wire.cpp
     src/coop/interactables/meadow_db_sync.cpp
     src/coop/interactables/meadow_db_join.cpp
@@ -409,7 +391,6 @@ set(VOTVCOOP_SOURCES
     src/coop/voice/voice_engine_play.cpp
     src/coop/voice/voice_gain.cpp
     src/coop/voice/voice_playback.cpp
-    src/coop/voice/radio_fx.cpp
     src/ui/voice_icons.cpp
     src/ui/voice_panel.cpp
     src/ui/voice_panel_players.cpp
@@ -628,7 +609,6 @@ set(VOTVCOOP_SOURCES
     src/harness/autotest/autotest_prop_props.cpp
     src/harness/autotest/autotest_nightmare.cpp
     src/harness/autotest/autotest_level_visit.cpp
-    src/harness/autotest/level_visit_hook.cpp
     src/harness/autotest/autotest_ufo.cpp
     src/harness/autotest/autotest_orb.cpp
     src/harness/autotest/autotest_sky_tp.cpp
@@ -638,20 +618,10 @@ set(VOTVCOOP_SOURCES
     src/harness/autotest/autotest_media.cpp
     src/harness/autotest/autotest_switch.cpp
     src/harness/autotest/autotest_switch_arms.cpp
-    src/harness/autotest/autotest_switch_oillamp.cpp
     src/harness/autotest/autotest_switch_join.cpp
     src/harness/autotest/autotest_switch_smoke.cpp
     src/harness/autotest/autotest_churn.cpp
     src/harness/autotest/autotest_churn_pour.cpp
-    src/harness/autotest/autotest_wire_drill.cpp
-    src/harness/autotest/autotest_wire_drill_host.cpp
-    src/harness/autotest/autotest_wire_drill_client.cpp
-    src/harness/autotest/autotest_joint_drill.cpp
-    src/harness/autotest/autotest_joint_drill_host.cpp
-    src/harness/autotest/autotest_joint_drill_client.cpp
-    src/harness/autotest/autotest_wire_parts_drill.cpp
-    src/harness/autotest/autotest_wire_parts_drill_host.cpp
-    src/harness/autotest/autotest_wire_parts_drill_client.cpp
     src/harness/autotest/media_drill_device.cpp
     src/ui/input_focus.cpp
     src/harness/screenshot.cpp
@@ -669,43 +639,10 @@ set(VOTVCOOP_SOURCES
     src/l10n/locale_choice.cpp
     src/l10n/l10n.cpp
     src/l10n/l10n_selftest.cpp
-    # Fork-only lanes (Ghezra/Multivoid), above upstream's list.
-    src/harness/autotest/autotest_upgrade_buy.cpp
-    src/harness/autotest/autotest_info_hint.cpp
-    src/harness/autotest/autotest_beam_sweep.cpp
-    src/harness/autotest/autotest_class_dump.cpp
-    src/harness/autotest/autotest_cook_state.cpp
-    src/harness/autotest/autotest_radio_state.cpp
-    src/harness/autotest/autotest_tv_state.cpp
     src/harness/autotest/autotest_farm_harvest.cpp
-    src/harness/autotest/autotest_level_travel.cpp
-    src/harness/autotest/autotest_join_drop.cpp
-    src/harness/autotest/autotest_browser_filter.cpp
-    src/harness/autotest/autotest_disc_race.cpp
     src/harness/autotest/autotest_mushroom.cpp
-    src/harness/autotest/autotest_crowbar.cpp
-    src/harness/autotest/autotest_data_case.cpp
-    src/harness/autotest/autotest_atv_passenger.cpp
-    src/harness/autotest/autotest_atv_passenger_01.cpp
-    src/harness/autotest/autotest_atv_passenger_02.cpp
-    src/harness/autotest/autotest_atv_passenger_03.cpp
-    src/harness/autotest/autotest_kerfus_wheels.cpp
-    src/harness/autotest/autotest_vidcam_drop.cpp
-    src/harness/autotest/autotest_backrooms_probe.cpp
-    src/coop/creatures/kerfur_camera.cpp
-    src/coop/creatures/kerfur_color_sync.cpp
     src/coop/props/printer_models.cpp
     src/coop/props/printer_sync.cpp
-    src/coop/interactables/atv_passenger.cpp
-    src/coop/items/wall_preview_sync.cpp
-    src/coop/player/chair_seat.cpp
-    src/coop/props/shrimp_eater_authority.cpp
-    src/coop/voice/camcorder_voice.cpp
-    src/coop/voice/repeater_voice.cpp
-    src/coop/world/build_sync.cpp
-    src/coop/world/cave_rock_sync.cpp
-    src/ue_wrap/devices/kitchen.cpp
-    src/ui/server_browser_filter.cpp
 
     src/coop/props/printed_object_client.cpp
     src/coop/props/printed_object_host.cpp
@@ -727,6 +664,8 @@ include(${CMAKE_CURRENT_LIST_DIR}/sources_items.cmake)
 list(APPEND VOTVCOOP_SOURCES ${VOTVCOOP_ITEMS_SOURCES})
 include(${CMAKE_CURRENT_LIST_DIR}/sources_shots.cmake)
 list(APPEND VOTVCOOP_SOURCES ${VOTVCOOP_SHOTS_SOURCES})
+include(${CMAKE_CURRENT_LIST_DIR}/sources_fork.cmake)
+list(APPEND VOTVCOOP_SOURCES ${VOTVCOOP_FORK_SOURCES})
 
 # The net library's translation units (coop-net, CMakeLists.txt): the session and what its closure
 # stands on, which reaches no engine object -- the game-side calls of the session are NetHooks the

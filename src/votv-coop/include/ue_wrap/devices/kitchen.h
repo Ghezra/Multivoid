@@ -41,10 +41,6 @@ bool ApplyMode(void* actor, int32_t mode);
 // grill's without its ignite sound, and `remaining` is the grill's burn. Game thread.
 bool ApplyActive(void* actor, bool active, float remaining);
 
-// The microwave's door, through the functions its door's delegates call: openDoor stops a running one instead of
-// marking it open, as the game's does. Game thread.
-bool ApplyDoor(void* actor, bool open);
-
 // The grill's lid, as its setLid leaves it, without the lid prop its press makes. Game thread.
 bool ApplyLid(void* actor, bool lid);
 

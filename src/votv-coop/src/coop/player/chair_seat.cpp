@@ -30,9 +30,12 @@
 #include <cstdint>
 #include <cstring>
 #include <string>
+#include <unordered_set>
 
 namespace coop::chair_seat {
 namespace {
+
+std::unordered_set<void*> g_posed;   // the puppets whose AnimBP holds the seat pose, by actor; identity alone
 
 namespace N = coop::net;
 namespace R = ue_wrap::reflection;
@@ -320,12 +323,18 @@ void OnDisconnect() {
     ResetTables();
 }
 
-bool PuppetPose(void* actor, bool seatOwned, bool seatedBit, bool& pose) {
+bool PuppetPose(void* actor, bool seatOwned, bool seatedBit) {
     const bool chair = !seatOwned && seatedBit;
-    if (seatOwned) pose = false;
-    else if (chair != pose && ue_wrap::puppet::SetOnAtv(actor, chair)) pose = chair;
+    const bool pose = g_posed.count(actor) != 0;
+    if (seatOwned) g_posed.erase(actor);
+    else if (chair != pose && ue_wrap::puppet::SetOnAtv(actor, chair)) {
+        if (chair) g_posed.insert(actor);
+        else g_posed.erase(actor);
+    }
     return chair;
 }
+
+void ForgetPose(void* actor) { g_posed.erase(actor); }
 
 ue_wrap::FVector SeatedBodyAt(ue_wrap::FVector at, float yawDeg) {
     constexpr float kDropCm = 145.f, kAheadCm = 80.f;

@@ -12,6 +12,7 @@
 //     same verb then runs on the host's own copy with the tool's own fuel, as single player would. A hit's light (verb 2) is
 //     checked for a class its own hit lights and for reach in place of a tool, and runs ignite with that class's own fuel. The prop's fire then reaches
 //     every peer as the fire aspect (coop/props/prop_act_fire).
+
 // MTA's shape, request, check, perform and reply (reference/mtasa-blue/Server/mods/deathmatch/logic/CGame.cpp:
 // 3018-3140, Packet_Vehicle_InOut); no reply is sent here: a refused light is counted and dropped.
 // Game thread throughout.

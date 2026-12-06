@@ -3,6 +3,8 @@
 
 #include "entity_probe_detail.h"   // co-located private header
 
+#include "coop/props/bucket_pour.h"
+
 namespace coop::dev::entity_probe::detail {
 
 // VOTVCOOP_ENTITY_PROBE=pour: a client's tipped bucket over a stain. Every peer, 35 s: the cleanable decal nearest the

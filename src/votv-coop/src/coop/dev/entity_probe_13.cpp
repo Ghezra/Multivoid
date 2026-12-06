@@ -3,6 +3,8 @@
 
 #include "entity_probe_detail.h"   // co-located private header
 
+#include "coop/voice/repeater_voice.h"
+
 namespace coop::dev::entity_probe::detail {
 
 void GroupEStep(coop::net::Session& session, bool host, uint64_t t) {

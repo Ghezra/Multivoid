@@ -1,6 +1,6 @@
 // coop/props/prop_act_switch.cpp -- the switches (family 14 of prop_act's registry): the host runs the press, every peer's copy
 // takes the result.
-//
+
 // 0.9.0n. The desk lamp, floor lamp, wall lights and hot plate flip `active` in their actionOptionIndex (the lamps also in
 // playerHandUse_RMB, the wall light in wirePass) and run `upd`; the hot plate's action 8 is its switch and its action 5 steps
 // its `power` (0..4). The spotlight head flips `active` in toggleLight, which its action, its right click and its tripod's

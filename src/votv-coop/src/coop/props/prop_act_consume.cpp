@@ -1,7 +1,7 @@
 // coop/props/prop_act_consume.cpp -- the Consume family (205 of prop_act's registry): a client's own use of a shared prop that
 // feeds or hands something to that player and spends a count the host keeps. Two-phase: reserved, granted, replayed on the asker's
 // copy, committed, and written at the commit (Apply::AtCommit).
-//
+
 // 0.9.0n, each at actionOptionIndex: a vaccine's action 4 is its shot (its user's effect and hurt) and leaves it `used`; a
 // pizza's action 4, while its box is open, feeds the player and takes one of its `health` (slices); a pumpkin pie's hands a slice
 // and a shrimp bowl's drops a shrimp (`piecesLeft`, `shrimps`; each ends at none); a gamer yogurt's first opens it (`open`, a

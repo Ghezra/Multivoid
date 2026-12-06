@@ -124,14 +124,6 @@ bool ApplyActive(void* actor, bool active, float remaining) {
     return component_calls::CallParamlessNamed(actor, L"upd");
 }
 
-bool ApplyDoor(void* actor, bool open) {
-    uint8_t* byte = nullptr;
-    uint8_t mask = 0;
-    if (KindOf(actor) != Kind::Microwave || !Bit(actor, L"opened", byte, mask)) return false;
-    if (((*byte & mask) != 0) == open) return true;
-    return component_calls::CallParamlessNamed(actor, open ? L"openDoor" : L"closeDoor");
-}
-
 bool ApplyLid(void* actor, bool lid) {
     uint8_t* byte = nullptr;
     uint8_t mask = 0;

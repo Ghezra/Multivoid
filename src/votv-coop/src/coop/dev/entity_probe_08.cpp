@@ -3,6 +3,8 @@
 
 #include "entity_probe_detail.h"   // co-located private header
 
+#include "coop/props/arir_gun_sync.h"
+
 namespace coop::dev::entity_probe::detail {
 
 void WireStep(coop::net::Session& session, bool host, uint64_t t) {

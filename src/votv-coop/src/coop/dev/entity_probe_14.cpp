@@ -3,6 +3,8 @@
 
 #include "entity_probe_detail.h"   // co-located private header
 
+#include "coop/world/explosion_sync.h"
+
 namespace coop::dev::entity_probe::detail {
 
 void GroupXStep(coop::net::Session& session, bool host, uint64_t t) {

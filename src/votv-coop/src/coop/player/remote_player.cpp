@@ -491,11 +491,11 @@ void RemotePlayer::Destroy() {
     coop::skin_effects::OnBodyDestroyed(actor_);
     // IsLiveByIndex: if the puppet was GC-freed and its address recycled, plain IsLive would pass
     // and DestroyActor would destroy the foreign object at that address.
+    coop::chair_seat::ForgetPose(actor_);
     if (R::IsLiveByIndex(actor_, internalIdx_)) E::DestroyActor(actor_);
     actor_ = nullptr;
     internalIdx_ = -1;
     hasPose_ = false;
-    chairPose_ = false;
     ForgetBase();
     window_.Close();
     dirty_ = false;
@@ -543,7 +543,7 @@ void RemotePlayer::ApplyToEngine() {
         return;
     case PeerRagdoll::Drive::StoppedNow:
         bodyYaw_.Reset(curYaw_);
-        chairPose_ = false;  // the ragdoll's restore leaves the AnimBP standing: the seat bit is applied again below
+        coop::chair_seat::ForgetPose(actor_);  // the ragdoll's restore leaves the AnimBP standing: the seat bit is applied again below
         NoteRagdollStopped();
         break;
     case PeerRagdoll::Drive::Inactive:
@@ -555,7 +555,7 @@ void RemotePlayer::ApplyToEngine() {
     // resumes from the owner's pose. The cone and the head look below still run.
     const bool seated = coop::puppet_seat::HoldsBody(slot_);
     // On a chair: the seat pose, and the body drawn at the seat (coop/player/chair_seat).
-    const bool chair = coop::chair_seat::PuppetPose(actor_, seated, (curStateBits_ & coop::net::kStateBitSeated) != 0, chairPose_);
+    const bool chair = coop::chair_seat::PuppetPose(actor_, seated, (curStateBits_ & coop::net::kStateBitSeated) != 0);
     float shownYaw = bodyYaw_.Yaw();
     if (seated) {
         // The cone's yaw is measured against the body's actual world yaw, which the ATV turns.

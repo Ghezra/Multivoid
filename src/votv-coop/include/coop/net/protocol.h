@@ -4581,6 +4581,7 @@ inline constexpr uint8_t kPropActVerbBytes = 28;
 // refused as an unknown family. Fire is an aspect of any burning prop (its state kind 10, one byte). The Crate family (the arir crate's
 // alarm, which the host runs on its own copy) carries an all-zero `verb` and its state kind 11, one byte: `alarm`. Dead is the answer to
 // an asker the host holds as dead, for every verb.
+
 // Ghezra/Multivoid's, above upstream's: UsedOn (a held item used on a world prop that turns it into another,
 // coop/props/prop_act_usedon) names the prop and carries its kind in `verb`, one byte 1..8; HostAction (a client's action 4 on a
 // prop the host runs, coop/props/prop_act_hostact) its kind, one byte 1..4. TorchTake (a client's take of the torch a torch holder

@@ -5,6 +5,7 @@
 // turns the TV to it. Each ran on its own machine alone, so a renamed camera kept its old name on the others and a TV
 // showed its camera on its own machine alone (Ghezra/Multivoid issue 54). Both are the host's, on CameraNameAsk/State
 // and TvCameraAsk/State:
+
 //   CLIENT -- its own rename is cancelled at the name box's commit, and its TV pick at bindCamera and the setAsSecurity
 //             after it; the name, or the TV's camera, is asked of the host.
 //   HOST   -- serves each sender's asks from its own queues at a bounded rate, judges a rename's reach from the screen

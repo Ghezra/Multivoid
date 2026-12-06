@@ -3,6 +3,9 @@
 
 #include "entity_probe_detail.h"   // co-located private header
 
+#include "coop/props/craft_sync.h"
+#include "coop/world/dig_sync.h"
+
 namespace coop::dev::entity_probe::detail {
 
 UE_FACT_FN(kRowKrepDoTask, "dev.entity_probe", L"kerfurOmega_C", L"doTask", Declared);
