@@ -141,6 +141,10 @@ void Tick(coop::net::Session* session) {
         ForkStep(host, t);
         return;
     }
+    if (PosterPutMode()) {
+        PosterPutStep(host, t);
+        return;
+    }
     if (FeedMode()) {
         FeedStep(host, t);
         return;

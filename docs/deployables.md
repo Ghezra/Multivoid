@@ -119,7 +119,10 @@ builder's wall, a poster put up, a poster taken down (its take runs on the clien
 put in by hand, nailgun or hammer (made on the client, read, ended there without its drop, and made and tied on the
 host from its record), a hit on a nail, a hit on a wall by the player or what it holds, and a wallfixer's fix. The host
 checks the asker's reach (30 m for the wall builder and the nail, 8 m otherwise) and does the act as the game's own body
-does; upstream's lane carries the result. A poster's picker runs on the client, and its pick is
+does; upstream's lane carries the result. A poster put spends its held poster: an ask whose poster is gone, or already
+spent by an earlier ask, puts nothing up, so a client's clicks inside one round trip put up one poster, not one each
+([#77](https://github.com/Ghezra/Multivoid/issues/77); `[V]` `coop/dev/entity_probe`, `posterput`: three clicks in one frame
+put up one poster and the host refused two, where before they put up three). A poster's picker runs on the client, and its pick is
 `coop/props/custom_picture_sync`'s, which now finds a wall poster by its classes. Off while upstream's
 `building_state_drill` runs. A fork fix in upstream's lane: its family names compare without case, so 0.9.0n's
 `poster_C`, whose name reads `poster_c`, is no longer refused its birth `[V]` (`coop/dev/entity_probe`, `buildask`:

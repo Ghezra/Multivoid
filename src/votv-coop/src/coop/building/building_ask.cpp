@@ -43,6 +43,7 @@
 #include <cstdint>
 #include <cstring>
 #include <string>
+#include <unordered_map>
 #include <unordered_set>
 #include <vector>
 
@@ -450,10 +451,19 @@ bool DoWall(int slot, const Ask& k) {
     return true;
 }
 
+// HOST: the held posters a put spent, by element id. A put ends its poster, but the destroy lands at the frame's end, and
+// every click a client makes inside one round trip asks again for the same poster: each of those finds it spent here.
+std::unordered_map<uint32_t, void*> g_spentPosters;   // id -> the poster it named, so a reused id is a new poster
+
 bool DoPosterPut(int slot, const Ask& k) {
     const std::wstring fam = FamilyName(k.cls);
     if (!IsPoster(fam)) return Refuse(slot, k, "not a poster");
     if (!Within(slot, k.x.at, kNearCm)) return Refuse(slot, k, "out of reach");
+    // A put spends the held poster, as the game's does: no live poster, or one a put already spent, puts nothing up
+    // (Ghezra/Multivoid issue 77: a client's clicks inside one round trip each put up a poster from one held poster).
+    void* const item = k.eid2 ? EL::LiveActorOfType(static_cast<EL::ElementId>(k.eid2), EL::ElementType::Prop) : nullptr;
+    const auto spent = g_spentPosters.find(k.eid2);
+    if (!item || (spent != g_spentPosters.end() && spent->second == item)) return Refuse(slot, k, "no held poster to spend");
     void* const cls = ClassOf(fam);
     void* const p = cls ? E::BeginDeferredSpawn(cls, k.x.at, k.x.rot, 1, &k.x.scale) : nullptr;
     if (!p) return Refuse(slot, k, "the class did not spawn");
@@ -461,8 +471,9 @@ bool DoPosterPut(int slot, const Ask& k) {
     WriteField(p, L"filename", ue_wrap::fname_utils::StringToFName(k.name));
     WriteFlag(p, L"custom", (k.flags & 1) != 0);
     if (!E::FinishDeferredSpawn(p, k.x.at, k.x.rot, &k.x.scale)) return Refuse(slot, k, "the spawn did not finish");
-    if (void* const item = k.eid2 ? EL::LiveActorOfType(static_cast<EL::ElementId>(k.eid2), EL::ElementType::Prop) : nullptr)
-        E::DestroyActor(item);   // the put ends the held poster, as the game's does
+    if (g_spentPosters.size() > 256) g_spentPosters.clear();   // ids long since ended; a live poster is never reused
+    g_spentPosters[k.eid2] = item;
+    E::DestroyActor(item);   // the put ends the held poster, as the game's does
     return true;
 }
 

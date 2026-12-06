@@ -5,6 +5,97 @@
 
 namespace coop::dev::entity_probe::detail {
 
+// VOTVCOOP_ENTITY_PROBE=posterput: a client's poster taken down and put up (Ghezra/Multivoid issue 77). HOST 55 s: a poster
+// (poster_C) 1 m before slot 1's body. Slot 1, 62 s: takes it down (its action 7), the poster into its hand; 66 s: looks at the
+// floor; 68, 72 and 76 s: puts the held poster up (its own put), three clicks in one frame each time. Every peer, each 3 s from 58 s (`[POSTERPUT]`): its posters,
+// and on slot 1 the prop it holds and that prop's element id.
+bool PosterPutMode() {
+    static const bool v = coop::config::ReadEnv("VOTVCOOP_ENTITY_PROBE") == "posterput";
+    return v;
+}
+
+// The prop this machine's own player holds (the grab, not the inventory hand), or null.
+void* GrabbedProp(void* me) {
+    E::MainPlayerGrabState g{};
+    if (!me || !E::ReadMainPlayerGrabState(me, g)) return nullptr;
+    return g.grabbingActor ? g.grabbingActor : g.holdingActor;
+}
+
+void PosterPutStep(bool host, uint64_t t) {
+    void* const me = coop::players::Registry::Get().Local();
+    if (!me) return;
+    const bool slot1 = !host && coop::players::Registry::Get().LocalPeerId() == 1;
+    static int s_step = 0;
+    if (host && s_step == 0 && t >= 55000u) {
+        s_step = 1;
+        coop::RemotePlayer* const rp = coop::players::Registry::Get().Puppet(1);
+        ue_wrap::FVector at{}, fwd{1.f, 0.f, 0.f};
+        if (rp && rp->valid() && E::TryGetActorLocation(rp->GetActor(), at)) fwd = E::GetActorForwardVector(rp->GetActor());
+        void* const p = SpawnStamped(L"poster_C", ue_wrap::FVector{at.X + fwd.X * 100.f, at.Y + fwd.Y * 100.f, at.Z + 40.f});
+        UE_LOGI("[POSTERPUT] host: a poster before slot 1 (ok=%d)", p ? 1 : 0);
+    }
+    if (slot1 && s_step == 0 && t >= 62000u) {
+        s_step = 1;
+        ue_wrap::FVector at{};
+        E::TryGetActorLocation(me, at);
+        void* const p = Tools2NearestOf(L"poster_C", at, 800.f);
+        ue_wrap::FVector pa{};
+        const bool took = p && E::TryGetActorLocation(p, pa) && ue_wrap::prop_use::CallActionOptionIndex(p, me, nullptr, pa, 7, nullptr);
+        UE_LOGI("[POSTERPUT] client: took the poster down (ok=%d)", took ? 1 : 0);
+    } else if (slot1 && s_step == 1 && t >= 66000u) {
+        s_step = 2;
+        // The game's hold runs the poster's playerHoldPost (its holder set, its tick on, its decal shown); the probe's take does
+        // not, so it is run as the hold would.
+        if (void* const held = GrabbedProp(me)) {
+            ue_wrap::ParamFrame hp(R::FindDispatchFunctionCached(R::ClassOf(held), L"playerHoldPost"));
+            const bool ok = hp.valid() && hp.Set<void*>(L"player", me) && ue_wrap::Call(held, hp);
+            UE_LOGI("[POSTERPUT] client: the held poster's playerHoldPost (ok=%d)", ok ? 1 : 0);
+        }
+        void* const ctl = E::GetController(me);
+        ue_wrap::FRotator r = ctl ? E::GetControlRotation(ctl) : ue_wrap::FRotator{};
+        r.Pitch = -70.f;
+        if (ctl) E::SetControlRotation(ctl, r);
+        UE_LOGI("[POSTERPUT] client: looks at the floor (ok=%d)", ctl ? 1 : 0);
+    } else if (slot1 && s_step >= 2 && s_step <= 4 && t >= 68000u + 4000u * static_cast<uint64_t>(s_step - 2)) {
+        ++s_step;
+        void* const hand = GrabbedProp(me);
+        // What the put's ask reads off the held poster (coop/building/building_ask's AskPosterPut).
+        if (hand) {
+            const auto obj = [&](const wchar_t* n) {
+                const int32_t o = R::FindPropertyOffset(R::ClassOf(hand), n);
+                return o >= 0 ? *reinterpret_cast<void**>(static_cast<char*>(hand) + o) : reinterpret_cast<void*>(-1);
+            };
+            void* const holder = obj(L"holdingPlayer");
+            void* const decal = obj(L"decal");
+            ue_wrap::FVector da{}, ma{};
+            if (decal && decal != reinterpret_cast<void*>(-1)) da = E::GetComponentLocation(decal);
+            E::TryGetActorLocation(me, ma);
+            UE_LOGI("[POSTERPUT] client: decal at (%.0f,%.0f,%.0f), the player at (%.0f,%.0f,%.0f)", da.X, da.Y, da.Z, ma.X, ma.Y, ma.Z);
+            ue_wrap::hit_result::Hit hit;
+            const bool hr = holder && holder != reinterpret_cast<void*>(-1) && ue_wrap::hit_result::ReadField(holder, L"hitResult", &hit);
+            UE_LOGI("[POSTERPUT] client: held poster reads holdingPlayer=%p (me=%p) hitRead=%d blocking=%d posterClass=%p decal=%p",
+                    holder, me, hr ? 1 : 0, hr && hit.blocking ? 1 : 0, obj(L"posterClass"), obj(L"decal"));
+        }
+        // Three clicks in one frame, as a player's clicks inside one round trip to the host: each is cancelled here and asked.
+        bool put = false;
+        for (int click = 0; click < 3 && hand; ++click) {
+            ue_wrap::ParamFrame f(R::FindDispatchFunctionCached(R::ClassOf(hand), L"put"));
+            put = f.valid() && ue_wrap::Call(hand, f);
+        }
+        UE_LOGI("[POSTERPUT] client: put %d of the held %ls (ran=%d)", s_step - 2, hand ? R::ClassNameOf(hand).c_str() : L"nothing",
+                put ? 1 : 0);
+    }
+    static uint64_t s_report = 0;
+    if (t < 58000u || t > 90000u || t < s_report) return;
+    s_report = t + 3000u;
+    static void* found[64];
+    const int n = ue_wrap::world_instances::Find(L"poster_C", found, 64);
+    void* const hand = slot1 ? GrabbedProp(me) : nullptr;
+    UE_LOGI("[POSTERPUT] %s t=%llu: posters %d; hand %ls eid %u", host ? "host" : "client", static_cast<unsigned long long>(t / 1000u), n,
+            hand ? R::ClassNameOf(hand).c_str() : L"-", hand ? static_cast<unsigned>(coop::element::Registry::Get().EidForActor(hand)) : 0u);
+    if (t >= 88000u && host) UE_LOGI("[ENTITY] done");
+}
+
 void FeedStep(bool host, uint64_t t) {
     void* const me = coop::players::Registry::Get().Local();
     if (!me) return;
