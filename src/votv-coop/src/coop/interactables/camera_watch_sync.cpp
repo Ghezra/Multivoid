@@ -7,10 +7,15 @@
 
 #include "coop/interactables/camera_watch_sync.h"
 
+#include "coop/element/intent_authority.h"
+#include "coop/interactables/camera_toggle_intent.h"   // JudgeAtScreen: a camera is watched at a screen device
 #include "coop/interactables/interactable_sync.h"
+#include "coop/net/intent_bucket.h"
+#include "coop/net/intent_queue.h"
 #include "coop/net/protocol.h"
 #include "coop/net/session.h"
 #include "coop/net/wire_key_util.h"
+#include "coop/player/roster_ledger.h"   // PerSlotState
 #include "ue_wrap/core/log.h"
 #include "ue_wrap/core/script_gate.h"
 #include "ue_wrap/devices/security_camera.h"
@@ -19,6 +24,7 @@
 #include <windows.h>
 
 #include <cstdint>
+#include <cstdio>
 #include <set>
 #include <string>
 #include <unordered_map>
@@ -27,12 +33,17 @@ namespace coop::camera_watch_sync {
 namespace {
 
 namespace N  = coop::net;
+namespace EL = coop::element;
 namespace sg = ue_wrap::script_gate;
 namespace SC = ue_wrap::security_camera;
 
 UE_FACT_FN(kRowSetCam, "camera_watch_sync", L"ui_laptop_C", L"setCam", Declared);
 constexpr int kTag = 0x43575301;  // 'CWS'
 constexpr uint64_t kLookMs = 250;
+constexpr float kReachUU = 400.f;                // the screen device the cameras panel is on
+constexpr N::IntentBudget kBudget{4.0f, 4.0f};   // a pick is a press; a look sends only a change
+constexpr size_t kMaxPending = 8;
+constexpr uint64_t kSayMs = 10000;
 
 N::Session* g_session = nullptr;
 bool g_watched = false, g_settled = false;
@@ -45,7 +56,14 @@ std::wstring g_slotCam[N::kMaxPeers];
 std::set<std::wstring> g_watchedSent;
 // CLIENT: the host's watched cameras.
 std::set<std::wstring> g_hostWatched;
-uint32_t g_asks = 0, g_states = 0, g_applied = 0;
+uint32_t g_asks = 0, g_states = 0, g_applied = 0, g_denied = 0, g_full = 0;
+
+// HOST: one sender's watch reports with their bucket, and the latches that clear with its occupant.
+struct Slot {
+    N::IntentQueue<N::CameraWatchAskPayload> queue;
+    uint64_t nextSayMs = 0;
+};
+coop::roster_ledger::PerSlotState<Slot> g_slots;
 
 bool IsHost() { return g_session && g_session->running() && g_session->role() == N::Role::Host; }
 bool IsClient() { return g_session && g_session->running() && g_session->role() == N::Role::Client; }
@@ -125,6 +143,47 @@ void Look() {
             key.empty() ? L"" : L"'");
 }
 
+// HOST: one watch report. Watching nothing is always the sender's to say; a camera is watched at a screen device
+// within reach (a sender with no body yet waits), and a refused one watches nothing. False: the report waits.
+bool Execute(N::Session& s, const N::CameraWatchAskPayload& p, uint8_t slot) {
+    const std::wstring key = N::StringFromWireKey(p.key);
+    const char* why = nullptr;
+    char buf[96];
+    if (!key.empty()) {
+        int screens = 0;
+        const EL::IntentSubject sub = coop::camera_toggle_intent::JudgeAtScreen(s, slot, kReachUU, screens);
+        if (sub.outcome == EL::IntentOutcome::NoBody) return false;
+        if (!coop::interactable_sync::FindCamera(key)) {
+            why = "this world holds no camera by that key";
+        } else if (screens == 0) {
+            why = "no device in this world shows the cameras panel";
+        } else if (!sub) {
+            std::snprintf(buf, sizeof buf, "%s (%.0f uu of %.0f, the nearest screen device)", EL::OutcomeName(sub.outcome),
+                          sub.distUU, sub.reachUU);
+            why = buf;
+        }
+    }
+    if (why) {
+        ++g_denied;
+        if (g_denied <= 3 || g_denied % 20 == 0)
+            UE_LOGI("camera_watch_sync: HOST DENY slot=%u watch of camera '%ls' -- %s (#%u)", static_cast<unsigned>(slot),
+                    key.c_str(), why, g_denied);
+    }
+    g_slotCam[slot] = why ? std::wstring() : key;
+    HostRecompute();
+    // A refused watch is answered with the host's bit for that camera, to the asker alone: its own laptop's setCam lit
+    // its copy, and the host's bit did not move, so no change would put it back.
+    if (why && !key.empty()) SendState(key, g_watchedSent.count(key) > 0, slot);
+    return true;
+}
+
+void HostServe(N::Session& s) {
+    for (uint8_t slot = 1; slot < N::kMaxPeers; ++slot)
+        g_slots[slot].queue.Serve(kBudget, ::GetTickCount64, [&](const N::CameraWatchAskPayload& p) {
+            return Execute(s, p, slot) ? N::Served::Done : N::Served::Wait;
+        });
+}
+
 }  // namespace
 
 void Install(N::Session* session) {
@@ -145,6 +204,7 @@ void Tick() {
         }
     }
     if (!g_session || !g_session->connected() || !SC::EnsureResolved()) return;
+    if (IsHost()) HostServe(*g_session);
     const uint64_t now = ::GetTickCount64();
     if (now < g_nextLook) return;
     g_nextLook = now + kLookMs;
@@ -157,14 +217,15 @@ void Tick() {
 
 void OnAsk(int senderSlot, const N::CameraWatchAskPayload& p) {
     if (!IsHost() || senderSlot <= 0 || senderSlot >= static_cast<int>(N::kMaxPeers)) return;
-    const std::wstring key = N::StringFromWireKey(p.key);
-    if (!key.empty() && !coop::interactable_sync::FindCamera(key)) {
-        UE_LOGW("camera_watch_sync: HOST slot %d watches camera '%ls', which this world does not hold", senderSlot,
-                key.c_str());
-        return;
+    Slot& sl = g_slots[static_cast<uint8_t>(senderSlot)];
+    N::CameraWatchAskPayload copy = p;
+    if (sl.queue.Push(std::move(copy), kMaxPending)) return;
+    ++g_full;
+    const uint64_t now = ::GetTickCount64();
+    if (now >= sl.nextSayMs) {
+        sl.nextSayMs = now + kSayMs;
+        UE_LOGW("camera_watch_sync: HOST slot %d's watch queue is full -- its reports are refused until it drains", senderSlot);
     }
-    g_slotCam[senderSlot] = key;
-    HostRecompute();
 }
 
 void OnState(const N::CameraWatchStatePayload& p) {

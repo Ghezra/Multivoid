@@ -145,20 +145,10 @@ void CollectScreens(Screens& out) {
 // passes; else the verdict is the nearest one's (a NoBody on any wins, as the sender then has no pose to measure).
 // `screens` is how many devices were asked (0 for the use).
 coop::element::IntentSubject Judge(coop::net::Session& s, uint8_t slot, uint8_t bit, void* cam, int& screens) {
-    const coop::element::IntentTarget target = coop::element::IntentTarget::ForClientIntent(s, slot, kReachUU);
     screens = 0;
-    if (bit != CT::kLight) return target.Authorize(cam);
-    Screens devices;
-    CollectScreens(devices);
-    screens = devices.n;
-    coop::element::IntentSubject best;
-    bool have = false;
-    for (int i = 0; i < devices.n; ++i) {
-        const coop::element::IntentSubject sub = target.Authorize(devices.v[i]);
-        if (sub || sub.outcome == coop::element::IntentOutcome::NoBody) return sub;
-        if (!have || (sub.distUU >= 0.f && (best.distUU < 0.f || sub.distUU < best.distUU))) { best = sub; have = true; }
-    }
-    return best;
+    if (bit != CT::kLight)
+        return coop::element::IntentTarget::ForClientIntent(s, slot, kReachUU).Authorize(cam);
+    return JudgeAtScreen(s, slot, kReachUU, screens);
 }
 
 // The host's per-request INFO lines are said for a key once a minute, with the number that followed it, so a client
@@ -413,6 +403,21 @@ void OnCameraToggleIntent(coop::net::Session& session, const coop::net::CameraTo
 }
 
 uint64_t SentCount() { return g_sent; }
+
+coop::element::IntentSubject JudgeAtScreen(coop::net::Session& s, uint8_t slot, float reachUU, int& screens) {
+    const coop::element::IntentTarget target = coop::element::IntentTarget::ForClientIntent(s, slot, reachUU);
+    Screens devices;
+    CollectScreens(devices);
+    screens = devices.n;
+    coop::element::IntentSubject best;
+    bool have = false;
+    for (int i = 0; i < devices.n; ++i) {
+        const coop::element::IntentSubject sub = target.Authorize(devices.v[i]);
+        if (sub || sub.outcome == coop::element::IntentOutcome::NoBody) return sub;
+        if (!have || (sub.distUU >= 0.f && (best.distUU < 0.f || sub.distUU < best.distUU))) { best = sub; have = true; }
+    }
+    return best;
+}
 
 void OnDisconnect() {
     if (g_sent || g_ran || g_converged || g_denied || g_tickRefused || g_unindexed || g_loadNative)

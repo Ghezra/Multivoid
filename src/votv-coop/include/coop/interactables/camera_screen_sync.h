@@ -3,13 +3,17 @@
 // A camera's name (`cameraName`) is written by the laptop's camera slot when its name box is committed, and a TV
 // shows a camera through its interface's search box: bindCamera(name) finds the camera of that name and setAsSecurity
 // turns the TV to it. Each ran on its own machine alone, so a renamed camera kept its old name on the others and a TV
-// showed its camera on its own machine alone (Ghezra/Multivoid issue 54). Now, on CameraNameAsk/State and
-// TvCameraAsk/State:
-//   CLIENT -- its own rename or TV pick runs at once; after it, the camera's name or the TV's camera goes to the host.
-//   HOST   -- writes a client's name on its camera, or binds its TV to that camera; after its own change or a client's,
-//             sends it to every other player, and every name and TV changed this session to a joiner. Each second it
-//             names to every client any camera whose name they were not told, its game-given default `CAM_<n>` too
-//             (numbered by each machine's own list, so a camera made after a join, an Omega turned on, was apart).
+// showed its camera on its own machine alone (Ghezra/Multivoid issue 54). Both are the host's, on CameraNameAsk/State
+// and TvCameraAsk/State:
+//   CLIENT -- its own rename is cancelled at the name box's commit, and its TV pick at bindCamera and the setAsSecurity
+//             after it; the name, or the TV's camera, is asked of the host.
+//   HOST   -- serves each sender's asks from its own queues at a bounded rate, judges a rename's reach from the screen
+//             device the camera slots are on (camera_toggle_intent::JudgeAtScreen) and a pick's from the TV (a sender
+//             with no body yet waits), writes the name or binds its TV, and sends it to every player; a refusal is
+//             counted and answered with the host's name or TV, to the asker alone. After its own change it sends it,
+//             and every name and TV changed this session to a joiner. Each second it names to every client any camera
+//             whose name they were not told, its game-given default `CAM_<n>` too (numbered by each machine's own
+//             list, so a camera made after a join, an Omega turned on, was apart).
 //   CLIENT -- writes the host's name, or binds its own TV to its own copy of the camera by that copy's name.
 // Game thread.
 

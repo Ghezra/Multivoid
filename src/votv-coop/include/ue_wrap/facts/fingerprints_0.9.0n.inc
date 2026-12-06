@@ -916,6 +916,7 @@ inline constexpr RefFn kRefFns[] = {
     {L"prop_torchholder_c", L"actionoptionindex", L"prop_torchholder_c.actionoptionindex", 0x5a7351a33bbf62a6ull, 0x39f3da701f8af7feull},
     {L"prop_torchholder_c", L"playerusedon", L"prop_torchholder_c.playerusedon", 0x2c4f0c15ebdccee4ull, 0x99939df553d15868ull},
     {L"prop_torchholder_c", L"receivebeginplay", L"prop_torchholder_c.receivebeginplay", 0x6a2d5d90ab51fa2dull, 0x02ed5f115098f0d5ull},
+    {L"prop_tv2_c", L"bindcamera", L"prop_tv2_c.bindcamera", 0x9a8a6a7d4b122701ull, 0xb39247952c0b80a8ull},
     {L"prop_tv2_c", L"setassecurity", L"prop_tv2_c.setassecurity", 0x793b271ec1f42602ull, 0x3bfd6d2064fb65a1ull},
     {L"prop_tvspawner_c", L"receivebeginplay", L"prop_tvspawner_c.receivebeginplay", 0x6a2d5d90ab51fa2dull, 0x008b275d306ca5e5ull},
     {L"prop_vaccine_c", L"actionoptionindex", L"prop_vaccine_c.actionoptionindex", 0x5a7351a33bbf62a6ull, 0x3fae957a61981291ull},

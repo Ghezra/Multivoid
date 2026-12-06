@@ -15,6 +15,8 @@
 
 #pragma once
 
+#include "coop/element/intent_authority.h"
+
 #include <cstdint>
 
 namespace coop::net {
@@ -41,6 +43,12 @@ void OnCameraToggleIntent(coop::net::Session& session, const coop::net::CameraTo
 // CLIENT: how many requests this client has sent the host this session, for a drill that reads whether a press
 // went. Game thread.
 uint64_t SentCount();
+
+// Host: the verdict on a request made at a screen device -- the laptop interface's camera controls, which the base
+// laptop and every portable PC show -- whose payload names no device: the first device the sender is within `reachUU`
+// of passes; else the nearest one's verdict (a NoBody on any wins: the sender has no pose to measure). `screens` is how
+// many devices were asked; none leaves the verdict NoRow. The camera lanes' renames, TV picks and turns ask this.
+coop::element::IntentSubject JudgeAtScreen(coop::net::Session& s, uint8_t slot, float reachUU, int& screens);
 
 // The session ended: the counters, with one summary line. A sender's queue, its rate and its said-once latches
 // live in its per-slot state and go with its occupant.

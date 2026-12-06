@@ -2,11 +2,14 @@
 //
 // A camera's aim is three targets, `rot_x`, `rot_y` and `zoom`, which setAngle and addAngle (the laptop's controls)
 // write and move() turns the head and the lens toward; each machine turned its own copy only (Ghezra/Multivoid issue
-// 60). Now, on CameraAimAsk and CameraAimState:
-//   CLIENT -- its own turn runs at once; after it, the camera's targets go to the host, at most ten times a second.
-//   HOST   -- writes a client's targets on its camera and runs move(); after its own turn, or a client's, sends the
-//             targets to every client at most ten times a second, and to a joiner every camera turned.
-//   CLIENT -- writes the host's targets and runs move(), once its own turning of that camera has stopped. Game thread.
+// 60). The aim is the host's, on CameraAimAsk and CameraAimState:
+//   CLIENT -- its own turn is cancelled on its copy at setAngle or addAngle, and the aim it would have left is asked of
+//             the host, at most ten times a second while it turns.
+//   HOST   -- serves each sender's asks from its own queue at a bounded rate, judges its reach from the screen device the
+//             controls are on (camera_toggle_intent::JudgeAtScreen; a sender with no body yet waits), writes the aim on
+//             its camera and runs move(), and tells every client at most ten times a second, a joiner every camera
+//             turned. A refused ask is counted and answered with the host's aim, to the asker alone.
+//   CLIENT -- writes the host's aim and runs move(). Game thread.
 
 #pragma once
 

@@ -9,15 +9,23 @@
 
 #include "coop/interactables/camera_screen_sync.h"
 
+#include "coop/config/config.h"
+#include "coop/config/config_registry.h"
 #include "coop/element/element.h"
+#include "coop/element/intent_authority.h"
 #include "coop/element/registry.h"
+#include "coop/interactables/camera_toggle_intent.h"   // JudgeAtScreen: the camera slots are on a screen device
 #include "coop/interactables/interactable_sync.h"
+#include "coop/net/intent_bucket.h"
+#include "coop/net/intent_queue.h"
 #include "coop/net/protocol.h"
 #include "coop/net/session.h"
 #include "coop/net/wire_key_util.h"
+#include "coop/player/roster_ledger.h"   // PerSlotState
 #include "ue_wrap/core/call.h"
 #include "ue_wrap/core/field_io.h"
 #include "ue_wrap/core/fname_utils.h"
+#include "ue_wrap/core/ftext_utils.h"
 #include "ue_wrap/core/log.h"
 #include "ue_wrap/core/reflection.h"
 #include "ue_wrap/core/reflection_props.h"
@@ -28,6 +36,7 @@
 #include <windows.h>
 
 #include <cstdint>
+#include <cstdio>
 #include <cstring>
 #include <string>
 #include <unordered_map>
@@ -45,7 +54,13 @@ UE_FACT_FN(kRowSlotCommit, "camera_screen_sync", L"uicomp_camSlot_C",
            L"BndEvt__umg_camSlot_EditableTextBox_342_K2Node_ComponentBoundEvent_2_OnEditableTextBoxCommittedEvent__DelegateSignature",
            Declared);
 UE_FACT_FN(kRowSetAsSecurity, "camera_screen_sync", L"prop_tv2_C", L"setAsSecurity", Declared);
-constexpr int kTagName = 0x43535301, kTagTv = 0x43535302;  // 'CSS'
+UE_FACT_FN(kRowBindCamera, "camera_screen_sync", L"prop_tv2_C", L"bindCamera", Declared);
+constexpr int kTagName = 0x43535301, kTagTv = 0x43535302, kTagBind = 0x43535303;  // 'CSS'
+
+constexpr float kReachUU = 400.f;                // a screen device's camera slots, a TV's interface
+constexpr N::IntentBudget kBudget{4.0f, 4.0f};   // a rename or a pick is a press, not a held control
+constexpr size_t kMaxPending = 8;
+constexpr uint64_t kSayMs = 10000;
 
 N::Session* g_session = nullptr;
 bool g_watched = false, g_settled = false;
@@ -64,11 +79,24 @@ struct PendingName {
 };
 std::unordered_map<std::wstring, PendingName> g_pendingNames;
 uint64_t g_nextRetry = 0;
-uint32_t g_asks = 0, g_states = 0, g_applied = 0, g_defaultsTold = 0;
+uint32_t g_asks = 0, g_states = 0, g_applied = 0, g_defaultsTold = 0, g_denied = 0, g_full = 0;
 
 constexpr const wchar_t* kCameraClasses[] = {L"prop_camera_bad_C", L"prop_camera_C", L"prop_camera_good_C",
                                              L"prop_camera_ultra_C", L"prop_camera_s_C", L"prop_camera_cursed_C"};
 
+// [dev] the camera lanes' drill's reds, read once (coop/config/config_registry_rows_dev_camera_lane.inc).
+bool AskOff() {
+    static const bool v = coop::config::ResolveFlag(coop::config_registry::rows::camera_lane_ask_off);
+    return v;
+}
+bool JudgeOff() {
+    static const bool v = coop::config::ResolveFlag(coop::config_registry::rows::camera_lane_judge_off);
+    return v;
+}
+bool JoinOff() {
+    static const bool v = coop::config::ResolveFlag(coop::config_registry::rows::camera_lane_join_off);
+    return v;
+}
 bool IsHost() { return g_session && g_session->running() && g_session->role() == N::Role::Host; }
 bool IsClient() { return g_session && g_session->running() && g_session->role() == N::Role::Client; }
 
@@ -162,38 +190,197 @@ bool BindTv(void* tv, const std::wstring& camKey) {
     return camKey.empty() ? !ReadSecurity(tv) : valid;
 }
 
+// The camera of this machine whose name is `name`, as bindCamera finds it; "" when none.
+std::wstring CameraKeyByName(const std::wstring& name) {
+    for (const wchar_t* cls : kCameraClasses) {
+        static void* found[128];
+        const int n = ue_wrap::world_instances::Find(cls, found, 128);
+        for (int i = 0; i < n; ++i) {
+            std::wstring has;
+            if (ReadName(found[i], has) && has == name) return coop::interactable_sync::CameraKeyOf(found[i]);
+        }
+    }
+    return {};
+}
+
+bool Pressable(const sg::Call& c) { return IsClient() && !g_applying && c.object && !AskOff(); }
+
+// ---- CLIENT: a rename or a TV pick is cancelled on its copy and asked of the host ---------------------------------
+
+// The name box's commit: the text it committed is the name asked for its camera (an empty box keeps the old name).
+sg::Verdict OnCommitPre(const sg::Call& call) {
+    if (!Pressable(call)) return sg::Verdict::Run;
+    void* const cam = ObjField(call.object, L"cam");
+    const std::wstring key = cam ? coop::interactable_sync::CameraKeyOf(cam) : std::wstring();
+    const int32_t off = call.function && call.locals ? R::FindPropertyOffset(call.function, L"Text") : -1;
+    if (key.empty() || off < 0) return sg::Verdict::Run;
+    const std::wstring name = ue_wrap::ftext_utils::FTextToString(call.locals + off);
+    if (name.empty()) return sg::Verdict::Run;
+    const N::CameraNamePayload p = NamePayload(key, name);
+    Send(N::ReliableKind::CameraNameAsk, &p, sizeof(p), -1);
+    UE_LOGI("camera_screen_sync: CLIENT camera '%ls' named '%ls' -- asked of the host", key.c_str(), name.c_str());
+    return sg::Verdict::Cancel;
+}
+
+// A TV's search box: bindCamera(name), then setAsSecurity(found). The bind is cancelled and the camera it names kept;
+// the setAsSecurity that follows asks the host for the TV to show it (or none, a switch-off with no bind before it).
+struct Pick {
+    std::wstring camKey;
+    uint64_t at = 0;
+};
+std::unordered_map<void*, Pick> g_picks;
+constexpr uint64_t kPickMs = 1000;
+
+sg::Verdict OnBindPre(const sg::Call& call) {
+    if (!Pressable(call) || !EidOf(call.object)) return sg::Verdict::Run;
+    const int32_t off = call.function && call.locals ? R::FindPropertyOffset(call.function, L"name") : -1;
+    if (off < 0) return sg::Verdict::Run;
+    R::FName fname{};
+    std::memcpy(&fname, call.locals + off, sizeof(fname));
+    g_picks[call.object] = Pick{CameraKeyByName(R::ToString(fname)), ::GetTickCount64()};
+    return sg::Verdict::Cancel;
+}
+
+sg::Verdict OnSecurityPre(const sg::Call& call) {
+    if (!Pressable(call)) return sg::Verdict::Run;
+    const uint32_t eid = EidOf(call.object);
+    if (!eid) return sg::Verdict::Run;
+    std::wstring camKey;
+    const auto it = g_picks.find(call.object);
+    if (it != g_picks.end() && ::GetTickCount64() - it->second.at <= kPickMs) {
+        camKey = it->second.camKey;
+    } else {
+        const int32_t off = call.function && call.locals ? R::FindPropertyOffset(call.function, L"isSecurity") : -1;
+        const bool on = off >= 0 && call.locals[off] != 0;
+        camKey = on ? TvCamKey(call.object) : std::wstring();
+    }
+    if (it != g_picks.end()) g_picks.erase(it);
+    const N::TvCameraPayload p = TvPayload(eid, camKey);
+    Send(N::ReliableKind::TvCameraAsk, &p, sizeof(p), -1);
+    UE_LOGI("camera_screen_sync: CLIENT TV eid %u to %ls%ls -- asked of the host", eid, camKey.empty() ? L"no camera" : L"camera ",
+            camKey.c_str());
+    return sg::Verdict::Cancel;
+}
+
+// ---- HOST ---------------------------------------------------------------------------------------------------------
+
+// HOST: its own rename or TV pick ended: every client is told.
 void OnCommitPost(const sg::Call& call) {
-    if (g_applying || !(IsHost() || IsClient())) return;
+    if (g_applying || !IsHost()) return;
     void* const cam = ObjField(call.object, L"cam");
     std::wstring name;
     const std::wstring key = cam ? coop::interactable_sync::CameraKeyOf(cam) : std::wstring();
     if (key.empty() || !ReadName(cam, name)) return;
     const N::CameraNamePayload p = NamePayload(key, name);
-    if (IsHost()) {
-        g_names[key] = name;
-        g_told[key] = name;
-        Send(N::ReliableKind::CameraNameState, &p, sizeof(p), -1);
-    } else {
-        Send(N::ReliableKind::CameraNameAsk, &p, sizeof(p), -1);
-    }
-    UE_LOGI("camera_screen_sync: %s camera '%ls' named '%ls' -- sent", IsHost() ? "HOST" : "CLIENT", key.c_str(),
-            name.c_str());
+    g_names[key] = name;
+    g_told[key] = name;
+    Send(N::ReliableKind::CameraNameState, &p, sizeof(p), -1);
+    UE_LOGI("camera_screen_sync: HOST camera '%ls' named '%ls' -- sent", key.c_str(), name.c_str());
 }
 
 void OnSecurityPost(const sg::Call& call) {
-    if (g_applying || !(IsHost() || IsClient()) || !call.object) return;
+    if (g_applying || !IsHost() || !call.object) return;
     const uint32_t eid = EidOf(call.object);
     if (!eid) return;
     const std::wstring camKey = TvCamKey(call.object);
     const N::TvCameraPayload p = TvPayload(eid, camKey);
-    if (IsHost()) {
-        g_tvs[eid] = camKey;
-        Send(N::ReliableKind::TvCameraState, &p, sizeof(p), -1);
-    } else {
-        Send(N::ReliableKind::TvCameraAsk, &p, sizeof(p), -1);
+    g_tvs[eid] = camKey;
+    Send(N::ReliableKind::TvCameraState, &p, sizeof(p), -1);
+    UE_LOGI("camera_screen_sync: HOST TV eid %u shows %ls%ls -- sent", eid, camKey.empty() ? L"no camera" : L"camera ",
+            camKey.c_str());
+}
+
+// One sender: its queued renames and TV picks with their buckets, and the latches that clear with its occupant.
+struct Slot {
+    N::IntentQueue<N::CameraNamePayload> names;
+    N::IntentQueue<N::TvCameraPayload> tvs;
+    uint64_t nextSayMs = 0;
+    bool waitSaid = false;
+};
+coop::roster_ledger::PerSlotState<Slot> g_slots;
+
+void Deny(uint8_t slot, const char* what, const std::wstring& key, const char* why) {
+    ++g_denied;
+    if (g_denied <= 3 || g_denied % 20 == 0)
+        UE_LOGI("camera_screen_sync: HOST DENY slot=%u %s '%ls' -- %s (#%u)", static_cast<unsigned>(slot), what, key.c_str(),
+                why, g_denied);
+}
+
+// The verdict's words, for a refusal line.
+void WhyOf(const EL::IntentSubject& s, const char* at, char (&out)[96]) {
+    std::snprintf(out, sizeof out, "%s (%.0f uu of %.0f, %s)", EL::OutcomeName(s.outcome), s.distUU, s.reachUU, at);
+}
+
+// HOST: one rename. False when the sender has no body here yet: it waits, spending no token.
+bool ExecuteName(N::Session& s, const N::CameraNamePayload& p, uint8_t slot) {
+    const std::wstring key = N::StringFromWireKey(p.key), name = NameOfPayload(p);
+    void* const cam = key.empty() ? nullptr : coop::interactable_sync::FindCamera(key);
+    std::wstring now;
+    if (!cam || !ReadName(cam, now)) {
+        Deny(slot, "rename of camera", key, "this world holds no camera by that key");
+        return true;
     }
-    UE_LOGI("camera_screen_sync: %s TV eid %u shows %ls%ls -- sent", IsHost() ? "HOST" : "CLIENT", eid,
-            camKey.empty() ? L"no camera" : L"camera ", camKey.c_str());
+    int screens = 0;
+    const EL::IntentSubject sub = coop::camera_toggle_intent::JudgeAtScreen(s, slot, kReachUU, screens);
+    if (sub.outcome == EL::IntentOutcome::NoBody) return false;
+    char why[96] = "";
+    if (screens == 0) std::snprintf(why, sizeof why, "no device in this world shows the camera slots");
+    else if (!sub && !JudgeOff()) WhyOf(sub, "the nearest screen device", why);
+    else if (name.empty() || !WriteName(cam, name)) std::snprintf(why, sizeof why, "the name did not take");
+    if (why[0]) {
+        Deny(slot, "rename of camera", key, why);
+        const N::CameraNamePayload back = NamePayload(key, now);   // the host's name answers the asker
+        s.SendReliableToSlot(slot, N::ReliableKind::CameraNameState, &back, sizeof(back));
+        return true;
+    }
+    g_names[key] = name;
+    g_told[key] = name;
+    ++g_applied;
+    Send(N::ReliableKind::CameraNameState, &p, sizeof(p), -1);
+    UE_LOGI("camera_screen_sync: HOST slot %u named camera '%ls' '%ls'", static_cast<unsigned>(slot), key.c_str(), name.c_str());
+    return true;
+}
+
+// HOST: one TV pick, judged at the TV, whose interface the search box is on.
+bool ExecuteTv(N::Session& s, const N::TvCameraPayload& p, uint8_t slot) {
+    void* const tv = TvOf(p.tvEid);
+    const std::wstring camKey = N::StringFromWireKey(p.camKey);
+    if (!tv) {
+        Deny(slot, "TV pick of", camKey, "this world holds no TV by that element id");
+        return true;
+    }
+    const EL::IntentSubject sub = EL::IntentTarget::ForClientIntent(s, slot, kReachUU).Authorize(tv);
+    if (sub.outcome == EL::IntentOutcome::NoBody) return false;
+    char why[96] = "";
+    if (!sub && !JudgeOff()) WhyOf(sub, "the TV", why);
+    else if (!camKey.empty() && !coop::interactable_sync::FindCamera(camKey))
+        std::snprintf(why, sizeof why, "this world holds no camera by that key");
+    else if (!BindTv(tv, camKey)) std::snprintf(why, sizeof why, "the TV did not bind to it");
+    if (why[0]) {
+        Deny(slot, "TV pick of", camKey, why);
+        const N::TvCameraPayload back = TvPayload(p.tvEid, TvCamKey(tv));   // the host's TV answers the asker
+        s.SendReliableToSlot(slot, N::ReliableKind::TvCameraState, &back, sizeof(back));
+        return true;
+    }
+    g_tvs[p.tvEid] = camKey;
+    ++g_applied;
+    Send(N::ReliableKind::TvCameraState, &p, sizeof(p), -1);
+    UE_LOGI("camera_screen_sync: HOST slot %u's TV eid %u shows camera '%ls'", static_cast<unsigned>(slot), p.tvEid,
+            camKey.c_str());
+    return true;
+}
+
+template <class P>
+void Queue(N::IntentQueue<P>& q, Slot& sl, const P& p, int senderSlot) {
+    P copy = p;
+    if (q.Push(std::move(copy), kMaxPending)) return;
+    ++g_full;
+    const uint64_t now = ::GetTickCount64();
+    if (now >= sl.nextSayMs) {
+        sl.nextSayMs = now + kSayMs;
+        UE_LOGW("camera_screen_sync: HOST slot %d's queue is full -- its renames and TV picks are refused until it drains",
+                senderSlot);
+    }
 }
 
 // HOST, each second: a camera whose name its clients were not told (a new one, or a default the host's game gave it)
@@ -225,14 +412,28 @@ void Install(N::Session* session) {
     g_session = session;
     if (g_watched) return;
     g_watched = true;
-    const bool a = sg::WatchName(kRowSlotCommit, kTagName, nullptr, &OnCommitPost);
-    const bool b = sg::WatchName(kRowSetAsSecurity, kTagTv, nullptr, &OnSecurityPost);
-    if (!a || !b) UE_LOGE("camera_screen_sync: a watch on the camera slot's name or the TV's setAsSecurity was refused");
+    const bool a = sg::WatchName(kRowSlotCommit, kTagName, &OnCommitPre, &OnCommitPost);
+    const bool b = sg::WatchName(kRowSetAsSecurity, kTagTv, &OnSecurityPre, &OnSecurityPost);
+    const bool c = sg::WatchName(kRowBindCamera, kTagBind, &OnBindPre, nullptr);
+    if (!a || !b || !c)
+        UE_LOGE("camera_screen_sync: a watch on the camera slot's name or the TV's bindCamera or setAsSecurity was refused");
 }
 
 void Tick() {
     const uint64_t now = ::GetTickCount64();
     SweepNames(now);
+    if (IsHost() && g_session->connected()) {
+        N::Session& s = *g_session;
+        for (uint8_t slot = 1; slot < N::kMaxPeers; ++slot) {
+            Slot& sl = g_slots[slot];
+            sl.names.Serve(kBudget, ::GetTickCount64, [&](const N::CameraNamePayload& p) {
+                return ExecuteName(s, p, slot) ? N::Served::Done : N::Served::Wait;
+            });
+            sl.tvs.Serve(kBudget, ::GetTickCount64, [&](const N::TvCameraPayload& p) {
+                return ExecuteTv(s, p, slot) ? N::Served::Done : N::Served::Wait;
+            });
+        }
+    }
     if (IsClient() && !g_pendingNames.empty() && now >= g_nextRetry) {
         g_nextRetry = now + 500;
         for (auto it = g_pendingNames.begin(); it != g_pendingNames.end();) {
@@ -251,27 +452,20 @@ void Tick() {
     }
     if (!g_watched || g_settled) return;
     sg::ResolvePendingNames();
-    if (!sg::NameWatchSettled(kRowSlotCommit, kTagName) || !sg::NameWatchSettled(kRowSetAsSecurity, kTagTv)) return;
+    if (!sg::NameWatchSettled(kRowSlotCommit, kTagName) || !sg::NameWatchSettled(kRowSetAsSecurity, kTagTv) ||
+        !sg::NameWatchSettled(kRowBindCamera, kTagBind))
+        return;
     g_settled = true;
-    if (sg::NameWatchLive(kRowSlotCommit, kTagName) && sg::NameWatchLive(kRowSetAsSecurity, kTagTv))
-        UE_LOGI("camera_screen_sync: the watches on the camera slot's name and the TV's setAsSecurity are live");
+    if (sg::NameWatchLive(kRowSlotCommit, kTagName) && sg::NameWatchLive(kRowSetAsSecurity, kTagTv) &&
+        sg::NameWatchLive(kRowBindCamera, kTagBind))
+        UE_LOGI("camera_screen_sync: the watches on the camera slot's name and the TV's bindCamera and setAsSecurity are live");
     else
         UE_LOGE("camera_screen_sync: a watch is not live -- a camera's name or a TV's camera stays on its machine");
 }
 
 void OnNameAsk(int senderSlot, const N::CameraNamePayload& p) {
     if (!IsHost() || senderSlot <= 0 || senderSlot >= static_cast<int>(N::kMaxPeers)) return;
-    const std::wstring key = N::StringFromWireKey(p.key), name = NameOfPayload(p);
-    void* const cam = key.empty() ? nullptr : coop::interactable_sync::FindCamera(key);
-    if (!cam || name.empty() || !WriteName(cam, name)) {
-        UE_LOGW("camera_screen_sync: HOST slot %d's name for camera '%ls' not taken", senderSlot, key.c_str());
-        return;
-    }
-    g_names[key] = name;
-    g_told[key] = name;
-    ++g_applied;
-    Send(N::ReliableKind::CameraNameState, &p, sizeof(p), senderSlot);
-    UE_LOGI("camera_screen_sync: HOST slot %d named camera '%ls' '%ls'", senderSlot, key.c_str(), name.c_str());
+    Queue(g_slots[static_cast<uint8_t>(senderSlot)].names, g_slots[static_cast<uint8_t>(senderSlot)], p, senderSlot);
 }
 
 void OnNameState(const N::CameraNamePayload& p) {
@@ -290,17 +484,7 @@ void OnNameState(const N::CameraNamePayload& p) {
 
 void OnTvAsk(int senderSlot, const N::TvCameraPayload& p) {
     if (!IsHost() || senderSlot <= 0 || senderSlot >= static_cast<int>(N::kMaxPeers)) return;
-    void* const tv = TvOf(p.tvEid);
-    const std::wstring camKey = N::StringFromWireKey(p.camKey);
-    if (!tv || !BindTv(tv, camKey)) {
-        UE_LOGW("camera_screen_sync: HOST slot %d's TV eid %u to camera '%ls' not bound", senderSlot, p.tvEid,
-                camKey.c_str());
-        return;
-    }
-    g_tvs[p.tvEid] = camKey;
-    ++g_applied;
-    Send(N::ReliableKind::TvCameraState, &p, sizeof(p), senderSlot);
-    UE_LOGI("camera_screen_sync: HOST slot %d's TV eid %u shows camera '%ls'", senderSlot, p.tvEid, camKey.c_str());
+    Queue(g_slots[static_cast<uint8_t>(senderSlot)].tvs, g_slots[static_cast<uint8_t>(senderSlot)], p, senderSlot);
 }
 
 void OnTvState(const N::TvCameraPayload& p) {
@@ -314,7 +498,7 @@ void OnTvState(const N::TvCameraPayload& p) {
 }
 
 void SendJoinSnapshotForSlot(int slot) {
-    if (!IsHost() || slot <= 0) return;
+    if (!IsHost() || slot <= 0 || JoinOff()) return;
     // Every camera's name, not only those renamed: an unnamed camera takes CAM_<n> by its place in each machine's own
     // list of cameras, so the same camera is numbered apart on each peer, and a TV is found by that name.
     std::unordered_map<std::wstring, std::wstring> all = g_names;
@@ -340,15 +524,16 @@ void SendJoinSnapshotForSlot(int slot) {
 }
 
 void OnDisconnect() {
-    if (g_asks || g_states || g_applied)
-        UE_LOGI("camera_screen_sync: session end -- client asks %u, host states %u (defaults named %u), applied %u",
-                g_asks, g_states, g_defaultsTold, g_applied);
+    if (g_asks || g_states || g_applied || g_denied || g_full)
+        UE_LOGI("camera_screen_sync: session end -- client asks %u, host states %u (defaults named %u), applied %u, "
+                "refused %u, queue full %u", g_asks, g_states, g_defaultsTold, g_applied, g_denied, g_full);
     g_names.clear();
     g_told.clear();
     g_defaultsTold = 0;
     g_tvs.clear();
     g_pendingNames.clear();
-    g_asks = g_states = g_applied = 0;
+    g_picks.clear();
+    g_asks = g_states = g_applied = g_denied = g_full = 0;
 }
 
 }  // namespace coop::camera_screen_sync

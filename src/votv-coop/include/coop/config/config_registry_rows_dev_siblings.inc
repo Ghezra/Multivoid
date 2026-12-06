@@ -123,5 +123,6 @@
 #include "coop/config/config_registry_rows_dev_photo_tape.inc"
 // The families ported from the prop verb lane onto prop_act, their drill and its red arms: their own file, one concept.
 #include "coop/config/config_registry_rows_dev_prop_act_port.inc"
+#include "coop/config/config_registry_rows_dev_camera_lane.inc"
 // The joint lane's drill and its red arms: their own file, one concept.
 #include "coop/config/config_registry_rows_dev_joint.inc"
