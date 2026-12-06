@@ -21,6 +21,7 @@ inline constexpr RefFn kRefFns[] = {
     {L"easterzone_c", L"receivetick", L"easterzone_c.receivetick", 0x6082ffdfa2cda429ull, 0xac615d702a887029ull},
     {L"eriechop_c", L"anim_clothes__finishedfunc", L"eriechop_c.anim_clothes__finishedfunc", 0x6a2d5d90ab51fa2dull, 0x537b0acbd8d8d5f5ull},
     {L"eriedrag_c", L"receivetick", L"eriedrag_c.receivetick", 0x6082ffdfa2cda429ull, 0x334e4f87ea791192ull},
+    {L"eyer_c", L"receivebeginplay", L"eyer_c.receivebeginplay", 0x6a2d5d90ab51fa2dull, 0x96d3770e6492f0b7ull},
     {L"prop_copperwire_c", L"craftdepleted", L"prop_copperwire_c.craftdepleted", 0xbb5d43687c07dfd9ull, 0x27116e6c85aae2c4ull},
     {L"prop_dodec_c", L"activate", L"prop_dodec_c.activate", 0x9ea21b1f43b4721aull, 0xe3c740e8e7604712ull},
     {L"prop_lamp_c", L"gascanfuel", L"prop_lamp_c.gascanfuel", 0xcf57aad04d5e8bb9ull, 0x1d6d1e4edb535348ull},

@@ -149,6 +149,10 @@ void Tick(coop::net::Session* session) {
         KfixStep(host, t);
         return;
     }
+    if (FogEyesMode()) {
+        FogEyesStep(host, t);
+        return;
+    }
     if (FeedMode()) {
         FeedStep(host, t);
         return;

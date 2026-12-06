@@ -226,6 +226,57 @@ void KfixStep(bool host, uint64_t t) {
     if (host && t >= 222000u) UE_LOGI("[ENTITY] done");
 }
 
+// VOTVCOOP_ENTITY_PROBE=fogeyes: the black fog's eyes (Ghezra/Multivoid issue 80). HOST 45 s: the black fog rolled
+// (mainGamemode spawnBlackFog). HOST each 10 s from 65 s: the fog's own spawnGhost, which makes an eye once the fog stands
+// whole. Every peer, each 3 s from 50 s (`[FOGEYES]`): its black fogs and its eyes (eyer_C), with the nearest three's places.
+float ProbeGetFloat(void* o, const wchar_t* n);   // entity_probe_18.cpp
+bool FogEyesMode() {
+    static const bool v = coop::config::ReadEnv("VOTVCOOP_ENTITY_PROBE") == "fogeyes";
+    return v;
+}
+
+void FogEyesStep(bool host, uint64_t t) {
+    static bool s_fired = false;
+    if (host && !s_fired && t >= 45000u) {
+        s_fired = true;
+        bool ok = false;
+        for (const auto& ev : coop::dev::event_trigger::Events())
+            if (std::strcmp(ev.name, "spawnBlackFog") == 0) ok = coop::dev::event_trigger::Trigger(ev);
+        UE_LOGI("[FOGEYES] host: spawnBlackFog fired (ok=%d)", ok ? 1 : 0);
+    }
+    static uint64_t s_ghostAt = 65000u;
+    if (host && t >= s_ghostAt && t < 140000u) {
+        s_ghostAt = t + 10000u;
+        for (void* f : R::FindObjectsByClass(L"blackFog_C")) {
+            if (!f || !R::IsLive(f) || R::NameStartsWith(R::NameOf(f), L"Default__")) continue;
+            SetFloat(f, L"a", 1.f);   // the fog stood whole: its slow fade-in takes minutes
+            ue_wrap::ParamFrame gf(R::FindDispatchFunctionCached(R::ClassOf(f), L"spawnGhost"));
+            const bool ran = gf.valid() && ue_wrap::Call(f, gf);
+            UE_LOGI("[FOGEYES] host: spawnGhost on the fog %p ran=%d (its a %.2f)", f, ran ? 1 : 0, ProbeGetFloat(f, L"a"));
+        }
+    }
+    static uint64_t s_report = 0;
+    if (t < 50000u || t > 150000u || t < s_report) return;
+    s_report = t + 3000u;
+    int fogs = 0;
+    for (void* f : R::FindObjectsByClass(L"blackFog_C"))
+        if (f && R::IsLive(f) && !R::NameStartsWith(R::NameOf(f), L"Default__")) ++fogs;
+    std::string places;
+    int eyes = 0;
+    for (void* e : R::FindObjectsByClass(L"eyer_C")) {
+        ue_wrap::FVector q{};
+        if (!e || !R::IsLive(e) || R::NameStartsWith(R::NameOf(e), L"Default__") || !E::TryGetActorLocation(e, q)) continue;
+        if (++eyes <= 4) {
+            char b[64];
+            std::snprintf(b, sizeof(b), " (%.0f,%.0f,%.0f)", q.X, q.Y, q.Z);
+            places += b;
+        }
+    }
+    UE_LOGI("[FOGEYES] %s t=%llu: black fogs %d, eyes %d:%s", host ? "host" : "client", static_cast<unsigned long long>(t / 1000u), fogs,
+            eyes, places.c_str());
+    if (host && t >= 147000u) UE_LOGI("[ENTITY] done");
+}
+
 void FeedStep(bool host, uint64_t t) {
     void* const me = coop::players::Registry::Get().Local();
     if (!me) return;
