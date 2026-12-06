@@ -26,6 +26,7 @@ inline constexpr RefFn kRefFns[] = {
     {L"prop_lamp_c", L"gascanfuel", L"prop_lamp_c.gascanfuel", 0xcf57aad04d5e8bb9ull, 0x1d6d1e4edb535348ull},
     {L"prop_llama_c", L"executeubergraph_prop_llama", L"prop_llama_c.executeubergraph_prop_llama", 0xd3c93c9d2749b427ull, 0x79464a45dd07ef6full},
     {L"prop_motionlight_c", L"executeubergraph_prop_motionlight", L"prop_motionlight_c.executeubergraph_prop_motionlight", 0xd3c93c9d2749b427ull, 0x2d7e2632d74f80c3ull},
+    {L"prop_partydemon_c", L"adddamage", L"prop_partydemon_c.adddamage", 0xe50b54b843ee9d53ull, 0xaa0ba090bffca487ull},
     {L"prop_rune_c", L"setactive", L"prop_rune_c.setactive", 0xce3f17b60ff0e916ull, 0xca966bb6e6653115ull},
     {L"prop_bbq_c", L"actionoptionindex", L"prop_bbq_c.actionoptionindex", 0x5a7351a33bbf62a6ull, 0x93dd824b6a91173cull},
     {L"prop_bbq_c", L"addcoal", L"prop_bbq_c.addcoal", 0x9a80b53e249c4c7dull, 0x74eb74bc1666e7c4ull},

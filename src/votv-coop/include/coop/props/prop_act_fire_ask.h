@@ -4,11 +4,13 @@
 //     the salt rocket's `attemptIgnite`) is refused, whatever called it. A refusal is the player's when the local player's own
 //     igniting tool is running in the engine's hand (the lighter, the torch, the flamethrower, the toolgun's ignite tool, a lit
 //     flare, the sauce); it is queued, in click order, and sent as PropIgniteIntent once this client's own hand announce of the
-//     tool is out and the target's host eid is known. Any other refusal (a world fire) is counted and dropped: the host's own
-//     world fire lights its copy.
+//     tool is out and the target's host eid is known. A prop whose own hit lights it (the party demon: its addDamage calls its
+//     own ignite) is the player's light too while the hit's body runs on this client: it is queued as verb 2, with no tool to
+//     announce. Any other refusal (a world fire) is counted and dropped: the host's own world fire lights its copy.
 //   - HOST (prop_act_fire_ask_host.cpp): the intent joins its sender's queue (a per-sender budget and cap), is checked -- the
 //     sender's world, the form of the message, the target, that the sender lives, its reach, the tool its hand held -- and the
-//     same verb then runs on the host's own copy with the tool's own fuel, as single player would. The prop's fire then reaches
+//     same verb then runs on the host's own copy with the tool's own fuel, as single player would. A hit's light (verb 2) is
+//     checked for a class its own hit lights and for reach in place of a tool, and runs ignite with that class's own fuel. The prop's fire then reaches
 //     every peer as the fire aspect (coop/props/prop_act_fire).
 // MTA's shape, request, check, perform and reply (reference/mtasa-blue/Server/mods/deathmatch/logic/CGame.cpp:
 // 3018-3140, Packet_Vehicle_InOut); no reply is sent here: a refused light is counted and dropped.
@@ -27,23 +29,26 @@ class Session;
 namespace coop::prop_act_fire_ask {
 
 // Why the host refused an intent, one counter each.
-enum class Refusal : uint8_t { NotWorldReady, Malformed, QueueFull, Gone, NotRocket, Reach, NoTool, SenderDead, Count };
+enum class Refusal : uint8_t { NotWorldReady, Malformed, QueueFull, Gone, NotRocket, Reach, NoTool, SenderDead, NotHitLit, Count };
 
-// Snake case: "not_world_ready", "malformed", "queue_full", "gone", "not_rocket", "reach", "no_tool", "sender_dead".
+// Snake case: "not_world_ready", "malformed", "queue_full", "gone", "not_rocket", "reach", "no_tool", "sender_dead",
+// "not_hit_lit".
 const char* RefusalName(Refusal r);
 
 // What this process's half of the lane has counted since the session began.
-// The client: playerRefused, calls taken as the player's own and queued; worldRefused, calls refused that were not;
+// The client: playerRefused, calls taken as the player's own and queued; hitAsked, those of them a prop's own hit made;
+// worldRefused, calls refused that were not;
 // pendingFull, lights dropped because the queue of sixteen was full; pendingDead, lights whose target died before they
 // were sent; notAnnounced, lights dropped because the hand lane looked at the hand after the click and did not announce
 // its tool; unspawned, lights dropped because the target's host eid did not come in time; askOff, lights dropped by the
 // drill's red arm; repeated, calls of a light already queued or just sent for the same target, verb and tool (a tool that lights
 // every frame: one goes each refill of the host's budget); sent, messages sent.
 // The host: waited, ticks a head waited for a hand state still owed; performed, lights run on the host's copy by verb
-// (0 attemptIgnite, 1 ignite); refused, by reason. NotRocket is a verb 0 on a prop that is no salt rocket.
+// (0 attemptIgnite, 1 ignite, 2 a prop's own hit); refused, by reason. NotRocket is a verb 0 on a prop that is no salt
+// rocket, NotHitLit a verb 2 on a prop whose own hit does not light it.
 struct Counters {
-    uint32_t playerRefused, worldRefused, pendingFull, pendingDead, notAnnounced, unspawned, askOff, repeated, sent, waited;
-    uint32_t performed[2];
+    uint32_t playerRefused, hitAsked, worldRefused, pendingFull, pendingDead, notAnnounced, unspawned, askOff, repeated, sent, waited;
+    uint32_t performed[3];
     uint32_t refused[static_cast<int>(Refusal::Count)];
 };
 Counters GetCounters();
@@ -64,7 +69,7 @@ void OnIntentReceived(int senderSlot, const uint8_t* bytes, uint16_t len);
 
 // CLIENT, for the owner's light verbs: whether this call must be cancelled, and queued for the host when the local player's own
 // tool made it. `verb` is 0 for the salt rocket's `attemptIgnite` (`always` skips the element test: a rocket is the host's whatever
-// its row) and 1 for `ignite`. False for a call that is the game's own to run: no active client session, the fire aspect's own
+// its row) and 1 for `ignite`; an `ignite` inside a prop's own hit is queued as verb 2. False for a call that is the game's own to run: no active client session, the fire aspect's own
 // write, or an owner that is no element (a held tool, the player: its fire is its own).
 bool AskLight(const ue_wrap::script_gate::Call& c, uint8_t verb, bool always);
 
