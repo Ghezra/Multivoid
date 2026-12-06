@@ -153,6 +153,10 @@ void Tick(coop::net::Session* session) {
         FogEyesStep(host, t);
         return;
     }
+    if (SkerfMode()) {
+        SkerfStep(host, t);
+        return;
+    }
     if (FeedMode()) {
         FeedStep(host, t);
         return;

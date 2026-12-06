@@ -195,6 +195,10 @@ UE_FACT_FN(kRowBeginPlaySlither, "spawn_authority", L"prop_slitherUnderground_C"
 // A Christmas tree's midnight gifts and its Krampus are the host's: each machine rolled its own.
 UE_FACT_FN(kRowGiftsXmasTree, "spawn_authority", L"prop_xmastree_C", L"spawnGifts", Declared);
 UE_FACT_FN(kRowKrampusXmasTree, "spawn_authority", L"prop_xmastree_C", L"spawnKrampus", Declared);
+// The skerfuro: the Kerfus possessor's roll picks a live Omega, and once no camera of its machine sees it, spawns the walking
+// skerfuro and moves the Omega into the flesh room. A client's roll took its copy of the host's Omega, so its scare played
+// there alone and the host's Omega never went (Ghezra/Multivoid issue 76): the roll is the host's.
+UE_FACT_FN(kRowSkerfuroPossessor, "spawn_authority", L"kerfusPossessor_C", L"skerfuro", Declared);
 // The world's own spawners whose rolls were each machine's: the slither field's Spawn (holes, buried slithers, a gore
 // slither), the gray boars' night tick, the sugarcane's Spawn, the Furfur altar's burial tick, a fairy ring's attempt
 // (it moves the ring and mints its mushrooms and its special) and the treehouse's two Ariral shooters. The host's
@@ -486,6 +490,7 @@ constexpr Row kRows[] = {
     {&kRowBeginPlaySlither, "slitherUnderground.ReceiveBeginPlay"},
     {&kRowGiftsXmasTree, "xmastree.spawnGifts"},
     {&kRowKrampusXmasTree, "xmastree.spawnKrampus"},
+    {&kRowSkerfuroPossessor, "kerfusPossessor.skerfuro"},
     {&kRowSpawnGoreSlithers, "goreSlithersSpawner.Spawn"},
     {&kRowTickGrayBoarSpawner, "grayBoarSpawner.ReceiveTick"},
     {&kRowSpawnSugarcane, "sugarcaneGrower.Spawn"},

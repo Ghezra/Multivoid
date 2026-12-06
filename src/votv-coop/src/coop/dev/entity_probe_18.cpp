@@ -102,7 +102,6 @@ void ApparStep(bool host, uint64_t t) {
     if (host && t >= 88000u) UE_LOGI("[ENTITY] done");
 }
 
-void** ProbeRef(void* o, const wchar_t* n);   // below, with the charge mode's readers
 // VOTVCOOP_ENTITY_PROBE=hunt: the host's hunters go for the nearest player (coop/creatures/hunt_target). HOST 60 s: slot 1
 // sent 25 m away; 64 s: a wasp swarm 5 m from slot 1 and a Krampus 1 m from it, in its attack radius; 96 s: both ended. Every peer, each 2 s from 62 s
 // (`[HUNT]`): the swarm's and the Krampus's distance to the host's player and to slot 1's, and the player Krampus's attack
