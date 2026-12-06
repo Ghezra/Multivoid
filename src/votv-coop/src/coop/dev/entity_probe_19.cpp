@@ -3,6 +3,7 @@
 
 #include "entity_probe_detail.h"   // co-located private header
 
+
 namespace coop::dev::entity_probe::detail {
 
 // VOTVCOOP_ENTITY_PROBE=posterput: a client's poster taken down and put up (Ghezra/Multivoid issue 77). HOST 55 s: a poster
@@ -94,6 +95,135 @@ void PosterPutStep(bool host, uint64_t t) {
     UE_LOGI("[POSTERPUT] %s t=%llu: posters %d; hand %ls eid %u", host ? "host" : "client", static_cast<unsigned long long>(t / 1000u), n,
             hand ? R::ClassNameOf(hand).c_str() : L"-", hand ? static_cast<unsigned>(coop::element::Registry::Get().EidForActor(hand)) : 0u);
     if (t >= 88000u && host) UE_LOGI("[ENTITY] done");
+}
+
+// VOTVCOOP_ENTITY_PROBE=kfix: a kerfur Omega sent to fix the servers, and how its copy moves (a client's kerfur was reported
+// to lag-teleport, and a host's fix run to leave the servers down). HOST 40 s: an Omega spawned.
+// HOST 45 s: the first two servers of the gamemode's list broken. HOST 50 s (VOTVCOOP_KFIX_WHO=client: slot 1 instead):
+// fix_servers pressed on the Omega. Every peer: each frame the nearest Omega's place, counting the frames it moved more
+// than 100 cm in one step (a teleport) and its largest step; each 3 s from 42 s (`[KFIX]`): the broken servers, the Omega's
+// state and place, the jumps and the largest step since the last line.
+bool KfixMode() {
+    static const bool v = coop::config::ReadEnv("VOTVCOOP_ENTITY_PROBE") == "kfix";
+    return v;
+}
+
+void KfixStep(bool host, uint64_t t) {
+    void* const me = coop::players::Registry::Get().Local();
+    if (!me) return;
+    const bool slot1 = !host && coop::players::Registry::Get().LocalPeerId() == 1;
+    static const bool s_clientPress = coop::config::ReadEnv("VOTVCOOP_KFIX_WHO") == "client";
+    ue_wrap::FVector mine{};
+    E::TryGetActorLocation(me, mine);
+    // The Omega this probe spawned, on every peer: the rig save's own Omega, standing at (-1094, 626, 7032), is left out.
+    const std::vector<void*> all = R::FindObjectsByClass(L"kerfurOmega_C");
+    void* omega = nullptr;
+    float bestD = 1e12f;
+    for (void* o : all) {
+        ue_wrap::FVector q{};
+        if (!o || !R::IsLive(o) || R::NameStartsWith(R::NameOf(o), L"Default__") || !E::TryGetActorLocation(o, q)) continue;
+        if (std::fabs(q.X + 1094.f) < 100.f && std::fabs(q.Y - 626.f) < 100.f && std::fabs(q.Z - 7032.f) < 100.f) continue;
+        const float d = (q.X - mine.X) * (q.X - mine.X) + (q.Y - mine.Y) * (q.Y - mine.Y) + (q.Z - mine.Z) * (q.Z - mine.Z);
+        if (d < bestD) { bestD = d; omega = o; }
+    }
+    static int s_step = 0;
+    if (host && s_step == 0 && t >= 40000u) {
+        s_step = 1;
+        coop::dev::spawn_npc::SpawnKerfurOmega();
+        UE_LOGI("[KFIX] host: an Omega spawned");
+    }
+    if (host && s_step == 1 && t >= 45000u) {
+        s_step = 2;
+        std::vector<void*> boxes;
+        ue_wrap::serverbox::ReadServers(boxes);
+        int broke = 0;
+        for (size_t i = 0; i < boxes.size() && broke < 2; ++i)
+            if (boxes[i] && !ue_wrap::serverbox::ReadIsBroken(boxes[i]) && ue_wrap::serverbox::CallBreakServer(boxes[i])) ++broke;
+        UE_LOGI("[KFIX] host: %d of %zu servers broken", broke, boxes.size());
+    }
+    const bool presser = s_clientPress ? slot1 : host;
+    if (presser && s_step <= 2 && t >= 50000u && omega) {
+        s_step = 3;
+        void* const fn = R::FindFunction(R::ClassOf(omega), L"actionName");
+        static const std::string s_cmd = coop::config::ReadEnv("VOTVCOOP_KFIX_CMD");
+        std::wstring name = s_cmd.empty() ? L"Fix_servers" : std::wstring(s_cmd.begin(), s_cmd.end());
+        R::FString fs{name.data(), static_cast<int32_t>(name.size()) + 1, static_cast<int32_t>(name.size()) + 1};
+        ue_wrap::ParamFrame pf(fn);
+        const bool ran = pf.valid() && pf.Set<void*>(L"player", me) && pf.Set<R::FString>(L"name", fs) && ue_wrap::Call(omega, pf);
+        UE_LOGI("[KFIX] %s: %ls on the Omega %p ran=%d", host ? "host" : "client", name.c_str(), omega, ran ? 1 : 0);
+    }
+    // The Omega's prop (prop_kerfurOmega_C) nearest the spawn: VOTVCOOP_KFIX_CMD=Turn_off makes one, which the presser takes
+    // into its hold at 56 s and carries on its walk.
+    void* kprop = nullptr;
+    {
+        float pd = 500.f * 500.f;
+        const ue_wrap::FVector spawnAt{-1057.f, 826.f, 6651.f};
+        for (void* o : R::FindObjectsByClass(L"prop_kerfurOmega_C")) {
+            ue_wrap::FVector q{};
+            if (!o || !R::IsLive(o) || R::NameStartsWith(R::NameOf(o), L"Default__") || !E::TryGetActorLocation(o, q)) continue;
+            const ue_wrap::FVector ref = s_step >= 4 ? mine : spawnAt;
+            const float d = (q.X - ref.X) * (q.X - ref.X) + (q.Y - ref.Y) * (q.Y - ref.Y) + (q.Z - ref.Z) * (q.Z - ref.Z);
+            if (d < pd) { pd = d; kprop = o; }
+        }
+    }
+    static bool s_held = false;
+    if (presser && s_step == 3 && !s_held && t >= 56000u && kprop) {
+        s_held = true;
+        bool collected = false;
+        const bool held = E::CallMainPlayerHoldObject(me, kprop, collected);
+        UE_LOGI("[KFIX] %s: takes the kerfur prop %p into its hold (held=%d collected=%d)", host ? "host" : "client", kprop,
+                held ? 1 : 0, collected ? 1 : 0);
+    }
+    // The presser walks 15 m off at 60 s and back at 85 s: a following Omega follows it.
+    static std::shared_ptr<coop::director::BackgroundWalk> s_walk;
+    static ue_wrap::FVector s_home{};
+    if (presser && s_step == 3 && t >= 60000u) {
+        s_step = 4;
+        s_home = mine;
+        s_walk = coop::director::StartBackgroundWalk(ue_wrap::FVector{mine.X + 1500.f, mine.Y, mine.Z}, 150.f, 20);
+        UE_LOGI("[KFIX] %s: walks 15 m off (ok=%d)", host ? "host" : "client", s_walk ? 1 : 0);
+    }
+    if (presser && s_step == 4 && t >= 85000u) {
+        s_step = 5;
+        s_walk = coop::director::StartBackgroundWalk(s_home, 150.f, 20);
+        UE_LOGI("[KFIX] %s: walks back (ok=%d)", host ? "host" : "client", s_walk ? 1 : 0);
+    }
+    // The copy's own motion, each frame.
+    static void* s_last = nullptr;
+    static ue_wrap::FVector s_prev{};
+    static uint32_t s_jumps = 0, s_frames = 0;
+    static float s_maxStep = 0.f;
+    ue_wrap::FVector now{};
+    if (omega && E::TryGetActorLocation(omega, now)) {
+        if (omega == s_last) {
+            const float st = std::sqrt((now.X - s_prev.X) * (now.X - s_prev.X) + (now.Y - s_prev.Y) * (now.Y - s_prev.Y) +
+                                       (now.Z - s_prev.Z) * (now.Z - s_prev.Z));
+            ++s_frames;
+            if (st > 100.f) ++s_jumps;
+            if (st > s_maxStep) s_maxStep = st;
+        }
+        s_last = omega;
+        s_prev = now;
+    }
+    static uint64_t s_report = 0;
+    if (t < 42000u || t > 225000u || t < s_report) return;
+    s_report = t + 3000u;
+    std::vector<void*> boxes;
+    ue_wrap::serverbox::ReadServers(boxes);
+    int broken = 0;
+    for (void* b : boxes)
+        if (b && ue_wrap::serverbox::ReadIsBroken(b)) ++broken;
+    const int32_t stOff = omega ? R::FindPropertyOffset(R::ClassOf(omega), L"state") : -1;
+    ue_wrap::FVector kp{};
+    if (kprop) E::TryGetActorLocation(kprop, kp);
+    UE_LOGI("[KFIX] %s t=%llu: kerfur prop %p at (%.0f,%.0f,%.0f)", host ? "host" : (slot1 ? "client" : "client2"),
+            static_cast<unsigned long long>(t / 1000u), kprop, kp.X, kp.Y, kp.Z);
+    UE_LOGI("[KFIX] %s t=%llu: broken %d of %zu; Omega %p state %d at (%.0f,%.0f,%.0f); frames %u, jumps >1m %u, max step %.0f cm",
+            host ? "host" : (slot1 ? "client" : "client2"), static_cast<unsigned long long>(t / 1000u), broken, boxes.size(), omega,
+            stOff >= 0 ? static_cast<int>(static_cast<uint8_t*>(omega)[stOff]) : -1, now.X, now.Y, now.Z, s_frames, s_jumps, s_maxStep);
+    s_jumps = s_frames = 0;
+    s_maxStep = 0.f;
+    if (host && t >= 222000u) UE_LOGI("[ENTITY] done");
 }
 
 void FeedStep(bool host, uint64_t t) {

@@ -145,6 +145,10 @@ void Tick(coop::net::Session* session) {
         PosterPutStep(host, t);
         return;
     }
+    if (KfixMode()) {
+        KfixStep(host, t);
+        return;
+    }
     if (FeedMode()) {
         FeedStep(host, t);
         return;

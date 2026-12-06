@@ -440,6 +440,8 @@ bool ForkMode();
 void ForkStep(bool host, uint64_t t);
 bool PosterPutMode();
 void PosterPutStep(bool host, uint64_t t);
+bool KfixMode();
+void KfixStep(bool host, uint64_t t);
 void ScrapStep(coop::net::Session& session, bool host, uint64_t t);
 void FourStep(coop::net::Session& session, bool host, uint64_t t);
 void HostStep(uint64_t now, uint64_t t);
