@@ -13,6 +13,7 @@
 
 #include "miner_drill_detail.h"
 
+#include "coop/config/config.h"
 #include "coop/dev/drill_hand.h"
 #include "coop/net/protocol.h"
 #include "coop/net/session.h"
@@ -38,6 +39,13 @@ namespace MS = coop::miner_sync;
 namespace HB = coop::hand_item;
 
 namespace {
+
+// VOTVCOOP_MINER_DRILL_PLAIN_GPU=1: leg 1's GPU is a plain prop_C named miner_gpu, as a bought or spawned one is, not the
+// prop_gpu_C class (Ghezra/Multivoid issue 75).
+const wchar_t* Leg1GpuClass() {
+    static const bool plain = coop::config::ReadEnv("VOTVCOOP_MINER_DRILL_PLAIN_GPU") == "1";
+    return plain ? L"prop_C" : M::ItemClass(M::kItemGpu);
+}
 
 // The hand state a forged ask rides behind: the wire layout of HandItem (slot, has, the class, the name and the item as
 // length-prefixed strings, then the six floats of the hold transform), the class and item the real hand announces for a GPU.
@@ -282,13 +290,13 @@ void ClientStep(N::Session& s) {
         Go(g_c, C_L1Take);
         return;
     case C_L1Take:
-        if (!coop::dev::drill_hand::TakeIntoHandNow(M::ItemHoldName(M::kItemGpu), M::ItemClass(M::kItemGpu)))
+        if (!coop::dev::drill_hand::TakeIntoHandNow(M::ItemHoldName(M::kItemGpu), Leg1GpuClass()))
             return Invalid("the client's hand could not take a GPU");
         Go(g_c, C_L1Use);
         return;
     case C_L1Use: {
         // The hand lane has queued the hold, so the host has it ahead of the use's ask on the one ordered lane.
-        if (!HB::LocalHandActor() || !HB::OwnAnnounced(M::ItemClass(M::kItemGpu))) { Late("the hand lane never announced the GPU"); return; }
+        if (!HB::LocalHandActor() || !HB::OwnAnnounced(Leg1GpuClass())) { Late("the hand lane never announced the GPU"); return; }
         Held h;
         if (!copy || !ReadHeld(me, h) || !h.actor) return Invalid("the client's hand holds no actor");
         g_ansC = MS::ClientLastAnswer().seq;

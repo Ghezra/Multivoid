@@ -154,12 +154,16 @@ void Refund(int slot, uint32_t eid, uint8_t item) {
 }
 
 // The sender's hand paid for `item`: the hand lane's record of its last announce holds that item, and the hold has a use left.
+// The item is its hold name, as the rig's own use reads it: a GPU bought or spawned is a plain prop_C named miner_gpu, not
+// the prop_gpu_C class, so the use is spent from the class the hand holds (Ghezra/Multivoid issue 75: such a GPU was
+// refused as no hold, and the client's copy had already taken it).
 bool PaidByHand(N::Session& s, int slot, uint8_t item) {
     if (HoldJudgeOff()) return true;
     coop::hand_item::ApplyOwedNow(s, static_cast<uint8_t>(slot));
     const std::wstring held = coop::hand_item::HeldItem(static_cast<uint8_t>(slot));
-    return !held.empty() && _wcsicmp(held.c_str(), M::ItemHoldName(item)) == 0 &&
-           coop::hand_spend::Spend(static_cast<uint8_t>(slot), M::ItemClass(item), 1);
+    if (held.empty() || _wcsicmp(held.c_str(), M::ItemHoldName(item)) != 0) return false;
+    const std::wstring cls = coop::hand_item::LastHeldClass(static_cast<uint8_t>(slot));
+    return coop::hand_spend::Spend(static_cast<uint8_t>(slot), cls.empty() ? M::ItemClass(item) : cls.c_str(), 1);
 }
 
 // The checks the use and the claim share, after the budget and the hand: the sender's world, its body and the rig within its
