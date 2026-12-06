@@ -355,6 +355,7 @@ set(VOTVCOOP_SOURCES
     src/coop/interactables/floppy_slot_entry.cpp
     src/coop/interactables/mirror_slot_entry.cpp
     src/coop/interactables/floppy_slot_sync.cpp
+    src/coop/interactables/floppy_slot_swap.cpp
     src/coop/interactables/floppybox_sync.cpp
     src/coop/interactables/signal_catch_sync.cpp
     src/coop/player/sleep_rest.cpp
@@ -609,6 +610,7 @@ set(VOTVCOOP_SOURCES
     src/harness/autotest/autotest_prop_props.cpp
     src/harness/autotest/autotest_nightmare.cpp
     src/harness/autotest/autotest_level_visit.cpp
+    src/harness/autotest/level_visit_hook.cpp
     src/harness/autotest/autotest_ufo.cpp
     src/harness/autotest/autotest_orb.cpp
     src/harness/autotest/autotest_sky_tp.cpp

@@ -1,6 +1,7 @@
 // coop/player/chair_seat.cpp -- a player sitting on a chair, on every peer. See the header.
 
 #include "coop/player/chair_seat.h"
+#include "ue_wrap/actors/puppet.h"
 
 #include "coop/element/element.h"
 #include "coop/net/protocol.h"
@@ -317,6 +318,22 @@ void OnPeerLeft(int slot) {
 void OnDisconnect() {
     Unfreeze();
     ResetTables();
+}
+
+bool PuppetPose(void* actor, bool seatOwned, bool seatedBit, bool& pose) {
+    const bool chair = !seatOwned && seatedBit;
+    if (seatOwned) pose = false;
+    else if (chair != pose && ue_wrap::puppet::SetOnAtv(actor, chair)) pose = chair;
+    return chair;
+}
+
+ue_wrap::FVector SeatedBodyAt(ue_wrap::FVector at, float yawDeg) {
+    constexpr float kDropCm = 145.f, kAheadCm = 80.f;
+    const float yawRad = yawDeg * 0.01745329252f;
+    at.X += std::cos(yawRad) * kAheadCm;
+    at.Y += std::sin(yawRad) * kAheadCm;
+    at.Z -= kDropCm;
+    return at;
 }
 
 }  // namespace coop::chair_seat

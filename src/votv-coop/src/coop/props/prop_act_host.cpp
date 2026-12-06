@@ -59,9 +59,7 @@ using coop::net::ReliableKind;
 // the request is only counted: nothing is sent to a link that cannot take it.
 constexpr size_t kCap = 2;
 // The pace heads are taken off a slot's queue at: one bucket for the prop verbs and every family that names no pace, and one for each
-// family that does (Family::serveBudget). A player taking props one after another clicks several items a second, and 4 at once and
-// 2 a second slowed every act past the first second to one per 500 ms (issue 45); the queue's cap, one held act per player and the
-// client's one pending act still bound what a sender costs.
+// family that does (Family::serveBudget). 16 and 8: item takes come several a second, which 4 and 2 held to two (issue 45).
 constexpr coop::net::IntentBudget kBudget{16.0f, 8.0f};
 // A HostRun verb's hints and sounds reach its asker through requester_feedback's seams, which settle in the session's first
 // ticks: a request waits at its queue head for them this long, and past it is refused.
@@ -183,15 +181,13 @@ bool RollUnpack(void* actor, uint8_t slot, uint32_t eid) {
 // The lantern prank's notepad converts the same way, whatever the action: a plain notebook and the door-bashing Ariral
 // (arirSlapper_C, a follower the npc lane mirrors through its spawn source) are the host's. So does the Arirals' bomb box on
 // action 4: its explosion is the host's, which the explosion lane sends to every peer (Ghezra/Multivoid issue 64). So does a
-// rolling snowball on action 4: its snowman is a world actor the host mirrors (one with no ground below it shrinks instead,
-// and that copy is destroyed as the client's already is).
+// rolling snowball's: its snowman is a world actor the host mirrors (one with no ground below shrinks, as the client's copy).
 constexpr const wchar_t* kConverts[] = {L"prop_cookingFood_rawPatty_C", L"prop_cookingFood_rawSausage_C",
                                         L"prop_cookingFood_doughBurger_C", L"prop_cookingFood_doughHotdog_C",
                                         L"prop_bombbox_C", L"prop_snowballRoll_C", L"prop_notebook_busterSpawner_C"};
 static_assert(std::size(kConverts) == coop::prop_act_request::kConvertCount, "one watch row per convertible class");
-// The order is the one of prop_act_request's PreConvert<I> rows (patty, sausage, burger dough, hotdog dough, bomb box,
-// snowball, notepad), and the
-// notepad, whose row converts on any action, is the last: a reorder of either table fails the build here.
+// The order is the one of prop_act_request's PreConvert<I> rows (patty, sausage, burger dough, hotdog dough, bomb box, snowball,
+// notepad); the notepad, whose row converts on any action, is the last: a reorder of either table fails the build here.
 constexpr bool ConvertIs(size_t i, std::wstring_view name) { return std::wstring_view(kConverts[i]) == name; }
 static_assert(ConvertIs(0, L"prop_cookingFood_rawPatty_C") && ConvertIs(1, L"prop_cookingFood_rawSausage_C") &&
                   ConvertIs(2, L"prop_cookingFood_doughBurger_C") && ConvertIs(3, L"prop_cookingFood_doughHotdog_C") &&

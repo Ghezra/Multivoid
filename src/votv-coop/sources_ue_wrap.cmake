@@ -41,6 +41,7 @@ set(VOTVCOOP_SOURCES_UE_WRAP_1
     src/ue_wrap/core/script_gate_names.cpp
     src/ue_wrap/core/script_loop.cpp
     src/ue_wrap/engine/engine.cpp
+    src/ue_wrap/engine/engine_lifespan.cpp
     src/ue_wrap/engine/engine_save.cpp
     src/ue_wrap/engine/data_table.cpp
     src/ue_wrap/actors/begin_equipment.cpp

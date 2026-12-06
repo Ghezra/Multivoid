@@ -9,6 +9,7 @@
 
 #include "coop/dev/atv_riders_arm.h"
 #include "coop/dev/puppet_head_probe.h"
+#include "coop/player/chair_seat.h"
 #include "coop/player/client_model.h"
 #include "coop/player/local_body.h"
 #include "coop/player/skin_effects.h"
@@ -530,12 +531,6 @@ void RemotePlayer::ApplySkin(const std::string& skinName) {
         appliedSkin_ = skinName;
 }
 
-// How far below the source's capsule a chair-seated body goes: the seat pose draws the body that far above its actor,
-// as on the ATV, whose seat puts the body 145 cm under the sitter's capsule (ue_wrap/devices/atv_passenger_seat).
-constexpr float kChairBodyDropCm = 145.f;
-// And how far ahead along its facing: the seat pose draws the hips that far behind its actor (coop/player/chair_seat).
-constexpr float kChairBodyAheadCm = 80.f;
-
 void RemotePlayer::OnSeatReleased() {
     bodyYaw_.Reset(curYaw_);
     dirty_ = true;
@@ -563,11 +558,8 @@ void RemotePlayer::ApplyToEngine() {
     // movement drive or footstep is written. curPos_ keeps tracking the wire, so the first apply after the seat lets go
     // resumes from the owner's pose. The cone and the head look below still run.
     const bool seated = coop::puppet_seat::HoldsBody(slot_);
-    // On a chair the source sits at the seat, its capsule there and attached to the chair, so the stream's pose is the
-    // seat's and the AnimBP's seat pose (the ATV's, which a kerfur rides in) is what shows it. Applied on the bit's edges.
-    const bool chair = !seated && (curStateBits_ & coop::net::kStateBitSeated) != 0;
-    if (seated) chairPose_ = false;  // the seat owner (an ATV's or a chair's) sets the pose and lets it go itself
-    else if (chair != chairPose_ && Pup::SetOnAtv(actor_, chair)) chairPose_ = chair;
+    // On a chair: the seat pose, and the body drawn at the seat (coop/player/chair_seat).
+    const bool chair = coop::chair_seat::PuppetPose(actor_, seated, (curStateBits_ & coop::net::kStateBitSeated) != 0, chairPose_);
     float shownYaw = bodyYaw_.Yaw();
     if (seated) {
         // The cone's yaw is measured against the body's actual world yaw, which the ATV turns.
@@ -577,14 +569,7 @@ void RemotePlayer::ApplyToEngine() {
         // The wire carries the source's actor Z (the capsule centre, MTA's vPos shape, unaffected by BP
         // init transients), and the puppet's actor is the wire pose unchanged: both ends are
         // mainPlayer_C, so no actor-level Z or yaw offset exists.
-        ue_wrap::FVector at = WorldPosForWrite();
-        if (chair) {
-            const float yawRad = shownYaw * 0.01745329252f;
-            at.X += std::cos(yawRad) * kChairBodyAheadCm;
-            at.Y += std::sin(yawRad) * kChairBodyAheadCm;
-            at.Z -= kChairBodyDropCm;
-        }
-        E::SetActorLocation(actor_, at);
+        E::SetActorLocation(actor_, chair ? coop::chair_seat::SeatedBodyAt(WorldPosForWrite(), shownYaw) : WorldPosForWrite());
         // bodyYaw_ (the presentation), not curYaw_ (the wire truth): standing, the body holds so the
         // head can lead.
         E::SetActorRotation(actor_, ue_wrap::FRotator{0.f, shownYaw, 0.f});
