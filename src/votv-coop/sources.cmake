@@ -669,6 +669,9 @@ set(VOTVCOOP_SOURCES
     src/harness/autotest/autotest_crowbar.cpp
     src/harness/autotest/autotest_data_case.cpp
     src/harness/autotest/autotest_atv_passenger.cpp
+    src/harness/autotest/autotest_atv_passenger_01.cpp
+    src/harness/autotest/autotest_atv_passenger_02.cpp
+    src/harness/autotest/autotest_atv_passenger_03.cpp
     src/harness/autotest/autotest_kerfus_wheels.cpp
     src/harness/autotest/autotest_vidcam_drop.cpp
     src/harness/autotest/autotest_backrooms_probe.cpp
