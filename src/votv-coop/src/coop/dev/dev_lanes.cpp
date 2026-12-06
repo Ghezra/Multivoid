@@ -458,9 +458,8 @@ void EndSession() {
     coop::dev::prop_act_verb_drill::OnDisconnect();  // [dev] the walks are cancelled and the steps start over; a host that finished its legs keeps the props for a joiner
     coop::dev::prop_act_fire_drill::OnDisconnect();  // [dev] the fire drill's steps start over; a host that lit a fire for a joiner keeps it
     coop::dev::pd_measure::OnDisconnect();  // [dev] the steps and the words start over
-    coop::dev::prop_act_verb_drill::OnDisconnect();
     coop::dev::camera_lane_drill::OnDisconnect();  // [dev] the camera lanes' drill: its walk cancelled
-    coop::dev::prop_act_port_drill::OnDisconnect();  // [dev] the ported families' drill: its walks cancelled, its steps start over  // [dev] the walks are cancelled and the steps start over; a host that finished its legs keeps the props for a joiner
+    coop::dev::prop_act_port_drill::OnDisconnect();  // [dev] the ported families' drill: its walks cancelled, its steps start over
     coop::dev::meadow_selftest::OnDisconnect();  // [dev] a rejoin's peers run their legs again
     coop::dev::lid_drill::OnDisconnect();  // [dev] the PC and the legs belong to one world
     coop::dev::subject_drill::OnDisconnect();  // [dev] the drives and the legs belong to one world
@@ -750,9 +749,8 @@ void TickDrills(coop::net::Session& session) {
     coop::dev::prop_act_verb_drill::Tick(&session);  // [dev] the chest and bee box drill (a latched enum read when off)
     coop::dev::prop_act_fire_drill::Tick(&session);  // [dev] the fire drill (a latched enum read when off)
     coop::dev::pd_measure::Tick(&session);  // [dev] the host-run hit measure (a latched enum read when off)
-    coop::dev::prop_act_verb_drill::Tick(&session);
     coop::dev::camera_lane_drill::Tick(&session);  // [dev] the camera lanes' drill (a latched enum read when off)
-    coop::dev::prop_act_port_drill::Tick(&session);  // [dev] the ported families' drill (a latched enum read when off)  // [dev] the chest and bee box drill (a latched enum read when off)
+    coop::dev::prop_act_port_drill::Tick(&session);  // [dev] the ported families' drill (a latched enum read when off)
     coop::dev::death_seam_census::Tick();  // [dev] every element end the death seam announces (latched read when off)
     coop::dev::damage_probe::Tick();  // [dev] every player damage verb call: whose body, source, caller (latched read when off)
     coop::dev::hand_record_drill::Tick(&session);  // [dev] the held item's record drill (a latched read when off)
