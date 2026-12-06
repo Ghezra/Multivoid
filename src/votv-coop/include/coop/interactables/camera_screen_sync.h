@@ -1,20 +1,15 @@
 // coop/interactables/camera_screen_sync.h -- a security camera's name, and the camera a TV shows, are the host's.
 //
-// A camera's name (`cameraName`) is written by the laptop's camera slot when its name box is committed, and a TV
-// shows a camera through its interface's search box: bindCamera(name) finds the camera of that name and setAsSecurity
-// turns the TV to it. Each ran on its own machine alone, so a renamed camera kept its old name on the others and a TV
-// showed its camera on its own machine alone (Ghezra/Multivoid issue 54). Both are the host's, on CameraNameAsk/State
-// and TvCameraAsk/State:
-
-//   CLIENT -- its own rename is cancelled at the name box's commit, and its TV pick at bindCamera and the setAsSecurity
-//             after it; the name, or the TV's camera, is asked of the host.
-//   HOST   -- serves each sender's asks from its own queues at a bounded rate, judges a rename's reach from the screen
-//             device the camera slots are on (camera_toggle_intent::JudgeAtScreen) and a pick's from the TV (a sender
-//             with no body yet waits), writes the name or binds its TV, and sends it to every player; a refusal is
-//             counted and answered with the host's name or TV, to the asker alone. After its own change it sends it,
-//             and every name and TV changed this session to a joiner. Each second it names to every client any camera
-//             whose name they were not told, its game-given default `CAM_<n>` too (numbered by each machine's own
-//             list, so a camera made after a join, an Omega turned on, was apart).
+// The laptop's camera slot writes a camera's `cameraName` at its name box's commit; a TV's search box shows a camera by
+// bindCamera(name) and setAsSecurity. Each ran on its own machine alone, so a rename and a TV's camera stayed local
+// (Ghezra/Multivoid issue 54). Both are the host's, on CameraNameAsk/State and TvCameraAsk/State:
+//   CLIENT -- its rename is cancelled at the commit and its TV pick at bindCamera and setAsSecurity, and asked of the host.
+//   HOST   -- serves each sender's queue at a bounded rate; judges a rename's reach from the camera slots' screen
+//             (camera_toggle_intent::JudgeAtScreen) and a pick's from the TV (a sender with no body yet waits); writes the
+//             name or binds its TV and sends it to every player. A refusal is counted and answered with the host's name or
+//             TV, to the asker alone. It sends its own changes, every change of the session to a joiner, and each second any
+//             camera's name a client was not told, its default `CAM_<n>` too (numbered per machine, so a camera made after a
+//             join was apart).
 //   CLIENT -- writes the host's name, or binds its own TV to its own copy of the camera by that copy's name.
 // Game thread.
 

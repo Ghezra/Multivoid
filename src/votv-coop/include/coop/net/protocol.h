@@ -4581,15 +4581,14 @@ inline constexpr uint8_t kPropActVerbBytes = 28;
 // refused as an unknown family. Fire is an aspect of any burning prop (its state kind 10, one byte). The Crate family (the arir crate's
 // alarm, which the host runs on its own copy) carries an all-zero `verb` and its state kind 11, one byte: `alarm`. Dead is the answer to
 // an asker the host holds as dead, for every verb.
-
-// Ghezra/Multivoid's, above upstream's: UsedOn (a held item used on a world prop that turns it into another,
-// coop/props/prop_act_usedon) names the prop and carries its kind in `verb`, one byte 1..8; HostAction (a client's action 4 on a
-// prop the host runs, coop/props/prop_act_hostact) its kind, one byte 1..4. TorchTake (a client's take of the torch a torch holder
-// holds, coop/props/prop_act_torch) names the mounted torch and carries nothing.
 enum class PropActFamily : uint8_t { Pocket = 1, Use = 2, Hold = 3, OmegaPutOn = 4, OmegaTakeOff = 5, BucketSoap = 6, BucketJar = 7,
                                      BucketDip = 8, BucketMix = 9, BucketTrowel = 10, BagTransfer = 11, Chest = 12, Hive = 13,
                                      Switch = 14, ChurnCrank = 15, ChurnPour = 16, Vending = 17, WaspNest = 18, Dodec = 19, Rune = 20, Fire = 21,
                                      Crate = 22,
+                                     // Ghezra/Multivoid's, above upstream's: UsedOn (a held item used on a world prop that turns
+                                     // it into another, coop/props/prop_act_usedon) carries its kind in `verb`, one byte 1..8;
+                                     // HostAction (a client's action 4 the host runs, coop/props/prop_act_hostact) its kind, one
+                                     // byte 1..4; TorchTake (a client's take of a holder's torch, coop/props/prop_act_torch) nothing.
                                      UsedOn = 23, HostAction = 24, TorchTake = 25,
                                      // The fork's own families take bytes from 201 on, clear of upstream's: Curio, Critter, Stock
                                      // and Gadget (props whose state the host keeps, coop/props/prop_act_curio and its kin),

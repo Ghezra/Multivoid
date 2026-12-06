@@ -1,20 +1,16 @@
 // coop/props/prop_act_consume.cpp -- the Consume family (205 of prop_act's registry): a client's own use of a shared prop that
-// feeds or hands something to that player and spends a count the host keeps. Two-phase: reserved, granted, replayed on the asker's
-// copy, committed, and written at the commit (Apply::AtCommit).
-
-// 0.9.0n, each at actionOptionIndex: a vaccine's action 4 is its shot (its user's effect and hurt) and leaves it `used`; a
-// pizza's action 4, while its box is open, feeds the player and takes one of its `health` (slices); a pumpkin pie's hands a slice
-// and a shrimp bowl's drops a shrimp (`piecesLeft`, `shrimps`; each ends at none); a gamer yogurt's first opens it (`open`, a
-// rolled `cap`) and each later one feeds and spends a `uses`; a disc box's action 7 takes its last USB stick into the hand. At
-// playerUsedOn: a held USB stick goes into a disc box (`discs`, at most 20, the stick destroyed), and a held gas can is filled
-// from a Firetank gas tank (its refuel: min(the tank's fuel, 1000, 100 - the can's amount)). The feed, the hand and the can are
-// the player's own; the count is shared. A grill's action 7 takes its lid into the hand (`hasLid`, a lid prop named bbq_1); its
-// playerUsedOn puts a held lid back (the lid destroyed); its addCoal, from a held coal's left use, adds one of its `coals` (at most
-// 16, the coal destroyed); the grill's state is the kitchen family's (coop/props/prop_act_kitchen). A client's use is cancelled and asked: the host reserves the prop, the client's copy
-// replays the game's own use under prop_act's latch (its player fed, its hand filled) and commits whether the count moved; at the
-// commit the host spends the count on its copy, the hand's stick by the hand lane, and the stock family tells it
-// (coop/props/prop_act_stock). An abort puts the asker's copy back. Ported from Ghezra/Multivoid's prop verb lane, where the
-// client ran each use first and told the host after.
+// feeds or hands something to that player and spends a count the host keeps. Two-phase: reserved, granted, replayed on the
+// asker's copy, committed, and written at the commit (Apply::AtCommit).
+//
+// 0.9.0n, at actionOptionIndex: a vaccine's action 4 is its shot and leaves it `used`; an open pizza's action 4 feeds and takes a
+// `health` (slice); a pumpkin pie hands a slice and a shrimp bowl drops a shrimp (`piecesLeft`, `shrimps`); a gamer yogurt's
+// first opens it (`open`, a rolled `cap`), each later one feeds and spends a `uses`; a disc box's action 7 takes its last USB
+// stick into the hand. At playerUsedOn: a held USB stick goes into a disc box (`discs`, at most 20), a held gas can fills from a
+// Firetank gas tank (min(its fuel, 1000, 100 - the can's amount)). A grill's action 7 takes its lid into the hand (`hasLid`), its
+// playerUsedOn puts a held lid back, its addCoal adds one of its `coals` (at most 16); its state is the kitchen family's. A
+// client's use is cancelled and asked: the host reserves the prop, the asker's copy replays the game's own use under prop_act's
+// latch and commits whether the count moved; at the commit the host spends the count on its copy and the stock family tells it
+// (coop/props/prop_act_stock). An abort puts the asker's copy back. Ported from Ghezra/Multivoid's prop verb lane.
 
 #include "prop_act_kit.h"  // co-located private header
 
