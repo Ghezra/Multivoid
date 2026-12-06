@@ -33,6 +33,12 @@ const char* OnCue(const coop::net::ShotCuePayload& p);
 // was found and ended.
 bool Play(const coop::net::ShotCuePayload& p);
 
+// The kavotia gun's and the Igetis gun's beam (their fire body's own cosmetic), drawn from `gun`'s muzzle along the aim: a
+// watcher draws it on the shooter's hand mirror, and a client shooter, whose body is cancelled, on its own gun. False when
+// the asset, the muzzle or a call did not resolve. HasBeam: whether a row's gun draws one.
+bool HasBeam(uint8_t rowId);
+bool PlayBeam(void* gun, const float origin[3], const float dir[3]);
+
 // Move the copies, end the ones past their life, struck or gone. Cheap while none is held; every tick.
 void Tick();
 

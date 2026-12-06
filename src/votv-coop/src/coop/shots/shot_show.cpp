@@ -13,6 +13,7 @@
 #include "coop/shots/shot_counters.h"
 #include "coop/shots/shot_rows.h"
 
+#include "ue_wrap/core/asset_load.h"
 #include "ue_wrap/core/cached_obj_ref.h"
 #include "ue_wrap/core/call.h"
 #include "ue_wrap/core/class_resolve.h"
@@ -566,6 +567,54 @@ void InstallTickWatches() {
 
 }  // namespace
 
+bool HasBeam(uint8_t rowId) { return rowId == 9 || rowId == 10; }   // the kavotia gun and the Igetis gun
+
+// Their fire body's cosmetic: eff_kavotiaShoot attached at the muzzle, its beam (emitter 5) to the first static or dynamic
+// surface along the aim within 500 m, else the trace's end, as the body draws it (prop_funGun_kavotia / _igetis,
+// fireBulletPrimary 14-17).
+bool PlayBeam(void* gun, const float origin[3], const float dir[3]) {
+    static void* s_beam = nullptr;
+    static bool s_beamSaid = false;
+    if (!s_beam) s_beam = ue_wrap::asset_load::LoadObjectByPath(L"/Game/particles/eff_kavotiaShoot.eff_kavotiaShoot");
+    if (!s_beam) {
+        if (!s_beamSaid) UE_LOGW("shots: the fun guns' beam asset did not load -- their shots show no beam");
+        s_beamSaid = true;
+        return false;
+    }
+    void* comp = nullptr;
+    if (!gun || !ReadAt(gun, g_muzzleOff.Of(gun), &comp, sizeof(comp)) || !comp || !R::IsLive(comp)) return false;
+    const FVector from{origin[0], origin[1], origin[2]};
+    const FVector to{origin[0] + dir[0] * 50000.f, origin[1] + dir[1] * 50000.f, origin[2] + dir[2] * 50000.f};
+    ue_wrap::trace::Hit hit{};
+    const FVector end = ue_wrap::trace::LineHitStatDyn(gun, from, to, &hit) && hit.blocked ? hit.point : to;
+    static void* s_statics = nullptr;
+    if (!s_statics) s_statics = R::FindClassDefaultObject(ue_wrap::profile::name::GameplayStaticsClass);
+    ue_wrap::ParamFrame f(s_statics ? R::FindDispatchFunctionCached(R::ClassOf(s_statics), L"SpawnEmitterAttached") : nullptr);
+    if (!f.valid()) return false;
+    const FVector none{0.f, 0.f, 0.f}, one{1.f, 1.f, 1.f};
+    const FRotator noRot{};
+    f.Set<void*>(L"EmitterTemplate", s_beam);
+    f.Set<void*>(L"AttachToComponent", comp);
+    f.SetRaw(L"Location", &none, sizeof(none));
+    f.SetRaw(L"Rotation", &noRot, sizeof(noRot));
+    f.SetRaw(L"Scale", &one, sizeof(one));
+    f.Set<uint8_t>(L"LocationType", 0);
+    f.Set<bool>(L"bAutoDestroy", true);
+    f.Set<uint8_t>(L"PoolingMethod", 0);
+    f.Set<bool>(L"bAutoActivate", true);
+    if (!ue_wrap::Call(s_statics, f)) return false;
+    void* const psc = f.Get<void*>(L"ReturnValue");
+    ue_wrap::ParamFrame t(psc ? R::FindDispatchFunctionCached(R::ClassOf(psc), L"SetBeamTargetPoint") : nullptr);
+    const bool ok = t.valid() && t.Set<int32_t>(L"EmitterIndex", 5) && t.SetRaw(L"NewTargetPoint", &end, sizeof(end)) &&
+                    t.Set<int32_t>(L"TargetIndex", 0) && ue_wrap::Call(psc, t);
+    static uint32_t s_drawn = 0;
+    if (ok && ++s_drawn <= 3)
+        UE_LOGI("shots: a fun gun's beam drawn to (%.0f,%.0f,%.0f), %.0f cm (#%u)", end.X, end.Y, end.Z,
+                std::sqrt((end.X - from.X) * (end.X - from.X) + (end.Y - from.Y) * (end.Y - from.Y) + (end.Z - from.Z) * (end.Z - from.Z)),
+                s_drawn);
+    return ok;
+}
+
 bool Play(const coop::net::ShotCuePayload& p) {
     const Row* row = FindRow(p.row);
     if (!row) return false;
@@ -578,6 +627,8 @@ bool Play(const coop::net::ShotCuePayload& p) {
     }
     if (row->kind == Kind::Hitscan || row->kind == Kind::Hosted) {
         PlayHitscan(p);
+        // The fun guns' beam, which their body drew on the shooter's screen alone (Ghezra/Multivoid issue 78).
+        if (HasBeam(row->id)) PlayBeam(coop::hand_item::MirrorActorForSlot(p.slot), p.origin, p.dir);
         return true;
     }
     return RowHasShowCopy(*row) && SpawnCopy(p, *row);

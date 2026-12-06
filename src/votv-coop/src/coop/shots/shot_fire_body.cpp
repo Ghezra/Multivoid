@@ -356,6 +356,11 @@ SG::Verdict CancelHosted(Body& b) {
         UE_LOGI("shots: body seq=%u row=%u role=client cancelled (the host makes the shot)", static_cast<unsigned>(b.seq),
                 static_cast<unsigned>(b.row->id));
     }
+    // The beam the cancelled body would have drawn here, the shooter's own (Ghezra/Multivoid issue 78).
+    if (b.viewRead && coop::shots::show::HasBeam(b.row->id)) {
+        const float o[3] = {b.origin.X, b.origin.Y, b.origin.Z}, d[3] = {b.dir.X, b.dir.Y, b.dir.Z};
+        coop::shots::show::PlayBeam(b.gun.Get(), o, d);
+    }
     SendShot(b, b.viewRead ? EndOf(b) : FVector{});
     return SG::Verdict::Cancel;
 }
