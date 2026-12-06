@@ -490,6 +490,8 @@ void Update(net::Session& session, void* localPlayer) {
             if (HandleShotsEvent(session, msg)) break;
             if (HandleEconomyEvent(session, msg, localPlayer)) break;
             if (HandlePropDriveEvent(session, msg)) break;
+            if (HandleForkPropEvent(session, msg)) break;   // Ghezra/Multivoid's prop kinds
+            if (HandleForkWorldEvent(session, msg)) break;  // Ghezra/Multivoid's world kinds
             if (HandlePropDeviceEvent(session, msg)) break;
             if (HandleFoodEvent(session, msg)) break;
             if (HandleAmbientEvent(session, msg)) break;

@@ -90,9 +90,6 @@ bool HandleRequesterFeedbackEvent(net::Session& session,
 bool HandleCheatEvent(net::Session& session,
                       const net::Session::ReliableMessage& msg);
 
-// ATV part family: a client's work on an ATV's wheels or spare. AtvPartIntent checks role()==Host and a
-// client sender slot here and hands the request to the host's judge (coop/interactables/atv_part_intent).
-
 // ATV part family: a client's work on an ATV's wheels or spare, and its spawn-menu ATV. AtvPartIntent checks
 // role()==Host and a client sender slot here and hands the request to the host's judge
 // (coop/interactables/atv_part_intent); AtvSpawnAsk does the same for the spawn (coop/interactables/atv_spawn_ask).
@@ -126,24 +123,6 @@ bool HandleEconomyEvent(net::Session& session,
 // and answer. PropDriveEnd on the host is a syncing client's End, handed to the claim judge; on a client
 // it is the host's End, applied by the stream's receiver. PropSyncClaim checks role()==Host AND a client
 // sender slot; PropSyncAnswer is the HOST->CLIENT verdict, refused from a client at the host's edge, and
-// PropHoldRefused the host's refusal of a second hold, to every client; FoodState a world
-// food's condition, host to all, FoodBite a client's bite and FoodRelease the food it let go, client to host,
-// FoodHand the food in a hand, holder to all;
-// MediaDeviceState a placed radio's or TV's state, host to all or a client's edit to the host; AmbientTreeState a
-// walking tree's size and landing and AmbientFixtureState a dirt hole's or beehive branch's place, host to all;
-// SusHoleIntent a client's sus hole for the host to make, dropped on a client; WalkerSeen whether the player a
-// walker hunts has it on screen, client to host, and WalkerState the host's walker's pose and the player it hunts,
-// host to all. DevLoadFiller
-// is the developer filler of the syncer drill's load arm, host to client; DevParityReport is the pile deferral
-// drill's report, client to host; DevContainerParity is the container join drill's.
-bool HandlePropDriveEvent(net::Session& session,
-                          const net::Session::ReliableMessage& msg);
-
-// Device family: the machines a player runs, each a host state to all and a client's ask to the host. The
-// extinguisher (FireExtState, FireExtIntent), the mining rig (MinerState, MinerIntent), the robot cleaner
-// (RoombaState, RoombaIntent) and the woodchipper (WoodchipperState, WoodchipperIntent) each check the
-// direction against role() and the exact length here, then hand the payload to the device's own module.
-
 // PropHoldRefused the host's refusal of a second hold, to every client; SusHoleIntent a client's sus hole for the host
 // to make, dropped on a client; ChipScrapAsk a client's shovel or rake scoop of a trash pile, for the host to judge
 // and run; GroundHoseState a laid garden hose's record or its end, host to all, and GroundHoseIntent a client's hose
@@ -183,5 +162,21 @@ bool HandlePropDeviceEvent(net::Session& session,
 // alarms, the server box, roaches, inventory pickups, chat, the host's world save, and the time, sky and
 // weather stream.
 bool HandleWorldEvent(const net::Session::ReliableMessage& msg);
+
+// ---- the fork's families (Ghezra/Multivoid) ----------------------------------------------------------------------
+//
+// Each case checks its way (a client's ask on the host from a client's slot, the host's word on a client from slot
+// 0, or either for a kind that goes both ways) and its exact length, then hands the message to its lane.
+//
+// Fork prop family: a prop's or an item's state and a client's ask to the host -- fishing, buckets, digging, the arir
+// gun, the flamethrower and the crank, the mic repeater, soap, boards, dolls, paper, wires, welds, struts and glue,
+// photos, tape, prop fires, a prop's rest, open containers and buried loot (coop/dispatch/event_dispatch_fork_props).
+bool HandleForkPropEvent(net::Session& session, const net::Session::ReliableMessage& msg);
+
+// Fork world family: the world's machines and creatures -- cameras and TVs, the bay window, the remote drone, a wall
+// builder's preview, the cave rock, chairs, battery and car chargers, the agrav, the Kerfur's colour and hold, the
+// Erie, zombies, Halloween and Easter, a creature's montage, the arir rep, anomalies and building asks
+// (coop/dispatch/event_dispatch_fork_world).
+bool HandleForkWorldEvent(net::Session& session, const net::Session::ReliableMessage& msg);
 
 }  // namespace coop::event_feed

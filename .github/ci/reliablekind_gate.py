@@ -106,6 +106,8 @@ FAMILY_FILES = [
     "src/coop/dispatch/event_dispatch_kerfur_command.cpp",
     "src/coop/dispatch/event_dispatch_atv_part.cpp",
     "src/coop/dispatch/event_dispatch_shots.cpp",
+    "src/coop/dispatch/event_dispatch_fork_props.cpp",   # Ghezra/Multivoid's prop kinds
+    "src/coop/dispatch/event_dispatch_fork_world.cpp",   # Ghezra/Multivoid's world kinds
 ]
 # event_feed's own top-level switch: the handful of specials that are disjoint from every
 # family (Join / Balance / Teleport / Wisp / Snapshot / the handshake kinds).

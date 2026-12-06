@@ -61,6 +61,8 @@ set(VOTVCOOP_SOURCES
     src/coop/dispatch/event_dispatch_entity.cpp
     src/coop/dispatch/event_dispatch_intent.cpp
     src/coop/dispatch/event_dispatch_prop_drive.cpp
+    src/coop/dispatch/event_dispatch_fork_props.cpp
+    src/coop/dispatch/event_dispatch_fork_world.cpp
     src/coop/dispatch/event_dispatch_prop_device.cpp
     src/coop/dispatch/event_dispatch_food.cpp
     src/coop/dispatch/event_dispatch_ambient.cpp

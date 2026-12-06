@@ -8,65 +8,14 @@
 
 #include "event_dispatch.h"  // co-located private header (src tree, not include/)
 
-#include "coop/props/open_container_sync.h"
-#include "coop/props/doll_sync.h"
-#include "coop/props/paper_draw_sync.h"
-#include "coop/building/building_ask.h"
-#include "coop/creatures/kerfur_hold_sync.h"
-#include "coop/creatures/erie_sync.h"
-#include "coop/creatures/zombie_sync.h"
-#include "coop/world/halloween_sync.h"
-#include "coop/world/easter_sync.h"
-#include "coop/creatures/ambient_creature_sync.h"
-#include "coop/creatures/walker_gaze_host.h"
-#include "coop/creatures/walker_state_client.h"
-#include "coop/world/ambient_fixture_sync.h"
-#include "coop/world/arir_rep_sync.h"
-#include "coop/dev/container_parity.h"     // the container join drill's report receiver
-#include "coop/dev/prop_syncer_drill.h"    // the drill's filler receiver
-#include "coop/dev/pile_defer_report.h"    // the pile deferral drill's report receiver
 #include "coop/element/registry.h"
-#include "coop/props/prop_fire_sync.h"
-#include "coop/props/fishing_sync.h"  // a fishing rod's line, bait and catch, every player's
-#include "coop/props/arir_gun_sync.h"  // an arir gun's beam, every player's
-#include "coop/interactables/window_dirt_sync.h"
-#include "coop/interactables/window_stroke_sync.h"
 #include "coop/props/photo_flash_sync.h"  // a camera's shutter and flash, every player's
-#include "coop/props/soap_sync.h"         // a soap bar's uses, the host's
-#include "coop/interactables/camera_screen_sync.h"  // a camera's name and a TV's camera, the host's
-#include "coop/interactables/camera_aim_sync.h"  // a camera turned by any player, the host's
-#include "coop/interactables/door_dent_sync.h"  // a hit door's leaves, the host's
-#include "coop/interactables/camera_watch_sync.h"  // a camera watched by any player, the host's  // the bay window's grime picture, the host's  // a frame's or poster's custom picture name, the host's
-#include "coop/props/bucket_pour.h"
-#include "coop/props/rdrone_sync.h"  // a remote drone's flight, switch and energy, the host's
-#include "coop/player/hand_record_sync.h"  // a held item's own record on its hand mirrors
-#include "coop/items/wall_preview_sync.h"  // a wall builder's aiming preview
-#include "coop/world/build_sync.h"
-#include "coop/world/ground_hose_sync.h"
-#include "coop/interactables/garbage_bin_sync.h"
-#include "coop/props/container_break.h"
-#include "coop/world/spill_sync.h"
 #include "coop/items/item_contents.h"      // the host's count of a held item, set on its holder
 #include "coop/interactables/cremator_fuel.h"  // the cremator's fuel, valve and nozzle, the host's
-#include "coop/props/wire_sync.h"  // a wire, its circuit and its parts, the host's
-#include "coop/props/joint_sync.h"  // a weld, a strut and a glue point, the host's
-#include "coop/props/photo_sync.h"  // a printed photo's picture, the host's save's
-#include "coop/props/tape_sync.h"   // a tape's repair, the host's
 #include "coop/world/plant_edit_gate.h"
 #include "coop/world/plant_sync.h"
-#include "coop/world/media_device_sync.h"            // a placed radio's track and play state
-#include "coop/interactables/generator_sync.h"
-
 #include "coop/props/printer_sync.h"
 #include "coop/world/flood_sync.h"
-#include "coop/creatures/kerfur_color_sync.h"
-#include "coop/creatures/kerfur_dress_sync.h"
-#include "coop/world/cave_rock_sync.h"
-#include "coop/player/chair_seat.h"
-#include "coop/interactables/battery_charger_sync.h"
-#include "coop/interactables/car_charger_sync.h"
-#include "coop/world/agrav_sync.h"
-#include "coop/props/prop_rest_sync.h"
 #include "coop/world/sound_relay.h"
 #include "coop/interactables/atv_host_judge.h"
 #include "coop/interactables/atv_host_sync.h"
@@ -75,28 +24,25 @@
 #include "coop/props/dingus_sync.h"  // a found dingus: a client's report, the host's word
 #include "coop/props/prop_pry_host.h"      // a client's pry ask, judged by the host
 #include "coop/props/prop_pry_sync.h"      // the host's pried-prop state, applied by a client
+#include "coop/player/hand_record_sync.h"  // a held item's own record on its hand mirrors
 #include "coop/world/cover_sync.h"  // the desk's back plates and the stations' doors
 #include "coop/props/prop_syncer.h"        // the client's answer receiver
 #include "coop/props/bucket_sync.h"        // a bucket's water and concrete: the host's rows, a client's asks
 #include "coop/props/prop_syncer_host.h"   // the host's claim judge and a client's End
 
-#include "coop/world/anomaly_ask.h"
-#include "coop/world/whiteboard_sync.h"
-
+#include "coop/interactables/garbage_bin_sync.h"
+#include "coop/interactables/door_dent_sync.h"  // a hit door's leaves, the host's
+#include "coop/props/container_break.h"
+#include "coop/world/ground_hose_sync.h"
+#include "coop/world/spill_sync.h"
 #include "coop/props/craft_sync.h"
-#include "coop/props/detector_sync.h"
-#include "coop/props/flame_sync.h"
-#include "coop/voice/repeater_voice.h"
-#include "coop/world/dig_sync.h"
 #include "coop/props/chip_scrap_sync.h"
 #include "coop/world/sus_hole_intent.h"
-#include "coop/creatures/npc_montage_relay.h"
 #include "ue_wrap/core/log.h"
 #include "ue_wrap/devices/atv.h"   // ClampCharge: a host state's battery
 
 #include <cmath>
 #include <cstring>
-#include <unordered_set>
 
 namespace coop::event_feed {
 
@@ -112,34 +58,8 @@ void DropFlood(const net::Session::ReliableMessage& msg) {
                 static_cast<size_t>(msg.payloadLen), msg.senderPeerSlot, static_cast<unsigned long long>(n));
 }
 
-// Every fishing message the dispatcher drops (the wrong way, the wrong length or out of range), one counter.
-void DropFish(const net::Session::ReliableMessage& msg) {
-    static uint64_t s_dropped = 0;
-    const uint64_t n = ++s_dropped;
-    if ((n & (n - 1)) == 0)
-        UE_LOGW("event_feed: a fishing message dropped (the wrong way, of %zu bytes or out of range), from slot %d: %llu so far",
-                static_cast<size_t>(msg.payloadLen), msg.senderPeerSlot, static_cast<unsigned long long>(n));
-}
-
 // A printed model's bounds in whole centimetres, as a stand-in box is built from them: a half extent from 0 to 40 m and a
 // centre within 40 m either side of the mesh's origin. A box past that would be a physics body of a size no print has.
-// The way a fork lane's kind may come (none is in the host relay's list, so a client hears it from the host alone): a
-// client's ask to the host, from a client's slot; the host's word to a client, from slot 0; or either. A message the
-// other way, or from a slot the way does not name, is dropped and said once a kind.
-bool ToHost(const net::Session& s, const net::Session::ReliableMessage& m) {
-    return s.role() == net::Role::Host && m.senderPeerSlot > 0 && m.senderPeerSlot < static_cast<int>(net::kMaxPeers);
-}
-bool ToClient(const net::Session& s, const net::Session::ReliableMessage& m) {
-    return s.role() == net::Role::Client && m.senderPeerSlot == 0;
-}
-bool EitherWay(const net::Session& s, const net::Session::ReliableMessage& m) { return ToHost(s, m) || ToClient(s, m); }
-void DropWay(const net::Session::ReliableMessage& m) {
-    static std::unordered_set<uint16_t> s_said;
-    if (s_said.insert(static_cast<uint16_t>(m.kind)).second)
-        UE_LOGW("event_feed: kind %u the wrong way or from slot %d -- dropping (said once a kind)",
-                static_cast<unsigned>(m.kind), m.senderPeerSlot);
-}
-
 bool PrintBoundsSane(const int16_t half[3], const int16_t centre[3]) {
     constexpr int kMaxCm = 4000;
     for (int i = 0; i < 3; ++i)
@@ -290,24 +210,6 @@ bool HandlePropDriveEvent(net::Session& session,
         else ::coop::cover_sync::OnState(p);
         break;
     }
-    case net::ReliableKind::FishAsk:
-    case net::ReliableKind::FishState: {
-        // FishAsk CLIENT->HOST, FishState HOST->ALL (coop/props/fishing_sync). Exact length, fields checked by the lane.
-        const bool ask = msg.kind == net::ReliableKind::FishAsk;
-        net::FishPayload p{};
-        if (ask != (session.role() == net::Role::Host) || msg.payloadLen != sizeof(net::FishPayload)) {
-            DropFish(msg);
-            break;
-        }
-        std::memcpy(&p, msg.payload, sizeof(p));
-        if (!::coop::fishing_sync::WellFormed(ask, p)) {
-            DropFish(msg);
-            break;
-        }
-        if (ask) ::coop::fishing_sync::OnAsk(msg.senderPeerSlot, p);
-        else ::coop::fishing_sync::OnState(p);
-        break;
-    }
     case net::ReliableKind::DingusFound:
     case net::ReliableKind::DingusReport: {
         // DingusFound HOST->ALL, DingusReport CLIENT->HOST (coop/props/dingus_sync). Exact length, then a well-formed key.
@@ -359,22 +261,6 @@ bool HandlePropDriveEvent(net::Session& session,
         else ::coop::plant_sync::OnState(p);
         break;
     }
-    case net::ReliableKind::BucketPourAsk: {
-        // CLIENT->HOST (coop/props/bucket_pour). Exact length.
-        net::BucketPourAskPayload p{};
-        if (session.role() != net::Role::Host || msg.payloadLen != sizeof(p)) {
-            UE_LOGW("event_feed: a bucket pour the wrong way or of %zu bytes from slot %d -- dropping",
-                    static_cast<size_t>(msg.payloadLen), msg.senderPeerSlot);
-            break;
-        }
-        std::memcpy(&p, msg.payload, sizeof(p));
-        if (p.eid == 0 || p.count == 0 || p.count > net::kBucketPourMaxBlobs) {
-            UE_LOGW("event_feed: a bucket pour malformed -- dropping");
-            break;
-        }
-        ::coop::bucket_pour::OnAsk(msg.senderPeerSlot, p);
-        break;
-    }
     case net::ReliableKind::PhotoFlashAsk: {
         // CLIENT->HOST a photo its player took (coop/props/photo_flash_sync).
         if (session.role() != net::Role::Host || msg.payloadLen != sizeof(net::PhotoFlashAskPayload)) {
@@ -385,86 +271,6 @@ bool HandlePropDriveEvent(net::Session& session,
         net::PhotoFlashAskPayload p{};
         std::memcpy(&p, msg.payload, sizeof(p));
         ::coop::photo_flash_sync::OnAsk(msg.senderPeerSlot, p);
-        break;
-    }
-    case net::ReliableKind::DigAsk: {
-        // CLIENT->HOST a dirt hole its player dug (coop/world/dig_sync).
-        if (session.role() != net::Role::Host || msg.payloadLen != sizeof(net::DigAskPayload)) {
-            UE_LOGW("event_feed: a dig ask the wrong way or of %zu bytes from slot %d -- dropping",
-                    static_cast<size_t>(msg.payloadLen), msg.senderPeerSlot);
-            break;
-        }
-        net::DigAskPayload p{};
-        std::memcpy(&p, msg.payload, sizeof(p));
-        if (!std::isfinite(p.x) || !std::isfinite(p.y) || !std::isfinite(p.z) || !std::isfinite(p.pitch) ||
-            !std::isfinite(p.yaw) || !std::isfinite(p.roll) || std::fabs(p.x) > net::kMaxCoord ||
-            std::fabs(p.y) > net::kMaxCoord || std::fabs(p.z) > net::kMaxCoord) {
-            UE_LOGW("event_feed: a dig ask out of range from slot %d -- dropping", msg.senderPeerSlot);
-            break;
-        }
-        ::coop::dig_sync::OnAsk(msg.senderPeerSlot, p);
-        break;
-    }
-    case net::ReliableKind::ArirGun: {
-        if (!EitherWay(session, msg)) { DropWay(msg); break; }
-        // CLIENT->HOST its arir gun, HOST->ALL a player's (coop/props/arir_gun_sync).
-        if (msg.payloadLen != sizeof(net::ArirGunPayload)) break;
-        net::ArirGunPayload p{};
-        std::memcpy(&p, msg.payload, sizeof(p));
-        ::coop::arir_gun_sync::OnState(msg.senderPeerSlot, p);
-        break;
-    }
-    case net::ReliableKind::FlameState: {
-        if (!EitherWay(session, msg)) { DropWay(msg); break; }
-        // CLIENT->HOST its flame, HOST->ALL a player's (coop/props/flame_sync).
-        if (msg.payloadLen != sizeof(net::FlameStatePayload)) break;
-        net::FlameStatePayload p{};
-        std::memcpy(&p, msg.payload, sizeof(p));
-        ::coop::flame_sync::OnState(msg.senderPeerSlot, p);
-        break;
-    }
-    case net::ReliableKind::RepeaterCue: {
-        if (!EitherWay(session, msg)) { DropWay(msg); break; }
-        // CLIENT->HOST its use of a mic repeater, HOST->ALL a player's (coop/voice/repeater_voice).
-        if (msg.payloadLen != sizeof(net::RepeaterCuePayload)) break;
-        net::RepeaterCuePayload p{};
-        std::memcpy(&p, msg.payload, sizeof(p));
-        ::coop::voice::repeater_voice::OnCue(msg.senderPeerSlot, p);
-        break;
-    }
-    case net::ReliableKind::RepeaterFrame: {
-        if (!EitherWay(session, msg)) { DropWay(msg); break; }
-        // CLIENT->HOST its recording's frames, HOST->ALL the recorder's (coop/voice/repeater_voice).
-        if (msg.payloadLen != sizeof(net::RepeaterFramePayload)) break;
-        net::RepeaterFramePayload p{};
-        std::memcpy(&p, msg.payload, sizeof(p));
-        ::coop::voice::repeater_voice::OnFrame(msg.senderPeerSlot, p);
-        break;
-    }
-    case net::ReliableKind::CrankCue: {
-        if (!EitherWay(session, msg)) { DropWay(msg); break; }
-        // CLIENT->HOST its crank, HOST->ALL a player's (coop/props/flame_sync).
-        if (msg.payloadLen != sizeof(net::CrankCuePayload)) break;
-        net::CrankCuePayload p{};
-        std::memcpy(&p, msg.payload, sizeof(p));
-        ::coop::flame_sync::OnCrank(msg.senderPeerSlot, p);
-        break;
-    }
-    case net::ReliableKind::DigHole: {
-        if (!EitherWay(session, msg)) { DropWay(msg); break; }
-        // HOST->ALL a dirt hole there or gone; CLIENT->HOST a hole's copy it filled (coop/world/dig_sync).
-        if (msg.payloadLen != sizeof(net::DigHolePayload)) {
-            UE_LOGW("event_feed: a dirt hole of %zu bytes from slot %d -- dropping",
-                    static_cast<size_t>(msg.payloadLen), msg.senderPeerSlot);
-            break;
-        }
-        net::DigHolePayload p{};
-        std::memcpy(&p, msg.payload, sizeof(p));
-        if (!std::isfinite(p.x) || !std::isfinite(p.y) || !std::isfinite(p.z) || !std::isfinite(p.pitch) ||
-            !std::isfinite(p.yaw) || !std::isfinite(p.roll) || std::fabs(p.x) > net::kMaxCoord ||
-            std::fabs(p.y) > net::kMaxCoord || std::fabs(p.z) > net::kMaxCoord)
-            break;
-        ::coop::dig_sync::OnHole(msg.senderPeerSlot, p);
         break;
     }
     case net::ReliableKind::CraftRecipe: {
@@ -494,545 +300,6 @@ bool HandlePropDriveEvent(net::Session& session,
         ::coop::craft_sync::OnAsk(msg.senderPeerSlot, p);
         break;
     }
-    case net::ReliableKind::SoapUseAsk:
-    case net::ReliableKind::SoapCount: {
-        // CLIENT->HOST a use of a soap bar; HOST->ALL its count (coop/props/soap_sync).
-        const bool ask = msg.kind == net::ReliableKind::SoapUseAsk;
-        if ((session.role() == net::Role::Host) != ask || msg.payloadLen != sizeof(net::SoapCountPayload)) {
-            UE_LOGW("event_feed: a soap bar row the wrong way or of %zu bytes from slot %d -- dropping",
-                    static_cast<size_t>(msg.payloadLen), msg.senderPeerSlot);
-            break;
-        }
-        net::SoapCountPayload p{};
-        std::memcpy(&p, msg.payload, sizeof(p));
-        if (ask) ::coop::soap_sync::OnAsk(msg.senderPeerSlot, p);
-        else ::coop::soap_sync::OnCount(p);
-        break;
-    }
-    case net::ReliableKind::CameraNameAsk:
-    case net::ReliableKind::CameraNameState:
-    case net::ReliableKind::TvCameraAsk:
-    case net::ReliableKind::TvCameraState: {
-        // CLIENT->HOST a rename or a TV's camera; HOST->ALL the same (coop/interactables/camera_screen_sync).
-        const bool name = msg.kind == net::ReliableKind::CameraNameAsk || msg.kind == net::ReliableKind::CameraNameState;
-        const bool state = msg.kind == net::ReliableKind::CameraNameState || msg.kind == net::ReliableKind::TvCameraState;
-        const size_t want = name ? sizeof(net::CameraNamePayload) : sizeof(net::TvCameraPayload);
-        if ((session.role() == net::Role::Host) == state || msg.payloadLen != want) {
-            UE_LOGW("event_feed: a camera name or TV row the wrong way or of %zu bytes from slot %d -- dropping",
-                    static_cast<size_t>(msg.payloadLen), msg.senderPeerSlot);
-            break;
-        }
-        if (name) {
-            net::CameraNamePayload p{};
-            std::memcpy(&p, msg.payload, sizeof(p));
-            if (p.key.len > sizeof(p.key.data) || p.len > net::kCameraNameMax) break;
-            if (state) ::coop::camera_screen_sync::OnNameState(p);
-            else ::coop::camera_screen_sync::OnNameAsk(msg.senderPeerSlot, p);
-        } else {
-            net::TvCameraPayload p{};
-            std::memcpy(&p, msg.payload, sizeof(p));
-            if (p.camKey.len > sizeof(p.camKey.data)) break;
-            if (state) ::coop::camera_screen_sync::OnTvState(p);
-            else ::coop::camera_screen_sync::OnTvAsk(msg.senderPeerSlot, p);
-        }
-        break;
-    }
-    case net::ReliableKind::CameraAimAsk:
-    case net::ReliableKind::CameraAimState: {
-        // CLIENT->HOST a camera it turned; HOST->ALL a camera's aim (coop/interactables/camera_aim_sync).
-        const bool state = msg.kind == net::ReliableKind::CameraAimState;
-        if ((session.role() == net::Role::Host) == state || msg.payloadLen != sizeof(net::CameraAimPayload)) {
-            UE_LOGW("event_feed: a camera aim row the wrong way or of %zu bytes from slot %d -- dropping",
-                    static_cast<size_t>(msg.payloadLen), msg.senderPeerSlot);
-            break;
-        }
-        net::CameraAimPayload p{};
-        std::memcpy(&p, msg.payload, sizeof(p));
-        if (p.key.len > sizeof(p.key.data)) break;
-        if (state) ::coop::camera_aim_sync::OnState(p);
-        else ::coop::camera_aim_sync::OnAsk(msg.senderPeerSlot, p);
-        break;
-    }
-    case net::ReliableKind::DoorDentState: {
-        // HOST->ALL a hit door's leaves (coop/interactables/door_dent_sync).
-        if (session.role() == net::Role::Host || msg.payloadLen != sizeof(net::DoorDentStatePayload)) {
-            UE_LOGW("event_feed: a door dent row the wrong way or of %zu bytes from slot %d -- dropping",
-                    static_cast<size_t>(msg.payloadLen), msg.senderPeerSlot);
-            break;
-        }
-        net::DoorDentStatePayload p{};
-        std::memcpy(&p, msg.payload, sizeof(p));
-        if (p.key.len > sizeof(p.key.data)) break;
-        ::coop::door_dent_sync::OnState(p);
-        break;
-    }
-    case net::ReliableKind::CameraWatchAsk:
-    case net::ReliableKind::CameraWatchState: {
-        // CLIENT->HOST what its player watches; HOST->ALL a camera's watched bit (coop/interactables/camera_watch_sync).
-        const bool state = msg.kind == net::ReliableKind::CameraWatchState;
-        const size_t want = state ? sizeof(net::CameraWatchStatePayload) : sizeof(net::CameraWatchAskPayload);
-        if ((session.role() == net::Role::Host) == state || msg.payloadLen != want) {
-            UE_LOGW("event_feed: a camera watch row the wrong way or of %zu bytes from slot %d -- dropping",
-                    static_cast<size_t>(msg.payloadLen), msg.senderPeerSlot);
-            break;
-        }
-        if (state) {
-            net::CameraWatchStatePayload p{};
-            std::memcpy(&p, msg.payload, sizeof(p));
-            if (p.key.len > sizeof(p.key.data) || p.watched > 1) break;
-            ::coop::camera_watch_sync::OnState(p);
-        } else {
-            net::CameraWatchAskPayload p{};
-            std::memcpy(&p, msg.payload, sizeof(p));
-            if (p.key.len > sizeof(p.key.data)) break;
-            ::coop::camera_watch_sync::OnAsk(msg.senderPeerSlot, p);
-        }
-        break;
-    }
-    case net::ReliableKind::BucketFillAsk: {
-        // CLIENT->HOST (coop/props/bucket_sync). Exact length.
-        net::BucketFillAskPayload p{};
-        if (session.role() != net::Role::Host || msg.payloadLen != sizeof(p)) {
-            UE_LOGW("event_feed: a bucket fill the wrong way or of %zu bytes from slot %d -- dropping",
-                    static_cast<size_t>(msg.payloadLen), msg.senderPeerSlot);
-            break;
-        }
-        std::memcpy(&p, msg.payload, sizeof(p));
-        if (p.eid == 0 || !std::isfinite(p.level) || p.level < 0.f || p.level > 1000.f) {
-            UE_LOGW("event_feed: a bucket fill malformed -- dropping");
-            break;
-        }
-        ::coop::bucket_sync::OnFillAsk(msg.senderPeerSlot, p.eid, p.level);
-        break;
-    }
-    case net::ReliableKind::BoardImage: {
-        if (!EitherWay(session, msg)) { DropWay(msg); break; }
-        // CLIENT->HOST a board's finished picture, HOST->ALL the world's (coop/world/whiteboard_sync); the host also
-        // relays its own. Chunked, exact part fields; the lane reassembles.
-        if (msg.payloadLen != sizeof(net::BlobChunkPayload)) {
-            UE_LOGW("event_feed: a board picture part of %zu bytes from slot %d -- dropping",
-                    static_cast<size_t>(msg.payloadLen), msg.senderPeerSlot);
-            break;
-        }
-        net::BlobChunkPayload chunk{};
-        std::memcpy(&chunk, msg.payload, sizeof(chunk));
-        ::coop::whiteboard_sync::OnChunk(chunk, msg.senderPeerSlot);
-        break;
-    }
-    case net::ReliableKind::DollPose: {
-        if (!EitherWay(session, msg)) { DropWay(msg); break; }
-        // HOST->ALL a bunny doll's place, CLIENT->HOST a drag (coop/props/doll_sync). Exact length.
-        if (msg.payloadLen != sizeof(net::DollPosePayload)) break;
-        net::DollPosePayload p{};
-        std::memcpy(&p, msg.payload, sizeof(p));
-        ::coop::doll_sync::OnPose(p, msg.senderPeerSlot);
-        break;
-    }
-    case net::ReliableKind::EasterEggGive: {
-        if (!ToHost(session, msg)) { DropWay(msg); break; }
-        // CLIENT->HOST an egg for the ominous bunny (coop/world/easter_sync); the handler takes the host's.
-        if (msg.payloadLen != sizeof(net::EasterEggGivePayload)) break;
-        net::EasterEggGivePayload p{};
-        std::memcpy(&p, msg.payload, sizeof(p));
-        ::coop::easter_sync::OnGive(p, msg.senderPeerSlot);
-        break;
-    }
-    case net::ReliableKind::ZombieState: {
-        if (!ToClient(session, msg)) { DropWay(msg); break; }
-        // HOST->ALL a zombie's skin and rise (coop/creatures/zombie_sync); the handler takes a client's.
-        if (msg.payloadLen != sizeof(net::ZombieStatePayload)) break;
-        net::ZombieStatePayload p{};
-        std::memcpy(&p, msg.payload, sizeof(p));
-        ::coop::zombie_sync::OnState(p);
-        break;
-    }
-    case net::ReliableKind::HalloweenPumpkins: {
-        if (!ToClient(session, msg)) { DropWay(msg); break; }
-        // HOST->ALL the Halloween mode's pumpkins (coop/world/halloween_sync); chunked.
-        if (msg.payloadLen != sizeof(net::BlobChunkPayload)) break;
-        net::BlobChunkPayload chunk{};
-        std::memcpy(&chunk, msg.payload, sizeof(chunk));
-        ::coop::halloween_sync::OnPumpkinsChunk(chunk);
-        break;
-    }
-    case net::ReliableKind::KerfurHoldState: {
-        if (!ToClient(session, msg)) { DropWay(msg); break; }
-        // HOST->ALL an Omega's held prop and murder mode (coop/creatures/kerfur_hold_sync); the handler takes a client's.
-        if (msg.payloadLen != sizeof(net::KerfurHoldStatePayload)) break;
-        net::KerfurHoldStatePayload p{};
-        std::memcpy(&p, msg.payload, sizeof(p));
-        ::coop::kerfur_hold_sync::OnState(p);
-        break;
-    }
-    case net::ReliableKind::KerfurHoldAsk:
-    case net::ReliableKind::KerfurHoldAnswer: {
-        if (msg.kind == net::ReliableKind::KerfurHoldAsk ? !ToHost(session, msg) : !ToClient(session, msg)) {
-            DropWay(msg);
-            break;
-        }
-        // CLIENT->HOST a take_object, HOST->CLIENT its answer; chunked. Each handler takes its own role's.
-        if (msg.payloadLen != sizeof(net::BlobChunkPayload)) break;
-        net::BlobChunkPayload chunk{};
-        std::memcpy(&chunk, msg.payload, sizeof(chunk));
-        if (msg.kind == net::ReliableKind::KerfurHoldAsk) ::coop::kerfur_hold_sync::OnAskChunk(chunk, msg.senderPeerSlot);
-        else ::coop::kerfur_hold_sync::OnAnswerChunk(chunk);
-        break;
-    }
-    case net::ReliableKind::EriePlushAsk:
-    case net::ReliableKind::EriePlushAnswer: {
-        if (msg.kind == net::ReliableKind::EriePlushAsk ? !ToHost(session, msg) : !ToClient(session, msg)) {
-            DropWay(msg);
-            break;
-        }
-        // CLIENT->HOST an act on the living Erie, HOST->CLIENT its answer (coop/creatures/erie_sync); chunked.
-        if (msg.payloadLen != sizeof(net::BlobChunkPayload)) break;
-        net::BlobChunkPayload chunk{};
-        std::memcpy(&chunk, msg.payload, sizeof(chunk));
-        if (msg.kind == net::ReliableKind::EriePlushAsk) ::coop::erie_sync::OnAskChunk(chunk, msg.senderPeerSlot);
-        else ::coop::erie_sync::OnAnswerChunk(chunk);
-        break;
-    }
-    case net::ReliableKind::BuildingAsk: {
-        if (!ToHost(session, msg)) { DropWay(msg); break; }
-        // CLIENT->HOST a client's building act (coop/building/building_ask). Chunked; the handler takes the host's alone.
-        if (msg.payloadLen != sizeof(net::BlobChunkPayload)) break;
-        net::BlobChunkPayload chunk{};
-        std::memcpy(&chunk, msg.payload, sizeof(chunk));
-        ::coop::building_ask::OnChunk(chunk, msg.senderPeerSlot);
-        break;
-    }
-    case net::ReliableKind::PaperImage: {
-        if (!EitherWay(session, msg)) { DropWay(msg); break; }
-        // CLIENT->HOST a paper's finished drawing, HOST->ALL the world's (coop/props/paper_draw_sync). Chunked.
-        if (msg.payloadLen != sizeof(net::BlobChunkPayload)) break;
-        net::BlobChunkPayload chunk{};
-        std::memcpy(&chunk, msg.payload, sizeof(chunk));
-        ::coop::paper_draw_sync::OnChunk(chunk, msg.senderPeerSlot);
-        break;
-    }
-    case net::ReliableKind::WindowImage: {
-        if (!ToClient(session, msg)) { DropWay(msg); break; }
-        // HOST->ALL, chunked (coop/interactables/window_dirt_sync); the handler takes the host's alone.
-        if (session.role() == net::Role::Host || msg.payloadLen != sizeof(net::BlobChunkPayload)) {
-            UE_LOGW("event_feed: a window picture part the wrong way or of %zu bytes from slot %d -- dropping",
-                    static_cast<size_t>(msg.payloadLen), msg.senderPeerSlot);
-            break;
-        }
-        net::BlobChunkPayload chunk{};
-        std::memcpy(&chunk, msg.payload, sizeof(chunk));
-        ::coop::window_dirt_sync::OnChunk(chunk, msg.senderPeerSlot);
-        break;
-    }
-    case net::ReliableKind::WindowTile: {
-        if (!ToClient(session, msg)) { DropWay(msg); break; }
-        // HOST->ALL, chunked: one tile of the window's picture (coop/interactables/window_dirt_sync), the host's alone.
-        if (session.role() == net::Role::Host || msg.payloadLen != sizeof(net::BlobChunkPayload)) {
-            UE_LOGW("event_feed: a window tile part the wrong way or of %zu bytes from slot %d -- dropping",
-                    static_cast<size_t>(msg.payloadLen), msg.senderPeerSlot);
-            break;
-        }
-        net::BlobChunkPayload chunk{};
-        std::memcpy(&chunk, msg.payload, sizeof(chunk));
-        ::coop::window_dirt_sync::OnTileChunk(chunk, msg.senderPeerSlot);
-        break;
-    }
-    case net::ReliableKind::WindowSplotch: {
-        // HOST->ALL: a dirt splotch the host's window drew (coop/interactables/window_stroke_sync). Its values land in
-        // a canvas draw, so each is bounded here, as a dab's is.
-        if (session.role() == net::Role::Host || msg.senderPeerSlot != 0 ||
-            msg.payloadLen != sizeof(net::WindowSplotchPayload)) {
-            UE_LOGW("event_feed: a window splotch the wrong way or of %zu bytes from slot %d -- dropping",
-                    static_cast<size_t>(msg.payloadLen), msg.senderPeerSlot);
-            break;
-        }
-        net::WindowSplotchPayload sp{};
-        std::memcpy(&sp, msg.payload, sizeof(sp));
-        if (!std::isfinite(sp.x) || !std::isfinite(sp.y) || !std::isfinite(sp.size) || !std::isfinite(sp.rot) ||
-            sp.size <= 0.f || sp.size > 512.f || sp.x < -512.f || sp.x > 2157.f || sp.y < -512.f || sp.y > 1024.f ||
-            sp.rot < -720.f || sp.rot > 720.f) {
-            UE_LOGW("event_feed: a window splotch out of range (x=%.1f y=%.1f size=%.1f rot=%.1f) -- dropping", sp.x,
-                    sp.y, sp.size, sp.rot);
-            break;
-        }
-        ::coop::window_stroke_sync::OnSplotch(sp);
-        break;
-    }
-    case net::ReliableKind::RdroneState: {
-        // HOST->ALL (coop/props/rdrone_sync). Exact length.
-        net::RdroneStatePayload p{};
-        if (session.role() == net::Role::Host || msg.payloadLen != sizeof(p)) {
-            UE_LOGW("event_feed: a remote drone state the wrong way or of %zu bytes from slot %d -- dropping",
-                    static_cast<size_t>(msg.payloadLen), msg.senderPeerSlot);
-            break;
-        }
-        std::memcpy(&p, msg.payload, sizeof(p));
-        if (p.eid == 0 || p.active > 1 || !std::isfinite(p.energy)) {
-            UE_LOGW("event_feed: a remote drone state malformed -- dropping");
-            break;
-        }
-        ::coop::rdrone_sync::OnState(p);
-        break;
-    }
-    case net::ReliableKind::RdroneAsk: {
-        // CLIENT->HOST (coop/props/rdrone_sync). Exact length.
-        net::RdroneAskPayload p{};
-        if (session.role() != net::Role::Host || msg.payloadLen != sizeof(p)) {
-            UE_LOGW("event_feed: a remote drone ask the wrong way or of %zu bytes from slot %d -- dropping",
-                    static_cast<size_t>(msg.payloadLen), msg.senderPeerSlot);
-            break;
-        }
-        std::memcpy(&p, msg.payload, sizeof(p));
-        if (p.eid == 0 || p.op < 1 || p.op > 2) {
-            UE_LOGW("event_feed: a remote drone ask malformed -- dropping");
-            break;
-        }
-        ::coop::rdrone_sync::OnAsk(msg.senderPeerSlot, p);
-        break;
-    }
-    case net::ReliableKind::WallPreview: {
-        if (!EitherWay(session, msg)) { DropWay(msg); break; }
-        // Any peer to the host, the host to all (coop/items/wall_preview_sync). Exact length.
-        if (msg.payloadLen != sizeof(net::WallPreviewPayload)) break;
-        net::WallPreviewPayload p{};
-        std::memcpy(&p, msg.payload, sizeof(p));
-        ::coop::wall_preview_sync::OnPreview(msg.senderPeerSlot, p);
-        break;
-    }
-    case net::ReliableKind::PropFireState:
-    case net::ReliableKind::PropFireRequest: {
-        // PropFireState HOST->ALL, PropFireRequest CLIENT->HOST.
-        const bool request = msg.kind == net::ReliableKind::PropFireRequest;
-        if (request != (session.role() == net::Role::Host)) {
-            UE_LOGW("event_feed: a prop fire message the wrong way from slot %d -- dropping", msg.senderPeerSlot);
-            break;
-        }
-        if (msg.payloadLen != sizeof(net::PropFirePayload)) {
-            UE_LOGW("event_feed: prop fire payload of %zu bytes, not %zu",
-                    static_cast<size_t>(msg.payloadLen), sizeof(net::PropFirePayload));
-            break;
-        }
-        net::PropFirePayload p{};
-        std::memcpy(&p, msg.payload, sizeof(p));
-        if (p.burning > 1 || !std::isfinite(p.fuel) || !std::isfinite(p.fuelSpeed)) {
-            UE_LOGW("event_feed: prop fire message malformed -- dropping");
-            break;
-        }
-        if (request) ::coop::prop_fire_sync::OnRequest(msg.senderPeerSlot, p);
-        else ::coop::prop_fire_sync::OnState(p);
-        break;
-    }
-    case net::ReliableKind::GroundHoseState:
-    case net::ReliableKind::GroundHoseIntent: {
-        // GroundHoseState HOST->ALL, GroundHoseIntent CLIENT->HOST; both chunked blobs.
-        const bool intent = msg.kind == net::ReliableKind::GroundHoseIntent;
-        if (intent != (session.role() == net::Role::Host)) {
-            UE_LOGW("event_feed: a garden hose message the wrong way from slot %d -- dropping", msg.senderPeerSlot);
-            break;
-        }
-        if (msg.payloadLen < sizeof(net::BlobChunkPayload)) break;
-        net::BlobChunkPayload c{};
-        std::memcpy(&c, msg.payload, sizeof(c));
-        if (intent) ::coop::ground_hose_sync::OnIntentChunk(c, msg.senderPeerSlot);
-        else ::coop::ground_hose_sync::OnStateChunk(c, msg.senderPeerSlot);
-        break;
-    }
-    case net::ReliableKind::BuildState:
-    case net::ReliableKind::BuildIntent: {
-        // BuildState HOST->ALL, BuildIntent CLIENT->HOST; both chunked blobs.
-        const bool intent = msg.kind == net::ReliableKind::BuildIntent;
-        if (intent != (session.role() == net::Role::Host)) {
-            UE_LOGW("event_feed: a built piece's message the wrong way from slot %d -- dropping", msg.senderPeerSlot);
-            break;
-        }
-        if (msg.payloadLen != sizeof(net::BlobChunkPayload)) break;
-        net::BlobChunkPayload c{};
-        std::memcpy(&c, msg.payload, sizeof(c));
-        if (intent) ::coop::build_sync::OnIntentChunk(c, msg.senderPeerSlot);
-        else ::coop::build_sync::OnStateChunk(c, msg.senderPeerSlot);
-        break;
-    }
-    case net::ReliableKind::CaveRockState: {
-        if (!ToClient(session, msg)) { DropWay(msg); break; }
-        // HOST->ALL.
-        if (session.role() == net::Role::Host || msg.payloadLen != sizeof(net::CaveRockPayload)) {
-            UE_LOGW("event_feed: a cave rock state the wrong way or too short from slot %d -- dropping", msg.senderPeerSlot);
-            break;
-        }
-        net::CaveRockPayload p{};
-        std::memcpy(&p, msg.payload, sizeof(p));
-        if (p.closed > 1) break;
-        ::coop::cave_rock_sync::OnState(p);
-        break;
-    }
-    case net::ReliableKind::ChairSeatState:
-    case net::ReliableKind::ChairSeatIntent: {
-        // ChairSeatState HOST->ALL, ChairSeatIntent CLIENT->HOST (coop/player/chair_seat). Exact length.
-        const bool intent = msg.kind == net::ReliableKind::ChairSeatIntent;
-        if (intent != (session.role() == net::Role::Host) || msg.payloadLen != sizeof(net::ChairSeatPayload)) {
-            UE_LOGW("event_feed: a chair seat message the wrong way or the wrong length from slot %d -- dropping",
-                    msg.senderPeerSlot);
-            break;
-        }
-        net::ChairSeatPayload p{};
-        std::memcpy(&p, msg.payload, sizeof(p));
-        if (p.op > net::kChairSeatGetUp) break;
-        if (intent) ::coop::chair_seat::OnIntent(msg.senderPeerSlot, p);
-        else ::coop::chair_seat::OnState(p);
-        break;
-    }
-    case net::ReliableKind::PropRestQuery:
-    case net::ReliableKind::PropRestPose: {
-        // PropRestQuery CLIENT->HOST, PropRestPose HOST->CLIENT (coop/props/prop_rest_sync). Exact length, counts bounded,
-        // every float finite and in bounds.
-        const bool query = msg.kind == net::ReliableKind::PropRestQuery;
-        const size_t want = query ? sizeof(net::PropRestQueryPayload) : sizeof(net::PropRestPosePayload);
-        if (query != (session.role() == net::Role::Host) || msg.payloadLen != want) {
-            UE_LOGW("event_feed: a prop rest message the wrong way or the wrong length from slot %d -- dropping",
-                    msg.senderPeerSlot);
-            break;
-        }
-        if (query) {
-            net::PropRestQueryPayload p{};
-            std::memcpy(&p, msg.payload, sizeof(p));
-            if (p.count == 0 || p.count > net::kPropRestQueryMax) break;
-            ::coop::prop_rest_sync::OnQuery(msg.senderPeerSlot, p);
-        } else {
-            net::PropRestPosePayload p{};
-            std::memcpy(&p, msg.payload, sizeof(p));
-            if (p.count == 0 || p.count > net::kPropRestPoseMax) break;
-            bool ok = true;
-            for (int i = 0; i < p.count; ++i)
-                for (const float v : p.rows[i].loc) ok = ok && std::isfinite(v) && std::fabs(v) <= net::kMaxCoord;
-            if (!ok) {
-                UE_LOGW("event_feed: PropRestPose with a place non-finite or out of bounds -- dropping");
-                break;
-            }
-            ::coop::prop_rest_sync::OnPose(p);
-        }
-        break;
-    }
-    case net::ReliableKind::ChargerState:
-    case net::ReliableKind::ChargerIntent:
-    case net::ReliableKind::ChargerGive: {
-        // ChargerState HOST->ALL, ChargerIntent CLIENT->HOST, ChargerGive HOST->ONE (coop/interactables/
-        // battery_charger_sync). Exact length, counts, ops and slots bounded, every charge finite and within -1..100.
-        const net::ReliableKind k = msg.kind;
-        const bool intent = k == net::ReliableKind::ChargerIntent;
-        const size_t want = intent ? sizeof(net::ChargerIntentPayload)
-                          : k == net::ReliableKind::ChargerGive ? sizeof(net::ChargerGivePayload)
-                                                                 : sizeof(net::ChargerStatePayload);
-        if (intent != (session.role() == net::Role::Host) || msg.payloadLen != want) {
-            UE_LOGW("event_feed: a battery charger message the wrong way or the wrong length from slot %d -- dropping",
-                    msg.senderPeerSlot);
-            break;
-        }
-        auto chargeOk = [](float v) { return std::isfinite(v) && v >= -1.f && v <= 100.f; };
-        if (intent) {
-            net::ChargerIntentPayload p{};
-            std::memcpy(&p, msg.payload, sizeof(p));
-            if (p.op > net::kChargerTake || p.slot >= net::kChargerSlots || !chargeOk(p.charge)) break;
-            ::coop::battery_charger_sync::OnIntent(msg.senderPeerSlot, p);
-        } else if (k == net::ReliableKind::ChargerGive) {
-            net::ChargerGivePayload p{};
-            std::memcpy(&p, msg.payload, sizeof(p));
-            if (p.slot >= net::kChargerSlots || !chargeOk(p.charge)) break;
-            ::coop::battery_charger_sync::OnGive(p);
-        } else {
-            net::ChargerStatePayload p{};
-            std::memcpy(&p, msg.payload, sizeof(p));
-            if (p.count == 0 || p.count > net::kChargerRowsMax) break;
-            bool ok = true;
-            for (int i = 0; i < p.count; ++i)
-                for (const float v : p.rows[i].slot) ok = ok && chargeOk(v);
-            if (!ok) {
-                UE_LOGW("event_feed: ChargerState with a charge non-finite or out of range -- dropping");
-                break;
-            }
-            ::coop::battery_charger_sync::OnState(p);
-        }
-        break;
-    }
-    case net::ReliableKind::AgravState: {
-        // HOST->ALL (coop/world/agrav_sync). Exact length, a count within the rows.
-        net::AgravStatePayload p{};
-        if (session.role() == net::Role::Host || msg.payloadLen != sizeof(p)) {
-            UE_LOGW("event_feed: an AgravState the wrong way or the wrong length from slot %d -- dropping",
-                    msg.senderPeerSlot);
-            break;
-        }
-        std::memcpy(&p, msg.payload, sizeof(p));
-        if (p.count == 0 || p.count > net::kAgravRowsMax || p.lifted > 1) break;
-        ::coop::agrav_sync::OnState(p);
-        break;
-    }
-    case net::ReliableKind::CarChargerState:
-    case net::ReliableKind::CarChargerIntent: {
-        // CarChargerState HOST->ALL, CarChargerIntent CLIENT->HOST (coop/interactables/car_charger_sync). Exact length,
-        // counts bounded, every charge finite and within 0..100.
-        const bool intent = msg.kind == net::ReliableKind::CarChargerIntent;
-        const size_t want = intent ? sizeof(net::CarChargerIntentPayload) : sizeof(net::CarChargerStatePayload);
-        if (intent != (session.role() == net::Role::Host) || msg.payloadLen != want) {
-            UE_LOGW("event_feed: a car charger message the wrong way or the wrong length from slot %d -- dropping",
-                    msg.senderPeerSlot);
-            break;
-        }
-        if (intent) {
-            net::CarChargerIntentPayload p{};
-            std::memcpy(&p, msg.payload, sizeof(p));
-            ::coop::car_charger_sync::OnIntent(msg.senderPeerSlot, p);
-            break;
-        }
-        net::CarChargerStatePayload p{};
-        std::memcpy(&p, msg.payload, sizeof(p));
-        if (p.chargers > net::kCarChargerRowsMax || p.batteries > net::kCarBatteryRowsMax ||
-            (p.chargers == 0 && p.batteries == 0))
-            break;
-        bool ok = true;
-        for (int i = 0; i < p.batteries; ++i)
-            ok = ok && std::isfinite(p.battery[i].charge) && p.battery[i].charge >= 0.f && p.battery[i].charge <= 100.f;
-        if (!ok) {
-            UE_LOGW("event_feed: CarChargerState with a charge non-finite or out of range -- dropping");
-            break;
-        }
-        ::coop::car_charger_sync::OnState(p);
-        break;
-    }
-    case net::ReliableKind::KerfurColorState:
-    case net::ReliableKind::KerfurColorIntent: {
-        // KerfurColorState HOST->ALL, KerfurColorIntent CLIENT->HOST (coop/creatures/kerfur_color_sync). Exact length,
-        // every float finite and in the range the game's colours take.
-        const bool intent = msg.kind == net::ReliableKind::KerfurColorIntent;
-        const size_t want = intent ? sizeof(net::KerfurColorIntentPayload) : sizeof(net::KerfurColorPayload);
-        if (intent != (session.role() == net::Role::Host) || msg.payloadLen != want) {
-            UE_LOGW("event_feed: a kerfur colour message the wrong way or the wrong length from slot %d -- dropping",
-                    msg.senderPeerSlot);
-            break;
-        }
-        auto inRange = [](float v, float hi) { return std::isfinite(v) && v >= 0.f && v <= hi; };
-        if (intent) {
-            net::KerfurColorIntentPayload p{};
-            std::memcpy(&p, msg.payload, sizeof(p));
-            if (!p.eid || !inRange(p.color[0], 64.f) || !inRange(p.color[1], 64.f) || !inRange(p.color[2], 64.f) ||
-                !inRange(p.color[3], 64.f))
-                break;
-            ::coop::kerfur_color_sync::OnIntent(msg.senderPeerSlot, p);
-        } else {
-            net::KerfurColorPayload p{};
-            std::memcpy(&p, msg.payload, sizeof(p));
-            if (!p.eid || !inRange(p.hsv[0], 360.f) || !inRange(p.hsv[1], 1.f) || !inRange(p.hsv[2], 64.f)) break;
-            ::coop::kerfur_color_sync::OnState(p);
-        }
-        break;
-    }
-    case net::ReliableKind::OpenContainerState: {
-        // HOST->ALL an open container's glued props (coop/props/open_container_sync). Exact length, a count it can hold.
-        if (session.role() != net::Role::Client || msg.payloadLen != sizeof(net::OpenContainerStatePayload)) break;
-        net::OpenContainerStatePayload p{};
-        std::memcpy(&p, msg.payload, sizeof(p));
-        if (!p.containerEid || p.count > net::kOpenContainerItems) break;
-        ::coop::open_container_sync::OnState(p);
-        break;
-    }
     case net::ReliableKind::CrematorFuel: {
         // HOST->ALL (coop/interactables/cremator_fuel). Exact length.
         net::CrematorFuelPayload p{};
@@ -1047,185 +314,6 @@ bool HandlePropDriveEvent(net::Session& session,
             break;
         }
         ::coop::cremator_fuel::OnCrematorFuel(p);
-        break;
-    }
-    case net::ReliableKind::WireAsk: {
-        // CLIENT->HOST a wire its player drew (coop/props/wire_sync).
-        if (session.role() != net::Role::Host || msg.payloadLen != sizeof(net::WireAskPayload)) break;
-        net::WireAskPayload p{};
-        std::memcpy(&p, msg.payload, sizeof(p));
-        ::coop::wire_sync::OnAsk(msg.senderPeerSlot, p);
-        break;
-    }
-    case net::ReliableKind::WireBorn: {
-        // HOST->ALL a wire the host's world has (coop/props/wire_sync).
-        if (session.role() != net::Role::Client || msg.payloadLen != sizeof(net::WireBornPayload)) break;
-        net::WireBornPayload p{};
-        std::memcpy(&p, msg.payload, sizeof(p));
-        ::coop::wire_sync::OnBorn(msg.senderPeerSlot, p);
-        break;
-    }
-    case net::ReliableKind::WireCut: {
-        if (!EitherWay(session, msg)) { DropWay(msg); break; }
-        // CLIENT->HOST a cut, HOST->ALL a wire lost (coop/props/wire_sync).
-        if (msg.payloadLen != sizeof(net::WireCutPayload)) break;
-        net::WireCutPayload p{};
-        std::memcpy(&p, msg.payload, sizeof(p));
-        ::coop::wire_sync::OnCut(msg.senderPeerSlot, p);
-        break;
-    }
-    case net::ReliableKind::WirePulse: {
-        // CLIENT->HOST a spark, a held spark, a button press or a switch flip (coop/props/wire_sync).
-        if (session.role() != net::Role::Host || msg.payloadLen != sizeof(net::WirePulsePayload)) break;
-        net::WirePulsePayload p{};
-        std::memcpy(&p, msg.payload, sizeof(p));
-        ::coop::wire_sync::OnPulse(msg.senderPeerSlot, p);
-        break;
-    }
-    case net::ReliableKind::WirePower: {
-        // HOST->ALL wire parts on or off (coop/props/wire_sync).
-        if (session.role() != net::Role::Client || msg.payloadLen != sizeof(net::WirePowerPayload)) break;
-        net::WirePowerPayload p{};
-        std::memcpy(&p, msg.payload, sizeof(p));
-        ::coop::wire_sync::OnPower(msg.senderPeerSlot, p);
-        break;
-    }
-    case net::ReliableKind::WireSwitchState: {
-        // HOST->ALL a wire switch's `active` (coop/props/wire_sync).
-        if (session.role() != net::Role::Client || msg.payloadLen != sizeof(net::PropSwitchPayload)) break;
-        net::PropSwitchPayload p{};
-        std::memcpy(&p, msg.payload, sizeof(p));
-        ::coop::wire_sync::OnSwitchState(msg.senderPeerSlot, p);
-        break;
-    }
-    case net::ReliableKind::WeldAsk: {
-        // CLIENT->HOST a weld its player made (coop/props/joint_sync).
-        if (session.role() != net::Role::Host || msg.payloadLen != sizeof(net::WeldAskPayload)) break;
-        net::WeldAskPayload p{};
-        std::memcpy(&p, msg.payload, sizeof(p));
-        ::coop::joint_sync::OnWeldAsk(msg.senderPeerSlot, p);
-        break;
-    }
-    case net::ReliableKind::WeldBorn: {
-        // HOST->ALL a weld the host's world made (coop/props/joint_sync).
-        if (session.role() != net::Role::Client || msg.payloadLen != sizeof(net::WeldBornPayload)) break;
-        net::WeldBornPayload p{};
-        std::memcpy(&p, msg.payload, sizeof(p));
-        ::coop::joint_sync::OnWeldBorn(msg.senderPeerSlot, p);
-        break;
-    }
-    case net::ReliableKind::GstAsk: {
-        // CLIENT->HOST a strut its player set (coop/props/joint_sync).
-        if (session.role() != net::Role::Host || msg.payloadLen != sizeof(net::GstAskPayload)) break;
-        net::GstAskPayload p{};
-        std::memcpy(&p, msg.payload, sizeof(p));
-        ::coop::joint_sync::OnGstAsk(msg.senderPeerSlot, p);
-        break;
-    }
-    case net::ReliableKind::GstTie: {
-        // HOST->ALL a strut's ends (coop/props/joint_sync).
-        if (session.role() != net::Role::Client || msg.payloadLen != sizeof(net::GstTiePayload)) break;
-        net::GstTiePayload p{};
-        std::memcpy(&p, msg.payload, sizeof(p));
-        ::coop::joint_sync::OnGstTie(msg.senderPeerSlot, p);
-        break;
-    }
-    case net::ReliableKind::GlueAsk: {
-        // CLIENT->HOST a glue point its player's bottle left on a prop (coop/props/joint_sync).
-        if (session.role() != net::Role::Host || msg.payloadLen != sizeof(net::GlueBornPayload)) break;
-        net::GlueBornPayload p{};
-        std::memcpy(&p, msg.payload, sizeof(p));
-        ::coop::joint_sync::OnGlueAsk(msg.senderPeerSlot, p);
-        break;
-    }
-    case net::ReliableKind::GlueBorn: {
-        // HOST->ALL a glue point on a prop (coop/props/joint_sync).
-        if (session.role() != net::Role::Client || msg.payloadLen != sizeof(net::GlueBornPayload)) break;
-        net::GlueBornPayload p{};
-        std::memcpy(&p, msg.payload, sizeof(p));
-        ::coop::joint_sync::OnGlueBorn(msg.senderPeerSlot, p);
-        break;
-    }
-    case net::ReliableKind::PhotoImage: {
-        if (!EitherWay(session, msg)) { DropWay(msg); break; }
-        // Both ways, chunked (coop/props/photo_sync); the handler checks each op's direction.
-        if (msg.payloadLen != sizeof(net::BlobChunkPayload)) {
-            UE_LOGW("event_feed: PhotoImage payload too short (%zu < %zu)", static_cast<size_t>(msg.payloadLen),
-                    sizeof(net::BlobChunkPayload));
-            break;
-        }
-        net::BlobChunkPayload chunk{};
-        std::memcpy(&chunk, msg.payload, sizeof(chunk));
-        ::coop::photo_sync::OnChunk(session, chunk, msg.senderPeerSlot);
-        break;
-    }
-    case net::ReliableKind::TapeAsk: {
-        // CLIENT->HOST (coop/props/tape_sync): exact length, a client's slot, the prop and the ask's number named.
-        net::TapeAskPayload p{};
-        if (session.role() != net::Role::Host || msg.payloadLen != sizeof(p) || msg.senderPeerSlot <= 0 ||
-            msg.senderPeerSlot >= static_cast<int>(net::kMaxPeers)) {
-            UE_LOGW("event_feed: a tape ask the wrong way or of %zu bytes from slot %d -- dropping",
-                    static_cast<size_t>(msg.payloadLen), msg.senderPeerSlot);
-            break;
-        }
-        std::memcpy(&p, msg.payload, sizeof(p));
-        if (p.prop == 0 || p.seq == 0) {
-            UE_LOGW("event_feed: a tape ask malformed from slot %d -- dropping", msg.senderPeerSlot);
-            break;
-        }
-        ::coop::tape_sync::OnAsk(msg.senderPeerSlot, p);
-        break;
-    }
-    case net::ReliableKind::TapeState: {
-        // HOST->a client (coop/props/tape_sync): exact length, from the host, every field in its range.
-        net::TapeStatePayload p{};
-        if (session.role() != net::Role::Client || msg.payloadLen != sizeof(p) || msg.senderPeerSlot != 0) {
-            UE_LOGW("event_feed: a tape answer the wrong way or of %zu bytes from slot %d -- dropping",
-                    static_cast<size_t>(msg.payloadLen), msg.senderPeerSlot);
-            break;
-        }
-        std::memcpy(&p, msg.payload, sizeof(p));
-        if (p.prop == 0 || p.result < net::kTapeMended || p.result > net::kTapeRefused || p.slot >= net::kMaxPeers ||
-            !std::isfinite(p.health) || p.health < 0.f || p.health > 1.0e7f || (p.seq == 0 && p.result != net::kTapeMended) ||
-            p.pad[0] != 0 || p.pad[1] != 0) {
-            UE_LOGW("event_feed: a tape answer malformed -- dropping");
-            break;
-        }
-        ::coop::tape_sync::OnState(p);
-        break;
-    }
-    case net::ReliableKind::PhotoAsk: {
-        // CLIENT->HOST (coop/props/photo_sync): exact length, a client's slot, the ask's number named.
-        net::PhotoAskPayload p{};
-        if (session.role() != net::Role::Host || msg.payloadLen != sizeof(p) || msg.senderPeerSlot <= 0 ||
-            msg.senderPeerSlot >= static_cast<int>(net::kMaxPeers)) {
-            UE_LOGW("event_feed: a print ask the wrong way or of %zu bytes from slot %d -- dropping",
-                    static_cast<size_t>(msg.payloadLen), msg.senderPeerSlot);
-            break;
-        }
-        std::memcpy(&p, msg.payload, sizeof(p));
-        if (p.seq == 0) {
-            UE_LOGW("event_feed: a print ask malformed from slot %d -- dropping", msg.senderPeerSlot);
-            break;
-        }
-        ::coop::photo_sync::OnAsk(msg.senderPeerSlot, p);
-        break;
-    }
-    case net::ReliableKind::PhotoGrant: {
-        // HOST->the asker (coop/props/photo_sync): exact length, from the host, a known result.
-        net::PhotoGrantPayload p{};
-        if (session.role() != net::Role::Client || msg.payloadLen != sizeof(p) || msg.senderPeerSlot != 0) {
-            UE_LOGW("event_feed: a print answer the wrong way or of %zu bytes from slot %d -- dropping",
-                    static_cast<size_t>(msg.payloadLen), msg.senderPeerSlot);
-            break;
-        }
-        std::memcpy(&p, msg.payload, sizeof(p));
-        if (p.seq == 0 || (p.result != net::kPhotoGranted && p.result != net::kPhotoRefused) || p.pad[0] != 0 ||
-            p.pad[1] != 0 || p.pad[2] != 0) {
-            UE_LOGW("event_feed: a print answer malformed -- dropping");
-            break;
-        }
-        ::coop::photo_sync::OnGrant(p);
         break;
     }
     case net::ReliableKind::FloodState:
@@ -1423,42 +511,6 @@ bool HandlePropDriveEvent(net::Session& session,
         ::coop::sus_hole_intent::OnIntent(session, msg.senderPeerSlot, p);
         break;
     }
-    case net::ReliableKind::NpcMontage: {
-        // HOST->ALL a creature's montage start (coop/creatures/npc_montage_relay).
-        if (session.role() == net::Role::Host || msg.payloadLen != sizeof(net::NpcMontagePayload)) {
-            UE_LOGW("event_feed: a creature montage the wrong way or of %zu bytes from slot %d -- dropping",
-                    static_cast<size_t>(msg.payloadLen), msg.senderPeerSlot);
-            break;
-        }
-        net::NpcMontagePayload p{};
-        std::memcpy(&p, msg.payload, sizeof(p));
-        p.component[sizeof(p.component) - 1] = p.montage[sizeof(p.montage) - 1] = p.section[sizeof(p.section) - 1] = 0;
-        ::coop::npc_montage_relay::OnReliable(p);
-        break;
-    }
-    case net::ReliableKind::ArirRepIntent: {
-        // CLIENT->HOST. The cause, the amount and the sender's standing are the lane's to judge.
-        if (session.role() != net::Role::Host || msg.payloadLen != sizeof(net::ArirRepIntentPayload)) {
-            UE_LOGW("event_feed: a malformed or misdirected ArirRepIntent from slot %d -- dropping", msg.senderPeerSlot);
-            break;
-        }
-        net::ArirRepIntentPayload p{};
-        std::memcpy(&p, msg.payload, sizeof(p));
-        ::coop::arir_rep_sync::OnIntent(session, msg.senderPeerSlot, p);
-        break;
-    }
-    case net::ReliableKind::AnomalyAsk: {
-        // CLIENT->HOST. The op, the place and the sender's reach are the lane's to judge (coop::anomaly_ask).
-        if (session.role() != net::Role::Host || msg.senderPeerSlot < 1 || msg.senderPeerSlot >= net::kMaxPeers ||
-            msg.payloadLen != sizeof(net::AnomalyAskPayload)) {
-            UE_LOGW("event_feed: a malformed or misdirected AnomalyAsk from slot %d -- dropping", msg.senderPeerSlot);
-            break;
-        }
-        net::AnomalyAskPayload p{};
-        std::memcpy(&p, msg.payload, sizeof(p));
-        ::coop::anomaly_ask::OnAsk(session, static_cast<uint8_t>(msg.senderPeerSlot), p);
-        break;
-    }
     case net::ReliableKind::ChipScrapAsk: {
         // CLIENT->HOST. The pile, the place and the sender's reach are the lane's to judge (coop::chip_scrap_sync).
         if (session.role() != net::Role::Host || msg.senderPeerSlot < 1 || msg.senderPeerSlot >= net::kMaxPeers ||
@@ -1506,6 +558,19 @@ bool HandlePropDriveEvent(net::Session& session,
         coop::prop_pry_host::OnAsk(session, p, static_cast<uint8_t>(msg.senderPeerSlot));
         break;
     }
+    case net::ReliableKind::DoorDentState: {
+        // HOST->ALL a hit door's leaves (coop/interactables/door_dent_sync).
+        if (session.role() == net::Role::Host || msg.payloadLen != sizeof(net::DoorDentStatePayload)) {
+            UE_LOGW("event_feed: a door dent row the wrong way or of %zu bytes from slot %d -- dropping",
+                    static_cast<size_t>(msg.payloadLen), msg.senderPeerSlot);
+            break;
+        }
+        net::DoorDentStatePayload p{};
+        std::memcpy(&p, msg.payload, sizeof(p));
+        if (p.key.len > sizeof(p.key.data)) break;
+        ::coop::door_dent_sync::OnState(p);
+        break;
+    }
     case net::ReliableKind::PryState: {
         // HOST->CLIENT: a pried prop's state. Never relayed; a host has no one to take it from. The receiver is
         // coop::prop_pry_sync::OnState, which counts a key that resolves to no prop here.
@@ -1530,6 +595,21 @@ bool HandlePropDriveEvent(net::Session& session,
     case net::ReliableKind::BucketState:
         ::coop::bucket_sync::OnStateWire(msg.payload, msg.payloadLen, msg.senderPeerSlot);   // HOST->ALL: checked there
         break;
+    case net::ReliableKind::GroundHoseState:
+    case net::ReliableKind::GroundHoseIntent: {
+        // GroundHoseState HOST->ALL, GroundHoseIntent CLIENT->HOST; both chunked blobs.
+        const bool intent = msg.kind == net::ReliableKind::GroundHoseIntent;
+        if (intent != (session.role() == net::Role::Host)) {
+            UE_LOGW("event_feed: a garden hose message the wrong way from slot %d -- dropping", msg.senderPeerSlot);
+            break;
+        }
+        if (msg.payloadLen < sizeof(net::BlobChunkPayload)) break;
+        net::BlobChunkPayload c{};
+        std::memcpy(&c, msg.payload, sizeof(c));
+        if (intent) ::coop::ground_hose_sync::OnIntentChunk(c, msg.senderPeerSlot);
+        else ::coop::ground_hose_sync::OnStateChunk(c, msg.senderPeerSlot);
+        break;
+    }
     case net::ReliableKind::ItemContentState: {
         // HOST->HOLDER (coop/items/item_contents). Exact length.
         net::ItemContentStatePayload p{};
