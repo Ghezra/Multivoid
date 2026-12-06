@@ -51,24 +51,50 @@ Counts g_counts;
 bool IsHost() { return g_session && g_session->running() && g_session->role() == N::Role::Host && g_session->connected(); }
 bool IsClient() { return g_session && g_session->running() && g_session->role() == N::Role::Client && g_session->connected(); }
 
-namespace CR = coop::config_registry::rows;
-#define WIRE_RED(fn, row)                                               \
-    bool fn() {                                                         \
-        static const bool s = coop::config::ResolveFlag(CR::row);       \
-        return s;                                                       \
-    }
-WIRE_RED(DrawAskOff, wire_draw_ask_off)
-WIRE_RED(CutAskOff, wire_cut_ask_off)
-WIRE_RED(SparkAskOff, wire_spark_ask_off)
-WIRE_RED(ButtonAskOff, wire_button_ask_off)
-WIRE_RED(SwitchAskOff, wire_switch_ask_off)
-WIRE_RED(SwitchStateOff, wire_switch_state_off)
-WIRE_RED(PowerOff, wire_power_off)
-WIRE_RED(JoinOff, wire_join_off)
-WIRE_RED(JudgeOff, wire_judge_off)
-WIRE_RED(PartsReplayOff, wire_parts_replay_off)
-WIRE_RED(TpOrderOff, wire_tp_order_off)
-#undef WIRE_RED
+bool DrawAskOff() {
+    static const bool s = coop::config::ResolveFlag(coop::config_registry::rows::wire_draw_ask_off);
+    return s;
+}
+bool CutAskOff() {
+    static const bool s = coop::config::ResolveFlag(coop::config_registry::rows::wire_cut_ask_off);
+    return s;
+}
+bool SparkAskOff() {
+    static const bool s = coop::config::ResolveFlag(coop::config_registry::rows::wire_spark_ask_off);
+    return s;
+}
+bool ButtonAskOff() {
+    static const bool s = coop::config::ResolveFlag(coop::config_registry::rows::wire_button_ask_off);
+    return s;
+}
+bool SwitchAskOff() {
+    static const bool s = coop::config::ResolveFlag(coop::config_registry::rows::wire_switch_ask_off);
+    return s;
+}
+bool SwitchStateOff() {
+    static const bool s = coop::config::ResolveFlag(coop::config_registry::rows::wire_switch_state_off);
+    return s;
+}
+bool PowerOff() {
+    static const bool s = coop::config::ResolveFlag(coop::config_registry::rows::wire_power_off);
+    return s;
+}
+bool JoinOff() {
+    static const bool s = coop::config::ResolveFlag(coop::config_registry::rows::wire_join_off);
+    return s;
+}
+bool JudgeOff() {
+    static const bool s = coop::config::ResolveFlag(coop::config_registry::rows::wire_judge_off);
+    return s;
+}
+bool PartsReplayOff() {
+    static const bool s = coop::config::ResolveFlag(coop::config_registry::rows::wire_parts_replay_off);
+    return s;
+}
+bool TpOrderOff() {
+    static const bool s = coop::config::ResolveFlag(coop::config_registry::rows::wire_tp_order_off);
+    return s;
+}
 
 }  // namespace coop::wire_sync::detail
 

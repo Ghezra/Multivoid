@@ -7,6 +7,7 @@
 #include "coop/voice/voice_playback.h"
 #include "coop/config/config.h"
 #include "coop/player/roster.h"
+#include "coop/text/utf8_codec.h"
 #include "l10n/l10n.h"
 #include "l10n/mark.h"
 #include "ui/scale.h"
@@ -72,9 +73,10 @@ std::string KeyName(int vk) {
     default: break;
     }
     wchar_t w[64] = {};
-    char out[160] = {};
-    if (scan && GetKeyNameTextW(scan, w, 64) > 0 && WideCharToMultiByte(CP_UTF8, 0, w, -1, out, sizeof(out), nullptr, nullptr) > 0)
-        return out;
+    if (scan && GetKeyNameTextW(scan, w, 64) > 0) {
+        std::string name = coop::text::ToUtf8(w);
+        if (!name.empty()) return name;
+    }
     char hex[16];
     std::snprintf(hex, sizeof(hex), "0x%02X", vk);
     return hex;

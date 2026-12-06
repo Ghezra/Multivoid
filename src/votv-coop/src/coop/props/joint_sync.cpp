@@ -53,22 +53,42 @@ Counts g_counts;
 bool IsHost() { return g_session && g_session->running() && g_session->role() == N::Role::Host && g_session->connected(); }
 bool IsClient() { return g_session && g_session->running() && g_session->role() == N::Role::Client && g_session->connected(); }
 
-namespace CR = coop::config_registry::rows;
-#define JOINT_RED(fn, row)                                              \
-    bool fn() {                                                         \
-        static const bool s = coop::config::ResolveFlag(CR::row);       \
-        return s;                                                       \
-    }
-JOINT_RED(WeldAskOff, joint_weld_ask_off)
-JOINT_RED(WeldBornOff, joint_weld_born_off)
-JOINT_RED(GstAskOff, joint_gst_ask_off)
-JOINT_RED(GstTieOff, joint_gst_tie_off)
-JOINT_RED(GlueBornOff, joint_glue_born_off)
-JOINT_RED(GlueTickOff, joint_glue_tick_off)
-JOINT_RED(GlueAskOff, joint_glue_ask_off)
-JOINT_RED(JoinOff, joint_join_off)
-JOINT_RED(JudgeOff, joint_judge_off)
-#undef JOINT_RED
+bool WeldAskOff() {
+    static const bool s = coop::config::ResolveFlag(coop::config_registry::rows::joint_weld_ask_off);
+    return s;
+}
+bool WeldBornOff() {
+    static const bool s = coop::config::ResolveFlag(coop::config_registry::rows::joint_weld_born_off);
+    return s;
+}
+bool GstAskOff() {
+    static const bool s = coop::config::ResolveFlag(coop::config_registry::rows::joint_gst_ask_off);
+    return s;
+}
+bool GstTieOff() {
+    static const bool s = coop::config::ResolveFlag(coop::config_registry::rows::joint_gst_tie_off);
+    return s;
+}
+bool GlueBornOff() {
+    static const bool s = coop::config::ResolveFlag(coop::config_registry::rows::joint_glue_born_off);
+    return s;
+}
+bool GlueTickOff() {
+    static const bool s = coop::config::ResolveFlag(coop::config_registry::rows::joint_glue_tick_off);
+    return s;
+}
+bool GlueAskOff() {
+    static const bool s = coop::config::ResolveFlag(coop::config_registry::rows::joint_glue_ask_off);
+    return s;
+}
+bool JoinOff() {
+    static const bool s = coop::config::ResolveFlag(coop::config_registry::rows::joint_join_off);
+    return s;
+}
+bool JudgeOff() {
+    static const bool s = coop::config::ResolveFlag(coop::config_registry::rows::joint_judge_off);
+    return s;
+}
 
 namespace EL = coop::element;
 
