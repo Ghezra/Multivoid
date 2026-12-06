@@ -137,33 +137,10 @@ builder and sends it on. Each peer shows it on its mirror of that hand every fra
 Content rule set on in the process: the host's mirror of a client's tool showed its aim point, the cube at the
 client's location and scale from the press, followed its stretch as the client turned, and hid at the cancel).
 
-Rugs laid on the floor and stickers ride the fork's piece lane (`coop/world/build_sync`, `ue_wrap/actors/build_piece`), the save actors upstream's building family does not cover. A held rug's put leaves a `rug_C` (`rug_c_C` for a custom
-one), whose record carries its type, skin and custom picture file and whose action 7 takes it back into the hand; a
-sticker sheet's press leaves a `sticker_C` on what it hit, whose record carries its picture's name and the key of the
-actor it is stuck to, and whose action 7 peels it off. Neither crossed before: a rug or sticker laid by one player was on
-that player's machine alone. Now each is a piece: the host sends its record when it is new or changed, a client's goes to the host, a record applied to a rug repaints it through its own
-`setSkin`, and a sticker is attached to the actor its key names here `[V]` (`coop/dev/entity_probe`, `rugs`, three
-peers: the host's laid rug and sticker were made on slot 1, slot 1's were made on the host, and a slot joining later
-found all four, every sticker's picture the same everywhere; a sticker stuck to a moving prop is not run).
-
-Christmas lights ride it too. A held spool (`prop_xmaslights_C`, `prop_xmaslights_nolight_C`) lays an `xmaslight_C`
-point by point with its clicks and finishes it with its right click (the string's `Finish`, which destroys the spool);
-the string's record carries its points, whose load lays them again, and its action 7 takes it back into the hand. A
-string was on its layer's machine alone. Now a finished string is a piece (one still being laid is its layer's, so the
-lane neither sends it nor takes it for one the host lacks), made on the others from its record. Its colours and blink are
-its own tick's on each machine, from the points. The record also carries the string's `nolight`, which the game's own save
-does not: a string from a no-light spool has no lights on any peer, and a joiner whose save laid it with lights has them
-taken off. A finished string is never loaded again, as its load adds every point once more. A piece this player has taken
-away is not made again by a host state sent before the host's answer (a joiner's replay goes to every client) for 5 s
-`[V]` (`coop/dev/entity_probe`, `xmaslights`, three peers: the host's string made on slot 1, slot 1's no-light string
-made on the host without lights, slot 1's take-down of the host's string taken on the host and every client, and a slot
-joining later found the one string left, without lights; the take-down at the joiner's replay was seen once before the
-hold and not run since).
-
-A candle a player stands somewhere (a held `prop_candle_C`'s put leaves a `candle_C`) is a piece of the build lane: its
-record carries its colour and what is left of its burn, each lit copy burns it down on its own tick, and only its being lit
-or not counts as a change. Its use takes it back into the hand, on the taker's machine, and the host ends it for the
-others. Two births that are not pieces go to the host the same way: a medium TV's spawner (`prop_tvSpawner_C`) makes its
+The laid pieces (a rug, a sticker, a string of Christmas lights, a faucet, a candle) are the building lane's
+(`coop/building/building_laid`, built in upstream's building shape): a client's lay or take is asked of the host, which lays or takes it for everyone. The
+fork's piece lane (`coop/world/build_sync`, `ue_wrap/actors/build_piece`) carries buried loot alone: the host sends each
+buried item's record, a client's copy runs none of its life, and a dirt hole reveals it (`coop/world/dig_sync`). Two births that are not pieces go to the host the same way: a medium TV's spawner (`prop_tvSpawner_C`) makes its
 TV at random in its begin play and ends itself, which a client refuses, so the host's TV is the one; and a pencil's use on
 a torn sheet (`prop_pencil_C`) makes a drawable paper (`prop_paper_drawable_C`) where the sheet was, which goes to the host
 as a torn sheet does, as does a thrown plunger's: landed, its projectile leaves a frozen plunger stuck where it hit,
@@ -232,7 +209,8 @@ built reach a joiner only through the save.
 | the props a tie claims for the driven-prop channel | `coop/items/hook_prop_claim` |
 | an anchored hook taken back with the use key | `coop/items/hook_retrieve` |
 | the garden hose lane | `coop/world/ground_hose_sync`; the hose, its faucet and sprinkler `ue_wrap/actors/ground_hose` |
-| rugs, stickers, Christmas lights, faucets, buried loot and candles | `coop/world/build_sync`; the pieces `ue_wrap/actors/build_piece` |
+| buried loot | `coop/world/build_sync`; the pieces `ue_wrap/actors/build_piece` |
+| rugs, stickers, Christmas lights, faucets and candles | `coop/building/building_laid` |
 | walls, nails and posters (upstream's) | `coop/building/`; `coop/dev/poster_probe`, `coop/dev/wall_fill_probe` |
 | the wall builder's aiming preview | `coop/items/wall_preview_sync`; `coop/dev/wall_preview_probe` |
 

@@ -3,13 +3,11 @@
 #include "coop/world/build_sync.h"
 
 #include "coop/config/dev_refuse.h"
+#include "coop/element/intent_authority.h"
 #include "coop/items/save_record_wire.h"
 #include "coop/net/blob_chunks.h"
 #include "coop/net/protocol.h"
 #include "coop/net/session.h"
-#include "coop/player/players_registry.h"
-#include "coop/player/remote_player.h"
-#include "coop/props/prop_key_index.h"
 #include "coop/session/join_progress.h"
 #include "coop/session/net_pump.h"
 #include "coop/session/poll_timer.h"
@@ -22,7 +20,6 @@
 #include "ue_wrap/engine/engine.h"
 #include "ue_wrap/engine/engine_pawn.h"
 #include "ue_wrap/engine/world_identity.h"
-#include "ue_wrap/world/keyed_objects.h"
 
 #include <algorithm>
 #include <atomic>
@@ -39,6 +36,7 @@ namespace {
 
 namespace B = ue_wrap::build_piece;
 namespace E = ue_wrap::engine;
+namespace EL = coop::element;
 namespace R = ue_wrap::reflection;
 namespace W = coop::save_record_wire;
 using Clock = std::chrono::steady_clock;
@@ -49,7 +47,6 @@ constexpr uint8_t kOpGone = 2;    // the piece went (state) or this client took 
 
 constexpr size_t kMaxElements = 4096;      // every value of a record, all told
 constexpr float kMakeReachCm = 3000.f;     // a client's new piece from its sender
-constexpr float kTakeReachCm = 800.f;      // a removal's sender from the piece
 constexpr size_t kMaxClientPieces = 512;   // pieces the host makes for clients, all told
 constexpr auto kStateLife = std::chrono::seconds(10);   // a sticker state whose surface is not here yet waits this long
 constexpr auto kEchoLife = std::chrono::seconds(10);    // a piece of this player's the host has not answered was refused
@@ -111,8 +108,6 @@ std::unordered_map<std::wstring, Pending> g_inbox;
 std::unordered_map<std::wstring, Clock::time_point> g_saveKeys;   // pieces the save made here, till the host names them
 // Pieces this player took away, till the host's answer: a state of one the host sent before it took it (a joiner's replay
 // goes to every client) would make it again here.
-constexpr auto kTakenLife = std::chrono::seconds(5);
-std::unordered_map<std::wstring, Clock::time_point> g_takenHere;
 bool g_seeded = false;
 
 uint32_t g_sent = 0, g_applied = 0, g_made = 0, g_refused = 0, g_taken = 0;
@@ -170,11 +165,6 @@ uint64_t Print(const SaveRecord& r) {
     // A buried item's floats are its life (`time`, `s`), which runs down on the host every tick; a copy's does not run
     // (B::Park) and the host ends the item itself, so the life is not a change to send.
     if (B::KindOfClass(c.className) == B::Kind::Buried) c.floats.clear();
-    // A candle's float is its burn left (`time`), which every lit copy's own tick burns down: only its being lit is a change
-    // (a lighter's or a neighbour's flame), and the record then sent carries the burn.
-    if (B::KindOfClass(c.className) == B::Kind::Candle)
-        for (auto& g : c.floats)
-            for (float& f : g) f = f > 0.f ? 1.f : 0.f;
     std::vector<uint8_t> b;
     W::SerSave(b, c);
     return coop::blob_chunks::Fnv64(b);
@@ -213,65 +203,15 @@ void* PieceByKey(const std::wstring& key) {
     return it == all.end() ? nullptr : it->second;
 }
 
-// A key's actor in this world: a keyed prop, then whatever the game's own map holds.
-void* ResolveKey(const std::wstring& key) {
-    if (!ValidKey(key)) return nullptr;
-    if (void* p = coop::prop_key_index::Find(key)) return p;
-    void* a = ue_wrap::keyed_objects::Available() ? ue_wrap::keyed_objects::Resolve(key.c_str()) : nullptr;
-    return a && R::IsLive(a) ? a : nullptr;
-}
-
-// A sticker's surface in this world. False when the surface its record names is not here (yet).
-bool StickerEnds(const SaveRecord& r, void*& a, void*& b) {
-    std::wstring ka, kb;
-    a = b = nullptr;
-    if (!B::NailKeys(r, ka, kb)) return true;
-    a = ResolveKey(ka);
-    b = ResolveKey(kb);
-    return (!ValidKey(ka) || a) && (!ValidKey(kb) || b);
-}
-
-bool ApplyHere(void* piece, const SaveRecord& r, ue_wrap::save_record::ClassLoad load) {
-    void* a = nullptr;
-    void* b = nullptr;
-    StickerEnds(r, a, b);
-    return B::Apply(piece, r, a, b, load);
-}
-
-void* Body(int slot) {
-    coop::RemotePlayer* rp = coop::players::Registry::Get().Puppet(static_cast<uint8_t>(slot));
-    void* body = rp && rp->valid() ? rp->GetActor() : nullptr;
-    return body && R::IsLive(body) ? body : nullptr;
-}
-
-bool Within(void* body, float x, float y, float z, float reach) {
-    ue_wrap::FVector at{};
-    if (!body || !E::TryGetActorLocation(body, at)) return false;
-    const float dx = at.X - x, dy = at.Y - y, dz = at.Z - z;
-    return dx * dx + dy * dy + dz * dz <= reach * reach;
-}
-
-const char* KindName(B::Kind k) {
-    switch (k) {
-    case B::Kind::Rug: return "rug";
-    case B::Kind::Sticker: return "sticker";
-    case B::Kind::Lights: return "string of lights";
-    case B::Kind::Faucet: return "faucet";
-    case B::Kind::Buried: return "buried item";
-    case B::Kind::Candle: return "candle";
-    default: return "piece";
-    }
-}
-
 // ---- HOST ----------------------------------------------------------------------------------------------------------
 
 void HostMake(coop::net::Session& s, const Intent& in) {
     if (!s.IsSlotWorldReady(in.slot)) return;
-    const B::Kind kind = B::KindOfClass(in.rec.className);
     if (PieceByKey(in.key)) return;   // the host has it: a repeat, or a key that is not this client's to make
-    if (!Within(Body(in.slot), in.rec.xform[4], in.rec.xform[5], in.rec.xform[6], kMakeReachCm)) {
+    const ue_wrap::FVector at{in.rec.xform[4], in.rec.xform[5], in.rec.xform[6]};
+    if (!EL::IntentTarget::ForClientIntent(s, static_cast<uint8_t>(in.slot), kMakeReachCm).AuthorizeSegment(at, at)) {
         ++g_refused;
-        UE_LOGW("build_sync: slot %d's %s '%ls' lies out of its reach -- refused", in.slot, KindName(kind), in.key.c_str());
+        UE_LOGW("build_sync: slot %d's buried item '%ls' lies out of its reach -- refused", in.slot, in.key.c_str());
         return;
     }
     if (g_clientMade >= kMaxClientPieces) {
@@ -281,29 +221,15 @@ void HostMake(coop::net::Session& s, const Intent& in) {
     }
     void* piece = B::Spawn(in.rec);
     if (!piece) return;
-    if (!ApplyHere(piece, in.rec, ue_wrap::save_record::ClassLoad::LookupOnly)) {
+    if (!B::Apply(piece, in.rec, ue_wrap::save_record::ClassLoad::LookupOnly)) {
         E::DestroyActor(piece);
-        UE_LOGW("build_sync: slot %d's %s '%ls' would not load", in.slot, KindName(kind), in.key.c_str());
+        UE_LOGW("build_sync: slot %d's buried item '%ls' would not load", in.slot, in.key.c_str());
         return;
     }
     ++g_clientMade;
     ++g_made;
     g_rows[in.key].pending = true;
-    UE_LOGI("build_sync: slot %d made %s '%ls' on the host", in.slot, KindName(kind), in.key.c_str());
-}
-
-void HostTake(coop::net::Session& s, const Intent& in) {
-    void* piece = PieceByKey(in.key);
-    ue_wrap::FVector at{};
-    if (!s.IsSlotWorldReady(in.slot) || !piece || !E::TryGetActorLocation(piece, at)) return;
-    if (!Within(Body(in.slot), at.X, at.Y, at.Z, kTakeReachCm)) {
-        ++g_refused;
-        UE_LOGW("build_sync: slot %d took '%ls' out of reach -- refused", in.slot, in.key.c_str());
-        return;
-    }
-    ++g_taken;
-    UE_LOGI("build_sync: slot %d took %s '%ls' away", in.slot, KindName(B::KindOf(piece)), in.key.c_str());
-    E::DestroyActor(piece);   // the game's own drop, which the prop lanes carry
+    UE_LOGI("build_sync: slot %d made a buried item '%ls' on the host", in.slot, in.key.c_str());
 }
 
 // The piece's record to every client when it is new or changed since it was last sent; `key` is set to its key. True
@@ -325,7 +251,7 @@ bool SendPiece(coop::net::Session& s, void* p, std::wstring& key) {
     if (!row.pending && row.print == print && row.ref.Is(p)) return true;
     const std::vector<uint8_t> blob = Blob(kOpState, key, &rec);
     if (!coop::blob_chunks::SendBlob(&s, coop::net::ReliableKind::BuildState, ++g_blobSeq, blob)) return true;
-    if (!row.print) UE_LOGI("build_sync: %s '%ls' is the host's", KindName(B::KindOf(p)), key.c_str());
+    if (!row.print) UE_LOGI("build_sync: buried item '%ls' is the host's", key.c_str());
     row.ref.Set(p);
     row.print = print;
     row.pending = false;
@@ -337,8 +263,12 @@ void HostPoll(coop::net::Session& s) {
     std::vector<Intent> intents;
     intents.swap(g_intents);
     for (const Intent& in : intents) {
-        if (in.op == kOpState) HostMake(s, in);
-        else HostTake(s, in);
+        if (in.op == kOpState) {
+            HostMake(s, in);
+        } else {   // a buried item is no client's to take away: a dirt hole reveals it (coop/world/dig_sync)
+            ++g_refused;
+            UE_LOGW("build_sync: slot %d named '%ls' taken away -- refused", in.slot, in.key.c_str());
+        }
     }
     // No client to send to yet: a joiner gets every piece at its ready edge.
     bool anyReady = false;
@@ -356,8 +286,8 @@ void HostPoll(coop::net::Session& s) {
         // save, about 340 KB/s to the clients for nothing.
         if (ValidKey(key) && seen.count(key)) {
             if (g_sharedSaid.insert(key).second)
-                UE_LOGW("build_sync: %s '%ls' shares its key with an earlier piece -- the first is the key's, the rest are "
-                        "not sent (said once per key)", KindName(B::KindOf(p)), key.c_str());
+                UE_LOGW("build_sync: buried item '%ls' shares its key with an earlier piece -- the first is the key's, the rest are "
+                        "not sent (said once per key)", key.c_str());
             continue;
         }
         if (ValidKey(key)) seen.insert(key);
@@ -388,19 +318,16 @@ bool SendIntent(coop::net::Session& s, uint8_t op, const std::wstring& key, cons
 }
 
 // The host's piece on this copy. False to try again on a later poll.
-bool Make(const std::wstring& key, const SaveRecord& rec, void* piece, bool lastTry, Clock::time_point now) {
+bool Make(const std::wstring& key, const SaveRecord& rec, void* piece, Clock::time_point now) {
     Known& k = g_known[key];
     const uint64_t print = Print(rec);
     if (piece && k.confirmed && k.print == print) return true;
-    void* a = nullptr;
-    void* b = nullptr;
-    if (!StickerEnds(rec, a, b) && !lastTry) return false;
     const bool made = !piece;
     if (made) {
         piece = B::Spawn(rec);
         if (!piece) return false;
     }
-    if (!B::Apply(piece, rec, a, b, ue_wrap::save_record::ClassLoad::Immediate)) {
+    if (!B::Apply(piece, rec, ue_wrap::save_record::ClassLoad::Immediate)) {
         if (made) B::DestroyQuiet(piece);
         return false;
     }
@@ -419,36 +346,23 @@ bool Make(const std::wstring& key, const SaveRecord& rec, void* piece, bool last
     k.since = now;
     g_saveKeys.erase(key);
     ++g_applied;
-    if (made) UE_LOGI("build_sync: the host's %s '%ls' made here", KindName(B::KindOf(piece)), key.c_str());
+    if (made) UE_LOGI("build_sync: the host's buried item '%ls' made here", key.c_str());
     return true;
 }
 
 // A piece this copy held for the host that is no longer here: this player took it away, or it went with something else.
 // True when it is dealt with.
-bool Lost(coop::net::Session& s, const std::wstring& key, Known& k, Clock::time_point now) {
-    const B::Kind kind = B::KindOfClass(k.rec.className);
-    void* body = coop::players::Registry::Get().Local();
-    const bool near = Within(body, k.rec.xform[4], k.rec.xform[5], k.rec.xform[6], kTakeReachCm);
-    // A rug or a string of lights goes into the hand of the player who takes it up (its action 7); a sticker's action 7
-    // peels it off; a faucet's takes it up as its kit; a candle's use takes it back into the hand.
-    const bool takeable = kind == B::Kind::Rug || kind == B::Kind::Sticker || kind == B::Kind::Lights ||
-                          kind == B::Kind::Faucet || kind == B::Kind::Candle;
-    if (k.confirmed && takeable && near) {
-        if (!SendIntent(s, kOpGone, key, nullptr)) return false;
-        g_takenHere[key] = now + kTakenLife;
-        UE_LOGI("build_sync: this player took %s '%ls' away -- the host takes it", KindName(kind), key.c_str());
-        return true;
-    }
+bool Lost(const std::wstring& key, Known& k, Clock::time_point now) {
     if (!k.confirmed) return true;   // this player's own, which the host never had
     const SaveRecord rec = k.rec;   // made again from its record, once its ends are here
     if (now < k.remakeAfter) return false;
     const uint8_t tries = k.remakes < 0xFF ? ++k.remakes : k.remakes;
     k.remakeAfter = now + Backoff(static_cast<uint8_t>(tries + 1));
     if (tries == kFreeTries + 1)
-        UE_LOGW("build_sync: the host's %s '%ls' was made again %u times here and did not stay -- made less often",
-                KindName(kind), key.c_str(), static_cast<unsigned>(kFreeTries));
-    if (Make(key, rec, nullptr, false, now)) {
-        UE_LOGI("build_sync: the host's %s '%ls' was lost here -- made again", KindName(kind), key.c_str());
+        UE_LOGW("build_sync: the host's buried item '%ls' was made again %u times here and did not stay -- made less often",
+                key.c_str(), static_cast<unsigned>(kFreeTries));
+    if (Make(key, rec, nullptr, now)) {
+        UE_LOGI("build_sync: the host's buried item '%ls' was lost here -- made again", key.c_str());
         static unsigned s_refused = 0;   // [dev] the red arm: a remade piece the game takes away again
         if (coop::dev_refuse::Refuse("buildlose", s_refused))
             if (void* const piece = k.ref.Get()) B::DestroyQuiet(piece);
@@ -477,21 +391,20 @@ void ClientPoll(coop::net::Session& s, Clock::time_point now) {
         k.rec = rec;
         k.print = Print(rec);
         k.since = now;
-        UE_LOGI("build_sync: this player made %s '%ls' -- the host makes it", KindName(B::KindOf(e.second)),
-                e.first.c_str());
+        UE_LOGI("build_sync: this player made a buried item '%ls' -- the host makes it", e.first.c_str());
     }
     for (auto it = g_known.begin(); it != g_known.end();) {
         Known& k = it->second;
         bool present = here.count(it->first) > 0;
-        // [dev] the red arm's first loss: one host rug here, taken away once (a rug, so the loss is a remake).
+        // [dev] the red arm's first loss: one host buried item here, taken away once (the loss is a remake).
         static bool s_lostOne = false;
         if (present && !s_lostOne && k.confirmed && coop::dev_refuse::Armed("buildlose") &&
-            B::KindOf(here[it->first]) == B::Kind::Rug) {
+            B::KindOf(here[it->first]) == B::Kind::Buried) {
             s_lostOne = true;
             B::DestroyQuiet(here[it->first]);
             here.erase(it->first);
             present = false;
-            UE_LOGI("[REFUSE] buildlose: the host's rug '%ls' taken away here", it->first.c_str());
+            UE_LOGI("[REFUSE] buildlose: the host's buried item '%ls' taken away here", it->first.c_str());
         }
         if (!k.confirmed && now - k.since > kEchoLife) {
             if (present) B::DestroyQuiet(here[it->first]);
@@ -505,7 +418,7 @@ void ClientPoll(coop::net::Session& s, Clock::time_point now) {
             ++it;
             continue;
         }
-        it = Lost(s, it->first, k, now) ? g_known.erase(it) : std::next(it);
+        it = Lost(it->first, k, now) ? g_known.erase(it) : std::next(it);
     }
     for (auto it = g_saveKeys.begin(); it != g_saveKeys.end();) {
         if (now - it->second < kSaveLife) {
@@ -521,15 +434,6 @@ void ClientPoll(coop::net::Session& s, Clock::time_point now) {
     for (auto it = g_inbox.begin(); it != g_inbox.end();) {
         const auto p = here.find(it->first);
         void* piece = p == here.end() ? nullptr : p->second;
-        const auto taken = g_takenHere.find(it->first);
-        if (taken != g_takenHere.end() && (it->second.op == kOpGone || now >= taken->second)) {
-            g_takenHere.erase(taken);
-        } else if (taken != g_takenHere.end() && !piece) {
-            UE_LOGI("build_sync: the host's state of '%ls', which this player took away, came before its answer -- not "
-                    "made again", it->first.c_str());
-            it = g_inbox.erase(it);
-            continue;
-        }
         if (it->second.op == kOpGone) {
             if (piece) B::DestroyQuiet(piece);
             g_known.erase(it->first);
@@ -539,7 +443,7 @@ void ClientPoll(coop::net::Session& s, Clock::time_point now) {
             continue;
         }
         const bool last = now - it->second.at > kStateLife;
-        it = Make(it->first, it->second.rec, piece, last, now) || last ? g_inbox.erase(it) : std::next(it);
+        it = Make(it->first, it->second.rec, piece, now) || last ? g_inbox.erase(it) : std::next(it);
     }
 }
 
@@ -550,7 +454,6 @@ void Reset() {
     g_known.clear();
     g_inbox.clear();
     g_saveKeys.clear();
-    g_takenHere.clear();
     g_seeded = false;
     g_clientMade = 0;
 }
