@@ -446,6 +446,10 @@ bool FogEyesMode();
 void FogEyesStep(bool host, uint64_t t);
 bool SkerfMode();
 void SkerfStep(bool host, uint64_t t);
+bool SrvAlertMode();
+void SrvAlertStep(bool host, uint64_t t);
+bool RadarModMode();
+void RadarModStep(coop::net::Session& session, bool host, uint64_t t);
 void** ProbeRef(void* o, const wchar_t* n);   // entity_probe_18.cpp
 void ScrapStep(coop::net::Session& session, bool host, uint64_t t);
 void FourStep(coop::net::Session& session, bool host, uint64_t t);

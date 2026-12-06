@@ -157,6 +157,14 @@ void Tick(coop::net::Session* session) {
         SkerfStep(host, t);
         return;
     }
+    if (SrvAlertMode()) {
+        SrvAlertStep(host, t);
+        return;
+    }
+    if (RadarModMode()) {
+        RadarModStep(*session, host, t);
+        return;
+    }
     if (FeedMode()) {
         FeedStep(host, t);
         return;

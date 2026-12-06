@@ -16,6 +16,7 @@
 #include <cstdint>
 
 namespace coop::net {
+struct EventCuePayload;
 class Session;
 struct ServerStatePayload;
 struct ServerRepairPayload;
@@ -41,6 +42,9 @@ void OnReliable(const coop::net::ServerStatePayload& payload);
 void OnRepair(const coop::net::ServerRepairPayload& payload, int senderPeerSlot);
 
 // Teardown: the poll baseline and the session.
+// CLIENT: event cue 153, the host's console server alarm that rang: this console's rings. True when the cue was this one.
+bool OnCue(const coop::net::EventCuePayload& p);
+
 void OnDisconnect();
 
 // The lane's counters, for its drill.

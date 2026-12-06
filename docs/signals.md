@@ -268,7 +268,16 @@ cannot pull the drive back out; a drive a conflicting line ejects is unfrozen wi
 no hold follows it. The desk's physical modules sit in slots, and a type
 may sit in more than one, so a plug and an unplug each name their slot; the host applies them and
 re-broadcasts the whole array, and a refused one goes back to its author with it
-(`coop/interactables/physmods_sync`). The four back plates over those slots are the host's: a
+(`coop/interactables/physmods_sync`). The radar panel keeps four module slots of its own (`upgrades`: the point colours,
+radius, radial, tracking and alarm modules), which ride the same message (`coop/interactables/radar_mods_sync`, ops 4 and
+5): the host's slots are told at each run of its `updModules` and to a joiner, and a client writes them and runs
+`updModules`; a client's copy plugs nothing (a module it drops lands on the host's copy, whose overlap plugs it) and its pull
+is asked, the host dropping the module before the radar ([#74](https://github.com/Ghezra/Multivoid/issues/74)) `[V]`
+(`coop/dev/entity_probe`, `radarmod`: the host's colour module reached the client and a joiner, the client's own plug was
+refused, its pull ran on the host and emptied every copy's slot). The desk's Server Alert module rings the SAT console's alarm
+when a server breaks; only the host breaks servers, so the host's ring is told as event cue 153 and each client rings its own
+console's (`coop/interactables/serverbox_sync`, [#73](https://github.com/Ghezra/Multivoid/issues/73)) `[V]`
+(`coop/dev/entity_probe`, `srvalert`). The four back plates over those slots are the host's: a
 client's unbolt or bolt, its take-off and its plate set back on its lid are refused and asked of the
 host (`CoverIntent`), which judges the reach and its own desk and runs the change there. A take-off's
 plate is the host's prop, spawned where the plate was for the asker to grab; no desk sets it back

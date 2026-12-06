@@ -14,6 +14,7 @@ set(VOTVCOOP_FORK_SOURCES
     src/coop/creatures/scout_target.cpp
     src/coop/world/agrav_sync.cpp
     src/coop/interactables/window_dirt_sync.cpp
+    src/coop/interactables/radar_mods_sync.cpp
     src/coop/building/building_laid.cpp
     src/coop/building/building_laid_ask.cpp
     src/coop/building/building_laid_judge.cpp
