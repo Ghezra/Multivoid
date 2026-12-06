@@ -10,6 +10,7 @@
 #include "coop/creatures/kerfur_hold_sync.h"
 
 #include "coop/creatures/kerfur_disc_carry.h"
+#include "coop/element/intent_authority.h"
 #include "coop/element/registry.h"
 #include "coop/items/save_record_wire.h"
 #include "coop/net/blob_chunks.h"
@@ -244,13 +245,6 @@ void* Puppet(int slot) {
     return body && R::IsLive(body) ? body : nullptr;
 }
 
-bool Near(void* a, void* b, float reach) {
-    ue_wrap::FVector p{}, q{};
-    if (!a || !b || !E::TryGetActorLocation(a, p) || !E::TryGetActorLocation(b, q)) return false;
-    const float dx = p.X - q.X, dy = p.Y - q.Y, dz = p.Z - q.Z;
-    return dx * dx + dy * dy + dz * dz <= reach * reach;
-}
-
 void HostGive(int slot, void* omega, const SR::SaveRecord& rec) {
     coop::kerfur_disc_carry::HandScope hand(static_cast<uint8_t>(slot), rec);
     E::MainPlayerGrabState gs{};
@@ -371,7 +365,8 @@ void OnAskChunk(const N::BlobChunkPayload& p, int senderSlot) {
     const bool ok = W::RdU8(b, o, op) && W::RdU32(b, o, eid) && (op == kOpTake || (op == kOpGive && W::DeSave(b, o, rec))) &&
                     o == b.size();
     void* const omega = ok ? EL::LiveActorOfType(static_cast<EL::ElementId>(eid), EL::ElementType::Npc) : nullptr;
-    if (!omega || !ue_wrap::object_index::ClassByName(L"kerfurOmega_C") || !Near(omega, Puppet(senderSlot), kReachCm) ||
+    const auto reach = EL::IntentTarget::ForClientIntent(*g_session, static_cast<uint8_t>(senderSlot), kReachCm);
+    if (!omega || !ue_wrap::object_index::ClassByName(L"kerfurOmega_C") || !reach.Authorize(omega) ||
         ReadFlag(omega, L"kill")) {
         ++g_refused;
         UE_LOGW("kerfur_hold: HOST slot %d's take_object refused (%s)", senderSlot,

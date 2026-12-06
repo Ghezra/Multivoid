@@ -7,6 +7,7 @@
 #include "coop/creatures/erie_sync.h"
 
 #include "coop/creatures/kerfur_disc_carry.h"
+#include "coop/element/intent_authority.h"
 #include "coop/element/registry.h"
 #include "coop/items/save_record_wire.h"
 #include "coop/net/blob_chunks.h"
@@ -144,13 +145,6 @@ void* Puppet(int slot) {
     return body && R::IsLive(body) ? body : nullptr;
 }
 
-bool Near(void* a, void* b) {
-    ue_wrap::FVector p{}, q{};
-    if (!a || !b || !E::TryGetActorLocation(a, p) || !E::TryGetActorLocation(b, q)) return false;
-    const float dx = p.X - q.X, dy = p.Y - q.Y, dz = p.Z - q.Z;
-    return dx * dx + dy * dy + dz * dz <= kReachCm * kReachCm;
-}
-
 void Answer(int slot, uint8_t ans, float value) {
     std::vector<uint8_t> b;
     W::AppU8(b, ans);
@@ -200,7 +194,8 @@ void OnAskChunk(const N::BlobChunkPayload& p, int senderSlot) {
                     (op != kFeed || W::DeSave(b, o, rec)) && o == b.size();
     void* const erie = ok ? EL::LiveActorOfType(static_cast<EL::ElementId>(eid), EL::ElementType::WorldActor) : nullptr;
     void* const puppet = Puppet(senderSlot);
-    if (!erie || !Near(erie, puppet)) {
+    const auto reach = EL::IntentTarget::ForClientIntent(*g_session, static_cast<uint8_t>(senderSlot), kReachCm);
+    if (!erie || !puppet || !reach.Authorize(erie)) {
         ++g_refused;
         UE_LOGW("erie_sync: HOST slot %d's ask refused (%s)", senderSlot, !ok ? "malformed" : !erie ? "no such Erie" : "out of reach");
         if (ok && op == kFeed) Answer(senderSlot, kRefused, 0.f);

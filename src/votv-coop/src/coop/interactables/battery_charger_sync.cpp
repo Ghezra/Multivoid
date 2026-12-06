@@ -1,5 +1,6 @@
 // coop/interactables/battery_charger_sync.cpp -- see coop/interactables/battery_charger_sync.h.
 
+#include "coop/element/intent_authority.h"
 #include "coop/interactables/battery_charger_sync.h"
 
 #include "coop/element/registry.h"
@@ -213,14 +214,6 @@ void HostTick(N::Session& s, bool force) {
         for (auto it = g_sent.begin(); it != g_sent.end();) it = R::IsLive(it->first) ? std::next(it) : g_sent.erase(it);
 }
 
-bool InReach(int slot, void* actor) {
-    coop::RemotePlayer* rp = coop::players::Registry::Get().Puppet(static_cast<uint8_t>(slot));
-    FVector p{}, a{};
-    if (!rp || !rp->valid() || !rp->TryGetLocation(p) || !E::TryGetActorLocation(actor, a)) return false;
-    const float x = p.X - a.X, y = p.Y - a.Y, z = p.Z - a.Z;
-    return x * x + y * y + z * z <= kReachCm * kReachCm;
-}
-
 // A refused put's battery, beside the sender at its charge: its hand gave it up when the put ran on its copy.
 void Refund(int slot, float charge) {
     coop::RemotePlayer* rp = coop::players::Registry::Get().Puppet(static_cast<uint8_t>(slot));
@@ -368,7 +361,8 @@ void OnIntent(int slot, const coop::net::ChargerIntentPayload& p) {
     const char* why = nullptr;
     if (!Ready()) why = "the charger's fields did not resolve";
     else if (!ch || !IsCharger(ch)) why = "the host holds no such charger";
-    else if (!InReach(slot, ch)) why = "out of the sender's reach";
+    else if (!coop::element::IntentTarget::ForClientIntent(*s, static_cast<uint8_t>(slot), kReachCm).Authorize(ch))
+        why = "out of the sender's reach";
     else if (put && At<float>(ch, g_l.slot[p.slot]) >= 0.f) why = "the slot is full";
     else if (!put && At<float>(ch, g_l.slot[p.slot]) < 0.f) why = "the slot is empty";
     if (why) {

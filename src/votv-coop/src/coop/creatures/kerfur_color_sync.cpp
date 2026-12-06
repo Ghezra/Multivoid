@@ -2,6 +2,7 @@
 
 #include "coop/creatures/kerfur_color_sync.h"
 
+#include "coop/element/intent_authority.h"
 #include "coop/element/registry.h"
 #include "coop/net/protocol.h"
 #include "coop/net/session.h"
@@ -239,14 +240,6 @@ void OnApplyPost(const sg::Call& c) {
     if (IsHost() && c.object) HostAnnounce(c.object);
 }
 
-bool InReach(int slot, void* actor) {
-    coop::RemotePlayer* rp = coop::players::Registry::Get().Puppet(static_cast<uint8_t>(slot));
-    FVector p{}, a{};
-    if (!rp || !rp->valid() || !rp->TryGetLocation(p) || !E::TryGetActorLocation(actor, a)) return false;
-    const float x = p.X - a.X, y = p.Y - a.Y, z = p.Z - a.Z;
-    return x * x + y * y + z * z <= kReachCm * kReachCm;
-}
-
 // A refused pick: the host's colour, to the sender alone, so a copy that drifted is put back.
 void Refuse(int slot, const char* why, void* actor, uint32_t eid) {
     ++g_intentsRefused;
@@ -314,7 +307,9 @@ void OnIntent(int senderSlot, const coop::net::KerfurColorIntentPayload& p) {
     if (!actor || !k) return Refuse(senderSlot, "the host holds no such coloured prop", actor, p.eid);
     void* const fn = R::FindDispatchFunctionCached(R::ClassOf(actor), L"intComs_applyColor");
     if (!fn) return Refuse(senderSlot, "its class takes no picked colour", actor, p.eid);
-    if (!InReach(senderSlot, actor)) return Refuse(senderSlot, "out of the sender's reach", actor, p.eid);
+    N::Session* const s = g_session.load(std::memory_order_acquire);
+    if (!s || !coop::element::IntentTarget::ForClientIntent(*s, static_cast<uint8_t>(senderSlot), kReachCm).Authorize(actor))
+        return Refuse(senderSlot, "out of the sender's reach", actor, p.eid);
     ue_wrap::ParamFrame f(fn);
     const bool ran = f.valid() && f.SetRaw(L"color", p.color, sizeof(p.color)) && ue_wrap::Call(actor, f);
     if (!ran) return Refuse(senderSlot, "the host's apply did not run", actor, p.eid);

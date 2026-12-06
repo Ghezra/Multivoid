@@ -1,5 +1,6 @@
 // coop/interactables/car_charger_sync.cpp -- see coop/interactables/car_charger_sync.h.
 
+#include "coop/element/intent_authority.h"
 #include "coop/interactables/car_charger_sync.h"
 
 #include "coop/config/dev_refuse.h"
@@ -260,14 +261,6 @@ void HostTick(N::Session& s, bool force) {
         for (auto it = g_sentBat.begin(); it != g_sentBat.end();) it = R::IsLive(it->first) ? std::next(it) : g_sentBat.erase(it);
 }
 
-bool InReach(int slot, void* actor) {
-    coop::RemotePlayer* rp = coop::players::Registry::Get().Puppet(static_cast<uint8_t>(slot));
-    FVector p{}, a{};
-    if (!rp || !rp->valid() || !rp->TryGetLocation(p) || !E::TryGetActorLocation(actor, a)) return false;
-    const float x = p.X - a.X, y = p.Y - a.Y, z = p.Z - a.Z;
-    return x * x + y * y + z * z <= kReachCm * kReachCm;
-}
-
 // ---------------------------------------------------------------- CLIENT
 
 // What the host last told of each charger, by eid: a client's own copy differing from it is this player's clip move.
@@ -438,7 +431,8 @@ void OnIntent(int slot, const coop::net::CarChargerIntentPayload& p) {
     const char* why = nullptr;
     if (!ChargerReady() || !BatteryReady()) why = "the classes' fields did not resolve";
     else if (!ch || !Of(ch, g_l.charger)) why = "the host holds no such car charger";
-    else if (!InReach(slot, ch)) why = "out of the sender's reach";
+    else if (!coop::element::IntentTarget::ForClientIntent(*s, static_cast<uint8_t>(slot), kReachCm).Authorize(ch))
+        why = "out of the sender's reach";
     else if ((p.row.red && !Of(red, g_l.battery)) || (p.row.blue && !Of(blue, g_l.battery)))
         why = "a clip names no ATV battery the host holds";
     if (why) {
