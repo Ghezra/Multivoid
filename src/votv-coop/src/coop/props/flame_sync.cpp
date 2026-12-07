@@ -39,10 +39,9 @@ constexpr const wchar_t* kClass = L"prop_flamethrower_C";
 N::Session* g_session = nullptr;
 bool g_watched = false, g_settled = false;
 bool g_applying = false;   // a start or end this lane runs on a copy
-bool g_casting = false;    // HOST: its cast from a client's flamethrower
 bool g_on[N::kMaxPeers] = {};   // whose flame is on, as last said
 bool g_ready[N::kMaxPeers] = {};  // HOST: each slot's world ready, for a joiner's lit flames
-uint32_t g_sent = 0, g_shown = 0, g_casts = 0, g_raysRefused = 0, g_cranks = 0;
+uint32_t g_sent = 0, g_shown = 0, g_raysRefused = 0, g_cranks = 0;
 
 bool IsHost() { return g_session && g_session->running() && g_session->role() == N::Role::Host; }
 bool IsClient() { return g_session && g_session->running() && g_session->role() == N::Role::Client; }
@@ -105,10 +104,12 @@ void OnCrankPost(const sg::Call& c) {
     SendCrank(static_cast<uint8_t>(coop::players::Registry::Get().LocalPeerId()), -1);
 }
 
-// fireRay is the host's alone: its own hand's, as the game ticks it, and its cast from a client's.
+// fireRay runs on the holder's own flamethrower alone: its ignites are the fire lane's (a client's asked of the host,
+// coop/props/prop_act_fire_ask). A copy this lane shows for another player ticks the ray too, and refuses it here, so the
+// host's copy of a client's flamethrower lights nothing beside that client's asks.
 sg::Verdict OnRayPre(const sg::Call& c) {
     if (c.tag != kTagRay || !(IsHost() || IsClient()) || !g_session->connected()) return sg::Verdict::Run;
-    if (IsHost() && (g_casting || c.object == coop::hand_item::LocalHandActor())) return sg::Verdict::Run;
+    if (c.object == coop::hand_item::LocalHandActor()) return sg::Verdict::Run;
     ++g_raysRefused;
     return sg::Verdict::Cancel;
 }
@@ -158,14 +159,7 @@ void Tick() {
         if (!IsFlame(m)) {   // the flamethrower left that hand: its flame is out
             g_on[slot] = false;
             Send(slot, false, -1);
-            continue;
         }
-        ue_wrap::ParamFrame f(R::FindDispatchFunctionCached(R::ClassOf(m), L"fireRay"));
-        if (!f.valid()) continue;
-        g_casting = true;
-        ue_wrap::Call(m, f);
-        g_casting = false;
-        ++g_casts;
     }
 }
 
@@ -180,8 +174,6 @@ void OnCrank(int senderSlot, const N::CrankCuePayload& p) {
     if (p.slot == static_cast<uint8_t>(coop::players::Registry::Get().LocalPeerId())) return;
     ShowCrank(p.slot);
 }
-
-uint32_t Cranks() { return g_cranks; }
 
 void OnState(int senderSlot, const N::FlameStatePayload& p) {
     if (IsHost()) {
@@ -198,15 +190,16 @@ void OnState(int senderSlot, const N::FlameStatePayload& p) {
     Show(p.slot, g_on[p.slot]);
 }
 
+uint32_t Cranks() { return g_cranks; }
 uint32_t Sent() { return g_sent; }
 uint32_t Shown() { return g_shown; }
-uint32_t Casts() { return g_casts; }
+uint32_t RaysRefused() { return g_raysRefused; }
 
 void OnDisconnect() {
-    if (g_sent || g_shown || g_casts || g_raysRefused || g_cranks)
-        UE_LOGI("flame_sync: session end -- sent %u, shown %u, host casts %u, rays refused %u, cranks shown %u", g_sent, g_shown,
-                g_casts, g_raysRefused, g_cranks);
-    g_sent = g_shown = g_casts = g_raysRefused = g_cranks = 0;
+    if (g_sent || g_shown || g_raysRefused || g_cranks)
+        UE_LOGI("flame_sync: session end -- sent %u, shown %u, copies' rays refused %u, cranks shown %u", g_sent, g_shown,
+                g_raysRefused, g_cranks);
+    g_sent = g_shown = g_raysRefused = g_cranks = 0;
     for (bool& b : g_on) b = false;
     for (bool& b : g_ready) b = false;
 }

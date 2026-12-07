@@ -4,6 +4,9 @@
 #include "entity_probe_detail.h"   // co-located private header
 
 #include "coop/props/flame_sync.h"
+#include "coop/props/prop_act_fire_ask.h"
+
+#include "ue_wrap/actors/prop_fire.h"
 
 namespace coop::dev::entity_probe::detail {
 
@@ -91,7 +94,7 @@ void PgunStep(bool host, uint64_t t) {
 
 // VOTVCOOP_ENTITY_PROBE=gun: a client's pistol. HOST 95 s: a zombie spawned 6 m before slot 1, along its facing.
 // Slot 1: 98 s a pistol into its hand; from 100 s, every 0.6 s, twelve shots (firePrimary, the magazine kept full),
-// each aimed at its copy of the zombie's chest. Every peer, each 2 s from 96 s (`[GUN]`): the gun lane's counters and
+// each aimed at its copy of the zombie's chest. Every peer, each 2 s from 40 s (a late joiner is still logging when slot 1 fires) (`[GUN]`): the gun lane's counters and
 // the zombie's health here.
 bool GunMode() {
     static const bool v = coop::config::ReadEnv("VOTVCOOP_ENTITY_PROBE") == "gun";
@@ -198,8 +201,10 @@ void GunStep(bool host, uint64_t t) {
 }
 
 // VOTVCOOP_ENTITY_PROBE=flame: a client's flamethrower. HOST 95 s: three coals spawned 4 m before slot 1, along its
-// facing. Slot 1: 98 s a flamethrower into its hand, 100 s its left button down, facing the coals a little down;
-// 106 s up. Every peer, each 2 s from 96 s (`[FLAME]`): the flame lane's counters, and its copy of slot 1's flame active.
+// facing. Slot 1: 98 s a flamethrower into its hand, 100 s its left button down, facing the coals 20 degrees down;
+// 106 s up. Every peer, each 2 s from 40 s, so a late joiner logs while slot 1 fires (`[FLAME]`): the flame lane's
+// counters, its copy of slot 1's flame active, the coals burning on it, and the fire-ask lane's lights (a client's asks
+// sent, the host's lights performed).
 bool FlameMode() {
     static const bool v = coop::config::ReadEnv("VOTVCOOP_ENTITY_PROBE") == "flame";
     return v;
@@ -243,7 +248,7 @@ void FlameStep(bool host, uint64_t t) {
         if (s_step == 1 && t >= 100000u) {
             s_step = 2;
             ue_wrap::FRotator rot = E::GetControlRotation(E::GetController(me));
-            rot.Pitch = -12.f;
+            rot.Pitch = -20.f;
             E::SetControlRotation(E::GetController(me), rot);
             UE_LOGI("[FLAME] slot 1: its left button down (ran=%d)", lmb(L"playerHandUse_LMB") ? 1 : 0);
         }
@@ -253,7 +258,7 @@ void FlameStep(bool host, uint64_t t) {
         }
     }
     static uint64_t s_next = 0;
-    if (t < 96000u || t > 130000u || t < s_next) return;
+    if (t < 40000u || t > 140000u || t < s_next) return;
     s_next = t + 2000u;
     bool active = false;
     if (void* const m = coop::hand_item::MirrorActorForSlot(1)) {
@@ -262,9 +267,39 @@ void FlameStep(bool host, uint64_t t) {
         ue_wrap::ParamFrame f(eff ? R::FindDispatchFunctionCached(R::ClassOf(eff), L"IsActive") : nullptr);
         if (f.valid() && ue_wrap::Call(eff, f)) active = f.Get<bool>(L"ReturnValue");
     }
-    UE_LOGI("[FLAME] %s t=%llu: sent %u, shown %u, host casts %u; slot 1's flame here active %d", host ? "host" : "client",
-            static_cast<unsigned long long>(t / 1000u), coop::flame_sync::Sent(), coop::flame_sync::Shown(),
-            coop::flame_sync::Casts(), active ? 1 : 0);
+    int coals = 0, burning = 0;
+    for (void* c : R::FindObjectsByClass(L"prop_coal_C")) {
+        if (!c || !R::IsLive(c)) continue;
+        ++coals;
+        if (ue_wrap::prop::PropBurning(c)) ++burning;
+    }
+    const coop::prop_act_fire_ask::Counters fa = coop::prop_act_fire_ask::GetCounters();
+    UE_LOGI("[FLAME] %s t=%llu: sent %u, shown %u, copies' rays refused %u; slot 1's flame here active %d; coals %d, burning "
+            "%d; fire asks sent %u, lights performed %u",
+            host ? "host" : "client", static_cast<unsigned long long>(t / 1000u), coop::flame_sync::Sent(),
+            coop::flame_sync::Shown(), coop::flame_sync::RaysRefused(), active ? 1 : 0, coals, burning, fa.sent,
+            fa.performed[0] + fa.performed[1] + fa.performed[2]);
+    // Once this peer has seen slot 1's flame end, every prop burning within 20 m of its own player, by class and distance.
+    static bool s_listed = false;
+    void* const body1 = me;
+    ue_wrap::FVector at1{};
+    const bool ended = coop::flame_sync::Sent() >= 2 || coop::flame_sync::Shown() >= 2;
+    if (!s_listed && ended && body1 && E::TryGetActorLocation(body1, at1)) {
+        s_listed = true;
+        struct Ctx { ue_wrap::FVector at; int n; } ctx{at1, 0};
+        void* const base = ue_wrap::object_index::ClassByName(L"prop_C");
+        ue_wrap::object_index::ForEachInstanceOfKind(base, [](void* c, void* o, int32_t) {
+            auto* x = static_cast<Ctx*>(c);
+            ue_wrap::FVector q{};
+            if (!ue_wrap::prop::PropBurning(o) || !E::TryGetActorLocation(o, q)) return;
+            const float d = std::sqrt((q.X - x->at.X) * (q.X - x->at.X) + (q.Y - x->at.Y) * (q.Y - x->at.Y) +
+                                      (q.Z - x->at.Z) * (q.Z - x->at.Z));
+            if (d > 2000.f) return;
+            ++x->n;
+            UE_LOGI("[FLAME] burning near this player: %ls at %.0f cm", R::ToString(R::NameOf(R::ClassOf(o))).c_str(), d);
+        }, &ctx);
+        UE_LOGI("[FLAME] %d props burning within 20 m of this player", ctx.n);
+    }
     if (host && t >= 125000u) UE_LOGI("[ENTITY] done");
 }
 

@@ -1,13 +1,12 @@
-// coop/props/flame_sync.h -- a flamethrower's flame is seen and heard by every player, and its fires are the host's.
+// coop/props/flame_sync.h -- a flamethrower's flame is seen and heard by every player.
 //
 // A flamethrower (prop_flamethrower_C) held with the left button down shows its flame and sound and ticks fireRay: a
-// sphere cast along the flame that ignites everything near its hit. Each ran on the holder's machine alone, and a
-// client's ignites were refused by the fire lane (coop/props/prop_act_fire), so a client's flamethrower showed and
-// burnt nothing for anyone else and lit nothing at all. Now:
-//   HOLDER -- its flame's start and end go out (FlameState): a client's to the host, which passes it on.
-//   OTHERS -- show the flame and its sound on their copy of the holder's hand item.
-//   HOST   -- casts fireRay from its copy of a client's flamethrower each tick the flame is on, and its own as the
-//             game does, so its fires, which the fire lane carries, are the only ones; any other fireRay is refused.
+// sphere cast along the flame that ignites everything near its hit. The flame and sound showed on the holder's machine
+// alone. Its fires are the fire lane's: a client's ignites are asked of the host (coop/props/prop_act_fire_ask). Now:
+//   HOLDER -- its flame's start and end go out (FlameState): a client's to the host, which passes it on. Its own
+//             fireRay runs, as the game ticks it.
+//   OTHERS -- show the flame and its sound on their copy of the holder's hand item, whose fireRay is refused, so the
+//             host's copy of a client's flamethrower lights nothing beside that client's asks.
 // Game thread.
 
 #pragma once
@@ -30,12 +29,13 @@ void OnState(int senderSlot, const coop::net::FlameStatePayload& p);
 // A crank flashlight's crank: the host shows a client's on its copy of that hand and passes it on; a client shows the
 // host's word of another player's.
 void OnCrank(int senderSlot, const coop::net::CrankCuePayload& p);
-uint32_t Cranks();
 
-// The drill's counters: this peer's own starts and ends sent, others' shown here, and the host's casts for clients.
+// The probe's counters: this peer's own starts and ends sent, others' shown here, cranks shown, and the rays a copy
+// shown for another player refused.
+uint32_t Cranks();
 uint32_t Sent();
 uint32_t Shown();
-uint32_t Casts();
+uint32_t RaysRefused();
 
 void OnDisconnect();
 

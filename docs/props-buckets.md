@@ -338,16 +338,17 @@ every peer. The host's own rod, seen by the clients, has no drill of its own `[?
 ## A flamethrower
 
 A flamethrower (`prop_flamethrower_C`) held with the left button down shows its flame and sound and ticks `fireRay`, a
-sphere cast along the flame that ignites what is near its hit. All of it ran on the holder's machine, and a client's
-ignites were refused by the fire lane, so others never saw a player's flame and a client's flamethrower lit nothing.
+sphere cast along the flame that ignites what is near its hit. Its flame and sound showed on the holder's machine alone.
 Now (`coop/props/flame_sync`) the holder's start and end go out (`FlameState`; a client's through the host), and every
-other peer shows the flame and its sound on its copy of the holder's hand item, a joiner the flames lit now. The host
-casts `fireRay` from its copy of a client's flamethrower each tick the flame is on, and its own as the game does; every
-other `fireRay` is refused, so the host's fires, which the fire lane carries, are the only ones.
+other peer shows the flame and its sound on its copy of the holder's hand item, a joiner the flames lit now. The fires
+are the fire lane's: the holder's own `fireRay` runs, and a client's ignites are asked of the host
+(`coop/props/prop_act_fire_ask`). A copy shown on another peer refuses its own `fireRay`, so the host's copy of a client's
+flamethrower lights nothing beside the client's asks.
 
-`[V]` (`coop/dev/entity_probe`, `flame`, three peers): slot 1 held a flamethrower's trigger 6 s toward three coals the
-host spawned. The host showed slot 1's flame, cast about 350 times from its copy and lit two of the coals, which burned
-and went out on all three peers; slot 2 showed the flame and put it out with slot 1's release. A crank flashlight's crank
+`[V]` (`coop/dev/entity_probe`, `flame`, three peers): slot 1 held a flamethrower's trigger 6 s, aimed past three coals
+the host spawned. Its ray hit a radiator and a security TV behind them; slot 1 asked 23 lights, the host performed 23,
+and the radiator and the TV burned on all three peers. The host's and slot 2's copies showed slot 1's flame, put it out
+with the release and refused 355 and 360 rays of their own. A crank flashlight's crank
 (`crank`, each step of its held right use) goes out the same way (`CrankCue`), and every other peer cranks its copy of the
 holder's hand, whose lamp lights a moment. `[V]` (`groupd`, three peers): slot 1's four cranks showed on both others.
 
