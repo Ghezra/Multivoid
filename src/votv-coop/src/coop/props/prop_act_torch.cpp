@@ -21,6 +21,7 @@
 #include "coop/player/players_registry.h"
 #include "coop/props/prop_act_families.h"
 #include "coop/props/prop_act_request.h"
+#include "coop/props/prop_synth_key.h"
 
 #include "ue_wrap/actors/prop_use.h"
 #include "ue_wrap/core/log.h"
@@ -156,11 +157,17 @@ sg::Verdict PreBegin(const sg::Call& c) {
 }
 
 // The granted take: this copy's holder is handed the mounted torch and runs its own take, under the replay's latch on
-// the torch (its destroy is the replay's).
+// the torch (its destroy is the replay's). The take spawns the hand's torch from the mounted one's save data, key and
+// all, and that torch's own end on going into the hand is sent as a destroy of its key: with the host's key it ended the
+// host's mounted torch ahead of the commit. The copy is re-keyed first, so the hand's torch carries a key of its own.
 bool RunTake(void* torch, void* local, const PF::Verb&) {
     void* const holder = HolderOf(torch, false);
     void** const slot = Field<void*>(holder, L"torch");
     if (!holder || !slot || !local) return false;
+    if (coop::prop_synth_key::MintFreshKeyForDuplicate(torch).empty()) {
+        UE_LOGW("prop_act: a client's copy of a mounted torch could not be re-keyed -- its take is not run");
+        return false;
+    }
     *slot = torch;
     g_replaying = holder;
     const bool ran = ue_wrap::prop_use::CallActionOptionIndex(holder, local, nullptr, {}, kTake, nullptr);
