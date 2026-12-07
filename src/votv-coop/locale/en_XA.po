@@ -1485,6 +1485,9 @@ msgstr "[[That line is too long.]]"
 msgid "That player is not here."
 msgstr "[[That player is not here.]]"
 
+msgid "That seat is taken."
+msgstr "[[That seat is taken.]]"
+
 msgid "That text is too long."
 msgstr "[[That text is too long.]]"
 

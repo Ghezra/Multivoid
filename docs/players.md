@@ -84,11 +84,14 @@ The receive check scales a pose's velocity down, keeping the pose, when its line
 ### Sitting on a chair
 
 The game's sit (`mainPlayer_C::sit`, from a chair's `sitBox_C`) attaches the sitter to the chair; each peer reads its own
-player's `sittingOn` for the edges. The host judges a client's `ChairSeatIntent` (within 5 m, the chair free and in no
-hand) and tells every peer who sits where (`ChairSeatState`); each other peer attaches the sitter's body to its own copy
-of the chair in the ATV passenger's riding pose. A sitter's own copy of its chair is frozen while it sits. A grab of the
-chair or a refusal makes the host tell the sitter to get up (`coop/player/chair_seat`); a pose bit shows the pose in
-place until the seat arrives. `[V]` (`coop/dev/sit_probe`: the host saw a client seated; its grab stood the client up.)
+`sittingOn` for the edges. The host judges a client's `ChairSeatIntent` (within 5 m, the seat free, the chair in no hand)
+and tells every peer who sits where (`ChairSeatState`); the others attach the sitter's body to their copy of the chair in
+the ATV passenger's pose; a pose bit shows that pose until the seat arrives. A sitter's own copy is frozen while it sits;
+a grab of the chair or a refusal makes the host stand the sitter up (`coop/player/chair_seat`). A seat is one sit box: a
+sofa's cushions are numbered along the first box's right (`ue_wrap/devices/sit_prop`), alike on every peer; a press on
+a cushion another holds is refused before the sit with a chat line, one on a free cushion puts the player at its front
+and files that cushion (`coop/interactables/claim_deny_gate`, [Ghezra/Multivoid#69](https://github.com/Ghezra/Multivoid/pull/69)).
+`[V]` (`coop/dev/sit_probe`: a client's grabbed chair stood it up; `sofa`, three peers, all drew cushions 0 2 1.)
 
 ### What the player holds and toggles
 

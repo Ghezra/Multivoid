@@ -710,6 +710,10 @@ CFG_FLAG(hunt_stab_off, "hunt_stab_off", "dev", false, "VOTVCOOP_HUNT_STAB_OFF",
     "Developer red arm of the entity probe's hunt mode (the HOST): never set. Krampus is served its hunted player through "
     "GetPlayerPawn(0) alone, as before issue 81: its stab reads lib.getMainPlayer, the host, and the probe's [HUNT] line must "
     "say it stabs THE HOST while it hunts slot 1.")
+CFG_FLAG(sofa_seat_off, "sofa_seat_off", "dev", false, "VOTVCOOP_SOFA_SEAT_OFF",
+    "Developer red arm of the sit probe's sofa mode (every peer): never set. A seat is the prop alone, as before "
+    "Ghezra/Multivoid PR 69: every sitter is seat 0, so the host refuses slot 1 on a free cushion and the [SOFA] lines "
+    "never read the three players on three cushions.")
 
 // The sibling row files that follow (the prop key index probes on): config_registry_rows_dev_siblings.inc.
 #include "coop/config/config_registry_rows_dev_siblings.inc"

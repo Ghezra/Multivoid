@@ -29,6 +29,9 @@ bool OnAimSit(void* player, void* aimed);
 // Whether a slot other than `exceptSlot` holds that seat. The host's own table on the host, the last state on a client.
 bool SeatTaken(uint32_t eid, int seat, int exceptSlot);
 
+// The element id a seat is filed under for that prop, 0xFFFFFFFF when it has none.
+uint32_t EidOfProp(void* prop);
+
 void Install(coop::net::Session* session);
 
 // The local player's sit and stand edges; the host's chair-held test. Once per pump tick.

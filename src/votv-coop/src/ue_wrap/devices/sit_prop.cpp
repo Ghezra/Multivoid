@@ -8,7 +8,8 @@
 
 #include <algorithm>
 #include <cmath>
-#include <mutex>
+#include <unordered_map>
+#include <utility>
 #include <vector>
 
 namespace ue_wrap::sit_prop {
@@ -18,84 +19,84 @@ namespace R = reflection;
 namespace E = engine;
 
 constexpr const wchar_t* kBoxClass = L"sitBox_C";
-
-std::mutex g_mx;
-std::vector<void*> g_world;   // the world's sit boxes, reused: Find walks the object array
+constexpr size_t kMaxCached = 64;   // props remembered at once; past it the table starts over
 
 bool IsBox(void* obj) { return obj && R::IsLive(obj) && R::ClassNameOf(obj) == kBoxClass; }
 
-// The boxes attached to `prop`, unsorted.
-void Collect(void* prop, std::vector<void*>& out) {
-    out.clear();
-    if (!prop || !R::IsLive(prop)) return;
-    std::lock_guard<std::mutex> lk(g_mx);
-    g_world.clear();
-    g_world.resize(1024);
-    const int n = world_instances::Find(kBoxClass, g_world.data(), static_cast<int>(g_world.size()));
-    for (int i = 0; i < n; ++i) {
-        void* const box = g_world[i];
-        if (!IsBox(box)) continue;
-        void* parent = nullptr;
-        if (E::GetAttachParentActor(box, parent) && parent == prop) out.push_back(box);
+// A prop's boxes, found once and kept in their order along it: the index is asked only on a prop's first use.
+struct Seats {
+    int32_t propIdx = -1;
+    std::vector<void*> boxes;
+    std::vector<int32_t> idx;
+};
+std::unordered_map<void*, Seats> g_seats;
+
+// Order along the sofa: each box's place projected on the right of the first box's facing. Every peer's copy faces
+// the same way, so the cushions are numbered alike everywhere, with no world-axis choice that could flip between peers.
+void OrderAlong(std::vector<void*>& boxes) {
+    if (boxes.size() < 2) return;
+    FRotator facing{};
+    if (!E::TryGetActorRotation(boxes[0], facing)) return;
+    const float yaw = facing.Yaw * 0.01745329252f;
+    const float rx = -std::sin(yaw), ry = std::cos(yaw);
+    std::vector<std::pair<float, void*>> keyed;
+    for (void* b : boxes) {
+        FVector p{};
+        if (!E::TryGetActorLocation(b, p)) return;
+        keyed.emplace_back(p.X * rx + p.Y * ry, b);
     }
+    std::sort(keyed.begin(), keyed.end(), [](const auto& a, const auto& b) { return a.first < b.first; });
+    for (size_t i = 0; i < keyed.size(); ++i) boxes[i] = keyed[i].second;
 }
 
-// Order along the prop's long horizontal axis. The axis is read from the boxes themselves, in WORLD axes, never from
-// the prop's yaw: a mirrored copy can differ by 180 degrees, and a yaw-relative order would then number the cushions
-// the other way round on that peer -- two peers disagreeing about which seat is "seat 0".
-void OrderAlong(void* prop, std::vector<void*>& boxes) {
-    if (boxes.size() < 2) return;
-    std::vector<FVector> at(boxes.size());
-    for (size_t i = 0; i < boxes.size(); ++i)
-        if (!E::TryGetActorLocation(boxes[i], at[i])) return;
-    float minX = at[0].X, maxX = at[0].X, minY = at[0].Y, maxY = at[0].Y;
-    for (const FVector& p : at) {
-        minX = p.X < minX ? p.X : minX;
-        maxX = p.X > maxX ? p.X : maxX;
-        minY = p.Y < minY ? p.Y : minY;
-        maxY = p.Y > maxY ? p.Y : maxY;
+const Seats* SeatsOf(void* prop) {
+    if (!prop || !R::IsLive(prop)) return nullptr;
+    if (auto it = g_seats.find(prop); it != g_seats.end()) {
+        bool live = R::IsLiveByIndex(prop, it->second.propIdx);
+        for (size_t i = 0; live && i < it->second.boxes.size(); ++i)
+            live = R::IsLiveByIndex(it->second.boxes[i], it->second.idx[i]);
+        if (live) return &it->second;
+        g_seats.erase(it);   // the prop or one of its boxes went: found again
     }
-    const bool byX = (maxX - minX) >= (maxY - minY);
-    std::vector<size_t> order(boxes.size());
-    for (size_t i = 0; i < order.size(); ++i) order[i] = i;
-    std::sort(order.begin(), order.end(), [&](size_t a, size_t b) {
-        return byX ? at[a].X < at[b].X : at[a].Y < at[b].Y;
-    });
-    std::vector<void*> sorted(boxes.size());
-    for (size_t i = 0; i < order.size(); ++i) sorted[i] = boxes[order[i]];
-    boxes.swap(sorted);
+    if (g_seats.size() >= kMaxCached) g_seats.clear();
+    Seats s;
+    s.propIdx = R::InternalIndexOf(prop);
+    static std::vector<void*> world(1024);
+    const int n = world_instances::Find(kBoxClass, world.data(), static_cast<int32_t>(world.size()));
+    for (int i = 0; i < n; ++i) {
+        void* parent = nullptr;
+        if (E::GetAttachParentActor(world[i], parent) && parent == prop) s.boxes.push_back(world[i]);
+    }
+    if (s.boxes.size() > static_cast<size_t>(kMaxSeats)) s.boxes.resize(kMaxSeats);
+    OrderAlong(s.boxes);
+    for (void* b : s.boxes) s.idx.push_back(R::InternalIndexOf(b));
+    return &g_seats.emplace(prop, std::move(s)).first->second;
 }
 
 }  // namespace
 
 int BoxCount(void* prop) {
-    std::vector<void*> boxes;
-    Collect(prop, boxes);
-    return static_cast<int>(std::min<size_t>(boxes.size(), static_cast<size_t>(kMaxSeats)));
+    const Seats* s = SeatsOf(prop);
+    return s ? static_cast<int>(s->boxes.size()) : 0;
 }
 
 void* BoxAt(void* prop, int index) {
-    std::vector<void*> boxes;
-    Collect(prop, boxes);
-    if (boxes.size() < 2) return index == 0 && !boxes.empty() ? boxes[0] : nullptr;
-    OrderAlong(prop, boxes);
-    if (index < 0 || index >= static_cast<int>(boxes.size())) return nullptr;
-    return boxes[static_cast<size_t>(index)];
+    const Seats* s = SeatsOf(prop);
+    if (!s || index < 0 || index >= static_cast<int>(s->boxes.size())) return nullptr;
+    return s->boxes[static_cast<size_t>(index)];
 }
 
 int BoxIndexAt(void* prop, const FVector& where) {
-    std::vector<void*> boxes;
-    Collect(prop, boxes);
-    if (boxes.size() < 2) return 0;
-    OrderAlong(prop, boxes);
+    const Seats* s = SeatsOf(prop);
+    if (!s || s->boxes.size() < 2) return 0;
     int best = 0;
-    float bestD2 = 0.f;
-    for (size_t i = 0; i < boxes.size(); ++i) {
+    float bestD2 = -1.f;
+    for (size_t i = 0; i < s->boxes.size(); ++i) {
         FVector p{};
-        if (!E::TryGetActorLocation(boxes[i], p)) continue;
+        if (!E::TryGetActorLocation(s->boxes[i], p)) continue;
         const float dx = where.X - p.X, dy = where.Y - p.Y, dz = where.Z - p.Z;
         const float d2 = dx * dx + dy * dy + dz * dz;
-        if (i == 0 || d2 < bestD2) { best = static_cast<int>(i); bestD2 = d2; }
+        if (bestD2 < 0.f || d2 < bestD2) { best = static_cast<int>(i); bestD2 = d2; }
     }
     return best;
 }
@@ -107,5 +108,7 @@ void* PropOfBox(void* box) {
     void* parent = nullptr;
     return E::GetAttachParentActor(box, parent) ? parent : nullptr;
 }
+
+void Forget() { g_seats.clear(); }
 
 }  // namespace ue_wrap::sit_prop

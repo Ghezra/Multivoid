@@ -4,6 +4,8 @@
 #include "ue_wrap/actors/puppet.h"
 
 #include "coop/comms/chat_feed.h"
+#include "coop/config/config.h"
+#include "coop/config/config_registry.h"
 #include "coop/element/element.h"
 #include "coop/net/protocol.h"
 #include "coop/net/session.h"
@@ -11,7 +13,6 @@
 #include "coop/player/players_registry.h"
 #include "coop/player/puppet_seat.h"
 #include "coop/player/remote_player.h"
-#include "coop/props/prop_drive_host.h"
 #include "coop/props/prop_element_tracker.h"
 #include "coop/props/remote_prop.h"
 
@@ -30,7 +31,10 @@
 #include "ue_wrap/engine/engine_mainplayer.h"
 #include "ue_wrap/world/world_instances.h"
 
+#include "l10n/l10n.h"
+
 #include <cmath>
+#include <chrono>
 #include <cstdint>
 #include <cstring>
 #include <string>
@@ -61,6 +65,8 @@ constexpr float kBodyDropCm = 145.f;
 constexpr float kBodyAheadCm = 80.f;
 constexpr float kAimAheadCm = 80.f;  // a sitter's capsule sits this far in front of its cushion's box
 constexpr float kAimUpCm = -25.f;    // and this far below it, on the cushion's own surface
+// A player put at a cushion who is not seated on its prop this long after is put back where the press found him.
+constexpr auto kAimSitWait = std::chrono::milliseconds(1000);
 
 N::Session* g_session = nullptr;
 uint32_t g_seat[kSlots];   // HOST: the chair each slot sits on, kNone when none
@@ -69,6 +75,18 @@ uint8_t  g_shownSeat[kSlots]; // ...and the one this peer draws that body at
 uint32_t g_shown[kSlots];  // every peer: the chair each other slot's body sits on here
 void* g_mySeat = nullptr;  // the chair this peer's own player sat on, as last seen; compared, never dereferenced
 int g_mySeatIdx = -1;      // ...and which of its boxes, so a move between cushions is an edge too
+// A player put at the cushion he aimed at: the prop and cushion the game's sit should seat him on (the edge files that
+// cushion, not the one nearest his body, which on the sit's first frame is still where he stood), and for a standing
+// one where he stood, to put him back if the game does not seat him.
+struct AimSit {
+    void* prop = nullptr;   // compared, never dereferenced
+    int seat = -1;
+    bool putBack = false;
+    FVector from{};
+    FRotator facing{};
+    std::chrono::steady_clock::time_point until{};
+};
+AimSit g_aimSit;
 uint32_t g_myEid = kNone;
 // The chair this peer's player sits on, frozen here while it sits, and the flags it had: the sitter's own body would
 // otherwise push its copy over where no other copy feels it. The laptop's own seat does the same (stabilizeSeat).
@@ -88,13 +106,25 @@ void Freeze(void* chair) {
 }
 
 void ResetTables() {
-    for (int i = 0; i < kSlots; ++i) { g_seat[i] = g_shown[i] = kNone; g_seatBox[i] = 0; }
+    for (int i = 0; i < kSlots; ++i) { g_seat[i] = g_shown[i] = kNone; g_seatBox[i] = g_shownSeat[i] = 0; }
     g_mySeat = nullptr;
+    g_aimSit = AimSit{};
     g_mySeatIdx = -1;
     g_myEid = kNone;
 }
 
 std::wstring KeyOf(uint32_t eid) { return std::wstring(coop::puppet_seat::kChairKeyPrefix) + std::to_wstring(eid); }
+
+// [dev] sofa_seat_off, the sit probe's sofa red arm: a seat is the prop alone, every sitter on its first box.
+bool OneSeatPerProp() {
+    static const bool v = coop::config::ResolveFlag(::coop::config_registry::rows::sofa_seat_off);
+    return v;
+}
+
+// Which of `prop`'s own boxes a place is: 0 under the red arm.
+int SeatAt(void* prop, const FVector& where) {
+    return OneSeatPerProp() ? 0 : ue_wrap::sit_prop::BoxIndexAt(prop, where);
+}
 
 uint32_t EidOf(void* chair) {
     coop::element::ElementId eid = coop::prop_element_tracker::GetPropElementIdForActor(chair);
@@ -228,8 +258,8 @@ void GetUp(int slot, uint32_t eid, const char* why) {
 
 // HOST: whether a player other than `slot` has `chair` in hand.
 bool HeldByOther(void* chair, int slot) {
-    // Any drive by another slot counts: the rule the review asked for is that a prop which MOVES under a sitter stands
-    // him up, a lift and a push alike (a carried chair must not carry its sitter with it).
+    // Any drive by another slot counts: a prop that moves under a sitter stands him up, a lift and a push alike, so a
+    // carried chair never carries its sitter with it.
     if (coop::remote_prop::DrivingSlotOf(chair, slot) >= 0) return true;
     return slot != coop::players::Registry::Get().LocalPeerId() && coop::local_streams::LastHeldActor() == chair;
 }
@@ -239,7 +269,10 @@ void Judge(int slot, uint32_t eid, int seat) {
     void* chair = coop::remote_prop::ResolveLiveActorByEid(eid);
     if (!chair) { GetUp(slot, eid, "no such chair here"); return; }
     for (int i = 0; i < kSlots; ++i)
-        if (i != slot && g_seat[i] == eid && g_seatBox[i] == static_cast<uint8_t>(seat)) { GetUp(slot, eid, "the seat is taken"); return; }
+        if (i != slot && g_seat[i] == eid && g_seatBox[i] == static_cast<uint8_t>(seat)) {
+            GetUp(slot, eid, "the seat is taken");
+            return;
+        }
     if (HeldByOther(chair, slot)) { GetUp(slot, eid, "the chair is in another's hand"); return; }
     if (slot != coop::players::Registry::Get().LocalPeerId()) {
         coop::RemotePlayer* p = coop::players::Registry::Get().Puppet(static_cast<uint8_t>(slot));
@@ -263,16 +296,18 @@ bool SeatTaken(uint32_t eid, int seat, int exceptSlot) {
     return false;
 }
 
+uint32_t EidOfProp(void* prop) { return EidOf(prop); }
+
 // A use press aimed at a sofa's own sit box: the player sits on THAT box (the game seats him on the nearest one),
 // and a cushion another player holds refuses here, before the sit -- so nothing is stood up and nothing is clipped.
 bool OnAimSit(void* player, void* aimed) {
     if (!player || !aimed || !R::IsLive(aimed) || !ue_wrap::sit_prop::IsSitBox(aimed)) return false;
     void* prop = ue_wrap::sit_prop::PropOfBox(aimed);
     if (!prop || ue_wrap::atv::IsAtv(prop)) return false;      // the ATV's passenger lane owns that box
-    if (ue_wrap::sit_prop::BoxCount(prop) < 2) return false;   // a one-seat chair: the game's own sit
+    if (OneSeatPerProp() || ue_wrap::sit_prop::BoxCount(prop) < 2) return false;   // a one-seat chair: the game's own sit
     FVector at{};
     if (!E::TryGetActorLocation(aimed, at)) return false;
-    const int seat = ue_wrap::sit_prop::BoxIndexAt(prop, at);
+    const int seat = SeatAt(prop, at);
     const uint32_t eid = EidOf(prop);
     if (eid == kNone) return false;
     void* me = coop::players::Registry::Get().Local();
@@ -284,7 +319,7 @@ bool OnAimSit(void* player, void* aimed) {
         seat == g_mySeatIdx)
         return false;
     if (SeatTaken(eid, seat, coop::players::Registry::Get().LocalPeerId())) {
-        coop::chat_feed::Push(L"that seat is taken", coop::chat_feed::Keep::Transient);
+        coop::chat_feed::Push(std::string(l10n::T("That seat is taken.")), coop::chat_feed::Keep::Transient);
         UE_LOGI("chair_seat: seat %d of eid=%u is another's -- the press was refused before the sit", seat, eid);
         return true;   // swallow the press: no sit, so no stand-up and no clip
     }
@@ -298,7 +333,15 @@ bool OnAimSit(void* player, void* aimed) {
     const float yaw = boxRot.Yaw * kRad;
     const FVector front{boxAt.X + std::cos(yaw) * kAimAheadCm, boxAt.Y + std::sin(yaw) * kAimAheadCm,
                         boxAt.Z + kAimUpCm};
+    // He is put there outright: the seated spot overlaps the cushion, so the engine's overlap-checked teleport refuses
+    // it, and the game's sit places his capsule itself. If the game then refuses the sit, Tick puts a standing player
+    // back where he stood, so a refused sit leaves no one inside the sofa or a wall behind it.
+    FVector from{};
+    FRotator facing{};
+    const bool seated = on && !ue_wrap::atv::IsAtv(on);
+    if (!E::TryGetActorLocation(player, from) || !E::TryGetActorRotation(player, facing)) return false;
     if (!E::SetActorLocation(player, front)) return false;
+    g_aimSit = AimSit{prop, seat, !seated, from, facing, std::chrono::steady_clock::now() + kAimSitWait};
     UE_LOGI("chair_seat: aimed seat %d of %d on eid=%u -- this player is put at the cushion (%.1f,%.1f,%.1f)", seat,
             ue_wrap::sit_prop::BoxCount(prop), eid, front.X, front.Y, front.Z);
     return false;   // the game's own sit keeps the press and seats him there
@@ -323,11 +366,22 @@ void Tick() {
     // This peer's own seat is the prop it sits on AND the box along it: a seated player who moves to another cushion
     // keeps the same prop, so an edge keyed on the prop alone never reports it and no peer hears of the new cushion.
     int seat = g_mySeatIdx;
-    if (on) {
+    if (on && g_aimSit.prop && on == g_aimSit.prop) {
+        seat = g_aimSit.seat;   // the cushion the press aimed at
+        g_aimSit = AimSit{};
+    } else if (on && (on != g_mySeat || seat < 0)) {
         FVector here{};
-        if (E::TryGetActorLocation(local, here)) seat = ue_wrap::sit_prop::BoxIndexAt(on, here);
+        if (E::TryGetActorLocation(local, here)) seat = SeatAt(on, here);
     }
     const uint32_t eid = on ? EidOf(on) : kNone;
+    if (g_aimSit.prop && std::chrono::steady_clock::now() >= g_aimSit.until) {
+        if (g_aimSit.putBack) {
+            const bool back = local && E::TeleportTo(local, g_aimSit.from, g_aimSit.facing);
+            UE_LOGI("chair_seat: the aimed sit did not seat this player -- put back where the press found him (ran=%d)",
+                    back ? 1 : 0);
+        }
+        g_aimSit = AimSit{};
+    }
     if (on != g_mySeat || eid != g_myEid || (eid != kNone && seat != g_mySeatIdx)) {
         if (on && on != g_mySeat) Freeze(on);
         if (!on) Unfreeze();
@@ -390,7 +444,7 @@ void OnState(const N::ChairSeatPayload& p) {
     else if (p.op == N::kChairSeatGetUp && p.slot == coop::players::Registry::Get().LocalPeerId()) {
         // The host's seat for this player is gone; the next sit edge asks again.
         g_mySeat = nullptr;
-    g_mySeatIdx = -1;
+        g_mySeatIdx = -1;
         g_myEid = kNone;
         Unfreeze();
         StandMeUp("the host's word");
@@ -405,12 +459,15 @@ void SendJoin(int slot) {
 void OnPeerLeft(int slot) {
     if (slot < 0 || slot >= kSlots) return;
     if (g_session && g_session->role() == N::Role::Host && g_seat[slot] != kNone) File(slot, kNone, 0);
+    g_seat[slot] = kNone;   // a client's copy of the claim goes with the peer
+    g_seatBox[slot] = 0;
     g_shown[slot] = kNone;  // puppet_seat::Forget drops the body's seat
 }
 
 void OnDisconnect() {
     Unfreeze();
     ResetTables();
+    ue_wrap::sit_prop::Forget();
 }
 
 bool PuppetPose(void* actor, bool seatOwned, bool seatedBit) {

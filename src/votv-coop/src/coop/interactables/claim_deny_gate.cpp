@@ -10,6 +10,7 @@
 #include "coop/interactables/atv_passenger.h"  // the passenger spot: the ask, and the use key while riding
 #include "coop/interactables/atv_sync.h"  // IsOccupiedByOther -> ATV seating deny gate
 #include "coop/net/session.h"
+#include "coop/player/chair_seat.h"  // a sofa's own sit boxes: the aimed seat, and a seat another holds
 #include "coop/props/prop_sound.h"
 #include "coop/session/net_pump.h"  // TickSerial: the aim memo's freshness clock
 
@@ -109,6 +110,13 @@ void OnUseInputPre(void* self, void*, void*) {
 
     // A passenger only looks around: the use key does nothing while it rides (or asks to).
     if (coop::atv_passenger::Riding()) {
+        DS::ClearAimForDispatch(self);
+        return;
+    }
+
+    // A prop that carries more than one sit box (a sofa): the press seats this player on the box he aimed at, and a
+    // box another player holds refuses here, before the sit -- nothing is stood up, nothing is clipped.
+    if (coop::chair_seat::OnAimSit(self, aimed)) {
         DS::ClearAimForDispatch(self);
         return;
     }

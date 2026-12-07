@@ -1317,7 +1317,7 @@ msgstr ""
 msgid "Play voices through the game's sound"
 msgstr ""
 
-#: src/coop/comms/peer_action_feed.cpp src/ui/admin_panel.cpp src/ui/scoreboard.cpp
+#: src/coop/comms/peer_action_feed.cpp src/ui/admin_panel.cpp src/ui/hud.cpp src/ui/scoreboard.cpp
 msgid "Player"
 msgstr ""
 
@@ -1854,6 +1854,10 @@ msgstr ""
 
 #: src/coop/cheats/cheat_request.cpp
 msgid "That player is not here."
+msgstr ""
+
+#: src/coop/player/chair_seat.cpp
+msgid "That seat is taken."
 msgstr ""
 
 #: src/coop/bug_report/report_form.cpp
