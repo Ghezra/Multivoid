@@ -14,6 +14,8 @@
 // torch in a holder and a camcorder on its tripod are mounted by the host's putTorch and putCamOn on its mirror of the asker's
 // hand (a new item when it is gone); scrap paper on a compost bucket at level 5 empties it and gives fertilizer, at the asker.
 
+#include "coop/config/config.h"
+#include "coop/config/config_registry.h"
 #include "coop/element/element.h"
 #include "coop/element/registry.h"
 #include "coop/net/protocol.h"
@@ -26,7 +28,7 @@
 #include "coop/props/prop_act_request.h"
 #include "coop/props/prop_act_state.h"
 
-#include "prop_act_kit.h"  // co-located private header: the gamemode's spawn of a row
+#include "prop_act_kit.h"  // co-located private header: the families' ask and the gamemode's spawn of a row
 
 #include "coop/props/bucket_sync.h"
 
@@ -165,6 +167,12 @@ bool Takes(uint8_t kind, void* target) {
 
 // ---- the client's half ----
 
+// The drill's red (prop_act_port_ask_off): a client's press is not asked, and its copy runs it alone as before the port.
+bool AskOff() {
+    static const bool s = coop::config::ResolveFlag(coop::config_registry::rows::prop_act_port_ask_off);
+    return s;
+}
+
 // Why a PRE let the game's own verb run on a shared copy, said once each per session.
 bool g_unaskedSaid[3] = {};
 sg::Verdict RunUnasked(int why) {
@@ -182,6 +190,7 @@ sg::Verdict PreUsedOn(const sg::Call& c) {
     if (!s) return sg::Verdict::Run;
     if (s->role() == N::Role::Host) return RQ::internal::HostPre(c.object);
     if (RQ::internal::ReplayInProgress()) return sg::Verdict::Cancel;
+    if (AskOff()) return sg::Verdict::Run;
     EL::ElementId eid = EL::kInvalidId;
     if (!PF::SharedTarget(c.object, EL::ElementType::Prop, eid)) return sg::Verdict::Run;
     const uint8_t kind = KindOf(c.object);
@@ -194,14 +203,8 @@ sg::Verdict PreUsedOn(const sg::Call& c) {
     if (!held || (HeldClassOf(kind) ? !IsKindOf(held, HeldClassOf(kind)) : !SameName(name, kConversions[kind].heldName)))
         return sg::Verdict::Run;
     if (!coop::hand_item::IsLocalHandViewActor(held)) return RunUnasked(1);
-    RQ::Pending p;
-    p.eid = eid;
-    p.row = RQ::kFamily;
-    p.target.Set(c.object);
-    std::memset(p.verb, 0, sizeof(p.verb));
-    p.verb[0] = static_cast<char>(kind);
     coop::hand_item::AnnounceHeldNow(*s, local, held);   // the hold goes ahead of the ask on the one ordered lane
-    RQ::Ask(p, N::PropActFamily::UsedOn);
+    coop::prop_act_kit::Ask(c.object, EL::ElementType::Prop, N::PropActFamily::UsedOn, kind);
     return sg::Verdict::Cancel;
 }
 
@@ -212,6 +215,7 @@ sg::Verdict PreHandLmb(const sg::Call& c) {
     N::Session* const s = RQ::internal::LinkedSession();
     if (!s || s->role() == N::Role::Host) return sg::Verdict::Run;
     if (RQ::internal::ReplayInProgress()) return sg::Verdict::Cancel;
+    if (AskOff()) return sg::Verdict::Run;
     const uint8_t kind = IsClass(c.object, L"prop_flour_C") ? kFlour : IsClass(c.object, L"prop_scubaTank_C") ? kTank : 0;
     void* const local = coop::players::Registry::Get().Local();
     if (!kind || !local || c.object != coop::hand_item::LocalHandActor()) return sg::Verdict::Run;
@@ -226,18 +230,10 @@ sg::Verdict PreHandLmb(const sg::Call& c) {
     EL::ElementId eid = EL::kInvalidId;
     if (!target || KindOf(target) != kind || !Takes(kind, target) || !PF::SharedTarget(target, EL::ElementType::Prop, eid))
         return sg::Verdict::Run;
-    RQ::Pending p;
-    p.eid = eid;
-    p.row = RQ::kFamily;
-    p.target.Set(target);
-    std::memset(p.verb, 0, sizeof(p.verb));
-    p.verb[0] = static_cast<char>(kind);
-    if (kind == kTank) {
-        const float fuel = FloatField(c.object, L"fuel", 0.f);
-        std::memcpy(p.verb + 1, &fuel, sizeof(fuel));
-    }
+    const float fuel = kind == kTank ? FloatField(c.object, L"fuel", 0.f) : 0.f;   // a tank's fuel after the kind byte
     coop::hand_item::AnnounceHeldNow(*s, local, c.object);
-    RQ::Ask(p, N::PropActFamily::UsedOn);
+    coop::prop_act_kit::Ask(target, EL::ElementType::Prop, N::PropActFamily::UsedOn, kind, kind == kTank ? &fuel : nullptr,
+                            kind == kTank ? sizeof(fuel) : 0);
     return sg::Verdict::Cancel;
 }
 

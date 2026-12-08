@@ -1,15 +1,15 @@
 // coop/props/prop_act_fire_ask.h -- a client's light on a prop is the host's to perform. A prop's fire runs on the host's copy
 // alone (coop/props/prop_act_fire), so a client whose player lights a prop with a tool must not light its own copy.
 //   - CLIENT (prop_act_fire_ask.cpp): on an active client session the owner's own light verb (`ignite` on a prop element, and
-//     the salt rocket's `attemptIgnite`) is refused, whatever called it. It is the player's while the local player's own
-//     igniting tool runs in the engine's hand (the lighter, the torch, the flamethrower, the toolgun's ignite tool, a lit flare,
-//     the sauce), or while the prop's own hit lights it (the party demon's addDamage: verb 2, no tool); it is queued in click
-//     order and sent as PropIgniteIntent once the tool's hand announce is out and the target's host eid is known. Any other
-//     refusal (a world fire) is counted and dropped: the host's own world fire lights its copy.
+//     the salt rocket's `attemptIgnite`) is refused, whatever called it. A refusal is the player's when the local player's own
+//     igniting tool is running in the engine's hand (the lighter, the torch, the flamethrower, the toolgun's ignite tool, a lit
+//     flare, the sauce); it is queued, in click order, and sent as PropIgniteIntent once this client's own hand announce of the
+//     tool is out and the target's host eid is known. Any other refusal (a world fire) is counted and dropped: the host's own
+//     world fire lights its copy.
 //   - HOST (prop_act_fire_ask_host.cpp): the intent joins its sender's queue (a per-sender budget and cap), is checked -- the
-//     sender's world, the form, the target, that the sender lives, its reach, the tool its hand held (for verb 2, a class its
-//     own hit lights) -- and the verb runs on the host's copy with the tool's or the class's own fuel, as single player would.
-//     The prop's fire then reaches every peer as the fire aspect (coop/props/prop_act_fire).
+//     sender's world, the form of the message, the target, that the sender lives, its reach, the tool its hand held -- and the
+//     same verb then runs on the host's own copy with the tool's own fuel, as single player would. The prop's fire then reaches
+//     every peer as the fire aspect (coop/props/prop_act_fire).
 // MTA's shape, request, check, perform and reply (reference/mtasa-blue/Server/mods/deathmatch/logic/CGame.cpp:
 // 3018-3140, Packet_Vehicle_InOut); no reply is sent here: a refused light is counted and dropped.
 // Game thread throughout.
@@ -25,6 +25,10 @@ class Session;
 }  // namespace coop::net
 
 namespace coop::prop_act_fire_ask {
+
+// A prop whose own hit lights it (the party demon: its addDamage calls its own ignite) is the player's light too while the
+// hit's body runs on a client: it is queued as verb 2, with no tool to announce. The host checks the target for a class its
+// own hit lights and the sender for reach, in place of a tool, and runs ignite with that class's own fuel.
 
 // Why the host refused an intent, one counter each.
 enum class Refusal : uint8_t { NotWorldReady, Malformed, QueueFull, Gone, NotRocket, Reach, NoTool, SenderDead, NotHitLit, Count };

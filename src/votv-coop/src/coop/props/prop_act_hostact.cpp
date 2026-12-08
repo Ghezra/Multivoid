@@ -1,43 +1,38 @@
-// coop/props/prop_act_hostact.cpp -- the host action family (13): a client's action 4 on a world prop that makes props and
-// keeps state of its own, run by the host so what it makes and the state are the host's and every player has them.
+// coop/props/prop_act_hostact.cpp -- the host action family (family 211 of prop_act's registry): a client's action 4 on a world
+// prop that makes props and moves a count of its own, run by the host so what it makes and the count are the host's.
 //
 // 0.9.0n, each one's actionOptionIndex on action 4: a bandage bag replaces itself with its opened bag (lib.replaceProp) and
 // spawns a bandage where it stood; a scuba mask with a tank (`fuel` 0 or more) spawns the tank with that fuel and empties itself
-// (`fuel` -1, init); a toilet paper roll spawns a paper sheet and takes one from `sheets`, at none spawning the empty roll and
-// destroying itself; a brick stack takes one from `bricks`, spawns a `brick` at its socket `a` and puts it in the player's
-// hands (pickupObjectDirect), destroying itself at none. None reads its player beyond that. On a client each made its props on
-// that client alone (no player spawn verb authored them), its own copy's state moved alone, and a brick stack or a mask could
-// give the same brick or tank twice. Now a client's action 4 is cancelled and asked of the host (coop/props/prop_act_families,
-// applied at the grant): the host runs the prop's own action 4 with the asker's body as its player, or, for the brick stack,
-// counts the brick off, spawns it at the socket and ends the stack at none (the brick is the host's, and the asker picks it up:
-// the host cannot put an item in a client's hands). The stock family keeps each one's count (coop/props/prop_act_stock), told
-// here as the apply moves it. Game thread.
+// (`fuel` -1); a toilet paper roll spawns a paper sheet and takes one from `sheets`, at none spawning the empty roll and ending
+// itself; a brick stack takes one from `bricks`, spawns a `brick` at its socket `a` and puts it in the player's hands
+// (pickupObjectDirect), ending itself at none. On a client each made its props on that client alone, its copy's count moved
+// alone, and a stack or a mask could give the same brick or tank twice. Now a client's action 4 is cancelled and asked
+// (Apply::HostRun): the host runs the prop's own action 4 with the asker's body as its player, or, for the brick stack, counts
+// the brick off, spawns it at the socket and ends the stack at none (the host cannot put an item in a client's hands, so the
+// brick lies there for the asker). The stock family keeps each count (coop/props/prop_act_stock). Ported from
+// Ghezra/Multivoid's prop verb lane (#312-#349). Game thread.
 
+#include "prop_act_kit.h"  // co-located private header: the families' ask, the host's run scope, the gamemode's spawn of a row
+
+#include "coop/config/config.h"
+#include "coop/config/config_registry.h"
 #include "coop/element/element.h"
-#include "coop/net/intent_bucket.h"
-#include "coop/net/net_clock.h"
 #include "coop/net/protocol.h"
 #include "coop/net/session.h"
-#include "coop/player/players_registry.h"
-#include "coop/player/remote_player.h"
 #include "coop/props/prop_act_families.h"
+#include "coop/props/prop_act_host.h"
+#include "coop/props/prop_act_judge.h"
 #include "coop/props/prop_act_request.h"
 #include "coop/props/prop_act_state.h"
 
-#include "prop_act_kit.h"  // co-located private header: the gamemode's spawn of a row
-
 #include "ue_wrap/actors/prop_use.h"
-#include "ue_wrap/core/call.h"
 #include "ue_wrap/core/log.h"
 #include "ue_wrap/core/reflection.h"
-#include "ue_wrap/core/reflection_props.h"
 #include "ue_wrap/core/types.h"
 #include "ue_wrap/engine/engine.h"
 #include "ue_wrap/engine/engine_component.h"
-#include "ue_wrap/engine/engine_pawn.h"
 #include "ue_wrap/facts/function_row.h"
 
-#include <cstring>
 #include <optional>
 
 namespace coop::prop_act_hostact {
@@ -47,6 +42,7 @@ namespace N  = coop::net;
 namespace R  = ue_wrap::reflection;
 namespace E  = ue_wrap::engine;
 namespace EL = coop::element;
+namespace K  = coop::prop_act_kit;
 namespace sg = ue_wrap::script_gate;
 namespace RQ = coop::prop_act_request;
 namespace PF = coop::prop_act_families;
@@ -59,110 +55,75 @@ UE_FACT_FN(kRowStack, "prop_act_hostact", L"prop_container_brickstack_C", L"acti
 constexpr int kTagBag = 0x50484130, kTagMask = 0x50484131, kTagRoll = 0x50484132, kTagStack = 0x50484133;   // "PHA0".."PHA3"
 constexpr const char* kDead = "a client's action 4 on a bandage bag, scuba mask, toilet roll or brick stack runs on its copy alone";
 constexpr uint8_t kAction = 4;
-constexpr N::IntentBudget kBudget{4.0f, 2.0f};
 
 enum Kind : uint8_t { kBag = 1, kMask = 2, kRoll = 3, kStack = 4 };
-const wchar_t* const kClasses[] = {nullptr, L"prop_bandageBag_C", L"prop_equipment_scuba_C", L"prop_toiletPaperRoll_C",
-                                   L"prop_container_brickstack_C"};
+const wchar_t* const kClasses[] = {L"prop_bandageBag_C", L"prop_equipment_scuba_C", L"prop_toiletPaperRoll_C",
+                                   L"prop_container_brickstack_C", nullptr};
 const char* const kWhat[] = {"", "a bandage bag opened", "a scuba mask's tank taken off", "a sheet torn off a toilet roll",
                              "a brick taken off a brick stack"};
 
-bool InRoster(uint8_t slot) { return slot >= 1 && slot < N::kMaxPeers; }
-bool IsClass(void* o, const wchar_t* cls) { return o && R::IsLive(o) && R::NameEquals(R::NameOf(R::ClassOf(o)), cls); }
-uint8_t KindOf(void* o) {
-    for (uint8_t k = kBag; k <= kStack; ++k)
-        if (IsClass(o, kClasses[k])) return k;
-    return 0;
-}
-template <class T>
-T* Field(void* o, const wchar_t* name) {
-    const int32_t off = o ? R::FindPropertyOffset(R::ClassOf(o), name) : -1;
-    return off >= 0 ? reinterpret_cast<T*>(static_cast<char*>(o) + off) : nullptr;
-}
-// Whether the prop's action 4 does anything now: a mask with a tank, a roll with sheets, a stack with bricks.
+uint8_t KindOf(void* o) { return static_cast<uint8_t>(K::KindIndex(o, kClasses) + 1); }   // 0: none of the four
+// Whether the prop's action 4 gives anything now: a mask with a tank, a roll with sheets, a stack with bricks.
 bool Gives(uint8_t kind, void* o) {
     switch (kind) {
-    case kMask: { const float* f = Field<float>(o, L"fuel"); return f && *f >= 0.f; }
-    case kRoll: { const int32_t* n = Field<int32_t>(o, L"sheets"); return n && *n > 0; }
-    case kStack: { const int32_t* n = Field<int32_t>(o, L"bricks"); return n && *n > 0; }
+    case kMask: { const float* f = K::FloatAt(o, L"fuel"); return f && *f >= 0.f; }
+    case kRoll: { const int32_t* n = K::IntAt(o, L"sheets"); return n && *n > 0; }
+    case kStack: { const int32_t* n = K::IntAt(o, L"bricks"); return n && *n > 0; }
     default: return kind == kBag;
     }
-}
-bool KindByte(const PF::Verb& v, uint8_t& out) {
-    for (size_t i = 1; i < sizeof(PF::Verb); ++i)
-        if (v[i] != 0) return false;
-    out = static_cast<uint8_t>(v[0]);
-    return out >= kBag && out <= kStack;
 }
 
 // ---- the client's half ----
 
-bool g_applying = false;   // HOST: its own apply's call of the prop's verb, which the reservation's cancel must let through
+// The drill's red (prop_act_port_ask_off): a client's press is not asked, and its copy runs it alone as before the port.
+bool AskOff() {
+    static const bool s = coop::config::ResolveFlag(coop::config_registry::rows::prop_act_port_ask_off);
+    return s;
+}
 
 sg::Verdict PreAction(const sg::Call& c) {
-    static R::ParamOffset sAction{L"action"};
-    N::Session* const s = RQ::internal::LinkedSession();
-    if (!s) return sg::Verdict::Run;
-    if (s->role() == N::Role::Host) return g_applying ? sg::Verdict::Run : RQ::internal::HostPre(c.object);
+    if (!K::Linked()) return sg::Verdict::Run;
+    // The host's own press waits out a client's reservation of the prop; its run of a client's ask is that reservation's.
+    if (K::IsHost()) return K::InHostRun() ? sg::Verdict::Run : RQ::internal::HostPre(c.object);
     if (RQ::internal::ReplayInProgress()) return sg::Verdict::Cancel;
-    const int32_t off = c.locals ? sAction.Of(c.function) : -1;
-    if (off < 0 || c.locals[off] != kAction) return sg::Verdict::Run;
+    if (K::ActionOf(c) != kAction || AskOff()) return sg::Verdict::Run;
     const uint8_t kind = KindOf(c.object);
-    EL::ElementId eid = EL::kInvalidId;
     // Nothing to give: the game's own verb does nothing (or shows its hint) and runs.
-    if (!kind || !Gives(kind, c.object) || !PF::SharedTarget(c.object, EL::ElementType::Prop, eid)) return sg::Verdict::Run;
-    RQ::Pending p;
-    p.eid = eid;
-    p.row = RQ::kFamily;
-    p.target.Set(c.object);
-    std::memset(p.verb, 0, sizeof(p.verb));
-    p.verb[0] = static_cast<char>(kind);
-    RQ::Ask(p, N::PropActFamily::HostAction);
-    return sg::Verdict::Cancel;
+    if (!kind || !Gives(kind, c.object)) return sg::Verdict::Run;
+    const bool ok = K::Ask(c.object, EL::ElementType::Prop, N::PropActFamily::HostAction, kind);
+    UE_LOGI("prop_act_hostact: CLIENT %s asked of the host (ok=%d)", kWhat[kind], ok ? 1 : 0);
+    return ok ? sg::Verdict::Cancel : sg::Verdict::Run;
 }
 
 // ---- the host's half ----
 
-N::IntentBucket g_budget[N::kMaxPeers];
-
 std::optional<Tally> Judge(N::Session&, uint8_t slot, const N::PropActRequestPayload& req, void* target) {
-    if (!InRoster(slot)) return Tally::FitFamilyArg;
-    uint8_t kind = 0;
-    if (!KindByte(req.verb, kind) || KindOf(target) != kind) return Tally::FitFamilyArg;
+    const uint8_t kind = static_cast<uint8_t>(req.verb[0]);
+    if (kind < kBag || kind > kStack || !K::ZeroFrom(req.verb, 1) || KindOf(target) != kind) return Tally::FitFamilyArg;
     if (!Gives(kind, target)) return Tally::FitFamilyRule;
-    if (!g_budget[slot].Take(kBudget, N::NowMs())) return Tally::FitFamilyBudget;
+    if (!coop::prop_act_judge::TakeBudget(static_cast<uint8_t>(N::PropActFamily::HostAction), slot)) return Tally::FitFamilyBudget;
     return std::nullopt;
 }
 
-bool Apply(uint8_t slot, void* target) {
+bool ApplyHostRun(N::Session&, uint8_t slot, const N::PropActRequestPayload&, void* target) {
     const uint8_t kind = KindOf(target);
     if (!kind || !Gives(kind, target)) return false;
     bool ok = false;
     if (kind == kStack) {
-        int32_t* const bricks = Field<int32_t>(target, L"bricks");
-        void* const socket = Field<void*>(target, L"a") ? *Field<void*>(target, L"a") : nullptr;
+        int32_t* const bricks = K::IntAt(target, L"bricks");
+        void* const socket = K::Comp(target, L"a");
         ue_wrap::FVector at{};
         if (!socket || !E::TryGetComponentLocation(socket, at)) E::TryGetActorLocation(target, at);
-        ok = coop::prop_act_kit::SpawnRow(L"brick", at) != nullptr;
-        if (ok && --*bricks <= 0) E::DestroyActor(target);
+        ok = K::SpawnRow(L"brick", at) != nullptr;
+        if (ok) --*bricks;
+        if (ok) coop::prop_act_state::Changed(target);   // no body of the stack's ran to tell it
+        if (ok && *bricks <= 0) E::DestroyActor(target);
     } else {
-        coop::RemotePlayer* const rp = coop::players::Registry::Get().Puppet(slot);
-        void* const body = rp && rp->valid() ? rp->GetActor() : nullptr;
-        g_applying = true;
-        ok = ue_wrap::prop_use::CallActionOptionIndex(target, body, nullptr, {}, kAction, nullptr);
-        g_applying = false;
-        ok = ok && (kind != kRoll || !R::IsLive(target) || *Field<int32_t>(target, L"sheets") >= 0);
+        const K::HostRunScope running;
+        ok = ue_wrap::prop_use::CallActionOptionIndex(target, K::BodyOf(slot), nullptr, {}, kAction, nullptr);
     }
-    UE_LOGI("prop_act: slot %u's action on the host: %s (ok=%d)", static_cast<unsigned>(slot), kWhat[kind], ok ? 1 : 0);
-    if (ok && R::IsLive(target)) coop::prop_act_state::Changed(target);   // a mask's tank, a roll's sheets, a stack's bricks
+    UE_LOGI("prop_act_hostact: HOST slot %u's %s ran (ok=%d)", static_cast<unsigned>(slot), kWhat[kind], ok ? 1 : 0);
     return ok;
-}
-
-void OnPeerGone(uint8_t slot) {
-    if (InRoster(slot)) g_budget[slot].Reset();
-}
-void OnDisconnect() {
-    for (N::IntentBucket& b : g_budget) b.Reset();
 }
 
 // ---- the registry's entry ----
@@ -171,10 +132,20 @@ const PF::WatchDef kWatches[] = {{kRowBag, kTagBag, &PreAction, "a bandage bag o
                                  {kRowMask, kTagMask, &PreAction, "a scuba mask's tank taken off", kDead},
                                  {kRowRoll, kTagRoll, &PreAction, "a sheet torn off a toilet roll", kDead},
                                  {kRowStack, kTagStack, &PreAction, "a brick taken off a stack", kDead}};
-const PF::Family kHostAction = {
-    static_cast<uint8_t>(N::PropActFamily::HostAction), "host action", EL::ElementType::Prop, PF::Apply::AtGrant, kWatches, 4,
-    nullptr, nullptr, &Judge, &Apply, nullptr, nullptr, nullptr, &OnPeerGone, &OnDisconnect};
-const PF::Registrar kRegister(kHostAction);
+const PF::Family kFamily = {
+    .id = static_cast<uint8_t>(N::PropActFamily::HostAction),
+    .name = "host action",
+    .target = EL::ElementType::Prop,
+    .apply = PF::Apply::HostRun,
+    .watches = kWatches,
+    .watchCount = sizeof(kWatches) / sizeof(kWatches[0]),
+    .judge = &Judge,
+    .budget = {4.0f, 2.0f},
+    .applyHostRun = &ApplyHostRun,
+    .reachUU = 400.0f,   // a press at the use trace's length past the prop's bounds
+    .onReply = &K::OnReply,
+};
+const PF::Registrar kRegister(kFamily);
 
 }  // namespace
 }  // namespace coop::prop_act_hostact

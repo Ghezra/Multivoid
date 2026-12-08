@@ -13,6 +13,8 @@
 // destroy is the replay's (the host destroys it at the commit). At the commit of 1 the host empties its holder and
 // destroys its mounted torch, and the destroy reaches every player. Game thread.
 
+#include "coop/config/config.h"
+#include "coop/config/config_registry.h"
 #include "coop/element/element.h"
 #include "coop/net/intent_bucket.h"
 #include "coop/net/net_clock.h"
@@ -22,6 +24,8 @@
 #include "coop/props/prop_act_families.h"
 #include "coop/props/prop_act_request.h"
 #include "coop/props/prop_synth_key.h"
+
+#include "prop_act_kit.h"  // co-located private header: the families' ask
 
 #include "ue_wrap/actors/prop_use.h"
 #include "ue_wrap/core/log.h"
@@ -116,6 +120,12 @@ void* HolderOf(void* torch, bool ownOnly) {
 
 // ---- the client's half ----
 
+// The drill's red (prop_act_port_ask_off): a client's press is not asked, and its copy runs it alone as before the port.
+bool AskOff() {
+    static const bool s = coop::config::ResolveFlag(coop::config_registry::rows::prop_act_port_ask_off);
+    return s;
+}
+
 void* g_replaying = nullptr;   // CLIENT: the holder whose take the replay runs
 
 sg::Verdict PreTake(const sg::Call& c) {
@@ -130,16 +140,12 @@ sg::Verdict PreTake(const sg::Call& c) {
     }
     if (c.object == g_replaying) return sg::Verdict::Run;
     if (RQ::internal::ReplayInProgress()) return sg::Verdict::Cancel;
+    if (AskOff()) return sg::Verdict::Run;
     void* const torch = MountedTorch(c.object);
     EL::ElementId eid = EL::kInvalidId;
     // No torch here (the game's own "No torch"), or a torch that is this copy's own: the game's take runs.
     if (!torch || !PF::SharedTarget(torch, EL::ElementType::Prop, eid)) return sg::Verdict::Run;
-    RQ::Pending p;
-    p.eid = eid;
-    p.row = RQ::kFamily;
-    p.target.Set(torch);
-    std::memset(p.verb, 0, sizeof(p.verb));
-    RQ::Ask(p, N::PropActFamily::TorchTake);
+    coop::prop_act_kit::Ask(torch, EL::ElementType::Prop, N::PropActFamily::TorchTake, 0);
     return sg::Verdict::Cancel;
 }
 
