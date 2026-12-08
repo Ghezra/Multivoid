@@ -4,6 +4,7 @@
 #include "entity_probe_detail.h"   // co-located private header
 
 #include "coop/props/flame_sync.h"
+#include "coop/props/prop_act_state.h"
 
 namespace coop::dev::entity_probe::detail {
 
@@ -36,13 +37,14 @@ void HostActStep(coop::net::Session& session, bool host, uint64_t t) {
             }
         }
     if (!s_have) return;
-    if (host && s_step == 1 && t >= 63000u) {   // after the sweep's first look, so the tank goes out as a change
+    if (host && s_step == 1 && t >= 63000u) {   // after every peer has the mask, so the tank goes out as a change
         s_step = 2;
         if (void* const mask = WireNearest(kTarget[1], spot(1))) {   // a tank in the mask, for slot 1 to take off
             const int32_t fo = R::FindPropertyOffset(R::ClassOf(mask), L"fuel");
             if (fo >= 0) *reinterpret_cast<float*>(static_cast<char*>(mask) + fo) = 50.f;
             ue_wrap::ParamFrame f(R::FindDispatchFunctionCached(R::ClassOf(mask), L"init"));
             if (f.valid()) ue_wrap::Call(mask, f);
+            coop::prop_act_state::Changed(mask);   // told as a verb's change is: no sweep reads a raw write
         }
     }
     if (!host && coop::players::Registry::Get().LocalPeerId() == 1) {
