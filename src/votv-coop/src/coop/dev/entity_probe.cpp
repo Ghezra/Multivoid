@@ -494,7 +494,7 @@ void Tick(coop::net::Session* session) {
         return;
     }
     if (KrepMode()) {
-        KrepStep(host, t);
+        KrepStep(*session, host, t);
         return;
     }
     if (DigMode()) {

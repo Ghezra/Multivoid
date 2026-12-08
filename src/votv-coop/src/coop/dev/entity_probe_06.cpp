@@ -3,6 +3,7 @@
 
 #include "entity_probe_detail.h"   // co-located private header
 
+#include "coop/creatures/served_player.h"
 #include "coop/props/craft_sync.h"
 #include "coop/world/dig_sync.h"
 
@@ -35,7 +36,7 @@ ue_wrap::script_gate::Verdict KrepPre(const ue_wrap::script_gate::Call& c) {
     return ue_wrap::script_gate::Verdict::Run;
 }
 
-void KrepStep(bool host, uint64_t t) {
+void KrepStep(coop::net::Session& session, bool host, uint64_t t) {
     namespace sg = ue_wrap::script_gate;
     static bool s_watched = false;
     if (!s_watched) {
@@ -140,10 +141,25 @@ void KrepStep(bool host, uint64_t t) {
                     return rp && rp->valid() ? rp->GetActor() : nullptr;
                 }();
                 ue_wrap::FVector b{};
-                if (body && t >= s_besideAt && E::TryGetActorLocation(body, b)) {
-                    s_besideAt = t + 6000u;
-                    E::SetActorLocation(o, ue_wrap::FVector{b.X + 150.f, b.Y, b.Z + 30.f});
-                    UE_LOGI("[KREP] host: the done Omega %p set down beside slot 1", o);
+                // Once: slot 1 is sent home beside the host (the dishes' walks left it far off the navmesh) and the Omega
+                // set down 4 m from that pose; the rest is its own walk, whose arrival runs the toss.
+                if (s_besideAt == 0) {
+                    s_besideAt = t;
+                    const ue_wrap::FVector home{mine.X + 300.f, mine.Y, mine.Z + 20.f};
+                    coop::teleport_client::OrderToPose(session, 1, home, ue_wrap::FRotator{});
+                    E::SetActorLocation(o, ue_wrap::FVector{home.X, home.Y + 400.f, home.Z + 30.f});
+                    UE_LOGI("[KREP] host: slot 1 sent home and the done Omega %p set down 4 m from it", o);
+                }
+                static uint64_t s_walkLog = 0;
+                ue_wrap::FVector oq{}, hq{};
+                if (body && t >= s_walkLog && E::TryGetActorLocation(o, oq) && E::TryGetActorLocation(body, b) && E::TryGetActorLocation(me, hq)) {
+                    s_walkLog = t + 3000u;
+                    void* const tgt = KrepField<void*>(o, L"targetActor");
+                    UE_LOGI("[KREP] host: the done Omega stands %.0f cm from slot 1 and %.0f cm from the host; its target %ls (slot 1's body %d), served slot %u",
+                            std::sqrt((oq.X - b.X) * (oq.X - b.X) + (oq.Y - b.Y) * (oq.Y - b.Y) + (oq.Z - b.Z) * (oq.Z - b.Z)),
+                            std::sqrt((oq.X - hq.X) * (oq.X - hq.X) + (oq.Y - hq.Y) * (oq.Y - hq.Y) + (oq.Z - hq.Z) * (oq.Z - hq.Z)),
+                            tgt && R::IsLive(tgt) ? R::ClassNameOf(tgt).c_str() : L"none", tgt == body ? 1 : 0,
+                            static_cast<unsigned>(coop::served_player::ServedSlot(o)));
                 }
                 continue;
             }
@@ -160,7 +176,20 @@ void KrepStep(bool host, uint64_t t) {
     s_next = t + 3000u;
     UE_LOGI("[KREP] %s t=%llu: doTask %u, move %u, completions %u", host ? "host" : "client",
             static_cast<unsigned long long>(t / 1000u), g_krepTasks.load(), g_krepMoves.load(), g_krepDone.load());
-    if (void* o = omega()) KrepLog("now", o);
+    if (void* o = omega()) {
+        KrepLog("now", o);
+        // Where it walks: its distance to slot 1's body and to the host's.
+        if (host) {
+            ue_wrap::FVector oq{}, p1{};
+            coop::RemotePlayer* const rp = coop::players::Registry::Get().Puppet(1);
+            const bool have = E::TryGetActorLocation(o, oq) && rp && rp->valid() && E::TryGetActorLocation(rp->GetActor(), p1);
+            const auto d = [](const ue_wrap::FVector& a, const ue_wrap::FVector& c) {
+                return std::sqrt((a.X - c.X) * (a.X - c.X) + (a.Y - c.Y) * (a.Y - c.Y) + (a.Z - c.Z) * (a.Z - c.Z));
+            };
+            if (have) UE_LOGI("[KREP] host: the Omega stands %.0f cm from slot 1 and %.0f cm from the host, served slot %u",
+                              d(oq, p1), d(oq, mine), static_cast<unsigned>(coop::served_player::ServedSlot(o)));
+        }
+    }
     for (const wchar_t* dc : {L"prop_floppyDisc_C", L"prop_floppyDisc_R_C", L"prop_floppyDisc_O_C", L"prop_floppyDisc_B_C"})
     for (void* d : R::FindObjectsByClass(dc)) {
         ue_wrap::FVector q{};
