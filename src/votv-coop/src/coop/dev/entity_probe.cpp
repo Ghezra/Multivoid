@@ -98,7 +98,7 @@ void Tick(coop::net::Session* session) {
         return;
     }
     if (CamWatchMode()) {
-        CamWatchStep(host, t);
+        CamWatchStep(*session, host, t);
         return;
     }
     if (SndPathMode()) {
@@ -494,7 +494,7 @@ void Tick(coop::net::Session* session) {
         return;
     }
     if (KrepMode()) {
-        KrepStep(host, t);
+        KrepStep(*session, host, t);
         return;
     }
     if (DigMode()) {

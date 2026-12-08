@@ -37,3 +37,7 @@ CFG_FLAG(kerfur_command_gate_off, "kerfur_command_gate_off", "dev", false, "VOTV
     "own copy and is not asked of the host: no 'taken at the seat' line, no command sent, and the client's disc is "
     "destroyed by its own get_reports. The host's side is unchanged. The serve drill's leg D must then end FAIL, "
     "its own copy having run the verb.")
+CFG_FLAG(kerfur_reports_guard_off, "kerfur_reports_guard_off", "dev", false, "VOTVCOOP_KERFUR_REPORTS_GUARD_OFF",
+    "Developer red arm: never set. On a client, kerfur_reports_guard lets its Omega copy run get-reports' move, doTask "
+    "and disc toss, so the copy takes the client's held disc and keeps it. The kreports probe with "
+    "VOTVCOOP_KREP_DISC=world must then show a blue disc left on the client after the host's Omega took it.")

@@ -180,7 +180,7 @@ void FogStep(bool host, uint64_t t);
 bool FridgeMode();
 void FridgeStep(bool host, uint64_t t);
 bool CamWatchMode();
-void CamWatchStep(bool host, uint64_t t);
+void CamWatchStep(coop::net::Session& session, bool host, uint64_t t);
 bool SndPathMode();
 void SndPathStep(bool host, uint64_t t);
 bool CamAimMode();
@@ -222,7 +222,7 @@ T KrepField(void* o, const wchar_t* name) {
 }
 int32_t KrepArrayNum(void* o, const wchar_t* name);
 void KrepLog(const char* what, void* o);
-void KrepStep(bool host, uint64_t t);
+void KrepStep(coop::net::Session& session, bool host, uint64_t t);
 bool DigMode();
 void DigStep(coop::net::Session& session, bool host, uint64_t t);
 bool CraftMode();

@@ -537,7 +537,8 @@ void FridgeStep(bool host, uint64_t t) {
 }
 
 // VOTVCOOP_ENTITY_PROBE=camwatch: a camera's green light follows whoever watches it. The camera is the one of smallest
-// key on every peer. CLIENT slot 1: 50 s its laptop added to the viewport, on its cameras panel, the camera picked
+// key on every peer. HOST 44 s: slot 1 sent 1.2 m before the base laptop's screen (the host's order: a client's own
+// teleport does not move its puppet). CLIENT slot 1: 50 s its laptop added to the viewport, on its cameras panel, the camera picked
 // through the laptop's own setCam; 58 s its light button clicked; 65 s the panel switched away; 75 s back; 115 s the laptop taken from the viewport.
 // Every peer, each 3 s from 45 s (`[CAMW]`): the camera's `spec`.
 bool CamWatchMode() {
@@ -545,7 +546,26 @@ bool CamWatchMode() {
     return v;
 }
 
-void CamWatchStep(bool host, uint64_t t) {
+void CamWatchStep(coop::net::Session& session, bool host, uint64_t t) {
+    // VOTVCOOP_CAMW_SHIFT_S: every step that many seconds later (a third player joins after slot 1's window).
+    static const uint64_t s_shift =
+        static_cast<uint64_t>(std::atoi(coop::config::ReadEnv("VOTVCOOP_CAMW_SHIFT_S").c_str())) * 1000u;
+    if (t < s_shift) return;
+    t -= s_shift;
+    // VOTVCOOP_CAMW_WALL=1: a placed camera is watched, not a Kerfur's.
+    static const bool s_wall = coop::config::ReadEnv("VOTVCOOP_CAMW_WALL") == "1";
+    static bool s_sent = false;
+    if (host && !s_sent && t >= 44000u) {
+        s_sent = true;
+        void* const laptop = ue_wrap::laptop::Instance();
+        ue_wrap::FVector at{};
+        ue_wrap::FRotator rot{};
+        const bool ok = laptop && E::TryGetActorLocation(laptop, at) && E::TryGetActorRotation(laptop, rot);
+        const float yaw = rot.Yaw * 0.0174532925f;   // 1.2 m before its screen, standing height, facing it
+        const ue_wrap::FVector to{at.X + 120.f * std::cos(yaw), at.Y + 120.f * std::sin(yaw), at.Z + 60.f};
+        if (ok) coop::teleport_client::OrderToPose(session, 1, to, ue_wrap::FRotator{0.f, rot.Yaw + 180.f, 0.f});
+        UE_LOGI("[CAMW] host: slot 1 sent before the base laptop at (%.0f,%.0f,%.0f) ok=%d", to.X, to.Y, to.Z, ok ? 1 : 0);
+    }
     namespace SC = ue_wrap::security_camera;
     static int s_step = 0;
     static void* found[64];
@@ -568,7 +588,7 @@ void CamWatchStep(bool host, uint64_t t) {
                         owner ? static_cast<unsigned>(coop::element::Registry::Get().EidForActor(owner)) : 0u);
             }
             // A Kerfur's camera first (keyed by its Omega), the hardest to name; else the smallest key.
-            const bool kerf = k.rfind(L"kerfur:", 0) == 0, bestKerf = best.rfind(L"kerfur:", 0) == 0;
+            const bool kerf = (k.rfind(L"kerfur:", 0) == 0) != s_wall, bestKerf = (best.rfind(L"kerfur:", 0) == 0) != s_wall;
             if (!k.empty() && (best.empty() || (kerf && !bestKerf) || (kerf == bestKerf && k < best))) {
                 best = k;
                 cam = found[i];
@@ -605,18 +625,7 @@ void CamWatchStep(bool host, uint64_t t) {
             UE_LOGI("[CAMW] client: laptop open=%d, cameras panel=%d, picked '%ls'=%d", added ? 1 : 0, show(true) ? 1 : 0,
                     best.c_str(), picked ? 1 : 0);
         }
-        if (s_step == 1 && t >= 55000u) {   // at the base laptop, as a player at its screen stands
-            s_step = 11;
-            void* const laptop = ue_wrap::laptop::Instance();
-            ue_wrap::FVector at{};
-            ue_wrap::FRotator rot{};
-            bool ok = laptop && E::TryGetActorLocation(laptop, at) && E::TryGetActorRotation(laptop, rot);
-            const float yaw = rot.Yaw * 0.0174532925f;   // 1.2 m before its screen, standing height
-            const ue_wrap::FVector to{at.X + 120.f * std::cos(yaw), at.Y + 120.f * std::sin(yaw), at.Z + 60.f};
-            ok = ok && E::TeleportTo(coop::players::Registry::Get().Local(), to, {});
-            UE_LOGI("[CAMW] client: before the base laptop at (%.0f,%.0f,%.0f) yaw %.0f -> (%.0f,%.0f,%.0f) ok=%d", at.X,
-                    at.Y, at.Z, rot.Yaw, to.X, to.Y, to.Z, ok ? 1 : 0);
-        }
+        if (s_step == 1 && t >= 55000u) s_step = 11;   // the host sent it before the base laptop at 44 s
         if (s_step == 11 && t >= 58000u) {   // the camera panel's light button, as the player clicks it
             s_step = 10;
             UE_LOGI("[CAMW] client: the light button clicked=%d", SC::CallLaptopLightClick(w) ? 1 : 0);

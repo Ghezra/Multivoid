@@ -505,6 +505,7 @@ set(VOTVCOOP_DEV_SOURCES
     src/coop/dev/weather_probe.cpp
     src/coop/dev/freecam.cpp
     src/coop/dev/flashlight_setup.cpp
+    src/coop/dev/hang_watch.cpp
     src/coop/dev/pos_hud.cpp
     src/coop/dev/restore_vitals.cpp
     src/coop/dev/vitals_keepalive.cpp
