@@ -48,14 +48,16 @@ namespace WT = coop::walker_target;
 UE_FACT_FN(kRowFrustum, "walker_gaze_host", L"bpCodeLib", L"isBoxInFrustum", Declared);
 UE_FACT_FN(kRowRendered, "walker_gaze_host", L"SkeletalMeshComponent", L"WasRecentlyRendered", Dispatch);
 
-// A held walker and its client viewers. A report may precede the sender's first ready pose.
+// A held walker and its client viewers. `claimed`: the slot's latest word is "seen". `seen`: a claim the host has admitted
+// (the sender alive, its puppet within reach). A claim not admitted yet is tried again at each of the sender's poses, because
+// a client sends a word only when its level changes: a claim refused once would otherwise never come back.
 struct Entry {
     void*              actor;
     int32_t            index;
     int32_t            serial;
     coop::net::WireKey key;
     PL::SlotMask       seen;
-    PL::SlotMask       awaitingPose;
+    PL::SlotMask       claimed;
     uint32_t           gazeReads;
 };
 std::vector<Entry> g_entries;
@@ -136,7 +138,15 @@ void Remove(Entry* e) {
     Rearm();
 }
 
-// A client viewer makes both native reads true. Otherwise keep the game's result for the host camera.
+// The host's world.walker_any_gaze, followed through its subscription (the hooks read it on every gaze read).
+std::atomic<bool> g_anyGaze{true};
+void ResolveAnyGaze() {
+    g_anyGaze.store(coop::config::ResolveFlag(::coop::config_registry::rows::world_walker_any_gaze), std::memory_order_relaxed);
+}
+
+// Any gaze (the default): a client viewer makes both native reads true, and with none the game's read of the host's camera
+// stands. Hunted gaze only: while a client is the walker's target its level answers both reads, the host's camera included;
+// a host target, or none, leaves the game's own read.
 void Answer(void* walker) {
     Entry* e = Find(walker);
     void*  result = UH::CurrentResult();
@@ -145,7 +155,12 @@ void Answer(void* walker) {
         Remove(e);  // an entry that outlived its actor
         return;
     }
-    if (e->seen.Any()) *static_cast<uint8_t*>(result) = 1;
+    if (g_anyGaze.load(std::memory_order_relaxed)) {
+        if (e->seen.Any()) *static_cast<uint8_t*>(result) = 1;
+    } else {
+        const uint8_t target = WT::TargetOf(walker);
+        if (target != PL::kPeerIdHost && target < PL::kMaxPeers) *static_cast<uint8_t*>(result) = e->seen.Has(target) ? 1 : 0;
+    }
     ++e->gazeReads;
 }
 
@@ -298,28 +313,44 @@ bool ReadyClient(uint8_t slot) {
     return row.occupied() && row.bornGeneration == g_session->peerGenerationForSlot(slot);
 }
 
-void SetSeen(Entry& e, uint8_t slot) {
+// Admit `slot`'s claim on `e` when its puppet is within reach. `say`: a refusal is counted (a word's first judgement); a retry
+// at a pose is quiet.
+void Admit(Entry& e, uint8_t slot, bool say) {
     ue_wrap::FVector from{}, to{};
     void* const body = WT::ClientBody(slot);
-    if (!body || !Locate(body, from) || !Locate(e.actor, to)) return Refuse(kTooFar, slot);
-    const float dx = from.X - to.X, dy = from.Y - to.Y, dz = from.Z - to.Z;
-    constexpr float reach = coop::walker_gaze::kWalkerGazeReachCm;
-    if (!(dx * dx + dy * dy + dz * dz <= reach * reach)) return Refuse(kTooFar, slot);
+    const float reach = coop::walker_gaze::kWalkerGazeReachCm;
+    bool near = body && Locate(body, from) && Locate(e.actor, to);
+    if (near) {
+        const float dx = from.X - to.X, dy = from.Y - to.Y, dz = from.Z - to.Z;
+        near = dx * dx + dy * dy + dz * dz <= reach * reach;
+    }
+    if (!near) {
+        if (say) Refuse(kTooFar, slot);
+        return;
+    }
     e.seen.Set(slot);
     LogLevel(slot, true, e.key);
 }
 
+// A death drops the slot's admitted levels and keeps its claims: the claims are admitted again at its first live pose.
 void OnLife(uint8_t slot, bool alive) {
-    if (!alive) OnPeerLeft(slot);
+    if (alive || slot >= PL::kMaxPeers) return;
+    FlushLevel(slot);
+    for (Entry& e : g_entries) e.seen.Clear(slot);
 }
 
+// The sender's pose: each claim of it not admitted yet is tried again, from a live pose only.
 void OnPose(uint8_t slot, const coop::net::PoseSnapshot& pose) {
-    if (g_entries.empty() || slot >= PL::kMaxPeers) return;
+    if (g_entries.empty() || slot >= PL::kMaxPeers || pose.healthFrac <= 0) return;
+    bool ready = false, asked = false;
     for (Entry& e : g_entries) {
-        if (!e.awaitingPose.Has(slot)) continue;
-        if (!ReadyClient(slot)) return;
-        e.awaitingPose.Clear(slot);
-        if (pose.healthFrac > 0 && Alive(e)) SetSeen(e, slot);
+        if (!e.claimed.Has(slot) || e.seen.Has(slot)) continue;
+        if (!asked) {
+            asked = true;
+            ready = ReadyClient(slot);
+        }
+        if (!ready) return;
+        if (Alive(e)) Admit(e, slot, false);
     }
 }
 
@@ -331,6 +362,8 @@ void Install(coop::net::Session& session) {
     g_session = &session;
     if (g_subscribed) return;
     g_subscribed = true;
+    coop::config::Subscribe(::coop::config_registry::rows::world_walker_any_gaze, &ResolveAnyGaze);
+    ResolveAnyGaze();
     WT::SubscribeHeldChanged(&OnHeldChanged);
     WT::SubscribeGraph(&OnGraph);
     coop::puppet_events::AddLifeListener(&OnLife);
@@ -352,7 +385,7 @@ void OnSeen(const coop::net::WalkerSeenPayload& p, uint8_t senderSlot) {
         return;
     }
     if (!p.seen) {
-        e->awaitingPose.Clear(senderSlot);
+        e->claimed.Clear(senderSlot);
         if (!e->seen.Has(senderSlot)) return;
         e->seen.Clear(senderSlot);
         LogLevel(senderSlot, false, p.key);
@@ -363,13 +396,10 @@ void OnSeen(const coop::net::WalkerSeenPayload& p, uint8_t senderSlot) {
     static const bool s_redTargetOnly =
         coop::config::ResolveEnum(::coop::config_registry::rows::mannequin_drill) == "no_other_viewer";
     if (s_redTargetOnly && WT::TargetOf(e->actor) != senderSlot) return;
-    const PL::PuppetLife life = PL::Registry::Get().LifeOf(senderSlot);
-    if (life == PL::PuppetLife::Dead) return Refuse(kInactiveSender, senderSlot);
-    if (life == PL::PuppetLife::None) {
-        e->awaitingPose.Set(senderSlot);
-        return;
-    }
-    SetSeen(*e, senderSlot);
+    e->claimed.Set(senderSlot);
+    // A puppet not yet born, or dead on the host's copy, holds the claim for its first live pose (OnPose).
+    if (PL::Registry::Get().LifeOf(senderSlot) != PL::PuppetLife::Alive) return;
+    Admit(*e, senderSlot, true);
 }
 
 bool SeenBy(void* walker, uint8_t slot) {
@@ -387,7 +417,7 @@ void OnPeerLeft(uint8_t slot) {
     FlushLevel(slot);
     for (Entry& e : g_entries) {
         e.seen.Clear(slot);
-        e.awaitingPose.Clear(slot);
+        e.claimed.Clear(slot);
     }
 }
 
