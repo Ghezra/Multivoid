@@ -63,6 +63,21 @@ is a line in it. One log assertion checks the pile carry-and-throw loop against 
 invariants across both peers' logs and prints a verdict table; a capture step
 grabs a game window from outside the process for the screenshot scenarios.
 
+### Walking mannequin gaze
+
+In a manual test with a host and one client, either peer's view stopped the
+walker and it resumed pursuit once neither was watching `[V]`.
+
+Set `[dev] mannequin_drill=walker` on the host, target client and observer. Step 9
+checks a client observer while walker B hunts slot 1, then turns one of two client
+viewers away, leaves the host as the only viewer, and checks that pursuit resumes
+after the host looks away. Each stop requires `looking` and two seconds with the
+host's walker staying within 30 cm of its position on the first measured frame
+with `looking` set. The verdict logs the maximum displacement. Run with the observer and the existing target-client
+rejoin, which checks the authoritative target and pose row. Set
+`mannequin_drill=no_other_viewer` to check that continued pursuit fails the
+observer step `[?]`.
+
 ### The gates a push runs
 
 Every push and pull request runs the source gates, which need no compiler and take about ten

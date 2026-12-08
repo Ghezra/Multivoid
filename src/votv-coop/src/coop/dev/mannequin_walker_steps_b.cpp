@@ -14,36 +14,139 @@
 
 #include "coop/config/config.h"
 #include "coop/net/session.h"
+#include "coop/creatures/walker_gaze.h"
+#include "coop/creatures/walker_gaze_host.h"
 #include "coop/creatures/walker_state_client.h"
 #include "coop/creatures/walker_target.h"
+#include "coop/dev/director/director.h"
 #include "coop/dev/mannequin_walker_geometry.h"
 #include "coop/dev/mannequin_walker_statue.h"
 #include "coop/player/player_hit.h"
 #include "coop/player/players_registry.h"
 #include "coop/session/net_pump.h"
+#include "coop/session/rig_ready.h"
 
 #include "ue_wrap/actors/ambient_creature.h"
 #include "ue_wrap/actors/vitals.h"
 #include "ue_wrap/core/log.h"
 #include "ue_wrap/core/reflection.h"
+#include "ue_wrap/engine/engine.h"
 
 #include <algorithm>
 #include <atomic>
 #include <chrono>
+#include <condition_variable>
 #include <cstdint>
 #include <cstdio>
+#include <functional>
+#include <memory>
+#include <mutex>
 #include <sstream>
 #include <string>
+#include <utility>
 
 namespace coop::dev::mannequin_walker_drill::steps_b {
 namespace {
 
 namespace AC  = ue_wrap::ambient_creature;
+namespace E   = ue_wrap::engine;
 namespace PS  = harness::autotest::peer_signal;
 namespace R   = ue_wrap::reflection;
 namespace V   = ue_wrap::vitals;
 namespace WSC = coop::walker_state_client;
 namespace WT  = coop::walker_target;
+namespace WGH = coop::walker_gaze_host;
+using ue_wrap::FVector;
+
+std::atomic<bool> g_waitingForFrame{false};
+std::mutex g_frameMutex;
+std::condition_variable g_frameChanged;
+std::function<bool()> g_frameCondition;
+
+bool AwaitWorldState(int seconds, std::function<bool()> check) {
+    std::unique_lock lock(g_frameMutex);
+    g_frameCondition = std::move(check);
+    g_waitingForFrame.store(true, std::memory_order_release);
+    const bool met = g_frameChanged.wait_for(lock, std::chrono::seconds(seconds), [] { return !g_frameCondition; });
+    g_waitingForFrame.store(false, std::memory_order_release);
+    g_frameCondition = {};
+    return met;
+}
+
+bool WalkForGaze(const FVector& at) {
+    std::shared_ptr<coop::director::BackgroundWalk> walk;
+    OnGameThread([&] { walk = coop::director::StartBackgroundWalk(at, 900.f, kWalkDeadlineS); });
+    if (!walk) return false;
+    if (!AwaitWorldState(kWalkWaitS, [&] { return walk->state.load() != 0; })) {
+        coop::director::CancelBackgroundWalk(*walk);
+        return false;
+    }
+    return walk->state.load() == 1;
+}
+
+bool ViewMatches(void* walker, bool watching) {
+    if (!walker || !R::IsLive(walker)) return false;
+    Aim(walker, watching);
+    void* const controller = AC::WalkerGazeController(walker);
+    return controller && AC::WalkerInView(walker, controller) == watching;
+}
+
+bool AfterViewerRelease(void* walker, uint8_t slot, int seconds) {
+    if (!AwaitWorldState(seconds, [&] { return !WGH::SeenBy(walker, slot); })) return false;
+    uint32_t reads = 0;
+    OnGameThread([&] { reads = WGH::GazeReads(walker); });
+    return AwaitWorldState(seconds, [&] { return WGH::GazeReads(walker) != reads; });
+}
+
+bool CheckGazeStop(void* walker, bool hostWatching, int seconds, const char* what) {
+    using Clock = std::chrono::steady_clock;
+    constexpr auto kStillFor = std::chrono::seconds(2);
+    constexpr float kStillCm = 30.f;
+    constexpr float kContinuedCm = 650.f;
+    FVector start{}, anchor{};
+    bool located = false;
+    OnGameThread([&] { located = E::TryGetActorLocation(walker, start); });
+    if (!located) return Invalid("the host could not read walker B's position before measuring the stop");
+
+    bool frozen = false;
+    bool continued = false;
+    bool invalid = false;
+    float slideCm = 0.f;
+    Clock::time_point stillSince{};
+    const bool measured = AwaitWorldState(seconds, [&] {
+        if (!R::IsLive(walker) || WT::TargetOf(walker) != kClientSlot || ClientTo(walker) < kApproachEndCm) {
+            invalid = true;
+            return true;
+        }
+        FVector at{};
+        if (!E::TryGetActorLocation(walker, at)) return false;
+        const bool sceneMatches = ViewMatches(walker, hostWatching) && !WGH::SeenBy(walker, kClientSlot);
+        const bool viewerMatches = WGH::SeenBy(walker, kObserverSlot) == !hostWatching;
+        const bool looking = AC::ReadWalkerLooking(walker);
+        const auto now = Clock::now();
+        if (stillSince == Clock::time_point{}) {
+            if (sceneMatches && viewerMatches && looking) {
+                anchor = at;
+                stillSince = now;
+                return false;
+            }
+            continued = sceneMatches && !looking && Dist3(at, start) >= kContinuedCm;
+            return continued;
+        }
+        if (!sceneMatches || !viewerMatches) {
+            invalid = true;
+            return true;
+        }
+        slideCm = (std::max)(slideCm, Dist3(at, anchor));
+        if (!looking || slideCm > kStillCm) return true;
+        frozen = now - stillSince >= kStillFor;
+        return frozen;
+    });
+    UE_LOGI("mannequin-drill: step 9 (%s): stopped=%d continued=%d, maximum displacement %.1f cm",
+            what, frozen ? 1 : 0, continued ? 1 : 0, slideCm);
+    if (!measured || invalid) return Invalid("walker B did not hold the scene conditions for the stop measurement");
+    return Check(frozen, "9", what) || Fail("9", what);
+}
 
 // Step 6: how long walker B has to reach the client and hit it, and how close to the client it counts as having reached it (a hit
 // is an overlap, so a walker farther than this after the bound never got there: that is no measurement).
@@ -237,11 +340,134 @@ bool HostJoin(void* b, const std::string& keyB, int& clientFails) {
 
 }  // namespace
 
+void TickGazeWait() {
+    if (!g_waitingForFrame.load(std::memory_order_acquire)) return;
+    std::lock_guard lock(g_frameMutex);
+    if (g_frameCondition && g_frameCondition()) {
+        g_frameCondition = {};
+        g_frameChanged.notify_one();
+    }
+}
+
+bool StageGaze(void* walker, const std::string& key) {
+    if (!PS::Await("gaze_observer_ready", 240)) return false;
+    FVector at{};
+    bool located = false;
+    OnGameThread([&] {
+        if (void* target = WT::ClientBody(kClientSlot)) located = E::TryGetActorLocation(target, at);
+    });
+    if (!located) return Invalid("the target's position is unavailable for gaze staging");
+    char spot[96];
+    std::snprintf(spot, sizeof(spot), "%.1f %.1f %.1f", at.X, at.Y, at.Z);
+    PS::Mark("gaze_stage", key + " " + spot);
+    if (!WalkForGaze(at)) return Invalid("the host did not reach the gaze staging point");
+    if (!AwaitWorldState(20, [&] { return ViewMatches(walker, false); }))
+        return Invalid("walker B did not leave the host's view");
+    if (!PS::Await("gaze_observer_staged", kWalkWaitS + 30)) return false;
+    return AfterViewerRelease(walker, kObserverSlot, 20) || Invalid("the observer's view did not clear after staging");
+}
+
+bool HostGaze(void* walker) {
+    constexpr int kViewSec = 20;
+    constexpr int kReleaseSec = 35;
+    const auto targetHeld = [&] { return WT::TargetOf(walker) == kClientSlot; };
+    FVector start{};
+    bool ready = false;
+    OnGameThread([&] {
+        ready = targetHeld() && ClientTo(walker) >= kApproachEndCm && ViewMatches(walker, false);
+    });
+    if (!ready) return Invalid("walker B is outside the conditions for the observer gaze check");
+    PS::Mark("gaze_observer_aim");
+    if (!PS::Await("gaze_observer_sees", kViewSec + 10)) return false;
+    if (!CheckGazeStop(walker, false, kViewSec, "walker B freezes for a client other than its target")) return false;
+
+    PS::Mark("gaze_target_aim");
+    if (!PS::Await("gaze_target_sees", kViewSec + 10)) return false;
+    if (!AwaitWorldState(kViewSec, [&] {
+            return WGH::SeenBy(walker, kObserverSlot) && WGH::SeenBy(walker, kClientSlot) && AC::ReadWalkerLooking(walker);
+        })) return Invalid("both client views did not reach walker B");
+    PS::Mark("gaze_target_away");
+    if (!PS::Await("gaze_target_clear", kViewSec + 10)) return false;
+    if (!AfterViewerRelease(walker, kClientSlot, kViewSec)) return Invalid("walker B did not read the target's release");
+    const char* const overlapWhat = "walker B stays frozen when one of its two client viewers turns away";
+    if (!CheckGazeStop(walker, false, kViewSec, overlapWhat)) return false;
+
+    if (!AwaitWorldState(kViewSec, [&] { return ViewMatches(walker, true); }))
+        return Invalid("walker B did not enter the host's view");
+    PS::Mark("gaze_observer_away");
+    if (!PS::Await("gaze_observer_clear", kViewSec + 10)) return false;
+    if (!AfterViewerRelease(walker, kObserverSlot, kViewSec)) return Invalid("walker B did not read the observer's release");
+    const char* const hostWhat = "the host alone keeps walker B frozen while it targets a client";
+    if (!CheckGazeStop(walker, true, kViewSec, hostWhat)) return false;
+
+    bool released = false;
+    OnGameThread([&] { E::TryGetActorLocation(walker, start); Aim(walker, false); });
+    if (!AwaitWorldState(kReleaseSec, [&] {
+            FVector at{};
+            if (!R::IsLive(walker) || !targetHeld()) return true;
+            released = ViewMatches(walker, false) && !AC::ReadWalkerLooking(walker) &&
+                       E::TryGetActorLocation(walker, at) && Dist3(at, start) >= 60.f;
+            return released;
+        }) || !released) return Invalid("walker B did not resume its pursuit after the final viewer turned away");
+    return Check(true, "9", "walker B resumes pursuit after the final viewer turns away");
+}
+
+void RunObserver() {
+    if (!AwaitWorldState(240, [] { return coop::net_pump::HasAnnouncedWorldReady(); })) {
+        Invalid("the gaze observer did not become world-ready");
+        return;
+    }
+    coop::rig_ready::Say("mannequin_observer");
+    PS::Mark("gaze_observer_ready");
+    std::string stage;
+    if (!PS::AwaitText("gaze_stage", stage, 2 * kWalkWaitS + 240)) return;
+    std::istringstream in(stage);
+    std::string key;
+    FVector at{};
+    if (!(in >> key >> at.X >> at.Y >> at.Z) || !WalkForGaze(at)) {
+        Invalid("the observer did not reach the gaze staging point");
+        return;
+    }
+    void* copy = nullptr;
+    OnGameThread([&] { copy = ByKey(key); });
+    if (!AwaitWorldState(20, [&] { return ViewMatches(copy, false); })) {
+        Invalid("walker B did not leave the observer's view during staging");
+        return;
+    }
+    PS::Mark("gaze_observer_staged");
+    if (!PS::Await("gaze_observer_aim", kWalkWaitS + 90)) return;
+    if (!AwaitWorldState(20, [&] {
+            return ViewMatches(copy, true) && PlayerTo(copy) <= coop::walker_gaze::kWalkerGazeReachCm;
+        })) {
+        Invalid("walker B did not enter the observer's view within reporting distance");
+        return;
+    }
+    PS::Mark("gaze_observer_sees");
+    if (!PS::Await("gaze_observer_away", 240)) return;
+    if (!AwaitWorldState(20, [&] { return ViewMatches(copy, false); })) {
+        Invalid("walker B did not leave the observer's view");
+        return;
+    }
+    PS::Mark("gaze_observer_clear");
+}
+
 bool HostB(void* b, const std::string& keyB, int& clientFails) {
     return HostHit(b) && HostLoss(b) && HostJoin(b, keyB, clientFails) && statue::Host();
 }
 
-bool ClientB(const std::string& keyB) { return ClientHit(keyB) && ClientLeave(); }
+bool ClientB(const std::string& keyB) {
+    if (!PS::Await("gaze_target_aim", 120)) return false;
+    void* copy = nullptr;
+    OnGameThread([&] { copy = ByKey(keyB); });
+    if (!AwaitWorldState(20, [&] { return ViewMatches(copy, true); }))
+        return Invalid("walker B did not re-enter the target's view");
+    PS::Mark("gaze_target_sees");
+    if (!PS::Await("gaze_target_away", 60)) return false;
+    if (!AwaitWorldState(20, [&] { return ViewMatches(copy, false); }))
+        return Invalid("walker B did not leave the target's view");
+    PS::Mark("gaze_target_clear");
+    return ClientHit(keyB) && ClientLeave();
+}
 
 bool IsRejoinedLife() { return coop::config::ReadEnv(kRejoinEnv) == "1"; }
 
