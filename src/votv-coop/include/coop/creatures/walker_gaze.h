@@ -25,6 +25,10 @@ void OnCopyEnd(void* copy);
 // These reads have no engine event. With no copies, the tick returns immediately. Game thread.
 void Tick();
 
+// [dev] The mannequin drill's no_level red holds back this client's unseen words from this call on, so that only the
+// drill's step 4 sight is kept (an earlier sight on the way in would freeze the walker before the step). Game thread.
+void ArmNoLevelRed();
+
 // The session ended: nothing is held and nothing is sent. Game thread.
 void OnDisconnect();
 

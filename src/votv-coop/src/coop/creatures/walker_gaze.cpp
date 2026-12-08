@@ -45,6 +45,7 @@ struct Copy {
 };
 std::vector<Copy>    g_rows;
 coop::net::Session*   g_session = nullptr;
+bool                  g_noLevelArmed = false;  // [dev] ArmNoLevelRed
 ue_wrap::CachedObjRef g_controller;  // player 0's controller, held across frames
 
 bool SameKey(const coop::net::WireKey& a, const coop::net::WireKey& b) {
@@ -140,7 +141,8 @@ void Tick() {
         else if (r.firstSeenMs == 0) r.firstSeenMs = now;
         const bool level = seen && now - r.firstSeenMs >= kAcquireMs;
         static const bool s_redNoLevel = coop::config::ResolveEnum(::coop::config_registry::rows::mannequin_drill) == "no_level";
-        if (r.reported != level && !(s_redNoLevel && bound && canSee && !level) && Send(r.key, level)) r.reported = level;
+        if (r.reported != level && !(s_redNoLevel && g_noLevelArmed && bound && canSee && !level) && Send(r.key, level))
+            r.reported = level;
         if (!bound && !r.reported) {
             r = g_rows.back();
             g_rows.pop_back();
@@ -149,6 +151,8 @@ void Tick() {
         }
     }
 }
+
+void ArmNoLevelRed() { g_noLevelArmed = true; }
 
 void OnDisconnect() {
     g_rows.clear();

@@ -30,6 +30,7 @@
 #include "ue_wrap/actors/vitals.h"
 #include "ue_wrap/core/log.h"
 #include "ue_wrap/core/reflection.h"
+#include "ue_wrap/core/sdk_profile.h"
 #include "ue_wrap/engine/engine.h"
 
 #include <algorithm>
@@ -91,6 +92,17 @@ bool ViewMatches(void* walker, bool watching) {
     return controller && AC::WalkerInView(walker, controller) == watching;
 }
 
+// This player's camera held on `copy` until the peer mark `until` appears: a view aimed once drifts over a long hold.
+bool WatchUntil(void* copy, const char* until, int seconds) {
+    return PS::WaitFor(until, seconds, [&] {
+        OnGameThread([&] {
+            if (copy && R::IsLive(copy)) Aim(copy, true);
+        });
+        std::string text;
+        return PS::Peek(until, text);
+    });
+}
+
 bool AfterViewerRelease(void* walker, uint8_t slot, int seconds) {
     if (!AwaitWorldState(seconds, [&] { return !WGH::SeenBy(walker, slot); })) return false;
     uint32_t reads = 0;
@@ -98,9 +110,13 @@ bool AfterViewerRelease(void* walker, uint8_t slot, int seconds) {
     return AwaitWorldState(seconds, [&] { return WGH::GazeReads(walker) != reads; });
 }
 
-bool CheckGazeStop(void* walker, bool hostWatching, int seconds, const char* what) {
+// `stillS`: how long the walker must stand. A check that follows a viewer turning away holds past kSawHoldS: the walker's own
+// timer_saw keeps it frozen up to 20 s after the last sight whoever looks, so a shorter stop would prove nothing.
+constexpr int kSawHoldS = 25;
+
+bool CheckGazeStop(void* walker, bool hostWatching, int seconds, const char* what, int stillS = 2) {
     using Clock = std::chrono::steady_clock;
-    constexpr auto kStillFor = std::chrono::seconds(2);
+    const auto kStillFor = std::chrono::seconds(stillS);
     constexpr float kStillCm = 30.f;
     constexpr float kContinuedCm = 650.f;
     FVector start{}, anchor{};
@@ -351,6 +367,12 @@ void TickGazeWait() {
 
 bool StageGaze(void* walker, const std::string& key) {
     if (!PS::Await("gaze_observer_ready", 240)) return false;
+    // Step 4's client stops at its first sight of the copy, which can lie past the walker's range, so the walker may have let it
+    // go: it steps in, and B hunts it again before the others are placed beside it.
+    PS::Mark("gaze_target_close");
+    if (!PS::Await("gaze_target_closed", kWalkWaitS + 30)) return false;
+    if (!AwaitWorldState(30, [&] { return WT::TargetOf(walker) == kClientSlot; }))
+        return Invalid("walker B does not hunt its target again after it stepped in");
     FVector at{};
     bool located = false;
     OnGameThread([&] {
@@ -377,6 +399,9 @@ bool HostGaze(void* walker) {
         ready = targetHeld() && ClientTo(walker) >= kApproachEndCm && ViewMatches(walker, false);
     });
     if (!ready) return Invalid("walker B is outside the conditions for the observer gaze check");
+    // The first stop starts from a walking walker: a sight in the staging (the target's step-in) holds it by its own timer.
+    if (!AwaitWorldState(kReleaseSec, [&] { return !AC::ReadWalkerLooking(walker); }))
+        return Invalid("walker B did not walk again after the step 9 staging");
     PS::Mark("gaze_observer_aim");
     if (!PS::Await("gaze_observer_sees", kViewSec + 10)) return false;
     if (!CheckGazeStop(walker, false, kViewSec, "walker B freezes for a client other than its target")) return false;
@@ -390,15 +415,29 @@ bool HostGaze(void* walker) {
     if (!PS::Await("gaze_target_clear", kViewSec + 10)) return false;
     if (!AfterViewerRelease(walker, kClientSlot, kViewSec)) return Invalid("walker B did not read the target's release");
     const char* const overlapWhat = "walker B stays frozen when one of its two client viewers turns away";
-    if (!CheckGazeStop(walker, false, kViewSec, overlapWhat)) return false;
+    if (!CheckGazeStop(walker, false, kViewSec + kSawHoldS, overlapWhat, kSawHoldS)) return false;
 
-    if (!AwaitWorldState(kViewSec, [&] { return ViewMatches(walker, true); }))
+    // The host's own walker is not drawn as far out as a client's copy (measured: frustum=1 rendered=0 at 148 m, where the
+    // clients' copies were in view at 150-190 m): the host closes in until it is seen, never within kApproachEndCm.
+    float closeCm = -1.f;
+    bool  closeSeen = false;
+    CloseUntilSeen([walker] { return R::IsLive(walker) ? walker : nullptr; }, &InViewReportingParts, 90, closeCm, closeSeen);
+    UE_LOGI("mannequin-drill: step 9: the host closed in to %.0f cm of walker B: in view=%d", closeCm, closeSeen ? 1 : 0);
+    if (!AwaitWorldState(kViewSec, [&] { return ViewMatches(walker, true); })) {
+        std::string parts;
+        float cm = -1.f;
+        OnGameThread([&] {
+            parts = ViewPartsOf(walker);
+            cm = PlayerTo(walker);
+        });
+        UE_LOGI("mannequin-drill: step 9: walker B, %.0f cm from the host, not in its view: %s", cm, parts.c_str());
         return Invalid("walker B did not enter the host's view");
+    }
     PS::Mark("gaze_observer_away");
     if (!PS::Await("gaze_observer_clear", kViewSec + 10)) return false;
     if (!AfterViewerRelease(walker, kObserverSlot, kViewSec)) return Invalid("walker B did not read the observer's release");
     const char* const hostWhat = "the host alone keeps walker B frozen while it targets a client";
-    if (!CheckGazeStop(walker, true, kViewSec, hostWhat)) return false;
+    if (!CheckGazeStop(walker, true, kViewSec + kSawHoldS, hostWhat, kSawHoldS)) return false;
 
     bool released = false;
     OnGameThread([&] { E::TryGetActorLocation(walker, start); Aim(walker, false); });
@@ -418,6 +457,13 @@ void RunObserver() {
         return;
     }
     coop::rig_ready::Say("mannequin_observer");
+    // It joined beside the host, which may stand at the bed anchor in some walker's range: it waits at the KPP gate, out of every
+    // spawn point's range, so walker B never takes it.
+    const FVector kpp{ue_wrap::profile::name::kKPPSpawnX, ue_wrap::profile::name::kKPPSpawnY, ue_wrap::profile::name::kKPPSpawnZ};
+    if (!WalkTo(kpp, 1500.f, "the observer to the KPP gate")) {
+        Invalid("the observer's walk to the KPP gate did not arrive");
+        return;
+    }
     PS::Mark("gaze_observer_ready");
     std::string stage;
     if (!PS::AwaitText("gaze_stage", stage, 2 * kWalkWaitS + 240)) return;
@@ -443,7 +489,7 @@ void RunObserver() {
         return;
     }
     PS::Mark("gaze_observer_sees");
-    if (!PS::Await("gaze_observer_away", 240)) return;
+    if (!WatchUntil(copy, "gaze_observer_away", 240)) return;
     if (!AwaitWorldState(20, [&] { return ViewMatches(copy, false); })) {
         Invalid("walker B did not leave the observer's view");
         return;
@@ -455,14 +501,53 @@ bool HostB(void* b, const std::string& keyB, int& clientFails) {
     return HostHit(b) && HostLoss(b) && HostJoin(b, keyB, clientFails) && statue::Host();
 }
 
+// Step 9's staging: this client walks toward walker B's copy, from where it stands, until it is within kGazeStageCm (in the
+// walker's range with a margin), its view turned away at the end.
+constexpr float kGazeStageCm = 15000.f;
+constexpr int   kGazeStageS = 120;
+
+static bool ClientStepIn(const std::string& keyB) {
+    using Clock = std::chrono::steady_clock;
+    const auto end = Clock::now() + std::chrono::seconds(kGazeStageS);
+    float cm = -1.f;
+    OnGameThread([&] { cm = PlayerTo(ByKey(keyB)); });
+    while (cm > kGazeStageCm && Clock::now() < end) {
+        FVector to{};
+        bool    have = false;
+        OnGameThread([&] {
+            if (void* c = ByKey(keyB)) have = E::TryGetActorLocation(c, to);
+        });
+        if (!have) break;
+        std::shared_ptr<coop::director::BackgroundWalk> walk;
+        OnGameThread([&] { walk = coop::director::StartBackgroundWalk(to, kApproachEndCm, kWalkDeadlineS, false, nullptr, false, true); });
+        if (!walk) break;
+        AwaitWorldState(kGazeStageS, [&] {
+            cm = PlayerTo(ByKey(keyB));
+            return (cm >= 0.f && cm <= kGazeStageCm) || walk->state.load() != 0 || Clock::now() >= end;
+        });
+        coop::director::CancelBackgroundWalk(*walk);
+        PS::WaitFor("the step-in walk lets go", kHuntGraceS, [&] { return walk->state.load() != 0; }, false);
+    }
+    UE_LOGI("mannequin-drill: step 9 staging: this client stands %.0f cm from walker B's copy", cm);
+    if (cm < 0.f || cm > kGazeStageCm) return Invalid("this client did not step within the walker's range for step 9");
+    void* copy = nullptr;
+    OnGameThread([&] { copy = ByKey(keyB); });
+    if (!AwaitWorldState(20, [&] { return ViewMatches(copy, false); }))
+        return Invalid("walker B did not leave the target's view after the step-in");
+    PS::Mark("gaze_target_closed");
+    return true;
+}
+
 bool ClientB(const std::string& keyB) {
-    if (!PS::Await("gaze_target_aim", 120)) return false;
+    if (!PS::Await("gaze_target_close", kWalkWaitS + 120)) return false;
+    if (!ClientStepIn(keyB)) return false;
+    if (!PS::Await("gaze_target_aim", kWalkWaitS + 120)) return false;   // the host stages step 9 first
     void* copy = nullptr;
     OnGameThread([&] { copy = ByKey(keyB); });
     if (!AwaitWorldState(20, [&] { return ViewMatches(copy, true); }))
         return Invalid("walker B did not re-enter the target's view");
     PS::Mark("gaze_target_sees");
-    if (!PS::Await("gaze_target_away", 60)) return false;
+    if (!WatchUntil(copy, "gaze_target_away", 60)) return false;
     if (!AwaitWorldState(20, [&] { return ViewMatches(copy, false); }))
         return Invalid("walker B did not leave the target's view");
     PS::Mark("gaze_target_clear");

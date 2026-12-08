@@ -22,6 +22,7 @@
 #include "coop/config/config.h"
 #include "coop/config/config_registry.h"
 #include "coop/creatures/walker_brain.h"
+#include "coop/creatures/walker_gaze.h"
 #include "coop/creatures/walker_state_client.h"
 #include "coop/creatures/walker_target.h"
 #include "coop/dev/director/director.h"
@@ -435,6 +436,9 @@ bool HostPhaseB(void* a, void*& b, std::string& keyB, int& clientFails) {
     OnGameThread([&] { AC::Destroy(a); });
     const FVector kpp{P::name::kKPPSpawnX, P::name::kKPPSpawnY, P::name::kKPPSpawnZ};
     if (!WalkTo(kpp, kKppReachCm, "the host back to the KPP gate")) return Invalid("the host's walk back to the KPP gate did not arrive");
+    // The observer (slot 2) joins beside the host wherever the host stands, the bed anchor included: it goes to the KPP gate too
+    // before B is born, so it is never in B's range (steps_b::RunObserver).
+    if (!PS::Await("gaze_observer_ready", 240)) return false;
     float hostCm = 0.f;
     if (!SpawnOne(b, keyB, hostCm)) return false;
     if (hostCm <= kRangeCm + kOutOfRangeMarginCm)
@@ -484,7 +488,6 @@ bool HostPhaseB(void* a, void*& b, std::string& keyB, int& clientFails) {
     UE_LOGI("mannequin-drill: step 4 freeze: frozen=%d looking=%d", frozen ? 1 : 0, looking ? 1 : 0);
     const char* const stopWhat = "the host's walker stops while its target's camera is on it";
     if (!Check(frozen, "4", stopWhat)) return Fail("4", stopWhat);
-    if (!steps_b::StageGaze(b, keyB)) return false;
 
     // The client looks away: the walker moves again when its own timer_saw clears `saw`, within the timer's bound and a margin.
     PS::Mark("look_away");
@@ -498,9 +501,12 @@ bool HostPhaseB(void* a, void*& b, std::string& keyB, int& clientFails) {
         released.Push(p);
         return released.Moving();
     }, false);
-    const char* what = "walker B moves again once both views are away";
+    const char* what = "walker B moves again once its target looks away";
     if (!Check(goes, "4", what)) return Fail("4", what);
-    return steps_b::HostGaze(b) && steps_b::HostB(b, keyB, clientFails);
+    // Step 9 is staged only now: the client stops at its first sight of the copy, which can be at the edge of the walker's
+    // range, and a host placed beside it while B is frozen there is taken as B's target. Released, B walks into range of
+    // the client first.
+    return steps_b::StageGaze(b, keyB) && steps_b::HostGaze(b) && steps_b::HostB(b, keyB, clientFails);
 }
 
 // ---- the client ----
@@ -638,6 +644,7 @@ bool ClientBody() {
     }
     PS::Mark("client_close");
     if (!PS::Await("aim", 240)) return false;
+    OnGameThread([] { coop::walker_gaze::ArmNoLevelRed(); });   // the no_level red counts from this sight on
     // The bed anchor can stand inside the house, and a copy behind a wall is not rendered: the client closes in until it is seen.
     float cm = -1.f;
     bool  lastSeen = false;
