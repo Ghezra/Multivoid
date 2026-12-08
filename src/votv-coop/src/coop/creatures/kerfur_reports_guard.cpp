@@ -8,6 +8,8 @@
 
 #include "coop/creatures/kerfur_reports_guard.h"
 
+#include "coop/config/config.h"
+#include "coop/config/config_registry.h"
 #include "coop/net/session.h"
 #include "ue_wrap/core/log.h"
 #include "ue_wrap/core/reflection.h"
@@ -41,6 +43,12 @@ uint32_t g_restartsRefused = 0, g_copyTasksRefused = 0, g_copyMovesRefused = 0, 
 
 bool Running(N::Role role) { return g_session && g_session->running() && g_session->role() == role; }
 
+// [dev] kerfur_reports_guard_off, the red arm: a client's copy is let run get-reports as the game would.
+bool CopyGuardOff() {
+    static const bool s_off = coop::config::ResolveFlag(::coop::config_registry::rows::kerfur_reports_guard_off);
+    return s_off;
+}
+
 template <typename T>
 bool ReadField(void* o, const wchar_t* name, T& out) {
     const int32_t off = o ? R::FindPropertyOffset(R::ClassOf(o), name) : -1;
@@ -61,7 +69,7 @@ sg::Verdict OnMovePre(const sg::Call& c) {
     if (!ReadField(c.object, L"state", state) || !ReadField(c.object, L"hasFloppy", hasFloppy)) return sg::Verdict::Run;
     // CLIENT: a copy's get-reports `move` would take this player's held disc and start the copy's own chain.
     if (Running(N::Role::Client)) {
-        if (state != kStateReports) return sg::Verdict::Run;
+        if (state != kStateReports || CopyGuardOff()) return sg::Verdict::Run;
         if (++g_copyMovesRefused <= 2)
             UE_LOGI("kerfur_reports_guard: CLIENT its Omega copy's get-reports move refused -- the host's Omega has the disc");
         return sg::Verdict::Cancel;
@@ -80,7 +88,7 @@ sg::Verdict OnMovePre(const sg::Call& c) {
 
 sg::Verdict OnDoTaskPre(const sg::Call& c) {
     if (c.tag != kTagDoTask || !c.object) return sg::Verdict::Run;
-    if (Running(N::Role::Client)) {
+    if (Running(N::Role::Client) && !CopyGuardOff()) {
         if (++g_copyTasksRefused <= 2)
             UE_LOGI("kerfur_reports_guard: CLIENT its Omega copy's task refused -- the host's Omega does it");
         return sg::Verdict::Cancel;
@@ -92,7 +100,7 @@ sg::Verdict OnDoTaskPre(const sg::Call& c) {
 // CLIENT: a copy's toss would spawn a disc of its own here; the host's Omega tosses the one disc, which the prop lanes
 // carry to every player.
 sg::Verdict OnTossPre(const sg::Call& c) {
-    if (c.tag != kTagToss || !Running(N::Role::Client)) return sg::Verdict::Run;
+    if (c.tag != kTagToss || !Running(N::Role::Client) || CopyGuardOff()) return sg::Verdict::Run;
     if (++g_copyTossesRefused <= 2)
         UE_LOGI("kerfur_reports_guard: CLIENT its Omega copy's disc toss refused -- the host's Omega tosses it");
     return sg::Verdict::Cancel;

@@ -67,9 +67,25 @@ void KrepStep(coop::net::Session& session, bool host, uint64_t t) {
         return best;
     };
     static void* s_disc = nullptr;
+    // VOTVCOOP_KREP_DISC=world: the disc is a shared one the host spawned beside slot 1 (a blue one), picked up from the
+    // world as a player does, not a disc slot 1 made for itself.
+    static const bool s_worldDisc = coop::config::ReadEnv("VOTVCOOP_KREP_DISC") == "world";
     auto take = [&](const char* who) {
-        void* const cls = R::FindClass(L"prop_floppyDisc_R_C");
-        void* disc = cls ? E::SpawnActor(cls, ue_wrap::FVector{mine.X + 60.f, mine.Y, mine.Z}) : nullptr;
+        void* disc = nullptr;
+        if (s_worldDisc) {
+            float bestD = 300.f * 300.f;
+            for (void* d : R::FindObjectsByClass(L"prop_floppyDisc_B_C")) {
+                ue_wrap::FVector q{};
+                if (!d || !R::IsLive(d) || R::NameStartsWith(R::NameOf(d), L"Default__") || !E::TryGetActorLocation(d, q))
+                    continue;
+                const float dd = (q.X - mine.X) * (q.X - mine.X) + (q.Y - mine.Y) * (q.Y - mine.Y);
+                if (dd < bestD) { bestD = dd; disc = d; }
+            }
+            UE_LOGI("[KREP] %s: the host's blue disc beside it %p (%.0f cm)", who, disc, std::sqrt(bestD));
+        } else {
+            void* const cls = R::FindClass(L"prop_floppyDisc_R_C");
+            disc = cls ? E::SpawnActor(cls, ue_wrap::FVector{mine.X + 60.f, mine.Y, mine.Z}) : nullptr;
+        }
         bool collected = false;
         const bool held = disc && E::CallMainPlayerHoldObject(me, disc, collected) && collected;
         s_disc = held ? disc : nullptr;
@@ -93,6 +109,23 @@ void KrepStep(coop::net::Session& session, bool host, uint64_t t) {
         UE_LOGI("[KREP] %s: a red disc held=%d (readWrites %d), get_reports on the Omega %p ran=%d", who, held ? 1 : 0,
                 disc ? KrepField<int32_t>(disc, L"readwrites") : -1, o, ran ? 1 : 0);
         if (o) KrepLog("after the press", o);
+        // VOTVCOOP_KREP_STATE_FIRST=1 (slot 1): the host's get-reports state reaches this copy before the host's answer
+        // does (a lost or late reliable packet): the copy is put in state 4 and moved once, in the press's own frame.
+        static const bool s_stateFirst = coop::config::ReadEnv("VOTVCOOP_KREP_STATE_FIRST") == "1";
+        if (!host && s_stateFirst && o && ran) {
+            const int32_t off = R::FindPropertyOffset(R::ClassOf(o), L"state");
+            if (off >= 0) *(static_cast<uint8_t*>(o) + off) = 4;
+            void* const mv = R::FindFunction(R::ClassOf(o), L"move");
+            ue_wrap::ParamFrame mf(mv);
+            bool moved = false;
+            if (mf.valid()) {
+                mf.Set<bool>(L"moveServ", false);
+                moved = ue_wrap::Call(o, mf);
+            }
+            void* const after = KrepField<void*>(me, L"holding_actor");
+            UE_LOGI("[KREP] %s: its Omega copy put in get-reports before the host's answer, moved=%d; the hand now holds %p",
+                    who, moved ? 1 : 0, after && R::IsLive(after) ? after : nullptr);
+        }
     };
     static int s_step = 0;
     if (host && s_step == 0 && t >= 40000u) {
@@ -109,6 +142,18 @@ void KrepStep(coop::net::Session& session, bool host, uint64_t t) {
     if (host && s_step == 5 && t >= 50000u) {
         s_step = 2;
         press("host");
+    }
+    if (host && s_step == 1 && s_clientPress && s_worldDisc && t >= 46000u) {
+        static bool s_spawned = false;
+        coop::RemotePlayer* const rp = coop::players::Registry::Get().Puppet(1);
+        ue_wrap::FVector p1{};
+        if (!s_spawned && rp && rp->valid() && E::TryGetActorLocation(rp->GetActor(), p1)) {
+            s_spawned = true;
+            void* const cls = R::FindClass(L"prop_floppyDisc_B_C");
+            void* const d = cls ? E::SpawnActor(cls, ue_wrap::FVector{p1.X + 80.f, p1.Y, p1.Z + 30.f}) : nullptr;
+            UE_LOGI("[KREP] host: a shared blue disc %p spawned beside slot 1 at (%.0f,%.0f,%.0f)", d, p1.X + 80.f, p1.Y,
+                    p1.Z + 30.f);
+        }
     }
     if (host && s_step == 1 && t >= 50000u && s_clientPress) s_step = 2;
     if (!host && slot == 1 && s_clientPress && s_step == 0 && t >= 55000u) {
@@ -189,6 +234,19 @@ void KrepStep(coop::net::Session& session, bool host, uint64_t t) {
             if (have) UE_LOGI("[KREP] host: the Omega stands %.0f cm from slot 1 and %.0f cm from the host, served slot %u",
                               d(oq, p1), d(oq, mine), static_cast<unsigned>(coop::served_player::ServedSlot(o)));
         }
+    }
+    if (s_worldDisc) {   // every blue disc this peer has, wherever: the shared one and any copy left behind
+        int n = 0;
+        for (void* d : R::FindObjectsByClass(L"prop_floppyDisc_B_C")) {
+            ue_wrap::FVector q{};
+            if (!d || !R::IsLive(d) || R::NameStartsWith(R::NameOf(d), L"Default__") || !E::TryGetActorLocation(d, q))
+                continue;
+            ++n;
+            UE_LOGI("[KREP] %s blue disc %p at (%.0f,%.0f,%.0f)", host ? "host" : "client", d, q.X, q.Y, q.Z);
+        }
+        UE_LOGI("[KREP] %s blue discs: %d", host ? "host" : "client", n);
+        if (host && t >= 240000u) UE_LOGI("[ENTITY] done");
+        return;
     }
     for (const wchar_t* dc : {L"prop_floppyDisc_C", L"prop_floppyDisc_R_C", L"prop_floppyDisc_O_C", L"prop_floppyDisc_B_C"})
     for (void* d : R::FindObjectsByClass(dc)) {
