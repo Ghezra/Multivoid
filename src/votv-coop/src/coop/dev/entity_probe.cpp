@@ -98,7 +98,7 @@ void Tick(coop::net::Session* session) {
         return;
     }
     if (CamWatchMode()) {
-        CamWatchStep(host, t);
+        CamWatchStep(*session, host, t);
         return;
     }
     if (SndPathMode()) {

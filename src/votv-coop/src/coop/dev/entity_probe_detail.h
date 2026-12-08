@@ -180,7 +180,7 @@ void FogStep(bool host, uint64_t t);
 bool FridgeMode();
 void FridgeStep(bool host, uint64_t t);
 bool CamWatchMode();
-void CamWatchStep(bool host, uint64_t t);
+void CamWatchStep(coop::net::Session& session, bool host, uint64_t t);
 bool SndPathMode();
 void SndPathStep(bool host, uint64_t t);
 bool CamAimMode();
