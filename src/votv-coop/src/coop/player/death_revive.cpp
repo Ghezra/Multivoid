@@ -228,6 +228,45 @@ bool ClearBlackScreen() {
     return allOff;
 }
 
+// The game-over text sequence (gameover_C: the Bad Sun's kill and theEvil's spawn it) types its message over the
+// world on its own screen (ui_gameoverscreen_C, a viewport layer above the HUD), then asks lib_C::loadLevel("menu"),
+// which run_end_travel refuses. A death that also runs the death chain reaches the seam twice: the chain's travel at
+// about +10 s, mid-sequence, and the sequence's own once its text is done. Revived at the first, the player stood up
+// behind the sequence's screen, which nothing removed, and a second revive followed. So while a sequence runs here the
+// revive waits for the sequence's own travel (bounded by kGameOverHoldMs), and the cleanup takes its screen and actor.
+constexpr const wchar_t* kGameOverClass = L"gameover_C";
+constexpr const wchar_t* kGameOverScreenClass = L"ui_gameoverscreen_C";
+constexpr uint64_t kGameOverHoldMs = 120000;
+
+std::vector<void*> LiveOf(const wchar_t* cls) {
+    std::vector<void*> out;
+    for (void* o : R::FindObjectsByClass(cls))
+        if (o && R::IsLive(o) && !R::NameStartsWith(R::NameOf(o), L"Default__")) out.push_back(o);
+    return out;
+}
+
+bool GameOverRunning() { return !LiveOf(kGameOverClass).empty(); }
+
+// Every game-over screen off the viewport and every sequence actor ended; true when none is left on screen.
+bool ClearGameOver() {
+    bool allOff = true;
+    for (void* w : LiveOf(kGameOverScreenClass)) {
+        bool inViewport = false;
+        if (!ReadInViewport(w, inViewport)) {
+            allOff = false;
+            continue;
+        }
+        if (!inViewport) continue;
+        CallNoArgs(w, g_verbs.removeFromParent);
+        if (!ReadInViewport(w, inViewport) || inViewport) allOff = false;
+    }
+    for (void* a : LiveOf(kGameOverClass)) {
+        UE_LOGI("death_revive: the game-over sequence %p ended after the revive", a);
+        E::DestroyActor(a);
+    }
+    return allOff;
+}
+
 // The one-way writes a cancelled run-ending leaves behind. In the August build the cut was at
 // `OpenLevel`, so `lib_C::loadLevel` had already run and its four writes had to be undone here.
 // The cut is now the `loadLevel` body itself, so those writes never happen: the menu prep
@@ -517,10 +556,11 @@ void LogScreenCensus(const char* when, bool armSecond) {
 // left. Idempotent; each attempt drains the object index once (the black screens) and looks a
 // class up per artifact.
 bool TickScreenCleanup() {
+    const bool gameOver = ClearGameOver();
     const bool black = ClearBlackScreen();
     const float red = ClearDamageIndicator();
     const float bloodActors = ExpireBloodLoss();
-    return black && red <= 0.f && bloodActors <= 0.f;
+    return gameOver && black && red <= 0.f && bloodActors <= 0.f;
 }
 
 // The failure exit. The flee's teardown includes Session::Stop, which is exactly what stands the
@@ -710,6 +750,18 @@ void Tick(coop::net::Session& session, void* localPawn) {
         if (!localPawn || !R::IsLive(localPawn)) {
             if (::GetTickCount64() - g_cancelAtMs > kReviveDeadlineMs)
                 GiveUpAndLeave(session, "no local pawn to revive after the travel was cancelled");
+            return;
+        }
+        // A game-over sequence still typing: the revive waits for its own travel, as in single player the run ends after
+        // it. The watchdog's clock is kept current meanwhile, since this tick is the pump it guards.
+        if (g_pendingAuthorClass != kGameOverClass && GameOverRunning() &&
+            ::GetTickCount64() - g_cancelAtMs < kGameOverHoldMs) {
+            static uint64_t s_saidAt = 0;
+            if (s_saidAt != g_cancelAtMs) {
+                s_saidAt = g_cancelAtMs;
+                UE_LOGI("death_revive: a game-over sequence is still running -- the revive waits for its end");
+            }
+            g_cancelAtMsAtomic.store(::GetTickCount64(), std::memory_order_release);
             return;
         }
         g_revivePending.store(false, std::memory_order_release);

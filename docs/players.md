@@ -272,6 +272,14 @@ used to dispose of -- the damage quadrants, the red overlay and the blood-loss e
 end the session; a revive that fails returns to the menu, and on a host that ends the lobby.
 Other peers see the death through the ragdoll bit.
 
+A death that also runs the game-over text sequence (`gameover_C`: the Bad Sun's kill and the Evil's) reaches the
+travel seam twice, the death chain's at about ten seconds and the sequence's own once its text is typed. The revive waits
+for the sequence's own (at most two minutes), so the message plays out as in single player, and its cleanup takes the
+sequence's screen (`ui_gameoverscreen_C`) off the viewport and ends the sequence. Revived at the first, a client stood up
+behind that screen, able to move but seeing only black. `[V]` (`coop/dev/entity_probe`, `badsundeath`, three peers, the
+food and sleep refill off: slot 1 killed by the Bad Sun's own damage in the open, the sequence ran, one revive 39 s after
+the death, then a 3 m walk with no black or game-over screen on its viewport and the game not paused.)
+
 ### Sleep
 
 The host sleeps with the game's own sleep: its world runs at the game's speed-up and a client sees the

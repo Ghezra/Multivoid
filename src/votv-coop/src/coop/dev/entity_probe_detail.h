@@ -438,6 +438,8 @@ std::wstring FeedMontage(void* follower);
 void FeedStep(bool host, uint64_t t);
 bool FeedStayMode();
 bool DeadTargetMode();
+bool BadSunDeathMode();
+void BadSunDeathStep(coop::net::Session& session, bool host, uint64_t t);
 void DeadTargetStep(coop::net::Session& session, bool host, uint64_t t);
 void FeedStayStep(coop::net::Session& session, bool host, uint64_t t);
 bool ForkMode();

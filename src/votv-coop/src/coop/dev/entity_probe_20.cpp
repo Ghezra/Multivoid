@@ -5,6 +5,17 @@
 
 #include "ue_wrap/desk/console_desk.h"
 #include "ue_wrap/desk/phys_mods.h"
+#include "coop/dev/director/director.h"
+#include "coop/dev/set_clock.h"
+#include "harness/screenshot.h"
+#include "ue_wrap/actors/vitals.h"
+#include "ue_wrap/engine/engine_pawn.h"
+#include "ue_wrap/engine/screen_state.h"
+#include "ue_wrap/world/bad_sun.h"
+#include "ue_wrap/core/script_fingerprint.h"
+
+#include <fstream>
+#include <memory>
 #include "ue_wrap/actors/vitals.h"
 
 namespace coop::dev::entity_probe::detail {
@@ -398,6 +409,161 @@ void DeadTargetStep(coop::net::Session& /*session*/, bool host, uint64_t t) {
                 s_slot1Dead ? 1 : 0, s_hostDead ? 1 : 0, s_slot2Died ? 1 : 0);
         UE_LOGI("[ENTITY] done");
     }
+}
+
+// VOTVCOOP_ENTITY_PROBE=badsundeath: a client killed by the Bad Sun comes back to a working game. The sun's widget hurts
+// the local player whenever a trace from its camera back along the sun's direction is clear (it stands in the open),
+// and at 0 health spawns the game-over text sequence (gameover_C), whose travel to the menu coop/player/run_end_travel
+// refuses and coop/player/death_revive answers with a revive. HOST, once slot 1 lives and t >= 45 s: slot 1 sent to the
+// KPP gate, under open sky; 3 s later the clock to 08:00 and the gamemode's Spawn Bad Sun (active at once). Slot 1: 5 s
+// after its sun's copy appears, its health to 10; every 2 s (`[BADSUNDEATH]`) its health, dead flag, place, the black
+// screens and blurs on its viewport and its view target, with screenshots at its death, 20 s after it and 10 s after its
+// respawn. 15 s after the respawn a 3 m walk by the bot director; the verdict: the game-over sequence ran, the walk
+// arrived, no black screen or game-over screen is on the viewport, no sequence is left, the view is its own player's and
+// the game is not paused.
+// The game-over screens on this viewport (ui_gameoverscreen_C, by its own IsInViewport) and the live sequences.
+int GameOverOnScreen(int& sequences) {
+    int on = 0;
+    sequences = 0;
+    for (void* o : R::FindObjectsByClass(L"gameover_C"))
+        if (o && R::IsLive(o) && !R::NameStartsWith(R::NameOf(o), L"Default__")) ++sequences;
+    for (void* w : R::FindObjectsByClass(L"ui_gameoverscreen_C")) {
+        if (!w || !R::IsLive(w) || R::NameStartsWith(R::NameOf(w), L"Default__")) continue;
+        ue_wrap::ParamFrame f(R::FindDispatchFunctionCached(R::ClassOf(w), L"IsInViewport"));
+        if (f.valid() && ue_wrap::Call(w, f) && f.Get<bool>(L"ReturnValue")) ++on;
+    }
+    return on;
+}
+
+bool BadSunDeathMode() {
+    static const bool v = coop::config::ReadEnv("VOTVCOOP_ENTITY_PROBE") == "badsundeath";
+    return v;
+}
+
+void BadSunDeathStep(coop::net::Session& session, bool host, uint64_t t) {
+    void* const me = coop::players::Registry::Get().Local();
+    auto& reg = coop::players::Registry::Get();
+    static int s_hostStep = 0;
+    static uint64_t s_sentAt = 0;
+    if (host) {
+        if (s_hostStep == 0 && t >= 45000u && reg.SlotAlive(1)) {
+            s_hostStep = 1;
+            s_sentAt = t;
+            UE_LOGI("[BADSUNDEATH] host: slot 1 sent to the KPP gate, under open sky (ok=%d)",
+                    coop::teleport_client::OrderToPose(session, 1, ue_wrap::FVector{-37695.f, 69978.f, 6420.f}, ue_wrap::FRotator{}) ? 1 : 0);
+        } else if (s_hostStep == 1 && t >= s_sentAt + 3000u) {
+            s_hostStep = 2;
+            const bool clock = coop::dev::set_clock::ApplyTimeFraction((8 * 60) / 1440.f);
+            UE_LOGI("[BADSUNDEATH] host: clock to 08:00 (ok=%d), Spawn Bad Sun (ok=%d)", clock ? 1 : 0,
+                    ue_wrap::bad_sun::CallSpawn() ? 1 : 0);
+        }
+        static uint64_t s_next = 0;
+        if (s_hostStep >= 2 && t >= s_next && t < s_sentAt + 400000u) {
+            s_next = t + 5000u;
+            UE_LOGI("[BADSUNDEATH] host t=%llu: slot 1 alive %d", static_cast<unsigned long long>(t / 1000u), reg.SlotAlive(1) ? 1 : 0);
+        }
+        return;
+    }
+    if (reg.LocalPeerId() != 1 || !me) return;
+    static uint64_t s_firstSun = 0, s_diedAt = 0, s_backAt = 0, s_next = 0;
+    static bool s_shot20 = false, s_shotBack = false, s_done = false;
+    static std::shared_ptr<coop::director::BackgroundWalk> s_walk;
+    static void* s_pawnAtDeath = nullptr;
+    void* sun = nullptr;
+    for (void* o : R::FindObjectsByClass(L"badSun_C"))
+        if (o && R::IsLive(o) && !R::NameStartsWith(R::NameOf(o), L"Default__")) sun = o;
+    if (!s_firstSun && sun) {
+        s_firstSun = t;
+        ue_wrap::FVector sat{};
+        E::TryGetActorLocation(sun, sat);
+        UE_LOGI("[BADSUNDEATH] slot 1: a Bad Sun at (%.0f,%.0f,%.0f)", sat.X, sat.Y, sat.Z);
+    }
+    if (!s_firstSun || s_done) return;
+    // VOTVCOOP_BADSUN_SCRIPT_OUT: 5 s after the sun's copy appears, its widget's script (ui_badsun_C, loaded by then) as text.
+    static bool s_dumped = false;
+    if (!s_dumped && t >= s_firstSun + 5000u) {
+        s_dumped = true;
+        const std::string out = coop::config::ReadEnv("VOTVCOOP_BADSUN_SCRIPT_OUT");
+        void* const cls = out.empty() ? nullptr : R::FindClass(L"ui_badsun_C");
+        if (cls) {
+            std::ofstream f(out, std::ios::binary | std::ios::trunc);
+            for (const R::ObjectRef& o : R::ChildObjectsOf(cls)) {
+                if (o.className != L"Function") continue;
+                const ue_wrap::script_fingerprint::Result r = ue_wrap::script_fingerprint::Of(o.object);
+                f << "=== " << std::string(o.name.begin(), o.name.end()) << "\n" << r.text << "\n";
+            }
+        }
+        UE_LOGI("[BADSUNDEATH] slot 1: ui_badsun_C's script %s", cls ? "written" : "not written (no path or class)");
+    }
+    float health = -1.f, dead = 0.f;
+    ue_wrap::vitals::Read(ue_wrap::vitals::Field::Health, &health);
+    ue_wrap::vitals::Read(ue_wrap::vitals::Field::Dead, &dead);
+    const bool isDead = dead != 0.f || health <= 0.f;
+    // 5 s after the sun's copy appears its health goes to 10, so its own sun damage (2-3 a hit in the open) ends it soon.
+    static bool s_lowered = false;
+    if (!s_lowered && t >= s_firstSun + 5000u) {
+        s_lowered = true;
+        UE_LOGI("[BADSUNDEATH] slot 1: health to 10 (ok=%d)", ue_wrap::vitals::Write(ue_wrap::vitals::Field::Health, 10.f) ? 1 : 0);
+    }
+    // The run-ending the sun's kill spawns: its game-over text sequence (gameover_C), whose travel to the menu is refused.
+    static bool s_sawGameover = false;
+    if (!s_sawGameover && !R::FindObjectsByClass(L"gameover_C").empty()) {
+        for (void* o : R::FindObjectsByClass(L"gameover_C"))
+            if (o && R::IsLive(o) && !R::NameStartsWith(R::NameOf(o), L"Default__")) s_sawGameover = true;
+        if (s_sawGameover) UE_LOGI("[BADSUNDEATH] slot 1: the game-over sequence began at t=%llu", static_cast<unsigned long long>(t / 1000u));
+    }
+    if (isDead && !s_diedAt) {
+        s_diedAt = t;
+        s_pawnAtDeath = me;
+        UE_LOGI("[BADSUNDEATH] slot 1: dead at t=%llu (screenshot=%d)", static_cast<unsigned long long>(t / 1000u),
+                harness::screenshot::Capture(L"badsun-death") ? 1 : 0);
+    }
+    if (s_diedAt && !s_shot20 && t >= s_diedAt + 20000u) {
+        s_shot20 = true;
+        UE_LOGI("[BADSUNDEATH] slot 1: 20 s after its death (screenshot=%d)", harness::screenshot::Capture(L"badsun-after20") ? 1 : 0);
+    }
+    if (s_diedAt && !isDead && !s_backAt) {
+        s_backAt = t;
+        UE_LOGI("[BADSUNDEATH] slot 1: alive again at t=%llu, %llu s after its death; pawn %s", static_cast<unsigned long long>(t / 1000u),
+                static_cast<unsigned long long>((t - s_diedAt) / 1000u), me == s_pawnAtDeath ? "the same" : "a new one");
+    }
+    if (s_backAt && !s_shotBack && t >= s_backAt + 10000u) {
+        s_shotBack = true;
+        UE_LOGI("[BADSUNDEATH] slot 1: 10 s after its respawn (screenshot=%d)", harness::screenshot::Capture(L"badsun-respawn10") ? 1 : 0);
+    }
+    if (s_backAt && !s_walk && t >= s_backAt + 15000u) {
+        ue_wrap::FVector at{};
+        E::TryGetActorLocation(me, at);
+        s_walk = coop::director::StartBackgroundWalk(ue_wrap::FVector{at.X + 300.f, at.Y, at.Z}, 100.f, 30, false, nullptr, false, true);
+        UE_LOGI("[BADSUNDEATH] slot 1: a 3 m walk from (%.0f,%.0f,%.0f)", at.X, at.Y, at.Z);
+    }
+    const ue_wrap::engine::ScreenState scr = ue_wrap::engine::ReadScreenState();
+    if (s_walk && s_walk->state.load() != 0) {
+        const bool arrived = s_walk->state.load() == 1;
+        const bool clear = scr.blackOnScreen == 0;
+        const bool own = scr.viewTarget.find(L"mainPlayer") != std::wstring::npos;
+        const bool paused = E::IsGamePaused();
+        int sequences = 0;
+        const int overOn = GameOverOnScreen(sequences);
+        const bool pass = s_sawGameover && arrived && clear && own && !paused && overOn == 0 && sequences == 0;
+        UE_LOGI("[BADSUNDEATH] verdict %s -- the sun's game-over sequence %s; after the respawn the walk %s, black screens on the "
+                "viewport %d, game-over screens on it %d, sequences left %d, view target '%ls', paused %d", pass ? "PASS" : "FAIL",
+                s_sawGameover ? "ran" : "never ran", arrived ? "arrived" : "did not arrive", scr.blackOnScreen, overOn, sequences,
+                scr.viewTarget.c_str(), paused ? 1 : 0);
+        UE_LOGI("[BADSUNDEATH] slot 1: at the verdict (screenshot=%d)", harness::screenshot::Capture(L"badsun-verdict") ? 1 : 0);
+        UE_LOGI("[ENTITY] done");
+        s_done = true;
+        return;
+    }
+    if (t < s_next) return;
+    s_next = t + 2000u;
+    ue_wrap::FVector at{};
+    E::TryGetActorLocation(me, at);
+    int sequences = 0;
+    const int overOn = GameOverOnScreen(sequences);
+    UE_LOGI("[BADSUNDEATH] slot 1 t=%llu: health %.0f dead %d at (%.0f,%.0f,%.0f); black %d on screen %d, blur %d; game-over screens "
+            "on screen %d, sequences %d; view '%ls'", static_cast<unsigned long long>(t / 1000u), health, dead != 0.f ? 1 : 0, at.X, at.Y,
+            at.Z, scr.blackLive, scr.blackOnScreen, scr.blurOnScreen, overOn, sequences, scr.viewTarget.c_str());
 }
 
 }  // namespace coop::dev::entity_probe::detail
