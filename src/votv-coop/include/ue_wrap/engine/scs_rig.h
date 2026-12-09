@@ -36,4 +36,8 @@ namespace ue_wrap::scs_rig {
 int InstantiateCosmetics(void* actor, void* meshComp, void* rootComp,
                          void* bpClass, std::vector<void*>& outComponents);
 
+// A class (or its construction script) whose load has not finished, or one not live: its nodes are not to be walked yet,
+// and InstantiateCosmetics makes nothing of it. Game thread.
+bool StillLoading(void* bpClass);
+
 }  // namespace ue_wrap::scs_rig

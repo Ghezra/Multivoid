@@ -208,7 +208,9 @@ bool ReadNode(void* nodeObj, Node& out) {
     const int32_t offVar = PropOff(L"SCS_Node", L"InternalVariableName");
     const int32_t offAttach = PropOff(L"SCS_Node", L"AttachToName");
     const int32_t offParent = PropOff(L"SCS_Node", L"ParentComponentOrVariableName");
-    if (!ReadAt(nodeObj, offTmpl, out.templateObj) || !out.templateObj) return false;
+    // A node or template of a class loaded this frame, or one going away, may not be a live object yet: read neither.
+    if (!nodeObj || !R::IsLive(nodeObj)) return false;
+    if (!ReadAt(nodeObj, offTmpl, out.templateObj) || !out.templateObj || !R::IsLive(out.templateObj)) return false;
     ReadAt(nodeObj, offVar, out.varName);
     ReadAt(nodeObj, offAttach, out.attachTo);
     ReadAt(nodeObj, offParent, out.parentVar);
@@ -431,11 +433,25 @@ void ApplyTemplateFidelity(void* comp, const Node& n) {
 
 }  // namespace
 
+// EObjectFlags RF_NeedLoad / RF_NeedPostLoad (UE4.27). A class loaded the same frame held construction-script nodes not yet
+// made, and the walk of them faulted (a client that joined as a kerfur skin's variant class loaded).
+bool StillLoading(void* bpClass) {
+    auto loading = [](void* o) {
+        return (*reinterpret_cast<const int32_t*>(static_cast<const uint8_t*>(o) + profile::off::UObject_ObjectFlags) &
+                (0x00000400 | 0x00001000)) != 0;
+    };
+    if (!bpClass || !R::IsLive(bpClass) || loading(bpClass)) return true;
+    void* scs = nullptr;
+    if (!ReadAt(bpClass, PropOff(L"BlueprintGeneratedClass", L"SimpleConstructionScript"), scs) || !scs) return false;
+    return !R::IsLive(scs) || loading(scs);
+}
+
 int InstantiateCosmetics(void* actor, void* meshComp, void* rootComp,
                          void* bpClass, std::vector<void*>& outComponents) {
     if (!actor || !meshComp || !bpClass || !ResolveThunks()) return 0;
     if (!rootComp) rootComp = meshComp;
 
+    if (StillLoading(bpClass)) return 0;
     void* scs = nullptr;
     if (!ReadAt(bpClass, PropOff(L"BlueprintGeneratedClass", L"SimpleConstructionScript"), scs) || !scs)
         return 0;  // native class or no construction script

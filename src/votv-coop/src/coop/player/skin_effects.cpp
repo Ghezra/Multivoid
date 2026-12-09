@@ -354,8 +354,8 @@ void StepFx(void* bodyActor, const ue_wrap::FVector& pos, bool localBody) {
 
 }  // namespace
 
-void Apply(void* bodyActor, const std::string& skinName) {
-    if (!bodyActor) return;
+bool Apply(void* bodyActor, const std::string& skinName) {
+    if (!bodyActor) return true;
     SweepDeadRigs();
 
     const Profile* prof = FindProfile(skinName);
@@ -369,7 +369,7 @@ void Apply(void* bodyActor, const std::string& skinName) {
             TeardownRig(bodyActor, it->second, /*actorDying=*/false);
             g_rigs.erase(it);
         }
-        return;
+        return true;
     }
 
     if (it != g_rigs.end()) {
@@ -379,7 +379,7 @@ void Apply(void* bodyActor, const std::string& skinName) {
         // sentient nodes), so emptiness is not a rebuild signal; components die only with the
         // actor, whose liveness the sweep above proved.
         const bool faceOk = !r.faceActor || R::IsLiveByIndex(r.faceActor, r.faceIdx);
-        if (r.skin == skinName && faceOk) return;
+        if (r.skin == skinName && faceOk) return true;
         TeardownRig(bodyActor, r, /*actorDying=*/false);
         g_rigs.erase(it);
     }
@@ -390,14 +390,20 @@ void Apply(void* bodyActor, const std::string& skinName) {
     if (!meshComp) {
         UE_LOGW("skin_effects: '%s' on %p -- no body mesh component; rig skipped",
                 skinName.c_str(), bodyActor);
-        return;
+        return true;
     }
 
     void* baseClass = LoadVariantClass(L"kerfurOmega");
-    if (!baseClass) return;  // load failure already logged
+    if (!baseClass) return true;  // load failure already logged
     ResolveCdoOffsets(baseClass);
     void* variantClass = LoadVariantClass(prof->variantStem);
     if (!variantClass) variantClass = baseClass;
+    // A class still loading is built on a later apply, not walked now.
+    if (ue_wrap::scs_rig::StillLoading(baseClass) || ue_wrap::scs_rig::StillLoading(variantClass)) {
+        static uint32_t s_waits = 0;
+        if (++s_waits <= 3) UE_LOGI("skin_effects: '%s' -- its kerfur class is still loading; the rig waits", skinName.c_str());
+        return false;
+    }
 
     // The variant identity from the game's own default object (the face material index, the
     // type and the footstep sound are declared on the base class; children share the layout).
@@ -477,6 +483,7 @@ void Apply(void* bodyActor, const std::string& skinName) {
             rig.stepEmitter ? "YES" : "no");
 
     g_rigs.emplace(bodyActor, std::move(rig));
+    return true;
 }
 
 void OnBodyDestroyed(void* bodyActor) {
