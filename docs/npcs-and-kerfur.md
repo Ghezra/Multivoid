@@ -85,7 +85,11 @@ read its graph makes, and Krampus's `lib.getMainPlayer`, the player its attack r
 was served, its fireballs hit the client it hunted and its stab the host, wherever the host stood
 ([#81](https://github.com/Ghezra/Multivoid/issues/81)). Their camera reads stay the host's. `[V]` for the choice (`coop/dev/entity_probe`, `hunt`: a
 swarm and a Krampus 5 m from slot 1 and 25 m from the host were served slot 1 within a second); the chase that follows
-is `[?]`, the Krampus's walk in that run having been its own roam.
+is `[?]`, the Krampus's walk in that run having been its own roam. The hunting Ariral (`npc_arirFollower_C`) is served
+the same way through its `GetPlayerPawn(0)`, the target its `getTarget` follows when no `specificTarget` is set; its
+`playerspd` read of `GetPlayerCharacter(0)` stays the host's, as serving it faulted the host's game thread every frame
+once the follower had slapped a puppet. `[V]` (`coop/dev/entity_probe`, `feedstay`: served slot 1 beside it; red
+`hunt_arir_off`: never served).
 
 ### Which spawners a client refuses
 

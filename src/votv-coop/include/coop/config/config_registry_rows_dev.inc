@@ -710,6 +710,14 @@ CFG_FLAG(hunt_stab_off, "hunt_stab_off", "dev", false, "VOTVCOOP_HUNT_STAB_OFF",
     "Developer red arm of the entity probe's hunt mode (the HOST): never set. Krampus is served its hunted player through "
     "GetPlayerPawn(0) alone, as before issue 81: its stab reads lib.getMainPlayer, the host, and the probe's [HUNT] line must "
     "say it stabs THE HOST while it hunts slot 1.")
+CFG_FLAG(arir_take_off, "arir_take_off", "dev", false, "VOTVCOOP_ARIR_TAKE_OFF",
+    "Developer red arm of the entity probe's feedstay mode (the HOST): never set. The hunting Ariral is lent no puppet's "
+    "hand, so it punches a client holding food, the punch is turned into the feed, and the slap's run follows: the probe's "
+    "[FEEDSTAY] verdict must FAIL with slapped 1.")
+CFG_FLAG(hunt_arir_off, "hunt_arir_off", "dev", false, "VOTVCOOP_HUNT_ARIR_OFF",
+    "Developer red arm of the entity probe's feedstay mode (the HOST): never set. The hunting Ariral is not served the nearest "
+    "player: its target stays the host's, and the host log has no `hunt_target: HOST npc_arirFollower_C hunts slot 1` line "
+    "while slot 1 stands beside it.")
 CFG_FLAG(sofa_seat_off, "sofa_seat_off", "dev", false, "VOTVCOOP_SOFA_SEAT_OFF",
     "Developer red arm of the sit probe's sofa mode (every peer): never set. A seat is the prop alone, as before "
     "Ghezra/Multivoid PR 69: every sitter is seat 0, so the host refuses slot 1 on a free cushion and the [SOFA] lines "

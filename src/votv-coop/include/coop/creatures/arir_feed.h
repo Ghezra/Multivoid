@@ -1,16 +1,16 @@
 // coop/creatures/arir_feed.h -- the hunting Ariral's grab at a client's hand is the host's.
 //
-// npc_arirFollower_C (the arirFollower event's, and the lantern prank's arirSlapper_C under it) mugs the first
-// mainPlayer_C within 1 m of it every half second: a held item is forceDrop'd out of that player's hand and handed to
-// its `pickup` (a food +3 reputation, a shrimp pack +20, through lib_C's addAriralRep), and an empty hand is punched.
-// On the host a client's puppet never holds anything (its hand is a display mirror, coop/player/hand_item), so the
-// host's follower punched a client holding food and the punch was refused there; on a client its copy, a mirror whose
-// ubergraph still runs, punched and robbed the bodies beside it on its own. HOST: the punch on a puppet whose owner
-// holds a food (its hand lane's last announce, spent through coop/player/hand_spend) is the feed instead: the food is
-// spawned at the puppet and given to the follower's own pickup and eat animation, and the owner is told to empty its
-// hand (EventCue kCueArirAte); any other punch is delivered to its owner (coop/creatures/creature_hit). CLIENT: a
+// npc_arirFollower_C (the arirFollower event's, and the lantern prank's arirSlapper_C) mugs the first mainPlayer_C within
+// 1 m of it every half second: a held item is forceDrop'd out of that hand into its `pickup` (a food +3 reputation, a
+// shrimp pack +20), and an empty hand is punched, which sets its `slapped` and runs it off to a far point where it ends
+// itself. On the host a client's puppet holds nothing (its hand is a display mirror, coop/player/hand_item). HOST: a puppet
+// whose owner holds a food, within 3 m of a follower, holds that mirror, so the follower takes its take branch as in single
+// player: its forceDrop of the puppet spends the owner's food (coop/player/hand_spend) into the puppet's droppedItem, which
+// its pickup eats, and the owner is told to empty its hand (EventCue kCueArirAte). Should it punch such a puppet anyway,
+// the punch is the feed instead (HostFeed); any other punch reaches its owner (coop/creatures/creature_hit). CLIENT: a
 // follower copy's pickup, forceDrop and punch on this machine's player are refused (the last in coop/player/
-// player_damage). A puppet's forceDrop is refused on every machine: its body is the machine's own save slot's hand.
+// player_damage). A puppet's own forceDrop is refused on every machine: its body is the machine's own save slot's hand.
+
 #pragma once
 
 #include <cstdint>

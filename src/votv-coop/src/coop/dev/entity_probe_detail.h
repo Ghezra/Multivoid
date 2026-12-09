@@ -436,6 +436,8 @@ void* FeedObj(void* o, const wchar_t* n);
 int FeedFlag(void* o, const wchar_t* n);
 std::wstring FeedMontage(void* follower);
 void FeedStep(bool host, uint64_t t);
+bool FeedStayMode();
+void FeedStayStep(coop::net::Session& session, bool host, uint64_t t);
 bool ForkMode();
 void ForkStep(bool host, uint64_t t);
 bool PosterPutMode();

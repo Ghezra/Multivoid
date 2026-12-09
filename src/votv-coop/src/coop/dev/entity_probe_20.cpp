@@ -248,4 +248,105 @@ void SrvAlertStep(bool host, uint64_t t) {
     }
 }
 
+
+// VOTVCOOP_ENTITY_PROBE=feedstay: a client feeds the hunting Ariral (npc_arirFollower_C). In single player a held food is
+// taken (its forceDrop, then its pickup) and nothing slaps; the punch branch, which a puppet's empty hand drew, slaps and
+// runs the follower off. Slot 1, 30 s: a shrimp pack in hand. HOST 35 s: the arirFollower event, its followers held on the
+// act drill's pad, 29 m from the host. HOST, once its hand lane says slot 1 holds a food: slot 1 sent 2 m off the follower
+// (inside the host's 3 m lend), 1.5 s later beside it; the follower let go 1 s after. HOST 1 and 3 s after (`[FEEDSTAY]`):
+// the follower's distance to slot 1's puppet and to the host and its `slapped`; at 3 s the verdict: it took the food
+// without a slap and stands within 3 m of slot 1. Red: arir_take_off.
+bool FeedStayMode() {
+    static const bool v = coop::config::ReadEnv("VOTVCOOP_ENTITY_PROBE") == "feedstay";
+    return v;
+}
+
+void FeedStayStep(coop::net::Session& session, bool host, uint64_t t) {
+    void* const me = coop::players::Registry::Get().Local();
+    if (!me) return;
+    const bool slot1 = !host && coop::players::Registry::Get().LocalPeerId() == 1;
+    // The act drill's flat pad, 29 m from the host's start: the follower is held there and slot 1 is sent beside it (the
+    // host's own teleport to open ground drops it out of the world; the order to a client does not).
+    const ue_wrap::FVector pin{-750.f, 3460.f, 6330.f};
+    static int s_step = 0;
+    static uint64_t s_sentAt = 0;
+    auto followers = [] {
+        std::vector<void*> v;
+        for (void* o : R::FindObjectsByClass(L"npc_arirFollower_C"))
+            if (o && R::IsLive(o) && !R::NameStartsWith(R::NameOf(o), L"Default__")) v.push_back(o);
+        return v;
+    };
+    if (slot1 && s_step == 0 && t >= 30000u) {
+        s_step = 1;
+        UE_LOGI("[FEEDSTAY] slot 1: a shrimp pack in hand (ok=%d)",
+                coop::dev::drill_hand::TakeIntoHandNow(L"shrimp", L"prop_food_shrimp_C") ? 1 : 0);
+    }
+    if (host && s_step == 0 && t >= 35000u) {
+        s_step = 1;
+        bool ok = false;
+        for (const auto& ev : coop::dev::event_trigger::Events())
+            if (std::strcmp(ev.name, "arirFollower") == 0) ok = coop::dev::event_trigger::Trigger(ev);
+        UE_LOGI("[FEEDSTAY] host: the arirFollower event (ok=%d)", ok ? 1 : 0);
+    }
+    // Slot 1 is sent once the host's hand lane says it holds a food, so the follower's first reach of it is the feed.
+    // Slot 1 comes in as a walk does: first 2 m off the follower (outside its 1 m mug, inside the host's 3 m lend), then,
+    // 1.5 s later, beside it.
+    static uint64_t s_nearAt = 0;
+    if (host && s_step == 1 && t >= 40000u && coop::hand_item::HeldClassIsA(1, L"prop_food_C")) {
+        s_step = 10;
+        s_nearAt = t;
+        UE_LOGI("[FEEDSTAY] host: slot 1 holds a food; sent 2 m off the follower (ok=%d)",
+                coop::teleport_client::OrderToPose(session, 1, ue_wrap::FVector{pin.X + 200.f, pin.Y, pin.Z},
+                                                   ue_wrap::FRotator{0.f, 180.f, 0.f}) ? 1 : 0);
+    }
+    if (host && s_step == 10 && t >= s_nearAt + 1500u) {
+        s_step = 2;
+        s_sentAt = t;
+        UE_LOGI("[FEEDSTAY] host: slot 1 sent beside the follower (ok=%d)",
+                coop::teleport_client::OrderToPose(session, 1, ue_wrap::FVector{pin.X + 60.f, pin.Y, pin.Z},
+                                                   ue_wrap::FRotator{0.f, 180.f, 0.f}) ? 1 : 0);
+    }
+    if (host && t >= 38000u && (s_step < 2 || s_step == 10 || t < s_sentAt + 1000u))
+        for (void* f : followers()) E::TeleportTo(f, pin, ue_wrap::FRotator{});
+    if (!host || s_step < 2 || t < s_sentAt + 1000u || t > s_sentAt + 4000u) return;
+    static uint64_t s_next = 0;
+    if (t < s_next) return;
+    s_next = t + 2000u;
+    coop::RemotePlayer* const rp = coop::players::Registry::Get().Puppet(1);
+    void* const puppet = rp ? rp->actor() : nullptr;
+    ue_wrap::FVector mine{}, theirs{};
+    const bool haveMe = E::TryGetActorLocation(me, mine), haveThem = puppet && E::TryGetActorLocation(puppet, theirs);
+    float toSlot = -1.f, toHost = -1.f;
+    int fed = -1, slapped = -1, buster = -1, safe = -1;
+    for (void* f : followers()) {
+        ue_wrap::FVector q{};
+        if (!E::TryGetActorLocation(f, q)) continue;
+        const auto dist = [&](const ue_wrap::FVector& a) {
+            return std::sqrt((q.X - a.X) * (q.X - a.X) + (q.Y - a.Y) * (q.Y - a.Y) + (q.Z - a.Z) * (q.Z - a.Z));
+        };
+        const float d = haveThem ? dist(theirs) : -1.f;
+        if (toSlot < 0.f || (d >= 0.f && d < toSlot)) {
+            toSlot = d;
+            toHost = haveMe ? dist(mine) : -1.f;
+            const int32_t off = R::FindPropertyOffset(R::ClassOf(f), L"fed");
+            if (off >= 0) std::memcpy(&fed, static_cast<char*>(f) + off, sizeof(fed));
+            slapped = FeedFlag(f, L"slapped");
+            buster = FeedFlag(f, L"buster");
+            const int32_t so = R::FindPropertyOffset(R::ClassOf(f), L"safeErrors");
+            if (so >= 0) std::memcpy(&safe, static_cast<char*>(f) + so, sizeof(safe));
+        }
+    }
+    UE_LOGI("[FEEDSTAY] host t=%llu: the follower stands %.0f cm from slot 1 and %.0f cm from the host; fed %d slapped %d buster %d safeErrors %d",
+            static_cast<unsigned long long>(t / 1000u), toSlot, toHost, fed, slapped, buster, safe);
+    // The game's own rule after a take: an empty hand within 1 m is slapped next, and the slap runs the follower off. The
+    // feed itself must not: 3 s after it (a punch path sets slapped at once) the follower has not slapped and stands beside the feeder.
+    if (t >= s_sentAt + 3000u) {
+        const bool stays = slapped == 0 && toSlot >= 0.f && toSlot <= 300.f;
+        UE_LOGI("[FEEDSTAY] verdict %s -- the follower %s slot 1's feed (slapped %d, %.0f cm from it, %.0f cm from the host)",
+                stays ? "PASS" : "FAIL", stays ? "took, and stays beside it after" : "slapped or walked off at", slapped, toSlot,
+                toHost);
+        UE_LOGI("[ENTITY] done");
+    }
+}
+
 }  // namespace coop::dev::entity_probe::detail

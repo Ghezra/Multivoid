@@ -140,7 +140,13 @@ host's follower punched a client holding food, the punch was refused on the pupp
 the client its copy ran the same loop on its own. The grab is the host's (`coop/creatures/arir_feed`): a punch on a
 puppet whose owner holds a food (its hand lane's announce, spent through `coop/player/hand_spend`) is the feed
 instead, the food spawned at the puppet and given to the follower's own `pickup` and eat animation, and the owner told
-to empty its hand (`EventCue` 143); any other punch is delivered to its owner as a `PlayerHit`. A copy's `pickup`, its
+to empty its hand (`EventCue` 143); any other punch is delivered to its owner as a `PlayerHit`. That punch was the follower's empty-hand branch, which sets its
+`slapped` and runs it off to a far point where it ends itself, so a client's feed ran the follower off at once where a
+single player's does not. Now a client puppet whose owner holds a food, within 3 m of a follower, holds that hand's
+display mirror, so the follower takes its own take branch: its `forceDrop` of the puppet spends the owner's food into
+the puppet's `droppedItem`, its `pickup` eats it, and nothing slaps. As in single player, an empty hand still within 1 m
+is slapped next. `[V]` (`coop/dev/entity_probe`, `feedstay`, three peers: slot 1's shrimp pack taken, `slapped` 0 and
+the follower 60 cm from slot 1 3 s later; red `arir_take_off`: the punch's feed, `slapped` 1, the follower 12 m off.) A copy's `pickup`, its
 `forceDrop` of its own player and its punch on that player are refused on a client, and a puppet's `forceDrop` (which
 would drop the machine's own hand) on every machine. The event's follower did not reach a client at all: its trigger
 (`trigger_spawnFollowingArir_C`) is now a spawn source of the npc lane (`coop/creatures/npc_world_enum`). `[V]`

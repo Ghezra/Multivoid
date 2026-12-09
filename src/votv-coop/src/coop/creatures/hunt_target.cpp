@@ -17,6 +17,7 @@
 #include <windows.h>
 
 #include <cmath>
+#include <cwchar>
 #include <vector>
 
 namespace coop::hunt_target {
@@ -38,10 +39,19 @@ constexpr Hunter kHunters[] = {
     {L"superHolyShitAngryBunny_C", SP::kPlayerPawn},
     {L"waspSwarm_C", SP::kPlayerCharacter},
     {L"wendussy_C", SP::kPlayerCharacter},
+    // The hunting Ariral (the arirFollower event's): its getTarget is GetPlayerPawn(0) unless a specificTarget is set, and its
+    // playerspd matches GetPlayerCharacter(0)'s speed. Served the host alone, it walked off to the host after a client fed it,
+    // where in single player it stays with the player.
+    {L"npc_arirFollower_C", SP::kPlayerPawn},
 };
 // [dev] the hunt probe's red (config_registry_rows_dev.inc): Krampus is served through GetPlayerPawn(0) alone.
 bool StabOff() {
     static const bool s = coop::config::ResolveFlag(coop::config_registry::rows::hunt_stab_off);
+    return s;
+}
+// [dev] the feedstay probe's red: the hunting Ariral is not served.
+bool ArirOff() {
+    static const bool s = coop::config::ResolveFlag(coop::config_registry::rows::hunt_arir_off);
     return s;
 }
 constexpr uint64_t kPeriodMs = 1000;
@@ -71,6 +81,7 @@ void ServeAll() {
     static std::vector<void*> s_found;
     for (const Hunter& h : kHunters) {
         if (!SP::SeamsReady(h.seams)) continue;
+        if (ArirOff() && std::wcscmp(h.cls, L"npc_arirFollower_C") == 0) continue;
         s_found.clear();
         void* const base = ue_wrap::object_index::IsSeeded() ? ue_wrap::object_index::ClassByName(h.cls) : nullptr;
         if (!base) continue;
