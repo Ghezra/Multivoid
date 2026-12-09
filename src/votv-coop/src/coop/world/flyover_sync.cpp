@@ -166,13 +166,14 @@ uint8_t NearestPlayer(const ue_wrap::FVector& at) {
     uint8_t best = 0;
     float bestD = 3.4e38f;
     ue_wrap::FVector p{};
-    if (void* me = reg.Local(); me && ue_wrap::engine::TryGetActorLocation(me, p)) {
+    // A dead player is never the nearest: its hunter turns to the nearest living one.
+    if (void* me = reg.Local(); me && reg.SlotAlive(0) && ue_wrap::engine::TryGetActorLocation(me, p)) {
         const float dx = p.X - at.X, dy = p.Y - at.Y, dz = p.Z - at.Z;
         bestD = dx * dx + dy * dy + dz * dz;
     }
     for (uint8_t slot = 1; slot < N::kMaxPeers; ++slot) {
         coop::RemotePlayer* const rp = reg.Puppet(slot);
-        if (!rp || !rp->valid() || !rp->HasPose() || !rp->GetActor() || !rp->TryGetLocation(p)) continue;
+        if (!rp || !rp->valid() || !rp->HasPose() || !rp->GetActor() || !reg.SlotAlive(slot) || !rp->TryGetLocation(p)) continue;
         const float dx = p.X - at.X, dy = p.Y - at.Y, dz = p.Z - at.Z;
         const float d = dx * dx + dy * dy + dz * dz;
         if (d < bestD) {

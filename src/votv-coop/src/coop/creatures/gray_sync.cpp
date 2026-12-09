@@ -106,7 +106,7 @@ void KeepServed() {
     auto& reg = coop::players::Registry::Get();
     for (uint8_t slot = 1; slot < N::kMaxPeers; ++slot) {
         coop::RemotePlayer* const rp = reg.Puppet(slot);
-        if (!rp || !rp->valid() || !rp->GetActor()) continue;
+        if (!rp || !rp->valid() || !rp->GetActor() || !reg.SlotAlive(slot)) continue;
         if (SP::Serve(controller, slot, SP::kMainPlayer)) g_served = controller;
         return;
     }

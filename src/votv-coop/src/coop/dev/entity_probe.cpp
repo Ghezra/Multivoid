@@ -173,6 +173,10 @@ void Tick(coop::net::Session* session) {
         FeedStayStep(*session, host, t);
         return;
     }
+    if (DeadTargetMode()) {
+        DeadTargetStep(*session, host, t);
+        return;
+    }
     if (RakeMode()) {
         RakeStep(host, t);
         return;

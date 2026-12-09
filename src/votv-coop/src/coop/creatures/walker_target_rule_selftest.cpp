@@ -49,6 +49,15 @@ bool RunSelftest() {
         const PlayerView p[3] = {{0, true, 5000.f}, {1, false, 100.f}, {2, false, 50.f}};
         check(decide(1, p) == H, "a client that is not alive is lost and, with no other living player, the host taken");
     }
+    // LOSE: the host is a player like any other; an angry walker that killed it turns to the living client beside it.
+    {
+        const PlayerView p[3] = {{0, false, 6000.f}, {1, true, 300.f}, {2, false, 0.f}};
+        check(decide(H, p) == 1, "a host that is not alive is lost and the nearest living client taken");
+    }
+    {
+        const PlayerView p[3] = {{0, false, -1.f}, {1, true, 300.f}, {2, true, 900.f}};
+        check(decide(H, p) == 1, "a dead host whose camera does not read is lost too");
+    }
     // LOSE: a target beyond the range at the read.
     {
         const PlayerView p[3] = {{0, true, R + 5000.f}, {1, true, R + 1.f}, {2, true, 10000.f}};

@@ -2,9 +2,12 @@
 
 #include "coop/player/players_registry.h"
 
+#include "coop/config/config.h"
+#include "coop/config/config_registry.h"
 #include "coop/element/player.h"
 #include "coop/element/registry.h"
 #include "coop/player/remote_player.h"
+#include "ue_wrap/actors/vitals.h"
 #include "ue_wrap/engine/engine.h"
 #include "ue_wrap/engine/world_identity.h"
 #include "ue_wrap/core/hot_path_guard.h"
@@ -147,6 +150,20 @@ void Registry::SetLocalPeerId(uint8_t id) {
 RemotePlayer* Registry::Puppet(uint8_t peerSessionId) {
     if (peerSessionId >= kMaxPeers) return nullptr;
     return puppetByPeer_[peerSessionId];
+}
+
+bool Registry::SlotAlive(uint8_t peerSessionId) {
+    if (peerSessionId >= kMaxPeers) return false;
+    if (peerSessionId == LocalPeerId()) {
+        // [dev] the deadtarget probe's red: this machine's own player always counts as alive, as the host did before.
+        static const bool s_lifeOff = coop::config::ResolveFlag(coop::config_registry::rows::slot_life_off);
+        if (s_lifeOff) return true;
+        float health = 0.f, dead = 0.f;
+        if (!ue_wrap::vitals::Read(ue_wrap::vitals::Field::Health, &health)) return false;
+        if (ue_wrap::vitals::Read(ue_wrap::vitals::Field::Dead, &dead) && dead != 0.f) return false;
+        return health > 0.f;
+    }
+    return LifeOf(peerSessionId) == PuppetLife::Alive;
 }
 
 PuppetLife Registry::LifeOf(uint8_t peerSessionId) {

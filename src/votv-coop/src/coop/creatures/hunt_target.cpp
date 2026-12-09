@@ -17,6 +17,7 @@
 #include <windows.h>
 
 #include <cmath>
+#include <initializer_list>
 #include <cwchar>
 #include <vector>
 
@@ -69,12 +70,62 @@ bool Distance2(void* body, const ue_wrap::FVector& at, float& out) {
     return true;
 }
 
-// Slot `slot`'s body: the host's own player for 0, else a puppet with a body and a pose.
+// Slot `slot`'s body while its player lives: the host's own player for 0, else a puppet with a body and a pose. A dead
+// player's is none, so a hunter whose target died turns to the nearest living one at once.
 void* BodyOf(uint8_t slot) {
     auto& reg = coop::players::Registry::Get();
+    if (!reg.SlotAlive(slot)) return nullptr;
     if (slot == 0) return reg.Local();
     coop::RemotePlayer* const rp = reg.Puppet(slot);
     return rp && rp->valid() && rp->HasPose() ? rp->GetActor() : nullptr;
+}
+
+// The slot a hunter is served after this read: `had` kept unless a living player stands more than kSwitchCm nearer, and
+// replaced by the nearest living one when `had` no longer reads (dead, gone, bodiless). `d2[slot]` is that player's squared
+// distance, negative for one that does not count. A pure function: its boot selftest is Selftest.
+uint8_t Choose(uint8_t had, const float (&d2)[N::kMaxPeers]) {
+    const float hadD = had < N::kMaxPeers && d2[had] >= 0.f ? d2[had] : 3.4e38f;
+    uint8_t want = had;
+    float wantD = hadD;
+    for (uint8_t slot = 0; slot < N::kMaxPeers; ++slot) {
+        const float d = d2[slot];
+        if (slot == had || d < 0.f) continue;
+        if (d < wantD && (hadD >= 3.3e38f || std::sqrt(hadD) - std::sqrt(d) > kSwitchCm)) {
+            want = slot;
+            wantD = d;
+        }
+    }
+    return want;
+}
+
+// Boot selftest of Choose, once a process on the host; a failure is said and the lane runs on.
+void Selftest() {
+    int fails = 0, checks = 0;
+    auto check = [&](bool ok, const char* what) {
+        ++checks;
+        if (!ok) {
+            ++fails;
+            UE_LOGE("hunt_target selftest: FAIL -- %s", what);
+        }
+    };
+    auto row = [](std::initializer_list<float> v) {
+        float d2[N::kMaxPeers];
+        for (float& x : d2) x = -1.f;
+        uint8_t i = 0;
+        for (float x : v) d2[i++] = x < 0.f ? -1.f : x * x;
+        return std::vector<float>(d2, d2 + N::kMaxPeers);
+    };
+    auto choose = [](uint8_t had, const std::vector<float>& v) {
+        float d2[N::kMaxPeers];
+        for (size_t i = 0; i < N::kMaxPeers; ++i) d2[i] = v[i];
+        return Choose(had, d2);
+    };
+    check(choose(1, row({2000.f, 500.f, 450.f})) == 1, "a target is kept while another stands less than 3 m nearer");
+    check(choose(1, row({2000.f, 900.f, 400.f})) == 2, "a target is left for a player more than 3 m nearer");
+    check(choose(1, row({2000.f, -1.f, 600.f})) == 2, "a dead target is left for the nearest living player at once");
+    check(choose(0, row({-1.f, 300.f, 900.f})) == 1, "a dead host is left for the nearest living client");
+    check(choose(1, row({-1.f, -1.f, -1.f})) == 1, "with nobody living the served slot is left as it is");
+    UE_LOGI("hunt_target selftest: %s (%d checks)", fails ? "FAIL" : "ALL PASS", checks);
 }
 
 void ServeAll() {
@@ -93,18 +144,10 @@ void ServeAll() {
                 !ue_wrap::engine::TryGetActorLocation(a, at))
                 continue;
             const uint8_t had = SP::ServedSlot(a);
-            float hadD = 3.4e38f;
-            if (!Distance2(BodyOf(had), at, hadD)) hadD = 3.4e38f;
-            uint8_t want = had;
-            float wantD = hadD;
-            for (uint8_t slot = 0; slot < N::kMaxPeers; ++slot) {
-                float d = 0.f;
-                if (slot == had || !Distance2(BodyOf(slot), at, d)) continue;
-                if (d < wantD && (hadD >= 3.3e38f || std::sqrt(hadD) - std::sqrt(d) > kSwitchCm)) {
-                    want = slot;
-                    wantD = d;
-                }
-            }
+            float d2[N::kMaxPeers];
+            for (uint8_t slot = 0; slot < N::kMaxPeers; ++slot)
+                if (!Distance2(BodyOf(slot), at, d2[slot])) d2[slot] = -1.f;
+            const uint8_t want = Choose(had, d2);
             if (want == had) continue;
             if (want == 0) SP::Unserve(a);
             else if (!SP::Serve(a, want, StabOff() ? static_cast<uint8_t>(h.seams & ~SP::kMainPlayer) : h.seams)) continue;
@@ -116,7 +159,14 @@ void ServeAll() {
 
 }  // namespace
 
-void Install(N::Session* session) { g_session = session; }
+void Install(N::Session* session) {
+    g_session = session;
+    static bool s_tested = false;
+    if (!s_tested && session && session->role() == N::Role::Host) {
+        s_tested = true;
+        Selftest();
+    }
+}
 
 void Tick() {
     if (!g_session || !g_session->running() || !g_session->connected() || g_session->role() != N::Role::Host) return;

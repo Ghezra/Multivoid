@@ -56,6 +56,11 @@ public:
     // or has no actor; Alive above 0; Dead otherwise. The one test the host's judges ask of a client's body.
     PuppetLife LifeOf(uint8_t peerSessionId);
 
+    // Whether slot `peerSessionId`'s player lives: this machine's own player by its own health (above 0, its `dead`
+    // flag clear), any other by LifeOf. What a creature's target choice asks, so that a dead player is never kept or
+    // taken as a target and its hunter turns to another. Game thread.
+    bool SlotAlive(uint8_t peerSessionId);
+
     // Register or unregister a puppet. The RemotePlayer is owned by the caller; the registry holds
     // a non-owning pointer and clears it on unregister. A puppet is registered by its spawn, before
     // its BeginPlay (RemotePlayer::Spawn), and unregistered by the caller after its destroy. The

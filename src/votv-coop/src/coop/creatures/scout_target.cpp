@@ -78,13 +78,14 @@ uint8_t NearestPlayer(const ue_wrap::FVector& at) {
     uint8_t best = 0;
     float bestD = 3.4e38f;
     ue_wrap::FVector p{};
-    if (void* me = reg.Local(); me && ue_wrap::engine::TryGetActorLocation(me, p)) {
+    // A dead player is never the nearest: its hunter turns to the nearest living one.
+    if (void* me = reg.Local(); me && reg.SlotAlive(0) && ue_wrap::engine::TryGetActorLocation(me, p)) {
         const float dx = p.X - at.X, dy = p.Y - at.Y, dz = p.Z - at.Z;
         bestD = dx * dx + dy * dy + dz * dz;
     }
     for (uint8_t slot = 1; slot < N::kMaxPeers; ++slot) {
         coop::RemotePlayer* const rp = reg.Puppet(slot);
-        if (!rp || !rp->valid() || !rp->HasPose() || !rp->GetActor() || !rp->TryGetLocation(p)) continue;
+        if (!rp || !rp->valid() || !rp->HasPose() || !rp->GetActor() || !reg.SlotAlive(slot) || !rp->TryGetLocation(p)) continue;
         const float dx = p.X - at.X, dy = p.Y - at.Y, dz = p.Z - at.Z;
         const float d = dx * dx + dy * dy + dz * dz;
         if (d < bestD) {
@@ -140,7 +141,9 @@ void ServeBalls() {
         }
         const uint8_t had = SP::ServedSlot(ball);
         // A chase or a pin keeps its player; a ball still looking takes the nearest.
-        const bool locked = ReadBool(ball, L"chasing") == 1 || ReadBool(ball, L"isAnim") == 1;
+        // A target that died releases the lock: the ball turns to the nearest living player.
+        const bool locked = (ReadBool(ball, L"chasing") == 1 || ReadBool(ball, L"isAnim") == 1) &&
+                            coop::players::Registry::Get().SlotAlive(had);
         ue_wrap::FVector at{};
         if (!locked && ue_wrap::engine::TryGetActorLocation(ball, at)) {
             const uint8_t want = NearestPlayer(at);

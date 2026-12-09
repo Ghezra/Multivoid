@@ -710,6 +710,10 @@ CFG_FLAG(hunt_stab_off, "hunt_stab_off", "dev", false, "VOTVCOOP_HUNT_STAB_OFF",
     "Developer red arm of the entity probe's hunt mode (the HOST): never set. Krampus is served its hunted player through "
     "GetPlayerPawn(0) alone, as before issue 81: its stab reads lib.getMainPlayer, the host, and the probe's [HUNT] line must "
     "say it stabs THE HOST while it hunts slot 1.")
+CFG_FLAG(slot_life_off, "slot_life_off", "dev", false, "VOTVCOOP_SLOT_LIFE_OFF",
+    "Developer red arm of the entity probe's deadtarget mode (the HOST): never set. Registry::SlotAlive counts this "
+    "machine's own player as alive whatever its health, as the host was before, so a hunter keeps a dead host and the "
+    "probe's [DEADTARGET] verdict must FAIL on the host's death.")
 CFG_FLAG(arir_take_off, "arir_take_off", "dev", false, "VOTVCOOP_ARIR_TAKE_OFF",
     "Developer red arm of the entity probe's feedstay mode (the HOST): never set. The hunting Ariral is lent no puppet's "
     "hand, so it punches a client holding food, the punch is turned into the feed, and the slap's run follows: the probe's "

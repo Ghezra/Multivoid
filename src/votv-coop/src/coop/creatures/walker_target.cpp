@@ -168,10 +168,9 @@ void* PuppetBody(uint8_t slot) {
     return (rp && rp->valid() && rp->HasPose()) ? rp->GetActor() : nullptr;
 }
 
-// The host is always a player the Blueprint can hunt; a client counts while its puppet lives (LifeOf).
-bool Alive(uint8_t slot) {
-    return slot == PL::kPeerIdHost || PL::Registry::Get().LifeOf(slot) == PL::PuppetLife::Alive;
-}
+// A player counts while it lives, the host included (Registry::SlotAlive): a walker whose target died, an angry one
+// too, turns to the nearest living player in range rather than waiting at the bed for the respawn.
+bool Alive(uint8_t slot) { return PL::Registry::Get().SlotAlive(slot); }
 
 float Distance(const ue_wrap::FVector& a, const ue_wrap::FVector& b) {
     const float dx = a.X - b.X, dy = a.Y - b.Y, dz = a.Z - b.Z;

@@ -5,6 +5,7 @@
 
 #include "ue_wrap/desk/console_desk.h"
 #include "ue_wrap/desk/phys_mods.h"
+#include "ue_wrap/actors/vitals.h"
 
 namespace coop::dev::entity_probe::detail {
 
@@ -345,6 +346,57 @@ void FeedStayStep(coop::net::Session& session, bool host, uint64_t t) {
         UE_LOGI("[FEEDSTAY] verdict %s -- the follower %s slot 1's feed (slapped %d, %.0f cm from it, %.0f cm from the host)",
                 stays ? "PASS" : "FAIL", stays ? "took, and stays beside it after" : "slapped or walked off at", slapped, toSlot,
                 toHost);
+        UE_LOGI("[ENTITY] done");
+    }
+}
+
+
+// VOTVCOOP_ENTITY_PROBE=deadtarget: whether the host reads a player's death, the read a hunter's target choice now asks
+// (Registry::SlotAlive; the choice itself is hunt_target's and walker_target_rule's boot selftests). Slot 1, 60 s of its
+// own: its health to 0 and its player's own `kill` (mainPlayer_C.kill, the game's death), as a death by damage leaves it;
+// a client's bare kill is not read on the host, whose read of a client is the health its pose carries. HOST 100 s: its own `kill`. HOST each 1 s from 60 s
+// to 140 s (`[DEADTARGET]`): SlotAlive of the host, slot 1 and slot 2; at 140 s the verdict: the host and slot 1 each read
+// dead after its kill, and slot 2 never. Red: slot_life_off.
+bool DeadTargetMode() {
+    static const bool v = coop::config::ReadEnv("VOTVCOOP_ENTITY_PROBE") == "deadtarget";
+    return v;
+}
+
+bool KillSelf(void* me) {
+    ue_wrap::ParamFrame f(me ? R::FindDispatchFunctionCached(R::ClassOf(me), L"kill") : nullptr);
+    return f.valid() && ue_wrap::Call(me, f);
+}
+
+void DeadTargetStep(coop::net::Session& /*session*/, bool host, uint64_t t) {
+    void* const me = coop::players::Registry::Get().Local();
+    if (!me) return;
+    auto& reg = coop::players::Registry::Get();
+    static bool s_killed = false;
+    if (!host && reg.LocalPeerId() == 1 && !s_killed && t >= 60000u) {
+        s_killed = true;
+        // A death by damage: health 0, then the game's death (a bare kill leaves the health its pose carries).
+        const bool zero = ue_wrap::vitals::Write(ue_wrap::vitals::Field::Health, 0.f);
+        UE_LOGI("[DEADTARGET] slot 1: health 0 (ok=%d) and its own kill (ok=%d)", zero ? 1 : 0, KillSelf(me) ? 1 : 0);
+    }
+    if (!host) return;
+    if (!s_killed && t >= 100000u) {
+        s_killed = true;
+        UE_LOGI("[DEADTARGET] host: its own kill (ok=%d)", KillSelf(me) ? 1 : 0);
+    }
+    static bool s_hostDead = false, s_slot1Dead = false, s_slot2Died = false;
+    static uint64_t s_report = 0;
+    if (t < 60000u || t > 141000u || t < s_report) return;
+    s_report = t + 1000u;
+    const bool a0 = reg.SlotAlive(0), a1 = reg.SlotAlive(1), a2 = reg.SlotAlive(2);
+    if (!a1 && reg.Puppet(1)) s_slot1Dead = true;
+    if (!a0) s_hostDead = true;
+    if (!a2 && reg.Puppet(2) && reg.LifeOf(2) == coop::players::PuppetLife::Dead) s_slot2Died = true;
+    UE_LOGI("[DEADTARGET] host t=%llu: alive host %d, slot 1 %d, slot 2 %d", static_cast<unsigned long long>(t / 1000u), a0 ? 1 : 0,
+            a1 ? 1 : 0, a2 ? 1 : 0);
+    if (t >= 140000u) {
+        const bool pass = s_slot1Dead && s_hostDead && !s_slot2Died;
+        UE_LOGI("[DEADTARGET] verdict %s -- slot 1's death read %d, the host's %d, slot 2 read dead %d", pass ? "PASS" : "FAIL",
+                s_slot1Dead ? 1 : 0, s_hostDead ? 1 : 0, s_slot2Died ? 1 : 0);
         UE_LOGI("[ENTITY] done");
     }
 }
