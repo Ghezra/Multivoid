@@ -136,6 +136,9 @@ bool ReadLocalPose(void* local, void* controller, coop::net::PoseSnapshot& out) 
             isRagdoll && !dead) {
             out.stateBits |= coop::net::kStateBitRagdoll;
         }
+        // The dead bit: the game's own death (`kill`, a fall, the bad sun) sets `dead` and need not take the health to
+        // zero, so the host's read of this player's life (Registry::LifeOf) asks it beside the health.
+        if (dead) out.stateBits |= coop::net::kStateBitDead;
     }
     // The burning bit: the body's own fire runs while its burningTime is above zero (the condition
     // mainPlayer_C's tick tests before it turns the flame off), so the other screens show the flame on

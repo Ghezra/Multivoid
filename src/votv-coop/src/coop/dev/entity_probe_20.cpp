@@ -353,8 +353,8 @@ void FeedStayStep(coop::net::Session& session, bool host, uint64_t t) {
 
 // VOTVCOOP_ENTITY_PROBE=deadtarget: whether the host reads a player's death, the read a hunter's target choice now asks
 // (Registry::SlotAlive; the choice itself is hunt_target's and walker_target_rule's boot selftests). Slot 1, 60 s of its
-// own: its health to 0 and its player's own `kill` (mainPlayer_C.kill, the game's death), as a death by damage leaves it;
-// a client's bare kill is not read on the host, whose read of a client is the health its pose carries. HOST 100 s: its own `kill`. HOST each 1 s from 60 s
+// own: its player's own `kill` (mainPlayer_C.kill, the game's death), which leaves its health: the host reads it by the
+// pose's dead bit. HOST 100 s: its own `kill`. HOST each 1 s from 60 s
 // to 140 s (`[DEADTARGET]`): SlotAlive of the host, slot 1 and slot 2; at 140 s the verdict: the host and slot 1 each read
 // dead after its kill, and slot 2 never. Red: slot_life_off.
 bool DeadTargetMode() {
@@ -374,9 +374,8 @@ void DeadTargetStep(coop::net::Session& /*session*/, bool host, uint64_t t) {
     static bool s_killed = false;
     if (!host && reg.LocalPeerId() == 1 && !s_killed && t >= 60000u) {
         s_killed = true;
-        // A death by damage: health 0, then the game's death (a bare kill leaves the health its pose carries).
-        const bool zero = ue_wrap::vitals::Write(ue_wrap::vitals::Field::Health, 0.f);
-        UE_LOGI("[DEADTARGET] slot 1: health 0 (ok=%d) and its own kill (ok=%d)", zero ? 1 : 0, KillSelf(me) ? 1 : 0);
+        // A bare kill: its health stays, so the host reads its death by the pose's dead bit.
+        UE_LOGI("[DEADTARGET] slot 1: its own kill, its health left (ok=%d)", KillSelf(me) ? 1 : 0);
     }
     if (!host) return;
     if (!s_killed && t >= 100000u) {

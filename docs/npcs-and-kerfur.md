@@ -88,9 +88,9 @@ swarm and a Krampus 5 m from slot 1 and 25 m from the host were served slot 1 wi
 is `[?]`, the Krampus's walk in that run having been its own roam. A dead player is never kept or taken: a hunter whose
 target died turns at its next read to the nearest living player, the walking mannequin, the scout balls and the flyover
 UFO alike (`coop/player/players_registry`'s `SlotAlive`: this machine's own player by its health and `dead`, a client by
-the health its pose carries, so a client's bare `kill` with its health left is not read). `[V]` the choices by the
+its pose: its health and the dead bit, `kStateBitDead`, which a death that leaves the health, a bare `kill`, sets). `[V]` the choices by the
 boot selftests of `hunt_target` and `walker_target_rule`; the death reads by `coop/dev/entity_probe`, `deadtarget`, three
-peers (the host and slot 1 each read dead after their deaths and alive after the respawn; red `slot_life_off`). The hunting Ariral (`npc_arirFollower_C`) is served
+peers (the host and slot 1, by a bare `kill`, each read dead after their deaths and alive after the respawn; red `slot_life_off`). The hunting Ariral (`npc_arirFollower_C`) is served
 the same way through its `GetPlayerPawn(0)`, the target its `getTarget` follows when no `specificTarget` is set; its
 `playerspd` read of `GetPlayerCharacter(0)` stays the host's, as serving it faulted the host's game thread every frame
 once the follower had slapped a puppet. `[V]` (`coop/dev/entity_probe`, `feedstay`: served slot 1 beside it; red
