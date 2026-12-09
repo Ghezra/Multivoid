@@ -44,8 +44,11 @@ namespace ci = ue_wrap::container_inventory;
 namespace cw = coop::props::container_slice_wire;
 namespace cb = coop::props::container_birth;
 
-constexpr const wchar_t* kPackPath  = L"/Game/objects/prop_backpack.prop_backpack_C";
-constexpr const wchar_t* kPackClass = L"prop_backpack_C";
+constexpr const wchar_t* kBackpackPath = L"/Game/objects/prop_backpack.prop_backpack_C";
+// fish: the fishing crate, whose copy built from a client's throw is not born empty (issue #84)
+constexpr const wchar_t* kCratePaths[] = {L"/Game/objects/prop_container_fishman.prop_container_fishman_C",
+                                          L"/Game/objects/containers/prop_container_fishman.prop_container_fishman_C",
+                                          L"/Game/props/prop_container_fishman.prop_container_fishman_C"};
 constexpr const wchar_t* kItemClass = L"prop_drive_C";
 constexpr int      kItems         = 2;
 constexpr float    kAheadCm       = 100.f;
@@ -69,6 +72,7 @@ int      g_session = 1;
 ue_wrap::CachedObjRef g_fixture;   // this peer's backpack before the throw
 ue_wrap::CachedObjRef g_copy;      // HOST: its copy the throw birthed
 uint64_t g_digest = 0;             // HOST: the fixture's contents, hashed without an eid
+size_t   g_count = 0;              // HOST: the fixture's records
 uint32_t g_expired0 = 0, g_gone0 = 0;
 ue_wrap::FVector g_lastAt{};
 int      g_restReads = 0;
@@ -77,7 +81,16 @@ const std::string& Mode() {
     static const std::string s = coop::config::ResolveString(::coop::config_registry::rows::throw_drill);
     return s;
 }
-bool Enabled() { return Mode() == "run" || Mode() == "red" || Mode() == "gone"; }
+bool Enabled() { return Mode() == "run" || Mode() == "red" || Mode() == "gone" || Mode() == "fish"; }
+bool Fish() { return Mode() == "fish"; }
+const wchar_t* PackClass() { return Fish() ? L"prop_container_fishman_C" : L"prop_backpack_C"; }
+void* LoadPackClass() {
+    if (!Fish()) return ue_wrap::asset_load::LoadObjectByPath(kBackpackPath);
+    if (void* c = ue_wrap::object_index::ClassByName(PackClass())) return c;
+    for (const wchar_t* path : kCratePaths)
+        if (void* c = ue_wrap::asset_load::LoadObjectByPath(path)) return c;
+    return nullptr;
+}
 void Next(Step s) { g_step = s; g_stepMs = ::GetTickCount64(); }
 bool Expired(uint64_t bound) { return ::GetTickCount64() - g_stepMs > bound; }
 bool Due() {
@@ -156,7 +169,8 @@ void* NearestFixture(void* cls, const ue_wrap::FVector& from) {
         uint64_t digest = 0;
         if (!R::IsLive(obj) || !E::TryGetActorLocation(obj, at)) return;
         const float cm = std::hypot(at.X - n->from.X, at.Y - n->from.Y);
-        if (cm < n->bestCm && Contents(obj, &count, &digest) && count == static_cast<size_t>(kItems)) {
+        if (cm < n->bestCm && Contents(obj, &count, &digest) &&
+            (Fish() ? count >= static_cast<size_t>(kItems) : count == static_cast<size_t>(kItems))) {
             n->best = obj;
             n->bestCm = cm;
         }
@@ -173,8 +187,8 @@ void HostTick(coop::net::Session* s) {
         void* puppet = coop::puppet_drive::Puppet(1).GetActor();
         ue_wrap::FVector at{};
         if (!puppet || !R::IsLive(puppet) || !E::TryGetActorLocation(puppet, at)) return;
-        void* packCls = ue_wrap::asset_load::LoadObjectByPath(kPackPath);
-        if (!packCls) { Abandon("the backpack's class does not load"); return; }
+        void* packCls = LoadPackClass();
+        if (!packCls) { Abandon("the container's class does not load"); return; }
         const ue_wrap::FVector fwd = E::GetActorForwardVector(puppet);
         const ue_wrap::FVector put{at.X + fwd.X * kAheadCm, at.Y + fwd.Y * kAheadCm, at.Z + kDropCm};
         void* pack = E::SpawnActor(packCls, put);
@@ -191,6 +205,10 @@ void HostTick(coop::net::Session* s) {
             if (Expired(kFillBoundMs)) Abandon("the backpack's inventory never bound its contents slot");
             return;
         }
+        size_t born = 0;
+        uint64_t bornDigest = 0;
+        Contents(pack, &born, &bornDigest);
+        UE_LOGI("[THROW-DRILL] host (%s): the %ls holds %zu record(s) as born", Mode().c_str(), PackClass(), born);
         void* itemCls = R::FindClass(kItemClass);
         ue_wrap::FVector put{};
         if (!itemCls || !E::TryGetActorLocation(pack, put)) { Abandon("the drive's class or the backpack's place is unread"); return; }
@@ -206,20 +224,21 @@ void HostTick(coop::net::Session* s) {
             }
         }
         size_t n = 0;
-        if (added != kItems || !Contents(pack, &n, &g_digest) || n != static_cast<size_t>(kItems)) {
+        if (added != kItems || !Contents(pack, &n, &g_digest) || n != born + static_cast<size_t>(kItems)) {
             Abandon("the backpack did not take the two drives");
             return;
         }
         g_expired0 = cb::EndedExpired();
         g_gone0 = cb::EndedGone();
-        SnapshotPacks(ue_wrap::object_index::ClassByName(kPackClass));
+        g_count = n;
+        SnapshotPacks(ue_wrap::object_index::ClassByName(PackClass()));
         UE_LOGI("[THROW-DRILL] host (%s): a backpack holding %zu drives before the client's puppet, digest %016llx",
                 Mode().c_str(), n, static_cast<unsigned long long>(g_digest));
         Next(Step::Copy);
         return;
     }
     case Step::Copy: {   // the throw births a new backpack here, from the client's intent
-        void* copy = NewCopy(ue_wrap::object_index::ClassByName(kPackClass));
+        void* copy = NewCopy(ue_wrap::object_index::ClassByName(PackClass()));
         if (!copy) {
             if (Expired(kCopyBoundMs)) Fail("no copy of the thrown backpack was born on the host within 120 s");
             return;
@@ -253,7 +272,7 @@ void HostTick(coop::net::Session* s) {
         if (!Expired(kSliceBoundMs)) return;
         char why[200];
         std::snprintf(why, sizeof(why), "the copy holds %zu record(s) against the thrower's %d (digest %s); its transfer "
-                      "expired: %s", read ? n : 0, kItems, read ? "differs" : "unread",
+                      "expired: %s", read ? n : 0, static_cast<int>(g_count), read ? "differs" : "unread",
                       cb::EndedExpired() > g_expired0 ? "yes" : "no");
         Fail(why);
         return;
@@ -295,7 +314,7 @@ void ClientTick() {
     case Step::Find: {
         if (!Due()) return;
         ue_wrap::FVector me{};
-        void* cls = ue_wrap::object_index::ClassByName(kPackClass);
+        void* cls = ue_wrap::object_index::ClassByName(PackClass());
         void* pack = cls && E::TryGetActorLocation(player, me) ? NearestFixture(cls, me) : nullptr;
         if (pack) {
             g_fixture.Set(pack);
@@ -340,7 +359,7 @@ void ClientTick() {
         // A hold destroys the world mirror and spawns a hand item of its class, so the asked actor is
         // never the one in the hand: the hold is taken when the mirror is gone and the hand has a backpack.
         if (!E::ReadMainPlayerGrabState(player, hand) || !hand.holdingActor || g_fixture.Get() ||
-            R::ClassNameOf(hand.holdingActor) != kPackClass) {
+            R::ClassNameOf(hand.holdingActor) != PackClass()) {
             Abandon("the backpack could not be taken into the hand");
             return;
         }
@@ -369,6 +388,7 @@ void OnDisconnect() {
     g_copy.Reset();
     g_before.clear();
     g_digest = 0;
+    g_count = 0;
     g_expired0 = g_gone0 = 0;
     g_lastAt = {};
     g_restReads = 0;

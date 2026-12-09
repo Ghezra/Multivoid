@@ -439,7 +439,8 @@ CFG_FLAG(log_drill, "log_drill", "dev", false, "VOTVCOOP_LOG_DRILL",
     "log held passes when that log names another process. Run with mp.py twolog.")
 CFG_STRING(throw_drill, "throw_drill", "dev", "", "VOTVCOOP_THROW_DRILL", false,
     "Drill (BOTH peers): a container a client throws keeps its contents on the host. run -- the host fills a backpack "
-    "before the client's puppet, the client throws it, the host's copy must match; red and gone -- with "
+    "before the client's puppet, the client throws it, the host's copy must match; fish -- the same with a fishing "
+    "crate, which stocks itself when born; red and gone -- with "
     "container_birth_skip_slice=1 on the client, the copy stays empty (red) or the host kicks the thrower (gone). "
     "The host's DONE line ends it.")
 CFG_FLAG(container_birth_skip_slice, "container_birth_skip_slice", "dev", false, "VOTVCOOP_CONTAINER_BIRTH_SKIP_SLICE",

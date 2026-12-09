@@ -222,8 +222,6 @@ std::set<uint32_t>& Dirty() { return g_dirty; }
 
 void NoteSent(uint32_t eid, const Seen& seen) { g_sent[eid] = seen; }
 
-void ForgetSent(uint32_t eid) { g_sent.erase(eid); }
-
 void ResetPublish() {
     g_dirty.clear();
     g_retry.clear();

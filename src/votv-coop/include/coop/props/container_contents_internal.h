@@ -42,9 +42,8 @@ void DrainDirty(coop::net::Session* s);
 void MarkDirty(uint32_t eid);
 std::set<uint32_t>& Dirty();
 
-// What every peer has: set after a fan-out or an accepted birth slice, forgotten when a baseline may not stand.
+// What every peer has: set after a fan-out or an accepted birth slice.
 void NoteSent(uint32_t eid, const Seen& seen);
-void ForgetSent(uint32_t eid);
 
 // The session's end: the dirty set, the retries, the dev counters and the sent baselines.
 void ResetPublish();

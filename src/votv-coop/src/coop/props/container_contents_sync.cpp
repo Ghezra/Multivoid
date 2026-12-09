@@ -246,27 +246,17 @@ Ingest ParseAndApply(const std::vector<uint8_t>& blob, uint32_t& outEid, uint8_t
         UE_LOGW("container_contents: eid=%u -- %zu nested-container record(s) arrived carrying a "
                 "foreign GObjStack index; neutered before the write", outEid, foreignIndices);
     }
-    // What the host put into its copy while the transfer was in flight. That copy was born empty, so
-    // all of it is the host's own and is kept beside the author's: replacing it would lose the host's
-    // item, refusing the slice would lose the author's. Read raw: these records stay in this array.
-    bool merged = false;
+    // The copy the host built from the throw is not born empty: a class that stocks itself when it binds no slot (the
+    // fishing crate's fifteen fish, issue #84) holds its stock, and a merge gave every throw that stock again. The
+    // thrower's slice is the container's contents, so it replaces whatever the copy holds; the copy is unpublished
+    // until it lands, so no peer has seen what it replaces.
     if (birth) {
         void* actor = LivePropActor(outEid);
         void* inv = actor && ci::IsContainer(actor) ? ci::InventoryOf(actor) : nullptr;
         std::vector<SR::SaveRecord> hostRecs;
         if (inv && cio::ReadRecords(inv, hostRecs, /*neuterNested=*/false) && !hostRecs.empty()) {
-            if (recs.size() + hostRecs.size() <= cw::kMaxRecords) {
-                recs.insert(recs.end(), hostRecs.begin(), hostRecs.end());
-                merged = true;
-            } else {
-                // Past the slice cap the two cannot travel as one. The thrower's half is the only copy
-                // of its contents; the host's was added within the transfer's own round trip, and no
-                // other peer has seen it: the thrower's slice is applied alone, and every peer
-                // converges on it.
-                UE_LOGW("container_contents: eid=%u -- the host's %zu record(s) do not fit beside the "
-                        "thrower's %zu under the %zu cap; the thrower's slice is applied alone and the "
-                        "host's records are dropped", outEid, hostRecs.size(), recs.size(), cw::kMaxRecords);
-            }
+            UE_LOGI("container_contents: eid=%u slot %u's birth slice of %zu record(s) replaces the %zu its copy here "
+                    "was born holding", outEid, static_cast<unsigned>(senderSlot), recs.size(), hostRecs.size());
         }
     }
     const uint64_t contentHash = cw::RecordsHash(outEid, recs);
@@ -275,15 +265,6 @@ Ingest ParseAndApply(const std::vector<uint8_t>& blob, uint32_t& outEid, uint8_t
     // the identical slice back the long way round.
     if (outcome == Ingest::Applied && IsHost() && senderSlot != 0) {
         if (birth) cb::Complete(bornActor);
-        if (merged) {
-            // The author lacks the host's part: the merged contents go to every peer, the author
-            // included, by the host's own fan-out on the next sweep.
-            internal::ForgetSent(outEid);
-            internal::MarkDirty(outEid);
-            UE_LOGI("container_contents: eid=%u slot %u transfer MERGED with the host's own records -- "
-                    "published to all on the next sweep", outEid, static_cast<unsigned>(senderSlot));
-            return outcome;
-        }
         // The host's own reading of the container's arming is what its other peers are told, whatever the author sent.
         const uint8_t hostFlags = ca::ReadFlags(bornActor);
         internal::NoteSent(outEid, internal::Seen{contentHash, hostFlags});
