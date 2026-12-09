@@ -5,12 +5,13 @@
 //   SPAWNER -- a client's timer is refused; after its own run the host runs it once more around each client's body.
 //              Buried items cross on the build lane (coop/world/build_sync, Kind::Buried); their copies never expire.
 //   DIG     -- a hole's reveal is refused on a client. A hole its own player dug goes to the host (DigAsk: place,
-//              rotation, ground) and is taken away here; the host judges it (the sender within 5 m, three a second)
-//              and digs the same hole, whose reveal the prop lanes carry to every player.
-//   HOLES   -- a hole is no save's: the host names each of its own (DigHole) to every client, and to a client whose
-//              world comes ready, and names its going; a client shows a copy. A copy's dirt-ball touch is refused (the
-//              host's ball fills the host's hole); a copy its player filled by hand goes to the host, which fills its
-//              own when that player is within 10 m.
+//              rotation, ground); the host judges it (the sender within 5 m, three a second) and digs the same hole.
+//   HOLES   -- the host names each of its holes (DigHole) to every client, and to a client whose world comes ready, and
+//              names its going; a client shows a copy. A copy's dirt-ball touch is refused (the host's ball fills the
+//              host's hole); a copy gone by hand goes to the host, which fills its own when that player is within 10 m.
+//   USE     -- a copy's use with an item in hand (a dirt ball's fill, a bury) is cancelled on a client and asked of the
+//              host (DigHole op 2), which runs the hole's own use with that client's hand lent to its puppet, then
+//              spends the hold and tells the client to empty its hand (kCueHandUsed).
 // Game thread.
 
 #pragma once
@@ -21,6 +22,7 @@ namespace coop::net {
 class Session;
 struct DigAskPayload;
 struct DigHolePayload;
+struct EventCuePayload;
 }  // namespace coop::net
 
 namespace ue_wrap {
@@ -35,6 +37,14 @@ void Tick();
 
 void OnAsk(int senderSlot, const coop::net::DigAskPayload& p);  // HOST
 void OnHole(int senderSlot, const coop::net::DigHolePayload& p);
+
+// HOST to the client whose hand the host used on a hole (a fill or a bury): empty the hand. CLIENT: true when the cue was
+// this lane's. Game thread.
+inline constexpr uint32_t kCueHandUsed = 154;
+bool OnCue(const coop::net::EventCuePayload& p);
+
+// [dev] HOST: the uses it ran for a client that took (a fill or a bury), for the session. Game thread.
+uint32_t HostUsesTaken();
 
 // The drill's door: a dig at `at`, as this peer's player's shovel digs one (a client asks the host; the host digs).
 void DigForDrill(const ue_wrap::FVector& at, const ue_wrap::FRotator& rot, int32_t ground);

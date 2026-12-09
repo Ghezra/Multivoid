@@ -11,8 +11,12 @@
 
 #include "coop/world/dig_sync.h"
 
+#include "coop/config/config.h"
+#include "coop/config/config_registry.h"
 #include "coop/net/protocol.h"
 #include "coop/net/session.h"
+#include "coop/player/hand_item.h"
+#include "coop/player/hand_spend.h"
 #include "coop/player/players_registry.h"
 #include "coop/player/remote_player.h"
 #include "ue_wrap/core/cached_obj_ref.h"
@@ -22,7 +26,9 @@
 #include "ue_wrap/core/reflection.h"
 #include "ue_wrap/core/script_gate.h"
 #include "ue_wrap/core/types.h"
+#include "ue_wrap/actors/inventory.h"
 #include "ue_wrap/engine/engine.h"
+#include "ue_wrap/engine/engine_mainplayer.h"
 #include "ue_wrap/facts/function_row.h"
 
 #include <windows.h>
@@ -51,6 +57,11 @@ constexpr int kTagHole = 0x44494733;    // 'DIG3'
 UE_FACT_FN(kRowHoleTouch, "dig_sync", L"dirthole_C",
            L"BndEvt__box_K2Node_ComponentBoundEvent_0_ComponentBeginOverlapSignature__DelegateSignature", Declared);
 constexpr int kTagTouch = 0x44494734;   // 'DIG4'
+// A hole's use with an item in hand (its playerUsedOn: a dirt ball fills it, another item is buried in it). The any-class row,
+// told apart by the hole's class in the watch.
+UE_FACT_FN(kRowUse, "dig_sync", nullptr, L"playerUsedOn", AnyClass);
+constexpr int kTagUse = 0x44494735;     // 'DIG5'
+constexpr uint8_t kOpUse = 2;           // DigHole op: CLIENT->HOST its player used the hole's copy with what its hand holds
 constexpr float kFillReachCm = 1000.f;
 
 constexpr float kReachCm = 500.f;
@@ -82,7 +93,9 @@ std::vector<void*> g_newHoles;  // HOST: holes whose begin play ran since the la
 uint32_t g_nextId = 1;
 bool g_ready[N::kMaxPeers] = {};
 bool g_showing = false;         // CLIENT: a copy of the host's hole is being made
-uint32_t g_holesSent = 0, g_holesShown = 0, g_holesGone = 0, g_fills = 0, g_touchesRefused = 0;
+uint32_t g_holesSent = 0, g_holesShown = 0, g_holesGone = 0, g_fills = 0, g_touchesRefused = 0, g_uses = 0;
+void* g_holeClass = nullptr;    // dirthole_C, for the any-class use watch's compare
+uint32_t g_hostUsesTaken = 0;   // HOST: the uses it ran for a client that took
 
 bool IsHost() { return g_session && g_session->running() && g_session->role() == N::Role::Host; }
 bool IsClient() { return g_session && g_session->running() && g_session->role() == N::Role::Client; }
@@ -189,6 +202,63 @@ sg::Verdict OnHoleBeginPre(const sg::Call& c) {
     return sg::Verdict::Cancel;
 }
 
+// CLIENT: its player's use of a hole's copy with an item in hand (a fill by a dirt ball, or a bury) is cancelled and asked of
+// the host, which runs the hole's own use with that player's hand (OnHole, kOpUse). A copy the host has not named is left alone.
+sg::Verdict OnUsePre(const sg::Call& c) {
+    if (c.tag != kTagUse || !IsClient() || !c.object) return sg::Verdict::Run;
+    // [dev] the dig2 probe's red: the client's own use runs, so a bury stays on this machine.
+    static const bool s_useOff = coop::config::ResolveFlag(coop::config_registry::rows::dig_use_off);
+    if (s_useOff) return sg::Verdict::Run;
+    if (!g_holeClass) g_holeClass = CR::ResolveClass(L"dirthole_C", CR::AnyFamily(), CR::Load::Immediate).cls;
+    if (!g_holeClass || R::ClassOf(c.object) != g_holeClass) return sg::Verdict::Run;
+    for (const auto& e : g_holes) {
+        if (e.second.ref.Get() != c.object) continue;
+        N::DigHolePayload p = e.second.p;
+        p.op = kOpUse;
+        const bool sent = g_session->SendReliable(N::ReliableKind::DigHole, &p, sizeof(p));
+        if (++g_uses <= 4) UE_LOGI("dig_sync: CLIENT used the host's hole %u with its hand -- asked of the host (sent=%d)", p.id,
+                                   sent ? 1 : 0);
+        break;
+    }
+    return sg::Verdict::Cancel;
+}
+
+// HOST: slot `slot`'s use of hole `h` with what its hand holds, as the game runs it: the hand's mirror (which carries the
+// item's record, coop/player/hand_item) is lent to the puppet's holding_actor for the hole's own playerUsedOn, so a dirt
+// ball fills it and another item is buried by the game's own processBuriedItem and itemBuried, and the puppet's hand is
+// put back. True when the hole is gone, so the use took; the hold is then spent and the client told to empty its hand.
+bool HostUse(int slot, void* h, const N::DigHolePayload& p) {
+    void* const body = Body(slot);
+    void* const mirror = coop::hand_item::MirrorActorForSlot(static_cast<uint8_t>(slot));
+    const std::wstring held = coop::hand_item::HeldClass(static_cast<uint8_t>(slot));
+    const int32_t off = body ? R::FindPropertyOffset(R::ClassOf(body), L"holding_actor") : -1;
+    if (!body || !mirror || !R::IsLive(mirror) || held.empty() || off < 0) {
+        UE_LOGW("dig_sync: HOST slot %d's use of hole %u refused: %s", slot, p.id,
+                held.empty() ? "its hand holds nothing" : !body ? "its body is gone" : "its hand has no mirror here");
+        return false;
+    }
+    void** const hold = reinterpret_cast<void**>(static_cast<char*>(body) + off);
+    void* const was = *hold;
+    *hold = mirror;
+    ue_wrap::ParamFrame f(R::FindDispatchFunctionCached(R::ClassOf(h), L"playerUsedOn"));
+    const bool ran = f.valid() && f.Set<void*>(L"player", body) && ue_wrap::Call(h, f);
+    if (R::IsLive(body) && *hold == mirror) *hold = was;
+    const bool took = ran && !R::IsLive(h);
+    if (took) {
+        ++g_hostUsesTaken;
+        coop::hand_spend::Spend(static_cast<uint8_t>(slot), held.c_str(), 1);
+        N::EventCuePayload cue{};
+        cue.cueId = kCueHandUsed;
+        cue.x = p.x;
+        cue.y = p.y;
+        cue.z = p.z;
+        g_session->SendReliableToSlot(slot, N::ReliableKind::EventCue, &cue, sizeof(cue));
+    }
+    UE_LOGI("dig_sync: HOST slot %d used hole %u with its %ls: %s (ran=%d)", slot, p.id, held.c_str(),
+            took ? "the game's own use took it, its hand emptied" : "the hole stands", ran ? 1 : 0);
+    return took;
+}
+
 // CLIENT: a dirt ball's touch of a hole's copy is refused; the host's ball fills the host's hole.
 sg::Verdict OnHoleTouchPre(const sg::Call& c) {
     if (c.tag != kTagTouch || !IsClient()) return sg::Verdict::Run;
@@ -278,7 +348,8 @@ void Install(N::Session* session) {
     if (!sg::WatchName(kRowTimer, kTagTimer, &OnTimerPre, &OnTimerPost) ||
         !sg::WatchName(kRowDigNotify, kTagNotify, &OnDigNotifyPre, &OnDigNotifyPost) ||
         !sg::WatchName(kRowHoleBegin, kTagHole, &OnHoleBeginPre, nullptr) ||
-        !sg::WatchName(kRowHoleTouch, kTagTouch, &OnHoleTouchPre, nullptr))
+        !sg::WatchName(kRowHoleTouch, kTagTouch, &OnHoleTouchPre, nullptr) ||
+        !sg::WatchName(kRowUse, kTagUse, &OnUsePre, nullptr))
         UE_LOGE("dig_sync: a watch on the spawner, the dig or the hole was refused");
 }
 
@@ -354,7 +425,7 @@ void OnHole(int senderSlot, const N::DigHolePayload& p) {
         if (++g_holesShown <= 4) UE_LOGI("dig_sync: CLIENT the host's hole %u shown at (%.0f,%.0f,%.0f)", p.id, p.x, p.y, p.z);
         return;
     }
-    if (!IsHost() || senderSlot <= 0 || senderSlot >= static_cast<int>(N::kMaxPeers) || p.op != 1) return;
+    if (!IsHost() || senderSlot <= 0 || senderSlot >= static_cast<int>(N::kMaxPeers) || (p.op != 1 && p.op != kOpUse)) return;
     auto it = g_holes.find(p.id);
     void* const h = it == g_holes.end() ? nullptr : it->second.ref.Get();
     void* const body = Body(senderSlot);
@@ -368,8 +439,24 @@ void OnHole(int senderSlot, const N::DigHolePayload& p) {
         if (++g_refused <= 4) UE_LOGW("dig_sync: HOST slot %d's fill of hole %u refused", senderSlot, p.id);
         return;
     }
+    if (p.op == kOpUse) {
+        // Not taken (nothing in hand, or the game's own use kept the hole): the hole stands everywhere as it is.
+        HostUse(senderSlot, h, p);
+        return;
+    }
     UE_LOGI("dig_sync: HOST slot %d filled hole %u", senderSlot, p.id);
     E::DestroyActor(h);   // its going is named to every client on the next tick
+}
+
+uint32_t HostUsesTaken() { return g_hostUsesTaken; }
+
+bool OnCue(const N::EventCuePayload& p) {
+    if (p.cueId != kCueHandUsed) return false;
+    if (!IsClient()) return true;
+    void* const me = coop::players::Registry::Get().Local();
+    const bool emptied = me && ue_wrap::inventory::WriteHeldItem(L"None", nullptr) && E::CallMainPlayerUpdateHold(me);
+    UE_LOGI("dig_sync: the host used a hole with this player's hand -- its hand emptied (ok=%d)", emptied ? 1 : 0);
+    return true;
 }
 
 void DigForDrill(const ue_wrap::FVector& at, const ue_wrap::FRotator& rot, int32_t ground) {

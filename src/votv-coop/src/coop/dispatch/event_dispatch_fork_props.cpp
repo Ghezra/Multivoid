@@ -168,7 +168,7 @@ bool HandleForkPropEvent(net::Session& session, const net::Session::ReliableMess
     }
     case net::ReliableKind::DigHole: {
         if (!EitherWay(session, msg)) { DropWay(msg); break; }
-        // HOST->ALL a dirt hole there or gone; CLIENT->HOST a hole's copy it filled (coop/world/dig_sync).
+        // HOST->ALL a dirt hole there or gone; CLIENT->HOST a hole's copy it filled, or its use with the hand (coop/world/dig_sync).
         if (msg.payloadLen != sizeof(net::DigHolePayload)) {
             UE_LOGW("event_feed: a dirt hole of %zu bytes from slot %d -- dropping",
                     static_cast<size_t>(msg.payloadLen), msg.senderPeerSlot);

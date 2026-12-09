@@ -208,7 +208,22 @@ On the rig (`VOTVCOOP_ENTITY_PROBE=dig`, three players) `[V]`:
 - Slot 1's dig reached the host: the host dug, revealed the coal, and its hole and coal showed on all three.
 - Slot 1's detector found the coal (strength 210), and the host and slot 2 showed its pulses and played the faster beep.
 
-Not checked on the rig: the real shovel montage (the drill's `useShovel` plays no notify there), a fill, or a bury.
+- **Use with an item in hand** (a hole's `playerUsedOn`: a held dirt ball fills it, another savable item is buried in it). On a
+  client the use of a copy ran there: the held item went, the copy went (sent to the host as a fill) and the buried item it made
+  was relayed to the host by the build lane, a client's verb run first and told after. Now a client's use is cancelled and
+  asked of the host (`DigHole` op 2, the hole's id), which runs
+  the hole's own use with that client's hand: its hand's mirror is lent to the puppet's `holding_actor` for the call, so the
+  game's own fill or `processBuriedItem` and `itemBuried` run on the host and the buried item crosses on the build lane. When
+  the use took (the hole is gone) the host spends the hold and tells the client to empty its hand (EventCue 154).
+
+On the rig (`VOTVCOOP_ENTITY_PROBE=dig2`, three players) `[V]`:
+- Slot 1's own shovel notify `dig` (the montage's), on grass, dug through the host: one hole on all three.
+- Its use of the hole with the shovel in hand left the hole standing; with a shrimp pack it buried it on the host, the hole
+  went and the buried item reached the clients. Red `dig_use_off` (the client's use runs on its own): the host ran no use
+  of its own (the relayed bury still arrives, so the verdict counts the host's own uses).
+
+Not driven on the rig: a held dirt ball's fill (the same use by the host; the probe cannot put a dirt ball in a hand) and a
+thrown dirt ball landing in a hole. A rig pitfall: the dig drill's old spot is concrete, where the shovel digs nothing.
 
 ## A vending machine
 

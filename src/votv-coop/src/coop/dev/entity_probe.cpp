@@ -177,6 +177,10 @@ void Tick(coop::net::Session* session) {
         DeadTargetStep(*session, host, t);
         return;
     }
+    if (Dig2Mode()) {
+        Dig2Step(*session, host, t);
+        return;
+    }
     if (BadSunDeathMode()) {
         BadSunDeathStep(*session, host, t);
         return;
