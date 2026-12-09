@@ -159,7 +159,16 @@ bool FillCeiling(void* bucket, float maxHeight, float& ceiling, const char*& why
     ue_wrap::FVector bottom{};
     std::memcpy(&bottom, static_cast<const char*>(bucket) + botOff, sizeof(bottom));
     float surface = 0.f;
-    if (!WaterSurfaceAt(bottom, kWaterSlackCm, surface)) { why = "it stands in no water here"; return false; }
+    if (!WaterSurfaceAt(bottom, kWaterSlackCm, surface)) {
+        static bool s_said = false;
+        if (!s_said) {
+            s_said = true;
+            UE_LOGI("bucket_sync: a fill judged in no water -- the host's copy's bottom point (%.0f,%.0f,%.0f) (said once)", bottom.X,
+                    bottom.Y, bottom.Z);
+        }
+        why = "it stands in no water here";
+        return false;
+    }
     ceiling = (std::min)(surface + kWaterSlackCm - bottom.Z, maxHeight);
     if (!(ceiling > 0.f)) { why = "its bottom is above the water here"; return false; }
     return true;

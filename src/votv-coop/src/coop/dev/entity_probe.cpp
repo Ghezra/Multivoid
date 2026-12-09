@@ -74,7 +74,7 @@ void Tick(coop::net::Session* session) {
         return;
     }
     if (FillMode()) {
-        FillStep(host, t);
+        FillStep(*session, host, t);
         return;
     }
     if (MopMode()) {

@@ -152,7 +152,7 @@ bool FillMode() {
     return v;
 }
 
-void FillStep(bool host, uint64_t t) {
+void FillStep(coop::net::Session& session, bool host, uint64_t t) {
     static int s_step = 0;
     static ue_wrap::FVector s_wetAt{}, s_dryAt{};
     static bool s_placed = false;
@@ -194,9 +194,24 @@ void FillStep(bool host, uint64_t t) {
             if (!box || dw < 0 || !E::TryGetComponentLocation(box, c)) continue;
             float surface = 0.f;
             std::memcpy(&surface, static_cast<char*>(vols[i]) + dw, sizeof(surface));
+            // The largest open water within 300 m, not the nearest: the nearest in the rig save lies under the base, and a
+            // player put there falls out of the world into the backrooms. bestD holds the negated area.
+            const int32_t eo = R::FindPropertyOffset(R::ClassOf(box), L"BoxExtent");
+            ue_wrap::FVector ext{}, scale{};
+            if (eo < 0 || !E::TryGetComponentWorldScale(box, scale)) continue;
+            std::memcpy(&ext, static_cast<char*>(box) + eo, sizeof(ext));
+            const float area = std::fabs(ext.X * scale.X * ext.Y * scale.Y);
             const float d = (c.X - at.X) * (c.X - at.X) + (c.Y - at.Y) * (c.Y - at.Y);
-            if (d < bestD) {
-                bestD = d;
+            int32_t fo = -1;
+            uint8_t fm = 0;
+            const int frozen = R::FindBoolProperty(R::ClassOf(vols[i]), L"frozen", fo, fm)
+                                   ? ((static_cast<const uint8_t*>(vols[i])[fo] & fm) ? 1 : 0) : -1;
+            if (host || area > 1e7f)
+                UE_LOGI("[FILL] %s: water volume %ls at (%.0f,%.0f,%.0f), surface %.0f, half extent %.0f x %.0f x %.0f, frozen %d, "
+                        "%.0f m away", host ? "host" : "client", R::ClassNameOf(vols[i]).c_str(), c.X, c.Y, c.Z, surface, std::fabs(ext.X * scale.X),
+                        std::fabs(ext.Y * scale.Y), std::fabs(ext.Z * scale.Z), frozen, std::sqrt(d) / 100.f);
+            if (d < 30000.f * 30000.f && -area < bestD) {
+                bestD = -area;
                 s_wetAt = ue_wrap::FVector{c.X, c.Y, surface - 15.f};
             }
         }
@@ -224,27 +239,29 @@ void FillStep(bool host, uint64_t t) {
         UE_LOGI("[FILL] host: a wet and a dry bucket spawned, empty, their own ticks off");
     }
     const bool slot1 = !host && coop::players::Registry::Get().LocalPeerId() == 1;
-    // The teleport refuses a place in water: the body is snapped there, again each tick through the wet phase so its
-    // movement neither carries it off nor lets it fall through.
-    if (slot1 && t >= 45000u && t < 64000u) {
+    // The host sends slot 1 beside each bucket (a client's own teleport does not move its puppet on the host, whose body the
+    // fill's reach is judged by): 44 s the wet one, 64 s the dry one.
+    static int s_sent = 0;
+    if (host && s_sent == 0 && t >= 44000u) {
+        s_sent = 1;
         const ue_wrap::FVector to{s_wetAt.X + 150.f, s_wetAt.Y, s_wetAt.Z + 100.f};
-        const bool ok = E::TeleportTo(me, to, {}) || E::SetActorLocation(me, to);
-        if (s_step == 0) {
-            UE_LOGI("[FILL] client: beside the wet bucket ok=%d", ok ? 1 : 0);
-            s_step = 1;
-        }
+        UE_LOGI("[FILL] host: slot 1 sent beside the wet bucket ok=%d",
+                coop::teleport_client::OrderToPose(session, 1, to, ue_wrap::FRotator{}) ? 1 : 0);
     }
+    if (host && s_sent == 1 && t >= 64000u) {
+        s_sent = 2;
+        const ue_wrap::FVector to{s_dryAt.X + 150.f, s_dryAt.Y, s_dryAt.Z + 100.f};
+        UE_LOGI("[FILL] host: slot 1 sent beside the dry bucket ok=%d",
+                coop::teleport_client::OrderToPose(session, 1, to, ue_wrap::FRotator{}) ? 1 : 0);
+    }
+    if (slot1 && s_step == 0 && t >= 45000u) s_step = 1;
     if (slot1 && s_step == 1 && t >= 55000u) {
         s_step = 2;
         void* const b = nearestBucket(s_wetAt);
         UE_LOGI("[FILL] client: its copy of the wet bucket to 30 (found=%d)",
                 b && ue_wrap::bucket::WritePlain(b, 30.f, 0, 0.f, false, false) ? 1 : 0);
     }
-    if (slot1 && s_step == 2 && t >= 65000u) {
-        s_step = 3;
-        const ue_wrap::FVector to{s_dryAt.X + 150.f, s_dryAt.Y, s_dryAt.Z + 100.f};
-        UE_LOGI("[FILL] client: beside the dry bucket ok=%d", E::TeleportTo(me, to, {}) ? 1 : 0);
-    }
+    if (slot1 && s_step == 2 && t >= 65000u) s_step = 3;   // the host sent it beside the dry bucket at 64 s
     if (slot1 && s_step == 3 && t >= 75000u) {
         s_step = 4;
         void* const b = nearestBucket(s_dryAt);

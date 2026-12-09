@@ -168,7 +168,7 @@ void RugStep(bool host, uint64_t t);
 bool AtvSoundMode();
 void AtvSoundStep(bool host, uint64_t t);
 bool FillMode();
-void FillStep(bool host, uint64_t t);
+void FillStep(coop::net::Session& session, bool host, uint64_t t);
 bool MopMode();
 void MopStep(bool host, uint64_t t);
 bool BombMode();
