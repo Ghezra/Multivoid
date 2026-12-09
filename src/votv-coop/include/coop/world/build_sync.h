@@ -1,15 +1,13 @@
-// coop/world/build_sync.h -- buried loot is the host's, and every peer has it. (Walls, nails and posters, and the laid
+// coop/world/build_sync.h -- buried loot is the host's, in the host's world alone. (Walls, nails and posters, and the laid
 // pieces -- rugs, stickers, strings of lights, faucets, candles -- are the building lane's, coop/building.)
 //
-// Each is a save actor its own record rebuilds (ue_wrap/actors/build_piece), so the lane carries records by save key:
-//   - HOST: a poll sends each piece's record when it is new or changed (BuildState), and its key once when it goes. A
-//     client's new piece (BuildIntent, its record) is checked -- a class this lane carries, in the world, near its sender,
-//     a key no piece here has -- and made here under that key; a client's removal is checked against its reach and the
-//     host's piece destroyed, dropping what the game drops.
-//   - CLIENT: the host's piece is made on this copy, or the record applied to the one of that key, a sticker stuck to this
-//     world's actor of its key. A copy runs nothing of its own: a buried item does not run out its life. A piece this
-//     player made goes to the host, whose state answers; one unanswered in 10 s was refused and goes. A piece this player
-//     took away goes to the host as a removal; one lost here otherwise is made again from its record.
+// A client neither digs a buried item up (coop/world/dig_sync: its dig is the host's, whose hole reveals it) nor detects one
+// (coop/props/detector_sync: its detector's check is the host's), so none is sent to it. Each is a save actor its own record
+// rebuilds (ue_wrap/actors/build_piece):
+//   - HOST: it makes every buried item, its underground spawner run round itself and round each client's body
+//     (coop/world/dig_sync); a client's piece or removal (BuildIntent) is refused.
+//   - CLIENT: makes none: one this machine's game made goes at once, the save's own copies 20 s after this world is ready.
+//   [dev] buried_send_on: as before, the host sends each piece's record, takes a client's new piece, and a client keeps copies.
 // Game thread.
 
 #pragma once

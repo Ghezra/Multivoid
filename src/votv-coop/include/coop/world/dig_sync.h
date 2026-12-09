@@ -2,8 +2,8 @@
 //
 // The underground spawner buried loot (a dirthole_item_C) around each machine's own player, and a shovel's dig (a
 // dirthole_C, whose begin play reveals the buried item within 40 cm) dug and revealed on its own machine. Now:
-//   SPAWNER -- a client's timer is refused; after its own run the host runs it once more around each client's body.
-//              Buried items cross on the build lane (coop/world/build_sync, Kind::Buried); their copies never expire.
+//   SPAWNER -- a client's timer is refused; buried items stay in the host's world (coop/world/build_sync). A spawner that
+//              buries round the player runs round each client's body too, a run's item thinned to one in the rings it lies in.
 //   DIG     -- a hole's reveal is refused on a client. A hole its own player dug goes to the host (DigAsk: place,
 //              rotation, ground); the host judges it (the sender within 5 m, three a second) and digs the same hole.
 //   HOLES   -- the host names each of its holes (DigHole) to every client, and to a client whose world comes ready, and
@@ -42,6 +42,9 @@ void OnHole(int senderSlot, const coop::net::DigHolePayload& p);
 // this lane's. Game thread.
 inline constexpr uint32_t kCueHandUsed = 154;
 bool OnCue(const coop::net::EventCuePayload& p);
+
+// [dev] HOST: the spawner's new buried items kept and thinned where players' rings overlap, for the session.
+void BuryCounts(uint32_t& kept, uint32_t& thinned);
 
 // [dev] HOST: the uses it ran for a client that took (a fill or a bury), for the session. Game thread.
 uint32_t HostUsesTaken();

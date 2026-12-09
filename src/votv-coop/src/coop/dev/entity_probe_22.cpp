@@ -3,7 +3,10 @@
 
 #include "entity_probe_detail.h"   // co-located private header
 
+#include "coop/props/detector_sync.h"
+#include "coop/world/dig_sync.h"
 #include "ue_wrap/actors/chip_pile.h"
+#include "ue_wrap/devices/metal_detector.h"
 
 #include <algorithm>
 #include <cmath>
@@ -152,6 +155,129 @@ void RockThrowStep(coop::net::Session& session, bool host, uint64_t t) {
     if (s_step == 2 && t >= s_at + 40000u) {
         s_step = 3;
         UE_LOGI("[ROCK] verdict %s -- %zu rock(s) thrown at slot 1 in its box, the host 1 km away", rocks ? "PASS" : "FAIL", rocks);
+        UE_LOGI("[ENTITY] done");
+    }
+}
+
+// VOTVCOOP_ENTITY_PROBE=detect: a client's metal detector is the host's, and buried items are the host's alone
+// (coop/props/detector_sync, coop/world/build_sync). HOST, once slot 1 lives and t >= 45 s: slot 1 sent to the KPP gate
+// facing east; 6 s later a buried item put 4 m east of it on the host's ground (a downward trace), its life 600 s, on this
+// host alone. Slot 1, once it lands: looking 45 degrees down, east, its worn detector on (the game's activateDetector).
+// Slot 1, 45 s after (past the 20 s its world keeps the save's buried items): the verdict -- the host's answers written into its detector, one of them found, and no buried item in
+// its own world. Red: detector_ask_off (its own check, on its own world, finds nothing). HOST, 70 s after the send: done.
+bool DetectMode() {
+    static const bool v = coop::config::ReadEnv("VOTVCOOP_ENTITY_PROBE") == "detect";
+    return v;
+}
+
+void DetectStep(coop::net::Session& session, bool host, uint64_t t) {
+    auto& reg = coop::players::Registry::Get();
+    void* const me = reg.Local();
+    if (!me) return;
+    const ue_wrap::FVector gate{-37695.f, 69978.f, 6420.f};
+    if (host) {
+        static int s_step = 0;
+        static uint64_t s_at = 0;
+        if (s_step == 0 && t >= 45000u && reg.SlotAlive(1)) {
+            s_step = 1;
+            s_at = t;
+            UE_LOGI("[DETECT] host: slot 1 sent to the KPP gate, facing east (ok=%d)",
+                    coop::teleport_client::OrderToPose(session, 1, gate, ue_wrap::FRotator{}) ? 1 : 0);
+        } else if (s_step == 1 && t >= s_at + 6000u) {
+            s_step = 2;
+            const uint8_t types[1] = {0};
+            const ue_wrap::FVector a{gate.X + 400.f, gate.Y, gate.Z + 500.f}, b{gate.X + 400.f, gate.Y, gate.Z - 2000.f};
+            ue_wrap::trace::Hit hit{};
+            const bool ground = ue_wrap::trace::LineHitForObjects(me, a, b, types, 1, nullptr, 0, &hit) && hit.blocked;
+            const ue_wrap::FVector at{a.X, a.Y, ground ? hit.point.Z - 30.f : gate.Z - 120.f};
+            const CR::Resolved rc = CR::ResolveClass(L"dirthole_item_C", CR::AnyFamily(), CR::Load::Immediate);
+            void* const item = rc.cls ? E::SpawnActor(rc.cls, at) : nullptr;
+            if (item) {
+                const int32_t to = R::FindPropertyOffset(R::ClassOf(item), L"time");
+                if (to >= 0) *reinterpret_cast<float*>(static_cast<char*>(item) + to) = 600.f;
+            }
+            UE_LOGI("[DETECT] host: a buried item at (%.0f,%.0f,%.0f) (ground found %d): %d", at.X, at.Y, at.Z, ground ? 1 : 0,
+                    item ? 1 : 0);
+        } else if (s_step == 2 && t >= s_at + 70000u) {
+            s_step = 3;
+            UE_LOGI("[ENTITY] done");
+        }
+        return;
+    }
+    if (reg.LocalPeerId() != 1) return;
+    static int s_step = 0;
+    static uint64_t s_at = 0;
+    static bool s_found = false;
+    ue_wrap::FVector mine{};
+    E::TryGetActorLocation(me, mine);
+    void* const comp = ue_wrap::metal_detector::PlayerComponent(me);
+    if (s_step == 0) {
+        const float dx = mine.X - gate.X, dy = mine.Y - gate.Y;
+        if (dx * dx + dy * dy > 500.f * 500.f) return;
+        s_step = 1;
+        s_at = t;
+        UE_LOGI("[DETECT] slot 1: at the gate (%.0f,%.0f,%.0f)", mine.X, mine.Y, mine.Z);
+    }
+    E::SetControlRotation(E::GetController(me), ue_wrap::FRotator{-45.f, 0.f, 0.f});
+    if (s_step == 1 && t >= s_at + 2000u) {
+        s_step = 2;
+        UE_LOGI("[DETECT] slot 1: its worn detector on (ok=%d)", comp && ue_wrap::metal_detector::SetActive(comp, true) ? 1 : 0);
+    }
+    if (s_step == 2 && comp) {
+        const int32_t mo = R::FindPropertyOffset(R::ClassOf(comp), L"maxt");
+        const int32_t po = R::FindPropertyOffset(R::ClassOf(comp), L"powr");
+        const float maxt = mo >= 0 ? *reinterpret_cast<float*>(static_cast<char*>(comp) + mo) : 2.f;
+        const float powr = po >= 0 ? *reinterpret_cast<float*>(static_cast<char*>(comp) + po) : 0.f;
+        // Read once the host has answered: before any check the fields are the component's zeros.
+        if (coop::detector_sync::Stats().ownApplied > 0 && maxt < 1.99f && !s_found) {
+            s_found = true;
+            UE_LOGI("[DETECT] slot 1: its detector shows an item (strength %.2f, beep every %.2f s)", powr, maxt);
+        }
+    }
+    if (s_step == 2 && t >= s_at + 45000u) {
+        s_step = 3;
+        if (comp) ue_wrap::metal_detector::SetActive(comp, false);
+        const auto st = coop::detector_sync::Stats();
+        const size_t here = LiveOf(L"dirthole_item_C").size();
+        const bool pass = st.ownApplied >= 4 && s_found && here == 0;
+        UE_LOGI("[DETECT] verdict %s -- asked %u, the host's answers written %u, an item shown %d, buried items in this world %zu",
+                pass ? "PASS" : "FAIL", st.asked, st.ownApplied, s_found ? 1 : 0, here);
+    }
+}
+
+// VOTVCOOP_ENTITY_PROBE=burythin: buried loot round players who stand together is one player's share (coop/world/dig_sync).
+// The rig save's spawner buries in its own box over the whole map, not round the player; HOST, t >= 45 s with the clients
+// world-ready and standing where they joined, at the host: each undergroundGarbageSpawner_C set to bury round the player
+// (`aroundPlayer`), so its run round each body lands in the same ring. 90 s later (`[BURY]`), the verdict: of the new buried
+// items in rings that overlap, some were thinned. Red: bury_thin_off (every run's item kept, none thinned).
+bool BuryThinMode() {
+    static const bool v = coop::config::ReadEnv("VOTVCOOP_ENTITY_PROBE") == "burythin";
+    return v;
+}
+
+void BuryThinStep(coop::net::Session& session, bool host, uint64_t t) {
+    if (!host) return;
+    static int s_step = 0;
+    static uint64_t s_at = 0;
+    if (s_step == 0 && t >= 45000u && session.IsSlotWorldReady(1)) {
+        s_step = 1;
+        s_at = t;
+        int set = 0;
+        for (void* sp : LiveOf(L"undergroundGarbageSpawner_C")) {
+            int32_t off = -1;
+            uint8_t mask = 0;
+            if (R::FindBoolProperty(R::ClassOf(sp), L"aroundPlayer", off, mask) && off >= 0) {
+                static_cast<uint8_t*>(sp)[off] |= mask;
+                ++set;
+            }
+        }
+        UE_LOGI("[BURY] host: %d spawner(s) set to bury round the player", set);
+    } else if (s_step == 1 && t >= s_at + 90000u) {
+        s_step = 2;
+        uint32_t kept = 0, thinned = 0;
+        coop::dig_sync::BuryCounts(kept, thinned);
+        UE_LOGI("[BURY] verdict %s -- new buried items kept %u, thinned where the players' rings overlap %u", thinned ? "PASS" : "FAIL",
+                kept, thinned);
         UE_LOGI("[ENTITY] done");
     }
 }

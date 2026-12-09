@@ -225,4 +225,123 @@ void Dig2Step(coop::net::Session& session, bool host, uint64_t t) {
     }
 }
 
+// VOTVCOOP_ENTITY_PROBE=digtreasure: a client digs up the host's treasure (coop/world/dig_sync, coop/world/build_sync). HOST,
+// once slot 1 lives and t >= 45 s: slot 1 sent onto diggable ground as dig2 sends it; 3 s later a buried rock (a
+// dirthole_item_C named `rock`, life 600 s) put where its shovel will dig (57 cm ahead of where it stands, facing east, at
+// the ground), on the host alone. Slot 1, once it lands: a shovel in hand, looking down, then its shovel's own `dig` notify.
+// Each peer, 50 s after (`[DIGT]`), its verdict: the host -- a hole was dug, the treasure is gone and a rock stands within 3 m
+// of it that was not there; slot 1 -- the same rock reached it, and no buried item stands in its world.
+bool DigTreasureMode() {
+    static const bool v = coop::config::ReadEnv("VOTVCOOP_ENTITY_PROBE") == "digtreasure";
+    return v;
+}
+
+void DigTreasureStep(coop::net::Session& session, bool host, uint64_t t) {
+    void* const me = coop::players::Registry::Get().Local();
+    if (!me) return;
+    auto& reg = coop::players::Registry::Get();
+    static ue_wrap::FVector s_dig{};
+    auto rocksNear = [](const ue_wrap::FVector& at) {
+        // The reveal makes the item its `name` names, a plain prop_C named `rock`.
+        size_t n = 0;
+        for (void* o : R::FindObjectsByClass(L"prop_C")) {
+            ue_wrap::FVector p{};
+            if (!o || !R::IsLive(o) || R::NameStartsWith(R::NameOf(o), L"Default__") || !E::TryGetActorLocation(o, p) ||
+                (p.X - at.X) * (p.X - at.X) + (p.Y - at.Y) * (p.Y - at.Y) >= 300.f * 300.f)
+                continue;
+            const int32_t no = R::FindPropertyOffset(R::ClassOf(o), L"name");
+            if (no >= 0 && R::ToString(*reinterpret_cast<R::FName*>(static_cast<char*>(o) + no)) == L"rock") ++n;
+        }
+        return n;
+    };
+    if (host) {
+        static int s_step = 0;
+        static uint64_t s_at = 0;
+        static void* s_item = nullptr;
+        static size_t s_rocks0 = 0;
+        static int s_holes = 0;
+        if (s_step == 0 && t >= 45000u && reg.SlotAlive(1)) {
+            s_step = 1;
+            s_at = t;
+            const bool found = FindGround(me, g_spot);
+            UE_LOGI("[DIGT] host: diggable ground %s at (%.0f,%.0f,%.0f); slot 1 sent there (ok=%d)", found ? "found" : "NOT found",
+                    g_spot.X, g_spot.Y, g_spot.Z, coop::teleport_client::OrderToPose(session, 1, g_spot, ue_wrap::FRotator{}) ? 1 : 0);
+        } else if (s_step == 1 && t >= s_at + 3000u) {
+            s_step = 2;
+            const uint8_t types[1] = {0};
+            const ue_wrap::FVector a{g_spot.X + 57.f, g_spot.Y, g_spot.Z + 300.f}, b{g_spot.X + 57.f, g_spot.Y, g_spot.Z - 1000.f};
+            ue_wrap::trace::Hit hit{};
+            const bool ground = ue_wrap::trace::LineHitForObjects(me, a, b, types, 1, nullptr, 0, &hit) && hit.blocked;
+            s_dig = ue_wrap::FVector{a.X, a.Y, ground ? hit.point.Z - 15.f : g_spot.Z - 115.f};
+            s_rocks0 = rocksNear(s_dig);
+            const CR::Resolved rc = CR::ResolveClass(L"dirthole_item_C", CR::AnyFamily(), CR::Load::Immediate);
+            s_item = rc.cls ? E::SpawnActor(rc.cls, s_dig) : nullptr;
+            if (s_item) {
+                const int32_t to = R::FindPropertyOffset(R::ClassOf(s_item), L"time");
+                const int32_t no = R::FindPropertyOffset(R::ClassOf(s_item), L"name");
+                if (to >= 0) *reinterpret_cast<float*>(static_cast<char*>(s_item) + to) = 600.f;
+                if (no >= 0) *reinterpret_cast<R::FName*>(static_cast<char*>(s_item) + no) = ue_wrap::fname_utils::StringToFName(L"rock");
+            }
+            UE_LOGI("[DIGT] host: a buried rock at (%.0f,%.0f,%.0f) (ground found %d): %d; rocks within 3 m %zu", s_dig.X, s_dig.Y,
+                    s_dig.Z, ground ? 1 : 0, s_item ? 1 : 0, s_rocks0);
+        }
+        if (s_step == 2) {
+            static size_t s_last = 0;
+            const size_t holes = Near(L"dirthole_C", 1000.f).size();
+            if (holes > s_last) ++s_holes;
+            s_last = holes;
+        }
+        if (s_step == 2 && t >= s_at + 50000u) {
+            s_step = 3;
+            const bool gone = !s_item || !R::IsLive(s_item);
+            const size_t rocks = rocksNear(s_dig);
+            const bool pass = s_holes >= 1 && gone && rocks > s_rocks0;
+            UE_LOGI("[DIGT] verdict %s -- host: holes dug %d, the treasure gone %d, rocks within 3 m %zu (%zu before)",
+                    pass ? "PASS" : "FAIL", s_holes, gone ? 1 : 0, rocks, s_rocks0);
+            UE_LOGI("[ENTITY] done");
+        }
+        return;
+    }
+    if (reg.LocalPeerId() != 1) return;
+    static int s_step = 0;
+    static uint64_t s_at = 0;
+    static size_t s_rocks0 = 0;
+    ue_wrap::FVector mine{};
+    E::TryGetActorLocation(me, mine);
+    static ue_wrap::FVector s_first{};
+    static bool s_haveFirst = false;
+    if (!s_haveFirst && t >= 20000u) {
+        s_first = mine;
+        s_haveFirst = true;
+    }
+    if (s_step == 0 && s_haveFirst &&
+        (mine.X - s_first.X) * (mine.X - s_first.X) + (mine.Y - s_first.Y) * (mine.Y - s_first.Y) > 2000.f * 2000.f) {
+        s_step = 1;
+        s_at = t;
+        s_dig = ue_wrap::FVector{mine.X + 57.f, mine.Y, mine.Z};
+        s_rocks0 = rocksNear(s_dig);
+        UE_LOGI("[DIGT] slot 1: landed at (%.0f,%.0f,%.0f); a shovel in hand (ok=%d); rocks within 3 m %zu", mine.X, mine.Y, mine.Z,
+                coop::dev::drill_hand::TakeIntoHandNow(L"shovel", L"prop_shovel_C") ? 1 : 0, s_rocks0);
+    }
+    if (s_step >= 1 && s_step < 3) {
+        ue_wrap::FRotator rot = E::GetControlRotation(E::GetController(me));
+        rot.Pitch = -70.f;
+        rot.Yaw = 0.f;
+        E::SetControlRotation(E::GetController(me), rot);
+    }
+    if (s_step == 1 && t >= s_at + 6000u) {   // the host's rock is buried 3 s after its send
+        s_step = 2;
+        UE_LOGI("[DIGT] slot 1: its shovel's dig notify (ran=%d)", Notify(me, L"dig") ? 1 : 0);
+    } else if (s_step == 2 && t >= s_at + 46000u) {
+        s_step = 3;
+        const size_t rocks = rocksNear(s_dig);
+        size_t live = 0;
+        for (void* o : R::FindObjectsByClass(L"dirthole_item_C"))
+            if (o && R::IsLive(o) && !R::NameStartsWith(R::NameOf(o), L"Default__")) ++live;
+        const bool pass = rocks > s_rocks0 && live == 0;
+        UE_LOGI("[DIGT] verdict %s -- slot 1: rocks within 3 m %zu (%zu before), buried items in its world %zu", pass ? "PASS" : "FAIL",
+                rocks, s_rocks0, live);
+    }
+}
+
 }  // namespace coop::dev::entity_probe::detail

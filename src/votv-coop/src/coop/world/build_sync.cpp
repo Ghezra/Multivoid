@@ -2,6 +2,8 @@
 
 #include "coop/world/build_sync.h"
 
+#include "coop/config/config.h"
+#include "coop/config/config_registry.h"
 #include "coop/config/dev_refuse.h"
 #include "coop/element/intent_authority.h"
 #include "coop/items/save_record_wire.h"
@@ -109,6 +111,8 @@ std::unordered_map<std::wstring, Clock::time_point> g_saveKeys;   // pieces the 
 // Pieces this player took away, till the host's answer: a state of one the host sent before it took it (a joiner's replay
 // goes to every client) would make it again here.
 bool g_seeded = false;
+uint32_t g_saveGone = 0;   // CLIENT: the save's buried items taken out of this world
+uint32_t g_madeGone = 0;   // CLIENT: buried items this machine's game made, taken out of it
 
 uint32_t g_sent = 0, g_applied = 0, g_made = 0, g_refused = 0, g_taken = 0;
 
@@ -262,14 +266,22 @@ bool SendPiece(coop::net::Session& s, void* p, std::wstring& key) {
 void HostPoll(coop::net::Session& s) {
     std::vector<Intent> intents;
     intents.swap(g_intents);
+    static const bool s_take = coop::config::ResolveFlag(coop::config_registry::rows::buried_send_on);
     for (const Intent& in : intents) {
-        if (in.op == kOpState) {
+        if (in.op == kOpState && !s_take) {   // the host makes every buried item itself, around every player
+            ++g_refused;
+            UE_LOGW("build_sync: slot %d sent a buried item '%ls' of its own -- refused, the host makes them", in.slot, in.key.c_str());
+        } else if (in.op == kOpState) {
             HostMake(s, in);
         } else {   // a buried item is no client's to take away: a dirt hole reveals it (coop/world/dig_sync)
             ++g_refused;
             UE_LOGW("build_sync: slot %d named '%ls' taken away -- refused", in.slot, in.key.c_str());
         }
     }
+    // Buried items stay in the host's world alone: a client neither digs one up (coop/world/dig_sync) nor detects one
+    // (coop/props/detector_sync) on its own machine, so none is sent. [dev] buried_send_on sends them as before.
+    static const bool s_send = coop::config::ResolveFlag(coop::config_registry::rows::buried_send_on);
+    if (!s_send) return;
     // No client to send to yet: a joiner gets every piece at its ready edge.
     bool anyReady = false;
     for (int slot = 1; slot < static_cast<int>(coop::net::kMaxPeers) && !anyReady; ++slot)
@@ -382,7 +394,15 @@ void ClientPoll(coop::net::Session& s, Clock::time_point now) {
     for (const auto& e : here) {
         B::Park(e.second);
         if (g_known.count(e.first) || g_saveKeys.count(e.first)) continue;
-        // A piece this player made: the host makes its own under this key, and its state answers.
+        // One this machine's game made: buried items are the host's to make, around every player, so it goes.
+        static const bool s_send = coop::config::ResolveFlag(coop::config_registry::rows::buried_send_on);
+        if (!s_send) {
+            g_saveKeys.emplace(e.first, now - kSaveLife);
+            B::DestroyQuiet(e.second);
+            if (++g_madeGone <= 3) UE_LOGI("build_sync: a buried item '%ls' made here -- the host's alone to make, it goes", e.first.c_str());
+            continue;
+        }
+        // [dev] buried_send_on: a piece this player made goes to the host, whose state answers.
         SaveRecord rec;
         if (!B::Capture(e.second, rec) || rec.key != e.first || !RecordSane(rec)) continue;
         if (!SendIntent(s, kOpState, e.first, &rec)) continue;
@@ -426,8 +446,11 @@ void ClientPoll(coop::net::Session& s, Clock::time_point now) {
             continue;
         }
         const auto p = here.find(it->first);
-        if (p != here.end()) B::DestroyQuiet(p->second);
-        UE_LOGI("build_sync: '%ls' of the save is not the host's -- it goes here", it->first.c_str());
+        if (p != here.end()) {
+            B::DestroyQuiet(p->second);
+            if (++g_saveGone == 1 || g_saveGone % 100 == 0)
+                UE_LOGI("build_sync: %u buried item(s) of the save gone here -- the host's world alone holds them", g_saveGone);
+        }
         it = g_saveKeys.erase(it);
     }
     // The host's states last: a piece this player made since the last poll is sent first.
@@ -448,6 +471,8 @@ void ClientPoll(coop::net::Session& s, Clock::time_point now) {
 }
 
 void Reset() {
+    g_saveGone = 0;
+    g_madeGone = 0;
     g_rows.clear();
     g_sharedSaid.clear();
     g_intents.clear();

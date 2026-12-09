@@ -19,6 +19,7 @@
 #include "coop/player/hand_spend.h"
 #include "coop/player/players_registry.h"
 #include "coop/player/remote_player.h"
+#include "coop/props/host_spawn_watcher.h"
 #include "ue_wrap/core/cached_obj_ref.h"
 #include "ue_wrap/core/call.h"
 #include "ue_wrap/core/class_resolve.h"
@@ -36,6 +37,7 @@
 #include <cmath>
 #include <cstdint>
 #include <cstring>
+#include <random>
 #include <unordered_map>
 #include <vector>
 
@@ -138,16 +140,96 @@ void SendAsk(const ue_wrap::FVector& at, const ue_wrap::FRotator& rot, int32_t g
         UE_LOGI("dig_sync: CLIENT dug at (%.0f,%.0f,%.0f) -- asked of the host", at.X, at.Y, at.Z);
 }
 
-// CLIENT: the spawner buries the host's loot alone.
+uint32_t g_kept = 0, g_thinned = 0;
+
+// HOST: the bodies the spawner buries round -- this host's player and each world-ready client's.
+std::vector<ue_wrap::FVector> PlayerPlaces() {
+    std::vector<ue_wrap::FVector> out;
+    ue_wrap::FVector p{};
+    if (void* const me = coop::players::Registry::Get().Local(); me && E::TryGetActorLocation(me, p)) out.push_back(p);
+    for (int slot = 1; slot < static_cast<int>(N::kMaxPeers); ++slot)
+        if (void* const body = g_session->IsSlotWorldReady(slot) ? Body(slot) : nullptr; body && E::TryGetActorLocation(body, p))
+            out.push_back(p);
+    return out;
+}
+
+// HOST: a spawner run with its births named (the spawn watcher's capture brackets the call). A run spawns at most one item.
+void RunNamed(void* spawner, void* timer, std::vector<void*>& births) {
+    births.clear();
+    coop::host_spawn_watcher::dev::CaptureBirths(true);
+    ue_wrap::ParamFrame f(timer);
+    if (f.valid()) ue_wrap::Call(spawner, f);
+    for (const ue_wrap::CachedObjRef& r : coop::host_spawn_watcher::dev::CapturedBirths())
+        if (void* const a = r.Get()) births.push_back(a);
+    coop::host_spawn_watcher::dev::CaptureBirths(false);
+}
+
+// HOST: a run's buried item kept with one chance in the number of players whose ring (the spawner's spawnRadius round each
+// body) it lies in. Each player's run puts one item in its ring per tick, so ground in k rings would get k times the loot
+// of single player; thinned, every patch of ground gets one player's share, however many players stand round it.
+void Thin(void* spawner, const std::vector<void*>& births) {
+    const int32_t ro = R::FindPropertyOffset(R::ClassOf(spawner), L"spawnRadius");
+    if (ro < 0) return;
+    float ring[2] = {};
+    std::memcpy(ring, static_cast<const char*>(spawner) + ro, sizeof(ring));
+    const std::vector<ue_wrap::FVector> places = PlayerPlaces();
+    static std::mt19937 s_rng{::GetTickCount()};
+    for (void* item : births) {
+        if (!R::IsLive(item) || R::ToString(R::NameOf(R::ClassOf(item))) != L"dirthole_item_C") continue;
+        ue_wrap::FVector at{};
+        if (!E::TryGetActorLocation(item, at)) continue;
+        int k = 0;
+        for (const ue_wrap::FVector& p : places) {
+            const float d = std::sqrt((at.X - p.X) * (at.X - p.X) + (at.Y - p.Y) * (at.Y - p.Y));
+            if (d >= ring[0] - 1.f && d <= ring[1] + 1.f) ++k;
+        }
+        if (k > 1 && std::uniform_int_distribution<int>(0, k - 1)(s_rng) != 0) {
+            E::DestroyActor(item);
+            if (++g_thinned <= 3)
+                UE_LOGI("dig_sync: HOST a buried item in %d players' rings thinned (kept %u, thinned %u so far)", k, g_kept, g_thinned);
+        } else {
+            ++g_kept;
+        }
+    }
+}
+
+bool AroundPlayer(void* spawner) {
+    int32_t off = -1;
+    uint8_t mask = 0;
+    return R::FindBoolProperty(R::ClassOf(spawner), L"aroundPlayer", off, mask) && off >= 0 &&
+           (static_cast<const uint8_t*>(spawner)[off] & mask) != 0;
+}
+
+// CLIENT: the spawner buries the host's loot alone. HOST: the game's own run's births named from here to its POST.
 sg::Verdict OnTimerPre(const sg::Call& c) {
-    if (c.tag != kTagTimer || !IsClient()) return sg::Verdict::Run;
+    if (c.tag != kTagTimer) return sg::Verdict::Run;
+    if (IsHost()) {
+        if (!g_extraRun) coop::host_spawn_watcher::dev::CaptureBirths(true);
+        return sg::Verdict::Run;
+    }
+    if (!IsClient()) return sg::Verdict::Run;
     if (++g_refusedTimers <= 2) UE_LOGI("dig_sync: CLIENT its underground spawner refused -- the host buries the loot");
     return sg::Verdict::Cancel;
 }
 
-// HOST: its own run done, the same run around each client's body, so loot still comes around every player.
+// HOST: one run round each player, its own and each client's, so loot comes round every player, thinned where their rings
+// overlap. A spawner that buries in its own box, not round the player, runs once, its own: a run round a client would only
+// bury more in the box.
 void OnTimerPost(const sg::Call& c) {
-    if (c.tag != kTagTimer || !IsHost() || g_extraRun || !c.object || !g_session->connected()) return;
+    if (c.tag != kTagTimer || !IsHost() || g_extraRun) return;
+    std::vector<void*> births;
+    for (const ue_wrap::CachedObjRef& r : coop::host_spawn_watcher::dev::CapturedBirths())
+        if (void* const a = r.Get()) births.push_back(a);
+    coop::host_spawn_watcher::dev::CaptureBirths(false);
+    if (!c.object || !g_session->connected()) return;
+    if (!AroundPlayer(c.object)) {
+        static bool s_said = false;
+        if (!s_said) {
+            s_said = true;
+            UE_LOGI("dig_sync: HOST a spawner buries in its own box, not round the player -- no run round the clients");
+        }
+        return;
+    }
     void* const gm = [&]() -> void* {
         const int32_t off = R::FindPropertyOffset(R::ClassOf(c.object), L"gamemode");
         void* v = nullptr;
@@ -157,19 +239,21 @@ void OnTimerPost(const sg::Call& c) {
     const int32_t offMain = gm ? R::FindPropertyOffset(R::ClassOf(gm), L"mainPlayer") : -1;
     void* const timer = R::FindDispatchFunctionCached(R::ClassOf(c.object), L"Timer");
     if (offMain < 0 || !timer) return;
+    static const bool s_thinOff = coop::config::ResolveFlag(coop::config_registry::rows::bury_thin_off);
+    if (!s_thinOff) Thin(c.object, births);   // the host's own run's item
+    g_extraRun = true;
     void** const main = reinterpret_cast<void**>(static_cast<char*>(gm) + offMain);
     void* const own = *main;
     for (int slot = 1; slot < static_cast<int>(N::kMaxPeers); ++slot) {
         void* const body = g_session->IsSlotWorldReady(slot) ? Body(slot) : nullptr;
         if (!body) continue;
         *main = body;
-        ue_wrap::ParamFrame f(timer);
-        g_extraRun = true;
-        if (f.valid()) ue_wrap::Call(c.object, f);
-        g_extraRun = false;
+        RunNamed(c.object, timer, births);
         *main = own;
         ++g_extraRuns;
+        if (!s_thinOff) Thin(c.object, births);
     }
+    g_extraRun = false;
 }
 
 sg::Verdict OnDigNotifyPre(const sg::Call& c) {
@@ -450,6 +534,11 @@ void OnHole(int senderSlot, const N::DigHolePayload& p) {
 
 uint32_t HostUsesTaken() { return g_hostUsesTaken; }
 
+void BuryCounts(uint32_t& kept, uint32_t& thinned) {
+    kept = g_kept;
+    thinned = g_thinned;
+}
+
 bool OnCue(const N::EventCuePayload& p) {
     if (p.cueId != kCueHandUsed) return false;
     if (!IsClient()) return true;
@@ -465,6 +554,9 @@ void DigForDrill(const ue_wrap::FVector& at, const ue_wrap::FRotator& rot, int32
 }
 
 void OnDisconnect() {
+    if (g_kept || g_thinned)
+        UE_LOGI("dig_sync: session end -- buried items kept %u, thinned where players' rings overlap %u", g_kept, g_thinned);
+    g_kept = g_thinned = 0;
     if (g_refusedTimers || g_extraRuns || g_asked || g_dug || g_refused || g_revealsRefused || g_holesSent ||
         g_holesShown)
         UE_LOGI("dig_sync: session end -- spawner runs refused %u, runs around clients %u; digs asked %u, dug for "

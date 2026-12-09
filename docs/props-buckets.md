@@ -69,19 +69,24 @@ cancelled for that round trip.
 ## The metal detector
 
 `comp_metalDetector_C::checkRadius` runs every 0.25 s while the detector is
-on. It traces 5 m along the detector's own forward vector, finds the closest buried item within 25 m of the hit that
-lies ahead of the hit along that vector, and sets the strength (`powr`, 0 to 1) and the beep interval (`maxt`, 1 s down
-to 0.05 s as `powr` to the fourth rises, 2 s with nothing found). Only with an item found does it show a pulse at the
-hit (`eff_metalDetectorPulse`) and beep at the pitch 1 to 1.5 (`powr` squared); with none the beep stays at 0.8. After
-each of its own checks, the holder sends what the game wrote (`DetectorPulse`, `coop/props/detector_sync`, read by
-`ue_wrap/devices/metal_detector`): with an item found, the hit, its normal and the strength; with none, an empty check.
-The host judges a client's check by its budget (a detector checks four times a second; a burst of six, refilled five a
-second) and, for a found one, its hit within 10 m of the client's body; it plays what passes and passes it on, with
-the slot of the sender it saw whatever the message says. The other players show the pulse and beep at the holder's
-body, on the game's own interval and pitch, while the holder's checks keep coming. A check is a transient act, so a
-joiner is replayed nothing: the checks of a detector already on reach it once it is world ready. Each found check
-restarts that holder's one beep on the others' machines, as the game's does on the holder's, besides the tick's. The drill
-is `detector_drill` (`pulse`, `forged`).
+on. It traces 5 m along the detector's aim (its `vectorComponent`'s forward, or its own `location` and `vector` when it has
+none), finds the closest buried item within 25 m of the hit that lies ahead of the hit along that aim, and sets the strength
+(`powr`, 0 to 1) and the beep interval (`maxt`, 1 s down to 0.05 s as `powr` to the fourth rises, 2 s with nothing found).
+Only with an item found does it show a pulse at the hit (`eff_metalDetectorPulse`) and beep at the pitch 1 to 1.5 (`powr`
+squared); with none the beep stays at 0.8. Its light glows red, orange, yellow, green or white by `powr` cubed, blue with
+nothing found.
+
+Buried items are in the host's world alone, so the check is the host's (`coop/props/detector_sync`). A client's own check is
+cancelled and sent as an ask (`DetectorPulse` with `kDetectorAsk`: the aim point and direction, `kDetectorWorn` for the
+detector the player wears). The host runs the game's own `checkRadius` on its copy of that detector, the hand's mirror or
+the puppet's worn one, with its `vectorComponent` cleared and its `location` and `vector` set to the client's aim
+(`ue_wrap/devices/metal_detector`'s `RunCheckAt`): the host sees the pulse, beep and light the game makes. It answers the
+asker, which writes the result into its own detector as the check would (`ApplyCheck`: `powr`, `maxt`, the hit, the beep's
+pitch, the glow, the pulse), so its own tick beeps on `maxt`; and it passes the result on to the others. The host's own
+detector's check, watched at its POST, is sent as before. The host bounds a client's asks by its budget (a detector checks
+four times a second; a burst of six, refilled five a second) and its aim point within 10 m of its body. The other players
+show the pulse and beep at the holder's body, on the game's own interval and pitch. A check is a transient act, so a joiner
+is replayed nothing. The drills are `detector_drill` (`pulse`, `forged`) and `coop/dev/entity_probe` `detect`.
 
 ## A tipped bucket's pour
 
@@ -188,10 +193,13 @@ life) near the gamemode's `mainPlayer`, so each machine buried its own loot arou
 up its item, and the buried item goes. A hole has no save. Before, the host's buried coal never reached slot 1, and slot
 1's dig revealed its own copy of an item on slot 1 alone `[V]`. Now:
 
-- **Spawner** (`coop/world/dig_sync`). A client's timer is refused. After its own run, the host runs it once for each
-  client's body, so loot still turns up around every player. Buried items cross on the build lane (`Kind::Buried`).
-  Their copies don't tick (so they never run out their own life), and get their key from the record, because the
-  item's own `loadData` doesn't set it.
+- **Spawner** (`coop/world/dig_sync`). Buried items are the host's to make and stay in its world (`coop/world/build_sync`):
+  a client's timer is refused, a buried item a client's game makes goes there at once, and the save's own copies go 20 s
+  after its world is ready. A spawner that buries round the player (`aroundPlayer`) runs on the host round each player's
+  body, its own run and one round each client's. Where the players' rings (its `spawnRadius` round each body) overlap, a
+  run's item is kept with one chance in the number of rings it lies in, so ground round players standing together gets one
+  player's share. The rig save's spawner buries in its own box over the whole map instead, which no player moves: it runs
+  once, its own, as in single player (before, the host ran it once more for each client, adding loot over the map).
 - **Dig**. A hole's reveal is refused on a client. A hole the client's own player dug goes to the host (`DigAsk`: place,
   rotation, ground) and is taken away. The host checks it (the sender within 5 m, three a second) and digs the same
   hole, whose reveal runs there and whose item crosses on the prop lanes.
@@ -199,31 +207,28 @@ up its item, and the buried item goes. A hole has no save. Before, the host's bu
   names its going. A client shows a copy. A dirt ball touching a copy is refused, since the host's ball fills the
   host's hole. If a client's player fills a copy by hand, the fill goes to the host, which fills its own hole when that
   player is within 10 m. Otherwise the copy comes back.
-- **Detector** (`coop/props/detector_sync`). `comp_metalDetector_C::checkRadius` runs every 0.25 s while the detector is
-  on. It traces 5 m along the detector's own forward vector, finds the closest buried item within 25 m of the hit that
-  lies ahead of the hit along that vector, and sets the strength (`powr`) and the beep interval (`maxt`). It then shows
-  a pulse at the hit and beeps (`detectbeep`). After each of its own checks, the holder sends the hit, normal, strength
-  and found flag (`DetectorPulse`). The host plays a client's pulse, if its hit is within 10 m of the client's body, and
-  passes it on. The other players show the pulse and beep at the holder's body, with the game's own interval and pitch.
+- **Detector**. The host's, from the client's aim: see [the metal detector](#the-metal-detector).
 
-On the rig (`VOTVCOOP_ENTITY_PROBE=dig`, three players) `[V]`:
-- The host's buried coal reached both clients.
-- Slot 1's dig reached the host: the host dug, revealed the coal, and its hole and coal showed on all three.
-- Slot 1's detector found the coal (strength 210), and the host and slot 2 showed its pulses and played the faster beep.
+On the rig (three players) `[V]`:
+- `detect`: slot 1's worn detector, its world holding no buried item, was answered by the host 133 times and showed an
+  item the host's spawner had buried round it. Red `detector_ask_off` (its own check, on its own world): nothing.
+- `digtreasure`: the host buried a rock where slot 1's shovel would dig; slot 1's own `dig` notify dug through the host,
+  whose hole revealed it, and the rock stood on the host and on slot 1, whose world held no buried item.
+- `burythin`: the spawner set to bury round the player, two players together: of 87 new items, 51 thinned and 36 kept.
+  Red `bury_thin_off`: none thinned.
 
 - **Use with an item in hand** (a hole's `playerUsedOn`: a held dirt ball fills it, another savable item is buried in it). On a
   client the use of a copy ran there: the held item went, the copy went (sent to the host as a fill) and the buried item it made
-  was relayed to the host by the build lane, a client's verb run first and told after. Now a client's use is cancelled and
+  was the client's. Now a client's use is cancelled and
   asked of the host (`DigHole` op 2, the hole's id), which runs
   the hole's own use with that client's hand: its hand's mirror is lent to the puppet's `holding_actor` for the call, so the
-  game's own fill or `processBuriedItem` and `itemBuried` run on the host and the buried item crosses on the build lane. When
+  game's own fill or `processBuriedItem` and `itemBuried` run on the host and the buried item stays there. When
   the use took (the hole is gone) the host spends the hold and tells the client to empty its hand (EventCue 154).
 
 On the rig (`VOTVCOOP_ENTITY_PROBE=dig2`, three players) `[V]`:
 - Slot 1's own shovel notify `dig` (the montage's), on grass, dug through the host: one hole on all three.
-- Its use of the hole with the shovel in hand left the hole standing; with a shrimp pack it buried it on the host, the hole
-  went and the buried item reached the clients. Red `dig_use_off` (the client's use runs on its own): the host ran no use
-  of its own (the relayed bury still arrives, so the verdict counts the host's own uses).
+- Its use of the hole with the shovel in hand left the hole standing; with a shrimp pack it buried it on the host and the
+  hole went. Red `dig_use_off` (the client's use runs on its own): the host ran no use of its own.
 
 Not driven on the rig: a held dirt ball's fill (the same use by the host; the probe cannot put a dirt ball in a hand) and a
 thrown dirt ball landing in a hole. A rig pitfall: the dig drill's old spot is concrete, where the shovel digs nothing.

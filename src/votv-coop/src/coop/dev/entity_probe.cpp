@@ -189,6 +189,18 @@ void Tick(coop::net::Session* session) {
         RockThrowStep(*session, host, t);
         return;
     }
+    if (DetectMode()) {
+        DetectStep(*session, host, t);
+        return;
+    }
+    if (DigTreasureMode()) {
+        DigTreasureStep(*session, host, t);
+        return;
+    }
+    if (BuryThinMode()) {
+        BuryThinStep(*session, host, t);
+        return;
+    }
     if (BadSunDeathMode()) {
         BadSunDeathStep(*session, host, t);
         return;
