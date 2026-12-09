@@ -443,6 +443,8 @@ bool Dig2Mode();
 void Dig2Step(coop::net::Session& session, bool host, uint64_t t);
 bool BagRealMode();
 void BagRealStep(coop::net::Session& session, bool host, uint64_t t);
+bool RockThrowMode();
+void RockThrowStep(coop::net::Session& session, bool host, uint64_t t);
 void BadSunDeathStep(coop::net::Session& session, bool host, uint64_t t);
 void DeadTargetStep(coop::net::Session& session, bool host, uint64_t t);
 void FeedStayStep(coop::net::Session& session, bool host, uint64_t t);

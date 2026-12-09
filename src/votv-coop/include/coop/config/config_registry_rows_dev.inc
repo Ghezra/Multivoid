@@ -721,6 +721,9 @@ CFG_FLAG(arir_take_off, "arir_take_off", "dev", false, "VOTVCOOP_ARIR_TAKE_OFF",
     "Developer red arm of the entity probe's feedstay mode (the HOST): never set. The hunting Ariral is lent no puppet's "
     "hand, so it punches a client holding food, the punch is turned into the feed, and the slap's run follows: the probe's "
     "[FEEDSTAY] verdict must FAIL with slapped 1.")
+CFG_FLAG(hunt_rock_off, "hunt_rock_off", "dev", false, "VOTVCOOP_HUNT_ROCK_OFF",
+    "Developer red arm of the entity probe's rockthrow mode (the HOST): never set. The rock thrower is not served the nearest "
+    "player: it throws only while the host stands in its box, so the probe's [ROCK] verdict must FAIL.")
 CFG_FLAG(hunt_arir_off, "hunt_arir_off", "dev", false, "VOTVCOOP_HUNT_ARIR_OFF",
     "Developer red arm of the entity probe's feedstay mode (the HOST): never set. The hunting Ariral is not served the nearest "
     "player: its target stays the host's, and the host log has no `hunt_target: HOST npc_arirFollower_C hunts slot 1` line "

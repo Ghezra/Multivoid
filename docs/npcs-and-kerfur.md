@@ -83,7 +83,7 @@ they went for the host's player alone. Once a second the host serves each one th
 read its graph makes, and Krampus's `lib.getMainPlayer`, the player its attack radius stabs), switching only to a player
 3 m nearer than the one it has; a hit on a puppet reaches its player by the player damage lane. Before Krampus's stab read
 was served, its fireballs hit the client it hunted and its stab the host, wherever the host stood
-([#81](https://github.com/Ghezra/Multivoid/issues/81)). Their camera reads stay the host's. `[V]` for the choice (`coop/dev/entity_probe`, `hunt`: a
+([#81](https://github.com/Ghezra/Multivoid/issues/81)). Their camera reads stay the host's. The rock thrower an event spawns on the slope below the base throws while `GetPlayerPawn(0)` stands in its box, so it threw at the host alone; it is served the same way. `[V]` (`rockthrow`: slot 1 in its box, the host 1 km away, 5 rocks; red `hunt_rock_off`, none). `[V]` for the choice (`coop/dev/entity_probe`, `hunt`: a
 swarm and a Krampus 5 m from slot 1 and 25 m from the host were served slot 1 within a second); the chase that follows
 is `[?]`, the Krampus's walk in that run having been its own roam. A dead player is never kept or taken: a hunter whose
 target died turns at its next read to the nearest living player, the walking mannequin, the scout balls and the flyover

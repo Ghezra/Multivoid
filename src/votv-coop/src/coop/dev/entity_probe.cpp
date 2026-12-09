@@ -185,6 +185,10 @@ void Tick(coop::net::Session* session) {
         BagRealStep(*session, host, t);
         return;
     }
+    if (RockThrowMode()) {
+        RockThrowStep(*session, host, t);
+        return;
+    }
     if (BadSunDeathMode()) {
         BadSunDeathStep(*session, host, t);
         return;

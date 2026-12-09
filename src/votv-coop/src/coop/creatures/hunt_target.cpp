@@ -44,6 +44,9 @@ constexpr Hunter kHunters[] = {
     // playerspd matches GetPlayerCharacter(0)'s speed. Served the host alone, it walked off to the host after a client fed it,
     // where in single player it stays with the player.
     {L"npc_arirFollower_C", SP::kPlayerPawn},
+    // The rock thrower throws each few seconds while GetPlayerPawn(0) stands in its box: served the host alone, a client in
+    // its box drew no rocks. Served the nearest living player, the one in its box.
+    {L"rockThrower_C", SP::kPlayerPawn},
 };
 // [dev] the hunt probe's red (config_registry_rows_dev.inc): Krampus is served through GetPlayerPawn(0) alone.
 bool StabOff() {
@@ -53,6 +56,11 @@ bool StabOff() {
 // [dev] the feedstay probe's red: the hunting Ariral is not served.
 bool ArirOff() {
     static const bool s = coop::config::ResolveFlag(coop::config_registry::rows::hunt_arir_off);
+    return s;
+}
+// [dev] the rockthrow probe's red: the rock thrower is not served.
+bool RockOff() {
+    static const bool s = coop::config::ResolveFlag(coop::config_registry::rows::hunt_rock_off);
     return s;
 }
 constexpr uint64_t kPeriodMs = 1000;
@@ -133,6 +141,7 @@ void ServeAll() {
     for (const Hunter& h : kHunters) {
         if (!SP::SeamsReady(h.seams)) continue;
         if (ArirOff() && std::wcscmp(h.cls, L"npc_arirFollower_C") == 0) continue;
+        if (RockOff() && std::wcscmp(h.cls, L"rockThrower_C") == 0) continue;
         s_found.clear();
         void* const base = ue_wrap::object_index::IsSeeded() ? ue_wrap::object_index::ClassByName(h.cls) : nullptr;
         if (!base) continue;
