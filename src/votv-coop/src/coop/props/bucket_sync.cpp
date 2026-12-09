@@ -689,11 +689,12 @@ void OnStateWire(const uint8_t* bytes, size_t len, int senderSlot) {
 }
 
 void OnDisconnect() {
-    if (CountOf(Count::FillAsked) || CountOf(Count::FillApplied) || CountOf(Count::FillRefused))
-        UE_LOGI("bucket_sync: fills -- a client asked %llu, the host wrote %llu, refused %llu",
-                static_cast<unsigned long long>(CountOf(Count::FillAsked)),
+    if (CountOf(Count::FillAsked) || CountOf(Count::FillApplied) || CountOf(Count::FillRefused) || CountOf(Count::FillOutOfReach))
+        UE_LOGI("bucket_sync: fills -- a client asked %llu, the host wrote %llu, refused %llu; rises out of this player's "
+                "reach not asked %llu", static_cast<unsigned long long>(CountOf(Count::FillAsked)),
                 static_cast<unsigned long long>(CountOf(Count::FillApplied)),
-                static_cast<unsigned long long>(CountOf(Count::FillRefused)));
+                static_cast<unsigned long long>(CountOf(Count::FillRefused)),
+                static_cast<unsigned long long>(CountOf(Count::FillOutOfReach)));
     if (CountOf(Count::RowsSent) || CountOf(Count::RowsApplied))
         UE_LOGI("bucket_sync: session end -- rows sent %llu (join %llu), applied %llu, refused %llu",
                 static_cast<unsigned long long>(CountOf(Count::RowsSent)),

@@ -63,7 +63,7 @@ uint32_t MarkDirty(void* actor);
 // write) until the host's answer, its row, comes: that row ends the ask, whether the host took the fill or refused it. Only a
 // further rise is asked again; a refused element waits 1 s before its next ask (doubling to 8 s on each refusal in a row),
 // and an ask with no answer in 3 s is given up and the host's row kept. False when the copy is not a rising water bucket,
-// it is waiting, or the ask could not go.
+// it lies beyond this player's reach (3 m, the host's own judge), it is waiting, or the ask could not go.
 bool NoteLocalFill(void* copy);
 
 // HOST: a client's BucketFillAsk (coop/dispatch/event_dispatch_prop_drive): water the sender's carried bucket took on its own.
@@ -81,7 +81,7 @@ bool SendRowTo(int slot, void* actor);
 enum class Count : uint8_t {
     RowsSent, JoinRows, RowsApplied, RowsRefused, PinWrites, PlainTicksRefused, ConcreteTicksRefused, ConcreteTicksRan,
     DeleteAlcRefused, RecordsNotAwaited, RecordsOutOfRange, FamilyApplies, FamilyApplyFailures, WireRefused,
-    FillAsked, FillApplied, FillRefused, kCount
+    FillAsked, FillApplied, FillRefused, FillOutOfReach, kCount
 };
 void Note(Count c);
 uint64_t CountOf(Count c);

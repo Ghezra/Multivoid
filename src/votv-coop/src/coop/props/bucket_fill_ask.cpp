@@ -204,6 +204,18 @@ bool NoteLocalFill(void* copy) {
     if (!row || row->type != N::kBucketPlain) return false;
     B::Plain now;
     if (!B::ReadPlain(copy, now) || !std::isfinite(now.height) || !(now.height > row->level + kFillEps)) return false;
+    // A copy beyond this player's reach took water by its own tick (a bucket left in a lake), not by this player's dip: the
+    // host refuses such an ask by the same reach, so none goes and the host's row stands. Its own copy fills as it lies.
+    {
+        void* const me = coop::players::Registry::Get().Local();
+        ue_wrap::FVector at{}, by{};
+        if (!me || !E::TryGetActorLocation(copy, at) || !E::TryGetActorLocation(me, by)) return false;
+        const float dx = at.X - by.X, dy = at.Y - by.Y, dz = at.Z - by.Z;
+        if (dx * dx + dy * dy + dz * dz > kFillReachCm * kFillReachCm) {
+            Note(Count::FillOutOfReach);
+            return false;
+        }
+    }
     const uint64_t t = Now();
     const auto it = g_fillAsked.find(eid);
     if (it != g_fillAsked.end()) {

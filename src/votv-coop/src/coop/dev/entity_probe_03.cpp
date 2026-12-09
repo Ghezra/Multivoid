@@ -255,17 +255,31 @@ void FillStep(coop::net::Session& session, bool host, uint64_t t) {
                 coop::teleport_client::OrderToPose(session, 1, to, ue_wrap::FRotator{}) ? 1 : 0);
     }
     if (slot1 && s_step == 0 && t >= 45000u) s_step = 1;
-    if (slot1 && s_step == 1 && t >= 55000u) {
-        s_step = 2;
+    // Slot 1's dips wait for the host's send to land it beside each bucket (its clock lags the host's, so a dip by its clock
+    // alone could come after the host had sent it on), then 2 s more.
+    static uint64_t s_besideAt = 0;
+    auto beside = [&](const ue_wrap::FVector& spot) {
+        ue_wrap::FVector mine{};
+        if (!E::TryGetActorLocation(me, mine)) return false;
+        const float dx = mine.X - spot.X, dy = mine.Y - spot.Y;
+        if (dx * dx + dy * dy > 250.f * 250.f) {
+            s_besideAt = 0;
+            return false;
+        }
+        if (!s_besideAt) s_besideAt = t;
+        return t >= s_besideAt + 2000u;
+    };
+    if (slot1 && s_step == 1 && beside(s_wetAt)) {
+        s_step = 3;
+        s_besideAt = 0;
         void* const b = nearestBucket(s_wetAt);
-        UE_LOGI("[FILL] client: its copy of the wet bucket to 30 (found=%d)",
+        UE_LOGI("[FILL] client: beside the wet bucket, its copy to 30 (found=%d)",
                 b && ue_wrap::bucket::WritePlain(b, 30.f, 0, 0.f, false, false) ? 1 : 0);
     }
-    if (slot1 && s_step == 2 && t >= 65000u) s_step = 3;   // the host sent it beside the dry bucket at 64 s
-    if (slot1 && s_step == 3 && t >= 75000u) {
+    if (slot1 && s_step == 3 && beside(s_dryAt)) {
         s_step = 4;
         void* const b = nearestBucket(s_dryAt);
-        UE_LOGI("[FILL] client: its copy of the dry bucket to 25 (found=%d)",
+        UE_LOGI("[FILL] client: beside the dry bucket, its copy to 25 (found=%d)",
                 b && ue_wrap::bucket::WritePlain(b, 25.f, 0, 0.f, false, false) ? 1 : 0);
     }
     // HOST: each frame, a drop of the wet bucket's water names what its Sphere overlaps (the game's splash takes 1-2 cm off

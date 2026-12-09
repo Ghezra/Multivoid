@@ -106,8 +106,11 @@ A bucket a client carries into water fills from the game's tick on the client's 
 copy's next tick, took the water back. Now (`coop/props/bucket_sync`, `BucketFillAsk`) the pin reads the copy before it writes:
 a rise past the host's last row is asked of the host with the level reached, and the copy keeps its water until the host's
 answer, its row, which ends the ask; only a further rise asks again. A refused bucket waits 1 s before its next ask,
-doubling to 8 s on each refusal in a row (a copy floating in water fills at every tick of its own), and an ask with no
-answer in 3 s is given up. The host
+doubling to 8 s on each refusal in a row, and an ask with no answer in 3 s is given up. A copy beyond 3 m of this player
+(a bucket left in a lake fills at every tick of its own) asks nothing and is put back to the host's row: the host would
+refuse it by the same reach, so before this the copy asked every 8 s for as long as it lay there. `[V]` (`fill`, three
+peers): the wet bucket dipped beside it asked once and was written, the dry one was refused, and the wet bucket left in the
+lake asked no more (2 asks in the run, 11 to 13 before). The host
 judges it on its own copy, by the game's own fill rule: the sender's body within 3 m of it, the copy upright, a water volume's
 box holding its bottom point, and the level no higher than that water's surface less its bottom point, nor `maxHeight`. Both
 the box and the surface are widened by 40 cm, as the host's copy of a carried bucket is its holder's hand mirror, which stands
