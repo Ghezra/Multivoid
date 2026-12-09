@@ -88,8 +88,9 @@ it, and the hold's first pose ends the host's coast ("taken by a hand"). A copy 
 taken goes back to the coast, so its next pose parks it and its End applies, and asks the host where it rests
 (`coop/props/coast_grab`; the grab's prelude yields too). `[V]` (`coop/dev/entity_probe`, `bagselect` mode, three peers,
 build 366): slot 1 took a bag and a floppy disc the host had just dropped 0.3 s after aiming at them, the host's coast ending
-taken by a hand; with `VOTVCOOP_COAST_GRAB_OFF=1` neither was taken, and the same disc was once it rested. A bag in water is
-`[?]`: the drill could not stand slot 1 within reach of the water.
+taken by a hand; with `VOTVCOOP_COAST_GRAB_OFF=1` neither was taken, and the same disc was once it rested. A bag the host
+dropped on the largest lake near the base, slot 1 sent beside it by the host 8 s later, was taken 0.24 s after it reached it,
+the fix on or off: its coast had ended while it floated. The command room's shower water is not driven.
 
 ## A prop that moves on its own, and a copy that rests apart
 

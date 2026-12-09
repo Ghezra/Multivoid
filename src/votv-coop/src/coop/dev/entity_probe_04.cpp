@@ -392,15 +392,18 @@ void CamScreenStep(bool host, uint64_t t) {
 
 // VOTVCOOP_ENTITY_PROBE=bagselect: how soon a client can look at and take a trash bag, against a resting floppy disc
 // (Ghezra/Multivoid issue 45). HOST: 70 s a garbage bag spawned 1.5 m in front of its player (it falls and coasts);
-// 90 s one dropped 60 cm above the surface of the water volume nearest it. CLIENT slot 1, for each new bag and once for the floppy
-// disc nearest it: stands 1.2 m from it (the far bag and the disc only), aims at it, and logs the milliseconds until its
-// look-at names it and until a press of use takes it into its hand, or that it never did within 8 s (`[BAGS]`).
+// 90 s one dropped 60 cm above the surface of the largest open water within 300 m (the nearest lies under the base), and 8 s
+// later slot 1 sent beside it where it floats (a client's own teleport does not move its puppet on the host). CLIENT slot 1,
+// for each new bag and once for the floppy disc nearest it: stands 1.2 m from it (the dropped bag and the disc; the floating
+// bag once the host's send lands it within 3 m), aims at it, and logs the milliseconds until its look-at names it and until a
+// press of use (once the game shows it as looked at, at most 3 s) takes it into its hand, or that it never did within 8 s
+// (`[BAGS]`).
 bool BagSelectMode() {
     static const bool v = coop::config::ReadEnv("VOTVCOOP_ENTITY_PROBE") == "bagselect";
     return v;
 }
 
-void BagSelectStep(bool host, uint64_t t) {
+void BagSelectStep(coop::net::Session& session, bool host, uint64_t t) {
     namespace E = ue_wrap::engine;
     void* const me = coop::players::Registry::Get().Local();
     if (!me) return;
@@ -428,31 +431,47 @@ void BagSelectStep(bool host, uint64_t t) {
             void* const disc = cls ? E::SpawnActor(cls, at) : nullptr;
             UE_LOGI("[BAGS] host: a floppy disc dropped in front at (%.0f,%.0f,%.0f) %p", at.X, at.Y, at.Z, disc);
         }
+        static void* s_floater = nullptr;
         if (s_hostPhase == 4 && t >= 90000u) {
-            s_hostPhase = 2;
+            s_hostPhase = 5;
             static void* found[64];
             const int n = ue_wrap::world_instances::Find(L"waterVolume_C", found, 64);
-            void* best = nullptr;
-            float bestD = 1e30f;
+            float bestArea = 0.f;
             ue_wrap::FVector bestAt{};
             for (int i = 0; i < n; ++i) {
-                ue_wrap::FVector at{};
-                if (!E::TryGetActorLocation(found[i], at)) continue;
-                const float d = (at.X - mine.X) * (at.X - mine.X) + (at.Y - mine.Y) * (at.Y - mine.Y);
-                if (d < bestD) { bestD = d; best = found[i]; bestAt = at; }
+                const int32_t bo = R::FindPropertyOffset(R::ClassOf(found[i]), L"Box");
+                const int32_t dw = R::FindPropertyOffset(R::ClassOf(found[i]), L"depth_w");
+                void* const box = bo >= 0 ? *reinterpret_cast<void**>(static_cast<char*>(found[i]) + bo) : nullptr;
+                const int32_t eo = box ? R::FindPropertyOffset(R::ClassOf(box), L"BoxExtent") : -1;
+                ue_wrap::FVector c{}, ext{}, scale{};
+                if (!box || dw < 0 || eo < 0 || !E::TryGetComponentLocation(box, c) || !E::TryGetComponentWorldScale(box, scale))
+                    continue;
+                float surface = 0.f;
+                std::memcpy(&surface, static_cast<char*>(found[i]) + dw, sizeof(surface));
+                std::memcpy(&ext, static_cast<char*>(box) + eo, sizeof(ext));
+                const float area = std::fabs(ext.X * scale.X * ext.Y * scale.Y);
+                const float d = (c.X - mine.X) * (c.X - mine.X) + (c.Y - mine.Y) * (c.Y - mine.Y);
+                if (d < 30000.f * 30000.f && area > bestArea) {
+                    bestArea = area;
+                    bestAt = ue_wrap::FVector{c.X, c.Y, surface};
+                }
             }
-            UE_LOGI("[BAGS] host: %d water volume(s), the nearest %.0f m away", n, best ? std::sqrt(bestD) / 100.f : -1.f);
-            // Above the water's surface, the top of its box, as a player drops a bag into it.
-            float top = bestAt.Z;
-            const int32_t boxOff = best ? R::FindPropertyOffset(R::ClassOf(best), L"Box") : -1;
-            void* const box = boxOff >= 0 ? *reinterpret_cast<void**>(static_cast<char*>(best) + boxOff) : nullptr;
-            ue_wrap::ParamFrame ext(box ? R::FindDispatchFunctionCached(R::ClassOf(box), L"GetScaledBoxExtent") : nullptr);
-            if (ext.valid() && ue_wrap::Call(box, ext)) {
-                ue_wrap::FVector c{};
-                E::TryGetComponentLocation(box, c);
-                top = c.Z + ext.Get<ue_wrap::FVector>(L"ReturnValue").Z;
+            UE_LOGI("[BAGS] host: %d water volume(s); the largest within 300 m has its surface at (%.0f,%.0f,%.0f)", n, bestAt.X,
+                    bestAt.Y, bestAt.Z);
+            if (bestArea > 0.f) {
+                void* const cls = CR::ResolveClass(L"prop_garbageBag_C", CR::AnyFamily(), CR::Load::Immediate).cls;
+                const ue_wrap::FVector at{bestAt.X, bestAt.Y, bestAt.Z + 60.f};
+                s_floater = cls ? E::SpawnActor(cls, at) : nullptr;
+                UE_LOGI("[BAGS] host: a bag dropped above the water at (%.0f,%.0f,%.0f) %p", at.X, at.Y, at.Z, s_floater);
             }
-            if (best) spawnBag({bestAt.X, bestAt.Y, top + 60.f}, "dropped above the water");
+        }
+        if (s_hostPhase == 5 && t >= 98000u) {
+            s_hostPhase = 2;
+            ue_wrap::FVector bag{};
+            if (s_floater && R::IsLive(s_floater) && E::TryGetActorLocation(s_floater, bag))
+                UE_LOGI("[BAGS] host: the bag floats at (%.0f,%.0f,%.0f); slot 1 sent beside it ok=%d", bag.X, bag.Y, bag.Z,
+                        coop::teleport_client::OrderToPose(session, 1, {bag.X + 90.f, bag.Y, bag.Z + 40.f},
+                                                           ue_wrap::FRotator{0.f, 180.f, 0.f}) ? 1 : 0);
         }
         if (t >= 150000u && s_hostPhase == 2) {
             s_hostPhase = 3;
@@ -469,6 +488,7 @@ void BagSelectStep(bool host, uint64_t t) {
     static void* s_retry = nullptr;
     static uint64_t s_retryAt = 0;
     static bool s_discDone = false;
+    static bool s_waitReach = false;
     auto standBy = [&](void* target) {
         ue_wrap::FVector at{};
         if (!E::TryGetActorLocation(target, at)) return;
@@ -493,16 +513,7 @@ void BagSelectStep(bool host, uint64_t t) {
             const float d = std::sqrt((at.X - mine.X) * (at.X - mine.X) + (at.Y - mine.Y) * (at.Y - mine.Y));
             s_target = o;
             s_what = d > 600.f ? "the bag in the water" : "the dropped bag";
-            if (d > 600.f) {
-                // In the water: 70 cm from the bag, at its height, so it is within the hand's reach of the eye.
-                ue_wrap::FVector bag{};
-                E::TryGetActorLocation(o, bag);
-                const float dx = mine.X - bag.X, dy = mine.Y - bag.Y, dd = std::sqrt(dx * dx + dy * dy);
-                E::TeleportTo(me, {bag.X + (dd > 1.f ? dx / dd : 1.f) * 70.f, bag.Y + (dd > 1.f ? dy / dd : 0.f) * 70.f, bag.Z},
-                              {0.f, 0.f, 0.f});
-            } else {
-                standBy(o);
-            }
+            if (d <= 600.f) standBy(o);   // the floating bag is reached by the host's send
             break;
         }
         // The rested retry of the dropped disc.
@@ -561,6 +572,7 @@ void BagSelectStep(bool host, uint64_t t) {
         }
         if (!s_target) return;
         s_aimAt = ::GetTickCount64();
+        s_waitReach = true;
         s_lookMs = 0;
         ue_wrap::FVector at{}, now{};
         E::TryGetActorLocation(s_target, at);
@@ -569,6 +581,17 @@ void BagSelectStep(bool host, uint64_t t) {
                 at.Y, at.Z, now.X, now.Y, now.Z, coop::prop_drive_stream::IsParked(s_target) ? 1 : 0);
     }
     const uint64_t now = ::GetTickCount64();
+    // The floating bag: no aim until the host's send has put this player within 3 m of it; the clock starts there.
+    if (s_waitReach) {
+        ue_wrap::FVector at{};
+        if (!R::IsLive(s_target) || !E::TryGetActorLocation(s_target, at)) return;
+        const float dx = mine.X - at.X, dy = mine.Y - at.Y;
+        if (dx * dx + dy * dy > 300.f * 300.f) return;
+        s_waitReach = false;
+        s_aimAt = now;
+        UE_LOGI("[BAGS] client: within reach of %s at (%.0f,%.0f,%.0f), parked by the coast=%d", s_what, at.X, at.Y, at.Z,
+                coop::prop_drive_stream::IsParked(s_target) ? 1 : 0);
+    }
     static std::unique_ptr<coop::director::AimedGrab> s_grab;
     static void* s_grabFor = nullptr;
     // A player looks before pressing: the aim is held ten ticks, so the game's own look-at has run on it.
@@ -584,16 +607,43 @@ void BagSelectStep(bool host, uint64_t t) {
         s_lookMs = now - s_aimAt + 1;
         UE_LOGI("[BAGS] client: the trace took %s after %llu ms", s_what, static_cast<unsigned long long>(s_lookMs - 1));
     }
-    if (s_grab->Aimed() && ++s_aimedTicks == 10) {
+    // A player presses once the game shows the prop as looked at (its look flag, on this prop): the press waits for it, at
+    // least 10 ticks of aim and at most 3 s.
+    int32_t lo = -1;
+    uint8_t lm = 0;
+    const bool looking = R::FindBoolProperty(R::ClassOf(me), L"isLookingAt", lo, lm) && (static_cast<const uint8_t*>(me)[lo] & lm);
+    const bool shown = looking && E::ReadMainPlayerLookAtActor(me) == s_target;
+    // A floating bag bobs and drifts: until the game shows it, the aim follows its bounds centre, as a player's eye does.
+    if (s_grab->Aimed() && s_aimedTicks >= 0 && !shown) {
+        ue_wrap::FVector c{}, ext{};
+        if (E::GetActorBounds(s_target, /*onlyColliding=*/true, c, ext)) {
+            const ue_wrap::FVector cam = E::GetCameraLocation();
+            const float dx = c.X - cam.X, dy = c.Y - cam.Y, dz = c.Z - cam.Z;
+            const ue_wrap::FRotator r{std::atan2(dz, std::sqrt(dx * dx + dy * dy)) * 57.29578f, std::atan2(dy, dx) * 57.29578f, 0.f};
+            E::SetControlRotation(E::GetController(me), r);
+        }
+    }
+    if (s_grab->Aimed() && s_aimedTicks >= 0 && ++s_aimedTicks >= 10 && (shown || now - s_aimAt > 3000u)) {
+        s_aimedTicks = -1;   // pressed
         // What the game's use reads at the press: the player's look flag, and the body it looks at.
-        int32_t lo = -1;
-        uint8_t lm = 0;
-        const bool looking = R::FindBoolProperty(R::ClassOf(me), L"isLookingAt", lo, lm) && (static_cast<const uint8_t*>(me)[lo] & lm);
         void* const root = E::RootComponentOf(s_target);
         const int32_t smo = R::FindPropertyOffset(R::ClassOf(s_target), L"StaticMesh");
         void* const sm = smo >= 0 ? *reinterpret_cast<void**>(static_cast<char*>(s_target) + smo) : nullptr;
+        void* const la = E::ReadMainPlayerLookAtActor(me);
+        if (std::strcmp(s_what, "the bag in the water") == 0) {
+            const ue_wrap::FVector cam = E::GetCameraLocation();
+            ue_wrap::FVector bag{};
+            E::TryGetActorLocation(s_target, bag);
+            UE_LOGI("[BAGS] client: at the water press -- camera (%.0f,%.0f,%.0f), the bag (%.0f,%.0f,%.0f), %.0f cm apart; "
+                    "screenshot=%d", cam.X, cam.Y, cam.Z, bag.X, bag.Y, bag.Z,
+                    std::sqrt((cam.X - bag.X) * (cam.X - bag.X) + (cam.Y - bag.Y) * (cam.Y - bag.Y) + (cam.Z - bag.Z) * (cam.Z - bag.Z)),
+                    harness::screenshot::Capture(L"bag-water-press") ? 1 : 0);
+        }
+        void* const hc = E::ReadMainPlayerHitComponent(me);
+        UE_LOGI("[BAGS] client: at the press -- lookAtActor %ls, hit component %ls of %ls", la ? R::ClassNameOf(la).c_str() : L"none",
+                hc ? R::ClassNameOf(hc).c_str() : L"none", E::ReadMainPlayerHitActor(me) ? R::ClassNameOf(E::ReadMainPlayerHitActor(me)).c_str() : L"none");
         UE_LOGI("[BAGS] client: at the press -- isLookingAt=%d lookAtActor is it=%d root simulates=%d StaticMesh simulates=%d "
-                "parked=%d", looking ? 1 : 0, E::ReadMainPlayerLookAtActor(me) == s_target ? 1 : 0,
+                "parked=%d", looking ? 1 : 0, la == s_target ? 1 : 0,
                 root && E::IsComponentSimulatingPhysics(root) ? 1 : 0, sm && E::IsComponentSimulatingPhysics(sm) ? 1 : 0,
                 coop::prop_drive_stream::IsParked(s_target) ? 1 : 0);
         s_grab->Fire();

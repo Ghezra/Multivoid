@@ -244,7 +244,7 @@ replacement for the position key.
 | a native a joiner has not bound | the host | only host messages move it (converts, position corrections, pose streams); the joiner runs no morph of it (`coop/props/trash_morph_gate`), and a clump of it is held still from its load spawn (`coop/props/trash_native_hold`) |
 | a shovel's or rake's scoop | the host, by intent | a client's `turnIntoScrap` is refused and sent as the pile's id and place; the host queues it and runs it, reach-checked, at four a second, for a sender holding a shovel or a rake |
 | a rake's sweep of fallen leaves | the host, by intent | a client's clump is taken back and the sweep sent as the leaf's place; the host makes the clump and ends the leaf, rake- and reach-checked |
-| bagging a pile | the host, by intent | a client's press is refused at the script-body gate and sent as the target's id; the host spawns the bag and destroys the target, so the prop seams carry both |
+| bagging a pile | the host, by intent | a client's press is refused at the script-body gate and sent as the target's id; the host spawns the bag and destroys the target, so the prop seams carry both. `[V]` the host's own folded bag (its `playerHandUse_LMB`) on three piles, 4 m, 46 m and 2 km from it (`coop/dev/entity_probe` `bagreal`): every peer, the one that joined after too, ended with the host's piles and bags |
 
 ## Wire messages
 

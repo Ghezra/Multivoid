@@ -126,7 +126,7 @@ void Tick(coop::net::Session* session) {
         return;
     }
     if (BagSelectMode()) {
-        BagSelectStep(host, t);
+        BagSelectStep(*session, host, t);
         return;
     }
     if (QuitGameMode()) {
@@ -179,6 +179,10 @@ void Tick(coop::net::Session* session) {
     }
     if (Dig2Mode()) {
         Dig2Step(*session, host, t);
+        return;
+    }
+    if (BagRealMode()) {
+        BagRealStep(*session, host, t);
         return;
     }
     if (BadSunDeathMode()) {
