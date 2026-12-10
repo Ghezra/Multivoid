@@ -34,7 +34,7 @@ inline constexpr uint32_t kMagic = 0x564D5450u;
 // This file is past the 1500-line hard cap and stays there: it is the single-feature exception the
 // rule names. One wire format, whose enum, payload structs and static_asserts are read together;
 // splitting it would put a kind's number in one file and its bytes in another.
-inline constexpr uint16_t kProtocolVersion = 433;
+inline constexpr uint16_t kProtocolVersion = 434;
 
 // The build line. Ghezra/Multivoid's builds are their own line, shown "bg283" where upstream's are "b283": its numbers
 // are minted apart from upstream's, so the same number names two different wires. A line build sets kLineBit, and
@@ -1864,6 +1864,13 @@ enum class ReliableKind : uint16_t {
     // HOST->the asker: the print granted (the capture is to follow as PhotoImage op 1) or refused. Never relayed.
     // PhotoGrantPayload.
     PhotoGrant = 468,
+
+    // Host to all clients, including late joiners: one sample of all five connected bodies.
+    LaptopEquipmentState = 469,
+    // Client to host: use, release, or throw one of the base PC's parts.
+    LaptopEquipmentIntent = 470,
+    // Host to the requesting client: the result of that client's most recent request.
+    LaptopEquipmentAnswer = 471,
     // CLIENT->HOST a glue point its player's glue bottle left on a prop (coop/props/joint_sync): the host judges it and
     // makes it on its copy of that prop, sent to all as GlueBorn. Never relayed; not pre-world. GlueBornPayload.
     GlueAsk = 430,
@@ -4136,6 +4143,29 @@ struct SwingerRestPosePayload {
     float   locX, locY, locZ;             // 12
     float   rotPitch, rotYaw, rotRoll;    // 12
 };
+
+inline constexpr uint8_t kLaptopEquipmentCount = 5;
+inline constexpr uint8_t kLaptopEquipmentFree = 0xff;
+struct LaptopEquipmentPose {
+    float x, y, z, pitch, yaw, roll;
+    uint8_t holder;
+};
+struct LaptopEquipmentStatePayload {
+    LaptopEquipmentPose parts[kLaptopEquipmentCount];
+};
+enum class LaptopEquipmentAction : uint8_t { Grab, Release, Throw };
+struct LaptopEquipmentIntentPayload {
+    uint16_t request;
+    uint8_t part;
+    LaptopEquipmentAction action;
+};
+struct LaptopEquipmentAnswerPayload {
+    uint16_t request;
+    uint8_t held;
+};
+static_assert(sizeof(LaptopEquipmentStatePayload) == 125);
+static_assert(sizeof(LaptopEquipmentIntentPayload) == 4);
+static_assert(sizeof(LaptopEquipmentAnswerPayload) == 3);
 static_assert(sizeof(SwingerRestPosePayload) == 56, "SwingerRestPosePayload must be 56 bytes");
 static_assert(sizeof(SwingerRestPosePayload) <= 256 - 20 - 8,
               "SwingerRestPosePayload must fit in one reliable datagram");

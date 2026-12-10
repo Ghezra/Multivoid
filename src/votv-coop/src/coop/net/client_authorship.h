@@ -228,6 +228,7 @@ constexpr ClientAuthorship AuthorshipOf(ReliableKind k) {
     case ReliableKind::SusHoleIntent:
     case ReliableKind::CameraToggleIntent:
     case ReliableKind::LaptopTabReport:
+    case ReliableKind::LaptopEquipmentIntent:
     case ReliableKind::PropDriveEnd:
     case ReliableKind::PropSyncClaim:
     case ReliableKind::DevParityReport:
@@ -345,6 +346,8 @@ constexpr ClientAuthorship AuthorshipOf(ReliableKind k) {
     case ReliableKind::CameraActiveState:
     case ReliableKind::CameraLightState:
     case ReliableKind::LaptopTabState:
+    case ReliableKind::LaptopEquipmentState:
+    case ReliableKind::LaptopEquipmentAnswer:
     case ReliableKind::AtvSetComplete:
     case ReliableKind::PropSyncAnswer:
     case ReliableKind::PropHoldRefused:
