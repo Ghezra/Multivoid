@@ -43,6 +43,10 @@ struct Counts {
     uint32_t played = 0;          // a peer's sound played here
     uint16_t lastPlayedHere = 0;  // the index of the last of the first
     uint16_t lastPlayed = 0;      // the index of the last of the fourth
+    uint32_t ownImpacts = 0;      // a client: a prop's impact its own simulating copy played here
+    uint32_t impactsSkippedOwn = 0;     // a client: a host impact not played, one of its own just played there
+    uint32_t impactsSkippedBurst = 0;   // a client: a host impact not played, over the burst cap
+    uint32_t impactsSkippedOff = 0;     // a client: a host impact not played, client_park_rest off (its copies strike)
     uint32_t refused[static_cast<int>(Refusal::kCount)] = {};
 };
 Counts GetCounts();

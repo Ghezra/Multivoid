@@ -2,7 +2,7 @@
 // same way, so the wire names a sound by its place in the table and never by a path.
 //
 // An entry is every distinct sound the game's `list_physSound` table names in its impact column (what a melee hit plays
-// for the struck material), plus the vent knocker's knock, the church's bell, a scrubbed grime decal's squelch and the
+// for the struck material, and a prop's physics impact for the surface it struck), plus the vent knocker's knock, the church's bell, a scrubbed grime decal's squelch and the
 // sounds a cleaning item in the hand plays to its own player alone (a mop's or a sponge's dip, a bucket's scoop, its
 // water thrown out, its fuel poured). The entries are sorted by path, so the
 // order is the same on every peer whatever order the game's table stores its rows in, and a peer's table is identified
@@ -29,6 +29,7 @@ enum Caller : uint8_t {
     kGrime  = 8,   // grime_C's clean: a scrubbed decal's squelch, from the machine whose player cleaned it
     kHand   = 16,  // a held cleaning item's PlaySound2D, sent placed at its player, from that player's machine
     kArir   = 32,  // npc_arirFollower_C's ubergraph (the lantern prank's slapper too): an actor of the host's world
+    kImpact = 64,  // comp_physicsImpact_C's ubergraph (hitcpp): a prop's landing or knock, from the host's physics
 };
 
 struct Entry {

@@ -113,7 +113,7 @@ bool Ready() {
     std::vector<Entry> entries;
     entries.reserve(cues.size() + 6);
     for (const std::wstring& c : cues)
-        entries.push_back({c, static_cast<uint8_t>(kAttack | kArir), kAttDefault, 1.f, 1.f, 1.f, 1.f});
+        entries.push_back({c, static_cast<uint8_t>(kAttack | kArir | kImpact), kAttDefault, 1.f, 1.f, 1.f, 1.f});
     entries.push_back({kKnockPath, kKnock, kAttDefaultNoAo, 1.f, 1.f, 0.5f, 0.5f});
     entries.push_back({kBellPath, kBell, nullptr, 1.f, 1.f, 0.8f, 1.f});
     // A path the impact column names already takes the cleaning callers on its one entry.

@@ -7,6 +7,7 @@
 #include "coop/net/protocol.h"
 #include "coop/net/session.h"
 #include "coop/player/players_registry.h"
+#include "coop/props/prop_rest_park.h"
 #include "coop/world/sound_catalog.h"
 #include "coop/world/sound_judge.h"
 
@@ -27,6 +28,7 @@
 
 #include <windows.h>
 
+#include <algorithm>
 #include <atomic>
 #include <cmath>
 #include <cstdint>
@@ -34,6 +36,7 @@
 #include <string>
 #include <unordered_map>
 #include <unordered_set>
+#include <vector>
 
 namespace coop::sound_relay {
 namespace {
@@ -55,7 +58,11 @@ constexpr uint64_t kRefusalSayMs = 10000;
 // grime decal's own clean sound, sent by the machine that cleaned it -- grime_C::clean runs only where a sponge, a mop or a
 // cleaner scrubbed it (another peer takes the clean's dirt from coop/interactables/grime_sync, not from clean). `bit` is
 // the sound table's name for the caller: the sound it plays must allow it.
-enum class From : uint8_t { kOwnPlayer, kHostWorld, kGrime };
+// kHostProp: a prop's physics impact. The host's is sent to every client, which plays it with client_park_rest on: its copy
+// of a prop the host moves or rests is parked (coop/props/prop_rest_park) and strikes nothing. A client's own copy that
+// simulates here (in its hand, or just let go) still plays its impacts, and a host impact landing where one just played is
+// not played again. With the park off a client's copies strike for themselves, as before.
+enum class From : uint8_t { kOwnPlayer, kHostWorld, kGrime, kHostProp };
 struct Caller {
     const wchar_t* cls;
     const wchar_t* fn;
@@ -73,6 +80,9 @@ constexpr Caller kCallers[] = {
     // runs none of it, so its eating, swing, scream, slap, a door's punch (SpawnSoundAtLocation) and its laugh are the
     // host's. A subclass's calls are this function's.
     {L"npc_arirFollower_C", L"ExecuteUbergraph_npc_arirFollower", From::kHostWorld, C::kArir},
+    // A prop's impact sound (hitcpp, a custom event, so its frame is the component's ubergraph): the struck surface's
+    // sound from the impact column, played where the game played it, after every test the game made there.
+    {L"comp_physicsImpact_C", L"ExecuteUbergraph_comp_physicsImpact", From::kHostProp, C::kImpact},
 };
 constexpr int kCallerCount = static_cast<int>(sizeof(kCallers) / sizeof(kCallers[0]));
 
@@ -99,6 +109,38 @@ uint64_t g_nextRefusalSayMs[static_cast<int>(Refusal::kCount)] = {};
 std::unordered_set<std::wstring> g_uncataloguedSaid;
 std::unordered_set<std::wstring> g_loadFailedSaid;
 std::unordered_map<std::wstring, ue_wrap::CachedObjRef> g_assets;   // path -> the loaded asset
+
+// Impacts. The host sends at most kImpactSendPerSec a second (a pile's landing is a burst; the rest are dropped, counted).
+// A client keeps where its own impacts played for kOwnImpactMs, and plays no host impact within kOwnImpactCm of one; it
+// plays at most kImpactPlayPerWindow host impacts every kImpactWindowMs, as the game's own concurrency caps a burst.
+constexpr uint32_t kImpactSendPerSec = 40;
+constexpr uint64_t kOwnImpactMs = 500;
+constexpr float kOwnImpactCm = 50.f;
+constexpr uint32_t kImpactPlayPerWindow = 8;
+constexpr uint64_t kImpactWindowMs = 100;
+struct OwnImpact { float loc[3]; uint64_t ms; };
+std::vector<OwnImpact> g_ownImpacts;
+uint64_t g_impactSecond = 0, g_impactWindow = 0;
+uint32_t g_impactSentThisSecond = 0, g_impactPlayedThisWindow = 0;
+uint32_t g_impactSent = 0, g_impactCapped = 0, g_impactPlayed = 0, g_impactOwnSkipped = 0, g_impactBurstSkipped = 0;
+
+void NoteOwnImpact(const float at[3]) {
+    const uint64_t now = ::GetTickCount64();
+    g_ownImpacts.erase(std::remove_if(g_ownImpacts.begin(), g_ownImpacts.end(),
+                                      [now](const OwnImpact& o) { return now - o.ms > kOwnImpactMs; }),
+                       g_ownImpacts.end());
+    if (g_ownImpacts.size() < 64) g_ownImpacts.push_back({{at[0], at[1], at[2]}, now});
+}
+
+bool NearOwnImpact(const float at[3]) {
+    const uint64_t now = ::GetTickCount64();
+    for (const OwnImpact& o : g_ownImpacts) {
+        if (now - o.ms > kOwnImpactMs) continue;
+        const float dx = o.loc[0] - at[0], dy = o.loc[1] - at[1], dz = o.loc[2] - at[2];
+        if (dx * dx + dy * dy + dz * dz <= kOwnImpactCm * kOwnImpactCm) return true;
+    }
+    return false;
+}
 
 bool SendOff() {
     static const bool s = coop::config::ResolveFlag(coop::config_registry::rows::sound_send_off);
@@ -167,6 +209,31 @@ Verdict OnPlacedPre(const PlacedFn& at, void* source, const uint8_t* parms) {
         return Verdict::Cancel;
     }
     const From from = kCallers[i].from;
+    if (from == From::kHostProp) {
+        void* const sound = *reinterpret_cast<void* const*>(parms + at.offSound);
+        float loc[3];
+        std::memcpy(loc, parms + at.offLoc, sizeof(loc));
+        if (s->role() == N::Role::Client) {   // a copy simulating here struck something: its own sound, kept
+            ++g_counts.ownImpacts;
+            NoteOwnImpact(loc);
+            return Verdict::Run;
+        }
+        if (!sound) return Verdict::Run;
+        const uint64_t second = ::GetTickCount64() / 1000;
+        if (second != g_impactSecond) {
+            g_impactSecond = second;
+            g_impactSentThisSecond = 0;
+        }
+        if (g_impactSentThisSecond >= kImpactSendPerSec) {
+            ++g_impactCapped;
+            return Verdict::Run;
+        }
+        ++g_impactSentThisSecond;
+        SendSound(*s, sound, kCallers[i].bit, loc, at.offVol >= 0 ? *reinterpret_cast<const float*>(parms + at.offVol) : 1.f,
+                  at.offPitch >= 0 ? *reinterpret_cast<const float*>(parms + at.offPitch) : 1.f, kCallers[i].cls,
+                  kCallers[i].fn);
+        return Verdict::Run;
+    }
     if (from == From::kOwnPlayer ? source != coop::players::Registry::Get().Local()
         : from == From::kGrime   ? !ue_wrap::grime::IsGrime(source)
                                  : s->role() != N::Role::Host)
@@ -237,7 +304,8 @@ bool SendSound(N::Session& s, void* sound, uint8_t bit, const float at[3], float
     }
     ++g_counts.playedHere;
     g_counts.lastPlayedHere = index;
-    UE_LOGI("sound_relay: played here index %u '%ls'", static_cast<unsigned>(index), path.c_str());
+    const bool impact = bit == C::kImpact;   // a pile lands in dozens: counted, said at the session's end
+    if (!impact) UE_LOGI("sound_relay: played here index %u '%ls'", static_cast<unsigned>(index), path.c_str());
     if (SendOff()) {
         UE_LOGI("sound_relay: sound_send_off: index %u is not sent", static_cast<unsigned>(index));
         return false;
@@ -250,7 +318,11 @@ bool SendSound(N::Session& s, void* sound, uint8_t bit, const float at[3], float
     p.catalogue = C::Digest();
     s.SendReliable(N::ReliableKind::SoundAt, &p, sizeof(p));
     ++g_counts.sent;
-    UE_LOGI("sound_relay: sent index %u at (%.0f,%.0f,%.0f)", static_cast<unsigned>(index), p.loc[0], p.loc[1], p.loc[2]);
+    if (impact) {
+        if (++g_impactSent <= 3) UE_LOGI("sound_relay: a prop's impact sent, index %u (#%u)", static_cast<unsigned>(index), g_impactSent);
+    } else {
+        UE_LOGI("sound_relay: sent index %u at (%.0f,%.0f,%.0f)", static_cast<unsigned>(index), p.loc[0], p.loc[1], p.loc[2]);
+    }
     return false;
 }
 
@@ -401,6 +473,33 @@ void OnSoundAt(int senderSlot, const N::SoundAtPayload& p) {
         }
     }
     if (!std::isfinite(p.loc[0]) || !std::isfinite(p.loc[1]) || !std::isfinite(p.loc[2])) return;
+    // A client hears the host's prop impacts: none where its own copy just struck, and no more than a burst's worth.
+    const bool impact = !host && (entry->callers & C::kImpact) != 0;
+    if (impact) {
+        // With the rest park off every copy here simulates and strikes for itself, at its own places and times (a pile
+        // played 22 of its own against the host's 18, none within reach of a host one): the host's would be heard twice.
+        if (!coop::prop_rest_park::FlagSet()) {
+            ++g_counts.impactsSkippedOff;
+            return;
+        }
+        if (NearOwnImpact(p.loc)) {
+            ++g_impactOwnSkipped;
+            ++g_counts.impactsSkippedOwn;
+            return;
+        }
+        const uint64_t window = ::GetTickCount64() / kImpactWindowMs;
+        if (window != g_impactWindow) {
+            g_impactWindow = window;
+            g_impactPlayedThisWindow = 0;
+        }
+        if (g_impactPlayedThisWindow >= kImpactPlayPerWindow) {
+            ++g_impactBurstSkipped;
+            ++g_counts.impactsSkippedBurst;
+            return;
+        }
+        ++g_impactPlayedThisWindow;
+        ++g_impactPlayed;
+    }
     void* const sound = Asset(entry->path.c_str());
     if (!sound) return;
     void* const att = entry->attenuation ? Asset(entry->attenuation) : nullptr;
@@ -409,13 +508,20 @@ void OnSoundAt(int senderSlot, const N::SoundAtPayload& p) {
     ue_wrap::engine::PlaySoundAtLocation(local, sound, {out.loc[0], out.loc[1], out.loc[2]}, att, out.volume, out.pitch);
     ++g_counts.played;
     g_counts.lastPlayed = p.sound;
-    UE_LOGI("sound_relay: slot %d's index %u played '%ls' at (%.0f,%.0f,%.0f)", senderSlot, static_cast<unsigned>(p.sound),
-            entry->path.c_str(), p.loc[0], p.loc[1], p.loc[2]);
+    if (!impact || g_impactPlayed <= 3)
+        UE_LOGI("sound_relay: slot %d's index %u played '%ls' at (%.0f,%.0f,%.0f)", senderSlot, static_cast<unsigned>(p.sound),
+                entry->path.c_str(), p.loc[0], p.loc[1], p.loc[2]);
     // The host sends a client's judged sound to every other client, with the digest and the values it played.
     if (host) s->SendReliable(N::ReliableKind::SoundAt, &out, sizeof(out), senderSlot);
 }
 
 void OnDisconnect() {
+    if (g_impactSent || g_impactCapped || g_impactPlayed || g_impactOwnSkipped || g_impactBurstSkipped)
+        UE_LOGI("sound_relay: session end -- prop impacts: %u sent (%u over the send cap), %u played from the host, %u "
+                "skipped as this copy's own, %u skipped in a burst", g_impactSent, g_impactCapped, g_impactPlayed,
+                g_impactOwnSkipped, g_impactBurstSkipped);
+    g_impactSent = g_impactCapped = g_impactPlayed = g_impactOwnSkipped = g_impactBurstSkipped = 0;
+    g_ownImpacts.clear();
     ArmPlaced(g_play, &OnPlaySoundAtPre, false);
     if (g_spawnFn && g_spawnArmed && H::SetArmed(g_spawnFn, &OnSpawnSoundAtPost, false)) g_spawnArmed = false;
     if (g_fn2D && g_armed2D && H::SetArmed(g_fn2D, &OnPlaySound2DPre, false)) g_armed2D = false;
