@@ -52,6 +52,7 @@ bool g_client = false;
 uint64_t g_nextGuard = 0;
 size_t g_cursor = 0;
 unsigned g_yields = 0, g_reparks = 0, g_stackFreed = 0, g_touchFreed = 0;
+ue_wrap::FVector g_bodyAt{};   // this player's body on the last tick
 // The prop this player last held, and where it was on the last tick: one that still moves after the let-go knocks copies too.
 void* g_lastMover = nullptr;
 ue_wrap::FVector g_lastMoverAt{};
@@ -166,13 +167,15 @@ void Forget(void* actor) { g_parked.erase(actor); }
 
 namespace {
 
-// Gives physics to every parked copy `mover`'s bounds come within kTouchCm of, and to what rests on or in each.
-void FreeTouching(void* mover) {
+// Gives physics to every parked copy `mover`'s bounds come within kTouchCm of, and to what rests on or in each. For this
+// player's own body (`body`), not what it stands on: a copy whose top is at or under the body's feet.
+void FreeTouching(void* mover, bool body = false) {
     constexpr float kTouchCm = 4.f;
     constexpr float kNearCm = 200.f;   // the coarse cut on a copy's stored pose, before its bounds are read
     ue_wrap::FVector mo{}, mx{};
     if (!mover || !R::IsLive(mover) || !E::GetActorBounds(mover, true, mo, mx)) return;
     const float reach = std::sqrt(mx.X * mx.X + mx.Y * mx.Y + mx.Z * mx.Z) + kNearCm;
+    const float feet = mo.Z - mx.Z;
     std::vector<void*> hit;
     for (auto it = g_parked.begin(); it != g_parked.end();) {
         Entry& e = it->second;
@@ -181,7 +184,8 @@ void FreeTouching(void* mover) {
         ue_wrap::FVector oo{}, ox{};
         if (e.yielded || dx * dx + dy * dy + dz * dz > reach * reach || !other || other != it->first || other == mover ||
             !E::GetActorBounds(other, true, oo, ox) || std::fabs(oo.X - mo.X) > ox.X + mx.X + kTouchCm ||
-            std::fabs(oo.Y - mo.Y) > ox.Y + mx.Y + kTouchCm || std::fabs(oo.Z - mo.Z) > ox.Z + mx.Z + kTouchCm) {
+            std::fabs(oo.Y - mo.Y) > ox.Y + mx.Y + kTouchCm || std::fabs(oo.Z - mo.Z) > ox.Z + mx.Z + kTouchCm ||
+            (body && oo.Z + ox.Z <= feet + 6.f)) {
             ++it;
             continue;
         }
@@ -189,8 +193,8 @@ void FreeTouching(void* mover) {
         it = g_parked.erase(it);
         hit.push_back(other);
         if (++g_touchFreed <= 3 || (g_touchFreed % 50) == 0)
-            UE_LOGI("prop_rest_park: a parked '%ls' touched by what this player's hand moves -- given its physics (#%u)",
-                    R::ClassNameOf(other).c_str(), g_touchFreed);
+            UE_LOGI("prop_rest_park: a parked '%ls' touched by %s -- given its physics (#%u)", R::ClassNameOf(other).c_str(),
+                    body ? "this player's body" : "what this player's hand moves", g_touchFreed);
     }
     for (void* o : hit) FreeStackOn(o);
 }
@@ -198,6 +202,15 @@ void FreeTouching(void* mover) {
 void TickTouch() {
     void* const me = coop::players::Registry::Get().Local();
     if (!me) return;
+    // This player's body, while it moves: what it walks into gets its physics, so the body pushes it here as the game does and
+    // body_push's claim streams the push to the host (a parked copy would stand as a wall, and the host's puppet never
+    // reaches its own copy to push it).
+    ue_wrap::FVector bodyAt{};
+    if (E::TryGetActorLocation(me, bodyAt)) {
+        const float bx = bodyAt.X - g_bodyAt.X, by = bodyAt.Y - g_bodyAt.Y;
+        g_bodyAt = bodyAt;
+        if (bx * bx + by * by >= 0.25f) FreeTouching(me, /*body=*/true);
+    }
     E::MainPlayerGrabState grab{};
     void* const grabbed = E::ReadMainPlayerGrabState(me, grab) ? grab.grabbingActor : nullptr;
     if (grabbed) FreeTouching(grabbed);

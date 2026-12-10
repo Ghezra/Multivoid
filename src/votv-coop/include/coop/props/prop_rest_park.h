@@ -41,7 +41,8 @@ bool YieldToLook(void* actor);
 void FreeStackOn(void* actor);
 // The same, by touch, ticked: while this player's hand grabs a prop, or the prop it last held still moves after the let-go,
 // every parked copy that prop comes within a few cm of gets its physics (and what rests on or in that copy), so a carried or
-// dropped prop knocks into copies as it would into the host's. Called from Tick.
+// dropped prop knocks into copies as it would into the host's; and so does this player's own body as it walks, but for what
+// it stands on, so its push is the game's and body_push's claim streams it. Called from Tick.
 
 // A drive or a hand now moves `actor`: it is no longer parked at rest here.
 void Forget(void* actor);

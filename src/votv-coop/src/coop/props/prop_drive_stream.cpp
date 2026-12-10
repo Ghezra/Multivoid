@@ -21,6 +21,7 @@
 #include "coop/props/prop_wire_parity.h"      // the join converge's own physics restore
 #include "remote_prop_drive.h"                // RemoteHandHolderOf (impl-private, src-local, NOT under include/)
 #include "coop/player/local_streams.h"
+#include "coop/player/players_registry.h"
 #include "coop/player/hand_item.h"
 #include "coop/props/remote_prop.h"           // ResolveLiveActorByEid, IsActorUnderAnyDrive
 #include "ue_wrap/actors/prop.h"
@@ -29,6 +30,7 @@
 #include "ue_wrap/core/log.h"
 #include "ue_wrap/core/reflection.h"
 #include "ue_wrap/engine/engine.h"
+#include "ue_wrap/engine/engine_mainplayer.h"
 #include "ue_wrap/engine/engine_attach.h"      // IsActorRootBodyAtRest: whether the sleep took
 #include "ue_wrap/engine/world_identity.h"     // AddWorldChangeListener: a pending yield belongs to one world
 
@@ -542,6 +544,25 @@ void OnEnd(const coop::net::PropDriveEndPayload& p) {
         // here is stale outright and touches nothing.
         if (auto closed = g_endedGen.find(p.eid); closed != g_endedGen.end() && GenAfter(closed->second, p.gen))
             return;
+        // A generation this player's look took from the coast (YieldToLocalGrab) and no hand took since: only looked at, so the
+        // host's rest is its rest. Kept as the look left it, the copy rested where this machine's physics put it -- a
+        // woodchipper looked at as it fell hung 120 cm up, asleep, while the host's lay on the ground.
+        if (const auto gy = g_grabYieldedGen.find(p.eid); gy != g_grabYieldedGen.end() && gy->second == p.gen) {
+            void* const actor = coop::remote_prop::ResolveLiveActorByEid(p.eid);
+            void* const me = coop::players::Registry::Get().Local();
+            if (actor && PR::IsDescendantOfProp(actor) && !coop::prop_drive_host::InAHand(actor) &&
+                !(me && ue_wrap::engine::IsMainPlayerGrabbing(me, actor))) {
+                g_grabYieldedActor.erase(actor);
+                g_grabYieldedGen.erase(gy);
+                if (const auto y = g_yieldedGen.find(p.eid); y != g_yieldedGen.end() && y->second == p.gen) g_yieldedGen.erase(y);
+                AdvanceGen(g_endedGen, p.eid, p.gen);
+                ApplyEnd(actor, p, /*parkedHere=*/false);
+                coop::prop_rest_sync::WatchAfterEnd(actor);
+                UE_LOGI("[PROP-DRIVE] CLIENT END eid=%u gen=%u -> (%.1f,%.1f,%.1f) (looked at, never taken: the host's rest)",
+                        p.eid, static_cast<unsigned>(p.gen), p.x, p.y, p.z);
+                return;
+            }
+        }
         if (YieldedAtOrAfter(p.eid, p.gen)) {
             AdvanceGen(g_endedGen, p.eid, p.gen);
             UE_LOGI("[PROP-DRIVE] CLIENT END eid=%u gen=%u -- this generation was yielded or closed here (a "

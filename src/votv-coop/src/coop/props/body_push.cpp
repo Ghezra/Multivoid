@@ -2,7 +2,6 @@
 
 #include "coop/props/prop_drive_rules.h"
 #include "coop/props/body_push.h"
-#include "coop/props/prop_rest_park.h"
 
 #include "coop/config/config.h"
 #include "coop/config/config_registry.h"
@@ -295,9 +294,7 @@ void KeepNearest(std::vector<Watched>& fresh, size_t bodies) {
 void Settle(void* actor, const FVector& at, const Body& body, bool fell) {
     // A puppet's touch is its client's claim, unless a robot stands nearer: the host's brain drove that one.
     const float others = OthersCm2(body, at);
-    // client_park_rest: a client's copy is parked and never moves under its own body, so its puppet's touch here is the push,
-    // and the host streams it (prop_rest_park).
-    if (!fell && others <= kTouchCm * kTouchCm && RobotsCm2(body, at) >= others && !coop::prop_rest_park::FlagSet()) return;
+    if (!fell && others <= kTouchCm * kTouchCm && RobotsCm2(body, at) >= others) return;
     if (coop::prop_drive_host::IsDriven(actor)) return;   // a row streams it already: a let-go's, a verb's, a client's
     if (!Pushable(actor, at)) return;
     if (SettleOff()) return;
