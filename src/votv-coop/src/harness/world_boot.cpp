@@ -5,6 +5,7 @@
 #include "harness/pump.h"
 #include "harness/session_runtime.h"
 
+#include "coop/text/utf8_codec.h"  // FromUtf8Lossy: save names are UTF-8 on the way in
 #include "coop/config/config.h"
 #include "coop/items/player_inventory_sync.h"
 #include "coop/net/end_reason.h"
@@ -153,7 +154,7 @@ bool BootStorySaveBlocking(bool forceFresh, const wchar_t* slotOverride, int for
     } else {
         // VOTVCOOP_SAVE rides the row inside ResolveString.
         std::string slotA = cfg::ResolveString(coop::config_registry::rows::save);
-        slot.assign(slotA.begin(), slotA.end());  // ASCII slot name
+        slot = coop::text::FromUtf8Lossy(slotA.data(), slotA.size());  // the config is UTF-8: a Cyrillic slot stays one
     }
     if (freshBoot) {
         UE_LOGI("harness: target FRESH New Game (blank save) in mode %d (%s)", freshMode,
@@ -345,7 +346,8 @@ void DriveHostBootIfPending() {
     }
     auto b = std::make_shared<Boot>();
     b->ph = std::move(pending);
-    if (!b->ph.save.newGame) b->slot.assign(b->ph.save.slot.begin(), b->ph.save.slot.end());  // ASCII
+    // The host window's pick is UTF-8 (its Narrow): widened byte by byte, a Cyrillic name named no save (issue #88's logs).
+    if (!b->ph.save.newGame) b->slot = coop::text::FromUtf8Lossy(b->ph.save.slot.data(), b->ph.save.slot.size());
     b->created = !b->ph.save.newGame;  // existing save: nothing to create
 
     const std::string newGameWhat =
@@ -358,7 +360,7 @@ void DriveHostBootIfPending() {
         b->st.store(0);
         GT::Post([b] {
             if (b->ph.save.newGame && !b->created) {
-                std::wstring wname(b->ph.save.newName.begin(), b->ph.save.newName.end());
+                const std::wstring wname = coop::text::FromUtf8Lossy(b->ph.save.newName.data(), b->ph.save.newName.size());
                 std::wstring outSlot;
                 // The choice decides: a name the player typed keeps the exact primitive and its
                 // refusal; a derived name is disambiguated, since no human is there to be told it
