@@ -66,6 +66,7 @@ bool BasketArm() {
 
 constexpr const wchar_t* kBasketPath = L"/Game/objects/prop_container_pbasket.prop_container_pbasket_C";
 constexpr const wchar_t* kDiscPath   = L"/Game/objects/prop_floppyDisc.prop_floppyDisc_C";
+constexpr const wchar_t* kChipperPath = L"/Game/objects/woodchipper.woodchipper_C";
 
 // The drill's props this peer has: boxes, or the basket arm's basket and discs.
 std::vector<void*> LiveOf(const wchar_t* cls) {
@@ -184,7 +185,7 @@ void PileWatchStep(coop::net::Session& session, bool host, uint64_t t) {
 // VOTVCOOP_ENTITY_PROBE=stackgrab: a client's grab of a box another box rests on. HOST, once slot 1 lives and t >= 60 s: box A
 // 1.2 m before slot 1's puppet and box B 80 cm above it, so B falls and rests on A. Slot 1, once it sees two new boxes and 8 s
 // more: the director's aimed grab of the lower one (the use key's chain), then 1.5 s held, each box's move logged, and a let-go.
-// Five rounds, 25 s apart, each its own pair. The verdict per round: A moved 20 cm or more in the hand. Red: client_park_rest
+// Five rounds, 18 s apart (all before the rig save's own explosion, about 3 min 11 s into the host's run), each its own pair. The verdict per round: A moved 20 cm or more in the hand. Red: client_park_rest
 // off. VOTVCOOP_ENTITY_PROBE=basketgrab: the same with an open basket for A and three floppy discs dropped into it for B
 // (issue #86: a basket with items inside that a client could not pick up).
 bool StackGrabMode() {
@@ -194,7 +195,7 @@ bool StackGrabMode() {
 
 void StackGrabStep(coop::net::Session& session, bool host, uint64_t t) {
     constexpr int kRounds = 5;
-    constexpr uint64_t kFirstMs = 60000, kEveryMs = 25000;
+    constexpr uint64_t kFirstMs = 50000, kEveryMs = 18000;   // the fifth before the save's explosion
     auto& reg = coop::players::Registry::Get();
     void* const me = reg.Local();
     if (!me) return;
@@ -312,6 +313,110 @@ void StackGrabStep(coop::net::Session& session, bool host, uint64_t t) {
                     s_pass, kRounds, coop::prop_rest_park::FlagSet() ? 1 : 0);
         // The host's end comes from its clock; nothing more here.
         return;
+    }
+}
+
+// VOTVCOOP_ENTITY_PROBE=walkpush: a player walks into a row of boxes. VOTVCOOP_WALKPUSH_WHO=host walks the host's own player
+// (the game's own push, the baseline; both peers set it), else slot 1. HOST, once slot 1 lives and t >= 60 s: a woodchipper
+// 2.5 m before the walker and 80 cm up, so it falls and rests (taller than the 45 cm a character steps onto: a box is
+// stepped over, never pushed). 10 s after (the host from its spawn, slot 1 from its first sight of it) each peer logs its
+// pose (`pre`); the walker then walks 6 m straight on into it; 30 s after the spawn or the sight (a push row on a 200 ms link
+// ends about 10 s after the walk) each peer logs it again (`post`), and the host is done 5 s later. Offline: how far it moved on each peer, and how far apart the copies rest.
+bool WalkPushMode() {
+    static const bool v = coop::config::ReadEnv("VOTVCOOP_ENTITY_PROBE") == "walkpush";
+    return v;
+}
+
+namespace {
+
+bool WalkPushByHost() {
+    static const bool v = coop::config::ReadEnv("VOTVCOOP_WALKPUSH_WHO") == "host";
+    return v;
+}
+
+void LogRow(const char* who, const char* when, const std::vector<void*>& boxes) {
+    for (void* o : boxes) {
+        ue_wrap::FVector at{};
+        ue_wrap::FRotator rot{};
+        if (!R::IsLive(o) || !E::TryGetActorLocation(o, at) || !E::TryGetActorRotation(o, rot)) continue;
+        void* const mesh = ue_wrap::prop::GetStaticMesh(o);
+        UE_LOGI("[WPUSH] %s %s eid=%u at %.2f %.2f %.2f rot %.2f %.2f %.2f sim=%d", who, when,
+                coop::element::Registry::Get().EidForActor(o), at.X, at.Y, at.Z, rot.Pitch, rot.Yaw, rot.Roll,
+                mesh && E::IsComponentSimulatingPhysics(mesh) ? 1 : 0);
+    }
+}
+
+std::shared_ptr<coop::director::BackgroundWalk> WalkOn(void* walker) {
+    ue_wrap::FVector at{};
+    if (!E::TryGetActorLocation(walker, at)) return nullptr;
+    const ue_wrap::FVector f = E::GetActorForwardVector(walker);
+    return coop::director::StartBackgroundWalk(ue_wrap::FVector{at.X + f.X * 600.f, at.Y + f.Y * 600.f, at.Z}, 40.f, 30,
+                                               /*carry=*/false, nullptr, /*straight=*/true);
+}
+
+}  // namespace
+
+void WalkPushStep(coop::net::Session& session, bool host, uint64_t t) {
+    auto& reg = coop::players::Registry::Get();
+    void* const me = reg.Local();
+    if (!me) return;
+    const char* const who = host ? "host" : "client";
+    static int s_step = 0;
+    static uint64_t s_at = 0;
+    static std::vector<void*> s_boxes;
+    static std::unordered_set<void*> s_known;
+    static std::shared_ptr<coop::director::BackgroundWalk> s_walk;
+    const bool iWalk = host == WalkPushByHost();
+    if (host) {
+        if (s_step == 0) {
+            if (t < 60000u || !session.IsSlotWorldReady(1)) return;
+            void* const walker = WalkPushByHost() ? me : coop::puppet_drive::Puppet(1).GetActor();
+            void* const cls = ue_wrap::asset_load::LoadObjectByPath(kChipperPath);
+            ue_wrap::FVector at{};
+            if (!walker || !cls || !E::TryGetActorLocation(walker, at)) return;
+            const ue_wrap::FVector f = E::GetActorForwardVector(walker);
+            if (void* chipper = E::SpawnActor(cls, ue_wrap::FVector{at.X + f.X * 250.f, at.Y + f.Y * 250.f, at.Z + 80.f}))
+                s_boxes.push_back(chipper);
+            s_at = t;
+            s_step = 1;
+            UE_LOGI("[WPUSH] host: %zu woodchipper(s) before the %s's player (switch %d)", s_boxes.size(),
+                    WalkPushByHost() ? "host" : "client", coop::prop_rest_park::FlagSet() ? 1 : 0);
+            return;
+        }
+    } else {
+        if (reg.LocalPeerId() != 1) return;
+        if (s_step == 0) {
+            if (t < 30000u) return;
+            for (void* o : LiveOf(L"woodchipper_C")) s_known.insert(o);
+            s_step = 5;
+            return;
+        }
+        if (s_step == 5) {
+            std::vector<void*> fresh;
+            for (void* o : LiveOf(L"woodchipper_C"))
+                if (!s_known.count(o)) fresh.push_back(o);
+            if (fresh.empty()) return;
+            s_boxes = fresh;
+            s_at = t;
+            s_step = 1;
+            UE_LOGI("[WPUSH] client: %zu new woodchipper(s) here", s_boxes.size());
+            return;
+        }
+    }
+    if (s_step == 1 && t >= s_at + 10000u) {
+        s_step = 2;
+        LogRow(who, "pre", s_boxes);
+        if (iWalk) {
+            s_walk = WalkOn(me);
+            UE_LOGI("[WPUSH] %s: walks 6 m on into it (walk %s)", who, s_walk ? "started" : "REFUSED");
+        }
+    } else if (s_step == 2 && t >= s_at + 30000u) {
+        s_step = 3;
+        if (s_walk) coop::director::CancelBackgroundWalk(*s_walk);
+        LogRow(who, "post", s_boxes);
+    } else if (s_step == 3 && host && t >= s_at + 35000u) {
+        s_step = 4;
+        UE_LOGI("[ENTITY] done");
     }
 }
 
