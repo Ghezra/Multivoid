@@ -54,7 +54,42 @@ struct Drive {
     uint8_t gen = 0;
     bool physicsParked = false;   // this module turned simulation off, so the end turns it on
     uint32_t relatches = 0;       // the game switched the parked copy's simulation back on, this park
+    // client_park_rest: the newest row's velocity, when it landed and the gap before it. Between rows the copy is carried on
+    // along that velocity (Project), so a fast prop moves on every frame instead of at each row's uneven arrival.
+    ue_wrap::FVector rowVel{};
+    uint64_t rowMs = 0;
+    uint64_t rowGapMs = 0;
 };
+
+// The projection runs at most this far past a row: a row that is late is not guessed at past one normal gap, and a prop
+// that met something between rows is carried into it no further than that.
+constexpr uint64_t kProjectMaxMs = 50;
+constexpr float kProjectMinCmS = 5.f;
+
+void NoteRow(Drive& dr, const coop::net::PropDriveRow& e, uint64_t nowMs) {
+    dr.rowGapMs = dr.rowMs && nowMs > dr.rowMs ? nowMs - dr.rowMs : 0;
+    dr.rowMs = nowMs;
+    dr.rowVel = ue_wrap::FVector{e.vel[0], e.vel[1], e.vel[2]};
+}
+
+// The copy at the newest row's pose carried on along its velocity for the time since it landed, bounded by the gap the row
+// came after and kProjectMaxMs. A row at rest, a trash mirror and the switch off project nothing.
+bool ProjectOff() {
+    static const bool v = coop::config::ResolveFlag(coop::config_registry::rows::drive_project_off);
+    return v;
+}
+
+void Project(Drive& dr, void* actor, uint64_t nowMs) {
+    if (!coop::prop_rest_park::FlagSet() || ProjectOff() || dr.d.isTrashMirror || !dr.rowMs || nowMs <= dr.rowMs) return;
+    const ue_wrap::FVector& v = dr.rowVel;
+    if (v.X * v.X + v.Y * v.Y + v.Z * v.Z < kProjectMinCmS * kProjectMinCmS) return;
+    uint64_t dt = nowMs - dr.rowMs;
+    const uint64_t cap = dr.rowGapMs && dr.rowGapMs < kProjectMaxMs ? dr.rowGapMs : kProjectMaxMs;
+    if (dt > cap) dt = cap;
+    const float s = static_cast<float>(dt) / 1000.f;
+    ue_wrap::engine::SetActorLocation(
+        actor, ue_wrap::FVector{dr.d.lastLoc.X + v.X * s, dr.d.lastLoc.Y + v.Y * s, dr.d.lastLoc.Z + v.Z * s});
+}
 
 // A park whose copy the game switches back to simulating this many times is being fought every
 // tick, not nudged once: said loudly, once, as the held-prop drive says it (remote_prop).
@@ -311,6 +346,7 @@ void ApplyPose(const coop::net::PropDriveRow& e, uint64_t nowMs, const char* who
                     }
                     AD::BeginLerpToPose(it->second.d, ue_wrap::FVector{e.x, e.y, e.z},
                                         ue_wrap::FRotator{e.pitch, e.yaw, e.roll}, nowMs);
+                    NoteRow(it->second, e, nowMs);
                 }
                 return;
             }
@@ -374,6 +410,8 @@ void ApplyPose(const coop::net::PropDriveRow& e, uint64_t nowMs, const char* who
             dr.physicsParked ? "off" : "left as it was");
     AD::BeginLerpToPose(dr.d, ue_wrap::FVector{e.x, e.y, e.z},
                         ue_wrap::FRotator{e.pitch, e.yaw, e.roll}, nowMs);
+    dr.rowMs = 0;   // a new generation's first row: no gap to bound the next projection by
+    NoteRow(dr, e, nowMs);
 }
 
 }  // namespace
@@ -464,6 +502,7 @@ void TickApplyAndDrive(coop::net::Session& s) {
             }
         }
         AD::AdvanceLerp(dr.d, nowMs);
+        Project(dr, actor, nowMs);
         ++it;
     }
     for (auto it = g_pending.begin(); it != g_pending.end();)   // empty in the steady state

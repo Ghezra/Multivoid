@@ -452,6 +452,9 @@ CFG_FLAG(atm_intent_off, "atm_intent_off", "dev", false, "VOTVCOOP_ATM_INTENT_OF
 CFG_FLAG(client_park_rest, "client_park_rest", "dev", false, "VOTVCOOP_CLIENT_PARK_REST",
     "Phase 1 of the host physics model (BOTH peers set it alike): a client's copy of a resting prop is parked at the host's pose "
     "with no physics of its own, and a client's puppet's touch on the host is a push the host streams (coop/props/prop_rest_park).")
+CFG_FLAG(drive_project_off, "drive_project_off", "dev", false, "VOTVCOOP_DRIVE_PROJECT_OFF",
+    "Developer red for client_park_rest: a host-streamed prop's copy is not carried on along its row's velocity between rows; "
+    "it stands at each row's pose as it lands (coop/props/prop_drive_stream).")
 CFG_FLAG(nail_guard_off, "nail_guard_off", "dev", false, "VOTVCOOP_NAIL_GUARD_OFF",
     "Developer red: no peer reads a nail as pinning a prop to the world, so a client's grab and push of one are taken, "
     "and the host takes a client's nail into a prop that is held or moving (entity_probe pinned's and nailheld's red).")
