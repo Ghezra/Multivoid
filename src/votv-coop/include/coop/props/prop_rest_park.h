@@ -1,0 +1,55 @@
+// coop/props/prop_rest_park.h -- a client's copy of a resting prop stays where the host's rests, with no physics of its own.
+//
+// A copy that simulates moves by itself: its player walks into it, a thin copy sinks through what it lies on, a stack gives way
+// here and not on the host. The host's rest correction (prop_rest_sync) then asks after the fact and gives up after three tries a
+// minute (issue #87: items fell through a bench on the client only). With client_park_rest on, a CLIENT parks the copy at the
+// host's pose instead: at a host stream's End (prop_drive_stream), at a rest row (prop_rest_sync), at a new mirror's birth and at
+// another player's let-go. A parked copy is kinematic; the host's stream moves it, and every push of it is the host's puppet's.
+// A prop answers the player's look only while it simulates (coast_grab), so the copy this player looks at, or begins to grab, is
+// given its physics asleep at the host's pose; a hand that takes it owns it, and one looked away from is parked again at that
+// pose. A guard re-parks, at the host's pose, any parked copy that the game's own script set simulating again, counted by class.
+// Game thread.
+
+#pragma once
+
+namespace coop::net {
+class Session;
+}
+
+namespace coop::prop_rest_park {
+
+// CLIENT with client_park_rest on, in a running session.
+bool On();
+// The switch alone, either role. On the HOST it means its clients park, so a puppet's touch is a push the host streams
+// (body_push's settle watch), not a claim its client will send.
+bool FlagSet();
+
+// CLIENT: `actor` rests where the host's does; it is parked here at its current pose, which the caller has just written. A copy
+// this player's hand holds, or that this client syncs, is left alone. Idempotent: a parked copy takes the new pose.
+void ParkAtRest(void* actor);
+
+// Whether `actor` is parked at rest here (and not given to this player's look).
+bool IsParked(void* actor);
+
+// CLIENT: this player looks at, or begins to grab, `actor`: a parked copy gets its physics, asleep at the host's pose. True when
+// it was parked here.
+bool YieldToLook(void* actor);
+
+// A drive or a hand now moves `actor`: it is no longer parked at rest here.
+void Forget(void* actor);
+
+// Per tick: the role, the yielded copies (taken by the hand, or parked again once looked away from), and the guard's sweep.
+void Tick(coop::net::Session& session);
+
+// Session teardown: every parked copy is given back its physics, as its flags leave it.
+void OnDisconnect();
+
+// What a drill reads.
+struct Stats {
+    unsigned parked = 0;    // copies parked now
+    unsigned yields = 0;    // given to this player's look or grab
+    unsigned reparks = 0;   // a guard's re-park of a copy something set simulating
+};
+Stats StatsNow();
+
+}  // namespace coop::prop_rest_park

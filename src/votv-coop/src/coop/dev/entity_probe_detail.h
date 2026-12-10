@@ -455,6 +455,8 @@ bool PinnedMode();
 void PinnedStep(coop::net::Session& session, bool host, uint64_t t);
 bool NailHeldMode();
 void NailHeldStep(coop::net::Session& session, bool host, uint64_t t);
+bool ParkRestMode();
+void ParkRestStep(coop::net::Session& session, bool host, uint64_t t);
 bool AtmMode();
 void AtmStep(coop::net::Session& session, bool host, uint64_t t);
 bool AwardMode();

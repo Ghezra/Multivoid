@@ -4,6 +4,7 @@
 // remote_prop_convert.cpp; the physics calls are ue_wrap/engine/engine_physics.
 
 #include "coop/props/remote_prop.h"
+#include "coop/props/prop_rest_park.h"
 #include "remote_prop_internal.h"  // impl-private (src-local), NOT under include/
 #include "remote_prop_drive.h"     // g_drives, g_holds, the hold gate, ResolveAndStartDrive
 
@@ -392,11 +393,18 @@ void OnRelease(int senderSlot, const coop::net::PropReleasePayload& payload, voi
             coop::prop_park::Unpark(propActor, meshToActOn, /*rootSimulates=*/true);
         }
     } else if (meshToActOn) {
-        // Simulate first, then the velocities: a kinematic body ignores a velocity write.
         thrownActor = propActor;
-        coop::prop_park::Unpark(propActor, meshToActOn, /*rootSimulates=*/true);
-        ue_wrap::engine::SetComponentLinearVelocity(meshToActOn, payload.linVelX, payload.linVelY, payload.linVelZ);
-        ue_wrap::engine::SetComponentAngularVelocity(meshToActOn, payload.angVelX, payload.angVelY, payload.angVelZ);
+        if (coop::prop_rest_park::On()) {
+            // client_park_rest: this copy takes no flight of its own. The host's coast of the let-go, or the thrower's rows the
+            // host relays, move it, and their End parks it at the rest; until then it waits parked at the release pose.
+            coop::prop_park::Unpark(propActor, meshToActOn, /*rootSimulates=*/false);
+            coop::prop_rest_park::ParkAtRest(propActor);
+        } else {
+            // Simulate first, then the velocities: a kinematic body ignores a velocity write.
+            coop::prop_park::Unpark(propActor, meshToActOn, /*rootSimulates=*/true);
+            ue_wrap::engine::SetComponentLinearVelocity(meshToActOn, payload.linVelX, payload.linVelY, payload.linVelZ);
+            ue_wrap::engine::SetComponentAngularVelocity(meshToActOn, payload.angVelX, payload.angVelY, payload.angVelZ);
+        }
         if (payload.throwSeq != 0) {   // the throw arms read the launch this copy was given
             ++g_releaseLaunches;
             g_lastReleaseLaunch = linSpeed;

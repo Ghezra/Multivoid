@@ -16,6 +16,7 @@
 #include "coop/props/prop_child_release.h"      // OnParentReleased: a jointed door waits for its parent
 #include "coop/props/prop_key_index.h"  // Find: the index only, never the cold walk
 #include "coop/props/prop_park.h"             // Park / Unpark: the parked prop, and a Character welded on it
+#include "coop/props/prop_rest_park.h"        // client_park_rest: an End leaves the copy parked at the host's pose
 #include "coop/props/prop_syncer.h"           // SkipsHostPose: the prop this peer authors
 #include "coop/props/prop_wire_parity.h"      // the join converge's own physics restore
 #include "remote_prop_drive.h"                // RemoteHandHolderOf (impl-private, src-local, NOT under include/)
@@ -242,6 +243,14 @@ void ApplyEnd(void* actor, const coop::net::PropDriveEndPayload& p, bool parkedH
     // this copy was held for waits for the hold's end (prop_tool_flags), and this edge carries the host's.
     coop::prop_wire_parity::ConvergeStatic(actor, p.physFlags);
     coop::prop_wire_parity::ConvergeFrozenSleep(actor, p.physFlags);
+    // client_park_rest: the copy rests where the host's does, with no physics of its own (prop_rest_park); the drive's park
+    // ends and the rest park takes it. This player's own hand keeps the physics it has.
+    if (coop::prop_rest_park::On() && !IsOwnHand(actor)) {
+        coop::prop_park::Unpark(actor, /*mesh=*/nullptr, /*rootSimulates=*/false);
+        coop::prop_child_release::OnParentReleased(actor);
+        coop::prop_rest_park::ParkAtRest(actor);
+        return;
+    }
     bool sleepAtPose = false;
     if (!PhysicsStaysOff(actor)) {
         coop::prop_wire_parity::RestoreSpParityPhysicsAfterConverge(actor, p.physFlags);

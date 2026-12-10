@@ -6,6 +6,7 @@
 #include "build_state_probe_detail.h"   // SpawnNail, CallVerb: a nail put in as the nailgun's projectile does
 #include "coop/building/building_nail.h"
 #include "coop/player/puppet_drive.h"
+#include "coop/props/prop_rest_park.h"
 #include "coop/props/prop_syncer.h"
 #include "ue_wrap/actors/nail.h"
 #include "ue_wrap/core/asset_load.h"
@@ -317,6 +318,120 @@ void NailHeldStep(coop::net::Session& session, bool host, uint64_t t) {
     if (s_step == 4 && t >= s_at + 3000u) {
         s_step = 5;
         UE_LOGI("[NAILH] slot 1: let go %d", coop::director::CallOnPlayer(me, L"dropGrabObject") ? 1 : 0);
+    }
+}
+
+
+// VOTVCOOP_ENTITY_PROBE=parkrest: phase 1 of the host physics model (coop/props/prop_rest_park, client_park_rest on every
+// peer). HOST, once slot 1 lives and t >= 45 s: eight boxes spawned 1.5 m up, in two rows of four, 2.5 m before slot 1's
+// puppet, so they fall and rest on the host's physics. Slot 1, once it sees eight boxes near: 15 s later it logs each box's
+// pose (its pre lines), 3 s after that it walks 8 m straight through them (run with VOTVCOOP_DRILL_DELETE=0 on the client),
+// and 40 s after seeing them it logs each pose again (its post lines) with the rest park's counts. HOST: each box's pose at
+// spawn+20 s and at spawn+60 s, then done. The verdict is offline: each client post line is paired with the host's by eid
+// (2 cm, 3 degrees, no client copy simulating). Red: client_park_rest off.
+bool ParkRestMode() {
+    static const bool v = coop::config::ReadEnv("VOTVCOOP_ENTITY_PROBE") == "parkrest";
+    return v;
+}
+
+namespace {
+
+void LogBoxes(const char* who, const char* when, const ue_wrap::FVector& around, float withinCm) {
+    int n = 0;
+    for (void* o : R::FindObjectsByClass(L"prop_box_C")) {
+        ue_wrap::FVector at{};
+        ue_wrap::FRotator rot{};
+        if (!o || !R::IsLive(o) || R::NameStartsWith(R::NameOf(o), L"Default__") || !E::TryGetActorLocation(o, at) ||
+            !E::TryGetActorRotation(o, rot) || Dist(at, around) > withinCm)
+            continue;
+        const uint32_t eid = coop::element::Registry::Get().EidForActor(o);
+        void* const mesh = ue_wrap::prop::GetStaticMesh(o);
+        UE_LOGI("[PARK] %s %s eid=%u at %.2f %.2f %.2f rot %.2f %.2f %.2f sim=%d", who, when, eid, at.X, at.Y, at.Z, rot.Pitch,
+                rot.Yaw, rot.Roll, mesh && E::IsComponentSimulatingPhysics(mesh) ? 1 : 0);
+        ++n;
+    }
+    UE_LOGI("[PARK] %s %s: %d box(es) within %.0f m", who, when, n, withinCm / 100.f);
+}
+
+}  // namespace
+
+void ParkRestStep(coop::net::Session& session, bool host, uint64_t t) {
+    auto& reg = coop::players::Registry::Get();
+    void* const me = reg.Local();
+    if (!me) return;
+    if (host) {
+        static int s_step = 0;
+        static uint64_t s_at = 0;
+        static ue_wrap::FVector s_c{};
+        if (s_step == 0 && t >= 45000u && session.IsSlotWorldReady(1)) {
+            void* const puppet = coop::puppet_drive::Puppet(1).GetActor();
+            void* const cls = ue_wrap::asset_load::LoadObjectByPath(kBoxPath);
+            ue_wrap::FVector at{};
+            if (!puppet || !cls || !E::TryGetActorLocation(puppet, at)) return;
+            const ue_wrap::FVector f = E::GetActorForwardVector(puppet);
+            const ue_wrap::FVector side{-f.Y, f.X, 0.f};
+            s_c = ue_wrap::FVector{at.X + f.X * 250.f, at.Y + f.Y * 250.f, at.Z};
+            int made = 0;
+            for (int row = 0; row < 2; ++row)
+                for (int col = 0; col < 4; ++col) {
+                    const float fo = row * 70.f, so = (col - 1.5f) * 70.f;
+                    const ue_wrap::FVector p{s_c.X + f.X * fo + side.X * so, s_c.Y + f.Y * fo + side.Y * so, s_c.Z + 150.f};
+                    if (E::SpawnActor(cls, p)) ++made;
+                }
+            s_step = 1;
+            s_at = t;
+            UE_LOGI("[PARK] host: %d boxes spawned before slot 1 (switch %d)", made, coop::prop_rest_park::FlagSet() ? 1 : 0);
+        } else if (s_step == 1 && t >= s_at + 20000u) {
+            s_step = 2;
+            LogBoxes("host", "pre", s_c, 1500.f);
+        } else if (s_step == 2 && t >= s_at + 60000u) {
+            s_step = 3;
+            LogBoxes("host", "post", s_c, 1500.f);
+            UE_LOGI("[ENTITY] done");
+        }
+        return;
+    }
+    if (reg.LocalPeerId() != 1) return;
+    static int s_step = 0;
+    static uint64_t s_at = 0;
+    static ue_wrap::FVector s_c{};
+    static std::shared_ptr<coop::director::BackgroundWalk> s_walk;
+    ue_wrap::FVector mine{};
+    if (!E::TryGetActorLocation(me, mine)) return;
+    if (s_step == 0) {
+        if (t < 45000u) return;
+        int n = 0;
+        ue_wrap::FVector sum{};
+        for (void* o : R::FindObjectsByClass(L"prop_box_C")) {
+            ue_wrap::FVector at{};
+            if (o && R::IsLive(o) && !R::NameStartsWith(R::NameOf(o), L"Default__") && E::TryGetActorLocation(o, at) &&
+                Dist(at, mine) < 600.f) {
+                ++n;
+                sum = ue_wrap::FVector{sum.X + at.X, sum.Y + at.Y, sum.Z + at.Z};
+            }
+        }
+        if (n < 8) return;
+        s_c = ue_wrap::FVector{sum.X / n, sum.Y / n, sum.Z / n};
+        s_step = 1;
+        s_at = t;
+        UE_LOGI("[PARK] client: eight boxes near (switch %d)", coop::prop_rest_park::On() ? 1 : 0);
+    } else if (s_step == 1 && t >= s_at + 15000u) {
+        s_step = 2;
+        LogBoxes("client", "pre", s_c, 1500.f);
+    } else if (s_step == 2 && t >= s_at + 18000u) {
+        s_step = 3;
+        const float dx = s_c.X - mine.X, dy = s_c.Y - mine.Y, d = std::sqrt(dx * dx + dy * dy);
+        const float k = d > 1.f ? 800.f / d : 0.f;
+        s_walk = coop::director::StartBackgroundWalk(ue_wrap::FVector{mine.X + dx * k, mine.Y + dy * k, mine.Z}, 60.f, 30,
+                                                     /*carry=*/false, nullptr, /*straight=*/true);
+        UE_LOGI("[PARK] client: walks 8 m straight through the boxes");
+    } else if (s_step == 3 && t >= s_at + 40000u) {
+        s_step = 4;
+        if (s_walk) coop::director::CancelBackgroundWalk(*s_walk);
+        LogBoxes("client", "post", s_c, 1500.f);
+        const auto st = coop::prop_rest_park::StatsNow();
+        UE_LOGI("[PARK] client: rest park parked %u, given to the look %u, re-parked by the guard %u", st.parked, st.yields,
+                st.reparks);
     }
 }
 

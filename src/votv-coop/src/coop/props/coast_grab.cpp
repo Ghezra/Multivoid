@@ -11,6 +11,7 @@
 #include "coop/config/config.h"
 #include "coop/player/players_registry.h"
 #include "coop/props/prop_drive_stream.h"
+#include "coop/props/prop_rest_park.h"
 #include "ue_wrap/actors/nail.h"
 #include "ue_wrap/engine/engine_mainplayer.h"
 #include "ue_wrap/core/log.h"
@@ -105,6 +106,11 @@ void Look() {
         // The game asks a prop's lookAt again only when what the player looks at changes, so the answer it took while
         // the copy was parked (no) would stand: its cached look-at is cleared, and its next look asks again.
         ue_wrap::engine::WriteMainPlayerLookAtActor(me, nullptr);
+    } else if (at && !justLetGo && coop::prop_rest_park::IsParked(at) && !IsNailEnd(at) && coop::prop_rest_park::YieldToLook(at)) {
+        // client_park_rest: a copy parked at the host's rest is given its physics, asleep, while it is looked at; the rest park
+        // takes it back once the look leaves without a grab (prop_rest_park).
+        ++g_yields;
+        ue_wrap::engine::WriteMainPlayerLookAtActor(me, nullptr);
     }
 }
 
@@ -115,7 +121,7 @@ sg::Verdict OnPreludePre(const sg::Call& call) {
     void* const player = off >= 0 ? *reinterpret_cast<void* const*>(call.locals + off) : nullptr;
     if (!me || player != me) return sg::Verdict::Run;
     if (Off()) return sg::Verdict::Run;
-    if (coop::prop_drive_stream::YieldToLocalGrab(call.object)) ++g_yields;
+    if (coop::prop_drive_stream::YieldToLocalGrab(call.object) || coop::prop_rest_park::YieldToLook(call.object)) ++g_yields;
     return sg::Verdict::Run;
 }
 

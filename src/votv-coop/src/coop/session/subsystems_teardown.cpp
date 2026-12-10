@@ -214,6 +214,7 @@
 #include "coop/interactables/camera_aim_sync.h"
 #include "coop/interactables/camera_screen_sync.h"
 #include "coop/props/coast_grab.h"
+#include "coop/props/prop_rest_park.h"
 #include "coop/props/soap_sync.h"
 #include "coop/props/detector_sync.h"  // a metal detector's beep and pulse, every player's
 #include "coop/props/flame_sync.h"  // a flamethrower's flame is every player's, its fires the host's
@@ -460,6 +461,7 @@ DisconnectStats DisconnectAll(DisconnectEdge edge) {
     coop::camera_aim_sync::OnDisconnect();
     coop::camera_screen_sync::OnDisconnect();
     coop::coast_grab::OnDisconnect();
+    coop::prop_rest_park::OnDisconnect();
     coop::soap_sync::OnDisconnect();
     coop::flame_sync::OnDisconnect();
     coop::arir_gun_sync::OnDisconnect();

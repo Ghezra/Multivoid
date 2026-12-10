@@ -17,6 +17,7 @@
 #include "coop/props/prop_drive_rules.h"    // the epsilons, the rest rule, the send pace
 #include "coop/props/prop_drive_stream.h"   // CloseGen
 #include "coop/props/prop_damage_gate.h"   // ReplayAtGrant: the break a pending sequence held
+#include "coop/props/prop_rest_park.h"
 #include "coop/props/prop_throw.h"         // TakeForGrant: the record of the throw a grant answers
 #include "coop/props/remote_prop.h"         // ResolveLiveActorByEid
 #include "coop/session/net_pump.h"          // HasAnnouncedWorldReady
@@ -415,6 +416,7 @@ void Tick(coop::net::Session& s, bool isHost) {
         if (e.state == State::Syncing && StepSyncing(s, it->first, e, actor, now)) {
             coop::prop_throw::Ended(actor);   // a thrown prop's record goes with its row
             it = g_table.erase(it);
+            coop::prop_rest_park::ParkAtRest(actor);   // client_park_rest: it rests at the End this client sent
         }
         else ++it;
     }

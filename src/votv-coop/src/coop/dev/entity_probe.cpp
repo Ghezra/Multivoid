@@ -209,6 +209,10 @@ void Tick(coop::net::Session* session) {
         NailHeldStep(*session, host, t);
         return;
     }
+    if (ParkRestMode()) {
+        ParkRestStep(*session, host, t);
+        return;
+    }
     if (AtmMode()) {
         AtmStep(*session, host, t);
         return;

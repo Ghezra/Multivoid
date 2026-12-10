@@ -10,6 +10,7 @@
 #include "coop/props/prop_drive_host.h"
 #include "coop/props/prop_drive_stream.h"
 #include "coop/props/prop_element_tracker.h"
+#include "coop/props/prop_rest_park.h"
 #include "coop/props/prop_stick_sync.h"
 #include "coop/props/prop_wire_parity.h"
 #include "coop/props/remote_prop.h"
@@ -290,7 +291,11 @@ void Apply(const N::PropRestRow& r) {
     const FRotator toRot{Deg(r.rotCdeg[0]), Deg(r.rotCdeg[1]), Deg(r.rotCdeg[2])};
     const float cm2 = Dist2(cur, to);
     const float turn = coop::prop_drive_rules::TurnDeg(curRot, toRot);
-    if (cm2 <= kOffCm * kOffCm && turn <= kOffDeg) { ++g_agreed; return; }
+    if (cm2 <= kOffCm * kOffCm && turn <= kOffDeg) {
+        ++g_agreed;
+        coop::prop_rest_park::ParkAtRest(actor);   // client_park_rest: it rests here, with no physics of its own
+        return;
+    }
     // A copy still moving here comes to rest first: its own move asks again when it does.
     if (!AtRest(actor)) { NoteLocalMove(actor); ++g_skipped; return; }
     const auto now = Clock::now();
@@ -316,6 +321,7 @@ void Apply(const N::PropRestRow& r) {
     // settles it elsewhere (a thin copy pushed out through the top it lies on). Touched, it wakes as the host's would.
     if (void* mesh = ue_wrap::prop::GetStaticMesh(actor); mesh && E::IsComponentSimulatingPhysics(mesh))
         E::PutComponentToSleep(mesh);
+    coop::prop_rest_park::ParkAtRest(actor);   // client_park_rest: parked at the host's rest instead
     WatchAfterEnd(actor);   // and should it move by itself all the same, it is asked for again
     ++g_applied;
     const float cm = std::sqrt(cm2);
