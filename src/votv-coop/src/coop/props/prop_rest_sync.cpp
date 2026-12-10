@@ -3,6 +3,8 @@
 #include "coop/props/prop_drive_rules.h"
 #include "coop/props/prop_rest_sync.h"
 
+#include "coop/config/config.h"
+#include "coop/config/config_registry.h"
 #include "coop/element/registry.h"
 #include "coop/net/protocol.h"
 #include "coop/net/session.h"
@@ -90,6 +92,26 @@ struct Outbox {
 };
 Outbox g_out[N::kMaxPeers];
 Clock::time_point g_lastHostTick{};
+
+// Props the coast cap refused a row: watched until they rest, then sent to every client.
+struct Uncoasted {
+    ue_wrap::CachedObjRef ref;
+    FVector loc{};
+    Clock::time_point stillSince{};
+    Clock::time_point until{};
+};
+std::unordered_map<uint32_t, Uncoasted> g_uncoasted;
+constexpr size_t kMaxUncoasted = 1024;
+constexpr auto kUncoastedStill = std::chrono::milliseconds(1000);
+constexpr auto kUncoastedWatch = std::chrono::seconds(60);
+constexpr auto kUncoastedEvery = std::chrono::milliseconds(250);
+Clock::time_point g_nextUncoasted{};
+uint64_t g_uncoastedNoted = 0, g_uncoastedSent = 0;
+
+bool FallbackOff() {
+    static const bool v = coop::config::ResolveFlag(coop::config_registry::rows::coast_fallback_off);
+    return v;
+}
 uint64_t g_rowsSent = 0, g_passesSent = 0;
 
 void Flush(int slot) {
@@ -140,7 +162,44 @@ void ArmRestPass(int slot) {
             kRestPassRowsPerSec);
 }
 
+// The coast cap's refused props: each one still a second (moved under 0.5 cm, at rest) goes into every world-ready client's
+// answers; one a row or a hand took over, gone, or past its watch, leaves the list.
+void TickUncoasted(Clock::time_point now) {
+    if (g_uncoasted.empty() || now < g_nextUncoasted || !g_session) return;
+    g_nextUncoasted = now + kUncoastedEvery;
+    for (auto it = g_uncoasted.begin(); it != g_uncoasted.end();) {
+        Uncoasted& u = it->second;
+        void* const actor = u.ref.Get();
+        FVector loc{};
+        if (!actor || now >= u.until || coop::prop_drive_host::InAHand(actor) || coop::prop_drive_host::IsDriven(actor) ||
+            !E::TryGetActorLocation(actor, loc)) {
+            it = g_uncoasted.erase(it);
+            continue;
+        }
+        if (Dist2(loc, u.loc) > 0.25f || !AtRest(actor)) {
+            u.loc = loc;
+            u.stillSince = now;
+            ++it;
+            continue;
+        }
+        if (now - u.stillSince < kUncoastedStill) {
+            ++it;
+            continue;
+        }
+        for (int slot = 1; slot < N::kMaxPeers; ++slot) {
+            if (!g_session->IsSlotWorldReady(slot)) continue;
+            Outbox& o = g_out[slot];
+            if (o.queued.insert(it->first).second) o.asked.push_back(it->first);
+        }
+        if (++g_uncoastedSent <= 3 || (g_uncoastedSent & (g_uncoastedSent - 1)) == 0)
+            UE_LOGI("prop_rest_sync: '%ls' eid=%u, refused a row by the coast cap, came to rest -- its pose sent to the "
+                    "clients (#%llu)", R::ClassNameOf(actor).c_str(), it->first, static_cast<unsigned long long>(g_uncoastedSent));
+        it = g_uncoasted.erase(it);
+    }
+}
+
 void TickHost(Clock::time_point now) {
+    TickUncoasted(now);
     const double dt = g_lastHostTick == Clock::time_point{}
                           ? 0.0
                           : std::chrono::duration<double>(now - g_lastHostTick).count();
@@ -386,7 +445,30 @@ void Tick(N::Session& s, bool isHost) {
     else TickClient(now);
 }
 
+void NoteUncoasted(void* actor) {
+    if (!actor || FallbackOff() || !g_session || g_session->role() != N::Role::Host) return;
+    const uint32_t eid = coop::element::Registry::Get().EidForActor(actor);
+    if (eid == 0 || eid == 0xFFFFFFFFu) return;
+    auto it = g_uncoasted.find(eid);
+    if (it == g_uncoasted.end()) {
+        if (g_uncoasted.size() >= kMaxUncoasted) return;
+        ++g_uncoastedNoted;
+        it = g_uncoasted.emplace(eid, Uncoasted{}).first;
+        it->second.ref.Set(actor);
+        E::TryGetActorLocation(actor, it->second.loc);
+    }
+    const auto now = Clock::now();
+    it->second.stillSince = now;
+    it->second.until = now + kUncoastedWatch;
+}
+
 void OnDisconnect() {
+    if (g_uncoastedNoted)
+        UE_LOGI("prop_rest_sync: session end -- %llu props the coast cap refused were watched, %llu sent at their rest",
+                static_cast<unsigned long long>(g_uncoastedNoted), static_cast<unsigned long long>(g_uncoastedSent));
+    g_uncoasted.clear();
+    g_uncoastedNoted = g_uncoastedSent = 0;
+    g_nextUncoasted = {};
     if (g_rowsSent || g_applied || g_agreed)
         UE_LOGI("prop_rest_sync: session end -- host rows sent %llu (%llu rest passes); client copies put right %llu (max %.1f cm), "
                 "agreed %llu, skipped %llu, moved by themselves after an End %llu",

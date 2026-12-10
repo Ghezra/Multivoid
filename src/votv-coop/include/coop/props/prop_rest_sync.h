@@ -39,6 +39,12 @@ void WatchAfterEnd(void* actor);
 // HOST: slot `slot`'s world is up (the connect replay): its rest pass is armed for 30 s on. Game thread.
 void OnPeerWorldReady(int slot);
 
+// HOST: the coast cap refused `actor` a row (prop_drive_host::CoastCapReached): no End will carry where it comes to rest. It
+// is watched; once still a second, in no hand and under no row, its rest pose goes to every world-ready client, as an answer
+// goes, and a client's parked copy is put there (a copy parked where it was before the move would stay there). A row that
+// opens on it, a hand that takes it or 60 s end the watch. Game thread.
+void NoteUncoasted(void* actor);
+
 // HOST: a client asks for the host's rest pose of props by eid. Game thread.
 void OnQuery(int slot, const coop::net::PropRestQueryPayload& p);
 

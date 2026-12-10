@@ -422,6 +422,8 @@ bool CoastCapReached(void* actor, const char* reason, bool birth) {
                              : coop::prop_drive_rules::kMaxCoasting;
     if (CoastingCount() < cap) return false;
     if (actor && Find(actor)) return false;   // already driven: a coast only re-times its row, it opens no new one
+    // No End will say where it rests: the rest sync sends its pose to the clients once it is still.
+    coop::prop_rest_sync::NoteUncoasted(actor);
     // Said for the first three refusals and at each doubling after, like the session's other counters: a pile past the
     // cap would otherwise print a line per prop.
     const uint64_t n = ++g_coastRefused;
