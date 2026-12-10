@@ -3,7 +3,7 @@
 // config_registry_rows_dev.inc after the prop-properties rows, so each row keeps its place in every expansion of the
 // list. The entry forms are config_registry_rows.inc's.
 
-CFG_ENUM(hand_record_drill, "hand_record_drill", "dev", "off", "off|can|hand|joiner|forge|hostile|keyless|oversize|bounds|nonfinite|box|display",
+CFG_ENUM(hand_record_drill, "hand_record_drill", "dev", "off", "off|can|hand|joiner|forge|hostile|keyless|oversize|bounds|nonfinite|longtext|box|display",
     "VOTVCOOP_HAND_RECORD_DRILL",
     "Drill (BOTH peers; the host says the verdict `rig: VERDICT hand-record`): a held item's own record reaches the "
     "other players' mirrors of that hand. can -- the client opens a can and eats from it, drops it and eats from the "
@@ -14,8 +14,9 @@ CFG_ENUM(hand_record_drill, "hand_record_drill", "dev", "off", "off|can|hand|joi
     "shows it at the join's snapshot, and the client's copy of the record is cleared when the host empties its hand. "
     "forge -- the client sends a record whose class its hand does not hold: the host refuses it. hostile -- the client "
     "sends a record of its held can that names a class resolving to no class: the host refuses it and stores none (FAIL if it is stored). "
-    "keyless, oversize, bounds, nonfinite -- the same arm for a record without its key, over the lane's 4 KB ceiling, with a string "
-    "past the field bounds, with a NaN. box -- the client holds an order box, whose record names its items' classes: the host must store it. "
+    "keyless, oversize, bounds, nonfinite -- the same arm for a record without its key, over the lane's 32 KB ceiling, with a string "
+    "past the 8192-char bound, with a NaN. longtext -- the same send of a record carrying a 3000-char string, a paper's page: "
+    "the host must store it (FAIL if it refuses it). box -- the client holds an order box, whose record names its items' classes: the host must store it. "
     "display -- the host holds a floppy disc, whose loadData turns physics on; the client's mirror of it, read one drill "
     "tick after the record is written into it, must neither simulate physics nor collide (the red hand_display_redo_off on the client).")
 CFG_FLAG(hand_record_relay_off, "hand_record_relay_off", "dev", false, "VOTVCOOP_HAND_RECORD_RELAY_OFF",
