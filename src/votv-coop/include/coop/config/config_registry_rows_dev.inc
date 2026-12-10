@@ -443,6 +443,9 @@ CFG_STRING(throw_drill, "throw_drill", "dev", "", "VOTVCOOP_THROW_DRILL", false,
     "crate, which stocks itself when born; red and gone -- with "
     "container_birth_skip_slice=1 on the client, the copy stays empty (red) or the host kicks the thrower (gone). "
     "The host's DONE line ends it.")
+CFG_FLAG(nail_guard_off, "nail_guard_off", "dev", false, "VOTVCOOP_NAIL_GUARD_OFF",
+    "Developer red: no peer reads a nail as pinning a prop to the world, so a client's grab and push of one are taken, "
+    "and the host takes a client's nail into a prop that is held or moving (entity_probe pinned's and nailheld's red).")
 CFG_FLAG(container_birth_skip_slice, "container_birth_skip_slice", "dev", false, "VOTVCOOP_CONTAINER_BIRTH_SKIP_SLICE",
     "Developer: a container this client throws sends no contents slice (the throw drill's red and gone).")
 CFG_STRING(fall_drill, "fall_drill", "dev", "", "VOTVCOOP_FALL_DRILL", false,

@@ -119,7 +119,11 @@ builder's wall, a poster put up, a poster taken down (its take runs on the clien
 put in by hand, nailgun or hammer (made on the client, read, ended there without its drop, and made and tied on the
 host from its record), a hit on a nail, a hit on a wall by the player or what it holds, and a wallfixer's fix. The host
 checks the asker's reach (30 m for the wall builder and the nail, 8 m otherwise) and does the act as the game's own body
-does; upstream's lane carries the result. A poster put spends its held poster: an ask whose poster is gone, or already
+does; upstream's lane carries the result. A nail with an end that a hand holds or a client moves is refused, since the
+joint would fling it, and a prop that unbroken nails pin to the world, a wall or the ground is no client's to carry or
+push: the host refuses the hold (PropHoldRefused, no slot) and the push (`pinned`), and a client lets its own grab go
+([#88](https://github.com/Ghezra/Multivoid/issues/88); `[V]` `coop/dev/entity_probe`, `pinned` and `nailheld`, red
+`nail_guard_off`; a pair nailed to each other is still carried, constraint join c2). A poster put spends its held poster: an ask whose poster is gone, or already
 spent by an earlier ask, puts nothing up, so a client's clicks inside one round trip put up one poster, not one each
 ([#77](https://github.com/Ghezra/Multivoid/issues/77); `[V]` `coop/dev/entity_probe`, `posterput`: three clicks in one frame
 put up one poster and the host refused two, where before they put up three). A poster's picker runs on the client, and its pick is

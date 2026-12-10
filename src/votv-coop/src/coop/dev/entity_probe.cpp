@@ -201,6 +201,14 @@ void Tick(coop::net::Session* session) {
         BuryThinStep(*session, host, t);
         return;
     }
+    if (PinnedMode()) {
+        PinnedStep(*session, host, t);
+        return;
+    }
+    if (NailHeldMode()) {
+        NailHeldStep(*session, host, t);
+        return;
+    }
     if (BadSunDeathMode()) {
         BadSunDeathStep(*session, host, t);
         return;

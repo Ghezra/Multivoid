@@ -7,6 +7,8 @@
 #include "coop/building/building_inert.h"  // ClientMustCancel
 #include "coop/building/building_lifecycle.h"
 #include "coop/building/building_watch.h"
+#include "coop/config/config.h"
+#include "coop/config/config_registry.h"
 #include "coop/dev/building_state_drill.h"
 #include "coop/element/bind_wait.h"
 #include "coop/net/protocol.h"  // ReliableKind
@@ -23,6 +25,7 @@
 #include "ue_wrap/engine/engine_attach.h"
 #include "ue_wrap/facts/function_row.h"
 
+#include <algorithm>
 #include <cmath>
 #include <cstdint>
 #include <cstring>
@@ -480,6 +483,42 @@ bool IsLinked(uint32_t nailEid) {
 bool Tracks(uint32_t nailEid) { return g_copies.find(nailEid) != g_copies.end(); }
 
 uint32_t HoldsTaken() { return g_holdsTaken; }
+
+namespace {
+struct NailEdge { void* a; void* b; };
+constexpr size_t kMaxPinHops = 8;   // props nailed in a chain, walked from the asked one
+
+bool NailBrokenNow(void* nail) {
+    int32_t off = -1;
+    uint8_t mask = 0;
+    return R::FindBoolProperty(R::ClassOf(nail), L"broken", off, mask) && off >= 0 &&
+           (static_cast<const uint8_t*>(nail)[off] & mask) != 0;
+}
+}  // namespace
+
+bool Pinned(void* prop) {
+    static const bool s_off = coop::config::ResolveFlag(coop::config_registry::rows::nail_guard_off);
+    if (s_off || !prop || !R::IsLive(prop)) return false;
+    std::vector<NailEdge> edges;
+    ue_wrap::nail::ForEachLiveNail(
+        [](void* ctx, void* nail) {
+            void* a = nullptr;
+            void* b = nullptr;
+            if (!NL::EndActors(nail, a, b) || NailBrokenNow(nail) || (!a && !b)) return;
+            static_cast<std::vector<NailEdge>*>(ctx)->push_back(NailEdge{a, b});
+        },
+        &edges);
+    std::vector<void*> seen{prop};
+    for (size_t i = 0; i < seen.size() && i < kMaxPinHops; ++i) {
+        for (const NailEdge& e : edges) {
+            void* other = e.a == seen[i] ? e.b : e.b == seen[i] ? e.a : nullptr;
+            if (!(e.a == seen[i] || e.b == seen[i])) continue;
+            if (!other || !ue_wrap::prop::IsDescendantOfProp(other)) return true;
+            if (std::find(seen.begin(), seen.end(), other) == seen.end()) seen.push_back(other);
+        }
+    }
+    return false;
+}
 
 void selftest::SetHooks(const Hooks* hooks) {
     // While test hooks stand, this module's counters are scratch: the selftest leaves no trace for a drill that reads them.

@@ -11,6 +11,8 @@
 
 #include "coop/building/building_inert.h"
 #include "coop/building/building_state.h"
+#include "coop/config/config.h"
+#include "coop/config/config_registry.h"
 #include "coop/element/registry.h"
 #include "coop/items/save_record_wire.h"
 #include "coop/net/blob_chunks.h"
@@ -18,6 +20,10 @@
 #include "coop/net/session.h"
 #include "coop/player/players_registry.h"
 #include "coop/player/remote_player.h"
+#include "coop/props/prop_drive_host.h"       // InAHand, ClientSyncerOf: a nail's end that a hand or a row moves
+#include "coop/props/prop_element_tracker.h"
+#include "coop/props/prop_key_index.h"
+#include "coop/props/remote_prop.h"           // DrivingSlotOf: a client's hold drives it
 
 #include "ue_wrap/actors/nail.h"
 #include "ue_wrap/actors/save_record.h"
@@ -485,11 +491,26 @@ bool DoPosterTake(int slot, const Ask& k) {
     return E::DestroyActor(poster);
 }
 
+// A nail end that is moving here: a hand holds it, a client's hold drives it, or a client's row syncs it. A nail tied to
+// one fights the move, and the end's copy is flung (issue #88: a bench a client swung and nailed went 90 m).
+bool EndMoving(const std::wstring& key) {
+    static const bool s_off = coop::config::ResolveFlag(coop::config_registry::rows::nail_guard_off);
+    if (s_off || key.empty() || key == L"None") return false;
+    void* const end = coop::prop_key_index::Find(key);
+    if (!end) return false;
+    const uint32_t eid = static_cast<uint32_t>(coop::prop_element_tracker::GetPropElementIdForActor(end));
+    return coop::prop_drive_host::InAHand(end) || coop::remote_prop::DrivingSlotOf(end) >= 0 ||
+           (eid != 0 && coop::prop_drive_host::ClientSyncerOf(eid) != 0);
+}
+
 bool DoNail(int slot, const Ask& k) {
     const std::wstring fam = FamilyName(k.cls);
     if (!BS::IsNailName(fam) || _wcsicmp(k.rec.className.c_str(), k.cls.c_str()) != 0) return Refuse(slot, k, "not a nail");
     const FVector at{k.rec.xform[4], k.rec.xform[5], k.rec.xform[6]};
     if (!Finite(at) || !Within(slot, at, kFarCm)) return Refuse(slot, k, "out of reach");
+    if (k.rec.names.size() == 1)
+        for (const std::wstring& key : k.rec.names[0])
+            if (EndMoving(key)) return Refuse(slot, k, "an end is held or moving");
     void* const cls = ClassOf(fam);
     const FRotator rot{};
     const FVector scale{k.rec.xform[7], k.rec.xform[8], k.rec.xform[9]};
