@@ -209,6 +209,10 @@ void Tick(coop::net::Session* session) {
         NailHeldStep(*session, host, t);
         return;
     }
+    if (StackGrabMode()) {
+        StackGrabStep(*session, host, t);
+        return;
+    }
     if (PileWatchMode()) {
         PileWatchStep(*session, host, t);
         return;

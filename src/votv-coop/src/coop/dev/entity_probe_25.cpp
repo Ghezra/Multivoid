@@ -11,6 +11,7 @@
 #include <algorithm>
 #include <cmath>
 #include <cstdio>
+#include <memory>
 #include <unordered_set>
 #include <vector>
 
@@ -54,6 +55,22 @@ ue_wrap::script_gate::Verdict HitPre(const ue_wrap::script_gate::Call& c) {
         if (std::sqrt(v[0] * v[0] + v[1] * v[1] + v[2] * v[2]) > 10.f) ++g_hitsLoud;
     }
     return ue_wrap::script_gate::Verdict::Run;
+}
+
+bool BasketArm() {
+    static const bool v = coop::config::ReadEnv("VOTVCOOP_ENTITY_PROBE") == "basketgrab";
+    return v;
+}
+
+constexpr const wchar_t* kBasketPath = L"/Game/objects/prop_container_pbasket.prop_container_pbasket_C";
+constexpr const wchar_t* kDiscPath   = L"/Game/objects/prop_floppyDisc.prop_floppyDisc_C";
+
+// The drill's props this peer has: boxes, or the basket arm's basket and discs.
+std::vector<void*> LiveOf(const wchar_t* cls) {
+    std::vector<void*> out;
+    for (void* o : R::FindObjectsByClass(cls))
+        if (o && R::IsLive(o) && !R::NameStartsWith(R::NameOf(o), L"Default__")) out.push_back(o);
+    return out;
 }
 
 void* ImpactOf(void* box) {
@@ -120,6 +137,11 @@ bool DropPile() {
     return true;
 }
 
+float Dist3(const ue_wrap::FVector& a, const ue_wrap::FVector& b) {
+    const float x = a.X - b.X, y = a.Y - b.Y, z = a.Z - b.Z;
+    return std::sqrt(x * x + y * y + z * z);
+}
+
 }  // namespace
 
 // VOTVCOOP_ENTITY_PROBE=pilewatch: pilefall's drop for a person to watch through slot 1's window. HOST only, from t >= 60 s:
@@ -155,6 +177,140 @@ void PileWatchStep(coop::net::Session& session, bool host, uint64_t t) {
     ++s_drop;
     s_warned = false;
     if (s_drop == kDrops) UE_LOGI("[ENTITY] done");
+}
+
+// VOTVCOOP_ENTITY_PROBE=stackgrab: a client's grab of a box another box rests on. HOST, once slot 1 lives and t >= 60 s: box A
+// 1.2 m before slot 1's puppet and box B 80 cm above it, so B falls and rests on A. Slot 1, once it sees two new boxes and 8 s
+// more: the director's aimed grab of the lower one (the use key's chain), then 1.5 s held, each box's move logged, and a let-go.
+// Five rounds, 25 s apart, each its own pair. The verdict per round: A moved 20 cm or more in the hand. Red: client_park_rest
+// off. VOTVCOOP_ENTITY_PROBE=basketgrab: the same with an open basket for A and three floppy discs dropped into it for B
+// (issue #86: a basket with items inside that a client could not pick up).
+bool StackGrabMode() {
+    static const bool v = coop::config::ReadEnv("VOTVCOOP_ENTITY_PROBE") == "stackgrab" || BasketArm();
+    return v;
+}
+
+void StackGrabStep(coop::net::Session& session, bool host, uint64_t t) {
+    constexpr int kRounds = 5;
+    constexpr uint64_t kFirstMs = 60000, kEveryMs = 25000;
+    auto& reg = coop::players::Registry::Get();
+    void* const me = reg.Local();
+    if (!me) return;
+    if (host) {
+        static int s_round = 0;
+        static std::vector<void*> s_made;
+        static bool s_done = false;
+        if (s_round >= kRounds) {   // the client's last round ends inside 20 s of its pair
+            if (!s_done && t >= kFirstMs + kRounds * kEveryMs) {
+                s_done = true;
+                UE_LOGI("[ENTITY] done");
+            }
+            return;
+        }
+        if (!session.IsSlotWorldReady(1)) return;
+        if (t < kFirstMs + static_cast<uint64_t>(s_round) * kEveryMs) return;
+        for (void* o : s_made)
+            if (R::IsLive(o)) E::DestroyActor(o);
+        s_made.clear();
+        void* const puppet = coop::puppet_drive::Puppet(1).GetActor();
+        void* const baseCls = ue_wrap::asset_load::LoadObjectByPath(BasketArm() ? kBasketPath : kBoxPath);
+        void* const topCls = ue_wrap::asset_load::LoadObjectByPath(BasketArm() ? kDiscPath : kBoxPath);
+        ue_wrap::FVector at{};
+        if (!puppet || !baseCls || !topCls || !E::TryGetActorLocation(puppet, at)) return;
+        const ue_wrap::FVector f = E::GetActorForwardVector(puppet);
+        const ue_wrap::FVector a{at.X + f.X * 120.f, at.Y + f.Y * 120.f, at.Z - 60.f};
+        if (void* box = E::SpawnActor(baseCls, a)) s_made.push_back(box);
+        for (int k = 0; k < (BasketArm() ? 3 : 1); ++k)
+            if (void* top = E::SpawnActor(topCls, ue_wrap::FVector{a.X + (k - 1) * 8.f, a.Y, a.Z + 50.f + k * 15.f}))
+                s_made.push_back(top);
+        ++s_round;
+        UE_LOGI("[STACK] host: round %d, %zu box(es) stacked before slot 1 (switch %d)", s_round, s_made.size(),
+                coop::prop_rest_park::FlagSet() ? 1 : 0);
+        return;
+    }
+    if (reg.LocalPeerId() != 1) return;
+    static int s_step = 0, s_round = 0, s_pass = 0;
+    static uint64_t s_at = 0;
+    static std::unordered_set<void*> s_known;
+    static void* s_a = nullptr;
+    static void* s_b = nullptr;
+    static ue_wrap::FVector s_a0{}, s_b0{};
+    static std::unique_ptr<coop::director::AimedGrab> s_grab;
+    if (s_round >= kRounds) return;
+    const wchar_t* const baseCls = BasketArm() ? L"prop_container_pbasket_C" : L"prop_box_C";
+    const wchar_t* const topCls = BasketArm() ? L"prop_floppyDisc_C" : L"prop_box_C";
+    if (s_step == 0) {   // the drill's props there before this round's
+        if (t < 30000u) return;
+        s_known.clear();
+        for (void* o : LiveOf(baseCls)) s_known.insert(o);
+        for (void* o : LiveOf(topCls)) s_known.insert(o);
+        s_step = 1;
+        return;
+    }
+    if (s_step == 1) {   // this round's base and what rests on or in it, then 8 s for them to rest
+        std::vector<void*> fresh;
+        for (void* o : LiveOf(baseCls))
+            if (!s_known.count(o)) fresh.push_back(o);
+        if (BasketArm())
+            for (void* o : LiveOf(topCls))
+                if (!s_known.count(o)) fresh.push_back(o);
+        if (fresh.size() < (BasketArm() ? 4u : 2u)) return;
+        if (!s_at) { s_at = t; return; }
+        if (t < s_at + 8000u) return;
+        // A is the base (the basket, or the lower box); B the first thing on or in it.
+        if (BasketArm()) {
+            s_a = fresh[0];
+            s_b = fresh[1];
+        } else {
+            ue_wrap::FVector p0{}, p1{};
+            E::TryGetActorLocation(fresh[0], p0);
+            E::TryGetActorLocation(fresh[1], p1);
+            s_a = p0.Z <= p1.Z ? fresh[0] : fresh[1];
+            s_b = s_a == fresh[0] ? fresh[1] : fresh[0];
+        }
+        E::TryGetActorLocation(s_a, s_a0);
+        E::TryGetActorLocation(s_b, s_b0);
+        void* const mesh = ue_wrap::prop::GetStaticMesh(s_a);
+        UE_LOGI("[STACK] client round %d: A eid=%u at z %.1f (sim=%d, parked=%d), B eid=%u %.1f cm above", s_round + 1,
+                coop::element::Registry::Get().EidForActor(s_a), s_a0.Z, mesh && E::IsComponentSimulatingPhysics(mesh) ? 1 : 0,
+                coop::prop_rest_park::IsParked(s_a) ? 1 : 0, coop::element::Registry::Get().EidForActor(s_b), s_b0.Z - s_a0.Z);
+        s_grab = std::make_unique<coop::director::AimedGrab>(me, s_a);
+        s_step = 2;
+        return;
+    }
+    if (s_step == 2) {   // the grab, as the use key takes it
+        const coop::director::GrabState gs = s_grab->Tick();
+        if (gs == coop::director::GrabState::Working) return;
+        UE_LOGI("[STACK] client round %d: the grab %s%s%s", s_round + 1, gs == coop::director::GrabState::Grabbed ? "took A" : "FAILED: ",
+                gs == coop::director::GrabState::Grabbed ? "" : s_grab->Why(), s_grab->NoAim() ? " (no aim)" : "");
+        s_at = t;
+        s_step = gs == coop::director::GrabState::Grabbed ? 3 : 4;
+        return;
+    }
+    if (s_step == 3 && t >= s_at + 1500u) {   // held 1.5 s: where A and B went
+        ue_wrap::FVector a{}, bb{};
+        E::TryGetActorLocation(s_a, a);
+        E::TryGetActorLocation(s_b, bb);
+        const float rise = a.Z - s_a0.Z;
+        const bool pass = Dist3(a, s_a0) >= 20.f;
+        if (pass) ++s_pass;
+        UE_LOGI("[STACK] client round %d %s: A rose %.1f cm and moved %.1f cm; B moved %.1f cm; in the hand %d", s_round + 1,
+                pass ? "PASS" : "FAIL", rise, Dist3(a, s_a0), Dist3(bb, s_b0), coop::director::Grabbing(me) == s_a ? 1 : 0);
+        coop::director::CallOnPlayer(me, L"dropGrabObject");
+        s_step = 4;
+        return;
+    }
+    if (s_step == 4) {   // the next round's pair
+        s_grab.reset();
+        ++s_round;
+        s_at = 0;
+        s_step = 0;
+        if (s_round == kRounds)
+            UE_LOGI("[STACK] client verdict %s -- %d of %d grabs lifted the lower box (switch %d)", s_pass == kRounds ? "PASS" : "FAIL",
+                    s_pass, kRounds, coop::prop_rest_park::FlagSet() ? 1 : 0);
+        // The host's end comes from its clock; nothing more here.
+        return;
+    }
 }
 
 void PileFallStep(coop::net::Session& session, bool host, uint64_t t) {
