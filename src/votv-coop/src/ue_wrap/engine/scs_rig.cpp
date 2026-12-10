@@ -20,6 +20,7 @@
 #include <cstring>
 #include <string>
 #include <unordered_map>
+#include <unordered_set>
 
 namespace ue_wrap::scs_rig {
 namespace {
@@ -215,11 +216,21 @@ bool ReadNode(void* nodeObj, Node& out) {
     ReadAt(nodeObj, offAttach, out.attachTo);
     ReadAt(nodeObj, offParent, out.parentVar);
     out.className = R::ClassNameOf(out.templateObj);
-    // Relative transform: effective values from the template's own memory (scene component
-    // fields; non-scene templates skip).
-    ReadAt(out.templateObj, PropOff(L"SceneComponent", L"RelativeLocation"), out.relLoc);
-    ReadAt(out.templateObj, PropOff(L"SceneComponent", L"RelativeRotation"), out.relRot);
-    ReadAt(out.templateObj, PropOff(L"SceneComponent", L"RelativeScale3D"), out.relScale);
+    // Relative transform: effective values from the template's own memory, a scene component's alone. Another template
+    // (an ActorComponent) is smaller than SceneComponent's fields reach: read at their offsets, it ran past its own
+    // memory and faulted on the page after it, every retry of the skin's rig (a client2 watching a kerfur skin).
+    static void* s_scene = nullptr;
+    if (!s_scene || !R::IsLive(s_scene)) s_scene = R::FindClass(L"SceneComponent");
+    void* const tmplCls = R::ClassOf(out.templateObj);
+    if (s_scene && tmplCls && R::IsDescendantOfAny(tmplCls, &s_scene, 1)) {
+        ReadAt(out.templateObj, PropOff(L"SceneComponent", L"RelativeLocation"), out.relLoc);
+        ReadAt(out.templateObj, PropOff(L"SceneComponent", L"RelativeRotation"), out.relRot);
+        ReadAt(out.templateObj, PropOff(L"SceneComponent", L"RelativeScale3D"), out.relScale);
+    } else {
+        static std::unordered_set<std::wstring> s_said;
+        if (s_said.insert(out.className).second)
+            UE_LOGI("scs_rig: template '%ls' is no scene component -- no relative transform read", out.className.c_str());
+    }
     return true;
 }
 
