@@ -34,7 +34,7 @@ inline constexpr uint32_t kMagic = 0x564D5450u;
 // This file is past the 1500-line hard cap and stays there: it is the single-feature exception the
 // rule names. One wire format, whose enum, payload structs and static_asserts are read together;
 // splitting it would put a kind's number in one file and its bytes in another.
-inline constexpr uint16_t kProtocolVersion = 434;
+inline constexpr uint16_t kProtocolVersion = 435;
 
 // The build line. Ghezra/Multivoid's builds are their own line, shown "bg283" where upstream's are "b283": its numbers
 // are minted apart from upstream's, so the same number names two different wires. A line build sets kLineBit, and
@@ -1871,6 +1871,13 @@ enum class ReliableKind : uint16_t {
     LaptopEquipmentIntent = 470,
     // Host to the requesting client: the result of that client's most recent request.
     LaptopEquipmentAnswer = 471,
+    // CLIENT->HOST a client's use of an ATM (coop/items/atm_intent): a held bill put in, or a withdrawal of the bills its
+    // screen counted. The host checks the asker's reach, reads the bill from its record of the asker's hand, prices a
+    // withdrawal from its own screen and balance, and runs the ATM's own verb on its copy. Never relayed. AtmAskPayload.
+    AtmAsk = 472,
+    // HOST->the asker: a deposit's answer (granted: the held bill is spent; refused: it stays in hand). Never relayed.
+    // AtmAnswerPayload.
+    AtmAnswer = 473,
     // CLIENT->HOST a glue point its player's glue bottle left on a prop (coop/props/joint_sync): the host judges it and
     // makes it on its copy of that prop, sent to all as GlueBorn. Never relayed; not pre-world. GlueBornPayload.
     GlueAsk = 430,
@@ -4462,6 +4469,31 @@ struct PointSackRedeemPayload {
     uint32_t _pad;       // 4  -- zeroed
 };
 static_assert(sizeof(PointSackRedeemPayload) == 40, "PointSackRedeemPayload must be 40 bytes");
+
+// A client's use of an ATM (AtmAsk). The ATM by where the asker's copy stands (an ATM is a placed actor with no element
+// id); a deposit's own number for the bill held, or a withdrawal's count of each bill type in the screen's list order,
+// with the list's length and a hash of its names so a list of another order is refused. The bill's name, the price and
+// the balance are the host's own.
+inline constexpr uint8_t kAtmMaxBills = 24;
+inline constexpr uint8_t kAtmMaxCount = 250;        // the screen's own cap on one bill type
+enum class AtmOp : uint8_t { Deposit = 1, Withdraw = 2 };
+struct AtmAskPayload {
+    float    atX, atY, atZ;              // 12 -- the ATM's location on the asker's copy
+    uint8_t  op;                         // 1  -- AtmOp
+    uint8_t  billCount;                  // 1  -- Withdraw: the screen list's length, 1..kAtmMaxBills; Deposit: 0
+    uint16_t pad;                        // 2  -- zeroed
+    uint32_t nonce;                      // 4  -- Deposit: the asker's own number for the held bill; Withdraw: 0
+    uint32_t namesHash;                  // 4  -- Withdraw: FNV-1a of the list's lowercase names in order; Deposit: 0
+    uint8_t  counts[kAtmMaxBills];       // 24 -- Withdraw: each type's count, 0..kAtmMaxCount, zero past billCount
+};
+static_assert(sizeof(AtmAskPayload) == 48, "AtmAskPayload must be 48 bytes");
+// The host's answer to a deposit (AtmAnswer).
+struct AtmAnswerPayload {
+    uint32_t nonce;      // 4 -- the deposit's own number
+    uint8_t  granted;    // 1 -- 1: the bill was paid, 0: refused
+    uint8_t  pad[3];     // 3 -- zeroed
+};
+static_assert(sizeof(AtmAnswerPayload) == 8, "AtmAnswerPayload must be 8 bytes");
 
 // A client's press of a coffee device (CoffeeActionIntent): the device by its prop key, the same on every peer.
 // The host pins the action to the brew itself, so no action byte travels.

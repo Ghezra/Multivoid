@@ -76,6 +76,7 @@ constexpr ClientAuthorship AuthorshipOf(ReliableKind k) {
     case ReliableKind::PhotoImage:  // op 1 a client's print; op 2 is the host's, its handler checks the role
     case ReliableKind::TapeAsk:
     case ReliableKind::PhotoAsk:
+    case ReliableKind::AtmAsk:
     case ReliableKind::GlueAsk:
     case ReliableKind::CoverIntent:
     case ReliableKind::FireExtIntent:
@@ -381,6 +382,7 @@ constexpr ClientAuthorship AuthorshipOf(ReliableKind k) {
     case ReliableKind::GlueBorn:
     case ReliableKind::TapeState:
     case ReliableKind::PhotoGrant:
+    case ReliableKind::AtmAnswer:
     case ReliableKind::CoverState:
     case ReliableKind::FireExtState:
     case ReliableKind::DeskShortState:
