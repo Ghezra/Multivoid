@@ -122,6 +122,7 @@ sg::Verdict OnPreludePre(const sg::Call& call) {
     if (!me || player != me) return sg::Verdict::Run;
     if (Off()) return sg::Verdict::Run;
     if (coop::prop_drive_stream::YieldToLocalGrab(call.object) || coop::prop_rest_park::YieldToLook(call.object)) ++g_yields;
+    coop::prop_rest_park::FreeStackOn(call.object);   // a parked copy resting on it would pin it under the hand
     return sg::Verdict::Run;
 }
 

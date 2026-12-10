@@ -276,7 +276,10 @@ sg::Verdict PreHold(const sg::Call& c) {
     if (s->role() == coop::net::Role::Host) return HostPre(target);
     // client_park_rest: Hold Object takes only a body that simulates, and a `manual` target comes with no look that gave a
     // parked copy its physics; the copy is given them now (prop_rest_park takes it back if the hand never does).
-    if (target) coop::prop_rest_park::YieldToLook(target);
+    if (target) {
+        coop::prop_rest_park::YieldToLook(target);
+        coop::prop_rest_park::FreeStackOn(target);
+    }
     if (!readable) return RunUnreadable(kRowHold, sSaid);
     EL::ElementId eid = EL::kInvalidId;
     const Gate g = ClientGate(c, target, nullptr, eid);

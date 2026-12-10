@@ -35,6 +35,14 @@ bool IsParked(void* actor);
 // it was parked here.
 bool YieldToLook(void* actor);
 
+// CLIENT: this player's hand begins to take `actor`. The parked copies touching it (but what it stands on), and those
+// resting on or in each of them up to 8 deep, are no longer parked here and get their physics, so none pins the taken prop
+// or is struck by it; the host's stream or rest pass parks each again where the host's copy comes to rest.
+void FreeStackOn(void* actor);
+// The same, by touch, ticked: while this player's hand grabs a prop, or the prop it last held still moves after the let-go,
+// every parked copy that prop comes within a few cm of gets its physics (and what rests on or in that copy), so a carried or
+// dropped prop knocks into copies as it would into the host's. Called from Tick.
+
 // A drive or a hand now moves `actor`: it is no longer parked at rest here.
 void Forget(void* actor);
 

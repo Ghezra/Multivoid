@@ -51,7 +51,10 @@ std::unordered_map<void*, Entry> g_parked;
 bool g_client = false;
 uint64_t g_nextGuard = 0;
 size_t g_cursor = 0;
-unsigned g_yields = 0, g_reparks = 0;
+unsigned g_yields = 0, g_reparks = 0, g_stackFreed = 0, g_touchFreed = 0;
+// The prop this player last held, and where it was on the last tick: one that still moves after the let-go knocks copies too.
+void* g_lastMover = nullptr;
+ue_wrap::FVector g_lastMoverAt{};
 std::map<std::wstring, unsigned> g_reparkByClass;   // what the game set simulating again, said at teardown
 
 bool Flag() {
@@ -69,6 +72,17 @@ bool OwnMotion(void* actor) {
 }
 
 void ParkBody(void* actor) { coop::prop_park::Park(actor, PR::GetStaticMesh(actor)); }
+
+// A parked copy's physics back, at rest: no speed left over from the moves that placed it while parked, which the body would
+// otherwise carry into its first contact as an impact (a basket broke on the grab that unparked it).
+void GiveBody(void* actor) {
+    void* const mesh = PR::GetStaticMesh(actor);
+    coop::prop_park::Unpark(actor, mesh, !StaysOff(actor));
+    if (mesh && E::IsComponentSimulatingPhysics(mesh)) {
+        E::SetComponentLinearVelocity(mesh, 0.f, 0.f, 0.f);
+        E::SetComponentAngularVelocity(mesh, 0.f, 0.f, 0.f);
+    }
+}
 
 // Back at the host's pose, parked: after a look that ended without a grab, and for the guard.
 void Repark(void* actor, Entry& e) {
@@ -140,7 +154,7 @@ bool IsParked(void* actor) {
 bool YieldToLook(void* actor) {
     const auto it = g_parked.find(actor);
     if (!On() || it == g_parked.end() || it->second.yielded || it->second.ref.Get() != actor) return false;
-    coop::prop_park::Unpark(actor, PR::GetStaticMesh(actor), !StaysOff(actor));
+    GiveBody(actor);
     if (void* mesh = PR::GetStaticMesh(actor); mesh && E::IsComponentSimulatingPhysics(mesh)) E::PutComponentToSleep(mesh);
     it->second.yielded = true;
     it->second.lookedAt = ::GetTickCount64();
@@ -150,11 +164,119 @@ bool YieldToLook(void* actor) {
 
 void Forget(void* actor) { g_parked.erase(actor); }
 
+namespace {
+
+// Gives physics to every parked copy `mover`'s bounds come within kTouchCm of, and to what rests on or in each.
+void FreeTouching(void* mover) {
+    constexpr float kTouchCm = 4.f;
+    constexpr float kNearCm = 200.f;   // the coarse cut on a copy's stored pose, before its bounds are read
+    ue_wrap::FVector mo{}, mx{};
+    if (!mover || !R::IsLive(mover) || !E::GetActorBounds(mover, true, mo, mx)) return;
+    const float reach = std::sqrt(mx.X * mx.X + mx.Y * mx.Y + mx.Z * mx.Z) + kNearCm;
+    std::vector<void*> hit;
+    for (auto it = g_parked.begin(); it != g_parked.end();) {
+        Entry& e = it->second;
+        const float dx = e.loc.X - mo.X, dy = e.loc.Y - mo.Y, dz = e.loc.Z - mo.Z;
+        void* const other = e.ref.Get();
+        ue_wrap::FVector oo{}, ox{};
+        if (e.yielded || dx * dx + dy * dy + dz * dz > reach * reach || !other || other != it->first || other == mover ||
+            !E::GetActorBounds(other, true, oo, ox) || std::fabs(oo.X - mo.X) > ox.X + mx.X + kTouchCm ||
+            std::fabs(oo.Y - mo.Y) > ox.Y + mx.Y + kTouchCm || std::fabs(oo.Z - mo.Z) > ox.Z + mx.Z + kTouchCm) {
+            ++it;
+            continue;
+        }
+        GiveBody(other);
+        it = g_parked.erase(it);
+        hit.push_back(other);
+        if (++g_touchFreed <= 3 || (g_touchFreed % 50) == 0)
+            UE_LOGI("prop_rest_park: a parked '%ls' touched by what this player's hand moves -- given its physics (#%u)",
+                    R::ClassNameOf(other).c_str(), g_touchFreed);
+    }
+    for (void* o : hit) FreeStackOn(o);
+}
+
+void TickTouch() {
+    void* const me = coop::players::Registry::Get().Local();
+    if (!me) return;
+    E::MainPlayerGrabState grab{};
+    void* const grabbed = E::ReadMainPlayerGrabState(me, grab) ? grab.grabbingActor : nullptr;
+    if (grabbed) FreeTouching(grabbed);
+    // The prop last held, while it still moves (a drop or a throw in flight): a move of a cm or more since the last tick.
+    void* const last = coop::local_streams::LastHeldActor();
+    if (last != g_lastMover) {
+        g_lastMover = last;
+        if (last) E::TryGetActorLocation(last, g_lastMoverAt);
+        return;
+    }
+    if (!last || last == grabbed || !R::IsLive(last)) return;
+    ue_wrap::FVector at{};
+    if (!E::TryGetActorLocation(last, at)) return;
+    const float dx = at.X - g_lastMoverAt.X, dy = at.Y - g_lastMoverAt.Y, dz = at.Z - g_lastMoverAt.Z;
+    g_lastMoverAt = at;
+    if (dx * dx + dy * dy + dz * dz >= 1.f) FreeTouching(last);
+}
+
+}  // namespace
+
+void FreeStackOn(void* actor) {
+    if (!On() || !actor) return;
+    // At the grab, every parked copy within kTouchCm of what the hand takes gets its physics, but what it stands on (a copy
+    // whose top is at or under its bottom): an item lying in a basket is as much in the way as one on its rim. Then, up to
+    // 8 deep, what rests on or in each freed copy: footprints overlapping, its bottom between the freed one's bottom and a
+    // few cm above its top.
+    constexpr float kTouchCm = 4.f;
+    constexpr float kSlackCm = 6.f;
+    constexpr int kMaxDepth = 8;
+    constexpr size_t kMaxFreed = 32;
+    std::vector<void*> frontier{actor};
+    size_t freed = 0;
+    for (int depth = 0; depth < kMaxDepth && !frontier.empty() && freed < kMaxFreed; ++depth) {
+        std::vector<void*> next;
+        for (void* under : frontier) {
+            ue_wrap::FVector uo{}, ux{};
+            if (!E::GetActorBounds(under, true, uo, ux)) continue;
+            const float top = uo.Z + ux.Z, bottom = uo.Z - ux.Z;
+            const float reach2 = (ux.X + ux.Y + ux.Z + 200.f) * (ux.X + ux.Y + ux.Z + 200.f);
+            for (auto it = g_parked.begin(); it != g_parked.end() && freed < kMaxFreed;) {
+                Entry& e = it->second;
+                const float dx = e.loc.X - uo.X, dy = e.loc.Y - uo.Y, dz = e.loc.Z - uo.Z;
+                void* const other = e.ref.Get();
+                ue_wrap::FVector oo{}, ox{};
+                if (e.yielded || dx * dx + dy * dy + dz * dz > reach2 || !other || other != it->first || other == under ||
+                    !E::GetActorBounds(other, true, oo, ox)) {
+                    ++it;
+                    continue;
+                }
+                const float oBottom = oo.Z - ox.Z, oTop = oo.Z + ox.Z;
+                const bool touching = std::fabs(oo.X - uo.X) <= ox.X + ux.X + kTouchCm &&
+                                  std::fabs(oo.Y - uo.Y) <= ox.Y + ux.Y + kTouchCm &&
+                                  std::fabs(oo.Z - uo.Z) <= ox.Z + ux.Z + kTouchCm;
+                const bool overlaps = std::fabs(oo.X - uo.X) <= ox.X + ux.X && std::fabs(oo.Y - uo.Y) <= ox.Y + ux.Y;
+                const bool takes = depth == 0 ? touching && oTop > bottom + kSlackCm
+                                              : overlaps && oBottom >= bottom - kSlackCm && oBottom <= top + kSlackCm;
+                if (!takes) {
+                    ++it;
+                    continue;
+                }
+                GiveBody(other);
+                it = g_parked.erase(it);
+                next.push_back(other);
+                ++freed;
+                if (++g_stackFreed <= 3 || (g_stackFreed % 50) == 0)
+                    UE_LOGI("prop_rest_park: a parked '%ls' touches or rests on what this player's hand takes -- given its physics (#%u)",
+                            R::ClassNameOf(other).c_str(), g_stackFreed);
+            }
+        }
+        frontier.swap(next);
+    }
+}
+
 void Tick(coop::net::Session& session) {
     g_client = session.running() && session.connected() && session.role() == coop::net::Role::Client;
     if (!On()) return;
     const uint64_t now = ::GetTickCount64();
     TickYielded(now);
+    TickTouch();
     Guard(now);
 }
 
@@ -168,8 +290,12 @@ void OnDisconnect() {
                 g_parked.size(), g_yields, g_reparks);
     for (const auto& [cls, n] : g_reparkByClass)
         UE_LOGI("prop_rest_park:   re-parked %u time(s): '%ls'", n, cls.c_str());
+    if (g_stackFreed || g_touchFreed)
+        UE_LOGI("prop_rest_park:   given physics under this player's hand: %u resting on or in what it took, %u by touch",
+                g_stackFreed, g_touchFreed);
     g_parked.clear();
     g_reparkByClass.clear();
+    g_lastMover = nullptr;
     g_client = false;
     g_nextGuard = 0;
     g_cursor = 0;
