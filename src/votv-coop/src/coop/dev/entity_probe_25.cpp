@@ -6,6 +6,7 @@
 #include "coop/dev/drill_chat.h"
 #include "coop/player/puppet_drive.h"
 #include "coop/props/prop_rest_park.h"
+#include "coop/world/sound_relay.h"
 #include "ue_wrap/core/asset_load.h"
 
 #include <algorithm>
@@ -44,6 +45,7 @@ std::unordered_set<void*> g_known;     // boxes this peer had before the drop
 std::vector<void*> g_tracked;          // the dropped boxes
 std::unordered_set<void*> g_impacts;   // their physicsImpact components
 uint32_t g_hits = 0, g_hitsLoud = 0, g_hitsAll = 0;
+coop::sound_relay::Counts g_soundsAtDrop{};   // the relay's counts when the pile dropped
 
 ue_wrap::script_gate::Verdict HitPre(const ue_wrap::script_gate::Call& c) {
     ++g_hitsAll;
@@ -351,6 +353,7 @@ void PileFallStep(coop::net::Session& session, bool host, uint64_t t) {
         s_step = 2;
         s_from = s_next = now;
         g_hits = g_hitsLoud = 0;
+        g_soundsAtDrop = coop::sound_relay::GetCounts();
     }
     if (s_step == 2) {
         // Every frame for the first kEveryFrameMs (the fall, where a frame's step shows a stutter), then every 100 ms.
@@ -362,6 +365,12 @@ void PileFallStep(coop::net::Session& session, bool host, uint64_t t) {
         s_step = 3;
         UE_LOGI("[PILE] %s hits: %u impact event(s) on the dropped boxes, %u over the sound's impulse (%u on anything)", who,
                 g_hits, g_hitsLoud, g_hitsAll);
+        const coop::sound_relay::Counts c = coop::sound_relay::GetCounts();
+        UE_LOGI("[PILE] %s sounds: %u relayed sound(s) played here by the game, %u sent, %u played from another peer; "
+                "impacts of its own copies %u, the host's skipped as its own %u, in a burst %u, with the park off %u", who,
+                c.playedHere - g_soundsAtDrop.playedHere, c.sent - g_soundsAtDrop.sent, c.played - g_soundsAtDrop.played,
+                c.ownImpacts - g_soundsAtDrop.ownImpacts, c.impactsSkippedOwn - g_soundsAtDrop.impactsSkippedOwn,
+                c.impactsSkippedBurst - g_soundsAtDrop.impactsSkippedBurst, c.impactsSkippedOff - g_soundsAtDrop.impactsSkippedOff);
     }
     // The client's last sample and its count land a little after the host's: the host is done 5 s later.
     if (s_step == 3 && host && now >= s_from + kSampleForMs + 5000u) {
