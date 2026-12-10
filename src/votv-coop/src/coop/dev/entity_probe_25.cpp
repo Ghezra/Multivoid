@@ -11,6 +11,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <cstdlib>
 #include <cstdio>
 #include <memory>
 #include <unordered_set>
@@ -36,7 +37,13 @@ namespace {
 constexpr const wchar_t* kBoxPath = L"/Game/objects/prop_box.prop_box_C";
 UE_FACT_FN(kRowHitCpp, "entity_probe", L"comp_physicsImpact_C", L"hitcpp", Declared);
 constexpr int kTagHit = 0x50464831;   // 'PFH1'
-constexpr int kBoxes = 20;
+int Layers() {
+    static const int v = [] {
+        const int n = std::atoi(coop::config::ReadEnv("VOTVCOOP_PILE_LAYERS").c_str());
+        return n >= 1 && n <= 20 ? n : 5;
+    }();
+    return v;
+}
 constexpr uint64_t kSampleEveryMs = 100;
 constexpr uint64_t kSampleForMs = 12000;
 constexpr uint64_t kEveryFrameMs = 1500;
@@ -120,7 +127,7 @@ void Sample(const char* who) {
     }
 }
 
-// Twenty boxes in five layers of four, 1.5 m to 4 m up, 2.5 m before slot 1's puppet; each tracked. False when the puppet
+// Five layers of four boxes (VOTVCOOP_PILE_LAYERS of them), from 1.5 m up, 60 cm apart, 2.5 m before slot 1's puppet; each tracked. False when the puppet
 // or the box class is not there yet.
 bool DropPile() {
     void* const puppet = coop::puppet_drive::Puppet(1).GetActor();
@@ -130,7 +137,7 @@ bool DropPile() {
     const ue_wrap::FVector f = E::GetActorForwardVector(puppet);
     const ue_wrap::FVector side{-f.Y, f.X, 0.f};
     const ue_wrap::FVector c{at.X + f.X * 250.f, at.Y + f.Y * 250.f, at.Z};
-    for (int layer = 0; layer < 5; ++layer)
+    for (int layer = 0; layer < Layers(); ++layer)
         for (int k = 0; k < 4; ++k) {
             // Each layer turned a little and pushed off the one below, so the pile topples.
             const float fo = (k / 2 - 0.5f) * 45.f + layer * 9.f, so = (k % 2 - 0.5f) * 45.f - layer * 6.f;
@@ -452,7 +459,7 @@ void PileFallStep(coop::net::Session& session, bool host, uint64_t t) {
         } else {
             for (void* o : LiveBoxes())
                 if (!g_known.count(o) && std::find(g_tracked.begin(), g_tracked.end(), o) == g_tracked.end()) Track(o);
-            if (g_tracked.size() < kBoxes) return;
+            if (g_tracked.size() < static_cast<size_t>(Layers() * 4)) return;
             UE_LOGI("[PILE] client: %zu new boxes here", g_tracked.size());
         }
         s_step = 2;

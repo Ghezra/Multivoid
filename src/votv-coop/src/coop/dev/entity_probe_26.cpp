@@ -28,7 +28,7 @@ namespace coop::dev::entity_probe::detail {
 // far side, round it, and each aims, and
 // on `contend fire` both grab it. C, the bump: on `contend bump` the client without the box walks through it while the other
 // holds it, and on `contend drop` the holder lets go. On each `contend log <step>` every peer logs the prop's pose
-// (`[CONTEND] <who> <step> eid= at ...`); each client logs its grab's outcome. Offline: the copies at each step, how many hands
+// (its step, eid and pose); each client logs its grab's outcome. Offline: the copies at each step, how many hands
 // took the box (one), and no copy apart at rest. Red: client_park_rest off.
 bool ContendMode() {
     static const bool v = coop::config::ReadEnv("VOTVCOOP_ENTITY_PROBE") == "contend";
