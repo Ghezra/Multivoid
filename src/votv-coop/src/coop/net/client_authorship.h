@@ -77,6 +77,7 @@ constexpr ClientAuthorship AuthorshipOf(ReliableKind k) {
     case ReliableKind::TapeAsk:
     case ReliableKind::PhotoAsk:
     case ReliableKind::AtmAsk:
+    case ReliableKind::AwardClaim:
     case ReliableKind::GlueAsk:
     case ReliableKind::CoverIntent:
     case ReliableKind::FireExtIntent:

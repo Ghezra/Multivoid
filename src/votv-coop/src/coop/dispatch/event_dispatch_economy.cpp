@@ -13,6 +13,7 @@
 
 #include "coop/interactables/upgrade_sync.h"  // CLIENT->HOST upgrade purchase
 #include "coop/items/atm_intent.h"  // CLIENT->HOST an ATM deposit or withdrawal
+#include "coop/world/award_share.h"  // CLIENT->HOST an achievement's or advancement's points
 #include "coop/items/coingun_sync.h"
 #include "coop/items/order_queue_sync.h"  // HOST->CLIENT the delivery order queue
 #include "coop/items/order_sync.h"
@@ -169,6 +170,19 @@ bool HandleEconomyEvent(net::Session& session,
         net::AtmAskPayload p{};
         std::memcpy(&p, msg.payload, sizeof(p));
         coop::atm_intent::OnAsk(session, p, static_cast<uint8_t>(msg.senderPeerSlot));
+        break;
+    }
+    case net::ReliableKind::AwardClaim: {
+        // CLIENT->HOST: an award this client completed; the host pays it once per save. Never relayed.
+        if (session.role() != net::Role::Host || msg.senderPeerSlot < 1 || msg.senderPeerSlot >= net::kMaxPeers ||
+            msg.payloadLen < sizeof(net::AwardClaimPayload)) {
+            UE_LOGW("event_feed: AwardClaim dropped (role, sender slot %d or length %zu)", msg.senderPeerSlot,
+                    static_cast<size_t>(msg.payloadLen));
+            break;
+        }
+        net::AwardClaimPayload p{};
+        std::memcpy(&p, msg.payload, sizeof(p));
+        coop::award_share::OnClaim(session, p, static_cast<uint8_t>(msg.senderPeerSlot));
         break;
     }
     case net::ReliableKind::AtmAnswer: {

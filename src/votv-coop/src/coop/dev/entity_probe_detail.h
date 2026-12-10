@@ -457,6 +457,8 @@ bool NailHeldMode();
 void NailHeldStep(coop::net::Session& session, bool host, uint64_t t);
 bool AtmMode();
 void AtmStep(coop::net::Session& session, bool host, uint64_t t);
+bool AwardMode();
+void AwardStep(coop::net::Session& session, bool host, uint64_t t);
 void BadSunDeathStep(coop::net::Session& session, bool host, uint64_t t);
 void DeadTargetStep(coop::net::Session& session, bool host, uint64_t t);
 void FeedStayStep(coop::net::Session& session, bool host, uint64_t t);

@@ -46,7 +46,8 @@ namespace A  = ue_wrap::atm;
 // Any-class rows the reference table already keys: the ATM's classes have no rows of their own.
 UE_FACT_FN(kRowHint, "atm_intent", nullptr, L"addHint", AnyClass);
 UE_FACT_FN(kRowUsedOn, "atm_intent", nullptr, L"playerUsedOn", AnyClass);
-constexpr int kTagHint = 0x41544D31, kTagUsedOn = 0x41544D32;   // 'ATM1', 'ATM2'
+UE_FACT_FN(kRowAddPoints, "atm_intent", L"lib_C", L"addPoints", Declared);
+constexpr int kTagHint = 0x41544D31, kTagUsedOn = 0x41544D32, kTagDebit = 0x41544D33;   // 'ATM1'..'ATM3'
 
 constexpr float kReachUU = 300.0f;
 constexpr float kFindCm = 150.0f;            // the asker's ATM is the host's nearest one within this of where it said
@@ -58,7 +59,7 @@ struct Watch {
     bool registered = false;
     bool settled = false;
 };
-Watch g_hint, g_usedOn;
+Watch g_hint, g_usedOn, g_debit;
 Counts g_counts;
 
 struct PendingBill {
@@ -165,6 +166,22 @@ sg::Verdict OnUsedOnPre(const sg::Call& c) {
     g_pending.back().bill.Set(bill);
     ++g_counts.depositsAsked;
     UE_LOGI("atm_intent: CLIENT a bill '%ls' put in an ATM -- asked of the host (#%u)", name.c_str(), g_nextNonce);
+    return sg::Verdict::Cancel;
+}
+
+// CLIENT: the screen's own debit of a withdrawal (lib_C::addPoints from ui_atm_C's button) is cancelled: the host takes the
+// price when it runs the withdrawal and its balance row tells this client. An ATM still busy with this client's last
+// withdrawal never starts the new one, and its debit would otherwise stay on this client's mirror, asked of no one.
+sg::Verdict OnDebitPre(const sg::Call& c) {
+    if (!Client() || !c.callerObject || !c.locals) return sg::Verdict::Run;
+    if (R::ToString(R::NameOf(R::ClassOf(c.callerObject))) != L"ui_atm_C") return sg::Verdict::Run;
+    static R::ParamOffset sAdd{L"Add"};
+    const int32_t oa = sAdd.Of(c.function);
+    int32_t add = 0;
+    if (oa >= 0) std::memcpy(&add, c.locals + oa, sizeof(add));
+    if (add >= 0) return sg::Verdict::Run;
+    ++g_counts.debitsCancelled;
+    UE_LOGI("atm_intent: CLIENT the ATM screen's own debit of %d is the host's to take -- cancelled here", -add);
     return sg::Verdict::Cancel;
 }
 
@@ -302,6 +319,7 @@ void Tick() {
     if (s_off || !g_session.load(std::memory_order_acquire)) return;
     SettleWatch(g_hint, kRowHint, kTagHint, &OnHintPre, "ATM withdrawal");
     SettleWatch(g_usedOn, kRowUsedOn, kTagUsedOn, &OnUsedOnPre, "ATM deposit");
+    SettleWatch(g_debit, kRowAddPoints, kTagDebit, &OnDebitPre, "ATM screen debit");
 }
 
 void OnAsk(N::Session& session, const N::AtmAskPayload& p, uint8_t senderSlot) {

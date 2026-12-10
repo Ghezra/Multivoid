@@ -213,6 +213,10 @@ void Tick(coop::net::Session* session) {
         AtmStep(*session, host, t);
         return;
     }
+    if (AwardMode()) {
+        AwardStep(*session, host, t);
+        return;
+    }
     if (BadSunDeathMode()) {
         BadSunDeathStep(*session, host, t);
         return;

@@ -443,6 +443,9 @@ CFG_STRING(throw_drill, "throw_drill", "dev", "", "VOTVCOOP_THROW_DRILL", false,
     "crate, which stocks itself when born; red and gone -- with "
     "container_birth_skip_slice=1 on the client, the copy stays empty (red) or the host kicks the thrower (gone). "
     "The host's DONE line ends it.")
+CFG_FLAG(award_share_off, "award_share_off", "dev", false, "VOTVCOOP_AWARD_SHARE_OFF",
+    "Developer red: an achievement's or advancement's points pay on the machine that completes it, as before "
+    "(entity_probe award's red).")
 CFG_FLAG(atm_intent_off, "atm_intent_off", "dev", false, "VOTVCOOP_ATM_INTENT_OFF",
     "Developer red: a client's ATM withdrawal and deposit are not asked of the host; they run on its own copy, as "
     "before (entity_probe atm's red).")

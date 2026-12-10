@@ -25,11 +25,21 @@ only, while its bills were real: the host's next balance put the points back, an
 balance, so a client could print money. Now the client's copy spawns no bill. At the withdraw's first hint it reads and
 zeroes the ATM's withdrawal list and asks the host, which checks the reach and that the ATM is idle, prices the counts
 with its own screen against its own balance, takes the price and runs the ATM's withdraw, so the bills are the host's
-props. A refusal sends the asker the host's balance, undoing the debit its screen already made. A client's bill used on
+props. The screen's own debit on the client (its `addPoints` from the screen) is cancelled, since the host takes the
+price, so an ATM still busy with that client's last withdrawal, which starts no new one, leaves no debit behind; a refusal
+sends the asker the host's balance. A client's bill used on
 the ATM is cancelled and asked; the host reads the bill from its record of the asker's hand, runs the ATM's own deposit
 for the asker's puppet and grants only when its balance rose, and the bill stays in the asker's hand until the grant
 spends it. Like the vending coin, a deposit trusts the hand lane's record, which a modified client states. `[V]`
 `coop/dev/entity_probe`, `atm`; red `atm_intent_off`.
+
+An achievement or an advancement pays its award into the balance once per save, whoever completes it first
+(`coop/world/award_share`). Its pay runs `lib_C::addPoints` on the machine that completes it, which a client's own mirror
+lost. A watch on that call finds the award's frame up the caller chain. The host pays an award this save has not paid and
+cancels one it has; a client cancels its pay and claims it, and the host pays its own table's award for that name unless
+the save paid it, or its own copy completed that advancement. The record is `coop_awards/<slot>.txt` in the mod's data
+folder, so a reload or a rejoin pays nothing twice. A client's claim is believed as an honest client's: a modified one can
+claim each award once. `[V]` `coop/dev/entity_probe`, `award`; red `award_share_off`.
 
 ### The upgrades
 
@@ -267,6 +277,7 @@ disc under another peer's hold on every peer; the holder's own insert is the one
 | `UpgradeIntent` | a client to the host | the panel row's index, whether it is a level row or a module row, and whether it is a buy or a sell |
 | `OrderRequest`, `OrderRefused` | a client to the host; the host to one client | the items by row; a refusal and its reason |
 | `AtmAsk`, `AtmAnswer` | a client to the host; the host to one client | an ATM's place and a deposit's number or a withdrawal's counts; a deposit's grant or refusal |
+| `AwardClaim` | a client to the host | an achievement or advancement the client completed, by kind and name |
 | `OrderQueue` | the host to all | a change to the delivery queue: a reset, an order queued (its items by row or by class), the first one taken off |
 | `CoinGunSell`, `CoinGunResult`, `CoinCollect` | a client to the host; the host to one client; a client to the host | the sold prop's key; the outcome; a coin the client tripped |
 | `FloppySlotState` | a peer to the host with a claim; the host to all with the canonical | one device's slot, or a set of them -- the server boxes' and the laptop's: the type, the writes, the rows and the save JSON, and the laptop's generation |

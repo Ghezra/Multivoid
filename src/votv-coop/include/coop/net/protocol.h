@@ -34,7 +34,7 @@ inline constexpr uint32_t kMagic = 0x564D5450u;
 // This file is past the 1500-line hard cap and stays there: it is the single-feature exception the
 // rule names. One wire format, whose enum, payload structs and static_asserts are read together;
 // splitting it would put a kind's number in one file and its bytes in another.
-inline constexpr uint16_t kProtocolVersion = 435;
+inline constexpr uint16_t kProtocolVersion = 436;
 
 // The build line. Ghezra/Multivoid's builds are their own line, shown "bg283" where upstream's are "b283": its numbers
 // are minted apart from upstream's, so the same number names two different wires. A line build sets kLineBit, and
@@ -1878,6 +1878,9 @@ enum class ReliableKind : uint16_t {
     // HOST->the asker: a deposit's answer (granted: the held bill is spent; refused: it stays in hand). Never relayed.
     // AtmAnswerPayload.
     AtmAnswer = 473,
+    // CLIENT->HOST an achievement or advancement this client completed (coop/world/award_share): its kind and name. The
+    // host pays its own table's award for that name once per save. Never relayed. AwardClaimPayload.
+    AwardClaim = 474,
     // CLIENT->HOST a glue point its player's glue bottle left on a prop (coop/props/joint_sync): the host judges it and
     // makes it on its copy of that prop, sent to all as GlueBorn. Never relayed; not pre-world. GlueBornPayload.
     GlueAsk = 430,
@@ -4494,6 +4497,16 @@ struct AtmAnswerPayload {
     uint8_t  pad[3];     // 3 -- zeroed
 };
 static_assert(sizeof(AtmAnswerPayload) == 8, "AtmAnswerPayload must be 8 bytes");
+
+// An achievement or advancement a client completed (AwardClaim): the kind and the entry's name, printable ASCII. The award
+// is the host's own table's.
+struct AwardClaimPayload {
+    uint8_t kind;        // 1  -- 1 achievement, 2 advancement
+    uint8_t len;         // 1  -- the name's length, 1..60
+    uint8_t pad[2];      // 2  -- zeroed
+    char    name[60];    // 60 -- the entry's name, not NUL-terminated
+};
+static_assert(sizeof(AwardClaimPayload) == 64, "AwardClaimPayload must be 64 bytes");
 
 // A client's press of a coffee device (CoffeeActionIntent): the device by its prop key, the same on every peer.
 // The host pins the action to the brew itself, so no action byte travels.
