@@ -8,8 +8,6 @@
 set(VOTVCOOP_FORK_SOURCES
     src/coop/dispatch/event_dispatch_fork_props.cpp
     src/coop/dispatch/event_dispatch_fork_world.cpp
-    src/coop/props/photo_sync.cpp
-    src/coop/props/tape_sync.cpp
     src/coop/creatures/kerfur_reports_guard.cpp
     src/coop/creatures/scout_target.cpp
     src/coop/world/agrav_sync.cpp
@@ -47,7 +45,6 @@ set(VOTVCOOP_FORK_SOURCES
     src/harness/autotest/autotest_tv_state.cpp
     src/harness/autotest/autotest_level_travel.cpp
     src/harness/autotest/autotest_join_drop.cpp
-    src/harness/autotest/autotest_browser_filter.cpp
     src/harness/autotest/autotest_disc_race.cpp
     src/harness/autotest/autotest_crowbar.cpp
     src/harness/autotest/autotest_data_case.cpp
@@ -66,8 +63,10 @@ set(VOTVCOOP_FORK_SOURCES
     src/coop/props/shrimp_eater_authority.cpp
     src/coop/voice/camcorder_voice.cpp
     src/coop/voice/repeater_voice.cpp
-    src/coop/world/build_sync.cpp
     src/coop/world/cave_rock_sync.cpp
-    src/ue_wrap/devices/kitchen.cpp
-    src/ui/server_browser_filter.cpp
+    src/coop/interactables/laptop_parts.cpp
 )
+
+# The event actors' lanes, Ghezra/Multivoid's too.
+include(${CMAKE_CURRENT_LIST_DIR}/sources_events.cmake)
+list(APPEND VOTVCOOP_FORK_SOURCES ${VOTVCOOP_EVENTS_SOURCES})

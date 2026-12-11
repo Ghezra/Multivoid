@@ -7,6 +7,9 @@
 #include "ue_wrap/core/reflection.h"
 #include "ue_wrap/core/sdk_profile.h"
 #include "ue_wrap/engine/engine.h"  // GetWorldContext -- the Slate library calls are static
+#include "ue_wrap/engine/image_header.h"
+
+#include <windows.h>
 
 #include <cstring>
 #include <cwchar>
@@ -46,12 +49,14 @@ void* Resolve(FnCache& c) {
 // The panel widget base owns the whole generic panel API; one resolve serves every panel type.
 FnCache g_addChild   {L"PanelWidget",   L"AddChild",         nullptr, false};
 FnCache g_removeChild{L"PanelWidget",   L"RemoveChild",      nullptr, false};
+FnCache g_clearChildren{P::name::PanelWidgetClass, P::name::ClearChildrenFn, nullptr, false};
 FnCache g_childCount {L"PanelWidget",   L"GetChildrenCount", nullptr, false};
 FnCache g_childAt    {L"PanelWidget",   L"GetChildAt",       nullptr, false};
 FnCache g_childIndex {L"PanelWidget",   L"GetChildIndex",    nullptr, false};
 FnCache g_swSetIdx   {L"WidgetSwitcher", L"SetActiveWidgetIndex", nullptr, false};
 FnCache g_swGetIdx   {L"WidgetSwitcher", L"GetActiveWidgetIndex", nullptr, false};
 FnCache g_imgTint    {L"Image",          L"SetBrushTintColor",    nullptr, false};
+FnCache g_imgSetTex  {L"Image",          L"SetBrushFromTexture",  nullptr, false};
 FnCache g_sbHeight   {L"SizeBox",        L"SetHeightOverride",    nullptr, false};
 FnCache g_sbWidth    {L"SizeBox",        L"SetWidthOverride",     nullptr, false};
 FnCache g_sbMaxWidth {L"SizeBox",        L"SetMaxDesiredWidth",   nullptr, false};
@@ -64,11 +69,26 @@ FnCache g_scrollEnd  {L"ScrollBox",      L"GetScrollOffsetOfEnd", nullptr, false
 FnCache g_scrollFrac {L"ScrollBox",      L"GetViewOffsetFraction", nullptr, false};
 FnCache g_cachedGeom {L"Widget",         L"GetCachedGeometry",    nullptr, false};
 FnCache g_getVis     {L"Widget",         L"GetVisibility",        nullptr, false};
+FnCache g_getEnabled {P::name::WidgetClass, P::name::WidgetGetIsEnabledFn, nullptr, false};
 FnCache g_getParent  {L"Widget",         L"GetParent",            nullptr, false};
 FnCache g_localSize  {L"SlateBlueprintLibrary", L"GetLocalSize",   nullptr, false};
 FnCache g_absSize    {L"SlateBlueprintLibrary", L"GetAbsoluteSize", nullptr, false};
 FnCache g_localToAbs {L"SlateBlueprintLibrary", L"LocalToAbsolute", nullptr, false};
 FnCache g_screenToAbs{L"SlateBlueprintLibrary", L"ScreenToWidgetAbsolute", nullptr, false};
+// A new engine call that returned nothing says why, once per call site and step (game thread only):
+// the function it was and the step that failed, as the signature-drift errors above do. A function
+// that did not resolve is already said by Resolve.
+bool FirstTime(uint32_t& said, int step) {
+    const uint32_t bit = 1u << step;
+    if (said & bit) return false;
+    said |= bit;
+    return true;
+}
+
+// The largest image CreateTextureFromImageBytes hands the engine's decoder.
+constexpr size_t kMaxImportBytes = 16u * 1024u * 1024u;
+
+FnCache g_importTex  {L"KismetRenderingLibrary", L"ImportBufferAsTexture2D", nullptr, false};
 FnCache g_setContent {L"ContentWidget",  L"SetContent",           nullptr, false};
 
 }  // namespace
@@ -100,6 +120,16 @@ bool RemoveChild(void* panel, void* child) {
     f.Set<void*>(L"Content", child);
     if (!Call(panel, f)) return false;
     return f.Get<bool>(L"ReturnValue");
+}
+
+bool ClearChildren(void* panel) {
+    void* fn = Resolve(g_clearChildren);
+    if (!panel || !fn) return false;
+    ParamFrame f(fn);
+    if (Call(panel, f)) return true;
+    static uint32_t said = 0;
+    if (FirstTime(said, 0)) UE_LOGE("umg: ClearChildren's dispatch was refused or faulted");
+    return false;
 }
 
 int32_t ChildCount(void* panel) {
@@ -185,6 +215,14 @@ void CloneButtonStyle(void* dstButton, void* srcButton) {
         *reinterpret_cast<FLinearColor*>(s + P::off::UButton_ColorAndOpacity);
     *reinterpret_cast<FLinearColor*>(d + P::off::UButton_BackgroundColor) =
         *reinterpret_cast<FLinearColor*>(s + P::off::UButton_BackgroundColor);
+}
+
+std::optional<uint8_t> WidgetVisibility(void* widget) {
+    void* fn = Resolve(g_getVis);
+    if (!widget || !fn) return std::nullopt;
+    ParamFrame f(fn);
+    if (!Call(widget, f)) return std::nullopt;
+    return f.Get<uint8_t>(L"ReturnValue");
 }
 
 void LogVisibilityChain(const char* tag, void* widget) {
@@ -368,12 +406,68 @@ bool ViewOffsetFraction(void* scrollBox, float& out) {
     return true;
 }
 
-int32_t SwitcherIndex(void* switcher) {
+namespace {
+// Why a switcher index read failed. CallFunction answers only a bool, so a refused or faulted
+// dispatch is one reason; the detour logs the fault itself (address and function) when it absorbs one.
+enum SwitcherFail { kNoSwitcher, kUnresolved, kNoFrame, kDispatch, kSwitcherFailKinds };
+const char* const kSwitcherFailName[kSwitcherFailKinds] = {
+    "no switcher", "GetActiveWidgetIndex unresolved", "no param frame", "dispatch refused or faulted"};
+// Game thread only, like every caller. Each reason has its own log window, so a second kind of failure
+// is never hidden behind the first; the failures a window swallowed are reported on the first read that
+// works again, so the tail of a burst is never lost.
+unsigned  g_swFails[kSwitcherFailKinds] = {};        // all failures of the kind
+unsigned  g_swUnreported[kSwitcherFailKinds] = {};   // failures since the kind's last line
+ULONGLONG g_swFailLogMs[kSwitcherFailKinds] = {};
+bool      g_swAnyUnreported = false;
+constexpr ULONGLONG kSwitcherFailLogEveryMs = 10000;
+
+std::optional<int32_t> SwitcherReadFailed(SwitcherFail why) {
+    ++g_swFails[why];
+    ++g_swUnreported[why];
+    const ULONGLONG now = ::GetTickCount64();
+    if (g_swFailLogMs[why] == 0 || now - g_swFailLogMs[why] >= kSwitcherFailLogEveryMs) {
+        g_swFailLogMs[why] = now;
+        g_swUnreported[why] = 0;
+        UE_LOGW("umg: switcher index read failed (%s): %u failure(s) of this kind so far",
+                kSwitcherFailName[why], g_swFails[why]);
+    }
+    for (unsigned u : g_swUnreported) g_swAnyUnreported = g_swAnyUnreported || u > 0;
+    return std::nullopt;
+}
+
+// The first read that works after failures says what the log windows swallowed.
+void ReportSwitcherTail() {
+    g_swAnyUnreported = false;
+    for (int k = 0; k < kSwitcherFailKinds; ++k) {
+        if (g_swUnreported[k] == 0) continue;
+        UE_LOGW("umg: switcher index reads work again; %u more (%s) failure(s) since the last line, %u in all",
+                g_swUnreported[k], kSwitcherFailName[k], g_swFails[k]);
+        g_swUnreported[k] = 0;
+    }
+}
+}  // namespace
+
+std::optional<int32_t> SwitcherIndex(void* switcher) {
+    if (!switcher) return SwitcherReadFailed(kNoSwitcher);
     void* fn = Resolve(g_swGetIdx);
-    if (!switcher || !fn) return -1;
+    if (!fn) return SwitcherReadFailed(kUnresolved);
     ParamFrame f(fn);
-    if (!Call(switcher, f)) return -1;
+    if (!f.valid()) return SwitcherReadFailed(kNoFrame);
+    if (!Call(switcher, f)) return SwitcherReadFailed(kDispatch);
+    if (g_swAnyUnreported) ReportSwitcherTail();
     return f.Get<int32_t>(L"ReturnValue");
+}
+
+std::optional<bool> WidgetIsEnabled(void* widget) {
+    void* fn = Resolve(g_getEnabled);
+    if (!widget || !fn) return std::nullopt;
+    ParamFrame f(fn);
+    if (!Call(widget, f)) {
+        static uint32_t said = 0;
+        if (FirstTime(said, 0)) UE_LOGE("umg: WidgetIsEnabled (GetIsEnabled)'s dispatch was refused or faulted");
+        return std::nullopt;
+    }
+    return f.Get<bool>(L"ReturnValue");
 }
 
 void ZeroBrushHandles(void* styleBase, const size_t* brushOffsets, int brushCount) {
@@ -412,6 +506,84 @@ bool SetImageTintRaw(void* image, const FLinearColor& tint) {
     *reinterpret_cast<FLinearColor*>(b + P::off::FSlateBrush_TintColor) = tint;
     *(b + P::off::FSlateBrush_TintColor + P::off::FSlateColor_ColorUseRule) = 0;
     return true;
+}
+
+static uint32_t g_importRefused = 0;
+uint32_t ImportRefusals() { return g_importRefused; }
+
+void* CreateTextureFromImageBytes(const uint8_t* data, size_t size) {
+    if (!data || size == 0 || size > kMaxImportBytes) return nullptr;
+
+    static uint32_t said = 0;
+    int32_t w = 0, h = 0;
+    if (!image_header::PixelSize(data, size, w, h) || w > kMaxImportSide || h > kMaxImportSide ||
+        static_cast<int64_t>(w) * h > kMaxImportArea) {
+        ++g_importRefused;
+        if (FirstTime(said, 5))
+            UE_LOGW("umg: CreateTextureFromImageBytes refuses an image whose header names %dx%d (a PNG, BMP or JPEG up to "
+                    "%d on a side and %lld pixels is imported); said once, counted in ImportRefusals", w, h, kMaxImportSide,
+                    static_cast<long long>(kMaxImportArea));
+        return nullptr;
+    }
+    void* fn = Resolve(g_importTex);
+    if (!fn) return nullptr;
+    static void* const sLib = R::FindClassDefaultObject(L"KismetRenderingLibrary");
+    if (!sLib) {
+        if (FirstTime(said, 0)) UE_LOGE("umg: ImportBufferAsTexture2D: the KismetRenderingLibrary default object is not there");
+        return nullptr;
+    }
+    void* ctx = ue_wrap::engine::GetWorldContext();
+    if (!ctx) {
+        if (FirstTime(said, 1)) UE_LOGE("umg: ImportBufferAsTexture2D: no world context object to call it with");
+        return nullptr;
+    }
+    ParamFrame f(fn);
+    if (!f.valid() || f.ParamOffset(L"WorldContextObject") < 0 || f.ParamOffset(L"Buffer") < 0 ||
+        f.ParamOffset(L"ReturnValue") < 0) {
+        if (FirstTime(said, 2))
+            UE_LOGE("umg: ImportBufferAsTexture2D has an unexpected signature (WorldContextObject@%d Buffer@%d "
+                    "ReturnValue@%d) -- refusing to guess the frame layout", f.ParamOffset(L"WorldContextObject"),
+                    f.ParamOffset(L"Buffer"), f.ParamOffset(L"ReturnValue"));
+        return nullptr;
+    }
+    struct RawByteArray { const uint8_t* Data; int32_t Num; int32_t Max; };
+    RawByteArray arr{data, static_cast<int32_t>(size), static_cast<int32_t>(size)};
+    f.Set<void*>(L"WorldContextObject", ctx);
+    f.SetRaw(L"Buffer", &arr, static_cast<int32_t>(sizeof(arr)));
+    if (!Call(sLib, f)) {
+        if (FirstTime(said, 3)) UE_LOGE("umg: ImportBufferAsTexture2D's dispatch was refused or faulted");
+        return nullptr;
+    }
+    void* tex = f.Get<void*>(L"ReturnValue");
+    if (!tex && FirstTime(said, 4))
+        UE_LOGW("umg: ImportBufferAsTexture2D returned no texture for %zu bytes (magic=%02X %02X %02X %02X): not an "
+                "image the engine decodes", size, data[0], size > 1 ? data[1] : 0, size > 2 ? data[2] : 0,
+                size > 3 ? data[3] : 0);
+    return tex;
+}
+
+void* ImageBrushTexture(void* image) {
+    if (!image) return nullptr;
+    return *reinterpret_cast<void* const*>(reinterpret_cast<const uint8_t*>(image) + P::off::UImage_Brush +
+                                           P::off::FSlateBrush_ResourceObject);
+}
+
+bool SetImageTexture(void* image, void* texture2D, bool matchSize) {
+    void* fn = Resolve(g_imgSetTex);
+    if (!image || !fn) return false;
+    static uint32_t said = 0;
+    ParamFrame f(fn);
+    if (!f.valid() || f.ParamOffset(L"Texture") < 0) {
+        if (FirstTime(said, 0))
+            UE_LOGE("umg: SetBrushFromTexture has an unexpected signature (Texture@%d) -- refusing to guess the "
+                    "frame layout", f.valid() ? f.ParamOffset(L"Texture") : -1);
+        return false;
+    }
+    f.Set<void*>(L"Texture", texture2D);
+    if (f.ParamOffset(L"bMatchSize") >= 0) f.Set<bool>(L"bMatchSize", matchSize);
+    if (Call(image, f)) return true;
+    if (FirstTime(said, 1)) UE_LOGE("umg: SetBrushFromTexture's dispatch was refused or faulted");
+    return false;
 }
 
 bool SetSizeBoxHeight(void* sizeBox, float height) {

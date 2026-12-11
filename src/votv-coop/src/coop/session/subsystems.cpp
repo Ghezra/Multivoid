@@ -39,6 +39,9 @@
 #include "coop/interactables/floppy_slot_sync.h"
 #include "coop/interactables/floppybox_sync.h"  // the disc crate LIFO lane
 #include "coop/props/container_contents_sync.h"  // the world-container GObjStack slice
+#include "coop/props/prop_save_data.h"            // the record lane
+#include "coop/props/record_bulk_sink.h"          // the bulk transfer's record type
+#include "coop/props/record_feeder.h"            // the per-peer feeder of a key too big for the blob lane
 #include "coop/props/prop_food_state.h"  // the food family's live state and who authors it
 #include "coop/props/prop_record_refresh.h"  // a drive box or reel case republishes its record in place
 #include "coop/interactables/signal_catch_sync.h"
@@ -55,6 +58,8 @@
 #include "coop/props/prop_act_fire_ask.h"  // a client's light on a prop is asked of the host
 #include "coop/props/prop_act_switch.h"  // a beacon whose copy did not take the host's state is offered it again
 #include "coop/props/prop_act_vending.h"  // a vending class listed after the install is declared the state kind's
+#include "coop/props/prop_act_curio.h"  // a woken furfur altar's light goes out after its flash
+#include "coop/object_content/kinds/custom_picture_names.h"  // a custom picture's file name is the host's
 #include "coop/props/roomba_sync.h"           // the robot cleaner: the host drives it and owns its switch
 #include "coop/props/fireext_thrust_sync.h"  // an extinguisher in runaway thrust: the host's
 #include "coop/props/dingus_sync.h"            // the dingus found once for every player
@@ -129,8 +134,11 @@
 #include "coop/save/join_window_baseline.h"  // the connect edge's removes and position corrections
 #include "coop/save/save_transfer.h"
 #include "coop/object_content/content.h"  // the object-content lane
+#include "coop/content_policy/policy.h"  // what this client takes of a host's custom content
 #include "coop/session/join_beacon.h"
 #include "coop/interactables/grime_decal_drain.h"
+#include "coop/world/bury/bury_host.h"  // the host's mounds: a leaver's rows
+#include "coop/world/bury/bury_sync.h"  // the host's mounds
 #include "coop/interactables/grime_sync.h"
 #include "coop/interactables/interactable_sync.h"
 #include "coop/interactables/atv_part_intent.h"  // a client's work on an ATV's wheels and spare
@@ -145,6 +153,7 @@
 #include "coop/world/spill_sync.h"
 #include "coop/world/firefly_sync.h"
 #include "coop/items/inventory_pickup_sync.h"
+#include "coop/comms/chat_rich.h"  // RunSelftest
 #include "coop/comms/chat_sync.h"
 #include "coop/commands/command_sync.h"
 #include "coop/moderation/cremate.h"  // the /cremate trips: listeners, the pump, a leaver, the session end
@@ -175,8 +184,10 @@
 #include "coop/props/trash_channel.h"
 #include "coop/player/local_streams.h"  // LastHeldActor
 #include "coop/player/puppet_carry_drive.h"
+#include "coop/dev/clump_drill.h"  // [dev] CostScope: the clump drill's timing of the trash tick
+#include "coop/props/clump_birth.h"  // a garbage clump the game births of no pile: its id and spawn in its birth frame (the watcher family)
 #include "coop/props/trash_clump_pose_stream.h"
-#include "coop/props/trash_sweep.h"
+#include "coop/props/trash_roll.h"
 #include "coop/props/prop_drive_host.h"    // HOST: the props a hook drags, streamed while they move
 #include "coop/props/prop_syncer_host.h"   // HOST: judge a syncing client's rows
 #include "coop/props/prop_park.h"  // the parks' held Characters, given back at session end
@@ -253,6 +264,7 @@ namespace coop::subsystems {
 
 void InstallLoadWatchers(coop::net::Session& session) {
     coop::comp_sync::Install(&session);  // the refiner's decode: the host's machine alone, a joiner's restore refused
+    coop::bury_sync::Install(&session);  // a client's game mints no mound once its world is announced: the choke's watches, from the load window on
     coop::player_hit::Install(&session);  // the session the host's hit deliveries send through
     coop::shots::Install(&session);  // the guns' fire-body watches, both roles, from the load window on
     coop::explosion_sync::Install(&session);  // the birth seam on every Blueprint deferred spawn: a client's own explosions dissolve, from the load window on; also the request lane's session and client watches
@@ -305,6 +317,7 @@ void Install(coop::net::Session& session) {
     coop::prop_act_state::Install(&session);  // a treasure chest's, a bee box's and a switch's state is the host's on every peer
     coop::prop_act_fire::Install();  // fire is the host's: a peer's copy of a burning element runs none of its own
     coop::prop_act_fire_ask::Install(&session);  // a client's light on a prop is the host's to perform: the gate rows and the intent lane's session
+    coop::object_content::custom_picture::Install(&session);  // a custom picture's file name is the host's
     coop::roomba_sync::Install(&session);  // the robot cleaner: a client refuses its tick and pickup, its switch is the host's
     coop::puppet_identity::Install(&session);  // a puppet's touch of a wisp, a grunt, a trigger box or a dream box acts on no machine's player
     coop::chip_scrap_sync::Install(&session);  // a shovel's or rake's scoop of a trash pile is the host's
@@ -313,6 +326,7 @@ void Install(coop::net::Session& session) {
     coop::hook_sync::Install(&session);  // hook lane: owner-phase stream + mirrors, and the ReceiveTick park they depend on
     coop::building_lifecycle::Install(&session);  // the walls, nails and posters: the host's rows, a joiner's adoption
     coop::inventory_pickup_sync::Install(&session);  // inventory-collect blip (PlaySound2D observer)
+    coop::chat_rich::RunSelftest();  // the chat line parser on malformed and over-long text (un-gated, pure)
     coop::chat_sync::Install(&session);  // T-chat (the ui/chat_input send path)
     coop::command_sync::Install(&session);  // the chat input's `/` route: the host's own line, a client's request
     coop::moderation::cremate::Install(&session);  // /cremate: the session its order goes through, the pose, burn-volume and lever listeners
@@ -341,6 +355,10 @@ void Install(coop::net::Session& session) {
     coop::sleepingbag_sync::Install(&session);  // sleepingbag transitions use host-authored prop births
     coop::laptop_buffer_sync::Install(&session);  // the PC buffer quad
     coop::floppybox_sync::Install(&session);  // the disc crate stack
+    coop::props::record_feeder::Install(&session);  // the feeder's connection handles, backlog test and bulk sender
+    coop::prop_save_data::Install(&session);  // the record lane registers with the feeder
+    coop::props::record_bulk_sink::Install(&session);  // the record type of the bulk transfer: a record or contents past the blob ceiling
+    coop::props::record_feeder::RunSelftest();  // dirty marks, stickiness, the endings' classes, the latch, the handle keys (un-gated, pure)
     coop::props::container_contents_sync::Install(&session);  // container contents
     coop::props::prop_record_refresh::Install(&session);  // drive box + reel case republish their own record
     coop::vent_crawler_sync::Install(&session);  // the crawl's start, for a client's sounds
@@ -378,6 +396,7 @@ void Install(coop::net::Session& session) {
     coop::verb_lanes::Install(session);  // drone console, doors, light groups, keypads: each on its own verbs
     coop::broom_push::Install(&session);  // a host's broom push streams what it moves
     coop::trash_collect_sync::Install(&session);  // the chipPile grab observer (the use-press PRE observer, then a PropDestroy by eid)
+    coop::clump_birth::Install();  // the watcher family: a clump born of no pile gets its id and its roll in its birth frame (HOST)
     coop::garbage_sync::SetSession(&session);
     coop::garbage_sync::Install();  // garbage
     coop::dev::dev_lanes::Install(session);  // [dev] the drills', probes' and selftests' installs (each a no-op unless its knob is set)
@@ -438,6 +457,7 @@ void Install(coop::net::Session& session) {
 void ClientConnectEdge(coop::net::Session& session) {
     coop::item_activate::QueueConnectBroadcastForSlot(0);
     coop::save_transfer::ClientNoteConnected();
+    coop::content_policy::OnClientConnected();  // this process is a client now: the host's proved key is read, the gates follow its answers
     // The host always has a world: open our send gate toward it immediately (the gate exists for
     // host-to-joiner traffic).
     session.MarkSlotWorldReady(0, true);
@@ -502,6 +522,7 @@ void DisconnectSlot(coop::net::Session& session, int slot) {
     coop::subsystems::power::OnPeerLeft(static_cast<uint8_t>(slot));  // and its panel presses, generator ops and tower ops
     coop::spill_sync::OnPeerLeft(slot);  // and its spill, mark and wipe budgets
     coop::grime_decal_drain::OnPeerLeft(slot);  // and the decal binds it held
+    coop::bury_host::OnPeerLeft(slot);  // and the mound rows it was sent
     coop::voice_chat::OnDisconnectSlot(slot);  // drop the leaver's voice channel + icon state
     coop::puppet_hide::Forget(static_cast<uint8_t>(slot));  // the reasons its copy was hidden for end with it
     coop::puppet_seat::Forget(static_cast<uint8_t>(slot));  // and the seat its body was held on
@@ -558,7 +579,7 @@ void TickGameplay(coop::net::Session& session, bool isConnected, bool isHost,
     { PP::Scope _s{PP::Bucket::Interactable}; ue_wrap::ScopedWalkTimer _w{"sync:server"}; coop::serverbox_sync::Tick(); }  // the server boxes: the watches settled, then the HOST's 1 Hz poll -> broadcast on change
     { PP::Scope _s{PP::Bucket::Interactable}; ue_wrap::ScopedWalkTimer _w{"sync:server_upgrade"}; coop::server_upgrade_sync::Tick(); }  // a parked canonical, applied once the servers resolve
     { PP::Scope _s{PP::Bucket::Interactable}; ue_wrap::ScopedWalkTimer _w{"sync:slot"}; coop::floppy_slot_sync::Tick(); coop::mirror_slot_entry::Tick(); }  // device slots: 1 Hz digest-gated poll -> HOST canonical, CLIENT claim; the mirror entry's watches settle
-    { PP::Scope _s{PP::Bucket::Interactable}; ue_wrap::ScopedWalkTimer _w{"puppet_identity.settle"}; coop::puppet_identity::Tick(); coop::orb_authority::Tick(); coop::ufo_sync::Tick(); coop::roomba_sync::Tick(); coop::prop_act_switch::Tick(); coop::prop_act_vending::Tick(); }  // the watches settle, the per-world pointers follow the class set
+    { PP::Scope _s{PP::Bucket::Interactable}; ue_wrap::ScopedWalkTimer _w{"puppet_identity.settle"}; coop::puppet_identity::Tick(); coop::orb_authority::Tick(); coop::ufo_sync::Tick(); coop::roomba_sync::Tick(); coop::prop_act_switch::Tick(); coop::prop_act_vending::Tick(); coop::prop_act_curio::Tick(); }  // the watches settle, the per-world pointers follow the class set
     { PP::Scope _s{PP::Bucket::Interactable}; ue_wrap::ScopedWalkTimer _w{"sync:prop_act_state"}; coop::prop_act_state::Tick(); }  // the state families: HOST tells the props it expressed with a state past the class default
     { PP::Scope _s{PP::Bucket::Interactable}; ue_wrap::ScopedWalkTimer _w{"sync:prop_act_fire"}; coop::prop_act_fire::Tick(); coop::prop_act_fire_ask::Tick(); }  // the fire watches settle; a client's lights go out, the host serves each sender's queue
     { PP::Scope _s{PP::Bucket::Interactable}; ue_wrap::ScopedWalkTimer _w{"sync:roach"}; coop::roach_sync::Tick(); }  // roach infestation: HOST 1 Hz population poll -> paged broadcast; CLIENT liveness-scan -> consumption intents
@@ -613,6 +634,7 @@ void TickGameplay(coop::net::Session& session, bool isConnected, bool isHost,
     { PP::Scope _s{PP::Bucket::Interactable}; ue_wrap::ScopedWalkTimer _w{"sync:detector_sync"}; coop::detector_sync::Tick(); }
     { PP::Scope _s{PP::Bucket::Interactable}; ue_wrap::ScopedWalkTimer _w{"sync:cremator_fuel"}; coop::cremator_fuel::Tick(); }
     { PP::Scope _s{PP::Bucket::Interactable}; ue_wrap::ScopedWalkTimer _w{"sync:grime"}; coop::grime_sync::Tick(); }  // surface grime: the lowering verbs' watches + the end-of-play subscription, until they take
+    { PP::Scope _s{PP::Bucket::Interactable}; ue_wrap::ScopedWalkTimer _w{"sync:bury"}; coop::bury_sync::Tick(); }  // the host's mounds: the receive boundary's window of refusals
     { PP::Scope _s{PP::Bucket::Interactable}; ue_wrap::ScopedWalkTimer _w{"sync:movement_ledger"}; coop::movement_ledger::Tick(session); }  // HOST: throttled per-slot summary + the wire-vs-actor divergence sample (an ENGINE read, hence game thread)
     { PP::Scope _s{PP::Bucket::Interactable}; ue_wrap::ScopedWalkTimer _w{"sync:npc_host"}; coop::npc_sync::TickPoseStream(); }  // HOST: read NPCs -> publish EntityPose batch (host-only, no-op on client)
     { PP::Scope _s{PP::Bucket::Interactable}; ue_wrap::ScopedWalkTimer _w{"sync:npc_client"}; coop::npc_mirror::TickClientNpcs(); }  // CLIENT: apply batch + drive mirror interp (client-only, no-op on host)
@@ -655,8 +677,10 @@ void TickGameplay(coop::net::Session& session, bool isConnected, bool isHost,
       const bool inTransition = fleeing || coop::join_progress::Active();
       coop::trash_pile_sync::Tick(inTransition); }  // counter poll + depletion death-watch (transition-gated)
     if (isHost) { PP::Scope _s{PP::Bucket::TrashWatch};
+      { coop::dev::clump_drill::CostScope _cost;  // [dev] the clump drill times the two calls below (a latched read when it is off)
       coop::trash_channel::TickCarry(session, coop::local_streams::LastHeldActor());  // birth-cert prune + land-settle commit + guaranteed carry termination (dead/rest lanes close)
-      coop::trash_sweep::Tick(session, coop::players::Registry::Get().Local());  // open the clumps a broom stroke made or pushed + publish their roll (AFTER TickCarry so the latch is current; reads the local hand live)
+      coop::trash_roll::Tick(session, coop::players::Registry::Get().Local());  // open the clumps a broom stroke made or pushed + publish their roll (AFTER TickCarry so the latch is current; reads the local hand live)
+      }
       coop::puppet_carry_drive::Tick(session); }  // drive each puppet-held clump to its hand + publish the host-auth carry/flight pose batch (AFTER TickCarry so the latch is current)
     if (isHost) { PP::Scope _s{PP::Bucket::Interactable}; coop::broom_stroke::Tick(session); }  // HOST: run the clients' queued broom strokes, one a tick a client (last: what a stroke spawns, sweeps and pushes is picked up next tick, as for the host's own)
     { PP::Scope _s{PP::Bucket::Interactable}; ue_wrap::ScopedWalkTimer _w{"sync:pack_trash"}; coop::pack_trash_intent::Tick(session); }  // client: spend the tools its presses sent; HOST: run one queued pack a tick a client

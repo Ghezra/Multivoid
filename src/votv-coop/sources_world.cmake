@@ -95,4 +95,20 @@ set(VOTVCOOP_WORLD_SOURCES
     src/coop/world/email_sync.cpp
     src/coop/world/skele_chair_sync.cpp
     src/coop/world/fridge_knock_sync.cpp
+    src/coop/world/bury/bury_choke.cpp
+    src/coop/world/bury/bury_client.cpp
+    src/coop/world/bury/bury_host.cpp
+    src/coop/world/bury/bury_dig_client.cpp
+    src/coop/world/bury/bury_dig_host.cpp
+    src/coop/world/bury/bury_hole_choke.cpp
+    src/coop/world/bury/bury_hole_client.cpp
+    src/coop/world/bury/bury_hole_host.cpp
+    src/coop/world/bury/bury_use_client.cpp
+    src/coop/world/bury/bury_use_host.cpp
+    src/coop/world/bury/bury_throw_client.cpp
+    src/coop/world/bury/bury_throw_host.cpp
+    src/coop/world/bury/bury_use_wire.cpp
+    src/coop/world/bury/bury_sync.cpp
+    src/coop/world/bury/bury_wire.cpp
+    src/coop/dispatch/event_dispatch_bury.cpp
 )

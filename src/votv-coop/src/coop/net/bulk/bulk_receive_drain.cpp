@@ -7,6 +7,7 @@
 
 #include "ue_wrap/core/log.h"
 
+#include <iterator>
 #include <utility>
 #include <vector>
 
@@ -126,7 +127,17 @@ void BulkReceiver::DrainResults_() {
         std::lock_guard<std::mutex> lk(mu_);
         take.swap(results_);
     }
+    // At most one decoded picture lands per call: the later ones go back to the FRONT of the queue, in order, and the next tick
+    // (dirty_ is set again below) takes the next. Every other result is applied as it comes. A heavy result that is dropped
+    // without an Apply (its stream ended, or the world changed) does not use up the slot.
+    std::deque<Posted> later;
+    bool landedHeavy = false;
     for (Posted& p : take) {
+        const bool heavy = p.outcome.reason == Reason::Applied && p.outcome.result.heavyApply;
+        if (heavy && landedHeavy) {
+            later.push_back(std::move(p));
+            continue;
+        }
         OutboxEntry e;
         bool apply = false;
         {
@@ -148,6 +159,7 @@ void BulkReceiver::DrainResults_() {
             }
         }
         if (apply) {
+            if (heavy) landedHeavy = true;
             const TypeSpec* spec = e.spec;
             e.spec = nullptr;  // Aborted does not run after an Apply that returned, whichever way it went
             bool applied = false;
@@ -166,6 +178,13 @@ void BulkReceiver::DrainResults_() {
         } else {
             Finish_(e, &p.outcome.result);
         }
+    }
+    if (!later.empty()) {
+        {
+            std::lock_guard<std::mutex> lk(mu_);
+            results_.insert(results_.begin(), std::make_move_iterator(later.begin()), std::make_move_iterator(later.end()));
+        }
+        dirty_.store(true, std::memory_order_release);
     }
 }
 

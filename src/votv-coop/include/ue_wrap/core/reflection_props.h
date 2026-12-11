@@ -53,6 +53,13 @@ int32_t FindPropertyOffset(void* owningClass, const wchar_t* propName);
 bool PropertyOffsetAndClass(void* owningStruct, const wchar_t* propName, int32_t& outOffset,
                             std::wstring& outClassName);
 
+// The element type of an ARRAY property (a class's or a function's parameter): the property class of its inner field
+// ("ByteProperty", "StructProperty", ...) and, for a struct element, the struct's name ("Color" for FColor, "LinearColor").
+// FArrayProperty::Inner sits in the same first payload slot as FStructProperty::Struct, so this reads the slot the struct
+// calibration found and is false until that calibration has run (any struct property read before it does it at boot), when
+// the property is not found, or when the slot does not hold a field. Reads under SEH. Game thread.
+bool ArrayElementType(void* owningStruct, const wchar_t* propName, std::wstring& elementClass, std::wstring& structName);
+
 // A property's offset on the class of the instance it is asked with, for a wrapper that holds an
 // instance rather than a class by name: the instance's class is loaded by construction, so nothing
 // waits on a class to load. Kept per class object, held by its slot and serial as a weak pointer
@@ -137,6 +144,13 @@ int32_t FindPropertyOffsetByPrefix(void* owningStruct, const wchar_t* prefix);
 // wrong slot holds an FField*, which never validates), and caches the slot process-wide. Null
 // if the property is not found or no slot validates.
 void* PropertyInnerStruct(void* owningClass, const wchar_t* propName);
+
+// The element UScriptStruct* of a TArray-of-struct instance property (FArrayProperty::Inner, an FStructProperty, then its
+// Struct): the way to reach a native row struct's type object -- its size, its members' offsets -- for an array the engine
+// declares (the input settings' mapping rows). Both slots are the boundary FStructProperty::Struct sits at, so the
+// same two candidates are tried and each is validated through the second read landing on a live script struct. Null if the
+// property is not found, is not an array of structs, or no candidate validates. Cache the result.
+void* PropertyArrayInnerStruct(void* owningClass, const wchar_t* propName);
 
 // The UEnum* behind a byte-typed enum property (FByteProperty::Enum), e.g. a blueprint struct's
 // TEnumAsByte member: the object to ask for an enumerator's display name. It is the first payload

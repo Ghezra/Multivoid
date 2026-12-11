@@ -1,9 +1,10 @@
-// coop/props/prop_act_kit.h -- IMPLEMENTATION-PRIVATE (src tree, not include/): what the families ported from the fork's prop verb
-// lane share (prop_act_curio, _critter, _stock, _gadget, _consume, _touch, _shot, _self): a property by name as a pointer into a
-// prop, a component's state, a parameterless call, a sound, a watched call's parameters, the session's role, a family's ask, and
-// the six bytes most of their states are (the prop's place in its family's class list, a byte of flags and an int32 value).
-// Each reads the class by name at the call; a family that reads the same field every frame keeps an offset of its own. Game
-// thread.
+// coop/props/prop_act_kit.h -- IMPLEMENTATION-PRIVATE (src tree, not include/): what the families ported from Ghezra/Multivoid's prop
+// verb lane share (prop_act_curio and its kin): a property by name as a pointer into a
+// prop, a component, a watched call's action and object parameter, the session's role, a family's ask, and the six bytes their states are (the
+// prop's place in its family's class list, a byte of flags and an int32 value; the kitchen's adds a float after them, ten bytes,
+// and packs those itself). A property's offset and a prop's place in a class
+// list are asked of the class once and kept per class object (the names are string literals: a pointer stands for its text).
+// Game thread.
 
 #pragma once
 
@@ -16,6 +17,7 @@
 
 #include <cstddef>
 #include <cstdint>
+#include <string>
 
 namespace coop::net { class Session; }
 
@@ -36,29 +38,28 @@ uint8_t* ByteAt(void* o, const wchar_t* name);
 bool GetBool(void* o, const wchar_t* name);
 void SetBool(void* o, const wchar_t* name, bool v);
 bool HasBool(void* o, const wchar_t* name);
+// A string property by name, or empty.
+std::wstring StringAt(void* o, const wchar_t* name);
+// A string property by name written (the engine-owned buffer is minted, the replaced one freed); false when the class has none.
+bool SetString(void* o, const wchar_t* name, const std::wstring& s);
+// Whether a sphere of radius `reach` at `point` overlaps the character `body`'s capsule, which the game's own overlap test
+// (SphereOverlapActors) asks of a pawn: the capsule's axis widened by its radius. False for a body with no capsule read.
+bool CapsuleNear(void* body, const ue_wrap::FVector& point, float reach);
 // The prop's row name (prop_C::name) is `want`.
 bool PropNameIs(void* o, const wchar_t* want);
-// `o`'s function `fn` with no parameters (upd, init, set).
-void Run0(void* o, const wchar_t* fn);
-// A component property of `o`, live, or null; whether it is active or visible; its visibility set.
+// A component property of `o`, live, or null; whether it is visible; its visibility set.
 void* Comp(void* o, const wchar_t* name);
-bool CompActive(void* o, const wchar_t* name);
 bool CompVisible(void* o, const wchar_t* name);
 void SetVisible(void* o, const wchar_t* name, bool v);
-// A sound or particle component of `o` activated (from its start) or deactivated.
-void Sound(void* o, const wchar_t* name, bool on);
-// A sound asset by name, played at `o`, or for this machine's own player alone (2D) at a volume and a pitch.
+// A sound asset by name (found once, a miss too), played at `o`, or for this machine's own player alone (2D) at a volume and a pitch.
 void PlayAt(void* o, const wchar_t* sound);
 void Play2D(void* ctx, const wchar_t* sound, float volume, float pitch);
-// A watched call's parameter: its `action` byte (0 when it has none), an object parameter by name.
+// A watched call's `action` byte (0 when it has none).
 uint8_t ActionOf(const ue_wrap::script_gate::Call& c);
+// A watched call's object parameter by name, or null.
 void* ObjectParam(const ue_wrap::script_gate::Call& c, const wchar_t* name);
 // The gamemode's own spawn of a prop row at `at`, as the spawn menu makes one: the host's, so it reaches every player.
 void* SpawnRow(const wchar_t* row, const ue_wrap::FVector& at);
-// The sender's body on the host, or null.
-void* BodyOf(uint8_t slot);
-// The first live instance of `cls` or of a class beneath it, by the object index; null when none (or the index is not seeded).
-void* AnyInstanceOf(const wchar_t* cls);
 
 // HOST: a ported family's verb runs for a client now (its applyHostRun): the game's body it calls is the host's own run, which
 // another family's watch on the same prop lets through (the verb's reservation is the asker's, not another's).

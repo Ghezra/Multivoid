@@ -88,22 +88,18 @@ struct PreflightVerdict {
 
 PreflightVerdict VersionMismatchVerdict(const std::string& hostGame, int hostProto,
                                         const std::string& hostGameBuild) {
-    // Tier 1, the game cook: reachable with an equal build (a recook adaptation need not change the
-    // wire), hence its own tier.
-    if (!hostGame.empty() && hostGame != coop::version::kGameTarget) {
+    // The tier is VersionMismatchTier's; this adds the refusal's code and the two builds' text.
+    switch (VersionMismatchTier(hostGame, hostProto, hostGameBuild)) {
+    case VersionTier::GameTarget:
         return {net::EndReason::GameVersionMismatch,
                 std::string("host plays VOTV ") + hostGame + ", you have VOTV " +
                     coop::version::kGameTarget};
-    }
-    // Tier 1b, the game each side runs: one Multivoid on two different games. The row's key, when the
-    // master lists it; the Join's own gate compares it either way.
-    if (coop::game_build::DiffersFromOurs(hostGameBuild)) {
+    case VersionTier::GameBuild:
         return {net::EndReason::GameVersionMismatch,
                 "host plays VOTV " + coop::game_build::VersionText(hostGameBuild) + ", you have VOTV " +
                     coop::game_build::VersionText(coop::game_build::Running().id.key)};
-    }
-    // Tier 2, the build (the wire revision).
-    if (hostProto > 0 && hostProto != static_cast<int>(net::kWireBuild)) {
+    case VersionTier::HostOlder:
+    case VersionTier::HostNewer: {
         // A host of another build line is neither older nor newer: no update reaches it.
         const bool sameLine = net::SameLine(static_cast<uint32_t>(hostProto));
         const bool hostNewer = sameLine && hostProto > static_cast<int>(net::kWireBuild);
@@ -112,6 +108,9 @@ PreflightVerdict VersionMismatchVerdict(const std::string& hostGame, int hostPro
                             : net::EndReason::HostOlder,
                 "host runs " + net::BuildTag(static_cast<uint32_t>(hostProto)) + ", you run " + net::OurBuildTag() +
                     (hostNewer ? std::string(" -- update: ") + net::kReleasesUrl : "")};
+    }
+    case VersionTier::Compatible:
+        break;
     }
     return {};
 }
@@ -152,6 +151,19 @@ bool RefusedBySubstrate(const char* what, net::Refusal* out) {
     return true;
 }
 }  // namespace
+
+VersionTier VersionMismatchTier(const std::string& hostGame, int hostProto, const std::string& hostGameBuild) {
+    // Tier 1, the game cook: reachable with an equal build (a recook adaptation need not change the
+    // wire), hence its own tier.
+    if (!hostGame.empty() && hostGame != coop::version::kGameTarget) return VersionTier::GameTarget;
+    // Tier 1b, the game each side runs: one Multivoid on two different games. The row's key, when the
+    // master lists it; the Join's own gate compares it either way.
+    if (coop::game_build::DiffersFromOurs(hostGameBuild)) return VersionTier::GameBuild;
+    // Tier 2, the build (the wire revision, its build line's bit included: a host of the other line is "older").
+    if (hostProto > 0 && hostProto != static_cast<int>(net::kWireBuild))
+        return hostProto > static_cast<int>(net::kWireBuild) ? VersionTier::HostNewer : VersionTier::HostOlder;
+    return VersionTier::Compatible;
+}
 
 bool JoinLobby(const std::string& masterUrl, const std::string& lobbyId,
                const std::string& displayName, int hostProto, const std::string& hostGame,

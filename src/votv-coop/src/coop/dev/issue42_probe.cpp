@@ -22,7 +22,6 @@
 #include "coop/props/container_record_edit.h"
 #include "coop/props/prop_record_wire.h"
 #include "coop/props/prop_save_data.h"
-#include "ue_wrap/actors/build_piece.h"
 #include "ue_wrap/actors/prop.h"
 #include "ue_wrap/devices/coord_tower.h"
 #include "ue_wrap/world/media_device.h"
@@ -365,16 +364,14 @@ void ReportLoops(const char* role) {
             radio = b;
         }
     }
-    std::vector<void*> pieces;
-    ue_wrap::build_piece::List(pieces);
     const auto live = [](const wchar_t* cls) {
         int n = 0;
         for (void* o : R::FindObjectsByClass(cls)) n += o && R::IsLive(o) && !R::NameStartsWith(R::NameOf(o), L"Default__");
         return n;
     };
     const int walls = live(L"customWall_C"), nails = live(L"nail_C");
-    UE_LOGI("[I42] %s alarm %s; towers%s; radio %s; %zu pieces (%d walls, %d nails)", role,
-            ar ? (alarm ? "on" : "off") : "?", towers.c_str(), radio.c_str(), pieces.size(), walls, nails);
+    UE_LOGI("[I42] %s alarm %s; towers%s; radio %s; %d walls, %d nails", role,
+            ar ? (alarm ? "on" : "off") : "?", towers.c_str(), radio.c_str(), walls, nails);
 }
 
 uint64_t g_armedAt = 0, g_reportAt = 0;

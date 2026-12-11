@@ -7,7 +7,7 @@
 // copy of the Omega's grabPivot, and a copy whose host is in murder mode runs its own startKill.
 // A client's take_object (the radial's give or take back) is cancelled at the seat (kerfur_command_seat) and asked of
 // the host (KerfurHoldAsk). Give: the hand's item record travels; the host builds it in the puppet's hand
-// (kerfur_disc_carry::HandScope) and runs the Omega's own holdObject_kerf for that puppet, and answers whether it took it
+// (hand_carry::HandScope) and runs the Omega's own holdObject_kerf for that puppet, and answers whether it took it
 // (KerfurHoldAnswer); the client then destroys its item. Take back: the host captures the held prop's record, ends it and
 // answers with the record; the client makes the item and puts it into its own inventory, as the game's take back does.
 // Game thread.

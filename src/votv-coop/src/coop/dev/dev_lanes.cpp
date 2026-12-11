@@ -27,6 +27,8 @@
 #include "coop/dev/drive_selftest.h"  // [dev] rack-lane e2e circles
 #include "coop/dev/rack_birth_drill.h"  // [dev] a rack born holding rows reaches the client, which sends no op
 #include "coop/dev/burn_revive_drill.h"  // [dev] a client who dies burning is revived with no fire
+#include "coop/dev/clump_probe.h"  // [dev] a garbage clump's birth and launch
+#include "coop/dev/clump_drill.h"  // [dev] the clump birth drill
 #include "coop/dev/cremator_probe.h"  // [dev] the cremator's own burn on the local player
 #include "coop/dev/drone_call_drill.h"  // [dev] a client's console press flies the host's drone
 #include "coop/dev/dronesack_drill.h"  // [dev] a crate dropped onto the drone sack, both peers told
@@ -46,7 +48,6 @@
 #include "coop/dev/hang_watch.h"  // [dev] a stopped game thread's stack, said in the log
 #include "coop/dev/hook_retrieve_drill.h"  // [dev] a client takes back an anchored hook, through the host
 #include "coop/dev/nametag_drill.h"  // [dev] a prop's nametag is the host's, on every peer
-#include "coop/dev/equip_drill.h"  // [dev] every empty equipment slot takes an item, on either peer
 #include "coop/dev/server_upgrade_drill.h"  // [dev] a client's install and take-out at a server box
 #include "coop/dev/server_drill.h"  // [dev] a server box's break is the host's; a client's repair runs there
 #include "coop/dev/camera_drill.h"  // [dev] a picked-up camera: does it stick to its wall again, and by whose hand
@@ -227,7 +228,8 @@
 #include "coop/dev/hand_record_drill.h"  // [dev] a held item's record on the other players' mirrors of that hand, judged by the host
 #include "coop/dev/miner_drill.h"  // [dev] the mining rig drill: use, claim, record and join, judged by the host
 
-#include "coop/dev/blackfog_probe.h"   // [dev] the host rolls a black fog, logged on both
+#include "coop/dev/bury_drill.h"   // [dev] the host's mounds' drill: four arms and their reds
+#include "coop/dev/bury_probe.h"   // [dev] the bury lane's measure probe: spawner, mounds, puppet overlap
 #include "coop/dev/event_cue_drill.h"   // [dev] the host-only world events' drill: each event the EventCue lane shows a client
 #include "coop/dev/photo_tape_drill.h"   // [dev] a printed photo's picture and a tape's repair are the host's
 #include "coop/dev/puppet_gravgun_drill.h"   // [dev] a puppet's gravity gun component ticks nowhere but its owner's machine
@@ -240,12 +242,10 @@
 #include "coop/dev/holiday_drill.h"   // [dev] the world's holidays are the host's: a client's flags, a broom, an ATV
 #include "coop/dev/prop_act_verb_drill.h"   // [dev] a treasure chest's and a bee box's verbs and state are the host's, on prop_act
 #include "coop/dev/prop_act_fire_drill.h"   // [dev] fire is the host's and every peer shows it
+#include "coop/dev/prop_act_port_drill.h"   // [dev] the families ported from the prop verb lane onto prop_act
 #include "coop/dev/pd_measure.h"   // [dev] what a hit the host runs on its own prop yields, and what reaches a client
 #include "coop/dev/camera_lane_drill.h"   // [dev] the camera lanes: a camera's aim and a TV's camera are the host's
-#include "coop/dev/prop_act_port_drill.h"   // [dev] the families ported from the prop verb lane onto prop_act
-#include "coop/dev/native_spawn_probe.h"  // [dev] every allowlisted creature a Blueprint graph spawns here
-#include "coop/dev/hand_record_drill.h"  // [dev] a held item's record on the other players' mirrors of that hand, judged by the host
-#include "coop/dev/miner_drill.h"  // [dev] the mining rig drill: use, claim, record and join, judged by the host
+#include "coop/dev/add_component_probe.h"   // [dev] whether the native-function seam sees a gun's AddComponent
 #include "coop/dev/desk_dial_drill.h"  // [dev] the desk's polarity dial turned by the clients, judged by the host
 #include "coop/dev/fieldmask_drill.h"  // [dev] a client's record intent against the fields a lane owns: camera, kerfus and drop
 #include "coop/dev/order_probe.h"  // who writes the order queue, and what the drone delivers, per peer
@@ -280,6 +280,8 @@
 #include "coop/dev/rollover_watch.h"  // [dev] the day rollover: its verbs, the pulses' consumers, the day numbers and the hash digest
 #include "coop/dev/roster_token_selftest.h"  // [dev] successor-ban drill (moderation token vs a recycled slot)
 #include "coop/dev/run_and_wait_selftest.h"  // [dev] the one game-thread wait's five endings, provoked
+#include "coop/dev/save_backups_selftest.h"  // [dev] the game's own backups listed under their main save, and an orphan on its own
+#include "coop/dev/save_kit_selftest.h"  // [dev] a real save's preview read, imported as a texture, and a cut copy refused
 #include "coop/dev/spawn_match_probe.h"  // the fuzzy-match candidate set and adoption watch
 #include "coop/dev/store_table_probe.h"  // which mechanism can read a list_store row
 #include "coop/dev/swinger_drill.h"  // [dev] what a dragged hinge door shows on the other peers
@@ -289,8 +291,6 @@
 #include "coop/dev/world_roll_drill.h"  // [dev] the day's world rolls: the host's crosses, a client's own is refused
 #include "coop/dev/perf_probe.h"
 #include "coop/dev/crowbarpry_drill.h"   // [dev] a client pries a board, its crowbar judged on the host
-#include "coop/dev/clean_drill.h"  // [dev] the grime lane's clean and leaves drill arms
-#include "coop/dev/bucket_drill.h"  // [dev] a bucket's water and a bag's units are the host's: each verb judged on both peers
 #include "coop/dev/ragdoll_body_drill.h"  // [dev] how a viewer shows a fallen peer: rises, ends, recovers, joins, the receive caps
 #include "coop/net/session.h"
 
@@ -332,6 +332,8 @@ void Install(coop::net::Session& session) {
     coop::dev::hookdrag_selftest::Install(&session);  // [dev] a hook-dragged prop, both peers logging its position (no-op unless hookdrag_selftest=1)
     coop::dev::roster_token_selftest::Install(&session);  // [dev] successor-ban drill: a token captured from the previous occupant must be refused (no-op unless roster_token_selftest=1)
     coop::dev::pi3_drill::Install(&session);  // [dev] the PI-3 drill's observer (no-op unless pi3_drill is set)
+    coop::dev::clump_probe::Install(&session);  // [dev] the clump birth probe (no-op unless clump_probe=1; its hook installs once)
+    coop::dev::clump_drill::Install(session);  // [dev] the clump birth drill (no-op unless clump_drill is set)
     coop::dev::native_spawn_probe::Install(&session);  // [dev] the native-spawn record (no-op unless native_spawn_probe is set; installed once)
     coop::dev::impact_damage_probe::Install();  // [dev] the impactDamage watch (a latched read unless impact_damage_probe=1)
     coop::dev::feedback_probe::Install(&session);  // [dev] the hint watch and the 2D sound hook (a latched read unless feedback_probe=1)
@@ -440,6 +442,7 @@ void EndSession() {
     coop::dev::cheat_drill::OnDisconnect();  // [dev] the drill starts over, a menu it opened is closed
     coop::dev::ban_drill::OnSessionEnd();  // [dev] empty by design: its one state, the step, stands
     coop::dev::shots_drill::OnDisconnect();  // [dev] the steps and the guards start over
+    coop::dev::bury_drill::OnDisconnect();  // [dev] the arm starts over for a rejoin's peers
     coop::dev::pause_quit_drill::OnDisconnect();  // [dev] a pending wait for the pause menu is dropped; the per-process latch stands
     coop::dev::vidcam_hint_drill::OnDisconnect();  // [dev] a wait for the overlay state is dropped; the per-process latch stands
     coop::dev::pause_menu_probe::OnDisconnect();  // [dev] a probe in flight ends with its session
@@ -452,15 +455,15 @@ void EndSession() {
     coop::dev::craft_drill::OnDisconnect();  // [dev] the client's walk is cancelled and its run judged afresh; a host that made the craft keeps it for the joiner
     coop::dev::vending_drill::OnDisconnect();  // [dev] the client's walk is cancelled and its run judged afresh; a host that finished its legs keeps the machine for the joiner
     coop::dev::cremator_fuel_drill::OnDisconnect();  // [dev] the client's walk is cancelled and its run judged afresh; a host that finished its legs keeps the machine for the joiner
-    coop::dev::picture_drill::OnDisconnect();  // [dev] the client's walk is cancelled
+    coop::dev::picture_drill::OnDisconnect();  // [dev] the client's walk is cancelled; the host's end and an INVALID (the client left mid-arm) run here too
     coop::dev::claims_drill::OnDisconnect();  // [dev] the client's walk is cancelled and the drill starts afresh
     coop::dev::content_proof::OnDisconnect();  // [dev] the content drill starts afresh for the next session
     coop::dev::holiday_drill::OnDisconnect();  // [dev] the drill starts afresh for the next session
     coop::dev::prop_act_verb_drill::OnDisconnect();  // [dev] the walks are cancelled and the steps start over; a host that finished its legs keeps the props for a joiner
     coop::dev::prop_act_fire_drill::OnDisconnect();  // [dev] the fire drill's steps start over; a host that lit a fire for a joiner keeps it
+    coop::dev::prop_act_port_drill::OnDisconnect();  // [dev] the ported families' drill: its walks cancelled, its steps start over
     coop::dev::pd_measure::OnDisconnect();  // [dev] the steps and the words start over
     coop::dev::camera_lane_drill::OnDisconnect();  // [dev] the camera lanes' drill: its walk cancelled
-    coop::dev::prop_act_port_drill::OnDisconnect();  // [dev] the ported families' drill: its walks cancelled, its steps start over
     coop::dev::meadow_selftest::OnDisconnect();  // [dev] a rejoin's peers run their legs again
     coop::dev::lid_drill::OnDisconnect();  // [dev] the PC and the legs belong to one world
     coop::dev::subject_drill::OnDisconnect();  // [dev] the drives and the legs belong to one world
@@ -488,6 +491,8 @@ void EndSession() {
     coop::dev::pried_drill::OnDisconnect();  // [dev] back to the first step
     coop::dev::bulk_drill::OnDisconnect();  // [dev] the host keeps its place (the client leaving is a leg); a client's drill ends with its process
     coop::dev::pi3_drill::OnDisconnect();  // [dev] a spawner mid-arm is abandoned, a still peer lets go
+    coop::dev::clump_probe::OnDisconnect();  // [dev] the totals are said and the probed sets cleared
+    coop::dev::clump_drill::OnDisconnect();  // [dev] the client's records and the host's latch
     coop::dev::native_spawn_probe::OnDisconnect();  // [dev] the per-source counts are said and the records cleared
     coop::dev::floppy_selftest::EmitVerdict();  // [dev] which disc episodes fired, and which never did
     coop::dev::hookdrag_selftest::EmitVerdict();  // [dev] how far the dragged prop moved here
@@ -653,6 +658,8 @@ void TickDrills(coop::net::Session& session) {
     coop::dev::pi0_selftest::Tick(&session);  // [dev] a cleared Player Element keeps its id, once (latched read when off)
     coop::dev::pi1_selftest::Tick(&session);  // [dev] the substrate primitives' selftest, once (latched read when off)
     coop::dev::pi2_selftest::Tick(&session);  // [dev] the puppet-identity substrate's selftest, once (latched read when off)
+    coop::dev::save_kit_selftest::Tick(&session);  // [dev] the save kit's preview read and texture import, once (latched read when off)
+    coop::dev::save_backups_selftest::Tick(&session);  // [dev] the save browser's backups grouping, once (latched read when off)
     coop::dev::pi3_drill::Tick(&session);  // [dev] the puppet-identity verb drill (a latched read when off)
     coop::dev::prop_accuracy_drill::Tick(&session);  // VOTVCOOP_PROP_ACC: slot 1 carries, shelves, throws, drags a table
     coop::dev::prop_census_drift::Tick(&session);  // [dev] the prop drift census (a latched read when off)
@@ -710,8 +717,6 @@ void TickDrills(coop::net::Session& session) {
     coop::dev::reelspam_probe::Tick(&session);  // [dev] the reel eject spam (a latched read when off)
     coop::dev::slip_probe::Tick(&session);    // [dev] the soap slip (a latched read when off)
     coop::dev::dingus_probe::Tick(&session);  // [dev] the dingus (a latched read when off)
-    coop::dev::bucket_drill::Tick(&session);  // [dev] a mop bucket's water and concrete on every peer (a latched read when off)
-    coop::dev::clean_drill::Tick(&session);  // [dev] grime cleaned and its sounds on every peer (a latched read when off)
     coop::dev::kgamer_probe::Tick(&session);  // [dev] the gamer Omega on every peer (a latched read when off)
     coop::dev::kprint_probe::Tick(&session);  // [dev] a 3D print on every peer (a latched read when off)
     coop::dev::kwheel_probe::Tick(&session);  // [dev] a Kerfus's wheel on every peer (a latched read when off)
@@ -738,7 +743,8 @@ void TickDrills(coop::net::Session& session) {
     coop::dev::basedmove_drill::Tick(&session);  // [dev] the based-movement drill (a latched bool read when off)
     coop::dev::kdress_drill::Tick(&session);  // [dev] the Omega outfit drill (a latched enum read when off)
     coop::dev::sound_drill::Tick(&session);  // [dev] the sound relay's drill (a latched read when off)
-    coop::dev::blackfog_probe::Tick(&session);  // [dev] the black fog (a latched read when off)
+    coop::dev::bury_probe::Tick(&session);  // [dev] the bury lane's measure probe (a latched read when off)
+    coop::dev::bury_drill::Tick(&session);  // [dev] the host's mounds' drill (a latched string compare when off)
     coop::dev::event_cue_drill::Tick(&session);  // [dev] the host-only world events' drill (a latched enum read when off)
     coop::dev::photo_tape_drill::Tick(&session);  // [dev] the printer camera and tape drill (a latched enum read when off)
     coop::dev::puppet_gravgun_drill::Tick(&session);  // [dev] the puppet gravity gun drill (a latched read when off)
@@ -751,9 +757,10 @@ void TickDrills(coop::net::Session& session) {
     coop::dev::holiday_drill::Tick(&session);  // [dev] the holidays drill (a latched enum read when off)
     coop::dev::prop_act_verb_drill::Tick(&session);  // [dev] the chest and bee box drill (a latched enum read when off)
     coop::dev::prop_act_fire_drill::Tick(&session);  // [dev] the fire drill (a latched enum read when off)
+    coop::dev::prop_act_port_drill::Tick(&session);  // [dev] the ported families' drill (a latched string read when off)
     coop::dev::pd_measure::Tick(&session);  // [dev] the host-run hit measure (a latched enum read when off)
     coop::dev::camera_lane_drill::Tick(&session);  // [dev] the camera lanes' drill (a latched enum read when off)
-    coop::dev::prop_act_port_drill::Tick(&session);  // [dev] the ported families' drill (a latched enum read when off)
+    coop::dev::add_component_probe::Tick(&session);  // [dev] the AddComponent seam probe (a latched flag read when off)
     coop::dev::death_seam_census::Tick();  // [dev] every element end the death seam announces (latched read when off)
     coop::dev::damage_probe::Tick();  // [dev] every player damage verb call: whose body, source, caller (latched read when off)
     coop::dev::hand_record_drill::Tick(&session);  // [dev] the held item's record drill (a latched read when off)
@@ -780,6 +787,9 @@ void TickProbes(coop::net::Session& session, bool isConnected, bool isHost) {
     coop::dev::native_pile_inert_probe::Tick(isConnected, isHost);  // spawns 1 rooted runtime chipPile, logs [INERT-PROBE] IsLive/class 60s -> does a live-ubergraph native stay inert?
     coop::dev::client_model_probe::Install();  // kel-vs-scientist side-by-side visual check (ini client_model_probe=1)
     coop::dev::client_model_probe::Tick(isConnected, isHost);  // spawns the comparison pair in front of the player -> one clean look settles the cook verdict
+    coop::dev::clump_probe::Tick();  // [dev] the probed clumps, their census and the mirrors' second reading (a latched read when off)
+    coop::dev::clump_probe::TickRain(session);  // [dev] the host's flesh rain, the burst the probe measures (a latched read when off)
+    coop::dev::clump_drill::Tick(session);  // [dev] the clump birth drill: the host's ready line, the client's marks (a latched read when off)
     coop::dev::atv_probe::Install();  // dev-only ATV rig baseline instrument (ini atv_probe=1)
     coop::dev::atv_probe::Tick(session, isHost);  // samples vehicleGetParts + vitals every 500 ms when on
     coop::dev::pinecone_probe::Install();  // dev-only pinecone-scare sync verification (ini pinecone_probe=1)

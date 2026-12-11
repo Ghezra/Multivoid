@@ -9,6 +9,8 @@
 #include "coop/props/disc_record_ceiling.h"
 #include "coop/props/prop_birth_ledger.h"          // the host birth path's traffic ledger
 #include "coop/props/prop_record_awaits.h"          // the records the host owes a dropper
+#include "coop/props/prop_save_data_internal.h"    // the send half and the codec give each other these
+#include "coop/props/record_bulk_sink.h"           // a destroyed key's record is dropped, a born one's lands
 #include "coop/props/prop_record_claims.h"         // the classes a lane owns of the record
 #include "coop/props/prop_record_gates.h"          // a class's say over who writes its record and when it lands
 #include "coop/items/save_record_wire.h"
@@ -49,18 +51,12 @@ constexpr uint8_t kBodyVersion = 1;
 // A Key is an Aprop_C save key: ASCII, at most WireKey's 31 chars.
 constexpr size_t kMaxKeyChars = 31;
 
-// The record ceiling is disc_record::MaxRecordBodyBytes(); past the chunk ceiling a body crosses deflated. A
-// lower bound would be welcome (the codec allocates engine memory per declared group), but a disc of sv.request
-// rows costs 1.5 KB a row (24 rows, 36.8 KB) and takes 32 writes, about 50 KB, and a full box 64 KB. A record
-// over it is REFUSED and logged, never truncated: half a record through loadData is worse than none.
+// The record ceiling is disc_record::MaxBodyBytes(), the slot lane's too. A lower bound would be welcome (the codec
+// allocates engine memory per declared group), but a disc of sv.request rows costs 1.5 KB a row (24 rows, 36.8 KB)
+// and takes 32 writes, about 50 KB. A record over it crosses as a bulk stream, never truncated: half a record
+// through loadData is worse than none.
 constexpr size_t kMaxOversizeLogged = 256;
 std::set<std::wstring> g_oversizeLogged;   // keys whose over-ceiling record was logged, one line each
-
-// The key a body names, read off its head without parsing the record; empty when the head is ill-formed.
-std::wstring HeadKey(const std::vector<uint8_t>& b) {
-    const bool ok = b.size() >= 2 && b[0] == kBodyVersion && b[1] != 0 && b[1] <= kMaxKeyChars && 2u + b[1] <= b.size();
-    return ok ? std::wstring(b.begin() + 2, b.begin() + 2 + b[1]) : std::wstring();
-}
 
 // The park: records whose prop has not arrived, or whose apply has not had a budget slot yet.
 // Keyed by Key and NEVER expired (the header says why). Sized for a legitimate join: one record
@@ -108,11 +104,11 @@ constexpr int    kRetriesPerFrame = 4;
 constexpr int    kMaxRetryTries   = 8;
 constexpr uint64_t kRetryBackoffMs = 250;   // doubled per attempt; the refusal is usually a full queue
 struct Refused {
-    int      peerSlot = -1;    // -1 = it was a broadcast
     int      tries    = 0;
     uint64_t nextTryMs = 0;
 };
-std::map<std::wstring, Refused> g_retry;
+// Per (key, slot): -1 is a refused broadcast, a slot is a refused send to that one peer, so two refused slots of one publish keep two retries.
+std::map<std::pair<std::wstring, int>, Refused> g_retry;
 coop::net::Session* g_session = nullptr;          // for the retry, which has no caller of its own
 
 
@@ -123,6 +119,7 @@ uint64_t g_nextSweepMs = 0;
 // so this is the number a run is read for, printed when the park empties.
 uint64_t g_appliedTotal = 0;
 void (*g_landObserver)(void* actor, const std::wstring& key) = nullptr;   // [dev] a drill's read at a record's land
+const SR::SaveRecord* g_landRecord = nullptr;                              // [dev] the record the observer is called for, during that call only
 uint32_t g_republishedOwn = 0;                                             // [dev] owned-class re-publishes, for a drill's read
 
 coop::blob_chunks::Assembler g_asmCanonical;
@@ -271,11 +268,12 @@ bool AllowIntent(uint8_t senderSlot, bool* firstRefusal = nullptr) {
 // claimed class would write the field that lane arbitrates with a compare-and-swap.
 // `intentSlot` is the client slot whose record intent this is, -1 for the host's own record. On the HOST a client's
 // intent keeps the host's own values at the fields a lane owns of the class (prop_record_claims). The record the host
-// awaits from that very slot (ExpectRecordFor) is exempt: it births a NEW prop from what the dropper held. MTA drops a
-// client's change to a protected key whole and sends nothing back (CGame.cpp:2745-2752); this splices the owned
-// fields out of a record that also carries fields the client may set, and the re-publish heals the author's copy. A CLIENT's
-// apply of the host's record keeps the client copy's own value at the fields a lane owns on every peer (KeepScope::EveryPeer):
-// the lane's state kind is their one writer there.
+// awaits from that very slot (ExpectRecordFor) is exempt unless the class's claim judges it and refuses: it births a NEW
+// prop from what the dropper held. MTA drops a client's change to a protected key whole and sends nothing back
+// (CGame.cpp:2745-2752); this splices the owned fields out of a record that also carries fields the client may set. The
+// re-publish puts the author's copy right at a HostOnly field only: an EveryPeer field is the author's own to keep, and its
+// lane's state kind puts it right. A CLIENT's apply of the host's record keeps the client copy's own value at the fields a
+// lane owns on every peer (KeepScope::EveryPeer): the lane's state kind is their one writer there.
 // `refused` is set when the keep could not be made: the record was not applied and is not to wait.
 bool TryApply(void* actor, const std::wstring& key, const SR::SaveRecord& rec, int intentSlot = -1,
               bool* refused = nullptr) {
@@ -294,8 +292,13 @@ bool TryApply(void* actor, const std::wstring& key, const SR::SaveRecord& rec, i
     static const bool s_clientKeepOff = coop::config::ResolveFlag(coop::config_registry::rows::fieldmask_client_keep_off);   // [dev] the client red
     if (host && !s_keepOff && intentSlot >= 0) {
         keep.fields = coop::prop_record_claims::OwnedFieldsFor(actor);   // empty for almost every class: asked first
-        if (!keep.fields.empty() && !s_maskDrop && coop::prop_record_awaits::AwaitsRecordFrom(key, static_cast<uint8_t>(intentSlot)))
-            keep.fields.clear();
+        if (!keep.fields.empty() && !s_maskDrop && coop::prop_record_awaits::AwaitsRecordFrom(key, static_cast<uint8_t>(intentSlot))) {
+            // The awaited record births a new prop from what the dropper held, so it is exempt from the keep, unless the class's
+            // lane judges the record (prop_record_claims AcceptFn) and refuses it: then its fields stay in the keep.
+            const coop::prop_record_claims::AcceptFn accept = coop::prop_record_claims::ClientRecordAcceptFor(actor);
+            if (!accept || accept(actor, static_cast<uint8_t>(intentSlot), rec)) keep.fields.clear();
+            else coop::prop_record_claims::NoteClientRecordRefused(actor, static_cast<uint8_t>(intentSlot));
+        }
     } else if (!host && !s_clientKeepOff) {
         // MTA's client applies the server's element data unconditionally (CElementRPCs.cpp:84-100) and never sends a key it does not
         // sync (CGame.cpp:2745-2780); here the record is the game's opaque getData blob, which carries fields another lane owns, so
@@ -318,7 +321,11 @@ bool TryApply(void* actor, const std::wstring& key, const SR::SaveRecord& rec, i
     ++g_appliedTotal;
     coop::dev::food_clock_probe::NoteApply(actor, key, rec);
     coop::atv_drill_events::NoteRecordLanded(actor);   // [dev] the ATV drill's charge of a battery mirror; one compare with the row off
-    if (g_landObserver) g_landObserver(actor, key);    // [dev] the bucket drill's read of the host's copy at the land
+    if (g_landObserver) {                              // [dev] the bucket drill's read of the host's copy at the land
+        g_landRecord = &rec;
+        g_landObserver(actor, key);
+        g_landRecord = nullptr;
+    }
     // The author's record has LANDED, so the host may publish this key again, and does so here, from
     // what it now holds: a peer that became ready while the key was awaited was declined by its join
     // seed then. Not at its arrival: a record that arrives before the host's actor is indexed is
@@ -372,47 +379,6 @@ bool LandRecord(const std::wstring& key, SR::SaveRecord&& rec, uint8_t senderSlo
     return false;
 }
 
-bool SendBody(coop::net::Session* s, int peerSlot, const std::wstring& key,
-              const SR::SaveRecord& rec, size_t* bytesOut = nullptr) {
-    const std::vector<uint8_t> body = BuildBody(key, rec);
-    if (bytesOut) *bytesOut = body.size();
-    const size_t cap = coop::disc_record::MaxRecordBodyBytes();
-    const bool over = body.size() > cap ||
-                      (body.size() > coop::disc_record::MaxBodyBytes() && cap > coop::disc_record::MaxBodyBytes() &&
-                       !coop::blob_chunks::FitsWire(body));
-    if (over) {
-        UE_LOGW("prop_save_data: record for key '%ls' is %zu B, over the %zu cap or the chunk ceiling deflated -- "
-                "REFUSED, not truncated; that prop's state stays where it is. If this fires on a legitimate "
-                "prop the cap is wrong, not the prop.",
-                key.c_str(), body.size(), cap);
-        return false;
-    }
-    const bool host = PT::SessionIsHost();
-    const coop::net::ReliableKind kind = host ? coop::net::ReliableKind::PropSaveData
-                                              : coop::net::ReliableKind::PropSaveDataIntent;
-    const bool ok = (peerSlot < 0)
-        ? coop::blob_chunks::SendBlob(s, kind, g_blobSeq++, body)
-        : coop::blob_chunks::SendBlobToSlot(s, peerSlot, kind, g_blobSeq++, body);
-    if (!ok) {
-        // blob_chunks' own contract: a refused blob is retried whole under a fresh seq. Doing that
-        // is what makes the header's "a dropped record is a permanent divergence" false, so the
-        // key goes on the retry register rather than into a warning nobody can act on.
-        auto it = g_retry.find(key);
-        if (it != g_retry.end()) {
-            it->second.peerSlot = peerSlot;   // the same key refused again: keep its attempt count
-        } else if (g_retry.size() < kMaxRetry) {
-            Refused r;
-            r.peerSlot = peerSlot;
-            g_retry[key] = r;
-        } else {
-            UE_LOGW("prop_save_data: the retry register is full (%zu) -- the record for key "
-                    "'%ls' is dropped and that peer's copy of this prop stays divergent",
-                    kMaxRetry, key.c_str());
-        }
-    }
-    return ok;
-}
-
 // The host's re-publish of a client's record intent that landed: its OWN copy for a class whose fields a lane owns (the
 // client's bytes there carry values the keep did not take), the client's bytes for every other class.
 void RepublishLanded(coop::net::Session* s, void* actor, const std::wstring& key, const SR::SaveRecord& rec) {
@@ -421,10 +387,49 @@ void RepublishLanded(coop::net::Session* s, void* actor, const std::wstring& key
         ++g_republishedOwn;
         if (!s_raw) { Publish(s, actor, key); return; }
     }
-    SendBody(s, -1, key, rec);
+    // The one publish that is not rebuilt from live state: the client's bytes, relayed. A peer whose feeder takes the key is sent
+    // these bytes at its turn, the newest relayed for the key; a later publish rebuilt from the prop supersedes them.
+    const auto body = std::make_shared<const std::vector<uint8_t>>(BuildBody(key, rec));
+    coop::props::record_feeder::Kept kept;
+    kept.body = body;
+    kept.head.kind = coop::net::ReliableKind::PropSaveData;
+    internal::SendBody(s, -1, key, *body, &kept);
 }
 
 }  // namespace
+
+namespace internal {
+// The record lane's capture, split from its send: the actor's own getData, the body of it. False when the capture fails.
+bool CaptureBody(void* actor, const std::wstring& key, std::vector<uint8_t>& body) {
+    SR::SaveRecord rec;
+    if (!SR::CaptureRecord(actor, rec)) return false;
+    coop::dev::food_clock_probe::NotePublish(actor, key, rec);
+    body = BuildBody(key, rec);
+    return true;
+}
+
+uint32_t NextBlobSeq() { return g_blobSeq++; }
+
+// The key a body names, read off its head without parsing the record; empty when the head is ill-formed.
+std::wstring HeadKey(const std::vector<uint8_t>& b) {
+    const bool ok = b.size() >= 2 && b[0] == kBodyVersion && b[1] != 0 && b[1] <= kMaxKeyChars && 2u + b[1] <= b.size();
+    return ok ? std::wstring(b.begin() + 2, b.begin() + 2 + b[1]) : std::wstring();
+}
+
+// blob_chunks' own contract: a refused blob is retried whole under a fresh seq. Doing that is what makes the header's "a
+// dropped record is a permanent divergence" false, so the key goes on the retry register rather than into a warning nobody
+// can act on.
+void NoteRefused(const std::wstring& key, int peerSlot) {
+    if (g_retry.count({key, peerSlot})) return;   // the same key refused again: keeps its attempt count
+    if (g_retry.size() < kMaxRetry) {
+        g_retry[{key, peerSlot}] = Refused{};
+    } else {
+        UE_LOGW("prop_save_data: the retry register is full (%zu) -- the record for key "
+                "'%ls' is dropped and that peer's copy of this prop stays divergent",
+                kMaxRetry, key.c_str());
+    }
+}
+}  // namespace internal
 
 bool Covers(void* actor) {
     if (!actor) return false;
@@ -442,14 +447,15 @@ bool Publish(coop::net::Session* s, void* actor, const std::wstring& key, size_t
     if (coop::prop_record_awaits::StillAwaited(key)) return false;       // the author's own record is still in flight
     g_session = s;
     if (!Covers(actor)) { coop::dev::food_clock_probe::NoteRefused(actor); return false; }
-    SR::SaveRecord rec;
-    if (!SR::CaptureRecord(actor, rec)) {
+    if (internal::AllHeld(s, -1, key)) return true;   // every peer's feeder holds it: marked again, captured at its turn
+    std::vector<uint8_t> body;
+    if (!internal::CaptureBody(actor, key, body)) {
         UE_LOGW("prop_save_data: getData failed on the prop keyed '%ls' -- no record published",
                 key.c_str());
         return false;
     }
-    coop::dev::food_clock_probe::NotePublish(actor, key, rec);
-    return SendBody(s, -1, key, rec, bytesOut);
+    if (bytesOut) *bytesOut = body.size();
+    return internal::SendBody(s, -1, key, body);
 }
 
 bool PublishHostBirth(coop::net::Session* s, void* actor) {
@@ -475,10 +481,10 @@ bool PublishToSlot(coop::net::Session* s, int peerSlot, void* actor, const std::
     if (coop::prop_record_awaits::StillAwaited(key)) return false;       // the author's own record is still in flight
     g_session = s;
     if (!Covers(actor)) { coop::dev::food_clock_probe::NoteRefused(actor); return false; }
-    SR::SaveRecord rec;
-    if (!SR::CaptureRecord(actor, rec)) return false;
-    coop::dev::food_clock_probe::NotePublish(actor, key, rec);
-    return SendBody(s, peerSlot, key, rec);
+    if (internal::AllHeld(s, peerSlot, key)) return true;   // this slot's feeder holds it: marked again, captured at its turn
+    std::vector<uint8_t> body;
+    if (!internal::CaptureBody(actor, key, body)) return false;
+    return internal::SendBody(s, peerSlot, key, body);
 }
 
 bool PublishWithSpawn(coop::net::Session* s, void* actor, const coop::net::WireKey& key,
@@ -500,34 +506,30 @@ void AnswerRefused(coop::net::Session& s, uint8_t senderSlot, const std::wstring
     PublishToSlot(&s, senderSlot, actor, key);
 }
 
-void OnChunk(coop::net::Session& s, const coop::net::BlobChunkPayload& p, uint8_t senderSlot,
-             bool intent) {
-    // An intent is a claim addressed to the authority; a client receiving one has nothing to do
-    // with it, and honouring it would make every peer an author. A canonical is the other half of
-    // the same rule: only the host writes one, and the host's receive edge refuses a client's
-    // (client_authorship.h). A refusal of a message sent by the wrong role, not a gate on state --
-    // a record is never refused for what it says, though the host keeps its own owned fields out of it (TryApply).
-    const bool host = PT::SessionIsHost();
-    if (intent && !host) return;
-    std::vector<uint8_t> body;
-    if (!(intent ? g_asmIntent : g_asmCanonical).OnChunk(p, senderSlot, body)) return;
+namespace {
+
+// What a record body does here, from either arrival: the chunks of a blob assembled (OnChunk) or the raw bytes of a bulk stream
+// (OnBulkBody). `bulk`: the body crossed on a stream, so the blob ceiling does not bind it (the stream's own bound did, at its
+// Begin) and its apply is not budgeted (the stream's heavy apply paces it, one a tick). False when the body is refused; a record
+// that lands or parks is true.
+bool IngestBody(coop::net::Session& s, const std::vector<uint8_t>& body, uint8_t senderSlot, bool intent, bool bulk) {
     // The sender's own ceiling, applied on receive: a body above it would be applied here and then REFUSED on
     // the re-publish, leaving this peer holding state no other peer can be given. One line per key.
-    if (body.size() > coop::disc_record::MaxRecordBodyBytes()) {
+    if ((!bulk || coop::disc_record::CeilingRed()) && body.size() > coop::disc_record::MaxBodyBytes()) {
         if (g_oversizeLogged.size() >= kMaxOversizeLogged) g_oversizeLogged.clear();   // turns over, never quiet
-        const std::wstring named = HeadKey(body);
+        const std::wstring named = internal::HeadKey(body);
         if (g_oversizeLogged.insert(named).second) {
             UE_LOGW("prop_save_data: %s body for key '%ls' from slot %u is %zu B, over the %zu ceiling -- "
                     "refused (said once per key)", intent ? "intent" : "record", named.c_str(),
-                    static_cast<unsigned>(senderSlot), body.size(), coop::disc_record::MaxRecordBodyBytes());
+                    static_cast<unsigned>(senderSlot), body.size(), coop::disc_record::MaxBodyBytes());
             if (intent) AnswerRefused(s, senderSlot, named);
         }
-        return;
+        return false;
     }
     bool firstRefusal = false;
     if (intent && !AllowIntent(senderSlot, &firstRefusal)) {
-        if (firstRefusal) AnswerRefused(s, senderSlot, HeadKey(body));   // once a window: the answer is bounded by the bucket
-        return;
+        if (firstRefusal) AnswerRefused(s, senderSlot, internal::HeadKey(body));   // once a window: the answer is bounded by the bucket
+        return false;
     }
 
     std::wstring key;
@@ -535,12 +537,12 @@ void OnChunk(coop::net::Session& s, const coop::net::BlobChunkPayload& p, uint8_
     if (!ParseBody(body, key, rec)) {
         UE_LOGW("prop_save_data: ill-formed %s body from slot %u (%zu B) -- dropped whole",
                 intent ? "intent" : "record", static_cast<unsigned>(senderSlot), body.size());
-        if (intent) AnswerRefused(s, senderSlot, HeadKey(body));
-        return;
+        if (intent) AnswerRefused(s, senderSlot, internal::HeadKey(body));
+        return false;
     }
     if (!intent) {
-        LandRecord(key, std::move(rec), senderSlot, body.size(), /*budgeted=*/true, /*intent=*/false);
-        return;
+        LandRecord(key, std::move(rec), senderSlot, body.size(), /*budgeted=*/!bulk, /*intent=*/false);
+        return true;
     }
     // The host takes a client's claim: apply or park it locally, then re-publish it as the canonical so every peer --
     // the author included, as the acknowledgement -- takes the same bytes from the same authority. A birth's record (a
@@ -554,16 +556,16 @@ void OnChunk(coop::net::Session& s, const coop::net::BlobChunkPayload& p, uint8_
         UE_LOGW("prop_save_data: client record for key '%ls' (slot %u) names a class this lane does "
                 "not carry -- dropped, not republished",
                 key.c_str(), static_cast<unsigned>(senderSlot));
-        return;
+        return false;
     }
     const bool birth = coop::prop_record_awaits::Awaited(key);
     // A class that has a rule about who writes its record judges the sender here (the gate logs its
     // refusals). A record for a prop this host does not index yet is judged where it lands, from the park.
     if (actor && !coop::prop_record_gates::IntentAllows(actor, senderSlot)) {
         AnswerRefused(s, senderSlot, key);
-        return;
+        return false;
     }
-    if (actor && !coop::prop_record_gates::IntentRecordAllows(actor, senderSlot, rec)) return;
+    if (actor && !coop::prop_record_gates::IntentRecordAllows(actor, senderSlot, rec)) return false;
     // A claim is published to every peer only once it has landed here and passed its class's gates; one
     // that parked is published by its land (Drive, ApplyParked), never at arrival unjudged.
     bool keepRefused = false;
@@ -571,7 +573,7 @@ void OnChunk(coop::net::Session& s, const coop::net::BlobChunkPayload& p, uint8_
                                    /*intent=*/true, &keepRefused);
     if (keepRefused) {   // dropped: the author's copy still holds what it sent, so it is answered with the host's own
         AnswerRefused(s, senderSlot, key);
-        return;
+        return false;
     }
     if (landed) {
         UE_LOGI("prop_save_data: HOST took a client record (key '%ls', slot %u) -- %s",
@@ -583,11 +585,34 @@ void OnChunk(coop::net::Session& s, const coop::net::BlobChunkPayload& p, uint8_
                 birth ? "published when it lands" : "published if it lands");
     }
     if (landed && !birth) RepublishLanded(&s, actor, key, rec);
+    return true;
 }
+
+}  // namespace
+
+void OnChunk(coop::net::Session& s, const coop::net::BlobChunkPayload& p, uint8_t senderSlot,
+             bool intent) {
+    // An intent is a claim addressed to the authority; a client receiving one has nothing to do
+    // with it, and honouring it would make every peer an author. A canonical is the other half of
+    // the same rule: only the host writes one, and the host's receive edge refuses a client's
+    // (client_authorship.h). A refusal of a message sent by the wrong role, not a gate on state --
+    // a record is never refused for what it says, though the host keeps its own owned fields out of it (TryApply).
+    if (intent && !PT::SessionIsHost()) return;
+    std::vector<uint8_t> body;
+    if (!(intent ? g_asmIntent : g_asmCanonical).OnChunk(p, senderSlot, body)) return;
+    IngestBody(s, body, senderSlot, intent, /*bulk=*/false);
+}
+
+bool OnBulkBody(coop::net::Session& s, const std::vector<uint8_t>& body, uint8_t senderSlot) {
+    // The stream's direction is the sender's role: the host takes a client's claim, a client the host's canonical.
+    return IngestBody(s, body, senderSlot, /*intent=*/PT::SessionIsHost(), /*bulk=*/true);
+}
+
 void DropParkedFor(const std::wstring& key) { DropParked(key); }
 
 bool ApplyParked(void* actor, const std::wstring& key) {
     if (!actor || key.empty()) return false;
+    coop::props::record_bulk_sink::NoteBorn(key);   // a prop of this key is here: a stream for it is for a live prop
     auto it = g_parked.find(key);
     if (it == g_parked.end()) return false;
     // ApplyRecord's bool is the DISPATCH's, not the Blueprint's: Aprop_C::loadData never assigns
@@ -618,7 +643,7 @@ void DriveRetries() {
     for (auto it = g_retry.begin(); it != g_retry.end() && sent < kRetriesPerFrame;) {
         if (now < it->second.nextTryMs) { ++it; continue; }
         void* actor = nullptr;
-        const auto read = coop::prop_key_index::Resolve(it->first, &actor);
+        const auto read = coop::prop_key_index::Resolve(it->first.first, &actor);
         if (read == coop::prop_key_index::Read::Pending) {  // cannot tell yet: ask again after the base wait
             it->second.nextTryMs = now + kRetryBackoffMs;
             ++it;
@@ -628,7 +653,7 @@ void DriveRetries() {
         if (it->second.tries >= kMaxRetryTries) {
             UE_LOGW("prop_save_data: gave up re-sending the record for key '%ls' after %d "
                     "attempts -- that peer's copy of this prop stays divergent",
-                    it->first.c_str(), kMaxRetryTries);
+                    it->first.first.c_str(), kMaxRetryTries);
             it = g_retry.erase(it);
             continue;
         }
@@ -640,8 +665,8 @@ void DriveRetries() {
         // state that produced the refusal.
         ++it->second.tries;
         it->second.nextTryMs = now + (kRetryBackoffMs << (it->second.tries - 1));
-        const int slot = it->second.peerSlot;
-        const std::wstring key = it->first;
+        const int slot = it->first.second;
+        const std::wstring key = it->first.first;
         ++sent;
         const bool ok = (slot < 0) ? Publish(g_session, actor, key)
                                    : PublishToSlot(g_session, slot, actor, key);
@@ -729,6 +754,7 @@ void OnDisconnect() {
     g_appliedTotal = 0;
     g_retry.clear();
     g_oversizeLogged.clear();
+    internal::ResetSaid();
     g_intentRate.clear();
     g_parkUse.clear();
     g_session = nullptr;
@@ -759,8 +785,12 @@ void OnPeerGone(uint8_t senderSlot) {
 }
 
 namespace dev {
-bool Unsettled(const std::wstring& key) { return g_parked.count(key) != 0 || g_retry.count(key) != 0; }
+bool Unsettled(const std::wstring& key) {
+    const auto it = g_retry.lower_bound({key, -2});   // every slot of the key, a refused broadcast (-1) first
+    return g_parked.count(key) != 0 || (it != g_retry.end() && it->first.first == key);
+}
 void SetLandObserver(LandObserver fn) { g_landObserver = fn; }
+const SR::SaveRecord* LandedRecord() { return g_landRecord; }
 
 uint32_t RepublishedOwn() { return g_republishedOwn; }
 }  // namespace dev

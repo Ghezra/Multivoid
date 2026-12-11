@@ -7,26 +7,35 @@
 
 #include "coop/cheats/cheat_request.h"  // ReadClientRights -- the Player tools' cheat subs
 #include "coop/dev/dev_gate.h"
+#include "coop/dev/f1_search_drill.h"
+#include "coop/dev/f1_tour_drill.h"
 #include "coop/permissions/grants_core.h"
 #include "coop/session/local_grants.h"
-#include "coop/comms/peer_action_feed.h"
-#include "coop/player/nameplate.h"
-#include "coop/player/nick_color.h"
 #include "coop/config/config.h"
-#include "ui/fonts.h"
 #include "ui/overlay_backend.h"  // Kind() -- the "Graphics API" line
 #include "coop/player/roster.h"  // LocalIsHost -- the Administration role gate
 #include "ui/admin_panel.h"
 #include "ui/world_rules_panel.h"  // F1 > World > Rules (shown to everyone)
 #include "ui/net_stats_panel.h"
+#include "ui/help_marker.h"
+#include "ui/status_label.h"
+#include "ui/palette.h"
+#include "ui/pane_state.h"
 #include "ui/scale.h"
 #include "ui/bug_report_pane.h"
+#include "ui/chat_pane.h"
+#include "ui/custom_content_pane.h"
+#include "ui/nameplate_pane.h"
+#include "ui/text_size_pane.h"
 #include "ui/cheat_panes.h"
+#include "ui/f1_search.h"
 #include "ui/server_settings_pane.h"
 #include "ui/skins_panel.h"
 
+#include <algorithm>
 #include <atomic>
 #include <cctype>
+#include <cmath>
 #include <cstdio>
 #include <cstring>
 #include <string>
@@ -71,158 +80,18 @@ bool Offered(Gate g, const Viewer& v) {
 bool Offered(const Cat& c, const Viewer& v) { return (!c.dev || v.dev) && Offered(c.gate, v); }
 bool Offered(const Sub& sub, const Viewer& v) { return (!sub.dev || v.dev) && Offered(sub.gate, v); }
 
+bool SameViewer(const Viewer& a, const Viewer& b) {
+    return a.dev == b.dev && a.hostRole == b.hostRole && a.authority == b.authority && a.client == b.client &&
+           a.clientCheats == b.clientCheats;
+}
+
 // Skins: the model browser. Its own panel file -- the tiles and the preview cache live in
 // ui/skins_panel.cpp; this is just the tree hook.
 void RenderSkins() { ui::skins_panel::Render(); }
 
 // Network stats overlay pref + live readout (its own panel file -- ui/net_stats_panel.cpp;
-// this is just the tree hook). Non-dev: every player gets the toggle, like Cosmetics.
+// this is just the tree hook). Non-dev: every player gets the toggle, like Appearance.
 void RenderNetStats() { ui::net_stats_panel::RenderMenuPref(); }
-
-// Peer action notifications: show a chat/feed line when another player does a shared
-// action everyone should see (first: deleting an email). A LOCAL view preference
-// (each peer decides whether IT sees these lines), persisted (multivoid.ini
-// ui.chat.peer_actions); the checkbox sets the row and peer_action_feed follows it.
-// Rendered locally from the existing wire event -- no extra traffic; see
-// coop::peer_action_feed.
-void RenderChatPref() {
-    bool on = coop::peer_action_feed::Enabled();
-    if (ImGui::Checkbox(l10n::Label(l10n::T("Peer action notifications"), "peer_action_notifications"), &on))
-        coop::config::SetValue(::coop::config_registry::rows::ui_chat_peer_actions,
-                               on ? "1" : "0");
-    ImGui::TextDisabled("%s", l10n::T("Show a chat line when another player does a shared action\n"
-                                      "(e.g. deletes an email). Local preference; persists across\n"
-                                      "sessions (ui.chat.peer_actions)."));
-    bool skins = coop::config::ResolveFlag(::coop::config_registry::rows::ui_chat_skin_changes);
-    if (ImGui::Checkbox(l10n::Label(l10n::T("Skin change messages"), "skin_change_messages"), &skins))
-        coop::config::SetValue(::coop::config_registry::rows::ui_chat_skin_changes, skins ? "1" : "0");
-    ImGui::TextDisabled("%s", l10n::T("Show a chat line when another player changes their skin.\n"
-                                      "Local preference; the host can also turn these off for\n"
-                                      "everyone (ui.chat.skin_changes)."));
-}
-
-// The local player's plate-visibility preference. SYNCED (a live NameplateChange plus the
-// Join prefs byte for late joiners) and persisted (multivoid.ini nameplate=).
-void RenderNameplatePref() {
-    bool on = coop::nameplate::LocalVisible();
-    if (ImGui::Checkbox(l10n::Label(l10n::T("Show my nameplate to other players"), "show_my_nameplate_to_other_players"), &on))
-        coop::config::SetValue(::coop::config_registry::rows::nameplate, on ? "1" : "0");
-    ImGui::TextDisabled("%s", l10n::T("Off = your floating name/health bar disappears on every peer's\n"
-                                      "screen -- synced live and to late joiners; persists across sessions."));
-
-    // The local player's nick COLOUR preference. SYNCED (a live NickColorChange plus the Join
-    // colour field for late joiners) and persisted (multivoid.ini nick_color=). Committed on a
-    // debounce after the last edit rather than per drag frame, since each commit persists and
-    // announces over the wire; the debounce and its reason are at the picker below.
-    ImGui::Spacing();
-    ImGui::SeparatorText(l10n::Label(l10n::T("Nickname color"), "nickname_color"));
-    const uint32_t cur = coop::nick_color::LocalPacked();
-    bool custom = coop::nick_color::IsCustom(cur);
-    // The picker's WORKING color: re-seeded only when the live pref changes
-    // underneath us (boot/ini or a commit), never per frame -- a per-frame
-    // reseed would snap the swatch back mid-drag (the pref commits debounced).
-    static float    sCol[3] = { 1.f, 1.f, 1.f };
-    static uint32_t sSeen = 0xFFFFFFFFu;  // never a valid packed value -> first frame seeds
-    static bool     sDirty = false;       // an uncommitted picker edit is pending
-    static double   sLastEditAt = 0.0;
-    if (!sDirty && cur != sSeen) {
-        sSeen = cur;
-        if (coop::nick_color::IsCustom(cur)) {
-            sCol[0] = coop::nick_color::R(cur) / 255.f;
-            sCol[1] = coop::nick_color::G(cur) / 255.f;
-            sCol[2] = coop::nick_color::B(cur) / 255.f;
-        }
-    }
-    const auto packWorking = [&] {
-        return coop::nick_color::Pack(static_cast<uint8_t>(sCol[0] * 255.f + 0.5f),
-                                      static_cast<uint8_t>(sCol[1] * 255.f + 0.5f),
-                                      static_cast<uint8_t>(sCol[2] * 255.f + 0.5f));
-    };
-    if (ImGui::Checkbox(l10n::Label(l10n::T("Custom nickname color"), "custom_nickname_color"), &custom)) {
-        sDirty = false;  // the toggle IS the commit
-        coop::config::SetValue(::coop::config_registry::rows::nick_color,
-                               coop::nick_color::IniTextFor(custom ? packWorking() : 0u).c_str());
-    }
-    if (coop::nick_color::IsCustom(coop::nick_color::LocalPacked())) {
-        ImGui::SetNextItemWidth(S(220.f));
-        // Commit DEBOUNCED on the picker's own value-changed signal, because
-        // IsItemDeactivatedAfterEdit does not fire reliably on a composite picker and
-        // the colour would only apply after re-toggling the checkbox. Every edit
-        // re-arms a short timer; ~0.35 s after the last change the pref persists +
-        // announces ONCE (no per-drag-frame wire spam).
-        if (ImGui::ColorPicker3("##nickcolor", sCol,
-                                ImGuiColorEditFlags_PickerHueWheel |
-                                    ImGuiColorEditFlags_NoSidePreview |
-                                    ImGuiColorEditFlags_NoAlpha)) {
-            sDirty = true;
-            sLastEditAt = ImGui::GetTime();
-        }
-        if (sDirty && ImGui::GetTime() - sLastEditAt > 0.35) {
-            sDirty = false;
-            const uint32_t packed = packWorking();
-            sSeen = packed;  // the commit lands async (GT hop); don't re-seed meanwhile
-            coop::config::SetValue(::coop::config_registry::rows::nick_color,
-                                   coop::nick_color::IniTextFor(packed).c_str());
-        }
-    }
-    ImGui::TextDisabled("%s", l10n::T("Colors your nick everywhere it shows -- nameplate, chat, player list --\n"
-                                      "on every peer's screen. Synced live and to late joiners; persists."));
-}
-
-// Overlay fonts -- GRANULAR per surface: chat, the net-stats widget, the nameplates
-// and the menu/panels each pick their OWN family. A combo sets the ui.font.<role> row; the
-// render thread applies it and rebuilds the atlas on its next frame.
-void RenderFontPref() {
-    namespace F = ui::fonts;
-    const char* famItems[F::kFamilyCount];
-    for (int i = 0; i < F::kFamilyCount; ++i)
-        famItems[i] = F::FamilyLabel(static_cast<F::Family>(i));
-    ImGui::TextUnformatted(l10n::T("Overlay fonts (per surface):"));
-    for (int r = 0; r < F::kRoleCount; ++r) {
-        const auto role = static_cast<F::Role>(r);
-        int cur = static_cast<int>(F::RoleFamily(role));
-        ImGui::PushID(r);
-        ImGui::SetNextItemWidth(ImGui::GetFontSize() * 10.f);
-        if (ImGui::Combo(l10n::Label(F::RoleLabel(role), "font_role"), &cur, famItems, F::kFamilyCount))
-            coop::config::SetValue(coop::config_registry::FontRoleRow(static_cast<size_t>(r)),
-                                   F::FamilyToken(static_cast<F::Family>(cur)));
-        ImGui::PopID();
-    }
-    ImGui::TextDisabled("%s", l10n::T("Each surface picks its own family; applies on the next frame."));
-    ImGui::TextDisabled("%s", l10n::T("Saved to multivoid.ini (ui.font.menu/chat/net/nameplate/toast,\n"
-                                      "each with its own default). Fixedsys (VOTV) = game terminal pixel\n"
-                                      "font; JetBrains/Cascadia monospace; Roboto proportional."));
-
-    // UI size: a multiplier on top of the resolution factor. Applied on slider
-    // RELEASE, not per drag frame -- each apply re-bakes the font atlas (a
-    // one-frame ~100 ms hitch).
-    ImGui::Spacing();
-    ImGui::SeparatorText(l10n::Label(l10n::T("UI size"), "ui_size"));
-    // sPending is the handle while it is dragged; sSeen is the applied value it last mirrored. The
-    // render thread applies the row on its next frame, so the slider follows the applied value.
-    static float sPending = ui::scale::UserScale();
-    static float sSeen = -1.f;      // never a valid scale -> the first frame syncs
-    ImGui::SetNextItemWidth(S(260.f));
-    ImGui::SliderFloat("##uiscale", &sPending, ui::scale::UserScaleMin(),
-                       ui::scale::UserScaleMax(), "%.2fx");
-    if (!ImGui::IsItemActive() && ui::scale::UserScale() != sSeen)
-        sPending = sSeen = ui::scale::UserScale();
-    if (ImGui::IsItemDeactivatedAfterEdit()) {
-        const auto& scaleRow = *::coop::config_registry::rows::ui_scale.row;
-        if (sPending < static_cast<float>(scaleRow.lo)) sPending = static_cast<float>(scaleRow.lo);
-        if (sPending > static_cast<float>(scaleRow.hi)) sPending = static_cast<float>(scaleRow.hi);
-        char v[16];
-        std::snprintf(v, sizeof(v), "%.2f", sPending);
-        coop::config::SetValue(::coop::config_registry::rows::ui_scale, v);
-    }
-    ImGui::SameLine();
-    ImGui::TextDisabled("(?)");
-    if (ImGui::IsItemHovered())
-        ImGui::SetTooltip("%s", l10n::T("Scales the WHOLE overlay (menus, chat, nameplates) on top of the\n"
-                                        "automatic resolution scale. Applies when you release the slider\n"
-                                        "(the fonts re-bake). Saved to multivoid.ini (ui.scale)."));
-    ImGui::TextDisabled("%s", l10n::T("Everything scales with the screen automatically; this is your extra zoom."));
-}
 
 // F1 > Administration > Players (host-role-gated; ui/admin_panel owns the pane).
 void RenderAdminPlayers() { ui::admin_panel::Render(); }
@@ -237,16 +106,11 @@ void RenderWorldRules() { ui::world_rules_panel::Render(); }
 // compares and the widget's id, so neither ever depends on the language.
 // Organized by who uses it and then by the GAME'S OWN DOMAINS: Host tools (the host's cheats: items, economy,
 // events, entities, the world) ; Player tools (a client's own tools, and the same cheats when the host allows them) ;
-// World (the rules in force) ; Network ; Administration ; Cosmetics ; Report a bug (the bug-report form) ; and the
-// developer's diagnostics under Player -- there is no catch-all category, per the folder-concept rule. Network subs
-// are placeholders.
+// World (the rules in force) ; Network ; Administration ; Appearance ; Interface ; Report a bug (the bug-report form) ; and the
+// developer's diagnostics under Diagnostics (dev only) -- there is no catch-all category, per the folder-concept rule. Network's
+// Session is the one empty (dev-only) sub.
 const std::vector<Cat>& Tree() {
     static const std::vector<Cat> kTree = {
-        // The developer's diagnostics: hidden unless [dev] devkeys is on. What a host or a player uses is below.
-        { "Player", {
-            { "Vitals", { { &ui::dev_panes::RenderStaminaLow, true } }, true },
-            { "HUD",    { { &ui::dev_panes::RenderObjectOverlay, true }, { &ui::dev_panes::RenderRagdollBones, true } }, true },
-        }, true },
         // The host's tools (and a solo player's): the panes that write the shared world. Not a dev category: the host
         // sees it with no switch. A client never sees this category.
         { L10N_MARK("Host tools"), {
@@ -254,9 +118,8 @@ const std::vector<Cat>& Tree() {
             { L10N_MARK("Economy"),   { { &ui::cheat_panes::RenderEconomy, false } }, false },
             { L10N_MARK("Events"),    { { &ui::cheat_panes::RenderEvents, false } }, false },
             { L10N_MARK("Entities"),  { { &ui::cheat_panes::RenderEntities, false } }, false },
-            { L10N_MARK("World"),     { { &ui::cheat_panes::RenderWorld, false } }, false },
+            { L10N_MARK("Time and weather"), { { &ui::cheat_panes::RenderWorld, false } }, false },
             { L10N_MARK("Myself"),    { { &ui::cheat_panes::RenderMyself, false } }, false },
-            { L10N_MARK("Player cheats"), { { &ui::cheat_panes::RenderPlayerCheats, false } }, false, Gate::HostRole },
         }, false, Gate::Authority },
         // A client's tools: its own body and the local tools the host grants always; the same Items, Economy and
         // Events panes as the host's when the host lets players use cheats (each use is a request the host runs).
@@ -282,15 +145,26 @@ const std::vector<Cat>& Tree() {
             { L10N_MARK("Players"), { { &RenderAdminPlayers, false } }, false, Gate::HostRole },
             { L10N_MARK("Server settings"), { { &ui::server_settings_pane::Render, false } }, false, Gate::HostRole },
         }, false, Gate::HostRole },
-        { L10N_MARK("Cosmetics"), {
+        { L10N_MARK("Appearance"), {
             { L10N_MARK("Skins"),     { { &RenderSkins, false } }, false },
-            { L10N_MARK("Nameplate"), { { &RenderNameplatePref, false } }, false },
-            { L10N_MARK("Chat"),      { { &RenderChatPref, false } }, false },
-            { L10N_MARK("Interface"), { { &RenderFontPref, false } }, false },
+            { L10N_MARK("Nameplate"), { { &ui::nameplate_pane::Render, false } }, false },
+        }, false },
+        { L10N_MARK("Interface"), {
+            { L10N_MARK("Chat"),          { { &ui::chat_pane::Render, false } }, false },
+            { L10N_MARK("Text and size"), { { &ui::text_size_pane::Render, false } }, false },
+        }, false },
+        { L10N_MARK("Custom content"), {
+            { L10N_MARK("From servers"), { { &ui::custom_content_pane::Render, false } }, false },
         }, false },
         { L10N_MARK("Report a bug"), {
             { L10N_MARK("Report"), { { &ui::bug_report_pane::Render, false } }, false },
         }, false },
+        // The developer's diagnostics: hidden unless the dev keys are on, and last, so the pages a player uses come
+        // first. A developer sub inside a player category is last in its category (Network's Session).
+        { "Diagnostics", {
+            { "Vitals", { { &ui::dev_panes::RenderStaminaLow, true } }, true },
+            { "HUD",    { { &ui::dev_panes::RenderObjectOverlay, true }, { &ui::dev_panes::RenderRagdollBones, true } }, true },
+        }, true },
     };
     return kTree;
 }
@@ -307,12 +181,143 @@ std::atomic<bool> g_wantSelect{false};
 // frame's text was looked up.
 std::atomic<uint32_t> g_drawn{0};
 
-// What the tree shows for an entry: a player entry translated, a developer entry as it is.
-const char* Name(const char* name, bool dev) { return dev ? name : l10n::T(name); }
+// The panes the last frame's viewer is offered, for OfferedPanes. Render thread only. Rebuilt when the viewer
+// changes (a role change, not every frame); the developer's own entries are left out of it.
+std::vector<PaneRef> g_offered;
+Viewer               g_offeredFor{};
+bool                 g_offeredValid = false;
+unsigned             g_offeredGen = 0;   // changes with g_offered: the search's cached rows are only good for one
+
+void RefreshOffered(const Viewer& v, const std::vector<Cat>& tree) {
+    if (g_offeredValid && SameViewer(v, g_offeredFor)) return;
+    ++g_offeredGen;
+    g_offered.clear();
+    for (const auto& cat : tree) {
+        if (cat.dev || !Offered(cat, v)) continue;
+        for (const auto& sub : cat.subs)
+            if (!sub.dev && Offered(sub, v)) g_offered.push_back({cat.name, sub.name});
+    }
+    g_offeredFor = v;
+    g_offeredValid = true;
+}
+
+// What the tree shows for an entry: a player entry translated, a developer entry as it is, with "(dev)" after it,
+// so the word carries the mark and the violet only repeats it (palette kDevText).
+const char* Name(const char* name, bool dev) {
+    if (!dev) return l10n::T(name);
+    // Two buffers in turn: the content header asks for a category's and a sub's name in one call.
+    static thread_local char buf[2][96];
+    static thread_local int next = 0;
+    char* out = buf[next];
+    next ^= 1;
+    std::snprintf(out, sizeof(buf[0]), "%s (dev)", name);
+    return out;
+}
+
+// The line a developer tool's controls sit under: the word, in violet, and why a player never sees it.
+void DevToolLine() {
+    ui::status_label::StatusLabel(ui::status_label::Status::Dev, "Developer tool");
+    ImGui::SameLine();
+    ui::help_marker::HelpMarker("Shown because the dev keys are on (the devkeys setting in multivoid.ini). A player "
+                                "never sees it: it is for testing the mod, and it may change the game in ways normal "
+                                "play does not.");
+}
+
+// The tree: category bars with their subs under them.
+void DrawNavTree(const std::vector<Cat>& tree, const Viewer& viewer) {
+    bool firstCat = true;
+    for (const auto& cat : tree) {
+        if (!Offered(cat, viewer)) continue;
+        if (!firstCat) ImGui::Spacing();
+        firstCat = false;
+        ImGui::PushStyleColor(ImGuiCol_Header,        cat.dev ? ui::palette::kDevBar : ui::palette::kNavBar);
+        ImGui::PushStyleColor(ImGuiCol_HeaderHovered, cat.dev ? ui::palette::kDevBarHover : ui::palette::kNavBarHover);
+        ImGui::PushStyleColor(ImGuiCol_HeaderActive,  cat.dev ? ui::palette::kDevBarActive : ui::palette::kNavBarActive);
+        ImGui::PushStyleColor(ImGuiCol_Text,          cat.dev ? ui::palette::kDevText : ui::palette::kAccentText);
+        ImGui::PushID(&cat);   // two entries may share a name (a category and a sub), never an id
+        const bool open = ImGui::TreeNodeEx(l10n::Label(Name(cat.name, cat.dev), cat.name),
+            ImGuiTreeNodeFlags_Framed | ImGuiTreeNodeFlags_DefaultOpen |
+            ImGuiTreeNodeFlags_SpanAvailWidth | ImGuiTreeNodeFlags_NoTreePushOnOpen);
+        ImGui::PopID();
+        ImGui::PopStyleColor(4);
+        if (!open) continue;
+        ImGui::Indent(S(14.0f));
+        for (const auto& sub : cat.subs) {
+            if (!Offered(sub, viewer)) continue;
+            const bool selected = (g_selSub == &sub);
+            ImGui::PushID(&sub);
+            const bool devEntry = sub.dev || cat.dev;
+            if (devEntry) ImGui::PushStyleColor(ImGuiCol_Text, ui::palette::kDevText);
+            if (ImGui::Selectable(l10n::Label(Name(sub.name, sub.dev), sub.name), selected)) {
+                g_selCat = &cat;
+                g_selSub = &sub;
+            }
+            if (devEntry) ImGui::PopStyleColor();
+            ImGui::PopID();
+        }
+        ImGui::Unindent(S(14.0f));
+    }
+}
 
 // Dev switch, read ONCE at boot by Init() (off the render thread). devMode=false
-// -> only non-dev (Cosmetics) shows; the menu itself is always available.
+// -> only non-dev (Appearance) shows; the menu itself is always available.
 bool g_devMode = false;
+
+// The window's size and place. A size authored with S() is a snapshot of the scale at that instant, and the scale
+// moves after the first frame (the viewport settles, the UI size slider), so the window is refitted whenever the
+// scale or the display changes, and never otherwise: a window the player moves or resizes is left alone.
+// A window the player has not resized is refitted to its default: the authored size times the scale, or a share of
+// the display when that is bigger (the authored pixels are 1080p ones, and a smaller display must not shrink the
+// window below what it showed before the refit existed). A window the player resized keeps its proportion to the
+// scale. Either size is clamped into the usable rectangle: a margin on every side and the top clear of the game's
+// hotbar row. The place moves only when the clamp moves it. Render thread only.
+constexpr float kFirstPos = 60.0f;       // ImGui's own place for a new window
+constexpr float kDisplayShare = 0.80f;   // the default window's share of the display, each way
+constexpr float kHotbarShare = 0.075f;   // the top of the display the hotbar row takes
+ImVec2 g_winPos(kFirstPos, kFirstPos);
+ImVec2 g_winSize(0.0f, 0.0f);
+ImVec2 g_setSize(0.0f, 0.0f);            // what the last refit made the window, as Begin returned it
+ImVec2 g_fitDisplay(0.0f, 0.0f);
+float  g_fitScale = 0.0f;                // 0 = never fitted: the first use
+bool   g_userSized = false;              // the player resized it since the last refit
+bool   g_justFit = false;                // the refit was this frame: Begin's size is the one to remember
+
+void PlaceWindow() {
+    const ImVec2 display = ImGui::GetIO().DisplaySize;
+    const float scale = ui::scale::Ui();
+    const float margin = S(8.f);
+    const ImVec2 lo(margin, std::max(margin, display.y * kHotbarShare));
+    const ImVec2 hi(display.x - margin, display.y - margin);
+    const ImVec2 room(std::max(hi.x - lo.x, 1.0f), std::max(hi.y - lo.y, 1.0f));
+    // The minimum yields to a display smaller than it, so the window never exceeds what is on screen.
+    const ImVec2 minSize(std::min(S(720.f), room.x), std::min(S(320.f), room.y));
+    ImGui::SetNextWindowSizeConstraints(minSize, room);
+    if (g_fitScale == scale && g_fitDisplay.x == display.x && g_fitDisplay.y == display.y) return;
+    ImVec2 size(std::max(S(820.f), display.x * kDisplayShare), std::max(S(460.f), display.y * kDisplayShare));
+    if (g_userSized && g_fitScale > 0.0f)
+        size = ImVec2(g_winSize.x * scale / g_fitScale, g_winSize.y * scale / g_fitScale);
+    size.x = std::clamp(size.x, minSize.x, room.x);
+    size.y = std::clamp(size.y, minSize.y, room.y);
+    const ImVec2 pos(std::clamp(g_winPos.x, lo.x, hi.x - size.x), std::clamp(g_winPos.y, lo.y, hi.y - size.y));
+    ImGui::SetNextWindowSize(size, ImGuiCond_Always);
+    ImGui::SetNextWindowPos(pos, ImGuiCond_Always);
+    g_fitScale = scale;
+    g_fitDisplay = display;
+    g_userSized = false;
+    g_justFit = true;
+}
+
+// After Begin: what the window is now, for the next refit to start from, and whether the player resized it.
+void NoteWindow() {
+    g_winPos = ImGui::GetWindowPos();
+    g_winSize = ImGui::GetWindowSize();
+    if (g_justFit) {
+        g_setSize = g_winSize;
+        g_justFit = false;
+    } else if (std::fabs(g_winSize.x - g_setSize.x) > 1.5f || std::fabs(g_winSize.y - g_setSize.y) > 1.5f) {
+        g_userSized = true;
+    }
+}
 
 }  // namespace
 
@@ -348,33 +353,38 @@ void RequestSelect(const char* category, const char* sub) {
     g_wantSelect.store(true, std::memory_order_release);
 }
 
+void OfferedPanes(std::vector<PaneRef>& out) { out = g_offered; }
+
 void Render() {
     const bool devMode = DevMode();
     const bool authority = ::coop::dev_gate::Allowed();   // the host or a solo game (lock-free, render-thread safe)
-    // The cheat settings, read once for the frame and handed to the panes: a client reads the host's switch and its own
-    // right; the host's pane reads the switch only in a hosted session (solo has no such pane, and its read is a file's).
+    // The cheat settings, read once for the frame and handed to the panes: only a client reads them (the host's switch
+    // and its own right); the host's switch is a server setting with a row of its own, read by that pane.
     ui::cheat_panes::CheatFrame cheats;
     const bool hostRole = coop::roster::LocalIsHost();
     if (!authority) {
         const auto rights = ::coop::cheats::ReadClientRights();
         cheats.hostAllows = rights.hostAllows;
         cheats.mayCheat = rights.Open();
-    } else if (hostRole) {
-        cheats.hostAllows = ::coop::cheats::PlayersMayCheat();
     }
     ui::cheat_panes::SetCheatFrame(cheats);
     const Viewer viewer{devMode, hostRole, authority, !authority, cheats.mayCheat};
     const auto& tree = Tree();
+    RefreshOffered(viewer, tree);
 
     if (g_wantSelect.exchange(false, std::memory_order_acq_rel)) {
+        bool taken = false;
         for (const auto& cat : tree) {
             if (g_wantCat != cat.name || !Offered(cat, viewer)) continue;
             for (const auto& sub : cat.subs) {
                 if (g_wantSub != sub.name || !Offered(sub, viewer)) continue;
                 g_selCat = &cat;
                 g_selSub = &sub;
+                taken = true;
             }
         }
+        // The pane asked for is not offered now (the role changed after the click): its anchor can never be drawn.
+        if (!taken) ui::f1_search::Cancel();
     }
 
     // A gated selection must not linger after the role drops (session stop, becoming a client, the host turning the
@@ -384,13 +394,10 @@ void Render() {
         g_selSub = nullptr;
     }
 
-    // Wider default plus a MIN-size constraint, so the content panel is never cramped enough to
-    // need widening by hand on every open. The minimum applies even when imgui.ini saved a
-    // narrower size, so an already-too-narrow window self-corrects on the next open and can
-    // still be grown.
-    ImGui::SetNextWindowSize(ImVec2(S(820.f), S(460.f)), ImGuiCond_FirstUseEver);
-    ImGui::SetNextWindowSizeConstraints(ImVec2(S(720.f), S(320.f)), ImVec2(100000.0f, 100000.0f));
-    if (!ImGui::Begin("VOTV Coop  -  Menu (F1)", nullptr, ImGuiWindowFlags_NoCollapse)) {
+    PlaceWindow();
+    const bool windowOpen = ImGui::Begin("VOTV Coop  -  Menu (F1)", nullptr, ImGuiWindowFlags_NoCollapse);
+    NoteWindow();
+    if (!windowOpen) {
         ImGui::End();
         return;
     }
@@ -399,54 +406,56 @@ void Render() {
     // bar (solid slate frame + light-blue label + taller row) so it clearly outranks
     // its plain, indented sub-category items below. NoTreePushOnOpen -> we own the
     // child indent explicitly (no TreePop bookkeeping).
+    // The search box heads the column; while it holds text its results stand in for the tree.
     ImGui::BeginChild("##nav", ImVec2(S(185.f), 0), ImGuiChildFlags_Borders);
-    bool firstCat = true;
-    for (const auto& cat : tree) {
-        if (!Offered(cat, viewer)) continue;
-        if (!firstCat) ImGui::Spacing();
-        firstCat = false;
-        ImGui::PushStyleColor(ImGuiCol_Header,        ImVec4(0.18f, 0.20f, 0.25f, 1.00f));
-        ImGui::PushStyleColor(ImGuiCol_HeaderHovered, ImVec4(0.26f, 0.30f, 0.38f, 1.00f));
-        ImGui::PushStyleColor(ImGuiCol_HeaderActive,  ImVec4(0.30f, 0.35f, 0.45f, 1.00f));
-        ImGui::PushStyleColor(ImGuiCol_Text,          ImVec4(0.55f, 0.82f, 1.00f, 1.00f));
-        ImGui::PushID(&cat);   // two entries may share a name (a category and a sub), never an id
-        const bool open = ImGui::TreeNodeEx(l10n::Label(Name(cat.name, cat.dev), cat.name),
-            ImGuiTreeNodeFlags_Framed | ImGuiTreeNodeFlags_DefaultOpen |
-            ImGuiTreeNodeFlags_SpanAvailWidth | ImGuiTreeNodeFlags_NoTreePushOnOpen);
-        ImGui::PopID();
-        ImGui::PopStyleColor(4);
-        if (!open) continue;
-        ImGui::Indent(S(14.0f));
-        for (const auto& sub : cat.subs) {
-            if (!Offered(sub, viewer)) continue;
-            const bool selected = (g_selSub == &sub);
-            ImGui::PushID(&sub);
-            if (ImGui::Selectable(l10n::Label(Name(sub.name, sub.dev), sub.name), selected)) {
-                g_selCat = &cat;
-                g_selSub = &sub;
-            }
-            ImGui::PopID();
-        }
-        ImGui::Unindent(S(14.0f));
+    if (ui::f1_search::DrawBox()) {
+        ImGui::Spacing();
+        ui::f1_search::DrawResults(g_offered, g_offeredGen);
+    } else {
+        ImGui::Spacing();
+        const Sub* const before = g_selSub;
+        DrawNavTree(tree, viewer);
+        if (g_selSub != before) ui::f1_search::Cancel();   // a manual choice drops an anchor a result had armed
     }
     ImGui::EndChild();
 
     ImGui::SameLine();
 
     // Right: the selected subcategory's controls.
-    ImGui::BeginChild("##content", ImVec2(0, 0), ImGuiChildFlags_Borders);
+    // The pane's text wraps to the pane instead of running past its edge, and a row of controls wider than the pane
+    // scrolls sideways: a line of this pane is never cut off with no way to read it.
+    ImGui::BeginChild("##content", ImVec2(0, 0), ImGuiChildFlags_Borders, ImGuiWindowFlags_HorizontalScrollbar);
+    const char* drawnCat = nullptr;
+    const char* drawnSub = nullptr;
     if (g_selCat && g_selSub) {
         ImGui::TextDisabled("%s  >  %s", Name(g_selCat->name, g_selCat->dev), Name(g_selSub->name, g_selSub->dev));
         ImGui::Separator();
         int shown = 0;
+        ImGui::PushTextWrapPos(0.0f);
+        // A developer page says so at its top; a developer control inside a player page gets the same line above the
+        // first one, set apart by a separator.
+        const bool devPage = g_selCat->dev || g_selSub->dev;
+        if (devPage) DevToolLine();
+        bool devLineDrawn = devPage;
         for (const auto& it : g_selSub->items) {
             if (it.dev && !devMode) continue;
+            if (it.dev && !devLineDrawn && it.render) {
+                if (shown > 0) ImGui::Separator();
+                DevToolLine();
+                devLineDrawn = true;
+            }
             if (it.render) { it.render(); ++shown; }
         }
-        if (shown == 0) ImGui::TextDisabled("%s", l10n::T("No tools here yet -- coming soon."));
+        ImGui::PopTextWrapPos();
+        if (shown == 0)
+            ui::pane_state::PaneState(ui::pane_state::PaneKind::Empty, l10n::T("This page has no controls yet."), nullptr);
+        if (::coop::dev::f1_tour_drill::Armed())
+            ::coop::dev::f1_tour_drill::NotePaneDrawn(ImGui::GetScrollMaxX(), ImGui::GetFrameHeight());
         const uint32_t cat = static_cast<uint32_t>(g_selCat - tree.data());
         const uint32_t sub = static_cast<uint32_t>(g_selSub - g_selCat->subs.data());
         g_drawn.store(((cat + 1) << 16) | (sub + 1), std::memory_order_release);
+        drawnCat = g_selCat->name;
+        drawnSub = g_selSub->name;
     } else {
         ImGui::TextDisabled("%s", l10n::T("Select a category on the left."));
         // Which graphics API this session is running on (the overlay knows
@@ -465,13 +474,15 @@ void Render() {
             if (g_devMode && !::coop::dev_gate::Allowed())
                 ImGui::TextWrapped("%s", l10n::T("As a client you see only what the host allows you."));
             else
-                ImGui::TextWrapped("%s", l10n::T("Developer tools are hidden. Set [dev] devkeys=1 in "
-                                                  "multivoid.ini to show them."));
+                ImGui::TextWrapped("%s", l10n::T("Developer tools are hidden. They are meant for people working on the mod."));
         }
     }
     ImGui::EndChild();
 
     ImGui::End();
+    ui::f1_search::EndFrame(drawnCat, drawnSub);
+    ::coop::dev::f1_tour_drill::Tick();
+    ::coop::dev::f1_search_drill::Tick();
 }
 
 }  // namespace ui::dev_menu

@@ -1,4 +1,4 @@
-// coop/props/prop_act_gadget.cpp -- the gadgets (family 204 of prop_act's registry, state kind 204): a camcorder tripod's angles and
+// coop/props/prop_act_gadget.cpp -- the gadgets (family 29 of prop_act's registry, state kind 14): a camcorder tripod's angles and
 // a table clock's alarm, a client's turn or setting asked as the state it wants and set by the host; and a Lambert's heal, kept to
 // each machine's own player.
 //
@@ -24,6 +24,8 @@
 #include "coop/props/prop_act_request.h"
 #include "coop/props/prop_act_state.h"
 
+#include "ue_wrap/core/call.h"
+#include "ue_wrap/core/component_calls.h"
 #include "ue_wrap/core/log.h"
 #include "ue_wrap/core/reflection.h"
 #include "ue_wrap/core/script_gate.h"
@@ -40,11 +42,13 @@ namespace {
 
 namespace N  = coop::net;
 namespace E  = ue_wrap::engine;
+namespace R  = ue_wrap::reflection;
 namespace EL = coop::element;
 namespace sg = ue_wrap::script_gate;
 namespace RQ = coop::prop_act_request;
 namespace PF = coop::prop_act_families;
 namespace K  = coop::prop_act_kit;
+namespace CC = ue_wrap::component_calls;
 using coop::prop_act_host::Tally;
 
 UE_FACT_FN(kRowTripodAngle, "prop_act_gadget", L"prop_vidcamTripod_C", L"setAngle", Declared);
@@ -62,7 +66,8 @@ constexpr const char* kOpName[] = {"", "tripod turn", "clock alarm"};
 constexpr uint8_t kActSwitch = 5;
 constexpr uint32_t kRinging = 1u << 12, kAlarmSet = 1u << 11;
 constexpr uint32_t kClockBits = 0x1FFFu;
-constexpr float kHealCm = 290.f;   // the Lambert's 250, and a body's half
+constexpr int32_t kMaxHour = 23, kMaxMinute = 59;
+constexpr float kHealSphereCm = 250.f;   // the radius of the Lambert's own SphereOverlapActors (prop_lambert's healing)
 constexpr const char* kDead = "a client's turn of a tripod or setting of a clock runs on its own copy alone, unasked";
 constexpr const char* kHealDead = "a Lambert heals this machine's player whenever any other player stands at it";
 
@@ -103,6 +108,19 @@ bool PackAngles(void* tripod, uint32_t& out) {
     out = static_cast<uint32_t>(*x + 45) | (static_cast<uint32_t>(*y + 90) << 7) | (static_cast<uint32_t>(*z) << 15);
     return true;
 }
+// The angles the tripod's own setAngle leaves from what an input step wrote, which it has not run on yet: x clamped to 45, y to 90,
+// z wrapped into 0..359. A step past an edge (z from 355 to 360, x from 45 to 50) is still a state to ask.
+bool WantedAngles(void* tripod, uint32_t& out) {
+    const int32_t* const x = K::IntAt(tripod, L"angle_x");
+    const int32_t* const y = K::IntAt(tripod, L"angle_y");
+    const int32_t* const z = K::IntAt(tripod, L"angle_z");
+    if (!x || !y || !z) return false;
+    const int32_t cx = *x < -45 ? -45 : (*x > 45 ? 45 : *x);
+    const int32_t cy = *y < -90 ? -90 : (*y > 90 ? 90 : *y);
+    const int32_t cz = ((*z % 360) + 360) % 360;
+    out = static_cast<uint32_t>(cx + 45) | (static_cast<uint32_t>(cy + 90) << 7) | (static_cast<uint32_t>(cz) << 15);
+    return true;
+}
 bool UnpackAngles(uint32_t v, int32_t& x, int32_t& y, int32_t& z) {
     x = static_cast<int32_t>(v & 0x7F) - 45;
     y = static_cast<int32_t>((v >> 7) & 0xFF) - 90;
@@ -120,7 +138,7 @@ void TurnTo(void* tripod, uint32_t v) {
     *ay = y;
     *az = z;
     g_applying = tripod;
-    K::Run0(tripod, L"setAngle");
+    CC::CallParamlessNamed(tripod, L"setAngle");
     g_applying = nullptr;
 }
 
@@ -132,6 +150,11 @@ uint32_t PackClock(void* o) {
     return static_cast<uint32_t>((h ? *h : 0) & 31) | (static_cast<uint32_t>((m ? *m : 0) & 63) << 5) |
            (K::GetBool(o, L"alarm") ? kAlarmSet : 0u) | (K::GetBool(o, L"ringing") ? kRinging : 0u);
 }
+// A wanted alarm the clock's own menu can leave: its dial makes the hour 0..23 and the minute 0..59 (the five and six bits carry
+// more).
+bool ClockAlarmInRange(uint32_t v) {
+    return v <= kClockBits && static_cast<int32_t>(v & 31) <= kMaxHour && static_cast<int32_t>((v >> 5) & 63) <= kMaxMinute;
+}
 // The alarm written and the clock's own setAlarmed and upd run (its alarmed flag and its look).
 void WriteClock(void* o, uint32_t v) {
     if (int32_t* const h = K::IntAt(o, L"alarmHour")) *h = static_cast<int32_t>(v & 31);
@@ -139,8 +162,8 @@ void WriteClock(void* o, uint32_t v) {
     K::SetBool(o, L"alarm", (v & kAlarmSet) != 0);
     K::SetBool(o, L"ringing", (v & kRinging) != 0);
     g_applying = o;
-    K::Run0(o, L"setAlarmed");
-    K::Run0(o, L"upd");
+    CC::CallParamlessNamed(o, L"setAlarmed");
+    CC::CallParamlessNamed(o, L"upd");
     g_applying = nullptr;
 }
 
@@ -171,10 +194,11 @@ bool Valid(const uint8_t* buf, uint8_t len) {
 bool Write(void* prop, const uint8_t* buf, uint8_t len, bool /*join: an angle or an alarm is its look either way*/) {
     K::Kv kv;
     if (!K::Unpack(buf, len, kv) || static_cast<int>(kv.kind) != KindOf(prop)) return false;
+    // Run whatever the copy's fields hold: the asker's own hold the wanted state while its mesh never turned (its setAngle or
+    // setAlarmed was cancelled), and both bodies are idempotent.
     if (kv.kind == kTripod) {
-        uint32_t now = 0;
-        if (kv.value >= 0 && !(PackAngles(prop, now) && now == static_cast<uint32_t>(kv.value))) TurnTo(prop, static_cast<uint32_t>(kv.value));
-    } else if (PackClock(prop) != static_cast<uint32_t>(kv.value)) {
+        if (kv.value >= 0) TurnTo(prop, static_cast<uint32_t>(kv.value));
+    } else {
         WriteClock(prop, static_cast<uint32_t>(kv.value));
     }
     if (kv.value >= 0) g_known[EidOf(prop)] = static_cast<uint32_t>(kv.value);
@@ -194,10 +218,11 @@ sg::Verdict AskWanted(void* prop, uint8_t op, uint32_t want, size_t bytes) {
     return sg::Verdict::Cancel;
 }
 
-// A turn's input stepped the angles and runs setAngle: the angles it left are the state wanted.
+// A turn's input stepped the angles and runs setAngle: the angles it leaves are the state wanted. A copy that shows the state the
+// host told already runs its own, which only clamps what the step wrote to it.
 sg::Verdict PreTripod(const sg::Call& c) {
     uint32_t packed = 0;
-    if (!K::IsClient() || !c.object || c.object == g_applying || !PackAngles(c.object, packed)) return sg::Verdict::Run;
+    if (!K::IsClient() || !c.object || c.object == g_applying || !WantedAngles(c.object, packed)) return sg::Verdict::Run;
     return Known(c.object, packed) ? sg::Verdict::Run : AskWanted(c.object, kOpTurn, packed, 3);
 }
 
@@ -225,14 +250,23 @@ sg::Verdict PreClockSet(const sg::Call& c) {
     return FromLoad(c) || Known(c.object, now) ? sg::Verdict::Run : AskWanted(c.object, kOpAlarm, now, 2);
 }
 
-// EVERY PEER: a Lambert heals this machine's own player only while that player stands at it.
+// The Lambert's beam hidden as its own body hides it when no one stands in range (`beam->SetVisibility(overlap, false)`): the
+// cancelled body would leave it lit and aimed from anywhere.
+void HideBeam(void* lambert) {
+    void* const beam = K::Comp(lambert, L"beam");
+    ue_wrap::ParamFrame f(beam ? R::FindDispatchFunctionCached(R::ClassOf(beam), L"SetVisibility") : nullptr);
+    if (f.valid() && f.Set<bool>(L"bNewVisibility", false) && f.Set<bool>(L"bPropagateToChildren", false)) ue_wrap::Call(beam, f);
+}
+
+// EVERY PEER: a Lambert heals this machine's own player only while that player's capsule is in the Lambert's sphere, the test
+// the game's own body makes of every player it finds.
 sg::Verdict PreLambert(const sg::Call& c) {
     if (!K::Linked() || !c.object) return sg::Verdict::Run;
     void* const me = coop::players::Registry::Get().Local();
-    ue_wrap::FVector a{}, b{};
-    if (!me || !E::TryGetActorLocation(me, a) || !E::TryGetActorLocation(c.object, b)) return sg::Verdict::Cancel;
-    const float dx = a.X - b.X, dy = a.Y - b.Y, dz = a.Z - b.Z;
-    return dx * dx + dy * dy + dz * dz <= kHealCm * kHealCm ? sg::Verdict::Run : sg::Verdict::Cancel;
+    ue_wrap::FVector at{};
+    if (me && E::TryGetActorLocation(c.object, at) && K::CapsuleNear(me, at, kHealSphereCm)) return sg::Verdict::Run;
+    HideBeam(c.object);
+    return sg::Verdict::Cancel;
 }
 
 // ---- the host's half ----
@@ -253,17 +287,21 @@ std::optional<Tally> Judge(N::Session&, uint8_t, const N::PropActRequestPayload&
     if (op == 0 || op >= kOpEnd || !K::ZeroFrom(req.verb, op == kOpTurn ? 4 : 3)) return Tally::FitFamilyArg;
     if (KindOf(prop) != (op == kOpTurn ? kTripod : kClock)) return Tally::FitFamilyArg;
     int32_t x = 0, y = 0, z = 0;
-    if (op == kOpTurn ? !UnpackAngles(WantOf(req, 3), x, y, z) : WantOf(req, 2) > kClockBits) return Tally::FitFamilyArg;
+    if (op == kOpTurn ? !UnpackAngles(WantOf(req, 3), x, y, z) : !ClockAlarmInRange(WantOf(req, 2))) return Tally::FitFamilyArg;
     return std::nullopt;
 }
 
 bool ApplyHostRun(N::Session&, uint8_t slot, const N::PropActRequestPayload& req, void* prop) {
     const K::HostRunScope running;
     const uint8_t op = static_cast<uint8_t>(req.verb[0]);
-    if (op == kOpTurn) TurnTo(prop, WantOf(req, 3));
-    else WriteClock(prop, WantOf(req, 2));
+    uint32_t want = op == kOpTurn ? WantOf(req, 3) : WantOf(req, 2);
+    // The game's press stops a clock's ringing and never starts it (its tick does): a want that rings a clock that does not is
+    // dropped of that bit, the rest of it stands.
+    if (op == kOpAlarm && (want & kRinging) && !K::GetBool(prop, L"ringing")) want &= ~kRinging;
+    if (op == kOpTurn) TurnTo(prop, want);
+    else WriteClock(prop, want);
     UE_LOGI("prop_act_gadget: HOST slot %u's %s of eid %u to 0x%x ran", static_cast<unsigned>(slot), kOpName[op],
-            static_cast<unsigned>(EL::Registry::Get().EidForActor(prop)), op == kOpTurn ? WantOf(req, 3) : WantOf(req, 2));
+            static_cast<unsigned>(EL::Registry::Get().EidForActor(prop)), want);
     coop::prop_act_state::Changed(prop);
     return true;
 }
@@ -299,7 +337,7 @@ const PF::Family kFamily = {
     .ignoresReservation = true,   // a turn or a setting holds nothing and moves nothing of another's
     .ignoresHold = true,
     .onReply = &K::OnReply,
-    .stateKind = 204,
+    .stateKind = 14,
     .stateClasses = kClasses,
     .read = &Read,
     .write = &Write,

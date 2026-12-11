@@ -33,7 +33,6 @@
 #include "coop/props/coast_grab.h"
 #include "coop/props/prop_rest_park.h"
 #include "coop/props/container_view_close.h"  // a view into a container ends where the player's reach does
-#include "coop/props/custom_picture_sync.h"  // a custom picture's file name is the host's
 #include "coop/props/doll_sync.h"
 #include "coop/props/fishing_sync.h"  // a fishing rod's line, bait and catch, every player's
 #include "coop/props/flame_sync.h"  // a flamethrower's flame is every player's, its fires the host's
@@ -56,10 +55,8 @@
 #include "coop/world/arir_rep_sync.h"   // the Arirals' reputation is the host's
 #include "coop/world/arir_ship_sync.h"   // the Ariral ship in the sky
 #include "coop/world/arir_tower_ship_sync.h"   // the tower's Ariral ship is the host's
-#include "coop/world/build_sync.h"
 #include "coop/world/cave_rock_sync.h"   // the Antibreather cave's entrance
 #include "coop/world/creature_event_relay.h"  // the host's creature events, carried to every client's count
-#include "coop/world/dig_sync.h"  // the buried loot and the holes dug into it are the host's
 #include "coop/world/easter_sync.h"
 #include "coop/world/event_box_authority.h"   // a shared event box fires on the host alone
 #include "coop/world/flyover_sync.h"    // the sixth week's flyovers on every machine
@@ -87,7 +84,6 @@ void InstallLoadWatchers(coop::net::Session& session) {
 }
 
 void Install(coop::net::Session& session) {
-    coop::custom_picture_sync::Install(&session);  // a custom picture's file name is the host's
     coop::wire_sync::Install(&session);  // a wire, its circuit and its parts, the host's
     coop::joint_sync::Install(&session);  // a weld, a strut and a glue point, the host's
     coop::photo_sync::Install(&session);  // a printed photo's picture is the host's save's on every peer
@@ -117,7 +113,6 @@ void Install(coop::net::Session& session) {
     coop::fishing_sync::Install(&session);  // a fishing rod: every player's line, its bait and its catch, the rolls the host's
     coop::wall_preview_sync::Install(&session);  // a wall builder's preview: its holder sends it, each mirror shows it
     coop::atv_passenger::Install(&session);  // this player in an ATV's passenger spot
-    coop::build_sync::Install(&session);  // the host's rugs, stickers, lights, faucets, buried loot and candles
     coop::building_ask::Install(&session);  // a client's building acts, asked of the host
     coop::window_dirt_sync::Install(&session);  // the bay window's grime is the host's picture
     coop::camera_watch_sync::Install(&session);  // a camera's green light: any player watches it
@@ -125,7 +120,6 @@ void Install(coop::net::Session& session) {
     coop::soap_sync::Install(&session);  // a soap bar's uses are the host's
     coop::flame_sync::Install(&session);  // a flamethrower's flame is every player's, its fires the host's
     coop::arir_gun_sync::Install(&session);  // an arir gun's beam is every player's, its hits the host's
-    coop::dig_sync::Install(&session);  // the buried loot and the holes dug into it are the host's
     coop::camera_screen_sync::Install(&session);  // a camera's name and a TV's camera are the host's
     coop::garbage_gun_sync::Install(&session);  // a client's garbage gun clump is made by the host
     coop::open_container_sync::Install(&session);  // an open container's glued props, the host's
@@ -140,7 +134,6 @@ void DisconnectSlot(coop::net::Session& session, int slot) {
     coop::photo_sync::OnPeerGone(static_cast<uint8_t>(slot));  // a picture it had half sent
     coop::wall_preview_sync::OnPeerLeft(static_cast<uint8_t>(slot));  // the leaver's preview goes
     coop::chair_seat::OnPeerLeft(slot);  // the chair it sat on is free
-    coop::build_sync::OnPeerLeftSlot(slot);  // the leaver's half-sent pieces
     coop::building_ask::OnPeerLeftSlot(slot);  // and its half-sent asks
     coop::kerfur_hold_sync::OnPeerLeftSlot(slot);
     coop::erie_sync::OnPeerLeftSlot(slot);
@@ -162,7 +155,6 @@ void Tick(coop::net::Session& session) {
     coop::car_charger_sync::Tick();  // the host's clip and charge rows, a client's clip moves
     { PP::Scope _s{PP::Bucket::Interactable}; ue_wrap::ScopedWalkTimer _w{"sync:fishing"}; coop::fishing_sync::Tick(); }  // the holder's rod told; HOST: the mirrors' bait and catches
     coop::atv_passenger::Tick();  // this player's passenger ask, its seat and the seat's end
-    coop::build_sync::Tick();  // the laid pieces' poll
     coop::building_ask::Tick();  // a client's nail act's nail, its hits on walls
     { PP::Scope _s{PP::Bucket::Interactable}; ue_wrap::ScopedWalkTimer _w{"sync:propsave"}; coop::prop_save_data::Drive(); }  // budgeted park applies + the 1 Hz assembler sweep
     { PP::Scope _s{PP::Bucket::Interactable}; ue_wrap::ScopedWalkTimer _w{"sync:window_dirt_sync"}; coop::window_dirt_sync::Tick(); }
@@ -175,13 +167,12 @@ void Tick(coop::net::Session& session) {
     coop::prop_act_curio::Tick();  // the few arir crate alarms the host raised end at their ten seconds; a furfur altar's flash
     { PP::Scope _s{PP::Bucket::Interactable}; ue_wrap::ScopedWalkTimer _w{"sync:flame_sync"}; coop::flame_sync::Tick(); }
     { PP::Scope _s{PP::Bucket::Interactable}; ue_wrap::ScopedWalkTimer _w{"sync:arir_gun_sync"}; coop::arir_gun_sync::Tick(); }
-    { PP::Scope _s{PP::Bucket::Interactable}; ue_wrap::ScopedWalkTimer _w{"sync:dig_sync"}; coop::dig_sync::Tick(); }
     { PP::Scope _s{PP::Bucket::Interactable}; ue_wrap::ScopedWalkTimer _w{"sync:kerfur_reports_guard"}; coop::kerfur_reports_guard::Tick(); }
     { PP::Scope _s{PP::Bucket::Interactable}; coop::open_container_sync::Tick(session); }  // HOST: each open container's glued props; client: glue its copies
     { PP::Scope _s{PP::Bucket::Interactable}; coop::paper_draw_sync::Tick(session); }  // a drawing screen's close sends its paper
     { PP::Scope _s{PP::Bucket::Interactable}; coop::doll_sync::Tick(session); }  // HOST: each doll's place; client: its drag
     coop::creature_event_relay::Tick();  // CLIENT: the killer wisp mirrors' per-viewer event, the loop their parked tick stops
-    { PP::Scope _s{PP::Bucket::Interactable}; ue_wrap::ScopedWalkTimer _w{"sync:wall_preview"}; coop::wall_preview_sync::Tick(); coop::custom_picture_sync::Tick(); }  // a wall builder's preview; a custom picture's name
+    { PP::Scope _s{PP::Bucket::Interactable}; ue_wrap::ScopedWalkTimer _w{"sync:wall_preview"}; coop::wall_preview_sync::Tick(); }  // a wall builder's preview; a custom picture's name
     // The fork-only lanes' ticks.
     coop::arir_feed::Tick();
     coop::arir_rep_sync::Tick();

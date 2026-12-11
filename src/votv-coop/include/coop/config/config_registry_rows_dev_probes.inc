@@ -161,7 +161,7 @@ CFG_FLAG(event_begin_needs_peer, "event_begin_needs_peer", "dev", false, "VOTVCO
     "it once did, so an event that begins while the host is alone has no begin time at the next join. The host_keep_drill "
     "arm event_alone's red; it changes only that early return, so it is armed per run.")
 CFG_ENUM(building_state_drill, "building_state_drill", "dev", "off",
-    "off|green|birth_off|xform_off|record_off|crack_off|inert_off|destroy_off|swap_destroy_off|replay_state_off|dupe_on_rejoin|client_build_off|build_hint_off|"
+    "off|green|poster|poster_case_off|birth_off|xform_off|record_off|crack_off|inert_off|destroy_off|swap_destroy_off|replay_state_off|dupe_on_rejoin|client_build_off|build_hint_off|"
     "nail|nail_birth_off|nail_unconstrain_off|nail_attach_off|nail_state_off|nail_inert_off|nail_dcancel_off|nail_destroy_off|"
     "nail_pin_break|nail_hold_off|nail_replay_state_off",
     "VOTVCOOP_BUILDING_STATE_DRILL",
@@ -176,7 +176,7 @@ CFG_ENUM(building_state_drill, "building_state_drill", "dev", "off",
     "client writes no crack, h2 FAILs. inert_off: a client's damage runs, h4 FAILs. destroy_off: the host sends no destroy, "
     "h5 FAILs. swap_destroy_off: the host sends no destroy for the replaced unfinished wall, h7 FAILs. replay_state_off: "
     "the join replay sends no state, h6 FAILs. dupe_on_rejoin: the rejoined client binds no piece of the replay, so a "
-    "state spawns a second copy, h6 FAILs. After h7 the first client calls each build tool of a client by reflection (h8: the wallbuilder press and addWall, a poster put, a held nail press, tryGetNail, a cheat wallfixer loop) and every one must cancel and ask for the hint. client_build_off: those rows run, h8 FAILs listing them. build_hint_off: no hint is asked for, h8 FAILs on the requests. The nail steps run in place of the wall's under nail (the green) and the nail_ "
+    "state spawns a second copy, h6 FAILs. After h7 the first client calls each build tool of a client by reflection (h8: the wallbuilder press and addWall, a poster put, a held nail press, tryGetNail, a cheat wallfixer loop) and every one must cancel and ask for the hint. client_build_off: those rows run, h8 FAILs listing them. build_hint_off: no hint is asked for, h8 FAILs on the requests. poster: ONE client and the host's poster alone, of the class the level's posters have (the engine reads it back as poster_c): it must reach the client; INVALID when the level holds no poster_C or the engine spells it poster_C (the arm cannot tell). poster_case_off: the family check compares names letter for letter, as it once did, so the host does not write the poster's birth and h3 FAILs. The nail steps run in place of the wall's under nail (the green) and the nail_ "
     "reds, with VOTVCOOP_BODY_PUSH_OFF=1 on all three peers: the first client judges a pair nailed and linked to its two "
     "mirrors (n1), the host's carry (n2) and the client's carry (n3) with the pair following, the broken body (n4), the "
     "client's own addDamage and d2 (n5), an end destroyed (n6), a single nail carried and then paired (n7), a box pinned to "
@@ -217,3 +217,117 @@ CFG_FLAG(content_prewarm, "content_prewarm", "dev", false, "VOTVCOOP_CONTENT_PRE
     "Drill arm (content_drill=firstdraw, the client): before the first draws, one segment is drawn with each pen material onto "
     "a 16x16 render target made by CreateRenderTarget2D and never shown, to see whether a material's first draw on a board then "
     "inks. Off, the first draws are the process's first use of each material.")
+
+CFG_FLAG(clump_probe, "clump_probe", "dev", false, "VOTVCOOP_CLUMP_PROBE",
+    "Diagnostic probe (both roles; no behaviour change): a garbage clump's birth and launch. The host reads each clump at "
+    "its FinishSpawningActor post (class, element id, place, root velocity) and one tick later (place, velocity, the root's "
+    "class and whether it simulates), logs a census line each second while any is probed (births, alive, in flight, the "
+    "oldest in flight, the probe's own cost) and each clump's end (converted to a pile, or destroyed). A client logs each "
+    "PropSpawn'd clump it applies (root class, simulates, held by the load catch, place) and its displacement a second "
+    "later. At most 512 clumps are probed on the host.")
+
+CFG_FLAG(flesh_rain_now, "flesh_rain_now", "dev", false, "VOTVCOOP_FLESH_RAIN_NOW",
+    "Dev knob (HOST; the burst clump_probe measures): ten seconds after the first joined peer's world is ready, spawns "
+    "event_fleshRain_C as the game's own day-night roll does (at the origin, no field written), which then drops 400 "
+    "garbage clumps about the camera, one per 0.2 s after a 5 s intro. Says `clump_probe: flesh rain spawned at <x y z>` "
+    "and, 90 s later, `clump_probe: DONE`, the end of the measure and no verdict.")
+
+CFG_ENUM(clump_drill, "clump_drill", "dev", "off", "off|rain_roll|mid_join", "VOTVCOOP_CLUMP_DRILL",
+    "Drill (BOTH peers; run with flesh_rain_now on the host): a garbage clump the game births of no pile has its id in its "
+    "birth frame and rolls on every peer. The client says rig: VERDICT clump_<arm> PASS, FAIL or INVALID, a FAIL where it is "
+    "decided. rain_roll: a rain clump (chip type 5) whose host move to its ToPile is at least 250 cm is frozen when its "
+    "mirror got no roll pose before it; a flesh pile that arrives by a PropSpawn is the census route; PASS at the rain's end "
+    "with 20 judged, and fails when the host's median from a clump's birth to its express is over 250 ms (the "
+    "census route, not the birth frame). mid_join: the same judgement of the clumps a joiner's snapshot materialises, PASS at 5 "
+    "judged; the client says `clump_drill: rain judged-ready` for the rig's rejoin marker.")
+CFG_FLAG(clump_birth_off, "clump_birth_off", "dev", false, "VOTVCOOP_CLUMP_BIRTH_OFF",
+    "Developer red arm (HOST) of clump_drill=rain_roll, never set: the clump family takes no birth, so a rain clump comes by "
+    "the census, late, and the drill must say FAIL.")
+CFG_FLAG(clump_snapshot_gen_off, "clump_snapshot_gen_off", "dev", false, "VOTVCOOP_CLUMP_SNAPSHOT_GEN_OFF",
+    "Developer red arm (HOST) of clump_drill=mid_join, never set: a join snapshot row of a clump leaves out the clump's "
+    "generation, so the joiner holds every roll pose of it, and the drill must say FAIL.")
+CFG_INT(probe_add_component, "probe_add_component", "dev", 0, 0, 3, "VOTVCOOP_PROBE_ADD_COMPONENT",
+    "Probe (the HOST): does the native-function seam see a gun's AddComponent? 1 -- a post hook on Actor.AddComponent logs one "
+    "`add_component_probe:` line per distinct caller function and result class, the pre hook is tried once and its install "
+    "verdict logged, and once the host's world has settled the host holds the zero-g gun and the disintegrator in turn, aimed "
+    "at a fresh box, and presses each one's own left use. `rig: VERDICT addcomp-probe` PASS when the hook fired from a frame of "
+    "each gun's own class, FAIL when a gun's component stands on the box and the hook never fired, INVALID on a bound or when "
+    "the function is not native. 2 -- the same presses with the shot mechanism's pre hook armed while a gun's own left use runs (red: shots_effect_refuse_off): it refuses an "
+    "add made from a frame of that gun's class whose template class is the gun's component (the zero-g gun's comp_zerog_C, the "
+    "disintegrator's comp_disintegrate_C) and runs every other add. `rig: VERDICT addcomp-refuse` PASS when both guns were "
+    "pressed, neither component stands on its box, and the box's own add was still seen by the post hook as the box was made; "
+    "FAIL when a component stands or that control add was not seen; INVALID on a bound or an aim failure. 3 (every peer, the same value) -- two measures, no hook: the host adds each gun's component to a box through the gun class's default object as the template context (`rig: VERDICT addcomp-measure-host` PASS when both are born), and once a third box's mirror binds on the client it logs the mirror's physics state and place, adds comp_zerog_C to it and logs again (`rig: VERDICT addcomp-measure-client` PASS when measured). It MUTATES the "
+    "world (a box, the host's hand).")
+
+CFG_FLAG(bury_probe, "bury_probe", "dev", false, "VOTVCOOP_BURY_PROBE",
+    "Diagnostic probe (BOTH peers; the host ends the run): at world-ready, each undergroundGarbageSpawner_C with its "
+    "aroundPlayer, duration, spawnRadius and skipLandscape, and the class held by the first five susDirtHole_C's child "
+    "hole; every 60 s the gamemode's allDirtholeItems (held, new, gone, classes); on the host every 30 s whether "
+    "SphereOverlapActors (radius 50, Pawn, class mainPlayer_C) at each puppet finds it. Reads only, nothing on the wire. "
+    "Lines tagged bury-probe; the host says 'rig: VERDICT bury-probe DONE' once the spawner, the susDirtHole, two mounds "
+    "and two overlap lines are said, or 'rig: VERDICT bury-probe INVALID -- <what is missing>' 300 s after its world-ready.")
+CFG_ENUM(bury_drill, "bury_drill", "dev", "off", "off|mound_cross|sweep|join|pulled|dig_reveal|bury|throw_measure|shovel_fill|pile_fill|swing_pile", "VOTVCOOP_BURY_DRILL",
+    "Drill, the host's mounds (coop/world/bury), TWO peers (the host and one client, mp.py --clients 1), VOTVCOOP_CAN_DIR on both, "
+    "this row on BOTH. mound_cross -- after both peers are world-ready the host takes its next mound birth; the client reports its "
+    "copy's class, place bits and name hash and the HOST says 'rig: VERDICT bury-drill PASS|FAIL' at that report (red "
+    "bury_row_place_off). sweep -- at its place-index build (the announce) the client stages one extra dirthole_item_C where the host has none; "
+    "once the host's drain-done sweep is done it must be gone and the lane's sweep queue must have held it at the drain-done, and "
+    "the CLIENT says the verdict there (a staging that moved is INVALID; red bury_sweep_off). join -- at its place-index build the "
+    "client moves one save-loaded mound 1 cm; the "
+    "joiner's bound plus spawned mounds must equal the host's snapshot at the drain's start: the client reports their count and a "
+    "hash of (class, place bits) of the rows, the rows bound, the near binds, its world's mounds and the displaced mound's place hash, all at its "
+    "drain-done, and the host says the verdict at that report; the near check is skipped, said, when the host ended the displaced "
+    "mound's twin, and INVALID when the host could not read it (reds bury_drain_drop_row, bury_near_bind_off, bury_zero_bind). pulled -- the "
+    "host buries a prop with the game's own path; once the client holds the mound and has hidden its prop copy, the host spawns a "
+    "dirthole_C on the mound; at its mound's end the CLIENT says whether its prop copy is shown with its collision on (red "
+    "bury_pulled_off). dig_reveal -- the CLIENT walks to a mound of the host's with its director, takes a shovel and swings at it; the "
+    "dig is asked of the host, and the client says PASS when the host's hole is told, the mound has ended and the host's loot prop is "
+    "bound here (red bury_client_choke_off). The join arm also judges the holes: the host digs one itself before the client joins, and at "
+    "its hole drain-done the client reports its holes' count and digest to the host (red bury_hole_drain_off). bury -- the host "
+    "digs a hole once the client is world-ready; the client walks to its copy with its director, takes a brick into "
+    "its hand and uses it on the hole, which the host runs for it, and continues as pulled does, from the client's hidden prop copy to the mound's end "
+    "(red bury_pulled_off). throw_measure -- NO VERDICT: the client digs on a mound, and that dig swing throws the dirt it loads, so the host spawns the ball its shovel threw; the client logs the notify order, NewVel, the answer, the ball's birth and how it ended (the engine's end of play, the dirthole that ended with it, the chip pile new beside it) and the holes born after the swing, ending on the line 'throw_measure: measured:' or INVALID (at once when the swing's dig took no ground or the host refused the throw). shovel_fill -- the host digs a hole beside the client's mound; the client takes a shovel, walks to the landing's distance from the hole's centre on the side away from the mound (the landing: the swing's measured birth offset and velocity, which throw to the left, falling to the hole's height), faces the yaw whose landing falls on the centre from where it stands, aims its dig at ground 40 to 70 cm ahead and swings, and the dirt the swing throws must end the hole: PASS at its end on both peers, INVALID at once when the swing's dig took no ground or the host refused it, and at the host ball's end with the hole standing (the red bury_throw_ask_off: no ball, and a far Dig ask after the throw is refused after any grant, where the client says FAIL). pile_fill -- the host spawns a chipType 9 pile by the client's stand beside a hole; the client takes it with the game's grab and throws it at the hole with the game's fire press; PASS at the hole's end (red bury_trash_throw_refuse). swing_pile -- the throw_measure staging (the client digs on a mound of the host's and its swing throws), judged on the swing's own chip pile and its cause: the CLIENT says 'rig: VERDICT bury-drill PASS' when a PropConvert lands a chip pile within 100 cm of the host ball's last place and the host's ball took its id at its birth (clump_birth), FAIL at the host's end mark when the ball's id came by another route (the census, or none: the steady re-seed can name a ball in flight, and its pile then converts all the same) or when the pile arrives as a PropSpawn, INVALID at once when the dig took no ground, the host refused the throw or its ball made no pile (red clump_birth_off on the host). It MUTATES the world.")
+CFG_FLAG(bury_row_place_off, "bury_row_place_off", "dev", false, "VOTVCOOP_BURY_ROW_PLACE_OFF",
+    "Developer red arm of the bury drill's mound_cross arm: never set; the client. A mound copy the lane spawns for a row stands "
+    "50 cm off the row's place, so the host's compare of the report must say 'rig: VERDICT bury-drill FAIL'.")
+CFG_FLAG(bury_sweep_off, "bury_sweep_off", "dev", false, "VOTVCOOP_BURY_SWEEP_OFF",
+    "Developer red arm of the bury drill's sweep arm: never set; the client. The drain-done destroys no unbound local mound, so the "
+    "staged mound stands and the client must say 'rig: VERDICT bury-drill FAIL' at the drain-done.")
+CFG_FLAG(bury_drain_drop_row, "bury_drain_drop_row", "dev", false, "VOTVCOOP_BURY_DRAIN_DROP_ROW",
+    "Developer red arm of the bury drill's join arm: never set; the host. The first row of a slot's drain is not sent, so the "
+    "joiner holds one mound fewer than the snapshot and the host must say 'rig: VERDICT bury-drill FAIL' at the client's report.")
+CFG_FLAG(bury_pulled_off, "bury_pulled_off", "dev", false, "VOTVCOOP_BURY_PULLED_OFF",
+    "Developer red arm of the bury drill's pulled arm: never set; the host. The pull-out of the host's mound is not sent (its "
+    "end still is), so the client's prop copy stays hidden and the client must say 'rig: VERDICT bury-drill FAIL' at the mound's end.")
+CFG_FLAG(bury_near_bind_off, "bury_near_bind_off", "dev", false, "VOTVCOOP_BURY_NEAR_BIND_OFF",
+    "Developer red arm of the bury drill's join arm: never set; the client. The near pass binds no copy, so the mound the drill "
+    "moved 1 cm before the announce is swept and re-made instead of bound, and the host must say 'rig: VERDICT bury-drill FAIL' at "
+    "the client's report (no row was bound by the near pass).")
+CFG_FLAG(bury_zero_bind, "bury_zero_bind", "dev", false, "VOTVCOOP_BURY_ZERO_BIND",
+    "Developer red arm of the bury drill's join arm: never set; the client. No row binds a save-loaded copy (neither pass), so "
+    "every row spawns, and the host must say 'rig: VERDICT bury-drill FAIL' at the client's report (it held mounds and bound none).")
+CFG_FLAG(bury_force_wait, "bury_force_wait", "dev", false, "VOTVCOOP_BURY_FORCE_WAIT",
+    "Developer forcing row of the bury drill's join arm: never set; the host. The join arm then also buries a prop in a grab mound "
+    "before the client joins, and that grab row waits for its prop (as if the prop had no element id) until the prop lane's "
+    "snapshot for the slot ends; the drain-done is held meanwhile, the row is sent at that event and the arm must still PASS "
+    "(a grab mound the drain-done swept FAILs it). The host logs 'bury: bury_force_wait holds the grab row'.")
+CFG_FLAG(bury_client_choke_off, "bury_client_choke_off", "dev", false, "VOTVCOOP_BURY_CLIENT_CHOKE_OFF",
+    "Developer red arm of the bury drill's dig_reveal arm: never set; the client. The hole gate lets a client's own hole run its reveal "
+    "(it makes loot here the host never sent, and asks nothing), so the client must say 'rig: VERDICT bury-drill FAIL' at that hole's "
+    "BeginPlay.")
+CFG_FLAG(bury_judge_off, "bury_judge_off", "dev", false, "VOTVCOOP_BURY_JUDGE_OFF",
+    "Developer red arm of the hostile drill's bury_dig and bury_use arms: never set; the host. The judge of a client's dig grants every ask, so the "
+    "host makes a hole for the first ask, which the client's arm says FAIL at '[HOSTILE-DRILL] bury_dig FAIL'; the judge of a client's use "
+    "runs the hole's verb for every use that names a living hole, which bury_use says FAIL at '[HOSTILE-DRILL] bury_use FAIL'.")
+CFG_FLAG(bury_hole_drain_off, "bury_hole_drain_off", "dev", false, "VOTVCOOP_BURY_HOLE_DRAIN_OFF",
+    "Developer red arm of the bury drill's join arm: never set; the host. The first row of a slot's hole drain is not sent, so the "
+    "joiner holds one hole fewer than the drain owed and the host must say 'rig: VERDICT bury-drill FAIL' at the client's report.")
+CFG_FLAG(bury_throw_ask_off, "bury_throw_ask_off", "dev", false, "VOTVCOOP_BURY_THROW_ASK_OFF",
+    "Developer red arm of the bury drill's shovel_fill arm: never set; the client. A throw of the dirt on the client's shovel is still "
+    "cancelled and its shovel is still emptied by the game's own caller, but the host is asked for nothing, so no dirtball is born on "
+    "the host. The arm says 'rig: VERDICT bury-drill FAIL' at the answer to its far Dig ask, which the host refuses after any throw "
+    "grant, with no born mark and the hole standing. The throw_measure arm says INVALID under it.")
+CFG_FLAG(bury_trash_throw_refuse, "bury_trash_throw_refuse", "dev", false, "VOTVCOOP_BURY_TRASH_THROW_REFUSE",
+    "Developer red arm of the bury drill's pile_fill arm: never set; the host. The host denies every client's throw of a carried trash "
+    "clump as it denies one from a sender that does not hold the clump (the clump stays in the hold), so the hole stands and the "
+    "client says 'rig: VERDICT bury-drill FAIL' at the host's mark of the refused throw.")

@@ -30,6 +30,7 @@
 #include "coop/session/join_progress.h"
 #include "coop/session/net_pump.h"
 #include "coop/session/shutdown.h"
+#include "ui/cheat_event_binds.h"
 
 #include <windows.h>
 
@@ -154,6 +155,9 @@ void TickFrameTail() {
     // followed here, in session or out of one, with no present needed.
     coop::input::game_window_proc::Tick();
     TickInputOwner();
+    // The saved event keybinds judged against the game's own keys once it can be read (its key table has no signal for
+    // that, so it is tried each second, ten times at most); a latched read when nothing is pending.
+    ui::cheat_panes::TickEventBinds();
     TickShutdownHooks();
 }
 

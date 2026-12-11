@@ -7,6 +7,7 @@
 
 #include "ue_wrap/core/log.h"
 #include "ue_wrap/core/reflection.h"
+#include "ue_wrap/core/safe_read.h"
 #include "ue_wrap/core/sdk_profile.h"
 
 #include <cwchar>
@@ -246,6 +247,23 @@ void* PropertyInnerStruct(void* owningClass, const wchar_t* propName) {
     return nullptr;
 }
 
+void* PropertyArrayInnerStruct(void* owningClass, const wchar_t* propName) {
+    uint8_t* field = FindPropertyField(owningClass, propName);
+    if (!field) return nullptr;
+    // FArrayProperty::Inner is the first member after the FProperty base, the same boundary as FStructProperty::Struct, and
+    // the inner FStructProperty carries its Struct at that boundary too: so one candidate slot serves both reads, and a
+    // candidate passes only when the second read lands on a live script struct.
+    for (int32_t cand : { 0x70, 0x78 }) {
+        if (g_structPropSlot >= 0 && cand != g_structPropSlot) continue;
+        void* inner = nullptr;
+        if (!SafeReadBytes(field + cand, &inner, sizeof(inner)) || !PlausibleHeapPtr(inner)) continue;
+        void* st = nullptr;
+        if (!SafeReadBytes(static_cast<uint8_t*>(inner) + cand, &st, sizeof(st)) || !LooksLikeScriptStruct(st)) continue;
+        return st;
+    }
+    return nullptr;
+}
+
 bool PropertyOffsetAndClass(void* owningStruct, const wchar_t* propName, int32_t& outOffset,
                             std::wstring& outClassName) {
     outOffset = -1;
@@ -257,6 +275,29 @@ bool PropertyOffsetAndClass(void* owningStruct, const wchar_t* propName, int32_t
     // [FField] [FFieldClass], the read script_fingerprint makes for a property's type.
     const uint8_t* const fieldClass = *reinterpret_cast<const uint8_t* const*>(field + O::FField_ClassPrivate);
     if (fieldClass) outClassName = ToString(*reinterpret_cast<const FName*>(fieldClass + O::FFieldClass_Name));
+    return true;
+}
+
+bool ArrayElementType(void* owningStruct, const wchar_t* propName, std::wstring& elementClass, std::wstring& structName) {
+    elementClass.clear();
+    structName.clear();
+    uint8_t* const field = FindPropertyField(owningStruct, propName);
+    if (!field || g_structPropSlot < 0) return false;
+    uint8_t* inner = nullptr;
+    uint8_t* fieldClass = nullptr;
+    FName className{};
+    if (!SafeReadBytes(field + g_structPropSlot, &inner, sizeof(inner)) || !PlausibleHeapPtr(inner) ||
+        !SafeReadBytes(inner + O::FField_ClassPrivate, &fieldClass, sizeof(fieldClass)) || !PlausibleHeapPtr(fieldClass) ||
+        !SafeReadBytes(fieldClass + O::FFieldClass_Name, &className, sizeof(className)))
+        return false;
+    elementClass = ToString(className);
+    if (elementClass.size() < 8 || elementClass.compare(elementClass.size() - 8, 8, L"Property") != 0) {
+        elementClass.clear();   // the slot did not hold a field
+        return false;
+    }
+    void* st = nullptr;
+    if (elementClass == L"StructProperty" && SafeReadBytes(inner + g_structPropSlot, &st, sizeof(st)) && LooksLikeScriptStruct(st))
+        structName = ToString(NameOf(st));
     return true;
 }
 

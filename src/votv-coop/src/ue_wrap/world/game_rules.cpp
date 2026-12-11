@@ -10,6 +10,7 @@
 
 #include <cerrno>
 #include <cstdint>
+#include <cstdio>
 #include <cstdlib>
 #include <cstring>
 #include <cwctype>
@@ -154,6 +155,144 @@ bool ReadLocal(Snapshot& out) {
         if (save && R::IsLive(save)) out.savedValid = ReadRulesAt(save, L"localGameRules", out.saved, /*withNames=*/true);
     }
     return out.valid;
+}
+
+bool ReadFromSaveObject(void* saveObj, std::vector<RuleField>& out) {
+    if (!saveObj || !R::IsLive(saveObj)) {
+        out.clear();
+        return false;
+    }
+    if (ReadRulesAt(saveObj, L"localGameRules", out, /*withNames=*/true)) return true;
+    static bool said = false;
+    if (!said) {
+        said = true;
+        UE_LOGW("game_rules: ReadFromSaveObject: the save object holds no readable localGameRules; said once");
+    }
+    return false;
+}
+
+bool ReadDefaultSavedRules(std::vector<RuleField>& out) {
+    void* cdo = R::FindClassDefaultObject(L"saveSlot_C");
+    if (!cdo) {
+        static bool said = false;
+        if (!said) {
+            said = true;
+            UE_LOGW("game_rules: ReadDefaultSavedRules: the saveSlot_C default object is not there; said once");
+        }
+        out.clear();
+        return false;
+    }
+    return ReadFromSaveObject(cdo, out);
+}
+
+std::vector<EnumChoice> EnumChoicesForRule(const std::string& key) {
+    std::vector<EnumChoice> out;
+    void* cdo = R::FindClassDefaultObject(L"saveSlot_C");
+    void* cls = cdo ? R::ClassOf(cdo) : nullptr;
+    void* structObj = cls ? R::PropertyInnerStruct(cls, L"localGameRules") : nullptr;
+    static bool saidStruct = false, saidEnum = false;
+    if (!structObj) {
+        if (!saidStruct) {
+            saidStruct = true;
+            UE_LOGW("game_rules: EnumChoicesForRule: saveSlot_C's localGameRules struct does not resolve; said once");
+        }
+        return out;
+    }
+
+    void* enumObj = nullptr;
+    for (const R::StructFieldInfo& fi : R::EnumerateStructFields(structObj)) {
+        if (TrimmedKey(fi.name) == key) {
+            enumObj = R::PropertyEnum(structObj, fi.name.c_str());
+            break;
+        }
+    }
+    if (!enumObj) {
+        if (!saidEnum) {
+            saidEnum = true;
+            UE_LOGW("game_rules: EnumChoicesForRule: rule '%s' has no enum object (not an enum rule, or the "
+                    "member is gone); said once", key.c_str());
+        }
+        return out;
+    }
+
+    for (int v = 0; v < 16; ++v) {
+        const std::string name = EnumValueName(enumObj, static_cast<uint8_t>(v));
+        if (name.empty() || name == "Invalid" || name == "(INVALID)" || name == "None" ||
+            name.find("_MAX") != std::string::npos) {
+            break;
+        }
+        bool dup = false;
+        for (const EnumChoice& existing : out) {
+            if (existing.name == name) { dup = true; break; }
+        }
+        if (dup) break;
+        out.push_back(EnumChoice{v, name});
+    }
+    return out;
+}
+
+std::string SerializeRuleValue(const RuleField& rf) {
+    switch (rf.kind) {
+        case Kind::Bool:
+            return rf.bval ? "1" : "0";
+        case Kind::Enum:
+            return std::to_string(rf.ival);
+        case Kind::Float: {
+            char buf[32];
+            std::snprintf(buf, sizeof(buf), "%.3f", rf.fval);
+            return std::string(buf);
+        }
+    }
+    return {};
+}
+
+void ReadUnlockProgress(UnlockProgress& out) {
+    out = UnlockProgress{};
+    void* saveMain = R::FindObjectByClass(L"save_main_C");
+    if (!saveMain || !R::IsLive(saveMain)) return;
+    void* cls = R::ClassOf(saveMain);
+    if (!cls) return;
+
+    const auto* base = reinterpret_cast<const uint8_t*>(saveMain);
+    static bool saidDays = false, saidAch = false;
+    const int32_t daysOff = R::FindPropertyOffset(cls, L"maxDays");
+    if (daysOff >= 0) {
+        out.maxDays = *reinterpret_cast<const int32_t*>(base + daysOff);
+    } else if (!saidDays) {
+        saidDays = true;
+        UE_LOGW("game_rules: ReadUnlockProgress: save_main_C has no maxDays; said once");
+    }
+
+    const int32_t namesOff = R::FindPropertyOffset(cls, L"achievementsNames");
+    const int32_t compOff  = R::FindPropertyOffset(cls, L"achievementsCompleted");
+    if ((namesOff < 0 || compOff < 0) && !saidAch) {
+        saidAch = true;
+        UE_LOGW("game_rules: ReadUnlockProgress: save_main_C has no achievementsNames/achievementsCompleted "
+                "(names@%d completed@%d); said once", namesOff, compOff);
+    }
+    if (namesOff >= 0 && compOff >= 0) {
+        struct RawFNameArr { const R::FName* Data; int32_t Num; int32_t Max; };
+        struct RawBoolArr  { const uint8_t*  Data; int32_t Num; int32_t Max; };
+        const auto* names = reinterpret_cast<const RawFNameArr*>(base + namesOff);
+        const auto* comp  = reinterpret_cast<const RawBoolArr*>(base + compOff);
+        if (names->Data && names->Num > 0 && names->Num < 4096 &&
+            comp->Data && comp->Num >= names->Num) {
+            for (int32_t i = 0; i < names->Num; ++i) {
+                if (R::NameEquals(names->Data[i], L"alphaFinish") && comp->Data[i] != 0) {
+                    out.alphaFinish = true;
+                    break;
+                }
+            }
+        } else if (names->Num >= 4096 || (names->Data && names->Num > 0 && (!comp->Data || comp->Num < names->Num))) {
+            static bool saidSkip = false;
+            if (!saidSkip) {
+                saidSkip = true;
+                UE_LOGW("game_rules: ReadUnlockProgress: achievementsNames holds %d names and achievementsCompleted %d "
+                        "flags (data %p) -- the arrays disagree or are past 4095, alphaFinish stays false; said once",
+                        names->Num, comp->Num, static_cast<const void*>(comp->Data));
+            }
+        }
+    }
 }
 
 int ReadDifficulty() {

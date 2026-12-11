@@ -77,12 +77,15 @@
 #include "coop/items/item_contents.h"  // the host's count of the items a player owns
 #include "coop/world/cover_sync.h"  // the desk's back plates and the stations' doors are the host's
 #include "coop/world/plant_gate.h"  // the plant bodies a client refuses: its counts end with the session
+#include "coop/world/bury/bury_sync.h"  // the bury lane's refused mints end with the session
 #include "coop/interactables/woodchipper_gate.h"  // the chipper bodies a client refuses: its counts end with the session
 #include "coop/world/plant_sync.h"
 #include "coop/world/media_device_sync.h"
 #include "coop/dev/dev_lanes.h"  // the developer drills, probes and selftests, wired in one place
 #include "coop/save/save_transfer.h"
 #include "coop/object_content/content.h"  // the object-content lane
+#include "coop/content_policy/offer.h"   // what a host offers, and the window about it
+#include "coop/content_policy/policy.h"  // what this client takes of a host's custom content
 #include "coop/session/join_beacon.h"
 #include "coop/interactables/interactable_sync.h"
 #include "coop/interactables/atv_part_intent.h"  // a client's work on an ATV's wheels and spare
@@ -173,7 +176,6 @@
 #include "coop/interactables/battery_charger_sync.h"
 #include "coop/interactables/car_charger_sync.h"
 #include "coop/world/agrav_sync.h"
-#include "coop/world/build_sync.h"
 #include "coop/props/fishing_sync.h"  // a fishing rod's line, bait and catch, every player's
 #include "coop/items/wall_preview_sync.h"       // a wall builder's aiming preview on every peer
 #include "coop/creatures/kerfur_color_sync.h"   // a custom-colour kerfur's colour
@@ -221,7 +223,6 @@
 #include "coop/props/arir_gun_sync.h"  // an arir gun's beam is every player's, its hits the host's
 #include "coop/props/verb_birth.h"  // what a client's verb on a shared prop makes is the host's
 #include "coop/voice/repeater_voice.h"  // a mic repeater's clip and stream are every player's
-#include "coop/world/dig_sync.h"  // the buried loot and the holes dug into it are the host's
 #include "coop/props/garbage_gun_sync.h"
 #include "coop/props/open_container_sync.h"
 #include "coop/props/doll_sync.h"
@@ -300,6 +301,7 @@ DisconnectStats DisconnectAll(DisconnectEdge edge) {
     coop::sound_relay::OnDisconnect();
     coop::desk_short_sync::OnDisconnect();
     coop::plant_gate::OnDisconnect();  // say the refused counts, start the next session from zero
+    coop::bury_sync::OnDisconnect();  // a client's refused mound mints: said, and started again from zero
     coop::woodchipper_gate::OnDisconnect();  // say the refused ticks and the asks, start the next session from zero
     coop::plant_sync::OnDisconnect();
     coop::media_device_sync::OnDisconnect();
@@ -398,6 +400,8 @@ DisconnectStats DisconnectAll(DisconnectEdge edge) {
     // boot sweep's one-hour cutoff would otherwise collect. On a host this clears its own per-slot streams only.
     coop::save_transfer::OnDisconnect();
     coop::object_content::OnDisconnect();  // the picture lane's tables
+    coop::content_policy::OnDisconnect();  // the host's key and this session's answers go; the gates are shut until the next connect
+    coop::content_policy::offer::OnDisconnect();  // what the host offered, and the window about it
     coop::save_notice::OnDisconnect();  // drop the save count and the once-said latch
     coop::fridge_knock_sync::OnDisconnect();
     coop::skele_chair_sync::OnDisconnect();
@@ -431,7 +435,6 @@ DisconnectStats DisconnectAll(DisconnectEdge edge) {
     coop::easter_sync::OnDisconnect();
     coop::hunt_target::OnDisconnect();
     coop::kerfur_hold_sync::OnDisconnect();
-    coop::build_sync::OnDisconnect();
     coop::building_ask::OnDisconnect();
     coop::wall_preview_sync::OnDisconnect();  // the previews shown
     coop::rdrone_sync::OnDisconnect();  // the drone states held and known, the sled ridden
@@ -466,7 +469,6 @@ DisconnectStats DisconnectAll(DisconnectEdge edge) {
     coop::flame_sync::OnDisconnect();
     coop::arir_gun_sync::OnDisconnect();
     coop::voice::repeater_voice::OnDisconnect();
-    coop::dig_sync::OnDisconnect();
     return stats;
 }
 

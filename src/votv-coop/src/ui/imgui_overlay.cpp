@@ -9,17 +9,25 @@
 
 #include "ui/imgui_overlay.h"
 #include "ui/native_text_field.h"   // a focused native field claims the key first
+#include "ui/native_pointer.h"
 
 #include "ui/overlay_backend.h"
 #include "overlay_seams.h"
 #include "overlay_backend_internal.h"  // FrameTarget, Rhi
 
+#include "ui/cheat_event_binds.h"
+#include "ui/overlay_hotkeys.h"
 #include "ui/dev_menu.h"
 #include "ui/scoreboard.h"
 #include "ui/server_browser.h"
 #include "ui/boot_warning_dialog.h"
 #include "ui/game_build_dialog.h"
 #include "ui/config_review_panel.h"
+#include "coop/content_policy/offer_prompt.h"
+#include "coop/input/game_window_proc.h"
+#include "coop/session/rig_ready.h"
+#include "coop/session/session_ended.h"
+#include "ui/content_offer_dialog.h"
 #include "ui/end_reason_dialog.h"
 #include "ui/host_save_picker.h"
 #include "ui/loading_screen.h"
@@ -30,13 +38,13 @@
 #include "ui/atlas_watch.h"
 #include "ui/overlay_diag.h"
 #include "ui/overlay_test_arm.h"
+#include "ui/overlay_texture_probe.h"
 #include "ui/overlay_cursor.h"
 #include "ui/fonts.h"
 #include "ui/scale.h"
 #include "ui/style.h"
 #include "ui/voice_panel.h"
 #include "coop/comms/chat_sync.h"
-#include "ui/input_focus.h"  // SetOverlayCapturingText -- the hotkey-poller text-capture gate
 #include "ui/multiplayer_menu.h"
 #include "coop/voice/voice_chat.h"
 #include "ui/join_curtain.h"  // instant-world: the short curtain (full-viewport alpha-fade cover)
@@ -101,12 +109,14 @@ inline bool EndReasonOpen() { return ui::end_reason_dialog::IsOpen(); }
 inline bool BootWarningOpen()   { return ui::boot_warning_dialog::IsOpen(); }
 inline bool GameBuildOpen()     { return ui::game_build_dialog::IsOpen(); }
 inline bool ConfigReviewOpen()  { return ui::config_review_panel::IsOpen(); }
+inline bool ContentOfferOpen()  { return coop::content_policy::offer_prompt::IsOpen(); }
 // VOTV's native pause menu is up (a render-thread-safe atomic in multiplayer_menu); the passive HUD
 // and the chat never draw over it.
 inline bool PauseMenuOpen() { return coop::multiplayer_menu::IsPauseMenuOpen(); }
 inline bool AnyOpen()     { return MenuOpen() || ScoreOpen() || BrowserOpen() || PickerOpen() ||
                                    LoadingOpen() || ConsoleOpen() || ChatOpen() || VoiceOpen() ||
-                                   EndReasonOpen() || BootWarningOpen() || GameBuildOpen() || ConfigReviewOpen(); }
+                                   EndReasonOpen() || BootWarningOpen() || GameBuildOpen() || ConfigReviewOpen() ||
+                                   ContentOfferOpen(); }
 inline bool CaptureActive() {
     // No surface captures while ImGui is down: none of them can draw, and a capture without a
     // drawn surface would only suppress the cursor recentre and the game's input.
@@ -115,7 +125,7 @@ inline bool CaptureActive() {
     // scoreboard is a passive peek.
     return MenuOpen() || BrowserOpen() || PickerOpen() || LoadingOpen() || ConsoleOpen() ||
            ChatOpen() || VoiceOpen() || EndReasonOpen() || BootWarningOpen() || GameBuildOpen() ||
-           ConfigReviewOpen() || (ScoreOpen() && ui::scoreboard::LocalIsHost());
+           ConfigReviewOpen() || ContentOfferOpen() || (ScoreOpen() && ui::scoreboard::LocalIsHost());
 }
 
 // While an interactive surface owns input, swallow UE4's per-tick cursor recentre so the one OS
@@ -209,6 +219,7 @@ void RenderFrameGuarded(const overlay_backend::FrameTarget& t) {
         // the one site that watches it. Inside the frame, since an out-of-frame atlas query poisons
         // TexIsBuilt, and at the start, so it measures what the previous frame did.
         ui::atlas_watch::OnFrame();
+        ui::overlay_texture_probe::OnFrame();  // dev probe of CreateTextureFromBgra; silent unless armed
 
         // The always-on passive HUD (nameplates, the chat and event feed), drawn first so the
         // surfaces sit on top; it never captures input. Suppressed under the native pause menu,
@@ -228,6 +239,8 @@ void RenderFrameGuarded(const overlay_backend::FrameTarget& t) {
         // The config review (the settings check): persistent until dismissed, under the
         // boot-warning modal and over the regular surfaces.
         if (ConfigReviewOpen()) ui::config_review_panel::Render();
+        // The custom-content window of a joined client: over the regular surfaces, under the install-problem modals.
+        if (ContentOfferOpen()) ui::content_offer_dialog::Render();
         // The game-build popup (the game is not the build this Multivoid was made for), under the
         // boot-warning modal and only while that one is closed: one updated game can arm both, and the
         // install problem is read first.
@@ -250,7 +263,6 @@ void RenderFrameGuarded(const overlay_backend::FrameTarget& t) {
         // the spawn menu), whose GetAsyncKeyState reads must not fire on a keystroke meant for a
         // field. WantTextInput, or the chat-open latch for the one focus-handoff frame.
         const bool overlayText = ImGui::GetIO().WantTextInput || ui::chat_input::IsOpen();
-        ui::input_focus::SetOverlayCapturingText(overlayText);
         coop::input::input_owner::PublishOverlayOwnsText(overlayText);
 
         // The cursor ownership transition (MTA's CLocalGUI::Draw shape), before the probe so it
@@ -265,6 +277,7 @@ void RenderFrameGuarded(const overlay_backend::FrameTarget& t) {
         UE_LOGE("imgui_overlay: SEH in render frame -- hiding surfaces to protect the render thread");
         g_lastFrameHeldInput = false;  // the handler below publishes the release itself
         g_visible.store(false, std::memory_order_relaxed);
+        ui::cheat_panes::CancelEventBindCapture();
         g_scoreboard.store(false, std::memory_order_relaxed);
         ui::voice_panel::Close();  // re-fault guard, same as the picker/loading below
         ui::server_browser::Close();
@@ -274,6 +287,7 @@ void RenderFrameGuarded(const overlay_backend::FrameTarget& t) {
         // The boot-warning modal's pending text is its open flag, the same guard.
         ui::boot_warning_dialog::Clear();
         ui::game_build_dialog::Clear();  // the same guard
+        coop::content_policy::offer_prompt::Clear();
         // The picker too: left open, a faulted Render re-enters every frame.
         ui::host_save_picker::Close();
         // The loading screen (which also resets join_progress, so a faulted join does not stay
@@ -284,7 +298,6 @@ void RenderFrameGuarded(const overlay_backend::FrameTarget& t) {
         // chat open at the fault every gated hotkey would stay dead. Close the field and publish
         // keys-live, the frame's normal end state.
         ui::chat_input::Close();
-        ui::input_focus::SetOverlayCapturingText(false);
         coop::input::input_owner::PublishOverlayOwnsText(false);
     }
 }
@@ -297,9 +310,9 @@ bool BringUpGuarded(const overlay_backend::FrameTarget& t) {
         return false;
     }
 }
-}  // namespace
 
-// One frame of overlay work; the swapchain arrives from whichever present seam fired.
+// One frame of overlay work; the swapchain arrives from whichever present seam fired. Handed to the backend
+// as a hook (ui/overlay_backend.h), so it is private to this file.
 void OverlayFrame(const overlay_backend::FrameTarget& t) {
     // The perf probe's frame count (the anchor for ms/frame): a relaxed increment when armed, a
     // bool load when off. It is also the instrument that shows a present seam unlinked (fps=0 while
@@ -332,8 +345,13 @@ void OverlayFrame(const overlay_backend::FrameTarget& t) {
     // published an input claim is followed by one more, which publishes its release and runs the cursor's
     // exit edge: without it a peer with no HUD and no curtain, once its last surface closed, would keep
     // the claim published (typed-text capture, the cursor's capture state) until the next surface opened.
-    if (g_imguiReady.load(std::memory_order_acquire) &&
-        (AnyOpen() || ui::hud::IsActive() || coop::join_curtain::IsActive() || g_lastFrameHeldInput)) {
+    // The probe's want is asked on its own, before the chain, so that it reads its arm on the first
+    // ready present whatever the other operands say (a short-circuited operand is never evaluated).
+    const bool imguiReady = g_imguiReady.load(std::memory_order_acquire);
+    const bool probeWantsFrame = imguiReady && ui::overlay_texture_probe::WantsFrame();
+    if (imguiReady &&
+        (AnyOpen() || ui::hud::IsActive() || coop::join_curtain::IsActive() || g_lastFrameHeldInput ||
+         probeWantsFrame)) {
         overlay_backend::EnsureTarget(t);  // recreate the render target after a resize
         RenderFrameGuarded(t);
     }
@@ -343,8 +361,13 @@ void OverlayFrame(const overlay_backend::FrameTarget& t) {
     }
 }
 
+}  // namespace
+
 bool ImguiReady() { return g_imguiReady.load(std::memory_order_acquire); }
 
+namespace {
+
+// The bring-up for a target whose own engine seam owns it (Vulkan), as a backend hook.
 bool BringUpFromSeam(const overlay_backend::FrameTarget& t) {
     if (g_imguiReady.load(std::memory_order_acquire)) return true;
     if (!BringUpGuarded(t)) return false;
@@ -356,11 +379,35 @@ bool BringUpFromSeam(const overlay_backend::FrameTarget& t) {
 // the run: no hotkey opens a surface and CaptureActive() is false, so no input is swallowed for a UI that no
 // longer draws.
 void OverlayDown() { g_imguiReady.store(false, std::memory_order_release); }
+
+// The gate that keeps T from opening the chat bar, in the order the hotkey asks them; null when none does.
+// The window procedure opens the bar on exactly this answer, so a name it gives is the gate in the way.
+const char* ChatOpenGate(bool ignoreForeground) {
+    if (!g_imguiReady.load(std::memory_order_acquire)) return "ImGui is not up";
+    if (CaptureActive()) return "a surface holds input";
+    if (PauseMenuOpen()) return "the pause menu is open";
+    if (!ignoreForeground && !coop::input::input_owner::IsForeground())
+        return "this process's window is not the foreground window";
+    if (!coop::input::input_owner::KeyFreeOfTextOwner(ui::overlay_hotkeys::kChatVk)) return "the game or a menu owns text input";
+    if (!coop::chat_sync::SessionActive()) return "no coop session is active";
+    return nullptr;
+}
+}  // namespace
+
+std::string ChatOpenBlocker(bool ignoreForeground) {
+    const char* gate = ChatOpenGate(ignoreForeground);
+    if (!gate) return std::string();
+    std::string out = gate;
+    if (CaptureActive()) out += " (" + CaptureOwners() + ")";
+    return out;
+}
+
 bool HandleWindowMessage(void* hwndRaw, unsigned msg, uintptr_t wParam, intptr_t lParam,
                          intptr_t& result) {
     HWND hwnd = static_cast<HWND>(hwndRaw);
     ui::overlay_diag::NoteWndProcMsg(msg);
     ui::overlay_diag::NoteWndProcThread();
+    ui::native_pointer::OnWindowMessage(msg, wParam, lParam);   // a drill's posted pointer, while it holds it
     // A surface that cannot draw must not open: ImGui draws every surface, so the hotkeys below act
     // only once it is up, and CaptureActive() is false until then, which leaves the engine's cursor
     // recentre and the game's keys alone under an RHI the overlay does not present through. The
@@ -368,12 +415,23 @@ bool HandleWindowMessage(void* hwndRaw, unsigned msg, uintptr_t wParam, intptr_t
     const bool imguiUp = g_imguiReady.load(std::memory_order_acquire);
     // Losing focus drops the scoreboard: a background window never receives the tilde WM_KEYUP, so
     // a hold-to-peek would stick open. Falls through to the game.
-    if (msg == WM_KILLFOCUS) g_scoreboard.store(false, std::memory_order_relaxed);
+    if (msg == WM_KILLFOCUS) {
+        g_scoreboard.store(false, std::memory_order_relaxed);
+        ui::cheat_panes::CancelEventBindCapture();
+    }
+    if (!MenuOpen()) ui::cheat_panes::CancelEventBindCapture();
+    if (imguiUp && MenuOpen() &&
+        ui::cheat_panes::HandleEventBindCapture(msg, wParam, lParam)) {
+        result = 0;
+        return true;
+    }
     // F1 toggles the menu; the key is consumed. State, not the ShowCursor counter, drives the
     // cursor: VOTV shows the OS cursor during play, and the SetCursorPos no-op lets it track.
-    if (msg == WM_KEYDOWN && wParam == VK_F1 && imguiUp &&
-        (MenuOpen() || coop::input::input_owner::MayTakeKey(VK_F1))) {
-        g_visible.store(!g_visible.load(std::memory_order_relaxed), std::memory_order_relaxed);
+    if (msg == WM_KEYDOWN && wParam == ui::overlay_hotkeys::kMenuVk && imguiUp &&
+        (MenuOpen() || coop::input::input_owner::MayTakeKey(ui::overlay_hotkeys::kMenuVk))) {
+        const bool next = !g_visible.load(std::memory_order_relaxed);
+        g_visible.store(next, std::memory_order_relaxed);
+        if (!next) ui::cheat_panes::CancelEventBindCapture();
         result = 0;
         return true;
     }
@@ -381,8 +439,8 @@ bool HandleWindowMessage(void* hwndRaw, unsigned msg, uintptr_t wParam, intptr_t
     // toggles the interactive board, a client holds to peek. Swallowed from the game and from
     // ImGui. Not TAB, which is the game's inventory key. On a fresh install this key also opens
     // UE4's developer console (DefaultInput.ini ConsoleKeys=Tilde), which the swallow takes away.
-    if (msg == WM_KEYDOWN && wParam == VK_OEM_3 && imguiUp &&
-        (ScoreOpen() || coop::input::input_owner::MayTakeKey(VK_OEM_3))) {
+    if (msg == WM_KEYDOWN && wParam == ui::overlay_hotkeys::kPlayerListVk && imguiUp &&
+        (ScoreOpen() || coop::input::input_owner::MayTakeKey(ui::overlay_hotkeys::kPlayerListVk))) {
         if (ui::scoreboard::LocalIsHost()) {
             if ((lParam & (1 << 30)) == 0)  // ignore auto-repeat while held
                 g_scoreboard.store(!g_scoreboard.load(std::memory_order_relaxed), std::memory_order_relaxed);
@@ -392,9 +450,20 @@ bool HandleWindowMessage(void* hwndRaw, unsigned msg, uintptr_t wParam, intptr_t
         result = 0;
         return true;
     }
-    if (msg == WM_KEYUP && wParam == VK_OEM_3 && imguiUp &&
-        (ScoreOpen() || coop::input::input_owner::MayTakeKey(VK_OEM_3))) {
+    if (msg == WM_KEYUP && wParam == ui::overlay_hotkeys::kPlayerListVk && imguiUp &&
+        (ScoreOpen() || coop::input::input_owner::MayTakeKey(ui::overlay_hotkeys::kPlayerListVk))) {
         if (!ui::scoreboard::LocalIsHost()) g_scoreboard.store(false, std::memory_order_relaxed);
+        result = 0;
+        return true;
+    }
+    // A press of a user-bound event key is taken when no overlay surface captures input and the game
+    // does not own text input; its auto-repeats are taken too and fire nothing. Only the press is
+    // recorded here; the event fires from a task posted to the game thread (ui/cheat_event_binds.h).
+    // The cheap question first: with no bound key live, nothing below is asked.
+    if ((msg == WM_KEYDOWN || msg == WM_SYSKEYDOWN) && imguiUp && ui::cheat_panes::EventBindsLive() &&
+        !CaptureActive() && !PauseMenuOpen() &&
+        coop::input::input_owner::MayTakeKey(static_cast<unsigned>(wParam)) &&
+        ui::cheat_panes::TryTriggerEventBind(static_cast<uint16_t>(wParam), (lParam & (1 << 30)) != 0)) {
         result = 0;
         return true;
     }
@@ -403,8 +472,7 @@ bool HandleWindowMessage(void* hwndRaw, unsigned msg, uintptr_t wParam, intptr_t
     // start with a "t". Known gap: !CaptureActive() means the loading screen and the host
     // scoreboard, which own input but no text, still swallow T, so chat is unreachable during a
     // join; curing it means splitting CaptureActive by whether the surface takes typed text.
-    if (msg == WM_KEYDOWN && wParam == 'T' && imguiUp && !CaptureActive() && !PauseMenuOpen() &&
-        coop::input::input_owner::MayTakeKey('T') && coop::chat_sync::SessionActive()) {
+    if (msg == WM_KEYDOWN && wParam == ui::overlay_hotkeys::kChatVk && imguiUp && ChatOpenGate(false) == nullptr) {
         ProbeKeyMsg(msg, wParam, "SWALLOWED by the T-chat hotkey");
         ui::chat_input::Open();
         result = 0;
@@ -413,9 +481,9 @@ bool HandleWindowMessage(void* hwndRaw, unsigned msg, uintptr_t wParam, intptr_t
     // V toggles the voice settings panel: opens only while voice runs and no surface owns typed
     // input, closes whenever the panel is up; both edges are swallowed. Surfaces with text fields
     // never coexist with the panel, so the close path cannot eat a typed letter.
-    if (msg == WM_KEYDOWN && wParam == 'V' && imguiUp && (lParam & (1 << 30)) == 0) {
+    if (msg == WM_KEYDOWN && wParam == ui::overlay_hotkeys::kVoicePanelVk && imguiUp && (lParam & (1 << 30)) == 0) {
         if (VoiceOpen()) { ui::voice_panel::Close(); result = 0; return true; }
-        if (!CaptureActive() && coop::input::input_owner::MayTakeKey('V') &&
+        if (!CaptureActive() && coop::input::input_owner::MayTakeKey(ui::overlay_hotkeys::kVoicePanelVk) &&
             coop::voice_chat::Enabled()) {
             ui::voice_panel::Toggle();
             result = 0;
@@ -488,8 +556,18 @@ bool HandleWindowMessage(void* hwndRaw, unsigned msg, uintptr_t wParam, intptr_t
 }
 
 bool Init() {
+    // First, before any early return: the native text fields and the hotkeys work without ImGui, so a failed
+    // Init keeps them. Init runs before the first subclass of the window (harness::Start).
+    coop::input::game_window_proc::SetMessageFilter(&HandleWindowMessage);
+    // The two panels that hold a session's text close when the session ends (coop::session_ended).
+    coop::session_ended::surfaces.Add(&ui::chat_input::Close);
+    coop::session_ended::surfaces.Add(&ui::voice_panel::Close);
+    // The overlay judges its draw seams at the first milestone that means a world is up (coop::rig_ready).
+    coop::rig_ready::milestones.Add(&OnMilestone);
     if (g_installed.load(std::memory_order_acquire)) return true;
     if (!ue_wrap::hook::Init()) { UE_LOGE("imgui_overlay: hook::Init failed"); return false; }
+    // The backend and the seams under it reach this host only through these four hooks, set before any seam is armed.
+    ui::overlay_backend::SetOverlayHooks({&ImguiReady, &OverlayFrame, &BringUpFromSeam, &OverlayDown});
     int seamsArmed = 0, seamsTotal = 0;
     if (!ui::overlay_seams::Install(seamsArmed, seamsTotal)) return false;
     // Hook user32!SetCursorPos to neutralise UE4's cursor recentre while a surface captures;
@@ -525,7 +603,10 @@ void OnMilestone(const char* milestone) {
         ui::overlay_seams::NoteWorldUp();
 }
 
-void SetVisible(bool visible) { g_visible.store(visible, std::memory_order_relaxed); }
+void SetVisible(bool visible) {
+    g_visible.store(visible, std::memory_order_relaxed);
+    if (!visible) ui::cheat_panes::CancelEventBindCapture();
+}
 // Forced, not g_scoreboard, so it survives the host losing focus to the launching client window
 // (WM_KILLFOCUS clears only the real key).
 void ForceScoreboardOpen() { g_scoreboardForced.store(true, std::memory_order_relaxed); }
@@ -550,6 +631,7 @@ std::string CaptureOwners() {
     if (BootWarningOpen())   add("bootWarning");
     if (GameBuildOpen())     add("gameBuild");
     if (ConfigReviewOpen())  add("configReview");
+    if (ContentOfferOpen())  add("contentOffer");
     if (ScoreOpen() && ui::scoreboard::LocalIsHost()) add("scoreboard");
     return buf.empty() ? std::string("none") : buf;
 }

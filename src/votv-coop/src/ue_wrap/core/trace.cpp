@@ -18,6 +18,7 @@ namespace R = reflection;
 // objects -- never GC'd, latch-safe (same latch shape as kerfur.cpp's KSL latch).
 void* g_kslCdo  = nullptr;  // Default__KismetSystemLibrary (the static-call dispatch object)
 void* g_traceFn = nullptr;  // LineTraceSingleForObjects
+void* g_sphereFn = nullptr; // SphereTraceSingleForObjects
 
 // The set {WorldStatic, WorldDynamic} (EObjectTypeQuery1=0, 2=1; TEnumAsByte = 1 byte each).
 constexpr uint8_t kStatDyn[2] = {0, 1};
@@ -33,9 +34,11 @@ constexpr int32_t kHitBytes = 256;
 
 bool Resolved() {
     if (!g_kslCdo) g_kslCdo = R::FindClassDefaultObject(L"KismetSystemLibrary");
-    if (!g_traceFn) {
-        if (void* kc = R::FindClass(L"KismetSystemLibrary"))
-            g_traceFn = R::FindFunction(kc, L"LineTraceSingleForObjects");
+    if (!g_traceFn || !g_sphereFn) {
+        if (void* kc = R::FindClass(L"KismetSystemLibrary")) {
+            if (!g_traceFn) g_traceFn = R::FindFunction(kc, L"LineTraceSingleForObjects");
+            if (!g_sphereFn) g_sphereFn = R::FindFunction(kc, L"SphereTraceSingleForObjects");
+        }
     }
     return g_traceFn && g_kslCdo;
 }
@@ -65,13 +68,17 @@ bool Run(ParamFrame& f, void* worldCtx, const FVector& start, const FVector& end
 // not read). A non-null `out` is filled with the first blocking hit, and needs FHitResult's layout resolved
 // before the trace runs: a hit that cannot be read answers -1, never a clear line.
 int Cast(void* worldCtx, const FVector& start, const FVector& end, const uint8_t* types, int32_t nTypes,
-         void* const* ignore, int32_t nIgnore, Hit* out) {
+         void* const* ignore, int32_t nIgnore, Hit* out, float radius = 0.f) {
     if (!worldCtx || !types || nTypes <= 0 || nIgnore < 0 || (nIgnore > 0 && !ignore) || !Resolved()) return -1;
+    // A sphere trace of `radius` over the same set (SphereTraceSingleForObjects); a radius of 0 is the line's.
+    void* const traceFn = radius > 0.f ? g_sphereFn : g_traceFn;
+    if (!traceFn) return -1;
     static int32_t s_outHit = 0;  // the OutHit parameter's size, read once
     if (out && s_outHit <= 0) s_outHit = R::FindParamSize(g_traceFn, L"OutHit");
     const int32_t size = s_outHit;
     if (out && (size <= 0 || size > kHitBytes || !hit_result::Readable())) return -1;
-    ParamFrame f(g_traceFn);
+    ParamFrame f(traceFn);
+    if (radius > 0.f) f.Set<float>(L"Radius", radius);
     if (!Run(f, worldCtx, start, end, types, nTypes, ignore, nIgnore)) return -1;
     const bool blocked = f.Get<bool>(L"ReturnValue");
     if (!out) return blocked ? 1 : 0;
@@ -127,12 +134,53 @@ bool LineHitForObjects(void* worldCtx, const FVector& start, const FVector& end,
     return out && Cast(worldCtx, start, end, objectTypes, nTypes, ignore, nIgnore, out) >= 0;
 }
 
+bool SphereHitForObjects(void* worldCtx, const FVector& start, const FVector& end, float radius, const uint8_t* objectTypes,
+                         int32_t nTypes, void* const* ignore, int32_t nIgnore, Hit* out) {
+    return out && radius > 0.f && Cast(worldCtx, start, end, objectTypes, nTypes, ignore, nIgnore, out, radius) >= 0;
+}
+
 int LineBlockedStatDyn(void* worldCtx, const FVector& start, const FVector& end) {
     return Cast(worldCtx, start, end, kStatDyn, 2, nullptr, 0, nullptr);
 }
 
 bool LineHitStatDyn(void* worldCtx, const FVector& start, const FVector& end, Hit* out) {
     return LineHitForObjects(worldCtx, start, end, kStatDyn, 2, nullptr, 0, out);
+}
+
+bool SphereOverlapActors(void* worldCtx, const FVector& center, float radius, const uint8_t* objectTypes, int32_t nTypes,
+                         void* const* ignore, int32_t nIgnore, void** out, int32_t maxOut, int32_t* count) {
+    if (count) *count = 0;
+    if (!worldCtx || !objectTypes || nTypes <= 0 || !out || maxOut <= 0 || !count || nIgnore < 0 ||
+        (nIgnore > 0 && !ignore))
+        return false;
+    static void* s_overlapFn = nullptr;
+    if (!g_kslCdo) g_kslCdo = R::FindClassDefaultObject(L"KismetSystemLibrary");
+    if (!s_overlapFn)
+        if (void* kc = R::FindClass(L"KismetSystemLibrary")) s_overlapFn = R::FindFunction(kc, L"SphereOverlapActors");
+    if (!s_overlapFn || !g_kslCdo) return false;
+    ParamFrame f(s_overlapFn);
+    if (!f.valid()) return false;
+    f.Set<void*>(L"WorldContextObject", worldCtx);
+    f.Set<ue_wrap::FVector>(L"SpherePos", center);
+    f.Set<float>(L"SphereRadius", radius);
+    TArrayControl types{const_cast<uint8_t*>(objectTypes), nTypes, nTypes};
+    f.SetRaw(L"ObjectTypes", &types, sizeof(types));
+    if (nIgnore > 0) {
+        TArrayControl ignored{const_cast<void**>(ignore), nIgnore, nIgnore};
+        f.SetRaw(L"ActorsToIgnore", &ignored, sizeof(ignored));
+    }
+    if (!ue_wrap::Call(g_kslCdo, f)) return false;
+    // OutActors is the engine's own array, filled on the engine heap: read it and release it there.
+    TArrayControl got{};
+    if (!f.GetRaw(L"OutActors", &got, sizeof(got))) return false;
+    if (got.data && got.num > 0) {
+        void* const* actors = static_cast<void* const*>(got.data);
+        const int32_t n = got.num < maxOut ? got.num : maxOut;
+        for (int32_t i = 0; i < n; ++i) out[i] = actors[i];
+        *count = n;
+    }
+    if (got.data) R::EngineFree(got.data);
+    return true;
 }
 
 }  // namespace ue_wrap::trace

@@ -232,6 +232,10 @@ inline constexpr const wchar_t* kWorldActorAllowlist[] = {
     L"npc_angryErieFlesh_C",       // the Erie plush's anger; loaded only with the plush, so it is matched here by name
     L"plungerProjectile_C",        // a thrown plunger's flight (coop/shots/shot_hosted); a host thrower's caught as an
                                    // ex-spawn of prop_plunger_C (npc_world_enum)
+    L"fireball_C",                 // the fireball gun's fireball: the host's (coop/shots/shot_hosted), a host shooter's caught as an
+                                   // ex-spawn of prop_funGun_fireballgun_C (npc_world_enum). The krampus's throwFireball, the
+                                   // asmodena's fireball and the dev pawn's fire spawn it too, from brains a mirror does not run
+                                   // (npc_mirror.cpp), so on the host alone: enrolled here as the gun's are
 };
 inline constexpr size_t kWorldActorAllowlistSize =
     sizeof(kWorldActorAllowlist) / sizeof(kWorldActorAllowlist[0]);

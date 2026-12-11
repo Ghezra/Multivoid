@@ -12,9 +12,15 @@
 #include "coop/config/config.h"
 #include "coop/config/config_registry.h"
 #include "coop/dev/drill_marker.h"
+#include "coop/dev/rig_asset_folder.h"
+#include "coop/session/host_world_settle.h"
+#include "coop/session/join_progress.h"
+#include "coop/session/net_pump.h"
+#include "coop/object_content/kinds/custom_picture_dev.h"
 #include "coop/element/element.h"
 #include "coop/element/registry.h"
 #include "coop/net/session.h"
+#include "coop/player/players_registry.h"
 #include "coop/player/roster.h"
 #include "coop/session/rig_verdict.h"
 
@@ -51,16 +57,47 @@ std::string Format(const char* fmt, va_list ap) {
     return buf;
 }
 
-void End(RV::Outcome outcome, const std::string& text) {
-    RV::Say(kTag, outcome, "%s", text.c_str());
-    if (g_session) DM::Send(*g_session, DM::Tag::kPicture, kEnded);
-    g_ended = true;
+// The verdict's tag: the drill's name and the arm's, `picture-cross`.
+std::string TagOf() {
+    switch (CurrentArm()) {
+    case Arm::Frame: return "picture-frame";
+    case Arm::Poster: return "picture-poster";
+    case Arm::Rug: return "picture-rug";
+    case Arm::Flag: return "picture-flag";
+    case Arm::Ownpick: return "picture-ownpick";
+    case Arm::Cross: return "picture-cross";
+    case Arm::Join: return "picture-join";
+    case Arm::Deny: return "picture-deny";
+    case Arm::Policyoff: return "picture-policyoff";
+    case Arm::Forged: return "picture-forged";
+    case Arm::Record: return "picture-record";
+    case Arm::Hostrefresh: return "picture-hostrefresh";
+    case Arm::Clientrefresh: return "picture-clientrefresh";
+    case Arm::Hostile: return "picture-hostile";
+    case Arm::RecordClient: return "picture-record_client";
+    case Arm::Birth: return "picture-birth";
+    case Arm::Off: break;
+    }
+    return "picture";
 }
 
-const PieceKind kFrame{L"prop_picture_h_C", L"mvdrill_frame", L"mvdrill_host_frame"};
-const PieceKind kPoster{L"prop_poster_C_C", L"mvdrill_poster", L"mvdrill_host_poster"};
-const PieceKind kRug{L"prop_rug_c_C", L"mvdrill_rug", L"mvdrill_host_rug"};
-const PieceKind kFlag{L"prop_flag_C", L"mvdrill_flag", L"mvdrill_host_flag"};
+void End(RV::Outcome outcome, const std::string& text) {
+    RV::Say(TagOf().c_str(), outcome, "%s", text.c_str());
+    if (g_session) DM::Send(*g_session, DM::Tag::kPicture, kEnded);
+    g_ended = true;
+    coop::object_content::custom_picture::dev::Arm(false);
+    if (g_isHost) HostEnd();   // the host's pieces, then its picture files, on every verdict path
+}
+
+// A frame's size is its class: h is dim 0, s 1, v 2, t 3 (each subclass carries its `dim` as the class default).
+const PieceKind kFrame{L"prop_picture_h_C", L"mvdrill_host_frame"};
+const PieceKind kFrameS{L"prop_picture_s_C", L"mvdrill_host_frame"};
+const PieceKind kFrameV{L"prop_picture_v_C", L"mvdrill_host_frame"};
+const PieceKind kFrameT{L"prop_picture_t_C", L"mvdrill_host_frame"};
+const PieceKind kPoster{L"prop_poster_C_C", L"mvdrill_host_poster"};
+const PieceKind kRug{L"prop_rug_c_C", L"mvdrill_host_rug"};
+const PieceKind kFlag{L"prop_flag_C", L"mvdrill_host_flag"};
+const PieceKind kWallPoster{L"poster_c_C", L"mvdrill_host_wallposter"};   // the class prop_poster_c_C's put() places
 
 }  // namespace
 
@@ -73,6 +110,27 @@ const PieceKind& KindOf(Arm arm) {
     }
 }
 
+const PieceKind& WallKind() { return kWallPoster; }
+
+const PieceKind& FrameKind(int dim) {
+    switch (dim) {
+    case 1: return kFrameS;
+    case 2: return kFrameV;
+    case 3: return kFrameT;
+    default: return kFrame;
+    }
+}
+
+ue_wrap::main_gamemode_pictures::List ListOfArm(Arm arm) {
+    using L = ue_wrap::main_gamemode_pictures::List;
+    switch (arm) {
+    case Arm::Poster: return L::Posters;
+    case Arm::Rug: return L::Rugs;
+    case Arm::Flag: return L::Flags;
+    default: return L::PicsH;
+    }
+}
+
 Arm CurrentArm() {
     static const Arm arm = [] {
         const std::string v = coop::config::ResolveEnum(::coop::config_registry::rows::picture_drill);
@@ -80,13 +138,31 @@ Arm CurrentArm() {
                : v == "poster" ? Arm::Poster
                : v == "rug"    ? Arm::Rug
                : v == "flag"   ? Arm::Flag
+               : v == "ownpick" ? Arm::Ownpick
+               : v == "cross"  ? Arm::Cross
                : v == "join"   ? Arm::Join
+               : v == "deny"   ? Arm::Deny
+               : v == "policyoff" ? Arm::Policyoff
                : v == "forged" ? Arm::Forged
                : v == "record" ? Arm::Record
+               : v == "hostrefresh" ? Arm::Hostrefresh
+               : v == "clientrefresh" ? Arm::Clientrefresh
+               : v == "hostile" ? Arm::Hostile
+               : v == "record_client" ? Arm::RecordClient
+               : v == "birth" ? Arm::Birth
                                : Arm::Off;
     }();
     return arm;
 }
+
+bool IsPickArm() {
+    const Arm a = CurrentArm();
+    return a == Arm::Frame || a == Arm::Poster || a == Arm::Rug || a == Arm::Flag;
+}
+
+bool UsesTwoPictures() { return IsPickArm() || CurrentArm() == Arm::Forged; }
+
+bool IsRefreshArm() { return CurrentArm() == Arm::Hostrefresh || CurrentArm() == Arm::Clientrefresh; }
 
 bool On() { return CurrentArm() != Arm::Off; }
 bool IsHostRole() { return g_isHost; }
@@ -119,6 +195,19 @@ void Pass(const char* why) { End(RV::Outcome::Pass, why); }
 
 bool Ended() { return g_ended; }
 
+bool RuleOn() {
+    // The rule is read once this peer's world has settled; a read before that is not taken.
+    const bool settled = g_isHost ? coop::players::Registry::Get().Local() && coop::host_world_settle::Settled()
+                                  : coop::net_pump::HasAnnouncedWorldReady() &&
+                                        coop::join_progress::CurrentPhase() == coop::join_progress::Phase::Idle;
+    if (!settled) return false;
+    const int rule = coop::dev::rig_asset_folder::CustomContentRule();
+    if (rule == 1) return true;
+    if (rule < 0) Invalid("the world's custom content rule could not be read");
+    else Invalid("the world's custom content rule is off (start the host with new_game_rules=customContent=1)");
+    return false;
+}
+
 void MarkBase() { g_markBase = DM::Count(DM::Tag::kPicture); }
 uint32_t MarkersSince() { return DM::Count(DM::Tag::kPicture) - g_markBase; }
 uint32_t MarkerToken(uint32_t k) { return k < MarkersSince() ? DM::TokenAt(DM::Tag::kPicture, g_markBase + k) : 0u; }
@@ -141,6 +230,25 @@ uint32_t DataWordAt(uint32_t n) {
         if ((t & kData) && n-- == 0) return t;
     }
     return 0;
+}
+
+uint32_t IdWordAt(uint32_t n) {
+    for (uint32_t k = 0; k < MarkersSince(); ++k) {
+        const uint32_t t = MarkerToken(k);
+        if ((t & 0xC0000000u) == kIdWord && n-- == 0) return t;
+    }
+    return 0;
+}
+
+// The first 30 bits of an id: enough to tell the id the host announced from another, in a word the lane carries.
+uint32_t IdBitsOf(const std::array<uint8_t, 32>& id) {
+    return ((static_cast<uint32_t>(id[0]) << 22) | (static_cast<uint32_t>(id[1]) << 14) | (static_cast<uint32_t>(id[2]) << 6) |
+            (static_cast<uint32_t>(id[3]) >> 2)) &
+           0x3FFFFFFFu;
+}
+
+bool IdMatches(uint32_t word, const std::array<uint8_t, 32>& id) {
+    return (word & 0xC0000000u) == kIdWord && (word & 0x3FFFFFFFu) == IdBitsOf(id);
 }
 
 uint64_t Now() { return ::GetTickCount64(); }
@@ -170,7 +278,8 @@ bool ReadName(void* piece, std::wstring& out) {
 }
 
 void* PieceOf(uint32_t eid) {
-    return EL::LiveActorOfType(static_cast<EL::ElementId>(eid), EL::ElementType::Prop);
+    void* const prop = EL::LiveActorOfType(static_cast<EL::ElementId>(eid), EL::ElementType::Prop);
+    return prop ? prop : EL::LiveActorOfType(static_cast<EL::ElementId>(eid), EL::ElementType::Building);
 }
 
 uint32_t EidOf(void* piece) {
@@ -194,11 +303,14 @@ void Tick(coop::net::Session* session) {
         g_started = true;
         DM::Enable();
         MarkBase();
+        coop::object_content::custom_picture::dev::Arm(true);
     }
     if (g_ended) return;
     if (PeerSaid(kEnded)) {
         Fact("the other peer said its verdict -- this one stops");
         g_ended = true;
+        coop::object_content::custom_picture::dev::Arm(false);
+        if (g_isHost) HostEnd();
         return;
     }
     if (g_isHost) HostTick(*session);

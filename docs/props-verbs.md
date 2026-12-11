@@ -51,43 +51,78 @@ it through the family's own `write`: a live open runs the chest's own `open()`, 
 fields the state owns of each class's save record are declared owned on every peer (`coop/props/prop_record_claims`), so no
 record writes them. A refusal the host decides reaches the asker as a hint with the line and the game's refusal cue, sent ahead of the reply; the asker's own chat line shows only when that hint did not come.
 
-## The fork's ported families
+## Ghezra/Multivoid's families
 
 Ghezra/Multivoid carried about forty more props on a lane of its own (#312-#349), with its own judge and a 250 ms host sweep
-of every swept prop. They are prop_act families now, each a file of `coop/props/` with an entry in the registry, a byte from
-201 on (clear of upstream's) and, where the prop keeps state, a state kind from 201 on whose six bytes (`prop_act_kit`) are
-the prop's class in its family's list, a flags byte and an int32. No sweep reads them: the host's bodies that move a state
-are watched and tell it, and a joiner takes it in the snapshot.
+of every swept prop. They come over as prop_act families, each a file of `coop/props/` with an entry in the registry, a byte
+from the registry's next free numbers (23 on) and, where the prop keeps state, a state kind of the next free number (12 on) whose six bytes
+(`coop/props/prop_act_kit`) are the prop's class in its family's list, a flags byte and an int32. No sweep reads them: the
+host's bodies that move a state are watched and tell it, and a joiner takes it in the snapshot. `prop_act_kit` holds what the
+families share: a field or component by name, a family's ask (its op in the first byte of the verb word, its argument after
+it), the reply's count for the drill, and the six-byte state.
 
-- **Curio** (`prop_act_curio`, 201, HostRun): a wasp nest woken by `hitted` and put out in water; an arir crate's first use
-  (its alarm and an Ariral slapper, run by the host without the use's player parts, ended at its ten seconds, the one timed
-  read, of the few crates alarmed); an arir lamp's slide, a rune's grab and lights, a dodecahedron's waking; an obelisk's
-  waking at a step into its box and its freeing by a hook's pull past 350; a sky piece's capture, a water toy's flight; a
-  sauce's pour, a varg's coal and water, a furfur altar's slots and waking (the host's bodies alone); a ritual knife's blood.
-- **Critter** (`prop_act_critter`, 202, HostRun): a duck's hops and quacks (counted on the host, quacked on every copy), a
-  llama's scare, a dream plush's evil and its sphere (each machine's own player), a motion light, an argm's take, a radiant
-  argem's and an unwise arir's feeds and slaps, a fillable pot's dirt, an Arg2's size, a vaccine's `used`.
-- **Stock** (`prop_act_stock`, 203, HostRun): a scuba mask's tank, a brick stack's bricks, a toilet roll's sheets (the host
-  action family's verbs, `prop_act_hostact`), a compost bucket's level (eaten on the host alone; its harvest the used-on
-  family's), a copper wire's uses, a Firetank gas tank's fuel, a disc box's list, a pumpkin pie's and a shrimp bowl's counts,
-  a gamer yogurt, a librarian candle's light and a pizza's lid and slices.
-- **Gadget** (`prop_act_gadget`, 204, HostRun, a wanted state): a camcorder tripod's angles (each turn asked as the angles
-  it leaves) and a table clock's alarm (its menu's setting and its switch); and a Lambert's heal, kept to each machine's
-  own player.
-- **Consume** (`prop_act_consume`, 205, AtCommit): a client's own use that feeds or hands it something and spends a count:
+- **Stock** (`prop_act_stock`, family 23, state kind 12, HostRun): a scuba mask's tank, a brick stack's bricks, a toilet roll's sheets, a compost
+  bucket's level (eaten on the host alone), a copper wire's uses, a Firetank gas tank's fuel, a disc box's list, a pumpkin
+  pie's and a shrimp bowl's counts, a gamer yogurt, a librarian candle's light, a pizza's lid and slices and a vaccine's `used`.
+- **Kitchen** (`prop_act_kitchen`, family 24, state kind 13, HostRun, a wanted state): a microwave's timer and start, a mini oven's dial and
+  switch, a grill's fire put out and lit; the grill's lid and coals are the Consume family's. Its state is the six bytes and
+  the seconds a running microwave has left (ten bytes), which a joiner takes as they stand and the change test leaves out.
+- **Consume** (`prop_act_consume`, family 25, AtCommit): a client's own use that feeds or hands it something and spends a count:
   a vaccine's shot, a pizza's bite, a pie's slice, a shrimp, a gamer yogurt, a disc box's take and put, a gas can's fill
-  from a Firetank tank. The asker's copy replays the use and commits whether the count moved; the host spends it.
-- **Touch** (`prop_act_touch`, 206, HostRun): a spatula's flip, a Tio's hit, a spooky pumpkin's take, a food's slice, a
-  safe's opening; and the host's bodies a client's copy never runs (a dirty jar's wash, a soft physgun's tick and charge,
-  an IGP's and a gravity gun's microwave, a gray boar's drive and punch, a popcorn bag's pops, the time clock's speed).
-- **Shot** (`prop_act_shot`, 207, HostRun, 50 m): a cookinator's, a zero-g gun's and a disintegrator's shot, a goose's
-  break and its hundred Rufus.
-- **Self** (`prop_act_self`, 208, HostRun): a verb whose target is the asker's own player (the judge reads a Player target
+  from a Firetank tank, a grill's lid and coals. The asker's copy replays the use and commits whether the count moved;
+  the host spends it (a can's amount is read off the host's copy of the asker's hand). A commit the host refuses, or an abort,
+  sends the asker's copy the host's state.
+- **UsedOn** (`prop_act_usedon`, family 26, AtCommit): a held item used on a prop that turns it into another. Cookie dough on a
+  baking tray, a dough ball on a bread mold, fries on a meatball, scrap paper on a full compost bucket (its fertilizer at the
+  asker), flour on a water bucket of 30 or more (a dough ball), a scuba tank on a mask with none, a torch in a holder and a
+  camcorder on its tripod. The asker's replay ends its own held item; at the commit the host spends the hold and makes the
+  result, so the result and the old prop's end reach every player. Its op is the kind (1..8); a tank's fuel is the host's read of
+  its copy of the asker's tank.
+- **TorchTake** (`prop_act_torch`, family 28, AtCommit): a client's take of the torch a holder holds, asked naming the mounted
+  torch. A client's copy of a holder never learns the host's torch, so it is found standing at the copy's `hold`; the replay
+  re-keys that copy first, since the game's take spawns the hand's torch from its save data, key and all, and that torch's end
+  in the hand would otherwise end the host's mounted torch by key ahead of the commit. A holder's own begin play mounts a torch;
+  a client's copy is refused its own. A holder spawned in play shows the host's begin-play torch on no client (it is not
+  sent), so only a torch a player put in is taken by a client `[?]`.
+- **HostAction** (`prop_act_hostact`, family 27, HostRun): a client's action 4 on a bandage bag (opened, a bandage made), a scuba
+  mask with a tank (the tank taken off), a toilet roll (a sheet torn off) or a brick stack (a brick taken). The host runs the
+  prop's own action 4 with the asker's body, so what it makes is the host's and reaches every player, and the count moves on
+  the host alone (the stock carries it). A brick stack's brick is spawned at its socket for the asker to pick up: the host
+  cannot put an item in a client's hands. Its op is the kind (1..4).
+- **Gadget** (`prop_act_gadget`, family 29, state kind 14, HostRun, a wanted state): a camcorder tripod's angles (each turn asked as the angles
+  it leaves) and a table clock's alarm (its menu's setting and its switch; a want may stop a ringing, never start one); and a
+  Lambert's heal, kept to each machine's own player while that player's (scaled) capsule is in the Lambert's 250 cm sphere, its beam hidden otherwise as the game's own body hides
+  it. A copy runs the host's told angles or alarm whatever its own fields hold.
+- **Touch** (`prop_act_touch`, family 30, HostRun): a spatula's flip (the asker holds a spatula), a spooky pumpkin's take, a food's slice, a
+  safe's opening (the safe is locked on the host's copy and the ask carries the typed code, which the host compares with the safe's
+  own, or none with a hacksaw in the asker's hand: what the game's entry and its hack require); and the host's bodies a client's
+  copy of a shared prop never runs (a dirty jar's wash, a soft physgun's tick and charge, an IGP's and a gravity gun's microwave,
+  a gray boar's drive and punch, a popcorn bag's pops; a copy of the client's own keeps its body). A client's swing at a Tio is
+  the hit lane's (`coop/player/hit_intent`).
+- **SafeLock** (`prop_act_touch`, family 32, state kind 15, state only): a safe's `locked` and `password`, which the host holds
+  and every copy takes (a copy's own door otherwise unlocks it on a code typed there, and each copy rolls its own password). The
+  flags are `locked` and the password's digit count, the int32 its digits. Any refused ask of a prop sends the asker the
+  state the host holds of that prop, whichever family was asked and wherever the refusal came from (the host's own checks, the
+  family's judge, a run that did not land), so a safe's copy relocks.
+- **Self** (`prop_act_self`, family 31, HostRun): a verb whose target is the asker's own player (the judge reads a Player target
   as its puppet's body and refuses one naming another): a bunny egg's last bite, an eaten banana's or food box's leftover,
-  the car keys' alarm (every other peer's car sounds by an event cue), a rune altar's check.
-
-The oil lamp's fuel rides the switch family's state (`prop_act_switch`, six bytes for `prop_lamp_C`); the wire switch is
-wire_sync's; a balloon tied to a nail is building_nail's.
+  the car keys' alarm (every other peer's car sounds by event cue 144), a rune altar's check (the knife's own 20 cm test around
+  the asker, against the altar's bounds, with 60 cm for the puppet's lag), and the held time clock's press (run on the host's
+  mirror of the asker's clock). Each is a held item's own use: the judge asks the asker's hand for it (the egg and a hand's food
+  were eaten, so the hand's last; one leftover to each hold). A leftover naming a world food is refused unless that food is live
+  on the host, or the host's own eat commit ended it for that slot (the last four are kept), of that kind and within reach of
+  the asker.
+- **Curio** (`prop_act_curio`, family 33, state kind 16, HostRun): an obelisk's waking at a step into its box and its freeing by a hook's pull
+  past 350; a sky piece's capture, a water toy's flight; a sauce's pour, a varg's coal and water, a furfur altar's slots and
+  waking (the host's bodies alone, refused on a client's copy). A wake is the host's own overlap with each player's body, told when its hum starts. A pull is not synced yet (tracker OBELISK-PULL-DRILL): a client's tie hands the real hook to the host, which pulls natively, and no tell follows; a joiner takes an obelisk's looseness from the snapshot. [?]
+- **Critter** (`prop_act_critter`, family 34, state kind 17, HostRun): a duck's hops and quacks (counted on the host, quacked on every copy), a
+  llama's scare, a dream plush's evil and its sphere (each machine's own player), a motion light, an argm's take, a radiant
+  argem's and an unwise arir's feeds and slaps, a fillable pot's dirt, an Arg2's size.
+- **PictureName** (`coop/object_content/kinds/custom_picture_names`, family 35, state kind 18, HostRun, wanted): the custom picture a frame, a held poster, a
+  held rug or a flag shows. A client's pick (the picker's apply) is cancelled and asked as op 1 and the first 8 bytes of the picture's id (or op 2, the clear);
+  the host judges it against the rows it announced for the piece's list, writes and paints its piece, and the paint's POST tells every peer. The state is the piece's
+  `filename` (0 to 60 printable ASCII bytes); a joiner takes it in the snapshot, a born copy at the birth drain, an unbound copy holds it. The record field is claimed
+  on every peer, and the record the host awaits from a client is judged by the family. [?]
 
 ## Who owns what
 
@@ -95,6 +130,7 @@ wire_sync's; a balloon tied to a nail is building_nail's.
 |---|---|
 | a chest's `hasKey`, `opened`, `hasGold` and a hive's `hasBees`, `full`, `honey` | the host; the state kind is their only writer on every peer |
 | a hive reserved for a grant | the host, until its holder commits, aborts or leaves |
+| a Ghezra/Multivoid family's state (a flag, a count) | the host; the family's state kind is its writer on every client |
 | the item a grant takes (the bees, the jar) | its holder's hand, spent on the host at the commit |
 | a ported family's state (a count, a flag, an angle, an alarm) | the host; the family's state kind is its writer on every client |
 | a Consume prop reserved for a grant | the host, until its holder commits, aborts or leaves |
@@ -103,7 +139,7 @@ wire_sync's; a balloon tied to a nail is building_nail's.
 
 | Kind | Direction | Carries |
 |---|---|---|
-| `PropActRequest` | a client to the host | family 12 or 13, the prop's element id, the op in the first byte of the verb word (1 open, 2 gold, 3 bees, 4 honey); a ported family's byte (201..208), its op and the op's argument bytes |
+| `PropActRequest` | a client to the host | family 12 or 13, the prop's element id, the op in the first byte of the verb word (1 open, 2 gold, 3 bees, 4 honey); a kit family's byte (23 to 28), its op and its argument |
 | `PropActReply`, `PropActCommit` | the host to the asker, the asker to the host | prop_act's own: granted or a reason (one is `Dead`), and the hive's commit |
 | `PropActState` | the host to all, or to one asker | the prop's element id, its family's kind, its own bytes of state (at most 200: the chest's one byte of flags, the hive's flags and honey), and whether it is a joiner's snapshot |
 
@@ -134,5 +170,5 @@ change then reaches it live.
 | the hive family | `coop/props/prop_act_hive.cpp` |
 | the arir crate family (its alarm is the host's, its user leg the presser's) | `coop/props/prop_act_crate.cpp` |
 | the drill | `coop/dev/prop_act_verb_drill*.cpp` and its reds |
-| the ported families and what they share | `coop/props/prop_act_curio`, `_critter`, `_stock`, `_gadget`, `_consume`, `_touch`, `_shot`, `_self`, `prop_act_kit` |
-| their drill | `coop/dev/prop_act_port_drill*.cpp` and its reds (`config_registry_rows_dev_prop_act_port.inc`) |
+| Ghezra/Multivoid's families and what they share | `coop/props/prop_act_kit`, `prop_act_stock`, `prop_act_kitchen`, `prop_act_consume`, `prop_act_usedon`, `prop_act_torch`, `prop_act_hostact`, `prop_act_gadget`, `prop_act_touch`, `prop_act_self`, `prop_act_curio`, `prop_act_critter` |
+| their drill (each family's arms in `prop_act_port_drill_<family>.cpp`) | `coop/dev/prop_act_port_drill*.cpp` and its reds (`config_registry_rows_dev_prop_act_port.inc`) |

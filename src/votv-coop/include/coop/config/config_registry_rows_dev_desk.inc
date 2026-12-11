@@ -146,9 +146,21 @@ CFG_FLAG(seat_ragdoll_ping, "seat_ragdoll_ping", "dev", false, "VOTVCOOP_SEAT_RA
 CFG_FLAG(seat_ragdoll_exit, "seat_ragdoll_exit", "dev", false, "VOTVCOOP_SEAT_RAGDOLL_EXIT",
     "Drill (BOTH peers, VOTVCOOP_RUN_SEAT_RAGDOLL): the acting peer leaves the device by the game's own exit instead "
     "of a ragdoll. With seat_ragdoll_ping (the host acting) the desk stays the pinger's, so its hold must stay held.")
+CFG_FLAG(seat_ragdoll_stale, "seat_ragdoll_stale", "dev", false, "VOTVCOOP_SEAT_RAGDOLL_STALE",
+    "Drill (BOTH peers, VOTVCOOP_RUN_SEAT_RAGDOLL): the acting peer opens the device again in the step of its fall (or "
+    "after its death), so the fall leaves its interface set and only the fall itself can free the claim (issue #61). "
+    "occupancy_knockdown_off on both peers is its red.")
+CFG_FLAG(seat_ragdoll_reclaim, "seat_ragdoll_reclaim", "dev", false, "VOTVCOOP_SEAT_RAGDOLL_RECLAIM",
+    "Drill (BOTH peers, VOTVCOOP_RUN_SEAT_RAGDOLL, the client acting): once the host reads the fallen client's claim "
+    "free, the host enters the device itself and must be granted it.")
 CFG_FLAG(occupancy_pinger_down_off, "occupancy_pinger_down_off", "dev", false, "VOTVCOOP_OCCUPANCY_PINGER_DOWN_OFF",
     "Developer (the host; the seat-ragdoll drill's red): a pinger knocked down keeps the desk claimed for its ping "
     "until the ping ends, as before the lane, so the drill's faint-mid-ping arm must FAIL.")
+CFG_FLAG(occupancy_knockdown_off, "occupancy_knockdown_off", "dev", false, "VOTVCOOP_OCCUPANCY_KNOCKDOWN_OFF",
+    "Developer (BOTH peers; the seat-ragdoll drill's red for seat_ragdoll_stale): a fall (a ragdoll or a death) releases "
+    "no device claim -- the player's own tick keeps its open interface's claim and the host's end of a fallen player's "
+    "claims never runs, as before the lane -- so a claim whose interface the fall left open stays held and the arm must "
+    "FAIL.")
 CFG_FLAG(seat_ragdoll_kill, "seat_ragdoll_kill", "dev", false, "VOTVCOOP_SEAT_RAGDOLL_KILL",
     "Drill (BOTH peers, VOTVCOOP_RUN_SEAT_RAGDOLL): the acting peer dies of a lethal hit (twice its max health through "
     "the game's own Add Player Damage) instead of ragdolling, so a client that dies mid-ping must free the desk too.")
@@ -203,12 +215,11 @@ CFG_ENUM(cap_label_drill, "cap_label_drill", "dev", "off", "off|fresh|saved", "V
     "whose desk holds no Auto Processing module is INVALID. Red arms: cap_label_repaint_off (every repaint, both "
     "peers), cap_label_install_repaint_off (the host, saved arm).")
 CFG_FLAG(deskaudio_att_off, "deskaudio_att_off", "dev", false, "VOTVCOOP_DESKAUDIO_ATT_OFF",
-    "Developer red arm of the desk audio probe (row deskaudio_probe): never set. The desk_snd lane does not give "
-    "the cursor loop (corrds_loop) the ping loop's attenuation settings, as before the lane did, so the loop holds none "
-    "and the probe must say FAIL.")
+    "Developer red arm of the desk audio probe (row deskaudio_probe): never set. A desk sound a peer pressed is replayed "
+    "through the game's own falloff (att_default, audible to 155 m) instead of the near one, so the probe must say FAIL.")
 CFG_FLAG(deskaudio_probe, "deskaudio_probe", "dev", false, "VOTVCOOP_DESKAUDIO_PROBE",
-    "Probe (either peer, one is enough): once the signal desk stands and the desk_snd lane has tried its cursor loop's "
-    "falloff, logs each desk sound component's spatialization and attenuation ([DESKAUDIO]) and says 'rig: VERDICT "
-    "deskaudio PASS|FAIL|INVALID': PASS when the cursor loop (corrds_loop) holds the ping loop's attenuation settings, "
-    "FAIL when it holds none or others, INVALID when the ping loop has none or the desk never came. Red arm: "
-    "deskaudio_att_off.")
+    "Probe (set on BOTH peers): once the client's desk stands the client presses a desk button; the host reads the "
+    "played component at its replay ([DESKAUDIO]) and says 'rig: VERDICT deskaudio PASS|FAIL|INVALID': PASS when it is "
+    "spatialized at the desk and holds the near falloff (full within 3 m, silent past 20 m), FAIL when it is not, "
+    "overrides its attenuation, holds none or another reach, or sits away from the desk, INVALID when no replay came "
+    "or a read failed. Red arm: deskaudio_att_off.")

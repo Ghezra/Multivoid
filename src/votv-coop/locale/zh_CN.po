@@ -225,12 +225,8 @@ msgstr "（你）"
 msgid "(your server)"
 msgstr ""
 
-msgid ""
-"A compact live panel in the top-right corner: receive/send rate right\n"
-"now (wire-level, includes protocol overhead), total downloaded/uploaded\n"
-"this session, packets/s, peers + ping, and a 60 s rate graph.\n"
-"Works for host and clients. Saved to multivoid.ini (ui.netstats)."
-msgstr "右上角实时面板：收发速率（链路层，含协议开销）、本次会话累计下载/上传、包/秒、玩家数与延迟，以及 60 秒速率曲线。房主和客户端都能用。保存到 multivoid.ini（ui.netstats）。"
+msgid "A compact live panel in the top-right corner: receive/send rate right now (wire-level, includes protocol overhead), total downloaded/uploaded this session, packets/s, peers + ping, and a 60 s rate graph. Works for host and clients."
+msgstr "右上角实时面板：收发速率（链路层，含协议开销）、本次会话累计下载/上传、包/秒、玩家数与延迟，以及 60 秒速率曲线。房主和客户端都能用。"
 
 msgid "A new game can take a moment to load"
 msgstr ""
@@ -310,9 +306,7 @@ msgstr ""
 msgid "Code %s -- include it in a bug report"
 msgstr ""
 
-msgid ""
-"Colors your nick everywhere it shows -- nameplate, chat, player list --\n"
-"on every peer's screen. Synced live and to late joiners; persists."
+msgid "Colors your nickname wherever it shows (nameplate, chat, player list) for every other player, including players who join later. Remembered for next time."
 msgstr ""
 
 msgid "Confirm ban"
@@ -336,7 +330,7 @@ msgstr ""
 msgid "Contact (optional, e.g. a Discord name)"
 msgstr ""
 
-msgid "Cosmetics"
+msgid "Appearance"
 msgstr ""
 
 msgid "Could not compute the password proof on this machine."
@@ -384,6 +378,9 @@ msgstr ""
 msgid "Could not write the report file."
 msgstr ""
 
+msgid "Current"
+msgstr "当前"
+
 msgid "Custom nickname color"
 msgstr "自定义昵称颜色"
 
@@ -393,7 +390,8 @@ msgstr ""
 msgid "DISCONNECTED"
 msgstr ""
 
-msgid "Developer tools are hidden. Set [dev] devkeys=1 in multivoid.ini to show them."
+#, fuzzy
+msgid "Developer tools are hidden. They are meant for people working on the mod."
 msgstr "开发者工具已隐藏。在 multivoid.ini 里设 [dev] devkeys=1 可显示。"
 
 msgid ""
@@ -429,7 +427,7 @@ msgstr ""
 msgid "Duplicate settings with different values"
 msgstr ""
 
-msgid "Each surface picks its own family; applies on the next frame."
+msgid "Each part of the menu picks its own font; the change shows at once."
 msgstr ""
 
 msgid "Enter = send, Esc = close, Up/Down = history"
@@ -467,9 +465,7 @@ msgid ""
 "in multivoid.ini (single letter or a virtual-key number)."
 msgstr ""
 
-msgid ""
-"Host administration. Bans follow the player and survive restarts;\n"
-"the registry remembers every player who ever joined this host."
+msgid "Host administration. Bans follow the player and survive restarts; the registry remembers every player who ever joined this host."
 msgstr ""
 
 msgid "Host game"
@@ -592,7 +588,7 @@ msgstr ""
 msgid "Nameplates"
 msgstr ""
 
-msgid "Net stats"
+msgid "Network stats"
 msgstr ""
 
 msgid "Network"
@@ -601,7 +597,7 @@ msgstr ""
 msgid "Nickname color"
 msgstr ""
 
-msgid "Nickname color: applied (synced to other players)"
+msgid "Nickname color applied: other players see it"
 msgstr ""
 
 msgid "Nickname color: reset to default"
@@ -631,15 +627,14 @@ msgstr "没有其他玩家连接。"
 msgid "No route to the host through its firewall or router."
 msgstr ""
 
-msgid "No tools here yet -- coming soon."
+#, fuzzy
+msgid "This page has no controls yet."
 msgstr "这里还没有工具 -- 近期推出。"
 
 msgid "Nobody in the registry yet (players are recorded when they join)."
 msgstr "名单里还没有人（玩家加入时才会记录）。"
 
-msgid ""
-"Off = your floating name/health bar disappears on every peer's\n"
-"screen -- synced live and to late joiners; persists across sessions."
+msgid "Off = other players no longer see the floating name and health bar over your head, including players who join later. Remembered for next time."
 msgstr ""
 
 msgid "Off by default; persists across sessions."
@@ -669,7 +664,7 @@ msgstr "密码（服务器没设密码就留空）"
 msgid "Peer action notifications"
 msgstr "同伴动作提示"
 
-msgid "Peers WITHOUT that pak see the default kel body instead."
+msgid "Players without that pak see the default kel body instead."
 msgstr "没装该 pak 的玩家会看到默认 kel 身体。"
 
 #, c-format
@@ -747,7 +742,7 @@ msgstr ""
 msgid "Relay"
 msgstr ""
 
-msgid "Release toast"
+msgid "Update notice"
 msgstr ""
 
 msgid "Remote player"
@@ -783,10 +778,7 @@ msgstr ""
 msgid "Save report"
 msgstr ""
 
-msgid ""
-"Saved to multivoid.ini (ui.font.menu/chat/net/nameplate/toast,\n"
-"each with its own default). Fixedsys (VOTV) = game terminal pixel\n"
-"font; JetBrains/Cascadia monospace; Roboto proportional."
+msgid "Fixedsys (VOTV) is the game's terminal pixel font; JetBrains and Cascadia are monospace; Roboto is proportional."
 msgstr ""
 
 #, c-format
@@ -799,11 +791,8 @@ msgstr ""
 msgid "Saving the report..."
 msgstr ""
 
-msgid ""
-"Scales the WHOLE overlay (menus, chat, nameplates) on top of the\n"
-"automatic resolution scale. Applies when you release the slider\n"
-"(the fonts re-bake). Saved to multivoid.ini (ui.scale)."
-msgstr "按自动分辨率缩放整个叠加层（菜单、聊天、名牌）。松开滑块时生效（字体会重新烘焙）。保存至 multivoid.ini（ui.scale）。"
+msgid "Scales the whole overlay (menus, chat, nameplates) on top of the automatic resolution scale. Applies when you release the slider."
+msgstr "按自动分辨率缩放整个叠加层（菜单、聊天、名牌）。松开滑块时生效。"
 
 msgid "Select a category on the left."
 msgstr "在左侧选择类别。"
@@ -830,10 +819,7 @@ msgstr ""
 msgid "Session"
 msgstr ""
 
-msgid ""
-"Show a chat line when another player does a shared action\n"
-"(e.g. deletes an email). Local preference; persists across\n"
-"sessions (ui.chat.peer_actions)."
+msgid "Show a chat line when another player does a shared action (e.g. deletes an email). Local preference; persists across sessions."
 msgstr ""
 
 msgid "Show in folder"
@@ -863,7 +849,7 @@ msgstr ""
 msgid "Skins"
 msgstr ""
 
-msgid "Skins come from converter .pak files under Content/Paks/LogicMods (any subfolder). One pak may carry several skins -- the four scientists ship together in scientists.pak."
+msgid "Skins come from .pak files under Content/Paks/LogicMods (any subfolder). One pak may carry several skins -- the four scientists ship together in scientists.pak."
 msgstr "皮肤来自 Content/Paks/LogicMods 下的 .pak 文件（任意子文件夹）。一个 pak 可含多个皮肤——四个科学家就打包在 scientists.pak 里。"
 
 msgid "Something was sent before the identity was proved."
@@ -1187,7 +1173,7 @@ msgstr ""
 msgid "World"
 msgstr ""
 
-msgid "World rules unavailable (still loading?)."
+msgid "The rules could not be read from the game."
 msgstr ""
 
 #, c-format
@@ -1207,7 +1193,7 @@ msgstr ""
 msgid "Your body skin (%s) could not be saved to multivoid.ini this launch -- it is temporary for this session. Fix whatever keeps the file from being read or saved (a lock from an editor or antivirus, permissions, or a file saved as UTF-16); nothing is lost once a launch can save again."
 msgstr ""
 
-msgid "Your body skin -- what YOU see looking down and what OTHERS see. Saved to multivoid.ini; restored on rejoin."
+msgid "Your body skin -- what you see looking down and what others see. Your choice is saved and restored when you rejoin."
 msgstr ""
 
 msgid "Your connection presented no key identity."
@@ -1400,7 +1386,7 @@ msgid "Send to the crematorium"
 msgstr ""
 
 msgctxt "f1"
-msgid "Teleport"
+msgid "Teleport to me"
 msgstr "传送"
 
 msgctxt "f1"

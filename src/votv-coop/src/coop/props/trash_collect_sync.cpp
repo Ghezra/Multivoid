@@ -22,7 +22,7 @@
 #include "coop/props/remote_prop_spawn.h"
 #include "coop/props/join_membership_sweep.h"  // the sweep's candidate and claim queries
 #include "coop/props/trash_channel.h"      // NoteClumpBorn, the clump's birth certificate
-#include "coop/props/trash_sweep.h"        // NoteSwept, a broom stroke's clumps
+#include "coop/props/trash_roll.h"        // NoteSwept, a broom stroke's clumps
 #include "coop/props/trash_use_intercept.h"
 #include "coop/props/trash_morph_gate.h"  // OnDisconnect: the session the refusals read
 #include "coop/props/trash_native_hold.h"  // OnDisconnect: the load catch's cached session
@@ -74,10 +74,9 @@ std::atomic<coop::net::Session*> g_session{nullptr};
 bool g_repileThunkInstalled = false;          // process-lifetime Func-patch latch
 
 // The classes that made a clump of no pile this session, each logged once. The game does that
-// outside the grab and the broom -- an angry erie flesh, a kerfus possessor and an erie plush spawn
-// clumps from their own graphs -- and such a clump has no identity at its BIRTH, so its first
-// flight is this host's alone; the adoption scan enrols it where it lies, as it does any clump at
-// rest, and every peer then gets it under that id (docs/piles.md, Known limits).
+// outside the grab and the broom -- an event, a creature's graph, a tool -- and such a clump takes no
+// pile's id here: the clump_birth family gives it one, and its spawn, in its birth frame, and the
+// census is the backstop for one the family refused (docs/piles.md, Known limits).
 std::vector<std::wstring> g_pilelessClumpSources;
 
 // A clump was just born of `pile` (a grab's spawn, or a broom stroke's copy of the pile's morph):
@@ -172,14 +171,14 @@ void OnBeginDeferredSpawnObserve(void* /*context*/, void* srcObj, void* newActor
         // broom's frame; the clump is opened a tick later, when nobody's hand will adopt it.
         void* pile = ue_wrap::broom::SweptChipPile(srcObj, ue_wrap::ufunction_hook::CurrentCallerFrame());
         if (pile && R::IsLive(pile) && ue_wrap::prop::IsChipPile(pile)) {
-            if (NoteClumpBornOfPile(pile, newActor)) coop::trash_sweep::NoteSwept(newActor);
+            if (NoteClumpBornOfPile(pile, newActor)) coop::trash_roll::NoteSwept(newActor);
             return;
         }
         std::wstring source = R::ClassNameOf(srcObj);
         if (std::find(g_pilelessClumpSources.begin(), g_pilelessClumpSources.end(), source) ==
             g_pilelessClumpSources.end()) {
-            UE_LOGI("[PILE] HOST clump %p made by '%ls' of no pile -- no identity at its birth, so its "
-                    "first flight is this host's alone; the census enrols it at rest (said once per class)", newActor,
+            UE_LOGI("[PILE] HOST clump %p made by '%ls' of no pile -- it takes no pile's id here; clump_birth gives it "
+                    "one at its birth, or the census at its next pass (said once per class)", newActor,
                     source.c_str());
             g_pilelessClumpSources.push_back(std::move(source));
         }

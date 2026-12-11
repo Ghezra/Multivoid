@@ -199,7 +199,7 @@ The chip piles a stroke turns into clumps keep their ids. The spawn is issued by
 bytecode rather than the pile's, so the host's deferred-spawn seam (`coop/props/trash_collect_sync`)
 reads the pile the stroke loop is on out of the broom's own frame (`ue_wrap/actors/broom`) and moves
 that pile's id onto the clump at its birth. A tick later, once the finish has placed the clump and
-the push has launched it, the clump opens a carry nobody holds (`coop/props/trash_sweep`): one
+the push has launched it, the clump opens a carry nobody holds (`coop/props/trash_roll`): one
 to-clump convert, then its pose on the host-originated clump stream, and the clump's own re-pile
 lands it through the settle a throw uses. One host stroke on a heap of ten piles showed the client
 all ten clumps 31 to 47 ms after the host over two runs; every one rolled there along the host's
@@ -296,7 +296,7 @@ the host may have moved or removed the pile since.
 | A client's bag is spent whatever the host answers: the tool and the roll's count are per-peer state with no lane, so the client spends its own on the press and a host refusal -- out of reach, a target of another type -- costs it that bag | `[V]` code: `coop/props/pack_trash_intent` sends and spends in the same press, and the host's deny paths answer no one |
 | A bagged pile makes its bag on the host, so a client sees it a round trip late, and the game's own pack sound and hint play on the packing client alone | `[V]` code: `coop/props/pack_trash_intent` refuses the client's body and the bag rides `PropSpawn` |
 | A client's broom stroke acts a round trip late on that client: its swing animates at once, and the clumps, trash and pushes arrive with the host's messages | `[V]` code: `coop/items/broom_stroke` refuses the stroke at its notify, inside the montage the press started |
-| A clump the game makes of no pile -- an angry erie flesh, a kerfus possessor and an erie plush each spawn one from their own graphs -- has no id at its birth: its first roll is the host's alone. The adoption scan enrols it where it lies, as it does any clump at rest, and every peer then gets it as a clump under that id | `[V]` code: the three graphs' spawns; `coop/props/trash_collect_sync` names a clump at birth only by the pile it is born of; `coop/props/prop_census` enrols a keyless clump |
+| A clump the game makes of no pile -- a flesh rain, an angry erie flesh, a kerfus possessor, an erie plush and others spawn one from their own graphs -- has the host's id and its spawn within one session tick of its birth, and rolls to the peers on the roll lane. The census is the backstop for one the family refused or one loaded from a save; a clump it enrols rolls too. A client's own game still births its own for the sources it replays (peer-local spawners) | `[?]` code: `coop/props/clump_birth` (the watcher family: id, spawn, `trash_roll::NoteBorn`), `coop/props/trash_roll`; the rig proof is pending |
 | A client cannot pick up a clump that is at rest -- one the save loaded, or one thrown and left on a box. Its use press names piles only, and the game's own pickup refuses a body that is not simulating, which a bound clump is not: the press does nothing. The host's hand can | `[V]` code: `coop/props/trash_use_intercept` recognises a chip pile under the crosshair and nothing else; `[RD]` the pickup's simulating test, `mainPlayer` use handler |
 | The join-window bind is by save-time position; the sidecar that replaces it is off by default | `[V]` see [join.md](join.md) |
 
@@ -304,7 +304,7 @@ the host may have moved or removed the pile since.
 
 | Concept | Files |
 |---|---|
-| identity and the transitions | `coop/props/trash_channel`, `coop/props/trash_grab_intent.cpp`, `coop/props/trash_sweep` (a broom stroke's clumps) |
+| identity and the transitions | `coop/props/trash_channel`, `coop/props/trash_grab_intent.cpp`, `coop/props/trash_roll` (a broom stroke's clumps) |
 | the mirrors, in both forms | `coop/props/trash_mirror`, and `coop/props/trash_morph_gate` for the verbs a client refuses |
 | the client's grab and throw | `coop/props/trash_use_intercept`, `coop/player/puppet_carry_drive`, `coop/props/trash_clump_pose_stream`, `coop/props/active_drive` |
 | the dispenser piles | `coop/props/trash_pile_sync`, `coop/props/trash_collect_sync` |

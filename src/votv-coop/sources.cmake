@@ -11,8 +11,7 @@
 # resource scripts last. The developer drills and probes of src/coop/dev/ are a list of their
 # own (sources_dev.cmake), as are the cheat tools (sources_cheats.cmake), the props lanes
 # (sources_props.cmake), the world lanes (sources_world.cmake), the items lanes (sources_items.cmake), the shot
-# mechanism (sources_shots.cmake), the event actors' lanes (sources_events.cmake) and the fork's own units outside
-# those (sources_fork.cmake), appended at the end.
+# mechanism (sources_shots.cmake) and the fork's own units (sources_fork.cmake, the event lanes too), at the end.
 # The src/ue_wrap/ lines are two lists in sources_ue_wrap.cmake, expanded in place.
 
 include(${CMAKE_CURRENT_LIST_DIR}/sources_ue_wrap.cmake)
@@ -52,11 +51,14 @@ set(VOTVCOOP_SOURCES
     src/coop/player/hand_spend.cpp
     src/coop/player/hand_history.cpp
     src/coop/player/hand_history_selftest.cpp
+    src/coop/player/hand_carry.cpp
     src/coop/player/hand_item_pose.cpp
     src/coop/comms/chat_feed.cpp
     src/coop/comms/chat_log.cpp
     src/coop/comms/chat_bubbles.cpp
     src/coop/comms/peer_action_feed.cpp
+    src/coop/comms/chat_rich.cpp
+    src/coop/comms/chat_rich_selftest.cpp
     src/coop/dispatch/event_feed.cpp
     src/coop/dispatch/event_dispatch_container_act.cpp
     src/coop/dispatch/event_dispatch_cremator.cpp
@@ -140,7 +142,6 @@ set(VOTVCOOP_SOURCES
     src/coop/interactables/sat_console_sync.cpp
     src/coop/interactables/window_sync.cpp
     src/coop/interactables/window_stroke_sync.cpp
-
     src/coop/interactables/decal_end_tally.cpp
     src/coop/interactables/grime_census.cpp
     src/coop/interactables/grime_decal_client.cpp
@@ -277,19 +278,39 @@ set(VOTVCOOP_SOURCES
     src/coop/object_content/content_sink.cpp
     src/coop/object_content/content_state.cpp
     src/coop/object_content/formats/png.cpp
+    src/coop/object_content/formats/png_decode.cpp
+    src/coop/object_content/kinds/custom_picture.cpp
+    src/coop/object_content/kinds/custom_picture_cache.cpp
+    src/coop/object_content/kinds/custom_picture_dev.cpp
+    src/coop/object_content/kinds/custom_picture_forge.cpp
+    src/coop/object_content/kinds/custom_picture_gate.cpp
+    src/coop/object_content/kinds/custom_picture_host.cpp
+    src/coop/object_content/kinds/custom_picture_names.cpp
+    src/coop/object_content/kinds/custom_picture_rows.cpp
+    src/coop/object_content/kinds/custom_picture_store.cpp
+    src/coop/object_content/kinds/custom_picture_uses.cpp
+    src/coop/object_content/kinds/custom_picture_want.cpp
     src/coop/object_content/kinds/whiteboard.cpp
     src/coop/object_content/kinds/whiteboard_index.cpp
     src/coop/object_content/kinds/whiteboard_lane.cpp
     src/coop/object_content/kinds/whiteboard_reach.cpp
+    src/coop/content_policy/offer.cpp
+    src/coop/content_policy/offer_prompt.cpp
+    src/coop/content_policy/policy.cpp
+    src/coop/content_policy/server_memory.cpp
+    src/coop/content_policy/transfer_hud.cpp
     src/coop/session/session_join.cpp
     src/coop/session/session_manager.cpp
     src/coop/session/join_beacon.cpp
     src/coop/session/join_progress.cpp
+    src/coop/session/join_curtain_state.cpp
     src/coop/session/join_seed.cpp
     src/coop/session/server_settings_sync.cpp
     src/coop/session/local_grants.cpp
     src/coop/session/grants_sync.cpp
     src/coop/session/net_pump.cpp
+    src/coop/session/session_ended.cpp
+    src/coop/session/rig_ready.cpp
     src/coop/session/host_world_settle.cpp
     src/coop/session/net_pump_world_ready.cpp
     src/coop/player/puppet_drive.cpp
@@ -351,7 +372,6 @@ set(VOTVCOOP_SOURCES
     src/coop/interactables/cremator_client_guard.cpp
     src/coop/interactables/laptop_sync.cpp
     src/coop/interactables/laptop_tab.cpp
-    src/coop/interactables/laptop_parts.cpp
     src/coop/interactables/portable_pc_lid.cpp
     src/coop/interactables/swinger_join_pose.cpp
     src/coop/interactables/laptop_buffer_sync.cpp
@@ -397,46 +417,63 @@ set(VOTVCOOP_SOURCES
     src/ui/voice_panel_players.cpp
   src/coop/dev/floppy_selftest.cpp
     src/coop/input/game_window_proc.cpp
+    src/coop/input/game_key_use.cpp
     src/coop/input/input_owner.cpp
     src/coop/session/teleport_client.cpp
     src/ui/imgui_overlay.cpp
     src/ui/overlay_seams.cpp
     src/ui/overlay_diag.cpp
+    src/ui/overlay_hotkeys.cpp
     src/ui/overlay_test_arm.cpp
     src/ui/overlay_cursor.cpp
     src/ui/style.cpp
     src/ui/overlay_backend.cpp
     src/ui/overlay_backend_dx11.cpp
     src/ui/overlay_backend_dx12.cpp
+    src/ui/overlay_backend_dx12_textures.cpp
+    src/ui/overlay_backend_handles.cpp
     src/ui/overlay_backend_dx12_capture.cpp
     src/ui/overlay_backend_vk.cpp
     src/ui/overlay_backend_vk_frame.cpp
     src/ui/dev_menu.cpp
+    src/ui/f1_search.cpp
     src/ui/dev_panes.cpp
     src/ui/player_tools_pane.cpp
     src/ui/skins_panel.cpp
+    src/ui/chat_pane.cpp
+    src/ui/nameplate_pane.cpp
+    src/ui/text_size_pane.cpp
+    src/ui/custom_content_pane.cpp
     src/ui/admin_panel.cpp
     src/ui/bug_report_pane.cpp
     src/ui/server_settings_pane.cpp
     src/ui/world_rules_panel.cpp
+    src/ui/help_marker.cpp
+    src/ui/status_label.cpp
+    src/ui/pane_state.cpp
     src/ui/scoreboard.cpp
     src/ui/link_format.cpp
     src/ui/server_browser.cpp
     src/ui/native_screen.cpp
+    src/ui/native_screen_page.cpp
     src/ui/native_text_field.cpp
     src/ui/host_window_native.cpp
     src/ui/host_session_choices.cpp
     src/ui/host_session_settings.cpp
+    src/ui/host_session_settings_build.cpp
     src/ui/browser_input_screens.cpp
     src/ui/server_browser_actions.cpp
     src/ui/server_browser_native.cpp
     src/ui/server_browser_panels.cpp
     src/ui/server_browser_rows.cpp
+    src/ui/native_pointer.cpp
+    src/ui/server_browser_filter.cpp
     src/ui/server_browser_tabs.cpp
     src/ui/server_browser_surface.cpp
     src/ui/server_browser_selftest.cpp
     src/ui/boot_warning_dialog.cpp
     src/ui/game_build_dialog.cpp
+    src/ui/content_offer_dialog.cpp
     src/ui/config_review_panel.cpp
     src/ui/end_reason_dialog.cpp
     src/ui/menu_sfx.cpp
@@ -447,9 +484,13 @@ set(VOTVCOOP_SOURCES
     src/ui/net_stats_panel.cpp
     src/ui/chat_input.cpp
     src/ui/chat_view.cpp
+    src/ui/chat_emotes.cpp
+    src/ui/chat_emoji_popup.cpp
+    src/ui/chat_emoji_picker.cpp
     src/coop/text/novelty_ledger.cpp
     src/ui/fonts.cpp
     src/ui/atlas_watch.cpp
+    src/ui/overlay_texture_probe.cpp
     src/ui/scale.cpp
     resources/fonts.rc
     src/coop/thanks/thanks_list.cpp
@@ -466,6 +507,7 @@ set(VOTVCOOP_SOURCES
     src/coop/server_profile/server_profile.cpp
     src/coop/server_profile/server_profile_selftest.cpp
     src/coop/commands/command_line.cpp
+    src/coop/commands/command_complete.cpp
     src/coop/commands/command_targets.cpp
     src/coop/commands/command_registry.cpp
     src/coop/commands/command_dispatcher.cpp
@@ -474,6 +516,7 @@ set(VOTVCOOP_SOURCES
     src/coop/commands/commands_selftest.cpp
     src/coop/commands/commands_cases_moderation.cpp
     src/coop/commands/commands_cases_settings.cpp
+    src/coop/commands/commands_cases_complete.cpp
     src/coop/commands/commands_cases_grammar.cpp
     src/coop/commands/commands_cases_mv.cpp
     src/coop/commands/moderation_commands.cpp
@@ -624,7 +667,6 @@ set(VOTVCOOP_SOURCES
     src/harness/autotest/autotest_churn.cpp
     src/harness/autotest/autotest_churn_pour.cpp
     src/harness/autotest/media_drill_device.cpp
-    src/ui/input_focus.cpp
     src/harness/screenshot.cpp
     src/harness/mod_environment.cpp
     src/harness/compat_boot.cpp
@@ -644,7 +686,6 @@ set(VOTVCOOP_SOURCES
     src/harness/autotest/autotest_mushroom.cpp
     src/coop/props/printer_models.cpp
     src/coop/props/printer_sync.cpp
-
     src/coop/props/printed_object_client.cpp
     src/coop/props/printed_object_host.cpp
     src/coop/props/printer_job_client.cpp
@@ -659,8 +700,6 @@ include(${CMAKE_CURRENT_LIST_DIR}/sources_props.cmake)
 list(APPEND VOTVCOOP_SOURCES ${VOTVCOOP_PROPS_SOURCES})
 include(${CMAKE_CURRENT_LIST_DIR}/sources_world.cmake)
 list(APPEND VOTVCOOP_SOURCES ${VOTVCOOP_WORLD_SOURCES})
-include(${CMAKE_CURRENT_LIST_DIR}/sources_events.cmake)
-list(APPEND VOTVCOOP_SOURCES ${VOTVCOOP_EVENTS_SOURCES})
 include(${CMAKE_CURRENT_LIST_DIR}/sources_items.cmake)
 list(APPEND VOTVCOOP_SOURCES ${VOTVCOOP_ITEMS_SOURCES})
 include(${CMAKE_CURRENT_LIST_DIR}/sources_shots.cmake)
@@ -725,14 +764,17 @@ set(VOTVCOOP_NET_SOURCES
     src/coop/net/master_slots.cpp
     src/coop/net/blob_chunks.cpp
     src/coop/net/crc32.cpp
+    src/coop/net/sha256.cpp
     src/coop/net/bulk/bulk_types.cpp
     src/coop/net/bulk/picture_type.cpp
     src/coop/net/bulk/bulk_receive.cpp
     src/coop/net/bulk/bulk_receive_drain.cpp
     src/coop/net/bulk/bulk_send.cpp
     src/coop/net/bulk/bulk_worker.cpp
+    src/coop/net/bulk/picture_encode.cpp
     src/coop/net/bulk/bulk_selftest.cpp
     src/coop/net/bulk/bulk_selftest_send.cpp
+    src/coop/net/bulk/bulk_selftest_encode.cpp
     src/coop/net/session_voice.cpp
     src/coop/net/join_wire.cpp
     src/ue_wrap/core/log.cpp

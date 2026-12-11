@@ -19,8 +19,10 @@
 
 #include <cstdint>
 #include <string>
+#include <vector>
 
 namespace coop::net { class Session; }
+namespace ue_wrap::save_record { struct SaveRecord; }
 
 namespace coop::prop_save_data {
 
@@ -32,6 +34,10 @@ namespace coop::prop_save_data {
 // (coop/props/prop_record_claims).
 // Cheap after the first call per class; safe to ask on a birth path.
 bool Covers(void* actor);
+
+// Once per session: gives the lane its session for the sends the feeder makes, and registers the lane with the per-peer feeder
+// (coop/props/record_feeder) that carries a record too big for one blob.
+void Install(coop::net::Session* session);
 
 // Publish `actor`'s record. On the host that is PropSaveData to every peer; on a client it is
 // PropSaveDataIntent to the host, whose re-publish is also the acknowledgement. False when the class
@@ -70,6 +76,10 @@ void OnChunk(coop::net::Session& s, const coop::net::BlobChunkPayload& p, uint8_
 // after a grab, a new hold of it). Nothing is dropped when no row waits.
 void DropParkedFor(const std::wstring& key);
 
+// A record body off a bulk stream of the record type (a body past the blob ceiling): the same ingest as a blob's chunks assembled, not
+// budgeted. False when the body is refused (ill-formed, a gate, the intent rate); a record that lands or parks is true.
+bool OnBulkBody(coop::net::Session& s, const std::vector<uint8_t>& body, uint8_t senderSlot);
+
 // Apply a parked record to `actor`, whose Key is now readable; called at every mirror-birth seam.
 // Unbudgeted, unlike the park drain: a newborn mirror must be right at birth, and the birth rate is
 // already paced by whatever seam produced it.
@@ -98,6 +108,8 @@ bool Unsettled(const std::wstring& key);
 // of the lane runs for it. One observer; null removes it. Game thread.
 using LandObserver = void (*)(void* actor, const std::wstring& key);
 void SetLandObserver(LandObserver fn);
+// The record that landed, for the observer to read: valid only inside the observer's call, null at any other time.
+const ue_wrap::save_record::SaveRecord* LandedRecord();
 
 // How many times the host re-published a landed client record intent of a class whose fields a lane owns (RepublishLanded).
 uint32_t RepublishedOwn();

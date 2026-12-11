@@ -14,6 +14,7 @@
 #include "coop/net/refusal_tally.h"
 #include "coop/net/session.h"
 #include "coop/net/wire_key_util.h"
+#include "coop/player/slot_count.h"
 
 #include "ue_wrap/core/log.h"
 
@@ -49,6 +50,7 @@ struct Row {
     uint32_t peerGen = 0;
     Clock::time_point grantedAt{};
     bool hasClass = false;
+    bool fsmHold = false;
     CC::Rule cls;
     bool endPending = false;
     Clock::time_point endPendingSince{};
@@ -296,7 +298,8 @@ GrantResult Grant(coop::net::Session* s, const std::wstring& key, uint8_t slot, 
             }
             // A second claim of the key by its holder (a retried send, a double edge) is no new grant: the row keeps
             // its generation, which names a grant, and its age, which the age cap counts. Only a new row, which
-            // follows an End, takes the next generation.
+            // follows an End, takes the next generation. A physical claim still supersedes an FSM hold.
+            if (cause == GrantCause::Claim) it->second.fsmHold = false;
             gen = it->second.gen;
         } else {
             // A new row: the refusals, in this order -- a key of no class or one its class's validator refuses, the
@@ -340,6 +343,7 @@ GrantResult Grant(coop::net::Session* s, const std::wstring& key, uint8_t slot, 
             row.peerGen = peerGen;
             row.grantedAt = now;
             row.hasClass = true;
+            row.fsmHold = (cause == GrantCause::FsmHold);
             row.cls = cls;
             gen = row.gen;
             g_rows.emplace(key, row);
@@ -396,9 +400,34 @@ bool End(coop::net::Session* s, const std::wstring& key, EndWhy why) {
         Note(dev::Seen::EndedByBound, key, row.slot, row.gen, 0);
         return true;
     }
+    if (why == EndWhy::KnockedDown) {
+        UE_LOGI("claims: ended '%ls' gen %u for slot %u -- holder knocked down", key.c_str(),
+                static_cast<unsigned>(row.gen), static_cast<unsigned>(row.slot));
+        if (s && s->connected()) {
+            SendClaim(s, key, row.slot, coop::net::claim_op::kEnded, row.gen, rev);
+            NoteHostVerdict(key, row.slot, coop::net::claim_op::kEnded, 0);
+        }
+        Note(dev::Seen::Freed, key, row.slot, row.gen, 0);
+        return true;
+    }
     if (s && s->connected()) SendClaim(s, key, row.slot, coop::net::claim_op::kRelease, 0, rev);
     Note(dev::Seen::Freed, key, row.slot, row.gen, 0);
     return true;
+}
+
+void EndKnockedDown(coop::net::Session* s, uint8_t slot) {
+    if (!s || s->role() != coop::net::Role::Host || slot >= coop::players::kMaxPeers) return;
+    std::vector<std::wstring> drop;
+    {
+        std::lock_guard<std::mutex> lk(g_mutex);
+        for (const auto& kv : g_rows)
+            if (kv.second.slot == slot && !kv.second.fsmHold) drop.push_back(kv.first);
+    }
+    for (const std::wstring& key : drop) {
+        End(s, key, EndWhy::KnockedDown);
+        // The host's own row has no client to hear the kEnded: its record and its lanes take the verdict a client's do.
+        if (slot == LocalSlot()) Lose(key, LoseWhy::EndedByHost, 0xFF, 0);
+    }
 }
 
 bool TakeCooldownNotice(coop::net::Session* s, const std::wstring& key, uint8_t slot) {

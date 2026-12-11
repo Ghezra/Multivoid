@@ -36,6 +36,8 @@
 #include "coop/props/prop_pry_sync.h"
 #include "coop/props/prop_record_refresh.h"
 #include "coop/props/prop_save_data.h"
+#include "coop/props/record_bulk_sink.h"   // the bulk transfer's record type
+#include "coop/props/record_feeder.h"   // the per-peer feeder of a key too big for the blob lane
 #include "coop/props/prop_snapshot.h"
 #include "coop/props/prop_stick_sync.h"
 #include "coop/props/prop_throw.h"
@@ -44,14 +46,15 @@
 #include "coop/props/prop_act_state.h"
 #include "coop/props/prop_act_fire.h"
 #include "coop/props/prop_act_fire_ask.h"
-#include "coop/props/custom_picture_sync.h"
+#include "coop/object_content/kinds/custom_picture_names.h"
 #include "coop/props/roomba_sync.h"
 #include "coop/props/snack_act.h"
 #include "coop/props/trash_channel.h"
 #include "coop/props/trash_clump_pose_stream.h"
 #include "coop/props/trash_collect_sync.h"
 #include "coop/props/trash_pile_sync.h"
-#include "coop/props/trash_sweep.h"
+#include "coop/props/clump_birth.h"
+#include "coop/props/trash_roll.h"
 #include "coop/props/dingus_sync.h"
 #include "coop/props/bucket_sync.h"
 
@@ -64,6 +67,7 @@ void OnPeerLeft(int slot) {
     // A slot teardown is a roster row transition: the leaver's half assemblies and seed brackets
     // must not survive into a recycled occupant.
     COOP_CLEANUP_STEP("peer-left", coop::prop_save_data::OnPeerGone(static_cast<uint8_t>(slot)));
+    COOP_CLEANUP_STEP("peer-left", coop::props::record_feeder::OnPeerGone(slot));  // the keys it was being fed
     COOP_CLEANUP_STEP("peer-left", coop::props::container_birth::OnPeerGone(static_cast<uint8_t>(slot)));  // a container transfer it had in flight
     COOP_CLEANUP_STEP("peer-left", coop::props::container_act_host::OnPeerGone(static_cast<uint8_t>(slot)));  // a record it held in escrow goes back
     COOP_CLEANUP_STEP("peer-left", coop::prop_nametag::OnPeerGone(static_cast<uint8_t>(slot)));  // a nametag it had half sent
@@ -93,13 +97,15 @@ void OnDisconnect() {
     COOP_CLEANUP_STEP("disconnect", coop::prop_act_state::OnDisconnect());  // the states held, the told states and the tallies
     COOP_CLEANUP_STEP("disconnect", coop::prop_act_fire::OnDisconnect());  // the copies' fire cancels, counted
     COOP_CLEANUP_STEP("disconnect", coop::prop_act_fire_ask::OnDisconnect());  // the light queues and the ask counters
-    COOP_CLEANUP_STEP("disconnect", coop::custom_picture_sync::OnDisconnect());  // the picture names held, the counts said
+    COOP_CLEANUP_STEP("disconnect", coop::object_content::custom_picture::OnDisconnect());  // the counts said
     COOP_CLEANUP_STEP("disconnect", coop::roomba_sync::OnDisconnect());  // the cleaners known, the presses and states queued
     COOP_CLEANUP_STEP("disconnect", coop::fireext_thrust_sync::OnDisconnect());  // the thrusting extinguishers it held
     COOP_CLEANUP_STEP("disconnect", coop::dingus_sync::OnDisconnect());  // the found set, the births queued, the judge's budgets and tallies
     COOP_CLEANUP_STEP("disconnect", coop::bucket_sync::OnDisconnect());  // what it knew of the buckets, and its counters
     COOP_CLEANUP_STEP("disconnect", coop::glowstick_sync::OnDisconnect());
     COOP_CLEANUP_STEP("disconnect", coop::prop_save_data::OnDisconnect());
+    COOP_CLEANUP_STEP("disconnect", coop::props::record_feeder::OnDisconnect());  // every peer's feeder
+    COOP_CLEANUP_STEP("disconnect", coop::props::record_bulk_sink::OnDisconnect());  // the keys destroyed here
     COOP_CLEANUP_STEP("disconnect", coop::props::container_contents_sync::OnDisconnect());  // dirty set + retry + parked + assembler
     COOP_CLEANUP_STEP("disconnect", coop::props::prop_record_refresh::OnDisconnect());  // session release, counters, the drill red's map
     COOP_CLEANUP_STEP("disconnect", coop::props::prop_can_state::OnDisconnect());  // its counters (what is known of every can goes with the world)
@@ -111,7 +117,8 @@ void OnDisconnect() {
     COOP_CLEANUP_STEP("disconnect", coop::doll_sync::OnDisconnect());
     COOP_CLEANUP_STEP("disconnect", coop::trash_collect_sync::OnDisconnect());
     COOP_CLEANUP_STEP("disconnect", coop::trash_channel::OnDisconnect());  // drop the per-eid trash sync-time-context map
-    COOP_CLEANUP_STEP("disconnect", coop::trash_sweep::OnDisconnect());  // drop the swept clumps still rolling
+    COOP_CLEANUP_STEP("disconnect", coop::trash_roll::OnDisconnect());  // drop the swept clumps still rolling
+    COOP_CLEANUP_STEP("disconnect", coop::clump_birth::OnDisconnect());  // the queue of finished clump births and the class memo
     COOP_CLEANUP_STEP("disconnect", coop::trash_clump_pose_stream::OnDisconnect());  // drop all client per-eid carry drives
     COOP_CLEANUP_STEP("disconnect", coop::prop_drive_host::OnDisconnect());  // drop the host's driven-prop set and the client syncers' table (prop_syncer_host)
     COOP_CLEANUP_STEP("disconnect", coop::prop_drive_join::Clear());  // the owed joins and owed members; the tie index is world state and stays

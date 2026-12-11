@@ -1,4 +1,4 @@
-// coop/props/prop_act_port_dev.h -- [dev] what the families ported from the fork's prop verb lane count for their drill
+// coop/props/prop_act_port_dev.h -- [dev] what the families ported from Ghezra/Multivoid's prop verb lane count for their drill
 // (coop/dev/prop_act_port_drill): the asks a client sent and the host's answers to them. Read only from src/coop/dev/; counted
 // always. Game thread.
 #pragma once

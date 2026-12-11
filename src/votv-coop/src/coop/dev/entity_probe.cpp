@@ -179,10 +179,6 @@ void Tick(coop::net::Session* session) {
         DeadTargetStep(*session, host, t);
         return;
     }
-    if (Dig2Mode()) {
-        Dig2Step(*session, host, t);
-        return;
-    }
     if (BagRealMode()) {
         BagRealStep(*session, host, t);
         return;
@@ -193,14 +189,6 @@ void Tick(coop::net::Session* session) {
     }
     if (DetectMode()) {
         DetectStep(*session, host, t);
-        return;
-    }
-    if (DigTreasureMode()) {
-        DigTreasureStep(*session, host, t);
-        return;
-    }
-    if (BuryThinMode()) {
-        BuryThinStep(*session, host, t);
         return;
     }
     if (PinnedMode()) {
@@ -581,10 +569,6 @@ void Tick(coop::net::Session* session) {
     }
     if (KrepMode()) {
         KrepStep(*session, host, t);
-        return;
-    }
-    if (DigMode()) {
-        DigStep(*session, host, t);
         return;
     }
     if (CraftMode()) {

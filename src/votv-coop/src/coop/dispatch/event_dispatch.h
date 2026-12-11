@@ -104,10 +104,18 @@ bool HandleKerfurCommandEvent(net::Session& session,
                               const net::Session::ReliableMessage& msg);
 
 // Shots family: a client's gun shot and its hits (ShotReport, ShotHit), client to host, and the host's cue for a judged shot
-// (ShotCue), host to clients. Each case checks the role, the sender slot, the length and every field here and counts what
+// (ShotCue) and the look of an effect it made on a prop (ShotEffect), host to clients. Each case checks the role, the sender slot,
+// the length and every field here and counts what
 // it drops (coop/shots/shot_wire); the receivers behind it are in coop/shots.
 bool HandleShotsEvent(net::Session& session,
                       const net::Session::ReliableMessage& msg);
+
+// Bury family: the host's buried-item mounds and holes (BuryState, BuryAnswer), host to clients, and a client's dig, use of a hole or fill
+// (BuryAsk, with the held item of a use as BuryCarry). The case checks the role and the sender here (coop/world/bury/bury_wire is the
+// receive boundary: the op, the length and every field) and counts what it drops; the receivers behind it are coop/world/bury/
+// bury_client, bury_hole_client, bury_hole_host, bury_dig_host and bury_use_host.
+bool HandleBuryEvent(net::Session& session,
+                     const net::Session::ReliableMessage& msg);
 
 // Economy family: the delivery order with its queue, the coin gun's sale and collect, the laptop
 // upgrade purchase and the point sack. OrderRequest, CoinGunSell and CoinCollect check the slot here

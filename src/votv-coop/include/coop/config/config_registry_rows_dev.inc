@@ -233,8 +233,8 @@ CFG_ENUM(settings_drill, "settings_drill", "dev", "off", "off|nameplate|nickcolo
     "servercmdspellred: as servercmd, its respell step a real change (6001), so the client announces it "
     "where servercmd forbids it. "
     "red: the nameplate step with its set skipped, so the probe's FAIL line prints.")
-CFG_ENUM(mannequin_drill, "mannequin_drill", "dev", "off", "off|spawn|red|walker|no_row|no_brain_gate|no_drive_claim|no_gaze_route|no_level|no_loss|no_delivery|no_join_state|no_other_viewer", "VOTVCOOP_MANNEQUIN_DRILL",
-    "Drill (host and clients), the walking mannequin. spawn: once the client's join is over the host spawns one native walker (it opens doors, is saved with the world and returns angry after a load) and both peers log what they see of it once a second, the host for 20 samples. red: the same without the spawn call, so the sampler must report that no walker appeared: the drill's control. walker: the three-peer drill on the host's two walkers, ended by `rig: VERDICT mannequin` on the host: the client's spawner is refused (step 1), its copy follows the host's walker by the drive stream (2), there is no step 3 (a walker's keep of its target cannot be observed in a run), the hunted client's gaze stops the walker and its look away lets it go (4), the walker's hit lands on the client (6), the client leaves and the walker loses it (5), and the client that comes back is sent the walker's state (7), and in that rejoined life the host runs the mannequin spawner's own tick down its statue route (the day number and the roll written, then restored) and the client must lose the swapped stand and gain the broken prop and the walker (8). Step 9 runs after step 4: the observer and the host each freeze the walker while it targets slot 1, and the walker stays frozen while a second client is still watching. Run it with the rig's --observer (a second client that watches in step 9 and keeps the session alive through step 5), --rejoin, --rejoin-marker 'mannequin-drill: REJOIN MARKER' and --rejoin-env VOTVCOOP_MANNEQUIN_DRILL_REJOIN=1 (the second life reads the state row). The reds are the walker drill with one mechanism off, set on all peers: no_row (the client's spawner row, step 1 must FAIL), no_brain_gate (the copy thinks, step 2 must FAIL), no_drive_claim (the host's walker is not claimed into the drive stream, step 2 must FAIL), no_gaze_route (the host does not apply client gaze levels, step 4 must FAIL), no_level (the client sends no unseen word, step 4 must FAIL), no_delivery (the walker's hit on a client is sent nowhere, step 6 must FAIL), no_loss (a leaving player's walkers are not told, step 5 must FAIL), no_join_state (a joiner is sent no walker state, step 7 must FAIL), no_other_viewer (the host suppresses the observer's level, step 9 must FAIL).")
+CFG_ENUM(mannequin_drill, "mannequin_drill", "dev", "off", "off|spawn|red|walker|no_row|no_brain_gate|no_drive_claim|no_gaze_route|no_level|no_loss|no_delivery|no_join_state|kind|kind_exact", "VOTVCOOP_MANNEQUIN_DRILL",
+    "Drill (BOTH peers), the walking mannequin. spawn: once the client's join is over the host spawns one native walker (it opens doors, is saved with the world and returns angry after a load) and both peers log what they see of it once a second, the host for 20 samples. red: the same without the spawn call, so the sampler must report that no walker appeared: the drill's control. walker: the two-peer drill on the host's two walkers, ended by `rig: VERDICT mannequin` on the host: the client's spawner is refused (step 1), its copy follows the host's walker by the drive stream (2), there is no step 3 (a walker's keep of its target cannot be observed in a run), the hunted client's gaze stops the walker and its look away lets it go (4), the walker's hit lands on the client (6), the client leaves and the walker loses it (5), and the client that comes back is sent the walker's state (7), and in that rejoined life the host runs the mannequin spawner's own tick down its statue route (the day number and the roll written, then restored) and the client must lose the swapped stand and gain the broken prop and the walker (8). Run it with the rig's --observer (a second client that keeps the session alive, so the first client's leave is not the last one and the host runs that slot's own leave, step 5), --rejoin, --rejoin-marker 'mannequin-drill: REJOIN MARKER' and --rejoin-env VOTVCOOP_MANNEQUIN_DRILL_REJOIN=1 (the second life reads the state row). The reds are the walker drill with one mechanism off, set on BOTH peers: no_row (the client's spawner row, step 1 must FAIL), no_brain_gate (the copy thinks, step 2 must FAIL), no_drive_claim (the host's walker is not claimed into the drive stream, step 2 must FAIL), no_gaze_route (the host does not answer the walker's gaze reads with its target's, step 4 must FAIL), no_level (the client sends no unseen word, step 4 must FAIL), no_delivery (the walker's hit on a client is sent nowhere, step 6 must FAIL), no_loss (a leaving player's walkers are not told, step 5 must FAIL), no_join_state (a joiner is sent no walker state, step 7 must FAIL). kind: the host alone spawns the game's prop_wAlien_C (a subclass of the walker, none in a fresh game), and once the object index has announced its birth asks the walker lane's lister and recogniser about it: `rig: VERDICT mannequin-kind PASS` when both take it. kind_exact is its red: the lane is put back to the exact class and the same run must say FAIL.")
 CFG_FLAG(floppy_selftest, "floppy_selftest", "dev", false, "VOTVCOOP_FLOPPY_SELFTEST",
     "Autonomous selftest: the disc-into-server media transfer -- a client insert the host tries to "
     "eject, the mirror of that, and a client insert the same client ejects. It MUTATES the world "
@@ -708,6 +708,47 @@ CFG_FLAG(host_window_autoopen, "host_window_autoopen", "dev", false, "VOTVCOOP_H
     "Show the native HOST GAME window as soon as it is built, without a click -- the same "
     "reason browser_autoopen exists, for the screen the browser's Host button will open. "
     "Requires browser_native=1.")
+CFG_ENUM(browser_state_drill, "browser_state_drill", "dev", "off", "off|green|red_prior|red_block|red_hold|red_hide|red_bound",
+    "VOTVCOOP_BROWSER_STATE_DRILL",
+    "Drill (solo, at the main menu, native browser on, browser_autoopen off): opens the native browser, then "
+    "judges that a first Show with no page to return to does not open, that the game reports the MULTIPLAYER "
+    "button HitTestInvisible while it shows, that one failed read "
+    "of the switcher's active index leaves it shown, that a real move to another page still closes it, that a "
+    "Hide whose own read fails holds and then restores the page, and that reads failing for good make it give "
+    "its latch up, at the tick and at a held Hide (one ERROR line each). 'green' expects PASS. 'red_prior', "
+    "'red_block', 'red_hold', 'red_hide' and 'red_bound' "
+    "(developer red arms, never set) switch off one fix each; each expects FAIL on its own leg. "
+    "'rig: VERDICT browser-state'. Writes the switcher index.")
+CFG_ENUM(browser_filter_drill, "browser_filter_drill", "dev", "off", "off|green|red_incompatible|red_locked|red_ini|red_hint",
+    "VOTVCOOP_BROWSER_FILTER_DRILL",
+    "Drill (solo, at the main menu, native browser on, browser_autoopen off, net.masters at a master that lists "
+    "incompatible and locked servers, e.g. tools/fake_master.py --mismatch-every): presses the browser's 'Hide "
+    "incompatible' and 'Hide locked' boxes with posted mouse messages and judges that each press leaves both boxes, "
+    "the ini file's rows and the list as the master's own rows give. 'green' clears both first, then checks "
+    "incompatible, unchecks it, checks locked and checks both, judging too that the status pane explains each box under "
+    "the pointer. The red arms (developer only, never set) each break one thing and expect FAIL on the first press that uses it: "
+    "red_incompatible and red_locked leave that box's servers in the list, red_ini skips the ini write, red_hint sets no "
+    "explanation. 'rig: VERDICT browser-filter'. Writes the two browser.hide_* rows.")
+CFG_ENUM(f1_tour_drill, "f1_tour_drill", "dev", "off", "off|on|red_skip", "VOTVCOOP_F1_TOUR_DRILL",
+    "Drill (the host, the client or both, driven by the rig's f1tour verb): after the peer's readiness line "
+    "(the host's hosting, the client's joined) it opens the F1 menu and selects each pane the menu offers "
+    "that peer, in tree order, logging 'f1-probe <cat>|<sub> hscroll_px=<n> frame_px=<n>' and 'f1-tour: PAGE "
+    "<cat>|<sub>', then waits for the rig's multivoid-f1tour.next file beside the exe before the next pane. "
+    "'rig: VERDICT f1-tour': PASS when every offered pane was shot, FAIL naming a pane offered but not toured, "
+    "INVALID when a pane never draws or the rig's file never comes. 'red_skip' (developer red arm, never set) "
+    "leaves the last pane out and expects FAIL. The developer's own categories are not toured. Opens the menu.")
+CFG_ENUM(f1_search_drill, "f1_search_drill", "dev", "off", "off|green|red_missing", "VOTVCOOP_F1_SEARCH_DRILL",
+    "Drill (the host, the client or both): after the peer's readiness line (hosting, joined or solo-world) and once its "
+    "offered panes hold still, it opens the F1 menu and, for each of six player queries the peer is offered, types it "
+    "into the settings search box, judges that the expected result is listed, clicks it, and judges that the pane is "
+    "drawn and that the control's anchor is drawn, flashed and in view, logging 'f1-search: QUERY <q>' and "
+    "'f1-search: FOUND|LANDED <q> ...'. 'rig: VERDICT f1-search': PASS when every query held, FAIL naming the query and "
+    "the step, INVALID when a pane never draws or no query is offered to this peer. 'red_missing' (developer red arm, "
+    "never set) removes the first query's entry from the index at run time and expects FAIL on that query. Opens the menu.")
+CFG_FLAG(world_rules_layout_fail, "world_rules_layout_fail", "dev", false, "VOTVCOOP_WORLD_RULES_LAYOUT_FAIL",
+    "Forcing row for the F1 tour's shot of World > Rules: makes the read of the game's rules-pane layout fail, so "
+    "the panel shows the flat fallback it shows when the game's widget class is not found. Read on the game "
+    "thread each time the layout would be read.")
 CFG_FLAG(script_gate_drill, "script_gate_drill", "dev", false, "VOTVCOOP_RUN_SCRIPT_GATE_DRILL",
     "Drill (solo or host): the script-body gate refuses Blueprint verbs per call on one of two signal "
     "servers on every dispatch route, reads an out parameter through the frame, and watches two classes' "
@@ -743,9 +784,6 @@ CFG_FLAG(hunt_stab_off, "hunt_stab_off", "dev", false, "VOTVCOOP_HUNT_STAB_OFF",
     "Developer red arm of the entity probe's hunt mode (the HOST): never set. Krampus is served its hunted player through "
     "GetPlayerPawn(0) alone, as before issue 81: its stab reads lib.getMainPlayer, the host, and the probe's [HUNT] line must "
     "say it stabs THE HOST while it hunts slot 1.")
-CFG_FLAG(dig_use_off, "dig_use_off", "dev", false, "VOTVCOOP_DIG_USE_OFF",
-    "Developer red arm of the entity probe's dig2 mode (the CLIENT): never set. A client's use of a hole's copy runs on its "
-    "own machine, so its bury buries nothing on the host and the probe's [DIG2] verdict must FAIL.")
 CFG_FLAG(slot_life_off, "slot_life_off", "dev", false, "VOTVCOOP_SLOT_LIFE_OFF",
     "Developer red arm of the entity probe's deadtarget mode (the HOST): never set. Registry::SlotAlive counts this "
     "machine's own player as alive whatever its health, as the host was before, so a hunter keeps a dead host and the "
@@ -754,12 +792,6 @@ CFG_FLAG(arir_take_off, "arir_take_off", "dev", false, "VOTVCOOP_ARIR_TAKE_OFF",
     "Developer red arm of the entity probe's feedstay mode (the HOST): never set. The hunting Ariral is lent no puppet's "
     "hand, so it punches a client holding food, the punch is turned into the feed, and the slap's run follows: the probe's "
     "[FEEDSTAY] verdict must FAIL with slapped 1.")
-CFG_FLAG(bury_thin_off, "bury_thin_off", "dev", false, "VOTVCOOP_BURY_THIN_OFF",
-    "Developer red arm of the entity probe's burydensity mode (the HOST): never set. Every run of the underground spawner "
-    "keeps its buried item, so ground in two players' rings gets twice the loot and the probe's [BURY] verdict must FAIL.")
-CFG_FLAG(buried_send_on, "buried_send_on", "dev", false, "VOTVCOOP_BURIED_SEND_ON",
-    "Developer arm of the build lane (every peer): never set. As before buried items stayed in the host's world alone: the "
-    "host sends them to the clients and takes a client's new one, and a client keeps copies of them.")
 CFG_FLAG(detector_ask_off, "detector_ask_off", "dev", false, "VOTVCOOP_DETECTOR_ASK_OFF",
     "Developer red arm of the entity probe's detect mode (the CLIENT): never set. A client's metal detector checks on its own "
     "machine, which holds no buried item the host has made since, so the probe's [DETECT] verdict must FAIL.")

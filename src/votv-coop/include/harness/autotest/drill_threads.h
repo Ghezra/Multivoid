@@ -274,9 +274,6 @@ DWORD WINAPI BackroomsProbeThread(LPVOID arg);
 // VOTVCOOP_RUN_BEAM_SWEEP, both peers -- harness/autotest/autotest_beam_sweep.cpp
 DWORD WINAPI BeamSweepThread(LPVOID arg);
 
-// VOTVCOOP_RUN_BROWSER_FILTER (harness.cpp), both peers -- harness/autotest/autotest_browser_filter.cpp
-DWORD WINAPI BrowserFilterThread(LPVOID arg);
-
 
 // VOTVCOOP_RUN_CLASS_DUMP, both peers -- harness/autotest/autotest_class_dump.cpp
 DWORD WINAPI ClassDumpThread(LPVOID arg);

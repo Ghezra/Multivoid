@@ -107,6 +107,7 @@ struct Rec {
     BoardKey    board;
     uint32_t    rev = 0;
     ObjectFacts facts;
+    Expected    expected;
 };
 std::mutex                          g_recMu;
 std::unordered_map<uint64_t, Rec>   g_recs;  // by (connection, id): one per admitted stream, gone at its Apply or Aborted
@@ -153,6 +154,7 @@ bool TakeBuckets(int slot, uint32_t gen, uint32_t bytes) {
 
 struct Validated {
     B::BytesPtr bytes;
+    DecodedPtr  decoded;
 };
 
 // What a refused or failed picture of a client's is answered with: the host's own picture of the object, in the sender's
@@ -215,23 +217,30 @@ public:
         if (!AdmitFacts(host, *a, m.key, facts)) return B::Reason::SinkRefused;  // an object this host has none of
         const uint32_t bound = host && facts.boundBytes > kCeilingBytes ? kCeilingBytes : facts.boundBytes;
         if (ref.totalBytes > bound) return B::Reason::Bound;
+        // A kind this peer is only sent what it asked for decides here which ask the stream answers; nobody earns a strike.
+        Expected expected;
+        if (a->admit && !a->admit(m.key, ref.totalBytes, expected)) return B::Reason::SinkRefused;
         if (host) {
             if (!TakeBuckets(ref.slot, gen, ref.totalBytes)) return B::Reason::Busy;
             if (a->reaches && !a->reaches(ref.slot, m.key)) return B::Reason::SinkRefused;
         }
         std::lock_guard<std::mutex> lk(g_recMu);
-        g_recs[RecKey(ref)] = Rec{gen, BoardKey{m.kind, m.key}, m.revision, facts};
+        g_recs[RecKey(ref)] = Rec{gen, BoardKey{m.kind, m.key}, m.revision, facts, expected};
         return B::kAdmitted;
     }
 
-    // Worker thread, no game state: the kind's walk of the bytes, before anything decodes them.
+    // Worker thread, no game state: the kind's walk of the bytes, before anything decodes them (a kind that decodes off the
+    // game thread does it here, and its picture rides to the apply).
     B::Result Validate(const B::StreamRef& ref, const B::Bytes& raw) override {
         Rec rec;
         if (!TakeRec(ref, rec, false)) return {};
         const Adapter* const a = Find(rec.board.kind);
         if (!a) return {};
         // The drill's red (never set in play): the walk passes every picture.
-        const FormatResult fr = dev::Red().structureOff ? FormatResult::Ok : a->format(raw.data(), raw.size(), rec.facts);
+        DecodedPtr decoded;
+        const FormatResult fr = dev::Red().structureOff
+                                    ? FormatResult::Ok
+                                    : a->format(rec.board.key, raw.data(), raw.size(), rec.facts, rec.expected, decoded);
         if (fr != FormatResult::Ok) {
             // On a client the walk is a crash guard on the host's own bytes, never a policy bound.
             if (IsHost()) PushStrike(ref.slot, rec.gen, StrikeOf(fr));
@@ -240,8 +249,11 @@ public:
             return {};
         }
         auto v = std::make_shared<Validated>();
-        v->bytes = std::make_shared<const B::Bytes>(raw);
-        return B::Result{true, std::move(v)};
+        // A kind that decoded off the game thread reads its pixels and never these bytes: no second copy of them rides along.
+        if (!decoded) v->bytes = std::make_shared<const B::Bytes>(raw);
+        v->decoded = std::move(decoded);
+        const bool heavy = v->decoded != nullptr;   // its apply makes a texture: the drain lands one such picture a tick
+        return B::Result{true, std::move(v), heavy};
     }
 
     // Game thread. False is a failed step: the stream ends sink-refused and Aborted does not follow.
@@ -254,6 +266,8 @@ public:
         c.board = rec.board;
         c.rev = IsHost() ? 0 : rec.rev;
         c.bytes = v->bytes;
+        c.decoded = v->decoded;
+        c.expected = rec.expected;
         c.src = IsHost() ? ref.slot : -1;
         c.gen = rec.gen;
         c.admitted = rec.facts;
@@ -281,7 +295,11 @@ public:
     // picture that did not apply is answered with the host's board; a copy of the host's that did not apply opens the gate.
     void Aborted(const B::StreamRef& ref, B::Reason why, B::Result*) override {
         Rec rec;
-        TakeRec(ref, rec, true);
+        if (TakeRec(ref, rec, true) && rec.expected.set) {
+            // A stream admitted for an ask that ended without landing: the kind ends the ask.
+            const Adapter* const a = Find(rec.board.kind);
+            if (a && a->hooks.onStreamFailed) a->hooks.onStreamFailed(rec.board.key, rec.expected);
+        }
         B::PictureMeta m;
         if (!B::DecodePictureMeta(ref.meta, m)) return;
         const BoardKey b{m.kind, m.key};
@@ -350,7 +368,12 @@ Applied ApplyCopy(const Copy& c) {
     }
     // An Apply never opens a canvas while a local one is open on the object: it waits, and lands when that one closes.
     if (a->canvasOpen && a->canvasOpen(obj)) return Applied::WaitCanvas;
-    switch (a->apply(obj, c.bytes->data(), c.bytes->size())) {
+    Landing landing;
+    landing.bytes = c.bytes ? c.bytes->data() : nullptr;   // null for a picture the format decoded: the kind reads `decoded`
+    landing.len = c.bytes ? c.bytes->size() : 0;
+    landing.decoded = c.decoded.get();
+    landing.expected = &c.expected;
+    switch (a->apply(obj, landing)) {
     case ApplyOutcome::Applied: {
         uint32_t rev = c.rev;
         if (c.src >= 0) {
@@ -358,12 +381,12 @@ Applied ApplyCopy(const Copy& c) {
             state::MarkChanged(c.board, c.src);
             // The drill's red on the host (never set in play): the client's bytes are the board's copy, not a re-encode.
             if (dev::Red().relayRaw) state::Cache(c.board, c.bytes, rev, coop::net::NowMs());
-        } else {
-            state::NoteApplied(c.board, c.rev);
+        } else if (Announces(*a)) {
+            state::NoteApplied(c.board, c.rev);   // only an announced kind has a revision to be at
         }
         dev::Event applied(dev::Seen::Applied, c.board.kind, c.board.key, c.src, rev);
-        applied.bytes = c.bytes->data();
-        applied.len = c.bytes->size();
+        applied.bytes = landing.bytes;
+        applied.len = landing.len;
         dev::Note(applied);
         return Applied::Done;
     }

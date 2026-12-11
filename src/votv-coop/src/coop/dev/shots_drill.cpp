@@ -60,36 +60,73 @@ constexpr Spec kSpecs[] = {
     // crosses as a player's birth. No judged shot, no cue; the host counts the birth it accepts and the watcher the prop.
     {"flare", Arm::Flare, 0, L"fungun_flaregun", L"prop_funGun_flaregun_C",
      L"/Game/objects/prop_funGun_flaregun.prop_funGun_flaregun_C", 1, Show::Prop, nullptr, false, false, nullptr, false},
-    // The fireball gun level 15 m ahead: its fireball is the shooter's, no copy is shown, its blast where it strikes the host's.
+    // The fireball gun level 15 m ahead: the host makes the fireball, a world actor the watcher sees as a mirror in flight, and
+    // its own blast, captured on the host and applied on the watcher; the shooter's own is dissolved at the host's confirm.
     {"fireball", Arm::Fireball, 8, L"fungun_fireballgun", L"prop_funGun_fireballgun_C",
-     L"/Game/objects/prop_funGun_fireballgun.prop_funGun_fireballgun_C", 1, Show::Planted, nullptr, true, false, nullptr, false,
-     nullptr, L"fireball_C"},
+     L"/Game/objects/prop_funGun_fireballgun.prop_funGun_fireballgun_C", 1, Show::Made, L"fireball_C", false, false, nullptr,
+     false, nullptr, Use::Gun, true, false, true},
     // The hosted arms (coop/shots/shot_hosted.h). Each item's hand row is its class default's own name.
     {"kavotia", Arm::Kavotia, 9, nullptr, L"prop_funGun_kavotia_C", L"/Game/objects/prop_funGun_kavotia.prop_funGun_kavotia_C",
-     1, Show::Cue, nullptr, false, false, nullptr, false, nullptr, L"prop_rocket_C", Use::Gun, true},
+     1, Show::Cue, nullptr, false, false, nullptr, false, nullptr, Use::Gun, true},
     {"igetis", Arm::Igetis, 10, nullptr, L"prop_funGun_igetis_C", L"/Game/objects/prop_funGun_igetis.prop_funGun_igetis_C", 1,
-     Show::Cue, nullptr, false, false, nullptr, false, nullptr, L"prop_rocket_C", Use::Gun, true},
+     Show::Cue, nullptr, false, false, nullptr, false, nullptr, Use::Gun, true},
     {"doohickey", Arm::Doohickey, 11, nullptr, L"prop_funGun_doohickey_C",
      L"/Game/objects/prop_funGun_doohickey.prop_funGun_doohickey_C", 1, Show::Cue, nullptr, false, false, nullptr, false,
-     nullptr, L"prop_rocket_C", Use::Gun, true},
+     nullptr, Use::Gun, true},
     {"sonic", Arm::Sonic, 12, nullptr, L"prop_sonicGun_C", L"/Game/objects/prop_sonicGun.prop_sonicGun_C", 1, Show::Cue,
-     nullptr, false, false, nullptr, false, nullptr, L"prop_rocket_C", Use::Hand, true},
+     nullptr, false, false, nullptr, false, nullptr, Use::Hand, true},
     {"erie", Arm::Erie, 13, nullptr, L"prop_erieHold_evil_C", L"/Game/objects/prop_erieHold_evil.prop_erieHold_evil_C", 1,
-     Show::Made, L"erieDrag_C", false, false, nullptr, false, nullptr, L"prop_rocket_C", Use::Hit, true},
-    // The star spawner aimed at the ground 1.5 m ahead, within its player's look: the host sticks the stars there, a world
-    // actor every peer shows.
-    {"stars", Arm::Stars, 14, nullptr, L"prop_ceilingstarsSpawn_C",
-     L"/Game/objects/prop_ceilingstarsSpawn.prop_ceilingstarsSpawn_C", 1, Show::Made, L"ceilingstars_C", false, true, nullptr,
-     false, nullptr, L"prop_rocket_C", Use::Hand, true, 150.f},
-    {"stars_join", Arm::StarsJoin, 14, nullptr, L"prop_ceilingstarsSpawn_C",
-     L"/Game/objects/prop_ceilingstarsSpawn.prop_ceilingstarsSpawn_C", 1, Show::Made, L"ceilingstars_C", false, true, nullptr,
-     true, nullptr, L"prop_rocket_C", Use::Hand, true, 150.f},
+     Show::Made, L"erieDrag_C", false, false, nullptr, false, nullptr, Use::Hit, true},
     // A plunger thrown level 15 m ahead: the host flies it and the plunger it leaves where it lands stands here.
     {"plunger", Arm::Plunger, 15, nullptr, L"prop_plunger_C", L"/Game/objects/prop_plunger.prop_plunger_C", 1, Show::Made,
-     L"prop_plunger_C", false, false, nullptr, false, nullptr, L"prop_rocket_C", Use::Throw, true},
+     L"prop_plunger_C", false, false, nullptr, false, nullptr, Use::Throw, true},
+    // The star spawner aimed at the ground 1.5 m ahead, within its player's look: the host sticks the stars there, a world
+    // actor every peer shows.
+    {"stars", Arm::Stars, 31, nullptr, L"prop_ceilingstarsSpawn_C",
+     L"/Game/objects/prop_ceilingstarsSpawn.prop_ceilingstarsSpawn_C", 1, Show::Made, L"ceilingstars_C", false, true, nullptr,
+     false, nullptr, Use::Hand, true, false, false, false, nullptr, nullptr, 150.f},
+    {"stars_join", Arm::StarsJoin, 31, nullptr, L"prop_ceilingstarsSpawn_C",
+     L"/Game/objects/prop_ceilingstarsSpawn.prop_ceilingstarsSpawn_C", 1, Show::Made, L"ceilingstars_C", false, true, nullptr,
+     true, nullptr, Use::Hand, true, false, false, false, nullptr, nullptr, 150.f},
     // The shooter holds nothing and reports the Erie hold's drag-off: refused as no item held, and the host makes nothing.
     {"hosted_forged", Arm::HostedForged, 13, nullptr, nullptr, nullptr, 0, Show::Made, L"erieDrag_C", false, false, "gun not held",
-     false, nullptr, L"prop_rocket_C", Use::Hit, true},
+     false, nullptr, Use::Hit, true},
+    // The shooter reports the Erie hold's row three times from an empty hand, one more than its bucket holds: the first two
+    // are refused as no item held and the third as 'rate', the bucket's check coming before the holder's.
+    {"hosted_rate", Arm::HostedRate, 13, nullptr, nullptr, nullptr, 0, Show::Made, L"erieDrag_C", false, false, "rate",
+     false, nullptr, Use::Hit, true},
+    // Forged reports of the kavotia row from a shooter that holds the gun: its aim reversed (refused 'not facing'), its origin
+    // behind the floor (refused 'no sight'). Each is the single fault its reason names; the host judges and makes nothing.
+    {"hosted_dir", Arm::HostedDir, 9, nullptr, L"prop_funGun_kavotia_C",
+     L"/Game/objects/prop_funGun_kavotia.prop_funGun_kavotia_C", 0, Show::Cue, nullptr, false, false, "not facing", false,
+     nullptr, Use::Gun, true},
+    {"hosted_wall", Arm::HostedWall, 9, nullptr, L"prop_funGun_kavotia_C",
+     L"/Game/objects/prop_funGun_kavotia.prop_funGun_kavotia_C", 0, Show::Cue, nullptr, false, false, "no sight", false,
+     nullptr, Use::Gun, true},
+    // The kavotia gun fired while the shooter's READY is off (shots_hosted_ready_off): its body is not cancelled, the shot plays
+    // here, nothing is reported and the host judges and makes nothing.
+    {"hosted_noready", Arm::HostedNoReady, 9, nullptr, L"prop_funGun_kavotia_C",
+     L"/Game/objects/prop_funGun_kavotia.prop_funGun_kavotia_C", 1, Show::Cue, nullptr, false, false, nullptr, false, nullptr,
+     Use::Gun, true, false, false, true},
+    // The kavotia gun fired at the watcher's own player, which must take the host-made shot's hit once.
+    {"hosted_hit", Arm::HostedHit, 9, nullptr, L"prop_funGun_kavotia_C",
+     L"/Game/objects/prop_funGun_kavotia.prop_funGun_kavotia_C", 1, Show::Cue, nullptr, false, false, nullptr, false, nullptr,
+     Use::Gun, true, true},
+    // The effect rows (coop/shots/shot_effect.h): the shooter uses the item once at a target the host staged ahead of its puppet
+    // (a raw patty, a box). Its own effect is refused (counted per row) and the host's is made on the host's target. The zero-g
+    // arm's watcher takes the look (the emitter) and its mirror holds no component; the disintegrator's box ends by its component.
+    {"hosted_cook", Arm::HostedCook, 16, nullptr, L"prop_cookinator_C", L"/Game/objects/prop_cookinator.prop_cookinator_C", 1,
+     Show::Cue, nullptr, false, false, nullptr, false, nullptr, Use::Hand, true, false, false, false,
+     L"/Game/objects/prop_cookingFood_rawPatty.prop_cookingFood_rawPatty_C", L"prop_cookingFood_rawPatty_C"},
+    {"hosted_zerog", Arm::HostedZerog, 17, nullptr, L"prop_zerogun_C", L"/Game/objects/prop_zerogun.prop_zerogun_C", 1, Show::Cue,
+     nullptr, false, false, nullptr, false, nullptr, Use::Hand, true, false, false, false, L"/Game/objects/prop_box.prop_box_C",
+     L"prop_box_C"},
+    {"hosted_disint", Arm::HostedDisint, 18, nullptr, L"prop_arirDisint_C", L"/Game/objects/prop_arirDisint.prop_arirDisint_C", 1,
+     Show::Cue, nullptr, false, false, nullptr, false, nullptr, Use::Hand, true, false, false, false,
+     L"/Game/objects/prop_box.prop_box_C", L"prop_box_C"},
+    // The zero-g gun's row reported with its aim reversed: refused 'not facing', so the host makes no effect.
+    {"hosted_effect_dir", Arm::HostedEffectDir, 17, nullptr, L"prop_zerogun_C", L"/Game/objects/prop_zerogun.prop_zerogun_C", 0,
+     Show::Cue, nullptr, false, false, "not facing", false, nullptr, Use::Hand, true},
 };
 
 void Say(bool warn, const char* fmt, va_list ap) {
@@ -166,6 +203,12 @@ std::string HostDoneLife(const Spec& sp, int life) {
 }
 
 std::string HostDoneHead(const Spec& sp, int life) { return sp.join ? "life=" + std::to_string(life) + " " : std::string(); }
+
+std::string HostTargetPrefix(const Spec& sp) { return std::string("shots-drill host-target ") + sp.name + " "; }
+
+std::string HostPosePrefix(const Spec& sp, int k) {
+    return std::string("shots-drill host-pose ") + sp.name + " " + std::to_string(k) + " ";
+}
 
 std::string ShooterDonePrefix(const Spec& sp, int life) {
     return std::string("shots-drill shooter-done ") + sp.name + " " + (sp.join ? "life=" + std::to_string(life) + " " : "");

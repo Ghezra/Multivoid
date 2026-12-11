@@ -6,7 +6,7 @@
 
 #include "coop/creatures/erie_sync.h"
 
-#include "coop/creatures/kerfur_disc_carry.h"
+#include "coop/player/hand_carry.h"
 #include "coop/element/intent_authority.h"
 #include "coop/element/registry.h"
 #include "coop/items/save_record_wire.h"
@@ -207,7 +207,7 @@ void OnAskChunk(const N::BlobChunkPayload& p, int senderSlot) {
     } else if (op == kSlice) {
         done = Run(erie, L"slice", [&](ue_wrap::ParamFrame& f) { f.Set<bool>(L"clean", value != 0.f); });
     } else {
-        coop::kerfur_disc_carry::HandScope hand(static_cast<uint8_t>(senderSlot), rec);
+        coop::hand_carry::HandScope hand(static_cast<uint8_t>(senderSlot), rec);
         E::MainPlayerGrabState gs{};
         if (hand.ok() && E::ReadMainPlayerGrabState(puppet, gs) && gs.holdingActor)
             Run(erie, L"playerUsedOn", [&](ue_wrap::ParamFrame& f) {

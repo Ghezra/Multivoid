@@ -5,6 +5,7 @@
 #include "coop/session/net_pump.h"
 #include "net_pump_world_ready_internal.h"  // co-located private header (src tree, not include/)
 
+#include "coop/content_policy/offer.h"  // OnWorldReady: the custom-content window's first event
 #include "coop/dev/announce_hold.h"  // the pre-announce drill arms hold this client's announce
 #include "coop/session/join_progress.h"
 #include "coop/net/fake_link_steps.h"  // NoteOrigin: the joiner's `wr` origin
@@ -23,7 +24,6 @@
 #include "coop/props/join_membership_sweep.h"  // OnClientWorldReadyResetSweep
 #include "coop/props/rdrone_sync.h"  // OnClientWorldReady: the drone states held, the sled ridden
 #include "coop/props/prop_act_state.h"  // OnClientWorldReady: the prop states held
-#include "coop/props/custom_picture_sync.h"  // OnClientWorldReady: the picture names held
 #include "coop/props/roomba_sync.h"  // OnClientWorldReady: the cleaners bound and the states held
 #include "coop/player/peer_ragdoll_asset.h"  // PrepareForSession: the fallen peer's body asset
 #include "coop/session/rig_ready.h"
@@ -231,7 +231,7 @@ const char* TickWorldReadyAnnounce(coop::net::Session& session, void* localNow, 
                 coop::kerfur_prop_adoption::OnClientWorldReady();  // drop the stale prop-kerfur pending set
                 coop::rdrone_sync::OnClientWorldReady();  // the drone states held and the sled ridden in the old world go
                 coop::prop_act_state::OnClientWorldReady();  // the prop states held for the old world go
-                coop::custom_picture_sync::OnClientWorldReady();  // the picture names held for the old world go
+                coop::content_policy::offer::OnWorldReady();  // one of the three events that open the custom-content window
                 coop::roomba_sync::OnClientWorldReady();  // the cleaners bound and the states held for the old world go
                 coop::peer_ragdoll_asset::PrepareForSession();  // the fallen peer's body asset: loaded, checked, patched and pinned for this world
                 coop::element::bind_wait::Clear("the world changed");  // the messages held for the old world's binds

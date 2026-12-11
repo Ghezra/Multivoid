@@ -3,14 +3,14 @@
 // parts -- create, exists, and the scan's stage A -- are GAME THREAD ONLY.
 //
 // EnumerateSaves lists <SavedDir>/SaveGames/*.sav -- directory from the native
-// GetProjectSavedDirectory, subsaves excluded through lib_C::processSaveNameIntoSubsave
+// GetProjectSavedDirectory, subsaves told apart through lib_C::processSaveNameIntoSubsave
 // -- and reads each row's metadata DIRECTLY from the file's GVAS tag stream
 // (ue_wrap/gvas_meta), taking saveSlot_C CDO defaults for delta-omitted properties.
 // Driving loadSlots instead means N calls to LoadGameFromSlot, a full 15-20 MB
 // deserialize per save on the game thread, which froze the picker for seconds once
-// real saves accumulated. Non-saveSlot_C slots and subsaves are excluded; b_* is the
-// SANDBOX prefix and is never filtered.
-//
+// real saves accumulated. Non-saveSlot_C slots are excluded; b_* is the SANDBOX prefix and is
+// never filtered. A backup (`<main>_SUB_<n>`) is listed under its main save in
+// SaveInfo::backups; one whose main is gone is a standalone entry.
 // CreateNamedSave mirrors VOTV's create primitive: CreateSaveGameObject(saveSlot_C)
 // + SaveGameToSlot(obj, "<prefix><name>", 0), a persisted-at-creation blank save.
 
@@ -36,9 +36,20 @@ struct SaveInfo {
     bool         versionConflict = false;  // Version differs from the running game's (GameVersion):
                                            // the case the game's own slot menu warns about
     int64_t      lastPlayedTicks = 0;  // UsaveSlot_C::lastDate (FDateTime ticks, 100ns)
+    int64_t      mtime = 0;            // the .sav file's last-write stamp: the scan's newest-first order
+
+    bool         isBackup = false;     // a subsave (`<main>_SUB_<n>`), by the game's own classifier
+    std::wstring parentSlot;           // a backup's main slot, as the classifier names it
+    std::vector<SaveInfo> backups;     // a main save's backups, in the order of FolderRows
 };
 
-// Enumerate all existing top-level saves with metadata (synchronous convenience
+// A main save's folder as the game's slot menu lists it: the main row and its backups sorted together by saved date
+// (ui_saveSlots::createSubsaves, the same sort call as the folders, newest on top: the folder's latestDate is its first
+// row's), the rows with no saved date first (sortEmptySlots), ties by file mtime. The pointers point into `main`, which
+// must outlive them. An orphan backup (isBackup, no main) is a folder of its one row. Pure; any thread.
+std::vector<const SaveInfo*> FolderRows(const SaveInfo& main);
+
+// Enumerate all existing saves, backups grouped under their main, with metadata (synchronous convenience
 // path -- the picker uses RefreshAsync instead). `out` is replaced, sorted
 // newest-first. Returns false if the save system can't be resolved yet (saveSlot_C
 // not loaded / dir unresolved) -- `out` is then left empty. Game thread.
@@ -66,6 +77,12 @@ bool CreateNamedSave(const std::wstring& name, uint8_t mode, std::wstring& outSl
 // closes. Game thread.
 bool CreateNamedSaveUnique(const std::wstring& baseName, uint8_t mode, std::wstring& outSlot);
 
+// <ProjectSavedDir>/SaveGames/ with its trailing slash, as the ENGINE names it (the native GetProjectSavedDirectory, which
+// honours -saveddirsuffix). The engine is asked once, on the GAME thread, and the answer kept: any thread reads the kept
+// answer, and a call from another thread before it exists returns empty. A failed ask is final, said once, and empty from
+// then on. A file for slot `s` is this + s + ".sav". The mod primes it with a game-thread call at boot.
+std::wstring SaveGamesDir();
+
 // True iff a save slot already exists on disk (UGameplayStatics::DoesSaveGameExist).
 // Game thread only. Used by the picker to validate a typed New-Game name live.
 bool SlotExists(const std::wstring& slot);
@@ -77,12 +94,20 @@ bool SlotExists(const std::wstring& slot);
 // cached for CopySaves. Non-blocking, safe from the render thread. Coalesces (no
 // overlapping scans). Call on picker-open / explicit refresh / after
 // CreateNamedSave -- not from the per-frame ImGui draw (the coalesce prevents
-// OVERLAP, not a re-post-every-frame churn).
-void RefreshAsync();
+// OVERLAP, not a re-post-every-frame churn). True when THIS call started the scan, false when one was already
+// in flight and this call did nothing.
+bool RefreshAsync();
 
 // Copy the cached save list (render thread). Returns a revision counter that bumps
 // on each COMPLETED scan, so the UI can detect "new data landed".
 uint64_t CopySaves(std::vector<SaveInfo>& out);
+
+// The revision CopySaves would return, without the copy: a caller copies the list only when it differs from the one it
+// holds. Any thread.
+uint64_t Revision();
+
+// Status() after a scan that could not start (the save system was not resolvable): the cache is then the one before.
+inline constexpr const char* kStatusNotReady = "Save system not ready (try again)";
 
 // The running game's version as its own slot menu compares it against a save's Version:
 // lib_C::gameVersion with an empty prefix and suffix, which is the project version ("0.9.0").

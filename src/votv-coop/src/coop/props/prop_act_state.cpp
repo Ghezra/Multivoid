@@ -55,6 +55,11 @@ bool SnapshotOff() {
     static const bool s = coop::config::ResolveFlag(coop::config_registry::rows::prop_act_snapshot_off);
     return s;
 }
+// The birth arm's red: the host's born queue sends nothing (prop_act_state_off gates the change path beside it).
+bool BornOff() {
+    static const bool s = coop::config::ResolveFlag(coop::config_registry::rows::prop_act_born_off);
+    return s;
+}
 // The bind drill's red: a state held for a copy not bound is written at the bind as the live state it arrived as.
 bool BindLive() {
     static const bool s = coop::config::ResolveFlag(coop::config_registry::rows::prop_act_bind_live);
@@ -196,6 +201,7 @@ bool IsDefaultState(const PF::Family& fam, void* prop, const uint8_t* bytes, uin
 
 void DrainBorn() {
     if (g_bornPending.load(std::memory_order_acquire) == 0) return;
+    const bool bornOff = BornOff();
     {
         std::lock_guard<std::mutex> lk(g_bornMutex);
         g_taken.swap(g_born);
@@ -206,7 +212,7 @@ void DrainBorn() {
         void* const prop = EL::LiveActorOfType(static_cast<EL::ElementId>(eid), EL::ElementType::Prop);
         const PF::Family* const fam = FamilyFor(prop, 0);
         N::PropActStatePayload p{};
-        if (!Build(prop, fam, p, false) || IsDefaultState(*fam, prop, p.bytes, p.len)) continue;
+        if (bornOff || !Build(prop, fam, p, false) || IsDefaultState(*fam, prop, p.bytes, p.len)) continue;
         const auto told = g_told.find(Key(p.eid, p.kind));
         if (told != g_told.end() && told->second == Sig(*fam, p)) continue;
         if (Send(*fam, p, -1)) ++g_counts.born;
@@ -410,6 +416,22 @@ uint32_t HeldOf(uint8_t kind) {
     for (const auto& held : g_held)
         if (held.second.kind == kind) ++n;
     return n;
+}
+
+void ForEachHeld(uint8_t kind, HeldFn fn, void* ctx) {
+    if (!fn) return;
+    for (const auto& held : g_held)
+        if (held.second.kind == kind) fn(held.second.bytes, held.second.len, ctx);
+}
+
+void SeedHeldForSelftest(uint32_t eid, uint8_t kind, const uint8_t* bytes, uint8_t len) {
+    N::PropActStatePayload p{};
+    if (!bytes || len > sizeof(p.bytes)) return;
+    p.eid = eid;
+    p.kind = kind;
+    p.len = len;
+    std::memcpy(p.bytes, bytes, len);
+    Hold(p);
 }
 
 void OnClientWorldReady() {

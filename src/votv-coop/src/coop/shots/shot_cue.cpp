@@ -114,6 +114,12 @@ void CloseRocket(uint16_t seq) {
     }
 }
 
+// Developer red arm (config_registry_rows_dev_shots.inc): the host sends no confirm.
+bool ConfirmOff() {
+    static const bool s = coop::config::ResolveFlag(::coop::config_registry::rows::shots_hosted_confirm_off);
+    return s;
+}
+
 }  // namespace
 
 void Install(coop::net::Session* s) { g_session.store(s, std::memory_order_release); }
@@ -146,6 +152,15 @@ SlotMask SendJudged(uint8_t shooter, const Row& row, uint16_t seq, bool alt, con
         mask.Set(kHostSlot);
         show::Play(p);
     }
+    // A dissolve row's shooter is also told, whatever the near list: its own copy of the cue is the host's CONFIRM that the
+    // shot was judged and made, and its held placeholder is destroyed on it (shot_hosted.h, Confirm). MTA's shooter is told
+    // nothing; Source's predicted entity is acknowledged by the real one's arrival (c_baseentity.cpp:2091-2106), where here the
+    // acknowledgement is a ShotCue by seq beside the host's actor, and a placeholder no confirm reaches ends at its bound.
+    if (row.hosted == HostedMode::Dissolve && shooter != kHostSlot && !ConfirmOff() &&
+        s->SendReliableToSlot(shooter, coop::net::ReliableKind::ShotCue, &p, static_cast<int>(sizeof(p)))) {
+        ++lane.cueMsgs;
+        ++lane.hostedConfirmsSent;
+    }
     if (mask.None()) return mask;
     ++lane.cuesSent;
     if (g_sentSaid < kSaidCap) {
@@ -163,6 +178,36 @@ void SendOwn(const Row& row, uint16_t seq, bool alt, const float origin[3], cons
     // Only a shot with a copy to end or a blast to wait for keeps a ring entry: a trace row's would only push the others out.
     if (RowHasShowCopy(row) || row.kind == Kind::Launcher) judge::NoteOwnCue(row, seq, origin, dir, end, mask);
     if (row.kind == Kind::Launcher) OpenRocket(seq);
+}
+
+void SendEffect(uint8_t shooter, const Row& row, uint16_t seq, uint32_t targetEid, const float origin[3]) {
+    coop::net::Session* s = HostSession();
+    if (!s || CueOff()) return;
+    coop::net::ShotEffectPayload p{};
+    p.row         = row.id;
+    p.shooterSlot = shooter;
+    p.shotSeq     = seq;
+    p.targetEid   = targetEid;
+    LaneCounters& lane = detail::MutCounters();
+    uint32_t      told = 0;
+    // The near list is the cue's (MTA CGame.cpp:2577, RelayNearbyPacket); the shooter is told whatever its place, since its own
+    // add of the component was the one refused.
+    for (int to = 1; to < coop::net::kMaxPeers; ++to) {
+        if (!s->IsSlotWorldReady(to)) continue;
+        if (to != shooter) {
+            FVector at{};
+            if (!PuppetLocation(static_cast<uint8_t>(to), at) || !(PL::Dist(at, origin) <= kCueRangeCm)) continue;
+        }
+        if (!s->SendReliableToSlot(to, coop::net::ReliableKind::ShotEffect, &p, static_cast<int>(sizeof(p)))) continue;
+        ++lane.effectLookSent;
+        ++told;
+    }
+    if (g_sentSaid < kSaidCap) {
+        ++g_sentSaid;
+        UE_LOGI("shots: effect look sent shooter=%u seq=%u row=%u target=%u peers=%u", static_cast<unsigned>(shooter),
+                static_cast<unsigned>(seq), static_cast<unsigned>(row.id), static_cast<unsigned>(targetEid),
+                static_cast<unsigned>(told));
+    }
 }
 
 void SendSpent(uint8_t slot, uint16_t seq) {

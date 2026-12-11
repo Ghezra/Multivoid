@@ -45,6 +45,7 @@
 
 #include <atomic>
 #include <cstring>
+#include <mutex>
 #include <random>
 #include <string>
 #include <vector>
@@ -58,6 +59,15 @@ using coop::commands::PlayerView;
 using coop::net::kMaxPeers;
 
 std::atomic<coop::net::Session*> g_session{nullptr};
+std::mutex g_catalogMu;
+std::shared_ptr<const coop::commands::CompletionCatalog> g_catalog;
+std::atomic<bool> g_catalogBuildQueued{false};
+
+void PublishCompletionCatalog(const coop::commands::Registry& reg) {
+    auto snap = coop::commands::BuildCompletionCatalog(reg);
+    std::lock_guard<std::mutex> lk(g_catalogMu);
+    g_catalog = std::move(snap);
+}
 
 // A sender's budget: a burst of three for a typed correction, then two a second. Deliberate
 // divergence: LuckPerms limits per sender with one 500 ms window
@@ -368,7 +378,27 @@ void Install(coop::net::Session* s) { g_session.store(s, std::memory_order_relea
 coop::commands::Registry& Commands() {
     UE_ASSERT_GAME_THREAD("command_sync::Commands");
     static RegistryHolder holder;
+    // RegistryHolder's constructor is the only place a command or node is registered and the server
+    // settings the snapshot lists are a constant table, so the command set is complete when it
+    // returns: this one build is the whole set and never needs a refresh. A registration added
+    // anywhere else would have to publish again.
+    static const bool published = [&] {
+        PublishCompletionCatalog(holder.registry);
+        return true;
+    }();
+    (void)published;
     return holder.registry;
+}
+
+std::shared_ptr<const coop::commands::CompletionCatalog> CompletionSnapshot() {
+    {
+        std::lock_guard<std::mutex> lk(g_catalogMu);
+        if (g_catalog) return g_catalog;
+    }
+    if (!g_catalogBuildQueued.exchange(true, std::memory_order_relaxed)) {
+        GT::Post([] { (void)Commands(); });
+    }
+    return nullptr;
 }
 
 void Submit(std::string line) {

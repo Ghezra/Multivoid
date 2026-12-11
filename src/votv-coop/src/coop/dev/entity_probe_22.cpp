@@ -4,7 +4,6 @@
 #include "entity_probe_detail.h"   // co-located private header
 
 #include "coop/props/detector_sync.h"
-#include "coop/world/dig_sync.h"
 #include "ue_wrap/actors/chip_pile.h"
 #include "ue_wrap/devices/metal_detector.h"
 
@@ -242,43 +241,6 @@ void DetectStep(coop::net::Session& session, bool host, uint64_t t) {
         const bool pass = st.ownApplied >= 4 && s_found && here == 0;
         UE_LOGI("[DETECT] verdict %s -- asked %u, the host's answers written %u, an item shown %d, buried items in this world %zu",
                 pass ? "PASS" : "FAIL", st.asked, st.ownApplied, s_found ? 1 : 0, here);
-    }
-}
-
-// VOTVCOOP_ENTITY_PROBE=burythin: buried loot round players who stand together is one player's share (coop/world/dig_sync).
-// The rig save's spawner buries in its own box over the whole map, not round the player; HOST, t >= 45 s with the clients
-// world-ready and standing where they joined, at the host: each undergroundGarbageSpawner_C set to bury round the player
-// (`aroundPlayer`), so its run round each body lands in the same ring. 90 s later (`[BURY]`), the verdict: of the new buried
-// items in rings that overlap, some were thinned. Red: bury_thin_off (every run's item kept, none thinned).
-bool BuryThinMode() {
-    static const bool v = coop::config::ReadEnv("VOTVCOOP_ENTITY_PROBE") == "burythin";
-    return v;
-}
-
-void BuryThinStep(coop::net::Session& session, bool host, uint64_t t) {
-    if (!host) return;
-    static int s_step = 0;
-    static uint64_t s_at = 0;
-    if (s_step == 0 && t >= 45000u && session.IsSlotWorldReady(1)) {
-        s_step = 1;
-        s_at = t;
-        int set = 0;
-        for (void* sp : LiveOf(L"undergroundGarbageSpawner_C")) {
-            int32_t off = -1;
-            uint8_t mask = 0;
-            if (R::FindBoolProperty(R::ClassOf(sp), L"aroundPlayer", off, mask) && off >= 0) {
-                static_cast<uint8_t*>(sp)[off] |= mask;
-                ++set;
-            }
-        }
-        UE_LOGI("[BURY] host: %d spawner(s) set to bury round the player", set);
-    } else if (s_step == 1 && t >= s_at + 90000u) {
-        s_step = 2;
-        uint32_t kept = 0, thinned = 0;
-        coop::dig_sync::BuryCounts(kept, thinned);
-        UE_LOGI("[BURY] verdict %s -- new buried items kept %u, thinned where the players' rings overlap %u", thinned ? "PASS" : "FAIL",
-                kept, thinned);
-        UE_LOGI("[ENTITY] done");
     }
 }
 

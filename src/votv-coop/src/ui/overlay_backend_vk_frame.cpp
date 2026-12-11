@@ -19,7 +19,6 @@
 #include "overlay_backend_vk.h"
 
 #include "ui/overlay_backend.h"
-#include "overlay_seams.h"
 
 #include "coop/config/config.h"
 #include "coop/config/config_registry.h"
@@ -412,7 +411,7 @@ FrameResult RunFrameBody(void* viewport, VkQueue queue, const VkPresentInfoKHR* 
     g_cur.now = now;
     g_cur.vf = {viewport, const_cast<VkPresentInfoKHR*>(info), queue, image, nullptr};
     FrameTarget t{Rhi::Vulkan, reinterpret_cast<HWND>(st.hwnd), nullptr, &g_cur.vf};
-    imgui_overlay::OverlayFrame(t);
+    Overlay().frame(t);
     return {reinterpret_cast<VkSemaphore>(g_cur.vf.waitOut), g_cur.windows};
 }
 
@@ -633,7 +632,12 @@ void Render(const FrameTarget& t) {
         return;
     // Nothing to draw (the HUD idle): no pass over the whole image, no submit, no ImGui call, so neither ring
     // moves and the present goes through with the engine's own semaphore.
-    if (draw->TotalVtxCount == 0) return;
+    // The one thing it still owes is the backend's texture work, which only RenderDrawData runs: a texture
+    // released by a surface that just closed is destroyed here, once no submission of ours is in flight.
+    if (draw->TotalVtxCount == 0) {
+        if (!AnyInFlight()) ServiceTextures(draw);
+        return;
+    }
     if (Ctx().red == Red::Present) {  // the red arm: present with the engine's semaphore, submit nothing
         OpenWindows();
         return;

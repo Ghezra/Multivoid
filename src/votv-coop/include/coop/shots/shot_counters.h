@@ -11,7 +11,7 @@
 namespace coop::shots {
 
 // A row's wire id indexes judgedBy; the ids of the table stay below this.
-inline constexpr size_t kRowIdSpace = 16;
+inline constexpr size_t kRowIdSpace = 32;
 
 // The table's size: kReasonCap - 1 distinct refusal reasons, each in its slot for the session, and the last slot is "other",
 // where every reason past them is counted.
@@ -76,10 +76,11 @@ struct LaneCounters {
     uint64_t    spentLate = 0;
     uint64_t    spentNoCopy = 0;
     // HOSTED ROWS (shot_hosted.h). HOST: the shots the host made from a judged report, and the props its sonic blasts
-    // pushed. CLIENT: bodies cancelled at their PRE, shot actors dissolved at their birth, the overlaps a reach body's blast
+    // pushed. CLIENT: bodies cancelled at their PRE, shot actors held until the confirm and dissolved, the overlaps a reach body's blast
     // had refused, and what the reds let through: a cancel body run here, a hosted shot actor made here, a reach body's
     // overlap run here.
     uint64_t    hostedMade = 0;
+    uint64_t    hostedEnrolled = 0;   // of those, the actors the world-actor lane holds (its allowlist names their class)
     uint64_t    hostedPushed = 0;
     uint64_t    hostedCancelled = 0;
     uint64_t    hostedDissolved = 0;
@@ -87,6 +88,54 @@ struct LaneCounters {
     uint64_t    hostedOwnRan = 0;
     uint64_t    hostedOwnMade = 0;
     uint64_t    hostedReachRan = 0;
+    // A dissolve row's confirm: sent by the host to the shooter with the judged cue, taken by the shooter (its held local body
+    // dissolved), and the red's early dissolve (a local body dissolved at its birth, before any confirm).
+    uint64_t    hostedConfirmsSent = 0;
+    uint64_t    hostedConfirmsTaken = 0;
+    uint64_t    hostedDissolvedEarly = 0;
+    // A dissolve row's held local bodies: held, finished and prepared, hidden, with the tick off, their own ticks refused, and
+    // the ones destroyed at the row's lifetime bound for want of a confirm (the confirmed are hostedDissolved).
+    uint64_t    hostedHeld = 0;
+    uint64_t    hostedHeldPrepared = 0;
+    uint64_t    hostedHeldHidden = 0;
+    uint64_t    hostedHeldTickOff = 0;
+    uint64_t    hostedHeldTicked = 0;
+    uint64_t    hostedHeldExpired = 0;
+    uint64_t    hostedCapRefused = 0;   // a hosted shot refused for want of room in its slot's live actors
+    // EFFECT ROWS (shot_effect.h). HOST: effects made (in all, and by row), traces that hit nothing, hits the row's gate took
+    // (a cook of what is no food, a body that does not simulate, a component already there), and the red's skipped effects.
+    // CLIENT: effects refused by what the call meant (in all, and by row), template names that did not resolve, windows whose
+    // body ended without its post and were closed by the tick, and what the red let through (a refused effect that ran).
+    uint64_t    effectApplied = 0;
+    uint64_t    effectAppliedBy[kRowIdSpace] = {};
+    uint64_t    effectNoTarget = 0;
+    uint64_t    effectGated = 0;
+    uint64_t    effectApplyOff = 0;
+    uint64_t    effectRefused = 0;
+    uint64_t    effectRefusedBy[kRowIdSpace] = {};
+    uint64_t    effectUnresolved = 0;
+    uint64_t    effectScopeLeaked = 0;
+    uint64_t    effectRefuseRan = 0;
+    // The reasons an effect was neither made nor refused as asked. CLIENT: effects held back without a report to the host (the host
+    // could not judge yet, its view unread, not every effect hook live: refused all the same), uses CANCELLED at the fire body because
+    // the hook that refuses their effect was not live (effectUnheld), item classes that did not resolve, windows past the stack's
+    // depth. HOST: hits whose component presence the engine could not answer (never counted as gated), and a made effect whose
+    // `force` write failed (effectForceFailed: the component stands and the effect counts as made).
+    uint64_t    effectHeld = 0;
+    uint64_t    effectUnheld = 0;
+    uint64_t    effectClassUnresolved = 0;
+    uint64_t    effectWindowOverflow = 0;
+    uint64_t    effectUnknown = 0;
+    uint64_t    effectForceFailed = 0;
+    // The look of an effect (ShotEffect). HOST: looks sent (one per peer told), and effects made on a prop that has no element id
+    // to name or whose own shot's origin was not read. CLIENT: looks taken (added to the copy), and looks dropped for a reason the
+    // receiver counts (a target not here, of another class, or already carrying the look): a drop is no refusal of the message and is
+    // not counted in `refused`.
+    uint64_t    effectLookSent = 0;
+    uint64_t    effectLookNoTarget = 0;
+    uint64_t    effectLookTaken = 0;
+    uint64_t    effectLookDropped = 0;
+    const char* effectLookDropWhy = nullptr;   // the latest drop's reason (a static string), for a drill to read; null before the first
     // The same peers: hitscan cues played on a shooter's mirror and, of those, the ones whose muzzle flash played; and the
     // class of the latest show copy spawned and why the latest one ended (static strings, null before the first), for a
     // drill to read.

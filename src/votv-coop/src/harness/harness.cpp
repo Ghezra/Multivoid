@@ -52,6 +52,7 @@
 #include "coop/player/nameplate.h"
 #include "coop/player/nick_color.h"
 #include "coop/comms/peer_action_feed.h"
+#include "coop/content_policy/policy.h"
 #include "coop/player/roster.h"
 #include "coop/voice/voice_chat.h"
 #include "coop/net/session.h"
@@ -74,6 +75,7 @@
 #include "ue_wrap/core/call.h"
 #include "ue_wrap/engine/engine.h"
 #include "ue_wrap/core/game_thread.h"
+#include "ue_wrap/engine/save_browser.h"
 #include "ue_wrap/core/log.h"
 #include "ue_wrap/core/paths.h"  // ModDataDir, named at boot
 #include "ue_wrap/actors/prop.h"
@@ -485,9 +487,6 @@ DWORD WINAPI TimelineThread(LPVOID param) {
         // parameter being a boot fact and nothing else.
         UE_LOGI("harness: ==== MENU mode (native launch) -- MULTIPLAYER button drives coop ====");
         ue_wrap::log::Flush();  // the boot sequence lands on disk
-        // TEST ONLY: the drill of a screen that lives at this menu; the env-gated drills start with a session.
-        if (cfg::ReadEnv("VOTVCOOP_RUN_BROWSER_FILTER") == "1")
-            if (HANDLE t = ::CreateThread(nullptr, 0, harness::autotest::BrowserFilterThread, nullptr, 0, nullptr)) ::CloseHandle(t);
         // [dev] menu_autoload=1, TEST ONLY: the save load a player reaches through the menu's own
         // Load button, issued on a worker so the play loop below is ALREADY ticking when the world
         // comes up -- what this exists to measure happens during the load, and a load issued before
@@ -558,7 +557,12 @@ void Start() {
     coop::save_transfer::RunSelftest();  // before any join arms the client: it drives the sink and resets it
     coop::object_content::Install(&session_runtime::Session());  // the Picture type's sink; its kinds register from their own Install
     coop::join_window_baseline::Install(&session_runtime::Session());
-    coop::save_transfer::CleanupStaleSlotsAtBoot();
+    // The SaveGames directory the engine names is asked once, on the game thread, and every other thread (the bulk worker that
+    // stages a received save, the session-start backup) reads the kept answer; the sweep is posted behind that ask.
+    ue_wrap::game_thread::Post([] {
+        ue_wrap::save_browser::SaveGamesDir();
+        coop::save_transfer::CleanupStaleSlotsAtBoot();
+    });
     // The player-list scoreboard (a second overlay surface, on tilde); the roster reads this
     // session.
     coop::roster::SetSession(&session_runtime::Session());
@@ -589,6 +593,7 @@ void Start() {
     coop::nameplate::SubscribeRow();
     coop::nick_color::SubscribeRow();
     coop::peer_action_feed::SubscribeRow();
+    coop::content_policy::Init();  // the servers this client answered for, and the row that decides what it takes of their content
     ui::net_stats_panel::SubscribeRow();
     ui::scale::SubscribeRow();
     ui::fonts::SubscribeRows();

@@ -1,32 +1,72 @@
-// coop/config/config_registry_rows_dev_picture.inc -- the [dev] rows of the custom picture drill (coop/props/custom_picture_sync):
+// coop/config/config_registry_rows_dev_picture.inc -- the [dev] rows of the custom picture drill (coop/object_content/kinds/custom_picture_names):
 // its arms and its reds. Included by config_registry_rows_dev_siblings.inc after the switch rows, so each row keeps its place in
 // every expansion of the list. The entry forms are config_registry_rows.inc's.
 
-CFG_ENUM(picture_drill, "picture_drill", "dev", "off", "off|frame|poster|rug|flag|join|forged|record", "VOTVCOOP_PICTURE_DRILL",
-    "Drill (BOTH peers, the same value; one client): a custom picture's file name is the host's. frame, poster, rug and flag: "
-    "the host spawns a picture frame, a held custom poster, a held custom rug or a flag in front of its player and names it to "
-    "the client by its element id; the client's director walks it to its copy, and it picks a name as the picker does (the "
-    "piece's intComs_texturePickerApply). The pick is cancelled on the copy and asked of the host: the host says FAIL (the pick "
-    "never reached the host) when no ask came before the client's word, and FAIL when it refused the ask; else it sends its "
-    "piece's name, and the client says PASS when its copy shows the picked name and the host's piece holds it, FAIL when it does "
-    "not. join: the host spawns a frame, a held poster, a held rug and a flag and picks a name on each before the client joins; "
-    "the joiner says PASS when every copy shows the host's name once bound (the names ride the props' records), FAIL when one "
-    "does not. forged: the host spawns a frame 25 m away and names it; the client sends a PictureAsk for it with another name, "
-    "by hand past its gate; the host says FAIL (a forged out-of-reach pick landed) when its frame took the name, and the client "
-    "PASS when its copy still shows the host's name after the host's refusal. record: the host names a frame; the client writes "
-    "another name on its copy and sends the copy's record as its own; the host says FAIL when its frame took the name, and the "
-    "client PASS when its copy shows the host's name again. Each verdict is 'rig: VERDICT picture PASS|FAIL|INVALID'; a bound "
-    "passing says INVALID. Reds: picture_ask_off on the client (frame..flag), picture_publish_off (frame..flag), "
-    "picture_reach_off (forged) and picture_claim_off (record) on the host.")
-CFG_FLAG(picture_ask_off, "picture_ask_off", "dev", false, "VOTVCOOP_PICTURE_ASK_OFF",
-    "Developer red arm of the picture drill's pick arms (the CLIENT): never set. A client's pick runs on its own copy and asks "
-    "nothing of the host, so the host's piece keeps its name and the drill must say FAIL (the pick never reached the host).")
-CFG_FLAG(picture_publish_off, "picture_publish_off", "dev", false, "VOTVCOOP_PICTURE_PUBLISH_OFF",
-    "Developer red arm of the picture drill's pick arms (the HOST): never set. A pick that landed on the host's piece is sent to "
-    "no client, so the asker's copy keeps its old name and the drill must say FAIL.")
+CFG_ENUM(picture_drill, "picture_drill", "dev", "off", "off|frame|poster|rug|flag|ownpick|cross|join|deny|policyoff|forged|record|hostrefresh|clientrefresh|hostile|record_client|birth",
+    "VOTVCOOP_PICTURE_DRILL",
+    "Drill (BOTH peers, the same value; one client): a custom picture is the host's, by its file name and by its bytes. The host "
+    "writes drill pictures into the rig's asset folder (rig_asset_folder, the same path on both peers: an arm says INVALID when it is "
+    "not set; mvdrill_<pid>_<n>.png, any a killed run left are swept first), has the game import them, paints its pieces with "
+    "them, and removes them and the folders it made at the end. frame, poster, rug and flag (the client's content.custom is all): the host paints a "
+    "piece with picture 0 and another piece of the kind with picture 1; the client's director walks to its copy, and once both "
+    "are held it picks picture 1's mv_ entry as the picker does (the piece's intComs_texturePickerApply). The pick is cancelled on "
+    "the copy and asked of the host: the host says FAIL when no ask came before the client's word or it refused the ask; else "
+    "the client says PASS when its copy shows picture 1's name and texture and the host's piece holds it. ownpick: the client "
+    "picks a picture of its own folder, which is refused here: PASS when the hint is said and nothing is asked. cross (all): the "
+    "host paints a frame of each size, a held poster, a held rug, a flag, and a wall poster (poster_c_C) and a wall rug "
+    "(rug_c_C) as the game's own placement spawns them; the client says PASS when each copy's texture is the texture its store "
+    "holds for the row's id and that id is the one the host announced, FAIL at the paint (a script-gate POST watch on the paint "
+    "rows) of a copy the host's name reached through the family's write, whose picture landed and that is painted under another name or texture. join (all, the client launched once the host says every piece is painted): "
+    "the host paints a frame, a held poster and a held rug; PASS when each joiner copy shows its held texture (INVALID when no copy took its name before its row). deny "
+    "(ask, the prompt left unanswered): the host paints a piece with picture 0, the client's row for it is parked, the host "
+    "repaints with picture 1 and refreshes its files so picture 0 is no longer kept, then the client answers all: PASS when its "
+    "asks fall to 0 (picture 0's by the host's denial) and the piece shows picture 1; FAIL when an ask is still out once "
+    "picture 1 landed (red picture_drill_no_deny). policyoff (off): the host paints a piece; INVALID when the client's own "
+    "list holds no texture of the painted name (the hide is not tested); PASS when the client sent no Want and its copy shows the "
+    "class default texture the gate writes for a hidden piece, not its own texture of that name. forged (all): the host paints two frames 25 m away with picture 0 and 1; the client sends a family request "
+    "for the first with picture 1's real id prefix, by hand past its gate; the host says FAIL when its frame took the name or the refusal was not for its reach, and the client PASS when "
+    "its copy still shows the host's name after the refusal. record: the host names a frame; the client writes another name on "
+    "its copy and sends the copy's record as its own; the host says PASS when its frame still holds its own name after the record landed on its field keep, FAIL when its frame took the name; "
+    "the client's own copy stays as it wrote it (a client keeps its own value of the field) and says nothing. hostrefresh (all): the host paints a frame with picture 0 and the client shows it (held); "
+    "the host then writes picture 0's file again with another pattern under the same name and calls importAssets, re-encodes it and "
+    "announces a new id for the same (list, name); PASS at the POST of the copy's paint that shows the texture the client's store holds "
+    "for the new id, FAIL at one that shows another after the new id landed. clientrefresh (all): the client shows the host's "
+    "picture 0, the host repaints the piece with picture 1 and the client shows its held texture; the client then calls its own "
+    "importAssets and says FAIL when that POST does not list picture 0, which no piece shows, under its mv_ name again, else PASS. hostile (all, both "
+    "peers with the same picture_forge): the host forges the one thing picture_forge names and the client says PASS at the refusal "
+    "the forged thing meets, FAIL at the event where it is applied (a texture made from it, a table or a store past its bound). Every arm needs the world's custom content rule on (a flag's and a frame's own "
+    "paint refuse without it): both peers say INVALID at the start when it is off (start the host with "
+    "new_game_rules=customContent=1). Each verdict is 'rig: VERDICT picture-<arm> PASS|FAIL|INVALID'; a bound "
+    "passing says INVALID. record_client (all): once the family has written the host's name on the client's copy, the host sends that "
+    "copy a record with a blank name; PASS at the record's landing when the copy still names the host's picture, FAIL when it does not. "
+    "birth (all): the host's player holds a named flag (Hold Object) and drops it (simulateDrop), which births a new flag from its record; "
+    "the client says FAIL at the host's word when its copy of the new flag does not name the host's picture, PASS when it shows the "
+    "texture its store holds. Reds: prop_act_hostrun_pre_off on the client (frame..flag), prop_act_state_off (frame..flag) and "
+    "prop_act_reach_off (forged), picture_claim_off (record) and picture_drill_no_deny (deny) on the host, prop_act_born_off with "
+    "prop_act_state_off (birth, the host); picture_red_gate_off (join), fieldmask_client_keep_off (record_client), "
+    "picture_red_reappend_off (clientrefresh), picture_red_idcheck_off (hostile, wrongid) and picture_red_wantcheck_off (hostile, begin) "
+    "on the client.")
 CFG_FLAG(picture_claim_off, "picture_claim_off", "dev", false, "VOTVCOOP_PICTURE_CLAIM_OFF",
     "Developer red arm of the picture drill's record arm (the HOST): never set. The lane does not claim the pieces' record field, "
     "so a client's record writes the host's frame's name and the drill must say FAIL.")
-CFG_FLAG(picture_reach_off, "picture_reach_off", "dev", false, "VOTVCOOP_PICTURE_REACH_OFF",
-    "Developer red arm of the picture drill's forged arm (the HOST): never set. The host does not measure the sender's reach of "
-    "the piece, so a forged pick of a frame 25 m away lands and the drill must say FAIL.")
+CFG_FLAG(picture_drill_no_deny, "picture_drill_no_deny", "dev", false, "VOTVCOOP_PICTURE_DRILL_NO_DENY",
+    "Developer red arm of the picture drill's deny arm (the HOST): never set. The host decides to deny a Want for a picture it no "
+    "longer keeps and sends no denial, so the client's ask stays outstanding and the drill must say FAIL.")
+CFG_ENUM(picture_forge, "picture_forge", "dev", "off", "off|begin|wrongid|ihdr|bomb|filter|rows|ids", "VOTVCOOP_PICTURE_FORGE",
+    "Developer knob for the picture drill's hostile arm (the HOST; never set otherwise): the host forges exactly one thing of what it "
+    "announces or answers, from the bytes of its own encoded fixture. begin: the picture is streamed to the client with no row, so it "
+    "never asked. wrongid: another valid picture's bytes answer the row's id. ihdr: the row names a PNG whose IHDR says 2048 x 2048. "
+    "bomb: the row names a PNG whose IDAT inflates past what its IHDR announces. filter: the row names a PNG with a filter byte of 5 "
+    "on one row. rows: 300 more rows nothing names. ids: 40 rows, each with a picture, for 40 pieces placed under those names.")
+CFG_FLAG(picture_red_gate_off, "picture_red_gate_off", "dev", false, "VOTVCOOP_PICTURE_RED_GATE_OFF",
+    "Developer red arm of the picture drill's join arm (the CLIENT): never set. The paint gate neither swaps nor cancels a paint, so "
+    "a joiner's copy shows its own file of the host's name, and the drill must say FAIL.")
+CFG_FLAG(picture_red_reappend_off, "picture_red_reappend_off", "dev", false, "VOTVCOOP_PICTURE_RED_REAPPEND_OFF",
+    "Developer red arm of the picture drill's clientrefresh arm (the CLIENT): never set. The importAssets POST does not list the held "
+    "pictures under their mv_ names again, and the drill must say FAIL.")
+CFG_FLAG(picture_red_idcheck_off, "picture_red_idcheck_off", "dev", false, "VOTVCOOP_PICTURE_RED_IDCHECK_OFF",
+    "Developer red arm of the picture drill's hostile arm with picture_forge=wrongid (the CLIENT): never set. The bytes of a picture "
+    "are not hashed against the id asked for, so another picture's bytes apply, and the drill must say FAIL.")
+CFG_FLAG(picture_red_wantcheck_off, "picture_red_wantcheck_off", "dev", false, "VOTVCOOP_PICTURE_RED_WANTCHECK_OFF",
+    "Developer red arm of the picture drill's hostile arm with picture_forge=begin (the CLIENT): never set. A stream no ask names is "
+    "admitted, and the drill must say FAIL.")

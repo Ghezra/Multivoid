@@ -15,6 +15,7 @@
 #include "coop/props/hit_target_prop.h"
 #include "coop/shots/shot_counters.h"
 #include "coop/shots/shot_cue.h"
+#include "coop/shots/shot_effect.h"
 #include "coop/shots/shot_hosted.h"
 #include "coop/shots/shot_judge.h"
 #include "coop/shots/shot_outbox.h"
@@ -46,10 +47,10 @@ namespace SG = ue_wrap::script_gate;
 using ue_wrap::FRotator;
 using ue_wrap::FVector;
 
-// The thirteen bodies: the base class's, which the pistol, the shotgun and the minigun run, the crossbow's own, the four
-// launchers' and the seven hosted rows'. The rpg, the sticky launcher, the fireball gun, the kavotia gun, the Igetis gun and
-// the doohickey each override the base's fire function without calling it; the witch car has no gun, its left mouse button
-// spawns the rocket inline in its input event.
+// The twelve bodies: the base class's, which the pistol, the shotgun and the minigun run, the crossbow's own, the three
+// launchers' and the eight hosted rows' (the fireball gun's and the star spawner's among them). The rpg, the sticky launcher, the fireball gun, the kavotia gun, the Igetis gun
+// and the doohickey each override the base's fire function without calling it; the witch car has no gun, its left mouse button spawns the
+// rocket inline in its input event.
 UE_FACT_FN(kRowFireGun,      "shots", L"prop_funGun_C",          L"fireBulletPrimary", Declared);
 UE_FACT_FN(kRowFireCrossbow, "shots", L"prop_funGun_crossbow_C", L"fireBulletPrimary", Declared);
 UE_FACT_FN(kRowFireRpg,      "shots", L"prop_funGun_rpg_C",      L"fireBulletPrimary", Declared);
@@ -62,12 +63,17 @@ UE_FACT_FN(kRowFireIgetis,   "shots", L"prop_funGun_igetis_C",    L"fireBulletPr
 UE_FACT_FN(kRowFireDoohickey, "shots", L"prop_funGun_doohickey_C", L"fireBulletPrimary", Declared);
 UE_FACT_FN(kRowSonicUse,     "shots", L"prop_sonicGun_C",         L"playerHandUse_LMB", Declared);
 UE_FACT_FN(kRowEvilHit,      "shots", L"prop_erieHold_evil_C",    L"playerHitWith", Declared);
-UE_FACT_FN(kRowStarsUse,     "shots", L"prop_ceilingstarsSpawn_C", L"playerHandUse_LMB", Declared);
 UE_FACT_FN(kRowPlungerThrow, "shots", L"prop_plunger_C",          L"playerHandUse_RMB", Declared);
+// The effect rows' bodies: the left use of the inator the cookinator inherits (prop_inator_C owns it), the zero-g gun and the
+// disintegrator. Each runs on a client as the game made it, and its effect is refused by what the call means (shot_effect.h).
+UE_FACT_FN(kRowCookUse,      "shots", L"prop_inator_C",           L"playerHandUse_LMB", Declared);
+UE_FACT_FN(kRowZeroGravityUse, "shots", L"prop_zerogun_C",        L"playerHandUse_LMB", Declared);
+UE_FACT_FN(kRowDisintegrateUse, "shots", L"prop_arirDisint_C",    L"playerHandUse_LMB", Declared);
 
+UE_FACT_FN(kRowStarsUse,     "shots", L"prop_ceilingstarsSpawn_C", L"playerHandUse_LMB", Declared);
 constexpr int kTagFire = 0x53484652;  // 'SHFR'
 
-constexpr int kBodies = 13;
+constexpr int kBodies = 16;
 
 // One watched body, every per-body fact in one place (kDefs, below): its function row, the class name the log says, the row
 // it fires for by id (0 where the gun's class names it: the base body is the pistol's, the shotgun's and the minigun's; a
@@ -119,6 +125,7 @@ struct Body {
     bool                  open = false;
     uint16_t              seq  = 0;
     bool                  viewRead = false;
+    bool                  ask = false;     // a hosted row: the host will judge this body's shot, so it is cancelled or held and reported
     FVector               origin{};
     FVector               dir{};
     coop::net::ShotHitEntry entries[kMaxEntries] = {};
@@ -280,6 +287,7 @@ FVector EndOf(const Body& b) {
 // A launcher's body that spawned nothing (a press the game refused) fired nothing, and cues nothing.
 void CueOwnShot(const Body& b, const FVector& end) {
     if (b.row->kind == Kind::Launcher && b.nBorn == 0) return;
+    if (b.row->hosted == HostedMode::Dissolve && b.nBorn == 0) return;   // a press or a hit that fired nothing
     const float origin[3] = {b.origin.X, b.origin.Y, b.origin.Z};
     const float dir[3]    = {b.dir.X, b.dir.Y, b.dir.Z};
     const float to[3]     = {end.X, end.Y, end.Z};
@@ -295,6 +303,7 @@ void SendShot(Body& b, const FVector& end) {
     b.nEntries     = 0;
     if (b.row->kind == Kind::Launcher && b.nBorn == 0) return;
     if (b.row->hosted == HostedMode::Dissolve && b.nBorn == 0) return;
+    if (b.row->kind == Kind::Hosted && !b.ask) return;   // the body ran as the game made it: nothing is asked of the host
     if (!b.viewRead) {
         coop::shots::outbox::Abandon(b.seq, b.entries, n);
         return;
@@ -323,7 +332,8 @@ void SendShot(Body& b, const FVector& end) {
 void CloseOrphan(Body& b) {
     b.open = false;
     ++coop::shots::detail::MutCounters().orphaned;
-    if (IsClient() && b.row) {
+    if (b.row && b.row->hosted == HostedMode::Effect) effect::Close(b.fn.Get());   // its report, if any, went at its start
+    else if (IsClient() && b.row) {
         SettleOrigin(b);
         SendShot(b, b.viewRead ? EndOf(b) : FVector{});
         coop::shots::outbox::BodyClosed(b.seq);
@@ -391,24 +401,61 @@ SG::Verdict OnFirePre(const SG::Call& call) {
     b.altBorn   = false;
     b.first.Reset();
     // A shot is told to a peer or to the host; with none world-ready it is told to no one, so its view is not read.
-    // A dissolved shot's actor is made where the item stands, facing its way: the Erie hold's drag-off at its transform.
-    b.viewRead  = AnyPeerReady() && (b.row->hosted == HostedMode::Dissolve ? ItemView(call.object, b.origin, b.dir)
-                                                                          : ReadView(call.object, b.origin, b.dir));
+    // A dissolved shot of an item that is no gun is made where the item stands, facing its way: the Erie hold's drag-off at its
+    // transform. A gun's is made where its own Blueprint makes it, at its view: the fireball at the camera.
+    const bool fromItem = b.row->hosted == HostedMode::Dissolve && !b.row->heldIsGun;
+    b.viewRead  = AnyPeerReady() && (fromItem ? ItemView(call.object, b.origin, b.dir) : ReadView(call.object, b.origin, b.dir));
     if (IsClient() && b.row->kind == Kind::Launcher) coop::shots::outbox::BodyOpened(b.seq);
-    if (IsClient() && (b.row->hosted == HostedMode::Cancel || b.row->hosted == HostedMode::Surface)) {
+    // A hosted row's shot is the host's only when the host will judge it AND a report will be sent (the view read): that one
+    // decision cancels a cancel body, holds a dissolve body's actor and cuts a reach body's overlap. Otherwise the body runs as
+    // the game made it and reports nothing: the shot plays locally and is not lost, and no judged copy is made beside it.
+    b.ask = b.row->kind == Kind::Hosted && IsClient() && hosted::HostWillJudge() && b.viewRead &&
+            (b.row->hosted != HostedMode::Effect || effect::Ready());
+    if (b.ask && (b.row->hosted == HostedMode::Cancel || b.row->hosted == HostedMode::Surface)) {
         if (!hosted::CancelOff()) return CancelHosted(b);
         ++coop::shots::detail::MutCounters().hostedOwnRan;   // the red: the body runs here
     }
+    // An effect row's effect is refused by what the call means while its body runs (the window closes at the body's post). A client
+    // in a session never runs a world-changing effect itself: with the hook that refuses it not live the use is CANCELLED here, sound
+    // and all; when the host cannot be asked the body runs and its effect is refused all the same, counted as held with its reason.
+    // Only with no session does the body run as the game made it (the Running test above).
+    if (b.row->hosted == HostedMode::Effect && IsClient()) {
+        if (!effect::CanRefuse(*b.row)) {
+            b.open = false;
+            ++g_counters.bodies;
+            effect::NoteCancelled(*b.row);
+            return SG::Verdict::Cancel;
+        }
+        if (b.ask) SendShot(b, EndOf(b));
+        effect::Open(*b.row, call.function, b.ask ? nullptr : effect::HeldWhy(hosted::HostWillJudge(), b.viewRead));
+    }
+    // The host's own item fires natively: nothing of it is refused, and its look is told to the near watchers at its post.
+    if (b.row->hosted == HostedMode::Effect && !IsClient()) effect::OpenHost(*b.row, call.function);
     return SG::Verdict::Run;
 }
 
 template <int B>
-void OnFirePost(const SG::Call&) {
+void OnFirePost(const SG::Call& call) {
     static_assert(B >= 0 && B < kBodies, "a body's instantiation is a place of the per-body arrays");
     Body& b = g_body[B];
     if (!b.open) return;
     b.open = false;
     ++g_counters.bodies;
+    // An effect row's report, if any, went at the body's start: its window closes and nothing more is sent.
+    if (b.row->hosted == HostedMode::Effect && IsClient()) {
+        effect::Close(call.function);
+        return;
+    }
+    // The host's own effect row: the look of the add its body made is told to the near watchers (MTA relays a shot by its source,
+    // whoever it is). The body then goes on to its cue as any hosted row's own shot does.
+    if (b.row->hosted == HostedMode::Effect) {
+        // With no peer ready there is nobody to tell: the window just closes.
+        const float origin[3] = {b.origin.X, b.origin.Y, b.origin.Z};
+        if (!AnyPeerReady()) effect::Close(call.function);
+        else effect::CloseHost(call.function, coop::players::Registry::Get().LocalPeerId(), b.seq, b.viewRead ? origin : nullptr);
+    }
+    // A dissolve row's local actor is finished now: it is hidden and its tick off before the engine ticks it.
+    if (IsClient() && b.row->hosted == HostedMode::Dissolve && b.nBorn > 0) hosted::PrepareHeld(b.seq);
     const bool say = g_bodiesSaid < kSaidCap;
     if (say) ++g_bodiesSaid;
     SettleOrigin(b);
@@ -519,7 +566,7 @@ bool RouteShotCall(const SG::Call& c, SG::Verdict& verdict) {
     return true;
 }
 
-// The thirteen bodies, one row each: the count is asserted against kBodies, which sizes every per-body array, so a body added
+// The twelve bodies, one row each: the count is asserted against kBodies, which sizes every per-body array, so a body added
 // here and not there (or the reverse) does not build.
 constexpr BodyDef kDefs[] = {
     {&kRowFireGun,      L"prop_funGun_C",                0, &OnFirePre<0>, &OnFirePost<0>},
@@ -533,8 +580,12 @@ constexpr BodyDef kDefs[] = {
     {&kRowFireDoohickey, L"prop_funGun_doohickey_C",    11, &OnFirePre<8>, &OnFirePost<8>},
     {&kRowSonicUse,     L"prop_sonicGun_C",             12, &OnFirePre<9>, &OnFirePost<9>},
     {&kRowEvilHit,      L"prop_erieHold_evil_C",        13, &OnFirePre<10>, &OnFirePost<10>},
-    {&kRowStarsUse,     L"prop_ceilingstarsSpawn_C",    14, &OnFirePre<11>, &OnFirePost<11>},
-    {&kRowPlungerThrow, L"prop_plunger_C",              15, &OnFirePre<12>, &OnFirePost<12>},
+    {&kRowPlungerThrow, L"prop_plunger_C",              15, &OnFirePre<11>, &OnFirePost<11>},
+    // The inator's body is every inator's: the row is the class's (the cookinator's), and another inator has none.
+    {&kRowCookUse,      L"prop_inator_C",                0, &OnFirePre<12>, &OnFirePost<12>},
+    {&kRowZeroGravityUse, L"prop_zerogun_C",            17, &OnFirePre<13>, &OnFirePost<13>},
+    {&kRowDisintegrateUse, L"prop_arirDisint_C",        18, &OnFirePre<14>, &OnFirePost<14>},
+    {&kRowStarsUse,     L"prop_ceilingstarsSpawn_C",    31, &OnFirePre<15>, &OnFirePost<15>},
 };
 static_assert(sizeof(kDefs) / sizeof(kDefs[0]) == kBodies, "every watched body has one row of kDefs");
 
@@ -582,6 +633,7 @@ void Install(coop::net::Session* s) {
     cue::Install(s);
     outbox::Install(s);
     hosted::Install(s);
+    effect::Install(s);
     coop::hit_intent::SetShotRouter(&RouteShotCall);
     if (AllSettled()) return;
     const uint64_t now = coop::net::NowMs();
@@ -634,6 +686,8 @@ void Tick() {
         }
     }
     SendRetired();
+    hosted::TickHeld();
+    effect::Tick();
     // A client lets go what the hand announce held; the host serves its senders' queues. Each is idle on the other role.
     outbox::Tick();
     judge::Tick();
@@ -650,14 +704,21 @@ bool OnBirth(void* sourceObject, void* born) {
         if (!b.open || !b.row) continue;
         void* fn = b.fn.Get();
         if (!fn || !SG::IsBodyActive(fn) || !ShotClassMatches(*b.row, cls)) continue;
-        // A hosted shot is the host's to make: a client's own birth is dissolved (a dissolve row) or counted as one this
-        // client made (a cancel row whose cancel the red turned off); the host's own is its world's, held by no registry.
+        // A hosted shot is the host's to make: a client's own birth is held for the confirm (a dissolve row) or counted as
+        // one this client made (a cancel row whose cancel the red turned off, or a body that asked nothing of the host); the
+        // host's own is its world's, held by no registry.
         if (b.row->kind == Kind::Hosted) {
             if (b.nBorn < UINT8_MAX) ++b.nBorn;
             if (!IsClient()) return false;
-            if (b.row->hosted == HostedMode::Dissolve && !hosted::DissolveOff()) {
-                ++coop::shots::detail::MutCounters().hostedDissolved;
-                return true;
+            if (b.row->hosted == HostedMode::Dissolve && b.ask && !hosted::DissolveOff()) {
+                // The red: dissolved at its birth, before any cue.
+                if (hosted::DissolveEarly()) {
+                    ++coop::shots::detail::MutCounters().hostedDissolvedEarly;
+                    return true;
+                }
+                // The body waits, hidden, for the host's confirm (hosted::Confirm), or its row's lifetime bound.
+                hosted::HoldLocal(b.seq, born, b.row->maxLifeMs);
+                return false;
             }
             ++coop::shots::detail::MutCounters().hostedOwnMade;
             return false;
@@ -683,7 +744,7 @@ bool OnBirth(void* sourceObject, void* born) {
 
 bool HostedReachBodyActive() {
     for (const Body& b : g_body) {
-        if (!b.open || !b.row || b.row->hosted != HostedMode::Reach) continue;
+        if (!b.open || !b.row || b.row->hosted != HostedMode::Reach || !b.ask) continue;
         void* fn = b.fn.Get();
         if (fn && SG::IsBodyActive(fn)) return true;
     }
@@ -698,11 +759,13 @@ uint16_t SeqOf(void* actor) {
 }
 
 void OnWorldChange() {
+    hosted::Forget();
     registry::Clear();
     ForgetBodies();
     outbox::OnWorldChange();
     judge::OnWorldChange();
     cue::OnWorldChange();
+    effect::OnDisconnect();
     show::OnWorldChange();
 }
 
@@ -715,11 +778,13 @@ void OnDisconnect() {
                 static_cast<unsigned long long>(g_counters.unrowed),
                 static_cast<unsigned long long>(g_counters.claimed),
                 static_cast<unsigned long long>(g_counters.lost));
+    hosted::Forget();
     registry::Clear();
     ForgetBodies();
     outbox::OnDisconnect();
     judge::OnDisconnect();
     cue::OnDisconnect();
+    effect::OnDisconnect();
     show::OnDisconnect();
     ResetWire();
     coop::shots::detail::ResetCounters();

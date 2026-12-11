@@ -33,9 +33,13 @@ list with name, players, version, world and age, one word for how a lobby's play
 connection line),
 an amber mark on a version pair that differs from ours, which always means the connect will be
 refused, a Host button and a Join. A "Hide incompatible" checkbox beside Back leaves those
-refused lobbies out of the list, and a "Hide locked" one beside it the lobbies that ask for a
-password; the status pane says how many are hidden. Both start unchecked and are remembered in
-`browser.hide_incompatible` and `browser.hide_locked` (`ui/server_browser_filter`). A grip in
+refused lobbies out of the list (the Join gate's own test, `session_manager::VersionMismatchTier`),
+and a "Hide locked" one beside it the lobbies that ask for a password; the status pane says how
+many are hidden, and shows a box's explanation on its notice line while the pointer is on it (a
+fresh notice keeps the line until it expires). Both start unchecked and are remembered in
+`browser.hide_incompatible` and `browser.hide_locked` (`ui/server_browser_filter`); the list is
+filtered when a fetch lands or a box is pressed. The fallback browser has the same two boxes,
+each with a `(?)` tooltip. A grip in
 the window's bottom right corner resizes it, centred, from its 980 by 662 units up to the screen;
 only the server names' column and the list's height grow, while the facts beside each name and the
 panes on the right keep their widths. The size is remembered in `browser.width` and
@@ -127,28 +131,33 @@ the budget keeps refilling, and the arithmetic says the whole character set fits
 about 86% of it, with a detector watching for the packing failure that arithmetic would miss
 (`ui/atlas_watch`). While any interactive surface is up the overlay
 captures input, suppresses the game's cursor recentring and hands the pointer back on close
-(`ui/input_focus`, `ui/overlay_cursor`); a keystroke typed into a text field never also fires a
+(`coop/input/input_owner`, `ui/overlay_cursor`); a keystroke typed into a text field never also fires a
 game bind.
 
 F1 opens the menu: a category tree whose developer categories are hidden unless the developer
 switch is on (`ui/dev_menu`). Each entry carries a role gate beside that switch: for everyone, the host
 of a live session, the host or a solo game (whoever writes the world), a client, or a client whose host lets
-players use cheats. For every player it holds Cosmetics (skins on a live mannequin,
-the nameplate preference, the nickname colour, the font and size), Network (the live statistics
+players use cheats. For every player it holds Appearance (skins on a live mannequin,
+the nameplate preference, the nickname colour), Interface (the chat preferences, and the font and size under
+"Text and size"), Network (the live statistics
 panel), World (the rules this peer runs under), Voice, Report a bug (saves a report file with
 your logs; nothing is sent), and on the host Administration (online,
 offline and banned players with teleport, kick, ban and unban, and the server's settings, changed
 through the same `/set` and `/reset` commands a person types).
-The "changed skin" chat lines show while both the player's own `ui.chat.skin_changes` (Cosmetics, beside the peer
+A search box heads the tree: typing lists the controls whose label, help or player words match every word typed, in the
+player's language or in English, and a click opens that pane, scrolls to the control and flashes it once. Each pane
+declares its own entries beside its drawing code (`ui/f1_search`); nothing lists every control in one place `[?]`.
+The "changed skin" chat lines show while both the player's own `ui.chat.skin_changes` (Interface > Chat, beside the peer
 action lines) and the host's `chat.skin_changes` (a server setting) are on (Ghezra/Multivoid issue 56).
 
 The host, and a solo player, also see **Host tools**, with no developer switch: Items (every prop the
 game lists, from its own prop renderer's name table, searchable, with a count, spawned in front of the host
 or at any player in the session), Economy (the balance, preset steps and a custom amount, added or removed),
-Events (the game's events by kind; a red event, one that advances the story or moves players, needs a
-Ctrl+click), Entities (the game's creatures), World (snow, the clock, and helpers for the players: restore
-vitals for everyone or one player, bring the clients or one player to the host, go to a player), Myself
-(the free camera and position readout the host grants itself) and, on a host, Player cheats. A client sees
+Events (the game's events by kind; a Dangerous event, one that advances the story or moves players, needs a
+Ctrl+click), Entities (the game's creatures), Time and weather (snow and the clock) and Myself (restore vitals, the free
+camera and position readout the host grants itself). What the host's tools do to other players is in
+Administration > Players: restore vitals, bring to the host and go to a player, for one row or for everyone.
+A client sees
 **Player tools** instead: Myself (unstuck onto the nearest safe floor, the free camera and position readout when
 the host grants them) and, only while the host's setting "Let players use cheats" (`net.allow_player_cheats`,
 a replicated server row, off by default, also in Administration > Server settings) is on and the host has not withheld the
@@ -282,7 +291,7 @@ scoreboard fills as roster rows arrive; nameplates appear with each puppet's fir
 | the main menu and the native screens | `ui/multiplayer_menu`, `ui/server_browser_native` with `ui/server_browser_rows`, `ui/server_browser_tabs`, `ui/server_browser_actions`, `ui/server_browser_panels`, `ui/server_browser_surface`, `ui/host_window_native`, `ui/host_save_picker`, `ui/host_session_settings`, `ui/host_session_choices`, `ui/browser_input_screens`, `ui/native_screen`, `ui/native_text_field`, `ue_wrap/engine/umg_build` |
 | the fallback browser | `ui/server_browser` |
 | joining and failing | `ui/loading_screen`, `ui/join_curtain`, `ui/end_reason_dialog`, `ui/boot_warning_dialog`, `ui/console` |
-| the overlay host | `ui/imgui_overlay`, `ui/overlay_seams`, `ui/overlay_backend`, `ui/overlay_backend_dx11`, `ui/overlay_backend_dx12`, `ui/overlay_backend_vk`, `ui/overlay_backend_vk_frame`, `ui/overlay_cursor`, `ui/input_focus`, `ui/fonts`, `ui/atlas_watch`, `ui/scale`, `ui/style` |
-| the F1 panels | `ui/dev_menu`, `ui/skins_panel`, `ui/voice_panel`, `ui/world_rules_panel`, `ui/net_stats_panel`, `ui/admin_panel`, `ui/server_settings_pane`, `ui/bug_report_pane`, `ui/config_review_panel` |
-| the HUD | `ui/hud`, `ui/chat_input`, `ui/chat_view`, `ui/scoreboard`, `ui/voice_icons`, `ui/menu_sfx`, `ui/link_format`, `coop/player/vidcam_hint`, `ue_wrap/devices/video_camera` |
+| the overlay host | `ui/imgui_overlay`, `ui/overlay_seams`, `ui/overlay_backend`, `ui/overlay_backend_dx11`, `ui/overlay_backend_dx12`, `ui/overlay_backend_dx12_textures`, `ui/overlay_backend_handles`, `ui/overlay_backend_vk`, `ui/overlay_backend_vk_frame`, `ui/overlay_cursor`, `ui/fonts`, `ui/atlas_watch`, `ui/overlay_texture_probe`, `ui/scale`, `ui/style` |
+| the F1 panels | `ui/dev_menu`, `ui/f1_search` (the settings search), `ui/skins_panel`, `ui/voice_panel`, `ui/world_rules_panel`, `ui/net_stats_panel`, `ui/admin_panel`, `ui/server_settings_pane`, `ui/bug_report_pane`, `ui/config_review_panel` |
+| the HUD | `ui/hud`, `ui/chat_input`, `ui/chat_view`, `ui/chat_emotes`, `ui/chat_emoji_popup`, `ui/chat_emoji_picker`, `ui/scoreboard`, `ui/voice_icons`, `ui/menu_sfx`, `ui/link_format`, `coop/player/vidcam_hint`, `ue_wrap/devices/video_camera` |
 | tests | the browser screenshot run and the four-peer scoreboard capture, both scripted on the rig |

@@ -1,4 +1,4 @@
-// coop/props/prop_act_hostact.cpp -- the host action family (family 211 of prop_act's registry): a client's action 4 on a world
+// coop/props/prop_act_hostact.cpp -- the host action family (family 27 of prop_act's registry): a client's action 4 on a world
 // prop that makes props and moves a count of its own, run by the host so what it makes and the count are the host's.
 //
 // 0.9.0n, each one's actionOptionIndex on action 4: a bandage bag replaces itself with its opened bag (lib.replaceProp) and
@@ -23,6 +23,7 @@
 #include "coop/props/prop_act_host.h"
 #include "coop/props/prop_act_judge.h"
 #include "coop/props/prop_act_request.h"
+#include "coop/props/prop_act_run.h"
 #include "coop/props/prop_act_state.h"
 
 #include "ue_wrap/actors/prop_use.h"
@@ -46,6 +47,7 @@ namespace K  = coop::prop_act_kit;
 namespace sg = ue_wrap::script_gate;
 namespace RQ = coop::prop_act_request;
 namespace PF = coop::prop_act_families;
+namespace RU = coop::prop_act_run;
 using coop::prop_act_host::Tally;
 
 UE_FACT_FN(kRowBag, "prop_act_hostact", L"prop_bandageBag_C", L"actionOptionIndex", Declared);
@@ -90,9 +92,12 @@ sg::Verdict PreAction(const sg::Call& c) {
     const uint8_t kind = KindOf(c.object);
     // Nothing to give: the game's own verb does nothing (or shows its hint) and runs.
     if (!kind || !Gives(kind, c.object)) return sg::Verdict::Run;
+    // A copy the host does not own is the game's own; a shared one never runs the body here, whatever the ask came to.
+    EL::ElementId eid = EL::kInvalidId;
+    if (!PF::SharedTarget(c.object, EL::ElementType::Prop, eid)) return sg::Verdict::Run;
     const bool ok = K::Ask(c.object, EL::ElementType::Prop, N::PropActFamily::HostAction, kind);
-    UE_LOGI("prop_act_hostact: CLIENT %s asked of the host (ok=%d)", kWhat[kind], ok ? 1 : 0);
-    return ok ? sg::Verdict::Cancel : sg::Verdict::Run;
+    UE_LOGI("prop_act_hostact: CLIENT %s of eid %u asked of the host (ok=%d)", kWhat[kind], static_cast<unsigned>(eid), ok ? 1 : 0);
+    return sg::Verdict::Cancel;
 }
 
 // ---- the host's half ----
@@ -120,7 +125,7 @@ bool ApplyHostRun(N::Session&, uint8_t slot, const N::PropActRequestPayload&, vo
         if (ok && *bricks <= 0) E::DestroyActor(target);
     } else {
         const K::HostRunScope running;
-        ok = ue_wrap::prop_use::CallActionOptionIndex(target, K::BodyOf(slot), nullptr, {}, kAction, nullptr);
+        ok = ue_wrap::prop_use::CallActionOptionIndex(target, RU::BodyOf(slot), nullptr, {}, kAction, nullptr);
     }
     UE_LOGI("prop_act_hostact: HOST slot %u's %s ran (ok=%d)", static_cast<unsigned>(slot), kWhat[kind], ok ? 1 : 0);
     return ok;

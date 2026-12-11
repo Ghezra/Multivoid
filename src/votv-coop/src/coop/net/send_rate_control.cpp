@@ -159,8 +159,9 @@ SendRateControl::LawKind SendRateControl::Steer_(Measured& m) {
     // at most one packet in flight (BaseHistory). That is not the refuted family
     // (docs/send-path.md): those laws compared against their own LOADED past, so a standing queue
     // became the baseline; a queue of ours cannot enter this one, because a probe sent under load
-    // is not admitted. RFC 6817 section 2.5 (LEDBAT) keeps the same per-minute history; libutp
-    // keeps 13 minutes, we keep 10.
+    // is not admitted. Until the first admitted probe the reference is the lowest transport ping
+    // the link has shown, a minimum that a queue cannot raise (BaseMs_). RFC 6817 section 2.5
+    // (LEDBAT) keeps the same per-minute history; libutp keeps 13 minutes, we keep 10.
 
     // An idle link decides nothing. A rate is a CEILING, so with nothing queued it costs nothing to
     // leave where it is -- and a rate raised on an empty link is the rate the next burst opens at,
@@ -197,10 +198,10 @@ SendRateControl::LawKind SendRateControl::Steer_(Measured& m) {
     // The queue is what the in-flight bytes cost beyond the link's own base round trip. In-flight
     // time CONTAINS the round trip, so at a relay's 190-420 ms the raw number reads as queue where
     // there is none; the thresholds compare the part above the base. Before a base exists the
-    // queue is the transport's own ping: a min-filtered floor of the path, so no queue of ours stands in it. A link busy
-    // from its first second -- a joiner asks for the host's world as it connects -- admits no probe, and with no base
-    // at all the whole round trip read as queue: at 200 ms the law held a 20 MB world at 47 KB/s, never climbing. The
-    // measured base takes over once a probe is admitted.
+    // queue is read from the lowest transport ping the link has shown (BaseMs_). A link busy from
+    // its first second -- a joiner asks for the host's world as it connects -- admits no probe, and
+    // with no base at all the whole round trip read as queue: at 200 ms the law held a 20 MB world
+    // at 47 KB/s, never climbing. The measured base takes over once a probe is admitted.
     const int baseMs = BaseMs_(m);
     m.queueMs = baseMs >= 0 ? (m.inflightMs > baseMs ? m.inflightMs - baseMs : 0) : m.inflightMs;
 
@@ -248,15 +249,25 @@ SendRateControl::LawKind SendRateControl::Steer_(Measured& m) {
 }
 
 int SendRateControl::BaseMs_(const Measured& m) {
+    // The floor, not the ping itself. GNS's m_nPing is the average of the two best of the last three
+    // samples (steamnetworkingsockets_stats.cpp:164), each timed from the moment a datagram leaves GNS
+    // to its ack (steamnetworkingsockets_snp.cpp:1194), so it rises with any queue behind that point:
+    // as the base it would read a standing queue as zero. A minimum cannot rise with a queue, and the
+    // link's first sample is the handshake's round trip, taken before any transfer. The measured base
+    // takes over at the first admitted probe.
     const int measured = m.base.Min();
-    if (measured >= 0) return measured;
-    return m.last.gnsPingMs > 0 ? m.last.gnsPingMs : -1;
+    return measured >= 0 ? measured : m.pingFloorMs;
+}
+
+void SendRateControl::NotePingFloor_(Measured& m, int pingMs) {
+    if (pingMs <= 0) return;
+    if (m.pingFloorMs < 0 || pingMs < m.pingFloorMs) m.pingFloorMs = pingMs;
 }
 
 void SendRateControl::FormatBase_(const Measured& m, char* buf, size_t cap) {
     const int base = m.base.Min();
     if (base >= 0)                  snprintf(buf, cap, "%d ms", base);
-    else if (m.last.gnsPingMs > 0)  snprintf(buf, cap, "%d ms (ping)", m.last.gnsPingMs);
+    else if (m.pingFloorMs >= 0)    snprintf(buf, cap, "%d ms (ping floor)", m.pingFloorMs);
     else                            snprintf(buf, cap, "-");
 }
 
@@ -350,6 +361,44 @@ bool SendRateControl::RunSelftest() {
     check(r.count == kBaseHistMinutes && r.Min() == 50,
           "the eleventh push drops the oldest minute");
 
+    // The law against a link with no admitted probe, driven by Steer_ with a hand-built block: 1 MB/s
+    // delivered, so each 1000 B unacknowledged is one millisecond in flight.
+    auto steered = [](SendRateControl::Measured& m, int pingMs, int inflightMs) {
+        NotePingFloor_(m, pingMs);
+        m.last.gnsPingMs = pingMs;
+        m.last.sentUnackedReliable = inflightMs * 1000;
+        return Steer_(m);
+    };
+    auto warm = []() {
+        Measured m{};
+        m.demand = 4 * kIdleDemandBytes;
+        m.servedSamples = kServedWarmupSamples;
+        m.servedBps = m.relBps = 1'000'000;
+        for (int64_t& v : m.servedRing) v = 1'000'000;
+        m.rateBps = StartRateBps();
+        return m;
+    };
+    Measured idle = warm();
+    NotePingFloor_(idle, -1);
+    NotePingFloor_(idle, 0);
+    check(BaseMs_(idle) == -1, "a link that has shown no ping has no base");
+    Measured q = warm();
+    check(steered(q, 200, 10) == LawKind::Climb && BaseMs_(q) == 200,
+          "no admitted probe, first ping 200 ms with little in flight: the base is 200");
+    check(steered(q, 600, 650) == LawKind::Brake && BaseMs_(q) == 200 && q.queueMs == 450,
+          "the ping rising to 600 with 650 ms in flight is a 450 ms queue over the 200 floor, and brakes");
+    check(steered(q, 150, 160) == LawKind::Climb && BaseMs_(q) == 150,
+          "a lower ping lowers the floor");
+    Measured p = warm();
+    steered(p, 200, 10);
+    check(steered(p, 200, 240) == LawKind::Climb && p.queueMs == 40,
+          "the same link at 240 ms in flight and ping 200 is a 40 ms queue and climbs: the dead band is left");
+    Measured w = warm();
+    steered(w, 200, 10);
+    w.base.Note(100);
+    check(BaseMs_(w) == 100 && steered(w, 200, 350) == LawKind::Dead && w.queueMs == 250,
+          "an admitted base of 100 wins over the ping floor of 200: 350 ms in flight is 250 over it, the dead band");
+
     const bool ok = (pass == total);
     if (ok) UE_LOGI("send_rate_control selftest: PASS (%d/%d cases)", pass, total);
     else    UE_LOGE("send_rate_control selftest: FAIL (%d/%d cases)", pass, total);
@@ -412,6 +461,7 @@ void SendRateControl::Sample(int slot, const LinkSample& in, uint64_t nowMs) {
                static_cast<int64_t>(in.pendingUnreliable) +
                static_cast<int64_t>(in.backlogBytes);
     m.last = in;
+    NotePingFloor_(m, in.gnsPingMs);
     // Published before any return below, so the game thread's view is never older than this pass.
     // The delivered count is clamped monotone: the header bias makes a sample read low, and the read
     // order (the status before `queued`, which a send between them raises) can make one read high,
@@ -527,7 +577,7 @@ void SendRateControl::Sample(int slot, const LinkSample& in, uint64_t nowMs) {
                            ? static_cast<int>(m.rttSumWindow / m.rttCountWindow)
                            : -1;
     // How much of the last round trip is queue: the whole point of timing our own probe, since
-    // GNS's min-filtered ping cannot show it.
+    // GNS's smoothed ping cannot show it (it follows the queue, steamnetworkingsockets_stats.cpp:164).
     const int queueDelay = (m.rttLastMs >= 0 && rttMin >= 0) ? m.rttLastMs - rttMin : -1;
 
     // `over` is the number this arc exists to bound: the rate the transport is pacing at, over the
@@ -577,7 +627,7 @@ bool SendRateControl::NextProbe(int slot, uint64_t nowMs, LinkProbePayload& out)
     // A busy link is probed ten times a second, an idle one once -- and the idle case is what gives
     // rttMin an UNLOADED reading to be the minimum of. Probing only under load would make every
     // sample a loaded one, and a minimum over loaded samples absorbs the very queue the baseline
-    // exists to expose: the defect that disqualifies the transport's own min-filtered ping.
+    // exists to expose: the defect that disqualifies the transport's own smoothed ping as a base.
     const uint64_t interval = m.busy ? kProbeIntervalMs : kIdleProbeIntervalMs;
     if (m.lastProbeMs != 0 && nowMs - m.lastProbeMs < interval) return false;
     ExpireOutstanding_(m, nowMs);
@@ -651,9 +701,10 @@ void SendRateControl::NoteProbeReply(int slot, const LinkProbePayload& reply, ui
         // The law is NOT run here: a reply is recorded and reported, and the admitted ones (the
         // wire nearly empty as the probe left) fold into the base the law reads on its own 10 Hz
         // sample, so a reading moves no rate at the moment it arrives. It is the only true round
-        // trip we can see -- the transport's own ping read 0 in every sample of both archived
-        // runs -- and the cross-check that says whether the byte-derived `inflight` is telling
-        // the truth about a real link.
+        // trip we can see under load -- the transport's own ping read 0 in every sample of both
+        // archived runs, and it follows a queue where this probe's minimum does not -- and the
+        // cross-check that says whether the byte-derived `inflight` is telling the truth about a
+        // real link.
         return;
     }
     // An echo for a token we do not have outstanding: a reply that came back after its probe was

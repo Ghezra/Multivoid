@@ -209,7 +209,7 @@ constexpr const wchar_t* kPuffBurstOutputs[] = {L"mushroomSpore_C", nullptr};
 // body (coop/world/spawn_authority); a client's own cigarette keeps its own fire, as an owner with no element does.
 constexpr const wchar_t* kFireOutputs[] = {L"fire_C", nullptr};
 // Ghezra/Multivoid's own sources' outputs:
-// A goose plush's break mints a hundred Rufus (a client's break is asked of the host, coop/props/prop_act_shot).
+// A goose plush's break mints a hundred Rufus (the host's break).
 constexpr const wchar_t* kGooseOutputs[] = {L"rufus_C", nullptr};
 // An arir crate's first use mints an Ariral slapper (a client's is asked of the host, coop/props/prop_act_curio).
 constexpr const wchar_t* kArirCrateOutputs[] = {L"arirSlapper_C", nullptr};
@@ -251,6 +251,10 @@ constexpr const wchar_t* kOilOutputs[] = {L"grime_oil_C", nullptr};
 constexpr const wchar_t* kSummonerOutputs[] = {L"ufoAlienDropper_C", nullptr};
 // The star spawner's ceiling stars; a client's are the host's to make (coop/shots/shot_hosted).
 constexpr const wchar_t* kStarsOutputs[] = {L"ceilingstars_C", nullptr};
+// The fireball gun's fire spawns a fireball_C; a client's is the host's to make (coop/shots/shot_hosted).
+constexpr const wchar_t* kFireballGunOutputs[] = {L"fireball_C", nullptr};
+// The evil Erie hold's 100th hit leaves its drag-off; a client's is the host's to make (coop/shots/shot_hosted).
+constexpr const wchar_t* kEvilErieOutputs[] = {L"erieDrag_C", nullptr};
 // A thrown plunger's projectile; a client's is the host's to make (coop/shots/shot_hosted).
 constexpr const wchar_t* kPlungerOutputs[] = {L"plungerProjectile_C", nullptr};
 constexpr ExSpawnSource kExSpawnSources[] = {
@@ -339,6 +343,7 @@ constexpr ExSpawnSource kExSpawnSources[] = {
     {L"ominousBunny_C",          kBunnySpawnerOutputs},      // the angry bunny its end mints
     {L"event_arirFuelsAtv_C",    nullptr},                   // the Ariral that fuels and mends the ATV
     {L"event_arirFuelsAtv_toolbox_C", nullptr},
+    {L"prop_funGun_fireballgun_C", kFireballGunOutputs},  // the fireball gun's fireball
 };
 
 // The spawns a client's copy of a source makes that no refusal reaches: the cave spawner's begin-play loop mints its

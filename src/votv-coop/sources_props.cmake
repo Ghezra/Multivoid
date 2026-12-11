@@ -5,8 +5,10 @@
 
 set(VOTVCOOP_PROPS_SOURCES
     src/coop/props/prop_act_decide.cpp
+    src/coop/props/prop_act_destroyed.cpp
     src/coop/props/prop_act_host.cpp
     src/coop/props/coast_grab.cpp
+    src/coop/props/prop_act_commit.cpp
     src/coop/props/prop_act_judge.cpp
     src/coop/props/photo_flash_sync.cpp
     src/coop/props/soap_sync.cpp
@@ -35,23 +37,22 @@ set(VOTVCOOP_PROPS_SOURCES
     src/coop/props/prop_act_fire_ask_host.cpp
     src/coop/props/prop_act_rune.cpp
     src/coop/props/prop_act_crate.cpp
+    src/coop/props/prop_act_kit.cpp
+    src/coop/props/prop_act_consume.cpp
+    src/coop/props/prop_act_kitchen.cpp
+    src/coop/props/prop_act_stock.cpp
+    src/coop/props/prop_act_torch.cpp
+    src/coop/props/prop_act_usedon.cpp
+    src/coop/props/prop_act_hostact.cpp
+    src/coop/props/prop_act_gadget.cpp
+    src/coop/props/prop_act_touch.cpp
+    src/coop/props/prop_act_self.cpp
+    src/coop/props/prop_act_curio.cpp
+    src/coop/props/prop_act_critter.cpp
     src/coop/props/prop_act_hive.cpp
     src/coop/props/prop_act_switch.cpp
     src/coop/props/prop_act_lines.cpp
     src/coop/props/prop_act_omega.cpp
-    src/coop/props/prop_act_usedon.cpp
-    src/coop/props/prop_act_hostact.cpp
-    src/coop/props/prop_act_torch.cpp
-    src/coop/props/prop_act_kit.cpp
-    src/coop/props/prop_act_self.cpp
-    src/coop/props/prop_act_touch.cpp
-    src/coop/props/prop_act_shot.cpp
-    src/coop/props/prop_act_stock.cpp
-    src/coop/props/prop_act_consume.cpp
-    src/coop/props/prop_act_gadget.cpp
-    src/coop/props/prop_act_kitchen.cpp
-    src/coop/props/prop_act_curio.cpp
-    src/coop/props/prop_act_critter.cpp
     src/coop/props/verb_birth.cpp
     src/coop/props/prop_act_ask.cpp
     src/coop/props/prop_act_replay.cpp
@@ -70,7 +71,6 @@ set(VOTVCOOP_PROPS_SOURCES
     src/coop/props/remote_prop_destroy.cpp
     src/coop/props/roomba_sync.cpp
     src/coop/props/prop_act_churn.cpp
-    src/coop/props/custom_picture_sync.cpp
     src/coop/props/fireext_thrust_sync.cpp
     src/coop/props/fireext_sync.cpp
     src/coop/props/fishing_sync.cpp
@@ -137,6 +137,10 @@ set(VOTVCOOP_PROPS_SOURCES
     src/coop/props/prop_spawn_authoring.cpp
     src/coop/props/prop_snapshot.cpp
     src/coop/props/prop_save_data.cpp
+    src/coop/props/prop_save_data_lane.cpp
+    src/coop/props/record_bulk_sink.cpp
+    src/coop/props/record_feeder.cpp
+    src/coop/props/record_feeder_selftest.cpp
     src/coop/props/prop_birth_ledger.cpp
     src/coop/props/prop_nametag.cpp
     src/coop/props/disc_record_ceiling.cpp
@@ -167,7 +171,8 @@ set(VOTVCOOP_PROPS_SOURCES
     src/coop/props/trash_pile_sync.cpp
     src/coop/props/trash_mirror.cpp
     src/coop/props/trash_clump_pose_stream.cpp
-    src/coop/props/trash_sweep.cpp
+    src/coop/props/trash_roll.cpp
+    src/coop/props/clump_birth.cpp
     src/coop/props/prop_drive_host.cpp
     src/coop/props/prop_rest_sync.cpp
     src/coop/props/phys_cost.cpp

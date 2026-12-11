@@ -11,6 +11,7 @@
 
 #include <cstddef>
 #include <cstdint>
+#include <optional>
 
 namespace ue_wrap::umg {
 
@@ -19,6 +20,9 @@ namespace ue_wrap::umg {
 // super-walk, so it is resolved once on UPanelWidget. Returns the created slot, or nullptr.
 void*   AddChild(void* panel, void* child);
 bool    RemoveChild(void* panel, void* child);
+// UPanelWidget::ClearChildren: detach every child (the objects survive). GAME THREAD. False, said once
+// with the function's name, when the dispatch was refused.
+bool    ClearChildren(void* panel);
 int32_t ChildCount(void* panel);
 
 // UPanelWidget::GetChildIndex: where this widget is, asked of the panel rather than inferred; -1
@@ -38,7 +42,15 @@ bool    SetContent(void* contentWidget, void* child);
 
 // The widget switcher.
 bool    SwitcherSetIndex(void* switcher, int32_t index);
-int32_t SwitcherIndex(void* switcher);
+// nullopt = no reading (no switcher, the function unresolved, no param frame, or the dispatch refused or
+// faulted); every such failure is counted and logged, rate-limited, with which of the four it was. A
+// reading is the switcher's own index, which may be negative when the game leaves none active.
+std::optional<int32_t> SwitcherIndex(void* switcher);
+
+// UWidget::GetIsEnabled, through the UFunction. GAME THREAD. nullopt when the widget is null, the function
+// unresolved or the dispatch refused (said once), so "no reading" is never mistaken for "disabled". (The visibility
+// read is WidgetVisibility, below.)
+std::optional<bool> WidgetIsEnabled(void* widget);
 
 // Slate style cloning. FSlateBrush is 0x88 bytes and carries an unreflected shared-pointer
 // resource handle in the gap between its reflected members and its trailing bitfield bools,
@@ -71,6 +83,34 @@ bool SetImageTint(void* image, const FLinearColor& tint);
 // scrim is exactly that), so a scrim needs no donor and no art. A raw write; call before
 // attaching.
 bool SetImageTintRaw(void* image, const FLinearColor& tint);
+
+// The engine's own image import of a PNG/JPG/BMP byte buffer into a new UTexture2D
+// (KismetRenderingLibrary::ImportBufferAsTexture2D, the call the game's own custom-image loader makes).
+// GAME THREAD. Null when the buffer is empty or above 16 MiB, when its own header (ue_wrap/engine/image_header)
+// names no size, one above kMaxImportSide on a side or above kMaxImportArea in pixels, or when the call fails; each
+// failing step is said once with the function's name. A refusal on the header is counted in ImportRefusals.
+//
+// LIFETIME. The texture comes back UNROOTED, in the engine's transient package, and nothing here holds or
+// frees it. An image that took it through SetImageTexture references it through its brush for as long
+// as the image lives; once the last image that showed it is gone, the collector frees it, which is how a
+// replaced preview is released. A caller that keeps the pointer across frames WITHOUT an image holds a
+// ue_wrap::GcPin on it (ue_wrap/core/gc_pin.h), whose destructor unroots it, and takes it through
+// reflection::IsLive before every use.
+void* CreateTextureFromImageBytes(const uint8_t* data, size_t size);
+// The decode bound is a COST bound, and a DECISION of ours: the byte cap cannot bound what an image costs to decode, so the
+// header's size is bounded too, in pixels (4096 x 4096 = 16.7 M, about 64 MB of RGBA) and on a side (8192, the engine's
+// texture side). The game's own preview is about 1080 a side, a tenth of that area.
+inline constexpr int32_t kMaxImportSide = 8192;
+inline constexpr int64_t kMaxImportArea = 4096ll * 4096ll;
+// How many images CreateTextureFromImageBytes refused on their header (no size, or past either bound). Game thread.
+uint32_t ImportRefusals();
+// The texture an image's brush shows now: the brush's resource object, read raw (the brush is a struct member of the image,
+// with no getter). Null for a null image or a brush with no resource. GAME THREAD (a read of a live widget).
+void* ImageBrushTexture(void* image);
+// UImage::SetBrushFromTexture; `matchSize` makes the brush take the texture's own size. GAME THREAD.
+// False when the image is null, the signature is not what this was written against, or the dispatch was
+// refused (each said once).
+bool  SetImageTexture(void* image, void* texture2D, bool matchSize = false);
 
 // USizeBox height and width, through the UFunctions: the values are plain fields, but the
 // override bits are a bitfield, and a raw write silently does nothing.
@@ -149,6 +189,11 @@ bool WidgetLocalSize(void* widget, FVector2D& outSize);
 // transform rather than arithmetic here. `screenPos` is client pixels. False when unavailable,
 // `out` untouched.
 bool CursorToWidgetAbsolute(const FVector2D& screenPos, FVector2D& out);
+
+// The widget's own live ESlateVisibility (UWidget::GetVisibility, read from the built SWidget): Visible 0,
+// Collapsed 1, Hidden 2, HitTestInvisible 3, SelfHitTestInvisible 4. nullopt when the read failed. Not
+// the effective visibility: a collapsed parent leaves the child's own value as it was.
+std::optional<uint8_t> WidgetVisibility(void* widget);
 
 // Why a widget takes no hits: the chain to the root, each link's live visibility logged
 // (GetVisibility reads the built SWidget). One HitTestInvisible anywhere removes the whole

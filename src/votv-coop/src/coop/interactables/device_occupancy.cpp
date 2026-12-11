@@ -17,6 +17,7 @@
 #include "ue_wrap/desk/device_screen.h"
 #include "ue_wrap/core/log.h"
 #include "ue_wrap/core/script_gate.h"
+#include "ue_wrap/engine/engine_mainplayer.h"
 #include "ue_wrap/facts/function_row.h"
 
 #include <atomic>
@@ -69,9 +70,10 @@ struct Record {
 };
 std::vector<Record> g_records;
 
-// The claim the interface driver holds, and the widget the edge poll saw last (the edge detector).
+// The claim the interface driver holds, the widget the edge poll saw last, and whether the local player is knocked down.
 std::wstring g_ifaceKey;
 void* g_localWidget = nullptr;
+bool g_localDown = false;
 
 constexpr uint16_t Mask(Driver d) { return static_cast<uint16_t>(1u << d.bit); }
 constexpr bool IsLane(Driver d) { return d.bit >= 1 && d.bit <= kMaxLanes; }
@@ -206,6 +208,21 @@ void CloseAll(coop::net::Session* s, bool sendReleases) {
         TellLanes(r.drivers, r.key, EndCause::Closed);
         FireClaimEnded(r.key);
     }
+}
+
+// The local player fell: each lane that holds a driver on a record is told the claim is to end (Requested), as when the host
+// asks for it. A lane finishes what it owes and Drops, so the release of the claim follows the claim on the reliable
+// stream; one that still waits for the host's answer keeps its driver until the answer or its own bound. The
+// interface driver is not asked: the tick drops it. An EndFn may Drop, so the keys are copied first.
+void AskLanesToEndOnFall() {
+    struct Held {
+        std::wstring key;
+        uint16_t drivers;
+    };
+    std::vector<Held> held;
+    for (const Record& r : g_records)
+        if (r.drivers & ~Mask(kInterface)) held.push_back({r.key, r.drivers});
+    for (const Held& h : held) TellLanes(h.drivers, h.key, EndCause::Requested);
 }
 
 // Force the local player out of its current interface, with the deny click and the chat line of `why` (`quiet`: with
@@ -443,7 +460,7 @@ void Install(coop::net::Session* session) {
     g_session.store(session, std::memory_order_release);
     claim_deny_gate::InstallObservers();
     WatchConsoleEnter();
-    desk_fsm_hold::InstallLifeListener();
+    desk_fsm_hold::InstallListeners();
 }
 
 void Tick() {
@@ -464,8 +481,36 @@ void Tick() {
         CloseAll(s, true);
         g_localWidget = nullptr;
         g_laterExit = LaterExit{};
+        g_localDown = false;
         return;
     }
+
+    // A ragdolled or dead player cannot stay seated in a device even if the game's ragdoll path left
+    // activeInterface set: while down, every tick exits an interface that shows (an editor's own quit first, while
+    // its record still stands for the text to ship), drops the interface driver, and keeps the baseline null, so no
+    // rising edge is taken while down and an interface that outlived its exit meets the stand-up as a rising edge,
+    // which claims it. On the tick of the fall each lane is told its claim is to end, the claim's release following
+    // its claim on the reliable stream. The host's own fall is raised by the ragdollMode watch for its reconcile
+    // (desk_fsm_hold), which ends the host's claims as it ends a client's. The dev red occupancy_knockdown_off skips
+    // this whole half and the host's end, as before the lane.
+    static const bool knockdownOff =
+        coop::config::ResolveFlag(coop::config_registry::rows::occupancy_knockdown_off);
+    bool isRagdoll = false, dead = false;
+    const bool down = !knockdownOff && ue_wrap::engine::ReadMainPlayerRagdollState(local, isRagdoll, dead) &&
+                      (isRagdoll || dead);
+    if (down) {
+        if (void* const widget = DS::ReadActiveInterface(local)) {
+            if (N::IsEditorWidget(widget)) N::CallQuit(widget, false);
+            DS::ForceExitInterface(local);
+        }
+        if (!g_ifaceKey.empty()) DropDriver(std::wstring(g_ifaceKey), kInterface, false);
+        if (!g_localDown) AskLanesToEndOnFall();
+        g_laterExit = LaterExit{};
+        g_localWidget = nullptr;
+        g_localDown = true;
+        return;
+    }
+    g_localDown = false;
 
     const uint8_t mySlot = LocalSlot();
 
@@ -602,6 +647,7 @@ void OnDisconnect() {
     CloseAll(nullptr, false);
     g_localWidget = nullptr;
     g_laterExit = LaterExit{};
+    g_localDown = false;
     for (Lane& lane : g_lanes) lane.stats = LaneStats{};
     claim_deny_gate::ResetOnDisconnect();
     desk_fsm_hold::ResetOnDisconnect();

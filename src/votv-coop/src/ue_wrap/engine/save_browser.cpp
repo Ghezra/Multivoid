@@ -22,6 +22,7 @@
 #include <mutex>
 #include <string>
 #include <thread>
+#include <unordered_map>
 #include <vector>
 
 namespace ue_wrap::save_browser {
@@ -107,10 +108,10 @@ T ReadField(void* obj, int32_t off, T fallback = T{}) {
 // ---- the scan pipeline ------------------------------------------------------------
 // The game's own loadSlots deserializes every .sav on the game thread; this scan reads the
 // few scalars a row needs instead, in two stages. STAGE A (game thread) resolves the
-// SaveGames dir, lists *.sav, drops subsaves through the game's own classifier and reads the
+// SaveGames dir, lists *.sav, tells subsaves apart through the game's own classifier and reads the
 // saveSlot_C CDO defaults. STAGE B (worker) tag-walks each file for its metadata, caches by
-// mtime and sorts newest-first. Slot names are never filtered by hand: the mode prefixes come
-// from the game's getSavePrefix.
+// mtime, groups each backup under its main and sorts newest-first. Slot names are never filtered
+// by hand: the mode prefixes come from the game's getSavePrefix.
 
 // lib_C::gameVersion(prefix, suffix) with both empty: the project version, the string the game's
 // slot menu stamps on a new save and compares a loaded one against. The body is pure and never
@@ -172,29 +173,52 @@ struct SlotCdoDefaults {
 // Resolve <ProjectSavedDir>/SaveGames/ once through the native UFunction, which honors
 // -saveddirsuffix; never rebuild it from the environment. The returned FString's engine-side
 // buffer is read once and pinned.
+// The engine's answer is asked once, on the game thread, and kept: any thread reads the kept answer (the bulk worker that
+// stages a received save does), and a thread that is not the game thread before the answer exists gets an empty one. A
+// failed ask is final and said once, so nothing walks the object array again on every call.
+std::mutex g_dirLock;
+std::wstring g_dir;          // the kept answer, under g_dirLock
+bool g_dirFailed = false;    // the ask failed for good, under g_dirLock
+
 std::wstring ResolveSaveGamesDir() {
-    static std::wstring s_dir;
-    if (!s_dir.empty()) return s_dir;
+    {
+        std::lock_guard<std::mutex> hold(g_dirLock);
+        if (!g_dir.empty()) return g_dir;
+        if (g_dirFailed) return {};
+    }
+    if (!GT::IsGameThread()) return {};
+    const auto fail = [](const char* why) {
+        std::lock_guard<std::mutex> hold(g_dirLock);
+        g_dirFailed = true;
+        UE_LOGW("save_browser: the SaveGames directory is out of reach (%s); said once, not asked again", why);
+        return std::wstring();
+    };
     void* ksl = R::FindClassDefaultObject(L"KismetSystemLibrary");
     void* fn  = ksl ? R::FindFunction(R::ClassOf(ksl), L"GetProjectSavedDirectory") : nullptr;
-    if (!fn) { UE_LOGW("save_browser: GetProjectSavedDirectory unresolved"); return {}; }
+    if (!fn) return fail("GetProjectSavedDirectory did not resolve");
     ParamFrame f(fn);
-    if (!Call(ksl, f)) return {};
+    if (!Call(ksl, f)) return fail("its dispatch failed");
     R::FString ret{};
     f.GetRaw(L"ReturnValue", &ret, static_cast<int32_t>(sizeof(ret)));
     std::wstring dir = FStrToW(ret);
-    if (dir.empty()) return {};
+    if (dir.empty()) return fail("it returned an empty path");
     if (dir.back() != L'/' && dir.back() != L'\\') dir += L'/';
     dir += L"SaveGames/";
-    s_dir = dir;
-    UE_LOGI("save_browser: SaveGames dir = '%ls'", s_dir.c_str());
-    return s_dir;
+    {
+        std::lock_guard<std::mutex> hold(g_dirLock);
+        g_dir = dir;
+    }
+    UE_LOGI("save_browser: SaveGames dir = '%ls'", dir.c_str());
+    return dir;
 }
 
-// VOTV's own subsave classifier (lib_C CDO; pure string logic). False on resolve
-// failure = list rather than hide. The out mainSaveName FString is engine-minted
-// into the frame and abandoned (pin doctrine; bytes per call, scans are on-demand).
-bool IsSubsaveName(const std::wstring& slot) {
+// VOTV's own subsave classifier (lib_C::processSaveNameIntoSubsave; lib_C CDO; pure string logic).
+// True for a backup/subsave slot, and then `outMainSlot` is the parent slot name. False on resolve
+// failure = list as a main save rather than hide. The out mainSaveName FString is engine-minted
+// into the frame; it is copied and freed here. A UFunction call: STAGE A only (BuildScanList), never
+// the worker's ParseScanList.
+bool ClassifySubsave(const std::wstring& slot, std::wstring& outMainSlot) {
+    outMainSlot.clear();
     static void* s_lib = nullptr;
     static void* s_fn  = nullptr;
     if (!s_lib) s_lib = R::FindClassDefaultObject(L"lib_C");
@@ -206,7 +230,15 @@ bool IsSubsaveName(const std::wstring& slot) {
     f.SetRaw(L"saveSlotName", &fs, static_cast<int32_t>(sizeof(fs)));
     f.Set<void*>(L"__WorldContext", s_lib);
     if (!Call(s_lib, f)) return false;
-    return f.Get<bool>(L"isSubsave");
+    const bool isSub = f.Get<bool>(L"isSubsave");
+    if (isSub) {
+        R::FString mainFs{};
+        if (f.GetRaw(L"mainSaveName", &mainFs, static_cast<int32_t>(sizeof(mainFs))) && mainFs.Data) {
+            outMainSlot = FStrToW(mainFs);
+            R::EngineFree(mainFs.Data);
+        }
+    }
+    return isSub;
 }
 
 // STAGE A. Game thread. False = save system not resolvable yet (retry later).
@@ -238,7 +270,9 @@ bool BuildScanList(std::vector<ScanItem>& items, SlotCdoDefaults& def) {
         if (ext != L".sav") continue;
         const std::wstring slot = it->path().stem().wstring();
         if (slot.empty()) continue;
-        if (IsSubsaveName(slot)) continue;  // native parity: subsaves never top-level
+
+        std::wstring mainName;
+        const bool isSub = ClassifySubsave(slot, mainName);
 
         ScanItem item;
         item.path = it->path().wstring();
@@ -246,6 +280,7 @@ bool BuildScanList(std::vector<ScanItem>& items, SlotCdoDefaults& def) {
         item.base.mode = engine::DeriveModeFromSlot(slot.c_str());
         const wchar_t* label = ue_wrap::game_mode::Name(item.base.mode);
         item.base.modeLabel = label ? label : L"";
+        item.base.isBackup = isSub;
         std::wstring prefix;  // displayName = slot minus the mode prefix (cosmetic)
         if (item.base.mode >= 0 &&
             engine::GetSavePrefix(static_cast<uint8_t>(item.base.mode), prefix) &&
@@ -254,6 +289,15 @@ bool BuildScanList(std::vector<ScanItem>& items, SlotCdoDefaults& def) {
         } else {
             item.base.displayName = slot;
         }
+
+        // The game's classifier names the main slot whole, mode prefix included (Left of the first
+        // "_SUB_" of the slot name, lib_C::processSaveNameIntoSubsave), so it is the key a main save's
+        // slot matches as it stands. A backup row is called its slot name past the mode prefix, which is
+        // displayName. That is a deliberate divergence from the game's row text: the game cuts a fixed two
+        // characters (RightChop(slotName, 2), uicomp_saveSlot.cpp::upd, past Label_1649), which reads
+        // "OOKY_name_SUB_1" for a SPOOKY_ save; ours cuts the prefix getSavePrefix names, so every mode reads whole.
+        if (isSub) item.base.parentSlot = mainName;
+
         items.push_back(std::move(item));
     }
     if (ec) {
@@ -281,12 +325,27 @@ struct CachedMeta {
 std::mutex g_metaMu;
 std::map<std::wstring, CachedMeta> g_metaCache;
 
-// STAGE B. Any thread (pure file I/O). Fills `out` sorted newest-first.
+std::wstring FoldCase(std::wstring s) {
+    for (wchar_t& c : s) c = static_cast<wchar_t>(::towlower(c));
+    return s;
+}
+
+// The game's folder order of two rows (see FolderRows): undated first, then newest saved date, then newest file.
+bool FolderBefore(const SaveInfo& a, const SaveInfo& b) {
+    const bool aEmpty = a.lastPlayedTicks == 0, bEmpty = b.lastPlayedTicks == 0;
+    if (aEmpty != bEmpty) return aEmpty;
+    if (a.lastPlayedTicks != b.lastPlayedTicks) return a.lastPlayedTicks > b.lastPlayedTicks;
+    return a.mtime > b.mtime;
+}
+
+// STAGE B. Any thread (pure file I/O). Fills `out`: main saves newest-first, each carrying its
+// backups in folder order; a backup whose main is gone is a standalone entry among the mains.
 void ParseScanList(const std::vector<ScanItem>& items, const SlotCdoDefaults& def,
                    std::vector<SaveInfo>& out) {
-    struct Row { int64_t mtime; SaveInfo info; };
-    std::vector<Row> rows;
-    rows.reserve(items.size());
+    std::vector<SaveInfo> mains;
+    std::vector<SaveInfo> subs;
+    mains.reserve(items.size());
+
     for (const ScanItem& it : items) {
         std::error_code ec;
         const std::filesystem::path p{it.path};
@@ -294,45 +353,84 @@ void ParseScanList(const std::vector<ScanItem>& items, const SlotCdoDefaults& de
         if (ec) continue;
         const int64_t mt = std::filesystem::last_write_time(p, ec).time_since_epoch().count();
         if (ec) continue;
+
+        SaveInfo info;
+        bool fromCache = false;
         {
             std::lock_guard<std::mutex> lk(g_metaMu);
             auto c = g_metaCache.find(it.base.slot);
             if (c != g_metaCache.end() && c->second.mtime == mt && c->second.size == sz) {
-                rows.push_back({mt, c->second.info});
-                continue;
+                info = c->second.info;
+                fromCache = true;
             }
         }
-        gvas_meta::GvasSlotMeta m;
-        if (!gvas_meta::ReadSlotMeta(it.path, m) || !m.isSaveSlotClass)
-            continue;  // unreadable / not a saveSlot_C (data.sav): native-parity skip
-        SaveInfo info = it.base;
-        // Display formula parity (uicomp_saveSlot::upd): day = savedtime.Z + 1.
-        info.day       = (m.hasSavedTimeZ ? m.savedTimeZ : def.savedTimeZ) + 1;
-        info.points    = m.hasPoints ? m.points : def.points;
-        info.health    = m.hasHealth ? m.health : def.health;
-        info.maxHealth = m.hasMaxHealth ? m.maxHealth : def.maxHealth;
-        info.version   = m.hasVersion ? m.version : def.version;
-        // The game's compare is FString ==, which ignores case. An unresolved game version flags nothing.
-        info.versionConflict = !def.gameVersion.empty() &&
-                               ::_wcsicmp(info.version.c_str(), def.gameVersion.c_str()) != 0;
-        info.lastPlayedTicks = m.hasLastSavedDate ? m.lastSavedDateTicks : 0;
-        {
-            std::lock_guard<std::mutex> lk(g_metaMu);
-            g_metaCache[it.base.slot] = {mt, sz, info};
+        if (fromCache) {
+            // What stage A classified THIS scan wins over what the cached row was classified as: a slot renamed in place or a
+            // classifier that failed to resolve then must not keep the old answer for an unchanged file.
+            info.mode        = it.base.mode;
+            info.modeLabel   = it.base.modeLabel;
+            info.displayName = it.base.displayName;
+            info.isBackup    = it.base.isBackup;
+            info.parentSlot  = it.base.parentSlot;
+            info.backups.clear();
         }
-        rows.push_back({mt, std::move(info)});
+        if (!fromCache) {
+            gvas_meta::GvasSlotMeta m;
+            if (!gvas_meta::ReadSlotMeta(it.path, m) || !m.isSaveSlotClass)
+                continue;  // unreadable / not a saveSlot_C (data.sav): native-parity skip
+            info = it.base;
+            // Display formula parity (uicomp_saveSlot::upd): day = savedtime.Z + 1.
+            info.day       = (m.hasSavedTimeZ ? m.savedTimeZ : def.savedTimeZ) + 1;
+            info.points    = m.hasPoints ? m.points : def.points;
+            info.health    = m.hasHealth ? m.health : def.health;
+            info.maxHealth = m.hasMaxHealth ? m.maxHealth : def.maxHealth;
+            info.version   = m.hasVersion ? m.version : def.version;
+            // The game's compare is FString ==, which ignores case. An unresolved game version flags nothing.
+            info.versionConflict = !def.gameVersion.empty() &&
+                                   ::_wcsicmp(info.version.c_str(), def.gameVersion.c_str()) != 0;
+            info.lastPlayedTicks = m.hasLastSavedDate ? m.lastSavedDateTicks : 0;
+            info.mtime = mt;
+            {
+                std::lock_guard<std::mutex> lk(g_metaMu);
+                g_metaCache[it.base.slot] = {mt, sz, info};
+            }
+        }
+
+        if (info.isBackup) subs.push_back(std::move(info));
+        else               mains.push_back(std::move(info));
     }
+
+    // Index main saves by slot name so backups attach in O(1). The key ignores case, as the game's FString == does
+    // (and the file system the slots live on).
+    std::unordered_map<std::wstring, size_t> bySlot;
+    bySlot.reserve(mains.size());
+    for (size_t i = 0; i < mains.size(); ++i)
+        bySlot[FoldCase(mains[i].slot)] = i;
+
+    for (SaveInfo& b : subs) {
+        auto it = bySlot.find(FoldCase(b.parentSlot));
+        if (it != bySlot.end()) {
+            mains[it->second].backups.push_back(std::move(b));
+        } else {
+            // Orphaned backup (main save deleted): surface as a standalone selectable entry
+            // so it can still be hosted directly. The game's own menu lists none of these.
+            mains.push_back(std::move(b));
+        }
+    }
+
     // Newest-first by file mtime rather than loadSlots' MaxOfDateTimeArray over the saved dates:
     // the same write stamps both, and lastSavedDate is delta-omitted on a fresh slot.
-    std::stable_sort(rows.begin(), rows.end(),
-                     [](const Row& a, const Row& b) { return a.mtime > b.mtime; });
-    out.clear();
-    out.reserve(rows.size());
-    for (Row& r : rows) {
-        UE_LOGI("save_browser:   '%ls' mode=%d(%ls) day=%d pts=%d hp=%.0f/%.0f ver='%ls'",
-                r.info.slot.c_str(), r.info.mode, r.info.modeLabel.c_str(), r.info.day,
-                r.info.points, r.info.health, r.info.maxHealth, r.info.version.c_str());
-        out.push_back(std::move(r.info));
+    // A main's backups are kept in the folder order of FolderRows.
+    for (SaveInfo& m : mains)
+        if (m.backups.size() > 1) std::stable_sort(m.backups.begin(), m.backups.end(), FolderBefore);
+    std::stable_sort(mains.begin(), mains.end(),
+                     [](const SaveInfo& a, const SaveInfo& b) { return a.mtime > b.mtime; });
+
+    out.swap(mains);
+    for (const SaveInfo& r : out) {
+        UE_LOGI("save_browser:   '%ls' mode=%d(%ls) day=%d pts=%d hp=%.0f/%.0f ver='%ls' backups=%zu",
+                r.slot.c_str(), r.mode, r.modeLabel.c_str(), r.day, r.points, r.health, r.maxHealth,
+                r.version.c_str(), r.backups.size());
     }
 }
 
@@ -346,6 +444,8 @@ bool EnumerateSaves(std::vector<SaveInfo>& out) {
     ParseScanList(items, def, out);  // synchronous convenience path (dev probe)
     return true;
 }
+
+std::wstring SaveGamesDir() { return ResolveSaveGamesDir(); }
 
 bool SlotExists(const std::wstring& slot) {
     if (slot.empty() || !ResolveGs() || !g_doesExistFn) return false;
@@ -449,8 +549,8 @@ bool CreateNamedSaveUnique(const std::wstring& baseName, uint8_t mode, std::wstr
     return false;
 }
 
-void RefreshAsync() {
-    if (g_scanning.exchange(true)) return;  // a scan is already in flight
+bool RefreshAsync() {
+    if (g_scanning.exchange(true)) return false;  // a scan is already in flight
     {
         std::lock_guard<std::mutex> lk(g_mu);
         g_status = "Scanning saves...";
@@ -464,7 +564,7 @@ void RefreshAsync() {
         const bool ok = BuildScanList(*items, *def);
         if (!ok) {
             std::lock_guard<std::mutex> lk(g_mu);
-            g_status = "Save system not ready (try again)";
+            g_status = kStatusNotReady;
             ++g_rev;
             // Clear the coalescing flag inside the lock, after rev/cache/status are coherent, so a
             // render-thread RefreshAsync that sees g_scanning==false also sees the finished scan.
@@ -474,22 +574,41 @@ void RefreshAsync() {
         std::thread([items, def] {
             std::vector<SaveInfo> v;
             ParseScanList(*items, *def, v);
+            size_t totalBackups = 0;
+            for (const auto& s : v) totalBackups += s.backups.size();
             std::lock_guard<std::mutex> lk(g_mu);
             g_cache.swap(v);
-            char buf[64];
-            std::snprintf(buf, sizeof(buf), "%zu save%s", g_cache.size(),
-                          g_cache.size() == 1 ? "" : "s");
+            char buf[96];
+            std::snprintf(buf, sizeof(buf), "%zu save%s, %zu backup%s",
+                          g_cache.size(), g_cache.size() == 1 ? "" : "s",
+                          totalBackups, totalBackups == 1 ? "" : "s");
             g_status = buf;
             ++g_rev;
             g_scanning.store(false, std::memory_order_release);  // inside the lock
         }).detach();
     });
+    return true;
 }
 
 uint64_t CopySaves(std::vector<SaveInfo>& out) {
     std::lock_guard<std::mutex> lk(g_mu);
     out = g_cache;
     return g_rev;
+}
+
+uint64_t Revision() {
+    std::lock_guard<std::mutex> lk(g_mu);
+    return g_rev;
+}
+
+std::vector<const SaveInfo*> FolderRows(const SaveInfo& main) {
+    std::vector<const SaveInfo*> rows;
+    rows.reserve(main.backups.size() + 1);
+    rows.push_back(&main);
+    for (const SaveInfo& b : main.backups) rows.push_back(&b);
+    std::stable_sort(rows.begin(), rows.end(),
+                     [](const SaveInfo* a, const SaveInfo* b) { return FolderBefore(*a, *b); });
+    return rows;
 }
 
 std::wstring GameVersion() {

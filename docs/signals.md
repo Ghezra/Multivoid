@@ -70,7 +70,12 @@ the whole latch, so it proves the combined route and not the client-death record
 host's 250 ms reconcile, which stays a poll because the ping attribution it runs on is itself polled off the desk
 machine's flag; the host's stand-up has no watchable announcement. A client's death rides the pose stream's life edge
 (`coop/player/puppet_events`), recorded by `device_occupancy` and read there `[?]`. A peer dead when its puppet appears
-raises that edge from its first pose once its world is ready; a pose before that is held as unknown. What such a pose
+raises that edge from its first pose once its world is ready; a pose before that is held as unknown. A fall also ends
+every physical claim the faller holds (a lane's too), on the fall's own edge and never on a timer: the rising edge of the
+pose stream's ragdoll bit, the death edge, or the host's own `ragdollMode` (a watch of the script gate); a player's own
+tick also exits an interface a fall left open, each tick it stays down, and drops its claim, and tells each lane its claim
+is to end (issue #61) `[?]` (`dev.seat_ragdoll_stale` opens the device again in the step of the fall, and
+`dev.seat_ragdoll_reclaim` has the host enter the freed device; the red, `dev.occupancy_knockdown_off`, must fail them). What such a pose
 carries is logged once per slot and not yet read: the sender sends full health until its save resolves, and `[?]` that it
 never sends zero. The edge's truth table is a selftest on pinned poses.
 
@@ -161,15 +166,16 @@ interpolated on the mirror and written as a pure memcpy the widget repaints
 (`coop/interactables/desk_cursor_sync`). The sounds the presser hears (key clicks, verb beeps,
 the fail tone, the cursor and ping loops) are forwarded at the native audio seam, the component's
 play and activate calls, as effect events (`coop/interactables/desk_snd_fx`); the two loops are
-state and are re-sent to a joiner from the components' ground truth. Each plays on the desk's own component, so it is
-heard from the desk with the component's falloff, the game's `att_default` (full within 5 m, fading over 150 m). The
-cursor's loop (`corrds_loop`) is the one the game gives none: it plays only under the player at the desk in single
-player, but another player's replay of it played at full volume across the whole map, so each peer gives it the
-ping loop's falloff once per desk `[V]` (`coop/dev/deskaudio_probe`, row `deskaudio_probe`: every component
-read `att_default` but that loop, which read none; after the change it reads `att_default` too). The probe now
-says `rig: VERDICT deskaudio PASS` when the loop holds the ping loop's settings and `FAIL` when it holds none, once
-the lane has tried the loop's falloff for the desk; its red is `deskaudio_att_off` `[?]`. That the fade is heard
-with distance stays for a listener's ears `[?]`.
+state and are re-sent to a joiner from the components' ground truth. Each plays on the desk's own component, so the
+player at the desk hears exactly what single player plays, through the component's own falloff, the game's `att_default`
+(full within 5 m, fading over 150 m; the cursor loop `corrds_loop` has none). That falloff is no use to another player's
+replay of the same sound: it was heard across the whole base, the cursor loop across the whole map. So a replay of a
+peer's desk sound holds a near falloff (full within 3 m, silent past 20 m, `coop/props/prop_sound`) for that play only
+and the component is given back what it held (`coop/interactables/desk_snd_fx`, `ScopedNearFalloff`) `[?]`. The probe
+(`coop/dev/deskaudio_probe`, row `deskaudio_probe`, both peers) has the client press a desk button; the host reads the
+replayed component at the replay and says `rig: VERDICT deskaudio PASS` when it is spatialized at the desk and holds
+the near falloff, `FAIL` otherwise; its red is `deskaudio_att_off` `[?]`. That the fade is heard with distance stays
+for a listener's ears `[?]`.
 
 A liquid on the desk shorts it: a thrown liquid's projectile (`grimeProjectile_C`) that strikes it and a sponge
 bucket's pour that overlaps it call the desk's own `shortCircuit`, which sparks for about ten seconds and then puts

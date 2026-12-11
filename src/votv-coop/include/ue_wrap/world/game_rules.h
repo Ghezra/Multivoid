@@ -35,6 +35,19 @@ struct RuleField {
     float       fval = 0.f;     // Kind::Float
 };
 
+// One selectable value of an enum rule: its ordinal and the game's own display name for it.
+struct EnumChoice {
+    int         value = 0;
+    std::string name;
+};
+
+// What the local save_main object says has been unlocked: the furthest day reached and whether the
+// alpha ending was finished.
+struct UnlockProgress {
+    int  maxDays = 0;
+    bool alphaFinish = false;
+};
+
 struct Snapshot {
     bool                   valid = false;
     int                    gamemode = -1;   // mainGameInstance.GameMode ordinal
@@ -48,6 +61,20 @@ struct Snapshot {
 // stays false) if the GameInstance / gameRules struct isn't resolvable yet
 // (still booting). Game-thread only.
 bool ReadLocal(Snapshot& out);
+
+// The rules of ANY save object (`saveObj.localGameRules`), not only the local world's. GAME THREAD (it
+// reads a live engine object). False, said once, when the object holds no readable rules.
+bool ReadFromSaveObject(void* saveObj, std::vector<RuleField>& out);
+// The rules a new game starts with: the saveSlot_C class default object's `localGameRules`. GAME THREAD.
+bool ReadDefaultSavedRules(std::vector<RuleField>& out);
+// The selectable values of the enum rule `key`, in ordinal order, from the game's own enum names.
+// GAME THREAD (one UFunction call per value); empty, said once, when the struct or the enum does not resolve.
+std::vector<EnumChoice> EnumChoicesForRule(const std::string& key);
+// A rule's value as the text WriteSavedRule takes: bool "0"/"1", enum ordinal, float "%.3f". Pure: any thread.
+std::string SerializeRuleValue(const RuleField& rf);
+// Read the unlock progress off the live save_main object. GAME THREAD. Zeroed when the object is not up;
+// a member that does not resolve is said once.
+void ReadUnlockProgress(UnlockProgress& out);
 
 // The `n`-th rule of `kind` in declaration order, or null. The game's rules pane addresses a rule
 // this way: a checkbox row carries the index of its bool among the bools, the slider row of its

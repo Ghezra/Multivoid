@@ -34,10 +34,8 @@ struct Canvas {
     std::vector<uint8_t> context;
 };
 
-// A render target read back: with `raw` the FColor pixels (four bytes each, `bytes` holds them all), else the game's
-// LowEntry encoding of the target (an image file, which the caller decodes).
+// A render target read back: the game's LowEntry encoding of the target, an image file the caller decodes.
 struct Image {
-    bool raw = false;
     std::vector<uint8_t> bytes;
 };
 
@@ -80,12 +78,30 @@ void* CreateTarget(void* worldContext, int32_t width, int32_t height);
 bool DrawTris(const Canvas& canvas, void* material, const ue_wrap::field_io::TArrayView& tris);
 bool EndCanvas(void* surface, const Canvas& canvas);
 
-// The target's pixels. False when no readback resolves; `Image::raw` says which one answered. `encoding` is the LowEntry
-// format byte the encoded readback is asked for (the game's own TextureToString passes 1).
+// The board's render target as the image file LowEntry encodes it (EncodeBoard, quality 1). False when the call is absent or
+// did not run. `encoding` is the LowEntry format byte it is asked for (the game's own TextureToString passes 1). This game
+// build's KismetRenderingLibrary has no ReadRenderTargetRaw, so ReadTargetPixels below is the one raw read.
 bool ReadImage(void* surface, Image& out, uint8_t encoding);
+// The whole render target as pixels in one call: LowEntry's TextureRenderTarget2DToPixels, its parameters found by their
+// property classes (a render target in, an FColor array out, the size in int outputs when it has them, checked against
+// the array's element struct). `out` is the FColor bytes in memory order B, G, R, A, `width` x `height` read from the call's
+// own int outputs (0 when it has none). False with `*why` set, one reason per ending, when a step did not run.
+bool ReadTargetPixels(void* rt, std::vector<uint8_t>& out, int32_t& width, int32_t& height, const char** why = nullptr);
+// LowEntry's PixelsToTexture2D: a texture made from `width` x `height` FColor pixels (B, G, R, A in memory), `bgra` read and
+// not kept. Null with `*why` set when a step did not run. The texture is referenced by nothing afterwards.
+void* PixelsToTexture(const uint8_t* bgra, int32_t width, int32_t height, const char** why = nullptr);
+// LowEntry's static TextureUpdateResource on `texture`, the call the game's importAssets makes on each texture it loads after
+// setting its Filter (UTexture reflects no UpdateResource of its own): the render resource is made again from the object's
+// pixels and settings. False when the texture is not live, the function does not resolve or it did not run.
+bool TextureUpdateResource(void* texture);
+// The texture's Filter set to TF_Nearest, as importAssets does on each texture it loads (the picture is then drawn texel by
+// texel, with no smoothing). Takes effect at the next TextureUpdateResource. False when the texture is not live or has no Filter.
+bool TextureSetFilterNearest(void* texture);
 // The board's render target through LowEntry's TextureRenderTarget2DToBytes with a given format byte and quality (1 = PNG and
 // 2 = JPEG by the measure drill's reading). False when the call is absent or did not run.
 bool EncodeBoard(void* surface, uint8_t format, int32_t quality, std::vector<uint8_t>& out);
+// The same encode of any render target (EncodeBoard is this on the board's own).
+bool EncodeTarget(void* rt, uint8_t format, int32_t quality, std::vector<uint8_t>& out);
 
 // How DrawImage ended. Unavailable: a function it needs did not resolve. NoCanvas: no render target, or its canvas did not
 // open (the board is untouched). NoDecode: the engine's decoder returned no texture, or the call faulted. DrawFailed: the
@@ -97,6 +113,18 @@ enum class DrawResult : uint8_t { Drawn, Unavailable, NoCanvas, NoDecode, DrawFa
 // referenced by nothing afterwards and goes to the next garbage collection. A fault inside the engine's decoder is
 // absorbed by the ProcessEvent firewall and answered NoDecode. Game thread.
 DrawResult DrawImage(void* surface, const uint8_t* bytes, size_t len, int32_t width, int32_t height);
+
+// DrawImage in its two halves. DecodeImage: LowEntry's BytesToImage of a PNG, the decoded UTexture2D or null when the call is
+// unavailable or the decoder gave none; nothing references the texture afterwards, so the caller pins it or hands it to an
+// engine array before the next garbage collection. DrawTexture: `texture` drawn over the whole of the render target `rt`,
+// `width` x `height` pixels, in one canvas; `worldContext` is any live object of the world. Its results are DrawImage's but
+// NoDecode.
+void* DecodeImage(const uint8_t* bytes, size_t len);
+DrawResult DrawTexture(void* worldContext, void* rt, void* texture, int32_t width, int32_t height);
+
+// A texture's size in pixels by whichever accessor the live class exposes (UTexture2D's Blueprint_GetSizeX and Y, else UTexture's
+// GetSurfaceWidth and Height). False when the texture is not live or no accessor resolved and ran. Game thread.
+bool TextureSize(void* texture, int32_t& width, int32_t& height);
 
 // KismetRenderingLibrary's FlushRenderingCommands, called when the class exposes it as a UFunction; false when it does not.
 bool FlushRenderThread();

@@ -9,7 +9,7 @@
 
 #include "coop/creatures/kerfur_hold_sync.h"
 
-#include "coop/creatures/kerfur_disc_carry.h"
+#include "coop/player/hand_carry.h"
 #include "coop/element/intent_authority.h"
 #include "coop/element/registry.h"
 #include "coop/items/save_record_wire.h"
@@ -246,7 +246,7 @@ void* Puppet(int slot) {
 }
 
 void HostGive(int slot, void* omega, const SR::SaveRecord& rec) {
-    coop::kerfur_disc_carry::HandScope hand(static_cast<uint8_t>(slot), rec);
+    coop::hand_carry::HandScope hand(static_cast<uint8_t>(slot), rec);
     E::MainPlayerGrabState gs{};
     void* const puppet = Puppet(slot);
     if (!hand.ok() || !E::ReadMainPlayerGrabState(puppet, gs) || !gs.holdingActor) {

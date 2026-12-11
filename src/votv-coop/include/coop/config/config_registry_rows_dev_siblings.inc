@@ -109,6 +109,8 @@
 #include "coop/config/config_registry_rows_dev_director.inc"
 // The bulk transfer's drill, its misbehaving sender and its red arms: their own file, one concept.
 #include "coop/config/config_registry_rows_dev_bulk.inc"
+// The bulk record drill and its red arms (a record or contents past the blob ceiling): their own file, one concept.
+#include "coop/config/config_registry_rows_dev_bulk_record.inc"
 // The vending machine lane's drill red arms: their own file, one concept.
 #include "coop/config/config_registry_rows_dev_vending.inc"
 // The shot mechanism's red arms (the host's judge and the receive boundary): their own file, one concept.
@@ -125,12 +127,18 @@
 #include "coop/config/config_registry_rows_dev_ragdoll_drill.inc"
 // The fire drill's red arms: their own file, one concept.
 #include "coop/config/config_registry_rows_dev_prop_act_fire.inc"
+// The families ported from the prop verb lane onto prop_act, their drill and its red arms: their own file, one concept.
+#include "coop/config/config_registry_rows_dev_prop_act_port.inc"
+// The overlay texture probe and its red arm: its own file, one concept.
+#include "coop/config/config_registry_rows_dev_overlay_texture.inc"
+// The save kit selftest and its red arm: their own file, one concept.
+#include "coop/config/config_registry_rows_dev_save_kit.inc"
+// The save backups selftest and its red arm: their own file, one concept.
+#include "coop/config/config_registry_rows_dev_save_backups.inc"
 // The wire lane's drill and its red arms: their own file, one concept.
 #include "coop/config/config_registry_rows_dev_wire.inc"
 // The printer camera and tape drill and its red arms: their own file, one concept.
 #include "coop/config/config_registry_rows_dev_photo_tape.inc"
-// The families ported from the prop verb lane onto prop_act, their drill and its red arms: their own file, one concept.
-#include "coop/config/config_registry_rows_dev_prop_act_port.inc"
 #include "coop/config/config_registry_rows_dev_camera_lane.inc"
 // The joint lane's drill and its red arms: their own file, one concept.
 #include "coop/config/config_registry_rows_dev_joint.inc"

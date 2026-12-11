@@ -26,7 +26,7 @@ namespace coop::net {
 
 class SendRateControl {
 public:
-    // Drill knob (net.rate_base_off): no probe is admitted to any link's base, so the base stays unmeasured. Any thread.
+    // Drill knob (net.rate_base_off): no probe is admitted to any link's base, so every link takes the ping-floor base. Any thread.
     static void SetBaseAdmitOff(bool off);
     // Below this much work in flight, in either direction, a link counts as idle: it reports
     // nothing, and a rate is a ceiling, so with nothing queued it costs nothing to leave alone.
@@ -159,7 +159,7 @@ public:
         int    sentUnackedReliable = 0;  // m_cbSentUnackedReliable: on the wire, not yet acked
         int    pendingUnreliable   = 0;  // m_cbPendingUnreliable
         int    gnsRateBps          = 0;  // m_nSendRateBytesPerSecond: what it is pacing at now
-        int    gnsPingMs           = -1; // m_nPing: an RTT floor (min-filtered), the cross-check
+        int    gnsPingMs           = -1; // m_nPing: smoothed, follows a queue; its lowest value is the base until a probe is admitted
         size_t backlogBytes        = 0;  // SendBacklog::DepthBytes: queued before the transport
     };
 
@@ -265,6 +265,9 @@ private:
         int         rttBucketMin[kRttMinBuckets]{};
         uint64_t    rttBucketSec[kRttMinBuckets]{};
         BaseHistory base;
+        // The lowest transport ping this link has shown, -1 until a sample carried one: the base while
+        // `base` has no admitted probe (BaseMs_). Reset with the block.
+        int         pingFloorMs = -1;
 
         // ---- The law's state: two smoothed byte rates and what they decided ----
         // Acknowledged delivery, smoothed. The term `inflight` is divided by, so RELIABLE-ONLY:
@@ -331,9 +334,11 @@ private:
     // The smallest round trip in the rttMin window, or -1 with nothing measured yet.
     static int RttMinFor_(const Measured& m, uint64_t nowMs);
     static const char* LawName_(LawKind kind);
-    // "<n> ms", or "-" while there is no base: the text both log lines print after `base=`.
-    // The base the law compares against: the measured one, else the transport's ping, else -1.
+    // The base the law compares against: the measured one, else the lowest ping the link has shown, else -1.
     static int BaseMs_(const Measured& m);
+    // Keeps `pingFloorMs` the lowest positive ping seen; a ping that is not positive says nothing.
+    static void NotePingFloor_(Measured& m, int pingMs);
+    // "<n> ms", "<n> ms (ping floor)" or "-" while there is no base: the text both log lines print after `base=`.
     static void FormatBase_(const Measured& m, char* buf, size_t cap);
     // Retire outstanding probes older than kProbeLostMs, counting them lost.
     static void ExpireOutstanding_(Measured& m, uint64_t nowMs);

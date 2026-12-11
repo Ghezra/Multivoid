@@ -34,7 +34,8 @@ bool Init();
 // ImGui input feed and capture swallow (all only once ImGui is up), and the native text field's
 // keys. True means the message is consumed and `result` is the window procedure's return; false
 // means it goes on to the next consumer and the game. Called on every message from the window
-// procedure's thread, ahead of the shutdown handling and the game; needs no present.
+// procedure's thread, ahead of the shutdown handling and the game; needs no present. Init hands it to
+// coop/input/game_window_proc as its message filter, before its early returns.
 // The parameters are the window procedure's (HWND, UINT, WPARAM, LPARAM, LRESULT) in plain integer
 // types, so this header stays free of the Windows headers.
 bool HandleWindowMessage(void* hwnd, unsigned msg, uintptr_t wParam, intptr_t lParam,
@@ -74,6 +75,13 @@ void ForceScoreboardOpen();
 // a "the button is not hit-testable" conclusion that was really "the pointer never moved".
 // This exists so the next reading is one log line rather than a bisect.
 std::string CaptureOwners();
+
+// Why T would not open the chat bar this moment, in words ("a surface holds input (console)", "this process's
+// window is not the foreground window", "no coop session is active"), or "" when nothing blocks it. The window
+// procedure opens the bar on the same answer, so it never differs from what a pressed T does. With
+// `ignoreForeground` the foreground-window gate is left out: a dev drill in a window nobody has focused asks
+// whether every OTHER gate holds. Any thread.
+std::string ChatOpenBlocker(bool ignoreForeground = false);
 
 
 }  // namespace ui::imgui_overlay

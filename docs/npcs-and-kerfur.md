@@ -143,7 +143,7 @@ leaving one leaves nothing to restore.
 | firefly | left running | anchored on the local player's camera: each peer owns its roll and the others render a mirror |
 | pinecone | left running | anchored on the local player's camera. Its drops (pinecones, sticks, crystals, forage) are spawned by a direct engine call that the ambient mirror's observer cannot see, so only the host's reach the others, through the keyed spawn seam; a client's drops stay its own |
 | eyer | left running | it stalks its own peer's player: each peer owns its eyer and the others render a mirror (`coop/creatures/owner_entity_sync`) |
-| underground garbage | left running | per-peer loot mounds; refusing one would delete a client's loot with no host replacement |
+| underground garbage | `timer` refused once the client's world is announced (`coop/world/bury/bury_choke`) | its mounds are the host's: the host holds them and a joining client binds its save-loaded copies to them; a client's own roll would be a mound the host never made |
 | deer, walking tree | tick refused | they roll absolute map points, so the host rolls and the npc lane mirrors (`coop/creatures/ambient_creature_sync`); a client's own roll would be a second, unsynced creature |
 | hexahive | tick refused | a hexahive is a field of dirt holes, so the host's holes cross by place (`coop/world/ambient_fixture_sync`) |
 | beehive | the timer's handler (`spawn`) refused | it runs on a repeating timer with no tick to take off, so the row is on the handler. The host's branch crosses by place and by the key its nest was born with, its nest as a prop; a joiner binds the loaded branch of that key, spawns a copy only when none is, and a census-end ends the loaded branches the host lacks. A class that answers to its name only after the births record began is seeded when it first does (`coop/world/ambient_births`), so the host names every standing branch; before, a joiner's census ended all 21 of the rig save's `[RD]` (the fork's run of the same change: 0 ended) |
@@ -251,7 +251,7 @@ dispatch on both roles and re-runs the game's own verb with the kerfur serving t
 patrol circles it. A request waits while the host has no body for its sender, is refused when that body is out of an arm's reach of the Omega (the intent authority's reach, as a container act), and a verb the game
 refuses changes nobody's service. Get the reports reads the asker's hand and destroys the disc it takes, so the press
 carries the floppy disc the client holds, as its record, with the command (`coop/creatures/kerfur_command_wire`,
-`coop/creatures/kerfur_disc_carry`): the host builds a copy of that disc in the puppet's hand for the verb's one call,
+`coop/player/hand_carry`, with `coop/creatures/kerfur_disc_carry` giving it the floppy rule): the host builds a copy of that disc in the puppet's hand for the verb's one call,
 the game's own verb reads and destroys it, and the host answers that the disc was taken, on which the client's own
 machine destroys its disc if it is still the one it held at the press. The copy is never published. A disc the Omega
 already holds is not carried, and a Wh disc is not carried either (the game's own hint answers); a press with no

@@ -55,9 +55,8 @@ bool GameOwnsText();
 // One of our ImGui text fields has focus. Our own state; exact.
 bool OverlayOwnsText();
 
-// The foreground window belongs to this process. The same answer as the input-focus module's
-// foreground check, which still has its own call sites; two owners of one question, a
-// collapse not yet done.
+// The foreground window belongs to this process (true when it cannot be told, so a hotkey is not
+// broken). The one answer every caller reads, the voice threads and the ui surfaces included: any thread.
 bool IsForeground();
 
 // The composite every hotkey wants: may this key be taken away from the game? False whenever
@@ -70,5 +69,9 @@ bool IsForeground();
 // voice and player-list keys go to the game, and a player who rebinds chat to a function key
 // can type at the console and chat.
 bool MayTakeKey(unsigned vk);
+
+// MayTakeKey without the foreground term: only whether the game or a menu text widget owns `vk` right
+// now. A dev drill running in a window nobody has focused asks this to learn every other gate holds.
+bool KeyFreeOfTextOwner(unsigned vk);
 
 }  // namespace coop::input::input_owner

@@ -1,4 +1,4 @@
-// coop/props/prop_act_kitchen.cpp -- the kitchen machines (family 209 of prop_act's registry, state kind 209): a microwave's timer
+// coop/props/prop_act_kitchen.cpp -- the kitchen machines (family 24 of prop_act's registry, state kind 13): a microwave's timer
 // and start, a mini oven's dial and switch, a grill's fire put out and lit, a client's press asked as the state it wants and set by
 // the host; the grill's lid and coals, which come and go through a player's hand, are the Consume family's (prop_act_consume).
 //
@@ -9,8 +9,8 @@
 // 4 puts its fire out while it has `coals`; its attemptIgnite (a lighter's, a fire's) lights them; its tick burns them, one a while,
 // and puts the fire out with the last, through `upd`. A client's press is cancelled at its PRE and asked as the WANTED state
 // (Family::wanted): the host sets its copy through the game's own functions and tells every peer (coop/props/prop_act_state); a
-// joiner takes it in the snapshot. A coal's burn is told with the next change of the grill's fire, lid or count, as each copy's own
-// tick burns its coals alike. Replaces Ghezra/Multivoid's kitchen lane, where every peer polled the machines and any applied a
+// joiner takes it in the snapshot, a running microwave with the seconds it has left. A coal's burn is told with the next change of
+// the grill's fire, lid or count, as each copy's own tick burns its coals alike. Replaces Ghezra/Multivoid's kitchen lane, where every peer polled the machines and any applied a
 // change.
 
 #include "prop_act_kit.h"  // co-located private header
@@ -25,12 +25,14 @@
 #include "coop/props/prop_act_request.h"
 #include "coop/props/prop_act_state.h"
 
+#include "ue_wrap/core/component_calls.h"
 #include "ue_wrap/core/log.h"
 #include "ue_wrap/core/script_gate.h"
 #include "ue_wrap/devices/kitchen.h"
 #include "ue_wrap/facts/function_row.h"
 
 #include <cstdint>
+#include <cstring>
 #include <optional>
 
 namespace coop::prop_act_kitchen {
@@ -43,6 +45,7 @@ namespace RQ = coop::prop_act_request;
 namespace PF = coop::prop_act_families;
 namespace K  = coop::prop_act_kit;
 namespace KM = ue_wrap::kitchen;
+namespace CC = ue_wrap::component_calls;
 using coop::prop_act_host::Tally;
 
 UE_FACT_FN(kRowWaveAction, "prop_act_kitchen", L"prop_microwave_C", L"actionOptionIndex", Declared);
@@ -80,6 +83,12 @@ void* g_applying = nullptr;   // the copy a state is being set on (the host's ru
 
 // ---- the state ----
 
+// The state is the six-byte Kv (the machine's kind, its flags, its mode or coals) and, after it, a running microwave's seconds left as
+// a float (0 for any other machine, and for a microwave that is off). The seconds count down on every copy by its own tick, so the
+// change test leaves them out: they are told with the next change of the flags or the mode, and to a joiner as they stand.
+constexpr uint8_t kStateLen = K::kKvLen + sizeof(float);
+constexpr float kMaxRemaining = 60.f;   // the longest time its timer sets
+
 bool Read(void* prop, uint8_t* buf, uint8_t& len) {
     const int kind = KindOf(prop);
     KM::State s;
@@ -87,37 +96,57 @@ bool Read(void* prop, uint8_t* buf, uint8_t& len) {
     K::Kv kv{static_cast<uint8_t>(kind), 0, s.mode};
     kv.flags = static_cast<uint8_t>((s.active ? kOn : 0) | (s.lid ? kLid : 0) | (s.doorOpen ? kDoor : 0));
     K::Pack(kv, buf, len);
+    const float remaining = kind == kMicrowave && s.active && s.remaining > 0.f ? s.remaining : 0.f;
+    std::memcpy(buf + K::kKvLen, &remaining, sizeof(remaining));
+    len = kStateLen;
     return true;
 }
 
 int32_t MaxMode(int kind) { return kind == kGrill ? KM::kMaxCoals : KM::kModes - 1; }
 
+// The seconds of a state's bytes; they ride after the Kv.
+float RemainingOf(const uint8_t* buf) {
+    float remaining = 0.f;
+    std::memcpy(&remaining, buf + K::kKvLen, sizeof(remaining));
+    return remaining;
+}
+
 bool Valid(const uint8_t* buf, uint8_t len) {
     K::Kv kv;
-    if (!K::Unpack(buf, len, kv) || kv.kind >= kKinds || (kv.flags & ~kFlagsAll) != 0) return false;
+    if (len != kStateLen || !K::Unpack(buf, K::kKvLen, kv) || kv.kind >= kKinds || (kv.flags & ~kFlagsAll) != 0) return false;
     if (kv.kind != kGrill && (kv.flags & kLid)) return false;
     if (kv.kind != kMicrowave && (kv.flags & kDoor)) return false;
+    const float remaining = RemainingOf(buf);
+    if (!(remaining >= 0.f && remaining <= kMaxRemaining) || (remaining > 0.f && (kv.kind != kMicrowave || (kv.flags & kOn) == 0)))
+        return false;
     return kv.value >= 0 && kv.value <= MaxMode(kv.kind);
 }
 
+// The change told: the Kv alone, the seconds left out.
+uint64_t Signature(const uint8_t* buf, uint8_t len) { return len == kStateLen ? K::Signature(buf, K::kKvLen, false) : 0; }
+
 // The microwave's start is its own Wave, which a copy whose cord has not been told yet would refuse: the host's run stands, so the
-// copy is powered for the call.
-void StartMicrowave(void* prop) {
+// copy is powered for the call. Its time is the host's, whatever it is (a joiner caught in the last tick has 0, which the copy's
+// tick ends with the ding as the host's did, never a full timer).
+void StartMicrowave(void* prop, float remaining) {
     const bool powered = K::GetBool(prop, L"powered");
     if (!powered) K::SetBool(prop, L"powered", true);
     KM::ApplyActive(prop, true, 0.f);
+    KM::State started;
+    if (KM::Read(prop, started) && started.active) KM::SetRemaining(prop, remaining);   // its own Wave may have refused
     if (!powered) K::SetBool(prop, L"powered", false);
 }
 
 bool Write(void* prop, const uint8_t* buf, uint8_t len, bool /*join: each machine's start is its look either way*/) {
     K::Kv kv;
     KM::State now;
-    if (!K::Unpack(buf, len, kv) || static_cast<int>(kv.kind) != KindOf(prop) || !KM::Read(prop, now)) return false;
+    if (len != kStateLen || !K::Unpack(buf, K::kKvLen, kv) || static_cast<int>(kv.kind) != KindOf(prop) || !KM::Read(prop, now))
+        return false;
     const bool on = (kv.flags & kOn) != 0;
     g_applying = prop;
     if (now.mode != kv.value) KM::ApplyMode(prop, kv.value);
     if (kv.kind == kMicrowave) {
-        if (on && !now.active) StartMicrowave(prop);
+        if (on && !now.active) StartMicrowave(prop, RemainingOf(buf));
         else if (!on && now.active) KM::ApplyActive(prop, false, 0.f);
     } else {
         if (kv.kind == kGrill && now.lid != ((kv.flags & kLid) != 0)) KM::ApplyLid(prop, (kv.flags & kLid) != 0);
@@ -156,8 +185,8 @@ sg::Verdict Ask(void* prop, uint8_t mode, bool on) {
 
 bool Pressable(const sg::Call& c) { return K::IsClient() && c.object && c.object != g_applying && !K::InHostRun(); }
 
-// A microwave's timer steps its mode; its start runs it. A start its own body would refuse (no power, the door open, running
-// already) is left to run and show it.
+// A microwave's timer steps its mode; its start runs it. A start its own body would refuse (no power, the door open) is left to
+// run and show it; one on a copy that shows it running is cancelled, never run.
 sg::Verdict PreMicrowave(const sg::Call& c) {
     if (!Pressable(c)) return sg::Verdict::Run;
     const uint8_t a = K::ActionOf(c);
@@ -166,7 +195,13 @@ sg::Verdict PreMicrowave(const sg::Call& c) {
     bool on = false;
     Base(c.object, mode, on);
     if (a == kActUse) return Ask(c.object, static_cast<uint8_t>((mode + 1) % KM::kModes), on);
-    if (on || !K::GetBool(c.object, L"powered") || K::GetBool(c.object, L"opened")) return sg::Verdict::Run;
+    if (on) {
+        // Running already, or a start asked and not answered: the host's machine is the one that runs, so the copy's own Wave
+        // never does (no ask: the state wanted is the one pending or told).
+        EL::ElementId eid = EL::kInvalidId;
+        return AskOff() || !PF::SharedTarget(c.object, EL::ElementType::Prop, eid) ? sg::Verdict::Run : sg::Verdict::Cancel;
+    }
+    if (!K::GetBool(c.object, L"powered") || K::GetBool(c.object, L"opened")) return sg::Verdict::Run;
     return Ask(c.object, mode, true);
 }
 
@@ -231,7 +266,7 @@ bool ApplyHostRun(N::Session&, uint8_t slot, const N::PropActRequestPayload& req
     if (kind != kGrill && s.mode != mode) KM::ApplyMode(prop, mode);
     if (on != s.active) {
         if (kind == kMicrowave) KM::ApplyActive(prop, true, 0.f);            // its own Wave, its power and door judged above
-        else if (kind == kGrill && on) K::Run0(prop, L"attemptIgnite");       // its own ignite, with its sound
+        else if (kind == kGrill && on) CC::CallParamlessNamed(prop, L"attemptIgnite");       // its own ignite, with its sound
         else KM::ApplyActive(prop, on, s.remaining);
     }
     g_applying = nullptr;
@@ -273,11 +308,12 @@ const PF::Family kFamily = {
     .ignoresReservation = true,   // a press holds nothing and moves nothing of another's
     .ignoresHold = true,
     .onReply = &K::OnReply,
-    .stateKind = 209,
+    .stateKind = 13,
     .stateClasses = kClasses,
     .read = &Read,
     .write = &Write,
     .valid = &Valid,
+    .signature = &Signature,
 };
 const PF::Registrar kRegister(kFamily);
 

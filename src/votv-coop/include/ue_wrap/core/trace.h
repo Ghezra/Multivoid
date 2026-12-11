@@ -57,8 +57,20 @@ bool WriteUseArmHit(void* player, const FVector& start, const FVector& end, void
 bool LineHitForObjects(void* worldCtx, const FVector& start, const FVector& end, const uint8_t* objectTypes,
                        int32_t nTypes, void* const* ignore, int32_t nIgnore, Hit* out);
 
+// The same trace swept by a sphere of `radius` cm (KismetSystemLibrary::SphereTraceSingleForObjects), the shape the disintegrator's
+// own shoot uses. False for a radius that is not above 0, and as LineHitForObjects otherwise. Game thread only.
+bool SphereHitForObjects(void* worldCtx, const FVector& start, const FVector& end, float radius, const uint8_t* objectTypes,
+                         int32_t nTypes, void* const* ignore, int32_t nIgnore, Hit* out);
+
 // What the {WorldStatic, WorldDynamic} trace hits first (a pawn and a physics body are not in the set).
 // False when unresolvable (as -1 above); `out->blocked` false on a clear line. Game thread only.
 bool LineHitStatDyn(void* worldCtx, const FVector& start, const FVector& end, Hit* out);
+
+// The actors whose components overlap the sphere (`center`, `radius`) over the object types `objectTypes[0..nTypes)`, as the
+// engine's own KismetSystemLibrary::SphereOverlapActors answers (one call for the whole ball), skipping `ignore[0..nIgnore)`.
+// At most `maxOut` are copied to `out`; `*count` is how many were copied and the engine's own answer buffer is released.
+// False when unresolvable. Game thread only.
+bool SphereOverlapActors(void* worldCtx, const FVector& center, float radius, const uint8_t* objectTypes, int32_t nTypes,
+                         void* const* ignore, int32_t nIgnore, void** out, int32_t maxOut, int32_t* count);
 
 }  // namespace ue_wrap::trace

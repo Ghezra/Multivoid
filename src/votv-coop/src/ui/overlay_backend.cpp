@@ -7,6 +7,8 @@
 
 #include "ui/overlay_backend.h"
 
+#include "coop/session/shutdown.h"
+
 #include "overlay_backend_internal.h"
 #include "overlay_backend_vk.h"
 #include "ue_wrap/core/log.h"
@@ -14,6 +16,7 @@
 #include "imgui.h"
 
 #include <windows.h>
+#include <atomic>
 #include <wincodec.h>  // WIC: the skins-browser preview decode (PNG/BMP -> BGRA)
 
 #pragma comment(lib, "ole32.lib")
@@ -21,6 +24,8 @@
 
 namespace ui::overlay_backend {
 namespace {
+
+OverlayHooks g_hooks{};  // written once by the host's Init, before any seam is armed
 
 const BackendOps* OpsFor(Rhi rhi) {
     switch (rhi) {
@@ -34,7 +39,35 @@ const BackendOps* OpsFor(Rhi rhi) {
 const BackendOps* g_ops = nullptr;  // render-thread-owned (all writers run in the Present detour)
 bool g_brought = false;             // an InitRenderer succeeded: the RHI is latched for the run
 
+// The thread that runs the overlay's frames, noted by the bring-up and by every NewFrame (the Present
+// detour: the thread that owns the device and the draw lists). A texture upload from any other thread
+// would race the backend's device state, so the two upload entries refuse it.
+std::atomic<DWORD> g_renderTid{0};
+
+// The probe's refusal checks must not spend the once-per-process warnings (SetQuietRefusals).
+std::atomic<bool> g_quietRefusals{false};
+
+bool IsRenderThread() {
+    const DWORD tid = g_renderTid.load(std::memory_order_relaxed);
+    return tid != 0 && tid == ::GetCurrentThreadId();
+}
+
+bool OnRenderThread(const char* what) {
+    if (IsRenderThread()) return true;
+    const DWORD tid = g_renderTid.load(std::memory_order_relaxed);
+    static std::atomic<bool> warned{false};
+    if (!g_quietRefusals.load(std::memory_order_relaxed) && !warned.exchange(true))
+        UE_LOGW("imgui_overlay: %s refused off the render thread (caller thread %lu, render thread %lu); "
+                "further refusals are not logged",
+                what, static_cast<unsigned long>(::GetCurrentThreadId()), static_cast<unsigned long>(tid));
+    return false;
+}
+
 }  // namespace
+
+void SetOverlayHooks(const OverlayHooks& hooks) { g_hooks = hooks; }
+
+const OverlayHooks& Overlay() { return g_hooks; }
 
 bool SelectRhi(Rhi rhi) {
     const BackendOps* want = OpsFor(rhi);
@@ -67,10 +100,12 @@ void AbandonCapture() {
 bool InitRenderer(const FrameTarget& t) {
     if (!g_ops || !g_ops->init(t)) return false;
     g_brought = true;
+    g_renderTid.store(::GetCurrentThreadId(), std::memory_order_relaxed);
     return true;
 }
 
 void NewFrame() {
+    g_renderTid.store(::GetCurrentThreadId(), std::memory_order_relaxed);
     if (g_ops) g_ops->newFrame();
 }
 
@@ -98,20 +133,68 @@ void OnResizeRecreate(const FrameTarget& t) {
     if (ops && ops->resizeRecreate) ops->resizeRecreate(t);
 }
 
+namespace {
+
+// A backend's own handle becomes the caller's: an index and a generation (overlay_backend_handles.cpp).
+// A full table gives the texture back to the backend, so a refused handle never leaves one live.
+void* IssueOrDrop(void* native) {
+    if (!native) return nullptr;
+    if (void* handle = detail::handles::Issue(native)) return handle;
+    g_ops->destroyTexture(native);
+    UE_LOGW("imgui_overlay: too many live textures -- a texture upload was refused and released");
+    return nullptr;
+}
+
+}  // namespace
+
 void* CreateTextureFromImageFile(const wchar_t* path, int* outW, int* outH) {
-    return g_ops ? g_ops->textureFromFile(path, outW, outH) : nullptr;
+    if (!g_ops || !OnRenderThread("an image-file texture upload")) return nullptr;
+    return IssueOrDrop(g_ops->textureFromFile(path, outW, outH));
+}
+
+void* CreateTextureFromBgra(const uint8_t* bgra, size_t bytes, unsigned w, unsigned h) {
+    if (!g_ops || !OnRenderThread("a BGRA texture upload")) return nullptr;
+    return IssueOrDrop(g_ops->textureFromBgra(bgra, bytes, w, h));
 }
 
 ImTextureRef TextureRef(void* handle) {
-    if (g_ops && g_ops->textureRef) return g_ops->textureRef(handle);
-    return ImTextureRef(static_cast<ImTextureID>(reinterpret_cast<std::uintptr_t>(handle)));
+    void* native = detail::handles::Native(handle);
+    if (!native || !g_ops) return ImTextureRef();
+    if (g_ops->textureRef) return g_ops->textureRef(native);
+    return ImTextureRef(static_cast<ImTextureID>(reinterpret_cast<std::uintptr_t>(native)));
 }
 
 void DestroyTexture(void* handle) {
-    if (g_ops) g_ops->destroyTexture(handle);
+    // Gated like the uploads: the backends' release queues are plain containers the render thread
+    // also walks. A refused release leaves the texture live, which CountTextures shows.
+    if (!g_ops || !handle || !OnRenderThread("a texture release")) return;
+    void* native = detail::handles::Retire(handle);
+    if (native) {
+        g_ops->destroyTexture(native);
+        return;
+    }
+    // Not live: released already, or a copy older than the texture that took its slot. Nothing is
+    // touched; said once, since the caller's bookkeeping is wrong.
+    static std::atomic<bool> warned{false};
+    if (!g_quietRefusals.load(std::memory_order_relaxed) && !warned.exchange(true))
+        UE_LOGW("imgui_overlay: a texture release named a handle that is not live (released already or stale); "
+                "it was ignored, further ones are not logged");
 }
 
-void InstallCreationProbe() { dx12_capture::InstallCreationProbe(); }
+std::optional<TextureCounts> CountTextures() {
+    if (!g_ops || !IsRenderThread()) return std::nullopt;
+    return g_ops->textureCounts();
+}
+
+void SetQuietRefusals(bool quiet) { g_quietRefusals.store(quiet, std::memory_order_relaxed); }
+
+void InstallCreationProbe() {
+    dx12_capture::InstallCreationProbe();
+    // The Vulkan loader slots are put back at shutdown, with the hooks lifted (coop::shutdown). Added here, at
+    // boot, and not where the slots are swapped (the first present, on the render thread): an Add there could
+    // miss a shutdown, which has no replay. RestoreEngineSlots is a no-op when no slot was swapped.
+    coop::shutdown::restoreBeforeHooksGo.Add(&RestoreEngineSlots);
+}
 
 void RestoreEngineSlots() { vk::RestoreSlots(); }
 
@@ -121,6 +204,21 @@ void RestoreEngineSlots() { vk::RestoreSlots(); }
 // hook::Shutdown's blanket disable.
 
 namespace detail {
+
+bool BgraBlockOk(const uint8_t* bgra, size_t bytes, unsigned w, unsigned h) {
+    // 64-bit product: 4096 x 4096 x 4 is 64 MiB, far inside size_t, so the multiply cannot wrap.
+    const bool ok = bgra && w >= 1 && h >= 1 && w <= kMaxTextureSide && h <= kMaxTextureSide &&
+                    bytes >= static_cast<size_t>(w) * h * 4;
+    if (!ok) {
+        static std::atomic<bool> warned{false};
+        if (!g_quietRefusals.load(std::memory_order_relaxed) && !warned.exchange(true))
+            UE_LOGW("imgui_overlay: a BGRA texture upload was refused (buffer %p, %zu bytes, %ux%u; sides 1..%u "
+                    "and %zu bytes needed); further refusals are not logged",
+                    static_cast<const void*>(bgra), bytes, w, h, kMaxTextureSide,
+                    static_cast<size_t>(w) * h * 4);
+    }
+    return ok;
+}
 
 bool DecodeImageFileBgra(const wchar_t* path, std::vector<uint8_t>& outBgra,
                          unsigned& outW, unsigned& outH) {
@@ -151,7 +249,7 @@ bool DecodeImageFileBgra(const wchar_t* path, std::vector<uint8_t>& outBgra,
                                     WICBitmapDitherTypeNone, nullptr, 0.0,
                                     WICBitmapPaletteTypeCustom)))
             break;
-        if (FAILED(conv->GetSize(&w, &h)) || !w || !h || w > 4096 || h > 4096) break;
+        if (FAILED(conv->GetSize(&w, &h)) || !w || !h || w > kMaxTextureSide || h > kMaxTextureSide) break;
         outBgra.assign(static_cast<size_t>(w) * h * 4, 0);
         if (FAILED(conv->CopyPixels(nullptr, w * 4, static_cast<UINT>(outBgra.size()),
                                     outBgra.data())))

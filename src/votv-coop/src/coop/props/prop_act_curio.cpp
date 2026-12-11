@@ -1,14 +1,16 @@
-// coop/props/prop_act_curio.cpp -- the curios (family 201 of prop_act's registry, state kind 201): seven props whose look the
-// host keeps, and the client verbs on them the host runs. See coop/props/prop_act_curio.h. The wasp nest, the arir crate's
-// alarm, the arir lamp, the rune and the dodecahedron are upstream's (its WaspNest, Crate, Rune and Dodec families and the
-// switch's lamp kind).
+// coop/props/prop_act_curio.cpp -- the curios (family 33 of prop_act's registry, state kind 16): six props whose look the
+// host keeps, and the client verbs on them the host runs. See coop/props/prop_act_curio.h. Upstream's own are the wasp nest, the arir
+// crate's alarm and lamp, the rune and the dodecahedron (its WaspNest, Crate, Rune and Dodec families, the switch's lamp kind).
 //
-// 0.9.0n. An obelisk wakes for a step into its walk box and a hook's pull past 350 frees
-// it; a sky piece's action 4 captures, a water toy's starts its flight, a sauce upside down pours a drop at a time. A varg lit
-// turns to coal and back in water; a ritual knife's stab bloodies it; a furfur altar takes its two pieces and wakes. Each ran on
+// 0.9.0n. An obelisk wakes for a body's step into its walk box; a sky piece's action 4 captures,
+// a water toy's starts its flight, a sauce upside down pours a drop at a time. A varg lit
+// turns to coal and back in water; a furfur altar takes its two pieces and wakes. Each ran on
 // the machine that touched it. Now a client's verb is cancelled and asked (Apply::HostRun): the host runs it on its copy for the
 // asker's body, inside its feedback scope. A client's copy runs none of the host's own bodies (a sauce's pour, a varg's change,
-// the altar's slots). The host's bodies that move the state are watched and tell it (coop/props/prop_act_state); a joiner takes
+// the altar's slots), nor an obelisk's waking: the host's own copy wakes at the overlap of every player's body (its puppet's too), and
+// its hum is told. No client copy has its walk sphere on (obelisk.cpp arms only the prop its own landing births, which coop/world/
+// obelisk_sync ends; the copy that stays is the host's fresh mirror), so no watch cancels the overlap.
+// The host's bodies that move the state are watched and tell it (coop/props/prop_act_state); a joiner takes
 // it in the snapshot. The state is six bytes (prop_act_kit): the prop's place in kClasses, its flags, a value.
 // Ported from Ghezra/Multivoid's prop verb lane (#312-#349), whose 250 ms host sweep these watches replace.
 
@@ -19,6 +21,7 @@
 #include "coop/config/config.h"
 #include "coop/config/config_registry.h"
 #include "coop/element/element.h"
+#include "coop/element/intent_authority.h"
 #include "coop/element/registry.h"
 #include "coop/net/net_clock.h"
 #include "coop/net/protocol.h"
@@ -27,11 +30,13 @@
 #include "coop/props/prop_act_families.h"
 #include "coop/props/prop_act_judge.h"
 #include "coop/props/prop_act_request.h"
+#include "coop/props/prop_act_run.h"
 #include "coop/props/prop_act_state.h"
 
 #include "ue_wrap/core/cached_obj_ref.h"
 #include "ue_wrap/core/call.h"
 #include "ue_wrap/core/class_resolve.h"
+#include "ue_wrap/core/component_calls.h"
 #include "ue_wrap/core/fname_utils.h"
 #include "ue_wrap/core/log.h"
 #include "ue_wrap/core/reflection.h"
@@ -58,11 +63,13 @@ namespace RQ = coop::prop_act_request;
 namespace PF = coop::prop_act_families;
 namespace CR = ue_wrap::class_resolve;
 namespace K  = coop::prop_act_kit;
+namespace RU = coop::prop_act_run;
+namespace CC = ue_wrap::component_calls;
 using coop::prop_act_host::Tally;
 
-UE_FACT_FN(kRowObeliskWalk, "prop_act_curio", L"prop_obelisk_C",
-           L"BndEvt__obelisk_walk_K2Node_ComponentBoundEvent_0_ComponentBeginOverlapSignature__DelegateSignature", Declared);
-UE_FACT_FN(kRowObeliskHook, "prop_act_curio", L"prop_obelisk_C", L"hookTension", Declared);
+// The waking's own body runs on in the obelisk's ubergraph: the walk box's overlap shuts the box and starts Delay(10), whose resume
+// (entry 15) turns the hum on, and nothing but this graph call says so.
+UE_FACT_FN(kRowObeliskGraph, "prop_act_curio", L"prop_obelisk_C", L"ExecuteUbergraph_prop_obelisk", Declared);
 UE_FACT_FN(kRowSkyUse, "prop_act_curio", L"prop_skypiece_C", L"actionOptionIndex", Declared);
 UE_FACT_FN(kRowToyUse, "prop_act_curio", L"prop_watoy_C", L"actionOptionIndex", Declared);
 UE_FACT_FN(kRowToyStart, "prop_act_curio", L"prop_watoy_C", L"Activate", Declared);
@@ -72,7 +79,6 @@ UE_FACT_FN(kRowSauceTick, "prop_act_curio", L"prop_sauce_C", L"ReceiveTick", Dec
 UE_FACT_FN(kRowVargCoal, "prop_act_curio", L"prop_varg_C",
            L"BndEvt__prop_varg_joleMonkeMode_K2Node_ComponentBoundEvent_0_OnAudioFinished__DelegateSignature", Declared);
 UE_FACT_FN(kRowVargWater, "prop_act_curio", L"prop_varg_C", L"enteredTheWater", Declared);
-UE_FACT_FN(kRowKnifeUpd, "prop_act_curio", L"prop_ritualKnife_C", L"upd", Declared);
 UE_FACT_FN(kRowFurSlot1, "prop_act_curio", L"prop_furfurPAltar_C",
            L"BndEvt__prop_furfurPAltar_1_K2Node_ComponentBoundEvent_0_ComponentBeginOverlapSignature__DelegateSignature", Declared);
 UE_FACT_FN(kRowFurSlot2, "prop_act_curio", L"prop_furfurPAltar_C",
@@ -81,20 +87,23 @@ UE_FACT_FN(kRowFurTick, "prop_act_curio", L"prop_furfurPAltar_C", L"ReceiveTick"
 constexpr int kTagBase = 0x504D4300;   // "PMC" + the watch's place
 
 // The classes of the state, in the order a prop's kind byte names them.
-enum Kind : uint8_t { kObelisk, kSky, kToy, kSauce, kVarg, kKnife, kFur, kKinds };
+enum Kind : uint8_t { kObelisk, kSky, kToy, kSauce, kVarg, kFur, kKinds };
 constexpr const wchar_t* kClasses[] = {L"prop_obelisk_C", L"prop_skypiece_C", L"prop_watoy_C", L"prop_sauce_C",
-                                       L"prop_varg_C", L"prop_ritualKnife_C", L"prop_furfurPAltar_C", nullptr};
-// The ops a client asks (verb[0]), each of one kind; none takes an argument.
-enum Op : uint8_t { kOpWake = 1, kOpPull, kOpSky, kOpToy, kOpBlood, kOpEnd };
-constexpr Kind kOpKind[] = {kKinds, kObelisk, kObelisk, kSky, kToy, kKnife};
-constexpr const char* kOpName[] = {"", "obelisk waking", "obelisk pull", "sky piece capture", "water toy start", "ritual knife blood"};
+                                       L"prop_varg_C", L"prop_furfurPAltar_C", nullptr};
+// The ops a client asks (verb[0]), each of one kind; none takes an argument. A pull is not one: the host's own hook runs it.
+enum Op : uint8_t { kOpSky = 1, kOpToy, kOpEnd };
+constexpr Kind kOpKind[] = {kKinds, kSky, kToy};
+constexpr const char* kOpName[] = {"", "sky piece capture", "water toy start"};
 
 constexpr uint8_t kActUse = 4;
-constexpr uint8_t kOn = 1;                            // the one flag of a toy, a varg, a knife
+constexpr uint8_t kOn = 1;                            // the one flag of a toy, a varg
 constexpr uint8_t kAwake = 1, kLoose = 2;             // an obelisk
+constexpr int kMaxDepth = 16;                         // nesting depths a watch's PRE keeps something for its POST
 constexpr uint8_t kFurHas1 = 1, kFurHas2 = 2, kFurActive = 4;
-constexpr float kPullTension = 350.f;                 // a hook's pull past this frees an obelisk
-constexpr int32_t kMaxDrops = 0xFFFF;                 // a sauce's drops (64 in a full one), bounded for the receive check
+// The presses' reach, from the asker's body to the prop's bounds as every family's reachUU is read (the authority adds its pose slack):
+// the use trace's 400.
+constexpr float kPressReachUU = 400.f;
+constexpr int32_t kMaxDrops = 0xFFFF;                 // a sauce's drops (64 in a full one; a pour that hits nothing counts below 0), bounded for the receive check
 constexpr uint64_t kFlashMs = 2000;                   // a woken furfur altar's light shows this long
 constexpr const char* kDead = "a client's verb on a curio runs on its own copy alone, unasked, and the copies diverge";
 constexpr const char* kTellDead = "a curio's own change on the host is told to no client, and a joiner's copy keeps the class default";
@@ -118,14 +127,27 @@ uint32_t EidOf(void* prop) {
     return eid == EL::kInvalidId ? 0u : static_cast<uint32_t>(eid);
 }
 int KindOf(void* o) { return K::KindIndex(o, kClasses); }
+// The component `name` of `o` is active (UActorComponent::bIsActive); false for none.
+bool CompActive(void* o, const wchar_t* name) {
+    bool active = false;
+    return CC::IsActive(K::Comp(o, name), active) && active;
+}
+
+// An obelisk is loose once the game's free branch has run: hookTension past 350 calls setPropProps(false, false, false, false), which
+// writes the prop's `static` off (prop_C), and the obelisk is born static (obelisk.cpp sets it on each prop it makes; prop_C saves it).
+// Read off the prop, so one freed before hosting, or loaded so, is told as it stands.
+bool ObeliskLoose(void* o) { return K::HasBool(o, L"static") && !K::GetBool(o, L"static"); }
 
 // ---- what each side keeps ----
 
-std::unordered_set<uint32_t> g_loose;              // HOST: obelisks a hook freed; CLIENT: the ones it let go
-std::unordered_set<uint32_t> g_pullAsked;          // CLIENT: obelisks whose pull it asked
-std::unordered_set<uint32_t> g_bloodAsked;         // CLIENT: knives whose blood it asked
 std::unordered_map<uint32_t, uint8_t> g_captures;  // HOST: each sky piece's captures; CLIENT: the count it last showed
 std::unordered_map<uint32_t, bool> g_toyTold;      // CLIENT: each water toy's flight as the host told it
+std::unordered_map<uint32_t, bool> g_toyFlying;    // HOST: each water toy's flight as its last told transition left it
+struct Rest {
+    int walk;          // the walk sphere's collision as the copy stood before a waking was written onto it (-1: unread)
+    bool billboard;    // and the billboard's visibility
+};
+std::unordered_map<uint32_t, Rest> g_rest;         // CLIENT: what a woken copy goes back to when the host's word is asleep
 void* g_applying = nullptr;                        // CLIENT: the copy a host's state is written onto; its own bodies run
 struct Deadline {
     ue_wrap::CachedObjRef prop;
@@ -141,7 +163,7 @@ bool ReadKv(void* prop, K::Kv& kv) {
     kv = K::Kv{static_cast<uint8_t>(kind), 0, 0};
     switch (kind) {
     case kObelisk:
-        kv.flags = static_cast<uint8_t>((K::CompActive(prop, L"obelisk_loop") ? kAwake : 0) | (g_loose.count(EidOf(prop)) ? kLoose : 0));
+        kv.flags = static_cast<uint8_t>((CompActive(prop, L"obelisk_loop") ? kAwake : 0) | (ObeliskLoose(prop) ? kLoose : 0));
         return true;
     case kSky: {
         const auto it = g_captures.find(EidOf(prop));
@@ -163,7 +185,6 @@ bool ReadKv(void* prop, K::Kv& kv) {
         return true;
     }
     case kVarg:  kv.flags = K::PropNameIs(prop, L"coal") ? kOn : 0; return true;
-    case kKnife: kv.flags = K::GetBool(prop, L"bloody") ? kOn : 0; return true;
     case kFur:
         kv.flags = static_cast<uint8_t>((K::GetBool(prop, L"has_1") ? kFurHas1 : 0) | (K::GetBool(prop, L"has_2") ? kFurHas2 : 0) |
                                         (K::GetBool(prop, L"activated") ? kFurActive : 0));
@@ -185,7 +206,7 @@ bool Valid(const uint8_t* buf, uint8_t len) {
     switch (kv.kind) {
     case kObelisk: return kv.flags <= (kAwake | kLoose) && kv.value == 0;
     case kSky:     return kv.value == 0;   // its captures, as a byte counts them
-    case kSauce:   return kv.value >= 0 && kv.value <= kMaxDrops && kv.flags == static_cast<uint8_t>(kv.value & 0xFF);
+    case kSauce:   return kv.value >= -kMaxDrops && kv.value <= kMaxDrops && kv.flags == static_cast<uint8_t>(kv.value & 0xFF);
     case kFur:     return kv.flags <= (kFurHas1 | kFurHas2 | kFurActive) && kv.value == 0;
     default:       return kv.flags <= kOn && kv.value == 0;
     }
@@ -193,12 +214,64 @@ bool Valid(const uint8_t* buf, uint8_t len) {
 
 uint64_t Signature(const uint8_t* buf, uint8_t len) { return K::Signature(buf, len, true); }
 
-// An obelisk freed: a loose prop, its hum and its glow put out.
-void Loosen(void* o) {
-    K::Run0(o, L"setPropProps");
-    K::Sound(o, L"obelisk_loop", false);
-    K::Sound(o, L"obelisk_on", false);
+// Said once: the obelisk's walk sphere could not be set or its class default not read, so a copy told asleep keeps the sphere it has.
+void WalkSaid(const char* why) {
+    static bool said = false;
+    if (!said) UE_LOGW("prop_act_curio: an obelisk's walk sphere is left as it stands -- %s", why);
+    said = true;
+}
+
+bool SetWalk(void* prop, uint8_t collision) {
+    void* const w = K::Comp(prop, L"walk");
+    ue_wrap::ParamFrame f(w ? R::FindDispatchFunctionCached(R::ClassOf(w), L"SetCollisionEnabled") : nullptr);
+    const bool ok = f.valid() && f.Set<uint8_t>(L"NewType", collision) && ue_wrap::Call(w, f);
+    if (!ok) WalkSaid("its SetCollisionEnabled did not run");
+    return ok;
+}
+
+// CLIENT: an obelisk the host holds loose (a hook's pull freed it there; the pull itself is not synced), as the game's free branch
+// leaves it: a loose prop, its hum and its glow put out, and the thud it plays (Label_523 of its graph; a joiner's snapshot plays none).
+void Loosen(void* o, bool play) {
+    CC::CallParamlessNamed(o, L"setPropProps");
+    CC::CallParamlessNamed(K::Comp(o, L"obelisk_loop"), L"Deactivate");
+    CC::CallParamlessNamed(K::Comp(o, L"obelisk_on"), L"Deactivate");
     K::SetVisible(o, L"billboard", false);
+    if (play) K::PlayAt(o, L"dirt_impact_Cue");
+}
+
+// The walk sphere's collision as the class leaves a fresh copy: its default component's, read through reflection (-1 when it does not
+// read). The world obelisk's own spawner turns the sphere on after a copy is born (obelisk_C, SetCollisionEnabled(1) on the finished
+// prop), so a fresh prop's sphere is off and no number is assumed here.
+int ClassDefaultWalk() {
+    void* const cdo = R::FindClassDefaultObject(kClasses[kObelisk]);
+    void* const walk = cdo ? K::Comp(cdo, L"walk") : nullptr;
+    return walk ? E::GetComponentCollisionEnabled(walk) : -1;
+}
+
+// CLIENT: the obelisk's waking written both ways. Awake: the walk sphere shut, the hum on, the billboard shown, as the waking's body
+// leaves them. Asleep: what the copy stood at before it was woken (read once, when the first waking was written, else the class's
+// default), as the host's word is that it is not woken (the copy never runs the body itself).
+void WriteAwake(void* prop, bool awake) {
+    const uint32_t eid = EidOf(prop);
+    void* const walk = K::Comp(prop, L"walk");
+    if (awake) {
+        if (g_rest.find(eid) == g_rest.end()) {
+            const int was = walk ? E::GetComponentCollisionEnabled(walk) : -1;
+            g_rest[eid] = Rest{was >= 0 ? was : ClassDefaultWalk(), K::CompVisible(prop, L"billboard")};
+        }
+        SetWalk(prop, 0);
+        CC::Activate(K::Comp(prop, L"obelisk_loop"));
+        CC::Activate(K::Comp(prop, L"obelisk_on"));
+        K::SetVisible(prop, L"billboard", true);
+        return;
+    }
+    const auto it = g_rest.find(eid);
+    const int restWalk = it != g_rest.end() ? it->second.walk : ClassDefaultWalk();
+    if (restWalk >= 0) SetWalk(prop, static_cast<uint8_t>(restWalk));
+    else WalkSaid("the class default's collision did not read");   // no number is guessed
+    CC::CallParamlessNamed(K::Comp(prop, L"obelisk_loop"), L"Deactivate");
+    CC::CallParamlessNamed(K::Comp(prop, L"obelisk_on"), L"Deactivate");
+    if (it != g_rest.end()) K::SetVisible(prop, L"billboard", it->second.billboard);
 }
 
 void WriteSlots(void* prop, uint8_t flags, bool join) {
@@ -232,15 +305,10 @@ bool Write(void* prop, const uint8_t* buf, uint8_t len, bool join) {
     g_applying = prop;
     switch (kv.kind) {
     case kObelisk:
-        if ((kv.flags & kLoose) && g_loose.insert(eid).second) {
-            Loosen(prop);
-        } else if ((kv.flags & kAwake) && !(kv.flags & kLoose) && !K::CompActive(prop, L"obelisk_loop")) {
-            void* const w = K::Comp(prop, L"walk");
-            ue_wrap::ParamFrame f(w ? R::FindDispatchFunctionCached(R::ClassOf(w), L"SetCollisionEnabled") : nullptr);
-            if (f.valid() && f.Set<uint8_t>(L"NewType", 0)) ue_wrap::Call(w, f);
-            K::Sound(prop, L"obelisk_loop", true);
-            K::Sound(prop, L"obelisk_on", true);
-            K::SetVisible(prop, L"billboard", true);
+        if (kv.flags & kLoose) {   // looseness is the prop's own `static`, so the look is played once (a copy loosened has neither)
+            if (K::GetBool(prop, L"static") || CompActive(prop, L"obelisk_loop")) Loosen(prop, !join);
+        } else if (((kv.flags & kAwake) != 0) != CompActive(prop, L"obelisk_loop")) {
+            WriteAwake(prop, (kv.flags & kAwake) != 0);
         }
         break;
     case kSky: {
@@ -248,7 +316,7 @@ bool Write(void* prop, const uint8_t* buf, uint8_t len, bool join) {
         const auto it = g_captures.find(eid);
         const bool fresh = !join && (it == g_captures.end() ? kv.flags != 0 : it->second != kv.flags);
         g_captures[eid] = kv.flags;
-        if (fresh) K::Run0(prop, L"Capture");
+        if (fresh) CC::CallParamlessNamed(prop, L"Capture");
         break;
     }
     case kToy: {
@@ -271,7 +339,7 @@ bool Write(void* prop, const uint8_t* buf, uint8_t len, bool join) {
         if (!d || kv.value > *d) break;
         const bool poured = kv.value < *d;
         *d = kv.value;
-        if (poured && !join) K::Run0(K::Comp(prop, L"audio"), L"Play");
+        if (poured && !join) CC::CallParamlessNamed(K::Comp(prop, L"audio"), L"Play");
         break;
     }
     case kVarg:
@@ -282,15 +350,8 @@ bool Write(void* prop, const uint8_t* buf, uint8_t len, bool join) {
             if (off >= 0) {
                 *reinterpret_cast<R::FName*>(static_cast<char*>(prop) + off) =
                     ue_wrap::fname_utils::StringToFName(on ? L"coal" : L"varg");
-                K::Run0(prop, L"init");
+                CC::CallParamlessNamed(prop, L"init");
             }
-        }
-        break;
-    case kKnife:
-        if (K::HasBool(prop, L"bloody") && K::GetBool(prop, L"bloody") != on) {
-            K::SetBool(prop, L"bloody", on);
-            g_bloodAsked.insert(eid);   // the host's word: its upd here asks nothing back
-            K::Run0(prop, L"upd");
         }
         break;
     case kFur: WriteSlots(prop, kv.flags, join); break;
@@ -302,12 +363,14 @@ bool Write(void* prop, const uint8_t* buf, uint8_t len, bool join) {
 
 // ---- the client's half ----
 
-// CLIENT: the verb is asked of the host and cancelled here; the red lets it run on this copy, unasked.
+// CLIENT: the verb on a shared copy is asked of the host and cancelled here, whether or not the ask was sent (a refused ask is the
+// host's refusal, never a verb that runs on this copy); the red lets it run on this copy, unasked. Every caller has tested the
+// target is a shared element (ClientOwn).
 sg::Verdict AskHost(void* prop, uint8_t op) {
     if (AskOff()) return sg::Verdict::Run;
     const bool ok = K::Ask(prop, EL::ElementType::Prop, N::PropActFamily::Curio, op);
     UE_LOGI("prop_act_curio: CLIENT %s of eid %u asked of the host (ok=%d)", kOpName[op], EidOf(prop), ok ? 1 : 0);
-    return ok ? sg::Verdict::Cancel : sg::Verdict::Run;
+    return sg::Verdict::Cancel;
 }
 
 // Whether a call is a client's own on a shared copy (not the host's state being written, not a replay of ours).
@@ -328,33 +391,10 @@ sg::Verdict PreUse(const sg::Call& c) {
     return kind == kSky ? AskHost(c.object, kOpSky) : kind == kToy ? AskHost(c.object, kOpToy) : sg::Verdict::Run;
 }
 
-// An obelisk's waking is the host's: this machine's own player's step into its box is asked, as that player's body.
-sg::Verdict PreObeliskWalk(const sg::Call& c) {
-    if (!ClientOwn(c) || GateOff()) return sg::Verdict::Run;
-    void* const other = K::ObjectParam(c, L"OtherActor");
-    if (other && other == coop::players::Registry::Get().Local() && !K::CompActive(c.object, L"obelisk_loop")) AskHost(c.object, kOpWake);
-    return sg::Verdict::Cancel;
-}
-
-float TensionOf(const sg::Call& c) {
-    void* const hook = K::ObjectParam(c, L"hook");
-    const float* const t = hook && R::IsLive(hook) ? K::FloatAt(hook, L"tensionLinear") : nullptr;
-    return t ? *t : 0.f;
-}
-// A hook's pull past 350 frees an obelisk: the host's own is noted (its state), a client's is asked once.
-sg::Verdict PreObeliskHook(const sg::Call& c) {
-    if (!c.object) return sg::Verdict::Run;
-    const uint32_t eid = EidOf(c.object);
-    if (K::IsHost()) {
-        if (eid && TensionOf(c) > kPullTension) g_loose.insert(eid);
-        return sg::Verdict::Run;
-    }
-    if (!ClientOwn(c) || GateOff()) return sg::Verdict::Run;
-    if (eid && TensionOf(c) > kPullTension && g_pullAsked.insert(eid).second) AskHost(c.object, kOpPull);
-    return sg::Verdict::Cancel;
-}
-
 // CLIENT: the host's bodies alone: a sauce's pour, a varg's coal and water, a furfur altar's slots and its waking.
+// A SHARED sauce's tick is cancelled here: its drops, and the ignite they cause on what they fall on, are the host's (its own tick
+// pours and ignites, and fire is the host's aspect); the count comes back in this family's state. prop_act_fire_ask's row on the same
+// tick therefore sees only ticks that run: the host's, and a client's copy that is no shared element (the sauce in its own hand).
 sg::Verdict PreHostOnly(const sg::Call& c) { return ClientOwn(c) && !GateOff() ? sg::Verdict::Cancel : sg::Verdict::Run; }
 
 // ---- the host's watches: a body that moved the state tells it ----
@@ -364,34 +404,55 @@ void Tell(void* prop) {
 }
 void PostTell(const sg::Call& c) { Tell(c.object); }
 
-// CLIENT: a knife's blood is asked once a knife, after its own upd bloodied this copy (the stab is this player's own); HOST: told.
-void PostKnife(const sg::Call& c) {
-    if (K::IsHost()) return Tell(c.object);
-    if (!ClientOwn(c) || !K::GetBool(c.object, L"bloody")) return;
-    if (const uint32_t eid = EidOf(c.object); eid && g_bloodAsked.insert(eid).second) AskHost(c.object, kOpBlood);
+// HOST: the water toy's flight is told at its transitions. Its start is `activate` (the zero-g component added, the tick enabled); its
+// end is the tick's own branch where the component is gone (it deactivates the audio and disables the tick), so each tick's POST tells
+// only when the flight it reads differs from the one last told, never every frame of a flight.
+void PostToyStart(const sg::Call& c) {
+    if (!K::IsHost()) return;
+    if (const uint32_t eid = EidOf(c.object)) g_toyFlying[eid] = K::Comp(c.object, L"a") != nullptr;
+    Tell(c.object);
+}
+void PostToyTick(const sg::Call& c) {
+    if (!K::IsHost() || !c.object) return;
+    const uint32_t eid = EidOf(c.object);
+    if (!eid) return;
+    const bool flying = K::Comp(c.object, L"a") != nullptr;
+    const auto it = g_toyFlying.find(eid);
+    if (it != g_toyFlying.end() && it->second == flying) return;
+    g_toyFlying[eid] = flying;
+    Tell(c.object);
+}
+
+// HOST: the obelisk's wake ends with the resume of its Delay(10) (the ubergraph's entry 15: `obelisk_loop` and `obelisk_on`
+// activated, then the billboard's flicker through the 0.05 s resumes), which no other watch sees; its POST tells the state, which
+// reads the loop active. The entry is kept at the call's PRE, by nesting depth, since a nested entry of the same graph overwrites the
+// frame's value before the POST.
+constexpr int32_t kWakeResumeEntry = 15;
+sg::EntryReader g_graphEntry;
+int32_t g_depthEntry[kMaxDepth] = {};
+sg::Verdict PreObeliskGraph(const sg::Call& c) {
+    if (c.depth >= 0 && c.depth < kMaxDepth) g_depthEntry[c.depth] = g_graphEntry.Of(c);
+    return sg::Verdict::Run;
+}
+void PostObeliskGraph(const sg::Call& c) {
+    if (c.depth >= 0 && c.depth < kMaxDepth && g_depthEntry[c.depth] == kWakeResumeEntry) Tell(c.object);
 }
 
 // ---- the host's half ----
 
 Op OpOf(const N::PropActRequestPayload& req) { return static_cast<Op>(static_cast<uint8_t>(req.verb[0])); }
-
-std::optional<Tally> Judge(N::Session&, uint8_t slot, const N::PropActRequestPayload& req, void* prop) {
-    const Op op = OpOf(req);
-    if (op == 0 || op >= kOpEnd || !K::ZeroFrom(req.verb, 1) || KindOf(prop) != kOpKind[op]) return Tally::FitFamilyArg;
-    const uint32_t eid = EidOf(prop);
-    const bool now = op == kOpWake   ? !K::CompActive(prop, L"obelisk_loop") && !g_loose.count(eid)
-                   : op == kOpPull   ? !g_loose.count(eid)                        // loose already
-                   : op == kOpToy    ? !K::Comp(prop, L"a")                       // flying already
-                   : op == kOpBlood  ? !K::GetBool(prop, L"bloody")
-                                     : true;
-    if (!now) return Tally::FitFamilyRule;
-    if (!coop::prop_act_judge::TakeBudget(static_cast<uint8_t>(N::PropActFamily::Curio), slot)) return Tally::FitFamilyBudget;
-    return std::nullopt;
+// Whether the asker's body is within `reach` of the prop, as the family's own reach gate reads it (prop_act_judge::ReadTarget).
+bool WithinReach(N::Session& session, uint8_t slot, void* prop, float reach) {
+    return EL::IntentTarget::ForClientIntent(session, slot, reach).Authorize(prop).outcome == EL::IntentOutcome::Ok;
 }
 
-bool RunAction(void* o, uint8_t action, void* player) {
-    ue_wrap::ParamFrame f(R::FindDispatchFunctionCached(R::ClassOf(o), L"actionOptionIndex"));
-    return f.valid() && f.Set<void*>(L"player", player) && f.Set<uint8_t>(L"action", action) && ue_wrap::Call(o, f);
+std::optional<Tally> Judge(N::Session& session, uint8_t slot, const N::PropActRequestPayload& req, void* prop) {
+    const Op op = OpOf(req);
+    if (op == 0 || op >= kOpEnd || !K::ZeroFrom(req.verb, 1) || KindOf(prop) != kOpKind[op]) return Tally::FitFamilyArg;
+    if (op == kOpToy && K::Comp(prop, L"a")) return Tally::FitFamilyRule;   // flying already
+    if (!WithinReach(session, slot, prop, kPressReachUU)) return Tally::FitFamilyRule;
+    if (!coop::prop_act_judge::TakeBudget(static_cast<uint8_t>(N::PropActFamily::Curio), slot)) return Tally::FitFamilyBudget;
+    return std::nullopt;
 }
 
 // The verb on the host's copy, as the asker's press would have run it, inside its feedback scope (the engine holds it).
@@ -401,25 +462,11 @@ bool ApplyHostRun(N::Session&, uint8_t slot, const N::PropActRequestPayload& req
     const uint32_t eid = EidOf(prop);
     switch (op) {
     case kOpToy:
-        if (!RunAction(prop, kActUse, K::BodyOf(slot))) return false;
-        break;
-    case kOpWake: {
-        // Its walk box's touch, as that player's body: the box shuts and the 10 s wake runs here.
-        ue_wrap::ParamFrame f(R::FindDispatchFunctionCached(R::ClassOf(prop), kRowObeliskWalk.Name()));
-        if (!f.valid() || !f.Set<void*>(L"OtherActor", K::BodyOf(slot)) || !ue_wrap::Call(prop, f)) return false;
-        break;
-    }
-    case kOpPull:
-        g_loose.insert(eid);
-        Loosen(prop);
+        if (!RU::RunAction(prop, kActUse, RU::BodyOf(slot))) return false;
         break;
     case kOpSky:
-        K::Run0(prop, L"Capture");
+        CC::CallParamlessNamed(prop, L"Capture");
         ++g_captures[eid];
-        break;
-    case kOpBlood:
-        K::SetBool(prop, L"bloody", true);
-        K::Run0(prop, L"upd");
         break;
     default: return false;
     }
@@ -429,11 +476,10 @@ bool ApplyHostRun(N::Session&, uint8_t slot, const N::PropActRequestPayload& req
 }
 
 void OnDisconnect() {
-    g_loose.clear();
-    g_pullAsked.clear();
-    g_bloodAsked.clear();
     g_captures.clear();
     g_toyTold.clear();
+    g_toyFlying.clear();
+    g_rest.clear();
     g_flashes.clear();
     g_applying = nullptr;
 }
@@ -441,19 +487,17 @@ void OnDisconnect() {
 // ---- the registry's entry ----
 
 const PF::WatchDef kWatches[] = {
-    {kRowObeliskWalk, kTagBase + 7, &PreObeliskWalk, "obelisk waking", kDead, &PostTell},
-    {kRowObeliskHook, kTagBase + 8, &PreObeliskHook, "obelisk pull", kDead, &PostTell},
     {kRowSkyUse, kTagBase + 9, &PreUse, "sky piece capture", kDead, &PostTell},
     {kRowToyUse, kTagBase + 10, &PreUse, "water toy start", kDead, nullptr},
-    {kRowToyStart, kTagBase + 11, nullptr, "water toy flight", kTellDead, &PostTell},
-    {kRowToyTick, kTagBase + 12, nullptr, "water toy flight's end", kTellDead, &PostTell},
+    {kRowToyStart, kTagBase + 11, nullptr, "water toy flight", kTellDead, &PostToyStart},
+    {kRowToyTick, kTagBase + 12, nullptr, "water toy flight's end", kTellDead, &PostToyTick},
     {kRowSauceTick, kTagBase + 13, &PreHostOnly, "sauce pour", kGateDead, &PostTell},
     {kRowVargCoal, kTagBase + 14, &PreHostOnly, "varg to coal", kGateDead, &PostTell},
     {kRowVargWater, kTagBase + 15, &PreHostOnly, "varg in water", kGateDead, &PostTell},
-    {kRowKnifeUpd, kTagBase + 16, nullptr, "ritual knife blood", kDead, &PostKnife},
     {kRowFurSlot1, kTagBase + 17, &PreHostOnly, "furfur altar slot", kGateDead, &PostTell},
     {kRowFurSlot2, kTagBase + 18, &PreHostOnly, "furfur altar slot", kGateDead, &PostTell},
     {kRowFurTick, kTagBase + 19, &PreHostOnly, "furfur altar waking", kGateDead, &PostTell},
+    {kRowObeliskGraph, kTagBase + 20, &PreObeliskGraph, "obelisk waking's hum", kTellDead, &PostObeliskGraph},
 };
 
 const PF::Family kFamily = {
@@ -467,9 +511,7 @@ const PF::Family kFamily = {
     .onDisconnect = &OnDisconnect,
     .budget = {4.0f, 2.0f},
     .applyHostRun = &ApplyHostRun,
-    // An obelisk's walk box is wide and a hook's line long (the fork's lane allowed 15 m); the curios' other verbs are presses at
-    // the use trace's length, which bounds the asker's own call.
-    .reachUU = 1500.0f,
+    .reachUU = kPressReachUU,   // the presses at the use trace's length; the judge holds each to it (WithinReach)
     .ignoresHold = true,   // a verb on a curio does not move it, which the host may carry
     .onReply = &K::OnReply,
     .stateKind = kStateKind,

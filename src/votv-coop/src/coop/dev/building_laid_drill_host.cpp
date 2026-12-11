@@ -43,8 +43,8 @@ uint32_t g_destroyedEid = 0;  // the gone arm: the eid whose destroy op the lane
 
 // The lane's own word that an op went: the gone arm's verdict word follows the destroy op, which the death seam sends after
 // the destroy call returns.
-void OnSent(uint8_t op, uint32_t eid, bool sent) {
-    if (op == coop::net::kBuildingStateDestroy && sent) g_destroyedEid = eid;
+void OnSent(uint8_t op, uint32_t eid, coop::building_birth::dev::SendOutcome outcome) {
+    if (op == coop::net::kBuildingStateDestroy && outcome == coop::building_birth::dev::SendOutcome::Sent) g_destroyedEid = eid;
 }
 
 void Go(HSt s) {

@@ -79,8 +79,9 @@ CFG_INT(net_fakelag_ms, "net.fakelag_ms", "net", 0, 0, 2000, "VOTVCOOP_NET_FAKEL
     "process-global), so the round trip grows by this much when both peers set it. 0 = off. "
     "Testing knob for the send-rate law on a long link.")
 CFG_FLAG(net_rate_base_off, "net.rate_base_off", "net", false, "VOTVCOOP_NET_RATE_BASE_OFF",
-    "Drill knob: the send-rate law admits no probe to a link's base round trip, as on a link busy from its first second "
-    "(a joiner's world stream), so the base is never measured. Pair with net.fakelag_ms for a long link.")
+    "Drill knob, the no-probe condition (not a red): the send-rate law admits no probe to a link's base round trip, as on "
+    "a link busy from its first second (a joiner's world stream), so every join takes the ping-floor base. "
+    "Pair with net.fakelag_ms for a long link.")
 CFG_INT(net_fakeloss_send_pct, "net.fakeloss_send_pct", "net", 0, 0, 100,
     "VOTVCOOP_NET_FAKELOSS_SEND_PCT",
     "Percent of OUTBOUND packets silently discarded (GNS FakePacketLoss_Send, process-global). "
@@ -211,7 +212,7 @@ CFG_STRING(nick_color, "nick_color", "player", "unset", nullptr, false,
 
 // The [ui] section. The scale range is the user-preference clamp; the scale module consumes
 // this row's range and default, a single source.
-CFG_FLOAT(ui_scale, "ui.scale", "ui", 1.25f, 0.75, 1.75, nullptr,
+CFG_FLOAT(ui_scale, "ui.scale", "ui", 1.25f, 0.75, 1.75, "VOTVCOOP_UI_SCALE",
     "Scale multiplier for the mod's UI panels.")
 CFG_FLAG(ui_netstats, "ui.netstats", "ui", false, nullptr,
     "Show the network statistics overlay.")
@@ -247,6 +248,12 @@ CFG_FLAG(multiplayer_menu_off, "multiplayer_menu_off", "ui", false, nullptr,
 CFG_STRING(game_build_ack, "game_build_ack", "ui", "", nullptr, false,
     "The game build the version popup was last answered for, written by its 'Continue anyway': the popup "
     "is asked once per game build, not per launch. Empty: never answered.")
+CFG_STRING(ui_event_binds, "ui.event_binds", "ui", "", nullptr, false,
+    "The keys bound to events in the Events cheat pane, written by its Bind buttons: name=vk or name=mods:vk items "
+    "separated by commas (mods 1 Ctrl, 2 Shift, 4 Alt; vk a Windows key code). Read with bounds: a value past 8192 "
+    "characters, an item past 96, an unknown event, F1, a bare modifier, or a key two events claim is ignored, and a key "
+    "the game binds itself or one of Multivoid's own (the menu, player list, chat, voice panel and voice keys) is "
+    "removed. Empty: no event is bound.")
 // The composed font family, per-role enum rows. The default family per role: the menus, chat
 // and the toast use fixedsys, the net overlay and the nameplates use roboto; the family index
 // order is the font family token list.
@@ -351,7 +358,9 @@ CFG_LABEL(world_walker_any_gaze, L10N_MARK("Any player's gaze stops a walking ma
 CFG_FLAG(net_allow_player_cheats, "net.allow_player_cheats", "net", false, "VOTVCOOP_NET_ALLOW_PLAYER_CHEATS",
     L10N_MARK("Let the players in this game use the host's cheat tools: spawn items, add or remove points and trigger "
     "events. Their requests are sent to the host, which checks and runs each one; the host's own tools are always its "
-    "own. Off by default."))
+    "own. While it is on, players see Items, Economy and Events under Player tools, each use is logged on the host's "
+    "machine and shown in its chat, players are offered only the safe events and no explosives, and story events and "
+    "anything that moves players stay the host's alone. Off by default."))
 CFG_ROWFLAGS(net_allow_player_cheats, kRowServer | kRowReplicated | kRowLive | kRowNotify)
 CFG_LABEL(net_allow_player_cheats, L10N_MARK("Let players use cheats"))
 CFG_INT(voice_jitter_threshold, "voice.jitter_threshold", "voice", 3, 0, 60, nullptr,
@@ -365,6 +374,16 @@ CFG_FLAG(voice_loopback, "voice.loopback", "voice", false, "VOTVCOOP_VOICE_LOOPB
 CFG_FLAG(voice_through_game, "voice.through_game", "voice", true, "VOTVCOOP_VOICE_THROUGH_GAME",
     "Play other players' voices through the game's own sound (on, the default): the game's video camera records them and each voice "
     "comes from where its player stands. Off, the voices go to the output device chosen in the voice panel instead.")
+
+// The [content] section: this client's own say over what the host's custom content does here. A local pref, live.
+// Fail-closed: a value that is neither a token nor readable governs as "fetch nothing and show nothing".
+CFG_ENUM_FAILCLOSED(content_custom, "content.custom", "content", "ask", "ask|all|cached|off", "VOTVCOOP_CONTENT_CUSTOM",
+    "Custom content from the host (pictures, printed models): ask = a window on joining decides, per server; all = "
+    "download and show everything; cached = show only what this machine already holds; off = none. The host serves its "
+    "own content whatever this says. Any other value, or a multivoid.ini that cannot be read, fetches and shows "
+    "nothing until it is fixed.")
+CFG_ROWFLAGS(content_custom, kRowLive)
+CFG_LABEL(content_custom, L10N_MARK("Custom content"))
 
 // The [dev] section, its own file: it grows with every drill, and the rows above are the product's.
 #include "coop/config/config_registry_rows_dev.inc"

@@ -93,7 +93,6 @@
 #include "coop/world/explosion_sync.h"
 #include "coop/voice/repeater_voice.h"
 #include "coop/dev/nail_act.h"
-#include "coop/world/dig_sync.h"
 #include "ue_wrap/world/economy.h"
 #include "ue_wrap/world/world_singleton.h"
 #include "coop/world/event_fire_sync.h"
@@ -223,8 +222,6 @@ T KrepField(void* o, const wchar_t* name) {
 int32_t KrepArrayNum(void* o, const wchar_t* name);
 void KrepLog(const char* what, void* o);
 void KrepStep(coop::net::Session& session, bool host, uint64_t t);
-bool DigMode();
-void DigStep(coop::net::Session& session, bool host, uint64_t t);
 bool CraftMode();
 void CraftStep(bool host, uint64_t t);
 bool HoseFaucetMode();
@@ -439,18 +436,12 @@ void FeedStep(bool host, uint64_t t);
 bool FeedStayMode();
 bool DeadTargetMode();
 bool BadSunDeathMode();
-bool Dig2Mode();
-void Dig2Step(coop::net::Session& session, bool host, uint64_t t);
 bool BagRealMode();
 void BagRealStep(coop::net::Session& session, bool host, uint64_t t);
 bool RockThrowMode();
 void RockThrowStep(coop::net::Session& session, bool host, uint64_t t);
 bool DetectMode();
 void DetectStep(coop::net::Session& session, bool host, uint64_t t);
-bool DigTreasureMode();
-void DigTreasureStep(coop::net::Session& session, bool host, uint64_t t);
-bool BuryThinMode();
-void BuryThinStep(coop::net::Session& session, bool host, uint64_t t);
 bool PinnedMode();
 void PinnedStep(coop::net::Session& session, bool host, uint64_t t);
 bool NailHeldMode();

@@ -79,8 +79,9 @@ void LogState(int t) {
         E::TryGetActorLocation(g_k, root);
         bool on = false;
         K::ReadActive(g_k, on);
-        void* comps[16] = {};
-        const int n = E::OwnPrimitiveComponents(g_k, comps, 16);
+        std::vector<void*> comps;
+        E::OwnWalkStop stop{};
+        const int n = E::OwnPrimitiveComponents(g_k, comps, stop);
         std::string parts;
         for (int i = 0; i < n; ++i) {
             ue_wrap::FVector at{};

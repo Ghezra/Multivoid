@@ -2,7 +2,7 @@
 
 #include "coop/voice/voice_chat.h"
 
-#include "ui/input_focus.h"  // IsOurWindowForeground -- the cross-process key gate
+#include "coop/input/input_owner.h"  // IsForeground, OverlayOwnsText -- the cross-process key gate
 #include "coop/net/session.h"
 #include "coop/player/players_registry.h"
 #include "coop/player/remote_player.h"
@@ -120,10 +120,8 @@ void StartDevices() {
     // _THRESHOLD_DB / _TEST_TONE / _LOOPBACK -- the autonomous tone smoke's
     // overrides) ride the registry rows inside Resolve*.
     cc.activationMode = CFG::ResolveEnum(coop::config_registry::rows::voice_mode) == "activation";
-    // Default PTT 'G'; X clashes with the game's own binds. An explicit voice.ptt_key in the
-    // ini still wins.
-    cc.pttVk = ParseKey(CFG::ResolveString(coop::config_registry::rows::voice_ptt_key), 'G');
-    cc.whisperVk = ParseKey(CFG::ResolveString(coop::config_registry::rows::voice_whisper_key), 0);
+    cc.pttVk = PttKey();
+    cc.whisperVk = WhisperKey();
     cc.radioVk = ParseKey(CFG::ResolveString(coop::config_registry::rows::voice_radio_ptt_key), 0);
     cc.radioHold = CFG::ResolveFlag(coop::config_registry::rows::voice_radio_hold);
     cc.thresholdDb = CFG::ResolveFloat(coop::config_registry::rows::voice_threshold_db);
@@ -133,7 +131,7 @@ void StartDevices() {
     cc.toneHz = static_cast<int>(CFG::ResolveInt(coop::config_registry::rows::voice_engine_tone_hz));
     cc.toneOnMs = static_cast<int>(CFG::ResolveInt(coop::config_registry::rows::voice_engine_tone_on_ms));
     cc.toneOffMs = static_cast<int>(CFG::ResolveInt(coop::config_registry::rows::voice_engine_tone_off_ms));
-    g_muteVk = ParseKey(CFG::ResolveString(coop::config_registry::rows::voice_mute_key), 0);
+    g_muteVk = MuteKey();
     g_loopback = CFG::ResolveFlag(coop::config_registry::rows::voice_loopback);
 
     coop::voice::PlaybackConfig pc;
@@ -249,6 +247,12 @@ void OnVoiceRangeRowChanged() {
 
 }  // namespace
 
+// The voice keys as the config rows say now. Default push-to-talk is G; X clashes with the game's own binds. An explicit
+// voice.ptt_key in the ini still wins.
+int PttKey() { return ParseKey(CFG::ResolveString(coop::config_registry::rows::voice_ptt_key), 'G'); }
+int WhisperKey() { return ParseKey(CFG::ResolveString(coop::config_registry::rows::voice_whisper_key), 0); }
+int MuteKey() { return ParseKey(CFG::ResolveString(coop::config_registry::rows::voice_mute_key), 0); }
+
 void SubscribeRows() {
     CFG::Subscribe(::coop::config_registry::rows::voice_mode, &OnVoiceDeviceRowChanged);
     CFG::Subscribe(::coop::config_registry::rows::voice_mic_device, &OnVoiceDeviceRowChanged);
@@ -316,8 +320,8 @@ void Tick() {
     // global across processes, same hazard as the capture-thread PTT gate). Also
     // text-capture-gated: no mute toggle while typing the key into chat.
     if (g_muteVk != 0) {
-        const bool down = ui::input_focus::IsOurWindowForeground() &&
-                          !ui::input_focus::IsOverlayCapturingText() &&
+        const bool down = coop::input::input_owner::IsForeground() &&
+                          !coop::input::input_owner::OverlayOwnsText() &&
                           (GetAsyncKeyState(g_muteVk) & 0x8000) != 0;
         if (down && !g_muteKeyWasDown) g_capture.SetMuted(!g_capture.Muted());
         g_muteKeyWasDown = down;

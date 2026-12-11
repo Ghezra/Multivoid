@@ -8,10 +8,13 @@
 
 #pragma once
 
+#include <cstdint>
+#include <string>
+
 namespace ui::cheat_panes {
 
-// What the menu read once this frame of the cheat settings, for the panes that show them: the host's master switch, and on a
-// client whether its own right holds. Set by the menu before it draws a pane; render thread.
+// What the menu read once this frame of the cheat settings, for the panes that show them. Read on a client only: the
+// host's master switch, and whether its own right holds. Set by the menu before it draws a pane; render thread.
 struct CheatFrame {
     bool hostAllows = false;   // net.allow_player_cheats
     bool mayCheat = false;     // a client: the setting is on and the host has not withheld this machine's right
@@ -31,13 +34,11 @@ void RenderEvents();
 // Entities: the creatures the host can spawn (host only).
 void RenderEntities();
 
-// World: weather, the clock, and helpers for the players (host only).
+// Time and weather: the snow switch and the clock (host only).
 void RenderWorld();
 
-// Player cheats: the host's switch that lets its players use the cheat tools (host only).
-void RenderPlayerCheats();
-
-// Myself: moving and helping one's own body -- teleport to the host, unstuck, and the local tools the host grants.
+// Myself: moving and helping one's own body -- teleport to the host, unstuck, restore vitals (host only), and the local
+// tools the host grants.
 void RenderMyself();
 
 }  // namespace ui::cheat_panes

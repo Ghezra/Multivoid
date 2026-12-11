@@ -14,6 +14,7 @@
 #include "coop/comms/chat_feed.h"
 #include "coop/comms/chat_sync.h"
 #include "coop/config/config.h"  // ResolveFlag, ReadEnv
+#include "coop/content_policy/offer.h"  // OnJoined: the custom-content window's event
 #include "coop/element/registry.h"           // kInvalidId, for the drill
 #include "coop/props/prop_element_tracker.h"  // GetPropElementIdForActor, for the drill
 #include "coop/session/world_load_episode.h"  // NoteReconcileBegin and Complete at the bracket edges
@@ -21,8 +22,9 @@
 #include "ue_wrap/engine/engine.h"           // DestroyActor (drill)
 #include "ue_wrap/core/reflection.h"         // NumObjects/ObjectAt/IsLive (drill)
 #include "coop/interactables/interactable_sync.h"
-#include "ui/join_curtain.h"  // the curtain: Show at SnapshotBegin, dismiss at Complete
+#include "coop/session/join_curtain_state.h"  // the curtain: Show at SnapshotBegin, dismiss at Complete
 #include "coop/session/join_progress.h"
+#include "coop/world/bury/bury_client.h"  // OnPropSnapshotComplete: a grab mound still waiting for its prop is said
 #include "coop/element/mirror_defer.h"  // deferred hide, armed at Begin and revealed at the lift
 #include "coop/net/session.h"
 #include "coop/element/bind_wait.h"  // Pump: the replay of the messages held for a bind that has since taken
@@ -337,7 +339,7 @@ void Update(net::Session& session, void* localPlayer) {
             // The curtain rises and the deferred-hide window opens, so every host mirror spawned by
             // the burst below stays hidden until the lift or the quiescence reveal. Visibility
             // only.
-            coop::join_curtain::Show();
+            coop::join_curtain_state::Show();
             coop::mirror_defer::Arm();
             // The claim set is armed: every PropSpawn dispatched below (same drain, same lane,
             // strictly after this) claims the client actor it binds, and the sweep armed at
@@ -407,9 +409,11 @@ void Update(net::Session& session, void* localPlayer) {
                     static_cast<size_t>(msg.payloadLen) - sizeof(net::SnapshotEndPayload));
             }
             coop::join_progress::Complete();
+            coop::content_policy::offer::OnJoined();  // the join cover is up no more: the custom-content window may open
             // Every spawn that waited for the bracket's end is matched nearest first and bound here: before the
             // parks re-stamp, the lift and the claim sweep, so a twin it adopts is claimed and never revealed late.
             coop::props::bracket_position_wait::DrainAtComplete(localPlayer);
+            coop::bury_client::OnPropSnapshotComplete();  // the prop drain ended: a grab mound still parked for its prop is said and counted
             // The bracket closed: every PropSpawn it carried was dispatched above. Parks re-stamp,
             // and their TTL runs from here as a leak guard.
             coop::props::container_contents_sync::NoteJoinSnapshotBracket(false);
@@ -418,7 +422,7 @@ void Update(net::Session& session, void* localPlayer) {
             // held tail (save-time-keyed forms whose local twin is still visible) stays hidden
             // until the sweep armed below resolves the duplicates and the quiescence backstop
             // reveals it.
-            coop::join_curtain::BeginDismiss();
+            coop::join_curtain_state::BeginDismiss();
             coop::mirror_defer::RevealConfirmedAtLift();
             // Every host prop has claimed its client actor; the unclaimed divergent locals (the
             // client's own fresh-game litter, or stale blob objects the live snapshot does not
@@ -488,6 +492,7 @@ void Update(net::Session& session, void* localPlayer) {
             if (HandleAtvPartEvent(session, msg)) break;
             if (HandleKerfurCommandEvent(session, msg)) break;
             if (HandleShotsEvent(session, msg)) break;
+            if (HandleBuryEvent(session, msg)) break;
             if (HandleEconomyEvent(session, msg, localPlayer)) break;
             if (HandlePropDriveEvent(session, msg)) break;
             if (HandleForkPropEvent(session, msg)) break;   // Ghezra/Multivoid's prop kinds

@@ -7,9 +7,14 @@
 #include "coop/player/local_body.h"
 #include "coop/player/skin_registry.h"
 #include "coop/player/skin_preview.h"  // the live in-world mannequin preview on hover
+#include "ui/f1_search.h"
+#include "ui/help_marker.h"
 #include "ui/overlay_backend.h"
+#include "ui/palette.h"
 #include "ui/scale.h"
+#include "ui/status_label.h"
 
+#include <cstdio>
 #include <map>
 #include <string>
 
@@ -40,6 +45,32 @@ const Preview& PreviewFor(const coop::skins::SkinEntry& e) {
     return p;
 }
 
+const ui::f1_search::Entry kSearch[] = {
+    {"Appearance", "Skins", "skins", L10N_MARK("Skins"),
+     L10N_MARK("Your body skin -- what you see looking down and what others see. Your choice is saved and restored "
+               "when you rejoin."),
+     "character model body outfit costume appearance look clothes dress scientist pak mannequin change swap"},
+    {"Appearance", "Skins", "refresh_list", L10N_MARK("Refresh list"), nullptr,
+     "reload rescan paks skins mods new files"},
+};
+const ui::f1_search::Registrar kSearchReg(kSearch);
+
+const char kHelpId = 0;   // the help marker's id: its address
+
+// The Skins help, translated and joined. Render thread only: the buffer is the one the marker's tip reads.
+const char* SkinsHelp() {
+    static char help[1024];
+    std::snprintf(help, sizeof(help), "%s %s %s %s",
+                  l10n::T("Skins come from .pak files under Content/Paks/LogicMods "
+                          "(any subfolder). One pak may carry several skins -- the four "
+                          "scientists ship together in scientists.pak."),
+                  l10n::T("Preview tile = <skin name>.png/.bmp beside the pak."),
+                  l10n::T("Players without that pak see the default kel body instead."),
+                  l10n::T("A pak that carries no skin (another mod's) is dropped from this "
+                          "list once the game has been asked -- it is not a skin."));
+    return help;
+}
+
 }  // namespace
 
 // The catalog is OURS (render thread); the verdict is the game thread's. Hand it a COPY of
@@ -59,15 +90,13 @@ void Render() {
     const auto& entries = coop::skins::Entries();
     const std::string current = coop::local_body::LocalSkinNameCopy();
 
-    ImGui::TextWrapped("%s", l10n::T("Your body skin -- what YOU see looking down and what OTHERS see. "
-                                     "Saved to multivoid.ini; restored on rejoin."));
-    ImGui::TextDisabled("%s", l10n::T("Skins come from converter .pak files under Content/Paks/LogicMods "
-                                      "(any subfolder). One pak may carry several skins -- the four "
-                                      "scientists ship together in scientists.pak."));
-    ImGui::TextDisabled("%s", l10n::T("Preview tile = <skin name>.png/.bmp beside the pak."));
-    ImGui::TextDisabled("%s", l10n::T("Peers WITHOUT that pak see the default kel body instead."));
-    ImGui::TextDisabled("%s", l10n::T("A pak that carries no skin (another mod's) is dropped from this "
-                                      "list once the game has been asked -- it is not a skin."));
+    ImGui::TextWrapped("%s", l10n::T("Your body skin -- what you see looking down and what others see. "
+                                     "Your choice is saved and restored when you rejoin."));
+    ui::f1_search::Anchor("skins");
+    // Where skins come from is for whoever adds one: it sits behind a marker, so the first skin is the first thing below.
+    // The marker puts the four lines together only while its tip is shown.
+    ImGui::SameLine();
+    ui::help_marker::HelpMarkerBuilt(&kHelpId, &SkinsHelp);
     if (ImGui::Button(l10n::Label(l10n::T("Refresh list"), "refresh_list"))) {
         PublishNamesForResolve(coop::skins::Entries(true));
         // Release the cached preview textures before dropping the map -- clearing
@@ -76,6 +105,7 @@ void Render() {
             ui::overlay_backend::DestroyTexture(pv.srv);
         g_previews.clear();
     }
+    ui::f1_search::Anchor("refresh_list");
     ImGui::SameLine();
     char currentLine[256];
     l10n::Fmt(currentLine, sizeof(currentLine), l10n::T("current: %s"), current.c_str());
@@ -108,9 +138,9 @@ void Render() {
         const bool isCurrent = (e.name == current);
         const Preview& pv = PreviewFor(e);
         if (isCurrent) {
-            ImGui::PushStyleColor(ImGuiCol_Button, ImVec4(0.16f, 0.42f, 0.20f, 1.0f));
-            ImGui::PushStyleColor(ImGuiCol_ButtonHovered, ImVec4(0.20f, 0.50f, 0.24f, 1.0f));
-            ImGui::PushStyleColor(ImGuiCol_ButtonActive, ImVec4(0.24f, 0.58f, 0.28f, 1.0f));
+            ImGui::PushStyleColor(ImGuiCol_Button, ui::palette::kButtonCurrent);
+            ImGui::PushStyleColor(ImGuiCol_ButtonHovered, ui::palette::kButtonCurrentHover);
+            ImGui::PushStyleColor(ImGuiCol_ButtonActive, ui::palette::kButtonCurrentActive);
         }
         bool clicked;
         if (pv.srv) {
@@ -125,6 +155,7 @@ void Render() {
             clicked = ImGui::ImageButton("##tile", ui::overlay_backend::TextureRef(pv.srv), ImVec2(iw, ih));
         } else {
             clicked = ImGui::Button(e.name == coop::skins::kNativeSkinName
+                                        // deslop: allow hard-wrap -- a two-line label on a square tile: the name, then "(default)"
                                         ? l10n::Label(l10n::T("Dr. Kel\n(default)"), "dr_kel_default_")
                                         : l10n::Label(l10n::T("(no preview)"), "_no_preview_"),
                                     ImVec2(tileW, tileImgH));
@@ -134,9 +165,11 @@ void Render() {
         if (isCurrent) ImGui::PopStyleColor(3);
         // Name line under the tile, clipped to the tile width.
         ImGui::PushTextWrapPos(ImGui::GetCursorPos().x + tileW);
-        if (isCurrent) ImGui::TextColored(ImVec4(0.55f, 1.0f, 0.6f, 1.0f), "%s", e.name.c_str());
+        if (isCurrent) ImGui::TextColored(ui::palette::kOkTextBright, "%s", e.name.c_str());
         else           ImGui::TextUnformatted(e.name.c_str());
         ImGui::PopTextWrapPos();
+        // The chosen skin says so in a word: the tile's colour and border are only the second carrier.
+        if (isCurrent) ui::status_label::StatusLabel(ui::status_label::Status::Ok, l10n::T("Current"));
 
         if (clicked && !isCurrent) coop::local_body::RequestSkin(e.name);
         ImGui::EndGroup();

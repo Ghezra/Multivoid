@@ -30,14 +30,16 @@ Nothing about a prop is reflected as replication, so the mod watches four seams:
 | was spawned by the spawn menu or extracted from a container on the host | the engine's finish-spawning call, because those births run their initialisation inside the Blueprint and that call is where the actor is finished |
 | was destroyed | the engine's destroy call on either role: eaten, broken, picked up into a pocket (`coop/props/prop_lifecycle`); a prop that vanishes inside a Blueprint (the truck, culling, a lifespan) is caught by the host's death-watch and destroyed by id on every peer (`coop/props/registry_reaper`) |
 
-A birth message carries the prop's class, key, id, transform and physics flags. For a class that keeps save state of its
-own -- a tape reel's progress, a floppy disc's files -- a second message follows it on the same lane with the prop's
-whole save record, the bytes the prop's own `getData` produces, addressed by key (`coop/props/prop_save_data`). Which
-classes those are is not a list we keep: it is whether the class declares a `getData` of its own, read from the live
-class chain, so a save-backed class the game adds is carried without a change here. A record that arrives for a prop
-this peer has not created yet waits under its key until that prop appears, because a key survives the
-destroy-and-recreate that made the record need to travel in the first place. A newer record for the same key replaces
-the waiting one whether it applies at once or waits too, so an older record never lands on top of a newer one.
+A birth message carries the prop's class, key, id, transform and physics flags. For a class that
+keeps save state of its own -- a tape reel's progress, a floppy disc's files -- a second message
+follows it on the same lane with the prop's whole save record, the bytes the prop's own `getData`
+produces, addressed by key (`coop/props/prop_save_data`). Which classes those are is not a list we
+keep: it is whether the class declares a `getData` of its own, read from the live class chain, so a
+save-backed class the game adds is carried without a change here. A record that arrives for a prop
+this peer has not created yet waits under its key until that prop appears, because a key survives
+the destroy-and-recreate that made the record need to travel in the first place. A newer record
+for the same key replaces the waiting one whether it applies at once or waits too, so an older
+record never lands on top of a newer one. A record or a container's contents past one blob (56,092 bytes; a full cardboard box measured 60 to 64 KB, a loaded drone storage 64 to 141 KB) cross as one bulk stream, host to client and client to host, through the lane's own ingest and a per-peer feeder that keeps the newest state last (`coop/props/record_bulk_sink`, `coop/props/record_feeder`, [send-path.md](send-path.md)); a record for a prop destroyed here is dropped, not parked. `[?]` Not run on a rig yet: `coop/dev/bulk_record_drill`.
 
 Drive boxes and reel cases also publish after each native `upd` mutation, including consecutive changes in one frame. A
 timed notification window would discard a distinct insertion or lid change without publishing its final record. Mirrored
@@ -316,42 +318,54 @@ record and crosses on the record lane above with no message of its own. `coop/in
 that lane cannot know, the editor.
 
 - **One editor at a time.** The open editor claims the notebook, a claim keyed by the prop
-(`coop/interactables/device_occupancy`); a second peer pressing E on it is denied. - **What the editor wrote.** The
-editing peer publishes the notebook's record when it closes the editor and, while it holds the claim, at the editor's
-own commit (focus leaving the box, or the game's commit) when `text` differs from the last text published or applied, at
-most once every 2 s; a change the gate held back goes with the next commit or the close. Live text crosses at a commit
-and at the close, not per keystroke: the widget writes `text` only then, and the lane reads that array, never the box.
-The host's own edit publishes the canonical the same way. - **Who the host believes.** The host takes a client's record
-for a notebook from the slot that holds its claim, or from any slot while nobody holds it: a free notebook is anyone's
-to change, which a torn page added to it is. A record from another slot while a peer holds it is refused and logged. The
-rule is judged where the record lands, so a record that parked first (the host did not index the notebook yet) is judged
-by it too, and is republished to the other peers only when it lands, never at arrival. It is registered with
-`coop/props/prop_record_gates`; the record lane names no class. - **The close reaches the host while its sender holds.**
-A client keeps the claim after it closes the editor until the host's republish of its last publish comes back (the
-lane's acknowledgement: the canonical record for that notebook's Key arriving after its publish), and lets go anyway
-after 10 s, logged. Opening an editor while that wait is pending ends it: the old claim goes, then the new open is
-handled. A host's own close needs no wait: it is the canonical. - **No echo onto the editor.** A peer that holds the
-claim and has published the notebook in this claim applies no record for it, whether it arrives live or from the park:
-its own edit is the newer state. Before its first publish it has nothing newer to protect, so the previous editor's
-close, which the host sent before the grant and the grant overtook, is applied, and the open editor's page is reloaded
-from the notebook's `text` through the widget's own page load (`init`), so the box shows what was applied and the lane
-measures later edits from it. Text typed in the box and not yet committed at that instant is dropped by the reload; the
-window is the round trip after the grant. If the reload does not dispatch, a warning says so once. The mark, the wait
-and the baseline reset when the claim ends, by whatever route: a release, a lost race, the world going down, the session
-ending. - **A page added outside the editor.** Using a torn sheet on a notebook (`playerUsedOn`) appends the sheet's
-text to the notebook's and destroys the sheet, with no editor open and no claim. The verb's end publishes the notebook's
-record when its page count grew, from whichever peer ran it; the host's rule takes it while nobody holds the notebook.
-While another peer has the notebook open the verb is cancelled at its start on the peer that ran it, when the hand holds
-a torn sheet: the sheet stays in the player's hand and a notice names the holder, because the game cannot merge two
-writers and the open editor's close would overwrite the page on every peer. Any other use of a held notebook runs as the
-game has it. One window remains: a page added before this peer has heard the other peer's claim (about one round trip
-after that peer opened the editor) stays on this peer and is overwritten at that holder's close. The root fix, the host
-running the page add on behalf of the peer that pressed it, is a recorded follow-up and not built. - **Forced exits.**
-Ragdoll, a faint and death leave the interface without `quit`, as in the single-player game, so the box's uncommitted
-text is lost there and nothing is published. - **Late join.** A joiner is handed every prop's record in the snapshot,
-the notebook's last published text included, and the claim table, so it reads the text as last published and is denied
-the editor while another peer holds it; the close then reaches it as an ordinary record. - **The ceiling.** A record
-over 56,092 bytes (`coop/props/disc_record_ceiling.h`) is refused and stays on its peer.
+  (`coop/interactables/device_occupancy`); a second peer pressing E on it is denied.
+- **What the editor wrote.** The editing peer publishes the notebook's record when it closes the
+  editor and, while it holds the claim, at the editor's own commit (focus leaving the box, or the
+  game's commit) when `text` differs from the last text published or applied, at most once every
+  2 s; a change the gate held back goes with the next commit or the close. Live text crosses at a
+  commit and at the close, not per keystroke: the widget writes `text` only then, and the lane reads
+  that array, never the box. The host's own edit publishes the canonical the same way.
+- **Who the host believes.** The host takes a client's record for a notebook from the slot that
+  holds its claim, or from any slot while nobody holds it: a free notebook is anyone's to change,
+  which a torn page added to it is. A record from another slot while a peer holds it is refused
+  and logged. The rule is judged where the record lands, so a record that parked first (the
+  host did not index the notebook yet) is judged by it too, and is republished to the other
+  peers only when it lands, never at arrival. It is registered with
+  `coop/props/prop_record_gates`; the record lane names no class.
+- **The close reaches the host while its sender holds.** A client keeps the claim after it closes
+  the editor until the host's
+  republish of its last publish comes back (the lane's acknowledgement: the canonical record for
+  that notebook's Key arriving after its publish), and lets go anyway after 10 s, logged. Opening
+  an editor while that wait is pending ends it: the old claim goes, then the new open is handled.
+  A host's own close needs no wait: it is the canonical.
+- **No echo onto the editor.** A peer that holds the claim and has published the notebook in this
+  claim applies no record for it, whether it arrives live or from the park: its own edit is the
+  newer state. Before its first publish it has nothing newer to protect, so the previous editor's
+  close, which the host sent before the grant and the grant overtook, is applied, and the open
+  editor's page is reloaded from the notebook's `text` through the widget's own page load
+  (`init`), so the box shows what was applied and the lane measures later edits from it. Text
+  typed in the box and not yet committed at that instant is dropped by the reload; the window is
+  the round trip after the grant. If the reload does not dispatch, a warning says so once. The
+  mark, the wait and the baseline reset when the claim ends, by whatever route: a release, a lost
+  race, the world going down, the session ending.
+- **A page added outside the editor.** Using a torn sheet on a notebook (`playerUsedOn`) appends the
+  sheet's text to the notebook's and destroys the sheet, with no editor open and no claim. The
+  verb's end publishes the notebook's record when its page count grew, from whichever peer ran it;
+  the host's rule takes it while nobody holds the notebook. While another peer has the notebook open
+  the verb is cancelled at its start on the peer that ran it, when the hand holds a torn sheet: the
+  sheet stays in the player's hand and a notice names the holder, because the game cannot merge two
+  writers and the open editor's close would overwrite the page on every peer. Any other use of a
+  held notebook runs as the game has it. One window remains: a page added before this peer has heard
+  the other peer's claim (about one round trip after that peer opened the editor) stays on this peer
+  and is overwritten at that holder's close. The root fix, the host running the page add on behalf of
+  the peer that pressed it, is a recorded follow-up and not built.
+- **Forced exits.** Ragdoll, a faint and death leave the interface without `quit`, as in the
+  single-player game, so the box's uncommitted text is lost there and nothing is published.
+- **Late join.** A joiner is handed every prop's record in the snapshot, the notebook's last
+  published text included, and the claim table, so it reads the text as last published and is
+  denied the editor while another peer holds it; the close then reaches it as an ordinary record.
+- **The ceiling.** A record over 56,092 bytes (one blob, less the slot set's head: `coop/props/disc_record_ceiling.h`, the
+  disc slot's ceiling too) crosses as a bulk stream instead of chunks, up to 512 KB (256 KB from a client), so a long text is carried whole.
 
 A page torn out of a notebook is `prop_notebook_paper_C`, born by a client's prop birth route
 (`coop/props/prop_drop_intent`). A drawable paper's drawing crosses (`coop/props/paper_draw_sync`, deployables.md).
@@ -438,7 +452,7 @@ made props, and it fails when they are left out of the snapshot (`coop/dev/prop_
 NPC lane's: the host's last client leaving drops its NPC elements, and the next join registers a standing NPC under a new id.
 
 A world bucket's water, a concrete bucket's concrete and a cement bag's units are the host's, the base's mop bucket among them,
-and a client's verbs on them are asked of the host ([props-buckets.md](props-buckets.md)). A placed radio or TV, and the ATV's radio, are the host's too ([radio-and-tv.md](radio-and-tv.md)). A camera's shutter and flash play for every player: a client's photo is told to the host, which plays it and sends it on as EventCue 139 or 140, and every peer plays the shutter and spawns the game's `cameraFlash_C` at the camera (`coop/props/photo_flash_sync`; a photo is an act with no state, so a joiner is sent none; drill arms `shutter` and `shutter_ask` of `coop/dev/event_cue_drill`, red `photo_flash_ask_off`) `[?]`. A light's switch and the hot plate's, with the plate's heat level, are the host's too, and a client's press is asked of the host ([props-switches.md](props-switches.md)). A 3D print and the object it prints are on [props-printer.md](props-printer.md).
+and a client's verbs on them are asked of the host ([props-buckets.md](props-buckets.md)). A placed radio or TV, and the ATV's radio, are the host's too ([radio-and-tv.md](radio-and-tv.md)). A camera's shutter and flash play for every player: a client's photo is told to the host, which plays it and sends it on as EventCue 139 or 140, and every peer plays the shutter and spawns the game's `cameraFlash_C` at the camera (`coop/props/photo_flash_sync`; a photo is an act with no state, so a joiner is sent none; drill arms `shutter` and `shutter_ask` of `coop/dev/event_cue_drill`, red `photo_flash_ask_off`) `[?]`. A light's switch and the hot plate's, with the plate's heat level, are the host's too, and a client's press is asked of the host ([props-switches.md](props-switches.md)). A frame's, a held poster's, a held rug's and a flag's custom picture is the host's too, by its file name, and a client's pick is asked of the host ([props-switches.md](props-switches.md#custom-pictures)). A 3D print and the object it prints are on [props-printer.md](props-printer.md).
 
 ## Who owns what
 

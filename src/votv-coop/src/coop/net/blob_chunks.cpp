@@ -6,8 +6,6 @@
 
 #include "ue_wrap/core/log.h"
 
-#include "miniz.h"
-
 #include <cstring>
 
 namespace coop::blob_chunks {
@@ -22,59 +20,20 @@ namespace {
 // n)` hands the whole blob to the transport in one call (broadcast vs slot-targeted), so a join gate
 // cannot split it; everything else (chunk count, 255-cap, all-or-nothing) is identical (RULE 2 --
 // one chunking implementation). The chunk buffer is reused across blobs.
-// The last blob deflated, kept by its hash and size: a lane's FitsWire and the SendBlob after it, or one
-// blob sent to each peer in turn, deflate once. Game thread.
-struct Deflated {
-    uint64_t hash = 0;
-    size_t raw = 0;
-    bool ok = false;
-    std::vector<uint8_t> wire;   // [u32 raw length][zlib stream]
-};
-Deflated g_deflated;
-
-// `blob` deflated for the wire; null when it is over MaxRawBlobBytes or does not deflate within MaxBlobBytes.
-const std::vector<uint8_t>* DeflateForWire(const std::vector<uint8_t>& blob) {
-    const uint64_t h = Fnv64(blob);
-    if (g_deflated.raw != blob.size() || g_deflated.hash != h) {
-        g_deflated = Deflated{};
-        g_deflated.hash = h;
-        g_deflated.raw = blob.size();
-        if (blob.size() <= MaxRawBlobBytes()) {
-            mz_ulong len = mz_compressBound(static_cast<mz_ulong>(blob.size()));
-            g_deflated.wire.resize(4 + static_cast<size_t>(len));
-            const uint32_t raw = static_cast<uint32_t>(blob.size());
-            std::memcpy(g_deflated.wire.data(), &raw, 4);
-            if (mz_compress2(g_deflated.wire.data() + 4, &len, blob.data(), static_cast<mz_ulong>(blob.size()),
-                             MZ_DEFAULT_LEVEL) == MZ_OK) {
-                g_deflated.wire.resize(4 + static_cast<size_t>(len));
-                g_deflated.ok = g_deflated.wire.size() <= MaxBlobBytes();
-            }
-        }
-        if (!g_deflated.ok) g_deflated.wire.clear();
-    }
-    return g_deflated.ok ? &g_deflated.wire : nullptr;
-}
-
+// Only the chunks [first, first + count) go to `sendAll` (clamped to the blob's own): the whole blob for the two senders below, a slice for
+// SendBlobSlice's paced one.
 template <class SendAll>
 bool ChunkAndSend(coop::net::ReliableKind kind, uint32_t seq,
-                  const std::vector<uint8_t>& raw, SendAll sendAll) {
+                  const std::vector<uint8_t>& blob, size_t first, size_t count, SendAll sendAll) {
     static thread_local std::vector<coop::net::BlobChunkPayload> chunkBuf;
     const size_t maxData = sizeof(coop::net::BlobChunkPayload{}.data);
-    const std::vector<uint8_t>* wire = &raw;
-    if (raw.size() > maxData * 255) {
-        wire = DeflateForWire(raw);
-        if (!wire) {
-            UE_LOGW("blob_chunks: blob of %zu bytes exceeds the 255-chunk cap deflated too (kind %u) -- dropped",
-                    raw.size(), static_cast<unsigned>(kind));
-            return false;
-        }
-        UE_LOGI("blob_chunks: blob of %zu bytes goes deflated as %zu (kind %u, seq=%u)", raw.size(),
-                wire->size(), static_cast<unsigned>(kind), seq);
-    }
-    const std::vector<uint8_t>& blob = *wire;
-    const bool deflated = wire != &raw;
     const uint8_t chunks =
         static_cast<uint8_t>(blob.empty() ? 1 : (blob.size() + maxData - 1) / maxData);
+    if (blob.size() > maxData * 255) {
+        UE_LOGW("blob_chunks: blob of %zu bytes exceeds the 255-chunk cap (kind %u) -- dropped",
+                blob.size(), static_cast<unsigned>(kind));
+        return false;
+    }
     chunkBuf.assign(chunks, coop::net::BlobChunkPayload{});
     size_t off = 0;
     for (uint8_t i = 0; i < chunks; ++i) {
@@ -83,49 +42,38 @@ bool ChunkAndSend(coop::net::ReliableKind kind, uint32_t seq,
         p.chunkIdx = i;
         p.chunks = chunks;
         const size_t take = blob.size() - off > maxData ? maxData : blob.size() - off;
-        p.chunkLen = static_cast<uint16_t>(take | (deflated && i == 0 ? kChunkDeflated : 0u));
+        p.chunkLen = static_cast<uint16_t>(take);
         if (take) std::memcpy(p.data, blob.data() + off, take);
         off += take;
     }
-    if (!sendAll(chunkBuf.data(), static_cast<int>(chunks))) {
-        UE_LOGW("blob_chunks: send of %u chunks refused (kind %u, seq=%u) -- "
-                "blob will retry under a fresh seq",
-                static_cast<unsigned>(chunks), static_cast<unsigned>(kind), seq);
+    if (first >= chunks) return true;
+    const size_t n = count < static_cast<size_t>(chunks) - first ? count : static_cast<size_t>(chunks) - first;
+    if (!sendAll(chunkBuf.data() + first, static_cast<int>(n))) {
+        UE_LOGW("blob_chunks: send of %zu chunks refused (kind %u, seq=%u) -- "
+                "the caller decides whether the blob is sent again",
+                n, static_cast<unsigned>(kind), seq);
         return false;
     }
-    return true;
-}
-// The bytes of a completed assembly: as they came, or inflated when its first chunk said deflated.
-bool Finish(bool deflated, std::vector<uint8_t>& blob, uint8_t senderSlot) {
-    if (!deflated) return true;
-    uint32_t raw = 0;
-    if (blob.size() < 4) return false;
-    std::memcpy(&raw, blob.data(), 4);
-    if (raw <= MaxBlobBytes() || raw > MaxRawBlobBytes()) {
-        UE_LOGW("blob_chunks: a deflated blob from slot %u names %u raw bytes, outside (%zu, %zu] -- dropped",
-                static_cast<unsigned>(senderSlot), raw, MaxBlobBytes(), MaxRawBlobBytes());
-        return false;
-    }
-    std::vector<uint8_t> out(raw);
-    mz_ulong len = raw;
-    if (mz_uncompress(out.data(), &len, blob.data() + 4, static_cast<mz_ulong>(blob.size() - 4)) != MZ_OK ||
-        len != raw) {
-        UE_LOGW("blob_chunks: a deflated blob from slot %u did not inflate to its %u bytes -- dropped",
-                static_cast<unsigned>(senderSlot), raw);
-        return false;
-    }
-    blob.swap(out);
     return true;
 }
 }  // namespace
 
-bool FitsWire(const std::vector<uint8_t>& blob) {
-    return blob.size() <= MaxBlobBytes() || DeflateForWire(blob) != nullptr;
+size_t ChunkCount(size_t blobBytes) {
+    const size_t maxData = sizeof(coop::net::BlobChunkPayload{}.data);
+    return blobBytes == 0 ? 1 : (blobBytes + maxData - 1) / maxData;
+}
+
+bool SendBlobSlice(coop::net::Session* s, coop::net::ReliableKind kind, uint32_t seq,
+                   const std::vector<uint8_t>& blob, size_t first, size_t count) {
+    return ChunkAndSend(kind, seq, blob, first, count,
+                        [&](const coop::net::BlobChunkPayload* chunks, int n) {
+                            return s->SendReliableBatch(kind, chunks, sizeof(*chunks), n);
+                        });
 }
 
 bool SendBlob(coop::net::Session* s, coop::net::ReliableKind kind, uint32_t seq,
               const std::vector<uint8_t>& blob) {
-    return ChunkAndSend(kind, seq, blob,
+    return ChunkAndSend(kind, seq, blob, 0, SIZE_MAX,
                         [&](const coop::net::BlobChunkPayload* chunks, int n) {
                             return s->SendReliableBatch(kind, chunks, sizeof(*chunks), n);
                         });
@@ -133,7 +81,7 @@ bool SendBlob(coop::net::Session* s, coop::net::ReliableKind kind, uint32_t seq,
 
 bool SendBlobToSlot(coop::net::Session* s, int peerSlot, coop::net::ReliableKind kind,
                     uint32_t seq, const std::vector<uint8_t>& blob) {
-    return ChunkAndSend(kind, seq, blob,
+    return ChunkAndSend(kind, seq, blob, 0, SIZE_MAX,
                         [&](const coop::net::BlobChunkPayload* chunks, int n) {
                             return s->SendReliableBatchToSlot(peerSlot, kind, chunks,
                                                               sizeof(*chunks), n);
@@ -142,10 +90,7 @@ bool SendBlobToSlot(coop::net::Session* s, int peerSlot, coop::net::ReliableKind
 
 bool Assembler::OnChunk(const coop::net::BlobChunkPayload& p, uint8_t senderSlot,
                         std::vector<uint8_t>& outBlob) {
-    const bool deflatedFlag = (p.chunkLen & kChunkDeflated) != 0;
-    const uint16_t chunkLen = static_cast<uint16_t>(p.chunkLen & ~kChunkDeflated);
-    if (p.chunks == 0 || p.chunkIdx >= p.chunks || chunkLen > sizeof(p.data) ||
-        (deflatedFlag && p.chunkIdx != 0))
+    if (p.chunks == 0 || p.chunkIdx >= p.chunks || p.chunkLen > sizeof(p.data))
         return false;
 
     const auto now = std::chrono::steady_clock::now();
@@ -164,16 +109,19 @@ bool Assembler::OnChunk(const coop::net::BlobChunkPayload& p, uint8_t senderSlot
         for (const auto& kv : map_)
             if (kv.first.first == senderSlot) ++fromSender;
         if (fromSender >= kMaxAssembliesPerSender) {
-            UE_LOGW("blob_chunks: sender %u has %zu concurrent assemblies (cap %zu) -- dropping new "
-                    "blobSeq=%u", static_cast<unsigned>(senderSlot), fromSender,
-                    kMaxAssembliesPerSender, p.blobSeq);
+            const uint32_t bit = senderSlot < 32 ? 1u << senderSlot : 0u;   // said once per sender, not once per packet it floods
+            if ((capSaid_ & bit) == 0) {
+                capSaid_ |= bit;
+                UE_LOGW("blob_chunks: sender %u has %zu concurrent assemblies (cap %zu) -- dropping new "
+                        "blobSeq=%u (said once for this sender)", static_cast<unsigned>(senderSlot), fromSender,
+                        kMaxAssembliesPerSender, p.blobSeq);
+            }
             return false;
         }
     }
     auto& a = map_[key];
     if (a.expectChunks == 0) {
         a.expectChunks = p.chunks;
-        a.deflated = deflatedFlag;
         a.started = now;
         a.blob.reserve(static_cast<size_t>(p.chunks) * sizeof(p.data));
     }
@@ -183,27 +131,24 @@ bool Assembler::OnChunk(const coop::net::BlobChunkPayload& p, uint8_t senderSlot
         if (p.chunkIdx != 0) return false;
         auto& fresh = map_[key];
         fresh.expectChunks = p.chunks;
-        fresh.deflated = deflatedFlag;
         fresh.started = now;
         fresh.blob.reserve(static_cast<size_t>(p.chunks) * sizeof(p.data));
-        fresh.blob.insert(fresh.blob.end(), p.data, p.data + chunkLen);
+        fresh.blob.insert(fresh.blob.end(), p.data, p.data + p.chunkLen);
         fresh.gotChunks = 1;
         if (fresh.gotChunks == fresh.expectChunks) {
             outBlob = std::move(fresh.blob);
-            const bool deflated = fresh.deflated;
             map_.erase(key);
-            return Finish(deflated, outBlob, senderSlot);
+            return true;
         }
         return false;
     }
-    a.blob.insert(a.blob.end(), p.data, p.data + chunkLen);
+    a.blob.insert(a.blob.end(), p.data, p.data + p.chunkLen);
     ++a.gotChunks;
     if (a.gotChunks < a.expectChunks) return false;
 
     outBlob = std::move(a.blob);
-    const bool deflated = a.deflated;
     map_.erase(key);
-    return Finish(deflated, outBlob, senderSlot);
+    return true;
 }
 
 void Assembler::Sweep(std::chrono::steady_clock::time_point now, std::chrono::seconds ttl) {
@@ -213,13 +158,17 @@ void Assembler::Sweep(std::chrono::steady_clock::time_point now, std::chrono::se
     }
 }
 
-void Assembler::Clear() { map_.clear(); }
+void Assembler::Clear() {
+    map_.clear();
+    capSaid_ = 0;
+}
 
 void Assembler::ClearSlot(uint8_t senderSlot) {
     // Slot teardown is a ROW TRANSITION: slots recycle lowest-free with no observable absence, so
     // person Y's chunks must never merge into person X's half-assembly under the same slot id. The
     // 20 s TTL alone leaves that window open, so callers hook this into the per-slot disconnect
     // fan-out.
+    if (senderSlot < 32) capSaid_ &= ~(1u << senderSlot);
     for (auto it = map_.begin(); it != map_.end();) {
         if (it->first.first == senderSlot) it = map_.erase(it);
         else ++it;

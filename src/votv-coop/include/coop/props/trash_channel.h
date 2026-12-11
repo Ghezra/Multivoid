@@ -55,8 +55,9 @@ BornCarry OpenBornCarry(coop::net::Session& s, void* clump, const char* why);
 // not re-piled. Open its latch again with no convert, since it is a clump on every peer already and
 // its context has not moved, so its roll streams and lands on the same settle and commit as any
 // carry. False when the clump has no id, is carrying or settling already, is in a client's hand, or
-// was never expressed as a clump, so no peer holds one to move. Game thread.
-bool OpenPushedCarry(void* clump);
+// was never expressed as a clump, so no peer holds one to move. `why` names the route for the log: "push", "birth"
+// or "census". Game thread.
+bool OpenPushedCarry(void* clump, const char* why);
 
 // The client-grab direction: an intent the host validates and performs on the requester's
 // puppet, then drives, since a puppet's own tick does not move its physics handle.
@@ -96,6 +97,9 @@ void OnGrabRefused(uint32_t eid, uint8_t reason, uint16_t reqId);
 
 // Client: the trash eid this player carries, or the invalid id. The use-press toggle reads it.
 coop::element::ElementId ClientCarryEid();
+
+// Host, dev: how many throws of a carried clump the dev row bury_trash_throw_refuse denied this process (the bury drill's pile_fill red reads it).
+uint32_t DevThrowRefusals();
 
 // Host: `senderSlot` disconnected. Every clump it holds is let go where it is (OnHolderGone).
 void OnGrabHolderLeft(coop::net::Session& s, uint8_t senderSlot);
@@ -158,6 +162,13 @@ void TickCarry(coop::net::Session& s, void* localHeldActor);
 // Drop E's latch and settle: its entity is gone, so the latch can never close on a land.
 // Idempotent.
 void ForgetEid(coop::element::ElementId E);
+
+// Host: close E's carry latch only, never a settle. A roll that outlived its time limit ends here, so a
+// later push can open the clump again. Idempotent. Game thread.
+void CloseCarry(coop::element::ElementId E);
+
+// Host: is E held by a client's puppet right now (a client-initiated grab)? Game thread.
+bool IsHeld(coop::element::ElementId E);
 
 // E's current sync-time context, for the local streams to stamp on each carry pose. 0 means
 // untracked or non-trash: no enforcement.

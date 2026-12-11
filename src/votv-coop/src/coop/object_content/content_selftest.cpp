@@ -6,12 +6,18 @@
 
 #include "coop/object_content/content_detail.h"
 
+#include "coop/net/bulk/picture_encode.h"
 #include "coop/net/crc32.h"
 #include "coop/net/net_clock.h"
 #include "coop/object_content/formats/png.h"
+#include "coop/object_content/formats/png_decode.h"
+#include "coop/object_content/kinds/custom_picture.h"
 #include "coop/object_content/kinds/whiteboard.h"
 #include "ue_wrap/core/log.h"
 
+#include "miniz.h"
+
+#include <cstdlib>
 #include <cstring>
 #include <memory>
 #include <mutex>
@@ -52,16 +58,23 @@ Bytes Chunk(const char (&type)[5], const Bytes& data) {
     return b;
 }
 
-Bytes Ihdr(uint32_t w, uint32_t h, uint8_t depth = 8, uint8_t colour = 6, uint8_t interlace = 0) {
+// The IHDR's 13 data bytes, with the compression and filter methods the PNG specification fixes at 0 as arguments.
+Bytes IhdrData(uint32_t w, uint32_t h, uint8_t depth = 8, uint8_t colour = 6, uint8_t interlace = 0, uint8_t compression = 0,
+               uint8_t filter = 0) {
     Bytes d;
     Be32(d, w);
     Be32(d, h);
     d.push_back(depth);
     d.push_back(colour);
-    d.push_back(0);
-    d.push_back(0);
+    d.push_back(compression);
+    d.push_back(filter);
     d.push_back(interlace);
-    return Chunk("IHDR", d);
+    return d;
+}
+
+Bytes Ihdr(uint32_t w, uint32_t h, uint8_t depth = 8, uint8_t colour = 6, uint8_t interlace = 0, uint8_t compression = 0,
+           uint8_t filter = 0) {
+    return Chunk("IHDR", IhdrData(w, h, depth, colour, interlace, compression, filter));
 }
 
 void Append(Bytes& to, const Bytes& more) { to.insert(to.end(), more.begin(), more.end()); }
@@ -120,6 +133,170 @@ void TestPngWalk(Checker& check) {
     check(formats::WalkPng(deep.data(), deep.size(), unknown) == FormatResult::AllowList, "an object of no known size still holds it to the layout");
 }
 
+// ---- the bounded decode (formats/png_decode) ----
+
+Bytes Zlib(const Bytes& raw) {
+    mz_ulong n = mz_compressBound(static_cast<mz_ulong>(raw.size()));
+    Bytes out(n);
+    if (mz_compress2(out.data(), &n, raw.data(), static_cast<mz_ulong>(raw.size()), 6) != MZ_OK) return {};
+    out.resize(n);
+    return out;
+}
+
+// A PNG of `w` x `h` whose one IDAT is `stream`.
+Bytes PngOfStream(uint32_t w, uint32_t h, const Bytes& stream) {
+    return Png(Ihdr(w, h), {Chunk("IDAT", stream), Chunk("IEND", {})});
+}
+
+// `rgba` (w x h) as scanlines, each filtered by its own entry of `types`, by the PNG specification's forward filters.
+Bytes FilterRows(const Bytes& rgba, uint32_t w, uint32_t h, const std::vector<uint8_t>& types) {
+    const size_t stride = static_cast<size_t>(w) * 4;
+    Bytes out;
+    for (uint32_t y = 0; y < h; ++y) {
+        out.push_back(types[y]);
+        for (size_t i = 0; i < stride; ++i) {
+            const int cur = rgba[y * stride + i];
+            const int a = i >= 4 ? rgba[y * stride + i - 4] : 0;
+            const int b = y ? rgba[(y - 1) * stride + i] : 0;
+            const int c = (y && i >= 4) ? rgba[(y - 1) * stride + i - 4] : 0;
+            int pred = 0;
+            switch (types[y]) {
+            case 1: pred = a; break;
+            case 2: pred = b; break;
+            case 3: pred = (a + b) / 2; break;
+            case 4: {
+                const int p = a + b - c, pa = std::abs(p - a), pb = std::abs(p - b), pc = std::abs(p - c);
+                pred = (pa <= pb && pa <= pc) ? a : (pb <= pc ? b : c);
+                break;
+            }
+            default: break;
+            }
+            out.push_back(static_cast<uint8_t>(cur - pred));
+        }
+    }
+    return out;
+}
+
+void TestPngDecode(Checker& check) {
+    namespace D = formats::png_decode;
+    using R = D::Refusal;
+    auto decode = [](const Bytes& b) {
+        D::Image img;
+        return D::Decode(b.data(), b.size(), img);
+    };
+
+    // Every scanline filter, undone: each row of this picture is filtered differently.
+    Bytes pic(5 * 5 * 4);
+    uint32_t s = 99;
+    for (uint8_t& b : pic) {
+        s = s * 1664525u + 1013904223u;
+        b = static_cast<uint8_t>(s >> 24);
+    }
+    D::Image got;
+    const Bytes filtered = PngOfStream(5, 5, Zlib(FilterRows(pic, 5, 5, {0, 1, 2, 3, 4})));
+    check(D::Decode(filtered.data(), filtered.size(), got) == R::None && got.width == 5 && got.height == 5 && got.rgba == pic,
+          "a picture of all five scanline filters decodes to its own pixels");
+
+    const Bytes rows = FilterRows(pic, 5, 5, {0, 0, 0, 0, 0});
+    check(decode(PngOfStream(5, 5, Zlib(rows))) == R::None, "the plain picture decodes");
+    Bytes badFilter = rows;
+    badFilter[2 * (1 + 20)] = 5;
+    check(decode(PngOfStream(5, 5, Zlib(badFilter))) == R::Filter, "a filter byte over 4 is refused");
+
+    check(decode(Png(Ihdr(0, 5), {Chunk("IDAT", Zlib(rows)), Chunk("IEND", {})})) == R::Size, "an IHDR of width 0 is refused");
+    check(decode(Png(Ihdr(5, 0), {Chunk("IDAT", Zlib(rows)), Chunk("IEND", {})})) == R::Size, "an IHDR of height 0 is refused");
+    check(decode(Png(Ihdr(1025, 5), {Chunk("IDAT", Zlib(rows)), Chunk("IEND", {})})) == R::Size, "an IHDR of width over 1024 is refused");
+    check(decode(Png(Ihdr(5, 1025), {Chunk("IDAT", Zlib(rows)), Chunk("IEND", {})})) == R::Size, "an IHDR of height over 1024 is refused");
+    check(decode(Png(Ihdr(5, 5, 16), {Chunk("IDAT", Zlib(rows)), Chunk("IEND", {})})) == R::Header, "another bit depth is refused");
+    check(decode(Png(Ihdr(5, 5, 8, 2), {Chunk("IDAT", Zlib(rows)), Chunk("IEND", {})})) == R::Header, "another colour type is refused");
+    check(decode(Png(Ihdr(5, 5, 8, 6, 1), {Chunk("IDAT", Zlib(rows)), Chunk("IEND", {})})) == R::Header, "an interlaced picture is refused");
+    check(decode(Png(Ihdr(5, 5, 8, 6, 0, 1), {Chunk("IDAT", Zlib(rows)), Chunk("IEND", {})})) == R::Header,
+          "a compression method other than 0 is refused");
+    check(decode(Png(Ihdr(5, 5, 8, 6, 0, 0, 1), {Chunk("IDAT", Zlib(rows)), Chunk("IEND", {})})) == R::Header,
+          "a filter method other than 0 is refused");
+    Bytes shortHeader = IhdrData(5, 5), longHeader = IhdrData(5, 5);
+    shortHeader.pop_back();
+    longHeader.push_back(0);
+    check(decode(Png(Chunk("IHDR", shortHeader), {Chunk("IDAT", Zlib(rows)), Chunk("IEND", {})})) == R::Grammar,
+          "an IHDR of 12 bytes is refused");
+    check(decode(Png(Chunk("IHDR", longHeader), {Chunk("IDAT", Zlib(rows)), Chunk("IEND", {})})) == R::Grammar,
+          "an IHDR of 14 bytes is refused");
+
+    // The output bound is the header's: 5 rows of 21 bytes is 105. A stream of 8 MiB of zeros is a bomb, and one byte over is long.
+    check(decode(PngOfStream(1024, 1024, Zlib(Bytes(8u << 20, 0)))) == R::Bomb, "a stream that inflates far past the header's size is refused");
+    check(decode(PngOfStream(5, 5, Zlib(Bytes(5 * 21 + 1, 0)))) == R::Bomb, "a stream one byte past the header's size is refused");
+    check(decode(PngOfStream(5, 5, Zlib(Bytes(5 * 21 - 1, 0)))) == R::Short, "a stream one byte short of the header's size is refused");
+    check(decode(PngOfStream(5, 5, Zlib(Bytes()))) == R::Short, "a stream of nothing is refused");
+
+    Bytes stream = Zlib(rows);
+    Bytes wrongAdler = stream;
+    wrongAdler.back() ^= 0x01;
+    check(decode(PngOfStream(5, 5, wrongAdler)) == R::Adler, "a wrong Adler-32 is refused");
+    Bytes wrongHeader = stream;
+    wrongHeader[0] ^= 0xFF;
+    check(decode(PngOfStream(5, 5, wrongHeader)) == R::Zlib, "a wrong zlib header is refused");
+    Bytes trailing = stream;
+    trailing.push_back(0);
+    check(decode(PngOfStream(5, 5, trailing)) == R::Trailing, "a byte after the zlib stream is refused");
+    // A stream that stops where more is owed is the inflater's own failure (it is never told more input will come).
+    check(decode(PngOfStream(5, 5, Bytes(stream.begin(), stream.begin() + static_cast<std::ptrdiff_t>(stream.size() / 2)))) == R::Zlib,
+          "a stream cut in the middle is refused");
+    check(decode(PngOfStream(5, 5, Bytes(stream.begin(), stream.end() - 4))) == R::Zlib, "a stream cut before its Adler-32 is refused");
+    check(decode(PngOfStream(5, 5, Bytes(1, stream[0]))) == R::Zlib, "a stream of one byte is refused before any output exists");
+    Bytes preset = stream;
+    preset[1] |= 0x20;
+    check(decode(PngOfStream(5, 5, preset)) == R::Zlib, "a zlib header that names a preset dictionary is refused");
+
+    // The image data may arrive in several IDAT chunks, an empty one among them: one zlib stream across all of them.
+    const std::ptrdiff_t half = static_cast<std::ptrdiff_t>(stream.size() / 2);
+    const Bytes firstHalf(stream.begin(), stream.begin() + half), secondHalf(stream.begin() + half, stream.end());
+    const Bytes severalIdat = Png(Ihdr(5, 5), {Chunk("IDAT", firstHalf), Chunk("IDAT", {}), Chunk("IDAT", secondHalf), Chunk("IEND", {})});
+    check(D::Decode(severalIdat.data(), severalIdat.size(), got) == R::None && got.rgba == pic,
+          "a stream across several IDAT chunks, an empty one among them, decodes to the picture");
+
+    const Bytes good = PngOfStream(5, 5, stream);
+    Bytes afterEnd = good;
+    afterEnd.push_back(0);
+    check(decode(afterEnd) == R::Grammar, "a byte after IEND is refused");
+    check(decode(Bytes(good.begin(), good.end() - 3)) == R::Grammar, "a picture cut short is refused");
+    check(decode(Png(Ihdr(5, 5), {Chunk("IEND", {})})) == R::Grammar, "a picture with no image data is refused");
+    check(decode(Png(Ihdr(5, 5), {Chunk("tEXt", Bytes(4, 0x41)), Chunk("IDAT", stream), Chunk("IEND", {})})) == R::Grammar,
+          "a chunk other than IDAT is refused");
+    check(decode(Bytes(64, 0x41)) == R::Signature, "bytes that are not a PNG are refused");
+    check(D::Decode(nullptr, 0, got) == R::Signature && got.rgba.empty(), "no bytes are refused and leave nothing");
+}
+
+// The host's encode and the client's decode meet: what the worker makes passes the walk and decodes to the pixels it was given.
+void TestEncodeMeetsDecode(Checker& check) {
+    constexpr int32_t kW = 40, kH = 30;
+    coop::net::bulk::EncodeJob job;
+    job.width = kW;
+    job.height = kH;
+    job.pixels.resize(static_cast<size_t>(kW) * kH * 4);
+    uint32_t s = 4242;
+    for (uint8_t& b : job.pixels) {
+        s = s * 1664525u + 1013904223u;
+        b = static_cast<uint8_t>(s >> 24);
+    }
+    const coop::net::bulk::EncodeResult made = coop::net::bulk::ProcessEncode(job);
+    check(made.Ok() && made.png, "a 40 x 30 picture is encoded");
+    if (!made.Ok() || !made.png) return;
+    ObjectFacts facts;
+    facts.width = static_cast<uint32_t>(kW);
+    facts.height = static_cast<uint32_t>(kH);
+    facts.boundBytes = static_cast<uint32_t>(coop::net::bulk::kEncodeMaxBytes);
+    check(formats::WalkPng(made.png->data(), made.png->size(), facts) == FormatResult::Ok, "the encoded PNG passes the strict walk");
+    formats::png_decode::Image img;
+    check(formats::png_decode::Decode(made.png->data(), made.png->size(), img) == formats::png_decode::Refusal::None &&
+              img.width == kW && img.height == kH,
+          "the encoded PNG decodes at its own size");
+    bool same = img.rgba.size() == job.pixels.size();
+    for (size_t i = 0; same && i + 4 <= img.rgba.size(); i += 4)
+        same = img.rgba[i] == job.pixels[i + 2] && img.rgba[i + 1] == job.pixels[i + 1] && img.rgba[i + 2] == job.pixels[i] &&
+               img.rgba[i + 3] == job.pixels[i + 3];
+    check(same, "the decode gives back the readback's pixels, the blue and red swapped to RGBA");
+}
+
 void TestRevisions(Checker& check) {
     check(detail::Newer(1, 0) && !detail::Newer(0, 1) && !detail::Newer(5, 5), "a revision is newer by serial arithmetic");
     check(detail::Newer(0, 0xFFFFFFFFu) && !detail::Newer(0xFFFFFFFFu, 0), "a wrap of the counter is still newer");
@@ -161,7 +338,13 @@ void TestRevisions(Checker& check) {
     check(!S::GateBlocked(b, t0 + 6, 1), "the author of a revision is never blocked by it");
     S::NoteAnnounced(b, 8, 2, 1, t0 + 7);
     check(S::GateBlocked(b, t0 + 8, 1), "the next announce closes it again");
-    check(!S::GateBlocked(b, t0 + 7 + 60'000, 1), "a copy whose fate never arrived is waited for only to the liveness bound");
+    {
+        // The gate says it opened by the bound, on purpose: the line is held, not logged, and asserted as said.
+        ue_wrap::log::Capture held;
+        check(!S::GateBlocked(b, t0 + 7 + 60'000, 1), "a copy whose fate never arrived is waited for only to the liveness bound");
+        check(held.Count(ue_wrap::log::Level::Warn) == 1 && held.Holds("opened by its liveness bound"),
+              "the gate opened by the liveness bound says so");
+    }
     S::Clear();
 }
 
@@ -222,8 +405,14 @@ void TestAnnounceHold(Checker& check) {
     J::Hold(HostCopy(c, 5, small), J::Why::WaitAnnounce);
     J::TickHeld(t0 + J::kAnnounceWaitMs - 1);
     check(WaitsFor(c, J::Why::WaitAnnounce), "a copy waits for its announce up to the bound");
-    J::TickHeld(coop::net::NowMs() + J::kAnnounceWaitMs + 1);
-    check(J::HeldCount() == 0 && !S::Heard(c, 5), "a copy whose announce never came is dropped at the bound");
+    {
+        // The drop at the bound says so, on purpose: the line is held, not logged, and asserted as said.
+        ue_wrap::log::Capture held;
+        J::TickHeld(coop::net::NowMs() + J::kAnnounceWaitMs + 1);
+        check(J::HeldCount() == 0 && !S::Heard(c, 5), "a copy whose announce never came is dropped at the bound");
+        check(held.Count(ue_wrap::log::Level::Warn) == 1 && held.Holds("did not announce revision 5"),
+              "a copy dropped at the bound says the announce never came");
+    }
 
     // A board's death drops its copy and what was heard of it.
     const BoardKey d{kKind, 103};
@@ -335,11 +524,14 @@ void TestBudgetFractions(Checker& check) {
 bool RunSelftestBody() {
     Checker check;
     TestPngWalk(check);
+    TestPngDecode(check);
+    TestEncodeMeetsDecode(check);
     TestRevisions(check);
     TestAnnounceHold(check);
     TestAdmitFacts(check);
     TestStrikeCounts(check);
     whiteboard::SelfTest([&check](bool ok, const char* what) { check(ok, what); });
+    custom_picture::SelfTest([&check](bool ok, const char* what) { check(ok, what); });
     TestBudgetFractions(check);
     if (check.pass == check.total) {
         UE_LOGI("object_content selftest: ALL PASS (%d checks)", check.total);

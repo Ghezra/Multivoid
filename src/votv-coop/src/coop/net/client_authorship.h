@@ -51,20 +51,18 @@ constexpr ClientAuthorship AuthorshipOf(ReliableKind k) {
     case ReliableKind::CameraAimAsk:
     case ReliableKind::CameraNameAsk:
     case ReliableKind::TvCameraAsk:
-    case ReliableKind::PictureAsk:
     case ReliableKind::BuildPieceAsk:
+    case ReliableKind::PictureWant:   // a client asks for the picture of an id the host announced
     case ReliableKind::PhotoFlashAsk:
     case ReliableKind::SoapUseAsk:
 
     case ReliableKind::CraftAsk:
-    case ReliableKind::DigAsk:
     case ReliableKind::FlameState:  // a client's own flame; the host's passes them on
     case ReliableKind::CrankCue:    // a client's own crank; the host's passes them on
     case ReliableKind::RepeaterCue:    // a client's own use of a mic repeater; the host's passes them on
     case ReliableKind::RepeaterFrame:  // a client's own recording's frames; the host's passes them on
     case ReliableKind::FishAsk:
     case ReliableKind::ArirGun:  // a client's own gun; the host's passes them on
-    case ReliableKind::DigHole:  // a hole's copy this client filled; the host's are its own
     case ReliableKind::DetectorPulse:  // a client's own detector; the host's passes them on
     case ReliableKind::MinerIntent:
 
@@ -92,7 +90,6 @@ constexpr ClientAuthorship AuthorshipOf(ReliableKind k) {
     case ReliableKind::GroundHoseIntent:
     case ReliableKind::SpillIntent:
     case ReliableKind::SpillPourIntent:
-    case ReliableKind::BuildIntent:
 
     case ReliableKind::DeskShortRequest:
     case ReliableKind::ContainerBreakRequest:
@@ -133,6 +130,8 @@ constexpr ClientAuthorship AuthorshipOf(ReliableKind k) {
     case ReliableKind::SleepState:
     case ReliableKind::PlayerInventoryBlob:
     case ReliableKind::KerfurCommand:
+    case ReliableKind::BuryAsk:           // a client's dig: the host judges it and makes the hole
+    case ReliableKind::BuryCarry:         // the held item of a client's use of a hole: the host judges it with the ask
     case ReliableKind::GrabIntent:
     case ReliableKind::ThrowIntent:
     case ReliableKind::SkinChange:
@@ -371,8 +370,9 @@ constexpr ClientAuthorship AuthorshipOf(ReliableKind k) {
     case ReliableKind::TvCameraState:
     case ReliableKind::SoapCount:
     case ReliableKind::PropActState:
-    case ReliableKind::PictureState:
     case ReliableKind::BuildPieceAnswer:
+    case ReliableKind::PictureId:     // the host's picture table: no client authors a row
+    case ReliableKind::PictureDeny:   // the host's refusal of a Want: no client authors one
     case ReliableKind::CraftRecipe:
     case ReliableKind::CrematorFuel:
     case ReliableKind::WireBorn:
@@ -391,7 +391,6 @@ constexpr ClientAuthorship AuthorshipOf(ReliableKind k) {
     case ReliableKind::MinerState:
     case ReliableKind::SpillState:
     case ReliableKind::SpillPour:
-    case ReliableKind::BuildState:
     case ReliableKind::SwingerRestPose:
     case ReliableKind::GeomOctaEvent:
     case ReliableKind::NpcMontage:
@@ -418,6 +417,9 @@ constexpr ClientAuthorship AuthorshipOf(ReliableKind k) {
     case ReliableKind::ShotCue:
     case ReliableKind::DecalBind:
     case ReliableKind::DecalDrainDone:
+    case ReliableKind::BuryState:
+    case ReliableKind::BuryAnswer:
+    case ReliableKind::ShotEffect:
         return ClientAuthorship::Host;
     }
     return ClientAuthorship::NotAKind;  // a value that names no kind: refused like Host

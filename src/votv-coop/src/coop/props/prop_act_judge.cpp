@@ -14,6 +14,7 @@
 #include "coop/player/remote_player.h"
 #include "coop/props/prop_act_families.h"
 #include "coop/props/prop_hold.h"
+#include "coop/player/remote_player.h"
 
 namespace coop::prop_act_judge {
 namespace {

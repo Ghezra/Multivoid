@@ -26,7 +26,9 @@
 #include "coop/props/prop_drop_intent.h"
 #include "coop/shots/shot_counters.h"
 #include "coop/shots/shot_show.h"
+#include "coop/player/player_damage.h"
 #include "coop/world/explosion_request.h"
+#include "coop/world/explosion_sync.h"
 
 #include "ue_wrap/core/asset_load.h"
 #include "ue_wrap/core/object_index.h"
@@ -62,14 +64,21 @@ struct Host {
     Clock::time_point        stageAt{}, judgeAt{}, doneAt{};
     SH::LaneCounters         sh0{};
     ER::Counters             er0{};
+    uint32_t                 hitsRefused0 = 0, hitsDelivered0 = 0;  // a victim arm: the puppet's hits the host refused and delivered before
+    uint32_t                 captured0 = 0;  // a blast-landing arm: the explosions the host's capture had sent before the shooter fired
     uint64_t                 flares0 = 0;    // the flare arm: the flare births accepted before the baseline
     int                      rockets0 = 0;   // a blast arm: the host's own live rockets before the shooter fired
     bool                     targetMade = false;  // a hit arm's creature is spawned
-    bool                     boxMade = false;     // the sonic arm's box is staged
+    bool                     boxMade = false;     // the arm's target (the sonic arm's box, an effect arm's box or food) is staged
     bool                     armed = false;  // the chat history is being recorded
     bool                     subscribed = false;  // the flare arm's birth subscriber is in
     int                      life = 1;       // the join arm's second life is the second watcher's
     std::vector<std::string> sawTails;       // the watcher ready lines' tails the stage has taken (the join arm)
+    uint32_t                 cookedEid = 0;  // hosted_cook: the element id of the prop the cook made
+    int                      poseSent = 0;   // hosted_zerog: the target's places said so far
+    Clock::time_point        poseAt{};
+    bool                     targetSaid = false;  // an effect arm: the staged target's element id is said
+    Clock::time_point        targetAt{};
 };
 Host g_h;
 
@@ -91,14 +100,14 @@ bool PuppetAt(uint8_t slot, ue_wrap::FVector& at) {
     return rp && rp->valid() && rp->GetActor() && rp->TryGetStreamedLocation(at);
 }
 
-// The host's live projectiles of the arm's class (the rpg's prop_rocket_C, the fireball gun's fireball_C) that are not this
+// The host's live rockets (prop_rocket_C) that are not this
 // lane's show copies: a client's projectile the host flew itself would be one.
-int HostRockets(const Spec& sp) {
+int HostRockets() {
     namespace R  = ue_wrap::reflection;
     namespace OI = ue_wrap::object_index;
     int n = 0;
     OI::DrainAll();
-    if (void* cls = OI::ClassByName(sp.blastCls))
+    if (void* cls = OI::ClassByName(L"prop_rocket_C"))
         OI::ForEachInstance(
             cls,
             [](void* ctx, void* obj, int32_t) {
@@ -221,20 +230,60 @@ void Stage(coop::net::Session& s, const Spec& sp) {
         if (!SpawnTarget(sp)) return Finish();
         h.targetMade = true;
     }
-    if (sp.arm == Arm::Sonic && !h.boxMade) {
-        if (!StageBox(sp)) return Finish();
+    if (StagesTarget(sp) && !h.boxMade) {
+        if (!StageTarget(sp)) return Finish();
         h.boxMade = true;
+    }
+    // An effect arm's shooter aims at this host's own staged target by its element id, never by class: the world holds other props of
+    // the same class. The line is said once the prop lane has given the target an id; the ready line follows it.
+    if (sp.targetClass && !h.targetSaid) {
+        Edge(h.targetAt);
+        const uint32_t eid = StagedTargetEid();
+        if (!eid) {
+            if (Past(h.targetAt, kBound)) {
+                Invalid("host", sp, "the staged target never got an element id");
+                Finish();
+            }
+            return;
+        }
+        DC::Say(HostTargetPrefix(sp) + std::to_string(eid));
+        h.targetSaid = true;
+        Info("host named the staged target eid=%u", static_cast<unsigned>(eid));
     }
     // The shooter fires on this line, so every baseline is taken before it is said.
     h.sh0 = SH::GetCounters();
     h.er0 = ER::GetCounters();
+    h.captured0 = coop::explosion_sync::GetCounters().captured;
+    h.hitsRefused0 = coop::player_damage::RefusedDamage();
+    h.hitsDelivered0 = coop::player_damage::DeliveredCount();
     h.flares0 = g_flareBorn;
-    if (sp.blast) h.rockets0 = HostRockets(sp);
+    if (sp.blast) h.rockets0 = HostRockets();
     if (sp.join) h.sawTails = WatcherReadyTails(sp);
-    // A made arm's line says how many of its class the host's world holds: a joiner must find as many.
-    DC::Say(HostReadyLine(sp, h.life) + (sp.show == Show::Made ? " made=" + std::to_string(MadeHere(sp)) : std::string()));
+    DC::Say(HostReadyLine(sp, h.life));
     h.phase = HP::Judge;
     Info("host ready arm=%s life=%d (gamemode guard held, baseline taken)", sp.name, h.life);
+}
+
+// An arm whose shooter asks nothing of the host: no report reaches it, so it judges and makes nothing, and its verdict is the
+// shooter's done line (said once its outbox is empty with nothing sent) read against the host's own counters.
+void JudgeLocal(const Spec& sp) {
+    Host& h = g_h;
+    Edge(h.judgeAt);
+    const SH::LaneCounters sh = SH::GetCounters();
+    if (sh.judged > h.sh0.judged || sh.hostedMade > h.sh0.hostedMade)
+        return HostFail(sp, "judged %llu and made %llu shot(s) of a shooter that was not ready", U(sh.judged - h.sh0.judged),
+                        U(sh.hostedMade - h.sh0.hostedMade));
+    if (sh.refused > h.sh0.refused) return HostFail(sp, "a message of a shooter that was not ready was refused (%s)", RisenReason(sh, h.sh0));
+    if (!DC::SeenHas(ShooterDonePrefix(sp, h.life))) {
+        if (Past(h.judgeAt, kBound)) {
+            Invalid("host", sp, "the shooter never said its shot played here");
+            Finish();
+        }
+        return;
+    }
+    Info("host DONE PASS arm=%s judged=0 made=0 (the shot played on the shooter)", sp.name);
+    DC::Say(HostDonePrefix(sp) + HostDoneHead(sp, h.life) + "cue=off judged=0");
+    Finish();
 }
 
 // A forged report's verdict, decided at the first counter that moves: refused for the arm's reason is PASS, judged or refused
@@ -331,10 +380,10 @@ void JudgeFlare(const Spec& sp) {
 
 // A blast arm: no live rocket of the host's own may stand beside the client's shot (a client's rocket the host flew itself
 // would blast a second time), judged at the report and again after the blast. Null when none, else the FAIL's text.
-const char* HostRocketFault(const Spec& sp, char* text, size_t n, int& now) {
-    now = HostRockets(sp);
+const char* HostRocketFault(char* text, size_t n, int& now) {
+    now = HostRockets();
     if (now == g_h.rockets0) return nullptr;
-    std::snprintf(text, n, "the host holds %d live %ls of its own where it held %d before the client's shot", now, sp.blastCls,
+    std::snprintf(text, n, "the host holds %d live %ls of its own where it held %d before the client's shot", now, L"prop_rocket_C",
                   g_h.rockets0);
     return text;
 }
@@ -343,6 +392,7 @@ const char* HostRocketFault(const Spec& sp, char* text, size_t n, int& now) {
 // an excess fails at once, before that line.
 void Judge(const Spec& sp) {
     Host& h = g_h;
+    if (sp.localOnly) return JudgeLocal(sp);
     if (sp.refuses) return sp.entryReason ? JudgeKey(sp) : JudgeForged(sp);
     if (sp.show == Show::Prop) return JudgeFlare(sp);
     Edge(h.judgeAt);
@@ -385,7 +435,7 @@ void Judge(const Spec& sp) {
     }
     int  rockets = 0;
     char fault[240] = "";
-    if (sp.blast && HostRocketFault(sp, fault, sizeof(fault), rockets)) return HostFail(sp, "%s", fault);
+    if (sp.blast && HostRocketFault(fault, sizeof(fault), rockets)) return HostFail(sp, "%s", fault);
     // Decided at the last shot: each judged shot was cued (judged and cued are one call of the judge).
     if (!knob && cues < judged)
         return HostFail(sp, "%llu shots were judged and %llu cued (no client within range took the rest)", U(judged), U(cues));
@@ -418,13 +468,61 @@ void Judge(const Spec& sp) {
     // A hosted arm: the host made each shot it judged (the sonic arm: and its blast pushed the box).
     if (sp.hosted) {
         char text[200];
-        if (const char* fault = HostedHostFault(sp, sh, h.sh0, judged, text, sizeof(text))) return HostFail(sp, "%s", fault);
+        if (const char* hostedFault = HostedHostFault(sp, sh, h.sh0, judged, text, sizeof(text)))
+            return HostFail(sp, "%s", hostedFault);
+        // An effect arm: what the effect did to the staged target (its component stands, or the raw food is cooked).
+        if (const char* worldFault = EffectWorldFault(sp, text, sizeof(text))) return HostFail(sp, "%s", worldFault);
+        // The cook's product: the raw food is gone (above) and a prop was born where it stood. Its element id is what the watcher
+        // looks for; it is told with the DONE line. Its enrolment follows the cook by a tick or more: the bound only says INVALID.
+        if (sp.arm == Arm::HostedCook && !h.cookedEid && !CookedProp(h.cookedEid)) {
+            if (Past(h.judgeAt, kBound)) {
+                Invalid("host", sp, "no prop was born where the raw food stood within the bound");
+                Finish();
+            }
+            return;
+        }
+        // The zero-g target's place, said twice (at the effect, and kPoseGap on): the watcher's mirror must follow it. The gap is the
+        // interval the motion is measured over, not a wait for a verdict.
+        if (sp.arm == Arm::HostedZerog && h.poseSent < kPoseSamples) {
+            if (h.poseSent > 0 && !Past(h.poseAt, kPoseGap)) return;
+            ue_wrap::FVector at{};
+            if (!TargetPose(at)) return HostFail(sp, "the zero-g target is gone before its place was sampled (%d of %d)", h.poseSent, kPoseSamples);
+            char line[96];
+            std::snprintf(line, sizeof(line), "%.0f %.0f %.0f", at.X, at.Y, at.Z);
+            DC::Say(HostPosePrefix(sp, h.poseSent) + line);
+            h.poseAt = Clock::now();
+            ++h.poseSent;
+            return;
+        }
+    }
+    // A shot actor that blasts by itself (the fireball): its native explosion is the event, captured here before the verdict.
+    if (sp.landsBlast && coop::explosion_sync::GetCounters().captured <= h.captured0) {
+        if (Past(h.judgeAt, kBound)) {
+            Invalid("host", sp, "the shot's own blast was not captured within the bound");
+            Finish();
+        }
+        return;
     }
     // After the blast too: the host's own rocket count is what it was before the client's shot.
-    if (sp.blast && HostRocketFault(sp, fault, sizeof(fault), rockets)) return HostFail(sp, "%s", fault);
+    if (sp.blast && HostRocketFault(fault, sizeof(fault), rockets)) return HostFail(sp, "%s", fault);
+    // A victim arm: the host's shot actor struck the client's puppet, and the host's own counters say whether the hit was
+    // delivered to its owner or refused, the event the victim decides on (not a clock: the hit may still be in flight).
+    std::string hit;
+    if (sp.victim) {
+        const bool seen = coop::player_damage::RefusedDamage() > h.hitsRefused0 || coop::player_damage::DeliveredCount() > h.hitsDelivered0;
+        if (!seen) {
+            if (Past(h.judgeAt, kBound)) {
+                Invalid("host", sp, "the shot actor's hit on the victim's puppet was neither delivered nor refused within the bound");
+                Finish();
+            }
+            return;
+        }
+        hit = coop::player_damage::DeliveredCount() > h.hitsDelivered0 ? " hit=delivered" : " hit=refused";
+    }
+    if (sp.arm == Arm::HostedCook) hit += " cooked=" + std::to_string(h.cookedEid);
     Info("host DONE PASS arm=%s judged=%llu cue=%s cues=%llu accepted=%llu spent=%llu host_rockets=%d life=%d", sp.name,
          U(judged), knob ? "off" : "on", U(cues), U(sp.blast ? accepted : 0), U(spent), rockets, h.life);
-    DC::Say(HostDonePrefix(sp) + HostDoneHead(sp, h.life) + (knob ? "cue=off" : "cue=on") + " judged=" + std::to_string(judged));
+    DC::Say(HostDonePrefix(sp) + HostDoneHead(sp, h.life) + (knob ? "cue=off" : "cue=on") + " judged=" + std::to_string(judged) + hit);
     if (sp.join && h.life == 1) {
         // The first shot is done: the next watcher's ready line starts the second life's stage.
         h.life = 2;

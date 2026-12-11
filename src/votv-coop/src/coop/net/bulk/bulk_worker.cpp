@@ -141,6 +141,7 @@ bool BulkWorker::Start() {
 void BulkWorker::Stop() {
     std::deque<ReceiveJob> dropRx;
     std::deque<SendJob> dropTx;
+    std::deque<EncodeJob> dropEncode;
     std::deque<Bytes> dropGarbage;
     stopping_.store(true, std::memory_order_release);
     {
@@ -148,11 +149,34 @@ void BulkWorker::Stop() {
         stop_ = true;
         dropRx.swap(receive_);
         dropTx.swap(send_);
+        dropEncode.swap(encode_);
         dropGarbage.swap(garbage_);
     }
     cv_.notify_all();
     if (thread_.joinable()) thread_.join();
-    // The queued jobs are destroyed here, off the lock and with the thread gone.
+    // The queued jobs are destroyed here, off the lock and with the thread gone; so are the results the game thread did
+    // not take, one of which the running job may have posted as it ended.
+    std::deque<EncodeResult> dropEncoded;
+    {
+        std::lock_guard<std::mutex> lk(mu_);
+        dropEncoded.swap(encoded_);
+    }
+}
+
+void BulkWorker::SubmitEncode(EncodeJob&& job) {
+    {
+        std::lock_guard<std::mutex> lk(mu_);
+        encode_.push_back(std::move(job));
+    }
+    cv_.notify_one();
+}
+
+bool BulkWorker::TakeEncoded(EncodeResult& out) {
+    std::lock_guard<std::mutex> lk(mu_);
+    if (encoded_.empty()) return false;
+    out = std::move(encoded_.front());
+    encoded_.pop_front();
+    return true;
 }
 
 void BulkWorker::Discard(Bytes&& buffer) {
@@ -183,7 +207,7 @@ void BulkWorker::SubmitSend(SendJob&& job) {
 
 size_t BulkWorker::Pending() const {
     std::lock_guard<std::mutex> lk(mu_);
-    return receive_.size() + send_.size() + running_;
+    return receive_.size() + send_.size() + encode_.size() + running_;
 }
 
 bool BulkWorker::RunOne() {
@@ -242,6 +266,30 @@ bool BulkWorker::RunNext_(std::unique_lock<std::mutex>& lk) {
         lk.lock();
         return true;
     }
+    // Only now: nothing to receive, send or free. An encode that is running while one of those arrives yields between ladder steps.
+    if (!encode_.empty()) {
+        EncodeJob job = std::move(encode_.front());
+        encode_.pop_front();
+        ++running_;
+        lk.unlock();
+        // Between ladder steps the job gives the thread up when a receive or send job has arrived (one lock, taken here, not held).
+        const YieldFn yieldNow = [this] {
+            std::lock_guard<std::mutex> peek(mu_);
+            return !receive_.empty() || !send_.empty();
+        };
+        EncodeResult out = ProcessEncodeSteps(job, &stopping_, yieldNow);
+        if (out.end == EncodeResult::End::Yielded) {   // back at the FRONT, its state kept in the job: it carries on after them
+            lk.lock();
+            encode_.push_front(std::move(job));
+            --running_;
+            return true;
+        }
+        Bytes().swap(job.pixels);  // the readback is spent
+        lk.lock();
+        encoded_.push_back(std::move(out));
+        --running_;
+        return true;
+    }
     return false;
 }
 
@@ -249,8 +297,29 @@ void BulkWorker::Loop_() {
     std::unique_lock<std::mutex> lk(mu_);
     while (!stop_) {
         if (RunNext_(lk)) continue;
-        cv_.wait(lk, [this] { return stop_ || !receive_.empty() || !send_.empty() || !garbage_.empty(); });
+        cv_.wait(lk, [this] { return stop_ || !receive_.empty() || !send_.empty() || !garbage_.empty() || !encode_.empty(); });
     }
+}
+
+// The worker the session runs: the game thread submits a picture's encode to it and takes the results (the sender's own
+// SetCurrentSender is the same shape). The state that holds the worker outlives every game-thread call until the tick that
+// retires it.
+namespace {
+std::atomic<BulkWorker*> g_currentWorker{nullptr};
+}
+
+void SetCurrentWorker(BulkWorker* worker) { g_currentWorker.store(worker); }
+
+bool SubmitEncode(EncodeJob&& job) {
+    BulkWorker* const w = g_currentWorker.load();
+    if (!w || w->Failed()) return false;
+    w->SubmitEncode(std::move(job));
+    return true;
+}
+
+bool TakeEncoded(EncodeResult& out) {
+    BulkWorker* const w = g_currentWorker.load();
+    return w && w->TakeEncoded(out);
 }
 
 }  // namespace coop::net::bulk

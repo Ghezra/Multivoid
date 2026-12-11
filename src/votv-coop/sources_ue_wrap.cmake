@@ -32,6 +32,7 @@ set(VOTVCOOP_SOURCES_UE_WRAP_1
     src/ue_wrap/core/pe_detour.cpp
     src/ue_wrap/core/pe_diag.cpp
     src/ue_wrap/engine/spawn_gate.cpp
+    src/ue_wrap/engine/ui_menu.cpp
     src/ue_wrap/engine/actor_end_play.cpp
     src/ue_wrap/engine/vulkan_rhi.cpp
     src/ue_wrap/core/ufunction_hook.cpp
@@ -56,7 +57,6 @@ set(VOTVCOOP_SOURCES_UE_WRAP_1
     src/ue_wrap/actors/notebook.cpp
     src/ue_wrap/actors/hook.cpp
     src/ue_wrap/actors/ground_hose.cpp
-    src/ue_wrap/actors/build_piece.cpp
     src/ue_wrap/actors/grime_spill.cpp
     src/ue_wrap/actors/nametag.cpp
     src/ue_wrap/world/keyed_objects.cpp
@@ -69,11 +69,14 @@ set(VOTVCOOP_SOURCES_UE_WRAP_2
     src/ue_wrap/engine/engine_audio_stream.cpp
     src/ue_wrap/engine/engine_bones.cpp
     src/ue_wrap/engine/engine_component.cpp
+    src/ue_wrap/engine/component_template.cpp
+    src/ue_wrap/engine/emitter_attach.cpp
     src/ue_wrap/engine/engine_anim.cpp
     src/ue_wrap/engine/engine_procmesh.cpp
     src/ue_wrap/engine/engine_timeline.cpp
     src/ue_wrap/engine/hit_result.cpp
     src/ue_wrap/engine/engine_hurt_flash.cpp
+    src/ue_wrap/engine/input_settings.cpp
     src/ue_wrap/engine/screen_state.cpp
     src/ue_wrap/engine/engine_mainplayer.cpp
     src/ue_wrap/engine/engine_player_verbs.cpp
@@ -84,12 +87,17 @@ set(VOTVCOOP_SOURCES_UE_WRAP_2
     src/ue_wrap/engine/engine_skel_physics.cpp
     src/ue_wrap/devices/door.cpp
     src/ue_wrap/devices/cord.cpp
+    src/ue_wrap/devices/kitchen.cpp
     src/ue_wrap/devices/base_window.cpp
     src/ue_wrap/devices/window_canvas.cpp
     src/ue_wrap/actors/paper_canvas.cpp
     src/ue_wrap/devices/video_camera.cpp
     src/ue_wrap/devices/grime.cpp
     src/ue_wrap/world/daynightcycle.cpp
+    src/ue_wrap/world/dirthole_hole.cpp
+    src/ue_wrap/world/dirthole_use.cpp
+    src/ue_wrap/world/shovel_dirt.cpp
+    src/ue_wrap/world/dirthole_item.cpp
     src/ue_wrap/world/level_instance.cpp
     src/ue_wrap/world/active_events.cpp
     src/ue_wrap/world/jellyfish_path.cpp
@@ -176,6 +184,7 @@ set(VOTVCOOP_SOURCES_UE_WRAP_2
     src/ue_wrap/engine/umg_build.cpp
     src/ue_wrap/engine/save_browser.cpp
     src/ue_wrap/engine/gvas_meta.cpp
+    src/ue_wrap/engine/image_header.cpp
     src/ue_wrap/core/reflected_offset.cpp
     src/ue_wrap/core/call.cpp
     src/ue_wrap/core/fname_utils.cpp
@@ -203,6 +212,7 @@ set(VOTVCOOP_SOURCES_UE_WRAP_2
     src/ue_wrap/world/awards.cpp
     src/ue_wrap/world/economy.cpp
     src/ue_wrap/world/profile.cpp
+    src/ue_wrap/world/save_refusal.cpp
     src/ue_wrap/world/event_list.cpp
     src/ue_wrap/world/order_economy.cpp
     src/ue_wrap/world/store_catalog.cpp
@@ -230,4 +240,7 @@ set(VOTVCOOP_SOURCES_UE_WRAP_2
     src/ue_wrap/world/game_rules_pane.cpp
     src/ue_wrap/engine/spawn_menu.cpp
     src/ue_wrap/actors/whiteboard.cpp
+    src/ue_wrap/chat/emoji_sheet.cpp
+    src/ue_wrap/actors/main_gamemode_pictures.cpp
+    src/ue_wrap/actors/picture_pieces.cpp
 )

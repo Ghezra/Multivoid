@@ -1,7 +1,7 @@
 // coop/dispatch/event_dispatch_prop_device.cpp -- the devices a player runs, each a host state to all and a client's ask
 // to the host: the fire extinguisher (FireExtState, FireExtIntent), the GPU mining rig (MinerState, MinerIntent), the robot
 // cleaner (RoombaState, RoombaIntent), the portable generator (GeneratorState, GeneratorIntent), the woodchipper
-// (WoodchipperState, WoodchipperIntent), a state family's prop (PropActState: the chest, the bee box, the switches, the butter churn), a custom picture's name (PictureState, PictureAsk), a placed radio or TV (MediaDeviceState, one kind both ways) and a player's metal
+// (WoodchipperState, WoodchipperIntent), a state family's prop (PropActState: the chest, the bee box, the switches, the butter churn), the host's picture table (PictureId, PictureWant, PictureDeny), a placed radio or TV (MediaDeviceState, one kind both ways) and a player's metal
 // detector check (DetectorPulse, one kind both ways: a client's to the host, the host's to the others). Each case
 // validates at the trust boundary and hands off to its module. The switch below is the family's membership declaration; nothing re-lists it.
 // Family contract per coop/dispatch/event_dispatch.h: returns true iff msg.kind is in this family.
@@ -10,7 +10,7 @@
 
 #include "coop/element/element.h"  // kInvalidId: an element id the wire never carries
 #include "coop/props/prop_act_state.h"  // a state family's prop (a chest, a hive), the host's
-#include "coop/props/custom_picture_sync.h"  // a frame's, poster's, rug's or flag's custom picture name, the host's
+#include "coop/object_content/kinds/custom_picture.h"        // the host's picture table: PictureId, PictureWant, PictureDeny
 #include "coop/props/roomba_sync.h"  // a robot cleaner's switch, the host's
 #include "coop/interactables/generator_sync.h"  // a portable generator's fuel and switch, the host's
 #include "coop/interactables/woodchipper_sync.h"
@@ -78,18 +78,13 @@ void DropFireExt(const net::Session::ReliableMessage& msg) {
                 static_cast<unsigned long long>(n));
 }
 
-// A detector check's fields, checked before the lane sees them (a client's ask, below, is the aim in the same fields). An empty check is flags 0 with every field 0; a found one has
+// A detector check's fields, checked before the lane sees them. An empty check is flags 0 with every field 0; a found one has
 // flags kDetectorFound, a hit within the world's bounds, a normal whose axes are -127..127 and whose length is a unit's
 // (the sender rounds each axis to 1/127), and a strength byte. `slot` is not read here: the host takes the sender's own, a
 // client's lane bounds-checks the one the host wrote.
 bool DetectorWellFormed(const net::DetectorPulsePayload& p) {
-    // An ask (kDetectorAsk, kDetectorWorn may come with it): the aim point within the world, the aim a unit as a normal is,
-    // no strength.
-    if (p.flags & net::kDetectorAsk) {
-        if (p.flags & ~(net::kDetectorAsk | net::kDetectorWorn) || p.powr != 0) return false;
-    } else if (p.flags & ~net::kDetectorFound) {
-        return false;
-    } else if (!(p.flags & net::kDetectorFound))
+    if (p.flags & ~net::kDetectorFound) return false;
+    if (!(p.flags & net::kDetectorFound))
         return p.x == 0.f && p.y == 0.f && p.z == 0.f && p.nx == 0 && p.ny == 0 && p.nz == 0 && p.powr == 0;
     if (!(std::fabs(p.x) <= net::kMaxCoord && std::fabs(p.y) <= net::kMaxCoord && std::fabs(p.z) <= net::kMaxCoord)) return false;
     if (p.nx < -127 || p.ny < -127 || p.nz < -127) return false;
@@ -176,6 +171,46 @@ bool HandlePropDeviceEvent(net::Session& session,
         ::coop::prop_act_state::OnState(p);
         break;
     }
+    case net::ReliableKind::PictureId: {
+        // HOST->CLIENTS (coop/object_content/kinds/custom_picture). Exact length; the row's own rules (its list, name, size and
+        // id) are the table's, which refuses a row that breaks one. A wrong way or length is dropped and tallied, never logged.
+        net::PictureIdPayload p{};
+        if (session.role() != net::Role::Client || msg.payloadLen != sizeof(p)) {
+            ::coop::object_content::custom_picture::NoteWireRefusal(msg.senderPeerSlot, "a picture table row the wrong way or of the wrong length");
+            break;
+        }
+        std::memcpy(&p, msg.payload, sizeof(p));
+        ::coop::object_content::custom_picture::OnPictureId(p);
+        break;
+    }
+    case net::ReliableKind::PictureWant: {
+        // CLIENT->HOST (coop/object_content/kinds/custom_picture_want). Exact length; any 32 bytes are an id, and an id the host
+        // never announced is denied and tallied by the table that answers it. A wrong way or length is dropped and tallied.
+        net::PictureWantPayload p{};
+        if (session.role() != net::Role::Host || msg.payloadLen != sizeof(p)) {
+            ::coop::object_content::custom_picture::NoteWireRefusal(msg.senderPeerSlot, "a picture Want the wrong way or of the wrong length");
+            break;
+        }
+        std::memcpy(&p, msg.payload, sizeof(p));
+        ::coop::object_content::custom_picture::OnPictureWant(msg.senderPeerSlot, p);
+        break;
+    }
+    case net::ReliableKind::PictureDeny: {
+        // HOST->ONE CLIENT (coop/object_content/kinds/custom_picture_want). Exact length; `why` is one of the five reasons. An id the
+        // client has no ask for is dropped and tallied by the table that ends the ask; a wrong way, length or reason likewise.
+        net::PictureDenyPayload p{};
+        if (session.role() != net::Role::Client || msg.payloadLen != sizeof(p)) {
+            ::coop::object_content::custom_picture::NoteWireRefusal(msg.senderPeerSlot, "a picture denial the wrong way or of the wrong length");
+            break;
+        }
+        std::memcpy(&p, msg.payload, sizeof(p));
+        if (p.why > net::kPictureDenyWhyMax) {
+            ::coop::object_content::custom_picture::NoteWireRefusal(msg.senderPeerSlot, "a picture denial of an unknown reason");
+            break;
+        }
+        ::coop::object_content::custom_picture::OnPictureDeny(p);
+        break;
+    }
     case net::ReliableKind::RoombaState:
     case net::ReliableKind::RoombaIntent: {
         // RoombaState HOST->ALL, RoombaIntent CLIENT->HOST (coop/props/roomba_sync). Exact length.
@@ -237,30 +272,6 @@ bool HandlePropDeviceEvent(net::Session& session,
         }
         if (intent) ::coop::woodchipper_sync::OnIntent(msg.senderPeerSlot, p);
         else ::coop::woodchipper_sync::OnState(p);
-        break;
-    }
-    case net::ReliableKind::PictureState:
-    case net::ReliableKind::PictureAsk: {
-        // PictureState HOST->ALL, PictureAsk CLIENT->HOST (coop/props/custom_picture_sync). Exact length; the name is printable
-        // ASCII and its unused units zero.
-        const bool ask = msg.kind == net::ReliableKind::PictureAsk;
-        net::CustomPicturePayload p{};
-        if (ask != (session.role() == net::Role::Host) || msg.payloadLen != sizeof(p)) {
-            UE_LOGW("event_feed: a custom picture message the wrong way or of %zu bytes from slot %d -- dropping",
-                    static_cast<size_t>(msg.payloadLen), msg.senderPeerSlot);
-            break;
-        }
-        std::memcpy(&p, msg.payload, sizeof(p));
-        bool sane = p.eid != 0 && p.eid != static_cast<uint32_t>(element::kInvalidId) && p.len <= net::kPictureNameMax &&
-                    p.pad[0] == 0 && p.pad[1] == 0 && p.pad[2] == 0;
-        for (uint8_t i = 0; sane && i < net::kPictureNameMax; ++i)
-            sane = i < p.len ? (p.name[i] >= 32 && p.name[i] <= 126) : p.name[i] == 0;
-        if (!sane) {
-            UE_LOGW("event_feed: a custom picture message malformed from slot %d -- dropping", msg.senderPeerSlot);
-            break;
-        }
-        if (ask) ::coop::custom_picture_sync::OnAsk(msg.senderPeerSlot, p);
-        else ::coop::custom_picture_sync::OnState(p);
         break;
     }
     case net::ReliableKind::MediaDeviceState: {

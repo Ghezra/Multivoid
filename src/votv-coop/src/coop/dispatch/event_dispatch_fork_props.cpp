@@ -16,7 +16,6 @@
 #include "coop/props/arir_gun_sync.h"  // an arir gun's beam, every player's
 #include "coop/props/soap_sync.h"         // a soap bar's uses, the host's
 #include "coop/props/bucket_pour.h"
-#include "coop/world/build_sync.h"
 #include "coop/props/wire_sync.h"  // a wire, its circuit and its parts, the host's
 #include "coop/props/joint_sync.h"  // a weld, a strut and a glue point, the host's
 #include "coop/props/photo_sync.h"  // a printed photo's picture, the host's save's
@@ -24,7 +23,6 @@
 #include "coop/props/prop_rest_sync.h"
 #include "coop/props/flame_sync.h"
 #include "coop/voice/repeater_voice.h"
-#include "coop/world/dig_sync.h"
 
 #include "ue_wrap/core/log.h"
 
@@ -103,24 +101,6 @@ bool HandleForkPropEvent(net::Session& session, const net::Session::ReliableMess
         ::coop::bucket_pour::OnAsk(msg.senderPeerSlot, p);
         break;
     }
-    case net::ReliableKind::DigAsk: {
-        // CLIENT->HOST a dirt hole its player dug (coop/world/dig_sync).
-        if (session.role() != net::Role::Host || msg.payloadLen != sizeof(net::DigAskPayload)) {
-            UE_LOGW("event_feed: a dig ask the wrong way or of %zu bytes from slot %d -- dropping",
-                    static_cast<size_t>(msg.payloadLen), msg.senderPeerSlot);
-            break;
-        }
-        net::DigAskPayload p{};
-        std::memcpy(&p, msg.payload, sizeof(p));
-        if (!std::isfinite(p.x) || !std::isfinite(p.y) || !std::isfinite(p.z) || !std::isfinite(p.pitch) ||
-            !std::isfinite(p.yaw) || !std::isfinite(p.roll) || std::fabs(p.x) > net::kMaxCoord ||
-            std::fabs(p.y) > net::kMaxCoord || std::fabs(p.z) > net::kMaxCoord) {
-            UE_LOGW("event_feed: a dig ask out of range from slot %d -- dropping", msg.senderPeerSlot);
-            break;
-        }
-        ::coop::dig_sync::OnAsk(msg.senderPeerSlot, p);
-        break;
-    }
     case net::ReliableKind::ArirGun: {
         if (!EitherWay(session, msg)) { DropWay(msg); break; }
         // CLIENT->HOST its arir gun, HOST->ALL a player's (coop/props/arir_gun_sync).
@@ -164,23 +144,6 @@ bool HandleForkPropEvent(net::Session& session, const net::Session::ReliableMess
         net::CrankCuePayload p{};
         std::memcpy(&p, msg.payload, sizeof(p));
         ::coop::flame_sync::OnCrank(msg.senderPeerSlot, p);
-        break;
-    }
-    case net::ReliableKind::DigHole: {
-        if (!EitherWay(session, msg)) { DropWay(msg); break; }
-        // HOST->ALL a dirt hole there or gone; CLIENT->HOST a hole's copy it filled, or its use with the hand (coop/world/dig_sync).
-        if (msg.payloadLen != sizeof(net::DigHolePayload)) {
-            UE_LOGW("event_feed: a dirt hole of %zu bytes from slot %d -- dropping",
-                    static_cast<size_t>(msg.payloadLen), msg.senderPeerSlot);
-            break;
-        }
-        net::DigHolePayload p{};
-        std::memcpy(&p, msg.payload, sizeof(p));
-        if (!std::isfinite(p.x) || !std::isfinite(p.y) || !std::isfinite(p.z) || !std::isfinite(p.pitch) ||
-            !std::isfinite(p.yaw) || !std::isfinite(p.roll) || std::fabs(p.x) > net::kMaxCoord ||
-            std::fabs(p.y) > net::kMaxCoord || std::fabs(p.z) > net::kMaxCoord)
-            break;
-        ::coop::dig_sync::OnHole(msg.senderPeerSlot, p);
         break;
     }
     case net::ReliableKind::SoapUseAsk:
@@ -230,21 +193,6 @@ bool HandleForkPropEvent(net::Session& session, const net::Session::ReliableMess
         net::BlobChunkPayload chunk{};
         std::memcpy(&chunk, msg.payload, sizeof(chunk));
         ::coop::paper_draw_sync::OnChunk(chunk, msg.senderPeerSlot);
-        break;
-    }
-    case net::ReliableKind::BuildState:
-    case net::ReliableKind::BuildIntent: {
-        // BuildState HOST->ALL, BuildIntent CLIENT->HOST; both chunked blobs.
-        const bool intent = msg.kind == net::ReliableKind::BuildIntent;
-        if (intent != (session.role() == net::Role::Host)) {
-            UE_LOGW("event_feed: a built piece's message the wrong way from slot %d -- dropping", msg.senderPeerSlot);
-            break;
-        }
-        if (msg.payloadLen != sizeof(net::BlobChunkPayload)) break;
-        net::BlobChunkPayload c{};
-        std::memcpy(&c, msg.payload, sizeof(c));
-        if (intent) ::coop::build_sync::OnIntentChunk(c, msg.senderPeerSlot);
-        else ::coop::build_sync::OnStateChunk(c, msg.senderPeerSlot);
         break;
     }
     case net::ReliableKind::PropRestQuery:

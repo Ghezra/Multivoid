@@ -34,14 +34,15 @@ enum class Tag : uint16_t {
     kPropActDrill = 15, // the act drill's client-to-host step words: upright, grabbed and the verdict of a step
     kContent = 16,      // the content drill: the host's commands, the clients' reports of the object-content lane's events and the CRCs behind them
     kPropActFire = 17,  // the fire drill: the prop the host names, the words that say the copy is bound, lit and judged
+    kPropActPort = 18,  // the ported families' drill: the props the host names, each step's answer, the host's states
+    kPicture = 19,      // the custom picture drill: the piece the host names, the names it holds, the client's pick
+    kAddComponentProbe = 20,  // the AddComponent probe's measure mode: the host's word naming the box its client measures
     // Ghezra/Multivoid's drills, above upstream's tags:
-    kWire = 18,        // the wire drill: a client's verb sent, the host's words behind its own
-    kPicture = 19,     // the custom picture drill: the piece the host names, the names it holds, the client's pick
-    kJoint = 20,       // the joint drill: a client's weld or strut sent, the host's words behind its own
-    kLaid = 21,        // the laid pieces drill: the piece the host names and its point count, the client's seen word
-    kPropActPort = 22, // the ported families' drill: the props the host names, each step's answer, the host's states
-    kCameraLane = 23,  // the camera lanes' drill: the asker's press, the witness's copies, the host's TV
-    kCount = 24,
+    kWire = 21,        // the wire drill: a client's verb sent, the host's words behind its own
+    kJoint = 22,       // the joint drill: a client's weld or strut sent, the host's words behind its own
+    kLaid = 23,        // the laid pieces drill: the piece the host names and its point count, the client's seen word
+    kCameraLane = 24,  // the camera lanes' drill: the asker's press, the witness's copies, the host's TV
+    kCount = 25,
 };
 
 // kGrime's tokens: the client's last stroke is made and every ask it sent is ahead of this marker on the ordered stream

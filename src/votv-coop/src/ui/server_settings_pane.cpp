@@ -18,6 +18,8 @@
 #include "coop/config/config.h"
 #include "coop/config/config_registry.h"
 #include "l10n/l10n.h"
+#include "ui/f1_search.h"
+#include "ui/help_marker.h"
 #include "ui/scale.h"
 
 #include "imgui.h"
@@ -28,6 +30,7 @@
 #include <string_view>
 #include <unordered_map>
 #include <utility>
+#include <vector>
 
 namespace ui::server_settings_pane {
 namespace {
@@ -46,17 +49,69 @@ struct RowState {
     bool focused = false;       // the box was being typed in when last drawn
     int lastFrame = -1;         // the ImGui frame this row was last drawn on
     bool primed = false;        // `seen` and `edit` hold the row's value at least once
+    bool atDefault = false;     // the value in force is the row's default: Reset would change nothing
+    std::string defaultShown;   // the default as the Reset tooltip says it
 };
 std::unordered_map<const CR::Row*, RowState> g_state;
 
 void SubmitLine(std::string line) { coop::command_sync::Submit(std::move(line)); }
 
-void Sync(RowState& st, const std::string& now) {
+// The search finds a row by what the registry says of it (its label and its desc, the anchor its key) and by the words a
+// player would use, kept here by the row's key. A row with no entry in this list is still found by its label and desc.
+struct RowWords { const char* key; const char* keywords; };
+const RowWords kRowWords[] = {
+    {"voice.distance_cm", "voice range distance hear proximity loud mic quiet whisper far"},
+    {"chat.skin_changes", "chat line message outfit swap changes look hide everyone stop spam"},
+    {"net.allow_other_builds", "version build mismatch unofficial mod join compatible"},
+    {"net.max_players", "player limit cap slots seats maximum people four size full capacity"},
+    {"world.backrooms", "backrooms clip noclip secret maps wall"},
+    {"net.hunger_shared", "hunger food groups slower eat starving"},
+    {"world.sleep_speedup", "sleep speed days time bed skip everyone control who night"},
+    {"world.ragdoll_plush", "fall ragdoll plush kel fallen body faint"},
+    {"net.allow_player_cheats", "cheats visitors allow permission conjure spawn objects items players use"},
+};
+
+// The entries of the rows this pane draws, by the same rule Render uses to choose them.
+void SearchEntries(std::vector<ui::f1_search::Entry>& out) {
+    size_t count = 0;
+    const CR::Row* rows = CR::Rows(count);
+    for (size_t i = 0; i < count; ++i) {
+        const CR::Row* row = &rows[i];
+        const char* label = CR::RowLabel(row);
+        if (!CR::IsServerScope(row) || label == nullptr || CR::IsCredentialKey(row->key)) continue;
+        const char* keywords = nullptr;
+        for (const RowWords& w : kRowWords)
+            if (std::string_view(w.key) == row->key) keywords = w.keywords;
+        out.push_back({"Administration", "Server settings", row->key, label, row->desc, keywords});
+    }
+}
+const ui::f1_search::Registrar kSearchReg(&SearchEntries);
+
+// The row's default as the text its reader would resolve (the typed default of the registry row).
+std::string DefaultRaw(const CR::Row& row) {
+    char buf[64];
+    switch (row.kind) {
+        case CR::Kind::Flag: return row.defB ? "1" : "0";
+        case CR::Kind::Int: std::snprintf(buf, sizeof(buf), "%ld", row.defI); return buf;
+        case CR::Kind::Float: std::snprintf(buf, sizeof(buf), "%.9g", static_cast<double>(row.defF)); return buf;
+        case CR::Kind::Enum:
+        case CR::Kind::String: return row.defS ? row.defS : "";
+        case CR::Kind::Identity: break;
+    }
+    return {};
+}
+
+// Runs only when the row's value moved, so the default's text is built then and never per frame.
+void Sync(RowState& st, const CR::Row& row, const std::string& now) {
     if (st.primed && now == st.seen) return;
     const bool first = !st.primed;
     st.primed = true;
     st.seen = now;
     if (first || !st.focused) std::snprintf(st.edit, sizeof(st.edit), "%s", now.c_str());
+    const std::string def = CFG::ResolvedText(row, DefaultRaw(row));
+    st.atDefault = CFG::ResolvedText(row, now) == def;
+    if (row.kind == CR::Kind::Flag) st.defaultShown = row.defB ? l10n::Tc("f1", "On") : l10n::Tc("f1", "Off");
+    else st.defaultShown = def.empty() ? l10n::T("empty") : def;
 }
 
 bool EqualNoCase(std::string_view a, std::string_view b) {
@@ -131,19 +186,12 @@ void DrawRow(const CR::Row& row, const char* label) {
     if (st.lastFrame != frame - 1) st.focused = false;
     st.lastFrame = frame;
     const std::string now = CFG::EffectiveText(row);
-    Sync(st, now);
+    Sync(st, row, now);
 
     ImGui::AlignTextToFramePadding();
     ImGui::TextUnformatted(l10n::T(label));
     ImGui::SameLine();
-    ImGui::TextDisabled("(?)");
-    if (ImGui::IsItemHovered()) {
-        ImGui::BeginTooltip();
-        ImGui::PushTextWrapPos(S(420.0f));
-        ImGui::TextUnformatted(l10n::T(row.desc));
-        ImGui::PopTextWrapPos();
-        ImGui::EndTooltip();
-    }
+    ui::help_marker::HelpMarker(row.desc);
 
     switch (row.kind) {
         case CR::Kind::Flag: DrawFlag(row, now); break;
@@ -154,9 +202,19 @@ void DrawRow(const CR::Row& row, const char* label) {
         // A labelled row is never Identity: config_registry.cpp static_asserts it.
         case CR::Kind::Identity: break;
     }
+    ui::f1_search::Anchor(row.key);
     ImGui::SameLine();
+    // Off when the value in force already is the default, with the reason on hover: a grey button says why.
+    ImGui::BeginDisabled(st.atDefault);
     if (ImGui::SmallButton(l10n::Label(l10n::Tc("f1", "Reset"), "reset")))
         SubmitLine(std::string("reset ") + row.key);
+    ImGui::EndDisabled();
+    if (ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled)) {
+        char tip[kEditMax + 64];
+        if (st.atDefault) std::snprintf(tip, sizeof(tip), "%s", l10n::T("Already at its default."));
+        else l10n::Fmt(tip, sizeof(tip), l10n::T("Resets to %s."), st.defaultShown.c_str());
+        ImGui::SetTooltip("%s", tip);
+    }
     if (!CR::IsLive(&row)) ImGui::TextDisabled("%s", l10n::T("Takes effect at the next session."));
     ImGui::Spacing();
     ImGui::PopID();

@@ -4,11 +4,17 @@
 
 #include "l10n/l10n.h"
 
+#include "coop/config/config.h"
+#include "coop/player/roster.h"
 #include "ue_wrap/world/game_rules.h"
 #include "ue_wrap/world/game_rules_pane.h"
 #include "ue_wrap/core/game_thread.h"
 #include "ue_wrap/engine/world_identity.h"
+#include "ui/f1_search.h"
+#include "ui/palette.h"
+#include "ui/pane_state.h"
 #include "ui/scale.h"
+#include "ui/status_label.h"
 
 #include "imgui.h"
 
@@ -41,6 +47,8 @@ struct ViewRow {
     bool        locked = false;  // ...and the reason is a lock. The game shows exactly ONE of two
                                  // overlay images: img_locked (red) when the rule is locked, and
                                  // img_disabled (white) when it is merely switched off.
+    bool        unverified = false;  // no row of the game's layout belongs to it: its lock and its
+                                     // description are unknown, not absent
 };
 struct ViewCategory {
     std::string          name;   // what the header shows: the game's category name, or ours translated
@@ -53,6 +61,7 @@ struct View {
     std::string               gamemode;
     int                       differFromSaved = 0;  // rules in force that the saved copy disagrees with
     bool                      settled = false;      // the save object and the lock inputs were both up
+    bool                      layoutRead = false;   // the game's own layout was read: false lists every rule flat
     std::vector<ViewCategory> categories;
 };
 
@@ -91,7 +100,10 @@ ViewRow MakeRow(const GR::RuleField& f, const GP::Row* row, const GP::LockInputs
             else out.value = f.valueName;
             break;
     }
-    if (!row) return out;
+    if (!row) {
+        out.unverified = true;
+        return out;
+    }
     if (row->description.size() > 1) out.description = row->description;  // the game writes "-" for none
     // Locked as the game's menu locks it for THIS player: a lock is about who may edit the rule in
     // the menu, and the value shown is in force either way. On a locked row the game's own
@@ -103,19 +115,29 @@ ViewRow MakeRow(const GR::RuleField& f, const GP::Row* row, const GP::LockInputs
         if (row->unlockAchievements.empty()) {
             char line[256];
             l10n::Fmt(line, sizeof(line),
+                      // deslop: allow hard-wrap -- the game's own two-line lock message, headline then instruction
                       l10n::T("This rule is day-locked!\nUnlock this rule by playing past day %d"), row->unlockDay);
             out.description = line;
         } else {
+            // deslop: allow hard-wrap -- the game's own two-line lock message, headline then instruction
             out.description = l10n::T("This rule is achievement-locked!\n"
                                       "Unlock this rule by getting following achievements:");
             for (const std::string& a : row->unlockAchievements) {
                 const bool held = std::find(lock.achievements.begin(), lock.achievements.end(), a) !=
                                   lock.achievements.end();
+                // deslop: allow bracket-badge -- the game's own held and missing marker beside each achievement
                 out.description += "\n- " + a + (held ? " [O]" : " [X]");
             }
         }
     }
     return out;
+}
+
+// The game's layout, read into g_pane. The dev row world_rules_layout_fail makes the read fail untried, so the panel
+// shows the flat fallback it shows when the game's rules-widget class is not found (the F1 tour's shot of it).
+bool ReadLayout() {
+    static const bool forced = coop::config::ResolveFlag(::coop::config_registry::rows::world_rules_layout_fail);
+    return !forced && GP::Read(g_pane);
 }
 
 // Game thread: read the rules, join them to the game's layout, publish.
@@ -127,7 +149,7 @@ void BuildAndPublish() {
         // (the widget class was not found), and whether the class is loaded can only change with a
         // world, so a failure is not tried again until the world has changed.
         const uint32_t worldGen = ue_wrap::world_identity::Generation();
-        if (!g_pane.valid && g_paneTriedGen != worldGen && !GP::Read(g_pane)) g_paneTriedGen = worldGen;
+        if (!g_pane.valid && g_paneTriedGen != worldGen && !ReadLayout()) g_paneTriedGen = worldGen;
         GP::LockInputs lock;
         GP::ReadLockInputs(lock);
         // Settled = the two inputs a world brings up late are both in. The layout is not one of them:
@@ -138,6 +160,7 @@ void BuildAndPublish() {
         bool permanentSeasonOn = true;
         for (const GR::RuleField& f : snap.fields) if (f.key == "enablePermanentSeason") permanentSeasonOn = f.bval;
         view.valid = true;
+        view.layoutRead = g_pane.valid;
         view.gamemode = snap.gamemodeName;
         if (snap.savedValid) {
             for (size_t i = 0; i < snap.fields.size() && i < snap.saved.size(); ++i) {
@@ -189,6 +212,13 @@ void RequestSnapshot() {
     GT::Post([] { BuildAndPublish(); });
 }
 
+const ui::f1_search::Entry kSearch[] = {
+    {"World", "Rules", "rules", L10N_MARK("Rules"), L10N_MARK("Read-only. The host's save sets the rules for everyone."),
+     "difficulty options chosen host world game gamemode settings season day speed rain fog permanent decay"},
+    {"World", "Rules", "refresh", L10N_MARK_C("f1", "Refresh"), nullptr, "reload read again update rules", "f1"},
+};
+const ui::f1_search::Registrar kSearchReg(kSearch);
+
 }  // namespace
 
 void Render() {
@@ -204,8 +234,14 @@ void Render() {
     s_worldGen = worldGen;
 
     if (ImGui::SmallButton(l10n::Label(l10n::Tc("f1", "Refresh"), "refresh"))) RequestSnapshot();
+    ui::f1_search::Anchor("refresh");
     ImGui::SameLine();
     ImGui::TextDisabled("%s", l10n::T("Read-only. The host's save sets the rules for everyone."));
+    ui::f1_search::Anchor("rules");
+    // Administration is the host's page (the nav tree's HostRole gate): a client is not pointed at it.
+    if (coop::roster::LocalIsHost())
+        ImGui::TextDisabled("%s", l10n::T("Coop settings (player limit, sleep speed-up, cheats) are under Administration > "
+                                          "Server settings."));
 
     static View s_view;       // render thread only
     static int  s_viewGen = 0;
@@ -230,16 +266,25 @@ void Render() {
         RequestSnapshot();
     }
     if (!s_view.valid) {
+        // Each way to have no rules says what is the case: the first read is on its way, no world is open, the world
+        // is still bringing its rules up (the retries above are running), or the retries ended without a read.
         ImGui::Spacing();
-        ImGui::TextDisabled("%s", gen == 0 ? l10n::T("Reading rules...")
-                                           : l10n::T("World rules unavailable (still loading?)."));
+        namespace PS = ui::pane_state;
+        if (gen == 0 || (inWorld && s_retriesLeft > 0))
+            PS::PaneState(PS::PaneKind::Loading, l10n::T("Reading rules..."), nullptr);
+        else if (!inWorld)
+            PS::PaneState(PS::PaneKind::Empty, l10n::T("The rules belong to a world, and none is open."),
+                          l10n::T("Open or join a world, then press Refresh."));
+        else
+            PS::PaneState(PS::PaneKind::Error, l10n::T("The rules could not be read from the game."),
+                          l10n::T("Press Refresh to try again."));
         return;
     }
 
     ImGui::Spacing();
     ImGui::TextUnformatted(l10n::T("Gamemode:"));
     ImGui::SameLine();
-    ImGui::TextColored(ImVec4(0.55f, 0.82f, 1.00f, 1.00f), "%s", s_view.gamemode.empty() ? "?" : s_view.gamemode.c_str());
+    ImGui::TextColored(ui::palette::kAccentText, "%s", s_view.gamemode.empty() ? l10n::T("unknown") : s_view.gamemode.c_str());
     // The two copies the game keeps must agree; when they do not, this peer is not under the rules
     // its world was saved with, and saying so beats showing either copy as the truth.
     if (s_view.differFromSaved > 0) {
@@ -249,7 +294,18 @@ void Render() {
                   l10n::Tn("%llu rule in force differs from the rules saved with this world.",
                            "%llu rules in force differ from the rules saved with this world.", n),
                   n);
-        ImGui::TextColored(ImVec4(1.f, 0.6f, 0.2f, 1.f), "%s", differ);
+        ImGui::TextColored(ui::palette::kAlertText, "%s", differ);
+    }
+    // Without the game's layout every rule is listed flat, and a rule's lock and description are not known.
+    // The rules still show, so this is a warning beside a working list, in the warning colour: the error red is hard to
+    // read on the dark panel.
+    if (!s_view.layoutRead) {
+        ImGui::PushTextWrapPos(0.0f);
+        ImGui::TextColored(ui::palette::kWarnText, "%s",
+                           l10n::T("The game's own rules layout could not be read, so the rules are listed flat "
+                                   "and no rule shows its lock or its description."));
+        ImGui::TextDisabled("%s", l10n::T("A locked rule looks the same as an open one here. Press Refresh to try again."));
+        ImGui::PopTextWrapPos();
     }
     ImGui::Separator();
 
@@ -269,13 +325,19 @@ void Render() {
     // The list scrolls; the description pane below it stays put, as the game's does.
     const float paneHeight = S(96.f);
     ImGui::BeginChild("##world_rules_scroll", ImVec2(0, -paneHeight));
+    // The state word has a column of its own, as wide as the widest of its three words, so none is clipped. The same
+    // for every category, so it is measured once a frame.
+    const float stateW = std::max({ImGui::CalcTextSize(l10n::T("Lock unknown")).x, ImGui::CalcTextSize(l10n::T("Locked")).x,
+                                   ImGui::CalcTextSize(l10n::T("Disabled")).x}) +
+                         ImGui::GetStyle().CellPadding.x * 2.0f;
     for (const ViewCategory& cat : s_view.categories) {
         if (!ImGui::CollapsingHeader(l10n::Label(cat.name.c_str(), cat.id.c_str()), ImGuiTreeNodeFlags_DefaultOpen))
             continue;
         if (cat.rows.empty()) continue;  // a category the game shows with nothing in it: header only
-        if (!ImGui::BeginTable(cat.id.c_str(), 2, ImGuiTableFlags_RowBg | ImGuiTableFlags_PadOuterX)) continue;
+        if (!ImGui::BeginTable(cat.id.c_str(), 3, ImGuiTableFlags_RowBg | ImGuiTableFlags_PadOuterX)) continue;
         ImGui::TableSetupColumn(l10n::Label(l10n::T("Rule"), "rule"), ImGuiTableColumnFlags_WidthStretch);
-        ImGui::TableSetupColumn(l10n::Label(l10n::T("Value"), "value"), ImGuiTableColumnFlags_WidthFixed, S(96.f));
+        ImGui::TableSetupColumn(l10n::Label(l10n::T("Value"), "value"), ImGuiTableColumnFlags_WidthFixed, S(150.f));
+        ImGui::TableSetupColumn("##state", ImGuiTableColumnFlags_WidthFixed, stateW);
         for (const ViewRow& row : cat.rows) {
             ImGui::TableNextRow();
             // The game lays one overlay image over the row, and only one: img_locked's red when the
@@ -283,7 +345,7 @@ void Render() {
             // alpha. RowBg1 is the target that draws OVER the row background; RowBg0 would replace
             // the striping instead of washing it.
             if (row.greyed) {
-                const ImVec4 wash = row.locked ? ImVec4(1.f, 0.f, 0.f, 0.10f) : ImVec4(1.f, 1.f, 1.f, 0.10f);
+                const ImVec4 wash = row.locked ? ui::palette::kWashLocked : ui::palette::kWashOff;
                 ImGui::TableSetBgColor(ImGuiTableBgTarget_RowBg1, ImGui::GetColorU32(wash));
             }
             ImGui::TableSetColumnIndex(0);
@@ -293,9 +355,15 @@ void Render() {
                 s_selected = row.key;
             if (row.greyed) ImGui::PopStyleColor();
             ImGui::TableSetColumnIndex(1);
-            if (row.isCheck && row.on && !row.greyed) ImGui::TextColored(ImVec4(0.55f, 0.85f, 0.55f, 1.f), "%s", row.value.c_str());
+            if (row.isCheck && row.on && !row.greyed) ImGui::TextColored(ui::palette::kOkTextSoft, "%s", row.value.c_str());
             else if (row.isCheck || row.greyed)        ImGui::TextDisabled("%s", row.value.c_str());
             else                        ImGui::TextUnformatted(row.value.c_str());
+            // The row's state in words beside its value: the wash and the grey text are only the second carrier.
+            namespace SL = ui::status_label;
+            ImGui::TableSetColumnIndex(2);
+            if (row.unverified) SL::StatusLabel(SL::Status::Quiet, l10n::T("Lock unknown"));
+            else if (row.locked) SL::StatusLabel(SL::Status::Locked, l10n::T("Locked"));
+            else if (row.greyed) SL::StatusLabel(SL::Status::Quiet, l10n::T("Disabled"));
         }
         ImGui::EndTable();
     }
@@ -308,7 +376,9 @@ void Render() {
     } else {
         ImGui::TextUnformatted(selected->label.c_str());
         ImGui::PushTextWrapPos(0.f);
-        if (selected->description.empty()) ImGui::TextDisabled("%s", l10n::T("(no description)"));
+        if (selected->description.empty())
+            ImGui::TextDisabled("%s", selected->unverified ? l10n::T("The game's description of this rule could not be read.")
+                                                           : l10n::T("(no description)"));
         else                               ImGui::TextUnformatted(selected->description.c_str());
         ImGui::PopTextWrapPos();
     }

@@ -32,6 +32,10 @@ CFG_FLAG(prop_act_client_writers_on, "prop_act_client_writers_on", "dev", false,
     "a dodecahedron or an arir crate runs the bodies that write the host's state (the nest's hitted and enterWater, the "
     "dodecahedron's activate, the crate's entry 2269), so its own call wakes it or sets its alarm and the drill must say FAIL (the "
     "client's own call was not cancelled).")
+CFG_FLAG(prop_act_born_off, "prop_act_born_off", "dev", false, "VOTVCOOP_PROP_ACT_BORN_OFF",
+    "Developer red arm of the picture drill's birth arm (the HOST): never set. A prop expressed with a state past its class's default "
+    "is not told at its birth (the born queue's send is skipped), so a copy born by the host's own place keeps the class default "
+    "unless a change tells it, and with prop_act_state_off beside it the copy never takes the state and the drill must say FAIL.")
 CFG_FLAG(prop_act_hive_swarm_off, "prop_act_hive_swarm_off", "dev", false, "VOTVCOOP_PROP_ACT_HIVE_SWARM_OFF",
     "Developer red arm of the chest and hive drill's hive and hiveown arms (the HOST): never set. A client's committed honey "
     "sends no wasp swarm from the host's bee box, and the swarm of the host's own honey take is left out of the spawn catch, so "

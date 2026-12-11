@@ -281,7 +281,7 @@ Ingest ParseAndApply(const std::vector<uint8_t>& blob, uint32_t& outEid, uint8_t
         if (auto* s = g_session.load(std::memory_order_acquire)) {
             std::vector<uint8_t> relayed = blob;
             cw::SetFlags(relayed, hostFlags);
-            internal::RelayToOthers(s, senderSlot, relayed);
+            internal::RelayToOthers(s, senderSlot, outEid, relayed);
         }
     }
     return outcome;
@@ -361,6 +361,7 @@ void Install(coop::net::Session* session) {
     coop::prop_record_claims::DeclareClassOwnedElsewhere(L"prop_container_C");
     g_session.store(session, std::memory_order_release);
     coop::props::container_apply_hold::SetApply(&ApplyHeld);
+    internal::RegisterFeederLane(session);
     cww::Install(session);
     ca::Install(session);
 }
@@ -423,29 +424,31 @@ void ApplyHeld(const std::vector<uint8_t>& blob, uint8_t senderSlot) { DeliverBl
 
 }  // namespace
 
-void OnContentsChunk(const coop::net::BlobChunkPayload& p, uint8_t senderSlot) {
-    auto* s = g_session.load(std::memory_order_acquire);
-    if (!s) return;
-    // The acceptance matrix, before the assembler so no peer drives reassembly for a direction it
-    // may not send: the host accepts only a non-zero slot (slot 0 is its own fan-out coming back);
-    // a client accepts only slot 0, since peers never hear each other directly. A slot past the roster is no
-    // client's: the per-slot tables clamp it into slot 0, so it is refused before any of them is touched.
+namespace {
+
+// The acceptance matrix, before the assembler so no peer drives reassembly for a direction it
+// may not send: the host accepts only a non-zero slot (slot 0 is its own fan-out coming back);
+// a client accepts only slot 0, since peers never hear each other directly. A slot past the roster is no
+// client's: the per-slot tables clamp it into slot 0, so it is refused before any of them is touched.
+bool SenderAccepted(uint8_t senderSlot) {
     if (IsHost()) {
-        if (senderSlot == 0) return;  // our own fan-out echoed back -- not a thing to apply
+        if (senderSlot == 0) return false;  // our own fan-out echoed back -- not a thing to apply
         if (senderSlot >= coop::net::kMaxPeers) {
             UE_LOGW("container_contents: blob from slot %u, past the roster -- REJECTED",
                     static_cast<unsigned>(senderSlot));
-            return;
+            return false;
         }
     } else if (senderSlot != 0) {
         UE_LOGW("container_contents: blob from non-host slot %u on a CLIENT -- REJECTED "
                 "(the host is the only authority a client accepts)",
                 static_cast<unsigned>(senderSlot));
-        return;
+        return false;
     }
-    std::vector<uint8_t> blob;
-    if (!g_asm.OnChunk(p, senderSlot, blob)) return;  // incomplete
+    return true;
+}
 
+// An assembled blob, or a bulk stream's bytes, arrives: the drill's hold may keep it, else it is delivered.
+void IngestBlob(std::vector<uint8_t> blob, uint8_t senderSlot) {
     if (coop::props::container_apply_hold::Armed()) {   // the drill's hold: the header is read for it alone
         size_t headerEnd = 0;
         uint16_t headerCount = 0;
@@ -456,6 +459,22 @@ void OnContentsChunk(const coop::net::BlobChunkPayload& p, uint8_t senderSlot) {
             return;
     }
     DeliverBlob(std::move(blob), senderSlot);
+}
+
+}  // namespace
+
+void OnContentsChunk(const coop::net::BlobChunkPayload& p, uint8_t senderSlot) {
+    auto* s = g_session.load(std::memory_order_acquire);
+    if (!s || !SenderAccepted(senderSlot)) return;
+    std::vector<uint8_t> blob;
+    if (!g_asm.OnChunk(p, senderSlot, blob)) return;  // incomplete
+    IngestBlob(std::move(blob), senderSlot);
+}
+
+bool OnBulkBlob(std::vector<uint8_t> blob, uint8_t senderSlot) {
+    if (!g_session.load(std::memory_order_acquire) || !SenderAccepted(senderSlot)) return false;
+    IngestBlob(std::move(blob), senderSlot);
+    return true;
 }
 
 void QueueConnectBroadcastForSlot(int peerSlot) {

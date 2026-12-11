@@ -31,12 +31,12 @@
 #include "coop/props/rdrone_sync.h"  // OnBound: a drone copy bound after the host sent its state
 #include "coop/props/prop_act_state.h"  // Retry: a state family copy bound after the host sent its state
 #include "coop/props/wire_sync.h"  // OnBound: a wire, switch or part held for a copy not bound yet
-#include "coop/props/custom_picture_sync.h"  // OnBound: a frame, poster, rug or flag copy takes its held name
 #include "coop/props/joint_sync.h"  // OnBound: a weld, a tie or a glue point held for a copy not bound yet
 #include "coop/props/roomba_sync.h"  // OnBound: a cleaner copy bound after the host sent its state takes the state here
 #include "coop/props/miner_sync.h"  // OnBound: a mining rig copy bound after the host sent its state takes the state here
 #include "coop/props/bucket_sync.h"  // OnBound: a bucket or bag copy bound after the host sent its row takes the row here
 #include "coop/props/dingus_sync.h"  // OnBound: a dingus copy bound under a found key is marked found
+#include "coop/world/bury/bury_client.h"  // OnPropBound: a grab mound waits for its prop's copy
 #include "coop/props/prop_drive_host.h"    // OverrideClientSyncer: a release that writes the copy ends a client's row on it
 #include "coop/props/prop_drive_stream.h"  // IsParked: the host's channel owns a parked copy
 #include "coop/props/prop_syncer_host.h"   // ElectSyncer: a thrown prop is its thrower's to sync
@@ -496,13 +496,13 @@ void RegisterPropMirror(coop::element::ElementId eid,
         coop::walker_state_client::OnBound(actor, key);  // a walker copy takes the host's held pose and hunt
         coop::prop_act_state::Retry(actor, static_cast<uint32_t>(eid));  // a state family copy takes the state held for it
         coop::wire_sync::OnBound(static_cast<uint32_t>(eid), actor);  // a wire switch's held state, a part's look, a wire's end
-        coop::custom_picture_sync::OnBound(static_cast<uint32_t>(eid), actor);  // a frame, poster, rug or flag copy takes its held name
         coop::joint_sync::OnBound(static_cast<uint32_t>(eid), actor);  // a weld, a strut's tie or a glue point on it
         coop::roomba_sync::OnBound(static_cast<uint32_t>(eid), actor, cls.c_str());  // a cleaner copy joins the brush list and takes its held state
         coop::rdrone_sync::OnBound(static_cast<uint32_t>(eid), actor);  // a remote drone copy takes its held state
         coop::miner_sync::OnBound(static_cast<uint32_t>(eid), actor);  // a mining rig copy takes the state the host sent before it was here
         coop::bucket_sync::OnBound(static_cast<uint32_t>(eid), actor);  // a bucket or bag copy takes the row the host sent before it was here
         coop::dingus_sync::OnBound(actor, key);  // a dingus copy under a found key goes quiet at its bind, on every role
+        coop::bury_client::OnPropBound(static_cast<uint32_t>(eid), actor);  // a grab mound parked for this prop buries it, once
         coop::element::bind_wait::OnBound(static_cast<uint32_t>(eid));  // messages held for this eid replay at the next Pump
         coop::props::container_act_host::overlap::OnBound(actor);  // an overlap put that waited for this prop's id is judged at the next tick
         coop::atv_drill_events::NoteMirrorBound(cls, actor);  // [dev] the ATV drill's arrival of a host-spawned battery; one compare with the row off
