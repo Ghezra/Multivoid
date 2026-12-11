@@ -2,6 +2,8 @@
 
 #include "coop/props/prop_rest_park.h"
 
+#include "coop/props/phys_cost.h"
+
 #include "coop/config/config.h"
 #include "coop/config/config_registry.h"
 #include "coop/net/session.h"
@@ -25,6 +27,7 @@
 #include <map>
 #include <string>
 #include <unordered_map>
+#include <unordered_set>
 #include <vector>
 
 namespace coop::prop_rest_park {
@@ -37,8 +40,11 @@ using ue_wrap::FRotator;
 using ue_wrap::FVector;
 
 constexpr uint64_t kAwayMs = 1500;         // a yielded copy looked away from this long is parked again (coast_grab's)
-constexpr uint64_t kGuardEveryMs = 250;    // the guard's sweep
-constexpr size_t kGuardPerSweep = 256;     // parked copies checked per sweep, round robin
+// The guard checks this many parked copies a frame, round robin over an order rebuilt every kGuardOrderMs: about 2,000
+// in 4 s at 60 fps (it only catches a copy the game woke), spread so no frame pays for a burst (a sweep of 256 engine reads cost up to
+// 1.2 ms in one frame, and copying 2,000 keys for it each time cost more).
+constexpr size_t kGuardPerFrame = 8;
+constexpr uint64_t kGuardOrderMs = 2000;
 
 struct Entry {
     ue_wrap::CachedObjRef ref;
@@ -49,8 +55,10 @@ struct Entry {
 };
 std::unordered_map<void*, Entry> g_parked;
 bool g_client = false;
-uint64_t g_nextGuard = 0;
+uint64_t g_nextGuard = 0;   // when the guard's order is rebuilt
 size_t g_cursor = 0;
+std::vector<void*> g_order;          // the guard's round-robin order of parked copies
+std::unordered_set<void*> g_yielded; // the copies given to this player's look: the look pass walks these alone
 unsigned g_yields = 0, g_reparks = 0, g_stackFreed = 0, g_touchFreed = 0;
 ue_wrap::FVector g_bodyAt{};   // this player's body on the last tick
 // The prop this player last held, and where it was on the last tick: one that still moves after the let-go knocks copies too.
@@ -94,19 +102,27 @@ void Repark(void* actor, Entry& e) {
 }
 
 void Guard(uint64_t now) {
-    if (now < g_nextGuard || g_parked.empty()) return;
-    g_nextGuard = now + kGuardEveryMs;
-    std::vector<void*> keys;
-    keys.reserve(g_parked.size());
-    for (const auto& [k, e] : g_parked) keys.push_back(k);
-    for (size_t i = 0; i < kGuardPerSweep && i < keys.size(); ++i) {
-        void* const k = keys[(g_cursor + i) % keys.size()];
-        Entry& e = g_parked[k];
+    if (g_parked.empty()) return;
+    if (now >= g_nextGuard || g_order.empty()) {
+        g_nextGuard = now + kGuardOrderMs;
+        g_order.clear();
+        g_order.reserve(g_parked.size());
+        for (const auto& [k, e] : g_parked) g_order.push_back(k);
+        if (g_cursor >= g_order.size()) g_cursor = 0;
+    }
+    for (size_t i = 0; i < kGuardPerFrame && !g_order.empty(); ++i) {
+        void* const k = g_order[g_cursor];
+        g_cursor = (g_cursor + 1) % g_order.size();
+        const auto found = g_parked.find(k);
+        if (found == g_parked.end()) continue;   // gone since the order was built
+        Entry& e = found->second;
         void* const actor = e.ref.Get();
-        if (!actor || actor != k) { g_parked.erase(k); continue; }
-        if (e.yielded || OwnMotion(actor) || coop::prop_drive_stream::IsParked(actor) || StaysOff(actor)) continue;
+        if (!actor || actor != k) { g_parked.erase(found); g_yielded.erase(k); continue; }
+        if (e.yielded) continue;
+        // The one read most copies stop at (a parked copy does not simulate) comes first; the dearer tests after it.
         void* const mesh = PR::GetStaticMesh(actor);
         if (!mesh || !E::IsComponentSimulatingPhysics(mesh)) continue;
+        if (OwnMotion(actor) || coop::prop_drive_stream::IsParked(actor) || StaysOff(actor)) continue;
         Repark(actor, e);
         ++g_reparks;
         const unsigned n = ++g_reparkByClass[R::ClassNameOf(actor)];
@@ -114,21 +130,26 @@ void Guard(uint64_t now) {
             UE_LOGI("prop_rest_park: a parked '%ls' was simulating again here -- parked at the host's pose (#%u)",
                     R::ClassNameOf(actor).c_str(), g_reparks);
     }
-    g_cursor = keys.empty() ? 0 : (g_cursor + kGuardPerSweep) % keys.size();
 }
 
 void TickYielded(uint64_t now) {
+    if (g_yielded.empty()) return;
     void* const me = coop::players::Registry::Get().Local();
     void* const at = me ? E::ReadMainPlayerLookAtActor(me) : nullptr;
-    for (auto it = g_parked.begin(); it != g_parked.end();) {
+    for (auto y = g_yielded.begin(); y != g_yielded.end();) {
+        const auto it = g_parked.find(*y);
+        if (it == g_parked.end() || !it->second.yielded) { y = g_yielded.erase(y); continue; }
         Entry& e = it->second;
         void* const actor = e.ref.Get();
-        if (!actor || actor != it->first) { it = g_parked.erase(it); continue; }
-        if (!e.yielded) { ++it; continue; }
-        if (OwnMotion(actor)) { it = g_parked.erase(it); continue; }   // taken: the hand owns it now
+        if (!actor || actor != it->first) { g_parked.erase(it); y = g_yielded.erase(y); continue; }
+        if (OwnMotion(actor)) { g_parked.erase(it); y = g_yielded.erase(y); continue; }   // taken: the hand owns it now
         if (at == actor) e.lookedAt = now;
-        else if (now - e.lookedAt >= kAwayMs) Repark(actor, e);
-        ++it;
+        else if (now - e.lookedAt >= kAwayMs) {
+            Repark(actor, e);
+            y = g_yielded.erase(y);
+            continue;
+        }
+        ++y;
     }
 }
 
@@ -158,6 +179,7 @@ bool YieldToLook(void* actor) {
     GiveBody(actor);
     if (void* mesh = PR::GetStaticMesh(actor); mesh && E::IsComponentSimulatingPhysics(mesh)) E::PutComponentToSleep(mesh);
     it->second.yielded = true;
+    g_yielded.insert(actor);
     it->second.lookedAt = ::GetTickCount64();
     ++g_yields;
     return true;
@@ -285,11 +307,19 @@ void FreeStackOn(void* actor) {
 }
 
 void Tick(coop::net::Session& session) {
+    coop::phys_cost::Tick();
     g_client = session.running() && session.connected() && session.role() == coop::net::Role::Client;
     if (!On()) return;
     const uint64_t now = ::GetTickCount64();
-    TickYielded(now);
-    TickTouch();
+    {
+        coop::phys_cost::Scope cost(coop::phys_cost::Pass::Look);
+        TickYielded(now);
+    }
+    {
+        coop::phys_cost::Scope cost(coop::phys_cost::Pass::Touch);
+        TickTouch();
+    }
+    coop::phys_cost::Scope cost(coop::phys_cost::Pass::Guard);
     Guard(now);
 }
 
@@ -312,6 +342,8 @@ void OnDisconnect() {
     g_client = false;
     g_nextGuard = 0;
     g_cursor = 0;
+    g_order.clear();
+    g_yielded.clear();
     g_yields = g_reparks = 0;
 }
 

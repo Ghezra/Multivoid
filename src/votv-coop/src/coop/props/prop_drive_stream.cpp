@@ -15,6 +15,7 @@
 #include "coop/props/prop_drive_host.h"        // InAHand: who is a hand
 #include "coop/props/prop_child_release.h"      // OnParentReleased: a jointed door waits for its parent
 #include "coop/props/prop_key_index.h"  // Find: the index only, never the cold walk
+#include "coop/props/phys_cost.h"
 #include "coop/props/prop_park.h"             // Park / Unpark: the parked prop, and a Character welded on it
 #include "coop/props/prop_rest_park.h"        // client_park_rest: an End leaves the copy parked at the host's pose
 #include "coop/props/prop_syncer.h"           // SkipsHostPose: the prop this peer authors
@@ -73,6 +74,7 @@ void NoteRow(Drive& dr, const coop::net::PropDriveRow& e, uint64_t nowMs) {
     dr.rowMs = nowMs;
     dr.rowVel = ue_wrap::FVector{e.vel[0], e.vel[1], e.vel[2]};
 }
+
 
 // The copy at the newest row's pose carried on along its velocity for the time since it landed, bounded by the gap the row
 // came after and kProjectMaxMs. A row at rest, a trash mirror and the switch off project nothing.
@@ -468,6 +470,7 @@ void TickApplyAndDrive(coop::net::Session& s) {
             ApplyPose(e, nowMs, "CLIENT", /*client=*/true);
         }
     }
+    uint64_t projectUs = 0, projected = 0;   // the projection's cost this frame (coop/props/phys_cost)
     for (auto it = g_drives.begin(); it != g_drives.end();) {
         Drive& dr = it->second;
         void* actor = dr.d.LiveActor();
@@ -504,9 +507,13 @@ void TickApplyAndDrive(coop::net::Session& s) {
             }
         }
         AD::AdvanceLerp(dr.d, nowMs);
+        const uint64_t projectFrom = coop::phys_cost::NowUs();
         Project(dr, actor, nowMs);
+        projectUs += coop::phys_cost::NowUs() - projectFrom;
+        ++projected;
         ++it;
     }
+    if (projected) coop::phys_cost::Add(coop::phys_cost::Pass::Project, projectUs);
     for (auto it = g_pending.begin(); it != g_pending.end();)   // empty in the steady state
         it = it->second.actor.Alive() ? std::next(it) : DropPending(it, Drop::Stale);
     coop::prop_child_release::Tick(nowMs);   // a waiting door's liveness and its failure bound

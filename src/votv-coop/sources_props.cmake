@@ -170,6 +170,7 @@ set(VOTVCOOP_PROPS_SOURCES
     src/coop/props/trash_sweep.cpp
     src/coop/props/prop_drive_host.cpp
     src/coop/props/prop_rest_sync.cpp
+    src/coop/props/phys_cost.cpp
     src/coop/props/prop_rest_park.cpp
     src/coop/props/prop_drive_rules_selftest.cpp
     src/coop/props/prop_drive_stream.cpp
