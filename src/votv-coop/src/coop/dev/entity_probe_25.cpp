@@ -8,6 +8,7 @@
 #include "coop/props/prop_rest_park.h"
 #include "coop/world/sound_relay.h"
 #include "ue_wrap/core/asset_load.h"
+#include "ue_wrap/world/explosion.h"
 
 #include <algorithm>
 #include <cmath>
@@ -27,6 +28,9 @@ namespace coop::dev::entity_probe::detail {
 // impact events the game's comp_physicsImpact_C::hitcpp receives on those boxes, and those over the 10-unit impulse its body
 // needs before it plays the impact sound. The verdict is offline: each client sample is paired with the host's sample
 // nearest in time, at the lag that fits best. Red: client_park_rest off.
+// VOTVCOOP_PILE_BLAST=<s> (every peer): s seconds after the drop the host sets off the game's explosion_C at the pile's foot,
+// its class defaults with no damage, fire or shake: phase 7's measure, more boxes moving at once than the host coasts. Both
+// peers sample every frame from 0.5 s before it to 2 s after and go on 10 s past it; the host logs the blast's stamp.
 // VOTVCOOP_PILE_HOST_AWAY=<m>: from t = 45 s the host stands that far from slot 1, 5 m up, held there to the end, so the
 // pile lands beyond its camera's impact range (red for that: impact_far_off).
 bool PileFallMode() {
@@ -49,6 +53,14 @@ int Layers() {
 constexpr uint64_t kSampleEveryMs = 100;
 constexpr uint64_t kSampleForMs = 12000;
 constexpr uint64_t kEveryFrameMs = 1500;
+uint64_t BlastMs() {
+    static const uint64_t v = [] {
+        const int s = std::atoi(coop::config::ReadEnv("VOTVCOOP_PILE_BLAST").c_str());
+        return s > 0 && s <= 60 ? static_cast<uint64_t>(s) * 1000u : 0u;
+    }();
+    return v;
+}
+ue_wrap::FVector g_pileFoot{};   // HOST: the pile's foot, where the blast goes off
 
 std::unordered_set<void*> g_known;     // boxes this peer had before the drop
 std::vector<void*> g_tracked;          // the dropped boxes
@@ -139,6 +151,7 @@ bool DropPile() {
     const ue_wrap::FVector f = E::GetActorForwardVector(puppet);
     const ue_wrap::FVector side{-f.Y, f.X, 0.f};
     const ue_wrap::FVector c{at.X + f.X * 250.f, at.Y + f.Y * 250.f, at.Z};
+    g_pileFoot = c;
     for (int layer = 0; layer < Layers(); ++layer)
         for (int k = 0; k < 4; ++k) {
             // Each layer turned a little and pushed off the one below, so the pile topples.
@@ -147,6 +160,25 @@ bool DropPile() {
             if (void* box = E::SpawnActor(cls, p)) Track(box);
         }
     return true;
+}
+
+// HOST: the game's own explosion at the pile's foot, from its class defaults, harmless: no damage, no fire, no shake.
+bool Blast() {
+    namespace X = ue_wrap::explosion;
+    X::Resolve();
+    void* const cdo = R::FindClassDefaultObject(L"explosion_C");
+    X::Params p{};
+    if (!X::Resolved(X::Cls::Explosion) || !cdo || !X::ReadParams(cdo, p)) return false;
+    p.damage = 0.f;
+    p.fireStrength = 0.f;
+    p.fireFuel = 0.f;
+    p.innerShake = 0.f;
+    p.outerShake = 0.f;
+    const float loc[3] = {g_pileFoot.X, g_pileFoot.Y, g_pileFoot.Z + 20.f}, rot[3] = {0.f, 0.f, 0.f}, scale[3] = {1.f, 1.f, 1.f};
+    const bool ok = X::SpawnDeferred(X::Cls::Explosion, loc, rot, scale, p, nullptr) != nullptr;
+    UE_LOGI("[PILE] host: blast us=%llu radius %.0f force %.0f (%s)", static_cast<unsigned long long>(NowUs()), p.radius, p.force,
+            ok ? "made" : "REFUSED");
+    return ok;
 }
 
 float HostAwayCm() {
@@ -567,6 +599,7 @@ void PileFallStep(coop::net::Session& session, bool host, uint64_t t) {
     sg::ResolvePendingNames();
     static int s_step = 0;
     static uint64_t s_from = 0, s_next = 0;
+    static bool s_blasted = false;
     const uint64_t now = ::GetTickCount64();
     if (host && HostAwayCm() > 0.f && t >= 45000u && s_step < 4 && session.IsSlotWorldReady(1)) HoldHostAway();
     if (s_step == 0) {
@@ -593,12 +626,19 @@ void PileFallStep(coop::net::Session& session, bool host, uint64_t t) {
         g_soundsAtDrop = coop::sound_relay::GetCounts();
     }
     if (s_step == 2) {
-        // Every frame for the first kEveryFrameMs (the fall, where a frame's step shows a stutter), then every 100 ms.
-        if (now < s_from + kEveryFrameMs || now >= s_next) {
+        // Every frame for the first kEveryFrameMs (the fall, where a frame's step shows a stutter), then every 100 ms; with a
+        // blast, every frame around it too.
+        const uint64_t blast = BlastMs();
+        if (host && blast && !s_blasted && now >= s_from + blast) {
+            s_blasted = true;
+            Blast();
+        }
+        const bool around = blast && now + 500u >= s_from + blast && now < s_from + blast + 2000u;
+        if (now < s_from + kEveryFrameMs || around || now >= s_next) {
             if (now >= s_next) s_next += kSampleEveryMs;
             Sample(who);
         }
-        if (now < s_from + kSampleForMs) return;
+        if (now < s_from + (blast ? blast + 10000u : kSampleForMs)) return;
         s_step = 3;
         UE_LOGI("[PILE] %s hits: %u impact event(s) on the dropped boxes, %u over the sound's impulse (%u on anything)", who,
                 g_hits, g_hitsLoud, g_hitsAll);
@@ -612,7 +652,7 @@ void PileFallStep(coop::net::Session& session, bool host, uint64_t t) {
                 c.impactTestsForClient - g_soundsAtDrop.impactTestsForClient);
     }
     // The client's last sample and its count land a little after the host's: the host is done 5 s later.
-    if (s_step == 3 && host && now >= s_from + kSampleForMs + 5000u) {
+    if (s_step == 3 && host && now >= s_from + (BlastMs() ? BlastMs() + 10000u : kSampleForMs) + 5000u) {
         s_step = 4;
         UE_LOGI("[ENTITY] done");
     }
