@@ -247,6 +247,7 @@ inline constexpr RefFn kRefFns[] = {
     {L"3dprinteranim_c", L"receivetick", L"3dprinteranim_c.receivetick", 0x6082ffdfa2cda429ull, 0xa8dc5e4fb12bb65aull},
     {L"3dprinteranim_c", L"selectmesh", L"3dprinteranim_c.selectmesh", 0xa9e2c39d98de0051ull, 0xce974c2b0222c6f0ull},
     {L"actor", L"getactorforwardvector", L"actor.getactorforwardvector", 0xda205592ea09cb26ull, 0xcbf29ce484222325ull},
+    {L"actor", L"getdistanceto", L"actor.getdistanceto", 0xef62f94da9505e33ull, 0xcbf29ce484222325ull},
     {L"actor", L"getvelocity", L"actor.getvelocity", 0xda205592ea09cb26ull, 0xcbf29ce484222325ull},
     {L"actor", L"k2_destroyactor", L"actor.k2_destroyactor", 0x6a2d5d90ab51fa2dull, 0xcbf29ce484222325ull},
     {L"actor", L"setactortickinterval", L"actor.setactortickinterval", 0x184895b0731c36f2ull, 0xcbf29ce484222325ull},

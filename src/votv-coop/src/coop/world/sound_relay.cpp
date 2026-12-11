@@ -3,7 +3,7 @@
 #include "coop/world/sound_relay.h"
 
 #include "coop/config/config.h"
-#include "coop/config/config_registry.h"  // the sound drill's red arm of the send
+#include "coop/config/config_registry.h"  // the sound drill's red arm of the send, impact_far_off
 #include "coop/net/protocol.h"
 #include "coop/net/session.h"
 #include "coop/player/players_registry.h"
@@ -17,6 +17,7 @@
 #include "ue_wrap/core/log.h"
 #include "ue_wrap/core/object_path.h"
 #include "ue_wrap/core/reflection.h"
+#include "ue_wrap/core/reflection_props.h"
 #include "ue_wrap/core/script_gate.h"
 #include "ue_wrap/core/ufunction_hook.h"
 #include "ue_wrap/devices/grime.h"
@@ -50,6 +51,7 @@ using Verdict = ue_wrap::script_gate::Verdict;
 UE_FACT_FN(kRowPlaySoundAt, "sound_relay", L"GameplayStatics", L"PlaySoundAtLocation", Dispatch);
 UE_FACT_FN(kRowPlaySound2D, "sound_relay", L"GameplayStatics", L"PlaySound2D", Dispatch);
 UE_FACT_FN(kRowSpawnSoundAt, "sound_relay", L"GameplayStatics", L"SpawnSoundAtLocation", Dispatch);
+UE_FACT_FN(kRowDistanceTo, "sound_relay", L"Actor", L"GetDistanceTo", Declared);
 
 constexpr uint64_t kRefusalSayMs = 10000;
 
@@ -176,6 +178,59 @@ int CallerIndex(void* caller) {
     }
     g_notCaller.insert(caller);
     return -1;
+}
+
+// The game plays a prop's impact only within kImpactHearCm of this machine's camera (hitcpp's GetDistanceTo test), so the
+// host sent none for a box landing beside a client far from it. On the HOST, inside that handler alone, GetDistanceTo
+// answers with the nearest player's distance, its camera's or a client's puppet's: the impact plays here out of the
+// host's hearing and is sent. Armed with client_park_rest, whose clients play the host's impacts; impact_far_off: as before.
+constexpr float kImpactHearCm = 8500.f;
+void* g_distFn = nullptr;
+bool g_distArmed = false, g_distFailed = false;
+uint32_t g_impactTestsForClient = 0;
+// The clients' puppets where they stood, read at most every kPlayersReadMs: a settled pile's boxes test every frame each.
+constexpr uint64_t kPlayersReadMs = 50;
+uint64_t g_playersReadAt = 0;
+int g_playerCount = 0;
+ue_wrap::FVector g_players[coop::players::kMaxPeers];
+
+bool FarImpactsWanted(N::Session& s) {
+    static const bool off = coop::config::ResolveFlag(coop::config_registry::rows::impact_far_off);
+    return !off && s.role() == N::Role::Host && coop::prop_rest_park::FlagSet();
+}
+
+void OnDistanceToPost(void* /*context*/, void* source, void* /*result*/) {
+    const int i = CallerIndex(H::CurrentCallerFrame().function);
+    if (i < 0 || kCallers[i].from != From::kHostProp || !source) return;
+    auto* const result = static_cast<float*>(H::CurrentResult());
+    if (!result || !(*result >= kImpactHearCm)) return;   // heard here already
+    static R::InstanceOffset s_owner(L"owner");
+    const int32_t off = s_owner.Of(source);
+    void* const owner = off >= 0 ? *reinterpret_cast<void* const*>(static_cast<const char*>(source) + off) : nullptr;
+    ue_wrap::FVector at{};
+    if (!owner || !R::IsLive(owner) || !ue_wrap::engine::TryGetActorLocation(owner, at)) return;
+    const uint64_t now = ::GetTickCount64();
+    if (now - g_playersReadAt >= kPlayersReadMs) {
+        g_playersReadAt = now;
+        g_playerCount = 0;
+        auto& reg = coop::players::Registry::Get();
+        void* const local = reg.Local();
+        void* bodies[coop::players::kMaxPeers + 1];
+        const int n = reg.LiveBodies(bodies, coop::players::kMaxPeers + 1);
+        for (int k = 0; k < n && g_playerCount < coop::players::kMaxPeers; ++k)
+            if (bodies[k] != local && ue_wrap::engine::TryGetActorLocation(bodies[k], g_players[g_playerCount])) ++g_playerCount;
+    }
+    float best = *result;
+    for (int k = 0; k < g_playerCount; ++k) {
+        const ue_wrap::FVector& p = g_players[k];
+        const float dx = p.X - at.X, dy = p.Y - at.Y, dz = p.Z - at.Z;
+        const float d = std::sqrt(dx * dx + dy * dy + dz * dz);
+        if (d < best) best = d;
+    }
+    if (best >= kImpactHearCm) return;
+    *result = best;
+    ++g_impactTestsForClient;
+    ++g_counts.impactTestsForClient;
 }
 
 // Counts a refusal and says it, the first of its kind at once and then at most every kRefusalSayMs.
@@ -419,6 +474,22 @@ void InstallHook() {
     }
 }
 
+void InstallDistanceHook() {
+    if (g_distFn || g_distFailed) return;
+    const ue_wrap::facts::Resolved fn = ue_wrap::facts::Resolve(kRowDistanceTo);
+    if (!fn) return;
+    if (!H::InstallPostHook(fn, &OnDistanceToPost, /*armed=*/false)) {
+        g_distFailed = true;
+        UE_LOGE("sound_relay: no post hook on GetDistanceTo -- a prop's impact far from the host is not sent");
+        return;
+    }
+    g_distFn = fn.Fn();
+}
+
+void ArmDistance(bool want) {
+    if (g_distFn && want != g_distArmed && H::SetArmed(g_distFn, &OnDistanceToPost, want)) g_distArmed = want;
+}
+
 void ArmPlaced(PlacedFn& at, H::PreNativeCallback hook, bool want) {
     if (at.fn && want != at.armed && H::SetArmed(at.fn, hook, want)) at.armed = want;
 }
@@ -444,7 +515,9 @@ void Install(N::Session* session) {
     g_session.store(session, std::memory_order_release);
     InstallHook();
     Install2DHook();
+    InstallDistanceHook();
     const bool want = session && session->connected();
+    ArmDistance(want && FarImpactsWanted(*session));
     ArmPlaced(g_play, &OnPlaySoundAtPre, want);
     if (g_spawnFn && want != g_spawnArmed && H::SetArmed(g_spawnFn, &OnSpawnSoundAtPost, want)) g_spawnArmed = want;
     if (g_fn2D && want != g_armed2D && H::SetArmed(g_fn2D, &OnPlaySound2DPre, want)) g_armed2D = want;
@@ -517,10 +590,13 @@ void OnSoundAt(int senderSlot, const N::SoundAtPayload& p) {
 
 void OnDisconnect() {
     if (g_impactSent || g_impactCapped || g_impactPlayed || g_impactOwnSkipped || g_impactBurstSkipped)
-        UE_LOGI("sound_relay: session end -- prop impacts: %u sent (%u over the send cap), %u played from the host, %u "
-                "skipped as this copy's own, %u skipped in a burst", g_impactSent, g_impactCapped, g_impactPlayed,
-                g_impactOwnSkipped, g_impactBurstSkipped);
-    g_impactSent = g_impactCapped = g_impactPlayed = g_impactOwnSkipped = g_impactBurstSkipped = 0;
+        UE_LOGI("sound_relay: session end -- prop impacts: %u sent (%u over the send cap; %u impact tests passed for a client only), %u played "
+                "from the host, %u skipped as this copy's own, %u skipped in a burst", g_impactSent, g_impactCapped,
+                g_impactTestsForClient, g_impactPlayed, g_impactOwnSkipped, g_impactBurstSkipped);
+    g_impactSent = g_impactCapped = g_impactPlayed = g_impactOwnSkipped = g_impactBurstSkipped = g_impactTestsForClient = 0;
+    g_playersReadAt = 0;
+    g_playerCount = 0;
+    ArmDistance(false);
     g_ownImpacts.clear();
     ArmPlaced(g_play, &OnPlaySoundAtPre, false);
     if (g_spawnFn && g_spawnArmed && H::SetArmed(g_spawnFn, &OnSpawnSoundAtPost, false)) g_spawnArmed = false;

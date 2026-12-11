@@ -47,6 +47,7 @@ struct Counts {
     uint32_t impactsSkippedOwn = 0;     // a client: a host impact not played, one of its own just played there
     uint32_t impactsSkippedBurst = 0;   // a client: a host impact not played, over the burst cap
     uint32_t impactsSkippedOff = 0;     // a client: a host impact not played, client_park_rest off (its copies strike)
+    uint32_t impactTestsForClient = 0;  // the host: an impact's range test passed for a client near it, out of the host's range
     uint32_t refused[static_cast<int>(Refusal::kCount)] = {};
 };
 Counts GetCounts();
