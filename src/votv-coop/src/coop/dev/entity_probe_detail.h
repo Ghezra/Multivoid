@@ -462,6 +462,8 @@ bool WalkPushMode();
 bool ContendMode();
 bool ListMode();
 bool ThrowLandMode();
+bool LiftItemsMode();
+void LiftItemsStep(coop::net::Session& session, bool host, uint64_t t);
 void ThrowLandStep(coop::net::Session& session, bool host, uint64_t t);
 void ContendStep(coop::net::Session& session, bool host, uint64_t t);
 void WalkPushStep(coop::net::Session& session, bool host, uint64_t t);

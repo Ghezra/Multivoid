@@ -9,6 +9,7 @@
 #include "coop/props/prop_rest_park.h"
 #include "coop/props/remote_prop.h"
 #include "ue_wrap/core/asset_load.h"
+#include "ue_wrap/devices/cargo_lift.h"
 
 #include <cmath>
 #include <cstdlib>
@@ -348,6 +349,114 @@ void ThrowLandStep(coop::net::Session& session, bool host, uint64_t t) {
         ++s_thrown;
         UE_LOGI("[THROWL] c1: throw %d (ran=%d)", s_thrown, thrown ? 1 : 0);
         chat::Say("throwland thrown " + std::to_string(s_thrown));
+    }
+}
+
+
+// VOTVCOOP_ENTITY_PROBE=liftitems: boxes riding the cargo lift (Ghezra/Multivoid#85). HOST, from t >= 45 s with slot 1
+// world-ready and the lift at rest: four boxes dropped onto its platform, 40 cm over its top, and 6 s later
+// `liftitems press`, and the host presses its lift. Every peer, on that line: each box's pose and its own lift's platform
+// height every 100 ms for 16 s (its ride lines, on the machine's shared microsecond clock), then the poses 20 s after
+// (its rest lines). The host is done 25 s after the press. Offline: each client copy against the host's during the ride,
+// how far each copy stands off its own platform, and the rests apart.
+bool LiftItemsMode() {
+    static const bool v = coop::config::ReadEnv("VOTVCOOP_ENTITY_PROBE") == "liftitems";
+    return v;
+}
+
+namespace {
+
+void* TheLift() {
+    for (void* o : R::FindObjectsByClass(L"cargoLift_C"))
+        if (o && R::IsLive(o) && !R::NameStartsWith(R::NameOf(o), L"Default__")) return o;
+    return nullptr;
+}
+
+void LogLiftBoxes(const char* who, const char* what, const std::vector<uint32_t>& eids) {
+    void* const lift = TheLift();
+    float platZ = 0.f;
+    if (lift) ue_wrap::cargo_lift::ReadPlatformZ(lift, platZ);
+    for (uint32_t eid : eids) {
+        void* const o = coop::remote_prop::ResolveLiveActorByEid(eid);
+        ue_wrap::FVector at{};
+        if (!o || !E::TryGetActorLocation(o, at)) continue;
+        void* const mesh = ue_wrap::prop::GetStaticMesh(o);
+        UE_LOGI("[LIFTI] %s %s us=%llu eid=%u at %.2f %.2f %.2f plat %.2f sim=%d", who, what,
+                static_cast<unsigned long long>(ThrowNowUs()), eid, at.X, at.Y, at.Z, platZ,
+                mesh && E::IsComponentSimulatingPhysics(mesh) ? 1 : 0);
+    }
+}
+
+}  // namespace
+
+void LiftItemsStep(coop::net::Session& session, bool host, uint64_t t) {
+    namespace chat = coop::dev::drill_chat;
+    auto& reg = coop::players::Registry::Get();
+    if (!reg.Local()) return;
+    const int slot = host ? 0 : reg.LocalPeerId();
+    if (!host && slot != 1 && slot != 2) return;
+    const char* const who = host ? "host" : (slot == 1 ? "c1" : "c2");
+    static std::vector<uint32_t> s_eids;
+    static uint64_t s_pressAt = 0;
+    static bool s_restSaid = false;
+    // Every peer: the boxes are named by the host's line; the ride starts on `liftitems press`.
+    if (s_eids.empty()) {
+        std::string rest;
+        if (chat::SeenRestOf("liftitems boxes ", &rest)) {
+            const char* p = rest.c_str();
+            char* end = nullptr;
+            for (unsigned long e = std::strtoul(p, &end, 10); end != p; e = std::strtoul(p, &end, 10)) {
+                if (e) s_eids.push_back(static_cast<uint32_t>(e));
+                p = end;
+            }
+        }
+    }
+    if (!s_pressAt && !s_eids.empty() && chat::SeenHas("liftitems press")) s_pressAt = ::GetTickCount64();
+    if (s_pressAt) {
+        static uint64_t s_next = 0;
+        const uint64_t now = ::GetTickCount64();
+        if (now < s_pressAt + 16000 && now >= s_next) {
+            s_next = now + 100;
+            LogLiftBoxes(who, "ride", s_eids);
+        } else if (!s_restSaid && now >= s_pressAt + 20000) {
+            s_restSaid = true;
+            LogLiftBoxes(who, "rest", s_eids);
+        }
+    }
+    if (!host) return;
+    static int s_step = 0;
+    static uint64_t s_at = 0;
+    static std::vector<void*> s_boxes;
+    void* const lift = TheLift();
+    bool moving = true;
+    if (s_step == 0) {
+        if (t < 45000u || !session.IsSlotWorldReady(1) || !lift || !ue_wrap::cargo_lift::ReadMoving(lift, moving) || moving)
+            return;
+        void* const plat = ue_wrap::cargo_lift::PlatformComponent(lift);
+        void* const cls = ue_wrap::asset_load::LoadObjectByPath(L"/Game/objects/prop_box.prop_box_C");
+        ue_wrap::FVector o{}, x{};
+        if (!plat || !cls || !E::GetActorBounds(ue_wrap::cargo_lift::PlatformActor(lift), true, o, x)) return;
+        for (int k = 0; k < 4; ++k) {
+            const float dx = (k % 2 - 0.5f) * 60.f, dy = (k / 2 - 0.5f) * 60.f;
+            if (void* box = E::SpawnActor(cls, ue_wrap::FVector{o.X + dx, o.Y + dy, o.Z + x.Z + 40.f})) s_boxes.push_back(box);
+        }
+        s_at = t;
+        s_step = 1;
+        UE_LOGI("[LIFTI] host: %zu boxes dropped on the lift's platform at (%.0f,%.0f,%.0f) (switch %d)", s_boxes.size(), o.X,
+                o.Y, o.Z + x.Z, coop::prop_rest_park::FlagSet() ? 1 : 0);
+    } else if (s_step == 1 && t >= s_at + 4000u) {
+        s_step = 2;
+        std::string line = "liftitems boxes";
+        for (void* bx : s_boxes)
+            if (R::IsLive(bx)) line += " " + std::to_string(coop::element::Registry::Get().EidForActor(bx));
+        chat::Say(line);
+    } else if (s_step == 2 && t >= s_at + 6000u) {
+        s_step = 3;
+        chat::Say("liftitems press");
+        UE_LOGI("[LIFTI] host: presses its lift (ran=%d)", lift && ue_wrap::cargo_lift::Press(lift) ? 1 : 0);
+    } else if (s_step == 3 && t >= s_at + 31000u) {
+        s_step = 4;
+        UE_LOGI("[ENTITY] done");
     }
 }
 

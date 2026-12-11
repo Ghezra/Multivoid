@@ -211,6 +211,10 @@ void Tick(coop::net::Session* session) {
         NailHeldStep(*session, host, t);
         return;
     }
+    if (LiftItemsMode()) {
+        LiftItemsStep(*session, host, t);
+        return;
+    }
     if (ThrowLandMode()) {
         ThrowLandStep(*session, host, t);
         return;
