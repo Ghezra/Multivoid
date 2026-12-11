@@ -27,6 +27,8 @@ namespace coop::dev::entity_probe::detail {
 // impact events the game's comp_physicsImpact_C::hitcpp receives on those boxes, and those over the 10-unit impulse its body
 // needs before it plays the impact sound. The verdict is offline: each client sample is paired with the host's sample
 // nearest in time, at the lag that fits best. Red: client_park_rest off.
+// VOTVCOOP_PILE_HOST_AWAY=<m>: from t = 45 s the host stands that far from slot 1, 5 m up, held there to the end, so the
+// pile lands beyond its camera's impact range (red for that: impact_far_off).
 bool PileFallMode() {
     static const bool v = coop::config::ReadEnv("VOTVCOOP_ENTITY_PROBE") == "pilefall";
     return v;
@@ -145,6 +147,51 @@ bool DropPile() {
             if (void* box = E::SpawnActor(cls, p)) Track(box);
         }
     return true;
+}
+
+float HostAwayCm() {
+    static const float v = [] {
+        const float m = static_cast<float>(std::atof(coop::config::ReadEnv("VOTVCOOP_PILE_HOST_AWAY").c_str()));
+        return m > 0.f && m <= 1000.f ? m * 100.f : 0.f;
+    }();
+    return v;
+}
+
+// The host's stand for HostAwayCm: the first spot the engine's teleport takes, tried along the line from slot 1's puppet to
+// the host and then around it, 5 m, 20 m and 50 m up (a spot inside a hill or a tree is refused). Held there each step.
+void HoldHostAway() {
+    static int s_state = 0;   // 0 looking, 1 held, 2 gave up
+    static ue_wrap::FVector s_at{};
+    if (s_state == 2) return;
+    void* const me = coop::players::Registry::Get().Local();
+    if (!me) return;
+    if (s_state == 1) {
+        E::TeleportTo(me, s_at, {});
+        return;
+    }
+    void* const puppet = coop::puppet_drive::Puppet(1).GetActor();
+    ue_wrap::FVector p{}, h{};
+    if (!puppet || !E::TryGetActorLocation(puppet, p) || !E::TryGetActorLocation(me, h)) return;
+    float dx = h.X - p.X, dy = h.Y - p.Y;
+    const float len = std::sqrt(dx * dx + dy * dy);
+    if (len > 1.f) { dx /= len; dy /= len; } else { dx = 1.f; dy = 0.f; }
+    const float base = std::atan2(dy, dx);
+    for (float up : {500.f, 2000.f, 5000.f})
+        for (int k = 0; k < 8; ++k) {
+            const float ang = base + k * 0.785398f;
+            const ue_wrap::FVector at{p.X + std::cos(ang) * HostAwayCm(), p.Y + std::sin(ang) * HostAwayCm(), p.Z + up};
+            ue_wrap::FVector got{};
+            if (!E::TeleportTo(me, at, {}) || !E::TryGetActorLocation(me, got)) continue;
+            const float gx = got.X - p.X, gy = got.Y - p.Y;
+            if (std::sqrt(gx * gx + gy * gy) < HostAwayCm() * 0.9f) continue;
+            s_at = got;
+            s_state = 1;
+            UE_LOGI("[PILE] host: held %.0f m from slot 1 at %.0f %.0f %.0f (try %d, %.0f m up)", HostAwayCm() / 100.f, got.X,
+                    got.Y, got.Z, k, up / 100.f);
+            return;
+        }
+    s_state = 2;
+    UE_LOGI("[PILE] host: NO stand %.0f m from slot 1 took the teleport -- the drill is void", HostAwayCm() / 100.f);
 }
 
 float Dist3(const ue_wrap::FVector& a, const ue_wrap::FVector& b) {
@@ -444,6 +491,7 @@ void PileFallStep(coop::net::Session& session, bool host, uint64_t t) {
     static int s_step = 0;
     static uint64_t s_from = 0, s_next = 0;
     const uint64_t now = ::GetTickCount64();
+    if (host && HostAwayCm() > 0.f && t >= 45000u && s_step < 4 && session.IsSlotWorldReady(1)) HoldHostAway();
     if (s_step == 0) {
         if (t < 30000u) return;
         for (void* o : LiveBoxes()) g_known.insert(o);
@@ -479,10 +527,12 @@ void PileFallStep(coop::net::Session& session, bool host, uint64_t t) {
                 g_hits, g_hitsLoud, g_hitsAll);
         const coop::sound_relay::Counts c = coop::sound_relay::GetCounts();
         UE_LOGI("[PILE] %s sounds: %u relayed sound(s) played here by the game, %u sent, %u played from another peer; "
-                "impacts of its own copies %u, the host's skipped as its own %u, in a burst %u, with the park off %u", who,
+                "impacts of its own copies %u, the host's skipped as its own %u, in a burst %u, with the park off %u, "
+                "range tests passed for a client only %u", who,
                 c.playedHere - g_soundsAtDrop.playedHere, c.sent - g_soundsAtDrop.sent, c.played - g_soundsAtDrop.played,
                 c.ownImpacts - g_soundsAtDrop.ownImpacts, c.impactsSkippedOwn - g_soundsAtDrop.impactsSkippedOwn,
-                c.impactsSkippedBurst - g_soundsAtDrop.impactsSkippedBurst, c.impactsSkippedOff - g_soundsAtDrop.impactsSkippedOff);
+                c.impactsSkippedBurst - g_soundsAtDrop.impactsSkippedBurst, c.impactsSkippedOff - g_soundsAtDrop.impactsSkippedOff,
+                c.impactTestsForClient - g_soundsAtDrop.impactTestsForClient);
     }
     // The client's last sample and its count land a little after the host's: the host is done 5 s later.
     if (s_step == 3 && host && now >= s_from + kSampleForMs + 5000u) {
