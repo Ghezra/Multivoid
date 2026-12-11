@@ -37,6 +37,7 @@
 
 #include <windows.h>
 
+#include <cmath>
 #include <cstdint>
 #include <cstring>
 #include <mutex>
@@ -62,6 +63,11 @@ struct Drive {
     ue_wrap::FVector rowVel{};
     uint64_t rowMs = 0;
     uint64_t rowGapMs = 0;
+    // The rows' own pace, from the newest two rows' poses: a copy the host itself drives from another client's stream has its
+    // body's physics off, so the velocity its rows carry is 0 while the prop flies (DrivenSpeed). rows counts this park's.
+    ue_wrap::FVector rowPos{};
+    float posSpeed = 0.f;
+    uint32_t rows = 0;
 };
 
 // The projection runs at most this far past a row: a row that is late is not guessed at past one normal gap, and a prop
@@ -73,6 +79,13 @@ void NoteRow(Drive& dr, const coop::net::PropDriveRow& e, uint64_t nowMs) {
     dr.rowGapMs = dr.rowMs && nowMs > dr.rowMs ? nowMs - dr.rowMs : 0;
     dr.rowMs = nowMs;
     dr.rowVel = ue_wrap::FVector{e.vel[0], e.vel[1], e.vel[2]};
+    const ue_wrap::FVector at{e.x, e.y, e.z};
+    if (dr.rows && dr.rowGapMs) {
+        const float dx = at.X - dr.rowPos.X, dy = at.Y - dr.rowPos.Y, dz = at.Z - dr.rowPos.Z;
+        dr.posSpeed = std::sqrt(dx * dx + dy * dy + dz * dz) * 1000.f / static_cast<float>(dr.rowGapMs);
+    }
+    dr.rowPos = at;
+    ++dr.rows;
 }
 
 
@@ -415,6 +428,7 @@ void ApplyPose(const coop::net::PropDriveRow& e, uint64_t nowMs, const char* who
     AD::BeginLerpToPose(dr.d, ue_wrap::FVector{e.x, e.y, e.z},
                         ue_wrap::FRotator{e.pitch, e.yaw, e.roll}, nowMs);
     dr.rowMs = 0;   // a new generation's first row: no gap to bound the next projection by
+    dr.rows = 0;    // nor a pace from its poses
     NoteRow(dr, e, nowMs);
 }
 
@@ -698,6 +712,20 @@ bool YieldToLocalGrab(void* actor) {
         return true;
     }
     return false;
+}
+
+float DrivenSpeed(void* actor) {
+    UE_ASSERT_GAME_THREAD("prop_drive_stream::DrivenSpeed");
+    if (!actor) return -1.f;
+    for (const auto& kv : g_drives) {
+        if (kv.second.d.LiveActor() != actor) continue;
+        // One row says nothing of its pace: taken as fast. Else the faster of the row's velocity and its poses' own.
+        if (kv.second.rows < 2) return 1.0e6f;
+        const ue_wrap::FVector& v = kv.second.rowVel;
+        const float rowSpeed = std::sqrt(v.X * v.X + v.Y * v.Y + v.Z * v.Z);
+        return rowSpeed > kv.second.posSpeed ? rowSpeed : kv.second.posSpeed;
+    }
+    return -1.f;
 }
 
 void RetakeFromLocalGrab(void* actor) {

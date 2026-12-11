@@ -79,6 +79,10 @@ bool IsParked(void* actor);
 // whose first pose ends the host's coast. False when this stream does not hold `actor`.
 bool YieldToLocalGrab(void* actor);
 
+// The speed of the host's newest row for the copy `actor` that this stream drives, in cm/s; -1 when it drives none. Game
+// thread.
+float DrivenSpeed(void* actor);
+
 // CLIENT, game thread: this player looked away from a copy YieldToLocalGrab gave it, without taking it. The copy goes
 // back to the host's coast: the yield is taken back, so the coast's next pose parks it again and its End applies, and it
 // asks the host where its prop rests (coop/props/prop_rest_sync) for the moment it simulated here.

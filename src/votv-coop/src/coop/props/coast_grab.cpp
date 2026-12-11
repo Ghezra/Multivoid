@@ -46,6 +46,11 @@ constexpr uint64_t kAwayMs = 1500;
 bool g_holding = false;
 uint64_t g_releasedAt = 0;
 constexpr uint64_t kAfterReleaseMs = 1000;
+// A look takes a coasting copy only while the host's newest row moves it slower than this: a bag bobbing in water, a
+// prop settling. One in flight (a throw, a fall) stays on the host's stream under an onlooker's look, which otherwise ran
+// it on this machine's physics and landed it apart from the host's until the end pose snapped it (a watched throw: 31
+// cm). A press of use still takes one at any speed (the grab prelude).
+constexpr float kLookMaxCmS = 150.f;
 
 // Whether `actor` is an end of a nail here. A nailed prop moves with its partner as the host's constraint drags it
 // (coop/props/prop_drive_join): a look gives it no physics of its own, or the pair parted on this machine.
@@ -102,7 +107,8 @@ void Look() {
             g_looked = nullptr;
         }
     }
-    if (at && at != g_looked && !justLetGo && coop::prop_drive_stream::IsParked(at) && !IsNailEnd(at) &&
+    if (at && at != g_looked && !justLetGo && coop::prop_drive_stream::IsParked(at) &&
+        coop::prop_drive_stream::DrivenSpeed(at) < kLookMaxCmS && !IsNailEnd(at) &&
         coop::prop_drive_stream::YieldToLocalGrab(at)) {
         if (g_looked) {   // a second copy looked at while the first waits: the first goes back now
             coop::prop_drive_stream::RetakeFromLocalGrab(g_looked);
