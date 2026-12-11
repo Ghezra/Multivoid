@@ -237,6 +237,10 @@ sg::Verdict PrePocket(const sg::Call& c) {
     void* target = nullptr;
     const bool readable = ReadParam(sTarget, c, target);
     if (s->role() == coop::net::Role::Host) return HostPre(target);
+    if (target) {   // client_park_rest: a pocket, as a hold, takes only a body that simulates (Hold's note below)
+        coop::prop_rest_park::YieldToLook(target);
+        coop::prop_rest_park::FreeStackOn(target);
+    }
     if (!readable) return RunUnreadable(kRowPocket, sSaid);
     EL::ElementId eid = EL::kInvalidId;
     const Gate g = ClientGate(c, target, nullptr, eid);

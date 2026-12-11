@@ -15,6 +15,7 @@
 #include "coop/props/prop_act_families.h"
 #include "coop/props/prop_act_lines.h"
 #include "coop/props/prop_hold.h"
+#include "coop/props/prop_rest_park.h"
 #include "coop/props/prop_sound.h"
 #include "coop/props/remote_prop.h"
 #include "coop/props/snack_act.h"
@@ -146,10 +147,16 @@ bool UnpackOnHost(void* target) { return E::DestroyActor(target); }
 bool RunVerb(void* target, void* local) {
     switch (g_rec.row) {
     case kPocket: {
+        // client_park_rest: the game pockets and holds only a body that simulates; a parked copy is given its physics now
+        // (the look that gave it them may have left during the ask), and what rests on it is freed.
+        coop::prop_rest_park::YieldToLook(target);
+        coop::prop_rest_park::FreeStackOn(target);
         bool taken = false;
         return E::CallPutObjectInventory2(local, target, g_rec.noNotify, taken);
     }
     case kHold: {
+        coop::prop_rest_park::YieldToLook(target);
+        coop::prop_rest_park::FreeStackOn(target);
         bool collected = false;
         return E::CallMainPlayerHoldObject(local, target, collected);
     }
