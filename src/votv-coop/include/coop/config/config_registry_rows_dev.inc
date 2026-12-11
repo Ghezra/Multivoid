@@ -449,6 +449,9 @@ CFG_FLAG(award_share_off, "award_share_off", "dev", false, "VOTVCOOP_AWARD_SHARE
 CFG_FLAG(atm_intent_off, "atm_intent_off", "dev", false, "VOTVCOOP_ATM_INTENT_OFF",
     "Developer red: a client's ATM withdrawal and deposit are not asked of the host; they run on its own copy, as "
     "before (entity_probe atm's red).")
+CFG_FLAG(cargo_lift_ride_off, "cargo_lift_ride_off", "dev", false, "VOTVCOOP_CARGO_LIFT_RIDE_OFF",
+    "Developer red: the props on the host's moving cargo lift are not streamed for the ride; a parked client copy then "
+    "stays at the stop it stood at (coop/interactables/cargo_lift).")
 CFG_FLAG(coast_fallback_off, "coast_fallback_off", "dev", false, "VOTVCOOP_COAST_FALLBACK_OFF",
     "Developer red: a prop the host's coast cap refused is not sent to the clients when it comes to rest; a parked copy then "
     "stays where it was (coop/props/prop_rest_sync).")

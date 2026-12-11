@@ -13,20 +13,27 @@
 #include "coop/net/wire_key_util.h"
 #include "coop/player/players_registry.h"  // LifeOf
 #include "coop/player/roster_ledger.h"  // PerSlotState
+#include "coop/props/prop_drive_host.h"
 #include "coop/session/net_pump.h"      // IsInAnnouncedWorld: a client's own world load runs natively
 
+#include "ue_wrap/core/cached_obj_ref.h"
 #include "ue_wrap/core/log.h"
+#include "ue_wrap/core/object_index.h"
 #include "ue_wrap/core/reflection.h"
 #include "ue_wrap/core/reflection_props.h"
 #include "ue_wrap/core/script_gate.h"
 #include "ue_wrap/devices/cargo_lift.h"
+#include "ue_wrap/engine/engine.h"
 #include "ue_wrap/facts/function_row.h"
 
 #include <atomic>
+#include <cmath>
 #include <chrono>
 #include <cstdint>
 #include <string>
+#include <unordered_map>
 #include <utility>
+#include <vector>
 
 namespace coop::cargo_lift {
 namespace {
@@ -176,11 +183,92 @@ sg::Verdict OnPressPre(const sg::Call& call) {
     return sg::Verdict::Cancel;
 }
 
-// After the press's body, on the host: the direction it left goes to every client.
+// The host's lift carries props: a prop riding its platform moves on the host's physics only, with no body near it for
+// body_push to see, so no row streamed it, and a client's copy of it rested where it stood (parked, with client_park_rest
+// on: three boxes of four stayed at the bottom stop while the platform rose 500 cm). From the host's press (or its own
+// reversal) until the lift stands, every keyed prop on the platform -- in its footprint, from its bounds' bottom to 3 m over
+// it, scanned at the press and once a second after -- is coasted every 200 ms (prop_drive_host::Coast, its rest clock
+// started again), so every copy follows the host's ride; once the lift stands, each row ends at its rest as any coast does.
+bool LiftRideOff() {
+    static const bool v = coop::config::ResolveFlag(coop::config_registry::rows::cargo_lift_ride_off);
+    return v;
+}
+
+struct Ride {
+    ue_wrap::CachedObjRef lift;
+    std::vector<ue_wrap::CachedObjRef> riders;
+    uint64_t startMs = 0, nextCoastMs = 0, nextScanMs = 0;
+};
+Ride g_ride;
+uint64_t g_ridersCoasted = 0;
+constexpr uint64_t kRideCoastMs = 200, kRideScanMs = 1000, kRideMinMs = 1500;
+constexpr float kRideOverCm = 300.f, kRideSlackCm = 10.f;
+
+void ScanRiders(void* lift) {
+    g_ride.riders.clear();
+    void* const plat = L::PlatformActor(lift);
+    ue_wrap::FVector o{}, x{};
+    if (!plat || !ue_wrap::engine::GetActorBounds(plat, true, o, x)) return;
+    const float bottom = o.Z - x.Z, top = o.Z + x.Z;   // the platform actor's bounds reach over its floor: a box rests under `top`
+    // Every live prop by the object index (the tracker's positions are the save's, not where a prop stands now); the
+    // callback only lists, and the places are read after it.
+    void* const propCls = ue_wrap::object_index::ClassByName(L"prop_C");
+    if (!propCls) return;
+    std::vector<void*> props;
+    ue_wrap::object_index::ForEachInstanceOfKind(
+        propCls, [](void* ctx, void* obj, int32_t) { static_cast<std::vector<void*>*>(ctx)->push_back(obj); }, &props);
+    for (void* const actor : props) {
+        ue_wrap::FVector at{};
+        if (!ue_wrap::engine::TryGetActorLocation(actor, at)) continue;
+        if (std::fabs(at.X - o.X) > x.X + kRideSlackCm || std::fabs(at.Y - o.Y) > x.Y + kRideSlackCm ||
+            at.Z < bottom - kRideSlackCm || at.Z > top + kRideOverCm)
+            continue;
+        ue_wrap::CachedObjRef ref;
+        ref.Set(actor);
+        g_ride.riders.push_back(ref);
+    }
+}
+
+void StartRide(void* lift) {
+    const uint64_t now = NowMs();
+    g_ride.lift.Set(lift);
+    g_ride.startMs = now;
+    g_ride.nextCoastMs = now;
+    g_ride.nextScanMs = now + kRideScanMs;
+    ScanRiders(lift);
+    UE_LOGI("[CARGO-LIFT] the host's lift moves with %zu keyed prop(s) on its platform -- each streamed for the ride",
+            g_ride.riders.size());
+}
+
+void TickRide() {
+    void* const lift = g_ride.lift.Get();
+    if (!lift) return;
+    const uint64_t now = NowMs();
+    if (now < g_ride.nextCoastMs) return;
+    g_ride.nextCoastMs = now + kRideCoastMs;
+    bool moving = true;
+    if (!L::ReadMoving(lift, moving) || (!moving && now >= g_ride.startMs + kRideMinMs)) {
+        g_ride = Ride{};   // the lift stands: each row ends at its rest
+        return;
+    }
+    if (now >= g_ride.nextScanMs) {
+        g_ride.nextScanMs = now + kRideScanMs;
+        ScanRiders(lift);
+    }
+    for (const ue_wrap::CachedObjRef& r : g_ride.riders)
+        if (void* const actor = r.Get())
+            if (coop::prop_drive_host::Coast(actor, "rides the cargo lift", coop::prop_drive_host::CoastCause::Settle))
+                ++g_ridersCoasted;
+}
+
+// After the press's body, on the host: the direction it left goes to every client, and the props on the platform ride.
 void OnPressPost(const sg::Call& call) {
     auto* s = g_session.load(std::memory_order_acquire);
     if (!s || !s->running() || s->role() != coop::net::Role::Host) return;
-    if (call.object && L::IsCargoLift(call.object)) coop::interactable_sync::OnCargoLiftVerb(call.object);
+    if (call.object && L::IsCargoLift(call.object)) {
+        coop::interactable_sync::OnCargoLiftVerb(call.object);
+        if (!LiftRideOff()) StartRide(call.object);
+    }
 }
 
 // The lift's own obstruction reversal. The Blueprint's move loop (ubergraph offsets 565-839) flips `dir` (offset 826)
@@ -209,6 +297,7 @@ void OnIgnorePost(const sg::Call& call) {
     if (call.object && L::IsCargoLift(call.object)) {
         ++g_reversed;
         coop::interactable_sync::OnCargoLiftVerb(call.object);
+        if (!LiftRideOff()) StartRide(call.object);
     }
 }
 
@@ -253,6 +342,7 @@ void Tick(coop::net::Session& session) {
         }
     }
     if (!session.running() || session.role() != coop::net::Role::Host) return;
+    TickRide();
     for (uint8_t slot = 1; slot < coop::net::kMaxPeers; ++slot) {
         g_slots[slot].queue.Serve(kBudget, NowMs, [&](const coop::net::KeyedTogglePayload& p) {
             return Execute(session, p, slot) ? coop::net::Served::Done : coop::net::Served::Wait;
