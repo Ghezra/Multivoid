@@ -287,7 +287,8 @@ sg::Verdict OnIgnorePre(const sg::Call& call) {
     if (!call.object || !L::IsCargoLift(call.object)) return sg::Verdict::Run;
     bool flipped = false;
     if (!L::ReadDir(call.object, flipped) || !L::WriteDir(call.object, !flipped)) return sg::Verdict::Run;
-    ++g_heldAgainst;
+    if (++g_heldAgainst <= 3 || (g_heldAgainst & (g_heldAgainst - 1)) == 0)
+        UE_LOGI("[CARGO-LIFT] this client's moving copy is obstructed -- it holds against it (#%llu)", static_cast<unsigned long long>(g_heldAgainst));
     return sg::Verdict::Cancel;
 }
 

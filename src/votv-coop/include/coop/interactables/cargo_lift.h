@@ -6,9 +6,7 @@
 // refused and sent to the host as the direction it wants (CargoLiftIntent). The host judges the sender's life, reach and
 // that its own lift is not moving, and presses its lift. The lift also reverses itself when its platform is blocked
 // (the Blueprint's move loop, `ignore`), and the host sends that direction too. A client applies the host's direction
-// by pressing its own copy, and turns a copy that moves by writing `dir`. The props riding the host's platform are the
-// host's to move: from its press (or its reversal) until the lift stands, every keyed prop on the platform streams as a
-// coast, so every copy follows the host's ride and rests where the host's does (cargo_lift_ride_off: the red). Game thread.
+// by pressing its own copy, and turns a copy that moves by writing `dir`. Game thread.
 //
 // Divergence from MTA, which sends a timed animation every client interpolates and a joiner the running one
 // (reference/mtasa-blue/Server/mods/deathmatch/logic/CObject.cpp:336-361): the lift is a Blueprint timeline that takes no
@@ -31,7 +29,9 @@ namespace coop::cargo_lift {
 void Install(coop::net::Session* session);
 
 // Both roles: settles the watch. Host: runs the queued presses, each sender at a bounded rate; a sender with no body
-// yet waits for it. Game thread, once per pump tick.
+// yet waits for it; and while its lift moves, from its press or reversal until it stands, every keyed prop on the platform
+// streams as a coast, so every copy follows the host's ride and rests where the host's does (cargo_lift_ride_off: the
+// red). Game thread, once per pump tick.
 void Tick(coop::net::Session& session);
 
 // Host: a client's press from the wire (CargoLiftIntent), its format checked by the dispatcher. Queued and run by Tick. Game thread.
