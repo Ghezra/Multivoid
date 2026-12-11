@@ -72,6 +72,13 @@ bool Off() {
     return s;
 }
 
+// The drill's red for the host: its look takes a parked copy too, as before (a client's push or throw then runs on the
+// host's physics while it looks).
+bool HostLookYield() {
+    static const bool s = coop::config::ReadEnv("VOTVCOOP_HOST_LOOK_YIELD") == "1";
+    return s;
+}
+
 void Look() {
     void* const me = coop::players::Registry::Get().Local();
     if (!me || Off()) return;
@@ -130,7 +137,7 @@ sg::Verdict OnPreludePre(const sg::Call& call) {
 }  // namespace
 
 void Tick(const coop::net::Session& session) {
-    if (session.role() == coop::net::Role::Client) Look();
+    if (session.role() == coop::net::Role::Client || HostLookYield()) Look();
     if (!g_watched) {
         if (!sg::WatchName(kRowGrabPrelude, kTag, &OnPreludePre, nullptr)) return;
         g_watched = true;

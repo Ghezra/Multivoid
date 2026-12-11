@@ -376,12 +376,57 @@ void StackGrabStep(coop::net::Session& session, bool host, uint64_t t) {
 // stepped over, never pushed). 10 s after (the host from its spawn, slot 1 from its first sight of it) each peer logs its
 // pose (`pre`); the walker then walks 6 m straight on into it; 30 s after the spawn or the sight (a push row on a 200 ms link
 // ends about 10 s after the walk) each peer logs it again (`post`), and the host is done 5 s later. Offline: how far it moved on each peer, and how far apart the copies rest.
+// VOTVCOOP_WALKPUSH_HOSTGRAB=1 (slot 1 walks): the host stands beside the push's path; once its copy follows the client's
+// push it grabs it as the use key does, holds it 1 s and drops it; after the post pose it grabs it again at rest (the
+// control: the woodchipper can be taken). Red: VOTVCOOP_HOST_LOOK_YIELD=1.
 bool WalkPushMode() {
     static const bool v = coop::config::ReadEnv("VOTVCOOP_ENTITY_PROBE") == "walkpush";
     return v;
 }
 
 namespace {
+
+bool WalkPushHostGrab() {
+    static const bool v = coop::config::ReadEnv("VOTVCOOP_WALKPUSH_HOSTGRAB") == "1";
+    return v;
+}
+
+// The host's grab of the pushed woodchipper: started, ticked, held 1 s, dropped; its verdict logged once.
+struct HostGrabTry {
+    std::unique_ptr<coop::director::AimedGrab> grab;
+    uint64_t heldAt = 0;
+    bool done = false;
+    bool parkedAtStart = false;
+};
+
+// True once the try is over.
+bool TickHostGrab(HostGrabTry& g, void* me, void* prop, const char* when, uint64_t t) {
+    if (g.done) return true;
+    if (!g.grab) {
+        g.parkedAtStart = coop::prop_drive_stream::IsParked(prop);
+        g.grab = std::make_unique<coop::director::AimedGrab>(me, prop);
+    }
+    if (!g.heldAt) {
+        const coop::director::GrabState gs = g.grab->Tick();
+        if (gs == coop::director::GrabState::Working) return false;
+        const bool took = gs == coop::director::GrabState::Grabbed;
+        UE_LOGI("[WPUSH] host grab %s: %s%s%s (following the client's push at the start %d, still %d; chain pre %d use %d "
+                "post %d, aim poses %d)", when, took ? "TOOK it" : "FAILED: ", took ? "" : g.grab->Why(),
+                g.grab->NoAim() ? " (no aim)" : "", g.parkedAtStart ? 1 : 0, coop::prop_drive_stream::IsParked(prop) ? 1 : 0,
+                g.grab->ChainPre() ? 1 : 0, g.grab->ChainUse() ? 1 : 0, g.grab->ChainPost() ? 1 : 0, g.grab->AimPoses());
+        if (!took) {
+            g.done = true;
+            return true;
+        }
+        g.heldAt = t;
+        return false;
+    }
+    if (t < g.heldAt + 1000u) return false;
+    UE_LOGI("[WPUSH] host grab %s: still in the hand after 1 s %d", when, coop::director::Grabbing(me) == prop ? 1 : 0);
+    coop::director::CallOnPlayer(me, L"dropGrabObject");
+    g.done = true;
+    return true;
+}
 
 bool WalkPushByHost() {
     static const bool v = coop::config::ReadEnv("VOTVCOOP_WALKPUSH_WHO") == "host";
@@ -420,7 +465,12 @@ void WalkPushStep(coop::net::Session& session, bool host, uint64_t t) {
     static std::vector<void*> s_boxes;
     static std::unordered_set<void*> s_known;
     static std::shared_ptr<coop::director::BackgroundWalk> s_walk;
+    static ue_wrap::FVector s_dir{};
+    static bool s_placed = false;
+    static uint64_t s_parkedAt = 0;
+    static HostGrabTry s_midPush, s_atRest;
     const bool iWalk = host == WalkPushByHost();
+    const bool hostGrab = host && WalkPushHostGrab() && !WalkPushByHost() && !s_boxes.empty();
     if (host) {
         if (s_step == 0) {
             if (t < 60000u || !session.IsSlotWorldReady(1)) return;
@@ -429,6 +479,7 @@ void WalkPushStep(coop::net::Session& session, bool host, uint64_t t) {
             ue_wrap::FVector at{};
             if (!walker || !cls || !E::TryGetActorLocation(walker, at)) return;
             const ue_wrap::FVector f = E::GetActorForwardVector(walker);
+            s_dir = f;
             if (void* chipper = E::SpawnActor(cls, ue_wrap::FVector{at.X + f.X * 250.f, at.Y + f.Y * 250.f, at.Z + 80.f}))
                 s_boxes.push_back(chipper);
             s_at = t;
@@ -457,6 +508,32 @@ void WalkPushStep(coop::net::Session& session, bool host, uint64_t t) {
             return;
         }
     }
+    if (hostGrab && s_step == 1 && !s_placed && t >= s_at + 7000u) {
+        // Beside the path, 1.5 m on and 1.8 m to the side, facing it: the push brings the woodchipper within reach.
+        s_placed = true;
+        ue_wrap::FVector c{};
+        if (E::TryGetActorLocation(s_boxes[0], c)) {
+            const ue_wrap::FVector side{-s_dir.Y, s_dir.X, 0.f};
+            const ue_wrap::FVector stand{c.X + s_dir.X * 150.f + side.X * 180.f, c.Y + s_dir.Y * 150.f + side.Y * 180.f,
+                                         c.Z + 60.f};
+            const float yaw = std::atan2(-side.Y, -side.X) * 57.29578f;
+            UE_LOGI("[WPUSH] host: stands beside the path (%s)", E::TeleportTo(me, stand, {0.f, yaw, 0.f}) ? "moved" : "MOVE REFUSED");
+        }
+    }
+    if (hostGrab && s_step == 2 && !s_midPush.done) {
+        void* const chipper = s_boxes[0];
+        if (!s_parkedAt && coop::prop_drive_stream::IsParked(chipper)) {
+            s_parkedAt = t;
+            UE_LOGI("[WPUSH] host: its copy follows the client's push (%llu ms into the walk)",
+                    static_cast<unsigned long long>(t - s_at - 10000u));
+        }
+        if (s_parkedAt && t >= s_parkedAt + 500u) TickHostGrab(s_midPush, me, chipper, "mid-push", t);
+        else if (!s_parkedAt && t >= s_at + 22000u) {
+            s_midPush.done = true;
+            UE_LOGI("[WPUSH] host grab mid-push: VOID -- its copy never followed a push from the client");
+        }
+    }
+    if (hostGrab && s_step == 3 && !s_atRest.done) TickHostGrab(s_atRest, me, s_boxes[0], "at rest", t);
     if (s_step == 1 && t >= s_at + 10000u) {
         s_step = 2;
         LogRow(who, "pre", s_boxes);
@@ -468,7 +545,7 @@ void WalkPushStep(coop::net::Session& session, bool host, uint64_t t) {
         s_step = 3;
         if (s_walk) coop::director::CancelBackgroundWalk(*s_walk);
         LogRow(who, "post", s_boxes);
-    } else if (s_step == 3 && host && t >= s_at + 35000u) {
+    } else if (s_step == 3 && host && t >= s_at + 35000u && (!hostGrab || s_atRest.done || t >= s_at + 50000u)) {
         s_step = 4;
         UE_LOGI("[ENTITY] done");
     }
