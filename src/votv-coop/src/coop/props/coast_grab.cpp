@@ -9,6 +9,7 @@
 #include "coop/props/coast_grab.h"
 
 #include "coop/config/config.h"
+#include "coop/net/session.h"
 #include "coop/player/players_registry.h"
 #include "coop/props/prop_drive_stream.h"
 #include "coop/props/prop_rest_park.h"
@@ -128,8 +129,8 @@ sg::Verdict OnPreludePre(const sg::Call& call) {
 
 }  // namespace
 
-void Tick() {
-    Look();
+void Tick(const coop::net::Session& session) {
+    if (session.role() == coop::net::Role::Client) Look();
     if (!g_watched) {
         if (!sg::WatchName(kRowGrabPrelude, kTag, &OnPreludePre, nullptr)) return;
         g_watched = true;

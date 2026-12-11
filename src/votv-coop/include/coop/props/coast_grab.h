@@ -7,14 +7,18 @@
 // (Ghezra/Multivoid issue 45). Now the copy this player looks at gets its physics back and the stream yields it, so the
 // next lookAt answers and a press of use takes it; the hold's first pose ends the host's coast as any hand's does. A
 // copy looked away from without being taken goes back to the host's coast and asks the host where it rests. The grab's
-// prelude (prop_C::playerGrabbed_pre) yields too, for a grab with no look before it. CLIENT, game thread.
+// prelude (prop_C::playerGrabbed_pre) yields too, for a grab with no look before it. CLIENT, game thread. On the HOST a
+// parked copy is a client's push or throw it follows: only the host's grab takes it, never its look.
 
 #pragma once
 
+namespace coop::net { class Session; }
+
 namespace coop::coast_grab {
 
-// Registers the watch, retried until the gate takes it; then reads this player's look-at each tick. Game thread.
-void Tick();
+// Registers the watch, retried until the gate takes it; then, on a client, reads this player's look-at each tick. Game
+// thread.
+void Tick(const coop::net::Session& session);
 
 void OnDisconnect();
 
