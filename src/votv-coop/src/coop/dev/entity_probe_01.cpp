@@ -31,6 +31,14 @@ bool Anom() {
 
 const wchar_t* const* List() { return Anom() ? kAnom : kClasses; }
 
+bool ListMode() {
+    static const bool v = [] {
+        const std::string m = coop::config::ReadEnv("VOTVCOOP_ENTITY_PROBE");
+        return m == "1" || m == "anom";
+    }();
+    return v;
+}
+
 size_t ListCount() { return Anom() ? sizeof(kAnom) / sizeof(kAnom[0]) : sizeof(kClasses) / sizeof(kClasses[0]); }
 
 // VOTVCOOP_ENTITY_PROBE=four: the basalt pillars, Wolfgang, the Nisse and the Killer Birch on the game's own paths.

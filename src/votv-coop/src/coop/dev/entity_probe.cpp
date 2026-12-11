@@ -22,8 +22,10 @@ void Tick(coop::net::Session* session) {
     }
     const uint64_t t = now - g_startAt;
     if (host) {
+        // The list's spawn and destroy belong to the list's own values (1, anom): every other arm sets its own scene, and the
+        // list's creatures 30 m before the host walked into it (a tentacle ball blew up about 3 min 11 s into each run).
         if (Real()) RealStep(t);
-        else HostStep(now, t);
+        else if (ListMode()) HostStep(now, t);
     }
     if (Lamps()) {
         LampsStep(host, t);
@@ -207,6 +209,10 @@ void Tick(coop::net::Session* session) {
     }
     if (NailHeldMode()) {
         NailHeldStep(*session, host, t);
+        return;
+    }
+    if (ThrowLandMode()) {
+        ThrowLandStep(*session, host, t);
         return;
     }
     if (ContendMode()) {
