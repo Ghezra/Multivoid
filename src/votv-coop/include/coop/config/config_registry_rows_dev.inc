@@ -780,6 +780,9 @@ CFG_FLAG(voice_radio_hold, "voice_radio_hold", "dev", false, "VOTVCOOP_VOICE_RAD
     "The radio key counts as held: the radio drill's speaker, with the test tone.")
 CFG_FLAG(voice_radio_jam, "voice_radio_jam", "dev", false, "VOTVCOOP_VOICE_RADIO_JAM",
     "HOST: the radios are jammed as if an event ran: the radio drill's jam.")
+CFG_FLAG(krampus_park_off, "krampus_park_off", "dev", false, "VOTVCOOP_KRAMPUS_PARK_OFF",
+    "Developer red of the entity probe's krampushit (every peer): Krampus is no parked family. A client's copy runs its own "
+    "graph and stabs that machine's player, and the host's stab on a puppet is not delivered (coop/creatures/npc_mirror_brain).")
 CFG_FLAG(hunt_stab_off, "hunt_stab_off", "dev", false, "VOTVCOOP_HUNT_STAB_OFF",
     "Developer red arm of the entity probe's hunt mode (the HOST): never set. Krampus is served its hunted player through "
     "GetPlayerPawn(0) alone, as before issue 81: its stab reads lib.getMainPlayer, the host, and the probe's [HUNT] line must "

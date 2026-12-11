@@ -3,7 +3,11 @@
 
 #include "entity_probe_detail.h"   // co-located private header
 
+#include "coop/player/player_hit.h"
 #include "ue_wrap/actors/puppet.h"
+#include "ue_wrap/core/script_gate.h"
+
+#include <string>
 
 namespace coop::dev::entity_probe::detail {
 
@@ -177,6 +181,114 @@ void HuntStep(coop::net::Session& session, bool host, uint64_t t) {
     UE_LOGI("[HUNT] host t=%llu: swarm to host %.1f m, to slot 1 %.1f m | Krampus to host %.1f m, to slot 1 %.1f m, stabs %s",
             static_cast<unsigned long long>(t / 1000u), dist(w, me), dist(w, p1), dist(k, me), dist(k, p1), stabs);
     if (t >= 98000u) UE_LOGI("[ENTITY] done");
+}
+
+// VOTVCOOP_ENTITY_PROBE=krampushit: whether a client's copy of a Krampus hurts that client (Ghezra/Multivoid bg436: every
+// player). HOST, once both clients' worlds are ready (or 180 s): slots 1 and 2 sent 25 m away, 1.2 m apart; 6 s on, a
+// Krampus 4 m from them, held there (its own ticks off), so the host's own stab takes no one; 40 s on, it ends. CLIENT, 8 s
+// and 20 s after its copy appears: the copy's own playerOverlap is run (its stab target: getMainPlayer, this machine's
+// player) and this player steps onto the copy, so the copy's stab radius begins to overlap it. Every peer counts the
+// punches on its own player (mainPlayer_C::punch): delivered (the host's hit, applied by player_hit) or its own (a copy's),
+// each 3 s (`[KHIT]`). Fixed: a copy punches no one (own 0). Red: krampus_park_off, the copy stabs its player.
+bool KrampusHitMode() {
+    static const bool v = coop::config::ReadEnv("VOTVCOOP_ENTITY_PROBE") == "krampushit";
+    return v;
+}
+
+namespace {
+
+UE_FACT_FN(kRowKhitPunch, "entity_probe", L"mainPlayer_C", L"punch", Declared);
+constexpr int kTagKhit = 0x4B484954;   // 'KHIT'
+uint32_t g_khitDelivered = 0, g_khitOwn = 0;
+std::wstring g_khitLastBy;
+
+ue_wrap::script_gate::Verdict KhitPre(const ue_wrap::script_gate::Call& c) {
+    if (!c.object || !coop::players::Registry::Get().IsLocal(c.object)) return ue_wrap::script_gate::Verdict::Run;
+    if (coop::player_hit::InApply()) {
+        ++g_khitDelivered;
+    } else {
+        ++g_khitOwn;
+        g_khitLastBy = c.callerObject ? R::ClassNameOf(c.callerObject) : L"?";
+    }
+    return ue_wrap::script_gate::Verdict::Run;
+}
+
+}  // namespace
+
+void KrampusHitStep(coop::net::Session& session, bool host, uint64_t t) {
+    void* const me = coop::players::Registry::Get().Local();
+    if (!me) return;
+    namespace sg = ue_wrap::script_gate;
+    static bool s_watched = false;
+    if (!s_watched) {
+        s_watched = true;
+        UE_LOGI("[KHIT] %s: the punch watch %s", host ? "host" : "client",
+                sg::WatchName(kRowKhitPunch, kTagKhit, &KhitPre, nullptr) ? "taken" : "REFUSED");
+    }
+    sg::ResolvePendingNames();
+    static int s_did = 0;
+    static uint64_t s_at = 0;
+    static ue_wrap::FVector s_away{};
+    if (host && s_did == 0 && t >= 60000u &&
+        ((session.IsSlotWorldReady(1) && session.IsSlotWorldReady(2)) || t >= 180000u)) {
+        s_did = 1;
+        s_at = t;
+        ue_wrap::FVector base{};
+        E::TryGetActorLocation(me, base);
+        s_away = ue_wrap::FVector{base.X + 2500.f, base.Y, base.Z + 20.f};
+        const bool a = coop::teleport_client::OrderToPose(session, 1, s_away, ue_wrap::FRotator{});
+        const bool b = coop::teleport_client::OrderToPose(session, 2, ue_wrap::FVector{s_away.X, s_away.Y + 120.f, s_away.Z},
+                                                          ue_wrap::FRotator{});
+        UE_LOGI("[KHIT] host: slots 1 and 2 sent 25 m away (ok=%d%d)", a ? 1 : 0, b ? 1 : 0);
+    } else if (host && s_did == 1 && t >= s_at + 6000u) {
+        s_did = 2;
+        s_at = t;
+        const bool k = SpawnStamped(L"npc_krampus_C", ue_wrap::FVector{s_away.X + 400.f, s_away.Y + 60.f, s_away.Z}) != nullptr;
+        UE_LOGI("[KHIT] host: a Krampus 4 m from slots 1 and 2 (ok=%d)", k ? 1 : 0);
+    } else if (host && s_did == 2 && t >= s_at + 3000u) {
+        // Held where it was made, 4 m off: the host's own stab radius reaches no one.
+        static uint64_t s_hold = 0;
+        if (t >= s_hold) {
+            s_hold = t + 500u;
+            void* const kr = Tools2NearestOf(L"npc_krampus_C", s_away, 1e6f);
+            if (kr) {
+                ue_wrap::puppet::DisableCharacterTicks(kr);
+                E::SetActorLocation(kr, ue_wrap::FVector{s_away.X + 400.f, s_away.Y + 60.f, s_away.Z});
+            }
+        }
+        if (t >= s_at + 40000u) {
+            s_did = 3;
+            E::DestroyActor(Tools2NearestOf(L"npc_krampus_C", s_away, 1e6f));
+            UE_LOGI("[KHIT] host: the Krampus ended");
+        }
+    }
+    // CLIENT: onto its own copy, after the copy's own target read, twice.
+    static uint64_t s_seen = 0;
+    static int s_steps = 0;
+    if (!host && s_steps < 2) {
+        void* const kr = Tools2NearestOf(L"npc_krampus_C", ue_wrap::FVector{}, 1e9f);
+        if (kr && !s_seen) s_seen = t;
+        if (kr && t >= s_seen + (s_steps == 0 ? 8000u : 20000u)) {
+            const int32_t modeOff = R::FindPropertyOffset(R::ClassOf(kr), L"mode");
+            if (modeOff >= 0) static_cast<uint8_t*>(kr)[modeOff] = 0;
+            ue_wrap::ParamFrame f(R::FindDispatchFunctionCached(R::ClassOf(kr), L"playeroverlap"));
+            const bool ran = f.valid() && ue_wrap::Call(kr, f);
+            ue_wrap::FVector at{};
+            E::TryGetActorLocation(kr, at);
+            const bool moved = E::TeleportTo(me, ue_wrap::FVector{at.X - 70.f, at.Y, at.Z + 10.f}, ue_wrap::FRotator{});
+            ++s_steps;
+            UE_LOGI("[KHIT] client: step %d onto its Krampus copy (its playerOverlap ran %d, moved %d)", s_steps, ran ? 1 : 0,
+                    moved ? 1 : 0);
+        }
+    }
+    static uint64_t s_report = 0;
+    if (t < 62000u || t > 240000u || t < s_report) return;
+    s_report = t + 3000u;
+    const uint8_t slot = coop::players::Registry::Get().LocalPeerId();
+    UE_LOGI("[KHIT] slot %u t=%llu: punched delivered %u, own %u%s%ls", static_cast<unsigned>(slot),
+            static_cast<unsigned long long>(t / 1000u), g_khitDelivered, g_khitOwn, g_khitOwn ? " (last by " : "",
+            g_khitOwn ? (g_khitLastBy + L")").c_str() : L"");
+    if (host && s_did == 3 && t >= s_at + 4000u) UE_LOGI("[ENTITY] done");
 }
 
 // VOTVCOOP_ENTITY_PROBE=charge: the two battery chargers. HOST 60 s: a battery charger 2 m before it, powered, slot 1 at

@@ -422,6 +422,8 @@ bool ApparMode();
 void ApparStep(bool host, uint64_t t);
 bool HuntMode();
 void HuntStep(coop::net::Session& session, bool host, uint64_t t);
+bool KrampusHitMode();
+void KrampusHitStep(coop::net::Session& session, bool host, uint64_t t);
 bool ChargeMode();
 void ChargeStep(coop::net::Session& session, bool host, uint64_t t);
 bool SprayMode();

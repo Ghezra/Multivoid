@@ -5,6 +5,9 @@
 
 #include "coop/creatures/npc_mirror_brain.h"
 
+#include "coop/config/config.h"
+#include "coop/config/config_registry.h"
+
 #include "ue_wrap/actors/fossilhound.h"
 #include "ue_wrap/core/fname_utils.h"
 #include "ue_wrap/core/log.h"
@@ -98,6 +101,10 @@ constexpr EntryTable kTables[] = {
     {L"npc_zombie_skerfuro_C", nullptr, 0},
     {P::name::NpcClass_Fossilhound, kFossilhound, sizeof(kFossilhound) / sizeof(kFossilhound[0])},
     {P::name::NpcClass_GeomOcta, kGeomOcta, sizeof(kGeomOcta) / sizeof(kGeomOcta[0])},
+    // npc_krampus_C allows none: its BeginPlay starts the chase, the stab's overlap read (getMainPlayer: this machine's
+    // player), the despawn and the safe teleport, and its stab radius's overlap punches that player. Its mirror ran
+    // them all, so each machine's copy stabbed its own player (bg436); its presentation is ue_wrap::krampus's.
+    {P::name::NpcClass_Krampus, nullptr, 0},
 };
 
 constexpr size_t kTableCount = sizeof(kTables) / sizeof(kTables[0]);
@@ -137,8 +144,14 @@ bool ResolveClassNames() {
 const EntryTable* TableFor(void* graphClass) {
     if (!graphClass || !NamesReady()) return nullptr;
     const R::FName& name = R::NameOf(graphClass);
+    // [dev] krampus_park_off: Krampus is no parked family, as before (bg436's red): its mirror runs its graph and the host's
+    // hit on a puppet is not delivered.
+    static const bool krampusOff = coop::config::ResolveFlag(coop::config_registry::rows::krampus_park_off);
     for (size_t i = 0; i < kTableCount; ++i)
-        if (Same(name, g_names[i])) return &kTables[i];
+        if (Same(name, g_names[i])) {
+            if (krampusOff && std::wcscmp(kTables[i].className, P::name::NpcClass_Krampus) == 0) return nullptr;
+            return &kTables[i];
+        }
     return nullptr;
 }
 

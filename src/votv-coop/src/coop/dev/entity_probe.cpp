@@ -459,6 +459,10 @@ void Tick(coop::net::Session* session) {
         HuntStep(*session, host, t);
         return;
     }
+    if (KrampusHitMode()) {
+        KrampusHitStep(*session, host, t);
+        return;
+    }
     if (PlankMode()) {
         PlankStep(*session, host, t);
         return;
