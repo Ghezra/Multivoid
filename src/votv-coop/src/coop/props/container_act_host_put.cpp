@@ -2,6 +2,7 @@
 // inputs and its order), the reservation a grant opens, and the handling of a reservation's late commit. The queue,
 // the holds' ends and the take are container_act_host.cpp's; what the two share is container_act_host_internal.h.
 
+#include "coop/props/record_feeder.h"
 #include "coop/props/container_act_host.h"
 #include "coop/props/container_act_host_internal.h"
 
@@ -70,8 +71,9 @@ cre::EditResult ReadFit(uint32_t eid, const SR::SaveRecord& rec, size_t flagByte
     }
     if (r != cre::EditResult::Done) return r;
     countAtCap = recs.size() >= csw::kMaxRecords;
-    bytesOver = csw::SliceBytes(recs) + prw::RecordBytes(rec) + flagBytes >
-                coop::blob_chunks::MaxBlobBytes();
+    // Judged by what the host publishes: past one blob the slice crosses as a bulk stream (issue 47: a blob-only test capped a
+    // client's drone storage where the host's own puts went on).
+    bytesOver = csw::SliceBytes(recs) + prw::RecordBytes(rec) + flagBytes > coop::props::record_feeder::kMaxRawBytes;
     return cre::EditResult::Done;
 }
 
