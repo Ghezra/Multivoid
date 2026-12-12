@@ -228,7 +228,6 @@
 #include "coop/props/garbage_gun_sync.h"
 #include "coop/props/open_container_sync.h"
 #include "coop/props/doll_sync.h"
-#include "coop/props/paper_draw_sync.h"
 #include "coop/building/building_ask.h"
 #include "coop/props/prop_save_data.h"
 #include "coop/props/bucket_pour.h"  // a client's tipped bucket pours on the host

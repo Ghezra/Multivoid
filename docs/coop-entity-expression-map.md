@@ -120,8 +120,7 @@ enrolled or tracked, and only the join sweep and the save-transfer key diff coun
 - **A client never authors a save-loaded prop.** Three intent doors route around it: the drop
   intent for a parked key placed after a pickup, the whitelisted births (a reel, a module, a
   drive, a container extract) the client cannot avoid, and a birth a PLAYER's own spawn verb
-  asked for; the host performs all three. Any other client-born keyed prop is dropped at the
-  door. `[V]`
+  asked for; the host performs all three. Any other client-born keyed prop is dropped at the door. `[V]`
 - **Who asked, for a client's fresh birth.** The third door cannot be a class list, because the
   spawn menu is the whole catalog and every class on it is also what the world's own spawners,
   morphs and impacts mint for themselves on each peer independently -- a class test would double
@@ -140,8 +139,7 @@ enrolled or tracked, and only the join sweep and the save-transfer key diff coun
   A shot actor of the shots lane (the rocket, the sticky bomb, the crossbow's bolt) is excluded:
   its flight stays the shooter's, watchers see a show copy, and its blast is the host's on
   request. Its mid-join answer is that a fired prop is a prop element like any other, so the
-  join snapshot carries it; a shot actor is a seconds-long show copy that is never replayed.
-  `[?]`
+  join snapshot carries it; a shot actor is a seconds-long show copy that is never replayed. `[?]`
 - **The prop's own save record, beside its birth.** A class that keeps save state of its own --
   a reel's progress, a disc's files -- has that state serialized by the game's own `getData` and
   carried on its own message, addressed by Key and sent behind the spawn row on the same lane, so

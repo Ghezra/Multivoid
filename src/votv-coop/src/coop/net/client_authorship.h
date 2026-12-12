@@ -45,7 +45,6 @@ constexpr ClientAuthorship AuthorshipOf(ReliableKind k) {
     case ReliableKind::RoombaIntent:
     case ReliableKind::RdroneAsk:
     case ReliableKind::BucketPourAsk:
-    case ReliableKind::PaperImage:  // a drawable paper's finished picture, from the peer that drew it
     case ReliableKind::BucketFillAsk:
     case ReliableKind::CameraWatchAsk:
     case ReliableKind::CameraAimAsk:

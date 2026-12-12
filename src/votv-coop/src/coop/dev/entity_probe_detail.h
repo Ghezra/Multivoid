@@ -52,7 +52,6 @@
 #include "ue_wrap/engine/engine_component.h"
 #include "ue_wrap/actors/bucket.h"
 #include "ue_wrap/actors/vitals.h"
-#include "ue_wrap/actors/paper_canvas.h"
 #include "ue_wrap/actors/prop_use.h"
 #include "ue_wrap/devices/serverbox.h"
 #include "ue_wrap/actors/prop_fire.h"

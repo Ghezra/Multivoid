@@ -334,11 +334,8 @@ A custom plank (`customPlank_C`) is an Aprop_C whose construction never mints a 
 included. It now takes a synthetic Key at its birth (`coop/props/prop_synth_key`), on the host and for a client's own cut,
 so a plank crosses keyed with its scale, and a saw's cut ends the plank and leaves its halves on every peer. `[V]`
 (`plank`, three peers): slot 1's cut of the host's plank left two half-length planks on the host and both clients.
-A drawable paper's drawing (`prop_paper_drawable_C`, its 210x128 render target) lived on the drawer's machine alone. It
-crosses when its drawer's screen closes (`coop/props/paper_draw_sync`, `PaperImage`): the picture as PNG, a client's to
-the host, which takes it from a drawer within 8 m and sends it on, and each peer draws it over its copy; a joiner gets every
-paper drawn this session. `[V]` (`paper`, three peers): slot 1's red paper hashed the same on the host and reached the
-second client.
+A drawable paper's drawing (`prop_paper_drawable_C`, its 210x128 render target) crosses as kind 2 of the object-content
+lane (`coop/object_content/kinds/paper_drawable`, [props.md](props.md)).
 The Store's bunny doll (`ragdoll_bunnydoll_C`) is a ragdoll, not a prop, so every peer's doll lay and fell on its own.
 It is known by its save key, kept in its own `key` field (a new doll takes a random one on the host), so the copies a save
 loads on every peer are one doll (`coop/props/doll_sync`, `DollPose`). The host sends a doll's place (its body's, the

@@ -119,7 +119,6 @@ set(VOTVCOOP_PROPS_SOURCES
     src/coop/props/pack_trash_intent.cpp
     src/coop/props/garbage_gun_sync.cpp
     src/coop/props/open_container_sync.cpp
-    src/coop/props/paper_draw_sync.cpp
     src/coop/building/building_ask.cpp
     src/coop/creatures/kerfur_hold_sync.cpp
     src/coop/creatures/erie_sync.cpp

@@ -2,6 +2,7 @@
 // each is defined. TEST-ONLY.
 
 #include "entity_probe_detail.h"   // co-located private header
+#include "ue_wrap/actors/paper_canvas.h"   // the paper mode's picture read
 
 namespace coop::dev::entity_probe::detail {
 
@@ -306,7 +307,7 @@ void PaperStep(coop::net::Session& session, bool host, uint64_t t) {
     if (t < 62000u || t > 96000u || t < s_report) return;
     s_report = t + 2000u;
     std::vector<uint8_t> png;
-    const bool ok = paper && ue_wrap::paper_canvas::ReadPicture(paper, png);
+    const bool ok = paper && ue_wrap::paper_canvas::ReadPng(paper, png);
     uint32_t h = 2166136261u;
     for (uint8_t b : png) h = (h ^ b) * 16777619u;
     UE_LOGI("[PAPER] %s t=%llu: paper %d picture %zu bytes hash %08x", host ? "host" : "client", static_cast<unsigned long long>(t / 1000u),

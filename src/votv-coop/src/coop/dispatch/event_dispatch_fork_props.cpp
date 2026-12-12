@@ -11,7 +11,6 @@
 #include "coop/props/bucket_sync.h"   // a bucket's fill and pour asks, the host's
 #include "coop/props/open_container_sync.h"
 #include "coop/props/doll_sync.h"
-#include "coop/props/paper_draw_sync.h"
 #include "coop/props/fishing_sync.h"  // a fishing rod's line, bait and catch, every player's
 #include "coop/props/arir_gun_sync.h"  // an arir gun's beam, every player's
 #include "coop/props/soap_sync.h"         // a soap bar's uses, the host's
@@ -184,15 +183,6 @@ bool HandleForkPropEvent(net::Session& session, const net::Session::ReliableMess
         net::DollPosePayload p{};
         std::memcpy(&p, msg.payload, sizeof(p));
         ::coop::doll_sync::OnPose(p, msg.senderPeerSlot);
-        break;
-    }
-    case net::ReliableKind::PaperImage: {
-        if (!EitherWay(session, msg)) { DropWay(msg); break; }
-        // CLIENT->HOST a paper's finished drawing, HOST->ALL the world's (coop/props/paper_draw_sync). Chunked.
-        if (msg.payloadLen != sizeof(net::BlobChunkPayload)) break;
-        net::BlobChunkPayload chunk{};
-        std::memcpy(&chunk, msg.payload, sizeof(chunk));
-        ::coop::paper_draw_sync::OnChunk(chunk, msg.senderPeerSlot);
         break;
     }
     case net::ReliableKind::PropRestQuery:

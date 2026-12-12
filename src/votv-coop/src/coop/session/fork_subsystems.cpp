@@ -38,7 +38,6 @@
 #include "coop/props/garbage_gun_sync.h"
 #include "coop/props/joint_sync.h"  // a weld, a strut and a glue point, the host's
 #include "coop/props/open_container_sync.h"
-#include "coop/props/paper_draw_sync.h"
 #include "coop/props/photo_sync.h"  // a printed photo's picture is the host's save's on every peer
 #include "coop/props/prop_act_curio.h"  // the arir crate alarms the host raised, a furfur altar's flash
 #include "coop/props/prop_save_data.h"
@@ -128,7 +127,6 @@ void Install(coop::net::Session& session) {
     coop::garbage_gun_sync::Install(&session);  // a client's garbage gun clump is made by the host
     coop::open_container_sync::Install(&session);  // an open container's glued props, the host's
     coop::doll_sync::Install(&session);  // a bunny doll: the host's, by its save key, on every peer
-    coop::paper_draw_sync::Install(&session);  // a drawable paper's drawing, the drawer's through the host to every peer
     coop::verb_birth::Install(&session);  // a client's verb on a shared prop: what it makes is the host's
     coop::kerfur_reports_guard::Install(&session);  // one get-reports chain per Omega, on the host alone
 }
@@ -172,7 +170,6 @@ void Tick(coop::net::Session& session) {
     { PP::Scope _s{PP::Bucket::Interactable}; ue_wrap::ScopedWalkTimer _w{"sync:arir_gun_sync"}; coop::arir_gun_sync::Tick(); }
     { PP::Scope _s{PP::Bucket::Interactable}; ue_wrap::ScopedWalkTimer _w{"sync:kerfur_reports_guard"}; coop::kerfur_reports_guard::Tick(); }
     { PP::Scope _s{PP::Bucket::Interactable}; coop::open_container_sync::Tick(session); }  // HOST: each open container's glued props; client: glue its copies
-    { PP::Scope _s{PP::Bucket::Interactable}; coop::paper_draw_sync::Tick(session); }  // a drawing screen's close sends its paper
     { PP::Scope _s{PP::Bucket::Interactable}; coop::doll_sync::Tick(session); }  // HOST: each doll's place; client: its drag
     coop::creature_event_relay::Tick();  // CLIENT: the killer wisp mirrors' per-viewer event, the loop their parked tick stops
     { PP::Scope _s{PP::Bucket::Interactable}; ue_wrap::ScopedWalkTimer _w{"sync:wall_preview"}; coop::wall_preview_sync::Tick(); }  // a wall builder's preview; a custom picture's name
