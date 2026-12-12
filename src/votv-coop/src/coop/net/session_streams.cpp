@@ -470,6 +470,9 @@ void Session::SendStreamsTick(std::chrono::steady_clock::time_point now,
         // connection alone -- SerializeLocalPropDriveBatch returns 0 when no driven prop moved).
         uint8_t pdBuf[kPropDrivePoseDatagramMax];
         const int pdMsgLen = SerializeLocalPropDriveBatch(pdBuf);
+        // A second datagram while more rows wait than one holds (a blast's boxes): each box's rows come twice as often.
+        uint8_t pdBuf2[kPropDrivePoseDatagramMax];
+        const int pdMsgLen2 = pdMsgLen > 0 ? SerializeLocalPropDriveBatch(pdBuf2) : 0;
         if (have || haveProp || haveRagdoll || haveHand || haveDeskCursor || clockDue || deskSimDue ||
             dishPoseDue || reelPoseDue || printerRowCount > 0 || npcMsgLen > 0 || waMsgLen > 0 || tcMsgLen > 0 ||
             pdMsgLen > 0) {
@@ -592,6 +595,14 @@ void Session::SendStreamsTick(std::chrono::steady_clock::time_point now,
                         hConn, pdBuf, static_cast<uint32_t>(pdMsgLen),
                         k_nSteamNetworkingSend_UnreliableNoDelay, nullptr);
                     noteSent(rc, static_cast<int>(static_cast<uint32_t>(pdMsgLen)), MsgType::PropDrivePose);
+                    if (pdMsgLen2 > 0) {
+                        WriteHeader(pdHdr, MsgType::PropDrivePose, sendSeq_.fetch_add(1), ownEpoch_);
+                        std::memcpy(pdBuf2, &pdHdr, sizeof(pdHdr));
+                        const EResult rc2 = sockets->SendMessageToConnection(
+                            hConn, pdBuf2, static_cast<uint32_t>(pdMsgLen2),
+                            k_nSteamNetworkingSend_UnreliableNoDelay, nullptr);
+                        noteSent(rc2, pdMsgLen2, MsgType::PropDrivePose);
+                    }
                 }
                 if (clockDue) {  // HOST world-clock snapshot -- same body to every peer
                     ClockPosePacket pkt{};

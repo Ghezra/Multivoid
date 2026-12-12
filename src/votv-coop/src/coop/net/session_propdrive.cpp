@@ -21,8 +21,11 @@
 
 namespace coop::net {
 
+// The rows two datagrams hold wait for one send round (session_streams sends the second while rows remain).
+constexpr int kPropDriveDatagramsPerSend = 2;
+
 PoseTurn Session::PropDrivePoseTurn(uint32_t eid) const {
-    return propDrivePoses_.Turn(eid, kMaxPropDriveBatchEntries, /*ahead=*/false);
+    return propDrivePoses_.Turn(eid, kPropDriveDatagramsPerSend * kMaxPropDriveBatchEntries, /*ahead=*/false);
 }
 
 void Session::PublishPropDrivePose(const PropDriveRow& pose) {
