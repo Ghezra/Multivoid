@@ -463,6 +463,22 @@ void Tick(coop::net::Session* session) {
         KrampusHitStep(*session, host, t);
         return;
     }
+    if (WispVarMode()) {
+        WispVarStep(*session, host, t);
+        return;
+    }
+    if (HillRollMode()) {
+        HillRollStep(*session, host, t);
+        return;
+    }
+    if (ZSwingMode()) {
+        ZSwingStep(*session, host, t);
+        return;
+    }
+    if (RufusMode()) {
+        RufusStep(*session, host, t);
+        return;
+    }
     if (PlankMode()) {
         PlankStep(*session, host, t);
         return;

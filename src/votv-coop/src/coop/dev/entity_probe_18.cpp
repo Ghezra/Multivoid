@@ -1,4 +1,4 @@
-// src/coop/dev/entity_probe_18.cpp -- part 18 of 19 of entity_probe (see coop/dev/entity_probe.h); its arms are told where
+// src/coop/dev/entity_probe_18.cpp -- part 18 of entity_probe (see coop/dev/entity_probe.h); its arms are told where
 // each is defined. TEST-ONLY.
 
 #include "entity_probe_detail.h"   // co-located private header
