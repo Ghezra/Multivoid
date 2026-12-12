@@ -472,6 +472,7 @@ void FurfurStep(coop::net::Session& session, bool host, uint64_t t) {
 // once the host has it as slot 1's, so its ten haunt slot 1 whoever stands nearest; 15 s later they step 15 m off it.
 // =microwave: slot 1 starts a powered microwave the host put beside it; the skull's own `microwave` then runs with it.
 // =microwaverun: the skull stands inside the microwave's box when slot 1 starts it, and the run itself microwaves it.
+// =far: as natural, the Furfur 80 m past slot 1, past the 50 m its dream reaches.
 // =random: the map's own Furfur picks a player each time it hides; its tries are made each 8 s and always taken, and
 // each peer's view turns on its own shown copy. Slot 1, 44 s to
 // 100 s: its view on its nearest shown copy. Slot 1, 104 s: its nightmare's dream. Every peer, each 2 s
@@ -552,7 +553,8 @@ void FurfurHauntStep(coop::net::Session& session, bool host, uint64_t t) {
         } else {
             const ue_wrap::FVector off{at.X + 8000.f, at.Y, at.Z + 30.f};
             coop::teleport_client::OrderToPose(session, 1, off, ue_wrap::FRotator{});
-            s_ff = SpawnStamped(L"wendussy_C", ue_wrap::FVector{off.X + 1000.f, off.Y, off.Z});
+            static const bool farArm = coop::config::ReadEnv("VOTVCOOP_FURFUR_DRILL") == "far";
+            s_ff = SpawnStamped(L"wendussy_C", ue_wrap::FVector{off.X + (farArm ? 8000.f : 1000.f), off.Y, off.Z});
             UE_LOGI("[FURFUR-H] host: slot 1 sent to %.0f %.0f %.0f; a Furfur (ok=%d, element %u)", off.X, off.Y, off.Z,
                     s_ff ? 1 : 0, s_ff ? coop::world_actor_sync::HostEnrollExSpawn(s_ff) : 0u);
         }
