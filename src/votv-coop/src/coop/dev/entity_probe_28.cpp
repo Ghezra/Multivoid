@@ -470,7 +470,8 @@ void FurfurStep(coop::net::Session& session, bool host, uint64_t t) {
 // VOTVCOOP_FURFUR_DRILL=natural (the default): a wendussy_C 10 m past slot 1, made to haunt slot 1 at 42 s, its appear
 // at 47 s. =skull: slot 1 takes a wend skull into its hand at 44 s and drops it at 48 s; the host sets it alight at
 // once the host has it as slot 1's, so its ten haunt slot 1 whoever stands nearest; slot 1 sent 20 m off 15 s later.
-// =microwave: slot 1 starts a powered microwave the host put beside it; the skull's own `microwave` then runs with it. Slot 1, 44 s to
+// =microwave: slot 1 starts a powered microwave the host put beside it; the skull's own `microwave` then runs with it.
+// =microwaverun: the skull stands inside the microwave's box when slot 1 starts it, and the run itself microwaves it. Slot 1, 44 s to
 // 100 s: its view on its nearest shown copy. Slot 1, 104 s: its nightmare's dream. Every peer, each 2 s
 // (`[FURFUR-H]`): the Furfurs here, those shown, those shown and drawn, the props within 5 m of the last one shown, the
 // totems, and the haunt's and the sight's counters. Green: only slot 1 has one shown and drawn, the host's is shown but
@@ -505,7 +506,8 @@ void FurfurHauntStep(coop::net::Session& session, bool host, uint64_t t) {
     if (!me) return;
     const bool slot1 = !host && coop::players::Registry::Get().LocalPeerId() == 1;
     static const bool skull = coop::config::ReadEnv("VOTVCOOP_FURFUR_DRILL") == "skull";
-    static const bool micro = coop::config::ReadEnv("VOTVCOOP_FURFUR_DRILL") == "microwave";
+    static const bool microRun = coop::config::ReadEnv("VOTVCOOP_FURFUR_DRILL") == "microwaverun";
+    static const bool micro = microRun || coop::config::ReadEnv("VOTVCOOP_FURFUR_DRILL") == "microwave";
     static int s_h = 0, s_c = 0;
     static void* s_ff = nullptr;
     static void* s_skull = nullptr;
@@ -591,12 +593,44 @@ void FurfurHauntStep(coop::net::Session& session, bool host, uint64_t t) {
         UE_LOGI("[FURFUR-H] host: a powered microwave 1.5 m from slot 1 at %.0f %.0f %.0f (ok=%d)", g_fhSlot1.X,
                 g_fhSlot1.Y, g_fhSlot1.Z, s_mw ? 1 : 0);
     }
+    // =microwaverun: the skull inside the microwave's box once it stands, so its own run microwaves it.
+    static uint64_t s_mwT = 0;
+    if (microRun && host && s_m == 1 && s_mw && !s_skull) {
+        if (!s_mwT) s_mwT = t;
+        const int32_t bo = R::FindPropertyOffset(R::ClassOf(s_mw), L"Box");
+        void* const box = bo >= 0 ? *reinterpret_cast<void**>(static_cast<char*>(s_mw) + bo) : nullptr;
+        ue_wrap::FVector in{};
+        if (t >= s_mwT + 2000u && box && E::TryGetComponentLocation(box, in)) {
+            s_skull = SpawnStamped(L"prop_wendSkull_C", in);
+            UE_LOGI("[FURFUR-H] host: a skull inside the microwave's box at %.0f %.0f %.0f (ok=%d)", in.X, in.Y, in.Z,
+                    s_skull ? 1 : 0);
+        }
+    }
+    if (microRun && host && s_mw && t >= s_mNext && s_m >= 1 && s_m < 3) {
+        s_mNext = t + 2000u;
+        const int32_t oo = R::FindPropertyOffset(R::ClassOf(s_mw), L"objectsInside");
+        const int32_t n = oo >= 0 ? *reinterpret_cast<int32_t*>(static_cast<char*>(s_mw) + oo + 8) : -1;
+        int32_t ao = -1, to = R::FindPropertyOffset(R::ClassOf(s_mw), L"time");
+        uint8_t am = 0;
+        const bool active = R::FindBoolProperty(R::ClassOf(s_mw), L"active", ao, am) && ao >= 0 &&
+                            (static_cast<uint8_t*>(s_mw)[ao] & am);
+        UE_LOGI("[FURFUR-H] host: the microwave %s, %.1f s left, %d inside; the skull %s", active ? "runs" : "is off",
+                to >= 0 ? *reinterpret_cast<float*>(static_cast<char*>(s_mw) + to) : -1.f, n,
+                s_skull && R::IsLive(s_skull) ? "stands" : "is gone");
+        if (s_m == 2 && (!s_skull || !R::IsLive(s_skull) || t >= s_mBurnT + 120000u)) {
+            s_m = 3;
+            s_mBurnT = t;
+        }
+    }
     if (micro && host && s_m == 1 && s_mw && coop::prop_act_kitchen::MicrowaveStarter(s_mw) == 1) {
         s_m = 2;
-        s_skull = SpawnStamped(L"prop_wendSkull_C", ue_wrap::FVector{g_fhSlot1.X + 150.f, g_fhSlot1.Y + 100.f, g_fhSlot1.Z});
-        UE_LOGI("[FURFUR-H] host: slot 1 started the microwave; a skull beside it (ok=%d)", s_skull ? 1 : 0);
+        s_mBurnT = t;
+        if (!microRun)
+            s_skull = SpawnStamped(L"prop_wendSkull_C", ue_wrap::FVector{g_fhSlot1.X + 150.f, g_fhSlot1.Y + 100.f, g_fhSlot1.Z});
+        UE_LOGI("[FURFUR-H] host: slot 1 started the microwave%s (ok=%d)", microRun ? " with the skull inside" : "; a skull beside it",
+                s_skull ? 1 : 0);
     }
-    if (micro && host && s_m == 2 && t >= s_mNext) {
+    if (micro && !microRun && host && s_m == 2 && t >= s_mNext) {
         s_mNext = t + 1500u;
         if (!s_skull || !R::IsLive(s_skull) || s_mCalls >= 60) {
             s_m = 3;
@@ -614,7 +648,7 @@ void FurfurHauntStep(coop::net::Session& session, bool host, uint64_t t) {
                                            ue_wrap::FRotator{});
         UE_LOGI("[FURFUR-H] host: slot 1 sent 20 m from the skull");
     }
-    if (micro && slot1 && s_mc < 3 && t >= 46000u + 4000u * static_cast<uint64_t>(s_mc)) {
+    if (micro && slot1 && s_mc < 3 && t >= (microRun ? 50000u : 46000u) + 4000u * static_cast<uint64_t>(s_mc)) {
         ++s_mc;
         void* mw = nullptr;
         float md = 1e30f;
