@@ -10,6 +10,7 @@ set(VOTVCOOP_FORK_SOURCES
     src/coop/dispatch/event_dispatch_fork_world.cpp
     src/coop/creatures/kerfur_reports_guard.cpp
     src/coop/creatures/scout_target.cpp
+    src/coop/creatures/roach_glide.cpp
     src/coop/world/agrav_sync.cpp
     src/coop/interactables/window_dirt_sync.cpp
     src/coop/interactables/radar_mods_sync.cpp

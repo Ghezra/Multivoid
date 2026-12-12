@@ -27,13 +27,15 @@ namespace coop::roach_sync {
 // Cache the session pointer (boot-lifetime; the session_holder pattern).
 void Install(coop::net::Session* session);
 
-// 1 Hz driver (TickGameplay, game thread).
+// Per-frame driver (TickGameplay, game thread).
 //
-// HOST: poll the roaches array and broadcast a PAGED full snapshot -- RoachState carries a seq, a
-// page, and per roach a location and scale -- on a population change, on drift, and as a periodic
-// keepalive.
+// HOST: poll the roaches array four times a second (slower past two and a half pages) and broadcast a
+// PAGED full snapshot -- RoachState carries a seq, a page, and per roach a location, scale and
+// rotation -- on a population change, on a step or turn, and as a periodic keepalive.
 //
-// CLIENT: liveness-scan the tracked mirror set and send a RoachConsumed intent for a roach eaten or
+// CLIENT, every frame: walk the roaches toward the last snapshot's poses (coop/creatures/roach_glide).
+//
+// CLIENT, once a second: liveness-scan the tracked mirror set and send a RoachConsumed intent for a roach eaten or
 // stomped locally. Client SUPPRESSION itself lives in coop/world/spawn_authority: it refuses the
 // cockroachMaster_C and ticker_roachSummoner_C ticks, summonRoach, and the three looping timer
 // delegates, which fire independently of the tick. Interaction events, an eat or a stomp, are not
@@ -44,8 +46,8 @@ void Tick();
 // come from the host. Game thread (event_feed drain).
 //
 // Applied by ORDINAL -- the k-th valid slot -- because both sides' arrays keep null holes, so an
-// ordinal and not a raw index is the stable mapping. With equal counts it drives positions and
-// scales onto the components; with differing counts it REBUILDS, calling the game's own
+// ordinal and not a raw index is the stable mapping. With equal counts it walks the components to the
+// positions and rotations (roach_glide) and sets the scales; with differing counts it REBUILDS, calling the game's own
 // deleteRoach(idx, crush=false) for every local roach and then addRoach(loc, size,
 // bypassCheck=true) per snapshot entry, so the array, its count and its collision stay consistent
 // with single-player.

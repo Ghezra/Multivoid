@@ -34,7 +34,7 @@ inline constexpr uint32_t kMagic = 0x564D5450u;
 // This file is past the 1500-line hard cap and stays there: it is the single-feature exception the
 // rule names. One wire format, whose enum, payload structs and static_asserts are read together;
 // splitting it would put a kind's number in one file and its bytes in another.
-inline constexpr uint16_t kProtocolVersion = 437;
+inline constexpr uint16_t kProtocolVersion = 438;
 
 // The build line. Ghezra/Multivoid's builds are their own line, shown "bg283" where upstream's are "b283": its numbers
 // are minted apart from upstream's, so the same number names two different wires. A line build sets kLineBit, and
@@ -4815,7 +4815,9 @@ struct ServerUpgradeStatePayload {
 static_assert(sizeof(ServerUpgradeStatePayload) == 68, "ServerUpgradeStatePayload must be 68 bytes");
 
 // One page of the roach snapshot (RoachState): the full live set in array order, paged; pages of
-// one snapshot share seq. The client assembles the pages and applies by ordinal.
+// one snapshot share seq. The client assembles the pages and applies by ordinal. A roach walks
+// walls and ceilings, so each entry carries its whole rotation, packed as UE's FRotator::CompressAxisToShort
+// packs one (65536 a turn).
 struct RoachStatePayload {
     uint32_t seq;         // 4 -- snapshot sequence (per-host monotonic)
     uint8_t  page;        // 1 -- 0-based page index
@@ -4825,11 +4827,13 @@ struct RoachStatePayload {
     struct Entry {
         float x, y, z;    // component world location
         float scale;      // uniform world scale
-    } entries[12];        // 192
+        uint16_t pitch, yaw, roll;  // component world rotation, 65536 a turn
+        uint16_t pad;     // 0
+    } entries[9];         // 216
 };
-inline constexpr int kRoachEntriesPerPage = 12;
+inline constexpr int kRoachEntriesPerPage = 9;
 inline constexpr int kRoachSnapshotCap    = 128;  // cockroachMaster.maxAmount CDO
-static_assert(sizeof(RoachStatePayload) == 200, "RoachStatePayload must be 200 bytes");
+static_assert(sizeof(RoachStatePayload) == 224, "RoachStatePayload must be 224 bytes");
 static_assert(sizeof(RoachStatePayload) <= 256 - 20 - 8,
               "RoachStatePayload must fit in one reliable datagram");
 

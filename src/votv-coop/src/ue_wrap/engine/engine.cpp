@@ -561,6 +561,22 @@ bool SetComponentWorldRotation(void* component, const FRotator& rotation) {
     return Call(component, f);
 }
 
+bool SetComponentWorldLocationAndRotation(void* component, const FVector& location, const FRotator& rotation) {
+    if (!component || !R::IsLive(component)) return false;
+    static void* fn = nullptr;
+    if (!fn) {
+        if (void* sc = R::FindClass(P::name::SceneComponentClass))
+            fn = R::FindFunction(sc, P::name::SetWorldLocationAndRotationFn);
+    }
+    if (!fn) return false;
+    ParamFrame f(fn);
+    if (!f.SetRaw(L"NewLocation", &location, sizeof(location)) || !f.SetRaw(L"NewRotation", &rotation, sizeof(rotation)))
+        return false;
+    f.Set<bool>(L"bSweep", false);
+    f.Set<bool>(L"bTeleport", true);
+    return Call(component, f);
+}
+
 bool ProjectWorldToScreen(void* playerController, const FVector& world,
                           FVector2D& outScreen, bool viewportRelative) {
     if (!playerController || !R::IsLive(playerController)) return false;
