@@ -10,6 +10,8 @@
 #include "coop/props/prop_drive_host.h"
 #include "coop/props/prop_rest_park.h"
 #include "coop/props/remote_prop.h"
+#include "coop/props/prop_wire_parity.h"
+#include "ue_wrap/actors/item_spawn.h"
 #include "ue_wrap/core/asset_load.h"
 #include "ue_wrap/devices/cargo_lift.h"
 
@@ -235,11 +237,20 @@ uint64_t ThrowNowUs() {
     return static_cast<uint64_t>(c.QuadPart) / f * 1000000ull + static_cast<uint64_t>(c.QuadPart) % f * 1000000ull / f;
 }
 
-// This peer's newest box: the highest element id among its live prop_box_C.
+// The thrown class: prop_box_C, or VOTVCOOP_THROWL_CLASS (a class name with its _C: a knife sticks where it lands).
+const std::wstring& ThrowClass() {
+    static const std::wstring v = [] {
+        const std::string c = coop::config::ReadEnv("VOTVCOOP_THROWL_CLASS");
+        return c.empty() ? std::wstring(L"prop_box_C") : std::wstring(c.begin(), c.end());
+    }();
+    return v;
+}
+
+// This peer's newest box: the highest element id among its live props of the thrown class.
 void* NewestBox(uint32_t* eidOut) {
     void* best = nullptr;
     uint32_t bestEid = 0;
-    for (void* o : R::FindObjectsByClass(L"prop_box_C")) {
+    for (void* o : R::FindObjectsByClass(ThrowClass().c_str())) {
         if (!o || !R::IsLive(o) || R::NameStartsWith(R::NameOf(o), L"Default__")) continue;
         const uint32_t e = coop::element::Registry::Get().EidForActor(o);
         if (e == 0xFFFFFFFFu || e <= bestEid) continue;
@@ -259,6 +270,13 @@ void LogThrown(const char* who, const char* what, int round) {
     UE_LOGI("[THROWL] %s %s r%d us=%llu eid=%u at %.2f %.2f %.2f sim=%d", who, what, round,
             static_cast<unsigned long long>(ThrowNowUs()), eid, at.X, at.Y, at.Z,
             mesh && E::IsComponentSimulatingPhysics(mesh) ? 1 : 0);
+    if (std::string(what) == "rest") {   // a stick's state: frozen, and what it hangs from
+        void* parent = nullptr;
+        E::GetAttachParentActor(o, parent);
+        const std::wstring pn = parent ? R::ToString(R::NameOf(parent)) : L"none";
+        UE_LOGI("[THROWL] %s stick r%d eid=%u frozen=%d attached=%ls", who, round, eid,
+                (coop::prop_wire_parity::PhysFlagsOf(o) & coop::net::propspawn_flags::kFrozen) ? 1 : 0, pn.c_str());
+    }
 }
 
 }  // namespace
@@ -332,7 +350,9 @@ void ThrowLandStep(coop::net::Session& session, bool host, uint64_t t) {
         }
         if (s_round < kRounds && t >= s_at + static_cast<uint64_t>(s_round) * 22000u && !s_box) {
             void* const p1 = coop::puppet_drive::Puppet(1).GetActor();
-            void* const cls = ue_wrap::asset_load::LoadObjectByPath(L"/Game/objects/prop_box.prop_box_C");
+            void* const cls = ThrowClass() == L"prop_box_C"
+                                  ? ue_wrap::asset_load::LoadObjectByPath(L"/Game/objects/prop_box.prop_box_C")
+                                  : ue_wrap::item_spawn::LoadedClass(ThrowClass().c_str());
             ue_wrap::FVector a{};
             if (!p1 || !cls || !E::TryGetActorLocation(p1, a)) return;
             const ue_wrap::FVector f = E::GetActorForwardVector(p1);

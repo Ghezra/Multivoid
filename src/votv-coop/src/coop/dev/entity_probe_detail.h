@@ -441,6 +441,8 @@ bool SleepEvMode();
 void SleepEvStep(coop::net::Session& session, bool host, uint64_t t);
 bool FurfurMode();
 void FurfurStep(coop::net::Session& session, bool host, uint64_t t);
+bool SkullzoneMode();
+void SkullzoneStep(coop::net::Session& session, bool host, uint64_t t);
 bool FurfurHauntMode();
 void FurfurHauntStep(coop::net::Session& session, bool host, uint64_t t);
 bool ChargeMode();

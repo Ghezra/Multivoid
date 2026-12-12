@@ -1,0 +1,163 @@
+// coop/dev/entity_probe_29.cpp -- the entity probe's skull ritual arm (coop/world/skullzone_sync).
+
+#include "entity_probe_detail.h"   // co-located private header
+#include "coop/config/config.h"
+#include "coop/element/registry.h"
+#include "coop/net/session.h"
+#include "coop/player/players_registry.h"
+#include "ue_wrap/actors/church.h"
+#include "ue_wrap/actors/item_spawn.h"
+#include "ue_wrap/actors/prop.h"
+#include "ue_wrap/actors/skullzone.h"
+#include "ue_wrap/core/reflection_props.h"
+#include "ue_wrap/core/log.h"
+#include "ue_wrap/core/reflection.h"
+#include "ue_wrap/engine/engine.h"
+
+#include <cmath>
+#include <cstdint>
+#include <string>
+
+namespace coop::dev::entity_probe::detail {
+
+namespace E = ue_wrap::engine;
+namespace R = ue_wrap::reflection;
+
+// VOTVCOOP_ENTITY_PROBE=skullzone: the skull ritual is the host's. HOST, 50 s on with slot 1 in: seven prop_sskull spawned
+// on a 60 cm circle at the zone, which its gatherSkulls finds within 20 s. Every peer every 2 s (`[SKULLD] <who> active=`)
+// its zone's active flag, for 120 s; the host says `[ENTITY] done` at the end. The red arm is VOTVCOOP_SKULLZONE_OFF=1.
+namespace {
+void* SphereOf(void* zone) {
+    const int32_t off = zone ? R::FindPropertyOffset(R::ClassOf(zone), L"sphere") : -1;
+    void* const s = off >= 0 ? *reinterpret_cast<void* const*>(static_cast<const char*>(zone) + off) : nullptr;
+    return s && R::IsLive(s) ? s : nullptr;
+}
+}  // namespace
+
+bool SkullzoneMode() {
+    static const bool v = coop::config::ReadEnv("VOTVCOOP_ENTITY_PROBE") == "skullzone";
+    return v;
+}
+
+void SkullzoneStep(coop::net::Session& session, bool host, uint64_t t) {
+    auto& reg = coop::players::Registry::Get();
+    if (!reg.Local()) return;
+    const int slot = host ? 0 : reg.LocalPeerId();
+    const char* const who = host ? "host" : (slot == 1 ? "c1" : "c2");
+    static uint64_t s_spawnedAt = 0;
+    static uint64_t s_nextLog = 0;
+    void* const zone = ue_wrap::skullzone::Find();
+    if (host && !s_spawnedAt && t >= 50000u && session.IsSlotWorldReady(1)) {
+        ue_wrap::FVector at{};
+        void* const sphere = SphereOf(zone);
+        if (!zone || !(sphere ? E::TryGetComponentLocation(sphere, at) : E::TryGetActorLocation(zone, at))) {
+            UE_LOGI("[SKULLD] host: no skullzone in this world");
+            s_spawnedAt = t;
+            return;
+        }
+        // gatherSkulls wants exactly seven in its sphere: the rig save has one there already (measured: 8 never activated).
+        int have = 0;
+        for (void* o : R::FindObjectsByClass(L"prop_sskull_C")) {
+            ue_wrap::FVector q{};
+            if (!o || !R::IsLive(o) || R::NameStartsWith(R::NameOf(o), L"Default__") || !E::TryGetActorLocation(o, q)) continue;
+            const float dx = q.X - at.X, dy = q.Y - at.Y, dz = q.Z - at.Z;
+            have += dx * dx + dy * dy + dz * dz <= 400.f * 400.f ? 1 : 0;
+        }
+        int n = 0;
+        for (int i = 0; i < 7 - have; ++i) {
+            const float a = 6.2831853f * static_cast<float>(i) / 7.f;
+            const ue_wrap::FVector p{at.X + 30.f * std::cos(a), at.Y + 30.f * std::sin(a), at.Z + 10.f};
+            n += ue_wrap::item_spawn::Spawn(L"prop_sskull_C", p) ? 1 : 0;
+        }
+        s_spawnedAt = t;
+        UE_LOGI("[SKULLD] host: %d skulls spawned at the zone (%.0f,%.0f,%.0f), %d there already", n, at.X, at.Y, at.Z, have);
+    }
+    // The laser props' parts (the audit could not tell them from the scripts): each one's own subobjects by class, and
+    // the laserEmitter_C actors the world holds before and after the spawn.
+    static bool s_lasers = false;
+    if (host && !s_lasers && t >= 52000u) {
+        s_lasers = true;
+        const auto emitters = [] {
+            int n = 0;
+            for (void* o : R::FindObjectsByClass(L"laserEmitter_C")) n += o && R::IsLive(o) && !R::NameStartsWith(R::NameOf(o), L"Default__");
+            return n;
+        };
+        void* const me = reg.Local();
+        ue_wrap::FVector at{};
+        E::TryGetActorLocation(me, at);
+        for (const wchar_t* cls : {L"prop_lasertest_C", L"prop_lasertest_superLaser_C", L"prop_lasertest_superLaser_safe_C"}) {
+            const int before = emitters();
+            void* const a = ue_wrap::item_spawn::Spawn(cls, ue_wrap::FVector{at.X + 300.f, at.Y, at.Z + 100.f});
+            std::wstring parts;
+            if (a)
+                for (const R::ObjectRef& o : R::ChildObjectsOf(a)) parts += o.className + L":" + o.name + L" ";
+            UE_LOGI("[SKULLD] laser %ls spawned=%d emitters %d->%d parts: %ls", cls, a ? 1 : 0, before, emitters(), parts.c_str());
+        }
+    }
+    // The angry church (coop/world/church_state_sync): the host's set angry with 3 harvests at 56 s, as its herb roll
+    // would; every peer reads its own at 70 s and 110 s (`[SKULLD] <who> church`).
+    static bool s_church = false;
+    if (host && !s_church && t >= 56000u) {
+        s_church = true;
+        void* const ch = ue_wrap::church::Find();
+        UE_LOGI("[SKULLD] host: church %s", ch && ue_wrap::church::WriteAndShow(ch, true, 3) ? "set angry, 3 harvests" : "NOT set");
+    }
+    // The Wolfgang nest (wolfgangEggs_C): a shared prop element or not, read on every peer at 80 s (`[SKULLD] <who> nest`).
+    static bool s_nest = false;
+    if (host && !s_nest && t >= 58000u) {
+        s_nest = true;
+        void* const me = reg.Local();
+        ue_wrap::FVector at{};
+        E::TryGetActorLocation(me, at);
+        void* const n = ue_wrap::item_spawn::Spawn(L"wolfgangEggs_C", ue_wrap::FVector{at.X - 300.f, at.Y, at.Z + 50.f});
+        UE_LOGI("[SKULLD] host: nest spawned=%d", n ? 1 : 0);
+    }
+    static bool s_nestSaid = false;
+    if (!s_nestSaid && t >= 80000u) {
+        s_nestSaid = true;
+        int live = 0;
+        std::wstring eids;
+        for (void* o : R::FindObjectsByClass(L"wolfgangEggs_C")) {
+            if (!o || !R::IsLive(o) || R::NameStartsWith(R::NameOf(o), L"Default__")) continue;
+            ++live;
+            eids += std::to_wstring(coop::element::Registry::Get().EidForActor(o)) + L"/" +
+                    ue_wrap::prop::GetInteractableKeyString(o) + L" ";
+        }
+        UE_LOGI("[SKULLD] %s nest live=%d eid/key: %ls", who, live, eids.c_str());
+    }
+    static int s_churchSaid = 0;
+    if ((s_churchSaid == 0 && t >= 70000u) || (s_churchSaid == 1 && t >= 110000u)) {
+        ++s_churchSaid;
+        bool angry = false;
+        int32_t harvests = -1;
+        const bool read = ue_wrap::church::Read(ue_wrap::church::Find(), angry, harvests);
+        UE_LOGI("[SKULLD] %s church read=%d angry=%d harvests=%d", who, read ? 1 : 0, angry ? 1 : 0, static_cast<int>(harvests));
+    }
+    if (t >= 60000u && t >= s_nextLog && t < 200000u) {
+        s_nextLog = t + 2000u;
+        ue_wrap::FVector c{};
+        void* const sphere = SphereOf(zone);
+        int nearN = 0, simN = 0;
+        if (sphere && E::TryGetComponentLocation(sphere, c))
+            for (void* o : R::FindObjectsByClass(L"prop_sskull_C")) {
+                ue_wrap::FVector q{};
+                if (!o || !R::IsLive(o) || !E::TryGetActorLocation(o, q)) continue;
+                const float dx = q.X - c.X, dy = q.Y - c.Y, dz = q.Z - c.Z;
+                if (dx * dx + dy * dy + dz * dz > 400.f * 400.f) continue;
+                ++nearN;
+                void* const mesh = ue_wrap::prop::GetStaticMesh(o);
+                simN += mesh && E::IsComponentSimulatingPhysics(mesh) ? 1 : 0;
+            }
+        UE_LOGI("[SKULLD] %s active=%d zone=%d skulls near=%d sim=%d t=%llu", who,
+                zone && ue_wrap::skullzone::IsActive(zone) ? 1 : 0, zone ? 1 : 0, nearN, simN, static_cast<unsigned long long>(t));
+    }
+    if (host && s_spawnedAt && t >= s_spawnedAt + 120000u) {
+        static bool s_done = false;
+        if (!s_done) {
+            s_done = true;
+            UE_LOGI("[ENTITY] done");
+        }
+    }
+}
+
+}  // namespace coop::dev::entity_probe::detail
