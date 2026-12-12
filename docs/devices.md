@@ -497,6 +497,7 @@ above and the drone's host-only sale.
 | `LightState`, `ContainerState`, `GarageDoorState`, `ApplianceState`, `LockerDoorState` | each peer, relayed | a key and a state |
 | `DoorVerbIntent` | a client to the host | a door's key, the verb, a hit's damage |
 | `CameraActiveState`, `CameraLightState` | the host to all | a camera's key and one bit |
+| `LakeGlowState`, `LockerHeadState` | the host to all | the lake glow's key and its active bit; a locker's key and its head flag |
 | `CameraToggleIntent` | a client to the host | a camera's key, which bit, the value wanted |
 | `CrematorState`, `CargoLiftState` | the host to all | a cremator's key and its lever run: on or off; a cargo lift's key and its direction |
 | `CrematorIntent`, `CargoLiftIntent` | a client to the host | a cremator's key and the state the press wants: the handle was pressed; a cargo lift's key and the direction its press wants |

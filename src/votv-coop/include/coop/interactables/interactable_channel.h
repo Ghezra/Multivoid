@@ -234,6 +234,20 @@ public:
         SendEdge(key, cur, s);
     }
 
+    // The authority's edge for every instance the index holds: for a writer that runs elsewhere and leaves no word of
+    // which instance it changed (the gamemode's locker roll). Each sends only what differs from what the peers last
+    // got. Game thread.
+    void OnLocalEdgeEach() {
+        std::vector<Ref> refs;
+        {
+            std::lock_guard<std::mutex> lk(indexMutex_);
+            refs.reserve(byKey_.size());
+            for (auto& kv : byKey_) refs.push_back(kv.second);
+        }
+        for (const Ref& r : refs)
+            if (R::IsLiveByIndex(r.actor, r.idx)) OnLocalEdge(r.actor);
+    }
+
     void QueueConnectBroadcastForSlot(int peerSlot) {
         auto* s = session_.load(std::memory_order_acquire);
         if (!s) return;

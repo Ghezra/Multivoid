@@ -786,6 +786,13 @@ CFG_FLAG(voice_radio_jam, "voice_radio_jam", "dev", false, "VOTVCOOP_VOICE_RADIO
 CFG_FLAG(krampus_park_off, "krampus_park_off", "dev", false, "VOTVCOOP_KRAMPUS_PARK_OFF",
     "Developer red of the entity probe's krampushit (every peer): Krampus is no parked family. A client's copy runs its own "
     "graph and stabs that machine's player, and the host's stab on a puppet is not delivered (coop/creatures/npc_mirror_brain).")
+CFG_FLAG(lake_glow_off, "lake_glow_off", "dev", false, "VOTVCOOP_LAKE_GLOW_OFF",
+    "Developer red of the entity probe's lakeglow (the HOST): the host's lake glow is not sent, so a client's copy keeps "
+    "its own state when the host's glow turns on (coop/interactables/interactable_sync).")
+CFG_FLAG(locker_head_off, "locker_head_off", "dev", false, "VOTVCOOP_LOCKER_HEAD_OFF",
+    "Developer red of the entity probe's lockerhead (every peer): a locker's head flag is not sent and a mirrored open "
+    "keeps it, so a client that opens the host's head locker gets no scare and the host gets it instead "
+    "(coop/interactables/interactable_sync).")
 CFG_FLAG(hunt_stab_off, "hunt_stab_off", "dev", false, "VOTVCOOP_HUNT_STAB_OFF",
     "Developer red arm of the entity probe's hunt mode (the HOST): never set. Krampus is served its hunted player through "
     "GetPlayerPawn(0) alone, as before issue 81: its stab reads lib.getMainPlayer, the host, and the probe's [HUNT] line must "

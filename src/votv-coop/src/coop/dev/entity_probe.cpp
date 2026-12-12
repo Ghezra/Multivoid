@@ -479,6 +479,14 @@ void Tick(coop::net::Session* session) {
         RufusStep(*session, host, t);
         return;
     }
+    if (LakeGlowMode()) {
+        LakeGlowStep(*session, host, t);
+        return;
+    }
+    if (LockerHeadMode()) {
+        LockerHeadStep(*session, host, t);
+        return;
+    }
     if (PlankMode()) {
         PlankStep(*session, host, t);
         return;

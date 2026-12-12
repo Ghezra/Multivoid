@@ -239,6 +239,10 @@ UE_FACT_FN(kRowMissileTick, "spawn_authority", L"artilleryMissle_C", L"ReceiveTi
 // rolled its own locker and spilled its own props. The host's scene and props cross.
 UE_FACT_FN(kRowLockerHeadGamemode, "spawn_authority", L"mainGamemode_C", L"ticker_lockerHead", Declared);
 UE_FACT_FN(kRowBeginPlayLockerCorpse, "spawn_authority", L"lockerCorpse_C", L"ReceiveBeginPlay", Declared);
+// The gamemode's lake glow roll: on a full-moon night a 25% roll turns the glow on, outside those hours off. A client
+// rolled its own glow; the host's crosses on the lake glow lane (coop/interactables/interactable_sync). The roll re-arms
+// its own timer, so a refused client roll is never asked again.
+UE_FACT_FN(kRowLakeGlowGamemode, "spawn_authority", L"mainGamemode_C", L"ticker_lakemonsert", Declared);
 // The Halloween mode's spawners: the alien dropper's begin play (its mortar, lightning, wisps, ship and heal timers)
 // and its arrival (the alien zombies and the horde), the zombie horde's waves, and the master's pumpkin count (whose
 // thirteenth mints the horde). A client's mirror of the dropper descends by its timeline (coop/world/halloween_sync);
@@ -540,6 +544,7 @@ constexpr Row kRows[] = {
     {&kRowHalloweenAddPumpkin, "halloweenMaster.addPumpkin"},
     {&kRowLockerHeadGamemode, "gamemode.ticker_lockerHead"},
     {&kRowBeginPlayLockerCorpse, "lockerCorpse.ReceiveBeginPlay"},
+    {&kRowLakeGlowGamemode, "gamemode.ticker_lakemonsert"},
     {&kRowErieReduceRep, "erie.reduceRep"},
     {&kRowErieDescend, "erie.descend"},
     {&kRowErieCheckClip, "erie.checkClip"},

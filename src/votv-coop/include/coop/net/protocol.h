@@ -34,7 +34,7 @@ inline constexpr uint32_t kMagic = 0x564D5450u;
 // This file is past the 1500-line hard cap and stays there: it is the single-feature exception the
 // rule names. One wire format, whose enum, payload structs and static_asserts are read together;
 // splitting it would put a kind's number in one file and its bytes in another.
-inline constexpr uint16_t kProtocolVersion = 438;
+inline constexpr uint16_t kProtocolVersion = 439;
 
 // The build line. Ghezra/Multivoid's builds are their own line, shown "bg283" where upstream's are "b283": its numbers
 // are minted apart from upstream's, so the same number names two different wires. A line build sets kLineBit, and
@@ -1866,6 +1866,14 @@ enum class ReliableKind : uint16_t {
     // CLIENT->HOST an achievement or advancement this client completed (coop/world/award_share): its kind and name. The
     // host pays its own table's award for that name once per save. Never relayed. AwardClaimPayload.
     AwardClaim = 526,
+    // HOST->ALL: the lake glow's isActive (lakeglow_C, the gamemode's event_lakeglow), keyed by its level-export name,
+    // after the host's SetActive. The gamemode's roll of it is the host's: a client's is refused. Never relayed; not
+    // pre-world. Late join: the connect snapshot. KeyedTogglePayload; its action is isActive.
+    LakeGlowState = 527,
+    // HOST->ALL: a locker's head flag (locker_C's `head`), keyed by its level-export name, after the gamemode's locker
+    // roll and after an open: the player who opens the locker gets the head scare, on their own machine. Never relayed;
+    // not pre-world. Late join: the connect snapshot. KeyedTogglePayload; its action is the flag.
+    LockerHeadState = 528,
     // CLIENT->HOST a glue point its player's glue bottle left on a prop (coop/props/joint_sync): the host judges it and
     // makes it on its copy of that prop, sent to all as GlueBorn. Never relayed; not pre-world. GlueBornPayload.
     GlueAsk = 482,

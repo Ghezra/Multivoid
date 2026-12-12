@@ -199,6 +199,12 @@ on the host alone; the props they move cross as props. The falling sky (`trigger
 but a puppet's touch of a machine's trigger is refused there, so a client's body no longer drops the sky on the host.
 The other apparitions are each player's by design (Figura, the boneman, the symbol apparition, the lake glow's pull,
 the wake-up gears, the flesh rain, the lamp blinker and the flickerer): each shows to, or acts on, its own viewer.
+The lake glow itself is the host's: the gamemode's roll of it runs on the host alone and its on or off crosses as
+`LakeGlowState`, while each machine's glow pulls only its own player, a puppet's touch of its pull box refused
+(`coop/interactables/interactable_sync`, `coop/player/puppet_identity`). The locker head is the host's roll too: the
+locker it picks crosses as `LockerHeadState`, so the player who opens that locker gets the scare on their own machine,
+and a copy of that opening on another machine clears the head first. `[V]` (`coop/dev/entity_probe`, `lakeglow` and
+`lockerhead`).
 `[V]` (`coop/dev/entity_probe`, `apparitions`: the graffiti's move put on the client, the client's mannequin mover,
 spooker and graffiti move refused, and slot 1's puppet's touch of the host's sky trigger refused).
 

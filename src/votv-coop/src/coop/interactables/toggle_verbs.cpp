@@ -8,6 +8,7 @@
 
 #include "ue_wrap/core/log.h"
 #include "ue_wrap/core/script_gate.h"
+#include "ue_wrap/actors/lake_glow.h"
 #include "ue_wrap/actors/swinger.h"
 #include "ue_wrap/devices/appliance.h"
 #include "ue_wrap/devices/door_box.h"
@@ -15,6 +16,7 @@
 #include "ue_wrap/devices/lightswitch.h"
 #include "ue_wrap/devices/security_camera.h"
 #include "ue_wrap/facts/function_row.h"
+#include "ue_wrap/world/world_singleton.h"
 
 #include <atomic>
 #include <cstdint>
@@ -40,6 +42,12 @@ UE_FACT_FN(kRowCameraActionOptionIndex, "toggle_verbs", L"prop_camera_bad_C", L"
 UE_FACT_FN(kRowCameraUpd, "toggle_verbs", L"prop_camera_bad_C", L"upd", Declared);
 UE_FACT_FN(kRowCameraUpdState, "toggle_verbs", L"prop_camera_bad_C", L"updState", Declared);
 UE_FACT_FN(kRowCursedReceiveTick, "toggle_verbs", L"prop_camera_cursed_C", L"ReceiveTick", Declared);
+// The lake glow's every writer of isActive is its SetActive (the gamemode's roll, its construction and begin play). The
+// gamemode's locker roll sets a random locker's head and says which nowhere, so its edge asks every locker.
+UE_FACT_FN(kRowLakeGlowSetActive, "toggle_verbs", L"lakeglow_C", L"SetActive", Declared);
+UE_FACT_FN(kRowLockerHeadRoll, "toggle_verbs", L"mainGamemode_C", L"ticker_lockerHead", Declared);
+
+bool IsGamemode(void* obj) { return obj && obj == ue_wrap::world_singleton::Gamemode(); }
 
 struct Row {
     const ue_wrap::facts::Function* verb;
@@ -76,6 +84,11 @@ const Row kRows[] = {
       &coop::interactable_sync::OnCameraVerb },
     { &kRowCursedReceiveTick, 0x43435254 /*'CCRT'*/, "the cursed camera's tick", &ue_wrap::security_camera::IsCameraClass,
       &coop::interactable_sync::OnCameraVerb },
+    // The lake glow and the locker head lanes are the host's too.
+    { &kRowLakeGlowSetActive, 0x4C474153 /*'LGAS'*/, "the lake glow's SetActive", &ue_wrap::lake_glow::IsLakeGlow,
+      &coop::interactable_sync::OnLakeGlowVerb },
+    { &kRowLockerHeadRoll, 0x4C4B4844 /*'LKHD'*/, "the gamemode's locker roll", &IsGamemode,
+      &coop::interactable_sync::OnLockerHeadRoll },
 };
 constexpr int kRowCount = static_cast<int>(sizeof(kRows) / sizeof(kRows[0]));
 

@@ -55,6 +55,14 @@ void SetDoorIndexedListener(void (*fn)());
 // sends the state it left when that changed. Game thread.
 void OnDoorStateVerb(void* door);
 
+// Host: the lake glow's SetActive just ran on `glow`; its lane sends the isActive it left when that changed. A client
+// calls it too and it does nothing there. Game thread.
+void OnLakeGlowVerb(void* glow);
+
+// Host: the gamemode's locker roll (ticker_lockerHead) just ran, which may have set a random locker's head; the locker
+// head lane sends every flag that changed. Game thread.
+void OnLockerHeadRoll(void* gamemode);
+
 // Host: one of a security camera's verbs just ran on `cam` (coop/interactables/toggle_verbs: its use, upd,
 // updState, or the cursed camera's tick); both camera lanes send the bit they read when it changed. A client
 // calls it too and it does nothing there. Game thread.

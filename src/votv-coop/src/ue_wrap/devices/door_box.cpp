@@ -33,6 +33,7 @@ struct ClassDesc {
     int32_t offDirection = -1;  // its TEnumAsByte<ETimelineDirection>, a__Direction_<guid>
     int32_t offTimeline = -1;   // UTimelineComponent* A
     int32_t offTrigger = -1;    // locker only: AActor* triggerOnOpen (the davyJones gate)
+    int32_t offHead = -1;       // locker only: bool head, the head scare's flag
 };
 
 ClassDesc g_locker;   // Alocker_C (+ subclasses locker_personal_C / locker_death_C); verb = Open(bool)
@@ -89,6 +90,7 @@ bool ResolveClass(ClassDesc& d, const wchar_t* clsName, const wchar_t* verbName)
     d.offDirection = R::FindPropertyOffsetByPrefix(cls, L"a__Direction_");
     d.offTimeline = R::FindPropertyOffset(cls, L"a");
     d.offTrigger = R::FindPropertyOffset(cls, L"triggerOnOpen");  // locker only; -1 on the console
+    d.offHead = R::FindPropertyOffset(cls, L"head");                // locker only; -1 on the console
     d.resolved = true;
     // The verbs are asked here only so a build without them says so; each call resolves its own.
     void* const verbFn = R::FindFunction(cls, verbName);
@@ -191,6 +193,20 @@ bool TryReadOpened(void* actor, bool& out) {
     const ClassDesc* d = DescOf(actor);
     if (!d || d->offOpened < 0) return false;
     out = ReadBool(actor, d->offOpened);
+    return true;
+}
+
+bool TryReadHead(void* actor, bool& out) {
+    const ClassDesc* d = DescOf(actor);
+    if (d != &g_locker || d->offHead < 0) return false;
+    out = ReadBool(actor, d->offHead);
+    return true;
+}
+
+bool WriteHead(void* actor, bool head) {
+    const ClassDesc* d = DescOf(actor);
+    if (d != &g_locker || d->offHead < 0) return false;
+    *reinterpret_cast<bool*>(reinterpret_cast<char*>(actor) + d->offHead) = head;
     return true;
 }
 

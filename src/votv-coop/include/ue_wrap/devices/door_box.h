@@ -58,6 +58,12 @@ bool CallAction(void* actor, void* player, uint8_t action);
 // Game thread.
 bool ApplyOpened(void* actor, bool want);
 
+// A locker's `head` flag: the gamemode's locker roll (ticker_lockerHead) sets it on a random locker, and the next
+// Open(true) of that locker spawns the head scare (lockerguy_C) and clears it (locker_C's bytecode). False when `actor`
+// is not a locker or the flag did not resolve. Game thread.
+bool TryReadHead(void* actor, bool& out);
+bool WriteHead(void* actor, bool head);
+
 // Drain the verify queue: swings that completed are dropped; swings frozen past
 // their deadline are force-snapped (alpha + direction write + a__UpdateFunc +
 // a__FinishedFunc). Cheap no-op when idle. Call once per net-pump tick.
