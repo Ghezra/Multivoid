@@ -318,8 +318,13 @@ void OnRelease(int senderSlot, const coop::net::PropReleasePayload& payload, voi
     // closes its own hold, clears its own drive and moves nothing. This slot's drive left the copy
     // kinematic, which this peer's own grab cannot hold, so a grab here gets its body back.
     const bool localGrab = propActor && localPlayer && ue_wrap::engine::IsMainPlayerGrabbing(localPlayer, propActor);
+    // A release that lands after the host's stream took the prop over finds its copy that stream's: parked by it, released
+    // from it to this player's look, or at the host's rest. Applied, it put the copy back at the holder's hand and threw it
+    // again, 2-3 m from where the host's came to rest (a watched throw's release arrived 2 s late).
     const bool otherOwner = propActor && (IsActorDrivenByOtherThan(propActor, releasedSlot) ||
-                                          coop::prop_drive_stream::IsParked(propActor));
+                                          coop::prop_drive_stream::IsParked(propActor) ||
+                                          coop::prop_drive_stream::YieldedToLook(propActor) ||
+                                          coop::prop_rest_park::IsParked(propActor));
     if (localGrab || otherOwner) {
         UE_LOGI("remote_prop: RELEASE of hold %u for %p, which %s has now -- nothing to apply",
                 static_cast<unsigned>(payload.holdGen), propActor,

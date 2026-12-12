@@ -3,6 +3,8 @@
 
 #include "entity_probe_detail.h"   // co-located private header
 
+#include "coop/props/coast_grab.h"
+
 #include "coop/dev/drill_chat.h"
 #include "coop/player/puppet_drive.h"
 #include "coop/props/prop_drive_host.h"
@@ -290,6 +292,20 @@ void ThrowLandStep(coop::net::Session& session, bool host, uint64_t t) {
         else if (!s_restSaid && since >= 10000) {
             s_restSaid = true;
             LogThrown(who, "rest", s_watching);
+        }
+    }
+    // VOTVCOOP_THROWL_C2_YIELD=1, slot 2 (the onlooker): once a round, 0.3 to 3 s after the throw, its copy of the thrown box
+    // is released from the host's stream as its look releases a slow one (coast_grab), while still parked and slow: the
+    // release's own outcome, made every round rather than when its aim happens to rest on the box.
+    if (slot == 2 && s_watching && coop::config::ReadEnv("VOTVCOOP_THROWL_C2_YIELD") == "1") {
+        static int s_yieldedRound = 0;
+        const uint64_t since = ::GetTickCount64() - s_watchFrom;
+        uint32_t eid = 0;
+        void* const box = NewestBox(&eid);
+        if (s_yieldedRound != s_watching && since >= 300 && since < 3000 && coop::coast_grab::LookWouldTake(box)) {
+            s_yieldedRound = s_watching;
+            const bool ok = coop::prop_drive_stream::YieldToLocalGrab(box);
+            UE_LOGI("[THROWL] c2: released its copy of eid %u from the stream, as a look does (%s)", eid, ok ? "yes" : "NO");
         }
     }
     if (host) {

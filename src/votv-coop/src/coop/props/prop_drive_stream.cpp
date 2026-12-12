@@ -804,6 +804,11 @@ float DrivenSpeed(void* actor) {
     return -1.f;
 }
 
+bool YieldedToLook(void* actor) {
+    UE_ASSERT_GAME_THREAD("prop_drive_stream::YieldedToLook");
+    return actor && g_grabYieldedActor.count(actor) != 0;
+}
+
 void RetakeFromLocalGrab(void* actor) {
     UE_ASSERT_GAME_THREAD("prop_drive_stream::RetakeFromLocalGrab");
     const auto a = g_grabYieldedActor.find(actor);

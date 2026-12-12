@@ -22,4 +22,7 @@ void Tick(const coop::net::Session& session);
 
 void OnDisconnect();
 
+// CLIENT: whether a look at `actor` would take it from the host's coast now: a coasting copy all but still. Game thread.
+bool LookWouldTake(void* actor);
+
 }  // namespace coop::coast_grab

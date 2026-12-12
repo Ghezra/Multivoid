@@ -83,6 +83,10 @@ bool YieldToLocalGrab(void* actor);
 // thread.
 float DrivenSpeed(void* actor);
 
+// CLIENT: `actor` is a copy this player's look took from the host's coast and still has (it is not parked, and it is the
+// host's stream's, not a holder's). Game thread.
+bool YieldedToLook(void* actor);
+
 // CLIENT, game thread: this player looked away from a copy YieldToLocalGrab gave it, without taking it. The copy goes
 // back to the host's coast: the yield is taken back, so the coast's next pose parks it again and its End applies, and it
 // asks the host where its prop rests (coop/props/prop_rest_sync) for the moment it simulated here.
