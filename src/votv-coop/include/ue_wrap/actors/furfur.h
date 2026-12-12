@@ -31,6 +31,10 @@ bool Vanish(void* actor);
 // the game drops them. The count spawned.
 int DropBones(const FVector& at);
 
+// The totem its `spawnTotem` plants (prop_wtotem_1_C, row wtotem_0..2): on the ground 2 to 20 m from `at`, behind the
+// view at `eye` facing `fwd`, tilted and sunk a little. Up to six tries; true when one stands. `worldCtx`: a live actor.
+bool DropTotem(void* worldCtx, const FVector& at, const FVector& eye, const FVector& fwd);
+
 // The live, shown Furfur nearest `at` within `maxCm`, or null.
 void* NearestShown(const FVector& at, float maxCm);
 

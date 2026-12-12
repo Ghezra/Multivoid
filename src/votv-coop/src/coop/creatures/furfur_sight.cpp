@@ -46,6 +46,8 @@ long long g_nextTickMs = 0;
 
 // CLIENT: where this player saw the Furfur on screen, for its next dream.
 bool g_dreamPending = false;
+bool g_holdOwn = false;   // [dev]
+bool g_inSeen = false;
 ue_wrap::FVector g_dreamAt{};
 
 bool Off() {
@@ -93,6 +95,7 @@ SG::Verdict ClientDisappear(void* copy) {
 SG::Verdict OnDisappearPre(const SG::Call& call) {
     if (Live(N::Role::Client)) return ClientDisappear(call.object);
     if (!Live(N::Role::Host) || Off()) return SG::Verdict::Run;
+    if (g_holdOwn && !g_inSeen) return SG::Verdict::Cancel;
     // HOST: one `disappear` a showing. Its own sight loop may still call one while it fades after a client's.
     auto [it, fresh] = g_vanishing.emplace(call.object, false);
     if (!fresh) {
@@ -155,7 +158,9 @@ void OnSeen(const N::FurfurSeenPayload& p, uint8_t senderSlot) {
     // away here) leaves the sighting's bones alone, dropped here so they cross.
     void* const f = F::NearestShown(at, kFindCm);
     if (f && !g_vanishing.count(f)) {
+        g_inSeen = true;
         const bool ran = F::Vanish(f);
+        g_inSeen = false;
         if (ran) ++g_dev.vanished;
         UE_LOGI("furfur_sight: slot %u saw the Furfur %p at %.0f %.0f %.0f -- its disappear ran %d", senderSlot, f, p.x,
                 p.y, p.z, ran ? 1 : 0);
@@ -163,8 +168,12 @@ void OnSeen(const N::FurfurSeenPayload& p, uint8_t senderSlot) {
     }
     const int bones = F::DropBones(at);
     ++g_dev.boned;
-    UE_LOGI("furfur_sight: slot %u saw its own Furfur at %.0f %.0f %.0f -- %d bones dropped there", senderSlot, p.x, p.y,
-            p.z, bones);
+    // Its totem too, out of the sender's view: its body's facing stands in for its camera's.
+    const bool totem = F::DropTotem(body, at, ue_wrap::FVector{b.X, b.Y, b.Z + 60.f},
+                                    ue_wrap::engine::GetActorForwardVector(body));
+    if (totem) ++g_dev.totems;
+    UE_LOGI("furfur_sight: slot %u saw its own Furfur at %.0f %.0f %.0f -- %d bones dropped there, a totem %d",
+            senderSlot, p.x, p.y, p.z, bones, totem ? 1 : 0);
 }
 
 void* TakeDream() {
@@ -182,6 +191,8 @@ void* TakeDream() {
 }
 
 DevCounts DevRead() { return g_dev; }
+
+void DevHoldOwnSight(bool held) { g_holdOwn = held; }
 
 void OnDisconnect() {
     g_vanishing.clear();

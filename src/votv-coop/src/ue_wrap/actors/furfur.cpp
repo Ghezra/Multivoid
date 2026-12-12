@@ -11,6 +11,9 @@
 #include "ue_wrap/core/fname_utils.h"
 #include "ue_wrap/engine/engine.h"
 
+#include "ue_wrap/core/trace.h"
+
+#include <cmath>
 #include <random>
 
 namespace ue_wrap::furfur {
@@ -93,6 +96,33 @@ int DropBones(const FVector& at) {
         ++n;
     }
     return n;
+}
+
+bool DropTotem(void* worldCtx, const FVector& at, const FVector& eye, const FVector& fwd) {
+    void* const cls = object_index::ClassByName(L"prop_wtotem_1_C");
+    if (!cls || !worldCtx) return false;
+    static std::mt19937 rng{std::random_device{}()};
+    std::uniform_real_distribution<float> turn(0.f, 6.2831853f), far(200.f, 2000.f), tilt(-15.f, 15.f),
+        yaw(0.f, 360.f), sink(-25.f, 0.f);
+    std::uniform_int_distribution<int> row(0, 2);
+    for (int i = 0; i < 6; ++i) {
+        const float a = turn(rng), d = far(rng);
+        const FVector p{at.X + d * std::cos(a), at.Y + d * std::sin(a), at.Z};
+        trace::Hit hit{};
+        if (!trace::LineHitStatDyn(worldCtx, FVector{p.X, p.Y, p.Z + 1000.f}, FVector{p.X, p.Y, p.Z - 1000.f}, &hit) ||
+            !hit.blocked)
+            continue;
+        const float vx = hit.point.X - eye.X, vy = hit.point.Y - eye.Y, vz = hit.point.Z - eye.Z;
+        if (vx * fwd.X + vy * fwd.Y + vz * fwd.Z > 0.f) continue;  // in front of the eye: the game plants none in view
+        const FVector q{hit.point.X, hit.point.Y, hit.point.Z + sink(rng)};
+        const FRotator r{tilt(rng), yaw(rng), tilt(rng)};
+        void* const t = engine::BeginDeferredSpawn(cls, q, r);
+        if (!t) continue;
+        static const wchar_t* const kRows[] = {L"wtotem_0", L"wtotem_1", L"wtotem_2"};
+        prop::WritePropName(t, fname_utils::StringToFName(kRows[row(rng)]));
+        if (engine::FinishDeferredSpawn(t, q, r)) return true;
+    }
+    return false;
 }
 
 void* NearestShown(const FVector& at, float maxCm) {

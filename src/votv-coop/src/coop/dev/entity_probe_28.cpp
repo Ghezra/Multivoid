@@ -359,7 +359,8 @@ void SleepEvStep(coop::net::Session& session, bool host, uint64_t t) {
 // disappear run, if its own sight test has not. Slot 1, 80 s: its nightmare's dream. Every peer, each 2 s (`[FURFUR]`):
 // the Furfur nearest it, hidden or not, the props within 5 m of it, and furfur_sight's counters. Green: the copy fades
 // on slot 1, the host drops the bones there and they cross, slot 1 dreams dream_wend_C; red (furfur_sight_off): the
-// copy stays shown and no bones drop.
+// copy stays shown and no bones drop. VOTVCOOP_FURFUR_HOST_SHOWN=1: the host's Furfur is shown too (its appear at 47 s,
+// its own sight test held off), so slot 1's sighting runs the host's own disappear.
 bool FurfurMode() {
     static const bool v = coop::config::ReadEnv("VOTVCOOP_ENTITY_PROBE") == "furfur";
     return v;
@@ -406,6 +407,16 @@ void FurfurStep(coop::net::Session& session, bool host, uint64_t t) {
     ue_wrap::FVector fa{};
     const bool haveFf = ff && E::TryGetActorLocation(ff, fa);
     if (haveFf) g_ffLast = fa;
+    static const bool hostShown = coop::config::ReadEnv("VOTVCOOP_FURFUR_HOST_SHOWN") == "1";
+    static int s_hs = 0;
+    if (host && hostShown && s_h == 1 && t >= 44000u && t < 60000u) {
+        if (void* const ctrl = E::GetController(me)) E::SetControlRotation(ctrl, ue_wrap::FRotator{0.f, 180.f, 0.f});
+        if (s_hs == 0 && t >= 47000u && ff) {
+            s_hs = 1;
+            coop::furfur_sight::DevHoldOwnSight(true);
+            UE_LOGI("[FURFUR] host: its own copy's appear (ran=%d)", RunOn(ff, L"appear") ? 1 : 0);
+        }
+    }
     if (slot1 && s_c == 0 && t >= 48000u && ff) {
         s_c = 1;
         UE_LOGI("[FURFUR] slot 1: its copy's appear (ran=%d)", RunOn(ff, L"appear") ? 1 : 0);
@@ -442,10 +453,10 @@ void FurfurStep(coop::net::Session& session, bool host, uint64_t t) {
     }
     const auto c = coop::furfur_sight::DevRead();
     UE_LOGI("[FURFUR] %s t=%llu: furfurs %d, hidden %d at %.0f %.0f %.0f, seen here %d; props within 5 m %d, totems %d; "
-            "sent %u vanished %u boned %u refused %u", host ? "host" : "client", static_cast<unsigned long long>(t / 1000u),
+            "sent %u vanished %u boned %u totems %u refused %u", host ? "host" : "client", static_cast<unsigned long long>(t / 1000u),
             CountLive(L"wendussy_C"), haveFf && ue_wrap::furfur::IsHidden(ff) ? 1 : 0, g_ffLast.X, g_ffLast.Y, g_ffLast.Z,
             haveFf && ue_wrap::furfur::WasSeen(ff) ? 1 : 0, bones, CountLive(L"prop_wtotem_1_C"), c.sent, c.vanished,
-            c.boned, c.refused);
+            c.boned, c.totems, c.refused);
     if (host && t >= 96000u) UE_LOGI("[ENTITY] done");
 }
 
