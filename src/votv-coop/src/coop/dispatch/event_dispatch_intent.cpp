@@ -16,6 +16,7 @@
 #include "coop/player/hit_intent.h"  // CLIENT->HOST a swing that hit a creature's mirror
 #include "coop/creatures/kerfur_convert_host.h"
 #include "coop/creatures/roach_sync.h"    // CLIENT->HOST local roach consumption intent
+#include "coop/world/bed_fire.h"         // CLIENT->HOST a client's cigarette fire in the bed
 #include "coop/interactables/atv_authority.h"  // CLIENT->HOST an ATV seat or takeover request, judged by the host
 #include "coop/interactables/camera_toggle_intent.h"  // CLIENT->HOST use of a security camera, or its laptop light button
 #include "coop/interactables/door_verb_intent.h"  // CLIENT->HOST press, hit or pry of a base door
@@ -752,6 +753,19 @@ bool HandleIntentEvent(net::Session& session,
         net::PropDropIntentPayload p{};
         std::memcpy(&p, msg.payload, sizeof(p));
         coop::prop_drop_intent::OnReelEjectIntent(session, p, static_cast<uint8_t>(msg.senderPeerSlot));
+        break;
+    }
+    case net::ReliableKind::FireAsk: {  // CLIENT->HOST -- a client's cigarette fire in the bed; the host judges and
+                                        // starts its own (coop/world/bed_fire).
+        if (session.role() != net::Role::Host || msg.senderPeerSlot < 1 || msg.senderPeerSlot >= net::kMaxPeers ||
+            msg.payloadLen != sizeof(net::FireAskPayload)) {
+            UE_LOGW("event_feed: FireAsk dropped (role, sender slot %d or length %zu)", msg.senderPeerSlot,
+                    static_cast<size_t>(msg.payloadLen));
+            break;
+        }
+        net::FireAskPayload p{};
+        std::memcpy(&p, msg.payload, sizeof(p));
+        coop::bed_fire::OnAsk(p, static_cast<uint8_t>(msg.senderPeerSlot));
         break;
     }
     case net::ReliableKind::RoachConsumed: {  // CLIENT->HOST -- a native eat/stomp destroyed a

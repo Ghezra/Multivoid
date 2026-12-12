@@ -4,6 +4,8 @@
 #include "entity_probe_detail.h"   // co-located private header
 
 #include "coop/player/puppet_drive.h"
+#include "coop/world/bed_fire.h"
+#include "ue_wrap/actors/vitals.h"
 #include "ue_wrap/actors/lake_glow.h"
 #include "ue_wrap/core/reflection_props.h"
 #include "ue_wrap/core/script_gate.h"
@@ -21,6 +23,12 @@ float Dist(void* a, void* b) {
     ue_wrap::FVector p{}, q{};
     if (!a || !b || !E::TryGetActorLocation(a, p) || !E::TryGetActorLocation(b, q)) return -1.f;
     return std::sqrt((p.X - q.X) * (p.X - q.X) + (p.Y - q.Y) * (p.Y - q.Y) + (p.Z - q.Z) * (p.Z - q.Z)) / 100.f;
+}
+
+int CountLive(const wchar_t* cls) {
+    int n = 0;
+    for (void* o : R::FindObjectsByClass(cls)) n += o && R::IsLive(o) && !R::NameStartsWith(R::NameOf(o), L"Default__");
+    return n;
 }
 
 void* CompOf(void* actor, const wchar_t* name) {
@@ -144,6 +152,121 @@ void LockerHeadStep(coop::net::Session& session, bool host, uint64_t t) {
                 HeadsHere(), g_lheadGuys);
     }
     if (host && t >= 92000u) UE_LOGI("[ENTITY] done");
+}
+
+// VOTVCOOP_ENTITY_PROBE=bedfire: a client's cigarette fire in the bed is the host's (coop/world/bed_fire). SLOT 1 58 s:
+// moved beside the gamemode's bed; 64 s: a cig_C spawned on it, and its first tick run with the gamemode asleep, again
+// and again (its health filled after each) until the tick's 4% roll starts its fire. Every peer each 3 s from 62 s
+// (`[BFIRE]`): its live fire_C and the lane's counts. Green: one fire on every peer, the client's own ended; red
+// (bed_fire_off): the client's fire alone.
+bool BedFireMode() {
+    static const bool v = coop::config::ReadEnv("VOTVCOOP_ENTITY_PROBE") == "bedfire";
+    return v;
+}
+
+namespace {
+void* GmField(const wchar_t* name, int32_t* offOut = nullptr) {
+    void* const gm = ue_wrap::world_singleton::Gamemode();
+    const int32_t off = gm ? R::FindPropertyOffset(R::ClassOf(gm), name) : -1;
+    if (offOut) *offOut = off;
+    return off >= 0 ? *reinterpret_cast<void* const*>(static_cast<const char*>(gm) + off) : nullptr;
+}
+// The gamemode's bed is a bed_C; the map's beds are its subclasses as well, and the object walk names one class.
+void* NearestBed(const ue_wrap::FVector& at) {
+    void* best = nullptr;
+    float bd = 1e18f;
+    for (const wchar_t* cls : {L"bed_C", L"bed_bunkMattress_C", L"prop_bunkbedSleepable_C"}) {
+        void* const b = Tools2NearestOf(cls, at, 1e9f);
+        ue_wrap::FVector q{};
+        if (!b || !E::TryGetActorLocation(b, q)) continue;
+        const float d = (q.X - at.X) * (q.X - at.X) + (q.Y - at.Y) * (q.Y - at.Y) + (q.Z - at.Z) * (q.Z - at.Z);
+        if (d < bd) {
+            bd = d;
+            best = b;
+        }
+    }
+    return best;
+}
+}  // namespace
+
+void BedFireStep(coop::net::Session& session, bool host, uint64_t t) {
+    namespace V = ue_wrap::vitals;
+    void* const me = coop::players::Registry::Get().Local();
+    if (!me) return;
+    static int s_did = 0;
+    static void* s_cig = nullptr;
+    static int s_tries = 0;
+    const bool slot1 = !host && coop::players::Registry::Get().LocalPeerId() == 1;
+    int32_t offBed = -1;
+    void* bed = GmField(L"bed", &offBed);
+    if (slot1 && s_did == 0 && t >= 58000u) {
+        s_did = 1;
+        // The gamemode's bed is the one its player sleeps in, set by the sleep and cleared at the wake: the drill's sleep
+        // takes the bed nearest the player.
+        ue_wrap::FVector at{};
+        E::TryGetActorLocation(me, at);
+        void* const gm = ue_wrap::world_singleton::Gamemode();
+        if (!bed && gm && offBed >= 0) {
+            bed = NearestBed(at);
+            *reinterpret_cast<void**>(static_cast<char*>(gm) + offBed) = bed;
+        }
+        ue_wrap::FVector b{};
+        const bool ok = bed && E::TryGetActorLocation(bed, b) &&
+                        (E::TeleportTo(me, ue_wrap::FVector{b.X + 120.f, b.Y, b.Z + 60.f}, ue_wrap::FRotator{}) ||
+                         E::SetActorLocation(me, ue_wrap::FVector{b.X + 120.f, b.Y, b.Z + 60.f}));
+        UE_LOGI("[BFIRE] slot 1: moved beside the bed (ok=%d)", ok ? 1 : 0);
+    } else if (slot1 && s_did == 1 && t >= 64000u) {
+        s_did = 2;
+        ue_wrap::FVector b{};
+        if (bed) E::TryGetActorLocation(bed, b);
+        s_cig = SpawnStamped(L"cig_C", ue_wrap::FVector{b.X + 80.f, b.Y, b.Z + 80.f});
+        const int32_t offGm = s_cig ? R::FindPropertyOffset(R::ClassOf(s_cig), L"gamemode") : -1;
+        void** const cigGm = offGm >= 0 ? reinterpret_cast<void**>(static_cast<char*>(s_cig) + offGm) : nullptr;
+        const bool hadGm = cigGm && *cigGm;
+        if (cigGm && !*cigGm) *cigGm = ue_wrap::world_singleton::Gamemode();
+        UE_LOGI("[BFIRE] slot 1: a cigarette spawned (ok=%d, its gamemode %s), the bed %ls", s_cig ? 1 : 0,
+                hadGm ? "set" : "written", bed ? R::ToString(R::NameOf(bed)).c_str() : L"none");
+    } else if (slot1 && s_did == 2 && s_cig && R::IsLive(s_cig)) {
+        void* const gm = ue_wrap::world_singleton::Gamemode();
+        if (gm && offBed >= 0 && !bed) {   // a wake clears it: the drill's sleep takes it again
+            ue_wrap::FVector at{};
+            E::TryGetActorLocation(me, at);
+            *reinterpret_cast<void**>(static_cast<char*>(gm) + offBed) = NearestBed(at);
+        }
+        const int32_t offSleep = gm ? R::FindPropertyOffset(R::ClassOf(gm), L"isSleep") : -1;
+        const int32_t offFirst = R::FindPropertyOffset(R::ClassOf(s_cig), L"firstTick");
+        ue_wrap::ParamFrame f(R::FindDispatchFunctionCached(R::ClassOf(s_cig), L"ReceiveTick"));
+        const int before = CountLive(L"fire_C");
+        for (int k = 0; k < 10 && s_tries < 300 && offSleep >= 0 && offFirst >= 0 && f.valid(); ++k) {
+            ++s_tries;
+            *reinterpret_cast<bool*>(static_cast<char*>(s_cig) + offFirst) = true;   // the body runs while it is set
+            *reinterpret_cast<bool*>(static_cast<char*>(gm) + offSleep) = true;
+            f.Set<float>(L"DeltaSeconds", 0.01f);
+            ue_wrap::Call(s_cig, f);
+            *reinterpret_cast<bool*>(static_cast<char*>(gm) + offSleep) = false;
+            V::Write(V::Field::MaxHealth, 100.f);
+            V::Write(V::Field::Health, 100.f);
+            if (CountLive(L"fire_C") > before || coop::bed_fire::DevRead().asked > 0) {
+                s_did = 3;
+                UE_LOGI("[BFIRE] slot 1: the cigarette's fire after %d tick(s)", s_tries);
+                break;
+            }
+        }
+        if (s_did == 2 && (s_tries >= 300 || offSleep < 0 || offFirst < 0 || !f.valid())) {
+            s_did = 3;
+            UE_LOGI("[BFIRE] slot 1: no fire after %d tick(s) (isSleep@%d firstTick@%d tick %d)", s_tries, offSleep,
+                    offFirst, f.valid() ? 1 : 0);
+        }
+    }
+    static uint64_t s_report = 0;
+    if (t >= 62000u && t <= 110000u && t >= s_report) {
+        s_report = t + 3000u;
+        const coop::bed_fire::DevCounts c = coop::bed_fire::DevRead();
+        UE_LOGI("[BFIRE] %s t=%llu: fires %d, asked %u, started %u, refused %u", host ? "host" : "client",
+                static_cast<unsigned long long>(t / 1000u), CountLive(L"fire_C"), c.asked, c.started, c.refused);
+    }
+    (void)session;
+    if (host && t >= 112000u) UE_LOGI("[ENTITY] done");
 }
 
 }  // namespace coop::dev::entity_probe::detail

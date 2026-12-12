@@ -487,6 +487,10 @@ void Tick(coop::net::Session* session) {
         LockerHeadStep(*session, host, t);
         return;
     }
+    if (BedFireMode()) {
+        BedFireStep(*session, host, t);
+        return;
+    }
     if (PlankMode()) {
         PlankStep(*session, host, t);
         return;

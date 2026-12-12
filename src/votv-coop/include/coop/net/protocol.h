@@ -34,7 +34,7 @@ inline constexpr uint32_t kMagic = 0x564D5450u;
 // This file is past the 1500-line hard cap and stays there: it is the single-feature exception the
 // rule names. One wire format, whose enum, payload structs and static_asserts are read together;
 // splitting it would put a kind's number in one file and its bytes in another.
-inline constexpr uint16_t kProtocolVersion = 439;
+inline constexpr uint16_t kProtocolVersion = 440;
 
 // The build line. Ghezra/Multivoid's builds are their own line, shown "bg283" where upstream's are "b283": its numbers
 // are minted apart from upstream's, so the same number names two different wires. A line build sets kLineBit, and
@@ -1874,6 +1874,10 @@ enum class ReliableKind : uint16_t {
     // roll and after an open: the player who opens the locker gets the head scare, on their own machine. Never relayed;
     // not pre-world. Late join: the connect snapshot. KeyedTogglePayload; its action is the flag.
     LockerHeadState = 528,
+    // CLIENT->HOST: a fire this client's cigarette started in the bed (cig_C's tick while its player sleeps), which the
+    // client ended at its birth (coop/world/bed_fire). The host checks the asker's body is near and starts the same fire,
+    // which crosses as a world actor. Never relayed; not pre-world. FireAskPayload.
+    FireAsk = 529,
     // CLIENT->HOST a glue point its player's glue bottle left on a prop (coop/props/joint_sync): the host judges it and
     // makes it on its copy of that prop, sent to all as GlueBorn. Never relayed; not pre-world. GlueBornPayload.
     GlueAsk = 482,
@@ -4160,6 +4164,15 @@ struct KeyedTogglePayload {
 static_assert(sizeof(KeyedTogglePayload) == 40, "KeyedTogglePayload must be 40 bytes");
 static_assert(sizeof(KeyedTogglePayload) <= 256 - 20 - 8,
               "KeyedTogglePayload must fit in one reliable datagram");
+
+// A client's bed fire (FireAsk): where the fire stood, its fuel and its box's half-extent, as cig_C sets them.
+struct FireAskPayload {
+    float x, y, z;       // 12 -- the fire's world location
+    float fuel;          // 4  -- fire_C's fuel
+    float ex, ey, ez;    // 12 -- fire_C's boxExtent
+    uint32_t reserved;   // 4  -- 0
+};
+static_assert(sizeof(FireAskPayload) == 32, "FireAskPayload must be 32 bytes");
 
 // A GPU mining rig (MinerState, MinerIntent).
 inline constexpr uint8_t kMinerOpState = 0, kMinerOpAnswer = 1, kMinerOpAdd = 2, kMinerOpClaim = 3;

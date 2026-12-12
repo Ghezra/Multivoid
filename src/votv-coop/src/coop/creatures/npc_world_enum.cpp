@@ -19,6 +19,7 @@
 #include "coop/creatures/kerfur_entity.h"  // reserve the stable kerfur id when a kerfur NPC is registered
 #include "coop/creatures/geom_octa_sync.h"  // OnNpcSpawnSent: the Octa's events follow its spawn's send
 #include "coop/creatures/npc_sync.h"
+#include "coop/world/bed_fire.h"  // a client's cigarette fire, asked of the host before it ends
 #include "coop/world/world_actor_sync.h"  // HostEnrollExSpawn -- the WA branch of the EX-catch drain
 #include "ue_wrap/engine/engine.h"   // TryGetActorLocation / TryGetActorRotation
 #include "ue_wrap/engine/engine_pawn.h"  // DestroyActor: a client's own Antibreather ends
@@ -206,7 +207,7 @@ constexpr const wchar_t* kWendSkullOutputs[] = {L"wendigoDreamer_C", L"wendussy_
 constexpr const wchar_t* kPuffballOutputs[] = {L"puffballExplosion_C", nullptr};
 constexpr const wchar_t* kPuffBurstOutputs[] = {L"mushroomSpore_C", nullptr};
 // A bomb bottle's break mints two ground fires; a lit cigarette left burning in a bed mints one. A client's bottle copy is refused that
-// body (coop/world/spawn_authority); a client's own cigarette keeps its own fire, as an owner with no element does.
+// body (coop/world/spawn_authority); a client's own cigarette's fire is asked of the host and ended (kClientEnds).
 constexpr const wchar_t* kFireOutputs[] = {L"fire_C", nullptr};
 // Ghezra/Multivoid's own sources' outputs:
 // A goose plush's break mints a hundred Rufus (the host's break).
@@ -348,13 +349,16 @@ constexpr ExSpawnSource kExSpawnSources[] = {
 
 // The spawns a client's copy of a source makes that no refusal reaches: the cave spawner's begin-play loop mints its
 // Antibreather beside the rock and the Wolfgang roll it must keep. The client ends its own at the next drain, and
-// the host's crosses through the catch.
+// the host's crosses through the catch. A client's own cigarette's fire in its bed is first asked of the host, which
+// starts it (coop/world/bed_fire): `beforeEnd` sends the ask and says whether to end the client's own.
 struct ClientEnd {
     const wchar_t* source;
     const wchar_t* output;
+    bool (*beforeEnd)(void* actor);  // null: always end
 };
 constexpr ClientEnd kClientEnds[] = {
-    {L"antibreatherSPawner_C", L"antibreather_C"},
+    {L"antibreatherSPawner_C", L"antibreather_C", nullptr},
+    {L"cig_C", L"fire_C", &coop::bed_fire::AskFromClient},
 };
 
 // Whether `cls`'s own name is one of `names` (null-terminated). One render, then plain compares.
@@ -381,7 +385,7 @@ bool IsWaAllowlistedClass(void* cls) {
 // Queue entries carry the internal index captured at catch time, so the drain validates with
 // the index-paired liveness check; a raw pointer cached across a tick boundary is the recycle
 // hazard. Cleared on disconnect.
-struct PendingExSpawn { void* actor; int32_t internalIdx; };
+struct PendingExSpawn { void* actor; int32_t internalIdx; bool (*beforeEnd)(void*) = nullptr; };
 std::mutex g_pendingMx;
 std::vector<PendingExSpawn> g_pendingExSpawns;        // queued actors awaiting the GT drain
 constexpr size_t kMaxPendingExSpawns = 256;           // sanity cap (a swarm is 32)
@@ -401,7 +405,8 @@ void NoteClientEnd(void* srcObj, void* spawned) {
         const wchar_t* one[] = {e.output, nullptr};
         if (!NamesOneOf(cls, one)) continue;
         std::lock_guard<std::mutex> lk(g_pendingMx);
-        if (g_clientEnds.size() < kMaxPendingExSpawns) g_clientEnds.push_back({spawned, R::InternalIndexOf(spawned)});
+        if (g_clientEnds.size() < kMaxPendingExSpawns)
+            g_clientEnds.push_back({spawned, R::InternalIndexOf(spawned), e.beforeEnd});
         return;
     }
 }
@@ -554,6 +559,8 @@ void DrainClientEnds() {
     for (const PendingExSpawn& e : ends) {
         if (!e.actor || !R::IsLiveByIndex(e.actor, e.internalIdx)) continue;
         if (coop::npc_sync::GetNpcIdForActor(e.actor) != coop::element::kInvalidId) continue;  // a mirror: never ours
+        if (coop::world_actor_sync::IsMirroredActor(e.actor)) continue;
+        if (e.beforeEnd && !e.beforeEnd(e.actor)) continue;  // kept: its ask did not go
         if (ue_wrap::engine::DestroyActor(e.actor) && (++s_ended == 1 || (s_ended & (s_ended - 1)) == 0))
             UE_LOGI("npc-sync[client-end]: this client's own '%ls' ended at its birth -- the host's crosses (%d so far)",
                     R::ClassNameOf(e.actor).c_str(), s_ended);

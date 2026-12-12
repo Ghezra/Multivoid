@@ -436,6 +436,8 @@ bool LakeGlowMode();
 void LakeGlowStep(coop::net::Session& session, bool host, uint64_t t);
 bool LockerHeadMode();
 void LockerHeadStep(coop::net::Session& session, bool host, uint64_t t);
+bool BedFireMode();
+void BedFireStep(coop::net::Session& session, bool host, uint64_t t);
 bool ChargeMode();
 void ChargeStep(coop::net::Session& session, bool host, uint64_t t);
 bool SprayMode();
