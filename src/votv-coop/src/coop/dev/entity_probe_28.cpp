@@ -7,6 +7,8 @@
 #include "coop/world/bed_fire.h"
 #include "coop/creatures/furfur_haunt.h"
 #include "coop/creatures/served_player.h"
+#include "coop/props/prop_act_kitchen.h"
+#include "ue_wrap/actors/prop_use.h"
 #include "coop/dev/drill_hand.h"
 #include "coop/creatures/furfur_sight.h"
 #include "coop/session/teleport_client.h"
@@ -467,7 +469,8 @@ void FurfurStep(coop::net::Session& session, bool host, uint64_t t) {
 // VOTVCOOP_ENTITY_PROBE=furfurhaunt: a Furfur haunts one player, seen by it alone. HOST 40 s: slot 1 sent 80 m off.
 // VOTVCOOP_FURFUR_DRILL=natural (the default): a wendussy_C 10 m past slot 1, made to haunt slot 1 at 42 s, its appear
 // at 47 s. =skull: slot 1 takes a wend skull into its hand at 44 s and drops it at 48 s; the host sets it alight at
-// once the host has it as slot 1's, so its ten haunt slot 1 whoever stands nearest; slot 1 sent 20 m off 15 s later. Slot 1, 44 s to
+// once the host has it as slot 1's, so its ten haunt slot 1 whoever stands nearest; slot 1 sent 20 m off 15 s later.
+// =microwave: slot 1 starts a powered microwave the host put beside it; the skull's own `microwave` then runs with it. Slot 1, 44 s to
 // 100 s: its view on its nearest shown copy. Slot 1, 104 s: its nightmare's dream. Every peer, each 2 s
 // (`[FURFUR-H]`): the Furfurs here, those shown, those shown and drawn, the props within 5 m of the last one shown, the
 // totems, and the haunt's and the sight's counters. Green: only slot 1 has one shown and drawn, the host's is shown but
@@ -502,12 +505,13 @@ void FurfurHauntStep(coop::net::Session& session, bool host, uint64_t t) {
     if (!me) return;
     const bool slot1 = !host && coop::players::Registry::Get().LocalPeerId() == 1;
     static const bool skull = coop::config::ReadEnv("VOTVCOOP_FURFUR_DRILL") == "skull";
+    static const bool micro = coop::config::ReadEnv("VOTVCOOP_FURFUR_DRILL") == "microwave";
     static int s_h = 0, s_c = 0;
     static void* s_ff = nullptr;
     static void* s_skull = nullptr;
     ue_wrap::FVector at{};
     E::TryGetActorLocation(me, at);
-    if (host && s_h == 0 && t >= 40000u && session.IsSlotWorldReady(1)) {
+    if (!micro && host && s_h == 0 && t >= 40000u && session.IsSlotWorldReady(1)) {
         s_h = 1;
         if (skull) {  // at slot 1's own spot: the game places a Furfur only where its player's view is blocked
             coop::RemotePlayer* const rp = coop::players::Registry::Get().Puppet(1);
@@ -570,6 +574,66 @@ void FurfurHauntStep(coop::net::Session& session, bool host, uint64_t t) {
         UE_LOGI("[FURFUR-H] slot 1: its drop (ran=%d)",
                 fn && fr.valid() && fr.Set<bool>(L"dontCollect", true) && ue_wrap::Call(me, fr) ? 1 : 0);
     }
+    // =microwave: slot 1 starts a microwave beside it; the host then runs the skull's own `microwave` with it, a call a
+    // second until the skull's roll (one in ten) sets it alight, so its ten haunt slot 1 whoever stands nearest.
+    static int s_m = 0, s_mc = 0, s_mCalls = 0;
+    static void* s_mw = nullptr;
+    static uint64_t s_mNext = 0, s_mBurnT = 0;
+    coop::RemotePlayer* const rp1 = host ? coop::players::Registry::Get().Puppet(1) : nullptr;
+    if (micro && host && s_m == 0 && t >= 40000u && session.IsSlotWorldReady(1) && rp1 && rp1->valid() && rp1->HasPose() &&
+        E::TryGetActorLocation(rp1->GetActor(), g_fhSlot1)) {
+        s_m = 1;
+        s_mw = SpawnStamped(L"prop_microwave_C", ue_wrap::FVector{g_fhSlot1.X + 150.f, g_fhSlot1.Y, g_fhSlot1.Z});
+        int32_t off = -1;
+        uint8_t mask = 0;
+        if (s_mw && R::FindBoolProperty(R::ClassOf(s_mw), L"powered", off, mask) && off >= 0)
+            static_cast<uint8_t*>(s_mw)[off] |= mask;  // as a cord would
+        UE_LOGI("[FURFUR-H] host: a powered microwave 1.5 m from slot 1 at %.0f %.0f %.0f (ok=%d)", g_fhSlot1.X,
+                g_fhSlot1.Y, g_fhSlot1.Z, s_mw ? 1 : 0);
+    }
+    if (micro && host && s_m == 1 && s_mw && coop::prop_act_kitchen::MicrowaveStarter(s_mw) == 1) {
+        s_m = 2;
+        s_skull = SpawnStamped(L"prop_wendSkull_C", ue_wrap::FVector{g_fhSlot1.X + 150.f, g_fhSlot1.Y + 100.f, g_fhSlot1.Z});
+        UE_LOGI("[FURFUR-H] host: slot 1 started the microwave; a skull beside it (ok=%d)", s_skull ? 1 : 0);
+    }
+    if (micro && host && s_m == 2 && t >= s_mNext) {
+        s_mNext = t + 1500u;
+        if (!s_skull || !R::IsLive(s_skull) || s_mCalls >= 60) {
+            s_m = 3;
+            s_mBurnT = t;
+            UE_LOGI("[FURFUR-H] host: the skull's microwave run %d times; the skull %s", s_mCalls,
+                    s_skull && R::IsLive(s_skull) ? "still stands" : "burned and is gone");
+        } else {
+            ue_wrap::ParamFrame fr(R::FindDispatchFunctionCached(R::ClassOf(s_skull), L"microwave"));
+            if (fr.valid() && fr.Set<void*>(L"microwave", s_mw) && ue_wrap::Call(s_skull, fr)) ++s_mCalls;
+        }
+    }
+    if (micro && host && s_m == 3 && t >= s_mBurnT + 15000u) {
+        s_m = 4;
+        coop::teleport_client::OrderToPose(session, 1, ue_wrap::FVector{g_fhSlot1.X, g_fhSlot1.Y + 2000.f, g_fhSlot1.Z + 30.f},
+                                           ue_wrap::FRotator{});
+        UE_LOGI("[FURFUR-H] host: slot 1 sent 20 m from the skull");
+    }
+    if (micro && slot1 && s_mc < 3 && t >= 46000u + 4000u * static_cast<uint64_t>(s_mc)) {
+        ++s_mc;
+        void* mw = nullptr;
+        float md = 1e30f;
+        for (void* o : R::FindObjectsByClass(L"prop_microwave_C")) {
+            ue_wrap::FVector q{};
+            if (!o || !R::IsLive(o) || R::NameStartsWith(R::NameOf(o), L"Default__") || !E::TryGetActorLocation(o, q)) continue;
+            const float d = (q.X - at.X) * (q.X - at.X) + (q.Y - at.Y) * (q.Y - at.Y);
+            if (d < md) { md = d; mw = o; }
+        }
+        ue_wrap::FVector q{};
+        bool ok = false;
+        if (mw && E::TryGetActorLocation(mw, q)) {
+            int32_t off = -1;
+            uint8_t mask = 0;
+            if (R::FindBoolProperty(R::ClassOf(mw), L"powered", off, mask) && off >= 0) static_cast<uint8_t*>(mw)[off] |= mask;
+            ok = ue_wrap::prop_use::CallActionOptionIndex(mw, me, nullptr, q, 8, nullptr);
+        }
+        UE_LOGI("[FURFUR-H] slot 1: its start of the microwave %.0f cm off (ran=%d)", mw ? std::sqrt(md) : -1.f, ok ? 1 : 0);
+    }
     // Every Furfur here: the nearest shown one, and the counts.
     int all = 0, shown = 0, drawn = 0, haunting1 = 0;
     void* nearF = nullptr;
@@ -589,14 +653,14 @@ void FurfurHauntStep(coop::net::Session& session, bool host, uint64_t t) {
             g_fhLast = q;
         }
     }
-    if (slot1 && nearF && t >= 44000u && t < (skull ? 200000u : 100000u)) {
+    if (slot1 && nearF && t >= 44000u && t < (skull || micro ? 200000u : 100000u)) {
         const ue_wrap::FVector cam = E::GetCameraLocation();
         const float dx = g_fhLast.X - cam.X, dy = g_fhLast.Y - cam.Y, dz = g_fhLast.Z + 100.f - cam.Z;
         const float yaw = std::atan2(dy, dx) * 57.2957795f;
         const float pitch = std::atan2(dz, std::sqrt(dx * dx + dy * dy)) * 57.2957795f;
         if (void* const ctrl = E::GetController(me)) E::SetControlRotation(ctrl, ue_wrap::FRotator{pitch, yaw, 0.f});
     }
-    if (slot1 && s_c == 0 && t >= (skull ? 204000u : 104000u)) {
+    if (slot1 && s_c == 0 && t >= (skull || micro ? 204000u : 104000u)) {
         s_c = 1;
         void* const d = coop::furfur_sight::TakeDream();
         UE_LOGI("[FURFUR-H] slot 1: its nightmare's dream %ls (began=%d)", d ? R::ToString(R::NameOf(d)).c_str() : L"none",
@@ -620,7 +684,7 @@ void FurfurHauntStep(coop::net::Session& session, bool host, uint64_t t) {
             host ? "host" : "client", static_cast<unsigned long long>(t / 1000u), all, haunting1, shown, drawn, g_fhLast.X,
             g_fhLast.Y, g_fhLast.Z, bones, CountLive(L"prop_wtotem_1_C"), h.showsSent, h.hidesSent, h.shown, h.faded,
             h.moves, coop::served_player::DevCameraAnswers(), c.sent, c.vanished, c.boned);
-    if (host && t >= (skull ? 226000u : 126000u)) UE_LOGI("[ENTITY] done");
+    if (host && t >= (skull || micro ? 226000u : 126000u)) UE_LOGI("[ENTITY] done");
 }
 
 }  // namespace coop::dev::entity_probe::detail

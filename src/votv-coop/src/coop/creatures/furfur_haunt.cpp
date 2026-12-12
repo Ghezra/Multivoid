@@ -76,6 +76,7 @@ long long g_nextTickMs = 0, g_nextScanMs = 0;
 
 // HOST: who burned each wend skull, where and when (its ten are born there seconds later), and who microwaved one.
 struct Burn {
+    void* skull = nullptr;  // followed while it lives: its ten are born where it lies then
     ue_wrap::FVector at{};
     uint8_t slot = 0;
     long long ms = 0;
@@ -251,6 +252,7 @@ SG::Verdict OnIgnitePre(const SG::Call& call) {
     if (!g_burned.emplace(call.object, now).second) return SG::Verdict::Run;
     Burn b;
     b.ms = now;
+    b.skull = call.object;
     ue_wrap::engine::TryGetActorLocation(call.object, b.at);
     const char* how = "the player nearest it";
     const uint8_t lighting = coop::prop_act_fire_ask::LightingSlot();
@@ -309,6 +311,9 @@ void Tick() {
         if (sk)
             ue_wrap::object_index::ForEachInstanceOfKind(sk, [](void*, void* o, int32_t) { g_skulls.push_back(o); }, nullptr);
     }
+    // A burning skull may roll or fall before its ten are born: where it lies is where they are.
+    for (Burn& b : g_burns)
+        if (b.skull && (!R::IsLive(b.skull) || !ue_wrap::engine::TryGetActorLocation(b.skull, b.at))) b.skull = nullptr;
     // Who holds or drags each skull now: the host's own hand, or a client's drag.
     for (void* sk : g_skulls) {
         if (!sk || !R::IsLive(sk) || R::NameStartsWith(R::NameOf(sk), L"Default__")) continue;
