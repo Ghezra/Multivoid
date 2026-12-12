@@ -26,7 +26,7 @@ inline constexpr float kNativeRingPx = 4.f;
 
 // The gap between neighbouring framed boxes of a list, in Slate units: with none, two adjacent
 // frames read as one 4 px rule. The browser's rows and its master tabs both keep it.
-inline constexpr float kListGapPx = 2.f;
+inline constexpr float kListGapPx = 3.f;
 
 // EHorizontalAlignment / EVerticalAlignment: Fill=0, Left=1 / Top=1, Center=2, Right=3 / Bottom=3.
 inline constexpr uint8_t kFill = 0, kLeft = 1, kCenter = 2, kRight = 3;
@@ -34,25 +34,26 @@ inline constexpr uint8_t kTop = 1, kBottom = 3;
 // ETextJustify: Left=0, Center=1, Right=2.
 inline constexpr uint8_t kJustLeft = 0, kJustCenter = 1, kJustRight = 2;
 
-// The palette, sampled from the game's own menus by histogram (docs/votv-ui-style.md): a designed
-// ramp (#1A1A1A, #313131, #404040 step evenly; the selected fill moves one 0x40 component between
-// channels), so a colour outside the table is a mistake. Functions, not constants: the
+// The palette: the game's own menus sampled by histogram (docs/votv-ui-style.md) gave a designed
+// ramp, and the kit's fills, hover, amber, red and black are tuned from it for a darker window (the
+// measured values are in that doc, each line below names the kit's). The table is still designed,
+// not accumulated, so a colour outside it is a mistake. Functions, not constants: the
 // sRGB-to-linear conversion is not constexpr, and a header-inline const would mint a copy per
 // TU.
 FLinearColor Srgb(int r, int g, int b, float a = 1.f);
 
-FLinearColor Panel();    // #1A1A1A window fill
+FLinearColor Panel();    // #161618 window / card fill
 FLinearColor Border();   // #646464 -- every frame in the game's menus
-FLinearColor RowBg();    // #313131 a list row at rest
-FLinearColor RowSel();   // #400040 selected: the fill, never the text
+FLinearColor RowBg();    // #242426 a list row or field at rest
+FLinearColor RowSel();   // #4A2205 selected: the fill, never the text
 FLinearColor Text();     // #FFFFFF the default: most text is white
 FLinearColor Accent();   // #FF7C00 orange -- the interactive accent
-FLinearColor Hover();    // #FFFF00 hover is a TEXT colour, never a fill
-FLinearColor Amber();    // #FFBC00 value emphasis; the mismatch tint
+FLinearColor Hover();    // #FFBC00 hover: the text and the frame, never a fill
+FLinearColor Amber();    // #FFAA00 value emphasis; the selected row's text
 FLinearColor Dim();      // #A5A5A5 secondary text (measured, not guessed)
 FLinearColor Own();      // #9EEAB3 "your server"
-FLinearColor Bad();      // #FF0000 the game's own destructive and out-of-date red; the version mismatch
-FLinearColor Black();    // #000000 the status pane's fill, the one place the game goes black behind text
+FLinearColor Bad();      // #FF3030 error and out-of-date red; the version mismatch
+FLinearColor Black();    // #0C0C0E the status pane's and a preview's fill
 
 // A pointer field at a byte offset; null for a null base or a negative offset, so an unresolved
 // offset reads as absent.
@@ -168,9 +169,8 @@ struct WindowShell {
     // fills it), so a fit check against it reports slack while a footer sits outside the ring; "is
     // my content inside the frame" needs this rect.
     void* box    = nullptr;
-    // The frame's overlay inside `box`, under the column: what a caller lays a widget over the
-    // window's own corner in (a resize grip).
-    void* frame  = nullptr;
+    void* overlay  = nullptr;   // the framed box's overlay the column sits in
+    void* titleRow = nullptr;   // the title strip's HorizontalBox, null for a window with no title
 };
 
 // False if any widget could not be spawned: a build failure to retry, never a window without a
@@ -183,9 +183,15 @@ bool BuildWindowShell(void* switcher, float widthPx, float heightPx, const wchar
 // rect contains the cursor, while a UButton outside the box reads 1 in the same tick. `count`
 // is the number of children shown, not ChildCount: screens grow rows and collapse the surplus,
 // and a collapsed widget keeps the rect it last painted with. `hint` is the previous index,
-// probed first, so a sweep along one row costs one rect read. The walk is unordered and
-// complete: a scrolled-out child keeps a stale rect and the rows are rebuilt on every sync, so
-// an early break returned no row for the whole list. `cx`/`cy` are in the space WidgetScreenRect
+// probed first, so a sweep along one row costs one rect read and the scroll model. The walk is
+// unordered and complete: a scrolled-out child keeps a stale rect and the rows are rebuilt on every
+// sync, so an early break returned no row for the whole list. Slate never repaints a scrolled-out
+// child, so after a jump of the scroll the rows that were in view hold their old rects in the middle
+// of the new view; of the children whose rect holds the cursor the answer is the one painted where
+// the list's scroll puts it (its top within half a row of the offset and the row pitch, the lists
+// being uniform), and where that does not name exactly one child the answer is none, said once per
+// list: never the first in index order. A list with no travel, or whose scroll model cannot be read,
+// answers a single rect as it says. `cx`/`cy` are in the space WidgetScreenRect
 // reports in, from CursorInWidgetSpace; never raw GetCursorPos pixels.
 int32_t ChildAtCursor(void* panel, int32_t count, long cx, long cy, int32_t hint = -1);
 

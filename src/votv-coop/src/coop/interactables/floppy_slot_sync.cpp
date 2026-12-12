@@ -2,12 +2,12 @@
 
 #include "coop/interactables/floppy_slot_sync.h"
 
+#include "floppy_slot_internal.h"
+
 #include "coop/interactables/laptop_buffer_sync.h"  // the quad's shadow primes after a laptop apply
 #include "coop/net/blob_chunks.h"
-#include "floppy_slot_internal.h"   // co-located private header
 #include "coop/net/session.h"
 #include "coop/props/disc_record_ceiling.h"
-#include "coop/text/utf8_codec.h"
 
 #include "ue_wrap/core/game_thread.h"
 #include "ue_wrap/core/log.h"
@@ -28,12 +28,13 @@
 #include <vector>
 
 namespace coop::floppy_slot_sync {
-namespace internal {   // named, not anonymous: floppy_slot_swap.cpp shares it (floppy_slot_internal.h)
+namespace {
 
 namespace FS = ue_wrap::floppy_slot;
 namespace SB = ue_wrap::serverbox;
 namespace R  = ue_wrap::reflection;
 namespace GT = ue_wrap::game_thread;
+using namespace detail;   // the wire format (floppy_slot_wire.h): Slot, Reader, PackSlot, ParseSlot, the ops
 
 std::atomic<coop::net::Session*> g_session{nullptr};
 
@@ -58,81 +59,6 @@ constexpr int      kMaxClaimsPerWindow = 12;
 
 uint64_t NowMs() { return static_cast<uint64_t>(::GetTickCount64()); }
 
-// ---- wire ----
-// head [u8 op][u8 deviceKind]; op 0=claim{[u8 index][slot]}, 1=canonical{[u32 generation][u16 n]{[u8 index][slot]}}
-// The generation counts the host's changes of the laptop's occupancy (0 for the boxes): the laptop's file quad carries
-// it too, so the two lanes agree which disc an edit belongs to.
-// slot [i32 type][i32 rw][u8 zip][u32 nametypeLen][utf8][u32 jsonLen][utf8][u16 rows]{[u32 len][utf8]}
-// nametype is empty for every class but the laptop's, and it is on the wire because the format
-// claims to leave room for that device: a member the digest raises an edge on and the wire drops
-// is a field the receiver would blank on every change.
-
-constexpr uint8_t kOpClaim     = 0;
-constexpr uint8_t kOpCanonical = 1;
-
-void PutU16(std::vector<uint8_t>& b, uint16_t v) {
-    b.push_back(static_cast<uint8_t>(v & 0xFF));
-    b.push_back(static_cast<uint8_t>(v >> 8));
-}
-void PutU32(std::vector<uint8_t>& b, uint32_t v) {
-    for (int i = 0; i < 4; ++i) b.push_back(static_cast<uint8_t>((v >> (i * 8)) & 0xFF));
-}
-// A row or a JSON can be long, so both take a 32-bit length; the reader bounds them against the
-// blob it is reading out of.
-void PutStr32(std::vector<uint8_t>& b, const std::wstring& w) {
-    const std::string u = coop::text::ToUtf8Exact(w);
-    PutU32(b, static_cast<uint32_t>(u.size()));
-    b.insert(b.end(), u.begin(), u.end());
-}
-
-struct Reader {
-    const uint8_t* p; size_t n; size_t off = 0;
-    bool ok = true;
-    uint8_t U8() { if (off + 1 > n) { ok = false; return 0; } return p[off++]; }
-    uint16_t U16() { if (off + 2 > n) { ok = false; return 0; } uint16_t v = static_cast<uint16_t>(p[off] | (p[off + 1] << 8)); off += 2; return v; }
-    uint32_t U32() { if (off + 4 > n) { ok = false; return 0; } uint32_t v = 0; std::memcpy(&v, p + off, 4); off += 4; return v; }
-    std::wstring Str32() {
-        const uint32_t len = U32();
-        if (!ok || len > n - off) { ok = false; return std::wstring(); }
-        std::wstring w;
-        const bool wellFormed = coop::text::FromUtf8Strict(reinterpret_cast<const char*>(p + off), len, &w);
-        off += len;
-        if (!wellFormed) { ok = false; return std::wstring(); }
-        return w;
-    }
-};
-
-
-// An empty slot is a type and nothing else. What the device still holds in its other fields is
-// residue its own eject left behind, so carrying it would put a stale disc's JSON on the wire for
-// every empty box in the connect set.
-void PackSlot(std::vector<uint8_t>& b, const Slot& s) {
-    PutU32(b, static_cast<uint32_t>(s.st.floppyType));
-    if (s.st.floppyType < 0) return;
-    PutU32(b, static_cast<uint32_t>(s.st.readWrites));
-    b.push_back(s.st.zip ? 1 : 0);
-    PutStr32(b, s.c.nametype);
-    PutStr32(b, s.c.objectData);
-    // The count and the rows that follow it are the same number or the reader desyncs, so the
-    // clamp binds both.
-    const size_t rows = s.c.data.size() < 0xFFFF ? s.c.data.size() : 0xFFFF;
-    PutU16(b, static_cast<uint16_t>(rows));
-    for (size_t i = 0; i < rows; ++i) PutStr32(b, s.c.data[i]);
-}
-
-bool ParseSlot(Reader& r, Slot& out) {
-    out.st.floppyType = static_cast<int32_t>(r.U32());
-    if (!r.ok) return false;
-    if (out.st.floppyType < 0) return true;  // empty: the type is the whole body
-    out.st.readWrites = static_cast<int32_t>(r.U32());
-    out.st.zip        = r.U8() != 0;
-    out.c.nametype    = r.Str32();
-    out.c.objectData  = r.Str32();
-    const uint16_t rows = r.U16();
-    for (uint16_t i = 0; i < rows && r.ok; ++i) out.c.data.push_back(r.Str32());
-    return r.ok;
-}
-
 // ---- devices ----
 
 // The live device list for a kind: the gamemode's server boxes, or the one laptop.
@@ -150,22 +76,10 @@ size_t ReadDevices(FS::DeviceKind kind, std::vector<void*>& out) {
     return out.size();
 }
 
-// The laptop's file rows and read-writes are the quad's (coop/interactables/laptop_buffer_sync) between two changes of
-// its occupancy, so its digest is the occupancy alone and a file edit raises no claim here.
-FS::DigestScope ScopeOf(FS::DeviceKind kind) {
-    return kind == FS::DeviceKind::Laptop ? FS::DigestScope::Occupancy : FS::DigestScope::Whole;
-}
-
-bool ReadSlotOf(FS::DeviceKind kind, void* device, Slot& out) {
-    return FS::ReadScalars(kind, device, out.st) && FS::ReadContent(kind, device, out.c);
-}
-
 // ---- state ----
 
-// Per (kind, index): the digest of the slot as this peer last published or applied it. The poll
-// compares against it, so a wire apply can never be read back as a local edit.
-std::map<uint32_t, uint64_t> g_shadow;
-std::set<uint32_t> g_retry;          // sends the transport refused
+// The shadow tables and the laptop's generation are floppy_slot_apply.cpp's.
+std::set<uint32_t> g_retry;         // sends the transport refused
 std::set<uint32_t> g_unsendable;     // slots this peer cannot put on the wire at all
 std::set<uint32_t> g_refusedOversize;  // slots whose over-ceiling claim was already logged, one line each
 
@@ -190,9 +104,7 @@ constexpr int      kMaxClaimTries = 3;
 // sweep covers edges, not a set nobody asked for. Re-send it.
 std::map<int, int> g_connectRetry;   // peer slot -> tries left
 
-// The laptop's generation: the host's count of its occupancy changes; a client's is the last canonical's.
-uint32_t g_laptopGen = 0;
-uint32_t GenOf(FS::DeviceKind kind) { return kind == FS::DeviceKind::Laptop ? g_laptopGen : 0; }
+uint32_t GenOf(FS::DeviceKind kind) { return kind == FS::DeviceKind::Laptop ? LaptopGen() : 0; }
 
 // HOST: the occupancy the current generation names. The generation moves when the laptop's occupancy does, however the
 // host comes to see it -- its sweep, its silent prime, its answer to a claim -- and at nothing else: a claim for the disc
@@ -204,7 +116,7 @@ void NoteLaptopOccupancy(void* laptop) {
     uint64_t d = 0;
     if (!FS::ReadDigest(FS::DeviceKind::Laptop, laptop, d, FS::DigestScope::Occupancy)) return;
     if (g_laptopGenKnown && d == g_laptopGenDigest) return;
-    if (g_laptopGenKnown) ++g_laptopGen;
+    if (g_laptopGenKnown) SetLaptopGen(LaptopGen() + 1);
     g_laptopGenDigest = d;
     g_laptopGenKnown = true;
 }
@@ -216,9 +128,7 @@ uint32_t g_nextSeq = 1;
 struct Rate { uint64_t windowStart = 0; int count = 0; bool warned = false; };
 std::map<uint8_t, Rate> g_rate;      // per sender slot
 
-uint32_t ShadowKey(FS::DeviceKind kind, size_t index) {
-    return (static_cast<uint32_t>(kind) << 16) | static_cast<uint32_t>(index);
-}
+uint32_t ShadowKey(FS::DeviceKind kind, size_t index) { return DeviceKey(kind, index); }
 
 bool IsHost() {
     auto* s = g_session.load(std::memory_order_acquire);
@@ -229,11 +139,6 @@ bool AnyClientReady(coop::net::Session* s) {
     for (int slot = 1; slot < static_cast<int>(coop::net::kMaxPeers); ++slot)
         if (s->IsSlotWorldReady(slot)) return true;
     return false;
-}
-
-void PrimeShadow(FS::DeviceKind kind, size_t index, void* device) {
-    uint64_t d = 0;
-    if (FS::ReadDigest(kind, device, d, ScopeOf(kind))) g_shadow[ShadowKey(kind, index)] = d;
 }
 
 // A slot this peer cannot put on the wire -- past the size ceiling, or with rows the reader will
@@ -299,51 +204,13 @@ std::vector<std::vector<uint8_t>> PackCanonicalSet(
     return blobs;
 }
 
-bool SlotEquals(FS::DeviceKind kind, const Slot& a, const Slot& b) {
-    // Two empty slots are the same slot. What each still holds in floppyReadwrites and
-    // floppyObjectData is residue its own eject left for a deferred spawn to read, not state, and
-    // comparing it would make every peer rewrite an empty box it already agrees about.
-    if (a.st.floppyType < 0 || b.st.floppyType < 0)
-        return a.st.floppyType < 0 && b.st.floppyType < 0;
-    const bool sameDisc = a.st.floppyType == b.st.floppyType && a.st.zip == b.st.zip &&
-                          a.c.nametype == b.c.nametype && a.c.objectData == b.c.objectData;
-    // The laptop holding the disc the canonical names is the canonical: its rows and read-writes are its quad's
-    // until the disc changes, and a peer's own edits since its claim are in them.
-    if (ScopeOf(kind) == FS::DigestScope::Occupancy) return sameDisc;
-    return sameDisc && a.st.readWrites == b.st.readWrites && a.c.data == b.c.data;
-}
-
 // Every change of the laptop's occupancy this lane takes -- a claim sent, a publish, a canonical written -- moves the
 // disc's rows with it, so the quad's shadow takes them there: an edit made after it is the quad's to send, and one made
-// before it rode the slot.
-void PrimeQuadIfLaptop(FS::DeviceKind kind) {
-    if (kind == FS::DeviceKind::Laptop) coop::laptop_buffer_sync::PrimeQuadBaseline();
-}
+// before it rode the slot. The apply (floppy_slot_apply.cpp) reaches this through its occupancy hook.
+void PrimeQuadForLaptop() { coop::laptop_buffer_sync::PrimeQuadBaseline(); }
 
-// Apply one slot to a live device and prime the shadow to what was written, so the next poll
-// reads no edge. A slot that already reads the incoming value is left alone: at a join most of a
-// base's boxes are empty on both peers, and writing each anyway would mint every string and swap
-// every mesh in the frame that closes the connect set. Returns true when it wrote.
-bool ApplySlot(FS::DeviceKind kind, size_t index, void* device, const Slot& s) {
-    // Two empty slots agree before either one's content is read, and at a join most of a base's
-    // boxes are that case -- reading the rows and the JSON first would mint a stale disc's record
-    // per box for a comparison that never looks at it.
-    FS::Scalars curSt{};
-    if (FS::ReadScalars(kind, device, curSt) && curSt.floppyType < 0 && s.st.floppyType < 0) {
-        PrimeShadow(kind, index, device);
-        return false;
-    }
-    Slot cur;
-    const bool read = ReadSlotOf(kind, device, cur);
-    if (read && SlotEquals(kind, cur, s)) {
-        PrimeShadow(kind, index, device);
-        return false;
-    }
-    if (s.st.floppyType < 0) FS::ClearSlot(kind, device);
-    else                     FS::WriteSlot(kind, device, s.st, s.c);
-    PrimeShadow(kind, index, device);
-    PrimeQuadIfLaptop(kind);
-    return true;
+void PrimeQuadIfLaptop(FS::DeviceKind kind) {
+    if (kind == FS::DeviceKind::Laptop) PrimeQuadForLaptop();
 }
 
 // ---- host ----
@@ -396,6 +263,7 @@ void ClientClaim(coop::net::Session* s, FS::DeviceKind kind, size_t index, void*
         ParkUnsendable(kind, index, device, "its rows did not read", 0);
         return;
     }
+    eject_back::NoteClaim(kind, index, cur);
     std::vector<uint8_t> body;
     if (!PackOne(static_cast<uint8_t>(index), cur, body)) {
         ParkUnsendable(kind, index, device, "past the size ceiling", body.size());
@@ -410,6 +278,7 @@ void ClientClaim(coop::net::Session* s, FS::DeviceKind kind, size_t index, void*
         // The claim is a report, not the truth: prime on the SENT state so the poll stops
         // re-claiming, and let the host's canonical correct it if the host said otherwise.
         PrimeShadow(kind, index, device);
+        NoteShadowDisc(kind, index, cur);
         PrimeQuadIfLaptop(kind);
         const uint32_t key = ShadowKey(kind, index);
         g_retry.erase(key);
@@ -533,6 +402,7 @@ void SweepKind(coop::net::Session* s, FS::DeviceKind kind, bool host) {
     for (size_t i = 0; i < n; ++i) {
         void* d = devices[i];
         if (!d || !R::IsLive(d)) continue;
+        if (eject_back::IsPending(kind, i)) continue;  // the slot is the eject's until it ends; its interim emptiness is no claim
         uint64_t digest = 0;
         if (!FS::ReadDigest(kind, d, digest, ScopeOf(kind))) continue;
         const uint32_t key = ShadowKey(kind, i);
@@ -557,9 +427,10 @@ void SweepKind(coop::net::Session* s, FS::DeviceKind kind, bool host) {
     }
 }
 
-}  using namespace internal;   // namespace internal, shared with floppy_slot_swap.cpp
+}  // namespace
 
 void Install(coop::net::Session* session) {
+    SetLaptopOccupancyHook(&PrimeQuadForLaptop);
     g_session.store(session, std::memory_order_release);
 }
 
@@ -567,12 +438,13 @@ void Tick() {
     if (!GT::IsGameThread()) return;
     auto* s = g_session.load(std::memory_order_acquire);
     if (!s || !s->connected()) return;
-    if (IsHost()) TickSwaps(s);
     const uint64_t now = NowMs();
     if (now < g_nextSweep) return;
     g_nextSweep = now + kSweepMs;
 
     g_asm.Sweep(std::chrono::steady_clock::now(), std::chrono::seconds(10));
+    eject_back::EnsureWatches();   // latched once all three are registered
+    eject_back::RetryHeld();       // an eject the lane could not issue is issued once the watches are live
 
     const bool host = IsHost();
     if (host) DrainConnectRetries(s);
@@ -651,23 +523,24 @@ void OnChunk(const coop::net::BlobChunkPayload& p, uint8_t senderSlot) {
                     in.st.floppyType);
             return;
         }
-        // [#39's report] What the claim replaces: an occupied slot overwritten by a claim naming another
-        // disc is a second author of this slot, which is how a live run lost a disc's content.
+        // [#39's report] A claim naming another disc than the holder is a second author of an occupied slot, which is how a
+        // live run lost a disc's content. First wins: the holder stays and the claimant is answered with its canonical.
         Slot prev;
         const bool held = ReadSlotOf(kind, devices[index], prev) && prev.st.floppyType >= 0;
+        if (held && eject_back::JudgeClaim(kind, index, senderSlot, prev, in) != eject_back::Claim::Take) {
+            // The answer goes to every peer, the author too: each converges on the holder's canonical. MTA unicasts the refusal
+            // to the requester alone (VEHICLE_ATTEMPT_FAILED, CGame.cpp:3150, :3340-3370); ours is the lane's one send path.
+            HostBroadcastOne(s, kind, index, devices[index]);
+            return;
+        }
         const std::wstring prevKey = held ? FS::ObjectDataKey(prev.c.objectData) : std::wstring();
         const std::wstring inKey = FS::ObjectDataKey(in.c.objectData);
-        if (QueueBehindHolder(kind, index, held, prevKey, inKey, in, senderSlot)) return;   // floppy_slot_swap.cpp
         ApplySlot(kind, index, devices[index], in);
         UE_LOGI("floppy_slot_sync: HOST took slot claim (device=%u type=%d rw=%d rows=%zu key "
                 "'%ls') from slot %u -- answering with the canonical; the host's slot held type %d "
-                "key '%ls' rows %zu%s", static_cast<unsigned>(index), in.st.floppyType,
+                "key '%ls' rows %zu", static_cast<unsigned>(index), in.st.floppyType,
                 in.st.readWrites, in.c.data.size(), inKey.c_str(),
-                static_cast<unsigned>(senderSlot), prev.st.floppyType, prevKey.c_str(),
-                prev.c.data.size(),
-                !held || in.st.floppyType < 0 ? ""
-                : prevKey == inKey ? " -- OVERWROTE AN OCCUPIED SLOT (same key)"
-                                   : " -- OVERWROTE AN OCCUPIED SLOT HOLDING ANOTHER DISC");
+                static_cast<unsigned>(senderSlot), prev.st.floppyType, prevKey.c_str(), prev.c.data.size());
         // The re-publish IS the acknowledgement, and it goes to the author too: if the host's own
         // copy differs from what the claim said, the author is the peer that most needs correcting.
         HostBroadcastOne(s, kind, index, devices[index]);
@@ -708,13 +581,14 @@ void OnChunk(const coop::net::BlobChunkPayload& p, uint8_t senderSlot) {
                 entries.size(), static_cast<unsigned>(count));
         return;
     }
-    int applied = 0, skipped = 0, unchanged = 0;
+    int applied = 0, skipped = 0, unchanged = 0, deferred = 0;
+    bool deferredGen = false;   // the laptop's entry waits for its eject's end, and takes the generation then
     for (const auto& entry : entries) {
         const uint8_t index = entry.first;
         const Slot& in = entry.second;
         if (index >= n || !devices[index] || !R::IsLive(devices[index])) { ++skipped; continue; }
         if (!FS::IsSlotType(in.st.floppyType)) { ++skipped; continue; }
-        g_awaiting.erase(ShadowKey(kind, index));
+        const uint32_t shadowKey = ShadowKey(kind, index);
         // [#39's report] What this write replaces. A live run applied two inserts of one disc within a
         // second, the second from a peer that had only watched, and the host kept the later one.
         // The rows and the JSON are read only behind an occupied slot, as ApplySlot reads them.
@@ -722,8 +596,23 @@ void OnChunk(const coop::net::BlobChunkPayload& p, uint8_t senderSlot) {
         Slot prev;
         const bool held = FS::ReadScalars(kind, devices[index], prevSt) && prevSt.floppyType >= 0 &&
                           ReadSlotOf(kind, devices[index], prev);
-        if (held && g_haveCanonical[kindB] && ClaimsFirst(kind, index, devices[index], prev, in)) { ++skipped; continue; }
-        if (!ApplySlot(kind, index, devices[index], in)) { ++unchanged; continue; }
+        // This peer's own disc is one it claimed (the answer is still owed), or one its slot holds that is not the disc it last
+        // applied or claimed there (put in since, no claim has reported it). A row edit of the same disc is neither. Read before
+        // anything writes the slot. A device this peer has applied nothing to yet -- the connect set's other blobs -- names none:
+        // its slots are its own save's until the host has spoken.
+        const bool awaited = g_awaiting.erase(shadowKey) != 0;
+        const auto last = g_shadowDisc.find(shadowKey);
+        const bool ownClaim = g_haveCanonical[kindB] &&
+                              (awaited || (held && last != g_shadowDisc.end() && last->second != DiscIdentity(prev.c.objectData)));
+        const auto take = eject_back::AtCanonical(kind, index, devices[index], held, prev, in, gen, ownClaim);
+        if (take == eject_back::Take::Deferred) {
+            ++deferred;
+            deferredGen = deferredGen || kind == FS::DeviceKind::Laptop;
+            continue;
+        }
+        const bool wrote = ApplySlot(kind, index, devices[index], in);
+        eject_back::NoteLanding(kind, index, take == eject_back::Take::Overwrite);
+        if (!wrote) { ++unchanged; continue; }
         ++applied;
         if (!held || in.st.floppyType < 0) continue;
         const std::wstring prevKey = FS::ObjectDataKey(prev.c.objectData);
@@ -736,10 +625,10 @@ void OnChunk(const coop::net::BlobChunkPayload& p, uint8_t senderSlot) {
                                  : "OVERWROTE AN OCCUPIED SLOT HOLDING ANOTHER DISC");
     }
     g_haveCanonical[kindB] = true;
-    if (kind == FS::DeviceKind::Laptop) g_laptopGen = gen;
-    if (applied || skipped)
+    if (kind == FS::DeviceKind::Laptop && !deferredGen) SetLaptopGen(gen);
+    if (applied || skipped || deferred)
         UE_LOGI("floppy_slot_sync: CLIENT applied canonical -- %d device(s) written, %d already "
-                "matched, %d skipped (of %zu local)", applied, unchanged, skipped, n);
+                "matched, %d skipped, %d held for an eject (of %zu local)", applied, unchanged, skipped, deferred, n);
 }
 
 void QueueConnectBroadcastForSlot(int peerSlot) {
@@ -749,7 +638,7 @@ void QueueConnectBroadcastForSlot(int peerSlot) {
     SendConnectSet(s, peerSlot);
 }
 
-uint32_t LaptopGeneration() { return g_laptopGen; }
+uint32_t LaptopGeneration() { return LaptopGen(); }
 
 bool LaptopOccupancySettled() {
     auto* s = g_session.load(std::memory_order_acquire);
@@ -772,21 +661,31 @@ void DevClaimLaptopNow() {
     SweepKind(s, FS::DeviceKind::Laptop, false);
 }
 
+namespace dev {
+void ResendClaim(uint8_t deviceKind, uint8_t index) {
+    auto* s = g_session.load(std::memory_order_acquire);
+    if (!s || !s->connected() || IsHost() || deviceKind >= FS::kDeviceKindCount) return;
+    const auto kind = static_cast<FS::DeviceKind>(deviceKind);
+    std::vector<void*> devices;
+    if (index < ReadDevices(kind, devices) && devices[index] && R::IsLive(devices[index]))
+        ClientClaim(s, kind, index, devices[index]);
+}
+}  // namespace dev
+
 void OnPeerGone(uint8_t senderSlot) {
     g_asm.ClearSlot(senderSlot);
     g_rate.erase(senderSlot);
 }
 
 void OnDisconnect() {
-    g_shadow.clear();
+    ResetApplied();
     g_retry.clear();
     g_unsendable.clear();
     g_refusedOversize.clear();
     g_awaiting.clear();
     g_connectRetry.clear();
-    ResetSwaps();   // floppy_slot_swap.cpp
+    eject_back::Reset();
     for (bool& have : g_haveCanonical) have = false;
-    g_laptopGen = 0;
     g_laptopGenDigest = 0;
     g_laptopGenKnown = false;
     FS::ResetCache();

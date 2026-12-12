@@ -201,11 +201,19 @@ lane, a batch made on another disc is answered with the canonical instead of app
 another disc is dropped, and neither end applies or sends one while its own change of the disc waits
 for the other.
 
-Two players can fill one slot inside a poll, and an insert destroys its disc's actor, so the slot and the
-claim hold the only copies. Neither is written over the other. A client whose unreported disc meets a
-canonical naming another disc claims first, and leaves the canonical unwritten. The host, given a claim
-naming another disc than the holder, runs the device's own eject and writes the claim once the eject's
-deferred spawn has read its fields.
+Two players can fill one slot inside one poll, and an insert destroys its disc's actor, so each disc
+is held by a slot or a claim and nowhere else. The host's slot keeps its first disc, as the game's own
+busy rule does for a second local insert: a claim naming another disc than the holder (by its save
+key; a record with none is compared whole) is refused and answered with the holder's canonical, and a
+claim for the holder's own record changes nothing (one for its disc with other rows updates them). The peer whose disc lost takes it back out through
+the device's own eject, the box's out-timeline or the laptop's (a laptop still sliding its last disc in
+ejects when that insert's timeline ends), and writes the canonical when the eject's timeline finishes.
+Until then its slot is the eject's: the poll skips it, a newer canonical replaces the one waiting, and
+a device destroyed or a world change drops it. The peer's disc is never written over: an eject that
+cannot run yet (the finish watches not live, or the game's eject did not take) is held and retried
+each second. The ejected disc is a prop that peer authored, so it reaches
+the others by the birth channel below. The host keeps no state for any of it, so a peer that joins or
+leaves mid-eject is given the holder's slot and nothing else. `[?]`
 
 Emptying a slot writes only what the device's own eject writes -- the type and the rows. The eject
 runs in two phases: it clears those two, and about a second later, when the carrier's timeline
@@ -318,7 +326,9 @@ an error line.
 | Map-placed coins are not enrolled as host-owned world actors. Their local collection can temporarily credit only the client until the host's balance changes | `[RD]` `coop/items/coingun_collect` leaves non-mirrored map coins native |
 | A coin mirror whose host coin is already gone is not cleared by a press: the press forwards, the host finds nothing to collect and answers nothing, and the mirror stays until the world actor's destroy removes it | `[RD]` `coop/items/coingun_collect` cancels the press and the host's unresolved branch only logs |
 | A client's earnings from a chest or an achievement reach only its own machine and are erased by the host's next broadcast | `[V]` `coop/world/balance_sync` is one-way |
-| A slot change reaches the other peer on the next poll, so up to a second plus the round trip. A player who reaches a box inside that window acts on the slot as it was: an eject of a disc the other peer has just inserted answers "No floppy disc in the slot" and is not retried. Two inserts inside that window end as a swap, not a loss: the slot's holder comes out, and the later disc takes the slot about 2.5 s on | `[V]` the lane polls at 1 Hz; `autotest_disc_race` |
+| A slot change reaches the other peer on the next poll, so up to a second plus the round trip. A player who reaches a box inside that window acts on the slot as it was: an eject of a disc the other peer has just inserted answers "No floppy disc in the slot" and is not retried. A client's insert into a slot the host has just filled is refused when the claim lands, and the client's disc comes back out of its slot as a world prop | `[V]` the lane polls at 1 Hz (`coop/interactables/floppy_slot_sync`); a faster poll would narrow the window rather than close it. `[?]` the refusal and the eject-back, until the disc race drill is run |
+| A peer that ejects a disc and inserts another inside one poll reads to the host as two discs contesting one slot: the claim carries the outcome, not the disc it replaces, so the ejected disc stands twice | `[?]` the host cannot tell this from a race (`coop/interactables/floppy_slot_eject_back`); the root is a base key on the claim, a wire change |
+| A stale empty claim, sent before the claimant saw another disc land, empties the holder: the fix carries the base key on the claim, a wire change | `[?]` an empty claim is the only way an eject crosses, so the host applies it against any holder (`JudgeClaim` in `coop/interactables/floppy_slot_eject_back`) |
 
 ## Code map
 
@@ -327,7 +337,7 @@ an error line.
 | the laptop's tab | `coop/interactables/laptop_tab` |
 | the laptop's loose equipment | `coop/interactables/laptop_parts`, `ue_wrap/devices/laptop_equipment` |
 | the GPU mining rig | `coop/props/miner_sync`, `ue_wrap/actors/miner`; `coop/dev/miner_drill` |
-| the floppy slot | `coop/interactables/floppy_slot_sync`, `coop/interactables/laptop_buffer_sync`, `ue_wrap/devices/floppy_slot`, `ue_wrap/devices/serverbox`, `ue_wrap/devices/laptop` |
+| the floppy slot | `coop/interactables/floppy_slot_sync`, `coop/interactables/floppy_slot_eject_back`, `coop/interactables/floppy_slot_wire`, `coop/interactables/laptop_buffer_sync`, `ue_wrap/devices/floppy_slot`, `ue_wrap/devices/serverbox`, `ue_wrap/devices/laptop` |
 | the inbox | `coop/world/email_sync`, `ue_wrap/world/email`, `coop/session/join_seed` |
 | the economy | `coop/world/balance_sync`, `coop/items/order_sync`, `coop/items/order_queue_sync`, `coop/items/coingun_sync`, `coop/interactables/upgrade_sync`, `ue_wrap/world/economy`, `ue_wrap/world/order_economy`, `ue_wrap/world/store_catalog`, `ue_wrap/world/upgrades` |
 | tests and probes | `coop/dev/order_selftest`, `coop/dev/floppy_selftest` |

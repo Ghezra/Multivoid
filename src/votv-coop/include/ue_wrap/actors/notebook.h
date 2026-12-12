@@ -32,6 +32,16 @@ bool IsPaperDrawWidget(void* widget);
 void* NotebookOf(void* editorWidget);
 // The live drawable paper a draw widget is open on, else null.
 void* PaperOf(void* drawWidget);
+// The drawable paper's render target (`rt`, 210 x 128) and its dynamic material (`dynmat`): both are made by the paper's BeginPlay,
+// and `rt` by initDraw once the paper has an index; null while none exists, or for a dead object or a non-paper.
+void* PaperRt(void* paper);
+void* PaperMaterial(void* paper);
+// The paper's own setup, setRt(): makes `rt` when it is absent and does nothing when it is there. False when the call did not run.
+bool PaperSetupRt(void* paper);
+// The paper's material as its BeginPlay makes it for a paper with a render target: a dynamic material of mat_paperDraw on the mesh's
+// slot 1, `tex` set to `rt`, kept in `dynmat`. True when the paper has one afterwards (made now or already there); false when `rt`,
+// the mesh or the parent material is missing.
+bool PaperSetupMaterial(void* paper);
 
 // The notebook's pages (`text`, a TArray of FString: no FText is read). False when the class or the field
 // does not resolve.

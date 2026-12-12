@@ -15,6 +15,7 @@
 #include "ui/host_session_choices.h"     // the two-row selector these questions share
 #include "ui/host_window_native.h"      // step ONE -- what Back returns to
 #include "coop/input/input_owner.h"
+#include "ui/native_pointer.h"
 #include "ui/native_screen.h"
 #include "ui/native_text_field.h"
 #include "ue_wrap/core/log.h"
@@ -316,12 +317,17 @@ void BackToHostWindow() {
 }
 
 void PollChrome() {
-    if (!coop::input::input_owner::IsForeground()) return;
+    // A hand's click needs the window in front; a drill's held pointer (ui/native_pointer) is judged against the held
+    // pointer instead, so a drill never takes the foreground from whoever is using the machine.
+    if (!ui::native_pointer::Held() && !coop::input::input_owner::IsForeground()) return;
 
     // ESC. A focused field owns it first, and this poll reads the physical key, so it asks the
     // field at the release edge (below) whether the Escape was its own; the field blurs on
     // WM_KEYDOWN, so a focus test here is always already false.
-    const bool esc = (::GetAsyncKeyState(VK_ESCAPE) & 0x8000) != 0;
+    // Under a drill's held pointer the window may be in the background, and an Escape pressed in another application
+    // is not this window's.
+    const bool escReadable = !ui::native_pointer::Held() || coop::input::input_owner::IsForeground();
+    const bool esc = escReadable && (::GetAsyncKeyState(VK_ESCAPE) & 0x8000) != 0;
     // Primed only once the key is up, or a window opening under a held Escape would close on the
     // release.
     if (!g_escPrimed) { g_escPrimed = !esc; g_prevEsc = esc; }
@@ -342,16 +348,16 @@ void PollChrome() {
     if (TF::ConsumeSubmit(g_nameField)) { DoHost(); return; }
     if (IsLocked() && TF::ConsumeSubmit(g_pwField)) { DoHost(); return; }
 
-    const bool lmb = (::GetAsyncKeyState(VK_LBUTTON) & 0x8000) != 0;
+    const bool lmb = ui::native_pointer::LeftDown();   // the OS button, or a drill's posted one
     if (!g_lmbPrimed) { g_lmbPrimed = true; g_prevLmb = lmb; return; }
     const bool released = g_prevLmb && !lmb;
     g_prevLmb = lmb;
     if (!released) return;
 
-    // Two mechanisms for two kinds of widget (native_screen.h): a real UButton answers IsHovered; a
-    // hand-built UImage must come through geometry.
-    if (g_backBtn && E::WidgetIsHovered(g_backBtn)) { BackToHostWindow(); return; }
-    if (g_hostBtn && E::WidgetIsHovered(g_hostBtn)) { DoHost(); return; }
+    // Two mechanisms for two kinds of widget (native_screen.h): a real UButton answers IsHovered (judged by geometry
+    // under a drill's held pointer); a hand-built UImage must come through geometry.
+    if (g_backBtn && NS::ButtonHovered(g_backBtn)) { BackToHostWindow(); return; }
+    if (g_hostBtn && NS::ButtonHovered(g_hostBtn)) { DoHost(); return; }
     // The cursor is resolved once for both selectors; a CursorOverWidget per row is an uncached
     // GUObjectArray walk each.
     long cx = 0, cy = 0;
@@ -506,6 +512,11 @@ bool IsOpen() { return g_page.Shown(); }
 void* LockRow()    { return g_who.bg[1]; }
 void* BackButton() { return g_backBtn; }
 bool  Locked()     { return IsLocked(); }
+void* HostButton() { return g_hostBtn; }
+void* HiddenRow()  { return g_vis.bg[1]; }
+bool  Hidden()     { return !IsListed(); }
+bool  HostAttempted() { return g_sawHostAttempt; }
+int   ConnMode()   { return g_connMode; }
 
 int PasswordLength() {
     // The field, not the ini row: the self-check proves that clicking the lock put a value in front

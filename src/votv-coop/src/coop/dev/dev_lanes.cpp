@@ -230,6 +230,8 @@
 
 #include "coop/dev/bury_drill.h"   // [dev] the host's mounds' drill: four arms and their reds
 #include "coop/dev/bury_probe.h"   // [dev] the bury lane's measure probe: spawner, mounds, puppet overlap
+#include "coop/dev/window_probe.h"   // [dev] the bay window's measure probe: dab order, every draw on rt_w
+#include "coop/dev/window_drill.h"   // [dev] the bay window's draw stream: both targets compared pixel for pixel
 #include "coop/dev/event_cue_drill.h"   // [dev] the host-only world events' drill: each event the EventCue lane shows a client
 #include "coop/dev/photo_tape_drill.h"   // [dev] a printed photo's picture and a tape's repair are the host's
 #include "coop/dev/puppet_gravgun_drill.h"   // [dev] a puppet's gravity gun component ticks nowhere but its owner's machine
@@ -454,6 +456,7 @@ void EndSession() {
     coop::dev::chipscrap_drill::OnDisconnect();  // [dev] the walk is cancelled; a host that passed waits for the joiner
     coop::dev::craft_drill::OnDisconnect();  // [dev] the client's walk is cancelled and its run judged afresh; a host that made the craft keeps it for the joiner
     coop::dev::vending_drill::OnDisconnect();  // [dev] the client's walk is cancelled and its run judged afresh; a host that finished its legs keeps the machine for the joiner
+    coop::dev::window_drill::OnDisconnect();  // [dev] the bay window drill is judged afresh in the next life
     coop::dev::cremator_fuel_drill::OnDisconnect();  // [dev] the client's walk is cancelled and its run judged afresh; a host that finished its legs keeps the machine for the joiner
     coop::dev::picture_drill::OnDisconnect();  // [dev] the client's walk is cancelled; the host's end and an INVALID (the client left mid-arm) run here too
     coop::dev::claims_drill::OnDisconnect();  // [dev] the client's walk is cancelled and the drill starts afresh
@@ -744,6 +747,8 @@ void TickDrills(coop::net::Session& session) {
     coop::dev::kdress_drill::Tick(&session);  // [dev] the Omega outfit drill (a latched enum read when off)
     coop::dev::sound_drill::Tick(&session);  // [dev] the sound relay's drill (a latched read when off)
     coop::dev::bury_probe::Tick(&session);  // [dev] the bury lane's measure probe (a latched read when off)
+    coop::dev::window_probe::Tick(&session);  // [dev] the bay window's measure probe (a latched read when off)
+    coop::dev::window_drill::Tick(&session);  // [dev] the bay window's drill (a latched enum read when off)
     coop::dev::bury_drill::Tick(&session);  // [dev] the host's mounds' drill (a latched string compare when off)
     coop::dev::event_cue_drill::Tick(&session);  // [dev] the host-only world events' drill (a latched enum read when off)
     coop::dev::photo_tape_drill::Tick(&session);  // [dev] the printer camera and tape drill (a latched enum read when off)

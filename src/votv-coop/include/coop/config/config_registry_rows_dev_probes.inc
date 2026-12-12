@@ -187,7 +187,7 @@ CFG_ENUM(building_state_drill, "building_state_drill", "dev", "off",
     "nail, n6 FAILs. nail_pin_break: a nail pinned to the world is unconstrained too, n8 FAILs. nail_hold_off: the link "
     "does not wait for its ends, the boot selftest FAILs (no rig arm). nail_replay_state_off: the join replay sends no "
     "state, n9 FAILs. Lines tagged building-state; the host ends on rig: VERDICT building-state PASS.")
-CFG_ENUM(content_drill, "content_drill", "dev", "off", "off|measure|firstdraw|formats|board|claim|cross|claimjoin|handoff|cap|share|hostile_wb", "VOTVCOOP_CONTENT_DRILL",
+CFG_ENUM(content_drill, "content_drill", "dev", "off", "off|measure|firstdraw|formats|board|claim|cross|claimjoin|handoff|cap|share|hostile_wb|paper_draw|paper_host|paper_join|paper_join_open|paper_forced|paper_stale", "VOTVCOOP_CONTENT_DRILL",
     "Drill with the measure modes and the whiteboard's proof legs. The legs (every peer, the same value; the HOST says the "
     "verdict as rig: VERDICT content PASS|FAIL|INVALID, a bound says only INVALID): board (two clients: one draws, its "
     "capture and the host's and the other client's picture agree, and the observer's bytes are the host's re-encode), claim (a "
@@ -197,7 +197,13 @@ CFG_ENUM(content_drill, "content_drill", "dev", "off", "off|measure|firstdraw|fo
     "revision gate: the next writer waits for the host's copy, the author is not held, a copy that fails opens the gate), cap (the "
     "host's wb_cap_sec ends a claim: the holder's picture applies and its re-claim is refused in the cooldown; with "
     "claims_ignore_end on the client the bound ends it), share (a join's Save with and without a board fan-out: the 20% rule), "
-    "hostile_wb (content_hostile names the arm). The reds are the content_*_off rows; content_dense_boards makes the share leg's boards heavy. The measure modes: "
+    "hostile_wb (content_hostile names the arm), and the drawable paper's legs: paper_draw (two clients: one draws and closes, the host and "
+    "the other client equal), paper_host (the host draws, a client equal), paper_forced (the host ends the drawer's claim: its "
+    "drawing still crosses), paper_join (a paper drawn before a joiner's cut and one after: the joiner equal on both), paper_join_open "
+    "(a joiner arrives while the host's paper screen is open and gets the drawing at its close), paper_stale (two clients, "
+    "content_hold_copy_ms on the clients: the second client's open of a paper whose copy is behind is refused by the revision gate, "
+    "then its copy equals the first's). Reds: content_paper_kind_off (set on the HOST of paper_draw), content_rev_off (set on the "
+    "clients of paper_stale: the open passes and the stale picture applies over the first's).The reds are the content_*_off rows; content_dense_boards makes the share leg's boards heavy. The measure modes: "
     "measure (the HOST alone, a fresh world; a client does nothing): the host spawns whiteboards and a pen around its "
     "camera, strokes some by the game's own path (initDraw, the camera swept over the board so the board's tick draws), "
     "replays the recorded segments on others through its own canvas, and prints one MEASURE <fact> = <value> line per finding: "
@@ -266,6 +272,38 @@ CFG_FLAG(bury_probe, "bury_probe", "dev", false, "VOTVCOOP_BURY_PROBE",
     "SphereOverlapActors (radius 50, Pawn, class mainPlayer_C) at each puppet finds it. Reads only, nothing on the wire. "
     "Lines tagged bury-probe; the host says 'rig: VERDICT bury-probe DONE' once the spawner, the susDirtHole, two mounds "
     "and two overlap lines are said, or 'rig: VERDICT bury-probe INVALID -- <what is missing>' 300 s after its world-ready.")
+CFG_FLAG(window_probe, "window_probe", "dev", false, "VOTVCOOP_WINDOW_PROBE",
+    "Diagnostic probe (BOTH peers; each says DONE): 'window_probe:' lines. MEASURE 1 at world-ready counts the d_window_C "
+    "actors with their keys. MEASURE 2 (the host, 10 s on) draws two overlapping 75 px dabs both ways on a scratch copy of "
+    "rt_w and hashes the pixels. MEASURE 3 (60 s from world-ready, a pre hook on K2_DrawMaterial) logs every draw the window "
+    "makes: brush, place, size, rotation, the drawing BP function and the brush's opac read from its parameter array; the host "
+    "calls dirtify once at 20 s. MEASURE 4 says whether each brush is a sponge's dynmat and what this peer's prop code says "
+    "of that sponge. Reads only; nothing on the wire except the host's one dirtify, which splotches its window. Ends "
+    "'window_probe: DONE'.")
+CFG_ENUM(window_drill, "window_drill", "dev", "off", "off|splotch|dab_held|client_cancel|gap|join", "VOTVCOOP_WINDOW_DRILL",
+    "Drill, the bay window's draw stream, TWO peers (the host and one client, mp.py --clients 1), this row on BOTH. Every arm ends with the "
+    "host's hash of the window's render target against the client's at the same stream position, said as rig: VERDICT window-drill "
+    "PASS|FAIL|INVALID (a bound says only INVALID; a client that skipped an echo after a foreign draw says INVALID, since the order "
+    "differs by one step of 255 where two dabs overlap). splotch -- the host's own dirtify draws three splotches (red window_stream_off: "
+    "the host sends none, FAIL at the host). dab_held -- the client holds a sponge and dabs the window three times through "
+    "cleanAtPoint: its own dab stays, the host draws and numbers it, the echo is skipped. client_cancel -- the client's own dirtify is "
+    "refused and its target is unchanged. gap -- with window_drop_one on the host, one draw is left out of the client's copy; the client "
+    "asks for the picture and converges (red window_gap_want_off: FAIL at the client). join -- the host draws four splotches one tick "
+    "apart once its picture of the window is handed to the joiner, while the picture is on the way, and the joiner's window must equal "
+    "the host's (no block over the margin; INVALID unless draws reached the client before its picture landed: set "
+    "content_hold_copy_ms on the client; red window_join_hold_off: FAIL).")
+CFG_FLAG(window_stream_off, "window_stream_off", "dev", false, "VOTVCOOP_WINDOW_STREAM_OFF",
+    "Developer red arm of the bay window's drill: never set; the host. The host's numbered draws of its window are not sent (a "
+    "window_draw_stream that sends no WindowDraw), so a client's window differs from the host's after the host's next splotch.")
+CFG_FLAG(window_drop_one, "window_drop_one", "dev", false, "VOTVCOOP_WINDOW_DROP_ONE",
+    "Developer knob of the bay window's drill (the gap arm): never set; the host. The first numbered draw sent after a client is "
+    "world-ready is left out of that client's copy alone, so its next draw shows a gap in the seq.")
+CFG_FLAG(window_gap_want_off, "window_gap_want_off", "dev", false, "VOTVCOOP_WINDOW_GAP_WANT_OFF",
+    "Developer red arm of the bay window's drill (the gap arm): never set; the client. A client that sees a gap in the window's stream "
+    "sends no WindowWant, so its picture is never repaired and the drill says FAIL at once.")
+CFG_FLAG(window_join_hold_off, "window_join_hold_off", "dev", false, "VOTVCOOP_WINDOW_JOIN_HOLD_OFF",
+    "Developer red arm of the bay window's drill (the join arm): never set; the client. A client awaiting the window's picture draws the "
+    "stream's draws as they arrive instead of parking them, and the older picture then overwrites them: FAIL at the host's compare.")
 CFG_ENUM(bury_drill, "bury_drill", "dev", "off", "off|mound_cross|sweep|join|pulled|dig_reveal|bury|throw_measure|shovel_fill|pile_fill|swing_pile", "VOTVCOOP_BURY_DRILL",
     "Drill, the host's mounds (coop/world/bury), TWO peers (the host and one client, mp.py --clients 1), VOTVCOOP_CAN_DIR on both, "
     "this row on BOTH. mound_cross -- after both peers are world-ready the host takes its next mound birth; the client reports its "

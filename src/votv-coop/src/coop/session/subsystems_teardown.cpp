@@ -120,7 +120,7 @@
 #include "coop/interactables/keypad_sync.h"
 #include "coop/world/sky_sync.h"
 #include "coop/world/time_sync.h"
-#include "coop/interactables/window_stroke_sync.h"
+#include "coop/interactables/window_draw_stream.h"
 #include "coop/interactables/window_sync.h"
 #include "coop/session/rig_verdict.h"  // Rearm: after DisconnectAll the connection says its own verdicts
 #include "coop/props/pile_look.h"
@@ -214,7 +214,6 @@
 #include "coop/world/cave_rock_sync.h"   // the Antibreather cave's entrance
 #include "coop/player/chair_seat.h"      // a player sitting on a chair
 #include "coop/interactables/atv_passenger.h"
-#include "coop/interactables/window_dirt_sync.h"
 #include "coop/interactables/camera_watch_sync.h"
 #include "coop/interactables/camera_aim_sync.h"
 #include "coop/interactables/camera_screen_sync.h"
@@ -385,7 +384,7 @@ DisconnectStats DisconnectAll(DisconnectEdge edge) {
     coop::comp_sync::OnDisconnect();
     coop::voice_chat::OnDisconnect();
     coop::window_sync::OnDisconnect();
-    coop::window_stroke_sync::OnDisconnect();
+    coop::window_draw_stream::OnDisconnect();
     coop::broom_stroke::OnDisconnect();  // with no session the game's broom sweeps as written
     coop::verb_lanes::OnDisconnect();  // and each verb lane's counters and summary line (a sender's queue goes with its slot)
     coop::kerfus_lanes::OnDisconnect();  // and the Kerfus lanes' records and waiting states
@@ -465,7 +464,6 @@ DisconnectStats DisconnectAll(DisconnectEdge edge) {
     coop::battery_charger_sync::OnDisconnect();  // what it told of the chargers, and its counters
     coop::agrav_sync::OnDisconnect();  // the props told lifted
     coop::car_charger_sync::OnDisconnect();  // what it told of the car chargers and batteries
-    coop::window_dirt_sync::OnDisconnect();
     coop::camera_watch_sync::OnDisconnect();
     coop::camera_aim_sync::OnDisconnect();
     coop::camera_screen_sync::OnDisconnect();

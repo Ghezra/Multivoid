@@ -12,7 +12,7 @@ namespace coop::dev::drill_marker {
 namespace {
 
 constexpr size_t kTags = static_cast<size_t>(Tag::kCount);
-constexpr uint32_t kRing = 32;   // the last tokens kept per tag, by the absolute index of the marker (24 tags x 32 x 4 B = 3 KiB)
+// The last kRing tokens are kept per tag, by the absolute index of the marker (26 tags x 1024 x 4 B = 104 KiB).
 
 std::atomic<bool> g_enabled{false};
 std::atomic<bool> g_offSaid{false};

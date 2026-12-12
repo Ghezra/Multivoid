@@ -37,18 +37,23 @@ enum class Tag : uint16_t {
     kPropActPort = 18,  // the ported families' drill: the props the host names, each step's answer, the host's states
     kPicture = 19,      // the custom picture drill: the piece the host names, the names it holds, the client's pick
     kAddComponentProbe = 20,  // the AddComponent probe's measure mode: the host's word naming the box its client measures
+    kWindow = 21,       // the bay window drill: the stream position the host marks, the client's report and its hash, the ready and acted words
     // Ghezra/Multivoid's drills, above upstream's tags:
-    kWire = 21,        // the wire drill: a client's verb sent, the host's words behind its own
-    kJoint = 22,       // the joint drill: a client's weld or strut sent, the host's words behind its own
-    kLaid = 23,        // the laid pieces drill: the piece the host names and its point count, the client's seen word
-    kCameraLane = 24,  // the camera lanes' drill: the asker's press, the witness's copies, the host's TV
-    kCount = 25,
+    kWire = 22,        // the wire drill: a client's verb sent, the host's words behind its own
+    kJoint = 23,       // the joint drill: a client's weld or strut sent, the host's words behind its own
+    kLaid = 24,        // the laid pieces drill: the piece the host names and its point count, the client's seen word
+    kCameraLane = 25,  // the camera lanes' drill: the asker's press, the witness's copies, the host's TV
+    kCount = 26,
 };
 
 // kGrime's tokens: the client's last stroke is made and every ask it sent is ahead of this marker on the ordered stream
 // (kGrimeStrokes); the client's world is announced and its sweep armed (kGrimeArmed, the join arms).
 inline constexpr uint32_t kGrimeStrokes = 1;
 inline constexpr uint32_t kGrimeArmed = 2;
+
+// How many markers per tag are kept: a drill that sends a table of numbers (the window drill's signatures) reads them in order, and
+// they must not have been overwritten by the time it does.
+inline constexpr uint32_t kRing = 1024;
 
 // Turn the door on. A drill calls it when it starts; nothing else reads a marker.
 void Enable();
@@ -65,7 +70,7 @@ void OnMarker(int senderSlot, const coop::net::DevDrillMarkerPayload& p);
 uint32_t Last(Tag tag);
 uint32_t Count(Tag tag);
 // The token of the marker received at `index` under `tag` (0-based, in arrival order): 0 before it arrived or once more than
-// 32 later ones have.
+// kRing later ones have.
 uint32_t TokenAt(Tag tag, uint32_t index);
 
 }  // namespace coop::dev::drill_marker

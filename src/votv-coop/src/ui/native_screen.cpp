@@ -41,18 +41,18 @@ FLinearColor Srgb(int r, int g, int b, float a) {
     return FLinearColor{f(r), f(g), f(b), a};
 }
 
-FLinearColor Panel()  { return Srgb(0x1A, 0x1A, 0x1A); }
+FLinearColor Panel()  { return Srgb(0x16, 0x16, 0x18); }
 FLinearColor Border() { return Srgb(0x64, 0x64, 0x64); }
-FLinearColor RowBg()  { return Srgb(0x31, 0x31, 0x31); }
-FLinearColor RowSel() { return Srgb(0x40, 0x00, 0x40); }
+FLinearColor RowBg()  { return Srgb(0x24, 0x24, 0x26); }
+FLinearColor RowSel() { return Srgb(0x4A, 0x22, 0x05); }
 FLinearColor Text()   { return Srgb(0xFF, 0xFF, 0xFF); }
 FLinearColor Accent() { return Srgb(0xFF, 0x7C, 0x00); }
-FLinearColor Hover()  { return Srgb(0xFF, 0xFF, 0x00); }
-FLinearColor Amber()  { return Srgb(0xFF, 0xBC, 0x00); }
+FLinearColor Hover()  { return Srgb(0xFF, 0xBC, 0x00); }
+FLinearColor Amber()  { return Srgb(0xFF, 0xAA, 0x00); }
 FLinearColor Dim()    { return Srgb(0xA5, 0xA5, 0xA5); }
 FLinearColor Own()    { return Srgb(0x9E, 0xEA, 0xB3); }
-FLinearColor Bad()    { return Srgb(0xFF, 0x00, 0x00); }
-FLinearColor Black()  { return Srgb(0x00, 0x00, 0x00); }
+FLinearColor Bad()    { return Srgb(0xFF, 0x30, 0x30); }
+FLinearColor Black()  { return Srgb(0x0C, 0x0C, 0x0E); }
 
 void* ReadPtr(void* base, int32_t off) {
     return (base && off >= 0) ? *reinterpret_cast<void**>(reinterpret_cast<uint8_t*>(base) + off)
@@ -205,17 +205,18 @@ bool BuildWindowShell(void* switcher, float widthPx, float heightPx, const wchar
     *reinterpret_cast<void**>(reinterpret_cast<uint8_t*>(root) + P::off::UUserWidget_WidgetTree) = tree;
     *reinterpret_cast<void**>(reinterpret_cast<uint8_t*>(tree) + P::off::UWidgetTree_RootWidget) = ovl;
 
-    // The scrim, as the game does it: a full-screen UImage with tint (0, 0, 0, 0.5) and no
-    // ResourceObject, which dims the menu behind every native sub-screen; being Visible, it absorbs
-    // a click that misses the window.
+    // The scrim: a full-screen UImage with tint (0, 0, 0, 0.55) and no ResourceObject, which dims
+    // the menu behind every native sub-screen (the game's own is 0.5; a little darker keeps the
+    // darker window readable against a bright menu); being Visible, it absorbs a click that misses
+    // the window.
     void* scrim = Spawn(L"Image", ovl);
     if (!scrim) return false;
-    U::SetImageTintRaw(scrim, FLinearColor{0.f, 0.f, 0.f, 0.5f});
+    U::SetImageTintRaw(scrim, FLinearColor{0.f, 0.f, 0.f, 0.55f});
     E::SetWidgetVisibility(scrim, 0);
     if (void* s = U::AddChild(ovl, scrim))
         U::SetSlotAlign(s, P::off::UOverlaySlot_HAlign, P::off::UOverlaySlot_VAlign, kFill, kFill);
 
-    // The window is a framed box: the game's own inst_uiBorder 9-slice around a #1A1A1A fill with
+    // The window is a framed box: the game's own inst_uiBorder 9-slice around a Panel() fill with
     // sharp corners (AddFramedBox).
     void* winBox = Spawn(L"SizeBox", ovl);
     void* winOvl = winBox ? AddFramedBox(winBox, Panel(), kBorderPx) : nullptr;
@@ -225,33 +226,40 @@ bool BuildWindowShell(void* switcher, float widthPx, float heightPx, const wchar
     U::SetSizeBoxHeight(winBox, heightPx);
     if (void* s = U::AddChild(winOvl, col)) {
         U::SetSlotAlign(s, P::off::UOverlaySlot_HAlign, P::off::UOverlaySlot_VAlign, kFill, kFill);
-        SetSlotPadding(s, P::off::UOverlaySlot_Padding, kPadPx, kPadPx, kPadPx, kPadPx);
+        // Four more than the ring: the content sits clear of the frame's inner band.
+        SetSlotPadding(s, P::off::UOverlaySlot_Padding, kPadPx + 4.f, kPadPx + 4.f, kPadPx + 4.f,
+                       kPadPx + 4.f);
     }
     U::SetContent(winBox, winOvl);
     if (void* s = U::AddChild(ovl, winBox))
         U::SetSlotAlign(s, P::off::UOverlaySlot_HAlign, P::off::UOverlaySlot_VAlign,
                         kCenter, kCenter);
 
-    // The title strip: centred, white, larger, on a bordered strip of its own. White is reserved
-    // for the title and body text; cyan appears in no VOTV menu.
+    // The title strip: centred, in the accent, on a black bordered strip of its own. Cyan appears
+    // in no VOTV menu.
+    void* titleRowPtr = nullptr;
     if (title) {
-        if (void* titleBox = AddFramedBox(col, Panel(), kBorderPx)) {
+        if (void* titleBox = AddFramedBox(col, Black(), kBorderPx)) {
             if (void* titleRow = Spawn(L"HorizontalBox", titleBox)) {
-                AddText(titleRow, title, 24, Text(), kJustCenter, 1.f);
-                if (void* s = U::AddChild(titleBox, titleRow))
+                titleRowPtr = titleRow;
+                AddText(titleRow, title, 22, Accent(), kJustCenter, 1.f);
+                if (void* s = U::AddChild(titleBox, titleRow)) {
                     U::SetSlotAlign(s, P::off::UOverlaySlot_HAlign, P::off::UOverlaySlot_VAlign,
                                     kFill, kCenter);
+                    SetSlotPadding(s, P::off::UOverlaySlot_Padding, 8.f, 6.f, 8.f, 6.f);
+                }
             }
             if (void* s = U::AddChild(col, titleBox))
-                SetSlotPadding(s, P::off::UVerticalBoxSlot_Padding, 0.f, 0.f, 0.f, kPadPx);
+                SetSlotPadding(s, P::off::UVerticalBoxSlot_Padding, 0.f, 0.f, 0.f, 8.f);
         }
     }
 
-    out.box    = winBox;
-    out.frame  = winOvl;
-    out.root   = root;
-    out.scrim  = scrim;
-    out.column = col;
+    out.box      = winBox;
+    out.root     = root;
+    out.scrim    = scrim;
+    out.column   = col;
+    out.overlay  = winOvl;
+    out.titleRow = titleRowPtr;
     return true;
 }
 
@@ -447,11 +455,12 @@ namespace {
 // rested on child order matching arranged top-to-bottom order, which a rebuilt or scrolled-out
 // list does not honour, and one violation returned no row for the whole list.
 bool Probe(void* panel, int32_t i, long cx, long cy,
-           const ue_wrap::FVector2D& panelTl, const ue_wrap::FVector2D& panelSz) {
+           const ue_wrap::FVector2D& panelTl, const ue_wrap::FVector2D& panelSz, float* topOut = nullptr) {
     void* child = U::ChildAt(panel, i);
     ue_wrap::FVector2D tl{}, sz{};
     if (!child || !U::WidgetScreenRect(child, tl, sz) || sz.X < 1.f || sz.Y < 1.f)
         return false;
+    if (topOut) *topOut = tl.Y;
     if (static_cast<long>(std::floor(tl.Y)) > cy) return false;
     // Clipped to the panel: a child scrolled out of view is not arranged, so its cached geometry is
     // whatever it was when it last was (rows have reported positions above the list's own top), and
@@ -500,6 +509,39 @@ bool SetPage(void* switcher, int32_t index) {
     return wrote;
 }
 
+namespace {
+
+// Where a vertical list's rows are painted now, from the scroll box's own state: row i's top is row0Top + i * pitch, both
+// in the absolute space WidgetScreenRect reports in. The kit's lists are uniform (one row height and one gap), so the
+// content is `count` rows of one pitch, the content's height is the scroll travel plus the view's own height, and the
+// view's offset is ViewOffsetFraction of it.
+// A list with no travel (its content fits the view) never scrolls, so no row can be stale and there is nothing to compare
+// with: `noTravel`, and the rects are what they say.
+struct ScrollModel {
+    bool  ok = false;
+    bool  noTravel = false;
+    float row0Top = 0.f;
+    float pitch = 0.f;
+};
+
+ScrollModel ReadScrollModel(void* panel, int32_t count, float panelTop) {
+    ScrollModel m;
+    ue_wrap::FVector2D tl{}, sz{}, local{};
+    float scale = 0.f, end = 0.f, frac = 0.f;
+    if (count <= 0 || !U::WidgetScreenRect(panel, tl, sz, &scale) || scale <= 0.f ||
+        !U::WidgetLocalSize(panel, local) || local.Y <= 0.f || !U::ScrollOffsetOfEnd(panel, end) ||
+        !U::ViewOffsetFraction(panel, frac))
+        return m;
+    if (end < 1.f) { m.noTravel = true; return m; }
+    const float content = end + local.Y;
+    m.pitch = content / static_cast<float>(count) * scale;
+    m.row0Top = panelTop - frac * content * scale;
+    m.ok = m.pitch > 1.f;
+    return m;
+}
+
+}  // namespace
+
 int32_t ChildAtCursor(void* panel, int32_t count, long cx, long cy, int32_t hint) {
     if (!panel || count <= 0) return -1;
     ue_wrap::FVector2D tl{}, sz{};
@@ -509,8 +551,29 @@ int32_t ChildAtCursor(void* panel, int32_t count, long cx, long cy, int32_t hint
         cy < static_cast<long>(std::floor(tl.Y)) ||
         cy >= static_cast<long>(std::floor(tl.Y + sz.Y)))
         return -1;
-    if (hint >= 0 && hint < count && Probe(panel, hint, cx, cy, tl, sz))
-        return hint;
+    // The children whose cached rect holds the cursor, and the scroll model that says which of them were painted where
+    // they claim (read once, on the first need).
+    constexpr int kMaxCandidates = 8;
+    int32_t cand[kMaxCandidates];
+    float   candTop[kMaxCandidates];
+    int     n = 0;
+    ScrollModel model;
+    bool    modelRead = false;
+    const auto consider = [&](int32_t i) {
+        float top = 0.f;
+        if (n < kMaxCandidates && Probe(panel, i, cx, cy, tl, sz, &top)) { cand[n] = i; candTop[n] = top; ++n; }
+    };
+    const auto placed = [&](int k) {
+        if (!modelRead) { model = ReadScrollModel(panel, count, tl.Y); modelRead = true; }
+        return model.ok && std::fabs(candTop[k] - (model.row0Top + static_cast<float>(cand[k]) * model.pitch)) <=
+                               0.5f * model.pitch;
+    };
+    if (hint >= 0 && hint < count) {
+        consider(hint);
+        // A hit on the previous row that was painted where it claims is the answer: rows do not overlap, so no other
+        // child can hold the cursor, and a sweep along one row costs one rect read and the scroll model.
+        if (n == 1 && (placed(0) || model.noTravel)) return hint;
+    }
     for (int32_t i = 0; i < count; ++i) {
         if (i == hint) continue;   // already probed
         // No early break on a child below the cursor: a scrolled-out child's stale rect can read
@@ -519,7 +582,32 @@ int32_t ChildAtCursor(void* panel, int32_t count, long cx, long cy, int32_t hint
         // none selectable, while the cursor sat inside a later child's rect. At most `count` rect
         // reads on a list bounded by kMaxRows, on a poll that runs only when the pointer or the
         // scroll moved.
-        if (Probe(panel, i, cx, cy, tl, sz)) return i;
+        consider(i);
+    }
+    if (n == 0) return -1;
+    // A scrolled-out child is not painted, and Slate keeps the rect it last had: after a jump of the scroll (the
+    // scrollbar's thumb, the game's own scroll-to) the rows that were in view hold their old rects in the middle of the
+    // new view, where they overlap the rows now painted there. Taking the first rect that holds the cursor named one of
+    // them, and a click chose a save that was not under the pointer. The engine's own hovered state does not serve (see
+    // above), so the answer is the child painted where the scroll puts it: its top within half a row of where the
+    // list's offset and row pitch say. Never the first in index order.
+    int pick = -1, fresh = 0;
+    for (int k = 0; k < n; ++k)
+        if (placed(k)) { pick = cand[k]; ++fresh; }
+    if (fresh == 1) return pick;
+    // Nothing to compare with (the model could not be read, or the list cannot scroll): one rect that holds the cursor
+    // is what it says, as before; several are not answered.
+    if (n == 1 && (model.noTravel || !model.ok)) return cand[0];
+    static void* sSaid[8] = {};
+    for (void*& said : sSaid) {
+        if (said == panel) return -1;
+        if (!said) {
+            said = panel;
+            UE_LOGW("native_screen: %d child(ren) of list %p hold the cursor in their cached rects and %d of them are "
+                    "painted where the scroll puts them (scroll model %s); no row is answered. A scrolled-out row keeps "
+                    "the rect it last painted; said once per list", n, panel, fresh, model.ok ? "read" : "unread");
+            break;
+        }
     }
     return -1;
 }

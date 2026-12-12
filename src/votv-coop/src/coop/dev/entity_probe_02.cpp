@@ -536,7 +536,7 @@ void GrimeStep(bool host, uint64_t t) {
     static int s_step = 0;
     static uint64_t s_next = 35000;
     void* const me = coop::players::Registry::Get().Local();
-    void* const win = coop::window_stroke_sync::Window();
+    void* const win = coop::window_draw_stream::Window();
     const uint8_t slot = host ? 0 : static_cast<uint8_t>(coop::players::Registry::Get().LocalPeerId());
     auto call = [&](const wchar_t* fn) {
         ue_wrap::ParamFrame f(R::FindDispatchFunctionCached(R::ClassOf(win), fn));
@@ -582,7 +582,7 @@ void GrimeStep(bool host, uint64_t t) {
     if (t < s_next || t > 150000u) return;
     s_next = t + 10000u;
     std::vector<uint8_t> pic;
-    const bool ok = ue_wrap::window_canvas::ReadImage(win, pic);
+    const bool ok = ue_wrap::window_canvas::ReadPicture(win, pic);
     UE_LOGI("[GRIME] %s t=%llu: its window's picture read=%d, %zu bytes, hash %08x", host ? "host" : "client",
             static_cast<unsigned long long>(t / 1000u), ok ? 1 : 0, pic.size(), GrimeFnv(pic));
     // Each peer's newest picture beside its log (`grime-<slot>.jpg`), to be compared by eye.

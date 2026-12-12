@@ -16,7 +16,6 @@ set(VOTVCOOP_FORK_SOURCES
     src/coop/creatures/furfur_haunt.cpp
     src/coop/creatures/furfur_sight.cpp
     src/coop/world/agrav_sync.cpp
-    src/coop/interactables/window_dirt_sync.cpp
     src/coop/interactables/radar_mods_sync.cpp
     src/coop/building/building_laid.cpp
     src/coop/building/building_laid_ask.cpp
@@ -27,7 +26,6 @@ set(VOTVCOOP_FORK_SOURCES
     src/coop/interactables/camera_watch_sync.cpp
     src/coop/interactables/camera_aim_sync.cpp
     src/coop/interactables/camera_screen_sync.cpp
-    src/coop/interactables/floppy_slot_swap.cpp
     src/ue_wrap/actors/photo_store.cpp
     src/coop/voice/radio_fx.cpp
     src/harness/autotest/level_visit_hook.cpp
@@ -50,7 +48,6 @@ set(VOTVCOOP_FORK_SOURCES
     src/harness/autotest/autotest_tv_state.cpp
     src/harness/autotest/autotest_level_travel.cpp
     src/harness/autotest/autotest_join_drop.cpp
-    src/harness/autotest/autotest_disc_race.cpp
     src/harness/autotest/autotest_crowbar.cpp
     src/harness/autotest/autotest_data_case.cpp
     src/harness/autotest/autotest_atv_passenger.cpp

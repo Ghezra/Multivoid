@@ -15,6 +15,7 @@
 #include "coop/net/crc32.h"
 #include "coop/object_content/content.h"
 #include "coop/object_content/kinds/whiteboard.h"
+#include "coop/object_content/kinds/paper_drawable.h"
 #include "coop/props/join_membership_sweep.h"   // RecordSelfAuthored
 
 #include "ue_wrap/actors/whiteboard.h"
@@ -29,6 +30,7 @@ namespace {
 namespace MD = coop::dev::content_measure::detail;
 namespace WB = ue_wrap::whiteboard_draw;
 namespace WBK = coop::object_content::whiteboard;
+namespace PD = coop::object_content::paper_drawable;
 
 Key g_keys[kMaxBoards] = {};
 MD::Board g_spawned[kMaxBoards];     // the host's own spawns
@@ -102,8 +104,9 @@ Key KeyOfBoard(int k) { return k >= 0 && k < kMaxBoards ? g_keys[k] : 0; }
 int BoardOfKey(Key key) {
     for (int i = 0; i < kMaxBoards; ++i)
         if (g_keys[i] != 0 && g_keys[i] == key) return i;
-    // A joiner is told nothing before its world loads: in the claimjoin leg the one board it hears of is board 0.
-    if (key != 0 && !IsHost() && CurrentLeg() == Leg::ClaimJoin && g_keys[0] == 0) {
+    // A joiner is told nothing before its world loads: in the claimjoin leg and the paper_join_open leg the one board it hears of is
+    // board 0 (the owed picture of the open leg can land before the host names the key, and its event is then still the board's).
+    if (key != 0 && !IsHost() && (CurrentLeg() == Leg::ClaimJoin || CurrentLeg() == Leg::PaperJoinOpen) && g_keys[0] == 0) {
         g_keys[0] = key;
         return 0;
     }
@@ -111,11 +114,13 @@ int BoardOfKey(Key key) {
 }
 
 void* SurfaceOfBoard(int k) {
+    if (PaperLeg()) return PaperOfBoard(k);
     const Key key = KeyOfBoard(k);
     return key != 0 ? WBK::drill::SurfaceOf(key) : nullptr;
 }
 
 bool SpawnBoards(int n) {
+    if (PaperLeg()) return SpawnPapers(n);
     for (int i = 0; i < n && i < kMaxBoards; ++i) {
         if (g_spawned[i].prop.Alive()) continue;
         if (!MD::SpawnBoard(g_spawned[i], i)) return false;
@@ -124,6 +129,7 @@ bool SpawnBoards(int n) {
 }
 
 bool BoardsKnown(int n) {
+    if (PaperLeg()) return PapersKnown(n);
     for (int i = 0; i < n && i < kMaxBoards; ++i) {
         if (!MD::Ready(g_spawned[i])) return false;
         Key key = 0;
@@ -144,6 +150,7 @@ bool EnsurePen() {
 }
 
 bool PenDown(int k) {
+    if (PaperLeg()) return PaperOpen(k);
     void* const s = SurfaceOfBoard(k);
     if (!s || !EnsurePen()) return false;
     PrimePen(s);
@@ -151,11 +158,13 @@ bool PenDown(int k) {
 }
 
 bool PenUp(int k) {
+    if (PaperLeg()) return PaperClose(k);
     void* const s = SurfaceOfBoard(k);
     return s && WB::InitDraw(s, false, g_pen.Get());
 }
 
 bool CanvasOpenOn(int k) {
+    if (PaperLeg()) return PaperOpenOn(k);
     bool canvas = false, active = false;
     void* const s = SurfaceOfBoard(k);
     return s && WB::ReadFlags(s, canvas, active) && canvas && active;
@@ -164,6 +173,7 @@ bool CanvasOpenOn(int k) {
 const char* InkWhy() { return g_inkWhy; }
 
 bool Ink(int k, int variant) {
+    if (PaperLeg()) return PaperStroke(k, variant);
     void* const s = SurfaceOfBoard(k);
     int32_t w = 0, h = 0;
     if (!s || !WB::ResolutionOf(s, w, h)) {
@@ -205,6 +215,7 @@ bool InkMany(int k, int rows) {
 }
 
 bool Readback(int k, std::vector<uint8_t>& png) {
+    if (PaperLeg()) return PaperReadback(k, png);
     void* const s = SurfaceOfBoard(k);
     if (!s) return false;
     WB::FlushRenderThread();
@@ -232,7 +243,7 @@ void RunSteps() {
         Ev done;
         done.code = PUpDone;
         done.k = st.k;
-        done.aux = coop::object_content::WriteBusy(WBK::kKind, KeyOfBoard(st.k)) ? 1u : 0u;
+        done.aux = coop::object_content::WriteBusy(PaperLeg() ? PD::kKind : WBK::kKind, KeyOfBoard(st.k)) ? 1u : 0u;
         Emit(done);
         if (!open) {
             for (size_t i = 0; i < g_steps.size();) {
@@ -243,7 +254,13 @@ void RunSteps() {
         return;
     }
     case Op::Ink:
-        if (!Ink(st.k, st.variant)) Invalid("the ink on board %d did not draw: %s", st.k, InkWhy());
+        if (!Ink(st.k, st.variant)) return Invalid("the ink on board %d did not draw: %s", st.k, InkWhy());
+        if (PaperLeg()) {
+            Ev inked;
+            inked.code = PInked;
+            inked.k = st.k;
+            Emit(inked);
+        }
         return;
     }
 }

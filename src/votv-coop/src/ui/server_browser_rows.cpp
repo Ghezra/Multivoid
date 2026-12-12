@@ -59,11 +59,11 @@ constexpr int   kMaxRows  = 64;
 const FLinearColor kRowBg  = NS::RowBg();   // a list row at rest; selected, the kit's skin fills it
 const FLinearColor kText   = NS::Text();    // the default: most text is white
 const FLinearColor kAccent = NS::Accent();  // orange -- the interactive accent
-const FLinearColor kHover  = NS::Hover();   // #FFFF00 -- hover, on the text AND the frame
+const FLinearColor kHover  = NS::Hover();   // hover, on the text AND the frame
 const FLinearColor kAmber  = NS::Amber();   // value emphasis; the mismatch tint
 const FLinearColor kDim    = NS::Dim();     // secondary text (measured, not guessed)
 const FLinearColor kOwn    = NS::Own();     // "your server" row
-const FLinearColor kBad    = NS::Bad();     // #FF0000 -- the join gate will refuse this one
+const FLinearColor kBad    = NS::Bad();     // red -- the join gate will refuse this one
 // A stale row is the same colours at 40% alpha, never a different hue (MTA's bMaybeOffline dims
 // rather than recolours): a confidence, not a category.
 FLinearColor Faded(const FLinearColor& c) { return FLinearColor{c.R, c.G, c.B, 0.40f}; }
@@ -107,7 +107,7 @@ uint64_t g_lastDataGen  = 0;   // the DATA generation the stamp above was taken 
 struct Cell { float width; };   // 0 = the name: the row's Fill, whatever the others leave
 constexpr Cell kCells[4] = {
     {0.f},     // name        -- accent orange, left
-    {60.f},    // mismatch    -- #FF0000, left, EMPTY unless the join gate would refuse
+    {60.f},    // mismatch    -- red, left, EMPTY unless the join gate would refuse
     {71.f},    // link        -- dim, left: "Relay", "Direct", "LAN", or "--" when the host reports no one
     {149.f},   // "Players: n/m" -- white, right
 };
@@ -182,8 +182,9 @@ void* AddFixedText(void* hb, int32_t size, const FLinearColor& col, uint8_t just
 }
 
 // One row: USizeBox(64) -> UOverlay (the kit's AddFramedBox: edge, face) -> UHorizontalBox of the
-// lock cell, the name's text and three SizeBoxed texts. No UButton: the native row's own button_select draws nothing in all
-// three states, and a UButton would add a press visual to suppress. The frame images are
+// lock cell, the name's text and three SizeBoxed texts. No UButton: the native row's own
+// button_select draws nothing in all three states, and a UButton would add a press visual to
+// suppress. The frame images are
 // HitTestInvisible; the hit test reads the SizeBox's rect (native_screen::ChildAtCursor).
 void* BuildRow(void* parent) {
     void* box = Spawn(L"SizeBox", parent);
@@ -194,8 +195,8 @@ void* BuildRow(void* parent) {
     if (!ovl || !hb) return nullptr;
     if (void* s = U::AddChild(ovl, hb)) {
         U::SetSlotAlign(s, P::off::UOverlaySlot_HAlign, P::off::UOverlaySlot_VAlign, kFill, kFill);
-        // The row's inner gutter, left only: every weighted cell already carries AddText's 18 px
-        // right gutter, so a right pad would double-inset the player count.
+        // The row's inner gutter, left only: the name carries AddText's 18 px right gutter and each
+        // fixed cell its slot's (AddFixedText), so a right pad would double-inset the player count.
         NS::SetSlotPadding(s, P::off::UOverlaySlot_Padding, 10.f, 0.f, 0.f, 0.f);
     }
     // The lock cell comes first and is present on every row (hidden when the lobby is open): a cell
@@ -216,6 +217,8 @@ void* BuildRow(void* parent) {
 // (cached_obj_ref.h: the world stamp is inert for UMG, and a hand-spawned widget captures serial
 // 0). The panel's Slots is the authority.
 struct RowParts { void* box; void* edge; void* face; void* lock; void* text[kCellCount]; };
+// WARM: one GetContent dispatch per fixed cell (three) on top of the row's own, per row of a Sync (a fetch's arrival) and
+// per hover change, never per frame.
 bool RowPartsAt(int32_t i, RowParts& out) {
     out = RowParts{};
     void* box = U::ChildAt(g_list, i);

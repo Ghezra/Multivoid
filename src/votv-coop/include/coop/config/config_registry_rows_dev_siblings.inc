@@ -142,3 +142,7 @@
 #include "coop/config/config_registry_rows_dev_camera_lane.inc"
 // The joint lane's drill and its red arms: their own file, one concept.
 #include "coop/config/config_registry_rows_dev_joint.inc"
+// The hosting window's drill: its own file, one concept.
+#include "coop/config/config_registry_rows_dev_host_window.inc"
+// The server browser's resize drill: its own file, one concept.
+#include "coop/config/config_registry_rows_dev_browser_resize.inc"

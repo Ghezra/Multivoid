@@ -73,7 +73,7 @@
 #include "ue_wrap/actors/floppy_disc.h"
 #include "ue_wrap/core/field_io.h"
 #include "ue_wrap/devices/window_canvas.h"
-#include "coop/interactables/window_stroke_sync.h"
+#include "coop/interactables/window_draw_stream.h"
 #include "ue_wrap/core/object_index.h"
 #include "ue_wrap/core/script_gate.h"
 #include "ue_wrap/facts/function_row.h"

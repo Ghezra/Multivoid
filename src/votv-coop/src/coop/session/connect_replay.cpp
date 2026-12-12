@@ -123,7 +123,6 @@
 #include "coop/interactables/car_charger_sync.h"
 #include "coop/props/bucket_sync.h"
 #include "coop/props/prop_rest_sync.h"  // the joiner's rest rest pass
-#include "coop/interactables/window_dirt_sync.h"
 #include "coop/world/agrav_sync.h"  // the float's show, while it floats
 #include "coop/interactables/camera_screen_sync.h"  // every camera renamed, every TV set
 #include "coop/interactables/camera_aim_sync.h"  // every camera turned
@@ -296,7 +295,6 @@ void ConnectReplayForSlot(int slot) {
     // Every remote drone's switch and energy.
     coop::rdrone_sync::SendJoinSnapshotForSlot(slot);
     // The bay window's grime as the host's window shows it now.
-    coop::window_dirt_sync::SendJoinSnapshotForSlot(slot);
     // Every camera some player watches.
     coop::camera_watch_sync::SendJoinSnapshotForSlot(slot);
     // Every door a hit left ajar, as it stands.

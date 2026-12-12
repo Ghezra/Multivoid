@@ -118,7 +118,16 @@ void Note(const Event& e) {
     if (g_observer) g_observer(e);
 }
 
+namespace {
+thread_local bool t_noReds = false;
+}  // namespace
+
+NoRedsScope::NoRedsScope() { t_noReds = true; }
+NoRedsScope::~NoRedsScope() { t_noReds = false; }
+
 const Reds& Red() {
+    static const Reds none;
+    if (t_noReds) return none;
     static const Reds reds = [] {
         Reds r;
         r.claimOff = coop::config::ResolveFlag(coop::config_registry::rows::content_claim_off);
@@ -134,6 +143,7 @@ const Reds& Red() {
         r.structureOff = coop::config::ResolveFlag(coop::config_registry::rows::content_structure_off);
         r.strikeOff = coop::config::ResolveFlag(coop::config_registry::rows::content_strike_off);
         r.budgetOff = coop::config::ResolveFlag(coop::config_registry::rows::content_budget_off);
+        r.paperKindOff = coop::config::ResolveFlag(coop::config_registry::rows::content_paper_kind_off);
         r.capSec = static_cast<uint32_t>(coop::config::ResolveInt(coop::config_registry::rows::wb_cap_sec));
         return r;
     }();

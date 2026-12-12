@@ -15,8 +15,6 @@
 #include "coop/world/halloween_sync.h"
 #include "coop/world/easter_sync.h"
 #include "coop/world/arir_rep_sync.h"
-#include "coop/interactables/window_dirt_sync.h"
-#include "coop/interactables/window_stroke_sync.h"
 #include "coop/interactables/camera_screen_sync.h"  // a camera's name and a TV's camera, the host's
 #include "coop/interactables/camera_aim_sync.h"  // a camera turned by any player, the host's
 #include "coop/interactables/camera_watch_sync.h"  // a camera watched by any player, the host's  // the bay window's grime picture, the host's  // a frame's or poster's custom picture name, the host's
@@ -203,53 +201,6 @@ bool HandleForkWorldEvent(net::Session& session, const net::Session::ReliableMes
         net::BlobChunkPayload chunk{};
         std::memcpy(&chunk, msg.payload, sizeof(chunk));
         ::coop::building_ask::OnChunk(chunk, msg.senderPeerSlot);
-        break;
-    }
-    case net::ReliableKind::WindowImage: {
-        if (!ToClient(session, msg)) { DropWay(msg); break; }
-        // HOST->ALL, chunked (coop/interactables/window_dirt_sync); the handler takes the host's alone.
-        if (session.role() == net::Role::Host || msg.payloadLen != sizeof(net::BlobChunkPayload)) {
-            UE_LOGW("event_feed: a window picture part the wrong way or of %zu bytes from slot %d -- dropping",
-                    static_cast<size_t>(msg.payloadLen), msg.senderPeerSlot);
-            break;
-        }
-        net::BlobChunkPayload chunk{};
-        std::memcpy(&chunk, msg.payload, sizeof(chunk));
-        ::coop::window_dirt_sync::OnChunk(chunk, msg.senderPeerSlot);
-        break;
-    }
-    case net::ReliableKind::WindowTile: {
-        if (!ToClient(session, msg)) { DropWay(msg); break; }
-        // HOST->ALL, chunked: one tile of the window's picture (coop/interactables/window_dirt_sync), the host's alone.
-        if (session.role() == net::Role::Host || msg.payloadLen != sizeof(net::BlobChunkPayload)) {
-            UE_LOGW("event_feed: a window tile part the wrong way or of %zu bytes from slot %d -- dropping",
-                    static_cast<size_t>(msg.payloadLen), msg.senderPeerSlot);
-            break;
-        }
-        net::BlobChunkPayload chunk{};
-        std::memcpy(&chunk, msg.payload, sizeof(chunk));
-        ::coop::window_dirt_sync::OnTileChunk(chunk, msg.senderPeerSlot);
-        break;
-    }
-    case net::ReliableKind::WindowSplotch: {
-        // HOST->ALL: a dirt splotch the host's window drew (coop/interactables/window_stroke_sync). Its values land in
-        // a canvas draw, so each is bounded here, as a dab's is.
-        if (session.role() == net::Role::Host || msg.senderPeerSlot != 0 ||
-            msg.payloadLen != sizeof(net::WindowSplotchPayload)) {
-            UE_LOGW("event_feed: a window splotch the wrong way or of %zu bytes from slot %d -- dropping",
-                    static_cast<size_t>(msg.payloadLen), msg.senderPeerSlot);
-            break;
-        }
-        net::WindowSplotchPayload sp{};
-        std::memcpy(&sp, msg.payload, sizeof(sp));
-        if (!std::isfinite(sp.x) || !std::isfinite(sp.y) || !std::isfinite(sp.size) || !std::isfinite(sp.rot) ||
-            sp.size <= 0.f || sp.size > 512.f || sp.x < -512.f || sp.x > 2157.f || sp.y < -512.f || sp.y > 1024.f ||
-            sp.rot < -720.f || sp.rot > 720.f) {
-            UE_LOGW("event_feed: a window splotch out of range (x=%.1f y=%.1f size=%.1f rot=%.1f) -- dropping", sp.x,
-                    sp.y, sp.size, sp.rot);
-            break;
-        }
-        ::coop::window_stroke_sync::OnSplotch(sp);
         break;
     }
     case net::ReliableKind::RdroneState: {

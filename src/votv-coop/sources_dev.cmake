@@ -63,6 +63,10 @@ set(VOTVCOOP_DEV_SOURCES
     src/coop/dev/spawn_match_probe.cpp
     src/coop/dev/native_text_probe.cpp
     src/coop/dev/browser_filter_drill.cpp
+    src/coop/dev/host_window_drill.cpp
+    src/coop/dev/browser_resize_drill.cpp
+    src/coop/dev/host_window_rules_judge.cpp
+    src/coop/dev/posted_click.cpp
     src/coop/dev/browser_state_drill.cpp
     src/coop/dev/f1_tour_drill.cpp
     src/coop/dev/f1_search_drill.cpp
@@ -143,6 +147,7 @@ set(VOTVCOOP_DEV_SOURCES
     src/coop/dev/stats_probe.cpp
     src/coop/dev/stat_order_drill.cpp
     src/coop/dev/chat_drill.cpp
+    src/coop/dev/chat_drill_bubble.cpp
     src/coop/dev/chat_drill_complete.cpp
     src/coop/dev/chat_drill_rich.cpp
     src/coop/dev/l10n_drill.cpp
@@ -457,6 +462,8 @@ set(VOTVCOOP_DEV_SOURCES
     src/coop/dev/content_proof_forge.cpp
     src/coop/dev/content_proof_hostile.cpp
     src/coop/dev/content_proof_noise.cpp
+    src/coop/dev/content_proof_paper.cpp
+    src/coop/dev/content_proof_paper_legs.cpp
     src/coop/dev/content_proof_share.cpp
     src/coop/dev/client_model_probe.cpp
     src/coop/dev/atv_eject_drill.cpp
@@ -639,6 +646,7 @@ set(VOTVCOOP_DEV_SOURCES
     src/coop/dev/puppet_blast_probe.cpp
     src/coop/dev/drive_box_drill.cpp
     src/coop/dev/bulk_record_drill.cpp
+    src/coop/dev/bulk_record_drill_put.cpp
     src/coop/dev/drive_deny_drill.cpp
     src/coop/dev/roach_drill.cpp
     src/coop/dev/a1_drill.cpp
@@ -726,6 +734,10 @@ set(VOTVCOOP_DEV_SOURCES
     src/coop/dev/bury_drill_use_host.cpp
     src/coop/dev/bury_mound_walk.cpp
     src/coop/dev/bury_probe.cpp
+    src/coop/dev/window_drill.cpp
+    src/coop/dev/window_drill_signature.cpp
+    src/coop/dev/window_probe.cpp
+    src/coop/dev/window_probe_order.cpp
     src/coop/dev/event_cue_drill.cpp
     src/coop/dev/event_cue_drill_arms.cpp
     src/coop/dev/puppet_gravgun_drill.cpp

@@ -33,7 +33,8 @@
 #include "coop/props/container_contents_sync.h"  // the container stack slice lane
 #include "coop/props/trash_pile_sync.h"
 #include "coop/interactables/turbine_sync.h"
-#include "coop/interactables/window_stroke_sync.h"
+#include "coop/interactables/window_draw_stream.h"
+#include "coop/object_content/kinds/window_grime.h"  // WindowWant: the host answers with the window's picture
 #include "coop/interactables/window_sync.h"
 
 #include "ue_wrap/core/log.h"
@@ -279,11 +280,11 @@ bool HandleStateEvent(net::Session& session,
         break;
     }
     case net::ReliableKind::WindowStroke: {
-        // One sponge dab on the bay window's dirt render target, from whichever peer stroked it
-        // (the host relays a client's). The values land in a canvas draw, so each is bounded here:
+        // One sponge dab on the bay window's dirt render target, a client's intent (the host draws it, numbers it and sends it
+        // on as a WindowDraw). The values land in a canvas draw, so each is bounded here:
         // a NaN or an out-of-texture size is undefined GPU work rather than a visible mistake.
-        if (msg.payloadLen < sizeof(net::WindowStrokePayload)) {
-            UE_LOGW("event_feed: WindowStroke payload too short (%zu < %zu)",
+        if (msg.payloadLen != sizeof(net::WindowStrokePayload)) {
+            UE_LOGW("event_feed: WindowStroke payload is %zu bytes, not %zu",
                     static_cast<size_t>(msg.payloadLen), sizeof(net::WindowStrokePayload));
             break;
         }
@@ -302,7 +303,47 @@ bool HandleStateEvent(net::Session& session,
             (msg.senderPeerSlot >= 0 && msg.senderPeerSlot < net::kMaxPeers)
                 ? static_cast<uint8_t>(msg.senderPeerSlot)
                 : static_cast<uint8_t>(0xFF);
-        coop::window_stroke_sync::OnReliable(sp, senderSlot);
+        coop::window_draw_stream::OnIntent(sp, senderSlot);
+        break;
+    }
+    case net::ReliableKind::WindowDraw: {
+        // One numbered draw of the host's window. The values land in a canvas draw, so the length is exact and each value is
+        // held to what the game's own draws produce: a sponge's square dab at no rotation, the dirt splotch's square of 10 to
+        // 200 pixels at 0 to 360 degrees placed over the window and the margin of the splotch's own roll.
+        if (msg.payloadLen != sizeof(net::WindowDrawPayload)) {
+            UE_LOGW("event_feed: WindowDraw payload is %zu bytes, not %zu", static_cast<size_t>(msg.payloadLen),
+                    sizeof(net::WindowDrawPayload));
+            break;
+        }
+        net::WindowDrawPayload dp{};
+        std::memcpy(&dp, msg.payload, sizeof(dp));
+        const bool finite = std::isfinite(dp.x) && std::isfinite(dp.y) && std::isfinite(dp.w) && std::isfinite(dp.h) &&
+                            std::isfinite(dp.rot) && std::isfinite(dp.opac) && std::isfinite(dp.col);
+        const bool splotch = dp.brush == 0;
+        const bool placed = finite && dp.brush <= 1 && dp.originSlot < net::kMaxPeers && dp.w == dp.h &&
+                            dp.opac >= 0.0f && dp.opac <= 4.0f && dp.col >= 0.0f && dp.col <= 1.0f &&
+                            (splotch ? (dp.w >= 10.0f && dp.w <= 200.0f && dp.rot >= 0.0f && dp.rot <= 360.0f &&
+                                        dp.x >= -300.0f && dp.x <= 1945.0f && dp.y >= -300.0f && dp.y <= 812.0f)
+                                     : (dp.w > 0.0f && dp.w <= 512.0f && dp.rot == 0.0f && dp.x >= -512.0f &&
+                                        dp.x <= 2157.0f && dp.y >= -512.0f && dp.y <= 1024.0f));
+        if (!placed) {
+            UE_LOGW("event_feed: WindowDraw seq %u out of range (brush=%u x=%.1f y=%.1f w=%.1f h=%.1f rot=%.1f opac=%.2f col=%.2f)"
+                    " -- dropping", dp.seq, static_cast<unsigned>(dp.brush), dp.x, dp.y, dp.w, dp.h, dp.rot, dp.opac, dp.col);
+            break;
+        }
+        coop::window_draw_stream::OnDraw(dp);
+        break;
+    }
+    case net::ReliableKind::WindowWant: {
+        // A client behind the window's stream asks for its picture; the host answers that slot alone, paced per slot.
+        if (msg.payloadLen != sizeof(net::WindowWantPayload) || msg.senderPeerSlot < 1 || msg.senderPeerSlot >= net::kMaxPeers) {
+            UE_LOGW("event_feed: WindowWant of %zu bytes from slot %d refused", static_cast<size_t>(msg.payloadLen),
+                    static_cast<int>(msg.senderPeerSlot));
+            break;
+        }
+        net::WindowWantPayload wp{};
+        std::memcpy(&wp, msg.payload, sizeof(wp));
+        coop::object_content::window_grime::OnWant(msg.senderPeerSlot, wp.key);
         break;
     }
     case net::ReliableKind::GrimeState:

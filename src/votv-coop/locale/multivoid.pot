@@ -7,6 +7,11 @@ msgstr ""
 "Content-Transfer-Encoding: 8bit\n"
 "Plural-Forms: nplurals=INTEGER; plural=EXPRESSION;\n"
 
+#: src/ui/host_window_native.cpp
+#, c-format
+msgid "  (+%llu bkp)"
+msgstr ""
+
 #: src/ui/chat_input.cpp
 #, c-format
 msgid "  ... (%1$d/%2$d)"
@@ -46,6 +51,13 @@ msgstr ""
 msgid ""
 "%1$s  |  %2$s\n"
 "Can wreck a save: Ctrl+click to trigger."
+msgstr ""
+
+#: src/ui/host_window_details.cpp
+#, c-format
+msgid ""
+"%1$s  |  Day %2$d\n"
+"%3$d pts  |  HP %4$.0f/%5$.0f"
 msgstr ""
 
 #: src/coop/content_policy/transfer_hud.cpp
@@ -369,6 +381,11 @@ msgstr ""
 msgid "%d online"
 msgstr ""
 
+#: src/ui/host_window_details.cpp
+#, c-format
+msgid "%d pts"
+msgstr ""
+
 #: src/ui/server_browser_panels.cpp
 #, c-format
 msgid "%d relayed"
@@ -487,6 +504,10 @@ msgstr ""
 msgid "(your server)"
 msgstr ""
 
+#: src/ui/host_window_native.cpp
+msgid "+  New game"
+msgstr ""
+
 #: src/coop/dev/event_trigger.cpp
 msgid "2nd Victor server break"
 msgstr ""
@@ -538,6 +559,10 @@ msgstr ""
 
 #: src/coop/dev/event_trigger.cpp
 msgid "ATV teleport"
+msgstr ""
+
+#: src/ui/host_window_conn.cpp
+msgid "AUTOMATIC  (recommended)"
 msgstr ""
 
 #: src/ui/host_save_picker.cpp
@@ -632,12 +657,21 @@ msgstr ""
 msgid "Available while you are in someone else's game and the setting is \"Ask me\"."
 msgstr ""
 
-#: src/ui/host_save_picker.cpp
+#: src/ui/host_save_picker.cpp src/ui/host_window_details.cpp
 msgid "BACKUPS"
+msgstr ""
+
+#: src/ui/host_window_details.cpp
+#, c-format
+msgid "BACKUPS (%llu)"
 msgstr ""
 
 #: src/coop/dev/event_trigger.cpp
 msgid "BLACK fog + eyer_C ghosts (mainGamemode)"
+msgstr ""
+
+#: src/ui/host_window_native.cpp
+msgid "Back"
 msgstr ""
 
 #: src/ui/host_save_picker.cpp
@@ -675,6 +709,10 @@ msgstr ""
 
 #: src/coop/building/building_inert.cpp
 msgid "Building is done by the host for now."
+msgstr ""
+
+#: src/ui/host_window_conn.cpp
+msgid "CONNECTION"
 msgstr ""
 
 #: src/ui/end_reason_dialog.cpp
@@ -766,6 +804,11 @@ msgstr ""
 
 #: src/ui/host_save_picker.cpp
 msgid "Conflict version!"
+msgstr ""
+
+#: src/ui/host_window_native.cpp
+#, c-format
+msgid "Conflict version! %1$s, game %2$s. Next again to launch."
 msgstr ""
 
 #: src/coop/session/player_handshake.cpp
@@ -875,6 +918,10 @@ msgstr ""
 msgid "Count"
 msgstr ""
 
+#: src/ui/host_window_native.cpp
+msgid "Create fresh world"
+msgstr ""
+
 #: src/coop/dev/event_trigger.cpp
 msgid "Creature"
 msgstr ""
@@ -901,6 +948,10 @@ msgstr ""
 
 #: src/ui/link_format.cpp
 msgid "DIRECT"
+msgstr ""
+
+#: src/ui/host_window_conn.cpp
+msgid "DIRECT  (you forward a port)"
 msgstr ""
 
 #: src/ui/host_save_picker.cpp
@@ -1097,6 +1148,10 @@ msgstr ""
 
 #: src/ui/host_save_picker.cpp
 msgid "Friends on your own network can join with no forwarding at all."
+msgstr ""
+
+#: src/ui/host_window_conn.cpp
+msgid "Friends reach your PC. No server involved."
 msgstr ""
 
 #: src/ui/dev_menu.cpp
@@ -1337,6 +1392,11 @@ msgstr ""
 msgid "Mode"
 msgstr ""
 
+#: src/ui/host_save_picker.cpp
+#, c-format
+msgid "Mode: %1$s  |  Day %2$d"
+msgstr ""
+
 #: src/ui/hud.cpp
 msgid "More custom content is offered -- F1 > Custom content > From servers"
 msgstr ""
@@ -1360,6 +1420,10 @@ msgstr ""
 
 #: src/ui/browser_input_screens.cpp
 msgid "Multivoid  -  Direct connect"
+msgstr ""
+
+#: src/ui/host_window_native.cpp
+msgid "Multivoid  -  Host Game"
 msgstr ""
 
 #: src/ui/browser_input_screens.cpp
@@ -1408,6 +1472,10 @@ msgstr[1] ""
 msgid "NET  offline"
 msgstr ""
 
+#: src/ui/host_window_details.cpp
+msgid "NEW WORLD"
+msgstr ""
+
 #: src/ui/host_save_picker.cpp
 msgid "Name"
 msgstr ""
@@ -1442,6 +1510,10 @@ msgstr ""
 
 #: src/ui/host_save_picker.cpp
 msgid "New Game (Story):"
+msgstr ""
+
+#: src/ui/host_window_native.cpp
+msgid "Next"
 msgstr ""
 
 #: src/ui/nameplate_pane.cpp
@@ -1482,6 +1554,10 @@ msgstr ""
 
 #: src/ui/scoreboard.cpp
 msgid "No players."
+msgstr ""
+
+#: src/ui/host_window_details.cpp
+msgid "No preview"
 msgstr ""
 
 #: src/ui/admin_panel.cpp
@@ -1562,6 +1638,14 @@ msgstr ""
 msgid "Off"
 msgstr ""
 
+#: src/ui/host_window_rules.cpp
+msgid "OFF"
+msgstr ""
+
+#: src/ui/host_window_rules.cpp
+msgid "ON"
+msgstr ""
+
 #: src/ui/nameplate_pane.cpp
 msgid "Off = other players no longer see the floating name and health bar over your head, including players who join later. Remembered for next time."
 msgstr ""
@@ -1606,7 +1690,7 @@ msgstr ""
 msgid "Open or join a world, then press Refresh."
 msgstr ""
 
-#: src/ui/world_rules_panel.cpp
+#: src/ui/host_window_rules.cpp src/ui/world_rules_panel.cpp
 msgid "Other"
 msgstr ""
 
@@ -1616,6 +1700,10 @@ msgstr ""
 
 #: src/ui/text_size_pane.cpp
 msgid "Overlay fonts (per surface):"
+msgstr ""
+
+#: src/ui/host_window_rules.cpp
+msgid "Overview"
 msgstr ""
 
 #: src/ui/scoreboard.cpp
@@ -1716,6 +1804,11 @@ msgstr ""
 
 #: src/coop/bug_report/report_form.cpp
 msgid "Please describe what happened (at least 20 characters)."
+msgstr ""
+
+#: src/ui/host_save_picker.cpp
+#, c-format
+msgid "Points: %1$d  |  HP: %2$.0f/%3$.0f"
 msgstr ""
 
 #: src/ui/cheat_economy_pane.cpp
@@ -1861,6 +1954,10 @@ msgstr ""
 msgid "Rescan devices"
 msgstr ""
 
+#: src/ui/host_window_rules.cpp
+msgid "Reset defaults"
+msgstr ""
+
 #: src/ui/server_settings_pane.cpp
 #, c-format
 msgid "Resets to %s."
@@ -1895,8 +1992,12 @@ msgstr ""
 msgid "Rule"
 msgstr ""
 
-#: src/ui/dev_menu.cpp src/ui/world_rules_panel.cpp
+#: src/ui/dev_menu.cpp src/ui/host_window_rules.cpp src/ui/world_rules_panel.cpp
 msgid "Rules"
+msgstr ""
+
+#: src/ui/host_save_picker.cpp src/ui/host_window_details.cpp
+msgid "SAVE DETAILS"
 msgstr ""
 
 #: src/ui/bug_report_pane.cpp
@@ -2665,6 +2766,10 @@ msgstr ""
 msgid "This page has no controls yet."
 msgstr ""
 
+#: src/coop/object_content/kinds/paper_drawable_lane.cpp
+msgid "This paper is still being saved."
+msgstr ""
+
 #: src/ui/world_rules_panel.cpp
 msgid ""
 "This rule is achievement-locked!\n"
@@ -2827,6 +2932,10 @@ msgstr ""
 msgid "UNTESTED GAME VERSION"
 msgstr ""
 
+#: src/ui/host_window_details.cpp
+msgid "Unknown"
+msgstr ""
+
 #: src/ui/config_review_panel.cpp
 msgid "Unknown settings (nothing reads these)"
 msgstr ""
@@ -2876,6 +2985,13 @@ msgstr ""
 msgid "Version"
 msgstr ""
 
+#: src/ui/host_window_details.cpp
+#, c-format
+msgid ""
+"Version mismatch:\n"
+"save %1$s != game %2$s"
+msgstr ""
+
 #: src/ui/server_browser_panels.cpp
 #, c-format
 msgid "Version: %1$s%2$s"
@@ -2904,6 +3020,16 @@ msgstr ""
 #: src/ui/server_browser_panels.cpp
 #, c-format
 msgid "Version: %1$s%2$s  -- you must update"
+msgstr ""
+
+#: src/ui/host_save_picker.cpp
+#, c-format
+msgid "Version: %s"
+msgstr ""
+
+#: src/ui/host_window_details.cpp
+#, c-format
+msgid "Version: %s (ok)"
 msgstr ""
 
 #: src/ui/voice_panel.cpp
@@ -2958,6 +3084,22 @@ msgstr ""
 msgid "Volume unknown"
 msgstr ""
 
+#: src/ui/host_window_native.cpp
+msgid "WORLD"
+msgstr ""
+
+#: src/ui/host_window_rules.cpp
+msgid "WORLD RULES"
+msgstr ""
+
+#: src/ui/host_window_rules.cpp
+msgid "WORLD RULES (NEW)"
+msgstr ""
+
+#: src/ui/host_window_rules.cpp
+msgid "WORLD RULES: could not be read"
+msgstr ""
+
 #: src/coop/object_content/kinds/whiteboard_lane.cpp
 msgid "Wait a moment before drawing on this board again."
 msgstr ""
@@ -2981,6 +3123,10 @@ msgstr ""
 
 #: src/ui/cheat_events_pane.cpp
 msgid "Waits for a volume"
+msgstr ""
+
+#: src/ui/host_window_conn.cpp
+msgid "We introduce you. Nothing to set up."
 msgstr ""
 
 #: src/coop/dev/event_trigger.cpp src/ui/cheat_world_pane.cpp
@@ -3009,6 +3155,10 @@ msgstr ""
 
 #: src/coop/dev/event_trigger.cpp src/ui/dev_menu.cpp
 msgid "World"
+msgstr ""
+
+#: src/ui/host_window_rules.cpp
+msgid "World rules"
 msgstr ""
 
 #: src/ui/server_browser_panels.cpp
@@ -3093,6 +3243,10 @@ msgstr ""
 msgid "Your connection presented no key identity."
 msgstr ""
 
+#: src/coop/object_content/kinds/paper_drawable_lane.cpp
+msgid "Your drawing on this paper was not saved."
+msgstr ""
+
 #: src/coop/net/end_reason.cpp
 msgid "Your game could not leave this world for the main menu."
 msgstr ""
@@ -3166,6 +3320,10 @@ msgstr ""
 #: src/coop/save/save_transfer.cpp
 #, c-format
 msgid "Your world's save is too large for a friend to download (%1$u MB; the limit is 128 MB). Players can't join this world. Remove some placed objects or start a new world to host."
+msgstr ""
+
+#: src/ui/host_window_details.cpp
+msgid "[Main] Current save"
 msgstr ""
 
 #: src/coop/commands/command_complete.cpp
@@ -3297,7 +3455,7 @@ msgstr ""
 msgid "day"
 msgstr ""
 
-#: src/ui/cheat_events_pane.cpp
+#: src/ui/cheat_events_pane.cpp src/ui/host_window_details.cpp src/ui/host_window_native.cpp
 #, c-format
 msgid "day %d"
 msgstr ""
@@ -3408,6 +3566,15 @@ msgstr ""
 
 #: src/coop/dev/event_trigger.cpp
 msgid "lights turn off (event_lightsTurnoffer_C)"
+msgstr ""
+
+#: src/ui/host_window_rules.cpp
+msgid "locked: achievement"
+msgstr ""
+
+#: src/ui/host_window_rules.cpp
+#, c-format
+msgid "locked: day %d"
 msgstr ""
 
 #: src/ui/cheat_world_pane.cpp
@@ -3550,6 +3717,10 @@ msgstr ""
 msgid "random player"
 msgstr ""
 
+#: src/ui/host_window_rules.cpp
+msgid "read-only here"
+msgstr ""
+
 #: src/ui/admin_panel.cpp
 msgid "reason (shown in the Banned list)"
 msgstr ""
@@ -3686,6 +3857,10 @@ msgstr ""
 msgid "the player list"
 msgstr ""
 
+#: src/ui/host_window_rules.cpp
+msgid "the profile is not loaded"
+msgstr ""
+
 #: src/ui/host_save_picker.cpp
 msgid "the server browser or Direct Connect. Not sure? Use AUTO."
 msgstr ""
@@ -3742,11 +3917,11 @@ msgstr ""
 msgid "type a command -- 'help'"
 msgstr ""
 
-#: src/ui/host_save_picker.cpp
+#: src/ui/host_save_picker.cpp src/ui/host_window_details.cpp src/ui/host_window_native.cpp
 msgid "unk!"
 msgstr ""
 
-#: src/ui/host_save_picker.cpp src/ui/server_browser_panels.cpp src/ui/world_rules_panel.cpp
+#: src/ui/host_save_picker.cpp src/ui/host_window_details.cpp src/ui/host_window_native.cpp src/ui/server_browser_panels.cpp src/ui/world_rules_panel.cpp
 msgid "unknown"
 msgstr ""
 

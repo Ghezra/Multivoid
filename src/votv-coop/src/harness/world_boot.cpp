@@ -7,6 +7,7 @@
 
 #include "coop/text/utf8_codec.h"  // FromUtf8Lossy: save names are UTF-8 on the way in
 #include "coop/config/config.h"
+#include "coop/dev/host_window_drill.h"   // the red arm that skips the rules write
 #include "coop/items/player_inventory_sync.h"
 #include "coop/net/end_reason.h"
 #include "coop/net/ice_policy.h"   // a host's policy refusal, before its world loads
@@ -329,6 +330,7 @@ void DriveHostBootIfPending() {
         coop::session_manager::PendingHost ph;
         std::wstring slot;
         bool created = false;
+        bool rulesApplied = false;  // the chosen rules are in the slot's file (or none were chosen)
         std::atomic<int> st{0};  // 0 pending,1 retry,2 in-gameplay,3 fail
     };
     // The queue is drained FIRST: this runs every idle tick of the play loop, and allocating the
@@ -349,12 +351,16 @@ void DriveHostBootIfPending() {
     // The host window's pick is UTF-8 (its Narrow): widened byte by byte, a Cyrillic name named no save (issue #88's logs).
     if (!b->ph.save.newGame) b->slot = coop::text::FromUtf8Lossy(b->ph.save.slot.data(), b->ph.save.slot.size());
     b->created = !b->ph.save.newGame;  // existing save: nothing to create
+    // A new game's rules go into its save as it is created; an existing save's are written into its file
+    // below, before the load.
+    b->rulesApplied = b->ph.save.newGame || b->ph.save.gameRules.empty();
 
     const std::string newGameWhat =
         "NEW " + ue_wrap::game_mode::NameOrOrdinal(b->ph.save.mode) + " game";
-    UE_LOGI("harness: host-with-save -- %s '%s' -> load then host",
+    UE_LOGI("harness: host-with-save -- %s '%s' (%zu rule override(s)) -> load then host",
             b->ph.save.newGame ? newGameWhat.c_str() : "load",
-            b->ph.save.newGame ? b->ph.save.newName.c_str() : b->ph.save.slot.c_str());
+            b->ph.save.newGame ? b->ph.save.newName.c_str() : b->ph.save.slot.c_str(),
+            b->ph.save.gameRules.size());
 
     for (int i = 0; i < 80 && !coop::shutdown::IsShuttingDown(); ++i) {  // ~120 s cap
         b->st.store(0);
@@ -367,8 +373,10 @@ void DriveHostBootIfPending() {
                 // was taken.
                 const bool created =
                     b->ph.save.nameIsDerived
-                        ? ue_wrap::save_browser::CreateNamedSaveUnique(wname, b->ph.save.mode, outSlot)
-                        : ue_wrap::save_browser::CreateNamedSave(wname, b->ph.save.mode, outSlot);
+                        ? ue_wrap::save_browser::CreateNamedSaveUnique(
+                              wname, b->ph.save.mode, outSlot, b->ph.save.gameRules)
+                        : ue_wrap::save_browser::CreateNamedSave(
+                              wname, b->ph.save.mode, outSlot, b->ph.save.gameRules);
                 if (!created) { b->st.store(3); return; }
                 b->slot = outSlot;
                 b->created = true;
@@ -376,6 +384,19 @@ void DriveHostBootIfPending() {
                 // The name was free on disk, which a deleted save's name is too: what its players
                 // left beside it belongs to no world, least of all to this new one.
                 coop::player_profile_store::ForgetSlot(b->slot);
+            }
+            if (!b->rulesApplied) {
+                // Once: this task repeats while the load is polled. The file is rewritten, so the cached
+                // save object (loaded before the rewrite) is dropped and the load reads the new one.
+                b->rulesApplied = true;
+                if (coop::dev::host_window_drill::Disabled(coop::dev::host_window_drill::Fix::RulesWrite))
+                    UE_LOGW("harness: [dev] red_rules_write_off -- the rules write into '%ls' is skipped", b->slot.c_str());
+                else if (ue_wrap::save_browser::ApplyRulesToSlot(b->slot, b->ph.save.gameRules))
+                    ue_wrap::engine::ResetCachedSave();
+                else
+                    UE_LOGE("harness: the rules write into '%ls' failed -- the world loads from the file as it stands "
+                            "(not the %zu rule(s) chosen; the file may not be intact)", b->slot.c_str(),
+                            b->ph.save.gameRules.size());
             }
             if (b->slot.empty()) { b->st.store(3); return; }
             const bool inGame = ue_wrap::engine::LoadStorySave(b->slot.c_str());

@@ -25,7 +25,6 @@
 #include "coop/interactables/camera_screen_sync.h"
 #include "coop/interactables/camera_watch_sync.h"
 #include "coop/interactables/car_charger_sync.h"
-#include "coop/interactables/window_dirt_sync.h"
 #include "coop/items/wall_preview_sync.h"       // a wall builder's aiming preview on every peer
 #include "coop/player/chair_seat.h"      // a player sitting on a chair
 #include "coop/props/arir_gun_sync.h"  // an arir gun's beam is every player's, its hits the host's
@@ -120,7 +119,6 @@ void Install(coop::net::Session& session) {
     coop::wall_preview_sync::Install(&session);  // a wall builder's preview: its holder sends it, each mirror shows it
     coop::atv_passenger::Install(&session);  // this player in an ATV's passenger spot
     coop::building_ask::Install(&session);  // a client's building acts, asked of the host
-    coop::window_dirt_sync::Install(&session);  // the bay window's grime is the host's picture
     coop::camera_watch_sync::Install(&session);  // a camera's green light: any player watches it
     coop::camera_aim_sync::Install(&session);  // a camera points where its turner pointed it
     coop::soap_sync::Install(&session);  // a soap bar's uses are the host's
@@ -163,7 +161,6 @@ void Tick(coop::net::Session& session) {
     coop::atv_passenger::Tick();  // this player's passenger ask, its seat and the seat's end
     coop::building_ask::Tick();  // a client's nail act's nail, its hits on walls
     { PP::Scope _s{PP::Bucket::Interactable}; ue_wrap::ScopedWalkTimer _w{"sync:propsave"}; coop::prop_save_data::Drive(); }  // budgeted park applies + the 1 Hz assembler sweep
-    { PP::Scope _s{PP::Bucket::Interactable}; ue_wrap::ScopedWalkTimer _w{"sync:window_dirt_sync"}; coop::window_dirt_sync::Tick(); }
     { PP::Scope _s{PP::Bucket::Interactable}; ue_wrap::ScopedWalkTimer _w{"sync:camera_watch_sync"}; coop::camera_watch_sync::Tick(); }
     { PP::Scope _s{PP::Bucket::Interactable}; ue_wrap::ScopedWalkTimer _w{"sync:camera_aim_sync"}; coop::camera_aim_sync::Tick(); }
     { PP::Scope _s{PP::Bucket::Interactable}; ue_wrap::ScopedWalkTimer _w{"sync:camera_screen_sync"}; coop::camera_screen_sync::Tick(); }
