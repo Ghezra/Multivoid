@@ -1,12 +1,13 @@
 // coop/creatures/furfur_haunt.h -- each Furfur haunts one player, and only that player sees it.
 //
 // The Furfur (wendussy_C) runs on the host; its graph reads "the player" through player 0's camera (where it may
-// stand, whether it is seen, where its totem goes). HOST: each one haunts a chosen player -- a wend skull's ten the
-// player nearest the skull when it burned, the natural one a random player each time it hides -- and its camera reads
-// answer that player's body (coop/creatures/served_player). A Furfur haunting a client is hidden on the host's own
-// screen (its mesh, audio and radar point); its showing and its vanishing go to that client alone (FurfurState),
-// whose copy shows and fades. CLIENT: no copy's own `move` or `appear` runs: a copy shows only when the host says so.
-// What it leaves in the world (bones, totems) is the host's and crosses to all. Network logic only. Game thread.
+// stand, whether it is seen, where its totem goes). HOST: each one haunts a chosen player, and its camera reads answer
+// that player's body (coop/creatures/served_player). A wend skull's ten haunt its burner: the client whose light the
+// host ran on it, the player whose press started the microwave it burned in, or the player who last held or dragged
+// it (who put it in the fire); the nearest player when none is known. The natural one haunts a random player, chosen
+// again each time it hides. A Furfur haunting a client is hidden on the host's screen (its mesh, audio and radar
+// point); its showing and vanishing go to that client alone (FurfurState), whose copy shows and fades. CLIENT: no
+// copy's own `move` or `appear` runs. What it leaves (bones, totems) is the host's and crosses to all. Game thread.
 
 #pragma once
 
@@ -38,6 +39,9 @@ uint8_t HauntedSlot(void* furfur);
 
 // [dev] HOST: `furfur` haunts `slot` from now on, as a skull's would.
 void DevHaunt(void* furfur, uint8_t slot);
+
+// [dev] HOST: the slot that last held or dragged `skull`, or 0xFF.
+uint8_t DevHandler(void* skull);
 
 // [dev] the drill's read: showings sent and vanishings sent (host); showings and fades run (client).
 struct DevCounts {

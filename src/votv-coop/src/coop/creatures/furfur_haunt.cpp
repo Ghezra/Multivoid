@@ -11,6 +11,11 @@
 #include "coop/net/session.h"
 #include "coop/player/players_registry.h"
 #include "coop/player/remote_player.h"
+#include "coop/props/prop_act_fire_ask.h"
+#include "coop/props/prop_act_kitchen.h"
+#include "coop/props/prop_drop_intent.h"
+#include "coop/props/prop_hold.h"
+#include "coop/props/remote_prop.h"
 #include "coop/world/world_actor_sync.h"
 
 #include "ue_wrap/actors/furfur.h"
@@ -29,6 +34,8 @@
 
 UE_FACT_FN(kRowAppearWendussy, "furfur_haunt", L"wendussy_C", L"appear", Declared);
 UE_FACT_FN(kRowMoveWendussy, "furfur_haunt", L"wendussy_C", L"move", Declared);
+UE_FACT_FN(kRowIgniteSkull, "furfur_haunt", L"prop_wendSkull_C", L"ignite", Declared);
+UE_FACT_FN(kRowMicrowaveSkull, "furfur_haunt", L"prop_wendSkull_C", L"microwave", Declared);
 
 namespace coop::furfur_haunt {
 namespace {
@@ -41,6 +48,12 @@ namespace SP = coop::served_player;
 
 constexpr int kTagAppear = 0x46480001;  // 'FH' 1
 constexpr int kTagMove = 0x46480002;    // 'FH' 2
+constexpr int kTagIgnite = 0x46480003;  // 'FH' 3
+constexpr int kTagMicrowave = 0x46480004;  // 'FH' 4
+constexpr long long kBurnMs = 60000;     // a skull's ten are met within this of its burning
+constexpr float kBurnCm = 1000.f;        // and within this of it
+constexpr long long kMicrowaveMs = 10000;  // its microwave's roll lights it a second after the run ends
+constexpr long long kHandledMs = 300000;   // who handled a skull last, this long: who put it in the fire
 constexpr long long kTickMs = 250;
 constexpr long long kScanMs = 2000;
 constexpr long long kFadeAgainMs = 3000;  // CLIENT: a vanishing told after its own sighting faded it
@@ -60,6 +73,18 @@ struct Haunt {
 std::unordered_map<void*, Haunt> g_haunts;
 std::vector<void*> g_known;
 long long g_nextTickMs = 0, g_nextScanMs = 0;
+
+// HOST: who burned each wend skull, where and when (its ten are born there seconds later), and who microwaved one.
+struct Burn {
+    ue_wrap::FVector at{};
+    uint8_t slot = 0;
+    long long ms = 0;
+};
+std::vector<Burn> g_burns;
+std::unordered_map<void*, long long> g_burned;  // each skull's first ignite, once
+std::unordered_map<void*, std::pair<uint8_t, long long>> g_microwaved;
+std::unordered_map<void*, std::pair<uint8_t, long long>> g_handled;  // the player who last held or dragged each skull
+std::vector<void*> g_skulls;
 
 // CLIENT: the host's showing is running this copy's `appear`; when each copy last faded.
 bool g_appearing = false;
@@ -129,11 +154,26 @@ void Apply(void* f, Haunt& h) {
     if (h.applied != h.slot && F::SetSeenHere(f, h.slot == 0)) h.applied = h.slot;
 }
 
+// HOST: the player who burned the skull a Furfur was born at, when one burned there lately and that player is here.
+bool BurnerOf(const ue_wrap::FVector& at, long long now, uint8_t& slot) {
+    for (auto it = g_burns.rbegin(); it != g_burns.rend(); ++it) {
+        const float dx = it->at.X - at.X, dy = it->at.Y - at.Y, dz = it->at.Z - at.Z;
+        if (now - it->ms > kBurnMs || dx * dx + dy * dy + dz * dz > kBurnCm * kBurnCm) continue;
+        if (!BodyOf(it->slot)) return false;
+        slot = it->slot;
+        return true;
+    }
+    return false;
+}
+
 void Choose(void* f, Haunt& h, const char* why) {
     ue_wrap::FVector at{};
     ue_wrap::engine::TryGetActorLocation(f, at);
     const uint8_t was = h.slot;
-    h.slot = h.skull ? NearestSlot(at) : RandomSlot();
+    uint8_t burner = 0;
+    const bool lit = h.skull && BurnerOf(at, NowMs(), burner);
+    h.slot = !h.skull ? RandomSlot() : lit ? burner : NearestSlot(at);
+    if (h.skull && !lit) why = "its burner unknown: the nearest player";
     Apply(f, h);
     UE_LOGI("furfur_haunt: the %s Furfur %p haunts %s%u (%s; was %u)", h.skull ? "skull's" : "natural", f,
             h.slot ? "slot " : "the host ", h.slot, why, was);
@@ -182,6 +222,59 @@ void OnAppearPost(const SG::Call& call) {
     SendState(call.object, it->second.slot, true);
 }
 
+// HOST: a microwave's run ends in the skull's `microwave(microwave)`, whose roll lights it a second later.
+SG::Verdict OnMicrowavePre(const SG::Call& call) {
+    if (!Live(N::Role::Host) || Off() || !call.object) return SG::Verdict::Run;
+    static void* sFn = nullptr;
+    static int32_t sOff = -1;
+    if (call.function != sFn) {
+        sFn = call.function;
+        sOff = R::FindParamOffset(call.function, L"microwave");
+    }
+    void* const m = sOff >= 0 && call.locals ? *reinterpret_cast<void**>(call.locals + sOff) : nullptr;
+    const uint8_t starter = m ? coop::prop_act_kitchen::MicrowaveStarter(m) : 0xFF;
+    if (starter != 0xFF) g_microwaved[call.object] = {starter, NowMs()};
+    return SG::Verdict::Run;
+}
+
+// HOST: a client let go of a held skull: the host's birth of it is that player's handling.
+void OnBirth(uint8_t slot, coop::prop_drop_intent::BirthSource, const std::wstring&, const std::wstring& cls, void* actor) {
+    if (actor && _wcsicmp(cls.c_str(), L"prop_wendSkull_C") == 0) g_handled[actor] = {slot, NowMs()};
+}
+
+// HOST: a skull's first ignite names its burner: the client whose light the host is running, the player whose press
+// started the microwave it came out of, the player who last held or dragged it (who put it in the fire), or else the
+// player nearest it.
+SG::Verdict OnIgnitePre(const SG::Call& call) {
+    if (!Live(N::Role::Host) || Off() || !call.object) return SG::Verdict::Run;
+    const long long now = NowMs();
+    if (!g_burned.emplace(call.object, now).second) return SG::Verdict::Run;
+    Burn b;
+    b.ms = now;
+    ue_wrap::engine::TryGetActorLocation(call.object, b.at);
+    const char* how = "the player nearest it";
+    const uint8_t lighting = coop::prop_act_fire_ask::LightingSlot();
+    auto mw = g_microwaved.find(call.object);
+    if (lighting != 0xFF) {
+        b.slot = lighting;
+        how = "its light";
+    } else if (mw != g_microwaved.end() && now - mw->second.second < kMicrowaveMs) {
+        b.slot = mw->second.first;
+        how = "its microwave's start";
+    } else if (auto hd = g_handled.find(call.object); hd != g_handled.end() && now - hd->second.second < kHandledMs &&
+                                                       BodyOf(hd->second.first)) {
+        b.slot = hd->second.first;
+        how = "the player who handled it last";
+    } else {
+        b.slot = NearestSlot(b.at);
+    }
+    g_burns.push_back(b);
+    if (g_burns.size() > 16) g_burns.erase(g_burns.begin());
+    UE_LOGI("furfur_haunt: a wend skull burns at %.0f %.0f %.0f -- its Furfurs haunt %s%u (%s)", b.at.X, b.at.Y, b.at.Z,
+            b.slot ? "slot " : "the host ", b.slot, how);
+    return SG::Verdict::Run;
+}
+
 std::atomic<bool> g_watched{false};
 
 }  // namespace
@@ -193,6 +286,10 @@ void Install(N::Session* session) {
         UE_LOGE("furfur_haunt: the watch on wendussy_C::appear did not register -- a Furfur shows to every player");
     if (!SG::WatchName(kRowMoveWendussy, kTagMove, &OnMovePre, nullptr))
         UE_LOGE("furfur_haunt: the watch on wendussy_C::move did not register -- a client's copies haunt it alone");
+    if (!SG::WatchName(kRowIgniteSkull, kTagIgnite, &OnIgnitePre, nullptr) ||
+        !SG::WatchName(kRowMicrowaveSkull, kTagMicrowave, &OnMicrowavePre, nullptr))
+        UE_LOGE("furfur_haunt: a watch on the wend skull did not register -- its Furfurs haunt the player nearest it");
+    coop::prop_drop_intent::SubscribeBirthAccepted(&OnBirth);
 }
 
 void Tick() {
@@ -207,6 +304,17 @@ void Tick() {
         if (base)
             ue_wrap::object_index::ForEachInstanceOfKind(
                 base, [](void*, void* o, int32_t) { g_known.push_back(o); }, nullptr);
+        g_skulls.clear();
+        void* const sk = ue_wrap::object_index::IsSeeded() ? ue_wrap::object_index::ClassByName(L"prop_wendSkull_C") : nullptr;
+        if (sk)
+            ue_wrap::object_index::ForEachInstanceOfKind(sk, [](void*, void* o, int32_t) { g_skulls.push_back(o); }, nullptr);
+    }
+    // Who holds or drags each skull now: the host's own hand, or a client's drag.
+    for (void* sk : g_skulls) {
+        if (!sk || !R::IsLive(sk) || R::NameStartsWith(R::NameOf(sk), L"Default__")) continue;
+        const int d = coop::remote_prop::DrivingSlotOf(sk);
+        if (d >= 1 && d < N::kMaxPeers) g_handled[sk] = {static_cast<uint8_t>(d), now};
+        else if (coop::prop_hold::HostHolds(sk)) g_handled[sk] = {0, now};
     }
     for (void* f : g_known) {
         if (!f || !R::IsLive(f) || R::NameStartsWith(R::NameOf(f), L"Default__") || !F::IsFurfur(f)) continue;
@@ -283,10 +391,20 @@ void DevHaunt(void* furfur, uint8_t slot) {
 
 DevCounts DevRead() { return g_dev; }
 
+uint8_t DevHandler(void* skull) {
+    auto it = g_handled.find(skull);
+    return it == g_handled.end() ? 0xFF : it->second.first;
+}
+
 void OnDisconnect() {
     g_haunts.clear();
     g_known.clear();
     g_fadedMs.clear();
+    g_burns.clear();
+    g_burned.clear();
+    g_microwaved.clear();
+    g_handled.clear();
+    g_skulls.clear();
     g_appearing = false;
     g_nextTickMs = g_nextScanMs = 0;
 }

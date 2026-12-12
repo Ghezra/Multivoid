@@ -7,6 +7,7 @@
 #include "coop/world/bed_fire.h"
 #include "coop/creatures/furfur_haunt.h"
 #include "coop/creatures/served_player.h"
+#include "coop/dev/drill_hand.h"
 #include "coop/creatures/furfur_sight.h"
 #include "coop/session/teleport_client.h"
 #include "coop/world/world_actor_sync.h"
@@ -465,8 +466,8 @@ void FurfurStep(coop::net::Session& session, bool host, uint64_t t) {
 
 // VOTVCOOP_ENTITY_PROBE=furfurhaunt: a Furfur haunts one player, seen by it alone. HOST 40 s: slot 1 sent 80 m off.
 // VOTVCOOP_FURFUR_DRILL=natural (the default): a wendussy_C 10 m past slot 1, made to haunt slot 1 at 42 s, its appear
-// at 47 s. =skull: a wend skull 3 m from slot 1 where it stands, burned at 47 s: its ten haunt the player nearest
-// it; slot 1 sent 20 m off at 56 s. Slot 1, 44 s to
+// at 47 s. =skull: slot 1 takes a wend skull into its hand at 44 s and drops it at 48 s; the host sets it alight at
+// once the host has it as slot 1's, so its ten haunt slot 1 whoever stands nearest; slot 1 sent 20 m off 15 s later. Slot 1, 44 s to
 // 100 s: its view on its nearest shown copy. Slot 1, 104 s: its nightmare's dream. Every peer, each 2 s
 // (`[FURFUR-H]`): the Furfurs here, those shown, those shown and drawn, the props within 5 m of the last one shown, the
 // totems, and the haunt's and the sight's counters. Green: only slot 1 has one shown and drawn, the host's is shown but
@@ -487,6 +488,13 @@ bool MeshDrawn(void* f) {
 }
 ue_wrap::FVector g_fhLast{};
 ue_wrap::FVector g_fhSlot1{};
+// HOST: a skull slot 1 last held.
+void* SlotOnesSkull() {
+    for (void* o : R::FindObjectsByClass(L"prop_wendSkull_C"))
+        if (o && R::IsLive(o) && !R::NameStartsWith(R::NameOf(o), L"Default__") && coop::furfur_haunt::DevHandler(o) == 1)
+            return o;
+    return nullptr;
+}
 }  // namespace
 
 void FurfurHauntStep(coop::net::Session& session, bool host, uint64_t t) {
@@ -503,12 +511,8 @@ void FurfurHauntStep(coop::net::Session& session, bool host, uint64_t t) {
         s_h = 1;
         if (skull) {  // at slot 1's own spot: the game places a Furfur only where its player's view is blocked
             coop::RemotePlayer* const rp = coop::players::Registry::Get().Puppet(1);
-            ue_wrap::FVector p1{};
-            if (rp && rp->valid() && E::TryGetActorLocation(rp->GetActor(), p1))
-                s_skull = SpawnStamped(L"prop_wendSkull_C", ue_wrap::FVector{p1.X + 300.f, p1.Y, p1.Z + 50.f});
-            g_fhSlot1 = p1;
-            UE_LOGI("[FURFUR-H] host: a wend skull 3 m from slot 1 at %.0f %.0f %.0f (ok=%d)", p1.X, p1.Y, p1.Z,
-                    s_skull ? 1 : 0);
+            if (rp && rp->valid()) E::TryGetActorLocation(rp->GetActor(), g_fhSlot1);
+            UE_LOGI("[FURFUR-H] host: slot 1 at %.0f %.0f %.0f takes the skull", g_fhSlot1.X, g_fhSlot1.Y, g_fhSlot1.Z);
         } else {
             const ue_wrap::FVector off{at.X + 8000.f, at.Y, at.Z + 30.f};
             coop::teleport_client::OrderToPose(session, 1, off, ue_wrap::FRotator{});
@@ -521,12 +525,22 @@ void FurfurHauntStep(coop::net::Session& session, bool host, uint64_t t) {
         s_h = 2;
         if (s_ff && R::IsLive(s_ff)) coop::furfur_haunt::DevHaunt(s_ff, 1);
     }
-    if (host && s_h == 2 && t >= 47000u) {
+    if (host && s_h == 2 && (skull ? t >= 50000u && SlotOnesSkull() : t >= 47000u)) {
         s_h = 3;
-        if (skull && s_skull && R::IsLive(s_skull)) {
-            ue_wrap::ParamFrame fr(R::FindDispatchFunctionCached(R::ClassOf(s_skull), L"ignite"));
-            const bool ok = fr.valid() && fr.Set<float>(L"fuel", 60.f) && ue_wrap::Call(s_skull, fr);
-            UE_LOGI("[FURFUR-H] host: the skull burns (ran=%d)", ok ? 1 : 0);
+        if (skull) {
+            // The skull slot 1 dropped, set alight as a fire would: no light and no microwave name its burner.
+            s_skull = SlotOnesSkull();
+            ue_wrap::FVector q{};
+            float bd = 0.f;
+            if (s_skull && E::TryGetActorLocation(s_skull, q))
+                bd = (q.X - g_fhSlot1.X) * (q.X - g_fhSlot1.X) + (q.Y - g_fhSlot1.Y) * (q.Y - g_fhSlot1.Y);
+            bool ok = false;
+            if (s_skull) {
+                ue_wrap::ParamFrame fr(R::FindDispatchFunctionCached(R::ClassOf(s_skull), L"ignite"));
+                ok = fr.valid() && fr.Set<float>(L"fuel", 60.f) && ue_wrap::Call(s_skull, fr);
+            }
+            UE_LOGI("[FURFUR-H] host: the skull slot 1 dropped (%.0f cm off) burns (ran=%d)", s_skull ? std::sqrt(bd) : -1.f,
+                    ok ? 1 : 0);
         } else if (s_ff && R::IsLive(s_ff)) {
             const bool ran = RunOn(s_ff, L"appear");
             UE_LOGI("[FURFUR-H] host: its Furfur's appear (ran=%d), haunting slot %u: shown %d, drawn here %d", ran ? 1 : 0,
@@ -534,11 +548,27 @@ void FurfurHauntStep(coop::net::Session& session, bool host, uint64_t t) {
         }
     }
     // A Furfur moves only once its player stands 5 m from it: the skull's ten are born at the skull, so slot 1 walks off.
-    if (host && skull && s_h == 3 && t >= 56000u) {
+    static uint64_t s_burnT = 0;
+    if (host && skull && s_h == 3 && !s_burnT) s_burnT = t;
+    if (host && skull && s_h == 3 && t >= s_burnT + 15000u) {
         s_h = 4;
         coop::teleport_client::OrderToPose(session, 1, ue_wrap::FVector{g_fhSlot1.X, g_fhSlot1.Y + 2000.f, g_fhSlot1.Z + 30.f},
                                            ue_wrap::FRotator{});
         UE_LOGI("[FURFUR-H] host: slot 1 sent 20 m from the skull");
+    }
+    // Slot 1 takes the skull into its hand and lets it go: the host's birth of it names slot 1 its last handler.
+    static int s_l = 0;
+    if (slot1 && skull && s_l == 0 && t >= 44000u) {
+        s_l = 1;
+        UE_LOGI("[FURFUR-H] slot 1: a skull in its hand (ok=%d)",
+                coop::dev::drill_hand::TakeIntoHandNow(L"animalhead_0", L"prop_wendSkull_C") ? 1 : 0);
+    }
+    if (slot1 && skull && s_l == 1 && t >= 48000u) {
+        s_l = 2;
+        void* const fn = R::FindDispatchFunctionCached(R::ClassOf(me), L"simulateDrop");
+        ue_wrap::ParamFrame fr(fn);
+        UE_LOGI("[FURFUR-H] slot 1: its drop (ran=%d)",
+                fn && fr.valid() && fr.Set<bool>(L"dontCollect", true) && ue_wrap::Call(me, fr) ? 1 : 0);
     }
     // Every Furfur here: the nearest shown one, and the counts.
     int all = 0, shown = 0, drawn = 0, haunting1 = 0;
