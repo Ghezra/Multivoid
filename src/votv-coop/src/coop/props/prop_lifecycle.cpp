@@ -213,8 +213,17 @@ void GrabObserver_Aprop_Init_POST_Body(void* self) {
             p.propName.data[p.propName.len++] = static_cast<char>(nm[i]);
         }
     }
+    // The body's velocity at the broadcast: a client's throw the host has just launched (prop_drop_intent) leaves every
+    // other copy moving as the host's does, not held at the thrower's hand until the stream's first row.
     p.initLinVelX = p.initLinVelY = p.initLinVelZ = 0.f;
     p.initAngVelX = p.initAngVelY = p.initAngVelZ = 0.f;
+    {
+        ue_wrap::FVector lin{}, ang{};
+        if (ue_wrap::engine::GetActorRootPhysicsVelocity(self, lin, ang)) {
+            p.initLinVelX = lin.X; p.initLinVelY = lin.Y; p.initLinVelZ = lin.Z;
+            p.initAngVelX = ang.X; p.initAngVelY = ang.Y; p.initAngVelZ = ang.Z;
+        }
+    }
     // elementId from the Prop Element; kInvalidId travels as 0 (the wire sentinel).
     {
         const coop::element::ElementId eid = PT::GetPropElementIdForActor(self);

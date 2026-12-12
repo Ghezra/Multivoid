@@ -3,6 +3,7 @@
 // prop_wire_parity.
 
 #include "coop/props/prop_fresh_spawn.h"
+#include "coop/props/prop_drive_rules.h"
 #include "coop/props/prop_rest_park.h"
 #include "coop/props/prop_rest_sync.h"
 
@@ -282,17 +283,23 @@ void* Materialize(const coop::net::PropSpawnPayload& payload, int senderSlot,
         // simulation; static, frozen and sleep stay disabled.
         // client_park_rest: the copy is born parked at the host's pose (prop_rest_park); a birth that moves is the host's
         // coast to stream, and a moving one the host does not stream is asked for once it rests (prop_rest_sync).
-        const bool park = coop::prop_rest_park::On();
-        const bool sim = !park && coop::prop_wire_parity::SpParitySimulate(payload.physFlags);
-        ue_wrap::engine::SetComponentSimulatePhysics(mesh, sim);
+        // A birth launched at speed (a client's throw) flies here until the host's stream parks it (prop_drive_stream).
         const bool hasLinVel =
             payload.initLinVelX != 0.f || payload.initLinVelY != 0.f || payload.initLinVelZ != 0.f;
         const bool hasAngVel =
             payload.initAngVelX != 0.f || payload.initAngVelY != 0.f || payload.initAngVelZ != 0.f;
+        const float speedSq = payload.initLinVelX * payload.initLinVelX + payload.initLinVelY * payload.initLinVelY +
+                              payload.initLinVelZ * payload.initLinVelZ;
+        const float rest = coop::prop_drive_rules::kRestVelCmS;
+        const bool park = coop::prop_rest_park::On() &&
+                          !(speedSq > rest * rest && coop::prop_wire_parity::SpParitySimulate(payload.physFlags));
+        const bool sim = !park && coop::prop_wire_parity::SpParitySimulate(payload.physFlags);
+        ue_wrap::engine::SetComponentSimulatePhysics(mesh, sim);
         if (park) {
             coop::prop_rest_park::ParkAtRest(spawned);
             if (hasLinVel || hasAngVel) coop::prop_rest_sync::NoteLocalMove(spawned);
         } else {
+            if (coop::prop_rest_park::On()) coop::prop_rest_sync::NoteLocalMove(spawned);   // no stream: its rest asked
             if (hasLinVel) ue_wrap::engine::SetComponentLinearVelocity(mesh, payload.initLinVelX, payload.initLinVelY, payload.initLinVelZ);
             if (hasAngVel) ue_wrap::engine::SetComponentAngularVelocity(mesh, payload.initAngVelX, payload.initAngVelY, payload.initAngVelZ);
         }
