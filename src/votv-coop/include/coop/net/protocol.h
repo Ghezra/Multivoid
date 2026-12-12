@@ -34,7 +34,7 @@ inline constexpr uint32_t kMagic = 0x564D5450u;
 // This file is past the 1500-line hard cap and stays there: it is the single-feature exception the
 // rule names. One wire format, whose enum, payload structs and static_asserts are read together;
 // splitting it would put a kind's number in one file and its bytes in another.
-inline constexpr uint16_t kProtocolVersion = 440;
+inline constexpr uint16_t kProtocolVersion = 441;
 
 // The build line. Ghezra/Multivoid's builds are their own line, shown "bg283" where upstream's are "b283": its numbers
 // are minted apart from upstream's, so the same number names two different wires. A line build sets kLineBit, and
@@ -1878,6 +1878,13 @@ enum class ReliableKind : uint16_t {
     // client ended at its birth (coop/world/bed_fire). The host checks the asker's body is near and starts the same fire,
     // which crosses as a world actor. Never relayed; not pre-world. FireAskPayload.
     FireAsk = 529,
+    // HOST->ALL: whether a dreamer waits in the host's gamemode (its `dreamers`: the eventer's dreambase), so the next
+    // nightmare any player has is that dream (coop/world/sleep_events). Sent on each change and to a joiner. Never
+    // relayed; not pre-world. DreamerPayload.
+    DreamerState = 530,
+    // CLIENT->HOST: this client's nightmare took the waiting dream; the host ends its dreamer. Never relayed; not
+    // pre-world. DreamerPayload (waiting 0).
+    DreamerClaim = 531,
     // CLIENT->HOST a glue point its player's glue bottle left on a prop (coop/props/joint_sync): the host judges it and
     // makes it on its copy of that prop, sent to all as GlueBorn. Never relayed; not pre-world. GlueBornPayload.
     GlueAsk = 482,
@@ -4164,6 +4171,13 @@ struct KeyedTogglePayload {
 static_assert(sizeof(KeyedTogglePayload) == 40, "KeyedTogglePayload must be 40 bytes");
 static_assert(sizeof(KeyedTogglePayload) <= 256 - 20 - 8,
               "KeyedTogglePayload must fit in one reliable datagram");
+
+// The host's waiting dreamer (DreamerState) or a client's claim of it (DreamerClaim).
+struct DreamerPayload {
+    uint8_t waiting;     // 1 -- 1 while a dreamer waits (DreamerState); 0 in a claim
+    uint8_t reserved[3]; // 3 -- 0
+};
+static_assert(sizeof(DreamerPayload) == 4, "DreamerPayload must be 4 bytes");
 
 // A client's bed fire (FireAsk): where the fire stood, its fuel and its box's half-extent, as cig_C sets them.
 struct FireAskPayload {

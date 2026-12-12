@@ -438,6 +438,8 @@ bool LockerHeadMode();
 void LockerHeadStep(coop::net::Session& session, bool host, uint64_t t);
 bool BedFireMode();
 void BedFireStep(coop::net::Session& session, bool host, uint64_t t);
+bool SleepEvMode();
+void SleepEvStep(coop::net::Session& session, bool host, uint64_t t);
 bool ChargeMode();
 void ChargeStep(coop::net::Session& session, bool host, uint64_t t);
 bool SprayMode();

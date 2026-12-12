@@ -206,6 +206,7 @@ set(VOTVCOOP_SOURCES_UE_WRAP_2
     src/ue_wrap/actors/krampus.cpp
     src/ue_wrap/actors/ground_fire.cpp
     src/ue_wrap/actors/lake_glow.cpp
+    src/ue_wrap/actors/sleep_event_actors.cpp
     src/ue_wrap/actors/custom_wall.cpp
     src/ue_wrap/actors/nail.cpp
     src/ue_wrap/actors/fossilhound.cpp

@@ -17,6 +17,7 @@
 #include "coop/creatures/kerfur_convert_host.h"
 #include "coop/creatures/roach_sync.h"    // CLIENT->HOST local roach consumption intent
 #include "coop/world/bed_fire.h"         // CLIENT->HOST a client's cigarette fire in the bed
+#include "coop/world/sleep_events.h"     // the host's waiting dreamer and a client's claim of it
 #include "coop/interactables/atv_authority.h"  // CLIENT->HOST an ATV seat or takeover request, judged by the host
 #include "coop/interactables/camera_toggle_intent.h"  // CLIENT->HOST use of a security camera, or its laptop light button
 #include "coop/interactables/door_verb_intent.h"  // CLIENT->HOST press, hit or pry of a base door
@@ -753,6 +754,23 @@ bool HandleIntentEvent(net::Session& session,
         net::PropDropIntentPayload p{};
         std::memcpy(&p, msg.payload, sizeof(p));
         coop::prop_drop_intent::OnReelEjectIntent(session, p, static_cast<uint8_t>(msg.senderPeerSlot));
+        break;
+    }
+    case net::ReliableKind::DreamerState:   // HOST->CLIENT -- whether the host's dreamer waits
+    case net::ReliableKind::DreamerClaim: {  // CLIENT->HOST -- this client's nightmare took it
+        const bool state = msg.kind == net::ReliableKind::DreamerState;
+        const bool fromOk = state ? (session.role() == net::Role::Client && msg.senderPeerSlot == 0)
+                                  : (session.role() == net::Role::Host && msg.senderPeerSlot >= 1 &&
+                                     msg.senderPeerSlot < net::kMaxPeers);
+        if (!fromOk || msg.payloadLen != sizeof(net::DreamerPayload)) {
+            UE_LOGW("event_feed: %s dropped (role, sender slot %d or length %zu)", state ? "DreamerState" : "DreamerClaim",
+                    msg.senderPeerSlot, static_cast<size_t>(msg.payloadLen));
+            break;
+        }
+        net::DreamerPayload p{};
+        std::memcpy(&p, msg.payload, sizeof(p));
+        if (state) coop::sleep_events::OnDreamerState(p.waiting != 0);
+        else coop::sleep_events::OnDreamerClaim(static_cast<uint8_t>(msg.senderPeerSlot));
         break;
     }
     case net::ReliableKind::FireAsk: {  // CLIENT->HOST -- a client's cigarette fire in the bed; the host judges and

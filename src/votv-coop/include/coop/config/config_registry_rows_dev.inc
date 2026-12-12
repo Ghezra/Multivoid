@@ -786,6 +786,10 @@ CFG_FLAG(voice_radio_jam, "voice_radio_jam", "dev", false, "VOTVCOOP_VOICE_RADIO
 CFG_FLAG(krampus_park_off, "krampus_park_off", "dev", false, "VOTVCOOP_KRAMPUS_PARK_OFF",
     "Developer red of the entity probe's krampushit (every peer): Krampus is no parked family. A client's copy runs its own "
     "graph and stabs that machine's player, and the host's stab on a puppet is not delivered (coop/creatures/npc_mirror_brain).")
+CFG_FLAG(sleep_events_off, "sleep_events_off", "dev", false, "VOTVCOOP_SLEEP_EVENTS_OFF",
+    "Developer red of the entity probe's sleepev (every peer): the eventer's sleep events answer the host's player alone, "
+    "as before: a client's wake runs no bed or treehouse event and its nightmare never takes the host's dreamer "
+    "(coop/world/sleep_events).")
 CFG_FLAG(bed_fire_off, "bed_fire_off", "dev", false, "VOTVCOOP_BED_FIRE_OFF",
     "Developer red of the entity probe's bedfire (the CLIENT): a client's cigarette fire in the bed is not asked of the "
     "host and stays the client's alone, as before (coop/world/bed_fire).")

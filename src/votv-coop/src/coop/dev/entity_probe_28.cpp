@@ -5,6 +5,9 @@
 
 #include "coop/player/puppet_drive.h"
 #include "coop/world/bed_fire.h"
+#include "coop/world/sleep_events.h"
+#include "ue_wrap/actors/sleep.h"
+#include "ue_wrap/actors/sleep_event_actors.h"
 #include "ue_wrap/actors/vitals.h"
 #include "ue_wrap/actors/lake_glow.h"
 #include "ue_wrap/core/reflection_props.h"
@@ -267,6 +270,83 @@ void BedFireStep(coop::net::Session& session, bool host, uint64_t t) {
     }
     (void)session;
     if (host && t >= 112000u) UE_LOGI("[ENTITY] done");
+}
+
+// VOTVCOOP_ENTITY_PROBE=sleepev: the eventer's sleep events taken by a client (coop/world/sleep_events). HOST 60 s: a
+// bedEvent_C 10 m from slot 1; SLOT 1 64 s sleeps in the bed nearest it, 74 s wakes (the gamemode's wakeup). HOST 90 s:
+// an event_arirTreehouseSleep_C; SLOT 1 94 s sleeps, 104 s wakes. HOST 120 s: a dreamer_dreambase_C; SLOT 1 128 s has a
+// nightmare as its roll's win makes one. Every peer each 3 s from 62 s (`[SLEEPEV]`): the events and dreamers here, its
+// own place, the dreams it holds and the lane's counts. Green: slot 1 lands by the bed event, then at the pillow, then
+// dreams the dreambase while the host's dreamer ends; red (sleep_events_off): none of it.
+bool SleepEvMode() {
+    static const bool v = coop::config::ReadEnv("VOTVCOOP_ENTITY_PROBE") == "sleepev";
+    return v;
+}
+
+namespace {
+bool GmCall(const wchar_t* fn) {
+    void* const gm = ue_wrap::world_singleton::Gamemode();
+    ue_wrap::ParamFrame f(gm ? R::FindDispatchFunctionCached(R::ClassOf(gm), fn) : nullptr);
+    return f.valid() && ue_wrap::Call(gm, f);
+}
+ue_wrap::FVector g_bedEvAt{};
+}  // namespace
+
+void SleepEvStep(coop::net::Session& session, bool host, uint64_t t) {
+    namespace SEA = ue_wrap::sleep_event_actors;
+    namespace SLP = ue_wrap::sleep;
+    void* const me = coop::players::Registry::Get().Local();
+    if (!me) return;
+    const bool slot1 = !host && coop::players::Registry::Get().LocalPeerId() == 1;
+    static int s_h = 0, s_c = 0;
+    ue_wrap::FVector at{};
+    E::TryGetActorLocation(me, at);
+    if (host && s_h == 0 && t >= 60000u && session.IsSlotWorldReady(1)) {
+        ue_wrap::FVector p1{};
+        void* const p = coop::puppet_drive::Puppet(1).GetActor();
+        if (p && E::TryGetActorLocation(p, p1)) {
+            s_h = 1;
+            g_bedEvAt = ue_wrap::FVector{p1.X + 1000.f, p1.Y, p1.Z};
+            UE_LOGI("[SLEEPEV] host: a bed event at %.0f %.0f %.0f (ok=%d)", g_bedEvAt.X, g_bedEvAt.Y, g_bedEvAt.Z,
+                    SpawnStamped(L"bedEvent_C", g_bedEvAt) ? 1 : 0);
+        }
+    } else if (host && s_h == 1 && t >= 90000u) {
+        s_h = 2;
+        UE_LOGI("[SLEEPEV] host: a treehouse sleep event (ok=%d), a treehouse here %d",
+                SpawnStamped(L"event_arirTreehouseSleep_C", at) ? 1 : 0, CountLive(L"treehouse_C"));
+    } else if (host && s_h == 2 && t >= 120000u) {
+        s_h = 3;
+        UE_LOGI("[SLEEPEV] host: a dreambase dreamer (ok=%d)", SpawnStamped(L"dreamer_dreambase_C", at) ? 1 : 0);
+    }
+    if (slot1) {
+        const uint64_t sleepAt[2] = {64000u, 94000u};
+        for (int k = 0; k < 2; ++k) {
+            if (s_c == 2 * k && t >= sleepAt[k]) {
+                s_c = 2 * k + 1;
+                void* const bed = SLP::NearestBed(at);
+                ue_wrap::vitals::Write(ue_wrap::vitals::Field::Sleep, 80.f);  // a bed refuses a rested player
+                UE_LOGI("[SLEEPEV] slot 1: sleeps in %ls (ran=%d)", bed ? R::ToString(R::NameOf(bed)).c_str() : L"none",
+                        bed && SLP::CallSleep(bed) ? 1 : 0);
+            } else if (s_c == 2 * k + 1 && t >= sleepAt[k] + 10000u) {
+                s_c = 2 * k + 2;
+                UE_LOGI("[SLEEPEV] slot 1: wakes (asleep %d, ran=%d)", SLP::IsSleeping() ? 1 : 0, GmCall(L"wakeup") ? 1 : 0);
+            }
+        }
+        if (s_c == 4 && t >= 128000u) {
+            s_c = 5;
+            UE_LOGI("[SLEEPEV] slot 1: a nightmare (began=%d)", SLP::BeginNightmare(coop::sleep_events::TakeWaitingDream()) ? 1 : 0);
+        }
+    }
+    static uint64_t s_report = 0;
+    if (t >= 62000u && t <= 150000u && t >= s_report) {
+        s_report = t + 3000u;
+        const coop::sleep_events::DevCounts c = coop::sleep_events::DevRead();
+        UE_LOGI("[SLEEPEV] %s t=%llu: bed events %d, treehouse events %d, dreamers %d, at %.0f %.0f %.0f, dreambase dream %d, "
+                "dreaming %d; ran %u taken %u claims %u", host ? "host" : "client", static_cast<unsigned long long>(t / 1000u),
+                CountLive(L"bedEvent_C"), CountLive(L"event_arirTreehouseSleep_C"), SEA::DreamerCount(), at.X, at.Y, at.Z,
+                CountLive(L"dream_dreambase_C"), SLP::IsDreaming() ? 1 : 0, c.wakeEventsRun, c.dreamsTaken, c.claimsTaken);
+    }
+    if (host && t >= 152000u) UE_LOGI("[ENTITY] done");
 }
 
 }  // namespace coop::dev::entity_probe::detail
