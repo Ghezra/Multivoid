@@ -173,6 +173,12 @@ UE_FACT_FN(kRowGenEggBirdnest, "spawn_authority", L"prop_birdnest_C", L"genEgg",
 UE_FACT_FN(kRowSongEndDingusDies, "spawn_authority", L"prop_dingusDies_C", L"BndEvt__prop_dingusDies_DUDUDUWU_DUWU_K2Node_ComponentBoundEvent_0_OnAudioFinished__DelegateSignature", Declared);
 // A golden ingot's countdown ends in an Argg and its own end: the host's cross.
 UE_FACT_FN(kRowTickGoldenIngot, "spawn_authority", L"prop_goldenIngot_C", L"ReceiveTick", Declared);
+// The argy ritual's spawner checks its corner objects against player 0 and spawns prop_argy, destroying them: a client's
+// tick spawned its own (coop/world/argy_spawner serves the host's the nearest player).
+UE_FACT_FN(kRowTickArgySpawner, "spawn_authority", L"NewBlueprint11_C", L"ReceiveTick", Declared);
+// A laser's damage timer (laserEmitter_C, the laser test props' child actor and the wire laser's) calls addDamage on
+// whatever its beam hits, on every copy; the host's copy's damage is the one, and a refused call never re-arms its timer.
+UE_FACT_FN(kRowDamagingLaser, "spawn_authority", L"laserEmitter_C", L"damaging", Declared);
 // A Mimic's tick vanishes it against its machine's camera: a far client ended the one beside another player.
 UE_FACT_FN(kRowTickImpostor, "spawn_authority", L"prop_impostor_C", L"ReceiveTick", Declared);
 // The Erie plush's own life (its timers, its eating, its writing, its anger and its burst) is the host's copy's.
@@ -481,6 +487,8 @@ constexpr Row kRows[] = {
     {&kRowGenEggBirdnest, "birdnest.genEgg"},
     {&kRowSongEndDingusDies, "dingusDies.songEnd"},
     {&kRowTickGoldenIngot, "goldenIngot.ReceiveTick"},
+    {&kRowTickArgySpawner, "argySpawner.ReceiveTick"},
+    {&kRowDamagingLaser, "laserEmitter.damaging"},
     {&kRowTickImpostor, "impostor.ReceiveTick"},
     {&kRowTimerEriePlushCheese, "eriePlush.eatCheeseTimer"},
     {&kRowTimerEriePlushLone, "eriePlush.loneTimer"},

@@ -34,7 +34,7 @@ inline constexpr uint32_t kMagic = 0x564D5450u;
 // This file is past the 1500-line hard cap and stays there: it is the single-feature exception the
 // rule names. One wire format, whose enum, payload structs and static_asserts are read together;
 // splitting it would put a kind's number in one file and its bytes in another.
-inline constexpr uint16_t kProtocolVersion = 444;
+inline constexpr uint16_t kProtocolVersion = 445;
 
 // The build line. Ghezra/Multivoid's builds are their own line, shown "bg283" where upstream's are "b283": its numbers
 // are minted apart from upstream's, so the same number names two different wires. A line build sets kLineBit, and
@@ -1870,6 +1870,18 @@ enum class ReliableKind : uint16_t {
     // haunted client is sent it; its copy shows or fades, and every other copy stays hidden. Never relayed; not pre-world.
     // FurfurStatePayload.
     FurfurState = 535,
+    // HOST->ALL: a thrown blade's stick (velocityStuck_C), the host's, or its unstick (coop/props/velocity_stick). Never
+    // relayed; not pre-world. VelocityStickPayload.
+    VelocityStick = 536,
+    // CLIENT->HOST: this client's thrown blade stuck on its own copy (coop/props/velocity_stick); the host judges it,
+    // applies it and sends VelocityStick. Never relayed; not pre-world. VelocityStickPayload.
+    VelocityStickAsk = 537,
+    // HOST->ALL: the skull ritual's state, the host's (coop/world/skullzone_sync): 1 active, 2 the portal open. Sent on
+    // each edge and to a joiner. Never relayed; not pre-world. SkullzoneStatePayload.
+    SkullzoneState = 538,
+    // HOST->ALL: the angry church's anger and harvests, the host's (coop/world/church_state_sync). Sent on each change of
+    // its eyes and to a joiner. Never relayed; not pre-world. ChurchStatePayload.
+    ChurchState = 539,
     // CLIENT->HOST a glue point its player's glue bottle left on a prop (coop/props/joint_sync): the host judges it and
     // makes it on its copy of that prop, sent to all as GlueBorn. Never relayed; not pre-world. GlueBornPayload.
     GlueAsk = 484,
@@ -2371,6 +2383,9 @@ struct PropDriveRow : PropPoseSnapshot {
     uint32_t sendTimeMs;
 };
 static_assert(sizeof(PropDriveRow) == 80, "PropDriveRow must be 80 bytes");
+// A PropDriveRow's PropPoseSnapshot::_pad byte: set on a client's row the host relays (a push, a throw, a ride another
+// player authors). A client's look leaves such a copy on the stream (coop/props/coast_grab); its grab still takes it.
+inline constexpr uint8_t kDriveRowRelayed = 0x01;
 
 struct PropPosePacket {
     PacketHeader     header;  // 20
@@ -4180,6 +4195,34 @@ struct FurfurSeenPayload {
     uint32_t reserved;   // 4  -- 0
 };
 static_assert(sizeof(FurfurSeenPayload) == 16, "FurfurSeenPayload must be 16 bytes");
+
+// The angry church's state (ChurchState): its `angry` and `harvests`.
+struct ChurchStatePayload {
+    uint8_t angry;      // 1 -- 1 angry
+    uint8_t pad[3];     // 3 -- 0
+    int32_t harvests;   // 4 -- its harvests
+};
+static_assert(sizeof(ChurchStatePayload) == 8, "ChurchStatePayload must be 8 bytes");
+
+// The skull ritual's state (SkullzoneState).
+struct SkullzoneStatePayload {
+    uint8_t state;      // 1 -- 1 active; 2 the portal open
+    uint8_t pad[3];     // 3 -- 0
+};
+static_assert(sizeof(SkullzoneStatePayload) == 4, "SkullzoneStatePayload must be 4 bytes");
+
+// A thrown blade's stick or unstick (VelocityStick, VelocityStickAsk): the prop, its pose once stuck, and what it
+// struck (a prop's key; empty for the world).
+struct VelocityStickPayload {
+    WireKey  key;           // 32 -- the stuck prop's key
+    uint32_t eid;           // 4  -- its element id
+    uint8_t  stuck;         // 1  -- 1 stuck; 0 freed
+    uint8_t  pad[3];        // 3  -- 0
+    float    x, y, z;       // 12 -- the prop's world location
+    float    pitch, yaw, roll;  // 12 -- its rotation
+    WireKey  struckKey;     // 32 -- the struck prop's key; empty for the world
+};
+static_assert(sizeof(VelocityStickPayload) == 96, "VelocityStickPayload must be 96 bytes");
 
 // A haunting Furfur's showing (FurfurState): its world-actor id, and its place and facing as its `move` set them.
 struct FurfurStatePayload {

@@ -87,6 +87,15 @@ float DrivenSpeed(void* actor);
 // host's stream's, not a holder's). Game thread.
 bool YieldedToLook(void* actor);
 
+// True while the copy's newest row is a client's row the host relays (coop::net::kDriveRowRelayed): another player
+// moves it. Game thread.
+bool RelayedRows(void* actor);
+
+// A copy born moving (a client's throw, coop/props/prop_fresh_spawn), held still for the snapshot buffer and then
+// launched with `lin` (cm/s) and `ang` (deg/s), so its own flight keeps the time the stream draws at. Dropped once the
+// stream parks the copy or it dies. Game thread.
+void LaunchAfterBuffer(void* actor, void* mesh, const ue_wrap::FVector& lin, const ue_wrap::FVector& ang);
+
 // CLIENT, game thread: this player looked away from a copy YieldToLocalGrab gave it, without taking it. The copy goes
 // back to the host's coast: the yield is taken back, so the coast's next pose parks it again and its End applies, and it
 // asks the host where its prop rests (coop/props/prop_rest_sync) for the moment it simulated here.

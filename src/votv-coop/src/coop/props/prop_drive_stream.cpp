@@ -67,6 +67,7 @@ struct Drive {
     ue_wrap::FVector rowPos{};
     float posSpeed = 0.f;
     uint32_t rows = 0;
+    bool relayed = false;   // the newest row is a client's the host relays (coop::net::kDriveRowRelayed)
     // The rows by the syncer's clock (PropDriveRow::sendTimeMs, ms since its stream opened), newest last, and the least delay
     // seen from that clock to this one's (arrival less send): the copy is drawn at the syncer time kBuffer behind that, between
     // the two rows around it (Render). Arrival times wobble as rows bunch in the send queue; a fast prop's copy followed
@@ -100,6 +101,7 @@ void NoteRow(Drive& dr, const coop::net::PropDriveRow& e, uint64_t nowMs) {
     }
     dr.rowPos = at;
     ++dr.rows;
+    dr.relayed = (e._pad & coop::net::kDriveRowRelayed) != 0;
     // The row's place in the buffer: a row older than the newest (out of order) is dropped, one of the same time replaces it.
     Drive::Snap sn{e.sendTimeMs, at, ue_wrap::FRotator{e.pitch, e.yaw, e.roll}, dr.rowVel};
     if (dr.nSnaps && sn.t < dr.snaps[dr.nSnaps - 1].t) return;
@@ -531,6 +533,39 @@ void ReleaseHost(const coop::net::PropDriveEndPayload& end) {
             static_cast<unsigned>(end.gen), end.x, end.y, end.z, static_cast<unsigned>(end.physFlags));
 }
 
+namespace {
+struct Launch { void* actor; uint32_t actorIdx; void* mesh; ue_wrap::FVector lin, ang; uint64_t dueMs; };
+std::vector<Launch> g_launches;
+
+bool Driven(void* actor) {
+    for (const auto& kv : g_drives)
+        if (kv.second.d.LiveActor() == actor) return true;
+    return false;
+}
+
+void TickLaunches(uint64_t nowMs) {
+    for (size_t i = 0; i < g_launches.size();) {
+        Launch& l = g_launches[i];
+        const bool live = R::IsLiveByIndex(l.actor, l.actorIdx);
+        if (live && !Driven(l.actor) && nowMs < l.dueMs) { ++i; continue; }
+        if (live && !Driven(l.actor)) {
+            E::SetComponentSimulatePhysics(l.mesh, true);
+            E::SetComponentLinearVelocity(l.mesh, l.lin.X, l.lin.Y, l.lin.Z);
+            E::SetComponentAngularVelocity(l.mesh, l.ang.X, l.ang.Y, l.ang.Z);
+        }
+        g_launches[i] = g_launches.back();
+        g_launches.pop_back();
+    }
+}
+}  // namespace
+
+void LaunchAfterBuffer(void* actor, void* mesh, const ue_wrap::FVector& lin, const ue_wrap::FVector& ang) {
+    UE_ASSERT_GAME_THREAD("prop_drive_stream::LaunchAfterBuffer");
+    if (!actor || !mesh) return;
+    g_launches.push_back(Launch{actor, static_cast<uint32_t>(R::InternalIndexOf(actor)), mesh, lin, ang,
+                                AD::NowMs() + static_cast<uint64_t>(BufferMs())});
+}
+
 void TickApplyAndDrive(coop::net::Session& s) {
     UE_ASSERT_GAME_THREAD("prop_drive_stream::TickApplyAndDrive");
     const uint64_t nowMs = AD::NowMs();
@@ -545,6 +580,7 @@ void TickApplyAndDrive(coop::net::Session& s) {
             ApplyPose(e, nowMs, "CLIENT", /*client=*/true);
         }
     }
+    if (!g_launches.empty()) TickLaunches(nowMs);
     uint64_t projectUs = 0, projected = 0;   // the draw's cost this frame (coop/props/phys_cost)
     for (auto it = g_drives.begin(); it != g_drives.end();) {
         Drive& dr = it->second;
@@ -802,6 +838,14 @@ float DrivenSpeed(void* actor) {
         return rowSpeed > kv.second.posSpeed ? rowSpeed : kv.second.posSpeed;
     }
     return -1.f;
+}
+
+bool RelayedRows(void* actor) {
+    UE_ASSERT_GAME_THREAD("prop_drive_stream::RelayedRows");
+    if (!actor) return false;
+    for (const auto& kv : g_drives)
+        if (kv.second.d.LiveActor() == actor) return kv.second.relayed;
+    return false;
 }
 
 bool YieldedToLook(void* actor) {

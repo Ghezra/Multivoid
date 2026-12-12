@@ -13,6 +13,9 @@ set(VOTVCOOP_FORK_SOURCES
     src/coop/creatures/roach_glide.cpp
     src/coop/world/bed_fire.cpp
     src/coop/world/sleep_events.cpp
+    src/coop/world/skullzone_sync.cpp
+    src/coop/world/argy_spawner.cpp
+    src/coop/world/church_state_sync.cpp
     src/coop/creatures/furfur_haunt.cpp
     src/coop/creatures/furfur_sight.cpp
     src/coop/world/agrav_sync.cpp

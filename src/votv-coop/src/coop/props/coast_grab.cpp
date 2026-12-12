@@ -50,7 +50,8 @@ constexpr uint64_t kAfterReleaseMs = 1000;
 // to its newest row (prop_drive_stream::DrivenSpeed). A bag bobbing in water, a prop settling. One still moving stays on
 // the host's stream under an onlooker's look, which otherwise ran it on this machine's physics and landed it apart from
 // the host's until the end pose snapped it (a watched throw: 26-48 cm). A press of use still takes one at any speed (the
-// grab prelude).
+// grab prelude). Nor does a look take a copy another player moves (a relayed client row, prop_drive_stream::RelayedRows):
+// a woodchipper a client pushed slowly was taken by an onlooker's look and stood 7-26 cm off the host's (contend).
 constexpr float kLookMaxCmS = 40.f;
 
 // Whether `actor` is an end of a nail here. A nailed prop moves with its partner as the host's constraint drags it
@@ -109,7 +110,8 @@ void Look() {
         }
     }
     if (at && at != g_looked && !justLetGo && coop::prop_drive_stream::IsParked(at) &&
-        coop::prop_drive_stream::DrivenSpeed(at) < kLookMaxCmS && !IsNailEnd(at) &&
+        coop::prop_drive_stream::DrivenSpeed(at) < kLookMaxCmS && !coop::prop_drive_stream::RelayedRows(at) &&
+        !IsNailEnd(at) &&
         coop::prop_drive_stream::YieldToLocalGrab(at)) {
         if (g_looked) {   // a second copy looked at while the first waits: the first goes back now
             coop::prop_drive_stream::RetakeFromLocalGrab(g_looked);
@@ -144,7 +146,8 @@ sg::Verdict OnPreludePre(const sg::Call& call) {
 }  // namespace
 
 bool LookWouldTake(void* actor) {
-    return actor && coop::prop_drive_stream::IsParked(actor) && coop::prop_drive_stream::DrivenSpeed(actor) < kLookMaxCmS;
+    return actor && coop::prop_drive_stream::IsParked(actor) && coop::prop_drive_stream::DrivenSpeed(actor) < kLookMaxCmS &&
+           !coop::prop_drive_stream::RelayedRows(actor);
 }
 
 void Tick(const coop::net::Session& session) {

@@ -78,6 +78,7 @@ constexpr ClientAuthorship AuthorshipOf(ReliableKind k) {
     case ReliableKind::FireAsk:
     case ReliableKind::DreamerClaim:
     case ReliableKind::FurfurSeen:
+    case ReliableKind::VelocityStickAsk:
     case ReliableKind::GlueAsk:
     case ReliableKind::CoverIntent:
     case ReliableKind::FireExtIntent:
@@ -352,6 +353,9 @@ constexpr ClientAuthorship AuthorshipOf(ReliableKind k) {
     case ReliableKind::LakeGlowState:
     case ReliableKind::DreamerState:
     case ReliableKind::FurfurState:
+    case ReliableKind::VelocityStick:
+    case ReliableKind::SkullzoneState:
+    case ReliableKind::ChurchState:
     case ReliableKind::LockerHeadState:
     case ReliableKind::LaptopTabState:
     case ReliableKind::LaptopEquipmentState:

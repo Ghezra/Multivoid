@@ -125,6 +125,7 @@ size_t PublishAdmitted(coop::net::Session& s, Driven& d) {
     pp.roll  = ue_wrap::NormalizeAxis(d.admitRot.Roll);
     pp.vel[0] = d.admitVel.X; pp.vel[1] = d.admitVel.Y; pp.vel[2] = d.admitVel.Z;
     pp.sendTimeMs = d.admitSendMs;
+    pp._pad       = coop::net::kDriveRowRelayed;   // another player authors it: a look leaves it be
     // A broadcast, the syncer included: MTA relays the accepted sync to every joined player but its source
     // (CUnoccupiedVehicleSync.cpp:472). The pose batch is one shared datagram per tick, so the source is not left out
     // here; its client skips the echo (prop_syncer::SkipsHostPose). The End is sent to the others alone.

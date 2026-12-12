@@ -4,6 +4,7 @@
 
 #include "coop/props/prop_fresh_spawn.h"
 #include "coop/props/prop_drive_rules.h"
+#include "coop/props/prop_drive_stream.h"
 #include "coop/props/prop_rest_park.h"
 #include "coop/props/prop_rest_sync.h"
 
@@ -283,7 +284,9 @@ void* Materialize(const coop::net::PropSpawnPayload& payload, int senderSlot,
         // simulation; static, frozen and sleep stay disabled.
         // client_park_rest: the copy is born parked at the host's pose (prop_rest_park); a birth that moves is the host's
         // coast to stream, and a moving one the host does not stream is asked for once it rests (prop_rest_sync).
-        // A birth launched at speed (a client's throw) flies here until the host's stream parks it (prop_drive_stream).
+        // A birth launched at speed (a client's throw) flies here until the host's stream parks it (prop_drive_stream),
+        // launched one snapshot buffer late so its flight keeps the stream's time: launched at once it ran ahead of the
+        // host's rows, and the first row pulled it back (a 15 m/s throw: 40-78 cm).
         const bool hasLinVel =
             payload.initLinVelX != 0.f || payload.initLinVelY != 0.f || payload.initLinVelZ != 0.f;
         const bool hasAngVel =
@@ -294,14 +297,21 @@ void* Materialize(const coop::net::PropSpawnPayload& payload, int senderSlot,
         const bool park = coop::prop_rest_park::On() &&
                           !(speedSq > rest * rest && coop::prop_wire_parity::SpParitySimulate(payload.physFlags));
         const bool sim = !park && coop::prop_wire_parity::SpParitySimulate(payload.physFlags);
-        ue_wrap::engine::SetComponentSimulatePhysics(mesh, sim);
+        const bool later = sim && coop::prop_rest_park::On();
+        ue_wrap::engine::SetComponentSimulatePhysics(mesh, sim && !later);
         if (park) {
             coop::prop_rest_park::ParkAtRest(spawned);
             if (hasLinVel || hasAngVel) coop::prop_rest_sync::NoteLocalMove(spawned);
         } else {
             if (coop::prop_rest_park::On()) coop::prop_rest_sync::NoteLocalMove(spawned);   // no stream: its rest asked
-            if (hasLinVel) ue_wrap::engine::SetComponentLinearVelocity(mesh, payload.initLinVelX, payload.initLinVelY, payload.initLinVelZ);
-            if (hasAngVel) ue_wrap::engine::SetComponentAngularVelocity(mesh, payload.initAngVelX, payload.initAngVelY, payload.initAngVelZ);
+            if (later) {
+                coop::prop_drive_stream::LaunchAfterBuffer(
+                    spawned, mesh, ue_wrap::FVector{payload.initLinVelX, payload.initLinVelY, payload.initLinVelZ},
+                    ue_wrap::FVector{payload.initAngVelX, payload.initAngVelY, payload.initAngVelZ});
+            } else {
+                if (hasLinVel) ue_wrap::engine::SetComponentLinearVelocity(mesh, payload.initLinVelX, payload.initLinVelY, payload.initLinVelZ);
+                if (hasAngVel) ue_wrap::engine::SetComponentAngularVelocity(mesh, payload.initAngVelX, payload.initAngVelY, payload.initAngVelZ);
+            }
         }
         UE_LOGI("remote_prop::OnSpawn: physics applied (sim=%d hasLinVel=%d hasAngVel=%d)",
                 sim ? 1 : 0, hasLinVel ? 1 : 0, hasAngVel ? 1 : 0);
