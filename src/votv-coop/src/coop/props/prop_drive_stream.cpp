@@ -58,8 +58,7 @@ struct Drive {
     uint8_t gen = 0;
     bool physicsParked = false;   // this module turned simulation off, so the end turns it on
     uint32_t relatches = 0;       // the game switched the parked copy's simulation back on, this park
-    // client_park_rest: the newest row's velocity, when it landed and the gap before it. Between rows the copy is carried on
-    // along that velocity (Project), so a fast prop moves on every frame instead of at each row's uneven arrival.
+    // The newest row's velocity, when it landed and the gap before it.
     ue_wrap::FVector rowVel{};
     uint64_t rowMs = 0;
     uint64_t rowGapMs = 0;
@@ -68,12 +67,27 @@ struct Drive {
     ue_wrap::FVector rowPos{};
     float posSpeed = 0.f;
     uint32_t rows = 0;
+    // The rows by the syncer's clock (PropDriveRow::sendTimeMs, ms since its stream opened), newest last, and the least delay
+    // seen from that clock to this one's (arrival less send): the copy is drawn at the syncer time kBuffer behind that, between
+    // the two rows around it (Render). Arrival times wobble as rows bunch in the send queue; a fast prop's copy followed
+    // by them stopped and jumped (a blast: 64% of its frames held, p95 75 cm off).
+    struct Snap {
+        uint32_t t;
+        ue_wrap::FVector loc;
+        ue_wrap::FRotator rot;
+        ue_wrap::FVector vel;
+    };
+    static constexpr int kSnaps = 16;
+    Snap snaps[kSnaps]{};
+    int nSnaps = 0;
+    int64_t offset = 0;   // local ms less the syncer's, the least seen
 };
 
-// The projection runs at most this far past a row: a row that is late is not guessed at past one normal gap, and a prop
-// that met something between rows is carried into it no further than that.
-constexpr uint64_t kProjectMaxMs = 50;
-constexpr float kProjectMinCmS = 5.f;
+// A copy past its newest row is carried on along that row's velocity this long, then held: a late row is not guessed at
+// further, and a prop that met something is carried into it no further.
+constexpr uint32_t kExtrapolateMaxMs = 50;
+// A copy drawn this far short of its newest row is still catching up: DrivenSpeed counts it as moving.
+constexpr float kDrawnShortCm = 15.f;
 
 void NoteRow(Drive& dr, const coop::net::PropDriveRow& e, uint64_t nowMs) {
     dr.rowGapMs = dr.rowMs && nowMs > dr.rowMs ? nowMs - dr.rowMs : 0;
@@ -86,26 +100,72 @@ void NoteRow(Drive& dr, const coop::net::PropDriveRow& e, uint64_t nowMs) {
     }
     dr.rowPos = at;
     ++dr.rows;
+    // The row's place in the buffer: a row older than the newest (out of order) is dropped, one of the same time replaces it.
+    Drive::Snap sn{e.sendTimeMs, at, ue_wrap::FRotator{e.pitch, e.yaw, e.roll}, dr.rowVel};
+    if (dr.nSnaps && sn.t < dr.snaps[dr.nSnaps - 1].t) return;
+    if (dr.nSnaps && sn.t == dr.snaps[dr.nSnaps - 1].t) {
+        dr.snaps[dr.nSnaps - 1] = sn;
+    } else {
+        if (dr.nSnaps == Drive::kSnaps) {
+            for (int i = 1; i < Drive::kSnaps; ++i) dr.snaps[i - 1] = dr.snaps[i];
+            --dr.nSnaps;
+        }
+        dr.snaps[dr.nSnaps++] = sn;
+    }
+    const int64_t delay = static_cast<int64_t>(nowMs) - static_cast<int64_t>(sn.t);
+    if (dr.nSnaps == 1 || delay < dr.offset) dr.offset = delay;
 }
 
 
-// The copy at the newest row's pose carried on along its velocity for the time since it landed, bounded by the gap the row
-// came after and kProjectMaxMs. A row at rest, a trash mirror and the switch off project nothing.
-bool ProjectOff() {
-    static const bool v = coop::config::ResolveFlag(coop::config_registry::rows::drive_project_off);
+// [dev] drive_buffer_off: the copy follows the rows by their arrival (active_drive's lerp), as before.
+bool BufferOff() {
+    static const bool v = coop::config::ResolveFlag(coop::config_registry::rows::drive_buffer_off);
+    return v;
+}
+int64_t BufferMs() {
+    static const int64_t v = coop::config::ResolveInt(coop::config_registry::rows::drive_buffer_ms);
     return v;
 }
 
-void Project(Drive& dr, void* actor, uint64_t nowMs) {
-    if (!coop::prop_rest_park::FlagSet() || ProjectOff() || dr.d.isTrashMirror || !dr.rowMs || nowMs <= dr.rowMs) return;
-    const ue_wrap::FVector& v = dr.rowVel;
-    if (v.X * v.X + v.Y * v.Y + v.Z * v.Z < kProjectMinCmS * kProjectMinCmS) return;
-    uint64_t dt = nowMs - dr.rowMs;
-    const uint64_t cap = dr.rowGapMs && dr.rowGapMs < kProjectMaxMs ? dr.rowGapMs : kProjectMaxMs;
-    if (dt > cap) dt = cap;
-    const float s = static_cast<float>(dt) / 1000.f;
-    ue_wrap::engine::SetActorLocation(
-        actor, ue_wrap::FVector{dr.d.lastLoc.X + v.X * s, dr.d.lastLoc.Y + v.Y * s, dr.d.lastLoc.Z + v.Z * s});
+// The copy at the syncer time BufferMs behind the newest it could have: between the two rows around it, or past the
+// newest along its velocity for at most kExtrapolateMaxMs, then held; before the oldest, the oldest. Written only past
+// active_drive's epsilon, as its lerp writes.
+void Render(Drive& dr, uint64_t nowMs) {
+    if (!dr.nSnaps) return;
+    const int64_t r = static_cast<int64_t>(nowMs) - dr.offset - BufferMs();
+    const Drive::Snap* a = &dr.snaps[0];
+    ue_wrap::FVector loc = a->loc;
+    ue_wrap::FRotator rot = a->rot;
+    const Drive::Snap& last = dr.snaps[dr.nSnaps - 1];
+    if (r >= static_cast<int64_t>(last.t)) {
+        int64_t dt = r - static_cast<int64_t>(last.t);
+        if (dt > kExtrapolateMaxMs) dt = kExtrapolateMaxMs;
+        const float s = static_cast<float>(dt) / 1000.f;
+        loc = ue_wrap::FVector{last.loc.X + last.vel.X * s, last.loc.Y + last.vel.Y * s, last.loc.Z + last.vel.Z * s};
+        rot = last.rot;
+    } else if (r > static_cast<int64_t>(a->t)) {
+        int i = 1;
+        while (i < dr.nSnaps && static_cast<int64_t>(dr.snaps[i].t) < r) ++i;
+        const Drive::Snap& p = dr.snaps[i - 1];
+        const Drive::Snap& q = dr.snaps[i];
+        const float t = static_cast<float>(r - static_cast<int64_t>(p.t)) / static_cast<float>(q.t - p.t);
+        loc = ue_wrap::FVector{p.loc.X + (q.loc.X - p.loc.X) * t, p.loc.Y + (q.loc.Y - p.loc.Y) * t, p.loc.Z + (q.loc.Z - p.loc.Z) * t};
+        rot = ue_wrap::FRotator{AD::LerpAngle(p.rot.Pitch, q.rot.Pitch, t), AD::LerpAngle(p.rot.Yaw, q.rot.Yaw, t),
+                                AD::LerpAngle(p.rot.Roll, q.rot.Roll, t)};
+    }
+    void* const actor = dr.d.LiveActor();
+    if (!actor) return;
+    const float dl = (loc.X - dr.d.renderedLoc.X) * (loc.X - dr.d.renderedLoc.X) +
+                     (loc.Y - dr.d.renderedLoc.Y) * (loc.Y - dr.d.renderedLoc.Y) +
+                     (loc.Z - dr.d.renderedLoc.Z) * (loc.Z - dr.d.renderedLoc.Z);
+    const float dg = std::fabs(ue_wrap::NormalizeAxis(rot.Pitch - dr.d.renderedRot.Pitch)) +
+                     std::fabs(ue_wrap::NormalizeAxis(rot.Yaw - dr.d.renderedRot.Yaw)) +
+                     std::fabs(ue_wrap::NormalizeAxis(rot.Roll - dr.d.renderedRot.Roll));
+    if (dl < AD::kLerpEpsLocSq && dg < AD::kLerpEpsRotDeg) return;
+    ue_wrap::engine::SetActorLocation(actor, loc);
+    ue_wrap::engine::SetActorRotation(actor, rot);
+    dr.d.renderedLoc = loc;
+    dr.d.renderedRot = rot;
 }
 
 // A park whose copy the game switches back to simulating this many times is being fought every
@@ -427,8 +487,9 @@ void ApplyPose(const coop::net::PropDriveRow& e, uint64_t nowMs, const char* who
             dr.physicsParked ? "off" : "left as it was");
     AD::BeginLerpToPose(dr.d, ue_wrap::FVector{e.x, e.y, e.z},
                         ue_wrap::FRotator{e.pitch, e.yaw, e.roll}, nowMs);
-    dr.rowMs = 0;   // a new generation's first row: no gap to bound the next projection by
+    dr.rowMs = 0;   // a new generation's first row: no gap before it
     dr.rows = 0;    // nor a pace from its poses
+    dr.nSnaps = 0;  // and its rows on the syncer's clock of this opening
     NoteRow(dr, e, nowMs);
 }
 
@@ -484,7 +545,7 @@ void TickApplyAndDrive(coop::net::Session& s) {
             ApplyPose(e, nowMs, "CLIENT", /*client=*/true);
         }
     }
-    uint64_t projectUs = 0, projected = 0;   // the projection's cost this frame (coop/props/phys_cost)
+    uint64_t projectUs = 0, projected = 0;   // the draw's cost this frame (coop/props/phys_cost)
     for (auto it = g_drives.begin(); it != g_drives.end();) {
         Drive& dr = it->second;
         void* actor = dr.d.LiveActor();
@@ -520,9 +581,10 @@ void TickApplyAndDrive(coop::net::Session& s) {
                         "parked copy's simulation back on", it->first, static_cast<unsigned>(dr.relatches));
             }
         }
-        AD::AdvanceLerp(dr.d, nowMs);
         const uint64_t projectFrom = coop::phys_cost::NowUs();
-        Project(dr, actor, nowMs);
+        // The host's own copy of a client's push or throw is the authority: it takes the rows as they land, unbuffered.
+        if (BufferOff() || s.role() == coop::net::Role::Host) AD::AdvanceLerp(dr.d, nowMs);
+        else Render(dr, nowMs);
         projectUs += coop::phys_cost::NowUs() - projectFrom;
         ++projected;
         ++it;
@@ -699,9 +761,18 @@ bool YieldToLocalGrab(void* actor) {
     for (auto it = g_drives.begin(); it != g_drives.end(); ++it) {
         Drive& dr = it->second;
         if (dr.d.LiveActor() != actor) continue;
-        // The body simulates again whatever the park recorded: the grab holds only a body that simulates.
+        // The body simulates again whatever the park recorded: the grab holds only a body that simulates. Its body kept the
+        // place it was parked at while the stream moved the copy, so the copy's pose is written again once it simulates, or
+        // the copy jumped back there (a watched throw's copy, released as it slowed, fell from the thrower's hand).
+        ue_wrap::FVector at{};
+        ue_wrap::FRotator rot{};
+        const bool posed = E::TryGetActorLocation(actor, at) && E::TryGetActorRotation(actor, rot);
         const bool simulate = !PhysicsStaysOff(actor);
         coop::prop_park::Unpark(actor, dr.d.mesh, simulate);
+        if (posed) {
+            E::SetActorLocation(actor, at);
+            E::SetActorRotation(actor, rot);
+        }
         dr.physicsParked = false;
         AdvanceGen(g_yieldedGen, it->first, dr.gen);
         g_grabYieldedGen[it->first] = dr.gen;
@@ -719,8 +790,13 @@ float DrivenSpeed(void* actor) {
     if (!actor) return -1.f;
     for (const auto& kv : g_drives) {
         if (kv.second.d.LiveActor() != actor) continue;
-        // One row says nothing of its pace: taken as fast. Else the faster of the row's velocity and its poses' own.
+        // One row says nothing of its pace: taken as fast; so is a copy drawn still short of its newest row (the buffer
+        // draws it behind the host, which may have slowed already). Else the faster of the row's velocity and its poses' own.
         if (kv.second.rows < 2) return 1.0e6f;
+        const ue_wrap::FVector& n = kv.second.rowPos;
+        const ue_wrap::FVector& d = kv.second.d.renderedLoc;
+        if ((n.X - d.X) * (n.X - d.X) + (n.Y - d.Y) * (n.Y - d.Y) + (n.Z - d.Z) * (n.Z - d.Z) > kDrawnShortCm * kDrawnShortCm)
+            return 1.0e6f;
         const ue_wrap::FVector& v = kv.second.rowVel;
         const float rowSpeed = std::sqrt(v.X * v.X + v.Y * v.Y + v.Z * v.Z);
         return rowSpeed > kv.second.posSpeed ? rowSpeed : kv.second.posSpeed;

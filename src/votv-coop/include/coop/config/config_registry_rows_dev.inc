@@ -461,9 +461,12 @@ CFG_FLAG(impact_far_off, "impact_far_off", "dev", false, "VOTVCOOP_IMPACT_FAR_OF
 CFG_FLAG(client_park_rest, "client_park_rest", "dev", false, "VOTVCOOP_CLIENT_PARK_REST",
     "Phase 1 of the host physics model (BOTH peers set it alike): a client's copy of a resting prop is parked at the host's pose "
     "with no physics of its own, and a client's puppet's touch on the host is a push the host streams (coop/props/prop_rest_park).")
-CFG_FLAG(drive_project_off, "drive_project_off", "dev", false, "VOTVCOOP_DRIVE_PROJECT_OFF",
-    "Developer red for client_park_rest: a host-streamed prop's copy is not carried on along its row's velocity between rows; "
-    "it stands at each row's pose as it lands (coop/props/prop_drive_stream).")
+CFG_FLAG(drive_buffer_off, "drive_buffer_off", "dev", false, "VOTVCOOP_DRIVE_BUFFER_OFF",
+    "Developer red: a host-streamed prop's copy follows the rows by their arrival, one row's gap behind, as before; a fast "
+    "prop's copy then stops and jumps as rows bunch (coop/props/prop_drive_stream).")
+CFG_INT(drive_buffer_ms, "drive_buffer_ms", "dev", 60, 0, 500, "VOTVCOOP_DRIVE_BUFFER_MS",
+    "How far behind the syncer's newest possible row a host-streamed prop's copy is drawn, in ms of the syncer's clock: the "
+    "rows' bunching it absorbs (coop/props/prop_drive_stream).")
 CFG_FLAG(nail_guard_off, "nail_guard_off", "dev", false, "VOTVCOOP_NAIL_GUARD_OFF",
     "Developer red: no peer reads a nail as pinning a prop to the world, so a client's grab and push of one are taken, "
     "and the host takes a client's nail into a prop that is held or moving (entity_probe pinned's and nailheld's red).")
