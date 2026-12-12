@@ -469,7 +469,7 @@ void FurfurStep(coop::net::Session& session, bool host, uint64_t t) {
 // VOTVCOOP_ENTITY_PROBE=furfurhaunt: a Furfur haunts one player, seen by it alone. HOST 40 s: slot 1 sent 80 m off.
 // VOTVCOOP_FURFUR_DRILL=natural (the default): a wendussy_C 10 m past slot 1, made to haunt slot 1 at 42 s, its appear
 // at 47 s. =skull: slot 1 takes a wend skull into its hand at 44 s and drops it at 48 s; the host sets it alight at
-// once the host has it as slot 1's, so its ten haunt slot 1 whoever stands nearest; slot 1 sent 20 m off 15 s later.
+// once the host has it as slot 1's, so its ten haunt slot 1 whoever stands nearest; 15 s later they step 15 m off it.
 // =microwave: slot 1 starts a powered microwave the host put beside it; the skull's own `microwave` then runs with it.
 // =microwaverun: the skull stands inside the microwave's box when slot 1 starts it, and the run itself microwaves it. Slot 1, 44 s to
 // 100 s: its view on its nearest shown copy. Slot 1, 104 s: its nightmare's dream. Every peer, each 2 s
@@ -492,6 +492,18 @@ bool MeshDrawn(void* f) {
 }
 ue_wrap::FVector g_fhLast{};
 ue_wrap::FVector g_fhSlot1{};
+// HOST: a Furfur moves only once its player stands 5 m from it, and a teleport can drop slot 1 through the world: the
+// ten haunting slot 1 step 15 m off instead, as slot 1 walking away would leave them.
+void StepOffSlot1() {
+    int n = 0;
+    for (void* o : R::FindObjectsByClass(L"wendussy_C")) {
+        ue_wrap::FVector q{};
+        if (!o || !R::IsLive(o) || coop::furfur_haunt::HauntedSlot(o) != 1 || !E::TryGetActorLocation(o, q)) continue;
+        E::SetActorLocation(o, ue_wrap::FVector{q.X, q.Y + 1500.f, q.Z});
+        ++n;
+    }
+    UE_LOGI("[FURFUR-H] host: %d Furfurs haunting slot 1 stepped 15 m from it", n);
+}
 // HOST: a skull slot 1 last held.
 void* SlotOnesSkull() {
     for (void* o : R::FindObjectsByClass(L"prop_wendSkull_C"))
@@ -558,9 +570,7 @@ void FurfurHauntStep(coop::net::Session& session, bool host, uint64_t t) {
     if (host && skull && s_h == 3 && !s_burnT) s_burnT = t;
     if (host && skull && s_h == 3 && t >= s_burnT + 15000u) {
         s_h = 4;
-        coop::teleport_client::OrderToPose(session, 1, ue_wrap::FVector{g_fhSlot1.X, g_fhSlot1.Y + 2000.f, g_fhSlot1.Z + 30.f},
-                                           ue_wrap::FRotator{});
-        UE_LOGI("[FURFUR-H] host: slot 1 sent 20 m from the skull");
+        StepOffSlot1();
     }
     // Slot 1 takes the skull into its hand and lets it go: the host's birth of it names slot 1 its last handler.
     static int s_l = 0;
@@ -644,11 +654,10 @@ void FurfurHauntStep(coop::net::Session& session, bool host, uint64_t t) {
     }
     if (micro && host && s_m == 3 && t >= s_mBurnT + 15000u) {
         s_m = 4;
-        coop::teleport_client::OrderToPose(session, 1, ue_wrap::FVector{g_fhSlot1.X, g_fhSlot1.Y + 2000.f, g_fhSlot1.Z + 30.f},
-                                           ue_wrap::FRotator{});
-        UE_LOGI("[FURFUR-H] host: slot 1 sent 20 m from the skull");
+        StepOffSlot1();
     }
-    if (micro && slot1 && s_mc < 3 && t >= (microRun ? 50000u : 46000u) + 4000u * static_cast<uint64_t>(s_mc)) {
+    if (micro && slot1 && s_mc < (microRun ? 10 : 3) &&
+        t >= (microRun ? 50000u : 46000u) + (microRun ? 7000u : 4000u) * static_cast<uint64_t>(s_mc)) {
         ++s_mc;
         void* mw = nullptr;
         float md = 1e30f;
@@ -714,10 +723,10 @@ void FurfurHauntStep(coop::net::Session& session, bool host, uint64_t t) {
     const auto c = coop::furfur_sight::DevRead();
     UE_LOGI("[FURFUR-H] %s t=%llu: furfurs %d (haunting slot 1: %d), shown %d, drawn %d, last at %.0f %.0f %.0f; props "
             "within 5 m %d, totems %d; shows sent %u hides sent %u shown %u faded %u moves %u cam %llu; seen sent %u "
-            "vanished %u boned %u",
+            "vanished %u boned %u; here at %.0f %.0f %.0f",
             host ? "host" : "client", static_cast<unsigned long long>(t / 1000u), all, haunting1, shown, drawn, g_fhLast.X,
             g_fhLast.Y, g_fhLast.Z, bones, CountLive(L"prop_wtotem_1_C"), h.showsSent, h.hidesSent, h.shown, h.faded,
-            h.moves, coop::served_player::DevCameraAnswers(), c.sent, c.vanished, c.boned);
+            h.moves, coop::served_player::DevCameraAnswers(), c.sent, c.vanished, c.boned, at.X, at.Y, at.Z);
     if (host && t >= (skull || micro ? 226000u : 126000u)) UE_LOGI("[ENTITY] done");
 }
 
