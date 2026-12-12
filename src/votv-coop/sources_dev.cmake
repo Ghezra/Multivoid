@@ -5,6 +5,7 @@
 # drill. sources.cmake includes this and appends VOTVCOOP_DEV_SOURCES to VOTVCOOP_SOURCES.
 
 set(VOTVCOOP_DEV_SOURCES
+    src/coop/dev/rig_window.cpp
     src/coop/dev/force_overdestroy_test.cpp
     src/coop/dev/delivery_census_probe.cpp
     src/coop/dev/store_table_probe.cpp

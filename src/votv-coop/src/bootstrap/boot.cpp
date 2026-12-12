@@ -18,6 +18,7 @@
 #include "ui/game_build_dialog.h"    // the popup naming a game this Multivoid was not made for
 #include "ui/native_text_field.h"   // its un-gated editing selftest
 #include "coop/build_trust/build_trust.h"  // ComputeSelf -- this DLL's hash and type
+#include "coop/dev/rig_window.h"           // [dev] the rig's games open off screen
 #include "coop/game_build/game_build.h"    // which game build runs, and what it means for us
 #include "coop/net/protocol.h"  // kProtocolVersion -- the b<N> build rev in the banner
 #include "coop/version.h"
@@ -309,6 +310,7 @@ void PatchEngine() {
     ::QueryPerformanceCounter(&t2);
     ue_wrap::actor_end_play::Patch();
     ::QueryPerformanceCounter(&t3);
+    coop::dev::rig_window::PatchIfAsked();   // [dev] before the game makes its window
     const auto ms = [&freq](const LARGE_INTEGER& a, const LARGE_INTEGER& b) {
         return static_cast<double>(b.QuadPart - a.QuadPart) * 1000.0 / static_cast<double>(freq.QuadPart);
     };
