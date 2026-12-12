@@ -472,7 +472,7 @@ void FurfurStep(coop::net::Session& session, bool host, uint64_t t) {
 // once the host has it as slot 1's, so its ten haunt slot 1 whoever stands nearest; 15 s later they step 15 m off it.
 // =microwave: slot 1 starts a powered microwave the host put beside it; the skull's own `microwave` then runs with it.
 // =microwaverun: the skull stands inside the microwave's box when slot 1 starts it, and the run itself microwaves it.
-// =far: as natural, the Furfur 80 m past slot 1, past the 50 m its dream reaches.
+// =far: as natural, the Furfur 80 m past slot 1, past the 50 m its dream reaches; the host's own sight held.
 // =random: the map's own Furfur picks a player each time it hides; its tries are made each 8 s and always taken, and
 // each peer's view turns on its own shown copy. Slot 1, 44 s to
 // 100 s: its view on its nearest shown copy. Slot 1, 104 s: its nightmare's dream. Every peer, each 2 s
@@ -580,6 +580,8 @@ void FurfurHauntStep(coop::net::Session& session, bool host, uint64_t t) {
             UE_LOGI("[FURFUR-H] host: the skull slot 1 dropped (%.0f cm off) burns (ran=%d)", s_skull ? std::sqrt(bd) : -1.f,
                     ok ? 1 : 0);
         } else if (s_ff && R::IsLive(s_ff)) {
+            // =far: the host's own sight held, so slot 1's own view spots it on screen at 80 m.
+            if (coop::config::ReadEnv("VOTVCOOP_FURFUR_DRILL") == "far") coop::furfur_sight::DevHoldOwnSight(true);
             const bool ran = RunOn(s_ff, L"appear");
             UE_LOGI("[FURFUR-H] host: its Furfur's appear (ran=%d), haunting slot %u: shown %d, drawn here %d", ran ? 1 : 0,
                     coop::furfur_haunt::HauntedSlot(s_ff), ue_wrap::furfur::IsHidden(s_ff) ? 0 : 1, MeshDrawn(s_ff) ? 1 : 0);
