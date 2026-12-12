@@ -303,6 +303,17 @@ void ThrowLandStep(coop::net::Session& session, bool host, uint64_t t) {
             s_ready = true;
             s_at = t;
         }
+        // The last round waits for slot 2, the onlooker, to have been in 5 s (at most 2 minutes): it joins after slot 1's join
+        // window, around round 3, and a throw made before it is in is a throw it never sees. The round clock waits with it.
+        static uint64_t s_c2At = 0, s_waitFrom = 0;
+        if (s_round == kRounds - 1 && t >= s_at + static_cast<uint64_t>(s_round) * 22000u && !s_box) {
+            if (!s_waitFrom) s_waitFrom = t;
+            if (session.IsSlotWorldReady(2) && !s_c2At) s_c2At = t;
+            if ((!s_c2At || t < s_c2At + 5000u) && t < s_waitFrom + 120000u) {
+                s_at = t - static_cast<uint64_t>(s_round) * 22000u;
+                return;
+            }
+        }
         if (s_round < kRounds && t >= s_at + static_cast<uint64_t>(s_round) * 22000u && !s_box) {
             void* const p1 = coop::puppet_drive::Puppet(1).GetActor();
             void* const cls = ue_wrap::asset_load::LoadObjectByPath(L"/Game/objects/prop_box.prop_box_C");
