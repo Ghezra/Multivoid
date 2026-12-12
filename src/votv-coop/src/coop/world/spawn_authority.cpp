@@ -155,7 +155,6 @@ UE_FACT_FN(kRowBeginPlayPuffBurst, "spawn_authority", L"puffballExplosion_C", L"
 UE_FACT_FN(kRowBeginPlayLaser, "spawn_authority", L"doohickeyLazer_C", L"ReceiveBeginPlay", Declared);
 UE_FACT_FN(kRowBeginPlayFireball, "spawn_authority", L"fireball_C", L"ReceiveBeginPlay", Declared);
 UE_FACT_FN(kRowSpawnTotemWendussy, "spawn_authority", L"wendussy_C", L"spawnTotem", Declared);
-UE_FACT_FN(kRowDisappearWendussy, "spawn_authority", L"wendussy_C", L"disappear", Declared);
 UE_FACT_FN(kRowReceiveTickBirchSpawner, "spawn_authority", L"birchSpawner_C", L"ReceiveTick", Declared);
 UE_FACT_FN(kRowHittedWaspnest, "spawn_authority", L"prop_waspnest_C", L"hitted", Declared);
 UE_FACT_FN(kRowBrokenBombBottle, "spawn_authority", L"prop_bombBottle_C", L"broken", Declared);
@@ -458,8 +457,8 @@ constexpr Row kRows[] = {
     {&kRowBeginPlayPuffBurst,             "puffballExplosion.ReceiveBeginPlay"},
     // The host's minted bodies are inert on a client's mirror where they act on the shared world. A dodecahedron's laser shoots at
     // its begin play and every 0.05 s after: it damages whatever it hits, pushes physics bodies and bounces itself. A wendussy
-    // mints a totem every 30 s (spawnTotem) and, when it vanishes in view, a wendigoDreamer (disappear), all of which cross from
-    // the host. Its scare, its owner (player 0) and its camera reads stay the local player's own. A wasp swarm only chases and
+    // mints a totem every 30 s (spawnTotem), which crosses from the host; its vanishing in view is coop/creatures/furfur_sight's.
+    // Its scare, its owner (player 0) and its camera reads stay the local player's own. A wasp swarm only chases and
     // stings player 0, the local player, and the dreamer and spore bodies hold no other world effect, so they run.
     {&kRowBeginPlayLaser,                 "doohickeyLazer.ReceiveBeginPlay"},
     // A fireball flies from its begin play (its physics sphere takes the Velocity) and blasts at what its tick strikes: the host's
@@ -467,7 +466,6 @@ constexpr Row kRows[] = {
     // own held one, flies and blasts none.
     {&kRowBeginPlayFireball,              "fireball.ReceiveBeginPlay"},
     {&kRowSpawnTotemWendussy,             "wendussy.spawnTotem"},
-    {&kRowDisappearWendussy,              "wendussy.disappear"},
     // The Killer Birch: its spawner mints the birch in its tick when its player is in its area; the host's spawner
     // reads every player's body, and its birch crosses (coop/creatures/birch_sync).
     {&kRowReceiveTickBirchSpawner,        "birchSpawner.ReceiveTick"},

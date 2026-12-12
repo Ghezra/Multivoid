@@ -205,6 +205,7 @@
 #include "coop/world/hexpillar_sync.h"    // the basalt pillars are the host's
 #include "coop/creatures/nisse_sync.h"    // the Nisse are the host's
 #include "coop/world/sleep_events.h"  // the eventer's sleep events
+#include "coop/creatures/furfur_sight.h"  // the Furfur's sightings
 #include "coop/creatures/wolfgang_sync.h" // Wolfgang is the host's
 #include "coop/creatures/birch_sync.h"    // the Killer Birch is the host's
 #include "coop/world/host_event_presence.h"   // a host-only event counts on every client
@@ -454,6 +455,7 @@ DisconnectStats DisconnectAll(DisconnectEdge edge) {
     coop::hexpillar_sync::OnDisconnect();
     coop::nisse_sync::OnDisconnect();
     coop::sleep_events::OnDisconnect();
+    coop::furfur_sight::OnDisconnect();
     coop::wolfgang_sync::OnDisconnect();
     coop::birch_sync::OnDisconnect();
     coop::chair_seat::OnDisconnect();

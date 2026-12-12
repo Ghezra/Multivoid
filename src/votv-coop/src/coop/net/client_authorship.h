@@ -78,6 +78,7 @@ constexpr ClientAuthorship AuthorshipOf(ReliableKind k) {
     case ReliableKind::AwardClaim:
     case ReliableKind::FireAsk:
     case ReliableKind::DreamerClaim:
+    case ReliableKind::FurfurSeen:
     case ReliableKind::GlueAsk:
     case ReliableKind::CoverIntent:
     case ReliableKind::FireExtIntent:

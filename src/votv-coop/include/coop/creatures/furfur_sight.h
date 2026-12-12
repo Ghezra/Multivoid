@@ -1,0 +1,47 @@
+// coop/creatures/furfur_sight.h -- a client's sighting of the Furfur makes it vanish, as the host's does.
+//
+// The Furfur (wendussy_C) runs on the host and a client holds its mirror, whose own sight test (`sens`) reads the
+// client's camera and, once it is spotted there, runs `disappear`. That body drops the shared world's bones, totem and
+// dreamer, so a client may not run it -- and refused, the client's copy stood in view for good. CLIENT: the body is
+// still refused; the copy fades as the game fades it (its `vis` run back, then hidden), this player's next nightmare is
+// the Furfur's dream when it was on screen (the game's own wendigoDreamer reads only the local camera), and the host
+// is told where it stood (FurfurSeen). HOST, the sender's body in reach: its own shown Furfur at that place runs its
+// `disappear`, whose bones and totem cross; with none there (a level's Furfur is each machine's own) the two bones drop
+// there. One `disappear` per showing: a second, while it fades or is away, is refused. Network logic only; the engine
+// through ue_wrap. Game thread.
+
+#pragma once
+
+#include <cstdint>
+
+namespace coop::net {
+class Session;
+struct FurfurSeenPayload;
+}  // namespace coop::net
+
+namespace coop::furfur_sight {
+
+void Install(coop::net::Session* session);
+
+// HOST, per frame: twice a second, a vanished Furfur shown again is ready for its next `disappear`.
+void Tick();
+
+// HOST: a client saw the Furfur at the payload's place.
+void OnSeen(const coop::net::FurfurSeenPayload& p, uint8_t senderSlot);
+
+// CLIENT, at its nightmare's begin (coop/player/nightmare_roll): dream_wend_C when this player saw the Furfur and is
+// still within 50 m of where it stood, as the game's wendigoDreamer test reads; null otherwise.
+void* TakeDream();
+
+// [dev] the drill's read: sightings sent (client); vanishes run, bones dropped and refused (host).
+struct DevCounts {
+    uint32_t sent = 0;
+    uint32_t vanished = 0;
+    uint32_t boned = 0;
+    uint32_t refused = 0;
+};
+DevCounts DevRead();
+
+void OnDisconnect();
+
+}  // namespace coop::furfur_sight

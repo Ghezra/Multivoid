@@ -9,6 +9,7 @@
 #include "coop/player/puppet_hide.h"
 #include "coop/player/sleep_rest.h"
 #include "coop/player/sleep_sync.h"
+#include "coop/creatures/furfur_sight.h"
 #include "coop/world/sleep_events.h"
 
 #include "ue_wrap/actors/sleep.h"
@@ -31,6 +32,13 @@ using Clock = std::chrono::steady_clock;
 // host's fires; its chance, its wakeup() and createDream(nullptr) are the game's own.
 constexpr float kGameRollDelayS = 500.f;
 constexpr float kRollAtS = kGameRollDelayS / coop::sleep_rest::kNativeSleepDilation;
+
+// The dream a client's nightmare makes, in processDream's order: a Furfur this player saw (its wendigoDreamer test),
+// then a dreamer waiting in the host's gamemode (the eventer's dreambase); null lets the game pick.
+void* TakenDream() {
+    if (void* const d = coop::furfur_sight::TakeDream()) return d;
+    return coop::sleep_events::TakeWaitingDream();
+}
 
 // [dev] The red arms of the nightmare drill, latched once.
 bool RollOff() {
@@ -123,8 +131,8 @@ void Tick() {
     UE_LOGI("nightmare_roll: the rest's roll at chance %.2f -- %s", static_cast<double>(chance),
             win ? "a nightmare" : "none");
     if (!win) return;
-    // A dreamer waiting in the host's gamemode (the eventer's dreambase) makes the dream, as the host's own would.
-    const bool began = SLP::BeginNightmare(coop::sleep_events::TakeWaitingDream());
+    // A Furfur seen or a dreamer waiting makes the dream, as the host's own would.
+    const bool began = SLP::BeginNightmare(TakenDream());
     UE_LOGI("nightmare_roll: this player's nightmare at chance %.2f -- %s", static_cast<double>(chance),
             began ? "wakeup and createDream ran" : "the game's calls did not run");
 }

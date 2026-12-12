@@ -34,7 +34,7 @@ inline constexpr uint32_t kMagic = 0x564D5450u;
 // This file is past the 1500-line hard cap and stays there: it is the single-feature exception the
 // rule names. One wire format, whose enum, payload structs and static_asserts are read together;
 // splitting it would put a kind's number in one file and its bytes in another.
-inline constexpr uint16_t kProtocolVersion = 441;
+inline constexpr uint16_t kProtocolVersion = 442;
 
 // The build line. Ghezra/Multivoid's builds are their own line, shown "bg283" where upstream's are "b283": its numbers
 // are minted apart from upstream's, so the same number names two different wires. A line build sets kLineBit, and
@@ -1885,6 +1885,10 @@ enum class ReliableKind : uint16_t {
     // CLIENT->HOST: this client's nightmare took the waiting dream; the host ends its dreamer. Never relayed; not
     // pre-world. DreamerPayload (waiting 0).
     DreamerClaim = 531,
+    // CLIENT->HOST: this client saw the Furfur (wendussy_C) and its copy vanished here (coop/creatures/furfur_sight). The
+    // host makes the wendussy at that place vanish as the game's own sighting does (its bones and totem cross). Never
+    // relayed; not pre-world. FurfurSeenPayload.
+    FurfurSeen = 532,
     // CLIENT->HOST a glue point its player's glue bottle left on a prop (coop/props/joint_sync): the host judges it and
     // makes it on its copy of that prop, sent to all as GlueBorn. Never relayed; not pre-world. GlueBornPayload.
     GlueAsk = 482,
@@ -4178,6 +4182,13 @@ struct DreamerPayload {
     uint8_t reserved[3]; // 3 -- 0
 };
 static_assert(sizeof(DreamerPayload) == 4, "DreamerPayload must be 4 bytes");
+
+// A client's sighting of the Furfur (FurfurSeen): where its copy of the wendussy stood.
+struct FurfurSeenPayload {
+    float x, y, z;       // 12 -- the copy's world location
+    uint32_t reserved;   // 4  -- 0
+};
+static_assert(sizeof(FurfurSeenPayload) == 16, "FurfurSeenPayload must be 16 bytes");
 
 // A client's bed fire (FireAsk): where the fire stood, its fuel and its box's half-extent, as cig_C sets them.
 struct FireAskPayload {

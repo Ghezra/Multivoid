@@ -495,6 +495,10 @@ void Tick(coop::net::Session* session) {
         SleepEvStep(*session, host, t);
         return;
     }
+    if (FurfurMode()) {
+        FurfurStep(*session, host, t);
+        return;
+    }
     if (PlankMode()) {
         PlankStep(*session, host, t);
         return;
