@@ -119,6 +119,43 @@ DWORD WINAPI ClassDumpThread(LPVOID /*arg*/) {
             d.store(1);
         });
     }
+    // Classes by name, loaded through the class resolver, before the every-loaded pass below so it sees them:
+    // VOTVCOOP_CLASS_SCRIPT_NAMES names a file, one class name with its _C a line, and each lands as
+    // <VOTVCOOP_CLASS_SCRIPT_DIR>/<class>.txt under a "parent <name>" line.
+    const std::string namesFile = coop::config::ReadEnv("VOTVCOOP_CLASS_SCRIPT_NAMES");
+    const std::string namesDir = coop::config::ReadEnv("VOTVCOOP_CLASS_SCRIPT_DIR");
+    if (!namesFile.empty() && !namesDir.empty()) {
+        std::ifstream in(namesFile);
+        std::string name;
+        size_t written = 0, missed = 0;
+        while (std::getline(in, name)) {
+            while (!name.empty() && (name.back() == '\r' || name.back() == ' ')) name.pop_back();
+            if (name.empty()) continue;
+            const std::wstring w(name.begin(), name.end());
+            ue_wrap::game_thread::RunAndWait([&](std::atomic<int>& d) {
+                const ue_wrap::class_resolve::Resolved r = ue_wrap::class_resolve::ResolveClass(
+                    w.c_str(), ue_wrap::class_resolve::AnyFamily(), ue_wrap::class_resolve::Load::Immediate);
+                void* const cls = r.state == ue_wrap::class_resolve::ClassState::Found ? r.cls : nullptr;
+                if (cls) {
+                    std::ofstream out(namesDir + "/" + name + ".txt", std::ios::binary | std::ios::trunc);
+                    void* const parent = R::SuperStructOf(cls);
+                    const std::wstring pn = parent ? R::ToString(R::NameOf(parent)) : L"";
+                    out << "parent " << std::string(pn.begin(), pn.end()) << '\n';
+                    for (const R::ObjectRef& o : R::ChildObjectsOf(cls)) {
+                        if (o.className != L"Function") continue;
+                        const ue_wrap::script_fingerprint::Result f = ue_wrap::script_fingerprint::Of(o.object);
+                        out << "=== " << std::string(o.name.begin(), o.name.end()) << '\n' << f.text << '\n';
+                    }
+                    ++written;
+                } else {
+                    ++missed;
+                    UE_LOGI("class_dump: class %ls did NOT load", w.c_str());
+                }
+                d.store(1);
+            });
+        }
+        UE_LOGI("class_dump: scripts by name written, %zu class(es), %zu did not load", written, missed);
+    }
     // Every loaded Blueprint class's functions as text, one file per class, into VOTVCOOP_CLASS_SCRIPT_ALL (a folder):
     // the way to find which class calls a function or names a class, by a text search over the lot.
     const std::string allDir = coop::config::ReadEnv("VOTVCOOP_CLASS_SCRIPT_ALL");
