@@ -351,6 +351,7 @@ constexpr ClientAuthorship AuthorshipOf(ReliableKind k) {
     case ReliableKind::CameraLightState:
     case ReliableKind::LakeGlowState:
     case ReliableKind::DreamerState:
+    case ReliableKind::FurfurState:
     case ReliableKind::LockerHeadState:
     case ReliableKind::LaptopTabState:
     case ReliableKind::LaptopEquipmentState:

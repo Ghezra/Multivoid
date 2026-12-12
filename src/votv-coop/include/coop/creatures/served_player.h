@@ -27,6 +27,8 @@ enum Seam : uint8_t {
     kPlayerCharacter = 1 << 0,  // GameplayStatics::GetPlayerCharacter, a native post-hook
     kPlayerPawn      = 1 << 1,  // GameplayStatics::GetPlayerPawn, a native post-hook
     kMainPlayer      = 1 << 2,  // the Omega's disc-insert lib_C::getMainPlayer calls, a script-body gate watch
+    kPlayerCamera    = 1 << 3,  // GameplayStatics::GetPlayerCameraManager, a native post-hook answered with the
+                                // puppet: for a graph that reads only the camera's place and facing (the Furfur's)
 };
 
 // On a host, install the two post-hooks disarmed and resolve the gate watch once, retiring it until a record
@@ -54,6 +56,9 @@ uint8_t ServedSlot(void* robot);
 // Drop dead robots' records and arm each seam while a record needs it. Every pump tick; nothing to do on a
 // client. Game thread.
 void Tick();
+
+// [dev] how many camera reads were answered with a client's body.
+unsigned long long DevCameraAnswers();
 
 // A peer left: every robot it was served goes back to player 0.
 void OnPeerLeft(uint8_t slot);

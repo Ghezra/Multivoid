@@ -34,7 +34,7 @@ inline constexpr uint32_t kMagic = 0x564D5450u;
 // This file is past the 1500-line hard cap and stays there: it is the single-feature exception the
 // rule names. One wire format, whose enum, payload structs and static_asserts are read together;
 // splitting it would put a kind's number in one file and its bytes in another.
-inline constexpr uint16_t kProtocolVersion = 442;
+inline constexpr uint16_t kProtocolVersion = 443;
 
 // The build line. Ghezra/Multivoid's builds are their own line, shown "bg283" where upstream's are "b283": its numbers
 // are minted apart from upstream's, so the same number names two different wires. A line build sets kLineBit, and
@@ -1889,6 +1889,10 @@ enum class ReliableKind : uint16_t {
     // host makes the wendussy at that place vanish as the game's own sighting does (its bones and totem cross). Never
     // relayed; not pre-world. FurfurSeenPayload.
     FurfurSeen = 532,
+    // HOST->ONE: a Furfur that haunts this client showed at a place, or vanished (coop/creatures/furfur_haunt). Only the
+    // haunted client is sent it; its copy shows or fades, and every other copy stays hidden. Never relayed; not pre-world.
+    // FurfurStatePayload.
+    FurfurState = 533,
     // CLIENT->HOST a glue point its player's glue bottle left on a prop (coop/props/joint_sync): the host judges it and
     // makes it on its copy of that prop, sent to all as GlueBorn. Never relayed; not pre-world. GlueBornPayload.
     GlueAsk = 482,
@@ -4189,6 +4193,16 @@ struct FurfurSeenPayload {
     uint32_t reserved;   // 4  -- 0
 };
 static_assert(sizeof(FurfurSeenPayload) == 16, "FurfurSeenPayload must be 16 bytes");
+
+// A haunting Furfur's showing (FurfurState): its world-actor id, and its place and facing as its `move` set them.
+struct FurfurStatePayload {
+    uint32_t eid;        // 4  -- its WorldActor element id
+    uint8_t shown;       // 1  -- 1: it shows; 0: it vanishes
+    uint8_t pad[3];      // 3  -- 0
+    float x, y, z;       // 12 -- its world location (shown)
+    float yaw;           // 4  -- its facing (shown)
+};
+static_assert(sizeof(FurfurStatePayload) == 24, "FurfurStatePayload must be 24 bytes");
 
 // A client's bed fire (FireAsk): where the fire stood, its fuel and its box's half-extent, as cig_C sets them.
 struct FireAskPayload {

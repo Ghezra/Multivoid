@@ -39,7 +39,7 @@ constexpr Hunter kHunters[] = {
     {L"npc_krampus_C", static_cast<uint8_t>(SP::kPlayerPawn | SP::kMainPlayer)},
     {L"superHolyShitAngryBunny_C", SP::kPlayerPawn},
     {L"waspSwarm_C", SP::kPlayerCharacter},
-    {L"wendussy_C", SP::kPlayerCharacter},
+    // The Furfur (wendussy_C) is not one: it haunts one player, chosen by coop/creatures/furfur_haunt.
     // The hunting Ariral (the arirFollower event's): its getTarget is GetPlayerPawn(0) unless a specificTarget is set, and its
     // playerspd matches GetPlayerCharacter(0)'s speed. Served the host alone, it walked off to the host after a client fed it,
     // where in single player it stays with the player.

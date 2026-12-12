@@ -5,6 +5,8 @@
 
 #include "coop/player/puppet_drive.h"
 #include "coop/world/bed_fire.h"
+#include "coop/creatures/furfur_haunt.h"
+#include "coop/creatures/served_player.h"
 #include "coop/creatures/furfur_sight.h"
 #include "coop/session/teleport_client.h"
 #include "coop/world/world_actor_sync.h"
@@ -458,6 +460,137 @@ void FurfurStep(coop::net::Session& session, bool host, uint64_t t) {
             haveFf && ue_wrap::furfur::WasSeen(ff) ? 1 : 0, bones, CountLive(L"prop_wtotem_1_C"), c.sent, c.vanished,
             c.boned, c.totems, c.refused);
     if (host && t >= 96000u) UE_LOGI("[ENTITY] done");
+}
+
+
+// VOTVCOOP_ENTITY_PROBE=furfurhaunt: a Furfur haunts one player, seen by it alone. HOST 40 s: slot 1 sent 80 m off.
+// VOTVCOOP_FURFUR_DRILL=natural (the default): a wendussy_C 10 m past slot 1, made to haunt slot 1 at 42 s, its appear
+// at 47 s. =skull: a wend skull 3 m from slot 1 where it stands, burned at 47 s: its ten haunt the player nearest
+// it; slot 1 sent 20 m off at 56 s. Slot 1, 44 s to
+// 100 s: its view on its nearest shown copy. Slot 1, 104 s: its nightmare's dream. Every peer, each 2 s
+// (`[FURFUR-H]`): the Furfurs here, those shown, those shown and drawn, the props within 5 m of the last one shown, the
+// totems, and the haunt's and the sight's counters. Green: only slot 1 has one shown and drawn, the host's is shown but
+// not drawn; it vanishes and its bones and totem cross; slot 1 dreams dream_wend_C. Red (furfur_haunt_off): the host
+// draws it, slot 1's copy never shows.
+bool FurfurHauntMode() {
+    static const bool v = coop::config::ReadEnv("VOTVCOOP_ENTITY_PROBE") == "furfurhaunt";
+    return v;
+}
+
+namespace {
+bool MeshDrawn(void* f) {
+    const int32_t off = R::FindPropertyOffset(R::ClassOf(f), L"skeletalMesh");
+    void* const mesh = off >= 0 ? *reinterpret_cast<void**>(static_cast<char*>(f) + off) : nullptr;
+    if (!mesh || !R::IsLive(mesh)) return false;
+    ue_wrap::ParamFrame fr(R::FindDispatchFunctionCached(R::ClassOf(mesh), L"IsVisible"));
+    return fr.valid() && ue_wrap::Call(mesh, fr) && fr.Get<bool>(L"ReturnValue");
+}
+ue_wrap::FVector g_fhLast{};
+ue_wrap::FVector g_fhSlot1{};
+}  // namespace
+
+void FurfurHauntStep(coop::net::Session& session, bool host, uint64_t t) {
+    void* const me = coop::players::Registry::Get().Local();
+    if (!me) return;
+    const bool slot1 = !host && coop::players::Registry::Get().LocalPeerId() == 1;
+    static const bool skull = coop::config::ReadEnv("VOTVCOOP_FURFUR_DRILL") == "skull";
+    static int s_h = 0, s_c = 0;
+    static void* s_ff = nullptr;
+    static void* s_skull = nullptr;
+    ue_wrap::FVector at{};
+    E::TryGetActorLocation(me, at);
+    if (host && s_h == 0 && t >= 40000u && session.IsSlotWorldReady(1)) {
+        s_h = 1;
+        if (skull) {  // at slot 1's own spot: the game places a Furfur only where its player's view is blocked
+            coop::RemotePlayer* const rp = coop::players::Registry::Get().Puppet(1);
+            ue_wrap::FVector p1{};
+            if (rp && rp->valid() && E::TryGetActorLocation(rp->GetActor(), p1))
+                s_skull = SpawnStamped(L"prop_wendSkull_C", ue_wrap::FVector{p1.X + 300.f, p1.Y, p1.Z + 50.f});
+            g_fhSlot1 = p1;
+            UE_LOGI("[FURFUR-H] host: a wend skull 3 m from slot 1 at %.0f %.0f %.0f (ok=%d)", p1.X, p1.Y, p1.Z,
+                    s_skull ? 1 : 0);
+        } else {
+            const ue_wrap::FVector off{at.X + 8000.f, at.Y, at.Z + 30.f};
+            coop::teleport_client::OrderToPose(session, 1, off, ue_wrap::FRotator{});
+            s_ff = SpawnStamped(L"wendussy_C", ue_wrap::FVector{off.X + 1000.f, off.Y, off.Z});
+            UE_LOGI("[FURFUR-H] host: slot 1 sent to %.0f %.0f %.0f; a Furfur (ok=%d, element %u)", off.X, off.Y, off.Z,
+                    s_ff ? 1 : 0, s_ff ? coop::world_actor_sync::HostEnrollExSpawn(s_ff) : 0u);
+        }
+    }
+    if (host && s_h == 1 && t >= 42000u) {
+        s_h = 2;
+        if (s_ff && R::IsLive(s_ff)) coop::furfur_haunt::DevHaunt(s_ff, 1);
+    }
+    if (host && s_h == 2 && t >= 47000u) {
+        s_h = 3;
+        if (skull && s_skull && R::IsLive(s_skull)) {
+            ue_wrap::ParamFrame fr(R::FindDispatchFunctionCached(R::ClassOf(s_skull), L"ignite"));
+            const bool ok = fr.valid() && fr.Set<float>(L"fuel", 60.f) && ue_wrap::Call(s_skull, fr);
+            UE_LOGI("[FURFUR-H] host: the skull burns (ran=%d)", ok ? 1 : 0);
+        } else if (s_ff && R::IsLive(s_ff)) {
+            const bool ran = RunOn(s_ff, L"appear");
+            UE_LOGI("[FURFUR-H] host: its Furfur's appear (ran=%d), haunting slot %u: shown %d, drawn here %d", ran ? 1 : 0,
+                    coop::furfur_haunt::HauntedSlot(s_ff), ue_wrap::furfur::IsHidden(s_ff) ? 0 : 1, MeshDrawn(s_ff) ? 1 : 0);
+        }
+    }
+    // A Furfur moves only once its player stands 5 m from it: the skull's ten are born at the skull, so slot 1 walks off.
+    if (host && skull && s_h == 3 && t >= 56000u) {
+        s_h = 4;
+        coop::teleport_client::OrderToPose(session, 1, ue_wrap::FVector{g_fhSlot1.X, g_fhSlot1.Y + 2000.f, g_fhSlot1.Z + 30.f},
+                                           ue_wrap::FRotator{});
+        UE_LOGI("[FURFUR-H] host: slot 1 sent 20 m from the skull");
+    }
+    // Every Furfur here: the nearest shown one, and the counts.
+    int all = 0, shown = 0, drawn = 0, haunting1 = 0;
+    void* nearF = nullptr;
+    float nd = 1e30f;
+    for (void* o : R::FindObjectsByClass(L"wendussy_C")) {
+        ue_wrap::FVector q{};
+        if (!o || !R::IsLive(o) || R::NameStartsWith(R::NameOf(o), L"Default__") || !E::TryGetActorLocation(o, q)) continue;
+        ++all;
+        if (host && coop::furfur_haunt::HauntedSlot(o) == 1) ++haunting1;
+        if (ue_wrap::furfur::IsHidden(o)) continue;
+        ++shown;
+        if (MeshDrawn(o)) ++drawn;
+        const float d = (q.X - at.X) * (q.X - at.X) + (q.Y - at.Y) * (q.Y - at.Y);
+        if (d < nd) {
+            nd = d;
+            nearF = o;
+            g_fhLast = q;
+        }
+    }
+    if (slot1 && nearF && t >= 44000u && t < (skull ? 200000u : 100000u)) {
+        const ue_wrap::FVector cam = E::GetCameraLocation();
+        const float dx = g_fhLast.X - cam.X, dy = g_fhLast.Y - cam.Y, dz = g_fhLast.Z + 100.f - cam.Z;
+        const float yaw = std::atan2(dy, dx) * 57.2957795f;
+        const float pitch = std::atan2(dz, std::sqrt(dx * dx + dy * dy)) * 57.2957795f;
+        if (void* const ctrl = E::GetController(me)) E::SetControlRotation(ctrl, ue_wrap::FRotator{pitch, yaw, 0.f});
+    }
+    if (slot1 && s_c == 0 && t >= (skull ? 204000u : 104000u)) {
+        s_c = 1;
+        void* const d = coop::furfur_sight::TakeDream();
+        UE_LOGI("[FURFUR-H] slot 1: its nightmare's dream %ls (began=%d)", d ? R::ToString(R::NameOf(d)).c_str() : L"none",
+                ue_wrap::sleep::BeginNightmare(d) ? 1 : 0);
+    }
+    static uint64_t s_next = 0;
+    if (t < 44000u || t > 230000u || t < s_next) return;
+    s_next = t + 2000u;
+    int bones = 0;
+    for (void* o : R::FindObjectsByClass(L"prop_C")) {
+        ue_wrap::FVector q{};
+        if (o && R::IsLive(o) && !R::NameStartsWith(R::NameOf(o), L"Default__") && E::TryGetActorLocation(o, q) &&
+            (q.X - g_fhLast.X) * (q.X - g_fhLast.X) + (q.Y - g_fhLast.Y) * (q.Y - g_fhLast.Y) < 500.f * 500.f)
+            ++bones;
+    }
+    const auto h = coop::furfur_haunt::DevRead();
+    const auto c = coop::furfur_sight::DevRead();
+    UE_LOGI("[FURFUR-H] %s t=%llu: furfurs %d (haunting slot 1: %d), shown %d, drawn %d, last at %.0f %.0f %.0f; props "
+            "within 5 m %d, totems %d; shows sent %u hides sent %u shown %u faded %u moves %u cam %llu; seen sent %u "
+            "vanished %u boned %u",
+            host ? "host" : "client", static_cast<unsigned long long>(t / 1000u), all, haunting1, shown, drawn, g_fhLast.X,
+            g_fhLast.Y, g_fhLast.Z, bones, CountLive(L"prop_wtotem_1_C"), h.showsSent, h.hidesSent, h.shown, h.faded,
+            h.moves, coop::served_player::DevCameraAnswers(), c.sent, c.vanished, c.boned);
+    if (host && t >= (skull ? 226000u : 126000u)) UE_LOGI("[ENTITY] done");
 }
 
 }  // namespace coop::dev::entity_probe::detail

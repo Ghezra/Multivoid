@@ -17,6 +17,7 @@
 #include "coop/creatures/kerfur_convert_host.h"
 #include "coop/creatures/roach_sync.h"    // CLIENT->HOST local roach consumption intent
 #include "coop/world/bed_fire.h"         // CLIENT->HOST a client's cigarette fire in the bed
+#include "coop/creatures/furfur_haunt.h"  // HOST->ONE a haunting Furfur shows or vanishes
 #include "coop/creatures/furfur_sight.h"  // CLIENT->HOST a client saw the Furfur
 #include "coop/world/sleep_events.h"     // the host's waiting dreamer and a client's claim of it
 #include "coop/interactables/atv_authority.h"  // CLIENT->HOST an ATV seat or takeover request, judged by the host
@@ -785,6 +786,19 @@ bool HandleIntentEvent(net::Session& session,
         net::FurfurSeenPayload p{};
         std::memcpy(&p, msg.payload, sizeof(p));
         coop::furfur_sight::OnSeen(p, static_cast<uint8_t>(msg.senderPeerSlot));
+        break;
+    }
+    case net::ReliableKind::FurfurState: {  // HOST->ONE -- a Furfur haunting this client shows or vanishes
+                                            // (coop/creatures/furfur_haunt).
+        if (session.role() != net::Role::Client || msg.senderPeerSlot != 0 ||
+            msg.payloadLen != sizeof(net::FurfurStatePayload)) {
+            UE_LOGW("event_feed: FurfurState dropped (role, sender slot %d or length %zu)", msg.senderPeerSlot,
+                    static_cast<size_t>(msg.payloadLen));
+            break;
+        }
+        net::FurfurStatePayload p{};
+        std::memcpy(&p, msg.payload, sizeof(p));
+        coop::furfur_haunt::OnState(p);
         break;
     }
     case net::ReliableKind::FireAsk: {  // CLIENT->HOST -- a client's cigarette fire in the bed; the host judges and

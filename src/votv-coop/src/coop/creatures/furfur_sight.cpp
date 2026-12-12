@@ -4,6 +4,7 @@
 
 #include "coop/config/config.h"
 #include "coop/config/config_registry.h"
+#include "coop/creatures/furfur_haunt.h"
 #include "coop/net/protocol.h"
 #include "coop/net/session.h"
 #include "coop/player/players_registry.h"
@@ -34,7 +35,7 @@ constexpr int kTag = 0x46460000;           // 'FF'
 constexpr float kFindCm = 1000.f;           // the sighting's place to the host's Furfur: the pose stream's lag and some
 constexpr float kReachCm = 30000.f;         // the sender's body to the Furfur: it stalks from afar
 constexpr float kDreamCm = 5000.f;          // processDream's sphere for a wendigoDreamer about the camera
-constexpr long long kEveryMs = 1000;        // one sighting a slot in this time
+constexpr long long kEveryMs = 100;         // one sighting a slot in this time: a skull's ten fade in bunches
 
 std::atomic<N::Session*> g_session{nullptr};
 DevCounts g_dev;
@@ -80,6 +81,7 @@ SG::Verdict ClientDisappear(void* copy) {
         g_dreamAt = at;
     }
     const bool faded = F::Fade(copy);
+    if (faded) coop::furfur_haunt::NoteFaded(copy);
     bool sent = false;
     N::Session* const s = Live(N::Role::Client);
     if (s) {
@@ -102,6 +104,7 @@ SG::Verdict OnDisappearPre(const SG::Call& call) {
         UE_LOGI("furfur_sight: a second disappear of the Furfur %p in one showing refused", call.object);
         return SG::Verdict::Cancel;
     }
+    coop::furfur_haunt::OnHostDisappear(call.object);
     return SG::Verdict::Run;
 }
 
@@ -156,8 +159,16 @@ void OnSeen(const N::FurfurSeenPayload& p, uint8_t senderSlot) {
     g_lastMs[senderSlot] = now;
     // The host's own copy there vanishes as its own sighting would; a level's Furfur each machine holds apart (or one
     // away here) leaves the sighting's bones alone, dropped here so they cross.
+    // A Furfur there that is already vanishing (its own sight test met the sender's view first) left its bones.
+    for (const auto& [v, hid] : g_vanishing) {
+        ue_wrap::FVector q{};
+        if (ue_wrap::reflection::IsLive(v) && ue_wrap::engine::TryGetActorLocation(v, q) && Dist2(q, at) <= kFindCm * kFindCm) {
+            UE_LOGI("furfur_sight: slot %u saw the Furfur %p that is already vanishing", senderSlot, v);
+            return;
+        }
+    }
     void* const f = F::NearestShown(at, kFindCm);
-    if (f && !g_vanishing.count(f)) {
+    if (f) {
         g_inSeen = true;
         const bool ran = F::Vanish(f);
         g_inSeen = false;
@@ -188,6 +199,11 @@ void* TakeDream() {
     g_dreamPending = false;
     UE_LOGI("furfur_sight: this player saw the Furfur -- its nightmare is the Furfur's dream (%d)", dream ? 1 : 0);
     return dream;
+}
+
+void NoteSeen(float x, float y, float z) {
+    g_dreamPending = true;
+    g_dreamAt = ue_wrap::FVector{x, y, z};
 }
 
 DevCounts DevRead() { return g_dev; }

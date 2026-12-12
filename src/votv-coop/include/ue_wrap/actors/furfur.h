@@ -35,6 +35,17 @@ int DropBones(const FVector& at);
 // view at `eye` facing `fwd`, tilted and sunk a little. Up to six tries; true when one stands. `worldCtx`: a live actor.
 bool DropTotem(void* worldCtx, const FVector& at, const FVector& eye, const FVector& fwd);
 
+// Whether a wend skull's burning made it (its `noNeedRifle`, which the skull sets on each of its ten).
+bool IsSkullBorn(void* actor);
+
+// This machine's view of it: seen, its mesh draws and its audio and radar point run as its `appear` leaves them; not
+// seen, its mesh is hidden, its audio stops and its radar point is off, while its body still shows to its own graph
+// (its sight test, totems and move run on). For a Furfur that haunts another player. True when the mesh was set.
+bool SetSeenHere(void* actor, bool seen);
+
+// Its `appear`, run at `at` facing `yaw`: placed as its `move` places it, then shown and its `vis` played.
+bool AppearAt(void* actor, const FVector& at, float yaw);
+
 // The live, shown Furfur nearest `at` within `maxCm`, or null.
 void* NearestShown(const FVector& at, float maxCm);
 

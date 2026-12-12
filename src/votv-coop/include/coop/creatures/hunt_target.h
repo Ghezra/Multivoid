@@ -1,12 +1,12 @@
 // coop/creatures/hunt_target.h -- the host's hunting creatures go for the nearest player, not only the host's.
 //
-// Krampus (npc_krampus_C), the angry Easter bunny (superHolyShitAngryBunny_C), a wasp swarm (waspSwarm_C) and the wend
-// skull's ten (wendussy_C) run on the host alone, a client holding mirrors, and their graphs read "the player" as
+// Krampus (npc_krampus_C), the angry Easter bunny (superHolyShitAngryBunny_C) and a wasp swarm (waspSwarm_C) run on the
+// host alone, a client holding mirrors, and their graphs read "the player" as
 // player 0: GetPlayerPawn(0) or GetPlayerCharacter(0), the host. So each chased, shot and stung the host's player
 // alone, and a client could stand beside one unharmed. HOST: once a second each one is served the nearest player
 // (coop/creatures/served_player, through the read its graph makes), switching only to a player 3 m nearer than the one
 // it has, so its chase and its hits go to that player's puppet; a hit on a puppet reaches its player by the player
-// damage lane. Their camera reads (the wendussy's sense of being seen) stay the host's. Game thread.
+// damage lane. The Furfur haunts one chosen player instead (coop/creatures/furfur_haunt). Game thread.
 
 #pragma once
 

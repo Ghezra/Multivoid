@@ -24,6 +24,8 @@ namespace R = reflection;
 void* g_cls = nullptr;
 int32_t g_offVis = -1;
 int32_t g_offHidden = -1;
+int32_t g_offMesh = -1, g_offAudio = -1, g_offRadar = -1, g_offNoRifle = -1;
+uint8_t g_maskNoRifle = 0;
 uint8_t g_maskHidden = 0;
 bool g_failSaid = false;
 
@@ -48,8 +50,13 @@ bool EnsureResolved() {
         }
         return false;
     }
+    g_offMesh = R::FindPropertyOffset(cls, L"skeletalMesh");
+    g_offAudio = R::FindPropertyOffset(cls, L"audio");
+    g_offRadar = R::FindPropertyOffset(cls, L"radarPoint");
+    if (!R::FindBoolProperty(cls, L"noNeedRifle", g_offNoRifle, g_maskNoRifle)) g_offNoRifle = -1;
     g_cls = cls;
-    UE_LOGI("furfur: resolved wendussy_C=%p vis@0x%04X", cls, g_offVis);
+    UE_LOGI("furfur: resolved wendussy_C=%p vis@0x%04X mesh@0x%04X audio@0x%04X radar@0x%04X noNeedRifle@0x%04X", cls,
+            g_offVis, g_offMesh, g_offAudio, g_offRadar, g_offNoRifle);
     return true;
 }
 
@@ -123,6 +130,46 @@ bool DropTotem(void* worldCtx, const FVector& at, const FVector& eye, const FVec
         if (engine::FinishDeferredSpawn(t, q, r)) return true;
     }
     return false;
+}
+
+bool IsSkullBorn(void* actor) {
+    if (!IsFurfur(actor) || g_offNoRifle < 0) return false;
+    return (*(static_cast<const uint8_t*>(actor) + g_offNoRifle) & g_maskNoRifle) != 0;
+}
+
+namespace {
+void* Member(void* actor, int32_t off) {
+    if (off < 0) return nullptr;
+    void* const m = *reinterpret_cast<void**>(static_cast<char*>(actor) + off);
+    return m && R::IsLive(m) ? m : nullptr;
+}
+}  // namespace
+
+bool SetSeenHere(void* actor, bool seen) {
+    if (!IsFurfur(actor) || !R::IsLive(actor)) return false;
+    bool ok = false;
+    if (void* const mesh = Member(actor, g_offMesh)) {
+        ParamFrame f(R::FindDispatchFunctionCached(R::ClassOf(mesh), L"SetVisibility"));
+        ok = f.valid() && f.Set<bool>(L"bNewVisibility", seen) && f.Set<bool>(L"bPropagateToChildren", true) &&
+             Call(mesh, f);
+    }
+    if (!seen) {
+        if (void* const audio = Member(actor, g_offAudio)) RunNoArgs(audio, L"Deactivate");
+        if (void* const radar = Member(actor, g_offRadar)) {
+            uint8_t* const base = static_cast<uint8_t*>(radar);
+            int32_t off = -1;
+            uint8_t mask = 0;
+            if (R::FindBoolProperty(R::ClassOf(radar), L"active", off, mask) && off >= 0) base[off] &= ~mask;
+        }
+    }
+    return ok;
+}
+
+bool AppearAt(void* actor, const FVector& at, float yaw) {
+    if (!IsFurfur(actor) || !R::IsLive(actor)) return false;
+    engine::SetActorLocation(actor, at);
+    engine::SetActorRotation(actor, FRotator{0.f, yaw, 0.f});
+    return RunNoArgs(actor, L"appear");
 }
 
 void* NearestShown(const FVector& at, float maxCm) {

@@ -786,6 +786,9 @@ CFG_FLAG(voice_radio_jam, "voice_radio_jam", "dev", false, "VOTVCOOP_VOICE_RADIO
 CFG_FLAG(krampus_park_off, "krampus_park_off", "dev", false, "VOTVCOOP_KRAMPUS_PARK_OFF",
     "Developer red of the entity probe's krampushit (every peer): Krampus is no parked family. A client's copy runs its own "
     "graph and stabs that machine's player, and the host's stab on a puppet is not delivered (coop/creatures/npc_mirror_brain).")
+CFG_FLAG(furfur_haunt_off, "furfur_haunt_off", "dev", false, "VOTVCOOP_FURFUR_HAUNT_OFF",
+    "Developer red of the entity probe's furfur (every peer): no Furfur haunts a client. The host's reads its own camera "
+    "and shows on its screen, and each client's copies place and show themselves (coop/creatures/furfur_haunt).")
 CFG_FLAG(furfur_sight_off, "furfur_sight_off", "dev", false, "VOTVCOOP_FURFUR_SIGHT_OFF",
     "Developer red of the entity probe's furfur (every peer): a client's sighting of the Furfur is refused as before, so "
     "its copy stays in view and the host's does not vanish (coop/creatures/furfur_sight).")
