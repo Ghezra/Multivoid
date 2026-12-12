@@ -402,6 +402,10 @@ weapons from `list_weapons` and refused every shot as "no swinging item". Now:
 - **The fireball gun** is a launcher row of the shots lane (row 8): a client's fireball born in its fire body is a
   judged shot, and its blast a request the host judges against the shot at the fireball's 2500 cm/s, then makes with the
   fireball class's own force, damage and radius and its fire. As for a rocket, the other peers see the blast.
+- **The RPG and rapid RPG** send each rocket's world position and rotation from the firing peer, with the hand-held
+  launcher's aim particle's visibility and world point. The host validates the flight updates against the judged shot.
+  Watchers move inert copies, and a peer joining during flight takes its first current pose through a reliable shot cue.
+  A blast decision or retirement ends the copy. `[?]`
 - **The crossbow's bolt** is a shot actor of the shots lane, shown to watchers as an inert copy.
 
 A story save forbids the guns: a held one is dropped with "the g*ns are prohibited!" unless the game is sandbox or
