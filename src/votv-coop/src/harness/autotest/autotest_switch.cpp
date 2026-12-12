@@ -229,10 +229,12 @@ bool DropClass(const wchar_t* className, float ahead, float side, uint32_t& eid)
     });
 }
 
+// Two rows of four: one row of the whole cast reached past the base's floor (the tripod, seventh, found none).
 bool DropAll(uint32_t (&eids)[kCastCount]) {
     for (size_t i = 0; i < kCastCount; ++i) {
-        const float side = (static_cast<float>(i) - 3.f) * kApartCm;
-        if (!DropAt(i, kAheadCm, side, eids[i])) {
+        const float side = (static_cast<float>(i % 4) - 1.5f) * kApartCm;
+        const float ahead = kAheadCm + static_cast<float>(i / 4) * kApartCm;
+        if (!DropAt(i, ahead, side, eids[i])) {
             Decide(kTag, RV::Outcome::Invalid, "the %s could not be dropped on the floor", kCast[i].name);
             return false;
         }
