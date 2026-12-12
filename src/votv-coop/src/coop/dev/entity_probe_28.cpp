@@ -471,7 +471,9 @@ void FurfurStep(coop::net::Session& session, bool host, uint64_t t) {
 // at 47 s. =skull: slot 1 takes a wend skull into its hand at 44 s and drops it at 48 s; the host sets it alight at
 // once the host has it as slot 1's, so its ten haunt slot 1 whoever stands nearest; 15 s later they step 15 m off it.
 // =microwave: slot 1 starts a powered microwave the host put beside it; the skull's own `microwave` then runs with it.
-// =microwaverun: the skull stands inside the microwave's box when slot 1 starts it, and the run itself microwaves it. Slot 1, 44 s to
+// =microwaverun: the skull stands inside the microwave's box when slot 1 starts it, and the run itself microwaves it.
+// =random: the map's own Furfur picks a player each time it hides; its tries are made each 8 s and always taken, and
+// each peer's view turns on its own shown copy. Slot 1, 44 s to
 // 100 s: its view on its nearest shown copy. Slot 1, 104 s: its nightmare's dream. Every peer, each 2 s
 // (`[FURFUR-H]`): the Furfurs here, those shown, those shown and drawn, the props within 5 m of the last one shown, the
 // totems, and the haunt's and the sight's counters. Green: only slot 1 has one shown and drawn, the host's is shown but
@@ -518,6 +520,7 @@ void FurfurHauntStep(coop::net::Session& session, bool host, uint64_t t) {
     if (!me) return;
     const bool slot1 = !host && coop::players::Registry::Get().LocalPeerId() == 1;
     static const bool skull = coop::config::ReadEnv("VOTVCOOP_FURFUR_DRILL") == "skull";
+    static const bool roam = coop::config::ReadEnv("VOTVCOOP_FURFUR_DRILL") == "random";
     static const bool microRun = coop::config::ReadEnv("VOTVCOOP_FURFUR_DRILL") == "microwaverun";
     static const bool micro = microRun || coop::config::ReadEnv("VOTVCOOP_FURFUR_DRILL") == "microwave";
     static int s_h = 0, s_c = 0;
@@ -525,7 +528,22 @@ void FurfurHauntStep(coop::net::Session& session, bool host, uint64_t t) {
     static void* s_skull = nullptr;
     ue_wrap::FVector at{};
     E::TryGetActorLocation(me, at);
-    if (!micro && host && s_h == 0 && t >= 40000u && session.IsSlotWorldReady(1)) {
+    // =random: the map's own Furfur, left to pick its players; only its tries made more often.
+    static int s_r = 0;
+    if (roam && host && s_r == 0 && t >= 40000u && session.IsSlotWorldReady(1)) {
+        s_r = 1;
+        int n = 0;
+        for (void* o : R::FindObjectsByClass(L"wendussy_C")) {
+            if (!o || !R::IsLive(o) || R::NameStartsWith(R::NameOf(o), L"Default__") || ue_wrap::furfur::IsSkullBorn(o)) continue;
+            const int32_t co = R::FindPropertyOffset(R::ClassOf(o), L"chance");
+            const int32_t dl = R::FindPropertyOffset(R::ClassOf(o), L"delay");
+            if (co >= 0) *reinterpret_cast<float*>(static_cast<char*>(o) + co) = 1.f;
+            if (dl >= 0) *reinterpret_cast<float*>(static_cast<char*>(o) + dl) = 8.f;
+            ++n;
+        }
+        UE_LOGI("[FURFUR-H] host: %d natural Furfur(s) try each 8 s, every try taken", n);
+    }
+    if (!micro && !roam && host && s_h == 0 && t >= 40000u && session.IsSlotWorldReady(1)) {
         s_h = 1;
         if (skull) {  // at slot 1's own spot: the game places a Furfur only where its player's view is blocked
             coop::RemotePlayer* const rp = coop::players::Registry::Get().Puppet(1);
@@ -696,21 +714,21 @@ void FurfurHauntStep(coop::net::Session& session, bool host, uint64_t t) {
             g_fhLast = q;
         }
     }
-    if (slot1 && nearF && t >= 44000u && t < (skull || micro ? 200000u : 100000u)) {
+    if ((slot1 || roam) && nearF && t >= 44000u && t < (roam ? 380000u : skull || micro ? 260000u : 100000u)) {
         const ue_wrap::FVector cam = E::GetCameraLocation();
         const float dx = g_fhLast.X - cam.X, dy = g_fhLast.Y - cam.Y, dz = g_fhLast.Z + 100.f - cam.Z;
         const float yaw = std::atan2(dy, dx) * 57.2957795f;
         const float pitch = std::atan2(dz, std::sqrt(dx * dx + dy * dy)) * 57.2957795f;
         if (void* const ctrl = E::GetController(me)) E::SetControlRotation(ctrl, ue_wrap::FRotator{pitch, yaw, 0.f});
     }
-    if (slot1 && s_c == 0 && t >= (skull || micro ? 204000u : 104000u)) {
+    if (slot1 && s_c == 0 && t >= (roam ? 384000u : skull || micro ? 204000u : 104000u)) {
         s_c = 1;
         void* const d = coop::furfur_sight::TakeDream();
         UE_LOGI("[FURFUR-H] slot 1: its nightmare's dream %ls (began=%d)", d ? R::ToString(R::NameOf(d)).c_str() : L"none",
                 ue_wrap::sleep::BeginNightmare(d) ? 1 : 0);
     }
     static uint64_t s_next = 0;
-    if (t < 44000u || t > 230000u || t < s_next) return;
+    if (t < 44000u || t > 420000u || t < s_next) return;
     s_next = t + 2000u;
     int bones = 0;
     for (void* o : R::FindObjectsByClass(L"prop_C")) {
@@ -727,7 +745,7 @@ void FurfurHauntStep(coop::net::Session& session, bool host, uint64_t t) {
             host ? "host" : "client", static_cast<unsigned long long>(t / 1000u), all, haunting1, shown, drawn, g_fhLast.X,
             g_fhLast.Y, g_fhLast.Z, bones, CountLive(L"prop_wtotem_1_C"), h.showsSent, h.hidesSent, h.shown, h.faded,
             h.moves, coop::served_player::DevCameraAnswers(), c.sent, c.vanished, c.boned, at.X, at.Y, at.Z);
-    if (host && t >= (skull || micro ? 226000u : 126000u)) UE_LOGI("[ENTITY] done");
+    if (host && t >= (roam ? 406000u : skull || micro ? 226000u : 126000u)) UE_LOGI("[ENTITY] done");
 }
 
 }  // namespace coop::dev::entity_probe::detail
