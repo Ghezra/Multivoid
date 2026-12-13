@@ -555,8 +555,10 @@ void Tick() {
             TM::DiscardAt(i);
         }
     }
-    if (s->connected()) {
-        if (s->role() == coop::net::Role::Host) {
+    // The host runs its consoles with no one joined as well: its own lines were refused at its terminal and wait here.
+    const bool host = s->role() == coop::net::Role::Host;
+    if (host || s->connected()) {
+        if (host) {
             DrainHostWork();
             TM::HostTellConsoles();
         }
