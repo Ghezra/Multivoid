@@ -44,10 +44,6 @@ bool Playback::Start(const PlaybackConfig& cfg) {
     distanceCm_.store(cfg.distanceCm, std::memory_order_relaxed);
     jitterThreshold_ = cfg.jitterThreshold;
     prebufferFrames_ = cfg.prebufferFrames;
-    camRing_.assign(2 * kCamRingFrames, 0.0f);
-    camScratch_.assign(2 * kCamBlockFrames, 0.0f);
-    camWrite_.store(0);
-    camRead_.store(0);
     deviceName_ = cfg.device;
     throughGame_ = cfg.throughGame;
     if (!throughGame_ && !OpenDevice()) return false;
@@ -375,7 +371,7 @@ void Playback::PushPcm(Channel& ch, const int16_t* samples, int count) {
 // ---- the mixer (miniaudio callback thread) ----
 
 // The gains a channel at (sx, sy, sz) is heard with from (lx, ly, lz) facing `yawRad`: voice_gain's distance gain and the
-// REDUCED-mode pan, for the listener and for the camera alike.
+// REDUCED-mode pan.
 static void SpatialGains(float sx, float sy, float sz, float lx, float ly, float lz, float yawRad, float range, bool whispering,
                   float& gainL, float& gainR) {
     const float dx = sx - lx;
@@ -426,17 +422,6 @@ float Playback::NextStatic() {
 
 void Playback::MixOutput(float* out, uint32_t frameCount) {
     std::memset(out, 0, sizeof(float) * 2 * frameCount);
-    // The camera mix, while a recording runs here: the first kCamBlockFrames of the block (a callback is far
-    // shorter), pushed to the ring after the channels.
-    const bool cam = camOn_.load(std::memory_order_acquire) && !camScratch_.empty();
-    const int self = camSelf_.load(std::memory_order_relaxed);
-    const uint32_t camFrames = cam ? (frameCount < kCamBlockFrames ? frameCount : kCamBlockFrames) : 0;
-    float* const camBuf = cam ? camScratch_.data() : nullptr;
-    if (cam) std::memset(camBuf, 0, sizeof(float) * 2 * camFrames);
-    const float cx = camX_.load(std::memory_order_relaxed);
-    const float cy = camY_.load(std::memory_order_relaxed);
-    const float cz = camZ_.load(std::memory_order_relaxed);
-    const float camYawRad = camYaw_.load(std::memory_order_relaxed) * kPi / 180.0f;
     const float lx = listenerX_.load(std::memory_order_relaxed);
     const float ly = listenerY_.load(std::memory_order_relaxed);
     const float lz = listenerZ_.load(std::memory_order_relaxed);
@@ -460,34 +445,26 @@ void Playback::MixOutput(float* out, uint32_t frameCount) {
 
         // Spatial params once per callback block (~10 ms).
         float gainL = 1.0f, gainR = 1.0f;
-        float camL = 0.0f, camR = 0.0f;
         const bool whispering = ch.whispering.load(std::memory_order_relaxed);
         const bool radio = ch.radio.load(std::memory_order_relaxed);
         if (radio) {
             // Over the radio: every player hears it at one level, below a voice beside them, from no side.
             gainL = gainR = kRadioGain;
-            if (cam && ch.posValid.load(std::memory_order_relaxed))
-                SpatialGains(ch.posX.load(std::memory_order_relaxed), ch.posY.load(std::memory_order_relaxed),
-                             ch.posZ.load(std::memory_order_relaxed), cx, cy, cz, camYawRad, range, whispering, camL, camR);
         } else if (ch.posValid.load(std::memory_order_relaxed)) {
             const float sx = ch.posX.load(std::memory_order_relaxed);
             const float sy = ch.posY.load(std::memory_order_relaxed);
             const float sz = ch.posZ.load(std::memory_order_relaxed);
             SpatialGains(sx, sy, sz, lx, ly, lz, yawRad, range, whispering, gainL, gainR);
-            if (cam) SpatialGains(sx, sy, sz, cx, cy, cz, camYawRad, range, whispering, camL, camR);
         }
         const float slotVol = ch.volume.load(std::memory_order_relaxed);
         const float vol = master * slotVol;
         gainL *= vol;
         gainR *= vol;
-        camL *= slotVol;
-        camR *= slotVol;
-        if (slot == self) gainL = gainR = 0.0f;   // this peer's own voice: for the camera alone
 
         const uint32_t take =
             avail < frameCount ? static_cast<uint32_t>(avail) : frameCount;
         // A radio voice through the radio's sound, its static under it; a proximity voice as it came.
-        const bool viaRadio = radio && slot != self;
+        const bool viaRadio = radio;
         if (!viaRadio) {
             ch.fxOn = false;
         } else if (!ch.fxOn) {
@@ -505,10 +482,6 @@ void Playback::MixOutput(float* out, uint32_t frameCount) {
             }
             out[2 * i + 0] += s * gainL + n;
             out[2 * i + 1] += s * gainR + n;
-            if (i < camFrames) {
-                camBuf[2 * i + 0] += s * camL;
-                camBuf[2 * i + 1] += s * camR;
-            }
         }
         ch.ringRead.store(read + take, std::memory_order_release);
         // (take < frameCount leaves silence for the tail -- the underrun
@@ -525,67 +498,12 @@ void Playback::MixOutput(float* out, uint32_t frameCount) {
         }
     }
 
-    // The camera block to its ring: dropped whole when the game thread has not drained a second of it.
-    if (cam) {
-        const uint64_t w = camWrite_.load(std::memory_order_relaxed);
-        const uint64_t r = camRead_.load(std::memory_order_acquire);
-        if (kCamRingFrames - (w - r) < camFrames) {
-            camDropped_.fetch_add(camFrames, std::memory_order_relaxed);
-        } else {
-            for (uint32_t i = 0; i < camFrames; ++i) {
-                const uint32_t at = static_cast<uint32_t>((w + i) % kCamRingFrames);
-                camRing_[2 * at + 0] = camBuf[2 * i + 0];
-                camRing_[2 * at + 1] = camBuf[2 * i + 1];
-            }
-            camWrite_.store(w + camFrames, std::memory_order_release);
-        }
-    }
-
     // Soft clip.
     const uint32_t n = 2 * frameCount;
     for (uint32_t i = 0; i < n; ++i) {
         if (out[i] > 1.0f) out[i] = 1.0f;
         else if (out[i] < -1.0f) out[i] = -1.0f;
     }
-}
-
-void Playback::SetCamera(bool on, float x, float y, float z, float yawDeg, int selfSlot) {
-    camX_.store(x, std::memory_order_relaxed);
-    camY_.store(y, std::memory_order_relaxed);
-    camZ_.store(z, std::memory_order_relaxed);
-    camYaw_.store(yawDeg, std::memory_order_relaxed);
-    const int wasSelf = camSelf_.load(std::memory_order_relaxed);
-    const int self = on ? selfSlot : -1;
-    if (wasSelf >= 0 && wasSelf != self) {
-        camSelf_.store(-1, std::memory_order_release);
-        ResetSlot(wasSelf);   // the own voice the camera heard does not stay queued in a channel
-    }
-    camSelf_.store(self, std::memory_order_release);
-    camOn_.store(on && running_, std::memory_order_release);
-}
-
-void Playback::OnSelfFrame(int slot, const coop::net::VoiceFramePayload& f) {
-    if (slot < 0 || slot >= coop::players::kMaxPeers || !running_ || camSelf_.load(std::memory_order_relaxed) != slot)
-        return;
-    DeliverInOrder(channels_[slot], f);   // in order already: this peer's own frames, in its own send order
-}
-
-uint64_t Playback::DrainCamera(std::vector<int16_t>& out) {
-    if (camRing_.empty()) return 0;
-    const uint64_t w = camWrite_.load(std::memory_order_acquire);
-    const uint64_t r = camRead_.load(std::memory_order_relaxed);
-    out.reserve(out.size() + 2 * static_cast<size_t>(w - r));
-    for (uint64_t i = r; i < w; ++i) {
-        const uint32_t at = static_cast<uint32_t>(i % kCamRingFrames);
-        for (int c = 0; c < 2; ++c) {
-            float v = camRing_[2 * at + c];
-            if (v > 1.0f) v = 1.0f;
-            if (v < -1.0f) v = -1.0f;
-            out.push_back(static_cast<int16_t>(v * 32767.0f));
-        }
-    }
-    camRead_.store(w, std::memory_order_release);
-    return camDropped_.load(std::memory_order_relaxed);
 }
 
 std::vector<std::string> Playback::EnumerateDevices() {

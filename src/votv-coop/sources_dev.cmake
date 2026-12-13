@@ -617,7 +617,6 @@ set(VOTVCOOP_DEV_SOURCES
     src/coop/dev/item_trip_probe.cpp
     src/coop/dev/cookpad_probe.cpp
     src/coop/dev/binput_probe.cpp
-    src/coop/dev/vidcam_probe.cpp
     src/coop/dev/dial_probe.cpp
     src/coop/dev/clump_drill.cpp
     src/coop/dev/clump_probe.cpp

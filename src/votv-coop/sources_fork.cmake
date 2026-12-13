@@ -66,7 +66,6 @@ set(VOTVCOOP_FORK_SOURCES
     src/coop/items/wall_preview_sync.cpp
     src/coop/player/chair_seat.cpp
     src/coop/props/shrimp_eater_authority.cpp
-    src/coop/voice/camcorder_voice.cpp
     src/coop/voice/repeater_voice.cpp
     src/coop/world/cave_rock_sync.cpp
     src/coop/interactables/laptop_parts.cpp
