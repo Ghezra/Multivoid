@@ -23,4 +23,8 @@ bool IsDelivered(void* actor);
 // Is `actor` a laser, the angry bunny's (doohickeyLazer_red_C) or a dodecahedron's (doohickeyLazer_C)?
 bool IsLaser(void* actor);
 
+// Is `actor` a goose plush's Rufus (rufus_C), whose grab's damage the host delivers to the player it holds (unless the
+// rufus_hunt_off flag is set)?
+bool IsRufus(void* actor);
+
 }  // namespace coop::creature_hit

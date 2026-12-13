@@ -46,6 +46,11 @@ bool IsLaser(void* actor) {
     return cls == L"doohickeyLazer_red_C" || cls == L"doohickeyLazer_C";
 }
 
+bool IsRufus(void* actor) {
+    static const bool off = coop::config::ResolveFlag(coop::config_registry::rows::rufus_hunt_off);
+    return !off && actor && R::ClassNameOf(actor) == L"rufus_C";
+}
+
 bool IsDelivered(void* actor) {
     if (ue_wrap::ambient_creature::IsWalker(actor)) return true;  // a prop, not an Npc, and its copy's timers are off
     if (IsRozitalShot(actor)) return true;

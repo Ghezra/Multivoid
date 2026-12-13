@@ -475,6 +475,10 @@ void Tick(coop::net::Session* session) {
         ZSwingStep(*session, host, t);
         return;
     }
+    if (RufusGrabMode()) {
+        RufusGrabStep(*session, host, t);
+        return;
+    }
     if (RufusMode()) {
         RufusStep(*session, host, t);
         return;

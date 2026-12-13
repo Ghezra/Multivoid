@@ -105,6 +105,12 @@ constexpr EntryTable kTables[] = {
     // player), the despawn and the safe teleport, and its stab radius's overlap punches that player. Its mirror ran
     // them all, so each machine's copy stabbed its own player (bg436); its presentation is ue_wrap::krampus's.
     {P::name::NpcClass_Krampus, nullptr, 0},
+    // rufus_C allows none: its BeginPlay (4128) starts the walk to this machine's camera and runs the first pass of the grab
+    // poll, whose grab freezes this machine's player (lib.getMainPlayer) and whose 0.3 s resume repeats it; its
+    // ReceiveDestroyed (4430) ends the setEvent and screen overlay that BeginPlay made. A mirror's grab held and hurt its own
+    // player; the host's Rufus grabs and its hurt is delivered (coop/player/player_damage). Its presentation is
+    // ue_wrap::rufus's.
+    {P::name::NpcClass_Rufus, nullptr, 0},
 };
 
 constexpr size_t kTableCount = sizeof(kTables) / sizeof(kTables[0]);
@@ -147,9 +153,12 @@ const EntryTable* TableFor(void* graphClass) {
     // [dev] krampus_park_off: Krampus is no parked family, as before (bg436's red): its mirror runs its graph and the host's
     // hit on a puppet is not delivered.
     static const bool krampusOff = coop::config::ResolveFlag(coop::config_registry::rows::krampus_park_off);
+    // [dev] rufus_hunt_off: the Rufus are no parked family either, as before the rufusgrab drill's fix.
+    static const bool rufusOff = coop::config::ResolveFlag(coop::config_registry::rows::rufus_hunt_off);
     for (size_t i = 0; i < kTableCount; ++i)
         if (Same(name, g_names[i])) {
             if (krampusOff && std::wcscmp(kTables[i].className, P::name::NpcClass_Krampus) == 0) return nullptr;
+            if (rufusOff && std::wcscmp(kTables[i].className, P::name::NpcClass_Rufus) == 0) return nullptr;
             return &kTables[i];
         }
     return nullptr;

@@ -29,6 +29,7 @@
 #include "ue_wrap/core/script_gate.h"
 #include "ue_wrap/core/ufunction_hook.h"
 #include "ue_wrap/devices/cremator.h"
+#include "ue_wrap/engine/engine.h"
 #include "ue_wrap/core/ufunction_hook.h"
 #include "ue_wrap/facts/function_row.h"
 
@@ -468,7 +469,13 @@ void HushWalker(void* walker) {
 // and the walker's served record (walker_target) does not decide it. The delivery itself is the one DeliverMachineHit cites
 // above: the hit is made where the walker runs (Source's NPC, ClawAttack through its hull trace, npc_BaseZombie.cpp:1267-1320)
 // and its victim's machine applies it (MTA's owner, CNetAPI.cpp:1189). Game thread (a script-gate watch).
+void DeliverRufusDamage(const sg::Call& c);
+
 void DeliverWalkerDamage(const sg::Call& c) {
+    if (c.callerObject && coop::creature_hit::IsRufus(c.callerObject)) {
+        DeliverRufusDamage(c);
+        return;
+    }
     if (!c.callerObject || !ue_wrap::ambient_creature::IsWalker(c.callerObject)) return;
     // The mannequin drill's red: a walker's hit on a client is cancelled here and sent nowhere, so the drill's hit step must FAIL.
     static const bool s_redNoDelivery = coop::config::ResolveEnum(::coop::config_registry::rows::mannequin_drill) == "no_delivery";
@@ -487,6 +494,32 @@ void DeliverWalkerDamage(const sg::Call& c) {
     if (!coop::player_hit::Deliver(slot, p)) return;
     ++g_delivered;
     UE_LOGI("[HIT] sent the walker's damage %.1f to slot %u", p.damage, static_cast<unsigned>(slot));
+}
+
+// HOST: a Rufus's grab runs the damage verb on the player it holds, getMainPlayer, which the host serves the Rufus's target
+// (coop/creatures/hunt_target). On a peer's puppet that damage is delivered to the peer as a nameless addDamage, as the
+// walker's is; its copy on the peer's machine never grabs (its poll is parked, coop/creatures/npc_mirror_brain_table).
+void DeliverRufusDamage(const sg::Call& c) {
+    auto* s = g_session.load(std::memory_order_acquire);
+    if (!s || !s->connected() || s->role() != coop::net::Role::Host) return;
+    auto& reg = coop::players::Registry::Get();
+    const uint8_t slot = reg.PeerIdOfActor(c.object);
+    if (slot == coop::players::kPeerIdHost || slot >= coop::players::kMaxPeers) return;
+    // The grab hits until its player reads dead (the puppet's `dead`, which nothing else writes): it is written from the
+    // peer's life before each hit, so a peer who died is let go, and one who lives again is not let go at once.
+    const bool alive = reg.SlotAlive(slot);
+    ue_wrap::engine::WriteMainPlayerDead(c.object, !alive);
+    if (!alive) return;
+    static R::ParamOffset sDamage{L"damage"};
+    coop::net::PlayerHitPayload p{};
+    p.verb = coop::net::kPlayerHitVerbAddDamage;
+    p.cue = coop::net::kPlayerHitCueNone;
+    p.damage = ReadFloat(c, sDamage);
+    if (!coop::player_hit::Deliver(slot, p)) return;
+    ++g_delivered;
+    static uint32_t s_sent = 0;
+    if (++s_sent <= 3 || (s_sent % 200) == 0)
+        UE_LOGI("[HIT] sent a Rufus's damage %.1f to slot %u (#%u)", p.damage, static_cast<unsigned>(slot), s_sent);
 }
 
 // CLIENT: a hit on this machine's own player that a parked creature's mirror made. MTA's guard refuses a remote
