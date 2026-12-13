@@ -4,6 +4,7 @@
 #include "coop/config/config.h"
 #include "coop/creatures/birch_sync.h"
 #include "coop/net/session.h"
+#include "coop/player/player_damage.h"
 #include "coop/player/players_registry.h"
 #include "coop/session/teleport_client.h"
 #include "ue_wrap/core/log.h"
@@ -28,7 +29,16 @@ namespace R = ue_wrap::reflection;
 // (`[BGAZE]`); 44 s after the spawn the birch ends. Fixed: rendered while slot 1 looks, angry after 10 s of it, unseen
 // once slot 1 looks away. Red (birch_gaze_off): never rendered, never angry.
 bool BirchGazeMode() {
-    static const bool v = coop::config::ReadEnv("VOTVCOOP_ENTITY_PROBE") == "birchgaze";
+    static const bool v = coop::config::ReadEnv("VOTVCOOP_ENTITY_PROBE") == "birchgaze" || BirchKillMode();
+    return v;
+}
+
+// VOTVCOOP_ENTITY_PROBE=birchkill: the birchgaze steps, and 16 s after the spawn, the birch angry, slot 1 moved into it;
+// slot 1 looks away at 22 s, as before. The host also logs the punches delivered, slot 1's life and its own pause.
+// Fixed: the angry birch, unseen for 3 s, kills slot 1 by a delivered punch, and the host plays on unpaused. Red
+// (birch_kill_off): slot 1 stands in it unharmed.
+bool BirchKillMode() {
+    static const bool v = coop::config::ReadEnv("VOTVCOOP_ENTITY_PROBE") == "birchkill";
     return v;
 }
 
@@ -81,6 +91,16 @@ void BirchGazeStep(coop::net::Session& session, bool host, uint64_t t) {
                     b ? 1 : 0, set ? 1 : 0, moved ? 1 : 0);
         }
         if (s_did == 1) Face(s_yaw);   // the host keeps its back to the birch
+        static bool s_inside = false;
+        if (BirchKillMode() && s_did == 1 && !s_inside && t >= s_at + 16000u) {
+            s_inside = true;
+            void* const b = First(L"birch_C");
+            ue_wrap::FVector bAt{};
+            const bool moved = b && E::TryGetActorLocation(b, bAt) &&
+                               coop::teleport_client::OrderToPose(session, 1, ue_wrap::FVector{bAt.X + 40.f, bAt.Y, bAt.Z + 100.f},
+                                                                  ue_wrap::FRotator{0.f, s_yaw + 180.f, 0.f});
+            UE_LOGI("[BGAZE] host: slot 1 moved into the birch (ok=%d)", moved ? 1 : 0);
+        }
         if (s_did == 1 && t >= s_next) {
             s_next = t + 2000u;
             void* const b = First(L"birch_C");
@@ -90,11 +110,14 @@ void BirchGazeStep(coop::net::Session& session, bool host, uint64_t t) {
             if (rp && rp->actor()) E::TryGetActorLocation(rp->actor(), pAt);
             const float dx = bAt.X - pAt.X, dy = bAt.Y - pAt.Y;
             if (b)
-                UE_LOGI("[BGAZE] host t=%llu: rendered=%d lookAt=%.1f lookAway=%.1f angry=%d; client sight reads %u; slot 1 "
-                        "at %.0f cm",
+                UE_LOGI("[BGAZE] host t=%llu: rendered=%d lookAt=%.1f lookAway=%.1f angry=%d (newvar_1=%d active=%d "
+                        "appeared=%d bleed=%d); client sight reads %u; slot 1 at %.0f cm, alive %d; delivered %u; host "
+                        "paused %d",
                         static_cast<unsigned long long>((t - s_at) / 1000u), Bit(b, L"rendered"), Flt(b, L"lookAtTime"),
-                        Flt(b, L"lookAwayTime"), Bit(b, L"angry"), coop::birch_sync::DevClientSeenReads(),
-                        std::sqrt(dx * dx + dy * dy));
+                        Flt(b, L"lookAwayTime"), Bit(b, L"angry"), Bit(b, L"NewVar_1"), Bit(b, L"active"),
+                        Bit(b, L"appeared"), Bit(b, L"bleed"), coop::birch_sync::DevClientSeenReads(),
+                        std::sqrt(dx * dx + dy * dy), coop::players::Registry::Get().SlotAlive(1) ? 1 : 0,
+                        coop::player_damage::DeliveredCount(), E::IsGamePaused() ? 1 : 0);
         }
         if (s_did == 1 && t >= s_at + 44000u) {
             s_did = 2;

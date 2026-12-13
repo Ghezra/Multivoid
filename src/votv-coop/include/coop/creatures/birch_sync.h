@@ -30,6 +30,10 @@ void Tick();
 
 void OnDisconnect();
 
+// HOST: a client's body stays in the birch's overlap list, so the kill reaches it: its punch delivered to that
+// client, the rest of that kill refused here (coop/player/puppet_identity asks before it drops a body). Game thread.
+bool HostKillsBodies();
+
 // [dev] HOST: the gaze reads a client's sight has answered true.
 uint32_t DevClientSeenReads();
 

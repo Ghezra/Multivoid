@@ -6,6 +6,8 @@
 
 #include "puppet_identity_internal.h"  // the rows and seams shared with the main file (src-local)
 
+#include "coop/creatures/birch_sync.h"
+
 #include "ue_wrap/core/caller_locals.h"
 #include "ue_wrap/core/log.h"
 #include "ue_wrap/core/object_index.h"
@@ -120,11 +122,12 @@ bool OwnCall(const ScanRow& row, UH::CallerFrame& frame) {
     return false;
 }
 
-// Birch's five overlap scans of its kill loop: the puppets leave the list the loop is about to walk.
+// Birch's five overlap scans of its kill loop: the puppets leave the list the loop is about to walk, except on the host, whose birch kills a body as the game does,
+// its punch delivered to that client and the rest of the kill refused (coop/creatures/birch_sync).
 void OnOverlapPost(void*, void*, void*) {
     const ScanRow& row = g_scan[kBirchRow];
     UH::CallerFrame frame;
-    if (!OwnCall(row, frame)) return;
+    if (!OwnCall(row, frame) || coop::birch_sync::HostKillsBodies()) return;
     if (CL::RemoveActors(frame.locals, row.outOffset, &IsPuppetBodyFn, nullptr) > 0) NoteRefused(row.counter, nullptr);
 }
 

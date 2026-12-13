@@ -35,6 +35,7 @@
 #include <cmath>
 #include <cstdint>
 #include <unordered_map>
+#include <unordered_set>
 
 namespace coop::birch_sync {
 namespace {
@@ -95,9 +96,13 @@ sg::Verdict OnKillStepPre(const sg::Call& call) {
     return sg::Verdict::Cancel;
 }
 
+// Each black screen is taken off once: a removed widget stays a live object until collected, and the sweep runs each
+// tick of its window.
+std::unordered_set<void*> g_swept;
+
 void SweepBlackScreens() {
     for (void* w : R::FindObjectsByClass(L"blackscreen_C")) {
-        if (!w || !R::IsLive(w) || R::NameStartsWith(R::NameOf(w), L"Default__")) continue;
+        if (!w || !R::IsLive(w) || R::NameStartsWith(R::NameOf(w), L"Default__") || !g_swept.insert(w).second) continue;
         ue_wrap::ParamFrame pf(R::FindDispatchFunction(R::ClassOf(w), L"RemoveFromParent", nullptr));
         if (pf.valid() && ue_wrap::Call(w, pf)) UE_LOGI("birch: the black screen of a body's kill taken off the host");
     }
@@ -196,6 +201,11 @@ void HookGaze() {
 
 uint32_t DevClientSeenReads() { return g_clientSeen; }
 
+bool HostKillsBodies() {
+    static const bool off = coop::config::ResolveFlag(coop::config_registry::rows::birch_kill_off);
+    return !off && IsHost();
+}
+
 void Install(N::Session* session) { g_session.store(session, std::memory_order_release); }
 
 void Tick() {
@@ -214,6 +224,7 @@ void Tick() {
     if (!g_sweepUntil) return;
     if (::GetTickCount64() > g_sweepUntil) {
         g_sweepUntil = 0;
+        g_swept.clear();
         return;
     }
     bool hostKilled = false;
@@ -224,6 +235,7 @@ void Tick() {
 void OnDisconnect() {
     g_hostKill.clear();
     g_sweepUntil = 0;
+    g_swept.clear();
     g_sight.clear();
     g_birchClass.store(nullptr, std::memory_order_relaxed);   // the hooks stay on, answering nothing
     g_gazeHooked = false;
