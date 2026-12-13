@@ -7,6 +7,7 @@
 #include "coop/world/bed_fire.h"
 #include "coop/creatures/furfur_haunt.h"
 #include "coop/creatures/served_player.h"
+#include "coop/player/player_hit.h"
 #include "coop/props/prop_act_kitchen.h"
 #include "ue_wrap/actors/prop_use.h"
 #include "coop/dev/drill_hand.h"
@@ -750,6 +751,90 @@ void FurfurHauntStep(coop::net::Session& session, bool host, uint64_t t) {
             g_fhLast.Y, g_fhLast.Z, bones, CountLive(L"prop_wtotem_1_C"), h.showsSent, h.hidesSent, h.shown, h.faded,
             h.moves, coop::served_player::DevCameraAnswers(), c.sent, c.vanished, c.boned, at.X, at.Y, at.Z);
     if (host && t >= (roam ? 406000u : skull || micro ? 226000u : 126000u)) UE_LOGI("[ENTITY] done");
+}
+
+
+// VOTVCOOP_ENTITY_PROBE=bunnyhit: whether the angry bunny's lasers hurt a client. HOST 50 s: an angry bunny 8 m past slot 1
+// (away from the host) and 3 m up, served slot 1; 50 s on, it ends. Every peer, each 3 s
+// (`[BUNNY]`): the lasers begun here, its own and the host's mirrors, and the damage on its own player, delivered by the
+// host or its own (the caller named), and on the host the slot the bunny is served. Fixed: slot 1 is delivered the host's
+// hits and begins no laser of its own. Red (laser_hit_off): slot 1 takes nothing.
+bool BunnyHitMode() {
+    static const bool v = coop::config::ReadEnv("VOTVCOOP_ENTITY_PROBE") == "bunnyhit";
+    return v;
+}
+
+namespace {
+UE_FACT_FN(kRowBunnyLaserBegin, "entity_probe", L"doohickeyLazer_C", L"ReceiveBeginPlay", Declared);
+UE_FACT_FN(kRowBunnyAddDamage, "entity_probe", L"mainPlayer_C", L"addDamage", Declared);
+constexpr int kTagBunny = 0x42554E59;   // 'BUNY'
+uint32_t g_bLaserOwn = 0, g_bLaserMirror = 0, g_bDelivered = 0, g_bOwnHit = 0;
+std::wstring g_bOwnBy;
+ue_wrap::script_gate::Verdict BunnyLaserPre(const ue_wrap::script_gate::Call& c) {
+    if (c.object && (coop::world_actor_sync::IsMirroredActor(c.object) || coop::world_actor_sync::IsMaterializingMirror()))
+        ++g_bLaserMirror;
+    else if (c.object)
+        ++g_bLaserOwn;
+    return ue_wrap::script_gate::Verdict::Run;
+}
+ue_wrap::script_gate::Verdict BunnyDamagePre(const ue_wrap::script_gate::Call& c) {
+    if (!c.object || !coop::players::Registry::Get().IsLocal(c.object)) return ue_wrap::script_gate::Verdict::Run;
+    if (coop::player_hit::InApply()) {
+        ++g_bDelivered;
+    } else {
+        ++g_bOwnHit;
+        g_bOwnBy = c.callerObject ? R::ClassNameOf(c.callerObject) : L"?";
+    }
+    return ue_wrap::script_gate::Verdict::Run;
+}
+}  // namespace
+
+void BunnyHitStep(coop::net::Session& session, bool host, uint64_t t) {
+    void* const me = coop::players::Registry::Get().Local();
+    if (!me) return;
+    namespace sg = ue_wrap::script_gate;
+    static bool s_watched = false;
+    if (!s_watched) {
+        s_watched = true;
+        const bool a = sg::WatchName(kRowBunnyLaserBegin, kTagBunny, &BunnyLaserPre, nullptr);
+        const bool b = sg::WatchName(kRowBunnyAddDamage, kTagBunny + 1, &BunnyDamagePre, nullptr);
+        UE_LOGI("[BUNNY] %s: the watches %s %s", host ? "host" : "client", a ? "taken" : "REFUSED", b ? "taken" : "REFUSED");
+    }
+    sg::ResolvePendingNames();
+    static int s_did = 0;
+    static uint64_t s_at = 0;
+    static void* s_bunny = nullptr;
+    coop::RemotePlayer* const rp = host ? coop::players::Registry::Get().Puppet(1) : nullptr;
+    ue_wrap::FVector p1{}, ph{};
+    if (host && s_did == 0 && t >= 50000u && session.IsSlotWorldReady(1) && rp && rp->valid() && rp->HasPose() &&
+        E::TryGetActorLocation(rp->GetActor(), p1) && E::TryGetActorLocation(me, ph)) {
+        s_did = 1;
+        s_at = t;
+        float dx = p1.X - ph.X, dy = p1.Y - ph.Y;
+        const float d = std::sqrt(dx * dx + dy * dy);
+        if (d < 50.f) { dx = 1.f; dy = 0.f; } else { dx /= d; dy /= d; }
+        s_bunny = SpawnStamped(L"superHolyShitAngryBunny_C", ue_wrap::FVector{p1.X + dx * 800.f, p1.Y + dy * 800.f, p1.Z + 300.f});
+        UE_LOGI("[BUNNY] host: an angry bunny 8 m past slot 1 (ok=%d, element %u)", s_bunny ? 1 : 0,
+                s_bunny ? coop::world_actor_sync::HostEnrollExSpawn(s_bunny) : 0u);
+    } else if (host && s_did == 1 && t < s_at + 50000u) {
+        // The players stand together at the base, and its hunt keeps a target until another is 3 m nearer: served slot 1
+        // here, it keeps slot 1.
+        if (s_bunny && R::IsLive(s_bunny) && coop::served_player::ServedSlot(s_bunny) != 1)
+            coop::served_player::Serve(s_bunny, 1, coop::served_player::kPlayerPawn);
+    } else if (host && s_did == 1 && t >= s_at + 50000u) {
+        s_did = 2;
+        if (s_bunny && R::IsLive(s_bunny)) E::DestroyActor(s_bunny);
+        UE_LOGI("[BUNNY] host: the bunny ended");
+    }
+    static uint64_t s_report = 0;
+    if (t < 52000u || t > 200000u || t < s_report) return;
+    s_report = t + 3000u;
+    UE_LOGI("[BUNNY] slot %u t=%llu: lasers own %u mirror %u; damage delivered %u, own %u%s%ls; served %d", 
+            static_cast<unsigned>(coop::players::Registry::Get().LocalPeerId()), static_cast<unsigned long long>(t / 1000u),
+            g_bLaserOwn, g_bLaserMirror, g_bDelivered, g_bOwnHit, g_bOwnHit ? " (last by " : "",
+            g_bOwnHit ? (g_bOwnBy + L")").c_str() : L"",
+            host && s_bunny && R::IsLive(s_bunny) ? static_cast<int>(coop::served_player::ServedSlot(s_bunny)) : -1);
+    if (host && s_did == 2 && t >= s_at + 4000u) UE_LOGI("[ENTITY] done");
 }
 
 }  // namespace coop::dev::entity_probe::detail

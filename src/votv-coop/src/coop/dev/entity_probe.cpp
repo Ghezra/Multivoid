@@ -507,6 +507,10 @@ void Tick(coop::net::Session* session) {
         FurfurHauntStep(*session, host, t);
         return;
     }
+    if (BunnyHitMode()) {
+        BunnyHitStep(*session, host, t);
+        return;
+    }
     if (PlankMode()) {
         PlankStep(*session, host, t);
         return;

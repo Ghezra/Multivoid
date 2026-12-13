@@ -25,6 +25,7 @@ inline constexpr RefFn kRefFns[] = {
     {L"kerfuspossessor_c", L"skerfuro", L"kerfuspossessor_c.skerfuro", 0x6a2d5d90ab51fa2dull, 0x41c16a719531bea4ull},
     {L"laseremitter_c", L"damaging", L"laseremitter_c.damaging", 0x6a2d5d90ab51fa2dull, 0x6cc478f0b1f7b722ull},
     {L"outsidechurch_c", L"updeyes", L"outsidechurch_c.updeyes", 0x6a2d5d90ab51fa2dull, 0x9343f58919dcb761ull},
+    {L"superholyshitangrybunny_c", L"firelasers", L"superholyshitangrybunny_c.firelasers", 0x6a2d5d90ab51fa2dull, 0x32fdb5e53078683full},
     {L"newblueprint11_c", L"receivetick", L"newblueprint11_c.receivetick", 0x6082ffdfa2cda429ull, 0xacb4890c1b8b35c1ull},
     {L"panel_radar_c", L"actionoptionindex", L"panel_radar_c.actionoptionindex", 0x5a7351a33bbf62a6ull, 0xe1d5b228189d7a3full},
     {L"panel_radar_c", L"setupgslot", L"panel_radar_c.setupgslot", 0x10c08206f40c7357ull, 0xf9f44eadaf7c7ee6ull},

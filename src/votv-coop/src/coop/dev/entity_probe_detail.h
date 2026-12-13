@@ -444,6 +444,8 @@ void FurfurStep(coop::net::Session& session, bool host, uint64_t t);
 bool SkullzoneMode();
 void SkullzoneStep(coop::net::Session& session, bool host, uint64_t t);
 bool FurfurHauntMode();
+bool BunnyHitMode();
+void BunnyHitStep(coop::net::Session& session, bool host, uint64_t t);
 void FurfurHauntStep(coop::net::Session& session, bool host, uint64_t t);
 bool ChargeMode();
 void ChargeStep(coop::net::Session& session, bool host, uint64_t t);

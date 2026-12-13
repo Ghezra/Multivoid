@@ -35,6 +35,7 @@
 #include <windows.h>
 
 #include <atomic>
+#include <unordered_set>
 #include <cmath>
 #include <cstdint>
 #include <cstring>
@@ -395,7 +396,15 @@ void DeliverToOwner(const sg::Call& c, bool punch) {
     // no mirror resolves, so the hit travels as a nameless one (a null source), as the walker's does. Any other caller of
     // the class, the host's own gun's, is refused as every non-creature caller is.
     const bool hostedShot = !punch && coop::shots::hosted::IsMadeActor(c.callerObject);
-    if (!hostedShot && !coop::creature_hit::IsDelivered(c.callerObject)) return;
+    if (!hostedShot && !coop::creature_hit::IsDelivered(c.callerObject)) {
+        static std::unordered_set<void*> s_said;  // once per caller class: whose hit on a puppet stays undelivered
+        void* const cls = c.callerObject ? R::ClassOf(c.callerObject) : nullptr;
+        if (s_said.insert(cls).second)
+            UE_LOGI("player_damage: %s on a peer's puppet by %ls (%ls) is not delivered", punch ? "a punch" : "an addDamage",
+                    c.callerObject ? R::ClassNameOf(c.callerObject).c_str() : L"no caller",
+                    c.callerFunction ? R::ToString(R::NameOf(c.callerFunction)).c_str() : L"none");
+        return;
+    }
     const uint8_t slot = coop::players::Registry::Get().PeerIdOfActor(c.object);
     if (slot == coop::players::kPeerIdHost || slot >= coop::players::kMaxPeers) return;
     // The hunting Ariral punches a body whose hand is empty, and a puppet's always is here: a peer holding a food is
@@ -403,7 +412,9 @@ void DeliverToOwner(const sg::Call& c, bool punch) {
     if (punch && coop::arir_feed::IsFollower(c.callerObject) && coop::arir_feed::HostFeed(c.callerObject, slot)) return;
     if (WalkerSparesPuppet(c.callerObject, slot)) return;
     coop::net::PlayerHitPayload p = punch ? BuildPunch(c) : BuildAddDamage(c);
-    if (hostedShot) p.sourceEid = 0;
+    // A laser lives a fraction of a second and crosses as a world actor, so no Npc mirror resolves it on the victim's machine:
+    // its hit travels nameless too.
+    if (hostedShot || coop::creature_hit::IsLaser(c.callerObject)) p.sourceEid = 0;
     if (!coop::player_hit::Deliver(slot, p)) return;   // not sent: not delivered (Deliver says and counts it)
     ++g_delivered;
     void* const cls = R::ClassOf(c.callerObject);
