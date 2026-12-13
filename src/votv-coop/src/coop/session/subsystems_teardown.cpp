@@ -207,6 +207,7 @@
 #include "coop/world/sleep_events.h"  // the eventer's sleep events
 #include "coop/creatures/furfur_haunt.h"  // the player each Furfur haunts
 #include "coop/creatures/furfur_sight.h"  // the Furfur's sightings
+#include "coop/props/snowball_scale.h"     // a rolling snowball's size
 #include "coop/props/velocity_stick.h"     // a thrown blade's stick
 #include "coop/world/skullzone_sync.h"     // the skull ritual
 #include "coop/world/argy_spawner.h"       // the argy ritual's spawner
@@ -461,6 +462,7 @@ DisconnectStats DisconnectAll(DisconnectEdge edge) {
     coop::sleep_events::OnDisconnect();
     coop::furfur_sight::OnDisconnect();
     coop::velocity_stick::OnDisconnect();
+    coop::snowball_scale::OnDisconnect();
     coop::skullzone_sync::OnDisconnect();
     coop::argy_spawner::OnDisconnect();
     coop::church_state_sync::OnDisconnect();

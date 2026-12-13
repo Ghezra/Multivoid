@@ -357,6 +357,7 @@ constexpr ClientAuthorship AuthorshipOf(ReliableKind k) {
     case ReliableKind::VelocityStick:
     case ReliableKind::SkullzoneState:
     case ReliableKind::ChurchState:
+    case ReliableKind::SnowballScale:
     case ReliableKind::NestFeedAnswer:
     case ReliableKind::LockerHeadState:
     case ReliableKind::LaptopTabState:

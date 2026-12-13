@@ -34,7 +34,7 @@ inline constexpr uint32_t kMagic = 0x564D5450u;
 // This file is past the 1500-line hard cap and stays there: it is the single-feature exception the
 // rule names. One wire format, whose enum, payload structs and static_asserts are read together;
 // splitting it would put a kind's number in one file and its bytes in another.
-inline constexpr uint16_t kProtocolVersion = 445;
+inline constexpr uint16_t kProtocolVersion = 446;
 
 // The build line. Ghezra/Multivoid's builds are their own line, shown "bg283" where upstream's are "b283": its numbers
 // are minted apart from upstream's, so the same number names two different wires. A line build sets kLineBit, and
@@ -1888,6 +1888,9 @@ enum class ReliableKind : uint16_t {
     // HOST->ONE: whether the host's pile ate the asker's food; the asker then destroys its own. Never relayed; not
     // pre-world. NestFeedPayload.
     NestFeedAnswer = 541,
+    // HOST->ALL: a rolling snowball's size after its own hit or action changed it (coop/props/snowball_scale). Never
+    // relayed; not pre-world. SnowballScalePayload.
+    SnowballScale = 542,
     // CLIENT->HOST a glue point its player's glue bottle left on a prop (coop/props/joint_sync): the host judges it and
     // makes it on its copy of that prop, sent to all as GlueBorn. Never relayed; not pre-world. GlueBornPayload.
     GlueAsk = 484,
@@ -4209,6 +4212,14 @@ struct NestFeedPayload {
     uint8_t pad[3];     // 3 -- 0
 };
 static_assert(sizeof(NestFeedPayload) == 8, "NestFeedPayload must be 8 bytes");
+
+// A rolling snowball's size (SnowballScale).
+struct SnowballScalePayload {
+    WireKey  key;           // 32 -- the snowball's key
+    uint32_t eid;           // 4  -- its element id
+    float    sx, sy, sz;    // 12 -- its actor scale
+};
+static_assert(sizeof(SnowballScalePayload) == 48, "SnowballScalePayload must be 48 bytes");
 
 // The angry church's state (ChurchState): its `angry` and `harvests`.
 struct ChurchStatePayload {

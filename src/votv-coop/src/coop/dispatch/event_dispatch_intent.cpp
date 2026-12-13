@@ -20,6 +20,7 @@
 #include "coop/creatures/furfur_haunt.h"  // HOST->ONE a haunting Furfur shows or vanishes
 #include "coop/creatures/furfur_sight.h"  // CLIENT->HOST a client saw the Furfur
 #include "coop/world/sleep_events.h"     // the host's waiting dreamer and a client's claim of it
+#include "coop/props/snowball_scale.h"  // a rolling snowball's size, the host's
 #include "coop/props/velocity_stick.h"  // a thrown blade's stick, the host's
 #include "coop/world/skullzone_sync.h"  // the skull ritual, the host's
 #include "coop/world/church_state_sync.h"  // the angry church's anger and harvests, the host's
@@ -806,6 +807,18 @@ bool HandleIntentEvent(net::Session& session,
         net::ChurchStatePayload p{};
         std::memcpy(&p, msg.payload, sizeof(p));
         coop::church_state_sync::OnState(p.angry != 0, p.harvests);
+        break;
+    }
+    case net::ReliableKind::SnowballScale: {  // HOST->CLIENT -- a rolling snowball's size (coop/props/snowball_scale)
+        if (session.role() != net::Role::Client || msg.senderPeerSlot != 0 ||
+            msg.payloadLen != sizeof(net::SnowballScalePayload)) {
+            UE_LOGW("event_feed: SnowballScale dropped (role, sender slot %d or length %zu)", msg.senderPeerSlot,
+                    static_cast<size_t>(msg.payloadLen));
+            break;
+        }
+        net::SnowballScalePayload p{};
+        std::memcpy(&p, msg.payload, sizeof(p));
+        coop::snowball_scale::OnScale(p);
         break;
     }
     case net::ReliableKind::SkullzoneState: {  // HOST->CLIENT -- the skull ritual's state (coop/world/skullzone_sync)
