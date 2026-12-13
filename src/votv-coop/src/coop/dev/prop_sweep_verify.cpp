@@ -96,7 +96,10 @@ struct Seen {
 }  // namespace
 
 void Tick(coop::net::Session* session) {
-    if (FilePath().empty() || !session || !session->connected()) return;
+    // VOTVCOOP_PROP_VERIFY_SOLO=1: the host sweeps with nobody in, by its own player, to tell a class's own cost from
+    // its sync's.
+    static const bool s_solo = coop::config::ReadEnv("VOTVCOOP_PROP_VERIFY_SOLO") == "1";
+    if (FilePath().empty() || !session || (!s_solo && !session->connected())) return;
     auto& reg = coop::players::Registry::Get();
     void* const me = reg.Local();
     if (!me) return;
@@ -121,7 +124,7 @@ void Tick(coop::net::Session* session) {
             s_classes = LoadClasses();
             UE_LOGI("[PVERIFY] host: %zu classes to verify", s_classes.size());
         }
-        if (now - s_t0 < kStartMs || !session->IsSlotWorldReady(1) || !session->IsSlotWorldReady(2)) return;
+        if (now - s_t0 < kStartMs || (!s_solo && (!session->IsSlotWorldReady(1) || !session->IsSlotWorldReady(2)))) return;
         // A spawn's element id is minted a tick or two later (the spawn watcher's drain): the line goes 3 s on.
         if (!s_named && now - s_groupAt >= 3000) {
             s_named = true;
@@ -153,7 +156,7 @@ void Tick(coop::net::Session* session) {
             }
             return;
         }
-        void* const p1 = coop::puppet_drive::Puppet(1).GetActor();
+        void* const p1 = s_solo ? me : coop::puppet_drive::Puppet(1).GetActor();
         ue_wrap::FVector o{};
         if (!p1 || !E::TryGetActorLocation(p1, o)) return;
         const ue_wrap::FVector f = E::GetActorForwardVector(p1);
