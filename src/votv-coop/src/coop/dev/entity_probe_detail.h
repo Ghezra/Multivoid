@@ -430,6 +430,8 @@ void HillRollStep(coop::net::Session& session, bool host, uint64_t t);
 bool ZSwingMode();
 void ZSwingStep(coop::net::Session& session, bool host, uint64_t t);
 bool RufusMode();
+bool KrampusFireMode();
+void KrampusFireStep(coop::net::Session& session, bool host, uint64_t t);
 bool BirchGazeMode();
 bool BirchKillMode();
 void BirchGazeStep(coop::net::Session& session, bool host, uint64_t t);

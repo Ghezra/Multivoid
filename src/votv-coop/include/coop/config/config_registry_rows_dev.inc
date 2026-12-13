@@ -825,6 +825,9 @@ CFG_FLAG(detector_ask_off, "detector_ask_off", "dev", false, "VOTVCOOP_DETECTOR_
 CFG_FLAG(hunt_nest_off, "hunt_nest_off", "dev", false, "VOTVCOOP_HUNT_NEST_OFF",
     "Developer red arm of the entity probe's nesthunt mode (the HOST): never set. A woken wasp nest is not served the nearest "
     "player: it mints swarms only while the host stands within 50 m, so a client by it draws none.")
+CFG_FLAG(krampus_fireball_off, "krampus_fireball_off", "dev", false, "VOTVCOOP_KRAMPUS_FIREBALL_OFF",
+    "Developer red arm of the entity probe's krampusfire mode: never set. A Krampus's fireballs are left out of the "
+    "catch and stay on the host, as before.")
 CFG_FLAG(birch_kill_off, "birch_kill_off", "dev", false, "VOTVCOOP_BIRCH_KILL_OFF",
     "Developer red arm of the entity probe's birchkill mode: never set. A client's body leaves the host's Killer "
     "Birch's overlap list, so its kill reaches no client, as before.")

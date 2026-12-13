@@ -475,6 +475,10 @@ void Tick(coop::net::Session* session) {
         ZSwingStep(*session, host, t);
         return;
     }
+    if (KrampusFireMode()) {
+        KrampusFireStep(*session, host, t);
+        return;
+    }
     if (BirchGazeMode()) {
         BirchGazeStep(*session, host, t);
         return;
