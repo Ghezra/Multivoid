@@ -443,6 +443,8 @@ bool SleepEvMode();
 void SleepEvStep(coop::net::Session& session, bool host, uint64_t t);
 bool FurfurMode();
 void FurfurStep(coop::net::Session& session, bool host, uint64_t t);
+bool SnowRollMode();
+void SnowRollStep(coop::net::Session& session, bool host, uint64_t t);
 bool NestFeedMode();
 void NestFeedStep(coop::net::Session& session, bool host, uint64_t t);
 bool SkullzoneMode();

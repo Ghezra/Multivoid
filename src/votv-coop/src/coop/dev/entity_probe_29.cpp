@@ -1,7 +1,6 @@
 // coop/dev/entity_probe_29.cpp -- the entity probe's skull ritual arm (coop/world/skullzone_sync).
 
 #include "entity_probe_detail.h"   // co-located private header
-#include "ue_wrap/core/call.h"
 #include "coop/props/remote_prop.h"
 #include "coop/player/remote_player.h"
 #include "coop/player/puppet_drive.h"
@@ -14,6 +13,7 @@
 #include "ue_wrap/actors/item_spawn.h"
 #include "ue_wrap/actors/prop.h"
 #include "ue_wrap/actors/skullzone.h"
+#include "ue_wrap/core/call.h"
 #include "ue_wrap/core/reflection_props.h"
 #include "ue_wrap/core/log.h"
 #include "ue_wrap/core/reflection.h"
@@ -262,6 +262,60 @@ void NestFeedStep(coop::net::Session& session, bool host, uint64_t t) {
         UE_LOGI("[NESTD] %s pile=%d a=%.1f holds=%ls", who, pile ? 1 : 0, NestA(pile), name.empty() ? L"nothing" : name.c_str());
     }
     if (host && s_set && t >= 90000u) {
+        static bool s_done = false;
+        if (!s_done) {
+            s_done = true;
+            UE_LOGI("[ENTITY] done");
+        }
+    }
+}
+
+// VOTVCOOP_ENTITY_PROBE=snowroll: a rolling snowball's growth on every copy. Its own hit grows it (setActorScale3D on a
+// fast enough roll on snow); a parked client copy meets no hit. HOST, 50 s on with slot 1 in: a prop_snowballRoll_C
+// beside slot 1's puppet, grown to scale 2 three seconds later and its hit event run, as its own roll would. Every peer every 3 s from 55 s to 95 s logs the
+// snowball's place and scale.
+bool SnowRollMode() {
+    static const bool v = coop::config::ReadEnv("VOTVCOOP_ENTITY_PROBE") == "snowroll";
+    return v;
+}
+
+void SnowRollStep(coop::net::Session& session, bool host, uint64_t t) {
+    auto& reg = coop::players::Registry::Get();
+    if (!reg.Local()) return;
+    const int slot = host ? 0 : reg.LocalPeerId();
+    const char* const who = host ? "host" : (slot == 1 ? "c1" : "c2");
+    static void* s_ball = nullptr;
+    static uint64_t s_at = 0;
+    if (host && !s_at && t >= 50000u && session.IsSlotWorldReady(1)) {
+        void* const p1 = coop::puppet_drive::Puppet(1).GetActor();
+        ue_wrap::FVector a{};
+        if (!p1 || !E::TryGetActorLocation(p1, a)) return;
+        s_ball = ue_wrap::item_spawn::Spawn(L"prop_snowballRoll_C", ue_wrap::FVector{a.X + 200.f, a.Y, a.Z + 20.f});
+        s_at = t;
+        UE_LOGI("[SNOWD] host: snowball spawned=%d", s_ball ? 1 : 0);
+    }
+    static bool s_grown = false;
+    if (host && s_ball && !s_grown && R::IsLive(s_ball) && t >= s_at + 3000u) {
+        s_grown = true;
+        // Its growth as its hit would set it, then that hit run (an empty one, which leaves the size alone).
+        E::SetActorScale3D(s_ball, ue_wrap::FVector{2.f, 2.f, 2.f});
+        void* const fn = R::FindFunction(R::ClassOf(s_ball),
+            L"BndEvt__prop_snowballRoll_StaticMesh_K2Node_ComponentBoundEvent_0_ComponentHitSignature__DelegateSignature");
+        ue_wrap::ParamFrame frame(fn);
+        const bool ran = fn && R::CallFunction(s_ball, fn, frame.data());
+        UE_LOGI("[SNOWD] host: snowball grown to 2, its hit run=%d", ran ? 1 : 0);
+    }
+    static uint64_t s_next = 40000;
+    if (t >= s_next && t < 120000u) {
+        s_next = t + 3000u;
+        void* const ball = FirstLiveOf(L"prop_snowballRoll_C");
+        ue_wrap::FVector at{};
+        const ue_wrap::FVector sc = ball ? E::GetActorScale3D(ball) : ue_wrap::FVector{0.f, 0.f, 0.f};
+        if (ball) E::TryGetActorLocation(ball, at);
+        UE_LOGI("[SNOWD] %s ball=%d at %.0f %.0f %.0f scale %.3f t=%llu", who, ball ? 1 : 0, at.X, at.Y, at.Z, sc.X,
+                static_cast<unsigned long long>(t));
+    }
+    if (host && s_at && t >= 110000u) {
         static bool s_done = false;
         if (!s_done) {
             s_done = true;
