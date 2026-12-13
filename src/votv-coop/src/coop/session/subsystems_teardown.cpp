@@ -211,6 +211,7 @@
 #include "coop/world/skullzone_sync.h"     // the skull ritual
 #include "coop/world/argy_spawner.h"       // the argy ritual's spawner
 #include "coop/world/church_state_sync.h"  // the angry church's state
+#include "coop/creatures/nest_feed.h"       // a feed of Wolfgang's egg pile
 #include "coop/creatures/wolfgang_sync.h" // Wolfgang is the host's
 #include "coop/creatures/birch_sync.h"    // the Killer Birch is the host's
 #include "coop/world/host_event_presence.h"   // a host-only event counts on every client
@@ -463,6 +464,7 @@ DisconnectStats DisconnectAll(DisconnectEdge edge) {
     coop::skullzone_sync::OnDisconnect();
     coop::argy_spawner::OnDisconnect();
     coop::church_state_sync::OnDisconnect();
+    coop::nest_feed::OnDisconnect();
     coop::furfur_haunt::OnDisconnect();
     coop::wolfgang_sync::OnDisconnect();
     coop::birch_sync::OnDisconnect();

@@ -180,7 +180,8 @@ constexpr const wchar_t* kErieHoldOutputs[] = {L"eriePlushLive_C", L"erieDrag_C"
 constexpr const wchar_t* kEriePlushOutputs[] = {L"eriePlushLive_C", L"npc_angryErieFlesh_C", nullptr};
 // Wolfgang: the cave spawner mints her head, a head its body, young and nest, the nest the nesting Wolfgang
 // (coop/creatures/wolfgang_sync). The cave spawner also mints its Antibreather, which a client ends at its birth.
-constexpr const wchar_t* kCaveOutputs[] = {L"centipedeHead_C", L"antibreather_C", nullptr};
+// The cave also mints Wolfgang's egg pile beside a standing nest (its feed is coop/creatures/nest_feed's).
+constexpr const wchar_t* kCaveOutputs[] = {L"centipedeHead_C", L"antibreather_C", L"wolfgangEggs_C", nullptr};
 constexpr const wchar_t* kWolfgangOutputs[] = {L"centipedeSegmet_C", L"centipedeSegmet_jr_C", L"wolfgangJr_C",
                                                L"eggyWolfgang_C", nullptr};
 constexpr const wchar_t* kNestOutputs[] = {L"parentWolfgang_C", nullptr};

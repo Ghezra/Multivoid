@@ -17,5 +17,6 @@ set(VOTVCOOP_EVENTS_SOURCES
     src/coop/world/hexpillar_sync.cpp
     src/coop/creatures/nisse_sync.cpp
     src/coop/creatures/wolfgang_sync.cpp
+    src/coop/creatures/nest_feed.cpp
     src/coop/creatures/birch_sync.cpp
 )

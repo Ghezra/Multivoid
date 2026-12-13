@@ -23,6 +23,7 @@
 #include "coop/props/velocity_stick.h"  // a thrown blade's stick, the host's
 #include "coop/world/skullzone_sync.h"  // the skull ritual, the host's
 #include "coop/world/church_state_sync.h"  // the angry church's anger and harvests, the host's
+#include "coop/creatures/nest_feed.h"  // a feed of Wolfgang's egg pile, the host's
 #include "coop/interactables/atv_authority.h"  // CLIENT->HOST an ATV seat or takeover request, judged by the host
 #include "coop/interactables/camera_toggle_intent.h"  // CLIENT->HOST use of a security camera, or its laptop light button
 #include "coop/interactables/door_verb_intent.h"  // CLIENT->HOST press, hit or pry of a base door
@@ -776,6 +777,23 @@ bool HandleIntentEvent(net::Session& session,
         std::memcpy(&p, msg.payload, sizeof(p));
         if (state) coop::sleep_events::OnDreamerState(p.waiting != 0);
         else coop::sleep_events::OnDreamerClaim(static_cast<uint8_t>(msg.senderPeerSlot));
+        break;
+    }
+    case net::ReliableKind::NestFeedAsk:       // CLIENT->HOST -- this client fed Wolfgang's egg pile
+    case net::ReliableKind::NestFeedAnswer: {  // HOST->CLIENT -- whether the host's pile ate it (coop/creatures/nest_feed)
+        const bool ask = msg.kind == net::ReliableKind::NestFeedAsk;
+        const bool fromOk = ask ? (session.role() == net::Role::Host && msg.senderPeerSlot >= 1 &&
+                                   msg.senderPeerSlot < net::kMaxPeers)
+                                : (session.role() == net::Role::Client && msg.senderPeerSlot == 0);
+        if (!fromOk || msg.payloadLen != sizeof(net::NestFeedPayload)) {
+            UE_LOGW("event_feed: %s dropped (role, sender slot %d or length %zu)", ask ? "NestFeedAsk" : "NestFeedAnswer",
+                    msg.senderPeerSlot, static_cast<size_t>(msg.payloadLen));
+            break;
+        }
+        net::NestFeedPayload p{};
+        std::memcpy(&p, msg.payload, sizeof(p));
+        if (ask) coop::nest_feed::OnAsk(p.eid, static_cast<uint8_t>(msg.senderPeerSlot));
+        else coop::nest_feed::OnAnswer(p.eid, p.eaten != 0);
         break;
     }
     case net::ReliableKind::ChurchState: {  // HOST->CLIENT -- the angry church's state (coop/world/church_state_sync)

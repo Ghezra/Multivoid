@@ -181,6 +181,7 @@ inline constexpr const wchar_t* kWorldActorAllowlist[] = {
     L"wolfgangJr_C",               // her young, minted by her head
     L"parentWolfgang_C",           // the nesting Wolfgang, minted by her nest
     L"eggyWolfgang_C",             // her nest, minted by her head
+    L"wolfgangEggs_C",             // the egg pile beside her nest, minted by the cave (nest_feed feeds it)
     L"centipedeSegmet_C",          // her body's segments, minted by her head's begin play
     L"centipedeSegmet_jr_C",       // her young's segments
     L"tomtenisse_C",               // a Nisse: the Christmas tree's woken and the vengeful soul mint them (nisse_sync)
