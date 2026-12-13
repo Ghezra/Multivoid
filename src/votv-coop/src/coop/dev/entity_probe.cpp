@@ -499,6 +499,10 @@ void Tick(coop::net::Session* session) {
         FurfurStep(*session, host, t);
         return;
     }
+    if (NestFeedMode()) {
+        NestFeedStep(*session, host, t);
+        return;
+    }
     if (SkullzoneMode()) {
         SkullzoneStep(*session, host, t);
         return;

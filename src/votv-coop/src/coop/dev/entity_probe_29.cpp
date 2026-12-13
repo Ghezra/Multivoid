@@ -1,6 +1,11 @@
 // coop/dev/entity_probe_29.cpp -- the entity probe's skull ritual arm (coop/world/skullzone_sync).
 
 #include "entity_probe_detail.h"   // co-located private header
+#include "ue_wrap/core/call.h"
+#include "coop/props/remote_prop.h"
+#include "coop/player/remote_player.h"
+#include "coop/player/puppet_drive.h"
+#include "coop/dev/drill_chat.h"
 #include "coop/config/config.h"
 #include "coop/element/registry.h"
 #include "coop/net/session.h"
@@ -15,6 +20,9 @@
 #include "ue_wrap/engine/engine.h"
 
 #include <cmath>
+#include <cstdlib>
+
+#include <windows.h>
 #include <cstdint>
 #include <string>
 
@@ -24,8 +32,8 @@ namespace E = ue_wrap::engine;
 namespace R = ue_wrap::reflection;
 
 // VOTVCOOP_ENTITY_PROBE=skullzone: the skull ritual is the host's. HOST, 50 s on with slot 1 in: seven prop_sskull spawned
-// on a 60 cm circle at the zone, which its gatherSkulls finds within 20 s. Every peer every 2 s (`[SKULLD] <who> active=`)
-// its zone's active flag, for 120 s; the host says `[ENTITY] done` at the end. The red arm is VOTVCOOP_SKULLZONE_OFF=1.
+// on a 60 cm circle at the zone, which its gatherSkulls finds within 20 s. Every peer every 2 s logs its
+// zone's active flag, for 120 s; the host's done line ends it. The red arm is VOTVCOOP_SKULLZONE_OFF=1.
 namespace {
 void* SphereOf(void* zone) {
     const int32_t off = zone ? R::FindPropertyOffset(R::ClassOf(zone), L"sphere") : -1;
@@ -72,7 +80,7 @@ void SkullzoneStep(coop::net::Session& session, bool host, uint64_t t) {
         s_spawnedAt = t;
         UE_LOGI("[SKULLD] host: %d skulls spawned at the zone (%.0f,%.0f,%.0f), %d there already", n, at.X, at.Y, at.Z, have);
     }
-    // The laser props' parts (the audit could not tell them from the scripts): each one's own subobjects by class, and
+    // The laser props' parts (their scripts do not show their child actors): each one's own subobjects by class, and
     // the laserEmitter_C actors the world holds before and after the spawn.
     static bool s_lasers = false;
     if (host && !s_lasers && t >= 52000u) {
@@ -95,14 +103,14 @@ void SkullzoneStep(coop::net::Session& session, bool host, uint64_t t) {
         }
     }
     // The angry church (coop/world/church_state_sync): the host's set angry with 3 harvests at 56 s, as its herb roll
-    // would; every peer reads its own at 70 s and 110 s (`[SKULLD] <who> church`).
+    // would; every peer reads its own at 70 s and 110 s .
     static bool s_church = false;
     if (host && !s_church && t >= 56000u) {
         s_church = true;
         void* const ch = ue_wrap::church::Find();
         UE_LOGI("[SKULLD] host: church %s", ch && ue_wrap::church::WriteAndShow(ch, true, 3) ? "set angry, 3 harvests" : "NOT set");
     }
-    // The Wolfgang nest (wolfgangEggs_C): a shared prop element or not, read on every peer at 80 s (`[SKULLD] <who> nest`).
+    // The Wolfgang nest (wolfgangEggs_C): a shared prop element or not, read on every peer at 80 s .
     static bool s_nest = false;
     if (host && !s_nest && t >= 58000u) {
         s_nest = true;
@@ -152,6 +160,108 @@ void SkullzoneStep(coop::net::Session& session, bool host, uint64_t t) {
                 zone && ue_wrap::skullzone::IsActive(zone) ? 1 : 0, zone ? 1 : 0, nearN, simN, static_cast<unsigned long long>(t));
     }
     if (host && s_spawnedAt && t >= s_spawnedAt + 120000u) {
+        static bool s_done = false;
+        if (!s_done) {
+            s_done = true;
+            UE_LOGI("[ENTITY] done");
+        }
+    }
+}
+
+// VOTVCOOP_ENTITY_PROBE=nestfeed: a client's feed of Wolfgang's egg pile is the host's (coop/creatures/nest_feed). HOST,
+// 50 s on with slot 1 in: a nest (eggyWolfgang_C) beside slot 1's puppet, the cave spawner's own cencipede (which mints
+// the pile beside a standing nest) and a croissant beside slot 1, then `nestfeed pile <eid>` and `nestfeed food <eid>`.
+// SLOT 1: the croissant into its hand, and 3 s later its copy of the pile's playerUsedOn. Every peer at 75 s logs
+// the pile's copy, the nest's `a` (the host's), and whether slot 1 still holds food. The red arm is
+// VOTVCOOP_NESTFEED_OFF=1.
+namespace {
+float NestA(void* pile) {
+    const int32_t off = pile ? R::FindPropertyOffset(R::ClassOf(pile), L"eggermaster") : -1;
+    void* const nest = off >= 0 ? *reinterpret_cast<void* const*>(static_cast<const char*>(pile) + off) : nullptr;
+    const int32_t aoff = nest && R::IsLive(nest) ? R::FindPropertyOffset(R::ClassOf(nest), L"a") : -1;
+    return aoff >= 0 ? *reinterpret_cast<const float*>(static_cast<const char*>(nest) + aoff) : -9999.f;
+}
+void* FirstLiveOf(const wchar_t* cls) {
+    for (void* o : R::FindObjectsByClass(cls))
+        if (o && R::IsLive(o) && !R::NameStartsWith(R::NameOf(o), L"Default__")) return o;
+    return nullptr;
+}
+}  // namespace
+
+bool NestFeedMode() {
+    static const bool v = coop::config::ReadEnv("VOTVCOOP_ENTITY_PROBE") == "nestfeed";
+    return v;
+}
+
+void NestFeedStep(coop::net::Session& session, bool host, uint64_t t) {
+    namespace chat = coop::dev::drill_chat;
+    auto& reg = coop::players::Registry::Get();
+    void* const me = reg.Local();
+    if (!me) return;
+    const int slot = host ? 0 : reg.LocalPeerId();
+    const char* const who = host ? "host" : (slot == 1 ? "c1" : "c2");
+    static bool s_set = false;
+    if (host && !s_set && t >= 50000u && session.IsSlotWorldReady(1)) {
+        s_set = true;
+        void* const p1 = coop::puppet_drive::Puppet(1).GetActor();
+        ue_wrap::FVector a{};
+        if (!p1 || !E::TryGetActorLocation(p1, a)) return;
+        void* const nest = ue_wrap::item_spawn::Spawn(L"eggyWolfgang_C", ue_wrap::FVector{a.X + 250.f, a.Y, a.Z});
+        void* const sp = FirstLiveOf(L"antibreatherSPawner_C");
+        bool ran = false;
+        if (sp) {
+            ue_wrap::ParamFrame f(R::FindDispatchFunctionCached(R::ClassOf(sp), L"cencipede"));
+            ran = f.valid() && ue_wrap::Call(sp, f);
+        }
+        void* const food = ue_wrap::item_spawn::Spawn(L"prop_food_croissant_C", ue_wrap::FVector{a.X + 80.f, a.Y, a.Z + 30.f});
+        UE_LOGI("[NESTD] host: nest %d, spawner %d cencipede %d, croissant %d", nest ? 1 : 0, sp ? 1 : 0, ran ? 1 : 0,
+                food ? 1 : 0);
+    }
+    // The ids are minted a tick or two after the births: named 5 s on.
+    static bool s_named = false;
+    if (host && s_set && !s_named && t >= 55000u) {
+        s_named = true;
+        void* const pile = FirstLiveOf(L"wolfgangEggs_C");
+        void* const food = FirstLiveOf(L"prop_food_croissant_C");
+        const uint32_t pe = pile ? static_cast<uint32_t>(coop::element::Registry::Get().EidForActor(pile)) : 0;
+        UE_LOGI("[NESTD] host: pile eid %u a=%.1f", pe, NestA(pile));
+        chat::Say("nestfeed pile " + std::to_string(pe));
+        chat::Say("nestfeed food " + std::to_string(food ? coop::element::Registry::Get().EidForActor(food) : 0));
+    }
+    if (slot == 1) {
+        static uint64_t s_heldAt = 0;
+        static bool s_fed = false;
+        std::string rest;
+        if (!s_heldAt && chat::SeenRestOf("nestfeed food ", &rest)) {
+            void* const food = coop::remote_prop::ResolveLiveActorByEid(static_cast<uint32_t>(std::strtoul(rest.c_str(), nullptr, 10)));
+            const bool ok = food && coop::dev::drive_drill_verbs::Hold(me, food);
+            s_heldAt = ::GetTickCount64();
+            UE_LOGI("[NESTD] c1: the croissant %s (%d)", food ? "asked into the hand" : "NOT found", ok ? 1 : 0);
+        }
+        void* const myPile = FirstLiveOf(L"wolfgangEggs_C");
+        if (s_heldAt && !s_fed && ::GetTickCount64() >= s_heldAt + 3000 && myPile) {
+            s_fed = true;
+            void* const pile = myPile;
+            bool called = false;
+            if (pile) {
+                ue_wrap::ParamFrame f(R::FindDispatchFunctionCached(R::ClassOf(pile), L"playerUsedOn"));
+                called = f.valid() && f.Set<void*>(L"player", me) && ue_wrap::Call(pile, f);
+            }
+            UE_LOGI("[NESTD] c1: fed its copy of the pile (pile %d, call %d)", pile ? 1 : 0, called ? 1 : 0);
+        }
+    }
+    static bool s_said = false;
+    if (!s_said && t >= 80000u) {
+        s_said = true;
+        void* const pile = FirstLiveOf(L"wolfgangEggs_C");
+        void* held = nullptr;
+        std::wstring name;
+        const int32_t off = R::FindPropertyOffset(R::ClassOf(me), L"holding_actor");
+        if (off >= 0) held = *reinterpret_cast<void* const*>(static_cast<const char*>(me) + off);
+        if (held && R::IsLive(held)) name = R::ClassNameOf(held);
+        UE_LOGI("[NESTD] %s pile=%d a=%.1f holds=%ls", who, pile ? 1 : 0, NestA(pile), name.empty() ? L"nothing" : name.c_str());
+    }
+    if (host && s_set && t >= 90000u) {
         static bool s_done = false;
         if (!s_done) {
             s_done = true;
