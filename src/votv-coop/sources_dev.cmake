@@ -596,6 +596,10 @@ set(VOTVCOOP_DEV_SOURCES
     src/coop/dev/entity_probe_27.cpp
     src/coop/dev/entity_probe_28.cpp
     src/coop/dev/entity_probe_29.cpp
+    src/coop/dev/entity_probe_30.cpp
+    src/coop/dev/entity_probe_31.cpp
+    src/coop/dev/entity_probe_32.cpp
+    src/coop/dev/prop_sweep_verify.cpp
     src/coop/dev/cleansound_drill.cpp
     src/coop/dev/sit_probe.cpp
     src/coop/dev/join_stall_probe.cpp
@@ -619,7 +623,6 @@ set(VOTVCOOP_DEV_SOURCES
     src/coop/dev/item_trip_probe.cpp
     src/coop/dev/cookpad_probe.cpp
     src/coop/dev/binput_probe.cpp
-    src/coop/dev/vidcam_probe.cpp
     src/coop/dev/dial_probe.cpp
     src/coop/dev/clump_drill.cpp
     src/coop/dev/clump_probe.cpp

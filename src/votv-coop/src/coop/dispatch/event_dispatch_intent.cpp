@@ -20,9 +20,11 @@
 #include "coop/creatures/furfur_haunt.h"  // HOST->ONE a haunting Furfur shows or vanishes
 #include "coop/creatures/furfur_sight.h"  // CLIENT->HOST a client saw the Furfur
 #include "coop/world/sleep_events.h"     // the host's waiting dreamer and a client's claim of it
+#include "coop/props/snowball_scale.h"  // a rolling snowball's size, the host's
 #include "coop/props/velocity_stick.h"  // a thrown blade's stick, the host's
 #include "coop/world/skullzone_sync.h"  // the skull ritual, the host's
 #include "coop/world/church_state_sync.h"  // the angry church's anger and harvests, the host's
+#include "coop/creatures/nest_feed.h"  // a feed of Wolfgang's egg pile, the host's
 #include "coop/interactables/atv_authority.h"  // CLIENT->HOST an ATV seat or takeover request, judged by the host
 #include "coop/interactables/camera_toggle_intent.h"  // CLIENT->HOST use of a security camera, or its laptop light button
 #include "coop/interactables/door_verb_intent.h"  // CLIENT->HOST press, hit or pry of a base door
@@ -778,6 +780,23 @@ bool HandleIntentEvent(net::Session& session,
         else coop::sleep_events::OnDreamerClaim(static_cast<uint8_t>(msg.senderPeerSlot));
         break;
     }
+    case net::ReliableKind::NestFeedAsk:       // CLIENT->HOST -- this client fed Wolfgang's egg pile
+    case net::ReliableKind::NestFeedAnswer: {  // HOST->CLIENT -- whether the host's pile ate it (coop/creatures/nest_feed)
+        const bool ask = msg.kind == net::ReliableKind::NestFeedAsk;
+        const bool fromOk = ask ? (session.role() == net::Role::Host && msg.senderPeerSlot >= 1 &&
+                                   msg.senderPeerSlot < net::kMaxPeers)
+                                : (session.role() == net::Role::Client && msg.senderPeerSlot == 0);
+        if (!fromOk || msg.payloadLen != sizeof(net::NestFeedPayload)) {
+            UE_LOGW("event_feed: %s dropped (role, sender slot %d or length %zu)", ask ? "NestFeedAsk" : "NestFeedAnswer",
+                    msg.senderPeerSlot, static_cast<size_t>(msg.payloadLen));
+            break;
+        }
+        net::NestFeedPayload p{};
+        std::memcpy(&p, msg.payload, sizeof(p));
+        if (ask) coop::nest_feed::OnAsk(p.eid, static_cast<uint8_t>(msg.senderPeerSlot));
+        else coop::nest_feed::OnAnswer(p.eid, p.eaten != 0);
+        break;
+    }
     case net::ReliableKind::ChurchState: {  // HOST->CLIENT -- the angry church's state (coop/world/church_state_sync)
         if (session.role() != net::Role::Client || msg.senderPeerSlot != 0 ||
             msg.payloadLen != sizeof(net::ChurchStatePayload)) {
@@ -788,6 +807,18 @@ bool HandleIntentEvent(net::Session& session,
         net::ChurchStatePayload p{};
         std::memcpy(&p, msg.payload, sizeof(p));
         coop::church_state_sync::OnState(p.angry != 0, p.harvests);
+        break;
+    }
+    case net::ReliableKind::SnowballScale: {  // HOST->CLIENT -- a rolling snowball's size (coop/props/snowball_scale)
+        if (session.role() != net::Role::Client || msg.senderPeerSlot != 0 ||
+            msg.payloadLen != sizeof(net::SnowballScalePayload)) {
+            UE_LOGW("event_feed: SnowballScale dropped (role, sender slot %d or length %zu)", msg.senderPeerSlot,
+                    static_cast<size_t>(msg.payloadLen));
+            break;
+        }
+        net::SnowballScalePayload p{};
+        std::memcpy(&p, msg.payload, sizeof(p));
+        coop::snowball_scale::OnScale(p);
         break;
     }
     case net::ReliableKind::SkullzoneState: {  // HOST->CLIENT -- the skull ritual's state (coop/world/skullzone_sync)

@@ -164,6 +164,7 @@
 #include "coop/dev/gravgun_drill.h"  // [dev] one gravity gun shot per click
 #include "coop/dev/radar_probe.h"    // [dev] the radar's dots on every peer
 #include "coop/dev/entity_probe.h"   // [dev] the wiki's extraterrestrials on every peer
+#include "coop/dev/prop_sweep_verify.h"
 #include "coop/dev/perf_sweep.h"   // [dev] the frame rate and traffic as the world fills
 #include "coop/dev/cleansound_drill.h"   // [dev] the cleaning sounds on the sound relay
 #include "coop/dev/sit_probe.h"   // the chair sit probe
@@ -187,7 +188,6 @@
 #include "coop/dev/item_trip_probe.h"  // [dev] an item's state across a trip into the inventory and back, logged on both
 #include "coop/dev/cookpad_probe.h"  // [dev] a food a client sets on a cooking pad, logged on both
 #include "coop/dev/binput_probe.h"  // [dev] a client's puts from its inventory into a garbage bin, logged on both
-#include "coop/dev/vidcam_probe.h"  // [dev] a camcorder recording driven through the game's calls
 #include "coop/dev/dial_probe.h"  // [dev] a client turning the desk's frequency dial, logged on both
 #include "coop/dev/grime_census.h"  // [dev] the grime decals counted per class with their dirt
 #include "coop/dev/droneunhook_probe.h"   // [dev] the host unhooks the drone sack, logged on both
@@ -688,6 +688,7 @@ void TickDrills(coop::net::Session& session) {
     coop::dev::gravgun_drill::Tick(&session);  // [dev] one gravity gun shot per click (a latched read when off)
     coop::dev::radar_probe::Tick(&session);    // [dev] the radar's dots on every peer (a latched read when off)
     coop::dev::entity_probe::Tick(&session);   // [dev] the wiki's extraterrestrials (a latched read when off)
+    coop::dev::prop_sweep_verify::Tick(&session);   // [dev] every prop class's copies checked (a latched read when off)
     coop::dev::perf_sweep::Tick(&session);   // [dev] the frame rate and traffic as the world fills (a latched read when off)
     coop::dev::cleansound_drill::Tick(&session);  // [dev] the cleaning sounds (a latched read when off)
     coop::dev::sit_probe::Tick(&session);  // a client sits on a chair; the host looks
@@ -710,7 +711,6 @@ void TickDrills(coop::net::Session& session) {
     coop::dev::item_trip_probe::Tick(&session);  // [dev] an item's trip into the inventory and back (a latched read when off)
     coop::dev::cookpad_probe::Tick(&session);  // [dev] a food set on a cooking pad (a latched read when off)
     coop::dev::binput_probe::Tick(&session);  // [dev] puts into a garbage bin (a latched read when off)
-    coop::dev::vidcam_probe::Tick(&session);  // [dev] a camcorder recording (a latched read when off)
     coop::dev::dial_probe::Tick(&session);  // [dev] the desk's frequency dial (a latched read when off)
     coop::dev::grime_census::Tick();  // [dev] the grime census (a latched read when off)
     coop::dev::droneunhook_probe::Tick(&session);  // [dev] the drone unhook (a latched read when off)

@@ -1885,6 +1885,15 @@ enum class ReliableKind : uint16_t {
     // HOST->ALL: the angry church's anger and harvests, the host's (coop/world/church_state_sync). Sent on each change of
     // its eyes and to a joiner. Never relayed; not pre-world. ChurchStatePayload.
     ChurchState = 539,
+    // CLIENT->HOST: this client fed Wolfgang's egg pile (coop/creatures/nest_feed); the host runs the pile's own verb with
+    // the asker's puppet holding a copy of its food. Never relayed; not pre-world. NestFeedPayload (eaten 0).
+    NestFeedAsk = 540,
+    // HOST->ONE: whether the host's pile ate the asker's food; the asker then destroys its own. Never relayed; not
+    // pre-world. NestFeedPayload.
+    NestFeedAnswer = 541,
+    // HOST->ALL: a rolling snowball's size after its own hit or action changed it (coop/props/snowball_scale). Never
+    // relayed; not pre-world. SnowballScalePayload.
+    SnowballScale = 542,
     // CLIENT->HOST a glue point its player's glue bottle left on a prop (coop/props/joint_sync): the host judges it and
     // makes it on its copy of that prop, sent to all as GlueBorn. Never relayed; not pre-world. GlueBornPayload.
     GlueAsk = 484,
@@ -4199,6 +4208,22 @@ struct FurfurSeenPayload {
     uint32_t reserved;   // 4  -- 0
 };
 static_assert(sizeof(FurfurSeenPayload) == 16, "FurfurSeenPayload must be 16 bytes");
+
+// A feed of Wolfgang's egg pile (NestFeedAsk) and its answer (NestFeedAnswer).
+struct NestFeedPayload {
+    uint32_t eid;       // 4 -- the pile's WorldActor element id
+    uint8_t eaten;      // 1 -- the answer: 1 the food was eaten
+    uint8_t pad[3];     // 3 -- 0
+};
+static_assert(sizeof(NestFeedPayload) == 8, "NestFeedPayload must be 8 bytes");
+
+// A rolling snowball's size (SnowballScale).
+struct SnowballScalePayload {
+    WireKey  key;           // 32 -- the snowball's key
+    uint32_t eid;           // 4  -- its element id
+    float    sx, sy, sz;    // 12 -- its actor scale
+};
+static_assert(sizeof(SnowballScalePayload) == 48, "SnowballScalePayload must be 48 bytes");
 
 // The angry church's state (ChurchState): its `angry` and `harvests`.
 struct ChurchStatePayload {

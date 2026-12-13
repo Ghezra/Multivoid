@@ -52,10 +52,12 @@
 #include "coop/world/sleep_events.h"  // the eventer's sleep events reach the first player they find
 #include "coop/creatures/furfur_haunt.h"  // each Furfur haunts one player, seen by it alone
 #include "coop/creatures/furfur_sight.h"  // a client's sighting of the Furfur makes it vanish
+#include "coop/props/snowball_scale.h"     // a rolling snowball's size, the host's
 #include "coop/props/velocity_stick.h"     // a thrown blade's stick, the host's
 #include "coop/world/skullzone_sync.h"     // the skull ritual, the host's
 #include "coop/world/argy_spawner.h"       // the argy ritual's spawner, the host's for every player
 #include "coop/world/church_state_sync.h"  // the angry church's anger and harvests, the host's
+#include "coop/creatures/nest_feed.h"       // a feed of Wolfgang's egg pile, the host's
 #include "coop/world/anomaly_ask.h"       // a client asks the host to run an Anomalous act
 #include "coop/world/arir_rep_sync.h"   // the Arirals' reputation is the host's
 #include "coop/world/arir_ship_sync.h"   // the Ariral ship in the sky
@@ -110,9 +112,11 @@ void Install(coop::net::Session& session) {
     coop::sleep_events::Install(&session);   // the eventer's sleep events, the first waker's or dreamer's
     coop::furfur_sight::Install(&session);   // a client's sighting of the Furfur
     coop::velocity_stick::Install(&session);  // a thrown blade's stick, the host's
+    coop::snowball_scale::Install(&session);  // a rolling snowball's size, the host's
     coop::skullzone_sync::Install(&session);  // the skull ritual, the host's
     coop::argy_spawner::Install(&session);    // the argy ritual's spawner, for every player
     coop::church_state_sync::Install(&session);  // the angry church's anger and harvests
+    coop::nest_feed::Install(&session);       // a feed of Wolfgang's egg pile
     coop::furfur_haunt::Install(&session);   // the player each Furfur haunts
     coop::wolfgang_sync::Install(&session);  // Wolfgang is the host's
     coop::birch_sync::Install(&session);     // the Killer Birch is the host's
@@ -204,6 +208,7 @@ void Tick(coop::net::Session& session) {
     coop::skullzone_sync::Tick();
     coop::argy_spawner::Tick();
     coop::church_state_sync::Tick();
+    coop::snowball_scale::Tick();
     coop::furfur_sight::Tick();
     coop::furfur_haunt::Tick();
     coop::npc_montage_relay::Tick();

@@ -784,6 +784,9 @@ CFG_FLAG(voice_radio_jam, "voice_radio_jam", "dev", false, "VOTVCOOP_VOICE_RADIO
 CFG_FLAG(krampus_park_off, "krampus_park_off", "dev", false, "VOTVCOOP_KRAMPUS_PARK_OFF",
     "Developer red of the entity probe's krampushit (every peer): Krampus is no parked family. A client's copy runs its own "
     "graph and stabs that machine's player, and the host's stab on a puppet is not delivered (coop/creatures/npc_mirror_brain).")
+CFG_FLAG(laser_hit_off, "laser_hit_off", "dev", false, "VOTVCOOP_LASER_HIT_OFF",
+    "Developer red of the entity probe's bunnyhit (every peer): a laser's hit on a client's puppet is not delivered, as before, so "
+    "the angry bunny's lasers hurt no client (coop/creatures/creature_hit).")
 CFG_FLAG(furfur_haunt_off, "furfur_haunt_off", "dev", false, "VOTVCOOP_FURFUR_HAUNT_OFF",
     "Developer red of the entity probe's furfur (every peer): no Furfur haunts a client. The host's reads its own camera "
     "and shows on its screen, and each client's copies place and show themselves (coop/creatures/furfur_haunt).")
@@ -819,6 +822,21 @@ CFG_FLAG(arir_take_off, "arir_take_off", "dev", false, "VOTVCOOP_ARIR_TAKE_OFF",
 CFG_FLAG(detector_ask_off, "detector_ask_off", "dev", false, "VOTVCOOP_DETECTOR_ASK_OFF",
     "Developer red arm of the entity probe's detect mode (the CLIENT): never set. A client's metal detector checks on its own "
     "machine, which holds no buried item the host has made since, so the probe's [DETECT] verdict must FAIL.")
+CFG_FLAG(hunt_nest_off, "hunt_nest_off", "dev", false, "VOTVCOOP_HUNT_NEST_OFF",
+    "Developer red arm of the entity probe's nesthunt mode (the HOST): never set. A woken wasp nest is not served the nearest "
+    "player: it mints swarms only while the host stands within 50 m, so a client by it draws none.")
+CFG_FLAG(krampus_fireball_off, "krampus_fireball_off", "dev", false, "VOTVCOOP_KRAMPUS_FIREBALL_OFF",
+    "Developer red arm of the entity probe's krampusfire mode: never set. A Krampus's fireballs are left out of the "
+    "catch and stay on the host, as before.")
+CFG_FLAG(birch_kill_off, "birch_kill_off", "dev", false, "VOTVCOOP_BIRCH_KILL_OFF",
+    "Developer red arm of the entity probe's birchkill mode: never set. A client's body leaves the host's Killer "
+    "Birch's overlap list, so its kill reaches no client, as before.")
+CFG_FLAG(birch_gaze_off, "birch_gaze_off", "dev", false, "VOTVCOOP_BIRCH_GAZE_OFF",
+    "Developer red arm of the entity probe's birchgaze mode: never set. The host's Killer Birch reads only the host's "
+    "view and steps toward the host's player, as before.")
+CFG_FLAG(rufus_hunt_off, "rufus_hunt_off", "dev", false, "VOTVCOOP_RUFUS_HUNT_OFF",
+    "Developer red arm of the entity probe's rufusgrab mode: never set. A goose plush's Rufus is not served the nearest "
+    "player, its damage on a client's puppet is not delivered and its copies on a client are not parked, as before.")
 CFG_FLAG(hunt_rock_off, "hunt_rock_off", "dev", false, "VOTVCOOP_HUNT_ROCK_OFF",
     "Developer red arm of the entity probe's rockthrow mode (the HOST): never set. The rock thrower is not served the nearest "
     "player: it throws only while the host stands in its box, so the probe's [ROCK] verdict must FAIL.")

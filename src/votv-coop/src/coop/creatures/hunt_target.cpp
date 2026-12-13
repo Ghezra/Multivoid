@@ -12,6 +12,7 @@
 #include "ue_wrap/core/log.h"
 #include "ue_wrap/core/object_index.h"
 #include "ue_wrap/core/reflection.h"
+#include "ue_wrap/core/reflection_props.h"
 #include "ue_wrap/engine/engine.h"
 
 #include <windows.h>
@@ -34,6 +35,7 @@ namespace SP = coop::served_player;
 struct Hunter {
     const wchar_t* cls;
     uint8_t seams;
+    const wchar_t* holdFlag = nullptr;   // a bool of the hunter's that, while set, keeps the player it has
 };
 constexpr Hunter kHunters[] = {
     {L"npc_krampus_C", static_cast<uint8_t>(SP::kPlayerPawn | SP::kMainPlayer)},
@@ -47,6 +49,20 @@ constexpr Hunter kHunters[] = {
     // The rock thrower throws each few seconds while GetPlayerPawn(0) stands in its box: served the host alone, a client in
     // its box drew no rocks. Served the nearest living player, the one in its box.
     {L"rockThrower_C", SP::kPlayerPawn},
+    // A woken wasp nest mints a swarm each few seconds while GetPlayerCharacter(0) stands within 50 m of it: served the host
+    // alone, a client by the nest drew no swarm. Served the nearest living player, the one beside it.
+    {L"prop_waspnest_C", SP::kPlayerCharacter},
+    // A goose plush's hundred Rufus walk to GetPlayerCameraManager(0), grab a player within 1.5 m in clear view of that
+    // camera, and hold, bleed and hurt lib.getMainPlayer, at GetPlayerCharacter(0), until it reads dead. Served the host
+    // alone, a Rufus by a client walked to the host and its grab held and hurt the host wherever the host stood. Served
+    // the nearest living player, it walks to and grabs the one beside it; its tick's GetPlayerPawn(0), which only shows its
+    // screen overlay by the host's distance, stays the host's.
+    // While its `grabb` is set it keeps the player it holds, dead or not: the grab ends only when that player reads dead,
+    // and its tick pulls getMainPlayer into its arms for as long as `grabb` stays set, so a switch would pull and hurt another.
+    {L"rufus_C", static_cast<uint8_t>(SP::kPlayerCamera | SP::kPlayerCharacter | SP::kMainPlayer), L"grabb"},
+    // An angry Killer Birch steps toward GetPlayerPawn(0) while time runs fast (a sleep) and its step spot is unseen: served
+    // the host alone, it walked to the host while a client slept by it. Served the nearest living player.
+    {L"birch_C", SP::kPlayerPawn},
 };
 // [dev] the hunt probe's red (config_registry_rows_dev.inc): Krampus is served through GetPlayerPawn(0) alone.
 bool StabOff() {
@@ -56,6 +72,21 @@ bool StabOff() {
 // [dev] the feedstay probe's red: the hunting Ariral is not served.
 bool ArirOff() {
     static const bool s = coop::config::ResolveFlag(coop::config_registry::rows::hunt_arir_off);
+    return s;
+}
+// [dev] the nesthunt probe's red: the wasp nest is not served.
+bool NestOff() {
+    static const bool s = coop::config::ResolveFlag(coop::config_registry::rows::hunt_nest_off);
+    return s;
+}
+// [dev] the rufusgrab probe's red: the Rufus are not served.
+bool RufusOff() {
+    static const bool s = coop::config::ResolveFlag(coop::config_registry::rows::rufus_hunt_off);
+    return s;
+}
+// [dev] the birchgaze probe's red: the Killer Birch is not served.
+bool BirchOff() {
+    static const bool s = coop::config::ResolveFlag(coop::config_registry::rows::birch_gaze_off);
     return s;
 }
 // [dev] the rockthrow probe's red: the rock thrower is not served.
@@ -69,6 +100,13 @@ constexpr float kSwitchCm = 300.f;   // a new target must be this much nearer th
 N::Session* g_session = nullptr;
 uint64_t g_nextAt = 0;
 uint32_t g_switches = 0;
+
+// Whether `hunter`'s bool `flag` is set.
+bool Holding(void* hunter, const wchar_t* flag) {
+    int32_t off = -1;
+    uint8_t mask = 0;
+    return R::FindBoolProperty(R::ClassOf(hunter), flag, off, mask) && (static_cast<const uint8_t*>(hunter)[off] & mask) != 0;
+}
 
 bool Distance2(void* body, const ue_wrap::FVector& at, float& out) {
     ue_wrap::FVector p{};
@@ -142,6 +180,9 @@ void ServeAll() {
         if (!SP::SeamsReady(h.seams)) continue;
         if (ArirOff() && std::wcscmp(h.cls, L"npc_arirFollower_C") == 0) continue;
         if (RockOff() && std::wcscmp(h.cls, L"rockThrower_C") == 0) continue;
+        if (NestOff() && std::wcscmp(h.cls, L"prop_waspnest_C") == 0) continue;
+        if (RufusOff() && std::wcscmp(h.cls, L"rufus_C") == 0) continue;
+        if (BirchOff() && std::wcscmp(h.cls, L"birch_C") == 0) continue;
         s_found.clear();
         void* const base = ue_wrap::object_index::IsSeeded() ? ue_wrap::object_index::ClassByName(h.cls) : nullptr;
         if (!base) continue;
@@ -153,6 +194,7 @@ void ServeAll() {
                 !ue_wrap::engine::TryGetActorLocation(a, at))
                 continue;
             const uint8_t had = SP::ServedSlot(a);
+            if (h.holdFlag && had != 0 && Holding(a, h.holdFlag)) continue;
             float d2[N::kMaxPeers];
             for (uint8_t slot = 0; slot < N::kMaxPeers; ++slot)
                 if (!Distance2(BodyOf(slot), at, d2[slot])) d2[slot] = -1.f;

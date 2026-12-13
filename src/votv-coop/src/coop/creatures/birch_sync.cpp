@@ -5,23 +5,37 @@
 // stump and the birch's own look, WidgetBlueprintLibrary::Create(blackscreen_C) to the viewport, the save slot's
 // player transform through lib getMainPlayer's teleportWoBackrooms, `sav` bound to the gamemode's gameSaved and its
 // save(false, true, false). `sav` zeroes the slot's health, pauses and, 10 s on, loads the menu.
+// Its gaze is three WasRecentlyRendered reads: the cylinder's in ReceiveTick (seen for 10 s it is angry; angry and unseen
+// for 3 s it kills), the renderStep's in checkStep (it steps only there unseen), and the actor's own in begin play (it
+// appears only unseen).
 
 #include "coop/creatures/birch_sync.h"
 
+#include "coop/config/config.h"
+#include "coop/config/config_registry.h"
 #include "coop/net/session.h"
 #include "coop/player/players_registry.h"
+#include "coop/player/puppet_drive.h"
+#include "coop/player/remote_player.h"
 
 #include "ue_wrap/core/call.h"
 #include "ue_wrap/core/log.h"
 #include "ue_wrap/core/reflection.h"
 #include "ue_wrap/core/script_gate.h"
+#include "ue_wrap/core/game_thread.h"
+#include "ue_wrap/core/trace.h"
+#include "ue_wrap/core/ufunction_hook.h"
+#include "ue_wrap/engine/engine.h"
+#include "ue_wrap/engine/engine_component.h"
 #include "ue_wrap/facts/function_row.h"
 
 #include <windows.h>
 
 #include <atomic>
+#include <cmath>
 #include <cstdint>
 #include <unordered_map>
+#include <unordered_set>
 
 namespace coop::birch_sync {
 namespace {
@@ -34,6 +48,9 @@ UE_FACT_FN(kRowPunch, "birch_sync", L"mainPlayer_C", L"punch", Declared);
 UE_FACT_FN(kRowTeleport, "birch_sync", L"mainPlayer_C", L"teleportWoBackrooms", Declared);
 UE_FACT_FN(kRowSave, "birch_sync", L"mainGamemode_C", L"save", Declared);
 UE_FACT_FN(kRowSav, "birch_sync", L"birch_C", L"sav", Declared);
+// The birch's gaze reads: a component's (declared on a base of the mesh components, so the row names one) and the actor's.
+UE_FACT_FN(kRowCompRendered, "birch_sync", L"SkeletalMeshComponent", L"WasRecentlyRendered", Dispatch);
+UE_FACT_FN(kRowActorRendered, "birch_sync", L"Actor", L"WasRecentlyRendered", Declared);
 
 constexpr int kTagPunch = 0x42525050;   // 'BRPP'
 constexpr int kTagKill = 0x4252504B;    // 'BRPK'
@@ -79,15 +96,115 @@ sg::Verdict OnKillStepPre(const sg::Call& call) {
     return sg::Verdict::Cancel;
 }
 
+// Each black screen is taken off once: a removed widget stays a live object until collected, and the sweep runs each
+// tick of its window.
+std::unordered_set<void*> g_swept;
+
 void SweepBlackScreens() {
     for (void* w : R::FindObjectsByClass(L"blackscreen_C")) {
-        if (!w || !R::IsLive(w) || R::NameStartsWith(R::NameOf(w), L"Default__")) continue;
+        if (!w || !R::IsLive(w) || R::NameStartsWith(R::NameOf(w), L"Default__") || !g_swept.insert(w).second) continue;
         ue_wrap::ParamFrame pf(R::FindDispatchFunction(R::ClassOf(w), L"RemoveFromParent", nullptr));
         if (pf.valid() && ue_wrap::Call(w, pf)) UE_LOGI("birch: the black screen of a body's kill taken off the host");
     }
 }
 
+// HOST: whether a client's player sees a birch part: within 300 m, within about 53 degrees of where it aims, and with a
+// clear line from its eye to the part or to a metre above it, as WasRecentlyRendered would read on that client's screen.
+// Each part's answer is kept 100 ms, so a birch's every-frame reads cost a few traces a second.
+namespace GT = ue_wrap::game_thread;
+namespace UH = ue_wrap::ufunction_hook;
+constexpr float kSightCm = 30000.f;
+constexpr float kSightCos = 0.6f;
+constexpr uint64_t kSightKeepMs = 100;
+struct Sight {
+    uint64_t at = 0;
+    bool     seen = false;
+};
+std::unordered_map<void*, Sight> g_sight;   // HOST: a birch part (the actor or a component) and its last answer
+std::atomic<void*> g_birchClass{nullptr};  // HOST: what the hooks compare the calling frame's object's class with
+bool g_gazeHooked = false;
+uint64_t g_classTryMs = 0;
+uint32_t g_clientSeen = 0;                 // [dev] reads a client's sight turned true
+
+bool GazeOff() {
+    static const bool s = coop::config::ResolveFlag(coop::config_registry::rows::birch_gaze_off);
+    return s;
+}
+
+bool ClientSees(void* birch, const ue_wrap::FVector& at) {
+    coop::players::Registry& reg = coop::players::Registry::Get();
+    for (int slot = 1; slot < coop::players::kMaxPeers; ++slot) {
+        if (!reg.SlotAlive(static_cast<uint8_t>(slot))) continue;
+        coop::RemotePlayer& rp = coop::puppet_drive::Puppet(slot);
+        ue_wrap::FVector eye{};
+        if (!rp.valid() || !rp.TryGetEyePosition(eye)) continue;
+        const ue_wrap::FVector aim = rp.GetLatestAimDirection();
+        for (float up : {0.f, 100.f}) {
+            const ue_wrap::FVector p{at.X, at.Y, at.Z + up};
+            const float dx = p.X - eye.X, dy = p.Y - eye.Y, dz = p.Z - eye.Z;
+            const float d = std::sqrt(dx * dx + dy * dy + dz * dz);
+            if (d > kSightCm || d < 1.f) continue;
+            if ((aim.X * dx + aim.Y * dy + aim.Z * dz) / d <= kSightCos) continue;
+            if (ue_wrap::trace::LineBlockedStatDyn(birch, eye, p) == 0) return true;
+        }
+    }
+    return false;
+}
+
+bool PartSeen(void* birch, void* part) {
+    const uint64_t now = ::GetTickCount64();
+    Sight& s = g_sight[part];
+    if (now - s.at < kSightKeepMs) return s.seen;
+    ue_wrap::FVector at{};
+    const bool placed = part == birch ? ue_wrap::engine::TryGetActorLocation(birch, at)
+                                      : ue_wrap::engine::TryGetComponentLocation(part, at);
+    s.at = now;
+    s.seen = placed && ClientSees(birch, at);
+    return s.seen;
+}
+
+// The post hook of both reads, game thread inside the engine's call: one class compare of the calling frame's object
+// (the birch, for its own reads) turns every other caller away. A read the host's screen left false is answered true
+// while a client sees that part.
+void OnRenderedPost(void* context, void* source, void* /*result*/) {
+    void* const cls = g_birchClass.load(std::memory_order_relaxed);
+    if (!cls || !source || R::ClassOf(source) != cls || !GT::IsGameThread()) return;
+    uint8_t* const result = static_cast<uint8_t*>(UH::CurrentResult());
+    if (!result || *result || !context) return;
+    if (PartSeen(source, context)) {
+        *result = 1;
+        ++g_clientSeen;
+    }
+}
+
+// HOST: the hooks go on once the birch's class is loaded (looked for each 2 s until it is).
+void HookGaze() {
+    if (g_gazeHooked || GazeOff()) return;
+    const uint64_t now = ::GetTickCount64();
+    if (now - g_classTryMs < 2000) return;
+    g_classTryMs = now;
+    void* const cls = R::FindClass(kBirchClass);
+    if (!cls) return;
+    const ue_wrap::facts::Resolved comp = ue_wrap::facts::Resolve(kRowCompRendered);
+    const ue_wrap::facts::Resolved actor = ue_wrap::facts::Resolve(kRowActorRendered);
+    if (!comp || !actor || !UH::InstallPostHook(comp, &OnRenderedPost) || !UH::InstallPostHook(actor, &OnRenderedPost)) {
+        UE_LOGE("birch: its gaze reads could not be hooked -- a birch reads the host's view alone");
+        g_gazeHooked = true;   // said once
+        return;
+    }
+    g_birchClass.store(cls, std::memory_order_relaxed);
+    g_gazeHooked = true;
+    UE_LOGI("birch: its gaze reads count a client's view");
+}
+
 }  // namespace
+
+uint32_t DevClientSeenReads() { return g_clientSeen; }
+
+bool HostKillsBodies() {
+    static const bool off = coop::config::ResolveFlag(coop::config_registry::rows::birch_kill_off);
+    return !off && IsHost();
+}
 
 void Install(N::Session* session) { g_session.store(session, std::memory_order_release); }
 
@@ -101,9 +218,13 @@ void Tick() {
         all = sg::WatchName(kRowSav, kTagKill, &OnKillStepPre, nullptr) && all;
         if ((g_watched = all)) UE_LOGI("birch: the birch's punch and kill steps are watched");
     }
-    if (s->role() != N::Role::Host || !g_sweepUntil) return;
+    if (s->role() != N::Role::Host) return;
+    HookGaze();
+    if (g_sight.size() > 64) g_sight.clear();
+    if (!g_sweepUntil) return;
     if (::GetTickCount64() > g_sweepUntil) {
         g_sweepUntil = 0;
+        g_swept.clear();
         return;
     }
     bool hostKilled = false;
@@ -114,6 +235,10 @@ void Tick() {
 void OnDisconnect() {
     g_hostKill.clear();
     g_sweepUntil = 0;
+    g_swept.clear();
+    g_sight.clear();
+    g_birchClass.store(nullptr, std::memory_order_relaxed);   // the hooks stay on, answering nothing
+    g_gazeHooked = false;
     g_session.store(nullptr, std::memory_order_release);
 }
 

@@ -475,6 +475,18 @@ void Tick(coop::net::Session* session) {
         ZSwingStep(*session, host, t);
         return;
     }
+    if (KrampusFireMode()) {
+        KrampusFireStep(*session, host, t);
+        return;
+    }
+    if (BirchGazeMode()) {
+        BirchGazeStep(*session, host, t);
+        return;
+    }
+    if (RufusGrabMode()) {
+        RufusGrabStep(*session, host, t);
+        return;
+    }
     if (RufusMode()) {
         RufusStep(*session, host, t);
         return;
@@ -499,12 +511,28 @@ void Tick(coop::net::Session* session) {
         FurfurStep(*session, host, t);
         return;
     }
+    if (SnowRollMode()) {
+        SnowRollStep(*session, host, t);
+        return;
+    }
+    if (NestFeedMode()) {
+        NestFeedStep(*session, host, t);
+        return;
+    }
     if (SkullzoneMode()) {
         SkullzoneStep(*session, host, t);
         return;
     }
     if (FurfurHauntMode()) {
         FurfurHauntStep(*session, host, t);
+        return;
+    }
+    if (BunnyHitMode()) {
+        BunnyHitStep(*session, host, t);
+        return;
+    }
+    if (NestHuntMode()) {
+        NestHuntStep(*session, host, t);
         return;
     }
     if (PlankMode()) {

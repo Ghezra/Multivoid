@@ -8,6 +8,7 @@ set(VOTVCOOP_PROPS_SOURCES
     src/coop/props/prop_act_destroyed.cpp
     src/coop/props/prop_act_host.cpp
     src/coop/props/coast_grab.cpp
+    src/coop/props/snowball_scale.cpp
     src/coop/props/velocity_stick.cpp
     src/coop/props/prop_act_commit.cpp
     src/coop/props/prop_act_judge.cpp

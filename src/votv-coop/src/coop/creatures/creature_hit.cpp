@@ -9,6 +9,8 @@
 
 #include "ue_wrap/actors/ambient_creature.h"
 #include "ue_wrap/core/reflection.h"
+#include "coop/config/config.h"
+#include "coop/config/config_registry.h"
 
 namespace coop::creature_hit {
 
@@ -38,6 +40,17 @@ bool IsRozitalShot(void* actor) {
 
 }  // namespace
 
+bool IsLaser(void* actor) {
+    if (!actor) return false;
+    const std::wstring cls = R::ClassNameOf(actor);
+    return cls == L"doohickeyLazer_red_C" || cls == L"doohickeyLazer_C";
+}
+
+bool IsRufus(void* actor) {
+    static const bool off = coop::config::ResolveFlag(coop::config_registry::rows::rufus_hunt_off);
+    return !off && actor && R::ClassNameOf(actor) == L"rufus_C";
+}
+
 bool IsDelivered(void* actor) {
     if (ue_wrap::ambient_creature::IsWalker(actor)) return true;  // a prop, not an Npc, and its copy's timers are off
     if (IsRozitalShot(actor)) return true;
@@ -52,6 +65,10 @@ bool IsDelivered(void* actor) {
     // The hunting Ariral (and the lantern prank's under it), whose copy's grab and punch are refused on a client
     // (coop/creatures/arir_feed); a punch on a client holding food is the host's feed instead.
     if (coop::arir_feed::IsFollower(actor)) return true;
+    // A laser: the angry bunny's (doohickeyLazer_red_C) and the dodecahedron's. Its begin play, where it shoots, is refused on
+    // a client (coop/world/spawn_authority), and the bunny's own fireLasers with it, so the host's laser is the only hit.
+    static const bool laserOff = coop::config::ResolveFlag(coop::config_registry::rows::laser_hit_off);
+    if (!laserOff && IsLaser(actor)) return true;
     return IsCreature(actor) && coop::npc_mirror_brain::IsParkedClass(R::ClassOf(actor));
 }
 

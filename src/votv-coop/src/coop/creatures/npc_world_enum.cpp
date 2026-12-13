@@ -180,7 +180,8 @@ constexpr const wchar_t* kErieHoldOutputs[] = {L"eriePlushLive_C", L"erieDrag_C"
 constexpr const wchar_t* kEriePlushOutputs[] = {L"eriePlushLive_C", L"npc_angryErieFlesh_C", nullptr};
 // Wolfgang: the cave spawner mints her head, a head its body, young and nest, the nest the nesting Wolfgang
 // (coop/creatures/wolfgang_sync). The cave spawner also mints its Antibreather, which a client ends at its birth.
-constexpr const wchar_t* kCaveOutputs[] = {L"centipedeHead_C", L"antibreather_C", nullptr};
+// The cave also mints Wolfgang's egg pile beside a standing nest (its feed is coop/creatures/nest_feed's).
+constexpr const wchar_t* kCaveOutputs[] = {L"centipedeHead_C", L"antibreather_C", L"wolfgangEggs_C", nullptr};
 constexpr const wchar_t* kWolfgangOutputs[] = {L"centipedeSegmet_C", L"centipedeSegmet_jr_C", L"wolfgangJr_C",
                                                L"eggyWolfgang_C", nullptr};
 constexpr const wchar_t* kNestOutputs[] = {L"parentWolfgang_C", nullptr};
@@ -254,6 +255,8 @@ constexpr const wchar_t* kSummonerOutputs[] = {L"ufoAlienDropper_C", nullptr};
 constexpr const wchar_t* kStarsOutputs[] = {L"ceilingstars_C", nullptr};
 // The fireball gun's fire spawns a fireball_C; a client's is the host's to make (coop/shots/shot_hosted).
 constexpr const wchar_t* kFireballGunOutputs[] = {L"fireball_C", nullptr};
+// A Krampus's throwFireball spawns a fireball_C at its hand: the host's Krampus, so the host's fireball crosses as the gun's does.
+constexpr const wchar_t* kKrampusOutputs[] = {L"fireball_C", nullptr};
 // The evil Erie hold's 100th hit leaves its drag-off; a client's is the host's to make (coop/shots/shot_hosted).
 constexpr const wchar_t* kEvilErieOutputs[] = {L"erieDrag_C", nullptr};
 // A thrown plunger's projectile; a client's is the host's to make (coop/shots/shot_hosted).
@@ -345,6 +348,7 @@ constexpr ExSpawnSource kExSpawnSources[] = {
     {L"event_arirFuelsAtv_C",    nullptr},                   // the Ariral that fuels and mends the ATV
     {L"event_arirFuelsAtv_toolbox_C", nullptr},
     {L"prop_funGun_fireballgun_C", kFireballGunOutputs},  // the fireball gun's fireball
+    {L"npc_krampus_C",           kKrampusOutputs},         // a Krampus's fireballs
 };
 
 // The spawns a client's copy of a source makes that no refusal reaches: the cave spawner's begin-play loop mints its
@@ -455,6 +459,9 @@ void OnBeginDeferredExSpawn(void* /*context*/, void* srcObj, void* spawned) {
     // [dev] prop_act_hive_swarm_off, the verb drill's red arm: the bee box's row is left out of the catch.
     static const bool s_noHiveSource = coop::config::ResolveFlag(::coop::config_registry::rows::prop_act_hive_swarm_off);
     if (s_noHiveSource && _wcsicmp(srcName.c_str(), L"prop_beebox_C") == 0) return;
+    // [dev] krampus_fireball_off, the krampusfire drill's red arm: the Krampus's row is left out of the catch.
+    static const bool s_noKrampusSource = coop::config::ResolveFlag(::coop::config_registry::rows::krampus_fireball_off);
+    if (s_noKrampusSource && _wcsicmp(srcName.c_str(), L"npc_krampus_C") == 0) return;
     void* cls = R::ClassOf(spawned);
     if (!cls) return;
     // A scoped source's outputs first: one render, before the world-actor list's per-entry renders.
