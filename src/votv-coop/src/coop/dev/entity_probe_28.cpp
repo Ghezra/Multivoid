@@ -837,4 +837,59 @@ void BunnyHitStep(coop::net::Session& session, bool host, uint64_t t) {
     if (host && s_did == 2 && t >= s_at + 4000u) UE_LOGI("[ENTITY] done");
 }
 
+
+// VOTVCOOP_ENTITY_PROBE=nesthunt: whether a woken wasp nest mints swarms for a client beside it. HOST 50 s: slot 1 sent 80 m
+// off; 8 s on, a wasp nest 3 m from it, woken by its own `hitted`; 60 s on, it ends. HOST each 3 s (`[NEST]`): the swarms
+// alive, the slot the nest is served and how far the host stands from it. Fixed: swarms rise while the host stands past
+// 50 m. Red (hunt_nest_off): none.
+bool NestHuntMode() {
+    static const bool v = coop::config::ReadEnv("VOTVCOOP_ENTITY_PROBE") == "nesthunt";
+    return v;
+}
+
+void NestHuntStep(coop::net::Session& session, bool host, uint64_t t) {
+    void* const me = coop::players::Registry::Get().Local();
+    if (!me || !host) return;
+    static int s_did = 0;
+    static uint64_t s_at = 0;
+    static void* s_nest = nullptr;
+    static ue_wrap::FVector s_off{};
+    static int s_peak = 0;
+    ue_wrap::FVector at{};
+    E::TryGetActorLocation(me, at);
+    if (s_did == 0 && t >= 50000u && session.IsSlotWorldReady(1)) {
+        s_did = 1;
+        s_at = t;
+        s_off = ue_wrap::FVector{at.X + 8000.f, at.Y, at.Z + 30.f};
+        UE_LOGI("[NEST] host: slot 1 sent to %.0f %.0f %.0f (ok=%d)", s_off.X, s_off.Y, s_off.Z,
+                coop::teleport_client::OrderToPose(session, 1, s_off, ue_wrap::FRotator{}) ? 1 : 0);
+    } else if (s_did == 1 && t >= s_at + 8000u) {
+        s_did = 2;
+        s_at = t;
+        s_nest = SpawnStamped(L"prop_waspnest_C", ue_wrap::FVector{s_off.X + 300.f, s_off.Y, s_off.Z + 50.f});
+        bool woke = false;
+        if (s_nest) {
+            ue_wrap::ParamFrame f(R::FindDispatchFunctionCached(R::ClassOf(s_nest), L"hitted"));
+            woke = f.valid() && ue_wrap::Call(s_nest, f);
+        }
+        UE_LOGI("[NEST] host: a wasp nest 3 m from slot 1 (ok=%d), woken (ran=%d)", s_nest ? 1 : 0, woke ? 1 : 0);
+    } else if (s_did == 2 && t >= s_at + 60000u) {
+        s_did = 3;
+        if (s_nest && R::IsLive(s_nest)) E::DestroyActor(s_nest);
+        UE_LOGI("[NEST] host: the nest ended; swarms at their most %d", s_peak);
+    }
+    static uint64_t s_report = 0;
+    if (s_did < 2 || t < s_report) return;
+    s_report = t + 3000u;
+    const int swarms = CountLive(L"waspSwarm_C");
+    if (s_did == 2 && swarms > s_peak) s_peak = swarms;
+    ue_wrap::FVector n{};
+    const bool live = s_nest && R::IsLive(s_nest) && E::TryGetActorLocation(s_nest, n);
+    const float d = live ? std::sqrt((n.X - at.X) * (n.X - at.X) + (n.Y - at.Y) * (n.Y - at.Y)) / 100.f : -1.f;
+    UE_LOGI("[NEST] host t=%llu: swarms %d (most %d); the nest served %d, the host %.0f m from it",
+            static_cast<unsigned long long>(t / 1000u), swarms, s_peak,
+            live ? static_cast<int>(coop::served_player::ServedSlot(s_nest)) : -1, d);
+    if (s_did == 3) UE_LOGI("[ENTITY] done");
+}
+
 }  // namespace coop::dev::entity_probe::detail

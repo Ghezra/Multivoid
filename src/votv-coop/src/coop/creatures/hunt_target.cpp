@@ -47,6 +47,9 @@ constexpr Hunter kHunters[] = {
     // The rock thrower throws each few seconds while GetPlayerPawn(0) stands in its box: served the host alone, a client in
     // its box drew no rocks. Served the nearest living player, the one in its box.
     {L"rockThrower_C", SP::kPlayerPawn},
+    // A woken wasp nest mints a swarm each few seconds while GetPlayerCharacter(0) stands within 50 m of it: served the host
+    // alone, a client by the nest drew no swarm. Served the nearest living player, the one beside it.
+    {L"prop_waspnest_C", SP::kPlayerCharacter},
 };
 // [dev] the hunt probe's red (config_registry_rows_dev.inc): Krampus is served through GetPlayerPawn(0) alone.
 bool StabOff() {
@@ -56,6 +59,11 @@ bool StabOff() {
 // [dev] the feedstay probe's red: the hunting Ariral is not served.
 bool ArirOff() {
     static const bool s = coop::config::ResolveFlag(coop::config_registry::rows::hunt_arir_off);
+    return s;
+}
+// [dev] the nesthunt probe's red: the wasp nest is not served.
+bool NestOff() {
+    static const bool s = coop::config::ResolveFlag(coop::config_registry::rows::hunt_nest_off);
     return s;
 }
 // [dev] the rockthrow probe's red: the rock thrower is not served.
@@ -142,6 +150,7 @@ void ServeAll() {
         if (!SP::SeamsReady(h.seams)) continue;
         if (ArirOff() && std::wcscmp(h.cls, L"npc_arirFollower_C") == 0) continue;
         if (RockOff() && std::wcscmp(h.cls, L"rockThrower_C") == 0) continue;
+        if (NestOff() && std::wcscmp(h.cls, L"prop_waspnest_C") == 0) continue;
         s_found.clear();
         void* const base = ue_wrap::object_index::IsSeeded() ? ue_wrap::object_index::ClassByName(h.cls) : nullptr;
         if (!base) continue;

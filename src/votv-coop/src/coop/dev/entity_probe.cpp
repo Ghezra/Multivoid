@@ -511,6 +511,10 @@ void Tick(coop::net::Session* session) {
         BunnyHitStep(*session, host, t);
         return;
     }
+    if (NestHuntMode()) {
+        NestHuntStep(*session, host, t);
+        return;
+    }
     if (PlankMode()) {
         PlankStep(*session, host, t);
         return;
