@@ -11,9 +11,11 @@
 #include "coop/player/puppet_drive.h"
 #include "coop/player/remote_player.h"
 #include "coop/props/prop_wire_parity.h"
+#include "coop/props/prop_key_index.h"
 #include "coop/props/remote_prop.h"
 #include "drive_drill_verbs.h"
 #include "ue_wrap/actors/item_spawn.h"
+#include "ue_wrap/actors/prop.h"
 #include "ue_wrap/core/log.h"
 #include "ue_wrap/core/reflection.h"
 #include "ue_wrap/engine/engine.h"
@@ -69,8 +71,10 @@ std::vector<std::wstring> LoadClasses() {
                                      out.begin() + static_cast<std::ptrdiff_t>((std::min)(out.size(), first + count)));
 }
 
-void LogCopy(const char* who, int group, const char* what, uint32_t eid) {
-    void* const a = coop::remote_prop::ResolveLiveActorByEid(eid);
+// A throw spawns the item anew under its key and a new element id: the rest is found by the key.
+void LogCopy(const char* who, int group, const char* what, uint32_t eid, const std::wstring& key = L"") {
+    void* a = coop::remote_prop::ResolveLiveActorByEid(eid);
+    if (!a && !key.empty()) a = coop::prop_key_index::Find(key);
     ue_wrap::FVector at{};
     if (!a || !E::TryGetActorLocation(a, at)) {
         UE_LOGI("[PVERIFY] %s g%d %s eid=%u missing", who, group, what, eid);
@@ -86,6 +90,7 @@ struct Seen {
     uint64_t at = 0;
     std::vector<uint32_t> eids;
     bool read = false, thrownTaken = false, thrown = false, rest = false;
+    std::wstring turnKey;   // the turn class's key, read with the copies
 };
 
 }  // namespace
@@ -110,6 +115,7 @@ void Tick(coop::net::Session* session) {
         static std::vector<void*> s_actors;
         static std::vector<std::wstring> s_names;   // the group's classes, in spawn order, for the line
         static bool s_named = true;
+        static uint64_t s_namedAt = 0;   // the group's clock: a spawn can hitch past a whole group's time
         if (!s_loaded) {
             s_loaded = true;
             s_classes = LoadClasses();
@@ -126,12 +132,14 @@ void Tick(coop::net::Session* session) {
                     a && R::IsLive(a) ? coop::element::Registry::Get().EidForActor(a) : coop::element::kInvalidId;
                 const uint32_t eid = e == coop::element::kInvalidId ? 0u : static_cast<uint32_t>(e);
                 line += " " + std::to_string(eid);
-                UE_LOGI("[PVERIFY] host g%d spawn %ls %s eid=%u", s_group, s_names[i].c_str(), a ? "ok" : "FAILED", eid);
+                UE_LOGI("[PVERIFY] host g%d spawn %ls %s eid=%u", s_group, s_names[i].c_str(),
+                        !a ? "FAILED" : (R::IsLive(a) ? "ok" : "ok-then-gone"), eid);
             }
             chat::Say(line);
             g_hostLine = line;
+            s_namedAt = now;
         }
-        if (s_group >= 0 && now - s_groupAt < kGroupMs) return;
+        if (s_group >= 0 && (!s_named || now - s_namedAt < kGroupMs)) return;
         for (void* a : s_actors)
             if (a && R::IsLive(a)) E::DestroyActor(a);
         s_actors.clear();
@@ -184,6 +192,8 @@ void Tick(coop::net::Session* session) {
         s.read = true;
         for (uint32_t e : s.eids)
             if (e) LogCopy(who, s.group, "copy", e);
+        if (void* const ta = turn ? coop::remote_prop::ResolveLiveActorByEid(turn) : nullptr)
+            s.turnKey = ue_wrap::prop::GetInteractableKeyString(ta);
     }
     if (slot == 1 && !s.thrownTaken && now - s.at >= kThrowMs) {
         s.thrownTaken = true;
@@ -197,7 +207,7 @@ void Tick(coop::net::Session* session) {
     }
     if (!s.rest && now - s.at >= kRestMs) {
         s.rest = true;
-        if (turn) LogCopy(who, s.group, "rest", turn);
+        if (turn) LogCopy(who, s.group, "rest", turn, s.turnKey);
     }
 }
 
