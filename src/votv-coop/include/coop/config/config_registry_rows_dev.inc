@@ -825,6 +825,9 @@ CFG_FLAG(detector_ask_off, "detector_ask_off", "dev", false, "VOTVCOOP_DETECTOR_
 CFG_FLAG(hunt_nest_off, "hunt_nest_off", "dev", false, "VOTVCOOP_HUNT_NEST_OFF",
     "Developer red arm of the entity probe's nesthunt mode (the HOST): never set. A woken wasp nest is not served the nearest "
     "player: it mints swarms only while the host stands within 50 m, so a client by it draws none.")
+CFG_FLAG(birch_gaze_off, "birch_gaze_off", "dev", false, "VOTVCOOP_BIRCH_GAZE_OFF",
+    "Developer red arm of the entity probe's birchgaze mode: never set. The host's Killer Birch reads only the host's "
+    "view and steps toward the host's player, as before.")
 CFG_FLAG(rufus_hunt_off, "rufus_hunt_off", "dev", false, "VOTVCOOP_RUFUS_HUNT_OFF",
     "Developer red arm of the entity probe's rufusgrab mode: never set. A goose plush's Rufus is not served the nearest "
     "player, its damage on a client's puppet is not delivered and its copies on a client are not parked, as before.")

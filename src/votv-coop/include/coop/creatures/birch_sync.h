@@ -7,9 +7,13 @@
 // the host: the punch, a black screen, the host's own teleport and save, then the menu. A punch on a body is
 // delivered to that client as the game's (coop/player/player_damage, the birch a delivered caller); the rest of that
 // kill is refused on the host: the teleport and the save a birch asks, its `sav` (the menu), and its black screen,
-// unless the birch punched the host's own player. A client's swing at the birch is a hit intent. Game thread.
+// unless the birch punched the host's own player. A client's swing at the birch is a hit intent. HOST: the birch's
+// gaze reads (its anger, its kill, its steps and its appearing) count a client's player that sees it, from its puppet's
+// eye and aim, and its steps lean toward the nearest player (coop/creatures/hunt_target). Game thread.
 
 #pragma once
+
+#include <cstdint>
 
 namespace coop::net {
 class Session;
@@ -25,5 +29,8 @@ void Install(coop::net::Session* session);
 void Tick();
 
 void OnDisconnect();
+
+// [dev] HOST: the gaze reads a client's sight has answered true.
+uint32_t DevClientSeenReads();
 
 }  // namespace coop::birch_sync
