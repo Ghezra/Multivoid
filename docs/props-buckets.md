@@ -402,6 +402,31 @@ weapons from `list_weapons` and refused every shot as "no swinging item". Now:
 - **The fireball gun** is a launcher row of the shots lane (row 8): a client's fireball born in its fire body is a
   judged shot, and its blast a request the host judges against the shot at the fireball's 2500 cm/s, then makes with the
   fireball class's own force, damage and radius and its fire. As for a rocket, the other peers see the blast.
+- **The RPG and rapid RPG** send each rocket's world position and rotation from the firing peer, with the hand-held
+  launcher's aim particle's visibility and world point. The host validates the flight updates against the judged shot.
+  Watchers move inert copies, and a peer joining during flight takes its first current pose through a reliable shot cue.
+  A blast decision or retirement ends the copy. `[RD]`
+  `[RD]` The launch cue keeps the rocket's spawn position even when
+  its rotation cannot be read. In that case the copy faces the shot direction, and a sampled pose faces the rocket's
+  forward. The aim particle follows both the visible and hidden-in-game flags as well as its active state. A watcher
+  writes the mirrored laser only when it changes: a moved point, the 1 s lease starting or ending, or a new hand
+  mirror. The mirror's tick is off, so nothing else moves its particle. A failed write keeps its point for the next.
+  `[V]` (`rpg_hardening_drill` aim_dirty, aim_flags, rotation, each FAIL with `rpg_hardening_red`; aim_flags fails
+  with the Activate call skipped)
+  `[RD]` A copy is turned off once, at its spawn. Its flags are checked again only after a move fails, and the move
+  is tried once more. A copy that still does not move ends, and that rocket's poses make no new copy for 1 s. A
+  watcher without the RPG class looks for it at most once a second. `[V]` (copy_flags, backoff, each FAIL red)
+  `[RD]` Both launchers use row 5. The host allows 5000 cm/s for the time since it judged the shot, plus round-trip
+  and retransmit time and 500 cm of slack. It also allows 5000 cm/s from the last pose it took, for the time since,
+  plus round-trip time, 250 ms and the same slack. It rejects each pose beyond either distance but counts the rocket
+  once per cause, separately from refused shots. `[V]` The firing client measured a peak of 5000 cm/s with each
+  launcher in `request_rocket` and `request_rocket_rapid`, and those arms now fail on a peak above the row's speed.
+  `[RD]` The host holds a client's laser point to 10000 cm (the launcher's own look trace) plus 500 cm from the
+  puppet's eye, and beyond 300 cm to the puppet's aim. A refused point goes on as laser off and is counted. `[V]`
+  (laser_reach: slot 1's forged points 150 m out and behind it refused, its true one taken; pose_step; both FAIL red)
+  `[RD]` The 64-entry registry evicts the oldest ordinary shot or shot with a blast request. If all entries are
+  flying RPG rockets or open sticky bombs, it refuses the new entry and counts it. A refused rocket retires at once,
+  so watchers end its copy. A rocket also retires when its actor is gone without a blast request.
 - **The crossbow's bolt** is a shot actor of the shots lane, shown to watchers as an inert copy.
 
 A story save forbids the guns: a held one is dropped with "the g*ns are prohibited!" unless the game is sandbox or

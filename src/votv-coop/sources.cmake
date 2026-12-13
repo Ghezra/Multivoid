@@ -694,11 +694,8 @@ list(APPEND VOTVCOOP_SOURCES ${VOTVCOOP_SHOTS_SOURCES})
 include(${CMAKE_CURRENT_LIST_DIR}/sources_fork.cmake)
 list(APPEND VOTVCOOP_SOURCES ${VOTVCOOP_FORK_SOURCES})
 
-# The net library's translation units (coop-net, CMakeLists.txt): the session and what its closure
-# stands on, which reaches no engine object -- the game-side calls of the session are NetHooks the
-# DLL sets (coop/net/net_hooks.h). The DLL links the library; a program with no game behind it (the
-# load peer, src/votv-coop/loadpeer) links the same one. Files keep their folders: the library is a
-# link unit, not a folder. A file joins when nothing it includes or calls reaches the engine.
+# Both the DLL and the load peer link coop-net. Its sources and their dependencies must stay
+# engine-free: the DLL supplies game-side calls through NetHooks (coop/net/net_hooks.h).
 set(VOTVCOOP_NET_SOURCES
     src/coop/net/peer_admission.cpp
     src/coop/net/peer_admission_selftest.cpp
@@ -717,6 +714,7 @@ set(VOTVCOOP_NET_SOURCES
     src/coop/net/session_worldactor.cpp
     src/coop/net/session_trashcarry.cpp
     src/coop/net/session_propdrive.cpp
+    src/coop/net/session_rpg.cpp
     src/coop/net/session_start.cpp
     src/coop/net/session_serial.cpp
     src/coop/net/session_status.cpp
