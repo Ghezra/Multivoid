@@ -1,6 +1,7 @@
 // coop/shots/shot_hosted.cpp -- see coop/shots/shot_hosted.h.
 
 #include "coop/shots/shot_hosted.h"
+#include "shot_view.h"
 
 #include "coop/config/config.h"
 #include "coop/config/config_registry.h"
@@ -78,8 +79,6 @@ constexpr int      kMaxResolveTries = 30;
 uint64_t g_nextTryMs  = 0;
 uint32_t g_madeSaid   = 0;
 
-constexpr float kRadToDeg = 57.2957795f;
-
 bool IsClient() {
     const coop::net::Session* s = g_session.load(std::memory_order_acquire);
     return s && s->running() && s->role() == coop::net::Role::Client;
@@ -120,14 +119,6 @@ SG::Verdict OnHeldTick(const SG::Call& c) {
             return SG::Verdict::Cancel;
         }
     return SG::Verdict::Run;
-}
-
-FRotator FacingOf(const float dir[3]) {
-    FRotator rot{};
-    const float z = dir[2] > 1.f ? 1.f : (dir[2] < -1.f ? -1.f : dir[2]);
-    rot.Pitch = std::asin(z) * kRadToDeg;
-    rot.Yaw   = std::atan2(dir[1], dir[0]) * kRadToDeg;
-    return rot;
 }
 
 void* PuppetActor(uint8_t slot) {

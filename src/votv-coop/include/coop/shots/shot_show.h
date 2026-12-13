@@ -36,12 +36,10 @@ bool Play(const coop::net::ShotCuePayload& p);
 // The actual transform sampled on the shooter. RPG copies never run a local trajectory or collision trace.
 void ApplyRpgPose(uint8_t shooter, uint32_t sample, const coop::net::RpgRocketPose& pose);
 void OnRpgShooterLeft(int slot);
+void* RpgCopyForDrill(uint8_t shooter, uint16_t seq);
 
-// The kavotia gun's and the Igetis gun's beam (their fire body's own cosmetic), drawn from `gun`'s muzzle along the aim: a
-// watcher draws it on the shooter's hand mirror, and a client shooter, whose body is cancelled, on its own gun. False when
-// the asset, the muzzle or a call did not resolve. HasBeam: whether a row's gun draws one.
-bool HasBeam(uint8_t rowId);
-bool PlayBeam(void* gun, const float origin[3], const float dir[3]);
+// Whether a shot row's gun draws the Kavotia or Igetis beam.
+inline bool HasBeam(uint8_t rowId) { return rowId == 9 || rowId == 10; }
 
 // Move the copies, end the ones past their life, struck or gone. Cheap while none is held; every tick.
 void Tick();

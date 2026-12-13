@@ -405,7 +405,17 @@ weapons from `list_weapons` and refused every shot as "no swinging item". Now:
 - **The RPG and rapid RPG** send each rocket's world position and rotation from the firing peer, with the hand-held
   launcher's aim particle's visibility and world point. The host validates the flight updates against the judged shot.
   Watchers move inert copies, and a peer joining during flight takes its first current pose through a reliable shot cue.
-  A blast decision or retirement ends the copy. `[?]`
+  A blast decision or retirement ends the copy. `[RD]`
+  `[RD]` The launch cue keeps the rocket's spawn position even when
+  its rotation cannot be read. In that case the copy faces the shot direction. The aim particle follows both the
+  visible and hidden-in-game flags as well as its active state.
+  `[RD]` Both launchers use row 5. The host allows 5000 cm/s for the time since it judged the shot, plus round-trip
+  and retransmit time and 500 cm of slack. It rejects each pose beyond that distance but counts the rocket only
+  once, separately from refused shots. `[V]` The firing client measured a peak of 5000 cm/s with each launcher
+  in `request_rocket` and `request_rocket_rapid`.
+  `[RD]` The 64-entry registry evicts the oldest ordinary shot or shot with a blast request. If all entries are
+  flying RPG rockets or open sticky bombs, it refuses the new entry. A rocket retires when its actor is gone
+  without a blast request.
 - **The crossbow's bolt** is a shot actor of the shots lane, shown to watchers as an inert copy.
 
 A story save forbids the guns: a held one is dropped with "the g*ns are prohibited!" unless the game is sandbox or

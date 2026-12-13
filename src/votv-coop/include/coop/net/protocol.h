@@ -34,7 +34,7 @@ inline constexpr uint32_t kMagic = 0x564D5450u;
 // This file is past the 1500-line hard cap and stays there: it is the single-feature exception the
 // rule names. One wire format, whose enum, payload structs and static_asserts are read together;
 // splitting it would put a kind's number in one file and its bytes in another.
-inline constexpr uint16_t kProtocolVersion = 445;
+inline constexpr uint16_t kProtocolVersion = 446;
 
 // The build line. Ghezra/Multivoid's builds are their own line, shown "bg283" where upstream's are "b283": its numbers
 // are minted apart from upstream's, so the same number names two different wires. A line build sets kLineBit, and
@@ -7365,8 +7365,9 @@ struct ShotCuePayload {
     float    origin[3];
     float    dir[3];
     float    end[3];
+    uint32_t rpgSample;  // RPG_REPLAY snapshot; zero for every other cue
 };
-static_assert(sizeof(ShotCuePayload) == 41, "ShotCuePayload must be 41 bytes");
+static_assert(sizeof(ShotCuePayload) == 45, "ShotCuePayload must be 45 bytes");
 static_assert(sizeof(ShotCuePayload) <= 256 - 20 - 8, "ShotCuePayload must fit in one reliable datagram");
 
 // Each group has its own header-sequence latch. The shooter's sample number also orders a rocket that moves between

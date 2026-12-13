@@ -15,6 +15,7 @@
 #include "coop/props/prop_hold_claim.h"
 #include "coop/props/prop_rest_sync.h"
 #include "coop/props/prop_syncer.h"
+#include "coop/shots/shot_rows.h"
 
 #include "ue_wrap/actors/kerfur.h"
 #include "ue_wrap/actors/kerfus.h"
@@ -216,9 +217,12 @@ void RefreshClasses() {
     if (version == g_classVersion) return;
     g_classVersion = version;
     g_classes.clear();
+    static const bool scopeOff = coop::config::ResolveFlag(coop::config_registry::rows::rpg_warn_class_scope_off);
     ue_wrap::object_index::ForEachClass(
         [](void*, void* cls, void*) {
-            if (ue_wrap::prop::IsClassDescendantOfProp(cls)) g_classes.push_back(cls);
+            // The shots lane owns flight for these classes; the prop census assigns them no world element ID.
+            if (ue_wrap::prop::IsClassDescendantOfProp(cls) && (scopeOff || !coop::shots::HasShowCopy(cls)))
+                g_classes.push_back(cls);
         },
         nullptr);
 }

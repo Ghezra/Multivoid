@@ -42,6 +42,7 @@ constexpr const wchar_t* kArirLaughPath = L"/Game/audio/effects/outsideAlien_Cue
 // The effect items' fire sound (prop_zerogun_C: volume 1, pitch 1; prop_arirDisint_C: 1, 2; prop_inator_C, the cookinator's left use:
 // 0.25, 2): one sound, three PlaySound2D calls, so one entry holding all three ranges.
 constexpr const wchar_t* kArirFirePath = L"/Game/audio/effects/arirGunFire1.arirGunFire1";
+constexpr const wchar_t* kRpgModePath = L"/Game/audio/effects/rpgMode.rpgMode";
 
 constexpr uint64_t kRetryMs = 3000;
 
@@ -114,7 +115,7 @@ bool Ready() {
         return false;
     }
     std::vector<Entry> entries;
-    entries.reserve(cues.size() + 12);
+    entries.reserve(cues.size() + 13);
     for (const std::wstring& c : cues)
         entries.push_back({c, static_cast<uint8_t>(kAttack | kArir | kImpact), kAttDefault, 1.f, 1.f, 1.f, 1.f});
     entries.push_back({kKnockPath, kKnock, kAttDefaultNoAo, 1.f, 1.f, 0.5f, 0.5f});
@@ -131,6 +132,8 @@ bool Ready() {
     // Its pitch is 0.5 to 1.5 at the door, and 0 (the engine's floor) with a louder 1.5 as it runs.
     Add(entries, {kArirLaughPath, kArir, kAttDefaultNoAo, 1.f, 1.5f, 0.f, 1.5f});
     Add(entries, {kArirFirePath, kHand, kAttDefault, 0.25f, 1.f, 1.f, 2.f});
+    if (!coop::config::ResolveFlag(coop::config_registry::rows::rpg_warn_catalog_off))
+        Add(entries, {kRpgModePath, kHand, kAttDefault, 1.f, 1.f, 1.f, 1.f});
     std::sort(entries.begin(), entries.end(), [](const Entry& a, const Entry& b) { return a.path < b.path; });
     // A path named twice would give one sound two indexes: not a table to speak by.
     if (std::adjacent_find(entries.begin(), entries.end(), [](const Entry& a, const Entry& b) { return a.path == b.path; }) !=
@@ -144,7 +147,7 @@ bool Ready() {
     for (size_t i = 0; i < g_entries.size(); ++i) g_index.emplace(g_entries[i].path, static_cast<uint16_t>(i + 1));
     g_digest = DigestOf(g_entries);
     g_built = true;
-    UE_LOGI("sound_catalog: n=%zu digest=0x%08X (%zu impact sounds, the knock, the bell, the cleaning sounds, the effect items' fire sound and the Ariral's sounds)",
+    UE_LOGI("sound_catalog: n=%zu digest=0x%08X (%zu impact sounds; door, bell, hand and Ariral sounds)",
             g_entries.size(), g_digest, cues.size());
     return true;
 }
