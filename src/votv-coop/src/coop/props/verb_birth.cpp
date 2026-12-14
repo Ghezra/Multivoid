@@ -2,6 +2,8 @@
 
 #include "coop/props/verb_birth.h"
 
+#include "coop/config/config.h"
+#include "coop/config/config_registry.h"
 #include "coop/element/registry.h"
 #include "coop/net/session.h"
 #include "coop/props/prop_act_request.h"
@@ -66,6 +68,11 @@ void Install(coop::net::Session* session) {
     g_session = session;
     if (g_watched) return;
     g_watched = true;
+    // [dev] the break-birth drill's red: no watch, so a client's verb leaves its births on that client alone.
+    if (coop::config::ResolveFlag(::coop::config_registry::rows::verb_birth_off)) {
+        UE_LOGI("verb_birth: red arm -- the watches are left out");
+        return;
+    }
     g_bit = sg::ScopeBitFor(&g_marked);
     if (!g_bit) {
         UE_LOGE("verb_birth: no scope bit -- a client's verb on a shared prop makes its births there alone");

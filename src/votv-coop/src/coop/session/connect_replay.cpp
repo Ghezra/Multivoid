@@ -4,6 +4,7 @@
 #include "coop/session/subsystems.h"
 #include "coop/shots/rpg_sync.h"
 
+#include "coop/props/child_prop_break.h"
 #include "coop/world/argy_spawner.h"
 #include "coop/world/balance_sync.h"
 #include "coop/props/open_container_sync.h"
@@ -185,6 +186,7 @@ void ConnectReplayForSlot(int slot) {
     coop::kerfus_lanes::OnPeerWorldReady(slot);  // and every Kerfus's on, charging and energy
     coop::sat_console_sync::OnPeerWorldReady(slot);  // every SAT console's lines and busy flag
     coop::argy_spawner::OnPeerWorldReady(slot);  // the argy spawners read the player nearest them
+    coop::child_prop_break::OnPeerWorldReady(slot);  // the child props broken this session, gone on the joiner too
     // Deliver the current position of any save-authoritative chipPile the host moved in this
     // joiner's connect window (the move's convert was dropped pre-world, and chipPiles carry no
     // position in the snapshot). After the snapshot, so the join gate holds it behind the snapshot's spawns; the

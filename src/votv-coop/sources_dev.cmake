@@ -276,6 +276,7 @@ set(VOTVCOOP_DEV_SOURCES
     src/coop/dev/nametag_drill.cpp
     src/coop/dev/argy_drill.cpp
     src/coop/dev/laser_drill.cpp
+    src/coop/dev/break_birth_drill.cpp
     src/coop/dev/equip_drill.cpp
     src/coop/dev/fall_drill.cpp
     src/coop/dev/atv_spawn_drill.cpp

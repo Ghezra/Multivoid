@@ -21,6 +21,7 @@
 #include "coop/creatures/furfur_sight.h"  // CLIENT->HOST a client saw the Furfur
 #include "coop/world/sleep_events.h"     // the host's waiting dreamer and a client's claim of it
 #include "coop/props/snowball_scale.h"  // a rolling snowball's size, the host's
+#include "coop/props/child_prop_break.h"  // a level building's child prop the host broke
 #include "coop/props/velocity_stick.h"  // a thrown blade's stick, the host's
 #include "coop/world/skullzone_sync.h"  // the skull ritual, the host's
 #include "coop/world/church_state_sync.h"  // the angry church's anger and harvests, the host's
@@ -819,6 +820,32 @@ bool HandleIntentEvent(net::Session& session,
         net::SnowballScalePayload p{};
         std::memcpy(&p, msg.payload, sizeof(p));
         coop::snowball_scale::OnScale(p);
+        break;
+    }
+    case net::ReliableKind::ChildPropHitAsk: {  // CLIENT->HOST -- a swing at a child prop (coop/props/child_prop_break)
+        if (session.role() != net::Role::Host || msg.senderPeerSlot < 1 || msg.senderPeerSlot >= coop::players::kMaxPeers ||
+            msg.payloadLen != sizeof(net::ChildPropHitAskPayload)) {
+            UE_LOGW("event_feed: ChildPropHitAsk dropped (role, sender slot %d or length %zu)", msg.senderPeerSlot,
+                    static_cast<size_t>(msg.payloadLen));
+            break;
+        }
+        net::ChildPropHitAskPayload p{};
+        std::memcpy(&p, msg.payload, sizeof(p));
+        if (p.cls.len > 31 || p.key.len > 31) break;
+        coop::child_prop_break::OnHitAsk(msg.senderPeerSlot, p);
+        break;
+    }
+    case net::ReliableKind::ChildPropBreak: {  // HOST->CLIENT -- a child prop the host broke (coop/props/child_prop_break)
+        if (session.role() != net::Role::Client || msg.senderPeerSlot != 0 ||
+            msg.payloadLen != sizeof(net::ChildPropBreakPayload)) {
+            UE_LOGW("event_feed: ChildPropBreak dropped (role, sender slot %d or length %zu)", msg.senderPeerSlot,
+                    static_cast<size_t>(msg.payloadLen));
+            break;
+        }
+        net::ChildPropBreakPayload p{};
+        std::memcpy(&p, msg.payload, sizeof(p));
+        if (p.cls.len > 31 || p.key.len > 31) break;
+        coop::child_prop_break::OnBreak(p);
         break;
     }
     case net::ReliableKind::SkullzoneState: {  // HOST->CLIENT -- the skull ritual's state (coop/world/skullzone_sync)

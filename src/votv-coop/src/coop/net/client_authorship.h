@@ -80,6 +80,7 @@ constexpr ClientAuthorship AuthorshipOf(ReliableKind k) {
     case ReliableKind::FurfurSeen:
     case ReliableKind::VelocityStickAsk:
     case ReliableKind::NestFeedAsk:
+    case ReliableKind::ChildPropHitAsk:
     case ReliableKind::GlueAsk:
     case ReliableKind::CoverIntent:
     case ReliableKind::FireExtIntent:
@@ -358,6 +359,7 @@ constexpr ClientAuthorship AuthorshipOf(ReliableKind k) {
     case ReliableKind::SkullzoneState:
     case ReliableKind::ChurchState:
     case ReliableKind::SnowballScale:
+    case ReliableKind::ChildPropBreak:
     case ReliableKind::NestFeedAnswer:
     case ReliableKind::LockerHeadState:
     case ReliableKind::LaptopTabState:

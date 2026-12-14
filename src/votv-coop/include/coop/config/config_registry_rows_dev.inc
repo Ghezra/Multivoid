@@ -873,6 +873,20 @@ CFG_ENUM(laser_drill, "laser_drill", "dev", "off", "off|run|red|trace", "VOTVCOO
     "`rig: VERDICT laser`. red (on the client) -- the row is left out, so the client's copy damages its box copy and "
     "the drill must FAIL. trace (the host alone) -- a super laser with a pinned box in its beam, a pinned box alone and "
     "a super laser with a loose box in its beam; who destroys each box is logged. Lines tagged [LASER-DRILL].")
+CFG_ENUM(break_birth_drill, "break_birth_drill", "dev", "off", "off|barrel|door|clienthit", "VOTVCOOP_BREAK_BIRTH_DRILL",
+    "Drill (BOTH peers), what a client's break of a shared prop makes (coop/props/verb_birth). barrel -- the host spawns "
+    "a rad barrel 3 m before it; the client runs its copy's `broken`, and once its shards rest says how many it made and "
+    "how many drop intents it sent. PASS when the host accepted as many shard births from slot 1, FAIL when fewer. The "
+    "host says `rig: VERDICT break-birth`. door -- the host breaks a bunkhouse door by a lethal addDamage; PASS when the "
+    "client's copy of the door is gone and the loose door stands there. clienthit -- the client (its join pose seeded by a "
+    "door) swings a crowbar at it until its copy goes (at most 40); PASS when the host's door is gone. Every mode also lists the bunkhouse doors each peer holds. Red: "
+    "verb_birth_off=1 on the client. Lines tagged [BREAK-BIRTH].")
+CFG_FLAG(child_prop_break_off, "child_prop_break_off", "dev", false, "VOTVCOOP_CHILD_PROP_BREAK_OFF",
+    "Never set in a shipped run: coop/props/child_prop_break sends nothing, so a child prop the host breaks (a bunkhouse "
+    "door) stays on every client (the break-birth drill's door red).")
+CFG_FLAG(verb_birth_off, "verb_birth_off", "dev", false, "VOTVCOOP_VERB_BIRTH_OFF",
+    "Never set in a shipped run: coop/props/verb_birth takes no watch, so a client's verb on a shared prop leaves what it "
+    "makes on that client alone (the break-birth drill's red).")
 
 // The sibling row files that follow (the prop key index probes on): config_registry_rows_dev_siblings.inc.
 #include "coop/config/config_registry_rows_dev_siblings.inc"

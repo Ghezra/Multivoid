@@ -34,7 +34,7 @@ inline constexpr uint32_t kMagic = 0x564D5450u;
 // This file is past the 1500-line hard cap and stays there: it is the single-feature exception the
 // rule names. One wire format, whose enum, payload structs and static_asserts are read together;
 // splitting it would put a kind's number in one file and its bytes in another.
-inline constexpr uint16_t kProtocolVersion = 447;
+inline constexpr uint16_t kProtocolVersion = 448;
 
 // The build line. Ghezra/Multivoid's builds are their own line, shown "bg283" where upstream's are "b283": its numbers
 // are minted apart from upstream's, so the same number names two different wires. A line build sets kLineBit, and
@@ -1894,6 +1894,12 @@ enum class ReliableKind : uint16_t {
     // HOST->ALL: a rolling snowball's size after its own hit or action changed it (coop/props/snowball_scale). Never
     // relayed; not pre-world. SnowballScalePayload.
     SnowballScale = 542,
+    // HOST->ALL: a level building's child prop (a bunkhouse door) the host broke, by its class and portable wire key
+    // (coop/props/child_prop_break); a joiner gets this session's at its world-ready. Never relayed. ChildPropBreakPayload.
+    ChildPropBreak = 543,
+    // CLIENT->HOST: this client's swing landed on a child prop (coop/props/child_prop_break): the host judges it as a hit
+    // intent (coop/player/hit_judge) and runs the prop's own addDamage. ChildPropHitAskPayload.
+    ChildPropHitAsk = 544,
     // CLIENT->HOST a glue point its player's glue bottle left on a prop (coop/props/joint_sync): the host judges it and
     // makes it on its copy of that prop, sent to all as GlueBorn. Never relayed; not pre-world. GlueBornPayload.
     GlueAsk = 484,
@@ -4224,6 +4230,22 @@ struct SnowballScalePayload {
     float    sx, sy, sz;    // 12 -- its actor scale
 };
 static_assert(sizeof(SnowballScalePayload) == 48, "SnowballScalePayload must be 48 bytes");
+
+// A broken child prop (ChildPropBreak).
+struct ChildPropBreakPayload {
+    WireKey cls;  // 32 -- its class name
+    WireKey key;  // 32 -- its portable wire key (mv_ + 16 hex)
+};
+static_assert(sizeof(ChildPropBreakPayload) == 64, "ChildPropBreakPayload must be 64 bytes");
+
+// A client's swing at a child prop (ChildPropHitAsk).
+struct ChildPropHitAskPayload {
+    WireKey cls;       // 32 -- its class name
+    WireKey key;       // 32 -- its portable wire key
+    float   damage;    // 4  -- the swing's claimed damage
+    float   hitLoc[3]; // 12 -- the point it struck
+};
+static_assert(sizeof(ChildPropHitAskPayload) == 80, "ChildPropHitAskPayload must be 80 bytes");
 
 // The angry church's state (ChurchState): its `angry` and `harvests`.
 struct ChurchStatePayload {
