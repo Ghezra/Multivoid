@@ -22,6 +22,9 @@
 #include "ue_wrap/core/reflection.h"
 #include "ue_wrap/engine/engine.h"
 #include "ue_wrap/engine/engine_pawn.h"
+#include "ue_wrap/core/script_gate.h"
+#include "ue_wrap/facts/function_row.h"
+#include "coop/player/remote_player.h"
 
 #include <windows.h>
 
@@ -53,11 +56,11 @@ constexpr uint64_t       kCheckMs  = 250;
 constexpr uint64_t       kBoundMs  = 150000;   // any step to its event; past it the run says INVALID
 constexpr int            kMaxSwings = 40;      // clienthit: a crowbar swing deals 10, so a door takes many, as a player swings on
 
-enum class Mode : uint8_t { Off, Barrel, Door, ClientHit };
+enum class Mode : uint8_t { Off, Barrel, Door, ClientHit, Stump };
 Mode TheMode() {
     static const Mode m = [] {
         const std::string v = coop::config::ResolveEnum(::coop::config_registry::rows::break_birth_drill);
-        return v == "barrel" ? Mode::Barrel : v == "door" ? Mode::Door : v == "clienthit" ? Mode::ClientHit : Mode::Off;
+        return v == "barrel" ? Mode::Barrel : v == "door" ? Mode::Door : v == "clienthit" ? Mode::ClientHit : v == "stump" ? Mode::Stump : Mode::Off;
     }();
     return m;
 }
@@ -345,6 +348,137 @@ void ClientHitTick() {
     }
 }
 
+// stump: the host spawns a stump 1.5 m before the client's puppet; the client swings a crowbar at it until it goes. The
+// stump's own addDamage punches lib.getMainPlayer(): each peer counts the punches its own player takes (a watch on
+// mainPlayer_C.punch). PASS when the swinger took the punch, the host none, and the host's stump is gone.
+UE_FACT_FN(kRowPunch, "break_birth_drill", L"mainPlayer_C", L"punch", Declared);
+constexpr int kTagPunch = 0x42425031;  // 'BBP1'
+int  g_punches = 0;
+bool g_punchWatched = false;
+ue_wrap::script_gate::Verdict OnPunchPre(const ue_wrap::script_gate::Call& c) {
+    if (c.object && c.object == coop::players::Registry::Get().Local()) ++g_punches;
+    return ue_wrap::script_gate::Verdict::Run;
+}
+void WatchPunch() {
+    if (!g_punchWatched) g_punchWatched = ue_wrap::script_gate::WatchName(kRowPunch, kTagPunch, &OnPunchPre, nullptr);
+}
+void* NearestStump(const ue_wrap::FVector& at) {
+    const std::vector<void*> v = Near(L"prop_stump_C", at);
+    return v.empty() ? nullptr : v[0];
+}
+
+void HostStumpTick(coop::net::Session* s) {
+    WatchPunch();
+    switch (g_step) {
+    case Step::Arm: {
+        if (!coop::host_world_settle::Settled() || !s->IsSlotWorldReady(1)) return;
+        if (!DC::SeenHas(std::string(kHead) + "c1 ready")) return;
+        coop::RemotePlayer* rp = coop::players::Registry::Get().Puppet(1);
+        void* const body = rp && rp->valid() && rp->HasPose() ? rp->GetActor() : nullptr;
+        ue_wrap::FVector at{};
+        ue_wrap::FRotator rot{};
+        if (!body || !E::TryGetActorLocation(body, at) || !E::TryGetActorRotation(body, rot)) return;
+        const float yaw = rot.Yaw * 3.14159265f / 180.f;
+        g_spot = ue_wrap::FVector{at.X + 150.f * std::cos(yaw), at.Y + 150.f * std::sin(yaw), at.Z - 60.f};
+        void* st = ue_wrap::item_spawn::Spawn(L"prop_stump_C", g_spot);
+        if (!st) { HostEnds(RV::Outcome::Invalid, "the stump did not spawn"); return; }
+        g_barrel.Set(st);
+        g_punches = 0;
+        char line[128];
+        std::snprintf(line, sizeof(line), "%shost stump %.0f %.0f %.0f", kHead, g_spot.X, g_spot.Y, g_spot.Z);
+        UE_LOGI("%s", line);
+        DC::Say(line);
+        Next(Step::Await);
+        return;
+    }
+    case Step::Await: {
+        std::string rest;
+        if (DC::SeenRestOf(std::string(kHead) + "c1 stump ", &rest)) {
+            int punched = -1, swings = -1;
+            std::sscanf(rest.c_str(), "punched=%d swings=%d", &punched, &swings);
+            const bool gone = !g_barrel.Get();
+            char why[200];
+            std::snprintf(why, sizeof(why), "slot 1 swung %d time(s), took %d punch(es); the host took %d; the host's stump %s",
+                          swings, punched, g_punches, gone ? "is gone" : "stands");
+            HostEnds(punched >= 1 && g_punches == 0 && gone ? RV::Outcome::Pass : RV::Outcome::Fail, why);
+        } else if (DC::SeenRestOf(std::string(kHead) + "c1 done ", &rest)) {
+            HostEnds(RV::Outcome::Invalid, "client: " + rest);
+        } else if (Expired()) {
+            HostEnds(RV::Outcome::Invalid, "the client never swung at the stump");
+        }
+        return;
+    }
+    default:
+        return;
+    }
+}
+
+void ClientStumpTick() {
+    WatchPunch();
+    void* const me = coop::players::Registry::Get().Local();
+    switch (g_step) {
+    case Step::Arm:
+        if (!coop::net_pump::HasAnnouncedWorldReady() || !me) return;
+        coop::dev::drill_hand::TakeIntoHandNow(L"crowbar", L"prop_crowbar_C");
+        ClientSays("ready");
+        Next(Step::Copy);
+        return;
+    case Step::Copy: {
+        std::string rest;
+        if (!DC::SeenRestOf(std::string(kHead) + "host stump ", &rest)) {
+            if (Expired()) { ClientSays("done invalid the host never spawned the stump"); Next(Step::Done); }
+            return;
+        }
+        std::sscanf(rest.c_str(), "%f %f %f", &g_spot.X, &g_spot.Y, &g_spot.Z);
+        if (!NearestStump(g_spot)) {
+            if (Expired()) { ClientSays("done invalid no copy of the stump came"); Next(Step::Done); }
+            return;
+        }
+        g_punches = 0;
+        Next(Step::Aim);
+        return;
+    }
+    case Step::Aim: {
+        void* const st = NearestStump(g_spot);
+        void* const pc = me ? E::GetController(me) : nullptr;
+        ue_wrap::FVector eye{}, d{};
+        if (!st || !pc || !E::TryGetActorLocation(st, d) || !E::TryGetActorLocation(me, eye)) {
+            ClientSays("done invalid the stump or the view was lost");
+            Next(Step::Done);
+            return;
+        }
+        eye.Z += 60.f;
+        const float dx = d.X - eye.X, dy = d.Y - eye.Y, dz = d.Z + 20.f - eye.Z;
+        E::SetControlRotation(pc, ue_wrap::FRotator{std::atan2(dz, std::sqrt(dx * dx + dy * dy)) * 57.29578f,
+                                                    std::atan2(dy, dx) * 57.29578f, 0.f});
+        if (::GetTickCount64() - g_stepMs < 2000) return;
+        g_swings = 0;
+        g_swingMs = 0;
+        Next(Step::Swing);
+        return;
+    }
+    case Step::Swing: {
+        const uint64_t now = ::GetTickCount64();
+        if (now < g_swingMs) return;
+        if (g_swings >= 10 || !NearestStump(g_spot)) {
+            char line[96];
+            std::snprintf(line, sizeof(line), "stump punched=%d swings=%d", g_punches, g_swings);
+            ClientSays(line);
+            Next(Step::Done);
+            return;
+        }
+        ue_wrap::ParamFrame f(R::FindDispatchFunctionCached(R::ClassOf(me), L"attack"));
+        const bool ran = f.valid() && ue_wrap::Call(me, f);
+        ++g_swings;
+        g_swingMs = now + 1500;
+        UE_LOGI("%sclient: stump swing %d (ran=%d, hit=%d)", kHead, g_swings, ran ? 1 : 0, ran && f.Get<bool>(L"hit") ? 1 : 0);
+        return;
+    }
+    default:
+        return;
+    }
+}
+
 void HostTick(coop::net::Session* s) {
     switch (g_step) {
     case Step::Arm: {
@@ -460,6 +594,11 @@ void Tick(coop::net::Session* s) {
         ListDoors(host);
     }
     if (g_step == Step::Done) return;
+    if (TheMode() == Mode::Stump) {
+        if (host) HostStumpTick(s);
+        else ClientStumpTick();
+        return;
+    }
     if (TheMode() == Mode::ClientHit) {
         if (host) HostHitTick(s);
         else ClientHitTick();
