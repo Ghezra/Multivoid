@@ -6,6 +6,7 @@
 #include "coop/config/config_registry.h"
 #include "coop/dev/drill_chat.h"
 #include "coop/dev/drill_hand.h"
+#include "coop/player/hand_item.h"
 #include "coop/element/element.h"
 #include "coop/element/registry.h"
 #include "coop/net/session.h"
@@ -20,6 +21,7 @@
 #include "ue_wrap/core/call.h"
 #include "ue_wrap/core/log.h"
 #include "ue_wrap/core/reflection.h"
+#include "ue_wrap/core/reflection_props.h"
 #include "ue_wrap/engine/engine.h"
 #include "ue_wrap/engine/engine_pawn.h"
 #include "ue_wrap/core/script_gate.h"
@@ -56,11 +58,11 @@ constexpr uint64_t       kCheckMs  = 250;
 constexpr uint64_t       kBoundMs  = 150000;   // any step to its event; past it the run says INVALID
 constexpr int            kMaxSwings = 40;      // clienthit: a crowbar swing deals 10, so a door takes many, as a player swings on
 
-enum class Mode : uint8_t { Off, Barrel, Door, ClientHit, Stump, Vent };
+enum class Mode : uint8_t { Off, Barrel, Door, ClientHit, Stump, Vent, Comet };
 Mode TheMode() {
     static const Mode m = [] {
         const std::string v = coop::config::ResolveEnum(::coop::config_registry::rows::break_birth_drill);
-        return v == "barrel" ? Mode::Barrel : v == "door" ? Mode::Door : v == "clienthit" ? Mode::ClientHit : v == "stump" ? Mode::Stump : v == "vent" ? Mode::Vent : Mode::Off;
+        return v == "barrel" ? Mode::Barrel : v == "door" ? Mode::Door : v == "clienthit" ? Mode::ClientHit : v == "stump" ? Mode::Stump : v == "vent" ? Mode::Vent : v == "comet" ? Mode::Comet : Mode::Off;
     }();
     return m;
 }
@@ -589,6 +591,135 @@ void ClientVentTick() {
     }
 }
 
+// comet: the client, its join pose seeded on open ground facing away from the base (the rig's SEED), fires the comet
+// rifle once (its playerHandUse_LMB). Each peer counts the explosions begun here (a watch on explosion_C's begin play)
+// and the comets alive. HOST: once the comet it holds is gone, a blast is PASS and none FAIL; the client then says how
+// many blasts it was shown.
+UE_FACT_FN(kRowBlast, "break_birth_drill", L"explosion_C", L"ReceiveBeginPlay", Declared);
+constexpr int kTagBlast = 0x42424231;  // 'BBB1'
+int  g_blasts = 0;
+bool g_blastWatched = false;
+bool g_cometSeen = false;
+void OnBlastPost(const ue_wrap::script_gate::Call& /*c*/) { ++g_blasts; }
+void WatchBlast() {
+    if (!g_blastWatched) g_blastWatched = ue_wrap::script_gate::WatchName(kRowBlast, kTagBlast, nullptr, &OnBlastPost);
+}
+int LiveComets() {
+    int n = 0;
+    for (void* o : R::FindObjectsByClass(L"prop_comet_C"))
+        n += o && R::IsLive(o) && !R::NameStartsWith(R::NameOf(o), L"Default__");
+    return n;
+}
+
+void HostCometTick(coop::net::Session* s) {
+    WatchBlast();
+    switch (g_step) {
+    case Step::Arm:
+        if (!coop::host_world_settle::Settled() || !s->IsSlotWorldReady(1)) return;
+        if (!DC::SeenHas(std::string(kHead) + "c1 fired")) return;
+        g_blasts = 0;
+        g_cometSeen = false;
+        Next(Step::Await);
+        return;
+    case Step::Await: {
+        const int comets = LiveComets();
+        if (comets > 0) { g_cometSeen = true; return; }
+        if (!g_cometSeen) {
+            if (Expired()) HostEnds(RV::Outcome::Invalid, "no comet came to the host");
+            return;
+        }
+        char line[128];
+        std::snprintf(line, sizeof(line), "%shost comet gone blasts=%d", kHead, g_blasts);
+        UE_LOGI("%s", line);
+        DC::Say(line);
+        Next(Step::DoorSeen);
+        return;
+    }
+    case Step::DoorSeen: {
+        std::string rest;
+        if (DC::SeenRestOf(std::string(kHead) + "c1 comet ", &rest)) {
+            int shown = -1;
+            std::sscanf(rest.c_str(), "blasts=%d", &shown);
+            char why[160];
+            std::snprintf(why, sizeof(why), "the host's comet ended with %d blast(s); slot 1 was shown %d", g_blasts, shown);
+            HostEnds(g_blasts >= 1 && shown >= 1 ? RV::Outcome::Pass : RV::Outcome::Fail, why);
+        } else if (Expired()) {
+            HostEnds(RV::Outcome::Invalid, "the client never said its blasts");
+        }
+        return;
+    }
+    default:
+        return;
+    }
+}
+
+void ClientCometTick() {
+    WatchBlast();
+    void* const me = coop::players::Registry::Get().Local();
+    switch (g_step) {
+    case Step::Arm:
+        if (!coop::net_pump::HasAnnouncedWorldReady() || !me) return;
+    {
+        // The comet rifle's hand-write row is `rifle` (found on the rig 2026-12-14); other spellings follow in case it moves, each given a
+        // second for the hand to make its actor (the write itself takes any name).
+        static const wchar_t* const kRows[] = {L"rifle", L"rifleComet", L"riflecomet", L"rifle_comet", L"cometRifle", L"cometrifle",
+                                               L"comet_rifle", L"comet"};
+        static int s_try = -1;
+        static uint64_t s_triedMs = 0;
+        const uint64_t now = ::GetTickCount64();
+        void* const gun = coop::hand_item::LocalHandActor();
+        if (gun && R::ClassNameOf(gun) == L"prop_rifleComet_C") {
+            UE_LOGI("%sclient: the comet rifle is in the hand (row %ls)", kHead, kRows[s_try]);
+            Next(Step::Aim);
+            return;
+        }
+        if (s_try >= 0 && now - s_triedMs < 1000) return;
+        if (++s_try >= static_cast<int>(sizeof(kRows) / sizeof(kRows[0]))) {
+            ClientSays("done invalid no row put the comet rifle in the hand");
+            Next(Step::Done);
+            return;
+        }
+        s_triedMs = now;
+        UE_LOGI("%sclient: trying the comet rifle as row %ls (write=%d)", kHead, kRows[s_try],
+                coop::dev::drill_hand::TakeIntoHandNow(kRows[s_try], L"prop_rifleComet_C") ? 1 : 0);
+        return;
+    }
+    case Step::Aim: {
+        if (void* const pc = E::GetController(me)) {
+            ue_wrap::FRotator r = E::GetControlRotation(pc);
+            r.Pitch = -8.f;
+            E::SetControlRotation(pc, r);
+        }
+        if (::GetTickCount64() - g_stepMs < 3000) return;
+        void* const gun = coop::hand_item::LocalHandActor();
+        ue_wrap::ParamFrame f(gun ? R::FindDispatchFunctionCached(R::ClassOf(gun), L"playerHandUse_LMB") : nullptr);
+        const bool ran = f.valid() && (f.Set<void*>(L"player", me), true) && ue_wrap::Call(gun, f);
+        UE_LOGI("%sclient: the comet rifle fired (gun=%d, ran=%d)", kHead, gun ? 1 : 0, ran ? 1 : 0);
+        if (!ran) { ClientSays("done invalid the comet rifle did not fire"); Next(Step::Done); return; }
+        g_blasts = 0;
+        ClientSays("fired");
+        Next(Step::Copy);
+        return;
+    }
+    case Step::Copy: {
+        std::string rest;
+        if (!DC::SeenRestOf(std::string(kHead) + "host comet gone ", &rest)) {
+            if (Expired()) { ClientSays("done invalid the host never said its comet ended"); Next(Step::Done); }
+            return;
+        }
+        // The host's blast went out before its line: shown here once it begins, or none by the bound.
+        if (g_blasts == 0 && !Expired()) return;
+        char line[64];
+        std::snprintf(line, sizeof(line), "comet blasts=%d", g_blasts);
+        ClientSays(line);
+        Next(Step::Done);
+        return;
+    }
+    default:
+        return;
+    }
+}
+
 void HostTick(coop::net::Session* s) {
     switch (g_step) {
     case Step::Arm: {
@@ -704,6 +835,11 @@ void Tick(coop::net::Session* s) {
         ListDoors(host);
     }
     if (g_step == Step::Done) return;
+    if (TheMode() == Mode::Comet) {
+        if (host) HostCometTick(s);
+        else ClientCometTick();
+        return;
+    }
     if (TheMode() == Mode::Vent) {
         if (host) HostVentTick(s);
         else ClientVentTick();
