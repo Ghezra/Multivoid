@@ -12,6 +12,7 @@ set(VOTVCOOP_EVENTS_SOURCES
     src/coop/world/arir_ship_sync.cpp
     src/coop/world/hole_sync.cpp
     src/coop/creatures/firetank_sync.cpp
+    src/coop/creatures/wisp_zap_sync.cpp
     src/coop/creatures/gray_sync.cpp
     src/coop/world/anomaly_ask.cpp
     src/coop/world/hexpillar_sync.cpp

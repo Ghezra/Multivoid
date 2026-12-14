@@ -829,6 +829,9 @@ CFG_FLAG(hunt_nest_off, "hunt_nest_off", "dev", false, "VOTVCOOP_HUNT_NEST_OFF",
 CFG_FLAG(krampus_fireball_off, "krampus_fireball_off", "dev", false, "VOTVCOOP_KRAMPUS_FIREBALL_OFF",
     "Developer red arm of the entity probe's krampusfire mode: never set. A Krampus's fireballs are left out of the "
     "catch and stay on the host, as before.")
+CFG_FLAG(wisp_zap_off, "wisp_zap_off", "dev", false, "VOTVCOOP_WISP_ZAP_OFF",
+    "Developer red arm of the entity probe's wispzap mode: never set. The host's Thunder Wisp zaps are not sent, so a "
+    "client sees no beam or thunder, as before.")
 CFG_FLAG(birch_kill_off, "birch_kill_off", "dev", false, "VOTVCOOP_BIRCH_KILL_OFF",
     "Developer red arm of the entity probe's birchkill mode: never set. A client's body leaves the host's Killer "
     "Birch's overlap list, so its kill reaches no client, as before.")

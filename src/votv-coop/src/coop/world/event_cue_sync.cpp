@@ -30,6 +30,7 @@
 #include "coop/creatures/scout_target.h"
 #include "coop/world/hole_sync.h"
 #include "coop/creatures/firetank_sync.h"
+#include "coop/creatures/wisp_zap_sync.h"
 #include "coop/creatures/gray_sync.h"
 #include "coop/props/prop_act_self.h"
 #include "coop/interactables/serverbox_sync.h"
@@ -320,6 +321,7 @@ void OnReliable(const coop::net::EventCuePayload& payload) {
     if (coop::prank_sync::OnCue(payload)) return;  // the jumping alien's or the ominous bunny's show or hide
     if (coop::hole_sync::OnCue(payload)) return;      // the Hole Repair's bottom room
     if (coop::firetank_sync::OnCue(payload)) return;  // the Firetank's flame
+    if (coop::wisp_zap_sync::OnCue(payload)) return;  // the Thunder Wisp's zap
     if (coop::gray_sync::OnCue(payload)) return;      // the Grays' ATV lockout
     if (coop::hexpillar_sync::OnCue(payload)) return; // the basalt pillars' rise
     if (coop::agrav_sync::OnCue(payload)) return;  // the Ariral float's show

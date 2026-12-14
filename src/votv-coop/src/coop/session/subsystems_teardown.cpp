@@ -198,6 +198,7 @@
 #include "coop/world/flyover_sync.h"    // the sixth week's flyovers on every machine
 #include "coop/world/hole_sync.h"       // the Hole Repair opens on every machine
 #include "coop/creatures/firetank_sync.h"  // the Firetank's flame on every machine
+#include "coop/creatures/wisp_zap_sync.h"  // the Thunder Wisp's zap on every machine
 #include "coop/creatures/gray_sync.h"      // the Grays' touch and ATV lockout on every machine
 #include "coop/world/sirenpost_sync.h"     // the siren post in one place for every player
 #include "coop/world/wanderer_sync.h"     // the ghost log, booth, sheet ghost and William in one place
@@ -455,6 +456,7 @@ DisconnectStats DisconnectAll(DisconnectEdge edge) {
     coop::scout_target::OnDisconnect();
     coop::hole_sync::OnDisconnect();
     coop::firetank_sync::OnDisconnect();
+    coop::wisp_zap_sync::OnDisconnect();
     coop::gray_sync::OnDisconnect();
     coop::anomaly_ask::OnDisconnect();
     coop::hexpillar_sync::OnDisconnect();
