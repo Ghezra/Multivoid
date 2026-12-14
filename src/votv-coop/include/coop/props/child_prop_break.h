@@ -4,7 +4,8 @@
 // no shared key: prop_element_tracker refuses it, and the destroy seam sends nothing for it. Its break runs on the host
 // (a client's damage on a prop it does not author is cancelled, coop/props/prop_damage_gate): `broken` or `broken_fire`
 // makes what it leaves -- a bunkhouse door's loose door, a fresh birth every peer gets -- and its physicsImpact then
-// destroys it. The host's copy went; every client's stood. Now the host's post watch on those two verbs, for a child-actor
+// destroys it. The host's copy went; every client's stood. Now the host's post watch on `broken` (and on its physicsImpact's
+// fireDamage, which runs `broken_fire` and then destroys it), for a child-actor
 // prop, sends ChildPropBreak with its class and its portable wire key (coop/element/portable_identity: the same on every
 // machine), and a client destroys its copy of that class with that key. A client's own swing at one, which the prop hit
 // target cannot claim (no element), is asked of the host here (ChildPropHitAsk) and judged as a hit intent. A joiner is sent every one broken this session at

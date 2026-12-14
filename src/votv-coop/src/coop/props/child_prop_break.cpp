@@ -37,9 +37,11 @@ namespace R  = ue_wrap::reflection;
 namespace E  = ue_wrap::engine;
 namespace SG = ue_wrap::script_gate;
 
-// Every class's two break verbs: a prop's `broken` and `broken_fire` (its physicsImpact runs one, then destroys it).
+// A prop's break: its `broken` (every class's, an impact's lethal hit) and its physicsImpact's fireDamage, which runs the
+// fire's `broken_fire` and then destroys the owner. The fire verb is read at the component's entry, since the reference
+// holds no any-class row of `broken_fire`.
 UE_FACT_FN(kRowBroken, "child_prop_break", nullptr, L"broken", AnyClass);
-UE_FACT_FN(kRowBrokenFire, "child_prop_break", nullptr, L"broken_fire", AnyClass);
+UE_FACT_FN(kRowFire, "child_prop_break", L"comp_physicsImpact_C", L"fireDamage", Declared);
 constexpr int kTag = 0x43504231;  // 'CPB1'
 
 N::Session* g_session = nullptr;
@@ -69,19 +71,44 @@ void Send(const std::wstring& cls, const std::wstring& key, int toSlot) {
     else g_session->SendReliableToSlot(toSlot, N::ReliableKind::ChildPropBreak, &p, sizeof(p));
 }
 
-void OnBrokenPost(const SG::Call& c) {
-    if (Off() || !g_session || !g_session->connected() || g_session->role() != N::Role::Host) return;
-    void* const o = c.object;
-    if (!o || !R::IsLive(o) || !E::IsChildActor(o) || !ue_wrap::prop::IsDescendantOfProp(o)) return;
-    const std::wstring key = coop::element::PortableWireKey(o);
-    const std::wstring cls = R::ClassNameOf(o);
-    if (key.empty() || cls.size() > 31) {
-        UE_LOGW("child_prop_break: host: a %ls broke with no portable key -- the clients keep theirs", cls.c_str());
-        return;
-    }
+bool Hosting() { return !Off() && g_session && g_session->connected() && g_session->role() == N::Role::Host; }
+
+void Broke(const std::wstring& cls, const std::wstring& key) {
     g_broken.emplace_back(cls, key);
     Send(cls, key, -1);
     UE_LOGI("child_prop_break: host: %ls %ls broke -- the clients told", cls.c_str(), key.c_str());
+}
+
+// A live child-actor prop's class and portable key; false (said once a class) when it has no portable key.
+bool Named(void* o, std::wstring& cls, std::wstring& key) {
+    if (!o || !R::IsLive(o) || !E::IsChildActor(o) || !ue_wrap::prop::IsDescendantOfProp(o)) return false;
+    key = coop::element::PortableWireKey(o);
+    cls = R::ClassNameOf(o);
+    if (key.empty() || cls.size() > 31) {
+        UE_LOGW("child_prop_break: host: a %ls broke with no portable key -- the clients keep theirs", cls.c_str());
+        return false;
+    }
+    return true;
+}
+
+void OnBrokenPost(const SG::Call& c) {
+    std::wstring cls, key;
+    if (Hosting() && Named(c.object, cls, key)) Broke(cls, key);
+}
+
+// fireDamage: the owner is named at the entry, while its parent chain still reads, and sent once the body destroyed it.
+void* g_fireOwner = nullptr;
+std::wstring g_fireCls, g_fireKey;
+SG::Verdict OnFirePre(const SG::Call& c) {
+    g_fireOwner = nullptr;
+    void* const owner = c.object ? R::OuterOf(c.object) : nullptr;
+    if (Hosting() && Named(owner, g_fireCls, g_fireKey)) g_fireOwner = owner;
+    return SG::Verdict::Run;
+}
+void OnFirePost(const SG::Call& /*c*/) {
+    void* const owner = g_fireOwner;
+    g_fireOwner = nullptr;
+    if (owner && !R::IsLive(owner)) Broke(g_fireCls, g_fireKey);
 }
 
 }  // namespace
@@ -90,7 +117,7 @@ void Install(N::Session* session) {
     g_session = session;
     if (g_installed) return;
     g_installed = SG::WatchName(kRowBroken, kTag, nullptr, &OnBrokenPost) &&
-                  SG::WatchName(kRowBrokenFire, kTag, nullptr, &OnBrokenPost);
+                  SG::WatchName(kRowFire, kTag, &OnFirePre, &OnFirePost);
     if (!g_installed) UE_LOGE("child_prop_break: a watch did not register -- a host break leaves the child prop on the clients");
     if (Off()) UE_LOGI("child_prop_break: red arm -- the host tells no one");
 }
