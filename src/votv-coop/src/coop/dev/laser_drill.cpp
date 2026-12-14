@@ -20,6 +20,7 @@
 #include "ue_wrap/core/reflection.h"
 #include "ue_wrap/core/reflection_props.h"
 #include "ue_wrap/core/script_gate.h"
+#include "ue_wrap/core/ufunction_hook.h"
 #include "ue_wrap/engine/engine.h"
 #include "ue_wrap/engine/engine_pawn.h"
 #include "ue_wrap/facts/function_row.h"
@@ -54,11 +55,11 @@ constexpr float    kBoxAheadCm   = 120.f;    // HOST: the box this far along the
 constexpr uint64_t kHeldMs       = 1000;     // CLIENT: its copy's beam held this long, four of the emitter's periods
 constexpr uint64_t kStepBoundMs  = 30000;    // any step to its event; past it the run says INVALID
 
-enum class Mode : uint8_t { Off, Run, Red };
+enum class Mode : uint8_t { Off, Run, Red, Trace };
 Mode TheMode() {
     static const Mode m = [] {
         const std::string v = coop::config::ResolveEnum(::coop::config_registry::rows::laser_drill);
-        return v == "run" ? Mode::Run : v == "red" ? Mode::Red : Mode::Off;
+        return v == "run" ? Mode::Run : v == "red" ? Mode::Red : v == "trace" ? Mode::Trace : Mode::Off;
     }();
     return m;
 }
@@ -288,8 +289,110 @@ void ClientTick() {
 
 }  // namespace
 
+// [dev] laser_drill=trace, the HOST alone: what removes a prop by a super laser. Three set-ups 4 m apart: a super
+// laser with a pinned box in its beam, a pinned box alone (the control), and a super laser with a loose box in its
+// beam. Each box's liveness is logged every 2 s for 40 s, and a post-hook on K2_DestroyActor names who destroys one.
+UE_FACT_FN(kRowTraceDestroy, "laser_drill", L"Actor", L"K2_DestroyActor", Declared);
+ue_wrap::CachedObjRef g_trBox[5], g_trLaser[2];
+void* g_trBoxRaw[5] = {};
+uint64_t g_trReadyMs = 0;
+int      g_trStep = 0;
+uint64_t g_trT0 = 0, g_trNext = 0;
+void OnTraceDestroy(void* actor, void* source, void* /*result*/) {
+    for (int i = 0; i < 5; ++i)
+        if (actor && actor == g_trBoxRaw[i]) {
+            const ue_wrap::ufunction_hook::CallerFrame f = ue_wrap::ufunction_hook::CurrentCallerFrame();
+            UE_LOGI("%shost: trace: box %d destroyed by %ls in %ls", kHead, i, source ? R::ClassNameOf(source).c_str() : L"native",
+                    f.function ? R::ToString(R::NameOf(f.function)).c_str() : L"native");
+        }
+}
+UE_FACT_FN(kRowTraceAddComp, "laser_drill", L"Actor", L"AddComponent", Declared);
+int g_trAddLines = 0;
+// Every AddComponent while the trace watches (the boxes' own spawn included), at most 40: the receiver, the caller.
+void OnTraceAddComp(void* actor, void* source, void* result) {
+    if (g_trStep < 1 || g_trStep > 2 || g_trAddLines >= 40) return;
+    ++g_trAddLines;
+    int box = -1;
+    for (int i = 0; i < 5; ++i)
+        if (actor && actor == g_trBoxRaw[i]) box = i;
+    void* const comp = ue_wrap::ufunction_hook::CurrentResult() ? *static_cast<void**>(ue_wrap::ufunction_hook::CurrentResult()) : nullptr;
+    const ue_wrap::ufunction_hook::CallerFrame f = ue_wrap::ufunction_hook::CurrentCallerFrame();
+    UE_LOGI("%shost: trace: AddComponent %ls on %ls (box %d) by %ls in %ls", kHead, comp ? R::ClassNameOf(comp).c_str() : L"null",
+            actor ? R::ClassNameOf(actor).c_str() : L"null", box, source ? R::ClassNameOf(source).c_str() : L"native",
+            f.function ? R::ToString(R::NameOf(f.function)).c_str() : L"native");
+}
+void* BoxInBeam(void* laser, bool pin) {
+    void* em = EmitterOf(laser);
+    ue_wrap::FVector ep{};
+    if (!em || !E::TryGetActorLocation(em, ep)) return nullptr;
+    const ue_wrap::FVector f = E::GetActorForwardVector(em);
+    return ue_wrap::item_spawn::Spawn(L"prop_container_cardboardBox_8x8x8_C",
+                                      ue_wrap::FVector{ep.X + f.X * kBoxAheadCm, ep.Y + f.Y * kBoxAheadCm, ep.Z + f.Z * kBoxAheadCm},
+                                      pin ? &Pin : nullptr, nullptr);
+}
+void TraceTick(coop::net::Session* s) {
+    const uint64_t now = ::GetTickCount64();
+    if (g_trStep == 0) {
+        if (!coop::host_world_settle::Settled() || !s->IsSlotWorldReady(1)) return;
+        // 20 s after the joiner's world is ready: the set-ups are born outside its join's replay.
+        if (!g_trReadyMs) g_trReadyMs = now;
+        if (now - g_trReadyMs < 20000) return;
+        void* me = coop::players::Registry::Get().Local();
+        ue_wrap::FVector at{};
+        ue_wrap::FRotator rot{};
+        if (!me || !E::TryGetActorLocation(me, at) || !E::TryGetActorRotation(me, rot)) return;
+        const ue_wrap::facts::Resolved res = ue_wrap::facts::Resolve(kRowTraceDestroy);
+        if (!res.Fn() || !ue_wrap::ufunction_hook::InstallPostHook(res, &OnTraceDestroy, true))
+            UE_LOGW("%shost: trace: the destroy hook did not install", kHead);
+        const ue_wrap::facts::Resolved ra = ue_wrap::facts::Resolve(kRowTraceAddComp);
+        if (!ra.Fn() || !ue_wrap::ufunction_hook::InstallPostHook(ra, &OnTraceAddComp, true))
+            UE_LOGW("%shost: trace: the add-component hook did not install", kHead);
+        g_trStep = 1;  // the AddComponent log is open from before the first spawn
+        const float yaw = rot.Yaw * 3.14159265f / 180.f, fx = std::cos(yaw), fy = std::sin(yaw);
+        const ue_wrap::FVector a{at.X + kAheadCm * fx, at.Y + kAheadCm * fy, at.Z};
+        g_trLaser[0].Set(ue_wrap::item_spawn::Spawn(L"prop_lasertest_superLaser_C", a, &Pin, nullptr));
+        g_trBox[1].Set(ue_wrap::item_spawn::Spawn(L"prop_container_cardboardBox_8x8x8_C",
+                                                  ue_wrap::FVector{a.X - 400.f * fy, a.Y + 400.f * fx, a.Z}, &Pin, nullptr));
+        g_trBoxRaw[1] = g_trBox[1].Get();
+        g_trBox[3].Set(ue_wrap::item_spawn::Spawn(L"prop_container_crate_C",
+                                                  ue_wrap::FVector{a.X - 800.f * fy, a.Y + 800.f * fx, a.Z}, &Pin, nullptr));
+        g_trBox[4].Set(ue_wrap::item_spawn::Spawn(L"prop_crowbar_C",
+                                                  ue_wrap::FVector{a.X - 1200.f * fy, a.Y + 1200.f * fx, a.Z}, &Pin, nullptr));
+        g_trBoxRaw[3] = g_trBox[3].Get();
+        g_trBoxRaw[4] = g_trBox[4].Get();
+        g_trLaser[1].Set(ue_wrap::item_spawn::Spawn(L"prop_lasertest_superLaser_C",
+                                                    ue_wrap::FVector{a.X + 400.f * fy, a.Y - 400.f * fx, a.Z}, &Pin, nullptr));
+        g_trStep = 1;
+        return;
+    }
+    if (g_trStep == 1) {  // the emitters are child actors, read the tick after
+        g_trBox[0].Set(BoxInBeam(g_trLaser[0].Get(), true));
+        g_trBox[2].Set(BoxInBeam(g_trLaser[1].Get(), false));
+        for (int i = 0; i < 3; ++i) g_trBoxRaw[i] = g_trBox[i].Get();
+        UE_LOGI("%shost: trace: set up (boxes %d %d %d)", kHead, g_trBoxRaw[0] ? 1 : 0, g_trBoxRaw[1] ? 1 : 0, g_trBoxRaw[2] ? 1 : 0);
+        g_trT0 = now;
+        g_trStep = 2;
+        return;
+    }
+    if (g_trStep == 2 && now >= g_trNext) {
+        g_trNext = now + 2000;
+        UE_LOGI("%shost: trace: t=%llus pinned-in-beam %s, control %s, loose-in-beam %s, crate %s, crowbar %s", kHead,
+                static_cast<unsigned long long>((now - g_trT0) / 1000), g_trBox[0].Get() ? "live" : "gone",
+                g_trBox[1].Get() ? "live" : "gone", g_trBox[2].Get() ? "live" : "gone", g_trBox[3].Get() ? "live" : "gone",
+                g_trBox[4].Get() ? "live" : "gone");
+        if (now - g_trT0 >= 40000) {
+            UE_LOGI("%shost: trace DONE", kHead);
+            g_trStep = 3;
+        }
+    }
+}
+
 void Tick(coop::net::Session* s) {
     if (TheMode() == Mode::Off || !s || !s->running() || !s->connected()) return;
+    if (TheMode() == Mode::Trace) {
+        if (s->role() == coop::net::Role::Host && g_trStep < 3) TraceTick(s);
+        return;
+    }
     if (g_step == Step::Done) return;
     if (s->role() == coop::net::Role::Host) HostTick(s);
     else ClientTick();

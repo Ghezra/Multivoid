@@ -865,13 +865,14 @@ CFG_ENUM(argy_drill, "argy_drill", "dev", "off", "off|run|red", "VOTVCOOP_ARGY_D
     "ticks every 10 s) must have spawned prop_argy facing the client, and the client must hold a copy of it. The host says `rig: VERDICT argy`. "
     "red (on the host) -- the spawner is not recorded, so it reads the host, too far off: that frame spawns nothing "
     "and the drill must FAIL. Lines tagged [ARGY-DRILL].")
-CFG_ENUM(laser_drill, "laser_drill", "dev", "off", "off|run|red", "VOTVCOOP_LASER_DRILL",
+CFG_ENUM(laser_drill, "laser_drill", "dev", "off", "off|run|red|trace", "VOTVCOOP_LASER_DRILL",
     "Drill (BOTH peers), a laser's damage (spawn_authority's laserEmitter.damaging row): the host spawns a wire laser "
     "and a big box in its beam, pinned, and runs the laser's wirePass each frame, so the client's copy fires as well. "
     "Each peer counts the addDamage calls its own laser emitters make; the host must reach 3, and the client's copy, "
     "its beam on the box for a second, must make none, its emitter's timer refused once. The host says "
     "`rig: VERDICT laser`. red (on the client) -- the row is left out, so the client's copy damages its box copy and "
-    "the drill must FAIL. Lines tagged [LASER-DRILL].")
+    "the drill must FAIL. trace (the host alone) -- a super laser with a pinned box in its beam, a pinned box alone and "
+    "a super laser with a loose box in its beam; who destroys each box is logged. Lines tagged [LASER-DRILL].")
 
 // The sibling row files that follow (the prop key index probes on): config_registry_rows_dev_siblings.inc.
 #include "coop/config/config_registry_rows_dev_siblings.inc"
