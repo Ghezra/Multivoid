@@ -6,6 +6,9 @@
 
 #include "coop/creatures/owner_entity_sync.h"
 
+#include "coop/config/config.h"
+#include "coop/config/config_registry.h"
+
 #include "coop/net/protocol.h"
 #include "coop/net/session.h"
 #include "coop/player/players_registry.h"    // kMaxPeers
@@ -186,11 +189,28 @@ void OnSpawnPost(void* /*self*/, void* /*function*/, void* params) {
     Own(s, actor, classId, xt->TX, xt->TY, xt->TZ, YawOfQuat(xt->RotX, xt->RotY, xt->RotZ, xt->RotW));
 }
 
+// Whether the eye is a black fog's (its `fog`, written before its begin play by the fog's spawnGhost): each player's fog makes
+// its own eyes for that player, seen there alone, so a fog's eye is not owned on the lane. The red arm (fog_eyes_host_only)
+// owns it, as before: the host's alone, since a client's fog is refused its eyes there.
+bool LocalFogEye(void* eye) {
+    static const bool hostOnly = coop::config::ResolveFlag(coop::config_registry::rows::fog_eyes_host_only);
+    int32_t off = -1;
+    uint8_t mask = 0;
+    return !hostOnly && R::FindBoolProperty(R::ClassOf(eye), L"fog", off, mask) &&
+           (static_cast<const uint8_t*>(eye)[off] & mask) != 0;
+}
+
 // The eye's begin play, POST: it stands at its spawn transform now. A mirror's runs inside its spawn's mirror scope.
 void OnEyerBeginPlayPost(const ue_wrap::script_gate::Call& c) {
     if (!c.object || !GT::IsGameThread() || coop::prop_echo_suppress::InMirrorSpawnScope()) return;
     auto* s = g_session.load(std::memory_order_acquire);
     if (!s || !s->connected()) return;
+    if (LocalFogEye(c.object)) {
+        static uint32_t s_local = 0;
+        if (++s_local <= 3 || (s_local % 50) == 0)
+            UE_LOGI("owner_entity: a black fog's eye stays this player's own, not announced (#%u)", s_local);
+        return;
+    }
     for (const auto& m : g_mirrors)
         if (m.second.actor == c.object) return;
     ue_wrap::FVector at{};

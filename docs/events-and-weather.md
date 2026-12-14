@@ -83,9 +83,8 @@ funnel through the engine's finish-spawning call, where a client-side catch dest
 the host did not command (`coop/world/weather_event_births`). The black fog's whole show plays round the local
 camera and runs on its own clock for about three minutes, so the host's weather state carries whether one lives: a
 client spawns its own copy at the host's start, or at a join while it runs, and runs it out through its own fade at the host's end (a destroy from outside leaves the ambience muted and plays the end's thump, `[RD]` the blackFog blueprint); the
-eyes its timer spawns stay the host's, a client's copy refused them (`coop/world/weather_fog`) `[RD]` (the fork's first log probe, since replaced by the verdict drill `coop/dev/blackfog_probe`, not yet run on this build:
-the client's fog began and ended in the same second as the host's). Every player sees the host's eyes at its places (`coop/creatures/owner_entity_sync` owns an eye at its begin play, [#80](https://github.com/Ghezra/Multivoid/issues/80))
-`[V]` (`coop/dev/entity_probe`, `fogeyes`). The rolling fog's density follows a noise its
+eyes its timer spawns are each player's own: every player's copy of the fog makes its eyes, which stalk that player and are seen by that player alone, as one player's fog makes them (`coop/world/weather_fog`; `coop/creatures/owner_entity_sync` leaves an eye whose `fog` is set off the wire, where the game's night eyes, ticker_eyers', are shown to every player, [#80](https://github.com/Ghezra/Multivoid/issues/80))
+`[V]` (`coop/dev/entity_probe`, `fogeyes`: each peer holds its own fog's eyes and no other's; red `fog_eyes_host_only`, the host's eyes on every peer and none of a client's own). The rolling fog's density follows a noise its
 controller seeds at random on each peer; the host's state carries its time, pace and duration too, which a client writes on
 its copy (Ghezra/Multivoid issue 55). The actor rolls that time 0.2 s after it is made, so the host announces its fog only after the script gate has seen the roll, and a client's mirror, which rolls its own at the same delay, gets the host's time written back at once (`coop/world/weather_fog`).
 

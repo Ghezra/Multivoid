@@ -227,8 +227,11 @@ void KfixStep(bool host, uint64_t t) {
 }
 
 // VOTVCOOP_ENTITY_PROBE=fogeyes: the black fog's eyes (Ghezra/Multivoid issue 80). HOST 45 s: the black fog rolled
-// (mainGamemode spawnBlackFog). HOST each 10 s from 65 s: the fog's own spawnGhost, which makes an eye once the fog stands
-// whole. Every peer, each 3 s from 50 s (`[FOGEYES]`): its black fogs and its eyes (eyer_C), with the nearest three's places.
+// (mainGamemode spawnBlackFog). Every peer each 10 s from 50 s to 105 s: its own fog made whole once, and its spawnGhost,
+// which makes an eye while the fog holds. HOST 110 s: the hold spent, so the fog destroys its eyes and fades out, and a
+// client's copy follows. Every peer, each 3 s from 50 s (`[FOGEYES]`): its black fogs, its eyes (eyer_C) with the first four's
+// places, and how many are a fog's own (`fog` set; a shown mirror has none). Fixed: each peer holds its own fog's eyes and
+// no other's. Red (fog_eyes_host_only): a client holds none of its own and the host's as mirrors.
 float ProbeGetFloat(void* o, const wchar_t* n);   // entity_probe_18.cpp
 bool FogEyesMode() {
     static const bool v = coop::config::ReadEnv("VOTVCOOP_ENTITY_PROBE") == "fogeyes";
@@ -244,15 +247,29 @@ void FogEyesStep(bool host, uint64_t t) {
             if (std::strcmp(ev.name, "spawnBlackFog") == 0) ok = coop::dev::event_trigger::Trigger(ev);
         UE_LOGI("[FOGEYES] host: spawnBlackFog fired (ok=%d)", ok ? 1 : 0);
     }
-    static uint64_t s_ghostAt = 65000u;
-    if (host && t >= s_ghostAt && t < 140000u) {
+    static uint64_t s_ghostAt = 50000u;
+    static void* s_held = nullptr;   // the fog seen holding (its `a` the hold's count, past 1)
+    static bool s_ended = false;
+    if (host && !s_ended && t >= 110000u) {
+        s_ended = true;
+        for (void* f : R::FindObjectsByClass(L"blackFog_C"))
+            if (f && R::IsLive(f) && !R::NameStartsWith(R::NameOf(f), L"Default__") && ProbeGetFloat(f, L"a") > 1.f) {
+                SetFloat(f, L"a", 0.f);   // the hold spent: its next step destroys its eyes and fades out
+                UE_LOGI("[FOGEYES] host: the fog's hold spent");
+            }
+    }
+    if (t >= s_ghostAt && t < 105000u) {
         s_ghostAt = t + 10000u;
         for (void* f : R::FindObjectsByClass(L"blackFog_C")) {
             if (!f || !R::IsLive(f) || R::NameStartsWith(R::NameOf(f), L"Default__")) continue;
-            SetFloat(f, L"a", 1.f);   // the fog stood whole: its slow fade-in takes minutes
+            const float a = ProbeGetFloat(f, L"a");
+            if (a > 1.f) s_held = f;
+            if (a < 1.f && s_held == f) continue;   // fading out: the game's spawnGhost makes nothing then
+            if (a < 1.f) SetFloat(f, L"a", 1.f);   // fading in: full, the hold follows (its slow fade-in takes minutes)
             ue_wrap::ParamFrame gf(R::FindDispatchFunctionCached(R::ClassOf(f), L"spawnGhost"));
             const bool ran = gf.valid() && ue_wrap::Call(f, gf);
-            UE_LOGI("[FOGEYES] host: spawnGhost on the fog %p ran=%d (its a %.2f)", f, ran ? 1 : 0, ProbeGetFloat(f, L"a"));
+            UE_LOGI("[FOGEYES] %s: spawnGhost on the fog %p ran=%d (its a %.2f)", host ? "host" : "client", f, ran ? 1 : 0,
+                    ProbeGetFloat(f, L"a"));
         }
     }
     static uint64_t s_report = 0;
@@ -262,18 +279,21 @@ void FogEyesStep(bool host, uint64_t t) {
     for (void* f : R::FindObjectsByClass(L"blackFog_C"))
         if (f && R::IsLive(f) && !R::NameStartsWith(R::NameOf(f), L"Default__")) ++fogs;
     std::string places;
-    int eyes = 0;
+    int eyes = 0, fogOwn = 0;
     for (void* e : R::FindObjectsByClass(L"eyer_C")) {
         ue_wrap::FVector q{};
         if (!e || !R::IsLive(e) || R::NameStartsWith(R::NameOf(e), L"Default__") || !E::TryGetActorLocation(e, q)) continue;
+        int32_t off = -1;
+        uint8_t mask = 0;
+        if (R::FindBoolProperty(R::ClassOf(e), L"fog", off, mask) && (static_cast<const uint8_t*>(e)[off] & mask)) ++fogOwn;
         if (++eyes <= 4) {
             char b[64];
             std::snprintf(b, sizeof(b), " (%.0f,%.0f,%.0f)", q.X, q.Y, q.Z);
             places += b;
         }
     }
-    UE_LOGI("[FOGEYES] %s t=%llu: black fogs %d, eyes %d:%s", host ? "host" : "client", static_cast<unsigned long long>(t / 1000u), fogs,
-            eyes, places.c_str());
+    UE_LOGI("[FOGEYES] %s t=%llu: black fogs %d, eyes %d (a fog's own %d):%s", host ? "host" : "client",
+            static_cast<unsigned long long>(t / 1000u), fogs, eyes, fogOwn, places.c_str());
     if (host && t >= 147000u) UE_LOGI("[ENTITY] done");
 }
 

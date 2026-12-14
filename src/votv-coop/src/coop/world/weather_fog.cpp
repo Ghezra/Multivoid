@@ -36,8 +36,9 @@ namespace E  = ue_wrap::engine;
 namespace WS = ue_wrap::world_singleton;
 
 UE_FACT_FN(kRowSpawnFog, "weather_fog", L"daynightCycle_C", L"spawnFog", Declared);
-// The black fog's eyes: its timer spawns eyer_C creatures round the world, shared-world content a client's copy of the
-// fog must not make (refused at the script gate on a client).
+// The black fog's eyes: its timer spawns eyer_C creatures round the world that stalk the local player. Each player's copy of
+// the fog makes its own, seen by that player alone (coop/creatures/owner_entity_sync keeps a fog's eye off the wire), as
+// one player's fog makes them for that player. The red arm (fog_eyes_host_only) refuses a client's at the script gate.
 UE_FACT_FN(kRowSpawnGhost, "weather_fog", L"blackFog_C", L"spawnGhost", Declared);
 namespace sg = ue_wrap::script_gate;
 constexpr int kGhostTag = 0x42464731;  // 'BFG1'
@@ -195,7 +196,8 @@ void StepBlackEnd() {
 }
 
 sg::Verdict OnSpawnGhostPre(const sg::Call&) {
-    return g_isClient.load(std::memory_order_acquire) ? sg::Verdict::Cancel : sg::Verdict::Run;
+    static const bool hostOnly = ::coop::config::ResolveFlag(::coop::config_registry::rows::fog_eyes_host_only);
+    return hostOnly && g_isClient.load(std::memory_order_acquire) ? sg::Verdict::Cancel : sg::Verdict::Run;
 }
 
 // weather_fog_time_off, the a1 drill's red arm (fog): never set; the client leaves the noise as it rolled it.
@@ -295,7 +297,7 @@ bool Install(bool isHost) {
     if (g_ghostWatch && !g_ghostSettledSaid && sg::NameWatchSettled(kRowSpawnGhost, kGhostTag)) {   // registered is not live
         g_ghostSettledSaid = true;
         if (!sg::NameWatchLive(kRowSpawnGhost, kGhostTag))
-            UE_LOGE("weather_fog: the watch on blackFog_C spawnGhost is dead -- a client's own black fog spawns its eyes");
+            UE_LOGE("weather_fog: the watch on blackFog_C spawnGhost is dead -- the red arm cannot refuse a client's fog eyes");
     }
     if (!g_graphWatch && sg::WatchName(kRowFogGraph, kFogGraphTag, nullptr, &OnFogGraphPost)) g_graphWatch = true;
     if (g_installed) return true;
