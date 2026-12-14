@@ -879,7 +879,7 @@ CFG_ENUM(laser_drill, "laser_drill", "dev", "off", "off|run|red|trace", "VOTVCOO
     "`rig: VERDICT laser`. red (on the client) -- the row is left out, so the client's copy damages its box copy and "
     "the drill must FAIL. trace (the host alone) -- a super laser with a pinned box in its beam, a pinned box alone and "
     "a super laser with a loose box in its beam; who destroys each box is logged. Lines tagged [LASER-DRILL].")
-CFG_ENUM(break_birth_drill, "break_birth_drill", "dev", "off", "off|barrel|door|clienthit|stump|vent|comet", "VOTVCOOP_BREAK_BIRTH_DRILL",
+CFG_ENUM(break_birth_drill, "break_birth_drill", "dev", "off", "off|barrel|door|clienthit|stump|vent|comet|vacuum", "VOTVCOOP_BREAK_BIRTH_DRILL",
     "Drill (BOTH peers), what a client's break of a shared prop makes (coop/props/verb_birth). barrel -- the host spawns "
     "a rad barrel 3 m before it; the client runs its copy's `broken`, and once its shards rest says how many it made and "
     "how many drop intents it sent. PASS when the host accepted as many shard births from slot 1, FAIL when fewer. The "
@@ -888,11 +888,15 @@ CFG_ENUM(break_birth_drill, "break_birth_drill", "dev", "off", "off|barrel|door|
     "door) swings a crowbar at it until its copy goes (at most 40); PASS when the host's door is gone. stump -- the client swings a crowbar at a stump the host "
     "spawned before it; PASS when the swinger took its punch, the host none, and the host's stump is gone. vent -- the host runs the nearest vent's runTrigger and "
     "waits for it to rest; PASS when the client's copy rests within 30 cm. comet -- the client (seeded on open ground) "
-    "fires the comet rifle; PASS when the host's comet ended in a blast that reached the client. Every mode also lists the bunkhouse doors each peer holds. Red: "
+    "fires the comet rifle; PASS when the host's comet ended in a blast that reached the client. vacuum -- the client holds the "
+    "vacuum's RMB on a host screwdriver; PASS when the host's is gone, FAIL when it reached the nozzle and stands. Every mode also lists the bunkhouse doors each peer holds. Red: "
     "verb_birth_off=1 on the client. Lines tagged [BREAK-BIRTH].")
 CFG_FLAG(child_prop_break_off, "child_prop_break_off", "dev", false, "VOTVCOOP_CHILD_PROP_BREAK_OFF",
     "Never set in a shipped run: coop/props/child_prop_break sends nothing, so a child prop the host breaks (a bunkhouse "
     "door) stays on every client (the break-birth drill's door red).")
+CFG_FLAG(prop_act_parked_off, "prop_act_parked_off", "dev", false, "VOTVCOOP_PROP_ACT_PARKED_OFF",
+    "Never set in a shipped run: prop_act's fit census counts a host copy parked under a client's row as not driven, so "
+    "that client's own take of it is refused as fit_physics (the break-birth drill's vacuum red).")
 CFG_FLAG(verb_birth_off, "verb_birth_off", "dev", false, "VOTVCOOP_VERB_BIRTH_OFF",
     "Never set in a shipped run: coop/props/verb_birth takes no watch, so a client's verb on a shared prop leaves what it "
     "makes on that client alone (the break-birth drill's red).")

@@ -58,11 +58,11 @@ constexpr uint64_t       kCheckMs  = 250;
 constexpr uint64_t       kBoundMs  = 150000;   // any step to its event; past it the run says INVALID
 constexpr int            kMaxSwings = 40;      // clienthit: a crowbar swing deals 10, so a door takes many, as a player swings on
 
-enum class Mode : uint8_t { Off, Barrel, Door, ClientHit, Stump, Vent, Comet };
+enum class Mode : uint8_t { Off, Barrel, Door, ClientHit, Stump, Vent, Comet, Vacuum };
 Mode TheMode() {
     static const Mode m = [] {
         const std::string v = coop::config::ResolveEnum(::coop::config_registry::rows::break_birth_drill);
-        return v == "barrel" ? Mode::Barrel : v == "door" ? Mode::Door : v == "clienthit" ? Mode::ClientHit : v == "stump" ? Mode::Stump : v == "vent" ? Mode::Vent : v == "comet" ? Mode::Comet : Mode::Off;
+        return v == "barrel" ? Mode::Barrel : v == "door" ? Mode::Door : v == "clienthit" ? Mode::ClientHit : v == "stump" ? Mode::Stump : v == "vent" ? Mode::Vent : v == "comet" ? Mode::Comet : v == "vacuum" ? Mode::Vacuum : Mode::Off;
     }();
     return m;
 }
@@ -720,6 +720,154 @@ void ClientCometTick() {
     }
 }
 
+// vacuum: the host spawns a screwdriver 1.5 m before slot 1's puppet; the client takes the vacuum (prop_vacuum_C) and
+// holds its RMB (playerHandUse_RMB, the tick on) aimed at it for up to 10 s, then lets go. Its pull makes slot 1 the
+// screwdriver's syncer (the host parks its copy), and at the camera its putObjectInventory2 asks the host (prop_act's
+// pocket). PASS when the host's screwdriver is gone, FAIL when it came within the 25 of the camera and stands, INVALID
+// when the pull never brought it that near. Red: prop_act_parked_off=1 on the host.
+ue_wrap::FVector g_vacFrom{};
+float g_vacMin = -1.f;
+int   g_vacPuts = 0;
+UE_FACT_FN(kRowVacPut, "break_birth_drill", L"mainPlayer_C", L"putObjectInventory2", Declared);
+constexpr int kTagVacPut = 0x42425631;  // 'BBV1'
+bool g_vacPutWatched = false;
+ue_wrap::script_gate::Verdict OnVacPutPre(const ue_wrap::script_gate::Call& c) {
+    if (c.object && c.object == coop::players::Registry::Get().Local()) ++g_vacPuts;
+    return ue_wrap::script_gate::Verdict::Run;
+}
+void HostVacuumTick(coop::net::Session* s) {
+    switch (g_step) {
+    case Step::Arm: {
+        if (!coop::host_world_settle::Settled() || !s->IsSlotWorldReady(1)) return;
+        if (!DC::SeenHas(std::string(kHead) + "c1 ready")) return;
+        coop::RemotePlayer* rp = coop::players::Registry::Get().Puppet(1);
+        void* const body = rp && rp->valid() && rp->HasPose() ? rp->GetActor() : nullptr;
+        ue_wrap::FVector at{};
+        ue_wrap::FRotator rot{};
+        if (!body || !E::TryGetActorLocation(body, at) || !E::TryGetActorRotation(body, rot)) return;
+        const float yaw = rot.Yaw * 3.14159265f / 180.f;
+        g_vacFrom = ue_wrap::FVector{at.X + 150.f * std::cos(yaw), at.Y + 150.f * std::sin(yaw), at.Z - 40.f};
+        void* sd = ue_wrap::item_spawn::Spawn(L"prop_screwdriver_C", g_vacFrom);
+        if (!sd) { HostEnds(RV::Outcome::Invalid, "the screwdriver did not spawn"); return; }
+        g_barrel.Set(sd);
+        char line[128];
+        std::snprintf(line, sizeof(line), "%shost prop %.0f %.0f %.0f", kHead, g_vacFrom.X, g_vacFrom.Y, g_vacFrom.Z);
+        UE_LOGI("%shost: the screwdriver is eid %u", kHead, static_cast<unsigned>(EL::Registry::Get().EidForActor(sd)));
+        DC::Say(line);
+        Next(Step::Await);
+        return;
+    }
+    case Step::Await: {
+        std::string rest;
+        if (DC::SeenRestOf(std::string(kHead) + "c1 vacuum ", &rest)) {
+            ue_wrap::FVector at{};
+            void* sd = g_barrel.Get();
+            const bool live = sd && E::TryGetActorLocation(sd, at);
+            float nearest = -1.f;
+            const size_t k = rest.find("nearest the eye ");
+            if (k != std::string::npos) std::sscanf(rest.c_str() + k, "nearest the eye %f", &nearest);
+            char why[256];
+            std::snprintf(why, sizeof(why), "client: %s | host: the screwdriver %s", rest.c_str(), live ? "stands" : "is gone");
+            // Its suck-in point is the camera, within 25: a copy that never came that near was never asked for.
+            HostEnds(!live ? RV::Outcome::Pass : nearest >= 0.f && nearest <= 25.f ? RV::Outcome::Fail : RV::Outcome::Invalid, why);
+        } else if (DC::SeenRestOf(std::string(kHead) + "c1 done ", &rest)) {
+            HostEnds(RV::Outcome::Invalid, "client: " + rest);
+        } else if (Expired()) {
+            HostEnds(RV::Outcome::Invalid, "the client never vacuumed");
+        }
+        return;
+    }
+    default:
+        return;
+    }
+}
+
+void ClientVacuumTick() {
+    void* const me = coop::players::Registry::Get().Local();
+    if (!g_vacPutWatched) g_vacPutWatched = ue_wrap::script_gate::WatchName(kRowVacPut, kTagVacPut, &OnVacPutPre, nullptr);
+    switch (g_step) {
+    case Step::Arm: {
+        if (!coop::net_pump::HasAnnouncedWorldReady() || !me) return;
+        static const wchar_t* const kRows[] = {L"vacuum", L"vacuumcleaner", L"vacuum_cleaner", L"vacuum1"};
+        static int s_try = -1;
+        static uint64_t s_triedMs = 0;
+        const uint64_t now = ::GetTickCount64();
+        void* const v = coop::hand_item::LocalHandActor();
+        if (v && R::ClassNameOf(v) == L"prop_vacuum_C") {
+            UE_LOGI("%sclient: the vacuum is in the hand (row %ls)", kHead, kRows[s_try]);
+            ClientSays("ready");
+            Next(Step::Copy);
+            return;
+        }
+        if (s_try >= 0 && now - s_triedMs < 1000) return;
+        if (++s_try >= static_cast<int>(sizeof(kRows) / sizeof(kRows[0]))) { ClientSays("done invalid no row put the vacuum in the hand"); Next(Step::Done); return; }
+        s_triedMs = now;
+        coop::dev::drill_hand::TakeIntoHandNow(kRows[s_try], L"prop_vacuum_C");
+        return;
+    }
+    case Step::Copy: {
+        std::string rest;
+        if (!DC::SeenRestOf(std::string(kHead) + "host prop ", &rest)) {
+            if (Expired()) { ClientSays("done invalid the host never spawned the prop"); Next(Step::Done); }
+            return;
+        }
+        std::sscanf(rest.c_str(), "%f %f %f", &g_spot.X, &g_spot.Y, &g_spot.Z);
+        const std::vector<void*> c = Near(L"prop_screwdriver_C", g_spot);
+        if (c.empty()) {
+            if (Expired()) { ClientSays("done invalid no copy of the screwdriver came"); Next(Step::Done); }
+            return;
+        }
+        g_barrel.Set(c[0]);
+        Next(Step::Aim);
+        return;
+    }
+    case Step::Aim: {
+        void* const pc = E::GetController(me);
+        void* const sd = g_barrel.Get();
+        ue_wrap::FVector eye{}, d{};
+        if (pc && sd && E::TryGetActorLocation(sd, d) && E::TryGetActorLocation(me, eye)) {
+            eye.Z += 60.f;
+            const float dx = d.X - eye.X, dy = d.Y - eye.Y, dz = d.Z - eye.Z;
+            E::SetControlRotation(pc, ue_wrap::FRotator{std::atan2(dz, std::sqrt(dx * dx + dy * dy)) * 57.29578f,
+                                                        std::atan2(dy, dx) * 57.29578f, 0.f});
+        }
+        if (::GetTickCount64() - g_stepMs < 1500) return;
+        void* const v = coop::hand_item::LocalHandActor();
+        ue_wrap::ParamFrame f(v ? R::FindDispatchFunctionCached(R::ClassOf(v), L"playerHandUse_RMB") : nullptr);
+        const bool ran = f.valid() && (f.Set<void*>(L"player", me), true) && ue_wrap::Call(v, f);
+        UE_LOGI("%sclient: vacuum on (ran=%d)", kHead, ran ? 1 : 0);
+        Next(Step::Swing);
+        return;
+    }
+    case Step::Swing: {
+        // The nearest the copy came to the eye while the vacuum ran (its suck-in point is the camera).
+        if (void* const sd = g_barrel.Get()) {
+            ue_wrap::FVector at{}, eye{};
+            if (E::TryGetActorLocation(sd, at) && E::TryGetActorLocation(me, eye)) {
+                eye.Z += 60.f;
+                const float d = Dist(at, eye);
+                if (g_vacMin < 0.f || d < g_vacMin) g_vacMin = d;
+            }
+        }
+        if (::GetTickCount64() - g_stepMs < 10000 && g_barrel.Get()) return;   // its copy gone: the take came back
+        void* const v = coop::hand_item::LocalHandActor();
+        ue_wrap::ParamFrame f(v ? R::FindDispatchFunctionCached(R::ClassOf(v), L"playerHandRelease_RMB") : nullptr);
+        if (f.valid()) { f.Set<void*>(L"player", me); ue_wrap::Call(v, f); }
+        void* const sd = g_barrel.Get();
+        ue_wrap::FVector at{};
+        const bool live = sd && E::TryGetActorLocation(sd, at);
+        char line[160];
+        std::snprintf(line, sizeof(line), "vacuum its copy %s, moved %.0f cm, nearest the eye %.0f cm, inventory takes %d",
+                      live ? "stands" : "is gone", live ? Dist(at, g_spot) : -1.f, g_vacMin, g_vacPuts);
+        ClientSays(line);
+        Next(Step::Done);
+        return;
+    }
+    default:
+        return;
+    }
+}
+
 void HostTick(coop::net::Session* s) {
     switch (g_step) {
     case Step::Arm: {
@@ -835,6 +983,11 @@ void Tick(coop::net::Session* s) {
         ListDoors(host);
     }
     if (g_step == Step::Done) return;
+    if (TheMode() == Mode::Vacuum) {
+        if (host) HostVacuumTick(s);
+        else ClientVacuumTick();
+        return;
+    }
     if (TheMode() == Mode::Comet) {
         if (host) HostCometTick(s);
         else ClientCometTick();

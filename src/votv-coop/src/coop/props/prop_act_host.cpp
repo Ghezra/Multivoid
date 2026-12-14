@@ -3,6 +3,9 @@
 #include "coop/props/prop_act_host.h"
 #include "prop_act_host_detail.h"  // co-located private header: the slots, the tallies and the release the commit path shares
 
+#include "coop/config/config.h"
+#include "coop/config/config_registry.h"
+#include "coop/element/registry.h"
 #include "coop/net/intent_queue.h"
 #include "coop/net/net_clock.h"
 #include "coop/net/protocol.h"
@@ -10,6 +13,7 @@
 #include "coop/net/session.h"
 #include "coop/player/players_registry.h"
 #include "coop/player/roster_ledger.h"
+#include "coop/props/prop_drive_host.h"
 #include "coop/props/prop_act_destroyed.h"
 #include "coop/props/prop_act_families.h"
 #include "coop/props/prop_act_judge.h"
@@ -285,7 +289,14 @@ bool FitCensus(void* actor, uint8_t family, std::optional<Tally>& why) {
             why = Tally::FitNotProp;
             return false;
         }
-        t.driven = coop::remote_prop::IsActorDrivenByOtherThan(actor, -1);
+        // A client's row on the prop (a push, a pickup, a vacuum's pull) parks the host's copy, physics off, while that
+        // client drives it: driven too, or the driver's own take of it would be refused as fit_physics.
+        const coop::element::ElementId eid = coop::element::Registry::Get().EidForActor(actor);
+        // [dev] the vacuum drill's red leaves the term out.
+        static const bool s_parkedOff = coop::config::ResolveFlag(::coop::config_registry::rows::prop_act_parked_off);
+        t.driven = coop::remote_prop::IsActorDrivenByOtherThan(actor, -1) ||
+                   (!s_parkedOff && eid != coop::element::kInvalidId &&
+                    coop::prop_drive_host::ClientSyncerOf(static_cast<uint32_t>(eid)) != 0);
         if (family == static_cast<uint8_t>(PropActFamily::Pocket)) PocketTraits(actor, t);
         else HoldTraits(actor, t);
     }
@@ -300,9 +311,14 @@ bool FitCensus(void* actor, uint8_t family, std::optional<Tally>& why) {
 
 // The request's verdict on its act: the first term that refuses is tallied; the reply stays WrongFamily. A verb byte
 // that names no verb is refused here as a second defence and not tallied: OnRequest tallied it on arrival.
+// The term that refused the request last judged, for its verdict line.
+std::optional<Tally> g_lastFitWhy;
+
 bool FamilyFits(void* actor, uint8_t family) {
     std::optional<Tally> why;
+    g_lastFitWhy.reset();
     if (FitCensus(actor, family, why)) return true;
+    g_lastFitWhy = why;
     if (why && *why != Tally::FitBadFamily) ++g_tally[static_cast<int>(*why)];
     return false;
 }
@@ -465,10 +481,11 @@ coop::net::Served ServeHead(uint8_t slot, const Queued& q) {
     } else {
         g_refusals.Note(slot, budget ? "over the family's budget" : internal::VerdictName(v), Now());
     }
-    UE_LOGI("prop_act: slot %u family %u eid %u -> %s (dist %.0f of %.0f uu)", static_cast<unsigned>(slot),
+    UE_LOGI("prop_act: slot %u family %u eid %u -> %s%s%s (dist %.0f of %.0f uu)", static_cast<unsigned>(slot),
             static_cast<unsigned>(q.req.family), static_cast<unsigned>(q.req.eid),
-            v == internal::ActVerdict::Grant && !sent ? "grant-unsent" : internal::VerdictName(v), dist,
-            allowed);
+            v == internal::ActVerdict::Grant && !sent ? "grant-unsent" : internal::VerdictName(v),
+            v == internal::ActVerdict::WrongFamily && g_lastFitWhy ? ": " : "",
+            v == internal::ActVerdict::WrongFamily && g_lastFitWhy ? TallyName(*g_lastFitWhy) : "", dist, allowed);
     return coop::net::Served::Done;
 }
 
