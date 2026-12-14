@@ -21,10 +21,12 @@
 #include "ue_wrap/core/object_index.h"
 #include "ue_wrap/core/reflection.h"
 #include "ue_wrap/core/script_gate.h"
+#include "ue_wrap/core/trace.h"
 #include "ue_wrap/core/reflection_props.h"
 #include "ue_wrap/core/types.h"
 #include "ue_wrap/core/ufunction_hook.h"
 #include "ue_wrap/engine/engine.h"
+#include "ue_wrap/engine/engine_component.h"
 #include "ue_wrap/engine/engine_pawn.h"
 #include "ue_wrap/facts/function_row.h"
 #include "ue_wrap/world/world_instances.h"
@@ -60,7 +62,6 @@ constexpr const wchar_t* kGuard = L"kavotia_C";
 constexpr const wchar_t* kShot = L"kavotiaShot_C";
 constexpr float kSenseRange = 5000.f, kVisitRange = 500.f;
 constexpr uint64_t kStaleEndMs = 15000;   // CLIENT: how long, from a join's none, its save's controllers are ended
-constexpr uint64_t kDisarmCheckMs = 2000;  // HOST: while the trace hook is armed, how often its guards are counted
 
 std::atomic<N::Session*> g_session{nullptr};
 bool g_box = false, g_sense = false, g_damage = false, g_hooked = false, g_traceHooked = false, g_traceArmed = false;
@@ -73,6 +74,9 @@ ue_wrap::FRotator g_shotRot{};   // CLIENT: the next shot's rotation, which its 
 uint32_t g_handed = 0, g_visits = 0, g_shotsSent = 0, g_shotsMade = 0, g_refused = 0;
 std::vector<void*> g_newRooms;   // HOST: rooms born this tick, sent on the next (their place is set at their finish)
 bool g_guardBorn = false;        // HOST: a guard was born: the trace hook arms
+bool g_guardGone = false;        // HOST: a guard's death drained: its guards are counted again
+bool g_listening = false;
+uint32_t g_covered = 0;          // HOST: a guard's sight of a client's body a wall still blocked
 uint64_t g_endStaleUntil = 0;    // CLIENT: a join said the host has no controller: its own end until then
 
 // [dev] week6_red=hole_host, the week six drill's red arm: the Hole opens on the host alone, as before.
@@ -162,21 +166,36 @@ void OnSensePost(const sg::Call& call) {
         UE_LOGI("hole: a guard is handed a client's body as its target (%u so far)", g_handed);
 }
 
-// HOST: a guard's trace to its target, which a client's body blocks by being there, reads clear while it targets one.
+// HOST: a guard's trace to its target, which a client's body blocks by being there, is traced again from its head to
+// that body, the body left out: a wall between still blocks it, so the guard fires only at a client it can see.
 void OnLineTracePost(void* /*context*/, void* source, void* /*result*/) {
     if (!source || IsClient() || R::ClassNameOf(source) != kGuard) return;
     void* const target = Field(source, L"lookingAt");
     const uint8_t slot = target ? coop::players::Registry::Get().PeerIdOfActor(target) : 0;
     if (slot == 0 || slot >= N::kMaxPeers) return;
-    if (void* r = ue_wrap::ufunction_hook::CurrentResult()) {
-        *static_cast<bool*>(r) = false;
-        if (++g_cleared == 1 || g_cleared % 100 == 0)
-            UE_LOGI("hole: a guard's sight of a client's body reads clear (%u so far)", g_cleared);
+    void* const r = ue_wrap::ufunction_hook::CurrentResult();
+    if (!r || !*static_cast<bool*>(r)) return;
+    void* const head = Field(source, L"head");
+    ue_wrap::FVector from{}, to{};
+    if (!(head && ue_wrap::engine::TryGetComponentLocation(head, from)) &&
+        !ue_wrap::engine::TryGetActorLocation(source, from))
+        return;
+    if (!ue_wrap::engine::TryGetActorLocation(target, to)) return;
+    static const uint8_t kStatDyn[] = {0, 1};
+    void* ignore[1] = {target};
+    ue_wrap::trace::Hit hit{};
+    if (!ue_wrap::trace::LineHitForObjects(source, from, to, kStatDyn, 2, ignore, 1, &hit)) return;  // the game's answer
+    *static_cast<bool*>(r) = hit.blocked;
+    if (hit.blocked) {
+        if (++g_covered == 1 || g_covered % 100 == 0)
+            UE_LOGI("hole: a guard's sight of a client's body is blocked by cover (%u so far)", g_covered);
+    } else if (++g_cleared == 1 || g_cleared % 100 == 0) {
+        UE_LOGI("hole: a guard sees a client's body (%u so far)", g_cleared);
     }
 }
 
 // HOST: a shot traces 500 m from its place along its forward and hits what blocks it, which a client's body does not:
-// the client whose body the line crosses first takes the shot's point damage on its own machine.
+// the client whose body the line crosses first, with no wall before it, takes the shot's point damage on its own machine.
 void DeliverCrossing(void* shot, const ue_wrap::FVector& a, const ue_wrap::FRotator& rot) {
     const float pitch = rot.Pitch * 0.0174532925f, yaw = rot.Yaw * 0.0174532925f;
     const ue_wrap::FVector dir{std::cos(pitch) * std::cos(yaw), std::cos(pitch) * std::sin(yaw), std::sin(pitch)};
@@ -196,6 +215,14 @@ void DeliverCrossing(void* shot, const ue_wrap::FVector& a, const ue_wrap::FRota
         }
     }
     if (!victim) return;
+    static uint32_t s_walled = 0;
+    const ue_wrap::FVector at{a.X + dir.X * bestT, a.Y + dir.Y * bestT, a.Z + dir.Z * bestT};
+    if (ue_wrap::trace::LineBlockedStatDyn(shot, a, at) == 1) {   // a wall took the shot first
+        if (++s_walled == 1 || s_walled % 25 == 0)
+            UE_LOGI("hole: a guard's shot at slot %u's body met a wall first (%u so far)", static_cast<unsigned>(victim),
+                    s_walled);
+        return;
+    }
     const int32_t off = R::FindPropertyOffset(R::ClassOf(shot), L"pointDamage");
     float damage = 0.f;
     if (off >= 0) std::memcpy(&damage, static_cast<const uint8_t*>(shot) + off, sizeof(damage));
@@ -343,16 +370,21 @@ void SendNewRooms(N::Session& s) {
     g_newRooms.clear();
 }
 
-// HOST: the trace hook arms at a guard's birth and disarms once none stands.
+// HOST: a guard's death, from the object index's own delete events: the guards are counted at the next tick.
+void OnObjectDeleted(void* /*ctx*/, void* /*obj*/, void* cls, int32_t /*index*/) {
+    if (g_traceArmed && cls && R::NameEquals(R::NameOf(cls), kGuard)) g_guardGone = true;
+}
+
+// HOST: the trace hook arms at a guard's birth and disarms when a guard's death leaves none standing.
 void ArmTrace() {
-    static uint64_t s_nextCheck = 0;
-    const uint64_t now = ::GetTickCount64();
+    if (!g_listening)
+        g_listening = ue_wrap::object_index::AddListener(ue_wrap::object_index::Listener{nullptr, nullptr, &OnObjectDeleted});
     bool want = g_traceArmed;
     if (g_guardBorn) {
         g_guardBorn = false;
         want = true;
-    } else if (g_traceArmed && now >= s_nextCheck) {
-        s_nextCheck = now + kDisarmCheckMs;
+    } else if (g_guardGone) {
+        g_guardGone = false;
         void* one[1];
         want = ue_wrap::world_instances::Find(kGuard, one, 1) > 0;
     }
@@ -464,6 +496,7 @@ void OnDisconnect() {
     g_traceArmed = false;
     g_newRooms.clear();
     g_guardBorn = false;
+    g_guardGone = false;
     g_endStaleUntil = 0;
     g_session.store(nullptr, std::memory_order_release);
 }

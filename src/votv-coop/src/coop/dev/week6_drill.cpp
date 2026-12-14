@@ -149,7 +149,10 @@ void Act(bool host, int slot, uint64_t t) {
             static bool s_ordered = false;
             FVector at{};
             E::TryGetActorLocation(dev[0], at);
-            const FVector to{at.X + 7000.f, at.Y, at.Z + 300.f};
+            // VOTVCOOP_WEEK6_HOLE_COVER=1: slot 1 stands at the box, by the main computer, indoors (cover from the guards).
+            static const bool s_cover = coop::config::ReadEnv("VOTVCOOP_WEEK6_HOLE_COVER") == "1";
+            const FVector to = s_cover ? FVector{g_boxAt.X, g_boxAt.Y, g_boxAt.Z + 50.f}
+                                       : FVector{at.X + 7000.f, at.Y, at.Z + 300.f};
             if (s_hostOut) {
                 UE_LOGI("[WEEK6] host: 70 m from the device at (%.0f,%.0f,%.0f) (ok=%d)", to.X, to.Y, to.Z,
                         E::SetActorLocation(me, to) ? 1 : 0);

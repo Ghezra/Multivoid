@@ -20,10 +20,11 @@ struct EventCuePayload;
 // The guards. A guard's sense and its charge trace from its head to its target and give up on a hit, which a puppet's
 // body is, so the host's guards did not take a client for their target. HOST: a guard that sensed nobody, while the
 // Igetis is not visited, is handed the nearest client's body within 50 m, and a client's body within 5 m of the Igetis
-// visits it, as the host's player does; a guard's trace while it targets a client's body reads clear (it may fire
-// through cover at a client). Each shot goes out (119 its rotation, 120 its place), and one whose line (500 m along its
-// forward) crosses a client's body (70 cm) is that client's addDamage (coop/player/player_hit); a wall between is not
-// seen. The Igetis's montage start goes out (121).
+// visits it, as the host's player does; a guard's trace while it targets a client's body is traced again with that
+// body left out, so cover still hides a client. Each shot goes out (119 its rotation, 120 its place), and one whose line
+// (500 m along its forward) crosses a client's body (70 cm) with no wall before it is that client's addDamage
+// (coop/player/player_hit). The trace hook arms at a guard's birth and disarms at the death that leaves none. The
+// Igetis's montage start goes out (121).
 // CLIENT: a shot's copy fires for its beam, its point damage a thousandth; a Rozital shot's hit on this player is
 // refused, since the host's is delivered; the Igetis's copy plays the montage at 121. Game thread.
 
