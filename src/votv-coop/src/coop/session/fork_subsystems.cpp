@@ -209,7 +209,6 @@ void Tick(coop::net::Session& session) {
     coop::nisse_sync::Tick();
     coop::sleep_events::Tick();
     coop::skullzone_sync::Tick();
-    coop::argy_spawner::Tick();
     coop::church_state_sync::Tick();
     coop::snowball_scale::Tick();
     coop::furfur_sight::Tick();

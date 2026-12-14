@@ -2,63 +2,53 @@
 
 #include "coop/world/argy_spawner.h"
 
+#include "coop/config/config.h"
+#include "coop/config/config_registry.h"
 #include "coop/creatures/served_player.h"
 #include "coop/net/session.h"
-#include "coop/player/players_registry.h"
-#include "coop/player/puppet_drive.h"
-#include "coop/player/remote_player.h"
 #include "ue_wrap/core/log.h"
 #include "ue_wrap/core/reflection.h"
-#include "ue_wrap/engine/engine.h"
-
-#include <chrono>
-#include <cstdint>
-#include <limits>
 
 namespace coop::argy_spawner {
 namespace {
 
 namespace N = coop::net;
 namespace R = ue_wrap::reflection;
-namespace E = ue_wrap::engine;
-using Clock = std::chrono::steady_clock;
+namespace SP = coop::served_player;
 
 N::Session* g_session = nullptr;
-Clock::time_point g_nextPoll{};
-
-float Dist2(void* a, const ue_wrap::FVector& p) {
-    ue_wrap::FVector q{};
-    if (!a || !E::TryGetActorLocation(a, q)) return std::numeric_limits<float>::max();
-    return (p.X - q.X) * (p.X - q.X) + (p.Y - q.Y) * (p.Y - q.Y) + (p.Z - q.Z) * (p.Z - q.Z);
-}
 
 }  // namespace
 
 void Install(N::Session* session) { g_session = session; }
 
-void Tick() {
-    if (!g_session || !g_session->connected() || g_session->role() != N::Role::Host) return;
-    const Clock::time_point now = Clock::now();
-    if (now < g_nextPoll) return;
-    g_nextPoll = now + std::chrono::seconds(1);
-    for (void* sp : R::FindObjectsByClass(L"NewBlueprint11_C")) {
-        if (!sp || !R::IsLive(sp) || R::NameStartsWith(R::NameOf(sp), L"Default__")) continue;
-        ue_wrap::FVector at{};
-        if (!E::TryGetActorLocation(sp, at)) continue;
-        uint8_t best = 0;
-        float bestD = Dist2(coop::players::Registry::Get().Local(), at);
-        for (int slot = 1; slot < static_cast<int>(N::kMaxPeers); ++slot) {
-            if (!g_session->IsSlotWorldReady(slot)) continue;
-            const float d = Dist2(coop::puppet_drive::Puppet(static_cast<uint8_t>(slot)).GetActor(), at);
-            if (d < bestD) { bestD = d; best = static_cast<uint8_t>(slot); }
-        }
-        if (coop::served_player::ServedSlot(sp) == best) continue;
-        if (best == 0) coop::served_player::Unserve(sp);
-        else if (!coop::served_player::Serve(sp, best, coop::served_player::kPlayerCharacter)) continue;
-        UE_LOGI("[ARGY] host: the argy spawner now reads slot %u as its player (nearest)", static_cast<unsigned>(best));
-    }
+const ue_wrap::FVector& MiddleShrimp() {
+    // NewBlueprint11_C's tick @26: SphereOverlapActors at (-1100, 2300, 5753), radius 50, for prop_food_shrimp_C; its
+    // GetPlayerCharacter(0) is then measured from that shrimp (@33-@37, within 1000).
+    static const ue_wrap::FVector kAt{-1100.f, 2300.f, 5753.f};
+    return kAt;
 }
 
-void OnDisconnect() { g_nextPoll = {}; }
+// A nearest record names no slot, so it outlives the joiner that made it and goes with the spawner or the session
+// (served_player's OnDisconnect): a later joiner finds it in place.
+void OnPeerWorldReady(uint8_t slot) {
+    if (!g_session || g_session->role() != N::Role::Host) return;
+    // [dev] the argy drill's red: the spawner keeps reading the host.
+    static const bool red = coop::config::ResolveEnum(::coop::config_registry::rows::argy_drill) == "red";
+    if (red) {
+        UE_LOGI("[ARGY] host: red arm -- the argy spawner is not recorded");
+        return;
+    }
+    for (void* sp : R::FindObjectsByClass(L"NewBlueprint11_C")) {
+        if (!sp || !R::IsLive(sp) || R::NameStartsWith(R::NameOf(sp), L"Default__")) continue;
+        if (SP::ServedSlot(sp) == SP::kNearestSlot) continue;
+        if (!SP::ServeNearest(sp, MiddleShrimp(), SP::kPlayerCharacter)) {
+            UE_LOGW("[ARGY] host: the argy spawner could not be served (its seam is not ready); it reads the host");
+            continue;
+        }
+        UE_LOGI("[ARGY] host: the argy spawner reads the player nearest its middle shrimp (slot %u's world ready)",
+                static_cast<unsigned>(slot));
+    }
+}
 
 }  // namespace coop::argy_spawner

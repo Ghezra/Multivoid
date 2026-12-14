@@ -177,8 +177,9 @@ UE_FACT_FN(kRowTickGoldenIngot, "spawn_authority", L"prop_goldenIngot_C", L"Rece
 // The argy ritual's spawner checks its corner objects against player 0 and spawns prop_argy, destroying them: a client's
 // tick spawned its own (coop/world/argy_spawner serves the host's the nearest player).
 UE_FACT_FN(kRowTickArgySpawner, "spawn_authority", L"NewBlueprint11_C", L"ReceiveTick", Declared);
-// A laser's damage timer (laserEmitter_C, the laser test props' child actor and the wire laser's) calls addDamage on
-// whatever its beam hits, on every copy; the host's copy's damage is the one, and a refused call never re-arms its timer.
+// A laser's damage timer (laserEmitter_C's `damaging`, armed at its begin play every damageDelay) calls addDamage on what
+// its beam last held, on every copy; the host's copy's damage is the one, and a refused call never re-arms its timer. Only
+// the wire laser's emitter deals any (damage 5 every 0.25 s); the laser test props' carry damage -1 and a delay of 0.
 UE_FACT_FN(kRowDamagingLaser, "spawn_authority", L"laserEmitter_C", L"damaging", Declared);
 // A Mimic's tick vanishes it against its machine's camera: a far client ended the one beside another player.
 UE_FACT_FN(kRowTickImpostor, "spawn_authority", L"prop_impostor_C", L"ReceiveTick", Declared);
@@ -622,20 +623,23 @@ std::atomic<bool> g_watched{false};
 
 // The drills' red arms leave rows out of the table, so a drill that reads the refusal counters must fail. The creature drill's
 // arm leaves all four ambient rows out, the field drill's the hexahive's and the beehive's, the mannequin drill's (`no_row`) the
-// mannequin spawner's, the mushroom drill's (`no_spawner_row`, `no_spore_row`) the mushroom spawner's spawn and the spore's hit.
-// Read once, at the install.
+// mannequin spawner's, the mushroom drill's (`no_spawner_row`, `no_spore_row`) the mushroom spawner's spawn and the spore's hit,
+// the laser drill's (`red`) the laser emitter's damage. Read once, at the install.
 bool LeftOutByRedArm(const char* tag) {
     const bool fixtureRow = std::strcmp(tag, "hexahiveSpawner.ReceiveTick") == 0 || std::strcmp(tag, "beehiveSpawner.spawn") == 0;
     const bool creatureRow = std::strcmp(tag, "deerSpawner.ReceiveTick") == 0 || std::strcmp(tag, "treeSpawner.ReceiveTick") == 0;
     const bool mannequinRow = std::strcmp(tag, "mannequinSpawner.ReceiveTick") == 0;
     const bool mushroomSpawnerRow = std::strcmp(tag, "mushroomSpawner.Spawn") == 0;
     const bool mushroomSporeRow = std::strcmp(tag, "mushroomSpore.SphereHit") == 0;
+    const bool laserRow = std::strcmp(tag, "laserEmitter.damaging") == 0;
     static const bool creatureArm = coop::config::ResolveEnum(::coop::config_registry::rows::ambient_creature_red) == "no_rows";
     static const bool fieldArm = coop::config::ResolveEnum(::coop::config_registry::rows::ambient_field_red) == "no_rows";
     static const bool mannequinArm = coop::config::ResolveEnum(::coop::config_registry::rows::mannequin_drill) == "no_row";
     static const std::string mushroomArm = coop::config::ResolveEnum(::coop::config_registry::rows::mushroom_red);
+    static const bool laserArm = coop::config::ResolveEnum(::coop::config_registry::rows::laser_drill) == "red";
     return (creatureArm && (creatureRow || fixtureRow)) || (fieldArm && fixtureRow) || (mannequinArm && mannequinRow) ||
-           (mushroomArm == "no_spawner_row" && mushroomSpawnerRow) || (mushroomArm == "no_spore_row" && mushroomSporeRow);
+           (mushroomArm == "no_spawner_row" && mushroomSpawnerRow) || (mushroomArm == "no_spore_row" && mushroomSporeRow) ||
+           (laserArm && laserRow);
 }
 
 }  // namespace
