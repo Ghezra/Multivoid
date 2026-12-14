@@ -270,7 +270,7 @@ void Report(bool host, uint64_t t) {
         }
         if (arm == "boars")
             for (const wchar_t* k : {L"boarInvasion_C", L"grayboar_C", L"grayboarPawn_C", L"firetank_C",
-                                     L"npc_ariral_shooter_C"})
+                                     L"npc_ariral_shooter_C", L"arirGun_shoot_C"})
                 more += std::wstring(L", ") + k + L"=" + std::to_wstring(Live(k).size());
         if (arm == "droptank" || arm == "grays" || arm == "boars") {
             for (const wchar_t* k : {L"firetankDeploy_C", L"firetank_C", L"grayboar_C"})

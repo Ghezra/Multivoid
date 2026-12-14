@@ -832,6 +832,9 @@ CFG_FLAG(krampus_fireball_off, "krampus_fireball_off", "dev", false, "VOTVCOOP_K
 CFG_FLAG(wisp_zap_off, "wisp_zap_off", "dev", false, "VOTVCOOP_WISP_ZAP_OFF",
     "Developer red arm of the entity probe's wispzap mode: never set. The host's Thunder Wisp zaps are not sent, so a "
     "client sees no beam or thunder, as before.")
+CFG_FLAG(ariral_shot_off, "ariral_shot_off", "dev", false, "VOTVCOOP_ARIRAL_SHOT_OFF",
+    "Developer red arm of the week six drill's boars arm: never set. An Ariral shooter's shots are left out of the "
+    "catch and stay on the host, and a client's shooter copy keeps firing its own, as before.")
 CFG_FLAG(birch_kill_off, "birch_kill_off", "dev", false, "VOTVCOOP_BIRCH_KILL_OFF",
     "Developer red arm of the entity probe's birchkill mode: never set. A client's body leaves the host's Killer "
     "Birch's overlap list, so its kill reaches no client, as before.")

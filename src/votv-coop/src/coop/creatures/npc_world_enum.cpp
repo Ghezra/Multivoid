@@ -257,6 +257,9 @@ constexpr const wchar_t* kStarsOutputs[] = {L"ceilingstars_C", nullptr};
 constexpr const wchar_t* kFireballGunOutputs[] = {L"fireball_C", nullptr};
 // A Krampus's throwFireball spawns a fireball_C at its hand: the host's Krampus, so the host's fireball crosses as the gun's does.
 constexpr const wchar_t* kKrampusOutputs[] = {L"fireball_C", nullptr};
+// An Ariral shooter's CustomEvent (its shot timer) spawns an arirGun_shoot_C at its shootDir: the boar war's and the treehouse's,
+// the host's (a client's copy fires none), so its shots cross as a wire gun's do.
+constexpr const wchar_t* kArirShooterOutputs[] = {L"arirGun_shoot_C", nullptr};
 // The evil Erie hold's 100th hit leaves its drag-off; a client's is the host's to make (coop/shots/shot_hosted).
 constexpr const wchar_t* kEvilErieOutputs[] = {L"erieDrag_C", nullptr};
 // A thrown plunger's projectile; a client's is the host's to make (coop/shots/shot_hosted).
@@ -349,6 +352,7 @@ constexpr ExSpawnSource kExSpawnSources[] = {
     {L"event_arirFuelsAtv_toolbox_C", nullptr},
     {L"prop_funGun_fireballgun_C", kFireballGunOutputs},  // the fireball gun's fireball
     {L"npc_krampus_C",           kKrampusOutputs},         // a Krampus's fireballs
+    {L"npc_ariral_shooter_C",    kArirShooterOutputs},     // an Ariral shooter's shots
 };
 
 // The spawns a client's copy of a source makes that no refusal reaches: the cave spawner's begin-play loop mints its
@@ -363,6 +367,7 @@ struct ClientEnd {
 constexpr ClientEnd kClientEnds[] = {
     {L"antibreatherSPawner_C", L"antibreather_C", nullptr},
     {L"cig_C", L"fire_C", &coop::bed_fire::AskFromClient},
+    {L"npc_ariral_shooter_C", L"arirGun_shoot_C", nullptr},   // a client's shooter copy's shot timer; the host's shots cross
 };
 
 // Whether `cls`'s own name is one of `names` (null-terminated). One render, then plain compares.
@@ -404,8 +409,11 @@ void NoteClientEnd(void* srcObj, void* spawned) {
     void* cls = R::ClassOf(spawned);
     if (!srcCls || !cls) return;
     const std::wstring srcName = R::ToString(R::NameOf(srcCls));
+    // [dev] ariral_shot_off, the week six boars arm's red arm: a client's shooter copy keeps its own shots, as before.
+    static const bool s_keepShooterShots = coop::config::ResolveFlag(::coop::config_registry::rows::ariral_shot_off);
     for (const ClientEnd& e : kClientEnds) {
         if (_wcsicmp(srcName.c_str(), e.source) != 0) continue;
+        if (s_keepShooterShots && _wcsicmp(e.source, L"npc_ariral_shooter_C") == 0) return;
         const wchar_t* one[] = {e.output, nullptr};
         if (!NamesOneOf(cls, one)) continue;
         std::lock_guard<std::mutex> lk(g_pendingMx);
@@ -462,6 +470,9 @@ void OnBeginDeferredExSpawn(void* /*context*/, void* srcObj, void* spawned) {
     // [dev] krampus_fireball_off, the krampusfire drill's red arm: the Krampus's row is left out of the catch.
     static const bool s_noKrampusSource = coop::config::ResolveFlag(::coop::config_registry::rows::krampus_fireball_off);
     if (s_noKrampusSource && _wcsicmp(srcName.c_str(), L"npc_krampus_C") == 0) return;
+    // [dev] ariral_shot_off, the week six boars arm's red arm: the Ariral shooter's row is left out of the catch.
+    static const bool s_noShooterSource = coop::config::ResolveFlag(::coop::config_registry::rows::ariral_shot_off);
+    if (s_noShooterSource && _wcsicmp(srcName.c_str(), L"npc_ariral_shooter_C") == 0) return;
     void* cls = R::ClassOf(spawned);
     if (!cls) return;
     // A scoped source's outputs first: one render, before the world-actor list's per-entry renders.
