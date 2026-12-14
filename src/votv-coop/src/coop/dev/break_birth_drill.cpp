@@ -56,11 +56,11 @@ constexpr uint64_t       kCheckMs  = 250;
 constexpr uint64_t       kBoundMs  = 150000;   // any step to its event; past it the run says INVALID
 constexpr int            kMaxSwings = 40;      // clienthit: a crowbar swing deals 10, so a door takes many, as a player swings on
 
-enum class Mode : uint8_t { Off, Barrel, Door, ClientHit, Stump };
+enum class Mode : uint8_t { Off, Barrel, Door, ClientHit, Stump, Vent };
 Mode TheMode() {
     static const Mode m = [] {
         const std::string v = coop::config::ResolveEnum(::coop::config_registry::rows::break_birth_drill);
-        return v == "barrel" ? Mode::Barrel : v == "door" ? Mode::Door : v == "clienthit" ? Mode::ClientHit : v == "stump" ? Mode::Stump : Mode::Off;
+        return v == "barrel" ? Mode::Barrel : v == "door" ? Mode::Door : v == "clienthit" ? Mode::ClientHit : v == "stump" ? Mode::Stump : v == "vent" ? Mode::Vent : Mode::Off;
     }();
     return m;
 }
@@ -479,6 +479,116 @@ void ClientStumpTick() {
     }
 }
 
+// vent: the host runs the nearest vent's runTrigger (a level trigger's call: static off, init, a kick and a spin), waits
+// for it to rest and says where; the client reads its copy, found where the vent stood: PASS when it rests within 30 cm.
+ue_wrap::FVector g_ventFrom{}, g_ventLast{};
+int g_ventStill = 0;
+void* NearestVent(const ue_wrap::FVector& at, float maxCm) {
+    void* best = nullptr;
+    float bd = maxCm;
+    for (void* o : R::FindObjectsByClass(L"prop_vent_C")) {
+        ue_wrap::FVector p{};
+        if (!o || !R::IsLive(o) || R::NameStartsWith(R::NameOf(o), L"Default__") || !E::TryGetActorLocation(o, p)) continue;
+        const float d = Dist(p, at);
+        if (d < bd) { bd = d; best = o; }
+    }
+    return best;
+}
+
+void HostVentTick(coop::net::Session* s) {
+    switch (g_step) {
+    case Step::Arm: {
+        if (!coop::host_world_settle::Settled() || !s->IsSlotWorldReady(1)) return;
+        if (!DC::SeenHas(std::string(kHead) + "c1 ready")) return;
+        ue_wrap::FVector me{};
+        E::TryGetActorLocation(coop::players::Registry::Get().Local(), me);
+        void* v = NearestVent(me, 1e7f);
+        if (!v || !E::TryGetActorLocation(v, g_ventFrom)) { HostEnds(RV::Outcome::Invalid, "no vent in this world"); return; }
+        g_barrel.Set(v);
+        ue_wrap::ParamFrame f(R::FindDispatchFunctionCached(R::ClassOf(v), L"runTrigger"));
+        const bool ran = f.valid() && ue_wrap::Call(v, f);
+        UE_LOGI("%shost: vent %ls at (%.0f,%.0f,%.0f) triggered (ran=%d, element=%u)", kHead, R::ToString(R::NameOf(v)).c_str(),
+                g_ventFrom.X, g_ventFrom.Y, g_ventFrom.Z, ran ? 1 : 0, static_cast<unsigned>(EL::Registry::Get().EidForActor(v)));
+        if (!ran) { HostEnds(RV::Outcome::Invalid, "the vent's runTrigger did not run"); return; }
+        g_ventStill = 0;
+        g_ventLast = g_ventFrom;
+        Next(Step::Rest);
+        return;
+    }
+    case Step::Rest: {
+        const uint64_t now = ::GetTickCount64();
+        if (now < g_nextMs) return;
+        g_nextMs = now + kCheckMs;
+        ue_wrap::FVector at{};
+        if (!E::TryGetActorLocation(g_barrel.Get(), at)) { HostEnds(RV::Outcome::Invalid, "the vent died"); return; }
+        g_ventStill = Dist(at, g_ventLast) < kRestCm ? g_ventStill + 1 : 0;
+        g_ventLast = at;
+        // Eight still checks (2 s) after it left its spot: the fall is over.
+        if (g_ventStill < 8 || Dist(at, g_ventFrom) < 5.f) {
+            if (Expired()) HostEnds(RV::Outcome::Invalid, "the vent never fell and rested");
+            return;
+        }
+        char line[160];
+        std::snprintf(line, sizeof(line), "%shost vent %.0f %.0f %.0f rest %.0f %.0f %.0f", kHead, g_ventFrom.X, g_ventFrom.Y,
+                      g_ventFrom.Z, at.X, at.Y, at.Z);
+        UE_LOGI("%s", line);
+        DC::Say(line);
+        Next(Step::Await);
+        return;
+    }
+    case Step::Await: {
+        std::string rest;
+        if (DC::SeenRestOf(std::string(kHead) + "c1 vent ", &rest)) {
+            float off = -1.f;
+            std::sscanf(rest.c_str(), "off=%f", &off);
+            HostEnds(off >= 0.f && off <= 30.f ? RV::Outcome::Pass : RV::Outcome::Fail, "client: vent " + rest);
+        } else if (DC::SeenRestOf(std::string(kHead) + "c1 done ", &rest)) {
+            HostEnds(RV::Outcome::Invalid, "client: " + rest);
+        } else if (Expired()) {
+            HostEnds(RV::Outcome::Invalid, "the client never read its vent");
+        }
+        return;
+    }
+    default:
+        return;
+    }
+}
+
+void ClientVentTick() {
+    switch (g_step) {
+    case Step::Arm:
+        if (!coop::net_pump::HasAnnouncedWorldReady()) return;
+        ClientSays("ready");
+        Next(Step::Copy);
+        return;
+    case Step::Copy: {
+        std::string rest;
+        if (!DC::SeenRestOf(std::string(kHead) + "host vent ", &rest)) {
+            if (Expired()) { ClientSays("done invalid the host never said its vent"); Next(Step::Done); }
+            return;
+        }
+        ue_wrap::FVector from{}, to{};
+        std::sscanf(rest.c_str(), "%f %f %f rest %f %f %f", &from.X, &from.Y, &from.Z, &to.X, &to.Y, &to.Z);
+        // Its copy: the vent nearest where the host's stood or now rests.
+        void* v = NearestVent(to, 400.f);
+        if (!v) v = NearestVent(from, 50.f);
+        ue_wrap::FVector at{};
+        if (!v || !E::TryGetActorLocation(v, at)) { ClientSays("done invalid no copy of the vent here"); Next(Step::Done); return; }
+        // The host's rest pose reaches a resting copy over the drive stream: read once its copy has left the spot, or at the
+        // bound.
+        if (Dist(at, from) < 5.f && !Expired()) return;
+        char line[128];
+        std::snprintf(line, sizeof(line), "vent off=%.1f at %.0f %.0f %.0f (static spot %s)", Dist(at, to), at.X, at.Y, at.Z,
+                      Dist(at, from) < 5.f ? "kept" : "left");
+        ClientSays(line);
+        Next(Step::Done);
+        return;
+    }
+    default:
+        return;
+    }
+}
+
 void HostTick(coop::net::Session* s) {
     switch (g_step) {
     case Step::Arm: {
@@ -594,6 +704,11 @@ void Tick(coop::net::Session* s) {
         ListDoors(host);
     }
     if (g_step == Step::Done) return;
+    if (TheMode() == Mode::Vent) {
+        if (host) HostVentTick(s);
+        else ClientVentTick();
+        return;
+    }
     if (TheMode() == Mode::Stump) {
         if (host) HostStumpTick(s);
         else ClientStumpTick();

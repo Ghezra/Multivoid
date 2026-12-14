@@ -873,14 +873,15 @@ CFG_ENUM(laser_drill, "laser_drill", "dev", "off", "off|run|red|trace", "VOTVCOO
     "`rig: VERDICT laser`. red (on the client) -- the row is left out, so the client's copy damages its box copy and "
     "the drill must FAIL. trace (the host alone) -- a super laser with a pinned box in its beam, a pinned box alone and "
     "a super laser with a loose box in its beam; who destroys each box is logged. Lines tagged [LASER-DRILL].")
-CFG_ENUM(break_birth_drill, "break_birth_drill", "dev", "off", "off|barrel|door|clienthit|stump", "VOTVCOOP_BREAK_BIRTH_DRILL",
+CFG_ENUM(break_birth_drill, "break_birth_drill", "dev", "off", "off|barrel|door|clienthit|stump|vent", "VOTVCOOP_BREAK_BIRTH_DRILL",
     "Drill (BOTH peers), what a client's break of a shared prop makes (coop/props/verb_birth). barrel -- the host spawns "
     "a rad barrel 3 m before it; the client runs its copy's `broken`, and once its shards rest says how many it made and "
     "how many drop intents it sent. PASS when the host accepted as many shard births from slot 1, FAIL when fewer. The "
     "host says `rig: VERDICT break-birth`. door -- the host breaks a bunkhouse door by a lethal addDamage; PASS when the "
     "client's copy of the door is gone and the loose door stands there. clienthit -- the client (its join pose seeded by a "
     "door) swings a crowbar at it until its copy goes (at most 40); PASS when the host's door is gone. stump -- the client swings a crowbar at a stump the host "
-    "spawned before it; PASS when the swinger took its punch, the host none, and the host's stump is gone. Every mode also lists the bunkhouse doors each peer holds. Red: "
+    "spawned before it; PASS when the swinger took its punch, the host none, and the host's stump is gone. vent -- the host runs the nearest vent's runTrigger and "
+    "waits for it to rest; PASS when the client's copy rests within 30 cm. Every mode also lists the bunkhouse doors each peer holds. Red: "
     "verb_birth_off=1 on the client. Lines tagged [BREAK-BIRTH].")
 CFG_FLAG(child_prop_break_off, "child_prop_break_off", "dev", false, "VOTVCOOP_CHILD_PROP_BREAK_OFF",
     "Never set in a shipped run: coop/props/child_prop_break sends nothing, so a child prop the host breaks (a bunkhouse "
