@@ -6,6 +6,8 @@
 
 #include "coop/interactables/serverbox_sync.h"
 
+#include "coop/config/config.h"
+#include "coop/config/config_registry.h"
 #include "coop/element/intent_authority.h"  // IntentTarget: a repair's presser within reach of its box
 #include "coop/net/protocol.h"
 #include "coop/net/session.h"
@@ -18,10 +20,12 @@
 #include "ue_wrap/core/log.h"
 #include "ue_wrap/core/reflection.h"
 #include "ue_wrap/core/script_gate.h"
+#include "ue_wrap/desk/dish.h"            // the fakeGrays trigger's dish calibration
 #include "ue_wrap/devices/serverbox.h"
 #include "ue_wrap/facts/function_row.h"
 #include "ue_wrap/world/economy.h"           // AddPoints and the saveSlot: the repair reward, paid on the host
 #include "ue_wrap/engine/world_identity.h"   // Generation, the baseline's anchor
+#include "ue_wrap/world/world_instances.h"  // the fakeGrays trigger by its dish
 #include "ue_wrap/world/world_singleton.h"   // Gamemode, its other anchor
 
 #include <atomic>
@@ -45,6 +49,37 @@ Counts g_counts;
 constexpr int       kMaxServers     = 64;    // the row's width; a base runs ~54 boxes
 constexpr long long kPollIntervalMs = 1000;
 constexpr float     kRepairReachUU  = 400.0f;  // the repair widget is used standing at the box
+constexpr float     kTriggerReachUU = 3000.0f; // the fakeGrays trigger's volume is entered, its box far off
+constexpr const wchar_t* kFakeTrigger = L"trigger_fakeLmaos_C";
+
+// An object field of `obj` by name, or null.
+void* ObjectField(void* obj, const wchar_t* name) {
+    if (!obj) return nullptr;
+    const int32_t off = ue_wrap::reflection::FindPropertyOffset(ue_wrap::reflection::ClassOf(obj), name);
+    void* v = nullptr;
+    if (off >= 0) std::memcpy(&v, static_cast<const uint8_t*>(obj) + off, sizeof(v));
+    return v && ue_wrap::reflection::IsLive(v) ? v : nullptr;
+}
+
+// The fakeGrays trigger's `dish` and that dish's `index`, or -1.
+int32_t TriggerDishIndex(void* trigger) {
+    namespace R = ue_wrap::reflection;
+    void* const dish = ObjectField(trigger, L"dish");
+    if (!dish) return -1;
+    const int32_t offIndex = R::FindPropertyOffset(R::ClassOf(dish), L"index");
+    int32_t index = -1;
+    if (offIndex >= 0) std::memcpy(&index, static_cast<const uint8_t*>(dish) + offIndex, sizeof(index));
+    return index;
+}
+
+// The fakeGrays trigger whose dish is `index`, or null.
+void* TriggerOfDish(int32_t index) {
+    void* found[8];
+    const int32_t n = ue_wrap::world_instances::Find(kFakeTrigger, found, 8);
+    for (int32_t i = 0; i < n; ++i)
+        if (found[i] && ue_wrap::reflection::IsLive(found[i]) && TriggerDishIndex(found[i]) == index) return found[i];
+    return nullptr;
+}
 constexpr auto      kSayEvery       = std::chrono::seconds(10);
 
 UE_FACT_FN(kRowBreakServer, "serverbox_sync", L"serverBox_C", L"breakServer", Declared);
@@ -255,6 +290,20 @@ sg::Verdict OnBreakPre(const sg::Call& call) {
         }
         return sg::Verdict::Cancel;
     }
+    // Its player's fakeGrays trigger (the event is each player's own): the host runs the trigger's break and zero.
+    static const bool s_triggerAskOff = coop::config::ResolveFlag(coop::config_registry::rows::fake_trigger_ask_off);
+    if (!s_triggerAskOff && call.tag != kTagType && CallerName(call) == L"ExecuteUbergraph_trigger_fakeLmaos") {
+        const int32_t dish = TriggerDishIndex(call.callerObject);
+        if (dish >= 0 && dish < 256) {
+            coop::net::ServerRepairPayload p{};
+            p.box = static_cast<uint8_t>(dish);
+            p.flags = coop::net::kRepairTrigger;
+            const bool sent = s->SendReliableToSlot(0, coop::net::ReliableKind::ServerRepair, &p, sizeof(p));
+            UE_LOGI("serverbox_sync: this player's fakeGrays trigger at dish %d -- %s", dish,
+                    sent ? "asked of the host" : "the send failed");
+        }
+        return sg::Verdict::Cancel;
+    }
     ++g_counts.refusedBreaks;
     if (SayNow(g_nextBreakSay))
         UE_LOGI("serverbox_sync: this client's own %ls refused (called from %ls; %llu refused) -- the break is the "
@@ -447,6 +496,28 @@ void OnReliable(const coop::net::ServerStatePayload& payload) {
     ApplyState(payload);
 }
 
+// HOST: a client's fakeGrays trigger, its player within the trigger's reach: the trigger's own two writes on the host's
+// copy -- its dish's server broken and the dish's calibration zeroed -- whose rows reach every player.
+void RunTriggerAsk(coop::net::Session& s, uint8_t slot, uint8_t dish) {
+    void* const trigger = TriggerOfDish(dish);
+    const auto token = coop::element::IntentTarget::ForClientIntent(s, slot, kTriggerReachUU);
+    const char* why = nullptr;
+    void* server = nullptr;
+    if (!trigger) why = "no trigger of that dish";
+    else if (!token.HasBody()) why = "the host has no body for that player";
+    else if (token.Authorize(trigger).outcome != coop::element::IntentOutcome::Ok) why = "the trigger is out of its reach";
+    else if (!(server = ObjectField(ObjectField(trigger, L"dish"), L"server"))) why = "the dish has no server";
+    if (why) {
+        UE_LOGI("serverbox_sync: slot %u's fakeGrays trigger at dish %u refused (%s)", slot, dish, why);
+        return;
+    }
+    const bool broke = SB::ReadIsBroken(server) || SB::CallBreakServer(server);
+    const bool zeroed = ue_wrap::dish::WriteCalibration(dish, 0.f);
+    UE_LOGI("serverbox_sync: HOST ran slot %u's fakeGrays trigger at dish %u (break %d, calibration zeroed %d)", slot, dish,
+            broke ? 1 : 0, zeroed ? 1 : 0);
+    BroadcastIfChanged(&s, "a client's fakeGrays trigger");
+}
+
 void OnRepair(const coop::net::ServerRepairPayload& payload, int senderPeerSlot) {
     if (!GT::IsGameThread()) {
         UE_LOGW("serverbox_sync: OnRepair off-game-thread -- dropping");
@@ -456,6 +527,10 @@ void OnRepair(const coop::net::ServerRepairPayload& payload, int senderPeerSlot)
     if (!s || senderPeerSlot < 1 || senderPeerSlot >= static_cast<int>(coop::players::kMaxPeers)) return;
     if (!SB::EnsureBreakResolved() || !SB::EnsureRepairResolved()) return;
     const uint8_t slot = static_cast<uint8_t>(senderPeerSlot);
+    if ((payload.flags & coop::net::kRepairTrigger) != 0) {
+        RunTriggerAsk(*s, slot, payload.box);
+        return;
+    }
     std::vector<void*> servers;
     ReadServers(servers);
     void* box = payload.box < servers.size() ? servers[payload.box] : nullptr;

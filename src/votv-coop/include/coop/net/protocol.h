@@ -4609,6 +4609,7 @@ static_assert(sizeof(ServerStatePayload) == 100, "ServerStatePayload must be 100
 inline constexpr uint8_t kRepairSettles = 0x01;  // flags: the reward fields are filled
 inline constexpr uint8_t kRepairLol     = 0x02;  // flags: the widget ran in lol mode (the larger rewards)
 inline constexpr uint8_t kRepairBreak   = 0x04;  // flags: not a repair but a server breaker's break (no reward fields)
+inline constexpr uint8_t kRepairTrigger = 0x08;  // flags: the fakeGrays level trigger's break; `box` is its dish's index
 struct ServerRepairPayload {
     uint8_t  box;     // 1 -- servers[] index
     uint8_t  flags;   // 1 -- kRepair* bits

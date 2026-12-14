@@ -9,11 +9,13 @@
 #include "coop/player/puppet_drive.h"
 #include "coop/session/teleport_client.h"
 #include "ue_wrap/actors/wisp_zap.h"
+#include "ue_wrap/devices/serverbox.h"
 #include "ue_wrap/core/log.h"
 #include "ue_wrap/core/reflection.h"
 #include "ue_wrap/engine/engine.h"
 
 #include <cstdint>
+#include <cstring>
 
 namespace coop::dev::entity_probe::detail {
 
@@ -126,6 +128,74 @@ void WispZapStep(coop::net::Session& session, bool host, uint64_t t) {
     UE_LOGI("[WZAP] slot %u t=%llu: zaps counted %u, zap actors %d (most at once %d)",
             static_cast<unsigned>(coop::players::Registry::Get().LocalPeerId()), static_cast<unsigned long long>(t / 1000u),
             coop::wisp_zap_sync::DevZapCount(), n, s_peak);
+}
+
+// VOTVCOOP_ENTITY_PROBE=fakelmaos: a client's fakeGrays trigger breaks the host's server. HOST, once slot 1's world is
+// ready and t >= 60 s: slot 1 sent to the trigger_fakeLmaos. SLOT 1, 3 s after it stands within 5 m of its trigger (its
+// body there on the host too): the trigger's runTrigger, once (as its volume's entry runs it). Every peer, each 2 s (`[FLMAO]`): the trigger's dish, its server's
+// broken flag and the dish's calibration. 40 s after the send it ends. Fixed: the host's server breaks and its dish
+// zeroes, on every peer. Red (fake_trigger_ask_off): nothing changes on any peer.
+bool FakeLmaosMode() {
+    static const bool v = coop::config::ReadEnv("VOTVCOOP_ENTITY_PROBE") == "fakelmaos";
+    return v;
+}
+
+namespace {
+
+void* FieldObj(void* obj, const wchar_t* name) {
+    if (!obj) return nullptr;
+    const int32_t off = R::FindPropertyOffset(R::ClassOf(obj), name);
+    void* v = nullptr;
+    if (off >= 0) std::memcpy(&v, static_cast<const char*>(obj) + off, sizeof(v));
+    return v;
+}
+
+float FieldFloat(void* obj, const wchar_t* name) {
+    if (!obj) return -1.f;
+    const int32_t off = R::FindPropertyOffset(R::ClassOf(obj), name);
+    float v = -1.f;
+    if (off >= 0) std::memcpy(&v, static_cast<const char*>(obj) + off, sizeof(v));
+    return v;
+}
+
+}  // namespace
+
+void FakeLmaosStep(coop::net::Session& session, bool host, uint64_t t) {
+    void* const me = coop::players::Registry::Get().Local();
+    void* const trig = First(L"trigger_fakeLmaos_C");
+    if (!me) return;
+    static int s_did = 0;
+    static bool s_ran = false;
+    static uint64_t s_at = 0, s_next = 0, s_arrived = 0;
+    ue_wrap::FVector at{}, mine{};
+    if (trig) E::TryGetActorLocation(trig, at);
+    E::TryGetActorLocation(me, mine);
+    if (host && s_did == 0 && t >= 60000u && session.IsSlotWorldReady(1)) {
+        s_did = 1;
+        s_at = t;
+        UE_LOGI("[FLMAO] host: trigger %s at (%.0f, %.0f, %.0f); slot 1 sent to it (ok=%d)", trig ? "found" : "MISSING",
+                at.X, at.Y, at.Z,
+                trig && coop::teleport_client::OrderToPose(session, 1, ue_wrap::FVector{at.X, at.Y, at.Z + 50.f},
+                                                           ue_wrap::FRotator{}) ? 1 : 0);
+    } else if (host && s_did == 1 && t >= s_at + 40000u) {
+        s_did = 2;
+        UE_LOGI("[ENTITY] done");
+    }
+    const float dx = mine.X - at.X, dy = mine.Y - at.Y;
+    if (!host && trig && !s_arrived && dx * dx + dy * dy < 500.f * 500.f) s_arrived = t;
+    if (!host && trig && !s_ran && s_arrived && t >= s_arrived + 3000u) {
+        s_ran = true;
+        UE_LOGI("[FLMAO] slot %u: at the trigger -- its runTrigger (ran=%d)",
+                static_cast<unsigned>(coop::players::Registry::Get().LocalPeerId()),
+                RunOn(L"trigger_fakeLmaos_C", L"runTrigger") ? 1 : 0);
+    }
+    if (t < 60000u || t < s_next) return;
+    s_next = t + 2000u;
+    void* const dish = FieldObj(trig, L"dish");
+    void* const server = FieldObj(dish, L"server");
+    UE_LOGI("[FLMAO] slot %u t=%llu: dish %p, server broken %d, calibration %.2f",
+            static_cast<unsigned>(coop::players::Registry::Get().LocalPeerId()), static_cast<unsigned long long>(t / 1000u),
+            dish, server ? (ue_wrap::serverbox::ReadIsBroken(server) ? 1 : 0) : -1, FieldFloat(dish, L"calibration"));
 }
 
 }  // namespace coop::dev::entity_probe::detail
