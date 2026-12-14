@@ -260,6 +260,9 @@ constexpr const wchar_t* kKrampusOutputs[] = {L"fireball_C", nullptr};
 // An Ariral shooter's CustomEvent (its shot timer) spawns an arirGun_shoot_C at its shootDir: the boar war's and the treehouse's,
 // the host's (a client's copy fires none), so its shots cross as a wire gun's do.
 constexpr const wchar_t* kArirShooterOutputs[] = {L"arirGun_shoot_C", nullptr};
+// A Rozital scout ball's Timeline_0 end spawns its tentacleBallShot_C: the host's pack (a client's copy runs no timeline), so its
+// shots cross as a wire gun's do.
+constexpr const wchar_t* kScoutBallOutputs[] = {L"tentacleBallShot_C", nullptr};
 // The evil Erie hold's 100th hit leaves its drag-off; a client's is the host's to make (coop/shots/shot_hosted).
 constexpr const wchar_t* kEvilErieOutputs[] = {L"erieDrag_C", nullptr};
 // A thrown plunger's projectile; a client's is the host's to make (coop/shots/shot_hosted).
@@ -353,6 +356,7 @@ constexpr ExSpawnSource kExSpawnSources[] = {
     {L"prop_funGun_fireballgun_C", kFireballGunOutputs},  // the fireball gun's fireball
     {L"npc_krampus_C",           kKrampusOutputs},         // a Krampus's fireballs
     {L"npc_ariral_shooter_C",    kArirShooterOutputs},     // an Ariral shooter's shots
+    {L"tentacleBall_C",          kScoutBallOutputs},       // a scout ball's shots
 };
 
 // The spawns a client's copy of a source makes that no refusal reaches: the cave spawner's begin-play loop mints its
@@ -473,6 +477,9 @@ void OnBeginDeferredExSpawn(void* /*context*/, void* srcObj, void* spawned) {
     // [dev] ariral_shot_off, the week six boars arm's red arm: the Ariral shooter's row is left out of the catch.
     static const bool s_noShooterSource = coop::config::ResolveFlag(::coop::config_registry::rows::ariral_shot_off);
     if (s_noShooterSource && _wcsicmp(srcName.c_str(), L"npc_ariral_shooter_C") == 0) return;
+    // [dev] scout_shot_off, the week five drill's scouts red arm: the scout ball's row is left out of the catch.
+    static const bool s_noScoutSource = coop::config::ResolveFlag(::coop::config_registry::rows::scout_shot_off);
+    if (s_noScoutSource && _wcsicmp(srcName.c_str(), L"tentacleBall_C") == 0) return;
     void* cls = R::ClassOf(spawned);
     if (!cls) return;
     // A scoped source's outputs first: one render, before the world-actor list's per-entry renders.

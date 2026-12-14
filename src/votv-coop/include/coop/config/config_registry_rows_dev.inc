@@ -835,6 +835,9 @@ CFG_FLAG(wisp_zap_off, "wisp_zap_off", "dev", false, "VOTVCOOP_WISP_ZAP_OFF",
 CFG_FLAG(ariral_shot_off, "ariral_shot_off", "dev", false, "VOTVCOOP_ARIRAL_SHOT_OFF",
     "Developer red arm of the week six drill's boars arm: never set. An Ariral shooter's shots are left out of the "
     "catch and stay on the host, and a client's shooter copy keeps firing its own, as before.")
+CFG_FLAG(scout_shot_off, "scout_shot_off", "dev", false, "VOTVCOOP_SCOUT_SHOT_OFF",
+    "Developer red arm of the week five drill's scouts arm: never set. A Rozital scout ball's shots are left out of "
+    "the catch and stay on the host, as before.")
 CFG_FLAG(fog_eyes_host_only, "fog_eyes_host_only", "dev", false, "VOTVCOOP_FOG_EYES_HOST_ONLY",
     "Developer red arm of the entity probe's fogeyes mode: never set. A client's black fog is refused its eyes and "
     "the host's fog eyes are shown to every player, as before.")

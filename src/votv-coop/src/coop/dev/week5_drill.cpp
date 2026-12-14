@@ -99,6 +99,12 @@ void TickScouts(bool host, int slot, uint64_t t) {
     }
     void* const me = coop::players::Registry::Get().Local();
     const std::vector<void*> balls = Live(L"tentacleBall_C");
+    static uint64_t s_shotAt = 90000u;
+    if (host && !balls.empty() && t >= s_shotAt && s_shotAt <= 110000u) {
+        s_shotAt += 10000u;
+        ue_wrap::ParamFrame f(R::FindDispatchFunctionCached(R::ClassOf(balls[0]), L"Timeline_0__FinishedFunc"));
+        UE_LOGI("[WEEK5] host: the first scout's shot (ran=%d)", f.valid() && ue_wrap::Call(balls[0], f) ? 1 : 0);
+    }
     // Slot 1 to 15 m off the first scout, at eight bearings, each kept when the player still stands near it 2 s later
     // (inside a wall the game's clip check sends the body below the world).
     static int s_spot = 0;
@@ -149,10 +155,13 @@ void TickScouts(bool host, int slot, uint64_t t) {
         coop::RemotePlayer* const rp = coop::players::Registry::Get().Puppet(1);
         if (rp && rp->TryGetLocation(p1)) Nearest(balls, p1, where, d1);
     }
+    static size_t s_shotPeak = 0;
+    const size_t shots = Live(L"tentacleBallShot_C").size();
+    if (shots > s_shotPeak) s_shotPeak = shots;
     UE_LOGI("[WEEK5] scouts t=%llus: %zu scout(s), %d hostile, %d chasing, %d pinning, %d hunting a client; nearest "
-            "to this player %.0f cm%s, slot 1 %.0f cm; pinned frames here %d",
+            "to this player %.0f cm%s, slot 1 %.0f cm; pinned frames here %d; shots %zu (most %zu)",
             static_cast<unsigned long long>(t / 1000), balls.size(), hostile, chasing, anim, served, dMe,
-            host ? "" : " (own)", d1, g_pinFrames);
+            host ? "" : " (own)", d1, g_pinFrames, shots, s_shotPeak);
 }
 
 // The garage Soltomia: the host fires its row, walks its own player into its box at 40 s, runs the box's overlap again at
