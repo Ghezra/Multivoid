@@ -835,6 +835,9 @@ CFG_FLAG(wisp_zap_off, "wisp_zap_off", "dev", false, "VOTVCOOP_WISP_ZAP_OFF",
 CFG_FLAG(ariral_shot_off, "ariral_shot_off", "dev", false, "VOTVCOOP_ARIRAL_SHOT_OFF",
     "Developer red arm of the week six drill's boars arm: never set. An Ariral shooter's shots are left out of the "
     "catch and stay on the host, and a client's shooter copy keeps firing its own, as before.")
+CFG_FLAG(boar_war_rumble_off, "boar_war_rumble_off", "dev", false, "VOTVCOOP_BOAR_WAR_RUMBLE_OFF",
+    "Developer red arm of the entity probe's spawners mode: never set. The boar war's two sounds and camera shake "
+    "play for the host alone, as before.")
 CFG_FLAG(snowman_ask_off, "snowman_ask_off", "dev", false, "VOTVCOOP_SNOWMAN_ASK_OFF",
     "Developer red arm of the entity probe's snowman mode: never set. A client's growth, decoration and break of a "
     "shared snowman run on its own copy alone, as before.")
