@@ -1,5 +1,5 @@
 // coop/dev/entity_probe_32.cpp -- the entity probe's krampusfire arm (coop/creatures/npc_world_enum's Krampus row) and its
-// wispzap arm (coop/creatures/wisp_zap_sync), its fakelmaos arm and its snowman arm (coop/props/prop_act_snowman).
+// wispzap arm (coop/creatures/wisp_zap_sync), its fakelmaos arm, its snowman arm (coop/props/prop_act_snowman) and its arirship arm.
 
 #include "entity_probe_detail.h"   // co-located private header
 #include "coop/config/config.h"
@@ -299,6 +299,56 @@ void SnowmanStep(coop::net::Session& session, bool host, uint64_t t) {
     UE_LOGI("[SNOWMAN] slot %u t=%llu: snowmen %d, stage %d, decorations 0x%02x, props near %d",
             static_cast<unsigned>(coop::players::Registry::Get().LocalPeerId()), static_cast<unsigned long long>(t / 1000u), snowmen,
             st ? *st : -1, sm ? SnowBits(sm) : -1, props);
+}
+
+// VOTVCOOP_ENTITY_PROBE=arirship: the Ariral warp ship reaches the clients and plays its show there. HOST, once slot 1's world
+// is ready and t >= 60 s: an arirShip_C 30 m from slot 1. Every peer, each second (`[ARIRSHIP]`): the ships it holds, the
+// first's place, whether it is hidden, and its scan's `size` (its timeline's own write). 30 s after the ship it ends.
+bool ArirShipMode() {
+    static const bool v = coop::config::ReadEnv("VOTVCOOP_ENTITY_PROBE") == "arirship";
+    return v;
+}
+
+namespace {
+
+int ActorHidden(void* a) {
+    int32_t off = -1;
+    uint8_t mask = 0;
+    if (!a || !R::FindBoolProperty(R::ClassOf(a), L"bHidden", off, mask)) return -1;
+    return (static_cast<const uint8_t*>(a)[off] & mask) ? 1 : 0;
+}
+
+}  // namespace
+
+void ArirShipStep(coop::net::Session& session, bool host, uint64_t t) {
+    static int s_did = 0;
+    static uint64_t s_at = 0, s_next = 0;
+    if (host && s_did == 0 && t >= 60000u && session.IsSlotWorldReady(1)) {
+        s_did = 1;
+        s_at = t;
+        ue_wrap::FVector p1{};
+        void* const pup = coop::puppet_drive::Puppet(1).GetActor();
+        if (pup) E::TryGetActorLocation(pup, p1);
+        UE_LOGI("[ARIRSHIP] host: a ship 30 m from slot 1 (ok=%d)",
+                SpawnStamped(L"arirShip_C", ue_wrap::FVector{p1.X + 3000.f, p1.Y, p1.Z + 1500.f}) ? 1 : 0);
+    } else if (host && s_did == 1 && t >= s_at + 30000u) {
+        s_did = 2;
+        UE_LOGI("[ENTITY] done");
+    }
+    if (t < 60000u || t < s_next) return;
+    s_next = t + 1000u;
+    int n = 0;
+    void* first = nullptr;
+    for (void* o : R::FindObjectsByClass(L"arirShip_C"))
+        if (o && R::IsLive(o) && !R::NameStartsWith(R::NameOf(o), L"Default__")) {
+            ++n;
+            if (!first) first = o;
+        }
+    ue_wrap::FVector at{};
+    if (first) E::TryGetActorLocation(first, at);
+    UE_LOGI("[ARIRSHIP] slot %u t=%llu: ships %d at (%.0f, %.0f, %.0f), hidden %d, size %.2f",
+            static_cast<unsigned>(coop::players::Registry::Get().LocalPeerId()), static_cast<unsigned long long>(t / 1000u), n,
+            at.X, at.Y, at.Z, ActorHidden(first), FieldFloat(first, L"size"));
 }
 
 }  // namespace coop::dev::entity_probe::detail
