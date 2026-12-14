@@ -274,9 +274,6 @@ set(VOTVCOOP_DEV_SOURCES
     src/coop/dev/sack_drill.cpp
     src/coop/dev/hook_retrieve_drill.cpp
     src/coop/dev/nametag_drill.cpp
-    src/coop/dev/argy_drill.cpp
-    src/coop/dev/laser_drill.cpp
-    src/coop/dev/break_birth_drill.cpp
     src/coop/dev/equip_drill.cpp
     src/coop/dev/fall_drill.cpp
     src/coop/dev/atv_spawn_drill.cpp
@@ -793,10 +790,9 @@ set(VOTVCOOP_DEV_SOURCES
     src/coop/dev/pd_measure.cpp
     src/coop/dev/camera_lane_drill.cpp
     src/coop/dev/photo_tape_drill.cpp
-    src/coop/dev/photo_tape_drill_client.cpp
-    src/coop/dev/photo_tape_drill_host.cpp
-    src/coop/dev/add_component_probe.cpp
 )
+# The list past the 800-line cap goes on in its sibling.
+include(${CMAKE_CURRENT_LIST_DIR}/sources_dev_2.cmake)
 # Per-developer local sources: a gitignored file on this box may append its own entries to
 # VOTVCOOP_DEV_SOURCES and add its own include root. Absent from the public tree; a no-op without it.
 include(${CMAKE_CURRENT_SOURCE_DIR}/../../ignore_folder/local_dev/local/sources.local.cmake OPTIONAL)
