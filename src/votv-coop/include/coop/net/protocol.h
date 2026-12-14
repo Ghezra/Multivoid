@@ -4890,8 +4890,11 @@ enum class PropActFamily : uint8_t { Pocket = 1, Use = 2, Hold = 3, OmegaPutOn =
                                      // `filename`: 0 to 60 printable ASCII bytes.
                                      PictureName = 35,
                                      // Ghezra/Multivoid's families, from 201: a client's goose plush break, run by the host
-                                     // (coop/props/prop_act_goose); op 1, no argument, no state kind.
-                                     Goose = 201 };
+                                     // (coop/props/prop_act_goose); op 1, no argument, no state kind. Snowman
+                                     // (coop/props/prop_act_snowman): op 1 a growth (verb[1..4] the snowball's eid), op 2 a
+                                     // decoration (verb[1] its kind, 1..6), op 3 a break. SnowmanLook is its look, state kind 202:
+                                     // the stage (0..2) and the six decorations' bits.
+                                     Goose = 201, Snowman = 202, SnowmanLook = 203 };
 enum class PropActReason : uint8_t { Granted = 0, Gone = 1, WrongFamily = 2, Held = 3, Reach = 4, QueueFull = 5, Dead = 6 };
 inline constexpr uint8_t kPropActReasons = 7;   // Granted..Dead: the per-reason counter width
 

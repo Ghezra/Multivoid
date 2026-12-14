@@ -1,5 +1,5 @@
 // coop/dev/entity_probe_32.cpp -- the entity probe's krampusfire arm (coop/creatures/npc_world_enum's Krampus row) and its
-// wispzap arm (coop/creatures/wisp_zap_sync).
+// wispzap arm (coop/creatures/wisp_zap_sync), its fakelmaos arm and its snowman arm (coop/props/prop_act_snowman).
 
 #include "entity_probe_detail.h"   // co-located private header
 #include "coop/config/config.h"
@@ -196,6 +196,109 @@ void FakeLmaosStep(coop::net::Session& session, bool host, uint64_t t) {
     UE_LOGI("[FLMAO] slot %u t=%llu: dish %p, server broken %d, calibration %.2f",
             static_cast<unsigned>(coop::players::Registry::Get().LocalPeerId()), static_cast<unsigned long long>(t / 1000u),
             dish, server ? (ue_wrap::serverbox::ReadIsBroken(server) ? 1 : 0) : -1, FieldFloat(dish, L"calibration"));
+}
+
+// VOTVCOOP_ENTITY_PROBE=snowman: a client's decoration and break of the host's snowman (coop/props/prop_act_snowman). HOST, once
+// slot 1's world is ready and t >= 60 s: a snowman 4 m before it and slot 1 sent 2.5 m before it; 4 s on, its stage set to 2 and
+// its upd run (the look every peer is told). SLOT 1, once its copy shows stage 2: 1 s on a rock into its hand, 3 s on its
+// playerUsedOn on the copy; 8 s and 10 s on, the same again; 16 s on, the copy's `broken`. Every peer, each 2 s (`[SNOWMAN]`):
+// the snowmen there, the first's stage and decorations, and the props within 6 m of it. 45 s after the snowman it ends. Fixed:
+// every peer shows stage 2 and the buttons and face, then no snowman and the same parts. Red (snowman_ask_off): the
+// decorations and the break stay on slot 1.
+bool SnowmanMode() {
+    static const bool v = coop::config::ReadEnv("VOTVCOOP_ENTITY_PROBE") == "snowman";
+    return v;
+}
+
+namespace {
+
+int SnowBits(void* sm) {
+    static const wchar_t* const kF[] = {L"has_hat", L"has_nose", L"has_stickr", L"has_stickl", L"has_buttons", L"has_face"};
+    int bits = 0;
+    for (int i = 0; i < 6; ++i) {
+        int32_t off = -1;
+        uint8_t mask = 0;
+        if (sm && R::FindBoolProperty(R::ClassOf(sm), kF[i], off, mask) && (static_cast<const uint8_t*>(sm)[off] & mask)) bits |= 1 << i;
+    }
+    return bits;
+}
+
+int32_t* SnowStage(void* sm) {
+    const int32_t off = sm ? R::FindPropertyOffset(R::ClassOf(sm), L"stage") : -1;
+    return off >= 0 ? reinterpret_cast<int32_t*>(static_cast<char*>(sm) + off) : nullptr;
+}
+
+bool SnowUseOn(void* player, void* target) {
+    void* const hand = coop::hand_item::LocalHandActor();
+    ue_wrap::ParamFrame f(target ? R::FindDispatchFunctionCached(R::ClassOf(target), L"playerUsedOn") : nullptr);
+    const int32_t off = player ? R::FindPropertyOffset(R::ClassOf(player), L"holding_name") : -1;
+    if (!f.valid() || off < 0 || !hand) return false;
+    R::FName held;
+    std::memcpy(&held, static_cast<const char*>(player) + off, sizeof(held));
+    return f.Set<void*>(L"player", player) && f.Set<void*>(L"holdObject", hand) &&
+           f.SetRaw(L"holdPropName", &held, sizeof(held)) && ue_wrap::Call(target, f);
+}
+
+}  // namespace
+
+void SnowmanStep(coop::net::Session& session, bool host, uint64_t t) {
+    void* const me = coop::players::Registry::Get().Local();
+    if (!me) return;
+    static int s_did = 0, s_c = 0;
+    static uint64_t s_at = 0, s_next = 0, s_seen = 0;
+    static ue_wrap::FVector s_spot{};
+    if (host && s_did == 0 && t >= 60000u && session.IsSlotWorldReady(1)) {
+        s_did = 1;
+        s_at = t;
+        ue_wrap::FVector base{};
+        E::TryGetActorLocation(me, base);
+        s_spot = ue_wrap::FVector{base.X + 400.f, base.Y, base.Z};
+        UE_LOGI("[SNOWMAN] host: a snowman (ok=%d); slot 1 sent beside it (ok=%d)", SpawnStamped(L"snowman_C", s_spot) ? 1 : 0,
+                coop::teleport_client::OrderToPose(session, 1, ue_wrap::FVector{base.X + 250.f, base.Y, base.Z + 20.f},
+                                                   ue_wrap::FRotator{}) ? 1 : 0);
+    } else if (host && s_did == 1 && t >= s_at + 4000u) {
+        s_did = 2;
+        void* const sm = First(L"snowman_C");
+        int32_t* const st = SnowStage(sm);
+        if (st) *st = 2;
+        ue_wrap::ParamFrame f(sm ? R::FindDispatchFunctionCached(R::ClassOf(sm), L"upd") : nullptr);
+        UE_LOGI("[SNOWMAN] host: stage 2 and its upd (ran=%d)", st && f.valid() && ue_wrap::Call(sm, f) ? 1 : 0);
+    } else if (host && s_did == 2 && t >= s_at + 45000u) {
+        s_did = 3;
+        UE_LOGI("[ENTITY] done");
+    }
+    void* const sm = First(L"snowman_C");
+    if (!host && sm && !s_spot.X && !s_spot.Y) E::TryGetActorLocation(sm, s_spot);
+    if (!host && coop::players::Registry::Get().LocalPeerId() == 1) {
+        int32_t* const st = SnowStage(sm);
+        if (!s_seen && st && *st == 2) s_seen = t;
+        const uint64_t at[] = {1000u, 3000u, 8000u, 10000u, 16000u};
+        if (s_seen && s_c < 5 && t >= s_seen + at[s_c]) {
+            const int step = s_c++;
+            if (step == 0 || step == 2)
+                UE_LOGI("[SNOWMAN] slot 1: a rock into its hand (ok=%d)",
+                        coop::dev::drill_hand::TakeIntoHandNow(L"rock", L"prop_C") ? 1 : 0);
+            else if (step == 1 || step == 3)
+                UE_LOGI("[SNOWMAN] slot 1: its playerUsedOn on the snowman (ran=%d)", sm && SnowUseOn(me, sm) ? 1 : 0);
+            else
+                UE_LOGI("[SNOWMAN] slot 1: the snowman's broken (ran=%d)", RunOn(L"snowman_C", L"broken") ? 1 : 0);
+        }
+    }
+    if (t < 60000u || t < s_next) return;
+    s_next = t + 2000u;
+    int props = 0, snowmen = 0;
+    for (void* o : R::FindObjectsByClass(L"snowman_C"))
+        if (o && R::IsLive(o) && !R::NameStartsWith(R::NameOf(o), L"Default__")) ++snowmen;
+    for (void* o : R::FindObjectsByClass(L"prop_C")) {
+        ue_wrap::FVector q{};
+        if (o && R::IsLive(o) && !R::NameStartsWith(R::NameOf(o), L"Default__") && E::TryGetActorLocation(o, q) &&
+            (q.X - s_spot.X) * (q.X - s_spot.X) + (q.Y - s_spot.Y) * (q.Y - s_spot.Y) < 600.f * 600.f)
+            ++props;
+    }
+    const int32_t* const st = SnowStage(sm);
+    UE_LOGI("[SNOWMAN] slot %u t=%llu: snowmen %d, stage %d, decorations 0x%02x, props near %d",
+            static_cast<unsigned>(coop::players::Registry::Get().LocalPeerId()), static_cast<unsigned long long>(t / 1000u), snowmen,
+            st ? *st : -1, sm ? SnowBits(sm) : -1, props);
 }
 
 }  // namespace coop::dev::entity_probe::detail

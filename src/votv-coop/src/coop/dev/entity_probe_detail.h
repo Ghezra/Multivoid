@@ -435,6 +435,8 @@ void KrampusFireStep(coop::net::Session& session, bool host, uint64_t t);
 bool WispZapMode();
 bool FakeLmaosMode();
 void FakeLmaosStep(coop::net::Session& session, bool host, uint64_t t);
+bool SnowmanMode();
+void SnowmanStep(coop::net::Session& session, bool host, uint64_t t);
 void WispZapStep(coop::net::Session& session, bool host, uint64_t t);
 bool BirchGazeMode();
 bool BirchKillMode();

@@ -479,6 +479,10 @@ void Tick(coop::net::Session* session) {
         FakeLmaosStep(*session, host, t);
         return;
     }
+    if (SnowmanMode()) {
+        SnowmanStep(*session, host, t);
+        return;
+    }
     if (WispZapMode()) {
         WispZapStep(*session, host, t);
         return;
