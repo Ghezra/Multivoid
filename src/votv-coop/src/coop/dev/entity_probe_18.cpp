@@ -109,7 +109,8 @@ void ApparStep(bool host, uint64_t t) {
 // VOTVCOOP_ENTITY_PROBE=hunt: the host's hunters go for the nearest player (coop/creatures/hunt_target). HOST 60 s: slot 1
 // sent 25 m away; 64 s: a wasp swarm 5 m from slot 1 and a Krampus 1 m from it, in its attack radius; 96 s: both ended. Every peer, each 2 s from 62 s
 // (`[HUNT]`): the swarm's and the Krampus's distance to the host's player and to slot 1's, and the player Krampus's attack
-// radius stabs (its `stabplayer`: the host, slot 1 or none yet; Ghezra/Multivoid issue 81).
+// radius stabs (its `stabplayer`: the host, slot 1 or none yet; Ghezra/Multivoid issue 81). VOTVCOOP_HUNT_CHASE=1: the
+// Krampus is born 15 m past slot 1 (40 m from the host) and left to run, so the report shows whom its chase closes on.
 bool HuntMode() {
     static const bool v = coop::config::ReadEnv("VOTVCOOP_ENTITY_PROBE") == "hunt";
     return v;
@@ -133,7 +134,10 @@ void HuntStep(coop::net::Session& session, bool host, uint64_t t) {
         coop::RemotePlayer* const rp1 = coop::players::Registry::Get().Puppet(1);
         ue_wrap::FVector p1at = away;
         if (rp1 && rp1->valid()) E::TryGetActorLocation(rp1->GetActor(), p1at);
-        const bool k = SpawnStamped(L"npc_krampus_C", ue_wrap::FVector{p1at.X + 80.f, p1at.Y, p1at.Z + 20.f}) != nullptr;
+        static const bool s_chase = coop::config::ReadEnv("VOTVCOOP_HUNT_CHASE") == "1";
+        const bool k = SpawnStamped(L"npc_krampus_C", ue_wrap::FVector{p1at.X + (s_chase ? 1500.f : 80.f), p1at.Y, p1at.Z + 20.f}) !=
+                       nullptr;
+        if (s_chase) s_did = 4;   // no freeze, no forced overlap: the chase runs on its own
         UE_LOGI("[HUNT] host: a wasp swarm (ok=%d) and a Krampus (ok=%d) by slot 1", w ? 1 : 0, k ? 1 : 0);
     } else if (host && s_did == 2 && t >= 67000u) {
         // Served by now. Krampus is frozen on slot 1's puppet, then its own playeroverlap runs: its stab takes the player its

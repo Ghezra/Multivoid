@@ -483,6 +483,10 @@ void Tick(coop::net::Session* session) {
         SnowmanStep(*session, host, t);
         return;
     }
+    if (DeerHuntMode()) {
+        DeerHuntStep(*session, host, t);
+        return;
+    }
     if (ArirShipMode()) {
         ArirShipStep(*session, host, t);
         return;

@@ -63,6 +63,10 @@ constexpr Hunter kHunters[] = {
     // An angry Killer Birch steps toward GetPlayerPawn(0) while time runs fast (a sleep) and its step spot is unseen: served
     // the host alone, it walked to the host while a client slept by it. Served the nearest living player.
     {L"birch_C", SP::kPlayerPawn},
+    // The dead deer's night stalker walks to GetPlayerCameraManager(0), strikes when GetPlayerCharacter(0) is near, and
+    // hurts and punches lib.getMainPlayer: served the host alone, one by a client walked to the host and struck the host
+    // wherever the host stood. Served the nearest living player, it stalks and strikes the one beside it.
+    {L"deer_ded_C", static_cast<uint8_t>(SP::kPlayerCamera | SP::kPlayerCharacter | SP::kMainPlayer)},
 };
 // [dev] the hunt probe's red (config_registry_rows_dev.inc): Krampus is served through GetPlayerPawn(0) alone.
 bool StabOff() {
@@ -87,6 +91,11 @@ bool RufusOff() {
 // [dev] the birchgaze probe's red: the Killer Birch is not served.
 bool BirchOff() {
     static const bool s = coop::config::ResolveFlag(coop::config_registry::rows::birch_gaze_off);
+    return s;
+}
+// [dev] the deerhunt probe's red: the dead deer's stalker is not served.
+bool DeerOff() {
+    static const bool s = coop::config::ResolveFlag(coop::config_registry::rows::hunt_deer_off);
     return s;
 }
 // [dev] the rockthrow probe's red: the rock thrower is not served.
@@ -183,6 +192,7 @@ void ServeAll() {
         if (NestOff() && std::wcscmp(h.cls, L"prop_waspnest_C") == 0) continue;
         if (RufusOff() && std::wcscmp(h.cls, L"rufus_C") == 0) continue;
         if (BirchOff() && std::wcscmp(h.cls, L"birch_C") == 0) continue;
+        if (DeerOff() && std::wcscmp(h.cls, L"deer_ded_C") == 0) continue;
         s_found.clear();
         void* const base = ue_wrap::object_index::IsSeeded() ? ue_wrap::object_index::ClassByName(h.cls) : nullptr;
         if (!base) continue;

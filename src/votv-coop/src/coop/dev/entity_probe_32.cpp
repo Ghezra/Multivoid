@@ -3,6 +3,7 @@
 
 #include "entity_probe_detail.h"   // co-located private header
 #include "coop/config/config.h"
+#include "coop/creatures/served_player.h"
 #include "coop/creatures/wisp_zap_sync.h"
 #include "coop/net/session.h"
 #include "coop/player/players_registry.h"
@@ -13,7 +14,9 @@
 #include "ue_wrap/core/log.h"
 #include "ue_wrap/core/reflection.h"
 #include "ue_wrap/engine/engine.h"
+#include "ue_wrap/world/world_singleton.h"
 
+#include <cmath>
 #include <cstdint>
 #include <cstring>
 
@@ -319,6 +322,60 @@ int ActorHidden(void* a) {
 }
 
 }  // namespace
+
+// VOTVCOOP_ENTITY_PROBE=deerhunt: the dead deer's stalker served the player beside it (coop/creatures/hunt_target). HOST
+// 50 s: slot 1 ordered 80 m off; 60 s: a stalker 12 m from slot 1. Every peer each 2 s to 120 s (`[DEERHUNT]`):
+// stalkers, the nearest one's distance to this player, this player's health, and on the host the slot it is served.
+bool DeerHuntMode() {
+    static const bool v = coop::config::ReadEnv("VOTVCOOP_ENTITY_PROBE") == "deerhunt";
+    return v;
+}
+
+void DeerHuntStep(coop::net::Session& session, bool host, uint64_t t) {
+    static int s_did = 0;
+    static uint64_t s_next = 0;
+    void* const me = coop::players::Registry::Get().Local();
+    if (!me) return;
+    ue_wrap::FVector mine{};
+    E::TryGetActorLocation(me, mine);
+    if (host && s_did == 0 && t >= 50000u && session.IsSlotWorldReady(1)) {
+        s_did = 1;
+        UE_LOGI("[DEERHUNT] host: slot 1 ordered 80 m off (ok=%d)",
+                coop::teleport_client::OrderToPose(session, 1, ue_wrap::FVector{mine.X + 8000.f, mine.Y, mine.Z + 100.f},
+                                                   ue_wrap::FRotator{}) ? 1 : 0);
+    } else if (host && s_did == 1 && t >= 60000u) {
+        s_did = 2;
+        ue_wrap::FVector p1{};
+        void* const pup = coop::puppet_drive::Puppet(1).GetActor();
+        if (pup) E::TryGetActorLocation(pup, p1);
+        UE_LOGI("[DEERHUNT] host: a stalker 12 m from slot 1 (ok=%d)",
+                SpawnStamped(L"deer_ded_C", ue_wrap::FVector{p1.X + 1200.f, p1.Y, p1.Z + 100.f}) ? 1 : 0);
+    } else if (host && s_did == 2 && t >= 120000u) {
+        s_did = 3;
+        UE_LOGI("[ENTITY] done");
+    }
+    if (t < 58000u || t > 120000u || t < s_next) return;
+    s_next = t + 2000u;
+    int n = 0;
+    void* nearest = nullptr;
+    float best = -1.f;
+    for (void* o : R::FindObjectsByClass(L"deer_ded_C")) {
+        if (!o || !R::IsLive(o) || R::NameStartsWith(R::NameOf(o), L"Default__")) continue;
+        ++n;
+        ue_wrap::FVector at{};
+        if (!E::TryGetActorLocation(o, at)) continue;
+        const float d = std::sqrt((at.X - mine.X) * (at.X - mine.X) + (at.Y - mine.Y) * (at.Y - mine.Y));
+        if (best < 0.f || d < best) best = d, nearest = o;
+    }
+    void* const gm = ue_wrap::world_singleton::Gamemode();
+    void* slotObj = nullptr;
+    if (const int32_t so = gm ? R::FindPropertyOffset(R::ClassOf(gm), L"saveSlot") : -1; so >= 0)
+        std::memcpy(&slotObj, static_cast<uint8_t*>(gm) + so, sizeof(slotObj));
+    UE_LOGI("[DEERHUNT] slot %u t=%llu: stalkers %d, nearest %.0f cm, health %.0f, served %d",
+            static_cast<unsigned>(coop::players::Registry::Get().LocalPeerId()), static_cast<unsigned long long>(t / 1000u), n,
+            best, slotObj && R::IsLive(slotObj) ? FieldFloat(slotObj, L"health") : -1.f,
+            host && nearest ? static_cast<int>(coop::served_player::ServedSlot(nearest)) : -1);
+}
 
 void ArirShipStep(coop::net::Session& session, bool host, uint64_t t) {
     static int s_did = 0;

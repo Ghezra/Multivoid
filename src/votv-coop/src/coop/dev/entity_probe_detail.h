@@ -439,6 +439,8 @@ bool SnowmanMode();
 void SnowmanStep(coop::net::Session& session, bool host, uint64_t t);
 bool ArirShipMode();
 void ArirShipStep(coop::net::Session& session, bool host, uint64_t t);
+bool DeerHuntMode();
+void DeerHuntStep(coop::net::Session& session, bool host, uint64_t t);
 void WispZapStep(coop::net::Session& session, bool host, uint64_t t);
 bool BirchGazeMode();
 bool BirchKillMode();

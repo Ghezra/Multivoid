@@ -847,6 +847,9 @@ CFG_FLAG(ball_look_off, "ball_look_off", "dev", false, "VOTVCOOP_BALL_LOOK_OFF",
 CFG_FLAG(dropper_hint_off, "dropper_hint_off", "dev", false, "VOTVCOOP_DROPPER_HINT_OFF",
     "Developer red arm of the entity probe's halloween mode: never set. The alien dropper's hints, its power and its "
     "heal reach the host's player alone, as before.")
+CFG_FLAG(hunt_deer_off, "hunt_deer_off", "dev", false, "VOTVCOOP_HUNT_DEER_OFF",
+    "Developer red arm of the entity probe's deerhunt mode (the HOST): never set. The dead deer's stalker is not served "
+    "the nearest player: it stalks and strikes the host wherever the host stands, as before.")
 CFG_FLAG(falling_body_off, "falling_body_off", "dev", false, "VOTVCOOP_FALLING_BODY_OFF",
     "Developer red arm of the week six drill's dropbody arm: never set. The body saucer's falling body is left out of "
     "the catch and falls on the host alone, as before.")
