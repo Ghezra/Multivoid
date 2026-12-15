@@ -849,7 +849,19 @@ bool NestHuntMode() {
 
 void NestHuntStep(coop::net::Session& session, bool host, uint64_t t) {
     void* const me = coop::players::Registry::Get().Local();
-    if (!me || !host) return;
+    if (!me) return;
+    if (!host) {
+        // The sting that follows: this player's health and the swarms its machine holds, each 3 s from 58 s.
+        static uint64_t s_next = 0;
+        if (t < 58000u || t > 130000u || t < s_next) return;
+        s_next = t + 3000u;
+        float health = -1.f;
+        ue_wrap::vitals::Read(ue_wrap::vitals::Field::Health, &health);
+        UE_LOGI("[NEST] slot %u t=%llu: health %.0f, swarms here %d",
+                static_cast<unsigned>(coop::players::Registry::Get().LocalPeerId()),
+                static_cast<unsigned long long>(t / 1000u), health, CountLive(L"waspSwarm_C"));
+        return;
+    }
     static int s_did = 0;
     static uint64_t s_at = 0;
     static void* s_nest = nullptr;

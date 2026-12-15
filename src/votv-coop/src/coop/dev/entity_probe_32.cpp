@@ -14,6 +14,7 @@
 #include "ue_wrap/core/log.h"
 #include "ue_wrap/core/reflection.h"
 #include "ue_wrap/engine/engine.h"
+#include "ue_wrap/engine/engine_pawn.h"
 #include "ue_wrap/world/world_singleton.h"
 
 #include <cmath>
@@ -349,7 +350,7 @@ void DeerHuntStep(coop::net::Session& session, bool host, uint64_t t) {
         void* const pup = coop::puppet_drive::Puppet(1).GetActor();
         if (pup) E::TryGetActorLocation(pup, p1);
         UE_LOGI("[DEERHUNT] host: a stalker 12 m from slot 1 (ok=%d)",
-                SpawnStamped(L"deer_ded_C", ue_wrap::FVector{p1.X + 1200.f, p1.Y, p1.Z + 100.f}) ? 1 : 0);
+                SpawnStamped(L"deer_ded_C", ue_wrap::FVector{p1.X + 1200.f, p1.Y, p1.Z + 500.f}) ? 1 : 0);
     } else if (host && s_did == 2 && t >= 120000u) {
         s_did = 3;
         UE_LOGI("[ENTITY] done");
@@ -375,6 +376,17 @@ void DeerHuntStep(coop::net::Session& session, bool host, uint64_t t) {
             static_cast<unsigned>(coop::players::Registry::Get().LocalPeerId()), static_cast<unsigned long long>(t / 1000u), n,
             best, slotObj && R::IsLive(slotObj) ? FieldFloat(slotObj, L"health") : -1.f,
             host && nearest ? static_cast<int>(coop::served_player::ServedSlot(nearest)) : -1);
+    if (!host || !nearest) return;
+    // Why a stalker stands: its controller, its speed, its walk and strike flags, and how far slot 1 stands.
+    ue_wrap::FVector at{}, p1{};
+    E::TryGetActorLocation(nearest, at);
+    void* const pup = coop::puppet_drive::Puppet(1).GetActor();
+    const bool havePup = pup && E::TryGetActorLocation(pup, p1);
+    const ue_wrap::FVector v = E::GetActorVelocity(nearest);
+    UE_LOGI("[DEERHUNT] host stalker: controller %d, speed %.0f, walkr %d, dmg %d, z %.0f, to slot 1 %.0f cm",
+            E::GetController(nearest) ? 1 : 0, std::sqrt(v.X * v.X + v.Y * v.Y), BoolOf(nearest, L"walkr"),
+            BoolOf(nearest, L"dmg"), at.Z,
+            havePup ? std::sqrt((at.X - p1.X) * (at.X - p1.X) + (at.Y - p1.Y) * (at.Y - p1.Y)) : -1.f);
 }
 
 void ArirShipStep(coop::net::Session& session, bool host, uint64_t t) {
