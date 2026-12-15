@@ -80,3 +80,17 @@ CFG_FLAG(broom_drill, "broom_drill", "dev", false, "VOTVCOOP_BROOM_DRILL",
     "Drill (BOTH peers): the host drops a rock before the client, which aims its broom at its copy and swings once. The host "
     "says `rig: VERDICT broom`: PASS when the host's rock moved and the client's copy rests where the host's does. Red: "
     "broom_stroke_refuse_off=1 on the client. Lines tagged [BROOM-DRILL].")
+CFG_FLAG(open_container_apply_off, "open_container_apply_off", "dev", false, "VOTVCOOP_OPEN_CONTAINER_APPLY_OFF",
+    "Never set in a shipped run: a client ignores the host's open container glue, so its copies of the glued props are "
+    "never attached (the open container drill's red: it must FAIL).")
+CFG_FLAG(open_container_drill, "open_container_drill", "dev", false, "VOTVCOOP_OPEN_CONTAINER_DRILL",
+    "Drill (BOTH peers): the host lays one of each open container before the client with a patty in each, then moves the "
+    "glued ones 1 m. The host says `rig: VERDICT open_container`: PASS when every container the host glued is glued on "
+    "the client too. Red: open_container_apply_off=1 on the client. Lines tagged [OC-DRILL].")
+CFG_FLAG(food_tick_gate_off, "food_tick_gate_off", "dev", false, "VOTVCOOP_FOOD_TICK_GATE_OFF",
+    "Never set in a shipped run: the food tick gate refuses nothing, so a client's food copies run their own ticks (the "
+    "food tick drill's red: it must FAIL).")
+CFG_FLAG(food_tick_drill, "food_tick_drill", "dev", false, "VOTVCOOP_FOOD_TICK_DRILL",
+    "Drill (BOTH peers): the host lays a cooking food, a fish and a coffee cup before the client, which counts the gate's "
+    "refusals of each copy's tick. The host says `rig: VERDICT food-tick`: PASS when every copy's tick was refused and "
+    "none ran. Red: food_tick_gate_off=1 on the client. Lines tagged [FOOD-TICK].")

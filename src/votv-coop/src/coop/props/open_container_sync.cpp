@@ -2,6 +2,9 @@
 
 #include "coop/props/open_container_sync.h"
 
+#include "coop/config/config.h"
+#include "coop/config/config_registry.h"
+#include "coop/element/bind_wait.h"
 #include "coop/element/element.h"
 #include "coop/element/registry.h"
 #include "coop/net/protocol.h"
@@ -9,14 +12,15 @@
 #include "ue_wrap/core/log.h"
 #include "ue_wrap/core/object_index.h"
 #include "ue_wrap/core/reflection.h"
+#include "ue_wrap/core/script_gate.h"
 #include "ue_wrap/engine/engine_attach.h"
+#include "ue_wrap/facts/function_row.h"
 
 #include <algorithm>
 #include <cstring>
 #include <unordered_map>
 #include <unordered_set>
 #include <vector>
-#include <windows.h>
 
 namespace coop::open_container_sync {
 namespace {
@@ -26,10 +30,14 @@ namespace E = ue_wrap::engine;
 namespace EL = coop::element;
 namespace N = coop::net;
 
-constexpr uint64_t kPollMs = 500;
-coop::net::Session* g_session = nullptr;
+namespace sg = ue_wrap::script_gate;
 
-uint64_t Now() { return ::GetTickCount64(); }
+// The container's own seam: its gather calls checkPickup after each prop it glues, and its let-go after it empties.
+UE_FACT_FN(kRowCheckPickup, "open_container_sync", L"prop_openContainer_C", L"checkPickup", Declared);
+constexpr int kTag = 0x4F430001;  // 'OC' 1
+constexpr uint16_t kStateKind = static_cast<uint16_t>(coop::net::ReliableKind::OpenContainerState);
+coop::net::Session* g_session = nullptr;
+bool g_watched = false, g_settled = false;
 
 uint32_t EidOf(void* actor) {
     const EL::ElementId e = EL::Registry::Get().EidForActor(actor);
@@ -76,17 +84,35 @@ void ForEachContainer(void (*fn)(void* ctx, void* obj, int32_t), void* ctx) {
 
 // ---- the host ----------------------------------------------------------------------------------
 std::unordered_map<uint32_t, std::vector<uint32_t>> g_sent;
-uint64_t g_nextPoll = 0;
+std::unordered_map<uint32_t, void*> g_dirty;  // containers whose checkPickup ran since the last frame, by eid
 
-void HostPoll(N::Session& s) {
+void OnCheckPickupPost(const sg::Call& c) {
+    if (!g_session || g_session->role() != N::Role::Host || !g_session->connected() || !c.object) return;
+    if (const uint32_t eid = EidOf(c.object)) g_dirty[eid] = c.object;
+}
+
+// Every live container's glued props, as they stand now: a joiner's world-ready reads them, so a container glued
+// before the session (its save's glueInside) or between joins is named too.
+void Refresh() {
     std::vector<void*> all;
     ForEachContainer([](void* ctx, void* obj, int32_t) { static_cast<std::vector<void*>*>(ctx)->push_back(obj); }, &all);
-    std::unordered_set<uint32_t> seen;
+    g_sent.clear();
     for (void* c : all) {
         if (!c || !R::IsLive(c) || R::NameStartsWith(R::NameOf(c), L"Default__")) continue;
-        const uint32_t eid = EidOf(c);
-        if (!eid) continue;
-        seen.insert(eid);
+        if (const uint32_t eid = EidOf(c)) {
+            std::vector<uint32_t> items = GluedOf(c);
+            if (!items.empty()) g_sent[eid] = std::move(items);
+        }
+    }
+}
+
+// Each container whose glue changed this frame: its glued props, sent when they differ from what was sent.
+void HostSendDirty(N::Session& s) {
+    for (const auto& [eid, c] : g_dirty) {
+        if (!R::IsLive(c) || EidOf(c) != eid) {
+            g_sent.erase(eid);
+            continue;
+        }
         std::vector<uint32_t> items = GluedOf(c);
         auto it = g_sent.find(eid);
         if (it == g_sent.end() ? items.empty() : it->second == items) continue;
@@ -95,7 +121,7 @@ void HostPoll(N::Session& s) {
         UE_LOGI("open_container_sync: HOST container eid=%u holds %zu glued prop(s) -- sent to every peer", eid, items.size());
         g_sent[eid] = std::move(items);
     }
-    for (auto it = g_sent.begin(); it != g_sent.end();) it = seen.count(it->first) ? std::next(it) : g_sent.erase(it);
+    g_dirty.clear();
 }
 
 // ---- the client --------------------------------------------------------------------------------
@@ -103,9 +129,11 @@ void HostPoll(N::Session& s) {
 std::unordered_map<uint32_t, std::vector<uint32_t>> g_want;
 std::unordered_map<uint32_t, std::unordered_set<uint32_t>> g_attached;
 
-void Apply(uint32_t containerEid) {
+// Glues the copies the host named; returns the eids (container or item) with no actor here.
+std::vector<uint32_t> Apply(uint32_t containerEid) {
     void* const c = ActorOf(containerEid);
-    if (!c) return;
+    if (!c) return {containerEid};
+    std::vector<uint32_t> missing;
     const std::vector<uint32_t>& want = g_want[containerEid];
     std::unordered_set<uint32_t>& have = g_attached[containerEid];
     for (auto it = have.begin(); it != have.end();) {
@@ -124,7 +152,10 @@ void Apply(uint32_t containerEid) {
     for (uint32_t e : want) {
         if (have.count(e)) continue;
         void* const item = ActorOf(e);
-        if (!item) continue;   // not bound here yet: the next tick asks again
+        if (!item) {
+            missing.push_back(e);
+            continue;
+        }
         void* parent = nullptr;
         if (!(E::GetAttachParentActor(item, parent) && parent == c)) {
             E::SetActorSimulatePhysics(item, false);
@@ -133,6 +164,14 @@ void Apply(uint32_t containerEid) {
         have.insert(e);
         UE_LOGI("open_container_sync: CLIENT eid=%u glued to container eid=%u", e, containerEid);
     }
+    return missing;
+}
+
+void ReplayState(const uint8_t* bytes, size_t n, int) {
+    if (n != sizeof(N::OpenContainerStatePayload)) return;
+    N::OpenContainerStatePayload p{};
+    std::memcpy(&p, bytes, sizeof p);
+    OnState(p);
 }
 
 }  // namespace
@@ -140,25 +179,32 @@ void Apply(uint32_t containerEid) {
 void Install(coop::net::Session* session) { g_session = session; }
 
 void Tick(coop::net::Session& session) {
-    if (!session.connected()) return;
-    const uint64_t now = Now();
-    if (now < g_nextPoll) return;
-    g_nextPoll = now + kPollMs;
-    if (session.role() == N::Role::Host) {
-        HostPoll(session);
-        return;
+    if (!g_settled) {
+        if (!g_watched) g_watched = sg::WatchName(kRowCheckPickup, kTag, nullptr, &OnCheckPickupPost);
+        sg::ResolvePendingNames();
+        g_settled = g_watched && sg::NameWatchSettled(kRowCheckPickup, kTag);
+        if (g_settled && !sg::NameWatchLive(kRowCheckPickup, kTag))
+            UE_LOGE("open_container_sync: no watch on checkPickup -- an open container's glue stays the host's alone");
     }
-    for (auto& [eid, items] : g_want) Apply(eid);
+    if (session.connected() && session.role() == N::Role::Host && !g_dirty.empty()) HostSendDirty(session);
 }
 
 void OnState(const coop::net::OpenContainerStatePayload& p) {
     if (!g_session || g_session->role() != N::Role::Client || p.count > N::kOpenContainerItems) return;
+    // Dev red of the sibling drill, never set: the host's glue is not applied here.
+    static const bool applyOff = coop::config::ResolveFlag(::coop::config_registry::rows::open_container_apply_off);
+    if (applyOff) return;
     g_want[p.containerEid].assign(p.items, p.items + p.count);
-    Apply(p.containerEid);
+    // A copy whose bind was deferred takes the state again when it binds; one never marked is not coming.
+    for (const uint32_t e : Apply(p.containerEid)) {
+        if (EL::bind_wait::IsDeferred(e)) EL::bind_wait::Hold(e, kStateKind, 0, &ReplayState, &p, sizeof p, true);
+        else UE_LOGW("open_container_sync: CLIENT eid=%u of container eid=%u has no copy here", e, p.containerEid);
+    }
 }
 
 void SendJoin(int slot) {
     if (!g_session || g_session->role() != N::Role::Host) return;
+    Refresh();
     int sent = 0;
     for (const auto& [eid, items] : g_sent) {
         if (items.empty()) continue;
@@ -172,7 +218,7 @@ void OnDisconnect() {
     g_sent.clear();
     g_want.clear();
     g_attached.clear();
-    g_nextPoll = 0;
+    g_dirty.clear();
 }
 
 }  // namespace coop::open_container_sync

@@ -100,12 +100,22 @@ void* ObjField(void* o, const wchar_t* name) {
     return v && R::IsLive(v) ? v : nullptr;
 }
 
+// camera_lane_class: the one camera class the drill turns, the host laying one when its world has none; empty, any.
+const std::wstring& ClassOnly() {
+    static const std::wstring v = [] {
+        const std::string c = coop::config::ResolveString(::coop::config_registry::rows::camera_lane_class);
+        return std::wstring(c.begin(), c.end());
+    }();
+    return v;
+}
+
 // The drill's camera on every peer alike: the world's turning camera (no Kerfur's) of smallest key.
 std::wstring CameraKey() {
     static const wchar_t* const kClasses[] = {L"prop_camera_bad_C", L"prop_camera_C", L"prop_camera_good_C",
-                                              L"prop_camera_ultra_C", L"prop_camera_s_C"};
+                                              L"prop_camera_ultra_C", L"prop_camera_s_C", L"prop_camera_cursed_C"};
     std::wstring best;
     for (const wchar_t* cls : kClasses) {
+        if (!ClassOnly().empty() ? ClassOnly() != cls : std::wstring(cls) == L"prop_camera_cursed_C") continue;
         void* found[128];
         const int32_t n = ue_wrap::world_instances::Find(cls, found, 128);
         for (int32_t i = 0; i < n; ++i) {
@@ -207,8 +217,27 @@ void HostRead() {
 
 bool Near(int a, float b) { return std::fabs(static_cast<float>(a) - b) <= 1.f; }
 
+// HOST: one camera of the drill's class laid by the laptop, once, when the world has none.
+void HostLayCamera() {
+    static bool s_laid = false;
+    if (s_laid || ClassOnly().empty()) return;
+    void* const me = coop::players::Registry::Get().Local();
+    ue_wrap::laptop::EnsureResolved();
+    void* const laptop = ue_wrap::laptop::Instance();
+    void* const cls = ue_wrap::class_resolve::ResolveClass(ClassOnly().c_str(), ue_wrap::class_resolve::AnyFamily(),
+                                                           ue_wrap::class_resolve::Load::Immediate).cls;
+    ue_wrap::FVector at{};
+    if (!me || !laptop || !cls || !E::TryGetActorLocation(laptop, at)) return;
+    s_laid = true;
+    void* cam = nullptr;
+    const auto d = coop::dev::drill_props::DropOnFloor(me, cls, nullptr, at.X - 120.f, at.Y, at.Z + 60.f, 400.f, 30.f, 20.f, &cam);
+    UE_LOGI("[CAMLANE] HOST laid a %ls by the laptop (spawned=%d)", ClassOnly().c_str(),
+            d == coop::dev::drill_props::Drop::Spawned ? 1 : 0);
+}
+
 void HostTick(N::Session& s) {
     const Arm arm = CurrentArm();
+    if (CameraKey().empty()) HostLayCamera();
     const std::wstring key = CameraKey();
     void* const cam = key.empty() ? nullptr : coop::interactable_sync::FindCamera(key);
     if (!cam) return;

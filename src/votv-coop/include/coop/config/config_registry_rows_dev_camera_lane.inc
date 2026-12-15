@@ -22,3 +22,6 @@ CFG_FLAG(camera_lane_judge_off, "camera_lane_judge_off", "dev", false, "VOTVCOOP
 CFG_FLAG(camera_lane_join_off, "camera_lane_join_off", "dev", false, "VOTVCOOP_CAMERA_LANE_JOIN_OFF",
     "Developer red arm of the camera lanes' drill's join arm (the HOST): never set. A joiner is sent no camera turned and no "
     "TV bound this session, so its copies keep the save's and the drill must say FAIL (the joiner's copy did not take it).")
+CFG_STRING(camera_lane_class, "camera_lane_class", "dev", "", "VOTVCOOP_CAMERA_LANE_CLASS", false,
+    "Developer (the host and both clients, the same value): the camera lane drill turns only cameras of this class (for "
+    "example prop_camera_good_C); a host whose world has none lays one by the laptop. Empty: any turning camera.")

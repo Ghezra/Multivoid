@@ -4,9 +4,10 @@
 // An open container (prop_openContainer_C: a bowl, a plate, a fridge shelf, a basket, a waste basket) glues what lies in it
 // to itself while it stands upright (its `itemsInside`, each attached and frozen) and lets go when one wakes. On the host
 // the glued props then ride the container; on a client the copies never glued (a mirror's overlap is not the host's), so
-// a moved bowl left its contents behind there. HOST: each container's glued props, by element id, go to every peer on a
-// change and to a joiner (OpenContainerState). CLIENT: each named copy is attached to its container's copy where it stands,
-// and one the host let go is detached. Game thread.
+// a moved bowl left its contents behind there. HOST: the container's checkPickup (its gather calls it after each prop it
+// glues, its let-go after it empties) marks it; that frame its glued props, by element id, go to every peer, and every
+// container's go to a joiner (OpenContainerState). CLIENT: each named copy is attached to its container's copy where it
+// stands, one the host let go is detached, and a copy whose bind was deferred takes the state at its bind. Game thread.
 
 #pragma once
 
@@ -22,8 +23,7 @@ namespace coop::open_container_sync {
 // Cache the session. Idempotent.
 void Install(coop::net::Session* session);
 
-// HOST: poll the containers twice a second and send a change. CLIENT: apply the states it holds (an item bound late
-// is attached when it binds). Game thread.
+// Settles the checkPickup watch; HOST: sends the containers marked this frame whose glue changed. Game thread.
 void Tick(coop::net::Session& session);
 
 // CLIENT: a container's glued props.

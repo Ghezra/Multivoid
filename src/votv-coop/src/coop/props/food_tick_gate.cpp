@@ -59,7 +59,12 @@ std::uint64_t g_countedRan = 0;            // the ticks of that actor that ran a
 
 // The rule (coop/props/mirror_gate): a client's own held food keeps its tick (FoodHand: the holder's food is its own); the
 // other peers' copies never run theirs.
-bool Refuses(void* food) { return coop::mirror_gate::IsPeerCopy(food); }
+// Dev red of the food tick drill, never set: nothing is refused.
+bool GateOff() {
+    static const bool off = coop::config::ResolveFlag(coop::config_registry::rows::food_tick_gate_off);
+    return off;
+}
+bool Refuses(void* food) { return !GateOff() && coop::mirror_gate::IsPeerCopy(food); }
 
 // Dev red arm (never set): the beer's row lets its tick run, so a client's copy spills on its own.
 bool BeerGateOff() {
