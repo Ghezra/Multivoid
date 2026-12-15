@@ -9,6 +9,7 @@
 #include "coop/creatures/erie_sync.h"
 #include "coop/creatures/firetank_sync.h"  // the Firetank's flame on every machine
 #include "coop/creatures/wisp_zap_sync.h"  // the Thunder Wisp's zap on every machine
+#include "coop/world/alien_dropper_sync.h"  // the alien dropper's hints, power and heal on every machine
 #include "coop/world/boar_war_sync.h"      // the boar war's rumble on every machine
 #include "coop/creatures/gray_sync.h"      // the Grays' touch and ATV lockout on every machine
 #include "coop/creatures/hunt_target.h"
@@ -110,6 +111,7 @@ void Install(coop::net::Session& session) {
     coop::firetank_sync::Install(&session);  // the Firetank's flame on every machine
     coop::wisp_zap_sync::Install(&session);  // the Thunder Wisp's zap on every machine
     coop::boar_war_sync::Install(&session);  // the boar war's rumble on every machine
+    coop::alien_dropper_sync::Install(&session);  // the alien dropper's hints, power and heal on every machine
     coop::gray_sync::Install(&session);      // the Grays' touch and ATV lockout on every machine
     coop::anomaly_ask::Install(&session);    // a client asks the host to run an Anomalous act
     coop::hexpillar_sync::Install(&session); // the basalt pillars are the host's
@@ -204,6 +206,7 @@ void Tick(coop::net::Session& session) {
     coop::firetank_sync::Tick();
     coop::wisp_zap_sync::Tick();
     coop::boar_war_sync::Tick();
+    coop::alien_dropper_sync::Tick();
     coop::gray_sync::Tick();
     coop::halloween_sync::Tick();
     coop::hexpillar_sync::Tick();

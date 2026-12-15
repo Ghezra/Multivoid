@@ -844,6 +844,9 @@ CFG_FLAG(gray_look_off, "gray_look_off", "dev", false, "VOTVCOOP_GRAY_LOOK_OFF",
 CFG_FLAG(ball_look_off, "ball_look_off", "dev", false, "VOTVCOOP_BALL_LOOK_OFF",
     "Developer red arm of the week five drill's scouts arm: never set. A client's scout ball mirror is left as its "
     "refused BeginPlay leaves it, its mesh off the spring arm and its chatter silent, as before.")
+CFG_FLAG(dropper_hint_off, "dropper_hint_off", "dev", false, "VOTVCOOP_DROPPER_HINT_OFF",
+    "Developer red arm of the entity probe's halloween mode: never set. The alien dropper's hints, its power and its "
+    "heal reach the host's player alone, as before.")
 CFG_FLAG(fog_eyes_host_only, "fog_eyes_host_only", "dev", false, "VOTVCOOP_FOG_EYES_HOST_ONLY",
     "Developer red arm of the entity probe's fogeyes mode: never set. A client's black fog is refused its eyes and "
     "the host's fog eyes are shown to every player, as before.")

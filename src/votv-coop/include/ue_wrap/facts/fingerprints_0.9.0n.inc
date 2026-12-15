@@ -27,6 +27,7 @@ inline constexpr RefFn kRefFns[] = {
     {L"graytest_c", L"sound", L"graytest_c.sound", 0x6a2d5d90ab51fa2dull, 0x5f8ec0c40e14dfb3ull},
     {L"kerfuspossessor_c", L"skerfuro", L"kerfuspossessor_c.skerfuro", 0x6a2d5d90ab51fa2dull, 0x41c16a719531bea4ull},
     {L"laseremitter_c", L"damaging", L"laseremitter_c.damaging", 0x6a2d5d90ab51fa2dull, 0x6cc478f0b1f7b722ull},
+    {L"lib_c", L"addhint", L"lib_c.addhint", 0xadf2d4801e900287ull, 0x21711018de59138bull},
     {L"outsidechurch_c", L"updeyes", L"outsidechurch_c.updeyes", 0x6a2d5d90ab51fa2dull, 0x9343f58919dcb761ull},
     {L"particlesystemcomponent", L"setbeamtargetpoint", L"particlesystemcomponent.setbeamtargetpoint", 0xc91bd9ee74716f56ull, 0xcbf29ce484222325ull},
     {L"rufus_c", L"executeubergraph_rufus", L"rufus_c.executeubergraph_rufus", 0xd3c93c9d2749b427ull, 0x378b8ac69e3c9f90ull},

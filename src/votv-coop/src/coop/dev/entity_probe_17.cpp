@@ -3,6 +3,7 @@
 
 #include "entity_probe_detail.h"   // co-located private header
 #include "ue_wrap/actors/paper_canvas.h"   // the paper mode's picture read
+#include "coop/world/alien_dropper_sync.h"   // the halloween mode's dropper hints
 
 namespace coop::dev::entity_probe::detail {
 
@@ -413,7 +414,9 @@ void DollStep(coop::net::Session& session, bool host, uint64_t t) {
 // before it, slot 1 sent 1 m before it. Slot 1, 64 s: a pumpkin of its own beside it (the host has none there); 72 s
 // the take of the nearest pumpkin (actionOptionIndex). HOST 80 s: a zombie 3 m up beside it (its landing rises it);
 // 100 s: the alien summoner 4 m up 15 m away. Every peer, each 2 s from 62 s (`[HLW]`): pumpkins, the master's count,
-// zombies and the nearest one's skin, hidden, rise and mesh height, droppers and alien zombies.
+// zombies and the nearest one's skin, hidden, rise and mesh height, droppers and alien zombies. Every peer, 140 s: its
+// health set to 50, so the dropper's heal (its third hint, about 61 s after it lands) shows; the report runs to 198 s
+// with the dropper's hints taken here, the heal armed here and the health.
 bool HalloweenMode() {
     static const bool v = coop::config::ReadEnv("VOTVCOOP_ENTITY_PROBE") == "halloween";
     return v;
@@ -474,8 +477,22 @@ void HalloweenStep(coop::net::Session& session, bool host, uint64_t t) {
                     }) ? 1 : 0);
         }
     }
+    void* slotObj = nullptr;
+    if (const int32_t so = gm ? R::FindPropertyOffset(R::ClassOf(gm), L"saveSlot") : -1; so >= 0)
+        std::memcpy(&slotObj, static_cast<uint8_t*>(gm) + so, sizeof(slotObj));
+    if (slotObj && !R::IsLive(slotObj)) slotObj = nullptr;
+    const int32_t ho = slotObj ? R::FindPropertyOffset(R::ClassOf(slotObj), L"health") : -1;
+    static bool s_hurt = false;
+    if (!s_hurt && t >= 140000u && ho >= 0) {
+        s_hurt = true;
+        const float half = 50.f;
+        std::memcpy(static_cast<uint8_t*>(slotObj) + ho, &half, sizeof(half));
+        UE_LOGI("[HLW] %s: its health set to 50", host ? "host" : "client");
+    }
+    float health = -1.f;
+    if (ho >= 0) std::memcpy(&health, static_cast<uint8_t*>(slotObj) + ho, sizeof(health));
     static uint64_t s_report = 0;
-    if (t < 62000u || t > 136000u || t < s_report) return;
+    if (t < 62000u || t > 200000u || t < s_report) return;
     s_report = t + 2000u;
     int32_t counted = -1;
     void* master = nullptr;
@@ -511,10 +528,11 @@ void HalloweenStep(coop::net::Session& session, bool host, uint64_t t) {
             rise = (static_cast<uint8_t*>(anim)[off] & mask) ? 1 : 0;
     }
     UE_LOGI("[HLW] %s t=%llu: pumpkins %d (counted %d) | zombies %d, nearest skin %d hidden %d rise %d mesh %.0f | droppers %d | "
-            "alien zombies %d",
+            "alien zombies %d | hints taken %u, heal armed %d, health %.0f",
             host ? "host" : "client", static_cast<unsigned long long>(t / 1000u), count(L"halloweenPumpkin_C"), counted,
-            count(L"npc_zombie_C"), skinAt, hidden, rise, meshZ, count(L"ufoAlienDropper_C"), count(L"npc_zombie_alien_C"));
-    if (host && t >= 134000u) UE_LOGI("[ENTITY] done");
+            count(L"npc_zombie_C"), skinAt, hidden, rise, meshZ, count(L"ufoAlienDropper_C"), count(L"npc_zombie_alien_C"),
+            coop::alien_dropper_sync::HintsTaken(), coop::alien_dropper_sync::HealArmed() ? 1 : 0, health);
+    if (host && t >= 198000u) UE_LOGI("[ENTITY] done");
 }
 
 // VOTVCOOP_ENTITY_PROBE=pranks: the eventer's pranks made the host's (coop/world/prank_sync, the catch). HOST 60 s: the
