@@ -6,7 +6,9 @@
 // and the Nisse cross as world-actor mirrors. CLIENT: its tree's `woken` is cancelled and, when its own player slept
 // through midnight, asked of the host (AnomalyAsk op 2, coop/world/anomaly_ask); the host marks its tree's night and
 // runs its `woken`, whose own date and soul checks still decide. A client's swing at a Nisse is a hit intent
-// (coop/creatures/hit_target_creature). Game thread.
+// (coop/creatures/hit_target_creature). The tree's midnight gifts (its tick's `spawnGifts`, while its player sleeps)
+// are the host's too, once a night: a client's is cancelled and asked of the host (AnomalyAsk op 4), and the host
+// runs its tree's for its own sleep or the first ask of that day number, refusing any other. Game thread.
 
 #pragma once
 
@@ -27,6 +29,14 @@ void Tick();
 
 // HOST: a client's player woke with its tree's night marked (AnomalyAsk op 2).
 void OnWokenAsk(uint8_t senderSlot);
+
+// HOST: a client's player slept through midnight with its tree up (AnomalyAsk op 4).
+void OnGiftsAsk(uint8_t senderSlot);
+
+// Instruments (the entity probe's xmasgifts mode): gifts asked of the host, runs the host let through, runs refused.
+uint32_t DevGiftsAsked();
+uint32_t DevGiftsRun();
+uint32_t DevGiftsRefused();
 
 void OnDisconnect();
 

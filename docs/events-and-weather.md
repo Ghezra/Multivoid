@@ -30,11 +30,13 @@ births and the event walk are held too (below), and the sky eye is the host's (a
 roll is refused) `[V]`, and so are the jellyfish (a client's own 18:00 spawn is refused) `[V]` and
 the red sky (a client's own toggle is refused, its start and its end alike: `[V]` on a reflected
 call, the noon's own route `[RD]` by the gate's every-route design), the flesh rain is the host's
-roll and rains on every player (`coop/world/flesh_rain_sync`), and the gifts run per peer (a known limit). Game mode 5 resets the time
+roll and rains on every player (`coop/world/flesh_rain_sync`), and a Christmas tree's midnight gifts are the host's, once a
+night: a client's are asked of the host (`AnomalyAsk` op 4, `coop/creatures/nisse_sync`) `[V]`. Game mode 5 resets the time
 of day every second on every machine; a client refuses its own copy of that loop at the loop's
 once-a-second resume, after the one pass its begin-play runs, which the clock takes back `[V]`, and
-the mode's other flows run on: its needs restore `[V]`, its ambience and spawners `[RD]` (measured
-on a master spawned in a joined world; one a mode-5 world loads with is `[RD]`). A sample is sent
+the mode's other flows run on: its needs restore `[V]`, its ambience, insomniac and eyer, each player's own `[RD]`, while
+its Furfur and hourly garbage clumps are the host's, a client's own ended at their births (`coop/creatures/npc_world_enum`;
+the Furfur `[V]`, the clumps `[RD]`) (measured on a master spawned in a joined world; one a mode-5 world loads with is `[RD]`). A sample is sent
 each time the host's clock has moved half a game minute, and at least twice a second: every 500 ms
 at the normal speed, where a game minute holds about six, so a client's own minute and hour pulses,
 its sun, sounds, decals and weekday, follow the host's minute for minute `[RD]`; in the shared
@@ -559,7 +561,7 @@ bit and the flood's level are sent to the joiner at its ready edge, and the host
 | Another player's harvest sounds here: the plant's own `harvestSound` is called on a copy whose crop ends or whose bush empties in a `PlantState`, and on the host's copy of a bush a client emptied; no cue crosses, and a join's snapshot sounds nothing (it carries no end) | `[?]` `harness/autotest/autotest_farm_harvest.cpp` counts the calls (`GetHarvestCounts().sounds`: one for the host's take and one for the client's asked crop on the client, one for the client's bush on the host); red `plant_harvest_sound_off`; a ripe crop that ends otherwise sounds as a harvest too, since a `PlantState` end does not name its cause |
 | A joiner who arrives during a black fog gets a whole one, from its fade-in | `[?]` `coop/world/weather_fog` |
 | The flesh rain is the host's roll: a client refuses every rain its own game begins, the host sends its rain as a cue, and begins one more for each client whose world is ready, served that client's camera, so its clumps fall about that client, born on the host. A player who joins during a rain sees none of it, and the host hears each client's rain's intro with its own | `[?]` `coop/world/flesh_rain_sync`; the entity probe's fleshrain mode, red `flesh_rain_off` |
-| A decorated Christmas tree spawns its gifts on each peer whose player sleeps through midnight, and a client's gifts are its own | `[RD]` the tree's own check of the local player's sleep at hour 0 |
+| A Christmas tree's gifts fall about the tree once a night for every player, and game mode 5's hourly garbage clumps fall about the host alone, so a client far from it gets none | `[V]` the gifts (`coop/dev/entity_probe`, `xmasgifts`: slot 1's ask made the host's gifts, which reached it, and the host's own the same night was refused); `[RD]` the clumps |
 | Several rolls are still per peer: the rare gamemode rolls (the one-percent forced quit), the server break-minigame variant, the signal scramble and the radio-tower shuffle | `[V]` no lane under `coop/world` carries them |
 | The flora spawner is not refused on a client, so each peer rolls its own (the deer, walking trees, dirt holes and beehives are the host's, `coop/creatures/ambient_creature_sync` and `coop/world/ambient_fixture_sync`, and so are the walking mannequins, whose spawner is a row of `coop/world/spawn_authority`) | `[V]` no row of `coop/world/spawn_authority` names it; the table in `docs/npcs-and-kerfur.md`, "Which spawners a client refuses" |
 | A plant runs on the host's sun, rain and view of the world alone: a client refuses the bodies that change a plant on their own (`coop/world/plant_gate`). A fruit a client's toolgun forces on a plant that bears fruit as props stays on that client, as the prop it spawns does not cross; the host grows its own at its next ripening. What a client's copy shows between two gradual sends can be up to 5 s old | `[V]` `coop/world/plant_sync`; `tool_plantFruit_C`; `[?]` `coop/world/plant_gate` |

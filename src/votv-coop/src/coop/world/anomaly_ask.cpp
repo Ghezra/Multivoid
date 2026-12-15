@@ -57,6 +57,7 @@ void OnAsk(N::Session&, uint8_t slot, const N::AnomalyAskPayload& p) {
         case N::kAnomalyAskDigPillar: coop::hexpillar_sync::OnDigAsk(slot, p.x, p.y, p.z); break;
         case N::kAnomalyAskNisseWoken: coop::nisse_sync::OnWokenAsk(slot); break;
         case N::kAnomalyAskPumpkinTake: coop::halloween_sync::OnTakeAsk(slot, p.x, p.y, p.z); break;
+        case N::kAnomalyAskTreeGifts: coop::nisse_sync::OnGiftsAsk(slot); break;
         default: UE_LOGW("anomaly_ask: slot %u's ask refused: op %u names no act", slot, p.op); break;
     }
 }

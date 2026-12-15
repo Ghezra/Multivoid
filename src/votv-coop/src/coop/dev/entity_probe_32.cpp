@@ -1,8 +1,10 @@
 // coop/dev/entity_probe_32.cpp -- the entity probe's krampusfire arm (coop/creatures/npc_world_enum's Krampus row) and its
-// wispzap arm (coop/creatures/wisp_zap_sync), its fakelmaos arm, its snowman arm (coop/props/prop_act_snowman), its arirship arm and its fleshrain arm.
+// wispzap arm (coop/creatures/wisp_zap_sync), its fakelmaos arm, its snowman arm (coop/props/prop_act_snowman), its arirship arm, its
+// fleshrain arm and its xmasgifts arm (the tree's gifts, coop/creatures/nisse_sync; game mode 5's Furfur, npc_world_enum).
 
 #include "entity_probe_detail.h"   // co-located private header
 #include "coop/config/config.h"
+#include "coop/creatures/nisse_sync.h"
 #include "coop/creatures/served_player.h"
 #include "coop/creatures/wisp_zap_sync.h"
 #include "coop/net/session.h"
@@ -467,6 +469,54 @@ void FleshRainStep(coop::net::Session& session, bool host, uint64_t t) {
     UE_LOGI("[RAIN] slot %u t=%llu: clumps within 150 m %d (most %d) | host rains for clients %u, cues played %u, own refused %u",
             static_cast<unsigned>(coop::players::Registry::Get().LocalPeerId()), static_cast<unsigned long long>(t / 1000u), n,
             s_most, coop::flesh_rain_sync::DevServed(), coop::flesh_rain_sync::DevPlayed(), coop::flesh_rain_sync::DevRefused());
+}
+
+// The xmasgifts arm. 50 s: each side stands its own Christmas tree (a raw tree lasts seconds), and slot 1 runs its tree's
+// spawnGifts, which is asked of the host. 90 s: the host runs its own tree's, the same night, which is refused.
+// 100 s: every peer spawns a game mode 5 master, which mints a Furfur at once; the host's crosses and the clients' end.
+bool XmasGiftsMode() {
+    static const bool v = coop::config::ReadEnv("VOTVCOOP_ENTITY_PROBE") == "xmasgifts";
+    return v;
+}
+
+void XmasGiftsStep(coop::net::Session& session, bool host, uint64_t t) {
+    static int s_did = 0;
+    static uint64_t s_next = 0;
+    const bool slot1 = !host && coop::players::Registry::Get().LocalPeerId() == 1;
+    void* const me = coop::players::Registry::Get().Local();
+    if (!me) return;
+    ue_wrap::FVector mine{};
+    E::TryGetActorLocation(me, mine);
+    const CR::Resolved tree = CR::ResolveClass(L"prop_xmastree_C", CR::AnyFamily(), CR::Load::Immediate);
+    const auto standTree = [&]() {
+        if (First(L"prop_xmastree_C") || !tree.cls) return First(L"prop_xmastree_C") != nullptr;
+        return E::SpawnActor(tree.cls, ue_wrap::FVector{mine.X + 600.f, mine.Y, mine.Z}) != nullptr;
+    };
+    if (s_did == 0 && t >= 50000u && (host || session.IsSlotWorldReady(0))) {
+        s_did = 1;
+        UE_LOGI("[GIFTS] %s: a Christmas tree stands (ok=%d)", host ? "host" : "client", standTree() ? 1 : 0);
+    } else if (slot1 && s_did == 1 && t >= 52000u) {
+        s_did = 2;
+        UE_LOGI("[GIFTS] slot 1: its own tree's spawnGifts (ran=%d)", RunOn(L"prop_xmastree_C", L"spawnGifts") ? 1 : 0);
+    } else if (host && s_did == 1 && t >= 90000u) {
+        s_did = 2;
+        const bool stood = standTree();
+        UE_LOGI("[GIFTS] host: its tree (ok=%d) runs spawnGifts the same night (ran=%d)", stood ? 1 : 0,
+                RunOn(L"prop_xmastree_C", L"spawnGifts") ? 1 : 0);
+    } else if (s_did == 2 && t >= 100000u) {
+        s_did = 3;
+        void* const m = SpawnStamped(L"halloweenMaster_C", ue_wrap::FVector{mine.X, mine.Y, mine.Z - 500.f});
+        UE_LOGI("[GIFTS] %s: a game mode 5 master spawned here (ok=%d)", host ? "host" : "client", m ? 1 : 0);
+    } else if (host && s_did == 3 && t >= 145000u) {
+        s_did = 4;
+        UE_LOGI("[ENTITY] done");
+    }
+    if (t < 48000u || t > 145000u || t < s_next) return;
+    s_next = t + 5000u;
+    UE_LOGI("[GIFTS] slot %u t=%llu: gifts %d, furfurs %d, trees %d | gifts asked %u, run %u, refused %u",
+            static_cast<unsigned>(coop::players::Registry::Get().LocalPeerId()), static_cast<unsigned long long>(t / 1000u),
+            Live(L"prop_xmasgift_C"), Live(L"wendussy_C"), Live(L"prop_xmastree_C"), coop::nisse_sync::DevGiftsAsked(),
+            coop::nisse_sync::DevGiftsRun(), coop::nisse_sync::DevGiftsRefused());
 }
 
 void ArirShipStep(coop::net::Session& session, bool host, uint64_t t) {

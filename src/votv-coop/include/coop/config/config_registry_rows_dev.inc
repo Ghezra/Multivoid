@@ -850,6 +850,10 @@ CFG_FLAG(hound_feedback_off, "hound_feedback_off", "dev", false, "VOTVCOOP_HOUND
 CFG_FLAG(flesh_rain_off, "flesh_rain_off", "dev", false, "VOTVCOOP_FLESH_RAIN_OFF",
     "Developer red arm of the entity probe's fleshrain mode: never set. Each machine's flesh rain is its own roll "
     "and falls about its own player alone, as before.")
+CFG_FLAG(gifts_furfur_off, "gifts_furfur_off", "dev", false, "VOTVCOOP_GIFTS_FURFUR_OFF",
+    "Developer red arm of the entity probe's xmasgifts mode: never set. A client's Christmas tree gifts are refused "
+    "unasked and the host's run each time; a client keeps game mode 5's Furfur and garbage clumps of its own, as "
+    "before.")
 CFG_FLAG(dropper_hint_off, "dropper_hint_off", "dev", false, "VOTVCOOP_DROPPER_HINT_OFF",
     "Developer red arm of the entity probe's halloween mode: never set. The alien dropper's hints, its power and its "
     "heal reach the host's player alone, as before.")

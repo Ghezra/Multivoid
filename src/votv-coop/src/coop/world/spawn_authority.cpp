@@ -200,8 +200,7 @@ UE_FACT_FN(kRowBiteHookErie, "spawn_authority", L"prop_hook_erie_C", L"hitHand",
 UE_FACT_FN(kRowBeginPlayErieHold, "spawn_authority", L"prop_erieHold_C", L"ReceiveBeginPlay", Declared);
 // An underground slither's begin play mints its gore slither and ends it: the host's crosses.
 UE_FACT_FN(kRowBeginPlaySlither, "spawn_authority", L"prop_slitherUnderground_C", L"ReceiveBeginPlay", Declared);
-// A Christmas tree's midnight gifts and its Krampus are the host's: each machine rolled its own.
-UE_FACT_FN(kRowGiftsXmasTree, "spawn_authority", L"prop_xmastree_C", L"spawnGifts", Declared);
+// A Christmas tree's Krampus is the host's: each machine rolled its own (its gifts are asked of the host, nisse_sync).
 UE_FACT_FN(kRowKrampusXmasTree, "spawn_authority", L"prop_xmastree_C", L"spawnKrampus", Declared);
 // The skerfuro: the Kerfus possessor's roll picks a live Omega, and once no camera of its machine sees it, spawns the walking
 // skerfuro and moves the Omega into the flesh room. A client's roll took its copy of the host's Omega, so its scare played
@@ -514,7 +513,6 @@ constexpr Row kRows[] = {
     {&kRowBiteHookErie, "hookErie.hitHand"},
     {&kRowBeginPlayErieHold, "erieHold.ReceiveBeginPlay"},
     {&kRowBeginPlaySlither, "slitherUnderground.ReceiveBeginPlay"},
-    {&kRowGiftsXmasTree, "xmastree.spawnGifts"},
     {&kRowKrampusXmasTree, "xmastree.spawnKrampus"},
     {&kRowSkerfuroPossessor, "kerfusPossessor.skerfuro"},
     {&kRowSpawnGoreSlithers, "goreSlithersSpawner.Spawn"},

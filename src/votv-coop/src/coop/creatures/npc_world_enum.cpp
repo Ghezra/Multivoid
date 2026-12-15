@@ -376,7 +376,18 @@ constexpr ClientEnd kClientEnds[] = {
     {L"antibreatherSPawner_C", L"antibreather_C", nullptr},
     {L"cig_C", L"fire_C", &coop::bed_fire::AskFromClient},
     {L"npc_ariral_shooter_C", L"arirGun_shoot_C", nullptr},   // a client's shooter copy's shot timer; the host's shots cross
+    // Game mode 5's master mints a Furfur at player 0 every ten minutes and two garbage clumps every hour, on every
+    // machine: the host's cross (the Furfur as a world actor that haunts one player, coop/creatures/furfur_haunt; the
+    // clumps on the prop lane), so a client's own end at their births.
+    {L"halloweenMaster_C", L"wendussy_C", nullptr},
+    {L"halloweenMaster_C", L"prop_garbageClump_C", nullptr},
 };
+
+// [dev] gifts_furfur_off, the xmasgifts drill's red arm: a client keeps game mode 5's Furfur and clumps of its own.
+bool HalloweenOff() {
+    static const bool v = coop::config::ResolveFlag(::coop::config_registry::rows::gifts_furfur_off);
+    return v;
+}
 
 // Whether `cls`'s own name is one of `names` (null-terminated). One render, then plain compares.
 bool NamesOneOf(void* cls, const wchar_t* const* names) {
@@ -422,6 +433,7 @@ void NoteClientEnd(void* srcObj, void* spawned) {
     for (const ClientEnd& e : kClientEnds) {
         if (_wcsicmp(srcName.c_str(), e.source) != 0) continue;
         if (s_keepShooterShots && _wcsicmp(e.source, L"npc_ariral_shooter_C") == 0) return;
+        if (HalloweenOff() && _wcsicmp(e.source, L"halloweenMaster_C") == 0) return;
         const wchar_t* one[] = {e.output, nullptr};
         if (!NamesOneOf(cls, one)) continue;
         std::lock_guard<std::mutex> lk(g_pendingMx);

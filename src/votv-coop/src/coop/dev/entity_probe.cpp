@@ -491,6 +491,10 @@ void Tick(coop::net::Session* session) {
         FleshRainStep(*session, host, t);
         return;
     }
+    if (XmasGiftsMode()) {
+        XmasGiftsStep(*session, host, t);
+        return;
+    }
     if (ArirShipMode()) {
         ArirShipStep(*session, host, t);
         return;
