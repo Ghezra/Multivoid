@@ -847,6 +847,9 @@ CFG_FLAG(ball_look_off, "ball_look_off", "dev", false, "VOTVCOOP_BALL_LOOK_OFF",
 CFG_FLAG(hound_feedback_off, "hound_feedback_off", "dev", false, "VOTVCOOP_HOUND_FEEDBACK_OFF",
     "Developer red arm of the creature hit drill's fossilhound arm: never set. A client's fossilhound copy bites "
     "without its scream and is hit in silence, as before.")
+CFG_FLAG(flesh_rain_off, "flesh_rain_off", "dev", false, "VOTVCOOP_FLESH_RAIN_OFF",
+    "Developer red arm of the entity probe's fleshrain mode: never set. Each machine's flesh rain is its own roll "
+    "and falls about its own player alone, as before.")
 CFG_FLAG(dropper_hint_off, "dropper_hint_off", "dev", false, "VOTVCOOP_DROPPER_HINT_OFF",
     "Developer red arm of the entity probe's halloween mode: never set. The alien dropper's hints, its power and its "
     "heal reach the host's player alone, as before.")

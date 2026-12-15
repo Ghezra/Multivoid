@@ -22,6 +22,7 @@ inline constexpr RefFn kRefFns[] = {
     {L"easterzone_c", L"receivetick", L"easterzone_c.receivetick", 0x6082ffdfa2cda429ull, 0xac615d702a887029ull},
     {L"eriechop_c", L"anim_clothes__finishedfunc", L"eriechop_c.anim_clothes__finishedfunc", 0x6a2d5d90ab51fa2dull, 0x537b0acbd8d8d5f5ull},
     {L"eriedrag_c", L"receivetick", L"eriedrag_c.receivetick", 0x6082ffdfa2cda429ull, 0x334e4f87ea791192ull},
+    {L"event_fleshRain_C", L"ReceiveBeginPlay", L"event_fleshRain_C.ReceiveBeginPlay", 0x6a2d5d90ab51fa2dull, 0x0d29ab42ccd10d52ull},
     {L"event_fossilboarwar_c", L"executeubergraph_event_fossilboarwar", L"event_fossilboarwar_c.executeubergraph_event_fossilboarwar", 0xd3c93c9d2749b427ull, 0x8b0115f7099570b8ull},
     {L"eyer_c", L"receivebeginplay", L"eyer_c.receivebeginplay", 0x6a2d5d90ab51fa2dull, 0x96d3770e6492f0b7ull},
     {L"fossilhound_C", L"addDamage", L"fossilhound_C.addDamage", 0xe50b54b843ee9d53ull, 0xe80c45066eb0aeaaull},

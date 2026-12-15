@@ -1,5 +1,5 @@
 // coop/dev/entity_probe_32.cpp -- the entity probe's krampusfire arm (coop/creatures/npc_world_enum's Krampus row) and its
-// wispzap arm (coop/creatures/wisp_zap_sync), its fakelmaos arm, its snowman arm (coop/props/prop_act_snowman) and its arirship arm.
+// wispzap arm (coop/creatures/wisp_zap_sync), its fakelmaos arm, its snowman arm (coop/props/prop_act_snowman), its arirship arm and its fleshrain arm.
 
 #include "entity_probe_detail.h"   // co-located private header
 #include "coop/config/config.h"
@@ -9,15 +9,20 @@
 #include "coop/player/players_registry.h"
 #include "coop/player/puppet_drive.h"
 #include "coop/session/teleport_client.h"
+#include "coop/world/flesh_rain_sync.h"
 #include "ue_wrap/actors/wisp_zap.h"
 #include "ue_wrap/devices/serverbox.h"
 #include "ue_wrap/core/log.h"
 #include "ue_wrap/core/reflection.h"
+#include "ue_wrap/core/trace.h"
 #include "ue_wrap/engine/engine.h"
 #include "ue_wrap/engine/engine_pawn.h"
+#include "ue_wrap/world/flesh_rain.h"
 #include "ue_wrap/world/world_singleton.h"
 
 #include <cmath>
+#include <cstdlib>
+#include <string>
 #include <cstdint>
 #include <cstring>
 
@@ -387,6 +392,81 @@ void DeerHuntStep(coop::net::Session& session, bool host, uint64_t t) {
             E::GetController(nearest) ? 1 : 0, std::sqrt(v.X * v.X + v.Y * v.Y), BoolOf(nearest, L"walkr"),
             BoolOf(nearest, L"dmg"), at.Z,
             havePup ? std::sqrt((at.X - p1.X) * (at.X - p1.X) + (at.Y - p1.Y) * (at.Y - p1.Y)) : -1.f);
+}
+
+// VOTVCOOP_ENTITY_PROBE=fleshrain: the host's flesh rain falls on every player (coop/world/flesh_rain_sync). HOST 50 s:
+// slot 1 ordered VOTVCOOP_RAIN_FAR_M (400 by default) m off; 60 s: a rain begun as the day cycle begins one. Every peer each 5 s to 160 s (`[RAIN]`): the
+// garbage clumps within 150 m of this player, the most seen at once, and the module's counts.
+bool FleshRainMode() {
+    static const bool v = coop::config::ReadEnv("VOTVCOOP_ENTITY_PROBE") == "fleshrain";
+    return v;
+}
+
+void FleshRainStep(coop::net::Session& session, bool host, uint64_t t) {
+    static int s_did = 0;
+    static uint64_t s_next = 0;
+    static int s_most = 0;
+    void* const me = coop::players::Registry::Get().Local();
+    if (!me) return;
+    ue_wrap::FVector mine{};
+    E::TryGetActorLocation(me, mine);
+    if (host && s_did == 0 && t >= 50000u && session.IsSlotWorldReady(1)) {
+        s_did = 1;
+        const std::string farEnv = coop::config::ReadEnv("VOTVCOOP_RAIN_FAR_M");
+        const float farM = farEnv.empty() ? 400.f : static_cast<float>(std::atof(farEnv.c_str()));
+        // The ground there, traced down from a kilometre up: a spot at the host's height can be inside a hill.
+        static const uint8_t kStatic[] = {0};
+        ue_wrap::trace::Hit ground{};
+        const float gx = mine.X + farM * 100.f;
+        const bool traced = ue_wrap::trace::LineHitForObjects(me, ue_wrap::FVector{gx, mine.Y, mine.Z + 100000.f},
+                                                              ue_wrap::FVector{gx, mine.Y, mine.Z - 100000.f}, kStatic, 1,
+                                                              nullptr, 0, &ground) && ground.blocked;
+        const float gz = traced ? ground.point.Z + 200.f : mine.Z + 2000.f;
+        UE_LOGI("[RAIN] host: slot 1 ordered %.0f m off, ground %d at z %.0f (ok=%d)", farM, traced ? 1 : 0, gz,
+                coop::teleport_client::OrderToPose(session, 1, ue_wrap::FVector{gx, mine.Y, gz},
+                                                   ue_wrap::FRotator{}) ? 1 : 0);
+    } else if (host && s_did == 1 && t >= 60000u) {
+        s_did = 2;
+        void* const rain = ue_wrap::flesh_rain::Begin();
+        UE_LOGI("[RAIN] host: a flesh rain begun (ok=%d)", rain && ue_wrap::flesh_rain::Finish(rain, true) ? 1 : 0);
+    } else if (host && s_did == 2 && t >= 160000u) {
+        s_did = 3;
+        UE_LOGI("[ENTITY] done");
+    }
+    if (t < 58000u || t > 160000u || t < s_next) return;
+    s_next = t + 5000u;
+    int n = 0;
+    for (void* o : R::FindObjectsByClass(L"prop_garbageClump_C")) {
+        if (!o || !R::IsLive(o) || R::NameStartsWith(R::NameOf(o), L"Default__")) continue;
+        ue_wrap::FVector at{};
+        if (!E::TryGetActorLocation(o, at)) continue;
+        if ((at.X - mine.X) * (at.X - mine.X) + (at.Y - mine.Y) * (at.Y - mine.Y) < 15000.f * 15000.f) ++n;
+    }
+    if (n > s_most) s_most = n;
+    if (host) {
+        // Where the host's clumps fall: about the host, or about slot 1's puppet; and the camera reads answered with a client.
+        ue_wrap::FVector p1{};
+        void* const pup = coop::puppet_drive::Puppet(1).GetActor();
+        const bool havePup = pup && E::TryGetActorLocation(pup, p1);
+        int byHost = 0, bySlot1 = 0, elsewhere = 0;
+        for (void* o : R::FindObjectsByClass(L"prop_garbageClump_C")) {
+            if (!o || !R::IsLive(o) || R::NameStartsWith(R::NameOf(o), L"Default__")) continue;
+            ue_wrap::FVector at{};
+            if (!E::TryGetActorLocation(o, at)) continue;
+            const float dh = (at.X - mine.X) * (at.X - mine.X) + (at.Y - mine.Y) * (at.Y - mine.Y);
+            const float d1 = havePup ? (at.X - p1.X) * (at.X - p1.X) + (at.Y - p1.Y) * (at.Y - p1.Y) : 1e30f;
+            if (dh < 15000.f * 15000.f) ++byHost;
+            else if (d1 < 15000.f * 15000.f) ++bySlot1;
+            else ++elsewhere;
+        }
+        UE_LOGI("[RAIN] host t=%llu: clumps by the host %d, by slot 1 %d, elsewhere %d | slot 1 at (%.0f, %.0f, %.0f) | "
+                "camera reads answered with a client %llu",
+                static_cast<unsigned long long>(t / 1000u), byHost, bySlot1, elsewhere, p1.X, p1.Y, p1.Z,
+                coop::served_player::DevCameraAnswers());
+    }
+    UE_LOGI("[RAIN] slot %u t=%llu: clumps within 150 m %d (most %d) | host rains for clients %u, cues played %u, own refused %u",
+            static_cast<unsigned>(coop::players::Registry::Get().LocalPeerId()), static_cast<unsigned long long>(t / 1000u), n,
+            s_most, coop::flesh_rain_sync::DevServed(), coop::flesh_rain_sync::DevPlayed(), coop::flesh_rain_sync::DevRefused());
 }
 
 void ArirShipStep(coop::net::Session& session, bool host, uint64_t t) {

@@ -487,6 +487,10 @@ void Tick(coop::net::Session* session) {
         DeerHuntStep(*session, host, t);
         return;
     }
+    if (FleshRainMode()) {
+        FleshRainStep(*session, host, t);
+        return;
+    }
     if (ArirShipMode()) {
         ArirShipStep(*session, host, t);
         return;
