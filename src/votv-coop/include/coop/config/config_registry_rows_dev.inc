@@ -838,6 +838,9 @@ CFG_FLAG(ariral_shot_off, "ariral_shot_off", "dev", false, "VOTVCOOP_ARIRAL_SHOT
 CFG_FLAG(scout_shot_off, "scout_shot_off", "dev", false, "VOTVCOOP_SCOUT_SHOT_OFF",
     "Developer red arm of the week five drill's scouts arm: never set. A Rozital scout ball's shots are left out of "
     "the catch and stay on the host, as before.")
+CFG_FLAG(gray_look_off, "gray_look_off", "dev", false, "VOTVCOOP_GRAY_LOOK_OFF",
+    "Developer red arm of the week six drill's grays arm: never set. A client's Gray mirror is left as its refused "
+    "BeginPlay leaves it, its mesh off the spring arm and its hum silent, as before.")
 CFG_FLAG(fog_eyes_host_only, "fog_eyes_host_only", "dev", false, "VOTVCOOP_FOG_EYES_HOST_ONLY",
     "Developer red arm of the entity probe's fogeyes mode: never set. A client's black fog is refused its eyes and "
     "the host's fog eyes are shown to every player, as before.")

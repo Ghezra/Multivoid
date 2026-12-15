@@ -8,13 +8,16 @@
 #include "coop/net/session.h"
 #include "coop/session/teleport_client.h"
 #include "coop/player/players_registry.h"
+#include "ue_wrap/actors/gray.h"
 #include "ue_wrap/core/call.h"
 #include "ue_wrap/core/log.h"
 #include "ue_wrap/core/reflection.h"
 #include "ue_wrap/core/reflection_props.h"
+#include "ue_wrap/core/script_gate.h"
 #include "ue_wrap/core/types.h"
 #include "ue_wrap/engine/engine.h"
 #include "ue_wrap/engine/engine_component.h"
+#include "ue_wrap/facts/function_row.h"
 #include "ue_wrap/world/world_singleton.h"
 
 #include <windows.h>
@@ -70,6 +73,17 @@ float Float(void* obj, const wchar_t* name) {
     float v = -1.f;
     if (off >= 0) std::memcpy(&v, static_cast<const uint8_t*>(obj) + off, sizeof(v));
     return v;
+}
+
+// The grays arm counts each Gray's hum: its own `sound` event, which activates the Audio and re-arms its timer.
+UE_FACT_FN(kRowGraySound, "dev.week6_drill", L"grayTest_C", L"sound", Declared);
+constexpr int kTagGraySound = 0x57364753;   // 'W6GS'
+uint32_t g_hums = 0;
+bool g_humWatched = false;
+
+ue_wrap::script_gate::Verdict OnGraySoundPre(const ue_wrap::script_gate::Call&) {
+    ++g_hums;
+    return ue_wrap::script_gate::Verdict::Run;
 }
 
 void* Field(void* obj, const wchar_t* name) {
@@ -267,6 +281,13 @@ void Report(bool host, uint64_t t) {
             void* const car = Field(ue_wrap::world_singleton::Gamemode(), L"car");
             more += L", grays=" + std::to_wstring(Live(L"grayTest_C").size()) + L", ragdoll " +
                     std::to_wstring(Bool(me, L"isRagdoll")) + L", atv zapped " + std::to_wstring(Bool(car, L"zapped"));
+            int onArm = 0, humming = 0;
+            for (void* g : Live(L"grayTest_C")) {
+                onArm += ue_wrap::gray::MeshOnArm(g) ? 1 : 0;
+                humming += ue_wrap::gray::HumPlaying(g) ? 1 : 0;
+            }
+            more += L", mesh on arm " + std::to_wstring(onArm) + L", humming " + std::to_wstring(humming) + L", hums " +
+                    std::to_wstring(g_hums);
         }
         if (arm == "boars")
             for (const wchar_t* k : {L"boarInvasion_C", L"grayboar_C", L"grayboarPawn_C", L"firetank_C",
@@ -302,6 +323,8 @@ void Tick(coop::net::Session* session) {
         UE_LOGI("[WEEK6] drill armed arm=%s slot=%d", Arm().c_str(), slot);
     }
     const uint64_t t = Now() - g_startAt;
+    if (Arm() == "grays" && !g_humWatched)
+        g_humWatched = ue_wrap::script_gate::WatchName(kRowGraySound, kTagGraySound, &OnGraySoundPre, nullptr);
     Act(host, slot, t);
     if (Arm() == "hole") {
         for (void* o : Live(L"kavotiaShot_C")) g_shots.insert(o);

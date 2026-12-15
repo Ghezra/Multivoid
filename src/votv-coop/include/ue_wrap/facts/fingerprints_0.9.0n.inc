@@ -24,6 +24,7 @@ inline constexpr RefFn kRefFns[] = {
     {L"eriedrag_c", L"receivetick", L"eriedrag_c.receivetick", 0x6082ffdfa2cda429ull, 0x334e4f87ea791192ull},
     {L"event_fossilboarwar_c", L"executeubergraph_event_fossilboarwar", L"event_fossilboarwar_c.executeubergraph_event_fossilboarwar", 0xd3c93c9d2749b427ull, 0x8b0115f7099570b8ull},
     {L"eyer_c", L"receivebeginplay", L"eyer_c.receivebeginplay", 0x6a2d5d90ab51fa2dull, 0x96d3770e6492f0b7ull},
+    {L"graytest_c", L"sound", L"graytest_c.sound", 0x6a2d5d90ab51fa2dull, 0x5f8ec0c40e14dfb3ull},
     {L"kerfuspossessor_c", L"skerfuro", L"kerfuspossessor_c.skerfuro", 0x6a2d5d90ab51fa2dull, 0x41c16a719531bea4ull},
     {L"laseremitter_c", L"damaging", L"laseremitter_c.damaging", 0x6a2d5d90ab51fa2dull, 0x6cc478f0b1f7b722ull},
     {L"outsidechurch_c", L"updeyes", L"outsidechurch_c.updeyes", 0x6a2d5d90ab51fa2dull, 0x9343f58919dcb761ull},

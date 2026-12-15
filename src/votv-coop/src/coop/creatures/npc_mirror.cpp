@@ -4,6 +4,8 @@
 
 #include "coop/creatures/npc_mirror.h"
 
+#include "coop/config/config.h"
+#include "coop/config/config_registry.h"
 #include "coop/element/mirror_manager.h"
 #include "coop/element/bind_wait.h"       // GiveUp: a spawn cancelled while its class loads
 #include "coop/element/class_load_wait.h"  // ParkSpawn / Cancel: a spawn waiting on its class load
@@ -28,6 +30,7 @@
 #include "ue_wrap/core/class_resolve.h"
 #include "ue_wrap/core/fname_utils.h"
 #include "ue_wrap/engine/engine.h"
+#include "ue_wrap/actors/gray.h"    // ApplyBeginPlayPresentation: a Gray mirror's mesh and hum
 #include "ue_wrap/actors/kerfur.h"  // NeutralizeAiTimers
 #include "ue_wrap/actors/spawner_stamp.h"
 #include "ue_wrap/core/log.h"
@@ -92,6 +95,22 @@ void ArmDeerFloor(coop::element::ElementId eid) {
     }
 }
 
+// The Gray's BeginPlay is refused on a client (coop/world/spawn_authority: it starts the wander and the camera loop),
+// and with it went its presentation: the mesh on the spring arm and the hum's own timer. Both are put back.
+void ArmGrayLook(coop::element::ElementId eid) {
+    // [dev] gray_look_off, the week six drill's grays red arm: the mirror stays as the refused BeginPlay left it.
+    static const bool s_off = coop::config::ResolveFlag(::coop::config_registry::rows::gray_look_off);
+    if (s_off) return;
+    coop::element::Npc* const el = NpcMirrors().Get(eid);
+    void* const gray = el ? el->LiveActor() : nullptr;
+    if (!gray) {
+        UE_LOGW("npc-sync[client OnSpawn]: gray mirror eid=%u not retrievable post-install -- its mesh and hum NOT set up", eid);
+        return;
+    }
+    UE_LOGI("npc-sync[client OnSpawn]: gray mirror eid=%u presentation %s", eid,
+            ue_wrap::gray::ApplyBeginPlayPresentation(gray) ? "set up" : "incomplete");
+}
+
 // What the mirror install parks, by the spawned class's name. A class with a row may keep its actor tick (the
 // movement tick is always parked: an ACharacter mirror whose movement ticks falls under gravity between pose packets)
 // and may arm something on its mirror; every other class takes both ticks off. The wisp keeps its actor tick: its
@@ -109,6 +128,7 @@ constexpr MirrorTickRow kMirrorTicks[] = {
     {ue_wrap::profile::name::NpcClass_Wisp,     true, &ArmWispLanding},
     {ue_wrap::profile::name::NpcClass_GeomOcta, true, nullptr},
     {ue_wrap::profile::name::NpcClass_Deer,     true, &ArmDeerFloor},
+    {ue_wrap::profile::name::NpcClass_GrayTest, false, &ArmGrayLook},
 };
 
 constexpr size_t kMirrorTickCount = sizeof(kMirrorTicks) / sizeof(kMirrorTicks[0]);
