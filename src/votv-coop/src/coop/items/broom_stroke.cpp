@@ -2,6 +2,9 @@
 
 #include "coop/items/broom_stroke.h"
 
+#include "coop/config/config.h"
+#include "coop/config/config_registry.h"
+
 #include "coop/element/intent_authority.h"   // may this sender aim there
 #include "coop/items/broom_push.h"           // the dispense window a `broomed` body opens
 #include "coop/net/intent_bucket.h"
@@ -135,6 +138,9 @@ sg::Verdict OnStrokeNotify(const sg::Call& call) {
     if (!s || !s->connected() || !ue_wrap::broom::IsBroom(call.object)) return sg::Verdict::Run;
     const bool layout = ue_wrap::broom::ResolveLayout(call.object);
     if (!IsClientSession(s)) return sg::Verdict::Run;
+    // Dev red of the broom drill, never set: the client's stroke runs here, as before the refusal existed.
+    static const bool refuseOff = coop::config::ResolveFlag(::coop::config_registry::rows::broom_stroke_refuse_off);
+    if (refuseOff) return sg::Verdict::Run;
     // With no layout the stroke cannot be told from the other names, and running it would author
     // the host's world; the resolve has said why once.
     if (!layout || !ue_wrap::broom::IsStrokeNotify(call.locals)) return sg::Verdict::Cancel;

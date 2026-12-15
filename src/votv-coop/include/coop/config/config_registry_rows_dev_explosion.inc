@@ -45,3 +45,14 @@ CFG_FLAG(selftest_break_hand_history, "selftest_break_hand_history", "dev", fals
     "Red arm of the hand history selftest: its first Note is skipped, so every check that reads that hold must fail.")
 CFG_FLAG(selftest_break_explosion_recipe, "selftest_break_explosion_recipe", "dev", false, "VOTVCOOP_SELFTEST_BREAK_EXPLOSION_RECIPE",
     "Red arm of the explosion recipe selftest: the player's row reads the unclamped level, so the clamp checks must fail.")
+CFG_FLAG(prop_blast_ask_off, "prop_blast_ask_off", "dev", false, "VOTVCOOP_PROP_BLAST_ASK_OFF",
+    "Never set in a shipped run: a client's blast of a shared prop or of its own held item is dissolved, never asked of "
+    "the host (the held-blast drill's red: its blast arms must FAIL).")
+CFG_STRING(held_blast_drill, "held_blast_drill", "dev", "", "VOTVCOOP_HELD_BLAST_DRILL", false,
+    "Drill (BOTH peers): a blast or a trip a client's own prop makes. Arms: soap and poop (the soap and poop grenade "
+    "launcher's two fire bodies in the client's hand), glasses (the night glasses' right use in its hand), fork (the "
+    "host's fork, whose client copy meets a powered socket), biotoilet and shake (the host's biotoilet's use and the "
+    "shake's audio end, each a trip to a sub-level, on the client's copy). The host says `rig: VERDICT held-blast`: a "
+    "blast arm PASSes when the host made the one blast, the client applied it and no grenade stayed; a trip arm when the "
+    "client's trip was refused there, its black screen gone, and the host refused none. Reds: prop_blast_ask_off=1 "
+    "(fork), sub_level_refuse_off=1 (biotoilet). Lines tagged [HELD-BLAST].")

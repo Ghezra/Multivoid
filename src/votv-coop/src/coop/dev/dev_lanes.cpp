@@ -52,6 +52,8 @@
 #include "coop/dev/laser_drill.h"  // [dev] a laser's damage is the host's copy's
 #include "coop/dev/break_birth_drill.h"
 #include "coop/dev/ghost_birth_drill.h"  // [dev] a client's world spawn reaches the host  // [dev] what a client's break makes is the host's
+#include "coop/dev/held_blast_drill.h"  // [dev] a client prop's blast or trip is the host's
+#include "coop/dev/broom_drill.h"  // [dev] a client's broom stroke moves the host's world
 #include "coop/dev/server_upgrade_drill.h"  // [dev] a client's install and take-out at a server box
 #include "coop/dev/server_drill.h"  // [dev] a server box's break is the host's; a client's repair runs there
 #include "coop/dev/camera_drill.h"  // [dev] a picked-up camera: does it stick to its wall again, and by whose hand
@@ -409,6 +411,8 @@ void EndSession() {
     coop::dev::laser_drill::OnDisconnect();  // [dev] the laser and the box belong to one session
     coop::dev::break_birth_drill::OnDisconnect();
     coop::dev::ghost_birth_drill::OnDisconnect();  // [dev] the trigger belongs to one session  // [dev] the barrel belongs to one session
+    coop::dev::held_blast_drill::OnDisconnect();  // [dev] the use belongs to one session
+    coop::dev::broom_drill::OnDisconnect();  // [dev] the rock belongs to one session
     coop::dev::equip_drill::OnDisconnect();  // [dev] the drill's run belongs to one session
     coop::dev::hand_record_drill::OnDisconnect();  // [dev] the steps and the marks belong to one session
     coop::dev::drone_call_drill::OnDisconnect();  // [dev] the console, the legs and the host's watch belong to one world
@@ -610,6 +614,8 @@ void TickDrills(coop::net::Session& session) {
     coop::dev::laser_drill::Tick(&session);  // [dev] the laser drill (a latched read when off)
     coop::dev::break_birth_drill::Tick(&session);
     coop::dev::ghost_birth_drill::Tick(&session);  // [dev] the ghost-birth drill (a latched read when off)  // [dev] the break-birth drill (a latched read when off)
+    coop::dev::held_blast_drill::Tick(&session);  // [dev] the held-blast drill (a latched read when off)
+    coop::dev::broom_drill::Tick(&session);  // [dev] the broom drill (a latched read when off)
     coop::dev::equip_drill::Tick(&session);  // [dev] the equipment drill (a latched read when off)
     coop::dev::drone_call_drill::Tick(&session);  // [dev] the drone console drill (a single bool read when off)
     coop::dev::dronesack_drill::Tick(&session);  // [dev] the drone sack drill (a single bool read when off)

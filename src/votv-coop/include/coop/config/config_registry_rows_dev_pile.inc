@@ -73,3 +73,10 @@ CFG_ENUM(chip_scrap_judge_off, "chip_scrap_judge_off", "dev", "off", "off|tool|g
     "judge is skipped, so the forged ask it refuses runs and the drill must FAIL. tool: the shovel-or-rake hold is not "
     "asked. gone: a named pile that is gone is looked for by place, as an ask with no element is. reach: the sender's "
     "reach of the pile is not measured. off = every check stands, as designed.")
+CFG_FLAG(broom_stroke_refuse_off, "broom_stroke_refuse_off", "dev", false, "VOTVCOOP_BROOM_STROKE_REFUSE_OFF",
+    "Never set in a shipped run: a client's broom stroke runs on its own copies and is not sent, so the host's world never "
+    "moves (the broom drill's red: it must FAIL).")
+CFG_FLAG(broom_drill, "broom_drill", "dev", false, "VOTVCOOP_BROOM_DRILL",
+    "Drill (BOTH peers): the host drops a rock before the client, which aims its broom at its copy and swings once. The host "
+    "says `rig: VERDICT broom`: PASS when the host's rock moved and the client's copy rests where the host's does. Red: "
+    "broom_stroke_refuse_off=1 on the client. Lines tagged [BROOM-DRILL].")

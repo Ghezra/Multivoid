@@ -260,7 +260,9 @@ void OnBirth(void* /*context*/, void* sourceObject, void* result) {
         const bool thrown = (k == XS::Kind::Grenade || k == XS::Kind::Pipebomb || k == XS::Kind::PoopGrenade ||
                              k == XS::Kind::SoapGrenade) && !inHand;
         const uint32_t eid = SharedPropEid(sourceObject);
-        if ((eid && (k == XS::Kind::None || thrown)) || (inHand && k == XS::Kind::None)) {
+        // Dev red of the held-blast drill, never set: the blast is dissolved as before the ask existed.
+        static const bool askOff = coop::config::ResolveFlag(::coop::config_registry::rows::prop_blast_ask_off);
+        if (!askOff && ((eid && (k == XS::Kind::None || thrown)) || (inHand && k == XS::Kind::None))) {
             g_propBlasts.push_back(PropBlast{result, R::InternalIndexOf(result), eid, NowMs()});
             UE_LOGI("[EXPLOSION] a %s explosion here (src=%ls eid=%u): asked of the host at its begin play",
                     eid ? "shared prop's" : "held item's", R::ClassNameOf(sourceObject).c_str(), eid);

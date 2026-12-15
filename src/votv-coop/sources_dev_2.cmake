@@ -10,4 +10,6 @@ list(APPEND VOTVCOOP_DEV_SOURCES
     src/coop/dev/break_birth_drill.cpp
     src/coop/dev/break_birth_drill_modes.cpp
     src/coop/dev/ghost_birth_drill.cpp
+    src/coop/dev/held_blast_drill.cpp
+    src/coop/dev/broom_drill.cpp
 )
