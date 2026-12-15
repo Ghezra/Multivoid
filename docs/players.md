@@ -207,7 +207,7 @@ F1 offers Maid on four Kerfur-O bodies and Gamer. The ini stores the base with o
 to `kerfur_omega_nc:maid`. Gamer shares a 256 x 256 glow target across bodies and preview, redrawn at about 30 Hz. `[RD]`
 Join, RosterRow and SkinChange carry an outfit byte after the skin (0 none, 1 Maid). The dress follows the visible mesh,
 switches to the simulated mesh during falls, and takes the hurt flash. Gamer's body and face share the hue that tints the
-ears and head ring in `ag`. `[V]` Dress fit on all five bodies and hiding under plush in `RisePlush` remain unverified. `[?]`
+ears and head ring in `ag`. `[V]` Hiding the dress under the plush in `RisePlush` remains unverified. `[?]`
 The latest skin choice stays queued on send refusal. A failed Gamer material update schedules an appearance rebuild. `[RD]`
 
 ### Vitals, damage and death
