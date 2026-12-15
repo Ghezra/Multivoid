@@ -94,3 +94,13 @@ CFG_FLAG(food_tick_drill, "food_tick_drill", "dev", false, "VOTVCOOP_FOOD_TICK_D
     "Drill (BOTH peers): the host lays a cooking food, a fish and a coffee cup before the client, which counts the gate's "
     "refusals of each copy's tick. The host says `rig: VERDICT food-tick`: PASS when every copy's tick was refused and "
     "none ran. Red: food_tick_gate_off=1 on the client. Lines tagged [FOOD-TICK].")
+CFG_FLAG(kerfur_color_ask_off, "kerfur_color_ask_off", "dev", false, "VOTVCOOP_KERFUR_COLOR_ASK_OFF",
+    "Never set in a shipped run: a client's colour pick on a custom-colour kerfur runs on its own copy and is not asked "
+    "of the host (the sibling drill's kerfur_col red: it must FAIL).")
+CFG_FLAG(puffball_clear_off, "puffball_clear_off", "dev", false, "VOTVCOOP_PUFFBALL_CLEAR_OFF",
+    "Never set in a shipped run: a client's white mushroom keeps its own puffball timer (the sibling drill's mushroom7 "
+    "red: it must FAIL).")
+CFG_STRING(sibling_drill, "sibling_drill", "dev", "", "VOTVCOOP_SIBLING_DRILL", false,
+    "Drill (BOTH peers): one-class lanes, by arm (kerfur_col, mushroom7). The host lays the arm's prop before the "
+    "client, which acts on its copy and reads its state. The host says `rig: VERDICT sibling-<arm>`. Reds: "
+    "kerfur_color_ask_off=1, puffball_clear_off=1. Lines tagged [SIBLING].")

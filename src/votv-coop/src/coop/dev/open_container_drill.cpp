@@ -43,6 +43,7 @@ constexpr const char*    kVerdict = "open_container";
 constexpr const char*    kHead    = "[OC-DRILL] ";
 constexpr const wchar_t* kPatty   = L"prop_cookingFood_rawPatty_C";
 constexpr const wchar_t* kClasses[] = {
+    L"prop_openContainer_C",
     L"prop_openContainer_bowl_L_C",       L"prop_openContainer_bowl_M_C",       L"prop_openContainer_bowl_S_C",
     L"prop_openContainer_easterbasket_C", L"prop_openContainer_ffWdL_C",        L"prop_openContainer_ffWdLS_C",
     L"prop_openContainer_fridgeshelf1_C", L"prop_openContainer_fridgeshelf2_C", L"prop_openContainer_fridgeshelf3_C",
@@ -88,6 +89,7 @@ bool GluedTo(void* item, void* box) {
 }
 std::string Short(int i) {
     std::wstring w = kClasses[i];
+    if (w.size() <= 21) return "base";
     std::string s(w.begin() + 19, w.end() - 2);  // past "prop_openContainer_", before "_C"
     return s;
 }

@@ -519,7 +519,9 @@ uint64_t g_puffballCleared = 0, g_puffballClearFailed = 0;
 bool g_whiteRegistered = false, g_whiteSettled = false;
 
 void ClearWhiteTimer(void* obj) {
-    if (!obj || !F::PuffballTransformArmed(obj)) return;
+    // Dev red of the sibling drill, never set: a client's white mushroom keeps its own roll.
+    static const bool keep = coop::config::ResolveFlag(coop::config_registry::rows::puffball_clear_off);
+    if (keep || !obj || !F::PuffballTransformArmed(obj)) return;
     if (F::StopPuffballTransform(obj)) {
         ++g_puffballCleared;
         return;

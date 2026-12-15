@@ -2,6 +2,8 @@
 
 #include "coop/creatures/kerfur_color_sync.h"
 
+#include "coop/config/config.h"
+#include "coop/config/config_registry.h"
 #include "coop/element/intent_authority.h"
 #include "coop/element/registry.h"
 #include "coop/net/protocol.h"
@@ -191,6 +193,9 @@ sg::Verdict OnApplyPre(const sg::Call& c) {
         if (off >= 0) std::memcpy(g_picked[c.object].data(), c.locals + off, sizeof(float) * 3);
     }
     if (g_applying || !IsClient() || !c.object || !PaintedOf(c.object)) return sg::Verdict::Run;
+    // Dev red of the sibling drill, never set: the pick runs on this copy alone, as before the ask existed.
+    static const bool askOff = coop::config::ResolveFlag(::coop::config_registry::rows::kerfur_color_ask_off);
+    if (askOff) return sg::Verdict::Run;
     const uint32_t eid = EidOf(c.object);
     const int32_t off = c.locals ? R::FindParamOffset(c.function, L"color") : -1;
     if (!eid || off < 0) return sg::Verdict::Run;
