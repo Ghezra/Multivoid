@@ -8,13 +8,16 @@
 #include "coop/net/session.h"
 #include "coop/player/players_registry.h"
 #include "coop/player/remote_player.h"
+#include "ue_wrap/actors/creature_look.h"
 #include "ue_wrap/core/call.h"
 #include "ue_wrap/core/log.h"
 #include "ue_wrap/core/reflection.h"
 #include "ue_wrap/core/reflection_props.h"
+#include "ue_wrap/core/script_gate.h"
 #include "ue_wrap/core/types.h"
 #include "ue_wrap/engine/engine.h"
 #include "ue_wrap/engine/engine_component.h"
+#include "ue_wrap/facts/function_row.h"
 
 #include <windows.h>
 
@@ -41,6 +44,17 @@ const std::string& Arm() {
 uint64_t g_startAt = 0, g_nextLog = 0;
 int g_step = 0;
 int g_pinFrames = 0;
+
+// The scouts arm counts each ball's chatter: its own `talk`, which the goTalk timer calls.
+UE_FACT_FN(kRowBallTalk, "dev.week5_drill", L"tentacleBall_C", L"talk", Declared);
+constexpr int kTagBallTalk = 0x57355442;   // 'W5TB'
+uint32_t g_talks = 0;
+bool g_talkWatched = false;
+
+ue_wrap::script_gate::Verdict OnBallTalkPre(const ue_wrap::script_gate::Call&) {
+    ++g_talks;
+    return ue_wrap::script_gate::Verdict::Run;
+}
 
 std::vector<void*> Live(const wchar_t* cls) {
     std::vector<void*> out;
@@ -97,6 +111,8 @@ void TickScouts(bool host, int slot, uint64_t t) {
         g_step = 1;
         UE_LOGI("[WEEK5] host: the scouts' row fired (ok=%d)", Fire("tentacleBalls") ? 1 : 0);
     }
+    if (!g_talkWatched)
+        g_talkWatched = ue_wrap::script_gate::WatchName(kRowBallTalk, kTagBallTalk, &OnBallTalkPre, nullptr);
     void* const me = coop::players::Registry::Get().Local();
     const std::vector<void*> balls = Live(L"tentacleBall_C");
     static uint64_t s_shotAt = 90000u;
@@ -141,8 +157,10 @@ void TickScouts(bool host, int slot, uint64_t t) {
         UE_LOGI("[WEEK5] %s: its own player is pinned", host ? "host" : "client");
     if (t < 25000u || t > 240000u || Now() < g_nextLog) return;
     g_nextLog = Now() + 3000u;
-    int hostile = 0, chasing = 0, anim = 0, served = 0;
+    int hostile = 0, chasing = 0, anim = 0, served = 0, onArm = 0, looping = 0;
     for (void* b : balls) {
+        onArm += ue_wrap::creature_look::MeshOnArm(b) ? 1 : 0;
+        looping += ue_wrap::creature_look::AudioPlaying(b, L"loop") ? 1 : 0;
         hostile += Bool(b, L"isHostile") == 1;
         chasing += Bool(b, L"chasing") == 1;
         anim += Bool(b, L"isAnim") == 1;
@@ -159,9 +177,10 @@ void TickScouts(bool host, int slot, uint64_t t) {
     const size_t shots = Live(L"tentacleBallShot_C").size();
     if (shots > s_shotPeak) s_shotPeak = shots;
     UE_LOGI("[WEEK5] scouts t=%llus: %zu scout(s), %d hostile, %d chasing, %d pinning, %d hunting a client; nearest "
-            "to this player %.0f cm%s, slot 1 %.0f cm; pinned frames here %d; shots %zu (most %zu)",
+            "to this player %.0f cm%s, slot 1 %.0f cm; pinned frames here %d; shots %zu (most %zu); mesh on arm %d, "
+            "loop playing %d, talks %u",
             static_cast<unsigned long long>(t / 1000), balls.size(), hostile, chasing, anim, served, dMe,
-            host ? "" : " (own)", d1, g_pinFrames, shots, s_shotPeak);
+            host ? "" : " (own)", d1, g_pinFrames, shots, s_shotPeak, onArm, looping, g_talks);
 }
 
 // The garage Soltomia: the host fires its row, walks its own player into its box at 40 s, runs the box's overlap again at

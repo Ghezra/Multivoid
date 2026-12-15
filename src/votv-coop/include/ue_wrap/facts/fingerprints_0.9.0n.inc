@@ -35,6 +35,7 @@ inline constexpr RefFn kRefFns[] = {
     {L"snowman_c", L"playerusedon", L"snowman_c.playerusedon", 0x2c4f0c15ebdccee4ull, 0x2ce1de14811642d4ull},
     {L"snowman_c", L"upd", L"snowman_c.upd", 0x6a2d5d90ab51fa2dull, 0xef16db91b193dab7ull},
     {L"superholyshitangrybunny_c", L"firelasers", L"superholyshitangrybunny_c.firelasers", 0x6a2d5d90ab51fa2dull, 0x32fdb5e53078683full},
+    {L"tentacleball_c", L"talk", L"tentacleball_c.talk", 0xd552110567e5afc4ull, 0xc011276be83823f7ull},
     {L"wolfgangeggs_c", L"playerusedon", L"wolfgangeggs_c.playerusedon", 0x2c4f0c15ebdccee4ull, 0x00c6e48fe1ac5d20ull},
     {L"prop_snowballroll_c", L"bndevt__prop_snowballroll_staticmesh_k2node_componentboundevent_0_componenthitsignature__delegatesignature", L"prop_snowballroll_c.bndevt__prop_snowballroll_staticmesh_k2node_componentboundevent_0_componenthitsignature__delegatesignature", 0x28c5926c7d6d77e6ull, 0xf4808bdad0a61e5cull},
     {L"prop_snowballroll_c", L"actionoptionindex", L"prop_snowballroll_c.actionoptionindex", 0x5a7351a33bbf62a6ull, 0xc459046f5f0ebd9eull},

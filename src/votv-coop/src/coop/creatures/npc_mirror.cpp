@@ -30,7 +30,7 @@
 #include "ue_wrap/core/class_resolve.h"
 #include "ue_wrap/core/fname_utils.h"
 #include "ue_wrap/engine/engine.h"
-#include "ue_wrap/actors/gray.h"    // ApplyBeginPlayPresentation: a Gray mirror's mesh and hum
+#include "ue_wrap/actors/creature_look.h"  // a Gray's and a scout ball's mirror presentation
 #include "ue_wrap/actors/kerfur.h"  // NeutralizeAiTimers
 #include "ue_wrap/actors/spawner_stamp.h"
 #include "ue_wrap/core/log.h"
@@ -95,20 +95,31 @@ void ArmDeerFloor(coop::element::ElementId eid) {
     }
 }
 
-// The Gray's BeginPlay is refused on a client (coop/world/spawn_authority: it starts the wander and the camera loop),
-// and with it went its presentation: the mesh on the spring arm and the hum's own timer. Both are put back.
+// A class whose BeginPlay a client refuses (coop/world/spawn_authority: it also starts the creature's own decisions)
+// lost its presentation with it; `apply` puts that back on the mirror (ue_wrap::creature_look). `what` names it in the log.
+void ArmLook(coop::element::ElementId eid, const char* what, bool (*apply)(void*)) {
+    coop::element::Npc* const el = NpcMirrors().Get(eid);
+    void* const actor = el ? el->LiveActor() : nullptr;
+    if (!actor) {
+        UE_LOGW("npc-sync[client OnSpawn]: %s mirror eid=%u not retrievable post-install -- its presentation NOT set up",
+                what, eid);
+        return;
+    }
+    UE_LOGI("npc-sync[client OnSpawn]: %s mirror eid=%u presentation %s", what, eid, apply(actor) ? "set up" : "incomplete");
+}
+
+// The Gray: the mesh on the spring arm and the hum's own timer.
 void ArmGrayLook(coop::element::ElementId eid) {
     // [dev] gray_look_off, the week six drill's grays red arm: the mirror stays as the refused BeginPlay left it.
     static const bool s_off = coop::config::ResolveFlag(::coop::config_registry::rows::gray_look_off);
-    if (s_off) return;
-    coop::element::Npc* const el = NpcMirrors().Get(eid);
-    void* const gray = el ? el->LiveActor() : nullptr;
-    if (!gray) {
-        UE_LOGW("npc-sync[client OnSpawn]: gray mirror eid=%u not retrievable post-install -- its mesh and hum NOT set up", eid);
-        return;
-    }
-    UE_LOGI("npc-sync[client OnSpawn]: gray mirror eid=%u presentation %s", eid,
-            ue_wrap::gray::ApplyBeginPlayPresentation(gray) ? "set up" : "incomplete");
+    if (!s_off) ArmLook(eid, "gray", &ue_wrap::creature_look::ApplyGray);
+}
+
+// The scout ball: the mesh on the spring arm, its AnimBP reference and its chatter timer.
+void ArmBallLook(coop::element::ElementId eid) {
+    // [dev] ball_look_off, the week five drill's scouts red arm.
+    static const bool s_off = coop::config::ResolveFlag(::coop::config_registry::rows::ball_look_off);
+    if (!s_off) ArmLook(eid, "scout ball", &ue_wrap::creature_look::ApplyTentacleBall);
 }
 
 // What the mirror install parks, by the spawned class's name. A class with a row may keep its actor tick (the
@@ -129,6 +140,7 @@ constexpr MirrorTickRow kMirrorTicks[] = {
     {ue_wrap::profile::name::NpcClass_GeomOcta, true, nullptr},
     {ue_wrap::profile::name::NpcClass_Deer,     true, &ArmDeerFloor},
     {ue_wrap::profile::name::NpcClass_GrayTest, false, &ArmGrayLook},
+    {ue_wrap::profile::name::NpcClass_TentacleBall, false, &ArmBallLook},
 };
 
 constexpr size_t kMirrorTickCount = sizeof(kMirrorTicks) / sizeof(kMirrorTicks[0]);

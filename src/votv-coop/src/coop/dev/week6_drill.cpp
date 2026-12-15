@@ -8,7 +8,7 @@
 #include "coop/net/session.h"
 #include "coop/session/teleport_client.h"
 #include "coop/player/players_registry.h"
-#include "ue_wrap/actors/gray.h"
+#include "ue_wrap/actors/creature_look.h"
 #include "ue_wrap/core/call.h"
 #include "ue_wrap/core/log.h"
 #include "ue_wrap/core/reflection.h"
@@ -283,8 +283,8 @@ void Report(bool host, uint64_t t) {
                     std::to_wstring(Bool(me, L"isRagdoll")) + L", atv zapped " + std::to_wstring(Bool(car, L"zapped"));
             int onArm = 0, humming = 0;
             for (void* g : Live(L"grayTest_C")) {
-                onArm += ue_wrap::gray::MeshOnArm(g) ? 1 : 0;
-                humming += ue_wrap::gray::HumPlaying(g) ? 1 : 0;
+                onArm += ue_wrap::creature_look::MeshOnArm(g) ? 1 : 0;
+                humming += ue_wrap::creature_look::AudioPlaying(g, L"Audio") ? 1 : 0;
             }
             more += L", mesh on arm " + std::to_wstring(onArm) + L", humming " + std::to_wstring(humming) + L", hums " +
                     std::to_wstring(g_hums);
