@@ -43,7 +43,7 @@ constexpr BuiltinSkin kBuiltinSkins[] = {
     { "kerfur_omega_h",        L"/Game/meshes/kerfurAnthro/sk/kerfurOmegaV1_h.kerfurOmegaV1_h" },
     { "kerfur_omega_m",        L"/Game/meshes/kerfurAnthro/sk/kerfurOmegaV1_m.kerfurOmegaV1_m" },
     { "kerfur_omega_nc",       L"/Game/meshes/kerfurAnthro/sk/kerfurOmegaV1_nc.kerfurOmegaV1_nc" },
-    { "kerfur_maid",           L"/Game/meshes/kerfurAnthro/sk/KerfurO_maid.KerfurO_maid" },
+    { "kerfur_gamer",          L"/Game/meshes/kerfurAnthro/sk/kerfurOmegaV1.kerfurOmegaV1" },
     { "kerfur_ariral",         L"/Game/meshes/kerfurAnthro/sk/kerfurOmega_ariralSkin.kerfurOmega_ariralSkin" },
     { "kerfur_ariral_suit",    L"/Game/meshes/kerfurAnthro/sk/kerfurOmega_ariralSuitSkin.kerfurOmega_ariralSuitSkin" },
     { "kerfur_keljoy",         L"/Game/meshes/kerfurAnthro/sk/kerfurOmega_keljoySkin.kerfurOmega_keljoySkin" },
@@ -101,13 +101,36 @@ bool DirProvidesSkin(const std::wstring& dirW, const char* skin) {
 }  // namespace
 
 bool IsValidSkinName(const std::string& name) {
-    if (name.empty() || name.size() > 48) return false;
+    if (name.empty() || name.size() > 48 || name == "kerfur_maid") return false;
     for (char c : name) {
         const bool ok = (c >= '0' && c <= '9') || (c >= 'a' && c <= 'z') ||
                         (c >= 'A' && c <= 'Z') || c == '_' || c == '-';
         if (!ok) return false;
     }
     return true;
+}
+
+bool SupportsOutfit(const std::string& base) {
+    return base == "kerfur_omega" || base == "kerfur_omega_h" || base == "kerfur_omega_m" ||
+           base == "kerfur_omega_nc" || base == "kerfur_gamer";
+}
+
+std::string BaseSkin(const std::string& key) {
+    return key.substr(0, key.find(':'));
+}
+
+Outfit OutfitOf(const std::string& key) {
+    return key.find(':') == std::string::npos ? Outfit::None : Outfit::Maid;
+}
+
+std::string Appearance(const std::string& base, Outfit outfit) {
+    return outfit == Outfit::Maid && SupportsOutfit(base) ? base + ":maid" : base;
+}
+
+bool IsValidAppearance(const std::string& key) {
+    if (key.find(':') == std::string::npos) return IsValidSkinName(key);
+    const auto base = BaseSkin(key);
+    return SupportsOutfit(base) && key == base + ":maid";
 }
 
 const wchar_t* BuiltinSkinPath(const std::string& name) {

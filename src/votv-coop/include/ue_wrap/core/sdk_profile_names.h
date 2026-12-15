@@ -303,6 +303,7 @@ inline constexpr const wchar_t* DetachFromControllerFn = L"DetachFromControllerP
 inline constexpr const wchar_t* SkeletalMeshComponentClass = L"SkeletalMeshComponent";
 inline constexpr const wchar_t* SkinnedMeshComponentClass = L"SkinnedMeshComponent";
 inline constexpr const wchar_t* SetSkeletalMeshFn = L"SetSkeletalMesh";   // USkinnedMeshComponent
+inline constexpr const wchar_t* SetMasterPoseComponentFn = L"SetMasterPoseComponent";
 inline constexpr const wchar_t* SetAnimClassFn = L"SetAnimClass";         // USkeletalMeshComponent
 
 // UStaticMeshComponent::SetStaticMesh: the trash-proxy mirror's mesh swap (pile <-> clump, the

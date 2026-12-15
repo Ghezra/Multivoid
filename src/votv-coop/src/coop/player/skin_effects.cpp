@@ -18,6 +18,7 @@
 
 #include "coop/player/puppet_footsteps.h"
 #include "coop/player/skin_registry.h"
+#include "coop/player/skin_outfit.h"
 #include "ue_wrap/core/asset_load.h"
 #include "ue_wrap/core/call.h"
 #include "ue_wrap/engine/engine.h"
@@ -45,10 +46,7 @@ namespace Pup = ue_wrap::puppet;
 // The skin to variant-class map. The variant class is the game's own carrier of the skin's
 // effect identity: its construction script adds the variant rig, and its default object
 // holds the face material index, the type and the footstep sound. Meshes without a
-// dedicated class (the maid dress, krampus) map to the base class, the kerfur body with the
-// base life rig. The face flag gates the render-target face to the four omega bodies whose
-// mesh has the screen slot (the maid mesh is single-slot; a default-object index alone is
-// not mesh evidence).
+// dedicated class map to the base life rig. The face flag requires a mesh with a screen slot.
 struct Profile {
     const char* skin;
     const wchar_t* variantStem;  // /Game/objects/<stem>.<stem>_C
@@ -65,7 +63,7 @@ constexpr Profile kProfiles[] = {
     {"kerfur_omega_h",      L"kerfurOmega_2",            true,  false, false},
     {"kerfur_omega_m",      L"kerfurOmega_1",            true,  false, false},
     {"kerfur_omega_nc",     L"kerfurOmega_0",            true,  false, false},
-    {"kerfur_maid",         L"kerfurOmega",              false, false, false},
+    {"kerfur_gamer",        L"kerfurOmega_col_gamer",    true,  false, false},
     {"kerfur_ariral",       L"kerfurOmega_ariral",       false, false, false},
     {"kerfur_ariral_suit",  L"kerfurOmega_ariral1",      false, false, false},
     {"kerfur_keljoy",       L"kerfurOmega_keljoy",       false, false, false},
@@ -150,6 +148,7 @@ T ReadAt(void* obj, int32_t off, T fallback) {
 
 // The per-body rig.
 struct Rig {
+    skin_outfit::Layer layer;
     std::string skin;
     int32_t actorIdx = -1;
     void* faceActor = nullptr;
@@ -163,8 +162,15 @@ struct Rig {
     int32_t fmi = -1;  // face slot this rig overrode (cleared on teardown)
     coop::puppet_footsteps::Stride stride{};
     bool visible = true;
+    std::chrono::steady_clock::time_point gamerRetryAt{};
 };
 std::map<void*, Rig> g_rigs;
+
+void PaintGamer(Rig& rig, void* actor, std::chrono::steady_clock::time_point now) {
+    if (rig.gamerRetryAt.time_since_epoch().count() != 0 || rig.layer.Paint(actor, now)) return;
+    rig.gamerRetryAt = now + std::chrono::milliseconds(500);
+    UE_LOGW("skin_effects: Gamer paint failed on %p; appearance needs rebuild", actor);
+}
 
 // Drop entries whose body actor is gone (a world change, respawn churn). Bounded by the peer
 // count; the walk is trivial and runs only on Apply.
@@ -183,7 +189,11 @@ void SweepDeadRigs() {
     }
 }
 
-void TeardownRig(void* bodyActor, Rig& r, bool actorDying) {
+bool TeardownRig(void* bodyActor, Rig& r, bool actorDying) {
+    if (!actorDying && !r.layer.SetDress(bodyActor, nullptr, skins::Outfit::None)) {
+        UE_LOGE("skin_effects: failed to remove outfit on %p", bodyActor);
+        if (!skin_outfit::DrillDisables("repair_dress")) return false;
+    }
     if (r.faceActor && R::IsLiveByIndex(r.faceActor, r.faceIdx))
         E::DestroyActor(r.faceActor);
     r.faceActor = nullptr;
@@ -201,6 +211,7 @@ void TeardownRig(void* bodyActor, Rig& r, bool actorDying) {
         }
     }
     r.comps.clear();
+    return true;
 }
 
 // The make-face mirror: deferred-spawn the face class ten units up, set the type property by
@@ -354,36 +365,63 @@ void StepFx(void* bodyActor, const ue_wrap::FVector& pos, bool localBody) {
 
 }  // namespace
 
-bool Apply(void* bodyActor, const std::string& skinName) {
-    if (!bodyActor) return true;
+void* OutfitComponent(void* actor) {
+    const auto it = g_rigs.find(actor);
+    return it == g_rigs.end() ? nullptr : it->second.layer.dress.Get();
+}
+
+void SetOutfitPose(void* actor, void* parent) {
+    if (skin_outfit::DrillDisables("pose")) return;
+    if (void* layer = OutfitComponent(actor)) {
+        const bool collisionOff = skin_outfit::DrillDisables("dress_collision") || E::SetComponentCollisionEnabled(layer, 0);
+        const bool bound = E::BindSkeletalLayer(layer, parent);
+        const bool shown = E::SetComponentVisible(layer, true, false);
+        if (!collisionOff || !bound || !shown)
+            UE_LOGE("skin_effects: outfit pose bind failed on %p", actor);
+    }
+}
+
+bool NeedsReapply(void* actor) {
+    const auto it = g_rigs.find(actor);
+    return it != g_rigs.end() && it->second.gamerRetryAt.time_since_epoch().count() != 0 &&
+           R::IsLiveByIndex(actor, it->second.actorIdx) && !skin_outfit::DrillDisables("repair_gamer");
+}
+
+void TickGamer() {
+    if (g_rigs.empty() || skin_outfit::DrillDisables("gamer")) return;
+    const auto now = std::chrono::steady_clock::now();
+    for (auto& [actor, rig] : g_rigs) {
+        if (rig.layer.glow && R::IsLiveByIndex(actor, rig.actorIdx)) PaintGamer(rig, actor, now);
+    }
+}
+
+std::optional<bool> ChangeOutfitOnly(void* actor, const std::string& key) {
+    const auto it = g_rigs.find(actor);
+    if (it == g_rigs.end() || !R::IsLiveByIndex(actor, it->second.actorIdx) || NeedsReapply(actor)) return {};
+    Rig& rig = it->second;
+    const auto base = skins::BaseSkin(key);
+    if (rig.skin != base || !skins::SupportsOutfit(base)) return {};
+    const auto outfit = skins::OutfitOf(key);
+    if ((rig.layer.dress.Get() != nullptr) == (outfit == skins::Outfit::Maid)) return {};
+    const bool changed = rig.layer.SetDress(actor, Pup::GetMeshPlayerVisibleComponent(actor), outfit);
+    if (!changed) UE_LOGW("skin_effects: outfit change on %p is pending", actor);
+    return changed;
+}
+
+bool RemoveRig(void* bodyActor) {
     SweepDeadRigs();
+    const auto it = g_rigs.find(bodyActor);
+    if (it == g_rigs.end()) return true;
+    if (std::chrono::steady_clock::now() < it->second.gamerRetryAt ||
+        !TeardownRig(bodyActor, it->second, /*actorDying=*/false)) return false;
+    g_rigs.erase(it);
+    return true;
+}
 
+bool Apply(void* bodyActor, const std::string& key) {
+    const auto skinName = skins::BaseSkin(key);
     const Profile* prof = FindProfile(skinName);
-    auto it = g_rigs.find(bodyActor);
-
-    if (!prof) {
-        // The kel and converter skins have no kerfur rig; tear down a previous one.
-        if (it != g_rigs.end()) {
-            UE_LOGI("skin_effects: '%s' has no effect rig -- removing previous ('%s')",
-                    skinName.c_str(), it->second.skin.c_str());
-            TeardownRig(bodyActor, it->second, /*actorDying=*/false);
-            g_rigs.erase(it);
-        }
-        return true;
-    }
-
-    if (it != g_rigs.end()) {
-        Rig& r = it->second;
-        // The same skin with the face actor (when one exists) still live: nothing to do. The
-        // component list may legitimately be empty (a plain omega's base cosmetics are all dormant
-        // sentient nodes), so emptiness is not a rebuild signal; components die only with the
-        // actor, whose liveness the sweep above proved.
-        const bool faceOk = !r.faceActor || R::IsLiveByIndex(r.faceActor, r.faceIdx);
-        if (r.skin == skinName && faceOk) return true;
-        TeardownRig(bodyActor, r, /*actorDying=*/false);
-        g_rigs.erase(it);
-    }
-
+    if (!prof) return true;
     void* meshComp = Pup::GetNativeBodyMeshComponent(bodyActor);
     void* visComp = Pup::GetMeshPlayerVisibleComponent(bodyActor);
     if (!meshComp) meshComp = visComp;
@@ -423,6 +461,11 @@ bool Apply(void* bodyActor, const std::string& skinName) {
     Rig rig;
     rig.skin = skinName;
     rig.actorIdx = R::InternalIndexOf(bodyActor);
+    if (skinName == "kerfur_gamer" && !rig.layer.StartGamer(visComp, meshComp)) {
+        UE_LOGE("skin_effects: Gamer material unavailable on %p", bodyActor);
+        return false;
+    }
+    if (!rig.layer.SetDress(bodyActor, visComp, skins::OutfitOf(key))) return false;
 
     // A census breadcrumb: the variant default object's own skin mesh should be a form of the
     // mesh this skin wears; a mismatch in the log means the profile table drifted from the game
@@ -454,6 +497,11 @@ bool Apply(void* bodyActor, const std::string& skinName) {
                 for (void* comp : {meshComp, visComp})
                     if (comp) E::SetComponentMaterial(comp, fmi, dynmat);
                 rig.fmi = fmi;
+                if (rig.layer.mid.Get() && !skin_outfit::DrillDisables("face")) {
+                    rig.layer.faceMid.Set(dynmat);
+                    if (!skin_outfit::DrillDisables("gamer"))
+                        PaintGamer(rig, bodyActor, std::chrono::steady_clock::now());
+                }
             } else {
                 UE_LOGW("skin_effects: kerfusFace %p spawned but dynmat is null "
                         "(gen() not run?) -- screen slot left raw", face);
@@ -495,7 +543,9 @@ void OnBodyDestroyed(void* bodyActor) {
 
 void SetRigVisible(void* bodyActor, bool visible) {
     auto it = g_rigs.find(bodyActor);
-    if (it == g_rigs.end() || it->second.visible == visible) return;
+    if (it == g_rigs.end()) return;
+    if (void* dress = it->second.layer.dress.Get()) E::SetComponentVisible(dress, visible, false);
+    if (it->second.visible == visible) return;
     it->second.visible = visible;
     for (auto& [comp, idx] : it->second.comps)
         if (R::IsLiveByIndex(comp, idx))

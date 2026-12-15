@@ -1634,16 +1634,16 @@ msgstr ""
 msgid "Now: day %1$d, %2$02d:%3$02d"
 msgstr ""
 
-#: src/ui/voice_panel.cpp
-msgid "Off"
-msgstr ""
-
 #: src/ui/host_window_rules.cpp
 msgid "OFF"
 msgstr ""
 
 #: src/ui/host_window_rules.cpp
 msgid "ON"
+msgstr ""
+
+#: src/ui/voice_panel.cpp
+msgid "Off"
 msgstr ""
 
 #: src/ui/nameplate_pane.cpp
@@ -1692,6 +1692,10 @@ msgstr ""
 
 #: src/ui/host_window_rules.cpp src/ui/world_rules_panel.cpp
 msgid "Other"
+msgstr ""
+
+#: src/ui/skins_panel.cpp
+msgid "Outfit"
 msgstr ""
 
 #: src/ui/voice_panel.cpp
@@ -3581,6 +3585,10 @@ msgstr ""
 msgid "m"
 msgstr ""
 
+#: src/ui/skins_panel.cpp
+msgid "maid"
+msgstr ""
+
 #: src/ui/config_review_panel.cpp
 msgid "multivoid.ini could not be read"
 msgstr ""
@@ -3625,6 +3633,10 @@ msgstr ""
 
 #: src/coop/dev/event_trigger.cpp
 msgid "noiser_C x3 (alien noises)"
+msgstr ""
+
+#: src/ui/skins_panel.cpp
+msgid "none"
 msgstr ""
 
 #: src/ui/admin_panel.cpp

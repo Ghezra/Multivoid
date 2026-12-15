@@ -71,6 +71,7 @@ struct SkinLineCounts {
     uint32_t hidden;
 };
 SkinLineCounts DevSkinLines();
+bool DevLocalSkinOwed();
 
 // Announce the local player's skin change mid-session: client to host, host to every ready
 // client. The at-join announce needs no call; the Join builder reads local_body::LocalSkinName.

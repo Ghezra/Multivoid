@@ -126,6 +126,8 @@ DrawResult DrawImage(void* surface, const uint8_t* bytes, size_t len, int32_t wi
 // none needs a whiteboard class loaded (the board's own members do).
 void* DecodeImage(const uint8_t* bytes, size_t len);
 DrawResult DrawTexture(void* worldContext, void* rt, void* texture, int32_t width, int32_t height, Blend blend);
+// Full-target opaque redraw for an animated tint. The game thread reuses the three parameter frames.
+bool DrawTintedTexture(void* worldContext, void* rt, void* texture, int32_t width, int32_t height, const float (&rgba)[4]);
 
 // A texture's size in pixels by whichever accessor the live class exposes (UTexture2D's Blueprint_GetSizeX and Y, else UTexture's
 // GetSurfaceWidth and Height). False when the texture is not live or no accessor resolved and ran. Game thread.

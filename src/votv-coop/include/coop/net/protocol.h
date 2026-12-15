@@ -34,7 +34,7 @@ inline constexpr uint32_t kMagic = 0x564D5450u;
 // This file is past the 1500-line hard cap and stays there: it is the single-feature exception the
 // rule names. One wire format, whose enum, payload structs and static_asserts are read together;
 // splitting it would put a kind's number in one file and its bytes in another.
-inline constexpr uint16_t kProtocolVersion = 448;
+inline constexpr uint16_t kProtocolVersion = 449;
 
 // The build line. Ghezra/Multivoid's builds are their own line, shown "bg283" where upstream's are "b283": its numbers
 // are minted apart from upstream's, so the same number names two different wires. A line build sets kLineBit, and
@@ -501,7 +501,7 @@ enum class ReliableKind : uint16_t {
     // now; snap your bound native to it at the quiescence sweep. PropSnapPosPayload.
     PropSnapPos = 81,
 
-    // A player picked a body skin: [u8 slot][u8 nameLen][name]. Client to host with its own slot
+    // A player picked a body skin: [u8 slot][u8 nameLen][name][u8 outfit]. Client to host with its own slot
     // (anything else is refused), then host to everyone else; host to all with slot 0 for its own.
     // The at-join skin rides Join and RosterRow. Pre-world sendable.
     SkinChange = 82,

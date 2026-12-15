@@ -1,10 +1,5 @@
-// coop/player/remote_player.h -- the network-driven remote player. RemotePlayer owns the network
-// state (the streamed pose, the interpolation, the vitals) and a pointer to the engine actor it
-// renders through: a mainPlayer_C orphan spawned inert, its per-screen systems stripped, its
-// GameMode pointer nulled and its actor and movement ticks disabled. The puppet's AnimBP reads
-// its own movement component's Velocity for locomotion, and ApplyToEngine writes that field
-// (and MovementMode, which the AnimBP does not read) each tick from the streamed pose, as the
-// local player's possessed component does. Engine memory is reached only through ue_wrap.
+// coop/player/remote_player.h -- the streamed pose, interpolation and vitals of a remote puppet.
+// The puppet is an inert mainPlayer_C. ApplyToEngine drives its movement component and AnimBP.
 
 #pragma once
 
@@ -42,9 +37,7 @@ public:
     bool Spawn(const std::string& skinName = std::string(),
                uint8_t peerSlot = players::kPeerIdUnknown);
 
-    // Re-skin a live puppet (a mid-session SkinChange, or a Join that raced the first pose). A
-    // no-op when the puppet is not spawned (the skin is per-slot state in player_handshake, read by
-    // the next Spawn) or the name is already applied. Game thread only.
+    // Apply a new appearance or rebuild an invalidated rig on the game thread.
     void ApplySkin(const std::string& skinName);
 
     bool valid() const;
@@ -72,9 +65,8 @@ public:
     // Tear down the puppet (DestroyActor on the engine actor) and its nameplate. Called on peer
     // disconnect; the next remote pose re-spawns a fresh puppet through the pump's auto-spawn path.
     void Destroy();
-    // Ends a hurt flash without a restore, its saved originals let go (their pins released). Destroy runs it, and the
-    // drive runs it for a slot whose puppet is no longer valid, so a body gone mid-flash never keeps a material rooted.
-    void ReleaseHurtFlash();
+    // End the flash. False while a live puppet still has originals to restore.
+    bool ReleaseHurtFlash();
 
     // An absolute position only (a teleport, no sweep), for the harness; the network path is
     // SetTargetPose and Tick.
@@ -254,9 +246,6 @@ private:
     // dereferences it at mainPlayer_C offsets. -1 means no puppet.
     int32_t internalIdx_ = -1;
 
-    // The puppet actor sits at the wire pose with no offset: both ends are mainPlayer_C, so their
-    // settled component chains are identical by class. Spawn logs the live chain as a drift
-    // diagnostic only.
     // The head anchor for the nameplate and voice: the head bone of the rendered mesh. X and Y are
     // raw; only the height runs through the low-pass (head bob, crouch blends, the flop), and
     // teleports snap. Mutable, since the filter advances inside a const getter, keyed to real
@@ -266,19 +255,17 @@ private:
     // The placeholder until the peer's Join lands; the nameplate repaints when SetNickname changes
     // it.
     std::wstring nickname_ = L"...";
-    // The skin applied to actor_ (ApplySkin no-ops on a repeat; reset with the actor in Destroy).
-    // Empty is the native kel.
+    // Last successful appearance on this actor.
     std::string appliedSkin_;
     // The streamed vitals fractions, full by default so a fresh puppet shows a full bar until the
     // first pose.
     float health_ = 1.f;
     float food_ = 1.f;
     float sleep_ = 1.f;
-    // The hurt flash: a deadline in ms rather than a frame count, so its length is FPS-independent.
-    // Armed on a detected health drop in SetVitals (the latest hit wins); Tick toggles the
-    // nameplate colour and the body material on the edge of the deadline, one repaint per
-    // transition. Both reset in Destroy.
+    // SetVitals arms the flash deadline. Restore retries keep the saved materials pinned.
     uint64_t hurtFlashEndMs_ = 0;
+    uint64_t hurtRestoreAtMs_ = 0;
+    bool RestoreHurtMaterials();
     bool     hurtFlashActive_ = false;
     static constexpr uint64_t kHurtFlashMs = 500;     // red for about half a second per hit
     static constexpr float    kHurtEpsilon = 0.006f;  // over one wire quantisation step (1/255), so dequantisation jitter is ignored

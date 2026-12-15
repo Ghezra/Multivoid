@@ -11,7 +11,10 @@ namespace coop::net { class Session; }
 
 namespace coop::dev::ragdoll_body_drill::detail {
 
-enum class Arm { Off, Body, Plush, Follow, Join, Join2, Skin, LongFlop, Hostile, Cost, Push };
+enum class Arm { Off, Body, Plush, Follow, Join, Join2, Skin, Outfit, SkinJoin, SkinRepair, LongFlop, Hostile, Cost, Push };
+void OutfitTick();
+void OutfitReset();
+bool CheckDress(void* actor, void* parent, bool visible);
 
 // ---- the drill's plumbing (ragdoll_body_drill.cpp) ----------------------------------------------------------------------------
 Arm ArmOf();                 // the row, resolved once

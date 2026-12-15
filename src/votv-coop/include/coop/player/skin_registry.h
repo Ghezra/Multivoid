@@ -21,6 +21,14 @@
 
 namespace coop::skins {
 
+// The ini and the roster keep one canonical key. Only its base can be used as an asset name.
+enum class Outfit : unsigned char { None, Maid };
+bool SupportsOutfit(const std::string& base);
+std::string BaseSkin(const std::string& key);
+Outfit OutfitOf(const std::string& key);
+std::string Appearance(const std::string& base, Outfit outfit);
+bool IsValidAppearance(const std::string& key);
+
 // The native (pak-less) skin: Dr. Kel, the stock player body.
 inline constexpr const char* kNativeSkinName = "dr_kel";
 

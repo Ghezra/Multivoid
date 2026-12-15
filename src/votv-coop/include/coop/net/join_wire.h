@@ -9,7 +9,7 @@
 // length, ran off the end and refused every Join with "version field missing" on both peers; the
 // pose stream then never started. The failure is loud but names the wrong field.
 //
-// The chain: [u32 eid][u8 nicklen][nick UTF-8][u8 skinlen][skin][u8 prefs flags][u8 has][r][g][b]
+// The chain: [u32 eid][u8 nicklen][nick UTF-8][u8 skinlen][skin][u8 outfit][u8 prefs flags][u8 has][r][g][b]
 // [u8 gamelen][game][sha256 32][u8 build flags][u8 keylen][game build key].
 
 #pragma once
@@ -30,6 +30,7 @@ struct JoinFields {
     uint32_t eid = 0;
     std::string nick;
     std::string skin;
+    uint8_t outfit = 0;
     uint8_t prefsFlags = 0;     // bit 0 = nameplate visible
     bool colorCustom = false;   // the [has] byte; r, g, b ride either way
     uint8_t colorR = 0;
@@ -46,10 +47,12 @@ std::vector<uint8_t> EncodeJoin(const JoinFields& f);
 // Pure pre-pass over a received Join, with no side effect: extracts the game target, the nick's
 // UTF-8 bytes (when a non-empty nick was sent; `outNickUtf8` may be null), the build claim (a
 // pointer into `payload` and its official bit) and the game build key. False on a malformed chain,
-// any length prefix overrunning the payload, so a caller refuses it; `len` must be at least 4
+// a length overrun or trailing bytes, so a caller refuses it; `len` must be at least 4
 // (checked by the caller). Whether the key has a key's shape is the caller's to judge.
 bool ExtractJoinVersionFields(const uint8_t* payload, size_t len, std::string* outGame,
                               std::string* outNickUtf8, bool* outNickGiven, const uint8_t** outSha,
                               bool* outOfficial, std::string* outGameBuild);
+
+bool DevWalkJoinWithoutTailGuard(const uint8_t* payload, size_t len);
 
 }  // namespace coop::net

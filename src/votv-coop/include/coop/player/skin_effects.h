@@ -16,15 +16,16 @@
 
 #include "ue_wrap/core/types.h"
 
+#include <optional>
 #include <string>
 
 namespace coop::skin_effects {
 
-// Build (or rebuild on change) the effect rig for `skinName` on `bodyActor`. Called by
-// client_model::ApplySkinToBody after the mesh lands; a non-builtin skin (dr_kel, converter paks)
-// tears any previous rig down and builds nothing. Idempotent for an unchanged skin with a live rig.
-//
-// What it builds:
+// Remove the old rig before replacing its mesh, then build the builtin rig after the mesh lands.
+// A failed removal retains the rig for the next application attempt.
+bool RemoveRig(void* bodyActor);
+
+// The builtin rig includes:
 //   - the base kerfurOmega_C SCS rig plus the variant class's own (ue_wrap/scs_rig: particles,
 //     point light, decals, eff_* audio), TEMPLATE-FAITHFUL: a node the game authors dormant -- the
 //     makeSentient-only joint-life sparks and lifeLight, bAutoActivate/bVisible false -- stays OFF.
@@ -34,12 +35,17 @@ namespace coop::skin_effects {
 //     material its BeginPlay generates) and set it into the mesh's faceMaterialIndex slot. Only for
 //     the four omega bodies whose mesh really has the screen slot: fmi=1, Type 0/1/2 =
 //     blue/pink/green.
-bool Apply(void* bodyActor, const std::string& skinName);   // false: the rig waits on a class still loading; apply again
+bool Apply(void* bodyActor, const std::string& skinName);
 
 // Tear the rig down before the body actor dies (destroys the face actor;
 // components go down with the actor). RemotePlayer::Destroy calls this right
 // before DestroyActor.
 void OnBodyDestroyed(void* bodyActor);
+void* OutfitComponent(void* actor);
+std::optional<bool> ChangeOutfitOnly(void* actor, const std::string& key);
+bool NeedsReapply(void* actor);
+void TickGamer();
+void SetOutfitPose(void* actor, void* parent);
 
 // Hide/show the rig's scene components -- the ragdoll flop hides the kel
 // meshes (peer_ragdoll, plush style), and floating sparks/light over a hidden

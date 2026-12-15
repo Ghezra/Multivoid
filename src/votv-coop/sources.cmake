@@ -36,6 +36,7 @@ set(VOTVCOOP_SOURCES
     src/coop/player/peer_ragdoll_asset.cpp
     src/coop/player/client_model.cpp
     src/coop/player/skin_effects.cpp
+    src/coop/player/skin_outfit.cpp
     src/coop/player/skin_registry.cpp
     src/coop/player/local_body.cpp
     src/coop/requester_feedback/requester_feedback.cpp

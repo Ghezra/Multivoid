@@ -498,27 +498,47 @@ void* DecodeImage(const uint8_t* bytes, size_t len) {
     return texture && R::IsLive(texture) ? texture : nullptr;
 }
 
+static bool DrawQuad(ParamFrame& f, void* canvas, void* texture, int32_t width, int32_t height, Blend blend,
+                     const float (&rgba)[4]) {
+    const float origin[2] = {0.f, 0.f};
+    const float size[2] = {static_cast<float>(width), static_cast<float>(height)};
+    const float unit[2] = {1.f, 1.f};
+    const uint8_t blendByte = static_cast<uint8_t>(blend);
+    const float rotation = 0.f;
+    const float pivot[2] = {0.5f, 0.5f};
+    return f.valid() && Put(f, e.pDrawTex, 0, &texture, sizeof(texture)) && Put(f, e.pDrawTex, 1, origin, sizeof(origin)) &&
+           Put(f, e.pDrawTex, 2, size, sizeof(size)) && Put(f, e.pDrawTex, 3, origin, sizeof(origin)) &&
+           Put(f, e.pDrawTex, 4, unit, sizeof(unit)) && Put(f, e.pDrawTex, 5, rgba, sizeof(rgba)) &&
+           Put(f, e.pDrawTex, 6, &blendByte, 1) && Put(f, e.pDrawTex, 7, &rotation, sizeof(rotation)) &&
+           Put(f, e.pDrawTex, 8, pivot, sizeof(pivot)) && Call(canvas, f);
+}
+
+bool DrawTintedTexture(void* worldContext, void* rt, void* texture, int32_t width, int32_t height, const float (&rgba)[4]) {
+    if (!worldContext || !rt || !texture || !ResolveEngine() || !e.drawTex || !Enough(e.pDrawTex, 9)) return false;
+    static ParamFrame begin(e.begin), draw(e.drawTex), end(e.end);
+    const auto& ctx = e.pBegin[4];
+    if (!begin.valid() || !end.valid() || ctx.size <= 0 || !FrameHas(begin, ctx.offset, ctx.size) ||
+        !Put(end, e.pEnd, 0, &worldContext, sizeof(worldContext)) ||
+        !FrameHas(end, e.pEnd[1].offset, ctx.size) || e.pEnd[1].size != ctx.size) return false;
+    // Begin returns the canvas and the draw context. Clear both outputs before reusing its frame.
+    std::memset(begin.data(), 0, begin.FrameSize());
+    if (!Put(begin, e.pBegin, 0, &worldContext, sizeof(worldContext)) || !Put(begin, e.pBegin, 1, &rt, sizeof(rt)) ||
+        !Call(e.krlCdo, begin)) return false;
+    void* canvas = nullptr;
+    const bool drawn = Take(begin, e.pBegin, 2, &canvas, sizeof(canvas)) && canvas &&
+                       DrawQuad(draw, canvas, texture, width, height, Blend::Opaque, rgba);
+    std::memcpy(Bytes(end) + e.pEnd[1].offset, Bytes(begin) + ctx.offset, ctx.size);
+    return Call(e.krlCdo, end) && drawn;
+}
+
 DrawResult DrawTexture(void* worldContext, void* rt, void* texture, int32_t width, int32_t height, Blend blend) {
     if (!ResolveEngine() || !e.drawTex || !Enough(e.pDrawTex, 9) || !worldContext || !R::IsLive(worldContext) || !rt || !texture)
         return DrawResult::Unavailable;
     Canvas canvas;
     if (!BeginCanvasOn(worldContext, rt, canvas)) return DrawResult::NoCanvas;
-    // The arguments of the game's own picture draws (prop_paper_drawable, d_window): the whole target, the texture's whole
-    // area, white, no rotation. The blend is the caller's: the paper's own redraw of its saved picture is Masked (1); Opaque
-    // (0) takes the picture's pixels as they are.
-    const float origin[2] = {0.f, 0.f};
-    const float size[2] = {static_cast<float>(width), static_cast<float>(height)};
-    const float unit[2] = {1.f, 1.f};
     const float white[4] = {1.f, 1.f, 1.f, 1.f};
-    const uint8_t blendByte = static_cast<uint8_t>(blend);
-    const float rotation = 0.f;
-    const float pivot[2] = {0.5f, 0.5f};
     ParamFrame f(e.drawTex);
-    const bool drawn = f.valid() && Put(f, e.pDrawTex, 0, &texture, sizeof(texture)) && Put(f, e.pDrawTex, 1, origin, sizeof(origin)) &&
-                       Put(f, e.pDrawTex, 2, size, sizeof(size)) && Put(f, e.pDrawTex, 3, origin, sizeof(origin)) &&
-                       Put(f, e.pDrawTex, 4, unit, sizeof(unit)) && Put(f, e.pDrawTex, 5, white, sizeof(white)) &&
-                       Put(f, e.pDrawTex, 6, &blendByte, 1) && Put(f, e.pDrawTex, 7, &rotation, sizeof(rotation)) &&
-                       Put(f, e.pDrawTex, 8, pivot, sizeof(pivot)) && Call(canvas.canvas, f);
+    const bool drawn = DrawQuad(f, canvas.canvas, texture, width, height, blend, white);
     EndCanvas(worldContext, canvas);  // the canvas opened is always closed
     return drawn ? DrawResult::Drawn : DrawResult::DrawFailed;
 }

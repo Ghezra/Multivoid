@@ -1280,14 +1280,14 @@ msgstr "[[Nothing matches that.]]"
 msgid "Now: day %1$d, %2$02d:%3$02d"
 msgstr "[[Now: day %1$d, %2$02d:%3$02d]]"
 
-msgid "Off"
-msgstr "[[Off]]"
-
 msgid "OFF"
 msgstr "[[OFF]]"
 
 msgid "ON"
 msgstr "[[ON]]"
+
+msgid "Off"
+msgstr "[[Off]]"
 
 msgid "Off = other players no longer see the floating name and health bar over your head, including players who join later. Remembered for next time."
 msgstr "[[Off = other players no longer see the floating name and health bar over your head, including players who join later. Remembered for next time.]]"
@@ -1324,6 +1324,9 @@ msgstr "[[Open or join a world, then press Refresh.]]"
 
 msgid "Other"
 msgstr "[[Other]]"
+
+msgid "Outfit"
+msgstr "[[Outfit]]"
 
 msgid "Output"
 msgstr "[[Output]]"
@@ -2778,6 +2781,9 @@ msgstr "[[locked: day %d]]"
 msgid "m"
 msgstr "[[m]]"
 
+msgid "maid"
+msgstr "[[maid]]"
+
 msgid "multivoid.ini could not be read"
 msgstr "[[multivoid.ini could not be read]]"
 
@@ -2818,6 +2824,9 @@ msgstr "[[nearest player]]"
 
 msgid "noiser_C x3 (alien noises)"
 msgstr "[[noiser_C x3 (alien noises)]]"
+
+msgid "none"
+msgstr "[[none]]"
 
 msgid "not blocked"
 msgstr "[[not blocked]]"
