@@ -912,6 +912,12 @@ CFG_ENUM(break_birth_drill, "break_birth_drill", "dev", "off", "off|barrel|door|
     "fires the comet rifle; PASS when the host's comet ended in a blast that reached the client. vacuum -- the client holds the "
     "vacuum's RMB on a host screwdriver; PASS when the host's is gone, FAIL when it reached the nozzle and stands. Every mode also lists the bunkhouse doors each peer holds. Red: "
     "verb_birth_off=1 on the client. Lines tagged [BREAK-BIRTH].")
+CFG_STRING(ghost_birth_drill, "ghost_birth_drill", "dev", "", "VOTVCOOP_GHOST_BIRTH_DRILL", false,
+    "Drill (BOTH peers; the client also takes prop_birth_key_probe=1): a prop a client's own world logic spawns reaches "
+    "the host or stays a ghost there. Arms: cig (a lit joint's drop), poo (the poo effect's), tpchamber (the chamber "
+    "trigger, refused on the client while the host's runs), rune and waterrune (the host's rock into a rune box). "
+    "poo_red and tpchamber_red leave their fix out and must FAIL. The host says `rig: VERDICT ghost-birth`: PASS when "
+    "the birth reached the host and no ghost stayed, FAIL when one did. Lines tagged [GHOST-BIRTH].")
 CFG_FLAG(child_prop_break_off, "child_prop_break_off", "dev", false, "VOTVCOOP_CHILD_PROP_BREAK_OFF",
     "Never set in a shipped run: coop/props/child_prop_break sends nothing, so a child prop the host breaks (a bunkhouse "
     "door) stays on every client (the break-birth drill's door red).")

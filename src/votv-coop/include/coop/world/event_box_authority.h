@@ -5,6 +5,9 @@
 // what it makes reaches every peer. A box whose row is replayed on clients was armed on the client too, and its walk-in
 // ran the client's copy as well: the dropped Ariral gun (TB_event_arirToe) then stood on that client twice, the host's
 // and its own. CLIENT: the overlap of each listed box is refused, so only the host's box runs. Game thread.
+//
+// The teleport chamber's trigger (trigger_tpChamberSpawn_C) is a box's target: its runTrigger spawns the chamber, and the
+// chamber its gravity gun and sign. CLIENT: its runTrigger is refused, whatever ran it; the host's box runs for the puppet.
 
 #pragma once
 
@@ -18,5 +21,8 @@ void Install(coop::net::Session* session);
 void Tick();
 
 void OnDisconnect();
+
+// The chamber trigger runs this client refused this process. Game thread.
+unsigned long long ChamberRefusals();
 
 }  // namespace coop::event_box_authority

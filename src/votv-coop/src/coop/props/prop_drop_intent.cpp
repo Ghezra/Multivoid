@@ -412,6 +412,13 @@ bool IsTiedBalloon(void* actor) {
 // The Monique plush a baguette's eat makes of the baguette beside it (seated, a cigarette lit): born of no player verb.
 bool IsMoniquePlush(void* actor) { return actor && R::ClassNameOf(actor) == L"prop_moniquePlush_C"; }
 
+// A player's poo, which only that player's poo effect (its sound's end) and a toilet's use make. ghost_birth_drill=poo_red
+// leaves it out.
+bool IsPlayerPoo(void* actor) {
+    static const bool red = coop::config::ResolveString(::coop::config_registry::rows::ghost_birth_drill) == "poo_red";
+    return !red && actor && R::ClassNameOf(actor) == L"prop_poo_Child_C";
+}
+
 }  // namespace
 
 void Install(coop::net::Session* session) {
@@ -517,10 +524,10 @@ void Tick(coop::net::Session* session) {
         // into a drawable paper the same way (prop_pencil_C's left use, the sheet ended for everyone): that birth goes too,
         // as does a thrown plunger's (its projectile, landed, leaves a frozen prop_plunger_C stuck where it hit) and a cig
         // pack's last cig's (the pack ends and leaves its empty pack, the `cigop` row, where it was), a balloon pack's
-        // balloon tied to a nail, and the Monique plush a baguette's eat leaves in place of another baguette.
+        // balloon tied to a nail, the Monique plush a baguette's eat leaves in place of another baguette, and a player's poo.
         const bool isSheetLikeBirth =
             ue_wrap::notebook::IsNotebookSheet(e.actor) || ue_wrap::notebook::IsDrawablePaper(e.actor) ||
-            IsStuckPlunger(e.actor) || IsEmptyCigPack(e.actor) || IsTiedBalloon(e.actor) || IsMoniquePlush(e.actor) ||
+            IsStuckPlunger(e.actor) || IsEmptyCigPack(e.actor) || IsTiedBalloon(e.actor) || IsMoniquePlush(e.actor) || IsPlayerPoo(e.actor) ||
             e.verbBirth;
         const bool freshBirth = !parked &&
             (isDiscBirth ||

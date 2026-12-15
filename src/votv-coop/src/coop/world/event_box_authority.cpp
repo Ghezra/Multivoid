@@ -2,6 +2,8 @@
 
 #include "coop/world/event_box_authority.h"
 
+#include "coop/config/config.h"
+#include "coop/config/config_registry.h"
 #include "coop/net/session.h"
 #include "coop/world/event_cue_sync.h"   // RefusalsOff: the drill's red arm
 #include "coop/world/spawn_authority.h"
@@ -22,6 +24,10 @@ namespace sg = ue_wrap::script_gate;
 UE_FACT_FN(kRowOverlap, "event_box_authority", L"trigger_box_N_C",
            L"BndEvt__Box_K2Node_ComponentBoundEvent_0_ComponentBeginOverlapSignature__DelegateSignature", Declared);
 constexpr int kTag = 0x45564258;   // 'EVBX'
+// Any class's runTrigger, filtered to the chamber trigger at the call: the reference keys the any-class row.
+UE_FACT_FN(kRowRunTrigger, "event_box_authority", nullptr, L"runTrigger", AnyClass);
+constexpr int kTagChamber = 0x45564243;   // 'EVBC'
+constexpr const wchar_t* kChamberTrigger = L"trigger_tpChamberSpawn_C";
 
 // The boxes whose walk-in makes props every peer shares, by the name the level gives each.
 constexpr const wchar_t* kShared[] = {
@@ -30,6 +36,25 @@ constexpr const wchar_t* kShared[] = {
 
 std::atomic<coop::net::Session*> g_session{nullptr};
 bool g_registered = false;
+bool g_chamberRegistered = false;
+unsigned long long g_chamberRefusals = 0;
+
+// The ghost-birth drill's red arm leaves the chamber's refusal out.
+bool ChamberRedArm() {
+    static const bool red =
+        coop::config::ResolveString(::coop::config_registry::rows::ghost_birth_drill) == "tpchamber_red";
+    return red;
+}
+
+sg::Verdict OnRunTriggerPre(const sg::Call& call) {
+    if (call.tag != kTagChamber || !call.object || !coop::spawn_authority::IsActiveClientSession() ||
+        coop::event_cue_sync::RefusalsOff() || ChamberRedArm())
+        return sg::Verdict::Run;
+    void* const cls = R::ClassOf(call.object);
+    if (!cls || !R::NameStartsWith(R::NameOf(cls), kChamberTrigger)) return sg::Verdict::Run;
+    if (g_chamberRefusals++ == 0) UE_LOGI("event_box: this client's teleport chamber trigger refused -- the host's runs");
+    return sg::Verdict::Cancel;
+}
 
 sg::Verdict OnOverlapPre(const sg::Call& call) {
     if (call.tag != kTag || !call.object || !coop::spawn_authority::IsActiveClientSession() || coop::event_cue_sync::RefusalsOff())
@@ -52,11 +77,15 @@ void Install(coop::net::Session* session) { g_session.store(session, std::memory
 
 void Tick() {
     coop::net::Session* const s = g_session.load(std::memory_order_acquire);
-    if (g_registered || !s || !s->running()) return;
-    if ((g_registered = sg::WatchName(kRowOverlap, kTag, &OnOverlapPre, nullptr)))
+    if ((g_registered && g_chamberRegistered) || !s || !s->running()) return;
+    if (!g_registered && (g_registered = sg::WatchName(kRowOverlap, kTag, &OnOverlapPre, nullptr)))
         UE_LOGI("event_box: the event boxes' walk-in is watched");
+    if (!g_chamberRegistered && (g_chamberRegistered = sg::WatchName(kRowRunTrigger, kTagChamber, &OnRunTriggerPre, nullptr)))
+        UE_LOGI("event_box: the teleport chamber trigger's runs are watched");
 }
 
 void OnDisconnect() { g_session.store(nullptr, std::memory_order_release); }
+
+unsigned long long ChamberRefusals() { return g_chamberRefusals; }
 
 }  // namespace coop::event_box_authority
