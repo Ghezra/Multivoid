@@ -1,18 +1,15 @@
 // coop/world/weather_lightning.h -- lightning strike sync.
 //
-// Discrete-event broadcast of lightningStrike_C spawns. The strike destroys itself (InitialLifeSpan
-// = 10 on its blueprint CDO), so there is no teardown wire; the client's own lightning never fires,
-// suppressed at the scheduler by weather_sync's timerLightning interceptor. Only the spawn LOCATION
-// crosses the wire.
+// Discrete-event broadcast of lightningStrike_C spawns. The strike destroys itself (InitialLifeSpan = 10 on its
+// blueprint CDO), so there is no teardown wire; the client's own lightning never fires, suppressed at the scheduler by
+// weather_sync's timerLightning interceptor. Only the spawn LOCATION crosses the wire.
 //
-// The host observes UGameplayStatics::BeginDeferredActorSpawnFromClass POST, filters by
-// ActorClass == lightningStrike_C and broadcasts the SpawnTransform translation. The host's receive
-// edge refuses a client's copy; on a client the world event dispatcher posts Apply() to the game
-// thread, which re-spawns the actor at the received location through the BeginDeferred +
-// FinishSpawn pair.
-//
-// Depends only on the UGameplayStatics CDO, the lightning class and the spawn UFunctions' param
-// offsets; TryResolve is idempotent and may succeed before the cycle is live.
+// The host's Func patch on UGameplayStatics::FinishSpawningActor (ufunction_hook) sees every finished spawn, a
+// Blueprint's own as well as one through ProcessEvent (a ProcessEvent observer saw only the latter, so the weather's, a
+// height analyzer's and the church's bolts never crossed), and broadcasts each lightningStrike_C's location. The host's
+// receive edge refuses a client's copy; on a client the world event dispatcher posts Apply() to the game thread, which
+// re-spawns the actor there through the BeginDeferred + FinishSpawn pair.
+// Depends only on the UGameplayStatics CDO, the lightning class and the spawn UFunctions' param offsets.
 
 #pragma once
 
@@ -32,10 +29,10 @@ void SetSession(coop::net::Session* session);
 // the engine's spawn path that does not resolve refuses the lane for the process, said once.
 bool TryResolve();
 
-// HOST-only: register the POST observer on BeginDeferredActorSpawnFromClass if not already
-// registered AND TryResolve() succeeded. Returns true once settled for the session: the observer is
-// active, or the observer table refused it (said once). False while TryResolve is false, asked
-// again at no cost. Safe to call every net-pump tick.
+// HOST-only: install the post hook on FinishSpawningActor if not already installed AND
+// TryResolve() succeeded. Returns true once settled for the process: the hook is on, or its patch
+// was refused (said once). False while TryResolve or the row is unresolved, asked again at no
+// cost. Safe to call every net-pump tick.
 bool RegisterHostObserver();
 
 // Receiver: spawn lightningStrike_C at the wire-received location via the standard BeginDeferred +
@@ -44,10 +41,8 @@ bool RegisterHostObserver();
 // not succeeded.
 void Apply(const coop::net::LightningStrikePayload& payload);
 
-// Disconnect hook: unregister the POST observer if it was registered.
-// Mirrors weather_sync::OnDisconnect's role-scoped observer cleanup --
-// a reconnect under a different role would otherwise fire the host-only
-// observer on the wrong peer. Called from weather_sync::OnDisconnect.
+// Disconnect hook: clears the session pointer. The FinishSpawningActor patch stays for the process (a Func patch
+// has no unpatch); with no session its callback sends nothing. Called from weather_sync::OnDisconnect.
 void OnDisconnect();
 
 // A held lightning rod's strike (prop_lightningRod_C's left use: a lightningStrike_C at its aim) was made on the user's

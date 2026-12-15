@@ -11,6 +11,28 @@
 
 namespace coop::dev::entity_probe::detail {
 
+// VOTVCOOP_CHURCH_STORM=1, HOST from the lightning probe on: the angry outside church's own bolt at the host's player
+// (its `angry` set, then fireLightningAtPlayer), three times 3 s apart.
+void ChurchBolts(uint64_t t) {
+    static const bool s_storm = coop::config::ReadEnv("VOTVCOOP_CHURCH_STORM") == "1";
+    static int s_n = 0;
+    static uint64_t s_next = 0;
+    if (!s_storm || s_n >= 3 || t < s_next) return;
+    s_next = t + 3000u;
+    ++s_n;
+    void* church = nullptr;
+    for (void* o : R::FindObjectsByClass(L"outsideChurch_C"))
+        if (o && R::IsLive(o) && !R::NameStartsWith(R::NameOf(o), L"Default__")) church = o;
+    int32_t off = -1;
+    uint8_t mask = 0;
+    const bool angry = church && R::FindBoolProperty(R::ClassOf(church), L"angry", off, mask) && off >= 0;
+    if (angry) static_cast<uint8_t*>(church)[off] |= mask;
+    ue_wrap::ParamFrame f(church ? R::FindDispatchFunctionCached(R::ClassOf(church), L"fireLightningAtPlayer") : nullptr);
+    const bool ran = f.valid() && ue_wrap::Call(church, f);
+    UE_LOGI("[CHURCH] host: the angry church's bolt %d (church=%d angry=%d ran=%d)", s_n, church ? 1 : 0, angry ? 1 : 0,
+            ran ? 1 : 0);
+}
+
 void ChurchStep(bool host, uint64_t t) {
     void* const me = coop::players::Registry::Get().Local();
     if (!me) return;
@@ -36,8 +58,7 @@ void ChurchStep(bool host, uint64_t t) {
     } else if (host && s_did == 1 && t >= 66000u) {
         s_did = 2;
         UE_LOGI("[CHURCH] host: a lightning probe (ok=%d)",
-                SpawnStamped(L"lightningHeightAnalyzer_C", ue_wrap::FVector{s_base.X + 1500.f, s_base.Y, s_base.Z}) ? 1 : 0);
-    } else if (host && s_did == 2 && t >= 72000u) {
+                SpawnStamped(L"lightningHeightAnalyzer_C", ue_wrap::FVector{s_base.X + 1500.f, s_base.Y, s_base.Z}) ? 1 : 0);    } else if (host && s_did == 2 && t >= 72000u) {
         s_did = 3;
         UE_LOGI("[CHURCH] host: a green fire (ok=%d)",
                 SpawnStamped(L"greenfire_C", ue_wrap::FVector{s_base.X + 600.f, s_base.Y, s_base.Z}) ? 1 : 0);
@@ -45,6 +66,7 @@ void ChurchStep(bool host, uint64_t t) {
         s_did = 4;
         UE_LOGI("[CHURCH] host: the green fire ended (ok=%d)", E::DestroyActor(Tools2NearestOf(L"greenfire_C", s_base, 3000.f)) ? 1 : 0);
     }
+    if (host && s_did >= 2) ChurchBolts(t);
     static uint64_t s_report = 0;
     if (t < 62000u || t > 102000u || t < s_report) return;
     s_report = t + 2000u;
