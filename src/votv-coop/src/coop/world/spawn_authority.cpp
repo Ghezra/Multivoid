@@ -250,6 +250,12 @@ UE_FACT_FN(kRowBeginPlayLockerCorpse, "spawn_authority", L"lockerCorpse_C", L"Re
 // rolled its own glow; the host's crosses on the lake glow lane (coop/interactables/interactable_sync). The roll re-arms
 // its own timer, so a refused client roll is never asked again.
 UE_FACT_FN(kRowLakeGlowGamemode, "spawn_authority", L"mainGamemode_C", L"ticker_lakemonsert", Declared);
+// The Kerfus haunting: kerfusPossessor_C's 1800-2000 s timer calls possssss, which possesses every Kerfus and may dig a
+// murderfur (murderKerfuroDig_C), and manualSpawnMurderfur digs one. A client's master rolled its own possessions, which
+// its Kerfus refuse there (coop/creatures/kerfus_brain), and dug its own murderfurs. The host's master rolls them; the
+// Skerfuro walk (kerfuroTimer) is each player's own by design and stays.
+UE_FACT_FN(kRowPossessAllKerfus, "spawn_authority", L"kerfusPossessor_C", L"possssss", Declared);
+UE_FACT_FN(kRowManualMurderfur, "spawn_authority", L"kerfusPossessor_C", L"manualSpawnMurderfur", Declared);
 // The Halloween mode's spawners: the alien dropper's begin play (its mortar, lightning, wisps, ship and heal timers)
 // and its arrival (the alien zombies and the horde), the zombie horde's waves, and the master's pumpkin count (whose
 // thirteenth mints the horde). A client's mirror of the dropper descends by its timeline (coop/world/halloween_sync);
@@ -547,6 +553,8 @@ constexpr Row kRows[] = {
     {&kRowAlienJumpBeginPlay, "alienJump.ReceiveBeginPlay"},
     {&kRowAlienJumpThrow, "alienJump.throw"},
     {&kRowAlienJumpBox, "alienJump.box"},
+    {&kRowPossessAllKerfus, "kerfusPossessor.possssss"},
+    {&kRowManualMurderfur, "kerfusPossessor.manualSpawnMurderfur"},
     {&kRowDropperBeginPlay, "alienDropper.ReceiveBeginPlay"},
     {&kRowDropperArrived, "alienDropper.Timeline_0__FinishedFunc"},
     {&kRowHordeBeginPlay, "zombieHorde.ReceiveBeginPlay"},

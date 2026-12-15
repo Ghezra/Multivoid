@@ -23,6 +23,8 @@ namespace coop::dev::entity_probe::detail {
 // VOTVCOOP_ENTITY_PROBE=skerf: the skerfuro (Ghezra/Multivoid issue 76). HOST 40 s: an Omega spawned. Every peer, 50 s: the
 // Kerfus possessor's own skerfuro, which a client refuses. HOST 52 s: its view turned away, so the Omega it picked goes
 // unseen and the event runs. Every peer, each 3 s from 45 s (`[SKERF]`): the live Omegas' places and each possessor's pick.
+// VOTVCOOP_SKERF_DIG=1: every peer, 56 s, its possessor's manualSpawnMurderfur, which a client refuses; the report adds
+// the murderfur digs standing here.
 bool SkerfMode() {
     static const bool v = coop::config::ReadEnv("VOTVCOOP_ENTITY_PROBE") == "skerf";
     return v;
@@ -48,6 +50,18 @@ void SkerfStep(bool host, uint64_t t) {
             if (f.valid() && ue_wrap::Call(p, f)) ++ran;
         }
         UE_LOGI("[SKERF] %s: skerfuro called on %d of %d possessor(s)", host ? "host" : "client", ran, n);
+    }
+    static const bool s_dig = coop::config::ReadEnv("VOTVCOOP_SKERF_DIG") == "1";
+    static bool s_dug = false;
+    if (s_dig && !s_dug && t >= 56000u) {
+        s_dug = true;
+        int ran = 0;
+        for (void* p : R::FindObjectsByClass(L"kerfusPossessor_C")) {
+            if (!p || !R::IsLive(p) || R::NameStartsWith(R::NameOf(p), L"Default__")) continue;
+            ue_wrap::ParamFrame f(R::FindDispatchFunctionCached(R::ClassOf(p), L"manualSpawnMurderfur"));
+            if (f.valid() && ue_wrap::Call(p, f)) ++ran;
+        }
+        UE_LOGI("[SKERF] %s: manualSpawnMurderfur called on %d possessor(s)", host ? "host" : "client", ran);
     }
     if (host && s_step == 1 && t >= 52000u) {
         s_step = 2;
@@ -77,8 +91,11 @@ void SkerfStep(bool host, uint64_t t) {
         std::snprintf(b, sizeof(b), " %p", pick ? *pick : nullptr);
         picks += b;
     }
-    UE_LOGI("[SKERF] %s t=%llu: Omegas%s; possessor picks%s", host ? "host" : "client", static_cast<unsigned long long>(t / 1000u),
-            out.c_str(), picks.c_str());
+    int digs = 0;
+    for (void* o : R::FindObjectsByClass(L"murderKerfuroDig_C"))
+        digs += o && R::IsLive(o) && !R::NameStartsWith(R::NameOf(o), L"Default__");
+    UE_LOGI("[SKERF] %s t=%llu: Omegas%s; possessor picks%s; murderfur digs %d", host ? "host" : "client",
+            static_cast<unsigned long long>(t / 1000u), out.c_str(), picks.c_str(), digs);
     if (host && t >= 117000u) UE_LOGI("[ENTITY] done");
 }
 
