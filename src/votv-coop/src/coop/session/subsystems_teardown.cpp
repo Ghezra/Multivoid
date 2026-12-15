@@ -200,6 +200,7 @@
 #include "coop/creatures/firetank_sync.h"  // the Firetank's flame on every machine
 #include "coop/creatures/wisp_zap_sync.h"  // the Thunder Wisp's zap on every machine
 #include "coop/world/alien_dropper_sync.h"  // the alien dropper's hints, power and heal on every machine
+#include "coop/creatures/hound_sync.h"      // a fossilhound's hit sound on every machine
 #include "coop/world/boar_war_sync.h"      // the boar war's rumble on every machine
 #include "coop/creatures/gray_sync.h"      // the Grays' touch and ATV lockout on every machine
 #include "coop/world/sirenpost_sync.h"     // the siren post in one place for every player
@@ -461,6 +462,7 @@ DisconnectStats DisconnectAll(DisconnectEdge edge) {
     coop::wisp_zap_sync::OnDisconnect();
     coop::boar_war_sync::OnDisconnect();
     coop::alien_dropper_sync::OnDisconnect();
+    coop::hound_sync::OnDisconnect();
     coop::gray_sync::OnDisconnect();
     coop::anomaly_ask::OnDisconnect();
     coop::hexpillar_sync::OnDisconnect();

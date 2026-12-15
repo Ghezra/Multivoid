@@ -3,12 +3,14 @@
 #include "ue_wrap/actors/fossilhound.h"
 
 #include "ue_wrap/core/call.h"
+#include "ue_wrap/core/component_calls.h"
 #include "ue_wrap/core/fname_utils.h"
 #include "ue_wrap/core/log.h"
 #include "ue_wrap/core/object_index.h"
 #include "ue_wrap/core/reflection.h"
 #include "ue_wrap/core/sdk_profile.h"
 #include "ue_wrap/engine/engine.h"
+#include "ue_wrap/engine/engine_audio.h"
 
 #include <cstddef>
 #include <cstdint>
@@ -28,6 +30,9 @@ R::InstanceOffset g_owner{L"owner"};  // on the AnimBP: the creature whose veloc
 
 // EAttachmentRule::KeepRelative, which BeginPlay passes for all three rules.
 constexpr uint8_t kKeepRelative = 0;
+
+// addDamage's PlaySoundAtLocation(impact_rock_Cue, the hound's place, volume 1, pitch 1.5, att_default).
+constexpr float kHitPitch = 1.5f;
 
 // A live object in the pointer slot `off` bytes into `base`, or null.
 void* LiveAt(void* base, size_t off) {
@@ -135,6 +140,23 @@ void* SpringArm(void* hound) {
     if (!hound || !R::IsLive(hound)) return nullptr;
     const int32_t off = g_springArm.Of(hound);
     return off >= 0 ? LiveAt(hound, static_cast<size_t>(off)) : nullptr;
+}
+
+bool Scream(void* hound) {
+    static R::InstanceOffset s_scr{L"scr"};
+    const int32_t off = hound && R::IsLive(hound) ? s_scr.Of(hound) : -1;
+    void* const scr = off >= 0 ? LiveAt(hound, static_cast<size_t>(off)) : nullptr;
+    return scr && component_calls::Activate(scr, true);
+}
+
+bool PlayHitSound(void* worldContext, const FVector& at) {
+    static void* s_cue = nullptr;
+    static void* s_att = nullptr;
+    if (!s_cue) s_cue = R::FindObject(L"impact_rock_Cue", nullptr);
+    if (!s_att) s_att = R::FindObject(L"att_default", nullptr);
+    if (!s_cue || !worldContext) return false;
+    engine::PlaySoundAtLocation(worldContext, s_cue, at, s_att, 1.f, kHitPitch);
+    return true;
 }
 
 bool ApplyBeginPlayPresentation(void* hound, bool ownBeginPlayRan) {
