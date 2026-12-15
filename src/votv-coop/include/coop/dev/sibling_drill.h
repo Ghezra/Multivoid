@@ -3,12 +3,8 @@
 //
 // HOST: once slot 1's puppet stands, lays the arm's prop before it and names its element id. CLIENT: finds its copy by
 // that id, does the arm's act on it, and after a settle reads the arm's state. The host says
-// `rig: VERDICT sibling-<arm>`, judging the client's read against its own. Arms:
-//   kerfur_col -- the client picks a colour on its copy of a custom-colour Kerfur Omega prop; PASS when the host's copy
-//                 took the colour and the client's shows the host's. Red: kerfur_color_ask_off=1.
-//   mushroom7  -- a white mushroom: PASS when the host's copy has its puffball timer set and the client's has none.
-//                 Red: puffball_clear_off=1.
-// Lines tagged [SIBLING]. Game thread.
+// `rig: VERDICT sibling-<arm>`, judging the client's read against its own. Arms (each with its red, beside the arm
+// table in the .cpp): kerfur_col, mushroom7, coal_s, floppy, tripod, pin. Lines tagged [SIBLING]. Game thread.
 
 #pragma once
 

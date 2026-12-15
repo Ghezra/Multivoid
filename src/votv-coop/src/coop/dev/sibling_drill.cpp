@@ -5,6 +5,7 @@
 #include "coop/config/config.h"
 #include "coop/config/config_registry.h"
 #include "coop/dev/drill_chat.h"
+#include "coop/dev/drill_hand.h"
 #include "coop/element/element.h"
 #include "coop/element/registry.h"
 #include "coop/net/session.h"
@@ -17,10 +18,13 @@
 
 #include "ue_wrap/actors/food.h"
 #include "ue_wrap/actors/item_spawn.h"
+#include "ue_wrap/actors/prop_gather.h"
 #include "ue_wrap/core/call.h"
 #include "ue_wrap/core/log.h"
 #include "ue_wrap/core/reflection.h"
 #include "ue_wrap/engine/engine.h"
+#include "ue_wrap/engine/engine_mainplayer.h"
+#include "ue_wrap/engine/hit_result.h"
 
 #include <windows.h>
 
@@ -29,7 +33,9 @@
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
+#include <cwctype>
 #include <string>
+#include <vector>
 
 namespace coop::dev::sibling_drill {
 namespace {
@@ -79,6 +85,113 @@ bool ReadPuffball(void* a, State& s) {
 }
 bool JudgePuffball(const State&, const State& now, const State& client) { return now.v[0] == 1.f && client.v[0] == 0.f; }
 
+bool Call0(void* a, const wchar_t* fn) {
+    ue_wrap::ParamFrame f(a ? R::FindDispatchFunctionCached(R::ClassOf(a), fn) : nullptr);
+    return f.valid() && ue_wrap::Call(a, f);
+}
+bool CallPlayer(void* a, const wchar_t* fn) {
+    void* const me = coop::players::Registry::Get().Local();
+    ue_wrap::ParamFrame f(a && me ? R::FindDispatchFunctionCached(R::ClassOf(a), fn) : nullptr);
+    return f.valid() && f.Set<void*>(L"player", me) && ue_wrap::Call(a, f);
+}
+bool ReadInt(void* a, const wchar_t* field, State& s) {
+    const int32_t off = a ? R::FindPropertyOffset(R::ClassOf(a), field) : -1;
+    if (off < 0) return false;
+    s.v[0] = static_cast<float>(*reinterpret_cast<const int32_t*>(static_cast<char*>(a) + off));
+    return true;
+}
+bool Same(const State& a, const State& b) { return a.v[0] == b.v[0] && a.v[1] == b.v[1] && a.v[2] == b.v[2]; }
+
+// coal_s: the small coal in the hand, its left use on the grill's copy (the hit names the grill), adds one coal.
+bool CoalOnGrill(void* grill) {
+    void* const me = coop::players::Registry::Get().Local();
+    E::MainPlayerGrabState g{};
+    if (!me || !E::ReadMainPlayerGrabState(me, g) || !g.holdingActor) return false;
+    FVector at{};
+    E::TryGetActorLocation(grill, at);
+    return ue_wrap::hit_result::WriteField(me, L"hitResult", grill, E::RootComponentOf(grill), at) &&
+           CallPlayer(g.holdingActor, L"playerHandUse_LMB");
+}
+bool ReadCoals(void* a, State& s) { return ReadInt(a, L"coals", s); }
+bool JudgeOneMore(const State& before, const State& now, const State& client) {
+    return now.v[0] == before.v[0] + 1.f && Same(client, now);
+}
+
+// floppy: the host's box is given two discs (its addFloppy, as a disc put in it), then the client's take (getFloppy,
+// its action 7) pops one.
+void Fill(void* box) {
+    FVector at{};
+    E::TryGetActorLocation(box, at);
+    void* const disc = ue_wrap::item_spawn::Spawn(L"prop_floppyDisc_C", FVector{at.X, at.Y, at.Z + 60.f});
+    ue_wrap::ParamFrame f(disc ? R::FindDispatchFunctionCached(R::ClassOf(box), L"addFloppy") : nullptr);
+    int added = 0;
+    for (int i = 0; i < 2 && f.valid(); ++i)
+        added += f.Set<int32_t>(L"type", 0) && f.Set<void*>(L"object", disc) && ue_wrap::Call(box, f) ? 1 : 0;
+    if (disc) E::DestroyActor(disc);
+    UE_LOGI("[SIBLING] host: the floppy box given %d disc(s)", added);
+}
+bool TakeFloppy(void* box) { return CallPlayer(box, L"getFloppy"); }
+bool ReadFloppies(void* a, State& s) {
+    const int32_t off = a ? R::FindPropertyOffset(R::ClassOf(a), L"floppyTypes") : -1;
+    if (off < 0) return false;
+    s.v[0] = static_cast<float>(*reinterpret_cast<const int32_t*>(static_cast<char*>(a) + off + 8));  // the TArray's count
+    return true;
+}
+bool JudgeOneLess(const State& before, const State& now, const State& client) {
+    return before.v[0] > 0.f && now.v[0] == before.v[0] - 1.f && Same(client, now);
+}
+
+// tripod: the spotlight tripod's head (its child actor `lighhead`), switched by its toggleLight.
+// `lighhead` holds the head itself (prop_act_switch reads it so); a child actor component's ChildActor is read if not.
+void* HeadOf(void* tripod) {
+    const int32_t off = tripod ? R::FindPropertyOffset(R::ClassOf(tripod), L"lighhead") : -1;
+    void* const v = off >= 0 ? *reinterpret_cast<void**>(static_cast<char*>(tripod) + off) : nullptr;
+    if (!v || !R::IsLive(v)) return nullptr;
+    const int32_t co = R::FindPropertyOffset(R::ClassOf(v), L"ChildActor");
+    void* const head = co >= 0 ? *reinterpret_cast<void**>(static_cast<char*>(v) + co) : v;
+    return head && R::IsLive(head) ? head : nullptr;
+}
+bool ToggleHead(void* tripod) {
+    void* const head = HeadOf(tripod);
+    if (head) UE_LOGI("[SIBLING] the tripod's head is a %ls", R::ToString(R::NameOf(R::ClassOf(head))).c_str());
+    return head && Call0(head, L"toggleLight");
+}
+bool ReadHeadOn(void* tripod, State& s) {
+    void* const head = HeadOf(tripod);
+    int32_t off = -1;
+    uint8_t mask = 0;
+    if (!head || !R::FindBoolProperty(R::ClassOf(head), L"active", off, mask) || off < 0) return false;
+    s.v[0] = (static_cast<uint8_t*>(head)[off] & mask) ? 1.f : 0.f;
+    return true;
+}
+bool JudgeFlipped(const State& before, const State& now, const State& client) {
+    return !Same(before, now) && Same(client, now);
+}
+
+// pin: a pin in the hand, its right use with the hit on the rock's copy: a pinned nail (nail_pin_C) at the hit.
+bool PinRock(void* rock) {
+    void* const me = coop::players::Registry::Get().Local();
+    E::MainPlayerGrabState g{};
+    if (!me || !E::ReadMainPlayerGrabState(me, g) || !g.holdingActor) return false;
+    FVector at{};
+    E::TryGetActorLocation(rock, at);
+    return ue_wrap::hit_result::WriteField(me, L"hitResult", rock, E::RootComponentOf(rock), at) &&
+           CallPlayer(g.holdingActor, L"playerHandUse_RMB");
+}
+// The pinned nails within 1 m of the prop.
+bool ReadPins(void* a, State& s) {
+    FVector at{};
+    if (!E::TryGetActorLocation(a, at)) return false;
+    int n = 0;
+    for (void* o : R::FindObjectsByClass(L"nail_pin_C")) {
+        FVector p{};
+        if (!o || !R::IsLive(o) || R::NameStartsWith(R::NameOf(o), L"Default__") || !E::TryGetActorLocation(o, p)) continue;
+        if ((p.X - at.X) * (p.X - at.X) + (p.Y - at.Y) * (p.Y - at.Y) + (p.Z - at.Z) * (p.Z - at.Z) <= 100.f * 100.f) ++n;
+    }
+    s.v[0] = static_cast<float>(n);
+    return true;
+}
+
 struct Arm {
     const char*    name;
     const wchar_t* cls;
@@ -86,12 +199,28 @@ struct Arm {
     bool (*read)(void*, State&);
     bool (*judge)(const State& before, const State& now, const State& client);
     const char*    what;
+    void (*prep)(void*) = nullptr;     // HOST: what its prop is given before its start state is read
+    const wchar_t* needle = nullptr;   // CLIENT: a list_props row holding this, of class handCls, into the hand first
+    const wchar_t* handCls = nullptr;
 };
+// The arms and their reds: kerfur_col, a client's colour pick on a custom-colour Omega reaches the host (red
+// kerfur_color_ask_off); mushroom7, the puffball timer is the host's alone (puffball_clear_off); coal_s, a small coal's
+// use on a grill adds one on the host (prop_act_port_ask_off); floppy, a client's take from a filled box is one less on
+// the host (floppybox_ops_off); tripod, a client's switch of a tripod's head flips the host's (prop_switch_host_refuse);
+// pin, a client's pin in a rock is one pinned nail on the host and the client (pin_ask_off).
 const Arm kArms[] = {
     {"kerfur_col", L"prop_kerfurOmega_col_C", &PickRed, &ReadHsv, &JudgeColour,
      "the client's red pick on its copy: the host's hsv before, now, and the client's"},
     {"mushroom7", L"prop_food_mushroom7_C", nullptr, &ReadPuffball, &JudgePuffball,
      "the puffball timer set: the host's before, now, and the client's"},
+    {"coal_s", L"prop_bbq_C", &CoalOnGrill, &ReadCoals, &JudgeOneMore,
+     "a small coal's left use on the grill: the host's coals before, now, and the client's", nullptr, L"coal", L"prop_coal_s_C"},
+    {"floppy", L"prop_floppyBox_C", &TakeFloppy, &ReadFloppies, &JudgeOneLess,
+     "a floppy taken from the box: the host's discs before, now, and the client's", &Fill},
+    {"pin", L"prop_rock_C", &PinRock, &ReadPins, &JudgeOneMore,
+     "a pin's right use on the rock: the host's pinned nails by it before, now, and the client's", nullptr, L"pin", L"prop_pin_C"},
+    {"tripod", L"prop_spotlight_C", &ToggleHead, &ReadHeadOn, &JudgeFlipped,
+     "the tripod head's switch: the host's before, now, and the client's"},
 };
 
 const Arm* TheArm() {
@@ -161,6 +290,7 @@ void HostTick(coop::net::Session* s, const Arm* a) {
             return;
         }
         // The state the client's act starts from, read before the client can know the prop.
+        if (a->prep) a->prep(g_prop);
         if (!a->read(g_prop, g_before)) { HostEnds(a, RV::Outcome::Invalid, "the host's prop has no state to read"); return; }
         UE_LOGI("%shost: its eid is %u", kHead, static_cast<uint32_t>(eid));
         DC::Say(std::string(kHead) + "host armed eid=" + std::to_string(static_cast<uint32_t>(eid)));
@@ -190,6 +320,26 @@ void HostTick(coop::net::Session* s, const Arm* a) {
     }
 }
 
+// The arm's item into the hand: each list_props row holding the needle is tried until the hand holds the class.
+bool TakeHand(const Arm* a) {
+    void* const me = coop::players::Registry::Get().Local();
+    std::vector<std::wstring> names;
+    if (!me || !ue_wrap::prop_gather::ListNames(names)) return false;
+    for (const std::wstring& n : names) {
+        std::wstring low = n;
+        for (wchar_t& c : low) c = static_cast<wchar_t>(std::towlower(c));
+        if (low.find(a->needle) == std::wstring::npos) continue;
+        coop::dev::drill_hand::TakeIntoHandNow(n.c_str(), a->handCls);
+        E::MainPlayerGrabState g{};
+        if (E::ReadMainPlayerGrabState(me, g) && g.holdingActor && R::IsLive(g.holdingActor) &&
+            R::NameEquals(R::NameOf(R::ClassOf(g.holdingActor)), a->handCls)) {
+            UE_LOGI("%sclient: the hand holds %ls (row %ls)", kHead, a->handCls, n.c_str());
+            return true;
+        }
+    }
+    return false;
+}
+
 void ClientTick(const Arm* a) {
     void* const me = coop::players::Registry::Get().Local();
     switch (g_step) {
@@ -211,6 +361,7 @@ void ClientTick(const Arm* a) {
             return;
         }
         if (++g_ticks < kSeenTicks) return;
+        if (a->needle && !TakeHand(a)) { ClientSays("done invalid the hand never held the arm's item"); Next(Step::Done); return; }
         ClientSays("seen");
         const bool ran = !a->act || a->act(g_prop);
         UE_LOGI("%sclient: the act on its copy ran=%d", kHead, ran ? 1 : 0);
@@ -223,6 +374,7 @@ void ClientTick(const Arm* a) {
         State s{};
         if (!R::IsLive(g_prop) || !a->read(g_prop, s)) { ClientSays("done invalid the copy is gone"); Next(Step::Done); return; }
         ClientSays("exit state=" + Fmt(s));
+        if (a->needle) coop::dev::drill_hand::TakeIntoHandNow(L"None", nullptr);
         Next(Step::Done);
         return;
     }

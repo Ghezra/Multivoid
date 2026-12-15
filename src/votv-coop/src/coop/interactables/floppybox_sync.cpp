@@ -3,6 +3,8 @@
 #include "coop/props/prop_record_claims.h"
 #include "coop/interactables/floppybox_sync.h"
 
+#include "coop/config/config.h"
+#include "coop/config/config_registry.h"
 #include "coop/element/bind_wait.h"
 #include "coop/element/registry.h"
 #include "coop/net/blob_chunks.h"
@@ -241,7 +243,14 @@ void Sweep(coop::net::Session* s, uint64_t now) {
         FB::BoxArrays cur;
         if (!FB::ReadArrays(pr.actor, cur)) continue;
         if (it == g_shadow.end()) {  // first sight: silent prime
+            // A box the host first sees in a running session (one spawned and filled in it) is not in any joiner's
+            // snapshot: its discs go to every peer.
+            const bool tell = host && s->connected() && !cur.types.empty();
             PrimeShadow(eid, pr.actor, std::move(cur));
+            if (tell) {
+                UE_LOGI("floppybox: host first sight of a filled box (eid=%u) -- canonical broadcast", eid);
+                HostBroadcastCanonical(s, eid, pr.actor);
+            }
             continue;
         }
         FB::BoxArrays& prev = it->second.arrays;
@@ -258,6 +267,9 @@ void Sweep(coop::net::Session* s, uint64_t now) {
             HostBroadcastCanonical(s, eid, pr.actor);
             continue;
         }
+        // Dev red of the sibling drill, never set: a client's own take or put is not sent, so the host's box never moves.
+        static const bool opsOff = coop::config::ResolveFlag(::coop::config_registry::rows::floppybox_ops_off);
+        if (opsOff) continue;
         // Client: derive TAIL ops -- common prefix p; pops for prev[p..] in reverse order, pushes
         // for cur[p..] in order. LIFO grammar. The shadow advances INCREMENTALLY per ACCEPTED send,
         // so a refused op stays underived-for and re-derives next sweep: no op is silently lost and

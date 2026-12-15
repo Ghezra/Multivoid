@@ -5,6 +5,8 @@
 #include "coop/building/building_apply.h"
 #include "coop/building/building_lifecycle.h"
 #include "coop/building/building_watch.h"
+#include "coop/config/config.h"
+#include "coop/config/config_registry.h"
 #include "coop/dev/building_state_drill.h"
 #include "coop/player/players_registry.h"
 #include "coop/text/utf8_codec.h"
@@ -42,6 +44,7 @@ UE_FACT_FN(kRowBuilderAdd, "building_inert", L"prop_wallbuilder_C", L"addWall", 
 UE_FACT_FN(kRowPosterPut, "building_inert", L"prop_poster_C", L"put", Declared);
 UE_FACT_FN(kRowNailUse, "building_inert", L"prop_nail_C", L"playerHandUse_LMB", Declared);
 UE_FACT_FN(kRowTryGetNail, "building_inert", L"mainPlayer_C", L"tryGetNail", Declared);
+UE_FACT_FN(kRowPinUse, "building_inert", L"prop_pin_C", L"playerHandUse_RMB", Declared);
 UE_FACT_FN(kRowFixing, "building_inert", L"prop_wallfixer_C", L"fixing", Declared);
 
 constexpr int kTagDamage = 0x42494E30;  // 'BIN0'
@@ -56,6 +59,7 @@ constexpr int kTagPosterPut = 0x42494E38;
 constexpr int kTagNailUse = 0x42494E39;
 constexpr int kTagTryGetNail = 0x42494E3A;
 constexpr int kTagFixing = 0x42494E3B;
+constexpr int kTagPinUse = 0x42494E3C;
 // The poster's take and its change action (the picker): the two a client may not run.
 constexpr uint8_t kActionTake = 7;
 constexpr uint8_t kActionPicker = 4;
@@ -193,6 +197,13 @@ SG::Verdict OnPosterPutPre(const SG::Call& c) {
 SG::Verdict OnNailUsePre(const SG::Call& c) {
     return CancelBuild(dev::Act::NailUse, "prop_nail_C::playerHandUse_LMB", AskAct::NailUse, c);
 }
+// The pin's right use spawns a pinned nail (nail_pin_C) at the hit with no pocket nail: the nail item's ask, so the
+// pin this player made goes to the host. Dev red of the sibling drill (pin_ask_off, never set): it stays here alone.
+SG::Verdict OnPinUsePre(const SG::Call& c) {
+    static const bool off = coop::config::ResolveFlag(::coop::config_registry::rows::pin_ask_off);
+    if (off) return SG::Verdict::Run;
+    return CancelBuild(dev::Act::NailUse, "prop_pin_C::playerHandUse_RMB", AskAct::NailUse, c);
+}
 
 // The one nail source of the nailgun and the hammer: `success` is written false, as `isFine` is written above, so the
 // caller spawns nothing and spends no pocket nail.
@@ -250,6 +261,7 @@ BW::Row g_rows[] = {
     {&kRowNailUse, kTagNailUse, &OnNailUsePre, nullptr},
     {&kRowTryGetNail, kTagTryGetNail, &OnTryGetNailPre, nullptr},
     {&kRowFixing, kTagFixing, &OnFixingPre, nullptr},
+    {&kRowPinUse, kTagPinUse, &OnPinUsePre, nullptr},
 };
 BW::Set g_set{g_rows, sizeof(g_rows) / sizeof(g_rows[0]), "building_inert"};
 

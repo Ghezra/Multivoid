@@ -34,6 +34,7 @@ inline constexpr RefFn kRefFns[] = {
     {L"lib_c", L"addhint", L"lib_c.addhint", 0xadf2d4801e900287ull, 0x21711018de59138bull},
     {L"outsidechurch_c", L"updeyes", L"outsidechurch_c.updeyes", 0x6a2d5d90ab51fa2dull, 0x9343f58919dcb761ull},
     {L"particlesystemcomponent", L"setbeamtargetpoint", L"particlesystemcomponent.setbeamtargetpoint", 0xc91bd9ee74716f56ull, 0xcbf29ce484222325ull},
+    {L"prop_pin_c", L"playerhanduse_rmb", L"prop_pin_c.playerhanduse_rmb", 0x5de5f12d89a97b5eull, 0x9867b115b2dc6436ull},
     {L"rufus_c", L"executeubergraph_rufus", L"rufus_c.executeubergraph_rufus", 0xd3c93c9d2749b427ull, 0x378b8ac69e3c9f90ull},
     {L"snowman_c", L"bndevt__snowman_body_k2node_componentboundevent_0_componenthitsignature__delegatesignature", L"snowman_c.bndevt__snowman_body_k2node_componentboundevent_0_componenthitsignature__delegatesignature", 0x28c5926c7d6d77e6ull, 0xcabc83d138353f99ull},
     {L"snowman_c", L"broken", L"snowman_c.broken", 0x6a2d5d90ab51fa2dull, 0xf911003533a85b84ull},

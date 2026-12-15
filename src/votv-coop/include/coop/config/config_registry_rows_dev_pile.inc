@@ -101,6 +101,13 @@ CFG_FLAG(puffball_clear_off, "puffball_clear_off", "dev", false, "VOTVCOOP_PUFFB
     "Never set in a shipped run: a client's white mushroom keeps its own puffball timer (the sibling drill's mushroom7 "
     "red: it must FAIL).")
 CFG_STRING(sibling_drill, "sibling_drill", "dev", "", "VOTVCOOP_SIBLING_DRILL", false,
-    "Drill (BOTH peers): one-class lanes, by arm (kerfur_col, mushroom7). The host lays the arm's prop before the "
+    "Drill (BOTH peers): one-class lanes, by arm (kerfur_col, mushroom7, coal_s, floppy, tripod). The host lays the arm's prop before the "
     "client, which acts on its copy and reads its state. The host says `rig: VERDICT sibling-<arm>`. Reds: "
-    "kerfur_color_ask_off=1, puffball_clear_off=1. Lines tagged [SIBLING].")
+    "kerfur_color_ask_off=1, puffball_clear_off=1, prop_act_port_ask_off=1, floppybox_ops_off=1, prop_switch_host_refuse=1. "
+    "Lines tagged [SIBLING].")
+CFG_FLAG(floppybox_ops_off, "floppybox_ops_off", "dev", false, "VOTVCOOP_FLOPPYBOX_OPS_OFF",
+    "Never set in a shipped run: a client's own take from or put into a floppy box is not sent to the host (the sibling "
+    "drill's floppy red: it must FAIL).")
+CFG_FLAG(pin_ask_off, "pin_ask_off", "dev", false, "VOTVCOOP_PIN_ASK_OFF",
+    "Never set in a shipped run: a client's pin makes its pinned nail on its own copy alone, not asked of the host (the "
+    "sibling drill's pin red: it must FAIL).")

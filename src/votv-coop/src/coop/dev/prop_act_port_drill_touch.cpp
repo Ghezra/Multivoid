@@ -74,6 +74,7 @@ bool AskWrongCode(void* safe, uint32_t eid) {
 
 const Step kVerbs[] = {
     {"carrot slice", L"prop_carrot_C", kTouch, false, Press::Call, 0, L"slice", nullptr, nullptr, false},
+    {"blood gib slice", L"prop_bloodGib_C", kTouch, false, Press::Call, 0, L"slice", nullptr, nullptr, false},
     {"spooky pumpkin take", L"prop_spookyPumpkin_C", kTouch, false, Press::Action, 4, nullptr, nullptr, nullptr, false},
     // The right code: the host's safe opens.
     {.what = "safe opened by its code", .cls = L"prop_safe_C", .family = kTouch, .commit = false, .press = Press::Custom, .action = 0,
