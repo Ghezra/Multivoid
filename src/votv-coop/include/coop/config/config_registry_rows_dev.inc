@@ -847,6 +847,9 @@ CFG_FLAG(ball_look_off, "ball_look_off", "dev", false, "VOTVCOOP_BALL_LOOK_OFF",
 CFG_FLAG(dropper_hint_off, "dropper_hint_off", "dev", false, "VOTVCOOP_DROPPER_HINT_OFF",
     "Developer red arm of the entity probe's halloween mode: never set. The alien dropper's hints, its power and its "
     "heal reach the host's player alone, as before.")
+CFG_FLAG(falling_body_off, "falling_body_off", "dev", false, "VOTVCOOP_FALLING_BODY_OFF",
+    "Developer red arm of the week six drill's dropbody arm: never set. The body saucer's falling body is left out of "
+    "the catch and falls on the host alone, as before.")
 CFG_FLAG(fog_eyes_host_only, "fog_eyes_host_only", "dev", false, "VOTVCOOP_FOG_EYES_HOST_ONLY",
     "Developer red arm of the entity probe's fogeyes mode: never set. A client's black fog is refused its eyes and "
     "the host's fog eyes are shown to every player, as before.")

@@ -162,6 +162,9 @@ struct ExSpawnSource {
 constexpr const wchar_t* kEventerOutputs[] = {L"ventCrawler_C",     L"superEgger_C",     L"morningUfo_C", L"rozitBorg_C",
                                               L"ufoDropper_body_C", L"ufoDropper_car_C", L"ufoDropper_tank_C",
                                               L"ufoDropper_pig_C",  L"alienJump_C",      L"saltpile_C",   nullptr};
+// The body saucer's drop (its `drop`, the falling flesh body), on the host: a world-actor mirror on a client, whose park
+// stops its tick and its physics, so the impact's blood and props are the host's alone and cross on their own lanes.
+constexpr const wchar_t* kBodyDropOutputs[] = {L"fallingBody_C", nullptr};
 // The lantern prank's notepad mints the Ariral that bashes the door (a follower child) when it is used, on the host.
 constexpr const wchar_t* kBusterNoteOutputs[] = {L"arirSlapper_C", nullptr};
 // The arirFollower event's trigger mints the hunting Ariral at its own place, on the host (a client's event is not run).
@@ -298,6 +301,7 @@ constexpr ExSpawnSource kExSpawnSources[] = {
     {L"tentacleBallsFollower_C", nullptr},          // tentacleBalls: runTrigger() mints the pack
     {L"kavotiaPatrolController_C", nullptr},        // rozitalHole: its begin play mints the guards and the Igetis
     {L"ufoDropper_tank_C",       nullptr},          // graystank: the saucer's drop mints the Firetank's box
+    {L"ufoDropper_body_C",       kBodyDropOutputs}, // fallbody: the saucer's falling body
     {L"firetankDeploy_C",        nullptr},          // the box's spawnParts mints the Firetank
     {L"boarInvasion_C",          nullptr},          // boarwar: the Firetanks and the Ariral shooters (boars are props)
     {L"superFog_C",              kSuperFogOutputs}, // the super fog: its spawnUfo mints the Thunder Wisp
@@ -480,6 +484,9 @@ void OnBeginDeferredExSpawn(void* /*context*/, void* srcObj, void* spawned) {
     // [dev] scout_shot_off, the week five drill's scouts red arm: the scout ball's row is left out of the catch.
     static const bool s_noScoutSource = coop::config::ResolveFlag(::coop::config_registry::rows::scout_shot_off);
     if (s_noScoutSource && _wcsicmp(srcName.c_str(), L"tentacleBall_C") == 0) return;
+    // [dev] falling_body_off, the week six dropbody arm's red arm: the body saucer's row is left out of the catch.
+    static const bool s_noBodySource = coop::config::ResolveFlag(::coop::config_registry::rows::falling_body_off);
+    if (s_noBodySource && _wcsicmp(srcName.c_str(), L"ufoDropper_body_C") == 0) return;
     void* cls = R::ClassOf(spawned);
     if (!cls) return;
     // A scoped source's outputs first: one render, before the world-actor list's per-entry renders.

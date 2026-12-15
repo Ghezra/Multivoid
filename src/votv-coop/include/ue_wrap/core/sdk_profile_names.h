@@ -156,6 +156,7 @@ inline constexpr const wchar_t* kWorldActorAllowlist[] = {
     L"ufoDropper_car_C",           // ufoDropper car variant
     L"ufoDropper_tank_C",          // ufoDropper tank variant
     L"ufoDropper_pig_C",           // ufoDropper corrupted-boar variant (graystank without the extreme-combat rule)
+    L"fallingBody_C",              // the body saucer's falling flesh body (fallbody)
     L"rozitBorg_C",                // Rozital mothership (borgRozital event)
     L"arirShip_C",                 // ariral ship
     L"skyUfo_C",                   // high-altitude sky UFO
