@@ -6,11 +6,13 @@
 #include "coop/world/halloween_sync.h"
 
 #include "coop/items/save_record_wire.h"
+#include "coop/element/death_seam.h"
 #include "coop/net/blob_chunks.h"
 #include "coop/net/protocol.h"
 #include "coop/net/session.h"
 #include "coop/player/players_registry.h"
 #include "coop/player/remote_player.h"
+#include "coop/world/ambient_births.h"
 #include "coop/world/anomaly_ask.h"
 #include "ue_wrap/core/call.h"
 #include "ue_wrap/core/class_resolve.h"
@@ -23,8 +25,6 @@
 #include "ue_wrap/facts/function_row.h"
 #include "ue_wrap/world/world_singleton.h"
 
-#include <windows.h>
-
 #include <algorithm>
 #include <chrono>
 #include <cmath>
@@ -35,6 +35,7 @@
 namespace coop::halloween_sync {
 namespace {
 
+namespace AB = coop::ambient_births;
 namespace CR = ue_wrap::class_resolve;
 namespace E  = ue_wrap::engine;
 namespace N  = coop::net;
@@ -46,8 +47,6 @@ UE_FACT_FN(kRowTake, "halloween_sync", L"halloweenPumpkin_C", L"actionOptionInde
 constexpr int kTagTake = 0x484C5731;   // 'HLW1'
 
 constexpr const wchar_t* kPumpkin = L"halloweenPumpkin_C";
-constexpr const wchar_t* kDropper = L"ufoAlienDropper_C";
-constexpr uint64_t kPollMs = 1000;
 constexpr float kSameCm = 100.f;     // a pumpkin within this of the host's place is that pumpkin
 constexpr float kTakeCm = 150.f;     // the asked place to the host's pumpkin
 constexpr float kReachCm = 600.f;    // the asker's body to the pumpkin
@@ -109,7 +108,10 @@ SG::Verdict OnPre(const SG::Call& c) {
 
 std::vector<ue_wrap::FVector> g_told;
 int32_t g_toldCount = -1;
-uint64_t g_nextPoll = 0;
+// A pumpkin was born or ended, or a take ran: the set is read and, when it changed, named at the next tick (the births
+// and ends of one frame go as one set).
+bool g_dirty = false;
+bool g_endHeard = false;   // the death seam's subscription to the pumpkin's end is taken
 
 std::vector<uint8_t> SetBlob(const std::vector<ue_wrap::FVector>& at, int32_t count) {
     std::vector<uint8_t> b;
@@ -148,10 +150,11 @@ bool ReadSet(std::vector<ue_wrap::FVector>& at, int32_t& count) {
     return true;
 }
 
-void HostPoll() {
-    const uint64_t now = ::GetTickCount64();
-    if (now < g_nextPoll) return;
-    g_nextPoll = now + kPollMs;
+void OnPumpkinEnd(const coop::element::death_seam::ActorEnd&) { g_dirty = true; }
+
+void HostSend() {
+    if (!g_dirty) return;
+    g_dirty = false;
     std::vector<ue_wrap::FVector> at;
     int32_t count = 0;
     if (!ReadSet(at, count)) return;   // not the Halloween mode
@@ -171,13 +174,9 @@ int32_t g_wantedCount = 0;
 bool g_have = false, g_applied = true;
 std::unordered_set<void*> g_deployed;
 
+// A pumpkin born here after the set came (this machine's own master mints its own) is ended at its birth: the birth
+// sets g_applied false (TakeBirths).
 void ClientApply() {
-    // Again every 2 s: a pumpkin this machine's own master mints after the set came is ended too.
-    static uint64_t s_again = 0;
-    if (g_have && ::GetTickCount64() >= s_again) {
-        s_again = ::GetTickCount64() + 2000;
-        g_applied = false;
-    }
     if (g_have && !g_applied) {
         g_applied = true;
         if (int32_t* const cnt = CountField(Master())) *cnt = g_wantedCount;
@@ -207,20 +206,32 @@ void ClientApply() {
             UE_LOGI("halloween_sync: CLIENT pumpkins as the host's -- %d ended, %d made, %d counted", ended, made,
                     g_wantedCount);
     }
-    // The alien dropper's descent: its timeline, played once on each copy here.
-    static uint64_t s_next = 0;
-    const uint64_t now = ::GetTickCount64();
-    if (now < s_next) return;
-    s_next = now + 500;
-    static std::vector<void*> s_droppers;
-    for (void* d : Instances(kDropper, s_droppers)) {
-        if (!g_deployed.insert(d).second) continue;
-        void* const f = R::FindDispatchFunctionCached(R::ClassOf(d), L"forceDeploy");
-        ue_wrap::ParamFrame pf(f);
-        UE_LOGI("halloween_sync: CLIENT the alien dropper's descent played here (ok=%d)",
-                f && pf.valid() && ue_wrap::Call(d, pf) ? 1 : 0);
-    }
+}
+
+// CLIENT: the alien dropper's descent, its timeline, played once on each copy at its birth.
+void Deploy(void* d) {
+    if (!d || !R::IsLive(d) || !g_deployed.insert(d).second) return;
+    void* const f = R::FindDispatchFunctionCached(R::ClassOf(d), L"forceDeploy");
+    ue_wrap::ParamFrame pf(f);
+    UE_LOGI("halloween_sync: CLIENT the alien dropper's descent played here (ok=%d)",
+            f && pf.valid() && ue_wrap::Call(d, pf) ? 1 : 0);
     if (g_deployed.size() > 64) g_deployed.clear();
+}
+
+// The engine's births of pumpkins and droppers (coop/world/ambient_births), every tick on both roles so none waits.
+void TakeBirths() {
+    static std::vector<AB::Event> s_events;
+    s_events.clear();
+    AB::Drain(AB::Bit(AB::Class::Pumpkin) | AB::Bit(AB::Class::AlienDropper), s_events);
+    for (const AB::Event& e : s_events) {
+        if (e.kind != AB::Kind::Birth) continue;
+        if (e.cls == AB::Class::Pumpkin) {
+            if (IsHost()) g_dirty = true;
+            else if (g_have) g_applied = false;
+        } else if (IsClient()) {
+            Deploy(e.obj);
+        }
+    }
 }
 
 }  // namespace
@@ -239,7 +250,10 @@ void Tick() {
         s_sweep = now;
         g_asm.Sweep(now, std::chrono::seconds(20));
     }
-    if (IsHost()) HostPoll();
+    if (!g_endHeard && IsHost()) g_endHeard = coop::element::death_seam::Install() &&
+                     coop::element::death_seam::SubscribeClass(kPumpkin, &OnPumpkinEnd);
+    TakeBirths();
+    if (IsHost()) HostSend();
     else if (IsClient()) ClientApply();
 }
 
@@ -286,7 +300,7 @@ void OnTakeAsk(uint8_t senderSlot, float x, float y, float z) {
     }
     if (!best) {
         UE_LOGW("halloween_sync: HOST slot %u's pumpkin take refused: no pumpkin of the host's there", senderSlot);
-        g_nextPoll = 0;   // its copy is stale: the set goes out again
+        g_dirty = true;   // its copy is stale: the set goes out again
         g_toldCount = -1;
         return;
     }
@@ -300,7 +314,7 @@ void OnTakeAsk(uint8_t senderSlot, float x, float y, float z) {
         ran = ue_wrap::Call(best, pf);
         g_bypass = false;
     }
-    g_nextPoll = 0;
+    g_dirty = true;
     UE_LOGI("halloween_sync: HOST slot %u took the pumpkin at (%.0f, %.0f, %.0f) (ran=%d)", senderSlot, x, y, z, ran ? 1 : 0);
 }
 
@@ -316,6 +330,7 @@ void OnPeerWorldReady(int slot) {
 void OnDisconnect() {
     g_told.clear();
     g_toldCount = -1;
+    g_dirty = false;
     g_wanted.clear();
     g_have = false;
     g_applied = true;

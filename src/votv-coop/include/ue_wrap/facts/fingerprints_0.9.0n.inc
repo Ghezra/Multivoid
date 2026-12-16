@@ -56,6 +56,8 @@ inline constexpr RefFn kRefFns[] = {
     {L"snowman_c", L"upd", L"snowman_c.upd", 0x6a2d5d90ab51fa2dull, 0xef16db91b193dab7ull},
     {L"superholyshitangrybunny_c", L"firelasers", L"superholyshitangrybunny_c.firelasers", 0x6a2d5d90ab51fa2dull, 0x32fdb5e53078683full},
     {L"tentacleball_c", L"talk", L"tentacleball_c.talk", 0xd552110567e5afc4ull, 0xc011276be83823f7ull},
+    {L"trigger_agrav_c", L"executeubergraph_trigger_agrav", L"trigger_agrav_c.executeubergraph_trigger_agrav", 0xd3c93c9d2749b427ull, 0x3b687ee9956ac7cfull},
+    {L"trigger_agrav_c", L"receivetick", L"trigger_agrav_c.receivetick", 0x6082ffdfa2cda429ull, 0x6c746ba7277e8f99ull},
     {L"ui_madnessCombat_C", L"addcount", L"ui_madnessCombat_C.addcount", 0x6a2d5d90ab51fa2dull, 0x42e5e36ba7b83334ull},
     {L"wolfgangeggs_c", L"playerusedon", L"wolfgangeggs_c.playerusedon", 0x2c4f0c15ebdccee4ull, 0x00c6e48fe1ac5d20ull},
     {L"prop_snowballroll_c", L"bndevt__prop_snowballroll_staticmesh_k2node_componentboundevent_0_componenthitsignature__delegatesignature", L"prop_snowballroll_c.bndevt__prop_snowballroll_staticmesh_k2node_componentboundevent_0_componenthitsignature__delegatesignature", 0x28c5926c7d6d77e6ull, 0xf4808bdad0a61e5cull},

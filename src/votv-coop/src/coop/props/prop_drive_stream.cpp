@@ -25,6 +25,7 @@
 #include "coop/player/players_registry.h"
 #include "coop/player/hand_item.h"
 #include "coop/props/remote_prop.h"           // ResolveLiveActorByEid, IsActorUnderAnyDrive
+#include "coop/world/agrav_sync.h"            // OnCopyDriveEnded: a floating copy rises again at its End
 #include "ue_wrap/actors/prop.h"
 #include "ue_wrap/core/cached_obj_ref.h"
 #include "ue_wrap/core/hot_path_guard.h"
@@ -342,6 +343,12 @@ size_t g_endCount = 0;   // ends recorded since the session began; the newest is
 // a body this module parked and the flags leave simulating, and only when it is not zero, since
 // assigning a velocity wakes a body at rest. A body whose End carries no velocity is put to sleep at the pose.
 void ApplyEnd(void* actor, const coop::net::PropDriveEndPayload& p, bool parkedHere) {
+    // Last, after the physics this End gives back: a copy the host's Ariral float holds up rises again (coop/world/agrav_sync).
+    struct FloatAfter {
+        void* actor;
+        uint32_t eid;
+        ~FloatAfter() { coop::agrav_sync::OnCopyDriveEnded(eid, actor); }
+    } floatAfter{actor, p.eid};
     coop::prop_wire_parity::NoteCorrection(actor, ue_wrap::FVector{p.x, p.y, p.z},
                                            parkedHere ? "drive-end" : "drive-end-unparked");
     E::SetActorLocation(actor, ue_wrap::FVector{p.x, p.y, p.z});

@@ -2,11 +2,12 @@
 //
 // The event runs on the host alone. Five seconds in, the trigger gathers the physics bodies within 100 m of the host's
 // camera into `comps`, and for each in turn switches gravity off and sets it rising at 10 cm/s with a spin; after its
-// time it switches each back on. The HOST watches each simulating body in a live trigger's `comps`: one whose gravity
-// went off and that then rises 3 cm is an AgravState `lifted` row with the speed it rose at and its spin, and one whose
-// gravity comes back on a `dropped` row, by host element id. A CLIENT switches its copy's gravity the same way, sets it
-// rising and spinning as the host's (rising again once a second when it stopped and no drive row holds it), and once a
-// dropped copy rests asks the host where its prop rests (coop/props/prop_rest_sync).
+// time it switches each back on. Each of those switches is a run of the trigger's graph (a Delay's resume), and the HOST
+// watches the graph: at each run that is not the trigger's tick, a simulating body in its `comps` whose gravity went off
+// is an AgravState `lifted` row with its rise and its spin, and one told whose gravity came back on a `dropped` row, by
+// host element id. A CLIENT switches its copy's gravity the same way, sets it rising and spinning as the host's (rising
+// again at a drive row's end that left it stopped, coop/props/prop_drive_stream), and once a dropped copy rests asks
+// the host where its prop rests (coop/props/prop_rest_sync).
 //
 // The float's show -- its shimmer, a light at the player's camera, the hum -- is on the trigger, which a client lacks.
 // The HOST sends the trigger's cloak(true) as EventCue 135 at the trigger, cloak(false) as 136, and 135 to a joiner
@@ -27,8 +28,12 @@ namespace coop::agrav_sync {
 
 void Install(coop::net::Session* session);
 
-// HOST: the scan of the live triggers' bodies, a few times a second while one holds any. A client's call is a no-op.
+// Both roles: the float's watches taken and settled (their callbacks act on the host alone).
 void Tick();
+
+// CLIENT: a drive row on the copy of `eid` ended (coop/props/prop_drive_stream): a copy the host's float holds up that the
+// end left stopped is set rising again. A no-op for any other copy, and on the host.
+void OnCopyDriveEnded(uint32_t eid, void* actor);
 
 // CLIENT: the host's switches, applied to this client's copies.
 void OnState(const coop::net::AgravStatePayload& p);

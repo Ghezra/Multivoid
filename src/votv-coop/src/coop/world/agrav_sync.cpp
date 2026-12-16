@@ -22,8 +22,6 @@
 #include "ue_wrap/facts/function_row.h"
 #include "ue_wrap/world/world_singleton.h"
 
-#include <windows.h>
-
 #include <algorithm>
 #include <cmath>
 #include <cstdint>
@@ -38,41 +36,23 @@ namespace R  = ue_wrap::reflection;
 namespace E  = ue_wrap::engine;
 namespace OI = ue_wrap::object_index;
 
-// A body whose gravity went off is told lifted once it has risen this far on the host, at the speed it rose; one that
-// has not within kRiseWaitMs (blocked, or asleep) is not told.
-constexpr float kRiseCm = 3.f;
-constexpr uint64_t kRiseWaitMs = 10000;
-// A lifted copy rising slower than this has stopped, and is set rising again.
+// The float sets each body it lifts rising at 10 cm/s (its graph's SetPhysicsLinearVelocity); a body whose rise reads
+// no faster than this when it is told is told at that 10.
+constexpr float kGameRiseCmPerSec = 10.f;
+// A lifted copy rising slower than this has stopped, and is set rising again at its drive's end.
 constexpr float kStoppedCmPerSec = 2.f;
-// How often the host looks while a trigger holds bodies, and how long it keeps looking once nothing it told is off.
-constexpr uint64_t kScanMs = 200;
-constexpr uint64_t kQuietMs = 10000;
 
 N::Session* g_session = nullptr;
-uint64_t g_nextScan = 0;
-uint64_t g_quietSince = 0;
-// The `comps` a trigger last held (its data pointer and count): a new gather starts the scan again.
-const void* g_lastBuf = nullptr;
-int32_t g_lastNum = 0;
 
-// HOST: a body whose gravity went off, from where and when, until it is seen rising (then told) or the wait ends.
-struct Pending {
-    float z0;
-    uint64_t t0;
-};
-std::unordered_map<uint32_t, Pending> g_pending;
 // HOST: the bodies told lifted, by element id.
 std::unordered_map<uint32_t, bool> g_lifted;
 uint64_t g_rowsLifted = 0, g_rowsDropped = 0;
 
 // CLIENT: the copies the host's float holds up, each with the host's rise in cm/s. A drive row's end (a host coast of
-// a body the float knocked) leaves its copy asleep where the host's was, so once a second each one that has stopped,
-// and no row drives, is set rising again.
+// a body the float knocked) leaves its copy asleep where the host's was: at that end it is set rising again
+// (OnCopyDriveEnded).
 std::unordered_map<uint32_t, float> g_clientLifted;
-uint64_t g_nextRelift = 0;
 uint64_t g_applied = 0, g_missing = 0, g_relifts = 0;
-
-uint64_t Now() { return ::GetTickCount64(); }
 
 // VOTVCOOP_AGRAV_TRACE=1: every lift and drop, by element id, with the body's height then, on either role (`[AGRAV]`).
 bool Trace() {
@@ -127,16 +107,6 @@ Buf BufOf(void* trigger) {
     return b;
 }
 
-std::vector<void*> Triggers() {
-    std::vector<void*> out;
-    if (void* const cls = OI::ClassByName(L"trigger_agrav_C"))
-        OI::ForEachInstance(cls, [](void* ctx, void* obj, int32_t) {
-            if (obj && R::IsLive(obj) && !R::NameStartsWith(R::NameOf(obj), L"Default__"))
-                static_cast<std::vector<void*>*>(ctx)->push_back(obj);
-        }, &out);
-    return out;
-}
-
 void Send(bool lifted, const std::vector<N::AgravRow>& rows) {
     if (!g_session || rows.empty()) return;
     for (size_t at = 0; at < rows.size(); at += N::kAgravRowsMax) {
@@ -167,44 +137,28 @@ N::AgravRow Row(uint32_t eid, float vz, void* actor = nullptr) {
     return r;
 }
 
-void HostScan() {
-    const uint64_t now = Now();
-    bool fresh = false;
-    for (void* t : Triggers()) {
-        const Buf b = BufOf(t);
-        if (b.data != g_lastBuf || b.num != g_lastNum) {
-            g_lastBuf = b.data;
-            g_lastNum = b.num;
-            fresh = true;
-        }
-        for (int32_t i = 0; i < b.num; ++i) {
-            void* const comp = b.data[i];
-            if (!comp || !R::IsLive(comp)) continue;
-            void* const actor = R::OuterOf(comp);
-            const uint32_t eid = EidOf(actor);
-            if (!eid || g_lifted.count(eid) || g_pending.count(eid)) continue;
-            // A body that does not simulate here (a frozen prop) is not moved by the float.
-            if (!E::IsComponentGravityEnabled(comp) && E::IsComponentSimulatingPhysics(comp))
-                g_pending[eid] = Pending{ZOf(actor), now};
-        }
-    }
+// HOST: one step of the float on `trigger`, at each run of its graph that is not its tick: the gather, each body's lift
+// (gravity off, its rise and spin set, then a Delay of `time`) and each body's drop are each a run of their own, so a
+// body is told in the step that switched it. A body in `comps` whose gravity is off and that simulates is told lifted,
+// at the rise the float gave it; one told whose gravity is back on (the float's drop, a hand that took it) is told
+// dropped, and one gone is forgotten.
+void Step(void* trigger) {
+    const Buf b = BufOf(trigger);
     std::vector<N::AgravRow> lift, drop;
-    for (auto it = g_pending.begin(); it != g_pending.end();) {
-        void* const actor = ActorOf(it->first);
-        void* const root = actor ? E::RootComponentOf(actor) : nullptr;
-        const float rose = actor ? ZOf(actor) - it->second.z0 : 0.f;
-        const uint64_t waited = now - it->second.t0;
-        if (!root || E::IsComponentGravityEnabled(root) || waited > kRiseWaitMs) {
-            it = g_pending.erase(it);   // back on, gone, or never rose: nothing to tell
-        } else if (rose > kRiseCm && waited >= kScanMs) {
-            const float vz = rose * 1000.f / static_cast<float>(waited);
-            lift.push_back(Row(it->first, vz, actor));
-            TraceOne("lift", it->first, actor, vz);
-            g_lifted[it->first] = true;
-            it = g_pending.erase(it);
-        } else {
-            ++it;
-        }
+    for (int32_t i = 0; i < b.num; ++i) {
+        void* const comp = b.data[i];
+        if (!comp || !R::IsLive(comp)) continue;
+        void* const actor = R::OuterOf(comp);
+        const uint32_t eid = EidOf(actor);
+        if (!eid || g_lifted.count(eid)) continue;
+        // A body that does not simulate here (a frozen prop) is not moved by the float.
+        if (E::IsComponentGravityEnabled(comp) || !E::IsComponentSimulatingPhysics(comp)) continue;
+        ue_wrap::FVector lin{}, ang{};
+        const float vz = E::GetActorRootPhysicsVelocity(actor, lin, ang) && lin.Z > kStoppedCmPerSec ? lin.Z
+                                                                                                     : kGameRiseCmPerSec;
+        lift.push_back(Row(eid, vz, actor));
+        TraceOne("lift", eid, actor, vz);
+        g_lifted[eid] = true;
     }
     for (auto it = g_lifted.begin(); it != g_lifted.end();) {
         void* const actor = ActorOf(it->first);
@@ -221,33 +175,18 @@ void HostScan() {
     }
     Send(true, lift);
     Send(false, drop);
-    if (fresh || !lift.empty() || !drop.empty() || !g_lifted.empty() || !g_pending.empty() || !g_quietSince)
-        g_quietSince = now;
-}
-
-void Relift() {
-    const uint64_t now = Now();
-    if (g_clientLifted.empty() || now < g_nextRelift) return;
-    g_nextRelift = now + 1000;
-    for (const auto& [eid, vz] : g_clientLifted) {
-        void* const actor = ActorOf(eid);
-        void* const root = actor ? E::RootComponentOf(actor) : nullptr;
-        if (!root || coop::remote_prop::DrivingSlotOf(actor) >= 0) continue;
-        if (E::IsComponentGravityEnabled(root)) E::SetComponentGravity(root, false);
-        // Only a copy that has stopped (a coast's end left it asleep): one still rising keeps its own speed.
-        ue_wrap::FVector lin{}, ang{};
-        if (E::GetActorRootPhysicsVelocity(actor, lin, ang) && lin.Z > kStoppedCmPerSec) continue;
-        E::SetComponentLinearVelocity(root, 0.f, 0.f, vz);
-        ++g_relifts;
-    }
 }
 
 // ---- The float's show (EventCue 135, 136) ----
 
 namespace sg = ue_wrap::script_gate;
 UE_FACT_FN(kRowCloak, "agrav_sync", L"trigger_agrav_C", L"cloak", Declared);
+UE_FACT_FN(kRowGraph, "agrav_sync", L"trigger_agrav_C", L"ExecuteUbergraph_trigger_agrav", Declared);
+UE_FACT_FN(kRowTick, "agrav_sync", L"trigger_agrav_C", L"ReceiveTick", Declared);
 constexpr int kCloakTag = 0x41475601;  // 'AGV'
-bool g_cloakWatched = false, g_cloakSettled = false;
+bool g_watched = false, g_settled = false;
+// HOST: inside a trigger's ReceiveTick, whose body is a run of the graph too (its material's shimmer): not a step.
+int g_inTick = 0;
 bool g_floating = false;                 // HOST: the show is on
 float g_floatAt[3] = {};
 void* g_localTrigger = nullptr;          // CLIENT: its own copy of the trigger, which only shows
@@ -290,6 +229,19 @@ void OnCloakPost(const sg::Call& call) {
     SendFloatCue(forward ? kCueFloatBegin : kCueFloatEnd, -1);
     UE_LOGI("agrav_sync: HOST the float's show %s at (%.0f,%.0f,%.0f) -- sent", forward ? "begins" : "ends",
             g_floatAt[0], g_floatAt[1], g_floatAt[2]);
+}
+
+bool HostLive() { return g_session && g_session->role() == N::Role::Host && g_session->connected(); }
+
+sg::Verdict OnTickPre(const sg::Call&) {
+    ++g_inTick;
+    return sg::Verdict::Run;
+}
+void OnTickPost(const sg::Call&) {
+    if (g_inTick > 0) --g_inTick;
+}
+void OnGraphPost(const sg::Call& call) {
+    if (g_inTick == 0 && call.object && HostLive()) Step(call.object);
 }
 
 // CLIENT: its own trigger at the host's, spawned on the first begin and kept for the next.
@@ -338,17 +290,34 @@ void ShowEnd() {
     UE_LOGI("agrav_sync: CLIENT the float's show ends");
 }
 
-void TickCloakWatch() {
-    if (!g_cloakWatched) {
-        if (!sg::WatchName(kRowCloak, kCloakTag, nullptr, &OnCloakPost)) return;
-        g_cloakWatched = true;
+struct Watch {
+    const ue_wrap::facts::Function& row;
+    sg::PreFn pre;
+    sg::PostFn post;
+    const char* what;
+};
+const Watch kWatches[] = {
+    {kRowCloak, nullptr, &OnCloakPost, "the float's cloak (a client sees no float's show)"},
+    {kRowGraph, nullptr, &OnGraphPost, "the float's graph (no prop it lifts is told)"},
+    {kRowTick, &OnTickPre, &OnTickPost, "the trigger's tick (its shimmer would be taken for steps)"},
+};
+
+// The watches, taken once and settled once (sg::NameWatchSettled), on either role: only the host's callbacks act.
+void TickWatches() {
+    if (!g_watched) {
+        for (const Watch& w : kWatches)
+            if (!sg::WatchName(w.row, kCloakTag, w.pre, w.post)) return;
+        g_watched = true;
     }
-    if (g_cloakSettled) return;
+    if (g_settled) return;
     sg::ResolvePendingNames();
-    if (!sg::NameWatchSettled(kRowCloak, kCloakTag)) return;
-    g_cloakSettled = true;
-    if (sg::NameWatchLive(kRowCloak, kCloakTag)) UE_LOGI("agrav_sync: the watch on the float's cloak is live");
-    else UE_LOGE("agrav_sync: the cloak watch is not live -- a client sees no float's show");
+    for (const Watch& w : kWatches)
+        if (!sg::NameWatchSettled(w.row, kCloakTag)) return;
+    g_settled = true;
+    for (const Watch& w : kWatches) {
+        if (sg::NameWatchLive(w.row, kCloakTag)) UE_LOGI("agrav_sync: the watch on %s is live", w.what);
+        else UE_LOGE("agrav_sync: the watch on %s is not live", w.what);
+    }
 }
 
 }  // namespace
@@ -374,25 +343,21 @@ void SendJoinSnapshotForSlot(int slot) {
 
 void Tick() {
     if (!g_session) return;
-    TickCloakWatch();
-    if (g_session->role() == N::Role::Client) {
-        Relift();
-        return;
-    }
-    if (g_session->role() != N::Role::Host || !g_session->connected()) return;
-    const uint64_t now = Now();
-    if (now < g_nextScan) return;
-    // Quiet (nothing told or waiting, and the buffers unchanged for a while): look once a second for a new gather.
-    const bool quiet = g_lifted.empty() && g_pending.empty() && g_quietSince && now - g_quietSince > kQuietMs;
-    g_nextScan = now + (quiet ? 1000 : kScanMs);
-    if (quiet) {
-        for (void* t : Triggers()) {
-            const Buf b = BufOf(t);
-            if (b.data != g_lastBuf || b.num != g_lastNum) { HostScan(); return; }
-        }
-        return;
-    }
-    HostScan();
+    TickWatches();
+}
+
+void OnCopyDriveEnded(uint32_t eid, void* actor) {
+    if (!g_session || g_session->role() != N::Role::Client || !actor) return;
+    const auto it = g_clientLifted.find(eid);
+    if (it == g_clientLifted.end()) return;
+    void* const root = E::RootComponentOf(actor);
+    if (!root || !E::IsPrimitiveComponent(root) || coop::remote_prop::DrivingSlotOf(actor) >= 0) return;
+    if (E::IsComponentGravityEnabled(root)) E::SetComponentGravity(root, false);
+    // Only a copy that has stopped (the end left it asleep): one still rising keeps its own speed.
+    ue_wrap::FVector lin{}, ang{};
+    if (E::GetActorRootPhysicsVelocity(actor, lin, ang) && lin.Z > kStoppedCmPerSec) return;
+    E::SetComponentLinearVelocity(root, 0.f, 0.f, it->second);
+    ++g_relifts;
 }
 
 void OnState(const N::AgravStatePayload& p) {
@@ -431,13 +396,9 @@ void OnDisconnect() {
     g_floating = false;
     if (g_localTrigger && R::IsLive(g_localTrigger)) E::DestroyActor(g_localTrigger);
     g_localTrigger = nullptr;
-    g_pending.clear();
     g_lifted.clear();
     g_clientLifted.clear();
-    g_lastBuf = nullptr;
-    g_lastNum = 0;
-    g_quietSince = 0;
-    g_nextScan = 0;
+    g_inTick = 0;
     if (g_rowsLifted || g_applied)
         UE_LOGI("agrav_sync: session over -- told %llu lifted and %llu dropped; applied %llu, %llu with no copy, %llu "
                 "lifts set again", static_cast<unsigned long long>(g_rowsLifted),

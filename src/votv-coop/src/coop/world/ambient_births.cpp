@@ -17,11 +17,12 @@ namespace DS = coop::element::death_seam;
 namespace OI = ue_wrap::object_index;
 namespace R = ue_wrap::reflection;
 
-constexpr size_t kClasses = 14;
+constexpr size_t kClasses = 16;
 constexpr const wchar_t* kNames[kClasses] = {L"walkingTree_C", L"susDirtHole_C", L"beehiveBranch_C", L"prop_waspnest_bee_C",
                                              L"arirShipVanishing_C", L"blackFog_C", L"hexpillar_C", L"centipedeHead_C",
                                              L"wolfgangJr_C", L"parentWolfgang_C", L"eggyWolfgang_C", L"centipedeSegmet_C",
-                                             L"centipedeSegmet_jr_C", L"wolfgangEggs_C"};
+                                             L"centipedeSegmet_jr_C", L"wolfgangEggs_C", L"halloweenPumpkin_C",
+                                             L"ufoAlienDropper_C"};
 constexpr size_t kEndClasses = 6;   // the classes whose deaths are asked for: the first six
 
 // A level load brings the hexahive's field of holes in one go; a queue this size holds every ambient actor of a world.
