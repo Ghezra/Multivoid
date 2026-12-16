@@ -8,12 +8,11 @@
 //
 // The host owns the slots. On ChargerState it sends each charger's row when a slot fills or empties, when plugged or
 // powered changes (after the charger's own upd), every 2 s while a charge moves (from its own tick), and every one to a
-// joiner; a client writes the row and runs upd, and
-// its own ReceiveTick is refused. A client's put runs on its own copy as the game's does (the battery leaves its hand)
-// and goes to the host as ChargerIntent with the battery's charge; the host judges the reach and the slot and writes it,
-// and a put it refuses has its battery spawned beside the sender. A client's take is cancelled and asked; the host runs
-// it on its own copy and answers ChargerGive with the charge, and the client puts that battery into its inventory as the
-// game's take does.
+// joiner; a client writes the row and runs upd, and its own ReceiveTick is refused. A client's put runs on its own copy
+// as the game's does (the battery leaves its hand) and goes to the host as ChargerIntent with the battery's charge; the
+// host judges the reach and the slot and writes it, and a put it refuses has its battery spawned beside the sender. A
+// client's take is cancelled and asked; the host runs it on its own copy and answers ChargerGive with the charge, and
+// the client puts that battery into its inventory as the game's take does.
 
 #pragma once
 
