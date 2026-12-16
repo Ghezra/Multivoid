@@ -101,9 +101,9 @@ CFG_FLAG(puffball_clear_off, "puffball_clear_off", "dev", false, "VOTVCOOP_PUFFB
     "Never set in a shipped run: a client's white mushroom keeps its own puffball timer (the sibling drill's mushroom7 "
     "red: it must FAIL).")
 CFG_STRING(sibling_drill, "sibling_drill", "dev", "", "VOTVCOOP_SIBLING_DRILL", false,
-    "Drill (BOTH peers): one-class lanes, by arm (kerfur_col, mushroom7, coal_s, floppy, tripod, pin, canopener, timeclock). The host lays the arm's prop before the "
+    "Drill (BOTH peers): one-class lanes, by arm (kerfur_col, mushroom7, coal_s, floppy, tripod, pin, canopener, timeclock, sharknife, dirtyjar). The host lays the arm's prop before the "
     "client, which acts on its copy and reads its state. The host says `rig: VERDICT sibling-<arm>`. Reds: "
-    "kerfur_color_ask_off=1, puffball_clear_off=1, prop_act_port_ask_off=1, floppybox_ops_off=1, prop_switch_host_refuse=1, pin_ask_off=1, can_publish_off=1, world_speed_apply_off=1. "
+    "kerfur_color_ask_off=1, puffball_clear_off=1, prop_act_port_ask_off=1, floppybox_ops_off=1, prop_switch_host_refuse=1, pin_ask_off=1, can_publish_off=1, world_speed_apply_off=1, prop_act_port_gate_off=1 (dirtyjar, client), prop_act_touch_slice_off=1 (sharknife, host). "
     "Lines tagged [SIBLING].")
 CFG_FLAG(floppybox_ops_off, "floppybox_ops_off", "dev", false, "VOTVCOOP_FLOPPYBOX_OPS_OFF",
     "Never set in a shipped run: a client's own take from or put into a floppy box is not sent to the host (the sibling "
@@ -128,6 +128,17 @@ CFG_FLAG(copy_drill_red, "copy_drill_red", "dev", false, "VOTVCOOP_COPY_DRILL_RE
 CFG_FLAG(can_publish_off, "can_publish_off", "dev", false, "VOTVCOOP_CAN_PUBLISH_OFF",
     "Never set in a shipped run: a can opened or eaten from here keeps its change here, unpublished (the sibling drill's "
     "canopener red: it must FAIL).")
+CFG_ENUM(tool_drill, "tool_drill", "dev", "off", "off|fertilizer|poog|growinator", "VOTVCOOP_TOOL_DRILL",
+    "Drill (BOTH peers): the host plants a bush before the client, which uses the arm's plant tool on its copy. The host "
+    "says `rig: VERDICT tool-<arm>`: PASS when the host's bush took the change and the client's copy holds it. Reds: "
+    "plant_edit_send_off=1 on the client. Lines "
+    "tagged [TOOL].")
+CFG_FLAG(plant_edit_send_off, "plant_edit_send_off", "dev", false, "VOTVCOOP_PLANT_EDIT_SEND_OFF",
+    "Never set in a shipped run: a client keeps its own changes to a plant here, unsent (the tool drill's red: it must "
+    "FAIL).")
+CFG_FLAG(prop_act_touch_slice_off, "prop_act_touch_slice_off", "dev", false, "VOTVCOOP_PROP_ACT_TOUCH_SLICE_OFF",
+    "Never set in a shipped run: the host leaves a client's asked food slice unrun (the sibling drill's sharknife red: it "
+    "must FAIL).")
 CFG_FLAG(world_speed_apply_off, "world_speed_apply_off", "dev", false, "VOTVCOOP_WORLD_SPEED_APPLY_OFF",
     "Never set in a shipped run: a client ignores the host's world speed and keeps its own (the sibling drill's "
     "timeclock red: it must FAIL).")

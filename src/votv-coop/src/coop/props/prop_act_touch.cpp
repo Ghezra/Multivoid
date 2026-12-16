@@ -299,7 +299,13 @@ bool ApplyHostRun(N::Session&, uint8_t slot, const N::PropActRequestPayload& req
         // Its own take, as that player's: the Halloween master counts it and the pumpkin ends (its destroy crosses).
         ok = ue_wrap::prop_use::CallActionOptionIndex(prop, body, nullptr, {}, kActTake, nullptr);
         break;
-    case kOpSlice: CC::CallParamlessNamed(prop, L"slice"); ok = true; break;   // its pieces host-born, its end the host's destroy
+    case kOpSlice:
+        // Its pieces host-born, its end the host's destroy. The sibling drill's sharknife red (prop_act_touch_slice_off)
+        // leaves the asked slice unrun.
+        if (coop::config::ResolveFlag(coop::config_registry::rows::prop_act_touch_slice_off)) break;
+        CC::CallParamlessNamed(prop, L"slice");
+        ok = true;
+        break;
     case kOpSafe:
         // Unlocked and opened once: the loot is the host's births.
         K::SetBool(prop, L"locked", false);

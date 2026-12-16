@@ -18,7 +18,6 @@
 
 #include "ue_wrap/actors/food.h"
 #include "ue_wrap/actors/item_spawn.h"
-#include "ue_wrap/actors/prop_gather.h"
 #include "ue_wrap/actors/sleep.h"
 #include "ue_wrap/core/call.h"
 #include "ue_wrap/core/log.h"
@@ -34,7 +33,6 @@
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
-#include <cwctype>
 #include <string>
 #include <vector>
 
@@ -81,6 +79,7 @@ bool JudgeColour(const State& before, const State& now, const State& client) {
 }
 
 bool ReadPuffball(void* a, State& s) {
+    if (!a) return false;
     s.v[0] = ue_wrap::food::PuffballTransformArmed(a) ? 1.f : 0.f;
     return true;
 }
@@ -199,18 +198,58 @@ bool JudgeSpeed(const State& before, const State& now, const State& client) {
 
 // pin: a pin in the hand, its right use with the hit on the rock's copy: a pinned nail (nail_pin_C) at the hit.
 bool PinRock(void* rock) { return UseHeldOn(rock, L"playerHandUse_RMB"); }
+// The live actors of `cls` within `cm` of `at`.
+// With `row`, only props whose name field (their list_props row) is it.
+bool RowIs(void* o, const wchar_t* row) {
+    static const int32_t off = [] { void* c = R::FindClass(L"prop_C"); return c ? R::FindPropertyOffset(c, L"name") : -1; }();
+    if (!row) return true;
+    if (off < 0) return false;
+    R::FName n{};
+    std::memcpy(&n, static_cast<const uint8_t*>(o) + off, sizeof(n));
+    return _wcsicmp(R::ToString(n).c_str(), row) == 0;
+}
+int CountNear(const wchar_t* cls, const FVector& at, float cm, const wchar_t* row = nullptr) {
+    int n = 0;
+    for (void* o : R::FindObjectsByClass(cls)) {
+        FVector p{};
+        if (!o || !R::IsLive(o) || R::NameStartsWith(R::NameOf(o), L"Default__") || !RowIs(o, row) ||
+            !E::TryGetActorLocation(o, p))
+            continue;
+        if ((p.X - at.X) * (p.X - at.X) + (p.Y - at.Y) * (p.Y - at.Y) + (p.Z - at.Z) * (p.Z - at.Z) <= cm * cm) ++n;
+    }
+    return n;
+}
 // The pinned nails within 1 m of the prop.
 bool ReadPins(void* a, State& s) {
     FVector at{};
     if (!E::TryGetActorLocation(a, at)) return false;
-    int n = 0;
-    for (void* o : R::FindObjectsByClass(L"nail_pin_C")) {
-        FVector p{};
-        if (!o || !R::IsLive(o) || R::NameStartsWith(R::NameOf(o), L"Default__") || !E::TryGetActorLocation(o, p)) continue;
-        if ((p.X - at.X) * (p.X - at.X) + (p.Y - at.Y) * (p.Y - at.Y) + (p.Z - at.Z) * (p.Z - at.Z) <= 100.f * 100.f) ++n;
-    }
-    s.v[0] = static_cast<float>(n);
+    s.v[0] = static_cast<float>(CountNear(L"nail_pin_C", at, 100.f));
     return true;
+}
+
+// sharknife: the shark knife's left use with the hit on the carrot's copy slices it: the carrot ends on the host and here.
+bool SliceCarrot(void* carrot) { return UseHeldOn(carrot, L"playerHandUse_LMB"); }
+bool ReadLive(void* a, State& s) {
+    s.v[0] = a ? 1.f : 0.f;
+    return true;
+}
+
+// dirtyjar: the jar's wash (enteredTheWater, its replaceProp to a clean jar), run on both copies as a water entry runs on
+// each: the dirty jar ends and one clean jar stands where it was, on the host and here. The state is the dirty jar alive
+// (v0) and the clean jars (a prop_C, row cleanJar) within 1.5 m of where it stood (v1); the spot is kept from its last read alive.
+bool Wash(void* jar) { return Call0(jar, L"enteredTheWater"); }
+void HostWash(void* jar) { UE_LOGI("[SIBLING] host: the jar's wash ran=%d", Wash(jar) ? 1 : 0); }
+bool ReadJar(void* a, State& s) {
+    static FVector spot{};
+    static bool    have = false;
+    if (a && E::TryGetActorLocation(a, spot)) have = true;
+    if (!have) return false;
+    s.v[0] = a ? 1.f : 0.f;
+    s.v[1] = static_cast<float>(CountNear(L"prop_C", spot, 150.f, L"cleanJar"));
+    return true;
+}
+bool JudgeWashed(const State& before, const State& now, const State& client) {
+    return before.v[0] == 1.f && before.v[1] == 0.f && now.v[0] == 0.f && now.v[1] == 1.f && Same(client, now);
 }
 
 struct Arm {
@@ -223,6 +262,7 @@ struct Arm {
     void (*prep)(void*) = nullptr;     // HOST: what its prop is given before its start state is read
     const wchar_t* needle = nullptr;   // CLIENT: a list_props row holding this, of class handCls, into the hand first
     const wchar_t* handCls = nullptr;
+    void (*hostAct)(void*) = nullptr;  // HOST: its act on its own prop once the client has seen its copy
 };
 // The arms and their reds: kerfur_col, a client's colour pick on a custom-colour Omega reaches the host (red
 // kerfur_color_ask_off); mushroom7, the puffball timer is the host's alone (puffball_clear_off); coal_s, a small coal's
@@ -230,7 +270,9 @@ struct Arm {
 // the host (floppybox_ops_off); tripod, a client's switch of a tripod's head flips the host's (prop_switch_host_refuse);
 // pin, a client's pin in a rock is one pinned nail on the host and the client (pin_ask_off); canopener, a client's
 // opened can is opened on the host (can_publish_off); timeclock, a client's press changes the host's world speed
-// (world_speed_apply_off; prop_act_port_ask_off: the press is the client's alone).
+// (world_speed_apply_off; prop_act_port_ask_off: the press is the client's alone); sharknife, a client's slice ends the
+// host's carrot (prop_act_port_ask_off); dirtyjar, a wash on both copies leaves one clean jar on each (prop_act_port_gate_off
+// on the client: its own wash runs and it holds two).
 const Arm kArms[] = {
     {"kerfur_col", L"prop_kerfurOmega_col_C", &PickRed, &ReadHsv, &JudgeColour,
      "the client's red pick on its copy: the host's hsv before, now, and the client's"},
@@ -248,6 +290,12 @@ const Arm kArms[] = {
      "an opener's left use on the can: the host's opened before, now, and the client's", nullptr, L"opener", L"prop_canopener_C"},
     {"timeclock", L"prop_timeclock_C", &PressClock, &ReadWorldSpeed, &JudgeSpeed,
      "a clock's right use: the host's world speed before, now, and the client's", nullptr, L"clock", L"prop_timeclock_C"},
+    {"sharknife", L"prop_carrot_C", &SliceCarrot, &ReadLive, &JudgeFlipped,
+     "a shark knife's left use on the carrot: the host's carrot alive before, now, and the client's", nullptr, L"shark",
+     L"prop_shArKnife_C"},
+    {"dirtyjar", L"prop_dirtyjar_C", &Wash, &ReadJar, &JudgeWashed,
+     "the jar's wash on both copies: the host's dirty jar alive and clean jars by it before, now, and the client's", nullptr,
+     nullptr, nullptr, &HostWash},
 };
 
 const Arm* TheArm() {
@@ -330,6 +378,7 @@ void HostTick(coop::net::Session* s, const Arm* a) {
             if (Expired()) HostEnds(a, RV::Outcome::Invalid, "the client never saw its copy");
             return;
         }
+        if (a->hostAct && R::IsLive(g_prop)) a->hostAct(g_prop);
         Next(Step::Await);
         return;
     }
@@ -338,7 +387,8 @@ void HostTick(coop::net::Session* s, const Arm* a) {
     if (DC::SeenRestOf(std::string(kHead) + "c1 exit ", &rest)) {
         State c{}, now{};
         const bool read = std::sscanf(rest.c_str(), "state=%f,%f,%f", &c.v[0], &c.v[1], &c.v[2]) == 3;
-        if (!R::IsLive(g_prop) || !a->read(g_prop, now)) { HostEnds(a, RV::Outcome::Fail, "the host's prop is gone after the act"); return; }
+        // A prop the act ended reads as null.
+        if (!a->read(R::IsLive(g_prop) ? g_prop : nullptr, now)) { HostEnds(a, RV::Outcome::Fail, "the host's prop is gone after the act"); return; }
         const std::string why = std::string(a->what) + ": " + Fmt(g_before) + " | " + Fmt(now) + " | " + (read ? Fmt(c) : rest);
         HostEnds(a, read && a->judge(g_before, now, c) ? RV::Outcome::Pass : RV::Outcome::Fail, why);
     } else if (DC::SeenRestOf(std::string(kHead) + "c1 done ", &rest)) {
@@ -346,26 +396,6 @@ void HostTick(coop::net::Session* s, const Arm* a) {
     } else if (Expired()) {
         HostEnds(a, RV::Outcome::Invalid, "the client never read its copy");
     }
-}
-
-// The arm's item into the hand: each list_props row holding the needle is tried until the hand holds the class.
-bool TakeHand(const Arm* a) {
-    void* const me = coop::players::Registry::Get().Local();
-    std::vector<std::wstring> names;
-    if (!me || !ue_wrap::prop_gather::ListNames(names)) return false;
-    for (const std::wstring& n : names) {
-        std::wstring low = n;
-        for (wchar_t& c : low) c = static_cast<wchar_t>(std::towlower(c));
-        if (low.find(a->needle) == std::wstring::npos) continue;
-        coop::dev::drill_hand::TakeIntoHandNow(n.c_str(), a->handCls);
-        E::MainPlayerGrabState g{};
-        if (E::ReadMainPlayerGrabState(me, g) && g.holdingActor && R::IsLive(g.holdingActor) &&
-            R::NameEquals(R::NameOf(R::ClassOf(g.holdingActor)), a->handCls)) {
-            UE_LOGI("%sclient: the hand holds %ls (row %ls)", kHead, a->handCls, n.c_str());
-            return true;
-        }
-    }
-    return false;
 }
 
 void ClientTick(const Arm* a) {
@@ -391,12 +421,14 @@ void ClientTick(const Arm* a) {
         if (++g_ticks < kSeenTicks) return;
         // A held item first, then as long again: the host's mirror of this hand is there before the act is asked.
         if (a->needle && !g_held) {
-            if (!TakeHand(a)) { ClientSays("done invalid the hand never held the arm's item"); Next(Step::Done); return; }
+            if (!coop::dev::drill_hand::TakeRowMatching(a->needle, a->handCls)) { ClientSays("done invalid the hand never held the arm's item"); Next(Step::Done); return; }
             g_held = true;
             g_ticks = 0;
             return;
         }
         ClientSays("seen");
+        State pre{};
+        a->read(g_prop, pre);  // a read of the live copy first: an arm whose act ends it keeps its spot
         const bool ran = !a->act || a->act(g_prop);
         UE_LOGI("%sclient: the act on its copy ran=%d", kHead, ran ? 1 : 0);
         if (!ran) { ClientSays("done invalid the act did not run"); Next(Step::Done); return; }
@@ -406,7 +438,7 @@ void ClientTick(const Arm* a) {
     case Step::Settle: {
         if (++g_ticks < kSettleTicks) return;
         State s{};
-        if (!R::IsLive(g_prop) || !a->read(g_prop, s)) { ClientSays("done invalid the copy is gone"); Next(Step::Done); return; }
+        if (!a->read(R::IsLive(g_prop) ? g_prop : nullptr, s)) { ClientSays("done invalid the copy is gone"); Next(Step::Done); return; }
         ClientSays("exit state=" + Fmt(s));
         if (a->needle) coop::dev::drill_hand::TakeIntoHandNow(L"None", nullptr);
         Next(Step::Done);

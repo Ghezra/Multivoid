@@ -283,7 +283,9 @@ void ClientPoll(coop::net::Session& s) {
         }
         GP::Values now;
         const std::wstring row = GP::Row(live->second);
-        if (GP::Read(live->second, now) && (!Same(now, it->second.applied) || row != it->second.row)) {
+        // The tool drill's red (plant_edit_send_off): this player's change stays here, unsent.
+        static const bool s_sendOff = coop::config::ResolveFlag(coop::config_registry::rows::plant_edit_send_off);
+        if (!s_sendOff && GP::Read(live->second, now) && (!Same(now, it->second.applied) || row != it->second.row)) {
             Payload p;
             const bool described = Describe(live->second, it->first, now, p);
             p.editMask = EditMask(it->second.applied, now, row != it->second.row);
