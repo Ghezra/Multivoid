@@ -24,8 +24,11 @@
 #include "ue_wrap/core/reflection_props.h"
 #include "ue_wrap/core/script_gate.h"
 #include "ue_wrap/engine/engine.h"
+#include "ue_wrap/engine/engine_component.h"
 #include "ue_wrap/engine/engine_pawn.h"
 #include "ue_wrap/facts/function_row.h"
+
+#include <windows.h>
 
 #include <atomic>
 #include <cmath>
@@ -79,6 +82,9 @@ bool g_endOk = false;         // CLIENT: the copy's track end is the host's, bei
 bool g_inRoll = false;        // HOST: this module's own grunt rolls, run as they are
 int g_target = -1;            // HOST: the slot the grunt being rolled chases, -1 when none
 uint32_t g_rr = 0;            // HOST: which player of a shared zone the next grunt goes to
+void* g_hostMaster = nullptr;     // HOST: the running master, for a joiner
+uint64_t g_hostStartMs = 0;       // HOST: when it began
+int32_t g_lastScore = 0;          // CLIENT: the host's newest count, for a copy whose count comes later
 std::vector<void*> g_hostGuns;    // HOST: the master's guns, to be made at each client's feet
 std::vector<void*> g_clientGuns;  // CLIENT: the copy's own guns, to end
 uint32_t g_zones = 0, g_gruntsServed = 0, g_gunCopies = 0, g_scores = 0;
@@ -96,13 +102,16 @@ N::Session* Hosting() {
 
 bool IsClient() { return coop::spawn_authority::IsActiveClientSession(); }
 
-void Send(uint32_t cue, float x) {
+// To every client, or to `slot` alone.
+void Send(uint32_t cue, float x, float y = 0.f, int slot = -1) {
     N::Session* const s = Hosting();
     if (!s) return;
     N::EventCuePayload p{};
     p.cueId = cue;
     p.x = x;
-    s->SendReliable(N::ReliableKind::EventCue, &p, sizeof(p));
+    p.y = y;
+    if (slot > 0) s->SendReliableToSlot(slot, N::ReliableKind::EventCue, &p, sizeof(p));
+    else s->SendReliable(N::ReliableKind::EventCue, &p, sizeof(p));
 }
 
 void* ObjectField(void* obj, const wchar_t* name) {
@@ -184,6 +193,10 @@ sg::Verdict OnBeginPlayPre(const sg::Call& c) {
         UE_LOGI("madness_sync: this client's own madness combat refused");
         return sg::Verdict::Cancel;
     }
+    if (!IsClient()) {
+        g_hostMaster = c.object;
+        g_hostStartMs = ::GetTickCount64();
+    }
     if (Hosting()) {
         Send(kCueMadnessStart, 0.f);
         UE_LOGI("madness_sync: the host's madness combat began; sent");
@@ -221,6 +234,7 @@ sg::Verdict OnTrackEndPre(const sg::Call& c) {
     if (Hosting()) {
         int32_t* const count = CountOf(ObjectField(c.object, L"killcount"));
         Send(kCueMadnessEnd, count ? static_cast<float>(*count) : 0.f);
+        g_hostMaster = nullptr;
         UE_LOGI("madness_sync: the host's madness combat ends, score %d; sent", count ? *count : -1);
     }
     return sg::Verdict::Run;
@@ -280,6 +294,8 @@ void Tick() {
     }
     if (N::Session* const s = Hosting(); s && !g_hostGuns.empty()) DrainHostGuns(*s);
     if (!g_clientGuns.empty()) {
+        // The copy's guns come just after its count: the host's newest score is counted on it now.
+        if (g_lastScore > 0) ApplyScore(g_lastScore);
         std::vector<void*> guns;
         guns.swap(g_clientGuns);
         for (void* gun : guns)
@@ -313,10 +329,15 @@ bool OnCue(const N::EventCuePayload& p) {
         const bool ok = a && E::FinishDeferredSpawn(a, at, ue_wrap::FRotator{});
         g_spawning = nullptr;
         g_copy = ok ? a : nullptr;
+        g_lastScore = 0;
+        // A joiner's copy: its track from where the host's is.
+        const bool seek = ok && p.y > 0.f && E::PlayAudioComponentAt(ObjectField(a, L"MC_music"), p.y);
+        if (p.y > 0.f) UE_LOGI("madness_sync: joined the host's madness combat %.0f s in (track seek=%d)", p.y, seek ? 1 : 0);
         UE_LOGI("madness_sync: the host's madness combat plays here (ok=%d)", ok ? 1 : 0);
         return true;
     }
     const int32_t score = static_cast<int32_t>(std::lround(p.x));
+    g_lastScore = score;
     ApplyScore(score);
     if (p.cueId == kCueMadnessEnd && g_copy && R::IsLive(g_copy)) {
         g_endOk = true;
@@ -328,8 +349,19 @@ bool OnCue(const N::EventCuePayload& p) {
     return true;
 }
 
+void OnPeerWorldReady(int slot) {
+    if (Off() || !Hosting() || !g_hostMaster || !R::IsLive(g_hostMaster)) return;
+    const float played = static_cast<float>(::GetTickCount64() - g_hostStartMs) / 1000.f;
+    int32_t* const count = CountOf(ObjectField(g_hostMaster, L"killcount"));
+    Send(kCueMadnessStart, 0.f, played > 0.f ? played : 0.001f, slot);
+    Send(kCueMadnessScore, count ? static_cast<float>(*count) : 0.f, 0.f, slot);
+    UE_LOGI("madness_sync: slot %d joined during the madness combat, %.0f s in; sent", slot, played);
+}
+
 void OnDisconnect() {
     g_session.store(nullptr, std::memory_order_release);
+    g_hostMaster = nullptr;
+    g_lastScore = 0;
     g_copy = nullptr;
     g_hostGuns.clear();
     g_clientGuns.clear();

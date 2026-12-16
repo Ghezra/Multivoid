@@ -177,6 +177,7 @@ void ConnectReplayForSlot(int slot) {
     coop::church_state_sync::OnPeerWorldReady(slot);  // the church's anger and harvests
     coop::skullzone_sync::OnPeerWorldReady(slot);     // the skull ritual's state
     coop::sleep_events::QueueConnectBroadcastForSlot(slot);  // the host's waiting dreamer
+    coop::madness_sync::OnPeerWorldReady(slot);       // the madness combat, joined
 }
 
 void Tick(coop::net::Session& session) {

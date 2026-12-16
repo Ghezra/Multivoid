@@ -9,7 +9,8 @@
 // each kill sends the score and the track's end sends the end. CLIENT: the start spawns a copy of the master, which
 // shows the count and plays the track but rolls nothing (its tick, grunt roll and kill bonus refused) and whose own
 // guns end at their births; the score is counted up to the host's on its count, and the host's end runs the copy's
-// end. A player who joins during the event sees none of it. Game thread.
+// end. A player whose world is ready during the event joins it: its copy's track starts where the host's is and its
+// count at the host's, its zone rolls grunts, and it gets no guns. Game thread.
 
 #pragma once
 
@@ -22,7 +23,7 @@ struct EventCuePayload;
 
 namespace coop::madness_sync {
 
-inline constexpr uint32_t kCueMadnessStart = 160;  // no place
+inline constexpr uint32_t kCueMadnessStart = 160;  // no place; y: the seconds the host's track has played
 inline constexpr uint32_t kCueMadnessScore = 161;  // x: the host's kill count
 inline constexpr uint32_t kCueMadnessEnd = 162;    // x: the host's final kill count
 
@@ -30,6 +31,9 @@ void Install(coop::net::Session* session);
 void Tick();
 bool OnCue(const coop::net::EventCuePayload& p);
 void OnDisconnect();
+
+// HOST: `slot`'s world is ready: during the event it is sent the start and the score (coop/session/fork_subsystems).
+void OnPeerWorldReady(int slot);
 
 // From coop/creatures/npc_world_enum's deferred-spawn catch: `spawned` was begun by `source`. HOST: a master's gun is
 // noted, to be made again at every client's feet. CLIENT: a gun its copy of the master made is noted, to end.
