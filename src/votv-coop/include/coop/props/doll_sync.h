@@ -5,10 +5,13 @@
 // where it did there alone, and a creature's corpse (made on the host, where creatures die) was the host's alone. The
 // player's own ragdoll (playerRagdoll_C) is its own lane's. The message carries the class, so a client makes one it lacks. A doll is known by its save key (a new one
 // takes a synthetic key on the host, coop/props/prop_synth_key), so the copies every peer loads from the save are one doll.
-// HOST: each doll's place goes to every client (DollPose) when it moves, ten times a second at most, and to a joiner; a
-// doll's end goes too. CLIENT: a doll it lacks is made with the host's key; each copy keeps its own ragdoll physics (its
+// HOST: a doll is followed from its birth (the object index's listener) to its end (the death seam), with no walk of the
+// world. Its place goes to every client (DollPose) while it moves, ten times a second at most, read only once something
+// set it going (its birth, a drag's grab and let-go, a blast or a step on it, a client's drag) and until it has stood
+// still 1.5 s; to a joiner too. Its end goes as it ends. CLIENT: a doll it lacks is made with the host's key; each copy keeps its own ragdoll physics (its
 // limbs fall as they do) and is put at the host's place when it strays past 30 cm or comes to rest. A client dragging a
-// doll drives it: its place goes to the host while it holds it, which puts its copy there and sends it on. Game thread.
+// doll (from its pickupObject to its dropGrabObject) drives it: its place goes to the host while it holds it, which puts
+// its copy there and sends it on. Game thread.
 
 #pragma once
 

@@ -13,6 +13,7 @@
 
 #include <unordered_map>
 #include <unordered_set>
+#include <vector>
 
 namespace coop::wire_sync::detail {
 namespace {
@@ -20,7 +21,7 @@ namespace {
 namespace EL = coop::element;
 
 constexpr uint64_t kOnForMs = 300;      // a part passed within this long is on (a steady circuit's passes: 110-220 ms apart)
-constexpr uint64_t kPowerEveryMs = 50;  // HOST: how often the parts' edges go out
+constexpr uint64_t kPowerEveryMs = 50;  // HOST: how often the lit parts are checked for their off edge
 
 // What a client shows of a part its host says is on.
 enum class Show : uint8_t { None, Replay, Jet, Turbine };
@@ -51,6 +52,8 @@ constexpr uint64_t kOnForFrames = 4;
 uint64_t g_frame = 0;   // HOST: the lane's ticks
 struct Lit { uint64_t last; bool sent; uint64_t lastFrame; };
 std::unordered_map<uint32_t, Lit> g_lit;   // HOST: the parts that show, by eid
+std::vector<uint32_t> g_turnedOn;          // HOST: parts passed since the last tick that were off, sent at that tick
+size_t g_litOn = 0;                        // HOST: parts sent on, whose off edge is watched
 
 std::unordered_set<uint32_t> g_on;   // CLIENT: the parts the host says are on, bound or not yet
 
@@ -78,12 +81,28 @@ void NotePassed(void* part) {
         Lit& l = g_lit[eid];
         l.last = ::GetTickCount64();
         l.lastFrame = g_frame;
+        if (!l.sent) {
+            l.sent = true;
+            ++g_litOn;
+            g_turnedOn.push_back(eid);
+        }
     }
 }
 
 // CLIENT: a part on shows by its own wirePass each frame, as the host's circuit runs it: nothing else draws its light. A
-// walk of the parts the host named on, not of the world. HOST: the edge of a part off is the absence of its passes, which
-// nothing announces, so the parts passed lately are read every kPowerEveryMs.
+// walk of the parts the host named on, not of the world. HOST: a part's on edge is its first pass (NotePassed), sent in
+// the tick it came. Its off edge is the absence of its passes, which nothing announces, so while any part is on the lit
+// parts are read every kPowerEveryMs; with none on, nothing is read.
+void Flush(N::WirePowerPayload& p) {
+    if (p.n && !PowerOff()) g_session->SendReliable(N::ReliableKind::WirePower, &p, sizeof(p));
+    p = N::WirePowerPayload{};
+}
+void Add(N::WirePowerPayload& p, uint32_t eid, bool on) {
+    if (p.n == N::kWirePowerMax) Flush(p);
+    p.eid[p.n] = eid;
+    p.on[p.n++] = on ? 1 : 0;
+    if (on) ++g_counts.partsOn;
+}
 void PowerTick(uint64_t frame) {
     g_frame = frame;
     const uint64_t now = ::GetTickCount64();
@@ -97,26 +116,24 @@ void PowerTick(uint64_t frame) {
         return;
     }
     if (!IsHost()) return;
-    static uint64_t s_next = 0;
-    if (now < s_next) return;
-    s_next = now + kPowerEveryMs;
     N::WirePowerPayload p{};
-    for (auto it = g_lit.begin(); it != g_lit.end();) {
-        const bool on = now < it->second.last + kOnForMs || g_frame <= it->second.lastFrame + kOnForFrames;
-        if (on != it->second.sent) {
-            if (p.n == N::kWirePowerMax) {
-                if (!PowerOff()) g_session->SendReliable(N::ReliableKind::WirePower, &p, sizeof(p));
-                p = N::WirePowerPayload{};
+    for (const uint32_t eid : g_turnedOn) Add(p, eid, true);
+    g_turnedOn.clear();
+    static uint64_t s_next = 0;
+    if (g_litOn && now >= s_next) {
+        s_next = now + kPowerEveryMs;
+        for (auto it = g_lit.begin(); it != g_lit.end();) {
+            const bool on = now < it->second.last + kOnForMs || g_frame <= it->second.lastFrame + kOnForFrames;
+            if (!on && it->second.sent) {
+                Add(p, it->first, false);
+                it->second.sent = false;
+                --g_litOn;
             }
-            p.eid[p.n] = it->first;
-            p.on[p.n++] = on ? 1 : 0;
-            it->second.sent = on;
-            if (on) ++g_counts.partsOn;
+            if (!on && now > it->second.last + 10000) it = g_lit.erase(it);
+            else ++it;
         }
-        if (!on && now > it->second.last + 10000) it = g_lit.erase(it);
-        else ++it;
     }
-    if (p.n && !PowerOff()) g_session->SendReliable(N::ReliableKind::WirePower, &p, sizeof(p));
+    Flush(p);
 }
 
 void SendPowerTo(int slot) {
@@ -162,6 +179,8 @@ void PowerOnBound(uint32_t eid, void* actor) {
 
 void PowerReset() {
     g_lit.clear();
+    g_turnedOn.clear();
+    g_litOn = 0;
     g_on.clear();
 }
 

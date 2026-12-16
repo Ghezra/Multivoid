@@ -47,6 +47,8 @@ inline constexpr RefFn kRefFns[] = {
     {L"prop_pin_c", L"playerhanduse_rmb", L"prop_pin_c.playerhanduse_rmb", 0x5de5f12d89a97b5eull, 0x9867b115b2dc6436ull},
     {L"prop_timeclock_c", L"a__finishedfunc", L"prop_timeclock_c.a__finishedfunc", 0x6a2d5d90ab51fa2dull, 0xebb94bc1f4ad2bd7ull},
     {L"prop_timeclock_c", L"a__updatefunc", L"prop_timeclock_c.a__updatefunc", 0x6a2d5d90ab51fa2dull, 0x7df9a5cea3defb1bull},
+    {L"ragdoll_c", L"reachedbyexplosion", L"ragdoll_c.reachedbyexplosion", 0x5c40bc9563d0bb99ull, 0xb7d08feaa0d4b03bull},
+    {L"ragdoll_c", L"steppedon", L"ragdoll_c.steppedon", 0xe87a23146f2bd561ull, 0x41c8aa9b93201377ull},
     {L"prop_grunt_C", L"ReceiveBeginPlay", L"prop_grunt_C.ReceiveBeginPlay", 0x6a2d5d90ab51fa2dull, 0x6b535d268fe786a7ull},
     {L"rorgraf_c", L"check", L"rorgraf_c.check", 0x0648bf3de2ac7cb6ull, 0xa34395a567390c8aull},
     {L"rufus_c", L"executeubergraph_rufus", L"rufus_c.executeubergraph_rufus", 0xd3c93c9d2749b427ull, 0x378b8ac69e3c9f90ull},

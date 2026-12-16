@@ -51,6 +51,9 @@ constexpr auto kRestPassAfter = std::chrono::seconds(30);         // a joiner's 
 constexpr int kMaxCorrections = 3;     // per prop per minute, then left alone
 constexpr auto kCorrectionWindow = std::chrono::seconds(60);
 constexpr size_t kMaxPending = 128;    // a client's props waiting to rest
+// A body coming to rest announces nothing this lane can hear (UPrimitiveComponent::OnComponentSleep is a multicast no
+// seam of ours sees), so the copies that moved (a client's) and the props the coast cap refused (the host's) are read
+// for their rest at these steps; each list holds only those, and an empty one is not walked.
 constexpr auto kAskEvery = std::chrono::milliseconds(200);
 
 N::Session* g_session = nullptr;
@@ -287,7 +290,7 @@ void SendAsk() {
 }
 
 void TickClient(Clock::time_point now) {
-    if (now < g_nextAsk) return;
+    if ((g_watch.empty() && g_pending.empty()) || now < g_nextAsk) return;
     g_nextAsk = now + kAskEvery;
     for (size_t i = 0; i < g_watch.size();) {
         Watch& w = g_watch[i];

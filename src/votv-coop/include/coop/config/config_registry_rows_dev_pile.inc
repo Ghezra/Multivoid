@@ -133,6 +133,12 @@ CFG_ENUM(tool_drill, "tool_drill", "dev", "off", "off|fertilizer|poog|growinator
     "says `rig: VERDICT tool-<arm>`: PASS when the host's bush took the change and the client's copy holds it. Reds: "
     "plant_edit_send_off=1 on the client. Lines "
     "tagged [TOOL].")
+CFG_FLAG(doll_drill, "doll_drill", "dev", false, "VOTVCOOP_DOLL_DRILL",
+    "Drill (BOTH peers): the host makes a bunny doll before the client, moves it and steps on it, the client drags its "
+    "copy, the host ends it. The host says `rig: VERDICT doll`: PASS when the copy stood with the host's doll at every "
+    "step and went with its end. Red: doll_send_off=1 on both peers. Lines tagged [DOLL].")
+CFG_FLAG(doll_send_off, "doll_send_off", "dev", false, "VOTVCOOP_DOLL_SEND_OFF",
+    "Never set in a shipped run: no doll's place or end is sent from here (the doll drill's red: it must FAIL).")
 CFG_FLAG(plant_edit_send_off, "plant_edit_send_off", "dev", false, "VOTVCOOP_PLANT_EDIT_SEND_OFF",
     "Never set in a shipped run: a client keeps its own changes to a plant here, unsent (the tool drill's red: it must "
     "FAIL).")
