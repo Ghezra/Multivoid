@@ -48,6 +48,7 @@ enum class Action : uint8_t {
     SaveMaybeNotTaken,  // the host's save was written, but an event could not be ruled out
     PrintModelMissing,  // arg: a 3D printer model the player has no copy of
     PrintModelDiffers,  // arg: a 3D printer model the player has another copy of
+    PingedLocation,     // the player pinged a point (coop/comms/ping)
     kCount
 };
 

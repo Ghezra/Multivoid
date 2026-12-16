@@ -83,6 +83,7 @@ constexpr Row kRows[] = {
     {Action::PrintModelMissing, L10N_MARK("%1$s does not have the 3D printer model '%2$s'"), nullptr, Kind::Name},
     {Action::PrintModelDiffers, L10N_MARK("%1$s has a different copy of the 3D printer model '%2$s'"), nullptr,
      Kind::Name},
+    {Action::PingedLocation, L10N_MARK("%1$s has pinged a location."), nullptr, Kind::None},
 };
 static_assert(sizeof(kRows) / sizeof(kRows[0]) == static_cast<size_t>(Action::kCount),
               "one sentence per Action");

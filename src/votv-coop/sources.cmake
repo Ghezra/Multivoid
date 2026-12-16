@@ -58,6 +58,7 @@ set(VOTVCOOP_SOURCES
     src/coop/comms/chat_log.cpp
     src/coop/comms/chat_bubbles.cpp
     src/coop/comms/peer_action_feed.cpp
+    src/coop/comms/ping.cpp
     src/coop/comms/chat_rich.cpp
     src/coop/comms/chat_rich_selftest.cpp
     src/coop/dispatch/event_feed.cpp
@@ -466,6 +467,7 @@ set(VOTVCOOP_SOURCES
     src/ui/loading_screen.cpp
     src/ui/console.cpp
     src/ui/hud.cpp
+    src/ui/ping_view.cpp
     src/ui/net_stats_panel.cpp
     src/ui/chat_input.cpp
     src/ui/chat_view.cpp

@@ -131,3 +131,9 @@ CFG_FLAG(can_publish_off, "can_publish_off", "dev", false, "VOTVCOOP_CAN_PUBLISH
 CFG_FLAG(world_speed_apply_off, "world_speed_apply_off", "dev", false, "VOTVCOOP_WORLD_SPEED_APPLY_OFF",
     "Never set in a shipped run: a client ignores the host's world speed and keeps its own (the sibling drill's "
     "timeclock red: it must FAIL).")
+CFG_FLAG(ping_drill, "ping_drill", "dev", false, "VOTVCOOP_PING_DRILL",
+    "Drill (BOTH peers): the client pings a point, then the host pings one; both peers must receive both and the "
+    "client project both rings. The host says `rig: VERDICT ping`. Red: ping_broadcast_off=1 on the host. Lines "
+    "tagged [PING-DRILL].")
+CFG_FLAG(ping_broadcast_off, "ping_broadcast_off", "dev", false, "VOTVCOOP_PING_BROADCAST_OFF",
+    "Never set in a shipped run: the host shows a ping only to itself (the ping drill's red: it must FAIL).")

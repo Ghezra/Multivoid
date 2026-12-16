@@ -34,7 +34,7 @@ inline constexpr uint32_t kMagic = 0x564D5450u;
 // This file is past the 1500-line hard cap and stays there: it is the single-feature exception the
 // rule names. One wire format, whose enum, payload structs and static_asserts are read together;
 // splitting it would put a kind's number in one file and its bytes in another.
-inline constexpr uint16_t kProtocolVersion = 448;
+inline constexpr uint16_t kProtocolVersion = 449;
 
 // The build line. Ghezra/Multivoid's builds are their own line, shown "bg283" where upstream's are "b283": its numbers
 // are minted apart from upstream's, so the same number names two different wires. A line build sets kLineBit, and
@@ -1903,6 +1903,12 @@ enum class ReliableKind : uint16_t {
     // HOST->ALL: the world's speed a time clock's timeline set on the host (coop/world/world_speed_sync); a joiner gets
     // the clock's last speed at its world-ready. Never relayed; not pre-world. WorldSpeedPayload.
     WorldSpeed = 545,
+    // CLIENT->HOST: the point this client's player pinged (coop/comms/ping): its look ray's first hit. The host takes
+    // one per sender per cooldown and answers with Ping to all. Never relayed; not pre-world. PingAskPayload.
+    PingAsk = 546,
+    // HOST->ALL: a player's ping, by its slot and point (coop/comms/ping): each peer draws the ring and says the chat
+    // line. Transient: a joiner gets none. Never relayed; not pre-world. PingPayload.
+    Ping = 547,
     // CLIENT->HOST a glue point its player's glue bottle left on a prop (coop/props/joint_sync): the host judges it and
     // makes it on its copy of that prop, sent to all as GlueBorn. Never relayed; not pre-world. GlueBornPayload.
     GlueAsk = 484,
@@ -4258,6 +4264,20 @@ struct ChurchStatePayload {
     int32_t harvests;   // 4 -- its harvests
 };
 static_assert(sizeof(ChurchStatePayload) == 8, "ChurchStatePayload must be 8 bytes");
+
+// A client's ping (PingAsk): the world point its look ray hit.
+struct PingAskPayload {
+    float at[3];  // 12 -- the point, world cm
+};
+static_assert(sizeof(PingAskPayload) == 12, "PingAskPayload must be 12 bytes");
+
+// A player's ping, the host's word (Ping).
+struct PingPayload {
+    uint8_t slot;    // 1  -- the pinging player's slot
+    uint8_t pad[3];  // 3  -- 0
+    float   at[3];   // 12 -- the point, world cm
+};
+static_assert(sizeof(PingPayload) == 16, "PingPayload must be 16 bytes");
 
 // The host's world speed (WorldSpeed): its global time dilation.
 struct WorldSpeedPayload {
