@@ -2,8 +2,8 @@
 // Dev layer: drives coop::ping through its drill entry and the drill chat; it changes no shipped path.
 //
 // CLIENT: once its world is ready, pings a point 3 m before its player (coop::ping::PingAt, the trace skipped).
-// HOST: once slot 1's ping has reached it, pings a point of its own. CLIENT: once the host's has reached it, reads
-// how many pings it received and how many rings it projects. The host says `rig: VERDICT ping`: PASS when both
+// HOST: once slot 1's ping has reached it, pings a point of its own and says so. CLIENT: a settle after that word,
+// reads how many pings it received and how many rings it projects. The host says `rig: VERDICT ping`: PASS when both
 // peers received both pings and the client projects both rings. Red: ping_broadcast_off=1 on the host (no ping
 // reaches a client). Lines tagged [PING-DRILL]. Game thread.
 

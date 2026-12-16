@@ -31,11 +31,12 @@ namespace RV = coop::rig_verdict;
 
 constexpr const char* kHead    = "[PING-DRILL] ";
 constexpr uint64_t    kBoundMs = 60000;  // any step to its event; past it the run says INVALID
+constexpr uint32_t    kSettleTicks = 120;  // the host's word of its ping to the client's read: the ping has crossed
 
 enum class Step : uint8_t { Arm, Wait, Done };
 Step     g_step = Step::Arm;
 uint64_t g_stepMs = 0;
-uint32_t g_ticks = 0;  // CLIENT: frames since both pings were in, so the ping's projection has run
+uint32_t g_ticks = 0;  // CLIENT: frames since the host said it pinged
 
 void Next(Step s) {
     g_step = s;
@@ -69,6 +70,7 @@ void HostTick(coop::net::Session* s) {
         }
         if (!PingAhead()) { HostEnds(RV::Outcome::Invalid, "the host's own ping did not run"); return; }
         UE_LOGI("%shost: slot 1's ping in, its own sent", kHead);
+        DC::Say(std::string(kHead) + "host pinged");
         Next(Step::Wait);
         return;
     }
@@ -85,11 +87,7 @@ void HostTick(coop::net::Session* s) {
     } else if (DC::SeenRestOf(std::string(kHead) + "c1 done ", &rest)) {
         HostEnds(RV::Outcome::Invalid, "client: " + rest);
     } else if (Expired()) {
-        // The client reads once the host's ping reached it; a client that never says has received fewer than two.
-        char why[96];
-        std::snprintf(why, sizeof(why), "the client never received both pings (host received %u)",
-                      coop::ping::GetCounts().received);
-        HostEnds(RV::Outcome::Fail, why);
+        HostEnds(RV::Outcome::Invalid, "the client never read its pings");
     }
 }
 
@@ -104,8 +102,9 @@ void ClientTick() {
         return;
     }
     if (g_step != Step::Wait) return;
+    // The read follows the host's word of its own ping, by a settle: what has crossed by then is what is read.
+    if (!DC::SeenHas(std::string(kHead) + "host pinged") || ++g_ticks < kSettleTicks) return;
     const unsigned got = coop::ping::GetCounts().received;
-    if (got < 2 || ++g_ticks < 10) return;  // its own, back from the host, and the host's; then projected
     coop::ping::Snapshot snap;
     coop::ping::GetSnapshot(snap);
     char line[64];
