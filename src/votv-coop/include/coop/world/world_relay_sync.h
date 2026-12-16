@@ -5,6 +5,8 @@
 // on the host; the sky UFOs, the green-fire puddle and the two 1-in-2^32 easter eggs rolled on every machine apart; the
 // hill roller's rumble played on the host alone.
 
+#pragma once
+
 // The lanes:
 //   - The triggers (trigger_bloodSkeleton_C, stepper_C, roz_anim_C's runTrigger, the ship's sphere): HOST, its run is sent
 //     (kCueBlood, kCueStepper, kCueRoz, kCueRozHit, at the actor); CLIENT, the copy nearest the place runs it, and a run of
@@ -17,8 +19,6 @@
 //     (ticker_tick_C): a client's roll is refused; HOST, a born one is sent (kCuePuddle, kCueFigure, kCueError); CLIENT,
 //     one is made here, each chasing, flickering for or ending this player's game as the host's does its own.
 // Game thread.
-
-#pragma once
 
 #include <cstdint>
 
