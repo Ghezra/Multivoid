@@ -499,6 +499,10 @@ void Tick(coop::net::Session* session) {
         MadnessStep(*session, host, t);
         return;
     }
+    if (Hunt5Mode()) {
+        Hunt5Step(*session, host, t);
+        return;
+    }
     if (ArirShipMode()) {
         ArirShipStep(*session, host, t);
         return;

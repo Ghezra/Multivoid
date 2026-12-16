@@ -4,6 +4,7 @@
 
 #include "coop/config/config.h"
 #include "coop/config/config_registry.h"
+#include "coop/creatures/erie_hunt_sync.h"
 #include "coop/creatures/served_player.h"
 #include "coop/net/protocol.h"
 #include "coop/net/session.h"
@@ -38,7 +39,8 @@ struct Hunter {
     const wchar_t* holdFlag = nullptr;   // a bool of the hunter's that, while set, keeps the player it has
 };
 constexpr Hunter kHunters[] = {
-    {L"npc_krampus_C", static_cast<uint8_t>(SP::kPlayerPawn | SP::kMainPlayer)},
+    // Krampus's camera read is its morning despawn: gone once GetPlayerCameraManager(0) is 50 m off and it is unseen.
+    {L"npc_krampus_C", static_cast<uint8_t>(SP::kPlayerPawn | SP::kMainPlayer | SP::kPlayerCamera)},
     {L"superHolyShitAngryBunny_C", SP::kPlayerPawn},
     {L"waspSwarm_C", SP::kPlayerCharacter},
     // The Furfur (wendussy_C) is not one: it haunts one player, chosen by coop/creatures/furfur_haunt.
@@ -67,6 +69,17 @@ constexpr Hunter kHunters[] = {
     // hurts and punches lib.getMainPlayer: served the host alone, one by a client walked to the host and struck the host
     // wherever the host stood. Served the nearest living player, it stalks and strikes the one beside it.
     {L"deer_ded_C", static_cast<uint8_t>(SP::kPlayerCamera | SP::kPlayerCharacter | SP::kMainPlayer)},
+    // The cave Antibreather wanders about GetPlayerPawn(0) and sets its event by GetPlayerCameraManager(0)'s distance; its
+    // spawner mints it out of that camera's sight and ends it once GetPlayerPawn(0) is 50 m from the spawner and 25 m from
+    // it. Served the host alone, one by a client ended within seconds. Served the nearest player, it stays while one is near.
+    {L"antibreather_C", static_cast<uint8_t>(SP::kPlayerPawn | SP::kPlayerCamera)},
+    {L"antibreatherSPawner_C", static_cast<uint8_t>(SP::kPlayerPawn | SP::kPlayerCamera)},
+    // The Erie zone eats a buried garbage bag while GetPlayerPawn(0) stands within 10 m, its rise facing
+    // GetPlayerCameraManager(0) (coop/creatures/erie_hunt_sync). Served the host alone, a client by the zone woke nothing.
+    {L"erieZone_C", static_cast<uint8_t>(SP::kPlayerPawn | SP::kPlayerCamera)},
+    // The angry flesh's trail grows toward GetPlayerPawn(0) and its kill punches lib.getMainPlayer; its camera read is the
+    // host's own dizziness and stays the host's (coop/creatures/erie_hunt_sync).
+    {L"npc_angryErieFlesh_C", static_cast<uint8_t>(SP::kPlayerPawn | SP::kMainPlayer)},
 };
 // [dev] the hunt probe's red (config_registry_rows_dev.inc): Krampus is served through GetPlayerPawn(0) alone.
 bool StabOff() {
@@ -96,6 +109,11 @@ bool BirchOff() {
 // [dev] the deerhunt probe's red: the dead deer's stalker is not served.
 bool DeerOff() {
     static const bool s = coop::config::ResolveFlag(coop::config_registry::rows::hunt_deer_off);
+    return s;
+}
+// [dev] the hunt5 probe's red: the Antibreather and its spawner are not served, nor Krampus's camera read.
+bool MoreOff() {
+    static const bool s = coop::config::ResolveFlag(coop::config_registry::rows::hunt_more_off);
     return s;
 }
 // [dev] the rockthrow probe's red: the rock thrower is not served.
@@ -193,6 +211,13 @@ void ServeAll() {
         if (RufusOff() && std::wcscmp(h.cls, L"rufus_C") == 0) continue;
         if (BirchOff() && std::wcscmp(h.cls, L"birch_C") == 0) continue;
         if (DeerOff() && std::wcscmp(h.cls, L"deer_ded_C") == 0) continue;
+        if (MoreOff() && (std::wcscmp(h.cls, L"antibreather_C") == 0 || std::wcscmp(h.cls, L"antibreatherSPawner_C") == 0))
+            continue;
+        if (!coop::erie_hunt_sync::Active() &&
+            (std::wcscmp(h.cls, L"erieZone_C") == 0 || std::wcscmp(h.cls, coop::erie_hunt_sync::kAngerClass) == 0))
+            continue;
+        uint8_t seams = StabOff() ? static_cast<uint8_t>(h.seams & ~SP::kMainPlayer) : h.seams;
+        if (MoreOff() && std::wcscmp(h.cls, L"npc_krampus_C") == 0) seams = static_cast<uint8_t>(seams & ~SP::kPlayerCamera);
         s_found.clear();
         void* const base = ue_wrap::object_index::IsSeeded() ? ue_wrap::object_index::ClassByName(h.cls) : nullptr;
         if (!base) continue;
@@ -211,8 +236,9 @@ void ServeAll() {
             const uint8_t want = Choose(had, d2);
             if (want == had) continue;
             if (want == 0) SP::Unserve(a);
-            else if (!SP::Serve(a, want, StabOff() ? static_cast<uint8_t>(h.seams & ~SP::kMainPlayer) : h.seams)) continue;
+            else if (!SP::Serve(a, want, seams)) continue;
             ++g_switches;
+            if (std::wcscmp(h.cls, coop::erie_hunt_sync::kAngerClass) == 0) coop::erie_hunt_sync::OnAngerServed(a, want);
             UE_LOGI("hunt_target: HOST %ls hunts %s%u", h.cls, want ? "slot " : "the host ", static_cast<unsigned>(want));
         }
     }

@@ -940,6 +940,12 @@ CFG_FLAG(prop_act_parked_off, "prop_act_parked_off", "dev", false, "VOTVCOOP_PRO
 CFG_FLAG(verb_birth_off, "verb_birth_off", "dev", false, "VOTVCOOP_VERB_BIRTH_OFF",
     "Never set in a shipped run: coop/props/verb_birth takes no watch, so a client's verb on a shared prop leaves what it "
     "makes on that client alone (the break-birth drill's red).")
+CFG_FLAG(hunt_more_off, "hunt_more_off", "dev", false, "VOTVCOOP_HUNT_MORE_OFF",
+    "Developer red arm of the entity probe's hunt5 mode (the HOST): never set. The cave Antibreather and its spawner "
+    "read the host alone, and Krampus's morning despawn the host's camera, as before.")
+CFG_FLAG(erie_hunt_off, "erie_hunt_off", "dev", false, "VOTVCOOP_ERIE_HUNT_OFF",
+    "Developer red arm of the entity probe's hunt5 mode: never set. The Erie zone and the angry flesh read the host "
+    "alone, the zone's rise shows on the host alone, and each machine's angry flesh kills that machine's player, as before.")
 
 // The sibling row files that follow (the prop key index probes on): config_registry_rows_dev_siblings.inc.
 #include "coop/config/config_registry_rows_dev_siblings.inc"

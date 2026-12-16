@@ -7,6 +7,8 @@
 #include "puppet_identity_internal.h"  // the rows and seams shared with the main file (src-local)
 
 #include "coop/creatures/birch_sync.h"
+#include "coop/creatures/erie_hunt_sync.h"
+#include "coop/player/players_registry.h"
 
 #include "ue_wrap/core/caller_locals.h"
 #include "ue_wrap/core/log.h"
@@ -131,13 +133,23 @@ void OnOverlapPost(void*, void*, void*) {
     if (CL::RemoveActors(frame.locals, row.outOffset, &IsPuppetBodyFn, nullptr) > 0) NoteRefused(row.counter, nullptr);
 }
 
-// The angry erie's sphere: the puppets leave the list, and the answer the Blueprint tests is whether any is left.
-void OnSpherePost(void*, void*, void*) {
+// The angry flesh's kill sphere under coop/creatures/erie_hunt_sync: every player's body leaves it but the one the flesh may
+// kill here (on the host the player it is served, on a client none), so only the host's flesh kills, and only its target.
+bool AngerDropFn(void* flesh, void* actor) {
+    if (!IsPuppetBodyFn(nullptr, actor) && !coop::players::Registry::Get().IsLocal(actor)) return false;
+    return actor != coop::erie_hunt_sync::KillTarget(flesh);
+}
+
+// The angry erie's sphere: the puppets leave the list (all but its target, above), and the answer the Blueprint tests is
+// whether any is left.
+void OnSpherePost(void*, void* source, void*) {
     const ScanRow& row = g_scan[kErieRow];
     UH::CallerFrame frame;
     if (!OwnCall(row, frame)) return;
     int remaining = -1;
-    if (CL::RemoveActors(frame.locals, row.outOffset, &IsPuppetBodyFn, nullptr, &remaining) > 0)
+    const bool anger = coop::erie_hunt_sync::Active();
+    if (CL::RemoveActors(frame.locals, row.outOffset, anger ? &AngerDropFn : &IsPuppetBodyFn, anger ? source : nullptr,
+                         &remaining) > 0)
         NoteRefused(row.counter, nullptr);
     if (remaining < 0) return;
     if (bool* answer = static_cast<bool*>(UH::CurrentResult())) *answer = remaining > 0;

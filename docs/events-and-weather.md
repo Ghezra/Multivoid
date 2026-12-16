@@ -229,7 +229,7 @@ client's `block` is refused, the host sends the rock's state when it changes and
 client shows or hides its rock, collision with it. A host `block` that shuts the cave while a client's player is within
 50 m of the spawner is undone, so a player near it is not shut out (`coop/world/cave_rock_sync`). `[V]` (`coop/dev/event_probe`:
 the host's own spawner opened its cave at night, and a client that joined after found its shut cave opened as the host's;
-the keep-open for a near client is `[?]`.)
+the keep-open for a near client is `[?]`.) The spawner's mint and end of its Antibreather go by the nearest player, not the host's alone (`coop/creatures/hunt_target`).
 
 The picnic's two Ariral warp arrows (day 8, `arirShipVanishing_C`) are not world actors either: the picnic is a
 `trigger_spawnProp_C`, which spawns its prop row's class, and an arrow is a saved actor that stands where it is put and

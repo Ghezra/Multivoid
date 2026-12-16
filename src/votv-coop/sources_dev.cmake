@@ -597,6 +597,7 @@ set(VOTVCOOP_DEV_SOURCES
     src/coop/dev/entity_probe_30.cpp
     src/coop/dev/entity_probe_31.cpp
     src/coop/dev/entity_probe_32.cpp
+    src/coop/dev/entity_probe_33.cpp
     src/coop/dev/prop_sweep_verify.cpp
     src/coop/dev/cleansound_drill.cpp
     src/coop/dev/sit_probe.cpp

@@ -4,6 +4,7 @@
 
 #include "coop/config/config.h"
 #include "coop/config/config_registry.h"
+#include "coop/creatures/erie_hunt_sync.h"
 #include "coop/element/element.h"
 #include "coop/element/registry.h"
 #include "coop/net/protocol.h"
@@ -137,6 +138,7 @@ void Drain(N::Session& s) {
         void* const anim = AnimOf(proxy);
         void* const mesh = anim ? CallObj(anim, L"GetOwningComponent") : nullptr;
         void* const owner = mesh ? R::OuterOf(mesh) : nullptr;
+        if (s.role() == N::Role::Host && coop::erie_hunt_sync::OnZoneMontage(owner)) continue;   // the Erie zone's rise
         const EL::ElementId eid = NpcEid(owner);
         if (eid == EL::kInvalidId || OwnLane(owner)) continue;
         void* const montage = CallObj(anim, L"GetCurrentActiveMontage");

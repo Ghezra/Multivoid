@@ -143,7 +143,8 @@ NativeSeam g_gcm{&kRowGetPlayerCameraManager, kPlayerCamera, &OnCameraPost};
 // mannequin reads it for one flag with no test of its own, so it keeps the host's while that body is absent; so does
 // the Grays' controller, whose one read is the body its Despawn knocks down (coop/creatures/gray_sync), and so does Krampus,
 // whose reads are the player its attack radius stabs and the line to it (coop/creatures/hunt_target), and so does a Rufus, whose
-// reads are the player its grab holds, pulls and hurts and whose `dead` ends the grab (hunt_target).
+// reads are the player its grab holds, pulls and hurts and whose `dead` ends the grab (hunt_target), and so does the angry
+// flesh, whose read is the player its kill punches (coop/creatures/erie_hunt_sync).
 sg::Verdict OnMainPlayerPre(const sg::Call& c) {
     if (g_records.empty() || !c.callerObject) return sg::Verdict::Run;
     void* pawn = nullptr;
@@ -157,7 +158,8 @@ sg::Verdict OnMainPlayerPre(const sg::Call& c) {
     uint8_t* out = sOutOff >= 0 ? sg::OutParamPtr(c, sOutOff) : nullptr;
     if (!out) return sg::Verdict::Run;
     if (ue_wrap::ambient_creature::IsWalker(c.callerObject) || R::ClassNameOf(c.callerObject) == L"grayEventController_C" ||
-        R::ClassNameOf(c.callerObject) == L"npc_krampus_C" || R::ClassNameOf(c.callerObject) == L"rufus_C") {
+        R::ClassNameOf(c.callerObject) == L"npc_krampus_C" || R::ClassNameOf(c.callerObject) == L"rufus_C" ||
+        R::ClassNameOf(c.callerObject) == L"npc_angryErieFlesh_C") {
         if (!pawn) return sg::Verdict::Run;
     } else if (!K::IsInsertPlayerRead(c.callerFunction, c.callerLocals, out)) {
         return sg::Verdict::Run;
