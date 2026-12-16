@@ -31,7 +31,9 @@
 #include "ue_wrap/core/reflection_props.h"
 #include "ue_wrap/core/script_gate.h"
 #include "ue_wrap/engine/engine.h"
+#include "ue_wrap/engine/engine_attach.h"
 #include "ue_wrap/engine/engine_mainplayer.h"
+#include "ue_wrap/engine/engine_physics.h"
 #include "ue_wrap/engine/engine_pawn.h"
 #include "ue_wrap/core/fname_utils.h"
 #include "ue_wrap/facts/function_row.h"
@@ -93,7 +95,10 @@ struct Carry {
     float rep = 0.f;
     std::wstring cls;
     ue_wrap::FVector at{};
+    void* shown = nullptr;     // the drag shown in its puppet's hands, which every client mirrors
+    int32_t shownIdx = -1;
 };
+uint64_t g_takeAskedMs = 0;   // CLIENT: when this player asked a pick-up: the host's shown drag born soon after is hidden
 Carry g_carry[N::kMaxPeers];
 uint32_t g_takes = 0, g_lands = 0, g_held = 0, g_landAsks = 0;
 
@@ -140,7 +145,11 @@ SG::Verdict OnPre(const SG::Call& c) {
         const int32_t off = g_actionOff.Of(c.function);
         // The pick-up: asked of the host, which ends its Erie and answers with the drag this player then carries.
         if (off >= 0 && c.locals && c.locals[off] == kPickUp && ParamObj(c, g_playerOff) == me) {
-            if (CarryActive() && !g_dragRaw) SendAsk(kTake, eid, 0.f, nullptr, "a pick-up");
+            if (CarryActive() && !g_dragRaw) {
+                g_takeAskedMs = static_cast<uint64_t>(std::chrono::duration_cast<std::chrono::milliseconds>(
+                    std::chrono::steady_clock::now().time_since_epoch()).count());
+                SendAsk(kTake, eid, 0.f, nullptr, "a pick-up");
+            }
             else if (++g_pickUps <= 3)
                 UE_LOGI("erie_sync: CLIENT this player's pick-up of the Erie eid %u is not run", eid);
         }
@@ -244,9 +253,65 @@ bool MakeErie(int slot, const ue_wrap::FVector& at, float yaw, bool follow) {
     }
     if (!E::FinishDeferredSpawn(erie, at, ue_wrap::FRotator{0.f, yaw, 0.f})) return false;
     coop::world_actor_sync::HostEnrollExSpawn(erie);
+    if (c.shown && R::IsLiveByIndex(c.shown, c.shownIdx)) E::DestroyActor(c.shown);
     c = Carry{};
     return true;
 }
+
+// HOST: the carrier's drag, shown: a drag of the taken form in front of its puppet, its tick, collision and physics off,
+// held to the puppet; a world-actor class, so every client mirrors it, and the carrier hides its mirror.
+void ShowCarried(int slot, uint8_t form, float rep) {
+    static const bool off = coop::config::ResolveFlag(coop::config_registry::rows::entity_gaps_off);  // [dev] red
+    if (off) return;
+    void* const body = Puppet(slot);
+    void* const cls = form < 3 ? R::FindClass(kDragForms[form]) : nullptr;
+    ue_wrap::FVector at{};
+    ue_wrap::FRotator rot{};
+    if (!body || !cls || !E::TryGetActorLocation(body, at) || !E::TryGetActorRotation(body, rot)) return;
+    const float yaw = rot.Yaw * 3.14159265f / 180.f;
+    at = ue_wrap::FVector{at.X + 60.f * std::cos(yaw), at.Y + 60.f * std::sin(yaw), at.Z + 10.f};
+    void* const drag = E::BeginDeferredSpawn(cls, at, ue_wrap::FRotator{0.f, rot.Yaw, 0.f});
+    if (!drag) return;
+    SetFloat(drag, L"rep", rep);
+    if (!E::FinishDeferredSpawn(drag, at, ue_wrap::FRotator{0.f, rot.Yaw, 0.f})) return;
+    E::SetActorTickEnabled(drag, false);
+    E::SetActorEnableCollision(drag, false);
+    const int32_t meshOff = R::FindPropertyOffset(R::ClassOf(drag), L"skeletalmesh");
+    void* const mesh = meshOff >= 0 ? *reinterpret_cast<void**>(static_cast<uint8_t*>(drag) + meshOff) : nullptr;
+    if (mesh && R::IsLive(mesh)) E::SetComponentSimulatePhysics(mesh, false);
+    coop::world_actor_sync::HostEnrollExSpawn(drag);
+    const bool held = E::AttachActorToActorKeepWorld(drag, body, false);
+    g_carry[slot].shown = drag;
+    g_carry[slot].shownIdx = R::InternalIndexOf(drag);
+    UE_LOGI("erie_sync: HOST slot %d's carried Erie shown in its hands for every client (held=%d)", slot, held ? 1 : 0);
+}
+
+}  // namespace
+
+// CLIENT: a drag mirror was made here beside a player's body: the host's showing of a carried Erie. It touches nothing
+// here (its sphere's hit is a drag's landing), and the carrier, whose own drag is in its hands, hides it.
+void OnMirrorMaterialized(void* actor) {
+    if (!actor || !IsClient() || !R::NameStartsWith(R::NameOf(R::ClassOf(actor)), L"erieDrag")) return;
+    ue_wrap::FVector at{}, b{};
+    void* const obj = actor;
+    if (!E::TryGetActorLocation(obj, at)) return;
+    auto near = [&](void* body) {
+        return body && E::TryGetActorLocation(body, b) &&
+               (b.X - at.X) * (b.X - at.X) + (b.Y - at.Y) * (b.Y - at.Y) + (b.Z - at.Z) * (b.Z - at.Z) < 300.f * 300.f;
+    };
+    bool byPlayer = near(Me());
+    const bool mine = byPlayer;
+    for (int s = 0; s < static_cast<int>(N::kMaxPeers) && !byPlayer; ++s) byPlayer = near(Puppet(s));
+    if (!byPlayer) return;
+    E::SetActorEnableCollision(obj, false);
+    const uint64_t now = static_cast<uint64_t>(std::chrono::duration_cast<std::chrono::milliseconds>(
+        std::chrono::steady_clock::now().time_since_epoch()).count());
+    const bool carrying = mine && (g_dragRaw || now - g_takeAskedMs < 5000);
+    if (carrying) E::SetActorHiddenInGame(obj, true);
+    UE_LOGI("erie_sync: CLIENT the host's showing of a carried Erie born here -- inert%s", carrying ? ", hidden (it is this player's)" : "");
+}
+
+namespace {
 
 // CLIENT: this player's drag ticks; its place and flight are kept for its landing.
 void OnDragTickPost(const SG::Call& c) {
@@ -369,6 +434,7 @@ void OnAskChunk(const N::BlobChunkPayload& p, int senderSlot) {
         const uint8_t form = DragFormOf(erie);
         done = E::DestroyActor(erie);
         AnswerTaken(senderSlot, c.rep, form);
+        ShowCarried(senderSlot, form, c.rep);
         ++g_takes;
         UE_LOGI("erie_sync: HOST slot %d took the Erie eid %u (rep %.2f, form %u) -- its Erie ended here", senderSlot, eid,
                 c.rep, static_cast<unsigned>(form));

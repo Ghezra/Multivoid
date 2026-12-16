@@ -190,6 +190,7 @@ void ConnectReplayForSlot(int slot) {
     coop::hound_sync::OnPeerWorldReady(slot);         // every hound out of the ground
     coop::cookier_sync::OnPeerWorldReady(slot);       // a walking Cookier's show
     coop::murderfur_sync::OnPeerWorldReady(slot);     // the murderfur's digs and their steps
+    coop::flesh_rain_sync::OnPeerWorldReady(slot);    // a rain falling as it joins
     coop::screen_visit_sync::OnPeerWorldReady(slot);  // a standing TARDIS and Duende
     coop::kerfur_hold_sync::OnPeerWorldReady(slot);   // every Omega's carried object, murder mode and ATV seat
     coop::halloween_sync::OnPeerWorldReady(slot);     // the pumpkins and the master's count

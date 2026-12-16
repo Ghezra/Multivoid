@@ -32,6 +32,12 @@ constexpr const wchar_t* kChamberTrigger = L"trigger_tpChamberSpawn_C";
 // The boxes whose walk-in makes props every peer shares, by the name the level gives each.
 constexpr const wchar_t* kShared[] = {
     L"TB_event_arirToe",   // the dropped Ariral gun (toeStab, day 24)
+    // The level's own boxes whose chains act on the shared world (a census of the level's triggers): the
+    // fake Grays' field (its props and its stepper), the Ariral run (its stepper) and the hill's moan box (a sound the
+    // host's run sends every peer, coop/world/world_relay_sync). The host's box sees a client's puppet as its own player.
+    L"trigger_box_fakeGrays",
+    L"trigger_box_arirRun",
+    L"trigger_box_N_2",
 };
 
 std::atomic<coop::net::Session*> g_session{nullptr};

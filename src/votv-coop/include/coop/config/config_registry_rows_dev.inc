@@ -967,7 +967,8 @@ CFG_FLAG(cookier_lane_off, "cookier_lane_off", "dev", false, "VOTVCOOP_COOKIER_L
 CFG_FLAG(entity_gaps_off, "entity_gaps_off", "dev", false, "VOTVCOOP_ENTITY_GAPS_OFF",
     "Developer red arm of the entity probe's gaps mode: never set. The flesh room, the ghost car spawner, the murderfur's "
     "dig and brain and the signal screen's visitors run on every machine, as before (coop/creatures/murderfur_sync, "
-    "coop/world/screen_visit_sync).")
+    "coop/world/screen_visit_sync, coop/world/world_relay_sync); a carried Erie is not shown and a mid-rain joiner gets "
+    "no rain (coop/creatures/erie_sync, coop/world/flesh_rain_sync).")
 
 // The sibling row files that follow (the prop key index probes on): config_registry_rows_dev_siblings.inc.
 #include "coop/config/config_registry_rows_dev_siblings.inc"

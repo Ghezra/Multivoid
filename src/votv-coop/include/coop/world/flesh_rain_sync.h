@@ -8,7 +8,8 @@
 // client within that reach shares the rain over it, never a second one. Its clumps fall about the players under it, born on the host, and reach every peer on the
 // clump lane (coop/props/clump_birth). The host hears each of those rains' intro with its own. CLIENT: the cue begins a
 // rain with no clumps (its counter emptied), which plays the intro there: the event on, the sounds and the shake. A
-// player who joins during a rain sees none of it. Game thread.
+// player who joins during a rain gets the intro at its world-ready edge, and a rain of its own unless it stands under
+// one already falling. Game thread.
 
 #pragma once
 
@@ -26,6 +27,8 @@ inline constexpr uint32_t kCueFleshRain = 159;  // no place: the rain's intro pl
 void Install(coop::net::Session* session);
 void Tick();
 bool OnCue(const coop::net::EventCuePayload& p);
+// HOST, a joiner's world-ready edge: the intro, and a rain served it when it stands under none.
+void OnPeerWorldReady(int slot);
 void OnDisconnect();
 
 // [dev] the rains the host began for clients, the cues a client played, and the client's own rains it refused.

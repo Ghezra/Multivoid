@@ -235,6 +235,15 @@ ending the game of that player as the host's does its own. `[V]` (`open`: the de
 ship's vanish, the rumble, the puddle and the figure on the clients, slot 1's four UFOs at the host's places after the
 jumps; red `entity_gaps_off`: none, the UFOs apart). A joiner's UFOs start where the host's save capture put them.
 
+The level's own triggers were counted on a running world (79, `partials`): most are the eventer's boxes and their chains,
+the host's. Three walk-in boxes ran their chains on each machine (`trigger_box_fakeGrays`, its props and stepper;
+`trigger_box_arirRun`, its stepper; `trigger_box_N_2`, a moan sound): a client's own copy of each is refused, and the
+host's box, which sees the client's puppet as a player, runs the chain for everyone (`coop/world/event_box_authority`).
+A level sound trigger (`trigger_sound_C`) is relayed as the blood skeleton's is (`EventCue` 194), a client's own run only
+cancelled. Achievements, notifications, the river teleport and the gear gift's box stay each player's own. `[V]`
+(`partials`: slot 1's walk-in of the fake Grays' box refused, the host's `trigger_sound2` run on both clients; red, both
+ran on the client alone).
+
 ## Known limits
 
 A client's fridge knocks start one network trip after the host's: the host looks at its fridge every frame and sends a

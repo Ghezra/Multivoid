@@ -13,6 +13,7 @@
 
 #include "coop/config/config.h"
 #include "coop/config/config_registry.h"
+#include "coop/element/registry.h"
 #include "coop/net/protocol.h"
 #include "coop/net/refusal_tally.h"
 #include "coop/net/session.h"
@@ -266,13 +267,23 @@ void SetCollision(void* actor, bool on) {
 // CLIENT: the gift the host's gift Nisse carries is a prop here too, left where it was born: the copy of it standing
 // nearest the Nisse's `presentattach`, within kMatchCm, is attached there as the Nisse's own begin play attaches it, and
 // kept in the copy's `giftobject` for its drop.
-bool HoldGift(void* nisse) {
+// The vengeful soul's thief Nisse is born 25 cm above a prop of any class it took (its `pickup`), which its begin play
+// attaches as a gift: its copy holds the copy of that prop standing nearest its body, within kMatchCm.
+bool HoldGift(void* nisse, bool anyProp = false) {
     void* const hand = Obj(nisse, L"presentattach");
     ue_wrap::FVector at{};
-    if (!hand || !E::TryGetComponentLocation(hand, at)) return false;
+    if (!hand || !(anyProp ? E::TryGetActorLocation(nisse, at) : E::TryGetComponentLocation(hand, at))) return false;
     void* best = nullptr;
     float bestD = kMatchCm * kMatchCm;
-    for (void* g : R::FindObjectsByClass(L"prop_xmasgift_C")) {
+    std::vector<void*> cands;
+    if (anyProp) {
+        std::vector<coop::element::Registry::ActorIdPair> props;
+        coop::element::Registry::Get().SnapshotActorsByType(coop::element::ElementType::Prop, props);
+        for (const auto& pr : props) cands.push_back(pr.actor);
+    } else {
+        cands = R::FindObjectsByClass(L"prop_xmasgift_C");
+    }
+    for (void* g : cands) {
         ue_wrap::FVector p{};
         if (!g || !R::IsLive(g) || R::NameStartsWith(R::NameOf(g), L"Default__") || !E::TryGetActorLocation(g, p)) continue;
         const float d = (p.X - at.X) * (p.X - at.X) + (p.Y - at.Y) * (p.Y - at.Y) + (p.Z - at.Z) * (p.Z - at.Z);
@@ -314,7 +325,12 @@ bool Apply(void* n, uint32_t cue) {
             UE_LOGI("nisse: the gift Nisse's copy holds the host's gift here (ok=%d)", held ? 1 : 0);
             break;
         }
-        case kCueCarry: ok = SetCarry(n, true); break;
+        case kCueCarry: {
+            const bool held = HoldGift(n, true);
+            ok = SetCarry(n, true);
+            UE_LOGI("nisse: the thief Nisse's copy holds the copy of its prop here (ok=%d)", held ? 1 : 0);
+            break;
+        }
         default:
             DropGift(n);
             ok = SetCarry(n, false);

@@ -25,4 +25,5 @@ list(APPEND VOTVCOOP_DEV_SOURCES
     src/coop/dev/doll_drill.cpp
     src/coop/dev/entity_probe_36.cpp
     src/coop/dev/entity_probe_37.cpp
+    src/coop/dev/entity_probe_38.cpp
 )

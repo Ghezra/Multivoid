@@ -13,6 +13,7 @@
 #include "coop/player/slot_count.h"
 #include "coop/world/spawn_authority.h"
 #include "ue_wrap/core/log.h"
+#include "ue_wrap/core/reflection.h"
 #include "ue_wrap/core/script_gate.h"
 #include "ue_wrap/engine/engine.h"
 #include "ue_wrap/engine/engine_pawn.h"
@@ -132,6 +133,47 @@ bool OnCue(const N::EventCuePayload& p) {
     g_ours = nullptr;
     UE_LOGI("flesh_rain_sync: the host's flesh rain plays here (ok=%d, #%u)", played ? 1 : 0, ++g_played);
     return true;
+}
+
+// HOST: a joiner whose world is ready during a rain: the intro plays there, and a rain is begun for it unless it stands
+// within the reach of a player a live rain falls about (the host for an unserved rain, else the served client).
+void OnPeerWorldReady(int slot) {
+    N::Session* const s = g_session.load(std::memory_order_acquire);
+    static const bool gapsOff = coop::config::ResolveFlag(coop::config_registry::rows::entity_gaps_off);  // [dev] red
+    if (Off() || gapsOff || !s || !s->connected() || s->role() != N::Role::Host || slot < 1 ||
+        slot >= coop::players::kMaxPeers)
+        return;
+    ue_wrap::FVector covered[coop::players::kMaxPeers]{};
+    int nCovered = 0, rains = 0;
+    for (void* r : ue_wrap::reflection::FindObjectsByClass(L"event_fleshRain_C")) {
+        if (!r || !ue_wrap::reflection::IsLive(r) || ue_wrap::reflection::NameStartsWith(ue_wrap::reflection::NameOf(r), L"Default__"))
+            continue;
+        ++rains;
+        const uint8_t served = SP::ServedSlot(r);
+        void* const body = served == 0 ? coop::players::Registry::Get().Local()
+                                       : coop::puppet_drive::Puppet(served).GetActor();
+        if (body && nCovered < coop::players::kMaxPeers && E::TryGetActorLocation(body, covered[nCovered])) ++nCovered;
+    }
+    if (rains == 0) return;
+    N::EventCuePayload p{};
+    p.cueId = kCueFleshRain;
+    const bool sent = s->SendReliableToSlot(slot, N::ReliableKind::EventCue, &p, sizeof(p));
+    void* const pup = coop::puppet_drive::Puppet(slot).GetActor();
+    ue_wrap::FVector at{};
+    bool shared = !pup || !E::TryGetActorLocation(pup, at);
+    for (int i = 0; i < nCovered && !shared; ++i) shared = Near(at, covered[i]);
+    bool served = false;
+    if (!shared && SP::SeamsReady(SP::kPlayerCamera)) {
+        void* const rain = ue_wrap::flesh_rain::Begin();
+        g_ours = rain;
+        const bool begun = rain && ue_wrap::flesh_rain::Finish(rain, /*clumps=*/true);
+        g_ours = nullptr;
+        served = begun && SP::Serve(rain, static_cast<uint8_t>(slot), SP::kPlayerCamera);
+        if (begun && !served) ue_wrap::engine::DestroyActor(rain);
+        if (served) ++g_served;
+    }
+    UE_LOGI("flesh_rain_sync: slot %d's world is ready during %d rain(s) -- the intro sent (ok=%d), %s", slot, rains,
+            sent ? 1 : 0, shared ? "it stands under one" : served ? "a rain begun for it" : "no rain could be begun for it");
 }
 
 void OnDisconnect() { g_session.store(nullptr, std::memory_order_release); }

@@ -10,14 +10,19 @@
 // The lanes:
 //   - The triggers (trigger_bloodSkeleton_C, stepper_C, roz_anim_C's runTrigger, the ship's sphere): HOST, its run is sent
 //     (kCueBlood, kCueStepper, kCueRoz, kCueRozHit, at the actor); CLIENT, the copy nearest the place runs it, and a run of
-//     its own is cancelled and asked of the host (AnomalyAsk ops 6 to 9), which runs its own and so sends it.
+//     its own is cancelled and asked of the host (AnomalyAsk ops 6 to 9), which runs its own and so sends it. A level
+//     sound trigger (trigger_sound_C, kCueSound) is relayed the same, a client's own run only cancelled: the box that
+//     fires it on the host sees the client's puppet.
 //   - The hill roller: HOST, its box's run sends its place (kCueRumble); CLIENT, a copy made there plays the rumble (its
 //     spawn refused, coop/world/spawn_authority) and ends with the sound.
+
+// More lanes:
 //   - The sky UFOs: a client's own jump (timer1) is refused; HOST, each jump sends the UFO's place before and after
 //     (kCueUfoFrom, kCueUfoTo); CLIENT, the UFO nearest the first is set at the second.
 //   - The puddle (greenfireChecker_C's roll), the flickering figure (ticker_bp7Spawner_C) and the major error
 //     (ticker_tick_C): a client's roll is refused; HOST, a born one is sent (kCuePuddle, kCueFigure, kCueError); CLIENT,
 //     one is made here, each chasing, flickering for or ending this player's game as the host's does its own.
+//   - The Halloween master's hourly garbage clump falls about player 0: HOST, one more about each other player.
 // Game thread.
 
 #include <cstdint>
@@ -39,6 +44,7 @@ inline constexpr uint32_t kCueFigure = 190;
 inline constexpr uint32_t kCuePuddle = 191;
 inline constexpr uint32_t kCueUfoFrom = 192;
 inline constexpr uint32_t kCueUfoTo = 193;
+inline constexpr uint32_t kCueSound = 194;   // a level sound trigger (trigger_sound_C) ran on the host
 
 // [dev] entity_gaps_off (the drill's red): nothing watched or sent, as before.
 bool Active();
@@ -54,5 +60,6 @@ void OnDisconnect();
 uint32_t DevSent();
 uint32_t DevApplied();
 uint32_t DevAsks();
+uint32_t DevClumpsShared();   // HOST: Halloween clumps made about the other players
 
 }  // namespace coop::world_relay_sync

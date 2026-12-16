@@ -16,6 +16,7 @@
 #include "coop/net/protocol.h"
 #include "coop/net/session.h"
 #include "coop/player/players_registry.h"
+#include "coop/player/remote_player.h"
 #include "coop/world/anomaly_ask.h"
 #include "ue_wrap/core/call.h"
 #include "ue_wrap/core/class_resolve.h"
@@ -45,6 +46,7 @@ namespace sg = ue_wrap::script_gate;
 UE_FACT_FN(kRowBlood, "world_relay_sync", L"trigger_bloodSkeleton_C", L"runTrigger", Declared);
 UE_FACT_FN(kRowStepper, "world_relay_sync", L"stepper_C", L"runTrigger", Declared);
 UE_FACT_FN(kRowRoz, "world_relay_sync", L"roz_anim_C", L"runTrigger", Declared);
+UE_FACT_FN(kRowSound, "world_relay_sync", L"trigger_sound_C", L"runTrigger", Declared);
 UE_FACT_FN(kRowRozHit, "world_relay_sync", L"roz_anim_C",
            L"BndEvt__Sphere_K2Node_ComponentBoundEvent_0_ComponentBeginOverlapSignature__DelegateSignature", Declared);
 UE_FACT_FN(kRowRollerSpawn, "world_relay_sync", L"hillRollerSpawner_C", L"Spawn", Declared);
@@ -52,6 +54,7 @@ UE_FACT_FN(kRowUfoJump, "world_relay_sync", L"skyUfo_C", L"timer1", Declared);
 UE_FACT_FN(kRowErrorBegin, "world_relay_sync", L"NewBlueprint17_C", L"ReceiveBeginPlay", Declared);
 UE_FACT_FN(kRowFigureBegin, "world_relay_sync", L"NewBlueprint7_C", L"ReceiveBeginPlay", Declared);
 UE_FACT_FN(kRowPuddleBegin, "world_relay_sync", L"puddle_C", L"ReceiveBeginPlay", Declared);
+UE_FACT_FN(kRowClumpBegin, "world_relay_sync", L"prop_garbageClump_C", L"ReceiveBeginPlay", Declared);
 
 constexpr int kTagBase = 0x57520000;    // 'WR', then the row
 constexpr float kMatchCm = 500.f;
@@ -63,7 +66,7 @@ struct Trig {
     const ue_wrap::facts::Function* row;
     const wchar_t* cls;
     uint32_t cue;
-    uint8_t op;
+    uint8_t op;    // 0: a client's own run is only cancelled (the host's box, seeing its puppet, runs it there)
     bool sphere;   // an overlap: its OtherActor is a player here
 };
 const Trig kTrigs[] = {
@@ -71,13 +74,16 @@ const Trig kTrigs[] = {
     {&kRowStepper, L"stepper_C", kCueStepper, N::kAnomalyAskStepper, false},
     {&kRowRoz, L"roz_anim_C", kCueRoz, N::kAnomalyAskRoz, false},
     {&kRowRozHit, L"roz_anim_C", kCueRozHit, N::kAnomalyAskRozHit, true},
+    {&kRowSound, L"trigger_sound_C", kCueSound, 0, false},
 };
 constexpr int kTrigCount = static_cast<int>(sizeof(kTrigs) / sizeof(kTrigs[0]));
-enum Extra { kXRoller = kTrigCount, kXUfo, kXError, kXFigure, kXPuddle, kXCount };
+enum Extra { kXRoller = kTrigCount, kXUfo, kXError, kXFigure, kXPuddle, kXClump, kXCount };
 
 std::atomic<N::Session*> g_session{nullptr};
 bool g_watched = false;
 bool g_applying = false;                  // CLIENT: our own replay runs
+bool g_sharing = false;                   // HOST: the clumps we make for the other players are being born
+uint32_t g_clumpsShared = 0;
 std::unordered_map<void*, ue_wrap::FVector> g_ufoFrom;   // HOST: a UFO's place before its jump
 bool g_haveFrom = false;                  // CLIENT: a UFO's place before a jump, awaiting its after
 ue_wrap::FVector g_from{};
@@ -153,7 +159,7 @@ sg::Verdict OnTrigPre(const sg::Call& c) {
         return sg::Verdict::Run;
     }
     if (!Live(N::Role::Client)) return sg::Verdict::Run;
-    if (t.sphere && other != coop::players::Registry::Get().Local()) return sg::Verdict::Cancel;
+    if ((t.sphere && other != coop::players::Registry::Get().Local()) || t.op == 0) return sg::Verdict::Cancel;
     const bool sent = coop::anomaly_ask::Send(t.op, at.X, at.Y, at.Z);
     ++g_asks;
     UE_LOGI("world_relay: CLIENT %ls's run (op %u) at (%.0f, %.0f, %.0f) -- asked of the host (sent=%d)", t.cls, t.op, at.X,
@@ -173,6 +179,58 @@ sg::Verdict OnExtraGate(const sg::Call& c) {
     return sg::Verdict::Run;
 }
 
+float FloatOf(void* o, const wchar_t* name) {
+    const int32_t off = o ? R::FindPropertyOffset(R::ClassOf(o), name) : -1;
+    float v = 0.f;
+    if (off >= 0) std::memcpy(&v, static_cast<uint8_t*>(o) + off, sizeof(v));
+    return v;
+}
+
+int ByteOf(void* o, const wchar_t* name) {
+    const int32_t off = o ? R::FindPropertyOffset(R::ClassOf(o), name) : -1;
+    return off >= 0 ? static_cast<uint8_t*>(o)[off] : -1;
+}
+
+void PrepClump(void* a) {
+    const int32_t t = R::FindPropertyOffset(R::ClassOf(a), L"chiptype");
+    const int32_t l = R::FindPropertyOffset(R::ClassOf(a), L"lifespan");
+    const float life = 600.f;
+    if (t >= 0) static_cast<uint8_t*>(a)[t] = 5;
+    if (l >= 0) std::memcpy(static_cast<uint8_t*>(a) + l, &life, sizeof(life));
+}
+
+void* Make(const wchar_t* cls, const ue_wrap::FVector& at, void (*prep)(void*));
+
+// HOST: the Halloween master's hourly garbage clump (chip type 5, a 600 s life: no other maker gives a clump that life)
+// falls about player 0; each other player whose world is ready gets one at the same offset from its body.
+void ShareClump(void* clump, const ue_wrap::FVector& at) {
+    if (g_sharing || ByteOf(clump, L"chiptype") != 5 || std::fabs(FloatOf(clump, L"lifespan") - 600.f) > 0.5f) return;
+    N::Session* const s = Live(N::Role::Host);
+    void* const me = coop::players::Registry::Get().Local();
+    ue_wrap::FVector mine{};
+    if (!s || !me || !E::TryGetActorLocation(me, mine)) return;
+    int made = 0;
+    g_sharing = true;
+    for (int slot = 1; slot < static_cast<int>(N::kMaxPeers); ++slot) {
+        coop::RemotePlayer* const rp = coop::players::Registry::Get().Puppet(static_cast<uint8_t>(slot));
+        void* const body = rp ? rp->GetActor() : nullptr;
+        ue_wrap::FVector b{};
+        if (!s->IsSlotWorldReady(slot)) continue;
+        if (!body || !R::IsLive(body) || !E::TryGetActorLocation(body, b)) {
+            UE_LOGW("world_relay: HOST no Halloween clump for slot %d: its body is not here", slot);
+            continue;
+        }
+        const ue_wrap::FVector put{b.X + at.X - mine.X, b.Y + at.Y - mine.Y, b.Z + at.Z - mine.Z};
+        const bool ok = Make(L"prop_garbageClump_C", put, &PrepClump) != nullptr;
+        made += ok ? 1 : 0;
+        UE_LOGI("world_relay: HOST a Halloween clump for slot %d at (%.0f, %.0f, %.0f) (ok=%d)", slot, put.X, put.Y, put.Z,
+                ok ? 1 : 0);
+    }
+    g_sharing = false;
+    g_clumpsShared += static_cast<uint32_t>(made);
+    UE_LOGI("world_relay: HOST the Halloween master's clump fell about the host -- %d more about the other players", made);
+}
+
 void OnExtraPost(const sg::Call& c) {
     N::Session* const s = Live(N::Role::Host);
     ue_wrap::FVector at{};
@@ -190,6 +248,7 @@ void OnExtraPost(const sg::Call& c) {
         case kXError: Send(*s, kCueError, at, "the major error"); break;
         case kXFigure: Send(*s, kCueFigure, at, "the flickering figure"); break;
         case kXPuddle: Send(*s, kCuePuddle, at, "a green-fire puddle"); break;
+        case kXClump: ShareClump(c.object, at); break;
         default: break;
     }
 }
@@ -246,12 +305,13 @@ void Tick() {
          sg::WatchName(kRowUfoJump, kTagBase + kXUfo, &OnExtraGate, &OnExtraPost) &&
          sg::WatchName(kRowErrorBegin, kTagBase + kXError, nullptr, &OnExtraPost) &&
          sg::WatchName(kRowFigureBegin, kTagBase + kXFigure, nullptr, &OnExtraPost) &&
-         sg::WatchName(kRowPuddleBegin, kTagBase + kXPuddle, nullptr, &OnExtraPost);
+         sg::WatchName(kRowPuddleBegin, kTagBase + kXPuddle, nullptr, &OnExtraPost) &&
+         sg::WatchName(kRowClumpBegin, kTagBase + kXClump, nullptr, &OnExtraPost);
     if ((g_watched = ok)) UE_LOGI("world_relay: the relayed triggers, the rumble, the sky UFOs' jumps and the rolled visitors are watched");
 }
 
 bool OnCue(const N::EventCuePayload& p) {
-    if (p.cueId < kCueBlood || p.cueId > kCueUfoTo) return false;
+    if ((p.cueId < kCueBlood || p.cueId > kCueUfoTo) && p.cueId != kCueSound) return false;
     if (!Active() || !std::isfinite(p.x) || !std::isfinite(p.y) || !std::isfinite(p.z)) return true;
     const ue_wrap::FVector at{p.x, p.y, p.z};
     ++g_applied;
@@ -306,5 +366,6 @@ void OnDisconnect() {
 uint32_t DevSent() { return g_sent; }
 uint32_t DevApplied() { return g_applied; }
 uint32_t DevAsks() { return g_asks; }
+uint32_t DevClumpsShared() { return g_clumpsShared; }
 
 }  // namespace coop::world_relay_sync

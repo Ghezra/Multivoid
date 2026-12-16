@@ -519,6 +519,10 @@ void Tick(coop::net::Session* session) {
         OpenStep(*session, host, t);
         return;
     }
+    if (PartialsMode()) {
+        PartialsStep(*session, host, t);
+        return;
+    }
     if (ArirShipMode()) {
         ArirShipStep(*session, host, t);
         return;

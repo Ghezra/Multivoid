@@ -762,6 +762,8 @@ inline constexpr RefFn kRefFns[] = {
     {L"roz_anim_c", L"runtrigger", L"roz_anim_c.runtrigger", 0xce1a7ca786fd2555ull, 0xff888d8cd71d328bull},
     {L"stepper_c", L"runtrigger", L"stepper_c.runtrigger", 0xce1a7ca786fd2555ull, 0x4ec22ccff34d0857ull},
     {L"trigger_bloodskeleton_c", L"runtrigger", L"trigger_bloodskeleton_c.runtrigger", 0xce1a7ca786fd2555ull, 0xb567470e0feb2bd0ull},
+    {L"prop_garbageclump_c", L"receivebeginplay", L"prop_garbageclump_c.receivebeginplay", 0x6a2d5d90ab51fa2dull, 0x5f3af358ff4e0f5dull},
+    {L"trigger_sound_c", L"runtrigger", L"trigger_sound_c.runtrigger", 0xce1a7ca786fd2555ull, 0xeb93c74228b3b30cull},
     {L"npc_krampus_c", L"executeubergraph_npc_krampus", L"npc_krampus_c.executeubergraph_npc_krampus", 0xd3c93c9d2749b427ull, 0xe1e5f2c4ffb8d372ull},
     {L"npc_zombie_c", L"executeubergraph_npc_zombie", L"npc_zombie_c.executeubergraph_npc_zombie", 0xd3c93c9d2749b427ull, 0x46f820d00a32a62bull},
     {L"npc_zombie_corpse_c", L"executeubergraph_npc_zombie_corpse", L"npc_zombie_corpse_c.executeubergraph_npc_zombie_corpse", 0xd3c93c9d2749b427ull, 0x8a7759fba77d0fafull},
