@@ -252,6 +252,50 @@ bool JudgeWashed(const State& before, const State& now, const State& client) {
     return before.v[0] == 1.f && before.v[1] == 0.f && now.v[0] == 0.f && now.v[1] == 1.f && Same(client, now);
 }
 
+// husk: the host runs a step on its upright banana husk as slot 1's puppet, as the puppet's footsteps would: no machine but
+// the stepper's runs it, so the husk stays (v0-v2 its place) on the host and the client.
+void HostPuppetStep(void* husk) {
+    coop::RemotePlayer* const rp = coop::players::Registry::Get().Puppet(1);
+    void* const body = rp && rp->valid() ? rp->GetActor() : nullptr;
+    FVector at{};
+    E::TryGetActorLocation(husk, at);
+    ue_wrap::ParamFrame f(R::FindDispatchFunctionCached(R::ClassOf(husk), L"steppedOn"));
+    const bool ran = body && f.valid() && f.Set<void*>(L"player", body) &&
+                     ue_wrap::hit_result::Write(f, L"hit", husk, E::RootComponentOf(husk), at) && ue_wrap::Call(husk, f);
+    UE_LOGI("[SIBLING] host: slot 1's puppet stepped on the husk ran=%d", ran ? 1 : 0);
+}
+bool ReadPlace(void* a, State& s) {
+    FVector at{};
+    if (!a || !E::TryGetActorLocation(a, at)) return false;
+    s = State{{at.X, at.Y, at.Z}};
+    return true;
+}
+// Sideways only: the husk may still be settling from its birth when the "before" is read; a step's kick is along the floor.
+float Apart(const State& a, const State& b) {
+    return std::sqrt((a.v[0] - b.v[0]) * (a.v[0] - b.v[0]) + (a.v[1] - b.v[1]) * (a.v[1] - b.v[1]));
+}
+bool JudgeStill(const State& before, const State& now, const State& client) { return Apart(before, now) < 3.f && Apart(now, client) < 30.f; }
+
+// jarorigin: the dirty jar's wash by its other water entry (enterWaterOrigin), on both copies, judged as dirtyjar.
+bool WashOrigin(void* jar) { return Call0(jar, L"enterWaterOrigin"); }
+void HostWashOrigin(void* jar) { UE_LOGI("[SIBLING] host: the jar's origin wash ran=%d", WashOrigin(jar) ? 1 : 0); }
+
+// coffee: the client's eat of its copy of the host's coffee leaves one empty cup (a prop_C, row cup) by it, the host's, on
+// both. v0 the coffee alive, v1 the cups within 1.5 m of where it stood.
+bool Drink(void* coffee) { return Call0(coffee, L"eaten"); }
+bool ReadCups(void* a, State& s) {
+    static FVector spot{};
+    static bool    have = false;
+    if (a && E::TryGetActorLocation(a, spot)) have = true;
+    if (!have) return false;
+    s.v[0] = a ? 1.f : 0.f;
+    s.v[1] = static_cast<float>(CountNear(L"prop_C", spot, 150.f, L"cup"));
+    return true;
+}
+bool JudgeCup(const State& before, const State& now, const State& client) {
+    return before.v[1] == 0.f && now.v[1] == 1.f && client.v[1] == 1.f;
+}
+
 struct Arm {
     const char*    name;
     const wchar_t* cls;
@@ -296,6 +340,14 @@ const Arm kArms[] = {
     {"dirtyjar", L"prop_dirtyjar_C", &Wash, &ReadJar, &JudgeWashed,
      "the jar's wash on both copies: the host's dirty jar alive and clean jars by it before, now, and the client's", nullptr,
      nullptr, nullptr, &HostWash},
+    {"husk", L"prop_bananaHusk_C", nullptr, &ReadPlace, &JudgeStill,
+     "slot 1's puppet's step on the host's husk: the host's husk place before, now, and the client's", nullptr, nullptr, nullptr,
+     &HostPuppetStep},
+    {"jarorigin", L"prop_dirtyjar_C", &WashOrigin, &ReadJar, &JudgeWashed,
+     "the jar's origin wash on both copies: the host's dirty jar alive and clean jars by it before, now, and the client's",
+     nullptr, nullptr, nullptr, &HostWashOrigin},
+    {"coffee", L"prop_food_coffeeCup_C", &Drink, &ReadCups, &JudgeCup,
+     "the client's drink of its coffee: the host's coffee alive and cups by it before, now, and the client's"},
 };
 
 const Arm* TheArm() {

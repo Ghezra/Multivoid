@@ -7,7 +7,7 @@
 // machine that did it: the flip moved one copy the host's drive put back, the pieces and the loot stood there alone. Now a client's
 // press is cancelled and asked (Apply::HostRun): the host runs it on its copy for the asker's body, inside its feedback scope, and
 // what it makes is its birth. A client's swing at a Tio is the hit lane's (coop/player/hit_intent), not asked here. A client's
-// copy of a shared prop also runs none of the host's bodies below (a dirty jar's wash, a soft physgun's tick and charge, an IGP's
+// copy of a shared prop also runs none of the host's bodies below (a dirty jar's wash by either water entry, a soft physgun's tick and charge, an IGP's
 // and a gravity gun's microwave, a gray boar's drive and punch, a popcorn bag's pops): the host's result crosses as its births,
 // destroys and poses, and a copy of the client's own keeps its body. The host asks of a press what the game's own body asks of its caller: a flip's asker holds a
 // spatula, a safe is locked and its typed code is the safe's `password` (a hack types none: the asker holds a hacksaw).
@@ -22,6 +22,7 @@
 #include "coop/net/protocol.h"
 #include "coop/net/session.h"
 #include "coop/player/hand_item.h"
+#include "coop/player/players_registry.h"
 #include "coop/props/prop_act_families.h"
 #include "coop/props/prop_act_judge.h"
 #include "coop/props/prop_act_request.h"
@@ -33,12 +34,14 @@
 #include "ue_wrap/core/component_calls.h"
 #include "ue_wrap/core/log.h"
 #include "ue_wrap/core/reflection.h"
+#include "ue_wrap/core/reflection_props.h"
 #include "ue_wrap/core/script_gate.h"
 #include "ue_wrap/engine/engine.h"
 #include "ue_wrap/engine/engine_attach.h"
 #include "ue_wrap/engine/hit_result.h"
 #include "ue_wrap/facts/function_row.h"
 
+#include <cstring>
 #include <optional>
 #include <string>
 #include <unordered_set>
@@ -70,6 +73,10 @@ UE_FACT_FN(kRowSliceGib, "prop_act_touch", L"prop_bloodGib_C", L"slice", Declare
 UE_FACT_FN(kRowSafeOpened, "prop_act_touch", L"prop_safe_C", L"opened", Declared);
 // The bodies of the host's alone.
 UE_FACT_FN(kRowJarWater, "prop_act_touch", L"prop_dirtyjar_C", L"enteredTheWater", Declared);
+UE_FACT_FN(kRowJarWaterOrigin, "prop_act_touch", L"prop_dirtyjar_C", L"enterWaterOrigin", Declared);
+UE_FACT_FN(kRowStepHusk, "prop_act_touch", L"prop_bananaHusk_C", L"steppedOn", Declared);
+UE_FACT_FN(kRowStepBego, "prop_act_touch", L"prop_bego_C", L"steppedOn", Declared);
+UE_FACT_FN(kRowStepSoap, "prop_act_touch", L"prop_food_soap_C", L"steppedOn", Declared);
 UE_FACT_FN(kRowSoftTick, "prop_act_touch", L"prop_physgun_soft_C", L"ReceiveTick", Declared);
 UE_FACT_FN(kRowSoftCharge, "prop_act_touch", L"prop_physgun_soft_C", L"microwaveElec", Declared);
 UE_FACT_FN(kRowIgpMicrowave, "prop_act_touch", L"prop_igp_C", L"microwave", Declared);
@@ -96,6 +103,7 @@ constexpr float kFlipUp = 300.f;     // cm/s added up
 constexpr float kFlipSpin = 300.f;   // deg/s added about the asker's facing
 constexpr const char* kDead = "a client's press on a prop runs on its own copy alone, unasked, and what it makes stands there alone";
 constexpr const char* kGateDead = "a client's copy runs a body that is the host's, and makes or moves what the host's copy made";
+constexpr const char* kStepDead = "a remote player's puppet steps on a husk, bego or soap on every machine: each punches it and kicks its copy";
 
 bool AskOff() {
     static const bool s = coop::config::ResolveFlag(coop::config_registry::rows::prop_act_port_ask_off);
@@ -226,6 +234,19 @@ sg::Verdict PreSafe(const sg::Call& c) {
 
 // CLIENT: a body of the host's alone, on a copy of the host's prop; a copy with no shared element id is this client's own and keeps
 // its body (a soft physgun in this player's own hand, its gravity gun that player's birth).
+// A step on a banana husk, a bego or a soap punches the stepper and kicks the item. A remote player's puppet steps too (its
+// footsteps run the game's own step), so each machine runs its own player's step alone: the stepper's machine punches its player
+// and kicks its copy, whose motion the body push carries. The red (step_own_off) lets a puppet's step run.
+sg::Verdict PreOwnStep(const sg::Call& c) {
+    static const bool off = coop::config::ResolveFlag(coop::config_registry::rows::step_own_off);
+    static R::ParamOffset sPlayer(L"player");
+    const int32_t at = c.function ? sPlayer.Of(c.function) : -1;
+    void* stepper = nullptr;
+    if (off || at < 0 || !c.locals) return sg::Verdict::Run;
+    std::memcpy(&stepper, c.locals + at, sizeof(stepper));
+    return stepper && stepper != coop::players::Registry::Get().Local() ? sg::Verdict::Cancel : sg::Verdict::Run;
+}
+
 sg::Verdict PreHostOnly(const sg::Call& c) {
     EL::ElementId eid = EL::kInvalidId;
     if (!K::IsClient() || GateOff() || !PF::SharedTarget(c.object, EL::ElementType::Prop, eid)) return sg::Verdict::Run;
@@ -337,6 +358,10 @@ const PF::WatchDef kWatches[] = {
     {kRowSliceGib, kTagBase + 10, &PreSlice, "blood gib slice", kDead},
     {kRowSafeOpened, kTagBase + 11, &PreSafe, "safe opening", kDead, &PostSafe},
     {kRowJarWater, kTagBase + 12, &PreHostOnly, "dirty jar wash", kGateDead},
+    {kRowJarWaterOrigin, kTagBase + 20, &PreHostOnly, "dirty jar wash (its water origin)", kGateDead},
+    {kRowStepHusk, kTagBase + 21, &PreOwnStep, "banana husk step", kStepDead},
+    {kRowStepBego, kTagBase + 22, &PreOwnStep, "bego step", kStepDead},
+    {kRowStepSoap, kTagBase + 23, &PreOwnStep, "soap step", kStepDead},
     {kRowSoftTick, kTagBase + 13, &PreHostOnly, "soft physgun tick", kGateDead},
     {kRowSoftCharge, kTagBase + 14, &PreHostOnly, "soft physgun charge", kGateDead},
     {kRowIgpMicrowave, kTagBase + 15, &PreHostOnly, "IGP blast", kGateDead},
