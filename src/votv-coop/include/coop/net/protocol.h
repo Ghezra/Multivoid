@@ -3740,6 +3740,10 @@ inline constexpr uint8_t kAnomalyAskNisseWoken = 2;  // the sender woke with the
 inline constexpr uint8_t kAnomalyAskPumpkinTake = 3; // the sender took the Halloween pumpkin at the place
 inline constexpr uint8_t kAnomalyAskTreeGifts = 4;   // the sender slept through midnight with the Christmas tree up
 inline constexpr uint8_t kAnomalyAskMurderfurDig = 5;  // the sender dug the buried murderfur at the place
+inline constexpr uint8_t kAnomalyAskBloodSkeleton = 6; // the blood skeleton's trigger at the place ran on the sender
+inline constexpr uint8_t kAnomalyAskStepper = 7;       // the stepper at the place was triggered on the sender
+inline constexpr uint8_t kAnomalyAskRoz = 8;           // the Rozital ship at the place was triggered on the sender
+inline constexpr uint8_t kAnomalyAskRozHit = 9;        // the sender entered the Rozital ship's sphere at the place
 struct AnomalyAskPayload {
     uint8_t op;          // kAnomalyAsk*
     uint8_t pad[3];

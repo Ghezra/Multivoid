@@ -192,6 +192,7 @@
 #include "coop/world/cookier_sync.h"
 #include "coop/creatures/murderfur_sync.h"
 #include "coop/world/screen_visit_sync.h"
+#include "coop/world/world_relay_sync.h"
 #include "coop/creatures/kerfur_camera.h"   // a client's Omega camera on its laptop list
 #include "coop/world/arir_rep_sync.h"   // the Arirals' reputation is the host's
 #include "coop/creatures/arir_feed.h"      // the hunting Ariral's grab at a client's hand is the host's
@@ -460,6 +461,7 @@ DisconnectStats DisconnectAll(DisconnectEdge edge) {
     coop::cookier_sync::OnDisconnect();
     coop::murderfur_sync::OnDisconnect();
     coop::screen_visit_sync::OnDisconnect();
+    coop::world_relay_sync::OnDisconnect();
     coop::kerfur_hold_sync::OnDisconnect();
     coop::building_ask::OnDisconnect();
     coop::wall_preview_sync::OnDisconnect();  // the previews shown

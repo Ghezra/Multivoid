@@ -8,6 +8,7 @@
 #include "coop/net/protocol.h"
 #include "coop/net/session.h"
 #include "coop/world/hexpillar_sync.h"
+#include "coop/world/world_relay_sync.h"
 
 #include "ue_wrap/core/log.h"
 
@@ -60,6 +61,10 @@ void OnAsk(N::Session&, uint8_t slot, const N::AnomalyAskPayload& p) {
         case N::kAnomalyAskPumpkinTake: coop::halloween_sync::OnTakeAsk(slot, p.x, p.y, p.z); break;
         case N::kAnomalyAskTreeGifts: coop::nisse_sync::OnGiftsAsk(slot); break;
         case N::kAnomalyAskMurderfurDig: coop::murderfur_sync::OnDigAsk(slot, p.x, p.y, p.z); break;
+        case N::kAnomalyAskBloodSkeleton:
+        case N::kAnomalyAskStepper:
+        case N::kAnomalyAskRoz:
+        case N::kAnomalyAskRozHit: coop::world_relay_sync::OnTriggerAsk(slot, p.op, p.x, p.y, p.z); break;
         default: UE_LOGW("anomaly_ask: slot %u's ask refused: op %u names no act", slot, p.op); break;
     }
 }

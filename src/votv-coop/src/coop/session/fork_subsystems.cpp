@@ -12,6 +12,7 @@
 #include "coop/world/cookier_sync.h"        // the Cookier's walk on every machine
 #include "coop/creatures/murderfur_sync.h"  // the murderfur's dig is the host's
 #include "coop/world/screen_visit_sync.h"   // the signal screen's visitors on every machine
+#include "coop/world/world_relay_sync.h"    // world acts the host runs, shown on every peer
 #include "coop/creatures/firetank_sync.h"  // the Firetank's flame on every machine
 #include "coop/creatures/wisp_zap_sync.h"  // the Thunder Wisp's zap on every machine
 #include "coop/world/alien_dropper_sync.h"  // the alien dropper's hints, power and heal on every machine
@@ -129,6 +130,7 @@ void Install(coop::net::Session& session) {
     coop::cookier_sync::Install(&session);        // the Cookier's walk on every machine
     coop::murderfur_sync::Install(&session);      // the murderfur's dig is the host's
     coop::screen_visit_sync::Install(&session);   // the signal screen's visitors on every machine
+    coop::world_relay_sync::Install(&session);    // world acts the host runs, shown on every peer
     coop::gray_sync::Install(&session);      // the Grays' touch and ATV lockout on every machine
     coop::anomaly_ask::Install(&session);    // a client asks the host to run an Anomalous act
     coop::hexpillar_sync::Install(&session); // the basalt pillars are the host's
@@ -246,6 +248,7 @@ void Tick(coop::net::Session& session) {
     coop::cookier_sync::Tick();
     coop::murderfur_sync::Tick();
     coop::screen_visit_sync::Tick();
+    coop::world_relay_sync::Tick();
     coop::gray_sync::Tick();
     coop::halloween_sync::Tick();
     coop::hexpillar_sync::Tick();

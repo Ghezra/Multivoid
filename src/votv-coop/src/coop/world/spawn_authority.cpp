@@ -282,6 +282,17 @@ UE_FACT_FN(kRowMfDamageA, "spawn_authority", L"murderKerfur_C", L"a__damage__Eve
 // on every machine; the host's box takes every player's body. The TARDIS leaves 10 s after anything enters its sphere:
 // a client's copy leaves at the host's word (coop/world/screen_visit_sync).
 UE_FACT_FN(kRowFleshroomSpit, "spawn_authority", L"fleshroom_C", L"spitOut", Declared);
+// The world's rolls a client made apart: the green-fire puddle's (greenfireChecker_C's tick), the two 1-in-2^32 easter eggs'
+// (ticker_bp7Spawner_C, ticker_tick_C), and a sky UFO's jump (timer1); the host's are made on every client
+// (coop/world/world_relay_sync). A client's copy of the hill roller sounds its rumble alone: its spawn and its box run none.
+UE_FACT_FN(kRowPuddleRoll, "spawn_authority", L"greenfireChecker_C", L"ReceiveTick", Declared);
+UE_FACT_FN(kRowFigureRoll, "spawn_authority", L"ticker_bp7Spawner_C", L"ReceiveTick", Declared);
+UE_FACT_FN(kRowErrorRoll, "spawn_authority", L"ticker_tick_C", L"ReceiveTick", Declared);
+UE_FACT_FN(kRowUfoJump, "spawn_authority", L"skyUfo_C", L"timer1", Declared);
+UE_FACT_FN(kRowRollerSpawn, "spawn_authority", L"hillRollerSpawner_C", L"Spawn", Declared);
+UE_FACT_FN(kRowRollerBox, "spawn_authority", L"hillRollerSpawner_C",
+           L"BndEvt__hillRollerSpawner_Box_K2Node_ComponentBoundEvent_1_ComponentBeginOverlapSignature__DelegateSignature",
+           Declared);
 UE_FACT_FN(kRowGhostcarBox, "spawn_authority", L"ghostcarSpawner_C",
            L"BndEvt__ghostcarSpawner_spawn_K2Node_ComponentBoundEvent_0_ComponentBeginOverlapSignature__DelegateSignature",
            Declared);
@@ -605,6 +616,12 @@ constexpr Row kRows[] = {
     {&kRowFleshroomSpit, "gap.fleshroom.spitOut"},
     {&kRowGhostcarBox, "gap.ghostcarSpawner.box"},
     {&kRowTardisSphere, "gap.tardis.sphere"},
+    {&kRowPuddleRoll, "gap.greenfireChecker.ReceiveTick"},
+    {&kRowFigureRoll, "gap.bp7Spawner.ReceiveTick"},
+    {&kRowErrorRoll, "gap.tickerTick.ReceiveTick"},
+    {&kRowUfoJump, "gap.skyUfo.timer1"},
+    {&kRowRollerSpawn, "gap.hillRoller.Spawn"},
+    {&kRowRollerBox, "gap.hillRoller.box"},
     {&kRowDropperBeginPlay, "alienDropper.ReceiveBeginPlay"},
     {&kRowDropperArrived, "alienDropper.Timeline_0__FinishedFunc"},
     {&kRowHordeBeginPlay, "zombieHorde.ReceiveBeginPlay"},

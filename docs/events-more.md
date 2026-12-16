@@ -224,6 +224,17 @@ toilet, which fades when that player sees it (`coop/world/screen_visit_sync`); a
 (`gaps`: one ghost car on every peer, the flesh room's spit refused on both clients, the TARDIS shown and gone and the
 Duende made on both; red `entity_gaps_off`: two cars on each client, no visitor on a client).
 
+The world acts that ran on one machine alone are the host's and shown on every peer (`coop/world/world_relay_sync`).
+The blood skeleton (which the signal screen's save calls), the steppers and the Rozital ship's run and attack are relayed
+triggers: the host's run is sent (`EventCue` 184 to 187) and each client runs its own copy; a client's own run, a stepper
+its level wiring fired or the ship's sphere its player entered, is cancelled and asked of the host (`AnomalyAsk` ops 6
+to 9). The hill roller's rumble (188) sounds on a copy that spawns nothing. A client's sky UFOs no longer jump on their
+own: each host jump is sent as the place before and after (192, 193). The green-fire puddle, the flickering figure and
+the major error are rolled by the host alone and made on each client (191, 190, 189), each chasing, flickering for or
+ending the game of that player as the host's does its own. `[V]` (`open`: the decal, the stepper slot 1 triggered, the
+ship's vanish, the rumble, the puddle and the figure on the clients, slot 1's four UFOs at the host's places after the
+jumps; red `entity_gaps_off`: none, the UFOs apart). A joiner's UFOs start where the host's save capture put them.
+
 ## Known limits
 
 A client's fridge knocks start one network trip after the host's: the host looks at its fridge every frame and sends a
@@ -246,6 +257,7 @@ knock the frame it starts. The fridge's quiet knock plays its sound alone on a c
 | the salt pile, the oil stains, the jumping alien | `coop/world/prank_sync`, `coop/creatures/npc_world_enum`, `coop/world/spawn_authority`; `coop/dev/entity_probe` (`pranks`) |
 | the Cookier | `coop/world/cookier_sync`; `coop/dev/entity_probe` (`p5`) |
 | the church and the fires | `coop/world/prank_sync`, `coop/world/spawn_authority`, `coop/creatures/npc_world_enum`; `coop/dev/entity_probe` (`church`) |
+| the blood skeleton, the steppers, the Rozital ship, the hill roller's rumble, the sky UFOs, the puddle, the easter eggs | `coop/world/world_relay_sync`, `coop/world/spawn_authority`; `coop/dev/entity_probe` (`open`) |
 | the flesh room, the ghost car, the TARDIS, the toilet Duende | `coop/world/screen_visit_sync`, `coop/world/spawn_authority`; `coop/dev/entity_probe` (`gaps`) |
 | the world's movers, the falling sky | `coop/world/prank_sync`, `coop/world/spawn_authority`; `coop/dev/entity_probe` (`apparitions`) |
 

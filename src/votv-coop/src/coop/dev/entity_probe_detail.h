@@ -453,6 +453,8 @@ void NisseStep(coop::net::Session& session, bool host, uint64_t t);
 bool P5Mode();      // entity_probe_35.cpp
 void P5Step(coop::net::Session& session, bool host, uint64_t t);
 bool GapsMode();    // entity_probe_36.cpp
+bool OpenMode();    // entity_probe_37.cpp
+void OpenStep(coop::net::Session& session, bool host, uint64_t t);
 void GapsStep(coop::net::Session& session, bool host, uint64_t t);
 void XmasGiftsStep(coop::net::Session& session, bool host, uint64_t t);
 void WispZapStep(coop::net::Session& session, bool host, uint64_t t);
