@@ -38,6 +38,7 @@
 #include "coop/creatures/erie_hunt_sync.h"
 #include "coop/creatures/funguy_sync.h"
 #include "coop/creatures/nisse_sync.h"
+#include "coop/world/cookier_sync.h"
 #include "coop/world/boar_war_sync.h"
 #include "coop/creatures/gray_sync.h"
 #include "coop/props/prop_act_self.h"
@@ -338,6 +339,7 @@ void OnReliable(const coop::net::EventCuePayload& payload) {
     if (coop::erie_hunt_sync::OnCue(payload)) return;  // the Erie zone's rise and the angry flesh's target
     if (coop::funguy_sync::OnCue(payload)) return;     // the Mushroom Duende's wake and voice
     if (coop::nisse_sync::OnCue(payload)) return;      // the Nisse's look and gift drop
+    if (coop::cookier_sync::OnCue(payload)) return;    // the Cookier's walk shown and ended
     if (coop::gray_sync::OnCue(payload)) return;      // the Grays' ATV lockout
     if (coop::hexpillar_sync::OnCue(payload)) return; // the basalt pillars' rise
     if (coop::agrav_sync::OnCue(payload)) return;  // the Ariral float's show

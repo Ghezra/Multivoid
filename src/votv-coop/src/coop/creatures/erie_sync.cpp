@@ -3,10 +3,17 @@
 // 0.9.0n eriePlushLive_C: actionOptionIndex (the pick-up) spawns its `erieDrag` class with its `rep`, puts it into the
 // player's hand (pickupObjectDirect) and ends itself. playerUsedOn with a food in the hand (and not already eating)
 // ends the food, plays its eat montage and runs addRep. addDamage runs bonked. slice(clean) mints an erieChop_C.
+// erieDrag_C's tick sphere-traces from its last place: a floor hit mints its `plushlive` class at the hit 35 cm up with
+// `rep` and `splatanim` (getupbelly while `followvelocity`, else getupback) and ends the drag; a wall hit the same with
+// `splatted`, then splat.
 
 #include "coop/creatures/erie_sync.h"
 
 #include "coop/player/hand_carry.h"
+#include "coop/config/config.h"
+#include "coop/config/config_registry.h"
+#include "coop/element/death_seam.h"
+#include "coop/world/world_actor_sync.h"
 #include "coop/element/intent_authority.h"
 #include "coop/element/registry.h"
 #include "coop/items/save_record_wire.h"
@@ -26,11 +33,14 @@
 #include "ue_wrap/engine/engine.h"
 #include "ue_wrap/engine/engine_mainplayer.h"
 #include "ue_wrap/engine/engine_pawn.h"
+#include "ue_wrap/core/fname_utils.h"
 #include "ue_wrap/facts/function_row.h"
 
 #include <chrono>
+#include <cmath>
 #include <functional>
 #include <cstring>
+#include <string>
 #include <vector>
 
 namespace coop::erie_sync {
@@ -50,8 +60,14 @@ UE_FACT_FN(kRowDamage, "erie_sync", L"eriePlushLive_C", L"addDamage", Declared);
 UE_FACT_FN(kRowSlice, "erie_sync", L"eriePlushLive_C", L"slice", Declared);
 constexpr int kTagAction = 0x45524931, kTagUsedOn = 0x45524932, kTagDamage = 0x45524933, kTagSlice = 0x45524934;  // 'ERI1'..
 
-enum Op : uint8_t { kFeed = 1, kBonk = 2, kSlice = 3 };
-enum Ans : uint8_t { kRefused = 0, kFed = 1 };
+enum Op : uint8_t { kFeed = 1, kBonk = 2, kSlice = 3, kTake = 4, kLand = 5 };
+enum Ans : uint8_t { kRefused = 0, kFed = 1, kTaken = 2 };
+constexpr float kLandReachCm = 8000.f;   // a landing the host takes lies within this of the carrier's body
+// The drag forms an Erie names in its `eriedrag`, by index on the wire.
+constexpr const wchar_t* kDragForms[] = {L"erieDrag_C", L"erieDrag_evil_C", L"erieDrag_good_C"};
+UE_FACT_FN(kRowDragTick, "erie_sync", L"erieDrag_C", L"ReceiveTick", Declared);
+constexpr int kTagDragTick = 0x45524935;   // 'ERI5'
+
 constexpr float kReachCm = 800.f;
 constexpr uint8_t kPickUp = 7;
 
@@ -63,6 +79,23 @@ int g_bypass = 0;   // reserved for a run of the game's own body on this copy by
 int g_pickUps = 0;
 ue_wrap::CachedObjRef g_food;
 uint32_t g_asked = 0, g_done = 0, g_refused = 0;
+// CLIENT: the drag this player carries, its last place and how it flew.
+ue_wrap::CachedObjRef g_drag;
+void* g_dragRaw = nullptr;              // the same, by address and slot: at its end the ref reads null
+int32_t g_dragIdx = -1;
+ue_wrap::FVector g_dragAt{};
+float g_dragYaw = 0.f;
+bool g_dragFollow = false;
+bool g_endWatched = false;
+// HOST: what each carrier took: the Erie's `rep`, its class and where it was taken.
+struct Carry {
+    bool on = false;
+    float rep = 0.f;
+    std::wstring cls;
+    ue_wrap::FVector at{};
+};
+Carry g_carry[N::kMaxPeers];
+uint32_t g_takes = 0, g_lands = 0, g_held = 0, g_landAsks = 0;
 
 bool IsHost() { return g_session && g_session->running() && g_session->role() == N::Role::Host; }
 bool IsClient() { return g_session && g_session->connected() && g_session->role() == N::Role::Client; }
@@ -105,10 +138,12 @@ SG::Verdict OnPre(const SG::Call& c) {
     switch (c.tag) {
     case kTagAction: {
         const int32_t off = g_actionOff.Of(c.function);
-        // The pick-up drags the Erie away as an erieDrag_C, a world actor a client's hand cannot carry for the others:
-        // a client's is cancelled, and the Erie stays where it is.
-        if (off >= 0 && c.locals && c.locals[off] == kPickUp && ParamObj(c, g_playerOff) == me && ++g_pickUps <= 3)
-            UE_LOGI("erie_sync: CLIENT this player's pick-up of the Erie eid %u is not run -- the host's drag is not carried", eid);
+        // The pick-up: asked of the host, which ends its Erie and answers with the drag this player then carries.
+        if (off >= 0 && c.locals && c.locals[off] == kPickUp && ParamObj(c, g_playerOff) == me) {
+            if (CarryActive() && !g_dragRaw) SendAsk(kTake, eid, 0.f, nullptr, "a pick-up");
+            else if (++g_pickUps <= 3)
+                UE_LOGI("erie_sync: CLIENT this player's pick-up of the Erie eid %u is not run", eid);
+        }
         return SG::Verdict::Cancel;
     }
     case kTagUsedOn: {
@@ -160,12 +195,108 @@ bool Run(void* obj, const wchar_t* fn, const std::function<void(ue_wrap::ParamFr
     return ue_wrap::Call(obj, pf);
 }
 
+float FloatOf(void* o, const wchar_t* name) {
+    const int32_t off = o ? R::FindPropertyOffset(R::ClassOf(o), name) : -1;
+    return off >= 0 ? *reinterpret_cast<const float*>(static_cast<const uint8_t*>(o) + off) : 0.f;
+}
+
+bool SetFloat(void* o, const wchar_t* name, float v) {
+    const int32_t off = o ? R::FindPropertyOffset(R::ClassOf(o), name) : -1;
+    if (off < 0) return false;
+    *reinterpret_cast<float*>(static_cast<uint8_t*>(o) + off) = v;
+    return true;
+}
+
+bool BoolOf(void* o, const wchar_t* name) {
+    int32_t off = -1;
+    uint8_t mask = 0;
+    return o && R::FindBoolProperty(R::ClassOf(o), name, off, mask) && off >= 0 && (static_cast<const uint8_t*>(o)[off] & mask);
+}
+
+// The drag form an Erie names in its `eriedrag` (a class property), by index; 0 when it names none known.
+uint8_t DragFormOf(void* erie) {
+    const int32_t off = erie ? R::FindPropertyOffset(R::ClassOf(erie), L"eriedrag") : -1;
+    void* const cls = off >= 0 ? *reinterpret_cast<void**>(static_cast<uint8_t*>(erie) + off) : nullptr;
+    for (uint8_t i = 0; cls && i < 3; ++i)
+        if (R::NameEquals(R::NameOf(cls), kDragForms[i])) return i;
+    return 0;
+}
+
+void AnswerTaken(int slot, float rep, uint8_t form) {
+    std::vector<uint8_t> b;
+    W::AppU8(b, kTaken);
+    W::AppF32(b, rep);
+    W::AppU8(b, form);
+    coop::blob_chunks::SendBlobToSlot(g_session, slot, N::ReliableKind::EriePlushAnswer, ++g_seq, b);
+}
+
+// HOST: the Erie a carrier's drag made, at `at` facing `yaw`: the class it was taken as, its kept `rep`, its get-up.
+bool MakeErie(int slot, const ue_wrap::FVector& at, float yaw, bool follow) {
+    Carry& c = g_carry[slot];
+    void* const cls = R::FindClass(c.cls.c_str());
+    void* const erie = cls ? E::BeginDeferredSpawn(cls, at, ue_wrap::FRotator{0.f, yaw, 0.f}) : nullptr;
+    if (!erie) return false;
+    SetFloat(erie, L"rep", c.rep);
+    const int32_t an = R::FindPropertyOffset(R::ClassOf(erie), L"splatanim");
+    if (an >= 0) {
+        const R::FName n = ue_wrap::fname_utils::StringToFName(follow ? L"getupbelly" : L"getupback");
+        std::memcpy(static_cast<uint8_t*>(erie) + an, &n, sizeof(n));
+    }
+    if (!E::FinishDeferredSpawn(erie, at, ue_wrap::FRotator{0.f, yaw, 0.f})) return false;
+    coop::world_actor_sync::HostEnrollExSpawn(erie);
+    c = Carry{};
+    return true;
+}
+
+// CLIENT: this player's drag ticks; its place and flight are kept for its landing.
+void OnDragTickPost(const SG::Call& c) {
+    if (c.tag != kTagDragTick || !c.object || c.object != g_drag.Get()) return;
+    E::TryGetActorLocation(c.object, g_dragAt);
+    ue_wrap::FRotator r{};
+    if (E::TryGetActorRotation(c.object, r)) g_dragYaw = r.Yaw;
+    g_dragFollow = BoolOf(c.object, L"followvelocity");
+}
+
+// CLIENT: this player's drag ended: it landed and made an Erie here, which is the host's to make. That one is ended and
+// the landing asked.
+void OnDragEnd(const coop::element::death_seam::ActorEnd& end) {
+    if (!g_dragRaw || end.actor != g_dragRaw || end.actorIndex != g_dragIdx || end.streamedOut || !IsClient()) return;
+    g_drag.Set(nullptr);
+    g_dragRaw = nullptr;
+    g_dragIdx = -1;
+    for (const wchar_t* cls : {L"eriePlushLive_C", L"eriePlushLive_evil_C", L"eriePlushLive_good_C"})
+        for (void* o : R::FindObjectsByClass(cls)) {
+            ue_wrap::FVector p{};
+            if (!o || !R::IsLive(o) || coop::world_actor_sync::IsMirroredActor(o) || R::NameStartsWith(R::NameOf(o), L"Default__") ||
+                !E::TryGetActorLocation(o, p))
+                continue;
+            const float dx = p.X - g_dragAt.X, dy = p.Y - g_dragAt.Y, dz = p.Z - g_dragAt.Z;
+            if (dx * dx + dy * dy + dz * dz <= 500.f * 500.f) E::DestroyActor(o);
+        }
+    std::vector<uint8_t> b;
+    W::AppU8(b, kLand);
+    W::AppU32(b, 0);
+    W::AppF32(b, 0.f);
+    W::AppF32(b, g_dragAt.X);
+    W::AppF32(b, g_dragAt.Y);
+    W::AppF32(b, g_dragAt.Z);
+    W::AppF32(b, g_dragYaw);
+    W::AppU8(b, g_dragFollow ? 1 : 0);
+    const bool sent = coop::blob_chunks::SendBlob(g_session, N::ReliableKind::EriePlushAsk, ++g_seq, b);
+    ++g_landAsks;
+    UE_LOGI("erie_sync: CLIENT this player's Erie landed at (%.0f, %.0f, %.0f) -- asked of the host (sent=%d)", g_dragAt.X,
+            g_dragAt.Y, g_dragAt.Z, sent ? 1 : 0);
+}
+
 }  // namespace
 
 void Install(N::Session* session) { g_session = session; }
 
 void Tick() {
     if (!g_session || !g_session->running()) return;
+    if (!g_endWatched && CarryActive())
+        g_endWatched = coop::element::death_seam::SubscribeClass(L"erieDrag_C", &OnDragEnd) &&
+                       SG::WatchName(kRowDragTick, kTagDragTick, nullptr, &OnDragTickPost);
     if (!g_watched) {
         g_watched = SG::WatchName(kRowAction, kTagAction, &OnPre, nullptr) &&
                     SG::WatchName(kRowUsedOn, kTagUsedOn, &OnPre, nullptr) &&
@@ -190,8 +321,27 @@ void OnAskChunk(const N::BlobChunkPayload& p, int senderSlot) {
     uint32_t eid = 0;
     float value = 0.f;
     SR::SaveRecord rec;
-    const bool ok = W::RdU8(b, o, op) && W::RdU32(b, o, eid) && W::RdF32(b, o, value) && op >= kFeed && op <= kSlice &&
-                    (op != kFeed || W::DeSave(b, o, rec)) && o == b.size();
+    float lx = 0.f, ly = 0.f, lz = 0.f, lyaw = 0.f;
+    uint8_t lfollow = 0;
+    const bool ok = W::RdU8(b, o, op) && W::RdU32(b, o, eid) && W::RdF32(b, o, value) && op >= kFeed && op <= kLand &&
+                    (op != kFeed || W::DeSave(b, o, rec)) &&
+                    (op != kLand || (W::RdF32(b, o, lx) && W::RdF32(b, o, ly) && W::RdF32(b, o, lz) && W::RdF32(b, o, lyaw) &&
+                                     W::RdU8(b, o, lfollow) && std::isfinite(lx) && std::isfinite(ly) && std::isfinite(lz) &&
+                                     std::isfinite(lyaw))) &&
+                    o == b.size();
+    if (ok && op == kLand) {
+        void* const body = Puppet(senderSlot);
+        ue_wrap::FVector pb{};
+        const bool near = body && E::TryGetActorLocation(body, pb) &&
+                          (pb.X - lx) * (pb.X - lx) + (pb.Y - ly) * (pb.Y - ly) + (pb.Z - lz) * (pb.Z - lz) <=
+                              kLandReachCm * kLandReachCm;
+        const bool carried = g_carry[senderSlot].on;
+        const bool made = carried && near && MakeErie(senderSlot, ue_wrap::FVector{lx, ly, lz + 35.f}, lyaw, lfollow != 0);
+        ++(made ? g_lands : g_refused);
+        UE_LOGI("erie_sync: HOST slot %d's Erie landed at (%.0f, %.0f, %.0f) -- %s", senderSlot, lx, ly, lz,
+                made ? "made here" : !carried ? "refused: it carries none" : !near ? "refused: far from its body" : "not made");
+        return;
+    }
     void* const erie = ok ? EL::LiveActorOfType(static_cast<EL::ElementId>(eid), EL::ElementType::WorldActor) : nullptr;
     void* const puppet = Puppet(senderSlot);
     const auto reach = EL::IntentTarget::ForClientIntent(*g_session, static_cast<uint8_t>(senderSlot), kReachCm);
@@ -202,6 +352,25 @@ void OnAskChunk(const N::BlobChunkPayload& p, int senderSlot) {
         return;
     }
     bool done = false;
+    if (op == kTake) {
+        if (!CarryActive() || g_carry[senderSlot].on) {
+            ++g_refused;
+            Answer(senderSlot, kRefused, 0.f);
+            return;
+        }
+        Carry& c = g_carry[senderSlot];
+        c.on = true;
+        c.rep = FloatOf(erie, L"rep");
+        c.cls = R::ToString(R::NameOf(R::ClassOf(erie)));
+        E::TryGetActorLocation(erie, c.at);
+        const uint8_t form = DragFormOf(erie);
+        done = E::DestroyActor(erie);
+        AnswerTaken(senderSlot, c.rep, form);
+        ++g_takes;
+        UE_LOGI("erie_sync: HOST slot %d took the Erie eid %u (rep %.2f, form %u) -- its Erie ended here", senderSlot, eid,
+                c.rep, static_cast<unsigned>(form));
+        return;
+    }
     if (op == kBonk) {
         done = Run(erie, L"bonked");
     } else if (op == kSlice) {
@@ -230,7 +399,37 @@ void OnAnswerChunk(const N::BlobChunkPayload& p) {
     size_t o = 0;
     uint8_t ans = 0;
     float value = 0.f;
-    if (!W::RdU8(b, o, ans) || !W::RdF32(b, o, value) || o != b.size()) return;
+    uint8_t form = 0;
+    if (!W::RdU8(b, o, ans) || !W::RdF32(b, o, value) || (ans == kTaken && !W::RdU8(b, o, form)) || o != b.size()) return;
+    if (ans == kTaken) {
+        void* const me = Me();
+        void* const cls = form < 3 ? R::FindClass(kDragForms[form]) : nullptr;
+        ue_wrap::FVector at{};
+        ue_wrap::FRotator rot{};
+        void* drag = nullptr;
+        if (me && cls && E::TryGetActorLocation(me, at) && E::TryGetActorRotation(me, rot)) {
+            coop::world_actor_sync::AllowNextLocalSpawn(cls);
+            drag = E::BeginDeferredSpawn(cls, at, rot);
+            coop::world_actor_sync::AllowNextLocalSpawn(nullptr);
+            if (drag) {
+                SetFloat(drag, L"rep", value);
+                if (!E::FinishDeferredSpawn(drag, at, rot)) drag = nullptr;
+            }
+        }
+        const bool held = drag && Run(me, L"pickupObjectDirect", [&](ue_wrap::ParamFrame& f) {
+            f.Set<void*>(L"actor", drag);
+            f.Set<void*>(L"component", nullptr);
+        });
+        if (held) {
+            g_drag.Set(drag);
+            g_dragRaw = drag;
+            g_dragIdx = R::InternalIndexOf(drag);
+            E::TryGetActorLocation(drag, g_dragAt);
+            ++g_held;
+        }
+        UE_LOGI("erie_sync: CLIENT the host gave this player its Erie (rep %.2f) -- carried here (ok=%d)", value, held ? 1 : 0);
+        return;
+    }
     if (ans == kFed) {
         if (void* const food = g_food.Get()) E::DestroyActor(food);
         UE_LOGI("erie_sync: CLIENT the host's Erie ate this player's food");
@@ -241,8 +440,24 @@ void OnAnswerChunk(const N::BlobChunkPayload& p) {
 }
 
 void OnPeerLeftSlot(int slot) {
-    if (slot > 0 && slot < static_cast<int>(N::kMaxPeers)) g_asmAsk.ClearSlot(static_cast<uint8_t>(slot));
+    if (slot <= 0 || slot >= static_cast<int>(N::kMaxPeers)) return;
+    g_asmAsk.ClearSlot(static_cast<uint8_t>(slot));
+    if (IsHost() && g_carry[slot].on) {
+        const ue_wrap::FVector at = g_carry[slot].at;
+        UE_LOGI("erie_sync: HOST slot %d left carrying the Erie -- given back where it was taken (ok=%d)", slot,
+                MakeErie(slot, at, 0.f, false) ? 1 : 0);
+    }
 }
+
+bool CarryActive() {
+    static const bool off = coop::config::ResolveFlag(coop::config_registry::rows::erie_carry_off);
+    return !off;
+}
+
+uint32_t DevTakes() { return g_takes; }
+uint32_t DevLands() { return g_lands; }
+uint32_t DevHeld() { return g_held; }
+uint32_t DevLandAsks() { return g_landAsks; }
 
 void OnDisconnect() {
     if (g_asked || g_done || g_refused)
@@ -251,6 +466,10 @@ void OnDisconnect() {
     g_asmAsk.Clear();
     g_asmAnswer.Clear();
     g_food.Set(nullptr);
+    g_drag.Set(nullptr);
+    g_dragRaw = nullptr;
+    g_dragIdx = -1;
+    for (Carry& c : g_carry) c = Carry{};
     g_pickUps = 0;
     g_session = nullptr;
 }

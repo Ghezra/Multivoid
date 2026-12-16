@@ -89,6 +89,7 @@ set(VOTVCOOP_WORLD_SOURCES
     src/coop/world/weather_fog.cpp
     src/coop/world/flesh_rain_sync.cpp
     src/coop/world/madness_sync.cpp
+    src/coop/world/cookier_sync.cpp
     src/coop/world/weather_lightning.cpp
     src/coop/world/weather_rain.cpp
     src/coop/world/weather_event_births.cpp

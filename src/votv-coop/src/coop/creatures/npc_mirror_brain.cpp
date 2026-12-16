@@ -11,6 +11,7 @@
 #include "coop/net/net_clock.h"
 
 #include "ue_wrap/actors/fossilhound.h"
+#include "coop/creatures/hound_sync.h"
 #include "ue_wrap/actors/funguy.h"
 #include "ue_wrap/actors/krampus.h"
 #include "ue_wrap/actors/rufus.h"
@@ -402,6 +403,8 @@ void SetUpPresentation(void* actor, Origin origin) {
         // An adopted twin's own BeginPlay ran as the client's creature and already started the per-viewer loop.
         const bool ownBeginPlayRan = origin == Origin::Adopted;
         ok = ue_wrap::fossilhound::ApplyBeginPlayPresentation(actor, ownBeginPlayRan);
+        // Its BeginPlay hid it until its dig-out, which the host sends (coop/creatures/hound_sync).
+        if (!ownBeginPlayRan) coop::hound_sync::OnMirrorBorn(actor);
         if (ownBeginPlayRan) ++g_adoptedKickSkips;
     } else if (krampusTable && ChainHasTable(cls, *krampusTable)) {
         ok = ue_wrap::krampus::ApplyBeginPlayPresentation(actor);

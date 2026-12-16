@@ -704,6 +704,8 @@ const ue_wrap::class_resolve::Family& WorldActorFamily() {
     return family;
 }
 
+void AllowNextLocalSpawn(void* cls) { g_incomingWorldActorClass.store(cls, std::memory_order_release); }
+
 namespace detail {
 
 coop::net::Session* Session() { return LoadSession(); }

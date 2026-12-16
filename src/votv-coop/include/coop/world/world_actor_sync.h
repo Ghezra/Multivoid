@@ -76,6 +76,10 @@ void OnWorldActorDestroy(const coop::net::EntityDestroyPayload& payload);
 // reverse map. Returns the element id, or 0 if not enrolled. Game thread.
 unsigned int HostEnrollExSpawn(void* actor);
 
+// CLIENT: let this machine's next spawn of the allowlisted class `cls` through, once (null clears it), for an actor a
+// lane makes here on purpose that no host spawn mirrors: a client's carried Erie (coop/creatures/erie_sync). Game thread.
+void AllowNextLocalSpawn(void* cls);
+
 // Who is a mirror, and when one is being born. Added for the coin-gun sync, which must decide,
 // inside a component-overlap delegate, whether the coin it is looking at is a host-owned
 // mirror (suppress: a client never credits) or genuine local content (leave native: two

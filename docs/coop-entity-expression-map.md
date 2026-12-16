@@ -267,8 +267,8 @@ save-loaded twin), and the graph watches (`coop/creatures/npc_mirror_brain`) ref
 but the few a table names: the footstep notify, and the fossilhound's per-viewer loop. What its BeginPlay set up
 for the eye is done by our code after the install: the zombie's animation instance and walk blend, the fossilhound's
 mesh parent, animation instance and owner. Lost on a mirror: the attack animation and sounds, the fossilhound's hit
-sound and its hidden-then-dig-out. A client's own creature of these classes is never marked and runs whole. The mark
-is the actor's slot and the slot's serial, so a recycled address is never a mirror, and it ends with the mirror.
+sound; the hound's dig-out is `coop/creatures/hound_sync`'s (hidden until the host's, `EventCue` 174, `[V]` `p5`). A
+client's own creature of these classes is never marked and runs whole. The mark is the actor's slot and its serial.
 `[RD]`; the refusals `[?]` until a run reads them.
 
 **A client's hit on a parked creature.** A client's swing ends in the struck mirror's `addDamage` with the player as the

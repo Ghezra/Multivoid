@@ -952,6 +952,18 @@ CFG_FLAG(funguy_park_off, "funguy_park_off", "dev", false, "VOTVCOOP_FUNGUY_PARK
 CFG_FLAG(nisse_look_off, "nisse_look_off", "dev", false, "VOTVCOOP_NISSE_LOOK_OFF",
     "Developer red arm of the entity probe's nisse mode: never set. The Nisse read the host's camera alone for their despawn, "
     "a client's copy runs its own timers (despawn, doors, sight, walk), and the host sends no look or gift drop, as before.")
+CFG_FLAG(hound_dig_off, "hound_dig_off", "dev", false, "VOTVCOOP_HOUND_DIG_OFF",
+    "Developer red arm of the entity probe's p5 mode: never set. A fossilhound's copy shows at once and the host sends no "
+    "dig-out, as before (coop/creatures/hound_sync).")
+CFG_FLAG(trasher_hunt_off, "trasher_hunt_off", "dev", false, "VOTVCOOP_TRASHER_HUNT_OFF",
+    "Developer red arm of the entity probe's p5 mode: never set. The trashBase Ariral reads the host alone, so it throws the "
+    "base's props while a client stands there, as before (coop/creatures/hunt_target).")
+CFG_FLAG(erie_carry_off, "erie_carry_off", "dev", false, "VOTVCOOP_ERIE_CARRY_OFF",
+    "Developer red arm of the entity probe's p5 mode: never set. A client's pick-up of the living Erie is cancelled, as "
+    "before (coop/creatures/erie_sync).")
+CFG_FLAG(cookier_lane_off, "cookier_lane_off", "dev", false, "VOTVCOOP_COOKIER_LANE_OFF",
+    "Developer red arm of the entity probe's p5 mode: never set. The Cookier's walk shows on the host alone, as before "
+    "(coop/world/cookier_sync).")
 
 // The sibling row files that follow (the prop key index probes on): config_registry_rows_dev_siblings.inc.
 #include "coop/config/config_registry_rows_dev_siblings.inc"

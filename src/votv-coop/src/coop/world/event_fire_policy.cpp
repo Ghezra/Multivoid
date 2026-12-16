@@ -61,12 +61,12 @@ const NoReplayRow kNoReplayRows[] = {
     // host's append feed and its two 2D sounds EventCue ids 100 and 101 (coop/world/world_sound_sync):
     { "earthTp", "newsky_C.tp: the flip rides SkyState, the emails the append feed, the sounds EventCue 100 and 101" },
     { "vehtp", "atv lane" },
-    // bedEvent runs trigger_bedEvent -> bedEvent_C, which moves the bed and teleports
-    // getMainPlayer on wake; the sleep lane only gates client dreams, it does not carry this:
-    { "bedEvent", "bedEvent_C bed/player transform + wake teleport (no lane)" },
+    // bedEvent runs trigger_bedEvent -> bedEvent_C, which moves the bed and teleports getMainPlayer on wake; the host
+    // runs it for each waking player (coop/world/sleep_events):
+    { "bedEvent", "bedEvent_C run for each waking player's slot (coop/world/sleep_events)" },
     { "picnic", "prop lane" }, { "destroyPicnic", "prop lane" },
     { "enasus", "prop lane" }, { "enacros", "prop lane" },
-    { "cookier", "prop lane (armed prop)" }, { "paperGray", "prop lane (armed prop)" },
+    { "cookier", "the Cookier's walk rides cookier_sync (world-actor lane, EventCue 175/176); its cookies the prop lane" }, { "paperGray", "prop lane (armed prop)" },
     { "arirEgg", "prop lane (armed prop)" },
     { "console", "device lanes" }, { "lightswitch", "device lanes" },
     { "keypadGuess", "device lanes" },
@@ -86,13 +86,15 @@ const NoReplayRow kNoReplayRows[] = {
     { "morningGay", "world-actor lane (eventer EX-catch); its show and look ride flyover_sync (EventCue 113)" },
     { "borgRozital", "world-actor lane (eventer EX-catch); its alpha rides flyover_sync (EventCue 115)" },
     { "graysforest", "npc lane (controller EX-catch)" },
-    { "graystank", "creature spawn (no lane yet)" }, { "arirBuster", "creature spawn (no lane yet)" },
+    { "graystank", "the saucer's box and its Firetank ride the catch (ufoDropper_tank_C, firetankDeploy_C), the tank firetank_sync" },
+    { "arirBuster", "the lantern prank: its crates and notepad the prop lane, the notepad's use asked of the host and its Ariral "
+                    "the catch; arirBusterSpawner_C itself ends at its begin play" },
     { "eggvasion", "npc and world-actor lanes (eventer and egger EX-catch)" },
-    { "boarwar", "creature spawn (no lane yet)" },
+    { "boarwar", "boarInvasion_C's Firetanks and Ariral shooters ride the catch" },
     { "soltoClean", "soltomiaCleaning_C's show, throw and end ride soltomia_sync (EventCue 110-112 and 131) on a copy; "
                     "a joiner is answered by its SendJoin" },
     { "salt", "world-actor lane (eventer EX-catch); its heart the prop lane" }, { "rozitalHole", "host-only controller; its room rides hole_sync (EventCue 117), its guards the npc lane" },
-    { "dreambase", "save-actor spawn (no lane)" },
+    { "dreambase", "the dreamer's dream for every sleeper (coop/world/sleep_events)" },
     { "fallbody_0", "world-actor lane (eventer EX-catch); its deploy rides flyover_sync (EventCue 114)" },
     { "fallbody_1", "world-actor lane (eventer EX-catch); its deploy rides flyover_sync (EventCue 114)" },
     { "fallcar_0", "world-actor lane (eventer EX-catch); its deploy rides flyover_sync (EventCue 114)" },
@@ -104,8 +106,9 @@ const NoReplayRow kNoReplayRows[] = {
     { "vaccine", "prank special (prop lane)" }, { "oil", "prank special: its stains the world-actor lane (oilStainSpawn_C EX-catch)" },
     { "begos", "prank special (prop lane)" }, { "gascans", "prank special (prop lane)" },
     { "bombBox", "prank special (prop lane)" },
-    { "rockThrow", "prank spawner (no lane)" }, { "hillRoller", "prank spawner (no lane)" },
-    { "alienJump", "world-actor lane (eventer EX-catch); its show rides prank_sync (EventCue 145)" }, { "trashBase", "prank spawner (no lane)" },
+    { "rockThrow", "rockThrower_C, host-only, served the nearest player (hunt_target); its rocks the prop lane" },
+    { "hillRoller", "hillRollerSpawner_C, host-only, its box takes any body; its rolled props the prop lane" },
+    { "alienJump", "world-actor lane (eventer EX-catch); its show rides prank_sync (EventCue 145)" }, { "trashBase", "arirTrasher_C, host-only, served the player nearest the base (hunt_target); its throws the prop lane" },
 };
 
 // The interaction rows: the row's entire effect is the prank special, host-local RNG.

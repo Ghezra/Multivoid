@@ -16,6 +16,7 @@
 #include "ue_wrap/core/reflection.h"
 #include "ue_wrap/core/reflection_props.h"
 #include "ue_wrap/engine/engine.h"
+#include "ue_wrap/engine/engine_component.h"
 
 #include <windows.h>
 
@@ -38,6 +39,7 @@ struct Hunter {
     const wchar_t* cls;
     uint8_t seams;
     const wchar_t* holdFlag = nullptr;   // a bool of the hunter's that, while set, keeps the player it has
+    const wchar_t* fromComp = nullptr;   // a component of the hunter's whose place the nearest is measured from, not its own
 };
 constexpr Hunter kHunters[] = {
     // Krampus's camera read is its morning despawn: gone once GetPlayerCameraManager(0) is 50 m off and it is unseen.
@@ -84,6 +86,10 @@ constexpr Hunter kHunters[] = {
     // A Nisse ends itself each 10 s once GetPlayerCameraManager(0) is 10 m off: served the host alone, the Nisse of a client's
     // tree ended within seconds of their birth. Served the nearest player, they stay while one is near (coop/creatures/nisse_sync).
     {L"tomtenisse_C", SP::kPlayerCamera},
+    // The trashBase event's Ariral (arirTrasher_C, minted at the world's origin) throws the props in its `box`, the base,
+    // each second while GetPlayerPawn(0) stands 50 m or more from that box: served the host alone, it wrecked the base while
+    // a client stood in it. Served the player nearest its box, it waits while anyone is at the base.
+    {L"arirTrasher_C", SP::kPlayerPawn, nullptr, L"box"},
 };
 // [dev] the hunt probe's red (config_registry_rows_dev.inc): Krampus is served through GetPlayerPawn(0) alone.
 bool StabOff() {
@@ -121,6 +127,11 @@ bool MoreOff() {
     return s;
 }
 // [dev] the rockthrow probe's red: the rock thrower is not served.
+// [dev] the p5 probe's red: the trashBase Ariral is not served.
+bool TrasherOff() {
+    static const bool s = coop::config::ResolveFlag(coop::config_registry::rows::trasher_hunt_off);
+    return s;
+}
 bool RockOff() {
     static const bool s = coop::config::ResolveFlag(coop::config_registry::rows::hunt_rock_off);
     return s;
@@ -211,6 +222,7 @@ void ServeAll() {
         if (!SP::SeamsReady(h.seams)) continue;
         if (ArirOff() && std::wcscmp(h.cls, L"npc_arirFollower_C") == 0) continue;
         if (RockOff() && std::wcscmp(h.cls, L"rockThrower_C") == 0) continue;
+        if (TrasherOff() && std::wcscmp(h.cls, L"arirTrasher_C") == 0) continue;
         if (NestOff() && std::wcscmp(h.cls, L"prop_waspnest_C") == 0) continue;
         if (RufusOff() && std::wcscmp(h.cls, L"rufus_C") == 0) continue;
         if (BirchOff() && std::wcscmp(h.cls, L"birch_C") == 0) continue;
@@ -233,6 +245,11 @@ void ServeAll() {
             if (!a || !R::IsLive(a) || R::NameStartsWith(R::NameOf(a), L"Default__") ||
                 !ue_wrap::engine::TryGetActorLocation(a, at))
                 continue;
+            if (h.fromComp) {
+                const int32_t off = R::FindPropertyOffset(R::ClassOf(a), h.fromComp);
+                void* const comp = off >= 0 ? *reinterpret_cast<void**>(static_cast<uint8_t*>(a) + off) : nullptr;
+                if (!comp || !R::IsLive(comp) || !ue_wrap::engine::TryGetComponentLocation(comp, at)) continue;
+            }
             const uint8_t had = SP::ServedSlot(a);
             if (h.holdFlag && had != 0 && Holding(a, h.holdFlag)) continue;
             float d2[N::kMaxPeers];

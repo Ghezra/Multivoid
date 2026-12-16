@@ -18,4 +18,5 @@ list(APPEND VOTVCOOP_DEV_SOURCES
     src/coop/dev/ping_drill.cpp
     src/coop/dev/holder_drill.cpp
     src/coop/dev/copy_drill.cpp
+    src/coop/dev/entity_probe_35.cpp
 )

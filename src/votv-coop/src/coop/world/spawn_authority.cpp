@@ -16,6 +16,9 @@
 
 #include "coop/world/spawn_authority.h"
 
+#include "coop/creatures/erie_sync.h"
+#include "coop/world/world_actor_sync.h"
+
 #include "coop/config/config.h"
 #include "coop/config/config_registry.h"
 #include "coop/net/session.h"
@@ -632,6 +635,10 @@ SG::Verdict OnRowPre(const SG::Call& call) {
     if (!IsActiveClientSession()) return SG::Verdict::Run;
     const int row = call.tag - kTagBase;
     if (row < 0 || row >= kRowCount) return SG::Verdict::Run;
+    // A client's own carried Erie (coop/creatures/erie_sync) is no copy of the host's: its tick, which lands it, runs.
+    if (kRows[row].row == &kRowErieDragTick && call.object && !coop::world_actor_sync::IsMirroredActor(call.object) &&
+        coop::erie_sync::CarryActive())
+        return SG::Verdict::Run;
     const std::uint64_t n = ++g_refused[row];
     if ((n & (n - 1)) == 0)
         UE_LOGI("spawn_authority[%s]: client-refuse %p (call #%llu)", kRows[row].tag, call.object,
