@@ -138,6 +138,7 @@
 #include "coop/player/item_activate.h"
 #include "coop/player/cremator_hit.h"
 #include "coop/player/skin_preview.h"
+#include "coop/player/skin_thumbnails.h"
 #include "coop/building/building_adopt.h"  // a joiner's copies of the host's pieces
 #include "coop/building/building_join.h"  // and the pieces the host lost since its save was cut
 #include "coop/building/building_lifecycle.h"  // the building lane's session
@@ -365,6 +366,7 @@ DisconnectStats DisconnectAll(DisconnectEdge edge) {
     coop::owner_entity_sync::OnDisconnect();  // destroy ALL owner-entity mirrors (our spawned actors must not linger into SP)
     coop::hook_sync::OnDisconnect();  // same, for every hook mirror, anchored included
     coop::skin_preview::OnDisconnect();  // despawn the F1-skins mannequin
+    coop::skin_thumbnails::OnDisconnect();
     coop::inventory_pickup_sync::OnDisconnect();
     coop::chat_sync::OnDisconnect();
     coop::ping::OnDisconnect();

@@ -5,9 +5,7 @@
 // by game asset path, so no pak is needed; converter paks under LogicMods carry the rest,
 // a single-skin pak's stem being both the skin name and the package name the runtime
 // loads. A BUNDLE pak carries several skins, and since assets are addressed by their
-// internal paths its filename says nothing: kSkinBundles maps a stem to its members. A
-// preview tile is a <name>.png or .bmp in a pak directory named after the SKIN -- bundle
-// members and builtins included, neither having a pak of its own.
+// internal paths its filename says nothing: kSkinBundles maps a stem to its members.
 //
 // The catalog half is filesystem only and Entries() has one caller, the UI on the render
 // thread, which is what makes the absence of a lock correct. The usability half loads
@@ -49,7 +47,6 @@ std::string PickRandomStarterSkin();
 struct SkinEntry {
     std::string  name;         // the SKIN name = package name = wire name (a single-skin
                                // pak's stem, or a bundle member -- never a bundle's stem)
-    std::wstring previewPath;  // sibling <name>.png/.bmp; empty = no preview tile
 };
 
 // Does a skin's mesh actually EXIST on this machine? A pak is not a skin: the scan offers

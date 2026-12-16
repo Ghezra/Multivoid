@@ -4,15 +4,24 @@
 // (coop::skins::Entries) as preview tiles, highlights the current choice
 // (coop::local_body::LocalSkinNameCopy) and forwards a click to
 // coop::local_body::RequestSkin (which posts the game-thread apply + the wire
-// announce). Preview textures are lazily created via
-// ui::imgui_overlay::CreateTextureFromImageFile and cached here; the Refresh
-// button rescans the pak folder + drops the texture cache. Render thread.
+// announce). Render thread.
 
 #pragma once
+
+#include "coop/player/skin_thumbnails.h"
 
 namespace ui::skins_panel {
 
 // One content-pane item inside the F1 menu (dev_menu Appearance > Skins).
 void Render();
+
+// Shared by the overlay and texture probe. Present starts the frame even with F1 closed.
+bool BeginPreviewFrame(bool skipWorldRelease, void (*destroy)(void*));
+void RefreshList();
+void* PreviewFor(const std::string& name);
+enum class UploadResult { None, Stale, Unavailable, Uploaded, Refused };
+UploadResult UploadPreview(coop::skin_thumbnails::Snapshot* observed = nullptr);
+void StageProbeTile(const std::string& name, const std::vector<uint8_t>& bgra);
+void* CachedFrame(const std::string& name, unsigned frame);
 
 }  // namespace ui::skins_panel

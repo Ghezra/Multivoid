@@ -40,6 +40,7 @@
 #include "ui/overlay_diag.h"
 #include "ui/overlay_test_arm.h"
 #include "ui/overlay_texture_probe.h"
+#include "ui/skins_panel.h"
 #include "ui/overlay_cursor.h"
 #include "ui/fonts.h"
 #include "ui/scale.h"
@@ -86,6 +87,7 @@ HWND    g_hwnd    = nullptr;
 // and the cursor transition runs only inside a built frame, so the frame after the surface closes must still
 // be built to publish the release; this keeps the render gate open for exactly that one. Render thread only.
 bool    g_lastFrameHeldInput = false;
+bool    g_drainingSkinTextures = false;
 
 std::atomic<bool> g_installed{false};   // hooks installed
 std::atomic<bool> g_imguiReady{false};  // first-present init done (backend live)
@@ -350,9 +352,16 @@ void OverlayFrame(const overlay_backend::FrameTarget& t) {
     // ready present whatever the other operands say (a short-circuited operand is never evaluated).
     const bool imguiReady = g_imguiReady.load(std::memory_order_acquire);
     const bool probeWantsFrame = imguiReady && ui::overlay_texture_probe::WantsFrame();
+    const bool retiredThumbnails = imguiReady && ui::skins_panel::BeginPreviewFrame(
+        ui::overlay_texture_probe::SkipThumbnailWorldRelease(), &overlay_backend::DestroyTexture);
+    if (retiredThumbnails) g_drainingSkinTextures = true;
+    if (g_drainingSkinTextures) {
+        const auto counts = overlay_backend::CountTextures();
+        g_drainingSkinTextures = counts && counts->releasing != 0;
+    }
     if (imguiReady &&
         (AnyOpen() || ui::hud::IsActive() || coop::join_curtain::IsActive() || g_lastFrameHeldInput ||
-         probeWantsFrame)) {
+         probeWantsFrame || g_drainingSkinTextures)) {
         overlay_backend::EnsureTarget(t);  // recreate the render target after a resize
         RenderFrameGuarded(t);
     }

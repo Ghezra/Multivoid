@@ -4,11 +4,21 @@
 
 #include "coop/config/config.h"
 #include "coop/config/config_registry.h"
+#include "coop/dev/frame_gaps.h"
+#include "coop/player/skin_registry.h"
 #include "ui/overlay_backend.h"
+#include "ui/skins_panel.h"
+#include "ue_wrap/core/game_thread.h"
 #include "ue_wrap/core/log.h"
+#include "ue_wrap/engine/engine_save.h"
+#include "ue_wrap/engine/world_identity.h"
 
+#include <algorithm>
+#include <array>
+#include <atomic>
 #include <cstddef>
 #include <cstdint>
+#include <cstdlib>
 #include <string>
 #include <thread>
 
@@ -20,7 +30,8 @@ namespace {
 namespace backend = ui::overlay_backend;
 using Counts = backend::TextureCounts;
 
-enum class Stage : uint8_t { Unread, Idle, Upload, Verdict, Reuse, ReuseVerdict, Drain, Done };
+enum class Stage : uint8_t { Unread, Idle, Upload, Verdict, Reuse, ReuseVerdict, Drain,
+                             SkinReady, SkinStale, SkinCapture, SkinTravel, SkinDrain, Hard, Done };
 Stage g_stage = Stage::Unread;
 bool  g_leak = false;       // the red arm: the release is skipped
 void* g_stale = nullptr;    // the handle of the first texture, kept after its release
@@ -29,6 +40,33 @@ bool  g_secondRelease = false;  // the second release of the first handle has be
 Counts g_base{};            // the backend's counts before the first upload (the skin previews may hold some)
 Counts g_beforeReuse{};     // the counts the reuse step started from
 unsigned g_frames = 0;      // frames spent in the current stage, the bound that makes a run INVALID
+
+namespace skins = coop::skins;
+namespace thumbs = coop::skin_thumbnails;
+namespace panel = ui::skins_panel;
+namespace world = ue_wrap::world_identity;
+namespace gaps = coop::dev::frame_gaps;
+
+constexpr std::array kSkins{skins::kNativeSkinName, "walter_v1sc", "kerfur_omega", "kerfur_omega:maid",
+                            "kerfur_gamer", "kerfur_gamer:maid"};
+constexpr size_t kImages = kSkins.size() + 2 * (thumbs::kGamerFrames - 1);
+unsigned g_phase = 0;
+std::vector<uint8_t> g_reference;
+std::array<void*, kSkins.size()> g_tiles{};
+size_t g_image = 0;
+size_t g_skinIndex = 0;
+std::array<uint64_t, kImages> g_hashes{};
+bool g_skipWorldRelease = false;
+std::atomic<int> g_travel{0};
+uint64_t g_skinWorld = 0;
+float g_peakCapture = 0.f, g_peakReadback = 0.f, g_peakPresent = 0.f;
+enum class HardStep { Stall, Bounds, Hold, Refresh, Fill, Disconnect, Drain, Resume };
+HardStep g_step = HardStep::Stall;
+bool g_hard = false;
+std::atomic<bool> g_disconnected{false};
+uint64_t g_beforeDisconnect = 0;
+unsigned g_extra = 0;
+std::array<void*, 2 * thumbs::kGamerFrames> g_loops{};
 
 constexpr unsigned kSide = 8;
 constexpr size_t   kBytes = static_cast<size_t>(kSide) * kSide * 4;
@@ -39,7 +77,11 @@ constexpr unsigned kMaxFrames = 600;
 void ReadArm() {
     const std::string arm = coop::config::ResolveEnum(::coop::config_registry::rows::overlay_texture_probe);
     g_leak = arm == "leak";
+    g_skipWorldRelease = arm == "skins_leak";
+    g_hard = arm.starts_with("hard_");
     g_stage = (arm == "upload" || g_leak) ? Stage::Upload : Stage::Idle;
+    if (arm == "skins" || arm == "skins_plain" || arm == "skins_frozen" || g_skipWorldRelease || g_hard)
+        g_stage = Stage::SkinReady;
     if (g_stage == Stage::Upload)
         UE_LOGI("[TEX-PROBE] armed (%s): the verdict comes from the backend's own texture count", arm.c_str());
 }
@@ -148,7 +190,264 @@ bool Drained(const Counts& to, const char* leakWhy) {
     return false;
 }
 
+bool CheckPortrait(const thumbs::Snapshot& frame) {
+    if (frame.bgra.size() != 4u * thumbs::kWidth * thumbs::kHeight) return false;
+    uint64_t hash = 14695981039346656037ull;
+    int top = thumbs::kHeight, bottom = -1, foreground = 0;
+    const uint8_t* const bg = frame.bgra.data();
+    for (int y = 0; y < thumbs::kHeight; ++y) {
+        for (int x = 0; x < thumbs::kWidth; ++x) {
+            const uint8_t* px = bg + 4 * (y * thumbs::kWidth + x);
+            const int delta = std::abs(px[0] - bg[0]) + std::abs(px[1] - bg[1]) + std::abs(px[2] - bg[2]);
+            if (delta > 12) {
+                top = std::min(top, y);
+                bottom = y;
+                ++foreground;
+            }
+            for (int channel = 0; channel < 3; ++channel) hash = (hash ^ px[channel]) * 1099511628211ull;
+        }
+    }
+    const int bottomMargin = thumbs::kHeight - 1 - bottom;
+    UE_LOGI("[TEX-PROBE] skin %s: foreground=%d top=%d bottom=%d hash=%016llx capture_ms=%.2f readback_ms=%.2f",
+            frame.skin.c_str(), foreground, top, bottomMargin, static_cast<unsigned long long>(hash),
+            frame.captureMs, frame.readbackMs);
+    auto before = g_hashes.begin() + g_image;
+    if (foreground < 160 || top < 3 || bottomMargin < 3 || std::find(g_hashes.begin(), before, hash) != before)
+        return false;
+    *before = hash;
+    g_peakCapture = std::max(g_peakCapture, frame.captureMs);
+    g_peakReadback = std::max(g_peakReadback, frame.readbackMs);
+    std::vector<float> around;
+    const uint64_t presented = gaps::Serial();
+    if (presented > frame.presentSerial && gaps::Read(frame.presentSerial, presented, around))
+        for (float gap : around) g_peakPresent = std::max(g_peakPresent, gap);
+    return true;
+}
+
+bool CheckVariation(const thumbs::Snapshot& frame) {
+    const bool gamer = skins::BaseSkin(frame.skin) == "kerfur_gamer";
+    if (frame.skin == "kerfur_omega" || (gamer && frame.frame == 0)) {
+        g_reference = frame.bgra;
+        return true;
+    }
+    if (gamer && frame.frame > 0 && frame.bgra == g_reference) return false;
+    if (frame.skin != "kerfur_omega:maid" && !(gamer && frame.frame == thumbs::kGamerFrames / 2)) return true;
+    if (frame.bgra.size() != g_reference.size()) return false;
+    int changed = 0;
+    for (size_t i = 0; i < frame.bgra.size(); i += 4) {
+        const int red = g_reference[i + 2] - frame.bgra[i + 2];
+        const int blue = g_reference[i] - frame.bgra[i];
+        const int green = g_reference[i + 1] - frame.bgra[i + 1];
+        // Red to cyan must change chroma. A brightness fluctuation cannot prove animation.
+        if (gamer ? red - (blue + green) / 2 > 60 : std::abs(red) + std::abs(blue) + std::abs(green) > 90)
+            ++changed;
+    }
+    UE_LOGI("[TEX-PROBE] %s changed pixels=%d", frame.skin.c_str(), changed);
+    return changed >= 64;
+}
+
+void Travel() {
+    ue_wrap::game_thread::Post([] {
+        gaps::Stop();
+        g_travel.store(ue_wrap::engine::ReturnToMainMenu() ? 1 : -1, std::memory_order_release);
+    });
+    g_stage = Stage::SkinDrain;
+}
+
+void RunHard() {
+    using Result = panel::UploadResult;
+    using Fault = thumbs::ProbeFault;
+    Counts now{};
+    thumbs::Snapshot frame;
+    switch (g_step) {
+    case HardStep::Stall:
+    case HardStep::Bounds: {
+        const bool stall = g_step == HardStep::Stall;
+        thumbs::Inject(stall ? Fault::Stall : Fault::Bounds);
+        if (!thumbs::ResultReady()) {
+            panel::PreviewFor(kSkins[0]);
+            return;
+        }
+        const auto result = panel::UploadPreview(&frame);
+        if (result != Result::Unavailable || !frame.failure ||
+            std::string(frame.failure) != (stall ? "studio readiness expired" : "invalid body bounds"))
+            return Fail(stall ? "blocked mailbox" : "nonfinite origin accepted");
+        panel::RefreshList();
+        g_step = stall ? HardStep::Bounds : HardStep::Hold;
+        return;
+    }
+    case HardStep::Hold:
+        thumbs::Inject(Fault::HoldPose);
+        if (!thumbs::PoseHeld()) {
+            if (thumbs::ResultReady()) return Fail("pose was never held");
+            panel::PreviewFor("kerfur_gamer:maid");
+            return;
+        }
+        if (panel::PreviewFor("kerfur_gamer")) return Fail("outfit reused the wrong frame");
+        panel::RefreshList();
+        g_step = HardStep::Refresh;
+        return;
+    case HardStep::Refresh:
+        if (!thumbs::ResultReady()) return;
+        if (panel::UploadPreview(&frame) != Result::Stale || frame.skin != "kerfur_gamer:maid")
+            return Fail("in-flight refresh accepted old outfit");
+        UE_LOGI("[TEX-PROBE] stalled pose, NaN and in-flight outfit refresh checked");
+        g_stage = Stage::SkinCapture;
+        return;
+    case HardStep::Fill: {
+        // The viewport alternates outfits. Keep both loops hot while scrolling past static tiles.
+        const std::string name = "hard_tile_" + std::to_string(g_extra);
+        panel::StageProbeTile(name, g_reference);
+        const auto result = panel::UploadPreview(&frame);
+        if (result == Result::None) return;
+        if (!Read(now)) return;
+        if (result != Result::Uploaded || frame.skin != name || now.releasing ||
+            now.live != std::min(64, static_cast<int>(kImages + g_extra + 1)))
+            return Fail("LRU texture counts");
+        if (!HasRef(panel::PreviewFor(kSkins[4 + g_extra % 2]))) return Fail("lost animated tile");
+        for (unsigned i = 0; i < g_loops.size(); ++i) {
+            void* handle = panel::CachedFrame(kSkins[4 + i / thumbs::kGamerFrames], i % thumbs::kGamerFrames);
+            if (handle != g_loops[i] || !HasRef(handle)) return Fail("evicted visible Gamer frame");
+        }
+        if (++g_extra < 45) return;
+        if (panel::CachedFrame("hard_tile_0", 0) || !HasRef(panel::CachedFrame("hard_tile_1", 0)))
+            return Fail("wrong LRU eviction order");
+        UE_LOGI("[TEX-PROBE] 69 uploads, 5 evictions, 20 Gamer handles intact, live=%d releasing=%d on %s",
+                now.live, now.releasing, Rhi());
+        g_beforeDisconnect = thumbs::Generation();
+        ue_wrap::game_thread::Post([] {
+            thumbs::OnDisconnect();
+            g_disconnected = true;
+        });
+        g_step = HardStep::Disconnect;
+        return;
+    }
+    case HardStep::Disconnect:
+        if (!g_disconnected) return;
+        if (g_beforeDisconnect == thumbs::Generation()) return Fail("disconnect retained studio generation");
+        g_step = HardStep::Drain;
+        return;
+    case HardStep::Drain:
+        if (!Read(now) || now.releasing) return;
+        if (now.live || thumbs::WorldGeneration() != g_skinWorld) return Fail("same-world release failed");
+        UE_LOGI("[TEX-PROBE] disconnect drained to 0/0 in the same world");
+        g_step = HardStep::Resume;
+        return;
+    case HardStep::Resume:
+        if (!thumbs::ResultReady()) {
+            panel::PreviewFor(kSkins[0]);
+            return;
+        }
+        if (panel::UploadPreview(&frame) != Result::Uploaded || frame.skin != kSkins[0])
+            return Fail("could not resume after disconnect");
+        Travel();
+        return;
+    }
+}
+
+void RunSkins() {
+    switch (g_stage) {
+    case Stage::SkinReady:
+        if (world::CurrentWorldKind() != world::WorldKind::Gameplay) return;
+        if (!Read(g_base)) return;
+        if (!Same(g_base, Counts{})) return Invalid("thumbnail probe needs a clean backend");
+        ue_wrap::game_thread::Post([] { gaps::Start(); });
+        panel::RefreshList();
+        g_skinWorld = thumbs::WorldGeneration();
+        g_stage = Stage::SkinStale;
+        return;
+    case Stage::SkinStale: {
+        if (skins::UsabilityOf(kSkins[0]) == skins::Usable::No) return Fail("Dr. Kel tile rejected by catalog");
+        if (!thumbs::ResultReady()) {
+            panel::PreviewFor(kSkins[0]);
+            return;
+        }
+        panel::RefreshList();
+        thumbs::Snapshot stale;
+        const auto result = panel::UploadPreview(&stale);
+        Counts now{};
+        if (!Read(now)) return;
+        if (result != panel::UploadResult::Stale || stale.bgra.empty() || !Same(now, g_base))
+            return Fail("Refresh list did not discard a completed snapshot before upload");
+        UE_LOGI("[TEX-PROBE] Refresh list discarded a completed snapshot before upload");
+        g_stage = g_hard ? Stage::Hard : Stage::SkinCapture;
+        return;
+    }
+    case Stage::SkinCapture: {
+        const std::string key = kSkins[g_skinIndex];
+        const auto base = skins::BaseSkin(key);
+        const bool gamer = base == "kerfur_gamer";
+        if (skins::UsabilityOf(base) == skins::Usable::No) return Fail("requested skin is unusable");
+        thumbs::Snapshot frame;
+        const auto result = panel::UploadPreview(&frame);
+        if (result == panel::UploadResult::None) {
+            panel::PreviewFor(kSkins[g_skinIndex]);
+            return;
+        }
+        if (frame.failure) return Fail(frame.failure);
+        if (result != panel::UploadResult::Uploaded || frame.skin != key || frame.frame != g_phase)
+            return Fail("unexpected thumbnail or frame index");
+        if (!CheckVariation(frame)) return Fail(gamer ? "Gamer hue did not change" : "Maid did not change the portrait");
+        if (!CheckPortrait(frame))
+            return Fail("the tile did not produce a distinct framed portrait");
+        void* handle = panel::PreviewFor(frame.skin);
+        if (!HasRef(handle)) return Fail("the tile has no live texture after upload");
+        DrawBlock(handle);
+        ++g_image;
+        if (gamer && ++g_phase < thumbs::kGamerFrames) return;
+        g_phase = 0;
+        g_tiles[g_skinIndex] = handle;
+        if (++g_skinIndex == kSkins.size()) g_stage = Stage::SkinTravel;
+        return;
+    }
+    case Stage::SkinTravel: {
+        Counts now{};
+        if (!Read(now)) return;
+        if (now.live != static_cast<int>(kImages) || now.releasing != 0) return Fail("missing cached tile textures");
+        for (size_t i = 0; i < kSkins.size(); ++i) {
+            void* tile = panel::PreviewFor(kSkins[i]);
+            if (!HasRef(tile)) return Fail("an outfit switch lost a cached tile");
+            if (skins::BaseSkin(kSkins[i]) == "kerfur_gamer") {
+                if (g_tiles[i] && tile == g_tiles[i]) return;
+                g_tiles[i] = nullptr;
+            } else if (tile != g_tiles[i]) {
+                return Fail("a static tile was replaced");
+            }
+        }
+        UE_LOGI("[TEX-PROBE] thumbnail peaks: capture_ms=%.2f readback_ms=%.2f present_gap_ms=%.2f",
+                g_peakCapture, g_peakReadback, g_peakPresent);
+        if (g_hard) {
+            for (unsigned i = 0; i < g_loops.size(); ++i)
+                g_loops[i] = panel::CachedFrame(kSkins[4 + i / thumbs::kGamerFrames], i % thumbs::kGamerFrames);
+            g_step = HardStep::Fill;
+            g_stage = Stage::Hard;
+        } else Travel();
+        return;
+    }
+    case Stage::SkinDrain: {
+        if (g_travel.load(std::memory_order_acquire) < 0) return Invalid("world travel did not dispatch");
+        if (thumbs::WorldGeneration() == g_skinWorld || world::CurrentWorldKind() != world::WorldKind::Other) return;
+        Counts now{};
+        if (!Read(now)) return;
+        if (Same(now, g_base)) {
+            UE_LOGI("[TEX-PROBE] PASS: Maid and both Gamer loops, stale snapshot discarded, world release restored %d/%d on %s",
+                    now.live, now.releasing, Rhi());
+            g_stage = Stage::Done;
+        } else if (now.releasing == g_base.releasing) {
+            UE_LOGE("[TEX-PROBE] FAIL: world release left texture counts %d/%d (baseline %d/%d) on %s",
+                    now.live, now.releasing, g_base.live, g_base.releasing, Rhi());
+            g_stage = Stage::Done;
+        }
+        return;
+    }
+    default:
+        return;
+    }
+}
+
 }  // namespace
+
+bool SkipThumbnailWorldRelease() { return g_skipWorldRelease; }
 
 bool WantsFrame() {
     if (g_stage == Stage::Unread) ReadArm();
@@ -160,6 +459,16 @@ void OnFrame() {
     // short-circuit skips whenever another operand already opened it.
     if (g_stage == Stage::Unread) ReadArm();
     switch (g_stage) {
+    case Stage::Hard:
+        RunHard();
+        return;
+    case Stage::SkinReady:
+    case Stage::SkinStale:
+    case Stage::SkinCapture:
+    case Stage::SkinTravel:
+    case Stage::SkinDrain:
+        RunSkins();
+        return;
     case Stage::Upload: {
         uint8_t px[kBytes];
         FillPixels(px);

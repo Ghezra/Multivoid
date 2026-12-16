@@ -182,6 +182,7 @@ set(VOTVCOOP_SOURCES
     src/coop/player/leave_in_event.cpp
     src/coop/player/vidcam_hint.cpp
     src/coop/player/skin_preview.cpp
+    src/coop/player/skin_thumbnails.cpp
     src/coop/player/flashlight_click_sound.cpp
     src/coop/session/shutdown.cpp
     src/coop/player/players_registry.cpp

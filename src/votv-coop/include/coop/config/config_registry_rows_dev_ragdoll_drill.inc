@@ -2,12 +2,13 @@
 // arm and the red knobs. Included by config_registry_rows_dev_siblings.inc
 // after config_registry_rows_dev_ragdoll.inc. The entry forms are config_registry_rows.inc's. Nothing here ships enabled.
 
-CFG_ENUM(skin_drill_red, "skin_drill_red", "dev", "off", "off|pose|dress_collision|gamer|face|ears|maid|change|flash|join|repair_join|repair_send|repair_gamer|repair_dress|repair_read|repair_restore", "VOTVCOOP_SKIN_DRILL_RED",
+CFG_ENUM(skin_drill_red, "skin_drill_red", "dev", "off", "off|pose|dress_collision|gamer|face|ears|maid|change|flash|join|repair_join|repair_send|repair_gamer|repair_dress|repair_read|repair_restore|hard_plush", "VOTVCOOP_SKIN_DRILL_RED",
     "Disable one Kerfur appearance or recovery guard for a drill.")
-CFG_ENUM(ragdoll_drill, "ragdoll_drill", "dev", "off", "off|body|plush|follow|join|join2|skin|outfit|skinjoin|skinrepair|longflop|hostile|cost|push", "VOTVCOOP_RAGDOLL_DRILL",
+CFG_ENUM(ragdoll_drill, "ragdoll_drill", "dev", "off", "off|body|plush|hard_plush|follow|join|join2|skin|outfit|skinjoin|skinrepair|longflop|hostile|cost|push", "VOTVCOOP_RAGDOLL_DRILL",
     "Drill (BOTH peers): how a viewer shows a fallen peer. The host says rig: VERDICT ragdoll-drill PASS; any peer says FAIL or "
     "INVALID where it is decided, and nothing runs after a FAIL. body: six rises, the peers alternating, each judged at the rise, the "
-    "end and the recover. plush: two rises under world.ragdoll_plush. follow: a body fall whose sender's plush is moved 3 m after the "
+    "end and the recover. plush: two rises under world.ragdoll_plush. hard_plush also checks Maid hides and returns. "
+    "follow: a body fall whose sender's plush is moved 3 m after the "
     "rise. join: the host lies down (its auto get-up off) before the client joins; the joiner judges the rise and its place, then the "
     "end. join2: the first client lies down and a second joins (run with --clients 2). skin: the sender wears a builtin and then a "
     "pak skin, and changes skin during a third fall. outfit: inspect Gamer, Maid, flash and removal. skinjoin: a third peer checks "

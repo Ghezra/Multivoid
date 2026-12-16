@@ -385,9 +385,6 @@ msgstr "[[(no description)]]"
 msgid "(no nick)"
 msgstr "[[(no nick)]]"
 
-msgid "(no preview)"
-msgstr "[[(no preview)]]"
-
 msgid "(off while voices play through the game)"
 msgstr "[[(off while voices play through the game)]]"
 
@@ -809,13 +806,6 @@ msgstr "[[Downloading custom content:]]"
 
 msgid "Downloading the host's world"
 msgstr "[[Downloading the host's world]]"
-
-msgid ""
-"Dr. Kel\n"
-"(default)"
-msgstr ""
-"[[Dr. Kel\n"
-"(default)]]"
 
 msgid "Dream"
 msgstr "[[Dream]]"
@@ -1447,9 +1437,6 @@ msgstr "[[Press any key (or Ctrl/Shift/Alt + key). Esc to cancel.]]"
 
 msgid "Press key..."
 msgstr "[[Press key...]]"
-
-msgid "Preview tile = <skin name>.png/.bmp beside the pak."
-msgstr "[[Preview tile = <skin name>.png/.bmp beside the pak.]]"
 
 msgid "Prop"
 msgstr "[[Prop]]"

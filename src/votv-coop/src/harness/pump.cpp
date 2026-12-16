@@ -25,6 +25,7 @@
 #include "coop/input/input_owner.h"
 #include "coop/player/death_revive.h"
 #include "coop/player/nameplate.h"
+#include "coop/player/skin_thumbnails.h"
 #include "coop/player/revive_protection.h"
 #include "coop/player/leave_in_event.h"
 #include "coop/player/run_end_travel.h"
@@ -118,6 +119,7 @@ void TickFrameTail() {
         (ue_wrap::class_resolve::SetReplayProbe(&coop::world_load_episode::InEpisode), true);
     (void)sReplayProbe;
     ue_wrap::class_resolve::Tick();
+    coop::skin_thumbnails::Tick();
     coop::element::class_load_wait::Tick();
     // Self-clearing and cheap when idle: an empty nameplate snapshot hides the HUD at the menu.
     coop::nameplate::Update();

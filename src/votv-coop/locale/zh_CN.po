@@ -207,9 +207,6 @@ msgstr "无描述"
 msgid "(no nick)"
 msgstr ""
 
-msgid "(no preview)"
-msgstr ""
-
 msgid "(others can find your game)"
 msgstr ""
 
@@ -417,11 +414,6 @@ msgid_plural "Down:  %1$s now,  %2$s total,  %3$llu packets"
 msgstr[0] ""
 
 msgid "Downloading the host's world"
-msgstr ""
-
-msgid ""
-"Dr. Kel\n"
-"(default)"
 msgstr ""
 
 msgid "Duplicate settings with different values"
@@ -706,9 +698,6 @@ msgid "Players: %1$d/%2$d"
 msgstr ""
 
 msgid "Please describe what happened (at least 20 characters)."
-msgstr ""
-
-msgid "Preview tile = <skin name>.png/.bmp beside the pak."
 msgstr ""
 
 #, c-format

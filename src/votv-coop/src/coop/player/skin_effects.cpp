@@ -15,6 +15,7 @@
 // additive mode (the keljoy squeak).
 
 #include "coop/player/skin_effects.h"
+#include "ue_wrap/engine/scene_capture.h"
 
 #include "coop/player/puppet_footsteps.h"
 #include "coop/player/skin_registry.h"
@@ -180,6 +181,7 @@ void SweepDeadRigs() {
             // The body actor is already gone and its components died with it. The face actor is a
             // separate world actor: reap it if still live.
             Rig& r = it->second;
+            r.layer.ReleaseCapture();
             if (r.faceActor && R::IsLiveByIndex(r.faceActor, r.faceIdx))
                 E::DestroyActor(r.faceActor);
             it = g_rigs.erase(it);
@@ -194,6 +196,7 @@ bool TeardownRig(void* bodyActor, Rig& r, bool actorDying) {
         UE_LOGE("skin_effects: failed to remove outfit on %p", bodyActor);
         if (!skin_outfit::DrillDisables("repair_dress")) return false;
     }
+    r.layer.ReleaseCapture();
     if (r.faceActor && R::IsLiveByIndex(r.faceActor, r.faceIdx))
         E::DestroyActor(r.faceActor);
     r.faceActor = nullptr;
@@ -391,7 +394,8 @@ void TickGamer() {
     if (g_rigs.empty() || skin_outfit::DrillDisables("gamer")) return;
     const auto now = std::chrono::steady_clock::now();
     for (auto& [actor, rig] : g_rigs) {
-        if (rig.layer.glow && R::IsLiveByIndex(actor, rig.actorIdx)) PaintGamer(rig, actor, now);
+        if (rig.layer.glow && !rig.layer.captureOnly && R::IsLiveByIndex(actor, rig.actorIdx))
+            PaintGamer(rig, actor, now);
     }
 }
 
@@ -543,10 +547,65 @@ void OnBodyDestroyed(void* bodyActor) {
     g_rigs.erase(it);
 }
 
+static void* FaceComponent(const Rig& rig, const wchar_t* name) {
+    if (!rig.faceActor || !R::IsLiveByIndex(rig.faceActor, rig.faceIdx)) return nullptr;
+    const int32_t offset = R::FindPropertyOffset(R::ClassOf(rig.faceActor), name);
+    void* component = ReadAt<void*>(rig.faceActor, offset, nullptr);
+    return component && R::IsLive(component) ? component : nullptr;
+}
+
+bool PrepareCaptureFace(void* bodyActor, const std::string& skinName, bool& hasFace) {
+    const Profile* profile = FindProfile(skinName);
+    hasFace = profile && profile->allowFace;
+    if (!hasFace) return true;
+    const auto it = g_rigs.find(bodyActor);
+    if (it == g_rigs.end() || it->second.skin != skinName || it->second.fmi < 0) return false;
+    const Rig& rig = it->second;
+    void* mesh = FaceComponent(rig, L"face");
+    void* camera = FaceComponent(rig, L"SceneCaptureComponent2D");
+    // Only the studio actor leaves the face AnimBlueprint. Its own dynmat retains the variant tint.
+    void* idle = LoadCached(L"/Game/meshes/kerfus/face/kefrus_face_Anim.kefrus_face_Anim");
+    return mesh && camera && ue_wrap::scene_capture::PrepareStill(mesh, idle, camera);
+}
+
+bool PrepareCaptureDress(void* actor, void* mesh) {
+    // The studio ticks only the full body. The visible first-person mesh is dormant.
+    void* dress = OutfitComponent(actor);
+    return dress && E::BindSkeletalLayer(dress, mesh) && E::SetComponentVisible(dress, true, false) &&
+           ue_wrap::scene_capture::IsolatePrimitive(dress);
+}
+
+bool PaintCapture(void* actor, double phase) {
+    const auto it = g_rigs.find(actor);
+    return it != g_rigs.end() && it->second.layer.PaintCapture(actor, phase);
+}
+
+bool AddCapturePrimitives(void* bodyActor, void* capture) {
+    const auto it = g_rigs.find(bodyActor);
+    if (it == g_rigs.end()) return true;
+    namespace C = ue_wrap::scene_capture;
+    if (auto& dress = it->second.layer.dress; dress.Raw() && (!dress.Alive() || !C::AddPrimitive(capture, dress.Get())))
+        return false;
+    if (it->second.fmi >= 0) {
+        void* camera = FaceComponent(it->second, L"SceneCaptureComponent2D");
+        if (!camera || !C::CaptureScene(camera)) return false;
+    }
+    static ue_wrap::CachedObjRef cls;
+    if (!cls.Alive()) cls.Set(R::FindClass(P::name::PrimitiveComponentClass));
+    void* primitive = cls.Get();
+    if (!primitive) return false;
+    for (const auto& [comp, idx] : it->second.comps) {
+        if (!R::IsLiveByIndex(comp, idx) || !R::IsDescendantOfAny(R::ClassOf(comp), &primitive, 1)) continue;
+        if (!C::IsolatePrimitive(comp) || !C::AddPrimitive(capture, comp)) return false;
+    }
+    return true;
+}
+
 void SetRigVisible(void* bodyActor, bool visible) {
     auto it = g_rigs.find(bodyActor);
     if (it == g_rigs.end()) return;
-    if (void* dress = it->second.layer.dress.Get()) E::SetComponentVisible(dress, visible, false);
+    if (void* dress = it->second.layer.dress.Get(); dress && (visible || !skin_outfit::DrillDisables("hard_plush")))
+        E::SetComponentVisible(dress, visible, false);
     if (it->second.visible == visible) return;
     it->second.visible = visible;
     for (auto& [comp, idx] : it->second.comps)

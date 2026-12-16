@@ -204,11 +204,14 @@ reapplies it on respawn. `skin_registry` lists the stock body, built-in Kerfurs 
 four starter scientists. A peer missing a pak sees the stock body. The game downloads no assets from peers. `[RD]`
 
 F1 offers Maid on four Kerfur-O bodies and Gamer. The ini stores the base with optional `:maid` and migrates `kerfur_maid`
-to `kerfur_omega_nc:maid`. Gamer shares a 256 x 256 glow target across bodies and preview, redrawn at about 30 Hz. `[RD]`
+to `kerfur_omega_nc:maid`. Live Gamer bodies share a 256 x 256 glow target at about 30 Hz. `[RD]`
 Join, RosterRow and SkinChange carry an outfit byte after the skin (0 none, 1 Maid). The dress follows the visible mesh,
 switches to the simulated mesh during falls, and takes the hurt flash. Gamer's body and face share the hue that tints the
 ears and head ring in `ag`. `[V]` Hiding the dress under the plush in `RisePlush` remains unverified. `[?]`
 The latest skin choice stays queued on send refusal. A failed Gamer material update schedules an appearance rebuild. `[RD]`
+F1 fits a lit mannequin to each tile (`coop/player/skin_thumbnails`). Its 64 textures include both outfits and ten frames
+per Gamer outfit. The studio tints its own glow target. Visible tiles play at 10 Hz from cache. Travel, disconnect and
+Refresh list clear the cache. A stalled pose releases the request after five seconds. Hover shows a mannequin in the world. `[RD]`
 
 ### Vitals, damage and death
 

@@ -472,10 +472,6 @@ msgstr ""
 msgid "(no nick)"
 msgstr ""
 
-#: src/ui/skins_panel.cpp
-msgid "(no preview)"
-msgstr ""
-
 #: src/ui/voice_panel.cpp
 msgid "(off while voices play through the game)"
 msgstr ""
@@ -1029,12 +1025,6 @@ msgstr ""
 
 #: src/ui/loading_screen.cpp
 msgid "Downloading the host's world"
-msgstr ""
-
-#: src/ui/skins_panel.cpp
-msgid ""
-"Dr. Kel\n"
-"(default)"
 msgstr ""
 
 #: src/coop/dev/event_trigger.cpp
@@ -1850,10 +1840,6 @@ msgstr ""
 
 #: src/ui/cheat_events_pane.cpp
 msgid "Press key..."
-msgstr ""
-
-#: src/ui/skins_panel.cpp
-msgid "Preview tile = <skin name>.png/.bmp beside the pak."
 msgstr ""
 
 #: src/coop/dev/event_trigger.cpp
