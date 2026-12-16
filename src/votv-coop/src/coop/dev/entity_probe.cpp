@@ -511,6 +511,10 @@ void Tick(coop::net::Session* session) {
         P5Step(*session, host, t);
         return;
     }
+    if (GapsMode()) {
+        GapsStep(*session, host, t);
+        return;
+    }
     if (ArirShipMode()) {
         ArirShipStep(*session, host, t);
         return;

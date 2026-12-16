@@ -452,6 +452,8 @@ bool NisseMode();   // entity_probe_34.cpp
 void NisseStep(coop::net::Session& session, bool host, uint64_t t);
 bool P5Mode();      // entity_probe_35.cpp
 void P5Step(coop::net::Session& session, bool host, uint64_t t);
+bool GapsMode();    // entity_probe_36.cpp
+void GapsStep(coop::net::Session& session, bool host, uint64_t t);
 void XmasGiftsStep(coop::net::Session& session, bool host, uint64_t t);
 void WispZapStep(coop::net::Session& session, bool host, uint64_t t);
 bool BirchGazeMode();

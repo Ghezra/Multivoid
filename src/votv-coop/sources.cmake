@@ -203,6 +203,7 @@ set(VOTVCOOP_SOURCES
     src/coop/creatures/creature_hit.cpp
     src/coop/creatures/hit_target_creature.cpp
     src/coop/creatures/hound_sync.cpp
+    src/coop/creatures/murderfur_sync.cpp
     src/coop/creatures/npc_pose_drive.cpp
     src/coop/creatures/npc_pose_host.cpp
     src/coop/creatures/npc_ride.cpp

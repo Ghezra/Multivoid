@@ -964,6 +964,10 @@ CFG_FLAG(erie_carry_off, "erie_carry_off", "dev", false, "VOTVCOOP_ERIE_CARRY_OF
 CFG_FLAG(cookier_lane_off, "cookier_lane_off", "dev", false, "VOTVCOOP_COOKIER_LANE_OFF",
     "Developer red arm of the entity probe's p5 mode: never set. The Cookier's walk shows on the host alone, as before "
     "(coop/world/cookier_sync).")
+CFG_FLAG(entity_gaps_off, "entity_gaps_off", "dev", false, "VOTVCOOP_ENTITY_GAPS_OFF",
+    "Developer red arm of the entity probe's gaps mode: never set. The flesh room, the ghost car spawner, the murderfur's "
+    "dig and brain and the signal screen's visitors run on every machine, as before (coop/creatures/murderfur_sync, "
+    "coop/world/screen_visit_sync).")
 
 // The sibling row files that follow (the prop key index probes on): config_registry_rows_dev_siblings.inc.
 #include "coop/config/config_registry_rows_dev_siblings.inc"

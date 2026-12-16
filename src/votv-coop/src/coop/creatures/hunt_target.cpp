@@ -5,6 +5,7 @@
 #include "coop/config/config.h"
 #include "coop/config/config_registry.h"
 #include "coop/creatures/erie_hunt_sync.h"
+#include "coop/creatures/murderfur_sync.h"
 #include "coop/creatures/nisse_sync.h"
 #include "coop/creatures/served_player.h"
 #include "coop/net/protocol.h"
@@ -90,6 +91,9 @@ constexpr Hunter kHunters[] = {
     // each second while GetPlayerPawn(0) stands 50 m or more from that box: served the host alone, it wrecked the base while
     // a client stood in it. Served the player nearest its box, it waits while anyone is at the base.
     {L"arirTrasher_C", SP::kPlayerPawn, nullptr, L"box"},
+    // The murderfur (murderKerfur_C, a prop the dig mints) paths to and leaps at GetPlayerPawn(0), and its tick, detect timer
+    // and spike read GetPlayerCameraManager(0): served the host alone, it hunted the host past a client beside it.
+    {L"murderKerfur_C", static_cast<uint8_t>(SP::kPlayerPawn | SP::kPlayerCamera)},
 };
 // [dev] the hunt probe's red (config_registry_rows_dev.inc): Krampus is served through GetPlayerPawn(0) alone.
 bool StabOff() {
@@ -229,6 +233,7 @@ void ServeAll() {
         if (DeerOff() && std::wcscmp(h.cls, L"deer_ded_C") == 0) continue;
         if (MoreOff() && (std::wcscmp(h.cls, L"antibreather_C") == 0 || std::wcscmp(h.cls, L"antibreatherSPawner_C") == 0))
             continue;
+        if (!coop::murderfur_sync::Active() && std::wcscmp(h.cls, coop::murderfur_sync::kMurderfurClass) == 0) continue;
         if (!coop::nisse_sync::LookActive() && std::wcscmp(h.cls, coop::nisse_sync::kNisseClass) == 0) continue;
         if (!coop::erie_hunt_sync::Active() &&
             (std::wcscmp(h.cls, L"erieZone_C") == 0 || std::wcscmp(h.cls, coop::erie_hunt_sync::kAngerClass) == 0))

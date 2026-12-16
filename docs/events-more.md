@@ -215,6 +215,15 @@ and a copy of that opening on another machine clears the head first. `[V]` (`coo
 `[V]` (`coop/dev/entity_probe`, `apparitions`: the graffiti's move put on the client, the client's mannequin mover,
 spooker and graffiti move refused, and slot 1's puppet's touch of the host's sky trigger refused).
 
+The flesh room's 30 s spit (`fleshroom_C`, which sets every prop in its sphere high above the map) and the ghost car
+spawner (`ghostcarSpawner_C`, whose box mints a car on any overlap in its hour) run on the host alone: a client's spit
+and box are refused (`coop/world/spawn_authority`), and the host's car crosses as a prop. The signal screen's save mints
+two visitors on the host: the TARDIS, whose appear and leave are sent (`EventCue` 180, 181) so each client's own copy
+comes and goes with the host's, its own sphere refused; and a Duende on the base toilet (182), made on each client's
+toilet, which fades when that player sees it (`coop/world/screen_visit_sync`); a joiner gets those that stand. `[V]`
+(`gaps`: one ghost car on every peer, the flesh room's spit refused on both clients, the TARDIS shown and gone and the
+Duende made on both; red `entity_gaps_off`: two cars on each client, no visitor on a client).
+
 ## Known limits
 
 A client's fridge knocks start one network trip after the host's: the host looks at its fridge every frame and sends a
@@ -237,6 +246,7 @@ knock the frame it starts. The fridge's quiet knock plays its sound alone on a c
 | the salt pile, the oil stains, the jumping alien | `coop/world/prank_sync`, `coop/creatures/npc_world_enum`, `coop/world/spawn_authority`; `coop/dev/entity_probe` (`pranks`) |
 | the Cookier | `coop/world/cookier_sync`; `coop/dev/entity_probe` (`p5`) |
 | the church and the fires | `coop/world/prank_sync`, `coop/world/spawn_authority`, `coop/creatures/npc_world_enum`; `coop/dev/entity_probe` (`church`) |
+| the flesh room, the ghost car, the TARDIS, the toilet Duende | `coop/world/screen_visit_sync`, `coop/world/spawn_authority`; `coop/dev/entity_probe` (`gaps`) |
 | the world's movers, the falling sky | `coop/world/prank_sync`, `coop/world/spawn_authority`; `coop/dev/entity_probe` (`apparitions`) |
 
 ## The Arirals' reputation

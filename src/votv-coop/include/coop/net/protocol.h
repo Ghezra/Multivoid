@@ -3739,6 +3739,7 @@ inline constexpr uint8_t kAnomalyAskDigPillar = 1;   // the basalt pillar's ston
 inline constexpr uint8_t kAnomalyAskNisseWoken = 2;  // the sender woke with the Christmas tree up; the place is its body
 inline constexpr uint8_t kAnomalyAskPumpkinTake = 3; // the sender took the Halloween pumpkin at the place
 inline constexpr uint8_t kAnomalyAskTreeGifts = 4;   // the sender slept through midnight with the Christmas tree up
+inline constexpr uint8_t kAnomalyAskMurderfurDig = 5;  // the sender dug the buried murderfur at the place
 struct AnomalyAskPayload {
     uint8_t op;          // kAnomalyAsk*
     uint8_t pad[3];
