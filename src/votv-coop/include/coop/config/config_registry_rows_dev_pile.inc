@@ -101,9 +101,9 @@ CFG_FLAG(puffball_clear_off, "puffball_clear_off", "dev", false, "VOTVCOOP_PUFFB
     "Never set in a shipped run: a client's white mushroom keeps its own puffball timer (the sibling drill's mushroom7 "
     "red: it must FAIL).")
 CFG_STRING(sibling_drill, "sibling_drill", "dev", "", "VOTVCOOP_SIBLING_DRILL", false,
-    "Drill (BOTH peers): one-class lanes, by arm (kerfur_col, mushroom7, coal_s, floppy, tripod). The host lays the arm's prop before the "
+    "Drill (BOTH peers): one-class lanes, by arm (kerfur_col, mushroom7, coal_s, floppy, tripod, pin, canopener, timeclock). The host lays the arm's prop before the "
     "client, which acts on its copy and reads its state. The host says `rig: VERDICT sibling-<arm>`. Reds: "
-    "kerfur_color_ask_off=1, puffball_clear_off=1, prop_act_port_ask_off=1, floppybox_ops_off=1, prop_switch_host_refuse=1. "
+    "kerfur_color_ask_off=1, puffball_clear_off=1, prop_act_port_ask_off=1, floppybox_ops_off=1, prop_switch_host_refuse=1, pin_ask_off=1, can_publish_off=1, world_speed_apply_off=1. "
     "Lines tagged [SIBLING].")
 CFG_FLAG(floppybox_ops_off, "floppybox_ops_off", "dev", false, "VOTVCOOP_FLOPPYBOX_OPS_OFF",
     "Never set in a shipped run: a client's own take from or put into a floppy box is not sent to the host (the sibling "
@@ -119,3 +119,15 @@ CFG_FLAG(holder_drill, "holder_drill", "dev", false, "VOTVCOOP_HOLDER_DRILL",
     "hand or on its copy of a host's item. The host says `rig: VERDICT holder`: PASS when no use moved or turned the "
     "host's player, changed a shared prop by the client or left a ghost birth. Red: holder_drill_red=1. Lines tagged "
     "[HOLDER].")
+CFG_ENUM(copy_drill, "copy_drill", "dev", "off", "off|a|b|c", "VOTVCOOP_COPY_DRILL",
+    "Drill (BOTH peers): the host lays a group of prop classes before the client and moves each 1 m; the client reads "
+    "each copy's class and pose. The host says `rig: VERDICT copy-<group>`: PASS when every laid class has a copy of its "
+    "class where the host's moved to. Red: copy_drill_red=1 on the host. Lines tagged [COPY-DRILL].")
+CFG_FLAG(copy_drill_red, "copy_drill_red", "dev", false, "VOTVCOOP_COPY_DRILL_RED",
+    "The copy drill's red (HOST): the host names its props without moving them, so the drill must FAIL.")
+CFG_FLAG(can_publish_off, "can_publish_off", "dev", false, "VOTVCOOP_CAN_PUBLISH_OFF",
+    "Never set in a shipped run: a can opened or eaten from here keeps its change here, unpublished (the sibling drill's "
+    "canopener red: it must FAIL).")
+CFG_FLAG(world_speed_apply_off, "world_speed_apply_off", "dev", false, "VOTVCOOP_WORLD_SPEED_APPLY_OFF",
+    "Never set in a shipped run: a client ignores the host's world speed and keeps its own (the sibling drill's "
+    "timeclock red: it must FAIL).")

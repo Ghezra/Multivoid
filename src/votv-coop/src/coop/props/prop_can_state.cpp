@@ -222,7 +222,9 @@ void OnInitPost(const sg::Call& c) {
         know();
         return;
     }
-    const bool sent = coop::prop_save_data::Publish(s, c.object, key);
+    // [dev] can_publish_off, the sibling drill's canopener red: a change here is kept here alone.
+    static const bool publishOff = coop::config::ResolveFlag(::coop::config_registry::rows::can_publish_off);
+    const bool sent = !publishOff && coop::prop_save_data::Publish(s, c.object, key);
     if (sent) {
         know();
         ++g_known[key].published;

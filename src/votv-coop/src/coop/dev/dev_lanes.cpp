@@ -58,6 +58,7 @@
 #include "coop/dev/food_tick_drill.h"  // [dev] the food tick gate on its untested classes
 #include "coop/dev/sibling_drill.h"  // [dev] the one-class lanes
 #include "coop/dev/holder_drill.h"  // [dev] the own-player items stay on their user
+#include "coop/dev/copy_drill.h"  // [dev] tier-2 classes laid, moved and copied
 #include "coop/dev/server_upgrade_drill.h"  // [dev] a client's install and take-out at a server box
 #include "coop/dev/server_drill.h"  // [dev] a server box's break is the host's; a client's repair runs there
 #include "coop/dev/camera_drill.h"  // [dev] a picked-up camera: does it stick to its wall again, and by whose hand
@@ -421,6 +422,7 @@ void EndSession() {
     coop::dev::food_tick_drill::OnDisconnect();  // [dev] the foods belong to one session
     coop::dev::sibling_drill::OnDisconnect();  // [dev] the arm's prop belongs to one session
     coop::dev::holder_drill::OnDisconnect();  // [dev] the arms belong to one session
+    coop::dev::copy_drill::OnDisconnect();  // [dev] the laid props belong to one session
     coop::dev::equip_drill::OnDisconnect();  // [dev] the drill's run belongs to one session
     coop::dev::hand_record_drill::OnDisconnect();  // [dev] the steps and the marks belong to one session
     coop::dev::drone_call_drill::OnDisconnect();  // [dev] the console, the legs and the host's watch belong to one world
@@ -628,6 +630,7 @@ void TickDrills(coop::net::Session& session) {
     coop::dev::food_tick_drill::Tick(&session);  // [dev] the food tick drill (a latched read when off)
     coop::dev::sibling_drill::Tick(&session);  // [dev] the one-class lanes' drill (a latched read when off)
     coop::dev::holder_drill::Tick(&session);  // [dev] the holder drill (a latched read when off)
+    coop::dev::copy_drill::Tick(&session);  // [dev] the copy drill (a latched read when off)
     coop::dev::equip_drill::Tick(&session);  // [dev] the equipment drill (a latched read when off)
     coop::dev::drone_call_drill::Tick(&session);  // [dev] the drone console drill (a single bool read when off)
     coop::dev::dronesack_drill::Tick(&session);  // [dev] the drone sack drill (a single bool read when off)

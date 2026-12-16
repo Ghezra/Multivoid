@@ -25,6 +25,7 @@
 #include "coop/props/velocity_stick.h"  // a thrown blade's stick, the host's
 #include "coop/world/skullzone_sync.h"  // the skull ritual, the host's
 #include "coop/world/church_state_sync.h"  // the angry church's anger and harvests, the host's
+#include "coop/world/world_speed_sync.h"  // a time clock's world speed, the host's
 #include "coop/creatures/nest_feed.h"  // a feed of Wolfgang's egg pile, the host's
 #include "coop/interactables/atv_authority.h"  // CLIENT->HOST an ATV seat or takeover request, judged by the host
 #include "coop/interactables/camera_toggle_intent.h"  // CLIENT->HOST use of a security camera, or its laptop light button
@@ -808,6 +809,18 @@ bool HandleIntentEvent(net::Session& session,
         net::ChurchStatePayload p{};
         std::memcpy(&p, msg.payload, sizeof(p));
         coop::church_state_sync::OnState(p.angry != 0, p.harvests);
+        break;
+    }
+    case net::ReliableKind::WorldSpeed: {  // HOST->CLIENT -- a time clock's world speed (coop/world/world_speed_sync)
+        if (session.role() != net::Role::Client || msg.senderPeerSlot != 0 ||
+            msg.payloadLen != sizeof(net::WorldSpeedPayload)) {
+            UE_LOGW("event_feed: WorldSpeed dropped (role, sender slot %d or length %zu)", msg.senderPeerSlot,
+                    static_cast<size_t>(msg.payloadLen));
+            break;
+        }
+        net::WorldSpeedPayload p{};
+        std::memcpy(&p, msg.payload, sizeof(p));
+        coop::world_speed_sync::OnState(p.speed);
         break;
     }
     case net::ReliableKind::SnowballScale: {  // HOST->CLIENT -- a rolling snowball's size (coop/props/snowball_scale)

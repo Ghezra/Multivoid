@@ -1900,6 +1900,9 @@ enum class ReliableKind : uint16_t {
     // CLIENT->HOST: this client's swing landed on a child prop (coop/props/child_prop_break): the host judges it as a hit
     // intent (coop/player/hit_judge) and runs the prop's own addDamage. ChildPropHitAskPayload.
     ChildPropHitAsk = 544,
+    // HOST->ALL: the world's speed a time clock's timeline set on the host (coop/world/world_speed_sync); a joiner gets
+    // the clock's last speed at its world-ready. Never relayed; not pre-world. WorldSpeedPayload.
+    WorldSpeed = 545,
     // CLIENT->HOST a glue point its player's glue bottle left on a prop (coop/props/joint_sync): the host judges it and
     // makes it on its copy of that prop, sent to all as GlueBorn. Never relayed; not pre-world. GlueBornPayload.
     GlueAsk = 484,
@@ -4255,6 +4258,12 @@ struct ChurchStatePayload {
     int32_t harvests;   // 4 -- its harvests
 };
 static_assert(sizeof(ChurchStatePayload) == 8, "ChurchStatePayload must be 8 bytes");
+
+// The host's world speed (WorldSpeed): its global time dilation.
+struct WorldSpeedPayload {
+    float speed;  // 4 -- the dilation, 1 the world's own
+};
+static_assert(sizeof(WorldSpeedPayload) == 4, "WorldSpeedPayload must be 4 bytes");
 
 // The skull ritual's state (SkullzoneState).
 struct SkullzoneStatePayload {

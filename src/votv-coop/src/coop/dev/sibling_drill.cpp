@@ -19,6 +19,7 @@
 #include "ue_wrap/actors/food.h"
 #include "ue_wrap/actors/item_spawn.h"
 #include "ue_wrap/actors/prop_gather.h"
+#include "ue_wrap/actors/sleep.h"
 #include "ue_wrap/core/call.h"
 #include "ue_wrap/core/log.h"
 #include "ue_wrap/core/reflection.h"
@@ -103,15 +104,17 @@ bool ReadInt(void* a, const wchar_t* field, State& s) {
 bool Same(const State& a, const State& b) { return a.v[0] == b.v[0] && a.v[1] == b.v[1] && a.v[2] == b.v[2]; }
 
 // coal_s: the small coal in the hand, its left use on the grill's copy (the hit names the grill), adds one coal.
-bool CoalOnGrill(void* grill) {
+// The held item's use (fn) with the player's hit on the target's copy.
+bool UseHeldOn(void* target, const wchar_t* fn) {
     void* const me = coop::players::Registry::Get().Local();
     E::MainPlayerGrabState g{};
     if (!me || !E::ReadMainPlayerGrabState(me, g) || !g.holdingActor) return false;
     FVector at{};
-    E::TryGetActorLocation(grill, at);
-    return ue_wrap::hit_result::WriteField(me, L"hitResult", grill, E::RootComponentOf(grill), at) &&
-           CallPlayer(g.holdingActor, L"playerHandUse_LMB");
+    E::TryGetActorLocation(target, at);
+    return ue_wrap::hit_result::WriteField(me, L"hitResult", target, E::RootComponentOf(target), at) &&
+           CallPlayer(g.holdingActor, fn);
 }
+bool CoalOnGrill(void* grill) { return UseHeldOn(grill, L"playerHandUse_LMB"); }
 bool ReadCoals(void* a, State& s) { return ReadInt(a, L"coals", s); }
 bool JudgeOneMore(const State& before, const State& now, const State& client) {
     return now.v[0] == before.v[0] + 1.f && Same(client, now);
@@ -168,16 +171,34 @@ bool JudgeFlipped(const State& before, const State& now, const State& client) {
     return !Same(before, now) && Same(client, now);
 }
 
-// pin: a pin in the hand, its right use with the hit on the rock's copy: a pinned nail (nail_pin_C) at the hit.
-bool PinRock(void* rock) {
+// canopener: an opener in the hand, its left use with the hit on the canned food's copy: the can opened.
+bool OpenCan(void* can) { return UseHeldOn(can, L"playerHandUse_LMB"); }
+bool ReadOpened(void* a, State& s) {
+    int32_t off = -1;
+    uint8_t mask = 0;
+    if (!a || !R::FindBoolProperty(R::ClassOf(a), L"opened", off, mask) || off < 0) return false;
+    s.v[0] = (static_cast<uint8_t*>(a)[off] & mask) ? 1.f : 0.f;
+    return true;
+}
+
+// timeclock: a clock in the hand, its right use (asked of the host, which presses its mirror of this clock). The
+// state is the world's speed (v0), the laid clock unread: the host's changed and the client's is the host's
+// (coop/world/world_speed_sync).
+bool PressClock(void*) {
     void* const me = coop::players::Registry::Get().Local();
     E::MainPlayerGrabState g{};
-    if (!me || !E::ReadMainPlayerGrabState(me, g) || !g.holdingActor) return false;
-    FVector at{};
-    E::TryGetActorLocation(rock, at);
-    return ue_wrap::hit_result::WriteField(me, L"hitResult", rock, E::RootComponentOf(rock), at) &&
-           CallPlayer(g.holdingActor, L"playerHandUse_RMB");
+    return me && E::ReadMainPlayerGrabState(me, g) && g.holdingActor && CallPlayer(g.holdingActor, L"playerHandUse_RMB");
 }
+bool ReadWorldSpeed(void*, State& s) {
+    s.v[0] = ue_wrap::sleep::GetGlobalTimeDilation();
+    return s.v[0] > 0.f;
+}
+bool JudgeSpeed(const State& before, const State& now, const State& client) {
+    return std::fabs(now.v[0] - before.v[0]) > 0.05f && std::fabs(client.v[0] - now.v[0]) < 0.01f;
+}
+
+// pin: a pin in the hand, its right use with the hit on the rock's copy: a pinned nail (nail_pin_C) at the hit.
+bool PinRock(void* rock) { return UseHeldOn(rock, L"playerHandUse_RMB"); }
 // The pinned nails within 1 m of the prop.
 bool ReadPins(void* a, State& s) {
     FVector at{};
@@ -207,7 +228,9 @@ struct Arm {
 // kerfur_color_ask_off); mushroom7, the puffball timer is the host's alone (puffball_clear_off); coal_s, a small coal's
 // use on a grill adds one on the host (prop_act_port_ask_off); floppy, a client's take from a filled box is one less on
 // the host (floppybox_ops_off); tripod, a client's switch of a tripod's head flips the host's (prop_switch_host_refuse);
-// pin, a client's pin in a rock is one pinned nail on the host and the client (pin_ask_off).
+// pin, a client's pin in a rock is one pinned nail on the host and the client (pin_ask_off); canopener, a client's
+// opened can is opened on the host (can_publish_off); timeclock, a client's press changes the host's world speed
+// (world_speed_apply_off; prop_act_port_ask_off: the press is the client's alone).
 const Arm kArms[] = {
     {"kerfur_col", L"prop_kerfurOmega_col_C", &PickRed, &ReadHsv, &JudgeColour,
      "the client's red pick on its copy: the host's hsv before, now, and the client's"},
@@ -221,6 +244,10 @@ const Arm kArms[] = {
      "a pin's right use on the rock: the host's pinned nails by it before, now, and the client's", nullptr, L"pin", L"prop_pin_C"},
     {"tripod", L"prop_spotlight_C", &ToggleHead, &ReadHeadOn, &JudgeFlipped,
      "the tripod head's switch: the host's before, now, and the client's"},
+    {"canopener", L"prop_cannedFood_C", &OpenCan, &ReadOpened, &JudgeFlipped,
+     "an opener's left use on the can: the host's opened before, now, and the client's", nullptr, L"opener", L"prop_canopener_C"},
+    {"timeclock", L"prop_timeclock_C", &PressClock, &ReadWorldSpeed, &JudgeSpeed,
+     "a clock's right use: the host's world speed before, now, and the client's", nullptr, L"clock", L"prop_timeclock_C"},
 };
 
 const Arm* TheArm() {
@@ -240,6 +267,7 @@ uint64_t g_stepMs = 0;
 uint32_t g_ticks = 0;
 void*    g_prop = nullptr;
 State    g_before{};
+bool     g_held = false;  // CLIENT: the arm's item is in the hand
 
 void Next(Step s) {
     g_step = s;
@@ -361,7 +389,13 @@ void ClientTick(const Arm* a) {
             return;
         }
         if (++g_ticks < kSeenTicks) return;
-        if (a->needle && !TakeHand(a)) { ClientSays("done invalid the hand never held the arm's item"); Next(Step::Done); return; }
+        // A held item first, then as long again: the host's mirror of this hand is there before the act is asked.
+        if (a->needle && !g_held) {
+            if (!TakeHand(a)) { ClientSays("done invalid the hand never held the arm's item"); Next(Step::Done); return; }
+            g_held = true;
+            g_ticks = 0;
+            return;
+        }
         ClientSays("seen");
         const bool ran = !a->act || a->act(g_prop);
         UE_LOGI("%sclient: the act on its copy ran=%d", kHead, ran ? 1 : 0);
@@ -399,6 +433,7 @@ void OnDisconnect() {
     g_ticks = 0;
     g_prop = nullptr;
     g_before = State{};
+    g_held = false;
 }
 
 }  // namespace coop::dev::sibling_drill
