@@ -111,3 +111,11 @@ CFG_FLAG(floppybox_ops_off, "floppybox_ops_off", "dev", false, "VOTVCOOP_FLOPPYB
 CFG_FLAG(pin_ask_off, "pin_ask_off", "dev", false, "VOTVCOOP_PIN_ASK_OFF",
     "Never set in a shipped run: a client's pin makes its pinned nail on its own copy alone, not asked of the host (the "
     "sibling drill's pin red: it must FAIL).")
+CFG_FLAG(holder_drill_red, "holder_drill_red", "dev", false, "VOTVCOOP_HOLDER_DRILL_RED",
+    "The holder drill's red (HOST): the host's own player also uses the first world arm's copy, so its own view turns "
+    "and the drill must FAIL.")
+CFG_FLAG(holder_drill, "holder_drill", "dev", false, "VOTVCOOP_HOLDER_DRILL",
+    "Drill (BOTH peers, prop_birth_key_probe=1 on the client): every own-player item in turn, used by the client in its "
+    "hand or on its copy of a host's item. The host says `rig: VERDICT holder`: PASS when no use moved or turned the "
+    "host's player, changed a shared prop by the client or left a ghost birth. Red: holder_drill_red=1. Lines tagged "
+    "[HOLDER].")

@@ -6,7 +6,8 @@
 // client's own call of one of those verbs on a shared prop runs (broken, damageByPlayer, actionOptionIndex, playerUsedOn,
 // slice, gascanFuel, playerGrabbed; a scope mark on the body, so it ends however the body does), a prop born in it is
 // admitted by the drop intent (coop/props/prop_drop_intent) and made by the host with its record, as a torn sheet is. A
-// granted act's replay is not one: its result is the act lane's. Game thread.
+// granted act's replay is not one: its result is the act lane's. The forest's drop by a client's own camera
+// (pineconeSpawner_C's tick) is admitted the same way. Game thread.
 
 #pragma once
 

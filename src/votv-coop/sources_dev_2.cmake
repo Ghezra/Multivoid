@@ -15,4 +15,5 @@ list(APPEND VOTVCOOP_DEV_SOURCES
     src/coop/dev/open_container_drill.cpp
     src/coop/dev/food_tick_drill.cpp
     src/coop/dev/sibling_drill.cpp
+    src/coop/dev/holder_drill.cpp
 )

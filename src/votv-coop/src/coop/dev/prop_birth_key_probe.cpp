@@ -217,6 +217,11 @@ std::string ExitSince(const std::wstring& cls, uint64_t mark) {
     return (it == g_lastExit.end() || it->second.seq <= mark) ? std::string() : it->second.verdict;
 }
 
+int ExitCount(const char* verdict) {
+    const auto it = g_exits.find(verdict ? verdict : "");
+    return it == g_exits.end() ? 0 : it->second;
+}
+
 void Tick() {
     if (!IsEnabled() || !g_dirty) return;
     const auto now = std::chrono::steady_clock::now();

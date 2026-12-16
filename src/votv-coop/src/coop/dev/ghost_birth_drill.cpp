@@ -19,6 +19,7 @@
 #include "ue_wrap/actors/prop_flags.h"
 #include "ue_wrap/core/call.h"
 #include "ue_wrap/engine/engine.h"
+#include "ue_wrap/engine/engine_component.h"
 #include "ue_wrap/core/log.h"
 #include "ue_wrap/core/reflection.h"
 
@@ -55,7 +56,12 @@ struct Arm {
     bool           spawn     = false;
     bool           withOwner = false;
     const char*    refuse    = nullptr;   // the refusal a client's call must meet (event_box_authority); the host fires its own
+    bool           roach     = false;     // the call is tryCrush on the maker's first roach (loc, object = its component)
+    bool           forest    = false;     // the maker's tick, rolled until it drops something (pineconeSpawner_C)
 };
+// What the forest's drop can be: the drain's verdict is read off whichever of them was born.
+constexpr const wchar_t* kForest[] = {L"prop_food_pinecone_C", L"prop_stick_C", L"prop_C", L"prop_crystal_C",
+                                      L"prop_crystal_explode_C"};
 constexpr Arm kArms[] = {
     {"cig", L"prop_boof_C", nullptr, nullptr, L"cig_boof_C", L"dropped", true, false},
     {"rune", L"prop_rune_0_C", L"airRuneBox_C", L"prop_rock_C"},
@@ -68,6 +74,14 @@ constexpr Arm kArms[] = {
      L"BndEvt__effect_poo_Audio_K2Node_ComponentBoundEvent_0_OnAudioFinished__DelegateSignature", true, false},
     {"poo_red", L"prop_poo_Child_C", nullptr, nullptr, L"effect_poo_C",
      L"BndEvt__effect_poo_Audio_K2Node_ComponentBoundEvent_0_OnAudioFinished__DelegateSignature", true, false},
+    // roach: a roach crushed on the client's own copy of the infestation leaves its husk (roach_red leaves it out).
+    {"roach", L"prop_deadRoach_C", nullptr, nullptr, L"cockroachMaster_C", L"tryCrush", false, false, nullptr, true},
+    {"roach_red", L"prop_deadRoach_C", nullptr, nullptr, L"cockroachMaster_C", L"tryCrush", false, false, nullptr, true},
+    // pinecone: the forest's drop by the client's own camera (pinecone_red leaves its admission out).
+    {"pinecone", L"prop_food_pinecone_C", nullptr, nullptr, L"pineconeSpawner_C", L"ReceiveTick", false, false, nullptr, false,
+     true},
+    {"pinecone_red", L"prop_food_pinecone_C", nullptr, nullptr, L"pineconeSpawner_C", L"ReceiveTick", false, false, nullptr,
+     false, true},
 };
 constexpr float kNearCm   = 2000.f;   // a rune or rock this close to the box is the run's
 constexpr float kAboveCm  = 600.f;    // the rock waits this far above the box, out of its overlap
@@ -273,6 +287,16 @@ void HostTick(coop::net::Session* s) {
         g_accepted = 0;
         g_counting = true;
         g_runes0 = CountLive(TheArm()->cls);
+        if (TheArm()->roach) {
+            // Roaches to crush: the host's infestation summons a few, and its snapshot carries them to the client.
+            void* const m = FirstOf(TheArm()->maker);
+            int ran = 0;
+            for (int i = 0; i < 6 && m; ++i) {
+                ue_wrap::ParamFrame f(R::FindDispatchFunctionCached(R::ClassOf(m), L"summonRoach"));
+                ran += f.valid() && ue_wrap::Call(m, f) ? 1 : 0;
+            }
+            UE_LOGI("%shost: its infestation summoned %d roach(es)", kHead, ran);
+        }
         DC::Say(std::string(kHead) + "host armed");   // the client fires after the count, never ahead of it
         if (TheArm()->refuse) {
             void* const m = FirstOf(TheArm()->maker);
@@ -288,6 +312,11 @@ void HostTick(coop::net::Session* s) {
         if (DC::SeenRestOf(std::string(kHead) + "c1 exit ", &rest)) {
             // The client's intent rode the lane ahead of its line: the host's count is final here.
             const bool ghost = rest.rfind("not-a-place-nor-whitelisted-birth", 0) == 0;
+            // The forest's drop may be any of its classes: the drain's verdict alone decides it.
+            if (TheArm()->forest) {
+                HostEnds(!ghost ? RV::Outcome::Pass : RV::Outcome::Fail, std::string(TheArm()->name) + ": slot 1's drain said " + rest);
+                return;
+            }
             if (TheArm()->refuse) {
                 const bool one = rest == "refused copies=1" && FirstOf(TheArm()->cls) != nullptr;
                 HostEnds(one ? RV::Outcome::Pass : RV::Outcome::Fail,
@@ -349,6 +378,35 @@ void ClientTick() {
         ue_wrap::ParamFrame f(R::FindDispatchFunctionCached(R::ClassOf(g_rock), a->fn));
         bool ran = f.valid();
         if (ran && a->withOwner) ran = f.Set<void*>(L"owner", me) && f.Set<int32_t>(L"index", 0);
+        if (ran && a->roach) {
+            const int32_t off = R::FindPropertyOffset(R::ClassOf(g_rock), L"roaches");
+            void** const data = off >= 0 ? *reinterpret_cast<void***>(static_cast<char*>(g_rock) + off) : nullptr;
+            const int32_t num = off >= 0 ? *reinterpret_cast<int32_t*>(static_cast<char*>(g_rock) + off + 8) : 0;
+            void* const comp = data && num > 0 ? data[0] : nullptr;
+            ue_wrap::FVector at{};
+            ran = comp && R::IsLive(comp) && ue_wrap::engine::TryGetComponentLocation(comp, at) && f.Set<ue_wrap::FVector>(L"loc", at) &&
+                  f.Set<void*>(L"object", comp);
+            if (!ran) {
+                // The host's summoned roaches come with its next snapshot.
+                if (Expired()) { ClientSays("done invalid the client's infestation holds no roach"); Next(Step::Done); }
+                return;
+            }
+        }
+        if (ran && a->forest) {
+            // Its roll is 1 in 100 and only on wood: rolled within this tick until a birth is enqueued, then read.
+            int calls = 0;
+            for (; calls < 400 && PB::EnqueueMark() == g_mark; ++calls) {
+                ue_wrap::ParamFrame t(R::FindDispatchFunctionCached(R::ClassOf(g_rock), a->fn));
+                if (!t.valid() || !t.Set<float>(L"DeltaSeconds", 0.1f) || !ue_wrap::Call(g_rock, t)) break;
+            }
+            if (PB::EnqueueMark() == g_mark) {
+                if (Expired()) { ClientSays("done invalid the forest dropped nothing"); Next(Step::Done); }
+                return;
+            }
+            UE_LOGI("%sclient: the forest dropped after %d more roll(s)", kHead, calls);
+            Next(Step::Read);
+            return;
+        }
         ran = ran && ue_wrap::Call(g_rock, f);
         UE_LOGI("%sclient: %ls.%ls ran=%d", kHead, a->maker, a->fn, ran ? 1 : 0);
         if (!ran && !a->refuse) { ClientSays("done invalid the maker's function did not run"); Next(Step::Done); return; }
@@ -374,11 +432,15 @@ void ClientTick() {
             Next(Step::Done);
             return;
         }
-        if (exit.empty()) {
+        std::string any = exit;
+        if (a->forest)
+            for (const wchar_t* c : kForest)
+                if (any.empty()) any = PB::ExitSince(c, g_mark);
+        if (any.empty()) {
             if (Expired()) { ClientSays("done invalid no birth of the class left the drain"); Next(Step::Done); }
             return;
         }
-        ClientSays("exit " + exit);
+        ClientSays("exit " + any);
         Next(Step::Done);
         return;
     }

@@ -63,6 +63,9 @@ void NoteDrainExit(void* actor, const char* verdict, int tries, const std::wstri
 uint64_t EnqueueMark();
 std::string ExitSince(const std::wstring& cls, uint64_t mark);
 
+// How many drain exits said `verdict` this process (any class). Dev only.
+int ExitCount(const char* verdict);
+
 // Print the tallies and the histogram. Totals are cumulative, so each print is the whole run so
 // far, and teardown prints the last.
 void EmitVerdict();
