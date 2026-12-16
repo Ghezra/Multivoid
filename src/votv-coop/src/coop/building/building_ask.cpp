@@ -4,8 +4,12 @@
 // `material` set between the begin and the finish, and a cheat builder's runs its buildWall(true). prop_poster_C::put
 // spawns `posterClass` at the decal's world transform with type, filename and custom, when the holder's hitResult blocks
 // on what does not simulate, and ends the item. poster_C's action 7 spawns its item, puts it into the player's hand and
-// ends the poster. nail_C's addDamage ends a nail with a second end, else nails it again; customWall_C's addDamage runs
-// its Damage(damage, location, rotation); its fix (isFine out) adds to health up to the maximum.
+// ends the poster. Every nail a player makes ends in the new nail's own nailNail(false) or attach(false), which trace
+// along the nail from its transform for the ends: the nailgun's projectile (nailtype, `length` 30, nailNail), the
+// hammer's swing (tryGetNail's class at the hit plus its normal, nailNail), the hand nail (its nailclass there, attach)
+// and the pin (nail_pin_C at the hit facing into it, nailNail). nail_C's addDamage ends a nail with a second end, else
+// nails it again; customWall_C's addDamage runs its Damage(damage, location, rotation); its fix (isFine out) adds to
+// health up to the maximum.
 
 #include "coop/building/building_ask.h"
 
@@ -13,36 +17,37 @@
 #include "coop/building/building_state.h"
 #include "coop/config/config.h"
 #include "coop/config/config_registry.h"
+#include "coop/element/intent_authority.h"
 #include "coop/element/registry.h"
 #include "coop/items/save_record_wire.h"
 #include "coop/net/blob_chunks.h"
+#include "coop/net/intent_queue.h"
+#include "coop/net/net_clock.h"
 #include "coop/net/protocol.h"
+#include "coop/net/refusal_tally.h"
 #include "coop/net/session.h"
+#include "coop/player/hand_item.h"
 #include "coop/player/players_registry.h"
 #include "coop/player/remote_player.h"
 #include "coop/props/prop_drive_host.h"       // InAHand, ClientSyncerOf: a nail's end that a hand or a row moves
 #include "coop/props/prop_element_tracker.h"
-#include "coop/props/prop_key_index.h"
 #include "coop/props/remote_prop.h"           // DrivingSlotOf: a client's hold drives it
 
 #include "ue_wrap/actors/nail.h"
-#include "ue_wrap/actors/save_record.h"
 #include "ue_wrap/core/call.h"
 #include "ue_wrap/core/class_resolve.h"
+#include "ue_wrap/core/component_calls.h"
 #include "ue_wrap/core/fname_utils.h"
+#include "ue_wrap/core/game_thread.h"
 #include "ue_wrap/core/log.h"
 #include "ue_wrap/core/reflection.h"
 #include "ue_wrap/core/reflection_props.h"
 #include "ue_wrap/core/script_gate.h"
 #include "ue_wrap/engine/engine.h"
-#include "ue_wrap/engine/engine_attach.h"
 #include "ue_wrap/engine/engine_component.h"
 #include "ue_wrap/engine/engine_mainplayer.h"
-#include "ue_wrap/engine/engine_pawn.h"
 #include "ue_wrap/engine/hit_result.h"
 #include "ue_wrap/facts/function_row.h"
-
-#include <windows.h>
 
 #include <chrono>
 #include <cmath>
@@ -50,7 +55,6 @@
 #include <cstring>
 #include <string>
 #include <unordered_map>
-#include <unordered_set>
 #include <vector>
 
 namespace coop::building_ask {
@@ -61,75 +65,81 @@ namespace BS = coop::building_state;
 namespace CR = ue_wrap::class_resolve;
 namespace E  = ue_wrap::engine;
 namespace EL = coop::element;
+namespace HI = coop::hand_item;
 namespace N  = coop::net;
 namespace R  = ue_wrap::reflection;
 namespace SG = ue_wrap::script_gate;
-namespace SR = ue_wrap::save_record;
 namespace W  = coop::save_record_wire;
 using ue_wrap::FRotator;
 using ue_wrap::FVector;
 
 UE_FACT_FN(kRowWallHit, "building_ask", L"customWall_C", L"addDamage", Declared);
+UE_FACT_FN(kRowNailNail, "building_ask", L"nail_C", L"nailNail", Declared);
+UE_FACT_FN(kRowNailAttach, "building_ask", L"nail_C", L"attach", Declared);
 constexpr int kTagWallHit = 0x42415348;  // 'BASH'
+constexpr int kTagNailMake = 0x4241534E;  // 'BASN'
 
 enum Op : uint8_t { kWall = 1, kPosterPut = 2, kPosterTake = 3, kNail = 4, kNailHit = 5, kWallHit = 6, kWallFix = 7 };
+enum NailFn : int32_t { kNailNail = 0, kNailAttach = 1 };
 
-// How far the asker's puppet may stand from what it asks about: a wall builder and a nailgun reach far, a hand near.
+// Each verb's own reach (patterns #7): a wall builder aims its wall far off, a nailgun's projectile flies until it hits; a
+// poster, a hand nail, a pin, a hit and a fix are the hand's.
 constexpr float kFarCm = 3000.f;
 constexpr float kNearCm = 800.f;
 constexpr float kMaxDamage = 100000.f;
-constexpr uint64_t kNailWaitMs = 3000;   // a nail act's nail is looked for this long
-constexpr uint64_t kNailSettleMs = 250;  // and read this long after it is first seen, once its ends are set
+constexpr float kMaxNailLength = 1000.f;
+constexpr N::IntentBudget kBudget{8.0f, 4.0f};   // a burst of nails, then four acts a second
+constexpr size_t kMaxPending = 16;
 
 N::Session* g_session = nullptr;
 coop::blob_chunks::Assembler g_asm;
 uint32_t g_seq = 0;
-bool g_hookSet = false, g_wallWatched = false;
+bool g_hookSet = false, g_wallWatched = false, g_nailWatched = false;
 uint32_t g_sent = 0, g_done = 0, g_refused = 0;
+N::RefusalTally g_refusals{"building_ask"};
 
 bool IsClient() { return g_session && g_session->connected() && g_session->role() == N::Role::Client; }
 bool IsHost() { return g_session && g_session->running() && g_session->role() == N::Role::Host; }
-uint64_t NowMs() { return ::GetTickCount64(); }
 
-// ---- fields ----
+// ---- fields, by upstream's per-class offset cache ----
 
 template <class T>
-bool ReadField(void* obj, const wchar_t* name, T& out) {
-    const int32_t off = obj ? R::FindPropertyOffset(R::ClassOf(obj), name) : -1;
+bool Get(void* obj, R::InstanceOffset& f, T& out) {
+    const int32_t off = obj ? f.Of(obj) : -1;
     if (off < 0) return false;
     std::memcpy(&out, static_cast<const uint8_t*>(obj) + off, sizeof(out));
     return true;
 }
 template <class T>
-bool WriteField(void* obj, const wchar_t* name, const T& v) {
-    const int32_t off = obj ? R::FindPropertyOffset(R::ClassOf(obj), name) : -1;
+bool Put(void* obj, R::InstanceOffset& f, const T& v) {
+    const int32_t off = obj ? f.Of(obj) : -1;
     if (off < 0) return false;
     std::memcpy(static_cast<uint8_t*>(obj) + off, &v, sizeof(v));
     return true;
 }
-bool ReadFlag(void* obj, const wchar_t* name) {
+bool GetFlag(void* obj, R::BoolOffset& f) {
     int32_t off = -1;
     uint8_t mask = 0;
-    return obj && R::FindBoolProperty(R::ClassOf(obj), name, off, mask) && off >= 0 &&
-           (static_cast<const uint8_t*>(obj)[off] & mask) != 0;
+    return obj && f.Of(obj, off, mask) && (static_cast<const uint8_t*>(obj)[off] & mask) != 0;
 }
-void WriteFlag(void* obj, const wchar_t* name, bool on) {
+void PutFlag(void* obj, R::BoolOffset& f, bool on) {
     int32_t off = -1;
     uint8_t mask = 0;
-    if (!obj || !R::FindBoolProperty(R::ClassOf(obj), name, off, mask) || off < 0) return;
+    if (!obj || !f.Of(obj, off, mask)) return;
     uint8_t& b = static_cast<uint8_t*>(obj)[off];
     b = on ? static_cast<uint8_t>(b | mask) : static_cast<uint8_t>(b & ~mask);
 }
-void* LiveField(void* obj, const wchar_t* name) {
+void* LiveObj(void* obj, R::InstanceOffset& f) {
     void* v = nullptr;
-    return ReadField(obj, name, v) && v && R::IsLive(v) ? v : nullptr;
+    return Get(obj, f, v) && v && R::IsLive(v) ? v : nullptr;
 }
-bool CallNoArgs(void* obj, const wchar_t* name) {
-    void* fn = obj ? R::FindDispatchFunctionCached(R::ClassOf(obj), name) : nullptr;
-    if (!fn) return false;
-    ue_wrap::ParamFrame f(fn);
-    return f.valid() && ue_wrap::Call(obj, f);
-}
+
+R::InstanceOffset g_cube{L"cube"}, g_actorbuild{L"actorbuild"}, g_rot{L"rot"}, g_shape{L"shape"}, g_material{L"material"};
+R::InstanceOffset g_holder{L"holdingPlayer"}, g_posterClass{L"posterClass"}, g_decal{L"decal"}, g_type{L"type"};
+R::InstanceOffset g_filename{L"filename"}, g_health{L"health"}, g_maxHealth{L"maxHealth"}, g_length{L"length"};
+R::BoolOffset g_cheat{L"cheat"}, g_custom{L"custom"};
+R::ParamOffset g_damageOff{L"damage"}, g_actorOff{L"actor"}, g_isFineOff{L"isFine"}, g_failOff{L"fail"};
+
 bool Finite(const FVector& v) { return std::isfinite(v.X) && std::isfinite(v.Y) && std::isfinite(v.Z); }
 
 // A component's world transform.
@@ -143,7 +153,7 @@ bool XformOf(void* comp, Xform& x) {
            E::TryGetComponentWorldScale(comp, x.scale);
 }
 
-// ---- the wire: [u8 op][u32 eid][u32 eid2][wstr class][f32 x9][i32 a][i32 b][u8 flags][wstr name][f32 amount][record?] ----
+// ---- the wire: [u8 op][u32 eid][u32 eid2][wstr class][f32 x9][i32 a][i32 b][u8 flags][wstr name][f32 amount] ----
 
 struct Ask {
     uint8_t op = 0;
@@ -154,7 +164,6 @@ struct Ask {
     uint8_t flags = 0;
     std::wstring name;
     float amount = 0.f;
-    SR::SaveRecord rec;
 };
 
 void AppX(std::vector<uint8_t>& b, const Xform& x) {
@@ -180,7 +189,6 @@ std::vector<uint8_t> Encode(const Ask& k) {
     W::AppU8(b, k.flags);
     W::AppWStr(b, k.name);
     W::AppF32(b, k.amount);
-    if (k.op == kNail) W::SerSave(b, k.rec);
     return b;
 }
 
@@ -191,7 +199,7 @@ bool Decode(const std::vector<uint8_t>& b, Ask& k) {
         !W::RdU8(b, o, k.flags) || !W::RdWStr(b, o, k.name) || k.name.size() > 128 || !W::RdF32(b, o, k.amount) ||
         !std::isfinite(k.amount) || std::fabs(k.amount) > kMaxDamage)
         return false;
-    if (k.op == kNail && !W::DeSave(b, o, k.rec)) return false;
+    if (k.op == kNail && (k.a < kNailNail || k.a > kNailAttach || k.amount < 0.f || k.amount > kMaxNailLength)) return false;
     return o == b.size();
 }
 
@@ -213,7 +221,7 @@ uint32_t EidOf(void* actor) {
 void* Me() { return coop::players::Registry::Get().Local(); }
 
 BI::AskAnswer AskWall(void* tool) {
-    void* const cube = LiveField(tool, L"cube");
+    void* const cube = LiveObj(tool, g_cube);
     FVector cs{};
     // A zero size is the tool's own refusal: its addWall says so and spawns nothing.
     if (!cube || !E::TryGetComponentWorldScale(cube, cs) || std::fmin(cs.X, std::fmin(cs.Y, cs.Z)) <= 0.f)
@@ -221,17 +229,17 @@ BI::AskAnswer AskWall(void* tool) {
     void* cls = nullptr;
     Ask k;
     k.op = kWall;
-    if (!ReadField(tool, L"actorbuild", cls) || !cls || !XformOf(LiveField(tool, L"rot"), k.x) ||
-        !ReadField(tool, L"shape", k.a) || !ReadField(tool, L"material", k.b))
+    if (!Get(tool, g_actorbuild, cls) || !cls || !XformOf(LiveObj(tool, g_rot), k.x) || !Get(tool, g_shape, k.a) ||
+        !Get(tool, g_material, k.b))
         return BI::AskAnswer::None;
     k.cls = R::ToString(R::NameOf(cls));
-    k.flags = ReadFlag(tool, L"cheat") ? 1 : 0;
+    k.flags = GetFlag(tool, g_cheat) ? 1 : 0;
     Send(k, "a wall builder's wall");
     return BI::AskAnswer::Cancel;
 }
 
 BI::AskAnswer AskPosterPut(void* item) {
-    void* const player = LiveField(item, L"holdingPlayer");
+    void* const player = LiveObj(item, g_holder);
     ue_wrap::hit_result::Hit hit;
     if (!player || !ue_wrap::hit_result::ReadField(player, L"hitResult", &hit)) return BI::AskAnswer::None;
     // The put's own refusals: no blocking hit, or a hit on what simulates.
@@ -240,13 +248,12 @@ BI::AskAnswer AskPosterPut(void* item) {
     R::FName file{};
     Ask k;
     k.op = kPosterPut;
-    if (!ReadField(item, L"posterClass", cls) || !cls || !XformOf(LiveField(item, L"decal"), k.x) ||
-        !ReadField(item, L"type", k.a))
+    if (!Get(item, g_posterClass, cls) || !cls || !XformOf(LiveObj(item, g_decal), k.x) || !Get(item, g_type, k.a))
         return BI::AskAnswer::None;
-    ReadField(item, L"filename", file);
+    Get(item, g_filename, file);
     k.cls = R::ToString(R::NameOf(cls));
     k.name = R::ToString(file);
-    k.flags = ReadFlag(item, L"custom") ? 1 : 0;
+    k.flags = GetFlag(item, g_custom) ? 1 : 0;
     k.eid2 = EidOf(item);
     Send(k, "a poster put up");
     return BI::AskAnswer::Cancel;
@@ -259,82 +266,6 @@ BI::AskAnswer AskPosterTake(void* poster) {
     if (!k.eid || !Send(k, "a poster taken down")) return BI::AskAnswer::None;
     return BI::AskAnswer::Run;   // the take runs here: this hand takes the item, this copy goes
 }
-
-// The nails this player's act may make: the live nails no element names when the act ran are left alone.
-std::unordered_set<void*> g_nailsBefore;
-uint64_t g_nailUntil = 0;
-struct Seen {
-    void* nail;
-    uint64_t at;
-};
-std::vector<Seen> g_seen;
-
-void CollectUnbound(void* ctx, void* nail) {
-    if (!EidOf(nail)) static_cast<std::unordered_set<void*>*>(ctx)->insert(nail);
-}
-
-BI::AskAnswer AskNailAct() {
-    if (!g_nailUntil || NowMs() > g_nailUntil) {
-        g_nailsBefore.clear();
-        ue_wrap::nail::ForEachLiveNail(&CollectUnbound, &g_nailsBefore);
-    }
-    g_nailUntil = NowMs() + kNailWaitMs;
-    return BI::AskAnswer::Run;
-}
-
-// The nail this player's act made, read once its ends are set, sent, and ended here without its drop.
-void SendNail(void* nail) {
-    Ask k;
-    k.op = kNail;
-    void* const getData = R::FindDispatchFunctionCached(R::ClassOf(nail), L"getData");
-    if (!getData || !SR::CaptureRecordVia(nail, getData, k.rec)) {
-        UE_LOGW("building_ask: CLIENT this player's nail could not be read -- it stays here alone");
-        return;
-    }
-    k.cls = R::ToString(R::NameOf(R::ClassOf(nail)));
-    if (Send(k, "a nail this player put in")) {
-        WriteField(nail, L"nailDrop", static_cast<void*>(nullptr));
-        E::DestroyActor(nail);
-    }
-}
-
-void TickNails() {
-    if (!g_nailUntil) return;
-    const uint64_t now = NowMs();
-    struct Ctx {
-        std::vector<Seen>* seen;
-        uint64_t now;
-    } ctx{&g_seen, now};
-    ue_wrap::nail::ForEachLiveNail(
-        [](void* c, void* nail) {
-            auto* x = static_cast<Ctx*>(c);
-            if (g_nailsBefore.count(nail) || EidOf(nail)) return;
-            for (const Seen& s : *x->seen)
-                if (s.nail == nail) return;
-            x->seen->push_back({nail, x->now});
-        },
-        &ctx);
-    for (auto it = g_seen.begin(); it != g_seen.end();) {
-        void* a = nullptr;
-        void* b = nullptr;
-        if (!R::IsLive(it->nail) || EidOf(it->nail)) {
-            it = g_seen.erase(it);
-            continue;
-        }
-        if (now - it->at < kNailSettleMs || (!ue_wrap::nail::EndActors(it->nail, a, b) && now - it->at < kNailWaitMs)) {
-            ++it;
-            continue;
-        }
-        g_nailsBefore.insert(it->nail);
-        SendNail(it->nail);
-        it = g_seen.erase(it);
-    }
-    if (now > g_nailUntil && g_seen.empty()) g_nailUntil = 0;
-}
-
-R::ParamOffset g_damageOff{L"damage"};
-R::ParamOffset g_actorOff{L"actor"};
-R::ParamOffset g_isFineOff{L"isFine"};
 
 BI::AskAnswer AskNailHit(const SG::Call& c) {
     const int32_t off = g_damageOff.Of(c.function);
@@ -350,7 +281,7 @@ BI::AskAnswer AskNailHit(const SG::Call& c) {
 BI::AskAnswer AskFix(const SG::Call& c) {
     if (!c.object || !BS::IsHealthWallName(R::ToString(R::NameOf(R::ClassOf(c.object))))) return BI::AskAnswer::None;
     float h = 0.f, m = 0.f;
-    if (!ReadField(c.object, L"health", h) || !ReadField(c.object, L"maxHealth", m)) return BI::AskAnswer::None;
+    if (!Get(c.object, g_health, h) || !Get(c.object, g_maxHealth, m)) return BI::AskAnswer::None;
     const bool fine = h >= m;
     const int32_t off = g_isFineOff.Of(c.function);
     if (uint8_t* out = off >= 0 ? SG::OutParamPtr(c, off) : nullptr) *out = fine ? 1 : 0;
@@ -368,12 +299,37 @@ BI::AskAnswer OnAct(BI::AskAct act, const SG::Call& c) {
     case BI::AskAct::PosterPut: return AskPosterPut(c.object);
     case BI::AskAct::PosterTake: return AskPosterTake(c.object);
     case BI::AskAct::PosterPicker: return BI::AskAnswer::Run;
+    // The tool runs as the game has it (a pocket nail or the held nail spent, a projectile flown); its nail is made by the
+    // host from the new nail's own nailNail or attach (OnNailMakePre).
     case BI::AskAct::NailUse:
-    case BI::AskAct::TryGetNail: return AskNailAct();
+    case BI::AskAct::TryGetNail: return BI::AskAnswer::Run;
     case BI::AskAct::WallFix: return AskFix(c);
     case BI::AskAct::NailHit: return AskNailHit(c);
     }
     return BI::AskAnswer::None;
+}
+
+// CLIENT: a new nail of this peer's own tool -- no element names it -- ties nothing here (patterns #4): its nailNail or
+// attach is cancelled, its class, transform and length go to the host, which makes it and traces its ends itself, and it
+// ends here. A host copy (it has an element) runs as upstream's lane has it.
+SG::Verdict OnNailMakePre(const SG::Call& c) {
+    if (c.tag != kTagNailMake || !IsClient() || !c.object || EidOf(c.object)) return SG::Verdict::Run;
+    if (BI::Ask(BI::AskAct::TryGetNail, c) != BI::AskAnswer::Run) return SG::Verdict::Run;   // the drill's arms: upstream's
+    Ask k;
+    k.op = kNail;
+    k.cls = R::ToString(R::NameOf(R::ClassOf(c.object)));
+    k.a = c.function && R::NameEquals(R::NameOf(c.function), L"attach") ? kNailAttach : kNailNail;
+    if (!E::TryGetActorLocation(c.object, k.x.at) || !E::TryGetActorRotation(c.object, k.x.rot)) return SG::Verdict::Run;
+    k.x.scale = E::GetActorScale3D(c.object);
+    Get(c.object, g_length, k.amount);
+    if (const int32_t off = g_failOff.Of(c.function); off >= 0)
+        if (uint8_t* out = SG::OutParamPtr(c, off)) *out = 0;
+    Send(k, "a nail this player's tool made");
+    void* const nail = c.object;
+    ue_wrap::game_thread::Post([nail] {
+        if (R::IsLive(nail)) E::DestroyActor(nail);
+    });
+    return SG::Verdict::Cancel;
 }
 
 // CLIENT: a hit on a wall copy by this player or what it holds goes to the host. The copy's Damage, which the hit's body
@@ -395,23 +351,16 @@ SG::Verdict OnWallHitPre(const SG::Call& c) {
     return SG::Verdict::Run;
 }
 
-// ---- HOST ----
+// ---- HOST: the judge (patterns #6: living sender, its held tool, reach, the per-slot budget, then the act) ----
 
-void* Puppet(int slot) {
-    coop::RemotePlayer* rp = coop::players::Registry::Get().Puppet(static_cast<uint8_t>(slot));
-    void* body = rp && rp->valid() ? rp->GetActor() : nullptr;
-    return body && R::IsLive(body) ? body : nullptr;
-}
-
-bool Within(int slot, const FVector& at, float reach) {
-    FVector p{};
-    void* const body = Puppet(slot);
-    if (!body || !E::TryGetActorLocation(body, p)) return false;
-    const float dx = p.X - at.X, dy = p.Y - at.Y, dz = p.Z - at.Z;
-    return dx * dx + dy * dy + dz * dz <= reach * reach;
-}
-
-void* PieceOf(uint32_t eid) { return eid ? EL::LiveActorOfType(static_cast<EL::ElementId>(eid), EL::ElementType::Building) : nullptr; }
+struct Pending {
+    Ask k;
+};
+struct Slot {
+    N::IntentQueue<Pending> queue;
+    bool waitSaid = false;
+};
+Slot g_slots[N::kMaxPeers];
 
 void* ClassOf(const std::wstring& name) {
     const CR::Resolved r = CR::ResolveClass(name.c_str(), CR::AnyFamily(), CR::Load::Immediate);
@@ -427,25 +376,60 @@ std::wstring FamilyName(const std::wstring& name) {
 }
 bool IsPoster(const std::wstring& family) { return family.rfind(L"poster", 0) == 0; }
 
-bool Refuse(int slot, const Ask& k, const char* why) {
-    ++g_refused;
-    FVector p{};
-    if (void* const body = Puppet(slot)) E::TryGetActorLocation(body, p);
-    UE_LOGW("building_ask: HOST slot %d's ask (op %u, class '%ls', at (%.0f,%.0f,%.0f), its body at (%.0f,%.0f,%.0f)) "
-            "refused: %s", slot, static_cast<unsigned>(k.op), k.cls.c_str(), k.x.at.X, k.x.at.Y, k.x.at.Z, p.X, p.Y, p.Z, why);
+// Whether the slot's hand holds, or last held (a hand nail ends as it is used), one of the tools that make a nail.
+bool HoldsNailTool(uint8_t slot) {
+    for (const wchar_t* t : {L"prop_nailgun_C", L"prop_nail_C", L"prop_pin_C", L"prop_hammer_C", L"prop_hammertool_C"})
+        if (HI::LastHeldClassIsA(slot, t)) return true;
     return false;
 }
 
-bool DoWall(int slot, const Ask& k) {
+N::Served Refuse(uint8_t slot, const char* why) {
+    ++g_refused;
+    g_refusals.Note(slot, why, N::RefusalTally::Clock::now());
+    return N::Served::Done;
+}
+
+// A nail's end that is moving here: a hand holds it, a client's hold drives it, or a client's row syncs it. A nail tied to
+// one fights the move, and the end's copy is flung (issue #88: a bench a client swung and nailed went 90 m).
+bool EndMoving(void* end) {
+    static const bool s_off = coop::config::ResolveFlag(coop::config_registry::rows::nail_guard_off);
+    if (s_off || !end || !R::IsLive(end)) return false;
+    const uint32_t eid = static_cast<uint32_t>(coop::prop_element_tracker::GetPropElementIdForActor(end));
+    return coop::prop_drive_host::InAHand(end) || coop::remote_prop::DrivingSlotOf(end) >= 0 ||
+           (eid != 0 && coop::prop_drive_host::ClientSyncerOf(eid) != 0);
+}
+
+// The outcome of a reach: Wait while the sender has no body yet, else whether it may act.
+enum class Reach : uint8_t { Ok, No, Wait };
+Reach ReachOf(const EL::IntentSubject& s) {
+    if (s.outcome == EL::IntentOutcome::NoBody) return Reach::Wait;
+    return s ? Reach::Ok : Reach::No;
+}
+Reach AtPoint(uint8_t slot, const FVector& at, float reach) {
+    return ReachOf(EL::IntentTarget::ForClientIntent(*g_session, slot, reach).AuthorizeSegment(at, at));
+}
+Reach AtPiece(uint8_t slot, uint32_t eid, float reach, void*& actor) {
+    const EL::IntentSubject s =
+        EL::IntentTarget::ForClientIntent(*g_session, slot, reach).Resolve(static_cast<EL::ElementId>(eid), EL::ElementType::Building);
+    actor = s ? s.actor : nullptr;
+    return ReachOf(s);
+}
+
+N::Served DoWall(uint8_t slot, const Ask& k) {
     const std::wstring fam = FamilyName(k.cls);
-    if (fam.empty() || BS::IsNailName(fam) || IsPoster(fam)) return Refuse(slot, k, "not a wall");
-    if (!Within(slot, k.x.at, kFarCm)) return Refuse(slot, k, "out of reach");
+    if (fam.empty() || BS::IsNailName(fam) || IsPoster(fam)) return Refuse(slot, "a wall ask names no wall");
+    if (!HI::HeldClassIsA(slot, L"prop_wallbuilder_C")) return Refuse(slot, "a wall ask without a wall builder held");
+    switch (AtPoint(slot, k.x.at, kFarCm)) {
+    case Reach::Wait: return N::Served::Wait;
+    case Reach::No: return Refuse(slot, "a wall out of reach");
+    case Reach::Ok: break;
+    }
     void* const cls = ClassOf(fam);
     void* const w = cls ? E::BeginDeferredSpawn(cls, k.x.at, k.x.rot, 1, &k.x.scale) : nullptr;
-    if (!w) return Refuse(slot, k, "the class did not spawn");
-    WriteField(w, L"shape", k.a);
-    WriteField(w, L"material", k.b);
-    if (!E::FinishDeferredSpawn(w, k.x.at, k.x.rot, &k.x.scale)) return Refuse(slot, k, "the spawn did not finish");
+    if (!w) return Refuse(slot, "a wall's class did not spawn");
+    Put(w, g_shape, k.a);
+    Put(w, g_material, k.b);
+    if (!E::FinishDeferredSpawn(w, k.x.at, k.x.rot, &k.x.scale)) return Refuse(slot, "a wall's spawn did not finish");
     if (k.flags & 1) {
         void* fn = R::FindDispatchFunctionCached(R::ClassOf(w), L"buildWall");
         ue_wrap::ParamFrame f(fn);
@@ -454,110 +438,172 @@ bool DoWall(int slot, const Ask& k) {
             ue_wrap::Call(w, f);
         }
     }
-    return true;
+    ++g_done;
+    return N::Served::Done;
 }
 
 // HOST: the held posters a put spent, by element id. A put ends its poster, but the destroy lands at the frame's end, and
 // every click a client makes inside one round trip asks again for the same poster: each of those finds it spent here.
 std::unordered_map<uint32_t, void*> g_spentPosters;   // id -> the poster it named, so a reused id is a new poster
 
-bool DoPosterPut(int slot, const Ask& k) {
+N::Served DoPosterPut(uint8_t slot, const Ask& k) {
     const std::wstring fam = FamilyName(k.cls);
-    if (!IsPoster(fam)) return Refuse(slot, k, "not a poster");
-    if (!Within(slot, k.x.at, kNearCm)) return Refuse(slot, k, "out of reach");
+    if (!IsPoster(fam)) return Refuse(slot, "a poster ask names no poster");
+    switch (AtPoint(slot, k.x.at, kNearCm)) {
+    case Reach::Wait: return N::Served::Wait;
+    case Reach::No: return Refuse(slot, "a poster out of reach");
+    case Reach::Ok: break;
+    }
     // A put spends the held poster, as the game's does: no live poster, or one a put already spent, puts nothing up
     // (Ghezra/Multivoid issue 77: a client's clicks inside one round trip each put up a poster from one held poster).
     void* const item = k.eid2 ? EL::LiveActorOfType(static_cast<EL::ElementId>(k.eid2), EL::ElementType::Prop) : nullptr;
     const auto spent = g_spentPosters.find(k.eid2);
-    if (!item || (spent != g_spentPosters.end() && spent->second == item)) return Refuse(slot, k, "no held poster to spend");
+    if (!item) return Refuse(slot, "a poster put naming no live poster item");
+    if (spent != g_spentPosters.end() && spent->second == item) return Refuse(slot, "a poster put of a poster already spent");
+    if (!HI::LastHeldClassIsA(slot, L"prop_poster_C")) return Refuse(slot, "a poster put without a poster held");
     void* const cls = ClassOf(fam);
     void* const p = cls ? E::BeginDeferredSpawn(cls, k.x.at, k.x.rot, 1, &k.x.scale) : nullptr;
-    if (!p) return Refuse(slot, k, "the class did not spawn");
-    WriteField(p, L"type", k.a);
-    WriteField(p, L"filename", ue_wrap::fname_utils::StringToFName(k.name));
-    WriteFlag(p, L"custom", (k.flags & 1) != 0);
-    if (!E::FinishDeferredSpawn(p, k.x.at, k.x.rot, &k.x.scale)) return Refuse(slot, k, "the spawn did not finish");
+    if (!p) return Refuse(slot, "a poster's class did not spawn");
+    Put(p, g_type, k.a);
+    Put(p, g_filename, ue_wrap::fname_utils::StringToFName(k.name));
+    PutFlag(p, g_custom, (k.flags & 1) != 0);
+    if (!E::FinishDeferredSpawn(p, k.x.at, k.x.rot, &k.x.scale)) return Refuse(slot, "a poster's spawn did not finish");
     if (g_spentPosters.size() > 256) g_spentPosters.clear();   // ids long since ended; a live poster is never reused
     g_spentPosters[k.eid2] = item;
     E::DestroyActor(item);   // the put ends the held poster, as the game's does
-    return true;
+    ++g_done;
+    return N::Served::Done;
 }
 
-bool DoPosterTake(int slot, const Ask& k) {
-    void* const poster = PieceOf(k.eid);
-    FVector at{};
-    if (!poster || !E::TryGetActorLocation(poster, at)) return Refuse(slot, k, "no such poster");
-    if (!Within(slot, at, kNearCm)) return Refuse(slot, k, "out of reach");
-    return E::DestroyActor(poster);
-}
-
-// A nail end that is moving here: a hand holds it, a client's hold drives it, or a client's row syncs it. A nail tied to
-// one fights the move, and the end's copy is flung (issue #88: a bench a client swung and nailed went 90 m).
-bool EndMoving(const std::wstring& key) {
-    static const bool s_off = coop::config::ResolveFlag(coop::config_registry::rows::nail_guard_off);
-    if (s_off || key.empty() || key == L"None") return false;
-    void* const end = coop::prop_key_index::Find(key);
-    if (!end) return false;
-    const uint32_t eid = static_cast<uint32_t>(coop::prop_element_tracker::GetPropElementIdForActor(end));
-    return coop::prop_drive_host::InAHand(end) || coop::remote_prop::DrivingSlotOf(end) >= 0 ||
-           (eid != 0 && coop::prop_drive_host::ClientSyncerOf(eid) != 0);
-}
-
-bool DoNail(int slot, const Ask& k) {
-    const std::wstring fam = FamilyName(k.cls);
-    if (!BS::IsNailName(fam) || _wcsicmp(k.rec.className.c_str(), k.cls.c_str()) != 0) return Refuse(slot, k, "not a nail");
-    const FVector at{k.rec.xform[4], k.rec.xform[5], k.rec.xform[6]};
-    if (!Finite(at) || !Within(slot, at, kFarCm)) return Refuse(slot, k, "out of reach");
-    if (k.rec.names.size() == 1)
-        for (const std::wstring& key : k.rec.names[0])
-            if (EndMoving(key)) return Refuse(slot, k, "an end is held or moving");
-    void* const cls = ClassOf(fam);
-    const FRotator rot{};
-    const FVector scale{k.rec.xform[7], k.rec.xform[8], k.rec.xform[9]};
-    void* const nail = cls ? E::BeginDeferredSpawn(cls, at, rot, 1, &scale) : nullptr;
-    if (!nail || !E::FinishDeferredSpawn(nail, at, rot, &scale)) return Refuse(slot, k, "the nail did not spawn");
-    void* const loadFn = R::FindDispatchFunctionCached(R::ClassOf(nail), L"loadData");
-    if (!loadFn || !SR::ApplyRecordVia(nail, loadFn, k.rec, SR::ClassLoad::Immediate, CR::AnyFamily())) {
-        E::DestroyActor(nail);
-        return Refuse(slot, k, "the record did not load");
+N::Served DoPosterTake(uint8_t slot, const Ask& k) {
+    void* poster = nullptr;
+    switch (AtPiece(slot, k.eid, kNearCm, poster)) {
+    case Reach::Wait: return N::Served::Wait;
+    case Reach::No: return Refuse(slot, "a poster take of no poster in reach");
+    case Reach::Ok: break;
     }
-    ue_wrap::nail::ProcessKeys(nail);   // its ends by their keys, then aea's attach and tie, as the save's load
-    return true;
+    if (E::DestroyActor(poster)) ++g_done;
+    return N::Served::Done;
 }
 
-bool DoNailHit(int slot, const Ask& k) {
-    void* const nail = PieceOf(k.eid);
+// The nail made as the asker's tool made it: its class at its transform, its length, then the same nailNail or attach,
+// whose traces find the ends on the host's own world (patterns #8). Upstream's lane carries it to every peer.
+N::Served DoNail(uint8_t slot, const Ask& k) {
+    const std::wstring fam = FamilyName(k.cls);
+    if (!BS::IsNailName(fam)) return Refuse(slot, "a nail ask names no nail");
+    if (!HoldsNailTool(slot)) return Refuse(slot, "a nail ask without a nail tool held");
+    switch (AtPoint(slot, k.x.at, k.a == kNailAttach ? kNearCm : kFarCm)) {
+    case Reach::Wait: return N::Served::Wait;
+    case Reach::No: return Refuse(slot, "a nail out of reach");
+    case Reach::Ok: break;
+    }
+    void* const cls = ClassOf(fam);
+    void* const nail = cls ? E::BeginDeferredSpawn(cls, k.x.at, k.x.rot, 1, &k.x.scale) : nullptr;
+    if (!nail) return Refuse(slot, "a nail's class did not spawn");
+    if (k.amount > 0.f) Put(nail, g_length, k.amount);
+    if (!E::FinishDeferredSpawn(nail, k.x.at, k.x.rot, &k.x.scale)) return Refuse(slot, "a nail's spawn did not finish");
+    const wchar_t* const fnName = k.a == kNailAttach ? L"attach" : L"nailNail";
+    void* const fn = R::FindDispatchFunctionCached(R::ClassOf(nail), fnName);
+    ue_wrap::ParamFrame f(fn);
+    bool fail = true;
+    if (fn && f.valid()) {
+        f.Set<bool>(L"a", false);
+        if (ue_wrap::Call(nail, f)) fail = f.Get<bool>(L"fail");
+    }
+    if (fail || !R::IsLive(nail)) {
+        if (R::IsLive(nail)) E::DestroyActor(nail);
+        return Refuse(slot, "a nail that held nothing");
+    }
+    void* a = nullptr;
+    void* b = nullptr;
+    ue_wrap::nail::EndActors(nail, a, b);
+    if (EndMoving(a) || EndMoving(b)) {
+        E::DestroyActor(nail);
+        return Refuse(slot, "a nail into an end that is held or moving");
+    }
+    ++g_done;
+    return N::Served::Done;
+}
+
+N::Served DoNailHit(uint8_t slot, const Ask& k) {
+    void* nail = nullptr;
+    switch (AtPiece(slot, k.eid, kNearCm, nail)) {
+    case Reach::Wait: return N::Served::Wait;
+    case Reach::No: return Refuse(slot, "a hit on no nail in reach");
+    case Reach::Ok: break;
+    }
     FVector at{};
-    if (!nail || !E::TryGetActorLocation(nail, at)) return Refuse(slot, k, "no such nail");
-    if (!Within(slot, at, kNearCm)) return Refuse(slot, k, "out of reach");
+    E::TryGetActorLocation(nail, at);
     void* const fn = R::FindDispatchFunctionCached(R::ClassOf(nail), L"addDamage");
     ue_wrap::ParamFrame f(fn);
-    if (!fn || !f.valid()) return Refuse(slot, k, "addDamage did not resolve");
-    f.Set<void*>(L"actor", Puppet(slot));
+    if (!fn || !f.valid()) return Refuse(slot, "a nail's addDamage did not resolve");
+    coop::RemotePlayer* const rp = coop::players::Registry::Get().Puppet(slot);
+    f.Set<void*>(L"actor", rp && rp->valid() ? rp->GetActor() : nullptr);
     f.Set<float>(L"damage", k.amount);
     ue_wrap::hit_result::Write(f, L"hit", nail, E::RootComponentOf(nail), at);
-    return ue_wrap::Call(nail, f);
+    if (ue_wrap::Call(nail, f)) ++g_done;
+    return N::Served::Done;
 }
 
-bool DoWallHit(int slot, const Ask& k) {
-    void* const wall = PieceOf(k.eid);
-    FVector at{};
-    if (!wall || !E::TryGetActorLocation(wall, at)) return Refuse(slot, k, "no such wall");
-    if (!Within(slot, at, kNearCm) || k.amount <= 0.f) return Refuse(slot, k, "out of reach");
+N::Served DoWallHit(uint8_t slot, const Ask& k) {
+    if (k.amount <= 0.f) return Refuse(slot, "a wall hit of no damage");
+    void* wall = nullptr;
+    switch (AtPiece(slot, k.eid, kNearCm, wall)) {
+    case Reach::Wait: return N::Served::Wait;
+    case Reach::No: return Refuse(slot, "a hit on no wall in reach");
+    case Reach::Ok: break;
+    }
     void* const fn = R::FindDispatchFunctionCached(R::ClassOf(wall), L"Damage");
     ue_wrap::ParamFrame f(fn);
-    if (!fn || !f.valid()) return Refuse(slot, k, "Damage did not resolve");
+    if (!fn || !f.valid()) return Refuse(slot, "a wall's Damage did not resolve");
     f.Set<float>(L"damage", k.amount);
     f.Set(L"location", k.x.at);
-    return ue_wrap::Call(wall, f);
+    if (ue_wrap::Call(wall, f)) ++g_done;
+    return N::Served::Done;
 }
 
-bool DoWallFix(int slot, const Ask& k) {
-    void* const wall = PieceOf(k.eid);
-    FVector at{};
-    if (!wall || !E::TryGetActorLocation(wall, at)) return Refuse(slot, k, "no such wall");
-    if (!Within(slot, at, kNearCm)) return Refuse(slot, k, "out of reach");
-    return CallNoArgs(wall, L"fix");
+N::Served DoWallFix(uint8_t slot, const Ask& k) {
+    if (!HI::LastHeldClassIsA(slot, L"prop_wallfixer_C")) return Refuse(slot, "a fix without a wall fixer held");
+    void* wall = nullptr;
+    switch (AtPiece(slot, k.eid, kNearCm, wall)) {
+    case Reach::Wait: return N::Served::Wait;
+    case Reach::No: return Refuse(slot, "a fix of no wall in reach");
+    case Reach::Ok: break;
+    }
+    if (ue_wrap::component_calls::CallParamlessNamed(wall, L"fix")) ++g_done;
+    return N::Served::Done;
+}
+
+N::Served Execute(uint8_t slot, const Ask& k) {
+    if (!g_session->IsSlotWorldReady(slot)) return N::Served::Wait;
+    if (coop::players::Registry::Get().LifeOf(slot) == coop::players::PuppetLife::Dead)
+        return Refuse(slot, "an ask from a dead player");
+    switch (k.op) {
+    case kWall: return DoWall(slot, k);
+    case kPosterPut: return DoPosterPut(slot, k);
+    case kPosterTake: return DoPosterTake(slot, k);
+    case kNail: return DoNail(slot, k);
+    case kNailHit: return DoNailHit(slot, k);
+    case kWallHit: return DoWallHit(slot, k);
+    case kWallFix: return DoWallFix(slot, k);
+    default: return N::Served::Done;
+    }
+}
+
+void HostServe() {
+    for (uint8_t slot = 1; slot < N::kMaxPeers; ++slot) {
+        Slot& sl = g_slots[slot];
+        sl.queue.Serve(kBudget, N::NowMs, [&](const Pending& p) {
+            const N::Served v = Execute(slot, p.k);
+            if (v == N::Served::Wait && !sl.waitSaid) {
+                sl.waitSaid = true;
+                UE_LOGI("building_ask: HOST slot %u's acts wait for its body or its world", static_cast<unsigned>(slot));
+            } else if (v == N::Served::Done) {
+                sl.waitSaid = false;
+            }
+            return v;
+        });
+    }
 }
 
 }  // namespace
@@ -570,6 +616,11 @@ void Install(N::Session* session) {
     }
     if (!g_wallWatched && !(g_wallWatched = SG::WatchName(kRowWallHit, kTagWallHit, &OnWallHitPre, nullptr)))
         UE_LOGE("building_ask: the gate took no watch on a wall's hit");
+    if (!g_nailWatched) {
+        g_nailWatched = SG::WatchName(kRowNailNail, kTagNailMake, &OnNailMakePre, nullptr) &&
+                        SG::WatchName(kRowNailAttach, kTagNailMake, &OnNailMakePre, nullptr);
+        if (!g_nailWatched) UE_LOGE("building_ask: the gate took no watch on a new nail's nailNail or attach");
+    }
 }
 
 void Tick() {
@@ -580,38 +631,27 @@ void Tick() {
         s_lastSweep = now;
         g_asm.Sweep(now, std::chrono::seconds(20));
     }
-    if (IsClient()) TickNails();
+    g_refusals.Flush(now);
+    if (IsHost()) HostServe();
 }
 
 void OnChunk(const N::BlobChunkPayload& p, int senderSlot) {
     if (!IsHost() || senderSlot <= 0 || senderSlot >= static_cast<int>(N::kMaxPeers)) return;
+    const uint8_t slot = static_cast<uint8_t>(senderSlot);
     std::vector<uint8_t> blob;
-    if (!g_asm.OnChunk(p, static_cast<uint8_t>(senderSlot), blob)) return;
-    Ask k;
-    if (!Decode(blob, k)) {
-        UE_LOGW("building_ask: HOST a malformed ask from slot %d -- dropped", senderSlot);
+    if (!g_asm.OnChunk(p, slot, blob)) return;
+    Pending pd;
+    if (!Decode(blob, pd.k)) {
+        Refuse(slot, "a malformed ask");
         return;
     }
-    if (!g_session->IsSlotWorldReady(senderSlot)) return;
-    bool ok = false;
-    switch (k.op) {
-    case kWall: ok = DoWall(senderSlot, k); break;
-    case kPosterPut: ok = DoPosterPut(senderSlot, k); break;
-    case kPosterTake: ok = DoPosterTake(senderSlot, k); break;
-    case kNail: ok = DoNail(senderSlot, k); break;
-    case kNailHit: ok = DoNailHit(senderSlot, k); break;
-    case kWallHit: ok = DoWallHit(senderSlot, k); break;
-    case kWallFix: ok = DoWallFix(senderSlot, k); break;
-    default: break;
-    }
-    if (ok) {
-        ++g_done;
-        UE_LOGI("building_ask: HOST did slot %d's ask (op %u)", senderSlot, static_cast<unsigned>(k.op));
-    }
+    if (!g_slots[slot].queue.Push(std::move(pd), kMaxPending)) Refuse(slot, "an ask past the queue's cap");
 }
 
 void OnPeerLeftSlot(int slot) {
-    if (slot > 0 && slot < static_cast<int>(N::kMaxPeers)) g_asm.ClearSlot(static_cast<uint8_t>(slot));
+    if (slot <= 0 || slot >= static_cast<int>(N::kMaxPeers)) return;
+    g_asm.ClearSlot(static_cast<uint8_t>(slot));
+    g_slots[slot] = Slot{};
 }
 
 void OnDisconnect() {
@@ -619,9 +659,8 @@ void OnDisconnect() {
         UE_LOGI("building_ask: session end -- asked %u, done %u, refused %u", g_sent, g_done, g_refused);
     g_sent = g_done = g_refused = 0;
     g_asm.Clear();
-    g_nailsBefore.clear();
-    g_seen.clear();
-    g_nailUntil = 0;
+    for (Slot& s : g_slots) s = Slot{};
+    g_refusals.Clear();
     g_session = nullptr;
 }
 

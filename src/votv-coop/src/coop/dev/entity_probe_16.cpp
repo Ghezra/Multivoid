@@ -468,10 +468,12 @@ void SpawnersStep(bool host, uint64_t t) {
 
 // VOTVCOOP_ENTITY_PROBE=buildask: a client's building acts, asked of the host (coop/building/building_ask). HOST 60 s: two
 // boxes, a finished wall, a wall builder and a poster item before it, slot 1 sent 1 m before it. Slot 1, by the game's own
-// bodies on what the host made: 66 s the wall builder's addWall; 70 s the poster item's put, its hit on the ground below;
-// 74 s the take of the poster that put made; 78 s tryGetNail, then a nail between the two boxes as a nailgun's makes one;
-// 84 s a hit on that nail; 88 s a hit on the wall; 92 s its fix. Every peer, each 2 s from 62 s (`[BASK]`): the pieces
-// there and the wall's health.
+// bodies on what the host made, each tool taken into its hand first (the host judges the held tool): 64 s a wall builder,
+// 66 s the wall builder's addWall; 68 s a poster, 70 s the poster item's put, its hit on the ground below; 74 s the take of
+// the poster that put made; 76 s a nailgun, 78 s a nail into box A as a projectile's ends (its nailNail), 80 s a nail into
+// box B as a hand nail's ends (its attach) -- each a local nail the host makes, traced down from 40 cm over its box;
+// 84 s a hit on a nail; 88 s a hit on the wall; 90 s a wall fixer, 92 s the wall's fix. Every peer, each 2 s from 62 s
+// (`[BASK]`): the pieces there and the wall's health; slot 1's local nails end at once, the host's two stay.
 bool BuildAskMode() {
     static const bool v = coop::config::ReadEnv("VOTVCOOP_ENTITY_PROBE") == "buildask";
     return v;
@@ -507,10 +509,48 @@ void BuildAskStep(coop::net::Session& session, bool host, uint64_t t) {
     if (!s_have) return;
     if (!host && coop::players::Registry::Get().LocalPeerId() == 1) {
         static int s_step = 0;
-        static const uint64_t kAt[] = {66000u, 70000u, 74000u, 78000u, 84000u, 88000u, 92000u};
-        if (s_step < 7 && t >= kAt[s_step]) {
+        static const uint64_t kAt[] = {64000u, 66000u, 68000u, 70000u, 74000u, 76000u, 78000u, 80000u, 84000u, 88000u, 90000u, 92000u};
+        const auto take = [&](const wchar_t* cls) {
+            const std::wstring row = RowOfClass(cls);
+            const bool ok = !row.empty() && coop::dev::drill_hand::TakeIntoHandNow(row.c_str(), cls);
+            UE_LOGI("[BASK] slot 1: %ls into its hand (row '%ls', ok=%d)", cls, row.c_str(), ok ? 1 : 0);
+        };
+        // A new nail over `box`, pointing down through it, `length` 120 cm, ended by its nailNail or attach as a tool's is.
+        const auto nailInto = [&](void* box, bool attach) {
+            ue_wrap::FVector pb{};
+            if (!box || !E::TryGetActorLocation(box, pb)) return false;
+            const ue_wrap::FVector np{pb.X, pb.Y, pb.Z + 40.f};
+            const ue_wrap::FRotator down{-90.f, 0.f, 0.f};
+            const CR::Resolved r = CR::ResolveClass(L"nail_C", CR::AnyFamily(), CR::Load::Immediate);
+            void* const nail = r.state == CR::ClassState::Found ? E::BeginDeferredSpawn(r.cls, np, down) : nullptr;
+            if (!nail) return false;
+            BaskWrite<float>(nail, L"length", 120.f);
+            if (!E::FinishDeferredSpawn(nail, np, down)) return false;
+            return BaskCall(nail, attach ? L"attach" : L"nailNail", [&](ue_wrap::ParamFrame& f) { f.Set<bool>(L"a", false); });
+        };
+        // Box A is the one nearest its spot; box B the other one about the pair's middle, as they settle.
+        const auto boxNear = [&](bool b) -> void* {
+            void* const a = Tools2NearestOf(L"prop_box_C", at(300.f, 0.f, 30.f), 200.f);
+            if (!b) return a;
+            for (void* o : R::FindObjectsByClass(L"prop_box_C")) {
+                ue_wrap::FVector q{};
+                if (o && o != a && R::IsLive(o) && !R::NameStartsWith(R::NameOf(o), L"Default__") && E::TryGetActorLocation(o, q) &&
+                    (q.X - s_base.X - 300.f) * (q.X - s_base.X - 300.f) + (q.Y - s_base.Y - 35.f) * (q.Y - s_base.Y - 35.f) < 300.f * 300.f)
+                    return o;
+            }
+            return nullptr;
+        };
+        if (s_step < 12 && t >= kAt[s_step]) {
             const int step = s_step++;
             if (step == 0) {
+                take(L"prop_wallbuilder_C");
+            } else if (step == 2) {
+                take(L"prop_poster_C");
+            } else if (step == 5) {
+                take(L"prop_nailgun_C");
+            } else if (step == 10) {
+                take(L"prop_wallfixer_C");
+            } else if (step == 1) {
                 // The holder's aim puts the tool's `rot` where the wall goes: here 4 m before the boxes.
                 void* const tool = Tools2NearestOf(L"prop_wallbuilder_C", at(200.f, -200.f, 30.f), 400.f);
                 void* rot = nullptr;
@@ -522,8 +562,19 @@ void BuildAskStep(coop::net::Session& session, bool host, uint64_t t) {
                     f.Set<bool>(L"bTeleport", true);
                 });
                 UE_LOGI("[BASK] slot 1: the wall builder's addWall (aimed=%d ran=%d)", placed ? 1 : 0, BaskCall(tool, L"addWall") ? 1 : 0);
-            } else if (step == 1) {
-                void* const item = Tools2NearestOf(L"prop_poster_C", at(200.f, -300.f, 30.f), 400.f);
+            } else if (step == 3) {
+                // The host's poster item before the boxes, not the one this player now holds.
+                void* item = nullptr;
+                float best = 600.f * 600.f;
+                const ue_wrap::FVector spot = at(200.f, -300.f, 30.f);
+                for (void* o : R::FindObjectsByClass(L"prop_poster_C")) {
+                    ue_wrap::FVector q{};
+                    if (!o || o == coop::hand_item::LocalHandActor() || !R::IsLive(o) || R::NameStartsWith(R::NameOf(o), L"Default__") ||
+                        !E::TryGetActorLocation(o, q))
+                        continue;
+                    const float d2 = (q.X - spot.X) * (q.X - spot.X) + (q.Y - spot.Y) * (q.Y - spot.Y) + (q.Z - spot.Z) * (q.Z - spot.Z);
+                    if (d2 < best) best = d2, item = o;
+                }
                 ue_wrap::FVector p{};
                 E::TryGetActorLocation(item, p);
                 ue_wrap::trace::Hit h;
@@ -540,44 +591,18 @@ void BuildAskStep(coop::net::Session& session, bool host, uint64_t t) {
                                    });
                 UE_LOGI("[BASK] slot 1: the poster item's put (aimed=%d ran=%d)", aimed ? 1 : 0,
                         aimed && BaskCall(item, L"put") ? 1 : 0);
-            } else if (step == 2) {
+            } else if (step == 4) {
                 void* const poster = Tools2NearestOf(L"poster_C", at(200.f, -300.f, 30.f), 600.f);
                 UE_LOGI("[BASK] slot 1: the poster's take (found=%d ran=%d)", poster ? 1 : 0,
                         BaskCall(poster, L"actionOptionIndex", [&](ue_wrap::ParamFrame& f) {
                             f.Set<void*>(L"player", me);
                             f.Set<uint8_t>(L"action", 7);
                         }) ? 1 : 0);
-            } else if (step == 3) {
-                const bool asked = BaskCall(me, L"tryGetNail");
-                void* const a = Tools2NearestOf(L"prop_box_C", at(300.f, 0.f, 30.f), 200.f);
-                void* b = nullptr;
-                for (void* o : R::FindObjectsByClass(L"prop_box_C")) {
-                    ue_wrap::FVector q{};
-                    if (o && o != a && R::IsLive(o) && !R::NameStartsWith(R::NameOf(o), L"Default__") && E::TryGetActorLocation(o, q) &&
-                        (q.X - s_base.X - 300.f) * (q.X - s_base.X - 300.f) + (q.Y - s_base.Y - 35.f) * (q.Y - s_base.Y - 35.f) < 300.f * 300.f)
-                        b = o;
-                }
-                ue_wrap::FVector pa{};
-                E::TryGetActorLocation(a, pa);
-                void* nail = nullptr;
-                if (a && b && a != b) {
-                    const CR::Resolved r = CR::ResolveClass(L"nail_C", CR::AnyFamily(), CR::Load::Immediate);
-                    nail = r.state == CR::ClassState::Found ? E::SpawnActor(r.cls, pa) : nullptr;
-                    R::FName ka{}, kb{};
-                    const int32_t ko = R::FindPropertyOffset(R::ClassOf(a), L"Key");
-                    if (nail && ko >= 0) {
-                        std::memcpy(&ka, static_cast<uint8_t*>(a) + ko, sizeof(ka));
-                        std::memcpy(&kb, static_cast<uint8_t*>(b) + ko, sizeof(kb));
-                        BaskWrite<void*>(nail, L"actor_a", a);
-                        BaskWrite<void*>(nail, L"actor_b", b);
-                        BaskWrite(nail, L"actor_a_key", ka);
-                        BaskWrite(nail, L"actor_b_key", kb);
-                        BaskCall(nail, L"aea");
-                    }
-                }
-                UE_LOGI("[BASK] slot 1: tryGetNail (ran=%d) and a nail between the boxes (box a=%d b=%d made=%d)", asked ? 1 : 0,
-                        a ? 1 : 0, b && b != a ? 1 : 0, nail ? 1 : 0);
-            } else if (step == 4) {
+            } else if (step == 6 || step == 7) {
+                void* const box = boxNear(step == 7);
+                UE_LOGI("[BASK] slot 1: a nail into box %c by its %s (box=%d ran=%d)", step == 6 ? 'A' : 'B',
+                        step == 6 ? "nailNail" : "attach", box ? 1 : 0, nailInto(box, step == 7) ? 1 : 0);
+            } else if (step == 8) {
                 void* const nail = Tools2NearestOf(L"nail_C", at(300.f, 0.f, 30.f), 3000.f);
                 ue_wrap::FVector np{};
                 E::TryGetActorLocation(nail, np);
@@ -588,7 +613,7 @@ void BuildAskStep(coop::net::Session& session, bool host, uint64_t t) {
                             f.Set<void*>(L"actor", me);
                             f.Set<float>(L"damage", 10.f);
                         }) ? 1 : 0);
-            } else if (step == 5) {
+            } else if (step == 9) {
                 void* const wall = Tools2NearestOf(L"customWall_C", at(0.f, 400.f, 0.f), 300.f);
                 UE_LOGI("[BASK] slot 1: a hit on the wall (found=%d ran=%d)", wall ? 1 : 0,
                         BaskCall(wall, L"addDamage", [&](ue_wrap::ParamFrame& f) {
