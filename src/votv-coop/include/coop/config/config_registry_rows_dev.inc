@@ -854,6 +854,9 @@ CFG_FLAG(gifts_furfur_off, "gifts_furfur_off", "dev", false, "VOTVCOOP_GIFTS_FUR
     "Developer red arm of the entity probe's xmasgifts mode: never set. A client's Christmas tree gifts are refused "
     "unasked and the host's run each time; a client keeps game mode 5's Furfur and garbage clumps of its own, as "
     "before.")
+CFG_FLAG(madness_off, "madness_off", "dev", false, "VOTVCOOP_MADNESS_OFF",
+    "Developer red arm of the entity probe's madness mode: never set. The madness combat runs on the host alone, "
+    "its grunts about the host and its guns at the host's feet, and a client shows nothing of it, as before.")
 CFG_FLAG(dropper_hint_off, "dropper_hint_off", "dev", false, "VOTVCOOP_DROPPER_HINT_OFF",
     "Developer red arm of the entity probe's halloween mode: never set. The alien dropper's hints, its power and its "
     "heal reach the host's player alone, as before.")

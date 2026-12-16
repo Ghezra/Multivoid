@@ -444,6 +444,8 @@ void DeerHuntStep(coop::net::Session& session, bool host, uint64_t t);
 bool FleshRainMode();
 void FleshRainStep(coop::net::Session& session, bool host, uint64_t t);
 bool XmasGiftsMode();
+bool MadnessMode();
+void MadnessStep(coop::net::Session& session, bool host, uint64_t t);
 void XmasGiftsStep(coop::net::Session& session, bool host, uint64_t t);
 void WispZapStep(coop::net::Session& session, bool host, uint64_t t);
 bool BirchGazeMode();

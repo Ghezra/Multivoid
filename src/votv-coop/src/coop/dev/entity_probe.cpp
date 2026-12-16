@@ -495,6 +495,10 @@ void Tick(coop::net::Session* session) {
         XmasGiftsStep(*session, host, t);
         return;
     }
+    if (MadnessMode()) {
+        MadnessStep(*session, host, t);
+        return;
+    }
     if (ArirShipMode()) {
         ArirShipStep(*session, host, t);
         return;

@@ -1,6 +1,7 @@
 // coop/dev/entity_probe_32.cpp -- the entity probe's krampusfire arm (coop/creatures/npc_world_enum's Krampus row) and its
 // wispzap arm (coop/creatures/wisp_zap_sync), its fakelmaos arm, its snowman arm (coop/props/prop_act_snowman), its arirship arm, its
-// fleshrain arm and its xmasgifts arm (the tree's gifts, coop/creatures/nisse_sync; game mode 5's Furfur, npc_world_enum).
+// fleshrain arm, its xmasgifts arm (the tree's gifts, coop/creatures/nisse_sync; game mode 5's Furfur, npc_world_enum) and
+// its madness arm (coop/world/madness_sync).
 
 #include "entity_probe_detail.h"   // co-located private header
 #include "coop/config/config.h"
@@ -12,12 +13,14 @@
 #include "coop/player/puppet_drive.h"
 #include "coop/session/teleport_client.h"
 #include "coop/world/flesh_rain_sync.h"
+#include "coop/world/madness_sync.h"
 #include "ue_wrap/actors/wisp_zap.h"
 #include "ue_wrap/devices/serverbox.h"
 #include "ue_wrap/core/log.h"
 #include "ue_wrap/core/reflection.h"
 #include "ue_wrap/core/trace.h"
 #include "ue_wrap/engine/engine.h"
+#include "ue_wrap/engine/engine_component.h"
 #include "ue_wrap/engine/engine_pawn.h"
 #include "ue_wrap/world/flesh_rain.h"
 #include "ue_wrap/world/world_singleton.h"
@@ -517,6 +520,88 @@ void XmasGiftsStep(coop::net::Session& session, bool host, uint64_t t) {
             static_cast<unsigned>(coop::players::Registry::Get().LocalPeerId()), static_cast<unsigned long long>(t / 1000u),
             Live(L"prop_xmasgift_C"), Live(L"wendussy_C"), Live(L"prop_xmastree_C"), coop::nisse_sync::DevGiftsAsked(),
             coop::nisse_sync::DevGiftsRun(), coop::nisse_sync::DevGiftsRefused());
+}
+
+// The madness arm. 45 s: slot 1 is ordered 300 m off (client2 stays by the host: two zones). 60 s: the host starts the
+// madness combat. 110 s: three grunts are destroyed (three kills). 125 s: the host's track end runs. Every 5 s each
+// peer says its master, its track, its kill count, the grunts within 60 m and the fun guns within 10 m of it.
+bool MadnessMode() {
+    static const bool v = coop::config::ReadEnv("VOTVCOOP_ENTITY_PROBE") == "madness";
+    return v;
+}
+
+namespace {
+
+void* MadField(void* obj, const wchar_t* name) {
+    const int32_t off = obj ? R::FindPropertyOffset(R::ClassOf(obj), name) : -1;
+    return off >= 0 ? *reinterpret_cast<void**>(static_cast<uint8_t*>(obj) + off) : nullptr;
+}
+
+int MadNear(const wchar_t* cls, const ue_wrap::FVector& at, float reach) {
+    int n = 0;
+    for (void* o : R::FindObjectsByClass(cls)) {
+        ue_wrap::FVector p{};
+        if (!o || !R::IsLive(o) || R::NameStartsWith(R::NameOf(o), L"Default__") || !E::TryGetActorLocation(o, p)) continue;
+        if ((p.X - at.X) * (p.X - at.X) + (p.Y - at.Y) * (p.Y - at.Y) < reach * reach) ++n;
+    }
+    return n;
+}
+
+}  // namespace
+
+void MadnessStep(coop::net::Session& session, bool host, uint64_t t) {
+    static int s_did = 0;
+    static uint64_t s_next = 0;
+    void* const me = coop::players::Registry::Get().Local();
+    if (!me) return;
+    ue_wrap::FVector mine{};
+    E::TryGetActorLocation(me, mine);
+    if (host && s_did == 0 && t >= 45000u && session.IsSlotWorldReady(1)) {
+        s_did = 1;
+        static const uint8_t kStatic[] = {0};
+        ue_wrap::trace::Hit ground{};
+        const float gx = mine.X + 30000.f;
+        const bool traced = ue_wrap::trace::LineHitForObjects(me, ue_wrap::FVector{gx, mine.Y, mine.Z + 100000.f},
+                                                              ue_wrap::FVector{gx, mine.Y, mine.Z - 100000.f}, kStatic, 1,
+                                                              nullptr, 0, &ground) && ground.blocked;
+        const float gz = traced ? ground.point.Z + 200.f : mine.Z + 2000.f;
+        UE_LOGI("[MAD] host: slot 1 ordered 300 m off, ground %d (ok=%d)", traced ? 1 : 0,
+                coop::teleport_client::OrderToPose(session, 1, ue_wrap::FVector{gx, mine.Y, gz}, ue_wrap::FRotator{}) ? 1 : 0);
+    } else if (host && s_did == 1 && t >= 60000u) {
+        s_did = 2;
+        UE_LOGI("[MAD] host: the madness combat started (ok=%d)",
+                SpawnStamped(L"madnessCombatMaster_C", ue_wrap::FVector{mine.X, mine.Y, mine.Z}) ? 1 : 0);
+    } else if (host && s_did == 2 && t >= 110000u) {
+        s_did = 3;
+        int killed = 0;
+        for (void* g : R::FindObjectsByClass(L"prop_grunt_C"))
+            if (killed < 3 && g && R::IsLive(g) && !R::NameStartsWith(R::NameOf(g), L"Default__") && E::DestroyActor(g))
+                ++killed;
+        UE_LOGI("[MAD] host: %d grunt(s) destroyed", killed);
+    } else if (host && s_did == 3 && t >= 125000u) {
+        s_did = 4;
+        UE_LOGI("[MAD] host: the track's end (ran=%d)", RunOn(L"madnessCombatMaster_C",
+                L"BndEvt__madnessCombatMaster_MC_music_K2Node_ComponentBoundEvent_0_OnAudioFinished__DelegateSignature") ? 1 : 0);
+    } else if (host && s_did == 4 && t >= 145000u) {
+        s_did = 5;
+        UE_LOGI("[ENTITY] done");
+    }
+    if (t < 55000u || t > 145000u || t < s_next) return;
+    s_next = t + 5000u;
+    void* const master = First(L"madnessCombatMaster_C");
+    void* const widget = MadField(master, L"killcount");
+    const int32_t co = widget ? R::FindPropertyOffset(R::ClassOf(widget), L"count") : -1;
+    const int count = co >= 0 ? *reinterpret_cast<int32_t*>(static_cast<uint8_t*>(widget) + co) : -1;
+    static const wchar_t* const kGuns[] = {L"prop_funGun_auto_mc_C", L"prop_funGun_mc_C", L"prop_funGun_minigun_mc_C",
+                                           L"prop_funGun_pistol_mc_C", L"prop_funGun_shotgun_mc_C"};
+    int guns = 0;
+    for (const wchar_t* g : kGuns) guns += MadNear(g, mine, 1000.f);
+    UE_LOGI("[MAD] slot %u t=%llu: master %d, track %d, kills %d, grunts within 60 m %d (all %d), guns within 10 m %d | "
+            "zones %u, grunts served %u, guns made %u, scores applied %u",
+            static_cast<unsigned>(coop::players::Registry::Get().LocalPeerId()), static_cast<unsigned long long>(t / 1000u),
+            master ? 1 : 0, ue_wrap::engine::IsAudioComponentPlaying(MadField(master, L"MC_music")) ? 1 : 0, count,
+            MadNear(L"prop_grunt_C", mine, 6000.f), Live(L"prop_grunt_C"), guns, coop::madness_sync::DevZones(),
+            coop::madness_sync::DevGruntsServed(), coop::madness_sync::DevGunCopies(), coop::madness_sync::DevScoresApplied());
 }
 
 void ArirShipStep(coop::net::Session& session, bool host, uint64_t t) {

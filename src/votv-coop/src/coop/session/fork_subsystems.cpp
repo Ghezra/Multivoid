@@ -12,6 +12,7 @@
 #include "coop/world/alien_dropper_sync.h"  // the alien dropper's hints, power and heal on every machine
 #include "coop/creatures/hound_sync.h"      // a fossilhound's hit sound on every machine
 #include "coop/world/flesh_rain_sync.h"     // the host's flesh rain on every player
+#include "coop/world/madness_sync.h"        // the host's madness combat, every player in it
 #include "coop/world/boar_war_sync.h"      // the boar war's rumble on every machine
 #include "coop/creatures/gray_sync.h"      // the Grays' touch and ATV lockout on every machine
 #include "coop/creatures/hunt_target.h"
@@ -116,6 +117,7 @@ void Install(coop::net::Session& session) {
     coop::alien_dropper_sync::Install(&session);  // the alien dropper's hints, power and heal on every machine
     coop::hound_sync::Install(&session);          // a fossilhound's hit sound on every machine
     coop::flesh_rain_sync::Install(&session);     // the host's flesh rain on every player
+    coop::madness_sync::Install(&session);        // the host's madness combat, every player in it
     coop::gray_sync::Install(&session);      // the Grays' touch and ATV lockout on every machine
     coop::anomaly_ask::Install(&session);    // a client asks the host to run an Anomalous act
     coop::hexpillar_sync::Install(&session); // the basalt pillars are the host's
@@ -222,6 +224,7 @@ void Tick(coop::net::Session& session) {
     coop::alien_dropper_sync::Tick();
     coop::hound_sync::Tick();
     coop::flesh_rain_sync::Tick();
+    coop::madness_sync::Tick();
     coop::gray_sync::Tick();
     coop::halloween_sync::Tick();
     coop::hexpillar_sync::Tick();

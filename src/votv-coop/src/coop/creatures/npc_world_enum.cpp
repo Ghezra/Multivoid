@@ -19,6 +19,7 @@
 #include "coop/creatures/kerfur_entity.h"  // reserve the stable kerfur id when a kerfur NPC is registered
 #include "coop/creatures/geom_octa_sync.h"  // OnNpcSpawnSent: the Octa's events follow its spawn's send
 #include "coop/creatures/npc_sync.h"
+#include "coop/world/madness_sync.h"  // the madness master's guns, per player
 #include "coop/world/bed_fire.h"  // a client's cigarette fire, asked of the host before it ends
 #include "coop/world/world_actor_sync.h"  // HostEnrollExSpawn -- the WA branch of the EX-catch drain
 #include "ue_wrap/engine/engine.h"   // TryGetActorLocation / TryGetActorRotation
@@ -459,6 +460,7 @@ void OnBeginDeferredExSpawn(void* /*context*/, void* srcObj, void* spawned) {
     if (!s) return;
     if (s->role() == coop::net::Role::Client) {
         NoteClientEnd(srcObj, spawned);
+        coop::madness_sync::NoteSpawn(srcObj, spawned, /*host=*/false);
         return;
     }
     if (s->role() != coop::net::Role::Host) return;
@@ -470,6 +472,7 @@ void OnBeginDeferredExSpawn(void* /*context*/, void* srcObj, void* spawned) {
     if (!srcCls) return;
     // One render of the source's name, then plain compares: every host deferred spawn reaches here.
     const std::wstring srcName = R::ToString(R::NameOf(srcCls));
+    coop::madness_sync::NoteSpawn(srcObj, spawned, /*host=*/true);
     const ExSpawnSource* source = nullptr;
     for (const ExSpawnSource& e : kExSpawnSources)
         if (_wcsicmp(srcName.c_str(), e.cls) == 0) { source = &e; break; }

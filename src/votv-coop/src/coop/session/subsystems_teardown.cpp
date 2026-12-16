@@ -202,6 +202,7 @@
 #include "coop/world/alien_dropper_sync.h"  // the alien dropper's hints, power and heal on every machine
 #include "coop/creatures/hound_sync.h"      // a fossilhound's hit sound on every machine
 #include "coop/world/flesh_rain_sync.h"     // the host's flesh rain on every player
+#include "coop/world/madness_sync.h"        // the host's madness combat, every player in it
 #include "coop/world/boar_war_sync.h"      // the boar war's rumble on every machine
 #include "coop/creatures/gray_sync.h"      // the Grays' touch and ATV lockout on every machine
 #include "coop/world/sirenpost_sync.h"     // the siren post in one place for every player
@@ -465,6 +466,7 @@ DisconnectStats DisconnectAll(DisconnectEdge edge) {
     coop::alien_dropper_sync::OnDisconnect();
     coop::hound_sync::OnDisconnect();
     coop::flesh_rain_sync::OnDisconnect();
+    coop::madness_sync::OnDisconnect();
     coop::gray_sync::OnDisconnect();
     coop::anomaly_ask::OnDisconnect();
     coop::hexpillar_sync::OnDisconnect();
