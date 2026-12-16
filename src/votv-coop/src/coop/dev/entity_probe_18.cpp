@@ -51,10 +51,8 @@ void ChurchStep(bool host, uint64_t t) {
     if (host && s_did == 0 && t >= 60000u) {
         s_did = 1;
         E::TryGetActorLocation(me, s_base);
-        void* const c = church();
-        ue_wrap::FVector at{};
-        const bool ok = c && E::TryGetActorLocation(c, at) && E::SetActorLocation(c, ue_wrap::FVector{at.X + 800.f, at.Y, at.Z});
-        UE_LOGI("[CHURCH] host: the church moved 8 m (ok=%d)", ok ? 1 : 0);
+        // Its own wander (tp): a random place on the ground while it is not seen, which prank_sync watches.
+        UE_LOGI("[CHURCH] host: the church's own wander (tp ran=%d)", BaskCall(church(), L"tp") ? 1 : 0);
     } else if (host && s_did == 1 && t >= 66000u) {
         s_did = 2;
         UE_LOGI("[CHURCH] host: a lightning probe (ok=%d)",
@@ -423,7 +421,9 @@ void ChargeStep(coop::net::Session& session, bool host, uint64_t t) {
             if (blue) *blue = bat;
             const bool ok = red && blue && ProbeSetBool(car, L"pluggedRedToRed", true) &&
                             ProbeSetBool(car, L"pluggedBlueToRed", false);
-            UE_LOGI("[CHARGE] slot 1: both clips of the car charger on the battery, red on red (ok=%d)", ok ? 1 : 0);
+            // The release's own end: used runs Setup (setBulb with it), which car_charger_sync watches.
+            UE_LOGI("[CHARGE] slot 1: both clips of the car charger on the battery, red on red (ok=%d, setup=%d)", ok ? 1 : 0,
+                    BaskCall(car, L"Setup") ? 1 : 0);
         }
     }
     static uint64_t s_next = 0;

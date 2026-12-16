@@ -22,7 +22,6 @@
 #include "ue_wrap/engine/engine.h"
 #include "ue_wrap/facts/function_row.h"
 
-#include <windows.h>
 
 #include <cmath>
 #include <cstring>
@@ -48,7 +47,6 @@ constexpr Row kRows[] = {
     {L"ominousBunny_C", false, false},   // the ominous bunny: hidden by an eaten egg's spawner
 };
 
-constexpr uint64_t kPollMs = 250;
 constexpr float kFindCm = 300.f;
 
 // The level actors whose place is the host's: each one of its class in the level, moved by its own random roll, and its
@@ -68,13 +66,11 @@ struct Place {
     bool told = false;
 };
 Place g_placeTold[sizeof(kPlaced) / sizeof(kPlaced[0])];
-uint64_t g_placeNext = 0;
 ue_wrap::FVector g_placeWanted{};   // CLIENT: the place of the last place cue, for the turn cue that follows it
 bool g_placeHave = false;
 
 N::Session* g_session = nullptr;
 std::unordered_map<void*, bool> g_told;   // HOST: each actor's hidden flag as last sent (its birth's until then)
-uint64_t g_next = 0;
 
 bool IsHost() { return g_session && g_session->running() && g_session->role() == N::Role::Host; }
 bool IsClient() { return g_session && g_session->connected() && g_session->role() == N::Role::Client; }
@@ -95,38 +91,47 @@ std::vector<void*>& Instances(const wchar_t* cls, std::vector<void*>& out) {
     return out;
 }
 
-bool SendCue(uint32_t cue, float x, float y, float z) {
+// A cue to every client, or to one slot (a joiner's seed).
+bool SendCue(uint32_t cue, float x, float y, float z, int toSlot = -1) {
     N::EventCuePayload p{};
     p.cueId = cue;
     p.x = x;
     p.y = y;
     p.z = z;
-    return g_session->connected() && g_session->SendReliable(N::ReliableKind::EventCue, &p, sizeof(p));
+    if (!g_session->connected()) return false;
+    return toSlot < 0 ? g_session->SendReliable(N::ReliableKind::EventCue, &p, sizeof(p))
+                      : g_session->SendReliableToSlot(toSlot, N::ReliableKind::EventCue, &p, sizeof(p));
 }
 
-void HostPlaces(uint64_t now) {
-    if (now < g_placeNext) return;
-    g_placeNext = now + 1000;
-    static std::vector<void*> s_found;
-    for (uint32_t i = 0; i < sizeof(kPlaced) / sizeof(kPlaced[0]); ++i) {
-        void* a = nullptr;
-        for (void* o : Instances(kPlaced[i].cls, s_found))
-            if (o && R::IsLive(o) && !R::NameStartsWith(R::NameOf(o), L"Default__")) a = o;
-        ue_wrap::FVector at{};
-        ue_wrap::FRotator rot{};
-        if (!a || !E::TryGetActorLocation(a, at) || !E::TryGetActorRotation(a, rot)) continue;
-        Place& t = g_placeTold[i];
-        const float dx = at.X - t.at.X, dy = at.Y - t.at.Y, dz = at.Z - t.at.Z;
-        const bool moved = !t.told || dx * dx + dy * dy + dz * dz > kMovedCm * kMovedCm ||
-                           std::fabs(rot.Pitch - t.rot.Pitch) > kTurnedDeg || std::fabs(rot.Yaw - t.rot.Yaw) > kTurnedDeg ||
-                           std::fabs(rot.Roll - t.rot.Roll) > kTurnedDeg;
-        if (!moved) continue;
-        if (SendCue(kPlaced[i].placeCue, at.X, at.Y, at.Z) && SendCue(kPlaced[i].turnCue, rot.Pitch, rot.Yaw, rot.Roll)) {
-            if (t.told)
-                UE_LOGI("prank_sync: HOST %ls at (%.0f, %.0f, %.0f) -- sent to every client", kPlaced[i].cls, at.X, at.Y, at.Z);
-            t = Place{at, rot, true};
-        }
+// HOST: placed actor `i` (kPlaced) at `a`'s place and turn, to every client when it moved since it was told, or to one
+// joiner whatever was told.
+void HostPlace(uint32_t i, void* a, int toSlot = -1) {
+    ue_wrap::FVector at{};
+    ue_wrap::FRotator rot{};
+    if (!a || !R::IsLive(a) || !E::TryGetActorLocation(a, at) || !E::TryGetActorRotation(a, rot)) return;
+    if (toSlot >= 0) {
+        SendCue(kPlaced[i].placeCue, at.X, at.Y, at.Z, toSlot);
+        SendCue(kPlaced[i].turnCue, rot.Pitch, rot.Yaw, rot.Roll, toSlot);
+        return;
     }
+    Place& t = g_placeTold[i];
+    const float dx = at.X - t.at.X, dy = at.Y - t.at.Y, dz = at.Z - t.at.Z;
+    const bool moved = !t.told || dx * dx + dy * dy + dz * dz > kMovedCm * kMovedCm ||
+                       std::fabs(rot.Pitch - t.rot.Pitch) > kTurnedDeg || std::fabs(rot.Yaw - t.rot.Yaw) > kTurnedDeg ||
+                       std::fabs(rot.Roll - t.rot.Roll) > kTurnedDeg;
+    if (!moved) return;
+    if (SendCue(kPlaced[i].placeCue, at.X, at.Y, at.Z) && SendCue(kPlaced[i].turnCue, rot.Pitch, rot.Yaw, rot.Roll)) {
+        UE_LOGI("prank_sync: HOST %ls at (%.0f, %.0f, %.0f) -- sent to every client", kPlaced[i].cls, at.X, at.Y, at.Z);
+        t = Place{at, rot, true};
+    }
+}
+
+void* LiveOne(const wchar_t* cls) {
+    static std::vector<void*> s_found;
+    void* a = nullptr;
+    for (void* o : Instances(cls, s_found))
+        if (o && R::IsLive(o) && !R::NameStartsWith(R::NameOf(o), L"Default__")) a = o;
+    return a;
 }
 
 // The falling sky is each player's own: a puppet's touch of a machine's trigger is refused there, so a client's body does
@@ -149,36 +154,79 @@ SG::Verdict OnSkyPre(const SG::Call& c) {
     return SG::Verdict::Cancel;
 }
 
-void HostPoll() {
-    HostPlaces(::GetTickCount64());
-    const uint64_t now = ::GetTickCount64();
-    if (now < g_next) return;
-    g_next = now + kPollMs;
+// HOST: row `row`'s actor `a` shows or hides: its cue to every client when its flag is not what was last told (its
+// birth's until then).
+void HostFlag(uint32_t row, void* a) {
+    if (!a || !R::IsLive(a) || R::NameStartsWith(R::NameOf(a), L"Default__")) return;
+    const bool hidden = Hidden(a);
+    auto it = g_told.find(a);
+    const bool told = it != g_told.end() ? it->second : kRows[row].bornHidden;
+    if (hidden == told) return;
+    ue_wrap::FVector at{};
+    if (!E::TryGetActorLocation(a, at)) return;
+    if (!SendCue(hidden ? kCueHide : kCueShow, at.X, at.Y, at.Z)) return;
+    if (g_told.size() > 32)
+        for (auto e = g_told.begin(); e != g_told.end();) e = R::IsLive(e->first) ? std::next(e) : g_told.erase(e);
+    g_told[a] = hidden;
+    UE_LOGI("prank_sync: HOST %ls %s at (%.0f, %.0f, %.0f) -- sent to every client", kRows[row].cls,
+            hidden ? "hides" : "shows", at.X, at.Y, at.Z);
+}
+
+// The game's own changes, watched where they run: the alien's box and debug begin play show it and its throw hides it;
+// the bunny spawner's graph (its begin play and each Delay's resume) hides the ominous bunny; the church's tp and the
+// graffiti's move and check put them somewhere new.
+UE_FACT_FN(kRowAlienBox, "prank_sync", L"alienJump_C",
+           L"BndEvt__hillRollerSpawner_Box_K2Node_ComponentBoundEvent_1_ComponentBeginOverlapSignature__DelegateSignature",
+           Declared);
+UE_FACT_FN(kRowAlienBegin, "prank_sync", L"alienJump_C", L"ReceiveBeginPlay", Declared);
+UE_FACT_FN(kRowAlienThrow, "prank_sync", L"alienJump_C", L"throw", Declared);
+UE_FACT_FN(kRowBunnySpawner, "prank_sync", L"bunnySpawner_C", L"ExecuteUbergraph_bunnySpawner", Declared);
+UE_FACT_FN(kRowChurchTp, "prank_sync", L"church_C", L"tp", Declared);
+UE_FACT_FN(kRowGrafMove, "prank_sync", L"rorGraf_C", L"move", Declared);
+UE_FACT_FN(kRowGrafCheck, "prank_sync", L"rorGraf_C", L"check", Declared);
+constexpr int kTagHost = 0x50524B32;   // 'PRK2'
+
+void OnAlienPost(const SG::Call& c) {
+    if (IsHost()) HostFlag(0, c.object);
+}
+void OnBunnySpawnerPost(const SG::Call&) {
+    if (!IsHost()) return;
     static std::vector<void*> s_found;
-    std::unordered_map<void*, bool> live;
-    for (uint32_t row = 0; row < sizeof(kRows) / sizeof(kRows[0]); ++row) {
-        for (void* a : Instances(kRows[row].cls, s_found)) {
-            if (!a || !R::IsLive(a) || R::NameStartsWith(R::NameOf(a), L"Default__")) continue;
-            const bool hidden = Hidden(a);
-            auto it = g_told.find(a);
-            const bool told = it != g_told.end() ? it->second : kRows[row].bornHidden;
-            live[a] = told;
-            if (hidden == told) continue;
-            ue_wrap::FVector at{};
-            if (!E::TryGetActorLocation(a, at) || !g_session->connected()) continue;
-            N::EventCuePayload p{};
-            p.cueId = hidden ? kCueHide : kCueShow;
-            p.x = at.X;
-            p.y = at.Y;
-            p.z = at.Z;
-            if (g_session->SendReliable(N::ReliableKind::EventCue, &p, sizeof(p))) {
-                live[a] = hidden;
-                UE_LOGI("prank_sync: HOST %ls %s at (%.0f, %.0f, %.0f) -- sent to every client", kRows[row].cls,
-                        hidden ? "hides" : "shows", at.X, at.Y, at.Z);
-            }
-        }
+    for (void* a : Instances(kRows[1].cls, s_found)) HostFlag(1, a);
+}
+void OnChurchPost(const SG::Call& c) {
+    if (IsHost()) HostPlace(0, c.object);
+}
+void OnGrafPost(const SG::Call& c) {
+    if (IsHost()) HostPlace(1, c.object);
+}
+
+struct Watch {
+    const ue_wrap::facts::Function& row;
+    void (*post)(const SG::Call&);
+};
+const Watch kWatches[] = {
+    {kRowAlienBox, &OnAlienPost},     {kRowAlienBegin, &OnAlienPost}, {kRowAlienThrow, &OnAlienPost},
+    {kRowBunnySpawner, &OnBunnySpawnerPost}, {kRowChurchTp, &OnChurchPost}, {kRowGrafMove, &OnGrafPost},
+    {kRowGrafCheck, &OnGrafPost},
+};
+bool g_hostWatched = false, g_hostSettled = false;
+
+void SettleHostWatches() {
+    if (g_hostSettled) return;
+    if (!g_hostWatched) {
+        g_hostWatched = true;
+        bool all = true;
+        for (const Watch& w : kWatches) all = SG::WatchName(w.row, kTagHost, nullptr, w.post) && all;
+        if (!all) UE_LOGE("prank_sync: a watch on the pranks' own functions was refused -- that prank stays each copy's");
     }
-    g_told.swap(live);
+    SG::ResolvePendingNames();
+    for (const Watch& w : kWatches)
+        if (!SG::NameWatchSettled(w.row, kTagHost)) return;
+    g_hostSettled = true;
+    for (const Watch& w : kWatches)
+        if (!SG::NameWatchLive(w.row, kTagHost))
+            UE_LOGW("prank_sync: the watch on %ls is not live -- its change stays the host's alone", w.row.Name());
 }
 
 }  // namespace
@@ -187,7 +235,7 @@ void Install(N::Session* session) { g_session = session; }
 
 void Tick() {
     if (g_session && g_session->running() && !g_watched) g_watched = SG::WatchName(kRowFallingSky, kTagFallingSky, &OnSkyPre, nullptr);
-    if (IsHost()) HostPoll();
+    if (g_session && g_session->running()) SettleHostWatches();
 }
 
 bool OnCue(const N::EventCuePayload& p) {
@@ -256,14 +304,22 @@ bool OnCue(const N::EventCuePayload& p) {
     return true;
 }
 
-// A joiner at its world-ready: every flag that is not its birth's is sent again at the next pass (a copy already there
-// is unchanged by it), and every place.
+// A joiner at its world-ready: every flag that is not its birth's (a copy already there is unchanged by it), and every
+// place, to that slot.
 void OnPeerWorldReady(int slot) {
     if (!IsHost() || slot < 1 || slot >= static_cast<int>(N::kMaxPeers)) return;
-    g_told.clear();
-    for (Place& t : g_placeTold) t.told = false;
-    g_placeNext = 0;
-    g_next = 0;
+    static std::vector<void*> s_found;
+    size_t flags = 0;
+    for (uint32_t row = 0; row < sizeof(kRows) / sizeof(kRows[0]); ++row)
+        for (void* a : Instances(kRows[row].cls, s_found)) {
+            ue_wrap::FVector at{};
+            if (!a || !R::IsLive(a) || R::NameStartsWith(R::NameOf(a), L"Default__") || Hidden(a) == kRows[row].bornHidden ||
+                !E::TryGetActorLocation(a, at))
+                continue;
+            if (SendCue(Hidden(a) ? kCueHide : kCueShow, at.X, at.Y, at.Z, slot)) ++flags;
+        }
+    for (uint32_t i = 0; i < sizeof(kPlaced) / sizeof(kPlaced[0]); ++i) HostPlace(i, LiveOne(kPlaced[i].cls), slot);
+    UE_LOGI("prank_sync: HOST slot %d's world is ready -- %zu flag(s) and the places sent to it", slot, flags);
 }
 
 void OnDisconnect() {
@@ -271,6 +327,7 @@ void OnDisconnect() {
     for (Place& t : g_placeTold) t = Place{};
     g_placeHave = false;
     g_watched = false;
+    g_hostWatched = g_hostSettled = false;
     g_session = nullptr;
 }
 

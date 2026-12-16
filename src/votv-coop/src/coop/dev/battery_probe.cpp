@@ -6,7 +6,7 @@
 //   75 s  the host puts one at 40 into slot 1.
 //  110 s  slot 1 takes slot 0 out (putIn on a full slot: a battery into its inventory); 115 s the host takes slot 1 out.
 //  130 s  slot 1 clips the car battery charger to the first loose ATV battery, red to red and blue to blue, as its used
-//         event leaves them (the host plugged that charger in at 60 s and brought its copy beside the base).
+//         event leaves them (its Setup run after) (the host plugged that charger in at 60 s and brought its copy beside the base).
 // Every peer reports every 10 s: each battery charger (its four slots, plugged, powered), the rechargeable batteries in
 // the world, the car battery charger (plugged, clips), each loose ATV battery's charge and the ATVs' batteries.
 
@@ -169,8 +169,12 @@ void Clip(void* me) {
     SetBool(ch, L"pluggedBlueToRed", false);
     SetBool(bat, L"plugged_red", true);
     SetBool(bat, L"plugged_blue", true);
-    UE_LOGI("[BATT] client: the car battery charger clipped to battery eid=%u at %.2f (charger plugged %d)", Eid(bat),
-            GetF(bat, L"battery"), GetBool(ch, L"plugged"));
+    // The release's own end: used runs Setup (the clips laid on their pins, setBulb), which car_charger_sync watches.
+    void* const f = R::FindDispatchFunctionCached(R::ClassOf(ch), L"Setup");
+    ue_wrap::ParamFrame frame(f);
+    const bool setup = f && frame.valid() && ue_wrap::Call(ch, frame);
+    UE_LOGI("[BATT] client: the car battery charger clipped to battery eid=%u at %.2f (charger plugged %d, setup %d)", Eid(bat),
+            GetF(bat, L"battery"), GetBool(ch, L"plugged"), setup ? 1 : 0);
 }
 
 void Report(const char* role) {

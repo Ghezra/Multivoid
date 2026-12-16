@@ -7,7 +7,8 @@
 // copy alone, the host's charging reached no one, and a joiner kept the slots of the save it was sent.
 //
 // The host owns the slots. On ChargerState it sends each charger's row when a slot fills or empties, when plugged or
-// powered changes, every 2 s while a charge moves, and every one to a joiner; a client writes the row and runs upd, and
+// powered changes (after the charger's own upd), every 2 s while a charge moves (from its own tick), and every one to a
+// joiner; a client writes the row and runs upd, and
 // its own ReceiveTick is refused. A client's put runs on its own copy as the game's does (the battery leaves its hand)
 // and goes to the host as ChargerIntent with the battery's charge; the host judges the reach and the slot and writes it,
 // and a put it refuses has its battery spawned beside the sender. A client's take is cancelled and asked; the host runs
@@ -27,7 +28,7 @@ namespace coop::battery_charger_sync {
 
 void Install(coop::net::Session* session);
 
-// The mod's tick: the watches until they settle; the host's rows; a client's parked rows. Game thread.
+// The mod's tick: the watches until they settle; a client's parked rows. Game thread.
 void Tick();
 
 // HOST: every charger's row to a joiner at its world-ready.

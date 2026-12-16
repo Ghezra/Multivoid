@@ -41,10 +41,12 @@ using ue_wrap::FVector;
 
 UE_FACT_FN(kRowTick, "battery_charger_sync", nullptr, L"ReceiveTick", AnyClass);
 UE_FACT_FN(kRowAction, "battery_charger_sync", nullptr, L"actionOptionIndex", AnyClass);
+// The charger's own redraw: it runs after every put and take (putIn), every cord in or out (powered), a full battery
+// and its begin play, so a row is due exactly when it has run.
+UE_FACT_FN(kRowUpd, "battery_charger_sync", L"prop_batteryCharger_C", L"upd", Declared);
 constexpr int kTag = 0x42434847;   // 'BCHG'
 
 constexpr uint8_t kActionUse = 4;          // the charger's press: actionOptionIndex's action 4 runs putIn
-constexpr uint64_t kPollMs = 250;          // the host reads its chargers this often
 constexpr uint64_t kChargeGapMs = 2000;    // a moving charge is told at most this often
 constexpr float kChargeEps = 0.5f;         // and only once it has moved this much
 constexpr uint64_t kParkMs = 10000;        // a row for a charger not bound here yet waits this long
@@ -163,7 +165,6 @@ struct Sent {
     bool any = false;
 };
 std::unordered_map<void*, Sent> g_sent;
-uint64_t g_nextPoll = 0;
 uint32_t g_rowsSent = 0, g_puts = 0, g_takes = 0, g_refused = 0;
 
 // Whether `now` is a row to send against what was told: a slot filled or emptied, plugged or powered changed, or a
@@ -191,25 +192,21 @@ void SendRows(N::Session& s, const std::vector<N::ChargerRow>& rows, int slot) {
     }
 }
 
-void HostTick(N::Session& s, bool force) {
+// HOST: charger `ch`'s row to every client when it is due (Due). Run by the charger's own upd and tick.
+void HostRow(void* ch) {
+    N::Session* const s = g_session.load(std::memory_order_acquire);
+    if (!s || !IsHost() || !s->connected() || !Ready() || !IsCharger(ch) || !s->AnyWorldReadyPeer()) return;
+    const uint32_t eid = EidOf(ch);
+    if (!eid) return;
     const uint64_t t = Now();
-    if (!force && t < g_nextPoll) return;
-    g_nextPoll = t + kPollMs;
-    if (!s.AnyWorldReadyPeer()) return;
-    std::vector<N::ChargerRow> rows;
-    for (void* ch : Chargers()) {
-        const uint32_t eid = EidOf(ch);
-        if (!eid) continue;
-        const N::ChargerRow now = Read(ch, eid);
-        Sent& sent = g_sent[ch];
-        if (sent.any && sent.row.eid != eid) sent = Sent{};
-        if (!Due(sent, now, t)) continue;
-        sent.row = now;
-        sent.at = t;
-        sent.any = true;
-        rows.push_back(now);
-    }
-    if (!rows.empty()) SendRows(s, rows, -1);
+    const N::ChargerRow now = Read(ch, eid);
+    Sent& sent = g_sent[ch];
+    if (sent.any && sent.row.eid != eid) sent = Sent{};
+    if (!Due(sent, now, t)) return;
+    sent.row = now;
+    sent.at = t;
+    sent.any = true;
+    SendRows(*s, std::vector<N::ChargerRow>{now}, -1);
     if (g_sent.size() > 64)
         for (auto it = g_sent.begin(); it != g_sent.end();) it = R::IsLive(it->first) ? std::next(it) : g_sent.erase(it);
 }
@@ -275,6 +272,11 @@ sg::Verdict OnTickPre(const sg::Call& c) {
     return sg::Verdict::Cancel;
 }
 
+// The host's charger: its tick (it ticks only while powered) moves the charges, its upd follows every other change.
+void OnChargerPost(const sg::Call& c) {
+    if (c.object && IsHost() && IsCharger(c.object)) HostRow(c.object);
+}
+
 // A client's press on a charger: a put runs here as the game's does and is told, with the battery's charge read before
 // it goes; a take is cancelled and asked.
 sg::Verdict OnActionPre(const sg::Call& c) {
@@ -306,20 +308,23 @@ void SettleWatches() {
     if (g_watchesSettled) return;
     if (!g_watchesRegistered) {
         g_watchesRegistered = true;
-        const bool a = sg::WatchName(kRowTick, kTag, &OnTickPre, nullptr);
+        const bool a = sg::WatchName(kRowTick, kTag, &OnTickPre, &OnChargerPost);
         const bool b = sg::WatchName(kRowAction, kTag, &OnActionPre, nullptr);
-        if (!a || !b) {
+        const bool u = sg::WatchName(kRowUpd, kTag, nullptr, &OnChargerPost);
+        if (!a || !b || !u) {
             g_watchesSettled = true;
             UE_LOGE("battery_charger_sync: the gate took no watch on %ls -- a client's chargers run on their own",
-                    !a ? kRowTick.Name() : kRowAction.Name());
+                    !a ? kRowTick.Name() : !b ? kRowAction.Name() : kRowUpd.Name());
             return;
         }
     }
     sg::ResolvePendingNames();
-    if (!sg::NameWatchSettled(kRowTick, kTag) || !sg::NameWatchSettled(kRowAction, kTag)) return;
+    if (!sg::NameWatchSettled(kRowTick, kTag) || !sg::NameWatchSettled(kRowAction, kTag) || !sg::NameWatchSettled(kRowUpd, kTag))
+        return;
     g_watchesSettled = true;
-    if (sg::NameWatchLive(kRowTick, kTag) && sg::NameWatchLive(kRowAction, kTag))
-        UE_LOGI("battery_charger_sync: the watches on %ls and %ls are live", kRowTick.Name(), kRowAction.Name());
+    if (sg::NameWatchLive(kRowTick, kTag) && sg::NameWatchLive(kRowAction, kTag) && sg::NameWatchLive(kRowUpd, kTag))
+        UE_LOGI("battery_charger_sync: the watches on %ls, %ls and %ls are live", kRowTick.Name(), kRowAction.Name(),
+                kRowUpd.Name());
     else UE_LOGE("battery_charger_sync: a watch settled dead -- a client's chargers run on their own");
 }
 
@@ -333,7 +338,7 @@ void Tick() {
     SettleWatches();
     Refresh();
     if (!Ready()) return;
-    if (s->role() == N::Role::Host) return HostTick(*s, false);
+    if (s->role() == N::Role::Host) return;
     if (g_parked.empty()) return;
     const uint64_t t = Now();
     for (auto it = g_parked.begin(); it != g_parked.end();)
@@ -371,7 +376,7 @@ void OnIntent(int slot, const coop::net::ChargerIntentPayload& p) {
                 static_cast<unsigned>(p.slot), p.eid, why);
         if (put) Refund(slot, p.charge);
         g_sent.erase(ch);   // the sender's copy ran its own put: the host's row is owed to it again
-        HostTick(*s, true);
+        HostRow(ch);
         return;
     }
     int32_t& plugged = At<int32_t>(ch, g_l.plugged);
@@ -397,7 +402,7 @@ void OnIntent(int slot, const coop::net::ChargerIntentPayload& p) {
     CallNoArgs(ch, L"upd");
     UE_LOGI("battery_charger_sync: slot %d's %s of slot %u on charger eid=%u ran here (charge %.1f)", slot,
             put ? "put" : "take", static_cast<unsigned>(p.slot), p.eid, said);
-    HostTick(*s, true);
+    HostRow(ch);   // upd above sent it already, unless it was not due
 }
 
 void OnState(const coop::net::ChargerStatePayload& p) {
@@ -434,7 +439,6 @@ void OnDisconnect() {
                 g_rowsSent, g_puts, g_takes, g_refused, g_applied, g_asked, g_given);
     g_sent.clear();
     g_parked.clear();
-    g_nextPoll = 0;
     g_rowsSent = g_puts = g_takes = g_refused = g_applied = g_asked = g_given = 0;
 }
 

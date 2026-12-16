@@ -562,7 +562,10 @@ void PrankStep(bool host, uint64_t t) {
         ue_wrap::FVector at{};
         E::TryGetActorLocation(me, at);
         void* const a = Tools2NearestOf(L"alienJump_C", at, 1e6f);
-        UE_LOGI("[PRANK] host: the alien shown (ok=%d)", a && E::SetActorHiddenInGame(a, false) ? 1 : 0);
+        // Its box's own overlap, as a player walking in runs it: the show prank_sync watches.
+        UE_LOGI("[PRANK] host: the alien shown by its box (ok=%d)",
+                BaskCall(a, L"BndEvt__hillRollerSpawner_Box_K2Node_ComponentBoundEvent_1_ComponentBeginOverlapSignature__"
+                            L"DelegateSignature") ? 1 : 0);
     }
     const auto count = [](const wchar_t* cls) {
         int n = 0;
@@ -587,7 +590,7 @@ void PrankStep(bool host, uint64_t t) {
 
 // VOTVCOOP_ENTITY_PROBE=easter: the Easter bunny the host's (coop/world/easter_sync, coop/world/prank_sync). HOST 60 s:
 // an ominous bunny 3 m before it, slot 1 sent 1 m before it; 64 s: its talk's end (fin: the eggs and the thrown items).
-// Slot 1, 72 s: an egg given to the bunny (playerUsedOn). HOST 84 s: the bunny hidden, as an eaten egg's spawner does;
+// Slot 1, 72 s: an egg given to the bunny (playerUsedOn). HOST 84 s: an eaten egg's spawner (bunnySpawner_C), which hides it 4 s on;
 // 92 s: the bunny ended with its eggs out (the angry bunny). Every peer, each 2 s from 62 s (`[EASTER]`): bunnies and
 // whether the nearest hides, eggs, angry bunnies.
 bool EasterMode() {
@@ -619,8 +622,9 @@ void EasterStep(coop::net::Session& session, bool host, uint64_t t) {
         UE_LOGI("[EASTER] host: the bunny's talk ends (ran=%d)", BaskCall(bunny(), L"fin") ? 1 : 0);
     } else if (host && s_hostDid == 2 && t >= 84000u) {
         s_hostDid = 3;
-        void* const b = bunny();
-        UE_LOGI("[EASTER] host: the bunny hidden (ok=%d)", b && E::SetActorHiddenInGame(b, true) ? 1 : 0);
+        // An eaten egg's spawner, the game's own: 4 s on it hides the bunny and mints the angry one.
+        UE_LOGI("[EASTER] host: an eaten egg's bunny spawner (ok=%d)",
+                SpawnStamped(L"bunnySpawner_C", ue_wrap::FVector{s_base.X - 300.f, s_base.Y, s_base.Z}) ? 1 : 0);
     } else if (host && s_hostDid == 3 && t >= 92000u) {
         s_hostDid = 4;
         UE_LOGI("[EASTER] host: the bunny ended (ok=%d)", E::DestroyActor(bunny()) ? 1 : 0);
@@ -656,7 +660,7 @@ void EasterStep(coop::net::Session& session, bool host, uint64_t t) {
 }
 
 // VOTVCOOP_ENTITY_PROBE=church: the church and the fires the host's (coop/world/prank_sync, the catch, the refusals).
-// HOST 60 s: the wandering church moved 8 m; 66 s: a lightning height probe 15 m away (its strikes); 72 s: a green fire
+// HOST 60 s: the wandering church's own wander (tp); 66 s: a lightning height probe 15 m away (its strikes); 72 s: a green fire
 // 6 m before it; 84 s: that fire ended. Every peer, each 2 s from 62 s (`[CHURCH]`): the church's place, green fires,
 // lightning strikes and probes.
 bool ChurchMode() {

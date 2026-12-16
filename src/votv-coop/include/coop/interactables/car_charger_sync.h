@@ -9,9 +9,10 @@
 // The host owns both. CarChargerState carries a car charger's clips (the battery each is on, its polarity, done) and its
 // cord, and a loose battery's charge and pins: a charger's row when they change, a battery's when its pins change or its
 // charge moves (every 2 s, or at once past 5 points), and every one to a joiner. A client writes them, and its charger's
-// tick is refused, so the charge and the spark are the host's alone; its own cord event is put back to the host's. A
-// client's clip move is seen against the host's last row every 250 ms and goes to the host as CarChargerIntent; the host
-// judges the reach and the batteries and sets it.
+// tick is refused, so the charge and the spark are the host's alone; its own cord event is put back to the host's. The
+// rows go from the charger's own events: its setBulb (a clip's release, a cord, a done) and a drag's start on the host,
+// and its tick (a moving charge). On a client those same two events find this player's clip move against the host's last
+// row, which goes to the host as CarChargerIntent; the host judges the reach and the batteries and sets it.
 
 #pragma once
 
@@ -25,7 +26,7 @@ namespace coop::car_charger_sync {
 
 void Install(coop::net::Session* session);
 
-// The mod's tick: the watch until it settles; the host's rows; a client's clip edits and parked rows. Game thread.
+// The mod's tick: the watches until they settle; a client's parked rows. Game thread.
 void Tick();
 
 // HOST: every car charger and loose battery to a joiner at its world-ready.
