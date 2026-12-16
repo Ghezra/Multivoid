@@ -19,7 +19,6 @@ struct EasterEggGivePayload;
 namespace coop::easter_sync {
 
 void Install(coop::net::Session* session);
-void Tick();
 void OnGive(const coop::net::EasterEggGivePayload& p, int senderSlot);   // HOST
 void OnDisconnect();
 

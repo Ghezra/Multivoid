@@ -271,11 +271,9 @@ void DrainHostGuns(N::Session& s) {
 
 }  // namespace
 
-void Install(N::Session* session) { g_session.store(session, std::memory_order_release); }
-
-void Tick() {
-    if (Off()) return;
-    if (!g_watched) {
+void Install(N::Session* session) {
+    g_session.store(session, std::memory_order_release);
+    if (!g_watched && !Off()) {
         g_watched = sg::WatchName(kRowBeginPlay, kTagBeginPlay, &OnBeginPlayPre, nullptr) &&
                     sg::WatchName(kRowTick, kTagTick, &OnClientOnlyRefused, nullptr) &&
                     sg::WatchName(kRowSpawnGrunt, kTagSpawnGrunt, &OnSpawnGruntPre, nullptr) &&
@@ -283,8 +281,13 @@ void Tick() {
                     sg::WatchName(kRowTrackEnd, kTagTrackEnd, &OnTrackEndPre, nullptr) &&
                     sg::WatchName(kRowAddCount, kTagAddCount, nullptr, &OnAddCountPost) &&
                     sg::WatchName(kRowGruntBeginPlay, kTagGrunt, &OnGruntBeginPlayPre, nullptr);
-        if (!g_watched) return;
+        if (!g_watched) UE_LOGE("madness: the gate took no watch on the madness event's functions");
     }
+}
+
+void Tick() {
+    if (Off()) return;
+    if (!g_watched) return;
     if (!g_liveSaid) {
         sg::ResolvePendingNames();
         if (sg::NameWatchLive(kRowSpawnGrunt, kTagSpawnGrunt)) {

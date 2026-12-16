@@ -29,7 +29,6 @@ inline constexpr uint32_t kCueDuende = 182;       // a Duende sits on the base t
 bool Active();
 
 void Install(coop::net::Session* session);
-void Tick();
 bool OnCue(const coop::net::EventCuePayload& p);
 // HOST, a joiner's world-ready edge: a standing TARDIS's show and a standing Duende, to that slot.
 void OnPeerWorldReady(int slot);

@@ -118,17 +118,22 @@ bool Active() {
     return !off;
 }
 
-void Install(N::Session* session) { g_session.store(session, std::memory_order_release); }
-
-void Tick() {
-    N::Session* const s = g_session.load(std::memory_order_acquire);
-    if (!s || !s->running() || !Active()) return;
+void Install(N::Session* session) {
+    g_session.store(session, std::memory_order_release);
+    if (!Active()) return;
     if (!g_awakeWatched && (g_awakeWatched = sg::WatchName(kRowAwake, kTagAwake, &OnAwakePre, nullptr)))
         UE_LOGI("funguy: the Duende's wake is watched");
     if (!g_voiceWatched && (g_voiceWatched = sg::WatchName(kRowVoice, kTagVoice, &OnVoicePre, nullptr)))
         UE_LOGI("funguy: the Duende's voice is watched");
     if (!g_punchWatched && (g_punchWatched = sg::WatchName(kRowPunch, kTagPunch, &OnPunchPre, nullptr)))
         UE_LOGI("funguy: the Duende's knockout is watched");
+    if (!g_awakeWatched || !g_voiceWatched || !g_punchWatched)
+        UE_LOGE("funguy: the gate took no watch on the Duende's wake, voice or knockout");
+}
+
+void Tick() {
+    N::Session* const s = g_session.load(std::memory_order_acquire);
+    if (!s || !s->running() || !Active()) return;
 }
 
 bool OnCue(const N::EventCuePayload& p) {

@@ -304,12 +304,7 @@ const Watch kWatches[] = {
 
 // The watches, taken once and settled once (sg::NameWatchSettled), on either role: only the host's callbacks act.
 void TickWatches() {
-    if (!g_watched) {
-        for (const Watch& w : kWatches)
-            if (!sg::WatchName(w.row, kCloakTag, w.pre, w.post)) return;
-        g_watched = true;
-    }
-    if (g_settled) return;
+    if (!g_watched || g_settled) return;
     sg::ResolvePendingNames();
     for (const Watch& w : kWatches)
         if (!sg::NameWatchSettled(w.row, kCloakTag)) return;
@@ -322,7 +317,14 @@ void TickWatches() {
 
 }  // namespace
 
-void Install(N::Session* session) { g_session = session; }
+void Install(N::Session* session) {
+    g_session = session;
+    if (!g_watched) {
+        bool all = true;
+        for (const Watch& w : kWatches) all = sg::WatchName(w.row, kCloakTag, w.pre, w.post) && all;
+        if (!(g_watched = all)) UE_LOGE("agrav_sync: the gate took no watch on the float's functions");
+    }
+}
 
 bool OnCue(const N::EventCuePayload& p) {
     if (p.cueId != kCueFloatBegin && p.cueId != kCueFloatEnd) return false;

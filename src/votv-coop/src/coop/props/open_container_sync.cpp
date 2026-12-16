@@ -176,11 +176,14 @@ void ReplayState(const uint8_t* bytes, size_t n, int) {
 
 }  // namespace
 
-void Install(coop::net::Session* session) { g_session = session; }
+void Install(coop::net::Session* session) {
+    g_session = session;
+    if (!g_watched && !(g_watched = sg::WatchName(kRowCheckPickup, kTag, nullptr, &OnCheckPickupPost)))
+        UE_LOGE("open_container_sync: the gate took no watch on checkPickup");
+}
 
 void Tick(coop::net::Session& session) {
     if (!g_settled) {
-        if (!g_watched) g_watched = sg::WatchName(kRowCheckPickup, kTag, nullptr, &OnCheckPickupPost);
         sg::ResolvePendingNames();
         g_settled = g_watched && sg::NameWatchSettled(kRowCheckPickup, kTag);
         if (g_settled && !sg::NameWatchLive(kRowCheckPickup, kTag))

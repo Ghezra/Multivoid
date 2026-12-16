@@ -122,15 +122,15 @@ bool Active() {
     return !off;
 }
 
-void Install(N::Session* session) { g_session.store(session, std::memory_order_release); }
-
-void Tick() {
-    N::Session* const s = g_session.load(std::memory_order_acquire);
-    if (g_watched || !s || !s->running() || !Active()) return;
+void Install(N::Session* session) {
+    g_session.store(session, std::memory_order_release);
+    if (g_watched || !Active()) return;
     g_watched = sg::WatchName(kRowAppear, kTagAppear, &OnAppearGate, nullptr) &&
                 sg::WatchName(kRowDuendeBegin, kTagDuende, nullptr, &OnDuendePost);
     if (g_watched) UE_LOGI("screen_visit: the TARDIS's appear and the Duende's birth are watched");
+    else UE_LOGE("screen_visit: the gate took no watch on the TARDIS's appear or the Duende's birth");
 }
+
 
 bool OnCue(const N::EventCuePayload& p) {
     if (p.cueId != kCueTardisShow && p.cueId != kCueTardisLeave && p.cueId != kCueDuende) return false;

@@ -41,6 +41,7 @@
 #include "coop/player/chair_seat.h"      // a player sitting on a chair
 #include "coop/props/arir_gun_sync.h"  // an arir gun's beam is every player's, its hits the host's
 #include "coop/props/bucket_pour.h"  // a client's tipped bucket pours on the host
+#include "coop/interactables/laptop_parts.h"
 #include "coop/props/coast_grab.h"
 #include "coop/props/prop_rest_park.h"
 #include "coop/props/container_view_close.h"  // a view into a container ends where the player's reach does
@@ -105,6 +106,8 @@ void InstallLoadWatchers(coop::net::Session& session) {
 }
 
 void Install(coop::net::Session& session) {
+    coop::coast_grab::Install();     // a coasting prop's grab prelude
+    coop::laptop_parts::Install();   // the laptop parts' pickupObject guard
     coop::wire_sync::Install(&session);  // a wire, its circuit and its parts, the host's
     coop::joint_sync::Install(&session);  // a weld, a strut and a glue point, the host's
     coop::photo_sync::Install(&session);  // a printed photo's picture is the host's save's on every peer
@@ -230,11 +233,9 @@ void Tick(coop::net::Session& session) {
     { PP::Scope _s{PP::Bucket::Interactable}; ue_wrap::ScopedWalkTimer _w{"sync:wall_preview"}; coop::wall_preview_sync::Tick(); }  // a wall builder's preview; a custom picture's name
     // The fork-only lanes' ticks.
     coop::arir_feed::Tick();
-    coop::arir_ship_sync::Tick();
     coop::birch_sync::Tick();
     coop::bucket_pour::Tick();
     coop::chair_seat::Tick();
-    coop::easter_sync::Tick();
     coop::erie_sync::Tick();
     coop::firetank_sync::Tick();
     coop::wisp_zap_sync::Tick();
@@ -245,9 +246,7 @@ void Tick(coop::net::Session& session) {
     coop::madness_sync::Tick();
     coop::erie_hunt_sync::Tick();
     coop::funguy_sync::Tick();
-    coop::cookier_sync::Tick();
     coop::murderfur_sync::Tick();
-    coop::screen_visit_sync::Tick();
     coop::world_relay_sync::Tick();
     coop::gray_sync::Tick();
     coop::halloween_sync::Tick();

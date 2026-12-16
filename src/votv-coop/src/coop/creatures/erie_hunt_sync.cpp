@@ -233,15 +233,18 @@ bool Active() {
     return !off;
 }
 
-void Install(N::Session* session) { g_session.store(session, std::memory_order_release); }
+void Install(N::Session* session) {
+    g_session.store(session, std::memory_order_release);
+    if (!g_watched && Active()) {
+        g_watched = sg::WatchName(kRowPunch, kTagPunch, &OnPunchPre, nullptr);
+        if (g_watched) UE_LOGI("erie_hunt: the angry flesh's punch is watched");
+        else UE_LOGE("erie_hunt: the gate took no watch on the angry flesh's punch");
+    }
+}
 
 void Tick() {
     N::Session* const s = Live();
     if (!s || !Active()) return;
-    if (!g_watched) {
-        g_watched = sg::WatchName(kRowPunch, kTagPunch, &OnPunchPre, nullptr);
-        if (g_watched) UE_LOGI("erie_hunt: the angry flesh's punch is watched");
-    }
     if (s->role() == N::Role::Host) {
         for (const Ending& e : g_end)
             if (R::IsLiveByIndex(e.flesh, e.idx)) {

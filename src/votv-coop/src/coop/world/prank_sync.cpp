@@ -231,10 +231,13 @@ void SettleHostWatches() {
 
 }  // namespace
 
-void Install(N::Session* session) { g_session = session; }
+void Install(N::Session* session) {
+    g_session = session;
+    if (!g_watched && !(g_watched = SG::WatchName(kRowFallingSky, kTagFallingSky, &OnSkyPre, nullptr)))
+        UE_LOGE("prank_sync: the gate took no watch on the falling sky");
+}
 
 void Tick() {
-    if (g_session && g_session->running() && !g_watched) g_watched = SG::WatchName(kRowFallingSky, kTagFallingSky, &OnSkyPre, nullptr);
     if (g_session && g_session->running()) SettleHostWatches();
 }
 

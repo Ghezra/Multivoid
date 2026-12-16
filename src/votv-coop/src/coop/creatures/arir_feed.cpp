@@ -197,16 +197,18 @@ sg::Verdict OnForceDropPre(const sg::Call& c) {
 
 }  // namespace
 
-void Install(N::Session* session) { g_session.store(session, std::memory_order_release); }
-
-void Tick() {
-    N::Session* const s = g_session.load(std::memory_order_acquire);
-    if (s && s->running() && s->connected() && s->role() == N::Role::Host && !TakeOff()) LendHands();
-    if (!s || !s->running() || (g_pickupWatched && g_dropWatched)) return;
+void Install(N::Session* session) {
+    g_session.store(session, std::memory_order_release);
     if (!g_pickupWatched && (g_pickupWatched = sg::WatchName(kRowPickup, kPickupTag, &OnPickupPre, nullptr)))
         UE_LOGI("arir_feed: the hunting Ariral's pickup is watched");
     if (!g_dropWatched && (g_dropWatched = sg::WatchName(kRowForceDrop, kForceDropTag, &OnForceDropPre, nullptr)))
         UE_LOGI("arir_feed: a player's forceDrop is watched");
+    if (!g_pickupWatched || !g_dropWatched) UE_LOGE("arir_feed: the gate took no watch on the pickup or the forceDrop");
+}
+
+void Tick() {
+    N::Session* const s = g_session.load(std::memory_order_acquire);
+    if (s && s->running() && s->connected() && s->role() == N::Role::Host && !TakeOff()) LendHands();
 }
 
 void OnDisconnect() {

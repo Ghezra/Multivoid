@@ -421,7 +421,9 @@ bool HandleIntentEvent(net::Session& session,
     }
     case net::ReliableKind::PropExplosionRequest: {
         // CLIENT->HOST: a shared prop's explosion its graph made on that client (coop::explosion_sync). Never relayed.
-        if (session.role() != net::Role::Host || msg.senderPeerSlot < 1 || msg.senderPeerSlot >= net::kMaxPeers) break;
+        if (session.role() != net::Role::Host || msg.senderPeerSlot < 1 || msg.senderPeerSlot >= net::kMaxPeers ||
+            msg.payloadLen != sizeof(net::PropExplosionRequestPayload))
+            break;
         coop::explosion_sync::OnPropRequest(static_cast<int>(msg.senderPeerSlot), msg.payload, msg.payloadLen);
         break;
     }

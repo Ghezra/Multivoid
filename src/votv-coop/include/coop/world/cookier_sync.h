@@ -27,7 +27,6 @@ inline constexpr uint32_t kCueHide = 176;  // the Cookier's place: its walk ende
 bool Active();
 
 void Install(coop::net::Session* session);
-void Tick();
 bool OnCue(const coop::net::EventCuePayload& p);
 // HOST, a joiner's world-ready edge: a walking Cookier's show, to that slot.
 void OnPeerWorldReady(int slot);

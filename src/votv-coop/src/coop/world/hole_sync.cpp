@@ -426,18 +426,23 @@ void MakeRoom(const N::EventCuePayload& p) {
 
 }  // namespace
 
-void Install(N::Session* session) { g_session.store(session, std::memory_order_release); }
-
-void Tick() {
-    N::Session* const s = g_session.load(std::memory_order_acquire);
-    if (!s || !s->running() || RedHost()) return;
+void Install(N::Session* session) {
+    g_session.store(session, std::memory_order_release);
+    if (RedHost() || !session) return;
     if (!g_box && (g_box = sg::WatchName(kRowBox, kTagBox, &OnBoxPre, nullptr)))
         UE_LOGI("hole: the Hole controller's box is watched");
-    const bool host = s->role() == N::Role::Host;
+    const bool host = session->role() == N::Role::Host;
     if (!g_sense && host && (g_sense = sg::WatchName(kRowSense, kTagSense, nullptr, &OnSensePost)))
         UE_LOGI("hole: a guard's sense is watched");
     if (!g_damage && !host && (g_damage = sg::WatchName(kRowAddDamage, kTagDamage, &OnDamagePre, nullptr)))
         UE_LOGI("hole: a Rozital shot's hit on this player is watched");
+    if (!g_box || (host ? !g_sense : !g_damage)) UE_LOGE("hole: the gate took no watch on the box, a guard's sense or a shot's hit");
+}
+
+void Tick() {
+    N::Session* const s = g_session.load(std::memory_order_acquire);
+    if (!s || !s->running() || RedHost()) return;
+    const bool host = s->role() == N::Role::Host;
     if (!g_hooked && host &&
         (g_hooked = ue_wrap::ufunction_hook::InstallPostHook(ue_wrap::facts::Resolve(kRowBeginDeferredSpawn),
                                                              &OnBeginDeferred)))

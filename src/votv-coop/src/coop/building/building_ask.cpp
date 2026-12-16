@@ -568,11 +568,12 @@ void Install(N::Session* session) {
         BI::SetAskHook(&OnAct);
         g_hookSet = true;
     }
+    if (!g_wallWatched && !(g_wallWatched = SG::WatchName(kRowWallHit, kTagWallHit, &OnWallHitPre, nullptr)))
+        UE_LOGE("building_ask: the gate took no watch on a wall's hit");
 }
 
 void Tick() {
     if (!g_session || !g_session->running()) return;
-    if (!g_wallWatched && SG::WatchName(kRowWallHit, kTagWallHit, &OnWallHitPre, nullptr)) g_wallWatched = true;
     static auto s_lastSweep = std::chrono::steady_clock::now();
     const auto now = std::chrono::steady_clock::now();
     if (now - s_lastSweep >= std::chrono::seconds(1)) {

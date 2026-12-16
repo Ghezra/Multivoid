@@ -105,14 +105,15 @@ sg::Verdict OnBeginPlayPre(const sg::Call& c) {
 
 }  // namespace
 
-void Install(N::Session* session) { g_session.store(session, std::memory_order_release); }
+void Install(N::Session* session) {
+    g_session.store(session, std::memory_order_release);
+    if (!g_watched && !Off() && !(g_watched = sg::WatchName(kRowBeginPlay, kTagBeginPlay, &OnBeginPlayPre, nullptr)))
+        UE_LOGE("flesh_rain: the gate took no watch on the rain's begin play");
+}
 
 void Tick() {
     if (Off()) return;
-    if (!g_watched) {
-        g_watched = sg::WatchName(kRowBeginPlay, kTagBeginPlay, &OnBeginPlayPre, nullptr);
-        if (!g_watched) return;
-    }
+    if (!g_watched) return;
     if (!g_liveSaid) {
         sg::ResolvePendingNames();
         if (sg::NameWatchLive(kRowBeginPlay, kTagBeginPlay)) {

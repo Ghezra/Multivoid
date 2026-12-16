@@ -11,6 +11,8 @@ struct LaptopEquipmentAnswerPayload;
 
 namespace coop::laptop_parts {
 
+// Takes the pickupObject watch once, either role. Game thread.
+void Install();
 void Tick(net::Session& session);
 void SendJoinState(net::Session& session, int slot);
 void OnState(const net::LaptopEquipmentStatePayload& state);

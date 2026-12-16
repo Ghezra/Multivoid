@@ -157,7 +157,11 @@ sg::Verdict OnAddPointsPre(const sg::Call& c) {
 
 }  // namespace
 
-void Install(N::Session* session) { g_session.store(session, std::memory_order_release); }
+void Install(N::Session* session) {
+    g_session.store(session, std::memory_order_release);
+    static const bool s_off = coop::config::ResolveFlag(coop::config_registry::rows::award_share_off);
+    if (!s_off && !g_registered) g_registered = sg::WatchName(kRowAddPoints, kTag, &OnAddPointsPre, nullptr);
+}
 
 void Tick() {
     static const bool s_off = coop::config::ResolveFlag(coop::config_registry::rows::award_share_off);
@@ -166,13 +170,10 @@ void Tick() {
     g_refusals.Flush(N::RefusalTally::Clock::now());
     if (IsHost(s) && (!g_loaded || g_loadedSerial != coop::save_transfer::HostSlotSerial())) LoadRecord();
     if (g_settled) return;
-    if (!g_registered) {
-        g_registered = sg::WatchName(kRowAddPoints, kTag, &OnAddPointsPre, nullptr);
-        if (!g_registered) {
-            g_settled = true;
-            UE_LOGE("award_share: the gate took no watch on lib_C::addPoints -- awards pay on each machine as before");
-            return;
-        }
+    if (!g_registered) {   // taken at Install
+        g_settled = true;
+        UE_LOGE("award_share: the gate took no watch on lib_C::addPoints -- awards pay on each machine as before");
+        return;
     }
     if (!sg::NameWatchSettled(kRowAddPoints, kTag)) return;
     g_settled = true;

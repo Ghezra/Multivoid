@@ -118,13 +118,17 @@ void Show(const N::EventCuePayload& p, bool on) {
 
 }  // namespace
 
-void Install(N::Session* session) { g_session.store(session, std::memory_order_release); }
+void Install(N::Session* session) {
+    g_session.store(session, std::memory_order_release);
+    if (!g_watched && session && session->role() == N::Role::Host &&
+        !(g_watched = sg::WatchName(kRowActivate, kTagActivate, nullptr, &OnActivatePost)))
+        UE_LOGE("firetank: the gate took no watch on a flamethrower's Activate");
+    else if (g_watched) UE_LOGI("firetank: a flamethrower's Activate is watched");
+}
 
 void Tick() {
     N::Session* const s = g_session.load(std::memory_order_acquire);
     if (!s || !s->running() || s->role() != N::Role::Host) return;
-    if (!g_watched && (g_watched = sg::WatchName(kRowActivate, kTagActivate, nullptr, &OnActivatePost)))
-        UE_LOGI("firetank: a flamethrower's Activate is watched");
 }
 
 bool OnCue(const N::EventCuePayload& p) {

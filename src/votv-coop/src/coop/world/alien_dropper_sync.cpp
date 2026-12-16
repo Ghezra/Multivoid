@@ -121,14 +121,15 @@ void PowerUp(void* dropper, void* me) {
 
 }  // namespace
 
-void Install(N::Session* session) { g_session.store(session, std::memory_order_release); }
+void Install(N::Session* session) {
+    g_session.store(session, std::memory_order_release);
+    if (!g_watched && !Off() && !(g_watched = sg::WatchName(kRowAddHint, kTagAddHint, &OnAddHintPre, nullptr)))
+        UE_LOGE("alien_dropper: the gate took no watch on the dropper's addHint");
+}
 
 void Tick() {
     if (Off()) return;
-    if (!g_watched) {
-        g_watched = sg::WatchName(kRowAddHint, kTagAddHint, &OnAddHintPre, nullptr);
-        if (!g_watched) return;
-    }
+    if (!g_watched) return;
     if (!g_liveSaid) {
         sg::ResolvePendingNames();
         if (sg::NameWatchLive(kRowAddHint, kTagAddHint)) {

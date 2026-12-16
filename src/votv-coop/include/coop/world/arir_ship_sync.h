@@ -25,9 +25,6 @@ inline constexpr uint32_t kCueArirShip = 103;
 // Store the session. Idempotent; called at each session start.
 void Install(coop::net::Session* session);
 
-// The watch, retried until registered. Game thread, once per pump tick.
-void Tick();
-
 // A client's receiver: true when the cue was the ship's (handled or not).
 bool OnCue(const coop::net::EventCuePayload& p);
 

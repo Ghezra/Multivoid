@@ -150,13 +150,14 @@ bool LookWouldTake(void* actor) {
            !coop::prop_drive_stream::RelayedRows(actor);
 }
 
+void Install() {
+    if (!g_watched && !(g_watched = sg::WatchName(kRowGrabPrelude, kTag, &OnPreludePre, nullptr)))
+        UE_LOGE("coast_grab: the gate took no watch on a prop's grab prelude");
+}
+
 void Tick(const coop::net::Session& session) {
     if (session.role() == coop::net::Role::Client || HostLookYield()) Look();
-    if (!g_watched) {
-        if (!sg::WatchName(kRowGrabPrelude, kTag, &OnPreludePre, nullptr)) return;
-        g_watched = true;
-    }
-    if (g_settled) return;
+    if (!g_watched || g_settled) return;
     sg::ResolvePendingNames();
     if (!sg::NameWatchSettled(kRowGrabPrelude, kTag)) return;
     g_settled = true;

@@ -156,16 +156,16 @@ sg::Verdict OnAddDamagePre(const sg::Call& c) {
 
 }  // namespace
 
-void Install(N::Session* session) { g_session.store(session, std::memory_order_release); }
-
-void Tick() {
+void Install(N::Session* session) {
+    g_session.store(session, std::memory_order_release);
     if (!g_landWatched && DigActive() && (g_landWatched = sg::WatchName(kRowLanded, kTagLanded, nullptr, &OnLandedPost)))
         UE_LOGI("hound_sync: fossilhound_C's landing is watched (a hound's dig-out crosses)");
-    if (Off()) return;
-    if (!g_watched) {
-        g_watched = sg::WatchName(kRowAddDamage, kTagAddDamage, &OnAddDamagePre, nullptr);
-        if (!g_watched) return;
-    }
+    if (!g_watched && !Off() && !(g_watched = sg::WatchName(kRowAddDamage, kTagAddDamage, &OnAddDamagePre, nullptr)))
+        UE_LOGE("hound_sync: the gate took no watch on a hound's addDamage");
+}
+
+void Tick() {
+    if (Off() || !g_watched) return;
     if (!g_liveSaid) {
         sg::ResolvePendingNames();
         if (sg::NameWatchLive(kRowAddDamage, kTagAddDamage)) {

@@ -16,8 +16,9 @@ namespace coop::net { class Session; }
 
 namespace coop::coast_grab {
 
-// Registers the watch, retried until the gate takes it; then, on a client, reads this player's look-at each tick. Game
-// thread.
+// Takes the grab prelude watch once. Game thread.
+void Install();
+// Says once whether the watch is live; on a client, reads this player's look-at each tick. Game thread.
 void Tick(const coop::net::Session& session);
 
 void OnDisconnect();

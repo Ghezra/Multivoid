@@ -88,14 +88,15 @@ bool Shake(void* ctx, void* shakeClass, const ue_wrap::FVector& at) {
 
 }  // namespace
 
-void Install(N::Session* session) { g_session.store(session, std::memory_order_release); }
+void Install(N::Session* session) {
+    g_session.store(session, std::memory_order_release);
+    if (!g_watched && !Off() && !(g_watched = sg::WatchName(kRowGraph, kTagGraph, &OnGraphPre, nullptr)))
+        UE_LOGE("boar_war: the gate took no watch on the war's graph");
+}
 
 void Tick() {
     if (Off()) return;
-    if (!g_watched) {
-        g_watched = sg::WatchName(kRowGraph, kTagGraph, &OnGraphPre, nullptr);
-        if (!g_watched) return;
-    }
+    if (!g_watched) return;
     if (!g_liveSaid) {
         sg::ResolvePendingNames();
         if (sg::NameWatchLive(kRowGraph, kTagGraph)) {

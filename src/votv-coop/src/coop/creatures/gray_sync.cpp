@@ -128,13 +128,17 @@ void PollZapped(N::Session& s) {
 
 }  // namespace
 
-void Install(N::Session* session) { g_session.store(session, std::memory_order_release); }
+void Install(N::Session* session) {
+    g_session.store(session, std::memory_order_release);
+    if (!g_watched && session && session->role() == N::Role::Host) {
+        if ((g_watched = sg::WatchName(kRowSphere, kTagSphere, &OnSpherePre, nullptr))) UE_LOGI("gray: a Gray's sphere is watched");
+        else UE_LOGE("gray: the gate took no watch on a Gray's sphere");
+    }
+}
 
 void Tick() {
     N::Session* const s = g_session.load(std::memory_order_acquire);
     if (!s || !s->running() || s->role() != N::Role::Host) return;
-    if (!g_watched && (g_watched = sg::WatchName(kRowSphere, kTagSphere, &OnSpherePre, nullptr)))
-        UE_LOGI("gray: a Gray's sphere is watched");
     const uint64_t now = ::GetTickCount64();
     if (!s->connected() || now < g_nextPoll) return;
     g_nextPoll = now + kPollMs;

@@ -236,14 +236,15 @@ void TakeBirths() {
 
 }  // namespace
 
-void Install(N::Session* session) { g_session = session; }
+void Install(N::Session* session) {
+    g_session = session;
+    if (!g_watched && (g_watched = SG::WatchName(kRowTake, kTagTake, &OnPre, nullptr)))
+        UE_LOGI("halloween_sync: the watch on a pumpkin's take is taken");
+    else if (!g_watched) UE_LOGE("halloween_sync: the gate took no watch on a pumpkin's take");
+}
 
 void Tick() {
     if (!g_session || !g_session->running()) return;
-    if (!g_watched) {
-        g_watched = SG::WatchName(kRowTake, kTagTake, &OnPre, nullptr);
-        if (g_watched) UE_LOGI("halloween_sync: the watch on a pumpkin's take is taken");
-    }
     static auto s_sweep = std::chrono::steady_clock::now();
     const auto now = std::chrono::steady_clock::now();
     if (now - s_sweep >= std::chrono::seconds(1)) {

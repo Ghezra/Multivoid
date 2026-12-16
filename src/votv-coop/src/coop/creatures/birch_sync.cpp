@@ -206,11 +206,8 @@ bool HostKillsBodies() {
     return !off && IsHost();
 }
 
-void Install(N::Session* session) { g_session.store(session, std::memory_order_release); }
-
-void Tick() {
-    N::Session* const s = g_session.load(std::memory_order_acquire);
-    if (!s || !s->running()) return;
+void Install(N::Session* session) {
+    g_session.store(session, std::memory_order_release);
     if (!g_watched) {
         bool all = sg::WatchName(kRowPunch, kTagPunch, &OnPunchPre, nullptr);
         all = sg::WatchName(kRowTeleport, kTagKill, &OnKillStepPre, nullptr) && all;
@@ -218,7 +215,13 @@ void Tick() {
         all = sg::WatchName(kRowSav, kTagKill, &OnKillStepPre, nullptr) && all;
         all = sg::WatchName(kRowBeginPlay, kTagBegin, nullptr, &OnBeginPlayPost) && all;
         if ((g_watched = all)) UE_LOGI("birch: the birch's punch and kill steps are watched");
+        else UE_LOGE("birch: the gate took no watch on the birch's punch or kill steps");
     }
+}
+
+void Tick() {
+    N::Session* const s = g_session.load(std::memory_order_acquire);
+    if (!s || !s->running()) return;
     if (s->role() != N::Role::Host) return;
     HookGaze();
     if (!g_screenHooked) {

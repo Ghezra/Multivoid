@@ -69,13 +69,13 @@ SG::Verdict OnPre(const SG::Call& c) {
 
 }  // namespace
 
-void Install(N::Session* session) { g_session = session; }
-
-void Tick() {
-    if (!g_session || !g_session->running() || g_watched) return;
-    g_watched = SG::WatchName(kRowGive, kTagGive, &OnPre, nullptr);
-    if (g_watched) UE_LOGI("easter_sync: the watch on the ominous bunny's egg give is taken");
+void Install(N::Session* session) {
+    g_session = session;
+    if (!g_watched && (g_watched = SG::WatchName(kRowGive, kTagGive, &OnPre, nullptr)))
+        UE_LOGI("easter_sync: the watch on the ominous bunny's egg give is taken");
+    else if (!g_watched) UE_LOGE("easter_sync: the gate took no watch on the ominous bunny's egg give");
 }
+
 
 void OnGive(const N::EasterEggGivePayload& p, int senderSlot) {
     if (!IsHost() || senderSlot <= 0 || senderSlot >= static_cast<int>(N::kMaxPeers)) return;

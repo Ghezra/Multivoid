@@ -46,7 +46,6 @@ using ue_wrap::FVector;
 constexpr uint8_t kCount = static_cast<uint8_t>(L::EquipmentPart::Count);
 constexpr uint8_t kFree = net::kLaptopEquipmentFree;
 constexpr uint64_t kSampleMs = 50;
-constexpr uint64_t kWatchRetryMs = 5000;      // a refused pickupObject watch is asked again this often
 constexpr uint64_t kNotReadySayMs = 30000;    // a host not ready this long says why, once
 constexpr uint64_t kParkCheckMs = 250;        // a client's copies are checked for simulation this often
 constexpr float kBaseArmCm = 200.f;
@@ -96,6 +95,7 @@ struct PublishedLayout {
 std::array<PublishedLayout, net::kMaxPeers> g_published;
 uint64_t g_nextSample{};
 bool g_hostReady{};
+bool g_watching{};   // the pickupObject watch, taken at Install (its guard runs only once the host is ready)
 bool g_haveState{};
 bool g_appliedState{};
 net::LaptopEquipmentStatePayload g_pendingState{};
@@ -376,6 +376,11 @@ bool SendClientAction(net::Session& s, uint8_t part, Action action) {
 
 }  // namespace
 
+void Install() {
+    if (!g_watching && !(g_watching = sg::WatchName(kPickup, 0x4c504301, &GuardHostPickup, nullptr)))
+        UE_LOGE("laptop_parts: the gate took no watch on pickupObject");
+}
+
 void Tick(net::Session& s) {
     if (Disabled()) return;
     if (s.role() == net::Role::Client) {
@@ -403,13 +408,7 @@ void Tick(net::Session& s) {
     g_refusals.Flush(net::RefusalTally::Clock::now());
     static const bool cableBindOff = config::ResolveFlag(config_registry::rows::laptop_cable_bind_off);
     if (!g_hostReady) {
-        static bool watching = false;
-        static uint64_t nextTry = 0;
-        if (!watching && NowMs() >= nextTry) {
-            nextTry = NowMs() + kWatchRetryMs;
-            watching = sg::WatchName(kPickup, 0x4c504301, &GuardHostPickup, nullptr);
-        }
-        if (!watching) return NoteNotReady("the pickupObject watch was refused");
+        if (!g_watching) return NoteNotReady("the pickupObject watch was refused");
         if (!sg::NameWatchLive(kPickup, 0x4c504301)) return NoteNotReady("the pickupObject watch is not live");
         if (!cableBindOff && !L::BindEquipmentCables()) return NoteNotReady("the equipment cables did not bind");
         g_hostReady = true;

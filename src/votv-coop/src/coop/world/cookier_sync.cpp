@@ -179,18 +179,18 @@ bool Active() {
     return !off;
 }
 
-void Install(N::Session* session) { g_session.store(session, std::memory_order_release); }
-
-void Tick() {
-    N::Session* const s = g_session.load(std::memory_order_acquire);
-    if (g_watched || !s || !s->running() || !Active()) return;
+void Install(N::Session* session) {
+    g_session.store(session, std::memory_order_release);
+    if (g_watched || !Active()) return;
     const bool a = sg::WatchName(kRowRun, kTagWalk, nullptr, &OnWalkPost);
     const bool b = a && sg::WatchName(kRowRunTrigger, kTagWalk, nullptr, &OnWalkPost);
     const bool c = b && sg::WatchName(kRowArrive, kTagWalk, nullptr, &OnWalkPost);
     const bool d = c && sg::WatchName(kRowBegin, kTagBegin, nullptr, &OnBeginPost) &&
                    sg::WatchName(kRowSetEvent, kTagEvent, nullptr, &OnSetEventPost);
     if ((g_watched = d)) UE_LOGI("cookier: the Cookier's walk is watched");
+    else UE_LOGE("cookier: the gate took no watch on the Cookier's walk");
 }
+
 
 bool OnCue(const N::EventCuePayload& p) {
     if (p.cueId != kCueShow && p.cueId != kCueHide) return false;

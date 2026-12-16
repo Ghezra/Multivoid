@@ -166,16 +166,19 @@ bool Active() {
     return !off;
 }
 
-void Install(N::Session* session) { g_session.store(session, std::memory_order_release); }
+void Install(N::Session* session) {
+    g_session.store(session, std::memory_order_release);
+    if (!g_watched && Active()) {
+        g_watched = sg::WatchName(kRowBegin, kTagBegin, nullptr, &OnBeginPost) &&
+                    sg::WatchName(kRowDigOut, kTagDig, &OnDigPre, &OnDigPost);
+        if (g_watched) UE_LOGI("murderfur: the dig's birth and steps are watched");
+        else UE_LOGE("murderfur: the gate took no watch on the dig's birth or steps");
+    }
+}
 
 void Tick() {
     N::Session* const s = g_session.load(std::memory_order_acquire);
     if (!s || !s->running() || !Active()) return;
-    if (!g_watched) {
-        g_watched = sg::WatchName(kRowBegin, kTagBegin, nullptr, &OnBeginPost) &&
-                    sg::WatchName(kRowDigOut, kTagDig, &OnDigPre, &OnDigPost);
-        if (g_watched) UE_LOGI("murderfur: the dig's birth and steps are watched");
-    }
     if (!g_endWatched && s->role() == N::Role::Host)
         g_endWatched = coop::element::death_seam::SubscribeClass(kDigClass, &OnDigEnd);
 }

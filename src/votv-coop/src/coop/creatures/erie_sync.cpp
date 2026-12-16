@@ -290,10 +290,8 @@ void OnDragEnd(const coop::element::death_seam::ActorEnd& end) {
 
 }  // namespace
 
-void Install(N::Session* session) { g_session = session; }
-
-void Tick() {
-    if (!g_session || !g_session->running()) return;
+void Install(N::Session* session) {
+    g_session = session;
     if (!g_endWatched && CarryActive())
         g_endWatched = coop::element::death_seam::SubscribeClass(L"erieDrag_C", &OnDragEnd) &&
                        SG::WatchName(kRowDragTick, kTagDragTick, nullptr, &OnDragTickPost);
@@ -302,7 +300,12 @@ void Tick() {
                     SG::WatchName(kRowUsedOn, kTagUsedOn, &OnPre, nullptr) &&
                     SG::WatchName(kRowDamage, kTagDamage, &OnPre, nullptr) && SG::WatchName(kRowSlice, kTagSlice, &OnPre, nullptr);
         if (g_watched) UE_LOGI("erie_sync: the watches on the Erie's pick-up, feed, hit and cut are taken");
+        else UE_LOGE("erie_sync: the gate took no watch on the Erie's pick-up, feed, hit or cut");
     }
+}
+
+void Tick() {
+    if (!g_session || !g_session->running()) return;
     static auto s_sweep = std::chrono::steady_clock::now();
     const auto now = std::chrono::steady_clock::now();
     if (now - s_sweep >= std::chrono::seconds(1)) {

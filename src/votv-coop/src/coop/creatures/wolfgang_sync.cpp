@@ -56,13 +56,16 @@ sg::Verdict OnCencipedePre(const sg::Call& call) {
 
 }  // namespace
 
-void Install(N::Session* session) { g_session.store(session, std::memory_order_release); }
+void Install(N::Session* session) {
+    g_session.store(session, std::memory_order_release);
+    if (!g_watched && (g_watched = sg::WatchName(kRowCencipede, kTag, &OnCencipedePre, nullptr)))
+        UE_LOGI("wolfgang: the cave spawner's cencipede is watched");
+    else if (!g_watched) UE_LOGE("wolfgang: the gate took no watch on the cave spawner's cencipede");
+}
 
 void Tick() {
     N::Session* const s = g_session.load(std::memory_order_acquire);
     if (!s || !s->running()) return;
-    if (!g_watched && (g_watched = sg::WatchName(kRowCencipede, kTag, &OnCencipedePre, nullptr)))
-        UE_LOGI("wolfgang: the cave spawner's cencipede is watched");
     // Every part's birth (the save's at the hub's seed): the host enrols it, a client ends its own at once.
     const bool host = s->role() == N::Role::Host;
     if (!host && WA::IsMaterializingMirror()) return;

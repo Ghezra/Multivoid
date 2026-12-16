@@ -164,13 +164,17 @@ void ServeBalls() {
 
 }  // namespace
 
-void Install(N::Session* session) { g_session.store(session, std::memory_order_release); }
+void Install(N::Session* session) {
+    g_session.store(session, std::memory_order_release);
+    if (!g_watched && session && session->role() == N::Role::Host && !RedHost()) {
+        if ((g_watched = sg::WatchName(kRowBodyAnim, kTag, &OnBodyAnimPre, nullptr))) UE_LOGI("scout: a player's body animation is watched");
+        else UE_LOGE("scout: the gate took no watch on a player's body animation");
+    }
+}
 
 void Tick() {
     N::Session* const s = g_session.load(std::memory_order_acquire);
     if (!s || !s->running() || s->role() != N::Role::Host || RedHost()) return;
-    if (!g_watched && (g_watched = sg::WatchName(kRowBodyAnim, kTag, &OnBodyAnimPre, nullptr)))
-        UE_LOGI("scout: a player's body animation is watched");
     if (!g_hooked && (g_hooked = UH::InstallPostHook(ue_wrap::facts::Resolve(kRowCameraManager), &OnCameraManagerPost,
                                                       false)))
         UE_LOGI("scout: a ball's camera read is hooked, disarmed");
