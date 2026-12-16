@@ -146,6 +146,7 @@
 #include "coop/world/weather_sync.h"
 #include "ue_wrap/core/log.h"
 #include "coop/world/soltomia_sync.h"
+#include "coop/session/fork_subsystems.h"  // Ghezra/Multivoid's lanes at a joiner's world-ready
 
 namespace coop::subsystems {
 
@@ -187,6 +188,7 @@ void ConnectReplayForSlot(int slot) {
     coop::sat_console_sync::OnPeerWorldReady(slot);  // every SAT console's lines and busy flag
     coop::argy_spawner::OnPeerWorldReady(slot);  // the argy spawners read the player nearest them
     coop::child_prop_break::OnPeerWorldReady(slot);  // the child props broken this session, gone on the joiner too
+    coop::fork_subsystems::ConnectReplayForSlot(slot);  // Ghezra/Multivoid's lanes
     // Deliver the current position of any save-authoritative chipPile the host moved in this
     // joiner's connect window (the move's convert was dropped pre-world, and chipPiles carry no
     // position in the snapshot). After the snapshot, so the join gate holds it behind the snapshot's spawns; the

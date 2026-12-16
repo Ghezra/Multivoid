@@ -37,6 +37,8 @@ uint32_t Sent();
 uint32_t Shown();
 uint32_t RaysRefused();
 
+// HOST, a joiner's world-ready edge (fork_subsystems::ConnectReplayForSlot): every flame lit now, to that slot.
+void OnPeerWorldReady(int slot);
 void OnDisconnect();
 
 }  // namespace coop::flame_sync

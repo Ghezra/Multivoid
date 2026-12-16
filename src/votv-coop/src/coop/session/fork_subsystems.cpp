@@ -163,9 +163,18 @@ void DisconnectSlot(coop::net::Session& session, int slot) {
     coop::building_ask::OnPeerLeftSlot(slot);  // and its half-sent asks
     coop::kerfur_hold_sync::OnPeerLeftSlot(slot);
     coop::erie_sync::OnPeerLeftSlot(slot);
-    coop::zombie_sync::OnPeerLeftSlot(slot);
-    coop::halloween_sync::OnPeerLeftSlot(slot);
     coop::camera_watch_sync::OnPeerLeftSlot(slot);  // the leaver watches nothing
+}
+
+void ConnectReplayForSlot(int slot) {
+    coop::zombie_sync::OnPeerWorldReady(slot);        // every zombie's skin, hidden flag and rise
+    coop::kerfur_hold_sync::OnPeerWorldReady(slot);   // every Omega's carried object, murder mode and ATV seat
+    coop::halloween_sync::OnPeerWorldReady(slot);     // the pumpkins and the master's count
+    coop::prank_sync::OnPeerWorldReady(slot);         // the pranks' hidden flags and places, told again
+    coop::flame_sync::OnPeerWorldReady(slot);         // every flamethrower lit now
+    coop::church_state_sync::OnPeerWorldReady(slot);  // the church's anger and harvests
+    coop::skullzone_sync::OnPeerWorldReady(slot);     // the skull ritual's state
+    coop::sleep_events::QueueConnectBroadcastForSlot(slot);  // the host's waiting dreamer
 }
 
 void Tick(coop::net::Session& session) {
@@ -222,8 +231,6 @@ void Tick(coop::net::Session& session) {
     coop::kerfur_hold_sync::Tick();
     coop::nisse_sync::Tick();
     coop::sleep_events::Tick();
-    coop::skullzone_sync::Tick();
-    coop::church_state_sync::Tick();
     coop::snowball_scale::Tick();
     coop::furfur_sight::Tick();
     coop::furfur_haunt::Tick();

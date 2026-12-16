@@ -14,8 +14,8 @@ namespace coop::church_state_sync {
 
 void Install(coop::net::Session* session);
 
-// HOST: once a second, the state to a client whose world became ready.
-void Tick();
+// HOST, a joiner's world-ready edge (fork_subsystems::ConnectReplayForSlot): the church's state, to that slot.
+void OnPeerWorldReady(int slot);
 
 // CLIENT: the host's church.
 void OnState(bool angry, int32_t harvests);

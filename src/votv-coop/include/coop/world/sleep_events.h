@@ -42,6 +42,8 @@ struct DevCounts {
 };
 DevCounts DevRead();
 
+// HOST, a joiner's world-ready edge (fork_subsystems::ConnectReplayForSlot): the waiting dreamer, to that slot.
+void QueueConnectBroadcastForSlot(int slot);
 void OnDisconnect();
 
 }  // namespace coop::sleep_events

@@ -40,7 +40,6 @@ N::Session* g_session = nullptr;
 bool g_watched = false, g_settled = false;
 bool g_applying = false;   // a start or end this lane runs on a copy
 bool g_on[N::kMaxPeers] = {};   // whose flame is on, as last said
-bool g_ready[N::kMaxPeers] = {};  // HOST: each slot's world ready, for a joiner's lit flames
 uint32_t g_sent = 0, g_shown = 0, g_raysRefused = 0, g_cranks = 0;
 
 bool IsHost() { return g_session && g_session->running() && g_session->role() == N::Role::Host; }
@@ -140,19 +139,6 @@ void Tick() {
     }
     if (!IsHost() || !g_session->connected()) return;
     const uint8_t me = static_cast<uint8_t>(coop::players::Registry::Get().LocalPeerId());
-    // A joiner is told every flame lit now.
-    for (int j = 1; j < static_cast<int>(N::kMaxPeers); ++j) {
-        const bool ready = g_session->IsSlotWorldReady(j);
-        if (ready && !g_ready[j])
-            for (uint8_t slot = 0; slot < N::kMaxPeers; ++slot)
-                if (g_on[slot] && slot != j) {
-                    N::FlameStatePayload p{};
-                    p.slot = slot;
-                    p.on = 1;
-                    g_session->SendReliableToSlot(j, N::ReliableKind::FlameState, &p, sizeof(p));
-                }
-        g_ready[j] = ready;
-    }
     for (uint8_t slot = 0; slot < N::kMaxPeers; ++slot) {
         if (!g_on[slot] || slot == me) continue;
         void* const m = coop::hand_item::MirrorActorForSlot(slot);
@@ -161,6 +147,17 @@ void Tick() {
             Send(slot, false, -1);
         }
     }
+}
+
+void OnPeerWorldReady(int j) {
+    if (!IsHost() || !g_session->connected() || j < 1 || j >= static_cast<int>(N::kMaxPeers)) return;
+    for (uint8_t slot = 0; slot < N::kMaxPeers; ++slot)
+        if (g_on[slot] && slot != j) {
+            N::FlameStatePayload p{};
+            p.slot = slot;
+            p.on = 1;
+            g_session->SendReliableToSlot(j, N::ReliableKind::FlameState, &p, sizeof(p));
+        }
 }
 
 void OnCrank(int senderSlot, const N::CrankCuePayload& p) {
@@ -201,7 +198,6 @@ void OnDisconnect() {
                 g_raysRefused, g_cranks);
     g_sent = g_shown = g_raysRefused = g_cranks = 0;
     for (bool& b : g_on) b = false;
-    for (bool& b : g_ready) b = false;
 }
 
 }  // namespace coop::flame_sync

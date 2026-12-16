@@ -74,7 +74,6 @@ bool g_placeHave = false;
 
 N::Session* g_session = nullptr;
 std::unordered_map<void*, bool> g_told;   // HOST: each actor's hidden flag as last sent (its birth's until then)
-bool g_ready[N::kMaxPeers] = {};
 uint64_t g_next = 0;
 
 bool IsHost() { return g_session && g_session->running() && g_session->role() == N::Role::Host; }
@@ -151,17 +150,6 @@ SG::Verdict OnSkyPre(const SG::Call& c) {
 }
 
 void HostPoll() {
-    // A joiner at its world-ready: every flag that is not its birth's again (a copy already there is unchanged by it),
-    // and every place.
-    for (int slot = 1; slot < static_cast<int>(N::kMaxPeers); ++slot) {
-        const bool ready = g_session->connected() && g_session->IsSlotWorldReady(slot);
-        if (ready && !g_ready[slot]) {
-            g_told.clear();
-            for (Place& t : g_placeTold) t.told = false;
-            g_placeNext = 0;
-        }
-        g_ready[slot] = ready;
-    }
     HostPlaces(::GetTickCount64());
     const uint64_t now = ::GetTickCount64();
     if (now < g_next) return;
@@ -268,12 +256,21 @@ bool OnCue(const N::EventCuePayload& p) {
     return true;
 }
 
+// A joiner at its world-ready: every flag that is not its birth's is sent again at the next pass (a copy already there
+// is unchanged by it), and every place.
+void OnPeerWorldReady(int slot) {
+    if (!IsHost() || slot < 1 || slot >= static_cast<int>(N::kMaxPeers)) return;
+    g_told.clear();
+    for (Place& t : g_placeTold) t.told = false;
+    g_placeNext = 0;
+    g_next = 0;
+}
+
 void OnDisconnect() {
     g_told.clear();
     for (Place& t : g_placeTold) t = Place{};
     g_placeHave = false;
     g_watched = false;
-    for (bool& r : g_ready) r = false;
     g_session = nullptr;
 }
 

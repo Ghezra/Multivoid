@@ -32,6 +32,8 @@ inline constexpr uint32_t kCueGrafTurn = 150;   // its turn
 void Install(coop::net::Session* session);
 void Tick();
 bool OnCue(const coop::net::EventCuePayload& p);   // CLIENT; true when the cue was this lane's
+// HOST, a joiner's world-ready edge (fork_subsystems::ConnectReplayForSlot): every flag and place told again.
+void OnPeerWorldReady(int slot);
 void OnDisconnect();
 
 }  // namespace coop::prank_sync

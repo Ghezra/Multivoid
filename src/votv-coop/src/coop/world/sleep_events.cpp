@@ -95,7 +95,6 @@ void OnPeerRest(int slot, N::SleepPeerState state) {
 using Clock = std::chrono::steady_clock;
 Clock::time_point g_nextPoll{};
 int g_sentWaiting = -1;                     // what the clients were last told: -1 nothing yet
-bool g_readySent[N::kMaxPeers] = {};        // the state sent to that slot since it became world-ready
 bool g_waitingHere = false;                 // CLIENT: the host's dreamer waits
 void* g_waitingDream = nullptr;             // CLIENT: its dream class, found by name when needed
 
@@ -126,19 +125,14 @@ void Tick() {
     if (static_cast<int>(waiting) != g_sentWaiting) {
         g_sentWaiting = waiting ? 1 : 0;
         SendState(*s, waiting, -1);
-        for (bool& r : g_readySent) r = false;
         UE_LOGI("sleep_events: a dreamer %s in the host's gamemode -- the clients told", waiting ? "waits" : "no longer waits");
     }
-    for (int slot = 1; slot < static_cast<int>(N::kMaxPeers); ++slot) {
-        const bool ready = s->IsSlotWorldReady(slot);
-        if (!ready) {
-            g_readySent[slot] = false;
-            continue;
-        }
-        if (g_readySent[slot]) continue;
-        g_readySent[slot] = true;
-        if (waiting) SendState(*s, true, slot);
-    }
+}
+
+void QueueConnectBroadcastForSlot(int slot) {
+    N::Session* const s = g_session.load(std::memory_order_acquire);
+    if (!s || !s->connected() || s->role() != N::Role::Host || Off() || slot < 1 || slot >= static_cast<int>(N::kMaxPeers)) return;
+    if (SEA::DreamerCount() > 0) SendState(*s, true, slot);
 }
 
 void OnDreamerState(bool waiting) {
@@ -179,7 +173,6 @@ DevCounts DevRead() { return g_dev; }
 
 void OnDisconnect() {
     for (auto& st : g_last) st = N::SleepPeerState::Awake;
-    for (bool& r : g_readySent) r = false;
     g_sentWaiting = -1;
     g_waitingHere = false;
 }

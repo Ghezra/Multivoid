@@ -27,7 +27,8 @@ void Install(coop::net::Session* session);
 void Tick();
 void OnPumpkinsChunk(const coop::net::BlobChunkPayload& p);           // CLIENT
 void OnTakeAsk(uint8_t senderSlot, float x, float y, float z);       // HOST, from coop/world/anomaly_ask
-void OnPeerLeftSlot(int slot);
+// HOST, a joiner's world-ready edge (fork_subsystems::ConnectReplayForSlot): the pumpkins and the count, to that slot.
+void OnPeerWorldReady(int slot);
 void OnDisconnect();
 
 }  // namespace coop::halloween_sync

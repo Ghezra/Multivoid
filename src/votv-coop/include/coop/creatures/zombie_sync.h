@@ -18,7 +18,8 @@ namespace coop::zombie_sync {
 void Install(coop::net::Session* session);
 void Tick();
 void OnState(const coop::net::ZombieStatePayload& p);   // CLIENT
-void OnPeerLeftSlot(int slot);
+// HOST, a joiner's world-ready edge (fork_subsystems::ConnectReplayForSlot): every zombie's state, to that slot.
+void OnPeerWorldReady(int slot);
 void OnDisconnect();
 
 }  // namespace coop::zombie_sync

@@ -109,7 +109,6 @@ SG::Verdict OnPre(const SG::Call& c) {
 
 std::vector<ue_wrap::FVector> g_told;
 int32_t g_toldCount = -1;
-bool g_ready[N::kMaxPeers] = {};
 uint64_t g_nextPoll = 0;
 
 std::vector<uint8_t> SetBlob(const std::vector<ue_wrap::FVector>& at, int32_t count) {
@@ -134,30 +133,29 @@ bool SameSet(const std::vector<ue_wrap::FVector>& a, const std::vector<ue_wrap::
     return true;
 }
 
-void HostPoll() {
-    const uint64_t now = ::GetTickCount64();
-    bool joiner[N::kMaxPeers] = {};
-    bool any = false;
-    for (int slot = 1; slot < static_cast<int>(N::kMaxPeers); ++slot) {
-        const bool ready = g_session->connected() && g_session->IsSlotWorldReady(slot);
-        if (ready && !g_ready[slot]) any = joiner[slot] = true;
-        g_ready[slot] = ready;
-    }
-    if (!any && now < g_nextPoll) return;
-    g_nextPoll = now + kPollMs;
+// The host's pumpkins and its master's count; false outside the Halloween mode.
+bool ReadSet(std::vector<ue_wrap::FVector>& at, int32_t& count) {
     void* const master = Master();
-    if (!master) return;   // not the Halloween mode
+    if (!master) return false;
     static std::vector<void*> s_pumpkins;
-    std::vector<ue_wrap::FVector> at;
+    at.clear();
     for (void* p : Instances(kPumpkin, s_pumpkins)) {
         ue_wrap::FVector v{};
         if (E::TryGetActorLocation(p, v) && at.size() < kMaxPumpkins) at.push_back(v);
     }
     const int32_t* const cnt = CountField(master);
-    const int32_t count = cnt ? *cnt : 0;
+    count = cnt ? *cnt : 0;
+    return true;
+}
+
+void HostPoll() {
+    const uint64_t now = ::GetTickCount64();
+    if (now < g_nextPoll) return;
+    g_nextPoll = now + kPollMs;
+    std::vector<ue_wrap::FVector> at;
+    int32_t count = 0;
+    if (!ReadSet(at, count)) return;   // not the Halloween mode
     const std::vector<uint8_t> blob = SetBlob(at, count);
-    for (int slot = 1; slot < static_cast<int>(N::kMaxPeers); ++slot)
-        if (joiner[slot]) coop::blob_chunks::SendBlobToSlot(g_session, slot, N::ReliableKind::HalloweenPumpkins, ++g_seq, blob);
     if (count == g_toldCount && SameSet(at, g_told)) return;
     if (g_session->connected() && coop::blob_chunks::SendBlob(g_session, N::ReliableKind::HalloweenPumpkins, ++g_seq, blob)) {
         UE_LOGI("halloween_sync: HOST %zu pumpkin(s), %d counted -- named to every client", at.size(), count);
@@ -306,8 +304,13 @@ void OnTakeAsk(uint8_t senderSlot, float x, float y, float z) {
     UE_LOGI("halloween_sync: HOST slot %u took the pumpkin at (%.0f, %.0f, %.0f) (ran=%d)", senderSlot, x, y, z, ran ? 1 : 0);
 }
 
-void OnPeerLeftSlot(int slot) {
-    if (slot > 0 && slot < static_cast<int>(N::kMaxPeers)) g_ready[slot] = false;
+void OnPeerWorldReady(int slot) {
+    if (!IsHost() || slot < 1 || slot >= static_cast<int>(N::kMaxPeers)) return;
+    std::vector<ue_wrap::FVector> at;
+    int32_t count = 0;
+    if (!ReadSet(at, count)) return;
+    coop::blob_chunks::SendBlobToSlot(g_session, slot, N::ReliableKind::HalloweenPumpkins, ++g_seq, SetBlob(at, count));
+    UE_LOGI("halloween_sync: HOST slot %d's world is ready -- %zu pumpkin(s), %d counted, sent to it", slot, at.size(), count);
 }
 
 void OnDisconnect() {
@@ -317,7 +320,6 @@ void OnDisconnect() {
     g_have = false;
     g_applied = true;
     g_deployed.clear();
-    for (bool& r : g_ready) r = false;
     g_asm.Clear();
     g_session = nullptr;
 }

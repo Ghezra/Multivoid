@@ -132,7 +132,6 @@ void WriteOnAtv(void* omega, bool on) {
     b = on ? static_cast<uint8_t>(b | mask) : static_cast<uint8_t>(b & ~mask);
 }
 std::unordered_map<uint32_t, Told> g_told;
-bool g_ready[N::kMaxPeers] = {};
 uint64_t g_nextPoll = 0;
 
 N::KerfurHoldStatePayload StateOf(void* omega, uint32_t eid) {
@@ -146,23 +145,13 @@ N::KerfurHoldStatePayload StateOf(void* omega, uint32_t eid) {
 
 void HostPoll() {
     const uint64_t now = ::GetTickCount64();
-    bool joiner[N::kMaxPeers] = {};
-    bool any = false;
-    for (int slot = 1; slot < static_cast<int>(N::kMaxPeers); ++slot) {
-        const bool ready = g_session->connected() && g_session->IsSlotWorldReady(slot);
-        if (ready && !g_ready[slot]) any = joiner[slot] = true;
-        g_ready[slot] = ready;
-    }
-    if (!any && now < g_nextPoll) return;
+    if (now < g_nextPoll) return;
     g_nextPoll = now + kPollMs;
     static std::vector<void*> s_omegas;
     for (void* o : Omegas(s_omegas)) {
         const uint32_t eid = EidOf(o);
         if (!eid) continue;
         const N::KerfurHoldStatePayload p = StateOf(o, eid);
-        for (int slot = 1; slot < static_cast<int>(N::kMaxPeers); ++slot)
-            if (joiner[slot] && (p.held || p.kill || p.onAtv))
-                g_session->SendReliableToSlot(slot, N::ReliableKind::KerfurHoldState, &p, sizeof(p));
         Told& t = g_told[eid];
         if (t.held == p.held && t.kill == p.kill && t.onAtv == p.onAtv) continue;
         if (g_session->connected() && g_session->SendReliable(N::ReliableKind::KerfurHoldState, &p, sizeof(p))) {
@@ -400,10 +389,23 @@ void OnAnswerChunk(const N::BlobChunkPayload& p) {
     g_pending.item.Set(nullptr);
 }
 
+void OnPeerWorldReady(int slot) {
+    if (!IsHost() || slot < 1 || slot >= static_cast<int>(N::kMaxPeers)) return;
+    std::vector<void*> omegas;
+    size_t sent = 0;
+    for (void* o : Omegas(omegas)) {
+        const uint32_t eid = EidOf(o);
+        if (!eid) continue;
+        const N::KerfurHoldStatePayload p = StateOf(o, eid);
+        if ((p.held || p.kill || p.onAtv) && g_session->SendReliableToSlot(slot, N::ReliableKind::KerfurHoldState, &p, sizeof(p)))
+            ++sent;
+    }
+    if (sent) UE_LOGI("kerfur_hold: HOST slot %d's world is ready -- %zu Omega state(s) sent to it", slot, sent);
+}
+
 void OnPeerLeftSlot(int slot) {
     if (slot > 0 && slot < static_cast<int>(N::kMaxPeers)) {
         g_asmAsk.ClearSlot(static_cast<uint8_t>(slot));
-        g_ready[slot] = false;
     }
 }
 
@@ -414,7 +416,6 @@ void OnDisconnect() {
     g_asked = g_done = g_refused = g_applied = 0;
     g_told.clear();
     g_wanted.clear();
-    for (bool& r : g_ready) r = false;
     g_asmAsk.Clear();
     g_asmAnswer.Clear();
     g_pending.item.Set(nullptr);

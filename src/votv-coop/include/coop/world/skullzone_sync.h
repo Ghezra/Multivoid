@@ -18,8 +18,8 @@ namespace coop::skullzone_sync {
 // The watches on skullzone_C. Idempotent; caches the session.
 void Install(coop::net::Session* session);
 
-// HOST: once a second, the state to a client whose world became ready. Game thread.
-void Tick();
+// HOST, a joiner's world-ready edge (fork_subsystems::ConnectReplayForSlot): the host's state, to that slot. Game thread.
+void OnPeerWorldReady(int slot);
 
 // CLIENT: the host's state (1 active, 2 the portal open).
 void OnState(uint8_t state);

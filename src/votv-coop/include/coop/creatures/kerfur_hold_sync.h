@@ -35,6 +35,8 @@ void OnState(const coop::net::KerfurHoldStatePayload& p);              // CLIENT
 void OnAskChunk(const coop::net::BlobChunkPayload& p, int senderSlot);  // HOST
 void OnAnswerChunk(const coop::net::BlobChunkPayload& p);              // CLIENT
 
+// HOST, a joiner's world-ready edge (fork_subsystems::ConnectReplayForSlot): every Omega that holds, kills or rides.
+void OnPeerWorldReady(int slot);
 void OnPeerLeftSlot(int slot);
 void OnDisconnect();
 

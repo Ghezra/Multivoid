@@ -14,6 +14,8 @@ void InstallLoadWatchers(coop::net::Session& session);
 void Install(coop::net::Session& session);
 // The fork's lanes' per-slot state, in subsystems::DisconnectSlot.
 void DisconnectSlot(coop::net::Session& session, int slot);
+// HOST: a joiner's world is ready (subsystems::ConnectReplayForSlot): each fork lane's state, to that slot.
+void ConnectReplayForSlot(int slot);
 // The fork's lanes' ticks, at the end of subsystems::TickGameplay.
 void Tick(coop::net::Session& session);
 

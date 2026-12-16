@@ -10,7 +10,6 @@
 #include "ue_wrap/core/script_gate.h"
 #include "ue_wrap/facts/function_row.h"
 
-#include <chrono>
 #include <cstdint>
 
 namespace coop::skullzone_sync {
@@ -19,7 +18,6 @@ namespace {
 namespace N  = coop::net;
 namespace SG = ue_wrap::script_gate;
 namespace SZ = ue_wrap::skullzone;
-using Clock = std::chrono::steady_clock;
 
 UE_FACT_FN(kRowTick, "skullzone_sync", L"skullzone_C", L"ReceiveTick", Declared);
 UE_FACT_FN(kRowActivate, "skullzone_sync", L"skullzone_C", L"Activate", Declared);
@@ -31,8 +29,6 @@ bool g_installed = false;
 bool g_applying = false;
 uint8_t g_hostState = 0;   // HOST: 0 idle, 1 active, 2 the portal open
 uint8_t g_hereState = 0;   // CLIENT: what this lane has run on the zone
-bool g_readySent[N::kMaxPeers] = {};
-Clock::time_point g_nextPoll{};
 
 bool IsClient() { return g_session && g_session->role() == N::Role::Client; }
 
@@ -73,20 +69,9 @@ void Install(N::Session* session) {
     if (!g_installed) UE_LOGW("skullzone_sync: a watch did not register; the skull ritual stays each copy's own");
 }
 
-void Tick() {
+void OnPeerWorldReady(int slot) {
     if (!g_session || !g_session->connected() || g_session->role() != N::Role::Host) return;
-    const Clock::time_point now = Clock::now();
-    if (now < g_nextPoll) return;
-    g_nextPoll = now + std::chrono::seconds(1);
-    for (int slot = 1; slot < static_cast<int>(N::kMaxPeers); ++slot) {
-        if (!g_session->IsSlotWorldReady(slot)) {
-            g_readySent[slot] = false;
-            continue;
-        }
-        if (g_readySent[slot]) continue;
-        g_readySent[slot] = true;
-        if (g_hostState) Send(g_hostState, slot);
-    }
+    if (slot >= 1 && slot < static_cast<int>(N::kMaxPeers) && g_hostState) Send(g_hostState, slot);
 }
 
 void OnState(uint8_t state) {
@@ -103,7 +88,6 @@ void OnState(uint8_t state) {
 void OnDisconnect() {
     g_hostState = 0;
     g_hereState = 0;
-    for (bool& r : g_readySent) r = false;
 }
 
 }  // namespace coop::skullzone_sync

@@ -106,40 +106,37 @@ std::vector<void*>& Zombies(std::vector<void*>& out) {
 // ---- HOST ----
 
 std::unordered_map<uint32_t, N::ZombieStatePayload> g_sent;
-bool g_ready[N::kMaxPeers] = {};
 uint64_t g_nextPoll = 0;
 
 bool Same(const N::ZombieStatePayload& a, const N::ZombieStatePayload& b) {
     return a.skin == b.skin && a.hidden == b.hidden && a.rise == b.rise && std::fabs(a.meshZ - b.meshZ) < kStepCm;
 }
 
+// A live zombie's state as the host's copy holds it; false for a default object, one with no eid or no mesh.
+bool StateOf(void* z, N::ZombieStatePayload& p) {
+    if (!z || !R::IsLive(z) || R::NameStartsWith(R::NameOf(z), L"Default__")) return false;
+    const EL::ElementId e = EL::Registry::Get().EidForActor(z);
+    if (e == EL::kInvalidId) return false;
+    void* const body = LiveField(z, L"Mesh");
+    if (!body) return false;
+    p = N::ZombieStatePayload{};
+    p.eid = static_cast<uint32_t>(e);
+    p.skin = SkinIndex(z, body);
+    p.hidden = ReadFlag(z, L"bHidden") ? 1 : 0;
+    void* const anim = LiveField(z, L"anim");
+    p.rise = anim && ReadFlag(anim, L"rise") ? 1 : 0;
+    p.meshZ = E::GetComponentRelativeLocation(body).Z;
+    return true;
+}
+
 void HostPoll() {
     const uint64_t now = ::GetTickCount64();
-    bool joiner[N::kMaxPeers] = {};
-    bool any = false;
-    for (int slot = 1; slot < static_cast<int>(N::kMaxPeers); ++slot) {
-        const bool ready = g_session->connected() && g_session->IsSlotWorldReady(slot);
-        if (ready && !g_ready[slot]) any = joiner[slot] = true;
-        g_ready[slot] = ready;
-    }
-    if (!any && now < g_nextPoll) return;
+    if (now < g_nextPoll) return;
     g_nextPoll = now + kPollMs;
     static std::vector<void*> s_zombies;
     for (void* z : Zombies(s_zombies)) {
-        if (!z || !R::IsLive(z) || R::NameStartsWith(R::NameOf(z), L"Default__")) continue;
-        const EL::ElementId e = EL::Registry::Get().EidForActor(z);
-        if (e == EL::kInvalidId) continue;
-        void* const body = LiveField(z, L"Mesh");
-        if (!body) continue;
-        N::ZombieStatePayload p{};
-        p.eid = static_cast<uint32_t>(e);
-        p.skin = SkinIndex(z, body);
-        p.hidden = ReadFlag(z, L"bHidden") ? 1 : 0;
-        void* const anim = LiveField(z, L"anim");
-        p.rise = anim && ReadFlag(anim, L"rise") ? 1 : 0;
-        p.meshZ = E::GetComponentRelativeLocation(body).Z;
-        for (int slot = 1; slot < static_cast<int>(N::kMaxPeers); ++slot)
-            if (joiner[slot]) g_session->SendReliableToSlot(slot, N::ReliableKind::ZombieState, &p, sizeof(p));
+        N::ZombieStatePayload p;
+        if (!StateOf(z, p)) continue;
         auto it = g_sent.find(p.eid);
         if (it != g_sent.end() && Same(it->second, p)) continue;
         if (g_session->connected() && g_session->SendReliable(N::ReliableKind::ZombieState, &p, sizeof(p))) {
@@ -212,8 +209,15 @@ void OnState(const N::ZombieStatePayload& p) {
     w.done = false;
 }
 
-void OnPeerLeftSlot(int slot) {
-    if (slot > 0 && slot < static_cast<int>(N::kMaxPeers)) g_ready[slot] = false;
+void OnPeerWorldReady(int slot) {
+    if (!IsHost() || slot < 1 || slot >= static_cast<int>(N::kMaxPeers)) return;
+    std::vector<void*> zombies;
+    size_t sent = 0;
+    for (void* z : Zombies(zombies)) {
+        N::ZombieStatePayload p;
+        if (StateOf(z, p) && g_session->SendReliableToSlot(slot, N::ReliableKind::ZombieState, &p, sizeof(p))) ++sent;
+    }
+    if (sent) UE_LOGI("zombie_sync: HOST slot %d's world is ready -- %zu zombie(s) sent to it", slot, sent);
 }
 
 void OnDisconnect() {
@@ -221,7 +225,6 @@ void OnDisconnect() {
     g_told = g_applied = 0;
     g_sent.clear();
     g_wanted.clear();
-    for (bool& r : g_ready) r = false;
     g_session = nullptr;
 }
 
