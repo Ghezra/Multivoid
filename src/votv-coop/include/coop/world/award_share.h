@@ -25,7 +25,9 @@ void Install(coop::net::Session* session);
 // Per frame: the watch settled, and the record loaded when the host's slot changes.
 void Tick();
 
-// HOST: a client's claim.
+// HOST: a client's claim, paid when the sender's world is ready, within its budget (8 at once, one per 2 s), naming an
+// award this game has and that this save has not paid. The host cannot see a client's progress, so once a save is the
+// cap on what a false claim gains. Refusals are counted in the lane's RefusalTally.
 void OnClaim(coop::net::Session& session, const coop::net::AwardClaimPayload& p, uint8_t senderSlot);
 
 void OnDisconnect();

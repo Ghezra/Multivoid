@@ -9,6 +9,7 @@
 
 #include "coop/element/intent_authority.h"
 #include "coop/interactables/camera_toggle_intent.h"   // JudgeAtScreen: a camera is watched at a screen device
+#include "coop/interactables/device_occupancy.h"       // the open interface's edges
 #include "coop/interactables/interactable_sync.h"
 #include "coop/net/intent_bucket.h"
 #include "coop/net/intent_queue.h"
@@ -25,6 +26,7 @@
 
 #include <cstdint>
 #include <cstdio>
+#include <iterator>
 #include <set>
 #include <string>
 #include <unordered_map>
@@ -38,8 +40,10 @@ namespace sg = ue_wrap::script_gate;
 namespace SC = ue_wrap::security_camera;
 
 UE_FACT_FN(kRowSetCam, "camera_watch_sync", L"ui_laptop_C", L"setCam", Declared);
-constexpr int kTag = 0x43575301;  // 'CWS'
-constexpr uint64_t kLookMs = 250;
+UE_FACT_FN(kRowSwitched, "camera_watch_sync", L"ui_laptop_C", L"switcherSwitched", Declared);
+constexpr int kTag = 0x43575301;          // 'CWS'
+constexpr int kTagSwitched = 0x43575302;
+constexpr uint64_t kRepaintMs = 1000;     // CLIENT: a watched camera it could not name yet, tried again
 constexpr float kReachUU = 400.f;                // the screen device the cameras panel is on
 constexpr N::IntentBudget kBudget{4.0f, 4.0f};   // a pick is a press; a look sends only a change
 constexpr size_t kMaxPending = 8;
@@ -47,7 +51,9 @@ constexpr uint64_t kSayMs = 10000;
 
 N::Session* g_session = nullptr;
 bool g_watched = false, g_settled = false;
-uint64_t g_nextLook = 0;
+int g_looksDue = 0;             // looks owed on the next ticks: an interface opened and its widget is shown a frame on
+uint64_t g_nextRepaint = 0;
+std::set<std::wstring> g_unpainted;   // CLIENT: the host's watched cameras this client could not name yet
 std::wstring g_mine;            // the camera this peer's player watches ("" none), as last sent or kept
 bool g_mineKnown = false;
 
@@ -120,13 +126,37 @@ void Repaint() {
     }
 }
 
-void OnSetCamPost(const sg::Call&) {
+void Look(bool none = false);
+
+// What this player watches moves only at the laptop's own events: its pick (setCam), its panel switch
+// (switcherSwitched), and the open interface's rising and falling edges (device_occupancy's claim edges).
+void OnSetCamPost(const sg::Call& call) {
+    if (call.tag != kTag) return;
     if (IsHost() || IsClient()) Repaint();
-    g_nextLook = 0;   // what this player watches is looked at again at once
+    Look();
 }
 
-void Look() {
-    void* const cam = SC::LocalWatchedCamera();
+void OnSwitchedPost(const sg::Call& call) {
+    if (call.tag == kTagSwitched) Look();
+}
+
+// The cameras panel is the laptop's (claim key "laptop", device_classes).
+bool IsLaptop(const wchar_t* key) { return key && std::wstring(key) == L"laptop"; }
+
+void OnClaimBegan(const wchar_t* key) {
+    if (IsLaptop(key)) g_looksDue = 2;
+}
+
+// The laptop closed: this player watches nothing, whatever the outgoing widget still shows.
+void OnClaimEnded(const wchar_t* key) {
+    if (!IsLaptop(key)) return;
+    g_looksDue = 0;
+    Look(true);
+}
+
+void Look(bool none) {
+    if (!g_session || !g_session->connected() || !SC::EnsureResolved()) return;
+    void* const cam = none ? nullptr : SC::LocalWatchedCamera();
     const std::wstring key = cam ? coop::interactable_sync::CameraKeyOf(cam) : std::wstring();
     if (g_mineKnown && key == g_mine) return;
     g_mine = key;
@@ -188,31 +218,40 @@ void HostServe(N::Session& s) {
 
 void Install(N::Session* session) {
     g_session = session;
+    coop::device_occupancy::RegisterClaimBegan(&OnClaimBegan);
+    coop::device_occupancy::RegisterClaimEnded(&OnClaimEnded);
     if (g_watched) return;
     g_watched = true;
     if (!sg::WatchName(kRowSetCam, kTag, nullptr, &OnSetCamPost))
         UE_LOGE("camera_watch_sync: the watch on the laptop's setCam was refused");
+    if (!sg::WatchName(kRowSwitched, kTagSwitched, nullptr, &OnSwitchedPost))
+        UE_LOGE("camera_watch_sync: the watch on the laptop's switcherSwitched was refused");
 }
 
 void Tick() {
     if (g_watched && !g_settled) {
         sg::ResolvePendingNames();
-        if (sg::NameWatchSettled(kRowSetCam, kTag)) {
+        if (sg::NameWatchSettled(kRowSetCam, kTag) && sg::NameWatchSettled(kRowSwitched, kTagSwitched)) {
             g_settled = true;
-            if (sg::NameWatchLive(kRowSetCam, kTag)) UE_LOGI("camera_watch_sync: the watch on the laptop's setCam is live");
-            else UE_LOGE("camera_watch_sync: the setCam watch is not live -- a client's own pick shows until the host's next bit");
+            if (sg::NameWatchLive(kRowSetCam, kTag) && sg::NameWatchLive(kRowSwitched, kTagSwitched))
+                UE_LOGI("camera_watch_sync: the watches on the laptop's setCam and switcherSwitched are live");
+            else UE_LOGE("camera_watch_sync: a laptop watch is not live -- a pick or panel switch is not sent until the next");
         }
     }
     if (!g_session || !g_session->connected() || !SC::EnsureResolved()) return;
     if (IsHost()) HostServe(*g_session);
-    const uint64_t now = ::GetTickCount64();
-    if (now < g_nextLook) return;
-    g_nextLook = now + kLookMs;
-    Look();
+    if (g_looksDue > 0) {
+        --g_looksDue;
+        Look();
+    }
     // A watched camera this client could not name when the host's bit came (a joiner's Kerfur camera before its Omega's
-    // element id) is painted once it can; one already painted is left alone.
-    if (IsClient())
-        for (const std::wstring& k : g_hostWatched) Paint(k, true);
+    // element id) is tried again each second until it paints; with none owed nothing runs.
+    if (!IsClient() || g_unpainted.empty()) return;
+    const uint64_t now = ::GetTickCount64();
+    if (now < g_nextRepaint) return;
+    g_nextRepaint = now + kRepaintMs;
+    for (auto it = g_unpainted.begin(); it != g_unpainted.end();)
+        it = (!g_hostWatched.count(*it) || Paint(*it, true)) ? g_unpainted.erase(it) : std::next(it);
 }
 
 void OnAsk(int senderSlot, const N::CameraWatchAskPayload& p) {
@@ -235,7 +274,10 @@ void OnState(const N::CameraWatchStatePayload& p) {
     if (p.watched) g_hostWatched.insert(key);
     else g_hostWatched.erase(key);
     ++g_applied;
-    if (!Paint(key, p.watched != 0))
+    const bool painted = Paint(key, p.watched != 0);
+    if (painted || !p.watched) g_unpainted.erase(key);
+    else g_unpainted.insert(key);
+    if (!painted)
         UE_LOGW("camera_watch_sync: CLIENT camera '%ls' (%s) is not here to paint", key.c_str(),
                 p.watched ? "watched" : "unwatched");
 }
@@ -260,7 +302,9 @@ void OnDisconnect() {
     g_hostWatched.clear();
     g_mine.clear();
     g_mineKnown = false;
-    g_nextLook = 0;
+    g_looksDue = 0;
+    g_unpainted.clear();
+    g_nextRepaint = 0;
     g_asks = g_states = g_applied = 0;
 }
 

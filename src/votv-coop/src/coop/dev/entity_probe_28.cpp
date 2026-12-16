@@ -285,10 +285,11 @@ void BedFireStep(coop::net::Session& session, bool host, uint64_t t) {
 
 // VOTVCOOP_ENTITY_PROBE=sleepev: the eventer's sleep events taken by a client (coop/world/sleep_events). HOST 60 s: a
 // bedEvent_C 10 m from slot 1; SLOT 1 64 s sleeps in the bed nearest it, 74 s wakes (the gamemode's wakeup). HOST 90 s:
-// an event_arirTreehouseSleep_C; SLOT 1 94 s sleeps, 104 s wakes. HOST 120 s: a dreamer_dreambase_C; SLOT 1 128 s has a
-// nightmare as its roll's win makes one. Every peer each 3 s from 62 s (`[SLEEPEV]`): the events and dreamers here, its
-// own place, the dreams it holds and the lane's counts. Green: slot 1 lands by the bed event, then at the pillow, then
-// dreams the dreambase while the host's dreamer ends; red (sleep_events_off): none of it.
+// an event_arirTreehouseSleep_C; SLOT 1 94 s sleeps, 104 s wakes. HOST 120 s: a dreamer_dreambase_C; SLOT 1 124 s
+// sleeps, 128 s has a nightmare as its roll's win makes one, 134 s wakes; then the claim and Nisse legs
+// (SleepEvLate). Every peer each 3 s from 62 s (`[SLEEPEV]`): the events and dreamers here, its own place, the dreams
+// it holds and the lane's counts. Green: slot 1 lands by the bed event, then at the pillow, then dreams the dreambase
+// while the host's dreamer ends; red (sleep_events_off): none of it.
 bool SleepEvMode() {
     static const bool v = coop::config::ReadEnv("VOTVCOOP_ENTITY_PROBE") == "sleepev";
     return v;
@@ -330,8 +331,8 @@ void SleepEvStep(coop::net::Session& session, bool host, uint64_t t) {
         UE_LOGI("[SLEEPEV] host: a dreambase dreamer (ok=%d)", SpawnStamped(L"dreamer_dreambase_C", at) ? 1 : 0);
     }
     if (slot1) {
-        const uint64_t sleepAt[2] = {64000u, 94000u};
-        for (int k = 0; k < 2; ++k) {
+        const uint64_t sleepAt[3] = {64000u, 94000u, 124000u};
+        for (int k = 0; k < 3; ++k) {
             if (s_c == 2 * k && t >= sleepAt[k]) {
                 s_c = 2 * k + 1;
                 void* const bed = SLP::NearestBed(at);
@@ -343,13 +344,15 @@ void SleepEvStep(coop::net::Session& session, bool host, uint64_t t) {
                 UE_LOGI("[SLEEPEV] slot 1: wakes (asleep %d, ran=%d)", SLP::IsSleeping() ? 1 : 0, GmCall(L"wakeup") ? 1 : 0);
             }
         }
-        if (s_c == 4 && t >= 128000u) {
-            s_c = 5;
+        static bool s_dreamt = false;
+        if (s_c == 5 && !s_dreamt && t >= 128000u) {
+            s_dreamt = true;
             UE_LOGI("[SLEEPEV] slot 1: a nightmare (began=%d)", SLP::BeginNightmare(coop::sleep_events::TakeWaitingDream()) ? 1 : 0);
         }
     }
     static uint64_t s_report = 0;
-    if (t >= 62000u && t <= 150000u && t >= s_report) {
+    SleepEvLate(session, host, slot1, t, at);
+    if (t >= 62000u && t <= 172000u && t >= s_report) {
         s_report = t + 3000u;
         const coop::sleep_events::DevCounts c = coop::sleep_events::DevRead();
         UE_LOGI("[SLEEPEV] %s t=%llu: bed events %d, treehouse events %d, dreamers %d, at %.0f %.0f %.0f, dreambase dream %d, "
@@ -357,7 +360,7 @@ void SleepEvStep(coop::net::Session& session, bool host, uint64_t t) {
                 CountLive(L"bedEvent_C"), CountLive(L"event_arirTreehouseSleep_C"), SEA::DreamerCount(), at.X, at.Y, at.Z,
                 CountLive(L"dream_dreambase_C"), SLP::IsDreaming() ? 1 : 0, c.wakeEventsRun, c.dreamsTaken, c.claimsTaken);
     }
-    if (host && t >= 152000u) UE_LOGI("[ENTITY] done");
+    if (host && t >= 176000u) UE_LOGI("[ENTITY] done");
 }
 
 // VOTVCOOP_ENTITY_PROBE=furfur: a client's sighting of the Furfur. HOST 40 s: slot 1 sent 80 m off, a wendussy_C 10 m

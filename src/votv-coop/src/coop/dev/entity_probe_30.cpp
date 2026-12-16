@@ -1,13 +1,17 @@
 // coop/dev/entity_probe_30.cpp -- the entity probe's rufusgrab arm (coop/creatures/hunt_target's Rufus row and
-// coop/player/player_damage's Rufus delivery).
+// coop/player/player_damage's Rufus delivery), and the sleepev arm's late legs (coop/world/sleep_events' claim judge,
+// coop/creatures/nisse_sync's midnight wake judge).
 
 #include "entity_probe_detail.h"   // co-located private header
 #include "coop/config/config.h"
+#include "coop/net/protocol.h"
 #include "coop/net/session.h"
 #include "coop/player/player_hit.h"
 #include "coop/player/players_registry.h"
 #include "coop/player/puppet_drive.h"
 #include "coop/session/teleport_client.h"
+#include "ue_wrap/actors/sleep.h"
+#include "ue_wrap/actors/vitals.h"
 #include "ue_wrap/core/call.h"
 #include "ue_wrap/core/log.h"
 #include "ue_wrap/core/reflection.h"
@@ -15,6 +19,8 @@
 #include "ue_wrap/core/script_gate.h"
 #include "ue_wrap/engine/engine.h"
 #include "ue_wrap/facts/function_row.h"
+#include "ue_wrap/world/daynightcycle.h"
+#include "ue_wrap/world/world_singleton.h"
 
 #include <cmath>
 #include <cstdint>
@@ -23,6 +29,78 @@ namespace coop::dev::entity_probe::detail {
 
 namespace E = ue_wrap::engine;
 namespace R = ue_wrap::reflection;
+
+namespace {
+bool CallOn(void* o, const wchar_t* fn) {
+    ue_wrap::ParamFrame f(o ? R::FindDispatchFunctionCached(R::ClassOf(o), fn) : nullptr);
+    return f.valid() && ue_wrap::Call(o, f);
+}
+void* Tree() {
+    for (void* o : R::FindObjectsByClass(L"prop_xmastree_C"))
+        if (o && R::IsLive(o) && !R::NameStartsWith(R::NameOf(o), L"Default__")) return o;
+    return nullptr;
+}
+// Slot 1's tree's night marked (as its tick marks it while its player sleeps past midnight), then its woken.
+bool WakeTree() {
+    void* const tree = Tree();
+    int32_t off = -1;
+    uint8_t mask = 0;
+    if (!tree || !R::FindBoolProperty(R::ClassOf(tree), L"sleptThroughMidnight", off, mask)) return false;
+    static_cast<uint8_t*>(tree)[off] |= mask;
+    return CallOn(tree, L"woken");
+}
+}  // namespace
+
+// The sleepev arm's late legs. SLOT 1 140 s, awake: a dream claim sent raw, which the host refuses (the slot is awake).
+// 146 s: a Christmas tree stands by it and it sleeps. HOST 150 s: a day onto its clock (the cheat menu's day button, as
+// midnight_drill writes it), so slot 1's rest crosses midnight; 154 s: its own tree stands. SLOT 1 158 s: wakes, its
+// tree's night marked and its woken run, which is asked of the host and runs the host's tree; 164 s: the same again,
+// refused (this rest's wake was asked already). Green: the host logs the claim refused, the tree woken once and the
+// second wake refused.
+void SleepEvLate(coop::net::Session& session, bool host, bool slot1, uint64_t t, const ue_wrap::FVector& at) {
+    static int s_c = 0, s_h = 0;
+    if (slot1 && s_c == 0 && t >= 140000u) {
+        s_c = 1;
+        coop::net::DreamerPayload p{0, {0, 0, 0}};
+        UE_LOGI("[SLEEPEV] slot 1: awake, a dream claim sent raw (sent=%d)",
+                session.SendReliable(coop::net::ReliableKind::DreamerClaim, &p, sizeof(p)) ? 1 : 0);
+    } else if (slot1 && s_c == 1 && t >= 146000u) {
+        s_c = 2;
+        const bool stood = SpawnStamped(L"prop_xmastree_C", ue_wrap::FVector{at.X + 600.f, at.Y, at.Z}) != nullptr;
+        void* const bed = ue_wrap::sleep::NearestBed(at);
+        ue_wrap::vitals::Write(ue_wrap::vitals::Field::Sleep, 80.f);
+        UE_LOGI("[SLEEPEV] slot 1: a tree (ok=%d); sleeps in %ls (ran=%d)", stood ? 1 : 0,
+                bed ? R::ToString(R::NameOf(bed)).c_str() : L"none", bed && ue_wrap::sleep::CallSleep(bed) ? 1 : 0);
+    } else if (slot1 && s_c == 2 && t >= 158000u) {
+        s_c = 3;
+        const bool woke = CallOn(ue_wrap::world_singleton::Gamemode(), L"wakeup");
+        if (!Tree()) SpawnStamped(L"prop_xmastree_C", ue_wrap::FVector{at.X + 600.f, at.Y, at.Z});
+        UE_LOGI("[SLEEPEV] slot 1: wakes (ran=%d); its tree's woken (ran=%d)", woke ? 1 : 0, WakeTree() ? 1 : 0);
+    } else if (slot1 && s_c == 3 && t >= 164000u) {
+        s_c = 4;
+        if (!Tree()) SpawnStamped(L"prop_xmastree_C", ue_wrap::FVector{at.X + 600.f, at.Y, at.Z});
+        UE_LOGI("[SLEEPEV] slot 1: its tree's woken again, the same rest (ran=%d)", WakeTree() ? 1 : 0);
+    }
+    if (!host) return;
+    namespace DNC = ue_wrap::daynightcycle;
+    if (s_h == 0 && t >= 150000u) {
+        s_h = 1;
+        float total = 0.f, day = 0.f, scale = 0.f, maxT = 0.f;
+        int32_t h = 0, m = 0, z = -1;
+        const bool read = DNC::ReadClock(total, day, scale) && DNC::ReadMaxTime(maxT) && maxT > 0.f && DNC::ReadTimeZ(h, m, z);
+        if (read) DNC::ApplyClock(total + maxT, day + maxT);
+        UE_LOGI("[SLEEPEV] host: a day onto the clock (read=%d, day number %d at %d:%02d)", read ? 1 : 0, z, h, m);
+    } else if (s_h == 1 && t >= 154000u) {
+        s_h = 2;
+        int32_t h = 0, m = 0, z = -1;
+        DNC::ReadTimeZ(h, m, z);
+        const bool stood = Tree() || SpawnStamped(L"prop_xmastree_C", ue_wrap::FVector{at.X + 600.f, at.Y, at.Z});
+        UE_LOGI("[SLEEPEV] host: day number %d now; a tree here (ok=%d)", z, stood ? 1 : 0);
+    } else if (s_h == 2 && t >= 160000u) {
+        s_h = 3;
+        if (!Tree()) SpawnStamped(L"prop_xmastree_C", ue_wrap::FVector{at.X + 600.f, at.Y, at.Z});
+    }
+}
 
 // VOTVCOOP_ENTITY_PROBE=rufusgrab: Rufus grab the player beside them. HOST, once slot 1's world is ready and t >= 60 s:
 // slot 1 sent 25 m from the host; 6 s on, three Rufus on a 1.5 m ring around slot 1. Every peer counts the Rufus's damage verb on its own player (Add Player Damage with a rufus_C caller):

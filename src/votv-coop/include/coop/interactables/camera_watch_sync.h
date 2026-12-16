@@ -4,8 +4,9 @@
 // and clears on the one left, on that machine alone: another player's watching never showed, and leaving the cameras
 // panel or picking a drone or a Kerfur left the last camera green (Ghezra/Multivoid issue 57). Now, on the
 // CameraWatchAsk and CameraWatchState kinds:
-//   EVERY PEER -- looks four times a second at what its own player watches: a laptop open on its cameras panel with a
-//                 camera selected, or nothing.
+//   EVERY PEER -- looks at what its own player watches, a laptop open on its cameras panel with a camera selected or
+//                 nothing, at the laptop's own events: its pick (setCam), its panel switch (switcherSwitched), and the
+//                 open interface's edges (device_occupancy's claim began and ended; an ended one watches nothing).
 //   CLIENT     -- sends its watched camera when it changes (none included).
 //   HOST       -- keeps each player's camera, its own too; a camera is watched while any of them watches it. It writes
 //                 `spec` on its own camera and runs upd(), and sends each change to every client, every watched camera

@@ -20,8 +20,6 @@
 #include "ue_wrap/engine/engine_component.h"
 #include "ue_wrap/facts/function_row.h"
 
-#include <windows.h>
-
 #include <atomic>
 #include <cstdint>
 #include <string>
@@ -37,7 +35,6 @@ namespace sg = ue_wrap::script_gate;
 
 constexpr const wchar_t* kSpawnerClass = L"antibreatherSPawner_C";
 constexpr float kNearCm = 5000.f;   // the game's own distance past which its block shows the rock
-constexpr uint64_t kReadMs = 500;
 UE_FACT_FN(kRowBlock, "cave_rock_sync", L"antibreatherSPawner_C", L"block", Declared);
 constexpr int kTag = 0x43415600;   // 'CAV'
 
@@ -45,12 +42,8 @@ std::atomic<N::Session*> g_session{nullptr};
 bool g_registered = false;
 int g_applying = 0;
 std::unordered_map<std::wstring, bool> g_sent;   // spawner name -> closed, as last sent
-uint64_t g_nextRead = 0;
 
-uint64_t Now() { return ::GetTickCount64(); }
-
-// The level's spawners, from the object index's list of the class: never a walk of the object array, since the host
-// reads them twice a second.
+// The level's spawners, from the object index's list of the class: never a walk of the object array.
 std::vector<void*> Spawners() {
     void* found[8];
     const int32_t n = ue_wrap::world_instances::Find(kSpawnerClass, found, 8);
@@ -128,48 +121,47 @@ sg::Verdict OnPre(const sg::Call& call) {
     return sg::Verdict::Run;
 }
 
+// HOST: the spawner's state, sent when it differs from what the clients were last told.
+void SendIfMoved(N::Session& s, void* spawner) {
+    const std::wstring name = NameOf(spawner);
+    bool closed = false;
+    if (name.empty() || !Closed(spawner, closed)) return;
+    const auto it = g_sent.find(name);
+    if (it != g_sent.end() && it->second == closed) return;
+    Send(s, name, closed, -1);
+    g_sent[name] = closed;
+    UE_LOGI("cave_rock: HOST the cave '%ls' is %s -- sent", name.c_str(), closed ? "shut" : "open");
+}
+
+// HOST: the block is the only writer of the rock after the level's begin (its ReceiveBeginPlay opens it, as every
+// peer's own does), so its POST is where the state is sent.
 void OnPost(const sg::Call& call) {
     if (call.tag != kTag || call.object != g_blockSpawner) return;
     g_blockSpawner = nullptr;
     N::Session* const s = g_session.load(std::memory_order_acquire);
+    if (!s || s->role() != N::Role::Host) return;
     bool closed = false;
-    if (!s || s->role() != N::Role::Host || g_blockWasClosed || !Closed(call.object, closed) || !closed) return;
-    if (!ClientNear(call.object)) return;
-    // The game shut it because the host's player went far; a client's player is still near, so it stays open.
-    ++g_applying;
-    SetClosed(call.object, false);
-    --g_applying;
-    UE_LOGI("cave_rock: the cave stays open on the host -- a client's player is within 50 m");
+    if (!g_blockWasClosed && Closed(call.object, closed) && closed && ClientNear(call.object)) {
+        // The game shut it because the host's player went far; a client's player is still near, so it stays open.
+        ++g_applying;
+        SetClosed(call.object, false);
+        --g_applying;
+        UE_LOGI("cave_rock: the cave stays open on the host -- a client's player is within 50 m");
+    }
+    SendIfMoved(*s, call.object);
 }
 
 }  // namespace
 
-void Install(N::Session* session) { g_session.store(session, std::memory_order_release); }
-
-void Tick() {
-    N::Session* const s = g_session.load(std::memory_order_acquire);
-    if (!s || !s->running()) return;
-    if (!g_registered) {
-        static uint64_t nextTry = 0;
-        if (Now() >= nextTry) {
-            nextTry = Now() + 1000;
-            if ((g_registered = sg::WatchName(kRowBlock, kTag, &OnPre, &OnPost)))
-                UE_LOGI("cave_rock: the Antibreather cave's block is watched");
-        }
-    }
-    if (s->role() != N::Role::Host || Now() < g_nextRead) return;
-    g_nextRead = Now() + kReadMs;
-    for (void* sp : Spawners()) {
-        const std::wstring name = NameOf(sp);
-        bool closed = false;
-        if (name.empty() || !Closed(sp, closed)) continue;
-        const auto it = g_sent.find(name);
-        if (it != g_sent.end() && it->second == closed) continue;
-        Send(*s, name, closed, -1);
-        g_sent[name] = closed;
-        UE_LOGI("cave_rock: HOST the cave '%ls' is %s -- sent", name.c_str(), closed ? "shut" : "open");
-    }
+void Install(N::Session* session) {
+    g_session.store(session, std::memory_order_release);
+    if (g_registered) return;
+    if ((g_registered = sg::WatchName(kRowBlock, kTag, &OnPre, &OnPost)))
+        UE_LOGI("cave_rock: the Antibreather cave's block is watched");
+    else
+        UE_LOGE("cave_rock: the gate took no watch on the cave's block -- each peer's cave keeps its own rock");
 }
+
 
 void OnState(const N::CaveRockPayload& p) {
     const std::wstring name = N::StringFromWireKey(p.name);
@@ -189,13 +181,14 @@ void SendJoin(int slot) {
     for (void* sp : Spawners()) {
         bool closed = false;
         const std::wstring name = NameOf(sp);
-        if (!name.empty() && Closed(sp, closed)) Send(*s, name, closed, slot);
+        if (name.empty() || !Closed(sp, closed)) continue;
+        Send(*s, name, closed, slot);
+        if (!g_sent.count(name)) g_sent[name] = closed;
     }
 }
 
 void OnDisconnect() {
     g_sent.clear();
-    g_nextRead = 0;
     g_blockSpawner = nullptr;
 }
 

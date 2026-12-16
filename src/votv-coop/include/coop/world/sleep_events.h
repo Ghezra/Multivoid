@@ -27,7 +27,8 @@ void Tick();
 // CLIENT: the host's dreamer state. Game thread.
 void OnDreamerState(bool waiting);
 
-// HOST: a client's nightmare took the dream: the host's first dreamer ends. Game thread.
+// HOST: a client's nightmare took the dream: the host's first dreamer ends. Taken only from a slot the host holds
+// asleep (sleep_sync's rest edge), once a rest; a refusal is counted in the lane's RefusalTally. Game thread.
 void OnDreamerClaim(uint8_t senderSlot);
 
 // CLIENT, at its nightmare's begin (coop/player/nightmare_roll): the dream class a waiting dreamer holds, claimed of the

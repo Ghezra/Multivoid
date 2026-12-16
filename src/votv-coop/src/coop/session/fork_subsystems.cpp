@@ -222,11 +222,9 @@ void Tick(coop::net::Session& session) {
     { PP::Scope _s{PP::Bucket::Interactable}; ue_wrap::ScopedWalkTimer _w{"sync:wall_preview"}; coop::wall_preview_sync::Tick(); }  // a wall builder's preview; a custom picture's name
     // The fork-only lanes' ticks.
     coop::arir_feed::Tick();
-    coop::arir_rep_sync::Tick();
     coop::arir_ship_sync::Tick();
     coop::birch_sync::Tick();
     coop::bucket_pour::Tick();
-    coop::cave_rock_sync::Tick();
     coop::chair_seat::Tick();
     coop::easter_sync::Tick();
     coop::erie_sync::Tick();
@@ -256,7 +254,6 @@ void Tick(coop::net::Session& session) {
     coop::prank_sync::Tick();
     coop::rdrone_sync::Tick();
     coop::scout_target::Tick();
-    coop::shrimp_eater_authority::Tick();
     coop::wolfgang_sync::Tick();
     coop::zombie_sync::Tick();
 }

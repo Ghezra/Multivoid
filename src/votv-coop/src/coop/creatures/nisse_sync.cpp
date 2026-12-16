@@ -14,7 +14,9 @@
 #include "coop/config/config.h"
 #include "coop/config/config_registry.h"
 #include "coop/net/protocol.h"
+#include "coop/net/refusal_tally.h"
 #include "coop/net/session.h"
+#include "coop/player/sleep_sync.h"
 #include "coop/world/anomaly_ask.h"
 
 #include "ue_wrap/core/call.h"
@@ -27,6 +29,8 @@
 #include "ue_wrap/facts/function_row.h"
 #include "ue_wrap/world/daynightcycle.h"
 #include "ue_wrap/world/world_instances.h"
+
+#include <windows.h>
 
 #include <atomic>
 #include <chrono>
@@ -59,6 +63,48 @@ bool g_watched = false;
 bool g_giftsWatched = false;
 int32_t g_giftDay = -1;                 // HOST: the day number whose gifts were given
 uint32_t g_giftsAsked = 0, g_giftsRun = 0, g_giftsRefused = 0;
+N::RefusalTally g_refusals{"nisse"};
+
+// HOST: each client's rest as the host's clock saw it. The tree wakes for a rest that crossed midnight: the day number
+// (timeZ.Z, which the day roll at midnight increments) at the rest's start differs from the one at its end.
+constexpr uint64_t kWakeAskMs = 30000;   // a wake ask belongs to a wake this recent
+struct Rest {
+    int32_t startDay = -1;   // -1: no rest seen this session
+    int32_t endDay = -1;     // -1: still resting
+    uint64_t endMs = 0;
+    bool woke = false;       // this rest's wake ask was taken
+};
+Rest g_rest[N::kMaxPeers];
+
+int32_t Today() {
+    int32_t h = 0, m = 0, day = -1;
+    return ue_wrap::daynightcycle::ReadTimeZ(h, m, day) ? day : -1;
+}
+
+void OnPeerRest(int slot, N::SleepPeerState state) {
+    if (slot < 1 || slot >= static_cast<int>(N::kMaxPeers)) return;
+    Rest& r = g_rest[slot];
+    if (state != N::SleepPeerState::Awake) {
+        if (r.startDay < 0 || r.endDay >= 0) r = Rest{Today(), -1, 0, false};   // a new rest (Resting <-> Dreaming is one)
+    } else if (r.startDay >= 0 && r.endDay < 0) {
+        r.endDay = Today();
+        r.endMs = ::GetTickCount64();
+    }
+}
+
+// Why a client's midnight wake is refused, or null: the host saw no rest of its that crossed midnight, ended now or
+// still going, or this rest's wake was asked already.
+const char* WakeRefusal(uint8_t slot) {
+    const Rest& r = g_rest[slot];
+    if (r.startDay < 0) return "no rest of the slot was seen";
+    if (r.woke) return "this rest's wake was asked already";
+    const bool resting = r.endDay < 0;   // the wake's rest report may come after the ask
+    if (!resting && ::GetTickCount64() - r.endMs > kWakeAskMs) return "the slot's last wake is old";
+    const int32_t end = resting ? Today() : r.endDay;
+    if (end < 0) return "the host's clock does not read";
+    if (end == r.startDay) return "the slot's rest did not cross midnight";
+    return nullptr;
+}
 bool g_lookWatched = false;
 // CLIENT: a look cue that came before its Nisse's copy (the host sends the look at its begin play, the lane its birth later);
 // put on the copy whose begin play stands at its place, or dropped after kHeldMs.
@@ -346,11 +392,9 @@ bool LookActive() {
     return !off;
 }
 
-void Install(N::Session* session) { g_session.store(session, std::memory_order_release); }
-
-void Tick() {
-    N::Session* const s = g_session.load(std::memory_order_acquire);
-    if (!s || !s->running()) return;
+void Install(N::Session* session) {
+    g_session.store(session, std::memory_order_release);
+    coop::sleep_sync::SubscribePeerRest(&OnPeerRest);
     if (!g_watched && (g_watched = sg::WatchName(kRowWoken, kTagWoken, &OnWokenPre, nullptr)))
         UE_LOGI("nisse: the Christmas tree's wake is watched");
     if (!g_giftsWatched && (g_giftsWatched = sg::WatchName(kRowGifts, kTagGifts, &OnGiftsPre, nullptr)))
@@ -361,7 +405,11 @@ void Tick() {
         const bool d = sc && sg::WatchName(kRowNisseDrop, kTagDrop, &OnDropPre, nullptr);
         if ((g_lookWatched = d)) UE_LOGI("nisse: a Nisse's birth and drops are watched");
     }
+    if (!g_watched || !g_giftsWatched || (LookActive() && !g_lookWatched))
+        UE_LOGE("nisse: the gate took no watch on the tree's wake or gifts or a Nisse's birth and drops");
 }
+
+void Tick() { g_refusals.Flush(N::RefusalTally::Clock::now()); }
 
 bool OnCue(const N::EventCuePayload& p) {
     if (p.cueId < kCueBlue || p.cueId > kCueDrop) return false;
@@ -382,6 +430,12 @@ bool OnCue(const N::EventCuePayload& p) {
 }
 
 void OnWokenAsk(uint8_t slot) {
+    if (slot < 1 || slot >= N::kMaxPeers) return;
+    if (const char* why = WakeRefusal(slot)) {
+        g_refusals.Note(slot, why, N::RefusalTally::Clock::now());
+        return;
+    }
+    g_rest[slot].woke = true;
     void* tree[1];
     if (ue_wrap::world_instances::Find(kTreeClass, tree, 1) < 1 || !tree[0] || !R::IsLive(tree[0])) {
         UE_LOGW("nisse: slot %u woke through midnight -- refused: no Christmas tree stands here", slot);
@@ -397,6 +451,13 @@ void OnWokenAsk(uint8_t slot) {
 }
 
 void OnGiftsAsk(uint8_t slot) {
+    if (slot < 1 || slot >= N::kMaxPeers) return;
+    // The gifts come at midnight to a sleeper; the host's once-a-day check is in OnGiftsPre.
+    if (coop::sleep_sync::PeerState(slot) == N::SleepPeerState::Awake) {
+        ++g_giftsRefused;
+        g_refusals.Note(slot, "gifts asked by a slot that is awake", N::RefusalTally::Clock::now());
+        return;
+    }
     void* tree[1];
     if (ue_wrap::world_instances::Find(kTreeClass, tree, 1) < 1 || !tree[0] || !R::IsLive(tree[0])) {
         UE_LOGW("nisse: slot %u slept through midnight -- its gifts refused: no Christmas tree stands here", slot);
@@ -419,6 +480,8 @@ void OnDisconnect() {
     g_session.store(nullptr, std::memory_order_release);
     g_held.clear();
     g_giftDay = -1;
+    for (Rest& r : g_rest) r = Rest{};
+    g_refusals.Clear();
 }
 
 }  // namespace coop::nisse_sync

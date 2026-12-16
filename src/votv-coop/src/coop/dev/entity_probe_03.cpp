@@ -2,6 +2,8 @@
 // each is defined. TEST-ONLY.
 
 #include "entity_probe_detail.h"   // co-located private header
+#include "coop/interactables/device_occupancy.h"
+#include "ue_wrap/desk/device_screen.h"
 
 namespace coop::dev::entity_probe::detail {
 
@@ -569,8 +571,10 @@ void FridgeStep(bool host, uint64_t t) {
 
 // VOTVCOOP_ENTITY_PROBE=camwatch: a camera's green light follows whoever watches it. The camera is the one of smallest
 // key on every peer. HOST 44 s: slot 1 sent 1.2 m before the base laptop's screen (the host's order: a client's own
-// teleport does not move its puppet). CLIENT slot 1: 50 s its laptop added to the viewport, on its cameras panel, the camera picked
-// through the laptop's own setCam; 58 s its light button clicked; 65 s the panel switched away; 75 s back; 115 s the laptop taken from the viewport.
+// teleport does not move its puppet). CLIENT slot 1: 50 s the laptop entered through its own action (else added to the
+// viewport), its cameras tab clicked (switcherSwitched 5), the camera picked through the laptop's own setCam; 58 s its
+// light button clicked; 65 s the email tab (switcherSwitched 0); 75 s the cameras tab again; 115 s the laptop left (the
+// interface's exit, else taken from the viewport). camera_watch_sync looks at those events alone.
 // Every peer, each 3 s from 45 s (`[CAMW]`): the camera's `spec`.
 bool CamWatchMode() {
     static const bool v = coop::config::ReadEnv("VOTVCOOP_ENTITY_PROBE") == "camwatch";
@@ -635,22 +639,33 @@ void CamWatchStep(coop::net::Session& session, bool host, uint64_t t) {
         const int32_t off = o ? R::FindPropertyOffset(R::ClassOf(o), name) : -1;
         return off >= 0 ? *reinterpret_cast<void**>(static_cast<char*>(o) + off) : nullptr;
     };
+    (void)field;
+    // The tab buttons' own call: switcherSwitched(5) is the cameras tab, (0) the email tab.
     auto show = [&](bool cams) {
-        void* const sw = field(w, L"switcher");
-        if (!sw) return false;
-        if (cams) {
-            ue_wrap::ParamFrame f(R::FindDispatchFunctionCached(R::ClassOf(sw), L"SetActiveWidget"));
-            return f.valid() && f.Set<void*>(L"Widget", field(w, L"canvas_cams")) && ue_wrap::Call(sw, f);
-        }
-        ue_wrap::ParamFrame f(R::FindDispatchFunctionCached(R::ClassOf(sw), L"SetActiveWidgetIndex"));
-        return f.valid() && f.Set<int32_t>(L"Index", 0) && ue_wrap::Call(sw, f);
+        ue_wrap::ParamFrame f(w ? R::FindDispatchFunctionCached(R::ClassOf(w), L"switcherSwitched") : nullptr);
+        return f.valid() && f.Set<int32_t>(L"index", cams ? 5 : 0) && ue_wrap::Call(w, f);
     };
+    static bool s_entered = false;
     const bool slot1 = !host && coop::players::Registry::Get().LocalPeerId() == 1;
     if (slot1 && w && cam) {
         if (s_step == 0 && t >= 50000u) {
+            s_step = 20;
+            void* const me = coop::players::Registry::Get().Local();
+            // The player's own setActiveInterface on the laptop's widget, as its use does: the claim edge follows.
+            UE_LOGI("[CAMW] client: the laptop's enter (ran=%d)",
+                    ue_wrap::device_screen::EnterInterface(me, w) ? 1 : 0);
+        }
+        if (s_step == 20 && t >= 52000u) {
             s_step = 1;
-            ue_wrap::ParamFrame add(R::FindDispatchFunctionCached(R::ClassOf(w), L"AddToViewport"));
-            const bool added = add.valid() && ue_wrap::Call(w, add);
+            s_entered = coop::device_occupancy::LocalHolds(L"laptop");   // the claim edge is the interface's
+            // The screen shows the widget in the world; the look reads the viewport's, so it is added there too.
+            ue_wrap::ParamFrame inView(R::FindDispatchFunctionCached(R::ClassOf(w), L"IsInViewport"));
+            bool added = inView.valid() && ue_wrap::Call(w, inView) && inView.Get<bool>(L"ReturnValue");
+            if (!added) {
+                ue_wrap::ParamFrame add(R::FindDispatchFunctionCached(R::ClassOf(w), L"AddToViewport"));
+                added = add.valid() && ue_wrap::Call(w, add);
+            }
+            UE_LOGI("[CAMW] client: the laptop entered through its action=%d", s_entered ? 1 : 0);
             ue_wrap::ParamFrame pick(R::FindDispatchFunctionCached(R::ClassOf(w), L"setCam"));
             const bool picked = pick.valid() && pick.Set<void*>(L"cam", cam) && ue_wrap::Call(w, pick);
             UE_LOGI("[CAMW] client: laptop open=%d, cameras panel=%d, picked '%ls'=%d", added ? 1 : 0, show(true) ? 1 : 0,
@@ -671,7 +686,9 @@ void CamWatchStep(coop::net::Session& session, bool host, uint64_t t) {
         }
         if (s_step == 3 && t >= 115000u) {
             s_step = 4;
-            UE_LOGI("[CAMW] client: laptop closed=%d", call0(w, L"RemoveFromParent") ? 1 : 0);
+            void* const me = coop::players::Registry::Get().Local();
+            const bool closed = s_entered ? ue_wrap::device_screen::ForceExitInterface(me) : call0(w, L"RemoveFromParent");
+            UE_LOGI("[CAMW] client: laptop closed=%d (by the interface's exit %d)", closed ? 1 : 0, s_entered ? 1 : 0);
         }
     }
     static uint64_t s_next = 0;

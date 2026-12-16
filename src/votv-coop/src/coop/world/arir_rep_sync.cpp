@@ -40,7 +40,6 @@ std::atomic<N::Session*> g_session{nullptr};
 bool g_registered = false;
 bool g_haveSent = false;
 float g_sent = 0.f;       // HOST: the value the clients were last sent
-uint64_t g_nextPoll = 0;
 
 uint64_t Now() { return ::GetTickCount64(); }
 
@@ -114,7 +113,8 @@ void SendValue(N::Session& s, float v, int slot) {
     UE_LOGI("arir_rep: the Arirals' reputation %.2f sent", v);
 }
 
-// HOST: the value, sent when it moved.
+// HOST: the value, sent when it moved. lib_C::addAriralRep is the reputation's only writer in play (a load writes it
+// from the save, and a joiner gets it at its ready edge, SendJoin), so its POST is where it is sent.
 void HostRead() {
     N::Session* const s = g_session.load(std::memory_order_acquire);
     if (!s || !s->connected() || s->role() != N::Role::Host || RedOpen()) return;
@@ -153,23 +153,13 @@ void OnAddPost(const sg::Call& call) {
 
 }  // namespace
 
-void Install(N::Session* session) { g_session.store(session, std::memory_order_release); }
-
-void Tick() {
-    N::Session* const s = g_session.load(std::memory_order_acquire);
-    if (!s || !s->running()) return;
-    const uint64_t now = Now();
-    if (!g_registered) {
-        static uint64_t nextTry = 0;
-        if (now >= nextTry) {
-            nextTry = now + 1000;
-            if ((g_registered = sg::WatchName(kRowAddRep, kTag, &OnAddPre, &OnAddPost)))
-                UE_LOGI("arir_rep: the Arirals' reputation writer is watched");
-        }
-    }
-    if (now < g_nextPoll) return;
-    g_nextPoll = now + 1000;
-    HostRead();   // a load or another route moved it
+void Install(N::Session* session) {
+    g_session.store(session, std::memory_order_release);
+    if (g_registered) return;
+    if ((g_registered = sg::WatchName(kRowAddRep, kTag, &OnAddPre, &OnAddPost)))
+        UE_LOGI("arir_rep: the Arirals' reputation writer is watched");
+    else
+        UE_LOGE("arir_rep: the gate took no watch on lib_C::addAriralRep -- each peer keeps its own reputation");
 }
 
 void SendJoin(int slot) {
@@ -219,7 +209,6 @@ void OnDisconnect() {
     for (uint64_t& t : g_lastAsk) t = 0;
     g_haveSent = false;
     g_sent = 0.f;
-    g_nextPoll = 0;
     g_session.store(nullptr, std::memory_order_release);
 }
 

@@ -4,7 +4,9 @@
 
 #include "coop/config/config.h"
 #include "coop/config/config_registry.h"
+#include "coop/net/intent_bucket.h"
 #include "coop/net/protocol.h"
+#include "coop/net/refusal_tally.h"
 #include "coop/net/session.h"
 #include "coop/save/save_transfer.h"   // HostSlot: the save the record is kept for
 
@@ -17,6 +19,8 @@
 #include "ue_wrap/facts/function_row.h"
 #include "ue_wrap/world/awards.h"
 #include "ue_wrap/world/economy.h"
+
+#include <windows.h>
 
 #include <atomic>
 #include <cstring>
@@ -38,6 +42,12 @@ namespace fs = std::filesystem;
 UE_FACT_FN(kRowAddPoints, "award_share", L"lib_C", L"addPoints", Declared);
 constexpr int kTag = 0x41574431;   // 'AWD1'
 constexpr int kMaxDepth = 6;       // lib addPoints <- mainGamemode.addPoints <- the award's own function, within this
+
+// HOST: a client's claims. An award completes rarely, a few at once at most (a chain of advancements); the bucket bounds
+// what a client that claims on a loop costs the host, and each refusal is counted in the lane's tally.
+constexpr N::IntentBudget kBudget{8.0f, 0.5f};
+N::IntentBucket g_bucket[N::kMaxPeers];
+N::RefusalTally g_refusals{"award_share"};
 
 std::atomic<N::Session*> g_session{nullptr};
 bool g_registered = false, g_settled = false;
@@ -153,6 +163,7 @@ void Tick() {
     static const bool s_off = coop::config::ResolveFlag(coop::config_registry::rows::award_share_off);
     N::Session* const s = g_session.load(std::memory_order_acquire);
     if (s_off || !s) return;
+    g_refusals.Flush(N::RefusalTally::Clock::now());
     if (IsHost(s) && (!g_loaded || g_loadedSerial != coop::save_transfer::HostSlotSerial())) LoadRecord();
     if (g_settled) return;
     if (!g_registered) {
@@ -171,14 +182,30 @@ void Tick() {
 
 void OnClaim(N::Session& session, const N::AwardClaimPayload& p, uint8_t senderSlot) {
     UE_ASSERT_GAME_THREAD("award_share::OnClaim");
-    if (session.role() != N::Role::Host) return;
-    if ((p.kind != static_cast<uint8_t>(AW::Kind::Achievement) && p.kind != static_cast<uint8_t>(AW::Kind::Advancement)) ||
-        p.len == 0 || p.len > sizeof(p.name))
+    if (session.role() != N::Role::Host || senderSlot < 1 || senderSlot >= N::kMaxPeers) return;
+    const auto now = N::RefusalTally::Clock::now();
+    // The host cannot see a client's progress, so what it checks is the claim itself: a sender in this world, within its
+    // budget, naming an award this game has, not paid in this save. An award pays once a save at most, whoever claims it.
+    if (!session.IsSlotWorldReady(senderSlot)) {
+        g_refusals.Note(senderSlot, "a claim before the sender's world is ready", now);
         return;
+    }
+    if (!g_bucket[senderSlot].Take(kBudget, ::GetTickCount64())) {
+        g_refusals.Note(senderSlot, "a claim past the sender's budget", now);
+        return;
+    }
+    if ((p.kind != static_cast<uint8_t>(AW::Kind::Achievement) && p.kind != static_cast<uint8_t>(AW::Kind::Advancement)) ||
+        p.len == 0 || p.len > sizeof(p.name)) {
+        g_refusals.Note(senderSlot, "a claim with no award kind or name", now);
+        return;
+    }
     std::wstring name;
     for (uint8_t i = 0; i < p.len; ++i) {
         const unsigned char ch = static_cast<unsigned char>(p.name[i]);
-        if (ch < 0x20 || ch > 0x7E) return;
+        if (ch < 0x20 || ch > 0x7E) {
+            g_refusals.Note(senderSlot, "a claim whose name is not printable", now);
+            return;
+        }
         name.push_back(static_cast<wchar_t>(ch));
     }
     const AW::Kind kind = static_cast<AW::Kind>(p.kind);
@@ -188,8 +215,7 @@ void OnClaim(N::Session& session, const N::AwardClaimPayload& p, uint8_t senderS
     int32_t award = 0;
     bool completedHere = false;
     if (!AW::AwardOf(kind, name, award, completedHere)) {
-        UE_LOGW("award_share: HOST slot %u claims the %s '%ls', which this game has no entry for -- not paid",
-                static_cast<unsigned>(senderSlot), what, name.c_str());
+        g_refusals.Note(senderSlot, "a claim of an award this game has no entry for", now);
         return;
     }
     // This save completed the advancement on the host's own copy, before any record: its award was paid then.
@@ -211,6 +237,8 @@ void OnDisconnect() {
     if (g_counts.paid || g_counts.duplicates || g_counts.claimed)
         UE_LOGI("award_share: session end -- paid %u, duplicates not paid %u, claimed %u", g_counts.paid, g_counts.duplicates, g_counts.claimed);
     g_counts = Counts{};
+    for (N::IntentBucket& b : g_bucket) b.Reset();
+    g_refusals.Clear();
     g_loaded = false;
     g_paid.clear();
 }

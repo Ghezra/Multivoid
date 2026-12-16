@@ -2,8 +2,10 @@
 //
 // shrimpEaterMaster_C.eat (0.9.0n): the shrimp is lib.closestActor(gamemode.shrimps, lastloc); a prop_food_C at or
 // above 60 C, at or below 0 C, or under water is skipped, and so is one with player 0 within 10000 of lastloc, one
-// wasRecentlyRendered(5), or a day too early. The host's check here reads the same spot and the same window for every
-// client's player, from the same nearest shrimp.
+// wasRecentlyRendered(5), or a day too early. The host's check here reads the same spot for every client's player, from
+// the same nearest shrimp, at the eat itself: a client's player near the spot or with the shrimp in view now keeps it.
+// The game's five seconds of having seen it are not kept for a client (that would be a view read on a timer), so a
+// shrimp a client looked away from a moment before the eat can go.
 
 #include "coop/props/shrimp_eater_authority.h"
 
@@ -24,14 +26,10 @@
 #include "ue_wrap/facts/function_row.h"
 #include "ue_wrap/world/world_singleton.h"
 
-#include <windows.h>
-
 #include <atomic>
 #include <cmath>
 #include <cstdint>
 #include <cstring>
-#include <iterator>
-#include <unordered_map>
 
 namespace coop::shrimp_eater_authority {
 namespace {
@@ -44,17 +42,11 @@ UE_FACT_FN(kRowEat, "shrimp_eater_authority", L"shrimpEaterMaster_C", L"eat", De
 constexpr int kTag = 0x53484500;   // 'SHE'
 
 constexpr float kNearCm = 10000.f;      // the game's own 100 m round the last spot
-constexpr uint64_t kSeenMs = 5000;      // the game's wasRecentlyRendered(5)
 constexpr float kViewCm = 30000.f;      // how far a client's player is taken to see a shrimp pack
 constexpr float kViewCos = 0.5f;        // within 60 degrees of its aim
-constexpr uint64_t kReadEveryMs = 500;
 
 std::atomic<N::Session*> g_session{nullptr};
 bool g_registered = false;
-uint64_t g_nextRead = 0;
-std::unordered_map<void*, uint64_t> g_seenAt;   // HOST: a shrimp, and when a client's player last had it in view
-
-uint64_t Now() { return ::GetTickCount64(); }
 
 bool IsHost() {
     N::Session* const s = g_session.load(std::memory_order_acquire);
@@ -80,26 +72,18 @@ bool ReadVec(void* obj, const wchar_t* field, ue_wrap::FVector& out) {
     return true;
 }
 
-// HOST, twice a second: each shrimp a client's player has in view now.
-void ReadViews() {
-    const Arr* a = Shrimps();
-    if (!a || !a->data) return;
-    const uint64_t now = Now();
+// HOST: a client's player has the shrimp at `at` in view now.
+bool InClientView(const ue_wrap::FVector& at) {
     for (int slot = 1; slot < coop::players::kMaxPeers; ++slot) {
         coop::RemotePlayer& rp = coop::puppet_drive::Puppet(slot);
         ue_wrap::FVector eye{};
         if (!rp.valid() || !rp.TryGetEyePosition(eye)) continue;
         const ue_wrap::FVector aim = rp.GetLatestAimDirection();
-        for (int32_t i = 0; i < a->num; ++i) {
-            void* const shrimp = a->data[i];
-            ue_wrap::FVector at{};
-            if (!shrimp || !R::IsLive(shrimp) || !ue_wrap::engine::TryGetActorLocation(shrimp, at)) continue;
-            const float d = Dist(at, eye);
-            if (d > kViewCm || d < 1.f) continue;
-            const float dot = (aim.X * (at.X - eye.X) + aim.Y * (at.Y - eye.Y) + aim.Z * (at.Z - eye.Z)) / d;
-            if (dot > kViewCos) g_seenAt[shrimp] = now;
-        }
+        const float d = Dist(at, eye);
+        if (d > kViewCm || d < 1.f) continue;
+        if ((aim.X * (at.X - eye.X) + aim.Y * (at.Y - eye.Y) + aim.Z * (at.Z - eye.Z)) / d > kViewCos) return true;
     }
+    return false;
 }
 
 // HOST: the shrimp this eat would take, and why a client's player keeps it, or null.
@@ -109,12 +93,13 @@ const char* KeptByClient(void* master, void*& shrimp) {
     ue_wrap::FVector last{};
     if (!a || !a->data || !ReadVec(master, L"lastloc", last)) return nullptr;
     float best = 1e30f;
+    ue_wrap::FVector shrimpAt{};
     for (int32_t i = 0; i < a->num; ++i) {
         ue_wrap::FVector at{};
         void* const o = a->data[i];
         if (!o || !R::IsLive(o) || !ue_wrap::engine::TryGetActorLocation(o, at)) continue;
         const float d = Dist(at, last);
-        if (d < best) { best = d; shrimp = o; }
+        if (d < best) { best = d; shrimp = o; shrimpAt = at; }
     }
     if (!shrimp) return nullptr;
     for (int slot = 1; slot < coop::players::kMaxPeers; ++slot) {
@@ -122,8 +107,7 @@ const char* KeptByClient(void* master, void*& shrimp) {
         ue_wrap::FVector eye{};
         if (rp.valid() && rp.TryGetEyePosition(eye) && Dist(eye, last) < kNearCm) return "a client's player is near";
     }
-    const auto it = g_seenAt.find(shrimp);
-    if (it != g_seenAt.end() && Now() - it->second < kSeenMs) return "a client's player saw it";
+    if (InClientView(shrimpAt)) return "a client's player sees it";
     return nullptr;
 }
 
@@ -148,27 +132,15 @@ sg::Verdict OnEatPre(const sg::Call& call) {
 
 }  // namespace
 
-void Install(N::Session* session) { g_session.store(session, std::memory_order_release); }
-
-void Tick() {
-    N::Session* const s = g_session.load(std::memory_order_acquire);
-    if (!s || !s->running()) return;
-    const uint64_t now = Now();
-    if (!g_registered) {
-        static uint64_t nextTry = 0;
-        if (now >= nextTry) {
-            nextTry = now + 1000;
-            if ((g_registered = sg::WatchName(kRowEat, kTag, &OnEatPre, nullptr)))
-                UE_LOGI("shrimp_eater: the Arirals' eat is watched");
-        }
-    }
-    if (s->role() != N::Role::Host || now < g_nextRead) return;
-    g_nextRead = now + kReadEveryMs;
-    for (auto it = g_seenAt.begin(); it != g_seenAt.end();)
-        it = now - it->second >= kSeenMs ? g_seenAt.erase(it) : std::next(it);
-    ReadViews();
+void Install(N::Session* session) {
+    g_session.store(session, std::memory_order_release);
+    if (g_registered) return;
+    if ((g_registered = sg::WatchName(kRowEat, kTag, &OnEatPre, nullptr)))
+        UE_LOGI("shrimp_eater: the Arirals' eat is watched");
+    else
+        UE_LOGE("shrimp_eater: the gate took no watch on the Arirals' eat -- each peer's Arirals eat their own");
 }
 
-void OnDisconnect() { g_seenAt.clear(); }
+void OnDisconnect() {}   // nothing is kept between eats
 
 }  // namespace coop::shrimp_eater_authority

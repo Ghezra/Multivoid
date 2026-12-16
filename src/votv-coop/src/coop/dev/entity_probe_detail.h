@@ -468,6 +468,7 @@ bool BedFireMode();
 void BedFireStep(coop::net::Session& session, bool host, uint64_t t);
 bool SleepEvMode();
 void SleepEvStep(coop::net::Session& session, bool host, uint64_t t);
+void SleepEvLate(coop::net::Session& session, bool host, bool slot1, uint64_t t, const ue_wrap::FVector& at);
 bool FurfurMode();
 void FurfurStep(coop::net::Session& session, bool host, uint64_t t);
 bool SnowRollMode();
