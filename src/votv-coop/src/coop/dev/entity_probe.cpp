@@ -503,6 +503,10 @@ void Tick(coop::net::Session* session) {
         Hunt5Step(*session, host, t);
         return;
     }
+    if (NisseMode()) {
+        NisseStep(*session, host, t);
+        return;
+    }
     if (ArirShipMode()) {
         ArirShipStep(*session, host, t);
         return;

@@ -187,6 +187,7 @@
 #include "coop/world/easter_sync.h"
 #include "coop/creatures/hunt_target.h"
 #include "coop/creatures/erie_hunt_sync.h"
+#include "coop/creatures/funguy_sync.h"
 #include "coop/creatures/kerfur_camera.h"   // a client's Omega camera on its laptop list
 #include "coop/world/arir_rep_sync.h"   // the Arirals' reputation is the host's
 #include "coop/creatures/arir_feed.h"      // the hunting Ariral's grab at a client's hand is the host's
@@ -450,6 +451,7 @@ DisconnectStats DisconnectAll(DisconnectEdge edge) {
     coop::easter_sync::OnDisconnect();
     coop::hunt_target::OnDisconnect();
     coop::erie_hunt_sync::OnDisconnect();
+    coop::funguy_sync::OnDisconnect();
     coop::kerfur_hold_sync::OnDisconnect();
     coop::building_ask::OnDisconnect();
     coop::wall_preview_sync::OnDisconnect();  // the previews shown

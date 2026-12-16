@@ -11,6 +11,7 @@
 #include "coop/net/net_clock.h"
 
 #include "ue_wrap/actors/fossilhound.h"
+#include "ue_wrap/actors/funguy.h"
 #include "ue_wrap/actors/krampus.h"
 #include "ue_wrap/actors/rufus.h"
 #include "ue_wrap/actors/zombie.h"
@@ -391,6 +392,7 @@ void SetUpPresentation(void* actor, Origin origin) {
     static const EntryTable* const octaTable = TableNamed(P::name::NpcClass_GeomOcta);
     static const EntryTable* const krampusTable = TableNamed(P::name::NpcClass_Krampus);
     static const EntryTable* const rufusTable = TableNamed(P::name::NpcClass_Rufus);
+    static const EntryTable* const funguyTable = TableNamed(P::name::NpcClass_Funguy);
     // The Octa's BeginPlay runs whole, so nothing is set up and nothing is said.
     if (octaTable && ChainHasTable(cls, *octaTable)) return;
     bool ok = true;
@@ -405,6 +407,8 @@ void SetUpPresentation(void* actor, Origin origin) {
         ok = ue_wrap::krampus::ApplyBeginPlayPresentation(actor);
     } else if (rufusTable && ChainHasTable(cls, *rufusTable)) {
         ok = ue_wrap::rufus::ApplyBeginPlayPresentation(actor);
+    } else if (funguyTable && ChainHasTable(cls, *funguyTable)) {
+        ok = ue_wrap::funguy::ApplyBeginPlayPresentation(actor);
     }
     UE_LOGI("npc_mirror_brain: %ls mirror brain off, presentation %s", R::ClassNameOf(actor).c_str(),
             ok ? "set up" : "incomplete");

@@ -92,6 +92,11 @@ UE_FACT_FN(kRowSphere1BeginOverlapIgetis, "spawn_authority", L"igetis_C",
            L"BndEvt__igetis_Sphere1_K2Node_ComponentBoundEvent_1_ComponentBeginOverlapSignature__DelegateSignature",
            Declared);
 UE_FACT_FN(kRowThrowIgetis, "spawn_authority", L"igetis_C", L"throw", Declared);
+UE_FACT_FN(kRowTryToDespawnNisse, "spawn_authority", L"tomtenisse_C", L"tryToDespawn", Declared);
+UE_FACT_FN(kRowTimerOpenDoorsNisse, "spawn_authority", L"tomtenisse_C", L"timerOpenDoors", Declared);
+UE_FACT_FN(kRowTimerVisionNisse, "spawn_authority", L"tomtenisse_C", L"timerVision", Declared);
+UE_FACT_FN(kRowDoesntMoveNisse, "spawn_authority", L"tomtenisse_C", L"doesntMove", Declared);
+UE_FACT_FN(kRowUpdateMoveNisse, "spawn_authority", L"tomtenisse_C", L"updateMove", Declared);
 UE_FACT_FN(kRowFiretankDeploySpawnParts, "spawn_authority", L"firetankDeploy_C", L"spawnParts", Declared);
 UE_FACT_FN(kRowFiretankTick, "spawn_authority", L"firetank_C", L"ReceiveTick", Declared);
 UE_FACT_FN(kRowFiretankUpdate, "spawn_authority", L"firetank_C", L"Update", Declared);
@@ -398,6 +403,15 @@ constexpr Row kRows[] = {
     {&kRowSphereBeginOverlapIgetis,       "igetis.SphereBeginOverlap"},
     {&kRowSphere1BeginOverlapIgetis,      "igetis.Sphere1BeginOverlap"},
     {&kRowThrowIgetis,                    "igetis.throw"},
+    // tomtenisse_C (a Nisse, a world-actor mirror, coop/creatures/nisse_sync): its BeginPlay arms five timers, and four
+    // are refused: tryToDespawn (it ends itself once this machine's camera is 10 m off), timerOpenDoors (it opens the
+    // doors within 50 cm), timerVision (its sight of this machine's pawns frightens it and drops its gift) and doesntMove;
+    // with them updateMove, the walk they and its BeginPlay start. The fifth, its idle voice, stays.
+    {&kRowTryToDespawnNisse,              "tomtenisse.tryToDespawn"},
+    {&kRowTimerOpenDoorsNisse,            "tomtenisse.timerOpenDoors"},
+    {&kRowTimerVisionNisse,               "tomtenisse.timerVision"},
+    {&kRowDoesntMoveNisse,                "tomtenisse.doesntMove"},
+    {&kRowUpdateMoveNisse,                "tomtenisse.updateMove"},
     // firetankDeploy_C (graystank's box, a world-actor mirror): its spawnParts, 20 s after it lands, mints the box's
     // parts (props) and the Firetank; the host's cross. firetank_C (a world-actor mirror): its begin play builds the
     // wheels and arms the timers; their bodies are refused -- Update and moveTo (the drive), senseUpdate and the
@@ -630,7 +644,8 @@ std::atomic<bool> g_watched{false};
 // The drills' red arms leave rows out of the table, so a drill that reads the refusal counters must fail. The creature drill's
 // arm leaves all four ambient rows out, the field drill's the hexahive's and the beehive's, the mannequin drill's (`no_row`) the
 // mannequin spawner's, the mushroom drill's (`no_spawner_row`, `no_spore_row`) the mushroom spawner's spawn and the spore's hit,
-// the laser drill's (`red`) the laser emitter's damage. Read once, at the install.
+// the laser drill's (`red`) the laser emitter's damage, the nisse drill's (nisse_look_off) the Nisse's five. Read once, at the
+// install.
 bool LeftOutByRedArm(const char* tag) {
     const bool fixtureRow = std::strcmp(tag, "hexahiveSpawner.ReceiveTick") == 0 || std::strcmp(tag, "beehiveSpawner.spawn") == 0;
     const bool creatureRow = std::strcmp(tag, "deerSpawner.ReceiveTick") == 0 || std::strcmp(tag, "treeSpawner.ReceiveTick") == 0;
@@ -638,6 +653,8 @@ bool LeftOutByRedArm(const char* tag) {
     const bool mushroomSpawnerRow = std::strcmp(tag, "mushroomSpawner.Spawn") == 0;
     const bool mushroomSporeRow = std::strcmp(tag, "mushroomSpore.SphereHit") == 0;
     const bool laserRow = std::strcmp(tag, "laserEmitter.damaging") == 0;
+    const bool nisseRow = std::strncmp(tag, "tomtenisse.", 11) == 0;
+    static const bool nisseArm = coop::config::ResolveFlag(::coop::config_registry::rows::nisse_look_off);
     static const bool creatureArm = coop::config::ResolveEnum(::coop::config_registry::rows::ambient_creature_red) == "no_rows";
     static const bool fieldArm = coop::config::ResolveEnum(::coop::config_registry::rows::ambient_field_red) == "no_rows";
     static const bool mannequinArm = coop::config::ResolveEnum(::coop::config_registry::rows::mannequin_drill) == "no_row";
@@ -645,7 +662,7 @@ bool LeftOutByRedArm(const char* tag) {
     static const bool laserArm = coop::config::ResolveEnum(::coop::config_registry::rows::laser_drill) == "red";
     return (creatureArm && (creatureRow || fixtureRow)) || (fieldArm && fixtureRow) || (mannequinArm && mannequinRow) ||
            (mushroomArm == "no_spawner_row" && mushroomSpawnerRow) || (mushroomArm == "no_spore_row" && mushroomSporeRow) ||
-           (laserArm && laserRow);
+           (laserArm && laserRow) || (nisseArm && nisseRow);
 }
 
 }  // namespace

@@ -598,6 +598,7 @@ set(VOTVCOOP_DEV_SOURCES
     src/coop/dev/entity_probe_31.cpp
     src/coop/dev/entity_probe_32.cpp
     src/coop/dev/entity_probe_33.cpp
+    src/coop/dev/entity_probe_34.cpp
     src/coop/dev/prop_sweep_verify.cpp
     src/coop/dev/cleansound_drill.cpp
     src/coop/dev/sit_probe.cpp
@@ -797,4 +798,3 @@ include(${CMAKE_CURRENT_LIST_DIR}/sources_dev_2.cmake)
 # Per-developer local sources: a gitignored file on this box may append its own entries to
 # VOTVCOOP_DEV_SOURCES and add its own include root. Absent from the public tree; a no-op without it.
 include(${CMAKE_CURRENT_SOURCE_DIR}/../../ignore_folder/local_dev/local/sources.local.cmake OPTIONAL)
-

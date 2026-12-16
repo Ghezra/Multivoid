@@ -4,7 +4,10 @@
 // prop_xmastree_C::woken (bedEvent_C's wake, cig_C) returns unless that mark is set, clears it, checks the gamemode's
 // time, returns if a nisse_soul_C stands, then mints three tomtenisse_C beside the tree (one with `gift`, one `blu`)
 // and runs fillBoots. Its tick runs spawnGifts (four prop_xmasgift_C about the tree) once, when the hour turns 0
-// while its machine's player sleeps.
+// while its machine's player sleeps. tomtenisse_C's BeginPlay: with `gift`, a prop_xmasgift_C minted and attached to
+// `presentattach`, the anim's `carry` set, material 1 invisible and 0 inst_tomtenisse1; with `blu`, material 1 invisible and
+// 0 inst_tomtenisse2; with a `pickup` (the soul's thief), that prop attached and `carry` set. scatter (its sight's fright)
+// and dropGift (its end) detach `giftobject` and clear `carry`; scatter keeps it while `keepgift`.
 
 #include "coop/creatures/nisse_sync.h"
 
@@ -19,12 +22,17 @@
 #include "ue_wrap/core/reflection.h"
 #include "ue_wrap/core/reflection_props.h"
 #include "ue_wrap/core/script_gate.h"
+#include "ue_wrap/engine/engine.h"
+#include "ue_wrap/engine/engine_component.h"
 #include "ue_wrap/facts/function_row.h"
 #include "ue_wrap/world/daynightcycle.h"
 #include "ue_wrap/world/world_instances.h"
 
 #include <atomic>
+#include <chrono>
+#include <cmath>
 #include <cstdint>
+#include <vector>
 
 namespace coop::nisse_sync {
 namespace {
@@ -35,16 +43,241 @@ namespace sg = ue_wrap::script_gate;
 
 UE_FACT_FN(kRowWoken, "nisse_sync", L"prop_xmastree_C", L"woken", Declared);
 UE_FACT_FN(kRowGifts, "nisse_sync", L"prop_xmastree_C", L"spawnGifts", Declared);
+UE_FACT_FN(kRowNisseBegin, "nisse_sync", L"tomtenisse_C", L"ReceiveBeginPlay", Declared);
+UE_FACT_FN(kRowNisseScatter, "nisse_sync", L"tomtenisse_C", L"scatter", Declared);
+UE_FACT_FN(kRowNisseDrop, "nisse_sync", L"tomtenisse_C", L"dropGift", Declared);
 
 constexpr const wchar_t* kTreeClass = L"prop_xmastree_C";
 constexpr int kTagWoken = 0x4E495357;   // 'NISW'
 constexpr int kTagGifts = 0x4E495347;   // 'NISG'
+constexpr int kTagBegin = 0x4E495342;   // 'NISB'
+constexpr int kTagDrop = 0x4E495344;    // 'NISD'
+constexpr float kMatchCm = 300.f;       // a cue's place names the Nisse standing within this of it
 
 std::atomic<N::Session*> g_session{nullptr};
 bool g_watched = false;
 bool g_giftsWatched = false;
 int32_t g_giftDay = -1;                 // HOST: the day number whose gifts were given
 uint32_t g_giftsAsked = 0, g_giftsRun = 0, g_giftsRefused = 0;
+bool g_lookWatched = false;
+// CLIENT: a look cue that came before its Nisse's copy (the host sends the look at its begin play, the lane its birth later);
+// put on the copy whose begin play stands at its place, or dropped after kHeldMs.
+struct Held {
+    uint32_t cue;
+    ue_wrap::FVector at;
+    uint64_t ms;
+};
+std::vector<Held> g_held;
+constexpr uint64_t kHeldMs = 10000;
+constexpr size_t kHeldMax = 32;
+uint32_t g_looksSent = 0, g_looksShown = 0, g_dropsSent = 0, g_dropsShown = 0;
+
+namespace E = ue_wrap::engine;
+
+N::Session* HostLive() {
+    N::Session* const s = g_session.load(std::memory_order_acquire);
+    return s && s->running() && s->connected() && s->role() == N::Role::Host ? s : nullptr;
+}
+
+bool IsNisse(void* o) { return o && R::IsLive(o) && R::NameEquals(R::NameOf(R::ClassOf(o)), kNisseClass); }
+
+bool Bool(void* o, const wchar_t* name) {
+    int32_t off = -1;
+    uint8_t mask = 0;
+    return o && R::FindBoolProperty(R::ClassOf(o), name, off, mask) && off >= 0 && (static_cast<uint8_t*>(o)[off] & mask);
+}
+
+void* Obj(void* o, const wchar_t* name) {
+    const int32_t off = o ? R::FindPropertyOffset(R::ClassOf(o), name) : -1;
+    void* const v = off >= 0 ? *reinterpret_cast<void**>(static_cast<uint8_t*>(o) + off) : nullptr;
+    return v && R::IsLive(v) ? v : nullptr;
+}
+
+void SendAt(N::Session& s, uint32_t cue, void* nisse) {
+    ue_wrap::FVector at{};
+    if (!E::TryGetActorLocation(nisse, at)) return;
+    N::EventCuePayload p{};
+    p.cueId = cue;
+    p.x = at.X;
+    p.y = at.Y;
+    p.z = at.Z;
+    s.SendReliable(N::ReliableKind::EventCue, &p, sizeof(p));
+}
+
+uint64_t NowMs() {
+    return static_cast<uint64_t>(std::chrono::duration_cast<std::chrono::milliseconds>(
+        std::chrono::steady_clock::now().time_since_epoch()).count());
+}
+
+bool Apply(void* nisse, uint32_t cue);
+
+// CLIENT: a Nisse's copy began play; the looks held for its place are put on it.
+void TakeHeld(void* nisse) {
+    if (g_held.empty()) return;
+    ue_wrap::FVector p{};
+    if (!E::TryGetActorLocation(nisse, p)) return;
+    const uint64_t now = NowMs();
+    for (size_t i = 0; i < g_held.size();) {
+        const Held& h = g_held[i];
+        const float dx = p.X - h.at.X, dy = p.Y - h.at.Y, dz = p.Z - h.at.Z;
+        const bool here = dx * dx + dy * dy + dz * dz <= kMatchCm * kMatchCm;
+        if (here) UE_LOGI("nisse: the held cue %u put on the copy born here (ok=%d)", h.cue, Apply(nisse, h.cue) ? 1 : 0);
+        if (here || now - h.ms > kHeldMs) g_held.erase(g_held.begin() + static_cast<std::ptrdiff_t>(i));
+        else ++i;
+    }
+}
+
+// HOST: a Nisse began play; its look, which its minter set before its birth, is sent. CLIENT: a copy began play.
+void OnBeginPost(const sg::Call& c) {
+    if (c.tag != kTagBegin || !IsNisse(c.object)) return;
+    N::Session* const s = HostLive();
+    if (!s) {
+        N::Session* const cs = g_session.load(std::memory_order_acquire);
+        if (cs && cs->running() && cs->role() == N::Role::Client) TakeHeld(c.object);
+        return;
+    }
+    const bool gift = Bool(c.object, L"gift");
+    const bool blu = Bool(c.object, L"blu");
+    const bool carry = Obj(c.object, L"giftobject") != nullptr;
+    if (!blu && !carry) return;
+    if (blu) SendAt(*s, kCueBlue, c.object);
+    if (carry) SendAt(*s, gift ? kCueGift : kCueCarry, c.object);
+    ++g_looksSent;
+    UE_LOGI("nisse: the host's Nisse began play (gift=%d blu=%d carries=%d) -- its look sent", gift ? 1 : 0, blu ? 1 : 0,
+            carry ? 1 : 0);
+}
+
+// HOST: a Nisse drops what it carries: scatter (unless it keeps it) or dropGift.
+sg::Verdict OnDropPre(const sg::Call& c) {
+    N::Session* const s = HostLive();
+    if (c.tag != kTagDrop || !s || !IsNisse(c.object) || !Obj(c.object, L"giftobject")) return sg::Verdict::Run;
+    if (Bool(c.object, L"keepgift") && R::NameEquals(R::NameOf(c.function), L"scatter")) return sg::Verdict::Run;
+    SendAt(*s, kCueDrop, c.object);
+    ++g_dropsSent;
+    UE_LOGI("nisse: the host's Nisse dropped what it carried -- sent (#%u)", g_dropsSent);
+    return sg::Verdict::Run;
+}
+
+// CLIENT: the Nisse standing nearest `at`, within kMatchCm.
+void* NisseAt(const ue_wrap::FVector& at) {
+    void* best = nullptr;
+    float bestD = kMatchCm * kMatchCm;
+    for (void* n : R::FindObjectsByClass(kNisseClass)) {
+        ue_wrap::FVector p{};
+        if (!n || !R::IsLive(n) || R::NameStartsWith(R::NameOf(n), L"Default__") || !E::TryGetActorLocation(n, p)) continue;
+        const float d = (p.X - at.X) * (p.X - at.X) + (p.Y - at.Y) * (p.Y - at.Y) + (p.Z - at.Z) * (p.Z - at.Z);
+        if (d < bestD) {
+            bestD = d;
+            best = n;
+        }
+    }
+    return best;
+}
+
+// The loaded material of `name`, cached by the caller.
+void* MaterialNamed(const wchar_t* name) {
+    for (const wchar_t* cls : {L"MaterialInstanceConstant", L"Material"})
+        for (void* o : R::FindObjectsByClass(cls))
+            if (o && R::IsLive(o) && R::NameEquals(R::NameOf(o), name)) return o;
+    return nullptr;
+}
+
+bool SetMaterial(void* mesh, int32_t index, void* material) {
+    ue_wrap::ParamFrame f(mesh && material ? R::FindDispatchFunctionCached(R::ClassOf(mesh), L"SetMaterial") : nullptr);
+    return f.valid() && f.Set<int32_t>(L"ElementIndex", index) && f.Set<void*>(L"Material", material) && ue_wrap::Call(mesh, f);
+}
+
+void* Mesh(void* nisse) {
+    static R::InstanceOffset s_mesh(L"Mesh");
+    const int32_t off = nisse ? s_mesh.Of(nisse) : -1;
+    void* const m = off >= 0 ? *reinterpret_cast<void**>(static_cast<uint8_t*>(nisse) + off) : nullptr;
+    return m && R::IsLive(m) ? m : nullptr;
+}
+
+// The look of the Nisse's minter: material 1 invisible and 0 the instance named.
+bool WearLook(void* nisse, const wchar_t* inst) {
+    void* const mesh = Mesh(nisse);
+    return SetMaterial(mesh, 1, MaterialNamed(L"invisible")) && SetMaterial(mesh, 0, MaterialNamed(inst));
+}
+
+bool SetCarry(void* nisse, bool carry) {
+    void* const mesh = Mesh(nisse);
+    ue_wrap::ParamFrame g(mesh ? R::FindDispatchFunctionCached(R::ClassOf(mesh), L"GetAnimInstance") : nullptr);
+    void* const anim = g.valid() && ue_wrap::Call(mesh, g) ? g.Get<void*>(L"ReturnValue") : nullptr;
+    int32_t off = -1;
+    uint8_t mask = 0;
+    if (!anim || !R::IsLive(anim) || !R::FindBoolProperty(R::ClassOf(anim), L"carry", off, mask) || off < 0) return false;
+    uint8_t* const b = static_cast<uint8_t*>(anim) + off;
+    *b = static_cast<uint8_t>(carry ? (*b | mask) : (*b & ~mask));
+    return true;
+}
+
+void SetCollision(void* actor, bool on) {
+    ue_wrap::ParamFrame f(R::FindDispatchFunctionCached(R::ClassOf(actor), L"SetActorEnableCollision"));
+    if (f.valid() && f.Set<bool>(L"bNewActorEnableCollision", on)) ue_wrap::Call(actor, f);
+}
+
+// CLIENT: the gift the host's gift Nisse carries is a prop here too, left where it was born: the copy of it standing
+// nearest the Nisse's `presentattach`, within kMatchCm, is attached there as the Nisse's own begin play attaches it, and
+// kept in the copy's `giftobject` for its drop.
+bool HoldGift(void* nisse) {
+    void* const hand = Obj(nisse, L"presentattach");
+    ue_wrap::FVector at{};
+    if (!hand || !E::TryGetComponentLocation(hand, at)) return false;
+    void* best = nullptr;
+    float bestD = kMatchCm * kMatchCm;
+    for (void* g : R::FindObjectsByClass(L"prop_xmasgift_C")) {
+        ue_wrap::FVector p{};
+        if (!g || !R::IsLive(g) || R::NameStartsWith(R::NameOf(g), L"Default__") || !E::TryGetActorLocation(g, p)) continue;
+        const float d = (p.X - at.X) * (p.X - at.X) + (p.Y - at.Y) * (p.Y - at.Y) + (p.Z - at.Z) * (p.Z - at.Z);
+        if (d < bestD) {
+            bestD = d;
+            best = g;
+        }
+    }
+    const int32_t off = R::FindPropertyOffset(R::ClassOf(nisse), L"giftobject");
+    if (!best || off < 0) return false;
+    SetCollision(best, false);
+    ue_wrap::ParamFrame f(R::FindDispatchFunctionCached(R::ClassOf(best), L"K2_AttachToComponent"));
+    const bool ok = f.valid() && f.Set<void*>(L"Parent", hand) && f.Set<uint8_t>(L"LocationRule", 1) &&
+                    f.Set<uint8_t>(L"RotationRule", 1) && f.Set<uint8_t>(L"ScaleRule", 1) &&
+                    f.Set<bool>(L"bWeldSimulatedBodies", true) && ue_wrap::Call(best, f);
+    if (ok) *reinterpret_cast<void**>(static_cast<uint8_t*>(nisse) + off) = best;
+    return ok;
+}
+
+// CLIENT: the copy lets go of the gift it holds; the host's prop lane places it from then on.
+void DropGift(void* nisse) {
+    void* const gift = Obj(nisse, L"giftobject");
+    if (!gift) return;
+    ue_wrap::ParamFrame f(R::FindDispatchFunctionCached(R::ClassOf(gift), L"K2_DetachFromActor"));
+    if (f.valid() && f.Set<uint8_t>(L"LocationRule", 1) && f.Set<uint8_t>(L"RotationRule", 1) &&
+        f.Set<uint8_t>(L"ScaleRule", 1))
+        ue_wrap::Call(gift, f);
+    SetCollision(gift, true);
+    *reinterpret_cast<void**>(static_cast<uint8_t*>(nisse) + R::FindPropertyOffset(R::ClassOf(nisse), L"giftobject")) = nullptr;
+}
+
+bool Apply(void* n, uint32_t cue) {
+    bool ok = false;
+    switch (cue) {
+        case kCueBlue: ok = WearLook(n, L"inst_tomtenisse2"); break;
+        case kCueGift: {
+            const bool held = HoldGift(n);
+            ok = WearLook(n, L"inst_tomtenisse1") && SetCarry(n, true);
+            UE_LOGI("nisse: the gift Nisse's copy holds the host's gift here (ok=%d)", held ? 1 : 0);
+            break;
+        }
+        case kCueCarry: ok = SetCarry(n, true); break;
+        default:
+            DropGift(n);
+            ok = SetCarry(n, false);
+            break;
+    }
+    if (cue == kCueDrop) ++g_dropsShown;
+    else ++g_looksShown;
+    return ok;
+}
 
 bool IsClient() {
     N::Session* const s = g_session.load(std::memory_order_acquire);
@@ -108,6 +341,11 @@ sg::Verdict OnGiftsPre(const sg::Call& call) {
 
 }  // namespace
 
+bool LookActive() {
+    static const bool off = coop::config::ResolveFlag(::coop::config_registry::rows::nisse_look_off);
+    return !off;
+}
+
 void Install(N::Session* session) { g_session.store(session, std::memory_order_release); }
 
 void Tick() {
@@ -117,6 +355,30 @@ void Tick() {
         UE_LOGI("nisse: the Christmas tree's wake is watched");
     if (!g_giftsWatched && (g_giftsWatched = sg::WatchName(kRowGifts, kTagGifts, &OnGiftsPre, nullptr)))
         UE_LOGI("nisse: the Christmas tree's gifts are watched");
+    if (!g_lookWatched && LookActive()) {
+        const bool b = sg::WatchName(kRowNisseBegin, kTagBegin, nullptr, &OnBeginPost);
+        const bool sc = b && sg::WatchName(kRowNisseScatter, kTagDrop, &OnDropPre, nullptr);
+        const bool d = sc && sg::WatchName(kRowNisseDrop, kTagDrop, &OnDropPre, nullptr);
+        if ((g_lookWatched = d)) UE_LOGI("nisse: a Nisse's birth and drops are watched");
+    }
+}
+
+bool OnCue(const N::EventCuePayload& p) {
+    if (p.cueId < kCueBlue || p.cueId > kCueDrop) return false;
+    if (!LookActive() || !std::isfinite(p.x) || !std::isfinite(p.y) || !std::isfinite(p.z)) return true;
+    void* const n = NisseAt(ue_wrap::FVector{p.x, p.y, p.z});
+    if (!n) {
+        if (p.cueId == kCueDrop || g_held.size() >= kHeldMax) {
+            UE_LOGW("nisse: the host's Nisse cue %u at (%.0f, %.0f, %.0f) and no Nisse stands there here", p.cueId, p.x, p.y,
+                    p.z);
+            return true;
+        }
+        g_held.push_back(Held{p.cueId, ue_wrap::FVector{p.x, p.y, p.z}, NowMs()});
+        UE_LOGI("nisse: the host's Nisse cue %u came before its copy -- held for the copy's birth", p.cueId);
+        return true;
+    }
+    UE_LOGI("nisse: the host's Nisse cue %u put on the copy here (ok=%d)", p.cueId, Apply(n, p.cueId) ? 1 : 0);
+    return true;
 }
 
 void OnWokenAsk(uint8_t slot) {
@@ -148,9 +410,14 @@ void OnGiftsAsk(uint8_t slot) {
 uint32_t DevGiftsAsked() { return g_giftsAsked; }
 uint32_t DevGiftsRun() { return g_giftsRun; }
 uint32_t DevGiftsRefused() { return g_giftsRefused; }
+uint32_t DevLooksSent() { return g_looksSent; }
+uint32_t DevLooksShown() { return g_looksShown; }
+uint32_t DevDropsSent() { return g_dropsSent; }
+uint32_t DevDropsShown() { return g_dropsShown; }
 
 void OnDisconnect() {
     g_session.store(nullptr, std::memory_order_release);
+    g_held.clear();
     g_giftDay = -1;
 }
 

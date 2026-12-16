@@ -205,6 +205,7 @@ set(VOTVCOOP_SOURCES_UE_WRAP_2
     src/ue_wrap/actors/kerfur_dress.cpp
     src/ue_wrap/actors/kerfus.cpp
     src/ue_wrap/actors/zombie.cpp
+    src/ue_wrap/actors/funguy.cpp
     src/ue_wrap/actors/krampus.cpp
     src/ue_wrap/actors/creature_look.cpp
     src/ue_wrap/actors/rufus.cpp

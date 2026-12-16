@@ -8,6 +8,7 @@
 #include "coop/creatures/birch_sync.h"    // the Killer Birch is the host's
 #include "coop/creatures/erie_sync.h"
 #include "coop/creatures/erie_hunt_sync.h"  // the Erie zone's rise and the angry flesh's hunt
+#include "coop/creatures/funguy_sync.h"     // the Mushroom Duende's wake and voice
 #include "coop/creatures/firetank_sync.h"  // the Firetank's flame on every machine
 #include "coop/creatures/wisp_zap_sync.h"  // the Thunder Wisp's zap on every machine
 #include "coop/world/alien_dropper_sync.h"  // the alien dropper's hints, power and heal on every machine
@@ -121,6 +122,7 @@ void Install(coop::net::Session& session) {
     coop::flesh_rain_sync::Install(&session);     // the host's flesh rain on every player
     coop::madness_sync::Install(&session);        // the host's madness combat, every player in it
     coop::erie_hunt_sync::Install(&session);      // the Erie zone's rise and the angry flesh's hunt
+    coop::funguy_sync::Install(&session);         // the Mushroom Duende's wake and voice
     coop::gray_sync::Install(&session);      // the Grays' touch and ATV lockout on every machine
     coop::anomaly_ask::Install(&session);    // a client asks the host to run an Anomalous act
     coop::hexpillar_sync::Install(&session); // the basalt pillars are the host's
@@ -232,6 +234,7 @@ void Tick(coop::net::Session& session) {
     coop::flesh_rain_sync::Tick();
     coop::madness_sync::Tick();
     coop::erie_hunt_sync::Tick();
+    coop::funguy_sync::Tick();
     coop::gray_sync::Tick();
     coop::halloween_sync::Tick();
     coop::hexpillar_sync::Tick();

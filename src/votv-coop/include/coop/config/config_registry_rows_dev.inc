@@ -946,6 +946,12 @@ CFG_FLAG(hunt_more_off, "hunt_more_off", "dev", false, "VOTVCOOP_HUNT_MORE_OFF",
 CFG_FLAG(erie_hunt_off, "erie_hunt_off", "dev", false, "VOTVCOOP_ERIE_HUNT_OFF",
     "Developer red arm of the entity probe's hunt5 mode: never set. The Erie zone and the angry flesh read the host "
     "alone, the zone's rise shows on the host alone, and each machine's angry flesh kills that machine's player, as before.")
+CFG_FLAG(funguy_park_off, "funguy_park_off", "dev", false, "VOTVCOOP_FUNGUY_PARK_OFF",
+    "Developer red arm of the entity probe's nisse mode: never set. The Mushroom Duende is no parked family: a client's copy "
+    "runs its own graph (its wake, dig, knockout and despawn) and the host sends no wake or voice, as before.")
+CFG_FLAG(nisse_look_off, "nisse_look_off", "dev", false, "VOTVCOOP_NISSE_LOOK_OFF",
+    "Developer red arm of the entity probe's nisse mode: never set. The Nisse read the host's camera alone for their despawn, "
+    "a client's copy runs its own timers (despawn, doors, sight, walk), and the host sends no look or gift drop, as before.")
 
 // The sibling row files that follow (the prop key index probes on): config_registry_rows_dev_siblings.inc.
 #include "coop/config/config_registry_rows_dev_siblings.inc"

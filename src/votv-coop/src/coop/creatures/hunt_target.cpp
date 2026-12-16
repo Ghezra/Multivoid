@@ -5,6 +5,7 @@
 #include "coop/config/config.h"
 #include "coop/config/config_registry.h"
 #include "coop/creatures/erie_hunt_sync.h"
+#include "coop/creatures/nisse_sync.h"
 #include "coop/creatures/served_player.h"
 #include "coop/net/protocol.h"
 #include "coop/net/session.h"
@@ -80,6 +81,9 @@ constexpr Hunter kHunters[] = {
     // The angry flesh's trail grows toward GetPlayerPawn(0) and its kill punches lib.getMainPlayer; its camera read is the
     // host's own dizziness and stays the host's (coop/creatures/erie_hunt_sync).
     {L"npc_angryErieFlesh_C", static_cast<uint8_t>(SP::kPlayerPawn | SP::kMainPlayer)},
+    // A Nisse ends itself each 10 s once GetPlayerCameraManager(0) is 10 m off: served the host alone, the Nisse of a client's
+    // tree ended within seconds of their birth. Served the nearest player, they stay while one is near (coop/creatures/nisse_sync).
+    {L"tomtenisse_C", SP::kPlayerCamera},
 };
 // [dev] the hunt probe's red (config_registry_rows_dev.inc): Krampus is served through GetPlayerPawn(0) alone.
 bool StabOff() {
@@ -213,6 +217,7 @@ void ServeAll() {
         if (DeerOff() && std::wcscmp(h.cls, L"deer_ded_C") == 0) continue;
         if (MoreOff() && (std::wcscmp(h.cls, L"antibreather_C") == 0 || std::wcscmp(h.cls, L"antibreatherSPawner_C") == 0))
             continue;
+        if (!coop::nisse_sync::LookActive() && std::wcscmp(h.cls, coop::nisse_sync::kNisseClass) == 0) continue;
         if (!coop::erie_hunt_sync::Active() &&
             (std::wcscmp(h.cls, L"erieZone_C") == 0 || std::wcscmp(h.cls, coop::erie_hunt_sync::kAngerClass) == 0))
             continue;

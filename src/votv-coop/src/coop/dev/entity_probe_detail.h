@@ -448,6 +448,8 @@ bool MadnessMode();
 void MadnessStep(coop::net::Session& session, bool host, uint64_t t);
 bool Hunt5Mode();   // entity_probe_33.cpp
 void Hunt5Step(coop::net::Session& session, bool host, uint64_t t);
+bool NisseMode();   // entity_probe_34.cpp
+void NisseStep(coop::net::Session& session, bool host, uint64_t t);
 void XmasGiftsStep(coop::net::Session& session, bool host, uint64_t t);
 void WispZapStep(coop::net::Session& session, bool host, uint64_t t);
 bool BirchGazeMode();

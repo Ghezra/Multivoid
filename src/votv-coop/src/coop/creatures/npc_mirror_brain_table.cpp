@@ -111,6 +111,11 @@ constexpr EntryTable kTables[] = {
     // player; the host's Rufus grabs and its hurt is delivered (coop/player/player_damage). Its presentation is
     // ue_wrap::rufus's.
     {P::name::NpcClass_Rufus, nullptr, 0},
+    // npc_funguy_C allows none: its BeginPlay arms the wake roll and the despawn, its radii wake it, punch the player they
+    // touch and set its event, its landing digs a hole and mints mushroom spawners, and its voice's finish re-rolls the voice.
+    // Its mirror ran them all for its own machine; the host's wake and voice are sent (coop/creatures/funguy_sync) and its
+    // presentation is ue_wrap::funguy's.
+    {P::name::NpcClass_Funguy, nullptr, 0},
 };
 
 constexpr size_t kTableCount = sizeof(kTables) / sizeof(kTables[0]);
@@ -155,10 +160,13 @@ const EntryTable* TableFor(void* graphClass) {
     static const bool krampusOff = coop::config::ResolveFlag(coop::config_registry::rows::krampus_park_off);
     // [dev] rufus_hunt_off: the Rufus are no parked family either, as before the rufusgrab drill's fix.
     static const bool rufusOff = coop::config::ResolveFlag(coop::config_registry::rows::rufus_hunt_off);
+    // [dev] funguy_park_off: the Duende is no parked family either, as before the nisse drill's fix.
+    static const bool funguyOff = coop::config::ResolveFlag(coop::config_registry::rows::funguy_park_off);
     for (size_t i = 0; i < kTableCount; ++i)
         if (Same(name, g_names[i])) {
             if (krampusOff && std::wcscmp(kTables[i].className, P::name::NpcClass_Krampus) == 0) return nullptr;
             if (rufusOff && std::wcscmp(kTables[i].className, P::name::NpcClass_Rufus) == 0) return nullptr;
+            if (funguyOff && std::wcscmp(kTables[i].className, P::name::NpcClass_Funguy) == 0) return nullptr;
             return &kTables[i];
         }
     return nullptr;
