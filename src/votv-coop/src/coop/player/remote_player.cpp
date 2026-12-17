@@ -491,6 +491,17 @@ bool RemotePlayer::RestoreHurtMaterials() {
     if (now < hurtRestoreAtMs_) return false;
     if (E::RestoreHurtFlashMaterial(actor_, hurtSavedMaterials_)) {
         hurtRestoreAtMs_ = 0;
+        hurtRestoreFails_ = 0;
+        return true;
+    }
+    // Owed slots are retried every 250 ms for 2 s, then let go (their pins released): a slot that cannot be written back
+    // must not hold every later skin change and flash of this puppet. The next skin apply rewrites the body's materials.
+    if (++hurtRestoreFails_ >= kHurtRestoreTries) {
+        UE_LOGE("remote_player: hurt flash restore on %p gave up after %d tries; %zu slot(s) let go", actor_,
+                kHurtRestoreTries, hurtSavedMaterials_.size());
+        hurtSavedMaterials_.clear();
+        hurtRestoreAtMs_ = 0;
+        hurtRestoreFails_ = 0;
         return true;
     }
     if (!hurtRestoreAtMs_) UE_LOGW("remote_player: hurt flash restore pending on %p", actor_);
@@ -523,6 +534,7 @@ void RemotePlayer::Destroy() {
     if (R::IsLiveByIndex(actor_, internalIdx_)) E::DestroyActor(actor_);
     hurtSavedMaterials_.clear();
     hurtRestoreAtMs_ = 0;
+    hurtRestoreFails_ = 0;
     actor_ = nullptr;
     internalIdx_ = -1;
     hasPose_ = false;

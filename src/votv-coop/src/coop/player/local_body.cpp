@@ -121,7 +121,7 @@ void RequestSkin(const std::string& name) {
         // Transient: this player's own UI confirmation. The line other peers see about
         // this change ("<nick> changed skin to X", player_handshake_prefs) IS History.
         char line[256];
-        if (l10n::Fmt(line, sizeof(line), l10n::T("Skin: %s"), name.c_str()) >= 0)
+        if (l10n::Fmt(line, sizeof(line), l10n::T("Skin: %s"), coop::skins::ShownAppearance(name, l10n::T("maid")).c_str()) >= 0)
             coop::chat_feed::Push(std::string(line), coop::chat_feed::Keep::Transient);
     });
 }

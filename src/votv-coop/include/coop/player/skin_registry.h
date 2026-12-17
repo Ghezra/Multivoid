@@ -28,6 +28,8 @@ std::string BaseSkin(const std::string& key);
 Outfit OutfitOf(const std::string& key);
 std::string Appearance(const std::string& base, Outfit outfit);
 bool IsValidAppearance(const std::string& key);
+// The key as players read it: the base, and `outfitWord` (the caller's localized "maid") in brackets.
+std::string ShownAppearance(const std::string& key, const char* outfitWord);
 
 // The native (pak-less) skin: Dr. Kel, the stock player body.
 inline constexpr const char* kNativeSkinName = "dr_kel";

@@ -537,7 +537,11 @@ void PeerRagdoll::UndoBody(const char* why) {
         void* const child = rise_.child.Get();
         childOk = child && E::SetComponentVisible(child, true, false);
     }
-    if (void* actor = rise_.actor.Get()) coop::skin_effects::SetOutfitPose(actor, rise_.child.Get());
+    if (void* actor = rise_.actor.Get()) {
+        void* standing = rise_.child.Get();
+        if (!standing) standing = ue_wrap::puppet::GetMeshPlayerVisibleComponent(actor);
+        coop::skin_effects::SetOutfitPose(actor, standing);
+    }
     if (ranAny)
         UE_LOGI("PeerRagdoll: %s: restore -- stop simulating=%d%s, re-attach at the saved relative transform=%d%s, asset=%d%s, "
                 "collision=%d%s (was %d), object type=%d%s (was %d), responses=%d%s, capsule=%d%s, child shown=%d%s",

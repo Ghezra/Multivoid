@@ -419,6 +419,8 @@ bool RemoveRig(void* bodyActor) {
 }
 
 bool Apply(void* bodyActor, const std::string& key) {
+    // A rig still stored for this body is torn down first: the emplace below would keep it and orphan the new one.
+    if (!RemoveRig(bodyActor)) return false;
     const auto skinName = skins::BaseSkin(key);
     const Profile* prof = FindProfile(skinName);
     if (!prof) return true;

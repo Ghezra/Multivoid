@@ -125,8 +125,9 @@ void PushSkinChangedLine(uint8_t describedSlot, const std::string& skin) {
     ++g_devSkinShown;
     const std::string nickUtf8 = coop::chat_feed::ToUtf8(NicknameForSlot(describedSlot));
     char line[256];
+    const std::string shown = coop::skins::ShownAppearance(skin, l10n::T("maid"));
     if (l10n::Fmt(line, sizeof(line), l10n::T("%1$s changed skin to %2$s"), nickUtf8.c_str(),
-                  skin.c_str()) >= 0)
+                  shown.c_str()) >= 0)
         coop::chat_feed::Push(std::string(line), coop::chat_feed::Keep::History);
 }
 

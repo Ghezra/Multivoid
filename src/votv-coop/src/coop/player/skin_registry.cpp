@@ -127,6 +127,11 @@ std::string Appearance(const std::string& base, Outfit outfit) {
     return outfit == Outfit::Maid && SupportsOutfit(base) ? base + ":maid" : base;
 }
 
+std::string ShownAppearance(const std::string& key, const char* outfitWord) {
+    const auto base = BaseSkin(key);
+    return OutfitOf(key) == Outfit::Maid ? base + " (" + outfitWord + ")" : base;
+}
+
 bool IsValidAppearance(const std::string& key) {
     if (key.find(':') == std::string::npos) return IsValidSkinName(key);
     const auto base = BaseSkin(key);

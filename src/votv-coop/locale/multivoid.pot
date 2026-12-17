@@ -3585,7 +3585,7 @@ msgstr ""
 msgid "m"
 msgstr ""
 
-#: src/ui/skins_panel.cpp
+#: src/coop/player/local_body.cpp src/coop/session/player_handshake_prefs.cpp src/ui/skins_panel.cpp
 msgid "maid"
 msgstr ""
 

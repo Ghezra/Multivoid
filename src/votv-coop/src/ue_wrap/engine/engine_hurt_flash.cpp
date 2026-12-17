@@ -163,8 +163,10 @@ bool RestoreHurtFlashMaterial(void* /*puppet*/, std::vector<SavedMaterial>& save
     for (auto it = saved.begin(); it != saved.end();) {
         if (void* comp = it->component.Get()) {
             const bool injected = TakeFault(comp, it->index, HurtFlashFault::Restore);
+            // An original that is gone reverts the slot to the mesh's own (null), as it always did: only a write that
+            // fails keeps the slot owed.
             void* orig = it->original.Get();
-            if ((injected || !orig || !WriteMaterial(comp, it->index, orig)) &&
+            if ((injected || !WriteMaterial(comp, it->index, orig)) &&
                 !(injected && g_disableGuard)) {
                 ++it;
                 continue;

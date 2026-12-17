@@ -265,6 +265,8 @@ private:
     // SetVitals arms the flash deadline. Restore retries keep the saved materials pinned.
     uint64_t hurtFlashEndMs_ = 0;
     uint64_t hurtRestoreAtMs_ = 0;
+    int hurtRestoreFails_ = 0;
+    static constexpr int kHurtRestoreTries = 8;  // at 250 ms apart: 2 s
     bool RestoreHurtMaterials();
     bool     hurtFlashActive_ = false;
     static constexpr uint64_t kHurtFlashMs = 500;     // red for about half a second per hit
