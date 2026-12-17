@@ -1819,7 +1819,7 @@ enum class ReliableKind : uint16_t {
     // CLIENT->HOST: this client's printer camera printed (coop/props/photo_sync): may it file a print? Its makePhoto is
     // cancelled until the answer, so its paper stays in its pocket on a refusal. Never relayed. PhotoAskPayload.
     PhotoAsk = 521,
-    // HOST->the asker: the print granted (the capture is to follow as PhotoImage op 1) or refused. Never relayed.
+    // HOST->the asker: the print granted (the capture is to follow on the object-content lane), refused, or filed at an index. Never relayed.
     // PhotoGrantPayload.
     PhotoGrant = 522,
 
@@ -3539,7 +3539,7 @@ struct TapeStatePayload {
 };
 static_assert(sizeof(TapeStatePayload) == 16, "TapeStatePayload must be 16 bytes");
 
-// A client's print (PhotoAsk): the ask's number, which its capture's PhotoImage id carries once granted.
+// A client's print (PhotoAsk): the ask's number, which its capture's upload key on the object-content lane carries once granted.
 struct PhotoAskPayload {
     uint32_t seq;
 };
