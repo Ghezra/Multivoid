@@ -29,6 +29,7 @@ std::vector<uint8_t> EncodeJoin(const JoinFields& f) {
     // boundary refuses.
     PutText(out, coop::text::CapUtf8Bytes(f.nick, coop::text::kNickMaxBytes), coop::text::kNickMaxBytes);
     PutText(out, f.skin, kSkinMax);
+    out.push_back(f.outfit);
     out.push_back(f.prefsFlags);
     out.push_back(f.colorCustom ? 1 : 0);
     out.push_back(f.colorR);
@@ -41,9 +42,10 @@ std::vector<uint8_t> EncodeJoin(const JoinFields& f) {
     return out;
 }
 
-bool ExtractJoinVersionFields(const uint8_t* payload, size_t len, std::string* outGame,
-                              std::string* outNickUtf8, bool* outNickGiven, const uint8_t** outSha,
-                              bool* outOfficial, std::string* outGameBuild) {
+namespace {
+bool WalkJoin(const uint8_t* payload, size_t len, std::string* outGame,
+              std::string* outNickUtf8, bool* outNickGiven, const uint8_t** outSha,
+              bool* outOfficial, std::string* outGameBuild, bool rejectTrailing) {
     size_t off = 4;  // [u32 eid]
     // [u8 nicklen][nick]
     if (off + 1 > len) return false;
@@ -56,12 +58,12 @@ bool ExtractJoinVersionFields(const uint8_t* payload, size_t len, std::string* o
         }
         off += 1 + n;
     }
-    // [u8 skinlen][skin]
+    // [u8 skinlen][skin][u8 outfit]
     {
         if (off + 1 > len) return false;
         const size_t n = payload[off];
-        if (off + 1 + n > len) return false;
-        off += 1 + n;
+        if (n > kSkinMax || off + 2 + n > len || payload[off + 1 + n] > 1) return false;
+        off += 2 + n;
     }
     // [u8 flags] + [u8 has][r][g][b]
     if (off + 1 + 4 > len) return false;
@@ -80,9 +82,24 @@ bool ExtractJoinVersionFields(const uint8_t* payload, size_t len, std::string* o
     // [u8 len][game build key]
     if (off + 1 > len) return false;
     const size_t k = payload[off];
-    if (off + 1 + k > len || k > ue_wrap::game_build::kKeyMax) return false;
+    const size_t end = off + 1 + k;
+    if (end > len || (rejectTrailing && end != len) || k > ue_wrap::game_build::kKeyMax) return false;
     outGameBuild->assign(reinterpret_cast<const char*>(payload + off + 1), k);
     return true;
+}
+}  // namespace
+
+bool ExtractJoinVersionFields(const uint8_t* payload, size_t len, std::string* outGame,
+                              std::string* outNickUtf8, bool* outNickGiven, const uint8_t** outSha,
+                              bool* outOfficial, std::string* outGameBuild) {
+    return WalkJoin(payload, len, outGame, outNickUtf8, outNickGiven, outSha, outOfficial, outGameBuild, true);
+}
+
+bool DevWalkJoinWithoutTailGuard(const uint8_t* payload, size_t len) {
+    std::string game, build;
+    const uint8_t* sha = nullptr;
+    bool official = false;
+    return WalkJoin(payload, len, &game, nullptr, nullptr, &sha, &official, &build, false);
 }
 
 }  // namespace coop::net

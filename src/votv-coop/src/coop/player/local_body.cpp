@@ -6,6 +6,7 @@
 #include "coop/player/client_model.h"
 #include "coop/player/players_registry.h"
 #include "coop/player/skin_registry.h"
+#include "coop/player/skin_effects.h"
 #include "coop/session/player_handshake.h"
 #include "coop/config/config.h"
 #include "l10n/l10n.h"
@@ -61,7 +62,7 @@ void SetInitialSkin(const std::string& name) {
     // A MALFORMED ini value falls back to the STOCK BODY. The retired `kDefaultSkinName`
     // named a PAK skin, so on an install not carrying it the "default" was one more name
     // that cannot load. `dr_kel` ships with the game and always resolves.
-    SetSkinInternal(coop::skins::IsValidSkinName(name) ? name
+    SetSkinInternal(coop::skins::IsValidAppearance(name) ? name
                                                        : std::string(coop::skins::kNativeSkinName));
 }
 
@@ -78,7 +79,7 @@ void* NativeBodyMesh() {
 }
 
 void RequestSkin(const std::string& name) {
-    if (!coop::skins::IsValidSkinName(name)) {
+    if (!coop::skins::IsValidAppearance(name)) {
         UE_LOGW("local_body: RequestSkin('%s') rejected (invalid name)", name.c_str());
         return;
     }
@@ -110,10 +111,11 @@ void RequestSkin(const std::string& name) {
         }
         // Persist only what resolved. (File IO from the game thread is what the ordering
         // costs; it is one ini write per deliberate skin change, not a hot path.)
-        coop::config::WriteIniValue(coop::config_registry::rows::player_skin, name.c_str());
+        if (!coop::config::WriteIniValue(coop::config_registry::rows::player_skin, name.c_str()))
+            UE_LOGW("local_body: could not save '%s', applying for this session", name.c_str());
         SetSkinInternal(name);
         g_applied = false;  // Tick re-applies to the local pawn (also un-latches a pak-missing skip)
-        UE_LOGI("local_body: skin -> '%s' (persisted; applying to local body + announcing)", name.c_str());
+        UE_LOGI("local_body: skin -> '%s' (applying to local body + announcing)", name.c_str());
         if (coop::net::Session* s = g_session.load(std::memory_order_acquire))
             coop::player_handshake::AnnounceLocalSkin(*s, name);
         // Transient: this player's own UI confirmation. The line other peers see about
@@ -134,6 +136,7 @@ void Tick() {
     // the picker draws off-thread. Self-limiting: each entry is asked once per scan.
     coop::skins::ResolvePending(2);
     void* local = coop::players::Registry::Get().Local();
+    if (g_pawn && g_pawn != local) coop::skin_effects::OnBodyDestroyed(g_pawn);
     if (!local) {
         g_pawn = nullptr;  // level transition/menu: next pawn is a fresh generation
         return;
@@ -179,7 +182,8 @@ void Tick() {
         g_wearVerdict = w;
     }
     const bool cannotWear = g_wearVerdict == coop::client_model::Wearable::No;
-    const std::string worn = cannotWear ? std::string(coop::skins::kNativeSkinName) : g_skin;
+    static const std::string native = coop::skins::kNativeSkinName;
+    const std::string& worn = cannotWear ? native : g_skin;
     if (cannotWear && g_lastUnwearable != g_skin) {
         // ONCE PER CHOICE, not per tick: this is reached every tick while a chosen pak is
         // missing, and the peers are told nothing because the CHOICE still stands -- one that
@@ -200,14 +204,11 @@ void Tick() {
     }
     if (!cannotWear) g_lastUnwearable.clear();
 
+    if (coop::skin_effects::NeedsReapply(local)) g_applied = false;
     if (!g_applied || g_appliedSkin != worn) {
-        // LATCHED EITHER WAY. A failure here is transient by construction (the mesh resolved
-        // and its atlas has not, or a component was momentarily unwritable), and the 1 Hz
-        // converge below is what retries it. Leaving it unlatched re-entered this block at
-        // pump rate -- ~500 ProcessEvent dispatches a second, plus a flushed error line per
-        // component per tick when the cause was an unresolved mesh setter.
-        coop::client_model::ApplySkinToBody(local, worn, g_native);
-        g_applied = true;
+        // Keep a deferred rig on the same convergence schedule as the mesh.
+        if (g_appliedSkin == worn && clock::now() - g_lastConverge < std::chrono::seconds(1)) return;
+        g_applied = coop::client_model::ApplySkinToBody(local, worn, g_native);
         g_appliedSkin = worn;
         g_lastConverge = clock::now();
         return;

@@ -4,6 +4,7 @@
 // in `namespace ue_wrap::engine`.
 
 #include "ue_wrap/engine/engine.h"
+#include "ue_wrap/engine/engine_skel_physics.h"
 
 #include "ue_wrap/core/call.h"
 #include "ue_wrap/core/fname_utils.h"
@@ -338,6 +339,17 @@ bool GetScalarParameterValue(void* materialInstanceDynamic, const R::FName& para
     return true;
 }
 
+void* GetTextureParameterValue(void* mid, const wchar_t* paramName) {
+    if (!mid || !paramName || !fname_utils::Resolved()) return nullptr;
+    void* fn = R::FindDispatchFunctionCached(R::ClassOf(mid), L"K2_GetTextureParameterValue");
+    if (!fn) return nullptr;
+    ParamFrame frame(fn);
+    const auto name = fname_utils::StringToFName(paramName);
+    if (!frame.valid() || !name.ComparisonIndex || !frame.Set<R::FName>(L"ParameterName", name) ||
+        !Call(mid, frame)) return nullptr;
+    return frame.Get<void*>(L"ReturnValue");
+}
+
 bool GetVectorParameterValue(void* materialInstanceDynamic, const wchar_t* paramName, FLinearColor& out) {
     static void* fn = nullptr;
     if (!materialInstanceDynamic || !paramName) return false;
@@ -407,6 +419,40 @@ bool SetSkeletalMesh(void* component, void* skeletalMeshAsset) {
     f.Set<void*>(L"NewMesh", skeletalMeshAsset);
     f.Set<bool>(L"bReinitPose", true);
     return Call(component, f);
+}
+
+bool BindSkeletalLayer(void* layer, void* parent) {
+    if (!layer || !parent) return false;
+    ParamFrame pose(R::FindDispatchFunctionCached(R::ClassOf(layer), P::name::SetMasterPoseComponentFn));
+    return pose.valid() && pose.Set<void*>(L"NewMasterBoneComponent", parent) &&
+           pose.Set<bool>(L"bForceUpdate", true) && AttachComponentSnapToTarget(layer, parent) && Call(layer, pose);
+}
+
+void* AddSkeletalLayer(void* actor, void* parent, void* mesh) {
+    if (!actor || !parent || !mesh) return nullptr;
+    static void* const cls = R::FindClass(P::name::SkeletalMeshComponentClass);
+    const FTransform identity{};
+    ParamFrame add(R::FindDispatchFunctionCached(R::ClassOf(actor), P::name::AddComponentByClassFn));
+    if (!cls || !add.valid() || !add.Set<void*>(L"Class", cls) || !add.Set<bool>(L"bManualAttachment", true) ||
+        !add.Set<FTransform>(L"RelativeTransform", identity) || !add.Set<bool>(L"bDeferredFinish", true) ||
+        !Call(actor, add)) return nullptr;
+    void* layer = add.Get<void*>(L"ReturnValue");
+    if (!layer) return nullptr;
+    ParamFrame finish(R::FindDispatchFunctionCached(R::ClassOf(actor), P::name::FinishAddComponentFn));
+    if (finish.valid() && finish.Set<void*>(L"Component", layer) && finish.Set<bool>(L"bManualAttachment", true) &&
+        finish.Set<FTransform>(L"RelativeTransform", identity) && SetComponentCollisionEnabled(layer, 0) &&
+        SetSkeletalMesh(layer, mesh) && Call(actor, finish) && BindSkeletalLayer(layer, parent)) return layer;
+    DestroyComponent(layer, actor);
+    return nullptr;
+}
+
+bool SetMaterialColor(void* mid, const FLinearColor& value) {
+    if (!mid) return false;
+    // Game thread, input-only native setter. Allocate its frame once when the first MID is dressed.
+    static ParamFrame frame(R::FindDispatchFunctionCached(R::ClassOf(mid), L"SetVectorParameterValue"));
+    static const R::FName color = fname_utils::StringToFName(L"color");
+    return frame.valid() && frame.Set<R::FName>(L"ParameterName", color) &&
+           frame.Set<FLinearColor>(L"Value", value) && Call(mid, frame);
 }
 
 bool SetAnimClass(void* component, void* animBlueprintClass) {

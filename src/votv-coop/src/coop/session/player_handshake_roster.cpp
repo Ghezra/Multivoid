@@ -16,6 +16,7 @@
 #include "coop/session/player_handshake.h"
 
 #include "player_handshake_detail.h"
+#include "coop/player/skin_outfit.h"
 
 #include "coop/config/config.h"
 #include "coop/element/player.h"
@@ -77,9 +78,8 @@ std::vector<uint8_t> BuildRosterRowPayload(uint8_t slot, uint16_t playerNo, uint
     std::vector<uint8_t> nickUtf8(nickStr.begin(), nickStr.end());
     out.push_back(static_cast<uint8_t>(nickUtf8.size()));
     out.insert(out.end(), nickUtf8.begin(), nickUtf8.end());
-    const uint8_t skinLen = static_cast<uint8_t>(skin.size() > 48 ? 48 : skin.size());
-    out.push_back(skinLen);
-    out.insert(out.end(), skin.begin(), skin.begin() + skinLen);
+    AppendSkinField(out, skin);
+    if (skin_outfit::DrillDisables("join")) out.back() = 0;
     out.push_back(prefsFlags);
     AppendNickColorField(out, coop::nick_color::PackedForSlot(slot));
     return out;
@@ -352,8 +352,8 @@ bool ApplyRosterRow(net::Session& session, const uint8_t* payload, size_t payloa
                                           nickRemaining - nickFieldLen, &skin);
             if (skinFieldLen > 0 && !skin.empty())
                 StoreSkinForSlot(describedSlot, std::move(skin));  // itself change-gated
-            else if (skinFieldLen > 1)
-                UE_LOGW("handshake: peer sent an invalid skin name (%zu bytes) -- ignored", skinFieldLen - 1);
+            else if (skinFieldLen > 2)
+                UE_LOGW("handshake: peer sent an invalid skin or outfit (%zu bytes) -- ignored", skinFieldLen);
         }
         if (skinFieldLen > 0 && nickFieldLen + skinFieldLen < nickRemaining) {
             StorePrefsFlagsForSlot(describedSlot, nickStart[nickFieldLen + skinFieldLen]);

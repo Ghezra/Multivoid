@@ -27,7 +27,8 @@
   **server browser** backed by the official master server (NAT traversal via signaling + TURN).
   Lobbies advertise `game + build`; a mismatched peer is refused before joining, and old cohorts
   keep playing together — updates are never forced.
-- **Visible remote players** — full body, IK feet, per-player skins, animated locomotion, ragdolls,
+- **Visible remote players** — full body, IK feet, per-player skins (including RGB Gamer and
+  the optional Maid outfit for Kerfur-O in F1), animated locomotion, ragdolls,
   floating nameplates with nickname and ping, text chat, 3D positional **voice chat**.
 - **Join at any time** — a connecting client receives the host's full world state, and joining
   mid-event, mid-download or mid-drive is handled per system, never "don't join during X".
@@ -54,7 +55,7 @@ with its own signatures, drives the game's own classes and functions through ref
 where reflection cannot see. No asset edits, no repacked paks.
 
 Transport is GameNetworkingSockets: 15 unreliable pose and state streams, a voice stream beside
-them, and one reliable ordered channel whose payloads are 386 message kinds. Each machine's engine
+them, and one reliable ordered channel whose payloads are 391 message kinds. Each machine's engine
 re-derives animation, physics and rendering from the streamed state. The host is authoritative for
 world state, randomness and NPC simulation; a client acts by naming an intent that the host
 performs.

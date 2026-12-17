@@ -30,7 +30,9 @@ namespace coop::player_handshake {
 // Game thread only.
 void StoreSkinForSlot(int slot, std::string name);
 
-// Parse one [u8 len][ASCII] skin field. Returns bytes consumed (0 =
+void AppendSkinField(std::vector<uint8_t>& out, const std::string& key);
+
+// Parse one [u8 len][ASCII][u8 outfit] field. Returns bytes consumed (0 =
 // malformed/absent); `out` untouched unless a well-formed non-empty field
 // validated as a skin name (IsValidSkinName -- it becomes a LoadObject
 // package path component). Logs nothing; the caller says an invalid name.
@@ -38,7 +40,7 @@ size_t ParseSkinField(const uint8_t* p, size_t remaining, std::string* out);
 
 // The display prefs' refusal log closed at a session's reset, its open window's sum said (defined in
 // player_handshake_prefs.cpp).
-void ClearPrefRefusals();
+void ResetPrefs();
 
 // A slot's Join carries its newest prefs: any change owed from before it is withdrawn, not applied after it
 // (defined in player_handshake_prefs.cpp).

@@ -91,6 +91,7 @@ void PickClass(void* ctx, void* /*cls*/, void* anyInstance) {
 std::vector<uint8_t> SkinPayload(uint8_t slot, const char* name) {
     std::vector<uint8_t> out{slot, static_cast<uint8_t>(std::strlen(name))};
     out.insert(out.end(), name, name + std::strlen(name));
+    out.push_back(0);  // outfit
     return out;
 }
 std::vector<uint8_t> PlatePayload(uint8_t slot, bool visible) { return {slot, static_cast<uint8_t>(visible ? 1 : 0)}; }

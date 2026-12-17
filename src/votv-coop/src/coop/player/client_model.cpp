@@ -82,6 +82,8 @@ bool IsNativeSkin(const std::string& name) {
 }
 
 void* GetSkinMesh(const std::string& name) {
+    if (coop::skins::OutfitOf(name) == coop::skins::Outfit::Maid && coop::skins::IsValidAppearance(name))
+        return GetSkinMesh(coop::skins::BaseSkin(name));
     if (IsNativeSkin(name) || !coop::skins::IsValidSkinName(name)) return nullptr;
     // Builtin kerfur skins: the game's own kerfurOmegaV1_Skeleton bodies,
     // loaded by asset path (no pak; materials ship with the mesh).
@@ -116,6 +118,8 @@ bool ProbeWasThrottled(std::map<std::string, CachedAsset>& cache, const std::str
 }  // namespace
 
 Wearable CanWearSkin(const std::string& name) {
+    if (coop::skins::OutfitOf(name) == coop::skins::Outfit::Maid)
+        return coop::skins::IsValidAppearance(name) ? Wearable::Yes : Wearable::No;
     // Ships with the game: no pak to be missing.
     if (IsNativeSkin(name) || coop::skins::BuiltinSkinPath(name)) return Wearable::Yes;
     // SAMPLED BEFORE THE PROBE, and the order is the whole point. `GetSkinMesh` REFRESHES
@@ -133,10 +137,12 @@ Wearable CanWearSkin(const std::string& name) {
     return Wearable::Yes;
 }
 
-bool ApplySkinToBody(void* mainPlayerActor, const std::string& name, void* nativeMesh) {
+bool ApplySkinToBody(void* mainPlayerActor, const std::string& key, void* nativeMesh) {
     namespace E = ue_wrap::engine;
     namespace Pup = ue_wrap::puppet;
-    if (!mainPlayerActor) return false;
+    if (!mainPlayerActor || (!key.empty() && !coop::skins::IsValidAppearance(key))) return false;
+    const auto name = coop::skins::BaseSkin(key);
+    if (const auto changed = coop::skin_effects::ChangeOutfitOnly(mainPlayerActor, key)) return *changed;
 
     void* comps[2] = { Pup::GetMeshPlayerVisibleComponent(mainPlayerActor),
                        Pup::GetNativeBodyMeshComponent(mainPlayerActor) };
@@ -147,6 +153,7 @@ bool ApplySkinToBody(void* mainPlayerActor, const std::string& name, void* nativ
                     mainPlayerActor);
             return false;
         }
+        if (!coop::skin_effects::RemoveRig(mainPlayerActor)) return false;
         int done = 0;
         for (void* comp : comps) {
             if (!comp) continue;
@@ -156,9 +163,6 @@ bool ApplySkinToBody(void* mainPlayerActor, const std::string& name, void* nativ
         }
         UE_LOGI("client_model: %p -> native dr_kel body (%d/2 slots, material override cleared)",
                 mainPlayerActor, done);
-        // Tear down a previous builtin skin's effect rig (face actor / light /
-        // particles) -- dr_kel wears none.
-        if (done > 0) coop::skin_effects::Apply(mainPlayerActor, name);
         return done > 0;
     }
 
@@ -175,6 +179,7 @@ bool ApplySkinToBody(void* mainPlayerActor, const std::string& name, void* nativ
                 "deferring the apply (retry heals; no mesh-without-tex render)", name.c_str());
         return false;
     }
+    if (!coop::skin_effects::RemoveRig(mainPlayerActor)) return false;
     int done = 0;
     for (void* comp : comps) {
         if (!comp) continue;
@@ -204,7 +209,7 @@ bool ApplySkinToBody(void* mainPlayerActor, const std::string& name, void* nativ
     // AFTER the material override pass above so the rig's slot writes land on
     // the final material state. Non-builtins tear a previous rig down.
     // A rig waiting on its class's load is applied again by the caller's retry.
-    if (done > 0 && !coop::skin_effects::Apply(mainPlayerActor, name)) return false;
+    if (done > 0 && !coop::skin_effects::Apply(mainPlayerActor, key)) return false;
     return done > 0;
 }
 

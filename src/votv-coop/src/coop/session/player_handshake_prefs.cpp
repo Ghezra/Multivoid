@@ -27,11 +27,13 @@
 #include "coop/player/players_registry.h"
 #include "coop/player/roster_ledger.h"
 #include "coop/player/skin_registry.h"
+#include "coop/player/skin_outfit.h"
 #include "l10n/l10n.h"
 #include "ue_wrap/core/hot_path_guard.h"
 #include "ue_wrap/core/log.h"
 
 #include <array>
+#include <bitset>
 #include <cstdint>
 #include <string>
 #include <vector>
@@ -40,16 +42,54 @@ namespace coop::player_handshake {
 
 namespace {
 
-// [u8 slot][u8 len][name ASCII] -- the SkinChange wire form; the host re-emits the same form
+// [u8 slot][u8 len][name ASCII][u8 outfit] -- the host re-emits the same form
 // after its forgery guard.
 std::vector<uint8_t> BuildSkinChangePayload(uint8_t slot, const std::string& name) {
     std::vector<uint8_t> out;
-    const uint8_t len = static_cast<uint8_t>(name.size() > 48 ? 48 : name.size());
-    out.reserve(2 + len);
+    out.reserve(3 + name.size());
     out.push_back(slot);
-    out.push_back(len);
-    out.insert(out.end(), name.begin(), name.begin() + len);
+    AppendSkinField(out, name);
+    if (skin_outfit::DrillDisables("change")) out.back() = 0;
     return out;
+}
+
+struct SkinAnnouncement {
+    std::string name;
+    std::bitset<net::kMaxPeers> owed;
+    std::array<uint32_t, net::kMaxPeers> generation{};
+    uint64_t retryAt = 0;
+    uint8_t selfSlot = 0;
+};
+SkinAnnouncement g_skinAnnouncement;
+
+void SendOwedSkin(net::Session& session, bool firstAttempt) {
+    auto& pending = g_skinAnnouncement;
+    if (pending.owed.none()) return;
+    if (pending.selfSlot != coop::players::Registry::Get().LocalPeerId()) {
+        pending = {};
+        return;
+    }
+    const uint64_t now = net::NowMs();
+    if (now < pending.retryAt) return;
+    pending.retryAt = now + 250;
+    const auto payload = BuildSkinChangePayload(pending.selfSlot, pending.name);
+    for (int slot = 0; slot < net::kMaxPeers; ++slot) {
+        if (!pending.owed.test(slot)) continue;
+        if (session.role() == net::Role::Host && pending.generation[slot] != session.peerGenerationForSlot(slot)) {
+            pending.owed.reset(slot);
+            continue;
+        }
+        if (!firstAttempt && !session.IsSlotReady(slot)) continue;
+        const bool sent = !skin_outfit::TakeRepairFault(skin_outfit::RepairFault::Send) &&
+            session.SendReliableToSlot(slot, net::ReliableKind::SkinChange, payload.data(), static_cast<int>(payload.size()));
+        if (sent) {
+            pending.owed.reset(slot);
+            UE_LOGI("player_handshake: announced local skin '%s' to slot %d", pending.name.c_str(), slot);
+        } else {
+            if (firstAttempt) UE_LOGW("player_handshake: local skin '%s' pending for slot %d", pending.name.c_str(), slot);
+            if (skin_outfit::DrillDisables("repair_send")) pending.owed.reset(slot);
+        }
+    }
 }
 
 // [u8 slot][u8 visible] -- the NameplateChange wire form; the host re-emits it after its guard.
@@ -153,6 +193,7 @@ void Refuse(int sender, const char* why) {
 
 void TickPrefs(net::Session& session) {
     g_refusals.Flush(net::RefusalTally::Clock::now());
+    SendOwedSkin(session, false);
     if (session.role() != net::Role::Host) return;
     uint64_t now = 0;  // read once, and only when a value is owed
     for (int slot = 1; slot < net::kMaxPeers; ++slot) {
@@ -168,7 +209,10 @@ void TickPrefs(net::Session& session) {
     }
 }
 
-void ClearPrefRefusals() { g_refusals.Clear(); }
+void ResetPrefs() {
+    g_refusals.Clear();
+    g_skinAnnouncement = {};
+}
 
 void WithdrawOwedPrefs(int slot) {
     if (slot < 1 || slot >= net::kMaxPeers) return;
@@ -188,25 +232,26 @@ uint32_t PrefApplies(int slot, net::ReliableKind kind) {
 }
 
 SkinLineCounts DevSkinLines() { return {g_devSkinShown, g_devSkinHidden}; }
+bool DevLocalSkinOwed() { return g_skinAnnouncement.owed.any(); }
 
 void AnnounceLocalSkin(net::Session& session, const std::string& name) {
     UE_ASSERT_GAME_THREAD("AnnounceLocalSkin");
-    if (!coop::skins::IsValidSkinName(name)) return;
+    if (!coop::skins::IsValidAppearance(name)) return;
     const uint8_t selfSlot = coop::players::Registry::Get().LocalPeerId();
     if (selfSlot >= net::kMaxPeers) return;  // not in a session yet -- the Join will carry it
-    const std::vector<uint8_t> p = BuildSkinChangePayload(selfSlot, name);
+    g_skinAnnouncement = {};
+    g_skinAnnouncement.name = name;
+    g_skinAnnouncement.selfSlot = selfSlot;
     if (session.role() == net::Role::Host) {
         for (int x = 1; x < net::kMaxPeers; ++x) {
             if (!session.IsSlotReady(x)) continue;
-            session.SendReliableToSlot(x, net::ReliableKind::SkinChange,
-                                       p.data(), static_cast<int>(p.size()));
+            g_skinAnnouncement.owed.set(x);
+            g_skinAnnouncement.generation[x] = session.peerGenerationForSlot(x);
         }
     } else {
-        session.SendReliableToSlot(0, net::ReliableKind::SkinChange,
-                                   p.data(), static_cast<int>(p.size()));
+        g_skinAnnouncement.owed.set(0);
     }
-    UE_LOGI("player_handshake: announced local skin '%s' (slot %u)", name.c_str(),
-            static_cast<unsigned>(selfSlot));
+    SendOwedSkin(session, true);
 }
 
 bool HandleSkinChange(net::Session& session,
@@ -218,8 +263,8 @@ bool HandleSkinChange(net::Session& session,
     }
     const uint8_t describedSlot = msg.payload[0];
     std::string name;
-    if (ParseSkinField(msg.payload + 1, static_cast<size_t>(msg.payloadLen) - 1, &name) == 0 ||
-        name.empty()) {
+    const size_t remaining = static_cast<size_t>(msg.payloadLen) - 1;
+    if (ParseSkinField(msg.payload + 1, remaining, &name) != remaining || name.empty()) {
         Refuse(msg.senderPeerSlot, "a SkinChange whose name is malformed or not a skin name");
         return true;
     }

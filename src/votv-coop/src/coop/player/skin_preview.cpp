@@ -10,6 +10,7 @@
 #include "coop/player/skin_preview.h"
 
 #include "coop/player/client_model.h"
+#include "coop/player/skin_effects.h"
 #include "coop/player/local_body.h"
 #include "coop/player/players_registry.h"
 #include "ue_wrap/actors/puppet.h"
@@ -37,6 +38,8 @@ namespace CM  = coop::client_model;
 void*       g_mannequin    = nullptr;
 int32_t     g_mannequinIdx = -1;
 std::string g_appliedSkin;   // the skin currently on the mannequin
+std::string g_deferred;
+uint64_t g_retryAt = 0;
 
 // Render-thread -> game-thread handoff.
 std::atomic<uint64_t> g_lastActiveMs{0};  // last Activate() call -- the keep-alive stamp
@@ -72,9 +75,11 @@ void SpawnMannequin() {
 
 void HideMannequin() {
     if (!g_mannequin) return;
+    coop::skin_effects::OnBodyDestroyed(g_mannequin);
     if (R::IsLiveByIndex(g_mannequin, g_mannequinIdx)) E::DestroyActor(g_mannequin);
     g_mannequin    = nullptr;
     g_mannequinIdx = -1;
+    g_deferred.clear();
     g_appliedSkin.clear();
     UE_LOGI("skin_preview: mannequin hidden");
 }
@@ -99,6 +104,7 @@ void Tick() {
         if (g_mannequin) HideMannequin();
         return;
     }
+    if (g_mannequin && !R::IsLiveByIndex(g_mannequin, g_mannequinIdx)) HideMannequin();
     if (!g_mannequin) SpawnMannequin();
     if (!g_mannequin || !R::IsLiveByIndex(g_mannequin, g_mannequinIdx)) return;
 
@@ -108,15 +114,19 @@ void Tick() {
         std::lock_guard<std::mutex> lk(g_pendingMu);
         if (g_hasPending.exchange(false, std::memory_order_relaxed)) want = g_pendingSkin;
     }
-    if (!want.empty() && want != g_appliedSkin) {
+    if (want.empty()) want = g_deferred.empty() ? g_appliedSkin : g_deferred;
+    if (!want.empty() && (want != g_appliedSkin || coop::skin_effects::NeedsReapply(g_mannequin)) &&
+        (want != g_deferred || now >= g_retryAt)) {
         void* nativeMesh = coop::local_body::NativeBodyMesh();
         if (CM::ApplySkinToBody(g_mannequin, want, nativeMesh)) {
+            g_deferred.clear();
+            g_appliedSkin = want;
             UE_LOGI("skin_preview: applied '%s' to mannequin", want.c_str());
         } else {
-            UE_LOGW("skin_preview: apply '%s' failed (mesh missing?) -- mannequin keeps previous",
-                    want.c_str());
+            g_appliedSkin.clear();
+            g_deferred = want;
+            g_retryAt = now + 1000;
         }
-        g_appliedSkin = want;
     }
 
     // Reposition in front of the camera, offset to one side so the F1 window does

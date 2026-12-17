@@ -199,20 +199,16 @@ preference that every surface (plate, chat, scoreboard) reads from one store
 
 ### Skins
 
-Every player carries a body-skin name, kept in the ini, announced in the Join and on change, and
-applied through one path to both body slots of a pawn (`coop/player/client_model`). A skin is a
-cooked skeletal mesh on the game's own anthro skeleton, so the animation Blueprint drives any
-skin unchanged; only the mesh and one texture parameter swap. Three sources
-(`coop/player/skin_registry`): the stock body; the game's own kerfur-robot bodies, loaded by
-asset path, with the variant's effect rig rebuilt on the player body, the face screen, the glow
-and the particles (`coop/player/skin_effects`); and converter paks under the game's mod pak
-folder, where a single-skin pak's file stem is the skin's name. The starter bundle carries four
-scientists, and a new identity rolls one of them at random. The local first-person body wears the
-same skin as the puppet and is re-applied across pawn generations (`coop/player/local_body`).
-A peer without a pak sees the stock body, by design; nothing is downloaded from another peer.
-The F1 skins panel previews a skin on a live mannequin (`coop/player/skin_preview`,
-`ui/skins_panel`). Making a skin from a GoldSrc model, without the editor, is
-a converter that needs no editor; the starter bundle is `assets/paks/README.md`.
+`coop/player/client_model` applies the anthro mesh to both slots on the local pawn, remote puppet and F1 mannequin. `local_body`
+reapplies it on respawn. `skin_registry` lists the stock body, built-in Kerfurs and converter paks by stem. New players roll one of
+four starter scientists. A peer missing a pak sees the stock body. The game downloads no assets from peers. `[RD]`
+
+F1 offers Maid on four Kerfur-O bodies and Gamer. The ini stores the base with optional `:maid` and migrates `kerfur_maid`
+to `kerfur_omega_nc:maid`. Gamer shares a 256 x 256 glow target across bodies and preview, redrawn at about 30 Hz. `[RD]`
+Join, RosterRow and SkinChange carry an outfit byte after the skin (0 none, 1 Maid). The dress follows the visible mesh,
+switches to the simulated mesh during falls, and takes the hurt flash. Gamer's body and face share the hue that tints the
+ears and head ring in `ag`. `[V]` Hiding the dress under the plush in `RisePlush` remains unverified. `[?]`
+The latest skin choice stays queued on send refusal. A failed Gamer material update schedules an appearance rebuild. `[RD]`
 
 ### Vitals, damage and death
 

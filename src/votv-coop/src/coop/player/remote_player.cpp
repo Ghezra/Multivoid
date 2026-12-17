@@ -13,6 +13,7 @@
 #include "coop/player/client_model.h"
 #include "coop/player/local_body.h"
 #include "coop/player/skin_effects.h"
+#include "coop/player/skin_outfit.h"
 #include "coop/player/players_registry.h"
 #include "coop/player/puppet_seat.h"
 #include "ue_wrap/core/call.h"
@@ -430,6 +431,7 @@ void RemotePlayer::Tick() {
     // The hurt flash toggles on the edges of its window: a deadline, so the ~0.5 s is
     // FPS-independent, and exactly one repaint at the start and one at the end.
     const bool wantFlash = (hurtFlashEndMs_ != 0 && NowMs() < hurtFlashEndMs_);
+    if (wantFlash && !hurtFlashActive_ && !RestoreHurtMaterials()) return;
     if (wantFlash != hurtFlashActive_) {
         hurtFlashActive_ = wantFlash;
         // The nameplate reads IsHurtFlashing() and flashes red; the body swaps to the hurt material
@@ -446,14 +448,16 @@ void RemotePlayer::Tick() {
         };
         if (wantFlash) {
             if (sHfg) hfgClasses("before flash");
-            E::ApplyHurtFlashMaterial(actor_, hurtSavedMaterials_);
+            void* dress = skin_outfit::DrillDisables("flash") ? nullptr : skin_effects::OutfitComponent(actor_);
+            E::ApplyHurtFlashMaterial(actor_, hurtSavedMaterials_, dress);
             if (sHfg) UE_LOGI("[HFG] flash on, collection forced ran=%d", E::ForceGarbageCollection() ? 1 : 0);
         } else {
-            E::RestoreHurtFlashMaterial(actor_, hurtSavedMaterials_);
+            RestoreHurtMaterials();
             if (sHfg) hfgClasses("after restore");
         }
         if (!wantFlash) hurtFlashEndMs_ = 0;
     }
+    if (!wantFlash && !hurtSavedMaterials_.empty()) RestoreHurtMaterials();
 }
 
 void RemotePlayer::ShowBurning(bool burning) {
@@ -481,10 +485,26 @@ void RemotePlayer::ShowBurning(bool burning) {
     burningShown_ = burning;
 }
 
-void RemotePlayer::ReleaseHurtFlash() {
+bool RemotePlayer::RestoreHurtMaterials() {
+    if (hurtSavedMaterials_.empty()) return true;
+    const uint64_t now = NowMs();
+    if (now < hurtRestoreAtMs_) return false;
+    if (E::RestoreHurtFlashMaterial(actor_, hurtSavedMaterials_)) {
+        hurtRestoreAtMs_ = 0;
+        return true;
+    }
+    if (!hurtRestoreAtMs_) UE_LOGW("remote_player: hurt flash restore pending on %p", actor_);
+    hurtRestoreAtMs_ = now + 250;
+    return false;
+}
+
+bool RemotePlayer::ReleaseHurtFlash() {
     hurtFlashEndMs_ = 0;
     hurtFlashActive_ = false;
-    hurtSavedMaterials_.clear();  // the destructors release the pins
+    if (valid()) return RestoreHurtMaterials();
+    hurtSavedMaterials_.clear();
+    hurtRestoreAtMs_ = 0;
+    return true;
 }
 
 void RemotePlayer::Destroy() {
@@ -501,6 +521,8 @@ void RemotePlayer::Destroy() {
     // and DestroyActor would destroy the foreign object at that address.
     coop::chair_seat::ForgetPose(actor_);
     if (R::IsLiveByIndex(actor_, internalIdx_)) E::DestroyActor(actor_);
+    hurtSavedMaterials_.clear();
+    hurtRestoreAtMs_ = 0;
     actor_ = nullptr;
     internalIdx_ = -1;
     hasPose_ = false;
@@ -514,21 +536,17 @@ void RemotePlayer::Destroy() {
 
 void RemotePlayer::ApplySkin(const std::string& skinName) {
     if (!valid()) return;  // per-slot skin state lives in player_handshake; next Spawn reads it
-    if (appliedSkin_ == skinName) return;
+    if (appliedSkin_ == skinName && !skin_effects::NeedsReapply(actor_)) return;
     // End an active hurt flash before the swap: its saved materials belong to the old rig, and
     // restoring them after the swap would write stale slot pointers (a torn-down face MID among
     // them) onto the new mesh.
-    if (hurtFlashActive_) {
-        E::RestoreHurtFlashMaterial(actor_, hurtSavedMaterials_);
-        hurtFlashActive_ = false;
-        hurtFlashEndMs_ = 0;
-    }
+    if (!ReleaseHurtFlash()) return;
     // dr_kel needs the pristine baseline; a custom skin resolves its own mesh.
     void* nativeMesh = coop::local_body::NativeBodyMesh();
     if (coop::client_model::ApplySkinToBody(actor_, skinName, nativeMesh)) {
         appliedSkin_ = skinName;
         ragdoll_.OnSkinChanged(actor_);
-    }
+    } else appliedSkin_.clear();
 }
 
 void RemotePlayer::NoteRagdollStopped() {

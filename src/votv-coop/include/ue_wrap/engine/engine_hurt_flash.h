@@ -17,12 +17,15 @@ namespace ue_wrap::engine {
 // set spans both. The caller owns the vector, and clearing it releases the pins.
 using ue_wrap::SavedMaterial;
 
-// Swap both body meshes' materials to the hurt-flash material (a skeletal gore skin, so it renders
-// red), caching the originals into `saved`; Restore puts them back. False, with no effect, when
-// anything does not resolve. Game thread.
-bool ApplyHurtFlashMaterial(void* puppet, std::vector<SavedMaterial>& saved);
+// Swap readable material slots to the flash material and save only successful writes.
+// Restore retires successful writes and dead components, keeping outstanding slots pinned.
+bool ApplyHurtFlashMaterial(void* puppet, std::vector<SavedMaterial>& saved, void* outfit = nullptr);
+void* ComponentMaterial(void* comp, int32_t slot);
 
 bool RestoreHurtFlashMaterial(void* puppet, std::vector<SavedMaterial>& saved);
+
+enum class HurtFlashFault { None, Read, Restore };
+void SetHurtFlashDrillFault(void* component, HurtFlashFault fault, bool disableGuard = false);
 
 // The material in `slot` of one of the puppet's two visible body meshes (the native character mesh when
 // `playerVisible` is false, mesh_playerVisible when true) -- the override when one is set, else the mesh's own --

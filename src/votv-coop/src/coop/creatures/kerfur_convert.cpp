@@ -4,6 +4,7 @@
 // See coop/creatures/kerfur_convert.h.
 
 #include "coop/creatures/kerfur_convert.h"
+#include "coop/player/skin_outfit.h"
 
 #include "coop/creatures/kerfur_color_sync.h"      // a new form's colour
 #include "coop/creatures/kerfur_convert_client.h"  // the wire apply
@@ -401,20 +402,8 @@ void PaintGamerCopies() {
                 g_gamerCopies.push_back(GamerCopy{npc, R::InternalIndexOf(npc), mesh});
     }
     if (g_gamerCopies.empty()) return;
-    // UE4's FLinearColor::HSVToLinearRGB with H in degrees, S 1 and V 2, as the gamer graph calls it.
-    const double seconds = std::chrono::duration<double>(now.time_since_epoch()).count();
-    const double h = std::fmod(seconds * 360.0, 360.0), c = 2.0;
-    const double x = c * (1.0 - std::fabs(std::fmod(h / 60.0, 2.0) - 1.0));
-    double r = 0, g = 0, b = 0;
-    switch (static_cast<int>(h / 60.0) % 6) {
-    case 0: r = c; g = x; break;
-    case 1: r = x; g = c; break;
-    case 2: g = c; b = x; break;
-    case 3: g = x; b = c; break;
-    case 4: r = x; b = c; break;
-    default: r = c; b = x; break;
-    }
-    const ue_wrap::FVector rgb{static_cast<float>(r), static_cast<float>(g), static_cast<float>(b)};
+    const auto color = coop::skin_outfit::GamerColor(now);
+    const ue_wrap::FVector rgb{color.R, color.G, color.B};
     static const R::FName kColor = ue_wrap::fname_utils::StringToFName(L"color");
     for (const GamerCopy& copy : g_gamerCopies) {
         if (!R::IsLiveByIndex(copy.npc, copy.idx) || ue_wrap::engine::IsActorTickEnabled(copy.npc)) continue;   // it paints itself

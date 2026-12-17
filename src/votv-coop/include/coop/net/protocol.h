@@ -501,7 +501,7 @@ enum class ReliableKind : uint16_t {
     // now; snap your bound native to it at the quiescence sweep. PropSnapPosPayload.
     PropSnapPos = 81,
 
-    // A player picked a body skin: [u8 slot][u8 nameLen][name]. Client to host with its own slot
+    // A player picked a body skin: [u8 slot][u8 nameLen][name][u8 outfit]. Client to host with its own slot
     // (anything else is refused), then host to everyone else; host to all with slot 0 for its own.
     // The at-join skin rides Join and RosterRow. Pre-world sendable.
     SkinChange = 82,

@@ -2,7 +2,7 @@
 // element id, nickname, skin, display prefs, nick colour, game target, build claim and game build), how
 // the receiver writes it into the roster ledger, the host's roster relay, the connect and joined lines,
 // and the slot assignment. See coop/session/player_handshake.h.
-// The Join's chain: [u32 eid][nick][skin][flags][colour][game][build claim: sha256 32, u8 flags][game build].
+// The Join's chain: [u32 eid][nick][skin][outfit][flags][colour][game][build claim: sha256 32, u8 flags][game build].
 // Its encoder and the version gate's walker are coop/net/join_wire.h; this file applies the first fields.
 
 #include "coop/session/player_handshake.h"
@@ -116,16 +116,23 @@ void TickSkinConverge() {
 // One [u8 len][ASCII] field; returns the bytes consumed (0 if malformed or absent), and writes
 // `out` only for a well-formed non-empty name that validates as a skin. Logs nothing: a caller
 // says an invalid name at the rate its own message comes.
+void AppendSkinField(std::vector<uint8_t>& out, const std::string& key) {
+    const auto base = skins::BaseSkin(key);
+    out.push_back(static_cast<uint8_t>(base.size()));
+    out.insert(out.end(), base.begin(), base.end());
+    out.push_back(static_cast<uint8_t>(skins::OutfitOf(key)));
+}
+
 size_t ParseSkinField(const uint8_t* p, size_t remaining, std::string* out) {
-    if (remaining < 1) return 0;
-    const int len = p[0];
-    if (1 + len > static_cast<int>(remaining)) return 0;
-    if (len > 0) {
-        std::string name(reinterpret_cast<const char*>(p + 1), static_cast<size_t>(len));
-        // The name becomes a LoadObject package path component.
-        if (coop::skins::IsValidSkinName(name)) *out = std::move(name);
-    }
-    return 1 + static_cast<size_t>(len);
+    if (remaining < 2) return 0;
+    const size_t len = p[0];
+    if (len + 2 > remaining) return 0;
+    const std::string base(reinterpret_cast<const char*>(p + 1), len);
+    const auto outfit = static_cast<skins::Outfit>(p[len + 1]);
+    if (skins::IsValidSkinName(base) && (outfit == skins::Outfit::None ||
+        (outfit == skins::Outfit::Maid && skins::SupportsOutfit(base))))
+        *out = skins::Appearance(base, outfit);
+    return len + 2;
 }
 
 namespace {
@@ -189,7 +196,7 @@ void Reset() {
     // every registered teardown. The load-bearing clear is ClearAll at session stop.
     coop::roster_ledger::Reset();
     coop::hand_item::Reset();  // destroy the hand-item display mirrors and states
-    ClearPrefRefusals();
+    ResetPrefs();
     g_cliJoinSent = false;     // a new session (a rejoin included) re-sends the client's one Join
 }
 
@@ -205,7 +212,9 @@ void BuildJoinPayload(uint32_t selfEid, std::vector<uint8_t>& joinPayload) {
     // boundary could only check the shape of. The host derives it from the public key the peer proved at admission
     // (Session::ProvedGuidForSlot); with no reader left the field cannot come back. The skin is the at-join announce
     // of local_body's choice.
-    f.skin = coop::local_body::LocalSkinName();
+    const auto& key = coop::local_body::LocalSkinName();
+    f.skin = skins::BaseSkin(key);
+    f.outfit = static_cast<uint8_t>(skins::OutfitOf(key));
     // The prefs flags (bit 0 = nameplate visible), so a late joiner agrees with a peer that hid its plate before
     // they arrived; then the nick colour.
     f.prefsFlags = BuildLocalPrefsFlags();
@@ -409,8 +418,8 @@ bool HandleJoinMessage(net::Session& session,
                                       nickRemaining - nickFieldLen, &skin);
         if (skinFieldLen > 0 && !skin.empty()) {
             StoreSkinForSlot(senderSlot, std::move(skin));
-        } else if (skinFieldLen > 1) {
-            UE_LOGW("handshake: peer sent an invalid skin name (%zu bytes) -- ignored", skinFieldLen - 1);
+        } else if (skinFieldLen > 2) {
+            UE_LOGW("handshake: peer sent an invalid skin or outfit (%zu bytes) -- ignored", skinFieldLen);
         }
     }
     // The prefs flags follow the skin; absent, the defaults (visible) stand.

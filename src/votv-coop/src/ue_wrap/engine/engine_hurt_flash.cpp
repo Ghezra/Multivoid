@@ -4,6 +4,7 @@
 
 #include "ue_wrap/core/cached_obj_ref.h"
 #include "ue_wrap/core/call.h"
+#include "ue_wrap/core/log.h"
 #include "ue_wrap/core/reflection.h"
 #include "ue_wrap/core/sdk_profile.h"
 
@@ -22,6 +23,16 @@ namespace R = reflection;
 // material UFunctions (count, get, set).
 ue_wrap::CachedObjRef g_hurtMat;  // a slot-validated cache
 void* g_getNumMatFn = nullptr, *g_getMatFn = nullptr, *g_setMatFn = nullptr;
+ue_wrap::CachedObjRef g_faultComponent;
+HurtFlashFault g_fault = HurtFlashFault::None;
+bool g_disableGuard = false;
+
+bool TakeFault(void* comp, int32_t slot, HurtFlashFault fault) {
+    if (g_fault != fault || slot != 0 || !g_faultComponent.Is(comp)) return false;
+    g_fault = HurtFlashFault::None;
+    g_faultComponent.Reset();
+    return true;
+}
 
 void* ResolveHurtMat() {
     if (g_hurtMat.Alive()) return g_hurtMat.Raw();
@@ -35,6 +46,24 @@ void ResolveMatFns() {
     if (!g_getNumMatFn) g_getNumMatFn = R::FindFunction(c, L"GetNumMaterials");
     if (!g_getMatFn)    g_getMatFn    = R::FindFunction(c, L"GetMaterial");
     if (!g_setMatFn)    g_setMatFn    = R::FindFunction(c, L"SetMaterial");
+}
+
+bool WriteMaterial(void* comp, int32_t slot, void* material) {
+    if (!g_setMatFn) return false;
+    ParamFrame frame(g_setMatFn);
+    frame.Set<int32_t>(L"ElementIndex", slot);
+    frame.Set<void*>(L"Material", material);
+    return Call(comp, frame);
+}
+
+bool ReadMaterial(void* comp, int32_t slot, void*& material) {
+    if (!g_getMatFn) return false;
+    ParamFrame frame(g_getMatFn);
+    frame.Set<int32_t>(L"ElementIndex", slot);
+    if (!Call(comp, frame)) return false;
+    void* result = frame.Get<void*>(L"ReturnValue");
+    material = result && R::IsLive(result) ? result : nullptr;
+    return true;
 }
 
 // A material instance made at run time (MaterialInstanceDynamic): nothing but the override that
@@ -55,18 +84,23 @@ void SwapComponentMaterials(void* comp, void* mat, std::vector<SavedMaterial>& s
     int32_t num = 0;
     { ParamFrame f(g_getNumMatFn); if (Call(comp, f)) num = f.Get<int32_t>(L"ReturnValue"); }
     for (int32_t i = 0; i < num && i < 16; ++i) {
+        const bool injected = TakeFault(comp, i, HurtFlashFault::Read);
         void* orig = nullptr;
-        { ParamFrame f(g_getMatFn); f.Set<int32_t>(L"ElementIndex", i); if (Call(comp, f)) orig = f.Get<void*>(L"ReturnValue"); }
+        if (!injected && !ReadMaterial(comp, i, orig)) {
+            UE_LOGW("hurt flash: material read failed on %p slot %d", comp, i);
+            continue;
+        }
+        if (!orig && !(injected && g_disableGuard)) continue;
         SavedMaterial sm;
-        sm.component.Set(comp);  // comp validated at entry; orig fresh from GetMaterial
+        sm.component.Set(comp);
         sm.index = i;
         sm.original.Set(orig);
         // Held until the entry goes (types.h); a material both meshes share (a skin's face instance) is pinned once.
         if (IsRuntimeMaterial(orig) &&
-            std::none_of(saved.begin(), saved.end(), [orig](const SavedMaterial& e) { return e.pin.Raw() == orig; }))
-            sm.pin.Pin(orig);
-        saved.push_back(std::move(sm));
-        { ParamFrame f(g_setMatFn); f.Set<int32_t>(L"ElementIndex", i); f.Set<void*>(L"Material", mat); Call(comp, f); }
+            std::none_of(saved.begin(), saved.end(), [orig](const SavedMaterial& e) { return e.pin.Raw() == orig; }) &&
+            !sm.pin.Pin(orig)) continue;
+        if (WriteMaterial(comp, i, mat)) saved.push_back(std::move(sm));
+        else UE_LOGW("hurt flash: material write failed on %p slot %d", comp, i);
     }
 }
 
@@ -80,6 +114,12 @@ void* PuppetVisibleMesh(void* puppet, size_t off) {
 
 }  // namespace
 
+void SetHurtFlashDrillFault(void* component, HurtFlashFault fault, bool disableGuard) {
+    g_faultComponent.Set(component);
+    g_fault = fault;
+    g_disableGuard = disableGuard;
+}
+
 void* ResolveMaterialByName(const wchar_t* name) {
     if (!name) return nullptr;
     // A material instance constant first (most pak materials), then a base material, then an
@@ -92,7 +132,7 @@ void* ResolveMaterialByName(const wchar_t* name) {
     return (m && R::IsLive(m)) ? m : nullptr;
 }
 
-bool ApplyHurtFlashMaterial(void* puppet, std::vector<SavedMaterial>& saved) {
+bool ApplyHurtFlashMaterial(void* puppet, std::vector<SavedMaterial>& saved, void* outfit) {
     // Self-protecting: a non-empty `saved` means a flash is already applied, and a second apply
     // without a restore in between would re-read the hurt material as the original and stick it
     // permanently. The caller is edge-gated, but the guard makes the API safe for any caller.
@@ -101,38 +141,44 @@ bool ApplyHurtFlashMaterial(void* puppet, std::vector<SavedMaterial>& saved) {
     if (!hurtMat || !puppet || !R::IsLive(puppet)) return false;
     SwapComponentMaterials(PuppetVisibleMesh(puppet, P::off::ACharacter_Mesh), hurtMat, saved);
     SwapComponentMaterials(PuppetVisibleMesh(puppet, P::off::AmainPlayer_mesh_playerVisible), hurtMat, saved);
+    SwapComponentMaterials(outfit, hurtMat, saved);
     return !saved.empty();
 }
 
 void* PuppetBodyMaterial(void* puppet, bool playerVisible, int32_t slot) {
     void* comp = PuppetVisibleMesh(puppet, playerVisible ? P::off::AmainPlayer_mesh_playerVisible
                                                          : P::off::ACharacter_Mesh);
+    return ComponentMaterial(comp, slot);
+}
+
+void* ComponentMaterial(void* comp, int32_t slot) {
     ResolveMatFns();
-    if (!comp || !g_getMatFn) return nullptr;
-    ParamFrame f(g_getMatFn);
-    f.Set<int32_t>(L"ElementIndex", slot);
-    if (!Call(comp, f)) return nullptr;
-    void* m = f.Get<void*>(L"ReturnValue");
-    return (m && R::IsLive(m)) ? m : nullptr;
+    void* material = nullptr;
+    if (comp) ReadMaterial(comp, slot, material);
+    return material;
 }
 
 bool RestoreHurtFlashMaterial(void* /*puppet*/, std::vector<SavedMaterial>& saved) {
     ResolveMatFns();
-    if (g_setMatFn) {
-        for (const auto& s : saved) {
-            void* comp = s.component.Get();  // slot-validated
-            if (!comp) continue;  // component GC'd
-            // A run-time original is pinned for the window (SavedMaterial::pin), so it is here; an
-            // asset's material, if gone, reverts the slot to the mesh's own with null.
-            void* orig = s.original.Get();
-            ParamFrame f(g_setMatFn);
-            f.Set<int32_t>(L"ElementIndex", s.index);
-            f.Set<void*>(L"Material", orig);
-            Call(comp, f);
+    for (auto it = saved.begin(); it != saved.end();) {
+        if (void* comp = it->component.Get()) {
+            const bool injected = TakeFault(comp, it->index, HurtFlashFault::Restore);
+            void* orig = it->original.Get();
+            if ((injected || !orig || !WriteMaterial(comp, it->index, orig)) &&
+                !(injected && g_disableGuard)) {
+                ++it;
+                continue;
+            }
         }
+        if (void* pinned = it->pin.Raw()) {
+            const auto other = std::find_if(saved.begin(), saved.end(), [&](const SavedMaterial& s) {
+                return &s != &*it && s.original.Raw() == pinned;
+            });
+            if (other != saved.end()) other->pin = std::move(it->pin);
+        }
+        it = saved.erase(it);
     }
-    saved.clear();
-    return true;
+    return saved.empty();
 }
 
 // Eager-resolve the hurt material and the material UFunctions, so the first damage flash

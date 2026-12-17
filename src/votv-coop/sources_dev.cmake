@@ -1,8 +1,5 @@
 # votv-coop/sources_dev.cmake -- the developer drills and probes (src/coop/dev/), one per line.
-#
-# Split from sources.cmake when that list passed the 800-line cap: these are the instruments a
-# run arms by a [dev] row or a drill name, not the mod's own lanes, and they grow with every
-# drill. sources.cmake includes this and appends VOTVCOOP_DEV_SOURCES to VOTVCOOP_SOURCES.
+# sources.cmake appends VOTVCOOP_DEV_SOURCES to VOTVCOOP_SOURCES.
 
 set(VOTVCOOP_DEV_SOURCES
     src/coop/dev/rig_window.cpp
@@ -716,6 +713,7 @@ set(VOTVCOOP_DEV_SOURCES
     src/coop/dev/bucket_drill_alc.cpp
     src/coop/dev/bucket_drill_watch.cpp
     src/coop/dev/ragdoll_body_drill.cpp
+    src/coop/dev/ragdoll_body_drill_outfit.cpp
     src/coop/dev/ragdoll_body_drill_asset.cpp
     src/coop/dev/ragdoll_body_drill_cost.cpp
     src/coop/dev/ragdoll_body_drill_drive.cpp

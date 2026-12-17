@@ -86,6 +86,9 @@ bool SetAnimTickAlways(void* skeletalMeshComponent);
 // USkinnedMeshComponent::SetSkeletalMesh(NewMesh, bReinitPose=true), resolved on the owning class.
 // Game thread.
 bool SetSkeletalMesh(void* skeletalMeshComponent, void* skeletalMeshAsset);
+void* AddSkeletalLayer(void* actor, void* parent, void* mesh);
+bool BindSkeletalLayer(void* layer, void* parent);
+bool SetMaterialColor(void* mid, const FLinearColor& value);
 
 // USkeletalMeshComponent::SetAnimClass: assign and instantiate an AnimBP class. Game thread.
 bool SetAnimClass(void* skeletalMeshComponent, void* animBlueprintClass);
@@ -99,6 +102,7 @@ void* CreateDynamicMaterialInstance(void* component, int32_t elementIndex, void*
 // UMaterialInstanceDynamic::SetTextureParameterValue; the kel body materials expose their diffuse
 // as 'tex'. Game thread.
 bool SetTextureParameterValue(void* materialInstanceDynamic, const wchar_t* paramName, void* texture);
+void* GetTextureParameterValue(void* materialInstanceDynamic, const wchar_t* paramName);
 
 // UMaterialInstanceDynamic::SetScalarParameterValue. The name overload takes the parameter that
 // is already an FName on the actor holding the material (grime's cleanParameter, which differs

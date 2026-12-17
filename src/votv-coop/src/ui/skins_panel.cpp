@@ -52,6 +52,7 @@ const ui::f1_search::Entry kSearch[] = {
      "character model body outfit costume appearance look clothes dress scientist pak mannequin change swap"},
     {"Appearance", "Skins", "refresh_list", L10N_MARK("Refresh list"), nullptr,
      "reload rescan paks skins mods new files"},
+    {"Appearance", "Skins", "outfit", L10N_MARK("Outfit"), nullptr, "kerfur maid dress gamer"},
 };
 const ui::f1_search::Registrar kSearchReg(kSearch);
 
@@ -88,7 +89,10 @@ void Render() {
         PublishNamesForResolve(coop::skins::Entries(true));
     }
     const auto& entries = coop::skins::Entries();
-    const std::string current = coop::local_body::LocalSkinNameCopy();
+    namespace skins = coop::skins;
+    const std::string choice = coop::local_body::LocalSkinNameCopy();
+    const std::string current = skins::BaseSkin(choice);
+    const auto outfit = skins::OutfitOf(choice);
 
     ImGui::TextWrapped("%s", l10n::T("Your body skin -- what you see looking down and what others see. "
                                      "Your choice is saved and restored when you rejoin."));
@@ -106,6 +110,17 @@ void Render() {
         g_previews.clear();
     }
     ui::f1_search::Anchor("refresh_list");
+    ImGui::SameLine();
+    const char* outfits[] = {l10n::T("none"), l10n::T("maid")};
+    int selected = static_cast<int>(outfit);
+    ImGui::BeginDisabled(!skins::SupportsOutfit(current));
+    ImGui::SetNextItemWidth(ui::scale::S(100.f));
+    if (ImGui::Combo("##outfit", &selected, outfits, IM_ARRAYSIZE(outfits)))
+        coop::local_body::RequestSkin(skins::Appearance(current, static_cast<skins::Outfit>(selected)));
+    ImGui::EndDisabled();
+    ui::f1_search::Anchor("outfit");
+    ImGui::SameLine();
+    ImGui::TextColored(ImVec4(1.f, 1.f, 1.f, 1.f), "%s", l10n::T("Outfit"));
     ImGui::SameLine();
     char currentLine[256];
     l10n::Fmt(currentLine, sizeof(currentLine), l10n::T("current: %s"), current.c_str());
@@ -171,14 +186,14 @@ void Render() {
         // The chosen skin says so in a word: the tile's colour and border are only the second carrier.
         if (isCurrent) ui::status_label::StatusLabel(ui::status_label::Status::Ok, l10n::T("Current"));
 
-        if (clicked && !isCurrent) coop::local_body::RequestSkin(e.name);
+        if (clicked && !isCurrent) coop::local_body::RequestSkin(skins::Appearance(e.name, outfit));
         ImGui::EndGroup();
         ImGui::PopID();
     }
     // The live in-world mannequin preview -- show the hovered skin, else the
     // current one. Runs every frame this section is visible; skin_preview::Tick
     // (game thread) spawns/despawns the mannequin by this keep-alive.
-    coop::skin_preview::Activate(hoveredName.empty() ? current : hoveredName);
+    coop::skin_preview::Activate(hoveredName.empty() ? choice : skins::Appearance(hoveredName, outfit));
 }
 
 }  // namespace ui::skins_panel
