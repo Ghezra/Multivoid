@@ -251,6 +251,18 @@ cancelled. Achievements, notifications, the river teleport and the gear gift's b
 (`partials`: slot 1's walk-in of the fake Grays' box refused, the host's `trigger_sound2` run on both clients; red, both
 ran on the client alone).
 
+## The Evil's ending
+
+The refiner's decode of the "evil" signal spawns `theEvil_C` on the host. When its time runs out, its `checkForEvil` asks
+whether any drive, drive box or saved signal still holds "evil"; if one does (or its `force` is set), the run ends: the
+ending's achievement, the meta save, the evil screen, white noise and the CONVERTED game over. In a session the ending is
+every player's and closes no run (`coop/world/evil_ending_sync`): the host's yes tells every client whose world is up to
+play it (`EvilEnding`), a client's own Evil never judges, and each player is revived at the KPP gate after its game over
+and says so (`EvilEndDone`). Once every player has finished (a leaver is no longer waited for), each peer erases the
+evil: the "evil" rows of its drives, drive boxes, racks and saved signals are blanked, as the drive eraser blanks a
+drive, and the Evil is destroyed, so a later evil signal can begin the event again `[V]` (`evil_drill`: the client
+played and finished it, then neither peer held an evil row or an Evil; red `evil_erase_off`, both still did).
+
 ## Known limits
 
 A client's fridge knocks start one network trip after the host's: the host looks at its fridge every frame and sends a

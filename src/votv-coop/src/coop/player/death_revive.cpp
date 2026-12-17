@@ -11,6 +11,7 @@
 #include "coop/player/shelter_spot.h"
 #include "coop/session/net_pump.h"
 #include "coop/session/teleport_client.h"
+#include "coop/world/evil_ending_sync.h"
 #include "ue_wrap/actors/vitals.h"
 #include "ue_wrap/core/call.h"
 #include "ue_wrap/core/log.h"
@@ -770,6 +771,7 @@ void Tick(coop::net::Session& session, void* localPawn) {
         g_reviveRanThisDeath = true;
         g_lastReviveOk = RunRevive(session, localPawn);
         if (g_lastReviveOk) coop::revive_protection::Begin(localPawn);
+        if (g_lastReviveOk) coop::evil_ending_sync::OnRevived();  // the Evil's ending, finished by this player
         if (g_lastReviveOk) {
             g_armed.store(false, std::memory_order_release);
             g_cancelAtMs = 0;

@@ -17,6 +17,7 @@ set(VOTVCOOP_FORK_SOURCES
     src/coop/world/argy_spawner.cpp
     src/coop/world/church_state_sync.cpp
     src/coop/world/world_speed_sync.cpp
+    src/coop/world/evil_ending_sync.cpp
     src/coop/creatures/furfur_haunt.cpp
     src/coop/creatures/furfur_sight.cpp
     src/coop/world/agrav_sync.cpp

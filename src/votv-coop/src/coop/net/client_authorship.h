@@ -82,6 +82,7 @@ constexpr ClientAuthorship AuthorshipOf(ReliableKind k) {
     case ReliableKind::NestFeedAsk:
     case ReliableKind::ChildPropHitAsk:
     case ReliableKind::PingAsk:
+    case ReliableKind::EvilEndDone:
     case ReliableKind::GlueAsk:
     case ReliableKind::CoverIntent:
     case ReliableKind::FireExtIntent:
@@ -360,6 +361,7 @@ constexpr ClientAuthorship AuthorshipOf(ReliableKind k) {
     case ReliableKind::SkullzoneState:
     case ReliableKind::ChurchState:
     case ReliableKind::WorldSpeed:
+    case ReliableKind::EvilEnding:
     case ReliableKind::Ping:
     case ReliableKind::SnowballScale:
     case ReliableKind::ChildPropBreak:

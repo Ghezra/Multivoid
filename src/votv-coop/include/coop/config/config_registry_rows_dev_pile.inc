@@ -144,6 +144,13 @@ CFG_FLAG(event_replay_drill, "event_replay_drill", "dev", false, "VOTVCOOP_EVENT
     "Drill (BOTH peers): the host fires arirSignal, looker_0-1, arirGraff_0 and starRain. The host says `rig: VERDICT "
     "event-replay`: PASS when the client's forced sky objects and graffiti grew as the host's and it replayed a shower. "
     "Red: event_replay_off=1 on the client. Lines tagged [REPLAY].")
+CFG_FLAG(evil_erase_off, "evil_erase_off", "dev", false, "VOTVCOOP_EVIL_ERASE_OFF",
+    "Developer red: never set. Once every player has finished the Evil's ending, nothing is erased: the evil stays on "
+    "the drives and the Evil stays, so evil_drill must FAIL.")
+CFG_FLAG(evil_drill, "evil_drill", "dev", false, "VOTVCOOP_EVIL_DRILL",
+    "Drill (BOTH peers): the host puts the evil signal on a drive and spawns the Evil, timed out; every player must play "
+    "its ending and be revived, and then no peer may hold an evil row or an Evil ('rig: VERDICT evil'). Red: "
+    "evil_erase_off.")
 CFG_FLAG(wake_at_bed, "wake_at_bed", "dev", false, "VOTVCOOP_WAKE_AT_BED",
     "Developer red: never set. An ending's revive wakes beside the base's bed at all times, as before the gate, so the "
     "death test's landing (it wants the KPP gate when the world holds no Bad Sun) must FAIL.")

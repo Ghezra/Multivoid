@@ -1909,6 +1909,12 @@ enum class ReliableKind : uint16_t {
     // HOST->ALL: a player's ping, by its slot and point (coop/comms/ping): each peer draws the ring and says the chat
     // line. Transient: a joiner gets none. Never relayed; not pre-world. PingPayload.
     Ping = 547,
+    // HOST->ALL: the Evil's ending (coop/world/evil_ending_sync): op Play, every player plays it; op Erase, every player
+    // has finished and each peer erases the evil. Transient: a joiner gets none. Never relayed. EvilEndingPayload.
+    EvilEnding = 548,
+    // CLIENT->HOST: this client's player finished the Evil's ending (coop/world/evil_ending_sync), op Done. Never
+    // relayed. EvilEndingPayload.
+    EvilEndDone = 549,
     // CLIENT->HOST a glue point its player's glue bottle left on a prop (coop/props/joint_sync): the host judges it and
     // makes it on its copy of that prop, sent to all as GlueBorn. Never relayed; not pre-world. GlueBornPayload.
     GlueAsk = 484,
@@ -4284,6 +4290,14 @@ struct PingPayload {
     float   at[3];   // 12 -- the point, world cm
 };
 static_assert(sizeof(PingPayload) == 16, "PingPayload must be 16 bytes");
+
+// The Evil's ending (EvilEnding, EvilEndDone): what the sender says.
+inline constexpr uint8_t kEvilEndPlay = 1, kEvilEndErase = 2, kEvilEndDone = 3;
+struct EvilEndingPayload {
+    uint8_t op;      // 1 -- kEvilEndPlay, kEvilEndErase (the host's) or kEvilEndDone (a client's)
+    uint8_t pad[3];  // 3 -- 0
+};
+static_assert(sizeof(EvilEndingPayload) == 4, "EvilEndingPayload must be 4 bytes");
 
 // The host's world speed (WorldSpeed): its global time dilation.
 struct WorldSpeedPayload {

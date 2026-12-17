@@ -33,6 +33,7 @@
 #include "coop/world/weather_redsky.h"
 #include "coop/world/creature_event_relay.h"
 #include "coop/world/weather_badsun.h"
+#include "coop/world/evil_ending_sync.h"
 #include "coop/world/weather_sync.h"
 
 #include "ue_wrap/core/game_thread.h"
@@ -330,6 +331,19 @@ bool HandleWorldEvent(const net::Session::ReliableMessage& msg) {
             break;
         }
         coop::save_notice::OnWorldSaved(sp);
+        break;
+    }
+    case net::ReliableKind::EvilEnding:    // HOST->CLIENT -- the Evil's ending (coop/world/evil_ending_sync)
+    case net::ReliableKind::EvilEndDone: {  // CLIENT->HOST -- a client finished it
+        if (msg.payloadLen != sizeof(net::EvilEndingPayload)) {
+            UE_LOGW("event_feed: %s dropped (length %zu)", msg.kind == net::ReliableKind::EvilEnding ? "EvilEnding" : "EvilEndDone",
+                    static_cast<size_t>(msg.payloadLen));
+            break;
+        }
+        net::EvilEndingPayload p{};
+        std::memcpy(&p, msg.payload, sizeof(p));
+        if (msg.kind == net::ReliableKind::EvilEnding) coop::evil_ending_sync::OnEnding(p.op);
+        else if (p.op == net::kEvilEndDone) coop::evil_ending_sync::OnDone(msg.senderPeerSlot);
         break;
     }
     case net::ReliableKind::CommandRequest: {

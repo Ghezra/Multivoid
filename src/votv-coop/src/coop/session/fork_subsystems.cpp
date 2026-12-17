@@ -73,6 +73,7 @@
 #include "coop/world/argy_spawner.h"       // the argy ritual's spawner, the host's for every player
 #include "coop/world/church_state_sync.h"  // the angry church's anger and harvests, the host's
 #include "coop/world/world_speed_sync.h"  // a time clock's world speed, the host's
+#include "coop/world/evil_ending_sync.h"  // the Evil's ending, every player's, its evil erased after
 #include "coop/creatures/nest_feed.h"       // a feed of Wolfgang's egg pile, the host's
 #include "coop/world/anomaly_ask.h"       // a client asks the host to run an Anomalous act
 #include "coop/world/arir_rep_sync.h"   // the Arirals' reputation is the host's
@@ -150,6 +151,7 @@ void Install(coop::net::Session& session) {
     coop::argy_spawner::Install(&session);    // the argy ritual's spawner, for every player
     coop::church_state_sync::Install(&session);  // the angry church's anger and harvests
     coop::world_speed_sync::Install(&session);   // a time clock's world speed
+    coop::evil_ending_sync::Install(&session);   // the Evil's ending, every player's
     coop::nest_feed::Install(&session);       // a feed of Wolfgang's egg pile
     coop::furfur_haunt::Install(&session);   // the player each Furfur haunts
     coop::wolfgang_sync::Install(&session);  // Wolfgang is the host's
@@ -186,6 +188,7 @@ void DisconnectSlot(coop::net::Session& session, int slot) {
     coop::kerfur_hold_sync::OnPeerLeftSlot(slot);
     coop::erie_sync::OnPeerLeftSlot(slot);
     coop::camera_watch_sync::OnPeerLeftSlot(slot);  // the leaver watches nothing
+    coop::evil_ending_sync::OnPeerLeftSlot(slot);  // the Evil's ending waits for it no more
 }
 
 void ConnectReplayForSlot(int slot) {
