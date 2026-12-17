@@ -144,6 +144,9 @@ CFG_FLAG(event_replay_drill, "event_replay_drill", "dev", false, "VOTVCOOP_EVENT
     "Drill (BOTH peers): the host fires arirSignal, looker_0-1, arirGraff_0 and starRain. The host says `rig: VERDICT "
     "event-replay`: PASS when the client's forced sky objects and graffiti grew as the host's and it replayed a shower. "
     "Red: event_replay_off=1 on the client. Lines tagged [REPLAY].")
+CFG_FLAG(wake_at_bed, "wake_at_bed", "dev", false, "VOTVCOOP_WAKE_AT_BED",
+    "Developer red: never set. An ending's revive wakes beside the base's bed at all times, as before the gate, so the "
+    "death test's landing (it wants the KPP gate when the world holds no Bad Sun) must FAIL.")
 CFG_FLAG(blink_drill, "blink_drill", "dev", false, "VOTVCOOP_BLINK_DRILL",
     "Drill (BOTH peers): the host spawns a blinking oil lamp, lit, beside itself; once it has flickered five times the client "
     "says how often its copy went dark by the host's state and by its own roll ('rig: VERDICT blink'). Red: lamp_blink_own.")

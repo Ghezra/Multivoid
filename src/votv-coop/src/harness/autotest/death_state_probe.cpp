@@ -9,6 +9,7 @@
 
 #include "coop/player/death_revive.h"
 #include "coop/player/players_registry.h"
+#include "coop/world/weather_badsun.h"
 #include "ue_wrap/actors/sleep.h"
 #include "ue_wrap/actors/vitals.h"
 #include "ue_wrap/core/call.h"
@@ -570,9 +571,13 @@ LandingJudgement JudgeRevivedLanding(const DeathSnapshot& s, float toleranceCm) 
     j.distCm = std::sqrt(dx * dx + dy * dy + dz * dz);
     // Cold path (once per verdict): the lookup is the one the revive itself ran.
     const bool bedExists = ue_wrap::sleep::NearestBed({P::name::kKPPSpawnX, P::name::kKPPSpawnY, P::name::kKPPSpawnZ}) != nullptr;
-    const coop::shelter_spot::Kind want = (bedExists && !coop::shelter_spot::BedLookupDisabled())
-                                               ? coop::shelter_spot::Kind::Bed
-                                               : coop::shelter_spot::Kind::KppFallback;
+    // An ending wakes at the gate; with a Bad Sun in the world, beside the bed (or the KPP when there is none).
+    bool badSun = false;
+    coop::weather_badsun::ReadLocalBadSun(badSun);
+    const coop::shelter_spot::Kind want = !badSun ? coop::shelter_spot::Kind::Gate
+                                          : (bedExists && !coop::shelter_spot::BedLookupDisabled())
+                                              ? coop::shelter_spot::Kind::Bed
+                                              : coop::shelter_spot::Kind::KppFallback;
     j.pass = j.distCm <= toleranceCm && t.kind == want;
     std::snprintf(j.detail, sizeof(j.detail),
                   "target=%s (want %s; bed in world=%d) at (%.0f,%.0f,%.0f), the pawn %.0f cm from it (tol %.0f) -- "

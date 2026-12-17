@@ -3,6 +3,8 @@
 #include "coop/player/shelter_spot.h"
 
 #include "coop/config/config.h"
+#include "coop/config/config_registry.h"
+#include "coop/world/weather_badsun.h"
 #include "ue_wrap/actors/sleep.h"
 #include "ue_wrap/core/log.h"
 #include "ue_wrap/core/sdk_profile_names.h"
@@ -59,7 +61,7 @@ Target Fallback(const char* why) {
 }  // namespace
 
 const char* KindName(Kind k) {
-    return k == Kind::Bed ? "bed" : k == Kind::KppFallback ? "kpp-fallback" : "none";
+    return k == Kind::Bed ? "bed" : k == Kind::KppFallback ? "kpp-fallback" : k == Kind::Gate ? "gate" : "none";
 }
 
 Target Choose(void* pawn) {
@@ -88,6 +90,13 @@ Target Choose(void* pawn) {
         return {Kind::Bed, floorAt.X, floorAt.Y, floorAt.Z + halfH};
     }
     return Fallback("no NavMesh point clear of the bed's box on any side");
+}
+
+Target WakeSpot(void* pawn) {
+    static const bool s_atBed = coop::config::ResolveFlag(coop::config_registry::rows::wake_at_bed);
+    bool badSun = false;
+    if (s_atBed || (coop::weather_badsun::ReadLocalBadSun(badSun) && badSun)) return Choose(pawn);
+    return {Kind::Gate, P::name::kKPPSpawnX, P::name::kKPPSpawnY, P::name::kKPPSpawnZ};
 }
 
 bool BedLookupDisabled() {

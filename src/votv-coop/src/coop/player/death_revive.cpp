@@ -465,11 +465,10 @@ bool RunRevive(coop::net::Session& session, void* pawn) {
     //    forceGetUp (a latent delay that re-reads dead) and not wakeup (refuses while dead).
     const bool wokeUp = E::ForceMainPlayerWakeup(pawn);
 
-    // 4. Reposition to a floor point beside the base's bed (shelter_spot), not spawnLocation, which
-    //    is just the transform at level start and can be kilometres from the corpse after a long
-    //    session, and not the open-sky KPP, where the Bad Sun event kills the revived player again.
-    //    The KPP is the fallback when no bed or NavMesh point is found.
-    coop::shelter_spot::Target target = coop::shelter_spot::Choose(pawn);
+    // 4. Reposition: an ending is woken from at the KPP gate, the facility's checkpoint (shelter_spot::WakeSpot), or
+    //    beside the base's bed while the world holds a Bad Sun, which kills a player on the open-sky gate again. Not
+    //    spawnLocation, the transform at level start, which a long session leaves kilometres from the corpse.
+    coop::shelter_spot::Target target = coop::shelter_spot::WakeSpot(pawn);
     // A death in a dimension revives where its trip set off (coop/player/level_visit), as the game's reload of it does.
     coop::level_visit::TakeDeathHome(target.x, target.y, target.z);
     g_lastTarget = target;
