@@ -3,6 +3,8 @@
 #include "sibling_drill_arms.h"  // co-located private header
 
 #include "coop/creatures/served_player.h"
+#include "coop/element/registry.h"
+#include "coop/player/players_registry.h"
 #include "coop/props/prop_act_state.h"
 #include "coop/world/explosion_sync.h"
 #include "ue_wrap/core/call.h"
@@ -10,6 +12,7 @@
 #include "ue_wrap/core/reflection.h"
 #include "ue_wrap/engine/engine.h"
 #include "ue_wrap/engine/engine_component.h"
+#include "ue_wrap/engine/engine_mainplayer.h"
 #include "ue_wrap/engine/hit_result.h"
 
 #include <cmath>
@@ -37,6 +40,10 @@ bool ReadInt(void* a, const wchar_t* field, State& s) {
 bool Same(const State& a, const State& b) { return a.v[0] == b.v[0] && a.v[1] == b.v[1] && a.v[2] == b.v[2]; }
 
 namespace {
+bool CallHolder(void* held, const wchar_t* fn, void* player) {
+    ue_wrap::ParamFrame f(held ? R::FindDispatchFunctionCached(R::ClassOf(held), fn) : nullptr);
+    return f.valid() && f.Set<void*>(L"player", player) && ue_wrap::Call(held, f);
+}
 bool RowIs(void* o, const wchar_t* row) {
     static const int32_t off = [] { void* c = R::FindClass(L"prop_C"); return c ? R::FindPropertyOffset(c, L"name") : -1; }();
     if (!row) return true;
@@ -129,6 +136,55 @@ void EggPrep(void* p) {
 constexpr const char* kBlastWhat = "the blast's prop left, the host's made (the client's applied), the client's dissolved";
 constexpr float kFar = 6000.f;
 
+// Births by a spot: v0 those of `cls` within 10 m with an element id (the shared ones), v1 those with none (a copy's own),
+// v2 the arm's prop is still there. The spot is the prop's, kept once it is gone.
+bool ReadBorn(void* a, const wchar_t* cls, State& s) {
+    static FVector spot{};
+    static bool    have = false;
+    if (a && E::TryGetActorLocation(a, spot)) have = true;
+    if (!have) return false;
+    int shared = 0, own = 0;
+    for (void* o : R::FindObjectsByClass(cls)) {
+        FVector p{};
+        if (!o || !R::IsLive(o) || R::NameStartsWith(R::NameOf(o), L"Default__") || !E::TryGetActorLocation(o, p)) continue;
+        const float dx = p.X - spot.X, dy = p.Y - spot.Y, dz = p.Z - spot.Z;
+        if (dx * dx + dy * dy + dz * dz > 1000.f * 1000.f) continue;
+        if (coop::element::Registry::Get().EidForActor(o) == coop::element::kInvalidId) ++own; else ++shared;
+    }
+    s.v[0] = static_cast<float>(shared);
+    s.v[1] = static_cast<float>(own);
+    s.v[2] = a ? 1.f : 0.f;
+    return true;
+}
+bool ReadPlushes(void* a, State& s) { return ReadBorn(a, L"prop_erieplush_supereater_C", s); }
+bool ReadFish(void* a, State& s) { return ReadBorn(a, L"prop_C", s); }
+bool ReadSoftGuns(void* a, State& s) { return ReadBorn(a, L"prop_physgun_soft_C", s); }
+// A gun's shot from the client's hand: the host gained a shared birth and the client holds none of its own.
+bool JudgeShot(const State& before, const State& now, const State& client) {
+    return now.v[0] > before.v[0] && client.v[0] >= 1.f && client.v[1] == 0.f;
+}
+// A conversion: the prop left both, its result is the host's on both and no copy made its own.
+bool JudgeConverted(const State&, const State& now, const State& client) {
+    return now.v[2] == 0.f && now.v[0] >= 1.f && client.v[2] == 0.f && client.v[0] >= 1.f && client.v[1] == 0.f;
+}
+// One pull of the held gun's trigger: its use (one shot now, more every 0.2 s while held) and its release.
+bool Shoot(void*) {
+    void* const me = coop::players::Registry::Get().Local();
+    E::MainPlayerGrabState g{};
+    if (!me || !E::ReadMainPlayerGrabState(me, g) || !g.holdingActor) return false;
+    const bool used = CallHolder(g.holdingActor, L"playerHandUse_RMB", me);
+    CallHolder(g.holdingActor, L"playerHandRelease_RMB", me);
+    return used;
+}
+// A charge one short of its 250th, which spawns a soft physgun in its place.
+bool Charge(void* gun) {
+    const int32_t off = R::FindPropertyOffset(R::ClassOf(gun), L"charges");
+    if (off >= 0) *reinterpret_cast<int32_t*>(static_cast<char*>(gun) + off) = 249;
+    return Call0(gun, L"microwaveElec");
+}
+void HostCharge(void* gun) { UE_LOGI("[SIBLING] host: the gravity gun's charge ran=%d", Charge(gun) ? 1 : 0); }
+constexpr const char* kShotWhat = "the client's shot: shared births by it, own ones, the prop there; the host's before, now, and the client's";
+
 // boar: the host's gray boar, laid before slot 1's puppet, steers at the nearest player: its camera reads are answered with the
 // client's body (v0 the host's count of such answers; the client's read is 0).
 bool ReadCamAnswers(void*, State& s) {
@@ -214,6 +270,11 @@ const Arm kMore[] = {
     {"popcorn", L"prop_popcorn_C", nullptr, &ReadBlast, &JudgeOneBlast, kBlastWhat, &PopcornPrep, nullptr, nullptr, &HostWaves, kFar},
     {"egg", L"prop_cf_egg_C", nullptr, &ReadBlast, &JudgeOneBlast, kBlastWhat, &EggPrep, nullptr, nullptr, &HostWave, kFar},
     {"grenade", L"prop_grenade_a_C", nullptr, &ReadBlast, &JudgeOneBlast, kBlastWhat, nullptr, nullptr, nullptr, nullptr, kFar},
+    {"erie", L"prop_erieGun_C", &Shoot, &ReadPlushes, &JudgeShot, kShotWhat, nullptr, L"erie", L"prop_erieGun_C"},
+    {"fish", L"prop_fishGun_C", &Shoot, &ReadFish, &JudgeShot, kShotWhat, nullptr, L"fish", L"prop_fishGun_C"},
+    {"gravgun", L"prop_gravgun_C", &Charge, &ReadSoftGuns, &JudgeConverted,
+     "a charge on each copy: soft physguns by it shared, own, the gravity gun there; the host's before, now, and the client's",
+     nullptr, nullptr, nullptr, &HostCharge},
     {"boar", L"prop_boarGray_C", nullptr, &ReadCamAnswers, &JudgeServed,
      "the boar's camera reads answered with the client's body: the host's count before, now, and the client's"},
     {"stick_screwdriver", L"prop_screwdriver_C", nullptr, &ReadFrozen, &JudgeStuck, kStickWhat, nullptr, nullptr, nullptr,

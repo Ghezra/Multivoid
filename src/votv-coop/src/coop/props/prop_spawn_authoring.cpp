@@ -96,6 +96,8 @@ bool GunShotFrame(void* fn) {
 // comet, a charged soft physgun's gravity gun. Any function of its class is a frame of its holder's use, and only the player
 // holding it runs one (a client refuses a world soft physgun's tick, coop/props/prop_act_touch).
 bool HandToolFrame(void* fn) {
+    static const bool off = coop::config::ResolveFlag(coop::config_registry::rows::hand_tool_author_off);
+    if (off) return false;  // dev red of the sibling drill's gun arms, never set
     static const wchar_t* const kTools[] = {L"prop_erieGun_C", L"prop_fishGun_C", L"prop_rifleComet_C", L"prop_physgun_soft_C"};
     for (void* c = fn ? R::OuterOf(fn) : nullptr; c; c = R::SuperStructOf(c))
         for (const wchar_t* t : kTools)
