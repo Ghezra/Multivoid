@@ -4,6 +4,9 @@
 #include "coop/interactables/battery_charger_sync.h"
 
 #include "coop/element/registry.h"
+#include "coop/net/intent_bucket.h"
+#include "coop/net/net_clock.h"
+#include "coop/net/refusal_tally.h"
 #include "coop/net/protocol.h"
 #include "coop/net/session.h"
 #include "coop/player/players_registry.h"
@@ -166,6 +169,10 @@ struct Sent {
 };
 std::unordered_map<void*, Sent> g_sent;
 uint32_t g_rowsSent = 0, g_puts = 0, g_takes = 0, g_refused = 0;
+// HOST: each sender's puts and takes at a hand's pace; refusals summed per window.
+constexpr N::IntentBudget kBudget{6.0f, 3.0f};
+N::IntentBucket g_bucket[N::kMaxPeers];
+N::RefusalTally g_refusals{"battery_charger_sync"};
 
 // Whether `now` is a row to send against what was told: a slot filled or emptied, plugged or powered changed, or a
 // charge moved by kChargeEps once kChargeGapMs has passed.
@@ -333,6 +340,7 @@ void SettleWatches() {
 void Install(coop::net::Session* session) { g_session.store(session, std::memory_order_release); }
 
 void Tick() {
+    g_refusals.Flush(N::RefusalTally::Clock::now());
     N::Session* s = g_session.load(std::memory_order_acquire);
     if (!s || !s->running() || !s->connected()) return;
     SettleWatches();
@@ -359,12 +367,13 @@ void OnPeerWorldReady(int slot) {
 
 void OnIntent(int slot, const coop::net::ChargerIntentPayload& p) {
     N::Session* s = g_session.load(std::memory_order_acquire);
-    if (!s || !IsHost()) return;
+    if (!s || !IsHost() || slot <= 0 || slot >= static_cast<int>(N::kMaxPeers)) return;
     Refresh();
     void* const ch = ActorOf(p.eid);
     const bool put = p.op == N::kChargerPut;
     const char* why = nullptr;
-    if (!Ready()) why = "the charger's fields did not resolve";
+    if (!g_bucket[slot].Take(kBudget, N::NowMs())) why = "past the slot's budget";
+    else if (!Ready()) why = "the charger's fields did not resolve";
     else if (!ch || !IsCharger(ch)) why = "the host holds no such charger";
     else if (!coop::element::IntentTarget::ForClientIntent(*s, static_cast<uint8_t>(slot), kReachCm).Authorize(ch))
         why = "out of the sender's reach";
@@ -372,8 +381,7 @@ void OnIntent(int slot, const coop::net::ChargerIntentPayload& p) {
     else if (!put && At<float>(ch, g_l.slot[p.slot]) < 0.f) why = "the slot is empty";
     if (why) {
         ++g_refused;
-        UE_LOGI("battery_charger_sync: slot %d's %s of slot %u on charger eid=%u refused: %s", slot, put ? "put" : "take",
-                static_cast<unsigned>(p.slot), p.eid, why);
+        g_refusals.Note(static_cast<uint8_t>(slot), why, N::RefusalTally::Clock::now());
         if (put) Refund(slot, p.charge);
         g_sent.erase(ch);   // the sender's copy ran its own put: the host's row is owed to it again
         HostRow(ch);
@@ -440,6 +448,8 @@ void OnDisconnect() {
     g_sent.clear();
     g_parked.clear();
     g_rowsSent = g_puts = g_takes = g_refused = g_applied = g_asked = g_given = 0;
+    for (N::IntentBucket& b : g_bucket) b.Reset();
+    g_refusals.Clear();
 }
 
 }  // namespace coop::battery_charger_sync

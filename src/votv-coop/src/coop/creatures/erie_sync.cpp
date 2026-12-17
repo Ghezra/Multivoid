@@ -18,6 +18,9 @@
 #include "coop/element/registry.h"
 #include "coop/items/save_record_wire.h"
 #include "coop/net/blob_chunks.h"
+#include "coop/net/intent_bucket.h"
+#include "coop/net/net_clock.h"
+#include "coop/net/refusal_tally.h"
 #include "coop/net/protocol.h"
 #include "coop/net/session.h"
 #include "coop/player/players_registry.h"
@@ -81,6 +84,10 @@ int g_bypass = 0;   // reserved for a run of the game's own body on this copy by
 int g_pickUps = 0;
 ue_wrap::CachedObjRef g_food;
 uint32_t g_asked = 0, g_done = 0, g_refused = 0;
+// HOST: each sender's asks (a feed, a hit, a cut, a take, a landing) at a hand's pace; refusals summed per window.
+constexpr N::IntentBudget kBudget{8.0f, 4.0f};
+N::IntentBucket g_bucket[N::kMaxPeers];
+N::RefusalTally g_refusals{"erie_sync"};
 // CLIENT: the drag this player carries, its last place and how it flew.
 ue_wrap::CachedObjRef g_drag;
 void* g_dragRaw = nullptr;              // the same, by address and slot: at its end the ref reads null
@@ -370,6 +377,7 @@ void Install(N::Session* session) {
 }
 
 void Tick() {
+    g_refusals.Flush(N::RefusalTally::Clock::now());
     if (!g_session || !g_session->running()) return;
     static auto s_sweep = std::chrono::steady_clock::now();
     const auto now = std::chrono::steady_clock::now();
@@ -397,6 +405,13 @@ void OnAskChunk(const N::BlobChunkPayload& p, int senderSlot) {
                                      W::RdU8(b, o, lfollow) && std::isfinite(lx) && std::isfinite(ly) && std::isfinite(lz) &&
                                      std::isfinite(lyaw))) &&
                     o == b.size();
+    const auto tnow = N::RefusalTally::Clock::now();
+    if (ok && !g_bucket[senderSlot].Take(kBudget, N::NowMs())) {
+        ++g_refused;
+        g_refusals.Note(static_cast<uint8_t>(senderSlot), "past the slot's budget", tnow);
+        if (op == kFeed || op == kTake) Answer(senderSlot, kRefused, 0.f);
+        return;
+    }
     if (ok && op == kLand) {
         void* const body = Puppet(senderSlot);
         ue_wrap::FVector pb{};
@@ -415,7 +430,7 @@ void OnAskChunk(const N::BlobChunkPayload& p, int senderSlot) {
     const auto reach = EL::IntentTarget::ForClientIntent(*g_session, static_cast<uint8_t>(senderSlot), kReachCm);
     if (!erie || !puppet || !reach.Authorize(erie)) {
         ++g_refused;
-        UE_LOGW("erie_sync: HOST slot %d's ask refused (%s)", senderSlot, !ok ? "malformed" : !erie ? "no such Erie" : "out of reach");
+        g_refusals.Note(static_cast<uint8_t>(senderSlot), !ok ? "malformed" : !erie ? "no such Erie" : "out of reach", tnow);
         if (ok && op == kFeed) Answer(senderSlot, kRefused, 0.f);
         return;
     }
@@ -423,6 +438,7 @@ void OnAskChunk(const N::BlobChunkPayload& p, int senderSlot) {
     if (op == kTake) {
         if (!CarryActive() || g_carry[senderSlot].on) {
             ++g_refused;
+            g_refusals.Note(static_cast<uint8_t>(senderSlot), "a take while carrying, or carrying off", tnow);
             Answer(senderSlot, kRefused, 0.f);
             return;
         }
@@ -532,6 +548,8 @@ void OnDisconnect() {
     if (g_asked || g_done || g_refused)
         UE_LOGI("erie_sync: session end -- asked %u, done %u, refused %u", g_asked, g_done, g_refused);
     g_asked = g_done = g_refused = 0;
+    for (N::IntentBucket& b : g_bucket) b.Reset();
+    g_refusals.Clear();
     g_asmAsk.Clear();
     g_asmAnswer.Clear();
     g_food.Set(nullptr);

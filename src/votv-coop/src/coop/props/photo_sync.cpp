@@ -18,6 +18,7 @@
 #include "coop/net/intent_queue.h"
 #include "coop/net/net_clock.h"
 #include "coop/net/protocol.h"
+#include "coop/net/refusal_tally.h"
 #include "coop/net/session.h"
 #include "coop/player/hand_item.h"
 #include "coop/player/players_registry.h"
@@ -344,9 +345,9 @@ struct Slot {
     N::IntentQueue<N::PhotoAskPayload> queue;
     uint32_t grantSeq = 0;      // the ask whose capture is to be filed; 0 for none
     uint64_t grantUntil = 0;
-    uint64_t nextSayMs = 0, nextUnaskedSayMs = 0;
 };
 coop::roster_ledger::PerSlotState<Slot> g_slots;
+N::RefusalTally g_refusals{"photo_sync"};
 
 void Answer(uint8_t slot, uint32_t seq, uint8_t result) {
     N::PhotoGrantPayload p{};
@@ -355,18 +356,12 @@ void Answer(uint8_t slot, uint32_t seq, uint8_t result) {
     g_session->SendReliableToSlot(slot, N::ReliableKind::PhotoGrant, &p, sizeof(p));
 }
 
-// A refusal: counted, said once per slot per kRefusalSayMs, answered, and the refusal cue for a hand the asker thought
+// A refusal: counted, summed per window by the tally, answered, and the refusal cue for a hand the asker thought
 // held a printer camera. The asker's copy changed nothing (its makePhoto was cancelled, its paper not taken).
 void RefuseAsk(uint8_t slot, uint32_t seq, Why why) {
     ++g_counts.refused;
     g_counts.lastWhy = static_cast<uint8_t>(why);
-    Slot& sl = g_slots[slot];
-    const uint64_t now = N::NowMs();
-    if (now >= sl.nextSayMs) {
-        sl.nextSayMs = now + kRefusalSayMs;
-        UE_LOGW("photo_sync: HOST slot %u's print (ask %u) refused -- %s (#%u this session)", static_cast<unsigned>(slot),
-                seq, WhyName(why), g_counts.refused);
-    }
+    g_refusals.Note(slot, WhyName(why), N::RefusalTally::Clock::now());
     Answer(slot, seq, N::kPhotoRefused);
     if (why == Why::NotHeld) coop::hand_verb_deny::Deny(*g_session, slot);
 }
@@ -408,11 +403,7 @@ void OnCapture(int slot, uint32_t seq, const std::vector<uint8_t>& pic) {
     const bool granted = sl.grantSeq != 0 && sl.grantSeq == seq && now < sl.grantUntil;
     if (!granted && !GrantOff()) {
         ++g_counts.unasked;
-        if (now >= sl.nextUnaskedSayMs) {
-            sl.nextUnaskedSayMs = now + kRefusalSayMs;
-            UE_LOGW("photo_sync: HOST slot %d sent a capture (id %u, %zu bytes) the host never granted -- dropped (#%u)", slot,
-                    seq, pic.size(), g_counts.unasked);
-        }
+        g_refusals.Note(static_cast<uint8_t>(slot), "a capture the host never granted", N::RefusalTally::Clock::now());
         return;
     }
     if (granted) sl.grantSeq = 0;
@@ -487,6 +478,7 @@ void Install(N::Session* session) {
 }
 
 void Tick() {
+    g_refusals.Flush(N::RefusalTally::Clock::now());
     SettleWatches();
     if (!g_due.empty()) RunDue();
     if (!IsHost()) return;
@@ -619,6 +611,7 @@ void OnDisconnect() {
     g_published.clear();
     g_applying = g_noPaper = nullptr;
     g_counts = dev::Counts{};
+    g_refusals.Clear();
 }
 
 namespace dev {

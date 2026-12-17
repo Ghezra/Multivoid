@@ -6,6 +6,9 @@
 #include "coop/config/config_registry.h"
 #include "coop/element/intent_authority.h"
 #include "coop/element/registry.h"
+#include "coop/net/intent_bucket.h"
+#include "coop/net/net_clock.h"
+#include "coop/net/refusal_tally.h"
 #include "coop/net/protocol.h"
 #include "coop/net/session.h"
 #include "coop/player/players_registry.h"
@@ -245,10 +248,15 @@ void OnApplyPost(const sg::Call& c) {
     if (IsHost() && c.object) HostAnnounce(c.object);
 }
 
+// HOST: each sender's picks at the picker's own pace (its 50 ms merge, so 20 a second); refusals summed per window.
+constexpr N::IntentBudget kBudget{20.0f, 20.0f};
+N::IntentBucket g_bucket[N::kMaxPeers];
+N::RefusalTally g_refusals{"kerfur_color_sync"};
+
 // A refused pick: the host's colour, to the sender alone, so a copy that drifted is put back.
-void Refuse(int slot, const char* why, void* actor, uint32_t eid) {
+void Refuse(int slot, const char* why, void* actor, uint32_t /*eid*/) {
     ++g_intentsRefused;
-    UE_LOGI("kerfur_color_sync: slot %d's pick on eid=%u refused: %s", slot, eid, why);
+    g_refusals.Note(static_cast<uint8_t>(slot), why, N::RefusalTally::Clock::now());
     N::KerfurColorPayload p{};
     if (actor && MakePayload(actor, p)) SendTo(slot, p);
 }
@@ -283,6 +291,7 @@ void SettleWatches() {
 void Install(coop::net::Session* session) { g_session.store(session, std::memory_order_release); }
 
 void Tick() {
+    g_refusals.Flush(N::RefusalTally::Clock::now());
     N::Session* s = g_session.load(std::memory_order_acquire);
     if (!s || !s->running()) return;
     ResolveClasses();
@@ -309,6 +318,8 @@ void OnIntent(int senderSlot, const coop::net::KerfurColorIntentPayload& p) {
     if (!IsHost()) return;
     void* const actor = ActorOf(p.eid);
     const Painted* const k = PaintedOf(actor);
+    if (senderSlot <= 0 || senderSlot >= static_cast<int>(N::kMaxPeers)) return;
+    if (!g_bucket[senderSlot].Take(kBudget, N::NowMs())) return Refuse(senderSlot, "past the slot's budget", actor, p.eid);
     if (!actor || !k) return Refuse(senderSlot, "the host holds no such coloured prop", actor, p.eid);
     void* const fn = R::FindDispatchFunctionCached(R::ClassOf(actor), L"intComs_applyColor");
     if (!fn) return Refuse(senderSlot, "its class takes no picked colour", actor, p.eid);
@@ -354,6 +365,8 @@ void OnDisconnect() {
             static_cast<unsigned long long>(g_intentsRefused), static_cast<unsigned long long>(g_applied),
             static_cast<unsigned long long>(g_asked));
     g_announced = g_intentsRun = g_intentsRefused = g_applied = g_asked = 0;
+    for (N::IntentBucket& b : g_bucket) b.Reset();
+    g_refusals.Clear();
 }
 
 }  // namespace coop::kerfur_color_sync

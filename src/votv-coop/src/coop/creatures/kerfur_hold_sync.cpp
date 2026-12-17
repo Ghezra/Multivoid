@@ -14,6 +14,9 @@
 #include "coop/element/registry.h"
 #include "coop/items/save_record_wire.h"
 #include "coop/net/blob_chunks.h"
+#include "coop/net/intent_bucket.h"
+#include "coop/net/net_clock.h"
+#include "coop/net/refusal_tally.h"
 #include "coop/net/protocol.h"
 #include "coop/net/session.h"
 #include "coop/player/players_registry.h"
@@ -71,6 +74,10 @@ N::Session* g_session = nullptr;
 coop::blob_chunks::Assembler g_asmAsk, g_asmAnswer;
 uint32_t g_seq = 0;
 uint32_t g_asked = 0, g_done = 0, g_refused = 0, g_applied = 0;
+// HOST: each sender's take and give asks at a hand's pace; refusals summed per window.
+constexpr N::IntentBudget kBudget{4.0f, 2.0f};
+N::IntentBucket g_bucket[N::kMaxPeers];
+N::RefusalTally g_refusals{"kerfur_hold"};
 
 bool IsHost() { return g_session && g_session->running() && g_session->role() == N::Role::Host; }
 bool IsClient() { return g_session && g_session->connected() && g_session->role() == N::Role::Client; }
@@ -313,6 +320,7 @@ void Install(N::Session* session) {
 }
 
 void Tick() {
+    g_refusals.Flush(N::RefusalTally::Clock::now());
     if (!g_session || !g_session->running()) return;
     static auto s_sweep = std::chrono::steady_clock::now();
     const auto now = std::chrono::steady_clock::now();
@@ -368,13 +376,20 @@ void OnAskChunk(const N::BlobChunkPayload& p, int senderSlot) {
     SR::SaveRecord rec;
     const bool ok = W::RdU8(b, o, op) && W::RdU32(b, o, eid) && (op == kOpTake || (op == kOpGive && W::DeSave(b, o, rec))) &&
                     o == b.size();
+    const auto tnow = N::RefusalTally::Clock::now();
+    if (ok && !g_bucket[senderSlot].Take(kBudget, N::NowMs())) {
+        ++g_refused;
+        g_refusals.Note(static_cast<uint8_t>(senderSlot), "past the slot's budget", tnow);
+        Answer(senderSlot, kAnsRefused, nullptr);
+        return;
+    }
     void* const omega = ok ? EL::LiveActorOfType(static_cast<EL::ElementId>(eid), EL::ElementType::Npc) : nullptr;
     const auto reach = EL::IntentTarget::ForClientIntent(*g_session, static_cast<uint8_t>(senderSlot), kReachCm);
     if (!omega || !ue_wrap::object_index::ClassByName(L"kerfurOmega_C") || !reach.Authorize(omega) ||
         ReadFlag(omega, L"kill")) {
         ++g_refused;
-        UE_LOGW("kerfur_hold: HOST slot %d's take_object refused (%s)", senderSlot,
-                !ok ? "malformed" : !omega ? "no such Omega" : "out of reach or in murder mode");
+        g_refusals.Note(static_cast<uint8_t>(senderSlot),
+                        !ok ? "malformed" : !omega ? "no such Omega" : "out of reach or in murder mode", tnow);
         if (ok) Answer(senderSlot, kAnsRefused, nullptr);
         return;
     }
@@ -429,6 +444,8 @@ void OnDisconnect() {
         UE_LOGI("kerfur_hold: session end -- asked %u, done %u, refused %u, states applied %u", g_asked, g_done, g_refused,
                 g_applied);
     g_asked = g_done = g_refused = g_applied = 0;
+    for (N::IntentBucket& b : g_bucket) b.Reset();
+    g_refusals.Clear();
     g_told.clear();
     g_wanted.clear();
     g_asmAsk.Clear();

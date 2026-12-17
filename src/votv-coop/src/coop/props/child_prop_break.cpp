@@ -8,6 +8,7 @@
 #include "coop/net/protocol.h"
 #include "coop/net/session.h"
 #include "coop/net/intent_bucket.h"
+#include "coop/net/refusal_tally.h"
 #include "coop/net/wire_key_util.h"
 #include "coop/player/hit_judge.h"
 #include "coop/player/puppet_drive.h"
@@ -49,6 +50,7 @@ bool g_installed = false;
 std::vector<std::pair<std::wstring, std::wstring>> g_broken;  // HOST: this session's, class and wire key
 constexpr N::IntentBudget kHitBudget{4.f, 2.f};             // HOST: a sender's swings at child props, 4 then 2 a second
 N::IntentBucket g_hitBucket[coop::players::kMaxPeers];
+N::RefusalTally g_refusals{"child_prop_break"};
 
 // The live child prop of `cls` with the portable wire key `key` on this machine, or null. A one-off walk of that class.
 void* FindChild(const std::wstring& cls, const std::wstring& key) {
@@ -140,30 +142,30 @@ bool AskHit(void* prop, float damage, const ue_wrap::FVector& hitLoc) {
 
 void OnHitAsk(int senderSlot, const N::ChildPropHitAskPayload& p) {
     if (!g_session || g_session->role() != N::Role::Host || senderSlot < 1 || senderSlot >= coop::players::kMaxPeers) return;
-    if (!g_hitBucket[senderSlot].Take(kHitBudget, ::GetTickCount64())) return;
+    // No tick of its own: the window closes at the next ask, or is summed at the session's end.
+    const auto tnow = N::RefusalTally::Clock::now();
+    g_refusals.Flush(tnow);
+    const uint8_t from = static_cast<uint8_t>(senderSlot);
+    if (!g_hitBucket[senderSlot].Take(kHitBudget, ::GetTickCount64())) return g_refusals.Note(from, "past the slot's budget", tnow);
     const std::wstring cls = N::StringFromWireKey(p.cls);
     const std::wstring key = N::StringFromWireKey(p.key);
     const ue_wrap::FVector hit{p.hitLoc[0], p.hitLoc[1], p.hitLoc[2]};
     if (!std::isfinite(p.damage) || p.damage <= 0.f || !std::isfinite(hit.X) || !std::isfinite(hit.Y) || !std::isfinite(hit.Z)) {
-        UE_LOGW("child_prop_break: host: slot %d's swing refused (bad numbers)", senderSlot);
-        return;
+        return g_refusals.Note(from, "bad numbers", tnow);
     }
     void* const prop = key.rfind(L"mv_", 0) == 0 ? FindChild(cls, key) : nullptr;
     if (!prop) {
-        UE_LOGI("child_prop_break: host: slot %d's swing at %ls %ls refused (no such prop here)", senderSlot, cls.c_str(), key.c_str());
-        return;
+        return g_refusals.Note(from, "no such prop here", tnow);
     }
     coop::RemotePlayer& rp = coop::puppet_drive::Puppet(static_cast<uint8_t>(senderSlot));
     ue_wrap::FVector eye{};
     if (!rp.valid() || !rp.HasPose() || !rp.TryGetEyePosition(eye)) {
-        UE_LOGI("child_prop_break: host: slot %d's swing refused (no eye)", senderSlot);
-        return;
+        return g_refusals.Note(from, "no eye", tnow);
     }
     float damage = 0.f;
     const char* why = nullptr;
     if (!coop::hit_judge::JudgeHit(senderSlot, eye, rp.GetLatestAimDirection(), hit, prop, p.damage, damage, why)) {
-        UE_LOGI("child_prop_break: host: slot %d's swing at %ls refused (%s)", senderSlot, cls.c_str(), why ? why : "?");
-        return;
+        return g_refusals.Note(from, why ? why : "the hit judge refused", tnow);
     }
     ue_wrap::ParamFrame f(R::FindDispatchFunctionCached(R::ClassOf(prop), L"addDamage"));
     const bool ran = f.valid() && f.Set<float>(L"damage", damage) && ue_wrap::Call(prop, f);
@@ -197,6 +199,8 @@ void OnPeerWorldReady(uint8_t slot) {
 void OnDisconnect() {
     g_broken.clear();
     for (auto& b : g_hitBucket) b.Reset();
+    g_refusals.Flush(N::RefusalTally::Clock::now() + N::RefusalTally::kWindow);
+    g_refusals.Clear();
 }
 
 }  // namespace coop::child_prop_break
