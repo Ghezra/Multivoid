@@ -65,6 +65,11 @@ void OnDisconnect();
 // here it would play at full volume wherever the listener stands. PlaceAt plays the kept sounds at an actor instead, with
 // the near falloff (prop_sound::NearFieldAttenuation), so they are heard near it and nowhere else. Only a replay of
 // another peer's action holds one; the sounds of this player's own action are never cancelled.
+// The 2D sounds `actor` plays (its PlaySound2D world context) are not heard here from now on, while the hook is armed (a
+// connected session): the flesh rain the host runs for a far client plays its intro's 2D sounds on the host, which only
+// that client should hear (coop/world/flesh_rain_sync). Eight at once; a dead one's place is reused. Game thread.
+void Mute2DFrom(void* actor);
+
 class ScopedSuppress2D {
 public:
     ScopedSuppress2D();

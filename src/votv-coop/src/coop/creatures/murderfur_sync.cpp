@@ -59,6 +59,8 @@ struct Known {
 };
 std::unordered_map<void*, Known> g_digs;   // HOST: each dig's place, for its end
 std::unordered_map<void*, int32_t> g_made; // CLIENT: the copies a born cue made here, by their index
+void* g_lastBorn = nullptr;                 // CLIENT: the copy the last born cue named, for the turn behind it
+int32_t g_lastBornIdx = -1;
 uint32_t g_sent = 0, g_applied = 0, g_asks = 0;
 
 N::Session* Live(N::Role role) {
@@ -112,6 +114,20 @@ void Send(N::Session& s, uint32_t cue, const ue_wrap::FVector& at) {
             cue == kCueBorn ? "stands" : cue == kCueStep ? "rose a step" : "ended", ok ? 1 : 0);
 }
 
+// HOST: a dig's turn (the possessor turns it to the ground's normal), sent behind its birth: the client sets it on the
+// copy that birth named. `slot` -1: to every client.
+void SendTilt(N::Session& s, void* dig, int slot) {
+    ue_wrap::FRotator r{};
+    if (!E::TryGetActorRotation(dig, r)) return;
+    N::EventCuePayload p{};
+    p.cueId = kCueTilt;
+    p.x = r.Pitch;
+    p.y = r.Yaw;
+    p.z = r.Roll;
+    if (slot < 0) s.SendReliable(N::ReliableKind::EventCue, &p, sizeof(p));
+    else s.SendReliableToSlot(slot, N::ReliableKind::EventCue, &p, sizeof(p));
+}
+
 void Remember(void* dig) {
     ue_wrap::FVector at{};
     if (IsDig(dig) && E::TryGetActorLocation(dig, at)) g_digs[dig] = Known{R::InternalIndexOf(dig), at};
@@ -123,7 +139,10 @@ void OnBeginPost(const sg::Call& c) {
     if (c.tag != kTagBegin || !s || !s->running() || s->role() != N::Role::Host || !IsDig(c.object)) return;
     Remember(c.object);
     const auto it = g_digs.find(c.object);
-    if (N::Session* const h = Live(N::Role::Host); h && it != g_digs.end()) Send(*h, kCueBorn, it->second.at);
+    if (N::Session* const h = Live(N::Role::Host); h && it != g_digs.end()) {
+        Send(*h, kCueBorn, it->second.at);
+        SendTilt(*h, c.object, -1);
+    }
 }
 
 // CLIENT: a dig of this player's hand or rake is the host's; only our own replay of the host's step runs here.
@@ -184,16 +203,31 @@ void Tick() {
 }
 
 bool OnCue(const N::EventCuePayload& p) {
-    if (p.cueId != kCueBorn && p.cueId != kCueStep && p.cueId != kCueGone && p.cueId != kCueCatchUp) return false;
+    if (p.cueId != kCueBorn && p.cueId != kCueStep && p.cueId != kCueGone && p.cueId != kCueCatchUp && p.cueId != kCueTilt)
+        return false;
     if (!Active() || !std::isfinite(p.x) || !std::isfinite(p.y) || !std::isfinite(p.z)) return true;
+    if (p.cueId == kCueTilt) {
+        const bool ok = g_lastBorn && R::IsLiveByIndex(g_lastBorn, g_lastBornIdx) &&
+                        E::SetActorRotation(g_lastBorn, ue_wrap::FRotator{p.x, p.y, p.z});
+        UE_LOGI("murderfur: CLIENT the host's dig turned (%.0f, %.0f, %.0f) -- its copy here too (ok=%d)", p.x, p.y, p.z, ok ? 1 : 0);
+        return true;
+    }
     const ue_wrap::FVector at{p.x, p.y, p.z};
     if (p.cueId == kCueBorn) {
-        if (DigNear(at, kSameCm)) return true;   // the joiner's save, or the cue twice
+        if (void* const have = DigNear(at, kSameCm)) {   // the joiner's save, or the cue twice
+            g_lastBorn = have;
+            g_lastBornIdx = R::InternalIndexOf(have);
+            return true;
+        }
         const CR::Resolved r = CR::ResolveClass(kDigClass, CR::AnyFamily(), CR::Load::Immediate);
         void* const a = r.state == CR::ClassState::Found && r.cls ? E::BeginDeferredSpawn(r.cls, at, ue_wrap::FRotator{0.f, 90.f, 0.f})
                                                                   : nullptr;
         const bool ok = a && E::FinishDeferredSpawn(a, at, ue_wrap::FRotator{0.f, 90.f, 0.f});
-        if (ok) g_made[a] = R::InternalIndexOf(a);
+        if (ok) {
+            g_made[a] = R::InternalIndexOf(a);
+            g_lastBorn = a;
+            g_lastBornIdx = R::InternalIndexOf(a);
+        }
         ++g_applied;
         UE_LOGI("murderfur: CLIENT the host's dig stands at (%.0f, %.0f, %.0f) -- a copy made here (ok=%d)", at.X, at.Y,
                 at.Z, ok ? 1 : 0);
@@ -255,6 +289,7 @@ void OnPeerWorldReady(int slot) {
         p.y = at.Y;
         p.z = at.Z;
         bool ok = s->SendReliableToSlot(slot, N::ReliableKind::EventCue, &p, sizeof(p));
+        SendTilt(*s, o, slot);
         const int steps = Step(o);
         p.cueId = kCueCatchUp;
         for (int i = 0; i < steps && i + 1 < kLastStep; ++i)
@@ -268,6 +303,8 @@ void OnDisconnect() {
     g_session.store(nullptr, std::memory_order_release);
     g_digs.clear();
     g_made.clear();
+    g_lastBorn = nullptr;
+    g_lastBornIdx = -1;
     g_applying = false;
 }
 

@@ -33,6 +33,7 @@
 #include <cstdint>
 #include <cstring>
 #include <unordered_map>
+#include <vector>
 
 namespace coop::world_relay_sync {
 namespace {
@@ -85,7 +86,9 @@ bool g_applying = false;                  // CLIENT: our own replay runs
 bool g_sharing = false;                   // HOST: the clumps we make for the other players are being born
 uint32_t g_clumpsShared = 0;
 std::unordered_map<void*, ue_wrap::FVector> g_ufoFrom;   // HOST: a UFO's place before its jump
+std::unordered_map<void*, std::vector<ue_wrap::FVector>> g_ufoPast;  // HOST: the places each UFO jumped from
 bool g_haveFrom = false;                  // CLIENT: a UFO's place before a jump, awaiting its after
+bool g_fromMatched = false;               // CLIENT: that place names a UFO here (a joiner's catch-up sends several)
 ue_wrap::FVector g_from{};
 uint32_t g_sent = 0, g_applied = 0, g_asks = 0;
 
@@ -240,6 +243,8 @@ void OnExtraPost(const sg::Call& c) {
         case kXUfo: {
             const auto it = g_ufoFrom.find(c.object);
             if (it == g_ufoFrom.end()) return;
+            std::vector<ue_wrap::FVector>& past = g_ufoPast[c.object];
+            if (past.size() < 32) past.push_back(it->second);
             Send(*s, kCueUfoFrom, it->second, "a sky UFO jumps from");
             Send(*s, kCueUfoTo, at, "a sky UFO jumps to");
             g_ufoFrom.erase(it);
@@ -328,10 +333,18 @@ bool OnCue(const N::EventCuePayload& p) {
     const char* what = "";
     switch (p.cueId) {
         case kCueRumble: ok = Rumble(at); what = "the hill roller's rumble"; break;
-        case kCueUfoFrom: g_from = at; g_haveFrom = true; return true;
+        case kCueUfoFrom:
+            // A joiner's catch-up names each place the UFO jumped from: the first that names a UFO here is kept.
+            if (!g_haveFrom || !g_fromMatched) {
+                g_from = at;
+                g_haveFrom = true;
+                g_fromMatched = Nearest(L"skyUfo_C", at, kUfoMatchCm) != nullptr;
+            }
+            return true;
         case kCueUfoTo: {
             void* const u = g_haveFrom ? Nearest(L"skyUfo_C", g_from, kUfoMatchCm) : nullptr;
             g_haveFrom = false;
+            g_fromMatched = false;
             ok = u && E::SetActorLocation(u, at);
             what = "a sky UFO's jump";
             break;
@@ -356,10 +369,35 @@ void OnTriggerAsk(uint8_t slot, uint8_t op, float x, float y, float z) {
     }
 }
 
+void OnPeerWorldReady(int slot) {
+    N::Session* const s = Live(N::Role::Host);
+    if (!s || !Active() || slot < 1 || slot >= static_cast<int>(N::kMaxPeers)) return;
+    int sent = 0;
+    for (void* u : R::FindObjectsByClass(L"skyUfo_C")) {
+        ue_wrap::FVector now{};
+        const auto it = g_ufoPast.find(u);
+        if (!Is(u, L"skyUfo_C") || it == g_ufoPast.end() || !E::TryGetActorLocation(u, now)) continue;
+        auto send = [&](uint32_t cue, const ue_wrap::FVector& at) {
+            N::EventCuePayload p{};
+            p.cueId = cue;
+            p.x = at.X;
+            p.y = at.Y;
+            p.z = at.Z;
+            s->SendReliableToSlot(slot, N::ReliableKind::EventCue, &p, sizeof(p));
+        };
+        for (const ue_wrap::FVector& from : it->second) send(kCueUfoFrom, from);
+        send(kCueUfoTo, now);
+        ++sent;
+    }
+    UE_LOGI("world_relay: HOST slot %d's world is ready -- %d sky UFOs that jumped sent with their past places", slot, sent);
+}
+
 void OnDisconnect() {
     g_session.store(nullptr, std::memory_order_release);
     g_ufoFrom.clear();
+    g_ufoPast.clear();
     g_haveFrom = false;
+    g_fromMatched = false;
     g_applying = false;
 }
 

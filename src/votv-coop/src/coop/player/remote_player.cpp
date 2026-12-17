@@ -18,6 +18,7 @@
 #include "ue_wrap/core/call.h"
 #include "ue_wrap/engine/engine.h"
 #include "ue_wrap/engine/engine_hurt_flash.h"
+#include "ue_wrap/engine/engine_mainplayer.h"
 #include "ue_wrap/engine/world_identity.h"
 #include "ue_wrap/core/log.h"
 #include "ue_wrap/actors/puppet.h"
@@ -272,6 +273,13 @@ void RemotePlayer::SetVitals(float health01, float food01, float sleep01) {
 
 void RemotePlayer::SetTargetPose(const coop::net::PoseSnapshot& snap) {
     if (!valid()) { actor_ = nullptr; return; }
+
+    // The puppet's `dead` follows its player's: a creature that reads the player it holds or hunts (a Rufus's grab, a
+    // served getMainPlayer) reads a revived player alive at once, not at the next write of its own.
+    const bool nowDead = (snap.stateBits & coop::net::kStateBitDead) != 0;
+    if ((!hasPose_ && nowDead) || (hasPose_ && ((curStateBits_ & coop::net::kStateBitDead) != 0) != nowDead)) {
+        if (void* const a = GetActor()) ue_wrap::engine::WriteMainPlayerDead(a, nowDead);
+    }
 
     // The vitals ride the pose packet and snap (the nameplate bar, the hit judge's alive test); before the
     // interpolation branches, so they apply on the first packet, a teleport snap and the normal

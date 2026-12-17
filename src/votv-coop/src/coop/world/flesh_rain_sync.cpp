@@ -11,6 +11,7 @@
 #include "coop/player/puppet_drive.h"
 #include "coop/player/remote_player.h"
 #include "coop/player/slot_count.h"
+#include "coop/world/sound_relay.h"
 #include "coop/world/spawn_authority.h"
 #include "ue_wrap/core/log.h"
 #include "ue_wrap/core/reflection.h"
@@ -80,6 +81,7 @@ void ServeClients(N::Session& s) {
         g_ours = nullptr;
         const bool served = begun && SP::Serve(rain, static_cast<uint8_t>(slot), SP::kPlayerCamera);
         if (begun && !served) ue_wrap::engine::DestroyActor(rain);  // unserved, it would rain about the host again
+        if (served) coop::sound_relay::Mute2DFrom(rain);  // its intro's 2D sounds are that client's, not the host's
         if (served) covered[nCovered++] = at;
         ++g_served;
         UE_LOGI("flesh_rain_sync: the host's rain for slot %d began (ok=%d, #%u)", slot, served ? 1 : 0, g_served);
@@ -170,6 +172,7 @@ void OnPeerWorldReady(int slot) {
         g_ours = nullptr;
         served = begun && SP::Serve(rain, static_cast<uint8_t>(slot), SP::kPlayerCamera);
         if (begun && !served) ue_wrap::engine::DestroyActor(rain);
+        if (served) coop::sound_relay::Mute2DFrom(rain);
         if (served) ++g_served;
     }
     UE_LOGI("flesh_rain_sync: slot %d's world is ready during %d rain(s) -- the intro sent (ok=%d), %s", slot, rains,

@@ -27,6 +27,7 @@ inline constexpr uint32_t kCueBorn = 177;  // a dig stands at the place
 inline constexpr uint32_t kCueStep = 178;  // the dig at the place rose a step
 inline constexpr uint32_t kCueGone = 179;  // the dig at the place ended (its murderfur is out)
 inline constexpr uint32_t kCueCatchUp = 183;  // a joiner's copy that a born cue made rises a step
+inline constexpr uint32_t kCueTilt = 196;     // behind a born cue: x, y, z the dig's pitch, yaw and roll
 
 // [dev] entity_gaps_off (the gaps drill's red): nothing watched or sent, as before.
 bool Active();

@@ -157,6 +157,14 @@ uint64_t NowMs() {
 }
 
 bool Apply(void* nisse, uint32_t cue);
+bool ApplyThief(void* n, uint32_t eid);
+struct ThiefHeld {
+    uint32_t eid;
+    float x, y;
+    uint64_t ms;
+};
+std::vector<ThiefHeld> g_thief;
+
 
 // CLIENT: a Nisse's copy began play; the looks held for its place are put on it.
 void TakeHeld(void* nisse) {
@@ -170,6 +178,13 @@ void TakeHeld(void* nisse) {
         const bool here = dx * dx + dy * dy + dz * dz <= kMatchCm * kMatchCm;
         if (here) UE_LOGI("nisse: the held cue %u put on the copy born here (ok=%d)", h.cue, Apply(nisse, h.cue) ? 1 : 0);
         if (here || now - h.ms > kHeldMs) g_held.erase(g_held.begin() + static_cast<std::ptrdiff_t>(i));
+        else ++i;
+    }
+    for (size_t i = 0; i < g_thief.size();) {
+        const ThiefHeld& h = g_thief[i];
+        const bool here = (p.X - h.x) * (p.X - h.x) + (p.Y - h.y) * (p.Y - h.y) <= kMatchCm * kMatchCm;
+        if (here) UE_LOGI("nisse: the held thief's prop put on the copy born here (ok=%d)", ApplyThief(nisse, h.eid) ? 1 : 0);
+        if (here || now - h.ms > kHeldMs) g_thief.erase(g_thief.begin() + static_cast<std::ptrdiff_t>(i));
         else ++i;
     }
 }
@@ -189,6 +204,17 @@ void OnBeginPost(const sg::Call& c) {
     if (!blu && !carry) return;
     if (blu) SendAt(*s, kCueBlue, c.object);
     if (carry) SendAt(*s, gift ? kCueGift : kCueCarry, c.object);
+    ue_wrap::FVector at{};
+    const coop::element::ElementId pe =
+        carry && !gift ? coop::element::Registry::Get().EidForActor(Obj(c.object, L"giftobject")) : coop::element::kInvalidId;
+    if (pe != coop::element::kInvalidId && pe < (1u << 24) && E::TryGetActorLocation(c.object, at)) {
+        N::EventCuePayload p{};
+        p.cueId = kCueThiefProp;
+        p.x = static_cast<float>(pe);   // exact below 2^24
+        p.y = at.X;
+        p.z = at.Y;
+        s->SendReliable(N::ReliableKind::EventCue, &p, sizeof(p));
+    }
     ++g_looksSent;
     UE_LOGI("nisse: the host's Nisse began play (gift=%d blu=%d carries=%d) -- its look sent", gift ? 1 : 0, blu ? 1 : 0,
             carry ? 1 : 0);
@@ -269,6 +295,8 @@ void SetCollision(void* actor, bool on) {
 // kept in the copy's `giftobject` for its drop.
 // The vengeful soul's thief Nisse is born 25 cm above a prop of any class it took (its `pickup`), which its begin play
 // attaches as a gift: its copy holds the copy of that prop standing nearest its body, within kMatchCm.
+bool HoldThis(void* nisse, void* best);
+
 bool HoldGift(void* nisse, bool anyProp = false) {
     void* const hand = Obj(nisse, L"presentattach");
     ue_wrap::FVector at{};
@@ -292,8 +320,15 @@ bool HoldGift(void* nisse, bool anyProp = false) {
             best = g;
         }
     }
+    return best && HoldThis(nisse, best);
+}
+
+// CLIENT: `prop` is attached to the copy's `presentattach`, as its own begin play attaches its gift, and kept in its
+// `giftobject` for its drop.
+bool HoldThis(void* nisse, void* best) {
+    void* const hand = Obj(nisse, L"presentattach");
     const int32_t off = R::FindPropertyOffset(R::ClassOf(nisse), L"giftobject");
-    if (!best || off < 0) return false;
+    if (!hand || !best || off < 0) return false;
     SetCollision(best, false);
     ue_wrap::ParamFrame f(R::FindDispatchFunctionCached(R::ClassOf(best), L"K2_AttachToComponent"));
     const bool ok = f.valid() && f.Set<void*>(L"Parent", hand) && f.Set<uint8_t>(L"LocationRule", 1) &&
@@ -313,6 +348,31 @@ void DropGift(void* nisse) {
         ue_wrap::Call(gift, f);
     SetCollision(gift, true);
     *reinterpret_cast<void**>(static_cast<uint8_t*>(nisse) + R::FindPropertyOffset(R::ClassOf(nisse), L"giftobject")) = nullptr;
+}
+
+// CLIENT: the host's thief carries the prop of element `eid`: its copy holds that prop's copy (in place of the nearest
+// one HoldGift took). A cue before the copy's birth waits for it.
+bool ApplyThief(void* n, uint32_t eid) {
+    void* const prop = coop::element::LiveActorOfType(static_cast<coop::element::ElementId>(eid), coop::element::ElementType::Prop);
+    if (!prop) return false;
+    if (Obj(n, L"giftobject") == prop) return true;
+    DropGift(n);
+    return HoldThis(n, prop);
+}
+
+void* NisseAt2D(float x, float y) {
+    void* best = nullptr;
+    float bestD = kMatchCm * kMatchCm;
+    for (void* o : R::FindObjectsByClass(kNisseClass)) {
+        ue_wrap::FVector p{};
+        if (!IsNisse(o) || !E::TryGetActorLocation(o, p)) continue;
+        const float d = (p.X - x) * (p.X - x) + (p.Y - y) * (p.Y - y);
+        if (d < bestD) {
+            bestD = d;
+            best = o;
+        }
+    }
+    return best;
 }
 
 bool Apply(void* n, uint32_t cue) {
@@ -428,6 +488,16 @@ void Install(N::Session* session) {
 void Tick() { g_refusals.Flush(N::RefusalTally::Clock::now()); }
 
 bool OnCue(const N::EventCuePayload& p) {
+    if (p.cueId == kCueThiefProp) {
+        if (!LookActive() || !std::isfinite(p.x) || !std::isfinite(p.y) || !std::isfinite(p.z) || p.x < 1.f) return true;
+        const uint32_t eid = static_cast<uint32_t>(p.x);
+        if (void* const n = NisseAt2D(p.y, p.z)) {
+            UE_LOGI("nisse: the thief's prop eid %u held by the copy here (ok=%d)", eid, ApplyThief(n, eid) ? 1 : 0);
+        } else if (g_thief.size() < kHeldMax) {
+            g_thief.push_back(ThiefHeld{eid, p.y, p.z, NowMs()});
+        }
+        return true;
+    }
     if (p.cueId < kCueBlue || p.cueId > kCueDrop) return false;
     if (!LookActive() || !std::isfinite(p.x) || !std::isfinite(p.y) || !std::isfinite(p.z)) return true;
     void* const n = NisseAt(ue_wrap::FVector{p.x, p.y, p.z});
@@ -495,6 +565,7 @@ uint32_t DevDropsShown() { return g_dropsShown; }
 void OnDisconnect() {
     g_session.store(nullptr, std::memory_order_release);
     g_held.clear();
+    g_thief.clear();
     g_giftDay = -1;
     for (Rest& r : g_rest) r = Rest{};
     g_refusals.Clear();

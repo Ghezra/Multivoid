@@ -32,6 +32,7 @@ inline constexpr uint32_t kCueBlue = 170;   // the Nisse's place: it wears the b
 inline constexpr uint32_t kCueGift = 171;   // the Nisse's place: it wears the gift look and carries
 inline constexpr uint32_t kCueCarry = 172;  // the Nisse's place: it carries (the soul's thief)
 inline constexpr uint32_t kCueDrop = 173;   // the Nisse's place: it dropped what it carried
+inline constexpr uint32_t kCueThiefProp = 195;  // x: the eid of the prop the thief carries; y, z: the thief's x, y
 
 // [dev] nisse_look_off (the nisse drill's red): the Nisse's despawn reads the host, a copy runs its timers, nothing is sent.
 bool LookActive();

@@ -523,6 +523,10 @@ void Tick(coop::net::Session* session) {
         PartialsStep(*session, host, t);
         return;
     }
+    if (AuditLeftMode()) {
+        AuditLeftStep(*session, host, t);
+        return;
+    }
     if (ArirShipMode()) {
         ArirShipStep(*session, host, t);
         return;

@@ -24,6 +24,7 @@
 #include "coop/world/ufo_sync.h"  // a UFO copy flies again; one the host ends gives back its event
 #include "coop/creatures/erie_sync.h"  // the host's showing of a carried Erie is inert here
 #include "coop/world/flyover_sync.h"  // the sixth week's flyovers: the mothership's tick, its event given back
+#include "coop/props/prop_act_state.h"  // a state held for a copy not yet made is written at its birth
 
 #include "ue_wrap/core/call.h"
 #include "ue_wrap/core/class_resolve.h"
@@ -286,6 +287,7 @@ void OnWorldActorSpawn(const coop::net::WorldActorSpawnPayload& payload) {
     coop::ufo_sync::OnMirrorMaterialized(spawned);  // an ambient UFO animates its own parts and flies again
     coop::erie_sync::OnMirrorMaterialized(spawned);  // a carried Erie shown: inert, and hidden on its carrier
     coop::flyover_sync::OnMirrorMaterialized(spawned);  // the mothership flies its ships on its own tick
+    coop::prop_act_state::Retry(spawned, payload.elementId);  // a look that came before its copy (a snowman's at a join)
     // A pose-driven mirror must not also simulate: the two fight and the mirror drifts off the
     // host's transform. The coin simulates with its sphere and the jellyfish with its capsule, each its
     // root; whatever component a mirrored class simulates with is stopped, found from its members.

@@ -3,7 +3,7 @@
 // Each was its machine's own: a trigger the host's world fired (the blood skeleton the signal screen's save calls, the
 // Rozital ship a refiner completion arms) never ran on a client, and one a client's level wiring fired (a stepper) never ran
 // on the host; the sky UFOs, the green-fire puddle and the two 1-in-2^32 easter eggs rolled on every machine apart; the
-// hill roller's rumble played on the host alone.
+// hill roller's rumble played on the host alone. Game thread.
 
 #pragma once
 
@@ -15,15 +15,12 @@
 //     fires it on the host sees the client's puppet.
 //   - The hill roller: HOST, its box's run sends its place (kCueRumble); CLIENT, a copy made there plays the rumble (its
 //     spawn refused, coop/world/spawn_authority) and ends with the sound.
-
-// More lanes:
 //   - The sky UFOs: a client's own jump (timer1) is refused; HOST, each jump sends the UFO's place before and after
 //     (kCueUfoFrom, kCueUfoTo); CLIENT, the UFO nearest the first is set at the second.
 //   - The puddle (greenfireChecker_C's roll), the flickering figure (ticker_bp7Spawner_C) and the major error
 //     (ticker_tick_C): a client's roll is refused; HOST, a born one is sent (kCuePuddle, kCueFigure, kCueError); CLIENT,
 //     one is made here, each chasing, flickering for or ending this player's game as the host's does its own.
 //   - The Halloween master's hourly garbage clump falls about player 0: HOST, one more about each other player.
-// Game thread.
 
 #include <cstdint>
 
@@ -54,6 +51,8 @@ void Tick();
 bool OnCue(const coop::net::EventCuePayload& p);
 // HOST: slot `slot` asked a relayed trigger's run (AnomalyAsk op 6 to 9) of the actor at (x, y, z).
 void OnTriggerAsk(uint8_t slot, uint8_t op, float x, float y, float z);
+// HOST, a joiner's world-ready edge: each sky UFO that jumped, by every place it jumped from and where it is.
+void OnPeerWorldReady(int slot);
 void OnDisconnect();
 
 // Instruments (the open probe): cues sent (host), applied here (client), runs asked (client).

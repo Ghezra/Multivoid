@@ -229,7 +229,9 @@ The blood skeleton (which the signal screen's save calls), the steppers and the 
 triggers: the host's run is sent (`EventCue` 184 to 187) and each client runs its own copy; a client's own run, a stepper
 its level wiring fired or the ship's sphere its player entered, is cancelled and asked of the host (`AnomalyAsk` ops 6
 to 9). The hill roller's rumble (188) sounds on a copy that spawns nothing. A client's sky UFOs no longer jump on their
-own: each host jump is sent as the place before and after (192, 193). The green-fire puddle, the flickering figure and
+own: each host jump is sent as the place before and after (192, 193), and a joiner is sent each UFO's past places and
+where it stands now, so its copies stand where the host's do (`[V]`, `auditleft`: client2 joined after four jumps and
+followed every later one to the host's four places). The green-fire puddle, the flickering figure and
 the major error are rolled by the host alone and made on each client (191, 190, 189), each chasing, flickering for or
 ending the game of that player as the host's does its own. `[V]` (`open`: the decal, the stepper slot 1 triggered, the
 ship's vanish, the rumble, the puddle and the figure on the clients, slot 1's four UFOs at the host's places after the

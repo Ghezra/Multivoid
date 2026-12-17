@@ -455,6 +455,8 @@ void P5Step(coop::net::Session& session, bool host, uint64_t t);
 bool GapsMode();    // entity_probe_36.cpp
 bool OpenMode();    // entity_probe_37.cpp
 bool PartialsMode();    // entity_probe_38.cpp
+bool AuditLeftMode();   // entity_probe_39.cpp
+void AuditLeftStep(coop::net::Session& session, bool host, uint64_t t);
 void PartialsStep(coop::net::Session& session, bool host, uint64_t t);
 void OpenStep(coop::net::Session& session, bool host, uint64_t t);
 void GapsStep(coop::net::Session& session, bool host, uint64_t t);
