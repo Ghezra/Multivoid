@@ -7,26 +7,28 @@
 
 #pragma once
 
-// The host's save owns every index, on PhotoAsk, PhotoGrant and PhotoImage (chunked, in parts), as a two-phase grant:
+// The host's save owns every index, on PhotoAsk and PhotoGrant and the object-content lane's photo kind, as a two-phase
+// grant:
 //   CLIENT -- its makePhoto is cancelled and asked of the host (PhotoAsk), its paper left in its pocket.
 //   HOST   -- judges the ask per sender (alive, a printer camera in its hand, its queue's budget) and grants it, holding
 //             a filing for that ask alone, or refuses it (PhotoGrant).
-//   CLIENT -- granted, its own checkPaper takes the paper and its capture goes to the host (op 1, the ask's id); with no
-//             paper the game's own makePhoto runs for its hint. Refused, nothing is taken.
-//   HOST   -- files a granted capture in its gallery, so no host print takes its index, writes it to photos_phys and sends
-//             it to every client naming the printer (op 2); a capture with no grant is dropped. Every picture its photo
-//             copies load while a client is connected goes to every client.
-//   CLIENT -- a picture is written at the host's index and every copy of it reloads; the printer spawns its photo there
-//             and pockets it.
+//   CLIENT -- granted, its own checkPaper takes the paper and its capture goes to the host on the lane (keyed by its slot
+//             and the ask); with no paper the game's own makePhoto runs for its hint. Refused, nothing is taken.
+//   HOST   -- walks the capture as the game's JPEG, files a granted one in its gallery, so no host print takes its index,
+//             writes it to photos_phys, answers the printer with the index (PhotoGrant kPhotoFiled) and queues the picture
+//             to every other client by its index; a capture with no grant is refused by the lane's writer rule. Every
+//             picture its photo copies load while a client is connected goes to every client.
+//   CLIENT -- a picture is written at the host's index and every copy of it reloads; the printer writes its own capture at
+//             the index it is answered with, spawns its photo there and pockets it.
 
 // A joiner's streamed world lacks a picture filed inside its join: the connect replay sends every printed one. A client's gallery keeps its own
 // captures; the host's laptop shows a client's print after the next load; the flash is the taker's. Game thread.
 
 #include <cstdint>
+#include <vector>
 
 namespace coop::net {
 class Session;
-struct BlobChunkPayload;
 struct PhotoAskPayload;
 struct PhotoGrantPayload;
 }  // namespace coop::net
@@ -37,9 +39,6 @@ void Install(coop::net::Session* session);
 
 // Settles the watches, serves the host's queues and files a print held for the host's own (see the .cpp).
 void Tick();
-
-// One chunk of a PhotoImage message (game thread, in the drain).
-void OnChunk(coop::net::Session& session, const coop::net::BlobChunkPayload& chunk, int senderPeerSlot);
 
 void OnAsk(int senderSlot, const coop::net::PhotoAskPayload& p);  // HOST
 void OnGrant(const coop::net::PhotoGrantPayload& p);              // CLIENT
@@ -62,6 +61,8 @@ struct Counts {
     int32_t lastFiled = -1, lastPublished = -1;                                                               // HOST
 };
 Counts Read();
+// CLIENT: a capture the host never granted, as the lane carries one: `seq` names no ask the host answered.
+bool ForgeUpload(uint32_t seq, const std::vector<uint8_t>& jpeg);
 inline constexpr uint8_t kWhyNotHeld = 2;  // lastWhy's number for a hand with no printer camera
 }  // namespace dev
 

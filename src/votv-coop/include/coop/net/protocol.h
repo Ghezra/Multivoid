@@ -34,7 +34,7 @@ inline constexpr uint32_t kMagic = 0x564D5450u;
 // This file is past the 1500-line hard cap and stays there: it is the single-feature exception the
 // rule names. One wire format, whose enum, payload structs and static_asserts are read together;
 // splitting it would put a kind's number in one file and its bytes in another.
-inline constexpr uint16_t kProtocolVersion = 450;
+inline constexpr uint16_t kProtocolVersion = 451;
 
 // The build line. Ghezra/Multivoid's builds are their own line, shown "bg283" where upstream's are "b283": its numbers
 // are minted apart from upstream's, so the same number names two different wires. A line build sets kLineBit, and
@@ -165,7 +165,7 @@ enum class MsgType : uint8_t {
 inline constexpr size_t kReliableKindSpace = 1024;
 
 // Payload kinds carried inside a Reliable message. A retired value is never reused: 16, 17, 21,
-// 22, 24, 26, 29, 43, 44, 71, 138, 188, 306, 307, 308, 309, 317, 318, 381, 382, 383, 411, 416 and 417 stay unassigned; 32 and 128 are reserved. Two bytes on the wire
+// 22, 24, 26, 29, 43, 44, 71, 138, 188, 306, 307, 308, 309, 317, 318, 381, 382, 383, 411, 416, 417 and 465 stay unassigned; 32 and 128 are reserved. Two bytes on the wire
 // (ReliableHeader::kind), so a kind may take any value below kReliableKindSpace. The first kind at or past 256
 // ships with a kProtocolVersion bump: an older build reads only the low byte.
 enum class ReliableKind : uint16_t {
@@ -1810,13 +1810,6 @@ enum class ReliableKind : uint16_t {
     // every one. Not pre-world. GlueBornPayload.
     GlueBorn = 482,
 
-    // Both ways, chunked (BlobChunkPayload), a picture in parts (coop/props/photo_sync): CLIENT->HOST op 1, this
-    // client's camera print, its capture; HOST->ALL op 2, a printed photo's picture with its index in the host's save,
-    // naming the printer when a client's print filed it. Never relayed; not pre-world.
-    // Both ways, chunked (BlobChunkPayload), a picture in parts (coop/props/photo_sync): CLIENT->HOST op 1, the capture of
-    // a print the host granted (PhotoGrant), its id the ask's; HOST->ALL op 2, a printed photo's picture with its index in
-    // the host's save, naming the printer when a client's print filed it. Never relayed; not pre-world.
-    PhotoImage = 465,
     // CLIENT->HOST: this client's tape click on a prop with the tape in its hand (coop/props/tape_sync). Never relayed.
     // TapeAskPayload.
     TapeAsk = 466,
@@ -3555,12 +3548,14 @@ static_assert(sizeof(PhotoAskPayload) == 4, "PhotoAskPayload must be 4 bytes");
 // The host's answer (PhotoGrant).
 inline constexpr uint8_t kPhotoGranted = 1;  // the host holds a filing for the capture with this id
 inline constexpr uint8_t kPhotoRefused = 2;  // no print: the paper stays in the asker's pocket
+inline constexpr uint8_t kPhotoFiled = 3;    // the asker's capture is the host's photo `index`: its copy prints there
 struct PhotoGrantPayload {
     uint32_t seq;
     uint8_t  result;
     uint8_t  pad[3];  // zero
+    int32_t  index;   // kPhotoFiled: the host's index of the capture; -1 otherwise
 };
-static_assert(sizeof(PhotoGrantPayload) == 8, "PhotoGrantPayload must be 8 bytes");
+static_assert(sizeof(PhotoGrantPayload) == 12, "PhotoGrantPayload must be 12 bytes");
 
 // FloodState / FloodIntent. A burst pipe (burstWaterPipe_C) or a flood volume (waterVolume_basementFlooder_C), both placed in
 // the level, is named by its object name. op 0 a pipe's state (`damaged`), op 1 a volume's level (getLevel's units), op 2

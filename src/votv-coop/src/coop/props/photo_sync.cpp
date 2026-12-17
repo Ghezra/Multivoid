@@ -8,18 +8,23 @@
 // its loadImage, and putObjectInventory2; without a paper the hint "No paper found!". prop_photo_C: loadImage reads
 // photos_phys[index] into its material; loadData reads `index` from the record's ints and calls loadImage. The judge is
 // the project's own (a per-sender IntentQueue), as coop/props/prop_switch_sync; the grant before the asker's paper is
-// taken is the two-phase shape of a client's item that must survive a refusal.
+// taken is the two-phase shape of a client's item that must survive a refusal. The pictures ride the object-content
+// lane (coop/object_content) as its photo kind: a client's capture to the host, walked as the game's JPEG before the
+// host files it, and the host's filed picture to every other peer and to a joiner, keyed by its index in the save.
 
 #include "coop/props/photo_sync.h"
 
 #include "coop/config/config.h"
 #include "coop/config/config_registry.h"  // the drill's reds
-#include "coop/net/blob_chunks.h"
+#include "coop/net/bulk/bulk_types.h"
 #include "coop/net/intent_queue.h"
 #include "coop/net/net_clock.h"
 #include "coop/net/protocol.h"
 #include "coop/net/refusal_tally.h"
 #include "coop/net/session.h"
+#include "coop/object_content/content.h"
+#include "coop/object_content/content_adapter.h"
+#include "coop/object_content/formats/jpeg.h"
 #include "coop/player/hand_item.h"
 #include "coop/player/players_registry.h"
 #include "coop/player/roster_ledger.h"  // PerSlotState
@@ -53,7 +58,7 @@ namespace N  = coop::net;
 namespace R  = ue_wrap::reflection;
 namespace E  = ue_wrap::engine;
 namespace sg = ue_wrap::script_gate;
-namespace BC = coop::blob_chunks;
+namespace OC = coop::object_content;
 namespace CR = ue_wrap::class_resolve;
 namespace PS = ue_wrap::photo_store;
 namespace HI = coop::hand_item;
@@ -65,11 +70,13 @@ constexpr int kTagMake = 0x50484F01, kTagPaper = 0x50484F02, kTagLoad = 0x50484F
 
 constexpr const wchar_t* kCamClass = L"prop_digcam_C", *kPrintCamClass = L"prop_digcam_print_C";  // the store's two
 constexpr const wchar_t* kPhotoClass = L"prop_photo_C";
-constexpr uint8_t kOpPrint = 1, kOpImage = 2;
 constexpr uint8_t kNoGrant = 0xFF;
-constexpr size_t kHead = 16;                 // [op][grant][part][parts][u32 id][u32 camera][u32 total]
-constexpr size_t kPart = 50000;              // a part's picture bytes: one blob, under the blob ceiling undeflated
-constexpr size_t kMaxTotal = 32 * kPart;     // a picture past 1.6 MB is no camera's
+constexpr uint32_t kMaxTotal = 1600000;      // a picture past 1.6 MB is no camera's
+static_assert(kMaxTotal <= OC::kCeilingBytes, "a photo's bound must be under the lane's ceiling");
+// The lane's photo kind: Ghezra/Multivoid's, at the top of the kinds (upstream's run up from 1). Its keys: a client's
+// upload names its slot and its ask (the top bit set); the host's filed picture names its index in the save.
+constexpr OC::Kind kKind = 7;
+constexpr OC::Key kUploadBit = 1ull << 63;
 constexpr int32_t kMaxIndex = 1 << 20;       // a picture index past this is no save's
 constexpr uint64_t kQuietMs = 600;           // HOST: its own makePhoto's 0.2 s and its capture's frames, and margin
 constexpr uint64_t kGrantMs = 30000;         // HOST: a granted capture not here by then is no longer filed
@@ -78,20 +85,14 @@ constexpr uint64_t kCaptureMs = 2000;        // CLIENT: a granted print's captur
 constexpr N::IntentBudget kBudget{2.0f, 1.0f};
 constexpr size_t kMaxPending = 4;
 constexpr size_t kMaxAsked = 4;              // CLIENT: asks not yet answered
-constexpr uint64_t kRefusalSayMs = 10000;
-constexpr std::chrono::seconds kTtl{30};
 constexpr int kCap = 256;
-static_assert(kHead + kPart <= BC::MaxBlobBytes(), "a picture's part must fit one blob");
 
 N::Session* g_session = nullptr;
 bool g_watched = false;
 bool g_settled = false;
 void* g_applying = nullptr;  // CLIENT: the camera whose makePhoto runs as the game's own
 void* g_noPaper = nullptr;   // CLIENT: the camera whose next checkPaper answers no paper (the hint's run)
-uint32_t g_blobSeq = 1;
 uint32_t g_askSeq = 0;
-BC::Assembler g_asm;
-std::chrono::steady_clock::time_point g_nextSweep{};
 void* g_found[kCap];
 dev::Counts g_counts;
 
@@ -128,15 +129,18 @@ struct Due {
 };
 std::vector<Due> g_due;
 
-// A picture's parts, keyed by sender, op and id.
-struct Parts {
-    uint8_t grant = kNoGrant, parts = 0, got = 0;
-    uint32_t cam = 0, total = 0;
-    std::vector<bool> have;
-    std::vector<uint8_t> bytes;
-    std::chrono::steady_clock::time_point started{};
+// The lane's objects of the photo kind: an upload (a client's capture, on the client until the host files it, and on the
+// host while it lands) or a filed picture (on the host its index in the save, on a client where the host's copy lands).
+// The lane hands an apply and a capture the object alone, so each entry names its own key. Game thread.
+struct Entry {
+    OC::Key key = 0;
+    std::vector<uint8_t> bytes;   // a client's upload: its capture
 };
-std::map<std::tuple<uint8_t, uint8_t, uint32_t>, Parts> g_parts;
+std::map<OC::Key, Entry> g_entries;
+OC::Key UploadKey(uint8_t slot, uint32_t seq) { return kUploadBit | (static_cast<OC::Key>(slot) << 32) | seq; }
+bool IsUpload(OC::Key k) { return (k & kUploadBit) != 0; }
+uint8_t UploadSlot(OC::Key k) { return static_cast<uint8_t>((k >> 32) & 0xFF); }
+uint32_t UploadSeq(OC::Key k) { return static_cast<uint32_t>(k); }
 
 std::set<int32_t> g_published;  // HOST: the indices whose picture went to every client this session
 
@@ -144,6 +148,7 @@ std::set<int32_t> g_published;  // HOST: the indices whose picture went to every
 // client's print filed between the two would be printed as the host's. A client's print waits out that span.
 struct Held {
     int slot = 0;
+    uint32_t seq = 0;
     std::vector<uint8_t> pic;
 };
 std::vector<Held> g_held;
@@ -188,33 +193,16 @@ void NoPaperHint(void* cam) {
     g_applying = nullptr;
 }
 
-void Put32(std::vector<uint8_t>& b, size_t at, uint32_t v) { std::memcpy(b.data() + at, &v, 4); }
-uint32_t Get32(const std::vector<uint8_t>& b, size_t at) {
-    uint32_t v = 0;
-    std::memcpy(&v, b.data() + at, 4);
-    return v;
-}
 
-// A picture in parts: to every peer, or to one slot (`slot` >= 0).
-bool SendPicture(uint8_t op, uint8_t grant, uint32_t id, const std::vector<uint8_t>& pic, int slot = -1) {
-    if (!g_session || !g_session->connected() || pic.empty() || pic.size() > kMaxTotal) return false;
-    const size_t parts = (pic.size() + kPart - 1) / kPart;
-    bool ok = true;
-    for (size_t i = 0; i < parts; ++i) {
-        const size_t from = i * kPart, n = pic.size() - from < kPart ? pic.size() - from : kPart;
-        std::vector<uint8_t> blob(kHead + n);
-        blob[0] = op;
-        blob[1] = grant;
-        blob[2] = static_cast<uint8_t>(i);
-        blob[3] = static_cast<uint8_t>(parts);
-        Put32(blob, 4, id);
-        Put32(blob, 8, 0);
-        Put32(blob, 12, static_cast<uint32_t>(pic.size()));
-        std::memcpy(blob.data() + kHead, pic.data() + from, n);
-        ok = (slot >= 0 ? BC::SendBlobToSlot(g_session, slot, N::ReliableKind::PhotoImage, g_blobSeq++, blob)
-                        : BC::SendBlob(g_session, N::ReliableKind::PhotoImage, g_blobSeq++, blob)) && ok;
-    }
-    return ok;
+// HOST: the picture of `index` to every ready client but `except`, by the object-content lane (its capture reads the save).
+int QueueToClients(int32_t index, int except) {
+    int queued = 0;
+    for (int slot = 1; slot < static_cast<int>(N::kMaxPeers); ++slot)
+        if (slot != except && g_session->IsSlotReady(slot)) {
+            OC::QueueBoardTo(slot, kKind, static_cast<OC::Key>(index));
+            ++queued;
+        }
+    return queued;
 }
 
 // Every photo copy here of `index` shows its picture again. The walk runs once per picture received, never on a timer.
@@ -231,15 +219,16 @@ int Reload(int32_t index) {
 // HOST: the picture of `index` to every client, once a session.
 void Publish(int32_t index, uint8_t grant) {
     std::vector<uint8_t> pic;
-    if (!IsHost() || !g_session->connected() || index < 0 || !PS::Read(true, index, pic)) return;
+    if (!IsHost() || !g_session->connected() || index < 0 || index >= kMaxIndex || !PS::Read(true, index, pic)) return;
     if (grant == kNoGrant && !g_published.insert(index).second) return;
     g_published.insert(index);
-    const bool ok = SendPicture(kOpImage, grant, static_cast<uint32_t>(index), pic);
+    // A client's print goes to every other client: the printer holds its own capture, filed at the index the host answers.
+    const bool ok = QueueToClients(index, grant == kNoGrant ? -1 : grant) >= 0;
     if (ok) {
         ++g_counts.published;
         g_counts.lastPublished = index;
     }
-    UE_LOGI("photo_sync: HOST photo %d's picture (%zu bytes) sent to every client%s (ok=%d)", index, pic.size(),
+    UE_LOGI("photo_sync: HOST photo %d's picture (%zu bytes) queued to every client%s (ok=%d)", index, pic.size(),
             grant == kNoGrant ? "" : ", a client's print", ok ? 1 : 0);
 }
 
@@ -349,10 +338,11 @@ struct Slot {
 coop::roster_ledger::PerSlotState<Slot> g_slots;
 N::RefusalTally g_refusals{"photo_sync"};
 
-void Answer(uint8_t slot, uint32_t seq, uint8_t result) {
+void Answer(uint8_t slot, uint32_t seq, uint8_t result, int32_t index = -1) {
     N::PhotoGrantPayload p{};
     p.seq = seq;
     p.result = result;
+    p.index = index;
     g_session->SendReliableToSlot(slot, N::ReliableKind::PhotoGrant, &p, sizeof(p));
 }
 
@@ -378,9 +368,9 @@ void Execute(uint8_t slot, const N::PhotoAskPayload& p) {
 }
 
 // HOST: a granted print's capture, filed in the host's save and sent to every client.
-void TakePrint(int slot, const std::vector<uint8_t>& pic) {
+void TakePrint(int slot, uint32_t seq, const std::vector<uint8_t>& pic) {
     if (N::NowMs() < g_quietUntil) {
-        if (g_held.size() < 8) g_held.push_back(Held{slot, pic});
+        if (g_held.size() < 8) g_held.push_back(Held{slot, seq, pic});
         UE_LOGI("photo_sync: HOST slot %d's print waits for the host's own print to take its picture", slot);
         return;
     }
@@ -393,6 +383,7 @@ void TakePrint(int slot, const std::vector<uint8_t>& pic) {
     g_counts.lastFiled = index;
     g_counts.lastFiledSlot = static_cast<uint8_t>(slot);
     UE_LOGI("photo_sync: HOST slot %d's print is photo %d (%zu bytes), filed in the save", slot, index, pic.size());
+    if (slot > 0) Answer(static_cast<uint8_t>(slot), seq, N::kPhotoFiled, index);   // the printer prints its own capture there
     Publish(index, static_cast<uint8_t>(slot));
 }
 
@@ -407,7 +398,7 @@ void OnCapture(int slot, uint32_t seq, const std::vector<uint8_t>& pic) {
         return;
     }
     if (granted) sl.grantSeq = 0;
-    TakePrint(slot, pic);
+    TakePrint(slot, seq, pic);
 }
 
 // CLIENT: a granted print whose capture is in the gallery: the paper taken (the camera's own checkPaper; none, the game's
@@ -426,7 +417,15 @@ void SendCapture(uint32_t seq, const Asked& a) {
         UE_LOGW("photo_sync: CLIENT ask %u granted, but the capture (%d) is unread -- nothing printed", seq, capture);
         return;
     }
-    const bool ok = SendPicture(kOpPrint, kNoGrant, seq, pic);
+    if (pic.size() > kMaxTotal) {
+        UE_LOGW("photo_sync: CLIENT ask %u's capture is %zu bytes, past a camera's -- nothing printed", seq, pic.size());
+        return;
+    }
+    const uint8_t me = coop::players::Registry::Get().LocalPeerId();
+    const OC::Key key = UploadKey(me, seq);
+    g_entries[key] = Entry{key, pic};
+    OC::ArmWrite(kKind, key, true);   // the lane reads the entry and streams it to the host
+    const bool ok = true;
     if (ok) {
         ++g_counts.sent;
         g_counts.lastSentIndex = capture;
@@ -465,10 +464,117 @@ void SettleWatches() {
     else UE_LOGE("photo_sync: %d of 3 watches on the camera and the photo are live -- a print is its machine's alone", live);
 }
 
+// ---- the photo kind of the object-content lane ---------------------------------------------------------------------------
+
+// Any thread: a photo's size is the camera's own and no peer publishes it, so the walk checks the JPEG's structure and its bound.
+bool KindFacts(OC::Key key, OC::ObjectFacts& out) {
+    out = OC::ObjectFacts{};
+    out.boundBytes = kMaxTotal;
+    return IsUpload(key) || key < static_cast<OC::Key>(kMaxIndex);
+}
+
+OC::FormatResult KindFormat(OC::Key, const uint8_t* bytes, size_t len, const OC::ObjectFacts& facts, const OC::Expected&,
+                            OC::DecodedPtr&) {
+    return OC::formats::WalkJpeg(bytes, len, facts);
+}
+
+// The entry a key names. An upload: on a client the capture it holds; on the host any well-formed key of a client slot, so its
+// writer rule (MayWrite) judges it and a stream with no grant is refused there, counted. A filed picture: on the host an index its
+// save holds; on a client any index, where the host's copy lands.
+void* KindResolve(OC::Key key) {
+    if (IsUpload(key)) {
+        if (IsHost()) {
+            const uint8_t slot = UploadSlot(key);
+            if (slot < 1 || slot >= N::kMaxPeers) return nullptr;
+            Entry& e = g_entries[key];
+            e.key = key;
+            return &e;
+        }
+        const auto it = g_entries.find(key);
+        return it != g_entries.end() && !it->second.bytes.empty() ? &it->second : nullptr;
+    }
+    if (key >= static_cast<OC::Key>(kMaxIndex)) return nullptr;
+    if (IsHost() && static_cast<int32_t>(key) >= PS::Count(true)) return nullptr;
+    Entry& e = g_entries[key];
+    e.key = key;
+    return &e;
+}
+
+// HOST: a client writes only its own upload, and only one the host granted (photo_grant_off, the drill's red, files any).
+bool KindMayWrite(OC::Key key, int slot) {
+    if (!IsUpload(key) || UploadSlot(key) != slot || slot < 1 || slot >= static_cast<int>(N::kMaxPeers)) return false;
+    const Slot& sl = g_slots[slot];
+    const bool granted = sl.grantSeq != 0 && sl.grantSeq == UploadSeq(key) && N::NowMs() < sl.grantUntil;
+    if (granted || GrantOff()) return true;
+    ++g_counts.unasked;
+    g_refusals.Note(static_cast<uint8_t>(slot), "a capture the host never granted", N::RefusalTally::Clock::now());
+    g_entries.erase(key);
+    return false;
+}
+
+// The host's filed picture as its save holds it, and a client's upload as its capture; a host never re-sends an upload (its filed
+// picture goes out by its index), so an upload's fan-out finds nothing and ends.
+bool KindCapture(void* obj, coop::net::bulk::Bytes& out) {
+    const Entry* const e = static_cast<const Entry*>(obj);
+    if (!e) return false;
+    if (IsUpload(e->key)) {
+        if (IsHost() || e->bytes.empty()) return false;
+        out.assign(e->bytes.begin(), e->bytes.end());
+        return true;
+    }
+    std::vector<uint8_t> pic;
+    if (!IsHost() || !PS::Read(true, static_cast<int32_t>(e->key), pic) || pic.empty()) return false;
+    out.assign(pic.begin(), pic.end());
+    return true;
+}
+
+OC::ApplyOutcome KindApply(void* obj, const OC::Landing& in) {
+    Entry* const e = static_cast<Entry*>(obj);
+    if (!e || !in.bytes || in.len == 0) return OC::ApplyOutcome::Refused;
+    const std::vector<uint8_t> pic(in.bytes, in.bytes + in.len);
+    const OC::Key key = e->key;
+    if (IsUpload(key)) {
+        if (!IsHost()) return OC::ApplyOutcome::Refused;
+        g_entries.erase(key);
+        OnCapture(UploadSlot(key), UploadSeq(key), pic);
+        return OC::ApplyOutcome::Applied;
+    }
+    if (IsHost()) return OC::ApplyOutcome::Refused;   // the host's save is the source of its pictures
+    TakeImage(kNoGrant, static_cast<int32_t>(key), pic);
+    return OC::ApplyOutcome::Applied;
+}
+
+// CLIENT: an upload's send ended. Its capture is kept until the host answers with the filing; a send that failed ends the print.
+void KindSendEnd(OC::Key key, bool sent) {
+    if (!IsUpload(key) || sent) return;
+    g_entries.erase(key);
+    UE_LOGW("photo_sync: CLIENT ask %u's capture did not reach the host -- nothing printed", UploadSeq(key));
+}
+
+void RegisterKind() {
+    static bool s_done = false;
+    if (s_done) return;
+    s_done = true;
+    OC::Adapter a;
+    a.kind = kKind;
+    a.name = "photo";
+    a.directions = coop::net::bulk::kHostToClient | coop::net::bulk::kClientToHost;
+    a.facts = &KindFacts;
+    a.format = &KindFormat;
+    a.resolve = &KindResolve;
+    a.mayWrite = &KindMayWrite;
+    a.capture = &KindCapture;
+    a.apply = &KindApply;
+    a.heavyApply = true;   // the apply writes the save and the photos' loadImage decodes the JPEG on the game thread
+    a.hooks.onSendEnd = &KindSendEnd;
+    if (!OC::Register(a)) UE_LOGE("photo_sync: the photo kind was not registered on the object-content lane -- no print crosses");
+}
+
 }  // namespace
 
 void Install(N::Session* session) {
     g_session = session;
+    RegisterKind();
     if (g_watched) return;
     g_watched = true;
     const bool m = sg::WatchName(kRowMake, kTagMake, &OnMakePre, nullptr);
@@ -492,7 +598,7 @@ void Tick() {
     if (!g_held.empty() && N::NowMs() >= g_quietUntil) {
         std::vector<Held> held;
         held.swap(g_held);
-        for (const Held& h : held) TakePrint(h.slot, h.pic);
+        for (const Held& h : held) TakePrint(h.slot, h.seq, h.pic);
     }
 }
 
@@ -506,6 +612,19 @@ void OnAsk(int senderSlot, const N::PhotoAskPayload& p) {
 void OnGrant(const N::PhotoGrantPayload& p) {
     if (!IsClient()) return;
     ++g_counts.answered;
+    if (p.result == N::kPhotoFiled) {
+        // The host filed this player's capture at its index: the printer prints its own copy there and pockets it.
+        const OC::Key key = UploadKey(coop::players::Registry::Get().LocalPeerId(), p.seq);
+        const auto e = g_entries.find(key);
+        if (e == g_entries.end() || e->second.bytes.empty()) {
+            UE_LOGW("photo_sync: CLIENT ask %u filed as photo %d, but its capture is no longer here", p.seq, p.index);
+            return;
+        }
+        const std::vector<uint8_t> pic = std::move(e->second.bytes);
+        g_entries.erase(e);
+        TakeImage(coop::players::Registry::Get().LocalPeerId(), p.index, pic);
+        return;
+    }
     const auto it = g_asked.find(p.seq);
     if (it == g_asked.end()) {
         UE_LOGW("photo_sync: CLIENT an answer to ask %u, which this machine holds no ask for -- ignored", p.seq);
@@ -526,84 +645,36 @@ void OnGrant(const N::PhotoGrantPayload& p) {
     g_due.push_back(Due{p.seq, a, N::NowMs() + kCaptureMs});
 }
 
-void OnChunk(N::Session&, const N::BlobChunkPayload& chunk, int senderPeerSlot) {
-    if (senderPeerSlot < 0 || senderPeerSlot >= static_cast<int>(N::kMaxPeers)) return;
-    const auto now = std::chrono::steady_clock::now();
-    if (now >= g_nextSweep) {  // the half-sent pictures past their time, swept as a part arrives
-        g_nextSweep = now + std::chrono::seconds(1);
-        if (!g_asm.Idle()) g_asm.Sweep(now, kTtl);
-        for (auto it = g_parts.begin(); it != g_parts.end();)
-            it = now - it->second.started > kTtl ? g_parts.erase(it) : std::next(it);
-    }
-    std::vector<uint8_t> blob;
-    if (!g_asm.OnChunk(chunk, static_cast<uint8_t>(senderPeerSlot), blob)) return;
-    if (blob.size() <= kHead || blob.size() > kHead + kPart) {
-        UE_LOGW("photo_sync: a picture's part of %zu bytes from slot %d -- dropping", blob.size(), senderPeerSlot);
-        return;
-    }
-    const uint8_t op = blob[0], grant = blob[1], part = blob[2], parts = blob[3];
-    const uint32_t id = Get32(blob, 4), cam = Get32(blob, 8), total = Get32(blob, 12);
-    const bool right = (op == kOpPrint && IsHost() && senderPeerSlot > 0 && grant == kNoGrant && id != 0) ||
-                       (op == kOpImage && IsClient() && senderPeerSlot == 0 && id < static_cast<uint32_t>(kMaxIndex) &&
-                        (grant == kNoGrant || grant < N::kMaxPeers));
-    if (!right || cam != 0 || parts == 0 || part >= parts || total == 0 || total > kMaxTotal ||
-        parts != (total + kPart - 1) / kPart) {
-        UE_LOGW("photo_sync: a picture's part (op %u, %u of %u, %u bytes) the wrong way or malformed from slot %d -- "
-                "dropping", op, part, parts, total, senderPeerSlot);
-        return;
-    }
-    const size_t from = static_cast<size_t>(part) * kPart;
-    const size_t n = blob.size() - kHead;
-    if (n != (total - from < kPart ? total - from : kPart)) return;
-    Parts& p = g_parts[{static_cast<uint8_t>(senderPeerSlot), op, id}];
-    if (p.parts == 0) {
-        p.grant = grant;
-        p.parts = parts;
-        p.total = total;
-        p.have.assign(parts, false);
-        p.bytes.assign(total, 0);
-        p.started = now;
-    }
-    if (p.parts != parts || p.total != total || p.have[part]) return;
-    p.have[part] = true;
-    std::memcpy(p.bytes.data() + from, blob.data() + kHead, n);
-    if (++p.got < p.parts) return;
-    const Parts whole = std::move(p);
-    g_parts.erase({static_cast<uint8_t>(senderPeerSlot), op, id});
-    if (op == kOpPrint) OnCapture(senderPeerSlot, id, whole.bytes);
-    else TakeImage(whole.grant, static_cast<int32_t>(id), whole.bytes);
-}
-
 void SendJoinSnapshotForSlot(int slot) {
     if (!IsHost() || slot <= 0) return;
     if (JoinOff()) {
         UE_LOGI("photo_sync: HOST photo_join_off -- no picture is sent to joining slot %d", slot);
         return;
     }
+    // Only a printed index has a picture to send: a capture never printed has none, and the lane would ask its capture again.
     const int32_t n = PS::Count(true);
     std::vector<uint8_t> pic;
     int sent = 0;
     size_t bytes = 0;
-    for (int32_t i = 0; i < n; ++i)
-        if (PS::Read(true, i, pic) && SendPicture(kOpImage, kNoGrant, static_cast<uint32_t>(i), pic, slot)) {
+    for (int32_t i = 0; i < n && i < kMaxIndex; ++i)
+        if (PS::Read(true, i, pic) && !pic.empty()) {
+            OC::QueueBoardTo(slot, kKind, static_cast<OC::Key>(i));
             ++sent;
             bytes += pic.size();
         }
-    UE_LOGI("photo_sync: HOST sent %d printed pictures (%zu bytes) to joining slot %d", sent, bytes, slot);
+    UE_LOGI("photo_sync: HOST queued %d printed pictures (%zu bytes) to joining slot %d", sent, bytes, slot);
 }
 
 void OnPeerGone(uint8_t slot) {
-    g_asm.ClearSlot(slot);
-    for (auto it = g_parts.begin(); it != g_parts.end();)
-        it = std::get<0>(it->first) == slot ? g_parts.erase(it) : std::next(it);
+    for (auto it = g_entries.begin(); it != g_entries.end();)
+        it = IsUpload(it->first) && UploadSlot(it->first) == slot ? g_entries.erase(it) : std::next(it);
     for (size_t i = 0; i < g_held.size();)
         if (g_held[i].slot == slot) g_held.erase(g_held.begin() + static_cast<std::ptrdiff_t>(i));
         else ++i;
 }
 
 void OnDisconnect() {
-    g_asm.Clear();
-    g_parts.clear();
+    g_entries.clear();
     g_asked.clear();
     g_due.clear();
     g_held.clear();
@@ -616,6 +687,14 @@ void OnDisconnect() {
 
 namespace dev {
 Counts Read() { return g_counts; }
+
+bool ForgeUpload(uint32_t seq, const std::vector<uint8_t>& jpeg) {
+    if (!IsClient() || jpeg.empty()) return false;
+    const OC::Key key = UploadKey(coop::players::Registry::Get().LocalPeerId(), seq);
+    g_entries[key] = Entry{key, jpeg};
+    OC::ArmWrite(kKind, key, true);
+    return true;
+}
 }  // namespace dev
 
 }  // namespace coop::photo_sync

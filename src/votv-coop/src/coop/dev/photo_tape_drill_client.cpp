@@ -233,21 +233,18 @@ void TapeObserver(int slot) {
     }
 }
 
-// A capture the host never granted, as the lane's own op 1 parts carry one: a small run of bytes.
-bool SendForgedCapture(coop::net::Session& s) {
-    std::vector<uint8_t> pic(2000);
-    for (size_t i = 0; i < pic.size(); ++i) pic[i] = static_cast<uint8_t>(i * 7);
-    std::vector<uint8_t> blob(16 + pic.size());
-    const uint32_t id = 0x4242, cam = 0, total = static_cast<uint32_t>(pic.size());
-    blob[0] = 1;
-    blob[1] = 0xFF;
-    blob[2] = 0;
-    blob[3] = 1;
-    std::memcpy(blob.data() + 4, &id, 4);
-    std::memcpy(blob.data() + 8, &cam, 4);
-    std::memcpy(blob.data() + 12, &total, 4);
-    std::memcpy(blob.data() + 16, pic.data(), pic.size());
-    return coop::blob_chunks::SendBlob(&s, N::ReliableKind::PhotoImage, 0x7F000001u, blob);
+// A capture the host never granted, on the lane as an honest upload rides it: the smallest baseline JPEG the walk passes, so
+// the host's writer rule, not the walk, is what refuses it.
+bool SendForgedCapture(coop::net::Session&) {
+    const std::vector<uint8_t> jpeg = {0xFF, 0xD8, 0xFF, 0xE0, 0x00, 0x07, 'J', 'F', 'I', 'F', 0x00,
+                                       0xFF, 0xDB, 0x00, 0x03, 0x00,
+                                       0xFF, 0xC0, 0x00, 0x11, 0x08, 0x00, 0x10, 0x00, 0x10, 0x03, 0x01, 0x22, 0x00, 0x02, 0x11,
+                                       0x01, 0x03, 0x11, 0x01,
+                                       0xFF, 0xC4, 0x00, 0x03, 0x00,
+                                       0xFF, 0xDA, 0x00, 0x0C, 0x03, 0x01, 0x00, 0x02, 0x11, 0x03, 0x11, 0x00, 0x3F, 0x00,
+                                       0x12, 0xFF, 0x00, 0x34,
+                                       0xFF, 0xD9};
+    return PH::ForgeUpload(0x4242, jpeg);
 }
 
 void PhotoSlot1() {
@@ -360,6 +357,11 @@ void PictureReader(const char* head) {
     if (!Numbers(rest, v, 2)) return Invalid("the host's picture line could not be read");
     const int32_t idx = static_cast<int32_t>(v[0]);
     const uint32_t hostHash = static_cast<uint32_t>(v[1]), here = PictureHash(true, idx);
+    // The lane paces the host's picture behind its filing line: none here yet is a wait, within the drill's bound.
+    if (here == 0) {
+        Late("the host's picture never reached this client");
+        return;
+    }
     if (here != hostHash) return Fail("the picture at %d here is %08x, the host's %08x", idx, here, hostHash);
     Fact("the picture at %d is the host's (%08x)", idx, here);
     Say("c2-ok");

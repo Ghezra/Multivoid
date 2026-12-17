@@ -322,19 +322,6 @@ bool HandleForkPropEvent(net::Session& session, const net::Session::ReliableMess
         ::coop::joint_sync::OnGlueBorn(msg.senderPeerSlot, p);
         break;
     }
-    case net::ReliableKind::PhotoImage: {
-        if (!EitherWay(session, msg)) { DropWay(msg); break; }
-        // Both ways, chunked (coop/props/photo_sync); the handler checks each op's direction.
-        if (msg.payloadLen != sizeof(net::BlobChunkPayload)) {
-            UE_LOGW("event_feed: PhotoImage payload too short (%zu < %zu)", static_cast<size_t>(msg.payloadLen),
-                    sizeof(net::BlobChunkPayload));
-            break;
-        }
-        net::BlobChunkPayload chunk{};
-        std::memcpy(&chunk, msg.payload, sizeof(chunk));
-        ::coop::photo_sync::OnChunk(session, chunk, msg.senderPeerSlot);
-        break;
-    }
     case net::ReliableKind::TapeAsk: {
         // CLIENT->HOST (coop/props/tape_sync): exact length, a client's slot, the prop and the ask's number named.
         net::TapeAskPayload p{};
@@ -396,8 +383,9 @@ bool HandleForkPropEvent(net::Session& session, const net::Session::ReliableMess
             break;
         }
         std::memcpy(&p, msg.payload, sizeof(p));
-        if (p.seq == 0 || (p.result != net::kPhotoGranted && p.result != net::kPhotoRefused) || p.pad[0] != 0 ||
-            p.pad[1] != 0 || p.pad[2] != 0) {
+        const bool filed = p.result == net::kPhotoFiled;
+        if (p.seq == 0 || (p.result != net::kPhotoGranted && p.result != net::kPhotoRefused && !filed) || p.pad[0] != 0 ||
+            p.pad[1] != 0 || p.pad[2] != 0 || (filed ? (p.index < 0 || p.index >= (1 << 20)) : p.index != -1)) {
             UE_LOGW("event_feed: a print answer malformed -- dropping");
             break;
         }
