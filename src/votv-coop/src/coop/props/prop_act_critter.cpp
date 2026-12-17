@@ -6,7 +6,8 @@
 // dream odds of whoever enters it, and fire and water set or clear `isevil`; a motion light shows its light for any body that moves
 // past. An argm's use sets `taken`; a shrimp's hit feeds a radiant argem (`i`, a pulse, a hidden one revealed) and an unwise arir
 // (`i`, a `shrimp_e`, by its odds a slap: `i` to none and a punch within 2 m); a dirt clump fills a pot (`dirtlevel`, at 5 its full
-// kind); a shrimp's hit feeds an Arg2 (`size`, an egg past 25). A vaccine's `used` is the stock family's (state kind 12). Each ran on every
+// kind); a shrimp's hit feeds an Arg2 (`size`, an egg past 25); a radiation crystal rolls its `crystals` (1-3) and a coal vein
+// its scale and `coals` at begin play, and a mine takes one. A vaccine's `used` is the stock family's (state kind 12). Each ran on every
 // copy, each its own roll. Now a client's copy runs none of these bodies; a client's quack and argm take are asked (Apply::HostRun)
 // and run on the host's copy for the asker's body. The host's bodies that move the state are watched and tell it (coop/props/
 // prop_act_state); a joiner takes it in the snapshot. The state is six bytes (prop_act_kit). Every peer runs a dream plush's sphere
@@ -82,14 +83,16 @@ UE_FACT_FN(kRowPotBroken, "prop_act_critter", L"prop_emptyFillablePot_C", L"brok
 UE_FACT_FN(kRowPotFire, "prop_act_critter", L"prop_emptyFillablePot_C", L"broken_fire", Declared);
 UE_FACT_FN(kRowArg2Hit, "prop_act_critter", L"prop_arg2_C",
            L"BndEvt__StaticMesh_K2Node_ComponentBoundEvent_0_ComponentHitSignature__DelegateSignature", Declared);
+UE_FACT_FN(kRowCrystalMine, "prop_act_critter", L"prop_radCrystal_C", L"damageByPlayer", Declared);
+UE_FACT_FN(kRowVeinMine, "prop_act_critter", L"prop_coalVein_C", L"damageByPlayer", Declared);
 constexpr int kTagBase = 0x504D4B00;   // "PMK" + the watch's place
 
 // The classes of the state, in the order a prop's kind byte names them. The argem and the arir are found before the argm: a class
 // beneath the argm that is one of them is theirs.
-enum Kind : uint8_t { kDuc, kLlama, kDream, kMotion, kRad, kUnwise, kPot, kArgm, kArg2, kKinds };
+enum Kind : uint8_t { kDuc, kLlama, kDream, kMotion, kRad, kUnwise, kPot, kArgm, kArg2, kCrystal, kVein, kKinds };
 constexpr const wchar_t* kClasses[] = {L"prop_duc_C", L"prop_llama_C", L"prop_dreamplush_C", L"prop_motionLight_C",
                                        L"prop_radArgem_C", L"prop_unwiseArir_C", L"prop_emptyFillablePot_C", L"prop_argm_C",
-                                       L"prop_arg2_C", nullptr};
+                                       L"prop_arg2_C", L"prop_radCrystal_C", L"prop_coalVein_C", nullptr};
 enum Op : uint8_t { kOpQuack = 1, kOpArgm, kOpEnd };   // verb[0]; neither takes an argument
 constexpr const char* kOpName[] = {"", "duck quack", "argm take"};
 constexpr uint8_t kActUse = 4;
@@ -97,6 +100,7 @@ constexpr uint8_t kOn = 1;              // a llama's `h`, a plush's `isevil`, a 
 constexpr int32_t kRadShown = 1 << 30;  // a hidden argem's reveal, in the radiant argem's value
 constexpr uint8_t kPotFull = 5;         // the dirt level at which a pot turns into its full kind
 constexpr int32_t kMaxSize = 0xFFFF;    // an Arg2's size, bounded for the receive check
+constexpr float kScaleUnit = 10000.f;   // a vein's scale in 1/10000ths: its X in the value's top 16 bits, its Y and Z in the low
 constexpr float kSlapCm = 200.f;        // an unwise arir's slap reaches a body this near
 constexpr const char* kDead = "a client's verb on a critter runs on its own copy alone, unasked, and the copies diverge";
 constexpr const char* kTellDead = "a critter's own change on the host is told to no client, and a joiner's copy keeps the class default";
@@ -173,6 +177,21 @@ bool ReadKv(void* prop, K::Kv& kv) {
         kv.flags = static_cast<uint8_t>(kv.value & 0xFF);
         return true;
     }
+    case kCrystal: {
+        const int32_t* const n = K::IntAt(prop, L"crystals");
+        kv.value = n ? (*n < 0 ? 0 : *n > 0xFF ? 0xFF : *n) : 0;
+        kv.flags = static_cast<uint8_t>(kv.value);
+        return true;
+    }
+    case kVein: {
+        // Its begin play's scale (X, then Y and Z alike) and its coals; the vein's yaw is its pose.
+        const ue_wrap::FVector sc = E::GetActorScale3D(prop);
+        const auto unit = [](float f) { const long v = std::lround(f * kScaleUnit); return v < 0 ? 0 : v > 0xFFFF ? 0xFFFF : v; };
+        const int32_t* const coals = K::IntAt(prop, L"coals");
+        kv.value = static_cast<int32_t>((unit(sc.X) << 16) | unit(sc.Y));
+        kv.flags = static_cast<uint8_t>(coals ? (*coals < 0 ? 0 : *coals > 0xFF ? 0xFF : *coals) : 0);
+        return true;
+    }
     default: return false;
     }
 }
@@ -193,6 +212,8 @@ bool Valid(const uint8_t* buf, uint8_t len) {
     case kUnwise: return kv.value >= 0;
     case kPot:    return kv.flags <= kPotFull && kv.value == 0;
     case kArg2:   return kv.value >= 0 && kv.value <= kMaxSize && kv.flags == static_cast<uint8_t>(kv.value & 0xFF);
+    case kCrystal: return kv.value >= 0 && kv.value <= 0xFF && kv.flags == static_cast<uint8_t>(kv.value);
+    case kVein:   return (kv.value >> 16) != 0 && (kv.value & 0xFFFF) != 0;
     default:      return kv.flags <= kOn && kv.value == 0;
     }
 }
@@ -297,6 +318,19 @@ bool Write(void* prop, const uint8_t* buf, uint8_t len, bool join) {
             CC::CallParamlessNamed(prop, L"upd");
         }
         break;
+    case kCrystal:
+        if (int32_t* const n = K::IntAt(prop, L"crystals")) *n = kv.value;
+        break;
+    case kVein: {
+        // As its begin play sets them: the scale, `scaleMult` (Y less a half) and `coals`, then its hits.
+        const float x = static_cast<float>((kv.value >> 16) & 0xFFFF) / kScaleUnit;
+        const float y = static_cast<float>(kv.value & 0xFFFF) / kScaleUnit;
+        E::SetActorScale3D(prop, ue_wrap::FVector{x, y, y});
+        if (float* const m = K::FloatAt(prop, L"scaleMult")) *m = y - 0.5f;
+        if (int32_t* const coals = K::IntAt(prop, L"coals")) *coals = kv.flags;
+        CC::CallParamlessNamed(prop, L"setHits");
+        break;
+    }
     default: break;
     }
     g_applying = nullptr;
@@ -442,6 +476,8 @@ const PF::WatchDef kWatches[] = {
     {kRowPotBroken, kTagBase + 15, &PreHostOnly, "fillable pot break", kGateDead},
     {kRowPotFire, kTagBase + 16, &PreHostOnly, "fillable pot burn", kGateDead},
     {kRowArg2Hit, kTagBase + 17, &PreHostOnly, "Arg2 feed", kGateDead, &PostTell},
+    {kRowCrystalMine, kTagBase + 18, nullptr, "radiation crystal mine", kTellDead, &PostTell},
+    {kRowVeinMine, kTagBase + 19, nullptr, "coal vein mine", kTellDead, &PostTell},
 };
 
 const PF::Family kFamily = {

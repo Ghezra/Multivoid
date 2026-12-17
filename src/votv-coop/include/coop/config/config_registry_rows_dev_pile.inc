@@ -101,9 +101,9 @@ CFG_FLAG(puffball_clear_off, "puffball_clear_off", "dev", false, "VOTVCOOP_PUFFB
     "Never set in a shipped run: a client's white mushroom keeps its own puffball timer (the sibling drill's mushroom7 "
     "red: it must FAIL).")
 CFG_STRING(sibling_drill, "sibling_drill", "dev", "", "VOTVCOOP_SIBLING_DRILL", false,
-    "Drill (BOTH peers): one-class lanes, by arm (kerfur_col, mushroom7, coal_s, floppy, tripod, pin, canopener, timeclock, sharknife, dirtyjar, husk, jarorigin, coffee). The host lays the arm's prop before the "
+    "Drill (BOTH peers): one-class lanes, by arm (kerfur_col, mushroom7, coal_s, floppy, tripod, pin, canopener, timeclock, sharknife, dirtyjar, husk, jarorigin, coffee, crystal, vein, boar, stick_screwdriver, stick_saw, stick_flamingo, stick_duende, stick_torch). The host lays the arm's prop before the "
     "client, which acts on its copy and reads its state. The host says `rig: VERDICT sibling-<arm>`. Reds: "
-    "kerfur_color_ask_off=1, puffball_clear_off=1, prop_act_port_ask_off=1, floppybox_ops_off=1, prop_switch_host_refuse=1, pin_ask_off=1, can_publish_off=1, world_speed_apply_off=1, prop_act_port_gate_off=1 (dirtyjar, client), prop_act_touch_slice_off=1 (sharknife, host), step_own_off=1 (husk, host), prop_act_port_gate_off=1 (jarorigin, client), prop_act_port_ask_off=1 (coffee, client). "
+    "kerfur_color_ask_off=1, puffball_clear_off=1, prop_act_port_ask_off=1, floppybox_ops_off=1, prop_switch_host_refuse=1, pin_ask_off=1, can_publish_off=1, world_speed_apply_off=1, prop_act_port_gate_off=1 (dirtyjar, client), prop_act_touch_slice_off=1 (sharknife, host), step_own_off=1 (husk, host), prop_act_port_gate_off=1 (jarorigin, client), prop_act_port_ask_off=1 (coffee, client), prop_act_state_off=1 (crystal, host), prop_act_born_off=1 (vein, host), boar_serve_off=1 (boar, host), VOTVCOOP_VSTICK_OFF=1 (stick_*, both). "
     "Lines tagged [SIBLING].")
 CFG_FLAG(floppybox_ops_off, "floppybox_ops_off", "dev", false, "VOTVCOOP_FLOPPYBOX_OPS_OFF",
     "Never set in a shipped run: a client's own take from or put into a floppy box is not sent to the host (the sibling "
@@ -147,6 +147,9 @@ CFG_FLAG(event_replay_drill, "event_replay_drill", "dev", false, "VOTVCOOP_EVENT
 CFG_FLAG(event_replay_off, "event_replay_off", "dev", false, "VOTVCOOP_EVENT_REPLAY_OFF",
     "Never set in a shipped run: a client drops the host's eventer fires instead of replaying them (the event replay "
     "drill's red: it must FAIL).")
+CFG_FLAG(boar_serve_off, "boar_serve_off", "dev", false, "VOTVCOOP_BOAR_SERVE_OFF",
+    "Never set in a shipped run: the host's gray boar steers at the host's own camera, never at the client nearest it (the "
+    "sibling drill's boar red: it must FAIL).")
 CFG_FLAG(step_own_off, "step_own_off", "dev", false, "VOTVCOOP_STEP_OWN_OFF",
     "Never set in a shipped run: a remote player's puppet step on a banana husk, bego or soap runs here too, punching it "
     "and kicking this copy (the sibling drill's husk red: it must FAIL).")

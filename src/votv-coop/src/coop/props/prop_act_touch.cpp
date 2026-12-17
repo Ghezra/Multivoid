@@ -8,7 +8,8 @@
 // press is cancelled and asked (Apply::HostRun): the host runs it on its copy for the asker's body, inside its feedback scope, and
 // what it makes is its birth. A client's swing at a Tio is the hit lane's (coop/player/hit_intent), not asked here. A client's
 // copy of a shared prop also runs none of the host's bodies below (a dirty jar's wash by either water entry, a soft physgun's tick and charge, an IGP's
-// and a gravity gun's microwave, a gray boar's drive and punch, a popcorn bag's pops): the host's result crosses as its births,
+// and a gravity gun's microwave, a gray boar's drive and punch, a popcorn bag's pops): the host's
+// result crosses as its births,
 // destroys and poses, and a copy of the client's own keeps its body. The host asks of a press what the game's own body asks of its caller: a flip's asker holds a
 // spatula, a safe is locked and its typed code is the safe's `password` (a hack types none: the asker holds a hacksaw).
 // Ported from Ghezra/Multivoid's prop verb lane.
@@ -21,6 +22,7 @@
 #include "coop/element/registry.h"
 #include "coop/net/protocol.h"
 #include "coop/net/session.h"
+#include "coop/creatures/served_player.h"
 #include "coop/player/hand_item.h"
 #include "coop/player/players_registry.h"
 #include "coop/props/prop_act_families.h"
@@ -247,6 +249,17 @@ sg::Verdict PreOwnStep(const sg::Call& c) {
     return stepper && stepper != coop::players::Registry::Get().Local() ? sg::Verdict::Cancel : sg::Verdict::Run;
 }
 
+// A gray boar's drive steers at its machine's camera: on the host it reads the player nearest the boar, a client's puppet or the
+// host, re-measured at each of its ticks (coop/creatures/served_player); a client's copy runs none of it.
+sg::Verdict PreHostOnly(const sg::Call& c);
+sg::Verdict PreBoarTick(const sg::Call& c) {
+    static const bool off = coop::config::ResolveFlag(coop::config_registry::rows::boar_serve_off);
+    ue_wrap::FVector at{};
+    if (K::IsHost() && !off && c.object && E::TryGetActorLocation(c.object, at))
+        coop::served_player::ServeNearest(c.object, at, coop::served_player::kPlayerCamera);
+    return PreHostOnly(c);
+}
+
 sg::Verdict PreHostOnly(const sg::Call& c) {
     EL::ElementId eid = EL::kInvalidId;
     if (!K::IsClient() || GateOff() || !PF::SharedTarget(c.object, EL::ElementType::Prop, eid)) return sg::Verdict::Run;
@@ -366,7 +379,7 @@ const PF::WatchDef kWatches[] = {
     {kRowSoftCharge, kTagBase + 14, &PreHostOnly, "soft physgun charge", kGateDead},
     {kRowIgpMicrowave, kTagBase + 15, &PreHostOnly, "IGP blast", kGateDead},
     {kRowGravgunCharge, kTagBase + 16, &PreHostOnly, "gravity gun charge", kGateDead},
-    {kRowBoarTick, kTagBase + 17, &PreHostOnly, "gray boar drive", kGateDead},
+    {kRowBoarTick, kTagBase + 17, &PreBoarTick, "gray boar drive", kGateDead},
     {kRowBoarTouch, kTagBase + 18, &PreHostOnly, "gray boar punch", kGateDead},
     {kRowPopcorn, kTagBase + 19, &PreHostOnly, "popcorn pops", kGateDead},
 };

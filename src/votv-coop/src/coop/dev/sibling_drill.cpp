@@ -2,6 +2,8 @@
 
 #include "coop/dev/sibling_drill.h"
 
+#include "sibling_drill_arms.h"  // co-located private header
+
 #include "coop/config/config.h"
 #include "coop/config/config_registry.h"
 #include "coop/dev/drill_chat.h"
@@ -11,6 +13,8 @@
 #include "coop/net/session.h"
 #include "coop/player/players_registry.h"
 #include "coop/player/remote_player.h"
+#include "coop/creatures/served_player.h"
+#include "coop/props/prop_act_state.h"
 #include "coop/session/host_world_settle.h"
 #include "coop/session/net_pump.h"
 #include "coop/session/rig_verdict.h"
@@ -43,6 +47,7 @@ namespace R  = ue_wrap::reflection;
 namespace E  = ue_wrap::engine;
 namespace DC = coop::dev::drill_chat;
 namespace RV = coop::rig_verdict;
+using ue_wrap::FRotator;
 using ue_wrap::FVector;
 
 constexpr const char* kHead       = "[SIBLING] ";
@@ -52,9 +57,12 @@ constexpr uint32_t    kSettleTicks = 240;   // the act to the read: the host's a
 
 // ---- the arms ------------------------------------------------------------------------------------
 // Each reads its state as three numbers; the judge compares the host's (before and now) with the client's.
-struct State {
-    float v[3] = {};
-};
+using arms::Arm;
+using arms::State;
+using arms::CountNear;
+using arms::ReadInt;
+using arms::Call0;
+using arms::Same;
 
 bool ReadHsv(void* a, State& s) {
     const int32_t off = a ? R::FindPropertyOffset(R::ClassOf(a), L"hsv") : -1;
@@ -85,22 +93,11 @@ bool ReadPuffball(void* a, State& s) {
 }
 bool JudgePuffball(const State&, const State& now, const State& client) { return now.v[0] == 1.f && client.v[0] == 0.f; }
 
-bool Call0(void* a, const wchar_t* fn) {
-    ue_wrap::ParamFrame f(a ? R::FindDispatchFunctionCached(R::ClassOf(a), fn) : nullptr);
-    return f.valid() && ue_wrap::Call(a, f);
-}
 bool CallPlayer(void* a, const wchar_t* fn) {
     void* const me = coop::players::Registry::Get().Local();
     ue_wrap::ParamFrame f(a && me ? R::FindDispatchFunctionCached(R::ClassOf(a), fn) : nullptr);
     return f.valid() && f.Set<void*>(L"player", me) && ue_wrap::Call(a, f);
 }
-bool ReadInt(void* a, const wchar_t* field, State& s) {
-    const int32_t off = a ? R::FindPropertyOffset(R::ClassOf(a), field) : -1;
-    if (off < 0) return false;
-    s.v[0] = static_cast<float>(*reinterpret_cast<const int32_t*>(static_cast<char*>(a) + off));
-    return true;
-}
-bool Same(const State& a, const State& b) { return a.v[0] == b.v[0] && a.v[1] == b.v[1] && a.v[2] == b.v[2]; }
 
 // coal_s: the small coal in the hand, its left use on the grill's copy (the hit names the grill), adds one coal.
 // The held item's use (fn) with the player's hit on the target's copy.
@@ -200,25 +197,6 @@ bool JudgeSpeed(const State& before, const State& now, const State& client) {
 bool PinRock(void* rock) { return UseHeldOn(rock, L"playerHandUse_RMB"); }
 // The live actors of `cls` within `cm` of `at`.
 // With `row`, only props whose name field (their list_props row) is it.
-bool RowIs(void* o, const wchar_t* row) {
-    static const int32_t off = [] { void* c = R::FindClass(L"prop_C"); return c ? R::FindPropertyOffset(c, L"name") : -1; }();
-    if (!row) return true;
-    if (off < 0) return false;
-    R::FName n{};
-    std::memcpy(&n, static_cast<const uint8_t*>(o) + off, sizeof(n));
-    return _wcsicmp(R::ToString(n).c_str(), row) == 0;
-}
-int CountNear(const wchar_t* cls, const FVector& at, float cm, const wchar_t* row = nullptr) {
-    int n = 0;
-    for (void* o : R::FindObjectsByClass(cls)) {
-        FVector p{};
-        if (!o || !R::IsLive(o) || R::NameStartsWith(R::NameOf(o), L"Default__") || !RowIs(o, row) ||
-            !E::TryGetActorLocation(o, p))
-            continue;
-        if ((p.X - at.X) * (p.X - at.X) + (p.Y - at.Y) * (p.Y - at.Y) + (p.Z - at.Z) * (p.Z - at.Z) <= cm * cm) ++n;
-    }
-    return n;
-}
 // The pinned nails within 1 m of the prop.
 bool ReadPins(void* a, State& s) {
     FVector at{};
@@ -296,18 +274,6 @@ bool JudgeCup(const State& before, const State& now, const State& client) {
     return before.v[1] == 0.f && now.v[1] == 1.f && client.v[1] == 1.f;
 }
 
-struct Arm {
-    const char*    name;
-    const wchar_t* cls;
-    bool (*act)(void*);  // the client's act on its copy; null: none
-    bool (*read)(void*, State&);
-    bool (*judge)(const State& before, const State& now, const State& client);
-    const char*    what;
-    void (*prep)(void*) = nullptr;     // HOST: what its prop is given before its start state is read
-    const wchar_t* needle = nullptr;   // CLIENT: a list_props row holding this, of class handCls, into the hand first
-    const wchar_t* handCls = nullptr;
-    void (*hostAct)(void*) = nullptr;  // HOST: its act on its own prop once the client has seen its copy
-};
 // The arms and their reds: kerfur_col, a client's colour pick on a custom-colour Omega reaches the host (red
 // kerfur_color_ask_off); mushroom7, the puffball timer is the host's alone (puffball_clear_off); coal_s, a small coal's
 // use on a grill adds one on the host (prop_act_port_ask_off); floppy, a client's take from a filled box is one less on
@@ -355,6 +321,8 @@ const Arm* TheArm() {
         const std::string v = coop::config::ResolveString(::coop::config_registry::rows::sibling_drill);
         for (const Arm& x : kArms)
             if (v == x.name) return &x;
+        for (size_t i = 0; i < arms::kMoreCount; ++i)
+            if (v == arms::kMore[i].name) return &arms::kMore[i];
         return nullptr;
     }();
     return a;
@@ -395,7 +363,12 @@ void ClientSays(const std::string& what) {
 void HostTick(coop::net::Session* s, const Arm* a) {
     if (g_step == Step::Arm) {
         if (!coop::host_world_settle::Settled() || !s->IsSlotWorldReady(1)) return;
-        if (!DC::SeenHas(std::string(kHead) + "c1 ready")) return;
+        static uint64_t peerMs = 0;  // a client that never says ready ends the run INVALID, not a hang
+        if (peerMs == 0) peerMs = ::GetTickCount64();
+        if (!DC::SeenHas(std::string(kHead) + "c1 ready")) {
+            if (::GetTickCount64() - peerMs > kBoundMs) HostEnds(a, RV::Outcome::Invalid, "the client never said it was ready");
+            return;
+        }
         if (g_stepMs == 0) g_stepMs = ::GetTickCount64();  // the bound runs from the client's ready
         coop::RemotePlayer* const rp = coop::players::Registry::Get().Puppet(1);
         FVector at{};
