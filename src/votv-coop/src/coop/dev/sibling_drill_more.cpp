@@ -7,6 +7,7 @@
 #include "coop/player/players_registry.h"
 #include "coop/props/prop_act_state.h"
 #include "coop/world/explosion_sync.h"
+#include "ue_wrap/actors/prop_fire.h"
 #include "ue_wrap/core/call.h"
 #include "ue_wrap/core/log.h"
 #include "ue_wrap/core/reflection.h"
@@ -185,6 +186,35 @@ bool Charge(void* gun) {
 void HostCharge(void* gun) { UE_LOGI("[SIBLING] host: the gravity gun's charge ran=%d", Charge(gun) ? 1 : 0); }
 constexpr const char* kShotWhat = "the client's shot: shared births by it, own ones, the prop there; the host's before, now, and the client's";
 
+// arg2 colours: the host sets its shrimp's `size` to 3 and tells it; the client's copy holds 3 (the critter kind found
+// through the colour's super).
+void HostArgSize(void* a) {
+    const int32_t off = R::FindPropertyOffset(R::ClassOf(a), L"size");
+    if (off >= 0) *reinterpret_cast<int32_t*>(static_cast<char*>(a) + off) = 3;
+    coop::prop_act_state::Changed(a);
+    UE_LOGI("[SIBLING] host: the shrimp's size set to 3 and told (field=%d)", off >= 0 ? 1 : 0);
+}
+bool ReadSize(void* a, State& s) { return ReadInt(a, L"size", s); }
+bool JudgeThree(const State&, const State& now, const State& client) { return now.v[0] == 3.f && client.v[0] == 3.f; }
+// fire_*: the host lights its prop; the client's copy shows the host's fire (v0 burning).
+void HostLight(void* p) { UE_LOGI("[SIBLING] host: lit=%d", ue_wrap::prop::CallIgnite(p, 10.f) ? 1 : 0); }
+bool ReadBurning(void* a, State& s) {
+    if (!a) return false;
+    s.v[0] = ue_wrap::prop::PropBurning(a) ? 1.f : 0.f;
+    return true;
+}
+bool JudgeLit(const State&, const State& now, const State& client) { return now.v[0] == 1.f && client.v[0] == 1.f; }
+// gamer: the client's turn-on (action 8) of its copy of the host's gamer Omega prop; the host converts it, so the Omega
+// is the host's on both and the client made none of its own.
+bool TurnOnGamer(void* prop) {
+    void* const me = coop::players::Registry::Get().Local();
+    ue_wrap::ParamFrame f(prop && me ? R::FindDispatchFunctionCached(R::ClassOf(prop), L"actionOptionIndex") : nullptr);
+    return f.valid() && f.Set<void*>(L"player", me) && f.Set<uint8_t>(L"action", 8) && ue_wrap::Call(prop, f);
+}
+bool ReadOmegas(void* a, State& s) { return ReadBorn(a, L"kerfurOmega_col_gamer_C", s); }
+constexpr const char* kArgWhat = "the host's shrimp size set to 3: the host's before, now, and the client's";
+constexpr const char* kFireWhat = "the host's light: burning, the host's before, now, and the client's";
+
 // boar: the host's gray boar, laid before slot 1's puppet, steers at the nearest player: its camera reads are answered with the
 // client's body (v0 the host's count of such answers; the client's read is 0).
 bool ReadCamAnswers(void*, State& s) {
@@ -275,6 +305,15 @@ const Arm kMore[] = {
     {"gravgun", L"prop_gravgun_C", &Charge, &ReadSoftGuns, &JudgeConverted,
      "a charge on each copy: soft physguns by it shared, own, the gravity gun there; the host's before, now, and the client's",
      nullptr, nullptr, nullptr, &HostCharge},
+    {"arg2b", L"prop_arg2_b_C", nullptr, &ReadSize, &JudgeThree, kArgWhat, nullptr, nullptr, nullptr, &HostArgSize},
+    {"arg2g", L"prop_arg2_g_C", nullptr, &ReadSize, &JudgeThree, kArgWhat, nullptr, nullptr, nullptr, &HostArgSize},
+    {"arg2r", L"prop_arg2_r_C", nullptr, &ReadSize, &JudgeThree, kArgWhat, nullptr, nullptr, nullptr, &HostArgSize},
+    {"fire_coal", L"prop_coal_C", nullptr, &ReadBurning, &JudgeLit, kFireWhat, nullptr, nullptr, nullptr, &HostLight},
+    {"fire_ball", L"prop_fireball_C", nullptr, &ReadBurning, &JudgeLit, kFireWhat, nullptr, nullptr, nullptr, &HostLight},
+    {"fire_gascan", L"prop_gascan_big_C", nullptr, &ReadBurning, &JudgeLit, kFireWhat, nullptr, nullptr, nullptr, &HostLight},
+    {"fire_prop", L"prop_C", nullptr, &ReadBurning, &JudgeLit, kFireWhat, nullptr, nullptr, nullptr, &HostLight},
+    {"gamer", L"prop_kerfurOmega_col_gamer_C", &TurnOnGamer, &ReadOmegas, &JudgeConverted,
+     "the client's turn-on: gamer Omegas by it shared, own, the prop there; the host's before, now, and the client's"},
     {"boar", L"prop_boarGray_C", nullptr, &ReadCamAnswers, &JudgeServed,
      "the boar's camera reads answered with the client's body: the host's count before, now, and the client's"},
     {"stick_screwdriver", L"prop_screwdriver_C", nullptr, &ReadFrozen, &JudgeStuck, kStickWhat, nullptr, nullptr, nullptr,

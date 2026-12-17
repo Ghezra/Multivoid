@@ -11,6 +11,8 @@
 #include "coop/creatures/kerfur_convert_host.h"    // the converge and the request execution
 #include "coop/creatures/kerfur_entity.h"          // the resolved classes, ReleaseKerfurForEid
 #include "coop/creatures/kerfur_form_assembler.h"  // HasCapturedForm
+#include "coop/config/config.h"
+#include "coop/config/config_registry.h"
 #include "coop/element/registry.h"
 #include "coop/net/protocol.h"
 #include "coop/net/session.h"
@@ -196,6 +198,8 @@ sg::Verdict OnGamerUsePre(const sg::Call& c) {
     auto* s = LoadSession();
     const InlineTurnOn* const k = InlineOf(c.object);
     if (!s || !s->running() || !k) return sg::Verdict::Run;
+    static const bool redOff = coop::config::ResolveFlag(coop::config_registry::rows::kerfur_inline_use_off);
+    if (redOff) return sg::Verdict::Run;  // dev red of the sibling drill's gamer arm, never set
     const int32_t off = c.locals ? R::FindParamOffset(c.function, L"action") : -1;
     if (off < 0 || c.locals[off] != kActionTurnOn) return sg::Verdict::Run;
     if (!PointInlineSpawn(c.object, *k) || !g_spawnKerfuroFn) return sg::Verdict::Run;
