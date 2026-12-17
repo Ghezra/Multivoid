@@ -45,6 +45,9 @@ using ue_wrap::FRotator;
 using ue_wrap::FVector;
 constexpr uint8_t kCount = static_cast<uint8_t>(L::EquipmentPart::Count);
 constexpr uint8_t kFree = net::kLaptopEquipmentFree;
+// Why two timers: the parts move by physics and by a hand's hold, and neither announces a step, so the host's layout
+// is a pose stream (sampled at 20 Hz, sent to a slot only when it differs from what it was last sent), and a client's
+// six copies are read for a local physics wake (their simulate flag), which nothing announces either.
 constexpr uint64_t kSampleMs = 50;
 constexpr uint64_t kNotReadySayMs = 30000;    // a host not ready this long says why, once
 constexpr uint64_t kParkCheckMs = 250;        // a client's copies are checked for simulation this often

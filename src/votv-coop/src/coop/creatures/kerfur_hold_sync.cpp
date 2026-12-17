@@ -26,6 +26,8 @@
 #include "ue_wrap/core/log.h"
 #include "ue_wrap/core/object_index.h"
 #include "ue_wrap/core/reflection.h"
+#include "ue_wrap/core/script_gate.h"
+#include "ue_wrap/facts/function_row.h"
 #include "ue_wrap/engine/engine.h"
 #include "ue_wrap/engine/engine_attach.h"
 #include "ue_wrap/engine/engine_mainplayer.h"
@@ -52,7 +54,18 @@ namespace W  = coop::save_record_wire;
 constexpr uint8_t kOpGive = 1, kOpTake = 2;
 constexpr uint8_t kAnsRefused = 0, kAnsTaken = 1, kAnsReturned = 2;
 constexpr float kReachCm = 800.f;
-constexpr uint64_t kPollMs = 500;
+namespace sg = ue_wrap::script_gate;
+
+// The Omega's own writers of what this lane names: holdObject_kerf (a take or a give), dropObject and Dest clear its
+// holdObject, startKill sets `kill`, sitOnCar and getOffCar its animation's isOnATV. After each, that Omega's state.
+UE_FACT_FN(kRowHold, "kerfur_hold_sync", L"kerfurOmega_C", L"holdObject_kerf", Declared);
+UE_FACT_FN(kRowDrop, "kerfur_hold_sync", L"kerfurOmega_C", L"dropObject", Declared);
+UE_FACT_FN(kRowDest, "kerfur_hold_sync", L"kerfurOmega_C", L"Dest", Declared);
+UE_FACT_FN(kRowKill, "kerfur_hold_sync", L"kerfurOmega_C", L"startKill", Declared);
+UE_FACT_FN(kRowSit, "kerfur_hold_sync", L"kerfurOmega_C", L"sitOnCar", Declared);
+UE_FACT_FN(kRowGetOff, "kerfur_hold_sync", L"kerfurOmega_C", L"getOffCar", Declared);
+constexpr int kTag = 0x4B484C44;   // 'KHLD'
+bool g_watched = false;
 
 N::Session* g_session = nullptr;
 coop::blob_chunks::Assembler g_asmAsk, g_asmAnswer;
@@ -132,7 +145,6 @@ void WriteOnAtv(void* omega, bool on) {
     b = on ? static_cast<uint8_t>(b | mask) : static_cast<uint8_t>(b & ~mask);
 }
 std::unordered_map<uint32_t, Told> g_told;
-uint64_t g_nextPoll = 0;
 
 N::KerfurHoldStatePayload StateOf(void* omega, uint32_t eid) {
     N::KerfurHoldStatePayload p{};
@@ -143,24 +155,21 @@ N::KerfurHoldStatePayload StateOf(void* omega, uint32_t eid) {
     return p;
 }
 
-void HostPoll() {
-    const uint64_t now = ::GetTickCount64();
-    if (now < g_nextPoll) return;
-    g_nextPoll = now + kPollMs;
-    static std::vector<void*> s_omegas;
-    for (void* o : Omegas(s_omegas)) {
-        const uint32_t eid = EidOf(o);
-        if (!eid) continue;
-        const N::KerfurHoldStatePayload p = StateOf(o, eid);
-        Told& t = g_told[eid];
-        if (t.held == p.held && t.kill == p.kill && t.onAtv == p.onAtv) continue;
-        if (g_session->connected() && g_session->SendReliable(N::ReliableKind::KerfurHoldState, &p, sizeof(p))) {
-            UE_LOGI("kerfur_hold: HOST Omega eid %u holds %u, murder mode %u, on an ATV %u -- named to every client", eid,
-                    p.held, p.kill, p.onAtv);
-            t.held = p.held;
-            t.kill = p.kill;
-            t.onAtv = p.onAtv;
-        }
+// HOST: one Omega's state after one of its writers ran, sent when it changed.
+void OnWriterPost(const sg::Call& c) {
+    if (c.tag != kTag || !IsHost() || !c.object) return;
+    void* const o = c.object;
+    const uint32_t eid = EidOf(o);
+    if (!eid) return;
+    const N::KerfurHoldStatePayload p = StateOf(o, eid);
+    Told& t = g_told[eid];
+    if (t.held == p.held && t.kill == p.kill && t.onAtv == p.onAtv) return;
+    if (g_session->connected() && g_session->SendReliable(N::ReliableKind::KerfurHoldState, &p, sizeof(p))) {
+        UE_LOGI("kerfur_hold: HOST Omega eid %u holds %u, murder mode %u, on an ATV %u -- named to every client", eid,
+                p.held, p.kill, p.onAtv);
+        t.held = p.held;
+        t.kill = p.kill;
+        t.onAtv = p.onAtv;
     }
 }
 
@@ -294,7 +303,14 @@ void ClientReturned(const SR::SaveRecord& rec) {
 
 }  // namespace
 
-void Install(N::Session* session) { g_session = session; }
+void Install(N::Session* session) {
+    g_session = session;
+    if (g_watched) return;
+    g_watched = sg::WatchName(kRowHold, kTag, nullptr, &OnWriterPost) && sg::WatchName(kRowDrop, kTag, nullptr, &OnWriterPost) &&
+                sg::WatchName(kRowDest, kTag, nullptr, &OnWriterPost) && sg::WatchName(kRowKill, kTag, nullptr, &OnWriterPost) &&
+                sg::WatchName(kRowSit, kTag, nullptr, &OnWriterPost) && sg::WatchName(kRowGetOff, kTag, nullptr, &OnWriterPost);
+    if (!g_watched) UE_LOGE("kerfur_hold: the gate took no watch on an Omega's hold, drop, kill or ATV seat");
+}
 
 void Tick() {
     if (!g_session || !g_session->running()) return;
@@ -305,8 +321,7 @@ void Tick() {
         g_asmAsk.Sweep(now, std::chrono::seconds(20));
         g_asmAnswer.Sweep(now, std::chrono::seconds(20));
     }
-    if (IsHost()) HostPoll();
-    else if (IsClient()) ClientApply();
+    if (IsClient()) ClientApply();
 }
 
 bool OnClientTakeObject(void* omega) {

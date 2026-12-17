@@ -9,6 +9,8 @@
 #include "ue_wrap/core/log.h"
 #include "ue_wrap/core/object_index.h"
 #include "ue_wrap/core/reflection.h"
+#include "ue_wrap/core/script_gate.h"
+#include "ue_wrap/facts/function_row.h"
 #include "ue_wrap/engine/engine.h"
 #include "ue_wrap/engine/engine_component.h"
 
@@ -27,8 +29,20 @@ namespace EL = coop::element;
 namespace N  = coop::net;
 namespace R  = ue_wrap::reflection;
 
-constexpr uint64_t kPollMs = 100;   // the rise lifts the mesh over a few seconds: ten steps a second
+namespace sg = ue_wrap::script_gate;
+
+// The zombie's own events, the host's sends: its landing starts the rise (risen, unhidden, riseTL from the start; the
+// summoner kind lands by its own OnLanded), riseTL's update lifts the mesh each frame of it, its stopRiseAnim clears
+// `rise` and its finish ends it. Its skin is rolled before its BeginPlay: a birth is sent once its element is named.
+UE_FACT_FN(kRowLanded, "zombie_sync", L"npc_zombie_C", L"OnLanded", Declared);
+UE_FACT_FN(kRowLandedSummoner, "zombie_sync", L"npc_zombie_alienSummoner_C", L"OnLanded", Declared);
+UE_FACT_FN(kRowRiseStep, "zombie_sync", L"npc_zombie_C", L"riseTL__UpdateFunc", Declared);
+UE_FACT_FN(kRowRiseStop, "zombie_sync", L"npc_zombie_C", L"riseTL__stopRiseAnim__EventFunc", Declared);
+UE_FACT_FN(kRowRiseDone, "zombie_sync", L"npc_zombie_C", L"riseTL__FinishedFunc", Declared);
+constexpr int kTag = 0x5A4F4D42;   // 'ZOMB'
+constexpr uint64_t kStepMs = 100;   // a rise's mesh steps, told at most ten a second for each zombie
 constexpr float kStepCm = 2.f;      // a mesh height change below this is not told
+constexpr uint64_t kBirthWaitMs = 10000;   // a born zombie's element is waited for this long
 
 N::Session* g_session = nullptr;
 uint32_t g_told = 0, g_applied = 0;
@@ -106,7 +120,20 @@ std::vector<void*>& Zombies(std::vector<void*>& out) {
 // ---- HOST ----
 
 std::unordered_map<uint32_t, N::ZombieStatePayload> g_sent;
-uint64_t g_nextPoll = 0;
+std::unordered_map<uint32_t, uint64_t> g_lastStepAt;   // a rise's last mesh step told, by eid
+struct Born {
+    void* z;
+    uint64_t at;
+};
+std::vector<Born> g_born;   // HOST: zombies born, until their element is named
+std::unordered_map<void*, uint32_t> g_eidOf;   // HOST: a told zombie's eid, so its death forgets it
+bool g_watched = false, g_listening = false;
+
+void* ZombieBase() {
+    static void* s_base = nullptr;
+    if (!s_base && ue_wrap::object_index::IsSeeded()) s_base = ue_wrap::object_index::ClassByName(L"npc_zombie_C");
+    return s_base;
+}
 
 bool Same(const N::ZombieStatePayload& a, const N::ZombieStatePayload& b) {
     return a.skin == b.skin && a.hidden == b.hidden && a.rise == b.rise && std::fabs(a.meshZ - b.meshZ) < kStepCm;
@@ -129,34 +156,52 @@ bool StateOf(void* z, N::ZombieStatePayload& p) {
     return true;
 }
 
-void HostPoll() {
-    const uint64_t now = ::GetTickCount64();
-    if (now < g_nextPoll) return;
-    g_nextPoll = now + kPollMs;
-    static std::vector<void*> s_zombies;
-    for (void* z : Zombies(s_zombies)) {
-        N::ZombieStatePayload p;
-        if (!StateOf(z, p)) continue;
-        auto it = g_sent.find(p.eid);
-        if (it != g_sent.end() && Same(it->second, p)) continue;
-        if (g_session->connected() && g_session->SendReliable(N::ReliableKind::ZombieState, &p, sizeof(p))) {
-            if (it == g_sent.end() || it->second.rise != p.rise || it->second.hidden != p.hidden || it->second.skin != p.skin)
-                UE_LOGI("zombie_sync: HOST zombie eid %u wears skin %d, hidden %u, rising %u (mesh at %.0f) -- named to "
-                        "every client",
-                        p.eid, p.skin, p.hidden, p.rise, p.meshZ);
-            g_sent[p.eid] = p;
-            ++g_told;
-        }
+// HOST: one zombie's state, told when it moved. False while it has no element yet.
+bool SendIfChanged(void* z) {
+    N::ZombieStatePayload p;
+    if (!StateOf(z, p)) return false;
+    auto it = g_sent.find(p.eid);
+    if (it != g_sent.end() && Same(it->second, p)) return true;
+    if (!g_session->connected() || !g_session->SendReliable(N::ReliableKind::ZombieState, &p, sizeof(p))) return true;
+    if (it == g_sent.end() || it->second.rise != p.rise || it->second.hidden != p.hidden || it->second.skin != p.skin)
+        UE_LOGI("zombie_sync: HOST zombie eid %u wears skin %d, hidden %u, rising %u (mesh at %.0f) -- named to every client",
+                p.eid, p.skin, p.hidden, p.rise, p.meshZ);
+    g_sent[p.eid] = p;
+    g_eidOf[z] = p.eid;
+    ++g_told;
+    return true;
+}
+
+void OnRisePost(const sg::Call& c) {
+    if (c.tag != kTag || !IsHost() || !c.object) return;
+    if (c.function && R::NameEquals(R::NameOf(c.function), L"riseTL__UpdateFunc")) {
+        const EL::ElementId e = EL::Registry::Get().EidForActor(c.object);
+        const uint64_t now = ::GetTickCount64();
+        uint64_t& last = g_lastStepAt[static_cast<uint32_t>(e)];
+        if (now - last < kStepMs) return;
+        last = now;
     }
-    // Forget the zombies that ended, so the table stays the live set.
-    if (g_sent.size() > s_zombies.size() + 32) {
-        std::unordered_map<uint32_t, N::ZombieStatePayload> keep;
-        for (void* z : s_zombies) {
-            const EL::ElementId e = z ? EL::Registry::Get().EidForActor(z) : EL::kInvalidId;
-            auto it = g_sent.find(static_cast<uint32_t>(e));
-            if (it != g_sent.end()) keep.emplace(*it);
-        }
-        g_sent.swap(keep);
+    SendIfChanged(c.object);
+}
+
+void OnZombieCreated(void*, void* obj, void* cls, int32_t) {
+    void* const base = ZombieBase();
+    if (base && IsHost() && R::IsDescendantOfAny(cls, &base, 1)) g_born.push_back({obj, ::GetTickCount64()});
+}
+void OnZombieDeleted(void*, void* obj, void*, int32_t) {
+    const auto it = g_eidOf.find(obj);
+    if (it == g_eidOf.end()) return;
+    g_sent.erase(it->second);
+    g_lastStepAt.erase(it->second);
+    g_eidOf.erase(it);
+}
+
+void HostServeBirths() {
+    const uint64_t now = ::GetTickCount64();
+    for (auto it = g_born.begin(); it != g_born.end();) {
+        const bool live = it->z && R::IsLive(it->z);
+        if (!live || SendIfChanged(it->z) || now - it->at > kBirthWaitMs) it = g_born.erase(it);
+        else ++it;
     }
 }
 
@@ -193,11 +238,23 @@ void ClientApply() {
 
 }  // namespace
 
-void Install(N::Session* session) { g_session = session; }
+void Install(N::Session* session) {
+    g_session = session;
+    if (!g_watched) {
+        g_watched = sg::WatchName(kRowLanded, kTag, nullptr, &OnRisePost) &&
+                    sg::WatchName(kRowLandedSummoner, kTag, nullptr, &OnRisePost) &&
+                    sg::WatchName(kRowRiseStep, kTag, nullptr, &OnRisePost) &&
+                    sg::WatchName(kRowRiseStop, kTag, nullptr, &OnRisePost) &&
+                    sg::WatchName(kRowRiseDone, kTag, nullptr, &OnRisePost);
+        if (!g_watched) UE_LOGE("zombie_sync: the gate took no watch on a zombie's landing or rise");
+    }
+    if (!g_listening)
+        g_listening = ue_wrap::object_index::AddListener(ue_wrap::object_index::Listener{nullptr, &OnZombieCreated, &OnZombieDeleted});
+}
 
 void Tick() {
     if (!g_session || !g_session->running()) return;
-    if (IsHost()) HostPoll();
+    if (IsHost()) HostServeBirths();
     else if (IsClient()) ClientApply();
 }
 
@@ -225,6 +282,9 @@ void OnDisconnect() {
     g_told = g_applied = 0;
     g_sent.clear();
     g_wanted.clear();
+    g_born.clear();
+    g_eidOf.clear();
+    g_lastStepAt.clear();
     g_session = nullptr;
 }
 

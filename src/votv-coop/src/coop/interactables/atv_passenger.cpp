@@ -172,6 +172,8 @@ void Refused(const char* why) {
 
 // The eye to its height over the ATV's root, by moving the seated player: the sit's crouch takes or not by timing, and
 // the eye lands 25 or 70 cm over the capsule's centre. Measured, not assumed; the camera's lag settles over the steps.
+// Why steps for 3 s after the seat and not one move at its attach: the camera trails the body by its lag, so the eye
+// height read at the attach is not yet the one it settles to, and nothing announces when it has settled.
 void SettleEye(void* me) {
     const uint64_t now = NowMs();
     if (now > g_eyeUntilMs || now < g_eyeNextMs) return;

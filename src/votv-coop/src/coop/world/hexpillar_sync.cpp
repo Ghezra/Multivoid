@@ -46,12 +46,15 @@ namespace WA = coop::world_actor_sync;
 UE_FACT_FN(kRowDigUp, "hexpillar_sync", L"prop_hexpillar_C", L"digUp", Declared);
 UE_FACT_FN(kRowExploded, "hexpillar_sync", L"hexpillar_C", L"exploded", Declared);
 UE_FACT_FN(kRowReachedByExplosion, "hexpillar_sync", L"hexpillar_C", L"reachedByExplosion", Declared);
+// A pillar draws its rise `a` in its upd (its tick's, its BeginPlay's and its loadData's): the host sends from there.
+UE_FACT_FN(kRowUpd, "hexpillar_sync", L"hexpillar_C", L"upd", Declared);
+constexpr int kTagUpd = 0x48455855;   // 'HEXU' 
 
 constexpr const wchar_t* kStoneClass = L"prop_hexpillar_C";
 constexpr int kTagDig = 0x48504447;     // 'HPDG'
 constexpr int kTagBlast = 0x48504258;   // 'HPBX'
 constexpr int kCap = 1024;              // pillars a client matches a cue's place against
-constexpr uint64_t kPassMs = 500;
+constexpr uint64_t kPassMs = 500;   // a joiner's batches, and a client's wait for a mirror: each only while one is queued
 constexpr int kSendsPerPass = 48;
 constexpr uint64_t kPendingMs = 30000;  // CLIENT: a rise whose mirror has not come yet waits this long
 constexpr float kRiseStep = 0.02f;
@@ -145,15 +148,28 @@ sg::Verdict OnBlastPre(const sg::Call& call) {
                                                                                    : sg::Verdict::Run;
 }
 
+// HOST: a standing pillar's upd drew its `a`: sent when it moved a step, or reached full height.
+void OnUpdPost(const sg::Call& c) {
+    N::Session* const s = Session();
+    if (c.tag != kTagUpd || !s || !s->connected() || s->role() != N::Role::Host || !c.object) return;
+    const auto it = g_sentRise.find(c.object);
+    if (it == g_sentRise.end() || it->second >= 1.f) return;
+    float a = 0.f;
+    if (ReadRise(c.object, a) &&
+        (std::isnan(it->second) || std::fabs(a - it->second) >= kRiseStep || (a >= 1.f && it->second < 1.f)) &&
+        SendPillar(*s, c.object, a, -1))
+        it->second = a;
+}
+
 void Watch() {
     if (g_watched) return;
     bool all = sg::WatchName(kRowDigUp, kTagDig, &OnDigPre, nullptr);
     all = sg::WatchName(kRowExploded, kTagBlast, &OnBlastPre, nullptr) && all;
     all = sg::WatchName(kRowReachedByExplosion, kTagBlast, &OnBlastPre, nullptr) && all;
-    if (all) {
-        g_watched = true;
-        UE_LOGI("hexpillar: the stone's dig and a pillar's explosion reach are watched");
-    }
+    all = sg::WatchName(kRowUpd, kTagUpd, nullptr, &OnUpdPost) && all;
+    g_watched = all;
+    if (all) UE_LOGI("hexpillar: the stone's dig, a pillar's rise and its explosion reach are watched");
+    else UE_LOGE("hexpillar: the gate took no watch on the stone's dig, a pillar's rise or its explosion reach");
 }
 
 // HOST: the pillars the birth hub announces (the save's at its seed, every later one at its birth) are enrolled once.
@@ -162,33 +178,20 @@ void HostTakeBirths() {
     coop::ambient_births::Drain(coop::ambient_births::Bit(coop::ambient_births::Class::Pillar), g_births);
     int enrolled = 0;
     for (const auto& e : g_births) {
-        if (e.kind != coop::ambient_births::Kind::Birth || !R::IsLiveByIndex(e.obj, e.index)) continue;
+        if (e.kind != coop::ambient_births::Kind::Birth) {
+            g_sentRise.erase(e.obj);   // a pillar that ended is forgotten: its address may come back as another's
+            continue;
+        }
+        if (!R::IsLiveByIndex(e.obj, e.index)) continue;
         if (WA::HostEnrollExSpawn(e.obj) != 0) ++enrolled;
-        g_sentRise.emplace(e.obj, std::nanf(""));   // not sent yet (a new pillar's `a` starts below 0)
+        g_sentRise[e.obj] = std::nanf("");   // not sent yet (a new pillar's `a` starts below 0)
     }
     if (enrolled) UE_LOGI("hexpillar: %d pillar(s) born and enrolled as the host's (%zu standing)", enrolled, g_sentRise.size());
 }
 
-// HOST: a pillar still rising is sent as its `a` moves; one at full height is done.
+// HOST: a joiner's pillars, in batches (a rise is sent from its own upd, OnUpdPost).
 void HostPass(N::Session& s) {
     int sends = 0;
-    for (auto it = g_sentRise.begin(); it != g_sentRise.end();) {
-        void* const p = it->first;
-        if (!R::IsLive(p)) {
-            it = g_sentRise.erase(it);
-            continue;
-        }
-        float a = 0.f;
-        const bool done = it->second >= 1.f;
-        if (!done && sends < kSendsPerPass && ReadRise(p, a) &&
-            (std::isnan(it->second) || std::fabs(a - it->second) >= kRiseStep || (a >= 1.f && it->second < 1.f)) &&
-            SendPillar(s, p, a, -1)) {
-            it->second = a;
-            ++sends;
-        }
-        ++it;
-    }
-    // A joiner's pillars, in batches after the rises.
     for (int slot = 1; slot < N::kMaxPeers && sends < kSendsPerPass; ++slot) {
         auto& q = g_join[slot];
         while (!q.empty() && sends < kSendsPerPass) {
@@ -250,20 +253,25 @@ void ClientPending(uint64_t now) {
 
 }  // namespace
 
-void Install(N::Session* session) { g_session.store(session, std::memory_order_release); }
+void Install(N::Session* session) {
+    g_session.store(session, std::memory_order_release);
+    Watch();
+}
 
 void Tick() {
     N::Session* const s = Session();
     if (!s || !s->running()) return;
-    Watch();
     const bool host = s->role() == N::Role::Host;
     if (host) HostTakeBirths();
     else ClientTakeBirths();
+    bool joinQueued = false;
+    for (int slot = 1; host && slot < N::kMaxPeers && !joinQueued; ++slot) joinQueued = !g_join[slot].empty();
+    if (host ? !joinQueued : g_pending.empty()) return;
     const uint64_t now = ::GetTickCount64();
     if (now < g_nextPass || !s->connected()) return;
     g_nextPass = now + kPassMs;
     if (host) HostPass(*s);
-    else if (!g_pending.empty()) ClientPending(now);
+    else ClientPending(now);
 }
 
 void SendJoin(int slot) {

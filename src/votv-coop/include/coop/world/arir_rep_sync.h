@@ -8,7 +8,9 @@
 // when an addAriralRep returns that moved it, and to a joiner (a load writes it from the save, which a joiner gets). CLIENT:
 // its own addAriralRep is refused, and the host's value is written in; what its own player did (its wake, its swing at
 // the follower, its photo of the visit ship) is asked of the host (ArirRepIntent), which makes it as its own, a photo
-// once. Game thread.
+// once. The host reads each cause itself: a wake it saw from the slot's rest reports, of the amount its own
+// ariralRepHandler.calcRep gives; a follower within the swing's reach; the visit ship within the photo's. A per-slot
+// IntentBucket bounds the asks, and each refusal is counted by its cause (RefusalTally). Game thread.
 
 #pragma once
 

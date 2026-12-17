@@ -4,8 +4,12 @@
 
 #include "coop/config/config.h"
 #include "coop/config/config_registry.h"
+#include "coop/element/intent_authority.h"
+#include "coop/net/intent_bucket.h"
 #include "coop/net/protocol.h"
+#include "coop/net/refusal_tally.h"
 #include "coop/net/session.h"
+#include "coop/player/sleep_sync.h"
 #include "coop/player/slot_count.h"
 #include "coop/world/spawn_authority.h"
 
@@ -13,9 +17,11 @@
 #include "ue_wrap/core/log.h"
 #include "ue_wrap/core/object_index.h"
 #include "ue_wrap/core/reflection.h"
+#include "ue_wrap/core/reflection_props.h"
 #include "ue_wrap/core/script_gate.h"
 #include "ue_wrap/facts/function_row.h"
 #include "ue_wrap/world/economy.h"
+#include "ue_wrap/world/world_instances.h"
 #include "ue_wrap/world/world_singleton.h"
 
 #include <windows.h>
@@ -45,8 +51,20 @@ uint64_t Now() { return ::GetTickCount64(); }
 
 namespace C = coop::net::arir_rep_cause;
 bool g_shipPhotoGranted = false;          // HOST: the visit ship's photo has paid, the host's own or a client's
-uint64_t g_lastAsk[coop::players::kMaxPeers] = {};
 int g_applyingIntent = 0;
+// HOST: each client's asks, at most a burst of four, then one a second; each refusal counted by its cause.
+constexpr N::IntentBudget kBudget{4.0f, 1.0f};
+N::IntentBucket g_bucket[coop::players::kMaxPeers];
+N::RefusalTally g_refusals{"arir_rep"};
+// HOST: a client's rest, as its rest reports show it (sleep_sync). A wake's change is taken once a rest, while the host
+// still sees the slot rest (the report trails the ask at its pace) or within kWakeAskMs of its wake.
+constexpr uint64_t kWakeAskMs = 30000;
+uint64_t g_wokeAt[coop::players::kMaxPeers] = {};
+bool g_resting[coop::players::kMaxPeers] = {};
+bool g_wakeTaken[coop::players::kMaxPeers] = {};
+// The verbs' own reaches (patterns #7): a swing is the hand's, a photo the camera's.
+constexpr float kSwingReachCm = 400.f;
+constexpr float kPhotoReachCm = 20000.f;
 
 // addAriralRep's two parameters, from lib_C's class once it has loaded.
 int32_t g_offRep = -1, g_offCtx = -1;
@@ -113,6 +131,42 @@ void SendValue(N::Session& s, float v, int slot) {
     UE_LOGI("arir_rep: the Arirals' reputation %.2f sent", v);
 }
 
+// HOST: the wake's change as the game's mainGamemode_C::wakeup makes it, from the host's own reputation: the gamemode's
+// ariralRepHandler.calcRep (a pure read of arirReputation) at 0 takes 5, at 4 gives 5, at any other tier nothing.
+float WakeAmount() {
+    void* const gm = ue_wrap::world_singleton::Gamemode();
+    static R::InstanceOffset s_handler{L"ariralRepHandler"};
+    const int32_t off = gm ? s_handler.Of(gm) : -1;
+    void* handler = nullptr;
+    if (off >= 0) std::memcpy(&handler, static_cast<uint8_t*>(gm) + off, sizeof(handler));
+    if (!handler || !R::IsLive(handler)) return 0.f;
+    ue_wrap::ParamFrame f(R::FindDispatchFunctionCached(R::ClassOf(handler), L"calcRep"));
+    if (!f.valid() || !ue_wrap::Call(handler, f)) return 0.f;
+    const int32_t tier = f.Get<int32_t>(L"ReturnValue");
+    return tier == 0 ? -5.f : tier == 4 ? 5.f : 0.f;
+}
+
+// HOST: whether a live instance of `cls` stands within `reach` of the slot's body (IntentTarget's pads included).
+bool NearSlot(N::Session& s, int slot, const wchar_t* cls, float reach) {
+    void* found[16];
+    const int32_t n = ue_wrap::world_instances::Find(cls, found, 16);
+    const auto target = coop::element::IntentTarget::ForClientIntent(s, static_cast<uint8_t>(slot), reach);
+    for (int32_t i = 0; i < n; ++i)
+        if (found[i] && R::IsLive(found[i]) && target.Authorize(found[i])) return true;
+    return false;
+}
+
+void OnPeerRest(int slot, N::SleepPeerState state) {
+    if (slot < 1 || slot >= static_cast<int>(coop::players::kMaxPeers)) return;
+    if (state != N::SleepPeerState::Awake) {
+        if (!g_resting[slot]) g_wakeTaken[slot] = false;   // a new rest
+        g_resting[slot] = true;
+    } else if (g_resting[slot]) {
+        g_resting[slot] = false;
+        g_wokeAt[slot] = Now();
+    }
+}
+
 // HOST: the value, sent when it moved. lib_C::addAriralRep is the reputation's only writer in play (a load writes it
 // from the save, and a joiner gets it at its ready edge, SendJoin), so its POST is where it is sent.
 void HostRead() {
@@ -156,6 +210,7 @@ void OnAddPost(const sg::Call& call) {
 void Install(N::Session* session) {
     g_session.store(session, std::memory_order_release);
     if (g_registered) return;
+    coop::sleep_sync::SubscribePeerRest(&OnPeerRest);
     if ((g_registered = sg::WatchName(kRowAddRep, kTag, &OnAddPre, &OnAddPost)))
         UE_LOGI("arir_rep: the Arirals' reputation writer is watched");
     else
@@ -169,25 +224,41 @@ void SendJoin(int slot) {
     SendValue(*s, *rep, slot);
 }
 
+// The client names what its player did; the host reads the rest itself (patterns #8): a wake it saw, of the amount its
+// own reputation gives; a follower in the swing's reach; the visit ship in the photo's, paid once.
 void OnIntent(N::Session& session, int slot, const N::ArirRepIntentPayload& p) {
     if (session.role() != N::Role::Host || slot <= 0 || slot >= coop::players::kMaxPeers || RedOpen()) return;
+    const auto now = N::RefusalTally::Clock::now();
+    g_refusals.Flush(now);
+    const uint8_t sl = static_cast<uint8_t>(slot);
     const char* refused = nullptr;
-    const uint64_t now = Now();
+    float amount = p.rep;
     if (!session.IsSlotWorldReady(slot)) refused = "not world-ready";
-    else if (now - g_lastAsk[slot] < 1000u) refused = "more than one a second";
-    else if (p.cause == C::kWake && std::fabs(std::fabs(p.rep) - 5.f) >= 0.01f) refused = "not the wake's amount";
-    else if (p.cause == C::kSwing && std::fabs(p.rep + 2.f) >= 0.01f) refused = "not the swing's amount";
-    else if (p.cause == C::kShipPhoto && std::fabs(p.rep - 15.f) >= 0.01f) refused = "not the photo's amount";
-    else if (p.cause == C::kShipPhoto && g_shipPhotoGranted) refused = "the ship's photo has paid";
-    else if (p.cause > C::kShipPhoto) refused = "an unknown cause";
+    else if (!g_bucket[slot].Take(kBudget, Now())) refused = "past the slot's budget";
+    else if (p.cause == C::kWake) {
+        amount = WakeAmount();
+        const bool woke = g_resting[slot] || (g_wokeAt[slot] && Now() - g_wokeAt[slot] <= kWakeAskMs);
+        if (!woke) refused = "a wake the host did not see";
+        else if (g_wakeTaken[slot]) refused = "this rest's wake has paid";
+        else if (amount == 0.f) refused = "a wake at a tier that moves nothing";
+        else g_wakeTaken[slot] = true;
+    } else if (p.cause == C::kSwing) {
+        amount = -2.f;
+        if (!NearSlot(session, slot, L"npc_arirFollower_C", kSwingReachCm)) refused = "a swing with no follower in reach";
+    } else if (p.cause == C::kShipPhoto) {
+        amount = 15.f;
+        if (g_shipPhotoGranted) refused = "the ship's photo has paid";
+        else if (!NearSlot(session, slot, L"arirShipAppear_C", kPhotoReachCm)) refused = "a photo with no visit ship in range";
+    } else {
+        refused = "an unknown cause";
+    }
     if (refused) {
-        UE_LOGI("arir_rep: slot %d's change %+.0f (cause %u) refused -- %s", slot, p.rep, p.cause, refused);
+        g_refusals.Note(sl, refused, now);
         return;
     }
-    g_lastAsk[slot] = now;
     if (p.cause == C::kShipPhoto) g_shipPhotoGranted = true;
-    UE_LOGI("arir_rep: slot %d's change %+.0f (cause %u) made on the host (ran=%d)", slot, p.rep, p.cause,
-            AddRep(p.rep) ? 1 : 0);
+    UE_LOGI("arir_rep: slot %d's change %+.0f (cause %u) made on the host (ran=%d)", slot, amount, p.cause,
+            AddRep(amount) ? 1 : 0);
 }
 
 bool OnCue(const N::EventCuePayload& p) {
@@ -206,7 +277,9 @@ bool OnCue(const N::EventCuePayload& p) {
 
 void OnDisconnect() {
     g_shipPhotoGranted = false;
-    for (uint64_t& t : g_lastAsk) t = 0;
+    for (N::IntentBucket& b : g_bucket) b.Reset();
+    for (int i = 0; i < coop::players::kMaxPeers; ++i) g_wokeAt[i] = 0, g_resting[i] = g_wakeTaken[i] = false;
+    g_refusals.Clear();
     g_haveSent = false;
     g_sent = 0.f;
     g_session.store(nullptr, std::memory_order_release);

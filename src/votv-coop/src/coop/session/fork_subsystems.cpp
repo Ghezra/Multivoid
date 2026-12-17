@@ -107,6 +107,7 @@ void InstallLoadWatchers(coop::net::Session& session) {
 
 void Install(coop::net::Session& session) {
     coop::coast_grab::Install();     // a coasting prop's grab prelude
+    coop::kerfur_camera::Install();  // the laptop's camera list's two writers
     coop::laptop_parts::Install();   // the laptop parts' pickupObject guard
     coop::wire_sync::Install(&session);  // a wire, its circuit and its parts, the host's
     coop::joint_sync::Install(&session);  // a weld, a strut and a glue point, the host's

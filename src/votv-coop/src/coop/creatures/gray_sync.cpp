@@ -39,13 +39,18 @@ UE_FACT_FN(kRowSphere, "gray_sync", L"grayTest_C",
            L"BndEvt__grayTest_Sphere_K2Node_ComponentBoundEvent_0_ComponentBeginOverlapSignature__DelegateSignature",
            Declared);
 constexpr int kTagSphere = 0x47525953;   // 'GRYS'
-constexpr uint64_t kPollMs = 500;
+// The controller's own begin zaps the ATV and its ReceiveDestroyed frees it: after each, the bit is sent and the
+// controller's serve set (its Grays stand from its begin) or dropped.
+UE_FACT_FN(kRowBegin, "gray_sync", L"grayEventController_C", L"begin", Declared);
+UE_FACT_FN(kRowEnd, "gray_sync", L"grayEventController_C", L"ReceiveDestroyed", Declared);
+UE_FACT_FN(kRowSpawn, "gray_sync", L"grayEventController_C", L"Spawn", Declared);   // its Grays stand: served from here
+constexpr int kTagController = 0x47525943;   // 'GRYC'
+bool g_controllerWatched = false;
 
 std::atomic<N::Session*> g_session{nullptr};
 bool g_watched = false;
 void* g_served = nullptr;   // HOST: the controller served while its Grays stand, so its getMainPlayer watch is live
 int g_zapped = -1;          // HOST: the ATV's zapped as last sent
-uint64_t g_nextPoll = 0;
 
 bool IsRole(N::Role r) {
     N::Session* const s = g_session.load(std::memory_order_acquire);
@@ -126,6 +131,13 @@ void PollZapped(N::Session& s) {
     g_zapped = zapped;
 }
 
+void OnControllerPost(const sg::Call& c) {
+    N::Session* const s = g_session.load(std::memory_order_acquire);
+    if (c.tag != kTagController || !s || !s->connected() || s->role() != N::Role::Host) return;
+    PollZapped(*s);
+    KeepServed();
+}
+
 }  // namespace
 
 void Install(N::Session* session) {
@@ -134,16 +146,19 @@ void Install(N::Session* session) {
         if ((g_watched = sg::WatchName(kRowSphere, kTagSphere, &OnSpherePre, nullptr))) UE_LOGI("gray: a Gray's sphere is watched");
         else UE_LOGE("gray: the gate took no watch on a Gray's sphere");
     }
+    if (!g_controllerWatched && session && session->role() == N::Role::Host) {
+        g_controllerWatched = sg::WatchName(kRowBegin, kTagController, nullptr, &OnControllerPost) &&
+                              sg::WatchName(kRowEnd, kTagController, nullptr, &OnControllerPost) &&
+                              sg::WatchName(kRowSpawn, kTagController, nullptr, &OnControllerPost);
+        if (!g_controllerWatched) UE_LOGE("gray: the gate took no watch on the Grays controller's begin or end");
+    }
 }
 
 void Tick() {
     N::Session* const s = g_session.load(std::memory_order_acquire);
-    if (!s || !s->running() || s->role() != N::Role::Host) return;
-    const uint64_t now = ::GetTickCount64();
-    if (!s->connected() || now < g_nextPoll) return;
-    g_nextPoll = now + kPollMs;
-    PollZapped(*s);
-    KeepServed();
+    if (!s || !s->running() || !s->connected() || s->role() != N::Role::Host) return;
+    // A served client that left drops its record (served_player): the standing controller is served another at once.
+    if (g_served && !SP::ServedSlot(g_served)) KeepServed();
 }
 
 void SendJoin(int slot) {
@@ -175,7 +190,6 @@ void OnDisconnect() {
     if (g_served) SP::Unserve(g_served);
     g_served = nullptr;
     g_zapped = -1;
-    g_nextPoll = 0;
     g_session.store(nullptr, std::memory_order_release);
 }
 

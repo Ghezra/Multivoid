@@ -7,7 +7,7 @@
 // drove on.
 // HOST: while Grays stand, their controller is served a client (coop/creatures/served_player, the main-player seam,
 // its watch live before a touch); a Gray taken by a client's body serves that client the punch, delivered to it
-// (coop/creatures/creature_hit), and one taken by the host's body is the host's. The ATV's zapped is sent as it changes, and to a joiner while set (EventCue 124, x = 1 or 0). CLIENT: its ATV copy takes it.
+// (coop/creatures/creature_hit), and one taken by the host's body is the host's. The ATV's zapped is sent after the controller's begin and its end, the bit's two writers, and to a joiner while set (EventCue 124, x = 1 or 0). CLIENT: its ATV copy takes it.
 // Game thread.
 
 #pragma once
@@ -26,7 +26,7 @@ inline constexpr uint32_t kCueAtvZapped = 124;   // x = 1 zapped, 0 not
 
 void Install(coop::net::Session* session);
 
-// The watch, retried until registered; the host's ATV poll. Game thread, once a tick.
+// HOST: a standing controller served again once its served client left. Game thread, once a tick.
 void Tick();
 
 // A client's receiver: true when the cue was this lane's.

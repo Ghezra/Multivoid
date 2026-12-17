@@ -140,6 +140,10 @@ bool RockOff() {
     static const bool s = coop::config::ResolveFlag(coop::config_registry::rows::hunt_rock_off);
     return s;
 }
+// Why a once-a-second choice and not an event: who is nearest moves with every player's step, and nothing in the game
+// announces it. Answering each read with the player nearest the hunter at that read would need served_player (upstream's
+// seam) to measure from the reading robot, not a fixed anchor (its ServeNearest), and the 3 m switch margin is a choice
+// between reads. The hunters come from the object index's own per-class lists, not a walk of the world.
 constexpr uint64_t kPeriodMs = 1000;
 constexpr float kSwitchCm = 300.f;   // a new target must be this much nearer than the one it has
 

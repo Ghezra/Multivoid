@@ -29,7 +29,8 @@ inline constexpr const wchar_t* kPillarClass = L"hexpillar_C";
 
 void Install(coop::net::Session* session);
 
-// The watches, retried until registered; the host's enrol and sends, a client's sweep. Game thread, once a tick.
+// The host's enrol of births and a joiner's paced batches; a client's ends of its own births and its wait for a
+// late mirror. A rise is sent from the pillar's own upd. Game thread, once a tick.
 void Tick();
 
 // A client's receiver: true when the cue was this lane's.

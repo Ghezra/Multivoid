@@ -259,6 +259,9 @@ void ClientOnNpcEnd(const EL::death_seam::Death& death) {
 // its setEvent(false) as the game's does.
 namespace {
 
+// Why a timer and not an event: the check is the Blueprint's own 3 s Delay loop, which no mirror can run (its resume
+// entry never fires while the actor is parked), so it runs here at the same cadence, over the object index's
+// per-class lists of the two wisp kinds.
 constexpr uint64_t kWispCheckMs = 3000;   // the Blueprint's Delay
 constexpr float    kWispViewCm  = 5000.f;  // its distance to player 0
 
