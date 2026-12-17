@@ -10,6 +10,7 @@
 // `condition` and its key string, whose begin play ends the game.
 
 #include "coop/world/world_relay_sync.h"
+#include "coop/world/shared_scare_sync.h"  // the shared puddle
 
 #include "coop/config/config.h"
 #include "coop/config/config_registry.h"
@@ -252,7 +253,11 @@ void OnExtraPost(const sg::Call& c) {
         }
         case kXError: Send(*s, kCueError, at, "the major error"); break;
         case kXFigure: Send(*s, kCueFigure, at, "the flickering figure"); break;
-        case kXPuddle: Send(*s, kCuePuddle, at, "a green-fire puddle"); break;
+        case kXPuddle:
+            // Shared: the host's puddle is every peer's (the NPC lane), chasing the player nearest its birth.
+            if (coop::shared_scare_sync::Active()) coop::shared_scare_sync::OnHostPuddle(c.object, at.X, at.Y, at.Z);
+            else Send(*s, kCuePuddle, at, "a green-fire puddle");
+            break;
         case kXClump: ShareClump(c.object, at); break;
         default: break;
     }

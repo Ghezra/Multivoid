@@ -108,6 +108,10 @@ inline constexpr const wchar_t* NpcClass_WalkingTree  = L"walkingTree_C";
 // rufus_C (Arufus_C : ACharacter): a broken goose plush's hundred (prop_goose_C.broken). Host-minted; a client's break is
 // asked of the host (coop/props/prop_act_shot).
 inline constexpr const wchar_t* NpcClass_Rufus        = L"rufus_C";
+// puddle_C and noiser_C (ACharacter): the green-fire puddle and the alien noisers, the host's alone, shown to every peer
+// (coop/world/shared_scare_sync).
+inline constexpr const wchar_t* NpcClass_Puddle       = L"puddle_C";
+inline constexpr const wchar_t* NpcClass_Noiser       = L"noiser_C";
 
 // The allowlist array: resolved once at install through R::FindClass and cached. The classes load
 // on the first gameplay-level transition, not at the menu, so the install retries until every
@@ -143,6 +147,8 @@ inline constexpr const wchar_t* kNpcAllowlist[] = {
     NpcClass_Deer,
     NpcClass_WalkingTree,
     NpcClass_Rufus,
+    NpcClass_Puddle,
+    NpcClass_Noiser,
 };
 inline constexpr size_t kNpcAllowlistSize = sizeof(kNpcAllowlist) / sizeof(kNpcAllowlist[0]);
 

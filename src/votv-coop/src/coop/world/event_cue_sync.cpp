@@ -42,6 +42,7 @@
 #include "coop/creatures/murderfur_sync.h"
 #include "coop/world/screen_visit_sync.h"
 #include "coop/world/world_relay_sync.h"
+#include "coop/world/shared_scare_sync.h"
 #include "coop/world/boar_war_sync.h"
 #include "coop/creatures/gray_sync.h"
 #include "coop/props/prop_act_self.h"
@@ -346,6 +347,7 @@ void OnReliable(const coop::net::EventCuePayload& payload) {
     if (coop::murderfur_sync::OnCue(payload)) return;  // the murderfur's dig born, risen and ended
     if (coop::screen_visit_sync::OnCue(payload)) return;  // the TARDIS and the toilet Duende
     if (coop::world_relay_sync::OnCue(payload)) return;   // the host's world acts
+    if (coop::shared_scare_sync::OnCue(payload)) return;  // the scares and flickers made one for all
     if (coop::gray_sync::OnCue(payload)) return;      // the Grays' ATV lockout
     if (coop::hexpillar_sync::OnCue(payload)) return; // the basalt pillars' rise
     if (coop::agrav_sync::OnCue(payload)) return;  // the Ariral float's show

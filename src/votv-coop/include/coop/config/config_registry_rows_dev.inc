@@ -970,5 +970,10 @@ CFG_FLAG(entity_gaps_off, "entity_gaps_off", "dev", false, "VOTVCOOP_ENTITY_GAPS
     "coop/world/screen_visit_sync, coop/world/world_relay_sync); a carried Erie is not shown and a mid-rain joiner gets "
     "no rain (coop/creatures/erie_sync, coop/world/flesh_rain_sync).")
 
+CFG_FLAG(shared_scares_off, "shared_scares_off", "dev", false, "VOTVCOOP_SHARED_SCARES_OFF",
+    "Developer red arm of the entity probe's shared mode: never set. The toilet Duende fades for its viewer alone, each "
+    "client makes its own green-fire puddle, and the low-power flicker, the lamp blinker and the alien noisers run on "
+    "every machine, as before (coop/world/shared_scare_sync).")
+
 // The sibling row files that follow (the prop key index probes on): config_registry_rows_dev_siblings.inc.
 #include "coop/config/config_registry_rows_dev_siblings.inc"

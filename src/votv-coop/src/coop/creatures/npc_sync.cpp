@@ -8,6 +8,8 @@
 #include "coop/creatures/npc_sync.h"
 #include "npc_sync_internal.h"  // install/state seam (impl-private, src-local): shared globals + callback decls
 
+#include "coop/config/config.h"
+#include "coop/config/config_registry.h"
 #include "coop/dev/rng_roll_census.h"       // channel (a): BeginDeferred pass-through census
 #include "coop/element/element_deleter.h"
 #include "coop/element/mirror_manager.h"
@@ -100,7 +102,10 @@ thread_local PendingNpcSpawn t_pendingNpc{coop::element::kInvalidId, nullptr};
 // ue_wrap::reflection::IsDescendantOfAny so the SuperStruct offset stays in the wrapper; one
 // chain walk checking every base per hop.
 bool IsClassOrDerivedFromAnyAllowlisted(void* cls) {
-    return R::IsDescendantOfAny(cls, g_npcAllowlist, P::name::kNpcAllowlistSize);
+    if (!R::IsDescendantOfAny(cls, g_npcAllowlist, P::name::kNpcAllowlistSize)) return false;
+    // [dev] shared_scares_off, the shared drill's red arm: the puddle and the noisers stay each machine's own.
+    static const bool s_own = coop::config::ResolveFlag(::coop::config_registry::rows::shared_scares_off);
+    return !s_own || !(R::NameEquals(R::NameOf(cls), L"puddle_C") || R::NameEquals(R::NameOf(cls), L"noiser_C"));
 }
 
 }  // namespace; the callbacks below are named, registered by npc_sync_install.cpp

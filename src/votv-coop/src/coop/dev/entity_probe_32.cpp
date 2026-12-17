@@ -295,7 +295,13 @@ void SnowmanStep(coop::net::Session& session, bool host, uint64_t t) {
             else if (step == 1 || step == 3)
                 UE_LOGI("[SNOWMAN] slot 1: its playerUsedOn on the snowman (ran=%d)", sm && SnowUseOn(me, sm) ? 1 : 0);
             else
-                UE_LOGI("[SNOWMAN] slot 1: the snowman's broken (ran=%d)", RunOn(L"snowman_C", L"broken") ? 1 : 0);
+            {
+                // Its own body's hard blow: the impact component breaks the copy and the break is asked of the host.
+                ue_wrap::ParamFrame f(sm ? R::FindDispatchFunctionCached(R::ClassOf(sm), L"impactDamageCPP") : nullptr);
+                const bool ran = f.valid() && f.Set<float>(L"damage", 100000.f) && f.Set<void*>(L"actor", me) &&
+                                 f.Set<ue_wrap::FVector>(L"impact", ue_wrap::FVector{0.f, 0.f, -5000.f}) && ue_wrap::Call(sm, f);
+                UE_LOGI("[SNOWMAN] slot 1: the snowman struck by its own body (ran=%d)", ran ? 1 : 0);
+            }
         }
     }
     if (t < 60000u || t < s_next) return;

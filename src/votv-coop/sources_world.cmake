@@ -92,6 +92,7 @@ set(VOTVCOOP_WORLD_SOURCES
     src/coop/world/cookier_sync.cpp
     src/coop/world/screen_visit_sync.cpp
     src/coop/world/world_relay_sync.cpp
+    src/coop/world/shared_scare_sync.cpp
     src/coop/world/weather_lightning.cpp
     src/coop/world/weather_rain.cpp
     src/coop/world/weather_event_births.cpp

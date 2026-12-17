@@ -13,6 +13,7 @@
 #include "coop/creatures/murderfur_sync.h"  // the murderfur's dig is the host's
 #include "coop/world/screen_visit_sync.h"   // the signal screen's visitors on every machine
 #include "coop/world/world_relay_sync.h"    // world acts the host runs, shown on every peer
+#include "coop/world/shared_scare_sync.h"    // the scares and flickers made one for all
 #include "coop/creatures/firetank_sync.h"  // the Firetank's flame on every machine
 #include "coop/creatures/wisp_zap_sync.h"  // the Thunder Wisp's zap on every machine
 #include "coop/world/alien_dropper_sync.h"  // the alien dropper's hints, power and heal on every machine
@@ -135,6 +136,7 @@ void Install(coop::net::Session& session) {
     coop::murderfur_sync::Install(&session);      // the murderfur's dig is the host's
     coop::screen_visit_sync::Install(&session);   // the signal screen's visitors on every machine
     coop::world_relay_sync::Install(&session);    // world acts the host runs, shown on every peer
+    coop::shared_scare_sync::Install(&session);   // the scares and flickers made one for all
     coop::gray_sync::Install(&session);      // the Grays' touch and ATV lockout on every machine
     coop::anomaly_ask::Install(&session);    // a client asks the host to run an Anomalous act
     coop::hexpillar_sync::Install(&session); // the basalt pillars are the host's

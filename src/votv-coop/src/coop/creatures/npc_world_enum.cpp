@@ -163,7 +163,8 @@ struct ExSpawnSource {
 // The sixth week's flyovers are mirrored with a lane for what their actor pose does not carry (coop/world/flyover_sync).
 constexpr const wchar_t* kEventerOutputs[] = {L"ventCrawler_C",     L"superEgger_C",     L"morningUfo_C", L"rozitBorg_C",
                                               L"ufoDropper_body_C", L"ufoDropper_car_C", L"ufoDropper_tank_C",
-                                              L"ufoDropper_pig_C",  L"alienJump_C",      L"saltpile_C",   nullptr};
+                                              L"ufoDropper_pig_C",  L"alienJump_C",      L"saltpile_C",   L"noiser_C",
+                                              nullptr};
 // The body saucer's drop (its `drop`, the falling flesh body), on the host: a world-actor mirror on a client, whose park
 // stops its tick and its physics, so the impact's blood and props are the host's alone and cross on their own lanes.
 constexpr const wchar_t* kBodyDropOutputs[] = {L"fallingBody_C", nullptr};
@@ -252,6 +253,8 @@ constexpr const wchar_t* kRufusOutputs[] = {L"rufusCorpse_C", nullptr};
 constexpr const wchar_t* kEasterZoneOutputs[] = {L"ominousBunny_C", nullptr};
 // The green fire spawner mints its green fire.
 constexpr const wchar_t* kGreenFireOutputs[] = {L"greenfire_C", nullptr};
+// The green fire checker's roll mints the puddle (coop/world/shared_scare_sync: the host's alone, served a player).
+constexpr const wchar_t* kPuddleOutputs[] = {L"puddle_C", nullptr};
 // The oil prank's spawners mint its stains.
 constexpr const wchar_t* kOilOutputs[] = {L"grime_oil_C", nullptr};
 // The alien summoner zombie's landing mints the alien dropper.
@@ -356,6 +359,7 @@ constexpr ExSpawnSource kExSpawnSources[] = {
     {L"oilStainSpawn_C",         kOilOutputs},               // the oil prank's stains
     {L"easterZone_C",            kEasterZoneOutputs},        // the Easter bunny
     {L"greenFireSpawner_C",      kGreenFireOutputs},         // a green fire
+    {L"greenfireChecker_C",      kPuddleOutputs},            // the green-fire puddle
     {L"ominousBunny_C",          kBunnySpawnerOutputs},      // the angry bunny its end mints
     {L"event_arirFuelsAtv_C",    nullptr},                   // the Ariral that fuels and mends the ATV
     {L"event_arirFuelsAtv_toolbox_C", nullptr},
@@ -504,6 +508,11 @@ void OnBeginDeferredExSpawn(void* /*context*/, void* srcObj, void* spawned) {
     // [dev] falling_body_off, the week six dropbody arm's red arm: the body saucer's row is left out of the catch.
     static const bool s_noBodySource = coop::config::ResolveFlag(::coop::config_registry::rows::falling_body_off);
     if (s_noBodySource && _wcsicmp(srcName.c_str(), L"ufoDropper_body_C") == 0) return;
+    // [dev] shared_scares_off, the shared drill's red arm: the puddle and the noisers are each machine's own.
+    static const bool s_noSharedScares = coop::config::ResolveFlag(::coop::config_registry::rows::shared_scares_off);
+    if (s_noSharedScares && (_wcsicmp(srcName.c_str(), L"greenfireChecker_C") == 0 ||
+                             R::NameEquals(R::NameOf(R::ClassOf(spawned)), L"noiser_C")))
+        return;
     void* cls = R::ClassOf(spawned);
     if (!cls) return;
     // A scoped source's outputs first: one render, before the world-actor list's per-entry renders.

@@ -205,7 +205,9 @@ and the spooker (`spooker_C`), which move and throw shared props while their mac
 on the host alone; the props they move cross as props. The falling sky (`triggerFallingSky_C`) stays each player's own,
 but a puppet's touch of a machine's trigger is refused there, so a client's body no longer drops the sky on the host.
 The other apparitions are each player's by design (Figura, the boneman, the symbol apparition, the lake glow's pull,
-the wake-up gears, the flesh rain, the lamp blinker and the flickerer): each shows to, or acts on, its own viewer.
+the wake-up gears, the flesh rain): each shows to, or acts on, its own viewer. The lamp blinker and the low-power
+flicker roll on the host alone and each flick or blink that took is sent (`EventCue` 198, 199,
+`coop/world/shared_scare_sync`; `[V]`, `shared`: the host's flicker flicked all 42 light roots on the client).
 The lake glow itself is the host's: the gamemode's roll of it runs on the host alone and its on or off crosses as
 `LakeGlowState`, while each machine's glow pulls only its own player, a puppet's touch of its pull box refused
 (`coop/interactables/interactable_sync`, `coop/player/puppet_identity`). The locker head is the host's roll too: the
@@ -220,7 +222,8 @@ spawner (`ghostcarSpawner_C`, whose box mints a car on any overlap in its hour) 
 and box are refused (`coop/world/spawn_authority`), and the host's car crosses as a prop. The signal screen's save mints
 two visitors on the host: the TARDIS, whose appear and leave are sent (`EventCue` 180, 181) so each client's own copy
 comes and goes with the host's, its own sphere refused; and a Duende on the base toilet (182), made on each client's
-toilet, which fades when that player sees it (`coop/world/screen_visit_sync`); a joiner gets those that stand. `[V]`
+toilet; the first player to see one fades every copy (197, a client's sight asked as `AnomalyAsk` op 10,
+`coop/world/shared_scare_sync`); a joiner gets those that stand. `[V]`
 (`gaps`: one ghost car on every peer, the flesh room's spit refused on both clients, the TARDIS shown and gone and the
 Duende made on both; red `entity_gaps_off`: two cars on each client, no visitor on a client).
 
@@ -231,9 +234,11 @@ its level wiring fired or the ship's sphere its player entered, is cancelled and
 to 9). The hill roller's rumble (188) sounds on a copy that spawns nothing. A client's sky UFOs no longer jump on their
 own: each host jump is sent as the place before and after (192, 193), and a joiner is sent each UFO's past places and
 where it stands now, so its copies stand where the host's do (`[V]`, `auditleft`: client2 joined after four jumps and
-followed every later one to the host's four places). The green-fire puddle, the flickering figure and
-the major error are rolled by the host alone and made on each client (191, 190, 189), each chasing, flickering for or
-ending the game of that player as the host's does its own. `[V]` (`open`: the decal, the stepper slot 1 triggered, the
+followed every later one to the host's four places). The green-fire puddle is the host's alone, mirrored by the NPC
+lane and chasing the player nearest its birth; when it catches a client, that client gets a puddle of its own at its
+feet that sinks it (201) and the host's ends (`coop/world/shared_scare_sync`; `[V]`, `shared`: slot 1 caught in 9 s,
+sunk, its goop trip refused). The flickering figure and the major error are rolled by the host alone and made on each
+client (190, 189), flickering for or ending the game of that player as the host's does its own. `[V]` (`open`: the decal, the stepper slot 1 triggered, the
 ship's vanish, the rumble, the puddle and the figure on the clients, slot 1's four UFOs at the host's places after the
 jumps; red `entity_gaps_off`: none, the UFOs apart). A joiner's UFOs start where the host's save capture put them.
 

@@ -30,4 +30,5 @@ list(APPEND VOTVCOOP_DEV_SOURCES
     src/coop/dev/entity_probe_37.cpp
     src/coop/dev/entity_probe_38.cpp
     src/coop/dev/entity_probe_39.cpp
+    src/coop/dev/entity_probe_40.cpp
 )

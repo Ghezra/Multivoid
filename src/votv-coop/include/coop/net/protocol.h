@@ -3744,6 +3744,7 @@ inline constexpr uint8_t kAnomalyAskBloodSkeleton = 6; // the blood skeleton's t
 inline constexpr uint8_t kAnomalyAskStepper = 7;       // the stepper at the place was triggered on the sender
 inline constexpr uint8_t kAnomalyAskRoz = 8;           // the Rozital ship at the place was triggered on the sender
 inline constexpr uint8_t kAnomalyAskRozHit = 9;        // the sender entered the Rozital ship's sphere at the place
+inline constexpr uint8_t kAnomalyAskDuendeSeen = 10;   // the sender saw the toilet Duende at the place
 struct AnomalyAskPayload {
     uint8_t op;          // kAnomalyAsk*
     uint8_t pad[3];

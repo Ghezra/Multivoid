@@ -23,6 +23,7 @@
 #include "coop/net/session.h"
 #include "coop/world/event_fire_sync.h"
 #include "coop/world/host_event_presence.h"
+#include "coop/world/shared_scare_sync.h"  // the noisers shared: a joiner gets mirrors, not the row
 
 #include "ue_wrap/core/game_thread.h"
 #include "ue_wrap/core/log.h"
@@ -286,7 +287,8 @@ void SendJoinSnapshotForSlot(int slot) {
             bool again = false;
             for (const char* r : rowsSent) again |= (std::strcmp(r, row) == 0);
             if (again) continue;
-            if (AlienJoinOff() && std::strcmp(row, "alienSounds") == 0) continue;
+            // A joiner gets the host's noisers as mirrors when they are shared; else its own, by the row.
+            if ((AlienJoinOff() || coop::shared_scare_sync::Active()) && std::strcmp(row, "alienSounds") == 0) continue;
             rowsSent.push_back(row);
         }
         // A creature with no row has no replay to ship: its count rides CreatureEventActive, or stays each

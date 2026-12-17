@@ -3,6 +3,8 @@
 
 #include "event_fire_policy.h"
 
+#include "coop/world/shared_scare_sync.h"  // the noisers: the host's, on the npc lane
+
 #include <string>
 
 namespace coop::event_fire_sync {
@@ -119,6 +121,11 @@ static bool IsPrankRow(const std::string& n) {
 bool IsSpecialRow(const std::string& name) { return name == "alienSounds"; }
 
 int ReplayVerdict(const std::string& name, const char** laneOut) {
+    // The noisers are the host's, walking about one player and mirrored to every peer (coop/world/shared_scare_sync):
+    if (name == "alienSounds" && coop::shared_scare_sync::Active()) {
+        *laneOut = "npc lane (eventer EX-catch); the host's noisers walk about one player (shared_scare_sync)";
+        return 0;
+    }
     for (const char* r : kReplayRows)
         if (name == r) return 1;
     for (const auto& nr : kNoReplayRows)
