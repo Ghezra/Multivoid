@@ -361,6 +361,8 @@ SG::Verdict OnCapturePre(const SG::Call& c) {
         return SG::Verdict::Run;
     }
     ++g_counters.captured;
+    static const bool sendOff = coop::config::ResolveFlag(::coop::config_registry::rows::explosion_send_off);
+    if (sendOff) return SG::Verdict::Run;  // dev red of the sibling drill's blast arms, never set
     // Declared divergence from MTA, which relays an explosion only to the players within MAX_EXPLOSION_SYNC_DISTANCE
     // (CGame.cpp:2932-2943): here every client gets it. The victim computes its own damage on its own copy and the
     // host has no camera to cull by, and COOP_scope syncs the whole map with events broadcast unconditionally (Source

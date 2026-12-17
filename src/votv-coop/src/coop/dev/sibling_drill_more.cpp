@@ -4,6 +4,7 @@
 
 #include "coop/creatures/served_player.h"
 #include "coop/props/prop_act_state.h"
+#include "coop/world/explosion_sync.h"
 #include "ue_wrap/core/call.h"
 #include "ue_wrap/core/log.h"
 #include "ue_wrap/core/reflection.h"
@@ -81,6 +82,52 @@ bool ReadVein(void* a, State& s) {
 bool JudgeVein(const State&, const State& now, const State& client) {
     return std::fabs(now.v[0] - client.v[0]) < 0.001f && std::fabs(now.v[1] - client.v[1]) < 0.001f && now.v[2] == client.v[2];
 }
+
+// Blast arms: the explosion lane's counters as deltas from this process's first read (the start state each side reads
+// before its act). v0 the prop is still there, v1 the host's captured blasts (a client's applied ones), v2 the blasts a
+// client dissolved. A blast's prop is laid 60 m out, past its radius.
+bool ReadBlast(void* a, State& s) {
+    namespace X = coop::explosion_sync;
+    const X::Counters c = X::GetCounters();
+    const uint32_t made = c.captured + c.applied[0] + c.applied[1] + c.applied[2];  // a host only captures, a client only applies
+    static const uint32_t made0 = made, gone0 = c.dissolved;
+    s.v[0] = a ? 1.f : 0.f;
+    s.v[1] = static_cast<float>(made - made0);
+    s.v[2] = static_cast<float>(c.dissolved - gone0);
+    return true;
+}
+// The one blast the host made reached the client once, and neither copy is left.
+bool JudgeOneBlast(const State&, const State& now, const State& client) {
+    return now.v[0] == 0.f && now.v[1] == 1.f && client.v[0] == 0.f && client.v[1] == 1.f;
+}
+void* AMicrowave() {
+    for (void* o : R::FindObjectsByClass(L"prop_microwave_C"))
+        if (o && R::IsLive(o) && !R::NameStartsWith(R::NameOf(o), L"Default__")) return o;
+    return nullptr;
+}
+// A microwave's wave on a copy, as a running microwave's tick calls it on what it holds.
+bool Wave(void* p) {
+    ue_wrap::ParamFrame f(R::FindDispatchFunctionCached(R::ClassOf(p), L"microwave"));
+    return f.valid() && f.Set<void*>(L"microwave", AMicrowave()) && ue_wrap::Call(p, f);
+}
+void HostWave(void* p) { UE_LOGI("[SIBLING] host: the microwave's wave ran=%d", Wave(p) ? 1 : 0); }
+// popcorn: fully puffed, so the first wave that rolls a pop bursts it; waves until one does (a roll is 1-5%).
+void PopcornPrep(void* p) {
+    const int32_t off = R::FindPropertyOffset(R::ClassOf(p), L"inflat");
+    if (off >= 0) *reinterpret_cast<float*>(static_cast<char*>(p) + off) = 1000.f;
+}
+void HostWaves(void* p) {
+    int n = 0;
+    while (n < 1000 && R::IsLive(p) && Wave(p)) ++n;
+    UE_LOGI("[SIBLING] host: %d microwave wave(s) until it burst", n);
+}
+// cf_egg: its pressure one short of the burst (1000), then one wave.
+void EggPrep(void* p) {
+    const int32_t off = R::FindPropertyOffset(R::ClassOf(p), L"pressure");
+    if (off >= 0) *reinterpret_cast<float*>(static_cast<char*>(p) + off) = 999.f;
+}
+constexpr const char* kBlastWhat = "the blast's prop left, the host's made (the client's applied), the client's dissolved";
+constexpr float kFar = 6000.f;
 
 // boar: the host's gray boar, laid before slot 1's puppet, steers at the nearest player: its camera reads are answered with the
 // client's body (v0 the host's count of such answers; the client's read is 0).
@@ -163,6 +210,10 @@ const Arm kMore[] = {
      "the host's crystal count set to 7: the host's before, now, and the client's", nullptr, nullptr, nullptr, &HostCrystal},
     {"vein", L"prop_coalVein_C", nullptr, &ReadVein, &JudgeVein,
      "the vein's roll (scale X, Y, coals): the host's before, now, and the client's"},
+    {"igp", L"prop_igp_C", &Wave, &ReadBlast, &JudgeOneBlast, kBlastWhat, nullptr, nullptr, nullptr, &HostWave, kFar},
+    {"popcorn", L"prop_popcorn_C", nullptr, &ReadBlast, &JudgeOneBlast, kBlastWhat, &PopcornPrep, nullptr, nullptr, &HostWaves, kFar},
+    {"egg", L"prop_cf_egg_C", nullptr, &ReadBlast, &JudgeOneBlast, kBlastWhat, &EggPrep, nullptr, nullptr, &HostWave, kFar},
+    {"grenade", L"prop_grenade_a_C", nullptr, &ReadBlast, &JudgeOneBlast, kBlastWhat, nullptr, nullptr, nullptr, nullptr, kFar},
     {"boar", L"prop_boarGray_C", nullptr, &ReadCamAnswers, &JudgeServed,
      "the boar's camera reads answered with the client's body: the host's count before, now, and the client's"},
     {"stick_screwdriver", L"prop_screwdriver_C", nullptr, &ReadFrozen, &JudgeStuck, kStickWhat, nullptr, nullptr, nullptr,

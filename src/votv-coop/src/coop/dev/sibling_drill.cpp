@@ -377,7 +377,7 @@ void HostTick(coop::net::Session* s, const Arm* a) {
             return;
         }
         const FVector f = E::GetActorForwardVector(rp->GetActor());
-        g_prop = ue_wrap::item_spawn::Spawn(a->cls, FVector{at.X + f.X * 150.f, at.Y + f.Y * 150.f, at.Z + 20.f});
+        g_prop = ue_wrap::item_spawn::Spawn(a->cls, FVector{at.X + f.X * a->away, at.Y + f.Y * a->away, at.Z + 20.f});
         UE_LOGI("%shost: laid a %ls before slot 1 (%d)", kHead, a->cls, g_prop ? 1 : 0);
         if (!g_prop) { HostEnds(a, RV::Outcome::Invalid, "the prop did not spawn"); return; }
         Next(Step::Bind);

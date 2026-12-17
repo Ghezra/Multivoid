@@ -25,6 +25,7 @@ struct Arm {
     const wchar_t* needle = nullptr;   // CLIENT: a list_props row holding this, of class handCls, into the hand first
     const wchar_t* handCls = nullptr;
     void (*hostAct)(void*) = nullptr;  // HOST: its act on its own prop once the client has seen its copy
+    float          away = 150.f;       // HOST: how far before slot 1's puppet its prop is laid (a blast's radius past it)
 };
 
 // A paramless call of `fn` on `a`; true when it ran.

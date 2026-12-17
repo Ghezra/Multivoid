@@ -48,6 +48,9 @@ CFG_FLAG(selftest_break_explosion_recipe, "selftest_break_explosion_recipe", "de
 CFG_FLAG(prop_blast_ask_off, "prop_blast_ask_off", "dev", false, "VOTVCOOP_PROP_BLAST_ASK_OFF",
     "Never set in a shipped run: a client's blast of a shared prop or of its own held item is dissolved, never asked of "
     "the host (the held-blast drill's red: its blast arms must FAIL).")
+CFG_FLAG(explosion_send_off, "explosion_send_off", "dev", false, "VOTVCOOP_EXPLOSION_SEND_OFF",
+    "Never set in a shipped run: the host counts its explosions but sends none, so no client sees the host's blasts (the "
+    "sibling drill's blast arms' red: they must FAIL).")
 CFG_STRING(held_blast_drill, "held_blast_drill", "dev", "", "VOTVCOOP_HELD_BLAST_DRILL", false,
     "Drill (BOTH peers): a blast or a trip a client's own prop makes. Arms: soap and poop (the soap and poop grenade "
     "launcher's two fire bodies in the client's hand), glasses (the night glasses' right use in its hand), fork (the "
