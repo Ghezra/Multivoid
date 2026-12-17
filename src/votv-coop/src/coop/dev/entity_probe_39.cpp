@@ -20,6 +20,7 @@
 #include "ue_wrap/core/reflection_props.h"
 #include "ue_wrap/engine/engine.h"
 #include "ue_wrap/engine/engine_mainplayer.h"
+#include "ue_wrap/engine/engine_physics.h"
 #include "ue_wrap/world/flesh_rain.h"
 
 #include <algorithm>
@@ -114,7 +115,7 @@ uint32_t EidOf(void* a) {
 }  // namespace
 
 void AuditLeftStep(coop::net::Session& session, bool host, uint64_t t) {
-    static int s_did = 0, s_c = 0, s_census = 0;
+    static int s_did = 0, s_c = 0, s_census = 0, s_strike = 0;
     static uint64_t s_next = 0;
     static ue_wrap::FVector s_home{};
     auto& reg = coop::players::Registry::Get();
@@ -258,6 +259,44 @@ void AuditLeftStep(coop::net::Session& session, bool host, uint64_t t) {
                         f.valid() && f.Set<void*>(L"OtherActor", rolls[0]) && ue_wrap::Call(sm, f) ? 1 : 0);
             }
         }
+        if (s_strike < 2 && t >= (s_strike == 0 ? 100000u : 106000u)) {
+            // 100 s: its copy of the decorated snowman struck hard by the host's puppet (not asked); 106 s: by its own body
+            // (asked, the host breaks it).
+            void* sm = nullptr;
+            for (void* m : LLive(L"snowman_C"))
+                if (LInt(m, L"stage") == 2) sm = m;
+            coop::RemotePlayer* const hp = reg.Puppet(0);
+            void* const striker = s_strike == 0 ? (hp && hp->valid() ? hp->GetActor() : nullptr) : me;
+            void* const fn = sm ? R::FindDispatchFunctionCached(R::ClassOf(sm), L"impactDamageCPP") : nullptr;
+            ue_wrap::ParamFrame f(fn);
+            const bool ran = fn && striker && f.valid() && f.Set<float>(L"damage", 100000.f) &&
+                             f.Set<void*>(L"actor", striker) && f.Set<ue_wrap::FVector>(L"impact", ue_wrap::FVector{0.f, 0.f, -5000.f}) &&
+                             ue_wrap::Call(sm, f);
+            UE_LOGI("[LEFT] slot 1: its decorated snowman copy struck by %s (ran=%d)", s_strike == 0 ? "the host's puppet" : "its own body",
+                    ran ? 1 : 0);
+            ++s_strike;
+        }
+    }
+    // HOST, 74 s: the snowball put back 1.5 m from the plain snowman and stilled, so the host's judge of slot 1's ask
+    // (76 s) reads it within reach; 78 s: how far it stands.
+    static int s_hold = 0;
+    if (host && s_hold < 2 && t >= (s_hold == 0 ? 74000u : 78000u)) {
+        void* sm = nullptr;
+        for (void* m : LLive(L"snowman_C"))
+            if (LInt(m, L"stage") == 0) sm = m;
+        const std::vector<void*> rolls = LLive(L"prop_snowballRoll_C");
+        ue_wrap::FVector a{}, b{};
+        if (sm && !rolls.empty() && E::TryGetActorLocation(sm, a)) {
+            if (s_hold == 0) {
+                E::StopActorSimulating(rolls[0]);
+                E::SetActorLocation(rolls[0], ue_wrap::FVector{a.X + 150.f, a.Y, a.Z + 60.f});
+            }
+            E::TryGetActorLocation(rolls[0], b);
+            UE_LOGI("[LEFT] host: the snowball %.0f cm from the plain snowman (%s)",
+                    std::sqrt((a.X - b.X) * (a.X - b.X) + (a.Y - b.Y) * (a.Y - b.Y) + (a.Z - b.Z) * (a.Z - b.Z)),
+                    s_hold == 0 ? "put back" : "at the ask");
+        }
+        ++s_hold;
     }
     if (s_census == 0 && t >= 200000u) {
         s_census = 1;
@@ -282,8 +321,11 @@ void AuditLeftStep(coop::net::Session& session, bool host, uint64_t t) {
     const std::vector<void*> men = LLive(L"snowman_C");
     std::string snow;
     for (void* m : men) {
-        char b[48];
-        std::snprintf(b, sizeof(b), "[stage %d hat %d face %d] ", LInt(m, L"stage"), LBool(m, L"has_hat"), LBool(m, L"has_face"));
+        char b[160];
+        ue_wrap::FVector ml{};
+        E::TryGetActorLocation(m, ml);
+        std::snprintf(b, sizeof(b), "[stage %d hat %d face %d eid %u at (%.0f, %.0f) %ls] ", LInt(m, L"stage"), LBool(m, L"has_hat"),
+                      LBool(m, L"has_face"), EidOf(m), ml.X, ml.Y, R::ToString(R::NameOf(m)).c_str());
         snow += b;
     }
     const std::vector<void*> digs = LLive(L"murderKerfuroDig_C");

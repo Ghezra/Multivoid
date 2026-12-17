@@ -25,6 +25,7 @@
 #include "coop/creatures/erie_sync.h"  // the host's showing of a carried Erie is inert here
 #include "coop/world/flyover_sync.h"  // the sixth week's flyovers: the mothership's tick, its event given back
 #include "coop/props/prop_act_state.h"  // a state held for a copy not yet made is written at its birth
+#include "ue_wrap/world/world_instances.h"  // the save's copy of a mirrored actor, found at its birth
 
 #include "ue_wrap/core/call.h"
 #include "ue_wrap/core/class_resolve.h"
@@ -57,6 +58,27 @@ namespace E = ue_wrap::engine;
 namespace D = coop::world_actor_sync::detail;
 
 using coop::element::WaMirrors;
+
+// CLIENT: a joiner's world is loaded from the host's save, which holds the host's own world actors too. The save's copy of
+// this one (its class, within half a metre, no element's) ends as the mirror is born, so one stands and not two.
+void EndSavedTwin(void* mirror, const std::wstring& cls, uint32_t eid) {
+    ue_wrap::FVector at{};
+    if (!E::TryGetActorLocation(mirror, at)) return;
+    void* found[64];
+    const int32_t n = ue_wrap::world_instances::Find(cls.c_str(), found, 64);
+    for (int32_t i = 0; i < n; ++i) {
+        void* const o = found[i];
+        ue_wrap::FVector p{};
+        if (!o || o == mirror || coop::world_actor_sync::IsMirroredActor(o) || !E::TryGetActorLocation(o, p) ||
+            coop::element::Registry::Get().EidForActor(o) != coop::element::kInvalidId)
+            continue;
+        const float dx = p.X - at.X, dy = p.Y - at.Y, dz = p.Z - at.Z;
+        if (dx * dx + dy * dy + dz * dz > 50.f * 50.f) continue;
+        if (E::DestroyActor(o))
+            UE_LOGI("world-actor[client OnSpawn]: eid=%u '%ls' -- the save's copy at its place ended, the host's stands", eid,
+                    cls.c_str());
+    }
+}
 
 }  // namespace
 
@@ -288,6 +310,7 @@ void OnWorldActorSpawn(const coop::net::WorldActorSpawnPayload& payload) {
     coop::erie_sync::OnMirrorMaterialized(spawned);  // a carried Erie shown: inert, and hidden on its carrier
     coop::flyover_sync::OnMirrorMaterialized(spawned);  // the mothership flies its ships on its own tick
     coop::prop_act_state::Retry(spawned, payload.elementId);  // a look that came before its copy (a snowman's at a join)
+    EndSavedTwin(spawned, classW, payload.elementId);
     // A pose-driven mirror must not also simulate: the two fight and the mirror drifts off the
     // host's transform. The coin simulates with its sphere and the jellyfish with its capsule, each its
     // root; whatever component a mirrored class simulates with is stopped, found from its members.

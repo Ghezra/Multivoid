@@ -8,7 +8,7 @@
 // `broken` throws its parts as props. On a client each of those ran on its own copy alone. Now:
 //   - the host's `upd` tells the look (stage and decorations) to every peer, as the game's own redraw follows each change; a
 //     joiner gets every snowman's in its snapshot. A client's copy takes it through its own `upd`.
-//   - a client's hit of a shared snowball on its copy, its use of a held item on it, and its `broken` are cancelled and asked
+//   - a client's hit of a shared snowball on its copy, its use of a held item on it, and its `broken` by its own blow are asked
 //     (Apply::HostRun): the host checks its own copy (the stage, the snowball's size, the hand lane's record of the asker's
 //     hand, a free decoration), writes the result and runs `upd`, destroys the snowball, or runs `broken` and destroys the
 //     snowman. Its parts are host births every peer gets. A granted decoration ends the asker's held item, as updDelete does.
@@ -28,6 +28,7 @@
 #include "coop/props/prop_act_families.h"
 #include "coop/props/prop_act_judge.h"
 #include "coop/props/prop_act_state.h"
+#include "coop/props/remote_prop.h"  // IsOwnedHere: a prop this player holds or threw
 
 #include "ue_wrap/actors/miner.h"
 #include "ue_wrap/core/cached_obj_ref.h"
@@ -64,7 +65,9 @@ UE_FACT_FN(kRowUsedOn, "prop_act_snowman", L"snowman_C", L"playerUsedOn", Declar
 UE_FACT_FN(kRowBroken, "prop_act_snowman", L"snowman_C", L"broken", Declared);
 UE_FACT_FN(kRowHit, "prop_act_snowman", L"snowman_C",
            L"BndEvt__snowman_body_K2Node_ComponentBoundEvent_0_ComponentHitSignature__DelegateSignature", Declared);
+UE_FACT_FN(kRowImpact, "prop_act_snowman", L"snowman_C", L"impactDamageCPP", Declared);
 constexpr int kTagUpd = 0x534E4D31, kTagUsedOn = 0x534E4D32, kTagBroken = 0x534E4D33, kTagHit = 0x534E4D34;   // "SNM1".."SNM4"
+constexpr int kTagImpact = 0x534E4D35;   // "SNM5"
 
 constexpr const wchar_t* kSnowman = L"snowman_C";
 constexpr const wchar_t* kRoll = L"prop_snowballRoll_C";
@@ -167,10 +170,48 @@ sg::Verdict PreUsedOn(const sg::Call& c) {
     return sg::Verdict::Cancel;
 }
 
+// What struck the copy: the impact component's `broken` comes from its ubergraph, whose event frame keeps the striker.
+void* StrikerOf(const sg::Call& c) {
+    static void* sUber = nullptr;
+    static int32_t sOff = -1;
+    if (!c.callerFunction || !c.callerLocals) return nullptr;
+    if (c.callerFunction != sUber) {
+        if (!R::NameStartsWith(R::NameOf(c.callerFunction), L"ExecuteUbergraph_comp_physicsImpact")) return nullptr;
+        sUber = c.callerFunction;
+        sOff = R::FindPropertyOffset(sUber, L"K2Node_Event_actor");
+    }
+    void* a = nullptr;
+    if (sOff >= 0) std::memcpy(&a, c.callerLocals + sOff, sizeof(a));
+    return a;
+}
+
+// This player's own blow: its body, or a prop it holds or threw.
+bool OwnBlow(void* striker) {
+    return striker && (striker == coop::players::Registry::Get().Local() || coop::remote_prop::IsOwnedHere(striker));
+}
+
+// A blow on the copy that is not this player's is this machine's physics alone: it neither wears the copy down nor ends it
+// (the impact component destroys its owner at a break), and the host's own snowman takes the host's.
+sg::Verdict PreImpact(const sg::Call& c) {
+    EL::ElementId eid = EL::kInvalidId;
+    if (!Shared(c.object, eid) || OwnBlow(K::ObjectParam(c, L"actor"))) return sg::Verdict::Run;
+    return sg::Verdict::Cancel;
+}
+
+// The copy broken by this player's own blow is asked; any other is not.
 sg::Verdict PreBroken(const sg::Call& c) {
     EL::ElementId eid = EL::kInvalidId;
     if (!Shared(c.object, eid)) return sg::Verdict::Run;
-    K::Ask(c.object, EL::ElementType::WorldActor, N::PropActFamily::Snowman, kOpBreak);
+    if (OwnBlow(StrikerOf(c))) {
+        K::Ask(c.object, EL::ElementType::WorldActor, N::PropActFamily::Snowman, kOpBreak);
+    } else {
+        static bool s_said = false;
+        if (!s_said) {
+            s_said = true;
+            UE_LOGI("prop_act_snowman: CLIENT a blow not of this player's broke a copy -- not asked, the host's snowman "
+                    "takes its own (said once)");
+        }
+    }
     return sg::Verdict::Cancel;
 }
 
@@ -302,6 +343,7 @@ void SnapshotLook(void (*emit)(void* ctx, void* actor), void* ctx) {
 const PF::WatchDef kWatches[] = {{kRowHit, kTagHit, &PreHit, "snowball on a snowman", kDead},
                                  {kRowUsedOn, kTagUsedOn, &PreUsedOn, "an item on a snowman", kDead},
                                  {kRowBroken, kTagBroken, &PreBroken, "snowman break", kDead},
+                                 {kRowImpact, kTagImpact, &PreImpact, "a blow on a snowman", kDead},
                                  {kRowUpd, kTagUpd, nullptr, "snowman look", kDead, &PostUpd}};
 
 const PF::Family kFamily = {
@@ -310,7 +352,7 @@ const PF::Family kFamily = {
     .target = EL::ElementType::WorldActor,
     .apply = PF::Apply::HostRun,
     .watches = kWatches,
-    .watchCount = 4,
+    .watchCount = sizeof(kWatches) / sizeof(kWatches[0]),
     .judge = &Judge,
     .onDisconnect = &OnDisconnect,
     .budget = {4.0f, 2.0f},

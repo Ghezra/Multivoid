@@ -284,7 +284,11 @@ the shooter's body; the host's clump, and the chip pile it lands as, cross as th
 conversion asked of the host (`coop/props/prop_act_request`): the host's snowman is a world actor every peer mirrors.
 `[V]` (`births2`, three peers): two client shots became two host piles on every peer; slot 1's snowman stood on all three.
 A snowman's look (stage and decorations) that reaches a client before its copy exists, as a joiner's snapshot does, is
-held and written when the copy is born (`coop/world/world_actor_mirror`). `[RD]`.
+held and written when the copy is born (`coop/world/world_actor_mirror`). A client's copy wears down and breaks only by its
+own player's blow (its body, or a prop it holds or threw), which is asked of the host; any other blow on the copy is that
+machine's physics alone and is dropped. `[V]` (`auditleft`, three peers: client2 joined after the decoration and saw stage 2
+with hat and face; slot 1's own snowball grew the host's snowman for all three; a hard blow by the host's puppet on slot 1's
+copy left it standing, slot 1's own blow broke it on every peer).
 A Firetank's gas tank fills a held gas can from its `fuel`. A client's fill runs on its own copy and the fuel it took is
 asked of the host (op 29), whose sweep names the tank's fuel to every peer (kind 36). `[V]` (`states`, three peers): slot 1
 took 100 of the host's 500 and every copy held 400.

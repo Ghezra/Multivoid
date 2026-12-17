@@ -14,6 +14,9 @@ A joiner never generates its own world. Two copies of the game started from the 
 diverge at once: random litter, first-run spawns and per-process keys differ, and nothing
 reconciles them afterwards. So the joiner boots from the host's live world, and only what changed
 since that capture is replayed on top. History is never replayed; current state is.
+That save holds the host's own world actors too (a snowman, a Furfur): as each mirror is born,
+the save's copy of the same class standing within half a metre of it, belonging to no element, ends,
+so one stands and not two (`coop/world/world_actor_mirror`; `[V]`, `auditleft`).
 
 ### 1. Connect and admission
 
