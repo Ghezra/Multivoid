@@ -15,12 +15,15 @@
 #include "harness/autotest.h"
 #include "disc_drills.h"   // co-located private header (src tree, not include/)
 #include "level_visit_hook.h"   // co-located private header: the hook a visitor may spawn
+#include "level_visit_calls.h"  // co-located private header: the game calls the drill makes
 #include "harness/autotest/peer_signal.h"
 
+#include "coop/comms/ping.h"
 #include "coop/config/config.h"
 #include "coop/config/config_registry.h"
 #include "coop/net/protocol.h"
 #include "coop/player/level_visit.h"
+#include "coop/player/level_visit_maps.h"
 #include "coop/player/level_visit_sky.h"
 #include "coop/player/players_registry.h"
 #include "coop/player/puppet_events.h"
@@ -109,7 +112,8 @@ bool Heard(const char* name, int seconds = kStepSec) {
 
 // Whether the other peer has left a check that did not pass: a wait on a pose or a state ends at it.
 bool OtherStopped() {
-    static const char* const kNames[] = {"arrived", "back", "hid", "shown", "held", "reopened_clip", "joined_hid"};
+    static const char* const kNames[] = {"arrived", "pinged", "back", "hid", "shown", "held", "reopened_clip",
+                                         "joined_hid"};
     std::string t;
     for (const char* n : kNames)
         if (PS::Peek(n, t) && ResultOf(t) != Res::Pass) return true;
@@ -380,16 +384,10 @@ std::string ClipDiag() {
     return "the clip check was asked " + std::to_string(s.clipChecksAsked) + " times for this player, last answered by " + by;
 }
 
-// The clip's own travel call, lib_C::loadLevel with the map.
+// The clip's own travel call, lib_C::loadLevel with the map and the option every world object's trip passes.
 void TryCall(const std::string& map) {
     OnGameThread([&map] {
-        void* lib = R::FindClassDefaultObject(L"lib_C");
-        void* fn = lib ? R::FindFunction(R::ClassOf(lib), L"loadLevel") : nullptr;
-        ue_wrap::ParamFrame pf(fn);
-        const std::wstring w(map.begin(), map.end());
-        const bool ran = fn && pf.valid() && pf.Set<R::FName>(L"level", ue_wrap::fname_utils::StringToFName(w)) &&
-                         pf.Set<bool>(L"clearSubArea", true) && pf.Set<void*>(L"__WorldContext", Me()) &&
-                         ue_wrap::Call(lib, pf);
+        const bool ran = level_visit_calls::LoadLevel(Me(), std::wstring(map.begin(), map.end()), L"PQXYyeofZ8cr5rJD4YXLVw");
         UE_LOGI("level-visit: %hs called lib_C::loadLevel('%hs') ran=%d", Who(), map.c_str(), ran ? 1 : 0);
     });
 }
@@ -484,22 +482,7 @@ bool Control(const Now& before) {
 void EndVisit(const std::string& end) {
     OnGameThread([&end] {
         void* script = LevelScriptActor();
-        bool ran = false;
-        if (end == "wait") {
-            ran = true;
-        } else if (end == "death") {
-            ran = E::InvokeAddPlayerDamage(Me(), 1000.f, /*blood=*/true);  // the game's own lethal hit
-        } else if (end == "quit") {
-            void* cdo = R::FindClassDefaultObject(L"KismetSystemLibrary");
-            void* fn = cdo ? R::FindFunction(R::ClassOf(cdo), L"QuitGame") : nullptr;
-            ue_wrap::ParamFrame pf(fn);
-            ran = fn && pf.valid() && pf.Set<void*>(L"WorldContextObject", script) && ue_wrap::Call(cdo, pf);
-        } else {
-            void* lib = R::FindClassDefaultObject(L"lib_C");
-            void* fn = lib ? R::FindFunction(R::ClassOf(lib), L"End") : nullptr;
-            ue_wrap::ParamFrame pf(fn);
-            ran = fn && pf.valid() && pf.Set<void*>(L"__WorldContext", script) && ue_wrap::Call(lib, pf);
-        }
+        const bool ran = level_visit_calls::End(end, Me(), script);
         UE_LOGI("level-visit: %hs ended the visit by '%hs' (level script %ls) ran=%d", Who(), end.c_str(),
                 script ? R::ClassNameOf(script).c_str() : L"none", ran ? 1 : 0);
     });
@@ -569,6 +552,12 @@ bool Return(const Plan& p, const Now& before) {
     const bool pockets = n.inventory == before.inventory;
     if (!kept) return Emit("back", Res::Fail, "the hand item did not come back");
     if (!pockets) return Emit("back", Res::Fail, "the pockets changed");
+    // Any end of a dimension, a death there too, puts the player back where it set off (not the revive spot).
+    const auto* dim = coop::level_visit_maps::Find(std::wstring(p.map.begin(), p.map.end()));
+    const float away = std::hypot(n.at.X - before.at.X, n.at.Y - before.at.Y);
+    if (p.start == "call" && dim && dim->kind == coop::level_visit_maps::Kind::Dimension && away > 200.f)
+        return Emit("back", Res::Fail, "the dimension's end left the player " + std::to_string(static_cast<int>(away)) +
+                                           " cm from where it set off");
     if (!viewed) return Emit("back", Res::Invalid, "back in the world the view did not settle on the player");
     return Emit("back", Res::Pass, "back in the world with what it carried, its view its own throughout");
 }
@@ -605,6 +594,22 @@ bool SkyBack() {
 }
 
 // The visitor's half of a pair: the trip, the stay until the watcher has judged its copy hidden, the end, the return, the sky.
+// In the map a ping is no one's: the press sends no ask (a client) and broadcasts nothing (the host).
+bool PingRefused() {
+    bool asked = false;
+    uint32_t before = 0, after = 0;
+    OnGameThread([&] {
+        before = coop::ping::GetCounts().sent;
+        ue_wrap::FVector at{};
+        E::TryGetActorLocation(Me(), at);
+        asked = coop::ping::PingAt(at.X, at.Y, at.Z);
+        after = coop::ping::GetCounts().sent;
+    });
+    const bool none = !asked && after == before;
+    return Emit("pinged", none ? Res::Pass : Res::Fail,
+                none ? "a ping in the map was not sent" : "a ping in the map was sent to the session");
+}
+
 bool Visit(const Plan& p) {
     if (p.camera && !TakeCamera()) return false;
     const Now before = Read();
@@ -612,6 +617,7 @@ bool Visit(const Plan& p) {
     if (p.start == "none") return Control(before);
     if (!Arrive(p)) return false;
     if (!p.dump.empty()) DumpLevelClasses(p.dump);
+    if (!PingRefused()) return false;
     harness::screenshot::Capture(L"visit-in");
     if (p.look == "lamp") LampSequence();
     if (!Heard("hid")) return false;

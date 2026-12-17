@@ -2,6 +2,7 @@
 
 #include "coop/comms/ping.h"
 
+#include "coop/comms/chat_feed.h"
 #include "coop/comms/peer_action_feed.h"
 #include "coop/config/config.h"
 #include "coop/config/config_registry.h"
@@ -10,7 +11,9 @@
 #include "coop/net/protocol.h"
 #include "coop/net/session.h"
 #include "coop/player/nick_color.h"
+#include "coop/player/level_visit.h"
 #include "coop/player/players_registry.h"
+#include "l10n/l10n.h"
 
 #include "ue_wrap/core/log.h"
 #include "ue_wrap/core/reflection.h"
@@ -96,10 +99,18 @@ void HostTake(uint8_t slot, const float at[3]) {
     Apply(slot, at);
 }
 
-// This player's ping of `at`: the host takes its own; a client asks.
+// This player's ping of `at`: the host takes its own; a client asks. Not from a map visited below the world (a
+// dimension, the backrooms): the place is not the shared world's, so a client sends no ask and a host broadcasts
+// nothing, and the player alone is told why.
 bool Send(const float at[3]) {
     const uint64_t now = Now();
     if (g_lastSentMs != 0 && now - g_lastSentMs < kCooldownMs) return false;
+    static const bool s_visitOff = coop::config::ResolveFlag(coop::config_registry::rows::ping_visit_off);
+    if (coop::level_visit::Visiting() && !s_visitOff) {
+        UE_LOGI("ping: not sent -- this player is in a visited map");
+        coop::chat_feed::Push(std::string(l10n::T("Ping is unavailable here.")), coop::chat_feed::Keep::Transient);
+        return false;
+    }
     if (HostRunning()) {
         g_hostLast[0] = now;
         HostTake(0, at);

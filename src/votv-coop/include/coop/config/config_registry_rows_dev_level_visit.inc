@@ -13,7 +13,8 @@ CFG_ENUM(level_visit_drill, "level_visit_drill", "dev", "off", "off|client|host|
     "the host takes the trip and stays; the client, launched to join later, must find the host's copy hidden at the "
     "first pose it applies (INVALID when the host was not yet in the map). The host prints 'rig: VERDICT level-visit "
     "PASS|FAIL|INVALID' and 'level-visit: DONE <role>'; each peer prints 'level-visit: ARM <step> <role> "
-    "PASS|FAIL|INVALID'. Red arms: level_visit_hide_off, backrooms_close_off and visit_sky_all (the visitor's sky check). It "
+    "PASS|FAIL|INVALID'. Red arms: level_visit_hide_off, backrooms_close_off, visit_sky_all (the visitor's sky check) "
+    "level_visit_home_off (a dimension's end, level_visit_map a dimension) and ping_visit_off (the visitor's ping). It "
     "MUTATES the world (the visit loads a map, the host's setting changes).")
 CFG_ENUM(level_visit_start, "level_visit_start", "dev", "clip", "clip|call|none", "VOTVCOOP_LEVEL_VISIT_START",
     "How the level-visit drill's visitor takes the trip: clip -- the game's own clip (lastLoc under the floor, no camera "
@@ -25,10 +26,10 @@ CFG_ENUM(level_visit_look, "level_visit_look", "dev", "off", "off|lamp", "VOTVCO
     "and puts it down before the end, taking no camera.")
 CFG_STRING(level_visit_map, "level_visit_map", "dev", "", "VOTVCOOP_LEVEL_VISIT_MAP", false,
     "Level-visit drill, level_visit_start=call: the map the trip asks for (empty = sl_backroomsObsolete).")
-CFG_ENUM(level_visit_end, "level_visit_end", "dev", "end", "end|quit|wait|death", "VOTVCOOP_LEVEL_VISIT_END",
+CFG_ENUM(level_visit_end, "level_visit_end", "dev", "end", "end|quit|wait|death|menu", "VOTVCOOP_LEVEL_VISIT_END",
     "How the level-visit drill's visitor ends the visit: end -- lib_C::End called from the map's level script; quit -- "
-    "QuitGame with it; wait -- the map's own clock (the backrooms' ten minutes); death -- a lethal hit through the "
-    "game's own Add Player Damage.")
+    "QuitGame with it; wait -- the map's own clock (the backrooms' ten minutes, a dimension's five); death -- a lethal "
+    "hit through the game's own Add Player Damage; menu -- the pause menu's quit (in a dimension, the way home).")
 CFG_STRING(level_visit_dump_dir, "level_visit_dump_dir", "dev", "", "VOTVCOOP_LEVEL_VISIT_DUMP_DIR", false,
     "Level-visit drill: a folder the visitor writes the visited map's own Blueprint classes into, as script text, once "
     "it is in the map. Empty = none.")
@@ -36,6 +37,13 @@ CFG_STRING(level_visit_dump_dir, "level_visit_dump_dir", "dev", "", "VOTVCOOP_LE
 CFG_FLAG(level_visit_hide_off, "level_visit_hide_off", "dev", false, "VOTVCOOP_LEVEL_VISIT_HIDE_OFF",
     "Developer red arm of the level-visit drill: never set. The copy of a player in a visited map is not hidden on this "
     "machine, so it stays where its pose puts it, far below the world.")
+CFG_FLAG(level_visit_home_off, "level_visit_home_off", "dev", false, "VOTVCOOP_LEVEL_VISIT_HOME_OFF",
+    "Developer red arm of the level-visit drill's dimension visit: never set. A dimension's end is taken as a clip map's, "
+    "the player's death there and the usual revive, so the visitor comes back at the revive spot and not where it set "
+    "off, and the drill's back check must say FAIL.")
+CFG_FLAG(ping_visit_off, "ping_visit_off", "dev", false, "VOTVCOOP_PING_VISIT_OFF",
+    "Developer red arm of the level-visit drill's ping check: never set. A player in a visited map pings as in the world "
+    "(a client sends its ask, a host broadcasts), so the drill's 'pinged' check must say FAIL.")
 CFG_FLAG(backrooms_close_off, "backrooms_close_off", "dev", false, "VOTVCOOP_BACKROOMS_CLOSE_OFF",
     "Developer red arm of the level-visit drill: never set. The game's own clip check is not answered by the mod on "
     "this machine, so a clip is taken while the host has the backrooms closed, and during a visit.")

@@ -7,6 +7,7 @@
 #include "coop/net/protocol.h"
 #include "coop/net/session.h"
 #include "coop/player/death_revive.h"
+#include "coop/player/level_visit_maps.h"
 #include "coop/player/level_visit_sky.h"
 #include "coop/player/players_registry.h"
 #include "coop/player/run_end_travel.h"
@@ -48,6 +49,7 @@ namespace {
 namespace R  = ue_wrap::reflection;
 namespace E  = ue_wrap::engine;
 namespace OI = ue_wrap::object_index;
+namespace LVM = coop::level_visit_maps;
 namespace sg = ue_wrap::script_gate;
 namespace LI = ue_wrap::level_instance;
 
@@ -61,8 +63,6 @@ constexpr int kTagEnd = 0x4C56454E;        // 'LVEN'
 UE_FACT_FN(kRowCanBackrooms, "level_visit", L"mainGamemode_C", L"canBackrooms", Declared);
 constexpr int kTagCanBackrooms = 0x4C564342;  // 'LVCB'
 
-// The maps the clip picks (mainPlayer_C's ReceiveTick); the tutorial's own pick is not a session's.
-constexpr const wchar_t* kMaps[] = {L"sl_backroomsObsolete", L"untitled_untitled", L"untitled_219"};
 // Where a visited map is put: far below the world, where nothing of the world reaches.
 constexpr ue_wrap::FVector kOrigin{0.f, 0.f, -60000.f};
 // A visitor this far from the map's origin, above it, came back by another way (the usual revive).
@@ -98,6 +98,14 @@ ULONGLONG g_loadAtMs = 0;
 std::wstring g_slotName;   // the game instance's slot name before the map's script blanked it
 std::wstring g_pass;       // and its NewVar_6, which the clip writes for untitled_219
 uint8_t g_gameMode = 0;    // and its game mode byte
+LVM::Kind g_kind = LVM::Kind::Clip;
+uint32_t g_limitSec = 0;   // the visit's own clock (a dimension with no way out), from the player's arrival
+ULONGLONG g_inAtMs = 0;
+// A death in a dimension: the place its revive puts the player (where the trip set off), until the revive takes it.
+bool g_deathHomePending = false;
+ue_wrap::FVector g_deathHome{};
+std::wstring g_option;     // a dimension's trip: the game instance's NewVar_1 before loadLevel's option took it
+R::FName g_subArea{};      // and its subArea before the trip cleared it
 bool g_haveGameMode = false;
 // Raised by a script callback, run by the next tick: the visit's end, and whether a revive is owed.
 std::atomic<bool> g_endAsked{false};
@@ -115,11 +123,7 @@ bool InSession() {
     return s && s->running();
 }
 
-bool IsVisitMap(const R::FName& level) {
-    for (const wchar_t* m : kMaps)
-        if (R::NameEquals(level, m)) return true;
-    return false;
-}
+const LVM::Spec* VisitSpec(const R::FName& level) { return LVM::Find(R::ToString(level)); }
 
 void* Local() { return coop::players::Registry::Get().Local(); }
 
@@ -200,6 +204,11 @@ bool CloseOff() {
     static const bool off = coop::config::ResolveFlag(coop::config_registry::rows::backrooms_close_off);
     return off;
 }
+// level_visit_home_off: a dimension's end is a clip's (the player's death there and the usual revive).
+bool HomeOff() {
+    static const bool off = coop::config::ResolveFlag(coop::config_registry::rows::level_visit_home_off);
+    return off;
+}
 
 // ---- the watches (game thread, inside the VM's body loop: decisions only, the work is the tick's) ----------------
 
@@ -278,12 +287,23 @@ sg::Verdict OnLoadLevelPre(const sg::Call& call) {
     if (sAuthorOff < 0) sAuthorOff = R::FindParamOffset(call.function, L"__WorldContext");
     if (sLevelOff < 0 || sAuthorOff < 0) return sg::Verdict::Run;
     const R::FName level = *reinterpret_cast<const R::FName*>(call.locals + sLevelOff);
-    if (!IsVisitMap(level)) return sg::Verdict::Run;
     void* author = *reinterpret_cast<void* const*>(call.locals + sAuthorOff);
+    // A dimension's own way out (a trip its map asks for, to the world or the menu) is the visit's end: home.
+    if (g_phase != Phase::None && g_kind == LVM::Kind::Dimension && FromVisitedMap(author)) {
+        g_endBy += L", loadLevel(" + R::ToString(level) + L") from " + R::ClassNameOf(author);
+        g_endIsDeath.store(true);
+        g_endAsked.store(true);
+        return sg::Verdict::Cancel;
+    }
+    const LVM::Spec* spec = VisitSpec(level);
+    if (!spec) return sg::Verdict::Run;
+    const bool dim = spec->kind == LVM::Kind::Dimension;
     // A copy cannot author a trip (a copy is never the view target and its actor tick is off), but the visited map's
     // placed player can: it ticks the clip chain as the player does and holds the view until it is taken. So the author
     // is judged by ownership: a player that is not this machine's own is refused, and only its own player's call goes on.
-    if (!OwnPlayer(author)) {
+    // A dimension's trip is authored by the world object that sends this machine's player (the scripts act on
+    // getMainPlayer), so only another player's pawn is refused there.
+    if (!OwnPlayer(author) && (!dim || IsPlayerPawn(author))) {
         if (!IsPlayerPawn(author)) return sg::Verdict::Run;
         static bool s_saidOther = false;
         if (!s_saidOther) {
@@ -296,7 +316,7 @@ sg::Verdict OnLoadLevelPre(const sg::Call& call) {
     // The game's own clip is not taken seated or riding (mainGamemode_C::canBackrooms); a trip asked so is not one.
     void* on = nullptr;
     void* parent = nullptr;
-    if ((E::ReadMainPlayerSittingOn(author, on) && on) || (E::GetAttachParentActor(author, parent) && parent)) {
+    if (!dim && ((E::ReadMainPlayerSittingOn(author, on) && on) || (E::GetAttachParentActor(author, parent) && parent))) {
         UE_LOGW("level_visit: a trip to %ls while the player is seated or riding is refused -- the clip never sends "
                 "one", R::ToString(level).c_str());
         ClearRefusedClipScreen();
@@ -304,7 +324,7 @@ sg::Verdict OnLoadLevelPre(const sg::Call& call) {
     }
     const std::wstring map = R::ToString(level);
     // The host's closed switch holds for a chain that passed the clip check before the row reached this machine too.
-    if (g_closed.load() && !CloseOff()) {
+    if (!dim && g_closed.load() && !CloseOff()) {
         UE_LOGI("level_visit: a trip to %ls is refused -- the host has closed the backrooms", map.c_str());
         ClearRefusedClipScreen();
         return sg::Verdict::Cancel;
@@ -316,13 +336,20 @@ sg::Verdict OnLoadLevelPre(const sg::Call& call) {
     }
     g_tripPending = true;
     ++g_tripsStarted;
-    UE_LOGI("level_visit: the clip's trip to %ls is this player's alone -- the map is loaded below the world",
-            map.c_str());
-    ue_wrap::game_thread::Post([map] {
+    static int32_t sOptOff = -2, sClearOff = -2;
+    if (sOptOff == -2) sOptOff = R::FindParamOffset(call.function, L"option");
+    if (sClearOff == -2) sClearOff = R::FindParamOffset(call.function, L"clearSubArea");
+    const std::wstring option = sOptOff >= 0 ? ue_wrap::field_io::ReadFStringAt(call.locals, sOptOff) : std::wstring();
+    const bool clearSub = sClearOff >= 0 && call.locals[sClearOff] != 0;
+    UE_LOGI("level_visit: the %hs trip to %ls is this player's alone -- the map is loaded below the world",
+            dim ? "dimension" : "clip", map.c_str());
+    ue_wrap::game_thread::Post([map, spec, option, clearSub] {
         struct Settled { ~Settled() { g_tripPending = false; } } settled;
         void* me = Local();
         if (!me) return;
         g_map = map;
+        g_kind = spec->kind;
+        g_limitSec = spec->limitSec;
         E::TryGetActorLocation(me, g_home);
         void* gi = ue_wrap::world_singleton::GameInstance();
         const int32_t offSlot = GiOffset(L"slotName"), offMode = GiOffset(L"gamemode"), offFlag = GiOffset(L"NewVar_0");
@@ -334,15 +361,24 @@ sg::Verdict OnLoadLevelPre(const sg::Call& call) {
         const int32_t offPass = GiOffset(L"NewVar_6");
         if (gi && offPass >= 0) {
             g_pass = ue_wrap::field_io::ReadFStringAt(gi, offPass);
-            ue_wrap::field_io::WriteFStringField(gi, offPass, _wcsicmp(map.c_str(), L"untitled_219") == 0
-                                                                 ? L"$TPzHL8tj^f@6DJ!JmqkMmhHQUPG*5rTfxWR"
-                                                                 : L"");
+            ue_wrap::field_io::WriteFStringField(gi, offPass, spec->pass ? spec->pass : L"");
+        }
+        // What lib_C::loadLevel writes before its travel, which a dimension checks: the option, and subArea cleared.
+        const int32_t offOpt = GiOffset(L"NewVar_1"), offSub = GiOffset(L"subArea");
+        if (gi && offOpt >= 0) {
+            g_option = ue_wrap::field_io::ReadFStringAt(gi, offOpt);
+            ue_wrap::field_io::WriteFStringField(gi, offOpt, option);
+        }
+        if (gi && offSub >= 0) {
+            g_subArea = *reinterpret_cast<const R::FName*>(static_cast<uint8_t*>(gi) + offSub);
+            if (clearSub) *reinterpret_cast<R::FName*>(static_cast<uint8_t*>(gi) + offSub) = R::FName{};
         }
         g_controller = E::GetController(me);  // the placed player takes it as its level begins play: kept now
         coop::death_revive::ClearBlackScreenNow();
         g_worldActors.clear();
         for (void* a : WorldLevelActors()) g_worldActors.insert(a);
         g_carried = HeldActor(me);
+        LVM::HoldFallRescue(me);
         g_carriedClass = g_carried ? R::ClassOf(g_carried) : nullptr;
         g_streaming = LI::Load(me, g_map, kOrigin);
         g_level = nullptr;
@@ -360,19 +396,6 @@ sg::Verdict OnLoadLevelPre(const sg::Call& call) {
 // own hooks are found too. Only a hook down in the map counts. Its graph's other ends are the guard (not taken: the
 // visit sets NewVar_0) and its sequence's end after a 2400 s delay, so an End from that graph before then is the check.
 constexpr ULONGLONG kUntitledSequenceMs = 2400000;
-bool HookInMap() {
-    void* cls = OI::ClassByName(L"prop_hook_C");
-    bool found = false;
-    if (cls)   // GetActorOfClass takes the subclasses too: the erie and half hooks
-        OI::ForEachInstanceOfKind(cls, [](void* ctx, void* o, int32_t) {
-            ue_wrap::FVector at{};
-            if (R::IsLive(o) && !R::NameStartsWith(R::NameOf(o), L"Default__") && E::TryGetActorLocation(o, at) &&
-                at.Z < kVisitFloorZ)
-                *static_cast<bool*>(ctx) = true;
-        }, &found);
-    return found;
-}
-
 // Set when the hook check's End was let pass as no end: the QuitGame it calls next, in the same frame, is let pass too.
 bool g_hookCheckQuit = false;
 
@@ -384,7 +407,7 @@ sg::Verdict OnEndPre(const sg::Call& call) {
     if (!FromVisitedMap(ctx) && !FromVisitedMap(call.callerObject)) return sg::Verdict::Run;
     if (::GetTickCount64() - g_loadAtMs < kUntitledSequenceMs && call.callerObject &&
         R::NameStartsWith(R::NameOf(R::ClassOf(call.callerObject)), L"untitled_untitled") &&
-        !HookInMap()) {
+        !LVM::HookInMap(kVisitFloorZ)) {
         g_hookCheckQuit = true;
         static bool s_said = false;
         if (!s_said) {
@@ -437,27 +460,10 @@ sg::Verdict OnQuitGamePre(void* context, void* sourceObject, const uint8_t* parm
 
 // ---- the visit (game thread) ---------------------------------------------------------------------------------------
 
-// The events the visited level raised (its script calls lib_C::setEvent(true) on itself), ended as the game ends one.
-void EndLevelEvents() {
-    ue_wrap::active_events::Senders snd{};
-    if (!ue_wrap::active_events::ReadSenders(snd) || snd.num <= 0) return;
-    std::vector<void*> ours;
-    for (int32_t i = 0; i < snd.num; ++i)
-        if (InVisitedLevel(snd.data[i])) ours.push_back(snd.data[i]);
-    void* lib = R::FindClassDefaultObject(L"lib_C");
-    void* fn = lib ? R::FindFunction(R::ClassOf(lib), L"setEvent") : nullptr;
-    for (void* s : ours) {
-        ue_wrap::ParamFrame pf(fn);
-        if (fn && pf.valid() && pf.Set<bool>(L"isEventActive", false) &&
-            pf.Set<bool>(L"deactivateAmbientTrack", false) && pf.Set<void*>(L"__WorldContext", s))
-            ue_wrap::Call(lib, pf);
-    }
-}
-
 void Finish(bool revive, const wchar_t* why) {
     if (g_phase == Phase::None) return;
     void* me = Local();
-    EndLevelEvents();
+    LVM::EndLevelEvents(g_level);
     if (me) LI::DeactivateUntaggedReverb(me);
     void* gi = ue_wrap::world_singleton::GameInstance();
     const int32_t offSlot = GiOffset(L"slotName"), offMode = GiOffset(L"gamemode"), offFlag = GiOffset(L"NewVar_0");
@@ -467,10 +473,16 @@ void Finish(bool revive, const wchar_t* why) {
     if (gi && offFlag >= 0) *(static_cast<uint8_t*>(gi) + offFlag) = 0;
     const int32_t offPass = GiOffset(L"NewVar_6");
     if (gi && offPass >= 0) ue_wrap::field_io::WriteFStringField(gi, offPass, g_pass);
+    if (g_kind == LVM::Kind::Dimension) {
+        const int32_t offOpt = GiOffset(L"NewVar_1"), offSub = GiOffset(L"subArea");
+        if (gi && offOpt >= 0) ue_wrap::field_io::WriteFStringField(gi, offOpt, g_option);
+        if (gi && offSub >= 0) *reinterpret_cast<R::FName*>(static_cast<uint8_t*>(gi) + offSub) = g_subArea;
+    }
     if (me && E::GetController(me) == nullptr && g_controller && R::IsLive(g_controller))
         UE_LOGW("level_visit: the player had no controller at the visit's end -- possessed again (ok=%d)",
                 Possess(g_controller, me) ? 1 : 0);
     coop::level_visit_sky::Show();
+    LVM::ReleaseFallRescue(me);
     // What the map's script spawned into the world's level goes with the map; the visitor, the copies of other
     // players and what the visitor holds stay. The visitor's own item, dropped down there, comes back: the actor it
     // held, or, when the game's death replaced that one with a new drop, the new one of its class.
@@ -505,15 +517,24 @@ void Finish(bool revive, const wchar_t* why) {
     g_worldActors.clear();
     g_carried = nullptr;
     g_carriedClass = nullptr;
+    // A dimension's end is no death: the player goes back where it set off (the game's next launch continues there).
+    // A ragdolled player (sl_place drops its arrival in one) is stood up first, on the map's floor: the teleport moves
+    // the capsule only, and the ragdoll's recovery would put it back with the body below the world.
+    const bool home = revive && g_kind == LVM::Kind::Dimension && !HomeOff();
+    bool ragdoll = false, dead = false;
+    if (home && me && E::ReadMainPlayerRagdollState(me, ragdoll, dead) && ragdoll)
+        UE_LOGI("level_visit: the visitor was ragdolled -- stood up before it goes home (ok=%d)",
+                E::SetMainPlayerRagdollMode(me, false, false, false) ? 1 : 0);
     const bool unloaded = LI::Unload(g_streaming);
-    const bool canRevive = revive && coop::death_revive::ReviveAvailable();
+    const bool canRevive = revive && !home && coop::death_revive::ReviveAvailable();
     if (canRevive) coop::death_revive::NoteRunEndCancelled(nullptr, L"the visit's end", false);
     else if (revive && me) Teleport(me, g_home);
     UE_LOGI("level_visit: %ls ended (%ls%ls) -- unloaded=%d, %hs", g_map.c_str(), why, g_endBy.c_str(),
             unloaded ? 1 : 0,
-            canRevive ? "the player is revived in the world"
-            : revive  ? "the player is put back where it clipped"
-                      : "the player is already back");
+            home        ? "the player is back where it set off"
+            : canRevive ? "the player is revived in the world"
+            : revive    ? "the player is put back where it clipped"
+                        : "the player is already back");
     g_lastEnd = why;
     g_endBy.clear();
     g_controller = nullptr;
@@ -522,43 +543,9 @@ void Finish(bool revive, const wchar_t* why) {
     g_streaming = nullptr;
     g_level = nullptr;
     g_endAsked.store(false);
-}
-
-// The copies of the world's own systems a map may carry: untitled_untitled's ATV and its map board are gone, so the
-// ATV lane counts one ATV, and untitled_219's day-night cycle stops ticking, so its tick (which runs the world's
-// time and its scheduled events) does not run them twice; that map's own timeline sets the cycle's day directly.
-void HoldCycleTick() {
-    void* cls = OI::ClassByName(L"daynightCycle_C");
-    std::vector<void*> found;
-    struct Ctx { void* level; std::vector<void*>* out; } c{g_level, &found};
-    if (cls)
-        OI::ForEachInstance(cls, [](void* ctx, void* o, int32_t) {
-            auto* k = static_cast<Ctx*>(ctx);
-            if (R::IsLive(o) && R::OuterOf(o) == k->level) k->out->push_back(o);
-        }, &c);
-    for (void* cycle : found) {
-        void* fn = R::FindDispatchFunctionCached(R::ClassOf(cycle), L"SetActorTickEnabled");
-        ue_wrap::ParamFrame pf(fn);
-        if (fn && pf.valid() && pf.Set<bool>(L"bEnabled", false)) ue_wrap::Call(cycle, pf);
-    }
-}
-
-void RemoveWorldDuplicates() {
-    for (const wchar_t* name : {L"ATV_C", L"atvMap_C"}) {
-        void* cls = OI::ClassByName(name);
-        std::vector<void*> found;
-        struct Ctx { void* level; std::vector<void*>* out; } c{g_level, &found};
-        if (cls)   // the ATV lane counts the family (ATV_Child_C and the car1_ cars), so the map's copy may be any of them
-            OI::ForEachInstanceOfKind(cls, [](void* ctx, void* o, int32_t) {
-                auto* k = static_cast<Ctx*>(ctx);
-                if (R::IsLive(o) && R::OuterOf(o) == k->level) k->out->push_back(o);
-            }, &c);
-        for (void* a : found) {
-            void* destroy = R::FindDispatchFunctionCached(R::ClassOf(a), L"K2_DestroyActor");
-            ue_wrap::ParamFrame d(destroy);
-            if (destroy && d.valid()) ue_wrap::Call(a, d);
-        }
-    }
+    g_endIsDeath.store(false);
+    g_kind = LVM::Kind::Clip;
+    g_limitSec = 0;
 }
 
 // The map's own placed player (each map is a world of its own and carries one): where its player starts, and then
@@ -716,19 +703,38 @@ void Tick() {
         // starts a level does; the visitor did not start one.
         const bool cleared = coop::death_revive::ClearBlackScreenNow();
         UE_LOGI("level_visit: the black screen the map's player put up is cleared (%d)", cleared ? 1 : 0);
-        RemoveWorldDuplicates();
-        HoldCycleTick();
+        LVM::RemoveWorldDuplicates(g_level);
+        LVM::HoldCycleTick(g_level);
         coop::level_visit_sky::Hide(g_level);
         if (me) Teleport(me, {start.X, start.Y, start.Z + 50.f});
         g_phase = Phase::In;
+        g_inAtMs = ::GetTickCount64();
         UE_LOGI("level_visit: %ls loaded below the world; the player is in it at (%.0f,%.0f,%.0f)", g_map.c_str(),
                 start.X, start.Y, start.Z);
         return;
     }
+    if (g_limitSec && ::GetTickCount64() - g_inAtMs > g_limitSec * 1000ULL) {
+        g_endBy += L", the visit's " + std::to_wstring(g_limitSec) + L" s";
+        return Finish(true, L"the dimension's time");
+    }
+    // A death in a dimension is its way out, as in the game (the next launch continues from the trip's save): the visit
+    // ends at once and the revive puts the player where it set off.
+    bool ragdoll = false, dead = false;
+    const bool haveState = me && E::ReadMainPlayerRagdollState(me, ragdoll, dead);
+    if (haveState && dead && g_kind == LVM::Kind::Dimension && !HomeOff()) {
+        g_deathHome = g_home;
+        g_deathHomePending = true;
+        return Finish(false, L"a death in the dimension");
+    }
+    // A ragdolled player's capsule is not where its body is (sl_place drops its arrival in a ragdoll, as do the shake
+    // and the well), so only a standing player far above the map came back another way.
     ue_wrap::FVector at{};
-    if (me && E::TryGetActorLocation(me, at) && at.Z > kVisitFloorZ) {
+    if (me && !(haveState && (ragdoll || dead)) && E::TryGetActorLocation(me, at) && at.Z > kVisitFloorZ) {
         const float dx = at.X - kOrigin.X, dy = at.Y - kOrigin.Y, dz = at.Z - kOrigin.Z;
-        if (std::sqrt(dx * dx + dy * dy + dz * dz) > kBackCm) Finish(false, L"the player came back another way");
+        if (std::sqrt(dx * dx + dy * dy + dz * dz) > kBackCm) {
+            UE_LOGI("level_visit: the standing player is at (%.0f,%.0f,%.0f), above the map", at.X, at.Y, at.Z);
+            Finish(false, L"the player came back another way");
+        }
     }
 }
 
@@ -738,15 +744,12 @@ void OnDisconnect() {
         Finish(false, L"the session ended");
         if (me) Teleport(me, g_home);
     }
+    g_deathHomePending = false;
     g_return = nullptr;  // an item the visit gave back to the home spot stays there: it is not handed over in a next session
     for (bool& b : g_below) b = false;
 }
 
-bool IsVisitMap(const std::wstring& level) {
-    for (const wchar_t* m : kMaps)
-        if (_wcsicmp(level.c_str(), m) == 0) return true;
-    return false;
-}
+bool IsVisitMap(const std::wstring& level) { return LVM::Find(level) != nullptr; }
 
 bool InVisitedMap(void* actor) {
     if (g_phase == Phase::None || !actor) return false;
@@ -759,6 +762,23 @@ bool InVisitedMap(void* actor) {
 }
 
 bool Visiting() { return VisitUnderway(); }
+
+bool TakeDeathHome(float& x, float& y, float& z) {
+    if (!g_deathHomePending) return false;
+    g_deathHomePending = false;
+    x = g_deathHome.X;
+    y = g_deathHome.Y;
+    z = g_deathHome.Z;
+    return true;
+}
+
+bool QuitHome() {
+    if (g_phase != Phase::In || g_kind != LVM::Kind::Dimension || HomeOff()) return false;
+    g_endBy += L", the pause menu's quit";
+    g_endIsDeath.store(true);
+    g_endAsked.store(true);
+    return true;
+}
 std::wstring CurrentMap() { return g_phase != Phase::None ? g_map : std::wstring(); }
 std::wstring LastEnd() { return g_lastEnd; }
 void* CurrentLevel() { return g_phase == Phase::In ? g_level : nullptr; }

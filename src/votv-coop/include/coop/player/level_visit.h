@@ -77,6 +77,12 @@ bool InVisitedMap(void* actor);
 // [dev] Instruments for the drill: whether a visit is under way (its trip let through, loading or arrived), its map, and
 // how it last ended. Game thread.
 bool Visiting();
+// The pause menu's quit while this machine's player is in a dimension: the visit ends home on the next tick and the
+// quit is not a leave (coop/player/run_end_travel asks, game thread). False when no dimension visit takes it.
+bool QuitHome();
+// A death in a dimension ended the visit: where its revive puts the player (where the trip set off), taken once by
+// coop/player/death_revive in place of the bed. False when no such death is owed. Game thread.
+bool TakeDeathHome(float& x, float& y, float& z);
 std::wstring CurrentMap();
 std::wstring LastEnd();
 void* CurrentLevel();  // the visited ULevel once the player is in it, else null

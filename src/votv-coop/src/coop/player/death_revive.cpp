@@ -3,6 +3,7 @@
 // place. The design and the bounds are in the header.
 
 #include "coop/player/death_revive.h"
+#include "coop/player/level_visit.h"
 
 #include "coop/config/config.h"
 #include "coop/net/session.h"
@@ -468,7 +469,9 @@ bool RunRevive(coop::net::Session& session, void* pawn) {
     //    is just the transform at level start and can be kilometres from the corpse after a long
     //    session, and not the open-sky KPP, where the Bad Sun event kills the revived player again.
     //    The KPP is the fallback when no bed or NavMesh point is found.
-    const coop::shelter_spot::Target target = coop::shelter_spot::Choose(pawn);
+    coop::shelter_spot::Target target = coop::shelter_spot::Choose(pawn);
+    // A death in a dimension revives where its trip set off (coop/player/level_visit), as the game's reload of it does.
+    coop::level_visit::TakeDeathHome(target.x, target.y, target.z);
     g_lastTarget = target;
     const bool teleReported = coop::teleport_client::ApplyLocally(
         {target.x, target.y, target.z, 0.f, 0.f, 0.f});

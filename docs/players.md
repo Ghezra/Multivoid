@@ -569,9 +569,13 @@ dead peer through the ragdoll bit of its next pose. A joiner who holds a counted
 
 ## Other levels
 
-Six sites send a player to a level of its own. A session holds one world, so `coop/player/run_end_travel` refuses
-any travel from it to another level, tells the player, and clears the site's black screen, pause and blanked slot
-name; each site was fired on the rig. A clip's three maps are visited in place (above).
+Six world objects send a player to a dimension through `lib_C::loadLevel` (`sl_place`, `sl_woid`, `sl_poopDim`,
+`sl_goop`, `sl_alexpdim`); none comes back in the game, which closes, kills the player or traps it until a reload of the
+trip's save. In a session each is visited in place by its player alone (`coop/player/level_visit`, `level_visit_maps`),
+and its end, its own trip out, the pause menu's quit and a death there all put the player back where it set off `[V]`;
+`sl_goop` and `sl_poopDim` end after five minutes `[?]`, and a ping there is refused locally `[V]` (drill
+`level_visit_drill`, `level_visit_start=call`; reds `level_visit_home_off`, `ping_visit_off`). The caves, the tutorial
+and a placed trigger's level travel as in single player unless the `[dev] sub_level_block` row restores the refusal.
 
 ## Code map
 
@@ -590,7 +594,7 @@ name; each site was fired on the rig. A clip's three maps are visited in place (
 | no trip to another level | `coop/player/run_end_travel`, `harness/autotest/autotest_level_travel.cpp` (the drill) |
 | leaving during an event | `coop/player/leave_in_event` |
 | sleep | `coop/player/sleep_sync`, `coop/player/sleep_rest`, `coop/player/nightmare_roll`, `harness/autotest/autotest_nightmare.cpp` (the drill) |
-| another map (the backrooms) | `coop/player/level_visit`, `ue_wrap/world/level_instance`, `harness/autotest/autotest_level_visit.cpp` (the drill) |
+| another map (the backrooms, the dimensions) | `coop/player/level_visit`, `coop/player/level_visit_maps`, `ue_wrap/world/level_instance`, `harness/autotest/autotest_level_visit.cpp` (the drill) |
 | inventory | `coop/items/player_inventory_sync` |
 | moderation | `coop/moderation/moderation`, `coop/moderation/ban_list`, `coop/moderation/seen_players` |
 | tests | `harness/autotest/autotest_death.cpp` (the drill) + `death_state_probe.cpp` (the reads it and `autotest_runend.cpp` share), `autotest_damage.cpp`, `autotest_playerdmg.cpp`, `autotest_ragdoll.cpp`, `autotest_puppetframe.cpp` |

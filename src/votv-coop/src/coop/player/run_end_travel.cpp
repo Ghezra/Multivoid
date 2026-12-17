@@ -240,7 +240,8 @@ sg::Verdict OnLoadLevelPre(const sg::Call& call) {
         // still unknown mid-travel is never a refusal.
         coop::net::Session* s = g_session.load(std::memory_order_acquire);
         // Dev red arm of the a1 drill (travel), never set: the refusal is skipped, as before it existed.
-        static const bool refuseOff = coop::config::ResolveFlag(coop::config_registry::rows::sub_level_refuse_off);
+        static const bool refuseOff = coop::config::ResolveFlag(coop::config_registry::rows::sub_level_refuse_off) ||
+                                      !coop::config::ResolveFlag(coop::config_registry::rows::sub_level_block);
         // A clip's map is coop/player/level_visit's: it takes the trip and loads the map in place.
         if (s && s->running() && !refuseOff && !R::NameEquals(level, kMainMap) &&
             !coop::level_visit::IsVisitMap(R::ToString(level)) &&
@@ -266,6 +267,11 @@ sg::Verdict OnLoadLevelPre(const sg::Call& call) {
         return sg::Verdict::Cancel;
     }
 
+    // The pause menu's quit inside a dimension is the way home, as the game's quit and reload is (coop/player/level_visit).
+    if (IsOrDerivesFromNamed(author, kQuitAuthorClass) && coop::level_visit::QuitHome()) {
+        UE_LOGI("run_end_travel: the pause menu's quit inside a dimension -- the player goes home, the session stays");
+        return sg::Verdict::Cancel;
+    }
     const Judgement v = JudgeMenuTravel(author);
     if (v != Judgement::Cancel) {
         // Only the two that say something about this seam are worth a line per travel: a solo

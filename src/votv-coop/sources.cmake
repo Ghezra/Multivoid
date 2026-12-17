@@ -368,6 +368,7 @@ set(VOTVCOOP_SOURCES
     src/coop/player/sleep_sync.cpp
     src/coop/player/nightmare_roll.cpp
     src/coop/player/level_visit.cpp
+    src/coop/player/level_visit_maps.cpp
     src/coop/player/level_visit_sky.cpp
     src/coop/creatures/wisp_attack_sync.cpp
     src/coop/creatures/wisp_grab_hold.cpp
@@ -646,6 +647,7 @@ set(VOTVCOOP_SOURCES
     src/harness/autotest/autotest_prop_props.cpp
     src/harness/autotest/autotest_nightmare.cpp
     src/harness/autotest/autotest_level_visit.cpp
+    src/harness/autotest/level_visit_calls.cpp
     src/harness/autotest/autotest_ufo.cpp
     src/harness/autotest/autotest_orb.cpp
     src/harness/autotest/autotest_sky_tp.cpp

@@ -1379,6 +1379,9 @@ msgstr "[[Pictures and printed models a server's host made. Ask: a window on joi
 msgid "Ping"
 msgstr "[[Ping]]"
 
+msgid "Ping is unavailable here."
+msgstr "[[Ping is unavailable here.]]"
+
 msgid "Play voices through the game's sound"
 msgstr "[[Play voices through the game's sound]]"
 

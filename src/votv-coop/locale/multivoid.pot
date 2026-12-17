@@ -1765,6 +1765,10 @@ msgstr ""
 msgid "Ping"
 msgstr ""
 
+#: src/coop/comms/ping.cpp
+msgid "Ping is unavailable here."
+msgstr ""
+
 #: src/ui/voice_panel.cpp
 msgid "Play voices through the game's sound"
 msgstr ""

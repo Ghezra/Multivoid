@@ -28,6 +28,11 @@ CFG_FLAG(skin_line_filter_off, "skin_line_filter_off", "dev", false, "VOTVCOOP_S
     "Developer red arm of the a1 drill (skin): never set; the client. Neither the host's chat.skin_changes nor this player's "
     "own ui.chat.skin_changes holds a \"changed skin\" line back, so the drill must FAIL at the first line a setting should "
     "have hidden.")
+CFG_FLAG(sub_level_block, "sub_level_block", "dev", false, "VOTVCOOP_SUB_LEVEL_BLOCK",
+    "Whether a session refuses a trip from the main world to another level (the caves, the tutorial maps, a placed "
+    "trigger's level). Off by default, for testing: the trip then runs as in single player and the "
+    "travelling player leaves the shared world. The dimensions and the clip's maps are visited in place either way "
+    "(coop/player/level_visit). On, the a1 drill's travel arm judges the refusal.")
 CFG_FLAG(sub_level_refuse_off, "sub_level_refuse_off", "dev", false, "VOTVCOOP_SUB_LEVEL_REFUSE_OFF",
     "Developer red arm of the a1 drill (travel): never set; either peer. A session no longer refuses a trip to a sub-level, "
     "so the drill must FAIL at the first loadLevel the refusal did not cancel (the trip then runs, as it did).")
