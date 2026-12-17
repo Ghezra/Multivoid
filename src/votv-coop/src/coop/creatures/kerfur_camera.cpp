@@ -2,7 +2,8 @@
 
 #include "coop/creatures/kerfur_camera.h"
 
-#include "coop/config/dev_refuse.h"
+#include "coop/config/config.h"
+#include "coop/config/config_registry.h"
 #include "coop/net/session.h"
 
 #include "ue_wrap/actors/kerfur.h"
@@ -82,7 +83,7 @@ void Tick(coop::net::Session& session) {
     for (void* k : ue_wrap::kerfur::AllKerfurs()) {
         void* const cam = CameraOf(k);
         // [dev] the red arm: every camera read as off the list, and its saveInit not run, as one the game never lists.
-        static const bool s_arm = coop::dev_refuse::Armed("kcam");
+        static const bool s_arm = coop::config::ResolveFlag(coop::config_registry::rows::kerfur_camera_putback_off);
         if (!cam) continue;
         if (Listed(cams, cam) && !s_arm) {
             g_putBacks.erase(cam);   // listed: a later fall off the list starts over
@@ -102,8 +103,9 @@ void Tick(coop::net::Session& session) {
         *reinterpret_cast<int32_t*>(static_cast<uint8_t*>(cam) + idxOff) = -1;
         ue_wrap::ParamFrame f(fn);
         static unsigned s_refused = 0;
+        if (s_arm) UE_LOGI("[REFUSE] kcam refused (#%u)", ++s_refused);
         ++g_ownPutBack;
-        const bool ran = !coop::dev_refuse::Refuse("kcam", s_refused) && f.valid() && ue_wrap::Call(cam, f);
+        const bool ran = !s_arm && f.valid() && ue_wrap::Call(cam, f);
         --g_ownPutBack;
         if (g_said.insert(cam).second)
             UE_LOGI("kerfur_camera: an Omega's camera was off the laptop's list -- put back (ran=%d, listed=%d)", ran ? 1 : 0,

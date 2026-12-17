@@ -2,7 +2,8 @@
 
 #include "coop/world/media_device_sync.h"
 
-#include "coop/config/dev_refuse.h"
+#include "coop/config/config.h"
+#include "coop/config/config_registry.h"
 #include "coop/interactables/atv_sync.h"  // an ATV radio's ATV, by its key
 #include "coop/config/config.h"
 #include "coop/config/config_registry.h"
@@ -337,7 +338,7 @@ void PollClient(coop::net::Session& s, const std::vector<void*>& radios, Clock::
 
 void Install(coop::net::Session* session) {
     g_session.store(session, std::memory_order_release);
-    MD::dev::SetRefuseOpen(coop::dev_refuse::Armed("media"));   // [dev] the red arm: an open that never takes
+    MD::dev::SetRefuseOpen(coop::config::ResolveFlag(coop::config_registry::rows::media_device_open_off));   // [dev] the red arm: an open that never takes
 }
 
 void Tick() {

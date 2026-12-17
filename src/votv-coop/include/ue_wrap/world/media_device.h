@@ -61,7 +61,7 @@ bool IsOpen(void* actor);
 bool HasTrack(void* actor, uint64_t track);
 
 namespace dev {
-// [dev] the red arm (coop/config/dev_refuse, "media"): ApplyState's openLink is skipped and counted, as a device whose
+// [dev] the red arm (the media_device_open_off row): ApplyState's openLink is skipped and counted, as a device whose
 // open never takes.
 void SetRefuseOpen(bool on);
 }  // namespace dev

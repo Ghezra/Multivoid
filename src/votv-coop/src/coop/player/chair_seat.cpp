@@ -73,7 +73,9 @@ constexpr float kBodyDropCm = 145.f;
 constexpr float kBodyAheadCm = 80.f;
 constexpr float kAimAheadCm = 80.f;  // a sitter's capsule sits this far in front of its cushion's box
 constexpr float kAimUpCm = -25.f;    // and this far below it, on the cushion's own surface
-// A player put at a cushion who is not seated on its prop this long after is put back where the press found him.
+// A player put at a cushion who is not seated on its prop this long after is put back where the press found him. A wait,
+// not an event: the game seats a frame after the press (sit_probe's sofa), and a sit it refuses raises nothing, so the
+// press's own POST cannot tell a refusal from a sit still to come.
 constexpr auto kAimSitWait = std::chrono::milliseconds(1000);
 
 N::Session* g_session = nullptr;

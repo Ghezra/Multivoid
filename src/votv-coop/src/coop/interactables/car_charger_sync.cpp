@@ -3,7 +3,8 @@
 #include "coop/element/intent_authority.h"
 #include "coop/interactables/car_charger_sync.h"
 
-#include "coop/config/dev_refuse.h"
+#include "coop/config/config.h"
+#include "coop/config/config_registry.h"
 #include "coop/element/registry.h"
 #include "coop/net/intent_bucket.h"
 #include "coop/net/net_clock.h"
@@ -337,8 +338,11 @@ void ClientLook(N::Session& s, void* ch) {
     // [dev] the red arm: another writer of this client's cord reads it the other way at every look, as a cord
     // sync of its own would.
     static unsigned s_flipped = 0;
-    if (coop::dev_refuse::Refuse("cord", s_flipped))
+    static const bool s_cordOff = coop::config::ResolveFlag(coop::config_registry::rows::car_charger_cord_off);
+    if (s_cordOff) {
+        UE_LOGI("[REFUSE] cord refused (#%u)", ++s_flipped);
         SetB(ch, g_l.plugged, (told->second.flags & N::kCarChargerPlugged) == 0);
+    }
     const N::CarChargerRow now = ReadCharger(ch, eid);
     // Its cord is the host's: a local plug or unplug (this copy's own cord event) is put back, never asked.
     const bool cordOff = ((now.flags ^ told->second.flags) & N::kCarChargerPlugged) != 0;

@@ -10,7 +10,8 @@
 
 #include "coop/config/config.h"
 #include "coop/config/config_registry.h"
-#include "coop/config/dev_refuse.h"
+#include "coop/config/config.h"
+#include "coop/config/config_registry.h"
 
 #include "ue_wrap/core/log.h"
 #include "ue_wrap/devices/coord_tower.h"
@@ -439,7 +440,9 @@ PanelAsk ConvergePanel(Kind kind, void* tower, void* player, const FuseTowerRow&
     if (l.opened == target) return PanelAsk::None;
     opens = target;
     static unsigned s_refused = 0;   // [dev] the red arm: a retract the game does not take
-    if (coop::dev_refuse::Refuse("fuse", s_refused)) {
+    static const bool s_retractOff = coop::config::ResolveFlag(coop::config_registry::rows::fuse_tower_retract_off);
+    if (s_retractOff) {
+        UE_LOGI("[REFUSE] fuse refused (#%u)", ++s_refused);
         why = "refused by the dev red arm";
         return PanelAsk::Failed;
     }
