@@ -29,6 +29,10 @@ struct Counts {
     uint32_t replies = 0;        // CLIENT: the host's answers to those asks, granted or refused
     uint32_t lastReplyEid = 0;   // CLIENT: the element id the last answer named
     uint32_t checkCancelled = 0; // CLIENT: the smoke detector's own fire check, cancelled (the first is said)
+    uint32_t blinkCancelled = 0; // CLIENT: a blinking lamp's own flicker roll (its `T`), cancelled
+    uint32_t blinkHost = 0;      // HOST: its blinking lamps gone dark (each flicker, and a switch off)
+    uint32_t blinkShown = 0;     // CLIENT: a blinking lamp gone dark by the host's state
+    uint32_t blinkOwn = 0;       // CLIENT: a blinking lamp gone dark by this copy's own doing
 };
 Counts Read();
 

@@ -71,6 +71,11 @@ UE_FACT_FN(kRowOilLamp, "prop_act_switch", L"prop_lamp_C", L"upd", Declared);
 UE_FACT_FN(kRowOilLampFuel, "prop_act_switch", L"prop_lamp_C", L"gascanFuel", Declared);
 UE_FACT_FN(kRowSmokeCheck, "prop_act_switch", L"prop_smokeDetec_C", L"check", Declared);
 UE_FACT_FN(kRowLamp, "prop_act_switch", L"prop_arirLamp_C", L"open", Declared);
+// The blinking oil lamp (prop_lamp_blinker_C) rolls a flicker on its own looping timer `T` (every 0.25 s, one in ten: `active`
+// off and `upd`, then on again 0.1 to 0.2 s later). The roll is the host's: a client's `T` is cancelled and the host's flicker
+// reaches it as the lamp's state, through its `upd` as any switch. A client rolling its own blinked out of step and, with its
+// restore pending, put back on a lamp the host had just switched off.
+UE_FACT_FN(kRowBlink, "prop_act_switch", L"prop_lamp_blinker_C", L"T", Declared);
 // The tripod's head is made in initSpotlight: until it is, a state for the tripod has no head to land on.
 UE_FACT_FN(kRowInit, "prop_act_switch", L"prop_spotlight_C", L"initSpotlight", Declared);
 // The presses' entries, watched where the player's verb enters: the action menu's function by name (every class's, so the
@@ -127,6 +132,7 @@ constexpr int kTagBase = 0x50415300;      // 'PAS' + the kind's index
 constexpr int kTagPress = 0x50415380;     // the action menu's watch; the right clicks and the toggle follow it
 constexpr int kTagSmokeCheck = 0x50415390;
 constexpr int kTagInit = 0x50415391;
+constexpr int kTagBlink = 0x50415392;
 constexpr int kMaxLevel = 4;              // the hot plate steps its level modulo 5
 constexpr size_t kStateLen = 2;           // the state's bytes: on, level
 constexpr size_t kLampStateLen = 6;       // the oil lamp's: on, level, and its fuel (a float)
@@ -138,12 +144,14 @@ constexpr const char* kBodyDead = "a switch lands on the host's copy and no clie
 constexpr const char* kBeaconDead = "a client's beacon press runs on its own copy unasked, and the host's beacon state is told to nobody";
 constexpr const char* kPressDead = "a press of a light or the hot plate runs on a client's copy alone, unasked";
 constexpr const char* kSmokeCheckDead = "a client's smoke detector senses a fire of its own and sounds the alarm on its machine";
+constexpr const char* kBlinkDead = "each client's blinking lamp rolls its own flicker, out of step with the host's";
 constexpr const char* kInitDead = "a spotlight's state is held for a tripod whose head is made and nothing writes it";
 
 bool g_retrying = false;      // CLIENT: the state being written was held and is offered again, which clicks nothing and arms nothing
 void* g_applying = nullptr;   // CLIENT: the prop a host's state is being applied to; its own `open` asks nothing
 Counts g_counts;
 bool g_checkSaid = false;
+bool g_blinkSaid = false;
 bool g_noEidSaid = false;
 bool g_recheckFullSaid = false;
 
@@ -517,6 +525,19 @@ sg::Verdict PreSmokeCheck(const sg::Call&) {
     return sg::Verdict::Cancel;
 }
 
+// CLIENT: the blinking lamp's own flicker roll, cancelled (the host's flicker is the shared one).
+sg::Verdict PreBlink(const sg::Call&) {
+    N::Session* const s = Linked();
+    static const bool s_own = coop::config::ResolveFlag(coop::config_registry::rows::lamp_blink_own);
+    if (!s || s->role() != N::Role::Client || s_own) return sg::Verdict::Run;
+    ++g_counts.blinkCancelled;
+    if (!g_blinkSaid) {
+        g_blinkSaid = true;
+        UE_LOGI("prop_act_switch: CLIENT a blinking lamp's own flicker is cancelled (the host's flicker is the shared one)");
+    }
+    return sg::Verdict::Cancel;
+}
+
 // CLIENT: the host's answer to an ask of ours, granted or refused (the refusal's line is prop_act's).
 void OnReply(uint32_t eid, const PF::Verb&, bool) {
     ++g_counts.replies;
@@ -530,6 +551,19 @@ void PostBody(const sg::Call& c) {
     N::Session* const s = Linked();
     if (!s || s->role() != N::Role::Host || !c.object) return;
     if (void* const target = TargetOf(c.object)) coop::prop_act_state::Changed(target);
+}
+
+// The oil lamp's `upd` ended: the host tells its state; a blinking lamp gone dark is counted by whose doing it was.
+void PostOilLamp(const sg::Call& c) {
+    PostBody(c);
+    N::Session* const s = Linked();
+    if (!s || !c.object || R::ClassNameOf(c.object) != L"prop_lamp_blinker_C") return;
+    State cur;
+    const int kind = KindOf(c.object);
+    if (kind < 0 || !ReadState(c.object, kind, cur) || cur.on) return;
+    if (s->role() == N::Role::Host) ++g_counts.blinkHost;
+    else if (c.object == g_applying) ++g_counts.blinkShown;
+    else ++g_counts.blinkOwn;
 }
 
 // The beacon's `open` ended: on the host the state is told, and on a client a state held for it that did not land is offered
@@ -625,6 +659,7 @@ void Install() {
 void OnDisconnect() {
     g_counts = Counts{};
     g_checkSaid = false;
+    g_blinkSaid = false;
     g_noEidSaid = false;
     g_recheckFullSaid = false;
     g_rechecks.clear();
@@ -643,9 +678,10 @@ const PF::WatchDef kWatches[] = {
     {kRowBeacon, kTagBase + 5, &PreBeacon, "beacon", kBeaconDead, &PostBeacon},
     {kRowSmoke, kTagBase + 6, nullptr, "smoke alarm", kBodyDead, &PostBody},
     {kRowLamp, kTagBase + 7, nullptr, "arir lamp", kBodyDead, &PostBody},
-    {kRowOilLamp, kTagBase + 8, nullptr, "oil lamp", kBodyDead, &PostBody},
+    {kRowOilLamp, kTagBase + 8, nullptr, "oil lamp", kBodyDead, &PostOilLamp},
     {kRowOilLampFuel, kTagBase + 9, nullptr, "oil lamp's fuel", kBodyDead, &PostBody},
     {kRowSmokeCheck, kTagSmokeCheck, &PreSmokeCheck, "smoke check", kSmokeCheckDead, nullptr},
+    {kRowBlink, kTagBlink, &PreBlink, "blinking lamp's flicker", kBlinkDead, nullptr},
     {kRowInit, kTagInit, nullptr, "spotlight head's making", kInitDead, &PostInit},
     {kRowAction, kTagPress, &PrePress, "action press", kPressDead, nullptr},
     {kRowDeskRmb, kTagPress + 1, &PrePress, "desk lamp right click", kPressDead, nullptr},

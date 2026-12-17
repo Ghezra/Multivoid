@@ -59,6 +59,12 @@ and `remote` arms prove each; their reds are `prop_switch_oil_lamp_off` and `pro
 A client refuses the smoke detector's own `check`, since the fires are the host's (each refusal is counted, the first is
 said), and may only ask it silenced: a press asks it off whatever the copy reads, and an ask to sound it is refused.
 
+The blinking oil lamp (`prop_lamp_blinker_C`) rolls a flicker on its own looping timer `T`: every quarter second,
+one time in ten, `active` off and `upd`, then on again 0.1 to 0.2 s later. A client refuses its `T`, so the host's
+flicker is the one every player sees, as the lamp's state through its `upd`; a client's own roll blinked out of step
+and, with its restore pending, could relight a lamp the host had just switched off `[V]` (`blink_drill`: the
+client's copy went dark 7 times by the host's state and none by its own, 62 rolls refused; red `lamp_blink_own`).
+
 ## The butter churn
 
 The butter churn (`prop_butterchurn_C`) takes a held milk carton poured on it (its `playerUsedOn`: the carton destroyed,

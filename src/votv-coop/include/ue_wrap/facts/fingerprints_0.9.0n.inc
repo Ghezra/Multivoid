@@ -49,6 +49,7 @@ inline constexpr RefFn kRefFns[] = {
     {L"prop_dirtyjar_c", L"enterwaterorigin", L"prop_dirtyjar_c.enterwaterorigin", 0x87a33a070d83dfc3ull, 0xb8aafbc1f442b6f9ull},
     {L"prop_food_coffeecup_c", L"eaten", L"prop_food_coffeecup_c.eaten", 0x5de5f12d89a97b5eull, 0x57a323b3d9c508a0ull},
     {L"prop_food_soap_c", L"steppedon", L"prop_food_soap_c.steppedon", 0xe87a23146f2bd561ull, 0x6522bc5d07a688c7ull},
+    {L"prop_lamp_blinker_C", L"T", L"prop_lamp_blinker_C.T", 0x6a2d5d90ab51fa2dull, 0x776741cbe17436f1ull},
     {L"prop_pin_c", L"playerhanduse_rmb", L"prop_pin_c.playerhanduse_rmb", 0x5de5f12d89a97b5eull, 0x9867b115b2dc6436ull},
     {L"prop_timeclock_c", L"a__finishedfunc", L"prop_timeclock_c.a__finishedfunc", 0x6a2d5d90ab51fa2dull, 0xebb94bc1f4ad2bd7ull},
     {L"prop_timeclock_c", L"a__updatefunc", L"prop_timeclock_c.a__updatefunc", 0x6a2d5d90ab51fa2dull, 0x7df9a5cea3defb1bull},

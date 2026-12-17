@@ -1,0 +1,161 @@
+// coop/dev/blink_drill.cpp -- see coop/dev/blink_drill.h.
+
+#include "coop/dev/blink_drill.h"
+
+#include "coop/config/config.h"
+#include "coop/config/config_registry.h"
+#include "coop/dev/drill_chat.h"
+#include "coop/net/session.h"
+#include "coop/player/players_registry.h"
+#include "coop/props/prop_act_switch.h"
+#include "coop/session/host_world_settle.h"
+#include "coop/session/net_pump.h"
+#include "coop/session/rig_verdict.h"
+#include "coop/session/world_load_episode.h"
+
+#include "ue_wrap/actors/item_spawn.h"
+#include "ue_wrap/core/call.h"
+#include "ue_wrap/core/log.h"
+#include "ue_wrap/core/reflection.h"
+#include "ue_wrap/core/reflection_props.h"
+#include "ue_wrap/engine/engine.h"
+
+#include <windows.h>
+
+#include <cstdint>
+#include <cstdio>
+#include <string>
+
+namespace coop::dev::blink_drill {
+namespace {
+
+namespace R  = ue_wrap::reflection;
+namespace DC = coop::dev::drill_chat;
+namespace RV = coop::rig_verdict;
+namespace SW = coop::prop_act_switch;
+
+constexpr const char* kHead      = "[BLINK] ";
+constexpr uint64_t    kBoundMs   = 90000;  // any step to its event; past it the run says INVALID
+constexpr uint32_t    kFlickers  = 5;      // the host's copy gone dark this often before the client counts
+constexpr uint32_t    kLagTicks  = 120;    // the host's last state to the client's copy
+
+bool Enabled() {
+    static const bool on = coop::config::ResolveFlag(::coop::config_registry::rows::blink_drill);
+    return on;
+}
+
+enum class Step : uint8_t { Arm, Blink, Await, Done };
+Step     g_step = Step::Arm;
+uint64_t g_stepMs = 0;
+uint32_t g_ticks = 0;
+SW::Counts g_base{};
+
+void Next(Step s) {
+    g_step = s;
+    g_stepMs = ::GetTickCount64();
+    g_ticks = 0;
+}
+bool Expired() { return ::GetTickCount64() - g_stepMs > kBoundMs; }
+void HostEnds(RV::Outcome o, const std::string& why) {
+    UE_LOGI("%shost %s: %s", kHead, o == RV::Outcome::Pass ? "PASS" : o == RV::Outcome::Fail ? "FAIL" : "INVALID", why.c_str());
+    RV::Say("blink", o, "%s", why.c_str());
+    Next(Step::Done);
+}
+void ClientSays(const std::string& what) {
+    UE_LOGI("%sclient: %s", kHead, what.c_str());
+    DC::Say(std::string(kHead) + "c1 " + what);
+}
+
+// A blinking lamp two metres ahead of the host's player, lit through its own `upd`, whose end tells its state.
+bool SpawnLit() {
+    void* const me = coop::players::Registry::Get().Local();
+    ue_wrap::FVector at{};
+    if (!me || !ue_wrap::engine::TryGetActorLocation(me, at)) return false;
+    const ue_wrap::FVector fwd = ue_wrap::engine::GetActorForwardVector(me);
+    void* const lamp = ue_wrap::item_spawn::Spawn(L"prop_lamp_blinker_C", {at.X + fwd.X * 200.f, at.Y + fwd.Y * 200.f, at.Z});
+    int32_t off = -1;
+    uint8_t mask = 0;
+    if (!lamp || !R::FindBoolProperty(R::ClassOf(lamp), L"active", off, mask) || off < 0) return false;
+    *(static_cast<uint8_t*>(lamp) + off) |= mask;
+    ue_wrap::ParamFrame f(R::FindDispatchFunctionCached(R::ClassOf(lamp), L"upd"));
+    return f.valid() && ue_wrap::Call(lamp, f);
+}
+
+void HostTick(coop::net::Session* s) {
+    if (g_step == Step::Arm) {
+        if (g_stepMs == 0) g_stepMs = ::GetTickCount64();
+        if (!coop::host_world_settle::Settled() || !s->IsSlotWorldReady(1) || !DC::SeenHas(std::string(kHead) + "c1 ready")) {
+            if (Expired()) HostEnds(RV::Outcome::Invalid, "the client never became ready");
+            return;
+        }
+        g_base = SW::Read();
+        const bool lit = SpawnLit();
+        UE_LOGI("%shost: a blinking lamp spawned and lit (ok=%d)", kHead, lit ? 1 : 0);
+        if (!lit) { HostEnds(RV::Outcome::Invalid, "the blinking lamp did not spawn lit"); return; }
+        Next(Step::Blink);
+        return;
+    }
+    if (g_step == Step::Blink) {
+        const uint32_t dark = SW::Read().blinkHost - g_base.blinkHost;
+        if (dark >= kFlickers) {
+            DC::Say(std::string(kHead) + "host blinked " + std::to_string(dark));
+            Next(Step::Await);
+        } else if (Expired()) {
+            HostEnds(RV::Outcome::Invalid, "the host's lamp went dark " + std::to_string(dark) + " time(s) only");
+        }
+        return;
+    }
+    if (g_step != Step::Await) return;
+    std::string rest;
+    if (DC::SeenRestOf(std::string(kHead) + "c1 exit ", &rest)) {
+        unsigned own = 99, shown = 0, cancelled = 0;
+        const bool read = std::sscanf(rest.c_str(), "own=%u shown=%u cancelled=%u", &own, &shown, &cancelled) == 3;
+        HostEnds(read && own == 0 && shown >= 1 ? RV::Outcome::Pass : RV::Outcome::Fail,
+                 "the client's copy went dark by the host's state and by its own roll: " + rest);
+    } else if (Expired()) {
+        HostEnds(RV::Outcome::Invalid, "the client never counted");
+    }
+}
+
+void ClientTick() {
+    switch (g_step) {
+    case Step::Arm:
+        if (!coop::net_pump::HasAnnouncedWorldReady() || !coop::players::Registry::Get().Local() ||
+            coop::world_load_episode::InReconcileWindow())
+            return;
+        g_base = SW::Read();
+        ClientSays("ready");
+        Next(Step::Await);
+        return;
+    case Step::Await: {
+        if (!DC::SeenHas(std::string(kHead) + "host blinked ")) return;
+        if (++g_ticks < kLagTicks) return;
+        const SW::Counts now = SW::Read();
+        char b[96];
+        std::snprintf(b, sizeof(b), "own=%u shown=%u cancelled=%u", now.blinkOwn - g_base.blinkOwn,
+                      now.blinkShown - g_base.blinkShown, now.blinkCancelled - g_base.blinkCancelled);
+        ClientSays(std::string("exit ") + b);
+        Next(Step::Done);
+        return;
+    }
+    default:
+        return;
+    }
+}
+
+}  // namespace
+
+void Tick(coop::net::Session* s) {
+    if (!Enabled() || !s || !s->running() || !s->connected() || g_step == Step::Done) return;
+    if (s->role() == coop::net::Role::Host) HostTick(s);
+    else if (coop::players::Registry::Get().LocalPeerId() == 1) ClientTick();
+}
+
+void OnDisconnect() {
+    if (g_step == Step::Done) return;
+    g_step = Step::Arm;
+    g_stepMs = 0;
+    g_ticks = 0;
+}
+
+}  // namespace coop::dev::blink_drill

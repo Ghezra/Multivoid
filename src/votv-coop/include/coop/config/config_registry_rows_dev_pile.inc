@@ -144,6 +144,12 @@ CFG_FLAG(event_replay_drill, "event_replay_drill", "dev", false, "VOTVCOOP_EVENT
     "Drill (BOTH peers): the host fires arirSignal, looker_0-1, arirGraff_0 and starRain. The host says `rig: VERDICT "
     "event-replay`: PASS when the client's forced sky objects and graffiti grew as the host's and it replayed a shower. "
     "Red: event_replay_off=1 on the client. Lines tagged [REPLAY].")
+CFG_FLAG(blink_drill, "blink_drill", "dev", false, "VOTVCOOP_BLINK_DRILL",
+    "Drill (BOTH peers): the host spawns a blinking oil lamp, lit, beside itself; once it has flickered five times the client "
+    "says how often its copy went dark by the host's state and by its own roll ('rig: VERDICT blink'). Red: lamp_blink_own.")
+CFG_FLAG(lamp_blink_own, "lamp_blink_own", "dev", false, "VOTVCOOP_LAMP_BLINK_OWN",
+    "Developer red: never set. A client's blinking lamp rolls its own flicker (its `T` runs), so its copy goes dark out of "
+    "step with the host's and blink_drill must FAIL.")
 CFG_FLAG(event_replay_breaks, "event_replay_breaks", "dev", false, "VOTVCOOP_EVENT_REPLAY_BREAKS",
     "Drill (with event_replay_drill, BOTH peers): the host fires the three server-break rows (break_RomeoSierra, "
     "break_Victor, break_Victor2) instead, and every box's broken flag and repair minigame must read the same on the "
