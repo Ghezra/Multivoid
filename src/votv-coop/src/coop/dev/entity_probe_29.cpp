@@ -239,6 +239,13 @@ void NestFeedStep(coop::net::Session& session, bool host, uint64_t t) {
         void* const food = FirstLiveOf(L"prop_food_croissant_C");
         const uint32_t pe = pile ? static_cast<uint32_t>(coop::element::Registry::Get().EidForActor(pile)) : 0;
         UE_LOGI("[NESTD] host: pile eid %u a=%.1f", pe, NestA(pile));
+        // The nest lays its pile far off, where the game's clip check sends a player who stands there to the backrooms;
+        // the host's pile is brought beside slot 1, since the host's reach check measures the host's copy.
+        void* const p1 = coop::puppet_drive::Puppet(1).GetActor();
+        ue_wrap::FVector a{};
+        const bool brought = pile && p1 && E::TryGetActorLocation(p1, a) &&
+                             E::TeleportTo(pile, ue_wrap::FVector{a.X - 200.f, a.Y, a.Z}, ue_wrap::FRotator{});  // the side away from the croissant
+        UE_LOGI("[NESTD] host: the pile brought beside slot 1 (%d)", brought ? 1 : 0);
         chat::Say("nestfeed pile " + std::to_string(pe));
         chat::Say("nestfeed food " + std::to_string(food ? coop::element::Registry::Get().EidForActor(food) : 0));
     }
@@ -253,14 +260,6 @@ void NestFeedStep(coop::net::Session& session, bool host, uint64_t t) {
             UE_LOGI("[NESTD] c1: the croissant %s (%d)", food ? "asked into the hand" : "NOT found", ok ? 1 : 0);
         }
         void* const myPile = NearestLiveOf(L"wolfgangEggs_C", me);
-        static bool s_moved = false;
-        if (s_heldAt && !s_moved && ::GetTickCount64() >= s_heldAt + 500 && myPile) {
-            s_moved = true;
-            ue_wrap::FVector at{};
-            const bool moved = E::TryGetActorLocation(myPile, at) &&
-                               E::TeleportTo(me, ue_wrap::FVector{at.X + 150.f, at.Y, at.Z + 100.f}, ue_wrap::FRotator{});
-            UE_LOGI("[NESTD] c1: stood at the pile (%d), the host refuses a feed from out of reach", moved ? 1 : 0);
-        }
         if (s_heldAt && !s_fed && ::GetTickCount64() >= s_heldAt + 3000 && myPile) {
             s_fed = true;
             void* const pile = myPile;
