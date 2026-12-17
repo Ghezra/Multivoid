@@ -7,8 +7,12 @@
 #include "coop/props/soap_sync.h"
 
 #include "coop/element/element.h"
+#include "coop/element/intent_authority.h"
 #include "coop/element/registry.h"
+#include "coop/net/intent_bucket.h"
+#include "coop/net/net_clock.h"
 #include "coop/net/protocol.h"
+#include "coop/net/refusal_tally.h"
 #include "coop/net/session.h"
 #include "coop/player/hand_item.h"
 #include "coop/player/players_registry.h"
@@ -40,14 +44,16 @@ constexpr int kTag = 0x534F5001;  // 'SOP'
 constexpr const wchar_t* kSoapClass = L"prop_food_soap_C";
 constexpr const wchar_t* kSpongeClass = L"prop_sponge_C";
 constexpr float kReachCm = 600.f;
-constexpr uint64_t kGapMs = 250;
+// HOST: a sender's uses at the bar's own pace (one a 250 ms stroke), a short run allowed.
+constexpr N::IntentBudget kBudget{4.0f, 4.0f};
 constexpr int32_t kMaxAmount = 10000;
 
 N::Session* g_session = nullptr;
 bool g_watched = false, g_settled = false;
 void* g_using = nullptr;  // the bar whose use is running, and its count before it
 int32_t g_before = 0;
-uint64_t g_lastAt[N::kMaxPeers] = {};
+N::IntentBucket g_bucket[N::kMaxPeers];
+N::RefusalTally g_refusals{"soap_sync"};
 uint32_t g_asked = 0, g_taken = 0, g_refused = 0, g_written = 0;
 
 bool IsHost() { return g_session && g_session->running() && g_session->role() == N::Role::Host; }
@@ -111,6 +117,7 @@ void Install(N::Session* session) {
 }
 
 void Tick() {
+    g_refusals.Flush(N::RefusalTally::Clock::now());
     if (!g_watched || g_settled) return;
     sg::ResolvePendingNames();
     if (!sg::NameWatchSettled(kRowUse, kTag)) return;
@@ -123,22 +130,20 @@ void OnAsk(int senderSlot, const N::SoapCountPayload& p) {
     if (!IsHost() || senderSlot <= 0 || senderSlot >= static_cast<int>(N::kMaxPeers)) return;
     void* const bar = EL::LiveActorOfType(static_cast<EL::ElementId>(p.eid), EL::ElementType::Prop);
     int32_t* const amount = AmountOf(bar);
-    coop::RemotePlayer* const rp = coop::players::Registry::Get().Puppet(static_cast<uint8_t>(senderSlot));
-    void* const body = rp && rp->valid() ? rp->GetActor() : nullptr;
-    ue_wrap::FVector at{}, me{};
-    const bool reach = amount && body && E::TryGetActorLocation(bar, at) && E::TryGetActorLocation(body, me) &&
-                       (at.X - me.X) * (at.X - me.X) + (at.Y - me.Y) * (at.Y - me.Y) + (at.Z - me.Z) * (at.Z - me.Z) <=
-                           kReachCm * kReachCm;
-    const bool sponge = coop::hand_item::HeldClassIsA(static_cast<uint8_t>(senderSlot), kSpongeClass);
-    const uint64_t now = ::GetTickCount64();
-    if (!reach || !sponge || now - g_lastAt[senderSlot] < kGapMs || *amount <= 1) {
-        if (++g_refused <= 4)
-            UE_LOGW("soap_sync: HOST slot %d's use of soap bar eid %u refused (bar %d, in reach %d, sponge in hand %d, "
-                    "%d left)", senderSlot, p.eid, amount ? 1 : 0, reach ? 1 : 0, sponge ? 1 : 0, amount ? *amount : -1);
+    const uint8_t slot = static_cast<uint8_t>(senderSlot);
+    const char* why = nullptr;
+    if (!amount) why = "no such soap bar";
+    else if (coop::players::Registry::Get().LifeOf(slot) == coop::players::PuppetLife::Dead) why = "the sender is dead";
+    else if (!EL::IntentTarget::ForClientIntent(*g_session, slot, kReachCm).Authorize(bar)) why = "out of the sender's reach";
+    else if (!coop::hand_item::HeldClassIsA(slot, kSpongeClass)) why = "the sender's hand holds no sponge";
+    else if (*amount <= 1) why = "the bar is spent";
+    else if (!g_bucket[slot].Take(kBudget, N::NowMs())) why = "past the slot's budget";
+    if (why) {
+        ++g_refused;
+        g_refusals.Note(slot, why, N::RefusalTally::Clock::now());
         if (amount) SendCount(p.eid, *amount);  // the asker's copy back to the host's count
         return;
     }
-    g_lastAt[senderSlot] = now;
     *amount -= 1;
     Redraw(bar);
     SendCount(p.eid, *amount);
@@ -163,7 +168,8 @@ void OnDisconnect() {
                 g_refused, g_written);
     g_asked = g_taken = g_refused = g_written = 0;
     g_using = nullptr;
-    for (uint64_t& t : g_lastAt) t = 0;
+    for (N::IntentBucket& b : g_bucket) b.Reset();
+    g_refusals.Clear();
 }
 
 }  // namespace coop::soap_sync

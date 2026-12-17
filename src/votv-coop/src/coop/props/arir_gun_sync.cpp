@@ -7,7 +7,10 @@
 
 #include "coop/props/arir_gun_sync.h"
 
+#include "coop/net/intent_bucket.h"
+#include "coop/net/net_clock.h"
 #include "coop/net/protocol.h"
+#include "coop/net/refusal_tally.h"
 #include "coop/net/session.h"
 #include "coop/player/hand_item.h"
 #include "coop/player/players_registry.h"
@@ -36,6 +39,12 @@ N::Session* g_session = nullptr;
 bool g_watched = false, g_settled = false;
 bool g_applying = false;
 uint32_t g_sent = 0, g_shown = 0, g_refused = 0;
+// HOST: a client's shot or open is judged before the host fires its copy and relays it: the sender lives, its hand on
+// the host holds an arir gun, and it keeps a trigger's pace. Refusals are summed per window.
+constexpr N::IntentBudget kBudget{4.0f, 2.0f};
+N::IntentBucket g_bucket[N::kMaxPeers];
+N::RefusalTally g_refusals{"arir_gun_sync"};
+uint32_t g_judgeRefused = 0;
 
 bool IsHost() { return g_session && g_session->running() && g_session->role() == N::Role::Host && g_session->connected(); }
 bool IsClient() { return g_session && g_session->running() && g_session->role() == N::Role::Client && g_session->connected(); }
@@ -49,6 +58,12 @@ template <class T>
 T* Field(void* o, const wchar_t* name) {
     const int32_t off = o ? R::FindPropertyOffset(R::ClassOf(o), name) : -1;
     return off >= 0 ? reinterpret_cast<T*>(static_cast<char*>(o) + off) : nullptr;
+}
+// HOST: whether `slot` holds `cls` (or a class below it), or just let it go: the hold announced ahead of the ask on the
+// one ordered lane is applied first, and a shot or start sent as the hand changed counts the item it left.
+bool Holds(uint8_t slot, const wchar_t* cls) {
+    coop::hand_item::ApplyOwedNow(*g_session, slot);
+    return coop::hand_item::HeldClassIsA(slot, cls) || coop::hand_item::LastHeldClassIsA(slot, cls);
 }
 uint8_t Me() { return static_cast<uint8_t>(coop::players::Registry::Get().LocalPeerId()); }
 
@@ -114,6 +129,7 @@ void Install(N::Session* session) {
 }
 
 void Tick() {
+    g_refusals.Flush(N::RefusalTally::Clock::now());
     if (!g_watched || g_settled) return;
     sg::ResolvePendingNames();
     if (!sg::NameWatchSettled(kRowShot, kTagShot) || !sg::NameWatchSettled(kRowBeam, kTagBeam) || !sg::NameWatchSettled(kRowOpen, kTagOpen))
@@ -130,6 +146,15 @@ void OnState(int senderSlot, const N::ArirGunPayload& in) {
     if (IsHost()) {
         if (senderSlot <= 0 || senderSlot >= static_cast<int>(N::kMaxPeers) || p.op > kOpOpen) return;
         p.slot = static_cast<uint8_t>(senderSlot);
+        const char* why = nullptr;
+        if (coop::players::Registry::Get().LifeOf(p.slot) == coop::players::PuppetLife::Dead) why = "the sender is dead";
+        else if (!Holds(p.slot, L"prop_arirGun_C")) why = "the sender's hand holds no arir gun";
+        else if (!g_bucket[p.slot].Take(kBudget, N::NowMs())) why = "past the slot's budget";
+        if (why) {
+            ++g_judgeRefused;
+            g_refusals.Note(p.slot, why, N::RefusalTally::Clock::now());
+            return;
+        }
         Show(p.slot, p.op, p.value);   // the host's shot from a client's gun is the one whose hits count
         g_session->SendReliable(N::ReliableKind::ArirGun, &p, sizeof(p), senderSlot);
         return;
@@ -142,9 +167,12 @@ uint32_t Sent() { return g_sent; }
 uint32_t Shown() { return g_shown; }
 
 void OnDisconnect() {
-    if (g_sent || g_shown || g_refused)
-        UE_LOGI("arir_gun_sync: session end -- sent %u, shown %u, copies' beams refused %u", g_sent, g_shown, g_refused);
-    g_sent = g_shown = g_refused = 0;
+    if (g_sent || g_shown || g_refused || g_judgeRefused)
+        UE_LOGI("arir_gun_sync: session end -- sent %u, shown %u, copies' beams refused %u, client asks refused %u", g_sent,
+                g_shown, g_refused, g_judgeRefused);
+    g_sent = g_shown = g_refused = g_judgeRefused = 0;
+    for (N::IntentBucket& b : g_bucket) b.Reset();
+    g_refusals.Clear();
 }
 
 }  // namespace coop::arir_gun_sync

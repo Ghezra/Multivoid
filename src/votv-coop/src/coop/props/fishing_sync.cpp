@@ -16,7 +16,11 @@
 
 #include "coop/element/element.h"
 #include "coop/element/registry.h"
+#include "coop/element/intent_authority.h"
+#include "coop/net/intent_bucket.h"
+#include "coop/net/net_clock.h"
 #include "coop/net/protocol.h"
+#include "coop/net/refusal_tally.h"
 #include "coop/net/session.h"
 #include "coop/player/hand_item.h"
 #include "coop/player/players_registry.h"
@@ -300,8 +304,11 @@ struct Wait {
 };
 std::vector<Wait> g_waits;
 
-int g_askCount[N::kMaxPeers] = {};
-uint64_t g_askWindow[N::kMaxPeers] = {};
+// HOST: a sender's asks, kAsksPerSecond a second with a burst of as many (a wheel's run of length changes is paced
+// by its sender at 100 ms, the casts and hooks by hand). Refusals summed per window.
+constexpr N::IntentBudget kBudget{static_cast<float>(kAsksPerSecond), static_cast<float>(kAsksPerSecond)};
+N::IntentBucket g_bucket[N::kMaxPeers];
+N::RefusalTally g_refusals{"fishing_sync"};
 uint32_t g_told = 0, g_asked = 0, g_shown = 0, g_refused = 0, g_ticksRefused = 0, g_expired = 0;
 
 const char* OpName(uint8_t op) {
@@ -631,6 +638,7 @@ void Install(N::Session* session) {
 }
 
 void Tick() {
+    g_refusals.Flush(N::RefusalTally::Clock::now());
     if (g_watched && !g_settled) {
         sg::ResolvePendingNames();
         bool settled = true, live = true;
@@ -672,20 +680,22 @@ bool WellFormed(bool ask, const N::FishPayload& p) {
 
 void OnAsk(int senderSlot, const N::FishPayload& p) {
     if (!IsHost() || senderSlot <= 0 || senderSlot >= static_cast<int>(N::kMaxPeers)) return;
-    const uint64_t now = ::GetTickCount64();
-    if (now >= g_askWindow[senderSlot] + 1000) {
-        g_askWindow[senderSlot] = now;
-        g_askCount[senderSlot] = 0;
+    const uint8_t slot = static_cast<uint8_t>(senderSlot);
+    const auto tnow = N::RefusalTally::Clock::now();
+    if (coop::players::Registry::Get().LifeOf(slot) == coop::players::PuppetLife::Dead) {
+        ++g_refused;
+        return g_refusals.Note(slot, "the sender is dead", tnow);
     }
-    if (++g_askCount[senderSlot] > kAsksPerSecond) {
-        if (++g_refused <= 6) UE_LOGW("fishing_sync: HOST slot %d's %s refused (past %d a second)", senderSlot, OpName(p.op), kAsksPerSecond);
-        return;
+    if (!g_bucket[slot].Take(kBudget, N::NowMs())) {
+        ++g_refused;
+        return g_refusals.Note(slot, "past the slot's budget", tnow);
     }
     const Done d = DoAsk(senderSlot, p);
     if (d == Done::Wait) Keep(p, senderSlot);
-    else if (d == Done::Refused && ++g_refused <= 6)
-        UE_LOGW("fishing_sync: HOST slot %d's %s refused (its hand, its rod's line or bait, or the bait's reach)", senderSlot,
-                OpName(p.op));
+    else if (d == Done::Refused) {
+        ++g_refused;
+        g_refusals.Note(slot, "its hand, its rod's line or bait, or the bait's reach", tnow);
+    }
     else if (d == Done::Yes && ++g_shown <= 12)
         UE_LOGI("fishing_sync: HOST did slot %d's %s on its rod here", senderSlot, OpName(p.op));
 }
@@ -737,8 +747,8 @@ void OnDisconnect() {
     for (Rod& r : g_rod) r = Rod{};
     g_ownVel = {};
     g_waits.clear();
-    for (int& n : g_askCount) n = 0;
-    for (uint64_t& t : g_askWindow) t = 0;
+    for (N::IntentBucket& b : g_bucket) b.Reset();
+    g_refusals.Clear();
     g_told = g_asked = g_shown = g_refused = g_ticksRefused = g_expired = 0;
 }
 

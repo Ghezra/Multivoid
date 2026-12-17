@@ -11,7 +11,11 @@
 
 #include "coop/element/element.h"
 #include "coop/element/registry.h"
+#include "coop/element/intent_authority.h"
+#include "coop/net/intent_bucket.h"
+#include "coop/net/net_clock.h"
 #include "coop/net/protocol.h"
+#include "coop/net/refusal_tally.h"
 #include "coop/net/session.h"
 #include "coop/props/bucket_sync.h"
 #include "coop/props/prop_damage_gate.h"
@@ -75,11 +79,9 @@ struct Born {
 std::vector<Born> g_born;
 
 // HOST: per sender, a token bucket of blobs.
-struct Budget {
-    double tokens = kBurst;
-    uint64_t at = 0;
-};
-Budget g_budget[N::kMaxPeers];
+constexpr N::IntentBudget kBlobBudget{static_cast<float>(kBurst), static_cast<float>(kBlobsPerSec)};
+N::IntentBucket g_bucket[N::kMaxPeers];
+N::RefusalTally g_refusals{"bucket_pour"};
 
 bool IsHost() { return g_session && g_session->running() && g_session->role() == N::Role::Host; }
 bool IsClient() { return g_session && g_session->running() && g_session->role() == N::Role::Client; }
@@ -180,6 +182,7 @@ void Install(N::Session* session) {
 }
 
 void Tick() {
+    g_refusals.Flush(N::RefusalTally::Clock::now());
     if (IsClient()) SendBorn();
     if (!g_watched || g_settled) return;
     sg::ResolvePendingNames();
@@ -199,14 +202,12 @@ void OnAsk(int senderSlot, const N::BucketPourAskPayload& p) {
     B::Plain w;
     if (!IsBucket(bucket) || !moves || !E::TryGetActorLocation(bucket, at) || !B::ReadPlain(bucket, w)) {
         g_counts.refused += p.count;
-        UE_LOGW("bucket_pour: HOST slot %d's pour of %u blobs from eid %u refused (%s)", senderSlot, p.count, p.eid,
-                !IsBucket(bucket) ? "no bucket" : !moves ? "the bucket is not in the sender's grab" : "unread");
+        g_refusals.Note(static_cast<uint8_t>(senderSlot), !IsBucket(bucket) ? "no bucket"
+                        : !moves ? "the bucket is not in the sender's grab" : "unread", N::RefusalTally::Clock::now());
         return;
     }
-    Budget& bg = g_budget[senderSlot];
-    const uint64_t now = NowMs();
-    bg.tokens = std::fmin(kBurst, bg.tokens + static_cast<double>(now - bg.at) / 1000.0 * kBlobsPerSec);
-    bg.at = now;
+    N::IntentBucket& bg = g_bucket[senderSlot];
+    const uint64_t now = N::NowMs();
     const CR::Resolved rc = CR::ResolveClass(kBlobClass, CR::AnyFamily(), CR::Load::Immediate);
     int spawned = 0, refused = 0;
     for (uint8_t i = 0; i < p.count; ++i) {
@@ -214,7 +215,7 @@ void OnAsk(int senderSlot, const N::BucketPourAskPayload& p) {
         const ue_wrap::FVector pos{b.px, b.py, b.pz};
         const float speed2 = b.vx * b.vx + b.vy * b.vy + b.vz * b.vz;
         if (!rc.cls || !Finite(b) || Dist2(pos, at) > kHostNearCm * kHostNearCm || speed2 > kMaxSpeed * kMaxSpeed ||
-            bg.tokens < 1.0 || w.height < kPerBlob) {
+            w.height < kPerBlob || !bg.Take(kBlobBudget, now)) {
             ++refused;
             continue;
         }
@@ -224,7 +225,6 @@ void OnAsk(int senderSlot, const N::BucketPourAskPayload& p) {
             continue;
         }
         E::SetComponentLinearVelocity(E::RootComponentOf(a), b.vx, b.vy, b.vz);
-        bg.tokens -= 1.0;
         w.height -= kPerBlob;
         ++spawned;
     }
@@ -255,7 +255,8 @@ void OnDisconnect() {
                 g_counts.spawned, g_counts.refused);
     g_counts = Counts{};
     g_born.clear();
-    for (Budget& b : g_budget) b = Budget{};
+    for (N::IntentBucket& b : g_bucket) b.Reset();
+    g_refusals.Clear();
 }
 
 }  // namespace coop::bucket_pour

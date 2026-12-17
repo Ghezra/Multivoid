@@ -6,8 +6,12 @@
 
 #include "coop/world/easter_sync.h"
 
+#include "coop/element/intent_authority.h"
 #include "coop/element/registry.h"
+#include "coop/net/intent_bucket.h"
+#include "coop/net/net_clock.h"
 #include "coop/net/protocol.h"
+#include "coop/net/refusal_tally.h"
 #include "coop/net/session.h"
 #include "coop/player/players_registry.h"
 #include "coop/player/remote_player.h"
@@ -35,12 +39,13 @@ namespace SG = ue_wrap::script_gate;
 UE_FACT_FN(kRowGive, "easter_sync", L"ominousBunny_C", L"playerUsedOn", Declared);
 constexpr int kTagGive = 0x45535431;   // 'EST1'
 constexpr float kReachCm = 800.f;
-constexpr uint64_t kGapMs = 500;       // one give a half second per sender
+constexpr N::IntentBudget kBudget{2.0f, 2.0f};   // gives at a hand's pace, a short run allowed
 
 N::Session* g_session = nullptr;
 bool g_watched = false;
 bool g_bypass = false;
-uint64_t g_lastAt[N::kMaxPeers] = {};
+N::IntentBucket g_bucket[N::kMaxPeers];
+N::RefusalTally g_refusals{"easter_sync"};  // no tick of its own: flushed at each give
 
 bool IsHost() { return g_session && g_session->running() && g_session->role() == N::Role::Host; }
 bool IsClient() { return g_session && g_session->connected() && g_session->role() == N::Role::Client; }
@@ -79,22 +84,21 @@ void Install(N::Session* session) {
 
 void OnGive(const N::EasterEggGivePayload& p, int senderSlot) {
     if (!IsHost() || senderSlot <= 0 || senderSlot >= static_cast<int>(N::kMaxPeers)) return;
-    const uint64_t now = ::GetTickCount64();
-    if (now - g_lastAt[senderSlot] < kGapMs) return;
-    g_lastAt[senderSlot] = now;
+    const auto tnow = N::RefusalTally::Clock::now();
+    g_refusals.Flush(tnow);
+    const uint8_t slot = static_cast<uint8_t>(senderSlot);
     void* const bunny = EL::LiveActorOfType(static_cast<EL::ElementId>(p.bunny), EL::ElementType::WorldActor);
     void* const egg = EL::LiveActorOfType(static_cast<EL::ElementId>(p.egg), EL::ElementType::Prop);
     coop::RemotePlayer* const rp = coop::players::Registry::Get().Puppet(static_cast<uint8_t>(senderSlot));
     void* const body = rp && rp->valid() ? rp->GetActor() : nullptr;
-    ue_wrap::FVector a{}, b{};
-    const bool inReach = body && bunny && E::TryGetActorLocation(body, a) && E::TryGetActorLocation(bunny, b) &&
-                      (a.X - b.X) * (a.X - b.X) + (a.Y - b.Y) * (a.Y - b.Y) + (a.Z - b.Z) * (a.Z - b.Z) <= kReachCm * kReachCm;
-    if (!bunny || !egg || !inReach || !R::NameStartsWith(R::NameOf(R::ClassOf(egg)), L"prop_easteregg") ||
-        !R::NameEquals(R::NameOf(R::ClassOf(bunny)), L"ominousBunny_C")) {
-        UE_LOGW("easter_sync: HOST slot %d's egg eid %u for the bunny eid %u refused (bunny=%d egg=%d reach=%d)", senderSlot,
-                p.egg, p.bunny, bunny ? 1 : 0, egg ? 1 : 0, inReach ? 1 : 0);
-        return;
-    }
+    const auto reach = EL::IntentTarget::ForClientIntent(*g_session, slot, kReachCm);
+    const char* why = nullptr;
+    if (!bunny || !R::NameEquals(R::NameOf(R::ClassOf(bunny)), L"ominousBunny_C")) why = "no such bunny";
+    else if (!egg || !R::NameStartsWith(R::NameOf(R::ClassOf(egg)), L"prop_easteregg")) why = "no such egg";
+    else if (coop::players::Registry::Get().LifeOf(slot) == coop::players::PuppetLife::Dead) why = "the sender is dead";
+    else if (!reach.Authorize(bunny) || !reach.Authorize(egg)) why = "out of the sender's reach";
+    else if (!g_bucket[slot].Take(kBudget, N::NowMs())) why = "past the slot's budget";
+    if (why) return g_refusals.Note(slot, why, tnow);
     void* const f = R::FindDispatchFunctionCached(R::ClassOf(bunny), L"playerUsedOn");
     ue_wrap::ParamFrame pf(f);
     bool ran = false;
@@ -109,7 +113,8 @@ void OnGive(const N::EasterEggGivePayload& p, int senderSlot) {
 }
 
 void OnDisconnect() {
-    for (uint64_t& t : g_lastAt) t = 0;
+    for (N::IntentBucket& b : g_bucket) b.Reset();
+    g_refusals.Clear();
     g_session = nullptr;
 }
 

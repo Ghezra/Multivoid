@@ -7,7 +7,11 @@
 #include "coop/config/config.h"
 #include "coop/config/config_registry.h"
 #include "coop/element/element.h"
+#include "coop/element/intent_authority.h"
+#include "coop/net/intent_bucket.h"
+#include "coop/net/net_clock.h"
 #include "coop/net/protocol.h"
+#include "coop/net/refusal_tally.h"
 #include "coop/net/session.h"
 #include "coop/player/local_streams.h"
 #include "coop/player/players_registry.h"
@@ -57,6 +61,10 @@ constexpr uint32_t kNone = 0xFFFFFFFFu;
 // How far a sitter's body may be from the chair it says it sat on: the game's own use reach is 2.5 m, and the stream
 // lags.
 constexpr float kReachCm = 500.f;
+// HOST: a sender's sits at a hand's pace.
+constexpr N::IntentBudget kBudget{4.0f, 2.0f};
+N::IntentBucket g_bucket[N::kMaxPeers];
+N::RefusalTally g_refusals{"chair_seat"};
 // How far below the sitter's capsule its body goes: the seat pose draws the body that far above its actor, as the ATV
 // seat measures (ue_wrap/devices/atv_passenger_seat: the body 145 cm under the sitter's capsule).
 constexpr float kBodyDropCm = 145.f;
@@ -275,11 +283,15 @@ void Judge(int slot, uint32_t eid, int seat) {
         }
     if (HeldByOther(chair, slot)) { GetUp(slot, eid, "the chair is in another's hand"); return; }
     if (slot != coop::players::Registry::Get().LocalPeerId()) {
-        coop::RemotePlayer* p = coop::players::Registry::Get().Puppet(static_cast<uint8_t>(slot));
-        FVector body{}, at{};
-        if (p && p->valid() && E::TryGetActorLocation(p->actor(), body) && E::TryGetActorLocation(chair, at)) {
-            const float dx = body.X - at.X, dy = body.Y - at.Y, dz = body.Z - at.Z;
-            if (dx * dx + dy * dy + dz * dz > kReachCm * kReachCm) { GetUp(slot, eid, "out of reach"); return; }
+        const uint8_t s = static_cast<uint8_t>(slot);
+        const char* why = nullptr;
+        if (coop::players::Registry::Get().LifeOf(s) == coop::players::PuppetLife::Dead) why = "the sender is dead";
+        else if (!g_session || !coop::element::IntentTarget::ForClientIntent(*g_session, s, kReachCm).Authorize(chair))
+            why = "out of reach";
+        if (why) {
+            g_refusals.Note(s, why, N::RefusalTally::Clock::now());
+            GetUp(slot, eid, why);
+            return;
         }
     }
     UE_LOGI("chair_seat: HOST slot %d sits on chair eid=%u seat %d", slot, eid, seat);
@@ -354,6 +366,7 @@ void Install(N::Session* session) {
 }
 
 void Tick() {
+    g_refusals.Flush(N::RefusalTally::Clock::now());
     N::Session* s = g_session;
     if (!s || !s->running() || !s->connected()) return;
     const bool host = s->role() == N::Role::Host;
@@ -427,7 +440,14 @@ void Tick() {
 
 void OnIntent(int slot, const N::ChairSeatPayload& p) {
     if (slot <= 0 || slot >= kSlots) return;
-    if (p.op == N::kChairSeatSit) Judge(slot, p.eid, p.seat);
+    if (p.op == N::kChairSeatSit) {
+        if (!g_bucket[slot].Take(kBudget, N::NowMs())) {
+            g_refusals.Note(static_cast<uint8_t>(slot), "past the slot's budget", N::RefusalTally::Clock::now());
+            GetUp(slot, p.eid, "past the slot's budget");
+            return;
+        }
+        Judge(slot, p.eid, p.seat);
+    }
     else if (p.op == N::kChairSeatStand && g_seat[slot] == p.eid) {
         UE_LOGI("chair_seat: HOST slot %d got up from chair eid=%u", slot, p.eid);
         File(slot, kNone, 0);
@@ -465,6 +485,8 @@ void OnPeerLeft(int slot) {
 }
 
 void OnDisconnect() {
+    for (N::IntentBucket& b : g_bucket) b.Reset();
+    g_refusals.Clear();
     Unfreeze();
     ResetTables();
     ue_wrap::sit_prop::Forget();

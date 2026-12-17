@@ -5,7 +5,11 @@
 #include "coop/config/config.h"
 #include "coop/config/config_registry.h"
 #include "coop/creatures/furfur_haunt.h"
+#include "coop/element/intent_authority.h"
+#include "coop/net/intent_bucket.h"
+#include "coop/net/net_clock.h"
 #include "coop/net/protocol.h"
+#include "coop/net/refusal_tally.h"
 #include "coop/net/session.h"
 #include "coop/player/players_registry.h"
 #include "coop/player/remote_player.h"
@@ -35,11 +39,13 @@ constexpr int kTag = 0x46460000;           // 'FF'
 constexpr float kFindCm = 1000.f;           // the sighting's place to the host's Furfur: the pose stream's lag and some
 constexpr float kReachCm = 30000.f;         // the sender's body to the Furfur: it stalks from afar
 constexpr float kDreamCm = 5000.f;          // processDream's sphere for a wendigoDreamer about the camera
-constexpr long long kEveryMs = 100;         // one sighting a slot in this time: a skull's ten fade in bunches
 
 std::atomic<N::Session*> g_session{nullptr};
 DevCounts g_dev;
-long long g_lastMs[N::kMaxPeers] = {};
+// HOST: a sender's sightings, ten a second with a burst of ten: a skull's ten fade in bunches.
+constexpr N::IntentBudget kBudget{10.0f, 10.0f};
+N::IntentBucket g_bucket[N::kMaxPeers];
+N::RefusalTally g_refusals{"furfur_sight"};
 
 // HOST: each Furfur that ran its `disappear`, and whether it has hidden since.
 std::unordered_map<void*, bool> g_vanishing;
@@ -120,6 +126,7 @@ void Install(N::Session* session) {
 }
 
 void Tick() {
+    g_refusals.Flush(N::RefusalTally::Clock::now());
     if (!Live(N::Role::Host) || g_vanishing.empty()) return;
     const long long now = NowMs();
     if (now < g_nextTickMs) return;
@@ -143,20 +150,21 @@ void Tick() {
 void OnSeen(const N::FurfurSeenPayload& p, uint8_t senderSlot) {
     auto refuse = [&](const char* why) {
         ++g_dev.refused;
-        UE_LOGI("furfur_sight: slot %u's sighting refused -- %s", senderSlot, why);
+        g_refusals.Note(senderSlot, why, N::RefusalTally::Clock::now());
     };
     if (Off()) return refuse("furfur_sight_off");
     if (senderSlot < 1 || senderSlot >= N::kMaxPeers) return refuse("not a client slot");
     if (!std::isfinite(p.x) || !std::isfinite(p.y) || !std::isfinite(p.z)) return refuse("a place out of range");
-    const long long now = NowMs();
-    if (g_lastMs[senderSlot] && now - g_lastMs[senderSlot] < kEveryMs) return refuse("seen again too soon");
     const ue_wrap::FVector at{p.x, p.y, p.z};
     coop::RemotePlayer* const rp = coop::players::Registry::Get().Puppet(senderSlot);
     void* const body = rp && rp->valid() ? rp->GetActor() : nullptr;
     ue_wrap::FVector b{};
     if (!body || !ue_wrap::engine::TryGetActorLocation(body, b)) return refuse("the sender has no body here");
-    if (Dist2(b, at) > kReachCm * kReachCm) return refuse("the sender's body is too far from it");
-    g_lastMs[senderSlot] = now;
+    if (coop::players::Registry::Get().LifeOf(senderSlot) == coop::players::PuppetLife::Dead) return refuse("the sender is dead");
+    N::Session* const sess = g_session.load(std::memory_order_acquire);
+    if (!sess || !coop::element::IntentTarget::ForClientIntent(*sess, senderSlot, kReachCm).AuthorizeSegment(at, at))
+        return refuse("the sender's body is too far from it");
+    if (!g_bucket[senderSlot].Take(kBudget, N::NowMs())) return refuse("seen again too soon");
     // The host's own copy there vanishes as its own sighting would; a level's Furfur each machine holds apart (or one
     // away here) leaves the sighting's bones alone, dropped here so they cross.
     // A Furfur there that is already vanishing (its own sight test met the sender's view first) left its bones.
@@ -212,7 +220,8 @@ void DevHoldOwnSight(bool held) { g_holdOwn = held; }
 
 void OnDisconnect() {
     g_vanishing.clear();
-    for (long long& t : g_lastMs) t = 0;
+    for (N::IntentBucket& b : g_bucket) b.Reset();
+    g_refusals.Clear();
     g_dreamPending = false;
     g_nextTickMs = 0;
 }

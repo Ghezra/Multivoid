@@ -181,6 +181,20 @@ float NestA(void* pile) {
     const int32_t aoff = nest && R::IsLive(nest) ? R::FindPropertyOffset(R::ClassOf(nest), L"a") : -1;
     return aoff >= 0 ? *reinterpret_cast<const float*>(static_cast<const char*>(nest) + aoff) : -9999.f;
 }
+// The live `cls` nearest `to`: the pile the nest beside slot 1 laid, not the world's first (a far one the host refuses).
+void* NearestLiveOf(const wchar_t* cls, void* to) {
+    ue_wrap::FVector at{};
+    if (!to || !E::TryGetActorLocation(to, at)) return nullptr;
+    void* best = nullptr;
+    float bestD = 0.f;
+    for (void* o : R::FindObjectsByClass(cls)) {
+        ue_wrap::FVector v{};
+        if (!o || !R::IsLive(o) || R::NameStartsWith(R::NameOf(o), L"Default__") || !E::TryGetActorLocation(o, v)) continue;
+        const float d = (v.X - at.X) * (v.X - at.X) + (v.Y - at.Y) * (v.Y - at.Y) + (v.Z - at.Z) * (v.Z - at.Z);
+        if (!best || d < bestD) { best = o; bestD = d; }
+    }
+    return best;
+}
 void* FirstLiveOf(const wchar_t* cls) {
     for (void* o : R::FindObjectsByClass(cls))
         if (o && R::IsLive(o) && !R::NameStartsWith(R::NameOf(o), L"Default__")) return o;
@@ -221,7 +235,7 @@ void NestFeedStep(coop::net::Session& session, bool host, uint64_t t) {
     static bool s_named = false;
     if (host && s_set && !s_named && t >= 55000u) {
         s_named = true;
-        void* const pile = FirstLiveOf(L"wolfgangEggs_C");
+        void* const pile = NearestLiveOf(L"wolfgangEggs_C", coop::puppet_drive::Puppet(1).GetActor());
         void* const food = FirstLiveOf(L"prop_food_croissant_C");
         const uint32_t pe = pile ? static_cast<uint32_t>(coop::element::Registry::Get().EidForActor(pile)) : 0;
         UE_LOGI("[NESTD] host: pile eid %u a=%.1f", pe, NestA(pile));
@@ -238,7 +252,15 @@ void NestFeedStep(coop::net::Session& session, bool host, uint64_t t) {
             s_heldAt = ::GetTickCount64();
             UE_LOGI("[NESTD] c1: the croissant %s (%d)", food ? "asked into the hand" : "NOT found", ok ? 1 : 0);
         }
-        void* const myPile = FirstLiveOf(L"wolfgangEggs_C");
+        void* const myPile = NearestLiveOf(L"wolfgangEggs_C", me);
+        static bool s_moved = false;
+        if (s_heldAt && !s_moved && ::GetTickCount64() >= s_heldAt + 500 && myPile) {
+            s_moved = true;
+            ue_wrap::FVector at{};
+            const bool moved = E::TryGetActorLocation(myPile, at) &&
+                               E::TeleportTo(me, ue_wrap::FVector{at.X + 150.f, at.Y, at.Z + 100.f}, ue_wrap::FRotator{});
+            UE_LOGI("[NESTD] c1: stood at the pile (%d), the host refuses a feed from out of reach", moved ? 1 : 0);
+        }
         if (s_heldAt && !s_fed && ::GetTickCount64() >= s_heldAt + 3000 && myPile) {
             s_fed = true;
             void* const pile = myPile;

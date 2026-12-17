@@ -9,7 +9,10 @@
 
 #include "coop/props/flame_sync.h"
 
+#include "coop/net/intent_bucket.h"
+#include "coop/net/net_clock.h"
 #include "coop/net/protocol.h"
+#include "coop/net/refusal_tally.h"
 #include "coop/net/session.h"
 #include "coop/player/hand_item.h"
 #include "coop/player/players_registry.h"
@@ -41,6 +44,13 @@ bool g_watched = false, g_settled = false;
 bool g_applying = false;   // a start or end this lane runs on a copy
 bool g_on[N::kMaxPeers] = {};   // whose flame is on, as last said
 uint32_t g_sent = 0, g_shown = 0, g_raysRefused = 0, g_cranks = 0;
+// HOST: a client's flame start or crank is judged before the host shows its copy and relays it: the sender lives, its
+// hand on the host holds that item, and it keeps a hand's pace (a held crank steps a few times a second). A flame's end
+// is never refused, so no copy keeps a flame its holder put out. Refusals are summed per window.
+constexpr N::IntentBudget kFlameBudget{4.0f, 2.0f}, kCrankBudget{10.0f, 8.0f};
+N::IntentBucket g_flameBucket[N::kMaxPeers], g_crankBucket[N::kMaxPeers];
+N::RefusalTally g_refusals{"flame_sync"};
+uint32_t g_judgeRefused = 0;
 
 bool IsHost() { return g_session && g_session->running() && g_session->role() == N::Role::Host; }
 bool IsClient() { return g_session && g_session->running() && g_session->role() == N::Role::Client; }
@@ -77,6 +87,27 @@ void OnLmbPost(const sg::Call& c) {
 }
 
 bool IsCrank(void* o) { return o && R::IsLive(o) && R::NameEquals(R::NameOf(R::ClassOf(o)), kCrankClass); }
+
+// HOST: whether `slot` holds `cls` (or a class below it), or just let it go: the hold announced ahead of the ask on the
+// one ordered lane is applied first, and a shot or start sent as the hand changed counts the item it left.
+bool Holds(uint8_t slot, const wchar_t* cls) {
+    coop::hand_item::ApplyOwedNow(*g_session, slot);
+    return coop::hand_item::HeldClassIsA(slot, cls) || coop::hand_item::LastHeldClassIsA(slot, cls);
+}
+
+// HOST: why `slot`'s start or crank is refused, or null: dead, the item not in its hand here, past its budget.
+const char* Judge(uint8_t slot, const wchar_t* cls, N::IntentBucket& bucket, const N::IntentBudget& budget,
+                  const char* notHeld) {
+    const char* why = nullptr;
+    if (coop::players::Registry::Get().LifeOf(slot) == coop::players::PuppetLife::Dead) why = "the sender is dead";
+    else if (!Holds(slot, cls)) why = notHeld;
+    else if (!bucket.Take(budget, N::NowMs())) why = "past the slot's budget";
+    if (why) {
+        ++g_judgeRefused;
+        g_refusals.Note(slot, why, N::RefusalTally::Clock::now());
+    }
+    return why;
+}
 
 void SendCrank(uint8_t slot, int skip) {
     N::CrankCuePayload p{};
@@ -125,6 +156,7 @@ void Install(N::Session* session) {
 }
 
 void Tick() {
+    g_refusals.Flush(N::RefusalTally::Clock::now());
     if (g_watched && !g_settled) {
         sg::ResolvePendingNames();
         if (sg::NameWatchSettled(kRowOn, kTagOn) && sg::NameWatchSettled(kRowOff, kTagOff) && sg::NameWatchSettled(kRowRay, kTagRay) &&
@@ -163,6 +195,9 @@ void OnPeerWorldReady(int j) {
 void OnCrank(int senderSlot, const N::CrankCuePayload& p) {
     if (IsHost()) {
         if (senderSlot <= 0 || senderSlot >= static_cast<int>(N::kMaxPeers)) return;
+        if (Judge(static_cast<uint8_t>(senderSlot), kCrankClass, g_crankBucket[senderSlot], kCrankBudget,
+                  "the sender's hand holds no crank flashlight"))
+            return;
         ShowCrank(static_cast<uint8_t>(senderSlot));
         SendCrank(static_cast<uint8_t>(senderSlot), senderSlot);
         return;
@@ -176,6 +211,8 @@ void OnState(int senderSlot, const N::FlameStatePayload& p) {
     if (IsHost()) {
         if (senderSlot <= 0 || senderSlot >= static_cast<int>(N::kMaxPeers)) return;
         const uint8_t slot = static_cast<uint8_t>(senderSlot);
+        if (p.on && Judge(slot, kClass, g_flameBucket[slot], kFlameBudget, "the sender's hand holds no flamethrower"))
+            return;
         g_on[slot] = p.on != 0;
         Show(slot, g_on[slot]);
         Send(slot, g_on[slot], senderSlot);
@@ -196,7 +233,11 @@ void OnDisconnect() {
     if (g_sent || g_shown || g_raysRefused || g_cranks)
         UE_LOGI("flame_sync: session end -- sent %u, shown %u, copies' rays refused %u, cranks shown %u", g_sent, g_shown,
                 g_raysRefused, g_cranks);
-    g_sent = g_shown = g_raysRefused = g_cranks = 0;
+    if (g_judgeRefused) UE_LOGI("flame_sync: session end -- client starts and cranks refused %u", g_judgeRefused);
+    g_sent = g_shown = g_raysRefused = g_cranks = g_judgeRefused = 0;
+    for (N::IntentBucket& b : g_flameBucket) b.Reset();
+    for (N::IntentBucket& b : g_crankBucket) b.Reset();
+    g_refusals.Clear();
     for (bool& b : g_on) b = false;
 }
 

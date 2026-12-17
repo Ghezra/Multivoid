@@ -8,7 +8,11 @@
 #include "coop/items/save_record_wire.h"
 #include "coop/element/death_seam.h"
 #include "coop/net/blob_chunks.h"
+#include "coop/element/intent_authority.h"
+#include "coop/net/intent_bucket.h"
+#include "coop/net/net_clock.h"
 #include "coop/net/protocol.h"
+#include "coop/net/refusal_tally.h"
 #include "coop/net/session.h"
 #include "coop/player/players_registry.h"
 #include "coop/player/remote_player.h"
@@ -39,6 +43,10 @@ namespace AB = coop::ambient_births;
 namespace CR = ue_wrap::class_resolve;
 namespace E  = ue_wrap::engine;
 namespace N  = coop::net;
+// HOST: a sender's pumpkin takes at a hand's pace.
+constexpr N::IntentBudget kBudget{3.0f, 2.0f};
+N::IntentBucket g_bucket[N::kMaxPeers];
+N::RefusalTally g_refusals{"halloween_sync"};
 namespace R  = ue_wrap::reflection;
 namespace SG = ue_wrap::script_gate;
 namespace W  = coop::save_record_wire;
@@ -244,6 +252,7 @@ void Install(N::Session* session) {
 }
 
 void Tick() {
+    g_refusals.Flush(N::RefusalTally::Clock::now());
     if (!g_session || !g_session->running()) return;
     static auto s_sweep = std::chrono::steady_clock::now();
     const auto now = std::chrono::steady_clock::now();
@@ -285,10 +294,13 @@ void OnTakeAsk(uint8_t senderSlot, float x, float y, float z) {
     coop::RemotePlayer* const rp = coop::players::Registry::Get().Puppet(senderSlot);
     void* const body = rp && rp->valid() ? rp->GetActor() : nullptr;
     ue_wrap::FVector bodyAt{};
-    if (!body || !E::TryGetActorLocation(body, bodyAt) || Dist2(bodyAt, asked) > kReachCm * kReachCm) {
-        UE_LOGW("halloween_sync: HOST slot %u's pumpkin take refused: its body is not within reach", senderSlot);
-        return;
-    }
+    const auto tnow = N::RefusalTally::Clock::now();
+    if (senderSlot < 1 || senderSlot >= N::kMaxPeers) return;
+    if (!body || !E::TryGetActorLocation(body, bodyAt) || coop::players::Registry::Get().LifeOf(senderSlot) == coop::players::PuppetLife::Dead)
+        return g_refusals.Note(senderSlot, "the sender has no living body", tnow);
+    if (!coop::element::IntentTarget::ForClientIntent(*g_session, senderSlot, kReachCm).AuthorizeSegment(asked, asked))
+        return g_refusals.Note(senderSlot, "its body is not within reach", tnow);
+    if (!g_bucket[senderSlot].Take(kBudget, N::NowMs())) return g_refusals.Note(senderSlot, "past the slot's budget", tnow);
     static std::vector<void*> s_pumpkins;
     void* best = nullptr;
     float bestD = kTakeCm * kTakeCm;
@@ -300,7 +312,7 @@ void OnTakeAsk(uint8_t senderSlot, float x, float y, float z) {
         }
     }
     if (!best) {
-        UE_LOGW("halloween_sync: HOST slot %u's pumpkin take refused: no pumpkin of the host's there", senderSlot);
+        g_refusals.Note(senderSlot, "no pumpkin of the host's there", tnow);
         g_dirty = true;   // its copy is stale: the set goes out again
         g_toldCount = -1;
         return;
@@ -329,6 +341,8 @@ void OnPeerWorldReady(int slot) {
 }
 
 void OnDisconnect() {
+    for (N::IntentBucket& b : g_bucket) b.Reset();
+    g_refusals.Clear();
     g_told.clear();
     g_toldCount = -1;
     g_dirty = false;

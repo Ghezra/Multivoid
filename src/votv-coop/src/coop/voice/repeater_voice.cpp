@@ -2,7 +2,11 @@
 
 #include "coop/voice/repeater_voice.h"
 
+#include "coop/element/intent_authority.h"
 #include "coop/element/registry.h"
+#include "coop/net/intent_bucket.h"
+#include "coop/net/net_clock.h"
+#include "coop/net/refusal_tally.h"
 #include "coop/net/protocol.h"
 #include "coop/net/session.h"
 #include "coop/player/players_registry.h"
@@ -35,6 +39,14 @@ constexpr int kTagAction = 0x52505431;   // 'RPT1'
 constexpr const wchar_t* kClass = L"prop_micRepeater_C";
 constexpr uint8_t kRecord = 5, kPlay = 8, kClear = 11, kStream = 13;
 constexpr size_t kMaxClipFrames = 3000;   // a minute of voice at 20 ms a frame
+// HOST: a client's cue is judged before the host applies and relays it: the sender lives, stands within reach of the
+// repeater, and presses at a hand's pace; its recorded frames keep voice's own pace (50 a second) with slack. A stream's
+// end is never refused, so no copy keeps a stream its speaker stopped. Refusals are summed per window.
+constexpr float kReachCm = 800.f;
+constexpr N::IntentBudget kCueBudget{6.0f, 3.0f}, kFrameBudget{100.0f, 60.0f};
+N::IntentBucket g_cueBucket[N::kMaxPeers], g_frameBucket[N::kMaxPeers];
+N::RefusalTally g_refusals{"repeater_voice"};
+uint32_t g_judgeRefused = 0;
 constexpr uint64_t kFrameMs = 20;
 
 N::Session* g_session = nullptr;
@@ -233,6 +245,7 @@ void Install(N::Session* session) {
 }
 
 void Tick(Playback& playback) {
+    g_refusals.Flush(N::RefusalTally::Clock::now());
     g_pb = &playback;
     if (g_watched && !g_settled) {
         sg::ResolvePendingNames();
@@ -326,9 +339,23 @@ void OnCue(int senderSlot, const N::RepeaterCuePayload& in) {
     N::RepeaterCuePayload p = in;
     if (IsHost()) {
         if (senderSlot <= 0 || senderSlot >= static_cast<int>(N::kMaxPeers) || p.op < N::kRepeaterRecord ||
-            p.op > N::kRepeaterStreamOff || !RepeaterOf(p.eid))
+            p.op > N::kRepeaterStreamOff)
             return;
         p.slot = static_cast<uint8_t>(senderSlot);
+        void* const rep = RepeaterOf(p.eid);
+        const char* why = nullptr;
+        if (!rep) why = "no such repeater";
+        else if (p.op != N::kRepeaterStreamOff) {
+            if (coop::players::Registry::Get().LifeOf(p.slot) == coop::players::PuppetLife::Dead) why = "the sender is dead";
+            else if (!EL::IntentTarget::ForClientIntent(*g_session, p.slot, kReachCm).Authorize(rep))
+                why = "out of the sender's reach";
+            else if (!g_cueBucket[p.slot].Take(kCueBudget, N::NowMs())) why = "past the slot's budget";
+        }
+        if (why) {
+            ++g_judgeRefused;
+            g_refusals.Note(p.slot, why, N::RefusalTally::Clock::now());
+            return;
+        }
         Apply(p);
         g_session->SendReliable(N::ReliableKind::RepeaterCue, &p, sizeof(p), senderSlot);
         return;
@@ -343,9 +370,14 @@ void OnFrame(int senderSlot, const N::RepeaterFramePayload& in) {
     if (IsHost()) {
         const auto it = g_clips.find(in.eid);
         // Only the player whose recording the host was told of adds to that clip.
-        if (senderSlot <= 0 || it == g_clips.end() || it->second.recSlot != senderSlot ||
-            it->second.frames.size() >= kMaxClipFrames)
+        if (senderSlot <= 0 || senderSlot >= static_cast<int>(N::kMaxPeers) || it == g_clips.end() ||
+            it->second.recSlot != senderSlot || it->second.frames.size() >= kMaxClipFrames)
             return;
+        if (!g_frameBucket[senderSlot].Take(kFrameBudget, N::NowMs())) {
+            ++g_judgeRefused;
+            g_refusals.Note(static_cast<uint8_t>(senderSlot), "frames past voice's pace", N::RefusalTally::Clock::now());
+            return;
+        }
         it->second.frames.push_back(in.frame);
         g_session->SendReliable(N::ReliableKind::RepeaterFrame, &in, sizeof(in), senderSlot);
         return;
@@ -372,7 +404,11 @@ void OnDisconnect() {
     g_streams.clear();
     g_recEid = 0;
     for (int i = 0; i < kRepeaterChannels; ++i) EndVoice(g_pb, i);
-    g_recorded = g_playedClip = g_playedStream = 0;
+    if (g_judgeRefused) UE_LOGI("repeater_voice: session end -- client cues and frames refused %u", g_judgeRefused);
+    g_recorded = g_playedClip = g_playedStream = g_judgeRefused = 0;
+    for (N::IntentBucket& b : g_cueBucket) b.Reset();
+    for (N::IntentBucket& b : g_frameBucket) b.Reset();
+    g_refusals.Clear();
 }
 
 }  // namespace coop::voice::repeater_voice

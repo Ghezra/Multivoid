@@ -8,7 +8,11 @@
 
 #include "coop/items/wall_preview_sync.h"
 
+#include "coop/element/intent_authority.h"
+#include "coop/net/intent_bucket.h"
+#include "coop/net/net_clock.h"
 #include "coop/net/protocol.h"
+#include "coop/net/refusal_tally.h"
 #include "coop/net/session.h"
 #include "coop/player/hand_item.h"
 #include "coop/player/players_registry.h"
@@ -31,6 +35,10 @@ namespace R  = ue_wrap::reflection;
 namespace E  = ue_wrap::engine;
 namespace OI = ue_wrap::object_index;
 namespace N  = coop::net;
+// HOST: a builder's preview rows at its own send pace, with slack.
+constexpr N::IntentBudget kBudget{20.0f, 20.0f};
+N::IntentBucket g_bucket[N::kMaxPeers];
+N::RefusalTally g_refusals{"wall_preview"};
 
 constexpr uint64_t kSendEveryMs = 100;  // a holder's preview, at most this often
 
@@ -189,6 +197,7 @@ bool Finite(const N::WallPreviewPayload& p) {
 void Install(coop::net::Session* session) { g_session = session; }
 
 void Tick() {
+    g_refusals.Flush(N::RefusalTally::Clock::now());
     if (!Connected()) return;
     TickHolder();
     TickMirrors();
@@ -199,7 +208,10 @@ void OnPreview(int senderSlot, const coop::net::WallPreviewPayload& p) {
     if (IsHost()) {
         // A client's own hand only, and only while its mirror here is a wall builder (or its preview ends).
         if (senderSlot == 0 || p.slot != senderSlot) return;
-        if (p.held && !IsWallBuilder(coop::hand_item::MirrorActorForSlot(p.slot))) return;
+        const char* why = nullptr;
+        if (p.held && !IsWallBuilder(coop::hand_item::MirrorActorForSlot(p.slot))) why = "the sender's hand holds no wall builder";
+        else if (p.held && !g_bucket[p.slot].Take(kBudget, N::NowMs())) why = "past the slot's budget";
+        if (why) return g_refusals.Note(p.slot, why, N::RefusalTally::Clock::now());
         g_session->SendReliable(N::ReliableKind::WallPreview, &p, sizeof(p), senderSlot);
     } else if (senderSlot != 0) {
         return;  // a client takes previews from the host alone
@@ -217,6 +229,8 @@ void OnPeerLeft(uint8_t slot) {
 }
 
 void OnDisconnect() {
+    for (N::IntentBucket& b : g_bucket) b.Reset();
+    g_refusals.Clear();
     for (Shown& s : g_shown) s = Shown{};
     g_sentAny = false;
 }

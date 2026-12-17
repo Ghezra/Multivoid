@@ -7,7 +7,11 @@
 #include "coop/config/config_registry.h"
 #include "coop/element/death_seam.h"
 #include "coop/element/registry.h"
+#include "coop/element/intent_authority.h"
+#include "coop/net/intent_bucket.h"
+#include "coop/net/net_clock.h"
 #include "coop/net/protocol.h"
+#include "coop/net/refusal_tally.h"
 #include "coop/net/session.h"
 #include "coop/player/hand_item.h"
 #include "coop/player/players_registry.h"
@@ -57,6 +61,10 @@ namespace E  = ue_wrap::engine;
 // on, and by the water its own copy stands in.
 constexpr float kFillEps = 0.5f;
 constexpr float kFillReachCm = 300.f;
+// HOST: a sender's fill asks as its bucket's water rises. No tick of its own: flushed at each ask.
+constexpr N::IntentBudget kBudget{8.0f, 8.0f};
+N::IntentBucket g_bucket[N::kMaxPeers];
+N::RefusalTally g_refusals{"bucket_fill"};
 // The host's copy of a carried bucket is the copy in the sender's hand mirror, which stands where the puppet's hand is, not
 // where the sender's own view holds it: the water it must stand in is widened by this much, and the surface raised by it.
 constexpr float kWaterSlackCm = 40.f;
@@ -249,11 +257,14 @@ bool NoteLocalFill(void* copy) {
 
 void OnFillAsk(int senderSlot, uint32_t eid, float level) {
     if (!detail::IsHost() || senderSlot <= 0 || senderSlot >= static_cast<int>(N::kMaxPeers) || !eid) return;
+    const auto tnow = N::RefusalTally::Clock::now();
+    g_refusals.Flush(tnow);
+    const uint8_t slot = static_cast<uint8_t>(senderSlot);
     void* const bucket = EL::LiveActorOfType(static_cast<EL::ElementId>(eid), EL::ElementType::Prop);
     B::Plain now;
     if (!bucket || B::KindOf(bucket) != B::Kind::Plain || !B::ReadPlain(bucket, now)) {
         Note(Count::FillRefused);
-        UE_LOGW("bucket_sync: slot %d's fill of eid %u refused (no water bucket stands there)", senderSlot, eid);
+        g_refusals.Note(slot, "no water bucket stands there", tnow);
         return;
     }
     // The sender carries the bucket, so its body is beside the host's copy of it.
@@ -264,6 +275,7 @@ void OnFillAsk(int senderSlot, uint32_t eid, float level) {
     // host's copy and the sender's body and hand stand, so a refusal says which copy the host judged.
     auto refuse = [&](const char* why) {
         Note(Count::FillRefused);
+        g_refusals.Note(slot, why, tnow);
         const bool sent = SendRowTo(senderSlot, bucket);
         void* const hand = coop::hand_item::MirrorActorForSlot(static_cast<uint8_t>(senderSlot));
         ue_wrap::FVector h{};
@@ -275,8 +287,11 @@ void OnFillAsk(int senderSlot, uint32_t eid, float level) {
     };
     if (!body || !R::IsLive(body) || !E::TryGetActorLocation(bucket, at) || !E::TryGetActorLocation(body, by))
         return refuse("its body or the bucket did not read");
-    const float dx = at.X - by.X, dy = at.Y - by.Y, dz = at.Z - by.Z;
-    if (dx * dx + dy * dy + dz * dz > kFillReachCm * kFillReachCm) return refuse("its body is out of reach of the bucket");
+    if (coop::players::Registry::Get().LifeOf(slot) == coop::players::PuppetLife::Dead) return refuse("the sender is dead");
+    N::Session* const sess = g_session.load(std::memory_order_acquire);
+    if (!sess || !EL::IntentTarget::ForClientIntent(*sess, slot, kFillReachCm).Authorize(bucket))
+        return refuse("its body is out of reach of the bucket");
+    if (!g_bucket[slot].Take(kBudget, N::NowMs())) return refuse("past the slot's budget");
     // The level is the host's to judge: the water its own copy stands in bounds it, as the game's own fill does.
     float ceiling = 0.f;
     const char* why = "";

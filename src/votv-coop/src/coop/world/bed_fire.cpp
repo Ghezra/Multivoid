@@ -5,7 +5,11 @@
 #include "coop/config/config.h"
 #include "coop/config/config_registry.h"
 #include "coop/creatures/npc_sync.h"
+#include "coop/element/intent_authority.h"
+#include "coop/net/intent_bucket.h"
+#include "coop/net/net_clock.h"
 #include "coop/net/protocol.h"
+#include "coop/net/refusal_tally.h"
 #include "coop/net/session.h"
 #include "coop/player/players_registry.h"
 #include "coop/player/remote_player.h"
@@ -22,12 +26,13 @@ namespace coop::bed_fire {
 namespace {
 
 constexpr float kReachCm = 600.f;         // the asker's body to the fire: the bed it slept in, and some slack
-constexpr long long kEveryMs = 5000;      // one ask a slot in this time
+constexpr coop::net::IntentBudget kBudget{1.0f, 0.2f};   // one ask a slot in 5 s
 constexpr float kMaxFuel = 100.f;         // cig_C writes 15
 constexpr float kMaxExtentCm = 2000.f;    // cig_C writes the bed's bounds and a metre
 
 DevCounts g_dev;
-long long g_lastAskMs[coop::players::kMaxPeers] = {};
+coop::net::IntentBucket g_bucket[coop::players::kMaxPeers];
+coop::net::RefusalTally g_refusals{"bed_fire"};   // no tick of its own: flushed at each ask
 
 long long NowMs() {
     using namespace std::chrono;
@@ -54,24 +59,24 @@ bool AskFromClient(void* fire) {
 }
 
 void OnAsk(const coop::net::FireAskPayload& p, uint8_t senderSlot) {
+    const auto tnow = coop::net::RefusalTally::Clock::now();
+    g_refusals.Flush(tnow);
     auto refuse = [&](const char* why) {
         ++g_dev.refused;
-        UE_LOGW("bed_fire: slot %u's fire ask refused -- %s", senderSlot, why);
+        g_refusals.Note(senderSlot, why, tnow);
     };
     if (senderSlot < 1 || senderSlot >= coop::players::kMaxPeers) return refuse("not a client slot");
     if (!Finite(p.x) || !Finite(p.y) || !Finite(p.z) || !Finite(p.fuel) || !(p.fuel > 0.f) || p.fuel > kMaxFuel ||
         !Finite(p.ex) || !Finite(p.ey) || !Finite(p.ez) || !(p.ex > 0.f) || !(p.ey > 0.f) || !(p.ez > 0.f) ||
         p.ex > kMaxExtentCm || p.ey > kMaxExtentCm || p.ez > kMaxExtentCm)
         return refuse("a value out of range");
-    const long long now = NowMs();
-    if (g_lastAskMs[senderSlot] && now - g_lastAskMs[senderSlot] < kEveryMs) return refuse("asked again too soon");
-    coop::RemotePlayer* const rp = coop::players::Registry::Get().Puppet(senderSlot);
-    void* const body = rp && rp->valid() ? rp->GetActor() : nullptr;
-    ue_wrap::FVector b{};
-    if (!body || !ue_wrap::engine::TryGetActorLocation(body, b)) return refuse("the asker has no body here");
-    const float dx = b.X - p.x, dy = b.Y - p.y, dz = b.Z - p.z;
-    if (dx * dx + dy * dy + dz * dz > kReachCm * kReachCm) return refuse("the asker's body is too far from the fire");
-    g_lastAskMs[senderSlot] = now;
+    auto* const s = coop::npc_sync::GetSession();
+    if (!s) return refuse("no session");
+    const ue_wrap::FVector at{p.x, p.y, p.z};
+    const auto reach = coop::element::IntentTarget::ForClientIntent(*s, senderSlot, kReachCm).AuthorizeSegment(at, at);
+    if (reach.outcome == coop::element::IntentOutcome::NoBody) return refuse("the asker has no body here");
+    if (!reach) return refuse("the asker's body is too far from the fire");
+    if (!g_bucket[senderSlot].Take(kBudget, coop::net::NowMs())) return refuse("asked again too soon");
     void* const fire = ue_wrap::ground_fire::Spawn(ue_wrap::FVector{p.x, p.y, p.z}, p.fuel, ue_wrap::FVector{p.ex, p.ey, p.ez});
     if (!fire) return refuse("the fire did not spawn");
     const unsigned eid = coop::world_actor_sync::HostEnrollExSpawn(fire);

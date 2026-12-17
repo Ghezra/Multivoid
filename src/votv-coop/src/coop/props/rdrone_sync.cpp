@@ -13,7 +13,11 @@
 
 #include "coop/element/element.h"
 #include "coop/element/registry.h"
+#include "coop/element/intent_authority.h"
+#include "coop/net/intent_bucket.h"
+#include "coop/net/net_clock.h"
 #include "coop/net/protocol.h"
+#include "coop/net/refusal_tally.h"
 #include "coop/net/session.h"
 #include "coop/player/hand_item.h"
 #include "coop/player/players_registry.h"
@@ -38,6 +42,7 @@
 #include <cmath>
 #include <cstddef>
 #include <cstdint>
+#include <unordered_map>
 #include <vector>
 
 namespace coop::rdrone_sync {
@@ -63,7 +68,10 @@ constexpr uint8_t kActSwitch = 8;
 constexpr uint8_t kOpMove = 1, kOpSwitch = 2;
 constexpr float kReachCm = 600.f;      // a switch press: the sender's body to the drone
 constexpr uint64_t kSendMs = 50;       // CLIENT: the summed flight sent at most this often
-constexpr uint64_t kMoveGapMs = 30;    // HOST: a sender's flight asks, about thirty a second at most
+// HOST: a sender's flight asks at about thirty a second (its sends are 20 a second, summed), and its switch presses at a
+// hand's pace. A drone flies for one pilot at a time: another's flight is refused until the pilot is quiet a second.
+constexpr N::IntentBudget kMoveBudget{40.0f, 40.0f}, kSwitchBudget{4.0f, 4.0f};
+constexpr uint64_t kPilotQuietMs = 1000;
 constexpr float kMaxAxis = 10000.f;    // HOST: the most of each axis one ask may carry (accelerations, in cm/s/s)
 constexpr float kEnergyStep = 5.f;     // HOST: energy is sent when it crosses a 5% step
 constexpr size_t kMaxHeld = 16;
@@ -73,8 +81,10 @@ N::Session* g_session = nullptr;
 bool g_watched = false;
 bool g_settled = false;
 void* g_applying = nullptr;  // CLIENT: the drone whose `upd` runs for the host's state
-uint64_t g_lastAt[N::kMaxPeers] = {};
-uint64_t g_lastSwitchAt[N::kMaxPeers] = {};
+N::IntentBucket g_moveBucket[N::kMaxPeers], g_switchBucket[N::kMaxPeers];
+N::RefusalTally g_refusals{"rdrone_sync"};
+struct Pilot { int slot = -1; uint64_t lastMs = 0; };
+std::unordered_map<uint32_t, Pilot> g_pilot;   // HOST: who flies each drone, by eid
 std::vector<N::RdroneStatePayload> g_held;
 void* g_drones[kCap];
 
@@ -356,6 +366,7 @@ void Install(N::Session* session) {
 }
 
 void Tick() {
+    g_refusals.Flush(N::RefusalTally::Clock::now());
     if (IsClient()) SendPending();
     if (IsHost() || IsClient()) {
         ClaimRide();
@@ -387,15 +398,19 @@ void SendJoinSnapshotForSlot(int slot) {
 
 void OnAsk(int senderSlot, const N::RdroneAskPayload& p) {
     if (!IsHost() || senderSlot <= 0 || senderSlot >= static_cast<int>(N::kMaxPeers)) return;
+    const uint8_t slot = static_cast<uint8_t>(senderSlot);
+    const auto tnow = N::RefusalTally::Clock::now();
     void* const drone = EL::LiveActorOfType(static_cast<EL::ElementId>(p.eid), EL::ElementType::Prop);
-    if (!IsDrone(drone)) {
-        UE_LOGW("rdrone_sync: HOST slot %d asked op %u of eid %u, which is no drone here -- refused", senderSlot, p.op, p.eid);
-        return;
-    }
-    const uint64_t now = NowMs();
+    if (!IsDrone(drone)) return g_refusals.Note(slot, "no such drone", tnow);
+    if (coop::players::Registry::Get().LifeOf(slot) == coop::players::PuppetLife::Dead) return g_refusals.Note(slot, "the sender is dead", tnow);
+    const uint64_t now = N::NowMs();
     if (p.op == kOpMove) {
-        if (now - g_lastAt[senderSlot] < kMoveGapMs) return;  // a flood of flight is dropped, not answered
-        g_lastAt[senderSlot] = now;
+        Pilot& pilot = g_pilot[p.eid];
+        if (pilot.slot >= 0 && pilot.slot != senderSlot && now < pilot.lastMs + kPilotQuietMs)
+            return g_refusals.Note(slot, "another player flies it", tnow);
+        if (!g_moveBucket[slot].Take(kMoveBudget, now)) return;   // a flood of flight is dropped, not answered
+        pilot.slot = senderSlot;
+        pilot.lastMs = now;
         ue_wrap::ParamFrame f(R::FindDispatchFunctionCached(R::ClassOf(drone), L"move"));
         if (!f.valid()) return;
         f.Set<float>(L"forward", Clamp(p.forward));
@@ -404,16 +419,11 @@ void OnAsk(int senderSlot, const N::RdroneAskPayload& p) {
         ue_wrap::Call(drone, f);
         return;
     }
-    if (now - g_lastSwitchAt[senderSlot] < 250) return;
-    g_lastSwitchAt[senderSlot] = now;
-    coop::RemotePlayer* const rp = coop::players::Registry::Get().Puppet(static_cast<uint8_t>(senderSlot));
-    void* const body = rp ? rp->actor() : nullptr;
-    ue_wrap::FVector bodyAt{}, at{};
-    const bool reach = body && E::TryGetActorLocation(body, bodyAt) && E::TryGetActorLocation(drone, at) &&
-                       (bodyAt.X - at.X) * (bodyAt.X - at.X) + (bodyAt.Y - at.Y) * (bodyAt.Y - at.Y) +
-                               (bodyAt.Z - at.Z) * (bodyAt.Z - at.Z) <= kReachCm * kReachCm;
-    if (!reach) {
-        UE_LOGW("rdrone_sync: HOST slot %d's switch of drone eid %u refused: its body is not within 6 m", senderSlot, p.eid);
+    const char* why = nullptr;
+    if (!EL::IntentTarget::ForClientIntent(*g_session, slot, kReachCm).Authorize(drone)) why = "its body is not within reach";
+    else if (!g_switchBucket[slot].Take(kSwitchBudget, now)) why = "past the slot's budget";
+    if (why) {
+        g_refusals.Note(slot, why, tnow);
         SendState(drone, senderSlot);
         return;
     }
@@ -456,8 +466,10 @@ void OnClientWorldReady() {
 void OnDisconnect() {
     OnClientWorldReady();
     g_known.clear();
-    for (uint64_t& t : g_lastAt) t = 0;
-    for (uint64_t& t : g_lastSwitchAt) t = 0;
+    for (N::IntentBucket& b : g_moveBucket) b.Reset();
+    for (N::IntentBucket& b : g_switchBucket) b.Reset();
+    g_refusals.Clear();
+    g_pilot.clear();
 }
 
 }  // namespace coop::rdrone_sync

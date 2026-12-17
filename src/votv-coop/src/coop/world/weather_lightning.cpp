@@ -3,7 +3,12 @@
 #include "coop/world/weather_lightning.h"
 
 #include "coop/element/element.h"
+#include "coop/element/intent_authority.h"
+#include "coop/net/intent_bucket.h"
+#include "coop/net/net_clock.h"
 #include "coop/net/protocol.h"
+#include "coop/net/refusal_tally.h"
+#include "coop/player/hand_item.h"
 #include "coop/net/session.h"
 #include "coop/player/players_registry.h"
 #include "coop/player/remote_player.h"
@@ -60,7 +65,11 @@ UE_FACT_FN(kRowRodUse, "weather_lightning", L"prop_lightningRod_C", L"playerHand
 constexpr int kTagRodUse = 0x524F4431;   // 'ROD1'
 bool g_rodWatched = false;
 std::unordered_set<void*> g_strikesBefore;
-uint64_t g_rodAt[coop::net::kMaxPeers] = {};
+// HOST: a sender's rod strikes, the rod in its hand, at the rod's pace (a strike each 400 ms). No tick of its own: the
+// tally is flushed at each strike.
+constexpr coop::net::IntentBudget kRodBudget{2.0f, 2.5f};
+coop::net::IntentBucket g_rodBucket[coop::net::kMaxPeers];
+coop::net::RefusalTally g_refusals{"weather_lightning"};
 
 void ListStrikes(std::unordered_set<void*>& out) {
     out.clear();
@@ -142,16 +151,20 @@ void OnRodStrike(int senderSlot, const coop::net::LightningStrikePayload& p) {
     auto* s = g_session.load(std::memory_order_acquire);
     if (!s || s->role() != coop::net::Role::Host || senderSlot < 1 || senderSlot >= static_cast<int>(coop::net::kMaxPeers)) return;
     if (!std::isfinite(p.locX) || !std::isfinite(p.locY) || !std::isfinite(p.locZ)) return;
-    coop::RemotePlayer* const rp = coop::players::Registry::Get().Puppet(static_cast<uint8_t>(senderSlot));
-    ue_wrap::FVector body{};
-    const uint64_t now = ::GetTickCount64();
-    const bool inReach = rp && rp->valid() && ue_wrap::engine::TryGetActorLocation(rp->GetActor(), body) &&
-                      (p.locX - body.X) * (p.locX - body.X) + (p.locY - body.Y) * (p.locY - body.Y) <= 30000.f * 30000.f;
-    if (!inReach || (g_rodAt[senderSlot] && now < g_rodAt[senderSlot] + 400)) {
-        UE_LOGI("weather: HOST refused slot %d's rod strike (%s)", senderSlot, inReach ? "too soon" : "not within reach");
-        return;
-    }
-    g_rodAt[senderSlot] = now;
+    const auto tnow = coop::net::RefusalTally::Clock::now();
+    g_refusals.Flush(tnow);
+    const uint8_t slot = static_cast<uint8_t>(senderSlot);
+    const ue_wrap::FVector strike{p.locX, p.locY, p.locZ};
+    coop::hand_item::ApplyOwedNow(*s, slot);
+    const char* why = nullptr;
+    if (coop::players::Registry::Get().LifeOf(slot) == coop::players::PuppetLife::Dead) why = "the sender is dead";
+    else if (!coop::hand_item::HeldClassIsA(slot, L"prop_lightningRod_C") &&
+             !coop::hand_item::LastHeldClassIsA(slot, L"prop_lightningRod_C"))
+        why = "the sender's hand holds no lightning rod";
+    else if (!coop::element::IntentTarget::ForClientIntent(*s, slot, 30000.f).AuthorizeSegment(strike, strike))
+        why = "not within reach";
+    else if (!g_rodBucket[slot].Take(kRodBudget, coop::net::NowMs())) why = "too soon";
+    if (why) return g_refusals.Note(slot, why, tnow);
     g_skipSlot = senderSlot;   // the striker has its own
     Apply(p);
     g_skipSlot = -1;

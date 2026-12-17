@@ -4,8 +4,13 @@
 
 #include "coop/config/config.h"
 #include "coop/element/element.h"
+#include "coop/element/intent_authority.h"
 #include "coop/element/registry.h"
+#include "coop/net/intent_bucket.h"
+#include "coop/net/net_clock.h"
 #include "coop/net/protocol.h"
+#include "coop/net/refusal_tally.h"
+#include "ue_wrap/engine/engine.h"
 #include "coop/net/session.h"
 #include "coop/player/hand_carry.h"
 #include "coop/player/hand_item.h"
@@ -37,6 +42,11 @@ N::Session* g_session = nullptr;
 bool g_installed = false;
 bool g_running = false;                 // HOST: our own call of the pile's verb
 std::optional<HC::Pledge> g_pledge;     // CLIENT: the food this client asked with
+// HOST: a sender's feeds within reach of the pile, at a hand's pace; refusals summed (flushed at each ask: no tick).
+constexpr float kReachCm = 800.f;
+constexpr N::IntentBudget kBudget{3.0f, 1.0f};
+N::IntentBucket g_bucket[N::kMaxPeers];
+N::RefusalTally g_refusals{"nest_feed"};
 uint32_t g_pledgeEid = 0;
 
 void Answer(uint8_t slot, uint32_t eid, bool eaten) {
@@ -85,9 +95,22 @@ void OnAsk(uint32_t eid, uint8_t slot) {
     coop::RemotePlayer* const rp = coop::players::Registry::Get().Puppet(slot);
     void* const mirror = coop::hand_item::MirrorActorForSlot(slot);
     const std::wstring cls = coop::hand_item::HeldClass(slot);
-    if (!pile || R::ClassNameOf(pile) != L"wolfgangEggs_C" || !rp || !rp->valid() || !mirror || cls.empty()) {
-        UE_LOGI("[NEST] host: slot %u's feed of eid %u refused (pile %d, puppet %d, hand %d)", static_cast<unsigned>(slot), eid,
-                pile ? 1 : 0, rp && rp->valid() ? 1 : 0, mirror ? 1 : 0);
+    const auto tnow = N::RefusalTally::Clock::now();
+    g_refusals.Flush(tnow);
+    const char* why = nullptr;
+    if (slot < 1 || slot >= N::kMaxPeers) return;
+    if (!pile || R::ClassNameOf(pile) != L"wolfgangEggs_C") why = "no such egg pile";
+    else if (!rp || !rp->valid() || coop::players::Registry::Get().LifeOf(slot) == coop::players::PuppetLife::Dead)
+        why = "the sender has no living body";
+    else if (!mirror || cls.empty()) why = "the sender's hand holds nothing";
+    else if (const auto sub = EL::IntentTarget::ForClientIntent(*g_session, slot, kReachCm).Authorize(pile); !sub) {
+        why = "out of the sender's reach";
+        UE_LOGI("[NEST] host: slot %u's feed measured %.0f cm to the pile, %.0f allowed (%s)", static_cast<unsigned>(slot),
+                sub.distUU, sub.reachUU, EL::OutcomeName(sub.outcome));
+    }
+    else if (!g_bucket[slot].Take(kBudget, N::NowMs())) why = "past the slot's budget";
+    if (why) {
+        g_refusals.Note(slot, why, tnow);
         Answer(slot, eid, false);
         return;
     }
@@ -117,6 +140,8 @@ void OnAnswer(uint32_t eid, bool eaten) {
 }
 
 void OnDisconnect() {
+    for (N::IntentBucket& b : g_bucket) b.Reset();
+    g_refusals.Clear();
     g_pledge.reset();
     g_pledgeEid = 0;
     g_running = false;

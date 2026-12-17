@@ -2,7 +2,12 @@
 
 #include "coop/props/garbage_gun_sync.h"
 
+#include "coop/element/intent_authority.h"
+#include "coop/net/intent_bucket.h"
+#include "coop/net/net_clock.h"
 #include "coop/net/protocol.h"
+#include "coop/net/refusal_tally.h"
+#include "coop/player/hand_item.h"
 #include "coop/net/session.h"
 #include "coop/player/players_registry.h"
 #include "coop/player/remote_player.h"
@@ -31,12 +36,15 @@ UE_FACT_FN(kRowGarbageShot, "garbage_gun_sync", L"prop_garbageGun_C", L"playerHa
 constexpr int kTagGarbageShot = 0x47415231;   // 'GAR1'
 constexpr const wchar_t* kClump = L"prop_garbageClump_C";
 constexpr float kReach = 600.f;
-constexpr uint64_t kGapMs = 150;
+// HOST: a sender's clumps at the gun's pace (one a 150 ms use), a short run allowed. No tick of its own: the tally is
+// flushed at each shot.
+constexpr coop::net::IntentBudget kBudget{4.0f, 7.0f};
+coop::net::IntentBucket g_bucket[coop::net::kMaxPeers];
+coop::net::RefusalTally g_refusals{"garbage_gun_sync"};
 
 coop::net::Session* g_session = nullptr;
 bool g_watched = false;
 std::unordered_set<void*> g_before;
-uint64_t g_shotAt[coop::net::kMaxPeers] = {};
 
 bool ClientNow() { return g_session && g_session->connected() && g_session->role() == coop::net::Role::Client; }
 
@@ -95,17 +103,19 @@ void OnGarbageShot(int senderSlot, const coop::net::GarbageShotPayload& p) {
     const float f[] = {p.locX, p.locY, p.locZ, p.velX, p.velY, p.velZ};
     for (float x : f)
         if (!std::isfinite(x) || std::fabs(x) > coop::net::kMaxCoord) return;
-    coop::RemotePlayer* const rp = coop::players::Registry::Get().Puppet(static_cast<uint8_t>(senderSlot));
-    ue_wrap::FVector body{};
-    const bool inReach = rp && rp->valid() && E::TryGetActorLocation(rp->GetActor(), body) &&
-                         (p.locX - body.X) * (p.locX - body.X) + (p.locY - body.Y) * (p.locY - body.Y) +
-                                 (p.locZ - body.Z) * (p.locZ - body.Z) <= kReach * kReach;
-    const uint64_t now = ::GetTickCount64();
-    if (!inReach || (g_shotAt[senderSlot] && now < g_shotAt[senderSlot] + kGapMs)) {
-        UE_LOGI("garbage_gun_sync: HOST refused slot %d's clump (%s)", senderSlot, inReach ? "too soon" : "not within reach");
-        return;
-    }
-    g_shotAt[senderSlot] = now;
+    const auto tnow = coop::net::RefusalTally::Clock::now();
+    g_refusals.Flush(tnow);
+    const uint8_t slot = static_cast<uint8_t>(senderSlot);
+    const ue_wrap::FVector place{p.locX, p.locY, p.locZ};
+    coop::hand_item::ApplyOwedNow(*g_session, slot);
+    const char* why = nullptr;
+    if (coop::players::Registry::Get().LifeOf(slot) == coop::players::PuppetLife::Dead) why = "the sender is dead";
+    else if (!coop::hand_item::HeldClassIsA(slot, L"prop_garbageGun_C") && !coop::hand_item::LastHeldClassIsA(slot, L"prop_garbageGun_C"))
+        why = "the sender's hand holds no garbage gun";
+    else if (!coop::element::IntentTarget::ForClientIntent(*g_session, slot, kReach).AuthorizeSegment(place, place))
+        why = "the clump is out of the sender's reach";
+    else if (!g_bucket[slot].Take(kBudget, coop::net::NowMs())) why = "past the slot's budget";
+    if (why) return g_refusals.Note(slot, why, tnow);
     void* const cls = R::FindClass(kClump);
     const ue_wrap::FVector at{p.locX, p.locY, p.locZ};
     void* const a = cls ? E::BeginDeferredSpawn(cls, at, ue_wrap::FRotator{}) : nullptr;

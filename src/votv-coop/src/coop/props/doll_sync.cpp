@@ -5,7 +5,11 @@
 #include "coop/config/config.h"
 #include "coop/config/config_registry.h"
 #include "coop/element/death_seam.h"
+#include "coop/element/intent_authority.h"
+#include "coop/net/intent_bucket.h"
+#include "coop/net/net_clock.h"
 #include "coop/net/protocol.h"
+#include "coop/net/refusal_tally.h"
 #include "coop/net/session.h"
 #include "coop/net/wire_key_util.h"
 #include "coop/player/players_registry.h"
@@ -91,6 +95,10 @@ struct Doll {
 };
 std::unordered_map<std::wstring, Doll> g_dolls;   // by save key: HOST every doll; CLIENT the copies it has looked up
 std::unordered_map<std::wstring, int> g_heldBy;   // HOST: a doll a client drags now, by key
+// HOST: a dragger's poses at its send pace (10 a second) with slack; a doll another client drags is refused.
+constexpr N::IntentBudget kBudget{20.0f, 15.0f};
+N::IntentBucket g_bucket[N::kMaxPeers];
+N::RefusalTally g_refusals{"doll_sync"};
 std::vector<std::pair<void*, int32_t>> g_born;    // dolls the object index announced, keyed at the next tick
 void* g_hostHeld = nullptr;                       // HOST: the doll the host's own player drags
 std::wstring g_dragging;                          // CLIENT: the doll this player drags
@@ -336,6 +344,7 @@ void ClientTick() {
 void Install(coop::net::Session* session) { g_session = session; }
 
 void Tick(coop::net::Session& session) {
+    g_refusals.Flush(N::RefusalTally::Clock::now());
     if (!session.connected()) return;
     Arm();
     const uint64_t now = ::GetTickCount64();
@@ -354,12 +363,18 @@ void OnPose(const N::DollPosePayload& p, int senderSlot) {
     if (IsHost()) {
         // A client's drag: within reach of its body, onto the host's doll, which the host then reads and sends on.
         if (senderSlot <= 0 || senderSlot >= static_cast<int>(N::kMaxPeers) || (p.flags & kGone)) return;
+        const uint8_t slot = static_cast<uint8_t>(senderSlot);
         Doll* const d = Find(key);
-        coop::RemotePlayer* const rp = coop::players::Registry::Get().Puppet(static_cast<uint8_t>(senderSlot));
-        ue_wrap::FVector body{};
-        if (!d || !rp || !rp->valid() || !E::TryGetActorLocation(rp->GetActor(), body)) return;
-        const float dx = p.x - body.X, dy = p.y - body.Y, dz = p.z - body.Z;
-        if (dx * dx + dy * dy + dz * dz > kReachCm * kReachCm) return;
+        const ue_wrap::FVector at{p.x, p.y, p.z};
+        const auto held = g_heldBy.find(key);
+        const char* why = nullptr;
+        if (!d) why = "no such doll";
+        else if (coop::players::Registry::Get().LifeOf(slot) == coop::players::PuppetLife::Dead) why = "the sender is dead";
+        else if (held != g_heldBy.end() && held->second != senderSlot) why = "another player drags it";
+        else if (!coop::element::IntentTarget::ForClientIntent(*g_session, slot, kReachCm).AuthorizeSegment(at, at))
+            why = "out of the sender's reach";
+        else if (!g_bucket[slot].Take(kBudget, N::NowMs())) why = "past the slot's budget";
+        if (why) return g_refusals.Note(slot, why, N::RefusalTally::Clock::now());
         if (p.flags & kHeld) {
             if (!g_heldBy.count(key)) UE_LOGI("doll_sync: HOST slot %d drags doll '%ls'", senderSlot, key.c_str());
             g_heldBy[key] = senderSlot;
@@ -427,6 +442,8 @@ void SendJoin(int slot) {
 }
 
 void OnDisconnect() {
+    for (N::IntentBucket& b : g_bucket) b.Reset();
+    g_refusals.Clear();
     g_dolls.clear();
     g_heldBy.clear();
     g_born.clear();

@@ -8,7 +8,11 @@
 
 #include "coop/world/hexpillar_sync.h"
 
+#include "coop/element/intent_authority.h"
+#include "coop/net/intent_bucket.h"
+#include "coop/net/net_clock.h"
 #include "coop/net/protocol.h"
+#include "coop/net/refusal_tally.h"
 #include "coop/net/session.h"
 #include "coop/player/players_registry.h"
 #include "coop/player/remote_player.h"
@@ -38,6 +42,10 @@ namespace coop::hexpillar_sync {
 namespace {
 
 namespace N  = coop::net;
+// HOST: a sender's digs at a shovel's pace.
+constexpr N::IntentBudget kBudget{2.0f, 1.0f};
+N::IntentBucket g_bucket[N::kMaxPeers];
+N::RefusalTally g_refusals{"hexpillar_sync"};
 namespace R  = ue_wrap::reflection;
 namespace sg = ue_wrap::script_gate;
 namespace E  = ue_wrap::engine;
@@ -259,6 +267,7 @@ void Install(N::Session* session) {
 }
 
 void Tick() {
+    g_refusals.Flush(N::RefusalTally::Clock::now());
     N::Session* const s = Session();
     if (!s || !s->running()) return;
     const bool host = s->role() == N::Role::Host;
@@ -310,11 +319,14 @@ void OnDigAsk(uint8_t slot, float x, float y, float z) {
     coop::RemotePlayer* const rp = coop::players::Registry::Get().Puppet(slot);
     void* const body = rp ? rp->actor() : nullptr;
     ue_wrap::FVector bodyAt{};
-    if (!body || !E::TryGetActorLocation(body, bodyAt) || Dist2(bodyAt, at) > kDigReachCm * kDigReachCm) {
-        UE_LOGW("hexpillar: slot %u's dig at (%.0f,%.0f,%.0f) refused: its body is not within %.0f m", slot, x, y, z,
-                kDigReachCm / 100.f);
-        return;
-    }
+    const auto tnow = N::RefusalTally::Clock::now();
+    N::Session* const sess = g_session.load(std::memory_order_acquire);
+    if (!sess || slot < 1 || slot >= N::kMaxPeers) return;
+    if (!body || !E::TryGetActorLocation(body, bodyAt) || coop::players::Registry::Get().LifeOf(slot) == coop::players::PuppetLife::Dead)
+        return g_refusals.Note(slot, "the sender has no living body", tnow);
+    if (!coop::element::IntentTarget::ForClientIntent(*sess, slot, kDigReachCm).AuthorizeSegment(at, at))
+        return g_refusals.Note(slot, "its body is not within reach of the dig", tnow);
+    if (!g_bucket[slot].Take(kBudget, N::NowMs())) return g_refusals.Note(slot, "past the slot's budget", tnow);
     void* stones[16];
     const int n = ue_wrap::world_instances::Find(kStoneClass, stones, 16);
     void* best = nullptr;
@@ -329,8 +341,7 @@ void OnDigAsk(uint8_t slot, float x, float y, float z) {
         }
     }
     if (!best) {
-        UE_LOGW("hexpillar: slot %u's dig at (%.0f,%.0f,%.0f) refused: no stone here within %.0f m", slot, x, y, z,
-                kStoneNearCm / 100.f);
+        g_refusals.Note(slot, "no stone there", tnow);
         return;
     }
     ue_wrap::ParamFrame pf(R::FindDispatchFunction(R::ClassOf(best), L"digUp", nullptr));
@@ -339,6 +350,8 @@ void OnDigAsk(uint8_t slot, float x, float y, float z) {
 }
 
 void OnDisconnect() {
+    for (N::IntentBucket& b : g_bucket) b.Reset();
+    g_refusals.Clear();
     g_nextPass = 0;
     g_sentRise.clear();
     for (auto& q : g_join) q.clear();
