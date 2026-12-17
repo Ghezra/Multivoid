@@ -9,6 +9,7 @@
 #include "coop/player/death_revive.h"
 #include "coop/player/level_visit_sky.h"
 #include "coop/player/players_registry.h"
+#include "coop/player/run_end_travel.h"
 #include "coop/player/puppet_events.h"
 #include "coop/player/puppet_hide.h"
 
@@ -409,8 +410,11 @@ sg::Verdict OnEndPre(const sg::Call& call) {
 }
 
 sg::Verdict OnQuitGamePre(void* context, void* sourceObject, const uint8_t* parms) {
-    if (g_phase == Phase::None) return sg::Verdict::Run;
     void* worldContext = (parms && g_quitCtxOff >= 0) ? *reinterpret_cast<void* const*>(parms + g_quitCtxOff) : nullptr;
+    // Outside a visit, a quit is a run-ending of the world itself: coop/player/run_end_travel judges it.
+    if (g_phase == Phase::None)
+        return coop::player::run_end_travel::RefuseQuit(worldContext ? worldContext : sourceObject, L"QuitGame")
+                   ? sg::Verdict::Cancel : sg::Verdict::Run;
     if (!FromVisitedMap(sourceObject) && !FromVisitedMap(context) && !FromVisitedMap(worldContext))
         return sg::Verdict::Run;
     if (g_hookCheckQuit) {

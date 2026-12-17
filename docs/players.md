@@ -263,7 +263,7 @@ the blur and the pause keep the game's answer, and solo nothing changes
 (`coop/player/leave_in_event`). `[V]` for a client's Main Menu press during a recording (a
 two-peer run: the press reached the travel and the session ended). The rig drill presses it during
 an event the drill starts itself (`pause_quit_drill` with `pause_quit_event`, `rig: VERDICT
-pause-quit`; its red `leave_in_event_red` switches the answer off and must FAIL) `[?]` until run.
+pause-quit`; its red `leave_in_event_red` switches the answer off and must FAIL) `[?]` until run. The game also ends a run by closing itself: `lib_C::End` calls `QuitGame`, and about thirty blueprints call one or the other (the birch, the fridge, the map's borders, the black orb, the screaming corpse, the Dry Throngler, the locker looker, two wisps, the unwise Ariral, the Kerfur Omega, the prying crowbar). In a session that took a client out of it, or every player with the host. Each is judged as a run-ending travel is: the pause menu's own is let through, a peer's puppet's is refused with nothing revived, and any other is refused and answered with the revive below (`coop/player/run_end_quit`; `QuitGame` itself through `coop/player/level_visit`'s hook) `[?]` (`quit_drill`, red `quit_refuse_off`).
 
 A refused run-ending is answered with a revive in its place: a floor point beside the base's bed (the base gate when no bed or NavMesh point is found, which is open sky `[?]`),
 health, the dead flag, the ragdoll, the pause an ending set, and the screen artifacts the travel

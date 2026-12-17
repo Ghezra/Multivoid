@@ -15,6 +15,8 @@
 
 #include "event_fire_policy.h"  // ReplayVerdict (co-located private header)
 
+#include "coop/config/config.h"
+#include "coop/config/config_registry.h"
 #include "coop/net/protocol.h"
 #include "coop/net/session.h"
 #include "coop/net/session_serial.h"
@@ -400,6 +402,12 @@ ReplayStep TryReplay(const PendingFire& pf) {
                     pf.name.c_str());
             return ReplayStep::Done;
         }
+    }
+    // The replay drill's red (event_replay_off): a received fire is dropped, not replayed.
+    static const bool s_replayOff = coop::config::ResolveFlag(coop::config_registry::rows::event_replay_off);
+    if (s_replayOff) {
+        UE_LOGW("event_fire: '%s' NOT replayed (event_replay_off)", pf.name.c_str());
+        return ReplayStep::Done;
     }
     const std::wstring w(pf.name.begin(), pf.name.end());
     UE_LOGI("event_fire: client REPLAY %s '%s'%s",

@@ -67,6 +67,13 @@ Judgement JudgeMenuTravel(void* author);
 // place.
 bool WatchInstalled();
 unsigned long long TravelsSeen();
+// The game closing itself to end a run (lib_C::End, QuitGame), judged as a menu travel is: true when refused, the
+// revive owed or, for a peer's puppet, nothing. `via` names the call for the log. Game thread (coop/player/run_end_quit).
+bool RefuseQuit(void* author, const wchar_t* via);
+// The watch on lib_C::End, from Install. Counters for the drill.
+void InstallQuitWatch();
+unsigned long long QuitsSeen();
+unsigned long long QuitsRefused();
 unsigned long long MenuTravelsSeen();
 unsigned long long TravelsCancelled();
 

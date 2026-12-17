@@ -133,6 +133,20 @@ CFG_ENUM(tool_drill, "tool_drill", "dev", "off", "off|fertilizer|poog|growinator
     "says `rig: VERDICT tool-<arm>`: PASS when the host's bush took the change and the client's copy holds it. Reds: "
     "plant_edit_send_off=1 on the client. Lines "
     "tagged [TOOL].")
+CFG_FLAG(quit_drill, "quit_drill", "dev", false, "VOTVCOOP_QUIT_DRILL",
+    "Drill (BOTH peers): the client runs lib_C::End and then QuitGame as a blueprint ending the run would. The host says "
+    "`rig: VERDICT quit`: PASS when both were refused and slot 1 stayed in the session. Red: quit_refuse_off=1 on the "
+    "client. Lines tagged [QUIT].")
+CFG_FLAG(quit_refuse_off, "quit_refuse_off", "dev", false, "VOTVCOOP_QUIT_REFUSE_OFF",
+    "Never set in a shipped run: the game's own End and QuitGame close the game in a session (the quit drill's red: it "
+    "must FAIL).")
+CFG_FLAG(event_replay_drill, "event_replay_drill", "dev", false, "VOTVCOOP_EVENT_REPLAY_DRILL",
+    "Drill (BOTH peers): the host fires arirSignal, looker_0-1, arirGraff_0 and starRain. The host says `rig: VERDICT "
+    "event-replay`: PASS when the client's forced sky objects and graffiti grew as the host's and it replayed a shower. "
+    "Red: event_replay_off=1 on the client. Lines tagged [REPLAY].")
+CFG_FLAG(event_replay_off, "event_replay_off", "dev", false, "VOTVCOOP_EVENT_REPLAY_OFF",
+    "Never set in a shipped run: a client drops the host's eventer fires instead of replaying them (the event replay "
+    "drill's red: it must FAIL).")
 CFG_FLAG(step_own_off, "step_own_off", "dev", false, "VOTVCOOP_STEP_OWN_OFF",
     "Never set in a shipped run: a remote player's puppet step on a banana husk, bego or soap runs here too, punching it "
     "and kicking this copy (the sibling drill's husk red: it must FAIL).")

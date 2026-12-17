@@ -321,6 +321,7 @@ Judgement JudgeMenuTravel(void* author) {
 // site.
 void Install(coop::net::Session* session) {
     g_session.store(session, std::memory_order_release);
+    InstallQuitWatch();
     // THE WATCH'S NAME IS RESOLVED FROM HERE, not from Tick: the resolve is shared, and driving it
     // only from Tick -- which is session-scoped -- left this watch's readiness in
     // the hands of whichever other consumer's tick happened to run. A name watch is inert until
