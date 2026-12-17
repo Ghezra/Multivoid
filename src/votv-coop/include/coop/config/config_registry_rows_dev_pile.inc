@@ -144,6 +144,13 @@ CFG_FLAG(event_replay_drill, "event_replay_drill", "dev", false, "VOTVCOOP_EVENT
     "Drill (BOTH peers): the host fires arirSignal, looker_0-1, arirGraff_0 and starRain. The host says `rig: VERDICT "
     "event-replay`: PASS when the client's forced sky objects and graffiti grew as the host's and it replayed a shower. "
     "Red: event_replay_off=1 on the client. Lines tagged [REPLAY].")
+CFG_FLAG(event_replay_breaks, "event_replay_breaks", "dev", false, "VOTVCOOP_EVENT_REPLAY_BREAKS",
+    "Drill (with event_replay_drill, BOTH peers): the host fires the three server-break rows (break_RomeoSierra, "
+    "break_Victor, break_Victor2) instead, and every box's broken flag and repair minigame must read the same on the "
+    "client as on the host. Red: server_state_apply_off.")
+CFG_FLAG(server_state_apply_off, "server_state_apply_off", "dev", false, "VOTVCOOP_SERVER_STATE_APPLY_OFF",
+    "Developer red: never set. A client drops the host's server state rows, so its boxes keep what they were before "
+    "the host's fixes and breaks, and event_replay_breaks must FAIL.")
 CFG_FLAG(event_replay_off, "event_replay_off", "dev", false, "VOTVCOOP_EVENT_REPLAY_OFF",
     "Never set in a shipped run: a client drops the host's eventer fires instead of replaying them (the event replay "
     "drill's red: it must FAIL).")

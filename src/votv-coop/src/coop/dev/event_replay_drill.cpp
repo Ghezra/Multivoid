@@ -15,6 +15,7 @@
 #include "coop/world/event_fire_sync.h"
 
 #include "ue_wrap/core/log.h"
+#include "ue_wrap/devices/serverbox.h"
 #include "ue_wrap/core/reflection.h"
 #include "ue_wrap/world/world_singleton.h"
 
@@ -24,6 +25,7 @@
 #include <cstdio>
 #include <cstring>
 #include <string>
+#include <vector>
 
 namespace coop::dev::event_replay_drill {
 namespace {
@@ -40,6 +42,31 @@ constexpr uint32_t    kRunTicks  = 360;    // the fires to their reads: a replay
 bool Enabled() {
     static const bool on = coop::config::ResolveFlag(::coop::config_registry::rows::event_replay_drill);
     return on;
+}
+bool Breaks() {
+    static const bool on = coop::config::ResolveFlag(::coop::config_registry::rows::event_replay_breaks);
+    return on;
+}
+
+// The breaks mode's read: each box's broken flag as a mask and the minigame of each broken box, in box order.
+std::string ReadBoxes(unsigned long long* maskOut = nullptr) {
+    namespace SB = ue_wrap::serverbox;
+    std::vector<void*> boxes;
+    SB::ReadServers(boxes);
+    const bool repair = SB::EnsureRepairResolved();
+    unsigned long long mask = 0;
+    std::string types;
+    for (size_t i = 0; i < boxes.size() && i < 64; ++i) {
+        if (!boxes[i] || !R::IsLive(boxes[i]) || !SB::ReadIsBroken(boxes[i])) continue;
+        mask |= 1ull << i;
+        SB::RepairState r;
+        types += (repair && SB::ReadRepairState(boxes[i], r)) ? std::to_string(r.minigame) : std::string("?");
+        types += ',';
+    }
+    if (maskOut) *maskOut = mask;
+    char b[48];
+    std::snprintf(b, sizeof(b), "mask=0x%llX types=", mask);
+    return b + types;
 }
 
 // What the fires change, read on this peer: the save's forced sky objects and the graffiti decals.
@@ -65,6 +92,7 @@ uint32_t g_ticks = 0;
 State    g_before{};
 unsigned g_cues = 0;
 std::string g_host;
+std::string g_boxesBefore;
 
 void Next(Step s) {
     g_step = s;
@@ -89,6 +117,23 @@ void HostTick(coop::net::Session* s) {
             if (Expired()) HostEnds(RV::Outcome::Invalid, "the client never became ready");
             return;
         }
+        if (Breaks()) {
+            // Every box the save holds broken is fixed first, so the rows' breaks read as new bits.
+            std::vector<void*> boxes;
+            ue_wrap::serverbox::ReadServers(boxes);
+            int fixed = 0;
+            for (void* b : boxes)
+                if (b && R::IsLive(b) && ue_wrap::serverbox::ReadIsBroken(b) && ue_wrap::serverbox::CallFix(b)) ++fixed;
+            g_boxesBefore = ReadBoxes();
+            UE_LOGI("%shost: %d box(es) fixed first, then %s", kHead, fixed, g_boxesBefore.c_str());
+            const bool ok = EF::HostFire(EF::FireKind::RunEvent, L"break_RomeoSierra", L"None") &&
+                            EF::HostFire(EF::FireKind::RunEvent, L"break_Victor", L"None") &&
+                            EF::HostFire(EF::FireKind::RunEvent, L"break_Victor2", L"None");
+            UE_LOGI("%shost: fired the three server-break rows (ok=%d)", kHead, ok ? 1 : 0);
+            if (!ok) { HostEnds(RV::Outcome::Invalid, "a host fire was refused"); return; }
+            Next(Step::Run);
+            return;
+        }
         g_before = Read();
         if (g_before.force < 0) { HostEnds(RV::Outcome::Invalid, "the host's save has no forceObjects to read"); return; }
         const bool ok = EF::HostFire(EF::FireKind::RunEvent, L"arirSignal", L"None") &&
@@ -102,6 +147,14 @@ void HostTick(coop::net::Session* s) {
     }
     if (g_step == Step::Run) {
         if (++g_ticks < kRunTicks) return;
+        if (Breaks()) {
+            // A save may hold the box a row breaks broken already: its break then shows as a new minigame, not a new bit.
+            g_host = ReadBoxes();
+            if (g_host == g_boxesBefore) { HostEnds(RV::Outcome::Invalid, "no box changed on the host: " + g_host); return; }
+            DC::Say(std::string(kHead) + "host fired " + g_host);
+            Next(Step::Await);
+            return;
+        }
         const State now = Read();
         char b[96];
         std::snprintf(b, sizeof(b), "force=%d graff=%d", now.force - g_before.force, now.graff - g_before.graff);
@@ -112,7 +165,10 @@ void HostTick(coop::net::Session* s) {
     }
     if (g_step != Step::Await) return;
     std::string rest;
-    if (DC::SeenRestOf(std::string(kHead) + "c1 exit ", &rest)) {
+    if (Breaks() && DC::SeenRestOf(std::string(kHead) + "c1 exit ", &rest)) {
+        HostEnds(rest == g_host ? RV::Outcome::Pass : RV::Outcome::Fail, "the boxes read on the host " + g_host +
+                                                                         ", on the client " + rest);
+    } else if (DC::SeenRestOf(std::string(kHead) + "c1 exit ", &rest)) {
         int cf = -99, cg = -99, hf = -99, hg = -99;
         unsigned cues = 0;
         const bool read = std::sscanf(rest.c_str(), "force=%d graff=%d cues=%u", &cf, &cg, &cues) == 3 &&
@@ -139,6 +195,13 @@ void ClientTick() {
         return;
     case Step::Await: {
         if (!DC::SeenHas(std::string(kHead) + "host fired ")) return;
+        // A replayed break runs when the client's eventer takes it: the boxes are read a run's length later.
+        if (Breaks()) {
+            if (++g_ticks < kRunTicks) return;
+            ClientSays("exit " + ReadBoxes());
+            Next(Step::Done);
+            return;
+        }
         const State now = Read();
         char b[96];
         std::snprintf(b, sizeof(b), "force=%d graff=%d cues=%u", now.force - g_before.force, now.graff - g_before.graff,

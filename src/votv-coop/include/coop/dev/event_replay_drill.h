@@ -6,7 +6,9 @@
 // replay allowlist), the special arirGraff_0 (a decal) and starRain (the meteor shower, an emitter cue), reads again
 // once the fires have run and names its growth. CLIENT: reads again and says its growth and the showers it replayed. The
 // host says `rig: VERDICT event-replay` PASS when the client grew as the host did (two forced objects, the decals) and
-// replayed a shower. Red: event_replay_off=1 on the client (a received fire is not replayed). Lines tagged [REPLAY].
+// replayed a shower. Red: event_replay_off=1 on the client (a received fire is not replayed). With event_replay_breaks=1
+// the host fixes every box, fires the three server-break rows instead, and the boxes' broken bits and minigames must
+// read the same on the client; red server_state_apply_off=1. Lines tagged [REPLAY].
 
 #pragma once
 

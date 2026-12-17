@@ -224,6 +224,8 @@ void OnServerAlertPost(const sg::Call& c) {
 }
 
 void ApplyState(const coop::net::ServerStatePayload& p) {
+    static const bool s_applyOff = coop::config::ResolveFlag(coop::config_registry::rows::server_state_apply_off);
+    if (s_applyOff) return;
     // The totals, so the SAT console's sv.*/tw.* queries read the host's.
     SB::Aggregates agg;
     agg.brokenServers      = p.brokenServers;

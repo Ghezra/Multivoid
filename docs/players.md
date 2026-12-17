@@ -259,13 +259,13 @@ the blur and the pause keep the game's answer, and solo nothing changes
 (`coop/player/leave_in_event`). `[V]` for a client's Main Menu press during a recording (a
 two-peer run: the press reached the travel and the session ended). The rig drill presses it during
 an event the drill starts itself (`pause_quit_drill` with `pause_quit_event`, `rig: VERDICT
-pause-quit`; its red `leave_in_event_red` switches the answer off and must FAIL) `[?]` until run. The game also ends a run by closing itself: `lib_C::End` calls `QuitGame`, and about thirty blueprints call one or the other (the birch, the fridge, the map's borders, the black orb, the screaming corpse, the Dry Throngler, the locker looker, two wisps, the unwise Ariral, the Kerfur Omega, the prying crowbar). In a session that took a client out of it, or every player with the host. Each is judged as a run-ending travel is: the pause menu's own is let through, a peer's puppet's is refused with nothing revived, and any other is refused and answered with the revive below (`coop/player/run_end_quit`; `QuitGame` itself through `coop/player/level_visit`'s hook) `[?]` (`quit_drill`, red `quit_refuse_off`).
+pause-quit`; its red `leave_in_event_red` switches the answer off and must FAIL) `[V]` (the client's press reached the menu travel; the red's did not). The game also ends a run by closing itself: `lib_C::End` calls `QuitGame`, and about thirty blueprints call one or the other (the birch, the fridge, the map's borders, the black orb, the screaming corpse, the Dry Throngler, the locker looker, two wisps, the unwise Ariral, the Kerfur Omega, the prying crowbar). In a session that took a client out of it, or every player with the host. Each is judged as a run-ending travel is: the pause menu's own is let through, a peer's puppet's is refused with nothing revived, and any other is refused and answered with the revive below (`coop/player/run_end_quit`; `QuitGame` itself through `coop/player/level_visit`'s hook) `[?]` (`quit_drill`, red `quit_refuse_off`).
 
 A refused run-ending is answered with a revive in its place: a floor point beside the base's bed (the base gate when no bed or NavMesh point is found, which is open sky `[?]`),
 health, the dead flag, the ragdoll, the pause an ending set, and the screen artifacts the travel
 used to dispose of -- the damage quadrants, the red overlay and the blood-loss effect
 (`coop/player/death_revive`). A host that dies is revived the same way, so a host death does not
-end the session; a revive that fails returns to the menu, and on a host that ends the lobby.
+end the session `[V]` (`level_visit_drill=host`, `level_visit_start=none`: the host's lethal hit, revived); a revive that fails returns to the menu, and on a host that ends the lobby.
 Other peers see the death through the ragdoll bit. A death that also runs the game-over text sequence (`gameover_C`: the Bad Sun's kill and the Evil's) reaches the travel seam twice, the death chain's at about ten seconds and the sequence's own once its text is typed; the revive waits for the sequence's own (at most two minutes), so the message plays out as in single player, and its cleanup takes the sequence's screen (`ui_gameoverscreen_C`) off the viewport and ends the sequence. Revived at the first, a client stood up behind that screen, able to move but seeing only black. `[V]` (`coop/dev/entity_probe`, `badsundeath`, three peers, the food and sleep refill off: slot 1 killed by the Bad Sun's own damage in the open, the sequence ran, one revive 39 s after the death, then a 3 m walk with no black or game-over screen on its viewport and the game not paused.)
 
 ### Sleep
@@ -352,10 +352,10 @@ lantern. The visit hides what of it is shown on the visitor's machine and holds 
 day-night cycle's own writes (a pre hook on `SetVisibility`, armed only during the visit): a write the cycle makes
 on a held part is refused and its value kept, and at the visit's end each part takes the value the cycle last asked
 for, or the one it had before the visit. So the sun the cycle keeps off at night stays off, a moon light it turns on
-at dusk does not light the maze, and the world comes back as the cycle would have it (Ghezra/Multivoid#39) `[?]`
-(a daytime visit hid 6 of the 8 suns and sky lights, the 2 the cycle had off staying off; the new hold is not yet
-run on the rig). The level-visit drill reads each held part back once the visitor is home and says `level-visit: ARM
-sky`; its red is `visit_sky_all` `[?]`. The visitor's own clip check sees the view jump into the map and back
+at dusk does not light the maze, and the world comes back as the cycle would have it (Ghezra/Multivoid#39) `[V]`
+(a daytime visit hid 6 of the 8 suns and sky lights, the 2 the cycle had off staying off; the hold's own run is the
+drill's below). The level-visit drill reads each held part back once the visitor is home and says `level-visit: ARM
+sky`; its red is `visit_sky_all` `[V]` (21 parts held, 4 meant hidden, all put back; the red read 4 wrong). The visitor's own clip check sees the view jump into the map and back
 out: the game's check (`mainGamemode_C::canBackrooms`, which the player's tick asks before every
 clip) is answered no for the visit and five seconds after it, and a trip asked while seated or
 driving is refused, as the game's own check refuses it. What a map's script
