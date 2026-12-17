@@ -228,6 +228,7 @@
 #include "coop/world/church_state_sync.h"  // the angry church's state
 #include "coop/world/world_speed_sync.h"  // a time clock's world speed
 #include "coop/world/evil_ending_sync.h"  // the Evil's ending
+#include "coop/player/run_end_deliver.h"  // a delivered run-ending
 #include "coop/creatures/nest_feed.h"       // a feed of Wolfgang's egg pile
 #include "coop/creatures/wolfgang_sync.h" // Wolfgang is the host's
 #include "coop/creatures/birch_sync.h"    // the Killer Birch is the host's
@@ -498,6 +499,7 @@ DisconnectStats DisconnectAll(DisconnectEdge edge) {
     coop::church_state_sync::OnDisconnect();
     coop::world_speed_sync::OnDisconnect();
     coop::evil_ending_sync::OnDisconnect();
+    coop::run_end_deliver::OnDisconnect();
     coop::nest_feed::OnDisconnect();
     coop::furfur_haunt::OnDisconnect();
     coop::wolfgang_sync::OnDisconnect();

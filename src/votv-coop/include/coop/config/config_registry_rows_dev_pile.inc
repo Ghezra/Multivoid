@@ -144,6 +144,13 @@ CFG_FLAG(event_replay_drill, "event_replay_drill", "dev", false, "VOTVCOOP_EVENT
     "Drill (BOTH peers): the host fires arirSignal, looker_0-1, arirGraff_0 and starRain. The host says `rig: VERDICT "
     "event-replay`: PASS when the client's forced sky objects and graffiti grew as the host's and it replayed a shower. "
     "Red: event_replay_off=1 on the client. Lines tagged [REPLAY].")
+CFG_FLAG(run_end_deliver_off, "run_end_deliver_off", "dev", false, "VOTVCOOP_RUN_END_DELIVER_OFF",
+    "Developer red: never set. A run-ending the host's copy runs for a client (the unwise Ariral's varg) stays the host's: "
+    "the host is revived and the client sees nothing, so unwise_drill must FAIL.")
+CFG_FLAG(unwise_drill, "unwise_drill", "dev", false, "VOTVCOOP_UNWISE_DRILL",
+    "Drill (BOTH peers): the host spawns an unwise Ariral and runs its hit with a varg it counts as slot 1's throw "
+    "(VOTVCOOP_UNWISE_FEEDER=1); the client must run the ending and the host must not ('rig: VERDICT unwise'). Red: "
+    "run_end_deliver_off.")
 CFG_FLAG(evil_erase_off, "evil_erase_off", "dev", false, "VOTVCOOP_EVIL_ERASE_OFF",
     "Developer red: never set. Once every player has finished the Evil's ending, nothing is erased: the evil stays on "
     "the drives and the Evil stays, so evil_drill must FAIL.")

@@ -15,6 +15,7 @@
 #include "coop/player/death_revive.h"
 #include "coop/player/level_visit.h"
 #include "coop/player/players_registry.h"
+#include "coop/player/run_end_deliver.h"
 #include "ue_wrap/core/log.h"
 #include "ue_wrap/core/reflection.h"
 #include "ue_wrap/core/reflection_props.h"
@@ -57,6 +58,12 @@ sg::Verdict OnEndPre(const sg::Call& c) {
 bool RefuseQuit(void* author, const wchar_t* via) {
     g_quits.fetch_add(1, std::memory_order_relaxed);
     if (QuitRefuseOff()) return false;
+    const bool diverted = coop::run_end_deliver::Divert(author);  // a client's ending run on the host's copy: sent there
+    coop::run_end_deliver::Finish(author);  // an ending that loops on until a quit is ended here
+    if (diverted) {
+        g_quitsRefused.fetch_add(1, std::memory_order_relaxed);
+        return true;
+    }
     auto& reg = coop::players::Registry::Get();
     const std::wstring cls = author ? R::ClassNameOf(author) : std::wstring(L"?");
     if (author && author != reg.Local() && reg.IsPuppet(author)) {

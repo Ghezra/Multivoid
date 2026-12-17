@@ -91,6 +91,7 @@ std::atomic<long long> g_tSeam{-1}, g_tVerbs{-1}, g_tSession{-1}, g_tDeadOff{-1}
 // Pump-side state, game thread only.
 bool  g_wasDead = false;
 bool  g_lastReviveOk = false;
+uint32_t g_revivesOk = 0;
 coop::shelter_spot::Target g_lastTarget;
 bool  g_reviveRanThisDeath = false;
 uint64_t g_cancelAtMs = 0;
@@ -771,6 +772,7 @@ void Tick(coop::net::Session& session, void* localPawn) {
         g_reviveRanThisDeath = true;
         g_lastReviveOk = RunRevive(session, localPawn);
         if (g_lastReviveOk) coop::revive_protection::Begin(localPawn);
+        if (g_lastReviveOk) ++g_revivesOk;
         if (g_lastReviveOk) coop::evil_ending_sync::OnRevived();  // the Evil's ending, finished by this player
         if (g_lastReviveOk) {
             g_armed.store(false, std::memory_order_release);
@@ -845,6 +847,7 @@ void Watchdog() {
 
 bool ArmedForThisDeath() { return g_armed.load(std::memory_order_acquire); }
 bool LastReviveSucceeded() { return g_lastReviveOk; }
+uint32_t RevivesSucceeded() { return g_revivesOk; }
 coop::shelter_spot::Target LastReviveTarget() { return g_lastTarget; }
 
 uint32_t ScreenCleanupsEnded() { return g_screenCleanupsEnded.load(std::memory_order_relaxed); }

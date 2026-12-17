@@ -33,6 +33,7 @@
 #include "coop/world/weather_redsky.h"
 #include "coop/world/creature_event_relay.h"
 #include "coop/world/weather_badsun.h"
+#include "coop/player/run_end_deliver.h"
 #include "coop/world/evil_ending_sync.h"
 #include "coop/world/weather_sync.h"
 
@@ -344,6 +345,16 @@ bool HandleWorldEvent(const net::Session::ReliableMessage& msg) {
         std::memcpy(&p, msg.payload, sizeof(p));
         if (msg.kind == net::ReliableKind::EvilEnding) coop::evil_ending_sync::OnEnding(p.op);
         else if (p.op == net::kEvilEndDone) coop::evil_ending_sync::OnDone(msg.senderPeerSlot);
+        break;
+    }
+    case net::ReliableKind::RunEndDeliver: {  // HOST->CLIENT -- a run-ending that is this client's (coop/player/run_end_deliver)
+        if (msg.payloadLen != sizeof(net::RunEndDeliverPayload)) {
+            UE_LOGW("event_feed: RunEndDeliver dropped (length %zu)", static_cast<size_t>(msg.payloadLen));
+            break;
+        }
+        net::RunEndDeliverPayload p{};
+        std::memcpy(&p, msg.payload, sizeof(p));
+        coop::run_end_deliver::OnDeliver(p.kind);
         break;
     }
     case net::ReliableKind::CommandRequest: {

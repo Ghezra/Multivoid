@@ -27,6 +27,7 @@
 #include "coop/props/prop_act_families.h"
 #include "coop/props/prop_act_judge.h"
 #include "coop/props/prop_act_state.h"
+#include "coop/player/run_end_deliver.h"
 
 #include "ue_wrap/core/call.h"
 #include "ue_wrap/core/component_calls.h"
@@ -38,6 +39,7 @@
 #include "ue_wrap/facts/function_row.h"
 
 #include <cmath>
+#include <cstring>
 #include <cstdint>
 #include <optional>
 #include <unordered_map>
@@ -403,6 +405,11 @@ sg::Verdict PreUnwise(const sg::Call& c) {
     if (K::IsHost()) {
         const int32_t* const i = K::IntAt(c.object, L"i");
         g_unwiseBefore = i ? *i : 0;
+        static R::ParamOffset sOther(L"OtherActor");
+        const int32_t at = c.function ? sOther.Of(c.function) : -1;
+        void* other = nullptr;
+        if (at >= 0 && c.locals) std::memcpy(&other, c.locals + at, sizeof(other));
+        coop::run_end_deliver::NoteUnwiseHit(c.object, other);   // a fed varg's ending is its thrower's
         return sg::Verdict::Run;
     }
     return PreHostOnly(c);

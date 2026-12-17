@@ -26,6 +26,7 @@ list(APPEND VOTVCOOP_DEV_SOURCES
     src/coop/dev/event_replay_drill.cpp
     src/coop/dev/blink_drill.cpp
     src/coop/dev/evil_drill.cpp
+    src/coop/dev/unwise_drill.cpp
     src/coop/dev/doll_drill.cpp
     src/coop/dev/sibling_drill_more.cpp
     src/coop/dev/entity_probe_36.cpp

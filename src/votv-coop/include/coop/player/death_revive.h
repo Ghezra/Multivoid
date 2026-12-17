@@ -85,6 +85,8 @@ bool ArmedForThisDeath();
 // Did the last revive complete its conjunction? The travel counters live with the seam that
 // sees them (`coop/player/run_end_travel`).
 bool LastReviveSucceeded();
+// Revives that completed their conjunction this process, for a drill to count. Game thread.
+uint32_t RevivesSucceeded();
 
 // Where the last revive put the player and by which rule (`bed` or `kpp-fallback`; kind None before
 // any revive of this session). A drill grades the landing against it. Game thread.

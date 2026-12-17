@@ -74,6 +74,7 @@
 #include "coop/world/church_state_sync.h"  // the angry church's anger and harvests, the host's
 #include "coop/world/world_speed_sync.h"  // a time clock's world speed, the host's
 #include "coop/world/evil_ending_sync.h"  // the Evil's ending, every player's, its evil erased after
+#include "coop/player/run_end_deliver.h"  // a client's run-ending run on the host's copy goes to it
 #include "coop/creatures/nest_feed.h"       // a feed of Wolfgang's egg pile, the host's
 #include "coop/world/anomaly_ask.h"       // a client asks the host to run an Anomalous act
 #include "coop/world/arir_rep_sync.h"   // the Arirals' reputation is the host's
@@ -152,6 +153,7 @@ void Install(coop::net::Session& session) {
     coop::church_state_sync::Install(&session);  // the angry church's anger and harvests
     coop::world_speed_sync::Install(&session);   // a time clock's world speed
     coop::evil_ending_sync::Install(&session);   // the Evil's ending, every player's
+    coop::run_end_deliver::Install(&session);    // a client's run-ending, delivered to it
     coop::nest_feed::Install(&session);       // a feed of Wolfgang's egg pile
     coop::furfur_haunt::Install(&session);   // the player each Furfur haunts
     coop::wolfgang_sync::Install(&session);  // Wolfgang is the host's

@@ -361,6 +361,7 @@ constexpr ClientAuthorship AuthorshipOf(ReliableKind k) {
     case ReliableKind::ChurchState:
     case ReliableKind::WorldSpeed:
     case ReliableKind::EvilEnding:
+    case ReliableKind::RunEndDeliver:
     case ReliableKind::Ping:
     case ReliableKind::SnowballScale:
     case ReliableKind::ChildPropBreak:

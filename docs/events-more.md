@@ -263,6 +263,21 @@ evil: the "evil" rows of its drives, drive boxes, racks and saved signals are bl
 drive, and the Evil is destroyed, so a later evil signal can begin the event again `[V]` (`evil_drill`: the client
 played and finished it, then neither peer held an evil row or an Evil; red `evil_erase_off`, both still did).
 
+## Endings run on the host's copy
+
+A run-ending is the player's it caught. Most catchers already end only their own machine's player: the wisps' red
+sphere and timeline (`wisp_bl_C`, `wisp_w_C`) test `GetPlayerPawn(0)`, the Omega's pant is refused on the putting
+player's own copy (`coop/props/prop_act_omega`), and the key-guarded enders (the screaming corpse, bigEat, the Dry
+Throngler, `prop_physgun_s_C`) are no peer's mirror. The unwise Ariral's varg feed is judged by the host alone
+(`coop/props/prop_act_critter`), so its End and QuitGame revived the host whoever threw the varg. The host now notes the
+varg's thrower (the slot driving it, else the client whose throw it carries); a client's ending is refused on the host
+with no revive, its sting kept off the host, and sent to that client (`RunEndDeliver`), which plays the sting and runs
+its own End, revived at the KPP gate (`coop/player/run_end_deliver`). Its ending sprays vargs in a loop only a quit
+ends, and each varg's hit begins it again: the host destroys the Ariral at the ending's first End and the vargs stay
+`[V]` (`unwise_drill`, the throw counted as slot 1's by `VOTVCOOP_UNWISE_FEEDER`: diverted once, the host not revived,
+the Ariral gone, the client revived once; red `run_end_deliver_off`, the host revived). A real client's throw
+attribution is `[?]`.
+
 ## Known limits
 
 A client's fridge knocks start one network trip after the host's: the host looks at its fridge every frame and sends a

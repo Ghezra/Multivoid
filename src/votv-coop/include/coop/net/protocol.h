@@ -1908,6 +1908,9 @@ enum class ReliableKind : uint16_t {
     // CLIENT->HOST: this client's player finished the Evil's ending (coop/world/evil_ending_sync), op Done. Never
     // relayed. EvilEndingPayload.
     EvilEndDone = 549,
+    // HOST->CLIENT: a run-ending the host's copy of a world thing ran is this client's (coop/player/run_end_deliver): the
+    // client plays its sting and ends its own run, revived at the gate. Never relayed. RunEndDeliverPayload.
+    RunEndDeliver = 550,
     // CLIENT->HOST a glue point its player's glue bottle left on a prop (coop/props/joint_sync): the host judges it and
     // makes it on its copy of that prop, sent to all as GlueBorn. Never relayed; not pre-world. GlueBornPayload.
     GlueAsk = 484,
@@ -4293,6 +4296,14 @@ struct EvilEndingPayload {
     uint8_t pad[3];  // 3 -- 0
 };
 static_assert(sizeof(EvilEndingPayload) == 4, "EvilEndingPayload must be 4 bytes");
+
+// A run-ending delivered to its client (RunEndDeliver).
+inline constexpr uint8_t kRunEndUnwise = 1;  // the unwise Ariral fed a varg
+struct RunEndDeliverPayload {
+    uint8_t kind;    // 1 -- kRunEndUnwise
+    uint8_t pad[3];  // 3 -- 0
+};
+static_assert(sizeof(RunEndDeliverPayload) == 4, "RunEndDeliverPayload must be 4 bytes");
 
 // The host's world speed (WorldSpeed): its global time dilation.
 struct WorldSpeedPayload {

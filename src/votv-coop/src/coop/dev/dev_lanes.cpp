@@ -63,6 +63,7 @@
 #include "coop/dev/holder_drill.h"  // [dev] the own-player items stay on their user
 #include "coop/dev/copy_drill.h"  // [dev] tier-2 classes laid, moved and copied
 #include "coop/dev/tool_drill.h"  // [dev] a plant tool used on a plant
+#include "coop/dev/unwise_drill.h"  // [dev] the unwise Ariral's ending is its thrower's
 #include "coop/dev/evil_drill.h"  // [dev] the Evil's ending, every player's
 #include "coop/dev/blink_drill.h"  // [dev] a blinking lamp's flicker is the host's
 #include "coop/dev/quit_drill.h"  // [dev] the game closing itself in a session
@@ -435,6 +436,7 @@ void EndSession() {
     coop::dev::holder_drill::OnDisconnect();  // [dev] the arms belong to one session
     coop::dev::copy_drill::OnDisconnect();  // [dev] the laid props belong to one session
     coop::dev::tool_drill::OnDisconnect();  // [dev] the planted bush belongs to one session
+    coop::dev::unwise_drill::OnDisconnect();  // [dev] its steps belong to one session
     coop::dev::evil_drill::OnDisconnect();  // [dev] its steps belong to one session
     coop::dev::blink_drill::OnDisconnect();  // [dev] its steps belong to one session
     coop::dev::quit_drill::OnDisconnect();  // [dev] its steps belong to one session
@@ -652,6 +654,7 @@ void TickDrills(coop::net::Session& session) {
     coop::dev::holder_drill::Tick(&session);  // [dev] the holder drill (a latched read when off)
     coop::dev::copy_drill::Tick(&session);  // [dev] the copy drill (a latched read when off)
     coop::dev::tool_drill::Tick(&session);  // [dev] the plant tool drill (a latched read when off)
+    coop::dev::unwise_drill::Tick(&session);  // [dev] the unwise drill (a latched read when off)
     coop::dev::evil_drill::Tick(&session);  // [dev] the evil drill (a latched read when off)
     coop::dev::blink_drill::Tick(&session);  // [dev] the blink drill (a latched read when off)
     coop::dev::quit_drill::Tick(&session);  // [dev] the quit drill (a latched read when off)
