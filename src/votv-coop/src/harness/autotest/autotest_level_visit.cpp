@@ -28,6 +28,7 @@
 #include "coop/player/players_registry.h"
 #include "coop/player/puppet_events.h"
 #include "coop/player/remote_player.h"
+#include "coop/player/shelter_spot.h"
 #include "coop/session/rig_verdict.h"
 #include "harness/screenshot.h"
 #include "ue_wrap/actors/vitals.h"
@@ -552,12 +553,15 @@ bool Return(const Plan& p, const Now& before) {
     const bool pockets = n.inventory == before.inventory;
     if (!kept) return Emit("back", Res::Fail, "the hand item did not come back");
     if (!pockets) return Emit("back", Res::Fail, "the pockets changed");
-    // Any end of a dimension, a death there too, puts the player back where it set off (not the revive spot).
+    // Any end of a dimension, a death there too, puts the player back where it set off; the clock of one with no way
+    // out (wait) wakes it at the shelter spot.
     const auto* dim = coop::level_visit_maps::Find(std::wstring(p.map.begin(), p.map.end()));
-    const float away = std::hypot(n.at.X - before.at.X, n.at.Y - before.at.Y);
+    coop::shelter_spot::Target t{coop::shelter_spot::Kind::None, before.at.X, before.at.Y, before.at.Z};
+    if (dim && dim->limitSec && p.end == "wait") OnGameThread([&t] { t = coop::shelter_spot::WakeSpot(Me()); });
+    const float away = std::hypot(n.at.X - t.x, n.at.Y - t.y);
     if (p.start == "call" && dim && dim->kind == coop::level_visit_maps::Kind::Dimension && away > 200.f)
         return Emit("back", Res::Fail, "the dimension's end left the player " + std::to_string(static_cast<int>(away)) +
-                                           " cm from where it set off");
+                                           " cm from where it should wake");
     if (!viewed) return Emit("back", Res::Invalid, "back in the world the view did not settle on the player");
     return Emit("back", Res::Pass, "back in the world with what it carried, its view its own throughout");
 }

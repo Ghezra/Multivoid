@@ -11,6 +11,7 @@
 #include "coop/player/level_visit_sky.h"
 #include "coop/player/players_registry.h"
 #include "coop/player/run_end_travel.h"
+#include "coop/player/shelter_spot.h"
 #include "coop/player/puppet_events.h"
 #include "coop/player/puppet_hide.h"
 
@@ -101,6 +102,7 @@ uint8_t g_gameMode = 0;    // and its game mode byte
 LVM::Kind g_kind = LVM::Kind::Clip;
 uint32_t g_limitSec = 0;   // the visit's own clock (a dimension with no way out), from the player's arrival
 ULONGLONG g_inAtMs = 0;
+bool g_endByClock = false;  // the clock ended it: the player wakes where a new player starts (the gate, or the bed)
 // A death in a dimension: the place its revive puts the player (where the trip set off), until the revive takes it.
 bool g_deathHomePending = false;
 ue_wrap::FVector g_deathHome{};
@@ -520,7 +522,13 @@ void Finish(bool revive, const wchar_t* why) {
     // A dimension's end is no death: the player goes back where it set off (the game's next launch continues there).
     // A ragdolled player (sl_place drops its arrival in one) is stood up first, on the map's floor: the teleport moves
     // the capsule only, and the ragdoll's recovery would put it back with the body below the world.
-    const bool home = revive && g_kind == LVM::Kind::Dimension && !HomeOff();
+    const bool home = revive && g_kind == LVM::Kind::Dimension && (g_endByClock || !HomeOff());
+    ue_wrap::FVector to = g_home;
+    if (home && g_endByClock && !HomeOff()) {
+        const coop::shelter_spot::Target t = coop::shelter_spot::WakeSpot(me);
+        to = {t.x, t.y, t.z};
+    }
+    g_endByClock = false;
     bool ragdoll = false, dead = false;
     if (home && me && E::ReadMainPlayerRagdollState(me, ragdoll, dead) && ragdoll)
         UE_LOGI("level_visit: the visitor was ragdolled -- stood up before it goes home (ok=%d)",
@@ -528,10 +536,10 @@ void Finish(bool revive, const wchar_t* why) {
     const bool unloaded = LI::Unload(g_streaming);
     const bool canRevive = revive && !home && coop::death_revive::ReviveAvailable();
     if (canRevive) coop::death_revive::NoteRunEndCancelled(nullptr, L"the visit's end", false);
-    else if (revive && me) Teleport(me, g_home);
+    else if (revive && me) Teleport(me, home ? to : g_home);
     UE_LOGI("level_visit: %ls ended (%ls%ls) -- unloaded=%d, %hs", g_map.c_str(), why, g_endBy.c_str(),
             unloaded ? 1 : 0,
-            home        ? "the player is back where it set off"
+            home        ? (to.X != g_home.X ? "the player wakes at its wake spot" : "the player is back where it set off")
             : canRevive ? "the player is revived in the world"
             : revive    ? "the player is put back where it clipped"
                         : "the player is already back");
@@ -715,6 +723,7 @@ void Tick() {
     }
     if (g_limitSec && ::GetTickCount64() - g_inAtMs > g_limitSec * 1000ULL) {
         g_endBy += L", the visit's " + std::to_wstring(g_limitSec) + L" s";
+        g_endByClock = true;
         return Finish(true, L"the dimension's time");
     }
     // A death in a dimension is its way out, as in the game (the next launch continues from the trip's save): the visit

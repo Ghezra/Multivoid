@@ -573,9 +573,9 @@ Six world objects send a player to a dimension through `lib_C::loadLevel` (`sl_p
 `sl_goop`, `sl_alexpdim`); none comes back in the game, which closes, kills the player or traps it until a reload of the
 trip's save. In a session each is visited in place by its player alone (`coop/player/level_visit`, `level_visit_maps`),
 and its end, its own trip out, the pause menu's quit and a death there all put the player back where it set off `[V]`;
-`sl_goop` and `sl_poopDim` end after five minutes `[V]`, and a ping there is refused locally `[V]` (drill
-`level_visit_drill`, `level_visit_start=call`; reds `level_visit_home_off`, `ping_visit_off`). The caves, the tutorial
-and a placed trigger's level travel as in single player unless the `[dev] sub_level_block` row restores the refusal.
+`sl_goop` and `sl_poopDim` end after five minutes at the KPP gate (the bed in a Bad Sun) `[V]`; a ping there is refused
+`[V]` (drill `level_visit_drill`, `level_visit_start=call`; reds `level_visit_home_off`, `ping_visit_off`). The caves,
+the tutorial and a placed trigger's level travel as in single player unless `[dev] sub_level_block` restores the refusal.
 
 ## Code map
 
