@@ -22,6 +22,7 @@
 #include "coop/props/prop_wire_parity.h"      // PhysFlagsOf: the flags the end edge carries
 #include "coop/props/remote_prop.h"           // IsActorUnderAnyDrive: a peer's held-prop stream
 #include "prop_drive_rows.h"                  // co-located private header (src tree, not include/)
+#include "ue_wrap/core/walk_timer.h"
 #include "ue_wrap/actors/prop.h"
 #include "ue_wrap/core/cached_obj_ref.h"
 #include "ue_wrap/core/hot_path_guard.h"
@@ -643,16 +644,16 @@ static void Tick(coop::net::Session& s) {
 }
 
 void Pump(coop::net::Session& s, bool isHost) {
-    coop::prop_syncer::Tick(s, isHost);   // first: the role for a feeder's Claim, and a client's rows of the props it syncs
-    coop::props::body_push::Tick(s, isHost);   // a feeder: the props a player's body walks into
-    coop::prop_rest_sync::Tick(s, isHost);     // the resting copies put where the host's rest
+    { ue_wrap::ScopedWalkTimer _w{"pd:syncer"}; coop::prop_syncer::Tick(s, isHost); }   // first: the role for a feeder's Claim, and a client's rows of the props it syncs
+    { ue_wrap::ScopedWalkTimer _w{"pd:body_push"}; coop::props::body_push::Tick(s, isHost); }   // a feeder: the props a player's body walks into
+    { ue_wrap::ScopedWalkTimer _w{"pd:rest"}; coop::prop_rest_sync::Tick(s, isHost); }     // the resting copies put where the host's rest
     if (isHost) {
         // The order is the point: a client's rows are judged first, so the row's turn in Tick publishes what
         // this tick admitted, and the apply tick then advances the host's copies they just fed.
-        coop::prop_syncer_host::Admit(s);
-        Tick(s);
+        { ue_wrap::ScopedWalkTimer _w{"pd:admit"}; coop::prop_syncer_host::Admit(s); }
+        { ue_wrap::ScopedWalkTimer _w{"pd:host_tick"}; Tick(s); }
     }
-    coop::prop_drive_stream::TickApplyAndDrive(s);
+    { ue_wrap::ScopedWalkTimer _w{"pd:apply"}; coop::prop_drive_stream::TickApplyAndDrive(s); }
 }
 
 void OnDisconnect() {
