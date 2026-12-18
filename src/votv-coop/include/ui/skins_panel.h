@@ -18,7 +18,7 @@ void Render();
 // Shared by the overlay and texture probe. Present starts the frame even with F1 closed.
 bool BeginPreviewFrame(bool skipWorldRelease, void (*destroy)(void*));
 void RefreshList();
-void* PreviewFor(const std::string& name);
+void* PreviewFor(const std::string& name, bool* unavailable = nullptr);
 enum class UploadResult { None, Stale, Unavailable, Uploaded, Refused };
 UploadResult UploadPreview(coop::skin_thumbnails::Snapshot* observed = nullptr);
 void StageProbeTile(const std::string& name, const std::vector<uint8_t>& bgra);

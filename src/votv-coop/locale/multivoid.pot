@@ -1321,6 +1321,10 @@ msgstr ""
 msgid "Loading the world"
 msgstr ""
 
+#: src/ui/skins_panel.cpp
+msgid "Loading..."
+msgstr ""
+
 #: src/ui/host_save_picker.cpp
 #, c-format
 msgid "Lobby: %1$s%2$s  (max %3$d)"
@@ -2924,6 +2928,10 @@ msgstr ""
 
 #: src/ui/game_build_dialog.cpp
 msgid "UNTESTED GAME VERSION"
+msgstr ""
+
+#: src/ui/skins_panel.cpp
+msgid "Unavailable"
 msgstr ""
 
 #: src/ui/host_window_details.cpp

@@ -1036,6 +1036,9 @@ msgstr "[[Link]]"
 msgid "Loading the world"
 msgstr "[[Loading the world]]"
 
+msgid "Loading..."
+msgstr "[[Loading...]]"
+
 #, c-format
 msgid "Lobby: %1$s%2$s  (max %3$d)"
 msgstr "[[Lobby: %1$s%2$s  (max %3$d)]]"
@@ -2274,6 +2277,9 @@ msgstr "[[UI size]]"
 
 msgid "UNTESTED GAME VERSION"
 msgstr "[[UNTESTED GAME VERSION]]"
+
+msgid "Unavailable"
+msgstr "[[Unavailable]]"
 
 msgid "Unknown"
 msgstr "[[Unknown]]"

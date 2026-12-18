@@ -2,7 +2,6 @@
 
 #include "coop/config/config.h"
 #include "coop/config/config_registry.h"
-#include "coop/dev/frame_gaps.h"
 #include "coop/player/client_model.h"
 #include "coop/player/local_body.h"
 #include "coop/player/players_registry.h"
@@ -48,10 +47,15 @@ std::atomic<uint64_t> g_generation{1}, g_worldGeneration{1};
 std::atomic<bool> g_accepting{false};
 std::atomic<ProbeFault> g_fault{ProbeFault::None};
 std::atomic<bool> g_poseHeld{false};
+std::atomic<uint64_t> g_present{0};
+std::atomic<bool> g_closePending{false};
+std::atomic<StudioEvent> g_event{StudioEvent::None};
+Clock::time_point g_requestedAt;  // protected by g_mailbox
 
 struct Studio {
     ue_wrap::CachedObjRef body, capture, keyLight, fillLight, target, native;
     ue_wrap::GcPin targetPin;
+    std::vector<uint8_t> depth;
     std::string posedAppearance;
     uint64_t generation = 0;
     bool hasFace = false;
@@ -62,15 +66,26 @@ Studio g_studio;
 std::optional<Snapshot> g_work;
 Clock::time_point g_deadline;
 constexpr auto kReadyBudget = std::chrono::seconds(5);
+constexpr auto kIdleBudget = std::chrono::seconds(5);
+uint64_t g_nextPass = 0;  // survives a refresh, a failed pass and studio recreation
 
 // Far beyond gameplay view, above KillZ and within UE4's world bounds.
 constexpr FVector kStage{0.f, 0.f, 150000.f};
 
-void DestroyStudio() {
+bool DestroyStudio() {
     coop::skin_effects::OnBodyDestroyed(g_studio.body.Raw());
-    if (g_studio.body.Is(g_studio.body.Raw())) E::DestroyActor(g_studio.body.Raw());
+    // The capture and both lights are components owned by the mannequin.
+    const bool released = !g_studio.body.Is(g_studio.body.Raw()) || E::DestroyActor(g_studio.body.Raw());
+    if (!released) UE_LOGW("skin_thumbnails: studio actor destruction did not dispatch");
     if (g_studio.target.Is(g_studio.target.Raw())) C::ReleaseTarget(g_studio.target.Raw());
     g_studio = {};
+    return released;
+}
+
+void RetireStudio(StudioEvent reason) {
+    const auto red = reason == StudioEvent::Closed ? "hard_close" : "hard_idle";
+    const bool released = ProbeArm() != red && DestroyStudio();
+    g_event = released && !g_studio.targetPin.Held() ? reason : StudioEvent::Retained;
 }
 
 void ResetStudio() {
@@ -93,6 +108,7 @@ void WorldChanged() noexcept {
 void* StudioMesh() { return P::GetNativeBodyMeshComponent(g_studio.body.Get()); }
 
 bool SpawnStudio(void* native, void* anim) {
+    g_event = StudioEvent::None;
     bool collisionOff = false;
     void* body = P::SpawnPuppet(kStage, native, anim, [](void* ctx, void* actor) {
         *static_cast<bool*>(ctx) = E::SetActorEnableCollision(actor, false);
@@ -173,7 +189,7 @@ const char* ReadPass(void* cap, void* target, C::Source source, std::vector<uint
     return nullptr;
 }
 
-const char* Capture(Snapshot& out, void* mesh) {
+const char* FrameStudio(const Snapshot& out, void* mesh) {
     FVector origin{}, extent{};
     void* cap = g_studio.capture.Get();
     void* keyLight = g_studio.keyLight.Get();
@@ -212,22 +228,62 @@ const char* Capture(Snapshot& out, void* mesh) {
     }
     if (!coop::skin_effects::AddCapturePrimitives(g_studio.body.Raw(), cap)) return "skin effect capture failed";
 
-    out.presentSerial = coop::dev::frame_gaps::Serial();
-    const auto start = Clock::now();
-    std::vector<uint8_t> depth;
-    if (const char* why = ReadPass(cap, target, C::Source::DeviceDepth, depth, out.readbackMs)) return why;
-    if (const char* why = ReadPass(cap, target, C::Source::FinalColorLdr, out.bgra, out.readbackMs)) return why;
-    if (!FramePortrait(out, depth)) return "empty studio silhouette";
-    out.captureMs = std::chrono::duration<float, std::milli>(Clock::now() - start).count();
     return nullptr;
+}
+
+void Capture(void* mesh) {
+    // Pump ticks can share a presented frame. Keep the pose, camera and hue fixed
+    // across the nested face camera, device depth and color passes.
+    if (g_present.load() < g_nextPass) return;
+    auto& out = *g_work;
+    auto& depth = g_studio.depth;
+    const auto start = Clock::now();
+    const uint64_t spacing = ProbeArm() == "skins_pacing" ? 0 : kPassSpacing;
+    if (depth.empty() && !out.facePresent) {
+        if (g_studio.hasFace) out.facePresent = g_present.load();
+        const char* why = FrameStudio(out, mesh);
+        if (out.facePresent) g_nextPass = g_present.load() + spacing;
+        if (why) return Fail(why);
+        if (out.facePresent) {
+            out.captureMs += std::chrono::duration<float, std::milli>(Clock::now() - start).count();
+            return;
+        }
+    }
+    void* cap = g_studio.capture.Get();
+    void* target = g_studio.target.Get();
+    if (!cap || !target || !g_studio.keyLight.Get() || !g_studio.fillLight.Get())
+        return Fail("capture objects unavailable");
+    if (depth.empty()) {
+        out.depthPresent = g_present.load();
+        const char* why = ReadPass(cap, target, C::Source::DeviceDepth, depth, out.readbackMs);
+        g_nextPass = g_present.load() + spacing;
+        if (why) return Fail(why);
+        if (g_present.load() < g_nextPass) {
+            out.captureMs += std::chrono::duration<float, std::milli>(Clock::now() - start).count();
+            return;
+        }
+    }
+    out.colorPresent = g_present.load();
+    const char* why = ReadPass(cap, target, C::Source::FinalColorLdr, out.bgra, out.readbackMs);
+    g_nextPass = g_present.load() + spacing;
+    if (why) return Fail(why);
+    if (!FramePortrait(out, depth)) return Fail("empty studio silhouette");
+    out.captureMs += std::chrono::duration<float, std::milli>(Clock::now() - start).count();
+    depth.clear();
+    Publish();
 }
 
 }  // namespace
 
+void NotePresent(uint64_t serial) { g_present.store(serial, std::memory_order_relaxed); }
+void ClosePanel() { g_closePending = true; }
+StudioEvent LastStudioEvent() { return g_event.load(); }
+
 bool Request(const std::string& skin, unsigned frame) {
     if (!g_accepting.load(std::memory_order_acquire)) return false;
     std::lock_guard lock(g_mailbox);
-    if (!g_accepting.load(std::memory_order_relaxed) || g_request || g_result) return false;
+    if (!g_accepting.load(std::memory_order_relaxed) || g_closePending || g_request || g_result) return false;
+    g_requestedAt = Clock::now();
     g_request.emplace();
     g_request->skin = skin;
     g_request->frame = frame;
@@ -266,6 +322,18 @@ void OnDisconnect() {
 void Tick() {
     static const bool s_listening = W::AddWorldChangeListener(&WorldChanged);
     (void)s_listening;
+    if (g_closePending.load()) {
+        g_poseHeld = false;
+        g_fault = ProbeFault::None;
+        g_work.reset();
+        {
+            std::lock_guard lock(g_mailbox);
+            g_request.reset();
+            g_result.reset();
+            g_closePending = false;
+        }
+        RetireStudio(StudioEvent::Closed);
+    }
     if (W::CurrentWorldKind() != W::WorldKind::Gameplay) return;
     const auto generation = Generation();
     if (g_studio.generation != generation) {
@@ -275,10 +343,16 @@ void Tick() {
     coop::skins::ResolvePending(2);
     g_accepting.store(true, std::memory_order_release);
     if (!g_work) {
-        std::lock_guard lock(g_mailbox);
-        if (!g_request || g_result || generation != Generation()) return;
-        g_work = g_request;
-        g_deadline = Clock::now() + kReadyBudget;
+        {
+            std::lock_guard lock(g_mailbox);
+            if (g_request && !g_result && generation == Generation()) {
+                g_work = g_request;
+                g_deadline = g_requestedAt + kReadyBudget;
+            } else if (!g_studio.body.Raw() || Clock::now() - g_requestedAt < kIdleBudget) {
+                return;
+            }
+        }
+        if (!g_work) return RetireStudio(StudioEvent::Idle);
     }
     if (g_work->generation != generation) return Publish();
     // A missing pawn or a stalled AnimInstance must not monopolize the mailbox.
@@ -301,10 +375,7 @@ void Tick() {
     if (!body || !mesh) return Fail("studio creation failed");
 
     // Consecutive hues reuse the paused body, face and dress.
-    if (g_studio.posedAppearance == g_work->skin) {
-        if (const char* why = Capture(*g_work, mesh)) return Fail(why);
-        return Publish();
-    }
+    if (g_studio.posedAppearance == g_work->skin) return Capture(mesh);
     P::SeatPoseState pose{};
     if (!g_studio.posePending) {
         g_studio.posedAppearance.clear();
@@ -329,8 +400,8 @@ void Tick() {
     if (!std::isfinite(pose.inStateSec) || !std::isfinite(g_studio.poseStart)) return Fail("invalid pose time");
     if (pose.inAtvState || pose.inStateSec == g_studio.poseStart) return;
     g_studio.posedAppearance = g_work->skin;
-    if (const char* why = Capture(*g_work, mesh)) return Fail(why);
-    Publish();
+    g_studio.posePending = false;
+    Capture(mesh);
 }
 
 }  // namespace coop::skin_thumbnails

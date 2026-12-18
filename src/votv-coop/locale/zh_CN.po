@@ -506,6 +506,9 @@ msgstr ""
 msgid "Loading the world"
 msgstr ""
 
+msgid "Loading..."
+msgstr "加载中..."
+
 #, c-format
 msgid "Looking up %s"
 msgstr ""
@@ -1063,6 +1066,9 @@ msgstr ""
 
 msgid "UI size"
 msgstr ""
+
+msgid "Unavailable"
+msgstr "暂不可用"
 
 msgid "Unknown settings (nothing reads these)"
 msgstr ""

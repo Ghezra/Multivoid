@@ -29,10 +29,14 @@
 namespace ui::skins_panel {
 namespace {
 
+using Clock = std::chrono::steady_clock;
+constexpr auto kRetryDelay = std::chrono::seconds(2);
+
 struct Preview {
     void* srv;
     uint64_t lastVisible;
     ImVec2 uvMin, uvMax;
+    Clock::time_point retryAt{};
 };
 
 namespace thumbs = coop::skin_thumbnails;
@@ -100,7 +104,7 @@ void PublishNamesForResolve(const std::vector<coop::skins::SkinEntry>& entries) 
 }  // namespace
 
 bool BeginPreviewFrame(bool skipWorldRelease, void (*destroy)(void*)) {
-    ++g_frame;
+    thumbs::NotePresent(++g_frame);
     g_uploadedThisFrame = false;
     const uint64_t generation = thumbs::Generation();
     const uint64_t world = thumbs::WorldGeneration();
@@ -121,15 +125,17 @@ void RefreshList() {
 }
 
 static const Preview* FindPreview(const std::string& appearance, bool animate) {
+    const auto now = Clock::now();
     const auto base = coop::skins::BaseSkin(appearance);
     const unsigned count = animate && base == "kerfur_gamer" ? thumbs::kGamerFrames : 1;
     unsigned selected = 0;
     if (count > 1) {
         using namespace std::chrono;
-        const auto ms = duration_cast<milliseconds>(steady_clock::now().time_since_epoch()).count();
+        const auto ms = duration_cast<milliseconds>(now.time_since_epoch()).count();
         selected = static_cast<unsigned>((ms % 1000) * count / 1000);
     }
     const Preview* displayed = nullptr;
+    const Preview* failed = nullptr;
     unsigned missing = count;
     for (unsigned i = 0; i < count; ++i) {
         const auto entry = g_previews.find({appearance, i});
@@ -138,15 +144,22 @@ static const Preview* FindPreview(const std::string& appearance, bool animate) {
             continue;
         }
         entry->second.lastVisible = g_frame;
-        if (entry->second.srv && (!displayed || i == selected)) displayed = &entry->second;
+        if (entry->second.srv) {
+            if (!displayed || i == selected) displayed = &entry->second;
+        } else if (now < entry->second.retryAt) {
+            failed = &entry->second;
+        } else if (missing == count) {
+            missing = i;
+        }
     }
     if (missing < count && !g_upload && coop::skins::UsabilityOf(base) == coop::skins::Usable::Yes)
         thumbs::Request(appearance, missing);
-    return displayed;
+    return displayed ? displayed : failed;
 }
 
-void* PreviewFor(const std::string& appearance) {
+void* PreviewFor(const std::string& appearance, bool* unavailable) {
     const Preview* preview = FindPreview(appearance, true);
+    if (unavailable) *unavailable = preview && !preview->srv;
     return preview ? preview->srv : nullptr;
 }
 
@@ -169,12 +182,21 @@ UploadResult UploadPreview(thumbs::Snapshot* observed) {
     if (!g_upload) return UploadResult::None;
     UploadResult result = UploadResult::Stale;
     if (g_upload->generation == thumbs::Generation()) {
-        if (g_previews.size() == kCacheSize) {
+        static const auto arm = coop::config::ResolveEnum(coop::config_registry::rows::overlay_texture_probe);
+        const FrameKey key{g_upload->skin, g_upload->frame};
+        const auto existing = g_previews.find(key);
+        if (existing != g_previews.end()) {
+            if (existing->second.srv && !g_upload->bgra.empty()) {
+                // Retire this slot before allocating its successor, even in a full Vulkan pool.
+                if (arm != "hard_replace") ui::overlay_backend::DestroyTexture(existing->second.srv);
+                existing->second.srv = nullptr;
+                g_retired = true;
+            }
+        } else if (g_previews.size() == kCacheSize) {
             const auto oldest = std::min_element(g_previews.begin(), g_previews.end(), [](const auto& a, const auto& b) {
                 return a.second.lastVisible < b.second.lastVisible;
             });
-            static const bool leak = coop::config::ResolveEnum(coop::config_registry::rows::overlay_texture_probe) == "hard_lru";
-            if (!leak) ui::overlay_backend::DestroyTexture(oldest->second.srv);
+            if (arm != "hard_lru") ui::overlay_backend::DestroyTexture(oldest->second.srv);
             g_retired |= oldest->second.srv != nullptr;
             g_previews.erase(oldest);
         }
@@ -191,8 +213,11 @@ UploadResult UploadPreview(thumbs::Snapshot* observed) {
             if (!srv) UE_LOGW("skins_panel: thumbnail upload refused for '%s'", g_upload->skin.c_str());
         }
         const auto& frame = *g_upload;
-        g_previews.emplace(FrameKey{frame.skin, frame.frame}, Preview{srv, g_frame, {frame.u, frame.v},
-                                              {frame.u + frame.span, frame.v + frame.span}});
+        if (srv || existing == g_previews.end() || !existing->second.srv) {
+            Preview preview{srv, g_frame, {frame.u, frame.v}, {frame.u + frame.span, frame.v + frame.span}};
+            if (!srv && arm != "hard_retry") preview.retryAt = Clock::now() + kRetryDelay;
+            g_previews.insert_or_assign(key, preview);
+        }
     }
     if (observed) *observed = std::move(*g_upload);
     g_upload.reset();
@@ -263,7 +288,8 @@ void Render() {
         const bool visible = ImGui::IsRectVisible(tileSize);
         const auto appearance = skins::Appearance(e.name, static_cast<skins::Outfit>(selected));
         const Preview* preview = nullptr;
-        if (visible && visiblePreviews < kCacheSize) {
+        const bool inBudget = visiblePreviews < kCacheSize;
+        if (visible && inBudget) {
             const size_t frames = e.name == "kerfur_gamer" ? thumbs::kGamerFrames : 1;
             const bool fits = visiblePreviews + frames <= kCacheSize;
             visiblePreviews += fits ? frames : 1;
@@ -285,6 +311,14 @@ void Render() {
                 const auto color = isCurrent ? ui::palette::kOkTextBright : ImGui::GetStyleColorVec4(ImGuiCol_Text);
                 draw->AddRect(min, max, ImGui::GetColorU32(color), rounding, S(1.5f));
             }
+        } else if (visible) {
+            const char* status = preview || !inBudget ? l10n::T("Unavailable") : l10n::T("Loading...");
+            const ImVec2 size = ImGui::CalcTextSize(status);
+            const float scale = std::min(1.f, (tileW - S(8.f)) / std::max(1.f, size.x));
+            const ImVec2 min = ImGui::GetItemRectMin();
+            const ImVec2 pos{min.x + (tileW - size.x * scale) * .5f, min.y + (tileW - size.y * scale) * .5f};
+            ImGui::GetWindowDrawList()->AddText(ImGui::GetFont(), ImGui::GetFontSize() * scale, pos,
+                                                ImGui::GetColorU32(ImGuiCol_Text), status);
         }
         // Hover -> live mannequin preview of this skin.
         if (ImGui::IsItemHovered()) hoveredName = e.name;

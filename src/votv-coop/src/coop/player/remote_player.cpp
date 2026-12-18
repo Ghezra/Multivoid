@@ -101,8 +101,10 @@ bool RemotePlayer::Spawn(const std::string& skinName, uint8_t peerSlot) {
     // Nor a fall: the display's latches reset, so a peer whose bit is still set is a rising edge at its next pose and rises
     // again on this puppet as a late join.
     ragdoll_.TeardownForDestroy();
-    // Before possession there is no controller or puppet. Allow the native actor lookup then
-    // so the net pump does not repeat the connect edge through boot.
+    // Registry::Local() first (controller-filtered: the genuine local, not a puppet, which is also
+    // a mainPlayer_C); FindObjectByClass as the fallback during the splash and pre-possession
+    // window, where no controller is attached and no puppet exists yet. Without it Spawn failed
+    // every tick through boot and the net pump's retries let the connect-edge cascade balloon RSS.
     void* local = players::Registry::Get().Local();
     if (!local) {
         local = R::FindObjectByClass(P::name::MainPlayerClass);
@@ -120,18 +122,25 @@ bool RemotePlayer::Spawn(const std::string& skinName, uint8_t peerSlot) {
         return false;
     }
 
-    // Spawn in front of the local player until the first wire pose arrives.
+    // The wire carries the source's actor pose; the puppet is written as received. Its first
+    // placement is in front of the local player, so an unreadable one defers the spawn as no player
+    // does.
     ue_wrap::FVector loc{};
     if (!E::TryGetActorLocation(local, loc)) {
         UE_LOGW("RemotePlayer::Spawn: the local mainPlayer_C's location could not be read");
         return false;
     }
 
+    // Placed a couple of metres in front of the local player and facing them, so it is in view at
+    // once; the first real pose snaps away from this placement.
     ue_wrap::FVector fwd = E::GetActorForwardVector(local);
     loc.X += fwd.X * 250.f;
     loc.Y += fwd.Y * 250.f;
 
-    // The local pawn may already wear a custom skin. Use its live mesh only before the native capture.
+    // The kel baseline comes from local_body's pristine capture, not the local pawn's live mesh,
+    // which may itself be skin-swapped (every "dr_kel" puppet would wear our custom skin). The live
+    // read is the fallback only before the capture, a tick or two during which the pawn is still
+    // unswapped.
     void* skin = coop::local_body::NativeBodyMesh();
     if (!skin) skin = Pup::GetMeshPlayerVisibleAsset(local);
     if (!skin) {
@@ -140,7 +149,9 @@ bool RemotePlayer::Spawn(const std::string& skinName, uint8_t peerSlot) {
     }
     void* animClass = Pup::GetMeshPlayerVisibleAnimClass(local);
 
-    // Converter skins use the native skeleton. A missing pak leaves the kel mesh in place.
+    // The puppet wears the skin this peer announced (docs/players.md); every converter pak shares
+    // the kerfurOmegaV1 skeleton, so the local AnimClass drives it. A pak missing on this machine
+    // degrades to the kel baseline.
     if (!coop::client_model::IsNativeSkin(skinName)) {
         if (void* customMesh = coop::client_model::GetSkinMesh(skinName)) {
             skin = customMesh;
@@ -149,8 +160,12 @@ bool RemotePlayer::Spawn(const std::string& skinName, uint8_t peerSlot) {
         }
     }
 
-    // Both mainPlayer_C instances already apply the mesh yaw and capsule offset.
-    // Measuring during BP construction could sink the puppet into the floor.
+    // The puppet transform is the wire pose unchanged, with no actor-level offset: both ends are
+    // mainPlayer_C, so the mesh chains are identical by class. The +Y-forward mesh shim lives
+    // inside mesh_playerVisible's BP-authored relative yaw on both ends (applying it again at the
+    // actor doubled it), and the -halfH mesh Z composes on both. A spawn-time chain measurement
+    // raced the BP construction on a world-fresh client and sank the puppet by halfH into the
+    // floor, where the engine's depenetration fought the per-tick SetActorLocation.
     // The actor is kept, and registered when a slot is given, inside the spawn (OnBeforeFinish), so
     // its BeginPlay sees a registered puppet.
     pendingSlot_ = peerSlot;
@@ -778,7 +793,9 @@ bool RemotePlayer::TryGetHeadPosition(ue_wrap::FVector& out) const {
     const uint64_t now = NowMs();
     const float dz = raw.Z - headAnchorZ_;
     constexpr float kSnapZCm = 200.f;
-    // The negated range also snaps on NaN so the next finite sample heals the filter.
+    // The snap test routes NaN: a NaN bone read must fall into the snap branch (healed the tick the
+    // raw turns finite), not the advance branch, which would poison the anchor forever, since NaN
+    // fails every comparison.
     if (headAnchorAtMs_ == 0 || !(dz >= -kSnapZCm && dz <= kSnapZCm)) {
         headAnchorZ_ = raw.Z;
     } else if (now > headAnchorAtMs_) {

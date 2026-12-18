@@ -279,8 +279,7 @@ void RenderFrameGuarded(const overlay_backend::FrameTarget& t) {
     } __except (EXCEPTION_EXECUTE_HANDLER) {
         UE_LOGE("imgui_overlay: SEH in render frame -- hiding surfaces to protect the render thread");
         g_lastFrameHeldInput = false;  // the handler below publishes the release itself
-        g_visible.store(false, std::memory_order_relaxed);
-        ui::cheat_panes::CancelEventBindCapture();
+        SetVisible(false);
         g_scoreboard.store(false, std::memory_order_relaxed);
         ui::voice_panel::Close();  // re-fault guard, same as the picker/loading below
         ui::server_browser::Close();
@@ -445,11 +444,8 @@ bool HandleWindowMessage(void* hwndRaw, unsigned msg, uintptr_t wParam, intptr_t
     if (msg == WM_KEYDOWN && wParam == ui::overlay_hotkeys::kMenuVk && imguiUp &&
         (MenuOpen() || coop::input::input_owner::MayTakeKey(ui::overlay_hotkeys::kMenuVk))) {
         const bool next = !g_visible.load(std::memory_order_relaxed);
-        g_visible.store(next, std::memory_order_relaxed);
-        if (!next) {
-            ui::cheat_panes::CancelEventBindCapture();
-            ui::ping_key_pane::CancelCapture();
-        }
+        SetVisible(next);
+        if (!next) ui::ping_key_pane::CancelCapture();
         result = 0;
         return true;
     }
@@ -616,6 +612,7 @@ bool Init() {
 }
 
 void OnMilestone(const char* milestone) {
+    if (milestone && std::strcmp(milestone, "hosting") == 0) ui::overlay_texture_probe::OnHosting();
     if (milestone && (std::strcmp(milestone, "hosting") == 0 || std::strcmp(milestone, "world-ready") == 0 ||
                       std::strcmp(milestone, "solo-world") == 0))
         ui::overlay_seams::NoteWorldUp();
@@ -623,7 +620,10 @@ void OnMilestone(const char* milestone) {
 
 void SetVisible(bool visible) {
     g_visible.store(visible, std::memory_order_relaxed);
-    if (!visible) ui::cheat_panes::CancelEventBindCapture();
+    if (!visible) {
+        coop::skin_thumbnails::ClosePanel();
+        ui::cheat_panes::CancelEventBindCapture();
+    }
 }
 // Forced, not g_scoreboard, so it survives the host losing focus to the launching client window
 // (WM_KILLFOCUS clears only the real key).
