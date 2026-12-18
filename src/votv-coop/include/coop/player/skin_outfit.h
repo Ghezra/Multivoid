@@ -25,6 +25,9 @@ struct Layer {
     std::shared_ptr<GamerGlow> glow;
     bool SetDress(void* actor, void* parent, skins::Outfit choice);
     bool StartGamer(void* visible, void* body);
+    bool captureOnly = false;
+    void ReleaseCapture();
+    bool PaintCapture(void* actor, double phase);
     bool Paint(void* actor, std::chrono::steady_clock::time_point now);
 };
 

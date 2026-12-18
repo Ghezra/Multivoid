@@ -40,6 +40,7 @@
 #include "ui/overlay_diag.h"
 #include "ui/overlay_test_arm.h"
 #include "ui/overlay_texture_probe.h"
+#include "ui/skins_panel.h"
 #include "ui/overlay_cursor.h"
 #include "ui/fonts.h"
 #include "ui/scale.h"
@@ -86,6 +87,7 @@ HWND    g_hwnd    = nullptr;
 // and the cursor transition runs only inside a built frame, so the frame after the surface closes must still
 // be built to publish the release; this keeps the render gate open for exactly that one. Render thread only.
 bool    g_lastFrameHeldInput = false;
+bool    g_drainingSkinTextures = false;
 
 std::atomic<bool> g_installed{false};   // hooks installed
 std::atomic<bool> g_imguiReady{false};  // first-present init done (backend live)
@@ -277,8 +279,7 @@ void RenderFrameGuarded(const overlay_backend::FrameTarget& t) {
     } __except (EXCEPTION_EXECUTE_HANDLER) {
         UE_LOGE("imgui_overlay: SEH in render frame -- hiding surfaces to protect the render thread");
         g_lastFrameHeldInput = false;  // the handler below publishes the release itself
-        g_visible.store(false, std::memory_order_relaxed);
-        ui::cheat_panes::CancelEventBindCapture();
+        SetVisible(false);
         g_scoreboard.store(false, std::memory_order_relaxed);
         ui::voice_panel::Close();  // re-fault guard, same as the picker/loading below
         ui::server_browser::Close();
@@ -350,9 +351,16 @@ void OverlayFrame(const overlay_backend::FrameTarget& t) {
     // ready present whatever the other operands say (a short-circuited operand is never evaluated).
     const bool imguiReady = g_imguiReady.load(std::memory_order_acquire);
     const bool probeWantsFrame = imguiReady && ui::overlay_texture_probe::WantsFrame();
+    const bool retiredThumbnails = imguiReady && ui::skins_panel::BeginPreviewFrame(
+        ui::overlay_texture_probe::SkipThumbnailWorldRelease(), &overlay_backend::DestroyTexture);
+    if (retiredThumbnails) g_drainingSkinTextures = true;
+    if (g_drainingSkinTextures) {
+        const auto counts = overlay_backend::CountTextures();
+        g_drainingSkinTextures = counts && counts->releasing != 0;
+    }
     if (imguiReady &&
         (AnyOpen() || ui::hud::IsActive() || coop::join_curtain::IsActive() || g_lastFrameHeldInput ||
-         probeWantsFrame)) {
+         probeWantsFrame || g_drainingSkinTextures)) {
         overlay_backend::EnsureTarget(t);  // recreate the render target after a resize
         RenderFrameGuarded(t);
     }
@@ -436,11 +444,8 @@ bool HandleWindowMessage(void* hwndRaw, unsigned msg, uintptr_t wParam, intptr_t
     if (msg == WM_KEYDOWN && wParam == ui::overlay_hotkeys::kMenuVk && imguiUp &&
         (MenuOpen() || coop::input::input_owner::MayTakeKey(ui::overlay_hotkeys::kMenuVk))) {
         const bool next = !g_visible.load(std::memory_order_relaxed);
-        g_visible.store(next, std::memory_order_relaxed);
-        if (!next) {
-            ui::cheat_panes::CancelEventBindCapture();
-            ui::ping_key_pane::CancelCapture();
-        }
+        SetVisible(next);
+        if (!next) ui::ping_key_pane::CancelCapture();
         result = 0;
         return true;
     }
@@ -590,6 +595,7 @@ bool Init() {
 }
 
 void OnMilestone(const char* milestone) {
+    if (milestone && std::strcmp(milestone, "hosting") == 0) ui::overlay_texture_probe::OnHosting();
     if (milestone && (std::strcmp(milestone, "hosting") == 0 || std::strcmp(milestone, "world-ready") == 0 ||
                       std::strcmp(milestone, "solo-world") == 0))
         ui::overlay_seams::NoteWorldUp();
@@ -597,7 +603,10 @@ void OnMilestone(const char* milestone) {
 
 void SetVisible(bool visible) {
     g_visible.store(visible, std::memory_order_relaxed);
-    if (!visible) ui::cheat_panes::CancelEventBindCapture();
+    if (!visible) {
+        coop::skin_thumbnails::ClosePanel();
+        ui::cheat_panes::CancelEventBindCapture();
+    }
 }
 // Forced, not g_scoreboard, so it survives the host losing focus to the launching client window
 // (WM_KILLFOCUS clears only the real key).

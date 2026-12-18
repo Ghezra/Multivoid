@@ -203,12 +203,12 @@ preference that every surface (plate, chat, scoreboard) reads from one store
 reapplies it on respawn. `skin_registry` lists the stock body, built-in Kerfurs and converter paks by stem. New players roll one of
 four starter scientists. A peer missing a pak sees the stock body. The game downloads no assets from peers. `[RD]`
 
-F1 offers Maid on four Kerfur-O bodies and Gamer. The ini stores the base with optional `:maid` and migrates `kerfur_maid`
-to `kerfur_omega_nc:maid`. Gamer shares a 256 x 256 glow target across bodies and preview, redrawn at about 30 Hz. `[RD]`
-Join, RosterRow and SkinChange carry an outfit byte after the skin (0 none, 1 Maid). The dress follows the visible mesh,
-switches to the simulated mesh during falls, and takes the hurt flash. Gamer's body and face share the hue that tints the
-ears and head ring in `ag`. `[V]` Hiding the dress under the plush in `RisePlush` remains unverified. `[?]`
+F1 offers Maid on four Kerfur-O bodies and Gamer. The ini stores the base with optional `:maid` and migrates `kerfur_maid` to `kerfur_omega_nc:maid`. Live Gamer bodies share a 256 x 256 glow target at about 30 Hz. `[RD]`
+Join, RosterRow and SkinChange carry an outfit byte after the skin (0 none, 1 Maid). The dress follows the visible mesh, switches to the simulated mesh during falls, and takes the hurt flash. `[V]`
+Gamer's body and face share the hue that tints the ears and head ring in `ag`. `[V]` Hiding the dress under the plush in `RisePlush` remains unverified. `[?]`
 The latest skin choice stays queued on send refusal. A failed Gamer material update schedules an appearance rebuild. `[RD]`
+F1 tiles show lit mannequins. Hover shows one in the world. `coop/player/skin_thumbnails` uses a separate glow target and spaces capture passes by at least three presents. Closing F1 or five idle seconds release the studio. `[RD]`
+The 64-texture cache holds ten frames per Gamer outfit at 10 Hz. Travel, disconnect and Refresh list clear it. Stalled poses expire after five seconds. Visible tiles show `Loading...` or `Unavailable` and retry failures after two seconds. `[RD]`
 
 ### Vitals, damage and death
 

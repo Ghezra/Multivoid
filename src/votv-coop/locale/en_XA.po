@@ -409,9 +409,6 @@ msgstr "[[(no description)]]"
 msgid "(no nick)"
 msgstr "[[(no nick)]]"
 
-msgid "(no preview)"
-msgstr "[[(no preview)]]"
-
 msgid "(off while voices play through the game)"
 msgstr "[[(off while voices play through the game)]]"
 
@@ -872,13 +869,6 @@ msgstr "[[Downloading custom content:]]"
 msgid "Downloading the host's world"
 msgstr "[[Downloading the host's world]]"
 
-msgid ""
-"Dr. Kel\n"
-"(default)"
-msgstr ""
-"[[Dr. Kel\n"
-"(default)]]"
-
 msgid "Dream"
 msgstr "[[Dream]]"
 
@@ -1171,6 +1161,9 @@ msgstr "[[Link]]"
 
 msgid "Loading the world"
 msgstr "[[Loading the world]]"
+
+msgid "Loading..."
+msgstr "[[Loading...]]"
 
 #, c-format
 msgid "Lobby: %1$s%2$s  (max %3$d)"
@@ -1624,9 +1617,6 @@ msgstr "[[Press key...]]"
 
 msgid "Press the key while looking at a spot to mark it for every player: a ring that walls do not hide, and an arrow at the screen's edge when it is off screen. Once every 5 seconds. On Alt, only a quick tap of Alt by itself pings, so the game's own Alt keys are left alone."
 msgstr "[[Press the key while looking at a spot to mark it for every player: a ring that walls do not hide, and an arrow at the screen's edge when it is off screen. Once every 5 seconds. On Alt, only a quick tap of Alt by itself pings, so the game's own Alt keys are left alone.]]"
-
-msgid "Preview tile = <skin name>.png/.bmp beside the pak."
-msgstr "[[Preview tile = <skin name>.png/.bmp beside the pak.]]"
 
 msgid "Prop"
 msgstr "[[Prop]]"
@@ -2494,6 +2484,9 @@ msgstr "[[UI size]]"
 
 msgid "UNTESTED GAME VERSION"
 msgstr "[[UNTESTED GAME VERSION]]"
+
+msgid "Unavailable"
+msgstr "[[Unavailable]]"
 
 msgid "Unknown"
 msgstr "[[Unknown]]"

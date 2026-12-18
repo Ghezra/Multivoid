@@ -15,6 +15,9 @@
 
 namespace ui::overlay_texture_probe {
 
+bool SkipThumbnailWorldRelease();
+void OnHosting();
+
 // True while the probe is armed and has no verdict yet, so the overlay builds frames for it even with no
 // surface open. Render thread only.
 bool WantsFrame();

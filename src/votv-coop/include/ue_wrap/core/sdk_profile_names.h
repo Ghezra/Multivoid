@@ -309,6 +309,15 @@ inline constexpr const wchar_t* DetachFromControllerFn = L"DetachFromControllerP
 // SetSkeletalMesh is owned by USkinnedMeshComponent and SetAnimClass by USkeletalMeshComponent;
 // FindFunction does not climb to super, so each resolves from its own class.
 inline constexpr const wchar_t* SkeletalMeshComponentClass = L"SkeletalMeshComponent";
+inline constexpr const wchar_t* SceneCaptureComponent2DClass = L"SceneCaptureComponent2D";
+inline constexpr const wchar_t* PointLightComponentClass = L"PointLightComponent";
+inline constexpr const wchar_t* LightComponentClass = L"LightComponent";
+inline constexpr const wchar_t* CaptureSceneFn = L"CaptureScene";
+inline constexpr const wchar_t* ClearShowOnlyComponentsFn = L"ClearShowOnlyComponents";
+inline constexpr const wchar_t* ShowOnlyComponentFn = L"ShowOnlyComponent";
+inline constexpr const wchar_t* SceneCaptureComponentClass = L"SceneCaptureComponent";
+inline constexpr const wchar_t* SetLightingChannelsFn = L"SetLightingChannels";
+inline constexpr const wchar_t* GetComponentBoundsFn = L"GetComponentBounds";
 inline constexpr const wchar_t* SkinnedMeshComponentClass = L"SkinnedMeshComponent";
 inline constexpr const wchar_t* SetSkeletalMeshFn = L"SetSkeletalMesh";   // USkinnedMeshComponent
 inline constexpr const wchar_t* SetMasterPoseComponentFn = L"SetMasterPoseComponent";

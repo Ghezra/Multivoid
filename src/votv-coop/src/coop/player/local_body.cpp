@@ -132,9 +132,6 @@ void Install(coop::net::Session* session) {
 
 void Tick() {
     UE_ASSERT_GAME_THREAD("local_body::Tick");
-    // A FEW PER TICK, because this is the only game-thread pass the skin picker has and
-    // the picker draws off-thread. Self-limiting: each entry is asked once per scan.
-    coop::skins::ResolvePending(2);
     void* local = coop::players::Registry::Get().Local();
     if (g_pawn && g_pawn != local) coop::skin_effects::OnBodyDestroyed(g_pawn);
     if (!local) {

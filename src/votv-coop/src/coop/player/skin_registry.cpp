@@ -210,25 +210,12 @@ const std::vector<SkinEntry>& Entries(bool rescan) {
     if (g_scanned && !rescan) return g_entries;
     g_scanned = true;
     g_entries.clear();
-    g_entries.push_back({kNativeSkinName, L""});  // the stock body is always offered
+    g_entries.push_back({kNativeSkinName});
 
     const std::vector<std::wstring> dirs = PakDirs();
 
-    // Builtin kerfur skins: always offered (game assets, no pak). Preview tile =
-    // the same sidecar convention, looked up across the pak dirs by skin name.
     std::error_code ec;
-    for (const auto& b : kBuiltinSkins) {
-        std::wstring preview;
-        for (const std::wstring& dirW : dirs) {
-            for (const wchar_t* pext : {L".png", L".bmp"}) {
-                fs::path cand = fs::path(dirW) / b.name;
-                cand += pext;
-                if (fs::is_regular_file(cand, ec)) { preview = cand.wstring(); break; }
-            }
-            if (!preview.empty()) break;
-        }
-        g_entries.push_back({b.name, std::move(preview)});
-    }
+    for (const auto& b : kBuiltinSkins) g_entries.push_back({b.name});
 
     if (dirs.empty()) {
         UE_LOGW("skin_registry: no LogicMods pak subdirectory found -- dr_kel + builtins only");
@@ -269,25 +256,13 @@ const std::vector<SkinEntry>& Entries(bool rescan) {
                     if (std::find(seen.begin(), seen.end(), member) != seen.end())
                         continue;
                     seen.push_back(member);
-                    std::wstring preview;
-                    for (const wchar_t* pext : {L".png", L".bmp"}) {
-                        fs::path cand = p.parent_path() / member;
-                        cand += pext;
-                        if (fs::is_regular_file(cand, ec)) { preview = cand.wstring(); break; }
-                    }
-                    g_entries.push_back({std::move(member), std::move(preview)});
+                    g_entries.push_back({std::move(member)});
                 }
                 continue;
             }
             if (std::find(seen.begin(), seen.end(), stem) != seen.end()) continue;
             seen.push_back(stem);
-            // Preview tile = sibling <stem>.png or <stem>.bmp (user convention).
-            std::wstring preview;
-            for (const wchar_t* pext : {L".png", L".bmp"}) {
-                fs::path cand = p; cand.replace_extension(pext);
-                if (fs::is_regular_file(cand, ec)) { preview = cand.wstring(); break; }
-            }
-            g_entries.push_back({std::move(stem), std::move(preview)});
+            g_entries.push_back({std::move(stem)});
         }
     }
     UE_LOGI("skin_registry: %zu skin(s) catalogued (incl. dr_kel) across %zu LogicMods subdir(s)",

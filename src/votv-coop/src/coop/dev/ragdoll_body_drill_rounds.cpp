@@ -52,7 +52,7 @@ bool AmDriver(int round) { return DriverIsHost(round) == IsHost(); }
 int DriverSlot(int round) { return DriverIsHost(round) ? 0 : 1; }
 int ViewerSlot(int round) { return DriverIsHost(round) ? 1 : 0; }
 // The skin worn before the round's fall (the mid-fall round keeps the pak skin of the round before it).
-const char* SkinFor(int round) { return kSkins[round == 1 ? 0 : 1]; }
+const char* SkinFor(int round) { return kSkins[round == 1 || ArmOf() == Arm::HardPlush ? 0 : 1]; }
 
 void StartRound(int round) {
     g_round = round;
@@ -86,7 +86,7 @@ void Advance() {
 ViewSpec SpecFor(int round) {
     ViewSpec s;
     s.slot = DriverSlot(round);
-    s.plush = ArmOf() == Arm::Plush;
+    s.plush = ArmOf() == Arm::Plush || ArmOf() == Arm::HardPlush;
     // The follow arm judges what it exists for, the pull: the body's place at the end. Its body is pulled across 3 m, and that
     // pull is a long write run by design, so the follow's rest is not judged on it; that is the body arm's job.
     s.judgeMotion = !s.plush && ArmOf() != Arm::Follow;
@@ -107,12 +107,14 @@ void ViewerTick() {
     const int r = g_round, driver = DriverSlot(r);
     if (!g_armed) {
         // The skin arm: the puppet wears the skin the sender asked for before the sender falls (a pak skin loads late).
-        if (ArmOf() == Arm::Skin && coop::puppet_drive::Puppet(driver).AppliedSkin() != SkinFor(r)) {
+        if ((ArmOf() == Arm::Skin || ArmOf() == Arm::HardPlush) && coop::puppet_drive::Puppet(driver).AppliedSkin() != SkinFor(r)) {
             if (NowMs() - g_roundMs > kSkinBoundMs) Invalid("the puppet never wore the skin %s", SkinFor(r));
             return;
         }
         auto& puppet = coop::puppet_drive::Puppet(driver);
         if (!puppet.valid() || puppet.IsRagdollDisplayed()) return;
+        if (ArmOf() == Arm::HardPlush &&
+            !CheckDress(puppet.actor(), ue_wrap::puppet::GetMeshPlayerVisibleComponent(puppet.actor()), true)) return;
         if (ArmOf() == Arm::Skin && r == 1) {
             void* dress = coop::skin_effects::OutfitComponent(puppet.actor());
             if (!CheckDress(puppet.actor(), ue_wrap::puppet::GetMeshPlayerVisibleComponent(puppet.actor()), true)) return;
@@ -132,13 +134,15 @@ void ViewerTick() {
     if (ViewTake(ViewEvent::Risen)) {
         auto& puppet = coop::puppet_drive::Puppet(driver);
         if (ArmOf() == Arm::Skin && r == 1 && !CheckDress(puppet.actor(), puppet.OwnFallenMesh(), true)) return;
+        if (ArmOf() == Arm::HardPlush &&
+            !CheckDress(puppet.actor(), ue_wrap::puppet::GetMeshPlayerVisibleComponent(puppet.actor()), false)) return;
         Tell(Word::Risen, driver, r);
     }
     if (ViewTake(ViewEvent::Enough)) Tell(Word::Enough, driver, r);
     ViewTake(ViewEvent::Ended);
     if (ViewTake(ViewEvent::Recovered)) {
         auto& puppet = coop::puppet_drive::Puppet(driver);
-        if (ArmOf() == Arm::Skin && r != 2 &&
+        if (((ArmOf() == Arm::Skin && r != 2) || ArmOf() == Arm::HardPlush) &&
             !CheckDress(puppet.actor(), ue_wrap::puppet::GetMeshPlayerVisibleComponent(puppet.actor()), true)) return;
         Tell(Word::Done, driver, r);
         Advance();
@@ -151,7 +155,7 @@ void ViewerTick() {
 // (once, by the game's own teleport) before the first of them.
 bool Prepare(int r) {
     void* const local = Local();
-    if (ArmOf() == Arm::Skin) {
+    if (ArmOf() == Arm::Skin || ArmOf() == Arm::HardPlush) {
         if (!g_skinAsked) {
             g_skinAsked = true;
             if (!g_skinSaved) {

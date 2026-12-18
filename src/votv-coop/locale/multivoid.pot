@@ -502,10 +502,6 @@ msgstr ""
 msgid "(no nick)"
 msgstr ""
 
-#: src/ui/skins_panel.cpp
-msgid "(no preview)"
-msgstr ""
-
 #: src/ui/voice_panel.cpp
 msgid "(off while voices play through the game)"
 msgstr ""
@@ -1112,12 +1108,6 @@ msgstr ""
 msgid "Downloading the host's world"
 msgstr ""
 
-#: src/ui/skins_panel.cpp
-msgid ""
-"Dr. Kel\n"
-"(default)"
-msgstr ""
-
 #: src/coop/dev/event_trigger.cpp
 msgid "Dream"
 msgstr ""
@@ -1493,6 +1483,10 @@ msgstr ""
 
 #: src/ui/loading_screen.cpp
 msgid "Loading the world"
+msgstr ""
+
+#: src/ui/skins_panel.cpp
+msgid "Loading..."
 msgstr ""
 
 #: src/ui/host_save_picker.cpp
@@ -2081,10 +2075,6 @@ msgstr ""
 
 #: src/ui/ping_key_pane.cpp
 msgid "Press the key while looking at a spot to mark it for every player: a ring that walls do not hide, and an arrow at the screen's edge when it is off screen. Once every 5 seconds. On Alt, only a quick tap of Alt by itself pings, so the game's own Alt keys are left alone."
-msgstr ""
-
-#: src/ui/skins_panel.cpp
-msgid "Preview tile = <skin name>.png/.bmp beside the pak."
 msgstr ""
 
 #: src/coop/dev/event_trigger.cpp
@@ -3209,6 +3199,10 @@ msgstr ""
 
 #: src/ui/game_build_dialog.cpp
 msgid "UNTESTED GAME VERSION"
+msgstr ""
+
+#: src/ui/skins_panel.cpp
+msgid "Unavailable"
 msgstr ""
 
 #: src/ui/host_window_details.cpp
