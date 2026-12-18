@@ -14,13 +14,17 @@
 #include "l10n/l10n.h"
 #include "ui/host_session_settings.h"   // step two, what Next opens
 #include "coop/input/input_owner.h"
+#include "ui/game_text.h"
 #include "ui/host_window_details.h"
+#include "ui/host_window_newgame.h"
 #include "ui/host_window_rows.h"
 #include "ui/host_window_conn.h"
 #include "ui/host_window_rules.h"
+#include "ui/native_keys.h"
 #include "ui/native_pointer.h"
 #include "ui/native_screen.h"
 #include "ui/native_screen_page.h"
+#include "ui/native_text_field.h"
 #include "ui/server_browser_native.h"   // CloseNow, the sibling hand-over
 #include "ue_wrap/core/call.h"
 #include "ue_wrap/core/game_thread.h"
@@ -48,9 +52,13 @@ namespace NS = ui::native_screen;
 namespace sm = coop::session_manager;
 namespace sb = ue_wrap::save_browser;
 namespace HR = ui::host_window_rows;
+namespace GT = ui::game_text;
 namespace HD = ui::host_window_details;
 namespace HU = ui::host_window_rules;
 namespace HC = ui::host_window_conn;
+namespace HN = ui::host_window_newgame;
+namespace NK = ui::native_keys;
+namespace TF = ui::native_text_field;
 
 using ue_wrap::FLinearColor;
 using HR::FramedRow;
@@ -120,8 +128,7 @@ NS::HoverTracker g_hover;        // pointer + scroll + settling, shared shape wi
 
 bool  g_prevLmb   = false;
 bool  g_lmbPrimed = false;
-bool  g_prevEsc   = false;
-bool  g_escPrimed = false;
+NK::EscapeEdge g_esc;   // Escape as window messages; a press the name box took is skipped (TF::TookEscapePress)
 uint32_t g_clicksHandled = 0;   // release edges the chrome has read, for a drill that waits on its own click
 
 std::vector<sb::SaveInfo> g_saves;
@@ -169,13 +176,18 @@ void PaintWorldRow(int i) {
                  i < static_cast<int>(g_saves.size()) && g_saves[static_cast<size_t>(i)].versionConflict);
 }
 
-// Every row: for a new list or a new choice, which change what several rows show.
+// The New game panel is the one on screen: New game is chosen and the rules tab is not covering it.
+bool NewGameUp() { return SlotIndex() < 0 && !HU::Shown(); }
+
+// Every row: for a new list or a new choice, which change what several rows show. The New game panel paints only while it
+// is the one on screen.
 void RepaintAll() {
     PaintWorldRow(-1);
     for (int i = 0; i < g_visibleSaves; ++i) PaintWorldRow(i);
     HD::Repaint();
     HU::Repaint();
     HC::Repaint();
+    if (NewGameUp()) HN::Repaint();
 }
 
 // The detail panel for the chosen world, and the rules of the save Next would host. A change of
@@ -210,7 +222,7 @@ bool BuildScreen(void* switcher) {
         return false;
     }
     HD::Forget();   // a retry builds the panels afresh
-    HU::Forget(); HC::Forget();
+    HU::Forget(); HC::Forget(); HN::Forget();
 
     // The shell (the switcher child, the widget tree, the scrim, the centred framed window, the
     // title strip) from the shared kit. No X: the exits are Back and ESC.
@@ -356,7 +368,7 @@ void SyncSaves() {
         SetText(row.a, s.displayName.empty() ? s.slot : s.displayName, kText);
         // The save's mode, and how many backups sit under it.
         char line[96];
-        std::wstring mid = s.modeLabel;
+        std::wstring mid = GT::Mode(s.modeLabel);
         if (!s.backups.empty()) {
             l10n::Fmt(line, sizeof(line), l10n::T("  (+%llu bkp)"),
                       static_cast<unsigned long long>(s.backups.size()));
@@ -407,6 +419,7 @@ void UpdateHover() {
         if (g_hoverRow == -2 && g_hover.Index() >= 0) g_hoverRow = g_hover.Index();
     }
     HC::ResolveHover(resolved, hx, hy);
+    HN::ResolveHover(resolved && NewGameUp(), hx, hy);
     const int prevBackup = HD::Hovered();
     const bool backupChanged = HD::ResolveHover(resolved && saveChosen);
     HU::ResolveHover(resolved, hx, hy);
@@ -424,15 +437,8 @@ void DoNext() {
     sm::SaveChoice c;
     const int sel = SlotIndex();
     if (sel < 0) {
-        c.newGame = true;
-        // A literal nobody typed (SaveChoice::nameIsDerived): without the flag the second New Game
-        // hosted from here died on "slot already exists".
-        c.newName       = "Coop";
-        c.nameIsDerived = true;
-        // Story, as on the other host surface: a NEW game in any other mode needs the native map
-        // picker (cbox_sboxLevel), which this window does not carry. Hosting an EXISTING save of
-        // any mode works, and the joiner then comes up in it.
-        c.mode    = ue_wrap::game_mode::kStory;
+        // The name typed in the panel (or the derived one when it is blank) and the mode chosen there.
+        HN::FillChoice(c);
         HU::FillChoice(nullptr, c);
     } else {
         // The save, or the backup chosen under it: what the details panel shows is what is hosted.
@@ -466,11 +472,21 @@ void DoNext() {
                                                     : sm::Nickname() + "'s game";
     UE_LOGI("host_window_native: NEXT -- world=%s conn=%d name='%s' rules=%zu",
             c.newGame ? "<new game>" : c.slot.c_str(), HC::Mode(), name.c_str(), c.gameRules.size());
+    if (c.newGame)
+        UE_LOGI("host_window_native: NEXT -- new world '%s' (%s) mode=%s", c.newName.c_str(),
+                c.nameIsDerived ? "derived" : "typed", ue_wrap::game_mode::NameOrOrdinal(c.mode).c_str());
     ui::host_session_settings::Open(c, name, HC::Mode());
 }
 
 NS::PageOwner::ShowResult Show();
 void Hide(const char* why);
+
+// The name box's Enter, as an event: Next is what Enter means here. Only while the New game panel is the one on screen,
+// since a callback posted as it closed is stale. Escape in the box only leaves it: the box records that press and
+// PollChrome skips its release.
+void OnNameSubmit(void* /*ctx*/) {
+    if (g_page.Shown() && NewGameUp()) DoNext();
+}
 
 void PollChrome() {
     // A hand's click needs the window in front. A drill's held pointer (ui/native_pointer) is judged against the held
@@ -478,13 +494,14 @@ void PollChrome() {
     // whoever is using the machine.
     if (!ui::native_pointer::Held() && !coop::input::input_owner::IsForeground()) return;
 
-    // The key is the physical one, whichever window is in front: under a drill's held pointer the window may be in the
-    // background, and an Escape pressed in another application is not this window's.
-    const bool escReadable = !ui::native_pointer::Held() || coop::input::input_owner::IsForeground();
-    const bool esc = escReadable && (::GetAsyncKeyState(VK_ESCAPE) & 0x8000) != 0;
-    if (!g_escPrimed) { g_escPrimed = !esc; g_prevEsc = esc; }
-    else if (g_prevEsc && !esc) { g_prevEsc = esc; Hide("ESC"); return; }
-    else g_prevEsc = esc;
+    // Escape goes back on the release of a press that began while the window was live: a window message, so an
+    // Escape pressed in another application never reaches it. A focused name box takes the Escape itself and records
+    // that press's id; its release is skipped here.
+    uint32_t press = 0;
+    if (g_esc.Take(press) && !TF::TookEscapePress(press)) {
+        Hide("ESC");
+        return;
+    }
 
     const bool lmb = ui::native_pointer::LeftDown();   // the OS button, or a drill's posted one
     if (!g_lmbPrimed) { g_lmbPrimed = !lmb; g_prevLmb = lmb; return; }
@@ -504,6 +521,7 @@ void PollChrome() {
     const HU::Click rulesClick = HU::HandleClick(hx, hy);   // the tabs and the rules list
     if (rulesClick != HU::Click::None) { if (rulesClick == HU::Click::Relayout) g_fit.MarkDirty(); return; }
     if (HC::HandleClick(hx, hy)) return;
+    if (NewGameUp() && HN::HandleClick(hx, hy)) return;
     if (g_newGameRow.box && NS::WidgetContains(g_newGameRow.box, hx, hy)) {
         g_selectedSlot.clear(); ResolveSelected(); HD::SelectionChanged(); DropConflictWarning();
         SyncDetails(); RepaintAll(); return;
@@ -546,8 +564,9 @@ void BecameLive() {
     HD::BecameLive();
     HU::BecameLive();
     HC::BecameLive();
+    HN::BecameLive();
     g_hoverRow  = -2;
-    g_escPrimed = false;
+    g_esc.Reset();
     g_lmbPrimed = false;
 }
 
@@ -559,6 +578,7 @@ NS::PageOwner::ShowResult Show() {
     // The old hover is forgotten: reopening does not move the pointer, and the click path reads the
     // index, so a click on inert chrome would select the row the cursor was left over minutes ago.
     BecameLive();
+    HN::Refresh(g_switcher);     // the modes the game offers follow the player's progress: read per showing
     sb::RefreshAsync();          // the list is stale by definition between openings
     SyncSaves();
     DropConflictWarning();       // a warning belongs to one opening
@@ -569,7 +589,10 @@ NS::PageOwner::ShowResult Show() {
     return shown;
 }
 
-void Hide(const char* why) { g_page.Hide(g_switcher, why); }
+void Hide(const char* why) {
+    HN::Blur();   // a hidden field must not keep the keyboard
+    g_page.Hide(g_switcher, why);
+}
 
 bool Armed() {
     static const bool s = coop::config::ResolveFlag(::coop::config_registry::rows::browser_native);
@@ -645,7 +668,7 @@ void OnMenuTick(void* menu, void* switcher) {
         g_backBtn = nullptr; g_hostBtn = nullptr;
         g_newGameRow = FramedRow{};
         g_saveRows.clear();
-        HD::Forget(); HU::Forget(); HC::Forget();
+        HD::Forget(); HU::Forget(); HC::Forget(); HN::Forget();
         g_page.ForgetMenu(); g_buildAttempts = 0; g_savesRev = 0; g_synced = false;
         g_lastStatus.clear();   // the widget it cached is gone with the menu
     }
@@ -678,6 +701,7 @@ void OnMenuTick(void* menu, void* switcher) {
             }
             return;
         }
+        HN::SetSubmitHandler(&OnNameSubmit);
         if (AutoOpenArmed()) {
             UE_LOGW("host_window_native: [dev] host_window_autoopen=1 -- showing without a click");
             // The same hand-over the real door performs: with both dev flags armed the browser
@@ -718,8 +742,10 @@ void OnMenuTick(void* menu, void* switcher) {
     // drawn but answering nothing. A failed read of the index is no evidence of a move (see the page
     // owner), and a hide waiting on one takes the whole tick.
     switch (g_page.Tick(g_switcher, g_root != nullptr)) {
-    case NS::PageOwner::Step::Idle:
     case NS::PageOwner::Step::Closed:
+        HN::Blur();   // whoever closed it, the keyboard goes back to the game
+        return;
+    case NS::PageOwner::Step::Idle:
     case NS::PageOwner::Step::Held:
         return;
     case NS::PageOwner::Step::Revived:
@@ -731,6 +757,7 @@ void OnMenuTick(void* menu, void* switcher) {
 
     SyncSaves();
     HD::Pump();
+    HN::Tick(NewGameUp());   // only while the panel is on screen: a collapsed field keeps its last rect and its focus
     g_fit.Tick(g_frame, g_backBtn, SlotIndex() < 0 ? "new game" : "save details");
     UpdateHover();
     PollChrome();

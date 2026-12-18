@@ -11,6 +11,14 @@ CFG_FLAG(devkeys, "devkeys", "dev", false, nullptr,
     "Enable the developer hotkeys.")
 CFG_STRING(save, "save", "dev", "s_may2026", "VOTVCOOP_SAVE", false,
     "Test framework: the save slot name loaded at auto-start.")
+CFG_STRING(public_master_override, "public_master_override", "dev", "", "VOTVCOOP_DEV_PUBLIC_MASTER", false,
+    "Test framework: the address the Public tab's master answers at instead of the production one "
+    "(host:port, TLS; http:// for a cleartext fixture), so a lab run never contacts the production "
+    "master. Empty means the production master. Read once at start, and only while the dev switch "
+    "([dev] devkeys, with the master switch on) is on, so a player's ini without it never "
+    "redirects the Public tab. An address the client cannot dial leaves the Public slot with none, so nothing "
+    "is contacted and every contact fails where it is made.")
+CFG_ROWFLAGS(public_master_override, kRowAddress)
 CFG_FLAG(fresh_boot, "fresh_boot", "dev", false, "VOTVCOOP_FRESH",
     "Test framework: boot to a fresh new-game state instead of loading a save.")
 CFG_FLAG(menu_autoload, "menu_autoload", "dev", false, "VOTVCOOP_MENU_AUTOLOAD",
@@ -497,9 +505,8 @@ CFG_INT(bind_wait_red, "bind_wait_red", "dev", 0, 0, 1, "VOTVCOOP_BIND_WAIT_RED"
     "Developer red arm: never set. 1 makes the bind wait refuse every hold, so a message for a prop whose bind is "
     "deferred is dropped and counted as never bound, so the drills that count what the wait replayed must fail.")
 CFG_FLAG(window_proc_red, "window_proc_red", "dev", false, "VOTVCOOP_WINDOW_PROC_RED",
-    "Developer red arm: never set. 1 makes game_window_proc never subclass the game window, so no key reaches a "
-    "native text field and the server browser selftest's INPUT TYPE phase must FAIL with \"the characters did not "
-    "arrive\".")
+    "Developer red arm: never set. 1 makes game_window_proc never subclass the game window, so no message reaches the "
+    "overlay's filter: no hotkey, and no Escape for the native screens, which read it as a window message.")
 CFG_FLAG(prop_act_mre_open_off, "prop_act_mre_open_off", "dev", false, "VOTVCOOP_PROP_ACT_MRE_OPEN_OFF",
     "Developer red arm: never set (HOST). 1 makes the host skip rolling the contents of an MRE a client opens or a first "
     "aid kit it unpacks, so the act drill's honest phase must FAIL at the mre step with \"the host processed the commit "
@@ -666,6 +673,10 @@ CFG_INT(atlas_texmax_drill, "atlas_texmax_drill", "dev", 0, 0, 8192,
 CFG_FLAG(l10n_selftest_red, "l10n_selftest_red", "dev", false, "VOTVCOOP_L10N_SELFTEST_RED",
     "The l10n selftest's red arm: one expected plural form is made wrong, so the selftest says FAIL "
     "and the rig's verdict reads it. Changes nothing else.")
+CFG_FLAG(l10n_sink_log, "l10n_sink_log", "dev", false, "VOTVCOOP_L10N_SINK_LOG",
+    "Log each interface text a native screen or the feed drew that did not come through the catalogue "
+    "(`l10n-sink: RAW ...`, once per distinct text). Reads only under ui.language=en_XA, where every looked-up "
+    "line is wrapped in [[ ]]. Changes nothing else.")
 CFG_FLAG(atlas_no_exclude_drill, "atlas_no_exclude_drill", "dev", false,
     "VOTVCOOP_ATLAS_NO_EXCLUDE",
     "Drop GlyphExcludeRanges from every font source, so the faces bake their whole "
@@ -680,13 +691,50 @@ CFG_FLAG(native_ui_probe, "native_ui_probe", "dev", false, "VOTVCOOP_NATIVE_UI_P
     "Diagnostic probe (READ-ONLY): UMG class/function resolution census, donor "
     "residency, the ui_menu switcher child map, and the count of frames presented "
     "while no world exists (decides whether the ImGui overlay substrate is retirable).")
-CFG_FLAG(native_text_probe, "native_text_probe", "dev", false, "VOTVCOOP_NATIVE_TEXT_PROBE",
-    "Diagnostic probe, and it WRITES: adds a UEditableTextBox to the live native "
-    "browser panel, focuses it, POSTS characters into the game window, reads the "
-    "field's own Text back, and removes it. Answers the one fact every native "
-    "text-entry design forks on -- whether Slate routes keystrokes into a hand-wired, "
-    "never-Initialize()d widget tree. Asserts on the TEXT, never on HasKeyboardFocus, "
-    "which was measured lying about a field that was live at the time.")
+CFG_ENUM(native_text_probe, "native_text_probe", "dev", "off", "off|ladder|look", "VOTVCOOP_NATIVE_TEXT_PROBE",
+    "Diagnostic probe, and it WRITES. ladder: adds a UEditableTextBox to the live native "
+    "browser panel once per rung, each time focused a different way (same tick, after "
+    "layout, SetUserFocus, SetInputMode_UIOnlyEx, key-down, none), POSTS characters into "
+    "the game window, reads the field's own Text back, and removes it. Answers which "
+    "way, if any, lets Slate route keystrokes into a hand-wired widget tree. Asserts on "
+    "the TEXT, never on HasKeyboardFocus, which was measured lying about a live field. "
+    "look: names the parts of a text box's style, lists the game's own text boxes, and "
+    "holds three fields on the panel for a screenshot (an unstyled box, one styled from "
+    "a game box, our native text field), then removes them.")
+CFG_FLAG(native_click_probe, "native_click_probe", "dev", false, "VOTVCOOP_NATIVE_CLICK_PROBE",
+    "Diagnostic probe, and it WRITES: adds a Button and an EditableTextBox to the live "
+    "native browser panel, one at a time, clicks them by posted mouse messages (the OS "
+    "cursor is untouched) and removes them. Reads whether a delegate bound to our button "
+    "catches 5 of 5 clicks (and 0 with no bind), and whether the click alone focuses the "
+    "box so posted characters land in it.")
+CFG_FLAG(drill_cursor, "drill_cursor", "dev", false, "VOTVCOOP_DRILL_CURSOR",
+    "Test instrument: while a drill holds its posted-mouse pointer, the game's cursor "
+    "reads (user32 GetCursorPos) answer that point instead of the OS cursor, so Slate "
+    "hovers and completes a click on a posted press and release. The real cursor is "
+    "never moved. Needed by native_click_probe's OnClicked count and any drill that "
+    "clicks a real button.")
+CFG_FLAG(multiplayer_click_drill, "multiplayer_click_drill", "dev", false, "VOTVCOOP_MULTIPLAYER_CLICK_DRILL",
+    "Diagnostic drill, solo at the main menu, with drill_cursor on: walks a posted pointer onto "
+    "the MULTIPLAYER button, presses and releases it, and says "
+    "`rig: VERDICT multiplayer-click PASS` when the server browser opens on the button's own "
+    "click, FAIL when it stays closed after the release.")
+CFG_FLAG(multiplayer_click_bind_off, "multiplayer_click_bind_off", "dev", false,
+    "VOTVCOOP_MULTIPLAYER_CLICK_BIND_OFF",
+    "The multiplayer_click_drill's red arm: the MULTIPLAYER button is injected without binding "
+    "its click, so the posted click opens nothing and the drill says FAIL.")
+CFG_ENUM(text_field_drill, "text_field_drill", "dev", "off", "off|enter|escape", "VOTVCOOP_TEXT_FIELD_DRILL",
+    "Diagnostic drill, solo at the main menu, with drill_cursor on: opens the browser and its Direct connect window, "
+    "clicks the address box with a posted pointer, types 127.0.0.1:1 as posted characters and posts one key. 'enter' "
+    "says `rig: VERDICT text-field PASS` when the screen's confirm reads the typed address (and starts no connection), "
+    "FAIL when the Enter was read and none came. 'escape' says PASS when the box left the keyboard, kept its text and "
+    "the window stayed open with nothing confirmed. Writes nothing to the ini.")
+CFG_FLAG(text_field_commit_off, "text_field_commit_off", "dev", false, "VOTVCOOP_TEXT_FIELD_COMMIT_OFF",
+    "The text_field_drill's red arm: every native text box is built without catching its OnTextCommitted, so Enter and "
+    "Escape reach nobody and the drill says FAIL.")
+CFG_FLAG(text_field_escape_take_off, "text_field_escape_take_off", "dev", false,
+    "VOTVCOOP_TEXT_FIELD_ESCAPE_TAKE_OFF",
+    "The text_field_drill's red arm: a focused native text box that takes an Escape press does not record it, so the "
+    "screen reads the press's release as its own Escape and closes, and the escape arm says FAIL.")
 CFG_FLAG(native_ui_probe_write, "native_ui_probe_write", "dev", false,
     "VOTVCOOP_NATIVE_UI_PROBE_WRITE",
     "RUNG 1 of native_ui_probe, and it WRITES: adds a throwaway UUserWidget to the "
@@ -723,7 +771,7 @@ CFG_ENUM(browser_state_drill, "browser_state_drill", "dev", "off", "off|green|re
     "'rig: VERDICT browser-state'. Writes the switcher index.")
 CFG_ENUM(browser_filter_drill, "browser_filter_drill", "dev", "off", "off|green|red_incompatible|red_locked|red_ini|red_hint",
     "VOTVCOOP_BROWSER_FILTER_DRILL",
-    "Drill (solo, at the main menu, native browser on, browser_autoopen off, net.masters at a master that lists "
+    "Drill (solo, at the main menu, native browser on, browser_autoopen off, net.master_custom at a master that lists "
     "incompatible and locked servers, e.g. tools/fake_master.py --mismatch-every): presses the browser's 'Hide "
     "incompatible' and 'Hide locked' boxes with posted mouse messages and judges that each press leaves both boxes, "
     "the ini file's rows and the list as the master's own rows give. 'green' clears both first, then checks "
@@ -778,10 +826,6 @@ CFG_FLAG(class_resolve_lookup_only, "class_resolve_lookup_only", "dev", false, "
 #include "coop/config/config_registry_rows_dev_week4.inc"
 #include "coop/config/config_registry_rows_dev_week5.inc"
 #include "coop/config/config_registry_rows_dev_week6.inc"
-CFG_FLAG(voice_radio_hold, "voice_radio_hold", "dev", false, "VOTVCOOP_VOICE_RADIO_HOLD",
-    "The radio key counts as held: the radio drill's speaker, with the test tone.")
-CFG_FLAG(voice_radio_jam, "voice_radio_jam", "dev", false, "VOTVCOOP_VOICE_RADIO_JAM",
-    "HOST: the radios are jammed as if an event ran: the radio drill's jam.")
 CFG_FLAG(krampus_park_off, "krampus_park_off", "dev", false, "VOTVCOOP_KRAMPUS_PARK_OFF",
     "Developer red of the entity probe's krampushit (every peer): Krampus is no parked family. A client's copy runs its own "
     "graph and stabs that machine's player, and the host's stab on a puppet is not delivered (coop/creatures/npc_mirror_brain).")

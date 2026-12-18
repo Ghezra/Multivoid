@@ -22,9 +22,11 @@
 #include "ui/server_browser_rows.h"      // the LIST -- rows, identity, hover, selection
 #include "ui/server_browser_tabs.h"      // the master tabs above it
 #include "coop/net/master_slots.h"       // which master a switch landed on, for the notice
-#include "ui/native_text_field.h"        // AnyFocused() -- a focused field owns Escape
+#include "ui/native_keys.h"              // Escape as window messages
+#include "ui/native_text_field.h"        // TookEscapePress() -- a press a focused field took is the field's
 #include "ui/native_pointer.h"            // the left button the release edge reads
-#include "coop/dev/native_text_probe.h"   // the HALT rung: can a native field take text?
+#include "coop/dev/native_text_probe.h"   // the text-box ladder: which focus lets a native field take text?
+#include "coop/dev/native_click_probe.h"   // the click probe: does a posted click reach our button and box?
 #include "coop/dev/browser_filter_drill.h"  // dev drill: the two checkboxes
 #include "coop/dev/browser_resize_drill.h"  // dev drill: the corner grip
 #include "coop/dev/host_window_drill.h"     // dev drill: the hosting window
@@ -93,6 +95,9 @@ void* g_root     = nullptr;   // our UUserWidget
 void* g_scrimW   = nullptr;   // the full-screen scrim -- the thing that absorbs a stray click
 void* g_backBtn  = nullptr;   // BACK, bottom left, the lowest widget of the list's column
 void* g_frame    = nullptr;   // the window's frame, what the fit probe measures against
+// The vertical box under the title, the panel the dev probes add their widgets to: never the rows' list, whose
+// children the rows code reads by index as lobby rows.
+void* g_column   = nullptr;
 // Whether the list's column (the master tabs, the list, the actions, Back) fits the window.
 NS::FitProbe g_fit("server_browser_native", grip::kWindowH);
 // LBUTTON edge state for the chrome poll, primed on Show so the release that opened the screen
@@ -100,10 +105,9 @@ NS::FitProbe g_fit("server_browser_native", grip::kWindowH);
 bool  g_prevLmb   = false;
 bool  g_lmbPrimed = false;
 
-// ESC edge state, primed on the first shown tick so a key already held cannot synthesise a
+// ESC as window messages, primed on the first shown tick so a key already held cannot synthesise a
 // close.
-bool  g_prevEsc   = false;
-bool  g_escPrimed = false;
+ui::native_keys::EscapeEdge g_esc;
 // How long the dev autoopen waits after building before it shows the screen: long enough for
 // the forced collection to run and for an unreferenced tree to be collected. About 60 menu
 // ticks is half a second at this menu's frame rate; the browser scenario budgets 140.
@@ -130,6 +134,7 @@ constexpr uint64_t kRefreshMs    = 5000;
 void SyncRows() {
     rows::Sync();
     panels::Sync(true);
+    ui::server_browser_actions::SyncEnabled();   // Connect and Host follow whether the slot has a master
 }
 
 // Builds the screen once per menu instance. Fail closed: a null donor means no build and a
@@ -244,6 +249,8 @@ bool BuildScreen(void* switcher) {
                            NS::kNativeRingPx, NS::kNativeRingPx,
                            NS::kNativeRingPx, NS::kNativeRingPx);
     }
+    // The sentence a slot with no master shows over its empty list, in the list's own overlay.
+    if (!panels::BuildListNotice(listOvl)) return false;
     U::SetContent(listBox, listOvl);
     NS::AddVFill(leftCol, listBox, 1.f, kFill, kFill);
 
@@ -289,6 +296,7 @@ bool BuildScreen(void* switcher) {
     grip::Build(shell.overlay, g_frame, listBox, g_scrimW, g_fit);
 
     g_root  = root;
+    g_column = col;
     // The list goes to its owner, which also drops every row identity from the menu instance that
     // just died.
     rows::Attach(list);
@@ -309,6 +317,7 @@ bool BuildScreen(void* switcher) {
                     "menu; it will be rebuilt on the next one.", slot);
             ue_wrap::log::Flush();
             g_root = nullptr;   // force a rebuild rather than keep an unreachable tree
+            g_column = nullptr;
             return false;
         }
     }
@@ -322,7 +331,7 @@ bool BuildScreen(void* switcher) {
 NS::PageOwner::ShowResult Show() {
     const NS::PageOwner::ShowResult shown = g_page.Show(g_switcher, g_root != nullptr);
     if (shown != NS::PageOwner::ShowResult::Shown) return shown;
-    g_escPrimed = false;   // re-prime: an ESC held while the screen opens must not close it
+    g_esc.Reset();         // re-prime: an ESC held while the screen opens must not close it
     g_lmbPrimed = false;   // ...and the same for the release that OPENED us
     rows::OnShown();       // ...and the hover, for the same reason: nothing else re-asks
     grip::OnShown();       // the window is held to the screen it is shown on
@@ -398,8 +407,8 @@ bool ReadWindow(WindowReading& out) {
 // header need not learn a second one.
 int HoveredRow() { return rows::HoveredRow(); }
 const char* SelectedRowId() { return rows::SelectedId(); }
-bool SelectedRow(coop::net::lobby::LobbyRow& out, std::string* master) {
-    return rows::Selected(out, master);
+bool SelectedRow(coop::net::lobby::LobbyRow& out) {
+    return rows::Selected(out);
 }
 
 // The status pane owns the notice line; this stays as the entry point the actions call.
@@ -416,7 +425,7 @@ void OnMenuTick(void* menu, void* switcher) {
     if (menu != g_menu) {
         g_menu = menu;
         g_root = nullptr;
-        g_backBtn = nullptr; g_scrimW = nullptr; g_frame = nullptr;
+        g_backBtn = nullptr; g_scrimW = nullptr; g_frame = nullptr; g_column = nullptr;
         grip::Forget();
         ui::server_browser_actions::Forget();
         ui::server_browser_tabs::Forget();
@@ -486,9 +495,12 @@ void OnMenuTick(void* menu, void* switcher) {
     // succeeded.
     selftest::Tick(g_scrimW, rows::Panel(), g_backBtn);
 
-    // The native-text probe, dev-gated and latched; it needs the browser's own panel, the tree
-    // whose behaviour is in question.
-    coop::dev::native_text_probe::Tick(rows::Panel());
+    // The native-text probe, dev-gated and latched, on the window's own column like the click probe: the rows' list is
+    // read by index by the rows code, which asks every child of it for a lobby row's parts.
+    coop::dev::native_text_probe::Tick(g_column);
+    // The click probe, dev-gated and latched, on the window's own column: a widget added to the rows' list is read by
+    // the rows code as a lobby row (RowPartsAt asks it for its content and counts the answer's children).
+    coop::dev::native_click_probe::Tick(g_column);
     // The dev drill of the failed-read hold and the button block; off unless its row is set.
     bsd::Tick(menu, switcher, g_page.Shown());
     // The dev drill of the two checkboxes; off unless its row is set.
@@ -511,7 +523,7 @@ void OnMenuTick(void* menu, void* switcher) {
     case NS::PageOwner::Step::Held:
         return;
     case NS::PageOwner::Step::Revived:
-        g_escPrimed = false;   // the screen just became live -- see either hosting window's
+        g_esc.Reset();         // the screen just became live -- see either hosting window's
         g_lmbPrimed = false;   // BecameLive for why a revive owes these two
         rows::OnShown();
         grip::OnShown();
@@ -528,19 +540,12 @@ void OnMenuTick(void* menu, void* switcher) {
     // ESC closes the screen. The game's own ESC handler is a no-op at our index
     // (ui_menu_C::OnKeyDown casts widgetEnter and tests ActiveWidgetIndex == 0, and both fail
     // here), which is fine for ui_saveSlots with its button_back and stranded the player here.
-    // Polled in this observer rather than in the WndProc detour: one GetAsyncKeyState per menu
-    // tick, no edit to the input path. The key is not swallowed; the game's handler runs too, and
-    // the reconcile above sees a navigation away.
+    // The release edge of a press the window procedure saw (ui/native_keys), taken in this observer: no edit
+    // to the input path. The key is not swallowed; the game's handler runs too, and the reconcile above sees
+    // a navigation away. A press a focused text box took is that box's: one press never acts twice.
     {
-        const bool esc = (::GetAsyncKeyState(VK_ESCAPE) & 0x8000) != 0;
-        if (!g_escPrimed) { g_escPrimed = true; g_prevEsc = esc; }
-        const bool pressEdge = esc && !g_prevEsc;
-        g_prevEsc = esc;
-        // A focused text field owns Escape: GetAsyncKeyState reads the physical key, so consuming
-        // WM_KEYDOWN in the detour would still leave this edge firing, and one press would blur the
-        // field and close the screen. The field's handler turns Escape into "leave the field".
-        if (pressEdge && ui::native_text_field::AnyFocused()) return;
-        if (pressEdge) {
+        uint32_t press = 0;
+        if (g_esc.Take(press) && !ui::native_text_field::TookEscapePress(press)) {
             Hide("ESC");
             return;
         }
@@ -593,7 +598,7 @@ void OnMenuTick(void* menu, void* switcher) {
                     SyncRows();
                     char notice[256];
                     l10n::Fmt(notice, sizeof(notice), l10n::T("Showing the %s server list."),
-                              coop::net::master_slots::Selected().label.c_str());
+                              l10n::Tc("master tab", coop::net::master_slots::Selected().label.c_str()));
                     panels::SetNotice(notice);
                 }
                 return;

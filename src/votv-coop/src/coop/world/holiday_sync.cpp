@@ -5,6 +5,7 @@
 #include "coop/config/config.h"
 #include "coop/config/config_registry.h"
 #include "coop/net/session.h"
+#include "coop/session/world_load_episode.h"
 
 #include "ue_wrap/core/log.h"
 #include "ue_wrap/core/script_gate.h"
@@ -101,10 +102,18 @@ void SayUnknown(const std::string& text) {
             CR::ValueForLog(CR::FindRow("world.holidays"), text).c_str());
 }
 
-// CLIENT, PRE of the gamemode's setJolly: the host's set replaces the body. Only a gameplay world's load takes it: the menu runs
-// the same chain, and is nobody's world.
+// CLIENT, PRE of the gamemode's setJolly: the host's set replaces the body. This body runs inside the gamemode's begin play,
+// before the game mode has said anything: its pin is pushed after the pin that holds the level-name switch and loadObjects,
+// so it runs first (ExecuteUbergraph_mainGamemode, setJolly at 28137 after the pin of 26624), and the world's kind is
+// Unknown whatever the world is, the menu's and preLoad's included, and `editor` is not set yet. So the kind cannot say
+// whose world this is; the session's own fact does: the join's world load is pending (the request that awaits this world's
+// loadObjects, coop/session/world_load_episode), or the world already reads Gameplay. A world the game says is not
+// gameplay, or an undecided one no join is loading (the menu, preLoad), is nobody's world and does not take the set.
 sg::Verdict OnSetJollyPre(const sg::Call& call) {
-    if (SyncOff() || !call.object || !IsClientSession() || !ue_wrap::world_identity::IsGameplayWorldOf(call.object))
+    if (SyncOff() || !call.object || !IsClientSession()) return sg::Verdict::Run;
+    const ue_wrap::world_identity::WorldKind kind = ue_wrap::world_identity::KindOfWorldOf(call.object);
+    if (kind == ue_wrap::world_identity::WorldKind::Other) return sg::Verdict::Run;
+    if (kind != ue_wrap::world_identity::WorldKind::Gameplay && !coop::world_load_episode::AwaitingSaveReplay())
         return sg::Verdict::Run;
     GM::Holidays set;
     std::string text;
@@ -165,7 +174,7 @@ void OnRowChanged() {
         return;
     }
     void* const gm = ue_wrap::world_singleton::Gamemode();
-    if (gm && ue_wrap::world_identity::IsGameplayWorldOf(gm)) WriteExplicit(gm, set);
+    if (gm && ue_wrap::world_identity::KindOfWorldOf(gm) == ue_wrap::world_identity::WorldKind::Gameplay) WriteExplicit(gm, set);
 }
 
 // HOST, game thread, once per session life and again when the row returns to `auto` (or holds a text that is no set): `auto`
@@ -173,7 +182,7 @@ void OnRowChanged() {
 // session starts (harness/world_boot.cpp). False while no gameplay gamemode is up: asked again.
 bool ResolveHostRow(bool dateAgain) {
     void* const gm = ue_wrap::world_singleton::Gamemode();
-    if (!gm || !ue_wrap::world_identity::IsGameplayWorldOf(gm)) {
+    if (!gm || ue_wrap::world_identity::KindOfWorldOf(gm) != ue_wrap::world_identity::WorldKind::Gameplay) {
         static bool s_said = false;
         if (!std::exchange(s_said, true))
             UE_LOGW("holiday_sync: no gameplay gamemode yet at the host's session start -- world.holidays is resolved when one is up (said once)");

@@ -23,6 +23,7 @@ Function FunctionOnKey(uint16_t vk, uint8_t mods) {
         default: break;
     }
     if (vk == coop::voice_chat::PttKey()) return Function::PushToTalk;
+    if (vk == coop::voice_chat::RadioKey()) return Function::Radio;
     if (vk == coop::voice_chat::WhisperKey()) return Function::Whisper;
     if (vk == coop::voice_chat::MuteKey()) return Function::MicMute;
     // The ping key, unless it is the tap of Alt alone: Alt held with a key is no ping.
@@ -37,6 +38,7 @@ const char* Name(Function f) {
         case Function::Chat: return "chat";
         case Function::VoicePanel: return "voice panel";
         case Function::PushToTalk: return "push-to-talk";
+        case Function::Radio: return "radio";
         case Function::Whisper: return "whisper";
         case Function::MicMute: return "microphone mute";
         case Function::Ping: return "ping";

@@ -10,7 +10,6 @@
 #include "coop/player/players_registry.h"
 #include "coop/props/photo_sync.h"
 #include "coop/props/prop_snapshot.h"
-#include "coop/props/tape_sync.h"
 #include "coop/save/join_window_baseline.h"
 #include "coop/save/save_transfer.h"
 
@@ -29,7 +28,6 @@ namespace coop::dev::photo_tape_drill::detail {
 namespace E  = ue_wrap::engine;
 namespace R  = ue_wrap::reflection;
 namespace CR = ue_wrap::class_resolve;
-namespace TS = coop::tape_sync::dev;
 namespace PH = coop::photo_sync::dev;
 
 namespace {
@@ -44,7 +42,6 @@ HS g_h = HS::Start;
 uint32_t g_eid = 0;           // the bottle or the camera dropped
 void* g_spawned = nullptr;
 float g_full = 0.f, g_half = 0.f;
-TS::Counts g_tape;            // the tape lane's counts at the step's start
 PH::Counts g_photo;           // and the photo lane's
 int32_t g_physBefore = 0;
 
@@ -71,118 +68,6 @@ void* Drop(const wchar_t* cls, bool up) {
     if (a && up) ue_wrap::prop::CallSetPropProps(a, false, true, false, false);
     Fact("dropped %ls %s (ok %d)", cls, up ? "20 m above the host, frozen" : "before the host", a ? 1 : 0);
     return a;
-}
-
-// The tape arms: the bottle dropped, at half once it holds an element id.
-void TapeDropped() {
-    g_eid = EidOf(g_spawned);
-    if (!g_eid) {
-        Late("the dropped bottle never took an element id");
-        return;
-    }
-    g_full = Health(g_spawned);
-    if (g_full <= 1.f) {  // its physics impact component is set up by the prop's own init, a tick or more after its birth
-        Late("the bottle's health never read");
-        return;
-    }
-    g_half = g_full * 0.5f;
-    SetHealth(g_spawned, g_half);
-    char buf[96];
-    std::snprintf(buf, sizeof(buf), "t %u %.2f %.2f", g_eid, g_half, g_full);
-    Say(buf);
-    Fact("bottle eid=%u at %.1f of %.1f: said %s", g_eid, g_half, g_full, buf);
-    HGo(HS::WaitReady);
-}
-
-// The judged ask: the tape lane's mended or refused count moved.
-void TapeJudged(bool forged) {
-    const TS::Counts c = TS::Read();
-    if (c.mended > g_tape.mended) {
-        if (forged) return Fail("the host mended a bottle 20 m from the sender (now %.1f)", Health(g_spawned));
-        if (!Near(Health(g_spawned), g_full)) return Fail("the host counted a repair, its bottle reads %.1f", Health(g_spawned));
-        Say("m1");
-        Fact("slot 1's repair mended the host's bottle to %.1f", g_full);
-        HGo(HS::WaitOk1);
-        return;
-    }
-    if (c.refused > g_tape.refused) {
-        if (!forged) return Fail("the host refused slot 1's repair (reason %u)", static_cast<unsigned>(c.lastWhy));
-        if (c.lastWhy != coop::tape_sync::dev::kWhyOutOfReach || c.lastRefusedProp != g_eid)
-            return Invalid("the forged ask was refused for another reason than its reach");
-        if (!Near(Health(g_spawned), g_half)) return Fail("the refused ask left the host's bottle at %.1f", Health(g_spawned));
-        Say("r1");
-        Fact("the forged ask was refused out of reach; the bottle stays at %.1f", g_half);
-        HGo(HS::WaitOk1);
-        return;
-    }
-    Late("the host never judged slot 1's tape ask");
-}
-
-void TapeOwnRepair() {
-    void* const hand = coop::hand_item::LocalHandActor();
-    if (!hand || !R::NameEquals(R::NameOf(R::ClassOf(hand)), kTapeCls)) {
-        Late("the host's hand never held the tape");
-        return;
-    }
-    static R::InstanceOffset s_prop(L"prop");
-    const int32_t off = s_prop.Of(hand);
-    if (off < 0) return Invalid("the tape's prop does not resolve");
-    *reinterpret_cast<void**>(static_cast<char*>(hand) + off) = g_spawned;
-    g_tape = TS::Read();
-    if (!Click(hand)) return Invalid("the host's tape click did not run");
-    if (TS::Read().ownMended == g_tape.ownMended) return Fail("the host's own repair was not sent on (bottle %.1f)", Health(g_spawned));
-    Say("m2");
-    Fact("the host's own tape mended its bottle to %.1f", Health(g_spawned));
-    HGo(HS::WaitOk2);
-}
-
-void TapeStep(coop::net::Session& s) {
-    const bool forged = ArmOf() == Arm::TapeForged;
-    switch (g_h) {
-    case HS::WaitEid:
-        return TapeDropped();
-    case HS::WaitReady:
-        if (!Seen("c1-ready") || (!forged && !Seen("c2-ready"))) {
-            Late("the clients never said they were ready", kWalkBoundMs);
-            return;
-        }
-        g_tape = TS::Read();
-        Say("go1");
-        HGo(HS::WaitJudged);
-        return;
-    case HS::WaitJudged:
-        return TapeJudged(forged);
-    case HS::WaitOk1:
-        if (!Seen("c1-ok1") || (!forged && !Seen("c2-ok1"))) {
-            Late("the clients never read the first repair");
-            return;
-        }
-        if (forged) return Pass("the forged ask from 20 m was refused, the host's bottle stayed at half, the asker's copy was put back");
-        SetHealth(g_spawned, g_half);
-        Say("d2");
-        HGo(HS::WaitDiverged);
-        return;
-    case HS::WaitDiverged:
-        if (!Seen("c1-d2") || !Seen("c2-d2")) {
-            Late("the clients never set their copies to half");
-            return;
-        }
-        if (!coop::dev::drill_hand::TakeIntoHandNow(kTapeRow, kTapeCls)) return Invalid("the host could not take a tape into its hand");
-        HGo(HS::WaitOwnHand);
-        return;
-    case HS::WaitOwnHand:
-        return TapeOwnRepair();
-    case HS::WaitOk2:
-        if (!Seen("c1-ok2") || !Seen("c2-ok2")) {
-            Late("the clients never read the host's own repair");
-            return;
-        }
-        coop::dev::drill_hand::TakeIntoHandNow(L"None", nullptr);
-        return Pass("slot 1's asked repair and the host's own each mended the host's bottle, and both clients' copies took it");
-    default:
-        (void)s;
-        return;
-    }
 }
 
 void PhotoStep(coop::net::Session& s) {
@@ -309,7 +194,7 @@ void HostStart(coop::net::Session& s) {
         HGo(HS::WaitTaken);
         return;
     }
-    if (arm != Arm::TapeForged && arm != Arm::PhotoForged && !SlotSettled(s, 2)) {
+    if (arm != Arm::PhotoForged && !SlotSettled(s, 2)) {
         Late("slot 2 never joined", kJoinBoundMs);
         return;
     }
@@ -319,7 +204,7 @@ void HostStart(coop::net::Session& s) {
         HGo(HS::WaitForged);
         return;
     }
-    g_spawned = Drop(arm == Arm::Photo ? kCamCls : kBottleCls, arm == Arm::TapeForged);
+    g_spawned = Drop(arm == Arm::Photo ? kCamCls : kBottleCls, false);
     if (!g_spawned) return Invalid("the host's drop did not spawn");
     HGo(HS::WaitEid);
 }
@@ -333,9 +218,6 @@ void HostStep(coop::net::Session& s) {
     }
     if (g_h == HS::Start) return HostStart(s);
     switch (ArmOf()) {
-    case Arm::Tape:
-    case Arm::TapeForged:
-        return TapeStep(s);
     case Arm::Photo:
     case Arm::PhotoForged:
         return PhotoStep(s);

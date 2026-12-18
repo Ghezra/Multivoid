@@ -11,13 +11,16 @@
 #include "ue_wrap/core/log.h"
 #include "ue_wrap/core/reflection.h"
 #include "ue_wrap/core/sdk_profile.h"
+#include "ue_wrap/engine/save_level.h"
 #include "ue_wrap/engine/world_identity.h"
 #include "ue_wrap/world/game_mode.h"
 #include "ue_wrap/world/game_rules.h"
 #include "ue_wrap/world/world_singleton.h"
 
+#include <atomic>
 #include <cstdint>
 #include <cstring>
+#include <mutex>
 #include <string>
 #include <utility>
 #include <vector>
@@ -49,6 +52,16 @@ std::wstring g_storySaveSlot;         // campaign identity axis 1: the target sl
 // the cache was built, whether or not any poll saw the gameplay in between.
 void* g_campaignWorld = nullptr;
 int32_t g_campaignWorldIdx = -1;
+
+// The level the cached save opens on, resolved once per campaign: the answer is the save's, which cannot change while the
+// save is cached. The boots' poll asks again every second or so and must not re-walk the registry or re-log.
+std::wstring g_openLevel;
+bool g_openResolved = false;
+std::atomic<bool> g_loadRefused{false};
+// The refusal's reason, written under the mutex before the flag is set, read under it by any thread.
+std::mutex g_refusalMutex;
+std::wstring g_loadRefusal;
+bool g_openRetrySaid = false;   // the one line about an answer that is not there yet, per campaign
 
 // StartFreshGame's pseudo-slot: the blank save is registered under this name, which doubles as
 // that path's campaign identity.
@@ -164,6 +177,39 @@ void ValidateCachedSaveForCampaign(const wchar_t* slot, void* curWorld) {
         g_storySaveIdx = -1;
     }
 }
+
+// The level the cached save opens on, resolved once per campaign by the game's own rule (save_level) and logged once. False when no level can honestly be opened: said as an error with the reason, latched so the poll stops
+// (LoadRefused), and never answered with untitled_1 in the level's place.
+bool PlanOpenLevel(void* save, const wchar_t* slot, std::wstring& level) {
+    if (g_loadRefused.load()) return false;
+    if (!g_openResolved) {
+        ue_wrap::save_level::Opening opening;
+        std::wstring refusal;
+        const ue_wrap::save_level::Result found = ue_wrap::save_level::Resolve(save, opening, refusal);
+        if (found == ue_wrap::save_level::Result::Retry) {
+            // Not a refusal: the game's answer is not there yet, and the next poll asks again.
+            if (!g_openRetrySaid) UE_LOGW("engine_save: slot '%ls' waits to open: %ls", slot, refusal.c_str());
+            g_openRetrySaid = true;
+            return false;
+        }
+        if (found == ue_wrap::save_level::Result::Refused) {
+            UE_LOGE("engine_save: REFUSING to open slot '%ls': %ls", slot, refusal.c_str());
+            {
+                std::lock_guard<std::mutex> lock(g_refusalMutex);
+                g_loadRefusal = refusal;
+            }
+            g_loadRefused.store(true);
+            return false;
+        }
+        g_openLevel = opening.level;
+        g_openResolved = true;
+        UE_LOGI("engine_save: opening level '%ls' for slot '%ls' (%ls) by the game's loadLevel", opening.level.c_str(), slot,
+                opening.why.c_str());
+    }
+    level = g_openLevel;
+    return true;
+}
+
 // The boot poll's two "where are we?" reads, one owner for LoadStorySave and StartFreshGame.
 // Adopted from archhn0madd's Multifoid fork; see docs/credits.md.
 // After a quit to the menu the dying gameplay world and its player corpse stay in GUObjectArray for
@@ -173,7 +219,7 @@ void ValidateCachedSaveForCampaign(const wchar_t* slot, void* curWorld) {
 // cannot hold alive, and the pawn must be live and belong to it. The legacy first-World scan is
 // kept only for the mid-travel window, where that chain cannot answer.
 struct BootWorldView {
-    bool inGameplay;       // (a): a LIVE mainPlayer_C of the CURRENT world, off-origin
+    bool inGameplay;       // (a): a LIVE mainPlayer_C of the CURRENT world, and that world's kind is Gameplay
     bool gameplayLoading;  // (b): a gameplay world is up/loading -> never re-open, wait
     void* curWorld;        // the world phase (c) stamps as the campaign's polling world
 };
@@ -182,22 +228,40 @@ BootWorldView SurveyBootWorld(const char* who) {
     const bool readerUp = !ue_wrap::world_identity::Degraded();
     v.curWorld = readerUp ? ue_wrap::world_identity::CurrentWorld() : nullptr;
 
-    // (a) Already in gameplay: a mainPlayer_C placed in the level, off the origin.
+    const ue_wrap::world_identity::WorldKind kind =
+        readerUp ? ue_wrap::world_identity::CurrentWorldKind()
+                 : ue_wrap::world_identity::WorldKind::Unknown;
+
+    // (a) Already in gameplay: a live mainPlayer_C of the current world, in a world the game's own flags call gameplay.
+    // Where the player stands says nothing: the empty template map (Untitled_0) puts it at the origin for good, because a
+    // blank save's zero playerTransform skips transformToPlayer (mainGamemode.cpp:15960-15970). A saved world's player is
+    // placed by loadObjects, and the begin play's control-flow graph (ExecuteUbergraph_mainGamemode, entry 18325) orders it
+    // after the interface the kind reads, in one synchronous pass: the sequence at 34435 pushes its pins 34656, 35253,
+    // 35390 and 57568 in that order, so 57568 runs first (57573 pushes 59280, the level-name switch; 59468 stores
+    // playerInterface), then pin 35390, whose fall code (35445, save_gameInst valid: JumpTrue 35510) runs 57436 and the
+    // pushed chains back to the push at 35425, loadObjects (40542), which calls transformToPlayer, teleportWObackrooms,
+    // K2_SetActorLocation, none of them latent. The Delay nodes met on the way (42763, 43088, 47620, 47712, 48005, 60748)
+    // are each followed by an EX_PopExecutionFlow (42817, 43142, 47674, 47766, 48059, 60802): the delayed work resumes
+    // elsewhere and the flow goes on to the next pushed pin, so none of them holds loadObjects back; the Delay(0) at 36355
+    // is the bottom of pin 35390's stack and runs after it. This poll is a task that runs only at an outermost dispatch,
+    // never inside that pass, so the kind is Gameplay only once the player is where the game will put it.
     if (void* lp = R::FindObjectByClass(P::name::MainPlayerClass)) {
         const bool pawnLive = R::IsLive(lp);  // fresh-pointer guard BEFORE the WorldOf deref
         void* pawnWorld = (pawnLive && readerUp) ? ue_wrap::world_identity::WorldOf(lp) : nullptr;
         const bool currentWorldPawn =
             pawnLive && (!readerUp || (pawnWorld != nullptr && pawnWorld == v.curWorld));
         if (currentWorldPawn) {
-            FVector p{};
-            if (TryGetActorLocation(lp, p) && std::abs(p.X) + std::abs(p.Y) + std::abs(p.Z) > 100.f) {
-                UE_LOGI("engine: %s -- in gameplay (mainPlayer @ %.0f,%.0f,%.0f)",
-                        who, p.X, p.Y, p.Z);
+            if (kind == ue_wrap::world_identity::WorldKind::Gameplay) {
+                FVector p{};
+                if (TryGetActorLocation(lp, p))
+                    UE_LOGI("engine: %s -- in gameplay (mainPlayer @ %.0f,%.0f,%.0f)", who, p.X, p.Y, p.Z);
+                else
+                    UE_LOGI("engine: %s -- in gameplay (mainPlayer position unread)", who);
                 v.inGameplay = true;
                 return v;
             }
-            // A live current-world pawn at the origin, or one whose location cannot be read, is not
-            // yet placed: fall through to (b).
+            // A live current-world pawn in a world that is not gameplay (the menu, preLoad) or not yet decided:
+            // fall through to (b).
         } else {
             // Throttled: the poll re-runs every second or so and hits the same corpse every time,
             // so the first three and then a periodic heartbeat. Keyed on the corpse's identity, not
@@ -221,18 +285,14 @@ BootWorldView SurveyBootWorld(const char* who) {
         }
     }
     // (b) The gameplay map already up or loading: never re-open, just wait for the player to spawn.
-    const ue_wrap::world_identity::WorldKind kind =
-        readerUp ? ue_wrap::world_identity::CurrentWorldKind()
-                 : ue_wrap::world_identity::WorldKind::Unknown;
     if (kind == ue_wrap::world_identity::WorldKind::Gameplay) {
         v.gameplayLoading = true;
-    } else if (kind == ue_wrap::world_identity::WorldKind::Unknown) {
-        // Mid-travel, or a degraded chain: the legacy reader, where the dying gameplay world is the
-        // right "wait" answer.
-        v.curWorld = R::FindObjectByClass(P::name::WorldClass);
-        if (v.curWorld &&
-            R::ToString(R::NameOf(v.curWorld)).find(L"ntitled") != std::wstring::npos)
-            v.gameplayLoading = true;
+    } else if (readerUp && kind == ue_wrap::world_identity::WorldKind::Unknown) {
+        // Mid-travel, or a world whose game mode has not begun play: nothing says yet what it is, and an open issued
+        // over a gameplay world that is still loading restarts its load, so the poll waits. The world's own game mode
+        // decides within a begin play (ue_wrap/engine/world_identity). A degraded reader cannot decide at all, so it
+        // never waits: it is the loud failure its own log line names.
+        v.gameplayLoading = true;
     }
     // The menu or preLoad: fall through, and the open is issued.
     return v;
@@ -401,11 +461,11 @@ bool LoadStorySave(const wchar_t* slot, int forceGameMode) {
     // loaded.
     ApplyGameModeFromSlot(gi, slot, forceGameMode);
 
-    std::wstring openCmd = L"open ";
-    openCmd += P::name::GameplayLevel;
-    UE_LOGI("engine: LoadStorySave -- at preLoad/menu; (re)issuing '%ls' (save '%ls' registered)",
-            openCmd.c_str(), slot);
-    ExecuteConsoleCommand(openCmd.c_str());
+    std::wstring openLevel;
+    if (!PlanOpenLevel(g_storySave, slot, openLevel)) return false;
+    UE_LOGI("engine: LoadStorySave -- at preLoad/menu; (re)issuing the open of '%ls' (save '%ls' registered)",
+            openLevel.c_str(), slot);
+    ue_wrap::save_level::OpenLevelAsTheGameDoes(openLevel);
     return false;  // not in gameplay yet -> caller keeps retrying
 }
 
@@ -421,6 +481,19 @@ void ResetCachedSave() {
     g_campaignWorld = nullptr;
     g_campaignWorldIdx = -1;
     g_gameModeApplied = false;
+    g_openResolved = false;
+    g_openLevel.clear();
+    g_loadRefused.store(false);
+    g_openRetrySaid = false;
+    std::lock_guard<std::mutex> lock(g_refusalMutex);
+    g_loadRefusal.clear();
+}
+
+bool LoadRefused() { return g_loadRefused.load(); }
+
+std::wstring LoadRefusal() {
+    std::lock_guard<std::mutex> lock(g_refusalMutex);
+    return g_loadRefusal;
 }
 
 void SetSaveObjectReadyHook(SaveObjectReadyHook hook) {
@@ -516,16 +589,19 @@ bool StartFreshGame(int gameMode) {
     }
     ApplyGameModeFromSlot(gi, kFreshSlotName, mode);
 
-    std::wstring openCmd = L"open ";
-    openCmd += P::name::GameplayLevel;
-    UE_LOGI("engine: StartFreshGame -- at preLoad/menu; issuing '%ls' (BLANK save registered, mode=%d %s)",
-            openCmd.c_str(), mode, ue_wrap::game_mode::NameOrOrdinal(mode).c_str());
-    ExecuteConsoleCommand(openCmd.c_str());
+    std::wstring openLevel;
+    if (!PlanOpenLevel(g_storySave, kFreshSlotName, openLevel)) return false;
+    UE_LOGI("engine: StartFreshGame -- at preLoad/menu; issuing the open of '%ls' (BLANK save registered, mode=%d %s)",
+            openLevel.c_str(), mode, ue_wrap::game_mode::NameOrOrdinal(mode).c_str());
+    ue_wrap::save_level::OpenLevelAsTheGameDoes(openLevel);
     return false;  // not in gameplay yet -> caller keeps retrying
 }
 
 // Travel to the main menu through the game's own level-travel verb, mainGamemode_C::transition
-// with the full package path (the short name does not resolve). A direct gamemode call, so a
+// with the full package path (the short name does not resolve). Not lib_C::loadLevel, which the
+// opens above use: the menu is on the game's list of levels that need no option, and loadLevel's
+// pause-menu writes (its canvas and screen switch) are what death_revive and run_end_travel keep
+// a travel from making. A direct gamemode call, so a
 // dead or ragdolling player can travel with no pause menu; with the ProcessEvent detour in
 // bypass for the duration it reaches the menu and tears the world down without our layer
 // hanging the teardown. Game thread only.

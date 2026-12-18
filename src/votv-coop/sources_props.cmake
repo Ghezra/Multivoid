@@ -36,6 +36,8 @@ set(VOTVCOOP_PROPS_SOURCES
     src/coop/props/prop_act_nest.cpp
     src/coop/props/prop_act_fire.cpp
     src/coop/props/prop_act_fire_state.cpp
+    src/coop/props/prop_act_health.cpp
+    src/coop/props/prop_act_tape.cpp
     src/coop/props/prop_act_fire_ask.cpp
     src/coop/props/prop_act_fire_ask_host.cpp
     src/coop/props/prop_act_rune.cpp
@@ -218,5 +220,4 @@ set(VOTVCOOP_PROPS_SOURCES
     src/coop/props/bucket_pour.cpp
     src/coop/props/hand_verb_deny.cpp
     src/coop/props/photo_sync.cpp
-    src/coop/props/tape_sync.cpp
 )

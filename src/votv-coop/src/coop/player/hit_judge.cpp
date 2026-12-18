@@ -6,6 +6,7 @@
 #include "coop/player/players_registry.h"
 #include "coop/player/remote_player.h"
 
+#include "ue_wrap/core/log.h"
 #include "ue_wrap/core/reflection.h"
 #include "ue_wrap/core/trace.h"
 #include "ue_wrap/engine/engine.h"
@@ -20,6 +21,8 @@ namespace {
 
 namespace E = ue_wrap::engine;
 using ue_wrap::FVector;
+
+constexpr uint8_t kVisibilityChannel = 0;   // TraceTypeQuery1: the channel mainPlayer_C::attack traces (mainPlayer.cpp:15217)
 
 float Dist(const FVector& a, const FVector& b) {
     const float dx = a.X - b.X, dy = a.Y - b.Y, dz = a.Z - b.Z;
@@ -38,6 +41,22 @@ bool GunSwing(int slot, ue_wrap::weapon_catalog::Swing& swing) {
     swing.length = kGunRangeCm;
     swing.maxDamage = off >= 0 ? *reinterpret_cast<const float*>(static_cast<const char*>(gun) + off) : 0.f;
     return true;
+}
+
+// Why a piece's swing was "not on target", said once per slot and cause: what blocked first and how far from the claimed point.
+void SayRefusedPiece(int slot, const ue_wrap::trace::Hit& first, const FVector& hitLoc) {
+    constexpr int kSlots = 8;
+    static bool said[kSlots][3] = {};
+    const int cause = !first.blocked ? 0 : (first.actor ? 1 : 2);
+    if (slot < 0 || slot >= kSlots || said[slot][cause]) return;
+    said[slot][cause] = true;
+    if (!first.blocked) {
+        UE_LOGI("hit_judge: slot %d's piece swing: the line to the claimed point blocked nothing", slot);
+        return;
+    }
+    const std::wstring cls = first.actor ? ue_wrap::reflection::ClassNameOf(first.actor) : std::wstring();
+    UE_LOGI("hit_judge: slot %d's piece swing: the first blocker is '%ls', %.0f cm from the claimed point", slot,
+            first.actor ? cls.c_str() : L"(no actor)", static_cast<double>(Dist(first.point, hitLoc)));
 }
 
 }  // namespace
@@ -121,8 +140,47 @@ bool TargetNear(int /*slot*/, void* target, const FVector& hitLoc, float radiusC
     return true;
 }
 
+bool NearOrigin(int slot, const FVector& /*eye*/, const FVector& hitLoc, void* target, const char*& why) {
+    return TargetNear(slot, target, hitLoc, kTargetRadiusCm, why);
+}
+
+bool OnPiece(int slot, const FVector& eye, const FVector& hitLoc, void* target, const char*& why) {
+    const coop::RemotePlayer* rp = coop::players::Registry::Get().Puppet(static_cast<uint8_t>(slot));
+    void* puppet = rp ? rp->GetActor() : nullptr;
+    if (!puppet || !target) {
+        why = "sight unreadable";
+        return false;
+    }
+    // The line is the swing's own, carried kPieceBeyondCm past the point so that a point on the face is inside the trace.
+    const float dx = hitLoc.X - eye.X, dy = hitLoc.Y - eye.Y, dz = hitLoc.Z - eye.Z;
+    const float len = std::sqrt(dx * dx + dy * dy + dz * dz);
+    if (!(len > kFacingMinCm)) {   // a NaN, or a point on the eye, has no line
+        why = "not on target";
+        return false;
+    }
+    const float k = kPieceBeyondCm / len;
+    const FVector end{hitLoc.X + dx * k, hitLoc.Y + dy * k, hitLoc.Z + dz * k};
+    // The swing's own trace skips the swinger and what it holds: the puppet's hand item is a replica in the line.
+    void* ignore[2] = {puppet, nullptr};
+    int32_t nIgnore = 1;
+    if (void* const held = coop::hand_item::MirrorActorForSlot(static_cast<uint8_t>(slot))) ignore[nIgnore++] = held;
+    ue_wrap::trace::Hit first;
+    if (!ue_wrap::trace::LineHitChannel(puppet, eye, end, kVisibilityChannel, ignore, nIgnore, &first)) {
+        why = "sight unreadable";
+        return false;
+    }
+    // Written so that a NaN fails.
+    if (!first.blocked || first.actor != target || !(Dist(first.point, hitLoc) <= kPieceOnCm)) {
+        SayRefusedPiece(slot, first, hitLoc);
+        why = "not on target";
+        return false;
+    }
+    why = nullptr;
+    return true;
+}
+
 bool JudgeHit(int slot, const FVector& eye, const FVector& aim, const FVector& hitLoc, void* target,
-              float claimedDamage, float& outDamage, const char*& outReason) {
+              OnTargetFn onTarget, float claimedDamage, float& outDamage, const char*& outReason) {
     outDamage = 0.f;
     ue_wrap::weapon_catalog::Swing swing;
     if (!GunSwing(slot, swing) && !ue_wrap::weapon_catalog::Lookup(coop::hand_item::HeldItem(static_cast<uint8_t>(slot)), swing)) {
@@ -162,11 +220,16 @@ bool JudgeHit(int slot, const FVector& eye, const FVector& aim, const FVector& h
         outReason = why;
         return false;
     }
-    if (!TargetNear(slot, target, hitLoc, kTargetRadiusCm, why)) {
-        outReason = why;
+    if (!onTarget || !onTarget(slot, eye, hitLoc, target, why)) {
+        outReason = onTarget ? why : "target unreadable";
         return false;
     }
 
+    // A claim that is not a positive number is no swing's damage: a negative one would heal what it strikes.
+    if (!std::isfinite(claimedDamage) || claimedDamage <= 0.f) {
+        outReason = "bad damage";
+        return false;
+    }
     // A ceiling, not a recomputation: the host does not read the struck material (that needs a trace against the
     // creature's mesh, and the host's row holds the multipliers), so it bounds the claim by the item's most (damage
     // times its largest multiplier). Both precedents compute the damage on the authority: Source from the server's

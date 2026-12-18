@@ -138,6 +138,7 @@ void Restore() {
     if (g.rangeSet) coop::config::ResetValue(::coop::config_registry::rows::voice_distance_cm);
     if (g.throughSet) coop::config::ResetValue(::coop::config_registry::rows::voice_through_game);
     g.rangeSet = g.throughSet = false;
+    RadioRestore();
     if (g.analysing) {
         if (void* const player = coop::players::Registry::Get().Local()) E::StopMasterAnalysis(player);
         g.analysing = false;
@@ -149,7 +150,9 @@ void HostReset() {
     g = State{};
 }
 
-void HostTick(coop::net::Session& /*session*/) {
+void HostTick(coop::net::Session& session) {
+    // The speaker's tone is its own row, not the host's: nothing is judged before the host knows they agree.
+    if (!ToneAgreed()) return;
     const double now = NowMs();
     auto& reg = coop::players::Registry::Get();
     void* const player = reg.Local();
@@ -474,7 +477,7 @@ void HostTick(coop::net::Session& /*session*/) {
 
     case Phase::Camcorder: {
         const bool opened = AdoptNewSpurt(st);
-        CamcorderStep(player, opened);
+        CamcorderStep(player, opened, session.VoiceJamState().Dropped());
         return;
     }
     }

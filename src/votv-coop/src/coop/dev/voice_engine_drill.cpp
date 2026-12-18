@@ -6,6 +6,7 @@
 
 #include "coop/config/config.h"
 #include "coop/config/config_registry.h"
+#include "coop/dev/drill_marker.h"
 #include "coop/net/session.h"
 #include "coop/player/players_registry.h"
 #include "coop/player/roster.h"
@@ -34,7 +35,9 @@ Arm ArmOf() {
     static const Arm a = [] {
         const std::string v = coop::config::ResolveEnum(::coop::config_registry::rows::voice_engine_drill);
         return v == "near" ? Arm::Near : v == "latency" ? Arm::Latency : v == "far" ? Arm::Far : v == "return" ? Arm::Return
-             : v == "mute" ? Arm::Mute : v == "switch" ? Arm::Switch : v == "camcorder" ? Arm::Camcorder : Arm::Off;
+             : v == "mute" ? Arm::Mute : v == "switch" ? Arm::Switch : v == "camcorder" ? Arm::Camcorder
+             : v == "radio" ? Arm::Radio : v == "radio_far" ? Arm::RadioFar : v == "radio_jam" ? Arm::RadioJam
+             : v == "jam_ends" ? Arm::JamEnds : v == "jam_proximity" ? Arm::JamProximity : v == "host_radio" ? Arm::HostRadio : Arm::Off;
     }();
     return a;
 }
@@ -48,6 +51,12 @@ const char* ArmName() {
     case Arm::Mute:      return "mute";
     case Arm::Switch:    return "switch";
     case Arm::Camcorder: return "camcorder";
+    case Arm::Radio:        return "radio";
+    case Arm::RadioFar:     return "radio_far";
+    case Arm::RadioJam:     return "radio_jam";
+    case Arm::JamEnds:      return "jam_ends";
+    case Arm::JamProximity: return "jam_proximity";
+    case Arm::HostRadio:    return "host_radio";
     default:             return "off";
     }
 }
@@ -55,6 +64,43 @@ const char* ArmName() {
 float ToneHz() {
     static const float hz = static_cast<float>(coop::config::ResolveInt(::coop::config_registry::rows::voice_engine_tone_hz));
     return hz;
+}
+
+namespace {
+constexpr coop::dev::drill_marker::Tag kToneTag = coop::dev::drill_marker::Tag::kVoiceTone;
+bool g_toneInit = false;
+bool g_toneSent = false;
+bool g_toneWaitSaid = false;
+}  // namespace
+
+void ToneInit() {
+    if (g_toneInit) return;
+    g_toneInit = true;
+    coop::dev::drill_marker::Enable();
+}
+
+void ToneSend(coop::net::Session& session) {
+    if (!g_toneSent) g_toneSent = coop::dev::drill_marker::Send(session, kToneTag, static_cast<uint32_t>(ToneHz()));
+}
+
+bool ToneAgreed() {
+    namespace DM = coop::dev::drill_marker;
+    if (DM::Count(kToneTag) == 0) {
+        if (!g_toneWaitSaid) {
+            g_toneWaitSaid = true;
+            Info("waiting for the speaker's tone before judging anything");
+        }
+        return false;
+    }
+    const uint32_t theirs = DM::Last(kToneTag), mine = static_cast<uint32_t>(ToneHz());
+    if (theirs == mine) return true;
+    Invalid("the host listens at %u Hz, the speaker sends %u Hz", mine, theirs);
+    return false;
+}
+
+void ToneReset() {
+    g_toneSent = false;
+    g_toneWaitSaid = false;
 }
 
 // The clock voice_engine_play stamps a spurt's first frame with (std::chrono::steady_clock), so the two subtract.
@@ -100,9 +146,14 @@ bool g_speakerSaid = false;
 }  // namespace
 
 void Tick(coop::net::Session* session) {
-    if (detail::ArmOf() == detail::Arm::Off || !session || !session->connected() || detail::Over()) return;
+    if (detail::ArmOf() == detail::Arm::Off) return;
+    // Before the session is up: a marker that arrives first is not lost.
+    if (detail::IsRadioArm()) detail::RadioInit();
+    else detail::ToneInit();
+    if (!session || !session->connected() || detail::Over()) return;
     if (coop::roster::LocalIsHost()) {
-        detail::HostTick(*session);
+        if (detail::IsRadioArm()) detail::RadioHostTick(*session);
+        else detail::HostTick(*session);
         return;
     }
     // The clients: the speaker's tone is voice chat's own (the rows set on its peer); a bystander speaks nothing.
@@ -112,6 +163,8 @@ void Tick(coop::net::Session* session) {
             g_speakerSaid = true;
             detail::Info("speaker (slot %u): the test tone goes through the capture's own path", static_cast<unsigned>(me));
         }
+        if (detail::IsRadioArm()) detail::RadioClientTick(*session);
+        else detail::ToneSend(*session);
     } else if (!g_bystanderMuted && coop::voice_chat::Enabled()) {
         g_bystanderMuted = true;
         coop::voice_chat::SetMuted(true);
@@ -124,6 +177,8 @@ void OnDisconnect() {
     detail::WalkReset();
     detail::PlanReset();
     detail::CamcorderReset();
+    detail::ToneReset();
+    detail::RadioReset();
     detail::Rearm();
     g_bystanderMuted = false;
     g_speakerSaid = false;

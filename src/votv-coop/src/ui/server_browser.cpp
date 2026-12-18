@@ -12,6 +12,7 @@
 
 #include "ui/host_save_picker.h"
 #include "ui/menu_sfx.h"        // native VOTV button click + rollover sounds
+#include "coop/net/master_slots.h"  // the chosen master, which a join goes through
 #include "coop/net/protocol.h"  // kDefaultPort
 #include "ui/server_browser_filter.h"
 #include "l10n/l10n.h"
@@ -44,7 +45,6 @@ std::atomic<bool> g_justOpened{false};   // Open() -> Render triggers one auto-r
 
 // Render-thread-only UI state.
 std::vector<Row> g_rows;
-std::string g_rowsMaster;   // the master g_rows were listed on; kept, so a frame's copy reuses it
 // What g_rows were copied at: the fetch generation and the checkboxes. A mismatch with either re-copies and re-filters.
 constexpr uint64_t kNoRowsYet = ~uint64_t{0};
 uint64_t g_rowsGen = kNoRowsYet;
@@ -101,7 +101,7 @@ void Render() {
         namespace F = ui::server_browser_filter;
         const unsigned filters = (F::Hides(F::Filter::Incompatible) ? 1u : 0u) | (F::Hides(F::Filter::Locked) ? 2u : 0u);
         if (g_rowsGen != sm::RowsGeneration() || g_rowsFilters != filters) {
-            g_rowsGen = sm::CopyRows(g_rows, &g_rowsMaster);
+            g_rowsGen = sm::CopyRows(g_rows);
             g_rowsFilters = filters;
             const size_t listed = g_rows.size();
             g_rows.erase(std::remove_if(g_rows.begin(), g_rows.end(), [](const Row& r) { return F::Leaves(r); }),
@@ -268,9 +268,9 @@ void Render() {
                                       ImGuiSelectableFlags_AllowDoubleClick)) {
                     g_selectedId = r.lobbyId;
                     if (ImGui::IsMouseDoubleClicked(ImGuiMouseButton_Left)) {
-                        if (isOwn) sm::SetHostStatus("That's your own server -- you're hosting it.");
-                        else if (r.Full()) sm::SetHostStatus("This server is full.");
-                        else if (sm::JoinLobby(g_rowsMaster, r.lobbyId, r.name, r.proto, r.game, r.gameBuild))
+                        if (isOwn) sm::SetHostStatus(l10n::T("That's your own server -- you're hosting it."));
+                        else if (r.Full()) sm::SetHostStatus(l10n::T("This server is full."));
+                        else if (sm::JoinLobby(coop::net::master_slots::Selected().url, r.lobbyId, r.name, r.proto, r.game, r.gameBuild))
                             Close();
                     }
                 }
@@ -318,7 +318,7 @@ void Render() {
         const bool canConnect = sel && !selOwn && !selFull;
         if (!canConnect) ImGui::BeginDisabled();
         if (ui::menu_sfx::Button(selOwn ? "Your server" : "Connect", ImVec2(S(120.0f), 0.0f)) && canConnect)
-            if (sm::JoinLobby(g_rowsMaster, sel->lobbyId, sel->name, sel->proto, sel->game, sel->gameBuild))
+            if (sm::JoinLobby(coop::net::master_slots::Selected().url, sel->lobbyId, sel->name, sel->proto, sel->game, sel->gameBuild))
                 Close();
         // A disabled button shows its tooltip only with AllowWhenDisabled; it says why, so a full
         // server's greyed Connect is not a mystery.
@@ -336,9 +336,9 @@ void Render() {
         // a Host action runs. This is the non-silent feedback for "Host did nothing".
         const std::string hostStatus = sm::HostStatus();
         if (!hostStatus.empty()) {
-            const bool failed = hostStatus.rfind("Host failed", 0) == 0;
-            const bool unlisted = hostStatus.find("not listed") != std::string::npos ||
-                                  hostStatus.find("NOT listed") != std::string::npos;
+            const sm::HostStatusKind kind = sm::HostStatusKindNow();
+            const bool failed = kind == sm::HostStatusKind::Failed;
+            const bool unlisted = kind == sm::HostStatusKind::Unlisted;
             const ImVec4 col = failed   ? ImVec4(1.00f, 0.45f, 0.40f, 1.0f)
                               : unlisted ? ImVec4(1.00f, 0.80f, 0.35f, 1.0f)
                                          : ImVec4(0.55f, 0.95f, 0.65f, 1.0f);

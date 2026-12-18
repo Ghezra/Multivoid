@@ -31,7 +31,6 @@ constexpr float    kHeldAheadCm = 150.f;    // n7: the footprint's centre is thi
 constexpr int      kPairTries = 4;          // a pair whose nail ends on something else is torn down and set at a new spot, this often
 constexpr float    kDropWithinCm = 100.f;   // the host's drop stands this near the spot its nail was destroyed at
 constexpr int      kQuietTicks = 60;
-constexpr uint64_t kBoundMs = 420000;       // a bound says INVALID, never a verdict
 constexpr uint64_t kPollMs = 250;           // the object-array walks (a ground spot) are made this often at most
 
 // A box the steps act on: the prop lane's element id, its rest, and whether its row has closed since the last ClearEnded.
@@ -71,7 +70,7 @@ struct State {
 };
 extern State g;
 
-// A bound said INVALID when `what` has not come within kBoundMs of the phase's start; true when it said so.
+// A bound said INVALID when `what` has not come within kNailBoundMs of the phase's start; true when it said so.
 bool Bounded(uint64_t now, const char* what);
 // True at most every kPollMs: the object-array walks a step makes are paced by it.
 bool Due(uint64_t now);
@@ -126,6 +125,8 @@ bool CarryRested(uint64_t now, const char* what);
 bool RunBrokenBody(void* nl);
 bool CallDamage(void* nl);
 bool PlaceSecondBox();
+// n7: where the nail's segment runs, from its own n(): `a` is its head (where it was driven in), `b` its tip.
+bool SegmentOf(void* nl, ue_wrap::FVector& a, ue_wrap::FVector& b);
 // n7: whether the nail's segment (the hammer's re-trace) passes through box 2's bounds. On: it does. Replaced: it did not, and
 // box 2 was set again on the floor under the nail's tip (check again once it rests). Ended: INVALID said (the second miss
 // names its numbers).

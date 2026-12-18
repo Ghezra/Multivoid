@@ -88,7 +88,19 @@ std::string RefusalText(const Refusal& r) {
     if (r.ours == ui::overlay_hotkeys::Function::CloseWindow) {
         std::snprintf(body, sizeof(body), "%s", l10n::T("Alt+F4 closes the game window, so it cannot be an event key."));
     } else if (r.ours != ui::overlay_hotkeys::Function::None) {
-        const char* what = l10n::T(ui::overlay_hotkeys::Purpose(r.ours));
+        const char* what = "";
+        switch (r.ours) {
+            case ui::overlay_hotkeys::Function::Menu: what = l10n::T("opening this menu"); break;
+            case ui::overlay_hotkeys::Function::PlayerList: what = l10n::T("the player list"); break;
+            case ui::overlay_hotkeys::Function::Chat: what = l10n::T("chat"); break;
+            case ui::overlay_hotkeys::Function::VoicePanel: what = l10n::T("the voice panel"); break;
+            case ui::overlay_hotkeys::Function::PushToTalk: what = l10n::T("push-to-talk"); break;
+            case ui::overlay_hotkeys::Function::Radio: what = l10n::T("the radio"); break;
+            case ui::overlay_hotkeys::Function::Whisper: what = l10n::T("whispering"); break;
+            case ui::overlay_hotkeys::Function::MicMute: what = l10n::T("muting the microphone"); break;
+            case ui::overlay_hotkeys::Function::Ping: what = l10n::T("the ping key"); break;
+            default: break;
+        }
         l10n::Fmt(body, sizeof(body), l10n::T("%1$s is Multivoid's own key for %2$s."), r.baseKeyText.c_str(), what);
     } else if (r.needsCtrl) {
         std::snprintf(body, sizeof(body), "%s",

@@ -40,6 +40,7 @@ constexpr ClientAuthorship AuthorshipOf(ReliableKind k) {
     case ReliableKind::FoodRelease:
     case ReliableKind::FoodHand:
     case ReliableKind::MediaDeviceState:
+    case ReliableKind::PropActState:   // the host's, and one kind a client reports: its authored prop's health (prop_act_state::OnReport)
     case ReliableKind::PlantEdit:
     case ReliableKind::HandRecord:
     case ReliableKind::RoombaIntent:
@@ -70,7 +71,6 @@ constexpr ClientAuthorship AuthorshipOf(ReliableKind k) {
     case ReliableKind::WirePulse:
     case ReliableKind::WeldAsk:
     case ReliableKind::GstAsk:
-    case ReliableKind::TapeAsk:
     case ReliableKind::PhotoAsk:
     case ReliableKind::AtmAsk:
     case ReliableKind::AwardClaim:
@@ -388,7 +388,6 @@ constexpr ClientAuthorship AuthorshipOf(ReliableKind k) {
     case ReliableKind::CameraNameState:
     case ReliableKind::TvCameraState:
     case ReliableKind::SoapCount:
-    case ReliableKind::PropActState:
     case ReliableKind::BuildPieceAnswer:
     case ReliableKind::PictureId:     // the host's picture table: no client authors a row
     case ReliableKind::PictureDeny:   // the host's refusal of a Want: no client authors one
@@ -401,7 +400,6 @@ constexpr ClientAuthorship AuthorshipOf(ReliableKind k) {
     case ReliableKind::WeldBorn:
     case ReliableKind::GstTie:
     case ReliableKind::GlueBorn:
-    case ReliableKind::TapeState:
     case ReliableKind::PhotoGrant:
     case ReliableKind::AtmAnswer:
     case ReliableKind::CoverState:
@@ -415,7 +413,6 @@ constexpr ClientAuthorship AuthorshipOf(ReliableKind k) {
     case ReliableKind::GeomOctaEvent:
     case ReliableKind::NpcMontage:
     case ReliableKind::FishState:
-    case ReliableKind::RadioJam:
     case ReliableKind::DevLoadFiller:
     case ReliableKind::VentCrawlState:
     case ReliableKind::CrematorState:

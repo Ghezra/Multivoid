@@ -241,6 +241,7 @@
 #include "coop/dev/vent_probe.h"   // [dev] a crouched player's steps counted on the other peer
 #include "coop/dev/dingus_drill.h"   // [dev] the dingus drill: a dingus found on one peer is found on every peer
 #include "coop/dev/flood_drill.h"   // [dev] the basement flood is the host's on every peer: burst, mend, far, join
+#include "coop/dev/pyramid_drill.h"   // [dev] the walking pyramid's brain is the host's and its gather reaches the client
 #include "coop/dev/soltomia_drill.h"   // [dev] the garage Soltomia on every machine: show, join
 #include "coop/dev/printer_drill.h"   // [dev] a 3D print is the host's job and every peer draws it: host-print, client-print, stand-in, join-mid
 #include "coop/dev/basedmove_drill.h"   // [dev] what a client riding the cargo lift does to the host's lift, measured
@@ -250,6 +251,8 @@
 #include "coop/dev/hand_record_drill.h"  // [dev] a held item's record on the other players' mirrors of that hand, judged by the host
 #include "coop/dev/miner_drill.h"  // [dev] the mining rig drill: use, claim, record and join, judged by the host
 
+#include "coop/dev/blackfog_probe.h"   // [dev] the host rolls a black fog, logged on both
+#include "coop/dev/object_index_probe.h"   // [dev] a second class listener beside the scan hub's, judged on both peers
 #include "coop/dev/bury_drill.h"   // [dev] the host's mounds' drill: four arms and their reds
 #include "coop/dev/bury_probe.h"   // [dev] the bury lane's measure probe: spawner, mounds, puppet overlap
 #include "coop/dev/window_probe.h"   // [dev] the bay window's measure probe: dab order, every draw on rt_w
@@ -266,6 +269,8 @@
 #include "coop/dev/holiday_drill.h"   // [dev] the world's holidays are the host's: a client's flags, a broom, an ATV
 #include "coop/dev/prop_act_verb_drill.h"   // [dev] a treasure chest's and a bee box's verbs and state are the host's, on prop_act
 #include "coop/dev/prop_act_fire_drill.h"   // [dev] fire is the host's and every peer shows it
+#include "coop/dev/prop_health_drill.h"   // [dev] a prop's health crosses
+#include "coop/dev/prop_tape_drill.h"   // [dev] the office tape's repair is the host's
 #include "coop/dev/prop_act_port_drill.h"   // [dev] the families ported from the prop verb lane onto prop_act
 #include "coop/dev/pd_measure.h"   // [dev] what a hit the host runs on its own prop yields, and what reaches a client
 #include "coop/dev/camera_lane_drill.h"   // [dev] the camera lanes: a camera's aim and a TV's camera are the host's
@@ -507,6 +512,8 @@ void EndSession() {
     coop::dev::holiday_drill::OnDisconnect();  // [dev] the drill starts afresh for the next session
     coop::dev::prop_act_verb_drill::OnDisconnect();  // [dev] the walks are cancelled and the steps start over; a host that finished its legs keeps the props for a joiner
     coop::dev::prop_act_fire_drill::OnDisconnect();  // [dev] the fire drill's steps start over; a host that lit a fire for a joiner keeps it
+    coop::dev::prop_health_drill::OnDisconnect();  // [dev] the health drill's steps start over; a host that damaged a box for a joiner keeps it
+    coop::dev::prop_tape_drill::OnDisconnect();  // [dev] the tape drill's steps start over
     coop::dev::prop_act_port_drill::OnDisconnect();  // [dev] the ported families' drill: its walks cancelled, its steps start over
     coop::dev::pd_measure::OnDisconnect();  // [dev] the steps and the words start over
     coop::dev::camera_lane_drill::OnDisconnect();  // [dev] the camera lanes' drill: its walk cancelled
@@ -517,6 +524,7 @@ void EndSession() {
     coop::dev::fireext_drill::OnDisconnect();  // [dev] back to the first step, the watch emptied
     coop::dev::dingus_drill::OnDisconnect();  // [dev] back to the first step
     coop::dev::flood_drill::OnDisconnect();  // [dev] back to the first step (the join arm's burst stands)
+    coop::dev::pyramid_drill::OnDisconnect();  // [dev] back to the first step
     coop::dev::soltomia_drill::OnDisconnect();  // [dev] back to the first step (the join arm remembers its first life)
     coop::dev::printer_drill::OnDisconnect();  // [dev] back to the first step (the join arm remembers its first life)
     coop::dev::kdress_drill::OnDisconnect();  // [dev] back to the first step
@@ -806,11 +814,14 @@ void TickDrills(coop::net::Session& session) {
     coop::dev::miner_drill::Tick(&session);  // [dev] the mining rig drill (a latched enum read when off)
     coop::dev::fieldmask_drill::Tick(&session);  // [dev] the record field-mask drill (a latched enum read when off)
     coop::dev::flood_drill::Tick(&session);  // [dev] the basement flood drill (a latched enum read when off)
+    coop::dev::pyramid_drill::Tick(&session);  // [dev] the walking pyramid drill (a latched enum read when off)
     coop::dev::soltomia_drill::Tick(&session);  // [dev] the garage Soltomia drill (a latched enum read when off)
     coop::dev::printer_drill::Tick(&session);  // [dev] the 3D printer drill (a latched enum read when off)
     coop::dev::basedmove_drill::Tick(&session);  // [dev] the based-movement drill (a latched bool read when off)
     coop::dev::kdress_drill::Tick(&session);  // [dev] the Omega outfit drill (a latched enum read when off)
     coop::dev::sound_drill::Tick(&session);  // [dev] the sound relay's drill (a latched read when off)
+    coop::dev::blackfog_probe::Tick(&session);  // [dev] the black fog (a latched read when off)
+    coop::dev::object_index_probe::Tick(&session);  // [dev] the object index's class callbacks (a latched read when off)
     coop::dev::bury_probe::Tick(&session);  // [dev] the bury lane's measure probe (a latched read when off)
     coop::dev::window_probe::Tick(&session);  // [dev] the bay window's measure probe (a latched read when off)
     coop::dev::window_drill::Tick(&session);  // [dev] the bay window's drill (a latched enum read when off)
@@ -827,6 +838,8 @@ void TickDrills(coop::net::Session& session) {
     coop::dev::holiday_drill::Tick(&session);  // [dev] the holidays drill (a latched enum read when off)
     coop::dev::prop_act_verb_drill::Tick(&session);  // [dev] the chest and bee box drill (a latched enum read when off)
     coop::dev::prop_act_fire_drill::Tick(&session);  // [dev] the fire drill (a latched enum read when off)
+    coop::dev::prop_health_drill::Tick(&session);  // [dev] the prop health drill (a latched enum read when off)
+    coop::dev::prop_tape_drill::Tick(&session);  // [dev] the tape drill (a latched enum read when off)
     coop::dev::prop_act_port_drill::Tick(&session);  // [dev] the ported families' drill (a latched string read when off)
     coop::dev::pd_measure::Tick(&session);  // [dev] the host-run hit measure (a latched enum read when off)
     coop::dev::camera_lane_drill::Tick(&session);  // [dev] the camera lanes' drill (a latched enum read when off)

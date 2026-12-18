@@ -21,7 +21,9 @@ set(VOTVCOOP_SOURCES_UE_WRAP_1
     src/ue_wrap/core/reflection_props.cpp
     src/ue_wrap/core/asset_load.cpp
     src/ue_wrap/core/object_path.cpp
+    src/ue_wrap/core/loaded_object.cpp
     src/ue_wrap/core/class_resolve.cpp
+    src/ue_wrap/core/world_provider.cpp
     src/ue_wrap/core/engine_heap.cpp
     src/ue_wrap/core/hook.cpp
     src/ue_wrap/core/hook_drill.cpp
@@ -44,6 +46,7 @@ set(VOTVCOOP_SOURCES_UE_WRAP_1
     src/ue_wrap/engine/engine.cpp
     src/ue_wrap/engine/engine_lifespan.cpp
     src/ue_wrap/engine/engine_save.cpp
+    src/ue_wrap/engine/save_level.cpp
     src/ue_wrap/engine/data_table.cpp
     src/ue_wrap/actors/begin_equipment.cpp
     src/ue_wrap/actors/container_box.cpp
@@ -183,7 +186,9 @@ set(VOTVCOOP_SOURCES_UE_WRAP_2
     src/ue_wrap/engine/engine_nav.cpp
     src/ue_wrap/engine/engine_cvar.cpp
     src/ue_wrap/engine/engine_widget.cpp
+    src/ue_wrap/engine/widget_click.cpp
     src/ue_wrap/engine/umg_build.cpp
+    src/ue_wrap/engine/text_box_style.cpp
     src/ue_wrap/engine/save_browser.cpp
     src/ue_wrap/engine/gvas_meta.cpp
     src/ue_wrap/engine/image_header.cpp
@@ -246,6 +251,8 @@ set(VOTVCOOP_SOURCES_UE_WRAP_2
     src/ue_wrap/actors/vitals.cpp
     src/ue_wrap/actors/effects.cpp
     src/ue_wrap/world/game_mode.cpp
+    src/ue_wrap/world/sandbox_maps.cpp
+    src/ue_wrap/world/map_assets.cpp
     src/ue_wrap/world/world_singleton.cpp
     src/ue_wrap/world/world_instances.cpp
     src/ue_wrap/world/game_rules.cpp

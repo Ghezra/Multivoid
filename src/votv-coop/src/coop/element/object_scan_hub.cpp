@@ -63,7 +63,8 @@ struct Item {
 std::vector<Row>      g_rows;
 std::vector<Consumer> g_pendingRegs;   // registrations arriving mid-pass join the next pass
 bool                  g_inPass = false;
-bool                  g_observerSet = false;
+bool                  g_listenerSet = false;
+bool                  g_refusalSaid = false;
 
 // Every class the index holds, with the consumers whose predicate accepted it. Filled by the
 // index's class callbacks; `g_reclassify` names the rows whose verdict must be re-taken over
@@ -71,6 +72,7 @@ bool                  g_observerSet = false;
 std::unordered_map<void*, uint64_t> g_classBits;
 uint64_t                            g_reclassify = 0;
 std::vector<Birth>                  g_births;   // since the last pass start
+uint64_t                            g_birthsHeard = 0;   // every birth the index reported, for the object index probe
 
 // Pass state.
 std::vector<Item> g_work;
@@ -128,14 +130,21 @@ void OnClassAppeared(void*, void* cls, void* firstObj) {
 }
 void OnClassGone(void*, void* cls) { g_classBits.erase(cls); }
 void OnObjectCreated(void*, void* obj, void* cls, int32_t idx) {
+    ++g_birthsHeard;
     auto it = g_classBits.find(cls);
     if (it != g_classBits.end() && it->second) g_births.push_back(Birth{obj, idx, cls});
 }
 
-void EnsureObserver() {
-    if (g_observerSet) return;
-    g_observerSet = true;
-    OI::SetObserver(OI::Observer{nullptr, &OnClassAppeared, &OnClassGone, &OnObjectCreated});
+// One listener among the index's others. A hub that adds itself after the seed meets every listed class once at its
+// add, classified against the rows it holds then. Register and Tick both call it, so a refused add (a drain was
+// running) is retried on the next tick until it takes; the refusal is logged once.
+void EnsureListener() {
+    if (g_listenerSet) return;
+    g_listenerSet = OI::AddListener(OI::Listener{nullptr, &OnObjectCreated, nullptr, &OnClassAppeared, &OnClassGone});
+    if (!g_listenerSet && !g_refusalSaid) {
+        g_refusalSaid = true;
+        UE_LOGE("scan_hub: the object index refused the hub's listener (a drain was running); the next tick retries");
+    }
 }
 
 // Re-take the verdict of the rows in `mask` over every class the index holds.
@@ -341,7 +350,7 @@ bool RunSlice() {
 
 void Register(const Consumer& c) {
     UE_ASSERT_GAME_THREAD("scan_hub::Register");
-    EnsureObserver();
+    EnsureListener();
     if (g_rows.size() + g_pendingRegs.size() >= 64) {
         UE_LOGW("scan_hub: consumer '%s' REJECTED -- bitmask capacity (64) reached", c.name);
         return;
@@ -359,6 +368,7 @@ void Register(const Consumer& c) {
 
 void Tick() {
     UE_ASSERT_GAME_THREAD("scan_hub::Tick");
+    EnsureListener();
     if (g_inPass) {
         RunSlice();
         return;
@@ -384,6 +394,12 @@ void ForceSyncFullPass() {
         if (!g_inPass) break;  // aborted
     }
 }
+
+size_t DebugClassifiedClasses() { return g_classBits.size(); }
+
+uint64_t DebugBirthsHeard() { return g_birthsHeard; }
+
+bool DebugClassKnown(void* cls) { return g_classBits.find(cls) != g_classBits.end(); }
 
 bool DebugConsumerSettled(const char* name) {
     for (const Row& r : g_rows) {

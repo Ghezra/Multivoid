@@ -164,7 +164,8 @@ void OnHitAsk(int senderSlot, const N::ChildPropHitAskPayload& p) {
     }
     float damage = 0.f;
     const char* why = nullptr;
-    if (!coop::hit_judge::JudgeHit(senderSlot, eye, rp.GetLatestAimDirection(), hit, prop, p.damage, damage, why)) {
+    if (!coop::hit_judge::JudgeHit(senderSlot, eye, rp.GetLatestAimDirection(), hit, prop, &coop::hit_judge::NearOrigin, p.damage,
+                                     damage, why)) {
         return g_refusals.Note(from, why ? why : "the hit judge refused", tnow);
     }
     ue_wrap::ParamFrame f(R::FindDispatchFunctionCached(R::ClassOf(prop), L"addDamage"));

@@ -61,8 +61,6 @@ std::string Format(const char* fmt, va_list ap) {
 Arm ArmOf() {
     static const Arm a = [] {
         const std::string v = coop::config::ResolveEnum(::coop::config_registry::rows::photo_tape_drill);
-        if (v == "tape") return Arm::Tape;
-        if (v == "tape-forged") return Arm::TapeForged;
         if (v == "photo") return Arm::Photo;
         if (v == "photo-forged") return Arm::PhotoForged;
         if (v == "photo-join") return Arm::PhotoJoin;

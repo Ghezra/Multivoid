@@ -11,10 +11,10 @@
 
 #pragma once
 
-#include "coop/voice/radio_fx.h"
 #include "coop/config/config_registry.h"
 #include "coop/net/protocol.h"
 #include "coop/player/players_registry.h"  // kMaxPeers
+#include "coop/voice/radio_fx.h"
 #include "coop/voice/voice_gain.h"
 
 #include <atomic>
@@ -23,12 +23,6 @@
 #include <vector>
 
 namespace coop::voice {
-
-// The radio: a voice over it is heard at 0.8 of a voice beside the listener, with static at about -30 dB under it, through the radio's own sound (coop/voice/radio_fx);
-// the jam's static, heard by the player pressing the key during an event, is louder.
-constexpr float kRadioGain = 0.8f;
-constexpr float kRadioStatic = 0.03f;
-constexpr float kJamStatic = 0.05f;
 
 // The channels past the players': a mic repeater's clip or stream, heard from the repeater (coop/voice/repeater_voice).
 inline constexpr int kRepeaterChannels = 4;
@@ -42,6 +36,14 @@ struct PlaybackConfig {
     int   jitterThreshold = 3;   // 0 disables buffering
     int   prebufferFrames = 5;   // ~100 ms latency floor
     bool  throughGame = true;    // voice.through_game: the game's audio plays the voices and no device is opened
+};
+
+// [dev] What a slot's voice has been handed on as, for the voice engine drill: the frames pushed to the output (PLC fills too) by their
+// radio flag, and the stop markers. Cumulative over the process. Game thread.
+struct SlotCounts {
+    uint64_t radioFrames = 0;
+    uint64_t otherFrames = 0;
+    uint64_t stops = 0;
 };
 
 class Playback {
@@ -77,15 +79,13 @@ public:
 
     // Icon surface (any thread). True if a frame decoded < 250 ms ago.
     bool IsTalking(int slot, bool* whispering = nullptr) const;
+    // Whether `slot`'s voice is coming over the radio (its newest frame's flag, decoded < 250 ms ago). Any thread.
+    bool IsOnRadio(int slot) const;
+    // [dev] The voice engine drill's counts of `slot`'s voice. Game thread.
+    SlotCounts CountsOf(int slot) const;
 
     // Live-tunable (dev menu).
     void SetMasterVolume(float v) { masterVolume_.store(v, std::memory_order_relaxed); }
-    // The jam's static, heard by this player alone while it holds the radio key during a jam. Any thread.
-    void SetJamStatic(bool on) { jamStatic_.store(on, std::memory_order_relaxed); }
-    // Whether `slot`'s voice is coming over the radio (its newest frame's flag), and how many radio frames this peer
-    // decoded since its devices opened. Any thread.
-    bool IsOnRadio(int slot) const;
-    uint32_t RadioFramesHeard() const { return radioFrames_.load(std::memory_order_relaxed); }
     float MasterVolume() const { return masterVolume_.load(std::memory_order_relaxed); }
     // The proximity range (cm; 0 = unlimited): the session's voice.distance_cm, applied live by
     // the row's subscriber; the mixer thread reads it.
@@ -121,6 +121,7 @@ private:
         // The radio's sound for this channel: the audio callback's alone, started as each transmission starts.
         RadioFx fx;
         bool fxOn = false;
+        SlotCounts counts;   // the drill's: the game thread's alone
 
         // Mixer position (GT writes, callback reads; per-component atomics --
         // a torn read across components misplaces one 10 ms block, inaudible).
@@ -131,7 +132,7 @@ private:
     };
 
     void DeliverInOrder(Channel& ch, const coop::net::VoiceFramePayload& f);
-    void PushPcm(Channel& ch, const int16_t* samples, int count);
+    void PushPcm(Channel& ch, const int16_t* samples, int count, uint8_t flags);
     void MixOutput(float* out, uint32_t frameCount);
     bool OpenDevice();
     void CloseDevice();
@@ -141,14 +142,7 @@ private:
     bool throughGame_ = false;
 
     std::atomic<float> listenerX_{0}, listenerY_{0}, listenerZ_{0}, listenerYaw_{0};
-
     std::atomic<float> masterVolume_{1.0f};
-    std::atomic<bool> jamStatic_{false};
-    std::atomic<uint32_t> radioFrames_{0};
-    // The static's generator: the audio callback's own state.
-    uint32_t noiseState_ = 0x9E3779B9u;
-    float noiseLow_ = 0.f, noiseHigh_ = 0.f;
-    float NextStatic();
     std::atomic<float> distanceCm_{4800.0f};
     int jitterThreshold_ = 3;
     int prebufferFrames_ = 5;

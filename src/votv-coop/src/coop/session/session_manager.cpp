@@ -16,6 +16,7 @@
 #include "coop/session/join_progress.h"
 #include "coop/session/shutdown.h"
 #include "coop/version.h"  // kGameTarget -- the game half of the Paper-pair identity (CMake-generated)
+#include "l10n/l10n.h"
 #include "ue_wrap/core/log.h"
 
 #include <algorithm>
@@ -86,9 +87,11 @@ bool PeekDeferredAnnounce(DeferredAnnounce& out) {
     return true;
 }
 
-// g_hostStatus is the last host-action result the UI shows. All under g_cfgMu.
+// g_hostStatus is the last host-action result the UI shows; g_hostKind says what kind of result it is (a drill and the
+// browser's colour read it, never the text, which is in the player's language). All under g_cfgMu.
 std::mutex g_cfgMu;
 std::string g_hostStatus;
+HostStatusKind g_hostKind = HostStatusKind::Info;
 // The nickname default comes from the shared registry constant.
 std::string g_nickname = coop::config_registry::kMyNameDefault;  // local display nickname (seeded from config; browser overwrites)
 
@@ -121,15 +124,46 @@ uint16_t PlayerListenPort() {
 // whenever it is not the default, since a bare IP in the Direct Connect box dials kDefaultPort.
 // `why` is a parameter because the three callers are unlisted for two different reasons (the
 // master could not be reached, or the host chose it), and a builder that hardcoded one told the
-// other something false about its own network.
-std::string UnlistedDirectStatus(const char* lead, const char* why, bool locked, uint16_t port) {
-    std::string s(lead);
-    s += " -- ";
-    s += why;
-    s += "; friends use Direct Connect with your IP";
-    if (port != net::kDefaultPort) s += ":" + std::to_string(port);
-    if (locked) s += " and the password";
-    return s;
+// other something false about its own network. Each wording is one whole sentence per case (the lock
+// changes the words after the address), so a translator orders it; the name and the ":port" are data.
+enum class UnlistedWhy { HiddenByChoice, MasterUnreachableDirect, MasterUnreachableListen };
+
+std::string UnlistedDirectStatus(UnlistedWhy why, const std::string& name, bool locked, uint16_t port) {
+    const std::string at = port != net::kDefaultPort ? ":" + std::to_string(port) : std::string();
+    char buf[512];
+    switch (why) {
+        case UnlistedWhy::HiddenByChoice:
+            if (locked)
+                l10n::Fmt(buf, sizeof(buf),
+                          l10n::T("Hosting '%1$s' DIRECT -- hidden by your choice, NOT listed; friends use Direct "
+                                  "Connect with your IP%2$s and the password"), name.c_str(), at.c_str());
+            else
+                l10n::Fmt(buf, sizeof(buf),
+                          l10n::T("Hosting '%1$s' DIRECT -- hidden by your choice, NOT listed; friends use Direct "
+                                  "Connect with your IP%2$s"), name.c_str(), at.c_str());
+            break;
+        case UnlistedWhy::MasterUnreachableDirect:
+            if (locked)
+                l10n::Fmt(buf, sizeof(buf),
+                          l10n::T("Hosting DIRECT -- master unreachable, NOT listed; friends use Direct Connect "
+                                  "with your IP%s and the password"), at.c_str());
+            else
+                l10n::Fmt(buf, sizeof(buf),
+                          l10n::T("Hosting DIRECT -- master unreachable, NOT listed; friends use Direct Connect "
+                                  "with your IP%s"), at.c_str());
+            break;
+        case UnlistedWhy::MasterUnreachableListen:
+            if (locked)
+                l10n::Fmt(buf, sizeof(buf),
+                          l10n::T("Hosting -- master unreachable, NOT listed; friends use Direct Connect with your "
+                                  "IP%s and the password"), at.c_str());
+            else
+                l10n::Fmt(buf, sizeof(buf),
+                          l10n::T("Hosting -- master unreachable, NOT listed; friends use Direct Connect with your "
+                                  "IP%s"), at.c_str());
+            break;
+    }
+    return buf;
 }
 
 }  // namespace
@@ -148,9 +182,15 @@ void QueueStart(const net::Config& cfg) {
 
 }  // namespace internal
 
-void SetHostStatus(const std::string& status) {
+void SetHostStatus(const std::string& status, HostStatusKind kind) {
     std::lock_guard<std::mutex> lk(g_cfgMu);
     g_hostStatus = status;
+    g_hostKind = kind;
+}
+
+HostStatusKind HostStatusKindNow() {
+    std::lock_guard<std::mutex> lk(g_cfgMu);
+    return g_hostKind;
 }
 
 std::string HostStatus() {
@@ -197,11 +237,17 @@ std::string DisplayVersion() {
     // this every frame.
     // The running game build is decided at boot, before the menu's first call: a game this Multivoid was not
     // made for carries the mark wherever the label is shown.
-    static const std::string kLabel =
-        std::string("Multivoid ") + coop::version::kGameTarget +
-        " " + net::OurBuildTag() +
-        coop::build_trust::StatusSuffix() +
-        (coop::game_build::Running().kind == coop::game_build::Kind::Target ? "" : " (untested game version)");
+    static const std::string kLabel = [] {
+        // A tag follows the build number after one space, joined here so that no msgid carries the space.
+        const auto spaced = [](const char* tag) { return *tag ? std::string(" ") + tag : std::string(); };
+        const std::string unofficial = spaced(coop::build_trust::StatusSuffix());
+        const std::string untested = spaced(coop::game_build::Running().kind == coop::game_build::Kind::Target
+                                                ? "" : l10n::T("(untested game version)"));
+        char label[160];
+        l10n::Fmt(label, sizeof(label), l10n::T("Multivoid %1$s b%2$d%3$s%4$s"), coop::version::kGameTarget,
+                  static_cast<int>(net::kProtocolVersion), unofficial.c_str(), untested.c_str());
+        return std::string(label);
+    }();
     return kLabel;
 }
 
@@ -233,6 +279,7 @@ void ComposeLatest(const lobby::LatestInfo& info, std::string* line, LatestNote*
         return;
     }
     const int ours = static_cast<int>(net::kProtocolVersion);
+    char buf[320];   // one line of the version label
     const auto tag = [](const lobby::LatestGame& g) { return g.mod.empty() ? "b" + std::to_string(g.proto) : g.mod; };
     const coop::game_build::Detected& running = coop::game_build::Running();
     lobby::LatestGame mine;
@@ -254,7 +301,9 @@ void ComposeLatest(const lobby::LatestInfo& info, std::string* line, LatestNote*
         if (it == info.games.end()) return;
         *outdated = true;
         *note = {LatestNote::Kind::ForYourGame, tag(*it), it->game};
-        *line = DisplayVersion() + " -- for your game: " + note->mod;
+        l10n::Fmt(buf, sizeof(buf), l10n::T("%1$s -- for your game: %2$s"), DisplayVersion().c_str(),
+                  note->mod.c_str());
+        *line = buf;
         return;
     } else {
         const auto it = std::max_element(info.games.begin(), info.games.end(),
@@ -264,18 +313,25 @@ void ComposeLatest(const lobby::LatestInfo& info, std::string* line, LatestNote*
         if (it == info.games.end()) return;
         *outdated = true;
         *note = {LatestNote::Kind::Newest, tag(*it), it->game};
-        *line = DisplayVersion() + " -- newest: " + note->mod + " for VOTV " + it->game;
+        l10n::Fmt(buf, sizeof(buf), l10n::T("%1$s -- newest: %2$s for VOTV %3$s"), DisplayVersion().c_str(),
+                  note->mod.c_str(), it->game.c_str());
+        *line = buf;
         return;
     }
     if (mine.proto == ours) {
-        *line = DisplayVersion() + " (latest)";
+        l10n::Fmt(buf, sizeof(buf), l10n::T("%s (latest)"), DisplayVersion().c_str());
+        *line = buf;
     } else if (mine.proto > ours) {
         *outdated = true;
         *note = {LatestNote::Kind::Update, tag(mine), mine.game};
-        *line = DisplayVersion() + " -- UPDATE AVAILABLE: " + note->mod;
+        l10n::Fmt(buf, sizeof(buf), l10n::T("%1$s -- UPDATE AVAILABLE: %2$s"), DisplayVersion().c_str(),
+                  note->mod.c_str());
+        *line = buf;
     } else {
         // We are newer than the master's latest (a dev build); informational.
-        *line = DisplayVersion() + " (dev; latest released b" + std::to_string(mine.proto) + ")";
+        l10n::Fmt(buf, sizeof(buf), l10n::T("%1$s (dev; latest released b%2$d)"), DisplayVersion().c_str(),
+                  mine.proto);
+        *line = buf;
     }
 }
 
@@ -286,9 +342,10 @@ void RefreshLatestVersion() {
     const uint64_t now = ::GetTickCount64();
     const uint64_t last = g_latestFetchMs.load(std::memory_order_relaxed);
     if (last != 0 && now - last < kLatestMinIntervalMs) return;
+    const std::string masterUrl = slots::Selected().url;
+    if (masterUrl.empty()) return;  // the Custom slot with no address: no master to ask
     if (g_latestInFlight.exchange(true)) return;  // one worker at a time
     g_latestFetchMs.store(now, std::memory_order_relaxed);
-    const std::string masterUrl = slots::Selected().url;
     std::thread([masterUrl] {
         try {
             if (coop::shutdown::IsShuttingDown()) { g_latestInFlight.store(false, std::memory_order_release); return; }
@@ -300,7 +357,11 @@ void RefreshLatestVersion() {
             bool outdated = false;
             if (info.ok) ComposeLatest(info, &line, &note, &outdated);
             if (!line.empty()) {
-                UE_LOGI("session_manager: version check -- %s", line.c_str());
+                // The data, in English: `line` is composed in the player's language for the menu's label.
+                UE_LOGI("session_manager: version check -- build b%d, master latest b%d '%s', note kind=%d tag='%s' "
+                        "game='%s', outdated=%d", static_cast<int>(net::kProtocolVersion), info.proto,
+                        info.mod.c_str(), static_cast<int>(note.kind), note.mod.c_str(), note.game.c_str(),
+                        outdated ? 1 : 0);
                 std::lock_guard<std::mutex> lk(g_latestMu);
                 g_latestLine = line;
                 g_latestOutdated = outdated;
@@ -328,8 +389,8 @@ void Refresh() {
     Client().RefreshAsync(slots::Selected().url, /*versionFilter=*/std::string());  // show all
 }
 
-uint64_t CopyRows(std::vector<lobby::LobbyRow>& out, std::string* master) {
-    return Client().CopyRows(out, master);
+uint64_t CopyRows(std::vector<lobby::LobbyRow>& out) {
+    return Client().CopyRows(out);
 }
 uint64_t RowsGeneration() { return Client().Generation(); }
 std::string Status() {
@@ -353,7 +414,9 @@ bool HostRefusedBySubstrate(net::Refusal* out = nullptr) {
     if (out) *out = r;
     const auto& info = net::Describe(r.code);
     UE_LOGW("session_manager: HOST refused -- [%s] %s (%s)", info.id, info.text, r.detail.c_str());
-    SetHostStatus(std::string("Host failed [") + info.id + "]: " + info.text);
+    char status[384];
+    l10n::Fmt(status, sizeof(status), l10n::T("Host failed [%1$s]: %2$s"), info.id, l10n::T(info.text));
+    SetHostStatus(status, HostStatusKind::Failed);
     return true;
 }
 }  // namespace
@@ -361,6 +424,7 @@ bool HostRefusedBySubstrate(net::Refusal* out = nullptr) {
 void HostLobby(const std::string& name, const std::string& world, bool locked) {
     if (HostRefusedBySubstrate()) return;
     if (g_actionBusy.exchange(true)) { UE_LOGW("session_manager: action busy -- Host ignored"); return; }
+    SetHostStatus(l10n::T("Starting..."));   // an accepted retry: the last attempt's failure is not this one's
     const std::string masterUrl = slots::Selected().url;
     std::thread([masterUrl, name, world, locked] {
         // An exception escaping a detached thread is std::terminate; the store(false) is outside
@@ -402,7 +466,10 @@ void AnnounceEnvHostHidden(const std::string& name, const std::string& world) {
                 // Seed the UI mirror too, or the scoreboard's "Show in server browser" tick reads
                 // on while hidden.
                 g_listedState.store(false, std::memory_order_relaxed);
-                SetHostStatus("Hosting '" + name + "' -- announced (hidden from list)");
+                char status[256];
+                l10n::Fmt(status, sizeof(status), l10n::T("Hosting '%s' -- announced (hidden from list)"),
+                          name.c_str());
+                SetHostStatus(status);
                 UE_LOGI("session_manager: env host announced HIDDEN -- lobby=%s world='%s'",
                         info.lobbyId.c_str(), world.c_str());
             } else {
@@ -417,11 +484,13 @@ void AnnounceEnvHostHidden(const std::string& name, const std::string& world) {
 }
 
 bool HostWithSave(const SaveChoice& choice, const std::string& name, bool locked,
-                  const std::string& password, const std::string& masterUrl,
+                  const std::string& password,
                   coop::session::HostMode mode, net::Refusal* refused) {
     if (refused) *refused = net::Refusal{};
     if (HostRefusedBySubstrate(refused)) return false;
     if (g_actionBusy.exchange(true)) { UE_LOGW("session_manager: action busy -- HostWithSave ignored"); return false; }
+    SetHostStatus(l10n::T("Starting..."));   // an accepted retry: the last attempt's failure is not this one's
+    const std::string masterUrl = slots::Selected().url;
     // The secret this session will require, resolved once and carried into whichever host path
     // runs: empty unless `locked`, so the caller's bool alone decides whether the lock has teeth.
     // The caller's string, not a re-read of the row it wrote (the config layer line-scans the ini
@@ -435,8 +504,8 @@ bool HostWithSave(const SaveChoice& choice, const std::string& name, bool locked
         UE_LOGW("session_manager: asked to host LOCKED with an EMPTY password -- hosting "
                 "OPEN instead. A padlock nothing enforces is worse than no padlock: it "
                 "tells the host they are protected.");
-        SetHostStatus("No password is set, so this session is OPEN -- set one in the "
-                      "hosting window's session settings.");
+        SetHostStatus(l10n::T("No password is set, so this session is OPEN -- set one in the "
+                              "hosting window's session settings."));
         locked = false;
     }
     using coop::session::Reachability;
@@ -471,9 +540,8 @@ bool HostWithSave(const SaveChoice& choice, const std::string& name, bool locked
                             locked, static_cast<int>(directPort));
         // Through the same builder as the two fallback lines, so the deliberately unlisted
         // configuration gets the same password wording.
-        SetHostStatus(UnlistedDirectStatus(("Hosting '" + name + "' DIRECT").c_str(),
-                                           "hidden by your choice, NOT listed", locked,
-                                           directPort));
+        SetHostStatus(UnlistedDirectStatus(UnlistedWhy::HiddenByChoice, name, locked, directPort),
+                      HostStatusKind::Unlisted);
         UE_LOGI("session_manager: hosting DIRECT/HIDDEN '%s' port=%u -- NOT announced (the "
                 "master is never told; the scoreboard's Show-in-browser tick announces it "
                 "later if the host asks)", name.c_str(), directPort);
@@ -539,23 +607,25 @@ bool HostWithSave(const SaveChoice& choice, const std::string& name, bool locked
                 if (directConnection)
                     ArmDeferredAnnounce(masterUrl, name, world, locked,
                                         static_cast<int>(directPort));
-                SetHostStatus(directConnection
-                    ? "Hosting '" + name + "' DIRECT -- listed (UDP port must be forwarded!)"
-                    : "Hosting '" + name + "' -- lobby listed");
+                char status[256];
+                if (directConnection)
+                    l10n::Fmt(status, sizeof(status),
+                              l10n::T("Hosting '%s' DIRECT -- listed (UDP port must be forwarded!)"), name.c_str());
+                else
+                    l10n::Fmt(status, sizeof(status), l10n::T("Hosting '%s' -- lobby listed"), name.c_str());
+                SetHostStatus(status);
                 UE_LOGI("session_manager: HOST-WITH-SAVE ready (LISTED, %s) -- lobby=%s %s='%s'",
                         directConnection ? "DIRECT" : "P2P",
                         info.lobbyId.c_str(), choice.newGame ? "newGame" : "slot", world.c_str());
             } else if (directConnection) {
-                SetHostStatus(UnlistedDirectStatus("Hosting DIRECT",
-                                                   "master unreachable, NOT listed", locked,
-                                                   directPort));
+                SetHostStatus(UnlistedDirectStatus(UnlistedWhy::MasterUnreachableDirect, name, locked, directPort),
+                              HostStatusKind::Unlisted);
                 UE_LOGW("session_manager: HOST-WITH-SAVE ready (DIRECT, UNLISTED -- master '%s' unreachable, port %u)",
                         slots::LogName(masterUrl).c_str(), static_cast<unsigned>(directPort));
             } else {
                 // The line describes what happened: a DIRECT listen, joinable by address.
-                SetHostStatus(UnlistedDirectStatus("Hosting",
-                                                   "master unreachable, NOT listed", locked,
-                                                   directPort));
+                SetHostStatus(UnlistedDirectStatus(UnlistedWhy::MasterUnreachableListen, name, locked, directPort),
+                              HostStatusKind::Unlisted);
                 UE_LOGW("session_manager: HOST-WITH-SAVE ready (UNLISTED -- master '%s' unreachable) "
                         "-- fell back to a DIRECT listen on port %u so the session stays joinable",
                         slots::LogName(masterUrl).c_str(), static_cast<unsigned>(directPort));
@@ -574,7 +644,9 @@ bool HostWithSave(const SaveChoice& choice, const std::string& name, bool locked
             }
         } catch (const std::exception& e) {
             UE_LOGW("session_manager: HostWithSave worker exception: %s", e.what());
-            SetHostStatus(std::string("Host failed: ") + e.what());
+            char status[384];
+            l10n::Fmt(status, sizeof(status), l10n::T("Host failed: %s"), e.what());
+            SetHostStatus(status, HostStatusKind::Failed);
             // Drop the host-boot cover the picker raised, or the spinner hangs until the harness's
             // world-load timeout (~30 s), the wrong message for an HTTP throw; Reset() re-shows the
             // menu and the harness re-surfaces the browser.
@@ -622,8 +694,8 @@ void SetListed(bool listed) {
                     UE_LOGW("session_manager: deferred announce FAILED (master unreachable) "
                             "-- the lobby stays hidden and joinable by IP");
                     g_listedState.store(false, std::memory_order_relaxed);
-                    SetHostStatus("Could not list the game -- master unreachable. "
-                                  "Friends can still Direct Connect by IP.");
+                    SetHostStatus(l10n::T("Could not list the game -- master unreachable. "
+                                          "Friends can still Direct Connect by IP."));
                     return;
                 }
                 UE_LOGI("session_manager: deferred announce done -- lobby=%s is now listed "

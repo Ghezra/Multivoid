@@ -24,6 +24,7 @@
 #include "coop/net/send_rate_control.h"    // what each peer's link measures out at
 #include "coop/net/session_config.h"      // Role, Topology, Config: what a session starts with
 #include "coop/net/stream_refusals.h"      // refused pose packets, said once per streak
+#include "coop/net/voice_jam.h"            // the radios' jam: the host's count and its drops
 #include "coop/player/slot_mask.h"   // kMaxPeers, SlotMask
 
 #include <array>
@@ -267,11 +268,7 @@ public:
     // Drain every queued voice frame in one call (one lock per tick); the count written. Game
     // thread.
     int DrainVoiceFrames(VoiceFrameMsg* out, int maxCount);
-    // HOST: while the radios are jammed (an event runs), a radio frame a client sends is dropped where it arrives:
-    // neither stored nor relayed. Any thread.
-    void SetVoiceRadioJammed(bool jammed) { voiceRadioJammed_.store(jammed, std::memory_order_relaxed); }
-    // HOST: the radio frames dropped so far for a jam. Any thread.
-    uint32_t VoiceRadioDropped() const { return voiceRadioDropped_.load(std::memory_order_relaxed); }
+    VoiceJam& VoiceJamState() { return voiceJam_; }   // the radios' jam (coop/voice/jam), HOST; any thread
 
     bool SendPropRelease(const PropReleasePayload& payload);
     bool SendPropSpawn(const PropSpawnPayload& payload);
@@ -733,8 +730,7 @@ private:
     };
     std::mutex voiceInboxMutex_;
     VoiceSlotRing voiceRings_[kMaxPeers];
-    std::atomic<bool> voiceRadioJammed_{false};
-    std::atomic<uint32_t> voiceRadioDropped_{0};
+    VoiceJam voiceJam_;
 
     struct BulkHub;  // the bulk transfer's worker, receiver and sender across Start and Stop (session_bulk.h)
     std::unique_ptr<BulkHub> bulk_;

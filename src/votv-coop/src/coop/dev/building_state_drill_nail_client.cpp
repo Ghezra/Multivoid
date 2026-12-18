@@ -64,7 +64,6 @@ constexpr float    kPushCmPerS = 400.f;    // a velocity change along +Y, as the
 constexpr float    kDropCm = 50.f;         // a nailDrop with no element id this near a copy's spot is the copy's own
 constexpr float    kWorldCm = 1.f;         // the pinned copy stands this near the host's nail
 constexpr uint32_t kPushTicks = 60;        // a push is read this many ticks after it
-constexpr uint64_t kBoundMs = 420000;      // a bound says INVALID, never a verdict
 
 // A mark read off the wire, kept until the ops before it on the lane have been applied. `stage` and the samples are the
 // judge's own state for a step that acts (a push, a carry) before it decides.
@@ -396,30 +395,33 @@ bool JudgeInert(const Held& h) {
     return true;
 }
 
-// n6's setup: the second pair's copy stands and links; where it stands is kept.
+// n6's setup, and the nail hit arms': the nail's copy stands and links; where it stands is kept.
 bool JudgePair2(const Held& h) {
-    void* const copy = LinkedCopy("n6", h.m.nailEid);
+    void* const copy = LinkedCopy(IsNailHitArm() ? ArmName() : "n6", h.m.nailEid);
     if (!copy) return true;
     E::TryGetActorLocation(copy, g_endSpot);
     PS::Mark(Named("bsd-n6a").c_str());
     return true;
 }
 
-// n6: the host destroyed an end: the nail is gone and no drop of this peer's own stands beside it.
+// n6: the host destroyed an end: the nail is gone and no drop of this peer's own stands beside it. The nail hit arms end the same
+// way, by a client's swing: the host's nail was destroyed and its destroy sent.
 bool JudgeEndGone(const Held& h) {
     const BS::NailMark& m = h.m;
+    const char* const step = IsNailHitArm() ? ArmName() : "n6";
     if (NailCopy(m.nailEid)) {
-        End(Outcome::Fail, "n6: the host destroyed the pair's end and its nail, and the copy of eid=%u still stands at the mark", m.nailEid);
+        End(Outcome::Fail, "%s: the host destroyed the nail (%s), and the copy of eid=%u still stands at the mark", step,
+            IsNailHitArm() ? "a client's swing" : "the pair's end", m.nailEid);
         return true;
     }
     const float dc = LocalDropNear(g_endSpot);
     const float dh = LocalDropNear(FVector{m.poseB[0], m.poseB[1], m.poseB[2]});
     if (dc >= 0.f || dh >= 0.f) {
-        End(Outcome::Fail, "n6: a nailDrop with no element id stands %.1f cm from the copy's last spot and %.1f cm from the host's drop: "
-                           "this client made a drop of its own", static_cast<double>(dc), static_cast<double>(dh));
+        End(Outcome::Fail, "%s: a nailDrop with no element id stands %.1f cm from the copy's last spot and %.1f cm from the host's drop: "
+                           "this client made a drop of its own", step, static_cast<double>(dc), static_cast<double>(dh));
         return true;
     }
-    Ok("n6");
+    Ok(step);
     PS::Mark(Named("bsd-n6").c_str());
     return true;
 }
@@ -577,18 +579,19 @@ void ClientTick() {
     ++g_tick;
     BedTick();
     PollEnds();
+    if (IsNailHitArm()) hit::ClientTick();   // the walk, the probe and the swings; the marks below judge the nail and its end
     while (!g_held.empty() && !Done()) {
         Held& h = g_held.front();
-        const bool late = coop::net::NowMs() - h.atMs >= kBoundMs;
+        const bool late = coop::net::NowMs() - h.atMs >= kNailBoundMs;
         if (h.stage == 0 && Waits(h)) {
             if (late) End(Outcome::Invalid, "the ops for the nail mark of step %u were still not applied %llu s after it", static_cast<unsigned>(h.m.step),
-                          static_cast<unsigned long long>(kBoundMs / 1000));
+                          static_cast<unsigned long long>(kNailBoundMs / 1000));
             return;
         }
         if (!Judge(h)) {
             if (late && h.m.step != kStepClientGo)
                 End(Outcome::Invalid, "the nail step %u did not finish %llu s after its mark", static_cast<unsigned>(h.m.step),
-                    static_cast<unsigned long long>(kBoundMs / 1000));
+                    static_cast<unsigned long long>(kNailBoundMs / 1000));
             return;
         }
         g_held.erase(g_held.begin());

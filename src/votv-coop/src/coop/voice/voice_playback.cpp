@@ -140,7 +140,7 @@ bool Playback::SetThroughGame(bool on) {
 
 bool Playback::SlotGain(int slot, bool positional, float& gain) const {
     gain = 0.f;
-    if (slot < 0 || slot >= coop::players::kMaxPeers) return false;
+    if (slot < 0 || slot >= kChannels) return false;
     const Channel& ch = channels_[slot];
     float g = 1.0f;
     const bool positioned = positional && ch.posValid.load(std::memory_order_relaxed);
@@ -228,6 +228,18 @@ bool Playback::IsTalking(int slot, bool* whispering) const {
     return true;
 }
 
+bool Playback::IsOnRadio(int slot) const {
+    if (slot < 0 || slot >= kChannels) return false;
+    const Channel& ch = channels_[slot];
+    const int64_t last = ch.lastFrameMs.load(std::memory_order_relaxed);
+    return ch.radio.load(std::memory_order_relaxed) && last != 0 && NowMs() - last < kTalkTimeoutMs;
+}
+
+SlotCounts Playback::CountsOf(int slot) const {
+    if (slot < 0 || slot >= kChannels) return SlotCounts{};
+    return channels_[slot].counts;
+}
+
 // ---- jitter buffer (the SVC AudioPacketBuffer port; GT only) ----
 
 void Playback::OnFrame(int slot, const coop::net::VoiceFramePayload& f) {
@@ -294,6 +306,7 @@ void Playback::TickDecode() {
 void Playback::DeliverInOrder(Channel& ch, const coop::net::VoiceFramePayload& f) {
     if ((f.flags & coop::net::kVoiceFlagStop) != 0 || f.opusLen == 0) {
         // Burst end: reset stream state; the decoder starts the next burst fresh.
+        ++ch.counts.stops;
         if (throughGame_) coop::voice::engine_play::OnStop(static_cast<int>(&ch - channels_));
         ch.lastSeq = -1;
         if (ch.decoder)
@@ -317,6 +330,8 @@ void Playback::DeliverInOrder(Channel& ch, const coop::net::VoiceFramePayload& f
         ch.lastSeq = -1;
         opus_decoder_ctl(static_cast<OpusDecoder*>(ch.decoder), OPUS_RESET_STATE);
     }
+    // Before any of this frame's samples (its PLC fill too) reach the mixer: a radio burst's first frame is heard as radio.
+    ch.radio.store((f.flags & coop::net::kVoiceFlagRadio) != 0, std::memory_order_relaxed);
     if (ch.lastSeq >= 0) {
         const int64_t gap = seq - (ch.lastSeq + 1);
         if (gap > 0 && gap <= kMaxPlcFrames) {
@@ -325,7 +340,7 @@ void Playback::DeliverInOrder(Channel& ch, const coop::net::VoiceFramePayload& f
             for (int64_t i = 0; i < gap; ++i) {
                 const int n = opus_decode(static_cast<OpusDecoder*>(ch.decoder), nullptr, 0,
                                           plc, kFrameSamples, 0);
-                if (n > 0) PushPcm(ch, plc, n);
+                if (n > 0) PushPcm(ch, plc, n, f.flags);
             }
         } else if (gap > kMaxPlcFrames) {
             opus_decoder_ctl(static_cast<OpusDecoder*>(ch.decoder), OPUS_RESET_STATE);
@@ -337,20 +352,19 @@ void Playback::DeliverInOrder(Channel& ch, const coop::net::VoiceFramePayload& f
     const int n = opus_decode(static_cast<OpusDecoder*>(ch.decoder), f.opus, f.opusLen,
                               pcm, kFrameSamples, 0);
     if (n <= 0) return;
-    PushPcm(ch, pcm, n);
+    PushPcm(ch, pcm, n, f.flags);
 
     ch.whispering.store((f.flags & coop::net::kVoiceFlagWhisper) != 0,
                         std::memory_order_relaxed);
-    const bool radio = (f.flags & coop::net::kVoiceFlagRadio) != 0;
-    ch.radio.store(radio, std::memory_order_relaxed);
-    if (radio) radioFrames_.fetch_add(1, std::memory_order_relaxed);
     ch.lastFrameMs.store(NowMs(), std::memory_order_relaxed);
 }
 
-void Playback::PushPcm(Channel& ch, const int16_t* samples, int count) {
-    // The one seam where decoded audio leaves for an output: the game's own sound (voice.through_game) or the device's rings.
+void Playback::PushPcm(Channel& ch, const int16_t* samples, int count, uint8_t flags) {
+    // The one seam where decoded audio leaves for an output: the game's own sound (voice.through_game) or the device's rings. The
+    // frame's flags go with it: the engine voice's mode is decided by them, on this frame, not on the one before.
+    ++((flags & coop::net::kVoiceFlagRadio) != 0 ? ch.counts.radioFrames : ch.counts.otherFrames);
     if (throughGame_) {
-        coop::voice::engine_play::Feed(*this, static_cast<int>(&ch - channels_), samples, count);
+        coop::voice::engine_play::Feed(*this, static_cast<int>(&ch - channels_), samples, count, flags);
         return;
     }
     const uint64_t write = ch.ringWrite.load(std::memory_order_relaxed);
@@ -369,56 +383,6 @@ void Playback::PushPcm(Channel& ch, const int16_t* samples, int count) {
 }
 
 // ---- the mixer (miniaudio callback thread) ----
-
-// The gains a channel at (sx, sy, sz) is heard with from (lx, ly, lz) facing `yawRad`: voice_gain's distance gain and the
-// REDUCED-mode pan.
-static void SpatialGains(float sx, float sy, float sz, float lx, float ly, float lz, float yawRad, float range, bool whispering,
-                  float& gainL, float& gainR) {
-    const float dx = sx - lx;
-    const float dy = sy - ly;
-    const float dz = sz - lz;
-    const float dist = std::sqrt(dx * dx + dy * dy + dz * dz);
-    // The distance gain is voice_gain's, shared with the engine voice; the pan below is this mixer's own.
-    const float g = DistanceGain(dist, dz, range, whispering);
-    // SVC REDUCED-mode pan: lateral/forward in listener space (UE: yaw 0 = +X, right = (-sin yaw, cos yaw)).
-    const float fwd = dx * std::cos(yawRad) + dy * std::sin(yawRad);
-    const float lat = -dx * std::sin(yawRad) + dy * std::cos(yawRad);
-    float pan = 0.0f;
-    if (dist > 1.0f) {
-        pan = std::atan2(lat, fwd) / kPi;  // [-1, 1]
-        if (pan > 0.5f) pan = 0.5f;        // SVC clamps to +-0.5
-        if (pan < -0.5f) pan = -0.5f;
-    }
-    float volL = 1.0f - pan * 1.4f;
-    float volR = 1.0f + pan * 1.4f;
-    if (volL > 1) volL = 1;
-    if (volL < 0.3f) volL = 0.3f;
-    if (volR > 1) volR = 1;
-    if (volR < 0.3f) volR = 0.3f;
-    gainL = g * volL;
-    gainR = g * volR;
-}
-
-bool Playback::IsOnRadio(int slot) const {
-    if (slot < 0 || slot >= kChannels) return false;
-    const Channel& ch = channels_[slot];
-    const int64_t last = ch.lastFrameMs.load(std::memory_order_relaxed);
-    return ch.radio.load(std::memory_order_relaxed) && last != 0 && NowMs() - last < 250;
-}
-
-// One sample of the radio's static: white noise through a band (a fast low-pass less a slow one, the hiss of a
-// small speaker) with a rare crackle. The audio callback's alone.
-float Playback::NextStatic() {
-    noiseState_ ^= noiseState_ << 13;
-    noiseState_ ^= noiseState_ >> 17;
-    noiseState_ ^= noiseState_ << 5;
-    const float white = static_cast<float>(static_cast<int32_t>(noiseState_)) / 2147483648.0f;
-    noiseLow_ += 0.45f * (white - noiseLow_);
-    noiseHigh_ += 0.03f * (noiseLow_ - noiseHigh_);
-    float s = (noiseLow_ - noiseHigh_) * 2.0f;
-    if ((noiseState_ & 0x7FFu) == 0u) s += (noiseState_ & 0x800u) ? 0.6f : -0.6f;
-    return s;
-}
 
 void Playback::MixOutput(float* out, uint32_t frameCount) {
     std::memset(out, 0, sizeof(float) * 2 * frameCount);
@@ -443,39 +407,55 @@ void Playback::MixOutput(float* out, uint32_t frameCount) {
             continue;
         }
 
-        // Spatial params once per callback block (~10 ms).
+        // Spatial params once per callback block (~10 ms). A voice over the radio is heard by everyone at one level (the master
+        // and per-player volumes), from no side: the speaker's position is not read.
         float gainL = 1.0f, gainR = 1.0f;
-        const bool whispering = ch.whispering.load(std::memory_order_relaxed);
         const bool radio = ch.radio.load(std::memory_order_relaxed);
-        if (radio) {
-            // Over the radio: every player hears it at one level, below a voice beside them, from no side.
-            gainL = gainR = kRadioGain;
-        } else if (ch.posValid.load(std::memory_order_relaxed)) {
-            const float sx = ch.posX.load(std::memory_order_relaxed);
-            const float sy = ch.posY.load(std::memory_order_relaxed);
-            const float sz = ch.posZ.load(std::memory_order_relaxed);
-            SpatialGains(sx, sy, sz, lx, ly, lz, yawRad, range, whispering, gainL, gainR);
+        if (!radio && ch.posValid.load(std::memory_order_relaxed)) {
+            const float dx = ch.posX.load(std::memory_order_relaxed) - lx;
+            const float dy = ch.posY.load(std::memory_order_relaxed) - ly;
+            const float dz = ch.posZ.load(std::memory_order_relaxed) - lz;
+            const float dist = std::sqrt(dx * dx + dy * dy + dz * dz);
+            // The distance gain is voice_gain's, shared with the engine voice; the pan below is this mixer's own.
+            const bool whispering = ch.whispering.load(std::memory_order_relaxed);
+            const float g = DistanceGain(dist, dz, range, whispering);
+            // SVC REDUCED-mode pan: lateral/forward in listener space (UE:
+            // yaw 0 = +X, right = (-sin yaw, cos yaw)).
+            const float fwd = dx * std::cos(yawRad) + dy * std::sin(yawRad);
+            const float lat = -dx * std::sin(yawRad) + dy * std::cos(yawRad);
+            float pan = 0.0f;
+            if (dist > 1.0f) {
+                pan = std::atan2(lat, fwd) / kPi;  // [-1, 1]
+                if (pan > 0.5f) pan = 0.5f;        // SVC clamps to +-0.5
+                if (pan < -0.5f) pan = -0.5f;
+            }
+            float volL = 1.0f - pan * 1.4f;
+            float volR = 1.0f + pan * 1.4f;
+            if (volL > 1) volL = 1;
+            if (volL < 0.3f) volL = 0.3f;
+            if (volR > 1) volR = 1;
+            if (volR < 0.3f) volR = 0.3f;
+            gainL = g * volL;
+            gainR = g * volR;
         }
-        const float slotVol = ch.volume.load(std::memory_order_relaxed);
-        const float vol = master * slotVol;
+        const float vol = master * ch.volume.load(std::memory_order_relaxed);
         gainL *= vol;
         gainR *= vol;
 
         const uint32_t take =
             avail < frameCount ? static_cast<uint32_t>(avail) : frameCount;
-        // A radio voice through the radio's sound, its static under it; a proximity voice as it came.
-        const bool viaRadio = radio;
-        if (!viaRadio) {
+        // A radio voice goes through the radio's sound with its static under it; a proximity voice as it came.
+        if (!radio) {
             ch.fxOn = false;
         } else if (!ch.fxOn) {
             ch.fx.Start(static_cast<uint32_t>(read) * 2654435761u + static_cast<uint32_t>(slot));
             ch.fxOn = true;
         }
-        const float hiss = viaRadio ? kRadioStatic * vol : 0.0f;
+        const float hiss = radio ? kRadioStatic * vol : 0.0f;
         for (uint32_t i = 0; i < take; ++i) {
             float s = static_cast<float>(ch.ring[(read + i) % Channel::kRingSamples]) / 32768.0f;
             float n = 0.0f;
-            if (viaRadio) {
+            if (radio) {
                 float noise = 0.0f;
                 s = ch.fx.Process(s, noise);
                 n = noise * hiss;
@@ -486,16 +466,6 @@ void Playback::MixOutput(float* out, uint32_t frameCount) {
         ch.ringRead.store(read + take, std::memory_order_release);
         // (take < frameCount leaves silence for the tail -- the underrun
         // re-prime triggers on the next callback when avail hits 0.)
-    }
-
-    // The jam: this player pressed the radio key during an event, and hears only static, louder than the radio's.
-    if (jamStatic_.load(std::memory_order_relaxed)) {
-        const float level = kJamStatic * master;
-        for (uint32_t i = 0; i < frameCount; ++i) {
-            const float n = NextStatic() * level;
-            out[2 * i + 0] += n;
-            out[2 * i + 1] += n;
-        }
     }
 
     // Soft clip.

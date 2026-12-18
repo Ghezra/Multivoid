@@ -13,7 +13,6 @@
 #include "coop/player/hand_item.h"
 #include "coop/player/players_registry.h"
 #include "coop/props/photo_sync.h"
-#include "coop/props/tape_sync.h"
 #include "coop/session/join_progress.h"
 #include "coop/session/net_pump.h"
 
@@ -35,7 +34,6 @@ namespace N  = coop::net;
 namespace E  = ue_wrap::engine;
 namespace R  = ue_wrap::reflection;
 namespace HB = coop::hand_item;
-namespace TS = coop::tape_sync::dev;
 namespace PH = coop::photo_sync::dev;
 
 namespace {
@@ -48,7 +46,6 @@ CS g_c = CS::WaitReady;
 std::shared_ptr<coop::director::BackgroundWalk> g_walk;
 uint32_t g_eid = 0;
 float g_half = 0.f, g_full = 0.f;
-TS::Counts g_tape;
 PH::Counts g_photo;
 int32_t g_gallery = -1;  // the gallery's length at the hand camera's click: its capture's index
 
@@ -67,170 +64,6 @@ bool ClientMayStart() {
 bool HandIs(const wchar_t* cls) {
     void* const hand = HB::LocalHandActor();
     return hand && R::NameEquals(R::NameOf(R::ClassOf(hand)), cls) && HB::OwnAnnounced(cls);
-}
-
-// The copy of the bottle against `want`: true when it reads it; else FAIL said.
-bool CopyReads(float want, const char* what) {
-    const float h = Health(PropOf(g_eid));
-    if (Near(h, want)) return true;
-    Fail("%s: the copy of the bottle reads %.1f, the host's %.1f", what, h, want);
-    return false;
-}
-
-// "t <eid> <half> <full>", the bottle's copy bound here.
-bool TapeLine() {
-    std::string rest;
-    double v[3];
-    if (!Rest("t ", &rest)) {
-        Late("the host never named the bottle", kJoinBoundMs);
-        return false;
-    }
-    if (!Numbers(rest, v, 3)) {
-        Invalid("the host's bottle line could not be read");
-        return false;
-    }
-    g_eid = static_cast<uint32_t>(v[0]);
-    g_half = static_cast<float>(v[1]);
-    g_full = static_cast<float>(v[2]);
-    if (!PropOf(g_eid)) {
-        Late("the host's bottle never reached this client");
-        return false;
-    }
-    return true;
-}
-
-void TapeSlot1(coop::net::Session& s) {
-    const bool forged = ArmOf() == Arm::TapeForged;
-    void* const me = coop::players::Registry::Get().Local();
-    switch (g_c) {
-    case CS::WaitLine: {
-        if (!TapeLine()) return;
-        SetHealth(PropOf(g_eid), forged ? g_full : g_half);  // the copy diverged: what the host's answer must set back
-        if (forged) {
-            if (!coop::dev::drill_hand::TakeIntoHandNow(kTapeRow, kTapeCls)) return Invalid("a tape could not be taken into the hand");
-            CGo(CS::WaitHand);
-            return;
-        }
-        ue_wrap::FVector at{}, from{};
-        if (!E::TryGetActorLocation(PropOf(g_eid), at) || !E::TryGetActorLocation(me, from)) return Invalid("the bottle's or the player's place is unread");
-        if (!coop::director::RouteInLegs(me, from, at, kStandCm)) return Invalid("no NavMesh route reaches the bottle");
-        g_walk = coop::director::StartBackgroundWalk(at, kStandCm, kWalkDeadlineS);
-        if (!g_walk) return Invalid("the walk to the bottle did not start");
-        Fact("walking to the bottle eid=%u by the director", g_eid);
-        CGo(CS::Walk);
-        return;
-    }
-    case CS::Walk: {
-        const int st = g_walk ? g_walk->state.load() : 2;
-        if (st == 0) {
-            Late("the walk to the bottle never ended", kWalkBoundMs);
-            return;
-        }
-        if (st == 2) return Invalid("the walk to the bottle did not arrive");
-        if (!coop::dev::drill_hand::TakeIntoHandNow(kTapeRow, kTapeCls)) return Invalid("a tape could not be taken into the hand");
-        CGo(CS::WaitHand);
-        return;
-    }
-    case CS::WaitHand:
-        if (!HandIs(kTapeCls)) {
-            Late("the hand's tape was never announced (is office_tape the tape's row?)");
-            return;
-        }
-        Say("c1-ready");
-        CGo(CS::WaitGo);
-        return;
-    case CS::WaitGo: {
-        if (!Seen("go1")) {
-            Late("the host never said go");
-            return;
-        }
-        g_tape = TS::Read();
-        if (forged) {
-            N::TapeAskPayload p{};
-            p.prop = g_eid;
-            p.seq = 0x7F00;
-            if (!s.SendReliable(N::ReliableKind::TapeAsk, &p, sizeof(p))) return Invalid("the forged ask was not sent");
-            Fact("a TapeAsk for the bottle 20 m up sent, its copy at %.1f", Health(PropOf(g_eid)));
-            CGo(CS::WaitR1);
-            return;
-        }
-        void* const hand = HB::LocalHandActor();
-        static R::InstanceOffset s_prop(L"prop");
-        const int32_t off = hand ? s_prop.Of(hand) : -1;
-        if (off < 0) return Invalid("the hand's tape has no prop field");
-        *reinterpret_cast<void**>(static_cast<char*>(hand) + off) = PropOf(g_eid);
-        if (!Click(hand)) return Invalid("the tape's click did not run");
-        const TS::Counts c = TS::Read();
-        if (c.ranLocal > g_tape.ranLocal) return Fail("the tape's click ran on this copy unasked (bottle copy %.1f)", Health(PropOf(g_eid)));
-        if (c.asked == g_tape.asked) return Invalid("the tape's click was not asked: the lane's gate is not live here");
-        Fact("the click was cancelled and asked");
-        CGo(CS::WaitM1);
-        return;
-    }
-    case CS::WaitR1:
-        if (!Seen("r1")) {
-            Late("the host never said its refusal");
-            return;
-        }
-        if (TS::Read().answered == g_tape.answered) return Fail("the refused ask was never answered");
-        if (!CopyReads(g_half, "the refusal's answer")) return;
-        Say("c1-ok1");
-        return Finish();
-    case CS::WaitM1:
-        if (!Seen("m1")) {
-            Late("the host never said its repair");
-            return;
-        }
-        if (TS::Read().answered == g_tape.answered) return Fail("the host's repair was never answered to the asker");
-        if (!CopyReads(g_full, "the asker after the host's repair")) return;
-        Say("c1-ok1");
-        CGo(CS::WaitD2);
-        return;
-    default:
-        return;
-    }
-}
-
-// Slot 1 and slot 2 alike: the host's own repair (and for slot 2 the first one too) read on this copy.
-void TapeObserver(int slot) {
-    const std::string me = "c" + std::to_string(slot) + "-";
-    switch (g_c) {
-    case CS::WaitLine:
-        if (!TapeLine()) return;
-        SetHealth(PropOf(g_eid), g_half);
-        Say(me + "ready");
-        CGo(CS::WaitM1);
-        return;
-    case CS::WaitM1:
-        if (!Seen("m1")) {
-            Late("the host never said its repair");
-            return;
-        }
-        if (!CopyReads(g_full, "another client's repair")) return;
-        Say(me + "ok1");
-        CGo(CS::WaitD2);
-        return;
-    case CS::WaitD2:
-        if (!Seen("d2")) {
-            Late("the host never said its second step");
-            return;
-        }
-        SetHealth(PropOf(g_eid), g_half);
-        Say(me + "d2");
-        CGo(CS::WaitM2);
-        return;
-    case CS::WaitM2:
-        if (!Seen("m2")) {
-            Late("the host never said its own repair");
-            return;
-        }
-        if (!CopyReads(g_full, "the host's own repair")) return;
-        Say(me + "ok2");
-        if (slot == 1) coop::dev::drill_hand::TakeIntoHandNow(L"None", nullptr);
-        return Finish();
-    default:
-        return;
-    }
 }
 
 // A capture the host never granted, on the lane as an honest upload rides it: the smallest baseline JPEG the walk passes, so
@@ -415,18 +248,13 @@ void ClientStep(coop::net::Session& s) {
             return;
         }
         Fact("in the host's world as slot %d", slot);
-        const bool idle = (slot == 2 && (arm == Arm::TapeForged || arm == Arm::PhotoForged)) ||
+        const bool idle = (slot == 2 && arm == Arm::PhotoForged) ||
                           slot > 2;
         if (idle) return Finish();
         CGo(CS::WaitLine);  // the host's first line waits for slot 2's join too: its bound is a join's
         return;
     }
     switch (arm) {
-    case Arm::Tape:
-        if (slot == 1 && g_c != CS::WaitD2 && g_c != CS::WaitM2) return TapeSlot1(s);
-        return TapeObserver(slot);
-    case Arm::TapeForged:
-        return TapeSlot1(s);
     case Arm::Photo:
         if (slot == 1) return PhotoSlot1();
         return PictureReader("f ");

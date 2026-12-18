@@ -8,6 +8,7 @@
 #include "coop/text/utf8_codec.h"  // FromUtf8Lossy: save names are UTF-8 on the way in
 #include "coop/config/config.h"
 #include "coop/dev/host_window_drill.h"   // the red arm that skips the rules write
+#include "coop/dev/world_kind_probe.h"    // its census of the world's actors at the host start
 #include "coop/items/player_inventory_sync.h"
 #include "coop/net/end_reason.h"
 #include "coop/net/ice_policy.h"   // a host's policy refusal, before its world loads
@@ -18,6 +19,8 @@
 #include "coop/session/session_manager.h"
 #include "coop/session/shutdown.h"
 #include "coop/session/world_load_episode.h"
+#include "coop/text/utf8_codec.h"
+#include "l10n/l10n.h"
 #include "ue_wrap/core/game_thread.h"
 #include "ue_wrap/core/log.h"
 #include "ue_wrap/engine/engine.h"
@@ -84,9 +87,13 @@ void FailHostBeforeLoad_(const coop::net::Refusal& r) {
     const auto& info = coop::net::Describe(r.code);
     UE_LOGW("harness: host-with-save refused before the world load -- [%s] %s", info.id,
             r.detail.c_str());
-    std::string status = std::string("Host failed [") + info.id + "]: " + info.text;
-    if (!r.detail.empty()) status += " (" + r.detail + ")";
-    coop::session_manager::SetHostStatus(status);
+    char status[512];
+    if (r.detail.empty())
+        l10n::Fmt(status, sizeof(status), l10n::T("Host failed [%1$s]: %2$s"), info.id, l10n::T(info.text));
+    else
+        l10n::Fmt(status, sizeof(status), l10n::T("Host failed [%1$s]: %2$s (%3$s)"), info.id, l10n::T(info.text),
+                  r.detail.c_str());
+    coop::session_manager::SetHostStatus(status, coop::session_manager::HostStatusKind::Failed);
     if (!coop::shutdown::IsShuttingDown()) coop::session_manager::EndHostedLobby();
     coop::join_progress::Reset();
     ReturnToMenuAfterFailedHost();
@@ -173,7 +180,7 @@ bool BootStorySaveBlocking(bool forceFresh, const wchar_t* slotOverride, int for
             const bool inGame =
                 freshBoot ? ue_wrap::engine::StartFreshGame(freshMode)
                           : ue_wrap::engine::LoadStorySave(slot.c_str(), forceGameMode);
-            st->store(inGame ? 2 : 1);
+            st->store(inGame ? 2 : (ue_wrap::engine::LoadRefused() ? 3 : 1));
         });
         // Shutdown-aware, like the host-boot twin in DriveHostBootIfPending: a posted task that
         // the game thread never drains -- which is every moment of a blocking level load -- held
@@ -186,6 +193,12 @@ bool BootStorySaveBlocking(bool forceFresh, const wchar_t* slotOverride, int for
             // and the coop override is a client load that never serves.
             if (!slotOverride) coop::save_transfer::SetHostSlot(freshBoot ? std::wstring() : slot);
             return true;
+        }
+        if (st->load() == 3) {
+            // The reason is the engine layer's error line; waiting out the cap would only hide it.
+            UE_LOGE("harness: the world load was REFUSED for '%ls' (fresh_boot=%d) -- see the engine_save error above",
+                    slot.c_str(), freshBoot ? 1 : 0);
+            return false;
         }
         ::Sleep(1500);
     }
@@ -366,17 +379,25 @@ void DriveHostBootIfPending() {
         b->st.store(0);
         GT::Post([b] {
             if (b->ph.save.newGame && !b->created) {
+                // UTF-8 as typed, widened as text: a byte-wise copy named a typed Cyrillic world in mojibake.
                 const std::wstring wname = coop::text::FromUtf8Lossy(b->ph.save.newName.data(), b->ph.save.newName.size());
                 std::wstring outSlot;
+                // A Sandbox world's map goes into its save as the game's slot menu writes it; the red arm that
+                // leaves it out must see the world open on the class default instead.
+                std::wstring wmap = coop::text::FromUtf8Lossy(b->ph.save.mainMap.data(), b->ph.save.mainMap.size());
+                if (!wmap.empty() && coop::dev::host_window_drill::Disabled(coop::dev::host_window_drill::Fix::MapWrite)) {
+                    UE_LOGW("harness: [dev] red_mode_map_off -- the map '%ls' is not written into the new save", wmap.c_str());
+                    wmap.clear();
+                }
                 // The choice decides: a name the player typed keeps the exact primitive and its
                 // refusal; a derived name is disambiguated, since no human is there to be told it
                 // was taken.
                 const bool created =
                     b->ph.save.nameIsDerived
                         ? ue_wrap::save_browser::CreateNamedSaveUnique(
-                              wname, b->ph.save.mode, outSlot, b->ph.save.gameRules)
+                              wname, b->ph.save.mode, outSlot, b->ph.save.gameRules, wmap)
                         : ue_wrap::save_browser::CreateNamedSave(
-                              wname, b->ph.save.mode, outSlot, b->ph.save.gameRules);
+                              wname, b->ph.save.mode, outSlot, b->ph.save.gameRules, wmap);
                 if (!created) { b->st.store(3); return; }
                 b->slot = outSlot;
                 b->created = true;
@@ -402,11 +423,18 @@ void DriveHostBootIfPending() {
             const bool inGame = ue_wrap::engine::LoadStorySave(b->slot.c_str());
             // The picked slot is what this host serves to joiners.
             if (inGame) coop::save_transfer::SetHostSlot(b->slot);
-            b->st.store(inGame ? 2 : 1);
+            b->st.store(inGame ? 2 : (ue_wrap::engine::LoadRefused() ? 3 : 1));
         });
         while (b->st.load() == 0 && !coop::shutdown::IsShuttingDown()) ::Sleep(5);
         const int s = b->st.load();
         if (s == 2) {
+            // The probe's census walks the object array, so it runs on the game thread; this thread waits for the one
+            // pass, which a dev row's host start can afford. Nothing is posted with the row off.
+            if (cfg::ResolveFlag(coop::config_registry::rows::world_kind_probe))
+                GT::RunAndWait([](std::atomic<int>& done) {
+                    coop::dev::world_kind_probe::CensusIfOn("at the host session start");
+                    done.store(1, std::memory_order_release);
+                });
             UE_LOGI("harness: host-with-save world loaded ('%ls') -- starting host session", b->slot.c_str());
             harness::session_runtime::StartCoopSession(b->ph.cfg);
             coop::join_progress::Reset();  // world up + session started -> drop the host cover -> gameplay
@@ -420,9 +448,19 @@ void DriveHostBootIfPending() {
             // Do not strand the player on a blank menu: drop the cover, surface the failure, return
             // to the menu.
             coop::join_progress::Reset();
-            coop::session_manager::SetHostStatus(
-                b->ph.save.newGame ? "Host failed: could not create the new save"
-                                   : "Host failed: could not load that save");
+            // A refused level says why (a map the game does not ship, a level it does not let a save sit on): the
+            // player's status carries the reason the log has.
+            const std::wstring why = ue_wrap::engine::LoadRefusal();
+            std::string status;
+            if (!why.empty()) {
+                char line[512];
+                l10n::Fmt(line, sizeof(line), l10n::T("Host failed: %s"), coop::text::ToUtf8(why).c_str());
+                status = line;
+            } else {
+                status = b->ph.save.newGame ? l10n::T("Host failed: could not create the new save")
+                                            : l10n::T("Host failed: could not load that save");
+            }
+            coop::session_manager::SetHostStatus(status, coop::session_manager::HostStatusKind::Failed);
             ReturnToMenuAfterFailedHost();
             return;
         }
@@ -432,7 +470,8 @@ void DriveHostBootIfPending() {
         UE_LOGW("harness: host-with-save did not reach gameplay in time -- aborting host");
         coop::session_manager::EndHostedLobby();  // no phantom lobby on a timeout
         coop::join_progress::Reset();        // drop the host cover
-        coop::session_manager::SetHostStatus("Host failed: the world did not load in time");
+        coop::session_manager::SetHostStatus(l10n::T("Host failed: the world did not load in time"),
+                                             coop::session_manager::HostStatusKind::Failed);
         ReturnToMenuAfterFailedHost();
     }
 }

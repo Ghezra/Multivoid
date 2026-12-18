@@ -18,6 +18,7 @@
 
 #include <atomic>
 #include <cstdio>
+#include <cstring>
 #include <mutex>
 #include <thread>
 
@@ -70,19 +71,13 @@ std::string Clean(const std::string& raw, size_t maxBytes) {
     return coop::text::CapUtf8Bytes(Trim(coop::text::ToUtf8(kept)), maxBytes);
 }
 
-bool ParseHexColour(const std::string& tok, uint32_t& out) {
+// `#RRGGBB`. The value is not kept: the roll no longer draws a section's colour.
+bool IsHexColour(const std::string& tok) {
     if (tok.size() != 7 || tok[0] != '#') return false;
-    uint32_t v = 0;
     for (size_t i = 1; i < 7; ++i) {
         const char c = tok[i];
-        uint32_t d;
-        if (c >= '0' && c <= '9') d = static_cast<uint32_t>(c - '0');
-        else if (c >= 'a' && c <= 'f') d = static_cast<uint32_t>(c - 'a' + 10);
-        else if (c >= 'A' && c <= 'F') d = static_cast<uint32_t>(c - 'A' + 10);
-        else return false;
-        v = (v << 4) | d;
+        if (!((c >= '0' && c <= '9') || (c >= 'a' && c <= 'f') || (c >= 'A' && c <= 'F'))) return false;
     }
-    out = v;
     return true;
 }
 
@@ -99,8 +94,10 @@ bool ParseRevision(const std::string& val, int& out) {
     return true;
 }
 
-// `[Title] #RRGGBB apart`, both optional. Anything else after the bracket makes the line a name,
-// so a player whose name opens with a bracketed clan tag is not read as a section.
+// `[Title] #RRGGBB`, the colour optional. Anything else after the bracket makes the line a name,
+// so a player whose name opens with a bracketed clan tag is not read as a section. `apart` was a
+// word of the format before every section became a column: a published file may still carry it,
+// so it is accepted and ignored.
 bool ParseSectionHeader(const std::string& line, Section& out) {
     if (line.empty() || line[0] != '[') return false;
     const size_t close = line.find(']');
@@ -115,8 +112,7 @@ bool ParseSectionHeader(const std::string& line, Section& out) {
         while (j < line.size() && line[j] != ' ' && line[j] != '\t') ++j;
         if (j == i) break;
         const std::string tok = line.substr(i, j - i);
-        if (tok == "apart") s.apart = true;
-        else if (!ParseHexColour(tok, s.rgb)) return false;
+        if (tok != "apart" && !IsHexColour(tok)) return false;  // read for the format's sake, kept for nothing
         i = j;
     }
     out = std::move(s);
@@ -232,6 +228,68 @@ bool RetiresCachedCopy(coop::net::lobby::ThanksFetch got, bool parsed) {
     (void)parsed;
 }
 
+// A name line that is a header with something wrong in it: no closing bracket, or nothing after
+// the bracket but a colour or the old `apart` word. The parser reads such a line as a name, so the
+// column it was meant to open is lost. A clan tag in front of a name ("[BM] Bob") is a name, and
+// is not this.
+bool LooksLikeRefusedHeader(const std::string& name) {
+    if (name.empty() || name[0] != '[') return false;
+    const size_t close = name.find(']');
+    if (close == std::string::npos) return true;
+    const std::string rest = Trim(name.substr(close + 1));
+    return rest.empty() || rest[0] == '#' || rest.compare(0, 5, "apart") == 0;
+}
+
+size_t RefusedHeaders(const List& l) {
+    size_t n = 0;
+    for (const Section& s : l.sections)
+        for (const std::string& name : s.names)
+            if (LooksLikeRefusedHeader(name)) ++n;
+    return n;
+}
+
+// The roll draws one column per section, so what it needs of the embedded file is its shape, not
+// its content: it parses, its revision is readable, there is a section, and no header line the
+// parser refused sits in a column as a name (a lost column). The same checks are run on strings
+// that must go red: an unclosed header, a malformed colour and a malformed revision are caught, a
+// clan tag in front of a name is not, and the old `apart` word still parses.
+int SelftestEmbedded() {
+    int bad = 0;
+    auto fail = [&bad](const char* what) {
+        UE_LOGE("thanks_list selftest FAIL: %s", what);
+        ++bad;
+    };
+    std::string raw;
+    List l;
+    if (!EmbeddedBytes(raw) || !Parse(raw.data(), raw.size(), l)) {
+        fail("the embedded file does not parse");
+    } else {
+        if (l.revision <= 0) fail("the embedded file has no revision");
+        if (l.sections.empty()) fail("the embedded file has no section");
+        if (RefusedHeaders(l) != 0) fail("an embedded section header was read as a name: a lost column");
+    }
+    auto parses = [](const char* text, List& out) { return Parse(text, std::strlen(text), out); };
+    List probe;
+    if (!parses("revision = 1\n[Team] #FFD866\nPelmentor\n[Testers] #A0A0A\nBob\n", probe) ||
+        RefusedHeaders(probe) != 1)
+        fail("a header with a malformed colour was not caught as a lost column");
+    probe = List{};
+    if (!parses("revision = 1\n[Team] #FFD866\nPelmentor\n[Testers #A0A0A0\nBob\n", probe) ||
+        RefusedHeaders(probe) != 1)
+        fail("an unclosed header was not caught as a lost column");
+    probe = List{};
+    if (parses("revision = 1x\n[Team] #FFD866\nPelmentor\n", probe)) fail("a malformed revision was accepted");
+    probe = List{};
+    if (!parses("revision = 1\n[Team] #FFD866\nPelmentor\n[BM] Bob\n", probe) || probe.sections.size() != 1 ||
+        probe.sections[0].names.size() != 2 || RefusedHeaders(probe) != 0)
+        fail("a clan tag before a name was taken for a header");
+    probe = List{};
+    if (!parses("revision = 1\n[Old] #112233 apart\nPelmentor\n", probe) || probe.sections.size() != 1 ||
+        probe.sections[0].names.size() != 1)
+        fail("an old-format `apart` header no longer parses");
+    return bad;
+}
+
 // Un-gated, at Init: the interesting cases are a master serving a broken list and a master gone
 // quiet, and no drill stages either. A wrong verdict here does not crash -- it silently empties
 // every player's menu -- which is exactly the kind of decision that reads as working.
@@ -251,9 +309,10 @@ void RunSelftest() {
             ++bad;
         }
     }
+    bad += SelftestEmbedded();
     if (bad == 0)
-        UE_LOGI("thanks_list selftest: ALL PASS (%zu rows) -- only an explicit no-list retires a "
-                "cached copy", sizeof(rows) / sizeof(rows[0]));
+        UE_LOGI("thanks_list selftest: ALL PASS (%zu rows + the embedded file's shape) -- only an "
+                "explicit no-list retires a cached copy", sizeof(rows) / sizeof(rows[0]));
 }
 
 void FetchOnce(const std::string& masterUrl) {
@@ -381,9 +440,10 @@ void RefreshFromMaster() {
     const uint64_t now = ::GetTickCount64();
     const uint64_t last = g_fetchStartMs.load(std::memory_order_relaxed);
     if (last != 0 && now - last < kFetchFloorMs) return;
+    const std::string masterUrl = coop::net::master_slots::Selected().url;
+    if (masterUrl.empty()) return;   // the Custom slot with no address: no master to ask, no latch taken
     if (g_fetchInFlight.exchange(true)) return;
     g_fetchStartMs.store(now, std::memory_order_relaxed);
-    const std::string masterUrl = coop::net::master_slots::Selected().url;
     std::thread([masterUrl] {
         // Everything is caught, the shape of every other master worker: an exception out of a
         // detached thread is a terminate, and one that skipped the line below would leave the

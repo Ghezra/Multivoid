@@ -37,15 +37,9 @@ capture appends to its gallery at once and its `makePhoto` prints the gallery's 
 print that arrives in between waits 0.6 s; filed there, it would be printed as the host's. Nothing announces the end of
 the host's latent `makePhoto`, so that wait is a bound, read only while a print waits.
 
-The tape (`coop/props/tape_sync`): a client's click on a prop the host names is cancelled and asked (`TapeAsk`, the prop
-and the ask's number). The host judges it per sender, in an `IntentQueue` at four a second: alive, a tape in its hand,
-the prop resolved and within its reach (`IntentTarget`, the use trace's 200 and the authority's pads), the prop's health
-read. It mends its prop and sends the result to every client (`TapeState`, the prop's health and the repairer), or finds
-it at full, or refuses with the host's health of the prop; those two go to the asker alone. The asker's answer runs its
-hand tape's own click on its copy, the prop's copy set to what the host found, so the hint, the sound, the use and, at
-the last, the tape's going are its hand's own; another client's copy takes the host's health and hears the tape in the
-repairer's hand. The host's own repair runs as the game's and its result goes to every client the same way. A click with
-no prop in view runs as the game's.
+The office tape's repair is upstream's `PropTape` family of `prop_act` (`coop/props/prop_act_tape`, with the prop's
+health as the `PropHealth` aspect, `coop/props/prop_act_health`); the fork's own tape lane gave way to it in the
+2026-12-17 merge, and its drill is upstream's `prop_tape_drill`.
 
 ## Who owns what
 
@@ -63,16 +57,13 @@ no prop in view runs as the game's.
 | Kind | Direction | Carries |
 |---|---|---|
 | `PhotoAsk` | a client to the host | the ask's number |
-| `PhotoGrant` | the host to the asker | granted or refused |
-| `PhotoImage` | a client to the host (op 1); the host to all, or to a joiner (op 2) | a granted capture with its ask's number; a picture with its index and its printer |
-| `TapeAsk` | a client to the host | the prop and the ask's number |
-| `TapeState` | the host to all (a repair), or to the asker (an answer) | the result, the prop's health on the host, the repairer |
+| `PhotoGrant` | the host to the asker | granted, refused, or filed at the host's index (`kPhotoFiled`) |
+| the object-content lane's photo kind (7) | a client to the host; the host to every other client, and to a joiner | a granted capture keyed by its slot and ask; a filed picture keyed by its index |
 
 ## Late join
 
 A joiner loads the host's world as the host serialized it live, pictures included; a picture filed after that, inside
-the join, would be missing, so the host's connect replay sends the joiner every printed picture in its save. The tape
-sends nothing: a tape in a hand is its holder's, and no lane carries a prop's health at the join.
+the join, would be missing, so the host's connect replay sends the joiner every printed picture in its save.
 
 ## Measured
 
@@ -83,14 +74,13 @@ MEASURED_PLACEHOLDER
 The flash and the shutter sound are the taker's alone. A client's gallery keeps only its own captures, and the host's
 laptop shows a client's print only after its next load. The digital camera (`prop_digcam_C`) prints nothing, so its
 captures stay with the taker's laptop. Every picture of the host's save goes to each joiner, about 100 KB each. A
-photo's record carries its index as the client's drop sends it. A tape's uses are its hand actor's, as in the game: a
-stowed and taken tape starts full again.
+photo's record carries its index as the client's drop sends it.
 
 ## Code map
 
 | Concept | Files |
 |---|---|
 | the camera and the photo | `coop/props/photo_sync`, `ue_wrap/actors/photo_store` |
-| the tape | `coop/props/tape_sync` |
+| the tape (upstream's) | `coop/props/prop_act_tape`, `coop/props/prop_act_health` |
 | the refusal cue | `coop/props/hand_verb_deny` |
 | the drill | `coop/dev/photo_tape_drill*`, `config_registry_rows_dev_photo_tape.inc` |

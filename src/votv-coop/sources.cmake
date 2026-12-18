@@ -253,6 +253,7 @@ set(VOTVCOOP_SOURCES
     src/coop/building/building_apply.cpp
     src/coop/building/building_inert.cpp
     src/coop/building/building_nail.cpp
+    src/coop/building/hit_target_building.cpp
     src/coop/element/element.cpp
     src/coop/element/object_scan_hub.cpp
     src/coop/element/element_deleter.cpp
@@ -399,6 +400,8 @@ set(VOTVCOOP_SOURCES
     src/coop/voice/voice_engine_play.cpp
     src/coop/voice/voice_gain.cpp
     src/coop/voice/voice_playback.cpp
+    src/coop/voice/radio_fx.cpp
+    src/coop/voice/jam.cpp
     src/ui/voice_icons.cpp
     src/ui/key_name.cpp
     src/ui/ping_key_pane.cpp
@@ -450,6 +453,8 @@ set(VOTVCOOP_SOURCES
     src/ui/host_window_details.cpp
     src/ui/host_window_rows.cpp
     src/ui/host_window_conn.cpp
+    src/ui/host_window_newgame.cpp
+    src/ui/game_text.cpp
     src/ui/host_window_rules.cpp
     src/ui/host_session_choices.cpp
     src/ui/host_session_settings.cpp
@@ -460,11 +465,13 @@ set(VOTVCOOP_SOURCES
     src/ui/server_browser_panels.cpp
     src/ui/server_browser_rows.cpp
     src/ui/native_pointer.cpp
+    src/ui/native_keys.cpp
     src/ui/server_browser_filter.cpp
     src/ui/server_browser_grip.cpp
     src/ui/server_browser_tabs.cpp
     src/ui/server_browser_surface.cpp
     src/ui/server_browser_selftest.cpp
+    src/ui/server_browser_selftest_tabs.cpp
     src/ui/boot_warning_dialog.cpp
     src/ui/game_build_dialog.cpp
     src/ui/content_offer_dialog.cpp
@@ -584,7 +591,6 @@ set(VOTVCOOP_SOURCES
     src/harness/autotest/autotest_hud_tint.cpp
     src/harness/autotest/autotest_eventforce.cpp
     src/harness/autotest/autotest_alarmforce.cpp
-    src/harness/autotest/autotest_piramidforce.cpp
     src/harness/autotest/autotest_wisplane.cpp
     src/harness/autotest/autotest_navprobe.cpp
     src/harness/autotest/autotest_kwisp_probe.cpp
@@ -681,6 +687,7 @@ set(VOTVCOOP_SOURCES
     src/l10n/l10n_selftest.cpp
     src/harness/autotest/autotest_farm_harvest.cpp
     src/harness/autotest/autotest_mushroom.cpp
+    src/l10n/sink_log.cpp
     src/coop/props/printer_models.cpp
     src/coop/props/printer_sync.cpp
     src/coop/props/printed_object_client.cpp

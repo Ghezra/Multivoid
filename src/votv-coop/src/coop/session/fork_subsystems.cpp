@@ -58,7 +58,6 @@
 #include "coop/props/rdrone_sync.h"  // the remote drone is the host's; a ridden sled its rider's to sync
 #include "coop/props/shrimp_eater_authority.h"   // the Arirals eat a shrimp no player is near or watching
 #include "coop/props/soap_sync.h"
-#include "coop/props/tape_sync.h"   // a tape's repair is the host's
 #include "coop/props/verb_birth.h"  // what a client's verb on a shared prop makes is the host's
 #include "coop/props/wire_sync.h"  // a wire, its circuit and its parts, the host's
 #include "coop/voice/repeater_voice.h"  // a mic repeater's clip and stream are every player's
@@ -115,7 +114,6 @@ void Install(coop::net::Session& session) {
     coop::wire_sync::Install(&session);  // a wire, its circuit and its parts, the host's
     coop::joint_sync::Install(&session);  // a weld, a strut and a glue point, the host's
     coop::photo_sync::Install(&session);  // a printed photo's picture is the host's save's on every peer
-    coop::tape_sync::Install(&session);   // a tape's repair is the host's
     coop::bucket_pour::Install(&session);  // a client's tipped bucket pours on the host
     coop::rdrone_sync::Install(&session);  // the remote drone is the host's; a ridden sled its rider's to sync
     coop::kerfur_color_sync::Install(&session);  // a custom-colour kerfur's colour: the host's
@@ -216,7 +214,6 @@ void Tick(coop::net::Session& session) {
     namespace PP = coop::dev::perf_probe;
     { PP::Scope _s{PP::Bucket::Interactable}; ue_wrap::ScopedWalkTimer _w{"sync:joint_sync"}; coop::joint_sync::Tick(); }
     { PP::Scope _s{PP::Bucket::Interactable}; ue_wrap::ScopedWalkTimer _w{"sync:wire_sync"}; coop::wire_sync::Tick(); }
-    { PP::Scope _s{PP::Bucket::Interactable}; ue_wrap::ScopedWalkTimer _w{"sync:tape_sync"}; coop::tape_sync::Tick(); }
     { PP::Scope _s{PP::Bucket::Interactable}; ue_wrap::ScopedWalkTimer _w{"sync:photo_sync"}; coop::photo_sync::Tick(); }
     coop::kerfur_color_sync::Tick();  // the picker's watches, a client's asks and the colours it parked
     coop::kerfur_convert::PaintGamerCopies();  // a client's gamer Omega copy gets the rainbow its own tick paints

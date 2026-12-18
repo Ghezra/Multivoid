@@ -9,21 +9,18 @@
 #include "coop/input/input_owner.h"    // synthesized input only lands in a FOREGROUND window
 #include "ui/imgui_overlay.h"          // CaptureOwners() -- who is eating the mouse
 #include "ui/server_browser_actions.h"  // the HOST button this drives
-#include "ui/server_browser_tabs.h"     // the master tabs the TABS phases click
+#include "ui/server_browser_selftest_tabs.h"  // the master-tab phases
 #include "ui/server_browser_rows.h"     // ShownRows -- the rows a shot can aim at
+#include "ui/native_keys.h"            // EscapeDown -- what the window's messages say of Escape
 #include "ui/native_screen.h"          // CursorOverWidget -- the kit's one hit test
 #include "ui/browser_input_screens.h"  // the input windows the last phases drive
 #include "ui/host_session_settings.h"  // ...and what NEXT must open, one step further
 #include "ui/host_window_native.h"     // ...and what it must open
 
-#include "coop/config/config.h"           // the ini line a tab click must have written
-#include "coop/config/config_registry.h"
 #include "coop/config/config_selftest.h"
-#include "coop/net/lobby_client.h"        // LobbyRow -- the rows a tab click must bring
 #include "coop/net/lobby_password.h"      // kGeneratedLength -- what a minted password measures
 #include "coop/net/master_slots.h"
 #include "coop/dev/game_window.h"          // PostChar / PostKeyPress -- the keys the typing phase sends
-#include "coop/session/session_manager.h"  // CopyRows
 #include "ue_wrap/core/call.h"
 #include "ue_wrap/core/reflection.h"
 #include "ue_wrap/core/log.h"
@@ -36,6 +33,7 @@
 #include <cmath>
 #include <cstdint>
 #include <cstring>
+#include <optional>
 #include <string>
 #include <vector>
 
@@ -85,17 +83,19 @@ constexpr int kActConnMove    = 112;
 constexpr int kActConnDown    = 120;
 constexpr int kActConnUp      = 124;
 constexpr int kActConnVerify  = 128;
-// The master tabs, while nothing is selected: a real click on the second tab must choose that
-// master, write it to the ini and re-feed the list from it; then the first tab is clicked back,
-// so every phase below runs on the list it was written for. Two verdicts, TABS and TABS BACK.
-constexpr int kTabAimB        = 130;
-constexpr int kTabDownB       = 138;
-constexpr int kTabUpB         = 142;
-constexpr int kTabVerifyB     = 146;  // HOLDING -- until that master's rows land
-constexpr int kTabAimA        = 150;
-constexpr int kTabDownA       = 158;
-constexpr int kTabUpA         = 162;
-constexpr int kTabVerifyA     = 166;  // HOLDING -- until the first master's rows are back
+// The master tabs (Public, Custom), while nothing is selected: a real click on the tab not shown
+// must choose that slot and re-feed the list from it -- rows from a Custom master with an address,
+// the notice and the disabled Connect and Host for a Custom one with none -- and write the choice
+// to the ini; then the tab first shown is clicked back, so every phase below runs on the list it
+// was written for. Two verdicts, TABS and TABS BACK.
+constexpr int kTabAimOther        = 130;
+constexpr int kTabDownOther       = 138;
+constexpr int kTabUpOther         = 142;
+constexpr int kTabVerifyOther     = 146;  // HOLDING -- until that slot's list is on screen
+constexpr int kTabAimBack        = 150;
+constexpr int kTabDownBack       = 158;
+constexpr int kTabUpBack         = 162;
+constexpr int kTabVerifyBack     = 166;  // HOLDING -- until the first slot's list is back
 // Row hover and selection, before Back: a browser whose rows cannot be picked is not a browser.
 constexpr int kRowMove        = 172;
 constexpr int kRowRead        = 180;
@@ -125,7 +125,7 @@ constexpr int kHostVerify     = 260;
 // Then the hosting window's exits. No native VOTV window has an X, so neither does ours: Back and
 // ESC are the only ways out, and they fail independently (Back goes through the WidgetIsHovered
 // predicate and inherits the capture-starved pointer that makes every native widget read
-// not-hovered; ESC is a GetAsyncKeyState poll and survives that), so each gets a phase. What the
+// not-hovered; ESC is a window message the native_keys reader records, and survives that), so each gets a phase. What the
 // window does with a click on a save is the host-window drill's (coop/dev/host_window_drill).
 constexpr int kHostBackMove   = 298;
 constexpr int kHostBackDown   = 306;
@@ -208,8 +208,6 @@ uint64_t g_holdUntilMs       = 0;
 // The Direct connect address as the typing phase found it, so the expected text is the prefill plus
 // what was typed rather than a literal.
 std::string g_typePrefill;
-// The ini's net.master before a tab click, which a list from the environment must leave as it was.
-std::string g_tabIniBefore;
 // A skin shot's aim has been checked on this hold (the first tick after the aim, see kSkinHoldOther).
 bool     g_skinAimChecked    = false;
 // The session phase has seen the version warning in THIS run. A gate, unlike the other per-run
@@ -364,8 +362,8 @@ void Tick(void* scrim, void* list, void* exitBtn) {
                             "the list still has rows=%d (want %d) and overflow=%.1f (want "
                             "%.0f). With nothing past the viewport there is nowhere to "
                             "scroll and the wheel question is not askable. Seed rows "
-                            "first: put a master with rows on it in net.masters (the env "
-                            "twin is VOTVCOOP_NET_MASTERS).",
+                            "first: put a master with rows on it in net.master_custom (the env "
+                            "twin is VOTVCOOP_NET_MASTER_CUSTOM).",
                             static_cast<unsigned long long>(kRowWaitMs), rows, kMinRows,
                             static_cast<double>(end), static_cast<double>(kMinOverflow));
                     g_selfCheckStep = kScrimMoveOut;
@@ -522,22 +520,23 @@ void Tick(void* scrim, void* list, void* exitBtn) {
                         g_scrimOutside, g_scrimInsideWindow);
             break;
         case kEscPress:
-            // ESC: synthesize a real key so the production poll (GetAsyncKeyState in OnMenuTick)
-            // answers, not a direct Hide(). Press and hold across ticks: down and up in one tick is
-            // invisible to a per-tick poll. This line deliberately does not contain the string the
-            // runner asserts on, or the runner's find() would match it and report a pass on a
-            // failure.
+            // ESC: synthesize a real key so the production reader (the window messages the screen's
+            // release edge comes from) answers, not a direct Hide(). Press and hold across ticks. This
+            // line deliberately does not contain the string the runner asserts on, or the runner's
+            // find() would match it and report a pass on a failure.
             UE_LOGW("server_browser_native: ESC SELFTEST -- holding VK_ESCAPE for several ticks; "
                     "the close line below is the only evidence that counts");
             ::keybd_event(VK_ESCAPE, 0, 0, 0);
             break;
-        case kEscObserve:
-            // Sample the same global state the poll reads, mid-hold, so "did not close" can tell a
-            // key that never entered the system from a poll or Hide() that failed to act.
-            UE_LOGW("server_browser_native: ESC held -- GetAsyncKeyState(VK_ESCAPE) reads "
-                    "%s at this tick, which is what the production poll sees",
-                    (::GetAsyncKeyState(VK_ESCAPE) & 0x8000) ? "DOWN" : "UP");
+        case kEscObserve: {
+            // Sample what the window procedure recorded, mid-hold, so "did not close" can tell a key
+            // that never reached the window from a screen or Hide() that failed to act.
+            uint32_t press = 0;
+            UE_LOGW("server_browser_native: ESC held -- the window's Escape reads %s at this tick, which is "
+                    "what the screen's release edge comes from",
+                    ui::native_keys::EscapeDown(press) ? "DOWN" : "UP");
             break;
+        }
         case kEscRelease:
             ::keybd_event(VK_ESCAPE, 0, KEYEVENTF_KEYUP, 0);
             break;
@@ -570,7 +569,7 @@ void Tick(void* scrim, void* list, void* exitBtn) {
                         what, btn, sz.X, sz.Y);
                 // Fall through to the row phases rather than abort: the action bar is not a
                 // precondition for anything below.
-                g_selfCheckStep = (g_selfCheckStep == kActRefMove) ? kActConnMove - 1 : kTabAimB - 1;
+                g_selfCheckStep = (g_selfCheckStep == kActRefMove) ? kActConnMove - 1 : kTabAimOther - 1;
                 return;
             }
             UE_LOGW("server_browser_native: %s at desktop (%.0f,%.0f) %.0fx%.0f -- clicking it",
@@ -619,76 +618,33 @@ void Tick(void* scrim, void* list, void* exitBtn) {
                         out ? out : "(null)", open ? 1 : 0);
             break;
         }
-        case kTabAimB:
-        case kTabAimA: {
-            const bool toB = (g_selfCheckStep == kTabAimB);
-            if (ui::server_browser_tabs::Count() < 2) {
-                UE_LOGW("server_browser_tabs: TABS SKIP -- the list holds %d master(s); a switch "
-                        "needs two (net.masters with a second entry)",
-                        ui::server_browser_tabs::Count());
-                g_selfCheckStep = kRowMove - 1;
+        case kTabAimOther:
+        case kTabAimBack: {
+            float x = 0.f, y = 0.f;
+            if (!tabs::Aim(g_selfCheckStep == kTabAimOther, x, y)) {
+                g_selfCheckStep = -1;   // a decided FAIL ends the drill: no later phase runs
                 return;
             }
-            void* tab = ui::server_browser_tabs::Tab(toB ? 1 : 0);
-            ue_wrap::FVector2D tl{}, sz{};
-            if (!tab || !U::WidgetScreenRect(tab, tl, sz) || sz.X < 1.f || sz.Y < 1.f) {
-                UE_LOGE("server_browser_tabs: TABS FAIL -- tab %d reports no usable geometry "
-                        "(%p %.0fx%.0f): the master cannot be changed by pointer",
-                        toB ? 1 : 0, tab, sz.X, sz.Y);
-                g_selfCheckStep = kRowMove - 1;
-                return;
-            }
-            const coop::config::IniSelftestRead before = coop::config::SelftestReadLiveValue(
-                ::coop::config_registry::rows::net_master.row->key);
-            g_tabIniBefore = before.found ? before.value : std::string();
-            PlaceCursorOnAbsolute(tl.X + sz.X * 0.5f, tl.Y + sz.Y * 0.5f);
+            PlaceCursorOnAbsolute(x, y);
             break;
         }
-        case kTabDownB:
-        case kTabDownA:
+        case kTabDownOther:
+        case kTabDownBack:
             ::mouse_event(MOUSEEVENTF_LEFTDOWN, 0, 0, 0, 0);
             break;
-        case kTabUpB:
-        case kTabUpA:
+        case kTabUpOther:
+        case kTabUpBack:
             ::mouse_event(MOUSEEVENTF_LEFTUP, 0, 0, 0, 0);
             g_holdUntilMs = nowMs + kRowWaitMs;
             break;
-        case kTabVerifyB:
-        case kTabVerifyA: {
-            // The whole path, not the handler: the choice, the ini line a restart reads it back
-            // from, and rows that came from THAT master.
-            const bool toB = (g_selfCheckStep == kTabVerifyB);
-            const int want = toB ? 1 : 0;
-            const auto masters = coop::net::master_slots::List();
-            const std::string label = masters[static_cast<size_t>(want)].label;
-            std::vector<coop::net::lobby::LobbyRow> rows;
-            std::string listMaster;
-            coop::session_manager::CopyRows(rows, &listMaster);
-            const bool chosen = coop::net::master_slots::SelectedIndex() == want;
-            const bool fromIt = !rows.empty() && listMaster == masters[static_cast<size_t>(want)].url;
-            if ((!chosen || !fromIt) && nowMs < g_holdUntilMs) return;   // the fetch is out
-            const coop::config::IniSelftestRead r = coop::config::SelftestReadLiveValue(
-                ::coop::config_registry::rows::net_master.row->key);
-            const std::string saved = r.found ? r.value : std::string();
-            // The ini keeps the choice only when the list is the player's own; one from the
-            // environment (a test's) must leave the player's saved choice as it was.
-            const bool remembers = coop::net::master_slots::ChoiceIsRemembered();
-            const bool iniRight = remembers ? (saved == label) : (saved == g_tabIniBefore);
-            const char* verdict = toB ? "TABS" : "TABS BACK";
-            if (chosen && fromIt && iniRight)
-                UE_LOGW("server_browser_tabs: %s PASS -- a real click on the '%s' tab chose it, "
-                        "net.master='%s' (%s), and the list now holds %zu server(s) from that "
-                        "master", verdict, label.c_str(), saved.c_str(),
-                        remembers ? "written" : "untouched: the list is the environment's",
-                        rows.size());
-            else
-                UE_LOGE("server_browser_tabs: %s FAIL -- after a real click on '%s': chosen=%d, "
-                        "rows from it=%d (%zu rows), net.master='%s', expected '%s'. All three "
-                        "must hold.", verdict, label.c_str(), chosen ? 1 : 0, fromIt ? 1 : 0,
-                        rows.size(), saved.c_str(),
-                        remembers ? label.c_str() : g_tabIniBefore.c_str());
+        case kTabVerifyOther:
+        case kTabVerifyBack:
+            switch (tabs::Verify(g_selfCheckStep == kTabVerifyOther, nowMs >= g_holdUntilMs)) {
+            case tabs::Verdict::Waiting: return;
+            case tabs::Verdict::Stopped: g_selfCheckStep = -1; return;   // FAIL or INVALID ends the drill
+            case tabs::Verdict::Passed: break;
+            }
             break;
-        }
         case kRowMove: {
             // Aim at the second row: the first row's top edge is also the list's, so a rounding
             // error there would be the harness's failure. One and a half rows down is unambiguous.
@@ -1044,11 +1000,13 @@ void Tick(void* scrim, void* list, void* exitBtn) {
         case kHostEscPress:
             ::keybd_event(VK_ESCAPE, 0, 0, 0);
             break;
-        case kHostEscHold:
-            UE_LOGW("host_window_native: HOST ESC held -- GetAsyncKeyState(VK_ESCAPE) reads %s at "
-                    "this tick, which is what the production poll sees",
-                    (::GetAsyncKeyState(VK_ESCAPE) & 0x8000) ? "DOWN" : "UP");
+        case kHostEscHold: {
+            uint32_t press = 0;
+            UE_LOGW("host_window_native: HOST ESC held -- the window's Escape reads %s at this tick, which "
+                    "is what the screen's release edge comes from",
+                    ui::native_keys::EscapeDown(press) ? "DOWN" : "UP");
             break;
+        }
         case kHostEscRelease:
             ::keybd_event(VK_ESCAPE, 0, KEYEVENTF_KEYUP, 0);
             break;
@@ -1260,13 +1218,17 @@ void Tick(void* scrim, void* list, void* exitBtn) {
             if (!up) { g_selfCheckStep = -1; return; }
             {
                 const std::string chosen = coop::net::master_slots::Selected().label;
-                const std::string& shown = ui::host_session_settings::MasterShown();
-                if (shown == chosen)
-                    UE_LOGW("host_session_settings: SESSION MASTER PASS -- the window names "
-                            "'%s', the master chosen in the browser", shown.c_str());
+                const bool wantLine = chosen == coop::net::master_slots::kCustomLabel;
+                const std::optional<bool> line = ui::host_session_settings::MasterLineShown();
+                if (line.has_value() && *line == wantLine)
+                    UE_LOGW("host_session_settings: SESSION MASTER PASS -- the recap line is %s "
+                            "with '%s' chosen in the browser", wantLine ? "shown" : "hidden",
+                            chosen.c_str());
                 else
-                    UE_LOGE("host_session_settings: SESSION MASTER FAIL -- the window names "
-                            "'%s' while '%s' is chosen", shown.c_str(), chosen.c_str());
+                    UE_LOGE("host_session_settings: SESSION MASTER FAIL -- the recap line reads "
+                            "shown=%d (unread=%d) while '%s' is chosen and it must be %s",
+                            line.value_or(false) ? 1 : 0, line.has_value() ? 0 : 1, chosen.c_str(),
+                            wantLine ? "shown" : "hidden");
             }
             g_holdUntilMs = nowMs + kShotHoldMs;
             break;

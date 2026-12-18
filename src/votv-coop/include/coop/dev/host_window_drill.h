@@ -31,9 +31,19 @@ namespace coop::dev::host_window_drill {
 // What a red arm switches off, at its site: PreviewImport (ui/host_window_details) drops the screenshot's bytes where the
 // window would import them, so the window answers its request with no texture and the drill's preview leg must FAIL;
 // RulesWrite (harness/world_boot) skips the write of the chosen rules into the save's file, so the world loads under the file's
-// own rules and the drill's rules leg must FAIL. Latched on first call; false in every other arm and with the row off.
-enum class Fix { PreviewImport, RulesWrite };
+// own rules and the drill's rules leg must FAIL; ModeStory (ui/host_window_newgame) makes Next hand on Story whatever mode
+// was chosen, so the world runs under another mode than the click set and the drill's mode leg must FAIL. Latched on first
+// call; false in every other arm and with the row off. MapWrite (harness/world_boot) leaves the Sandbox map out of the new
+// save, so the world opens on the class default's level and the drill's level leg must FAIL.
+enum class Fix { PreviewImport, RulesWrite, ModeStory, MapWrite };
 bool Disabled(Fix fix);
+
+// The mode arms (mode_boot_<n> for n = 1, 4, 5, 6, 7, mode_click, red_mode_story, red_mode_map_off; their line is
+// `host-window-mode`) host a new world on New game, with no save row: mode_boot_<n> sets the mode without a click (Sandbox
+// with the map host_window_drill_sandbox_map names, flatgrass unless set), mode_click presses the first pill the game offers and lets be chosen that is not Story, and
+// both then press Direct, Next, hide and Host. coop/dev/host_window_mode_judge reads the mode the live world runs under at
+// `hosting`, and the level it opened on for Sandbox, and deletes the new world's slot at every exit. red_mode_story hands
+// Story on and red_mode_map_off leaves the map out of the save; each must FAIL.
 
 // Once per native-browser menu tick. `menu` is the ui_menu_C, `browserShown` whether the browser says it is open. A no-op
 // with the row off or once the verdict is said. Game thread.

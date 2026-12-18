@@ -81,8 +81,9 @@ struct Family {
     void (*onRelease)(uint8_t slot);     // the slot's reservation ended
     void (*onPeerGone)(uint8_t slot);    // the slot left
     void (*onDisconnect)();              // the session ended
-    // HOST: the per-slot budget of the asks this family's judge charges through prop_act_judge::TakeBudget; zero for a family that
-    // charges none (soap and jar are bounded by the hand lane's use count).
+    // HOST: the per-slot budget of the asks this family's judge charges through prop_act_judge::TakeBudget, and of the reports of a
+    // family that takes them (prop_act_state::OnReport charges one per report); zero for a family that charges none (soap and jar are
+    // bounded by the hand lane's use count).
     coop::net::IntentBudget budget = {};
     // HOST: the pace this family's requests are served at, per slot: the burst and the rate of heads taken off the slot's queue. A
     // family that names none shares the slot's ONE bucket at the lane's own {4, 2 a second}, as the three prop verbs do (MTA keeps
@@ -118,6 +119,12 @@ struct Family {
     // something the answer settles (a coin in the hand, destroyed when granted and kept when refused). Not called for an ask whose
     // wait ran out or a wanted-state ask superseded: no answer reached it.
     void (*onReply)(uint32_t eid, const Verb& verb, bool granted) = nullptr;
+    // HOST apply HostRun: the two bytes the family puts in its grant (PropActReplyPayload::detail and ::count), read right after
+    // applyHostRun ran for `slot`; a refusal carries zeros. Null: zeros.
+    void (*replyBytes)(uint8_t slot, uint8_t& detail, uint8_t& count) = nullptr;
+    // CLIENT, HostRun only: the answer's two bytes, told after onReply on every answer of the family's, a late one too (a refusal
+    // carries zeros and `granted` false).
+    void (*onReplyBytes)(uint32_t eid, const Verb& verb, bool granted, uint8_t detail, uint8_t count) = nullptr;
     // The state this family's prop carries (coop/props/prop_act_state); stateKind 0 is a family with none, and the rest is unread.
     // The state is the family's own bytes (at most kMaxStateBytes). The wire kind (unique among the families); the classes (exact
     // names, null-terminated) the target must be one of, which the shared judge enforces too; `read` fills the prop's bytes and
@@ -142,6 +149,15 @@ struct Family {
     void (*snapshotVisit)(void (*emit)(void* ctx, void* actor), void* ctx) = nullptr;
     // Once at the session's start, either role: the family's own declarations (the fields its state owns in the record lane).
     void (*install)() = nullptr;
+    // HOST, an aspect only: a CLIENT's report of this aspect's state, the way MediaDeviceState is one kind both ways. Judges the
+    // sender (`slot`: it must be the author of `prop`'s state) and writes the host's copy; `buf` may be corrected in place. Relay: the
+    // state engine tells it to every other client. Quiet: the host's copy took it and it moved less than the family tells, so nothing
+    // is relayed. Refused: the family counts and says why, and the sender is answered with the host's own state. The wire carries a
+    // client's state of such a kind and no other (prop_act_state::OnReport). The family's `budget` bounds the reports per slot.
+    enum class ReportVerdict : uint8_t { Refused, Relay, Quiet };
+    ReportVerdict (*acceptReport)(uint8_t slot, void* prop, uint8_t* buf, uint8_t len) = nullptr;
+    // CLIENT: the world under the session changed (prop_act_state::OnClientWorldReady): what the family keeps per element goes.
+    void (*onWorldReady)() = nullptr;
 };
 
 // Registers an entry at static initialisation. A file's entries are registered by one `static const Registrar` each; the
@@ -152,7 +168,7 @@ struct Family {
 // classes, for an aspect) is refused and said. So is a state family that
 // names a class an earlier LEVEL family names (the same exact name; event families stand beside a level one): a class has one level
 // family and any number of event families, and the descendants
-// of the names it resolves to are its own too. `wanted` and `onReply` are HostRun's alone and `ignoresReservation` and `ignoresHold` HostRun's or AtGrant's.
+// of the names it resolves to are its own too. `wanted`, `onReply`, `replyBytes` and `onReplyBytes` are HostRun's alone and `ignoresReservation` and `ignoresHold` HostRun's or AtGrant's.
 class Registrar {
 public:
     explicit Registrar(const Family& family);

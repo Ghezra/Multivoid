@@ -8,7 +8,6 @@
 #include "coop/config/config_registry.h"
 #include "coop/net/protocol.h"   // kDefaultPort -- was reaching it only transitively
 #include "coop/session/host_mode.h"
-#include "coop/net/master_slots.h"  // the chosen master, where the lobby is announced
 #include "coop/net/player_limit.h"   // Max: the limit the picker shows beside the lobby name
 #include "coop/session/session_manager.h"
 #include "coop/text/utf8_codec.h"
@@ -133,7 +132,7 @@ void DoHostExisting(const sb::SaveInfo& info) {
     // must NOT raise it.
     coop::net::Refusal refused;
     if (!sm::HostWithSave(c, g_hostName, g_hostLocked, HostPassword(),
-                          coop::net::master_slots::Selected().url, HostModeFromPicker(), &refused)) {
+                          HostModeFromPicker(), &refused)) {
         UE_LOGW("host_save_picker: HOST existing '%s' rejected (%s) -- leaving picker open", c.slot.c_str(),
                 refused.code != coop::net::EndReason::None ? coop::net::Describe(refused.code).id : "busy");
         return;
@@ -149,16 +148,16 @@ void DoHostNew() {
     sm::SaveChoice c;
     c.newGame = true;
     c.newName = g_newName;
-    // Story: a NEW game in any other mode needs the native map picker (cbox_sboxLevel), which
-    // this window does not carry. Hosting an EXISTING save of any mode works, and the joiner
-    // then comes up in it.
+    // Story: the modes the game offers are read off its mode screen's buttons (ui/host_window_newgame), a read of
+    // engine widgets that only the game thread may make, and this window is drawn on the render thread with no menu in
+    // hand. Hosting an EXISTING save of any mode works, and the joiner then comes up in it.
     c.mode = ue_wrap::game_mode::kStory;
     // A brand-new game's load is the SLOWEST host boot (the save isn't loadable for tens
     // of seconds), so the no-feedback window was the worst here -- this is exactly where
     // the user self-joined. Cover the menu the instant the action is accepted.
     coop::net::Refusal refused;
     if (!sm::HostWithSave(c, g_hostName, g_hostLocked, HostPassword(),
-                          coop::net::master_slots::Selected().url, HostModeFromPicker(), &refused)) {
+                          HostModeFromPicker(), &refused)) {
         UE_LOGW("host_save_picker: HOST NEW '%s' rejected (%s) -- leaving picker open", g_newName,
                 refused.code != coop::net::EndReason::None ? coop::net::Describe(refused.code).id : "busy");
         return;
@@ -338,6 +337,7 @@ void Render() {
         if (!canNew) ImGui::BeginDisabled();
         if (ImGui::Button(l10n::Label(l10n::T("New Game & Host"), "new_host")) || (nameEnter && canNew)) DoHostNew();
         if (!canNew) ImGui::EndDisabled();
+        ImGui::TextDisabled("%s", l10n::T("Other modes: use the native host window, which reads the game's own mode buttons."));
 
         // Connection type + visibility. Plain labels, with the technical depth in the hint
         // lines. TURN is deliberately NOT a choice: it is the automatic fallback inside

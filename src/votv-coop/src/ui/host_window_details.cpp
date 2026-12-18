@@ -5,6 +5,8 @@
 #include "coop/dev/host_window_drill.h"   // the red arm that drops the screenshot
 #include "coop/text/utf8_codec.h"
 #include "l10n/l10n.h"
+#include "ui/game_text.h"
+#include "ui/host_window_newgame.h"
 #include "ui/host_window_rows.h"
 #include "ui/native_pointer.h"
 #include "ui/native_screen.h"
@@ -30,6 +32,7 @@ namespace P  = ue_wrap::profile;
 namespace NS = ui::native_screen;
 namespace sb = ue_wrap::save_browser;
 namespace HR = ui::host_window_rows;
+namespace GT = ui::game_text;
 
 using ue_wrap::FLinearColor;
 using HR::FramedRow;
@@ -186,11 +189,12 @@ bool SetPanel(int which) {
 }  // namespace
 
 bool Build(void* detailCol) {
-    // Sub-panel A: New game (the heading only; the world's name and mode are not chosen here).
+    // Sub-panel A: New game, the heading over the world's name and mode (ui/host_window_newgame).
     g_newWorldPanel = NS::Spawn(L"VerticalBox", detailCol);
     if (!g_newWorldPanel) return false;
     NS::AddVFill(detailCol, g_newWorldPanel, 1.f, NS::kFill, NS::kFill);
     NS::AddText(g_newWorldPanel, HR::Wide(l10n::T("NEW WORLD")).c_str(), 15, kAccent, NS::kJustLeft, 0.f);
+    if (!ui::host_window_newgame::Build(g_newWorldPanel)) return false;
 
     // Sub-panel B: a save's details, its 1:1 screenshot and its backups.
     g_saveInfoPanel = NS::Spawn(L"VerticalBox", detailCol);
@@ -362,7 +366,7 @@ bool Sync(const sb::SaveInfo* parent) {
 
     char line[320];
     const std::string mode = active->modeLabel.empty() ? std::string(l10n::T("Unknown"))
-                                                       : coop::text::ToUtf8(active->modeLabel);
+                                                       : coop::text::ToUtf8(GT::Mode(active->modeLabel));
     l10n::Fmt(line, sizeof(line), l10n::T("%1$s  |  Day %2$d\n%3$d pts  |  HP %4$.0f/%5$.0f"),
               mode.c_str(), active->day, active->points, active->health, active->maxHealth);
     HR::SetText(g_infoMeta, HR::Wide(line), kText);

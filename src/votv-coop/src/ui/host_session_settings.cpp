@@ -15,6 +15,7 @@
 #include "ui/host_session_choices.h"     // the two-row selector these questions share
 #include "ui/host_window_native.h"      // step ONE -- what Back returns to
 #include "coop/input/input_owner.h"
+#include "ui/native_keys.h"
 #include "ui/native_pointer.h"
 #include "ui/native_screen.h"
 #include "ui/native_text_field.h"
@@ -73,6 +74,7 @@ namespace U  = ue_wrap::umg;
 namespace P  = ue_wrap::profile;
 namespace sm = coop::session_manager;
 namespace HW = ui::host_window_native;
+namespace NK = ui::native_keys;
 namespace cfg = coop::config;
 
 using ue_wrap::FLinearColor;
@@ -80,11 +82,6 @@ using ue_wrap::FLinearColor;
 // ---- state (game thread only unless marked) ----
 void* g_menu     = nullptr;
 void* g_switcher = nullptr;
-// The master the recap last named: its label for the self-check (MasterShown), its address for the
-// Host button, so the announce goes where the window said it would.
-std::string g_shownMaster;
-std::string g_shownMasterUrl;
-
 // Read through these, never off `chosen`: the index-to-meaning mapping lives in one place.
 bool IsLocked() { return g_who.chosen == 1; }
 bool IsListed() { return g_vis.chosen == 0; }
@@ -128,7 +125,7 @@ bool         g_sawHostAttempt = false;
 std::string  g_lastHostStatus;
 
 bool g_prevLmb = false, g_lmbPrimed = false;
-bool g_prevEsc = false, g_escPrimed = false;
+NK::EscapeEdge g_esc;   // Escape as window messages; a press a field took is skipped (TF::TookEscapePress)
 
 // Cross-thread open intent, the siblings' shape plus a payload; the payload is why there is a
 // mutex: an atomic timestamp beside a plain struct orders nothing, and the game thread could read a
@@ -192,12 +189,12 @@ void RepaintChoices() {
         const bool brokered = (g_connMode == 0);
         if (g_pwHint) SetText(g_pwHint,
                 brokered
-                    ? std::wstring(L"Anyone with this can join. Give it out the way you "
-                                   L"would give out an invite link.")
+                    ? Wide(l10n::T("Anyone with this can join. Give it out the way you "
+                                   "would give out an invite link."))
                     // The DIRECT wording names both values a friend types into Direct Connect.
-                    : std::wstring(L"Anyone with this can join. On this connection type "
-                                   L"give your friends your address and this password -- "
-                                   L"they type both into Direct Connect."),
+                    : Wide(l10n::T("Anyone with this can join. On this connection type "
+                                   "give your friends your address and this password -- "
+                                   "they type both into Direct Connect.")),
                 brokered ? kDim : kAmber);
         // The same edge. It says why the rows are fixed where they are fixed, and stays quiet on
         // DIRECT: a hint under a usable control is noise.
@@ -206,9 +203,9 @@ void RepaintChoices() {
                     g_connMode == 0
                         // Names the control that answers the intent: on this mode the password one
                         // row below is what makes a game private.
-                        ? std::wstring(L"Automatic games are always listed -- the list is how "
-                                       L"friends find you. Set a password below to keep "
-                                       L"strangers out.")
+                        ? Wide(l10n::T("Automatic games are always listed -- the list is how "
+                                       "friends find you. Set a password below to keep "
+                                       "strangers out."))
                         : std::wstring(),
                     g_connMode == 1 ? kDim : kAmber);
         }
@@ -227,7 +224,8 @@ void SetLocked(bool locked) {
             // Fail closed: the RNG refused, so the lock stays off; a padlock with no secret is a
             // false promise.
             g_who.chosen = 0;
-            SetStatus(L"Could not generate a password on this system -- the lock stays off.",
+            SetStatus(Wide(l10n::T("Could not generate a password on this system -- the lock "
+                                   "stays off.")),
                       kBad);
             RepaintChoices();
             return;
@@ -251,7 +249,7 @@ void DoHost() {
     if (IsLocked() && pw.empty()) {
         // A lock with no secret is refused, not announced: the player emptied the box, so they type
         // one or choose "Anyone can join".
-        SetStatus(L"Type a password, or choose \"Anyone can join\".", kBad);
+        SetStatus(Wide(l10n::T("Type a password, or choose \"Anyone can join\".")), kBad);
         return;
     }
 
@@ -278,8 +276,7 @@ void DoHost() {
                         : coop::session::Reachability::Brokered,
         !hideFromBrowser};
     coop::net::Refusal refused;
-    const bool accepted = sm::HostWithSave(g_choice, serverName, IsLocked(), pw, g_shownMasterUrl,
-                                           mode, &refused);
+    const bool accepted = sm::HostWithSave(g_choice, serverName, IsLocked(), pw, mode, &refused);
     // The password is never logged: a log line is the easiest place for it to end up in a
     // screenshot.
     UE_LOGI("host_session_settings: HOST %s -- world=%s conn=%d listed=%d locked=%d name='%s'",
@@ -296,16 +293,19 @@ void DoHost() {
         // it.
         if (refused.code != coop::net::EndReason::None) {
             const auto& info = coop::net::Describe(refused.code);
-            SetStatus(Widen(std::string("Host failed [") + info.id + "]: " + info.text), kBad);
+            char failed[512];
+            l10n::Fmt(failed, sizeof(failed), l10n::T("Host failed [%1$s]: %2$s"), info.id,
+                      l10n::T(info.text));
+            SetStatus(Widen(failed), kBad);
             // The same line is on the host status the poll below repaints from; taken as seen, so the
             // poll does not paint it again in the plain colour a frame later.
             g_lastHostStatus = sm::HostStatus();
         } else {
-            SetStatus(L"Busy -- another host or join is already starting.", kBad);
+            SetStatus(Wide(l10n::T("Busy -- another host or join is already starting.")), kBad);
         }
         return;
     }
-    SetStatus(L"Starting...", kText);
+    SetStatus(Wide(l10n::T("Starting...")), kText);
 }
 
 // Back returns to step one, not the main menu. Restoring the switcher index alone is not enough:
@@ -316,37 +316,31 @@ void BackToHostWindow() {
     HW::Open();
 }
 
+// Enter in a field hosts: the key that ends typing is the one that acts. Only while this window is the one on screen,
+// since a callback posted as it closed is stale. Escape in a field only leaves the field (the typing stays): the field
+// records that press and the poll skips its release.
+void OnFieldSubmit(void* /*ctx*/) {
+    if (g_page.Shown()) DoHost();
+}
+
+void WireFields() {
+    TF::SetOnSubmit(g_nameField, &OnFieldSubmit, nullptr);
+    TF::SetOnSubmit(g_pwField, &OnFieldSubmit, nullptr);
+}
+
 void PollChrome() {
     // A hand's click needs the window in front; a drill's held pointer (ui/native_pointer) is judged against the held
     // pointer instead, so a drill never takes the foreground from whoever is using the machine.
     if (!ui::native_pointer::Held() && !coop::input::input_owner::IsForeground()) return;
 
-    // ESC. A focused field owns it first, and this poll reads the physical key, so it asks the
-    // field at the release edge (below) whether the Escape was its own; the field blurs on
-    // WM_KEYDOWN, so a focus test here is always already false.
-    // Under a drill's held pointer the window may be in the background, and an Escape pressed in another application
-    // is not this window's.
-    const bool escReadable = !ui::native_pointer::Held() || coop::input::input_owner::IsForeground();
-    const bool esc = escReadable && (::GetAsyncKeyState(VK_ESCAPE) & 0x8000) != 0;
-    // Primed only once the key is up, or a window opening under a held Escape would close on the
-    // release.
-    if (!g_escPrimed) { g_escPrimed = !esc; g_prevEsc = esc; }
-    const bool escEdge = g_prevEsc && !esc;   // RELEASE edge
-    g_prevEsc = esc;
-    if (escEdge) {
-        // Consumed at the edge, not every tick: the field sets the latch on WM_KEYDOWN and this
-        // poll takes the release dozens of ticks later, so draining it every tick would lose the
-        // one true reading. Asked of every field: Escape leaving a field must not also leave the
-        // window.
-        if (TF::ConsumeEscape(g_nameField)) return;
-        if (TF::ConsumeEscape(g_pwField)) return;
+    // ESC goes back on the release of a press that began while the window was live, so a window opening under a held
+    // Escape never closes on its release. A focused box takes the Escape itself and records that press's id; its
+    // release is skipped here. A window message, so an Escape pressed in another application never reaches it.
+    uint32_t press = 0;
+    if (g_esc.Take(press) && !TF::TookEscapePress(press)) {
         BackToHostWindow();
         return;
     }
-
-    // Enter in a field hosts: the key that ends typing is the one that acts.
-    if (TF::ConsumeSubmit(g_nameField)) { DoHost(); return; }
-    if (IsLocked() && TF::ConsumeSubmit(g_pwField)) { DoHost(); return; }
 
     const bool lmb = ui::native_pointer::LeftDown();   // the OS button, or a drill's posted one
     if (!g_lmbPrimed) { g_lmbPrimed = true; g_prevLmb = lmb; return; }
@@ -410,12 +404,11 @@ void UpdateHover() {
 // ============================ lifecycle ================================================
 
 // What must be true the moment this screen becomes live, from Show() and from the reconcile that
-// revives it. The browser closes on the ESC press edge and this window on the release, so one key
-// can close the browser and revive this window, and a stale g_escPrimed would let the same release
-// close it too. The content resets stay in Show(): a revive must not wipe a half-typed password or
-// the host-failure line.
+// revives it. One Escape can close the browser and revive this window, and a stale line would let
+// the same press close it too. The content resets stay in Show(): a revive must not wipe a
+// half-typed password or the host-failure line.
 void BecameLive() {
-    g_escPrimed = false;
+    g_esc.Reset();
     g_lmbPrimed = false;
 }
 
@@ -447,22 +440,25 @@ NS::PageOwner::ShowResult Show() {
     // The autofill, written on every opening, so Back-and-return shows the derived "<nick>'s game"
     // rather than whatever was half-typed before leaving.
     TF::SetText(g_nameField, g_name);
-    SetText(g_recapWorld,
-            g_choice.newGame ? std::wstring(L"World: a new game")
-                             : L"World: " + Widen(g_choice.slot),
-            kDim);
-    SetText(g_recapConn,
-            // Two arms, because there are two modes.
-            std::wstring(L"Connection: ") +
-                (g_connMode == 1 ? L"direct (you forward the port)" : L"automatic"),
-            kDim);
-    // Which master the session is listed on, by its label (the address is not the player's
-    // concern here): the tab chosen in the server browser. On AUTOMATIC it is also the relay and
-    // the rendezvous; the choice is settled here with everything else, before the announce.
+    // One msgid per recap line, the value a %s in it, so a translator can reorder the line.
+    char recap[512];
+    l10n::Fmt(recap, sizeof(recap), l10n::T("World: %s"),
+              g_choice.newGame ? l10n::T("a new game") : g_choice.slot.c_str());
+    SetText(g_recapWorld, Widen(recap), kDim);
+    l10n::Fmt(recap, sizeof(recap), l10n::T("Connection: %s"),
+              // Two arms, because there are two modes.
+              g_connMode == 1 ? l10n::T("direct (you forward the port)") : l10n::T("automatic"));
+    SetText(g_recapConn, Widen(recap), kDim);
+    // Which master the session is listed on: the tab chosen in the server browser. On AUTOMATIC it
+    // is also the relay and the rendezvous; the choice is settled here with everything else, before
+    // the announce. The line names it only when it is the player's own (the address is not the
+    // player's concern here); the public master is the default and needs no line.
     const coop::net::master_slots::Slot shown = coop::net::master_slots::Selected();
-    g_shownMaster = shown.label;
-    g_shownMasterUrl = shown.url;
-    SetText(g_recapMaster, L"Master server: " + Widen(g_shownMaster), kDim);
+    const bool custom = shown.label == coop::net::master_slots::kCustomLabel;
+    if (custom)
+        l10n::Fmt(recap, sizeof(recap), l10n::T("Master server: %s"), l10n::Tc("master tab", shown.label.c_str()));
+    SetText(g_recapMaster, custom ? Widen(recap) : std::wstring(), kDim);
+    E::SetWidgetVisibility(g_recapMaster, custom ? 0 : 1);   // Visible / Collapsed: no blank line
 
     // The lock and the password come back the way they were left.
     const std::string saved = cfg::ResolveString(::coop::config_registry::rows::net_lobby_password);
@@ -525,7 +521,11 @@ int PasswordLength() {
     return static_cast<int>(TF::Text(g_pwField).size());
 }
 
-const std::string& MasterShown() { return g_shownMaster; }
+std::optional<bool> MasterLineShown() {
+    const std::optional<uint8_t> vis = U::WidgetVisibility(g_recapMaster);
+    if (!vis.has_value()) return std::nullopt;
+    return *vis == 0;   // ESlateVisibility::Visible, as set above; Collapsed is 1
+}
 
 void OnMenuTick(void* menu, void* switcher) {
     if (!Armed() || !menu || !switcher) return;
@@ -573,6 +573,7 @@ void OnMenuTick(void* menu, void* switcher) {
             }
             return;
         }
+        WireFields();
     }
 
     const uint64_t want = g_wantOpenMs.load(std::memory_order_relaxed);
@@ -620,11 +621,6 @@ void OnMenuTick(void* menu, void* switcher) {
         break;
     }
 
-    // Only while the block is on screen: Tick takes focus on a press inside the field's rect by
-    // geometry, and a collapsed widget keeps its last rect, so a hidden field would steal the
-    // keyboard from a click on the row above.
-    TF::Tick(g_nameField);   // never collapsed, so unlike the password it is always live
-    if (IsLocked()) TF::Tick(g_pwField);
     // A no-op unless the layout moved. Locked with AUTOMATIC is the tallest cell.
     g_fit.Tick(g_box, g_hostBtn, IsLocked() ? (g_connMode == 1 ? "locked, direct"
                                                                : "locked, automatic")

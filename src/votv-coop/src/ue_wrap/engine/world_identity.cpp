@@ -7,7 +7,9 @@
 #include "ue_wrap/core/hot_path_guard.h"
 #include "ue_wrap/core/log.h"
 #include "ue_wrap/core/reflection.h"
+#include "ue_wrap/core/reflection_props.h"
 #include "ue_wrap/core/sdk_profile.h"
+#include "ue_wrap/core/world_provider.h"
 
 #include <windows.h>  // GetTickCount64, GetEnvironmentVariableA
 
@@ -27,6 +29,9 @@ namespace {
 std::atomic<void*>    g_currentWorld{nullptr};
 std::atomic<uint32_t> g_generation{1};   // 0 is reserved for "never stamped"
 std::atomic<bool>     g_degraded{false};
+// The game mode's own fields (isMainMenu, editor, playerInterface) did not resolve on mainGamemode_C: the kind can never be
+// decided, which is a recook as much as a missing OwningWorld is, and is said so.
+std::atomic<bool>     g_gameModeFieldsMissing{false};
 std::atomic<WorldKind> g_worldKind{WorldKind::Unknown};
 
 // Game thread only.
@@ -34,22 +39,12 @@ std::atomic<WorldKind> g_worldKind{WorldKind::Unknown};
 // next consumer at boot.
 std::vector<WorldChangeFn> g_listeners;
 
-// The gameplay map's name as a substring, a deliberate widening: NameContains is
-// case-insensitive already, so the exact name would match, but the substring is what the
-// reaper matched before this module took the question over, and the exact name would
-// reclassify the other untitled maps from gameplay to other, from reap-here to
-// flee-from-here; none is a travel target, so the two forms behave the same today, and the
-// exact form wants its own verified change. The authoritative spelling stays on the version
-// surface. Everything else is Other: the menu, the preload and the tutorial maps, which the
-// gamemode's own level array enumerates as the travel set, not the full map list, hence a
-// complement rather than a list.
-constexpr const wchar_t* kGameplayWorldSubstr = L"ntitled";
-
 // Resolution, name-driven: the version surface.
 bool    g_resolved         = false;
 void*   g_levelCls         = nullptr;
 void*   g_worldCls         = nullptr;
 int32_t g_owningWorldOff   = -1;   // ULevel::OwningWorld
+int32_t g_authorityOff     = -1;   // UWorld::AuthorityGameMode
 int32_t g_localPlayersOff  = -1;   // UGameInstance::LocalPlayers (TArray<ULocalPlayer*>)
 int32_t g_playerCtrlOff    = -1;   // UPlayer::PlayerController
 
@@ -89,6 +84,8 @@ void EnsureResolved() {
     if (!g_worldCls) g_worldCls = R::FindClass(P::name::WorldClass);
     if (g_levelCls && g_owningWorldOff < 0)
         g_owningWorldOff = R::FindPropertyOffset(g_levelCls, L"OwningWorld");
+    if (g_worldCls && g_authorityOff < 0)
+        g_authorityOff = R::FindPropertyOffset(g_worldCls, L"AuthorityGameMode");
     if (g_localPlayersOff < 0) {
         if (void* giCls = R::FindClass(L"GameInstance"))
             g_localPlayersOff = R::FindPropertyOffset(giCls, L"LocalPlayers");
@@ -99,7 +96,7 @@ void EnsureResolved() {
             g_playerCtrlOff = R::FindPropertyOffset(lpCls, L"PlayerController");
     }
 
-    if (g_levelCls && g_worldCls && g_owningWorldOff >= 0 && g_localPlayersOff >= 0 &&
+    if (g_levelCls && g_worldCls && g_owningWorldOff >= 0 && g_authorityOff >= 0 && g_localPlayersOff >= 0 &&
         g_playerCtrlOff >= 0) {
         g_resolved = true;
         LogResolutionStateOnce();
@@ -146,6 +143,53 @@ void* CurrentPlayerController_() {
                                            g_playerCtrlOff);
 }
 
+// The kind of `world` by what its own game mode says, and Unknown until the game mode can say it. The world's
+// AuthorityGameMode is read off the world itself (never world_singleton, which finds a gamemode through the refresh that
+// is running). A game mode that is not mainGamemode_C makes the world Other. A mainGamemode_C decides in its begin play,
+// by one switch on the level's name (GetCurrentLevelName != "menu", mainGamemode.cpp:4620-4645): the menu's sets
+// isMainMenu, every other level creates the player interface and stores it in playerInterface. So a world whose gamemode
+// has isMainMenu is Other, one whose gamemode holds a playerInterface has run it, and one with neither has not: Unknown,
+// never Gameplay by default. A gamemode that began without a save is not a gameplay world either: its begin play sets
+// `editor` in its no-save branch (mainGamemode.cpp:2954-3016, :2974), the game's own "began with no save" flag, and the
+// preload world takes that branch though it takes the non-menu one of the switch. Measured on the rig: preLoad editor=1,
+// slotName empty, save_gameInst none; the menu editor=1; a world loaded from a save editor=0, slotName set, save_gameInst
+// valid. So Gameplay is a mainGamemode_C that is not the menu, has run the switch, and has editor false. Game thread only.
+WorldKind ClassifyWorld(void* world) {
+    // Not memoised by the world's address: a freed world's address is reused by the next one, and a bare pointer key served
+    // the dead world's kind to its successor. The read is three byte reads and a class lookup, at the refresh's 10 Hz. The
+    // three field offsets are resolved on the first mainGamemode_C and latched, and a missing one is the loud failure below,
+    // not an Unknown that retries at 10 Hz forever; EnsureResolved asks the native classes only, and a blueprint class is
+    // not loaded yet when the first world stamp is made, so they are not resolved there.
+    if (g_authorityOff < 0 || g_gameModeFieldsMissing.load(std::memory_order_relaxed)) return WorldKind::Unknown;
+    void* const gm = *reinterpret_cast<void* const*>(static_cast<const uint8_t*>(world) + g_authorityOff);
+    if (!gm || !R::IsLive(gm)) return WorldKind::Unknown;
+    void* const gmBase = R::FindClass(P::name::GamemodeClass);
+    if (!gmBase) return WorldKind::Unknown;
+    void* const gmCls = R::ClassOf(gm);
+    WorldKind kind = WorldKind::Other;
+    if (R::IsDescendantOfAny(gmCls, &gmBase, 1)) {
+        static int32_t sMenuOff = -1, sUiOff = -1, sEditorOff = -1;
+        static uint8_t sMenuMask = 0, sEditorMask = 0;
+        if (sMenuOff < 0) R::FindBoolProperty(gmCls, L"isMainMenu", sMenuOff, sMenuMask);
+        if (sEditorOff < 0) R::FindBoolProperty(gmCls, L"editor", sEditorOff, sEditorMask);
+        if (sUiOff < 0) sUiOff = R::FindPropertyOffset(gmCls, L"playerInterface");
+        if (sMenuOff < 0 || sUiOff < 0 || sEditorOff < 0) {
+            // The names moved: said once, and the identity is degraded; the kind is never guessed.
+            UE_LOGE("world_identity: DEGRADED -- mainGamemode_C::isMainMenu=%d editor=%d playerInterface=%d (-1 = not found): "
+                    "no world's kind can be decided, so every Gameplay or Other gate stays closed. A game recook that "
+                    "renamed one of these fields looks exactly like this.", sMenuOff, sEditorOff, sUiOff);
+            g_gameModeFieldsMissing.store(true, std::memory_order_relaxed);
+            return WorldKind::Unknown;
+        }
+        const uint8_t* const at = static_cast<const uint8_t*>(gm);
+        void* const ui = *reinterpret_cast<void* const*>(at + sUiOff);
+        if ((at[sMenuOff] & sMenuMask) != 0) kind = WorldKind::Other;
+        else if (!ui || !R::IsLive(ui)) return WorldKind::Unknown;
+        else kind = (at[sEditorOff] & sEditorMask) != 0 ? WorldKind::Other : WorldKind::Gameplay;
+    }
+    return kind;
+}
+
 // The refresh cadence: 100 ms is two orders below a world transition and two orders above the
 // per-frame rate Alive is asked at, so the read is effectively free and the staleness
 // invisible.
@@ -174,12 +218,9 @@ void RefreshOnGameThread_() {
     void* world = (pc && R::IsLive(pc)) ? WorldOf(pc) : nullptr;
 
     // Classified here, where the world is a pointer the engine handed over microseconds ago, not
-    // a cached one: naming a world requires dereferencing it, and every consumer is forbidden to.
+    // a cached one: reading a world's game mode requires dereferencing it, and every consumer is forbidden to.
     WorldKind kind = WorldKind::Unknown;
-    if (world && R::IsLive(world)) {
-        kind = R::NameContains(R::NameOf(world), kGameplayWorldSubstr) ? WorldKind::Gameplay
-                                                                      : WorldKind::Other;
-    }
+    if (world && R::IsLive(world)) kind = ClassifyWorld(world);
     g_worldKind.store(kind, std::memory_order_relaxed);
 
     void* prev = g_currentWorld.exchange(world, std::memory_order_relaxed);
@@ -199,7 +240,7 @@ void LogResolutionStateOnce() {
     // miss would be reported as permanent after a later retry succeeded. The classes belong in
     // the predicate too: WorldOf rejects unconditionally on either class, so a class-name break
     // would leave every world term dead while a line reported health.
-    const bool bad = (g_owningWorldOff < 0 || g_localPlayersOff < 0 || g_playerCtrlOff < 0 ||
+    const bool bad = (g_owningWorldOff < 0 || g_authorityOff < 0 || g_localPlayersOff < 0 || g_playerCtrlOff < 0 ||
                       g_levelCls == nullptr || g_worldCls == nullptr);
     g_degraded.store(bad, std::memory_order_relaxed);
     static bool sLogged = false;
@@ -208,14 +249,14 @@ void LogResolutionStateOnce() {
     if (bad) {
         // A permanent negative latch with no diagnostic is how a recook silently brings the
         // stale-pawn window back; every term is named, so the log says which one moved.
-        UE_LOGE("world_identity: DEGRADED -- ULevel::OwningWorld=%d "
+        UE_LOGE("world_identity: DEGRADED -- ULevel::OwningWorld=%d UWorld::AuthorityGameMode=%d "
                 "UGameInstance::LocalPlayers=%d UPlayer::PlayerController=%d "
                 "(-1 = not found; ULevel=%p UWorld=%p, null = the CLASS itself did not "
                 "resolve). Every world-currency term in the tree now fails "
                 "OPEN, i.e. back to liveness-only caches and the "
                 "stale-cross-world-pawn class of bug. A game recook that renamed one "
                 "of these fields looks exactly like this.",
-                g_owningWorldOff, g_localPlayersOff, g_playerCtrlOff, g_levelCls, g_worldCls);
+                g_owningWorldOff, g_authorityOff, g_localPlayersOff, g_playerCtrlOff, g_levelCls, g_worldCls);
     } else {
         UE_LOGI("world_identity: resolved OwningWorld=+0x%X LocalPlayers=+0x%X "
                 "PlayerController=+0x%X", g_owningWorldOff, g_localPlayersOff,
@@ -251,15 +292,22 @@ void* WorldOf(void* obj) {
     return nullptr;
 }
 
-bool IsGameplayWorldOf(void* obj) {
+WorldKind KindOfWorldOf(void* obj) {
+    UE_ASSERT_GAME_THREAD("world_identity::KindOfWorldOf");
     void* const world = WorldOf(obj);
-    return world && R::IsLive(world) && R::NameContains(R::NameOf(world), kGameplayWorldSubstr);
+    return (world && R::IsLive(world)) ? ClassifyWorld(world) : WorldKind::Unknown;
 }
 
 void* CurrentWorld() {
     // Only the game thread may walk engine memory; everyone else reads the publish.
     if (ue_wrap::game_thread::IsGameThread()) RefreshOnGameThread_();
     return g_currentWorld.load(std::memory_order_relaxed);
+}
+
+std::wstring CurrentWorldName() {
+    UE_ASSERT_GAME_THREAD("world_identity::CurrentWorldName");
+    void* const world = CurrentWorld();
+    return (world && R::IsLive(world)) ? R::ToString(R::NameOf(world)) : std::wstring();
 }
 
 uint32_t Generation() { return g_generation.load(std::memory_order_relaxed); }
@@ -275,12 +323,26 @@ bool AddWorldChangeListener(WorldChangeFn fn) {
 
 WorldKind CurrentWorldKind() {
     // The same shape as CurrentWorld: the game thread drives the refresh, everyone else reads the
-    // publish, so a consumer that only asks for the kind still keeps the memo warm.
+    // publish, so a consumer that only asks for the kind still keeps the refresh going.
     if (ue_wrap::game_thread::IsGameThread()) RefreshOnGameThread_();
     return g_worldKind.load(std::memory_order_relaxed);
 }
 
-bool Degraded() { return g_degraded.load(std::memory_order_relaxed); }
+bool Degraded() {
+    return g_degraded.load(std::memory_order_relaxed) || g_gameModeFieldsMissing.load(std::memory_order_relaxed);
+}
+
+// Hands the substrate its world readers (core/world_provider). A static initializer, so the slot is
+// filled at DLL load before any thread exists and no reader races the write; the slot is constant-
+// initialized, so the order against other translation units does not matter. This object file is
+// always linked, since other modules call its functions (input_owner.cpp calls CurrentWorld), so the
+// initializer cannot be dropped by the linker.
+namespace {
+const bool g_registered = [] {
+    world_provider::Set({&CurrentWorld, &WorldOf, &Generation, &Degraded});
+    return true;
+}();
+}  // namespace
 
 // The dev instrument. The design that consumes this module rests on one measured premise:
 // that the local player's controller field moves at a solo quit-to-menu. Pass means that

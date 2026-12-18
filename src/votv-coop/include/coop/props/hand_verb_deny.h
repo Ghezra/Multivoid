@@ -1,5 +1,5 @@
 // coop/props/hand_verb_deny.h -- the refusal cue of a hand verb the host refused: the game's own use_deny, played for the
-// asker alone. The camera's print and the tape's repair (coop/props/photo_sync, coop/props/tape_sync) share it.
+// asker alone. The camera's print (coop/props/photo_sync) uses it.
 
 #pragma once
 

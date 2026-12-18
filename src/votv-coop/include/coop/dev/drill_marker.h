@@ -38,13 +38,17 @@ enum class Tag : uint16_t {
     kPicture = 19,      // the custom picture drill: the piece the host names, the names it holds, the client's pick
     kAddComponentProbe = 20,  // the AddComponent probe's measure mode: the host's word naming the box its client measures
     kWindow = 21,       // the bay window drill: the stream position the host marks, the client's report and its hash, the ready and acted words
+    kVoiceRadio = 22,   // the voice engine drill's radio arms: the peer's ready word and the listener's go word
+    kVoiceTone = 23,    // the voice engine drill's other arms: the speaker's tone, in Hz, as the token
+    kPropHealth = 24,   // the prop health drill: the bottle the host names, the health words, the judge and the ended words
+    kPropTape = 25,     // the tape drill: the bottle the host names, the health words, the judge, the hand-gone and the ended words
     // Ghezra/Multivoid's drills, above upstream's tags:
-    kWire = 22,        // the wire drill: a client's verb sent, the host's words behind its own
-    kJoint = 23,       // the joint drill: a client's weld or strut sent, the host's words behind its own
-    kLaid = 24,        // the laid pieces drill: the piece the host names and its point count, the client's seen word
-    kCameraLane = 25,  // the camera lanes' drill: the asker's press, the witness's copies, the host's TV
-    kEntitySeq = 26,  // the entity probe's arm list: the host's word that the next arm starts, and the last one's length
-    kCount = 27,
+    kWire = 26,        // the wire drill: a client's verb sent, the host's words behind its own
+    kJoint = 27,       // the joint drill: a client's weld or strut sent, the host's words behind its own
+    kLaid = 28,        // the laid pieces drill: the piece the host names and its point count, the client's seen word
+    kCameraLane = 29,  // the camera lanes' drill: the asker's press, the witness's copies, the host's TV
+    kEntitySeq = 30,  // the entity probe's arm list: the host's word that the next arm starts, and the last one's length
+    kCount = 31,
 };
 
 // kGrime's tokens: the client's last stroke is made and every ask it sent is ahead of this marker on the ordered stream

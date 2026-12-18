@@ -18,6 +18,7 @@
 
 #include "coop/net/protocol.h"
 #include "coop/player/players_registry.h"  // kMaxPeers
+#include "coop/voice/voice_playback.h"      // SlotCounts
 
 #include <cstdint>
 
@@ -34,7 +35,7 @@ enum class VoiceIcon : uint8_t {
     Disconnected,  // voice transport down (local HUD only for now)
     Disabled,      // peer turned the module off
     MicMuted,
-    Radio,         // heard over the radio: the HUD's radio list
+    Radio,         // on the radio: this player's own transmission, and the HUD's radio list
 };
 
 struct PeerVoiceState {
@@ -53,8 +54,6 @@ void SubscribeRows();
 
 // Wire ingest (display-only state).
 void OnVoiceState(const coop::net::VoiceStatePayload& p, uint8_t senderSlot);
-// CLIENT: the host's word on the radios (jammed while an event runs).
-void OnRadioJam(const coop::net::RadioJamPayload& p);
 
 // Host: replay known peer voice states to a late joiner.
 void ReplayPeerStatesToSlot(int peerSlot);
@@ -68,9 +67,10 @@ VoiceIcon IconForSlot(int slot);   // remote-player priority chain
 VoiceIcon LocalHudIcon();          // local priority chain (PTT shows no muted icon)
 bool  Enabled();
 
-// The keys the voice rows name now (voice.ptt_key, voice.whisper_key, voice.mute_key) as Windows key codes; 0 when none.
-// Any thread.
+// The keys the voice rows name now (voice.ptt_key, voice.radio_ptt_key, voice.whisper_key, voice.mute_key) as Windows key codes;
+// 0 when none. Any thread.
 int PttKey();
+int RadioKey();
 int WhisperKey();
 int MuteKey();
 
@@ -101,8 +101,7 @@ struct UiSnapshot {
     float   thresholdDb = -50.0f;
     float   gainDb = 0.0f;
     float   distanceCm = 0.0f;  // the applied range (cm; 0 = unlimited): the session's, not a Resolve
-    uint8_t onRadio[coop::players::kMaxPeers] = {};  // 1: another player heard here over the radio now
-    uint8_t radioJammed = 0;   // 1: this player holds the radio key while an event jams it
+    uint8_t onRadio[coop::players::kMaxPeers] = {};  // 1: another player is heard here over the radio now
 };
 void GetUiSnapshot(UiSnapshot& out);
 // The per-player voice volume, 0..2: the ONE action every view of it (the scoreboard popup, the voice panel's Players pane, a later
@@ -113,5 +112,12 @@ float SlotVolume(int slot);
 // PREVIEW of the voice panel's drag (as SetMasterVolume): the row's subscriber is the apply.
 void  SetThresholdDb(float db);
 void  SetGainDb(float db);
+
+// [dev] The voice engine drill's seams. Game thread. DrillCountsOf: what `slot`'s decoded voice was handed on as (voice_playback).
+// DrillBurst: the capture sends exactly `frames` frames as if the push-to-talk key (the radio key, when `radio`) were held, then the stop
+// marker (the test tone's capture); DrillBurstIdle is true once that stop marker is made.
+coop::voice::SlotCounts DrillCountsOf(int slot);
+void DrillBurst(int frames, bool radio);
+bool DrillBurstIdle();
 
 }  // namespace coop::voice_chat

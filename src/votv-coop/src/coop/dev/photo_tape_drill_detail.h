@@ -29,7 +29,7 @@ constexpr const wchar_t* kCamCls = L"prop_digcam_print_C";
 constexpr const wchar_t* kBottleCls = L"prop_emptyBottle_C";
 constexpr const wchar_t* kPaperCls = L"prop_notebook_paper_C";
 
-enum class Arm : uint8_t { Off, Tape, TapeForged, Photo, PhotoForged, PhotoJoin };
+enum class Arm : uint8_t { Off, Photo, PhotoForged, PhotoJoin };   // the tape arms are upstream's prop_tape_drill now
 Arm ArmOf();
 
 // ---- photo_tape_drill.cpp -----------------------------------------------------------------------------------------------

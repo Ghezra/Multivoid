@@ -12,14 +12,25 @@ namespace coop::net { class Session; }
 
 namespace coop::dev::voice_engine_drill::detail {
 
-enum class Arm : uint8_t { Off, Near, Latency, Far, Return, Mute, Switch, Camcorder };
+enum class Arm : uint8_t { Off, Near, Latency, Far, Return, Mute, Switch, Camcorder,
+                           Radio, RadioFar, RadioJam, JamEnds, JamProximity, HostRadio };
 Arm ArmOf();
 const char* ArmName();
+inline bool IsRadioArm() { return ArmOf() >= Arm::Radio; }
 
 constexpr int kSpeakerSlot = 1;   // the first client speaks; later clients are bystanders
+constexpr int kRadioBurst = 50;   // the radio arms' burst: exactly this many frames, then the stop marker
 
-// The tone the speaker sends and the host reads (the voice_engine_tone_hz row, 3000 in every arm's args).
+// The tone the speaker sends and the host reads (the voice_engine_tone_hz row, 3000 in every arm's args). The two peers each resolve the
+// row for themselves, so the speaker says its value in a marker (ToneSend) and the host judges only once it has it and it is equal (ToneAgreed).
 float ToneHz();
+
+// The non-radio arms. ToneInit: the marker door opens, before the session is up. ToneSend: the speaker says its Hz, until it is sent.
+// ToneAgreed: the host's gate: false until the speaker's word is here, and false with INVALID when it differs from the host's own.
+void ToneInit();
+void ToneSend(coop::net::Session& session);
+bool ToneAgreed();
+void ToneReset();
 
 // A monotonic millisecond clock (steady_clock), any thread.
 double NowMs();
@@ -50,9 +61,20 @@ void WalkReset();
 
 // ---- the camcorder arm (voice_engine_drill_camcorder.cpp) ----
 
-// One tick of it. `spurtOpened` is true on the tick a new speaker spurt opens. True once it has said its verdict.
-bool CamcorderStep(void* player, bool spurtOpened);
+// One tick of it. `spurtOpened` is true on the tick a new speaker spurt opens; `jamDropped` is the session's total of radio frames the jam
+// has dropped. True once it has said its verdict.
+bool CamcorderStep(void* player, bool spurtOpened, uint32_t jamDropped);
 void CamcorderReset();
+
+// ---- the radio arms (voice_engine_drill_radio.cpp) ----
+
+// RadioInit: before the session is up, the markers' door opens. RadioHostTick: the host of a radio arm (the listener, or in host_radio the
+// speaker). RadioClientTick: the first client (the speaker, or in host_radio the judge). RadioRestore: what the arm changed goes back.
+void RadioInit();
+void RadioHostTick(coop::net::Session& session);
+void RadioClientTick(coop::net::Session& session);
+void RadioRestore();
+void RadioReset();
 
 // ---- the host (voice_engine_drill_host.cpp) ----
 

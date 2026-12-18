@@ -5,16 +5,21 @@
 //     its loud and quiet words evened out, then the band's top cut again;
 //   - a slight pitch warble (a 4 Hz wobble of a short delay);
 //   - static behind it: pink noise and a rare crackle, opened by a gate on the voice, so it falls away in a silence;
-//   - a short static burst as a transmission starts, and now and then a signal drop: the voice cut for 40 to 120 ms
+//   - a short static burst as a transmission starts and, now and then, a signal drop: the voice cut for 40 to 120 ms
 //     under a louder burst.
-// A proximity voice never passes here: the mixer calls it only for a channel whose frames came over the radio. Pure
-// arithmetic, no engine and no allocation; one state per channel, owned by the audio callback.
+// A proximity voice never passes here: only a voice whose frames came over the radio is run through it. Pure arithmetic,
+// no engine and no allocation; one state per playing voice, owned by whoever plays it: the mixer's audio callback
+// (coop/voice/voice_playback), or the engine voice on the game thread (coop/voice/voice_engine_play), about 960 samples
+// per 20 ms frame per radio speaker `[I]`.
 
 #pragma once
 
 #include <cstdint>
 
 namespace coop::voice {
+
+// The static's level under a radio voice, before the caller's own gain: about -30 dB.
+constexpr float kRadioStatic = 0.03f;
 
 class RadioFx {
 public:

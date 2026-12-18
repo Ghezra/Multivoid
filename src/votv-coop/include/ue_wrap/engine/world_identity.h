@@ -17,6 +17,7 @@
 #pragma once
 
 #include <cstdint>
+#include <string>
 
 namespace ue_wrap::world_identity {
 
@@ -36,12 +37,6 @@ void* CurrentWorld();
 // dereferences it.
 void* WorldOf(void* obj);
 
-// Whether `obj` belongs to a gameplay world (the untitled map, WorldKind::Gameplay) rather than the menu, the preload or
-// a tutorial map, by the world its own outer chain names, not the current world's refreshed answer: a watch inside a level
-// load asks it of the object being loaded. False when `obj` is not world-scoped or its world is not live. `obj` must be live
-// at the call. Game thread.
-bool IsGameplayWorldOf(void* obj);
-
 // Which of the game's worlds is current, the question every world gate actually asks,
 // answered by the one reader a dying world cannot hold alive. Computed inside the refresh, at
 // the instant the pointer comes out of the engine's own field, because the identity above
@@ -51,12 +46,24 @@ bool IsGameplayWorldOf(void* obj);
 // on a peer in the middle of a level load. Every consumer decides what Unknown means for it:
 // a gate that starts something wants a positive Gameplay, a gate that ends something wants a
 // positive Other, and neither may fire on Unknown.
+//
+// A world is what its own game mode says, never its name: a mainGamemode_C past its begin play, not the menu, that began
+// with a save (`editor` false; the preload world and the menu have it set). Any map name, a sandbox map included.
 enum class WorldKind : uint8_t {
-    Unknown = 0,  // not determinable this instant: boot, mid-travel, or Degraded()
-    Gameplay,     // the untitled_1 map -- every mode; the SAVE selects story vs sandbox
-    Other,        // a world that is not the gameplay map: menu, preLoad, a tutorial map
+    Unknown = 0,  // not determinable this instant: boot, mid-travel, a game mode that has not begun play, or Degraded()
+    Gameplay,     // a world whose game mode is mainGamemode_C, is not the menu and began with a save -- every mode and map
+    Other,        // a world whose game mode is not mainGamemode_C, or whose mainGamemode_C is the menu or began with no save
 };
 WorldKind CurrentWorldKind();
+
+// The kind of the world `obj` belongs to by its outer chain, not the current world's refreshed answer: a watch inside a
+// level load asks it of the object being loaded. Unknown when `obj` is not world-scoped, its world is not live or its game
+// mode has not decided. `obj` must be live at the call. Game thread.
+WorldKind KindOfWorldOf(void* obj);
+
+// The name of the world the game is running, as the engine names the map's world ("untitled_1", "flatgrass"), read at the
+// call and not kept; empty when no live world can be determined. For a dev judge that asks which map came up. Game thread.
+std::wstring CurrentWorldName();
 
 // Bumped every time CurrentWorld is observed to change: a cheap staleness token for callers
 // that would rather compare one integer than two pointers. Starts at 1, so a zero-initialised

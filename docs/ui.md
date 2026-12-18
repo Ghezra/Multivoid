@@ -24,9 +24,10 @@ and is not pretending to be part of the game.
 ### The main menu
 
 A native MULTIPLAYER button is injected into the game's main menu above NEW GAME
-(`ui/multiplayer_menu`); its click is detected by polling the button's hovered state on the menu's
-own tick, which needs no new engine primitive; binding the button's delegate would need a
-no-parameter function of our own to point at, and the mod owns no class to mint one on. The
+(`ui/multiplayer_menu`); its click arrives as the button's own `OnClicked` call: the delegate entry
+names the button and a widget function the game never dispatches, and one interceptor on that function
+(`ue_wrap/engine/widget_click`) hands the call to the button's callback and cancels it, while any other
+widget's call passes untouched. The
 button opens the native server browser (`ui/server_browser_native`): the master server's lobby
 list with name, players, version, world and age, one word for how a lobby's players reach its host
 (Relay, Direct, LAN, or `--` when the host reports no one; the counts behind it on the details panel's
@@ -42,10 +43,11 @@ filtered when a fetch lands or a box is pressed. The fallback browser has the sa
 each with a `(?)` tooltip. A grip in the window's bottom right corner resizes it,
 centred, from its 980 by 662 units up to the screen; only the server names' column and the
 list's height grow, while the facts beside each name and the panes on the right keep their
-widths. The size is remembered in `browser.width` and `browser.height` when the drag ends. A row of tabs
-above the list picks which master's list it is, one tab per master, the chosen one filled; the
-choice is remembered in the ini and is also where a hosted game is listed
-(`ui/server_browser_tabs`, [master-server.md](master-server.md)). When a master stops answering,
+widths. The size is remembered in `browser.width` and `browser.height` when the drag ends. A row of two tabs
+above the list, Public and Custom, picks which master's list it is, the chosen one filled; the
+choice is remembered in the ini and is also where a hosted game is listed (`ui/server_browser_tabs`,
+[master-server.md](master-server.md)). The Custom tab with no address set shows a notice in the list
+area and disables Connect and Host. When a master stops answering,
 the status pane names it and points at the other tabs. The address
 and the nickname are typed in their own small windows rather than inline
 (`ui/browser_input_screens`). The old ImGui browser stays as a fallback chosen by an ini row
@@ -71,17 +73,22 @@ build, white as the game's own labels, amber when the master reports a newer rel
 while the master has no released record. The MULTIPLAYER button itself is white, as the menu's own items are.
 
 Under those labels the menu rolls the thanks list (`ui/thanks_roll`): the people the mod thanks.
-Its two-line sentence is its legend: the title in the amber of the game's own "Patrons Tier III"
-header across the screen, and under it each role in that role's colour ("testers, bug reporters,
-contributors and Boosty supporters:"). Below, on a dark backing as wide as the columns, are the
-names and nothing else, each in its role's colour and behind a dash as the game lists its own
-supporters. The columns are not the roles: the common names are dealt by count into two columns
-of equal length that roll as one, and a role marked `apart` keeps a column to itself. It is the
-game's idiom, a vertical credit roll printed twice so the loop has no seam, with two differences. A column that fits its window stands still; and the roll
+Every line, the title included, is set in the game's own credits text block (the one in the
+bottom-left corner): its font, line height, size, colour and shadow are read off that live widget at every build, and the
+section colours of the file are ignored. Below the title every section of the file is a column, in
+the file's order: the section's title as a fixed header, then its names, each behind a dash as the
+game lists its own supporters. A column rolls only when its names do not fit the window's rows (the team's four stand still), and
+each rolling column loops on its own. The game seats the roll's container in a canvas slot 500
+units wide, so the roll reads back what its window asked for against what it was given and, when
+that is short, is built again with a narrower gutter and then a smaller font. A name is not cut
+while one of the six sizes fits; when even the smallest does not, the roll logs a warning and keeps it.
+It is the game's idiom, a vertical credit roll printed twice
+so the loop has no seam, with two differences. A column that fits its window stands still; and the roll
 moves by a render translation, only when the offset has changed by a whole unit, where the game
-moves a canvas slot every frame. `[V]` on the title screen that is about 28 engine calls a
-second beside the 120 the menu tick already made, at an unchanged 120 fps; in a world it is
-none, because the roll is a child of the menu.
+moves a canvas slot every frame. By the code that is one render translation per rolling column
+for each whole unit moved, at 1.5 lines a second: about 1.5 line heights in units (a line is
+roughly 12 to 14) per second per column, not measured; in a world it is none, because the roll
+is a child of the menu.
 
 The names are data, never code (`coop/thanks/thanks_list`). One text file,
 `assets/thanks/thanks.txt`, is embedded in the build and also served by the master, so a name

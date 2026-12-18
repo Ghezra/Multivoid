@@ -127,6 +127,8 @@
 #include "coop/config/config_registry_rows_dev_ragdoll_drill.inc"
 // The fire drill's red arms: their own file, one concept.
 #include "coop/config/config_registry_rows_dev_prop_act_fire.inc"
+// The prop health drill, its arms and its two red arms: their own file, one concept.
+#include "coop/config/config_registry_rows_dev_prop_health.inc"
 // The families ported from the prop verb lane onto prop_act, their drill and its red arms: their own file, one concept.
 #include "coop/config/config_registry_rows_dev_prop_act_port.inc"
 // The overlay texture probe and its red arm: its own file, one concept.
@@ -146,6 +148,12 @@
 #include "coop/config/config_registry_rows_dev_host_window.inc"
 // The server browser's resize drill: its own file, one concept.
 #include "coop/config/config_registry_rows_dev_browser_resize.inc"
+// The world-kind probe's row: its own file, one concept.
+#include "coop/config/config_registry_rows_dev_world_kind.inc"
+// The object index's class-callback probe and its red arm: their own file, one concept.
+#include "coop/config/config_registry_rows_dev_object_index.inc"
+// The walking pyramid's drill and red arms: their own file, one concept.
+#include "coop/config/config_registry_rows_dev_pyramid.inc"
 // The client loops' red arms (alarm, media, fuse tower, Omega camera, car charger cord): one CFG_FLAG each, where
 // one shared env list of arm names stood.
 #include "coop/config/config_registry_rows_dev_client_loop.inc"

@@ -95,7 +95,10 @@ bool Unwatch(const facts::Resolved& fn, int tag, PreFn pre, PostFn post);
 // chain in the callback, comparing names up the super chain, since a class can be a new object in every
 // world. Keyed on names, a watch is registered once and matches every incarnation of its class. The class
 // is matched by its short name, where UE4SS matches a hooked function's whole outer path: two loaded
-// classes of one name would both match. Another mode is refused, logged. Any thread.
+// classes of one name would both match. Another mode is refused, logged. False, and no retry mends it,
+// for a watch dead for good (its class does not declare the function: it stays dead, ask NameWatchSettled)
+// or a full table (the watch list, at its cap, logged once); true for a registered or re-enabled watch,
+// live only once NameWatchLive says so. Any thread.
 bool WatchName(const facts::Function& row, int tag, PreFn pre, PostFn post);
 
 // The names resolve on the game thread (the string-to-name conversion dispatches ProcessEvent), so a name
@@ -105,9 +108,9 @@ bool WatchName(const facts::Function& row, int tag, PreFn pre, PostFn post);
 // declares no such function, or declares it native, kills the watch, logged.
 void ResolvePendingNames();
 
-// Retire a name watch given its row, tag and callbacks; false when none matches. Its slots stay keyed, so
-// the probe chain stays walkable and they still count against the table's capacity; one retired while its
-// name was pending is re-keyed disabled at the resolve, so watching it again re-enables its slot. Any
+// Retire a name watch given its row, tag and callbacks; false when none matches. Its slot stays keyed, so
+// the probe chain stays walkable and it still counts against the table's capacity; one retired while its
+// name was pending is given its disabled entry at the resolve, so watching it again re-enables it. Any
 // thread.
 bool UnwatchName(const facts::Function& row, int tag, PreFn pre, PostFn post);
 
@@ -116,13 +119,13 @@ bool UnwatchName(const facts::Function& row, int tag, PreFn pre, PostFn post);
 // this instead. Any thread.
 bool NameWatchLive(const facts::Function& row, int tag);
 
-// Has it SETTLED: live, or dead for good because its name resolved into a full table or its class
-// declares no such function (logged by the gate)? A consumer waiting on a watch asks this, so a dead watch
+// Has it SETTLED: live, or dead for good because its class declares no such function (logged by the
+// gate)? A consumer waiting on a watch asks this, so a dead watch
 // cannot hold it back for ever; NameWatchLive tells the two apart. Any thread.
 bool NameWatchSettled(const facts::Function& row, int tag);
 
 // How many registered name watches still wait for their FName. At 0 every name watch is settled:
-// live, or dead for good because its name resolved into a full table (the gate logs which). A
+// live, or dead for good because its class declares no such function (the gate logs which). A
 // consumer re-counting its own watches can stop there. Any thread.
 int PendingNameCount();
 

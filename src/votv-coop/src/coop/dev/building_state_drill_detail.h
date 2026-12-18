@@ -16,6 +16,12 @@ namespace coop::dev::building_state_drill::detail {
 
 constexpr const char* kTag = "building-state";
 
+// The hit arms' lines are the swing's own: the Visibility channel mainPlayer_C::attack traces (TraceTypeQuery1), carried this far
+// past the struck point as the host's judge carries its line (hit_judge's kPieceBeyondCm).
+constexpr uint8_t kVisibilityChannel = 0;
+constexpr float   kLineBeyondCm = 10.f;
+constexpr float   kDegToRad = 0.017453292f;
+
 // What each mark judges (the `step` of a building_state::Mark).
 constexpr uint8_t kStepUnfinished = 1;  // h1: the unfinished wall stands with the host's key and transform
 constexpr uint8_t kStepWall = 2;        // h1: the wall (built from the other unfinished wall) stands, health included
@@ -29,6 +35,8 @@ constexpr uint8_t kStepJoinUnfinished = 9;  // h6: the first life's unfinished w
 constexpr uint8_t kStepJoinPoster = 10;     // h6: the first life's poster stands once in the rejoined world
 constexpr uint8_t kStepJoinSwapWall = 11;   // h6: the wall h7 built stands once in the rejoined world
 constexpr uint8_t kStepLife1Done = 12;      // h8 judged: every client's first life is over, the host lets the rejoin go
+constexpr uint8_t kStepWallHit = 13;        // the hit arms: the wall a client's swing damaged stands with the host's health and crack
+constexpr uint8_t kStepReplacedGone = 14;   // the hit arms: the wall the host destroyed to place it again is gone on the client
 
 // The location, yaw and scale of an actor, as a mark carries them.
 struct Pose {
@@ -51,6 +59,20 @@ void End(coop::rig_verdict::Outcome o, const char* fmt, Args... args) {
 
 // The drill is the green (a refused send is a bound: INVALID) and not a red that skips a send on purpose.
 bool IsGreenArm();
+// Any of the nail hit arms (nail_hit, _wall, _off, _single, _far, _air): the nail steps' geometry with the hit arms' swing
+// (building_state_drill_nail_hit_host.cpp).
+bool IsNailHitArm();
+// The arms whose client claims a point the host must refuse: wall_hit_far and nail_hit_far a point past the crowbar's reach ("out
+// of reach"), wall_hit_air and nail_hit_air a point off the struck one ("not on target"). IsForgeFarArm is the first pair.
+bool IsForgeArm();
+bool IsForgeFarArm();
+// The arm's own name, as the host and the client name their steps in a line or a verdict: the nail hit arms' row value
+// ("nail_hit" for the plain one).
+const char* ArmName();
+// The nail hit arms' bound: a step that waits this long for its event says INVALID, never a verdict. The client's wait for the
+// host's plan is twice as long, so the host's own bound on its stuck phase speaks before the client's.
+constexpr uint64_t kNailBoundMs = 420000;
+constexpr uint64_t kNailPlanWaitMs = 2 * kNailBoundMs;
 // The poster arm or its red: one client, the host's poster alone.
 bool IsPosterArm();
 // The host element id of a piece or prop actor, 0 when it has none.
@@ -79,9 +101,17 @@ std::string PoseDiff(const Pose& have, const coop::building_state::Mark& want);
 
 // ---- building_state_drill_host.cpp ----
 
-// A customWall_C built as h1 builds one (an unfinished wall at `at`, turned `yaw` degrees, then its buildWall); null when it
-// did not stand. The nail steps' wall (n8) is made with it.
-void* MakeWallAt(const ue_wrap::FVector& at, float yaw);
+// The scale the wallbuilder gives its wall: the one h1 and the nail steps build with.
+inline const ue_wrap::FVector kDrillWallScale{2.f, 0.2f, 1.f};
+
+// A customWall_C built as h1 builds one (an unfinished wall at `at`, turned `yaw` degrees, of `scale`, then its buildWall); null
+// when it did not stand. The nail steps' wall (n8) and the hit arms' long wall are made with it.
+void* MakeWallAt(const ue_wrap::FVector& at, float yaw, const ue_wrap::FVector& scale);
+
+// The mark that says `actor` stands as it does now at `step` (health and crack -1 where the piece has none to read; the crack
+// only at the steps after a damage). SayMark sends it for `eid`; false, and an INVALID verdict, when it could not be sent.
+coop::building_state::Mark MarkOf(uint8_t step, void* actor);
+bool SayMark(uint32_t eid, const coop::building_state::Mark& m);
 
 void HostTick(coop::net::Session& session);
 // The slot's world was captured just now: the rejoin's capture is the one the host stages the join-window wall after.
@@ -97,6 +127,28 @@ void H8Tick();
 void ClientTick(coop::net::Session& session);
 // A mark came off the wire (building_state::SetMarkReceiver), judged here, at the mark.
 void ClientOnMark(const coop::building_state::Decoded& op);
+
+// ---- building_state_drill_hit_host.cpp and _hit_client.cpp: the hit arms run in place of the wall's steps ----
+
+namespace hit {
+void HostTick(coop::net::Session& session);
+void ClientTick();
+
+// The host's reading of the intents a client's swings send, for any target element id (the wall's, or a nail's for the nail hit
+// arms). WatchTarget points the host's judge-observer at `eid`; the rest read what it saw: whether any was served, the first
+// refusal that is no timing one ("no eye" and "not facing" are swung again), and the counts as a line.
+void WatchTarget(uint32_t eid);
+bool ServedSeen();
+const char* BadReason();
+std::string JudgedText();
+// A forge arm's verdict, said once the host's judge has spoken on the target's intent for a reason that is no timing one, and
+// the client told to stop swinging: PASS on the arm's refusal, FAIL on a served swing or another refusal. False while it has not.
+bool JudgeForge();
+// The plan the client walks and aims by: the target's element id, where it stands, and the point it strikes. TellJudged is the
+// host's word that its judge has spoken on `eid`, which stops the client's swings.
+void TellPlan(uint32_t eid, const ue_wrap::FVector& stand, const ue_wrap::FVector& target);
+void TellJudged(uint32_t eid, const char* what);
+}  // namespace hit
 
 // ---- building_state_drill_nail_host.cpp and _client.cpp: the nail steps (n1..n9) run in place of the wall's ----
 
@@ -120,8 +172,14 @@ constexpr uint8_t kStepJoinFirst = 14;  // n9: the first pair, broken, stands on
 constexpr uint8_t kStepJoinNew = 15;    // n9: the pair nailed in the join window stands once
 
 void HostTick(coop::net::Session& session);
+// The nail hit arms' host tick (building_state_drill_nail_hit_host.cpp), run in place of n1..n9's.
+void HitHostTick(coop::net::Session& session);
 // The slot's world was captured just now: the rejoin's capture is the one the host nails the join-window pair after.
 void HostNoteCaptured(int slot);
+// The client in `slot` has posted the peer signal `<base>-<slot>`.
+bool PeerSaid(const char* base, int slot);
+// The slot's world is ready, its props' join bracket is closed and its late window is shut.
+bool SlotReady(coop::net::Session& s, int slot);
 // A nail mark came off the wire: queued for the judge, which waits on the named product events.
 void ClientOnMark(const coop::building_state::Decoded& op);
 void ClientTick();

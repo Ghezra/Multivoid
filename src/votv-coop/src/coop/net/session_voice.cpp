@@ -23,6 +23,7 @@ namespace coop::net {
 
 bool Session::SendVoiceFrame(const VoiceFramePayload& frame) {
     if (frame.opusLen > kVoiceMaxOpusBytes) return false;
+    if (cfg_.role == Role::Host && voiceJam_.Drops(frame)) return false;   // the jam (coop/net/voice_jam)
     const int bodyLen = kVoiceFrameHeadBytes + frame.opusLen;
     const int total = static_cast<int>(sizeof(PacketHeader)) + bodyLen;
     const uint32_t seq = sendSeq_.fetch_add(1);
@@ -72,12 +73,7 @@ void Session::StoreVoiceFrame(int routeSlot, int peerSlot, const void* data, int
     if (vm.frame.opusLen > kVoiceMaxOpusBytes ||
         kVoiceFrameHeadBytes + vm.frame.opusLen > bodyLen)
         return;  // truncated/poisoned datagram
-    // A jam drops a radio frame here, on the host, before anyone can hear it; a burst's stop marker still passes.
-    if (cfg_.role == Role::Host && (vm.frame.flags & kVoiceFlagRadio) != 0 && vm.frame.opusLen > 0 &&
-        voiceRadioJammed_.load(std::memory_order_relaxed)) {
-        voiceRadioDropped_.fetch_add(1, std::memory_order_relaxed);
-        return;
-    }
+    if (cfg_.role == Role::Host && voiceJam_.Drops(vm.frame)) return;   // a jammed radio frame: neither stored nor relayed
     {
         std::lock_guard<std::mutex> lk(voiceInboxMutex_);
         VoiceSlotRing& r = voiceRings_[routeSlot];

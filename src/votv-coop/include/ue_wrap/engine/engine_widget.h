@@ -27,8 +27,15 @@ bool SpawnScreenTextWidget(void* outer, int zOrder, FVector2D alignment, FVector
 // nullptr until SpawnObject resolves. Game thread.
 void* SpawnUObject(void* objectClass, void* outer);
 
-// Set a UTextBlock's text (Conv_StringToText, then SetText). Game thread.
-bool SetWidgetText(void* textBlock, const wchar_t* text);
+// Set a UTextBlock's text (Conv_StringToText, then SetText). `ownInput` marks text the player typed
+// (a text field's value and caret), which the sink observer never sees. Game thread.
+bool SetWidgetText(void* textBlock, const wchar_t* text, bool ownInput = false);
+
+// A hook every non-empty UMG text write passes before it is drawn: the text and the return address of
+// the engine-widget entry that carried it. Null by default (a write costs one pointer load); the
+// interface-language layer sets it under a dev knob. The observer runs on the game thread.
+using TextSinkObserver = void (*)(const wchar_t* text, void* caller);
+void SetTextSinkObserver(TextSinkObserver observer);
 
 // Raw write of a UTextBlock's ColorAndOpacity (ColorUseRule forced to UseColor_Specified). Only a
 // UWidgetComponent-hosted block re-renders from its properties; a block in a constructed Slate tree
@@ -48,8 +55,8 @@ bool RemoveWidgetFromViewport(void* userWidget);
 // ---- Runtime UMG button injection ----
 // Insert a UButton at the top of `refButton`'s UVerticalBox, cloning its FButtonStyle and slot
 // layout so spacing and indent match, with the label styled as the native items (font_ui at 16,
-// left-justified, white). `outButton` (may be null) gets the UButton* for the click poll. Game
-// thread.
+// left-justified, white). `outButton` (may be null) gets the UButton* the caller binds its click to
+// (widget_click). Game thread.
 bool InjectCanvasButton(void* refButton, const wchar_t* label, void** outButton);
 
 // Inject a UTextBlock as a new row above `refText`'s (a UHorizontalBox row inside a UVerticalBox of
@@ -59,7 +66,7 @@ bool InjectCanvasButton(void* refButton, const wchar_t* label, void** outButton)
 bool InjectTextRowAbove(void* refText, const wchar_t* initial,
                         void** outText, FLinearColor* outColor);
 
-// UWidget::IsHovered, the mouse-over test for the menu click poll. Game thread.
+// UWidget::IsHovered, the mouse-over test the native screens' click polls ask. Game thread.
 bool WidgetIsHovered(void* widget);
 
 // UWidget::SetVisibility (0 Visible, 1 Collapsed, 2 Hidden, 3 HitTestInvisible, 4

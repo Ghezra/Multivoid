@@ -50,21 +50,34 @@ set(VOTVCOOP_DEV_SOURCES
     src/coop/dev/building_state_drill.cpp
     src/coop/dev/building_state_drill_host.cpp
     src/coop/dev/building_state_drill_client.cpp
+    src/coop/dev/building_state_drill_hit_host.cpp
+    src/coop/dev/building_state_drill_hit_client.cpp
     src/coop/dev/building_state_drill_h8.cpp
     src/coop/dev/building_state_drill_nail_acts.cpp
     src/coop/dev/building_state_drill_nail_client.cpp
     src/coop/dev/building_state_drill_nail_host.cpp
+    src/coop/dev/building_state_drill_nail_hit_host.cpp
     src/coop/dev/feedback_probe.cpp
     src/coop/dev/kerfur_seat_probe.cpp
     src/coop/dev/requester_feedback_exercise.cpp
     src/coop/dev/host_settle_drill.cpp
     src/coop/dev/spawn_match_probe.cpp
     src/coop/dev/native_text_probe.cpp
+    src/coop/dev/native_text_look.cpp
+    src/coop/dev/native_click_probe.cpp
+    src/coop/dev/text_field_drill.cpp
     src/coop/dev/browser_filter_drill.cpp
     src/coop/dev/host_window_drill.cpp
+    src/coop/dev/host_window_drill_read.cpp
     src/coop/dev/browser_resize_drill.cpp
     src/coop/dev/host_window_rules_judge.cpp
+    src/coop/dev/host_window_mode_judge.cpp
+    src/coop/dev/host_window_drill_modes.cpp
+    src/coop/dev/world_kind_probe.cpp
+    src/coop/dev/drill_cursor.cpp
     src/coop/dev/posted_click.cpp
+    src/coop/dev/multiplayer_click_drill.cpp
+    src/coop/dev/bound_delegate.cpp
     src/coop/dev/browser_state_drill.cpp
     src/coop/dev/f1_tour_drill.cpp
     src/coop/dev/f1_search_drill.cpp
@@ -395,6 +408,7 @@ set(VOTVCOOP_DEV_SOURCES
     src/coop/dev/voice_engine_drill.cpp
     src/coop/dev/voice_engine_drill_camcorder.cpp
     src/coop/dev/voice_engine_drill_host.cpp
+    src/coop/dev/voice_engine_drill_radio.cpp
     src/coop/dev/voice_engine_drill_walk.cpp
     src/coop/dev/collision_probe.cpp
     src/coop/dev/end_trace.cpp
@@ -679,6 +693,9 @@ set(VOTVCOOP_DEV_SOURCES
     src/coop/dev/flood_drill.cpp
     src/coop/dev/flood_drill_host.cpp
     src/coop/dev/flood_drill_client.cpp
+    src/coop/dev/pyramid_drill.cpp
+    src/coop/dev/pyramid_drill_host.cpp
+    src/coop/dev/pyramid_drill_client.cpp
     src/coop/dev/soltomia_drill.cpp
     src/coop/dev/soltomia_drill_door_read.cpp
     src/coop/dev/printer_drill.cpp
@@ -732,6 +749,8 @@ set(VOTVCOOP_DEV_SOURCES
     src/coop/dev/item_contents_drill_common.cpp
     src/coop/dev/item_contents_drill_hand.cpp
     src/coop/dev/item_contents_drill_refile.cpp
+    src/coop/dev/blackfog_probe.cpp
+    src/coop/dev/object_index_probe.cpp
     src/coop/dev/bury_drill.cpp
     src/coop/dev/bury_drill_dig.cpp
     src/coop/dev/bury_drill_throw.cpp
@@ -774,6 +793,9 @@ set(VOTVCOOP_DEV_SOURCES
     src/coop/dev/prop_act_verb_drill_peers.cpp
     src/coop/dev/prop_act_verb_drill_crate.cpp
     src/coop/dev/prop_act_fire_drill.cpp
+    src/coop/dev/prop_health_drill.cpp
+    src/coop/dev/prop_health_drill_kit.cpp
+    src/coop/dev/prop_tape_drill.cpp
     src/coop/dev/prop_act_port_drill.cpp
     src/coop/dev/prop_act_port_drill_host.cpp
     src/coop/dev/prop_act_port_drill_peers.cpp

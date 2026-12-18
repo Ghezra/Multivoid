@@ -18,7 +18,6 @@
 #include "coop/props/wire_sync.h"  // a wire, its circuit and its parts, the host's
 #include "coop/props/joint_sync.h"  // a weld, a strut and a glue point, the host's
 #include "coop/props/photo_sync.h"  // a printed photo's picture, the host's save's
-#include "coop/props/tape_sync.h"   // a tape's repair, the host's
 #include "coop/props/prop_rest_sync.h"
 #include "coop/props/flame_sync.h"
 #include "coop/voice/repeater_voice.h"
@@ -320,41 +319,6 @@ bool HandleForkPropEvent(net::Session& session, const net::Session::ReliableMess
         net::GlueBornPayload p{};
         std::memcpy(&p, msg.payload, sizeof(p));
         ::coop::joint_sync::OnGlueBorn(msg.senderPeerSlot, p);
-        break;
-    }
-    case net::ReliableKind::TapeAsk: {
-        // CLIENT->HOST (coop/props/tape_sync): exact length, a client's slot, the prop and the ask's number named.
-        net::TapeAskPayload p{};
-        if (session.role() != net::Role::Host || msg.payloadLen != sizeof(p) || msg.senderPeerSlot <= 0 ||
-            msg.senderPeerSlot >= static_cast<int>(net::kMaxPeers)) {
-            UE_LOGW("event_feed: a tape ask the wrong way or of %zu bytes from slot %d -- dropping",
-                    static_cast<size_t>(msg.payloadLen), msg.senderPeerSlot);
-            break;
-        }
-        std::memcpy(&p, msg.payload, sizeof(p));
-        if (p.prop == 0 || p.seq == 0) {
-            UE_LOGW("event_feed: a tape ask malformed from slot %d -- dropping", msg.senderPeerSlot);
-            break;
-        }
-        ::coop::tape_sync::OnAsk(msg.senderPeerSlot, p);
-        break;
-    }
-    case net::ReliableKind::TapeState: {
-        // HOST->a client (coop/props/tape_sync): exact length, from the host, every field in its range.
-        net::TapeStatePayload p{};
-        if (session.role() != net::Role::Client || msg.payloadLen != sizeof(p) || msg.senderPeerSlot != 0) {
-            UE_LOGW("event_feed: a tape answer the wrong way or of %zu bytes from slot %d -- dropping",
-                    static_cast<size_t>(msg.payloadLen), msg.senderPeerSlot);
-            break;
-        }
-        std::memcpy(&p, msg.payload, sizeof(p));
-        if (p.prop == 0 || p.result < net::kTapeMended || p.result > net::kTapeRefused || p.slot >= net::kMaxPeers ||
-            !std::isfinite(p.health) || p.health < 0.f || p.health > 1.0e7f || (p.seq == 0 && p.result != net::kTapeMended) ||
-            p.pad[0] != 0 || p.pad[1] != 0) {
-            UE_LOGW("event_feed: a tape answer malformed -- dropping");
-            break;
-        }
-        ::coop::tape_sync::OnState(p);
         break;
     }
     case net::ReliableKind::PhotoAsk: {

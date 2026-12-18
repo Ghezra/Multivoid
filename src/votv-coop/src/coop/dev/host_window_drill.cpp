@@ -4,14 +4,18 @@
 
 #include "coop/config/config.h"
 #include "coop/config/config_registry.h"
+#include "coop/dev/host_window_mode_judge.h"
 #include "coop/dev/host_window_rules_judge.h"
 #include "coop/dev/posted_click.h"
+#include "host_window_drill_modes.h"  // co-located private header: the mode arms
+#include "host_window_drill_read.h"   // co-located private header: what the drill reads of the screen
 #include "coop/session/rig_verdict.h"
 #include "coop/session/session_manager.h"
 #include "coop/text/utf8_codec.h"
 #include "harness/screenshot.h"
 #include "ui/host_session_settings.h"
 #include "ui/host_window_native.h"
+#include "ui/host_window_newgame.h"
 #include "ui/host_window_rules.h"
 #include "ui/multiplayer_menu.h"
 #include "ui/native_pointer.h"
@@ -21,8 +25,6 @@
 #include "ue_wrap/core/log.h"
 #include "ue_wrap/core/types.h"
 #include "ue_wrap/actors/whiteboard.h"      // TextureSize
-#include "ue_wrap/engine/gvas_meta.h"
-#include "ue_wrap/engine/image_header.h"
 #include "ue_wrap/engine/save_browser.h"
 #include "ue_wrap/engine/umg_build.h"
 #include "ue_wrap/engine/world_identity.h"
@@ -46,6 +48,8 @@ namespace HW = ui::host_window_native;
 namespace HS = ui::host_session_settings;
 namespace HU = ui::host_window_rules;
 namespace RJ = coop::dev::host_window_rules_judge;
+namespace MJ = coop::dev::host_window_mode_judge;
+namespace HN = ui::host_window_newgame;
 namespace GR = ue_wrap::game_rules;
 namespace SB = ue_wrap::save_browser;
 namespace U  = ue_wrap::umg;
@@ -53,6 +57,8 @@ namespace U  = ue_wrap::umg;
 constexpr const char* kTag = "host-window";
 // The rules arms judge another thing than the click path, so their line is their own.
 constexpr const char* kRulesTag = "host-window-rules";
+// ...and the mode arms judge the game mode a new world runs under.
+constexpr const char* kModeTag = "host-window-mode";
 // Every wait of the drill is bounded by this, counted from the step's own start: a step that waits on something that never
 // comes ends INVALID and names it. The menu is up and the first save scan in within a boot's worth of ticks.
 constexpr uint64_t kBoundMs = 90000;
@@ -62,7 +68,10 @@ constexpr uint64_t kWorldBoundMs = 180000;
 // a tick's changes after the tick. A margin for the picture, never a way to reach a milestone.
 constexpr int kShotLagTicks = 4;
 
-enum class Arm { Off, Green, RedRowShift, RedPreview, RulesExisting, RulesNew, RedRulesWriteOff, RedRulesField };
+enum class Arm {
+    Off, Green, RedRowShift, RedPreview, RulesExisting, RulesNew, RedRulesWriteOff, RedRulesField, ModeBoot, ModeClick,
+    RedModeStory, RedModeMapOff
+};
 
 Arm WhichArm() {
     static const Arm a = [] {
@@ -74,19 +83,24 @@ Arm WhichArm() {
         if (s == "rules_new") return Arm::RulesNew;
         if (s == "red_rules_write_off") return Arm::RedRulesWriteOff;
         if (s == "red_rules_field") return Arm::RedRulesField;
+        if (s.rfind("mode_boot_", 0) == 0) return Arm::ModeBoot;
+        if (s == "mode_click") return Arm::ModeClick;
+        if (s == "red_mode_story") return Arm::RedModeStory;
+        if (s == "red_mode_map_off") return Arm::RedModeMapOff;
         return Arm::Off;
     }();
     return a;
 }
 
 // The rules arms set a world's rules in the window and host it, instead of walking the click path of the others.
-bool RulesArm() { return WhichArm() >= Arm::RulesExisting; }
+bool RulesArm() { return WhichArm() >= Arm::RulesExisting && WhichArm() <= Arm::RedRulesField; }
 // ...in a save already on disk (else in a new game).
 bool ExistingArm() { return RulesArm() && WhichArm() != Arm::RulesNew; }
-const char* Tag() { return RulesArm() ? kRulesTag : kTag; }
-
+// The mode arms host a new world in a game mode, set by the arm's own name or by a click on a pill.
+bool ModeArm() { return WhichArm() >= Arm::ModeBoot; }
+const char* Tag() { return RulesArm() ? kRulesTag : ModeArm() ? kModeTag : kTag; }
 // What is pressed, in order.
-enum class Press { Row, Backup, Next, StepBack, HostBack, RulesTab, RuleBool, RuleDifficulty, ConnDirect, Hidden, Host };
+enum class Press { Row, Backup, Next, StepBack, HostBack, RulesTab, RuleBool, RuleDifficulty, ConnDirect, Hidden, Host, Pill };
 
 enum class Step {
     WaitReady, WaitBrowser, OpenHost, WaitHost, PickSave, Scroll, Aim, Down, Held, Up, Settled, WaitPreview, ShotLag,
@@ -109,6 +123,7 @@ const char* PressName(Press p) {
     case Press::ConnDirect: return "the Direct connection card";
     case Press::Hidden:   return "the row that hides the session from the server browser";
     case Press::Host:     return "Host on step two";
+    case Press::Pill:     return "the pill of a mode the game offers";
     }
     return "?";
 }
@@ -177,6 +192,10 @@ void Finish(RV::Outcome o, const char* what) {
     ui::native_pointer::Release();
     std::string refused;
     if (!RJ::RestoreIfArmed(refused)) o = RV::Outcome::Invalid;   // a save left changed is never a PASS
+    if (ModeArm()) {                                                // the new world's slot goes at every exit, unless kept
+        if (coop::config::ResolveFlag(::coop::config_registry::rows::host_window_drill_keep_slot)) MJ::KeepDrillSlot(modes::Want());
+        else MJ::DeleteDrillSlots();
+    }
     RV::Say(Tag(), o, "%s%s", what, refused.c_str());
     Go(Step::Done);
 }
@@ -230,6 +249,7 @@ void* TargetOf(Press p) {
     case Press::ConnDirect: return HW::ConnRowWidget(1);
     case Press::Hidden:   return HS::HiddenRow();
     case Press::Host:     return HS::HostButton();
+    case Press::Pill:     return HN::PillBox(modes::Want());
     }
     return nullptr;
 }
@@ -243,90 +263,13 @@ PC::Aimed AimAtPress() {
     return PC::AimAtPoint(g_aim, tl.X + sz.X * 0.5f, tl.Y + sz.Y * 0.5f - sz.Y);
 }
 
-bool LaidOut(void* widget) {
-    ue_wrap::FVector2D tl{}, sz{};
-    return widget && U::WidgetScreenRect(widget, tl, sz) && sz.X >= 1.f && sz.Y >= 1.f;
-}
-
-// The first listed save whose file stores a screenshot, read the way the window reads it: the file's own answer decides what
-// the window must show, and the size its header names is what the preview image must come to hold. Each file is read once,
-// here, before any click, and the first hit ends the walk (a dev drill: the read is a whole save file per row). -1 when no
-// listed save stores one.
-int PickSaveWithPreview() {
-    for (int i = 0; i < HW::SaveRowCount(); ++i) {
-        const std::wstring slot = HW::SaveRowSlot(i);
-        std::vector<uint8_t> bytes;
-        int32_t w = 0, h = 0;
-        if (slot.empty() || !ue_wrap::gvas_meta::ReadSlotPreview(SB::SaveGamesDir() + slot + L".sav", bytes) ||
-            !ue_wrap::image_header::PixelSize(bytes.data(), bytes.size(), w, h))
-            continue;
-        g_rowSlot = slot;
-        g_wantW = w;
-        g_wantH = h;
-        return i;
-    }
-    return -1;
-}
-
-// What the scroll step sees of the row and the list, the four things that say why a row does or does not come into
-// view: the list's own offset and its end (the scrollable travel, the box's last arranged extent), the row's rect against
-// the list's (the last PAINTED geometry: a row that was never inside the view has none, a zero rect), and whether each
-// was laid out at all.
-struct ScrollSeen {
-    float offset = 0.f, end = 0.f;
-    float rowTop = 0.f, rowBottom = 0.f, viewTop = 0.f, viewBottom = 0.f;
-    bool  rowLaidOut = false, listLaidOut = false, inView = false;
-};
-
-ScrollSeen SeeScroll(void* row, void* list) {
-    ScrollSeen s;
-    ue_wrap::FVector2D rtl{}, rsz{}, ltl{}, lsz{};
-    s.rowLaidOut  = row && U::WidgetScreenRect(row, rtl, rsz) && rsz.Y >= 1.f;
-    s.listLaidOut = list && U::WidgetScreenRect(list, ltl, lsz) && lsz.Y >= 1.f;
-    if (list) { U::ScrollOffset(list, s.offset); U::ScrollOffsetOfEnd(list, s.end); }
-    s.rowTop = rtl.Y; s.rowBottom = rtl.Y + rsz.Y;
-    s.viewTop = ltl.Y; s.viewBottom = ltl.Y + lsz.Y;
-    s.inView = s.rowLaidOut && s.listLaidOut && s.rowTop >= s.viewTop - 2.f && s.rowBottom <= s.viewBottom + 2.f;
-    return s;
-}
-
-// One line each time the state of the step changes (the row or the list laid out, the row in view, the first step taken, the
-// travel read), not on every step of the scroll, so a run that fails to scroll says why.
-void LogScrollChange(const ScrollSeen& s) {
-    static long last[2] = {-1, -1};
-    const long now[2] = {static_cast<long>(s.end),
-                         (s.rowLaidOut ? 1 : 0) | (s.listLaidOut ? 2 : 0) | (g_scrollAsked ? 4 : 0) | (s.inView ? 8 : 0)};
-    if (now[0] == last[0] && now[1] == last[1]) return;
-    last[0] = now[0];
-    last[1] = now[1];
-    UE_LOGI("host-window: scroll -- list offset %.1f of %.1f; row y %.0f..%.0f against view y %.0f..%.0f; row laid out=%d "
-            "list laid out=%d in view=%d, asked=%d",
-            static_cast<double>(s.offset), static_cast<double>(s.end), static_cast<double>(s.rowTop),
-            static_cast<double>(s.rowBottom), static_cast<double>(s.viewTop), static_cast<double>(s.viewBottom),
-            s.rowLaidOut ? 1 : 0, s.listLaidOut ? 1 : 0, s.inView ? 1 : 0, g_scrollAsked ? 1 : 0);
-}
-
-// The first backup row of the chosen save, or -1: the rows are the game's folder order, the main save's own among them.
-int FirstBackupRow(std::wstring& slot) {
-    for (int i = 0; i < HW::BackupRowCount(); ++i) {
-        void* box = nullptr;
-        std::wstring s;
-        bool isMain = false;
-        if (HW::BackupRow(i, box, s, isMain) && !isMain) {
-            slot = s;
-            return i;
-        }
-    }
-    return -1;
-}
-
 void RunAfter() {
     switch (g_after) {
     case After::OpenHost:
         Go(Step::OpenHost);
         return;
     case After::Backups:
-        g_backupIdx = FirstBackupRow(g_backupSlot);
+        g_backupIdx = read::FirstBackupRow(g_backupSlot);
         if (g_backupIdx >= 0) {
             UE_LOGI("host-window: the chosen save has backups -- pressing '%ls'", g_backupSlot.c_str());
             BeginPress(Press::Backup);
@@ -343,12 +286,27 @@ void RunAfter() {
     }
 }
 
+// The mode arms start on New game, which is what the window opens on.
+void StartModeArm() {
+    const modes::Kind kind = WhichArm() == Arm::ModeBoot       ? modes::Kind::BootOrdinal
+                             : WhichArm() == Arm::RedModeMapOff ? modes::Kind::Sandbox
+                                                                : modes::Kind::Click;
+    std::string why;
+    switch (modes::Open(kind, why)) {
+    case modes::Opening::Invalid:    Finish(RV::Outcome::Invalid, why.c_str()); return;
+    case modes::Opening::Pill:       BeginPress(Press::Pill); return;
+    case modes::Opening::ConnDirect: BeginPress(Press::ConnDirect); return;
+    }
+}
+
 }  // namespace
 
 bool Disabled(Fix fix) {
     switch (fix) {
     case Fix::PreviewImport: return WhichArm() == Arm::RedPreview;
     case Fix::RulesWrite:    return WhichArm() == Arm::RedRulesWriteOff;
+    case Fix::ModeStory:     return WhichArm() == Arm::RedModeStory;
+    case Fix::MapWrite:      return WhichArm() == Arm::RedModeMapOff;
     }
     return false;
 }
@@ -361,8 +319,10 @@ void OnFrameTail() {
 }
 
 void OnMilestone(const char* milestone) {
-    if (!RulesArm() || g_step != Step::WaitWorld || !milestone || std::strcmp(milestone, "hosting") != 0) return;
-    RJ::OnHosting();
+    if (WhichArm() < Arm::RulesExisting || g_step != Step::WaitWorld || !milestone || std::strcmp(milestone, "hosting") != 0)
+        return;
+    if (ModeArm()) MJ::OnHosting();
+    else RJ::OnHosting();
 }
 
 void OnMenuGone() {
@@ -375,9 +335,16 @@ void OnMenuGone() {
 namespace {
 
 // A world loading under a held pointer: the menu is destroyed with no menu tick to say so, and the pointer would stay held
-// for the whole game that follows.
+// for the whole game that follows. After the Host press that is the intended result, not a fault.
 void OnWorldChange() noexcept {
     if (WhichArm() == Arm::Off || g_step == Step::Done || !ui::native_pointer::Held()) return;
+    // Host was pressed and step two read the press: the host's own travel is the result being waited for, and the world
+    // that comes up is judged at `hosting`. The pointer goes back now, since no menu tick will come to do it.
+    if (g_press == Press::Host && g_step == Step::Settled && HS::HostAttempted()) {
+        ui::native_pointer::Release();
+        Go(Step::WaitWorld);
+        return;
+    }
     Finish(RV::Outcome::Invalid, "the world changed while the drill held the pointer");
 }
 
@@ -406,7 +373,7 @@ void Tick(void* menu, bool browserShown) {
         return;
 
     case Step::WaitBrowser:
-        if (!browserShown || !LaidOut(ui::server_browser_rows::Panel())) return;
+        if (!browserShown || !read::LaidOut(ui::server_browser_rows::Panel())) return;
         BeginShot(L"host_window_browser.png", After::OpenHost);
         return;
 
@@ -426,6 +393,10 @@ void Tick(void* menu, bool browserShown) {
             BeginPress(Press::RulesTab);
             return;
         }
+        if (ModeArm()) {
+            StartModeArm();
+            return;
+        }
         if (HW::SaveRowCount() <= 0) {
             // A scan has landed since the window was asked for and the window has synced it twice over: no save to click.
             if (SB::Revision() > g_rev0 && ++g_emptyTicks > 2)
@@ -435,8 +406,14 @@ void Tick(void* menu, bool browserShown) {
         Go(Step::PickSave);
         return;
 
-    case Step::PickSave:
-        g_rowIdx = PickSaveWithPreview();
+    case Step::PickSave: {
+        read::PreviewPick pick;
+        g_rowIdx = read::PickSaveWithPreview(pick);
+        if (g_rowIdx >= 0) {
+            g_rowSlot = pick.slot;
+            g_wantW = pick.w;
+            g_wantH = pick.h;
+        }
         if (g_rowIdx < 0 && RulesArm()) {
             // The rules are judged on the save's file, not on its screenshot: the first listed save will do.
             g_rowIdx = 0;
@@ -452,6 +429,7 @@ void Tick(void* menu, bool browserShown) {
         }
         BeginPress(Press::Row);
         return;
+    }
 
     case Step::Scroll: {
         // The row may sit below the list's view, where it has never been painted and so has no geometry (a zero rect). The
@@ -463,8 +441,8 @@ void Tick(void* menu, bool browserShown) {
         // The press's own list: the saves, or the rules of the chosen world.
         void* const row = TargetOf(g_press);
         void* const list = g_press == Press::Row ? HW::SaveListWidget() : HU::ListWidget();
-        const ScrollSeen seen = SeeScroll(row, list);
-        LogScrollChange(seen);
+        const read::ScrollSeen seen = read::SeeScroll(row, list);
+        read::LogScrollChange(seen, g_scrollAsked);
         if (seen.inView) {
             const bool still = std::fabs(seen.rowTop - g_settleTop) < 0.5f && std::fabs(seen.rowBottom - g_settleBottom) < 0.5f;
             g_settleTop = seen.rowTop;
@@ -618,6 +596,15 @@ void Tick(void* menu, bool browserShown) {
             return;
         }
 
+        case Press::Pill:
+            if (HW::ClicksHandled() == g_clicksBefore) return;
+            if (!modes::PillChose()) {
+                Finish(RV::Outcome::Fail, "a click on the pill of a mode the game offers did not choose that mode");
+                return;
+            }
+            BeginPress(Press::ConnDirect);
+            return;
+
         case Press::ConnDirect:
             if (HW::ClicksHandled() == g_clicksBefore) return;
             g_nextPresses = 0;
@@ -671,9 +658,9 @@ void Tick(void* menu, bool browserShown) {
 
     case Step::WaitWorld: {
         // The menu is still ticking while the host boots: a host that fails comes back to it with the status said.
-        const std::string status = coop::session_manager::HostStatus();
-        if (status.rfind("Host failed", 0) == 0)
-            Finish(RV::Outcome::Invalid, ("the host did not come up: " + status).c_str());
+        namespace SM = coop::session_manager;
+        if (SM::HostStatusKindNow() == SM::HostStatusKind::Failed)
+            Finish(RV::Outcome::Invalid, ("the host did not come up: " + SM::HostStatus()).c_str());
         return;
     }
 
@@ -717,7 +704,7 @@ void Tick(void* menu, bool browserShown) {
         return;
 
     case Step::WaitStepTwo:
-        if (!HS::IsOpen() || !LaidOut(HS::BackButton())) return;
+        if (!HS::IsOpen() || !read::LaidOut(HS::BackButton())) return;
         if (RulesArm()) {
             // Step two is where Host is pressed, on DIRECT and hidden so nothing leaves the machine. Before it, the judge
             // keeps what it compares the rewritten file and the live rules against.
@@ -732,6 +719,15 @@ void Tick(void* menu, bool browserShown) {
                 Finish(RV::Outcome::Invalid, why.c_str());
                 return;
             }
+            BeginPress(Press::Hidden);
+            return;
+        }
+        if (ModeArm()) {
+            if (HS::ConnMode() != 1) {
+                Finish(RV::Outcome::Fail, "a click on the Direct card did not make Direct the connection step two was given");
+                return;
+            }
+            MJ::Arm(modes::Want(), modes::Map(), &Finish);
             BeginPress(Press::Hidden);
             return;
         }
