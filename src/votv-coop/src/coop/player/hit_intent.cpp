@@ -147,7 +147,8 @@ sg::Verdict OnAddDamagePre(const sg::Call& c) {
     if (kind != TargetKind::Prop) return sg::Verdict::Cancel;
     // A swing at a prop runs on the copy, as a throw does: the host's election of the swinger decides whose it is.
     coop::hit_target_prop::NoteSent(eid, swing.damage, swing.seq);
-    return sg::Verdict::Run;
+    // A prop whose hits spend its health: the host applies the swing, the copy takes the host's result.
+    return coop::hit_target_prop::HostDamages(c.object) ? sg::Verdict::Cancel : sg::Verdict::Run;
 }
 
 // ---- host -----------------------------------------------------------------------------------------------------

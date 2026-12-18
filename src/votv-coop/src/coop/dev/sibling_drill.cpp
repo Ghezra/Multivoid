@@ -336,6 +336,7 @@ uint32_t g_ticks = 0;
 void*    g_prop = nullptr;
 State    g_before{};
 bool     g_held = false;  // CLIENT: the arm's item is in the hand
+bool g_bound = false;   // CLIENT: this run has bound a copy of the host's prop
 
 void Next(Step s) {
     g_step = s;
@@ -440,9 +441,17 @@ void ClientTick(const Arm* a) {
         g_prop = coop::element::LiveActorOfType(static_cast<coop::element::ElementId>(std::strtoul(eid.c_str(), nullptr, 10)),
                                                 coop::element::ElementType::Prop);
         if (!g_prop) {
+            // A copy that came and went before the act ended here alone: its read is the copy's end, judged by the host.
+            if (g_bound) {
+                UE_LOGI("%sclient: its copy is gone before the act", kHead);
+                ClientSays("seen");
+                Next(Step::Settle);
+                return;
+            }
             if (Expired()) { ClientSays("done invalid no copy of the host's prop came"); Next(Step::Done); }
             return;
         }
+        g_bound = true;
         if (++g_ticks < kSeenTicks) return;
         // A held item first, then as long again: the host's mirror of this hand is there before the act is asked.
         if (a->needle && !g_held) {
@@ -491,6 +500,7 @@ void OnDisconnect() {
     g_prop = nullptr;
     g_before = State{};
     g_held = false;
+    g_bound = false;
 }
 
 }  // namespace coop::dev::sibling_drill

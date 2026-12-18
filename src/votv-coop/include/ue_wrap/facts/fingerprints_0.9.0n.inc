@@ -105,6 +105,7 @@ inline constexpr RefFn kRefFns[] = {
     {L"prop_minioven_c", L"upd", L"prop_minioven_c.upd", 0x6a2d5d90ab51fa2dull, 0xa9974b075ce36ac8ull},
     {L"prop_tableclock_c", L"actionoptionindex", L"prop_tableclock_c.actionoptionindex", 0x5a7351a33bbf62a6ull, 0xaaea0d0b74264845ull},
     {L"prop_tableclock_c", L"setalarmed", L"prop_tableclock_c.setalarmed", 0x6a2d5d90ab51fa2dull, 0x545f7c9628d9a2f8ull},
+    {L"prop_fish_c", L"checkdead", L"prop_fish_c.checkdead", 0x6a2d5d90ab51fa2dull, 0xf754d264a230924dull},
     {L"prop_asologopiece_c", L"dodamage", L"prop_asologopiece_c.dodamage", 0xf8b1fe04b766cb1cull, 0xd0dc991ae493632bull},
     {L"prop_waspnest_c", L"enterwater", L"prop_waspnest_c.enterwater", 0x87a33a070d83dfc3ull, 0x80ce2c32fd92b555ull},
     {L"prop_watoy_c", L"activate", L"prop_watoy_c.activate", 0x6a2d5d90ab51fa2dull, 0xa692190a37746d91ull},

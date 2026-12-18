@@ -14,10 +14,14 @@
 #include "coop/props/prop_drive_host.h"
 #include "coop/props/prop_syncer_host.h"
 #include "coop/props/prop_throw.h"
+#include "coop/player/players_registry.h"
+#include "coop/player/remote_player.h"
 
+#include "ue_wrap/actors/int_objects.h"
 #include "ue_wrap/actors/prop.h"
 #include "ue_wrap/actors/prop_pry.h"
 #include "ue_wrap/core/log.h"
+#include "ue_wrap/core/reflection.h"
 #include "ue_wrap/core/script_gate.h"
 #include "ue_wrap/core/types.h"
 #include "ue_wrap/engine/engine.h"
@@ -86,6 +90,17 @@ void NoteSent(uint32_t eid, float damage, uint16_t seq) {
 
 void NoteUnsent(void* actor) { coop::prop_throw::Abandon(actor); }
 
+bool HostDamages(void* prop) {
+    static const bool off = coop::config::ResolveFlag(coop::config_registry::rows::fixture_damage_host_off);  // the red
+    if (off || !prop) return false;
+    if (ue_wrap::prop_pry::HasJoints(ue_wrap::prop_pry::KindOf(prop))) return true;
+    for (void* c = ue_wrap::reflection::ClassOf(prop); c; c = ue_wrap::reflection::SuperStructOf(c)) {
+        const auto n = ue_wrap::reflection::NameOf(c);
+        if (ue_wrap::reflection::NameEquals(n, L"prop_fish_C")) return true;
+    }
+    return false;
+}
+
 void* HostTarget(uint32_t eid) {
     return LiveProp(eid);
 }
@@ -109,13 +124,22 @@ bool HostApply(uint32_t eid, uint8_t slot, const coop::net::HitIntentPayload& ju
         why = "the struck point is off the prop";
         return false;
     }
-    // A jointed prop (a radiator, a TV, a fixture such as the secret wall) breaks by its health: the swing's damage runs on
-    // the host's copy, whose break reaches every copy as its joints (coop/props/prop_pry_sync). No copy is elected.
-    static const bool fixtureOff = coop::config::ResolveFlag(coop::config_registry::rows::fixture_damage_host_off);
-    if (!fixtureOff && ue_wrap::prop_pry::HasJoints(ue_wrap::prop_pry::KindOf(prop))) {
-        const bool ran = ue_wrap::prop_pry::CallDoDamage(prop, judged.damage);
-        UE_LOGI("hit_target_prop: slot %u's swing at jointed eid=%u: %.1f damage on the host's copy (ran=%d)",
-                static_cast<unsigned>(slot), static_cast<unsigned>(eid), judged.damage, ran ? 1 : 0);
+    // A prop that breaks or dies by its health (a radiator, a TV, the secret wall; a fish): the swing's damage runs on the
+    // host's copy, whose result reaches every copy (its joints, its death). No copy is elected.
+    if (HostDamages(prop)) {
+        bool ran = false;
+        if (ue_wrap::prop_pry::HasJoints(ue_wrap::prop_pry::KindOf(prop))) {
+            ran = ue_wrap::prop_pry::CallDoDamage(prop, judged.damage);
+        } else {
+            coop::RemotePlayer* const rp = coop::players::Registry::Get().Puppet(slot);
+            void* const swinger = rp && rp->valid() ? rp->GetActor() : nullptr;
+            const FVector hit{judged.hitLoc[0], judged.hitLoc[1], judged.hitLoc[2]};
+            const FVector impact{judged.impact[0], judged.impact[1], judged.impact[2]};
+            ran = ue_wrap::int_objects::InvokeAddDamage(prop, swinger, judged.damage, hit, impact);
+        }
+        UE_LOGI("hit_target_prop: slot %u's swing at eid=%u (%ls): %.1f damage on the host's copy (ran=%d)",
+                static_cast<unsigned>(slot), static_cast<unsigned>(eid), ue_wrap::reflection::ClassNameOf(prop).c_str(),
+                judged.damage, ran ? 1 : 0);
         why = "the host's copy took no damage";
         return ran;
     }

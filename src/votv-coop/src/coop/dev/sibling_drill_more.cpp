@@ -247,6 +247,26 @@ bool JudgeFreed(const State& before, const State& now, const State& client) {
     return before.v[1] == 0.f && now.v[1] >= 1.f && client.v[0] == 1.f && client.v[1] >= 1.f;
 }
 
+// fish_die: the host's fish dies (its health spent, its own checkDead); the client's copy is dead too. fish_hit: its health
+// at 10, the client's crowbar swing (15) kills the host's fish.
+void SetHealth(void* p, float h) {
+    const int32_t off = R::FindPropertyOffset(R::ClassOf(p), L"health");
+    if (off >= 0) *reinterpret_cast<float*>(static_cast<char*>(p) + off) = h;
+}
+void FishPrep(void* f) { SetHealth(f, 10.f); }   // under one crowbar hit (15), over a few seconds out of water
+void HostFishDie(void* f) {
+    SetHealth(f, -1.f);
+    UE_LOGI("[SIBLING] host: the fish's checkDead ran=%d", Call0(f, L"checkDead") ? 1 : 0);
+}
+bool ReadDead(void* f, State& s) {
+    const int32_t off = f ? R::FindPropertyOffset(R::ClassOf(f), L"dead") : -1;
+    if (off < 0) return false;
+    s.v[0] = *reinterpret_cast<const uint8_t*>(static_cast<char*>(f) + off) ? 1.f : 0.f;   // a bool alone in its byte
+    return true;
+}
+bool JudgeDead(const State& before, const State& now, const State& client) {
+    return before.v[0] == 0.f && now.v[0] == 1.f && client.v[0] == 1.f;
+}
 // boar: the host's gray boar, laid before slot 1's puppet, steers at the nearest player: its camera reads are answered with the
 // client's body (v0 the host's count of such answers; the client's read is 0).
 bool ReadCamAnswers(void*, State& s) {
@@ -349,6 +369,10 @@ const Arm kMore[] = {
     {"fixture", L"prop_basementSecretWall_C", &SwingAt, &ReadFreed, &JudgeFreed,
      "the client's swing at the secret wall: freed, joints broken; the host's before, now, and the client's", &FixturePrep, L"crowbar",
      L"prop_crowbar_C"},
+    {"fish_die", L"prop_fish_C", nullptr, &ReadDead, &JudgeDead, "the host's fish's death: dead, the host's before, now, and the client's",
+     nullptr, nullptr, nullptr, &HostFishDie},
+    {"fish_hit", L"prop_fish_C", &SwingAt, &ReadDead, &JudgeDead,
+     "the client's swing at the fish: dead, the host's before, now, and the client's", &FishPrep, L"crowbar", L"prop_crowbar_C"},
     {"boar", L"prop_boarGray_C", nullptr, &ReadCamAnswers, &JudgeServed,
      "the boar's camera reads answered with the client's body: the host's count before, now, and the client's"},
     {"stick_screwdriver", L"prop_screwdriver_C", nullptr, &ReadFrozen, &JudgeStuck, kStickWhat, nullptr, nullptr, nullptr,

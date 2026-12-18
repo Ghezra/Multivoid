@@ -43,6 +43,10 @@ void NoteSent(uint32_t eid, float damage, uint16_t seq);
 // CLIENT: the claimed swing was not sent; the sequence it minted ends at once.
 void NoteUnsent(void* actor);
 
+// A prop whose hits spend a health the game keeps on it (a jointed prop, a fish): a client's swing is the
+// host's to apply, so a client's copy runs none of it. False for any other prop, and with the dev red set. Game thread.
+bool HostDamages(void* prop);
+
 // HOST: the live prop the element id names, else null.
 void* HostTarget(uint32_t eid);
 

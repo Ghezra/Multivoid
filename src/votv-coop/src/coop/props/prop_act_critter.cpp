@@ -7,7 +7,7 @@
 // past. An argm's use sets `taken`; a shrimp's hit feeds a radiant argem (`i`, a pulse, a hidden one revealed) and an unwise arir
 // (`i`, a `shrimp_e`, by its odds a slap: `i` to none and a punch within 2 m); a dirt clump fills a pot (`dirtlevel`, at 5 its full
 // kind); a shrimp's hit feeds an Arg2 (`size`, an egg past 25); a radiation crystal rolls its `crystals` (1-3) and a coal vein
-// its scale and `coals` at begin play, and a mine takes one. A vaccine's `used` is the stock family's (state kind 12). Each ran on every
+// its scale and `coals` at begin play, and a mine takes one; a fish's `dead` is set once its health is spent. A vaccine's `used` is the stock family's (state kind 12). Each ran on every
 // copy, each its own roll. Now a client's copy runs none of these bodies; a client's quack and argm take are asked (Apply::HostRun)
 // and run on the host's copy for the asker's body. The host's bodies that move the state are watched and tell it (coop/props/
 // prop_act_state); a joiner takes it in the snapshot. The state is six bytes (prop_act_kit). Every peer runs a dream plush's sphere
@@ -87,14 +87,15 @@ UE_FACT_FN(kRowArg2Hit, "prop_act_critter", L"prop_arg2_C",
            L"BndEvt__StaticMesh_K2Node_ComponentBoundEvent_0_ComponentHitSignature__DelegateSignature", Declared);
 UE_FACT_FN(kRowCrystalMine, "prop_act_critter", L"prop_radCrystal_C", L"damageByPlayer", Declared);
 UE_FACT_FN(kRowVeinMine, "prop_act_critter", L"prop_coalVein_C", L"damageByPlayer", Declared);
+UE_FACT_FN(kRowFishDead, "prop_act_critter", L"prop_fish_C", L"checkDead", Declared);
 constexpr int kTagBase = 0x504D4B00;   // "PMK" + the watch's place
 
 // The classes of the state, in the order a prop's kind byte names them. The argem and the arir are found before the argm: a class
 // beneath the argm that is one of them is theirs.
-enum Kind : uint8_t { kDuc, kLlama, kDream, kMotion, kRad, kUnwise, kPot, kArgm, kArg2, kCrystal, kVein, kKinds };
+enum Kind : uint8_t { kDuc, kLlama, kDream, kMotion, kRad, kUnwise, kPot, kArgm, kArg2, kCrystal, kVein, kFish, kKinds };
 constexpr const wchar_t* kClasses[] = {L"prop_duc_C", L"prop_llama_C", L"prop_dreamplush_C", L"prop_motionLight_C",
                                        L"prop_radArgem_C", L"prop_unwiseArir_C", L"prop_emptyFillablePot_C", L"prop_argm_C",
-                                       L"prop_arg2_C", L"prop_radCrystal_C", L"prop_coalVein_C", nullptr};
+                                       L"prop_arg2_C", L"prop_radCrystal_C", L"prop_coalVein_C", L"prop_fish_C", nullptr};
 enum Op : uint8_t { kOpQuack = 1, kOpArgm, kOpEnd };   // verb[0]; neither takes an argument
 constexpr const char* kOpName[] = {"", "duck quack", "argm take"};
 constexpr uint8_t kActUse = 4;
@@ -185,6 +186,9 @@ bool ReadKv(void* prop, K::Kv& kv) {
         kv.flags = static_cast<uint8_t>(kv.value);
         return true;
     }
+    case kFish:
+        kv.flags = K::GetBool(prop, L"dead") ? kOn : 0;
+        return true;
     case kVein: {
         // Its begin play's scale (X, then Y and Z alike) and its coals; the vein's yaw is its pose.
         const ue_wrap::FVector sc = E::GetActorScale3D(prop);
@@ -322,6 +326,9 @@ bool Write(void* prop, const uint8_t* buf, uint8_t len, bool join) {
         break;
     case kCrystal:
         if (int32_t* const n = K::IntAt(prop, L"crystals")) *n = kv.value;
+        break;
+    case kFish:   // the flag alone: the death's blood pour is the host's birth
+        K::SetBool(prop, L"dead", kv.flags == kOn);
         break;
     case kVein: {
         // As its begin play sets them: the scale, `scaleMult` (Y less a half) and `coals`, then its hits.
@@ -485,6 +492,7 @@ const PF::WatchDef kWatches[] = {
     {kRowArg2Hit, kTagBase + 17, &PreHostOnly, "Arg2 feed", kGateDead, &PostTell},
     {kRowCrystalMine, kTagBase + 18, nullptr, "radiation crystal mine", kTellDead, &PostTell},
     {kRowVeinMine, kTagBase + 19, nullptr, "coal vein mine", kTellDead, &PostTell},
+    {kRowFishDead, kTagBase + 20, &PreHostOnly, "fish death", kGateDead, &PostTell},
 };
 
 const PF::Family kFamily = {
