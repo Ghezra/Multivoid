@@ -97,7 +97,14 @@ so nobody hears a radio. Push-to-talk and whisper pass, and so does a burst's st
 own, read on the game thread at each place it can change: after `setEvent` (`coop/world/event_active_sync`), after
 the SAT console's `scrape`, which zeroes it without `setEvent` (`coop/interactables/sat_console_sync`), at a world
 change and when hosting starts (`coop/voice/jam`); the net thread reads the session's copy, and the log has one line at each end
-of a jam. A client's own event count is not the host's, so a client has no jam hint `[?]`.
+of a jam.
+
+A player in another level (a visited map: the backrooms, a dimension or a cave) has its radio jammed both ways: the
+host drops the radio frames that player sends and sends it none, its own or relayed. A client is in another level
+while its last pose is below the visit floor, the rule its copy is hidden by, read on every pose; the host while its
+own visit runs (`coop/voice/jam_notice`). Each client is told its own jam, the event, another level or clear
+(`RadioJam`), on each change and as it joins. While its radio is jammed, a player holding the radio key hears static
+and the HUD shows "Radio Interference" above the radio list; what it sends is still dropped by the host.
 
 ## Who owns what
 
@@ -107,7 +114,7 @@ of a jam. A client's own event count is not the host's, so a client has no jam h
 | the feed | each peer | its own view, two tiers |
 | a voice frame | the speaker | an unreliable stream through the host |
 | a frame's radio flag | the speaker | the radio key held; the host drops it, sent or relayed, while its game runs an event |
-| the radios' jam | the host | its game's own event count, read at each edge; no message carries it |
+| the radios' jam | the host | its game's own event count, read at each edge, and each player's level from its pose; `RadioJam` tells each client its own |
 | voice presence | each peer | state edges, relayed and replayed to a joiner |
 
 ## Wire messages
@@ -118,6 +125,7 @@ of a jam. A client's own event count is not the host's, so a client has no jam h
 | `ChatSpeaker`, `ChatLine` | the host to all | who the following line is from; the committed line with its sequence |
 | `VoiceFrame` (stream) | the speaker, relayed by the host | one twenty-millisecond frame, sequenced; its flags are whisper, stop and radio |
 | `VoiceState` | each peer, relayed | muted, disabled, whispering |
+| `RadioJam` | the host to one client | that client's radio jammed (an event, another level) or clear |
 | `RepeaterCue` | a client to the host, the host to all | a mic repeater's recording start, play, clear, stream start or end |
 | `RepeaterFrame` | a client to the host, the host to all | a frame of a mic repeater's recording |
 
@@ -127,8 +135,9 @@ The joiner receives the lobby's record one line per message at its ready edge, l
 rather than replayed across the screen: the feed is clear on arrival and the history is there
 under T. Live chat toward a slot starts only after its seed has been sent, and the applied range
 is contiguous so a seed can never be discarded as old. Voice presence states are replayed. The radios' jam needs no
-answer for a joiner: it lives on the host, whose count is the game's own, so a joiner's radio is dropped like anyone's
+answer for a joiner to be enforced: it lives on the host, whose count is the game's own, so a joiner's radio is dropped like anyone's
 while an event runs, and a host that starts hosting during an event reads its count at its first tick (`coop/voice/jam`).
+A joiner is told its own jam as it reaches its world (`coop/voice/jam_notice`).
 
 ## Known limits
 
@@ -140,7 +149,6 @@ while an event runs, and a host that starts hosting during an event reads its co
 | A peer's own notices in the feed are that peer's alone; only the chat subsequence is identical across peers | `[V]` `coop/comms/chat_feed` |
 | A radio speaker is heard by radio or by proximity, never both at once; the newest frame's flag decides | `[V]` `coop/voice/voice_engine_play` |
 | The radio ignores `voice.distance_cm` and plays at the master and per-player volumes; a muted player stays at the volume floor | `[?]` `coop/voice/voice_engine_play` |
-| A client has no jam hint: its own event count is not the host's, so its radio key sends and nobody hears it | `[V]` `coop/voice/jam` |
 | The game's default input table binds no H | `[?]` the game's DefaultInput.ini |
 
 ## Code map
@@ -148,6 +156,6 @@ while an event runs, and a host that starts hosting during an event reads its co
 | Concept | Files |
 |---|---|
 | chat | `coop/comms/chat_sync`, `coop/comms/chat_log`, `coop/comms/chat_feed`, `coop/comms/chat_bubbles`, `coop/comms/chat_nick_color`, `coop/comms/peer_action_feed`, `coop/comms/chat_rich`, `ui/chat_input`, `ui/chat_view`, `ui/chat_emotes`, `ui/chat_emoji_popup`, `ui/chat_emoji_picker`, `ue_wrap/chat/emoji_sheet`, `ui/hud` |
-| voice | `coop/voice/voice_chat`, `coop/voice/voice_capture`, `coop/voice/voice_playback`, `coop/voice/voice_gain`, `coop/voice/voice_engine_play`, `coop/voice/radio_fx`, `coop/voice/jam`, `ue_wrap/engine/engine_audio_stream`, `ui/voice_panel`, `ui/voice_panel_players`, `ui/voice_icons`, `third_party/opus`, `third_party/miniaudio` |
+| voice | `coop/voice/voice_chat`, `coop/voice/voice_capture`, `coop/voice/voice_playback`, `coop/voice/voice_gain`, `coop/voice/voice_engine_play`, `coop/voice/radio_fx`, `coop/voice/jam`, `coop/voice/jam_notice`, `ue_wrap/engine/engine_audio_stream`, `ui/voice_panel`, `ui/voice_panel_players`, `ui/voice_icons`, `third_party/opus`, `third_party/miniaudio` |
 | text | `coop/text/utf8_codec`, `coop/text/repertoire` |
 | tests | the `chathistory` and `chatseed` scenarios, each with a must-fail injection |

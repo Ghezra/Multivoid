@@ -34,7 +34,7 @@ inline constexpr uint32_t kMagic = 0x564D5450u;
 // This file is past the 1500-line hard cap and stays there: it is the single-feature exception the
 // rule names. One wire format, whose enum, payload structs and static_asserts are read together;
 // splitting it would put a kind's number in one file and its bytes in another.
-inline constexpr uint16_t kProtocolVersion = 453;
+inline constexpr uint16_t kProtocolVersion = 454;
 
 // The build line. Ghezra/Multivoid's builds are their own line, shown "bg283" where upstream's are "b283": its numbers
 // are minted apart from upstream's, so the same number names two different wires. A line build sets kLineBit, and
@@ -164,7 +164,7 @@ enum class MsgType : uint8_t {
 inline constexpr size_t kReliableKindSpace = 1024;
 
 // Payload kinds carried inside a Reliable message. A retired value is never reused: 16, 17, 21,
-// 22, 24, 26, 29, 43, 44, 71, 138, 188, 306, 307, 308, 309, 317, 318, 381, 382, 383, 411, 416, 417 and 465 stay unassigned; 32 and 128 are reserved. Two bytes on the wire
+// 22, 24, 26, 29, 43, 44, 71, 138, 188, 306, 307, 308, 309, 317, 318, 381, 382, 383, 411, 416, 417, 465, 466, 467 and 488 stay unassigned; 32 and 128 are reserved. Two bytes on the wire
 // (ReliableHeader::kind), so a kind may take any value below kReliableKindSpace. The first kind at or past 256
 // ships with a kProtocolVersion bump: an older build reads only the low byte.
 enum class ReliableKind : uint16_t {
@@ -1908,6 +1908,10 @@ enum class ReliableKind : uint16_t {
     // for a minute (coop/player/level_visit_cave), a synced NPC every peer sees. Never relayed; not pre-world.
     // CaveBreatherPayload.
     CaveBreatherAsk = 551,
+    // HOST->CLIENT: this client's radio is jammed or clear (coop/voice/jam_notice): an event runs on the host, or the
+    // client is in another level (a visited map, its pose below the visit floor). Sent on change and to a joiner;
+    // never relayed; not pre-world. RadioJamPayload.
+    RadioJam = 552,
     // CLIENT->HOST a glue point its player's glue bottle left on a prop (coop/props/joint_sync): the host judges it and
     // makes it on its copy of that prop, sent to all as GlueBorn. Never relayed; not pre-world. GlueBornPayload.
     GlueAsk = 484,
@@ -2616,6 +2620,15 @@ struct VoiceStatePayload {
     uint8_t _pad[2];
 };
 static_assert(sizeof(VoiceStatePayload) == 4, "VoiceStatePayload must be 4 bytes");
+
+// One client's radio jammed or clear (ReliableKind::RadioJam): `why` is kRadioJamEvent and/or kRadioJamAway, 0 = clear.
+inline constexpr uint8_t kRadioJamEvent = 0x01;   // the host's game runs an event
+inline constexpr uint8_t kRadioJamAway  = 0x02;   // this player is in another level
+struct RadioJamPayload {
+    uint8_t why;
+    uint8_t _pad[3];
+};
+static_assert(sizeof(RadioJamPayload) == 4, "RadioJamPayload must be 4 bytes");
 
 // A wall-attach component's stick or unstick (PropStickState): the prop by key (eid as fallback)
 // and which field the Blueprint set (bit 0 frozen, bit 1 static), or 0 for an unstick. A stick

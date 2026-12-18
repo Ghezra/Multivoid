@@ -13,6 +13,7 @@
 #include "coop/world/email_sync.h"
 #include "coop/world/decal_inbox.h"
 #include "coop/items/player_inventory_sync.h"  // the inventory blob receiver
+#include "coop/voice/jam_notice.h"
 #include "coop/voice/voice_chat.h"
 #include "coop/interactables/drone_sync.h"
 #include "coop/interactables/grime_decal_wire.h"  // the grime decal wire's receive boundary
@@ -607,6 +608,15 @@ bool HandleStateEvent(net::Session& session,
                 ? static_cast<uint8_t>(msg.senderPeerSlot)
                 : static_cast<uint8_t>(0xFF);
         coop::email_sync::OnDelete(dp, dslot);
+        break;
+    }
+    case net::ReliableKind::RadioJam: {
+        // [fork] This client's radio jammed or clear, the host's word (coop/voice/jam_notice). A client's only; exact length.
+        if (session.role() != net::Role::Client || msg.payloadLen != sizeof(net::RadioJamPayload)) break;
+        net::RadioJamPayload rp{};
+        std::memcpy(&rp, msg.payload, sizeof(rp));
+        if ((rp.why & ~(net::kRadioJamEvent | net::kRadioJamAway)) || rp._pad[0] || rp._pad[1] || rp._pad[2]) break;
+        coop::voice::jam_notice::OnRadioJam(rp);
         break;
     }
     case net::ReliableKind::VoiceState: {

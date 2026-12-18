@@ -102,6 +102,7 @@ struct UiSnapshot {
     float   gainDb = 0.0f;
     float   distanceCm = 0.0f;  // the applied range (cm; 0 = unlimited): the session's, not a Resolve
     uint8_t onRadio[coop::players::kMaxPeers] = {};  // 1: another player is heard here over the radio now
+    uint8_t radioJammed = 0;   // [fork] 1: this player holds the radio key while its radio is jammed
 };
 void GetUiSnapshot(UiSnapshot& out);
 // The per-player voice volume, 0..2: the ONE action every view of it (the scoreboard popup, the voice panel's Players pane, a later

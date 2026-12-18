@@ -9,6 +9,7 @@
 #include "coop/voice/jam.h"
 #include "coop/voice/voice_capture.h"
 #include "coop/voice/voice_engine_play.h"
+#include "coop/voice/jam_notice.h"
 #include "coop/voice/repeater_voice.h"
 #include "coop/voice/voice_playback.h"
 
@@ -144,6 +145,32 @@ void StartDevices() {
             g_loopback ? 1 : 0, cc.testTone ? 1 : 0);
 }
 
+// [fork] The radio key held while this player's radio is jammed (coop/voice/jam_notice): the jam's static, on its own
+// voice channel (idle for it), paced by the clock; nothing it sends is heard (the host drops it).
+bool g_jamStaticOn = false;
+Clock::time_point g_staticAt{};
+
+void TickJamStatic(uint8_t localSlot) {
+    const bool on = localSlot < coop::net::kMaxPeers && coop::voice::jam_notice::LocalWhy() != 0 && g_capture.IsOnRadio();
+    const auto now = Clock::now();
+    if (on != g_jamStaticOn) {
+        g_jamStaticOn = on;
+        UE_LOGI("voice_chat: the radio key %s", on ? "is held in a jam -- static here, nobody hears it" : "let go of the jam");
+        if (!on) g_playback.EndLocal(localSlot);
+        g_staticAt = now - std::chrono::milliseconds(100);   // a first 100 ms to start the stream
+    }
+    if (!on) return;
+    int16_t pcm[4800];
+    const auto us = std::chrono::duration_cast<std::chrono::microseconds>(now - g_staticAt).count();
+    int n = static_cast<int>(us * 48 / 1000);
+    if (n <= 0) return;
+    if (n > 4800) n = 4800;
+    g_staticAt += std::chrono::microseconds(static_cast<int64_t>(n) * 1000 / 48);
+    if (now - g_staticAt > std::chrono::milliseconds(200)) g_staticAt = now;   // a long hitch drops the backlog
+    coop::voice::jam_notice::MakeStatic(pcm, n);
+    g_playback.PlayLocal(localSlot, pcm, n);
+}
+
 void PublishUiSnapshot(coop::net::Session* s) {
     UiSnapshot snap;
     auto& reg = coop::players::Registry::Get();
@@ -154,6 +181,7 @@ void PublishUiSnapshot(coop::net::Session* s) {
         snap.onRadio[i] = i != snap.localSlot && g_playback.IsOnRadio(i) ? 1 : 0;
     }
     snap.localIcon = static_cast<uint8_t>(LocalHudIcon());
+    snap.radioJammed = g_jamStaticOn ? 1 : 0;
     snap.enabled = g_enabled ? 1 : 0;
     snap.started = g_started ? 1 : 0;
     snap.muted = g_capture.Muted() ? 1 : 0;
@@ -243,6 +271,7 @@ void Install(coop::net::Session* session) {
     g_session.store(session, std::memory_order_release);
     // The radios' jam is the host's session's, whether or not this host's own voice is on: it drops the others' radio frames.
     coop::voice::jam::Install(session);
+    coop::voice::jam_notice::Install(session);   // [fork] each player's jam (another level too) and the word of it
     // The session pointer is re-published every call (it can move); everything below is
     // session-START work and runs exactly once, whichever way the enabled decision goes.
     if (g_installed) return;
@@ -269,6 +298,7 @@ void Install(coop::net::Session* session) {
 
 void Tick() {
     auto* s = g_session.load(std::memory_order_acquire);
+    coop::voice::jam_notice::Tick();   // the host's own visit jams its radio, voice on or off
     if (!s || !s->running() || !g_started || !g_enabled) return;
 
     // Device-row reopen (a row subscriber raised the flag).
@@ -330,6 +360,7 @@ void Tick() {
     g_playback.TickDecode();
     coop::voice::engine_play::Tick(g_playback);
     coop::voice::repeater_voice::Tick(g_playback);   // a mic repeater's clip or stream, on its own channels
+    TickJamStatic(localSlot);
 
     // Listener and speaker positions for the spatial mixer, throttled to about 20 Hz: the block
     // costs two reflected dispatches plus a head read per other peer, and position freshness
@@ -394,6 +425,7 @@ void ReplayPeerStatesToSlot(int peerSlot) {
         s->SendReliableToSlot(peerSlot, coop::net::ReliableKind::VoiceState, &p, sizeof(p),
                               static_cast<uint8_t>(slot));
     }
+    coop::voice::jam_notice::ReplayToSlot(peerSlot);   // [fork] its radio's jam
     // Our own current state too (the host is slot 0).
     if (g_started && g_enabled) {
         coop::net::VoiceStatePayload p{};
@@ -410,10 +442,13 @@ void OnDisconnectSlot(int slot) {
     // which also runs at a device reopen (Tick) for people who stay.
     g_playback.SetSlotVolume(slot, 1.0f);
     g_peerState[slot] = WireState{};
+    coop::voice::jam_notice::OnPeerLeft(slot);
 }
 
 void OnDisconnect() {
     coop::voice::jam::OnDisconnect();
+    coop::voice::jam_notice::OnDisconnect();
+    g_jamStaticOn = false;
     g_capture.Stop();
     g_playback.Stop();
     // A session's volumes end with it (Stop returns early when playback never ran, so it cannot be the place).

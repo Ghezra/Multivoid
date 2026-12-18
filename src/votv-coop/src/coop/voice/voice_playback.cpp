@@ -359,6 +359,18 @@ void Playback::DeliverInOrder(Channel& ch, const coop::net::VoiceFramePayload& f
     ch.lastFrameMs.store(NowMs(), std::memory_order_relaxed);
 }
 
+void Playback::PlayLocal(int slot, const int16_t* samples, int count) {
+    if (slot < 0 || slot >= kChannels || !running_ || !samples || count <= 0) return;
+    Channel& ch = channels_[slot];
+    ch.radio.store(true, std::memory_order_relaxed);
+    PushPcm(ch, samples, count, coop::net::kVoiceFlagRadio);
+}
+
+void Playback::EndLocal(int slot) {
+    if (slot < 0 || slot >= kChannels || !running_) return;
+    if (throughGame_) coop::voice::engine_play::OnStop(slot);
+}
+
 void Playback::PushPcm(Channel& ch, const int16_t* samples, int count, uint8_t flags) {
     // The one seam where decoded audio leaves for an output: the game's own sound (voice.through_game) or the device's rings. The
     // frame's flags go with it: the engine voice's mode is decided by them, on this frame, not on the one before.

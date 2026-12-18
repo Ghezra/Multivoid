@@ -84,6 +84,11 @@ public:
     // [dev] The voice engine drill's counts of `slot`'s voice. Game thread.
     SlotCounts CountsOf(int slot) const;
 
+    // [fork] The jam's static for this player alone (coop/voice/jam_notice): PCM on `slot`, the local player's own channel,
+    // heard as radio (no distance); EndLocal ends its engine voice. Game thread.
+    void PlayLocal(int slot, const int16_t* samples, int count);
+    void EndLocal(int slot);
+
     // Live-tunable (dev menu).
     void SetMasterVolume(float v) { masterVolume_.store(v, std::memory_order_relaxed); }
     float MasterVolume() const { return masterVolume_.load(std::memory_order_relaxed); }

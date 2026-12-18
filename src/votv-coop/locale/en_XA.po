@@ -1644,6 +1644,9 @@ msgstr "[[RELAY]]"
 msgid "Radio"
 msgstr "[[Radio]]"
 
+msgid "Radio Interference"
+msgstr "[[Radio Interference]]"
+
 msgid "Radio push-to-talk"
 msgstr "[[Radio push-to-talk]]"
 

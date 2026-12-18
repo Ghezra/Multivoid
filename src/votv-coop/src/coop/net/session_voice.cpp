@@ -24,6 +24,8 @@ namespace coop::net {
 bool Session::SendVoiceFrame(const VoiceFramePayload& frame) {
     if (frame.opusLen > kVoiceMaxOpusBytes) return false;
     if (cfg_.role == Role::Host && voiceJam_.Drops(frame)) return false;   // the jam (coop/net/voice_jam)
+    if (cfg_.role == Role::Host && voiceJam_.DropsAway(0, frame)) return false;   // the host is in another level
+    const uint32_t awayMask = cfg_.role == Role::Host ? voiceJam_.AwayMaskFor(frame) : 0u;
     const int bodyLen = kVoiceFrameHeadBytes + frame.opusLen;
     const int total = static_cast<int>(sizeof(PacketHeader)) + bodyLen;
     const uint32_t seq = sendSeq_.fetch_add(1);
@@ -36,6 +38,7 @@ bool Session::SendVoiceFrame(const VoiceFramePayload& frame) {
         const uint32_t hConn = peerConns_[i].load();
         if (hConn == 0) continue;
         if (!IsSlotWorldReady(i)) continue;  // a menu-mode joiner has no listener yet
+        if ((awayMask & (1u << i)) != 0) continue;   // a radio frame never reaches a player in another level
         SteamNetworkingMessage_t* msg = utils->AllocateMessage(total);
         if (!msg) continue;
         auto* buf = static_cast<uint8_t*>(msg->m_pData);
@@ -74,7 +77,9 @@ void Session::StoreVoiceFrame(int routeSlot, int peerSlot, const void* data, int
         kVoiceFrameHeadBytes + vm.frame.opusLen > bodyLen)
         return;  // truncated/poisoned datagram
     if (cfg_.role == Role::Host && voiceJam_.Drops(vm.frame)) return;   // a jammed radio frame: neither stored nor relayed
-    {
+    if (cfg_.role == Role::Host && voiceJam_.DropsAway(peerSlot, vm.frame)) return;   // its speaker is in another level
+    // The host in another level hears no radio; the others still do.
+    if (!(cfg_.role == Role::Host && voiceJam_.Away(0) && (vm.frame.flags & kVoiceFlagRadio) != 0)) {
         std::lock_guard<std::mutex> lk(voiceInboxMutex_);
         VoiceSlotRing& r = voiceRings_[routeSlot];
         if (r.tail - r.head >= static_cast<uint32_t>(kVoiceRingPerSlot))
@@ -85,7 +90,7 @@ void Session::StoreVoiceFrame(int routeSlot, int peerSlot, const void* data, int
     // Host relay: every other client hears this speaker (receiver-side
     // attenuation silences out-of-range audio; see the MsgType doc).
     if (cfg_.role == Role::Host) {
-        RelayUnreliableToOtherClients(peerSlot, data, len);
+        RelayUnreliableToOtherClients(peerSlot, data, len, voiceJam_.AwayMaskFor(vm.frame));
     }
 }
 
