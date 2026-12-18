@@ -42,6 +42,7 @@
 #include "ue_wrap/core/sdk_profile.h"  // NpcClass_Wisp, NpcClass_GeomOcta, NpcClass_Deer (the mirrors that keep their actor tick)
 #include "ue_wrap/core/types.h"
 
+#include <cstdlib>
 #include <iterator>
 #include <unordered_map>
 #include <chrono>
@@ -737,12 +738,12 @@ void TickClientNpcs() {
         // [dev] VOTVCOOP_WALK_SUM=1: each copy's drive, summed per class (`mirror:<class>` in [WALK-SUM]).
         static std::unordered_map<std::wstring, std::string> s_names;
         const bool sum = ue_wrap::walk_sum::On();
-        // A copy is moved in the engine every frame within kNearCm of this machine's player, every 2nd frame out to
+        // A copy is moved in the engine every frame within kNearCm (50 m) of this machine's player, every 2nd frame out to
         // kFarCm and every 4th past it, staggered by its id: moving a creature costs the engine ~100-150 us however it
         // is called, and a horde far off is not worth a frame. A copy this machine has not drawn in kSeenSec (behind
         // the player, behind a wall) is moved every 4th frame too, unless within kCloseCm. Whether it was drawn is asked
         // every kSeenEvery frames, staggered. Its interpolation still advances every frame.
-        constexpr float kNearCm = 3000.f, kFarCm = 6000.f, kCloseCm = 1000.f, kSeenSec = 0.25f;
+        constexpr float kNearCm = 5000.f, kFarCm = 10000.f, kCloseCm = 1000.f, kSeenSec = 0.25f;
         constexpr uint32_t kSeenEvery = 8;
         struct Seen { bool drawn = true; uint32_t frame = 0; };
         static std::unordered_map<uint32_t, Seen> s_seen;
@@ -756,7 +757,9 @@ void TickClientNpcs() {
         for (coop::element::Npc* el : elems) {
             if (!el || !el->IsMirror()) continue;
             bool apply = true;
-            if (haveMe) {
+            // [dev] VOTVCOOP_NPC_THIN_OFF=1: every copy moved every frame (the A/B for the thinning below).
+            static const bool s_thinOff = [] { const char* v = std::getenv("VOTVCOOP_NPC_THIN_OFF"); return v && v[0] == '1'; }();
+            if (haveMe && !s_thinOff) {
                 const ue_wrap::FVector at = el->TargetPosition();
                 const float dx = at.X - me.X, dy = at.Y - me.Y, dz = at.Z - me.Z;
                 const float d2 = dx * dx + dy * dy + dz * dz;
