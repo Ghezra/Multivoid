@@ -22,6 +22,7 @@
 #include <cstring>
 #include <cwctype>
 #include <string>
+#include <unordered_map>
 
 namespace coop::npc_montage_relay {
 namespace {
@@ -177,6 +178,17 @@ void* Field(void* o, const std::wstring& name) {
     return v && R::IsLive(v) ? v : nullptr;
 }
 
+// CLIENT: a montage by name, found once: R::FindObject walks every object (~3 ms), and a zombie horde starts dozens of
+// montages a second. A cached montage is checked live before each use and looked up again if it went.
+void* MontageByName(const std::wstring& name) {
+    static std::unordered_map<std::wstring, void*> s_cache;
+    auto it = s_cache.find(name);
+    if (it != s_cache.end() && it->second && R::IsLive(it->second)) return it->second;
+    void* const m = R::FindObject(name.c_str(), L"AnimMontage");
+    if (m) s_cache[name] = m;
+    return m;
+}
+
 }  // namespace
 
 void Install(N::Session* session) { g_session.store(session, std::memory_order_release); }
@@ -227,7 +239,7 @@ void OnReliable(const N::NpcMontagePayload& p) {
         ue_wrap::ParamFrame g(s_getAnim);
         if (g.valid() && ue_wrap::Call(mesh, g)) anim = g.Get<void*>(L"ReturnValue");
     }
-    void* const montage = R::FindObject(Widen(p.montage, sizeof(p.montage)).c_str(), L"AnimMontage");
+    void* const montage = MontageByName(Widen(p.montage, sizeof(p.montage)));
     bool played = false, jumped = false;
     if (anim && montage && s_play) {
         ue_wrap::ParamFrame f(s_play);
