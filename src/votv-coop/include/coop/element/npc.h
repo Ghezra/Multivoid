@@ -38,7 +38,11 @@ public:
     // CLIENT mirror: every frame -- advance the interp, and push the pose to the engine when it
     // differs from what was last written there. No-op until a pose arrives + the actor is live.
     // Game thread only.
-    void Tick();
+    // `apply` false: the interpolation advances and the change waits for a frame that applies it (a far copy's drive is
+    // thinned, npc_mirror).
+    void Tick(bool apply = true);
+    // The newest pose's position (where the copy is heading), for that distance.
+    const ue_wrap::FVector& TargetPosition() const { return targetPos_; }
 
     // Wisp mirror: the wisp_C fade-in fires at a tick-driven landing edge a CMC-parked mirror can
     // never compute (CurrentFloor stays stale) -- the pose drive replays it

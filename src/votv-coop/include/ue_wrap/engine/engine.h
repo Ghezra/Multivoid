@@ -138,6 +138,12 @@ bool SetActorLocation(void* actor, const FVector& location);
 // AActor::K2_SetActorRotation (bTeleportPhysics=true). Game thread.
 bool SetActorRotation(void* actor, const FRotator& rotation);
 
+// AActor::K2_SetActorLocationAndRotation (bSweep=false, bTeleport=true): both in one call, through a stack frame whose
+// offsets are read once, so a per-frame drive of many actors pays one engine call and no allocation per actor. Falls back
+// to SetActorLocation then SetActorRotation if the function cannot be read. Game thread.
+// `teleport` false: a plain move (bodies that simulate get the move as velocity); true: the physics state is teleported.
+bool SetActorLocationAndRotation(void* actor, const FVector& location, const FRotator& rotation, bool teleport = true);
+
 // USceneComponent::K2_GetComponentRotation (world); zero on failure. Game thread.
 FRotator GetComponentWorldRotation(void* component);
 

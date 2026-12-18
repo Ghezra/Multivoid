@@ -136,12 +136,12 @@ void Npc::AdvanceInterp() {
     }
 }
 
-void Npc::Tick() {
+void Npc::Tick(bool apply) {
     void* actor = GetActor();
     if (!actor || !R::IsLiveByIndex(actor, GetInternalIdx())) return;  // unbound / GC'd mirror
     if (!hasPose_) return;  // no pose yet -- leave the mirror at its spawn transform
     AdvanceInterp();
-    if (dirty_) {
+    if (dirty_ && apply) {
         dirty_ = false;
         // Remembered only when the transform write took, so a failed write is tried again.
         if (!SameAsApplied(actor) && ApplyToEngine()) RememberApplied(actor);
@@ -200,8 +200,10 @@ bool Npc::ApplyToEngine() {
     }
     // NPC capsule centre IS the actor pivot (the host streams the actor's location, the mirror is the
     // same class spawned at the same place) -- no mesh-offset reconstruction (unlike RemotePlayer).
-    const bool moved = E::SetActorLocation(actor, curPos_);
-    const bool turned = E::SetActorRotation(actor, ue_wrap::FRotator{0.f, curYaw_, 0.f});
+    // One engine call for both, through a reused frame (no allocation per copy). Moving a creature costs the engine
+    // ~100-150 us however it is called or flagged, so a far copy's drive is thinned (npc_mirror).
+    const bool moved = E::SetActorLocationAndRotation(actor, curPos_, ue_wrap::FRotator{0.f, curYaw_, 0.f});
+    const bool turned = moved;
     if (refreshesFloor_ && moved) RefreshFloor(actor);
     // Drive the mirror's OWN CMC so its AnimBP reads the right Velocity (the native locomotion
     // path -- the same fields the host NPC's possessed CMC carries; the AnimBP reads no

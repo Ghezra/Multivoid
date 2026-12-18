@@ -29,6 +29,7 @@
 #include "ue_wrap/core/call.h"
 #include "ue_wrap/core/class_resolve.h"
 #include "ue_wrap/core/fname_utils.h"
+#include "coop/player/players_registry.h"
 #include "ue_wrap/engine/engine.h"
 #include "ue_wrap/actors/creature_look.h"  // a Gray's and a scout ball's mirror presentation
 #include "ue_wrap/actors/kerfur.h"  // NeutralizeAiTimers
@@ -41,6 +42,8 @@
 #include "ue_wrap/core/sdk_profile.h"  // NpcClass_Wisp, NpcClass_GeomOcta, NpcClass_Deer (the mirrors that keep their actor tick)
 #include "ue_wrap/core/types.h"
 
+#include <unordered_map>
+#include <chrono>
 #include <cmath>
 #include <cstdint>
 #include <memory>
@@ -730,8 +733,38 @@ void TickClientNpcs() {
     NpcMirrors().Snapshot(elems);
     {
         ue_wrap::ScopedWalkTimer _w{"npc_client:mirrors"};
-        for (coop::element::Npc* el : elems)
-            if (el && el->IsMirror()) el->Tick();
+        // [dev] VOTVCOOP_WALK_SUM=1: each copy's drive, summed per class (`mirror:<class>` in [WALK-SUM]).
+        static std::unordered_map<std::wstring, std::string> s_names;
+        const bool sum = ue_wrap::walk_sum::On();
+        // A copy is moved in the engine every frame within kNearCm of this machine's player, every 2nd frame out to
+        // kFarCm and every 4th past it, staggered by its id: moving a creature costs the engine ~100-150 us however it
+        // is called, and a horde far off is not worth a frame. Its interpolation still advances every frame.
+        constexpr float kNearCm = 3000.f, kFarCm = 6000.f;
+        static uint32_t s_frame = 0;
+        ++s_frame;
+        ue_wrap::FVector me{};
+        void* const local = coop::players::Registry::Get().Local();
+        const bool haveMe = local && ue_wrap::engine::TryGetActorLocation(local, me);
+        for (coop::element::Npc* el : elems) {
+            if (!el || !el->IsMirror()) continue;
+            bool apply = true;
+            if (haveMe) {
+                const ue_wrap::FVector at = el->TargetPosition();
+                const float dx = at.X - me.X, dy = at.Y - me.Y, dz = at.Z - me.Z;
+                const float d2 = dx * dx + dy * dy + dz * dz;
+                const uint32_t every = d2 <= kNearCm * kNearCm ? 1u : d2 <= kFarCm * kFarCm ? 2u : 4u;
+                apply = ((s_frame + static_cast<uint32_t>(el->GetId())) % every) == 0;
+            }
+            if (!sum) { el->Tick(apply); continue; }
+            const auto t0 = std::chrono::steady_clock::now();
+            el->Tick(apply);
+            void* const a = el->GetActor();
+            const std::wstring cls = a ? R::ClassNameOf(a) : std::wstring(L"?");
+            std::string& name = s_names[cls];
+            if (name.empty()) name = "mirror:" + std::string(cls.begin(), cls.end());
+            ue_wrap::walk_sum::Add(name.c_str(), std::chrono::duration_cast<std::chrono::microseconds>(
+                                                     std::chrono::steady_clock::now() - t0).count());
+        }
     }
 
     // 3. The deferred adoption of save-persisted NPCs and the one-shot ghost sweep, both owned by

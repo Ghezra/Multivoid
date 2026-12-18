@@ -5,6 +5,7 @@
 #include "ue_wrap/core/hot_path_guard.h"
 #include "ue_wrap/core/log.h"
 #include "ue_wrap/core/reflection.h"
+#include "ue_wrap/core/reflection_props.h"
 #include "ue_wrap/world/world_singleton.h"
 #include "ue_wrap/core/sdk_profile.h"
 
@@ -508,6 +509,41 @@ bool SetActorRotation(void* actor, const FRotator& rotation) {
     f.Set<bool>(L"bTeleportPhysics", true);
     if (!Call(actor, f)) return false;
     return f.Get<bool>(L"ReturnValue");
+}
+
+bool SetActorLocationAndRotation(void* actor, const FVector& location, const FRotator& rotation, bool teleport) {
+    if (!actor || !ResolveActorFns()) return false;
+    struct Frame {
+        void* fn = nullptr;
+        int32_t loc = -1, rot = -1, teleport = -1, ret = -1;
+        bool tried = false;
+    };
+    static Frame s;
+    constexpr int32_t kBytes = 256;
+    if (!s.tried) {
+        s.tried = true;
+        void* const fn = R::FindFunction(g_actorClass, L"K2_SetActorLocationAndRotation");
+        const int32_t bytes = fn ? R::FunctionFrameSize(fn) : -1;
+        const auto field = [fn, bytes](const wchar_t* key, int32_t size) {
+            const int32_t off = R::FindParamOffset(fn, key);
+            return off >= 0 && off <= bytes - size && R::FindParamSize(fn, key) == size ? off : -1;
+        };
+        if (fn && bytes > 0 && bytes <= kBytes) {
+            s.loc = field(L"NewLocation", sizeof(FVector));
+            s.rot = field(L"NewRotation", sizeof(FRotator));
+            s.teleport = field(L"bTeleport", sizeof(bool));
+            s.ret = field(L"ReturnValue", sizeof(bool));
+            if (s.loc >= 0 && s.rot >= 0 && s.teleport >= 0 && s.ret >= 0 && field(L"bSweep", sizeof(bool)) >= 0) s.fn = fn;
+        }
+        if (!s.fn) UE_LOGW("engine: K2_SetActorLocationAndRotation unread -- location and rotation are set apart");
+    }
+    if (!s.fn) return SetActorLocation(actor, location) && SetActorRotation(actor, rotation);
+    alignas(16) uint8_t frame[kBytes]{};
+    std::memcpy(frame + s.loc, &location, sizeof(location));
+    std::memcpy(frame + s.rot, &rotation, sizeof(rotation));
+    frame[s.teleport] = teleport ? 1 : 0;
+    if (!R::CallFunction(actor, s.fn, frame)) return false;
+    return frame[s.ret] != 0;
 }
 
 bool SetActorScale3D(void* actor, const FVector& scale) {
