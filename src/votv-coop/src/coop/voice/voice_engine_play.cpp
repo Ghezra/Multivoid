@@ -18,6 +18,8 @@
 #include "ue_wrap/core/reflection.h"
 #include "ue_wrap/engine/engine_audio_stream.h"
 
+#include <cstring>
+#include <cstdlib>
 #include <chrono>
 #include <cmath>
 #include <string>
@@ -154,6 +156,45 @@ void EndSpurt(int slot, bool drain) {
     v.prime.clear();
 }
 
+
+// [fork] A voice wave's sound class. A fresh streaming wave carries none, so the engine gave it the project's default, which the
+// game muffles indoors (a voice in the dorm was faint and filtered, a radio in it near silent). Voice goes in the game's own
+// cl_ui (under cl_master, so the game's volume still applies), which is not muffled. [dev] VOTVCOOP_VOICE_CLASS=<name> names
+// another class; VOTVCOOP_VOICE_CLASS_PROBE=1 logs, once, the class a fresh wave carries and every SoundClass with its parent.
+constexpr const wchar_t* kVoiceSoundClass = L"cl_ui";
+void ProbeAndSetSoundClass(void* wave) {
+    static const int32_t off = R::FindPropertyOffset(R::ClassOf(wave), L"SoundClassObject");
+    if (off < 0) return;
+    void** const slot = reinterpret_cast<void**>(static_cast<uint8_t*>(wave) + off);
+    static bool s_probed = false;
+    const char* probe = std::getenv("VOTVCOOP_VOICE_CLASS_PROBE");
+    if (!s_probed && probe && probe[0] == '1') {
+        s_probed = true;
+        UE_LOGI("voice_class: a voice wave carries SoundClass '%ls'", *slot ? R::ToString(R::NameOf(*slot)).c_str() : L"(none)");
+        for (void* c : R::FindObjectsByClass(L"SoundClass")) {
+            const int32_t parOff = R::FindPropertyOffset(R::ClassOf(c), L"ParentClass");
+            void* const parent = parOff >= 0 ? *reinterpret_cast<void**>(static_cast<uint8_t*>(c) + parOff) : nullptr;
+            UE_LOGI("voice_class: SoundClass '%ls' parent '%ls'", R::ToString(R::NameOf(c)).c_str(),
+                    parent ? R::ToString(R::NameOf(parent)).c_str() : L"-");
+        }
+    }
+    // Looked up at each spurt until found (a spurt starts when someone starts to talk, so the walk is rare), and kept live.
+    static ue_wrap::CachedObjRef s_class;
+    static bool s_saidMiss = false;
+    if (!s_class.Get()) {
+        const char* want = std::getenv("VOTVCOOP_VOICE_CLASS");
+        const std::wstring w = want && want[0] ? std::wstring(want, want + std::strlen(want)) : std::wstring(kVoiceSoundClass);
+        if (void* const c = R::FindObject(w.c_str(), L"SoundClass")) {
+            s_class.Set(c);
+            UE_LOGI("voice_class: voice waves go in SoundClass '%ls'", w.c_str());
+        } else if (!s_saidMiss) {
+            s_saidMiss = true;
+            UE_LOGW("voice_class: SoundClass '%ls' not found yet -- this spurt keeps the default", w.c_str());
+        }
+    }
+    if (void* const c = s_class.Get()) *slot = c;
+}
+
 // A radio spurt is never attached: no puppet is looked for, and the 2D component's gain is the master and per-player volumes alone.
 bool OpenSpurt(const Playback& playback, int slot, double now, bool radio) {
     Voice& v = g_voices[slot];
@@ -165,6 +206,7 @@ bool OpenSpurt(const Playback& playback, int slot, double now, bool radio) {
         return false;
     }
     v.wave.Pin(wave);
+    ProbeAndSetSoundClass(wave);
     ES::SetStreamingWaveShape(wave, kRate, 1);
     const float gain = GainNow(playback, slot, mesh != nullptr, radio);
     ES::SpawnSoundStage stage = ES::SpawnSoundStage::Spawned;
@@ -183,8 +225,26 @@ bool OpenSpurt(const Playback& playback, int slot, double now, bool radio) {
             if (ES::AudioComponentPlayState(comp) != ES::AudioPlayState::Playing) ES::AudioComponentPlay(comp, 0.f);   // a Play on a Playing one stops it
             if (!set) UE_LOGW("voice_engine: slot %d: the attenuation override did not resolve; the engine's own distance term is on", slot);
         }
-    } else if (void* const world = coop::players::Registry::Get().Local()) {
-        comp = ES::SpawnSound2D(world, wave, gain, 1.f, true, &stage);
+    } else if (void* const me = coop::players::Registry::Get().Local()) {
+        // [fork] A radio voice is attached to this player's own head, unpanned and with no distance term: heard as a 2D sound,
+        // and placed where the listener is. SpawnSound2D left it at the world origin, outside every building, so the game's
+        // interior audio volumes cut it as an outside sound while the listener stood indoors (the dorm's radio was silent,
+        // heard again outside). A body that cannot be read falls back to the 2D spawn.
+        void* const head = ue_wrap::puppet::GetSkeletalMeshComponent(me);
+        if (head && R::IsLive(head)) {
+            comp = ES::SpawnSoundAttached(wave, head, kHeadSocket, gain, 1.f, true, true, &stage);
+            if (comp) {
+                ES::AttenuationOverride cfg;
+                cfg.attenuate = false;
+                cfg.spatialize = false;
+                cfg.falloffCm = DefaultRangeCm();
+                const bool set = ES::SetAudioComponentAttenuationOverride(comp, cfg, nullptr);
+                ES::AudioComponentStop(comp);
+                if (ES::AudioComponentPlayState(comp) != ES::AudioPlayState::Playing) ES::AudioComponentPlay(comp, 0.f);
+                if (!set) UE_LOGW("voice_engine: slot %d: the radio's attenuation override did not resolve; it is panned", slot);
+            }
+        }
+        if (!comp) comp = ES::SpawnSound2D(me, wave, gain, 1.f, true, &stage);
     }
     if (!comp) {
         UE_LOGW("voice_engine: slot %d: no component (spawn stage %d)", slot, static_cast<int>(stage));
@@ -212,7 +272,7 @@ bool OpenSpurt(const Playback& playback, int slot, double now, bool radio) {
     v.lastFrameMs = now;
     ++v.spurtsOpened;
     UE_LOGI("voice_engine: slot %d spurt %u opened (%s%s, gain %.3f)", slot, v.spurtsOpened, radio ? "radio, " : "",
-            v.attached ? "attached to the puppet's head" : "2D", gain);
+            v.attached ? "attached to the puppet's head" : radio ? "at the listener" : "2D", gain);
     return true;
 }
 

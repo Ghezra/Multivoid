@@ -86,10 +86,13 @@ proximity, never both at once: the newest frame's flag decides. Each other playe
 listed down the left edge of the screen, an amber sounding speaker beside the name (`ui/hud`), and the radio
 speaker's own HUD shows the same speaker where the talking icon would be. Push-to-talk and whisper are untouched
 by it. On the engine path (`voice.through_game` on) a radio voice is a talk spurt of its own mode, fixed by its first
-frame's flag: a 2D component with no puppet to attach to, whose samples go through the radio's sound on the game
-thread before they are appended, one filter state per speaker (`coop/voice/voice_engine_play`); a frame of the other
-mode ends the spurt and opens a new one. On the mixer path the audio callback runs the same filter. The filter
-costs about 40 to 80 microseconds a frame for each speaker on the radio `[?]`.
+frame's flag: a component attached to the listener's own head, unpanned and with no distance term, whose samples go
+through the radio's sound on the game thread before they are appended, one filter state per speaker
+(`coop/voice/voice_engine_play`); a frame of the other mode ends the spurt and opens a new one. On the mixer path the
+audio callback runs the same filter. The filter costs about 40 to 80 microseconds a frame for each speaker on the radio
+`[?]`. Every voice wave, radio and proximity, is in the game's `cl_ui` sound class (under `cl_master`, so the game's
+volume applies): with none, the engine gave it the default class, which the game muffles indoors, and a 2D radio sat at
+the world origin, outside every building, cut while the listener stood inside one `[V]` (heard on a client in the dorm).
 
 While the host's game runs an event (its `activeEvents` count above zero, which refuses sleep and blocks a save) the
 radios are jammed: the host drops a radio frame it is sent before it stores or relays it, and sends none of its own,
