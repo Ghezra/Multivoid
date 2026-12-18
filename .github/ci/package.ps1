@@ -124,7 +124,18 @@ Set-Content -LiteralPath (Join-Path $stage 'manifest.json') `
             -Value (New-PackageManifest -Version $version -GameTarget $gameTarget -Build $proto) `
             -Encoding utf8 -NoNewline
 Copy-Item $iconPath   (Join-Path $stage 'icon.png')
-Copy-Item $readmePath (Join-Path $stage 'README.md')
+# [fork] A Ghezra/Multivoid build (CMake's VOTVCOOP_BUILD_LINE "g") opens its README with README_fork_top.md: the
+# build is experimental, where its issues and support go, and how players and hosts move their keys over. Fork-only,
+# never offered upstream; an upstream build (line "") copies the store page as it is.
+$forkTop = Join-Path $PSScriptRoot 'README_fork_top.md'
+$cmakeText = Get-Content -LiteralPath (Join-Path $repoRoot $script:CMakeListsPath) -Raw
+if ($cmakeText -match 'set\(VOTVCOOP_BUILD_LINE "g"' -and (Test-Path -LiteralPath $forkTop)) {
+    $utf8 = New-Object System.Text.UTF8Encoding($false)   # read and written as UTF-8 under PowerShell 5.1 too, no BOM
+    $readmeText = [System.IO.File]::ReadAllText($forkTop, $utf8) + "`n" + [System.IO.File]::ReadAllText($readmePath, $utf8)
+    [System.IO.File]::WriteAllText((Join-Path $stage 'README.md'), $readmeText, $utf8)
+} else {
+    Copy-Item $readmePath (Join-Path $stage 'README.md')
+}
 # The store page's changelog tab: a changelog file at the zip root, built from the notes the release
 # pages carry -- this build's, then every build the ledger records as published, newest first, each
 # under the version_number the store shows for it. A build with no notes file is left out, so a CI zip
