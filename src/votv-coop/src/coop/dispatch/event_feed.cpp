@@ -18,6 +18,7 @@
 #include "coop/element/registry.h"           // kInvalidId, for the drill
 #include "coop/props/prop_element_tracker.h"  // GetPropElementIdForActor, for the drill
 #include "coop/session/world_load_episode.h"  // NoteReconcileBegin and Complete at the bracket edges
+#include "ue_wrap/core/walk_timer.h"
 #include "ue_wrap/actors/prop.h"             // IsKeyedInteractable, GetInteractableKeyString
 #include "ue_wrap/engine/engine.h"           // DestroyActor (drill)
 #include "ue_wrap/core/reflection.h"         // NumObjects/ObjectAt/IsLive (drill)
@@ -61,6 +62,8 @@
 #include "ue_wrap/core/game_thread.h"
 #include "ue_wrap/core/log.h"
 
+#include <string>
+#include <chrono>
 #include <array>
 #include <cmath>
 #include <cstring>
@@ -180,6 +183,21 @@ void Update(net::Session& session, void* localPlayer) {
     // is the single membership declaration).
     net::Session::ReliableMessage msg;
     while (session.TryGetReliable(msg)) {
+        // [dev] VOTVCOOP_WALK_SUM=1: each message's dispatch time, summed per kind (`ev:k<n>` in [WALK-SUM]).
+        struct KindTimer {
+            uint16_t kind;
+            std::chrono::steady_clock::time_point t0 = std::chrono::steady_clock::now();
+            ~KindTimer() {
+                if (!ue_wrap::walk_sum::On() || kind >= net::kReliableKindSpace) return;
+                static std::vector<std::string> names = [] {
+                    std::vector<std::string> v(net::kReliableKindSpace);
+                    for (size_t i = 0; i < v.size(); ++i) v[i] = "ev:k" + std::to_string(i);
+                    return v;
+                }();
+                ue_wrap::walk_sum::Add(names[kind].c_str(), std::chrono::duration_cast<std::chrono::microseconds>(
+                                                                std::chrono::steady_clock::now() - t0).count());
+            }
+        } kindTimer{static_cast<uint16_t>(msg.kind)};
         // The previous message may have bound a prop: its held messages run before this one.
         coop::element::bind_wait::Pump();
         if (msg.senderPeerSlot >= 0 && msg.senderPeerSlot < net::kMaxPeers)
