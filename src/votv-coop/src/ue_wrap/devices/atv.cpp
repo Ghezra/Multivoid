@@ -209,11 +209,17 @@ bool IsAtv(void* obj) {
 
 size_t ForEachAtv(void (*fn)(void* ctx, void* actor, int32_t idx), void* ctx) {
     if (!fn) return 0;
-    // The classes first: the instance walk does not run from inside the class walk.
-    std::vector<void*> classes;
-    object_index::ForEachClass([](void* c, void* cls, void* anyInstance) {
-        if (IsAtv(anyInstance)) static_cast<std::vector<void*>*>(c)->push_back(cls);
-    }, &classes);
+    // The classes first: the instance walk does not run from inside the class walk. The class walk (~1.5 ms) is taken
+    // again only when the class set moves (a class gaining its first instance or losing its last).
+    static std::vector<void*> classes;
+    static uint64_t s_version = ~0ull;
+    if (const uint64_t v = object_index::ClassSetVersion(); v != s_version) {
+        classes.clear();
+        object_index::ForEachClass([](void* c, void* cls, void* anyInstance) {
+            if (IsAtv(anyInstance)) static_cast<std::vector<void*>*>(c)->push_back(cls);
+        }, &classes);
+        s_version = v;
+    }
     struct Walk { void (*fn)(void*, void*, int32_t); void* ctx; size_t loading; } walk{fn, ctx, 0};
     for (void* cls : classes) {
         object_index::ForEachInstance(cls, [](void* p, void* obj, int32_t idx) {

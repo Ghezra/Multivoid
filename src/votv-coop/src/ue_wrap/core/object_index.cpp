@@ -1,5 +1,6 @@
 // ue_wrap/core/object_index.cpp -- per-class lists of live slots over the object array, fed by
 // the engine's create and delete notifications.
+#include "ue_wrap/core/walk_census.h"
 #include "ue_wrap/core/object_index.h"
 
 #include "ue_wrap/core/game_thread.h"
@@ -8,6 +9,7 @@
 #include "ue_wrap/core/reflection.h"
 #include "ue_wrap/core/uobject_listeners.h"
 
+#include <intrin.h>
 #include <chrono>
 #include <cstdint>
 #include <cwctype>
@@ -488,6 +490,9 @@ size_t ForEachInstance(void* cls, InstanceFn fn, void* ctx) {
 }
 
 size_t ForEachClass(ClassFn fn, void* ctx) {
+    // Every class the index holds, a callback each (~1.5 ms): counted with the array walks, so a caller that runs it per
+    // frame or per message shows in the perf probe's finder-walk lines by its call site.
+    walk_census::NoteArrayWalk(_ReturnAddress());
     size_t n = 0;
     for (const auto& kv : g_classes) {
         void* inst = ReadableInstance(kv.first, kv.second);
