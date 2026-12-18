@@ -18,6 +18,9 @@ void Render();
 // Shared by the overlay and texture probe. Present starts the frame even with F1 closed.
 bool BeginPreviewFrame(bool skipWorldRelease, void (*destroy)(void*));
 void RefreshList();
+// A failed tile is retried at most this many times while F1 stays open; closing F1 (any thread) lets it try again.
+inline constexpr unsigned kMaxPreviewFailures = 3;
+void ResetRetries();
 void* PreviewFor(const std::string& name, bool* unavailable = nullptr);
 enum class UploadResult { None, Stale, Unavailable, Uploaded, Refused };
 UploadResult UploadPreview(coop::skin_thumbnails::Snapshot* observed = nullptr);

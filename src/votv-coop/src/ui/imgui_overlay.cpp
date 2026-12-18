@@ -605,6 +605,7 @@ void SetVisible(bool visible) {
     g_visible.store(visible, std::memory_order_relaxed);
     if (!visible) {
         coop::skin_thumbnails::ClosePanel();
+        ui::skins_panel::ResetRetries();
         ui::cheat_panes::CancelEventBindCapture();
     }
 }

@@ -18,6 +18,7 @@
 #include "ue_wrap/core/log.h"
 
 #include <algorithm>
+#include <atomic>
 #include <chrono>
 #include <cstdio>
 #include <map>
@@ -37,7 +38,9 @@ struct Preview {
     uint64_t lastVisible;
     ImVec2 uvMin, uvMax;
     Clock::time_point retryAt{};
+    unsigned failures = 0;   // capture failures since F1 last closed
 };
+std::atomic<bool> g_resetRetries{false};
 
 namespace thumbs = coop::skin_thumbnails;
 using FrameKey = std::pair<std::string, unsigned>;
@@ -124,8 +127,13 @@ void RefreshList() {
     g_generation = thumbs::Generation();
 }
 
+void ResetRetries() { g_resetRetries = true; }
+
 static const Preview* FindPreview(const std::string& appearance, bool animate) {
     const auto now = Clock::now();
+    if (g_resetRetries.exchange(false))
+        for (auto& [key, p] : g_previews)
+            if (!p.srv) { p.failures = 0; p.retryAt = {}; }
     const auto base = coop::skins::BaseSkin(appearance);
     const unsigned count = animate && base == "kerfur_gamer" ? thumbs::kGamerFrames : 1;
     unsigned selected = 0;
@@ -215,7 +223,14 @@ UploadResult UploadPreview(thumbs::Snapshot* observed) {
         const auto& frame = *g_upload;
         if (srv || existing == g_previews.end() || !existing->second.srv) {
             Preview preview{srv, g_frame, {frame.u, frame.v}, {frame.u + frame.span, frame.v + frame.span}};
-            if (!srv && arm != "hard_retry") preview.retryAt = Clock::now() + kRetryDelay;
+            if (!srv) {
+                // A tile that keeps failing holds the one capture slot and respawns the studio each time: past the cap
+                // it waits for F1 to close.
+                preview.failures = (existing != g_previews.end() ? existing->second.failures : 0) + 1;
+                if (arm != "hard_retry") preview.retryAt = Clock::now() + kRetryDelay;
+                if (preview.failures >= kMaxPreviewFailures && arm != "hard_retry_cap")
+                    preview.retryAt = Clock::time_point::max();
+            }
             g_previews.insert_or_assign(key, preview);
         }
     }
@@ -311,8 +326,8 @@ void Render() {
                 const auto color = isCurrent ? ui::palette::kOkTextBright : ImGui::GetStyleColorVec4(ImGuiCol_Text);
                 draw->AddRect(min, max, ImGui::GetColorU32(color), rounding, S(1.5f));
             }
-        } else if (visible) {
-            const char* status = preview || !inBudget ? l10n::T("Unavailable") : l10n::T("Loading...");
+        } else if (visible && inBudget) {   // a tile past the preview budget was never asked for: no status
+            const char* status = preview ? l10n::T("Unavailable") : l10n::T("Loading...");
             const ImVec2 size = ImGui::CalcTextSize(status);
             const float scale = std::min(1.f, (tileW - S(8.f)) / std::max(1.f, size.x));
             const ImVec2 min = ImGui::GetItemRectMin();

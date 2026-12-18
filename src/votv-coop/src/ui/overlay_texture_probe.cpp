@@ -17,6 +17,7 @@
 #include <algorithm>
 #include <array>
 #include <atomic>
+#include <chrono>
 #include <cstddef>
 #include <cstdint>
 #include <cstdlib>
@@ -64,8 +65,10 @@ float g_peakCapture = 0.f, g_peakReadback = 0.f;
 std::atomic<bool> g_hosting{false};
 bool g_cost = false, g_warm = false;
 uint64_t g_begin = 0, g_lastPass = 0, g_minSpacing = UINT64_MAX;
-enum class HardStep { Stall, Retry, Close, Bounds, Hold, Refresh, Idle, Wake, Fill, Replace, Disconnect, Drain, Resume };
+enum class HardStep { Stall, Cap, Retry, Close, Bounds, Hold, Refresh, Idle, Wake, Fill, Replace, Disconnect, Drain, Resume };
 HardStep g_step = HardStep::Stall;
+unsigned g_capFailures = 0;
+std::chrono::steady_clock::time_point g_capAt{};
 bool g_hard = false;
 std::atomic<bool> g_disconnected{false};
 uint64_t g_beforeDisconnect = 0;
@@ -283,15 +286,33 @@ void RunHard() {
             std::string(frame.failure) != (stall ? "studio readiness expired" : "invalid body bounds"))
             return Fail(stall ? "blocked mailbox" : "nonfinite origin accepted");
         if (stall) {
-            thumbs::Inject(Fault::None);
             bool unavailable = false;
             if (panel::PreviewFor(kSkins[0], &unavailable) || !unavailable)
                 return Fail("missing unavailable cooldown");
-            g_step = HardStep::Retry;
+            g_capFailures = 1;   // the stall stays: the tile keeps failing until its cap
+            g_step = HardStep::Cap;
         } else {
             panel::RefreshList();
             g_step = HardStep::Hold;
         }
+        return;
+    }
+    case HardStep::Cap: {
+        // The failing tile is retried every 2 s up to the cap, then not again while F1 stays open; closing F1 lets it. 3 s
+        // of quiet outlasts a retry and stays inside the studio's 5 s idle budget, so the steps after run as before.
+        if (panel::PreviewFor(kSkins[0])) return Fail("failed tile became drawable while failing");
+        const auto now = std::chrono::steady_clock::now();
+        if (thumbs::ResultReady()) {
+            if (panel::UploadPreview(&frame) != Result::Unavailable) return Fail("a failing tile did not fail");
+            if (++g_capFailures > panel::kMaxPreviewFailures) return Fail("a failed tile retried past its cap");
+            g_capAt = now;
+            return;
+        }
+        if (g_capFailures < panel::kMaxPreviewFailures || now - g_capAt < std::chrono::seconds(3)) return;
+        UE_LOGI("[TEX-PROBE] a failing tile stopped at %u attempts", g_capFailures);
+        thumbs::Inject(Fault::None);
+        panel::ResetRetries();   // as closing F1 does
+        g_step = HardStep::Retry;
         return;
     }
     case HardStep::Retry: {
