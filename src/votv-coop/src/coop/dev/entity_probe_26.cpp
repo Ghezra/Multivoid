@@ -36,8 +36,7 @@ namespace coop::dev::entity_probe::detail {
 // (its step, eid and pose); each client logs its grab's outcome. Offline: the copies at each step, how many hands
 // took the box (one), and no copy apart at rest. Red: client_park_rest off.
 bool ContendMode() {
-    static const bool v = coop::config::ReadEnv("VOTVCOOP_ENTITY_PROBE") == "contend";
-    return v;
+    return ArmIs("contend");
 }
 
 namespace {
@@ -135,7 +134,7 @@ void ContendStep(coop::net::Session& session, bool host, uint64_t t) {
             chat::Say("contend log C-post");
         } else if (s_step == 9 && since >= 67000u) {
             s_step = 10;
-            UE_LOGI("[ENTITY] done");
+            ArmDone();
         }
         return;
     }
@@ -224,8 +223,7 @@ void ContendStep(coop::net::Session& session, bool host, uint64_t t) {
 // shared microsecond clock) and 10 s after logs where it rests (its rest line). Offline: the flight against the host's, and the rests
 // apart. The rounds end before the rig save's own explosion (about 3 min 11 s into the host's run).
 bool ThrowLandMode() {
-    static const bool v = coop::config::ReadEnv("VOTVCOOP_ENTITY_PROBE") == "throwland";
-    return v;
+    return ArmIs("throwland");
 }
 
 namespace {
@@ -370,7 +368,7 @@ void ThrowLandStep(coop::net::Session& session, bool host, uint64_t t) {
             static bool s_done = false;
             if (!s_done) {
                 s_done = true;
-                UE_LOGI("[ENTITY] done");
+                ArmDone();
             }
         }
         return;
@@ -407,8 +405,7 @@ void ThrowLandStep(coop::net::Session& session, bool host, uint64_t t) {
 // (its rest lines). The host is done 25 s after the press. Offline: each client copy against the host's during the ride,
 // how far each copy stands off its own platform, and the rests apart.
 bool LiftItemsMode() {
-    static const bool v = coop::config::ReadEnv("VOTVCOOP_ENTITY_PROBE") == "liftitems";
-    return v;
+    return ArmIs("liftitems");
 }
 
 namespace {
@@ -503,7 +500,7 @@ void LiftItemsStep(coop::net::Session& session, bool host, uint64_t t) {
         UE_LOGI("[LIFTI] host: presses its lift (ran=%d)", lift && ue_wrap::cargo_lift::Press(lift) ? 1 : 0);
     } else if (s_step == 3 && t >= s_at + 31000u) {
         s_step = 4;
-        UE_LOGI("[ENTITY] done");
+        ArmDone();
     }
 }
 

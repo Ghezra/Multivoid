@@ -42,8 +42,7 @@ namespace R = ue_wrap::reflection;
 // and the most it has seen at once. 34 s after the Krampus it ends. Fixed: each client holds the host's fireballs. Red
 // (krampus_fireball_off): a client holds none.
 bool KrampusFireMode() {
-    static const bool v = coop::config::ReadEnv("VOTVCOOP_ENTITY_PROBE") == "krampusfire";
-    return v;
+    return ArmIs("krampusfire");
 }
 
 namespace {
@@ -88,7 +87,7 @@ void KrampusFireStep(coop::net::Session& session, bool host, uint64_t t) {
         void* const k = First(L"npc_krampus_C");
         if (k) E::DestroyActor(k);
         UE_LOGI("[KFIRE] host: the Krampus ended");
-        UE_LOGI("[ENTITY] done");
+        ArmDone();
     }
     if (t < 66000u || t < s_next) return;
     s_next = t + 1000u;
@@ -105,8 +104,7 @@ void KrampusFireStep(coop::net::Session& session, bool host, uint64_t t) {
 // zaps it sent or showed and the most zap actors it held at once. 26 s after the first it ends. Fixed: each client shows
 // four. Red (wisp_zap_off): a client shows none.
 bool WispZapMode() {
-    static const bool v = coop::config::ReadEnv("VOTVCOOP_ENTITY_PROBE") == "wispzap";
-    return v;
+    return ArmIs("wispzap");
 }
 
 void WispZapStep(coop::net::Session& session, bool host, uint64_t t) {
@@ -133,7 +131,7 @@ void WispZapStep(coop::net::Session& session, bool host, uint64_t t) {
                 ue_wrap::wisp_zap::SpawnShow(ue_wrap::FVector{p1.X, p1.Y, p1.Z + 1500.f}, p1) ? 1 : 0);
     } else if (host && s_did == 1 && t >= s_at + 32000u) {
         s_did = 2;
-        UE_LOGI("[ENTITY] done");
+        ArmDone();
     }
     if (t < 60000u || t < s_next) return;
     s_next = t + 1000u;
@@ -150,8 +148,7 @@ void WispZapStep(coop::net::Session& session, bool host, uint64_t t) {
 // broken flag and the dish's calibration. 40 s after the send it ends. Fixed: the host's server breaks and its dish
 // zeroes, on every peer. Red (fake_trigger_ask_off): nothing changes on any peer.
 bool FakeLmaosMode() {
-    static const bool v = coop::config::ReadEnv("VOTVCOOP_ENTITY_PROBE") == "fakelmaos";
-    return v;
+    return ArmIs("fakelmaos");
 }
 
 namespace {
@@ -193,7 +190,7 @@ void FakeLmaosStep(coop::net::Session& session, bool host, uint64_t t) {
                                                            ue_wrap::FRotator{}) ? 1 : 0);
     } else if (host && s_did == 1 && t >= s_at + 40000u) {
         s_did = 2;
-        UE_LOGI("[ENTITY] done");
+        ArmDone();
     }
     const float dx = mine.X - at.X, dy = mine.Y - at.Y;
     if (!host && trig && !s_arrived && dx * dx + dy * dy < 500.f * 500.f) s_arrived = t;
@@ -220,8 +217,7 @@ void FakeLmaosStep(coop::net::Session& session, bool host, uint64_t t) {
 // every peer shows stage 2 and the buttons and face, then no snowman and the same parts. Red (snowman_ask_off): the
 // decorations and the break stay on slot 1.
 bool SnowmanMode() {
-    static const bool v = coop::config::ReadEnv("VOTVCOOP_ENTITY_PROBE") == "snowman";
-    return v;
+    return ArmIs("snowman");
 }
 
 namespace {
@@ -279,7 +275,7 @@ void SnowmanStep(coop::net::Session& session, bool host, uint64_t t) {
         UE_LOGI("[SNOWMAN] host: stage 2 and its upd (ran=%d)", st && f.valid() && ue_wrap::Call(sm, f) ? 1 : 0);
     } else if (host && s_did == 2 && t >= s_at + 45000u) {
         s_did = 3;
-        UE_LOGI("[ENTITY] done");
+        ArmDone();
     }
     void* const sm = First(L"snowman_C");
     if (!host && sm && !s_spot.X && !s_spot.Y) E::TryGetActorLocation(sm, s_spot);
@@ -325,8 +321,7 @@ void SnowmanStep(coop::net::Session& session, bool host, uint64_t t) {
 // is ready and t >= 60 s: an arirShip_C 30 m from slot 1. Every peer, each second (`[ARIRSHIP]`): the ships it holds, the
 // first's place, whether it is hidden, and its scan's `size` (its timeline's own write). 30 s after the ship it ends.
 bool ArirShipMode() {
-    static const bool v = coop::config::ReadEnv("VOTVCOOP_ENTITY_PROBE") == "arirship";
-    return v;
+    return ArmIs("arirship");
 }
 
 namespace {
@@ -344,8 +339,7 @@ int ActorHidden(void* a) {
 // 50 s: slot 1 ordered 80 m off; 60 s: a stalker 12 m from slot 1. Every peer each 2 s to 120 s (`[DEERHUNT]`):
 // stalkers, the nearest one's distance to this player, this player's health, and on the host the slot it is served.
 bool DeerHuntMode() {
-    static const bool v = coop::config::ReadEnv("VOTVCOOP_ENTITY_PROBE") == "deerhunt";
-    return v;
+    return ArmIs("deerhunt");
 }
 
 void DeerHuntStep(coop::net::Session& session, bool host, uint64_t t) {
@@ -369,7 +363,7 @@ void DeerHuntStep(coop::net::Session& session, bool host, uint64_t t) {
                 SpawnStamped(L"deer_ded_C", ue_wrap::FVector{p1.X + 1200.f, p1.Y, p1.Z + 500.f}) ? 1 : 0);
     } else if (host && s_did == 2 && t >= 120000u) {
         s_did = 3;
-        UE_LOGI("[ENTITY] done");
+        ArmDone();
     }
     if (t < 58000u || t > 120000u || t < s_next) return;
     s_next = t + 2000u;
@@ -409,8 +403,7 @@ void DeerHuntStep(coop::net::Session& session, bool host, uint64_t t) {
 // slot 1 ordered VOTVCOOP_RAIN_FAR_M (400 by default) m off; 60 s: a rain begun as the day cycle begins one. Every peer each 5 s to 160 s (`[RAIN]`): the
 // garbage clumps within 150 m of this player, the most seen at once, and the module's counts.
 bool FleshRainMode() {
-    static const bool v = coop::config::ReadEnv("VOTVCOOP_ENTITY_PROBE") == "fleshrain";
-    return v;
+    return ArmIs("fleshrain");
 }
 
 void FleshRainStep(coop::net::Session& session, bool host, uint64_t t) {
@@ -442,7 +435,7 @@ void FleshRainStep(coop::net::Session& session, bool host, uint64_t t) {
         UE_LOGI("[RAIN] host: a flesh rain begun (ok=%d)", rain && ue_wrap::flesh_rain::Finish(rain, true) ? 1 : 0);
     } else if (host && s_did == 2 && t >= 160000u) {
         s_did = 3;
-        UE_LOGI("[ENTITY] done");
+        ArmDone();
     }
     if (t < 58000u || t > 160000u || t < s_next) return;
     s_next = t + 5000u;
@@ -484,8 +477,7 @@ void FleshRainStep(coop::net::Session& session, bool host, uint64_t t) {
 // spawnGifts, which is asked of the host. 90 s: the host runs its own tree's, the same night, which is refused.
 // 100 s: every peer spawns a game mode 5 master, which mints a Furfur at once; the host's crosses and the clients' end.
 bool XmasGiftsMode() {
-    static const bool v = coop::config::ReadEnv("VOTVCOOP_ENTITY_PROBE") == "xmasgifts";
-    return v;
+    return ArmIs("xmasgifts");
 }
 
 void XmasGiftsStep(coop::net::Session& session, bool host, uint64_t t) {
@@ -518,7 +510,7 @@ void XmasGiftsStep(coop::net::Session& session, bool host, uint64_t t) {
         UE_LOGI("[GIFTS] %s: a game mode 5 master spawned here (ok=%d)", host ? "host" : "client", m ? 1 : 0);
     } else if (host && s_did == 3 && t >= 145000u) {
         s_did = 4;
-        UE_LOGI("[ENTITY] done");
+        ArmDone();
     }
     if (t < 48000u || t > 145000u || t < s_next) return;
     s_next = t + 5000u;
@@ -532,8 +524,7 @@ void XmasGiftsStep(coop::net::Session& session, bool host, uint64_t t) {
 // madness combat. 110 s: three grunts are destroyed (three kills). 125 s: the host's track end runs. Every 5 s each
 // peer says its master, its track, its kill count, the grunts within 60 m and the fun guns within 10 m of it.
 bool MadnessMode() {
-    static const bool v = coop::config::ReadEnv("VOTVCOOP_ENTITY_PROBE") == "madness";
-    return v;
+    return ArmIs("madness");
 }
 
 namespace {
@@ -590,7 +581,7 @@ void MadnessStep(coop::net::Session& session, bool host, uint64_t t) {
                 L"BndEvt__madnessCombatMaster_MC_music_K2Node_ComponentBoundEvent_0_OnAudioFinished__DelegateSignature") ? 1 : 0);
     } else if (host && s_did == 4 && t >= 145000u) {
         s_did = 5;
-        UE_LOGI("[ENTITY] done");
+        ArmDone();
     }
     if (t < 55000u || t > 145000u || t < s_next) return;
     s_next = t + 5000u;
@@ -623,7 +614,7 @@ void ArirShipStep(coop::net::Session& session, bool host, uint64_t t) {
                 SpawnStamped(L"arirShip_C", ue_wrap::FVector{p1.X + 3000.f, p1.Y, p1.Z + 1500.f}) ? 1 : 0);
     } else if (host && s_did == 1 && t >= s_at + 30000u) {
         s_did = 2;
-        UE_LOGI("[ENTITY] done");
+        ArmDone();
     }
     if (t < 60000u || t < s_next) return;
     s_next = t + 1000u;

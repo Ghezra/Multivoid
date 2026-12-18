@@ -8,8 +8,7 @@ namespace coop::dev::entity_probe::detail {
 // VOTVCOOP_ENTITY_PROBE=sndpath: HOST 30 s: the Ariral follower's and the door's classes loaded; every loaded sound whose
 // name holds "alien", "slap", "hack" or "punch" said with its object path (`[SND]`).
 bool SndPathMode() {
-    static const bool v = coop::config::ReadEnv("VOTVCOOP_ENTITY_PROBE") == "sndpath";
-    return v;
+    return ArmIs("sndpath");
 }
 
 void SndPathStep(bool host, uint64_t t) {
@@ -29,15 +28,14 @@ void SndPathStep(bool host, uint64_t t) {
                 low == L"swing" || low.find(L"argemus") != std::wstring::npos || low.find(L"kerfur2meow") != std::wstring::npos)
                 UE_LOGI("[SND] %ls %ls", cls, ue_wrap::object_path::Of(o).c_str());
         }
-    UE_LOGI("[ENTITY] done");
+    ArmDone();
 }
 
 // VOTVCOOP_ENTITY_PROBE=camaim: a camera turned by one player points the same way on every peer. The camera is the
 // one of smallest key. CLIENT slot 1: 50 s setAngle(30, -10, 60) on its copy; 60 s ten addAngle(2, 0, 0), one a tick.
 // HOST: 75 s setAngle(-20, 5, 80). Every peer, each 5 s from 45 s to 100 s (`[CAMA]`): the camera's rot_x, rot_y, zoom.
 bool CamAimMode() {
-    static const bool v = coop::config::ReadEnv("VOTVCOOP_ENTITY_PROBE") == "camaim";
-    return v;
+    return ArmIs("camaim");
 }
 
 void CamAimStep(bool host, uint64_t t) {
@@ -106,7 +104,7 @@ void CamAimStep(bool host, uint64_t t) {
         if (host && s_both == 2 && t >= s_bothAt + 60000u) {
             s_both = 3;
             UE_LOGI("[CAMA] host final again: rot_x=%.1f", field(L"rot_x"));
-            UE_LOGI("[ENTITY] done");
+            ArmDone();
         }
     }
     if (cam && !host && !slot1 && t >= 100000u) {
@@ -130,8 +128,7 @@ void CamAimStep(bool host, uint64_t t) {
 // VOTVCOOP_UIDUMP_MATCH's comma-separated words, its functions as text, one file per class into VOTVCOOP_UIDUMP_DIR
 // (`[UID]`). Widgets are WidgetBlueprintGeneratedClass, which the class dump's every-class walk does not list.
 bool UiDumpMode() {
-    static const bool v = coop::config::ReadEnv("VOTVCOOP_ENTITY_PROBE") == "uidump";
-    return v;
+    return ArmIs("uidump");
 }
 
 void UiDumpStep(bool host, uint64_t t) {
@@ -164,7 +161,7 @@ void UiDumpStep(bool host, uint64_t t) {
             UE_LOGI("[UID] %ls %ls", kind, ue_wrap::object_path::Of(cls).c_str());
         }
     UE_LOGI("[UID] %zu class(es) written", n);
-    UE_LOGI("[ENTITY] done");
+    ArmDone();
 }
 
 // VOTVCOOP_ENTITY_PROBE=bagpile: a chip pile the host bags is gone on every peer. HOST 60 s: the three chip piles
@@ -172,8 +169,7 @@ void UiDumpStep(bool host, uint64_t t) {
 // (K2_DestroyActor), their places logged (`[BAGP] host bagged`). Every peer, each 15 s from 40 s: every chip pile by
 // place (`[BAGP]`), so a bagged place still listed on a peer is a pile left there.
 bool BagPileMode() {
-    static const bool v = coop::config::ReadEnv("VOTVCOOP_ENTITY_PROBE") == "bagpile";
-    return v;
+    return ArmIs("bagpile");
 }
 
 void BagPileStep(bool host, uint64_t t) {
@@ -224,15 +220,14 @@ void BagPileStep(bool host, uint64_t t) {
     }
     UE_LOGI("[BAGP] %s t=%llu: %zu chip piles:%s", host ? "host" : "client", static_cast<unsigned long long>(t / 1000u), n,
             where.substr(0, 3000).c_str());
-    if (host && t >= 150000u) UE_LOGI("[ENTITY] done");
+    if (host && t >= 150000u) ArmDone();
 }
 
 // VOTVCOOP_ENTITY_PROBE=disclist: every peer, each 10 s from 40 s to 240 s: every floppy disc (prop_floppyDisc_C and
 // its children) by name, place, whether it simulates and what it is attached to (`[DISC]`). For the Omega's get_reports
 // with a client's disc (Ghezra/Multivoid issue 53), beside the serve drill's leg D.
 bool DiscListMode() {
-    static const bool v = coop::config::ReadEnv("VOTVCOOP_ENTITY_PROBE") == "disclist";
-    return v;
+    return ArmIs("disclist");
 }
 
 void DiscListStep(bool host, uint64_t t) {
@@ -265,8 +260,7 @@ void DiscListStep(bool host, uint64_t t) {
 // spawned beside its player; 75 s the first TV set back from security. Every peer, each 5 s
 // from 45 s to 100 s (`[CAMS]`): the camera's name, and each TV's isSecurity and bound camera.
 bool CamScreenMode() {
-    static const bool v = coop::config::ReadEnv("VOTVCOOP_ENTITY_PROBE") == "camscreen";
-    return v;
+    return ArmIs("camscreen");
 }
 
 void CamScreenStep(bool host, uint64_t t) {
@@ -387,7 +381,7 @@ void CamScreenStep(bool host, uint64_t t) {
     }
     UE_LOGI("[CAMS] %s t=%llu: camera '%ls' named '%ls'; TVs:%ls", host ? "host" : "client",
             static_cast<unsigned long long>(t / 1000u), best.c_str(), nameOf(cam).c_str(), tvLine.c_str());
-    if (host && t >= 95000u) UE_LOGI("[ENTITY] done");
+    if (host && t >= 95000u) ArmDone();
 }
 
 // VOTVCOOP_ENTITY_PROBE=bagselect: how soon a client can look at and take a trash bag, against a resting floppy disc
@@ -399,8 +393,7 @@ void CamScreenStep(bool host, uint64_t t) {
 // press of use (once the game shows it as looked at, at most 3 s) takes it into its hand, or that it never did within 8 s
 // (`[BAGS]`).
 bool BagSelectMode() {
-    static const bool v = coop::config::ReadEnv("VOTVCOOP_ENTITY_PROBE") == "bagselect";
-    return v;
+    return ArmIs("bagselect");
 }
 
 void BagSelectStep(coop::net::Session& session, bool host, uint64_t t) {
@@ -475,7 +468,7 @@ void BagSelectStep(coop::net::Session& session, bool host, uint64_t t) {
         }
         if (t >= 150000u && s_hostPhase == 2) {
             s_hostPhase = 3;
-            UE_LOGI("[ENTITY] done");
+            ArmDone();
         }
         return;
     }
@@ -670,8 +663,7 @@ void BagSelectStep(coop::net::Session& session, bool host, uint64_t t) {
 // game's ending does last (lib_C::End, Ghezra/Multivoid issue 10), logged before and after (`[QUIT]`). The runner
 // says whether the host's process went away.
 bool QuitGameMode() {
-    static const bool v = coop::config::ReadEnv("VOTVCOOP_ENTITY_PROBE") == "quitgame";
-    return v;
+    return ArmIs("quitgame");
 }
 
 void QuitGameStep(bool host, uint64_t t) {

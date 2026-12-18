@@ -85,7 +85,7 @@ void WireStep(coop::net::Session& session, bool host, uint64_t t) {
     UE_LOGI("[WIRE] %s t=%llu: parts %d%d%d%d, wires %d, bulb1 lit %d, bulb2 lit %d",
             host ? "host" : "client", static_cast<unsigned long long>(t / 1000u), button ? 1 : 0, bulb1 ? 1 : 0, battery ? 1 : 0,
             bulb2 ? 1 : 0, wires, WireLit(bulb1) ? 1 : 0, WireLit(bulb2) ? 1 : 0);
-    if (host && t >= 105000u) UE_LOGI("[ENTITY] done");
+    if (host && t >= 105000u) ArmDone();
 }
 
 // VOTVCOOP_ENTITY_PROBE=joint: welds, a strut and glue. HOST 40 s: three pairs of bulbs 2 m before it (y -150, 0,
@@ -94,8 +94,7 @@ void WireStep(coop::net::Session& session, bool host, uint64_t t) {
 // third pair, made as the strut maker makes one. Every peer, each 2 s (`[JOINT]`): whether each pair's first bulb is
 // attached to its second, the welds, struts tied and glue points near, and the lane's counters.
 bool JointMode() {
-    static const bool v = coop::config::ReadEnv("VOTVCOOP_ENTITY_PROBE") == "joint";
-    return v;
+    return ArmIs("joint");
 }
 
 void* JointWeld(void* a, void* b) {
@@ -215,7 +214,7 @@ void JointStep(coop::net::Session& session, bool host, uint64_t t) {
             host ? "host" : "client", static_cast<unsigned long long>(t / 1000u), a1 ? 1 : 0, b1 ? 1 : 0, a2 ? 1 : 0, b2 ? 1 : 0,
             a3 ? 1 : 0, b3 ? 1 : 0, tied(a1, b1), tied(a2, b2), within(L"prop_gst_C"), gstTied, within(L"weld_C"),
             within(L"gluePoint_C"));
-    if (host && t >= 105000u) UE_LOGI("[ENTITY] done");
+    if (host && t >= 105000u) ArmDone();
 }
 
 // VOTVCOOP_ENTITY_PROBE=spawns: what a wasp nest, the wend skull and a bomb bottle mint. HOST 40 s: the three 3 m
@@ -223,8 +222,7 @@ void JointStep(coop::net::Session& session, bool host, uint64_t t) {
 // nest's `hitted`; 75 s: the skull's `ignite`; 85 s: the bottle's `broken`. Every peer, each 2 s (`[SPAWNS]`): the
 // nest's `active`, and the swarms, wendigos, wendussies and ground fires within 20 m.
 bool SpawnsMode() {
-    static const bool v = coop::config::ReadEnv("VOTVCOOP_ENTITY_PROBE") == "spawns";
-    return v;
+    return ArmIs("spawns");
 }
 
 void SpawnsStep(coop::net::Session& session, bool host, uint64_t t) {
@@ -293,7 +291,7 @@ void SpawnsStep(coop::net::Session& session, bool host, uint64_t t) {
             host ? "host" : "client", static_cast<unsigned long long>(t / 1000u), nest ? 1 : 0, skull ? 1 : 0, bomb ? 1 : 0,
             oa >= 0 && *(static_cast<char*>(nest) + oa) ? 1 : 0, within(L"waspSwarm_C"), within(L"wendigoDreamer_C"),
             within(L"wendussy_C"), within(L"fire_C"));
-    if (host && t >= 115000u) UE_LOGI("[ENTITY] done");
+    if (host && t >= 115000u) ArmDone();
 }
 
 // VOTVCOOP_ENTITY_PROBE=arir: an arir gun and an arir crate. HOST 40 s: a crate 3 m before it, and every client beside
@@ -301,8 +299,7 @@ void SpawnsStep(coop::net::Session& session, bool host, uint64_t t) {
 // of the crate. Every peer, each 2 s (`[ARIR]`): the crate's alarm, the slappers and shooters within 200 m, the beams
 // alive, and the gun lane's counters.
 bool ArirMode() {
-    static const bool v = coop::config::ReadEnv("VOTVCOOP_ENTITY_PROBE") == "arir";
-    return v;
+    return ArmIs("arir");
 }
 
 void ArirStep(coop::net::Session& session, bool host, uint64_t t) {
@@ -381,7 +378,7 @@ void ArirStep(coop::net::Session& session, bool host, uint64_t t) {
             field(crate, L"alarm") ? *field(crate, L"alarm") : -1, within(L"arirSlapper_C", 200.f),
             within(L"npc_ariral_shooter_C", 200.f), within(L"arirGun_shoot_C", 200.f), coop::arir_gun_sync::Sent(),
             coop::arir_gun_sync::Shown());
-    if (host && t >= 110000u) UE_LOGI("[ENTITY] done");
+    if (host && t >= 110000u) ArmDone();
 }
 
 // VOTVCOOP_ENTITY_PROBE=batch3: an arir lamp, a rune, a dodecahedron and a mature puffball. HOST 40 s: the four 3 m
@@ -389,8 +386,7 @@ void ArirStep(coop::net::Session& session, bool host, uint64_t t) {
 // 400 fire damage to the dodecahedron; 80 s: the puffball's break. Every peer, each 2 s (`[BATCH3]`): the lamp's
 // `opened`, the rune's `active`, the dodecahedron's `isactive`, and the bursts and spores within 30 m.
 bool Batch3Mode() {
-    static const bool v = coop::config::ReadEnv("VOTVCOOP_ENTITY_PROBE") == "batch3";
-    return v;
+    return ArmIs("batch3");
 }
 
 void Batch3Step(coop::net::Session& session, bool host, uint64_t t) {
@@ -465,7 +461,7 @@ void Batch3Step(coop::net::Session& session, bool host, uint64_t t) {
     UE_LOGI("[BATCH3] %s t=%llu: lamp opened %d, rune active %d, dodec active %d; bursts %d, spores %d",
             host ? "host" : "client", static_cast<unsigned long long>(t / 1000u), flag(lamp, L"opened"), flag(rune, L"active"),
             flag(dodec, L"isactive"), within(L"puffballExplosion_C"), within(L"mushroomSpore_C"));
-    if (host && t >= 110000u) UE_LOGI("[ENTITY] done");
+    if (host && t >= 110000u) ArmDone();
 }
 
 // VOTVCOOP_ENTITY_PROBE=batch4: an obelisk, a vaccine, a sky piece, a water toy, a sauce and a fossil crystal. HOST
@@ -474,8 +470,7 @@ void Batch3Step(coop::net::Session& session, bool host, uint64_t t) {
 // HOST 74-80 s: the sauce held upside down. Every peer, each 2 s (`[BATCH4]`): the vaccine's `used`, the toy's zero-g
 // part and whirr, the obelisk's hum and physics, the sauce's drops, and the crystals and buried items within 30 m.
 bool Batch4Mode() {
-    static const bool v = coop::config::ReadEnv("VOTVCOOP_ENTITY_PROBE") == "batch4";
-    return v;
+    return ArmIs("batch4");
 }
 
 void Batch4Step(coop::net::Session& session, bool host, uint64_t t) {
@@ -596,7 +591,7 @@ void Batch4Step(coop::net::Session& session, bool host, uint64_t t) {
             active(toy, L"audio"), active(obe, L"obelisk_loop"), physics(obe),
             od >= 0 ? *reinterpret_cast<int32_t*>(static_cast<char*>(sauce) + od) : -1, within(L"prop_fossCrys_C"),
             within(L"dirthole_item_C"));
-    if (host && t >= 120000u) UE_LOGI("[ENTITY] done");
+    if (host && t >= 120000u) ArmDone();
 }
 
 // VOTVCOOP_ENTITY_PROBE=batch5: a duck, a llama, a dream plush and a motion light. HOST 40 s: the first three 3 m before
@@ -606,8 +601,7 @@ void Batch4Step(coop::net::Session& session, bool host, uint64_t t) {
 // peer, each 2 s (`[BATCH5]`): the duck's place, the llama's `h` and light, the plush's `isevil` and this machine's
 // dream odds, the motion light's light.
 bool Batch5Mode() {
-    static const bool v = coop::config::ReadEnv("VOTVCOOP_ENTITY_PROBE") == "batch5";
-    return v;
+    return ArmIs("batch5");
 }
 
 }  // namespace coop::dev::entity_probe::detail

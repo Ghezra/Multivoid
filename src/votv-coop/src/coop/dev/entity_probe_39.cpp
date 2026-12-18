@@ -45,8 +45,7 @@ namespace SP = coop::served_player;
 // host home, slot 1 200 m off; 175 s: a flesh rain (slot 1's is served it); 200 s: every peer's UFO census; 205 s: done;
 // 207 s: the major error (it ends the game). Every 3 s (`[LEFT]`) each peer says what it holds.
 bool AuditLeftMode() {
-    static const bool v = coop::config::ReadEnv("VOTVCOOP_ENTITY_PROBE") == "auditleft";
-    return v;
+    return ArmIs("auditleft");
 }
 
 namespace {
@@ -227,7 +226,7 @@ void AuditLeftStep(coop::net::Session& session, bool host, uint64_t t) {
         UE_LOGI("[LEFT] host: a flesh rain (ok=%d)", rain && ue_wrap::flesh_rain::Finish(rain, true) ? 1 : 0);
     } else if (host && s_did == 11 && t >= 205000u) {
         s_did = 12;
-        UE_LOGI("[ENTITY] done");
+        ArmDone();
     } else if (host && s_did == 12 && t >= 207000u) {
         s_did = 13;
         void* const err = LMake(L"NewBlueprint17_C", ue_wrap::FVector{}, ue_wrap::FRotator{}, [](void* a) {

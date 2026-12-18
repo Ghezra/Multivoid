@@ -64,7 +64,7 @@ void HoseFaucetStep(bool host, uint64_t t) {
         hoses += H::KeyOf(h) + (H::IsLaying(h) ? L"(laying" : L"(done") + (H::FaucetOf(h) ? L",tied) " : L",untied) ");
     UE_LOGI("[HOSE] %s t=%llu: hose class %d; faucets [%ls]; hoses [%ls]", host ? "host" : "client",
             static_cast<unsigned long long>(t / 1000u), H::HoseClass() ? 1 : 0, faucets.c_str(), hoses.c_str());
-    if (host && t >= 170000u) UE_LOGI("[ENTITY] done");
+    if (host && t >= 170000u) ArmDone();
 }
 
 // VOTVCOOP_ENTITY_PROBE=skelechair: the skeleton in the centre chair. HOST 40 s: every triggerBase_skeleChair_C, every
@@ -73,8 +73,7 @@ void HoseFaucetStep(bool host, uint64_t t) {
 // with no skeleton yet, the trigger's own runTrigger. Every peer, each 5 s from 35 s (`[SKELE]`):
 // every skeletonChair_C here and its place, and the centre chair's place and yaw.
 bool SkeleMode() {
-    static const bool v = coop::config::ReadEnv("VOTVCOOP_ENTITY_PROBE") == "skelechair";
-    return v;
+    return ArmIs("skelechair");
 }
 
 void SkeleStep(coop::net::Session& session, bool host, uint64_t t) {
@@ -155,7 +154,7 @@ void SkeleStep(coop::net::Session& session, bool host, uint64_t t) {
     UE_LOGI("[SKELE] %s t=%llu: %zu skeleton(s) first at (%.0f,%.0f,%.0f); centre chair %ls at (%.0f,%.0f,%.0f) yaw %.0f",
             host ? "host" : "client", static_cast<unsigned long long>(t / 1000u), sk.size(), at.X, at.Y, at.Z,
             c ? R::ToString(R::NameOf(c)).c_str() : L"-", ca.X, ca.Y, ca.Z, yaw);
-    if (host && t >= 115000u) UE_LOGI("[ENTITY] done");
+    if (host && t >= 115000u) ArmDone();
 }
 
 // VOTVCOOP_ENTITY_PROBE=soap: a soap bar's uses. HOST 40 s: a soap bar of five 1.5 m before it. CLIENT slot 1, 55 s: a
@@ -163,8 +162,7 @@ void SkeleStep(coop::net::Session& session, bool host, uint64_t t) {
 // player's use with a dry sponge runs it. HOST 80 s: a sponge into its hand and one use of its own. Every peer, each 4 s
 // from 35 s (`[SOAP]`): every bar's element id and count, and its held sponge's soap.
 bool SoapMode() {
-    static const bool v = coop::config::ReadEnv("VOTVCOOP_ENTITY_PROBE") == "soap";
-    return v;
+    return ArmIs("soap");
 }
 
 void SoapStep(bool host, uint64_t t) {
@@ -227,7 +225,7 @@ void SoapStep(bool host, uint64_t t) {
     UE_LOGI("[SOAP] %s t=%llu: bar eid=%u count=%d; held sponge soap=%.0f", host ? "host" : "client",
             static_cast<unsigned long long>(t / 1000u), b ? static_cast<unsigned>(coop::element::Registry::Get().EidForActor(b)) : 0u,
             n ? *reinterpret_cast<int32_t*>(n) : -1, sp ? *reinterpret_cast<float*>(sp) : -1.f);
-    if (host && t >= 115000u) UE_LOGI("[ENTITY] done");
+    if (host && t >= 115000u) ArmDone();
 }
 
 // VOTVCOOP_ENTITY_PROBE=xmaslights: strings of Christmas lights laid and taken down. HOST 40 s: a string of three points
@@ -236,8 +234,7 @@ void SoapStep(bool host, uint64_t t) {
 // down with its action 7, as its radial menu does. Every peer, each 5 s from 35 s (`[XMAS]`): every string, its key,
 // whether it is finished, its nolight, its point and light counts, and its place.
 bool XmasMode() {
-    static const bool v = coop::config::ReadEnv("VOTVCOOP_ENTITY_PROBE") == "xmaslights";
-    return v;
+    return ArmIs("xmaslights");
 }
 
 int32_t XmasCount(void* o, const wchar_t* arr) {
@@ -317,15 +314,14 @@ void XmasStep(bool host, uint64_t t) {
                 BoolOf(o, L"nolight"), XmasCount(o, L"spheres"), XmasCount(o, L"lights"), at.X, at.Y, at.Z);
     }
     UE_LOGI("[XMAS] %s t=%llu: %d strings", host ? "host" : "client", static_cast<unsigned long long>(t / 1000u), n);
-    if (host && t >= 155000u) UE_LOGI("[ENTITY] done");
+    if (host && t >= 155000u) ArmDone();
 }
 
 // VOTVCOOP_ENTITY_PROBE=chipcue: a woodchipper's chipping on every peer. HOST: 40 s the woodchipper nearest it, or one
 // spawned 2 m before it; 110 s its chippingSnd(true), as its intake runs it when it eats; 130 s chippingSnd(false). Every
 // peer, each 2 s from 60 s to 150 s (`[CHIP]`): that chipper's chip loop sound active, and its power2.
 bool ChipCueMode() {
-    static const bool v = coop::config::ReadEnv("VOTVCOOP_ENTITY_PROBE") == "chipcue";
-    return v;
+    return ArmIs("chipcue");
 }
 
 void ChipCueStep(bool host, uint64_t t) {
@@ -382,15 +378,14 @@ void ChipCueStep(bool host, uint64_t t) {
     const float power2 = po >= 0 ? *reinterpret_cast<const float*>(static_cast<const char*>(c) + po) : -1.f;
     UE_LOGI("[CHIP] %s t=%llu: chip loop active=%d power2=%.2f", host ? "host" : "client",
             static_cast<unsigned long long>(t / 1000u), active ? 1 : 0, power2);
-    if (host && t >= 145000u) UE_LOGI("[ENTITY] done");
+    if (host && t >= 145000u) ArmDone();
 }
 
 // VOTVCOOP_ENTITY_PROBE=catalog: HOST, at 20 s, the game's store table (list_store) and prop table (list_props), a row a
 // line (`[CATALOG]`, the table, the row, then each column's name and value), every column read through the engine's own
 // column getter.
 bool Catalog() {
-    static const bool v = coop::config::ReadEnv("VOTVCOOP_ENTITY_PROBE") == "catalog";
-    return v;
+    return ArmIs("catalog");
 }
 
 void DumpTable(const wchar_t* name) {
@@ -428,18 +423,15 @@ void DumpTable(const wchar_t* name) {
 // place every peer is told by that pile; CLIENT slot 1, 55 s: the pile nearest its body runs its own turnIntoScrap,
 // as the shovel's dig does. Every peer, each 5 s to 120 s (`[SCRAP]`): its piles, and whether one stands at the place.
 bool Scrap() {
-    static const bool v = coop::config::ReadEnv("VOTVCOOP_ENTITY_PROBE") == "scrap";
-    return v;
+    return ArmIs("scrap");
 }
 
 bool Four() {
-    static const bool v = coop::config::ReadEnv("VOTVCOOP_ENTITY_PROBE") == "four";
-    return v;
+    return ArmIs("four");
 }
 
 bool Real() {
-    static const bool v = coop::config::ReadEnv("VOTVCOOP_ENTITY_PROBE") == "real";
-    return v;
+    return ArmIs("real");
 }
 
 // `fn` on the first live `cls`, or on `holder`'s field when `cls` is null.
@@ -577,8 +569,7 @@ void* SpawnStamped(const wchar_t* name, const ue_wrap::FVector& at) {
 // host's wire. Every peer, each 2 s from 50 s (`[WIRE]`): the wires near the layout, each bulb lit or not, and the
 // lane's counters.
 bool WireMode() {
-    static const bool v = coop::config::ReadEnv("VOTVCOOP_ENTITY_PROBE") == "wire";
-    return v;
+    return ArmIs("wire");
 }
 
 void* WireNearest(const wchar_t* cls, const ue_wrap::FVector& at, int skip) {

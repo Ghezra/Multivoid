@@ -128,7 +128,7 @@ void Batch5Step(coop::net::Session& session, bool host, uint64_t t) {
     UE_LOGI("[BATCH5] %s t=%llu: duck at %.0f,%.0f,%.0f; llama h %d light %d; plush evil %d, dream odds %.0f; motion light %d",
             host ? "host" : "client", static_cast<unsigned long long>(t / 1000u), d.X, d.Y, d.Z, flag(llama, L"h"),
             visible(llama, L"pointlight"), flag(dream, L"isevil"), odds, visible(light, L"pointlight"));
-    if (host && t >= 120000u) UE_LOGI("[ENTITY] done");
+    if (host && t >= 120000u) ArmDone();
 }
 
 // VOTVCOOP_ENTITY_PROBE=batch6: an argm, a radiant argem, an unwise arir and a fillable pot. HOST 40 s: the four 3 m
@@ -136,8 +136,7 @@ void Batch5Step(coop::net::Session& session, bool host, uint64_t t) {
 // shrimp's hit on the argem; 70-86 s: five shrimps' hits on the arir; 90 and 98 s: two dirt clumps into the pot. Every
 // peer, each 2 s (`[BATCH6]`): the argm's `taken`, the argem's `i`, the arir's `i`, the pot's `dirtlevel`.
 bool Batch6Mode() {
-    static const bool v = coop::config::ReadEnv("VOTVCOOP_ENTITY_PROBE") == "batch6";
-    return v;
+    return ArmIs("batch6");
 }
 
 constexpr float kBatch6Ys[4] = {-250.f, -100.f, 100.f, 250.f};   // each prop's place beside the layout's base
@@ -233,7 +232,7 @@ void Batch6Step(coop::net::Session& session, bool host, uint64_t t) {
             num(unwise, L"i", false), num(pot, L"dirtlevel", true),
             static_cast<unsigned>(coop::element::Registry::Get().EidForActor(pot)),
             static_cast<int>(R::FindObjectsByClass(L"prop_emptyFillablePot_C").size()));
-    if (host && t >= 120000u) UE_LOGI("[ENTITY] done");
+    if (host && t >= 120000u) ArmDone();
 }
 
 // VOTVCOOP_ENTITY_PROBE=parts: a wire piston, a motor, a wire gun and two teleport beams. HOST 40 s: a battery and the
@@ -244,8 +243,7 @@ void Batch6Step(coop::net::Session& session, bool host, uint64_t t) {
 constexpr float kPartsYs[4] = {-300.f, -100.f, 100.f, 300.f};   // piston, motor, gun, first beam
 
 bool PartsMode() {
-    static const bool v = coop::config::ReadEnv("VOTVCOOP_ENTITY_PROBE") == "parts";
-    return v;
+    return ArmIs("parts");
 }
 
 void PartsStep(coop::net::Session& session, bool host, uint64_t t) {
@@ -342,7 +340,7 @@ void PartsStep(coop::net::Session& session, bool host, uint64_t t) {
     UE_LOGI("[PARTS] %s t=%llu: piston alpha %.2f; motor yaw %s%.0f; shots %d; this player at %.0f,%.0f,%.0f",
             host ? "host" : "client", static_cast<unsigned long long>(t / 1000u), alpha, haveRot ? "" : "?", rot.Yaw, shots,
             mine.X, mine.Y, mine.Z);
-    if (host && t >= 120000u) UE_LOGI("[ENTITY] done");
+    if (host && t >= 120000u) ArmDone();
 }
 
 // VOTVCOOP_ENTITY_PROBE=ritual: a ritual knife, a furfur altar and its two pieces, a blood pipe, and the level's rune
@@ -368,8 +366,7 @@ int RitualBlood() {
 }
 
 bool RitualMode() {
-    static const bool v = coop::config::ReadEnv("VOTVCOOP_ENTITY_PROBE") == "ritual";
-    return v;
+    return ArmIs("ritual");
 }
 
 void RitualStep(coop::net::Session& session, bool host, uint64_t t) {
@@ -522,7 +519,7 @@ void RitualStep(coop::net::Session& session, bool host, uint64_t t) {
     UE_LOGI("[RITUAL] %s t=%llu: knife bloody %d; altar slots %d%d, activated %d (up %.2f, gib burning %d); plushes %d; "
             "blood marks %d", host ? "host" : "client", static_cast<unsigned long long>(t / 1000u), flag(knife, L"bloody"),
             flag(altar, L"has_1"), flag(altar, L"has_2"), flag(altar, L"activated"), upZ, burning, plush, RitualBlood());
-    if (host && t >= 120000u) UE_LOGI("[ENTITY] done");
+    if (host && t >= 120000u) ArmDone();
 }
 
 // VOTVCOOP_ENTITY_PROBE=carryfill: a client's bucket fill in water of a waterVolume_C subclass (dirty, black, blood, an
@@ -531,8 +528,7 @@ void RitualStep(coop::net::Session& session, bool host, uint64_t t) {
 // ordered beside it (40 s). A client's copy simulates and fills by its own tick there, which asks the host; slot 1, 55 s:
 // its copy to 30 cm besides. Every peer, each 5 s (`[CFILL]`): the bucket's water. The host's answer is the lane's line.
 bool CarryFillMode() {
-    static const bool v = coop::config::ReadEnv("VOTVCOOP_ENTITY_PROBE") == "carryfill";
-    return v;
+    return ArmIs("carryfill");
 }
 
 void CarryFillStep(coop::net::Session& session, bool host, uint64_t t) {
@@ -622,14 +618,13 @@ void CarryFillStep(coop::net::Session& session, bool host, uint64_t t) {
     ue_wrap::bucket::Plain pl;
     UE_LOGI("[CFILL] %s t=%llu: the bucket's water %.1f", host ? "host" : "client", static_cast<unsigned long long>(t / 1000u),
             b && ue_wrap::bucket::ReadPlain(b, pl) ? pl.height : -1.f);
-    if (host && t >= 90000u) UE_LOGI("[ENTITY] done");
+    if (host && t >= 90000u) ArmDone();
 }
 
 std::wstring CircuitClass(const wchar_t* part) { return std::wstring(L"prop_wireComponent_") + part + L"_C"; }
 
 bool CircuitMode() {
-    static const bool v = coop::config::ReadEnv("VOTVCOOP_ENTITY_PROBE") == "circuit";
-    return v;
+    return ArmIs("circuit");
 }
 
 }  // namespace coop::dev::entity_probe::detail

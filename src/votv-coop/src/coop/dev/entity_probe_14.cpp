@@ -50,15 +50,14 @@ void GroupXStep(coop::net::Session& session, bool host, uint64_t t) {
     UE_LOGI("[GROUPX] %s t=%llu: barrels %d | captured %u, applied %u, dissolved %u | prop explosions %u", host ? "host" : "client",
             static_cast<unsigned long long>(t / 1000u), GroupACount(L"prop_bombBarrel_C", s_base), c.captured, applied, c.dissolved,
             coop::explosion_sync::PropRequestsMade());
-    if (host && t >= 92000u) UE_LOGI("[ENTITY] done");
+    if (host && t >= 92000u) ArmDone();
 }
 
 // VOTVCOOP_ENTITY_PROBE=groupn: the spawners that mint creatures, the host's alone (coop/world/spawn_authority, the EX spawn
 // sources). HOST 60 s: an underground slither and an Erie hold 4 m before it, and slot 1 sent 1.5 m before it. Every peer,
 // each 3 s from 62 s (`[GROUPN]`): the spawners there and the gore slithers and Eries in the world.
 bool GroupNMode() {
-    static const bool v = coop::config::ReadEnv("VOTVCOOP_ENTITY_PROBE") == "groupn";
-    return v;
+    return ArmIs("groupn");
 }
 
 void GroupNStep(coop::net::Session& session, bool host, uint64_t t) {
@@ -88,7 +87,7 @@ void GroupNStep(coop::net::Session& session, bool host, uint64_t t) {
     UE_LOGI("[GROUPN] %s t=%llu: slither spawners %d, gore slithers %d | Erie holds %d, Eries alive %d, Eries dragged %d",
             host ? "host" : "client", static_cast<unsigned long long>(t / 1000u), count(L"prop_slitherUnderground_C"),
             count(L"npc_goreSlither_C"), count(L"prop_erieHold_C"), count(L"eriePlushLive_C"), count(L"erieDrag_C"));
-    if (host && t >= 92000u) UE_LOGI("[ENTITY] done");
+    if (host && t >= 92000u) ArmDone();
 }
 
 // VOTVCOOP_ENTITY_PROBE=groupw: an Arg2's size, a safe's opening, a plank's cut and a honey jar's eat. HOST 60 s: an Arg2, a
@@ -97,8 +96,7 @@ void GroupNStep(coop::net::Session& session, bool host, uint64_t t) {
 // Cut, as a saw's right use runs it, at its middle), 76 s the honey jar eaten (action 4, asked of the host). Every peer,
 // each 3 s from 62 s (`[GROUPW]`): the Arg2's size, the props by the safe, the planks and the jars.
 bool GroupWMode() {
-    static const bool v = coop::config::ReadEnv("VOTVCOOP_ENTITY_PROBE") == "groupw";
-    return v;
+    return ArmIs("groupw");
 }
 
 void GroupWStep(coop::net::Session& session, bool host, uint64_t t) {
@@ -179,7 +177,7 @@ void GroupWStep(coop::net::Session& session, bool host, uint64_t t) {
             host ? "host" : "client", static_cast<unsigned long long>(t / 1000u),
             so >= 0 ? *reinterpret_cast<int32_t*>(static_cast<char*>(o[0]) + so) : -1, nearSafe, GroupACount(kCls[2], s_base),
             GroupACount(kCls[3], s_base), GroupACount(L"prop_cleanjar_C", s_base));
-    if (host && t >= 100000u) UE_LOGI("[ENTITY] done");
+    if (host && t >= 100000u) ArmDone();
 }
 
 // VOTVCOOP_ENTITY_PROBE=groupy: an oil lamp, a wire switch, a pumpkin pie and a shrimp plate. HOST 60 s: the four 3 m before
@@ -187,8 +185,7 @@ void GroupWStep(coop::net::Session& session, bool host, uint64_t t) {
 // the switch's flip (action 5), 74 s a slice of the pie (action 4), 78 s a shrimp (action 4). Every peer, each 3 s from 62 s
 // (`[GROUPY]`): the lamp lit, the switch on, the pie's slices left and the shrimps left.
 bool GroupYMode() {
-    static const bool v = coop::config::ReadEnv("VOTVCOOP_ENTITY_PROBE") == "groupy";
-    return v;
+    return ArmIs("groupy");
 }
 
 void GroupYStep(coop::net::Session& session, bool host, uint64_t t) {
@@ -248,7 +245,7 @@ void GroupYStep(coop::net::Session& session, bool host, uint64_t t) {
     UE_LOGI("[GROUPY] %s t=%llu: lamp lit %d | switch on %d | pie slices %d | shrimps %d", host ? "host" : "client",
             static_cast<unsigned long long>(t / 1000u), field(o[0], L"active", true), field(o[1], L"active", true),
             field(o[2], L"piecesLeft", false), field(o[3], L"shrimps", false));
-    if (host && t >= 100000u) UE_LOGI("[ENTITY] done");
+    if (host && t >= 100000u) ArmDone();
 }
 
 // VOTVCOOP_ENTITY_PROBE=groupz: a Lambert's heal and a table clock's alarm. HOST 60 s: slot 1 sent 4 m from it; 62 s a
@@ -256,8 +253,7 @@ void GroupYStep(coop::net::Session& session, bool host, uint64_t t) {
 // the clock's alarm set to 7:30 and on (as its menu writes it). Every peer, each 3 s from 62 s (`[GROUPZ]`): its own health
 // and the clock's alarm.
 bool GroupZMode() {
-    static const bool v = coop::config::ReadEnv("VOTVCOOP_ENTITY_PROBE") == "groupz";
-    return v;
+    return ArmIs("groupz");
 }
 
 void GroupZStep(coop::net::Session& session, bool host, uint64_t t) {
@@ -322,7 +318,7 @@ void GroupZStep(coop::net::Session& session, bool host, uint64_t t) {
     const uint8_t* const a = b8(clock, L"alarm");
     UE_LOGI("[GROUPZ] %s t=%llu: health %.1f | clock alarm %d at %d:%02d", host ? "host" : "client",
             static_cast<unsigned long long>(t / 1000u), static_cast<double>(health), a ? (*a ? 1 : 0) : -1, h ? *h : -1, m ? *m : -1);
-    if (host && t >= 100000u) UE_LOGI("[ENTITY] done");
+    if (host && t >= 100000u) ArmDone();
 }
 
 // VOTVCOOP_ENTITY_PROBE=groupq: held tools whose use was the holder's alone. HOST 60 s: slot 1 sent 1.5 m before it. Slot 1:
@@ -331,8 +327,7 @@ void GroupZStep(coop::net::Session& session, bool host, uint64_t t) {
 // spawned a moment here. Every peer, each 3 s from 62 s (`[GROUPQ]`): held or prop blasts made
 // (host) or asked (client), and lightning strikes in the world.
 bool GroupQMode() {
-    static const bool v = coop::config::ReadEnv("VOTVCOOP_ENTITY_PROBE") == "groupq";
-    return v;
+    return ArmIs("groupq");
 }
 
 // A prop class's list_props row: the `name` its default spawn carries (a copy made and ended here).
@@ -385,15 +380,14 @@ void GroupQStep(coop::net::Session& session, bool host, uint64_t t) {
         if (o && R::IsLive(o) && !R::NameStartsWith(R::NameOf(o), L"Default__")) ++strikes;
     UE_LOGI("[GROUPQ] %s t=%llu: blasts made or asked %u | strikes %d", host ? "host" : "client",
             static_cast<unsigned long long>(t / 1000u), coop::explosion_sync::PropRequestsMade(), strikes);
-    if (host && t >= 100000u) UE_LOGI("[ENTITY] done");
+    if (host && t >= 100000u) ArmDone();
 }
 
 // VOTVCOOP_ENTITY_PROBE=groupj: a gray boar and a spooky pumpkin. HOST 60 s: a boar 6 m before it and a pumpkin 3 m before it,
 // slot 1 sent 1.5 m before it. Slot 1: 70 s its take of the pumpkin (action 4, asked of the host). Every peer, each 3 s from
 // 62 s (`[GROUPJ]`): the pumpkins there and the boar's place.
 bool GroupJMode() {
-    static const bool v = coop::config::ReadEnv("VOTVCOOP_ENTITY_PROBE") == "groupj";
-    return v;
+    return ArmIs("groupj");
 }
 
 void GroupJStep(coop::net::Session& session, bool host, uint64_t t) {
@@ -439,15 +433,14 @@ void GroupJStep(coop::net::Session& session, bool host, uint64_t t) {
     E::TryGetActorLocation(b, boar);
     UE_LOGI("[GROUPJ] %s t=%llu: pumpkins %d | boar at (%.0f, %.0f, %.0f)", host ? "host" : "client",
             static_cast<unsigned long long>(t / 1000u), GroupACount(L"prop_spookyPumpkin_C", s_base), boar.X, boar.Y, boar.Z);
-    if (host && t >= 100000u) UE_LOGI("[ENTITY] done");
+    if (host && t >= 100000u) ArmDone();
 }
 
 // VOTVCOOP_ENTITY_PROBE=seats: a seat's drive claimed by its sitter (coop/props/rdrone_sync). HOST 60 s: a swivel seat and a
 // swing seat 3 m before it, 1 m apart, and slot 1 sent 1.5 m before them. Slot 1: 66 s its seat set to the swivel seat (as its
 // sit sets it), 74 s to the swing seat, 82 s cleared. Every peer, each 3 s from 62 s (`[SEATS]`): the seats' places.
 bool SeatsMode() {
-    static const bool v = coop::config::ReadEnv("VOTVCOOP_ENTITY_PROBE") == "seats";
-    return v;
+    return ArmIs("seats");
 }
 
 void SeatsStep(coop::net::Session& session, bool host, uint64_t t) {
@@ -491,7 +484,7 @@ void SeatsStep(coop::net::Session& session, bool host, uint64_t t) {
     E::TryGetActorLocation(WireNearest(L"prop_sitSwingSeat_C", spot(1)), b);
     UE_LOGI("[SEATS] %s t=%llu: swivel seat (%.0f, %.0f, %.0f) | swing seat (%.0f, %.0f, %.0f)", host ? "host" : "client",
             static_cast<unsigned long long>(t / 1000u), a.X, a.Y, a.Z, b.X, b.Y, b.Z);
-    if (host && t >= 94000u) UE_LOGI("[ENTITY] done");
+    if (host && t >= 94000u) ArmDone();
 }
 
 // VOTVCOOP_ENTITY_PROBE=physgun: a prop a client's physgun holds is that client's to sync (coop/props/rdrone_sync). HOST 60 s:
@@ -500,8 +493,7 @@ void SeatsStep(coop::net::Session& session, bool host, uint64_t t) {
 // slot 1 charges its copy at 72 s (refused), the host its own at 84 s; slot 1 takes a soft physgun into its hand at 86 s and
 // charges it at 88 s. Every peer, each 3 s from 62 s (`[PHYSGUN]`): the box's place, the soft physguns and gravity guns there.
 bool PhysgunMode() {
-    static const bool v = coop::config::ReadEnv("VOTVCOOP_ENTITY_PROBE") == "physgun";
-    return v;
+    return ArmIs("physgun");
 }
 
 void PhysgunStep(coop::net::Session& session, bool host, uint64_t t) {
@@ -589,7 +581,7 @@ void PhysgunStep(coop::net::Session& session, bool host, uint64_t t) {
     UE_LOGI("[PHYSGUN] %s t=%llu: box at (%.0f, %.0f, %.0f) | soft %d gravgun %d", host ? "host" : "client",
             static_cast<unsigned long long>(t / 1000u), at.X, at.Y, at.Z, GroupACount(L"prop_physgun_soft_C", s_base),
             GroupACount(L"prop_gravgun_C", s_base));
-    if (host && t >= 102000u) UE_LOGI("[ENTITY] done");
+    if (host && t >= 102000u) ArmDone();
 }
 
 // VOTVCOOP_ENTITY_PROBE=births2: a held tool's or a verb's births. HOST 60 s: a rolling snowball 3 m before it, slot 1 sent
@@ -597,8 +589,7 @@ void PhysgunStep(coop::net::Session& session, bool host, uint64_t t) {
 // 78 s its snowman of the snowball (action 4); 100 s a garbage gun into its hand again, 102 s its LMB. Every peer, each 3 s from
 // 62 s (`[BIRTHS2]`): the clumps within 30 m, the stars, snowballs and snowmen there.
 bool Births2Mode() {
-    static const bool v = coop::config::ReadEnv("VOTVCOOP_ENTITY_PROBE") == "births2";
-    return v;
+    return ArmIs("births2");
 }
 
 }  // namespace coop::dev::entity_probe::detail

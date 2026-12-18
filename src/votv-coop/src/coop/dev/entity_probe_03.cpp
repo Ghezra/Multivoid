@@ -61,14 +61,13 @@ void RugStep(bool host, uint64_t t) {
     UE_LOGI("[RUG] %s t=%llu: laid rugs %ls; stickers %ls; held rug '%ls'", host ? "host" : "client",
             static_cast<unsigned long long>(t / 1000u), RugList(L"rug_c_C", L"filename", false).c_str(),
             RugList(L"sticker_C", L"name", true).c_str(), PicName(held).c_str());
-    if (host && t >= 140000u) UE_LOGI("[ENTITY] done");
+    if (host && t >= 140000u) ArmDone();
 }
 
 // VOTVCOOP_ENTITY_PROBE=atvsound: HOST 40 s: an ATV spawned; each of its engine audio components' spatialization and
 // attenuation (its own override, its attenuation asset, or its sound's), logged (`[ATVSND]`).
 bool AtvSoundMode() {
-    static const bool v = coop::config::ReadEnv("VOTVCOOP_ENTITY_PROBE") == "atvsound";
-    return v;
+    return ArmIs("atvsound");
 }
 
 int SndFlag(void* obj, const wchar_t* name) {
@@ -141,7 +140,7 @@ void AtvSoundStep(bool host, uint64_t t) {
                 use ? R::ToString(R::NameOf(use)).c_str() : L"-", asset ? "the component" : (soundAsset ? "the sound" : "none"),
                 as.c_str());
     }
-    UE_LOGI("[ENTITY] done");
+    ArmDone();
 }
 
 // VOTVCOOP_ENTITY_PROBE=fill: a client's bucket fill judged by the host's water. HOST 40 s: an empty bucket upright in the
@@ -150,8 +149,7 @@ void AtvSoundStep(bool host, uint64_t t) {
 // game's own fill as the client sees it); 65 s: back beside the dry bucket; 75 s: its copy of that to 25 cm. Every peer,
 // each 5 s (`[FILL]`): both buckets' water.
 bool FillMode() {
-    static const bool v = coop::config::ReadEnv("VOTVCOOP_ENTITY_PROBE") == "fill";
-    return v;
+    return ArmIs("fill");
 }
 
 void FillStep(coop::net::Session& session, bool host, uint64_t t) {
@@ -325,7 +323,7 @@ void FillStep(coop::net::Session& session, bool host, uint64_t t) {
     s_next = t + 5000u;
     UE_LOGI("[FILL] %s t=%llu: wet bucket %.1f, dry bucket %.1f", host ? "host" : "client",
             static_cast<unsigned long long>(t / 1000u), height(nearestBucket(s_wetAt)), height(nearestBucket(s_dryAt)));
-    if (host && t >= 110000u) UE_LOGI("[ENTITY] done");
+    if (host && t >= 110000u) ArmDone();
 }
 
 // VOTVCOOP_ENTITY_PROBE=mopdip: whether a client's mop gets wet from a bucket each press. HOST 40 s: a full bucket 1.5 m
@@ -333,8 +331,7 @@ void FillStep(coop::net::Session& session, bool host, uint64_t t) {
 // each 3 s from 55 s (ten presses) its mop is made dry (`power` 0) and pressed on the bucket through the mop's own
 // playerHandUse_LMB. 2.5 s after each press (`[MOP]`): the mop's power and both copies' water.
 bool MopMode() {
-    static const bool v = coop::config::ReadEnv("VOTVCOOP_ENTITY_PROBE") == "mopdip";
-    return v;
+    return ArmIs("mopdip");
 }
 
 void MopStep(bool host, uint64_t t) {
@@ -385,7 +382,7 @@ void MopStep(bool host, uint64_t t) {
         }
         if (host && t >= 96000u && s_step == 1) {
             s_step = 2;
-            UE_LOGI("[ENTITY] done");
+            ArmDone();
         }
         return;
     }
@@ -430,8 +427,7 @@ void MopStep(bool host, uint64_t t) {
 // slot 1, 55 s: its copy opened with action 4 (the box's own actionOptionIndex, as the player's press calls it). Every
 // peer, each 5 s from 42 s (`[BOMB]`): how many bomb boxes stand in its world.
 bool BombMode() {
-    static const bool v = coop::config::ReadEnv("VOTVCOOP_ENTITY_PROBE") == "bombbox";
-    return v;
+    return ArmIs("bombbox");
 }
 
 void BombStep(bool host, uint64_t t) {
@@ -463,15 +459,14 @@ void BombStep(bool host, uint64_t t) {
     static void* found[16];
     UE_LOGI("[BOMB] %s t=%llu: %d bomb boxes", host ? "host" : "client", static_cast<unsigned long long>(t / 1000u),
             ue_wrap::world_instances::Find(L"prop_bombbox_C", found, 16));
-    if (host && t >= 95000u) UE_LOGI("[ENTITY] done");
+    if (host && t >= 95000u) ArmDone();
 }
 
 // VOTVCOOP_ENTITY_PROBE=skinmsg: the skin change line and the host's switch for it. CLIENT slot 1, 50 s: changes its skin
 // (the menu's own announce). HOST 60 s: turns chat.skin_changes off. CLIENT slot 1, 70 s: changes its skin again. Each
 // peer's handshake log says whether it showed the line.
 bool SkinMsgMode() {
-    static const bool v = coop::config::ReadEnv("VOTVCOOP_ENTITY_PROBE") == "skinmsg";
-    return v;
+    return ArmIs("skinmsg");
 }
 
 void SkinMsgStep(coop::net::Session& session, bool host, uint64_t t) {
@@ -492,7 +487,7 @@ void SkinMsgStep(coop::net::Session& session, bool host, uint64_t t) {
     if (host && s_step == 1 && t >= 90000u) {
         s_step = 2;
         coop::config::SetValue(::coop::config_registry::rows::chat_skin_changes, "1");
-        UE_LOGI("[ENTITY] done");
+        ArmDone();
     }
 }
 
@@ -500,8 +495,7 @@ void SkinMsgStep(coop::net::Session& session, bool host, uint64_t t) {
 // Every peer, each 5 s from 45 s (`[FOG]`): its fog controller's time, alpha, phase, duration and strength, and the
 // cycle's thickFog that they make.
 bool FogMode() {
-    static const bool v = coop::config::ReadEnv("VOTVCOOP_ENTITY_PROBE") == "fog";
-    return v;
+    return ArmIs("fog");
 }
 
 void FogStep(bool host, uint64_t t) {
@@ -531,14 +525,13 @@ void FogStep(bool host, uint64_t t) {
             host ? "host" : "client", static_cast<unsigned long long>(t / 1000u), fl(cycle, L"thickFog"), live ? 1 : 0,
             live ? fl(fog, L"time") : 0.f, live ? fl(fog, L"alpha") : 0.f, live ? fl(fog, L"fogphase") : 0.f,
             live ? fl(fog, L"duration") : 0.f, live ? fl(fog, L"strength") : 0.f);
-    if (host && t >= 115000u) UE_LOGI("[ENTITY] done");
+    if (host && t >= 115000u) ArmDone();
 }
 
 // VOTVCOOP_ENTITY_PROBE=fridge: the basement fridge's knocks. HOST 45 s: its startKnocking (the big knock); 70 s: its
 // knockamount to 3; 71 s: its knockObscurity (the quiet knock). The fridge knock lane says what each peer sent and played.
 bool FridgeMode() {
-    static const bool v = coop::config::ReadEnv("VOTVCOOP_ENTITY_PROBE") == "fridge";
-    return v;
+    return ArmIs("fridge");
 }
 
 void FridgeStep(bool host, uint64_t t) {
@@ -565,7 +558,7 @@ void FridgeStep(bool host, uint64_t t) {
     }
     if (s_step == 3 && t >= 85000u) {
         s_step = 4;
-        UE_LOGI("[ENTITY] done");
+        ArmDone();
     }
 }
 
@@ -577,8 +570,7 @@ void FridgeStep(bool host, uint64_t t) {
 // interface's exit, else taken from the viewport). camera_watch_sync looks at those events alone.
 // Every peer, each 3 s from 45 s (`[CAMW]`): the camera's `spec`.
 bool CamWatchMode() {
-    static const bool v = coop::config::ReadEnv("VOTVCOOP_ENTITY_PROBE") == "camwatch";
-    return v;
+    return ArmIs("camwatch");
 }
 
 void CamWatchStep(coop::net::Session& session, bool host, uint64_t t) {
@@ -699,7 +691,7 @@ void CamWatchStep(coop::net::Session& session, bool host, uint64_t t) {
     if (cam) SC::ReadLight(cam, light);
     UE_LOGI("[CAMW] %s t=%llu: camera '%ls' watched=%d light=%d (read=%d)", host ? "host" : "client",
             static_cast<unsigned long long>(t / 1000u), best.c_str(), spec ? 1 : 0, light ? 1 : 0, read ? 1 : 0);
-    if (host && t >= 127000u) UE_LOGI("[ENTITY] done");
+    if (host && t >= 127000u) ArmDone();
 }
 
 }  // namespace coop::dev::entity_probe::detail

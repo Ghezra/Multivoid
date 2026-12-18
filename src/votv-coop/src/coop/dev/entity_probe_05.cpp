@@ -15,8 +15,7 @@ namespace coop::dev::entity_probe::detail {
 // three shots a second apart, looking a little down along its facing. Every peer, each 2 s (`[PGUN]`): the props of
 // the projectile classes within 30 m of slot 1's body.
 bool PgunMode() {
-    static const bool v = coop::config::ReadEnv("VOTVCOOP_ENTITY_PROBE") == "pgun";
-    return v;
+    return ArmIs("pgun");
 }
 
 void PgunStep(bool host, uint64_t t) {
@@ -89,7 +88,7 @@ void PgunStep(bool host, uint64_t t) {
     UE_LOGI("[PGUN] %s t=%llu: near slot 1: darts (prop_C) %d, flares %d, flare grenades %d, bolts %d, fireballs %d",
             host ? "host" : "client", static_cast<unsigned long long>(t / 1000u), count(L"prop_C"), count(L"prop_flare_C"),
             count(L"prop_flaregren_C"), count(L"prop_fungunAmmo_crossbow_C"), count(L"fireball_C"));
-    if (host && t >= 135000u) UE_LOGI("[ENTITY] done");
+    if (host && t >= 135000u) ArmDone();
 }
 
 // VOTVCOOP_ENTITY_PROBE=gun: a client's pistol. HOST 95 s: a zombie spawned 6 m before slot 1, along its facing.
@@ -97,8 +96,7 @@ void PgunStep(bool host, uint64_t t) {
 // each aimed at its copy of the zombie's chest. Every peer, each 2 s from 40 s (a late joiner is still logging when slot 1 fires) (`[GUN]`): the gun lane's counters and
 // the zombie's health here.
 bool GunMode() {
-    static const bool v = coop::config::ReadEnv("VOTVCOOP_ENTITY_PROBE") == "gun";
-    return v;
+    return ArmIs("gun");
 }
 
 void GunStep(bool host, uint64_t t) {
@@ -197,7 +195,7 @@ void GunStep(bool host, uint64_t t) {
     // The shots lane's own counters are its drill's (coop/dev/shots_drill); this probe reads the zombie's health alone.
     UE_LOGI("[GUN] %s t=%llu: zombie %p health %.1f", host ? "host" : "client", static_cast<unsigned long long>(t / 1000u),
             z, oh >= 0 ? *reinterpret_cast<float*>(static_cast<char*>(z) + oh) : -1.f);
-    if (host && t >= 125000u) UE_LOGI("[ENTITY] done");
+    if (host && t >= 125000u) ArmDone();
 }
 
 // VOTVCOOP_ENTITY_PROBE=flame: a client's flamethrower. HOST 95 s: three coals spawned 4 m before slot 1, along its
@@ -206,8 +204,7 @@ void GunStep(bool host, uint64_t t) {
 // counters, its copy of slot 1's flame active, the coals burning on it, and the fire-ask lane's lights (a client's asks
 // sent, the host's lights performed).
 bool FlameMode() {
-    static const bool v = coop::config::ReadEnv("VOTVCOOP_ENTITY_PROBE") == "flame";
-    return v;
+    return ArmIs("flame");
 }
 
 void FlameStep(bool host, uint64_t t) {
@@ -300,7 +297,7 @@ void FlameStep(bool host, uint64_t t) {
         }, &ctx);
         UE_LOGI("[FLAME] %d props burning within 20 m of this player", ctx.n);
     }
-    if (host && t >= 125000u) UE_LOGI("[ENTITY] done");
+    if (host && t >= 125000u) ArmDone();
 }
 
 // VOTVCOOP_ENTITY_PROBE=chive: a treasure chest and a bee box. HOST 40 s: a chest and a bee box spawned 2.5 m before
@@ -309,8 +306,7 @@ void FlameStep(bool host, uint64_t t) {
 // empty jar into its hand and the honey taken. Every peer, each 5 s from 35 s (`[CHIVE]`): the chest's key, lid and
 // gold, the hive's bees, fullness and honey, and the points.
 bool ChiveMode() {
-    static const bool v = coop::config::ReadEnv("VOTVCOOP_ENTITY_PROBE") == "chive";
-    return v;
+    return ArmIs("chive");
 }
 
 void ChiveStep(bool host, uint64_t t) {
@@ -413,7 +409,7 @@ void ChiveStep(bool host, uint64_t t) {
             host ? "host" : "client", static_cast<unsigned long long>(t / 1000u), flag(c, L"hasKey") ? 1 : 0,
             flag(c, L"opened") ? 1 : 0, flag(c, L"hasGold") ? 1 : 0, flag(h, L"hasBees") ? 1 : 0, flag(h, L"full") ? 1 : 0,
             ho >= 0 ? *reinterpret_cast<int32_t*>(static_cast<char*>(h) + ho) : -1, points, swarms);
-    if (host && t >= 105000u) UE_LOGI("[ENTITY] done");
+    if (host && t >= 105000u) ArmDone();
 }
 
 // VOTVCOOP_ENTITY_PROBE=vend: a vending machine. HOST 40 s: slot 1 set 1.5 m before the vending machine nearest the
@@ -422,8 +418,7 @@ void ChiveStep(bool host, uint64_t t) {
 // it); 75 s its change asked (action 7). Every peer, each 5 s from 35 s (`[VEND]`): the machine's balance, its stock
 // summed, and the props within 3 m of its coin and item spots.
 bool VendMode() {
-    static const bool v = coop::config::ReadEnv("VOTVCOOP_ENTITY_PROBE") == "vend";
-    return v;
+    return ArmIs("vend");
 }
 
 void VendStep(coop::net::Session& session, bool host, uint64_t t) {
@@ -549,15 +544,14 @@ void VendStep(coop::net::Session& session, bool host, uint64_t t) {
     }
     UE_LOGI("[VEND] %s t=%llu: machine %p balance %d, stock %d; within 3 m: coins %d, foods %d", host ? "host" : "client",
             static_cast<unsigned long long>(t / 1000u), m, bal, stock, coins, foods);
-    if (host && t >= 105000u) UE_LOGI("[ENTITY] done");
+    if (host && t >= 105000u) ArmDone();
 }
 
 // VOTVCOOP_ENTITY_PROBE=mblood: a body's blood. HOST 40 s: a fallingBody_C dropped from 15 m, 3 m before the host; it
 // stains the ground where it lands. Every peer, each 5 s from 35 s (`[MBLOOD]`): the blood marks (grime_blood2_C) within
 // 20 m of that spot, which the host names to the clients at 38 s.
 bool MbloodMode() {
-    static const bool v = coop::config::ReadEnv("VOTVCOOP_ENTITY_PROBE") == "mblood";
-    return v;
+    return ArmIs("mblood");
 }
 
 void MbloodStep(bool host, uint64_t t) {
@@ -592,15 +586,14 @@ void MbloodStep(bool host, uint64_t t) {
     }
     UE_LOGI("[MBLOOD] %s t=%llu: %d blood mark(s) within 20 m", host ? "host" : "client",
             static_cast<unsigned long long>(t / 1000u), n);
-    if (host && t >= 100000u) UE_LOGI("[ENTITY] done");
+    if (host && t >= 100000u) ArmDone();
 }
 
 // VOTVCOOP_ENTITY_PROBE=kcam (with the kerfur convert drill, which turns slot 1's Omega off and on): each 5 s from
 // 35 s every peer logs the gamemode's allSecurityCameras, each entry's class and the actor it hangs off, and every live
 // camera on an Omega that the list lacks (`[KCAM]`).
 bool KcamMode() {
-    static const bool v = coop::config::ReadEnv("VOTVCOOP_ENTITY_PROBE") == "kcam";
-    return v;
+    return ArmIs("kcam");
 }
 
 void KcamStep(bool host, uint64_t t) {
@@ -639,7 +632,7 @@ void KcamStep(bool host, uint64_t t) {
         if (std::find(listed.begin(), listed.end(), c) != listed.end()) continue;
         UE_LOGI("[KCAM]   NOT LISTED: the camera %p on %ls %p", c, R::ClassNameOf(parent).c_str(), parent);
     }
-    if (host && t >= 170000u) UE_LOGI("[ENTITY] done");
+    if (host && t >= 170000u) ArmDone();
 }
 
 // VOTVCOOP_ENTITY_PROBE=kreports: an Omega's get-reports and its disc. HOST 40 s: an Omega spawned. HOST 50 s: a red
@@ -647,8 +640,7 @@ void KcamStep(bool host, uint64_t t) {
 // copy (the seat asks the host). Every peer counts the Omega's doTask, move and its montage's completion (each spends
 // one of the disc's read-writes), and each 3 s logs the nearest Omega's state, disc and done dishes (`[KREP]`).
 bool KrepMode() {
-    static const bool v = coop::config::ReadEnv("VOTVCOOP_ENTITY_PROBE") == "kreports";
-    return v;
+    return ArmIs("kreports");
 }
 
 

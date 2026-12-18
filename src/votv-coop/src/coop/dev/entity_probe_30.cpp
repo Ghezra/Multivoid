@@ -108,8 +108,7 @@ void SleepEvLate(coop::net::Session& session, bool host, bool slot1, uint64_t t,
 // 40 s after the break (`[RGRAB]`); 32 s after it the host's Rufus end. Fixed: the host's own player takes none, slot 1's arrives delivered, its copies make
 // none. Red (rufus_hunt_off): the grab beside slot 1 holds and hurts the host, and slot 1's copies hurt slot 1.
 bool RufusGrabMode() {
-    static const bool v = coop::config::ReadEnv("VOTVCOOP_ENTITY_PROBE") == "rufusgrab";
-    return v;
+    return ArmIs("rufusgrab");
 }
 
 namespace {
@@ -208,7 +207,7 @@ void RufusGrabStep(coop::net::Session& session, bool host, uint64_t t) {
             static_cast<unsigned>(slot), static_cast<unsigned long long>(t / 1000u), live, n ? sum / n : -1.f, grabbing,
             g_rgDelivered, g_rgOwn,
             coop::players::Registry::Get().SlotAlive(slot) ? 1 : 0);
-    if (host && s_did == 4 && t >= s_at + 40000u) UE_LOGI("[ENTITY] done");
+    if (host && s_did == 4 && t >= s_at + 40000u) ArmDone();
 }
 
 }  // namespace coop::dev::entity_probe::detail

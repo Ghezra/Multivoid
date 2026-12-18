@@ -29,8 +29,7 @@ namespace coop::dev::entity_probe::detail {
 // run and a deposit paid, and the balance is the start less the withdrawal plus the deposit. Red: atm_intent_off (the
 // lane is off: the client's withdrawal runs on its own copy, the host runs none).
 bool AtmMode() {
-    static const bool v = coop::config::ReadEnv("VOTVCOOP_ENTITY_PROBE") == "atm";
-    return v;
+    return ArmIs("atm");
 }
 
 namespace {
@@ -143,7 +142,7 @@ void AtmStep(coop::net::Session& session, bool host, uint64_t t) {
             const bool pass = c.withdrawsRun >= 1 && c.depositsPaid >= 1 && now == expect;
             UE_LOGI("[ATM] verdict %s -- withdrawals run %u (%d points), deposits paid %u (%d points), balance %d from %d (expected %d)",
                     pass ? "PASS" : "FAIL", c.withdrawsRun, c.withdrawnPoints, c.depositsPaid, c.depositedPoints, now, s_start, expect);
-            UE_LOGI("[ENTITY] done");
+            ArmDone();
         }
         return;
     }
@@ -244,8 +243,7 @@ void AtmStep(coop::net::Session& session, bool host, uint64_t t) {
 // exactly. Slot 1 then sends twelve raw claims of an award no game has: the host refuses each, the first for its name and
 // the rest past the sender's budget, and pays nothing more. Red: award_share_off (the client's pay lands on its own mirror only, and the host's own pays).
 bool AwardMode() {
-    static const bool v = coop::config::ReadEnv("VOTVCOOP_ENTITY_PROBE") == "award";
-    return v;
+    return ArmIs("award");
 }
 
 namespace {
@@ -331,7 +329,7 @@ void AwardStep(coop::net::Session& session, bool host, uint64_t t) {
             const bool pass = c.paid == 1 && c.duplicates >= 1 && now == s_start + s_pick.award;
             UE_LOGI("[AWARD] verdict %s -- paid %u, duplicates refused %u, balance %d from %d (expected %d)", pass ? "PASS" : "FAIL",
                     c.paid, c.duplicates, now, s_start, s_start + s_pick.award);
-            UE_LOGI("[ENTITY] done");
+            ArmDone();
         }
         return;
     }

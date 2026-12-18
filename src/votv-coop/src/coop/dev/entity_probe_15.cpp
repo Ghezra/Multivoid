@@ -76,7 +76,7 @@ void Births2Step(coop::net::Session& session, bool host, uint64_t t) {
     UE_LOGI("[BIRTHS2] %s t=%llu: clumps %d | stars %d | snowballs %d | snowmen %d", host ? "host" : "client",
             static_cast<unsigned long long>(t / 1000u), clumps,
             GroupACount(L"ceilingstars_C", s_base), GroupACount(L"prop_snowballRoll_C", s_base), GroupACount(L"snowman_C", s_base));
-    if (host && t >= 112000u) UE_LOGI("[ENTITY] done");
+    if (host && t >= 112000u) ArmDone();
 }
 
 // VOTVCOOP_ENTITY_PROBE=states: a gas tank's fill, a glowstick's colour and a wind machine's wind. HOST 60 s: a gas tank,
@@ -85,8 +85,7 @@ void Births2Step(coop::net::Session& session, bool host, uint64_t t) {
 // the wind machine's colour picked (0.8, 0.6, 0). Every peer, each 3 s from 62 s (`[STATES]`): the tank's fuel, the
 // glowstick's hsv and the world's wind.
 bool StatesMode() {
-    static const bool v = coop::config::ReadEnv("VOTVCOOP_ENTITY_PROBE") == "states";
-    return v;
+    return ArmIs("states");
 }
 
 bool StatesPick(void* a, float r, float g, float b) {
@@ -172,7 +171,7 @@ void StatesStep(coop::net::Session& session, bool host, uint64_t t) {
     UE_LOGI("[STATES] %s t=%llu: tank fuel %.1f | glow hsv (%.1f, %.2f, %.2f) | wind strength %.2f speed %.2f", host ? "host" : "client",
             static_cast<unsigned long long>(t / 1000u), StatesFloat(tank, L"fuel"), hsv ? hsv[0] : -1.f, hsv ? hsv[1] : -1.f,
             hsv ? hsv[2] : -1.f, StatesFloat(dw, L"windStrength_total"), StatesFloat(dw, L"windSpeed_total"));
-    if (host && t >= 94000u) UE_LOGI("[ENTITY] done");
+    if (host && t >= 94000u) ArmDone();
 }
 
 // VOTVCOOP_ENTITY_PROBE=tools2: a cookinator's shot, a party demon's hit and a server breaker. HOST 60 s: a raw patty and a
@@ -181,8 +180,7 @@ void StatesStep(coop::net::Session& session, bool host, uint64_t t) {
 // server breaker into its hand, 96 s its look set on the box and its right use.
 // Every peer, each 3 s from 62 s (`[TOOLS2]`): the food at the patty's place, the demon's flame and the box's broken flag.
 bool Tools2Mode() {
-    static const bool v = coop::config::ReadEnv("VOTVCOOP_ENTITY_PROBE") == "tools2";
-    return v;
+    return ArmIs("tools2");
 }
 
 void* Tools2NearestOf(const wchar_t* cls, const ue_wrap::FVector& at, float within) {
@@ -284,7 +282,7 @@ void Tools2Step(coop::net::Session& session, bool host, uint64_t t) {
     UE_LOGI("[TOOLS2] %s t=%llu: food %ls | demon burning %d | box broken %d", host ? "host" : "client",
             static_cast<unsigned long long>(t / 1000u), food ? R::ToString(R::NameOf(R::ClassOf(food))).c_str() : L"none",
             burning ? 1 : 0, s_box && ue_wrap::serverbox::ReadIsBroken(s_box) ? 1 : 0);
-    if (host && t >= 112000u) UE_LOGI("[ENTITY] done");
+    if (host && t >= 112000u) ArmDone();
 }
 
 // VOTVCOOP_ENTITY_PROBE=bowls: an open container's glue of what lies in it. HOST 60 s: a large bowl 3 m before it, slot 1
@@ -292,8 +290,7 @@ void Tools2Step(coop::net::Session& session, bool host, uint64_t t) {
 // physgun into its hand, 82 s its pickup set to the bowl, 84 s the bowl moved 1 m along x on its copy, 94 s its pickup cleared.
 // Every peer, each 3 s from 62 s (`[BOWLS]`): the bowl's and the patty's places and whether the patty is attached.
 bool BowlsMode() {
-    static const bool v = coop::config::ReadEnv("VOTVCOOP_ENTITY_PROBE") == "bowls";
-    return v;
+    return ArmIs("bowls");
 }
 
 void BowlsStep(coop::net::Session& session, bool host, uint64_t t) {
@@ -370,7 +367,7 @@ void BowlsStep(coop::net::Session& session, bool host, uint64_t t) {
     const bool glued = s_patty && R::IsLive(s_patty) && E::GetAttachParentActor(s_patty, parent) && parent != nullptr;
     UE_LOGI("[BOWLS] %s t=%llu: bowl (%.0f, %.0f, %.0f) | patty (%.0f, %.0f, %.0f) glued %d", host ? "host" : "client",
             static_cast<unsigned long long>(t / 1000u), a.X, a.Y, a.Z, b.X, b.Y, b.Z, glued ? 1 : 0);
-    if (host && t >= 106000u) UE_LOGI("[ENTITY] done");
+    if (host && t >= 106000u) ArmDone();
 }
 
 // VOTVCOOP_ENTITY_PROBE=misc: a yogurt's open, a librarian's light, the car keys' alarm and a gas bottle's spill. HOST 60 s:
@@ -379,8 +376,7 @@ void BowlsStep(coop::net::Session& session, bool host, uint64_t t) {
 // librarian (attemptIgnite); 86 s its car's alarm. Every peer, each 3 s from 62 s (`[MISC]`): the yogurt's open, cap and
 // uses, the librarian's light and seconds.
 bool MiscMode() {
-    static const bool v = coop::config::ReadEnv("VOTVCOOP_ENTITY_PROBE") == "misc";
-    return v;
+    return ArmIs("misc");
 }
 
 void MiscStep(coop::net::Session& session, bool host, uint64_t t) {
@@ -459,7 +455,7 @@ void MiscStep(coop::net::Session& session, bool host, uint64_t t) {
     UE_LOGI("[MISC] %s t=%llu: yogurt open %d cap %d uses %d | librarian lig %d secs %d", host ? "host" : "client",
             static_cast<unsigned long long>(t / 1000u), b8(yog, L"open"), b8(yog, L"cap"), i32(yog, L"uses"), b8(lib, L"lig"),
             i32(lib, L"secs"));
-    if (host && t >= 96000u) UE_LOGI("[ENTITY] done");
+    if (host && t >= 96000u) ArmDone();
 }
 
 // VOTVCOOP_ENTITY_PROBE=guns: a zero-g gun's and a disintegrator's shot at a shared box. HOST 60 s: two boxes 3 m before it,
@@ -467,8 +463,7 @@ void MiscStep(coop::net::Session& session, bool host, uint64_t t) {
 // its shot; 76 s a disintegrator into its hand, 78 s its look on the second box, 79 s its shot. Every peer, each 2 s from
 // 62 s (`[GUNS]`): the first box's height and whether a zero-g component is on it, and whether the second box stands.
 bool GunsMode() {
-    static const bool v = coop::config::ReadEnv("VOTVCOOP_ENTITY_PROBE") == "guns";
-    return v;
+    return ArmIs("guns");
 }
 
 void GunsStep(coop::net::Session& session, bool host, uint64_t t) {
@@ -528,15 +523,14 @@ void GunsStep(coop::net::Session& session, bool host, uint64_t t) {
         if (c && R::IsLive(c) && R::OuterOf(c) == s_a) ++zerog;
     UE_LOGI("[GUNS] %s t=%llu: first box z %.0f (live %d) zero-g %d | second box live %d", host ? "host" : "client",
             static_cast<unsigned long long>(t / 1000u), a.Z, aLive ? 1 : 0, zerog, s_b && R::IsLive(s_b) ? 1 : 0);
-    if (host && t >= 96000u) UE_LOGI("[ENTITY] done");
+    if (host && t >= 96000u) ArmDone();
 }
 
 // VOTVCOOP_ENTITY_PROBE=stars: a star spawner's ceiling stars. Slot 1: 66 s itself moved 1.5 m from the nearest server box,
 // 68 s a star spawner into its hand, 70 s its look set on the box and its left use. Every peer, each 3 s from 62 s
 // (`[STARS]`): the ceiling stars within 4 m of that box.
 bool StarsMode() {
-    static const bool v = coop::config::ReadEnv("VOTVCOOP_ENTITY_PROBE") == "stars";
-    return v;
+    return ArmIs("stars");
 }
 
 void StarsStep(coop::net::Session& session, bool host, uint64_t t) {
@@ -585,15 +579,14 @@ void StarsStep(coop::net::Session& session, bool host, uint64_t t) {
             ++n;
     }
     UE_LOGI("[STARS] %s t=%llu: ceiling stars %d", host ? "host" : "client", static_cast<unsigned long long>(t / 1000u), n);
-    if (host && t >= 92000u) UE_LOGI("[ENTITY] done");
+    if (host && t >= 92000u) ArmDone();
 }
 
 // VOTVCOOP_ENTITY_PROBE=remote: a TV remote's press of a desk lamp from 10 m. HOST 60 s: a desk lamp 3 m before it, slot 1
 // sent 10 m before it. Slot 1: 66 s a TV remote into its hand, 68 s the remote linked to the lamp (its objectUse, use 1),
 // 70 s its right use. Every peer, each 3 s from 62 s (`[REMOTE]`): whether the lamp is on.
 bool RemoteMode() {
-    static const bool v = coop::config::ReadEnv("VOTVCOOP_ENTITY_PROBE") == "remote";
-    return v;
+    return ArmIs("remote");
 }
 
 }  // namespace coop::dev::entity_probe::detail

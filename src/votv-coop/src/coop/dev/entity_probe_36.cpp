@@ -38,8 +38,7 @@ namespace SP = coop::served_player;
 // off, its delay 2 s; 200 s: its leave (appear false); 220 s: a Duende on the base toilet; 245 s: done. Every 3 s
 // (`[GAPS]`) each peer says what it holds.
 bool GapsMode() {
-    static const bool v = coop::config::ReadEnv("VOTVCOOP_ENTITY_PROBE") == "gaps";
-    return v;
+    return ArmIs("gaps");
 }
 
 namespace {
@@ -176,7 +175,7 @@ void GapsStep(coop::net::Session& session, bool host, uint64_t t) {
                 got && SpawnStamped(L"shitDuende_C", at) ? 1 : 0);
     } else if (host && s_did == 12 && t >= 245000u) {
         s_did = 13;
-        UE_LOGI("[ENTITY] done");
+        ArmDone();
     }
     if (t < 48000u || t > 246000u || t < s_next) return;
     s_next = t + 3000u;

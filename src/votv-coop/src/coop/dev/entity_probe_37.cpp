@@ -31,8 +31,7 @@ namespace R = ue_wrap::reflection;
 // 15 m off. HOST 115 s: every sky UFO's timer1. HOST 130 s: a flickering figure 20 m off, made as its ticker makes it.
 // 150 s: done. Every 3 s (`[OPEN]`) each peer says what it holds.
 bool OpenMode() {
-    static const bool v = coop::config::ReadEnv("VOTVCOOP_ENTITY_PROBE") == "open";
-    return v;
+    return ArmIs("open");
 }
 
 namespace {
@@ -137,7 +136,7 @@ void OpenStep(coop::net::Session& session, bool host, uint64_t t) {
         UE_LOGI("[OPEN] host: a flickering figure 20 m off (ok=%d, newvar_6 at %d)", fig ? 1 : 0, off);
     } else if (host && s_did == 7 && t >= 150000u) {
         s_did = 8;
-        UE_LOGI("[ENTITY] done");
+        ArmDone();
     }
     if (t < 48000u || t > 151000u || t < s_next) return;
     s_next = t + 3000u;

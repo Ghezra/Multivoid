@@ -244,7 +244,7 @@ void KrepStep(coop::net::Session& session, bool host, uint64_t t) {
             UE_LOGI("[KREP] %s blue disc %p at (%.0f,%.0f,%.0f)", host ? "host" : "client", d, q.X, q.Y, q.Z);
         }
         UE_LOGI("[KREP] %s blue discs: %d", host ? "host" : "client", n);
-        if (host && t >= 240000u) UE_LOGI("[ENTITY] done");
+        if (host && t >= 240000u) ArmDone();
         return;
     }
     for (const wchar_t* dc : {L"prop_floppyDisc_C", L"prop_floppyDisc_R_C", L"prop_floppyDisc_O_C", L"prop_floppyDisc_B_C"})
@@ -255,7 +255,7 @@ void KrepStep(coop::net::Session& session, bool host, uint64_t t) {
         UE_LOGI("[KREP] %s disc %p (%ls) within 15 m: readWrites %d, data %d", host ? "host" : "client", d,
                 R::ClassNameOf(d).c_str(), KrepField<int32_t>(d, L"readwrites"), KrepArrayNum(d, L"data"));
     }
-    if (host && t >= 240000u) UE_LOGI("[ENTITY] done");
+    if (host && t >= 240000u) ArmDone();
 }
 
 // VOTVCOOP_ENTITY_PROBE=craft: the workbench's crafting. HOST 40 s: a workbench 1.2 m before it (each peer uses the bench nearest its player); 46 s and 76 s, a coal
@@ -263,8 +263,7 @@ void KrepStep(coop::net::Session& session, bool host, uint64_t t) {
 // offers (coalToSmall: the coal into four coal pieces), as the crafting menu's pick runs it. HOST 90 s: the same on its
 // own copy. Every peer, each 5 s from 35 s (`[CRAFT]`): the coals and coal pieces within 4 m of the bench.
 bool CraftMode() {
-    static const bool v = coop::config::ReadEnv("VOTVCOOP_ENTITY_PROBE") == "craft";
-    return v;
+    return ArmIs("craft");
 }
 
 void CraftStep(bool host, uint64_t t) {
@@ -367,7 +366,7 @@ void CraftStep(bool host, uint64_t t) {
             "sounds at a bench %u, 2D refused %u", host ? "host" : "client", static_cast<unsigned long long>(t / 1000u),
             bench ? 1 : 0, around(L"prop_coal_C", s_benchAt), around(L"prop_coal_s_C", s_benchAt), knows(L"coalToSmall"),
             knows(L"coalToBig"), coop::craft_sync::SoundsPlayed(), coop::craft_sync::SoundsRefused());
-    if (host && t >= 125000u) UE_LOGI("[ENTITY] done");
+    if (host && t >= 125000u) ArmDone();
 }
 
 // VOTVCOOP_ENTITY_PROBE=hosefaucet: a faucet and a hose a client lays where the host never held a coil. CLIENT slot 1,
@@ -376,8 +375,7 @@ void CraftStep(bool host, uint64_t t) {
 // second use finishes it. Slot 1, 95 s: the faucet's own action 7, as its radial menu takes it up. Every peer, each 5 s
 // from 35 s (`[HOSE]`): whether the hose class is loaded, every faucet's key and every hose's key, laying and faucet.
 bool HoseFaucetMode() {
-    static const bool v = coop::config::ReadEnv("VOTVCOOP_ENTITY_PROBE") == "hosefaucet";
-    return v;
+    return ArmIs("hosefaucet");
 }
 
 }  // namespace coop::dev::entity_probe::detail

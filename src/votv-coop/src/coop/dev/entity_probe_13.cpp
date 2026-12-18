@@ -76,7 +76,7 @@ void GroupEStep(coop::net::Session& session, bool host, uint64_t t) {
     }
     UE_LOGI("[GROUPE] %s t=%llu: empty packs %d | wire uses %d", host ? "host" : "client",
             static_cast<unsigned long long>(t / 1000u), packs, uo >= 0 ? *reinterpret_cast<int32_t*>(static_cast<char*>(wire) + uo) : -1);
-    if (host && t >= 92000u) UE_LOGI("[ENTITY] done");
+    if (host && t >= 92000u) ArmDone();
 }
 
 // VOTVCOOP_ENTITY_PROBE=groupf: a client's take of a mounted torch and a thrown plunger's flight. HOST 60 s: slot 1 sent
@@ -87,8 +87,7 @@ void GroupEStep(coop::net::Session& session, bool host, uint64_t t) {
 // holder's hold, the holder's own torch, slot 1's hand (a torch or not), the frozen plungers within 30 m of slot 1, and
 // the plungers this peer threw, flew for others and ended.
 bool GroupFMode() {
-    static const bool v = coop::config::ReadEnv("VOTVCOOP_ENTITY_PROBE") == "groupf";
-    return v;
+    return ArmIs("groupf");
 }
 
 void GroupFStep(coop::net::Session& session, bool host, uint64_t t) {
@@ -183,7 +182,7 @@ void GroupFStep(coop::net::Session& session, bool host, uint64_t t) {
     UE_LOGI("[GROUPF] %s t=%llu: torches at the hold %d | holder's own torch %d | slot 1 holds a torch %d | frozen plungers %d",
             host ? "host" : "client", static_cast<unsigned long long>(t / 1000u), mounted, own && R::IsLive(own) ? 1 : 0,
             oneTorch ? 1 : 0, frozen);
-    if (host && t >= 98000u) UE_LOGI("[ENTITY] done");
+    if (host && t >= 98000u) ArmDone();
 }
 
 // VOTVCOOP_ENTITY_PROBE=groupg: a balloon tied to a nail, a baguette's plush and a goose's Rufus. HOST 60 s: two boxes 3 m
@@ -194,8 +193,7 @@ void GroupFStep(coop::net::Session& session, bool host, uint64_t t) {
 // of the goose broken. Every peer, each 3 s from 62 s (`[GROUPG]`): the balloons by the nail and those tied, the
 // baguettes and plushes by them, and the Rufus here.
 bool GroupGMode() {
-    static const bool v = coop::config::ReadEnv("VOTVCOOP_ENTITY_PROBE") == "groupg";
-    return v;
+    return ArmIs("groupg");
 }
 
 class GroupGVoice final : public coop::dev::nail_act::Voice {
@@ -349,7 +347,7 @@ void GroupGStep(coop::net::Session& session, bool host, uint64_t t) {
     UE_LOGI("[GROUPG] %s t=%llu: balloons %d, tied %d | baguettes %d, plushes %d | geese %d, Rufus %d", host ? "host" : "client",
             static_cast<unsigned long long>(t / 1000u), balloons, tied, GroupACount(L"prop_cookingFood_french_C", s_base),
             GroupACount(L"prop_moniquePlush_C", s_base), GroupACount(L"prop_goose_C", s_base), rufus);
-    if (host && t >= 102000u) UE_LOGI("[ENTITY] done");
+    if (host && t >= 102000u) ArmDone();
 }
 
 // VOTVCOOP_ENTITY_PROBE=groupr: a mic repeater's recording, play and stream (run with the voice's test tone and activation
@@ -358,8 +356,7 @@ void GroupGStep(coop::net::Session& session, bool host, uint64_t t) {
 // of its own). Slot 1: 86 s its stream (action 13), 92 s its stream again (the end). Every peer, each 3 s from 62 s
 // (`[GROUPR]`): its recording's state and the lane's counters.
 bool GroupRMode() {
-    static const bool v = coop::config::ReadEnv("VOTVCOOP_ENTITY_PROBE") == "groupr";
-    return v;
+    return ArmIs("groupr");
 }
 
 void GroupRStep(coop::net::Session& session, bool host, uint64_t t) {
@@ -416,7 +413,7 @@ void GroupRStep(coop::net::Session& session, bool host, uint64_t t) {
     UE_LOGI("[GROUPR] %s t=%llu: own recording %d | recorded %u, clip frames %u, played from clips %u, from streams %u",
             host ? "host" : "client", static_cast<unsigned long long>(t / 1000u), rec ? 1 : 0, RV::Recorded(), RV::ClipFrames(),
             RV::PlayedFromClips(), RV::PlayedFromStreams());
-    if (host && t >= 106000u) UE_LOGI("[ENTITY] done");
+    if (host && t >= 106000u) ArmDone();
 }
 
 // VOTVCOOP_ENTITY_PROBE=groupk: the subclasses the lanes now take as their parents. HOST 60 s: a store pizza (pizza_1), a
@@ -426,8 +423,7 @@ void GroupRStep(coop::net::Session& session, bool host, uint64_t t) {
 // bucket. Every peer, each 3 s from 62 s (`[GROUPK]`): the pizza's lid, the rune active, the argem shown, the can's fuel,
 // the bucket's water and the dough balls by it.
 bool GroupKMode() {
-    static const bool v = coop::config::ReadEnv("VOTVCOOP_ENTITY_PROBE") == "groupk";
-    return v;
+    return ArmIs("groupk");
 }
 
 void GroupKStep(coop::net::Session& session, bool host, uint64_t t) {
@@ -521,7 +517,7 @@ void GroupKStep(coop::net::Session& session, bool host, uint64_t t) {
             host ? "host" : "client", static_cast<unsigned long long>(t / 1000u), bool_(o[0], L"open"), bool_(o[1], L"active"),
             bool_(o[2], L"b"), static_cast<double>(float_(o[3], L"amount")), read ? static_cast<double>(bp.height) : -1.0,
             ToolsNear(L"doughball", spot(4)));
-    if (host && t >= 100000u) UE_LOGI("[ENTITY] done");
+    if (host && t >= 100000u) ArmDone();
 }
 
 // VOTVCOOP_ENTITY_PROBE=groupv: what a client's verb on a shared prop makes (coop/props/verb_birth). HOST 60 s: a log, a
@@ -530,8 +526,7 @@ void GroupKStep(coop::net::Session& session, bool host, uint64_t t) {
 // the cookie tray's take (action 4), 72 s the mushroom cut (slice), 74 s the bottle filled from the can (gascanFuel). Every
 // peer, each 3 s from 62 s (`[GROUPV]`): what each made, by it.
 bool GroupVMode() {
-    static const bool v = coop::config::ReadEnv("VOTVCOOP_ENTITY_PROBE") == "groupv";
-    return v;
+    return ArmIs("groupv");
 }
 
 void GroupVStep(coop::net::Session& session, bool host, uint64_t t) {
@@ -604,7 +599,7 @@ void GroupVStep(coop::net::Session& session, bool host, uint64_t t) {
             GroupACount(kCls[0], s_base), ToolsNear(L"logcut_0", s_base) + ToolsNear(L"coal_s", s_base), GroupACount(kCls[1], s_base), baits,
             GroupACount(kCls[2], s_base), ToolsNear(L"cookie", s_base), GroupACount(kCls[3], s_base), ToolsNear(L"fishbaitm", s_base),
             GroupACount(kCls[4], s_base), GroupACount(L"prop_gasBottle_C", s_base));
-    if (host && t >= 100000u) UE_LOGI("[ENTITY] done");
+    if (host && t >= 100000u) ArmDone();
 }
 
 // VOTVCOOP_ENTITY_PROBE=groupx: a client's shared prop's explosion (coop/world/explosion_sync). HOST 60 s: a bomb barrel 4 m
@@ -612,8 +607,7 @@ void GroupVStep(coop::net::Session& session, bool host, uint64_t t) {
 // Every peer, each 3 s from 62 s (`[GROUPX]`): the barrels there, the explosions applied here and the prop explosions made
 // (host) or asked (client).
 bool GroupXMode() {
-    static const bool v = coop::config::ReadEnv("VOTVCOOP_ENTITY_PROBE") == "groupx";
-    return v;
+    return ArmIs("groupx");
 }
 
 }  // namespace coop::dev::entity_probe::detail

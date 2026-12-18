@@ -43,8 +43,7 @@ void* SphereOf(void* zone) {
 }  // namespace
 
 bool SkullzoneMode() {
-    static const bool v = coop::config::ReadEnv("VOTVCOOP_ENTITY_PROBE") == "skullzone";
-    return v;
+    return ArmIs("skullzone");
 }
 
 void SkullzoneStep(coop::net::Session& session, bool host, uint64_t t) {
@@ -163,7 +162,7 @@ void SkullzoneStep(coop::net::Session& session, bool host, uint64_t t) {
         static bool s_done = false;
         if (!s_done) {
             s_done = true;
-            UE_LOGI("[ENTITY] done");
+            ArmDone();
         }
     }
 }
@@ -203,8 +202,7 @@ void* FirstLiveOf(const wchar_t* cls) {
 }  // namespace
 
 bool NestFeedMode() {
-    static const bool v = coop::config::ReadEnv("VOTVCOOP_ENTITY_PROBE") == "nestfeed";
-    return v;
+    return ArmIs("nestfeed");
 }
 
 void NestFeedStep(coop::net::Session& session, bool host, uint64_t t) {
@@ -286,7 +284,7 @@ void NestFeedStep(coop::net::Session& session, bool host, uint64_t t) {
         static bool s_done = false;
         if (!s_done) {
             s_done = true;
-            UE_LOGI("[ENTITY] done");
+            ArmDone();
         }
     }
 }
@@ -296,8 +294,7 @@ void NestFeedStep(coop::net::Session& session, bool host, uint64_t t) {
 // beside slot 1's puppet, grown to scale 2 three seconds later and its hit event run, as its own roll would. Every peer every 3 s from 55 s to 95 s logs the
 // snowball's place and scale.
 bool SnowRollMode() {
-    static const bool v = coop::config::ReadEnv("VOTVCOOP_ENTITY_PROBE") == "snowroll";
-    return v;
+    return ArmIs("snowroll");
 }
 
 void SnowRollStep(coop::net::Session& session, bool host, uint64_t t) {
@@ -340,7 +337,7 @@ void SnowRollStep(coop::net::Session& session, bool host, uint64_t t) {
         static bool s_done = false;
         if (!s_done) {
             s_done = true;
-            UE_LOGI("[ENTITY] done");
+            ArmDone();
         }
     }
 }

@@ -32,8 +32,7 @@ namespace R = ue_wrap::reflection;
 // slot 1 sent 5 m from the green-fire checker, the host 300 m off; 155 s: the checker's tick run until it mints a puddle.
 // 215 s: done. Every 5 s (`[SHARED]`) each peer says what it holds.
 bool SharedMode() {
-    static const bool v = coop::config::ReadEnv("VOTVCOOP_ENTITY_PROBE") == "shared";
-    return v;
+    return ArmIs("shared");
 }
 
 namespace {
@@ -148,7 +147,7 @@ void SharedStep(coop::net::Session& session, bool host, uint64_t t) {
         UE_LOGI("[SHARED] host: the checker's tick run %d times (puddles=%zu)", runs, SLive(L"puddle_C").size());
     } else if (host && s_did == 8 && t >= 215000u) {
         s_did = 9;
-        UE_LOGI("[ENTITY] done");
+        ArmDone();
     }
     if (reg.LocalPeerId() == 1 && s_c == 0 && t >= 54000u) {
         const std::vector<void*> d = SLive(L"shitDuende_C");

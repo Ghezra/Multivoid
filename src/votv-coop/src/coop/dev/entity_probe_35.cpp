@@ -39,8 +39,7 @@ namespace SP = coop::served_player;
 // slot 1, 205 s: its pick-up (actionOptionIndex 7); 215 s: the grab dropped (dropGrabObject), the drag falls and lands;
 // 250 s: done. Every 3 s (`[P5]`) each peer says what it sees.
 bool P5Mode() {
-    static const bool v = coop::config::ReadEnv("VOTVCOOP_ENTITY_PROBE") == "p5";
-    return v;
+    return ArmIs("p5");
 }
 
 namespace {
@@ -168,7 +167,7 @@ void P5Step(coop::net::Session& session, bool host, uint64_t t) {
                 SpawnStamped(L"eriePlushLive_C", ue_wrap::FVector{at1.X + 200.f, at1.Y, at1.Z + 30.f}) ? 1 : 0);
     } else if (host && s_did == 7 && t >= 250000u) {
         s_did = 8;
-        UE_LOGI("[ENTITY] done");
+        ArmDone();
     }
     // Slot 1's carry of the Erie.
     if (reg.LocalPeerId() == 1) {

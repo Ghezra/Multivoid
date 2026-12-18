@@ -25,18 +25,13 @@ bool Armed() {
 // and the sheet ghost's Teleport, the booth's Timer, William's lookPlace), the gamemode's tickerBody and tickerFunguy
 // and the Mimic's gen, many times, as each machine's own timers would.
 bool Anom() {
-    static const bool v = coop::config::ReadEnv("VOTVCOOP_ENTITY_PROBE") == "anom";
-    return v;
+    return ArmIs("anom");
 }
 
 const wchar_t* const* List() { return Anom() ? kAnom : kClasses; }
 
 bool ListMode() {
-    static const bool v = [] {
-        const std::string m = coop::config::ReadEnv("VOTVCOOP_ENTITY_PROBE");
-        return m == "1" || m == "anom";
-    }();
-    return v;
+    return ArmIs("1") || ArmIs("anom");
 }
 
 size_t ListCount() { return Anom() ? sizeof(kAnom) / sizeof(kAnom[0]) : sizeof(kClasses) / sizeof(kClasses[0]); }
@@ -55,8 +50,7 @@ size_t ListCount() { return Anom() ? sizeof(kAnom) / sizeof(kAnom[0]) : sizeof(k
 // and its switch left on, as a slot that joins after finds it. Every peer, each 5 s to 110 s (`[LAMPS]`): each one's
 // switch, and the plate's `powered` and level.
 bool Lamps() {
-    static const bool v = coop::config::ReadEnv("VOTVCOOP_ENTITY_PROBE") == "lamps";
-    return v;
+    return ArmIs("lamps");
 }
 
 constexpr const wchar_t* kLamps[] = {L"prop_deskLamp_C", L"prop_floorlamp_C", L"prop_beacon_C", L"prop_spotlightHead_C",
@@ -156,7 +150,7 @@ void LampsStep(bool host, uint64_t t) {
     for (const wchar_t* c : kLamps) line += std::wstring(c) + L"=" + std::to_wstring(ActiveOf(Target(c))) + L" ";
     UE_LOGI("[LAMPS] %s t=%llu: (active, -1 none) %ls pad_powered=%d pad_level=%d", host ? "host" : "client",
             static_cast<unsigned long long>(t / 1000u), line.c_str(), BoolOf(First(L"prop_cookingPad_C"), L"powered"), LevelOfPad());
-    if (t >= 105000u) UE_LOGI("[ENTITY] done");
+    if (t >= 105000u) ArmDone();
 }
 
 // VOTVCOOP_ENTITY_PROBE=churn: the smoke detector and the butter churn. HOST 40 s: one of each 2.5 m before the host;
@@ -166,8 +160,7 @@ void LampsStep(bool host, uint64_t t) {
 // a slot that joins after finds it on, and the churn's butter. CLIENT slot 1, 150 s: the take (action 7). Every peer,
 // each 5 s to 200 s (`[CHURN]`): the alarm's `isActive`, the churn's `speed`, `milkPercent` and `hasButter`.
 bool ChurnMode() {
-    static const bool v = coop::config::ReadEnv("VOTVCOOP_ENTITY_PROBE") == "churn";
-    return v;
+    return ArmIs("churn");
 }
 
 bool Alarm(void* a, bool on) {
@@ -248,7 +241,7 @@ void ChurnStep(bool host, uint64_t t) {
     UE_LOGI("[CHURN] %s t=%llu: alarm=%d churn speed=%.2f milk=%.2f butter=%d", host ? "host" : "client",
             static_cast<unsigned long long>(t / 1000u), det ? BoolOf(det, L"isActive") : -1, FloatOf(churn, L"speed"),
             FloatOf(churn, L"milkPercent"), butter);
-    if (t >= 195000u) UE_LOGI("[ENTITY] done");
+    if (t >= 195000u) ArmDone();
 }
 
 // VOTVCOOP_ENTITY_PROBE=drone: the remote drone and the sled. HOST 40 s: one of each 2.5 m before the host, the drone's
@@ -259,8 +252,7 @@ void ChurnStep(bool host, uint64_t t) {
 // 110 s to 116 s, the same on its own, shoved back at 111 s. Every
 // peer, each 2 s to 140 s (`[DRONE]`): the drone's place, `active` and `energy`, and the sled's place.
 bool DroneMode() {
-    static const bool v = coop::config::ReadEnv("VOTVCOOP_ENTITY_PROBE") == "drone";
-    return v;
+    return ArmIs("drone");
 }
 
 bool CallWith(void* a, const wchar_t* fn, const wchar_t* p0, float v0, const wchar_t* p1 = nullptr, float v1 = 0.f,
@@ -377,7 +369,7 @@ void DroneStep(bool host, uint64_t t) {
             drone ? BoolOf(drone, L"active") : -1, FloatOf(drone, L"energy"),
             drone && ue_wrap::engine::IsActorRootSimulatingPhysics(drone) ? 1 : 0, sl.X, sl.Y, sl.Z,
             sled && ue_wrap::engine::IsActorRootSimulatingPhysics(sled) ? 1 : 0, sled ? BoolOf(sled, L"pressedForward") : -1);
-    if (t >= 138000u) UE_LOGI("[ENTITY] done");
+    if (t >= 138000u) ArmDone();
 }
 
 // VOTVCOOP_ENTITY_PROBE=photo: the camera and the tape. HOST 40 s: a printer camera, a tape and an empty bottle 2.5 m before
@@ -389,8 +381,7 @@ void DroneStep(bool host, uint64_t t) {
 // (slot 1's print) laid 80 cm before it. Every peer in turn (3 s apart, by slot), once its copy of photo 0 stands, steps
 // 1.2 m off its +x side, narrows its view onto it and captures its screen (coop-screenshots/, `photo-host`...).
 bool PhotoMode() {
-    static const bool v = coop::config::ReadEnv("VOTVCOOP_ENTITY_PROBE") == "photo";
-    return v;
+    return ArmIs("photo");
 }
 
 uint32_t Fnv(const std::vector<uint8_t>& b) {
@@ -627,7 +618,7 @@ void PhotoStep(bool host, uint64_t t) {
     UE_LOGI("[PHOTO] %s t=%llu: gallery %d, pictures %d:%s; photo copies %d:%s; bottle %.1f/%.1f; tape uses %d",
             host ? "host" : "client", static_cast<unsigned long long>(t / 1000u), gal, phys, last, n, copies,
             bh ? *bh : -1.f, full, uo >= 0 ? *reinterpret_cast<const int32_t*>(static_cast<const char*>(tape) + uo) : -1);
-    if (t >= 118000u) UE_LOGI("[ENTITY] done");
+    if (t >= 118000u) ArmDone();
 }
 
 }  // namespace coop::dev::entity_probe::detail

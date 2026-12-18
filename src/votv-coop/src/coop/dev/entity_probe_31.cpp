@@ -29,8 +29,7 @@ namespace R = ue_wrap::reflection;
 // (`[BGAZE]`); 44 s after the spawn the birch ends. Fixed: rendered while slot 1 looks, angry after 10 s of it, unseen
 // once slot 1 looks away. Red (birch_gaze_off): never rendered, never angry.
 bool BirchGazeMode() {
-    static const bool v = coop::config::ReadEnv("VOTVCOOP_ENTITY_PROBE") == "birchgaze" || BirchKillMode();
-    return v;
+    return ArmIs("birchgaze") || BirchKillMode();
 }
 
 // VOTVCOOP_ENTITY_PROBE=birchkill: the birchgaze steps, and 16 s after the spawn, the birch angry, slot 1 moved into it;
@@ -38,8 +37,7 @@ bool BirchGazeMode() {
 // Fixed: the angry birch, unseen for 3 s, kills slot 1 by a delivered punch, and the host plays on unpaused. Red
 // (birch_kill_off): slot 1 stands in it unharmed.
 bool BirchKillMode() {
-    static const bool v = coop::config::ReadEnv("VOTVCOOP_ENTITY_PROBE") == "birchkill";
-    return v;
+    return ArmIs("birchkill");
 }
 
 namespace {
@@ -124,7 +122,7 @@ void BirchGazeStep(coop::net::Session& session, bool host, uint64_t t) {
             void* const b = First(L"birch_C");
             if (b) E::DestroyActor(b);
             UE_LOGI("[BGAZE] host: the birch ended");
-            UE_LOGI("[ENTITY] done");
+            ArmDone();
         }
         return;
     }

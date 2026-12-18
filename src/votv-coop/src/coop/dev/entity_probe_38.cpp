@@ -36,8 +36,7 @@ namespace R = ue_wrap::reflection;
 // cleared; 158 s: a living Erie 2 m from slot 1. Slot 1, 163 s: its pick-up; 185 s: its drop. HOST 188 s: slot 1 sent
 // 40 m off; 193 s: a Halloween clump 10 m over the host. 205 s: done. Every 3 s (`[FOUR]`) each peer says what it holds.
 bool PartialsMode() {
-    static const bool v = coop::config::ReadEnv("VOTVCOOP_ENTITY_PROBE") == "partials";
-    return v;
+    return ArmIs("partials");
 }
 
 namespace {
@@ -200,7 +199,7 @@ void PartialsStep(coop::net::Session& session, bool host, uint64_t t) {
         UE_LOGI("[FOUR] host: a Halloween clump 10 m over the host (ok=%d)", cl ? 1 : 0);
     } else if (host && s_did == 62 && t >= 205000u) {
         s_did = 7;
-        UE_LOGI("[ENTITY] done");
+        ArmDone();
     }
     if (reg.LocalPeerId() == 1) {
         if (s_cdid == 3 && t >= 163000u) {

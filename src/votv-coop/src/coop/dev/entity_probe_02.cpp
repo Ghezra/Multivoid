@@ -13,8 +13,7 @@ namespace coop::dev::entity_probe::detail {
 // decal and the bucket held turned over 60 cm above it, then let go. Every peer, each 2 s to 120 s (`[POUR]`): the decal's process, the
 // bucket's water, the pour blobs standing and the lane's counts.
 bool PourMode() {
-    static const bool v = coop::config::ReadEnv("VOTVCOOP_ENTITY_PROBE") == "pour";
-    return v;
+    return ArmIs("pour");
 }
 
 constexpr const wchar_t* kStains[] = {L"grime_dusty_C", L"grime_blood_C", L"grime_blood2_C",
@@ -143,7 +142,7 @@ void PourStep(bool host, uint64_t t) {
     UE_LOGI("[POUR] %s t=%llu: stain process %.1f; bucket water %.1f; blobs standing %d; asked %u spawned %u refused %u",
             host ? "host" : "client", static_cast<unsigned long long>(t / 1000u), process, hasW ? w.height : -1.f, nb,
             c.asked, c.spawned, c.refused);
-    if (t >= 118000u) UE_LOGI("[ENTITY] done");
+    if (t >= 118000u) ArmDone();
 }
 
 // VOTVCOOP_ENTITY_PROBE=atv: a remote driver's body on the ATV. HOST 40 s: an ATV 4 m before the host. CLIENT slot 1,
@@ -152,8 +151,7 @@ void PourStep(bool host, uint64_t t) {
 // body against the seat and `sitarrow`, looks at the seat from where it stands and captures
 // its screen (coop-screenshots/, `atv-host`, `atv-slot2`).
 bool AtvMode() {
-    static const bool v = coop::config::ReadEnv("VOTVCOOP_ENTITY_PROBE") == "atv";
-    return v;
+    return ArmIs("atv");
 }
 
 void AtvStep(bool host, uint64_t t) {
@@ -229,7 +227,7 @@ void AtvStep(bool host, uint64_t t) {
     }
     if (host && t >= 140000u && s_step != 99) {
         s_step = 99;
-        UE_LOGI("[ENTITY] done");
+        ArmDone();
     }
 }
 
@@ -238,8 +236,7 @@ void AtvStep(bool host, uint64_t t) {
 // 75 s: pressed again; 85 s: 5 of its can copy's fuel spent. Every peer, each 2 s to 120 s (`[GAS]`): the cremator's fuel
 // and valve and the can's fuel.
 bool GasMode() {
-    static const bool v = coop::config::ReadEnv("VOTVCOOP_ENTITY_PROBE") == "gas";
-    return v;
+    return ArmIs("gas");
 }
 
 bool PressValve(void* c, void* me) {
@@ -327,7 +324,7 @@ void GasStep(bool host, uint64_t t) {
     const float* const am = amount(can);
     UE_LOGI("[GAS] %s t=%llu: cremator fuel %.1f valve %s; can fuel %.1f", host ? "host" : "client",
             static_cast<unsigned long long>(t / 1000u), gas, pouring ? "open" : "shut", am ? *am : -1.f);
-    if (t >= 118000u) UE_LOGI("[ENTITY] done");
+    if (t >= 118000u) ArmDone();
 }
 
 // VOTVCOOP_ENTITY_PROBE=picture: a custom picture's pick on a frame, a held poster and a wall poster. HOST 40 s: a
@@ -337,8 +334,7 @@ void GasStep(bool host, uint64_t t) {
 // second frame picture on its frame. Every peer, each 5 s to 140 s (`[PIC]`): the three pieces' file names.
 // VOTVCOOP_PIC_FRAME names another frame class (prop_picture_s_C, _t_C, _v_C).
 bool PicMode() {
-    static const bool v = coop::config::ReadEnv("VOTVCOOP_ENTITY_PROBE") == "picture";
-    return v;
+    return ArmIs("picture");
 }
 
 void* PicNearest(const wchar_t* cls, void* ref) {
@@ -473,14 +469,13 @@ void PicStep(bool host, uint64_t t) {
     UE_LOGI("[PIC] %s t=%llu: frame '%ls', held poster '%ls', wall poster '%ls'", host ? "host" : "client",
             static_cast<unsigned long long>(t / 1000u), PicName(frame).c_str(), PicName(held).c_str(),
             PicName(wall).c_str());
-    if (t >= 140000u) UE_LOGI("[ENTITY] done");
+    if (t >= 140000u) ArmDone();
 }
 
 // VOTVCOOP_ENTITY_PROBE=zipcheck: HOST 30 s: each floppy class's default readWrites, and a spawned one's record run
 // through the bound a client's put of it meets (floppy_disc::DiscLeafOk against prop_floppyDisc_C's default).
 bool ZipMode() {
-    static const bool v = coop::config::ReadEnv("VOTVCOOP_ENTITY_PROBE") == "zipcheck";
-    return v;
+    return ArmIs("zipcheck");
 }
 
 void ZipStep(bool host, uint64_t t) {
@@ -514,7 +509,7 @@ void ZipStep(bool host, uint64_t t) {
                 static_cast<int>(rec.strings.size()), ok ? 1 : 0, ok ? "ok" : why);
         at.Y += 40.f;
     }
-    UE_LOGI("[ENTITY] done");
+    ArmDone();
 }
 
 // VOTVCOOP_ENTITY_PROBE=grime: the bay window's dirt. HOST 40 s: its window's dirtify run six times. CLIENT slot 1,
@@ -522,8 +517,7 @@ void ZipStep(bool host, uint64_t t) {
 // with it, five dabs at the window's middle, which the stroke lane cannot send (as a thrown sponge's). Every peer, each
 // 10 s from 35 s: its window's picture's size and hash, the picture written beside the log (`grime-<slot>.jpg`).
 bool GrimeMode() {
-    static const bool v = coop::config::ReadEnv("VOTVCOOP_ENTITY_PROBE") == "grime";
-    return v;
+    return ArmIs("grime");
 }
 
 uint32_t GrimeFnv(const std::vector<uint8_t>& b) {
@@ -594,7 +588,7 @@ void GrimeStep(bool host, uint64_t t) {
             std::fclose(f);
         }
     }
-    if (host && t >= 140000u) UE_LOGI("[ENTITY] done");
+    if (host && t >= 140000u) ArmDone();
 }
 
 // VOTVCOOP_ENTITY_PROBE=rugs: rugs and stickers laid, and their custom pictures. HOST 40 s: a held custom rug
@@ -603,8 +597,7 @@ void GrimeStep(bool host, uint64_t t) {
 // on the held rug and the second on the laid rug nearest the host's body. HOST 80 s: picks the first on that rug. Every
 // peer, each 5 s from 35 s (`[RUG]`): its laid rugs and stickers, their pictures, and the held rug's.
 bool RugMode() {
-    static const bool v = coop::config::ReadEnv("VOTVCOOP_ENTITY_PROBE") == "rugs";
-    return v;
+    return ArmIs("rugs");
 }
 
 // The gamemode's `names` list's `i`th entry, as a string.

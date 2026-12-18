@@ -40,8 +40,7 @@ bool Slot1At(ue_wrap::FVector& out) {
 // backrooms teleport), each ended 6 s on. Every peer's [PI] lines say which touches it refused: the host and slot 2 refuse
 // the puppet's blu and g, a client refuses every red; the host's red runs (its blast crosses). Slot 1 runs its own touches.
 bool WispVarMode() {
-    static const bool v = coop::config::ReadEnv("VOTVCOOP_ENTITY_PROBE") == "wispvar";
-    return v;
+    return ArmIs("wispvar");
 }
 
 void WispVarStep(coop::net::Session& session, bool host, uint64_t t) {
@@ -68,7 +67,7 @@ void WispVarStep(coop::net::Session& session, bool host, uint64_t t) {
                 static_cast<unsigned long long>(t / 1000u), CountLive(L"wisp_blu_C"), CountLive(L"wisp_red_C"),
                 CountLive(L"wisp_g_C"), CountLive(L"explosion_C"));
     }
-    if (host && t >= 95000u) UE_LOGI("[ENTITY] done");
+    if (host && t >= 95000u) ArmDone();
 }
 
 // VOTVCOOP_ENTITY_PROBE=hillroll: the hill roller armed by a client (the eventer's hillRoller prank: its spawner, host-only,
@@ -78,8 +77,7 @@ void WispVarStep(coop::net::Session& session, bool host, uint64_t t) {
 // (`[HROLL]`): the spawner here, whether its spawn ran (the host's watch on hillRollerSpawner_C::Spawn), the host's and
 // slot 1's distance to the box.
 bool HillRollMode() {
-    static const bool v = coop::config::ReadEnv("VOTVCOOP_ENTITY_PROBE") == "hillroll";
-    return v;
+    return ArmIs("hillroll");
 }
 
 namespace {
@@ -159,15 +157,14 @@ void HillRollStep(coop::net::Session& session, bool host, uint64_t t) {
                 host ? "host" : "client", static_cast<unsigned long long>(t / 1000u), sp ? 1 : 0, g_hrollSpawns,
                 host ? DistTo(me, g_hrollBoxAt) : -1.f, DistTo(p1, g_hrollBoxAt));
     }
-    if (host && t >= 112000u) UE_LOGI("[ENTITY] done");
+    if (host && t >= 112000u) ArmDone();
 }
 
 // VOTVCOOP_ENTITY_PROBE=zswing: a zombie's attack on every peer (coop/creatures/npc_montage_relay). HOST 60 s: an
 // npc_zombie_C 1.5 m before the host's player, which it attacks; 90 s it ends. The relay's own lines say each montage the
 // host's zombie started and each a client's copy played (`npc_montage:`); every peer counts them by its log.
 bool ZSwingMode() {
-    static const bool v = coop::config::ReadEnv("VOTVCOOP_ENTITY_PROBE") == "zswing";
-    return v;
+    return ArmIs("zswing");
 }
 
 void ZSwingStep(coop::net::Session& session, bool host, uint64_t t) {
@@ -187,15 +184,14 @@ void ZSwingStep(coop::net::Session& session, bool host, uint64_t t) {
         UE_LOGI("[ZSWING] host: the zombie ended");
     } else if (s_did == 2 && t >= 95000u) {
         s_did = 3;
-        UE_LOGI("[ENTITY] done");
+        ArmDone();
     }
 }
 
 // VOTVCOOP_ENTITY_PROBE=rufus: a goose's hundred Rufus on every peer. HOST, once slot 1 lives and t >= 60 s: a goose plush
 // beside slot 1; 64 s its `broken` run on the host's copy. Every peer counts its live rufus_C each 3 s to 150 s (`[RUFUS]`).
 bool RufusMode() {
-    static const bool v = coop::config::ReadEnv("VOTVCOOP_ENTITY_PROBE") == "rufus";
-    return v;
+    return ArmIs("rufus");
 }
 
 void RufusStep(coop::net::Session& session, bool host, uint64_t t) {
@@ -219,7 +215,7 @@ void RufusStep(coop::net::Session& session, bool host, uint64_t t) {
         UE_LOGI("[RUFUS] %s t=%llu: rufus %d", host ? "host" : "client", static_cast<unsigned long long>(t / 1000u),
                 CountLive(L"rufus_C"));
     }
-    if (host && t >= 152000u) UE_LOGI("[ENTITY] done");
+    if (host && t >= 152000u) ArmDone();
 }
 
 }  // namespace coop::dev::entity_probe::detail

@@ -73,7 +73,7 @@ void HostActStep(coop::net::Session& session, bool host, uint64_t t) {
             ToolsNear(L"andage", spot(0)), num(WireNearest(kTarget[1], spot(1)), L"fuel"), ToolsNear(L"scubaTank", spot(1)),
             num(WireNearest(kTarget[2], spot(2)), L"sheets"), ToolsNear(L"papersheet", spot(2)),
             num(WireNearest(kTarget[3], spot(3)), L"bricks"), ToolsNear(L"brickstack", spot(3)));
-    if (host && t >= 110000u) UE_LOGI("[ENTITY] done");
+    if (host && t >= 110000u) ArmDone();
 }
 
 // VOTVCOOP_ENTITY_PROBE=leftover: a client's eaten banana and food box leave their leftovers on the host. HOST 60 s: a banana
@@ -82,8 +82,7 @@ void HostActStep(coop::net::Session& session, bool host, uint64_t t) {
 // 3 s from 62 s (`[LEFTOVER]`): the bananas and husks by the first place, the food boxes and empty boxes by the second, and
 // the husks by slot 1.
 bool LeftoverMode() {
-    static const bool v = coop::config::ReadEnv("VOTVCOOP_ENTITY_PROBE") == "leftover";
-    return v;
+    return ArmIs("leftover");
 }
 
 int NamedNear(const wchar_t* row, const ue_wrap::FVector& at) {
@@ -160,15 +159,14 @@ void LeftoverStep(coop::net::Session& session, bool host, uint64_t t) {
             host ? "host" : "client", static_cast<unsigned long long>(t / 1000u), ToolsNear(L"prop_food_banana_C", spot(0)),
             ToolsNear(L"bananaHusk", spot(0)), ToolsNear(L"prop_foodBox_C", spot(1)), NamedNear(L"g_foodbox", spot(1)),
             ToolsNear(L"bananaHusk", ob));
-    if (host && t >= 100000u) UE_LOGI("[ENTITY] done");
+    if (host && t >= 100000u) ArmDone();
 }
 
 // VOTVCOOP_ENTITY_PROBE=compost: a compost bucket's level and harvest. HOST 60 s: a compost bucket 3 m before it and slot 1
 // sent 1.5 m before it; 63 s its level to 5 (its upd). Slot 1: 70 s scrap paper into its hand, 72 s its use on the bucket (the
 // harvest, asked of the host). Every peer, each 3 s from 62 s (`[COMPOST]`): the bucket's level and the fertilizer by slot 1.
 bool CompostMode() {
-    static const bool v = coop::config::ReadEnv("VOTVCOOP_ENTITY_PROBE") == "compost";
-    return v;
+    return ArmIs("compost");
 }
 
 void CompostStep(coop::net::Session& session, bool host, uint64_t t) {
@@ -233,7 +231,7 @@ void CompostStep(coop::net::Session& session, bool host, uint64_t t) {
     UE_LOGI("[COMPOST] %s t=%llu: level %d | fertilizer by slot 1 %d", host ? "host" : "client",
             static_cast<unsigned long long>(t / 1000u), lo >= 0 ? *reinterpret_cast<int32_t*>(static_cast<char*>(bucket) + lo) : -1,
             ToolsNear(L"fertilizer", ob));
-    if (host && t >= 92000u) UE_LOGI("[ENTITY] done");
+    if (host && t >= 92000u) ArmDone();
 }
 
 // VOTVCOOP_ENTITY_PROBE=groupa: a TV spawner, a pencil's paper and a candle. HOST 60 s: a TV spawner 3 m before it and slot 1
@@ -241,8 +239,7 @@ void CompostStep(coop::net::Session& session, bool host, uint64_t t) {
 // it), 68 s a candle standing 1 m to the other side (as a held candle's put leaves it), 80 s the candle's use (taken back
 // into the hand). Every peer, each 3 s from 62 s (`[GROUPA]`): the TVs, spawners, drawable papers and candles there.
 bool GroupAMode() {
-    static const bool v = coop::config::ReadEnv("VOTVCOOP_ENTITY_PROBE") == "groupa";
-    return v;
+    return ArmIs("groupa");
 }
 
 int GroupACount(const wchar_t* cls, const ue_wrap::FVector& at) {
@@ -314,7 +311,7 @@ void GroupAStep(coop::net::Session& session, bool host, uint64_t t) {
             GroupACount(L"prop_tv2_floor_C", s_base) + GroupACount(L"prop_tv2_floor1_C", s_base),
             GroupACount(L"prop_tvSpawner_C", s_base), GroupACount(L"prop_paper_drawable_C", s_base),
             GroupACount(L"candle_C", s_base), GroupACount(L"prop_candle_C", s_base));
-    if (host && t >= 92000u) UE_LOGI("[ENTITY] done");
+    if (host && t >= 92000u) ArmDone();
 }
 
 // VOTVCOOP_ENTITY_PROBE=groupb: a flag's picture and a spawn-menu witch broom. HOST 60 s: a flag 3 m before it and slot 1
@@ -323,8 +320,7 @@ void GroupAStep(coop::net::Session& session, bool host, uint64_t t) {
 // outside which the broom ends itself). Every peer, each 3 s from 62 s
 // (`[GROUPB]`): the flag's picture name, and the brooms and ATVs there.
 bool GroupBMode() {
-    static const bool v = coop::config::ReadEnv("VOTVCOOP_ENTITY_PROBE") == "groupb";
-    return v;
+    return ArmIs("groupb");
 }
 
 void GroupBStep(coop::net::Session& session, bool host, uint64_t t) {
@@ -425,15 +421,14 @@ void GroupBStep(coop::net::Session& session, bool host, uint64_t t) {
         if (!o || !R::IsLive(o) || R::NameStartsWith(R::NameOf(o), L"Default__") || !E::TryGetActorLocation(o, q)) continue;
         UE_LOGI("[GROUPB]   a broom '%ls' at (%.0f, %.0f, %.0f)", ue_wrap::atv::GetKeyString(o).c_str(), q.X, q.Y, q.Z);
     }
-    if (host && t >= 92000u) UE_LOGI("[ENTITY] done");
+    if (host && t >= 92000u) ArmDone();
 }
 
 // VOTVCOOP_ENTITY_PROBE=groupc: a varg's coal and a Tio's gift. HOST 60 s: a varg and a Tio 3 m before it and slot 1 sent
 // 1.5 m before it; 66 s the varg's song ends (coal), 80 s it enters water (varg). Slot 1: 70 s 51 hits on the Tio, each
 // its own swing's addDamage. Every peer, each 3 s from 62 s (`[GROUPC]`): the varg's name, the Tio's hits and the gifts.
 bool GroupCMode() {
-    static const bool v = coop::config::ReadEnv("VOTVCOOP_ENTITY_PROBE") == "groupc";
-    return v;
+    return ArmIs("groupc");
 }
 
 void GroupCStep(coop::net::Session& session, bool host, uint64_t t) {
@@ -499,7 +494,7 @@ void GroupCStep(coop::net::Session& session, bool host, uint64_t t) {
             static_cast<unsigned long long>(t / 1000u),
             no >= 0 ? R::ToString(*reinterpret_cast<R::FName*>(static_cast<char*>(varg) + no)).c_str() : L"-",
             ho >= 0 ? *reinterpret_cast<int32_t*>(static_cast<char*>(tio) + ho) : -1, GroupACount(L"prop_xmasgift_C", s_base));
-    if (host && t >= 92000u) UE_LOGI("[ENTITY] done");
+    if (host && t >= 92000u) ArmDone();
 }
 
 // VOTVCOOP_ENTITY_PROBE=groupd: a thrown plunger and a crank flashlight. HOST 60 s: slot 1 sent 1.5 m before it. Slot 1:
@@ -507,8 +502,7 @@ void GroupCStep(coop::net::Session& session, bool host, uint64_t t) {
 // flashlight into its hand, 77 s to 80 s a crank each second. Every peer, each 3 s from 62 s (`[GROUPD]`): the plungers
 // within 30 m of slot 1's body, those frozen, and the cranks shown here.
 bool GroupDMode() {
-    static const bool v = coop::config::ReadEnv("VOTVCOOP_ENTITY_PROBE") == "groupd";
-    return v;
+    return ArmIs("groupd");
 }
 
 void GroupDStep(coop::net::Session& session, bool host, uint64_t t) {
@@ -575,7 +569,7 @@ void GroupDStep(coop::net::Session& session, bool host, uint64_t t) {
     }
     UE_LOGI("[GROUPD] %s t=%llu: plungers %d | frozen %d | cranks shown %u", host ? "host" : "client",
             static_cast<unsigned long long>(t / 1000u), n, frozen, coop::flame_sync::Cranks());
-    if (host && t >= 92000u) UE_LOGI("[ENTITY] done");
+    if (host && t >= 92000u) ArmDone();
 }
 
 // VOTVCOOP_ENTITY_PROBE=groupe: a cig pack's last cig and a copper wire's uses. HOST 60 s: a copper wire 3 m before it,
@@ -583,8 +577,7 @@ void GroupDStep(coop::net::Session& session, bool host, uint64_t t) {
 // right use (the last cig, the pack left empty). Every peer, each 3 s from 62 s (`[GROUPE]`): the empty packs within 30 m
 // of slot 1 and the wire's uses.
 bool GroupEMode() {
-    static const bool v = coop::config::ReadEnv("VOTVCOOP_ENTITY_PROBE") == "groupe";
-    return v;
+    return ArmIs("groupe");
 }
 
 }  // namespace coop::dev::entity_probe::detail

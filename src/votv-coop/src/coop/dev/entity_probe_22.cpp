@@ -20,8 +20,7 @@ namespace coop::dev::entity_probe::detail {
 // piles: the nearest to the host, the farthest from it, and one at the middle of the list. Every peer, each 2 s (`[BAGR]`):
 // its live chip piles and filled bags. Read the logs: each peer's piles fall by three and its bags rise by three.
 bool BagRealMode() {
-    static const bool v = coop::config::ReadEnv("VOTVCOOP_ENTITY_PROBE") == "bagreal";
-    return v;
+    return ArmIs("bagreal");
 }
 
 namespace {
@@ -67,7 +66,7 @@ void BagRealStep(coop::net::Session& session, bool host, uint64_t t) {
     if (s_done >= 3) {
         if (s_done == 3 && t >= s_at + 180000u) {
             s_done = 4;
-            UE_LOGI("[ENTITY] done");
+            ArmDone();
         }
         return;
     }
@@ -96,8 +95,7 @@ void BagRealStep(coop::net::Session& session, bool host, uint64_t t) {
 // least one rock thrown. Red: hunt_rock_off (the thrower is served no one). The host's own teleport into the box lands in the
 // slope's geometry and takes it to the backrooms, so no run puts the host there.
 bool RockThrowMode() {
-    static const bool v = coop::config::ReadEnv("VOTVCOOP_ENTITY_PROBE") == "rockthrow";
-    return v;
+    return ArmIs("rockthrow");
 }
 
 void RockThrowStep(coop::net::Session& session, bool host, uint64_t t) {
@@ -154,7 +152,7 @@ void RockThrowStep(coop::net::Session& session, bool host, uint64_t t) {
     if (s_step == 2 && t >= s_at + 40000u) {
         s_step = 3;
         UE_LOGI("[ROCK] verdict %s -- %zu rock(s) thrown at slot 1 in its box, the host 1 km away", rocks ? "PASS" : "FAIL", rocks);
-        UE_LOGI("[ENTITY] done");
+        ArmDone();
     }
 }
 
@@ -165,8 +163,7 @@ void RockThrowStep(coop::net::Session& session, bool host, uint64_t t) {
 // Slot 1, 45 s after (past the 20 s its world keeps the save's buried items): the verdict -- the host's answers written into its detector, one of them found, and no buried item in
 // its own world. Red: detector_ask_off (its own check, on its own world, finds nothing). HOST, 70 s after the send: done.
 bool DetectMode() {
-    static const bool v = coop::config::ReadEnv("VOTVCOOP_ENTITY_PROBE") == "detect";
-    return v;
+    return ArmIs("detect");
 }
 
 void DetectStep(coop::net::Session& session, bool host, uint64_t t) {
@@ -199,7 +196,7 @@ void DetectStep(coop::net::Session& session, bool host, uint64_t t) {
                     item ? 1 : 0);
         } else if (s_step == 2 && t >= s_at + 70000u) {
             s_step = 3;
-            UE_LOGI("[ENTITY] done");
+            ArmDone();
         }
         return;
     }

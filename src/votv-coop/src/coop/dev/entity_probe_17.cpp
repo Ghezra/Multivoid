@@ -90,7 +90,7 @@ void OmegaHoldStep(coop::net::Session& session, bool host, uint64_t t) {
             host ? "host" : "client", static_cast<unsigned long long>(t / 1000u),
             held ? R::ClassNameOf(held).c_str() : L"nothing", attached ? 1 : 0, kill ? 1 : 0,
             hand && R::IsLive(hand) ? R::ClassNameOf(hand).c_str() : L"nothing");
-    if (host && t >= 96000u) UE_LOGI("[ENTITY] done");
+    if (host && t >= 96000u) ArmDone();
 }
 
 // VOTVCOOP_ENTITY_PROBE=erie: a client's acts on the living Erie (coop/creatures/erie_sync). HOST 60 s: a living Erie
@@ -98,8 +98,7 @@ void OmegaHoldStep(coop::net::Session& session, bool host, uint64_t t) {
 // hand, 68 s the feed (playerUsedOn); 74 s a hit (addDamage); 80 s a cut (slice); 92 s the pick-up of the nearest Erie
 // (actionOptionIndex 7). Every peer, each 2 s from 62 s (`[ERIE]`): the Eries, chops, drags and Erie holds, and the hand.
 bool ErieMode() {
-    static const bool v = coop::config::ReadEnv("VOTVCOOP_ENTITY_PROBE") == "erie";
-    return v;
+    return ArmIs("erie");
 }
 
 void ErieStep(coop::net::Session& session, bool host, uint64_t t) {
@@ -178,15 +177,14 @@ void ErieStep(coop::net::Session& session, bool host, uint64_t t) {
             host ? "host" : "client", static_cast<unsigned long long>(t / 1000u), count(L"eriePlushLive_C"),
             count(L"eriePlushLive_evil_C"), count(L"eriePlushLive_good_C"), count(L"erieChop_C"), count(L"erieDrag_C"),
             count(L"prop_erieHold_C"), hand && R::IsLive(hand) ? R::ClassNameOf(hand).c_str() : L"nothing");
-    if (host && t >= 102000u) UE_LOGI("[ENTITY] done");
+    if (host && t >= 102000u) ArmDone();
 }
 
 // VOTVCOOP_ENTITY_PROBE=plank: a saw's cut of a plank. HOST 60 s: a plank 2 m before it, slot 1 sent 1 m before it. Slot 1:
 // 66 s a saw into its hand, 68 s its look set on the plank and its right use. Every peer, each 2 s from 62 s (`[PLANK]`): the
 // planks there and their scales.
 bool PlankMode() {
-    static const bool v = coop::config::ReadEnv("VOTVCOOP_ENTITY_PROBE") == "plank";
-    return v;
+    return ArmIs("plank");
 }
 
 void PlankStep(coop::net::Session& session, bool host, uint64_t t) {
@@ -239,7 +237,7 @@ void PlankStep(coop::net::Session& session, bool host, uint64_t t) {
         list += b;
     }
     UE_LOGI("[PLANK] %s t=%llu: planks %d, scales%s", host ? "host" : "client", static_cast<unsigned long long>(t / 1000u), n, list.c_str());
-    if (host && t >= 86000u) UE_LOGI("[ENTITY] done");
+    if (host && t >= 86000u) ArmDone();
 }
 
 // VOTVCOOP_ENTITY_PROBE=paper: a drawable paper's drawing. HOST 60 s: a drawable paper 2 m before it, slot 1 sent 1 m before
@@ -247,8 +245,7 @@ void PlankStep(coop::net::Session& session, bool host, uint64_t t) {
 // the paper's render target painted red, 72 s the screen closed (its active interface cleared). Every peer, each 2 s from
 // 62 s (`[PAPER]`): a hash of its copy's picture.
 bool PaperMode() {
-    static const bool v = coop::config::ReadEnv("VOTVCOOP_ENTITY_PROBE") == "paper";
-    return v;
+    return ArmIs("paper");
 }
 
 void PaperStep(coop::net::Session& session, bool host, uint64_t t) {
@@ -313,7 +310,7 @@ void PaperStep(coop::net::Session& session, bool host, uint64_t t) {
     for (uint8_t b : png) h = (h ^ b) * 16777619u;
     UE_LOGI("[PAPER] %s t=%llu: paper %d picture %zu bytes hash %08x", host ? "host" : "client", static_cast<unsigned long long>(t / 1000u),
             ok ? 1 : 0, png.size(), h);
-    if (host && t >= 92000u) UE_LOGI("[ENTITY] done");
+    if (host && t >= 92000u) ArmDone();
 }
 
 // VOTVCOOP_ENTITY_PROBE=doll: the Store's bunny doll, a ragdoll. HOST 60 s: a bunny doll 2 m before it, slot 1 sent 1 m
@@ -338,14 +335,12 @@ bool DollMeshMove(void* doll, const ue_wrap::FVector& to) {
 }
 
 bool DollMode() {
-    static const bool v = coop::config::ReadEnv("VOTVCOOP_ENTITY_PROBE") == "doll" ||
-                          coop::config::ReadEnv("VOTVCOOP_ENTITY_PROBE") == "corpse";
-    return v;
+    return ArmIs("doll") || ArmIs("corpse");
 }
 
 // The ragdoll the doll drill lays: the bunny doll, or for `corpse` a zombie's corpse (ragdoll_zombie_C), one no client has.
 const wchar_t* DollClass() {
-    static const bool corpse = coop::config::ReadEnv("VOTVCOOP_ENTITY_PROBE") == "corpse";
+    const bool corpse = ArmIs("corpse");
     return corpse ? L"ragdoll_zombie_C" : L"ragdoll_bunnydoll_C";
 }
 
@@ -406,7 +401,7 @@ void DollStep(coop::net::Session& session, bool host, uint64_t t) {
     DollMeshPlace(doll, at);
     UE_LOGI("[DOLL] %s t=%llu: dolls %d | nearest at (%.0f, %.0f, %.0f)", host ? "host" : "client", static_cast<unsigned long long>(t / 1000u),
             n, at.X, at.Y, at.Z);
-    if (host && t >= 130000u) UE_LOGI("[ENTITY] done");
+    if (host && t >= 130000u) ArmDone();
 }
 
 // VOTVCOOP_ENTITY_PROBE=halloween: the Halloween pumpkins, a zombie's rise and the alien dropper (coop/world/
@@ -418,8 +413,7 @@ void DollStep(coop::net::Session& session, bool host, uint64_t t) {
 // health set to 50, so the dropper's heal (its third hint, about 61 s after it lands) shows; the report runs to 198 s
 // with the dropper's hints taken here, the heal armed here and the health.
 bool HalloweenMode() {
-    static const bool v = coop::config::ReadEnv("VOTVCOOP_ENTITY_PROBE") == "halloween";
-    return v;
+    return ArmIs("halloween");
 }
 
 void HalloweenStep(coop::net::Session& session, bool host, uint64_t t) {
@@ -532,15 +526,14 @@ void HalloweenStep(coop::net::Session& session, bool host, uint64_t t) {
             host ? "host" : "client", static_cast<unsigned long long>(t / 1000u), count(L"halloweenPumpkin_C"), counted,
             count(L"npc_zombie_C"), skinAt, hidden, rise, meshZ, count(L"ufoAlienDropper_C"), count(L"npc_zombie_alien_C"),
             coop::alien_dropper_sync::HintsTaken(), coop::alien_dropper_sync::HealArmed() ? 1 : 0, health);
-    if (host && t >= 198000u) UE_LOGI("[ENTITY] done");
+    if (host && t >= 198000u) ArmDone();
 }
 
 // VOTVCOOP_ENTITY_PROBE=pranks: the eventer's pranks made the host's (coop/world/prank_sync, the catch). HOST 60 s: the
 // salt event; 66 s: the oil prank; 72 s: the jumping alien prank; 80 s: the nearest alien shown, as its box does.
 // Every peer, each 2 s from 62 s (`[PRANK]`): salt piles, oil spawners, oil stains, aliens and whether the nearest hides.
 bool PrankMode() {
-    static const bool v = coop::config::ReadEnv("VOTVCOOP_ENTITY_PROBE") == "pranks";
-    return v;
+    return ArmIs("pranks");
 }
 
 void PrankStep(bool host, uint64_t t) {
@@ -585,7 +578,7 @@ void PrankStep(bool host, uint64_t t) {
     UE_LOGI("[PRANK] %s t=%llu: salt piles %d | oil spawners %d | oil stains %d | aliens %d (nearest hidden %d)",
             host ? "host" : "client", static_cast<unsigned long long>(t / 1000u), count(L"saltpile_C"), count(L"oilStainSpawn_C"),
             count(L"grime_oil_C"), count(L"alienJump_C"), hidden);
-    if (host && t >= 110000u) UE_LOGI("[ENTITY] done");
+    if (host && t >= 110000u) ArmDone();
 }
 
 // VOTVCOOP_ENTITY_PROBE=easter: the Easter bunny the host's (coop/world/easter_sync, coop/world/prank_sync). HOST 60 s:
@@ -594,8 +587,7 @@ void PrankStep(bool host, uint64_t t) {
 // 92 s: the bunny ended with its eggs out (the angry bunny). Every peer, each 2 s from 62 s (`[EASTER]`): bunnies and
 // whether the nearest hides, eggs, angry bunnies.
 bool EasterMode() {
-    static const bool v = coop::config::ReadEnv("VOTVCOOP_ENTITY_PROBE") == "easter";
-    return v;
+    return ArmIs("easter");
 }
 
 void EasterStep(coop::net::Session& session, bool host, uint64_t t) {
@@ -656,7 +648,7 @@ void EasterStep(coop::net::Session& session, bool host, uint64_t t) {
     UE_LOGI("[EASTER] %s t=%llu: bunnies %d (nearest hidden %d) | eggs %d | angry bunnies %d", host ? "host" : "client",
             static_cast<unsigned long long>(t / 1000u), count(L"ominousBunny_C"), hidden, count(L"prop_easteregg_bunnyOwn_C"),
             count(L"superHolyShitAngryBunny_C"));
-    if (host && t >= 114000u) UE_LOGI("[ENTITY] done");
+    if (host && t >= 114000u) ArmDone();
 }
 
 // VOTVCOOP_ENTITY_PROBE=church: the church and the fires the host's (coop/world/prank_sync, the catch, the refusals).
@@ -664,8 +656,7 @@ void EasterStep(coop::net::Session& session, bool host, uint64_t t) {
 // 6 m before it; 84 s: that fire ended. Every peer, each 2 s from 62 s (`[CHURCH]`): the church's place, green fires,
 // lightning strikes and probes.
 bool ChurchMode() {
-    static const bool v = coop::config::ReadEnv("VOTVCOOP_ENTITY_PROBE") == "church";
-    return v;
+    return ArmIs("church");
 }
 
 }  // namespace coop::dev::entity_probe::detail

@@ -88,7 +88,7 @@ void SwitchStep(coop::net::Session& session, bool host, uint64_t t) {
     UE_LOGI("[SWITCH] %s t=%llu: lights %d %d %d; the roach master's roaches %d; explosions by the box %zu, the box stands %d",
             host ? "host" : "client", static_cast<unsigned long long>(t / 1000u), flag(part[0], L"active"),
             flag(part[1], L"active"), flag(part[2], L"active"), roaches, s_seen.size(), part[4] ? 1 : 0);
-    if (host && t >= 95000u) UE_LOGI("[ENTITY] done");
+    if (host && t >= 95000u) ArmDone();
 }
 
 // VOTVCOOP_ENTITY_PROBE=tools: four held tools whose effect may reach the world, and the pizza. HOST 60 s: a raw
@@ -100,8 +100,7 @@ void SwitchStep(coop::net::Session& session, bool host, uint64_t t) {
 // (`[TOOLS]`): its own count of steaks, patties, carrots, cut carrots and ropes near the row, the can's place, and the
 // pizza's open and health.
 bool ToolsMode() {
-    static const bool v = coop::config::ReadEnv("VOTVCOOP_ENTITY_PROBE") == "tools";
-    return v;
+    return ArmIs("tools");
 }
 
 int ToolsNear(const wchar_t* sub, const ue_wrap::FVector& at) {
@@ -229,7 +228,7 @@ void ToolsStep(coop::net::Session& session, bool host, uint64_t t) {
                         return pizza && R::FindBoolProperty(R::ClassOf(pizza), L"open", off, mask) && off >= 0
                                    ? ((static_cast<uint8_t*>(pizza)[off] & mask) ? 1 : 0) : -1; }(),
             ho >= 0 ? *reinterpret_cast<int32_t*>(static_cast<uint8_t*>(pizza) + ho) : -1);
-    if (host && t >= 140000u) UE_LOGI("[ENTITY] done");
+    if (host && t >= 140000u) ArmDone();
 }
 
 // VOTVCOOP_ENTITY_PROBE=fish: a client's fishing rod. HOST 60 s: a fish bait 3 m before it and slot 1 sent 1.5 m before
@@ -240,8 +239,7 @@ void ToolsStep(coop::net::Session& session, bool host, uint64_t t) {
 // (`[FISH]`): slot 1's rod as it shows it (its own, or its mirror of that hand), its bait, its line, the line's length and
 // float, the catch on it, and the bait props near slot 1.
 bool FishMode() {
-    static const bool v = coop::config::ReadEnv("VOTVCOOP_ENTITY_PROBE") == "fish";
-    return v;
+    return ArmIs("fish");
 }
 
 void* FishObj(void* o, const wchar_t* f) {
@@ -396,7 +394,7 @@ void FishStep(coop::net::Session& session, bool host, uint64_t t) {
             host ? "host" : one ? "slot 1" : "client", static_cast<unsigned long long>(t / 1000u), isRod ? 1 : 0, row.c_str(),
             static_cast<double>(FishFl(rod, L"luck")), line ? 1 : 0, static_cast<double>(FishFl(rod, L"length")), bp.X, bp.Y,
             bp.Z, fishCls.c_str(), fe == coop::element::kInvalidId ? 0u : static_cast<unsigned>(fe), ToolsNear(L"fishbait", holder));
-    if (host && t >= 140000u) UE_LOGI("[ENTITY] done");
+    if (host && t >= 140000u) ArmDone();
 }
 
 // VOTVCOOP_ENTITY_PROBE=poo: a poo's splats. HOST 60 s: a poo dropped from 1.5 m 3 m before it (its impact's splat) and
@@ -404,8 +402,7 @@ void FishStep(coop::net::Session& session, bool host, uint64_t t) {
 // second (the poo's steppedOn, its player and a hit on the poo). Every peer, each 3 s from 62 s (`[POO]`): the poo splats
 // near the two poos.
 bool PooMode() {
-    static const bool v = coop::config::ReadEnv("VOTVCOOP_ENTITY_PROBE") == "poo";
-    return v;
+    return ArmIs("poo");
 }
 
 void PooStep(coop::net::Session& session, bool host, uint64_t t) {
@@ -453,7 +450,7 @@ void PooStep(coop::net::Session& session, bool host, uint64_t t) {
     const ue_wrap::FVector mid{s_base.X, s_base.Y + 50.f, s_base.Z};
     UE_LOGI("[POO] %s t=%llu: poo splats near the poos %d, poos %d", host ? "host" : "client",
             static_cast<unsigned long long>(t / 1000u), ToolsNear(L"grime_poo", mid), ToolsNear(L"prop_poo", mid));
-    if (host && t >= 100000u) UE_LOGI("[ENTITY] done");
+    if (host && t >= 100000u) ArmDone();
 }
 
 // VOTVCOOP_ENTITY_PROBE=usedon: a client's held item used on a world prop that turns it into another. HOST 60 s: a baking tray,
@@ -467,8 +464,7 @@ void PooStep(coop::net::Session& session, bool host, uint64_t t) {
 // camcorder on the tripod, 122 s the tripod turned (angles 20, 0, 30, its setAngle). Each peer reports the torches and
 // camcorders by them and the tripod's angles.
 bool UsedOnMode() {
-    static const bool v = coop::config::ReadEnv("VOTVCOOP_ENTITY_PROBE") == "usedon";
-    return v;
+    return ArmIs("usedon");
 }
 
 void UsedOnStep(coop::net::Session& session, bool host, uint64_t t) {
@@ -628,7 +624,7 @@ void UsedOnStep(coop::net::Session& session, bool host, uint64_t t) {
     UE_LOGI("[USEDON] %s t=%llu: torches by the holder %d | camcorders by the tripod %d, its angles %d %d %d",
             host ? "host" : "client", static_cast<unsigned long long>(t / 1000u), ToolsNear(L"prop_torch_C", spot(5)),
             ToolsNear(L"prop_vidcam_C", spot(-1)), angle(L"angle_x"), angle(L"angle_y"), angle(L"angle_z"));
-    if (host && t >= 135000u) UE_LOGI("[ENTITY] done");
+    if (host && t >= 135000u) ArmDone();
 }
 
 // VOTVCOOP_ENTITY_PROBE=hostact: a client's action 4 on props that make props and keep state. HOST 60 s: a bandage bag, a
@@ -637,8 +633,7 @@ void UsedOnStep(coop::net::Session& session, bool host, uint64_t t) {
 // Every peer, each 3 s from 62 s (`[HOSTACT]`): the bags and everything bandage by the first place, the mask's fuel and the
 // tanks by it, the roll's sheets and the paper sheets by it, the stack's bricks.
 bool HostActMode() {
-    static const bool v = coop::config::ReadEnv("VOTVCOOP_ENTITY_PROBE") == "hostact";
-    return v;
+    return ArmIs("hostact");
 }
 
 }  // namespace coop::dev::entity_probe::detail

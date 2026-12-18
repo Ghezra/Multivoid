@@ -58,8 +58,7 @@ void* CompOf(void* actor, const wchar_t* name) {
 // slot 1 sent into the glow's pulling box; 85 s: SetActive(false). Every peer each 3 s from 62 s (`[LGLOW]`): its glow's
 // isActive. Each peer's [PI] lines say the puppet touches of the pull box it refused.
 bool LakeGlowMode() {
-    static const bool v = coop::config::ReadEnv("VOTVCOOP_ENTITY_PROBE") == "lakeglow";
-    return v;
+    return ArmIs("lakeglow");
 }
 
 void LakeGlowStep(coop::net::Session& session, bool host, uint64_t t) {
@@ -91,7 +90,7 @@ void LakeGlowStep(coop::net::Session& session, bool host, uint64_t t) {
         UE_LOGI("[LGLOW] %s t=%llu: glow here %d, active %d", host ? "host" : "client", static_cast<unsigned long long>(t / 1000u),
                 glow ? 1 : 0, read ? (on ? 1 : 0) : -1);
     }
-    if (host && t >= 102000u) UE_LOGI("[ENTITY] done");
+    if (host && t >= 102000u) ArmDone();
 }
 
 // VOTVCOOP_ENTITY_PROBE=lockerhead: the gamemode's locker head is the host's, and its scare the opener's
@@ -99,8 +98,7 @@ void LakeGlowStep(coop::net::Session& session, bool host, uint64_t t) {
 // closed, and the lane told as after the gamemode's roll; SLOT 1 at 68 s opens the locker nearest it. Every peer each 3 s
 // from 62 s (`[LHEAD]`): its lockers with the head flag, and the head scares (lockerguy_C begin plays) it spawned.
 bool LockerHeadMode() {
-    static const bool v = coop::config::ReadEnv("VOTVCOOP_ENTITY_PROBE") == "lockerhead";
-    return v;
+    return ArmIs("lockerhead");
 }
 
 namespace {
@@ -165,7 +163,7 @@ void LockerHeadStep(coop::net::Session& session, bool host, uint64_t t) {
         UE_LOGI("[LHEAD] %s t=%llu: heads %d, scares %u", host ? "host" : "client", static_cast<unsigned long long>(t / 1000u),
                 HeadsHere(), g_lheadGuys);
     }
-    if (host && t >= 92000u) UE_LOGI("[ENTITY] done");
+    if (host && t >= 92000u) ArmDone();
 }
 
 // VOTVCOOP_ENTITY_PROBE=bedfire: a client's cigarette fire in the bed is the host's (coop/world/bed_fire). SLOT 1 58 s:
@@ -174,8 +172,7 @@ void LockerHeadStep(coop::net::Session& session, bool host, uint64_t t) {
 // (`[BFIRE]`): its live fire_C and the lane's counts. Green: one fire on every peer, the client's own ended; red
 // (bed_fire_off): the client's fire alone.
 bool BedFireMode() {
-    static const bool v = coop::config::ReadEnv("VOTVCOOP_ENTITY_PROBE") == "bedfire";
-    return v;
+    return ArmIs("bedfire");
 }
 
 namespace {
@@ -280,7 +277,7 @@ void BedFireStep(coop::net::Session& session, bool host, uint64_t t) {
                 static_cast<unsigned long long>(t / 1000u), CountLive(L"fire_C"), c.asked, c.started, c.refused);
     }
     (void)session;
-    if (host && t >= 112000u) UE_LOGI("[ENTITY] done");
+    if (host && t >= 112000u) ArmDone();
 }
 
 // VOTVCOOP_ENTITY_PROBE=sleepev: the eventer's sleep events taken by a client (coop/world/sleep_events). HOST 60 s: a
@@ -291,8 +288,7 @@ void BedFireStep(coop::net::Session& session, bool host, uint64_t t) {
 // it holds and the lane's counts. Green: slot 1 lands by the bed event, then at the pillow, then dreams the dreambase
 // while the host's dreamer ends; red (sleep_events_off): none of it.
 bool SleepEvMode() {
-    static const bool v = coop::config::ReadEnv("VOTVCOOP_ENTITY_PROBE") == "sleepev";
-    return v;
+    return ArmIs("sleepev");
 }
 
 namespace {
@@ -360,7 +356,7 @@ void SleepEvStep(coop::net::Session& session, bool host, uint64_t t) {
                 CountLive(L"bedEvent_C"), CountLive(L"event_arirTreehouseSleep_C"), SEA::DreamerCount(), at.X, at.Y, at.Z,
                 CountLive(L"dream_dreambase_C"), SLP::IsDreaming() ? 1 : 0, c.wakeEventsRun, c.dreamsTaken, c.claimsTaken);
     }
-    if (host && t >= 176000u) UE_LOGI("[ENTITY] done");
+    if (host && t >= 176000u) ArmDone();
 }
 
 // VOTVCOOP_ENTITY_PROBE=furfur: a client's sighting of the Furfur. HOST 40 s: slot 1 sent 80 m off, a wendussy_C 10 m
@@ -371,8 +367,7 @@ void SleepEvStep(coop::net::Session& session, bool host, uint64_t t) {
 // copy stays shown and no bones drop. VOTVCOOP_FURFUR_HOST_SHOWN=1: the host's Furfur is shown too (its appear at 47 s,
 // its own sight test held off), so slot 1's sighting runs the host's own disappear.
 bool FurfurMode() {
-    static const bool v = coop::config::ReadEnv("VOTVCOOP_ENTITY_PROBE") == "furfur";
-    return v;
+    return ArmIs("furfur");
 }
 
 namespace {
@@ -466,7 +461,7 @@ void FurfurStep(coop::net::Session& session, bool host, uint64_t t) {
             CountLive(L"wendussy_C"), haveFf && ue_wrap::furfur::IsHidden(ff) ? 1 : 0, g_ffLast.X, g_ffLast.Y, g_ffLast.Z,
             haveFf && ue_wrap::furfur::WasSeen(ff) ? 1 : 0, bones, CountLive(L"prop_wtotem_1_C"), c.sent, c.vanished,
             c.boned, c.totems, c.refused);
-    if (host && t >= 96000u) UE_LOGI("[ENTITY] done");
+    if (host && t >= 96000u) ArmDone();
 }
 
 
@@ -485,8 +480,7 @@ void FurfurStep(coop::net::Session& session, bool host, uint64_t t) {
 // not drawn; it vanishes and its bones and totem cross; slot 1 dreams dream_wend_C. Red (furfur_haunt_off): the host
 // draws it, slot 1's copy never shows.
 bool FurfurHauntMode() {
-    static const bool v = coop::config::ReadEnv("VOTVCOOP_ENTITY_PROBE") == "furfurhaunt";
-    return v;
+    return ArmIs("furfurhaunt");
 }
 
 namespace {
@@ -753,7 +747,7 @@ void FurfurHauntStep(coop::net::Session& session, bool host, uint64_t t) {
             host ? "host" : "client", static_cast<unsigned long long>(t / 1000u), all, haunting1, shown, drawn, g_fhLast.X,
             g_fhLast.Y, g_fhLast.Z, bones, CountLive(L"prop_wtotem_1_C"), h.showsSent, h.hidesSent, h.shown, h.faded,
             h.moves, coop::served_player::DevCameraAnswers(), c.sent, c.vanished, c.boned, at.X, at.Y, at.Z);
-    if (host && t >= (roam ? 406000u : skull || micro ? 226000u : 126000u)) UE_LOGI("[ENTITY] done");
+    if (host && t >= (roam ? 406000u : skull || micro ? 226000u : 126000u)) ArmDone();
 }
 
 
@@ -763,8 +757,7 @@ void FurfurHauntStep(coop::net::Session& session, bool host, uint64_t t) {
 // host or its own (the caller named), and on the host the slot the bunny is served. Fixed: slot 1 is delivered the host's
 // hits and begins no laser of its own. Red (laser_hit_off): slot 1 takes nothing.
 bool BunnyHitMode() {
-    static const bool v = coop::config::ReadEnv("VOTVCOOP_ENTITY_PROBE") == "bunnyhit";
-    return v;
+    return ArmIs("bunnyhit");
 }
 
 namespace {
@@ -837,7 +830,7 @@ void BunnyHitStep(coop::net::Session& session, bool host, uint64_t t) {
             g_bLaserOwn, g_bLaserMirror, g_bDelivered, g_bOwnHit, g_bOwnHit ? " (last by " : "",
             g_bOwnHit ? (g_bOwnBy + L")").c_str() : L"",
             host && s_bunny && R::IsLive(s_bunny) ? static_cast<int>(coop::served_player::ServedSlot(s_bunny)) : -1);
-    if (host && s_did == 2 && t >= s_at + 4000u) UE_LOGI("[ENTITY] done");
+    if (host && s_did == 2 && t >= s_at + 4000u) ArmDone();
 }
 
 
@@ -846,8 +839,7 @@ void BunnyHitStep(coop::net::Session& session, bool host, uint64_t t) {
 // alive, the slot the nest is served and how far the host stands from it. Fixed: swarms rise while the host stands past
 // 50 m. Red (hunt_nest_off): none.
 bool NestHuntMode() {
-    static const bool v = coop::config::ReadEnv("VOTVCOOP_ENTITY_PROBE") == "nesthunt";
-    return v;
+    return ArmIs("nesthunt");
 }
 
 void NestHuntStep(coop::net::Session& session, bool host, uint64_t t) {
@@ -904,7 +896,7 @@ void NestHuntStep(coop::net::Session& session, bool host, uint64_t t) {
     UE_LOGI("[NEST] host t=%llu: swarms %d (most %d); the nest served %d, the host %.0f m from it",
             static_cast<unsigned long long>(t / 1000u), swarms, s_peak,
             live ? static_cast<int>(coop::served_player::ServedSlot(s_nest)) : -1, d);
-    if (s_did == 3) UE_LOGI("[ENTITY] done");
+    if (s_did == 3) ArmDone();
 }
 
 }  // namespace coop::dev::entity_probe::detail

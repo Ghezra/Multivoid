@@ -39,8 +39,7 @@ namespace EH = coop::erie_hunt_sync;
 // slots each one is served, Krampus's mode, distance to slot 1 and stab target, the Antibreather's `rendered`, the flesh's
 // distance to slot 1 and its `kill`; a client its zones, the rises it played, its copy-trail answers and its own life.
 bool Hunt5Mode() {
-    static const bool v = coop::config::ReadEnv("VOTVCOOP_ENTITY_PROBE") == "hunt5";
-    return v;
+    return ArmIs("hunt5");
 }
 
 namespace {
@@ -158,7 +157,7 @@ void Hunt5Step(coop::net::Session& session, bool host, uint64_t t) {
     } else if (host && s_did == 5 && t >= 205000u) {
         s_did = 6;
         E::DestroyActor(First(EH::kAngerClass));
-        UE_LOGI("[ENTITY] done");
+        ArmDone();
     }
     if (t < 58000u || t > 206000u || t < s_next) return;
     s_next = t + 3000u;

@@ -11,8 +11,7 @@ namespace coop::dev::entity_probe::detail {
 // floor; 68, 72 and 76 s: puts the held poster up (its own put), three clicks in one frame each time. Every peer, each 3 s from 58 s (`[POSTERPUT]`): its posters,
 // and on slot 1 the prop it holds and that prop's element id.
 bool PosterPutMode() {
-    static const bool v = coop::config::ReadEnv("VOTVCOOP_ENTITY_PROBE") == "posterput";
-    return v;
+    return ArmIs("posterput");
 }
 
 // The prop this machine's own player holds (the grab, not the inventory hand), or null.
@@ -94,7 +93,7 @@ void PosterPutStep(bool host, uint64_t t) {
     void* const hand = slot1 ? GrabbedProp(me) : nullptr;
     UE_LOGI("[POSTERPUT] %s t=%llu: posters %d; hand %ls eid %u", host ? "host" : "client", static_cast<unsigned long long>(t / 1000u), n,
             hand ? R::ClassNameOf(hand).c_str() : L"-", hand ? static_cast<unsigned>(coop::element::Registry::Get().EidForActor(hand)) : 0u);
-    if (t >= 88000u && host) UE_LOGI("[ENTITY] done");
+    if (t >= 88000u && host) ArmDone();
 }
 
 // VOTVCOOP_ENTITY_PROBE=kfix: a kerfur Omega sent to fix the servers, and how its copy moves (a client's kerfur was reported
@@ -104,8 +103,7 @@ void PosterPutStep(bool host, uint64_t t) {
 // than 100 cm in one step (a teleport) and its largest step; each 3 s from 42 s (`[KFIX]`): the broken servers, the Omega's
 // state and place, the jumps and the largest step since the last line.
 bool KfixMode() {
-    static const bool v = coop::config::ReadEnv("VOTVCOOP_ENTITY_PROBE") == "kfix";
-    return v;
+    return ArmIs("kfix");
 }
 
 void KfixStep(bool host, uint64_t t) {
@@ -223,7 +221,7 @@ void KfixStep(bool host, uint64_t t) {
             stOff >= 0 ? static_cast<int>(static_cast<uint8_t*>(omega)[stOff]) : -1, now.X, now.Y, now.Z, s_frames, s_jumps, s_maxStep);
     s_jumps = s_frames = 0;
     s_maxStep = 0.f;
-    if (host && t >= 222000u) UE_LOGI("[ENTITY] done");
+    if (host && t >= 222000u) ArmDone();
 }
 
 // VOTVCOOP_ENTITY_PROBE=fogeyes: the black fog's eyes (Ghezra/Multivoid issue 80). HOST 45 s: the black fog rolled
@@ -234,8 +232,7 @@ void KfixStep(bool host, uint64_t t) {
 // no other's. Red (fog_eyes_host_only): a client holds none of its own and the host's as mirrors.
 float ProbeGetFloat(void* o, const wchar_t* n);   // entity_probe_18.cpp
 bool FogEyesMode() {
-    static const bool v = coop::config::ReadEnv("VOTVCOOP_ENTITY_PROBE") == "fogeyes";
-    return v;
+    return ArmIs("fogeyes");
 }
 
 void FogEyesStep(bool host, uint64_t t) {
@@ -294,7 +291,7 @@ void FogEyesStep(bool host, uint64_t t) {
     }
     UE_LOGI("[FOGEYES] %s t=%llu: black fogs %d, eyes %d (a fog's own %d):%s", host ? "host" : "client",
             static_cast<unsigned long long>(t / 1000u), fogs, eyes, fogOwn, places.c_str());
-    if (host && t >= 147000u) UE_LOGI("[ENTITY] done");
+    if (host && t >= 147000u) ArmDone();
 }
 
 void FeedStep(bool host, uint64_t t) {
@@ -383,7 +380,7 @@ void FeedStep(bool host, uint64_t t) {
             FeedFlag(closest, L"fed"), FeedFlag(closest, L"eat"), FeedFlag(closest, L"eat_s"), FeedFlag(closest, L"slapped"), FeedMontage(closest).c_str(),
             held ? R::ClassNameOf(held).c_str() : L"nothing", R::FindObjectsByClass(L"prop_food_shrimp_C").size(), rep,
             puppets.c_str());
-    if (host && t >= 102000u) UE_LOGI("[ENTITY] done");
+    if (host && t >= 102000u) ArmDone();
 }
 
 // VOTVCOOP_ENTITY_PROBE=fork: a fork held into a powered cord socket (the sphere overlap that sparks, blows and blacks the
@@ -393,8 +390,7 @@ void FeedStep(bool host, uint64_t t) {
 // from the held distance, stepping 1 m closer over 6 s. HOST 75 s: its fork put onto the socket. Every peer, each 0.5 s (`[FORK]`): the socket's `powered`, the panel's breakers, the
 // fork's distance to the socket, whether this player's grab holds it and the explosions standing.
 bool ForkMode() {
-    static const bool v = coop::config::ReadEnv("VOTVCOOP_ENTITY_PROBE") == "fork";
-    return v;
+    return ArmIs("fork");
 }
 
 int ForkPowered(void* o) {
@@ -537,7 +533,7 @@ void ForkStep(bool host, uint64_t t) {
     UE_LOGI("[FORK] %s t=%llu: socket powered %d; panel 0x%02X (read=%d); fork %.0f cm from it, held by me %d; explosions %zu",
             host ? "host" : "client", static_cast<unsigned long long>(t / 1000u), ForkPowered(s_socket), mask, pread ? 1 : 0, fd,
             f && coop::director::Grabbing(me) == f ? 1 : 0, R::FindObjectsByClass(L"explosion_C").size());
-    if (host && t >= 95000u) UE_LOGI("[ENTITY] done");
+    if (host && t >= 95000u) ArmDone();
 }
 
 void ScrapStep(coop::net::Session& session, bool host, uint64_t t) {
@@ -601,7 +597,7 @@ void ScrapStep(coop::net::Session& session, bool host, uint64_t t) {
     }
     UE_LOGI("[SCRAP] %s t=%llu: piles=%d placeKnown=%d pileAtPlace=%d", host ? "host" : "client",
             static_cast<unsigned long long>(t / 1000u), n, s_havePlace ? 1 : 0, atPlace);
-    if (t >= 115000u) UE_LOGI("[ENTITY] done");
+    if (t >= 115000u) ArmDone();
 }
 
 void FourStep(coop::net::Session& session, bool host, uint64_t t) {
@@ -731,7 +727,7 @@ void FourStep(coop::net::Session& session, bool host, uint64_t t) {
                 "slot1 at %.0f cm", bit(L"NewVar_1"), bit(L"active"), bit(L"appeared"), bit(L"angry"), bit(L"rendered"),
                 flt(L"lookAwayTime"), flt(L"lookAtTime"), std::sqrt(dx * dx + dy * dy + dz * dz));
     }
-    if (t >= 290000u) UE_LOGI("[ENTITY] done");
+    if (t >= 290000u) ArmDone();
 }
 
 void HostStep(uint64_t now, uint64_t t) {

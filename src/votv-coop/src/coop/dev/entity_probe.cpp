@@ -4,13 +4,220 @@
 // class of the list that has one, so a class the host spawned and a client never counted, or kept, is seen.
 // VOTVCOOP_ENTITY_PROBE=real: the game's own spawns instead -- 35 s the super fog as its event spawns it (its own
 // spawnUfo mints the Thunder Wisp), 75 s the signal screen's spawn_trifo (the TriFO).
+// A list (VOTVCOOP_ENTITY_PROBE=soap,flame,seats) runs its arms one after another in one session, each on its own clock
+// from 0. The host ends an arm at its own end (an arm's `[ENTITY] done`, or kArmCap): it logs the arm done by name,
+// empties its hand, orders every client beside the spot where the first arm found the host, and sends the next arm's
+// word on the drill marker lane (kEntitySeq); 3 s on it destroys the props, creatures and event actors born during
+// the arm and moves itself back to that spot. A client empties its hand at the word and starts the next arm the host's
+// arm length after its own last start (see Advance). After the last, `[ENTITY] done`. An arm named twice runs once
+// (its steps are one-shot statics). A client that joins after the first arm's end runs from the first arm until the
+// host's next word.
 
 #include "coop/dev/entity_probe.h"
-#include "entity_probe_detail.h"   // co-located private header: the arms (entity_probe_01.cpp .. entity_probe_19.cpp)
+#include "coop/dev/drill_marker.h"
+#include "entity_probe_detail.h"   // co-located private header: the arms (entity_probe_01.cpp .. entity_probe_40.cpp)
 
 namespace coop::dev::entity_probe {
-using namespace detail;
+namespace detail {
+namespace {
 
+namespace DM = coop::dev::drill_marker;
+namespace EL = coop::element;
+
+constexpr uint64_t kArmCap = 600000u;   // an arm with no end of its own by then is ended by the host
+constexpr uint64_t kClearAfter = 3000u; // the leftovers are destroyed this long after the arm's end
+constexpr EL::ElementType kCleared[] = {EL::ElementType::Prop, EL::ElementType::Npc, EL::ElementType::WorldActor};
+// The host's word: the next arm's 1-based index in the low 8 bits, the ended arm's length in 100 ms above them.
+constexpr uint32_t kIdxBits = 8;
+constexpr size_t kMaxArms = (1u << kIdxBits) - 2;
+
+struct Seq {
+    std::vector<std::string> arms;  // the list's arms in order, each once
+    size_t idx = 0;                 // the running arm
+    bool over = false;              // past the last arm
+    bool armDone = false;           // the running arm said its end
+};
+
+Seq& S() {
+    static Seq s = [] {
+        Seq q;
+        const std::string env = coop::config::ReadEnv("VOTVCOOP_ENTITY_PROBE");
+        size_t at = 0;
+        while (at <= env.size()) {
+            size_t comma = env.find(',', at);
+            if (comma == std::string::npos) comma = env.size();
+            std::string a = env.substr(at, comma - at);
+            a.erase(0, a.find_first_not_of(' '));
+            a.erase(a.find_last_not_of(' ') + 1);
+            if (a.empty()) {
+            } else if (q.arms.size() == kMaxArms) {
+                UE_LOGW("[ENTITY] the list is past %zu arms; %s and the rest are dropped", kMaxArms, a.c_str());
+                break;
+            } else if (std::find(q.arms.begin(), q.arms.end(), a) == q.arms.end()) {
+                q.arms.push_back(a);
+            } else {
+                UE_LOGW("[ENTITY] the list names %s twice; it runs once", a.c_str());
+            }
+            at = comma + 1;
+        }
+        return q;
+    }();
+    return s;
+}
+
+bool Sequence() { return S().arms.size() > 1; }
+
+struct Home {
+    ue_wrap::FVector at{};
+    ue_wrap::FRotator rot{}, view{};
+    bool have = false;
+};
+Home g_home;
+std::set<EL::ElementId> g_before;                         // HOST: the cleared kinds' ids live at the arm's start
+std::vector<EL::Registry::ActorIdPair> g_leftover;        // HOST: born during the ended arm, destroyed at g_clearAt
+uint64_t g_clearAt = 0;
+
+// The host's own elements of the cleared kinds, live now.
+std::vector<EL::Registry::ActorIdPair> HostLive() {
+    std::vector<EL::Registry::ActorIdPair> all, part;
+    for (const EL::ElementType k : kCleared) {
+        EL::Registry::Get().SnapshotActorsByType(k, part);
+        for (const auto& p : part)
+            if (!p.mirror && EL::Registry::IsHostId(p.id) && R::IsLiveByIndex(p.actor, p.internalIdx)) all.push_back(p);
+    }
+    return all;
+}
+
+void NoteBefore() {
+    g_before.clear();
+    for (const auto& p : HostLive()) g_before.insert(p.id);
+}
+
+void EmptyHand() {
+    void* const me = coop::players::Registry::Get().Local();
+    if (!me) return;
+    coop::director::CallOnPlayer(me, L"dropGrabObject");
+    coop::dev::drill_hand::TakeIntoHandNow(L"None", nullptr);
+}
+
+// HOST: the ended arm's leftovers noted; slot k sent k x (23 cm back, 25 cm right) of home, where a join at the host
+// leaves slot 1 (the rig: (-1068,552) by (-1044,576)), so no body stands on the host's spot when it moves there at
+// HostClear (one there pushes the host aside, 2.5 m on the rig).
+void HostReset(coop::net::Session& session, uint64_t now) {
+    if (g_spawned && R::IsLive(g_spawned)) E::DestroyActor(g_spawned);
+    EmptyHand();
+    g_leftover.clear();
+    for (const auto& p : HostLive())
+        if (!g_before.count(p.id)) g_leftover.push_back(p);
+    g_clearAt = now + kClearAfter;
+    if (!g_home.have) return;
+    const float yaw = g_home.rot.Yaw * 3.14159265f / 180.f;
+    const float dx = -23.f * std::cos(yaw) - 25.f * std::sin(yaw), dy = -23.f * std::sin(yaw) + 25.f * std::cos(yaw);
+    int ordered = 0;
+    for (uint8_t slot = 1; slot < coop::net::kMaxPeers; ++slot)
+        if (coop::RemotePlayer* const rp = coop::players::Registry::Get().Puppet(slot); rp && rp->valid()) {
+            const float k = static_cast<float>(slot);
+            const ue_wrap::FVector at{g_home.at.X + k * dx, g_home.at.Y + k * dy, g_home.at.Z};
+            ordered += coop::teleport_client::OrderToPose(session, slot, at, g_home.rot) ? 1 : 0;
+        }
+    UE_LOGI("[ENTITY] host: %d clients ordered beside home; %zu leftovers to clear", ordered, g_leftover.size());
+}
+
+// HOST, kClearAfter on: the leftovers destroyed and the host back home.
+void HostClear() {
+    int n = 0;
+    for (const auto& p : g_leftover)
+        if (R::IsLiveByIndex(p.actor, p.internalIdx) && E::DestroyActor(p.actor)) ++n;
+    UE_LOGI("[ENTITY] host: cleared %d of the %zu the arm left", n, g_leftover.size());
+    g_leftover.clear();
+    NoteBefore();
+    void* const me = coop::players::Registry::Get().Local();
+    if (!g_home.have || !me) return;
+    const bool moved = E::TeleportTo(me, g_home.at, g_home.rot);
+    E::SetControlRotation(E::GetController(me), g_home.view);
+    UE_LOGI("[ENTITY] host: back home (%.0f,%.0f,%.0f) (ok=%d)", g_home.at.X, g_home.at.Y, g_home.at.Z, moved ? 1 : 0);
+}
+
+// The running arm ends and `next` starts (past the last: the list is over), `start` its clock's 0: the host's now; a
+// client's own last start plus the host's arm length, so a client keeps the lag behind the host its join gave the first
+// arm (an arm's client steps are timed for that lag, ~10-20 s on the rig) and waits out any rest of it.
+void Advance(coop::net::Session& session, bool host, size_t next, uint64_t now, uint64_t start, bool capped) {
+    Seq& s = S();
+    UE_LOGI("[ENTITY] done %s%s", s.arms[s.idx].c_str(), capped ? " (no end of its own; ended at the cap)" : "");
+    if (host) HostReset(session, now);
+    else EmptyHand();
+    s.idx = next;
+    s.armDone = false;
+    if (host) {
+        const uint64_t len = std::min<uint64_t>((now - g_startAt) / 100u, (1u << (32 - kIdxBits)) - 1u);
+        DM::Send(session, DM::Tag::kEntitySeq, static_cast<uint32_t>(len << kIdxBits) | static_cast<uint32_t>(next + 1));
+    }
+    if (next >= s.arms.size()) {
+        s.over = true;
+        UE_LOGI("[ENTITY] done");
+        return;
+    }
+    g_startAt = start;
+    g_nextLog = 0;
+    g_next = 0;
+    g_spawned = nullptr;
+    g_spawnedAt = 0;
+    UE_LOGI("[ENTITY] arm %s (%zu of %zu)%s", s.arms[next].c_str(), next + 1, s.arms.size(),
+            start > now ? (" in " + std::to_string((start - now) / 1000u) + " s").c_str() : "");
+}
+
+// A list's step, before the running arm's: false once the list is over.
+bool SeqStep(coop::net::Session& session, bool host, uint64_t now) {
+    Seq& s = S();
+    static bool s_began = false;
+    if (!s_began) {
+        s_began = true;
+        DM::Enable();
+        UE_LOGI("[ENTITY] a list of %zu arms; arm %s (1 of %zu)", s.arms.size(), s.arms[0].c_str(), s.arms.size());
+        if (host) NoteBefore();
+    }
+    if (host && !g_home.have)
+        if (void* const me = coop::players::Registry::Get().Local(); me && E::TryGetActorLocation(me, g_home.at)) {
+            E::TryGetActorRotation(me, g_home.rot);
+            g_home.view = E::GetControlRotation(E::GetController(me));
+            g_home.have = true;
+        }
+    if (host && g_clearAt && now >= g_clearAt) {   // after the last arm too
+        g_clearAt = 0;
+        HostClear();
+    }
+    if (s.over) return false;
+    if (host) {
+        const bool capped = now - g_startAt >= kArmCap;
+        if (s.armDone || capped) Advance(session, true, s.idx + 1, now, now, capped && !s.armDone);
+    } else {
+        static uint32_t s_seen = 0;
+        if (const uint32_t c = DM::Count(DM::Tag::kEntitySeq); c != s_seen) {
+            s_seen = c;
+            const uint32_t token = DM::Last(DM::Tag::kEntitySeq);
+            const uint32_t next = token & ((1u << kIdxBits) - 1u);
+            const uint64_t len = static_cast<uint64_t>(token >> kIdxBits) * 100u;
+            if (next > s.idx + 1) Advance(session, false, next - 1, now, g_startAt + len, false);
+        }
+    }
+    return !s.over;
+}
+
+}  // namespace
+
+bool ArmIs(const char* name) {
+    const Seq& s = S();
+    return !s.over && s.idx < s.arms.size() && s.arms[s.idx] == name;
+}
+
+void ArmDone() {
+    if (Sequence()) S().armDone = true;
+    else UE_LOGI("[ENTITY] done");
+}
+
+}  // namespace detail
+
+using namespace detail;
 
 void Tick(coop::net::Session* session) {
     if (!Armed() || !session || !session->running() || !session->connected()) return;
@@ -20,6 +227,7 @@ void Tick(coop::net::Session* session) {
         g_startAt = now;
         UE_LOGI("[ENTITY] probe armed");
     }
+    if (Sequence() && (!SeqStep(*session, host, now) || now < g_startAt)) return;
     const uint64_t t = now - g_startAt;
     if (host) {
         // The list's spawn and destroy belong to the list's own values (1, anom): every other arm sets its own scene, and the
@@ -737,7 +945,7 @@ void Tick(coop::net::Session* session) {
             s_dumped = true;
             DumpTable(L"list_store");
             DumpTable(L"list_props");
-            UE_LOGI("[ENTITY] done");
+            ArmDone();
         }
         return;
     }
@@ -771,7 +979,7 @@ void Tick(coop::net::Session* session) {
         if (!s_adone && t >= end + 2000u) {
             s_adone = true;
             Census(host, t);
-            UE_LOGI("[ENTITY] done");
+            ArmDone();
         }
         return;
     }
@@ -787,7 +995,7 @@ void Tick(coop::net::Session* session) {
     static bool s_done = false;
     if (!s_done && t >= 35000u + kCount * 20000u + 22000u) {
         s_done = true;
-        UE_LOGI("[ENTITY] done");
+        ArmDone();
     }
 }
 

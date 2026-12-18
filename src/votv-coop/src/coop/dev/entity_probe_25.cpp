@@ -34,8 +34,7 @@ namespace coop::dev::entity_probe::detail {
 // VOTVCOOP_PILE_HOST_AWAY=<m>: from t = 45 s the host stands that far from slot 1, 5 m up, held there to the end, so the
 // pile lands beyond its camera's impact range (red for that: impact_far_off).
 bool PileFallMode() {
-    static const bool v = coop::config::ReadEnv("VOTVCOOP_ENTITY_PROBE") == "pilefall";
-    return v;
+    return ArmIs("pilefall");
 }
 
 namespace {
@@ -81,8 +80,7 @@ ue_wrap::script_gate::Verdict HitPre(const ue_wrap::script_gate::Call& c) {
 }
 
 bool BasketArm() {
-    static const bool v = coop::config::ReadEnv("VOTVCOOP_ENTITY_PROBE") == "basketgrab";
-    return v;
+    return ArmIs("basketgrab");
 }
 
 constexpr const wchar_t* kBasketPath = L"/Game/objects/prop_container_pbasket.prop_container_pbasket_C";
@@ -236,8 +234,7 @@ float Dist3(const ue_wrap::FVector& a, const ue_wrap::FVector& b) {
 // VOTVCOOP_ENTITY_PROBE=pilewatch: pilefall's drop for a person to watch through slot 1's window. HOST only, from t >= 60 s:
 // every 20 s the last pile is destroyed and a new one dropped, eight times, each announced in chat 3 s before it falls.
 bool PileWatchMode() {
-    static const bool v = coop::config::ReadEnv("VOTVCOOP_ENTITY_PROBE") == "pilewatch";
-    return v;
+    return ArmIs("pilewatch");
 }
 
 void PileWatchStep(coop::net::Session& session, bool host, uint64_t t) {
@@ -265,7 +262,7 @@ void PileWatchStep(coop::net::Session& session, bool host, uint64_t t) {
     UE_LOGI("[PILE] watch: pile %d of %d dropped", s_drop + 1, kDrops);
     ++s_drop;
     s_warned = false;
-    if (s_drop == kDrops) UE_LOGI("[ENTITY] done");
+    if (s_drop == kDrops) ArmDone();
 }
 
 // VOTVCOOP_ENTITY_PROBE=stackgrab: a client's grab of a box another box rests on. HOST, once slot 1 lives and t >= 60 s: box A
@@ -275,8 +272,7 @@ void PileWatchStep(coop::net::Session& session, bool host, uint64_t t) {
 // off. VOTVCOOP_ENTITY_PROBE=basketgrab: the same with an open basket for A and three floppy discs dropped into it for B
 // (issue #86: a basket with items inside that a client could not pick up).
 bool StackGrabMode() {
-    static const bool v = coop::config::ReadEnv("VOTVCOOP_ENTITY_PROBE") == "stackgrab" || BasketArm();
-    return v;
+    return ArmIs("stackgrab") || BasketArm();
 }
 
 void StackGrabStep(coop::net::Session& session, bool host, uint64_t t) {
@@ -292,7 +288,7 @@ void StackGrabStep(coop::net::Session& session, bool host, uint64_t t) {
         if (s_round >= kRounds) {   // the client's last round ends inside 20 s of its pair
             if (!s_done && t >= kFirstMs + kRounds * kEveryMs) {
                 s_done = true;
-                UE_LOGI("[ENTITY] done");
+                ArmDone();
             }
             return;
         }
@@ -412,8 +408,7 @@ void StackGrabStep(coop::net::Session& session, bool host, uint64_t t) {
 // push it grabs it as the use key does, holds it 1 s and drops it; after the post pose it grabs it again at rest (the
 // control: the woodchipper can be taken). Red: VOTVCOOP_HOST_LOOK_YIELD=1.
 bool WalkPushMode() {
-    static const bool v = coop::config::ReadEnv("VOTVCOOP_ENTITY_PROBE") == "walkpush";
-    return v;
+    return ArmIs("walkpush");
 }
 
 namespace {
@@ -579,7 +574,7 @@ void WalkPushStep(coop::net::Session& session, bool host, uint64_t t) {
         LogRow(who, "post", s_boxes);
     } else if (s_step == 3 && host && t >= s_at + 35000u && (!hostGrab || s_atRest.done || t >= s_at + 50000u)) {
         s_step = 4;
-        UE_LOGI("[ENTITY] done");
+        ArmDone();
     }
 }
 
@@ -654,7 +649,7 @@ void PileFallStep(coop::net::Session& session, bool host, uint64_t t) {
     // The client's last sample and its count land a little after the host's: the host is done 5 s later.
     if (s_step == 3 && host && now >= s_from + (BlastMs() ? BlastMs() + 10000u : kSampleForMs) + 5000u) {
         s_step = 4;
-        UE_LOGI("[ENTITY] done");
+        ArmDone();
     }
 }
 

@@ -89,7 +89,7 @@ void CircuitStep(coop::net::Session& session, bool host, uint64_t t) {
     }
     UE_LOGI("[CIRCUIT] %s t=%llu: bulbs %s, displays %s", host ? "host" : "client", static_cast<unsigned long long>(t / 1000u),
             bulbs.c_str(), shows.c_str());
-    if (host && t >= 110000u) UE_LOGI("[ENTITY] done");
+    if (host && t >= 110000u) ArmDone();
 }
 
 // VOTVCOOP_ENTITY_PROBE=glue: a glue point on a prop, the host's and a client's. HOST 40 s: a glue bottle laid with its
@@ -116,8 +116,7 @@ bool GlueNozzle(void* bottle, ue_wrap::FVector& at, ue_wrap::FVector& fwd) {
 }
 
 bool GlueMode() {
-    static const bool v = coop::config::ReadEnv("VOTVCOOP_ENTITY_PROBE") == "glue";
-    return v;
+    return ArmIs("glue");
 }
 
 void GlueStep(bool host, uint64_t t) {
@@ -212,7 +211,7 @@ void GlueStep(bool host, uint64_t t) {
     }
     UE_LOGI("[GLUE] %s t=%llu: %d glue point(s):%s", host ? "host" : "client", static_cast<unsigned long long>(t / 1000u), n,
             line.c_str());
-    if (host && t >= 100000u) UE_LOGI("[ENTITY] done");
+    if (host && t >= 100000u) ArmDone();
 }
 
 // VOTVCOOP_ENTITY_PROBE=strut: a client's strut maker. HOST 40 s: two crates frozen 1.5 m before slot 1's view, 1.6 m
@@ -220,8 +219,7 @@ void GlueStep(bool host, uint64_t t) {
 // its own look trace names the first crate, the maker's own RMB; its view turned to the second, the maker's own release.
 // Every peer, each 2 s (`[STRUT]`): the struts by the crates and the element ids of their two ends.
 bool StrutMode() {
-    static const bool v = coop::config::ReadEnv("VOTVCOOP_ENTITY_PROBE") == "strut";
-    return v;
+    return ArmIs("strut");
 }
 
 void StrutStep(bool host, uint64_t t) {
@@ -324,7 +322,7 @@ void StrutStep(bool host, uint64_t t) {
         ++n;
     }
     UE_LOGI("[STRUT] %s t=%llu: %d strut(s):%s", host ? "host" : "client", static_cast<unsigned long long>(t / 1000u), n, line.c_str());
-    if (host && t >= 100000u) UE_LOGI("[ENTITY] done");
+    if (host && t >= 100000u) ArmDone();
 }
 
 // VOTVCOOP_ENTITY_PROBE=spark: a client's wire spark on a bulb with no wire. HOST 40 s: a bulb frozen 1.5 m before slot 1's
@@ -332,8 +330,7 @@ void StrutStep(bool host, uint64_t t) {
 // the bulb; 52 s: the spark's own LMB (one pass); 58 s: its RMB, held, released at 66 s. Every peer, each half second from
 // 50 s to 86 s (`[SPARK]`): whether it shows the bulb on.
 bool SparkMode() {
-    static const bool v = coop::config::ReadEnv("VOTVCOOP_ENTITY_PROBE") == "spark";
-    return v;
+    return ArmIs("spark");
 }
 
 void SparkStep(bool host, uint64_t t) {
@@ -411,15 +408,14 @@ void SparkStep(bool host, uint64_t t) {
     if (s_line.size() % 8 == 0)
         UE_LOGI("[SPARK] %s t=%llu: the bulb on, each half second: %s", host ? "host" : "client",
                 static_cast<unsigned long long>(t / 1000u), s_line.c_str());
-    if (host && t >= 85500u) UE_LOGI("[ENTITY] done");
+    if (host && t >= 85500u) ArmDone();
 }
 
 // VOTVCOOP_ENTITY_PROBE=propgun: a client's prop gun, loaded with a brick. Slot 1, 44 s: the prop gun into its hand, its
 // `prop` the row `brick`; 50, 53 and 56 s: a shot by the gun's own LMB, its view level. Every peer, each 2 s
 // (`[PROPGUN]`): the bricks (props named `brick`) within 30 m of slot 1's body.
 bool PropGunMode() {
-    static const bool v = coop::config::ReadEnv("VOTVCOOP_ENTITY_PROBE") == "propgun";
-    return v;
+    return ArmIs("propgun");
 }
 
 void PropGunStep(bool host, uint64_t t) {
@@ -485,7 +481,7 @@ void PropGunStep(bool host, uint64_t t) {
             ++n;
     }
     UE_LOGI("[PROPGUN] %s t=%llu: %d brick(s) within 30 m of slot 1", host ? "host" : "client", static_cast<unsigned long long>(t / 1000u), n);
-    if (host && t >= 85000u) UE_LOGI("[ENTITY] done");
+    if (host && t >= 85000u) ArmDone();
 }
 
 // VOTVCOOP_ENTITY_PROBE=boom: a hydrogen balloon, an explosive vehicle, wire dynamite, a wire jet and a wire laser.
@@ -495,8 +491,7 @@ void PropGunStep(bool host, uint64_t t) {
 // near the layout since the start, whether it shows the jet and the laser on (each half second), and whether the balloon, the vehicle and
 // the dynamite still stand.
 bool BoomMode() {
-    static const bool v = coop::config::ReadEnv("VOTVCOOP_ENTITY_PROBE") == "boom";
-    return v;
+    return ArmIs("boom");
 }
 
 void BoomStep(coop::net::Session& session, bool host, uint64_t t) {
@@ -585,7 +580,7 @@ void BoomStep(coop::net::Session& session, bool host, uint64_t t) {
     UE_LOGI("[BOOM] %s t=%llu: explosions %zu; jet %d, laser %d; standing: balloon %d, vehicle %d, dynamite %d",
             host ? "host" : "client", static_cast<unsigned long long>(t / 1000u), s_seen.size(), shown(part[3]), shown(part[4]),
             part[0] ? 1 : 0, part[1] ? 1 : 0, part[2] ? 1 : 0);
-    if (host && t >= 95000u) UE_LOGI("[ENTITY] done");
+    if (host && t >= 95000u) ArmDone();
 }
 
 // VOTVCOOP_ENTITY_PROBE=switch: two wall lights and a tripod spotlight's head, a bomb box and a cockroach nest. HOST
@@ -595,8 +590,7 @@ void BoomStep(coop::net::Session& session, bool host, uint64_t t) {
 // Every peer, each 2 s (`[SWITCH]`): each light's `active`, the roach master's roach count, the explosions near the box
 // and whether the box stands.
 bool SwitchMode() {
-    static const bool v = coop::config::ReadEnv("VOTVCOOP_ENTITY_PROBE") == "switch";
-    return v;
+    return ArmIs("switch");
 }
 
 }  // namespace coop::dev::entity_probe::detail

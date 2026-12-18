@@ -127,6 +127,10 @@ constexpr const wchar_t* kClasses[] = {
 constexpr size_t kCount = sizeof(kClasses) / sizeof(kClasses[0]);
 constexpr const wchar_t* kParts[] = {L"comp_emf_C", L"comp_photographic_C", L"comp_paranormal_C"};
 bool Armed();
+// The arm running now is `name`: VOTVCOOP_ENTITY_PROBE itself, or the current arm of a list (`soap,flame`).
+bool ArmIs(const char* name);
+// An arm's end: alone, the `[ENTITY] done` line; in a list, the host's word that the next arm starts (entity_probe.cpp).
+void ArmDone();
 bool Anom();
 const wchar_t* const* List();
 size_t ListCount();

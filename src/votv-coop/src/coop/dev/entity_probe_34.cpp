@@ -44,8 +44,7 @@ namespace CR = ue_wrap::class_resolve;
 // the holes and the mushroom spawners by it; the host the served slots, the despawns seen, the looks, drops, wakes and
 // voices sent, and slot 1's ragdoll; a client the cues it put on its copies and its refused Nisse timers.
 bool NisseMode() {
-    static const bool v = coop::config::ReadEnv("VOTVCOOP_ENTITY_PROBE") == "nisse";
-    return v;
+    return ArmIs("nisse");
 }
 
 namespace {
@@ -180,7 +179,7 @@ void NisseStep(coop::net::Session& session, bool host, uint64_t t) {
     } else if (host && s_did == 6 && t >= 170000u) {
         s_did = 7;
         E::DestroyActor(First(FS::kFunguyClass));
-        UE_LOGI("[ENTITY] done");
+        ArmDone();
     }
     if (t < 50000u || t > 171000u) return;
     // HOST: a Nisse ended by itself between reports (the count dropped before the drill's own end).
