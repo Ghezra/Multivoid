@@ -26,10 +26,11 @@ CFG_ENUM(level_visit_look, "level_visit_look", "dev", "off", "off|lamp", "VOTVCO
     "and puts it down before the end, taking no camera.")
 CFG_STRING(level_visit_map, "level_visit_map", "dev", "", "VOTVCOOP_LEVEL_VISIT_MAP", false,
     "Level-visit drill, level_visit_start=call: the map the trip asks for (empty = sl_backroomsObsolete).")
-CFG_ENUM(level_visit_end, "level_visit_end", "dev", "end", "end|quit|wait|death|menu", "VOTVCOOP_LEVEL_VISIT_END",
+CFG_ENUM(level_visit_end, "level_visit_end", "dev", "end", "end|quit|wait|death|menu|sleep|eaten|leave", "VOTVCOOP_LEVEL_VISIT_END",
     "How the level-visit drill's visitor ends the visit: end -- lib_C::End called from the map's level script; quit -- "
     "QuitGame with it; wait -- the map's own clock (the backrooms' ten minutes, a dimension's five); death -- a lethal "
-    "hit through the game's own Add Player Damage; menu -- the pause menu's quit (in a dimension, the way home).")
+    "hit through the game's own Add Player Damage; menu -- the pause menu's quit (in a dimension, the way home); sleep -- the cave's sleep (kicked out to the entrance); "
+    "eaten -- the cave's sleep below its depth line (wakes at the KPP gate); leave -- the cave's own exit transition.")
 CFG_STRING(level_visit_dump_dir, "level_visit_dump_dir", "dev", "", "VOTVCOOP_LEVEL_VISIT_DUMP_DIR", false,
     "Level-visit drill: a folder the visitor writes the visited map's own Blueprint classes into, as script text, once "
     "it is in the map. Empty = none.")

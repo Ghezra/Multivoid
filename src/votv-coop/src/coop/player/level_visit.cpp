@@ -7,6 +7,7 @@
 #include "coop/net/protocol.h"
 #include "coop/net/session.h"
 #include "coop/player/death_revive.h"
+#include "coop/player/level_visit_cave.h"
 #include "coop/player/level_visit_maps.h"
 #include "coop/player/level_visit_sky.h"
 #include "coop/player/players_registry.h"
@@ -51,6 +52,7 @@ namespace R  = ue_wrap::reflection;
 namespace E  = ue_wrap::engine;
 namespace OI = ue_wrap::object_index;
 namespace LVM = coop::level_visit_maps;
+namespace LVC = coop::level_visit_cave;
 namespace sg = ue_wrap::script_gate;
 namespace LI = ue_wrap::level_instance;
 
@@ -65,7 +67,7 @@ UE_FACT_FN(kRowCanBackrooms, "level_visit", L"mainGamemode_C", L"canBackrooms", 
 constexpr int kTagCanBackrooms = 0x4C564342;  // 'LVCB'
 
 // Where a visited map is put: far below the world, where nothing of the world reaches.
-constexpr ue_wrap::FVector kOrigin{0.f, 0.f, -60000.f};
+constexpr ue_wrap::FVector kOrigin{0.f, 0.f, LVM::kOriginZ};
 // A visitor this far from the map's origin, above it, came back by another way (the usual revive).
 constexpr float kBackCm = 40000.f;
 constexpr ULONGLONG kLoadBoundMs = 180000;
@@ -102,7 +104,7 @@ uint8_t g_gameMode = 0;    // and its game mode byte
 LVM::Kind g_kind = LVM::Kind::Clip;
 uint32_t g_limitSec = 0;   // the visit's own clock (a dimension with no way out), from the player's arrival
 ULONGLONG g_inAtMs = 0;
-bool g_endByClock = false;  // the clock ended it: the player wakes where a new player starts (the gate, or the bed)
+bool g_wakeAtSpot = false;  // the clock or a cave's eating ended it: the player wakes at the gate (the bed in a Bad Sun)
 // A death in a dimension: the place its revive puts the player (where the trip set off), until the revive takes it.
 bool g_deathHomePending = false;
 ue_wrap::FVector g_deathHome{};
@@ -158,19 +160,6 @@ void Teleport(void* player, const ue_wrap::FVector& at) {
 
 // Every actor of the world's own level (the level the local player is in): what the object index lists with that
 // outer, over the actor classes only (the walk skips every other class's instances, most of the object array).
-std::vector<void*> WorldLevelActors() {
-    struct Ctx { void* level; std::vector<void*> out; } c{R::OuterOf(Local()), {}};
-    if (!c.level) return {};
-    OI::ForEachClass([](void* ctx, void* cls, void*) {
-        if (!ue_wrap::world_instances::IsActorClass(cls)) return;
-        OI::ForEachInstance(cls, [](void* ctx2, void* o, int32_t) {
-            auto* k = static_cast<Ctx*>(ctx2);
-            if (R::OuterOf(o) == k->level && R::IsLive(o)) k->out.push_back(o);
-        }, ctx);
-    }, &c);
-    return c.out;
-}
-
 void* HeldActor(void* me) {
     static int32_t sOff = -2;
     if (sOff == -2) sOff = me ? R::FindPropertyOffset(R::ClassOf(me), L"holding_actor") : -2;
@@ -291,7 +280,7 @@ sg::Verdict OnLoadLevelPre(const sg::Call& call) {
     const R::FName level = *reinterpret_cast<const R::FName*>(call.locals + sLevelOff);
     void* author = *reinterpret_cast<void* const*>(call.locals + sAuthorOff);
     // A dimension's own way out (a trip its map asks for, to the world or the menu) is the visit's end: home.
-    if (g_phase != Phase::None && g_kind == LVM::Kind::Dimension && FromVisitedMap(author)) {
+    if (g_phase != Phase::None && g_kind != LVM::Kind::Clip && FromVisitedMap(author)) {
         g_endBy += L", loadLevel(" + R::ToString(level) + L") from " + R::ClassNameOf(author);
         g_endIsDeath.store(true);
         g_endAsked.store(true);
@@ -299,7 +288,7 @@ sg::Verdict OnLoadLevelPre(const sg::Call& call) {
     }
     const LVM::Spec* spec = VisitSpec(level);
     if (!spec) return sg::Verdict::Run;
-    const bool dim = spec->kind == LVM::Kind::Dimension;
+    const bool dim = spec->kind != LVM::Kind::Clip;
     // A copy cannot author a trip (a copy is never the view target and its actor tick is off), but the visited map's
     // placed player can: it ticks the clip chain as the player does and holds the view until it is taken. So the author
     // is judged by ownership: a player that is not this machine's own is refused, and only its own player's call goes on.
@@ -375,10 +364,11 @@ sg::Verdict OnLoadLevelPre(const sg::Call& call) {
             g_subArea = *reinterpret_cast<const R::FName*>(static_cast<uint8_t*>(gi) + offSub);
             if (clearSub) *reinterpret_cast<R::FName*>(static_cast<uint8_t*>(gi) + offSub) = R::FName{};
         }
+        if (spec->kind == LVM::Kind::Cave) g_subArea = R::FName{}, LVM::ClearSubArea();
         g_controller = E::GetController(me);  // the placed player takes it as its level begins play: kept now
         coop::death_revive::ClearBlackScreenNow();
         g_worldActors.clear();
-        for (void* a : WorldLevelActors()) g_worldActors.insert(a);
+        for (void* a : LVM::LevelActors(R::OuterOf(Local()))) g_worldActors.insert(a);
         g_carried = HeldActor(me);
         LVM::HoldFallRescue(me);
         g_carriedClass = g_carried ? R::ClassOf(g_carried) : nullptr;
@@ -475,7 +465,7 @@ void Finish(bool revive, const wchar_t* why) {
     if (gi && offFlag >= 0) *(static_cast<uint8_t*>(gi) + offFlag) = 0;
     const int32_t offPass = GiOffset(L"NewVar_6");
     if (gi && offPass >= 0) ue_wrap::field_io::WriteFStringField(gi, offPass, g_pass);
-    if (g_kind == LVM::Kind::Dimension) {
+    if (g_kind != LVM::Kind::Clip) {
         const int32_t offOpt = GiOffset(L"NewVar_1"), offSub = GiOffset(L"subArea");
         if (gi && offOpt >= 0) ue_wrap::field_io::WriteFStringField(gi, offOpt, g_option);
         if (gi && offSub >= 0) *reinterpret_cast<R::FName*>(static_cast<uint8_t*>(gi) + offSub) = g_subArea;
@@ -492,7 +482,7 @@ void Finish(bool revive, const wchar_t* why) {
     void* held = HeldActor(me);
     const bool carriedGone = g_carried && !R::IsLive(g_carried);
     void* dropped = nullptr;
-    for (void* a : WorldLevelActors()) {
+    for (void* a : LVM::LevelActors(R::OuterOf(Local()))) {
         ue_wrap::FVector at{};
         void* parent = nullptr;
         if (a == me || a == held || g_worldActors.count(a) || !E::TryGetActorLocation(a, at) || at.Z >= kVisitFloorZ ||
@@ -522,13 +512,13 @@ void Finish(bool revive, const wchar_t* why) {
     // A dimension's end is no death: the player goes back where it set off (the game's next launch continues there).
     // A ragdolled player (sl_place drops its arrival in one) is stood up first, on the map's floor: the teleport moves
     // the capsule only, and the ragdoll's recovery would put it back with the body below the world.
-    const bool home = revive && g_kind == LVM::Kind::Dimension && (g_endByClock || !HomeOff());
+    const bool home = revive && g_kind != LVM::Kind::Clip && (g_wakeAtSpot || !HomeOff());
     ue_wrap::FVector to = g_home;
-    if (home && g_endByClock && !HomeOff()) {
+    if (home && g_wakeAtSpot && !HomeOff()) {
         const coop::shelter_spot::Target t = coop::shelter_spot::WakeSpot(me);
         to = {t.x, t.y, t.z};
     }
-    g_endByClock = false;
+    g_wakeAtSpot = false;
     bool ragdoll = false, dead = false;
     if (home && me && E::ReadMainPlayerRagdollState(me, ragdoll, dead) && ragdoll)
         UE_LOGI("level_visit: the visitor was ragdolled -- stood up before it goes home (ok=%d)",
@@ -663,6 +653,7 @@ void Install(coop::net::Session* session) {
                 "player's alone");
     }
     if (!g_quitHooked) HookQuitGame();
+    LVC::Install();
     static bool s_listening = false;
     if (!s_listening) {
         s_listening = true;
@@ -721,16 +712,22 @@ void Tick() {
                 start.X, start.Y, start.Z);
         return;
     }
+    if (const LVC::Sleep sl = LVC::TakeSleep(); sl != LVC::Sleep::None) {
+        g_wakeAtSpot = sl == LVC::Sleep::Eaten;
+        Finish(true, sl == LVC::Sleep::Eaten ? L"eaten in the cave" : L"kicked out of the cave");
+        if (sl == LVC::Sleep::Kicked) LVC::BreatherBehind(me, g_session.load(std::memory_order_acquire));
+        return;
+    }
     if (g_limitSec && ::GetTickCount64() - g_inAtMs > g_limitSec * 1000ULL) {
         g_endBy += L", the visit's " + std::to_wstring(g_limitSec) + L" s";
-        g_endByClock = true;
+        g_wakeAtSpot = true;
         return Finish(true, L"the dimension's time");
     }
     // A death in a dimension is its way out, as in the game (the next launch continues from the trip's save): the visit
     // ends at once and the revive puts the player where it set off.
     bool ragdoll = false, dead = false;
     const bool haveState = me && E::ReadMainPlayerRagdollState(me, ragdoll, dead);
-    if (haveState && dead && g_kind == LVM::Kind::Dimension && !HomeOff()) {
+    if (haveState && dead && g_kind != LVM::Kind::Clip && !HomeOff()) {
         g_deathHome = g_home;
         g_deathHomePending = true;
         return Finish(false, L"a death in the dimension");
@@ -772,6 +769,8 @@ bool InVisitedMap(void* actor) {
 
 bool Visiting() { return VisitUnderway(); }
 
+bool ReturnSpot(float& x, float& y, float& z) { return g_phase != Phase::None && (x = g_home.X, y = g_home.Y, z = g_home.Z, true); }
+
 bool TakeDeathHome(float& x, float& y, float& z) {
     if (!g_deathHomePending) return false;
     g_deathHomePending = false;
@@ -782,7 +781,7 @@ bool TakeDeathHome(float& x, float& y, float& z) {
 }
 
 bool QuitHome() {
-    if (g_phase != Phase::In || g_kind != LVM::Kind::Dimension || HomeOff()) return false;
+    if (g_phase != Phase::In || g_kind == LVM::Kind::Clip || HomeOff()) return false;
     g_endBy += L", the pause menu's quit";
     g_endIsDeath.store(true);
     g_endAsked.store(true);

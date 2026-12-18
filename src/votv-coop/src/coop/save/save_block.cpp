@@ -2,6 +2,9 @@
 
 #include "coop/save/save_block.h"
 
+#include "coop/player/level_visit.h"
+#include "ue_wrap/actors/vitals.h"
+
 #include "coop/net/session.h"
 #include "ue_wrap/core/cached_obj_ref.h"
 #include "ue_wrap/core/log.h"
@@ -59,10 +62,14 @@ bool MirrorWorldIsCurrent() {
 // Cancelling returns false to the Blueprint save flow -- "the save did not happen", which is
 // honest -- and the on-disk .sav is never opened, so the client's pre-coop world save is preserved
 // byte for byte.
-bool WorldSaveGate(void* /*saveObject*/, const wchar_t* slotName) {
+bool WorldSaveGate(void* saveObject, const wchar_t* slotName) {
     coop::net::Session* s = g_session.load(std::memory_order_acquire);
     const bool client = s && s->running() && s->role() == coop::net::Role::Client;
-    if (!client && !MirrorWorldIsCurrent()) return true;
+    if (!client && !MirrorWorldIsCurrent()) {
+        // The host in a visited map is saved where it goes back to (a cave's entrance): a reload starts it there.
+        if (float x, y, z; coop::level_visit::ReturnSpot(x, y, z)) ue_wrap::vitals::WritePlayerTransform(saveObject, x, y, z, 0.f);
+        return true;
+    }
     LogBlockedSave(slotName);
     return false;
 }

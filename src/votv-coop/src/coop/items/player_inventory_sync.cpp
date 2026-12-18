@@ -9,6 +9,7 @@
 #include "coop/items/item_contents.h"
 #include "coop/items/player_profile.h"
 #include "coop/player/player_profile_store.h"
+#include "coop/player/level_visit.h"
 #include "coop/player/players_registry.h"
 #include "coop/net/protocol.h"
 #include "coop/net/session.h"
@@ -125,6 +126,11 @@ coop::player_profile::Pose g_standingPose;
 void SampleStandingPose() {
     void* pawn = coop::players::Registry::Get().Local();
     if (!pawn) return;
+    // In a visited map the player stands where it goes back to: a rejoin starts there (a cave's entrance).
+    if (float x, y, z; coop::level_visit::ReturnSpot(x, y, z)) {
+        g_standingPose = {x, y, z, g_standingPose.yaw, true};
+        return;
+    }
     bool ragdoll = false, dead = false;
     void* seat = nullptr;
     if (!ue_wrap::engine::ReadMainPlayerRagdollState(pawn, ragdoll, dead) || ragdoll || dead) return;

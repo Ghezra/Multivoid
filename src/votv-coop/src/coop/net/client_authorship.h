@@ -82,6 +82,7 @@ constexpr ClientAuthorship AuthorshipOf(ReliableKind k) {
     case ReliableKind::ChildPropHitAsk:
     case ReliableKind::PingAsk:
     case ReliableKind::EvilEndDone:
+    case ReliableKind::CaveBreatherAsk:
     case ReliableKind::GlueAsk:
     case ReliableKind::CoverIntent:
     case ReliableKind::FireExtIntent:

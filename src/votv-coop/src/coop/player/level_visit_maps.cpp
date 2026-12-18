@@ -7,6 +7,8 @@
 #include "ue_wrap/core/reflection.h"
 #include "ue_wrap/engine/engine.h"
 #include "ue_wrap/world/active_events.h"
+#include "ue_wrap/world/world_instances.h"
+#include "ue_wrap/world/world_singleton.h"
 
 #include <cwchar>
 #include <vector>
@@ -27,6 +29,7 @@ constexpr Spec kMaps[] = {
     {L"sl_poopDim", Kind::Dimension, nullptr, 300},   // prop_biotoilet_C; no way out
     {L"sl_goop", Kind::Dimension, nullptr, 300},      // puddle_C; no way out
     {L"sl_alexpdim", Kind::Dimension, nullptr, 0},    // skullzone_C
+    {L"sl_caves", Kind::Cave, nullptr, 0},            // subAreaTransition_C's Enter
 };
 
 // The live instances of `kind` (and its subclasses when `family`) whose outer is `level`.
@@ -91,6 +94,28 @@ bool HookInMap(float floorZ) {
                 k->found = true;
         }, &c);
     return c.found;
+}
+
+std::vector<void*> LevelActors(void* level) {
+    struct Ctx { void* level; std::vector<void*> out; } c{level, {}};
+    if (!level) return {};
+    OI::ForEachClass([](void* ctx, void* cls, void*) {
+        if (!ue_wrap::world_instances::IsActorClass(cls)) return;
+        OI::ForEachInstance(cls, [](void* ctx2, void* o, int32_t) {
+            auto* k = static_cast<Ctx*>(ctx2);
+            if (R::OuterOf(o) == k->level && R::IsLive(o)) k->out.push_back(o);
+        }, ctx);
+    }, &c);
+    return c.out;
+}
+
+void ClearSubArea() {
+    void* gi = ue_wrap::world_singleton::GameInstance();
+    if (!gi) return;
+    const int32_t sub = R::FindPropertyOffset(R::ClassOf(gi), L"subArea");
+    const int32_t objs = R::FindPropertyOffset(R::ClassOf(gi), L"loadObjects");
+    if (sub >= 0) *reinterpret_cast<R::FName*>(static_cast<uint8_t*>(gi) + sub) = R::FName{};
+    if (objs >= 0) *(static_cast<uint8_t*>(gi) + objs) = 0;
 }
 
 void HoldFallRescue(void* me) {

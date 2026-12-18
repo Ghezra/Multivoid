@@ -557,9 +557,9 @@ bool Return(const Plan& p, const Now& before) {
     // out (wait) wakes it at the shelter spot.
     const auto* dim = coop::level_visit_maps::Find(std::wstring(p.map.begin(), p.map.end()));
     coop::shelter_spot::Target t{coop::shelter_spot::Kind::None, before.at.X, before.at.Y, before.at.Z};
-    if (dim && dim->limitSec && p.end == "wait") OnGameThread([&t] { t = coop::shelter_spot::WakeSpot(Me()); });
+    if (dim && ((dim->limitSec && p.end == "wait") || p.end == "eaten")) OnGameThread([&t] { t = coop::shelter_spot::WakeSpot(Me()); });
     const float away = std::hypot(n.at.X - t.x, n.at.Y - t.y);
-    if (p.start == "call" && dim && dim->kind == coop::level_visit_maps::Kind::Dimension && away > 200.f)
+    if (p.start == "call" && dim && dim->kind != coop::level_visit_maps::Kind::Clip && away > 200.f)
         return Emit("back", Res::Fail, "the dimension's end left the player " + std::to_string(static_cast<int>(away)) +
                                            " cm from where it should wake");
     if (!viewed) return Emit("back", Res::Invalid, "back in the world the view did not settle on the player");

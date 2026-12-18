@@ -60,6 +60,7 @@ inline constexpr RefFn kRefFns[] = {
     {L"prop_grunt_C", L"ReceiveBeginPlay", L"prop_grunt_C.ReceiveBeginPlay", 0x6a2d5d90ab51fa2dull, 0x6b535d268fe786a7ull},
     {L"rorgraf_c", L"check", L"rorgraf_c.check", 0x0648bf3de2ac7cb6ull, 0xa34395a567390c8aull},
     {L"rufus_c", L"executeubergraph_rufus", L"rufus_c.executeubergraph_rufus", 0xd3c93c9d2749b427ull, 0x378b8ac69e3c9f90ull},
+    {L"sl_caves_c", L"sleeped", L"sl_caves_c.sleeped", 0x6a2d5d90ab51fa2dull, 0x900f56ce9ac3fdddull},
     {L"snowman_c", L"bndevt__snowman_body_k2node_componentboundevent_0_componenthitsignature__delegatesignature", L"snowman_c.bndevt__snowman_body_k2node_componentboundevent_0_componenthitsignature__delegatesignature", 0x28c5926c7d6d77e6ull, 0xcabc83d138353f99ull},
     {L"snowman_c", L"broken", L"snowman_c.broken", 0x6a2d5d90ab51fa2dull, 0xf911003533a85b84ull},
     {L"snowman_c", L"playerusedon", L"snowman_c.playerusedon", 0x2c4f0c15ebdccee4ull, 0x2ce1de14811642d4ull},

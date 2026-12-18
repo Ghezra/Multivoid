@@ -80,6 +80,9 @@ bool Visiting();
 // The pause menu's quit while this machine's player is in a dimension: the visit ends home on the next tick and the
 // quit is not a leave (coop/player/run_end_travel asks, game thread). False when no dimension visit takes it.
 bool QuitHome();
+// Where this machine's player goes back to from its visit under way (where it set off: a cave's entrance), for the
+// position a save or a profile records while it is down there. False with no visit. Game thread.
+bool ReturnSpot(float& x, float& y, float& z);
 // A death in a dimension ended the visit: where its revive puts the player (where the trip set off), taken once by
 // coop/player/death_revive in place of the bed. False when no such death is owed. Game thread.
 bool TakeDeathHome(float& x, float& y, float& z);

@@ -28,6 +28,7 @@
 #include "coop/world/agrav_sync.h"
 #include "coop/world/anomaly_ask.h"
 #include "coop/creatures/npc_montage_relay.h"
+#include "coop/player/level_visit_cave.h"
 
 #include "ue_wrap/core/log.h"
 
@@ -63,6 +64,17 @@ void DropWay(const net::Session::ReliableMessage& m) {
 
 bool HandleForkWorldEvent(net::Session& session, const net::Session::ReliableMessage& msg) {
     switch (msg.kind) {
+    case net::ReliableKind::CaveBreatherAsk: {  // CLIENT->HOST -- a cave's kick-out (coop/player/level_visit_cave)
+        if (session.role() != net::Role::Host || msg.senderPeerSlot < 1 || msg.payloadLen != sizeof(net::CaveBreatherPayload)) {
+            UE_LOGW("event_feed: CaveBreatherAsk dropped (role, sender slot %d or length %zu)", msg.senderPeerSlot,
+                    static_cast<size_t>(msg.payloadLen));
+            break;
+        }
+        net::CaveBreatherPayload p{};
+        std::memcpy(&p, msg.payload, sizeof(p));
+        ::coop::level_visit_cave::OnBreatherAsk(static_cast<uint8_t>(msg.senderPeerSlot), p.at, p.yaw);
+        break;
+    }
     case net::ReliableKind::CameraNameAsk:
     case net::ReliableKind::CameraNameState:
     case net::ReliableKind::TvCameraAsk:

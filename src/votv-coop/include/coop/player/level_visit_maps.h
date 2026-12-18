@@ -7,16 +7,21 @@
 // trip made before it left. In a session a dimension's end puts the player back where it set off,
 // as do the pause menu's quit and a death there. sl_goop and sl_poopDim have no way out in the game (the player quits or
 // dies, and continues from the trip's save), so a visit there ends by itself after five minutes, as the backrooms' own
-// clock ends a visit there. sl_caves is not one yet: its way in is not lib_C::loadLevel, so the trip stays refused.
+// clock ends a visit there. The caves (sl_caves, a Cave) are entered through lib_C::Load Level as Sub Area, which sets
+// the sub-area and then calls loadLevel: each player's own cave, its sleep handled by coop/player/level_visit_cave.
 
 #pragma once
 
 #include <cstdint>
 #include <string>
+#include <vector>
 
 namespace coop::level_visit_maps {
 
-enum class Kind : uint8_t { Clip, Dimension };
+enum class Kind : uint8_t { Clip, Dimension, Cave };
+
+// Where a visited map is put: far below the world, where nothing of the world reaches.
+inline constexpr float kOriginZ = -60000.f;
 
 struct Spec {
     const wchar_t* name;
@@ -37,6 +42,13 @@ void RemoveWorldDuplicates(void* level);
 // A grappling hook down in the visited map (below `floorZ`), for untitled_untitled's hook check: the world's own hooks
 // are found by that check too once the map is loaded in place, and only one in the map is the player's.
 bool HookInMap(float floorZ);
+
+// Every live actor whose outer is `level` (the actor classes only). Game thread.
+std::vector<void*> LevelActors(void* level);
+
+// The game instance's sub-area and objects flag as the main world holds them (None, false): the cave's entrance sets
+// them for the travel it no longer makes. Game thread.
+void ClearSubArea();
 
 // The events the visited `level` raised (its script calls lib_C::setEvent(true) on itself), ended as the game ends one.
 void EndLevelEvents(void* level);

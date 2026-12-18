@@ -34,7 +34,7 @@ inline constexpr uint32_t kMagic = 0x564D5450u;
 // This file is past the 1500-line hard cap and stays there: it is the single-feature exception the
 // rule names. One wire format, whose enum, payload structs and static_asserts are read together;
 // splitting it would put a kind's number in one file and its bytes in another.
-inline constexpr uint16_t kProtocolVersion = 451;
+inline constexpr uint16_t kProtocolVersion = 452;
 
 // The build line. Ghezra/Multivoid's builds are their own line, shown "bg283" where upstream's are "b283": its numbers
 // are minted apart from upstream's, so the same number names two different wires. A line build sets kLineBit, and
@@ -1911,6 +1911,10 @@ enum class ReliableKind : uint16_t {
     // HOST->CLIENT: a run-ending the host's copy of a world thing ran is this client's (coop/player/run_end_deliver): the
     // client plays its sting and ends its own run, revived at the gate. Never relayed. RunEndDeliverPayload.
     RunEndDeliver = 550,
+    // CLIENT->HOST: this client's player was kicked out of its own cave visit; the host spawns the antibreather behind it
+    // for a minute (coop/player/level_visit_cave), a synced NPC every peer sees. Never relayed; not pre-world.
+    // CaveBreatherPayload.
+    CaveBreatherAsk = 551,
     // CLIENT->HOST a glue point its player's glue bottle left on a prop (coop/props/joint_sync): the host judges it and
     // makes it on its copy of that prop, sent to all as GlueBorn. Never relayed; not pre-world. GlueBornPayload.
     GlueAsk = 484,
@@ -4280,6 +4284,13 @@ struct PingAskPayload {
     float at[3];  // 12 -- the point, world cm
 };
 static_assert(sizeof(PingAskPayload) == 12, "PingAskPayload must be 12 bytes");
+
+// Where the antibreather of a cave's kick-out stands (CaveBreatherAsk): world cm, and its yaw in degrees.
+struct CaveBreatherPayload {
+    float at[3];  // 12
+    float yaw;    // 4
+};
+static_assert(sizeof(CaveBreatherPayload) == 16, "CaveBreatherPayload must be 16 bytes");
 
 // A player's ping, the host's word (Ping).
 struct PingPayload {
