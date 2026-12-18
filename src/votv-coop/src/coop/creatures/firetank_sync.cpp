@@ -120,10 +120,11 @@ void Show(const N::EventCuePayload& p, bool on) {
 
 void Install(N::Session* session) {
     g_session.store(session, std::memory_order_release);
-    if (!g_watched && session && session->role() == N::Role::Host &&
-        !(g_watched = sg::WatchName(kRowActivate, kTagActivate, nullptr, &OnActivatePost)))
-        UE_LOGE("firetank: the gate took no watch on a flamethrower's Activate");
-    else if (g_watched) UE_LOGI("firetank: a flamethrower's Activate is watched");
+    // Install runs every pump tick: the watch is taken, and said, once.
+    if (g_watched || !session || session->role() != N::Role::Host) return;
+    g_watched = sg::WatchName(kRowActivate, kTagActivate, nullptr, &OnActivatePost);
+    if (g_watched) UE_LOGI("firetank: a flamethrower's Activate is watched");
+    else if (static bool said = false; !said && (said = true)) UE_LOGE("firetank: the gate took no watch on a flamethrower's Activate");
 }
 
 void Tick() {
