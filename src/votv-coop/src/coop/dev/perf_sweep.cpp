@@ -3,6 +3,7 @@
 #include "coop/dev/perf_sweep.h"
 
 #include "coop/config/config.h"
+#include "coop/dev/event_trigger.h"
 #include "coop/element/registry.h"
 #include "coop/net/net_stats.h"
 #include "coop/net/protocol.h"
@@ -20,6 +21,7 @@
 #include <cmath>
 #include <cstdlib>
 #include <cstdint>
+#include <cstdio>
 #include <fstream>
 #include <string>
 #include <vector>
@@ -37,6 +39,7 @@ constexpr uint64_t kBaseMs = 30000;       // the baseline before the first spawn
 constexpr uint64_t kGroupMs = 8000;       // one prop group's window: its spawn, then its settle
 constexpr uint64_t kNpcMs = 10000;        // one creature class's window
 constexpr uint64_t kHoldMs = 60000;       // everything standing
+constexpr uint64_t kEventMsDefault = 60000;  // one event's window (VOTVCOOP_PERF_EVENT_MS)
 constexpr size_t kGroupSizeDefault = 20;
 // VOTVCOOP_PERF_FIRST and VOTVCOOP_PERF_GROUP: the first prop class and the group size, to walk a stretch of the list
 // one class at a time (each named before its spawn, so a spawn that takes the game down names its class).
@@ -75,6 +78,9 @@ size_t g_nextProp = 0, g_nextNpc = 0, g_spawned = 0, g_failed = 0;
 uint64_t g_nextAt = 0;
 ue_wrap::FVector g_origin{};
 bool g_done = false;
+// VOTVCOOP_PERF_EVENTS: event_trigger rows by name, comma-separated, fired one at a time after the props and creatures.
+std::vector<std::string> g_events;
+size_t g_nextEvent = 0;
 uint64_t g_lastSent = 0, g_lastRecv = 0;
 
 void LoadClasses() {
@@ -118,6 +124,18 @@ void HostSweep(uint64_t t) {
             g_props.resize((std::min)(g_props.size(), g_nextProp + count));
             g_npcs.clear();
         }
+        {
+            const std::string list = coop::config::ReadEnv("VOTVCOOP_PERF_EVENTS");
+            size_t from = 0;
+            while (from <= list.size() && !list.empty()) {
+                const size_t comma = list.find(',', from);
+                const std::string name = list.substr(from, comma == std::string::npos ? std::string::npos : comma - from);
+                if (!name.empty()) g_events.push_back(name);
+                if (comma == std::string::npos) break;
+                from = comma + 1;
+            }
+            if (!g_events.empty()) UE_LOGI("[SWEEP] host: %zu event(s) to fire", g_events.size());
+        }
         void* const me = coop::players::Registry::Get().Local();
         if (me) E::TryGetActorLocation(me, g_origin);
         // The grid starts 3 m off the host, toward +x and +y.
@@ -159,6 +177,18 @@ void HostSweep(uint64_t t) {
                 at.X, at.Y, at.Z);
         ++g_nextNpc;
         g_nextAt = t + kNpcMs;
+        return;
+    }
+    if (g_nextEvent < g_events.size()) {
+        const std::string& name = g_events[g_nextEvent];
+        const coop::dev::event_trigger::EventInfo* row = nullptr;
+        for (const auto& ev : coop::dev::event_trigger::Events())
+            if (name == ev.name) { row = &ev; break; }
+        const bool fired = row && coop::dev::event_trigger::Trigger(*row);
+        g_phase = "ev_" + name;
+        UE_LOGI("[SWEEP] group %s: %s", g_phase.c_str(), !row ? "NO SUCH EVENT" : fired ? "fired" : "NOT fired");
+        ++g_nextEvent;
+        g_nextAt = t + EnvSize("VOTVCOOP_PERF_EVENT_MS", kEventMsDefault);
         return;
     }
     if (g_phase != "hold") {
@@ -217,7 +247,7 @@ void Mix(bool host, uint64_t t) {
             static_cast<unsigned long long>(t / 1000u), g_phase.c_str(), total / secs, named / secs, out.c_str());
 }
 
-void Sample1s(bool host, uint64_t t) {
+void Sample1s(coop::net::Session& session, bool host, uint64_t t) {
     LARGE_INTEGER now{};
     ::QueryPerformanceCounter(&now);
     if (g_s.haveLast) {
@@ -234,12 +264,16 @@ void Sample1s(bool host, uint64_t t) {
     coop::net::net_stats::Get(ns);
     const double secs = static_cast<double>(t - g_s.secondAt) / 1000.0;
     const coop::element::Registry& reg = coop::element::Registry::Get();
+    char rtt[64] = {};
+    int at = 0;
+    for (int slot = 0; slot < 4 && at < static_cast<int>(sizeof(rtt)) - 8; ++slot)
+        at += std::snprintf(rtt + at, sizeof(rtt) - at, "%s%d", slot ? "/" : "", session.rttMsForSlot(slot));
     UE_LOGI("[SWEEP] %s t=%llu phase=%s fps=%.0f mean=%.2fms worst=%.1fms elements host=%zu local=%zu out=%.0fB/s "
-            "in=%.0fB/s peers=%d",
+            "in=%.0fB/s peers=%d rtt=%s",
             host ? "host" : "client", static_cast<unsigned long long>(t / 1000u), g_phase.c_str(), g_s.frames / secs,
             g_s.frames ? g_s.sumMs / g_s.frames : 0.0, g_s.worstMs, reg.HostCount(), reg.LocalCount(),
             static_cast<double>(ns.bytesSent - g_lastSent) / secs, static_cast<double>(ns.bytesRecv - g_lastRecv) / secs,
-            ns.peers);
+            ns.peers, rtt);
     g_lastSent = ns.bytesSent;
     g_lastRecv = ns.bytesRecv;
     g_s.secondAt = t;
@@ -297,7 +331,7 @@ void Tick(coop::net::Session* session) {
     const uint64_t t = now - g_startAt;
     const bool host = session->role() == coop::net::Role::Host;
     if (host) HostSweep(t);
-    Sample1s(host, t);
+    Sample1s(*session, host, t);
     Mix(host, t);
     Kinds(host, t);
 }

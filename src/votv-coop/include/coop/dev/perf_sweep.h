@@ -7,7 +7,9 @@
 // 40 m off, all kept, then a hold with everything standing. Each peer logs once a second (`[SWEEP]`): its frames that
 // second, the mean and worst frame, the host and local element counts, its wire bytes out and in, and the phase it is
 // in; the host also logs each group's classes (`[SWEEP] group`). Every 10 s each peer also logs the reliable kinds and
-// stream types it spent the most wire bytes on, by their numbers.
+// stream types it spent the most wire bytes on, by their numbers. The second's line also carries `rtt=`: each of slots 0-3's
+// round trip as this peer's link reports it (-1: none). VOTVCOOP_PERF_EVENTS (event_trigger rows by name, comma-separated)
+// fires each after the creatures, one per VOTVCOOP_PERF_EVENT_MS (60 s), as the phase `ev_<name>`.
 #pragma once
 
 namespace coop::net {
