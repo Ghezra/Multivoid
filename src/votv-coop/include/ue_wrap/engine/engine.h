@@ -144,6 +144,10 @@ bool SetActorRotation(void* actor, const FRotator& rotation);
 // `teleport` false: a plain move (bodies that simulate get the move as velocity); true: the physics state is teleported.
 bool SetActorLocationAndRotation(void* actor, const FVector& location, const FRotator& rotation, bool teleport = true);
 
+// AActor::WasRecentlyRendered(tolerance): any of the actor's primitives drawn within `tolerance` seconds, into `rendered`.
+// One engine call through a stack frame read once. False when it could not be asked. Game thread.
+bool WasRecentlyRendered(void* actor, float tolerance, bool& rendered);
+
 // USceneComponent::K2_GetComponentRotation (world); zero on failure. Game thread.
 FRotator GetComponentWorldRotation(void* component);
 

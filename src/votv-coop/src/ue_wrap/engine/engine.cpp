@@ -546,6 +546,35 @@ bool SetActorLocationAndRotation(void* actor, const FVector& location, const FRo
     return frame[s.ret] != 0;
 }
 
+bool WasRecentlyRendered(void* actor, float tolerance, bool& rendered) {
+    rendered = false;
+    if (!actor || !ResolveActorFns()) return false;
+    struct Frame {
+        void* fn = nullptr;
+        int32_t tol = -1, ret = -1;
+        bool tried = false;
+    };
+    static Frame s;
+    constexpr int32_t kBytes = 64;
+    if (!s.tried) {
+        s.tried = true;
+        void* const fn = R::FindFunction(g_actorClass, L"WasRecentlyRendered");
+        const int32_t bytes = fn ? R::FunctionFrameSize(fn) : -1;
+        if (fn && bytes > 0 && bytes <= kBytes) {
+            s.tol = R::FindParamOffset(fn, L"Tolerance");
+            s.ret = R::FindParamOffset(fn, L"ReturnValue");
+            if (s.tol >= 0 && s.ret >= 0 && s.tol + 4 <= bytes && s.ret < bytes) s.fn = fn;
+        }
+        if (!s.fn) UE_LOGW("engine: AActor::WasRecentlyRendered unread -- no render test");
+    }
+    if (!s.fn) return false;
+    alignas(16) uint8_t frame[kBytes]{};
+    std::memcpy(frame + s.tol, &tolerance, sizeof(tolerance));
+    if (!R::CallFunction(actor, s.fn, frame)) return false;
+    rendered = frame[s.ret] != 0;
+    return true;
+}
+
 bool SetActorScale3D(void* actor, const FVector& scale) {
     if (!actor || !ResolveActorFns() || !g_setScaleFn) {
         UE_LOGE("engine: SetActorScale3D unresolved (fn=%p)", g_setScaleFn);

@@ -42,6 +42,7 @@
 #include "ue_wrap/core/sdk_profile.h"  // NpcClass_Wisp, NpcClass_GeomOcta, NpcClass_Deer (the mirrors that keep their actor tick)
 #include "ue_wrap/core/types.h"
 
+#include <iterator>
 #include <unordered_map>
 #include <chrono>
 #include <cmath>
@@ -738,10 +739,17 @@ void TickClientNpcs() {
         const bool sum = ue_wrap::walk_sum::On();
         // A copy is moved in the engine every frame within kNearCm of this machine's player, every 2nd frame out to
         // kFarCm and every 4th past it, staggered by its id: moving a creature costs the engine ~100-150 us however it
-        // is called, and a horde far off is not worth a frame. Its interpolation still advances every frame.
-        constexpr float kNearCm = 3000.f, kFarCm = 6000.f;
+        // is called, and a horde far off is not worth a frame. A copy this machine has not drawn in kSeenSec (behind
+        // the player, behind a wall) is moved every 4th frame too, unless within kCloseCm. Whether it was drawn is asked
+        // every kSeenEvery frames, staggered. Its interpolation still advances every frame.
+        constexpr float kNearCm = 3000.f, kFarCm = 6000.f, kCloseCm = 1000.f, kSeenSec = 0.25f;
+        constexpr uint32_t kSeenEvery = 8;
+        struct Seen { bool drawn = true; uint32_t frame = 0; };
+        static std::unordered_map<uint32_t, Seen> s_seen;
         static uint32_t s_frame = 0;
         ++s_frame;
+        if (s_frame % 600 == 0)
+            for (auto it = s_seen.begin(); it != s_seen.end();) it = s_frame - it->second.frame > 600 ? s_seen.erase(it) : std::next(it);
         ue_wrap::FVector me{};
         void* const local = coop::players::Registry::Get().Local();
         const bool haveMe = local && ue_wrap::engine::TryGetActorLocation(local, me);
@@ -752,8 +760,17 @@ void TickClientNpcs() {
                 const ue_wrap::FVector at = el->TargetPosition();
                 const float dx = at.X - me.X, dy = at.Y - me.Y, dz = at.Z - me.Z;
                 const float d2 = dx * dx + dy * dy + dz * dz;
-                const uint32_t every = d2 <= kNearCm * kNearCm ? 1u : d2 <= kFarCm * kFarCm ? 2u : 4u;
-                apply = ((s_frame + static_cast<uint32_t>(el->GetId())) % every) == 0;
+                uint32_t every = d2 <= kNearCm * kNearCm ? 1u : d2 <= kFarCm * kFarCm ? 2u : 4u;
+                const uint32_t id = static_cast<uint32_t>(el->GetId());
+                Seen& seen = s_seen[id];
+                seen.frame = s_frame;
+                if ((s_frame + id) % kSeenEvery == 0)
+                    if (void* const a = el->GetActor()) {
+                        bool drawn = true;
+                        if (ue_wrap::engine::WasRecentlyRendered(a, kSeenSec, drawn)) seen.drawn = drawn;
+                    }
+                if (!seen.drawn && d2 > kCloseCm * kCloseCm) every = 4u;
+                apply = ((s_frame + id) % every) == 0;
             }
             if (!sum) { el->Tick(apply); continue; }
             const auto t0 = std::chrono::steady_clock::now();

@@ -182,10 +182,14 @@ void SetMoving(Doll& d) {
     if (!d.moving) d.still = ::GetTickCount64();
     d.moving = true;
 }
+// A move worth a message: kMoveCm or kTurnDeg past the last sent. A client corrects its copy only past kStrayCm, so a body's
+// settling twitch (a centimetre at a time, for seconds) is no message, and a rest still lands within kStrayCm.
+constexpr float kMoveCm = 10.f, kTurnDeg = 5.f;
+static_assert(kMoveCm < kStrayCm, "a move the host does not send must stay inside the client's correction");
 bool Moved(const Doll& s, const ue_wrap::FVector& at, const ue_wrap::FRotator& rot) {
     const float dx = at.X - s.at.X, dy = at.Y - s.at.Y, dz = at.Z - s.at.Z;
-    return dx * dx + dy * dy + dz * dz > 1.f || std::fabs(rot.Yaw - s.rot.Yaw) > 1.f || std::fabs(rot.Pitch - s.rot.Pitch) > 1.f ||
-           std::fabs(rot.Roll - s.rot.Roll) > 1.f;
+    return dx * dx + dy * dy + dz * dz > kMoveCm * kMoveCm || std::fabs(rot.Yaw - s.rot.Yaw) > kTurnDeg ||
+           std::fabs(rot.Pitch - s.rot.Pitch) > kTurnDeg || std::fabs(rot.Roll - s.rot.Roll) > kTurnDeg;
 }
 N::DollPosePayload Make(const std::wstring& key, const ue_wrap::FVector& at, const ue_wrap::FRotator& rot, uint8_t flags,
                         void* doll = nullptr) {
