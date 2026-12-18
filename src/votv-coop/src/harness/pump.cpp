@@ -7,6 +7,9 @@
 #include "coop/props/constraint_ties.h"
 #include "coop/props/prop_key_index.h"
 #include "coop/dev/class_lifetime_probe.h"
+#include "coop/dev/class_load_probe.h"
+#include "coop/dev/class_ready_drill.h"
+#include "coop/dev/nameplate_probe.h"
 #include "coop/element/class_load_wait.h"
 #include "coop/session/world_load_episode.h"
 #include "ue_wrap/core/class_resolve.h"
@@ -21,6 +24,7 @@
 #include "coop/dev/host_window_drill.h"
 #include "coop/dev/join_abort_drill.h"
 #include "coop/dev/join_minimized_drill.h"
+#include "coop/dev/mod_settings_drill.h"
 #include "coop/dev/world_singleton_parity.h"
 #include "coop/input/game_window_proc.h"
 #include "coop/input/input_owner.h"
@@ -35,6 +39,7 @@
 #include "coop/session/net_pump.h"
 #include "coop/session/shutdown.h"
 #include "ui/cheat_event_binds.h"
+#include "ui/mod_settings/mod_settings.h"
 
 #include <windows.h>
 
@@ -141,6 +146,14 @@ void TickFrameTail() {
     coop::dev::function_lookup_parity::Tick();
     // [dev] Whether a class and its functions outlive the world that loaded them; a latched read when off.
     coop::dev::class_lifetime_probe::Tick();
+    // [dev] When each class was listed, read loaded, and met its default object and first instance, from the first tick to a world;
+    // a latched read when off.
+    coop::dev::class_load_probe::Tick();
+    // [dev] The class-ready drill's travel arm, after the session it began in has ended; a latched read when off.
+    coop::dev::class_ready_drill::OnFrameTail();
+    // [dev] What a native nameplate would draw and cost (a measure beside the ImGui plate), at the menu or in a world; a latched
+    // enum read when off.
+    coop::dev::nameplate_probe::Tick();
     // [dev] Every keyed Init body the script gate sees; a latched read when off.
     coop::dev::init_seam_probe::Tick();
     // [dev] The rig's asset folder written after each of the game's two copies of it (a gamemode's begin play, lib_C::setSettings); a latched read when the row is unset.
@@ -163,6 +176,11 @@ void TickFrameTail() {
     // [dev] The hosting window drill's wait for the world it hosts, which the menu tick does not outlive; one enum read
     // when it is not waiting.
     coop::dev::host_window_drill::OnFrameTail();
+    // The mod's settings rows in the game's settings screen: the watches, once, and the sections added to a screen that has started.
+    ui::mod_settings::OnFrameTail();
+    // [dev] The mod-settings drill: opens the game's settings screen and drives the
+    // presses of its rows and buttons; a latched read when the row is off.
+    coop::dev::mod_settings_drill::OnFrameTail();
     // The one subclass of the game window (close signals, hotkeys, native text fields): found and
     // followed here, in session or out of one, with no present needed.
     coop::input::game_window_proc::Tick();

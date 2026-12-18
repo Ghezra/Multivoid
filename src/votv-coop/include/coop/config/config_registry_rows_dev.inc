@@ -706,35 +706,15 @@ CFG_FLAG(native_click_probe, "native_click_probe", "dev", false, "VOTVCOOP_NATIV
     "native browser panel, one at a time, clicks them by posted mouse messages (the OS "
     "cursor is untouched) and removes them. Reads whether a delegate bound to our button "
     "catches 5 of 5 clicks (and 0 with no bind), and whether the click alone focuses the "
-    "box so posted characters land in it.")
+    "box so posted characters land in it. Its last arm, aim, moves a small button over "
+    "nine places of the window and counts the clicks that land at the drills' own aim "
+    "and at two points computed from the viewport.")
 CFG_FLAG(drill_cursor, "drill_cursor", "dev", false, "VOTVCOOP_DRILL_CURSOR",
     "Test instrument: while a drill holds its posted-mouse pointer, the game's cursor "
     "reads (user32 GetCursorPos) answer that point instead of the OS cursor, so Slate "
     "hovers and completes a click on a posted press and release. The real cursor is "
     "never moved. Needed by native_click_probe's OnClicked count and any drill that "
     "clicks a real button.")
-CFG_FLAG(multiplayer_click_drill, "multiplayer_click_drill", "dev", false, "VOTVCOOP_MULTIPLAYER_CLICK_DRILL",
-    "Diagnostic drill, solo at the main menu, with drill_cursor on: walks a posted pointer onto "
-    "the MULTIPLAYER button, presses and releases it, and says "
-    "`rig: VERDICT multiplayer-click PASS` when the server browser opens on the button's own "
-    "click, FAIL when it stays closed after the release.")
-CFG_FLAG(multiplayer_click_bind_off, "multiplayer_click_bind_off", "dev", false,
-    "VOTVCOOP_MULTIPLAYER_CLICK_BIND_OFF",
-    "The multiplayer_click_drill's red arm: the MULTIPLAYER button is injected without binding "
-    "its click, so the posted click opens nothing and the drill says FAIL.")
-CFG_ENUM(text_field_drill, "text_field_drill", "dev", "off", "off|enter|escape", "VOTVCOOP_TEXT_FIELD_DRILL",
-    "Diagnostic drill, solo at the main menu, with drill_cursor on: opens the browser and its Direct connect window, "
-    "clicks the address box with a posted pointer, types 127.0.0.1:1 as posted characters and posts one key. 'enter' "
-    "says `rig: VERDICT text-field PASS` when the screen's confirm reads the typed address (and starts no connection), "
-    "FAIL when the Enter was read and none came. 'escape' says PASS when the box left the keyboard, kept its text and "
-    "the window stayed open with nothing confirmed. Writes nothing to the ini.")
-CFG_FLAG(text_field_commit_off, "text_field_commit_off", "dev", false, "VOTVCOOP_TEXT_FIELD_COMMIT_OFF",
-    "The text_field_drill's red arm: every native text box is built without catching its OnTextCommitted, so Enter and "
-    "Escape reach nobody and the drill says FAIL.")
-CFG_FLAG(text_field_escape_take_off, "text_field_escape_take_off", "dev", false,
-    "VOTVCOOP_TEXT_FIELD_ESCAPE_TAKE_OFF",
-    "The text_field_drill's red arm: a focused native text box that takes an Escape press does not record it, so the "
-    "screen reads the press's release as its own Escape and closes, and the escape arm says FAIL.")
 CFG_FLAG(native_ui_probe_write, "native_ui_probe_write", "dev", false,
     "VOTVCOOP_NATIVE_UI_PROBE_WRITE",
     "RUNG 1 of native_ui_probe, and it WRITES: adds a throwaway UUserWidget to the "
@@ -769,16 +749,30 @@ CFG_ENUM(browser_state_drill, "browser_state_drill", "dev", "off", "off|green|re
     "'red_block', 'red_hold', 'red_hide' and 'red_bound' "
     "(developer red arms, never set) switch off one fix each; each expects FAIL on its own leg. "
     "'rig: VERDICT browser-state'. Writes the switcher index.")
-CFG_ENUM(browser_filter_drill, "browser_filter_drill", "dev", "off", "off|green|red_incompatible|red_locked|red_ini|red_hint",
+CFG_ENUM(browser_filter_drill, "browser_filter_drill", "dev", "off", "off|green|tabs|row|red_incompatible|red_locked|red_ini|red_hint",
     "VOTVCOOP_BROWSER_FILTER_DRILL",
-    "Drill (solo, at the main menu, native browser on, browser_autoopen off, net.master_custom at a master that lists "
-    "incompatible and locked servers, e.g. tools/fake_master.py --mismatch-every): presses the browser's 'Hide "
+    "Drill (solo, at the main menu, native browser on, drill_cursor on, browser_autoopen off, net.master_custom at a master "
+    "that lists incompatible and locked servers, e.g. tools/fake_master.py --mismatch-every): presses the browser's 'Hide "
     "incompatible' and 'Hide locked' boxes with posted mouse messages and judges that each press leaves both boxes, "
     "the ini file's rows and the list as the master's own rows give. 'green' clears both first, then checks "
     "incompatible, unchecks it, checks locked and checks both, judging too that the status pane explains each box under "
-    "the pointer. The red arms (developer only, never set) each break one thing and expect FAIL on the first press that uses it: "
+    "the pointer. 'tabs' presses the master tab that is not chosen (its address must not be the production master: set "
+    "dev.public_master_override) and passes when it becomes the chosen one. 'row' presses the list's second row (the "
+    "master must list two servers or more) once the row reads hovered, and passes when it becomes the chosen one. The "
+    "red arms (developer only, never set) each break one thing and expect FAIL on the first press that uses it: "
     "red_incompatible and red_locked leave that box's servers in the list, red_ini skips the ini write, red_hint sets no "
-    "explanation. 'rig: VERDICT browser-filter'. Writes the two browser.hide_* rows.")
+    "explanation. 'rig: VERDICT browser-filter'. Writes the two browser.hide_* rows, and net.master in 'tabs'.")
+CFG_ENUM(connwords_drill, "connwords_drill", "dev", "off", "off|green|list|red_pane|red_list", "VOTVCOOP_CONNWORDS_DRILL",
+    "Drill of the connection words. 'green' (solo, at the main menu, native browser on, drill_cursor on, browser_autoopen off, "
+    "net.master_custom at tools/fake_master.py --conn-mix, an English interface): finds one shown row each of an Automatic game "
+    "with nobody in, an open-port game and an Automatic game with link counts, by the rows' data, reads each row's link cell, "
+    "presses it with posted mouse messages and reads the details pane's two lines, judging that Automatic shows no mark and no "
+    "counts, Open port shows its mark and Hosted with: Open port, and the counted game says what the host counted. "
+    "'rig: VERDICT connwords'. 'red_pane' (developer red arm, never set) takes the pane's mode word from the link counts "
+    "instead of the host's own mode and expects FAIL at the open-port row's pane. 'list' (two peers, on the host) judges the "
+    "five words of the player list and, after peer-world-ready, that the client's measured link reads Local network: "
+    "'rig: VERDICT connwords-list'. 'red_list' (developer red arm, never set) makes the player list's Local network word read "
+    "the old raw LAN and expects FAIL at the first word check. Writes nothing.")
 CFG_ENUM(f1_tour_drill, "f1_tour_drill", "dev", "off", "off|on|red_skip", "VOTVCOOP_F1_TOUR_DRILL",
     "Drill (the host, the client or both, driven by the rig's f1tour verb): after the peer's readiness line "
     "(the host's hosting, the client's joined) it opens the F1 menu and selects each pane the menu offers "

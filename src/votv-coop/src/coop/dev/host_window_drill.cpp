@@ -4,11 +4,13 @@
 
 #include "coop/config/config.h"
 #include "coop/config/config_registry.h"
+#include "coop/dev/drill_cursor.h"
 #include "coop/dev/host_window_mode_judge.h"
 #include "coop/dev/host_window_rules_judge.h"
 #include "coop/dev/posted_click.h"
 #include "host_window_drill_modes.h"  // co-located private header: the mode arms
 #include "host_window_drill_read.h"   // co-located private header: what the drill reads of the screen
+#include "host_window_drill_steps.h"  // co-located private header: the presses and steps, and their names
 #include "coop/session/rig_verdict.h"
 #include "coop/session/session_manager.h"
 #include "coop/text/utf8_codec.h"
@@ -70,7 +72,7 @@ constexpr int kShotLagTicks = 4;
 
 enum class Arm {
     Off, Green, RedRowShift, RedPreview, RulesExisting, RulesNew, RedRulesWriteOff, RedRulesField, ModeBoot, ModeClick,
-    RedModeStory, RedModeMapOff
+    RedModeStory, RedModeMapOff, SettingsClick
 };
 
 Arm WhichArm() {
@@ -87,6 +89,7 @@ Arm WhichArm() {
         if (s == "mode_click") return Arm::ModeClick;
         if (s == "red_mode_story") return Arm::RedModeStory;
         if (s == "red_mode_map_off") return Arm::RedModeMapOff;
+        if (s == "settings_click") return Arm::SettingsClick;
         return Arm::Off;
     }();
     return a;
@@ -99,65 +102,18 @@ bool ExistingArm() { return RulesArm() && WhichArm() != Arm::RulesNew; }
 // The mode arms host a new world in a game mode, set by the arm's own name or by a click on a pill.
 bool ModeArm() { return WhichArm() >= Arm::ModeBoot; }
 const char* Tag() { return RulesArm() ? kRulesTag : ModeArm() ? kModeTag : kTag; }
-// What is pressed, in order.
-enum class Press { Row, Backup, Next, StepBack, HostBack, RulesTab, RuleBool, RuleDifficulty, ConnDirect, Hidden, Host, Pill };
-
-enum class Step {
-    WaitReady, WaitBrowser, OpenHost, WaitHost, PickSave, Scroll, Aim, Down, Held, Up, Settled, WaitPreview, ShotLag,
-    WaitStepTwo, WaitClosed, WaitRules, WaitWorld, Done
-};
+using steps::Press;
+using steps::Step;
+using steps::StepWaits;
 
 // What follows a capture.
 enum class After { OpenHost, Backups, StepBack };
-
-const char* PressName(Press p) {
-    switch (p) {
-    case Press::Row:      return "the save row that holds a screenshot";
-    case Press::Backup:   return "a backup row";
-    case Press::Next:     return "Next";
-    case Press::StepBack: return "Back on step two";
-    case Press::HostBack: return "Back on the hosting window";
-    case Press::RulesTab: return "the World rules tab";
-    case Press::RuleBool: return "the row of the bool rule";
-    case Press::RuleDifficulty: return "the row of the difficulty rule";
-    case Press::ConnDirect: return "the Direct connection card";
-    case Press::Hidden:   return "the row that hides the session from the server browser";
-    case Press::Host:     return "Host on step two";
-    case Press::Pill:     return "the pill of a mode the game offers";
-    }
-    return "?";
-}
-
-std::string StepWaits(Step s, Press p) {
-    switch (s) {
-    case Step::WaitReady:   return "the MULTIPLAYER button to be injected";
-    case Step::WaitBrowser: return "the browser to show and lay out";
-    case Step::OpenHost:    return "the browser to close for the hosting window";
-    case Step::WaitHost:    return "the hosting window to show with the saves listed";
-    case Step::PickSave:    return "the save files to be read";
-    case Step::Scroll:      return "the chosen save's row to scroll into the list's view";
-    case Step::Aim:         return std::string("the posted pointer to be on ") + PressName(p);
-    case Step::Down:        return "the button-down message to be posted";
-    case Step::Held:        return "the screen to see the posted button down";
-    case Step::Up:          return "the button-up message to be posted";
-    case Step::Settled:     return std::string("the press on ") + PressName(p) + " to be read";
-    case Step::WaitPreview: return "the window to answer its screenshot request";
-    case Step::ShotLag:     return "the capture";
-    case Step::WaitStepTwo: return "step two to show";
-    case Step::WaitClosed:  return "the hosting window to close";
-    case Step::WaitRules:   return "the rules of the chosen world to be read";
-    case Step::WaitWorld:   return "the host's world to come up (rig: READY hosting)";
-    case Step::Done:        return "nothing";
-    }
-    return "?";
-}
 
 // Game thread only: Tick is called from the menu tick.
 Step         g_step = Step::WaitReady;
 uint64_t     g_stepMs = 0;   // when the current step began
 Press        g_press = Press::Row;
 PC::Aim      g_aim;
-uint32_t     g_clicksBefore = 0;     // the window's clicks read before this press
 uint64_t     g_rev0 = 0;             // the save scan's revision when the window was asked for
 int          g_emptyTicks = 0;
 int          g_shotTicks = 0;
@@ -254,9 +210,12 @@ void* TargetOf(Press p) {
     return nullptr;
 }
 
+// The red arm aims at a point beside the row, which keeps no rect for the press to check.
+bool AimsAtPoint() { return g_press == Press::Row && WhichArm() == Arm::RedRowShift; }
+
 PC::Aimed AimAtPress() {
     void* target = TargetOf(g_press);
-    if (g_press != Press::Row || WhichArm() != Arm::RedRowShift) return PC::AimAtWidget(g_aim, target);
+    if (!AimsAtPoint()) return PC::AimAtWidget(g_aim, target);
     // The red arm: one row up from the picked row's middle, which is never the picked save.
     ue_wrap::FVector2D tl{}, sz{};
     if (!target || !U::WidgetScreenRect(target, tl, sz) || sz.X < 1.f || sz.Y < 1.f) return PC::Aimed::Wait;
@@ -290,6 +249,7 @@ void RunAfter() {
 void StartModeArm() {
     const modes::Kind kind = WhichArm() == Arm::ModeBoot       ? modes::Kind::BootOrdinal
                              : WhichArm() == Arm::RedModeMapOff ? modes::Kind::Sandbox
+                             : WhichArm() == Arm::SettingsClick ? modes::Kind::Default
                                                                 : modes::Kind::Click;
     std::string why;
     switch (modes::Open(kind, why)) {
@@ -299,7 +259,25 @@ void StartModeArm() {
     }
 }
 
+// At `rig: READY hosting`: the session carries what the click on the Hidden row chose.
+void JudgeSettings() {
+    if (coop::session_manager::ListedState())
+        Finish(RV::Outcome::Fail, "the Hidden row was chosen by a click and the hosted session is listed");
+    else
+        Finish(RV::Outcome::Pass, "a click on the Hidden row and a click on Host hosted a session that is not listed");
+}
+
 }  // namespace
+
+bool SettingsBindOff() {
+    static const bool s = coop::config::ResolveFlag(::coop::config_registry::rows::host_settings_bind_off);
+    return s;
+}
+
+bool BindOff() {
+    static const bool s = coop::config::ResolveFlag(::coop::config_registry::rows::host_window_bind_off);
+    return s;
+}
 
 bool Disabled(Fix fix) {
     switch (fix) {
@@ -321,7 +299,8 @@ void OnFrameTail() {
 void OnMilestone(const char* milestone) {
     if (WhichArm() < Arm::RulesExisting || g_step != Step::WaitWorld || !milestone || std::strcmp(milestone, "hosting") != 0)
         return;
-    if (ModeArm()) MJ::OnHosting();
+    if (WhichArm() == Arm::SettingsClick) JudgeSettings();
+    else if (ModeArm()) MJ::OnHosting();
     else RJ::OnHosting();
 }
 
@@ -366,6 +345,13 @@ void Tick(void* menu, bool browserShown) {
     case Step::WaitReady:
         // The button is part of the way a player opens the browser, so it must exist before the browser opens.
         if (!coop::multiplayer_menu::IsInjectedInto(menu)) return;
+        // Every control the drill presses is a UButton, which completes a click only while Slate reads the held pointer
+        // through the drill's cursor.
+        coop::dev::drill_cursor::EnsureInstalled();
+        if (!coop::dev::drill_cursor::Installed()) {
+            Finish(RV::Outcome::Invalid, "the drill cursor is not installed: run with drill_cursor=1");
+            return;
+        }
         UE_LOGI("host-window: arm %d -- opening the browser the way the MULTIPLAYER button does",
                 static_cast<int>(WhichArm()));
         ui::server_browser_surface::Open();
@@ -435,9 +421,8 @@ void Tick(void* menu, bool browserShown) {
         // The row may sit below the list's view, where it has never been painted and so has no geometry (a zero rect). The
         // box's own ScrollWidgetIntoView works from the geometry it arranged, as a hand's jump of the scrollbar or the game's
         // own scroll-to does, and holds the request until it can honour it: it is asked once, when the list itself is laid
-        // out. The jump leaves the rows that were in view with the rects they last painted, which is the case the list's
-        // hit test (native_screen::ChildAtCursor) must answer for: this drill is its red. The press then waits for the row's
-        // rect to be inside the view and unchanged for two ticks, so a row still moving is never aimed at.
+        // out. The press then waits for the row's rect to be inside the view and unchanged for two ticks, so a row still
+        // moving is never aimed at.
         // The press's own list: the saves, or the rules of the chosen world.
         void* const row = TargetOf(g_press);
         void* const list = g_press == Press::Row ? HW::SaveListWidget() : HU::ListWidget();
@@ -471,23 +456,19 @@ void Tick(void* menu, bool browserShown) {
         switch (AimAtPress()) {
         case PC::Aimed::Wait:     return;
         case PC::Aimed::NoWindow: Finish(RV::Outcome::Invalid, "the game window was not found to post to"); return;
+        case PC::Aimed::Covered:  Finish(RV::Outcome::Invalid, PC::kCoveredText); return;
         case PC::Aimed::On:       Go(Step::Down); return;
         }
         return;
 
     case Step::Down:
-        g_clicksBefore = HW::ClicksHandled();
-        if (!PC::PostDown(g_aim)) {
-            Finish(RV::Outcome::Invalid, "the game window was not found to post to");
-            return;
+        switch (PC::PostDown(g_aim, AimsAtPoint() ? nullptr : TargetOf(g_press))) {
+        case PC::Pressed::Sent:     break;
+        case PC::Pressed::Moved:    Go(Step::Aim); return;
+        case PC::Pressed::NoWindow: Finish(RV::Outcome::Invalid, "the game window was not found to post to"); return;
         }
-        Go(Step::Held);
-        return;
-
-    case Step::Held:
-        // The release edge is a button seen down on one tick and up on a later one: the up is posted a tick after the
-        // screen has read the down.
-        if (!ui::native_pointer::LeftDown()) return;
+        // The release is posted on the next tick: the press is the drill's own state, and the messages reach the window in
+        // order.
         Go(Step::Up);
         return;
 
@@ -502,9 +483,10 @@ void Tick(void* menu, bool browserShown) {
     case Step::Settled:
         switch (g_press) {
         case Press::Row:
-            // The window's chrome reads the release in a tick of its own: the verdict is of what it did with the click.
-            if (HW::ClicksHandled() == g_clicksBefore) return;
+            // The row's click is raised inside the message that carries the release: the effect is judged first, and FAIL is
+            // said the moment that message has been handled and the chosen world is not the row's.
             if (HW::SelectedSlot() != g_rowSlot) {
+                if (!PC::ClickHandled(g_aim)) return;
                 // Said with the aim and the two slots: which save the click reached, where it was aimed, and for which row.
                 char said[320];
                 std::snprintf(said, sizeof(said),
@@ -528,9 +510,10 @@ void Tick(void* menu, bool browserShown) {
             return;
 
         case Press::Backup:
-            if (HW::ClicksHandled() == g_clicksBefore) return;
+            // FAIL is said the moment the row's click has been handled and that backup is not what Next would host.
             if (HW::TargetSlot() != g_backupSlot) {
-                Finish(RV::Outcome::Fail, "a click on a backup row did not make that backup what Next hosts");
+                if (PC::ClickHandled(g_aim))
+                    Finish(RV::Outcome::Fail, "a click on a backup row was handled and did not make that backup what Next hosts");
                 return;
             }
             UE_LOGI("host-window: the click on '%ls' made it what Next hosts", g_backupSlot.c_str());
@@ -539,7 +522,15 @@ void Tick(void* menu, bool browserShown) {
             return;
 
         case Press::Next:
-            if (HW::ClicksHandled() == g_clicksBefore) return;
+            // Slate raises Next's click inside the message that carries the release, so once that is handled the warning
+            // stands or step two has been asked for.
+            if (!PC::ClickHandled(g_aim)) return;
+            // Next's effect is the warning, or step two up, or the request for step two waiting for the menu's tick to
+            // show it: with none of the three the click did nothing.
+            if (!HS::IsOpen() && !HS::OpenPending() && !HW::VersionWarningUp()) {
+                Finish(RV::Outcome::Fail, "a click on Next was handled and neither step two nor the version warning came");
+                return;
+            }
             // A save of another game version stops the first Next at its warning; the second is "launch anyways".
             if (HW::VersionWarningUp() && g_nextPresses < 1) {
                 ++g_nextPresses;
@@ -551,20 +542,33 @@ void Tick(void* menu, bool browserShown) {
             return;
 
         case Press::StepBack:
-            // Back on step two hands the switcher to the hosting window.
-            if (HS::IsOpen() || !HW::IsOpen()) return;
+            // Back on step two hides it inside the message that carries the release, and hands the switcher to the hosting
+            // window: FAIL is said the moment that message has been handled and step two is still up.
+            if (HS::IsOpen()) {
+                if (PC::ClickHandled(g_aim))
+                    Finish(RV::Outcome::Fail, "a click on Back on step two was handled and step two is still open");
+                return;
+            }
+            if (!HW::IsOpen()) return;
             BeginPress(Press::HostBack);
             return;
 
         case Press::HostBack:
-            if (HW::ClicksHandled() == g_clicksBefore) return;
+            // Back on the hosting window hides it inside the message that carries the release.
+            if (HW::IsOpen()) {
+                if (PC::ClickHandled(g_aim))
+                    Finish(RV::Outcome::Fail, "a click on Back on the hosting window was handled and the window is still open");
+                return;
+            }
             Go(Step::WaitClosed);
             return;
 
         case Press::RulesTab:
-            if (HW::ClicksHandled() == g_clicksBefore) return;
+            // The tab's click is raised inside the message that carries the release: FAIL is said the moment it has been
+            // handled and the rules are not showing.
             if (!HU::Shown()) {
-                Finish(RV::Outcome::Fail, "a click on the World rules tab did not show the rules");
+                if (PC::ClickHandled(g_aim))
+                    Finish(RV::Outcome::Fail, "a click on the World rules tab was handled and did not show the rules");
                 return;
             }
             Go(Step::WaitRules);
@@ -572,7 +576,6 @@ void Tick(void* menu, bool browserShown) {
 
         case Press::RuleBool:
         case Press::RuleDifficulty: {
-            if (HW::ClicksHandled() == g_clicksBefore) return;
             const bool isBool = g_press == Press::RuleBool;
             GR::RuleField now;
             if (!HU::RuleNow(isBool ? g_boolKey : std::string("difficulty"), now)) {
@@ -580,8 +583,9 @@ void Tick(void* menu, bool browserShown) {
                 return;
             }
             if (isBool ? now.bval == g_boolWas : now.ival == g_diffWas) {
-                Finish(RV::Outcome::Fail, isBool ? "a click on the bool rule's row did not change the rule"
-                                                 : "a click on the difficulty row did not change the rule");
+                if (PC::ClickHandled(g_aim))
+                    Finish(RV::Outcome::Fail, isBool ? "a click on the bool rule's row was handled and did not change the rule"
+                                                     : "a click on the difficulty row was handled and did not change the rule");
                 return;
             }
             if (isBool) {
@@ -597,28 +601,43 @@ void Tick(void* menu, bool browserShown) {
         }
 
         case Press::Pill:
-            if (HW::ClicksHandled() == g_clicksBefore) return;
+            // FAIL is said the moment the pill's click has been handled and its mode is not the chosen one.
             if (!modes::PillChose()) {
-                Finish(RV::Outcome::Fail, "a click on the pill of a mode the game offers did not choose that mode");
+                if (PC::ClickHandled(g_aim))
+                    Finish(RV::Outcome::Fail, "a click on the pill of a mode the game offers was handled and did not choose that mode");
                 return;
             }
             BeginPress(Press::ConnDirect);
             return;
 
         case Press::ConnDirect:
-            if (HW::ClicksHandled() == g_clicksBefore) return;
+            // Slate raises the card's click inside the message that carries the release: the effect is judged first, and
+            // FAIL is said the moment that message has been handled and Direct is not the chosen card.
+            if (HW::ConnMode() != 1) {
+                if (PC::ClickHandled(g_aim))
+                    Finish(RV::Outcome::Fail, "a click on the Open port card was handled and Open port was not chosen");
+                return;
+            }
             g_nextPresses = 0;
             BeginPress(Press::Next);
             return;
 
         case Press::Hidden:
-            // Step two has no click count: the choice itself is what it did with the press.
-            if (!HS::Hidden()) return;
+            // Step two has no click count: the choice itself is what it did with the press, and a click handled with the
+            // choice unchanged is the verdict.
+            if (!HS::Hidden()) {
+                if (PC::ClickHandled(g_aim))
+                    Finish(RV::Outcome::Fail, "a click on the row that hides the session was handled and the choice did not change");
+                return;
+            }
             BeginPress(Press::Host);
             return;
 
         case Press::Host:
-            if (!HS::HostAttempted()) return;
+            if (!HS::HostAttempted()) {
+                if (PC::ClickHandled(g_aim)) Finish(RV::Outcome::Fail, "a click on Host was handled and no host was attempted");
+                return;
+            }
             // The click is read and the host is under way: the screen goes with the world's travel, and the world side
             // (the judge) takes over at rig: READY hosting. The pointer goes back to the OS now, since no tick may be left
             // to do it.
@@ -709,7 +728,7 @@ void Tick(void* menu, bool browserShown) {
             // Step two is where Host is pressed, on DIRECT and hidden so nothing leaves the machine. Before it, the judge
             // keeps what it compares the rewritten file and the live rules against.
             if (HS::ConnMode() != 1) {
-                Finish(RV::Outcome::Fail, "a click on the Direct card did not make Direct the connection step two was given");
+                Finish(RV::Outcome::Fail, "a click on the Open port card did not make Open port the connection step two was given");
                 return;
             }
             g_run.existing = ExistingArm();
@@ -724,10 +743,10 @@ void Tick(void* menu, bool browserShown) {
         }
         if (ModeArm()) {
             if (HS::ConnMode() != 1) {
-                Finish(RV::Outcome::Fail, "a click on the Direct card did not make Direct the connection step two was given");
+                Finish(RV::Outcome::Fail, "a click on the Open port card did not make Open port the connection step two was given");
                 return;
             }
-            MJ::Arm(modes::Want(), modes::Map(), &Finish);
+            if (WhichArm() != Arm::SettingsClick) MJ::Arm(modes::Want(), modes::Map(), &Finish);   // that arm judges the listing
             BeginPress(Press::Hidden);
             return;
         }

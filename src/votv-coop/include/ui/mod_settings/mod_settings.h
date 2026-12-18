@@ -1,0 +1,63 @@
+// ui/mod_settings/mod_settings.h -- the mod's own settings inside the game's own Settings screen.
+//
+// Three sections ("Multiplayer", "Voice chat", "Multiplayer interface"), each a header cloned from the game's Misc section over rows
+// that are the game's own settings slots (uicomp_settingsSlot_C), are added to the ui_settings_C that is shown: the main menu's, and
+// the pause menu's own in a world. The rows are listed in mod_settings_rows.inc. The game's model is kept: a change is staged, Apply
+// writes every staged value through the row's own writer, Back (or the screen opening again) drops them, Reset sends every row to
+// its default. A row carries a variableIndex no game switch has, so the game's settingsCopy is never written. The sections are added
+// when the player presses Settings, not when the screen is made; the press, the rows and Apply, Back and Reset are followed by
+// process-event post observers on their widget-delegate handlers, with no poll and no script-gate hold. Principle 7: the engine only
+// through ue_wrap, the config only through the writers the F1 panes used.
+//
+// The second half of this header is what coop/dev/mod_settings_drill reads. Game thread.
+
+#pragma once
+
+#include "coop/config/config_registry.h"
+
+#include <cstdint>
+#include <string>   // tokens
+#include <vector>
+
+namespace ui::mod_settings {
+
+// Once per pump frame tail until every observer is registered (once a second, at most 300 times); one branch afterwards.
+void OnFrameTail();
+
+// ---- for the drill ----
+
+enum class WatchState { Pending, Live, Dead };
+// Pending until every observer has settled, Live when all are live, Dead with the first dead one named.
+WatchState Watches(const char** deadWhich);
+
+// The sections stand in a screen (Screen), and nothing failed; a failed build is said once, here, for the drill's INVALID.
+bool        Built();
+const char* BuildFailure();                 // null while none
+void*       Screen();                       // the ui_settings_C the sections were added to, or null
+void*       Scroll();                       // its scroll box, or null
+void*       Control(const coop::config_registry::Row* row);   // the widget a player presses for this row, or null
+
+// What the row's widget holds as the row's token, and what is staged for it. False when unread / nothing staged.
+bool WidgetValue(const coop::config_registry::Row* row, std::string& token);
+bool Staged(const coop::config_registry::Row* row, std::string& token);
+
+// How many times each event has run, and the row the last change was of (null before any).
+struct Counts {
+    uint32_t start = 0, change = 0, apply = 0, back = 0, reset = 0, fill = 0;
+    const coop::config_registry::Row* lastChanged = nullptr;
+};
+Counts Seen();
+
+// Every row's value as its token, and the same written back through the rows' own writers, the widgets then filled from them: a
+// drill leaves the install as it found it.
+struct SavedValue {
+    const coop::config_registry::Row* row;
+    std::string                       token;
+};
+std::vector<SavedValue> Snapshot();
+void Restore(const std::vector<SavedValue>& saved);
+
+// Dev red arm: a change is written through at once instead of staged.
+void DevWriteThrough(bool on);
+
+}  // namespace ui::mod_settings

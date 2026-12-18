@@ -253,6 +253,7 @@
 
 #include "coop/dev/blackfog_probe.h"   // [dev] the host rolls a black fog, logged on both
 #include "coop/dev/object_index_probe.h"   // [dev] a second class listener beside the scan hub's, judged on both peers
+#include "coop/dev/class_ready_drill.h"   // [dev] the host loads a class it asked class_ready to wait for, judged on the callback
 #include "coop/dev/bury_drill.h"   // [dev] the host's mounds' drill: four arms and their reds
 #include "coop/dev/bury_probe.h"   // [dev] the bury lane's measure probe: spawner, mounds, puppet overlap
 #include "coop/dev/window_probe.h"   // [dev] the bay window's measure probe: dab order, every draw on rt_w
@@ -320,7 +321,11 @@
 #include "coop/dev/world_roll_drill.h"  // [dev] the day's world rolls: the host's crosses, a client's own is refused
 #include "coop/dev/perf_probe.h"
 #include "coop/dev/crowbarpry_drill.h"   // [dev] a client pries a board, its crowbar judged on the host
+#include "coop/dev/clean_drill.h"  // [dev] the grime lane's clean and leaves drill arms
+#include "coop/dev/bucket_drill.h"  // [dev] a bucket's water and a bag's units are the host's: each verb judged on both peers
+#include "coop/dev/nameplate_probe.h"  // [dev] what a native nameplate costs a host once its client has joined
 #include "coop/dev/ragdoll_body_drill.h"  // [dev] how a viewer shows a fallen peer: rises, ends, recovers, joins, the receive caps
+#include "coop/dev/connwords_drill.h"  // [dev] the connection words: the browser rows and pane, and the player list's link words
 #include "coop/net/session.h"
 
 #include "ue_wrap/core/walk_timer.h"
@@ -721,6 +726,7 @@ void TickDrills(coop::net::Session& session) {
     coop::dev::clean_drill::Tick(&session);  // [dev] the grime lane's clean and leaves arms (a latched enum read when off)
     coop::dev::bucket_drill::Tick(&session);  // [dev] the bucket drill (a latched enum read when off)
     coop::dev::ragdoll_body_drill::Tick(&session);  // [dev] the fallen peer's drill (a latched enum read when off)
+    coop::dev::connwords_drill::TickList();  // [dev] the player list's link words, judged on the host (a latched enum read when off)
     coop::dev::drive_selftest::Tick();  // [dev] rack-lane e2e circles (single bool read when off; 5 s self-throttle)
     coop::dev::rack_birth_drill::Tick();  // [dev] the rack birth drill (a latched read when off)
     coop::dev::burn_revive_drill::Tick();  // [dev] the burn revive drill (a latched read when off)
@@ -822,6 +828,7 @@ void TickDrills(coop::net::Session& session) {
     coop::dev::sound_drill::Tick(&session);  // [dev] the sound relay's drill (a latched read when off)
     coop::dev::blackfog_probe::Tick(&session);  // [dev] the black fog (a latched read when off)
     coop::dev::object_index_probe::Tick(&session);  // [dev] the object index's class callbacks (a latched read when off)
+    coop::dev::class_ready_drill::Tick(&session);  // [dev] the class-ready drill (a latched enum read when off)
     coop::dev::bury_probe::Tick(&session);  // [dev] the bury lane's measure probe (a latched read when off)
     coop::dev::window_probe::Tick(&session);  // [dev] the bay window's measure probe (a latched read when off)
     coop::dev::window_drill::Tick(&session);  // [dev] the bay window's drill (a latched enum read when off)
@@ -870,6 +877,7 @@ void TickProbes(coop::net::Session& session, bool isConnected, bool isHost) {
     coop::dev::native_pile_inert_probe::Tick(isConnected, isHost);  // spawns 1 rooted runtime chipPile, logs [INERT-PROBE] IsLive/class 60s -> does a live-ubergraph native stay inert?
     coop::dev::client_model_probe::Install();  // kel-vs-scientist side-by-side visual check (ini client_model_probe=1)
     coop::dev::client_model_probe::Tick(isConnected, isHost);  // spawns the comparison pair in front of the player -> one clean look settles the cook verdict
+    coop::dev::nameplate_probe::TickSession(session);  // [dev] the nameplate probe's cost arm (a latched enum read when off)
     coop::dev::clump_probe::Tick();  // [dev] the probed clumps, their census and the mirrors' second reading (a latched read when off)
     coop::dev::clump_probe::TickRain(session);  // [dev] the host's flesh rain, the burst the probe measures (a latched read when off)
     coop::dev::clump_drill::Tick(session);  // [dev] the clump birth drill: the host's ready line, the client's marks (a latched read when off)

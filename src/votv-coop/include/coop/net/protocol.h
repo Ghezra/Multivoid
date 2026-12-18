@@ -34,7 +34,7 @@ inline constexpr uint32_t kMagic = 0x564D5450u;
 // This file is past the 1500-line hard cap and stays there: it is the single-feature exception the
 // rule names. One wire format, whose enum, payload structs and static_asserts are read together;
 // splitting it would put a kind's number in one file and its bytes in another.
-inline constexpr uint16_t kProtocolVersion = 454;
+inline constexpr uint16_t kProtocolVersion = 455;
 
 // The build line. Ghezra/Multivoid's builds are their own line, shown "bg283" where upstream's are "b283": its numbers
 // are minted apart from upstream's, so the same number names two different wires. A line build sets kLineBit, and
@@ -72,7 +72,7 @@ static_assert(kDefaultPort == 47621,
               "direct-connect box teaches a port nothing listens on");
 
 // The official master server, the "Public" slot (coop/net/master_slots.h). There is ONE: a
-// player far from it uses a master of their own (net.master_custom), Direct connect or a VPN LAN.
+// player far from it uses a master of their own (net.master_custom), Join by IP or a VPN LAN.
 // A public connection endpoint, not a secret: the master hands out its own signaling token and
 // TURN credentials, never compiled in. The URL grammar is schemeless = secure: a bare host:port
 // means TLS, and only an explicit http:// opts a self-hoster down to cleartext. The root domain is

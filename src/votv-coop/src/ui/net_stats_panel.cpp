@@ -8,7 +8,6 @@
 #include "coop/config/config.h"
 #include "ui/f1_search.h"
 #include "ui/fonts.h"
-#include "ui/help_marker.h"
 #include "ui/palette.h"
 #include "ui/scale.h"
 
@@ -178,7 +177,7 @@ void Render() {
         ImGuiWindowFlags_NoFocusOnAppearing | ImGuiWindowFlags_NoBringToFrontOnFocus |
         ImGuiWindowFlags_NoNav | ImGuiWindowFlags_NoInputs | ImGuiWindowFlags_AlwaysAutoResize;
     if (ImGui::Begin("##coop_netstats", nullptr, flags)) {
-        ImFont* nf = ui::fonts::FontFor(ui::fonts::Role::Net);  // per-role font (F1 > Interface)
+        ImFont* nf = ui::fonts::FontFor(ui::fonts::Role::Net);  // per-role font (Settings > Multiplayer interface)
         if (nf) ImGui::PushFont(nf);
         ImDrawList* dl = ImGui::GetWindowDrawList();
         const float rowW = S(196.f);
@@ -228,11 +227,6 @@ void Render() {
 namespace {
 
 const ui::f1_search::Entry kSearch[] = {
-    {"Network", "Stats", "show_network_stats_overlay", L10N_MARK("Show network stats overlay"),
-     L10N_MARK("A compact live panel in the top-right corner: receive/send rate right now (wire-level, includes "
-               "protocol overhead), total downloaded/uploaded this session, packets/s, peers + ping, and a 60 s rate "
-               "graph. Works for host and clients."),
-     "lag laggy ping latency connection link quality speed packets bandwidth traffic internet"},
     {"Network", "Stats", "session", L10N_MARK("Session"), nullptr,
      "ping peers download upload traffic packets rate worst link"},
 };
@@ -240,18 +234,7 @@ const ui::f1_search::Registrar kSearchReg(kSearch);
 
 }  // namespace
 
-void RenderMenuPref() {
-    bool on = Enabled();
-    if (ImGui::Checkbox(l10n::Label(l10n::T("Show network stats overlay"), "show_network_stats_overlay"), &on))
-        coop::config::SetValue(::coop::config_registry::rows::ui_netstats, on ? "1" : "0");
-    ui::f1_search::Anchor("show_network_stats_overlay");
-    ImGui::SameLine();
-    ui::help_marker::HelpMarker(L10N_MARK("A compact live panel in the top-right corner: receive/send rate right now "
-                                          "(wire-level, includes protocol overhead), total downloaded/uploaded this "
-                                          "session, packets/s, peers + ping, and a 60 s rate graph. Works for host and "
-                                          "clients."));
-    ImGui::TextDisabled("%s", l10n::T("Off by default; persists across sessions."));
-
+void RenderReadout() {
     // Live readout -- doubles as a preview while the overlay itself is off.
     NS::Snapshot s;
     NS::Get(s);

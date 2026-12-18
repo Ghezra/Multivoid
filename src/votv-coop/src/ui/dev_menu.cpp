@@ -23,10 +23,8 @@
 #include "ui/pane_state.h"
 #include "ui/scale.h"
 #include "ui/bug_report_pane.h"
-#include "ui/chat_pane.h"
 #include "ui/custom_content_pane.h"
 #include "ui/nameplate_pane.h"
-#include "ui/text_size_pane.h"
 #include "ui/ping_key_pane.h"
 #include "ui/cheat_panes.h"
 #include "ui/f1_search.h"
@@ -90,9 +88,9 @@ bool SameViewer(const Viewer& a, const Viewer& b) {
 // ui/skins_panel.cpp; this is just the tree hook.
 void RenderSkins() { ui::skins_panel::Render(); }
 
-// Network stats overlay pref + live readout (its own panel file -- ui/net_stats_panel.cpp;
-// this is just the tree hook). Non-dev: every player gets the toggle, like Appearance.
-void RenderNetStats() { ui::net_stats_panel::RenderMenuPref(); }
+// Network stats live readout (its own panel file -- ui/net_stats_panel.cpp;
+// this is just the tree hook). Non-dev: every player gets it; the overlay's switch is a settings row.
+void RenderNetStats() { ui::net_stats_panel::RenderReadout(); }
 
 // F1 > Administration > Players (host-role-gated; ui/admin_panel owns the pane).
 void RenderAdminPlayers() { ui::admin_panel::Render(); }
@@ -150,9 +148,9 @@ const std::vector<Cat>& Tree() {
             { L10N_MARK("Skins"),     { { &RenderSkins, false } }, false },
             { L10N_MARK("Nameplate"), { { &ui::nameplate_pane::Render, false } }, false },
         }, false },
+        // [fork] The ping key's pane. Upstream moved this group's Chat and Text-and-size panes to settings rows;
+        // the ping key has no row yet.
         { L10N_MARK("Interface"), {
-            { L10N_MARK("Chat"),          { { &ui::chat_pane::Render, false } }, false },
-            { L10N_MARK("Text and size"), { { &ui::text_size_pane::Render, false } }, false },
             { L10N_MARK("Ping"),          { { &ui::ping_key_pane::Render, false } }, false },
         }, false },
         { L10N_MARK("Custom content"), {
@@ -266,7 +264,7 @@ void DrawNavTree(const std::vector<Cat>& tree, const Viewer& viewer) {
 bool g_devMode = false;
 
 // The window's size and place. A size authored with S() is a snapshot of the scale at that instant, and the scale
-// moves after the first frame (the viewport settles, the UI size slider), so the window is refitted whenever the
+// moves after the first frame (the viewport settles, the interface size row), so the window is refitted whenever the
 // scale or the display changes, and never otherwise: a window the player moves or resizes is left alone.
 // A window the player has not resized is refitted to its default: the authored size times the scale, or a share of
 // the display when that is bigger (the authored pixels are 1080p ones, and a smaller display must not shrink the

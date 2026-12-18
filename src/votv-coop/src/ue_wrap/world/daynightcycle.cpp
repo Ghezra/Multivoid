@@ -6,12 +6,12 @@
 
 #include "ue_wrap/world/daynightcycle.h"
 
+#include "ue_wrap/core/class_ready.h"
 #include "ue_wrap/core/log.h"
 #include "ue_wrap/core/reflection.h"
 #include "ue_wrap/world/world_singleton.h"
 
 #include <atomic>
-#include <chrono>
 #include <cstdint>
 
 namespace ue_wrap::daynightcycle {
@@ -19,7 +19,7 @@ namespace {
 
 namespace R = reflection;
 
-std::atomic<bool> g_resolved{false};
+class_ready::Group* g_group = nullptr;
 void*   g_cycleCls    = nullptr;  // daynightCycle_C UClass
 int32_t g_totalTimeOff = -1;      // AdaynightCycle_C::totalTime (Alpha 0.9.0-n: 0x02B0)
 int32_t g_dayOff       = -1;      // AdaynightCycle_C::Day       (0x0298)
@@ -40,19 +40,9 @@ constexpr int32_t kTimeZOffFallback     = 0x02D0;
 
 int32_t g_cycleGmOff = -1;        // AdaynightCycle_C::gamemode
 
-}  // namespace
-
-bool EnsureResolved() {
-    if (g_resolved.load(std::memory_order_acquire)) return true;
-    // Until the class loads every caller retries -- the install fanout every pump tick -- and a
-    // class lookup that misses walks the whole object array: one attempt a second.
-    static std::chrono::steady_clock::time_point s_nextTry{};
-    const auto now = std::chrono::steady_clock::now();
-    if (now < s_nextTry) return false;
-    s_nextTry = now + std::chrono::seconds(1);
-    void* cls = R::FindClass(L"daynightCycle_C");
-    if (!cls) return false;  // not loaded yet -- caller retries
-
+// daynightCycle_C is loaded, and again each time it is listed anew (class_ready).
+bool OnReady(void*, void* const* classes) {
+    void* const cls = classes[0];
     int32_t totalOff = R::FindPropertyOffset(cls, L"totalTime");
     if (totalOff < 0) totalOff = kTotalTimeOffFallback;
     int32_t dayOff = R::FindPropertyOffset(cls, L"Day");
@@ -78,10 +68,26 @@ bool EnsureResolved() {
     if (g_cycleGmOff < 0)
         UE_LOGW("daynightcycle: daynightCycle_C has no gamemode -- a ticked cycle's save slot and menu flag "
                 "are out of reach");
-    g_resolved.store(true, std::memory_order_release);
     UE_LOGI("daynightcycle: resolved daynightCycle_C=%p totalTime@0x%04X Day@0x%04X TimeScale@0x%04X MaxTime@0x%04X timeZ@0x%04X",
             cls, totalOff, dayOff, scaleOff, maxOff, timeZOff);
     return true;
+}
+
+// Drops the class and every offset the listing gave, fallbacks included.
+void OnGone(void*) {
+    g_cycleCls = nullptr;
+    g_totalTimeOff = g_dayOff = g_timeScaleOff = g_maxTimeOff = g_timeZOff = -1;
+    g_realtimeOff = g_diffMultOff = g_settingMpOff = g_sleepDilOff = g_cycleGmOff = -1;
+}
+
+}  // namespace
+
+bool EnsureResolved() {
+    if (!g_group) {
+        static const wchar_t* const kNames[] = {L"daynightCycle_C"};
+        g_group = class_ready::Watch(kNames, 1, &OnReady, &OnGone, nullptr);
+    }
+    return class_ready::IsReady(g_group);
 }
 
 void* Cycle() {

@@ -5,11 +5,11 @@
 #include "ue_wrap/desk/coords_panel.h"
 
 #include "ue_wrap/core/call.h"
+#include "ue_wrap/core/class_ready.h"
 #include "ue_wrap/core/log.h"
 #include "ue_wrap/core/reflection.h"
 #include "ue_wrap/desk/console_desk.h"
 
-#include <chrono>
 #include <cmath>
 #include <cstring>
 
@@ -33,45 +33,53 @@ int32_t g_offCanPing = -1;         // canPing's byte, with g_maskCanPing its bit
 uint8_t g_maskCanPing = 0;
 void* g_updCursorLocationsFn = nullptr;
 
-// The REQUIRED set (cls + the five aim offsets + the repaint verb) resolved --
-// the steady-state fast gate. Direction is OPTIONAL at the read site (as in
-// the pre-split code) but resolves in the same pass from the same class dump.
-bool g_required = false;
-std::chrono::steady_clock::time_point g_nextResolve{};
+class_ready::Group* g_group = nullptr;
 
-void ResolvePass() {
-    const auto now = std::chrono::steady_clock::now();
-    if (now < g_nextResolve) return;
-    g_nextResolve = now + std::chrono::seconds(2);
+// ui_coordinates_C is loaded, and again each time it is listed anew (class_ready), so everything is read anew. The REQUIRED
+// set is the repaint verb and the five aim offsets; Direction and canPing are optional at their read sites. Refused without it.
+bool OnReady(void*, void* const* classes) {
+    void* const cls = classes[0];
+    g_uiCoordsCls = cls;
+    g_offViewCoordinate = R::FindPropertyOffset(cls, L"viewCoordinate");
+    g_offCoordinate0 = R::FindPropertyOffset(cls, L"Coordinate_0");
+    g_offCoordinate1 = R::FindPropertyOffset(cls, L"Coordinate_1");
+    g_offCoordinate2 = R::FindPropertyOffset(cls, L"Coordinate_2");
+    g_offSelected = R::FindPropertyOffset(cls, L"selected");
+    g_offDirection = R::FindPropertyOffset(cls, L"Direction");
+    if (!R::FindBoolProperty(cls, L"canPing", g_offCanPing, g_maskCanPing)) g_offCanPing = -1;
+    g_updCursorLocationsFn = R::FindFunction(cls, L"updCursorLocations");
 
-    if (!g_uiCoordsCls) g_uiCoordsCls = R::FindClass(L"ui_coordinates_C");
-    if (g_uiCoordsCls) {
-        if (g_offViewCoordinate < 0)
-            g_offViewCoordinate = R::FindPropertyOffset(g_uiCoordsCls, L"viewCoordinate");
-        if (g_offCoordinate0 < 0)
-            g_offCoordinate0 = R::FindPropertyOffset(g_uiCoordsCls, L"Coordinate_0");
-        if (g_offCoordinate1 < 0)
-            g_offCoordinate1 = R::FindPropertyOffset(g_uiCoordsCls, L"Coordinate_1");
-        if (g_offCoordinate2 < 0)
-            g_offCoordinate2 = R::FindPropertyOffset(g_uiCoordsCls, L"Coordinate_2");
-        if (g_offSelected < 0)
-            g_offSelected = R::FindPropertyOffset(g_uiCoordsCls, L"selected");
-        if (g_offDirection < 0)
-            g_offDirection = R::FindPropertyOffset(g_uiCoordsCls, L"Direction");
-        if (g_offCanPing < 0 && !R::FindBoolProperty(g_uiCoordsCls, L"canPing", g_offCanPing, g_maskCanPing))
-            g_offCanPing = -1;
-        if (!g_updCursorLocationsFn)
-            g_updCursorLocationsFn = R::FindFunction(g_uiCoordsCls, L"updCursorLocations");
-    }
-
-    if (!g_required && g_uiCoordsCls && g_updCursorLocationsFn &&
-        g_offViewCoordinate >= 0 && g_offCoordinate0 >= 0 && g_offCoordinate1 >= 0 &&
+    if (g_updCursorLocationsFn && g_offViewCoordinate >= 0 && g_offCoordinate0 >= 0 && g_offCoordinate1 >= 0 &&
         g_offCoordinate2 >= 0 && g_offSelected >= 0) {
-        g_required = true;
         UE_LOGI("coords_panel: resolved -- view/c0/sel/dir=0x%X/0x%X/0x%X/0x%X updCursor=%s",
                 g_offViewCoordinate, g_offCoordinate0, g_offSelected, g_offDirection,
                 g_updCursorLocationsFn ? "yes" : "NO");
+        return true;
     }
+    UE_LOGW("coords_panel: a required ui_coordinates_C member is missing (view/c0/c1/c2/sel=%d/%d/%d/%d/%d updCursor=%s)",
+            g_offViewCoordinate, g_offCoordinate0, g_offCoordinate1, g_offCoordinate2, g_offSelected,
+            g_updCursorLocationsFn ? "yes" : "NO");
+    return false;
+}
+
+// Drops the class's own and the instance found through it.
+void OnGone(void*) {
+    g_uiCoordsCls = nullptr;
+    g_uiCoordsInst = nullptr;
+    g_uiCoordsIdx = -1;
+    g_offViewCoordinate = g_offCoordinate0 = g_offCoordinate1 = g_offCoordinate2 = -1;
+    g_offSelected = g_offDirection = g_offCanPing = -1;
+    g_maskCanPing = 0;
+    g_updCursorLocationsFn = nullptr;
+}
+
+// The callers ask while the class may not be loaded: the first ask makes the group.
+bool Ready() {
+    if (!g_group) {
+        static const wchar_t* const kNames[] = {L"ui_coordinates_C"};
+        g_group = class_ready::Watch(kNames, 1, &OnReady, &OnGone, nullptr);
+    }
+    return class_ready::IsReady(g_group);
 }
 
 }  // namespace
@@ -79,7 +87,7 @@ void ResolvePass() {
 void* Instance() {
     if (g_uiCoordsInst && R::IsLiveByIndex(g_uiCoordsInst, g_uiCoordsIdx)) return g_uiCoordsInst;
     g_uiCoordsInst = nullptr;
-    if (!g_required) ResolvePass();
+    Ready();
     if (!g_uiCoordsCls) return nullptr;
     // Resolve via the desk's OWN field chain (desk.Widget -> atlas.ui_coordinates), which is the
     // game's own access path -- getCoordWidget does exactly this. Resolving instead by
@@ -103,7 +111,7 @@ void* Instance() {
 }
 
 bool ReadDishAim(DishAim& out) {
-    if (!g_required) ResolvePass();
+    Ready();
     void* w = Instance();
     if (!w || g_offViewCoordinate < 0 || g_offCoordinate0 < 0 ||
         g_offCoordinate1 < 0 || g_offCoordinate2 < 0 || g_offSelected < 0)
@@ -123,7 +131,7 @@ bool ReadDishAim(DishAim& out) {
 }
 
 bool ReadCanPing(bool& out) {
-    if (!g_required) ResolvePass();
+    Ready();
     void* w = Instance();
     if (!w || g_offCanPing < 0) return false;
     out = (*(reinterpret_cast<const uint8_t*>(w) + g_offCanPing) & g_maskCanPing) != 0;
@@ -142,7 +150,7 @@ bool AimCanPing(const DishAim& aim) {
 }
 
 bool ReadAreaSize(float& width, float& height) {
-    if (!g_required) ResolvePass();
+    Ready();
     void* w = Instance();
     void* fn = (w && g_uiCoordsCls) ? R::FindDispatchFunctionCached(g_uiCoordsCls, L"getAreaSize") : nullptr;
     if (!fn) return false;
@@ -163,7 +171,7 @@ bool ReadAreaSize(float& width, float& height) {
 // IS the whole job here; the triangle and dish repaint is WriteDishCommitted, at commit rate.
 // The name is the guard: WriteCursorOnly does cursor, only.
 bool WriteCursorOnly(float viewX, float viewY) {
-    if (!g_required) ResolvePass();
+    Ready();
     void* w = Instance();
     if (!w || g_offViewCoordinate < 0) return false;
     auto* p = reinterpret_cast<uint8_t*>(w);
@@ -179,7 +187,7 @@ bool WriteCursorOnly(float viewX, float viewY) {
 // WriteCursorOnly. This runs at COMMIT rate, change-gated, so the per-call dish setRot loop
 // is affordable here in a way it is not per frame.
 bool WriteDishCommitted(const DishAim& in) {
-    if (!g_required) ResolvePass();
+    Ready();
     void* w = Instance();
     if (!w || g_offCoordinate0 < 0 || g_offCoordinate1 < 0 ||
         g_offCoordinate2 < 0 || g_offSelected < 0)

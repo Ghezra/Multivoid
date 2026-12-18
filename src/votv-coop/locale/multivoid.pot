@@ -378,11 +378,6 @@ msgstr ""
 
 #: src/ui/server_browser_panels.cpp
 #, c-format
-msgid "%d LAN"
-msgstr ""
-
-#: src/ui/server_browser_panels.cpp
-#, c-format
 msgid "%d direct"
 msgstr ""
 
@@ -394,6 +389,11 @@ msgstr ""
 #: src/ui/cheat_items_pane.cpp
 #, c-format
 msgid "%d items"
+msgstr ""
+
+#: src/ui/server_browser_panels.cpp
+#, c-format
+msgid "%d on the host's network"
 msgstr ""
 
 #: src/ui/scoreboard.cpp
@@ -459,7 +459,7 @@ msgstr ""
 
 #: src/ui/server_browser_panels.cpp
 #, c-format
-msgid "%s master address is not valid"
+msgid "%s server list address is not valid"
 msgstr ""
 
 #: src/ui/cheat_items_pane.cpp
@@ -502,16 +502,8 @@ msgstr ""
 msgid "(no nick)"
 msgstr ""
 
-#: src/ui/voice_panel.cpp
-msgid "(off while voices play through the game)"
-msgstr ""
-
 #: src/ui/scoreboard.cpp
 msgid "(others can find your game)"
-msgstr ""
-
-#: src/ui/voice_panel.cpp
-msgid "(system default)"
 msgstr ""
 
 #: src/ui/cheat_world_pane.cpp
@@ -544,10 +536,6 @@ msgstr ""
 
 #: src/coop/dev/event_trigger.cpp
 msgid "2nd Victor server break"
-msgstr ""
-
-#: src/ui/net_stats_panel.cpp
-msgid "A compact live panel in the top-right corner: receive/send rate right now (wire-level, includes protocol overhead), total downloaded/uploaded this session, packets/s, peers + ping, and a 60 s rate graph. Works for host and clients."
 msgstr ""
 
 #: src/ui/ping_key_pane.cpp
@@ -599,20 +587,12 @@ msgstr ""
 msgid "ATV teleport"
 msgstr ""
 
-#: src/ui/host_window_conn.cpp
+#: src/ui/host_save_picker.cpp src/ui/host_window_conn.cpp
 msgid "AUTOMATIC  (recommended)"
-msgstr ""
-
-#: src/ui/host_save_picker.cpp
-msgid "AUTOMATIC (recommended)"
 msgstr ""
 
 #: src/ui/admin_panel.cpp
 msgid "Actions"
-msgstr ""
-
-#: src/ui/voice_panel.cpp
-msgid "Activation"
 msgstr ""
 
 #: src/ui/cheat_economy_pane.cpp
@@ -644,7 +624,7 @@ msgid "Also refuse their address"
 msgstr ""
 
 #: src/ui/admin_panel.cpp src/ui/scoreboard.cpp
-msgid "Also refuses anyone connecting from the same address -- people who share their router or their provider's address are refused too. It only works on a direct connection: a player who comes through a relay is refused by their identity alone."
+msgid "Also refuses anyone connecting from the same address -- people who share their router or their provider's address are refused too. It only works on a player who is not relayed; a relayed player is refused by their identity alone."
 msgstr ""
 
 #: src/ui/ping_key_pane.cpp
@@ -657,6 +637,18 @@ msgstr ""
 
 #: src/ui/cheat_events_pane.cpp
 msgid "Alt+F4 closes the game window, so it cannot be an event key."
+msgstr ""
+
+#: src/ui/mod_settings/mod_settings_rows.cpp
+msgid "Always use the relay"
+msgstr ""
+
+#: src/coop/net/end_reason.cpp
+msgid "Always use the relay is on, and this session has no relay server."
+msgstr ""
+
+#: include/ui/mod_settings/mod_settings_rows.inc
+msgid "Always use the relay keeps your address from the host and the other players when you JOIN: everything goes through the relay. The server list and the relay still see it, as any internet server does. Open-port games cannot be joined this way, and an Open port game you host shows your address to whoever joins. It applies to your next connection."
 msgstr ""
 
 #: src/ui/host_window_newgame.cpp
@@ -692,7 +684,7 @@ msgid "Anyone with this can join. Give it out the way you would give out an invi
 msgstr ""
 
 #: src/ui/host_session_settings.cpp
-msgid "Anyone with this can join. On this connection type give your friends your address and this password -- they type both into Direct Connect."
+msgid "Anyone with this can join. On this connection type give your friends your address and this password -- they type both into Join by IP."
 msgstr ""
 
 #: src/ui/dev_menu.cpp
@@ -711,12 +703,16 @@ msgstr ""
 msgid "As a client you see only what the host allows you."
 msgstr ""
 
-#: src/ui/custom_content_pane.cpp
+#: src/ui/mod_settings/mod_settings_rows.cpp
 msgid "Ask me when I join a server"
 msgstr ""
 
 #: src/coop/cheats/cheat_request.cpp
 msgid "Asked the host..."
+msgstr ""
+
+#: src/ui/host_session_settings.cpp src/ui/mod_settings/mod_settings_rows.cpp src/ui/server_browser_panels.cpp
+msgid "Automatic"
 msgstr ""
 
 #: src/ui/host_session_settings.cpp
@@ -785,10 +781,6 @@ msgstr ""
 msgid "Busy -- another host or join is already starting."
 msgstr ""
 
-#: src/ui/host_window_conn.cpp
-msgid "CONNECTION"
-msgstr ""
-
 #: src/ui/end_reason_dialog.cpp
 msgid "COULD NOT CONNECT"
 msgstr ""
@@ -810,7 +802,7 @@ msgstr ""
 msgid "Change name"
 msgstr ""
 
-#: src/ui/dev_menu.cpp src/ui/fonts.cpp
+#: src/ui/fonts.cpp
 msgid "Chat"
 msgstr ""
 
@@ -880,6 +872,10 @@ msgstr ""
 msgid "Conflict version! %1$s, game %2$s. Next again to launch."
 msgstr ""
 
+#: src/ui/mod_settings/mod_settings_rows.cpp
+msgid "Connect directly when possible"
+msgstr ""
+
 #: src/coop/session/player_handshake.cpp
 #, c-format
 msgid "Connecting to %1$s's game..."
@@ -890,17 +886,8 @@ msgstr ""
 msgid "Connecting to %s"
 msgstr ""
 
-#: src/ui/host_save_picker.cpp
-msgid "Connection:"
-msgstr ""
-
-#: src/ui/host_session_settings.cpp src/ui/server_browser_panels.cpp
-#, c-format
-msgid "Connection: %s"
-msgstr ""
-
-#: src/ui/host_save_picker.cpp
-msgid "Connects directly when your network allows it, relays automatically"
+#: src/ui/admin_panel.cpp src/ui/scoreboard.cpp
+msgid "Connection"
 msgstr ""
 
 #: src/ui/console.cpp
@@ -940,7 +927,7 @@ msgid "Could not generate a password on this system -- the lock stays off."
 msgstr ""
 
 #: src/coop/session/session_manager.cpp
-msgid "Could not list the game -- master unreachable. Friends can still Direct Connect by IP."
+msgid "Could not list the game -- the server list is unreachable. Friends can still use Join by IP."
 msgstr ""
 
 #: src/coop/net/end_reason.cpp
@@ -1011,8 +998,12 @@ msgstr ""
 msgid "Custom amount"
 msgstr ""
 
-#: include/coop/config/config_registry_rows.inc src/ui/custom_content_pane.cpp src/ui/dev_menu.cpp
+#: include/coop/config/config_registry_rows.inc src/ui/dev_menu.cpp
 msgid "Custom content"
+msgstr ""
+
+#: include/ui/mod_settings/mod_settings_rows.inc
+msgid "Custom content from servers"
 msgstr ""
 
 #: src/ui/custom_content_pane.cpp
@@ -1023,16 +1014,8 @@ msgstr ""
 msgid "Custom nickname color"
 msgstr ""
 
-#: src/ui/link_format.cpp
-msgid "DIRECT"
-msgstr ""
-
-#: src/ui/host_window_conn.cpp
-msgid "DIRECT  (you forward a port)"
-msgstr ""
-
-#: src/ui/host_save_picker.cpp
-msgid "DIRECT (you forward a port)"
+#: include/ui/mod_settings/mod_settings_rows.inc
+msgid "Custom server list"
 msgstr ""
 
 #: src/ui/end_reason_dialog.cpp
@@ -1051,22 +1034,8 @@ msgstr ""
 msgid "Developer tools are hidden. They are meant for people working on the mod."
 msgstr ""
 
-#: src/ui/voice_panel.cpp
-msgid ""
-"Device changes apply immediately (the voice engine\n"
-"reopens on the game's next tick)."
-msgstr ""
-
-#: src/ui/voice_panel.cpp
-msgid "Devices"
-msgstr ""
-
 #: src/ui/link_format.cpp
 msgid "Direct"
-msgstr ""
-
-#: src/ui/server_browser_actions.cpp
-msgid "Direct connect"
 msgstr ""
 
 #: src/ui/world_rules_panel.cpp
@@ -1077,7 +1046,7 @@ msgstr ""
 msgid "Disconnected now and refused whenever they rejoin."
 msgstr ""
 
-#: src/ui/custom_content_pane.cpp
+#: src/ui/mod_settings/mod_settings_rows.cpp
 msgid "Don't show custom content"
 msgstr ""
 
@@ -1096,7 +1065,7 @@ msgstr[1] ""
 msgid "Download"
 msgstr ""
 
-#: src/ui/custom_content_pane.cpp
+#: src/ui/mod_settings/mod_settings_rows.cpp
 msgid "Download and show"
 msgstr ""
 
@@ -1118,10 +1087,6 @@ msgstr ""
 
 #: src/ui/config_review_panel.cpp
 msgid "Duplicate settings with different values"
-msgstr ""
-
-#: src/ui/text_size_pane.cpp
-msgid "Each part of the menu picks its own font; the change shows at once."
 msgstr ""
 
 #: include/coop/config/config_registry_rows.inc
@@ -1168,10 +1133,6 @@ msgstr ""
 msgid "Everyone in the registry is online."
 msgstr ""
 
-#: src/ui/text_size_pane.cpp
-msgid "Everything scales with the screen automatically; this is your extra zoom."
-msgstr ""
-
 #: src/ui/loading_screen.cpp
 msgid "Exchanging identities with the host"
 msgstr ""
@@ -1201,8 +1162,8 @@ msgstr ""
 msgid "Fired"
 msgstr ""
 
-#: src/ui/text_size_pane.cpp
-msgid "Fixedsys (VOTV) is the game's terminal pixel font; JetBrains and Cascadia are monospace; Roboto is proportional."
+#: src/ui/browser_input_screens.cpp
+msgid "For Open port games: the host's address, or address:port."
 msgstr ""
 
 #: src/ui/custom_content_pane.cpp
@@ -1221,12 +1182,12 @@ msgstr ""
 msgid "Free camera: the host has not allowed this."
 msgstr ""
 
-#: src/ui/host_save_picker.cpp
-msgid "Friends on your own network can join with no forwarding at all."
+#: src/ui/host_window_conn.cpp
+msgid "Friends connect straight to your PC."
 msgstr ""
 
-#: src/ui/host_window_conn.cpp
-msgid "Friends reach your PC. No server involved."
+#: src/ui/host_save_picker.cpp
+msgid "Friends on your own network can join with no forwarding at all."
 msgstr ""
 
 #: src/ui/dev_menu.cpp
@@ -1259,6 +1220,10 @@ msgstr ""
 msgid "HOST"
 msgstr ""
 
+#: src/ui/host_window_conn.cpp
+msgid "HOW FRIENDS REACH YOU"
+msgstr ""
+
 #: src/ui/host_save_picker.cpp
 msgid "Health"
 msgstr ""
@@ -1268,11 +1233,15 @@ msgid "Hidden"
 msgstr ""
 
 #: src/ui/host_save_picker.cpp
-msgid "Hidden: nothing is sent to the master server at any point."
+msgid "Hidden: nothing is sent to the server list at any point."
 msgstr ""
 
 #: src/ui/host_save_picker.cpp
-msgid "Hide from server browser (friends Direct Connect by IP)"
+msgid "Hide from the server list (friends use Join by IP)"
+msgstr ""
+
+#: include/ui/mod_settings/mod_settings_rows.inc
+msgid "Hide the Multiplayer menu button"
 msgstr ""
 
 #: src/ui/voice_panel.cpp
@@ -1281,11 +1250,8 @@ msgid ""
 "While the host's game runs an event the radio is jammed: nobody hears it."
 msgstr ""
 
-#: src/ui/voice_panel.cpp
-#, c-format
-msgid ""
-"Hold the key to talk. Change the key via %s\n"
-"in multivoid.ini (single letter or a virtual-key number)."
+#: src/ui/server_browser.cpp
+msgid "Host"
 msgstr ""
 
 #: src/ui/host_save_picker.cpp
@@ -1335,14 +1301,24 @@ msgstr ""
 msgid "Host tools"
 msgstr ""
 
-#: src/coop/session/session_manager.cpp
+#: src/ui/host_session_settings.cpp src/ui/server_browser_panels.cpp
 #, c-format
-msgid "Hosting '%1$s' DIRECT -- hidden by your choice, NOT listed; friends use Direct Connect with your IP%2$s"
+msgid "Hosted with: %s"
 msgstr ""
 
 #: src/coop/session/session_manager.cpp
 #, c-format
-msgid "Hosting '%1$s' DIRECT -- hidden by your choice, NOT listed; friends use Direct Connect with your IP%2$s and the password"
+msgid "Hosting '%1$s' (open port) -- hidden by your choice, not listed; friends use Join by IP with your address%2$s"
+msgstr ""
+
+#: src/coop/session/session_manager.cpp
+#, c-format
+msgid "Hosting '%1$s' (open port) -- hidden by your choice, not listed; friends use Join by IP with your address%2$s and the password"
+msgstr ""
+
+#: src/coop/session/session_manager.cpp
+#, c-format
+msgid "Hosting '%1$s' (open port) -- listed; forward UDP port %2$u to this PC"
 msgstr ""
 
 #: src/coop/session/session_manager.cpp
@@ -1357,27 +1333,30 @@ msgstr ""
 
 #: src/coop/session/session_manager.cpp
 #, c-format
-msgid "Hosting '%s' DIRECT -- listed (UDP port must be forwarded!)"
+msgid "Hosting (open port) -- the server list is unreachable, not listed; friends use Join by IP with your address%s"
 msgstr ""
 
 #: src/coop/session/session_manager.cpp
 #, c-format
-msgid "Hosting -- master unreachable, NOT listed; friends use Direct Connect with your IP%s"
+msgid "Hosting (open port) -- the server list is unreachable, not listed; friends use Join by IP with your address%s and the password"
 msgstr ""
 
 #: src/coop/session/session_manager.cpp
 #, c-format
-msgid "Hosting -- master unreachable, NOT listed; friends use Direct Connect with your IP%s and the password"
+msgid "Hosting (open port, the server list was unreachable) -- not listed; friends use Join by IP with your address%s"
 msgstr ""
 
 #: src/coop/session/session_manager.cpp
 #, c-format
-msgid "Hosting DIRECT -- master unreachable, NOT listed; friends use Direct Connect with your IP%s"
+msgid "Hosting (open port, the server list was unreachable) -- not listed; friends use Join by IP with your address%s and the password"
 msgstr ""
 
-#: src/coop/session/session_manager.cpp
-#, c-format
-msgid "Hosting DIRECT -- master unreachable, NOT listed; friends use Direct Connect with your IP%s and the password"
+#: src/ui/host_save_picker.cpp
+msgid "How friends reach you:"
+msgstr ""
+
+#: include/ui/mod_settings/mod_settings_rows.inc
+msgid "How loud other players' voices are."
 msgstr ""
 
 #: include/coop/config/config_registry_rows.inc
@@ -1388,12 +1367,24 @@ msgstr ""
 msgid "ID"
 msgstr ""
 
+#: include/ui/mod_settings/mod_settings_rows.inc
+msgid "In Open mic, speech louder than this level is sent. Set it just above the noise in your room."
+msgstr ""
+
 #: src/ui/dev_menu.cpp
 msgid "Interface"
 msgstr ""
 
 #: src/ui/dev_menu.cpp
 msgid "Items"
+msgstr ""
+
+#: src/ui/server_browser_actions.cpp
+msgid "Join by IP"
+msgstr ""
+
+#: src/ui/server_browser.cpp
+msgid "Join by IP:"
 msgstr ""
 
 #: src/coop/session/player_handshake.cpp
@@ -1426,10 +1417,6 @@ msgstr ""
 #: src/ui/admin_panel.cpp
 #, c-format
 msgid "Kick %s?"
-msgstr ""
-
-#: src/ui/link_format.cpp
-msgid "LAN"
 msgstr ""
 
 #: src/ui/admin_panel.cpp
@@ -1473,14 +1460,6 @@ msgstr ""
 msgid "Let the players in this game use the host's cheat tools: spawn items, add or remove points and trigger events. Their requests are sent to the host, which checks and runs each one; the host's own tools are always its own. While it is on, players see Items, Economy and Events under Player tools, each use is logged on the host's machine and shown in its chat, players are offered only the safe events and no explosives, and story events and anything that moves players stay the host's alone. Off by default."
 msgstr ""
 
-#: src/ui/voice_panel.cpp
-msgid "Levels"
-msgstr ""
-
-#: src/ui/admin_panel.cpp src/ui/scoreboard.cpp
-msgid "Link"
-msgstr ""
-
 #: src/ui/loading_screen.cpp
 msgid "Loading the world"
 msgstr ""
@@ -1492,6 +1471,10 @@ msgstr ""
 #: src/ui/host_save_picker.cpp
 #, c-format
 msgid "Lobby: %1$s%2$s  (max %3$d)"
+msgstr ""
+
+#: src/ui/link_format.cpp
+msgid "Local network"
 msgstr ""
 
 #: src/ui/world_rules_panel.cpp
@@ -1519,20 +1502,20 @@ msgstr ""
 msgid "Main campaign: story events, random events, anomalies and progression."
 msgstr ""
 
-#: src/ui/voice_panel.cpp
-msgid ""
-"Mainly for the in-game video camera: with this on, the camera records\n"
-"other players' voices, and voices come from where each player stands.\n"
-"Turn it off to send voices to a separate output device instead."
+#: include/ui/mod_settings/mod_settings_rows.inc
+msgid "Mainly for the in-game video camera: with this on, the camera records other players' voices, and each voice comes from where its player stands. Turn it off to play voices on a separate device."
+msgstr ""
+
+#: include/ui/mod_settings/mod_settings_rows.inc
+msgid "Makes the mod's own menus, chat and nameplates bigger or smaller, on top of the automatic scale for your screen."
+msgstr ""
+
+#: include/ui/mod_settings/mod_settings_rows.inc
+msgid "Makes your microphone louder or quieter, in decibels."
 msgstr ""
 
 #: src/ui/host_window_newgame.cpp
 msgid "Map (click for the next)"
-msgstr ""
-
-#: src/ui/host_session_settings.cpp
-#, c-format
-msgid "Master server: %s"
 msgstr ""
 
 #: include/coop/config/config_registry_rows.inc
@@ -1547,16 +1530,24 @@ msgstr ""
 msgid "Mic"
 msgstr ""
 
-#: src/ui/voice_panel.cpp
-msgid "Mic gain"
-msgstr ""
-
 #: src/ui/voice_icons.cpp
 msgid "Mic muted"
 msgstr ""
 
-#: src/ui/voice_panel.cpp
+#: include/ui/mod_settings/mod_settings_rows.inc
 msgid "Microphone"
+msgstr ""
+
+#: include/ui/mod_settings/mod_settings_rows.inc
+msgid "Microphone boost"
+msgstr ""
+
+#: include/ui/mod_settings/mod_settings_rows.inc
+msgid "Mod interface size"
+msgstr ""
+
+#: include/ui/mod_settings/mod_settings_rows.inc
+msgid "Mod language"
 msgstr ""
 
 #: src/ui/host_save_picker.cpp src/ui/host_window_newgame.cpp
@@ -1593,12 +1584,12 @@ msgstr ""
 msgid "Multivoid  -  Change name"
 msgstr ""
 
-#: src/ui/browser_input_screens.cpp
-msgid "Multivoid  -  Direct connect"
-msgstr ""
-
 #: src/ui/host_window_native.cpp
 msgid "Multivoid  -  Host Game"
+msgstr ""
+
+#: src/ui/browser_input_screens.cpp
+msgid "Multivoid  -  Join by IP"
 msgstr ""
 
 #: src/ui/browser_input_screens.cpp
@@ -1726,7 +1717,7 @@ msgstr ""
 
 #: src/ui/server_browser_panels.cpp
 #, c-format
-msgid "No custom master server set. Set its address in %s."
+msgid "No custom server list set. Set its address in %s."
 msgstr ""
 
 #: src/ui/voice_panel.cpp
@@ -1763,6 +1754,10 @@ msgstr ""
 
 #: src/coop/cheats/self_teleport.cpp
 msgid "No safe place to land there."
+msgstr ""
+
+#: src/ui/host_save_picker.cpp src/ui/host_window_conn.cpp
+msgid "No setup: the server list introduces you."
 msgstr ""
 
 #: src/ui/admin_panel.cpp
@@ -1835,20 +1830,20 @@ msgstr ""
 msgid "ON"
 msgstr ""
 
+#: src/ui/host_save_picker.cpp src/ui/host_window_conn.cpp
+msgid "OPEN PORT  (you forward a port)"
+msgstr ""
+
 #: src/ui/ping_key_pane.cpp src/ui/voice_panel.cpp
 msgid "Off"
 msgstr ""
 
-#: src/ui/nameplate_pane.cpp
-msgid "Off = other players no longer see the floating name and health bar over your head, including players who join later. Remembered for next time."
-msgstr ""
-
-#: src/ui/net_stats_panel.cpp
-msgid "Off by default; persists across sessions."
-msgstr ""
-
 #: include/coop/config/config_registry_rows.inc
 msgid "Off: a fallen player falls in their own body. On: as the plush Kel, the single-player look. Applies from the next fall."
+msgstr ""
+
+#: include/ui/mod_settings/mod_settings_rows.inc
+msgid "Off: other players no longer see the floating name and health bar over your head, including players who join later."
 msgstr ""
 
 #: src/ui/admin_panel.cpp
@@ -1887,8 +1882,24 @@ msgstr ""
 msgid "Open it now"
 msgstr ""
 
+#: src/ui/mod_settings/mod_settings_rows.cpp
+msgid "Open mic"
+msgstr ""
+
 #: src/ui/world_rules_panel.cpp
 msgid "Open or join a world, then press Refresh."
+msgstr ""
+
+#: src/ui/server_browser.cpp src/ui/server_browser_panels.cpp src/ui/server_browser_rows.cpp
+msgid "Open port"
+msgstr ""
+
+#: src/ui/host_session_settings.cpp
+msgid "Open port (you forward the port)"
+msgstr ""
+
+#: src/ui/host_save_picker.cpp src/ui/host_session_settings.cpp
+msgid "Open port shows your address to the players who join, even with Always use the relay."
 msgstr ""
 
 #: src/ui/host_window_rules.cpp src/ui/world_rules_panel.cpp
@@ -1901,14 +1912,6 @@ msgstr ""
 
 #: src/ui/skins_panel.cpp
 msgid "Outfit"
-msgstr ""
-
-#: src/ui/voice_panel.cpp
-msgid "Output"
-msgstr ""
-
-#: src/ui/text_size_pane.cpp
-msgid "Overlay fonts (per surface):"
 msgstr ""
 
 #: src/ui/host_window_rules.cpp
@@ -1929,10 +1932,6 @@ msgstr ""
 
 #: src/ui/host_session_settings_state.h
 msgid "Password required"
-msgstr ""
-
-#: src/ui/chat_pane.cpp
-msgid "Peer action notifications"
 msgstr ""
 
 #: src/ui/net_stats_panel.cpp
@@ -1970,8 +1969,8 @@ msgstr ""
 msgid "Pictures (posters, rugs, flags, paintings)"
 msgstr ""
 
-#: src/ui/custom_content_pane.cpp
-msgid "Pictures and printed models a server's host made. Ask: a window on joining lists what the server offers, by kind; nothing downloads before you choose. The host sees its own content whatever this says."
+#: include/ui/mod_settings/mod_settings_rows.inc
+msgid "Pictures and printed models that a server's host made. Ask lists what the server offers when you join, and nothing downloads before you choose. The host always sees its own content."
 msgstr ""
 
 #: src/ui/admin_panel.cpp src/ui/dev_menu.cpp src/ui/scoreboard.cpp
@@ -1986,7 +1985,7 @@ msgstr ""
 msgid "Ping key"
 msgstr ""
 
-#: src/ui/voice_panel.cpp
+#: include/ui/mod_settings/mod_settings_rows.inc
 msgid "Play voices through the game's sound"
 msgstr ""
 
@@ -2016,6 +2015,11 @@ msgstr ""
 
 #: src/ui/dev_menu.cpp src/ui/voice_panel_players.cpp
 msgid "Players"
+msgstr ""
+
+#: src/ui/server_browser_panels.cpp
+#, c-format
+msgid "Players already in: %s"
 msgstr ""
 
 #: src/ui/skins_panel.cpp
@@ -2081,17 +2085,16 @@ msgstr ""
 msgid "Prop"
 msgstr ""
 
-#: src/ui/voice_panel.cpp
-#, c-format
-msgid "Push-to-talk (key: %s)"
+#: src/ui/mod_settings/mod_settings_rows.cpp
+msgid "Push to talk"
+msgstr ""
+
+#: include/ui/mod_settings/mod_settings_rows.inc
+msgid "Push to talk: hold your talk key to be heard. Open mic: you are heard whenever you are louder than the activation level."
 msgstr ""
 
 #: src/coop/dev/event_trigger.cpp
 msgid "RANDOM rep-tiered ariral prank (summonArirPrank)"
-msgstr ""
-
-#: src/ui/link_format.cpp
-msgid "RELAY"
 msgstr ""
 
 #: src/ui/voice_panel.cpp
@@ -2147,7 +2150,7 @@ msgid "Refused whenever they rejoin."
 msgstr ""
 
 #: src/ui/link_format.cpp
-msgid "Relay"
+msgid "Relayed"
 msgstr ""
 
 #: src/ui/content_offer_dialog.cpp
@@ -2177,10 +2180,6 @@ msgstr ""
 #: src/ui/host_save_picker.cpp
 #, c-format
 msgid "Requires UDP port %ld forwarded to this PC. Friends join from"
-msgstr ""
-
-#: src/ui/voice_panel.cpp
-msgid "Rescan devices"
 msgstr ""
 
 #: src/ui/host_window_rules.cpp
@@ -2264,10 +2263,6 @@ msgstr ""
 msgid "Saving the report..."
 msgstr ""
 
-#: src/ui/text_size_pane.cpp
-msgid "Scales the whole overlay (menus, chat, nameplates) on top of the automatic resolution scale. Applies when you release the slider."
-msgstr ""
-
 #: src/coop/dev/event_trigger.cpp
 msgid "Scare"
 msgstr ""
@@ -2318,6 +2313,11 @@ msgstr ""
 msgid "Server info:"
 msgstr ""
 
+#: src/ui/host_session_settings.cpp
+#, c-format
+msgid "Server list: %s"
+msgstr ""
+
 #: src/ui/browser_input_screens.cpp
 msgid "Server password"
 msgstr ""
@@ -2347,12 +2347,8 @@ msgstr ""
 msgid "Sets the game's own clock. Jumping the day forward runs every event scheduled in between at once."
 msgstr ""
 
-#: src/ui/chat_pane.cpp
-msgid "Show a chat line when another player changes their skin. Local preference; the host can also turn these off for everyone."
-msgstr ""
-
-#: src/ui/chat_pane.cpp
-msgid "Show a chat line when another player does a shared action (e.g. deletes an email). Local preference; persists across sessions."
+#: include/coop/net/master_slots.h
+msgid "Settings > Multiplayer > Custom server list"
 msgstr ""
 
 #: include/coop/config/config_registry_rows.inc
@@ -2367,21 +2363,41 @@ msgstr ""
 msgid "Show in server browser"
 msgstr ""
 
-#: src/ui/nameplate_pane.cpp
+#: include/ui/mod_settings/mod_settings_rows.inc
 msgid "Show my nameplate to other players"
 msgstr ""
 
-#: src/ui/net_stats_panel.cpp
-msgid "Show network stats overlay"
+#: include/ui/mod_settings/mod_settings_rows.inc
+msgid "Show network stats"
 msgstr ""
 
-#: src/ui/custom_content_pane.cpp
+#: src/ui/mod_settings/mod_settings_rows.cpp
 msgid "Show only what I already have"
+msgstr ""
+
+#: include/ui/mod_settings/mod_settings_rows.inc
+msgid "Show other players' actions in chat"
+msgstr ""
+
+#: include/ui/mod_settings/mod_settings_rows.inc
+msgid "Show skin changes in chat"
 msgstr ""
 
 #: src/ui/server_browser_native.cpp
 #, c-format
 msgid "Showing the %s server list."
+msgstr ""
+
+#: include/ui/mod_settings/mod_settings_rows.inc
+msgid "Shows a chat line when another player changes their skin. The host can also turn these lines off for everyone."
+msgstr ""
+
+#: include/ui/mod_settings/mod_settings_rows.inc
+msgid "Shows a chat line when another player does a shared action, such as deleting an email."
+msgstr ""
+
+#: include/ui/mod_settings/mod_settings_rows.inc
+msgid "Shows a small box with the connection's ping and packet counts."
 msgstr ""
 
 #: src/coop/dev/event_trigger.cpp
@@ -2393,7 +2409,7 @@ msgstr ""
 msgid "Skin '%s' is not installed here -- keeping your current one"
 msgstr ""
 
-#: include/coop/config/config_registry_rows.inc src/ui/chat_pane.cpp
+#: include/coop/config/config_registry_rows.inc
 msgid "Skin change messages"
 msgstr ""
 
@@ -2461,10 +2477,8 @@ msgstr ""
 msgid "Spawned %d."
 msgstr ""
 
-#: src/ui/voice_panel.cpp
-msgid ""
-"Speech louder than this transmits. Watch the mic\n"
-"meter: set the slider just above your room's noise."
+#: include/ui/mod_settings/mod_settings_rows.inc
+msgid "Speakers"
 msgstr ""
 
 #: src/coop/cheats/cheat_request.cpp
@@ -2496,12 +2510,24 @@ msgstr ""
 msgid "Sun position"
 msgstr ""
 
+#: src/ui/mod_settings/mod_settings_rows.cpp
+msgid "System default"
+msgstr ""
+
 #: src/ui/chat_input.cpp
 msgid "Tab = complete, Up/Down = choose, click = pick"
 msgstr ""
 
 #: src/ui/server_settings_pane.cpp
 msgid "Takes effect at the next session."
+msgstr ""
+
+#: include/ui/mod_settings/mod_settings_rows.inc
+msgid "Takes the Multiplayer button off the main menu. It applies the next time you start the game."
+msgstr ""
+
+#: include/ui/mod_settings/mod_settings_rows.inc
+msgid "Talk mode"
 msgstr ""
 
 #: src/ui/voice_icons.cpp
@@ -2522,10 +2548,6 @@ msgstr ""
 
 #: src/ui/player_tools_pane.cpp
 msgid "Teleport to the host"
-msgstr ""
-
-#: src/ui/dev_menu.cpp
-msgid "Text and size"
 msgstr ""
 
 #: src/coop/props/container_act_request.cpp src/coop/props/prop_act_lines.cpp
@@ -2628,12 +2650,20 @@ msgstr ""
 msgid "That's your own server -- you're hosting it."
 msgstr ""
 
+#: include/ui/mod_settings/mod_settings_rows.inc
+msgid "The address of your own server list, as host:port. It applies the next time you start the game. Reset keeps this address."
+msgstr ""
+
 #: src/ui/admin_panel.cpp
 msgid "The ban file has entries this version cannot read, so bans made now last until the server stops. See the log."
 msgstr ""
 
 #: src/coop/net/end_reason.cpp
 msgid "The connection fell too far behind and was closed."
+msgstr ""
+
+#: src/coop/net/end_reason.cpp
+msgid "The connection to the host could not be set up."
 msgstr ""
 
 #: src/coop/net/end_reason.cpp
@@ -2644,8 +2674,32 @@ msgstr ""
 msgid "The creatures are the game's own; every player sees them."
 msgstr ""
 
+#: include/ui/mod_settings/mod_settings_rows.inc
+msgid "The device other players' voices play on. It is used only while voices do not play through the game's sound."
+msgstr ""
+
 #: src/coop/net/end_reason.cpp
 msgid "The download of the host's world stopped part way through."
+msgstr ""
+
+#: include/ui/mod_settings/mod_settings_rows.inc
+msgid "The font of the chat."
+msgstr ""
+
+#: include/ui/mod_settings/mod_settings_rows.inc
+msgid "The font of the mod's menus and panels."
+msgstr ""
+
+#: include/ui/mod_settings/mod_settings_rows.inc
+msgid "The font of the nameplates over players."
+msgstr ""
+
+#: include/ui/mod_settings/mod_settings_rows.inc
+msgid "The font of the network stats box."
+msgstr ""
+
+#: include/ui/mod_settings/mod_settings_rows.inc
+msgid "The font of the pop-up notices."
 msgstr ""
 
 #: src/coop/bug_report/report_bundle.cpp
@@ -2754,7 +2808,7 @@ msgid "The host could not send its world to this machine."
 msgstr ""
 
 #: src/coop/net/end_reason.cpp
-msgid "The host did not answer through the signaling server. It may be offline, or reconnecting -- try again in a minute."
+msgid "The host did not answer through the server list. It may be offline, or reconnecting -- try again in a minute."
 msgstr ""
 
 #: src/coop/props/prop_tool_flags.cpp
@@ -2906,6 +2960,18 @@ msgstr ""
 msgid "The key that marks the spot you look at for every player. Click it, then press a key or a mouse button."
 msgstr ""
 
+#: include/ui/mod_settings/mod_settings_rows.inc
+msgid "The language of the mod's own text. Automatic follows your Windows display language. It applies the next time you start the game."
+msgstr ""
+
+#: include/ui/mod_settings/mod_settings_rows.inc
+msgid "The microphone your voice is taken from. System default follows Windows."
+msgstr ""
+
+#: include/ui/mod_settings/mod_settings_rows.inc
+msgid "The name other players see. It applies the next time you join or host a game. Reset keeps your name."
+msgstr ""
+
 #: src/coop/props/printer_job_client.cpp
 msgid "The printer is already printing."
 msgstr ""
@@ -2930,24 +2996,16 @@ msgstr ""
 msgid "The rules could not be read from the game."
 msgstr ""
 
-#: src/ui/custom_content_pane.cpp
-msgid "The saved value cannot be read -- pick one"
-msgstr ""
-
 #: src/coop/net/end_reason.cpp
 msgid "The server is full."
 msgstr ""
 
 #: src/coop/net/end_reason.cpp
+msgid "The server list could not reach the host."
+msgstr ""
+
+#: src/coop/net/end_reason.cpp
 msgid "The server list gave a bad address for this host."
-msgstr ""
-
-#: src/coop/net/end_reason.cpp
-msgid "The signaling server could not reach the host."
-msgstr ""
-
-#: src/coop/net/end_reason.cpp
-msgid "The transport handshake with the host failed."
 msgstr ""
 
 #: src/ui/cheat_world_pane.cpp
@@ -2994,6 +3052,10 @@ msgstr ""
 msgid "This event can wreck a save, so only a Ctrl combination can be bound to it."
 msgstr ""
 
+#: src/coop/net/end_reason.cpp
+msgid "This is an open-port game: joining it shows the host your address. Set Your address to Connect directly when possible to join it."
+msgstr ""
+
 #: src/ui/config_review_panel.cpp
 msgid "This key holds your body skin -- if the winning value is not the one you expect, keep the other line."
 msgstr ""
@@ -3008,7 +3070,7 @@ msgid "This machine asked the host for its world a second time in one visit, whi
 msgstr ""
 
 #: src/coop/net/end_reason.cpp
-msgid "This machine has no working connection to the signaling server, so the host could not be dialled."
+msgid "This machine has no working connection to the server list, so the host could not be dialled."
 msgstr ""
 
 #: src/coop/net/end_reason.cpp
@@ -3084,14 +3146,6 @@ msgstr ""
 msgid "This server's identity is not known, so an answer cannot be remembered."
 msgstr ""
 
-#: src/ui/voice_panel.cpp
-msgid "Threshold"
-msgstr ""
-
-#: src/ui/voice_panel.cpp
-msgid "Threshold near 0 dB -- the mic will almost never trigger. Try -50 dB."
-msgstr ""
-
 #: src/ui/config_review_panel.cpp
 #, c-format
 msgid "Tidied: %1$d duplicate line(s) merged, %2$d setting(s) placed under their sections, %3$d unknown/invalid line(s) commented out. Anything still listed above needs a choice or can't be fixed from the file."
@@ -3157,6 +3211,10 @@ msgstr ""
 msgid "Try fewer or shorter words."
 msgstr ""
 
+#: include/ui/mod_settings/mod_settings_rows.inc
+msgid "Turns voice chat on or off. It applies the next time you start the game."
+msgstr ""
+
 #: include/coop/commands/command_dispatcher.h
 msgid "Type /help for the commands."
 msgstr ""
@@ -3191,10 +3249,6 @@ msgstr ""
 
 #: src/coop/dev/event_trigger.cpp
 msgid "UFO drops a tank + pig"
-msgstr ""
-
-#: src/ui/text_size_pane.cpp
-msgid "UI size"
 msgstr ""
 
 #: src/ui/game_build_dialog.cpp
@@ -3305,17 +3359,16 @@ msgstr ""
 msgid "Version: %s (ok)"
 msgstr ""
 
-#: src/ui/voice_panel.cpp
-msgid "Voice activation"
+#: include/ui/mod_settings/mod_settings_rows.inc
+msgid "Voice activation level"
 msgstr ""
 
-#: src/ui/voice_panel.cpp
+#: include/ui/mod_settings/mod_settings_rows.inc src/ui/voice_panel.cpp
 msgid "Voice chat"
 msgstr ""
 
 #: src/ui/voice_panel.cpp
-#, c-format
-msgid "Voice chat is turned off (%s=0 in multivoid.ini). Set it to 1 and restart the game to use voice."
+msgid "Voice chat is turned off. Turn on Voice chat in Settings, under Voice chat."
 msgstr ""
 
 #: src/ui/scoreboard.cpp
@@ -3349,7 +3402,7 @@ msgstr ""
 msgid "Voice range: %s (your server's; multivoid.ini until the settings page)"
 msgstr ""
 
-#: src/ui/voice_panel.cpp
+#: include/ui/mod_settings/mod_settings_rows.inc
 msgid "Voice volume"
 msgstr ""
 
@@ -3400,10 +3453,6 @@ msgstr ""
 
 #: src/ui/cheat_events_pane.cpp
 msgid "Waits for a volume"
-msgstr ""
-
-#: src/ui/host_window_conn.cpp
-msgid "We introduce you. Nothing to set up."
 msgstr ""
 
 #: src/coop/dev/event_trigger.cpp src/ui/cheat_world_pane.cpp
@@ -3511,6 +3560,14 @@ msgstr ""
 msgid "You were sent to the crematorium."
 msgstr ""
 
+#: include/ui/mod_settings/mod_settings_rows.inc
+msgid "Your address"
+msgstr ""
+
+#: src/coop/net/end_reason.cpp
+msgid "Your address in multivoid.ini (net.ice) is not all or relay, or the file cannot be read, so internet sessions are refused until it is set in Settings > Multiplayer > Your address."
+msgstr ""
+
 #: src/ui/config_review_panel.cpp
 #, c-format
 msgid "Your body skin (%s) could not be saved to multivoid.ini this launch -- it is temporary for this session. Fix whatever keeps the file from being read or saved (a lock from an editor or antivirus, permissions, or a file saved as UTF-16); nothing is lost once a launch can save again."
@@ -3556,25 +3613,13 @@ msgstr ""
 msgid "Your mod build differs from the host's."
 msgstr ""
 
-#: src/ui/browser_input_screens.cpp
+#: include/ui/mod_settings/mod_settings_rows.inc src/ui/browser_input_screens.cpp
 msgid "Your name"
 msgstr ""
 
 #: src/ui/server_browser_panels.cpp
 #, c-format
 msgid "Your name: %s"
-msgstr ""
-
-#: src/coop/net/end_reason.cpp
-msgid "Your net.ice setting could not be read as all or relay. Set it to one of them in multivoid.ini, or make the file readable."
-msgstr ""
-
-#: src/coop/net/end_reason.cpp
-msgid "Your net.ice=relay allows only a relayed connection, and this session has no relay server."
-msgstr ""
-
-#: src/coop/net/end_reason.cpp
-msgid "Your net.ice=relay keeps your address from other players, and a direct connection would show it to the host. Join a lobby that is not direct, or remove net.ice from multivoid.ini."
 msgstr ""
 
 #: src/coop/object_content/kinds/custom_picture_names.cpp
@@ -3707,10 +3752,6 @@ msgstr ""
 msgid "arms the warning obelisk + alarms"
 msgstr ""
 
-#: src/ui/host_session_settings.cpp
-msgid "automatic"
-msgstr ""
-
 #: src/coop/dev/event_trigger.cpp
 msgid "bad sun (mainGamemode.'Spawn Bad Sun')"
 msgstr ""
@@ -3767,14 +3808,6 @@ msgstr ""
 
 #: src/coop/dev/event_trigger.cpp
 msgid "daynightCycle.causeRain(true)"
-msgstr ""
-
-#: src/ui/server_browser_panels.cpp
-msgid "direct"
-msgstr ""
-
-#: src/ui/host_session_settings.cpp
-msgid "direct (you forward the port)"
 msgstr ""
 
 #: src/coop/dev/event_trigger.cpp
@@ -3853,14 +3886,6 @@ msgstr ""
 msgid "h"
 msgstr ""
 
-#: src/ui/browser_input_screens.cpp
-msgid "host or host:port"
-msgstr ""
-
-#: src/ui/host_save_picker.cpp
-msgid "in-game from the scoreboard once your friends have joined."
-msgstr ""
-
 #: src/coop/dev/event_trigger.cpp
 msgid "insomniac spawn attempt (internally gated -- may no-op)"
 msgstr ""
@@ -3884,6 +3909,10 @@ msgstr ""
 
 #: src/coop/player/local_body.cpp src/coop/session/player_handshake_prefs.cpp src/ui/skins_panel.cpp
 msgid "maid"
+msgstr ""
+
+#: src/ui/link_format.cpp
+msgid "measuring..."
 msgstr ""
 
 #: src/ui/config_review_panel.cpp
@@ -3963,14 +3992,6 @@ msgstr ""
 
 #: src/ui/admin_panel.cpp
 msgid "other build"
-msgstr ""
-
-#: src/ui/host_save_picker.cpp
-msgid "otherwise. Works without any router setup. Always listed -- hide it"
-msgstr ""
-
-#: src/ui/server_browser_panels.cpp
-msgid "p2p"
 msgstr ""
 
 #: src/ui/browser_input_screens.cpp
@@ -4183,7 +4204,7 @@ msgid "the radio"
 msgstr ""
 
 #: src/ui/host_save_picker.cpp
-msgid "the server browser or Direct Connect. Not sure? Use AUTO."
+msgid "the server list or Join by IP. Not sure? Use Automatic."
 msgstr ""
 
 #: src/ui/cheat_events_pane.cpp src/ui/overlay_hotkeys.cpp
@@ -4763,6 +4784,21 @@ msgstr ""
 #: src/coop/session/server_settings_sync.cpp
 msgctxt "setting_value"
 msgid "on"
+msgstr ""
+
+#: include/ui/mod_settings/mod_settings_rows.inc
+msgctxt "settings section"
+msgid "Multiplayer"
+msgstr ""
+
+#: include/ui/mod_settings/mod_settings_rows.inc
+msgctxt "settings section"
+msgid "Multiplayer interface"
+msgstr ""
+
+#: include/ui/mod_settings/mod_settings_rows.inc
+msgctxt "settings section"
+msgid "Voice chat"
 msgstr ""
 
 #: src/ui/thanks_msgids.inc

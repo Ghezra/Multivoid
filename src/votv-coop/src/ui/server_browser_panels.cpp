@@ -4,6 +4,7 @@
 
 #include "l10n/l10n.h"
 
+#include "coop/dev/connwords_drill.h"   // RedPane: the drill's red arm
 #include "coop/net/lobby_client.h"
 #include "coop/game_build/game_build.h"
 #include "coop/net/master_slots.h"      // the list the alarm names, and whether another exists
@@ -83,7 +84,7 @@ struct Line {
 
 // The details panel: one label line per fact, in the order the save browser reads: what it
 // is, then whether you can join it, then how busy and how fresh.
-Line g_dName, g_dWorld, g_dVersion, g_dPlayers, g_dConn, g_dSeen;
+Line g_dName, g_dWorld, g_dVersion, g_dPlayers, g_dHosted, g_dIn, g_dSeen;
 
 // The status pane. The name line reads as a question answered (the player's own nick) rather
 // than an activity claim: the player is looking at a list, not playing, and the value is
@@ -149,30 +150,29 @@ void* DetailLine(void* col, int32_t size, const FLinearColor& c, bool wrap = fal
     return t;
 }
 
-// How the host's players reach it, counted by the link the host measures on each: the counts behind the
-// row's word, as a tail on the connection line. None when the host reports no one, which says nothing about
-// who is in: a host or master older than the counts reports no one either. Each count is a phrase of its
-// own; the ", " between them and the " -- " before them are punctuation.
-std::string LinksTail(const coop::net::lobby::LobbyRow& r) {
+// How the players already in reach the host, counted by the link the host measures on each. Empty when
+// the host reports no one, which says nothing about who is in: a host or master older than the counts
+// reports no one either. Each count is a phrase of its own; the ", " between them is punctuation.
+std::string PlayersInList(const coop::net::lobby::LobbyRow& r) {
     std::string parts;
     char one[256];
     const auto join = [&parts](const char* piece) {
         if (!parts.empty()) parts += ", ";
         parts += piece;
     };
-    if (r.links.relayed > 0) {
-        l10n::Fmt(one, sizeof(one), l10n::T("%d relayed"), r.links.relayed);
-        join(one);
-    }
     if (r.links.direct > 0) {
         l10n::Fmt(one, sizeof(one), l10n::T("%d direct"), r.links.direct);
         join(one);
     }
-    if (r.links.lan > 0) {
-        l10n::Fmt(one, sizeof(one), l10n::T("%d LAN"), r.links.lan);
+    if (r.links.relayed > 0) {
+        l10n::Fmt(one, sizeof(one), l10n::T("%d relayed"), r.links.relayed);
         join(one);
     }
-    return parts.empty() ? std::string() : " -- " + parts;
+    if (r.links.lan > 0) {
+        l10n::Fmt(one, sizeof(one), l10n::T("%d on the host's network"), r.links.lan);
+        join(one);
+    }
+    return parts;
 }
 
 }  // namespace
@@ -191,9 +191,13 @@ bool BuildDetails(void* parent) {
     g_dWorld   = Line{DetailLine(col, 16, kDim), {}};
     g_dVersion = Line{DetailLine(col, 16, kDim), {}};
     g_dPlayers = Line{DetailLine(col, 16, kDim), {}};
-    g_dConn    = Line{DetailLine(col, 16, kDim), {}};
+    g_dHosted  = Line{DetailLine(col, 16, kDim), {}};
+    // Wraps: with two or three counts the line is longer than the pane, and a clipped count
+    // reads as fewer players in. The pane is a fill slot, so a second row moves nothing under it.
+    g_dIn      = Line{DetailLine(col, 16, kDim, true), {}};
     g_dSeen    = Line{DetailLine(col, 16, kDim), {}};
-    if (!g_dName.w || !g_dWorld.w || !g_dVersion.w || !g_dPlayers.w || !g_dConn.w ||
+    if (!g_dName.w || !g_dWorld.w || !g_dVersion.w || !g_dPlayers.w || !g_dHosted.w ||
+        !g_dIn.w ||
         !g_dSeen.w) {
         UE_LOGE("server_browser_panels: the details panel could not be built -- the screen "
                 "would ship with a hole where the chosen server's facts go");
@@ -249,7 +253,7 @@ void* ListNotice() { return g_listNotice.w; }
 
 void Forget() {
     g_listNotice = Line{};
-    g_dName = g_dWorld = g_dVersion = g_dPlayers = g_dConn = g_dSeen = Line{};
+    g_dName = g_dWorld = g_dVersion = g_dPlayers = g_dHosted = g_dIn = g_dSeen = Line{};
     g_sCount = g_sFresh = g_sAlarm = g_sNotice = g_sUpdate = g_sNick = Line{};
     g_notice.clear();
     g_hint.clear();
@@ -271,6 +275,9 @@ void SetHint(const char* utf8) {
 
 const char* Hint() { return g_hint.c_str(); }
 
+void* HostedLine() { return g_dHosted.w; }
+void* PlayersInLine() { return g_dIn.w; }
+
 void Sync(bool force) {
     const uint64_t now = ::GetTickCount64();
     if (!force && now - g_lastPaintMs < kPaintEveryMs) return;
@@ -286,7 +293,8 @@ void Sync(bool force) {
         g_dWorld.Set("");
         g_dVersion.Set("");
         g_dPlayers.Set("");
-        g_dConn.Set("");
+        g_dHosted.Set("");
+        g_dIn.Set("");
         g_dSeen.Set("");
     } else {
         g_dName.SetColor(kText);
@@ -338,17 +346,24 @@ void Sync(bool force) {
         char players[256];
         l10n::Fmt(players, sizeof(players), l10n::T("Players: %1$d/%2$d"), r.playersCur,
                   r.playersMax);
-        g_dPlayers.Set(players);
-        // The direct flag is parsed off the wire and had no reader on this screen: a direct host is
-        // port-forwarded UDP, an automatic host is brokered peer-to-peer, the difference between a
-        // NAT that may need to cooperate and one that does not, worth one word.
-        char head[256];
-        l10n::Fmt(head, sizeof(head), l10n::T("Connection: %s"),
-                  r.direct ? l10n::T("direct") : l10n::T("p2p"));
-        std::string conn = head;
-        conn += LinksTail(r);
-        if (r.locked) { conn += "   "; conn += l10n::T("(locked)"); }
-        g_dConn.Set(conn);
+        std::string playersText = players;
+        if (r.locked) { playersText += "   "; playersText += l10n::T("(locked)"); }
+        g_dPlayers.Set(playersText);
+        // The host's mode, the same field the row's cell reads, so the two cannot disagree. The
+        // second line is the host's own count of the players already in, apart from the mode: it
+        // is empty for a new game and for a host or master older than the counts.
+        // The connection words drill's red arm takes the word from the counts instead, the contradiction this line
+        // once had (an open-port game with nobody in read Automatic).
+        const bool openPort = coop::dev::connwords_drill::RedPane() ? r.links.direct > 0 : r.direct;
+        char hosted[256];
+        l10n::Fmt(hosted, sizeof(hosted), l10n::T("Hosted with: %s"),
+                  openPort ? l10n::T("Open port") : l10n::T("Automatic"));
+        g_dHosted.Set(hosted);
+        const std::string already = PlayersInList(r);
+        char in[320];
+        if (already.empty()) in[0] = '\0';
+        else l10n::Fmt(in, sizeof(in), l10n::T("Players already in: %s"), already.c_str());
+        g_dIn.Set(in);
         char seen[256];
         l10n::Fmt(seen, sizeof(seen), l10n::T("Last seen: %ds ago"), rows::AgeNowSec(r));
         g_dSeen.Set(seen);
@@ -363,12 +378,12 @@ void Sync(bool force) {
         // A set address the client cannot dial is not "none set": the notice says which.
         char none[320];
         if (slots::AddressRejected(slots::SelectedIndex()))
-            l10n::Fmt(none, sizeof(none), l10n::T("%s master address is not valid"),
+            l10n::Fmt(none, sizeof(none), l10n::T("%s server list address is not valid"),
                       l10n::Tc("master tab", slots::Selected().label.c_str()));
         else
             l10n::Fmt(none, sizeof(none),
-                      l10n::T("No custom master server set. Set its address in %s."),
-                      slots::kCustomMasterPlace);
+                      l10n::T("No custom server list set. Set its address in %s."),
+                      l10n::T(slots::kCustomMasterPlace));
         g_listNotice.Set(none);
         g_sCount.Set(std::string());
         g_sFresh.Set(std::string());

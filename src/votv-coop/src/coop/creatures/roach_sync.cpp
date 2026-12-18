@@ -15,6 +15,7 @@
 
 #include "ue_wrap/actors/vitals.h"
 #include "ue_wrap/core/call.h"
+#include "ue_wrap/core/class_ready.h"
 #include "ue_wrap/core/game_thread.h"
 #include "ue_wrap/core/log.h"
 #include "ue_wrap/core/object_index.h"
@@ -51,10 +52,8 @@ constexpr float     kApplyScaleEpsilon  = 0.05f;
 constexpr float     kAdjudicateRadius   = 200.f;  // RoachConsumed nearest-match cap
 constexpr int       kMaxIntentsPerTick  = 4;      // client consumption-intent send cap
 
-// ---- resolution (lazy, 2 s retry, capped LOUD latch -- the serverbox pattern) ----
-void*   g_gmCls        = nullptr;  // mainGamemode_C
+// ---- resolution (class_ready: set when the group is ready, dropped when a class of it is unlisted) ----
 int32_t g_offMaster    = -1;       // AcockroachMaster_C* cockroachMaster (0x910 in the dump)
-void*   g_masterCls    = nullptr;  // cockroachMaster_C
 int32_t g_offRoaches   = -1;       // TArray<UStaticMeshComponent*> roaches (0x238)
 int32_t g_offCount     = -1;       // int32 Count, what addRoach checks against maxAmount (optional)
 int32_t g_offMaxAmount = -1;       // int32 maxAmount, this peer's own roach setting (optional)
@@ -62,52 +61,57 @@ void*   g_addRoachFn   = nullptr;  // addRoach(FVector Location, FVector Size, b
 void*   g_delRoachFn   = nullptr;  // deleteRoach(int32 IndexToRemove, bool crush)
 void*   g_getLocFn     = nullptr;  // USceneComponent::K2_GetComponentLocation
 void*   g_getScaleFn   = nullptr;  // USceneComponent::K2_GetComponentScale
+void*   g_setLocFn     = nullptr;  // USceneComponent::K2_SetWorldLocation
 void*   g_setScaleFn   = nullptr;  // USceneComponent::SetWorldScale3D
-std::chrono::steady_clock::time_point g_nextResolve{};
-int  g_postClassAttempts = 0;
-bool g_resolveLatched = false;
-constexpr int kMaxPostClassAttempts = 5;
 
 struct Vec3 { float x, y, z; };
 
-bool Resolved() {
-    return g_offMaster >= 0 && g_offRoaches >= 0 && g_addRoachFn && g_delRoachFn &&
-           g_getLocFn && g_getScaleFn && g_setScaleFn;
+ue_wrap::class_ready::Group* g_group = nullptr;
+
+bool Resolved() { return ue_wrap::class_ready::IsReady(g_group); }
+
+// The game mode, the master and the engine's scene component are loaded, and again each time any is listed anew
+// (class_ready). Refused when a member is missing: the lane stays off for this listing.
+bool OnReady(void*, void* const* classes) {
+    void* const gmCls = classes[0];
+    void* const masterCls = classes[1];
+    void* const sceneCls = classes[2];
+    g_offMaster = R::FindPropertyOffset(gmCls, L"cockroachMaster");
+    if (g_offMaster < 0)
+        UE_LOGW("roach_sync: mainGamemode_C has no cockroachMaster -- off for this listing; game version mismatch?");
+    g_offRoaches = R::FindPropertyOffset(masterCls, L"roaches");
+    g_offCount = R::FindPropertyOffset(masterCls, L"Count");
+    g_offMaxAmount = R::FindPropertyOffset(masterCls, L"maxAmount");
+    g_addRoachFn = R::FindFunction(masterCls, L"addRoach");
+    g_delRoachFn = R::FindFunction(masterCls, L"deleteRoach");
+    g_getLocFn   = R::FindFunction(sceneCls, L"K2_GetComponentLocation");
+    g_getScaleFn = R::FindFunction(sceneCls, L"K2_GetComponentScale");
+    g_setLocFn   = R::FindFunction(sceneCls, L"K2_SetWorldLocation");
+    g_setScaleFn = R::FindFunction(sceneCls, L"SetWorldScale3D");
+    const bool complete = g_offMaster >= 0 && g_offRoaches >= 0 && g_addRoachFn && g_delRoachFn && g_getLocFn &&
+                          g_getScaleFn && g_setLocFn && g_setScaleFn;
+    if (!complete) {
+        UE_LOGW("roach_sync: resolution INCOMPLETE (master=0x%X roaches@0x%X addRoach=%s deleteRoach=%s scene verbs=%s) -- "
+                "off for this listing; game version mismatch?", g_offMaster, g_offRoaches,
+                g_addRoachFn ? "yes" : "no", g_delRoachFn ? "yes" : "no",
+                (g_getLocFn && g_getScaleFn && g_setLocFn && g_setScaleFn) ? "yes" : "no");
+        return false;
+    }
+    UE_LOGI("roach_sync: resolved (master@0x%X roaches@0x%X count@%d maxAmount@%d addRoach=%p deleteRoach=%p "
+            "loc/scale get+set=ok)", g_offMaster, g_offRoaches, g_offCount, g_offMaxAmount, g_addRoachFn, g_delRoachFn);
+    return true;
 }
 
+void OnGone(void*) {
+    g_offMaster = g_offRoaches = g_offCount = g_offMaxAmount = -1;
+    g_addRoachFn = g_delRoachFn = g_getLocFn = g_getScaleFn = g_setLocFn = g_setScaleFn = nullptr;
+}
+
+// Watches the three classes once; the callback above answers when they are loaded.
 void ResolvePass() {
-    if (g_resolveLatched) return;
-    const auto now = std::chrono::steady_clock::now();
-    if (now < g_nextResolve) return;
-    g_nextResolve = now + std::chrono::seconds(2);
-    if (!g_gmCls)     g_gmCls     = R::FindClass(L"mainGamemode_C");
-    if (!g_masterCls) g_masterCls = R::FindClass(L"cockroachMaster_C");
-    if (!g_gmCls || !g_masterCls) return;  // world not loaded yet
-    if (g_offMaster  < 0) g_offMaster  = R::FindPropertyOffset(g_gmCls, L"cockroachMaster");
-    if (g_offRoaches < 0) g_offRoaches = R::FindPropertyOffset(g_masterCls, L"roaches");
-    if (g_offCount < 0) g_offCount = R::FindPropertyOffset(g_masterCls, L"Count");
-    if (g_offMaxAmount < 0) g_offMaxAmount = R::FindPropertyOffset(g_masterCls, L"maxAmount");
-    if (!g_addRoachFn) g_addRoachFn = R::FindFunction(g_masterCls, L"addRoach");
-    if (!g_delRoachFn) g_delRoachFn = R::FindFunction(g_masterCls, L"deleteRoach");
-    if (void* sceneCls = R::FindClass(L"SceneComponent")) {
-        if (!g_getLocFn)   g_getLocFn   = R::FindFunction(sceneCls, L"K2_GetComponentLocation");
-        if (!g_getScaleFn) g_getScaleFn = R::FindFunction(sceneCls, L"K2_GetComponentScale");
-        if (!g_setScaleFn) g_setScaleFn = R::FindFunction(sceneCls, L"SetWorldScale3D");
-    }
-    if (Resolved()) {
-        g_resolveLatched = true;
-        UE_LOGI("roach_sync: resolved (master@0x%X roaches@0x%X count@%d maxAmount@%d addRoach=%p deleteRoach=%p "
-                "loc/scale get+set=ok)", g_offMaster, g_offRoaches, g_offCount, g_offMaxAmount, g_addRoachFn,
-                g_delRoachFn);
-        return;
-    }
-    if (++g_postClassAttempts >= kMaxPostClassAttempts) {
-        g_resolveLatched = true;
-        UE_LOGW("roach_sync: resolution INCOMPLETE after %d passes (master@0x%X roaches@0x%X "
-                "addRoach=%s deleteRoach=%s) -- latched OFF; game version mismatch?",
-                g_postClassAttempts, g_offMaster, g_offRoaches,
-                g_addRoachFn ? "yes" : "no", g_delRoachFn ? "yes" : "no");
-    }
+    if (g_group) return;
+    static const wchar_t* const kNames[] = {L"mainGamemode_C", L"cockroachMaster_C", L"SceneComponent"};
+    g_group = ue_wrap::class_ready::Watch(kNames, 3, &OnReady, &OnGone, nullptr);
 }
 
 // ---- the live master, read off the world's gamemode ----

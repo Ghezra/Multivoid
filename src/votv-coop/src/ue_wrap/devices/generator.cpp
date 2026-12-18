@@ -1,11 +1,13 @@
-// ue_wrap/devices/generator.cpp -- see ue_wrap/devices/generator.h. Offsets are the class's layout, the same in
-// every world, and resolve once by name; verbs resolve on the instance in hand through the dispatch cache.
+// ue_wrap/devices/generator.cpp -- see ue_wrap/devices/generator.h. Offsets are the class's layout, read by name when the
+// class_ready group is ready and dropped when a class of it is unlisted; verbs resolve on the instance in hand through the
+// dispatch cache.
 
 #include "ue_wrap/devices/generator.h"
 
 #include "ue_wrap/actors/item_spawn.h"
 #include "ue_wrap/core/cached_obj_ref.h"
 #include "ue_wrap/core/call.h"
+#include "ue_wrap/core/class_ready.h"
 #include "ue_wrap/core/component_calls.h"
 #include "ue_wrap/core/field_io.h"
 #include "ue_wrap/core/log.h"
@@ -17,7 +19,6 @@
 #include "ue_wrap/engine/hit_result.h"
 #include "ue_wrap/world/world_singleton.h"
 
-#include <chrono>
 #include <cmath>
 #include <cstdint>
 #include <string>
@@ -28,9 +29,7 @@ namespace {
 namespace R = reflection;
 namespace P = profile;
 
-bool     g_resolved = false;
-bool     g_refused = false;       // the class loaded but a field did not: permanent for this build
-uint64_t g_nextTryMs = 0;
+class_ready::Group* g_group = nullptr;
 int32_t  g_offList = -1;          // mainGamemode_C.generators
 int32_t  g_offBroken = -1;
 uint8_t  g_maskBroken = 0;
@@ -53,11 +52,6 @@ int32_t  g_offTurnOn = -1;        // turnon, the drill's read of the last cue
 
 constexpr const wchar_t* kVerbs[] = { L"break", L"fullFix", L"damage", L"update", L"updUpgrades" };
 
-uint64_t NowMs() {
-    return static_cast<uint64_t>(std::chrono::duration_cast<std::chrono::milliseconds>(
-        std::chrono::steady_clock::now().time_since_epoch()).count());
-}
-
 bool ReadBit(void* obj, int32_t off, uint8_t mask) {
     return (*(reinterpret_cast<const uint8_t*>(obj) + off) & mask) != 0;
 }
@@ -74,7 +68,7 @@ void* ObjectAt(void* obj, int32_t off) {
 }
 
 bool CallVerb(void* gen, const wchar_t* verb) {
-    return gen && g_resolved && component_calls::CallParamlessNamed(gen, verb);
+    return gen && class_ready::IsReady(g_group) && component_calls::CallParamlessNamed(gen, verb);
 }
 
 // The Activate route's last step: its `triggerWhenCompleted`, when set and a trigger, run as runTrigger(gen, 0).
@@ -89,43 +83,35 @@ bool RunCompletionTrigger(void* gen) {
     return fn && f.valid() && f.Set<void*>(L"owner", gen) && f.Set<int32_t>(L"index", 0) && Call(trigger, f);
 }
 
-}  // namespace
 
-bool EnsureResolved() {
-    if (g_resolved) return true;
-    if (g_refused) return false;
-    const uint64_t now = NowMs();
-    if (now < g_nextTryMs) return false;
-    g_nextTryMs = now + 1000;
-    void* cls = object_index::ClassByName(L"generator_C");
-    void* gmCls = object_index::ClassByName(P::name::GamemodeClass);
-    if (!cls || !gmCls) return false;  // not streamed in yet; retried a second later
+// A miss on a loaded class refuses the wrapper for that listing, said once (a loaded class gains no member later).
+bool Refuse(const wchar_t* what) {
+    UE_LOGE("generator: %ls did not resolve on a loaded class -- the grid's generator rows are OFF for this listing", what);
+    return false;
+}
 
-    // Every offset and verb resolves BY NAME; a miss on a loaded class refuses the wrapper for the process.
-    auto refuse = [&](const wchar_t* what) {
-        g_refused = true;
-        UE_LOGE("generator: %ls did not resolve on a loaded generator_C -- the grid's generator rows are OFF for "
-                "this game build", what);
-        return false;
-    };
-    const int32_t offList = R::FindPropertyOffset(gmCls, L"generators");
-    if (offList < 0) return refuse(L"mainGamemode_C::generators");
+// The generator class and the gamemode are loaded, and again each time either is listed anew (class_ready): the list of
+// generators, and every offset and verb of the generator, BY NAME.
+bool OnReady(void*, void* const* classes) {
+    void* const cls = classes[0];
+    g_offList = R::FindPropertyOffset(classes[1], L"generators");
+    if (g_offList < 0) return Refuse(L"mainGamemode_C::generators");
     int32_t offBroken = -1, offCyc = -1;
     uint8_t maskBroken = 0, maskCyc = 0;
-    if (!R::FindBoolProperty(cls, L"isBroken", offBroken, maskBroken)) return refuse(L"isBroken");
-    if (!R::FindBoolProperty(cls, L"cyc", offCyc, maskCyc)) return refuse(L"cyc");
+    if (!R::FindBoolProperty(cls, L"isBroken", offBroken, maskBroken)) return Refuse(L"isBroken");
+    if (!R::FindBoolProperty(cls, L"cyc", offCyc, maskCyc)) return Refuse(L"cyc");
     const int32_t offCycle = R::FindPropertyOffset(cls, L"cycle");
-    if (offCycle < 0) return refuse(L"cycle");
+    if (offCycle < 0) return Refuse(L"cycle");
     const int32_t offUpgrade = R::FindPropertyOffset(cls, L"upgradeLevel");
-    if (offUpgrade < 0) return refuse(L"upgradeLevel");
+    if (offUpgrade < 0) return Refuse(L"upgradeLevel");
     const int32_t offButton = R::FindPropertyOffset(cls, L"button_activate");
-    if (offButton < 0) return refuse(L"button_activate");
+    if (offButton < 0) return Refuse(L"button_activate");
     const int32_t offTrigger = R::FindPropertyOffset(cls, L"triggerWhenCompleted");
-    if (offTrigger < 0) return refuse(L"triggerWhenCompleted");
+    if (offTrigger < 0) return Refuse(L"triggerWhenCompleted");
     const int32_t offUpgradeRoot = R::FindPropertyOffset(cls, L"upgradeRoot");
-    if (offUpgradeRoot < 0) return refuse(L"upgradeRoot");
+    if (offUpgradeRoot < 0) return Refuse(L"upgradeRoot");
     for (const wchar_t* verb : kVerbs)
-        if (!R::FindDispatchFunctionCached(cls, verb)) return refuse(verb);
+        if (!R::FindDispatchFunctionCached(cls, verb)) return Refuse(verb);
     // The drill's reads only: a miss leaves its press, its shortcut or its cue unavailable, not the lane.
     R::FindBoolProperty(cls, L"lookAtButton", g_offLookButton, g_maskLookButton);
     R::FindBoolProperty(cls, L"lookAtUpgrade", g_offLookUpgrade, g_maskLookUpgrade);
@@ -134,7 +120,6 @@ bool EnsureResolved() {
     g_offPanelObj = R::FindPropertyOffset(cls, L"panelObj");
     g_offTurnOn = R::FindPropertyOffset(cls, L"turnon");
 
-    g_offList = offList;
     g_offBroken = offBroken;  g_maskBroken = maskBroken;
     g_offCyc = offCyc;        g_maskCyc = maskCyc;
     g_offCycle = offCycle;
@@ -142,11 +127,28 @@ bool EnsureResolved() {
     g_offButton = offButton;
     g_offTrigger = offTrigger;
     g_offUpgradeRoot = offUpgradeRoot;
-    g_resolved = true;
     UE_LOGI("generator: resolved list@0x%X isBroken@0x%X/%02X cyc@0x%X/%02X cycle@0x%X upgradeLevel@0x%X "
-            "button_activate@0x%X triggerWhenCompleted@0x%X upgradeRoot@0x%X", offList, offBroken, maskBroken, offCyc,
-            maskCyc, offCycle, offUpgrade, offButton, offTrigger, offUpgradeRoot);
+            "button_activate@0x%X triggerWhenCompleted@0x%X upgradeRoot@0x%X", g_offList, g_offBroken, g_maskBroken,
+            g_offCyc, g_maskCyc, g_offCycle, g_offUpgrade, g_offButton, g_offTrigger, g_offUpgradeRoot);
     return true;
+}
+
+// Drops every offset the listing gave.
+void OnGone(void*) {
+    g_offList = g_offBroken = g_offCyc = g_offCycle = g_offUpgrade = g_offButton = g_offTrigger = g_offUpgradeRoot = -1;
+    g_maskBroken = g_maskCyc = 0;
+    g_offLookButton = g_offLookUpgrade = g_offUpgradeButtons = g_offUpgradeMeshes = g_offPanelObj = g_offTurnOn = -1;
+    g_maskLookButton = g_maskLookUpgrade = 0;
+}
+
+}  // namespace
+
+bool EnsureResolved() {
+    if (!g_group) {
+        static const wchar_t* const kNames[] = {L"generator_C", P::name::GamemodeClass};
+        g_group = class_ready::Watch(kNames, 2, &OnReady, &OnGone, nullptr);
+    }
+    return class_ready::IsReady(g_group);
 }
 
 namespace {
@@ -229,7 +231,7 @@ bool CallOpenDoor(void* gen, bool open) {
 }
 
 bool ReadRow(void* gen, Row& out) {
-    if (!gen || !g_resolved) return false;
+    if (!gen || !class_ready::IsReady(g_group)) return false;
     out.broken = ReadBit(gen, g_offBroken, g_maskBroken);
     out.cyc = ReadBit(gen, g_offCyc, g_maskCyc);
     out.cycle = IntAt(gen, g_offCycle);
@@ -238,25 +240,25 @@ bool ReadRow(void* gen, Row& out) {
 }
 
 bool WriteBroken(void* gen, bool broken) {
-    if (!gen || !g_resolved) return false;
+    if (!gen || !class_ready::IsReady(g_group)) return false;
     WriteBit(gen, g_offBroken, g_maskBroken, broken);
     return true;
 }
 
 bool WriteCycle(void* gen, int32_t cycle) {
-    if (!gen || !g_resolved) return false;
+    if (!gen || !class_ready::IsReady(g_group)) return false;
     IntAt(gen, g_offCycle) = cycle;
     return true;
 }
 
 bool WriteCyc(void* gen, bool cyc) {
-    if (!gen || !g_resolved) return false;
+    if (!gen || !class_ready::IsReady(g_group)) return false;
     WriteBit(gen, g_offCyc, g_maskCyc, cyc);
     return true;
 }
 
 bool WriteUpgradeLevel(void* gen, int32_t level) {
-    if (!gen || !g_resolved) return false;
+    if (!gen || !class_ready::IsReady(g_group)) return false;
     IntAt(gen, g_offUpgrade) = level;
     return true;
 }
@@ -272,13 +274,13 @@ bool Repair(void* gen) {
 }
 
 void* ActivateButton(void* gen) {
-    if (!gen || !g_resolved) return nullptr;
+    if (!gen || !class_ready::IsReady(g_group)) return nullptr;
     void* button = ObjectAt(gen, g_offButton);
     return (button && R::IsLive(button)) ? button : nullptr;
 }
 
 void* UpgradeSlot(void* gen) {
-    if (!gen || !g_resolved) return nullptr;
+    if (!gen || !class_ready::IsReady(g_group)) return nullptr;
     void* slot = ObjectAt(gen, g_offUpgradeRoot);
     return (slot && R::IsLive(slot)) ? slot : nullptr;
 }
@@ -349,7 +351,7 @@ int UpgradesNear(const FVector& at, float radius, void** nearest) {
 }
 
 int UpgradeMeshCount(void* gen) {
-    if (!gen || !g_resolved || g_offUpgradeMeshes < 0) return -1;
+    if (!gen || !class_ready::IsReady(g_group) || g_offUpgradeMeshes < 0) return -1;
     const auto* arr =
         reinterpret_cast<const field_io::TArrayView*>(reinterpret_cast<const uint8_t*>(gen) + g_offUpgradeMeshes);
     if (arr->num < 0 || arr->num > 64 || (arr->num > 0 && !arr->data)) return -1;
@@ -361,7 +363,7 @@ int UpgradeMeshCount(void* gen) {
 }
 
 bool WritePuzzleSolved(void* gen) {
-    if (!gen || !g_resolved) return false;
+    if (!gen || !class_ready::IsReady(g_group)) return false;
     void* panel = ObjectAt(gen, g_offPanelObj);
     if (!panel || !R::IsLive(panel)) return false;
     for (const wchar_t* name : {L"isRotatorsComplete", L"isSineComplete", L"isSwitchesComplete"}) {
@@ -374,7 +376,7 @@ bool WritePuzzleSolved(void* gen) {
 }
 
 bool ReadLastCue(void* gen, bool& turnOn) {
-    if (!gen || !g_resolved) return false;
+    if (!gen || !class_ready::IsReady(g_group)) return false;
     void* comp = ObjectAt(gen, g_offTurnOn);
     if (!comp || !R::IsLive(comp)) return false;
     void* sound = ObjectAt(comp, R::FindPropertyOffset(R::ClassOf(comp), L"Sound"));

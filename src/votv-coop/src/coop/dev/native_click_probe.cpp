@@ -11,6 +11,9 @@
 // the FText at +0 and, for the commit, the method byte at +kFTextSize. box_events types and then posts Enter; box_escape
 // types and then posts Escape.
 
+// The hover arm binds a button's OnHovered and OnUnhovered through ue_wrap/engine/widget_click (the production catcher,
+// not this probe's own interceptors) and moves the held pointer onto the button and off it, kClicks times.
+
 #include "coop/dev/native_click_probe.h"
 
 #include "coop/config/config.h"
@@ -18,8 +21,10 @@
 #include "coop/dev/bound_delegate.h"
 #include "coop/dev/drill_cursor.h"
 #include "coop/dev/game_window.h"
+#include "coop/dev/native_click_probe_aim.h"
 #include "coop/dev/posted_click.h"
 #include "ui/native_pointer.h"
+#include "ui/server_browser_surface.h"
 
 #include "ue_wrap/core/call.h"
 #include "ue_wrap/core/fname_utils.h"
@@ -28,7 +33,9 @@
 #include "ue_wrap/core/log.h"
 #include "ue_wrap/core/reflection.h"
 #include "ue_wrap/engine/engine.h"
+#include "ue_wrap/engine/object_spawn.h"
 #include "ue_wrap/engine/umg_build.h"
+#include "ue_wrap/engine/widget_click.h"
 #include "ue_wrap/facts/function_row.h"
 
 #include <cstdint>
@@ -40,33 +47,40 @@ namespace {
 
 namespace R  = ue_wrap::reflection;
 namespace E  = ue_wrap::engine;
+namespace OS = ue_wrap::object_spawn;
 namespace U  = ue_wrap::umg;
 namespace F  = ue_wrap::facts;
 namespace GT = ue_wrap::game_thread;
 namespace FT = ue_wrap::ftext_utils;
 namespace BD = coop::dev::bound_delegate;
 namespace PC = coop::dev::posted_click;
+namespace WC = ue_wrap::widget_click;
+namespace AIM = coop::dev::native_click_probe_aim;
 
 UE_FACT_FN(kRowPressed, "native_click_probe", L"Widget", L"InvalidateLayoutAndVolatility", Declared);
 UE_FACT_FN(kRowReleased, "native_click_probe", L"Widget", L"ResetCursor", Declared);
 UE_FACT_FN(kRowClicked, "native_click_probe", L"Widget", L"ForceLayoutPrepass", Declared);
 
 constexpr int kClicks = 5;
-// The aim, and the wait for the posted press to read as down, are each bounded: past it the arm is INVALID.
+// The aim is bounded: past it the arm is INVALID.
 constexpr int kBound = 300;
 constexpr int kSettleTicks = 8;
 constexpr wchar_t kTyped[] = L"MV";
 constexpr wchar_t kTypedEscape[] = L"Q";
 
-enum class Arm : int { Bound = 0, Unbound = 1, BoxClick = 2, BoxEvents = 3, BoxEscape = 4 };
-constexpr int kArmCount = 5;
-const char* const kArmName[kArmCount] = {"bound", "unbound", "box_click", "box_events", "box_escape"};
+enum class Arm : int { Bound = 0, Unbound = 1, BoxClick = 2, BoxEvents = 3, BoxEscape = 4, Hover = 5, Aim = 6 };
+constexpr int kArmCount = 7;
+const char* const kArmName[kArmCount] = {"bound", "unbound", "box_click", "box_events", "box_escape", "hover", "aim"};
 // Each arm runs twice, the button arms first: the first widget a process adds to the panel has been seen never to
-// lay out (the text-box ladder's first box, this probe's first run), so an arm keeps its last VALID reading.
-constexpr int kOrder[] = {0, 1, 2, 3, 4, 0, 1, 2, 3, 4};
+// lay out (the text-box ladder's first box, this probe's first run), so an arm keeps its last VALID reading. The aim arm
+// runs once, last: it presses at points that may miss its own button, so nothing is left to run after it.
+constexpr int kOrder[] = {0, 1, 2, 3, 4, 5, 0, 1, 2, 3, 4, 5, 6};
 constexpr int kStepCount = static_cast<int>(sizeof(kOrder) / sizeof(kOrder[0]));
 
-enum class Phase { Idle, Build, Aim, Down, Held, Up, Settle, Typed, Keyed, Done };
+enum class Phase { Idle, Build, Aim, Down, Up, Settle, Typed, Keyed, HoverOn, HoverOff, AimArm, Done };
+// The pointer's park for the hover arm's "off": the window's top-left corner, where no widget of the browser column sits.
+constexpr long kOffX = 2;
+constexpr long kOffY = 2;
 
 constexpr int kHooks = 3;
 struct Hook {
@@ -100,6 +114,8 @@ int         g_foreign = 0;
 PC::Aim     g_aim;
 const char* g_aimed = "n/a";
 Reading     g_read[kArmCount];
+bool        g_wasOpen = false;       // the browser was open at some arm's build, so a later close is not the first open
+bool        g_reopenAsked = false;   // the reopen of the current close was issued
 
 // What a box arm's two interceptors read from the delegates' parameter buffers. method is the commit byte of the last
 // commit, -1 before one.
@@ -117,8 +133,15 @@ EventRead g_ev;        // the arm running
 EventRead g_evTyped;   // the box_events arm's reading, kept for the line the box_escape arm prints
 int32_t   g_boxOff[2] = {-1, -1};   // EditableTextBox: OnTextChanged, OnTextCommitted
 
+// The hover arm's reading: what widget_click's handlers counted for the button's two delegates.
+int g_hover[2] = {0, 0};   // OnHovered, OnUnhovered
+void OnHovered(void* /*widget*/, void* /*params*/) { ++g_hover[0]; }
+void OnUnhovered(void* /*widget*/, void* /*params*/) { ++g_hover[1]; }
+
 Arm  CurArm() { return static_cast<Arm>(g_arm); }
 bool ButtonArm() { return CurArm() == Arm::Bound || CurArm() == Arm::Unbound; }
+bool HoverArm() { return CurArm() == Arm::Hover; }
+bool ButtonWidget() { return ButtonArm() || HoverArm(); }   // the arms whose widget is a labelled button
 bool EventArm() { return CurArm() == Arm::BoxEvents || CurArm() == Arm::BoxEscape; }
 const wchar_t* TypedText() { return CurArm() == Arm::BoxEscape ? kTypedEscape : kTyped; }
 
@@ -211,6 +234,8 @@ void Unhook() {
 void Cleanup() {
     BD::Restore();
     Unhook();
+    AIM::End();
+    WC::Unbind(g_widget);
     if (g_widget && g_panel) U::RemoveChild(g_panel, g_widget);
     g_widget = nullptr;
     g_panel = nullptr;
@@ -228,13 +253,18 @@ void Finish() {
     };
     if (g_read[0].valid) counts(bound, sizeof(bound), g_read[0]);
     if (g_read[1].valid) counts(unbound, sizeof(unbound), g_read[1]);
-    char line[320];
+    char hover[48] = "INVALID";
+    if (g_read[5].valid) std::snprintf(hover, sizeof(hover), "%d/%d of %d", g_read[5].hits[0], g_read[5].hits[1], kClicks);
+    char aim[96];
+    AIM::Summary(aim, sizeof(aim));
+    char line[512];
     std::snprintf(line, sizeof(line),
-                  "bound(pressed/released/clicked)=%s unbound=%s box_click=%s box_events=%s drill_cursor=%s%s", bound,
+                  "bound(pressed/released/clicked)=%s unbound=%s box_click=%s box_events=%s "
+                  "hover(hovered/unhovered)=%s drill_cursor=%s%s aim(%s)", bound,
                   unbound, !g_read[2].valid ? "INVALID" : g_read[2].took ? "TOOK" : "EMPTY",
-                  (g_read[3].valid && g_read[4].valid) ? "READ" : "INVALID",
+                  (g_read[3].valid && g_read[4].valid) ? "READ" : "INVALID", hover,
                   coop::dev::drill_cursor::Installed() ? "installed" : "off",
-                  (complete && !unboundSilent) ? " (unbound not 0/0/0)" : "");
+                  (complete && !unboundSilent) ? " (unbound not 0/0/0)" : "", aim);
     UE_LOGW("rig: VERDICT native_click_probe %s -- %s", (complete && unboundSilent) ? "PASS" : "INVALID", line);
     g_phase = Phase::Done;
 }
@@ -271,6 +301,8 @@ void ArmAbandoned(const char* why) {
     LogInvalid(why);
     BD::Forget();
     Unhook();
+    AIM::Forget();
+    WC::Unbind(g_widget);
     g_widget = nullptr;
     g_panel = nullptr;
     Advance();
@@ -280,7 +312,12 @@ void ReadArm() {
     Reading& r = g_read[g_arm];
     r.valid = true;
     r.aimed = g_aimed;
-    if (ButtonArm()) {
+    if (HoverArm()) {
+        r.hits[0] = g_hover[0];
+        r.hits[1] = g_hover[1];
+        UE_LOGW("[native_click_probe] ARM hover: hovered=%d unhovered=%d of %d cycles IsHovered=%s | aimed=%s",
+                g_hover[0], g_hover[1], kClicks, ReadFlag(g_widget, L"IsHovered"), g_aimed);
+    } else if (ButtonArm()) {
         for (int i = 0; i < kHooks; ++i) r.hits[i] = g_hits[i];
         UE_LOGW("[native_click_probe] ARM %s: pressed=%d/%d released=%d/%d clicked=%d/%d foreign=%d IsPressed=%s "
                 "IsHovered=%s | aimed=%s",
@@ -313,11 +350,11 @@ void ReadArm() {
 
 // The arm's widget, spawned and attached. False, with `why`, when a step refused.
 bool BuildWidget(void* panel, const char** why) {
-    if (ButtonArm()) {
+    if (ButtonWidget()) {
         void* btnCls = R::FindClass(L"Button");
         void* txtCls = R::FindClass(L"TextBlock");
-        g_widget = btnCls ? E::SpawnUObject(btnCls, panel) : nullptr;
-        void* txt = txtCls ? E::SpawnUObject(txtCls, panel) : nullptr;
+        g_widget = btnCls ? OS::SpawnObject(btnCls, panel) : nullptr;
+        void* txt = txtCls ? OS::SpawnObject(txtCls, panel) : nullptr;
         if (!g_widget || !txt) { *why = "the button or its text block would not spawn"; return false; }
         // The text block gives the button a size; a button with no child lays out to nothing.
         if (!E::SetWidgetText(txt, L"click") || !U::SetContent(g_widget, txt)) {
@@ -326,7 +363,7 @@ bool BuildWidget(void* panel, const char** why) {
         }
     } else {
         void* cls = R::FindClass(L"EditableTextBox");
-        g_widget = cls ? E::SpawnUObject(cls, panel) : nullptr;
+        g_widget = cls ? OS::SpawnObject(cls, panel) : nullptr;
         if (!g_widget) { *why = "the text box would not spawn"; return false; }
         SetHint(g_widget, L"Enter an address [IP:Port]");
     }
@@ -385,12 +422,32 @@ void Tick(void* panel) {
 
         case Phase::Build: {
             if (!panel) return;
+            // The box_escape arm's Escape closes the browser, as it does for a player, and a widget on a hidden screen
+            // never lays out: every arm after it would end at the aim. The screen is opened again the way the MULTIPLAYER
+            // button opens it, once per close, and the arm waits for it.
+            if (ui::server_browser_surface::IsOpen()) {
+                g_wasOpen = true;
+                g_reopenAsked = false;
+            } else if (g_wasOpen) {
+                if (!g_reopenAsked) {
+                    g_reopenAsked = true;
+                    ui::server_browser_surface::Open();
+                }
+                return;
+            }
             for (int& n : g_hits) n = 0;
+            for (int& n : g_hover) n = 0;
             g_foreign = g_clicks = g_waited = 0;
             g_aimed = "n/a";
             g_ev = EventRead{};
             PC::Forget(g_aim);
             const char* why = "";
+            if (CurArm() == Arm::Aim) {
+                // The arm builds, moves and clicks its own button: its state machine is in native_click_probe_aim.
+                if (!AIM::Begin(panel, &why)) { ArmInvalid(why); return; }
+                g_phase = Phase::AimArm;
+                return;
+            }
             if (!BuildWidget(panel, &why)) { ArmInvalid(why); return; }
             if (EventArm()) {
                 LogBoxReflection();
@@ -408,6 +465,11 @@ void Tick(void* panel) {
                         ArmInvalid("a text box delegate did not resolve or had no room and no buffer");
                         return;
                     }
+            }
+            if (HoverArm() && (!WC::BindDelegate(g_widget, L"OnHovered", &OnHovered) ||
+                               !WC::BindDelegate(g_widget, L"OnUnhovered", &OnUnhovered))) {
+                ArmInvalid("a hover delegate was not bound by widget_click");
+                return;
             }
             if (ButtonArm()) {
                 for (int i = 0; i < kHooks; ++i)
@@ -434,6 +496,10 @@ void Tick(void* panel) {
                     g_aimed = "NoWindow";
                     ArmInvalid("the game window was not found to post to");
                     return;
+                case PC::Aimed::Covered:
+                    g_aimed = "Covered";
+                    ArmInvalid(PC::kCoveredText);
+                    return;
                 case PC::Aimed::Wait:
                     if (++g_waited >= kBound) {
                         g_aimed = "Wait-bound";
@@ -443,24 +509,23 @@ void Tick(void* panel) {
                 case PC::Aimed::On:
                     g_aimed = "On";
                     g_waited = 0;
-                    g_phase = Phase::Down;
+                    g_phase = HoverArm() ? Phase::HoverOn : Phase::Down;
                     return;
             }
             return;
 
         case Phase::Down:
-            if (!PC::PostDown(g_aim)) { g_aimed = "NoWindow"; ArmInvalid("the game window was not found to post to"); return; }
-            g_waited = 0;
-            g_phase = Phase::Held;
-            return;
-
-        case Phase::Held:
-            // The release edge is a button seen down on one tick and up on a later one: the up goes a tick after the
-            // press has been read.
-            if (!ui::native_pointer::LeftDown()) {
-                if (++g_waited >= kBound) ArmInvalid("the posted press never read as down");
-                return;
+            switch (PC::PostDown(g_aim, g_widget)) {
+                case PC::Pressed::Sent:     break;
+                case PC::Pressed::Moved:    g_phase = Phase::Aim; return;
+                case PC::Pressed::NoWindow:
+                    g_aimed = "NoWindow";
+                    ArmInvalid("the game window was not found to post to");
+                    return;
             }
+            g_waited = 0;
+            // The release is posted on the next tick: the press is the drill's own state, and the messages reach the
+            // window in order.
             g_phase = Phase::Up;
             return;
 
@@ -510,6 +575,39 @@ void Tick(void* panel) {
         case Phase::Keyed:
             if (++g_waited < kSettleTicks) return;
             ReadArm();
+            return;
+
+        case Phase::HoverOn:
+            // Slate raises the hover on its own tick after the move: the pointer rests on the button for a settle.
+            if (++g_waited < kSettleTicks) return;
+            g_waited = 0;
+            if (!PC::Move(g_aim, kOffX, kOffY)) { g_aimed = "NoWindow"; ArmInvalid("the game window was not found to post to"); return; }
+            g_phase = Phase::HoverOff;
+            return;
+
+        case Phase::HoverOff:
+            if (++g_waited < kSettleTicks) return;
+            g_waited = 0;
+            if (++g_clicks < kClicks) { g_phase = Phase::Aim; return; }
+            ReadArm();
+            return;
+
+        case Phase::AimArm:
+            switch (AIM::Tick(panel)) {
+                case AIM::Result::Running:
+                    return;
+                case AIM::Result::Done:
+                    g_read[g_arm].valid = true;
+                    g_read[g_arm].aimed = "On";
+                    NextArm();
+                    return;
+                case AIM::Result::Abandoned:
+                    ArmAbandoned(panel ? "the screen was rebuilt mid-measure" : "the screen was closed mid-measure");
+                    return;
+                case AIM::Result::Invalid:
+                    ArmInvalid(AIM::Why());
+                    return;
+            }
             return;
 
         case Phase::Done:

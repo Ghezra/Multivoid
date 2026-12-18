@@ -423,9 +423,7 @@ set(VOTVCOOP_SOURCES
     src/ui/dev_panes.cpp
     src/ui/player_tools_pane.cpp
     src/ui/skins_panel.cpp
-    src/ui/chat_pane.cpp
     src/ui/nameplate_pane.cpp
-    src/ui/text_size_pane.cpp
     src/ui/custom_content_pane.cpp
     src/ui/admin_panel.cpp
     src/ui/bug_report_pane.cpp
@@ -439,6 +437,11 @@ set(VOTVCOOP_SOURCES
     src/ui/server_browser.cpp
     src/ui/native_screen.cpp
     src/ui/native_screen_page.cpp
+    src/ui/mod_settings/mod_settings_calls.cpp
+    src/ui/mod_settings/mod_settings_rows.cpp
+    src/ui/mod_settings/mod_settings_section.cpp
+    src/ui/mod_settings/mod_settings_stage.cpp
+    src/ui/mod_settings/mod_settings_watch.cpp
     src/ui/native_text_field.cpp
     src/ui/host_window_native.cpp
     src/ui/host_window_details.cpp
@@ -672,6 +675,7 @@ set(VOTVCOOP_SOURCES
     src/l10n/fmt.cpp
     src/l10n/catalog.cpp
     src/l10n/locale_choice.cpp
+    src/l10n/language_names.cpp
     src/l10n/l10n.cpp
     src/l10n/l10n_selftest.cpp
     src/harness/autotest/autotest_farm_harvest.cpp

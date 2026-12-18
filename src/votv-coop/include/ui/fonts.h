@@ -40,7 +40,7 @@ inline constexpr float kNameplatePx = 16.f;
 // are pushed by their consumers.
 //
 // Persisted per role as multivoid.ini ui.font.<menu|chat|net|nameplate|toast>, each one of
-// fixedsys, roboto, jetbrains or cascadia, and switchable live in F1 > Interface > Text and size. The
+// fixedsys, roboto, jetbrains or cascadia, and switchable live in Settings > Multiplayer interface. The
 // defaults are Fixedsys for menu, chat and toast, and Roboto for nameplate and net. Fixedsys is the
 // game's own terminal pixel font (FSEX300, font_terminal), taken from the VOTV assets and
 // embedded as RCDATA like the rest.
@@ -65,10 +65,6 @@ bool    ScriptFaceActive();
 
 const char* FamilyLabel(Family f);   // "JetBrains Mono", ...
 const char* RoleLabel(Role r);       // the role's name in the player's language ("Menu / panels" in English)
-
-// The role's family. Render thread (F1 menu). A pane changes it by setting the ui.font.<role> row;
-// ApplyRowsIfChanged applies it.
-Family RoleFamily(Role r);
 
 // The registry token of a family -- what a pane passes to SetValue.
 const char* FamilyToken(Family f);

@@ -3,9 +3,11 @@
 #include "ue_wrap/engine/world_identity.h"
 
 #include "ue_wrap/core/cached_obj_ref.h"  // the drill measures the SHIPPED predicate
+#include "ue_wrap/core/class_ready.h"
 #include "ue_wrap/core/game_thread.h"
 #include "ue_wrap/core/hot_path_guard.h"
 #include "ue_wrap/core/log.h"
+#include "ue_wrap/core/object_index.h"
 #include "ue_wrap/core/reflection.h"
 #include "ue_wrap/core/reflection_props.h"
 #include "ue_wrap/core/sdk_profile.h"
@@ -40,7 +42,6 @@ std::atomic<WorldKind> g_worldKind{WorldKind::Unknown};
 std::vector<WorldChangeFn> g_listeners;
 
 // Resolution, name-driven: the version surface.
-bool    g_resolved         = false;
 void*   g_levelCls         = nullptr;
 void*   g_worldCls         = nullptr;
 int32_t g_owningWorldOff   = -1;   // ULevel::OwningWorld
@@ -63,52 +64,50 @@ struct ArrayHeader {
 // The class of `obj`, or null; split out so the outer climb reads once.
 inline void* ClassOfSafe(void* o) { return o ? R::ClassOf(o) : nullptr; }
 
-// Resolve the three property offsets and two classes, all by name, so a game recook is a loud
-// degraded miss rather than a wrong read at a stale offset. The native declaring classes are
-// asked, not the game's blueprint subclasses: the first cached-reference stamp of the process
-// runs during boot, before any blueprint class has loaded, while the native classes are
-// registered at static init. And it retries: a one-shot latch during boot turns a transient
-// miss into a permanent one, so it latches only on full success.
+class_ready::Group* g_group = nullptr;
+
+// The four classes are loaded, and again each time any is listed anew (class_ready). Resolves the property offsets by name,
+// so a game recook is a loud degraded miss rather than a wrong read at a stale offset. The native declaring classes are
+// asked, not the game's blueprint subclasses: the first cached-reference stamp of the process runs during boot, before any
+// blueprint class has loaded, while the native classes are registered at static init. A loaded class without its property
+// refuses the group and says so at once.
+bool OnReady(void*, void* const* classes) {
+    g_levelCls = classes[0];
+    g_worldCls = classes[1];
+    g_owningWorldOff = R::FindPropertyOffset(classes[0], L"OwningWorld");
+    g_authorityOff = R::FindPropertyOffset(classes[1], L"AuthorityGameMode");
+    g_localPlayersOff = R::FindPropertyOffset(classes[2], L"LocalPlayers");
+    // PlayerController is declared on UPlayer; ULocalPlayer derives from it.
+    g_playerCtrlOff = R::FindPropertyOffset(classes[3], L"PlayerController");
+    LogResolutionStateOnce();
+    return g_owningWorldOff >= 0 && g_authorityOff >= 0 && g_localPlayersOff >= 0 && g_playerCtrlOff >= 0;
+}
+
+// Drops the classes and offsets of the listing and the GameInstance found through them. Degraded is left as it stands: a
+// class that left is a world change, which the world terms already wait out, not a recook.
+void OnGone(void*) {
+    g_levelCls = g_worldCls = nullptr;
+    g_owningWorldOff = g_authorityOff = g_localPlayersOff = g_playerCtrlOff = -1;
+    g_gameInstance = nullptr;
+    g_gameInstanceIdx = -1;
+}
+
+// Watches the four classes once. A class_ready refusal (a call from inside the index's drain) leaves the watch to the next
+// refresh. When the game's own game mode class is listed and the four are still not ready, the identity is DEGRADED, once:
+// the world is up and its chain cannot be read, which fails the world terms open.
 void EnsureResolved() {
-    if (g_resolved) return;
-    // Each attempt costs class walks, and Alive is a hot path, so an unresolved state must not
-    // re-walk at the caller's rate.
-    static unsigned long long sNextAttemptMs = 0;
-    static unsigned long long sFirstAttemptMs = 0;
-    const unsigned long long now = ::GetTickCount64();
-    if (now < sNextAttemptMs) return;
-    sNextAttemptMs = now + 1000;
-    if (sFirstAttemptMs == 0) sFirstAttemptMs = now;
-
-    if (!g_levelCls) g_levelCls = R::FindClass(L"Level");
-    if (!g_worldCls) g_worldCls = R::FindClass(P::name::WorldClass);
-    if (g_levelCls && g_owningWorldOff < 0)
-        g_owningWorldOff = R::FindPropertyOffset(g_levelCls, L"OwningWorld");
-    if (g_worldCls && g_authorityOff < 0)
-        g_authorityOff = R::FindPropertyOffset(g_worldCls, L"AuthorityGameMode");
-    if (g_localPlayersOff < 0) {
-        if (void* giCls = R::FindClass(L"GameInstance"))
-            g_localPlayersOff = R::FindPropertyOffset(giCls, L"LocalPlayers");
+    if (!g_group) {
+        static const wchar_t* const kNames[] = {L"Level", P::name::WorldClass, L"GameInstance", L"LocalPlayer"};
+        g_group = class_ready::Watch(kNames, 4, &OnReady, &OnGone, nullptr);
     }
-    if (g_playerCtrlOff < 0) {
-        // PlayerController is declared on UPlayer; ULocalPlayer derives from it.
-        if (void* lpCls = R::FindClass(L"LocalPlayer"))
-            g_playerCtrlOff = R::FindPropertyOffset(lpCls, L"PlayerController");
-    }
-
-    if (g_levelCls && g_worldCls && g_owningWorldOff >= 0 && g_authorityOff >= 0 && g_localPlayersOff >= 0 &&
-        g_playerCtrlOff >= 0) {
-        g_resolved = true;
-        LogResolutionStateOnce();
-        return;
-    }
-    // Still incomplete: reported once, and only after a grace period, since during boot an
-    // incomplete answer is normal. Retries continue slowly after the report, so a late
-    // registration still recovers.
-    if (now - sFirstAttemptMs >= 30000) {
-        LogResolutionStateOnce();
-        sNextAttemptMs = now + 30000;
-    }
+    if (class_ready::IsReady(g_group) || g_degraded.load(std::memory_order_relaxed)) return;
+    static bool sReported = false;
+    if (sReported || !ue_wrap::object_index::ClassByName(P::name::GamemodeClass)) return;
+    sReported = true;
+    g_degraded.store(true, std::memory_order_relaxed);
+    UE_LOGE("world_identity: DEGRADED -- %ls is listed, so a world is up, and Level / %ls / GameInstance / LocalPlayer are not "
+            "all listed with their chain members. Every world-currency term in the tree now fails OPEN.",
+            P::name::GamemodeClass, P::name::WorldClass);
 }
 
 // The GameInstance, revalidated by slot, never by dereferencing a possibly freed pointer;

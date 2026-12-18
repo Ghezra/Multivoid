@@ -5,6 +5,7 @@
 
 #include "ue_wrap/core/caller_locals.h"
 #include "ue_wrap/core/call.h"
+#include "ue_wrap/core/class_ready.h"
 #include "ue_wrap/engine/engine.h"
 #include "ue_wrap/core/log.h"
 #include "ue_wrap/core/reflected_offset.h"
@@ -15,7 +16,6 @@
 #include "ue_wrap/actors/notebook.h"
 #include "ue_wrap/actors/prop.h"
 
-#include <chrono>
 #include <cmath>
 #include <cstdint>
 #include <cwchar>
@@ -71,7 +71,6 @@ ClassSlot g_devices[] = {
 const wchar_t* const g_deviceKeys[] = {
     L"desk", nullptr, L"radar", L"reactor", L"laptop", L"laptop", nullptr, nullptr };  // as above: SatKey
 
-void* g_playerCls = nullptr;
 void* g_setActiveInterfaceFn = nullptr;
 // mainPlayer_C::isActiveINterface3D, resolved as a bool property because a BP bool can share its
 // byte with siblings. ForceExitInterface passes the player's LIVE value through, the way the
@@ -82,51 +81,52 @@ uint8_t g_mask3D = 0;
 int32_t g_offTfmrWidgetInst = -1;   // transformerMGPanel_C::widgetInst
 int32_t g_offArcadeScrWidge = -1;   // prop_arcade_C::scrWidge
 
-std::chrono::steady_clock::time_point g_nextResolve{};
-bool g_coreResolved = false;
+class_ready::Group* g_playerGroup = nullptr;
 
 // CORE resolve only (player class + setActiveInterface fn + the activeInterface/lookAt/HitResult
-// offsets). Throttled to 2 s, and STOPS the moment the core latches (g_coreResolved). The device
+// offsets), by class_ready when mainPlayer_C is loaded, and again when it is listed anew. The device
 // and widget CLASS pointers are NOT resolved here: they resolve lazily at the interaction edge
-// (FillDeviceSlotFromClass / FillWidgetSlotFromClass below).
-//
-// WHY the split. A per-2 s `for (d : g_devices) if (!d.cls) d.cls = FindClass(d.name)` loop
-// name-walked all ~237k UObjects every 2 s for any class that had not loaded -- and the BUYABLE
-// props (prop_arcade_C / prop_portablePc_C) only load when PURCHASED, so an un-bought one walked
-// FOREVER: ~30 ms every 2 s, the measured device half of a steady hitch. A settle-bound
-// poll-stop would strand a genuinely late buy; resolving from a live instance's ClassOf at the
-// edge is walk-free AND late-buy-safe by construction, since you cannot aim at or enter a device
-// that does not exist, and the instant it does ClassOf resolves it inline, before the claim
-// check in the SAME dispatch. It was a real walk, just a class-resolution walk rather than an
-// instance-index one, so the fix is edge-resolve and not an incremental object scan.
-void ResolvePass() {
-    if (g_coreResolved) return;  // core latched -- nothing left to poll (classes are edge-lazy now)
-    const auto now = std::chrono::steady_clock::now();
-    if (now < g_nextResolve) return;
-    g_nextResolve = now + std::chrono::seconds(2);
-
-    if (!g_playerCls) g_playerCls = R::FindClass(P::name::MainPlayerClass);
-    if (g_playerCls && !g_setActiveInterfaceFn) {
-        g_setActiveInterfaceFn = R::FindFunction(g_playerCls, L"setActiveInterface");
-        if (g_setActiveInterfaceFn)
-            UE_LOGI("device_screen: setActiveInterface resolved (force-exit ready)");
-    }
-    if (g_playerCls && g_off3D < 0) {
-        if (!R::FindBoolProperty(g_playerCls, L"isActiveINterface3D", g_off3D, g_mask3D))
-            UE_LOGW("device_screen: mainPlayer_C::isActiveINterface3D unresolved -- a force-exit "
-                    "will collapse a world-space panel's widget");
-    }
-    const bool core = g_playerCls && g_setActiveInterfaceFn &&
+// (FillDeviceSlotFromClass / FillWidgetSlotFromClass below), from a live instance's ClassOf, with no
+// object-array walk. A per-2 s name-walk loop for them cost ~30 ms every 2 s for a buyable prop never
+// bought, and a settle-bound stop would strand a late buy; the edge resolve is late-buy-safe, since
+// nothing can be aimed at or entered that does not exist.
+// Refused when the verb or one of the three offsets (read through reflected_offset, which answers by
+// the class's name) is missing: the lane stays off for this listing.
+bool OnPlayerReady(void*, void* const* classes) {
+    void* const playerCls = classes[0];
+    g_setActiveInterfaceFn = R::FindFunction(playerCls, L"setActiveInterface");
+    if (g_setActiveInterfaceFn)
+        UE_LOGI("device_screen: setActiveInterface resolved (force-exit ready)");
+    g_off3D = -1;
+    g_mask3D = 0;
+    if (!R::FindBoolProperty(playerCls, L"isActiveINterface3D", g_off3D, g_mask3D))
+        UE_LOGW("device_screen: mainPlayer_C::isActiveINterface3D unresolved -- a force-exit "
+                "will collapse a world-space panel's widget");
+    const bool core = g_setActiveInterfaceFn &&
                       RO::MainPlayer_activeInterface() >= 0 &&
                       RO::MainPlayer_lookAtActor() >= 0 &&
                       RO::MainPlayer_HitResult() >= 0;
-    if (core) {
-        g_coreResolved = true;
-        UE_LOGI("device_screen: core resolved (activeInterface=0x%X lookAt=0x%X hit=0x%X); device/widget "
-                "classes now resolve lazily at the interaction edge (per-2s FindClass poll removed)",
-                RO::MainPlayer_activeInterface(), RO::MainPlayer_lookAtActor(),
-                RO::MainPlayer_HitResult());
+    if (!core) {
+        UE_LOGW("device_screen: the player's activeInterface, lookAt or HitResult is missing -- the device "
+                "screen lane stays off for this listing");
+        g_setActiveInterfaceFn = nullptr;
+        return false;
     }
+    UE_LOGI("device_screen: core resolved (activeInterface=0x%X lookAt=0x%X hit=0x%X); device/widget "
+            "classes resolve lazily at the interaction edge",
+            RO::MainPlayer_activeInterface(), RO::MainPlayer_lookAtActor(), RO::MainPlayer_HitResult());
+    return true;
+}
+
+// The verb and the bool's offset are the listing's own; the device and widget classes the edge cached are dropped with
+// them, and fill again from the next live instance.
+void OnPlayerGone(void*) {
+    g_setActiveInterfaceFn = nullptr;
+    g_off3D = -1;
+    g_mask3D = 0;
+    g_offTfmrWidgetInst = g_offArcadeScrWidge = -1;
+    for (auto& d : g_devices) d.cls = nullptr;
+    for (auto& w : g_widgets) w.cls = nullptr;
 }
 
 // ---- Edge-lazy class resolution ------------------------------------------
@@ -257,8 +257,11 @@ std::wstring PropKey(const wchar_t* prefix, void* prop) {
 }
 
 bool EnsureResolved() {
-    ResolvePass();
-    return g_coreResolved;
+    if (!g_playerGroup) {
+        const wchar_t* const names[] = {P::name::MainPlayerClass};
+        g_playerGroup = class_ready::Watch(names, 1, &OnPlayerReady, &OnPlayerGone, nullptr);
+    }
+    return class_ready::IsReady(g_playerGroup);
 }
 
 void* ReadActiveInterface(void* player) {
@@ -363,7 +366,7 @@ bool ForceExitInterface(void* player) {
     // reassigned: false collapses that widget, and nothing un-collapses it, because every caller
     // in the game passes showInterface=false. Our devices are world-space panels, so a false would
     // blank the physical screen for good. A failed resolve leaves it false -- the behavior before
-    // this was understood -- and ResolvePass warns once when that happens.
+    // this was understood -- and the ready function warns when that happens.
     ue_wrap::ParamFrame f(g_setActiveInterfaceFn);
     if (!f.valid()) return false;
     f.Set<bool>(L"zoom", true);

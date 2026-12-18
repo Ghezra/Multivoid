@@ -26,12 +26,12 @@
 #include "ui/server_browser_native.h"
 #include "ui/thanks_roll.h"
 #include "ue_wrap/engine/engine.h"
-#include "ue_wrap/engine/umg_build.h"   // the button's live visibility, for the browser-state drill
+#include "ue_wrap/engine/widget_state.h"   // the button's live visibility, for the browser-state drill
 #include "ue_wrap/engine/widget_click.h"
 #include "ue_wrap/core/cached_obj_ref.h"
+#include "ue_wrap/core/class_ready.h"
 #include "ue_wrap/core/game_thread.h"
 #include "ue_wrap/core/log.h"
-#include "ue_wrap/core/object_index.h"
 #include "ue_wrap/core/reflection.h"
 #include "ue_wrap/core/sdk_profile.h"
 #include "ue_wrap/facts/function_row.h"
@@ -52,9 +52,8 @@ namespace prof = ue_wrap::profile;
 
 namespace {
 
-std::atomic<bool> g_installed{false};   // observer registered
-std::atomic<bool> g_retrying{false};    // a retry thread is already running
-std::atomic<bool> g_unusable{false};    // the loaded menu class lacks a member, or the table was full
+ue_wrap::class_ready::Group* g_group = nullptr;
+void* g_tickFn = nullptr;               // the Tick UFunction the observer is registered on: what the unregister names
 
 // Resolved once at install; the class, the function and the field offsets never move. The Tick row and the
 // isPause bit are the engine wrapper's (ue_wrap/engine/ui_menu).
@@ -254,7 +253,7 @@ void OnMenuTickPost(void* self, void* /*function*/, void* /*params*/) {
     ui::host_window_native::OnMenuTick(self, ReadPtr(self, g_switcherOff));
     // The session settings, step two of hosting, immediately after step one; the order is
     // load-bearing: pressing Next raises this window's intent from inside the hosting window's
-    // own click poll, and ticking step two next consumes it in the same tick, where the reverse
+    // own click handler, and ticking step two next consumes it in the same tick, where the reverse
     // order would leave the player looking at the window they just left for a tick.
     ui::host_session_settings::OnMenuTick(self, ReadPtr(self, g_switcherOff));
     // The two small input windows (the address and the name typed in their own sub-windows, the
@@ -292,15 +291,11 @@ void OnMenuTickPost(void* self, void* /*function*/, void* /*params*/) {
     coop::dev::multiplayer_click_drill::Tick(self == g_injectedMenu ? g_button.Get() : nullptr);
 }
 
-// Resolve the menu class and register the Tick observer; true once installed. Idempotent; game
-// thread.
-bool TryInstall() {
-    if (g_installed.load(std::memory_order_acquire)) return true;
-    if (g_unusable.load(std::memory_order_acquire)) return false;
-
-    // One index lookup, a miss included, so the retry costs nothing while the menu class loads.
-    void* uiMenuCls = ue_wrap::object_index::ClassByName(prof::name::UiMenuClass);
-    if (!uiMenuCls) return false;  // menu BP not loaded yet -- caller retries
+// The menu class is loaded, and again each time it is listed anew (class_ready): reads its members and registers the Tick
+// observer on this listing's Tick. The install needs the class alone, not a menu instance. Refused, said once, when the
+// class lacks a member or the observer table is full: no MULTIPLAYER button for this listing.
+bool OnMenuReady(void*, void* const* classes) {
+    void* const uiMenuCls = classes[0];
 
     const ue_wrap::facts::Resolved tick = ue_wrap::facts::ResolveOn(ue_wrap::ui_menu::TickRow(), uiMenuCls);
     g_buttonStartOff = R::FindPropertyOffset(uiMenuCls, prof::name::UiMenuButtonStartProp);
@@ -320,36 +315,34 @@ bool TryInstall() {
     // and button style are derived from it); the pause flag gates main versus pause. The label
     // font and colour are set deterministically in the canvas inject.
     // A member the loaded class lacks is a fact of this game build, and a full observer table a
-    // capacity fault: either is said once and ends the retry.
+    // capacity fault: either is said once for the listing and refuses it.
     if (!tick || g_buttonStartOff < 0 || isPauseOff < 0) {
-        g_unusable.store(true, std::memory_order_release);
         UE_LOGE("multiplayer_menu: the loaded ui_menu_C lacks a member (tick=%p button_start=%d isPause=%d) "
-                "-- no MULTIPLAYER button this process", tick.Fn(), g_buttonStartOff, isPauseOff);
+                "-- no MULTIPLAYER button for this listing", tick.Fn(), g_buttonStartOff, isPauseOff);
         return false;
     }
     if (!GT::RegisterPostObserver(tick, &OnMenuTickPost)) {
-        g_unusable.store(true, std::memory_order_release);
         UE_LOGE("multiplayer_menu: RegisterPostObserver(Tick) failed -- observer table full? No MULTIPLAYER "
-                "button this process");
+                "button for this listing");
         return false;
     }
-    g_installed.store(true, std::memory_order_release);
+    g_tickFn = tick.Fn();
     UE_LOGI("multiplayer_menu: INSTALLED (tickFn=%p button_start@+0x%X isPause@+0x%X txt_version@+0x%X)",
             tick.Fn(), static_cast<unsigned>(g_buttonStartOff),
             static_cast<unsigned>(isPauseOff), static_cast<unsigned>(g_txtVersionOff));
     return true;
 }
 
-// The menu class may not be loaded the instant Init runs at boot, and how long the game takes to
-// show its menu is not ours to bound, so the install is posted to the game thread every 500 ms
-// until it succeeds or the loaded class is found unusable. One thread, self-exiting then.
-DWORD WINAPI RetryThread(LPVOID) {
-    while (!g_installed.load(std::memory_order_acquire) && !g_unusable.load(std::memory_order_acquire)) {
-        GT::Post([] { TryInstall(); });
-        ::Sleep(500);
-    }
-    g_retrying.store(false, std::memory_order_release);
-    return 0;
+// The class left: the observer on its Tick goes with it, and so does everything read from it or built in a menu of it. The
+// next listing registers on its own Tick.
+void OnMenuGone(void*) {
+    if (g_tickFn) GT::UnregisterObservers(g_tickFn, &OnMenuTickPost);
+    g_tickFn = nullptr;
+    g_buttonStartOff = g_txtVersionOff = g_switcherOff = -1;
+    g_injectedMenu = nullptr;
+    g_buttonMenu = nullptr;
+    g_button.Reset();
+    g_buttonInputBlocked = false;
 }
 
 }  // namespace
@@ -363,14 +356,14 @@ void Init() {
     }
     // The thanks list the menu rolls: the embedded copy or the cached one, read once here.
     coop::thanks_list::Init();
-    // Try immediately (the menu is usually already up at boot), else retry.
+    // The menu class may not be loaded the instant Init runs at boot, and how long the game takes to show its menu is not
+    // ours to bound: class_ready installs when it is loaded (at once when it already is), on the game thread, and again for
+    // each listing of the class after it.
     GT::Post([] {
-        if (!TryInstall() && !g_retrying.exchange(true)) {
-            if (HANDLE t = ::CreateThread(nullptr, 0, &RetryThread, nullptr, 0, nullptr))
-                ::CloseHandle(t);
-            else
-                g_retrying.store(false, std::memory_order_release);
-        }
+        static const wchar_t* const kNames[] = {prof::name::UiMenuClass};
+        g_group = ue_wrap::class_ready::Watch(kNames, 1, &OnMenuReady, &OnMenuGone, nullptr);
+        if (!g_group)
+            UE_LOGE("multiplayer_menu: class_ready refused the ui_menu_C watch -- no MULTIPLAYER button this process");
     });
 }
 
@@ -386,7 +379,7 @@ void ForceInjectNow() {
     // The test hook for the menu-proceed scenario: inject deterministically on the live menu,
     // bypassing the observer-timing race in the brief post-bypass screenshot window. Ignores the
     // pause flag, since the caller has already reached the main menu. Game thread only.
-    if (!g_installed.load(std::memory_order_acquire)) TryInstall();
+    if (!ue_wrap::class_ready::IsReady(g_group)) { UE_LOGW("multiplayer_menu: ForceInjectNow -- the ui_menu_C group is not ready"); return; }
     void* menu = ue_wrap::ui_menu::GamemodeMenu();  // in the menu level the gamemode's field holds the main menu
     if (!menu) { UE_LOGW("multiplayer_menu: ForceInjectNow -- no live ui_menu_C"); return; }
     UE_LOGW("multiplayer_menu: ForceInjectNow on menu=%p -> %s", menu, DoInject(menu) ? "injected" : "FAILED");

@@ -21,12 +21,6 @@ bool SpawnScreenTextWidget(void* outer, int zOrder, FVector2D alignment, FVector
                            int justify, int fontSize, const FLinearColor& color,
                            void** outRoot, void** outText);
 
-// NewObject by class: the reflected UGameplayStatics::SpawnObject(objectClass, Outer), the one way
-// this mod mints a UObject. `outer` must keep the result reachable: a widget's Outer does not root
-// it, a panel's `Slots` UPROPERTY does, so an unattached widget is collectable at the next GC.
-// nullptr until SpawnObject resolves. Game thread.
-void* SpawnUObject(void* objectClass, void* outer);
-
 // Set a UTextBlock's text (Conv_StringToText, then SetText). `ownInput` marks text the player typed
 // (a text field's value and caret), which the sink observer never sees. Game thread.
 bool SetWidgetText(void* textBlock, const wchar_t* text, bool ownInput = false);
@@ -66,9 +60,6 @@ bool InjectCanvasButton(void* refButton, const wchar_t* label, void** outButton)
 bool InjectTextRowAbove(void* refText, const wchar_t* initial,
                         void** outText, FLinearColor* outColor);
 
-// UWidget::IsHovered, the mouse-over test the native screens' click polls ask. Game thread.
-bool WidgetIsHovered(void* widget);
-
 // UWidget::SetVisibility (0 Visible, 1 Collapsed, 2 Hidden, 3 HitTestInvisible, 4
 // SelfHitTestInvisible). The loading state hides the game's menu with HitTestInvisible plus
 // SetWidgetRenderOpacity(0): still a rendered state, so the menu keeps ticking and the same
@@ -77,5 +68,9 @@ bool SetWidgetVisibility(void* widget, uint8_t slateVis);
 
 // UWidget::SetRenderOpacity: the visual half of the menu hide. Game thread.
 bool SetWidgetRenderOpacity(void* widget, float opacity);
+
+// WidgetLayoutLibrary.GetViewportSize: the pixel size of the viewport Slate lays the screens out in, for the current world.
+// False, `out` untouched, when the world or the function is unresolved. Game thread.
+bool GetViewportSize(FVector2D& out);
 
 }  // namespace ue_wrap::engine

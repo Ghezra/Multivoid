@@ -3,6 +3,7 @@
 #include "ue_wrap/world/email.h"
 
 #include "ue_wrap/core/call.h"
+#include "ue_wrap/core/class_ready.h"
 #include "ue_wrap/core/ftext_utils.h"
 #include "ue_wrap/core/log.h"
 #include "ue_wrap/core/reflection.h"
@@ -30,44 +31,52 @@ constexpr int32_t kEmailStride    = 0x50;
 
 struct TArrayView { uint8_t* data; int32_t num; int32_t max; };
 
-void* g_gamemodeCls = nullptr;
 int32_t g_offSaveSlot = -1;   // mainGamemode_C::saveSlot
 int32_t g_offEmails = -1;     // saveSlot_C::emails
 int32_t g_offLaptop = -1;     // mainGamemode_C::laptop (Uui_laptop_C*)
-void* g_saveSlotCls = nullptr;
-void* g_laptopCls = nullptr;
 void* g_addEmailFn = nullptr; // mainGamemode_C::addEmail(Fstruct_email item)
 void* g_delEmailFn = nullptr; // ui_laptop_C::delEmail(int32 Index)
 
-std::chrono::steady_clock::time_point g_nextResolve{};
-bool g_coreResolved = false;
-// The text library addEmail's item is minted with, found on this pass's own 2 s rhythm (saved_signals'
+// The text library addEmail's item is minted with: an instance, not a class, so it keeps its own 2 s pace (saved_signals'
 // g_nameLib).
+std::chrono::steady_clock::time_point g_nextTextLibTry{};
 bool g_textLib = false;
 
-void ResolvePass() {
-    const auto now = std::chrono::steady_clock::now();
-    if (now < g_nextResolve) return;
-    g_nextResolve = now + std::chrono::seconds(2);
-    if (!g_textLib) g_textLib = FT::Resolved();
-    if (!g_gamemodeCls) g_gamemodeCls = R::FindClass(L"mainGamemode_C");
-    if (!g_gamemodeCls) return;
-    if (g_offSaveSlot < 0) g_offSaveSlot = R::FindPropertyOffset(g_gamemodeCls, L"saveSlot");
-    if (g_offLaptop < 0) g_offLaptop = R::FindPropertyOffset(g_gamemodeCls, L"laptop");
-    if (!g_addEmailFn) g_addEmailFn = R::FindFunction(g_gamemodeCls, L"addEmail");
-    if (!g_saveSlotCls) g_saveSlotCls = R::FindClass(L"saveSlot_C");
-    if (g_saveSlotCls && g_offEmails < 0)
-        g_offEmails = R::FindPropertyOffset(g_saveSlotCls, L"emails");
-    if (!g_laptopCls) g_laptopCls = R::FindClass(L"ui_laptop_C");
-    if (g_laptopCls && !g_delEmailFn)
-        g_delEmailFn = R::FindFunction(g_laptopCls, L"delEmail");
-    const bool core = g_offSaveSlot >= 0 && g_offEmails >= 0 && g_addEmailFn &&
-                      g_offLaptop >= 0 && g_delEmailFn;
-    if (core && !g_coreResolved) {
-        g_coreResolved = true;
-        UE_LOGI("ue_email: resolved (saveSlot=0x%X emails=0x%X laptop=0x%X addEmail=yes delEmail=yes)",
-                g_offSaveSlot, g_offEmails, g_offLaptop);
+class_ready::Group* g_group = nullptr;
+
+// The game mode, the world-save container and the laptop widget are loaded, and again each time any is listed anew
+// (class_ready), so what is read from the old class is read again. Refused when a member is missing: the lane stays off.
+bool OnReady(void*, void* const* classes) {
+    g_offSaveSlot = R::FindPropertyOffset(classes[0], L"saveSlot");
+    g_offLaptop = R::FindPropertyOffset(classes[0], L"laptop");
+    g_addEmailFn = R::FindFunction(classes[0], L"addEmail");
+    g_offEmails = R::FindPropertyOffset(classes[1], L"emails");
+    g_delEmailFn = R::FindFunction(classes[2], L"delEmail");
+    if (g_offSaveSlot < 0 || g_offEmails < 0 || !g_addEmailFn || g_offLaptop < 0 || !g_delEmailFn) {
+        UE_LOGW("ue_email: a member is missing (saveSlot=%d emails=%d addEmail=%d laptop=%d delEmail=%d) -- the lane stays "
+                "off for this listing", g_offSaveSlot, g_offEmails, g_addEmailFn ? 1 : 0, g_offLaptop, g_delEmailFn ? 1 : 0);
+        return false;
     }
+    UE_LOGI("ue_email: resolved (saveSlot=0x%X emails=0x%X laptop=0x%X addEmail=yes delEmail=yes)",
+            g_offSaveSlot, g_offEmails, g_offLaptop);
+    return true;
+}
+
+void OnGone(void*) {
+    g_offSaveSlot = g_offEmails = g_offLaptop = -1;
+    g_addEmailFn = g_delEmailFn = nullptr;
+}
+
+void ResolvePass() {
+    if (!g_group) {
+        static const wchar_t* const kNames[] = {L"mainGamemode_C", L"saveSlot_C", L"ui_laptop_C"};
+        g_group = class_ready::Watch(kNames, 3, &OnReady, &OnGone, nullptr);
+    }
+    if (g_textLib) return;
+    const auto now = std::chrono::steady_clock::now();
+    if (now < g_nextTextLibTry) return;
+    g_nextTextLibTry = now + std::chrono::seconds(2);
+    g_textLib = FT::Resolved();
 }
 
 TArrayView* Emails() {
@@ -82,7 +91,7 @@ TArrayView* Emails() {
 
 bool EnsureResolved() {
     ResolvePass();
-    return g_coreResolved;
+    return class_ready::IsReady(g_group);
 }
 
 int32_t EmailCount() {

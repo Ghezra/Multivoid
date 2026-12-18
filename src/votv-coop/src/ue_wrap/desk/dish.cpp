@@ -3,6 +3,7 @@
 #include "ue_wrap/desk/dish.h"
 
 #include "ue_wrap/core/call.h"
+#include "ue_wrap/core/class_ready.h"
 #include "ue_wrap/core/component_calls.h"
 #include "ue_wrap/core/kismet_timer.h"
 #include "ue_wrap/core/field_io.h"
@@ -10,8 +11,6 @@
 #include "ue_wrap/core/object_index.h"
 #include "ue_wrap/core/reflection.h"
 #include "ue_wrap/world/world_singleton.h"
-
-#include <chrono>
 
 namespace ue_wrap::dish {
 namespace {
@@ -33,7 +32,6 @@ int32_t g_offCue = -1;          // Adish_C::satellite_Cue
 int32_t g_offMoveStop = -1;     // Adish_C::satellite_moveStop
 int32_t g_offStop = -1;         // Adish_C::satellite_stop
 int32_t g_offTurnoff = -1;      // Adish_C::turnoff (the timeline whose length is the fade)
-bool g_edgeOffsetsTried = false;
 int32_t g_offCalibration = -1;  // Adish_C::calibration (float)
 int32_t g_offTechName = -1;     // Adish_C::techName (FString)
 int32_t g_offHashcode = -1;     // Adish_C::hashcode (FString), outside the L4 set: nothing mirrors it
@@ -43,52 +41,15 @@ int32_t g_offHashcode = -1;     // Adish_C::hashcode (FString), outside the L4 s
 int32_t g_offRelRot = -1;       // USceneComponent::RelativeRotation (raw READ ok)
 void* g_setRelRotFn = nullptr;  // USceneComponent::K2_SetRelativeRotation
 
-std::chrono::steady_clock::time_point g_nextResolve{};
 bool g_coreResolved = false;
 bool g_l4Resolved = false;
 
-void ResolvePass() {
-    const auto now = std::chrono::steady_clock::now();
-    if (now < g_nextResolve) return;
-    g_nextResolve = now + std::chrono::seconds(2);
-    // The classes are looked up each pass, never kept: a member offset outlives its class object, a class pointer
-    // need not.
-    void* gamemodeCls = object_index::ClassByName(L"mainGamemode_C");
-    void* dishCls = object_index::ClassByName(L"dish_C");
-    if (!gamemodeCls || !dishCls) return;
-    if (g_offDishs < 0) g_offDishs = R::FindPropertyOffset(gamemodeCls, L"dishs");
-    if (g_offLookAt < 0) g_offLookAt = R::FindPropertyOffset(dishCls, L"lookAt");
-    if (g_offIsMoving < 0) g_offIsMoving = R::FindPropertyOffset(dishCls, L"isMoving");
+// Says each tier resolved, once for each listing that completes it: the gamemode's members and the dish's both arrive here.
+void Conclude() {
     const bool core = g_offDishs >= 0 && g_offLookAt >= 0 && g_offIsMoving >= 0;
     if (core && !g_coreResolved) {
         g_coreResolved = true;
         UE_LOGI("dish: resolved (dishs=0x%X lookAt=0x%X isMoving=0x%X)", g_offDishs, g_offLookAt, g_offIsMoving);
-    }
-
-    // L4 surface (pose mirror + park + calibration).
-    if (g_offActiveDishes < 0)
-        g_offActiveDishes = R::FindPropertyOffset(gamemodeCls, L"activeDishes");
-    if (g_offAxisY < 0) g_offAxisY = R::FindPropertyOffset(dishCls, L"axis_Y");
-    if (g_offAxisZ < 0) g_offAxisZ = R::FindPropertyOffset(dishCls, L"axis_Z");
-    if (g_offMoveCue < 0) g_offMoveCue = R::FindPropertyOffset(dishCls, L"satellite_move_Cue");
-    if (g_offCue < 0) g_offCue = R::FindPropertyOffset(dishCls, L"satellite_Cue");
-    if (!g_edgeOffsetsTried) {
-        g_edgeOffsetsTried = true;
-        g_offMoveStop = R::FindPropertyOffset(dishCls, L"satellite_moveStop");
-        g_offStop = R::FindPropertyOffset(dishCls, L"satellite_stop");
-        g_offTurnoff = R::FindPropertyOffset(dishCls, L"turnoff");
-        if (g_offMoveStop < 0 || g_offStop < 0 || g_offTurnoff < 0)
-            UE_LOGW("dish: slew-sound edge components unresolved (moveStop=0x%X stop=0x%X turnoff=0x%X)",
-                    g_offMoveStop, g_offStop, g_offTurnoff);
-    }
-    if (g_offCalibration < 0) g_offCalibration = R::FindPropertyOffset(dishCls, L"calibration");
-    if (g_offTechName < 0) g_offTechName = R::FindPropertyOffset(dishCls, L"techName");
-    if (g_offHashcode < 0) g_offHashcode = R::FindPropertyOffset(dishCls, L"hashcode");
-    if (g_offRelRot < 0 || !g_setRelRotFn) {
-        if (void* sc = R::FindClass(L"SceneComponent")) {
-            if (g_offRelRot < 0) g_offRelRot = R::FindPropertyOffset(sc, L"RelativeRotation");
-            if (!g_setRelRotFn) g_setRelRotFn = R::FindFunction(sc, L"K2_SetRelativeRotation");
-        }
     }
     const bool l4 = g_offActiveDishes >= 0 && g_offAxisY >= 0 && g_offAxisZ >= 0 &&
                     g_offMoveCue >= 0 && g_offCue >= 0 && g_offCalibration >= 0 &&
@@ -101,6 +62,60 @@ void ResolvePass() {
                 g_offAxisZ, g_offAxisY, g_offMoveCue, g_offCue, g_offActiveDishes,
                 g_offCalibration);
     }
+}
+
+class_ready::Group* g_group = nullptr;
+
+// The gamemode, the dish and the engine's scene component are loaded, and again each time any is listed anew (class_ready):
+// every offset is read anew. Refused without the core tier; the L4 tier says itself in its own line.
+bool OnReady(void*, void* const* classes) {
+    void* const gamemodeCls = classes[0];
+    void* const dishCls = classes[1];
+    void* const sceneCls = classes[2];
+    g_offDishs = R::FindPropertyOffset(gamemodeCls, L"dishs");
+    g_offActiveDishes = R::FindPropertyOffset(gamemodeCls, L"activeDishes");
+    g_offLookAt = R::FindPropertyOffset(dishCls, L"lookAt");
+    g_offIsMoving = R::FindPropertyOffset(dishCls, L"isMoving");
+
+    // L4 surface (pose mirror + park + calibration).
+    g_offAxisY = R::FindPropertyOffset(dishCls, L"axis_Y");
+    g_offAxisZ = R::FindPropertyOffset(dishCls, L"axis_Z");
+    g_offMoveCue = R::FindPropertyOffset(dishCls, L"satellite_move_Cue");
+    g_offCue = R::FindPropertyOffset(dishCls, L"satellite_Cue");
+    g_offMoveStop = R::FindPropertyOffset(dishCls, L"satellite_moveStop");
+    g_offStop = R::FindPropertyOffset(dishCls, L"satellite_stop");
+    g_offTurnoff = R::FindPropertyOffset(dishCls, L"turnoff");
+    if (g_offMoveStop < 0 || g_offStop < 0 || g_offTurnoff < 0)
+        UE_LOGW("dish: slew-sound edge components unresolved (moveStop=0x%X stop=0x%X turnoff=0x%X)",
+                g_offMoveStop, g_offStop, g_offTurnoff);
+    g_offCalibration = R::FindPropertyOffset(dishCls, L"calibration");
+    g_offTechName = R::FindPropertyOffset(dishCls, L"techName");
+    g_offHashcode = R::FindPropertyOffset(dishCls, L"hashcode");
+    g_offRelRot = R::FindPropertyOffset(sceneCls, L"RelativeRotation");
+    g_setRelRotFn = R::FindFunction(sceneCls, L"K2_SetRelativeRotation");
+    g_coreResolved = g_l4Resolved = false;
+    Conclude();
+    if (!g_coreResolved)
+        UE_LOGW("dish: a core member is missing (dishs=0x%X lookAt=0x%X isMoving=0x%X) -- the dish lane stays off "
+                "for this listing", g_offDishs, g_offLookAt, g_offIsMoving);
+    return g_coreResolved;
+}
+
+// Drops every offset and verb the listing gave.
+void OnGone(void*) {
+    g_coreResolved = g_l4Resolved = false;
+    g_offDishs = g_offActiveDishes = g_offLookAt = g_offIsMoving = -1;
+    g_offAxisY = g_offAxisZ = g_offMoveCue = g_offCue = -1;
+    g_offMoveStop = g_offStop = g_offTurnoff = -1;
+    g_offCalibration = g_offTechName = g_offHashcode = -1;
+    g_offRelRot = -1;
+    g_setRelRotFn = nullptr;
+}
+
+void ResolvePass() {
+    if (g_group) return;
+    static const wchar_t* const kNames[] = {L"mainGamemode_C", L"dish_C", L"SceneComponent"};
+    g_group = class_ready::Watch(kNames, 3, &OnReady, &OnGone, nullptr);
 }
 
 void* Gamemode() { return world_singleton::Gamemode(); }

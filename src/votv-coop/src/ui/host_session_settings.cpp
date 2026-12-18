@@ -6,6 +6,7 @@
 #include "coop/config/config.h"
 #include "coop/text/utf8_codec.h"   // the server name is sanitised where it is authored
 #include "coop/config/config_registry.h"
+#include "coop/net/ice_policy.h"        // the relay setting, for the Open port notice
 #include "coop/net/master_slots.h"      // the master this session will be listed on
 #include "coop/net/lobby_password.h"    // the password the lock mints
 #include "coop/session/host_mode.h"
@@ -14,15 +15,16 @@
 #include "host_session_settings_state.h"  // the state the build half shares
 #include "ui/host_session_choices.h"     // the two-row selector these questions share
 #include "ui/host_window_native.h"      // step ONE -- what Back returns to
-#include "coop/input/input_owner.h"
+#include "coop/dev/host_window_drill.h"   // the red arm that leaves the clicks unbound
 #include "ui/native_keys.h"
-#include "ui/native_pointer.h"
 #include "ui/native_screen.h"
 #include "ui/native_text_field.h"
 #include "ue_wrap/core/log.h"
 #include "ue_wrap/core/sdk_profile.h"
 #include "ue_wrap/engine/engine.h"
 #include "ue_wrap/engine/umg_build.h"
+#include "ue_wrap/engine/widget_state.h"
+#include "ue_wrap/engine/widget_click.h"
 
 #include <windows.h>
 
@@ -59,9 +61,15 @@ NS::PageOwner g_page("host_session_settings");
 int     g_buildAttempts = 0;
 bool    g_toldTheUser   = false;
 
-void ReleaseFields() {
+void ReleaseScreen() {
     TF::Release(g_nameField); g_nameField = nullptr;
     TF::Release(g_pwField);   g_pwField   = nullptr;
+    // The click, hover and unhover rows of the two buttons and the four selector rows: a row left in the table would keep
+    // answering for a widget that died with its menu.
+    ue_wrap::widget_click::Unbind(g_backBtn);
+    ue_wrap::widget_click::Unbind(g_hostBtn);
+    HC::Unbind(g_who);
+    HC::Unbind(g_vis);
 }
 }  // namespace detail
 
@@ -124,8 +132,7 @@ int          g_hintFor = -2;
 bool         g_sawHostAttempt = false;
 std::string  g_lastHostStatus;
 
-bool g_prevLmb = false, g_lmbPrimed = false;
-NK::EscapeEdge g_esc;   // Escape as window messages; a press a field took is skipped (TF::TookEscapePress)
+NK::EscapeEdge g_esc;  // Escape as window messages; a press a field took is skipped (TF::TookEscapePress)
 
 // Cross-thread open intent, the siblings' shape plus a payload; the payload is why there is a
 // mutex: an atomic timestamp beside a plain struct orders nothing, and the game thread could read a
@@ -181,9 +188,10 @@ void RepaintChoices() {
     HC::Repaint(g_vis);
 
     // The hint differs by mode: on AUTOMATIC the master hands the joiner the identity the proof is
-    // bound to; on DIRECT the friend types the host's address and the password into Direct Connect.
-    // Written on change only (it depends on g_connMode alone, and this runs on every hover), each
-    // hint behind its own null check so one null widget cannot blank the other.
+    // bound to; on OPEN PORT the friend types the host's address and the password into Join by IP.
+    // Written on change only (it depends on g_connMode and on the relay setting, which cannot change
+    // while this window is open, and this runs on every hover), each hint behind its own null check
+    // so one null widget cannot blank the other.
     if ((g_pwHint || g_visHint) && g_hintFor != g_connMode) {
         g_hintFor = g_connMode;
         const bool brokered = (g_connMode == 0);
@@ -191,23 +199,28 @@ void RepaintChoices() {
                 brokered
                     ? Wide(l10n::T("Anyone with this can join. Give it out the way you "
                                    "would give out an invite link."))
-                    // The DIRECT wording names both values a friend types into Direct Connect.
+                    // The OPEN PORT wording names both values a friend types into Join by IP.
                     : Wide(l10n::T("Anyone with this can join. On this connection type "
                                    "give your friends your address and this password -- "
-                                   "they type both into Direct Connect.")),
+                                   "they type both into Join by IP.")),
                 brokered ? kDim : kAmber);
         // The same edge. It says why the rows are fixed where they are fixed, and stays quiet on
-        // DIRECT: a hint under a usable control is noise.
+        // OPEN PORT unless the player's own setting is Always use the relay: that setting governs
+        // joining, and an open-port game shows the host's address to whoever joins, which a player
+        // who chose the relay would otherwise assume it does not.
         if (g_visHint) {
-            SetText(g_visHint,
-                    g_connMode == 0
-                        // Names the control that answers the intent: on this mode the password one
-                        // row below is what makes a game private.
-                        ? Wide(l10n::T("Automatic games are always listed -- the list is how "
-                                       "friends find you. Set a password below to keep "
-                                       "strangers out."))
-                        : std::wstring(),
-                    g_connMode == 1 ? kDim : kAmber);
+            std::wstring hint;
+            if (g_connMode == 0) {
+                // Names the control that answers the intent: on this mode the password one
+                // row below is what makes a game private.
+                hint = Wide(l10n::T("Automatic games are always listed -- the list is how "
+                                    "friends find you. Set a password below to keep "
+                                    "strangers out."));
+            } else if (coop::net::ResolveIcePolicy().relayOnly) {
+                hint = Wide(l10n::T("Open port shows your address to the players who join, "
+                                    "even with Always use the relay."));
+            }
+            SetText(g_visHint, hint, kAmber);
         }
     }
 }
@@ -328,77 +341,59 @@ void WireFields() {
     TF::SetOnSubmit(g_pwField, &OnFieldSubmit, nullptr);
 }
 
-void PollChrome() {
-    // A hand's click needs the window in front; a drill's held pointer (ui/native_pointer) is judged against the held
-    // pointer instead, so a drill never takes the foreground from whoever is using the machine.
-    if (!ui::native_pointer::Held() && !coop::input::input_owner::IsForeground()) return;
-
-    // ESC goes back on the release of a press that began while the window was live, so a window opening under a held
-    // Escape never closes on its release. A focused box takes the Escape itself and records that press's id; its
-    // release is skipped here. A window message, so an Escape pressed in another application never reaches it.
+// ESC goes back on the release of a press that began while the window was live, so a window opening under a held
+// Escape never closes on its release. A focused box takes the Escape itself and records that press's id; its
+// release is skipped here. A window message, so an Escape pressed in another application never reaches it.
+void PollEscape() {
     uint32_t press = 0;
-    if (g_esc.Take(press) && !TF::TookEscapePress(press)) {
-        BackToHostWindow();
-        return;
-    }
+    if (g_esc.Take(press) && !TF::TookEscapePress(press)) BackToHostWindow();
+}
 
-    const bool lmb = ui::native_pointer::LeftDown();   // the OS button, or a drill's posted one
-    if (!g_lmbPrimed) { g_lmbPrimed = true; g_prevLmb = lmb; return; }
-    const bool released = g_prevLmb && !lmb;
-    g_prevLmb = lmb;
-    if (!released) return;
+// Back's, Host's and the rows' own events, caught as Slate raises them (ue_wrap/widget_click): a click is delivered only
+// to the window it happened in, so no foreground test is needed. A click acts only while this screen is the one on
+// screen, since one delivered as it closed is stale. A selector the player cannot move holds disabled buttons, which
+// raise no click.
+struct RowHit {
+    HC::Selector* sel;
+    int           row;
+};
 
-    // Two mechanisms for two kinds of widget (native_screen.h): a real UButton answers IsHovered (judged by geometry
-    // under a drill's held pointer); a hand-built UImage must come through geometry.
-    if (g_backBtn && NS::ButtonHovered(g_backBtn)) { BackToHostWindow(); return; }
-    if (g_hostBtn && NS::ButtonHovered(g_hostBtn)) { DoHost(); return; }
-    // The cursor is resolved once for both selectors; a CursorOverWidget per row is an uncached
-    // GUObjectArray walk each.
-    long cx = 0, cy = 0;
-    if (!NS::CursorInWidgetSpace(cx, cy)) return;   // fail-closed, as the per-widget call was
-    int picked = -1;
-    if (HC::HandleClick(g_who, cx, cy, picked)) { SetLocked(picked == 1); return; }
-    // The visibility rows answer only on DIRECT: HandleClick refuses a non-editable selector, and
-    // the dimmed rows plus the hint make the silent no-op honest.
-    g_vis.editable = VisibilityIsEditable();
-    if (HC::HandleClick(g_vis, cx, cy, picked)) {
-        const bool want = (picked == 0);
+RowHit RowHitOf(void* widget) {
+    if (const int r = HC::RowOf(g_who, widget); r >= 0) return {&g_who, r};
+    if (const int r = HC::RowOf(g_vis, widget); r >= 0) return {&g_vis, r};
+    return {nullptr, -1};
+}
+
+void OnButtonClicked(void* button, void* /*params*/) {
+    if (!g_page.Shown()) return;
+    if (button == g_backBtn) BackToHostWindow();
+    else if (button == g_hostBtn) DoHost();
+}
+
+void OnRowClicked(void* widget, void* /*params*/) {
+    if (!g_page.Shown()) return;
+    const RowHit hit = RowHitOf(widget);
+    if (hit.sel == &g_who) {
+        SetLocked(hit.row == 1);
+    } else if (hit.sel == &g_vis) {
+        const bool want = (hit.row == 0);
         if (want != IsListed()) { g_vis.chosen = want ? 0 : 1; RepaintChoices(); }
-        return;
     }
 }
 
-void UpdateHover() {
-    // Gated on the pointer: each CursorOverWidget is a full GUObjectArray walk (FindObjectByClass,
-    // no cache) plus four dispatches and an allocation, and two rows at ~117 Hz is the per-frame
-    // scan this project forbids. HoverTracker maps one panel's children by index and does not fit
-    // two named widgets in a mixed column; its rule (re-evaluate on motion, one settling pass
-    // after) is reproduced here.
-    static long sLastX = -1, sLastY = -1;
-    static bool sSettlePending = false;
-    POINT p{};
-    if (!::GetCursorPos(&p)) return;
-    const bool moved = (p.x != sLastX || p.y != sLastY);
-    if (!moved && !sSettlePending) return;
-    sLastX = p.x; sLastY = p.y;
-    sSettlePending = moved;   // one more pass after motion stops, then quiet
+// Hover lights the frame and the text of the row under the pointer; no fit reading, a hover is not a layout event.
+void OnRowHovered(void* widget, void* /*params*/) {
+    const RowHit hit = RowHitOf(widget);
+    if (!hit.sel) return;
+    hit.sel->hover = hit.row;
+    RepaintChoices();
+}
 
-    const int prev = g_who.hover;
-    const int prevVis = g_vis.hover;
-    g_who.hover = -1;
-    g_vis.hover = -1;
-    // No fit reading here: a hover reset is not a layout event. The rows are hand-built UImages, on
-    // which IsHovered() reads 0, so geometry is the only mechanism; the cursor is converted once
-    // for the sweep because each CursorOverWidget redoes the uncached GUObjectArray walk.
-    long hx = 0, hy = 0;
-    if (!NS::CursorInWidgetSpace(hx, hy)) return;   // fail-closed, as the per-widget call was
-    // One call, not a loop: HoverAt sweeps both rows itself.
-    g_who.hover = HC::HoverAt(g_who, hx, hy);
-    // Only probed where hover means something: on a mode that fixes the answer the rows are dimmed
-    // and unclickable.
-    g_vis.editable = VisibilityIsEditable();
-    if (g_who.hover < 0) g_vis.hover = HC::HoverAt(g_vis, hx, hy);
-    if (g_who.hover != prev || g_vis.hover != prevVis) RepaintChoices();
+void OnRowUnhovered(void* widget, void* /*params*/) {
+    const RowHit hit = RowHitOf(widget);
+    if (!hit.sel || hit.sel->hover != hit.row) return;
+    hit.sel->hover = -1;
+    RepaintChoices();
 }
 
 // ============================ lifecycle ================================================
@@ -409,7 +404,6 @@ void UpdateHover() {
 // half-typed password or the host-failure line.
 void BecameLive() {
     g_esc.Reset();
-    g_lmbPrimed = false;
 }
 
 // Wait: the switcher's index could not be read and no page is known to return to, so nothing was
@@ -445,9 +439,9 @@ NS::PageOwner::ShowResult Show() {
     l10n::Fmt(recap, sizeof(recap), l10n::T("World: %s"),
               g_choice.newGame ? l10n::T("a new game") : g_choice.slot.c_str());
     SetText(g_recapWorld, Widen(recap), kDim);
-    l10n::Fmt(recap, sizeof(recap), l10n::T("Connection: %s"),
+    l10n::Fmt(recap, sizeof(recap), l10n::T("Hosted with: %s"),
               // Two arms, because there are two modes.
-              g_connMode == 1 ? l10n::T("direct (you forward the port)") : l10n::T("automatic"));
+              g_connMode == 1 ? l10n::T("Open port (you forward the port)") : l10n::T("Automatic"));
     SetText(g_recapConn, Widen(recap), kDim);
     // Which master the session is listed on: the tab chosen in the server browser. On AUTOMATIC it
     // is also the relay and the rendezvous; the choice is settled here with everything else, before
@@ -456,7 +450,7 @@ NS::PageOwner::ShowResult Show() {
     const coop::net::master_slots::Slot shown = coop::net::master_slots::Selected();
     const bool custom = shown.label == coop::net::master_slots::kCustomLabel;
     if (custom)
-        l10n::Fmt(recap, sizeof(recap), l10n::T("Master server: %s"), l10n::Tc("master tab", shown.label.c_str()));
+        l10n::Fmt(recap, sizeof(recap), l10n::T("Server list: %s"), l10n::Tc("master tab", shown.label.c_str()));
     SetText(g_recapMaster, custom ? Widen(recap) : std::wstring(), kDim);
     E::SetWidgetVisibility(g_recapMaster, custom ? 0 : 1);   // Visible / Collapsed: no blank line
 
@@ -488,6 +482,19 @@ bool Armed() {
 
 }  // namespace
 
+// The build's last step before it attaches the screen: the two buttons' clicks and every row's click, hover and unhover.
+// The host-window drill's red arm leaves them all unbound, a dev probe's switch on the production path.
+bool detail::BindEvents() {
+    if (coop::dev::host_window_drill::SettingsBindOff()) {
+        UE_LOGW("host_session_settings: the buttons' and rows' events are switched off by host_settings_bind_off");
+        return true;
+    }
+    namespace WC = ue_wrap::widget_click;
+    return WC::BindClicked(g_backBtn, &OnButtonClicked) && WC::BindClicked(g_hostBtn, &OnButtonClicked) &&
+           HC::Bind(g_who, &OnRowClicked, &OnRowHovered, &OnRowUnhovered) &&
+           HC::Bind(g_vis, &OnRowClicked, &OnRowHovered, &OnRowUnhovered);
+}
+
 // ============================ public API ===============================================
 
 void Open(const coop::session_manager::SaveChoice& choice, const std::string& serverName,
@@ -504,6 +511,8 @@ void Open(const coop::session_manager::SaveChoice& choice, const std::string& se
 }
 
 bool IsOpen() { return g_page.Shown(); }
+
+bool OpenPending() { return g_wantOpenMs.load(std::memory_order_relaxed) != 0; }
 
 void* LockRow()    { return g_who.bg[1]; }
 void* BackButton() { return g_backBtn; }
@@ -535,7 +544,7 @@ void OnMenuTick(void* menu, void* switcher) {
         g_menu = menu;
         // Release, not Destroy: the widgets died with the menu instance, so the field unhooks its
         // focus and frees its handle without dispatching RemoveChild into a dead tree.
-        ReleaseFields();
+        ReleaseScreen();
         g_root = nullptr; g_box = nullptr; g_scrim = nullptr; g_status = nullptr;
         g_backBtn = nullptr; g_hostBtn = nullptr;
         g_pwBlock = nullptr; g_pwHint = nullptr;
@@ -626,8 +635,7 @@ void OnMenuTick(void* menu, void* switcher) {
                                                                : "locked, automatic")
                                             : (g_connMode == 1 ? "open, direct"
                                                                : "open, automatic"));
-    UpdateHover();
-    PollChrome();
+    PollEscape();
 
     // The host's failure is read here: HostWithSave fails on worker threads long after returning
     // true, its reason goes to session_manager::HostStatus(), and step one's poll sits on a window

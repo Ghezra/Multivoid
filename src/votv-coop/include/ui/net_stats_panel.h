@@ -7,7 +7,7 @@
 // MTA precedent: CNetworkStats (reference/mtasa-blue/Client/mods/deathmatch/logic/) --
 // the same ping/packets/bytes rows; the sparkline + auto-units are ours.
 //
-// OFF by default. Toggled from F1 > Network > Stats (all players -- not a dev tool);
+// OFF by default. Toggled from the game's Settings screen, Multiplayer interface (all players -- not a dev tool);
 // persisted as multivoid.ini ui.netstats (the ui.scale/ui.font pref shape). Render
 // thread only, no input capture (the chat-window flag set), no per-frame engine reads.
 
@@ -26,8 +26,8 @@ void SubscribeRow();
 // Enabled(). Driven from imgui_overlay beside ui::hud::Render.
 void Render();
 
-// The F1 menu page (Network > Stats): the enable checkbox + a live readout of the
-// same numbers (works as a preview while the overlay itself is off).
-void RenderMenuPref();
+// The F1 menu page (Network > Stats): a live readout of the session's numbers (the overlay's on/off is a row of
+// Settings > Multiplayer interface; the readout works while the overlay is off).
+void RenderReadout();
 
 }  // namespace ui::net_stats_panel

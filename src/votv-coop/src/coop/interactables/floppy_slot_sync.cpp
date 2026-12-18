@@ -688,8 +688,6 @@ void OnDisconnect() {
     for (bool& have : g_haveCanonical) have = false;
     g_laptopGenDigest = 0;
     g_laptopGenKnown = false;
-    FS::ResetCache();
-    ue_wrap::floppy_disc::ResetCache();  // the disc's class and offsets are world-scoped too
     g_rate.clear();
     g_asm.Clear();
     g_nextSweep = 0;

@@ -4,9 +4,11 @@
 
 #include "coop/config/config.h"
 #include "coop/config/config_registry.h"
+#include "coop/dev/drill_cursor.h"
 #include "coop/dev/posted_click.h"
 #include "coop/game_build/game_build.h"
 #include "coop/net/lobby_client.h"
+#include "coop/net/master_slots.h"
 #include "coop/net/protocol.h"
 #include "coop/session/rig_verdict.h"
 #include "coop/session/session_manager.h"
@@ -17,6 +19,7 @@
 #include "ui/server_browser_panels.h"
 #include "ui/server_browser_rows.h"
 #include "ui/server_browser_surface.h"
+#include "ui/server_browser_tabs.h"
 #include "ue_wrap/core/log.h"
 #include "ue_wrap/core/types.h"
 #include "ue_wrap/engine/umg_build.h"
@@ -36,7 +39,9 @@ namespace RV   = coop::rig_verdict;
 namespace F    = ui::server_browser_filter;
 namespace Rows = ui::server_browser_rows;
 namespace PC   = coop::dev::posted_click;
+namespace TB   = ui::server_browser_tabs;
 namespace sm   = coop::session_manager;
+namespace slots = coop::net::master_slots;
 using Row = coop::net::lobby::LobbyRow;
 
 constexpr const char* kTag = "browser-filter";
@@ -44,12 +49,14 @@ constexpr const char* kTag = "browser-filter";
 // never comes ends INVALID and names it. The menu is up and the master's first list in within a boot's worth of ticks.
 constexpr uint64_t kBoundMs = 90000;
 
-enum class Arm { Off, Green, RedIncompatible, RedLocked, RedIni, RedHint };
+enum class Arm { Off, Green, Tabs, Row, RedIncompatible, RedLocked, RedIni, RedHint };
 
 Arm WhichArm() {
     static const Arm a = [] {
         const std::string s = coop::config::ResolveEnum(::coop::config_registry::rows::browser_filter_drill);
         if (s == "green") return Arm::Green;
+        if (s == "tabs") return Arm::Tabs;
+        if (s == "row") return Arm::Row;
         if (s == "red_incompatible") return Arm::RedIncompatible;
         if (s == "red_locked") return Arm::RedLocked;
         if (s == "red_ini") return Arm::RedIni;
@@ -75,7 +82,7 @@ constexpr Leg kLegs[] = {
 constexpr int kLegCount = static_cast<int>(std::size(kLegs));
 
 enum class Step {
-    WaitReady, WaitShown, JudgeStart, Settle, Hint, Down, Held, Up, WaitFlip, JudgeLeg, Away, Done
+    WaitReady, WaitShown, JudgeStart, Settle, Hint, RowHover, Down, Up, WaitFlip, JudgeLeg, Away, Done
 };
 
 const char* StepWaits(Step s) {
@@ -83,12 +90,12 @@ const char* StepWaits(Step s) {
     case Step::WaitReady:  return "the MULTIPLAYER button to be injected";
     case Step::WaitShown:  return "the browser to show with the master's list painted";
     case Step::JudgeStart: return "the list to be painted for the start state";
-    case Step::Settle:     return "the posted pointer to be on the checkbox";
+    case Step::Settle:     return "the posted pointer to be on the control";
     case Step::Hint:       return "the status pane to explain the checkbox under the pointer";
+    case Step::RowHover:   return "the list to read the row under the pointer as hovered (Slate raised no hover on the row's button)";
     case Step::Down:       return "the button-down message to be posted";
-    case Step::Held:       return "the browser to see the posted button down";
     case Step::Up:         return "the button-up message to be posted";
-    case Step::WaitFlip:   return "the press to flip the checkbox";
+    case Step::WaitFlip:   return "the press to take effect";
     case Step::JudgeLeg:   return "the list to be painted after the press";
     case Step::Away:       return "the status pane to drop the explanation once the pointer left the checkbox";
     case Step::Done:       return "nothing";
@@ -101,6 +108,9 @@ Step     g_step = Step::WaitReady;
 uint64_t g_stepMs = 0;   // when the current step began
 int      g_leg = 0;
 bool     g_before = false;   // the pressed box's state before the press
+int      g_tabTarget = -1;   // the `tabs` arm: the slot of the tab it presses
+constexpr int kRowPressed = 1;   // the `row` arm presses the second row
+std::string g_rowId;             // ...and the lobby that row shows, which the press must choose
 // The pointer is posted as window messages in the game window's client pixels, never moved on the OS
 // (coop/dev/posted_click, which also corrects the post until it lands on the box).
 PC::Aim  g_aim;
@@ -212,6 +222,11 @@ bool Disabled(Fix fix) {
     return false;
 }
 
+bool BindOff() {
+    static const bool s = coop::config::ResolveFlag(::coop::config_registry::rows::browser_filter_bind_off);
+    return s;
+}
+
 void OnMenuGone() {
     // Before the hold nothing leaks, and the run waits on its own bound; held, no tick will come to give it back.
     if (WhichArm() == Arm::Off || g_step == Step::Done || !ui::native_pointer::Held()) return;
@@ -232,14 +247,27 @@ void Tick(void* menu, bool shown) {
 
     const Leg* const legs = kLegs;
     std::string why;
+    // The widget the arm presses, read fresh where it is aimed at and again where the press is posted.
+    const auto pressed = [&]() -> void* {
+        return WhichArm() == Arm::Tabs  ? TB::Tab(g_tabTarget)
+               : WhichArm() == Arm::Row ? Rows::Button(kRowPressed)
+                                        : F::Box(legs[g_leg].box);
+    };
 
     switch (g_step) {
     case Step::WaitReady:
         // The button is part of the way a player opens the browser, so it must exist before the browser opens.
         if (!coop::multiplayer_menu::IsInjectedInto(menu)) return;
+        // A tab and a box are UButtons, which hover and complete a click only while Slate reads the held pointer through
+        // the drill's cursor.
+        coop::dev::drill_cursor::EnsureInstalled();
+        if (!coop::dev::drill_cursor::Installed()) {
+            Finish(RV::Outcome::Invalid, "the drill cursor is not installed: run with drill_cursor=1");
+            return;
+        }
         // The run starts from cleared boxes whatever the ini holds, set before the screen shows so its first paint is of
         // the cleared list.
-        if (F::Hides(F::Filter::Incompatible) || F::Hides(F::Filter::Locked)) {
+        if (WhichArm() != Arm::Tabs && (F::Hides(F::Filter::Incompatible) || F::Hides(F::Filter::Locked))) {
             UE_LOGI("browser-filter: setup -- clearing boxes the last run left checked");
             F::SetHides(F::Filter::Incompatible, false);
             F::SetHides(F::Filter::Locked, false);
@@ -251,12 +279,50 @@ void Tick(void* menu, bool shown) {
         return;
 
     case Step::WaitShown:
-        // The master's list is in once the rows have answered and the painted generation caught up with it.
-        if (!shown || !sm::RowsHaveData() || sm::RowsGeneration() != Rows::PaintedGeneration()) return;
+        // The master's list is in once the rows have answered and the painted generation caught up with it; the tabs
+        // arm presses a tab and needs no list.
+        if (!shown) return;
+        if (WhichArm() != Arm::Tabs && (!sm::RowsHaveData() || sm::RowsGeneration() != Rows::PaintedGeneration())) return;
         Go(Step::JudgeStart);
         return;
 
     case Step::JudgeStart: {
+        if (WhichArm() == Arm::Row) {
+            // The list is painted (WaitShown), so a missing second row is the master's list, not the screen's.
+            if (Rows::ShownRows() <= kRowPressed) {
+                Finish(RV::Outcome::Invalid, "the list shows fewer than two servers: there is no second row to press");
+                return;
+            }
+            if (Rows::SelectedId()[0] != '\0') {
+                Finish(RV::Outcome::Invalid, "a row was already chosen before the press");
+                return;
+            }
+            g_rowId = Rows::RowId(kRowPressed);
+            if (g_rowId.empty()) {
+                Finish(RV::Outcome::Fail, "the second row carries no lobby");
+                return;
+            }
+            UE_LOGI("browser-filter: row -- pressing the second row (lobby %s)", g_rowId.c_str());
+            PC::Forget(g_aim);
+            Go(Step::Settle);
+            return;
+        }
+        if (WhichArm() == Arm::Tabs) {
+            // The tab that is not chosen. A lab run reaches production on neither tab, so a production address is INVALID.
+            g_tabTarget = 1 - slots::SelectedIndex();
+            if (TB::Count() != 2 || g_tabTarget < 0 || g_tabTarget > 1) {
+                Finish(RV::Outcome::Invalid, "the browser did not build the two master tabs");
+                return;
+            }
+            if (slots::List()[static_cast<size_t>(g_tabTarget)].url == coop::net::kOfficialMaster) {
+                Finish(RV::Outcome::Invalid, "the tab to press is the production master: set dev.public_master_override to a fixture");
+                return;
+            }
+            UE_LOGI("browser-filter: tabs -- pressing the '%s' tab", slots::List()[static_cast<size_t>(g_tabTarget)].label.c_str());
+            PC::Forget(g_aim);
+            Go(Step::Settle);
+            return;
+        }
         if (!StateIs(false, false, false, why)) {
             Finish(RV::Outcome::Fail, ("start: " + why).c_str());
             return;
@@ -278,19 +344,42 @@ void Tick(void* menu, bool shown) {
     }
 
     case Step::Settle:
-        // The click handler finds the box by the pointer in widget space, and a held pointer needs no foreground window:
-        // the posted pointer is read back through that same conversion until it is on the box.
-        switch (PC::AimAtWidget(g_aim, F::Box(legs[g_leg].box))) {
+        // A held pointer needs no foreground window: the posted pointer is read back through the screens' own conversion
+        // until it is on the control.
+        switch (PC::AimAtWidget(g_aim, pressed())) {
         case PC::Aimed::Wait:     return;
         case PC::Aimed::NoWindow: Finish(RV::Outcome::Invalid, "the game window was not found to post to"); return;
-        case PC::Aimed::On:       Go(Step::Hint); return;
+        case PC::Aimed::Covered:  Finish(RV::Outcome::Invalid, PC::kCoveredText); return;
+        case PC::Aimed::On:
+            Go(WhichArm() == Arm::Tabs ? Step::Down : WhichArm() == Arm::Row ? Step::RowHover : Step::Hint);
+            return;
         }
         return;
 
+    case Step::RowHover:
+        // The row's hover event is what Slate raises when the pointer is on its button inside the list's scroll box: a
+        // pointer that is on the row (the aim confirmed it) and raises no hover is a button the list's scroll box never
+        // delivered to, which is no verdict on the click, so this wait ends INVALID at its bound and names it.
+        if (Rows::HoveredRow() != kRowPressed) return;
+        {
+            // A refresh between the start and the hover may have reordered the list: the lobby the press is judged against
+            // is the one the row under the pointer shows now.
+            const std::string now = Rows::RowId(kRowPressed);
+            if (now.empty()) {
+                Finish(RV::Outcome::Fail, "the second row carries no lobby");
+                return;
+            }
+            if (now != g_rowId)
+                UE_LOGI("browser-filter: row -- the second row now shows lobby %s (was %s)", now.c_str(), g_rowId.c_str());
+            g_rowId = now;
+        }
+        Go(Step::Down);
+        return;
+
     case Step::Hint: {
-        // The status pane explains the box the pointer is on, in the same words as the fallback's tooltip. The hover pass
-        // that finds the pointer on the box is the pass that sets the explanation, so once the box reads hovered the
-        // browser is shown and the pane is drawn and a missing or wrong explanation is the verdict, not a wait.
+        // The status pane explains the box the pointer is on, in the same words as the fallback's tooltip. The box's hover
+        // event is the call that sets the explanation, so once the box reads hovered the browser is shown and the pane is
+        // drawn and a missing or wrong explanation is the verdict, not a wait.
         const F::Filter box = legs[g_leg].box;
         if (!F::Hovered(box)) return;
         const char* const hint = ui::server_browser_panels::Hint();
@@ -304,18 +393,13 @@ void Tick(void* menu, bool shown) {
     }
 
     case Step::Down:
-        g_before = F::Hides(legs[g_leg].box);
-        if (!PC::PostDown(g_aim)) {
-            Finish(RV::Outcome::Invalid, "the game window was not found to post to");
-            return;
+        if (WhichArm() != Arm::Tabs && WhichArm() != Arm::Row) g_before = F::Hides(legs[g_leg].box);
+        switch (PC::PostDown(g_aim, pressed())) {
+        case PC::Pressed::Sent:     break;
+        case PC::Pressed::Moved:    Go(Step::Settle); return;
+        case PC::Pressed::NoWindow: Finish(RV::Outcome::Invalid, "the game window was not found to post to"); return;
         }
-        Go(Step::Held);
-        return;
-
-    case Step::Held:
-        // The release edge is a button seen down on one tick and up on a later one: the up is posted a tick after the
-        // browser has read the down.
-        if (!ui::native_pointer::LeftDown()) return;
+        // The release is posted on the next tick: the press is the drill's own state, the messages reach the window in order.
         Go(Step::Up);
         return;
 
@@ -328,8 +412,38 @@ void Tick(void* menu, bool shown) {
         return;
 
     case Step::WaitFlip:
-        // The handler flips the box and repaints the list in the tick of the release; this reads the next one.
-        if (F::Hides(legs[g_leg].box) == g_before) return;
+        if (WhichArm() == Arm::Row) {
+            // Slate raises the row's click inside the message that carries the release: the effect is judged first, and
+            // FAIL is said the moment that message has been handled and the row is not the chosen one (or at once when
+            // another row was chosen).
+            const char* const chosen = Rows::SelectedId();
+            if (chosen[0] != '\0' && g_rowId != chosen) {
+                Finish(RV::Outcome::Fail, ("the press on the second row chose another lobby (" + std::string(chosen) +
+                                           ", the row shows " + g_rowId + ")").c_str());
+            } else if (g_rowId == chosen) {
+                Finish(RV::Outcome::Pass, "the second row was chosen on its own click");
+            } else if (PC::ClickHandled(g_aim)) {
+                Finish(RV::Outcome::Fail, "a click on the second row was handled and it was not chosen");
+            }
+            return;
+        }
+        if (WhichArm() == Arm::Tabs) {
+            // Slate raises the tab's click inside the message that carries the release: the effect is judged first, and
+            // FAIL is said the moment that message has been handled and the tab is still not the chosen one.
+            if (slots::SelectedIndex() == g_tabTarget) {
+                Finish(RV::Outcome::Pass, "the other master tab was chosen on its own click");
+            } else if (PC::ClickHandled(g_aim)) {
+                Finish(RV::Outcome::Fail, "a click on the other master tab was handled and it was not chosen");
+            }
+            return;
+        }
+        // The box's click handler flips it inside the message that carries the release: the effect is judged first, and FAIL
+        // is said the moment that message has been handled and the box is as it was.
+        if (F::Hides(legs[g_leg].box) == g_before) {
+            if (PC::ClickHandled(g_aim))
+                Finish(RV::Outcome::Fail, (std::string(legs[g_leg].says) + ": the click on the box was handled and it did not change").c_str());
+            return;
+        }
         Go(Step::JudgeLeg);
         return;
 

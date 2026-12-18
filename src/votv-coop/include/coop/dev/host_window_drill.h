@@ -6,7 +6,7 @@
 // Run solo at the main menu (no session), native browser on, with a save on disk that stores a screenshot. The drill opens the
 // browser the way the MULTIPLAYER button does and the hosting window the way the browser's Host button does, then presses as
 // a player does, without touching the OS cursor: the clicks are posted window messages (coop/dev/posted_click, ui/native_pointer
-// holding the pointer for them), and the screens' own hit tests decide.
+// holding the pointer for them) that Slate reads through the drill cursor (drill_cursor=1), and the controls raise their own events.
 //   green   reads the listed saves for the first that stores a screenshot, scrolls its row into view with the list's own scroll-to (one jump, as a hand's)
 //           and clicks it; judges that it was chosen, and, once the window has answered its screenshot request,
 //           that the preview image holds a texture of the size the screenshot's header names; clicks a backup row of that
@@ -26,7 +26,8 @@ namespace coop::dev::host_window_drill {
 //
 // The line is `rig: VERDICT host-window PASS|FAIL|INVALID` (`host-window-rules` for the rules arms). A FAIL is said the moment it
 // is known and runs no later leg; every wait ends INVALID, naming it, past a bound, and a bound never says anything else. A rig
-// with no save on disk is INVALID.
+// with no save on disk, or without drill_cursor=1, is INVALID. A click that has been handled with its effect missing says
+// FAIL at once (posted_click::ClickHandled).
 
 // What a red arm switches off, at its site: PreviewImport (ui/host_window_details) drops the screenshot's bytes where the
 // window would import them, so the window answers its request with no texture and the drill's preview leg must FAIL;
@@ -44,6 +45,20 @@ bool Disabled(Fix fix);
 // both then press Direct, Next, hide and Host. coop/dev/host_window_mode_judge reads the mode the live world runs under at
 // `hosting`, and the level it opened on for Sandbox, and deletes the new world's slot at every exit. red_mode_story hands
 // Story on and red_mode_map_off leaves the map out of the save; each must FAIL.
+
+// The settings_click arm hosts a New game on the default mode and, on the session settings window (step two), presses the row
+// that hides the session from the server browser and then Host, with posted clicks (run with drill_cursor=1). A click that has
+// been handled with its effect missing says FAIL at once (posted_click::ClickHandled); `rig: READY hosting` says PASS when the
+// session is not listed. Its line is `host-window-mode`. host_settings_bind_off is its red arm.
+// True when the red arm asks the session settings window to build its buttons and selector rows without catching their
+// clicks and hovers. Latched on first call; false in every other arm and with the row off. Game thread.
+bool SettingsBindOff();
+
+// The same for the hosting window's own controls (host_window_bind_off): true when the red arm asks step one's Back and Next,
+// world and backup rows, connection cards, mode pills, map row, rules tabs, reset button and rules rows to be built without
+// catching their clicks and hovers, so `green` says FAIL at its first handled click. Latched on first call; false in every
+// other arm and with the row off. Every arm of this drill needs drill_cursor=1 (its clicks are events). Game thread.
+bool BindOff();
 
 // Once per native-browser menu tick. `menu` is the ui_menu_C, `browserShown` whether the browser says it is open. A no-op
 // with the row off or once the verdict is said. Game thread.

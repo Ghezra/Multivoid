@@ -1,6 +1,6 @@
 // ui/server_browser_native.cpp -- the native server browser screen: built once per menu
 // instance from game donors, attached to the menu's switcher, driven from the menu tick (ESC,
-// the release-edge click, the hover, the 5 s fetch). See ui/server_browser_native.h.
+// the grip's drag, the 5 s fetch). See ui/server_browser_native.h.
 
 #include "ui/server_browser_native.h"
 
@@ -12,7 +12,6 @@
 #include "coop/text/utf8_codec.h"       // a looked-up (UTF-8) label, widened for the native widgets
 #include "ui/boot_warning_dialog.h"    // the loud failure surface for a donor that never appears
 #include "ui/browser_input_screens.h"  // IsOpen: the screen whose hide this one waits for
-#include "coop/input/input_owner.h"    // a click only counts while OUR window is foreground
 #include "ui/native_screen.h"          // palette + widget primitives, shared with the host window
 #include "ui/native_screen_page.h"     // the page latch the screens share
 #include "ui/server_browser_actions.h"   // CONNECT / HOST / REFRESH, its own TU
@@ -24,13 +23,14 @@
 #include "coop/net/master_slots.h"       // which master a switch landed on, for the notice
 #include "ui/native_keys.h"              // Escape as window messages
 #include "ui/native_text_field.h"        // TookEscapePress() -- a press a focused field took is the field's
-#include "ui/native_pointer.h"            // the left button the release edge reads
 #include "coop/dev/native_text_probe.h"   // the text-box ladder: which focus lets a native field take text?
 #include "coop/dev/native_click_probe.h"   // the click probe: does a posted click reach our button and box?
 #include "coop/dev/browser_filter_drill.h"  // dev drill: the two checkboxes
+#include "coop/dev/connwords_drill.h"  // dev drill: the connection words on the rows and the pane
 #include "coop/dev/browser_resize_drill.h"  // dev drill: the corner grip
 #include "coop/dev/host_window_drill.h"     // dev drill: the hosting window
 #include "coop/dev/browser_state_drill.h"  // dev drill: the failed-read hold and the button block
+#include "coop/dev/multiplayer_click_drill.h"  // dev drill: the red arm that leaves Back and the actions unbound
 #include "ui/server_browser_selftest.h"  // the dev phase machine; ships dark
 #include "ui/server_browser_surface.h"   // the dev autoopen opens the way the button does
 #include "ue_wrap/core/game_thread.h"
@@ -38,6 +38,7 @@
 #include "ue_wrap/core/sdk_profile.h"
 #include "ue_wrap/engine/engine.h"
 #include "ue_wrap/engine/umg_build.h"
+#include "ue_wrap/engine/widget_click.h"
 
 #include <windows.h>
 
@@ -100,10 +101,6 @@ void* g_frame    = nullptr;   // the window's frame, what the fit probe measures
 void* g_column   = nullptr;
 // Whether the list's column (the master tabs, the list, the actions, Back) fits the window.
 NS::FitProbe g_fit("server_browser_native", grip::kWindowH);
-// LBUTTON edge state for the chrome poll, primed on Show so the release that opened the screen
-// is not read as a click on whatever sits under the cursor.
-bool  g_prevLmb   = false;
-bool  g_lmbPrimed = false;
 
 // ESC as window messages, primed on the first shown tick so a key already held cannot synthesise a
 // close.
@@ -136,6 +133,12 @@ void SyncRows() {
     panels::Sync(true);
     ui::server_browser_actions::SyncEnabled();   // Connect and Host follow whether the slot has a master
 }
+
+// Binds Back's and the action bar's clicks, and drops them again (defined after Hide, which Back's click calls), and the
+// rows' click handler, which the list is attached with.
+bool BindEvents();
+void ReleaseScreen();
+void OnRowClicked(void* button, void* params);
 
 // Builds the screen once per menu instance. Fail closed: a null donor means no build and a
 // retry, never a default style (that fallback is the Roboto, centred, white bug); after enough
@@ -292,6 +295,8 @@ bool BuildScreen(void* switcher) {
     // the grid beneath the list, since they do not depend on the chosen row.
     if (!ui::server_browser_actions::BuildConnect(rightCol, backDonor)) return false;
     if (!panels::BuildStatus(rightCol)) return false;
+    // The last step that can fail before the screen is attached: a build abandoned after this point releases the rows.
+    if (!BindEvents()) { ReleaseScreen(); return false; }
 
     grip::Build(shell.overlay, g_frame, listBox, g_scrimW, g_fit);
 
@@ -299,7 +304,7 @@ bool BuildScreen(void* switcher) {
     g_column = col;
     // The list goes to its owner, which also drops every row identity from the menu instance that
     // just died.
-    rows::Attach(list);
+    rows::Attach(list, coop::dev::browser_filter_drill::BindOff() ? nullptr : &OnRowClicked);
 
     // Attached now, not at the first Show: nothing else references this tree, and attached lazily
     // it was an unreferenced UObject graph between the build and the player's first click, which
@@ -316,6 +321,7 @@ bool BuildScreen(void* switcher) {
                     "(AddChild slot=%p, GetChildIndex=-1). The screen cannot be shown this "
                     "menu; it will be rebuilt on the next one.", slot);
             ue_wrap::log::Flush();
+            ReleaseScreen();    // the orphaned tree's buttons answer for nothing
             g_root = nullptr;   // force a rebuild rather than keep an unreachable tree
             g_column = nullptr;
             return false;
@@ -332,8 +338,7 @@ NS::PageOwner::ShowResult Show() {
     const NS::PageOwner::ShowResult shown = g_page.Show(g_switcher, g_root != nullptr);
     if (shown != NS::PageOwner::ShowResult::Shown) return shown;
     g_esc.Reset();         // re-prime: an ESC held while the screen opens must not close it
-    g_lmbPrimed = false;   // ...and the same for the release that OPENED us
-    rows::OnShown();       // ...and the hover, for the same reason: nothing else re-asks
+    rows::OnShown();       // ...and the hover: a still pointer raises no event to re-ask
     grip::OnShown();       // the window is held to the screen it is shown on
     ui::server_browser_tabs::Sync();
     ui::server_browser_filter::Sync();
@@ -345,6 +350,68 @@ NS::PageOwner::ShowResult Show() {
 void Hide(const char* why) {
     grip::EndDrag();   // a hide with the grip held ends the drag where it is, the size saved: no release will come to us
     g_page.Hide(g_switcher, why);
+}
+
+// Back's own click, caught as Slate completes it (ue_wrap/widget_click): delivered only to the window it happened in, so no
+// foreground test is needed. It acts only while the browser is on show, since a click delivered as it closed is stale.
+void OnBackClicked(void* button, void* /*params*/) {
+    if (g_page.Shown() && button == g_backBtn) Hide("BACK");
+}
+
+// A master tab's own click, caught as Slate completes it: another master's list is fetched now, not at the next 5 s tick, and
+// the emptied list and the panes repaint this tick, so the switch is visible at once. A click on the tab already chosen
+// changes nothing. It acts only while the browser is on show, since a click delivered as it closed is stale.
+void OnTabClicked(void* button, void* /*params*/) {
+    if (!g_page.Shown() || !ui::server_browser_tabs::Choose(button)) return;
+    g_lastRefreshMs = ::GetTickCount64();
+    sm::Refresh();
+    SyncRows();
+    char notice[256];
+    l10n::Fmt(notice, sizeof(notice), l10n::T("Showing the %s server list."),
+              l10n::Tc("master tab", coop::net::master_slots::Selected().label.c_str()));
+    panels::SetNotice(notice);
+}
+
+// A checkbox's own click, caught as Slate completes it: the list changes this tick, from the rows already fetched. It acts
+// only while the browser is on show, since a click delivered as it closed is stale.
+void OnFilterClicked(void* button, void* /*params*/) {
+    if (g_page.Shown() && ui::server_browser_filter::Toggle(button)) SyncRows();
+}
+
+// A server row's own click, caught as Slate completes it: the row it landed on is chosen, and the details panel repaints now
+// rather than at its 1 Hz cadence, since a pane that fills in a second later reads as a click that did not register. It acts
+// only while the browser is on show, since a click delivered as it closed is stale.
+void OnRowClicked(void* button, void* /*params*/) {
+    if (g_page.Shown() && rows::Choose(button)) panels::Sync(true);
+}
+
+// The build's last step before it attaches the screen: Back's click, the action bar's, and the tabs' and checkboxes' hover and
+// click. The multiplayer-click drill's red arm leaves Back and the action bar unbound and the browser-filter drill's leaves
+// the tabs', checkboxes' and rows' clicks unbound, dev probes' switches on the production path. The rows are built as the
+// list fills (rows::Attach), so theirs is decided there.
+bool BindEvents() {
+    if (coop::dev::multiplayer_click_drill::ActionsBindOff()) {
+        UE_LOGW("server_browser_native: Back's click bind is switched off by browser_actions_bind_off");
+    } else if (!g_backBtn || !ue_wrap::widget_click::BindClicked(g_backBtn, &OnBackClicked)) {
+        return false;
+    }
+    if (!ui::server_browser_tabs::BindHover() || !ui::server_browser_filter::BindHover()) return false;
+    if (coop::dev::browser_filter_drill::BindOff()) {
+        UE_LOGW("server_browser_native: the tabs', checkboxes' and rows' click bind is switched off by browser_filter_bind_off");
+    } else if (!ui::server_browser_tabs::BindClicked(&OnTabClicked) ||
+               !ui::server_browser_filter::BindClicked(&OnFilterClicked)) {
+        return false;
+    }
+    return ui::server_browser_actions::BindEvents();
+}
+
+// The event rows of Back, the action bar, the tabs and the checkboxes, with their pointers: a row left in the table would
+// keep answering for a widget that died with its menu.
+void ReleaseScreen() {
+    ue_wrap::widget_click::Unbind(g_backBtn);
+    ui::server_browser_actions::Forget();
+    ui::server_browser_tabs::Forget();
+    ui::server_browser_filter::Forget();
 }
 
 bool Armed() {
@@ -389,6 +456,8 @@ bool IsOpen() { return g_page.Shown(); }
 
 void* GripBox() { return grip::Box(); }
 
+void* BackButton() { return g_backBtn; }
+
 void ReloadWindowSize() { grip::Reload(); }
 
 bool ReadWindow(WindowReading& out) {
@@ -425,17 +494,16 @@ void OnMenuTick(void* menu, void* switcher) {
     if (menu != g_menu) {
         g_menu = menu;
         g_root = nullptr;
+        ReleaseScreen();   // before the pointers go: the widgets died with the menu, and their rows must not outlive it
         g_backBtn = nullptr; g_scrimW = nullptr; g_frame = nullptr; g_column = nullptr;
         grip::Forget();
-        ui::server_browser_actions::Forget();
-        ui::server_browser_tabs::Forget();
-        ui::server_browser_filter::Forget();
         coop::dev::browser_filter_drill::OnMenuGone();   // a drill holding the pointer will get no more ticks
         coop::dev::host_window_drill::OnMenuGone();
         coop::dev::browser_resize_drill::OnMenuGone();
+        coop::dev::connwords_drill::OnMenuGone();
         panels::Forget();
         g_page.ForgetMenu(); g_buildAttempts = 0; g_toldTheUser = false;
-        rows::Attach(nullptr);   // the panel died with the menu; drop it and the row ids
+        rows::Attach(nullptr, nullptr);   // the panel died with the menu; drop it and the row ids
         // The frame donor is a UImage owned by the old menu's ui_settings; kept across the rebuild,
         // CloneStyle would copy 0x88 bytes out of a destroyed widget.
         NS::ForgetBorderDonor();
@@ -509,6 +577,8 @@ void OnMenuTick(void* menu, void* switcher) {
     coop::dev::host_window_drill::Tick(menu, g_page.Shown());
     // The dev drill of the corner grip; off unless its row is set.
     coop::dev::browser_resize_drill::Tick(menu, g_page.Shown());
+    // The dev drill of the connection words; off unless its row is set.
+    coop::dev::connwords_drill::Tick(menu, g_page.Shown());
 
     // Reconcile in both directions: a sibling screen (or ESC reaching a stale widgetEnter, which
     // the game clears only on its own ESC path) can move ActiveWidgetIndex off ours, and then we
@@ -523,8 +593,7 @@ void OnMenuTick(void* menu, void* switcher) {
     case NS::PageOwner::Step::Held:
         return;
     case NS::PageOwner::Step::Revived:
-        g_esc.Reset();         // the screen just became live -- see either hosting window's
-        g_lmbPrimed = false;   // BecameLive for why a revive owes these two
+        g_esc.Reset();         // the screen just became live: an ESC held across the revive must not close it
         rows::OnShown();
         grip::OnShown();
         ui::server_browser_tabs::Sync();
@@ -551,75 +620,15 @@ void OnMenuTick(void* menu, void* switcher) {
         }
     }
 
-    // The chrome click on the LBUTTON release edge, as the MULTIPLAYER inject does: the buttons are
-    // real UButtons, so the down edge drives Slate's Pressed visual, and closing on it would pull
-    // the screen out from under a button that never saw its release. IsHovered is a UFunction and
-    // is called only on the release edge.
-    {
-        const bool down = ui::native_pointer::LeftDown();   // the OS button, or a drill's posted one
-        if (!g_lmbPrimed) { g_lmbPrimed = true; g_prevLmb = down; }
-        const bool releaseEdge = !down && g_prevLmb;
-        const bool pressEdge   = down && !g_prevLmb;
-        g_prevLmb = down;
-        // A hand's click needs the window in front. A drill's held pointer (ui/native_pointer) is judged against the
-        // held pointer instead: a rig runs its peers in background windows, and the drill must not take the foreground
-        // from whoever is using the machine.
-        const bool held = ui::native_pointer::Held();
-        // A drag of the grip owns the button from its press to its release: the release is not a click on whatever the
-        // cursor ends over. The rest of the tick (hover, the fetch timer, the repaint) waits out the drag: the browser pauses
-        // them while the grip is held, as the game's own drags do, and a fetch that lands meanwhile paints at the release.
-        if (grip::Dragging()) {
-            grip::Follow(down);
-            return;
-        }
-        if (pressEdge && (held || coop::input::input_owner::IsForeground()) && grip::TryPress()) return;
-        if (releaseEdge && held && !coop::input::input_owner::IsForeground()) {
-            static bool sSaid = false;
-            if (!sSaid) {
-                sSaid = true;
-                UE_LOGI("server_browser_native: a held pointer (a drill's) bypasses the foreground-window gate "
-                        "for this click; every other gate of a click holds");
-            }
-        }
-        if (releaseEdge && (held || coop::input::input_owner::IsForeground())) {
-            // IsHovered is right here: a real UButton answers it, and a geometry test on the same
-            // button once turned a passing close into a failing one.
-            if (g_backBtn  && NS::ButtonHovered(g_backBtn))  { Hide("BACK"); return; }
-            // The action bar before the rows: its buttons sit outside the list, and returning here
-            // keeps a click on CONNECT from also reading as a click on what is behind it.
-            if (ui::server_browser_actions::OnReleaseEdge()) return;
-            // A tab: another master's list is fetched now, not at the next 5 s tick, and the
-            // emptied list and the panes repaint this tick, so the switch is visible at once.
-            bool switched = false;
-            if (ui::server_browser_tabs::OnReleaseEdge(switched)) {
-                if (switched) {
-                    g_lastRefreshMs = ::GetTickCount64();
-                    sm::Refresh();
-                    SyncRows();
-                    char notice[256];
-                    l10n::Fmt(notice, sizeof(notice), l10n::T("Showing the %s server list."),
-                              l10n::Tc("master tab", coop::net::master_slots::Selected().label.c_str()));
-                    panels::SetNotice(notice);
-                }
-                return;
-            }
-            // A checkbox: the list changes this tick, from the rows already fetched.
-            bool filterChanged = false;
-            if (ui::server_browser_filter::OnReleaseEdge(filterChanged)) {
-                if (filterChanged) SyncRows();
-                return;
-            }
-            // A click on a hovered row selects it; the row is known from the hover pass, so this
-            // costs no dispatch, and a handled click returns like the two above. The details panel
-            // repaints now rather than at the 1 Hz cadence: a pane that fills in a second later
-            // reads as a click that did not register.
-            if (rows::ClickSelect()) { panels::Sync(true); return; }
-        }
+    // Every click of this screen is a real UButton's own event (BindEvents; the grip's press and release start and end its
+    // drag). A drag of the grip owns the rest of the tick from its press to its release: the browser pauses the fetch timer
+    // and the repaint while the grip is held, as the game's own drags do, and a fetch that lands meanwhile paints at the
+    // release.
+    if (grip::Dragging()) {
+        grip::Follow();
+        return;
     }
 
-    rows::UpdateHover();
-    ui::server_browser_tabs::UpdateHover();
-    ui::server_browser_filter::UpdateHover();
     g_fit.Tick(g_frame, g_backBtn, "master tabs, list, actions, Back");   // after a showing only
 
     // Fetch on a timer, paint on an arrival: with paint coupled to the fetch tick a lobby that

@@ -15,8 +15,10 @@ set(VOTVCOOP_SOURCES_UE_WRAP_1
     src/ue_wrap/core/reflection_call.cpp
     src/ue_wrap/core/uobject_listeners.cpp
     src/ue_wrap/core/object_index.cpp
+    src/ue_wrap/core/object_index_selftest.cpp
     src/ue_wrap/core/class_cache.cpp
     src/ue_wrap/core/class_reask.cpp
+    src/ue_wrap/core/class_ready.cpp
     src/ue_wrap/core/reflection_dispatch.cpp
     src/ue_wrap/core/reflection_props.cpp
     src/ue_wrap/core/asset_load.cpp
@@ -141,6 +143,8 @@ set(VOTVCOOP_SOURCES_UE_WRAP_2
     src/ue_wrap/desk/space_renderer.cpp
     src/ue_wrap/desk/analog_desk.cpp
     src/ue_wrap/desk/console_desk.cpp
+    src/ue_wrap/desk/desk_signal_io.cpp
+    src/ue_wrap/desk/desk_effects.cpp
     src/ue_wrap/desk/desk_short.cpp
     src/ue_wrap/desk/comp_pane.cpp
     src/ue_wrap/desk/coords_panel.cpp
@@ -189,7 +193,10 @@ set(VOTVCOOP_SOURCES_UE_WRAP_2
     src/ue_wrap/engine/engine_widget.cpp
     src/ue_wrap/engine/widget_click.cpp
     src/ue_wrap/engine/umg_build.cpp
+    src/ue_wrap/engine/widget_state.cpp
     src/ue_wrap/engine/text_box_style.cpp
+    src/ue_wrap/engine/object_spawn.cpp
+    src/ue_wrap/engine/font_fallback.cpp
     src/ue_wrap/engine/save_browser.cpp
     src/ue_wrap/engine/gvas_meta.cpp
     src/ue_wrap/engine/image_header.cpp

@@ -310,10 +310,6 @@ msgid "%1$u / %2$u objects"
 msgstr "[[%1$u / %2$u objects]]"
 
 #, c-format
-msgid "%d LAN"
-msgstr "[[%d LAN]]"
-
-#, c-format
 msgid "%d direct"
 msgstr "[[%d direct]]"
 
@@ -324,6 +320,10 @@ msgstr "[[%d hidden]]"
 #, c-format
 msgid "%d items"
 msgstr "[[%d items]]"
+
+#, c-format
+msgid "%d on the host's network"
+msgstr "[[%d on the host's network]]"
 
 #, c-format
 msgid "%d online"
@@ -376,8 +376,8 @@ msgid "%s can't be used now."
 msgstr "[[%s can't be used now.]]"
 
 #, c-format
-msgid "%s master address is not valid"
-msgstr "[[%s master address is not valid]]"
+msgid "%s server list address is not valid"
+msgstr "[[%s server list address is not valid]]"
 
 msgid "(Q closes it too)"
 msgstr "[[(Q closes it too)]]"
@@ -409,14 +409,8 @@ msgstr "[[(no description)]]"
 msgid "(no nick)"
 msgstr "[[(no nick)]]"
 
-msgid "(off while voices play through the game)"
-msgstr "[[(off while voices play through the game)]]"
-
 msgid "(others can find your game)"
 msgstr "[[(others can find your game)]]"
-
-msgid "(system default)"
-msgstr "[[(system default)]]"
 
 msgid "(the clients follow)"
 msgstr "[[(the clients follow)]]"
@@ -441,9 +435,6 @@ msgstr "[[+  New game]]"
 
 msgid "2nd Victor server break"
 msgstr "[[2nd Victor server break]]"
-
-msgid "A compact live panel in the top-right corner: receive/send rate right now (wire-level, includes protocol overhead), total downloaded/uploaded this session, packets/s, peers + ping, and a 60 s rate graph. Works for host and clients."
-msgstr "[[A compact live panel in the top-right corner: receive/send rate right now (wire-level, includes protocol overhead), total downloaded/uploaded this session, packets/s, peers + ping, and a 60 s rate graph. Works for host and clients.]]"
 
 msgid "A key the game or Multivoid already uses cannot be the ping key. Nothing pings while you type in the chat or in one of the game's own screens."
 msgstr "[[A key the game or Multivoid already uses cannot be the ping key. Nothing pings while you type in the chat or in one of the game's own screens.]]"
@@ -485,14 +476,8 @@ msgstr "[[ATV teleport]]"
 msgid "AUTOMATIC  (recommended)"
 msgstr "[[AUTOMATIC  (recommended)]]"
 
-msgid "AUTOMATIC (recommended)"
-msgstr "[[AUTOMATIC (recommended)]]"
-
 msgid "Actions"
 msgstr "[[Actions]]"
-
-msgid "Activation"
-msgstr "[[Activation]]"
 
 msgid "Add"
 msgstr "[[Add]]"
@@ -515,8 +500,8 @@ msgstr "[[Already at its default.]]"
 msgid "Also refuse their address"
 msgstr "[[Also refuse their address]]"
 
-msgid "Also refuses anyone connecting from the same address -- people who share their router or their provider's address are refused too. It only works on a direct connection: a player who comes through a relay is refused by their identity alone."
-msgstr "[[Also refuses anyone connecting from the same address -- people who share their router or their provider's address are refused too. It only works on a direct connection: a player who comes through a relay is refused by their identity alone.]]"
+msgid "Also refuses anyone connecting from the same address -- people who share their router or their provider's address are refused too. It only works on a player who is not relayed; a relayed player is refused by their identity alone."
+msgstr "[[Also refuses anyone connecting from the same address -- people who share their router or their provider's address are refused too. It only works on a player who is not relayed; a relayed player is refused by their identity alone.]]"
 
 msgid "Alt (default)"
 msgstr "[[Alt (default)]]"
@@ -526,6 +511,15 @@ msgstr "[[Alt (tap)]]"
 
 msgid "Alt+F4 closes the game window, so it cannot be an event key."
 msgstr "[[Alt+F4 closes the game window, so it cannot be an event key.]]"
+
+msgid "Always use the relay"
+msgstr "[[Always use the relay]]"
+
+msgid "Always use the relay is on, and this session has no relay server."
+msgstr "[[Always use the relay is on, and this session has no relay server.]]"
+
+msgid "Always use the relay keeps your address from the host and the other players when you JOIN: everything goes through the relay. The server list and the relay still see it, as any internet server does. Open-port games cannot be joined this way, and an Open port game you host shows your address to whoever joins. It applies to your next connection."
+msgstr "[[Always use the relay keeps your address from the host and the other players when you JOIN: everything goes through the relay. The server list and the relay still see it, as any internet server does. Open-port games cannot be joined this way, and an Open port game you host shows your address to whoever joins. It applies to your next connection.]]"
 
 msgid "Ambience: calm space scanning without scary signals or random events."
 msgstr "[[Ambience: calm space scanning without scary signals or random events.]]"
@@ -551,8 +545,8 @@ msgstr "[[Anyone can join]]"
 msgid "Anyone with this can join. Give it out the way you would give out an invite link."
 msgstr "[[Anyone with this can join. Give it out the way you would give out an invite link.]]"
 
-msgid "Anyone with this can join. On this connection type give your friends your address and this password -- they type both into Direct Connect."
-msgstr "[[Anyone with this can join. On this connection type give your friends your address and this password -- they type both into Direct Connect.]]"
+msgid "Anyone with this can join. On this connection type give your friends your address and this password -- they type both into Join by IP."
+msgstr "[[Anyone with this can join. On this connection type give your friends your address and this password -- they type both into Join by IP.]]"
 
 msgid "Appearance"
 msgstr "[[Appearance]]"
@@ -571,6 +565,9 @@ msgstr "[[Ask me when I join a server]]"
 
 msgid "Asked the host..."
 msgstr "[[Asked the host...]]"
+
+msgid "Automatic"
+msgstr "[[Automatic]]"
 
 msgid "Automatic games are always listed -- the list is how friends find you. Set a password below to keep strangers out."
 msgstr "[[Automatic games are always listed -- the list is how friends find you. Set a password below to keep strangers out.]]"
@@ -621,9 +618,6 @@ msgstr "[[Building is done by the host for now.]]"
 
 msgid "Busy -- another host or join is already starting."
 msgstr "[[Busy -- another host or join is already starting.]]"
-
-msgid "CONNECTION"
-msgstr "[[CONNECTION]]"
 
 msgid "COULD NOT CONNECT"
 msgstr "[[COULD NOT CONNECT]]"
@@ -694,6 +688,9 @@ msgstr "[[Conflict version!]]"
 msgid "Conflict version! %1$s, game %2$s. Next again to launch."
 msgstr "[[Conflict version! %1$s, game %2$s. Next again to launch.]]"
 
+msgid "Connect directly when possible"
+msgstr "[[Connect directly when possible]]"
+
 #, c-format
 msgid "Connecting to %1$s's game..."
 msgstr "[[Connecting to %1$s's game...]]"
@@ -702,15 +699,8 @@ msgstr "[[Connecting to %1$s's game...]]"
 msgid "Connecting to %s"
 msgstr "[[Connecting to %s]]"
 
-msgid "Connection:"
-msgstr "[[Connection:]]"
-
-#, c-format
-msgid "Connection: %s"
-msgstr "[[Connection: %s]]"
-
-msgid "Connects directly when your network allows it, relays automatically"
-msgstr "[[Connects directly when your network allows it, relays automatically]]"
+msgid "Connection"
+msgstr "[[Connection]]"
 
 msgid "Console"
 msgstr "[[Console]]"
@@ -739,8 +729,8 @@ msgstr "[[Could not find the log.]]"
 msgid "Could not generate a password on this system -- the lock stays off."
 msgstr "[[Could not generate a password on this system -- the lock stays off.]]"
 
-msgid "Could not list the game -- master unreachable. Friends can still Direct Connect by IP."
-msgstr "[[Could not list the game -- master unreachable. Friends can still Direct Connect by IP.]]"
+msgid "Could not list the game -- the server list is unreachable. Friends can still use Join by IP."
+msgstr "[[Could not list the game -- the server list is unreachable. Friends can still use Join by IP.]]"
 
 msgid "Could not reach the server list."
 msgstr "[[Could not reach the server list.]]"
@@ -796,20 +786,17 @@ msgstr "[[Custom amount]]"
 msgid "Custom content"
 msgstr "[[Custom content]]"
 
+msgid "Custom content from servers"
+msgstr "[[Custom content from servers]]"
+
 msgid "Custom content from this server..."
 msgstr "[[Custom content from this server...]]"
 
 msgid "Custom nickname color"
 msgstr "[[Custom nickname color]]"
 
-msgid "DIRECT"
-msgstr "[[DIRECT]]"
-
-msgid "DIRECT  (you forward a port)"
-msgstr "[[DIRECT  (you forward a port)]]"
-
-msgid "DIRECT (you forward a port)"
-msgstr "[[DIRECT (you forward a port)]]"
+msgid "Custom server list"
+msgstr "[[Custom server list]]"
 
 msgid "DISCONNECTED"
 msgstr "[[DISCONNECTED]]"
@@ -823,21 +810,8 @@ msgstr "[[Day]]"
 msgid "Developer tools are hidden. They are meant for people working on the mod."
 msgstr "[[Developer tools are hidden. They are meant for people working on the mod.]]"
 
-msgid ""
-"Device changes apply immediately (the voice engine\n"
-"reopens on the game's next tick)."
-msgstr ""
-"[[Device changes apply immediately (the voice engine\n"
-"reopens on the game's next tick).]]"
-
-msgid "Devices"
-msgstr "[[Devices]]"
-
 msgid "Direct"
 msgstr "[[Direct]]"
-
-msgid "Direct connect"
-msgstr "[[Direct connect]]"
 
 msgid "Disabled"
 msgstr "[[Disabled]]"
@@ -878,9 +852,6 @@ msgstr "[[Drop the camera or put it away to close this view.]]"
 msgid "Duplicate settings with different values"
 msgstr "[[Duplicate settings with different values]]"
 
-msgid "Each part of the menu picks its own font; the change shows at once."
-msgstr "[[Each part of the menu picks its own font; the change shows at once.]]"
-
 msgid "Each player gets hungry slower the more players are in the game (about three quarters of the normal rate for two players, just over half for four), so a larger group does not need a matching mountain of food. Stamina and sleep are unchanged. Off by default."
 msgstr "[[Each player gets hungry slower the more players are in the game (about three quarters of the normal rate for two players, just over half for four), so a larger group does not need a matching mountain of food. Stamina and sleep are unchanged. Off by default.]]"
 
@@ -914,9 +885,6 @@ msgstr "[[Events]]"
 msgid "Everyone in the registry is online."
 msgstr "[[Everyone in the registry is online.]]"
 
-msgid "Everything scales with the screen automatically; this is your extra zoom."
-msgstr "[[Everything scales with the screen automatically; this is your extra zoom.]]"
-
 msgid "Exchanging identities with the host"
 msgstr "[[Exchanging identities with the host]]"
 
@@ -939,8 +907,8 @@ msgstr "[[Finish saving your other board first.]]"
 msgid "Fired"
 msgstr "[[Fired]]"
 
-msgid "Fixedsys (VOTV) is the game's terminal pixel font; JetBrains and Cascadia are monospace; Roboto is proportional."
-msgstr "[[Fixedsys (VOTV) is the game's terminal pixel font; JetBrains and Cascadia are monospace; Roboto is proportional.]]"
+msgid "For Open port games: the host's address, or address:port."
+msgstr "[[For Open port games: the host's address, or address:port.]]"
 
 msgid "Forget every server you answered for? You will be asked again on each."
 msgstr "[[Forget every server you answered for? You will be asked again on each.]]"
@@ -954,11 +922,11 @@ msgstr "[[Free camera]]"
 msgid "Free camera: the host has not allowed this."
 msgstr "[[Free camera: the host has not allowed this.]]"
 
+msgid "Friends connect straight to your PC."
+msgstr "[[Friends connect straight to your PC.]]"
+
 msgid "Friends on your own network can join with no forwarding at all."
 msgstr "[[Friends on your own network can join with no forwarding at all.]]"
-
-msgid "Friends reach your PC. No server involved."
-msgstr "[[Friends reach your PC. No server involved.]]"
 
 msgid "From servers"
 msgstr "[[From servers]]"
@@ -983,17 +951,23 @@ msgstr "[[HOME also toggles it. WASD move, Space and Ctrl up and down, Shift fas
 msgid "HOST"
 msgstr "[[HOST]]"
 
+msgid "HOW FRIENDS REACH YOU"
+msgstr "[[HOW FRIENDS REACH YOU]]"
+
 msgid "Health"
 msgstr "[[Health]]"
 
 msgid "Hidden"
 msgstr "[[Hidden]]"
 
-msgid "Hidden: nothing is sent to the master server at any point."
-msgstr "[[Hidden: nothing is sent to the master server at any point.]]"
+msgid "Hidden: nothing is sent to the server list at any point."
+msgstr "[[Hidden: nothing is sent to the server list at any point.]]"
 
-msgid "Hide from server browser (friends Direct Connect by IP)"
-msgstr "[[Hide from server browser (friends Direct Connect by IP)]]"
+msgid "Hide from the server list (friends use Join by IP)"
+msgstr "[[Hide from the server list (friends use Join by IP)]]"
+
+msgid "Hide the Multiplayer menu button"
+msgstr "[[Hide the Multiplayer menu button]]"
 
 msgid ""
 "Hold the key to talk to every player at once, at any distance, over static.\n"
@@ -1002,13 +976,8 @@ msgstr ""
 "[[Hold the key to talk to every player at once, at any distance, over static.\n"
 "While the host's game runs an event the radio is jammed: nobody hears it.]]"
 
-#, c-format
-msgid ""
-"Hold the key to talk. Change the key via %s\n"
-"in multivoid.ini (single letter or a virtual-key number)."
-msgstr ""
-"[[Hold the key to talk. Change the key via %s\n"
-"in multivoid.ini (single letter or a virtual-key number).]]"
+msgid "Host"
+msgstr "[[Host]]"
 
 msgid "Host Game  -  choose a world"
 msgstr "[[Host Game  -  choose a world]]"
@@ -1047,12 +1016,20 @@ msgid "Host tools"
 msgstr "[[Host tools]]"
 
 #, c-format
-msgid "Hosting '%1$s' DIRECT -- hidden by your choice, NOT listed; friends use Direct Connect with your IP%2$s"
-msgstr "[[Hosting '%1$s' DIRECT -- hidden by your choice, NOT listed; friends use Direct Connect with your IP%2$s]]"
+msgid "Hosted with: %s"
+msgstr "[[Hosted with: %s]]"
 
 #, c-format
-msgid "Hosting '%1$s' DIRECT -- hidden by your choice, NOT listed; friends use Direct Connect with your IP%2$s and the password"
-msgstr "[[Hosting '%1$s' DIRECT -- hidden by your choice, NOT listed; friends use Direct Connect with your IP%2$s and the password]]"
+msgid "Hosting '%1$s' (open port) -- hidden by your choice, not listed; friends use Join by IP with your address%2$s"
+msgstr "[[Hosting '%1$s' (open port) -- hidden by your choice, not listed; friends use Join by IP with your address%2$s]]"
+
+#, c-format
+msgid "Hosting '%1$s' (open port) -- hidden by your choice, not listed; friends use Join by IP with your address%2$s and the password"
+msgstr "[[Hosting '%1$s' (open port) -- hidden by your choice, not listed; friends use Join by IP with your address%2$s and the password]]"
+
+#, c-format
+msgid "Hosting '%1$s' (open port) -- listed; forward UDP port %2$u to this PC"
+msgstr "[[Hosting '%1$s' (open port) -- listed; forward UDP port %2$u to this PC]]"
 
 #, c-format
 msgid "Hosting '%s' -- announced (hidden from list)"
@@ -1063,24 +1040,26 @@ msgid "Hosting '%s' -- lobby listed"
 msgstr "[[Hosting '%s' -- lobby listed]]"
 
 #, c-format
-msgid "Hosting '%s' DIRECT -- listed (UDP port must be forwarded!)"
-msgstr "[[Hosting '%s' DIRECT -- listed (UDP port must be forwarded!)]]"
+msgid "Hosting (open port) -- the server list is unreachable, not listed; friends use Join by IP with your address%s"
+msgstr "[[Hosting (open port) -- the server list is unreachable, not listed; friends use Join by IP with your address%s]]"
 
 #, c-format
-msgid "Hosting -- master unreachable, NOT listed; friends use Direct Connect with your IP%s"
-msgstr "[[Hosting -- master unreachable, NOT listed; friends use Direct Connect with your IP%s]]"
+msgid "Hosting (open port) -- the server list is unreachable, not listed; friends use Join by IP with your address%s and the password"
+msgstr "[[Hosting (open port) -- the server list is unreachable, not listed; friends use Join by IP with your address%s and the password]]"
 
 #, c-format
-msgid "Hosting -- master unreachable, NOT listed; friends use Direct Connect with your IP%s and the password"
-msgstr "[[Hosting -- master unreachable, NOT listed; friends use Direct Connect with your IP%s and the password]]"
+msgid "Hosting (open port, the server list was unreachable) -- not listed; friends use Join by IP with your address%s"
+msgstr "[[Hosting (open port, the server list was unreachable) -- not listed; friends use Join by IP with your address%s]]"
 
 #, c-format
-msgid "Hosting DIRECT -- master unreachable, NOT listed; friends use Direct Connect with your IP%s"
-msgstr "[[Hosting DIRECT -- master unreachable, NOT listed; friends use Direct Connect with your IP%s]]"
+msgid "Hosting (open port, the server list was unreachable) -- not listed; friends use Join by IP with your address%s and the password"
+msgstr "[[Hosting (open port, the server list was unreachable) -- not listed; friends use Join by IP with your address%s and the password]]"
 
-#, c-format
-msgid "Hosting DIRECT -- master unreachable, NOT listed; friends use Direct Connect with your IP%s and the password"
-msgstr "[[Hosting DIRECT -- master unreachable, NOT listed; friends use Direct Connect with your IP%s and the password]]"
+msgid "How friends reach you:"
+msgstr "[[How friends reach you:]]"
+
+msgid "How loud other players' voices are."
+msgstr "[[How loud other players' voices are.]]"
 
 msgid "How many players this server seats, you included. Applies to the next joins; players already in stay, and a lower number never removes anyone."
 msgstr "[[How many players this server seats, you included. Applies to the next joins; players already in stay, and a lower number never removes anyone.]]"
@@ -1088,11 +1067,20 @@ msgstr "[[How many players this server seats, you included. Applies to the next 
 msgid "ID"
 msgstr "[[ID]]"
 
+msgid "In Open mic, speech louder than this level is sent. Set it just above the noise in your room."
+msgstr "[[In Open mic, speech louder than this level is sent. Set it just above the noise in your room.]]"
+
 msgid "Interface"
 msgstr "[[Interface]]"
 
 msgid "Items"
 msgstr "[[Items]]"
+
+msgid "Join by IP"
+msgstr "[[Join by IP]]"
+
+msgid "Join by IP:"
+msgstr "[[Join by IP:]]"
 
 #, c-format
 msgid "Joined %1$s's game"
@@ -1118,9 +1106,6 @@ msgstr "[[Kerfur commands are not available right now.]]"
 #, c-format
 msgid "Kick %s?"
 msgstr "[[Kick %s?]]"
-
-msgid "LAN"
-msgstr "[[LAN]]"
 
 msgid "Last seen"
 msgstr "[[Last seen]]"
@@ -1153,12 +1138,6 @@ msgstr "[[Let players whose Multivoid build differs from this server's join -- a
 msgid "Let the players in this game use the host's cheat tools: spawn items, add or remove points and trigger events. Their requests are sent to the host, which checks and runs each one; the host's own tools are always its own. While it is on, players see Items, Economy and Events under Player tools, each use is logged on the host's machine and shown in its chat, players are offered only the safe events and no explosives, and story events and anything that moves players stay the host's alone. Off by default."
 msgstr "[[Let the players in this game use the host's cheat tools: spawn items, add or remove points and trigger events. Their requests are sent to the host, which checks and runs each one; the host's own tools are always its own. While it is on, players see Items, Economy and Events under Player tools, each use is logged on the host's machine and shown in its chat, players are offered only the safe events and no explosives, and story events and anything that moves players stay the host's alone. Off by default.]]"
 
-msgid "Levels"
-msgstr "[[Levels]]"
-
-msgid "Link"
-msgstr "[[Link]]"
-
 msgid "Loading the world"
 msgstr "[[Loading the world]]"
 
@@ -1168,6 +1147,9 @@ msgstr "[[Loading...]]"
 #, c-format
 msgid "Lobby: %1$s%2$s  (max %3$d)"
 msgstr "[[Lobby: %1$s%2$s  (max %3$d)]]"
+
+msgid "Local network"
+msgstr "[[Local network]]"
 
 msgid "Lock unknown"
 msgstr "[[Lock unknown]]"
@@ -1188,21 +1170,17 @@ msgstr "[[MULTIVOID SETTINGS CHECK]]"
 msgid "Main campaign: story events, random events, anomalies and progression."
 msgstr "[[Main campaign: story events, random events, anomalies and progression.]]"
 
-msgid ""
-"Mainly for the in-game video camera: with this on, the camera records\n"
-"other players' voices, and voices come from where each player stands.\n"
-"Turn it off to send voices to a separate output device instead."
-msgstr ""
-"[[Mainly for the in-game video camera: with this on, the camera records\n"
-"other players' voices, and voices come from where each player stands.\n"
-"Turn it off to send voices to a separate output device instead.]]"
+msgid "Mainly for the in-game video camera: with this on, the camera records other players' voices, and each voice comes from where its player stands. Turn it off to play voices on a separate device."
+msgstr "[[Mainly for the in-game video camera: with this on, the camera records other players' voices, and each voice comes from where its player stands. Turn it off to play voices on a separate device.]]"
+
+msgid "Makes the mod's own menus, chat and nameplates bigger or smaller, on top of the automatic scale for your screen."
+msgstr "[[Makes the mod's own menus, chat and nameplates bigger or smaller, on top of the automatic scale for your screen.]]"
+
+msgid "Makes your microphone louder or quieter, in decibels."
+msgstr "[[Makes your microphone louder or quieter, in decibels.]]"
 
 msgid "Map (click for the next)"
 msgstr "[[Map (click for the next)]]"
-
-#, c-format
-msgid "Master server: %s"
-msgstr "[[Master server: %s]]"
 
 msgid "Maximum voice audibility distance in centimeters (4800 = 48 m); 0 = unlimited (a whisper stays local); the host's setting in a session. A value of 1..99 is a near-mute range, the host's to choose."
 msgstr "[[Maximum voice audibility distance in centimeters (4800 = 48 m); 0 = unlimited (a whisper stays local); the host's setting in a session. A value of 1..99 is a near-mute range, the host's to choose.]]"
@@ -1213,14 +1191,20 @@ msgstr "[[Menu / panels]]"
 msgid "Mic"
 msgstr "[[Mic]]"
 
-msgid "Mic gain"
-msgstr "[[Mic gain]]"
-
 msgid "Mic muted"
 msgstr "[[Mic muted]]"
 
 msgid "Microphone"
 msgstr "[[Microphone]]"
+
+msgid "Microphone boost"
+msgstr "[[Microphone boost]]"
+
+msgid "Mod interface size"
+msgstr "[[Mod interface size]]"
+
+msgid "Mod language"
+msgstr "[[Mod language]]"
 
 msgid "Mode"
 msgstr "[[Mode]]"
@@ -1248,11 +1232,11 @@ msgstr "[[Multiplayer may not work: you may not see other players, and some feat
 msgid "Multivoid  -  Change name"
 msgstr "[[Multivoid  -  Change name]]"
 
-msgid "Multivoid  -  Direct connect"
-msgstr "[[Multivoid  -  Direct connect]]"
-
 msgid "Multivoid  -  Host Game"
 msgstr "[[Multivoid  -  Host Game]]"
+
+msgid "Multivoid  -  Join by IP"
+msgstr "[[Multivoid  -  Join by IP]]"
 
 msgid "Multivoid  -  Password"
 msgstr "[[Multivoid  -  Password]]"
@@ -1349,8 +1333,8 @@ msgid "No banned players."
 msgstr "[[No banned players.]]"
 
 #, c-format
-msgid "No custom master server set. Set its address in %s."
-msgstr "[[No custom master server set. Set its address in %s.]]"
+msgid "No custom server list set. Set its address in %s."
+msgstr "[[No custom server list set. Set its address in %s.]]"
 
 msgid "No microphone -- voice is receive-only."
 msgstr "[[No microphone -- voice is receive-only.]]"
@@ -1378,6 +1362,9 @@ msgstr "[[No route to the host through its firewall or router.]]"
 
 msgid "No safe place to land there."
 msgstr "[[No safe place to land there.]]"
+
+msgid "No setup: the server list introduces you."
+msgstr "[[No setup: the server list introduces you.]]"
 
 msgid "Nobody in the registry yet (players are recorded when they join)."
 msgstr "[[Nobody in the registry yet (players are recorded when they join).]]"
@@ -1432,17 +1419,17 @@ msgstr "[[OFF]]"
 msgid "ON"
 msgstr "[[ON]]"
 
+msgid "OPEN PORT  (you forward a port)"
+msgstr "[[OPEN PORT  (you forward a port)]]"
+
 msgid "Off"
 msgstr "[[Off]]"
 
-msgid "Off = other players no longer see the floating name and health bar over your head, including players who join later. Remembered for next time."
-msgstr "[[Off = other players no longer see the floating name and health bar over your head, including players who join later. Remembered for next time.]]"
-
-msgid "Off by default; persists across sessions."
-msgstr "[[Off by default; persists across sessions.]]"
-
 msgid "Off: a fallen player falls in their own body. On: as the plush Kel, the single-player look. Applies from the next fall."
 msgstr "[[Off: a fallen player falls in their own body. On: as the plush Kel, the single-player look. Applies from the next fall.]]"
+
+msgid "Off: other players no longer see the floating name and health bar over your head, including players who join later."
+msgstr "[[Off: other players no longer see the floating name and health bar over your head, including players who join later.]]"
 
 msgid "Offline (seen before)"
 msgstr "[[Offline (seen before)]]"
@@ -1471,8 +1458,20 @@ msgstr "[[Only the sun's angle; the clock above is what events and the save foll
 msgid "Open it now"
 msgstr "[[Open it now]]"
 
+msgid "Open mic"
+msgstr "[[Open mic]]"
+
 msgid "Open or join a world, then press Refresh."
 msgstr "[[Open or join a world, then press Refresh.]]"
+
+msgid "Open port"
+msgstr "[[Open port]]"
+
+msgid "Open port (you forward the port)"
+msgstr "[[Open port (you forward the port)]]"
+
+msgid "Open port shows your address to the players who join, even with Always use the relay."
+msgstr "[[Open port shows your address to the players who join, even with Always use the relay.]]"
 
 msgid "Other"
 msgstr "[[Other]]"
@@ -1482,12 +1481,6 @@ msgstr "[[Other modes: use the native host window, which reads the game's own mo
 
 msgid "Outfit"
 msgstr "[[Outfit]]"
-
-msgid "Output"
-msgstr "[[Output]]"
-
-msgid "Overlay fonts (per surface):"
-msgstr "[[Overlay fonts (per surface):]]"
 
 msgid "Overview"
 msgstr "[[Overview]]"
@@ -1503,9 +1496,6 @@ msgstr "[[Password  (leave empty if the server has none)]]"
 
 msgid "Password required"
 msgstr "[[Password required]]"
-
-msgid "Peer action notifications"
-msgstr "[[Peer action notifications]]"
 
 #, c-format
 msgid "Peers: %1$d,  worst ping %2$d ms"
@@ -1534,8 +1524,8 @@ msgstr "[[Pick an item from the list; a double-click spawns it in front of you.]
 msgid "Pictures (posters, rugs, flags, paintings)"
 msgstr "[[Pictures (posters, rugs, flags, paintings)]]"
 
-msgid "Pictures and printed models a server's host made. Ask: a window on joining lists what the server offers, by kind; nothing downloads before you choose. The host sees its own content whatever this says."
-msgstr "[[Pictures and printed models a server's host made. Ask: a window on joining lists what the server offers, by kind; nothing downloads before you choose. The host sees its own content whatever this says.]]"
+msgid "Pictures and printed models that a server's host made. Ask lists what the server offers when you join, and nothing downloads before you choose. The host always sees its own content."
+msgstr "[[Pictures and printed models that a server's host made. Ask lists what the server offers when you join, and nothing downloads before you choose. The host always sees its own content.]]"
 
 msgid "Ping"
 msgstr "[[Ping]]"
@@ -1572,6 +1562,10 @@ msgstr "[[Player tools]]"
 
 msgid "Players"
 msgstr "[[Players]]"
+
+#, c-format
+msgid "Players already in: %s"
+msgstr "[[Players already in: %s]]"
 
 msgid "Players without that pak see the default kel body instead."
 msgstr "[[Players without that pak see the default kel body instead.]]"
@@ -1621,15 +1615,14 @@ msgstr "[[Press the key while looking at a spot to mark it for every player: a r
 msgid "Prop"
 msgstr "[[Prop]]"
 
-#, c-format
-msgid "Push-to-talk (key: %s)"
-msgstr "[[Push-to-talk (key: %s)]]"
+msgid "Push to talk"
+msgstr "[[Push to talk]]"
+
+msgid "Push to talk: hold your talk key to be heard. Open mic: you are heard whenever you are louder than the activation level."
+msgstr "[[Push to talk: hold your talk key to be heard. Open mic: you are heard whenever you are louder than the activation level.]]"
 
 msgid "RANDOM rep-tiered ariral prank (summonArirPrank)"
 msgstr "[[RANDOM rep-tiered ariral prank (summonArirPrank)]]"
-
-msgid "RELAY"
-msgstr "[[RELAY]]"
 
 msgid "Radio"
 msgstr "[[Radio]]"
@@ -1670,8 +1663,8 @@ msgstr "[[Refreshing the server list...]]"
 msgid "Refused whenever they rejoin."
 msgstr "[[Refused whenever they rejoin.]]"
 
-msgid "Relay"
-msgstr "[[Relay]]"
+msgid "Relayed"
+msgstr "[[Relayed]]"
 
 msgid "Remember for this server"
 msgstr "[[Remember for this server]]"
@@ -1694,9 +1687,6 @@ msgstr "[[Report a bug]]"
 #, c-format
 msgid "Requires UDP port %ld forwarded to this PC. Friends join from"
 msgstr "[[Requires UDP port %ld forwarded to this PC. Friends join from]]"
-
-msgid "Rescan devices"
-msgstr "[[Rescan devices]]"
 
 msgid "Reset defaults"
 msgstr "[[Reset defaults]]"
@@ -1770,9 +1760,6 @@ msgstr "[[Saves a report file on this PC. Nothing is sent.]]"
 msgid "Saving the report..."
 msgstr "[[Saving the report...]]"
 
-msgid "Scales the whole overlay (menus, chat, nameplates) on top of the automatic resolution scale. Applies when you release the slider."
-msgstr "[[Scales the whole overlay (menus, chat, nameplates) on top of the automatic resolution scale. Applies when you release the slider.]]"
-
 msgid "Scare"
 msgstr "[[Scare]]"
 
@@ -1811,6 +1798,10 @@ msgstr "[[Server address]]"
 msgid "Server info:"
 msgstr "[[Server info:]]"
 
+#, c-format
+msgid "Server list: %s"
+msgstr "[[Server list: %s]]"
+
 msgid "Server password"
 msgstr "[[Server password]]"
 
@@ -1833,11 +1824,8 @@ msgstr "[[Set clock]]"
 msgid "Sets the game's own clock. Jumping the day forward runs every event scheduled in between at once."
 msgstr "[[Sets the game's own clock. Jumping the day forward runs every event scheduled in between at once.]]"
 
-msgid "Show a chat line when another player changes their skin. Local preference; the host can also turn these off for everyone."
-msgstr "[[Show a chat line when another player changes their skin. Local preference; the host can also turn these off for everyone.]]"
-
-msgid "Show a chat line when another player does a shared action (e.g. deletes an email). Local preference; persists across sessions."
-msgstr "[[Show a chat line when another player does a shared action (e.g. deletes an email). Local preference; persists across sessions.]]"
+msgid "Settings > Multiplayer > Custom server list"
+msgstr "[[Settings > Multiplayer > Custom server list]]"
 
 msgid "Show every player a chat line when someone changes their skin. Off, nobody in this session sees them, whatever their own setting."
 msgstr "[[Show every player a chat line when someone changes their skin. Off, nobody in this session sees them, whatever their own setting.]]"
@@ -1851,15 +1839,30 @@ msgstr "[[Show in server browser]]"
 msgid "Show my nameplate to other players"
 msgstr "[[Show my nameplate to other players]]"
 
-msgid "Show network stats overlay"
-msgstr "[[Show network stats overlay]]"
+msgid "Show network stats"
+msgstr "[[Show network stats]]"
 
 msgid "Show only what I already have"
 msgstr "[[Show only what I already have]]"
 
+msgid "Show other players' actions in chat"
+msgstr "[[Show other players' actions in chat]]"
+
+msgid "Show skin changes in chat"
+msgstr "[[Show skin changes in chat]]"
+
 #, c-format
 msgid "Showing the %s server list."
 msgstr "[[Showing the %s server list.]]"
+
+msgid "Shows a chat line when another player changes their skin. The host can also turn these lines off for everyone."
+msgstr "[[Shows a chat line when another player changes their skin. The host can also turn these lines off for everyone.]]"
+
+msgid "Shows a chat line when another player does a shared action, such as deleting an email."
+msgstr "[[Shows a chat line when another player does a shared action, such as deleting an email.]]"
+
+msgid "Shows a small box with the connection's ping and packet counts."
+msgstr "[[Shows a small box with the connection's ping and packet counts.]]"
 
 msgid "Signal"
 msgstr "[[Signal]]"
@@ -1920,12 +1923,8 @@ msgstr "[[Spawn killerWisp on a client]]"
 msgid "Spawned %d."
 msgstr "[[Spawned %d.]]"
 
-msgid ""
-"Speech louder than this transmits. Watch the mic\n"
-"meter: set the slider just above your room's noise."
-msgstr ""
-"[[Speech louder than this transmits. Watch the mic\n"
-"meter: set the slider just above your room's noise.]]"
+msgid "Speakers"
+msgstr "[[Speakers]]"
 
 msgid "Started."
 msgstr "[[Started.]]"
@@ -1949,11 +1948,20 @@ msgstr "[[Story]]"
 msgid "Sun position"
 msgstr "[[Sun position]]"
 
+msgid "System default"
+msgstr "[[System default]]"
+
 msgid "Tab = complete, Up/Down = choose, click = pick"
 msgstr "[[Tab = complete, Up/Down = choose, click = pick]]"
 
 msgid "Takes effect at the next session."
 msgstr "[[Takes effect at the next session.]]"
+
+msgid "Takes the Multiplayer button off the main menu. It applies the next time you start the game."
+msgstr "[[Takes the Multiplayer button off the main menu. It applies the next time you start the game.]]"
+
+msgid "Talk mode"
+msgstr "[[Talk mode]]"
 
 msgid "Talking"
 msgstr "[[Talking]]"
@@ -1969,9 +1977,6 @@ msgstr "[[Teleport to me]]"
 
 msgid "Teleport to the host"
 msgstr "[[Teleport to the host]]"
-
-msgid "Text and size"
-msgstr "[[Text and size]]"
 
 msgid "That can't be done right now."
 msgstr "[[That can't be done right now.]]"
@@ -2048,11 +2053,17 @@ msgstr "[[That's your own server -- you're already hosting it.]]"
 msgid "That's your own server -- you're hosting it."
 msgstr "[[That's your own server -- you're hosting it.]]"
 
+msgid "The address of your own server list, as host:port. It applies the next time you start the game. Reset keeps this address."
+msgstr "[[The address of your own server list, as host:port. It applies the next time you start the game. Reset keeps this address.]]"
+
 msgid "The ban file has entries this version cannot read, so bans made now last until the server stops. See the log."
 msgstr "[[The ban file has entries this version cannot read, so bans made now last until the server stops. See the log.]]"
 
 msgid "The connection fell too far behind and was closed."
 msgstr "[[The connection fell too far behind and was closed.]]"
+
+msgid "The connection to the host could not be set up."
+msgstr "[[The connection to the host could not be set up.]]"
 
 msgid "The connection was lost."
 msgstr "[[The connection was lost.]]"
@@ -2060,8 +2071,26 @@ msgstr "[[The connection was lost.]]"
 msgid "The creatures are the game's own; every player sees them."
 msgstr "[[The creatures are the game's own; every player sees them.]]"
 
+msgid "The device other players' voices play on. It is used only while voices do not play through the game's sound."
+msgstr "[[The device other players' voices play on. It is used only while voices do not play through the game's sound.]]"
+
 msgid "The download of the host's world stopped part way through."
 msgstr "[[The download of the host's world stopped part way through.]]"
+
+msgid "The font of the chat."
+msgstr "[[The font of the chat.]]"
+
+msgid "The font of the mod's menus and panels."
+msgstr "[[The font of the mod's menus and panels.]]"
+
+msgid "The font of the nameplates over players."
+msgstr "[[The font of the nameplates over players.]]"
+
+msgid "The font of the network stats box."
+msgstr "[[The font of the network stats box.]]"
+
+msgid "The font of the pop-up notices."
+msgstr "[[The font of the pop-up notices.]]"
 
 msgid "The game is closing."
 msgstr "[[The game is closing.]]"
@@ -2142,8 +2171,8 @@ msgstr "[[The host could not send its challenge.]]"
 msgid "The host could not send its world to this machine."
 msgstr "[[The host could not send its world to this machine.]]"
 
-msgid "The host did not answer through the signaling server. It may be offline, or reconnecting -- try again in a minute."
-msgstr "[[The host did not answer through the signaling server. It may be offline, or reconnecting -- try again in a minute.]]"
+msgid "The host did not answer through the server list. It may be offline, or reconnecting -- try again in a minute."
+msgstr "[[The host did not answer through the server list. It may be offline, or reconnecting -- try again in a minute.]]"
 
 msgid "The host does not allow the properties tool"
 msgstr "[[The host does not allow the properties tool]]"
@@ -2257,6 +2286,15 @@ msgstr "[[The join failed before it started. The log has the error.]]"
 msgid "The key that marks the spot you look at for every player. Click it, then press a key or a mouse button."
 msgstr "[[The key that marks the spot you look at for every player. Click it, then press a key or a mouse button.]]"
 
+msgid "The language of the mod's own text. Automatic follows your Windows display language. It applies the next time you start the game."
+msgstr "[[The language of the mod's own text. Automatic follows your Windows display language. It applies the next time you start the game.]]"
+
+msgid "The microphone your voice is taken from. System default follows Windows."
+msgstr "[[The microphone your voice is taken from. System default follows Windows.]]"
+
+msgid "The name other players see. It applies the next time you join or host a game. Reset keeps your name."
+msgstr "[[The name other players see. It applies the next time you join or host a game. Reset keeps your name.]]"
+
 msgid "The printer is already printing."
 msgstr "[[The printer is already printing.]]"
 
@@ -2275,20 +2313,14 @@ msgstr "[[The rules belong to a world, and none is open.]]"
 msgid "The rules could not be read from the game."
 msgstr "[[The rules could not be read from the game.]]"
 
-msgid "The saved value cannot be read -- pick one"
-msgstr "[[The saved value cannot be read -- pick one]]"
-
 msgid "The server is full."
 msgstr "[[The server is full.]]"
 
+msgid "The server list could not reach the host."
+msgstr "[[The server list could not reach the host.]]"
+
 msgid "The server list gave a bad address for this host."
 msgstr "[[The server list gave a bad address for this host.]]"
-
-msgid "The signaling server could not reach the host."
-msgstr "[[The signaling server could not reach the host.]]"
-
-msgid "The transport handshake with the host failed."
-msgstr "[[The transport handshake with the host failed.]]"
 
 msgid "The world clock is not available yet -- enter a world."
 msgstr "[[The world clock is not available yet -- enter a world.]]"
@@ -2324,6 +2356,9 @@ msgstr "[[This board is still being saved.]]"
 msgid "This event can wreck a save, so only a Ctrl combination can be bound to it."
 msgstr "[[This event can wreck a save, so only a Ctrl combination can be bound to it.]]"
 
+msgid "This is an open-port game: joining it shows the host your address. Set Your address to Connect directly when possible to join it."
+msgstr "[[This is an open-port game: joining it shows the host your address. Set Your address to Connect directly when possible to join it.]]"
+
 msgid "This key holds your body skin -- if the winning value is not the one you expect, keep the other line."
 msgstr "[[This key holds your body skin -- if the winning value is not the one you expect, keep the other line.]]"
 
@@ -2334,8 +2369,8 @@ msgstr "[[This launch runs on environment overrides and built-in defaults; the s
 msgid "This machine asked the host for its world a second time in one visit, which this game never does."
 msgstr "[[This machine asked the host for its world a second time in one visit, which this game never does.]]"
 
-msgid "This machine has no working connection to the signaling server, so the host could not be dialled."
-msgstr "[[This machine has no working connection to the signaling server, so the host could not be dialled.]]"
+msgid "This machine has no working connection to the server list, so the host could not be dialled."
+msgstr "[[This machine has no working connection to the server list, so the host could not be dialled.]]"
 
 msgid "This machine sent the host a malformed transfer."
 msgstr "[[This machine sent the host a malformed transfer.]]"
@@ -2397,12 +2432,6 @@ msgstr "[[This server runs a modified (unofficial) Multivoid build and admits on
 msgid "This server's identity is not known, so an answer cannot be remembered."
 msgstr "[[This server's identity is not known, so an answer cannot be remembered.]]"
 
-msgid "Threshold"
-msgstr "[[Threshold]]"
-
-msgid "Threshold near 0 dB -- the mic will almost never trigger. Try -50 dB."
-msgstr "[[Threshold near 0 dB -- the mic will almost never trigger. Try -50 dB.]]"
-
 #, c-format
 msgid "Tidied: %1$d duplicate line(s) merged, %2$d setting(s) placed under their sections, %3$d unknown/invalid line(s) commented out. Anything still listed above needs a choice or can't be fixed from the file."
 msgstr "[[Tidied: %1$d duplicate line(s) merged, %2$d setting(s) placed under their sections, %3$d unknown/invalid line(s) commented out. Anything still listed above needs a choice or can't be fixed from the file.]]"
@@ -2452,6 +2481,9 @@ msgstr "[[Try again in a moment.]]"
 msgid "Try fewer or shorter words."
 msgstr "[[Try fewer or shorter words.]]"
 
+msgid "Turns voice chat on or off. It applies the next time you start the game."
+msgstr "[[Turns voice chat on or off. It applies the next time you start the game.]]"
+
 msgid "Type /help for the commands."
 msgstr "[[Type /help for the commands.]]"
 
@@ -2478,9 +2510,6 @@ msgstr "[[UFO drops a car (ufoDropper_car_C)]]"
 
 msgid "UFO drops a tank + pig"
 msgstr "[[UFO drops a tank + pig]]"
-
-msgid "UI size"
-msgstr "[[UI size]]"
 
 msgid "UNTESTED GAME VERSION"
 msgstr "[[UNTESTED GAME VERSION]]"
@@ -2569,15 +2598,14 @@ msgstr "[[Version: %s]]"
 msgid "Version: %s (ok)"
 msgstr "[[Version: %s (ok)]]"
 
-msgid "Voice activation"
-msgstr "[[Voice activation]]"
+msgid "Voice activation level"
+msgstr "[[Voice activation level]]"
 
 msgid "Voice chat"
 msgstr "[[Voice chat]]"
 
-#, c-format
-msgid "Voice chat is turned off (%s=0 in multivoid.ini). Set it to 1 and restart the game to use voice."
-msgstr "[[Voice chat is turned off (%s=0 in multivoid.ini). Set it to 1 and restart the game to use voice.]]"
+msgid "Voice chat is turned off. Turn on Voice chat in Settings, under Voice chat."
+msgstr "[[Voice chat is turned off. Turn on Voice chat in Settings, under Voice chat.]]"
 
 msgid "Voice connected (click for volume)"
 msgstr "[[Voice connected (click for volume)]]"
@@ -2642,9 +2670,6 @@ msgstr "[[Waiting for the host's world]]"
 
 msgid "Waits for a volume"
 msgstr "[[Waits for a volume]]"
-
-msgid "We introduce you. Nothing to set up."
-msgstr "[[We introduce you. Nothing to set up.]]"
 
 msgid "Weather"
 msgstr "[[Weather]]"
@@ -2725,6 +2750,12 @@ msgstr "[[You have dug too many holes already.]]"
 msgid "You were sent to the crematorium."
 msgstr "[[You were sent to the crematorium.]]"
 
+msgid "Your address"
+msgstr "[[Your address]]"
+
+msgid "Your address in multivoid.ini (net.ice) is not all or relay, or the file cannot be read, so internet sessions are refused until it is set in Settings > Multiplayer > Your address."
+msgstr "[[Your address in multivoid.ini (net.ice) is not all or relay, or the file cannot be read, so internet sessions are refused until it is set in Settings > Multiplayer > Your address.]]"
+
 #, c-format
 msgid "Your body skin (%s) could not be saved to multivoid.ini this launch -- it is temporary for this session. Fix whatever keeps the file from being read or saved (a lock from an editor or antivirus, permissions, or a file saved as UTF-16); nothing is lost once a launch can save again."
 msgstr "[[Your body skin (%s) could not be saved to multivoid.ini this launch -- it is temporary for this session. Fix whatever keeps the file from being read or saved (a lock from an editor or antivirus, permissions, or a file saved as UTF-16); nothing is lost once a launch can save again.]]"
@@ -2765,15 +2796,6 @@ msgstr "[[Your name]]"
 #, c-format
 msgid "Your name: %s"
 msgstr "[[Your name: %s]]"
-
-msgid "Your net.ice setting could not be read as all or relay. Set it to one of them in multivoid.ini, or make the file readable."
-msgstr "[[Your net.ice setting could not be read as all or relay. Set it to one of them in multivoid.ini, or make the file readable.]]"
-
-msgid "Your net.ice=relay allows only a relayed connection, and this session has no relay server."
-msgstr "[[Your net.ice=relay allows only a relayed connection, and this session has no relay server.]]"
-
-msgid "Your net.ice=relay keeps your address from other players, and a direct connection would show it to the host. Join a lobby that is not direct, or remove net.ice from multivoid.ini."
-msgstr "[[Your net.ice=relay keeps your address from other players, and a direct connection would show it to the host. Join a lobby that is not direct, or remove net.ice from multivoid.ini.]]"
 
 msgid "Your own pictures are not shared: pick one from the host's."
 msgstr "[[Your own pictures are not shared: pick one from the host's.]]"
@@ -2873,9 +2895,6 @@ msgstr "[[arms the piramid structure]]"
 msgid "arms the warning obelisk + alarms"
 msgstr "[[arms the warning obelisk + alarms]]"
 
-msgid "automatic"
-msgstr "[[automatic]]"
-
 msgid "bad sun (mainGamemode.'Spawn Bad Sun')"
 msgstr "[[bad sun (mainGamemode.'Spawn Bad Sun')]]"
 
@@ -2919,12 +2938,6 @@ msgstr "[[daynightCycle.causeRain(false)]]"
 
 msgid "daynightCycle.causeRain(true)"
 msgstr "[[daynightCycle.causeRain(true)]]"
-
-msgid "direct"
-msgstr "[[direct]]"
-
-msgid "direct (you forward the port)"
-msgstr "[[direct (you forward the port)]]"
 
 msgid "door keypad guessed (event_passwordGuesser_C)"
 msgstr "[[door keypad guessed (event_passwordGuesser_C)]]"
@@ -2983,12 +2996,6 @@ msgstr "[[gray forest invasion controller]]"
 msgid "h"
 msgstr "[[h]]"
 
-msgid "host or host:port"
-msgstr "[[host or host:port]]"
-
-msgid "in-game from the scoreboard once your friends have joined."
-msgstr "[[in-game from the scoreboard once your friends have joined.]]"
-
 msgid "insomniac spawn attempt (internally gated -- may no-op)"
 msgstr "[[insomniac spawn attempt (internally gated -- may no-op)]]"
 
@@ -3007,6 +3014,9 @@ msgstr "[[m]]"
 
 msgid "maid"
 msgstr "[[maid]]"
+
+msgid "measuring..."
+msgstr "[[measuring...]]"
 
 msgid "multivoid.ini could not be read"
 msgstr "[[multivoid.ini could not be read]]"
@@ -3073,12 +3083,6 @@ msgstr "[[opening this menu]]"
 
 msgid "other build"
 msgstr "[[other build]]"
-
-msgid "otherwise. Works without any router setup. Always listed -- hide it"
-msgstr "[[otherwise. Works without any router setup. Always listed -- hide it]]"
-
-msgid "p2p"
-msgstr "[[p2p]]"
 
 msgid "password"
 msgstr "[[password]]"
@@ -3237,8 +3241,8 @@ msgstr "[[the profile is not loaded]]"
 msgid "the radio"
 msgstr "[[the radio]]"
 
-msgid "the server browser or Direct Connect. Not sure? Use AUTO."
-msgstr "[[the server browser or Direct Connect. Not sure? Use AUTO.]]"
+msgid "the server list or Join by IP. Not sure? Use Automatic."
+msgstr "[[the server list or Join by IP. Not sure? Use Automatic.]]"
 
 msgid "the voice panel"
 msgstr "[[the voice panel]]"
@@ -3698,6 +3702,18 @@ msgstr "[[off]]"
 msgctxt "setting_value"
 msgid "on"
 msgstr "[[on]]"
+
+msgctxt "settings section"
+msgid "Multiplayer"
+msgstr "[[Multiplayer]]"
+
+msgctxt "settings section"
+msgid "Multiplayer interface"
+msgstr "[[Multiplayer interface]]"
+
+msgctxt "settings section"
+msgid "Voice chat"
+msgstr "[[Voice chat]]"
 
 msgctxt "thanks section"
 msgid "Contributors"

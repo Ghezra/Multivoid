@@ -50,7 +50,7 @@ struct Content {
     std::vector<std::wstring> data;        // the disc's data rows
 };
 
-// Resolve one kind's class and members. Retried on a backoff until the world is up; true once
+// One kind's class and members, resolved by class_ready when the class loads (and again when it loads again); true once
 // every member this kind declares is in hand. Resolution is per kind, so a device the world has
 // not placed cannot cost the other one its slot.
 bool EnsureResolved(DeviceKind kind);
@@ -72,10 +72,15 @@ bool ReadDigest(DeviceKind kind, void* device, uint64_t& out, DigestScope scope)
 // dispatches them and a caller may intercept one; the insert verb they end in is
 // EX_LocalVirtualFunction and cannot be reached at all.
 //
-// Resolved on their own backoff, independent of the members above: a device whose slot fields
-// moved is a device we must not WRITE, but its entries are still worth naming.
+// Resolved once the kind's class is ready (a missing slot field leaves it unready and the entries unnamed), the delegate
+// names paced by their own backoff, and dropped with the class when it is unlisted.
 inline constexpr size_t kMaxSlotOverlapEntries = 2;
 size_t SlotOverlapEntries(DeviceKind kind, facts::Resolved out[], size_t cap);
+
+// The one holder of what the entries gave (interceptors on their UFunctions) is told, on the game thread, each time a kind's
+// class is unlisted and its entries are dropped, so it hands them back and asks again once the class is ready. Null clears.
+using OverlapGoneFn = void (*)();
+void SetOverlapGoneFn(OverlapGoneFn fn);
 
 // How many entries this kind DECLARES, which is a fact about the class and needs no resolve. It
 // separates the two answers `SlotOverlapEntries` folds into zero: a kind that has no entry to give,
@@ -94,8 +99,5 @@ bool ClearSlot(DeviceKind kind, void* device);
 // back under (prop_C::loadData takes the key from it). Empty when the JSON has no key member,
 // which is what a blank or a cut JSON reads, and the eject then keeps the key it minted.
 std::wstring ObjectDataKey(const std::wstring& json);
-
-// Level change: the classes, offsets and functions are world-scoped.
-void ResetCache();
 
 }  // namespace ue_wrap::floppy_slot

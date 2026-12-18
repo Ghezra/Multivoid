@@ -49,6 +49,11 @@ using ClassFn    = void (*)(void* ctx, void* cls, void* anyInstance);
 // Game thread; the callback must not create or destroy objects.
 size_t ForEachInstance(void* cls, InstanceFn fn, void* ctx);
 
+// The default object of `cls`: the listed instance of exactly `cls` named Default__*, found through the index and never by a
+// walk of the object array; the walk stops at the first one. Null when the index lists none (the class has no default object
+// yet, or its birth has not drained). Game thread.
+void* DefaultObjectOf(void* cls);
+
 // Every class with at least one such instance, with one of them. Same contract.
 size_t ForEachClass(ClassFn fn, void* ctx);
 
@@ -86,9 +91,16 @@ uint64_t ClassListingId(void* cls);
 
 // The loaded class whose short name is `name`, compared without case as the engine compares names:
 // a class object the index holds, found in one lookup whether or not the class has an instance.
-// Null when no such class is loaded, or while it is still being loaded. Where two packages load
-// classes of one name, the first still standing. Game thread.
+// Null when no such class is loaded, or while it is still being loaded. Where two listings of one
+// name stand at once (a world's class and its successor, or two packages), the newest loaded one.
+// Game thread.
 void* ClassByName(const wchar_t* name);
+
+// The short name the index lists the class object `cls` under now, or null when it lists no such class. Reads the index's
+// own listing, never the object: a pointer to a class unloaded since answers null. The text is the index's own, valid until
+// the next drain or the class's unlisting, so a caller compares it at once and keeps no pointer to it. One hash lookup, no
+// allocation. Game thread (asserted).
+const wchar_t* ClassListedName(void* cls);
 
 // Every birth and death of a listed object, and every class's first appearance and last departure, at the drain
 // that applies it, for a consumer that keeps its own index of a few classes as current as this one. Each
@@ -103,7 +115,7 @@ void* ClassByName(const wchar_t* name);
 // class with a readable instance, the same pair the seed gives), then the live ones; a listener added before
 // the seed hears them from the seed walk, not twice. A death's object may already be freed: compare its pointer,
 // never read through it. A callback must not create or destroy objects. Any number; a second add of the same
-// five callbacks and ctx is a no-op; false for a listener with no callback, and inside a drain (the drain walks
+// callbacks and ctx is a no-op; false for a listener with no callback, and inside a drain (the drain walks
 // the list by position). Game thread.
 struct Listener {
     // The engine keeps its own create and delete listeners as lists (FUObjectCreateListener, ported in
@@ -117,11 +129,26 @@ struct Listener {
     // A class with no readable instance at the add (or at the seed) is never announced, yet its Gone arrives when it
     // empties: OnClassGone must tolerate a class its listener never met.
     void (*OnClassGone)(void* ctx, void* cls) = nullptr;
+    // Once per listing of a class, when that listing reads loaded (its functions linked): in the drain that lists it when it
+    // already does, else in the first later drain that finds it so, after that drain's other events. A listing unlisted before
+    // it loaded is never announced; a class loaded again is a new listing, announced again. A late listener meets every listing
+    // already announced once at its add, and a listing still waiting reaches it with the rest. This is a check, not an event:
+    // the engine announces no load finish (the flag clears inside its native loader, which neither the create and delete lists,
+    // the script gate nor ProcessEvent sees), so the index looks at the listings still waiting once per drain, and only while
+    // there are any. MTA's model streaming is a pulse check too (CStreamingSA.cpp, HasModelLoaded).
+    void (*OnClassLoaded)(void* ctx, void* cls) = nullptr;
+    // Once when a listed class object is unlisted (its listing ends: the class unloaded, or its slot reused), with the
+    // listing's identity, the number ClassListingId answered while it was listed. The listing is already gone when the
+    // callback runs, so ClassListingId(cls) answers 0 (or a newer listing's id at the same address): the holder of what it
+    // derived from the class compares `listingId` with the one it stored. Never read through `cls`; the class is freed or
+    // about to be. Delivered in the drain that applies the death, in registration order, even for a listing that was never
+    // announced loaded. A holder drops what it took from the class here, and takes it again when the next listing is announced.
+    void (*OnClassUnlisted)(void* ctx, void* cls, uint64_t listingId) = nullptr;
 };
 // A late add is one walk of the listed classes on the game thread.
 bool AddListener(const Listener& l);
 
-// Take back a listener added with the same five fields: false when none matches, and inside a drain (a callback may not
+// Take back a listener added with the same fields: false when none matches, and inside a drain (a callback may not
 // change the list the drain is walking). For a short-lived reader, such as a drill waiting on one birth. Game thread.
 bool RemoveListener(const Listener& l);
 
@@ -153,10 +180,11 @@ struct Parity {
 };
 Parity DebugCompareWithWalk();
 
-// A boot check of the class listing identity (ClassListingId) on fake class objects and a fake name driven
-// through the listing functions, so it needs no engine: listed, unlisted, listed again at the same address, a
-// second class unlisting, and an address listed under two slots. Run before Install; it leaves no entry
-// behind, and advances ClassUnlistVersion by 4 (no reader holds its absolute value). It runs on the boot thread
+// A boot check of the class listing identity (ClassListingId), the listener list and the load announce on fake class
+// objects, a fake name and a fake log lookup driven through the listing functions, so it needs no engine: listed,
+// unlisted, listed again at the same address, a second class unlisting, an address listed under two slots, and
+// the announce and the late replay of OnClassLoaded. Run before Install; it leaves no entry
+// behind, and advances ClassUnlistVersion by 8 (no reader holds its absolute value). It runs on the boot thread
 // and calls a game-thread accessor, silent there only because the game thread is not yet known: it must stay
 // before Install.
 // Logs "object_index selftest ALL PASS (<n> checks)" or one FAIL line per check.
@@ -166,6 +194,10 @@ bool RunSelftest();
 // listener added before it, which reproduces the one-slot observer defect the listener list removed. Off by default.
 // Game thread.
 void DebugSetSingleSlot(bool on);
+
+// Red arm of coop/dev/class_ready_drill: while on, a listing that reads loaded leaves the waiting set with no OnClassLoaded
+// announced to anyone. Off by default. Game thread.
+void DebugSetAnnounceOff(bool on);
 
 // Test hooks: coop/dev/recycled_slot_drill stages a recycled slot through them. Game thread.
 // Unlink whatever the slot lists; nothing when it lists nothing.

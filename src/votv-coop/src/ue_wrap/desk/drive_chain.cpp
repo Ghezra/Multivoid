@@ -4,6 +4,7 @@
 
 #include "ue_wrap/core/cached_obj_ref.h"
 #include "ue_wrap/core/call.h"
+#include "ue_wrap/core/class_ready.h"
 #include "ue_wrap/core/component_calls.h"
 #include "ue_wrap/core/log.h"
 #include "ue_wrap/core/object_index.h"
@@ -11,7 +12,6 @@
 #include "ue_wrap/desk/console_desk.h"
 #include "ue_wrap/world/world_singleton.h"
 
-#include <chrono>
 #include <cstring>
 
 namespace ue_wrap::drive_chain {
@@ -19,10 +19,8 @@ namespace {
 
 namespace R  = ue_wrap::reflection;
 namespace SD = ue_wrap::signal_dynamic;
-using Clock = std::chrono::steady_clock;
 
-// ---- class-level resolves (persist across level reloads; g_slotCls and the verbs below stay static pointers) ----
-void*   g_slotCls = nullptr;      // driveSlot_C
+// ---- class-level resolves (set by class_ready when each class loads, and again when it loads again) ----
 CachedObjRef g_driveCls;         // prop_drive_C, found again by DriveCls once its slot dies
 
 int32_t g_offSlotDrive = -1;        // driveSlot_C::drive
@@ -36,8 +34,6 @@ void* g_putDriveInFn = nullptr;     // driveSlot_C::putDriveIn(overlapped)
 void* g_pulledOutFn = nullptr;      // driveSlot_C::drivePulledOut()
 void* g_driveUpdFn = nullptr;       // prop_drive_C::upd()
 
-bool g_resolved = false;
-Clock::time_point g_nextTry{};
 
 // The eraser, the rack and the port are reached through instances in hand, whose classes are loaded
 // by construction: their fields from the instance's class, their verbs through the dispatch cache.
@@ -48,11 +44,10 @@ R::InstanceOffset g_rackHas{L"has"};               // prop_driveRack_C (TArray<b
 // ---- instance caches (slot, serial and world, validated per access) ----
 CachedObjRef g_slots[kRoleCount];   // resolved slot ACTORS per role
 
-// The drive prop's class: the held one while it lives, else one hash probe of the object index.
-void* DriveCls() {
-    if (!g_driveCls.Alive()) g_driveCls.Set(object_index::ClassByName(L"prop_drive_C"));
-    return g_driveCls.Raw();
-}
+class_ready::Group* g_group = nullptr;
+
+// The drive prop's class: the group's own while the chain is ready.
+void* DriveCls() { return class_ready::IsReady(g_group) ? g_driveCls.Raw() : nullptr; }
 
 // UE TArray view {data @0, Num @8}.
 uint8_t* ArrayAt(void* obj, int32_t off, int32_t& num) {
@@ -61,54 +56,56 @@ uint8_t* ArrayAt(void* obj, int32_t off, int32_t& num) {
     return *reinterpret_cast<uint8_t**>(base);
 }
 
-}  // namespace
-
-bool EnsureResolved() {
-    if (g_resolved) return true;
-    const auto now = Clock::now();
-    if (now < g_nextTry) return false;
-    g_nextTry = now + std::chrono::seconds(1);
-
-    if (!g_slotCls)     g_slotCls = R::FindClass(L"driveSlot_C");
-    if (!DriveCls()) g_driveCls.Set(R::FindClass(L"prop_drive_C"));  // the index can trail a class just loaded
-    void* const driveCls = g_driveCls.Raw();
-    if (!g_slotCls || !driveCls) return false;
-
-    if (g_offSlotDrive < 0)    g_offSlotDrive = R::FindPropertyOffset(g_slotCls, L"drive");
-    if (g_offSlotDetached < 0) g_offSlotDetached = R::FindPropertyOffset(g_slotCls, L"isRecentlyDetached");
-    if (g_offSlotPort < 0)     g_offSlotPort = R::FindPropertyOffset(g_slotCls, L"drivePort");
-    if (g_offDriveData < 0)    g_offDriveData = R::FindPropertyOffset(driveCls, L"data_0");
-
-    if (void* deskCls = R::FindClass(L"analogDScreenTest_C")) {
-        if (g_offDeskSlotPlay < 0) g_offDeskSlotPlay = R::FindPropertyOffset(deskCls, L"obj_driveSlot_play");
-        if (g_offDeskSlotComp < 0) g_offDeskSlotComp = R::FindPropertyOffset(deskCls, L"obj_driveSlot_comp");
-    }
-
-    if (!g_putDriveInFn) g_putDriveInFn = R::FindFunction(g_slotCls, L"putDriveIn");
-    if (!g_pulledOutFn)  g_pulledOutFn = R::FindFunction(g_slotCls, L"drivePulledOut");
-    if (!g_driveUpdFn)   g_driveUpdFn = R::FindFunction(driveCls, L"upd");
-
+// The slot, the drive and the desk are loaded, and again each time any is listed anew (class_ready): every offset and verb
+// is read anew. Refused, with the line saying which part is missing, when one of the nine is absent: the chain stays off.
+bool OnReady(void*, void* const* classes) {
+    void* const slotCls = classes[0];
+    void* const driveCls = classes[1];
+    void* const deskCls = classes[2];
+    g_driveCls.Set(driveCls);
+    g_offSlotDrive    = R::FindPropertyOffset(slotCls, L"drive");
+    g_offSlotDetached = R::FindPropertyOffset(slotCls, L"isRecentlyDetached");
+    g_offSlotPort     = R::FindPropertyOffset(slotCls, L"drivePort");
+    g_putDriveInFn = R::FindFunction(slotCls, L"putDriveIn");
+    g_pulledOutFn  = R::FindFunction(slotCls, L"drivePulledOut");
+    g_offDriveData = R::FindPropertyOffset(driveCls, L"data_0");
+    g_driveUpdFn   = R::FindFunction(driveCls, L"upd");
+    g_offDeskSlotPlay = R::FindPropertyOffset(deskCls, L"obj_driveSlot_play");
+    g_offDeskSlotComp = R::FindPropertyOffset(deskCls, L"obj_driveSlot_comp");
     const bool core = g_offSlotDrive >= 0 && g_offSlotDetached >= 0 && g_offSlotPort >= 0 &&
                       g_offDriveData >= 0 && g_offDeskSlotPlay >= 0 && g_offDeskSlotComp >= 0 &&
                       g_putDriveInFn && g_pulledOutFn && g_driveUpdFn;
     if (!core) {
-        static bool s_warned = false;
-        if (!s_warned) {
-            s_warned = true;
-            UE_LOGW("drive_chain: resolve incomplete (drive=%d det=%d port=%d data=%d "
-                    "deskP=%d deskC=%d putIn=%d pull=%d upd=%d) -- backoff retry (log-once)",
-                    g_offSlotDrive, g_offSlotDetached, g_offSlotPort, g_offDriveData,
-                    g_offDeskSlotPlay, g_offDeskSlotComp, g_putDriveInFn ? 1 : 0,
-                    g_pulledOutFn ? 1 : 0, g_driveUpdFn ? 1 : 0);
-        }
+        UE_LOGW("drive_chain: incomplete (slot drive/det/port/putIn/pull=%d/%d/%d/%d/%d data=%d upd=%d desk play/comp=%d/%d) "
+                "-- the chain stays off",
+                g_offSlotDrive, g_offSlotDetached, g_offSlotPort, g_putDriveInFn ? 1 : 0, g_pulledOutFn ? 1 : 0,
+                g_offDriveData, g_driveUpdFn ? 1 : 0, g_offDeskSlotPlay, g_offDeskSlotComp);
         return false;
     }
-    g_resolved = true;
     UE_LOGI("drive_chain: resolved (slot.drive=0x%X det=0x%X port=0x%X data_0=0x%X "
             "deskPlay=0x%X deskComp=0x%X)",
             g_offSlotDrive, g_offSlotDetached, g_offSlotPort, g_offDriveData,
             g_offDeskSlotPlay, g_offDeskSlotComp);
     return true;
+}
+
+// Drops the listing's offsets and verbs, the drive class held, and every slot actor found through them.
+void OnGone(void*) {
+    g_driveCls.Reset();
+    g_offSlotDrive = g_offSlotDetached = g_offSlotPort = g_offDriveData = -1;
+    g_offDeskSlotPlay = g_offDeskSlotComp = -1;
+    g_putDriveInFn = g_pulledOutFn = g_driveUpdFn = nullptr;
+    for (auto& s : g_slots) s.Reset();
+}
+
+}  // namespace
+
+bool EnsureResolved() {
+    if (!g_group) {
+        static const wchar_t* const kNames[] = {L"driveSlot_C", L"prop_drive_C", L"analogDScreenTest_C"};
+        g_group = class_ready::Watch(kNames, 3, &OnReady, &OnGone, nullptr);
+    }
+    return class_ready::IsReady(g_group);
 }
 
 bool IsDriveClass(void* cls) {
@@ -122,7 +119,7 @@ bool IsRackClass(void* cls) { return cls && cls == object_index::ClassByName(L"p
 void* DriveClass() { return DriveCls(); }
 
 void* SlotActor(int role) {
-    if (!g_resolved || role < 0 || role >= kRoleCount) return nullptr;
+    if (!class_ready::IsReady(g_group) || role < 0 || role >= kRoleCount) return nullptr;
     if (void* live = g_slots[role].Get()) return live;
 
     void* slot = nullptr;

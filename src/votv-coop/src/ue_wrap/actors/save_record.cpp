@@ -5,14 +5,15 @@
 #include "ue_wrap/actors/prop.h"
 #include "ue_wrap/actors/container_inventory.h"   // PlaceNested: a carried container's contents get a slot here
 #include "ue_wrap/core/call.h"
+#include "ue_wrap/core/class_ready.h"
 #include "ue_wrap/core/fname_utils.h"
 #include "ue_wrap/core/fstring_utils.h"
 #include "ue_wrap/core/reflection.h"
 #include "ue_wrap/core/types.h"
 #include "ue_wrap/core/log.h"
+#include "ue_wrap/core/object_index.h"
 #include "ue_wrap/desk/signal_dynamic.h"
 
-#include <chrono>
 #include <cstring>
 #include <unordered_map>
 
@@ -341,56 +342,66 @@ void WriteFlat(uint8_t* base, const SaveRecord& r, ClassLoad load, const ue_wrap
 
 namespace {
 
+// The prop_C class's own, set when it is ready and dropped when it is unlisted (class_ready).
 void*    g_propCls      = nullptr;  // Aprop_C -- the root the override test measures against
 void*    g_baseGetData  = nullptr;  // Aprop_C::getData, for the base half of a record
-uint64_t g_nextPropTryMs = 0;
 
-// Class -> "declares a getData of its own below Aprop_C", and the resolved verbs. A UClass is
-// immortal once loaded, so these are keyed by the pointer and only ResetCodecCache drops them.
+// Class -> "declares a getData of its own below Aprop_C", and the resolved verbs. Keyed by classes the prop_C group does not
+// name, so each row carries the listing of its class (object_index::ClassListingId): a class unlisted and another listed at
+// its address is a different listing, and its row is a miss that resolves again. A disconnect (ResetCodecCache) and a prop_C
+// listing coming or going drop them all.
 // The verbs are cached because a lookup reads the class's function list, rendering each name it
 // passes: uncached, every capture and every apply paid that, at join-drain rates.
 struct ClassVerbs { void* getData = nullptr; void* loadData = nullptr; bool overrides = false;
+                    uint64_t listing = 0;    // the class's listing when the row was made
                     bool conventionChecked = false;
                     bool baseOnly = false;   // a prop class with no getData declared below Aprop_C: its record is the base's alone;
                                              // the convention check never moves it (it moves `overrides`)
 };
 std::unordered_map<void*, ClassVerbs> g_verbs;
 
-uint64_t NowMs() {
-    return static_cast<uint64_t>(std::chrono::duration_cast<std::chrono::milliseconds>(
-        std::chrono::steady_clock::now().time_since_epoch()).count());
-}
+class_ready::Group* g_propGroup = nullptr;
 
-// Blueprint classes load on demand, so a first call before prop_C exists must not disable the lane
-// for the session: retried at most once a second, the idiom the device wrappers use.
-bool EnsurePropClass() {
-    if (g_propCls) return true;
-    const uint64_t now = NowMs();
-    if (now < g_nextPropTryMs) return false;
-    g_nextPropTryMs = now + 1000;
-    g_propCls = R::FindClass(L"prop_C");
-    if (!g_propCls) {
-        static bool s_warned = false;
-        if (!s_warned) {
-            s_warned = true;
-            UE_LOGW("save_record: prop_C not loaded -- no prop carries its own save record yet; "
-                    "retrying at 1 Hz (this line prints once)");
-        }
-        return false;
-    }
+// Runs when prop_C is loaded, and again each time it loads again (class_ready): the verbs measured against the old
+// listing are dropped with it. Refused for a prop_C with no getData: the base half of a record cannot be read, so no
+// record would be applied.
+bool OnPropClassReady(void*, void* const* classes) {
+    g_verbs.clear();
+    g_propCls = classes[0];
     g_baseGetData = R::FindFunction(g_propCls, L"getData");
-    if (!g_baseGetData)
+    if (!g_baseGetData) {
         UE_LOGW("save_record: prop_C has no getData -- the base half of a record cannot be read, "
                 "so no record will be applied");
+        return false;   // g_propCls is dropped by OnPropClassGone, which a refused group gets too
+    }
+    UE_LOGI("save_record: prop_C resolved (getData=%p)", g_baseGetData);
     return true;
+}
+
+void OnPropClassGone(void*) {
+    g_verbs.clear();
+    g_propCls = nullptr;
+    g_baseGetData = nullptr;
+}
+
+// Blueprint classes load on demand, so a first call before prop_C exists must not disable the lane for the session:
+// the group answers it when the class loads.
+bool EnsurePropClass() {
+    if (!g_propGroup) {
+        static const wchar_t* const kNames[] = {L"prop_C"};
+        g_propGroup = class_ready::Watch(kNames, 1, &OnPropClassReady, &OnPropClassGone, nullptr);
+    }
+    return class_ready::IsReady(g_propGroup);
 }
 
 // The per-class row, resolved once.
 const ClassVerbs* VerbsFor(void* cls) {
     if (!cls || !EnsurePropClass()) return nullptr;
+    const uint64_t listing = object_index::ClassListingId(cls);
     const auto it = g_verbs.find(cls);
-    if (it != g_verbs.end()) return &it->second;
+    if (it != g_verbs.end() && it->second.listing == listing) return &it->second;
     ClassVerbs v;
+    v.listing = listing;
     // The lineage FIRST: a class off the Aprop_C chain resolves nothing. FindDispatchFunction
     // reads the function list of every level of the chain, and the key index this lane is driven
     // from also holds trash piles, clumps and chip piles, none descended from Aprop_C.
@@ -658,9 +669,6 @@ bool ApplyRecordVia(void* actor, void* loadFn, const SaveRecord& r, ClassLoad lo
 }
 
 void ResetCodecCache() {
-    g_propCls = nullptr;
-    g_baseGetData = nullptr;
-    g_nextPropTryMs = 0;
     g_verbs.clear();
 }
 

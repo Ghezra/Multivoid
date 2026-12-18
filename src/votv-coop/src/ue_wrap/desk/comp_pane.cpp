@@ -3,12 +3,13 @@
 #include "ue_wrap/desk/comp_pane.h"
 
 #include "ue_wrap/core/call.h"
+#include "ue_wrap/core/class_ready.h"
 #include "ue_wrap/core/component_calls.h"
 #include "ue_wrap/core/log.h"
+#include "ue_wrap/core/object_index.h"
 #include "ue_wrap/core/reflection.h"
 #include "ue_wrap/desk/console_desk.h"
 
-#include <chrono>
 #include <cstdint>
 #include <cstdio>
 
@@ -17,13 +18,9 @@ namespace {
 
 namespace R = ue_wrap::reflection;
 
-void* g_deskCls = nullptr;
-
-// The REQUIRED set (the g_required latch): the 4 comp field offsets on the
-// desk class. Everything below them resolves opportunistically in the same
-// throttled pass with per-function null guards: members of the desk class and
-// the two cues it references, all loaded with it. The atlas's text blocks are
-// read off the atlas widget in hand (see AtlasTextBlock).
+// The desk class's own, set when the group is ready and dropped when any of its classes is unlisted (class_ready). The 4 comp
+// field offsets are the REQUIRED set: a listing without them is refused. Everything else resolves beside them with per-function
+// null guards: members of the desk class, and the two cue assets, which are instances and read on the first use.
 int32_t g_offCompProgress = -1;        // comp_progress (float, 0..100)
 int32_t g_offCompData0 = -1;           // comp_data_0 (Fstruct_signalDataDynamic 0x70)
 int32_t g_offCompDownloading = -1;     // comp_downloading (float; B\s readout)
@@ -34,65 +31,80 @@ int32_t g_offCueProg = -1;             // desk.prog
 int32_t g_offCueDone = -1;             // desk.Done
 void* g_updCompFn = nullptr;           // updComp(bool Condition)
 void* g_compStartFn = nullptr;         // comp_start(float startPorgressFrom, bool& succ)
+void* g_soundCueCls = nullptr;         // SoundCue, SoundWave: the classes the cue assets are instances of
+void* g_soundWaveCls = nullptr;
 void* g_sndWorking = nullptr;          // SoundCue 'computerWorking_Cue' (the loop)
 void* g_sndWorkingEnd = nullptr;       // SoundCue 'computerWorking_end' (the wind-down)
 
-bool g_required = false;               // fast latch: steady state = one bool load
-std::chrono::steady_clock::time_point g_nextResolve{};
+class_ready::Group* g_group = nullptr;
 
-void ResolvePass() {
-    const auto now = std::chrono::steady_clock::now();
-    if (now < g_nextResolve) return;
-    g_nextResolve = now + std::chrono::seconds(2);
-
-    if (!g_deskCls) g_deskCls = R::FindClass(kDeskClass);
-    if (!g_deskCls) return;
-    if (g_offCompProgress < 0)
-        g_offCompProgress = R::FindPropertyOffset(g_deskCls, L"comp_progress");
-    if (g_offCompData0 < 0)
-        g_offCompData0 = R::FindPropertyOffset(g_deskCls, L"comp_data_0");
-    if (g_offCompDownloading < 0)
-        g_offCompDownloading = R::FindPropertyOffset(g_deskCls, L"comp_downloading");
-    if (g_offCompIsDecodeActive < 0)
-        g_offCompIsDecodeActive = R::FindPropertyOffset(g_deskCls, L"comp_isDecodeActive");
-    if (g_offCueWorking < 0)
-        g_offCueWorking = R::FindPropertyOffset(g_deskCls, L"computerWorking_Cue");
-    if (g_offCueProg < 0) g_offCueProg = R::FindPropertyOffset(g_deskCls, L"prog");
-    if (g_offCueDone < 0) g_offCueDone = R::FindPropertyOffset(g_deskCls, L"Done");
-    if (!g_updCompFn) g_updCompFn = R::FindFunction(g_deskCls, L"updComp");
-    if (!g_compStartFn) g_compStartFn = R::FindFunction(g_deskCls, kCompStart);
-    // The cue ASSETS share the component property's leaf name -- class-filter
-    // the lookup so we never grab the component instance by mistake.
-    if (!g_sndWorking) {
-        g_sndWorking = R::FindObject(L"computerWorking_Cue", L"SoundCue");
-        if (!g_sndWorking) g_sndWorking = R::FindObject(L"computerWorking_Cue", L"SoundWave");
-    }
-    if (!g_sndWorkingEnd) {
-        g_sndWorkingEnd = R::FindObject(L"computerWorking_end", L"SoundCue");
-        if (!g_sndWorkingEnd) g_sndWorkingEnd = R::FindObject(L"computerWorking_end", L"SoundWave");
-    }
-
-    if (!g_required &&
-        g_offCompProgress >= 0 && g_offCompData0 >= 0 &&
-        g_offCompDownloading >= 0 && g_offCompIsDecodeActive >= 0) {
-        g_required = true;
-        UE_LOGI("comp_pane: resolved -- prog/data/dl/act=0x%X/0x%X/0x%X/0x%X, "
-                "updComp=%s cues=%s/%s/%s sounds=%s/%s",
-                g_offCompProgress, g_offCompData0, g_offCompDownloading,
-                g_offCompIsDecodeActive,
+bool OnReady(void*, void* const* classes) {
+    void* const deskCls = classes[0];
+    g_soundCueCls = classes[1];
+    g_soundWaveCls = classes[2];
+    g_offCompProgress = R::FindPropertyOffset(deskCls, L"comp_progress");
+    g_offCompData0 = R::FindPropertyOffset(deskCls, L"comp_data_0");
+    g_offCompDownloading = R::FindPropertyOffset(deskCls, L"comp_downloading");
+    g_offCompIsDecodeActive = R::FindPropertyOffset(deskCls, L"comp_isDecodeActive");
+    g_offCueWorking = R::FindPropertyOffset(deskCls, L"computerWorking_Cue");
+    g_offCueProg = R::FindPropertyOffset(deskCls, L"prog");
+    g_offCueDone = R::FindPropertyOffset(deskCls, L"Done");
+    g_updCompFn = R::FindFunction(deskCls, L"updComp");
+    g_compStartFn = R::FindFunction(deskCls, kCompStart);
+    if (g_offCompProgress >= 0 && g_offCompData0 >= 0 && g_offCompDownloading >= 0 && g_offCompIsDecodeActive >= 0) {
+        UE_LOGI("comp_pane: resolved -- prog/data/dl/act=0x%X/0x%X/0x%X/0x%X, updComp=%s cues=%s/%s/%s",
+                g_offCompProgress, g_offCompData0, g_offCompDownloading, g_offCompIsDecodeActive,
                 g_updCompFn ? "yes" : "NO",
                 g_offCueWorking >= 0 ? "yes" : "NO",
                 g_offCueProg >= 0 ? "yes" : "NO",
-                g_offCueDone >= 0 ? "yes" : "NO",
-                g_sndWorking ? "yes" : "NO", g_sndWorkingEnd ? "yes" : "NO");
+                g_offCueDone >= 0 ? "yes" : "NO");
+        return true;
     }
+    UE_LOGW("comp_pane: a required desk member is missing (prog/data/dl/act=%d/%d/%d/%d)",
+            g_offCompProgress, g_offCompData0, g_offCompDownloading, g_offCompIsDecodeActive);
+    return false;
+}
+
+void OnGone(void*) {
+    g_offCompProgress = g_offCompData0 = g_offCompDownloading = g_offCompIsDecodeActive = -1;
+    g_offCueWorking = g_offCueProg = g_offCueDone = -1;
+    g_updCompFn = g_compStartFn = nullptr;
+    g_soundCueCls = g_soundWaveCls = g_sndWorking = g_sndWorkingEnd = nullptr;
+}
+
+// Whether the desk class is resolved; the first call makes the group.
+bool Ready() {
+    if (!g_group) {
+        static const wchar_t* const kNames[] = {kDeskClass, L"SoundCue", L"SoundWave"};
+        g_group = class_ready::Watch(kNames, 3, &OnReady, &OnGone, nullptr);
+    }
+    return class_ready::IsReady(g_group);
 }
 
 // The desk actor (owned by console_desk; one instance cache in the tree).
-// Every public entry nudges the throttled resolver until the latch trips.
 void* Desk() {
-    if (!g_required) ResolvePass();
+    Ready();
     return ue_wrap::console_desk::Instance();
+}
+
+// A cue asset by name, from the index's list of the sound classes' instances: no walk of the object array. The assets share the
+// component property's leaf name, so the class filter is the instance list of the class itself. Kept for the listing once
+// found; a miss is asked again by the next use.
+struct AssetQuery {
+    const wchar_t* name;
+    void*          found;
+};
+void OnAssetCandidate(void* ctx, void* obj, int32_t) {
+    AssetQuery* const q = static_cast<AssetQuery*>(ctx);
+    if (!q->found && R::NameEquals(R::NameOf(obj), q->name)) q->found = obj;
+}
+void* CueAsset(void*& slot, const wchar_t* name) {
+    if (slot) return slot;
+    AssetQuery q{name, nullptr};
+    if (g_soundCueCls) object_index::ForEachInstance(g_soundCueCls, &OnAssetCandidate, &q);
+    if (!q.found && g_soundWaveCls) object_index::ForEachInstance(g_soundWaveCls, &OnAssetCandidate, &q);
+    slot = q.found;
+    return slot;
 }
 
 template <class T>
@@ -125,8 +137,8 @@ void* DeskAudioComponent(int32_t off) {
 bool ReadCompScalars(CompScalars& out) { return ReadCompScalars(Desk(), out); }
 
 bool ReadCompScalars(void* d, CompScalars& out) {
-    if (!g_required) ResolvePass();
-    if (!d || !g_required) return false;
+    Ready();
+    if (!d || !Ready()) return false;
     out.progress = *OffPtr<float>(d, g_offCompProgress);
     out.downloading = *OffPtr<float>(d, g_offCompDownloading);
     out.decodeActive = *OffPtr<bool>(d, g_offCompIsDecodeActive);
@@ -135,7 +147,7 @@ bool ReadCompScalars(void* d, CompScalars& out) {
 
 bool WriteCompScalars(float progress, float downloading) {
     void* d = Desk();
-    if (!d || !g_required) return false;
+    if (!d || !Ready()) return false;
     *OffPtr<float>(d, g_offCompProgress) = progress;
     *OffPtr<float>(d, g_offCompDownloading) = downloading;
     return true;
@@ -144,14 +156,14 @@ bool WriteCompScalars(float progress, float downloading) {
 void* CompDataPtr() { return CompDataPtr(Desk()); }
 
 void* CompDataPtr(void* d) {
-    if (!g_required) ResolvePass();
+    Ready();
     if (!d || g_offCompData0 < 0) return nullptr;
     return reinterpret_cast<uint8_t*>(d) + g_offCompData0;
 }
 
 bool UnlatchDecode() {
     void* d = Desk();
-    if (!d || !g_required) return false;
+    if (!d || !Ready()) return false;
     bool* flag = OffPtr<bool>(d, g_offCompIsDecodeActive);
     if (!*flag) return true;  // not latched: nothing to do
     *flag = false;
@@ -196,7 +208,7 @@ bool UpdComp(bool hasData) {
 }
 
 bool PaintCompProgress(float progress) {
-    if (!g_required) ResolvePass();
+    Ready();
     void* tb = AtlasTextBlock(g_textCompProgress);
     if (!tb) return false;
     // The native paint: Conv_FloatToText(min 3 integral / 3,3 fractional) + "%".
@@ -206,31 +218,32 @@ bool PaintCompProgress(float progress) {
 }
 
 bool PaintCompProcess(const wchar_t* text) {
-    if (!g_required) ResolvePass();
+    Ready();
     void* tb = AtlasTextBlock(g_textCompProcess);
     if (!tb) return false;
     return ue_wrap::component_calls::SetText(tb, text);
 }
 
 bool CompCueStart() {
-    if (!g_required) ResolvePass();
+    Ready();
     void* c = DeskAudioComponent(g_offCueWorking);
     if (!c) return false;
-    if (g_sndWorking) ue_wrap::component_calls::SetSound(c, g_sndWorking);
+    if (void* const loop = CueAsset(g_sndWorking, L"computerWorking_Cue")) ue_wrap::component_calls::SetSound(c, loop);
     return ue_wrap::component_calls::Activate(c);
 }
 
 bool CompCueStop() {
-    if (!g_required) ResolvePass();
+    Ready();
     void* c = DeskAudioComponent(g_offCueWorking);
     if (!c) return false;
-    if (!g_sndWorkingEnd) return false;  // never Activate the LOOP as a stop
-    if (!ue_wrap::component_calls::SetSound(c, g_sndWorkingEnd)) return false;
+    void* const windDown = CueAsset(g_sndWorkingEnd, L"computerWorking_end");
+    if (!windDown) return false;  // never Activate the LOOP as a stop
+    if (!ue_wrap::component_calls::SetSound(c, windDown)) return false;
     return ue_wrap::component_calls::Activate(c);
 }
 
 bool CompBeepDone(bool maxed) {
-    if (!g_required) ResolvePass();
+    Ready();
     void* c = DeskAudioComponent(maxed ? g_offCueDone : g_offCueProg);
     if (!c) return false;
     return ue_wrap::component_calls::Activate(c);

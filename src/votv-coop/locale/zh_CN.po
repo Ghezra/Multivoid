@@ -162,10 +162,6 @@ msgid "%1$u / %2$u objects"
 msgstr ""
 
 #, c-format
-msgid "%d LAN"
-msgstr ""
-
-#, c-format
 msgid "%d direct"
 msgstr ""
 
@@ -210,9 +206,6 @@ msgstr ""
 msgid "(others can find your game)"
 msgstr ""
 
-msgid "(system default)"
-msgstr ""
-
 msgid "(unnamed)"
 msgstr ""
 
@@ -221,9 +214,6 @@ msgstr "（你）"
 
 msgid "(your server)"
 msgstr ""
-
-msgid "A compact live panel in the top-right corner: receive/send rate right now (wire-level, includes protocol overhead), total downloaded/uploaded this session, packets/s, peers + ping, and a 60 s rate graph. Works for host and clients."
-msgstr "右上角实时面板：收发速率（链路层，含协议开销）、本次会话累计下载/上传、包/秒、玩家数与延迟，以及 60 秒速率曲线。房主和客户端都能用。"
 
 msgid "A new game can take a moment to load"
 msgstr ""
@@ -246,9 +236,6 @@ msgstr ""
 msgid "Actions"
 msgstr ""
 
-msgid "Activation"
-msgstr ""
-
 msgid "Administration"
 msgstr ""
 
@@ -256,9 +243,6 @@ msgid "Allow other builds"
 msgstr ""
 
 msgid "Also refuse their address"
-msgstr ""
-
-msgid "Also refuses anyone connecting from the same address -- people who share their router or their provider's address are refused too. It only works on a direct connection: a player who comes through a relay is refused by their identity alone."
 msgstr ""
 
 msgid "As a client you see only what the host allows you."
@@ -311,10 +295,6 @@ msgstr ""
 
 #, c-format
 msgid "Connecting to %s"
-msgstr ""
-
-#, c-format
-msgid "Connection: %s"
 msgstr ""
 
 msgid "Console"
@@ -377,29 +357,12 @@ msgstr "当前"
 msgid "Custom nickname color"
 msgstr "自定义昵称颜色"
 
-msgid "DIRECT"
-msgstr ""
-
 msgid "DISCONNECTED"
 msgstr ""
 
 #, fuzzy
 msgid "Developer tools are hidden. They are meant for people working on the mod."
 msgstr "开发者工具已隐藏。在 multivoid.ini 里设 [dev] devkeys=1 可显示。"
-
-msgid ""
-"Device changes apply immediately (the voice engine\n"
-"reopens on the game's next tick)."
-msgstr "设备改动立即生效（语音引擎在下一帧重开）。"
-
-msgid "Devices"
-msgstr ""
-
-msgid "Direct"
-msgstr ""
-
-msgid "Direct connect"
-msgstr "直连"
 
 msgid "Disconnected now and refused whenever they rejoin."
 msgstr ""
@@ -415,16 +378,10 @@ msgstr ""
 msgid "Duplicate settings with different values"
 msgstr ""
 
-msgid "Each part of the menu picks its own font; the change shows at once."
-msgstr ""
-
 msgid "Enter = send, Esc = close, Up/Down = history"
 msgstr ""
 
 msgid "Everyone in the registry is online."
-msgstr ""
-
-msgid "Everything scales with the screen automatically; this is your extra zoom."
 msgstr ""
 
 msgid "Exchanging identities with the host"
@@ -447,12 +404,6 @@ msgstr "图形API：%s"
 msgid "HOST"
 msgstr ""
 
-#, c-format
-msgid ""
-"Hold the key to talk. Change the key via %s\n"
-"in multivoid.ini (single letter or a virtual-key number)."
-msgstr ""
-
 msgid "Host administration. Bans follow the player and survive restarts; the registry remembers every player who ever joined this host."
 msgstr ""
 
@@ -460,9 +411,6 @@ msgid "Host game"
 msgstr "创建房间"
 
 msgid "ID"
-msgstr ""
-
-msgid "Interface"
 msgstr ""
 
 #, c-format
@@ -477,9 +425,6 @@ msgstr ""
 msgid "Keep line %1$d: %2$s"
 msgstr ""
 
-msgid "LAN"
-msgstr ""
-
 msgid "Last seen"
 msgstr ""
 
@@ -491,12 +436,6 @@ msgid "Left the session."
 msgstr ""
 
 msgid "Let players whose Multivoid build differs from this server's join -- an unofficial build when this server runs the official one, the official build when this server runs a modified one. Applies to the next joins; players already in stay."
-msgstr ""
-
-msgid "Levels"
-msgstr ""
-
-msgid "Link"
 msgstr ""
 
 msgid "Loading the world"
@@ -524,9 +463,6 @@ msgstr ""
 msgid "Mic"
 msgstr ""
 
-msgid "Mic gain"
-msgstr "麦克风增益"
-
 msgid "Mic muted"
 msgstr ""
 
@@ -535,9 +471,6 @@ msgstr ""
 
 msgid "Multivoid  -  Change name"
 msgstr "Multivoid  -  修改名称"
-
-msgid "Multivoid  -  Direct connect"
-msgstr "Multivoid  -  直连"
 
 msgid "Multivoid  -  Password"
 msgstr "Multivoid  -  密码"
@@ -625,12 +558,6 @@ msgstr "这里还没有工具 -- 近期推出。"
 msgid "Nobody in the registry yet (players are recorded when they join)."
 msgstr "名单里还没有人（玩家加入时才会记录）。"
 
-msgid "Off = other players no longer see the floating name and health bar over your head, including players who join later. Remembered for next time."
-msgstr ""
-
-msgid "Off by default; persists across sessions."
-msgstr ""
-
 msgid "Offline (seen before)"
 msgstr ""
 
@@ -640,20 +567,11 @@ msgstr ""
 msgid "Other"
 msgstr ""
 
-msgid "Output"
-msgstr ""
-
-msgid "Overlay fonts (per surface):"
-msgstr "叠加层字体（分界面）："
-
 msgid "PLAYERS"
 msgstr "玩家"
 
 msgid "Password  (leave empty if the server has none)"
 msgstr "密码（服务器没设密码就留空）"
-
-msgid "Peer action notifications"
-msgstr "同伴动作提示"
 
 msgid "Players without that pak see the default kel body instead."
 msgstr "没装该 pak 的玩家会看到默认 kel 身体。"
@@ -699,13 +617,6 @@ msgstr ""
 msgid "Please describe what happened (at least 20 characters)."
 msgstr ""
 
-#, c-format
-msgid "Push-to-talk (key: %s)"
-msgstr ""
-
-msgid "RELAY"
-msgstr ""
-
 msgid "Read-only. The host's save sets the rules for everyone."
 msgstr "只读。房主的存档决定所有人的规则。"
 
@@ -727,9 +638,6 @@ msgstr ""
 msgid "Refused whenever they rejoin."
 msgstr ""
 
-msgid "Relay"
-msgstr ""
-
 msgid "Update notice"
 msgstr ""
 
@@ -741,9 +649,6 @@ msgstr ""
 
 msgid "Report a bug"
 msgstr ""
-
-msgid "Rescan devices"
-msgstr "重新扫描设备"
 
 #, c-format
 msgid ""
@@ -766,9 +671,6 @@ msgstr ""
 msgid "Save report"
 msgstr ""
 
-msgid "Fixedsys (VOTV) is the game's terminal pixel font; JetBrains and Cascadia are monospace; Roboto is proportional."
-msgstr ""
-
 #, c-format
 msgid "Saved: %1$s (%2$llu KB)"
 msgstr ""
@@ -778,9 +680,6 @@ msgstr ""
 
 msgid "Saving the report..."
 msgstr ""
-
-msgid "Scales the whole overlay (menus, chat, nameplates) on top of the automatic resolution scale. Applies when you release the slider."
-msgstr "按自动分辨率缩放整个叠加层（菜单、聊天、名牌）。松开滑块时生效。"
 
 msgid "Select a category on the left."
 msgstr "在左侧选择类别。"
@@ -807,9 +706,6 @@ msgstr ""
 msgid "Session"
 msgstr ""
 
-msgid "Show a chat line when another player does a shared action (e.g. deletes an email). Local preference; persists across sessions."
-msgstr ""
-
 msgid "Show in folder"
 msgstr ""
 
@@ -818,9 +714,6 @@ msgstr "显示在服务器浏览器中"
 
 msgid "Show my nameplate to other players"
 msgstr "向其他玩家显示我的名牌"
-
-msgid "Show network stats overlay"
-msgstr "显示网络状态叠加层"
 
 #, c-format
 msgid "Showing the %s server list."
@@ -842,11 +735,6 @@ msgstr "皮肤来自 Content/Paks/LogicMods 下的 .pak 文件（任意子文件
 
 msgid "Something was sent before the identity was proved."
 msgstr ""
-
-msgid ""
-"Speech louder than this transmits. Watch the mic\n"
-"meter: set the slider just above your room's noise."
-msgstr "只有比这个阈值响的语音才会发送。看着麦克风条：把滑块调到略高于环境噪音的位置。"
 
 msgid "Starting your server"
 msgstr ""
@@ -921,9 +809,6 @@ msgstr ""
 msgid "The host could not send its challenge."
 msgstr ""
 
-msgid "The host did not answer through the signaling server. It may be offline, or reconnecting -- try again in a minute."
-msgstr ""
-
 msgid "The host ended the session."
 msgstr ""
 
@@ -984,12 +869,6 @@ msgstr ""
 msgid "The server list gave a bad address for this host."
 msgstr ""
 
-msgid "The signaling server could not reach the host."
-msgstr ""
-
-msgid "The transport handshake with the host failed."
-msgstr ""
-
 msgid "Their identity is not proved yet."
 msgstr ""
 
@@ -998,9 +877,6 @@ msgstr ""
 
 #, c-format
 msgid "This launch runs on environment overrides and built-in defaults; the settings that refuse instead of falling back (%s) refuse what they govern until the file can be read."
-msgstr ""
-
-msgid "This machine has no working connection to the signaling server, so the host could not be dialled."
 msgstr ""
 
 msgid ""
@@ -1029,12 +905,6 @@ msgstr ""
 msgid "This server runs a modified (unofficial) Multivoid build and admits only modified builds."
 msgstr ""
 
-msgid "Threshold"
-msgstr "阈值"
-
-msgid "Threshold near 0 dB -- the mic will almost never trigger. Try -50 dB."
-msgstr ""
-
 #, c-format
 msgid "Tidied: %1$d duplicate line(s) merged, %2$d setting(s) placed under their sections, %3$d unknown/invalid line(s) commented out. Anything still listed above needs a choice or can't be fixed from the file."
 msgstr "整理完成：合并 %d 条重复行，%d 个设置归位，%d 条未知或无效行已注释。上面还列着的，需要你选择，或无法从文件里修复。"
@@ -1059,12 +929,6 @@ msgstr ""
 
 msgid "Type the password this server was locked with."
 msgstr ""
-
-msgid "UI size"
-msgstr ""
-
-msgid "Unavailable"
-msgstr "暂不可用"
 
 msgid "Unknown settings (nothing reads these)"
 msgstr ""
@@ -1102,14 +966,10 @@ msgstr ""
 msgid "Version: %1$s%2$s  -- you must update"
 msgstr ""
 
-msgid "Voice activation"
-msgstr "语音激活"
-
 msgid "Voice chat"
 msgstr ""
 
-#, c-format
-msgid "Voice chat is turned off (%s=0 in multivoid.ini). Set it to 1 and restart the game to use voice."
+msgid "Voice chat is turned off. Turn on Voice chat in Settings, under Voice chat."
 msgstr ""
 
 msgid "Voice connected (click for volume)"
@@ -1212,15 +1072,6 @@ msgstr "你的名字"
 msgid "Your name: %s"
 msgstr ""
 
-msgid "Your net.ice setting could not be read as all or relay. Set it to one of them in multivoid.ini, or make the file readable."
-msgstr ""
-
-msgid "Your net.ice=relay allows only a relayed connection, and this session has no relay server."
-msgstr ""
-
-msgid "Your net.ice=relay keeps your address from other players, and a direct connection would show it to the host. Join a lobby that is not direct, or remove net.ice from multivoid.ini."
-msgstr ""
-
 #, c-format
 msgid "Your player id %s"
 msgstr ""
@@ -1234,12 +1085,6 @@ msgstr ""
 #, c-format
 msgid "current: %s"
 msgstr "当前：%s"
-
-msgid "direct"
-msgstr ""
-
-msgid "host or host:port"
-msgstr "主机或主机:端口"
 
 msgid "multivoid.ini could not be read"
 msgstr ""
@@ -1282,9 +1127,6 @@ msgid "offline"
 msgstr ""
 
 msgid "other build"
-msgstr ""
-
-msgid "p2p"
 msgstr ""
 
 msgid "password"

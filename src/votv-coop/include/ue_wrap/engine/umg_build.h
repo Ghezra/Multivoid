@@ -47,11 +47,6 @@ bool    SwitcherSetIndex(void* switcher, int32_t index);
 // reading is the switcher's own index, which may be negative when the game leaves none active.
 std::optional<int32_t> SwitcherIndex(void* switcher);
 
-// UWidget::GetIsEnabled, through the UFunction. GAME THREAD. nullopt when the widget is null, the function
-// unresolved or the dispatch refused (said once), so "no reading" is never mistaken for "disabled". (The visibility
-// read is WidgetVisibility, below.)
-std::optional<bool> WidgetIsEnabled(void* widget);
-
 // UWidget::SetIsEnabled(bInIsEnabled), through the UFunction: a disabled button takes no click and
 // draws as the donor's disabled style. GAME THREAD. False when the widget is null, the function
 // unresolved or the dispatch refused (said once).
@@ -79,6 +74,13 @@ void ZeroBrushHandles(void* styleBase, const size_t* brushOffsets, int brushCoun
 // second copy of a clone whose correctness turns on which trailing bytes to zero is what goes
 // wrong on the next edit.
 void CloneButtonStyle(void* dstButton, void* srcButton);
+
+// A UButton made a bare hit area around `content` (already attached to nothing else): the button draws nothing of its
+// own (background tint alpha 0, no style padding), the content fills it with no slot padding, and the click, hover and
+// unhover events of the whole area are the button's. It is not focusable (a click on it leaves the keyboard where it was, and
+// Space or Enter never press it). Written before the button is first built by Slate, as the style
+// clone is. False when either is null or SetContent refused.
+bool WrapFlat(void* button, void* content);
 
 // Widget setters. The image tint through the SetBrushTintColor UFunction rather than a raw
 // write: an image already attached to Slate would not repaint.
@@ -132,11 +134,12 @@ bool SetSizeBoxMaxWidth(void* sizeBox, float width);
 // does not, never cut.
 bool SetScaleBoxFit(void* scaleBox, uint8_t stretch, uint8_t direction);
 
-// Style a freshly spawned UTextBlock as one of the game's own menu labels: its UI font at the
-// given size, the colour with the slate colour rule forced to specified, no outline, and the
-// native drop shadow (the constants the button inject sets, which clones no donor text style,
-// since that donor is null at some inject timings). `justify` is ETextJustify: Left 0, Center
-// 1, Right 2. Raw writes: before the block is attached, or follow with a dispatch setter.
+// Style a freshly spawned UTextBlock as one of the game's own menu labels: its UI font (with the
+// system's faces behind it, font_fallback) at the given size, the colour with the slate colour
+// rule forced to specified, no outline, and the native drop shadow (the constants the button
+// inject sets, which clones no donor text style, since that donor is null at some inject
+// timings). `justify` is ETextJustify: Left 0, Center 1, Right 2. Raw writes: before the block
+// is attached, or follow with a dispatch setter.
 bool StyleTextBlock(void* textBlock, int32_t fontSize, const FLinearColor& color,
                     uint8_t justify);
 
@@ -167,7 +170,10 @@ bool ScrollOffsetOfEnd(void* scrollBox, float& out);
 // is a zero rect and a caller that computes an offset from the row's rect has nothing to compute from; this is the way
 // to bring such a row in. The request is held by the box until it can be honoured, so the move shows a frame or two
 // later. GAME THREAD. False when the function or a parameter name did not resolve, or the call was refused.
-bool ScrollWidgetIntoView(void* scrollBox, void* widget, bool animate = false);
+// `where` is the engine's EDescendantScrollDestination: IntoView scrolls the least that shows the widget, TopOrLeft puts it at
+// the top of the view (a widget with a list that opens below it needs the room under it).
+enum class ScrollWhere : uint8_t { IntoView = 0, TopOrLeft = 1, Center = 2, BottomOrRight = 3 };
+bool ScrollWidgetIntoView(void* scrollBox, void* widget, bool animate = false, ScrollWhere where = ScrollWhere::IntoView);
 
 // Where the view is, as a share of the CONTENT: 0 at the top, travel/content at the bottom
 // (0.4945 on a list about twice its viewport), never 1. Read this, not ScrollOffset, whenever the
@@ -201,11 +207,6 @@ bool WidgetLocalSize(void* widget, FVector2D& outSize);
 // transform rather than arithmetic here. `screenPos` is client pixels. False when unavailable,
 // `out` untouched.
 bool CursorToWidgetAbsolute(const FVector2D& screenPos, FVector2D& out);
-
-// The widget's own live ESlateVisibility (UWidget::GetVisibility, read from the built SWidget): Visible 0,
-// Collapsed 1, Hidden 2, HitTestInvisible 3, SelfHitTestInvisible 4. nullopt when the read failed. Not
-// the effective visibility: a collapsed parent leaves the child's own value as it was.
-std::optional<uint8_t> WidgetVisibility(void* widget);
 
 // Why a widget takes no hits: the chain to the root, each link's live visibility logged
 // (GetVisibility reads the built SWidget). One HitTestInvisible anywhere removes the whole

@@ -96,6 +96,20 @@ CFG_INT(pause_menu_probe, "pause_menu_probe", "dev", 0, 0, 4, "VOTVCOOP_PAUSE_ME
     "pressed the way the engine broadcasts them, and how enterPause and resume are reached from the Escape event. "
     "4 (host only): watches the client's pause window and logs its own counters. "
     "Prints pmprobe lines, then pmprobe DONE or pmprobe FAIL.")
+CFG_ENUM(mod_settings_drill, "mod_settings_drill", "dev", "off", "off|menu|pause", "VOTVCOOP_DEV_MOD_SETTINGS_DRILL",
+    "Drill (one peer, drill_cursor on). menu (solo, at the main menu): opens the game's settings screen through the main "
+    "menu's own Settings handler and changes four of the mod's rows (a checkbox, a float slider, a combo, a text row) with "
+    "posted mouse messages and keys, presses Apply and judges that the config holds each new value, each row's subscriber "
+    "was told and the game's settingsCopy stayed byte-identical; then changes a row and presses Back and judges that the "
+    "config still holds the old value and the next open shows it; then presses Reset and judges that the check, slider and "
+    "combo rows read their defaults and the text row keeps its value. Every row is written back before the verdict. Ends "
+    "on 'rig: VERDICT mod-settings'. pause (in a "
+    "gameplay world): the drill opens the pause menu with the player's Escape event, presses its Settings button and logs "
+    "the ui_settings_C that is shown, and whether the sections were built and filled in it; ends on 'rig: VERDICT "
+    "mod-settings-pause'.")
+CFG_FLAG(mod_settings_drill_red, "mod_settings_drill_red", "dev", false, "VOTVCOOP_DEV_MOD_SETTINGS_DRILL_RED",
+    "Developer red arm of mod_settings_drill=menu (never set otherwise): a change is written to the config at once "
+    "instead of staged, so Back leaves the changed value and the drill must FAIL at the Back event.")
 CFG_ENUM(build_probe, "build_probe", "dev", "off", "off|on", "VOTVCOOP_BUILD_PROBE",
     "Probe (BOTH peers, the same value, the peers' folder VOTVCOOP_CAN_DIR absolute): the nail, the wall and the poster "
     "measured where the Blueprint dumps stop. The host, walked by the director to the level's wall, throws a brick, "

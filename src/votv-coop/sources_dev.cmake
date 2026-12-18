@@ -59,10 +59,19 @@ set(VOTVCOOP_DEV_SOURCES
     src/coop/dev/native_text_probe.cpp
     src/coop/dev/native_text_look.cpp
     src/coop/dev/native_click_probe.cpp
+    src/coop/dev/native_click_probe_aim.cpp
+    src/coop/dev/nameplate_probe.cpp
+    src/coop/dev/nameplate_probe_glyphs.cpp
+    src/coop/dev/nameplate_probe_fallback.cpp
+    src/coop/dev/nameplate_probe_cost.cpp
+    src/coop/dev/nameplate_probe_plates.cpp
+    src/coop/dev/nameplate_probe_uncap.cpp
     src/coop/dev/text_field_drill.cpp
     src/coop/dev/browser_filter_drill.cpp
+    src/coop/dev/connwords_drill.cpp
     src/coop/dev/host_window_drill.cpp
     src/coop/dev/host_window_drill_read.cpp
+    src/coop/dev/host_window_drill_steps.cpp
     src/coop/dev/browser_resize_drill.cpp
     src/coop/dev/host_window_rules_judge.cpp
     src/coop/dev/host_window_mode_judge.cpp
@@ -170,6 +179,11 @@ set(VOTVCOOP_DEV_SOURCES
     src/coop/dev/pause_menu_probe_tree.cpp
     src/coop/dev/pause_menu_probe_bind.cpp
     src/coop/dev/pause_menu_probe_wire.cpp
+    src/coop/dev/mod_settings_drill.cpp
+    src/coop/dev/mod_settings_drill_pause.cpp
+    src/coop/dev/mod_settings_drill_game.cpp
+    src/coop/dev/mod_settings_drill_combo.cpp
+    src/coop/dev/mod_settings_drill_scroll.cpp
     src/coop/dev/game_window.cpp
     src/coop/dev/desk_verb_drill.cpp
     src/coop/dev/desk_verb_drill_desk.cpp
@@ -357,6 +371,8 @@ set(VOTVCOOP_DEV_SOURCES
     src/coop/dev/death_seam_census.cpp
     src/coop/dev/damage_probe.cpp
     src/coop/dev/class_lifetime_probe.cpp
+    src/coop/dev/class_load_probe.cpp
+    src/coop/dev/class_ready_drill.cpp
     src/coop/dev/init_seam_probe.cpp
     src/coop/dev/key_parity_probe.cpp
     src/coop/dev/floppy_selftest_world.cpp

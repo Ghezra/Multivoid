@@ -3,6 +3,7 @@
 #include "ue_wrap/core/walk_census.h"
 #include "ue_wrap/core/object_index.h"
 
+#include "object_index_detail.h"
 #include "ue_wrap/core/game_thread.h"
 #include "ue_wrap/core/hot_path_guard.h"
 #include "ue_wrap/core/log.h"
@@ -10,15 +11,49 @@
 #include "ue_wrap/core/uobject_listeners.h"
 
 #include <intrin.h>
+#include <algorithm>
 #include <chrono>
 #include <cstdint>
-#include <cwctype>
 #include <string>
 #include <string_view>
 #include <unordered_map>
 #include <vector>
 
 namespace ue_wrap::object_index {
+
+using namespace detail;
+
+namespace detail {
+// The state the boot check (object_index_selftest.cpp) reaches, named in object_index_detail.h. Game thread only.
+bool                                     g_seeded = false;
+bool                                     g_draining = false;  // a drain's callbacks run inside it
+// The listeners, called in registration order. Game thread. Unbounded, as Source's entity list keeps its
+// listeners (reference/source-sdk-2013/src/game/server/entitylist.h:82, a CUtlVector): a fixed table of four
+// refused the fifth consumer at boot, and a refused consumer silently stops seeing births.
+std::vector<Listener>                    g_listeners;
+// Every class object listed, in the order listed: ClassLogSize / ClassLogAt. Append-only, a few bytes per
+// class load of the process.
+std::vector<ListedClass>                 g_classLog;
+// A listed slot's position in the log, so unlisting marks the entry gone: a new class put in the same slot at
+// the same address is then met through its own entry alone.
+std::unordered_map<int32_t, size_t>      g_classLogPosBySlot;
+// The same position by the class object's address, so ClassListingId answers for a pointer without reading
+// through it: the pointer a caller holds may be a class unloaded since.
+std::unordered_map<void*, size_t>        g_classLogPosByObj;
+// The log positions of the listings not yet announced loaded (OnClassLoaded): empty in the steady state, so the drain's
+// look at it is one test.
+std::vector<size_t>                      g_loadWaiting;
+// The loaded classes by name. A class object is an instance of a meta-class (Class,
+// BlueprintGeneratedClass, WidgetBlueprintGeneratedClass and the like), and a meta-class is whatever
+// the class of an indexed object's class is, so the metas are learned from the objects themselves,
+// never by name. Each class object is listed under its short name, hashed and compared without case
+// (as the engine compares names), when it links and dropped when it unlinks: a class loaded with no instance is
+// found as surely as one with many, and a class never loaded answers null in one lookup, where
+// reflection::FindClass walks the whole array on every miss.
+std::unordered_map<std::wstring, std::vector<int32_t>, ClassNameHash, ClassNameEq> g_classSlotsByName; // name -> class-object slots
+std::unordered_map<int32_t, std::wstring>                             g_classNameBySlot;   // the key each listed slot is under
+}  // namespace detail
+
 namespace {
 
 namespace R = reflection;
@@ -43,14 +78,14 @@ std::unordered_map<void*, ClassEntry>    g_classes;
 std::vector<Event>                       g_pending;  // drained events not yet applied
 size_t                                   g_pendingHead = 0;
 bool                                     g_installed = false;
-bool                                     g_seeded = false;
-bool                                     g_draining = false;  // a drain's callbacks run inside it
-// The listeners, called in registration order. Game thread. Unbounded, as Source's entity list keeps its
-// listeners (reference/source-sdk-2013/src/game/server/entitylist.h:82, a CUtlVector): a fixed table of four
-// refused the fifth consumer at boot, and a refused consumer silently stops seeing births.
-std::vector<Listener>                    g_listeners;
+// Holds the drain flag for a scope: a drain, and a late listener's replay, run callbacks that may not change the list.
+struct DrainFlag {
+    DrainFlag() { g_draining = true; }
+    ~DrainFlag() { g_draining = false; }
+};
 size_t                                   g_linked = 0;
 bool                                     g_singleSlot = false;   // DebugSetSingleSlot: the probe's red arm
+bool                                     g_announceOff = false;  // DebugSetAnnounceOff: the class-ready drill's red arm
 // The 60 s summary's counters. `recycled`: births whose slot and pointer a new object of another
 // class had taken by the drain; `refused`: entries ForEachInstance skipped, gone or recycled.
 uint64_t g_applied = 0, g_births = 0, g_deaths = 0, g_stale = 0, g_relinked = 0, g_seedOverlap = 0;
@@ -60,33 +95,7 @@ uint64_t g_drainAllCalls = 0, g_drainAllEvents = 0;
 long long g_drainAllMaxUs = 0;
 std::chrono::steady_clock::time_point g_summarySince{};
 
-// The loaded classes by name. A class object is an instance of a meta-class (Class,
-// BlueprintGeneratedClass, WidgetBlueprintGeneratedClass and the like), and a meta-class is whatever
-// the class of an indexed object's class is, so the metas are learned from the objects themselves,
-// never by name. Each class object is listed under its short name, hashed and compared without case
-// (as the engine compares names), when it links and dropped when it unlinks: a class loaded with no instance is
-// found as surely as one with many, and a class never loaded answers null in one lookup, where
-// reflection::FindClass walks the whole array on every miss.
-struct NameHash {
-    using is_transparent = void;
-    size_t operator()(std::wstring_view s) const noexcept {
-        size_t h = 1469598103934665603ull;
-        for (wchar_t c : s) { h ^= static_cast<size_t>(::towlower(c)); h *= 1099511628211ull; }
-        return h;
-    }
-};
-struct NameEq {
-    using is_transparent = void;
-    bool operator()(std::wstring_view a, std::wstring_view b) const noexcept {
-        if (a.size() != b.size()) return false;
-        for (size_t i = 0; i < a.size(); ++i)
-            if (::towlower(a[i]) != ::towlower(b[i])) return false;
-        return true;
-    }
-};
 std::vector<void*>                                                    g_metas;             // few; game thread
-std::unordered_map<std::wstring, std::vector<int32_t>, NameHash, NameEq> g_classSlotsByName; // name -> class-object slots
-std::unordered_map<int32_t, std::wstring>                             g_classNameBySlot;   // the key each listed slot is under
 
 // Events applied per Drain, so a level load's backlog (a few hundred thousand) spreads over several
 // task batches instead of landing whole on one.
@@ -104,21 +113,12 @@ bool IsMeta(void* cls) {
     return false;
 }
 
-// Every class object listed, in the order listed: ClassLogSize / ClassLogAt. Append-only, a few bytes per
-// class load of the process.
-struct ListedClass {
-    int32_t index;
-    void*   obj;
-};
-std::vector<ListedClass> g_classLog;
-// A listed slot's position in the log, so unlisting marks the entry gone: a new class put in the same slot at
-// the same address is then met through its own entry alone.
-std::unordered_map<int32_t, size_t> g_classLogPosBySlot;
-// The same position by the class object's address, so ClassListingId answers for a pointer without reading
-// through it: the pointer a caller holds may be a class unloaded since.
-std::unordered_map<void*, size_t> g_classLogPosByObj;
 // Moves whenever a class object is unlisted: ClassUnlistVersion.
 uint64_t g_classUnlistVersion = 0;
+
+}  // namespace
+
+namespace detail {
 
 // List the class object `classObj` in `index` under `key`: the engine-free half of ListClassName.
 void ListClassNamed(int32_t index, void* classObj, std::wstring key) {
@@ -128,20 +128,20 @@ void ListClassNamed(int32_t index, void* classObj, std::wstring key) {
     g_classNameBySlot.emplace(index, std::move(key));
     g_classLogPosBySlot[index] = g_classLog.size();
     g_classLogPosByObj[classObj] = g_classLog.size();
+    g_loadWaiting.push_back(g_classLog.size());
     g_classLog.push_back(ListedClass{index, classObj});
-}
-
-void ListClassName(int32_t index, void* classObj) {
-    if (g_classNameBySlot.count(index)) return;   // listed already
-    ListClassNamed(index, classObj, R::ToString(R::NameOf(classObj)));
 }
 
 void UnlistClassName(int32_t index) {
     const auto k = g_classNameBySlot.find(index);
     if (k == g_classNameBySlot.end()) return;
     ++g_classUnlistVersion;
+    void*    unlistedCls = nullptr;
+    uint64_t unlistedId = 0;
     const auto pos = g_classLogPosBySlot.find(index);
     if (pos != g_classLogPosBySlot.end()) {
+        unlistedCls = g_classLog[pos->second].obj;
+        unlistedId = static_cast<uint64_t>(pos->second) + 1;
         // The by-address entry goes only while it is still this listing's: a later listing of the same address
         // owns it.
         const auto byObj = g_classLogPosByObj.find(g_classLog[pos->second].obj);
@@ -157,6 +157,17 @@ void UnlistClassName(int32_t index) {
         if (v.empty()) g_classSlotsByName.erase(it);
     }
     g_classNameBySlot.erase(k);
+    // The listing is gone from every table by now, so a listener that asks the index meets the class unlisted.
+    if (unlistedId != 0) NotifyClassUnlisted(unlistedCls, unlistedId);
+}
+
+}  // namespace detail
+
+namespace {
+
+void ListClassName(int32_t index, void* classObj) {
+    if (g_classNameBySlot.count(index)) return;   // listed already
+    ListClassNamed(index, classObj, R::ToString(R::NameOf(classObj)));
 }
 
 // The meta-class of `cls`, the class of an object just linked. A meta first seen here lists the
@@ -208,30 +219,14 @@ bool Unlink(int32_t index) {
     return false;
 }
 
-// Whether a slot's tenant is the object an event or an entry names: the slot still holds the
-// pointer, the object is not unreachable (the purge thread may free it from that bit on), and its
-// class is the named class, which tells a new object of another class, put by the allocator in the
-// same slot at the same address, from the one named. A successor of the same class passes and is
-// what a class's list promises, a live instance of it. RE-UE4SS applies a death inside its
-// listener (reference/RE-UE4SS/UE4SS/src/GUI/LiveView.cpp:294), so its lists never hold a
-// recycled slot; this index drains a queue a tick or more later, so it checks.
-enum class Tenant { Named, Gone, Recycled };
+}  // namespace
 
+namespace detail {
 // Pure: `obj` is gone from a slot whose holder is `held` unless the slot holds it and it is not unreachable.
 bool GoneFromSlot(void* held, bool unreachable, void* obj) { return held != obj || unreachable; }
 
-bool SlotGone(void* obj, int32_t index) {
-    void* const held = R::ObjectAt(index);
-    return GoneFromSlot(held, held == obj && (R::SlotFlags(index) & R::slot_flags::Unreachable) != 0, obj);
-}
-
 // Pure: a tenant still in its slot is the named one when its class is the named class, else it is another object's.
 Tenant LiveTenant(void* liveCls, void* cls) { return liveCls == cls ? Tenant::Named : Tenant::Recycled; }
-
-Tenant TenantOf(int32_t index, void* obj, void* cls) {
-    if (SlotGone(obj, index)) return Tenant::Gone;
-    return LiveTenant(R::ClassOf(obj), cls);
-}
 
 // Every listener's class callback, in registration order: the one fan-out for the seed, a birth and a death.
 void NotifyClassAppeared(void* cls, void* firstObj) {
@@ -242,11 +237,72 @@ void NotifyClassGone(void* cls) {
     for (size_t i = 0; i < g_listeners.size(); ++i)
         if (g_listeners[i].OnClassGone) g_listeners[i].OnClassGone(g_listeners[i].ctx, cls);
 }
+void NotifyClassUnlisted(void* cls, uint64_t listingId) {
+    for (size_t i = 0; i < g_listeners.size(); ++i)
+        if (g_listeners[i].OnClassUnlisted) g_listeners[i].OnClassUnlisted(g_listeners[i].ctx, cls, listingId);
+}
+}  // namespace detail
+
+namespace {
+
+// Whether a slot's tenant is the object an event or an entry names (Tenant): the slot still holds the
+// pointer, the object is not unreachable (the purge thread may free it from that bit on), and its
+// class is the named class, which tells a new object of another class, put by the allocator in the
+// same slot at the same address, from the one named. A successor of the same class passes and is
+// what a class's list promises, a live instance of it. RE-UE4SS applies a death inside its
+// listener (reference/RE-UE4SS/UE4SS/src/GUI/LiveView.cpp:294), so its lists never hold a
+// recycled slot; this index drains a queue a tick or more later, so it checks.
+bool SlotGone(void* obj, int32_t index) {
+    void* const held = R::ObjectAt(index);
+    return GoneFromSlot(held, held == obj && (R::SlotFlags(index) & R::slot_flags::Unreachable) != 0, obj);
+}
+
+Tenant TenantOf(int32_t index, void* obj, void* cls) {
+    if (SlotGone(obj, index)) return Tenant::Gone;
+    return LiveTenant(R::ClassOf(obj), cls);
+}
 
 bool SameListener(const Listener& a, const Listener& b) {
     return a.ctx == b.ctx && a.OnCreated == b.OnCreated && a.OnDeleted == b.OnDeleted &&
-           a.OnClassAppeared == b.OnClassAppeared && a.OnClassGone == b.OnClassGone;
+           a.OnClassAppeared == b.OnClassAppeared && a.OnClassGone == b.OnClassGone && a.OnClassLoaded == b.OnClassLoaded &&
+           a.OnClassUnlisted == b.OnClassUnlisted;
 }
+
+}  // namespace
+
+namespace detail {
+// Every listing that now reads loaded is announced to every listener once and leaves the waiting set; one unlisted since
+// leaves it silently. Runs at the end of each drain, after the events are applied, inside the drain flag. `lookup` reads a
+// log position (ClassLogAt in the drain; the boot check's fake over fake listings).
+void AnnounceLoaded(LogLookup lookup) {
+    if (g_loadWaiting.empty()) return;
+    size_t keep = 0;
+    for (size_t i = 0; i < g_loadWaiting.size(); ++i) {
+        bool loaded = false;
+        void* const cls = lookup(g_loadWaiting[i], &loaded);
+        if (!cls) continue;
+        if (!loaded) { g_loadWaiting[keep++] = g_loadWaiting[i]; continue; }
+        if (g_announceOff) continue;
+        for (size_t k = 0; k < g_listeners.size(); ++k)
+            if (g_listeners[k].OnClassLoaded) g_listeners[k].OnClassLoaded(g_listeners[k].ctx, cls);
+    }
+    g_loadWaiting.resize(keep);
+}
+
+// The same for a late listener: every listing already announced, once. A listing still waiting is left out, since the
+// drain that finds it loaded announces it to this listener with the rest.
+void ReplayLoadedTo(const Listener& l, LogLookup lookup) {
+    DrainFlag draining;
+    for (size_t pos = 0; pos < g_classLog.size(); ++pos) {
+        bool loaded = false;
+        void* const cls = lookup(pos, &loaded);
+        if (cls && loaded && std::find(g_loadWaiting.begin(), g_loadWaiting.end(), pos) == g_loadWaiting.end())
+            l.OnClassLoaded(l.ctx, cls);
+    }
+}
+}  // namespace detail
+
+namespace {
 
 void ApplyCreated(const Event& ev) {
     // A birth whose object died before this drain is skipped, and so is one whose slot and address
@@ -371,10 +427,7 @@ namespace {
 // The drain with a budget: Drain's per-batch one, or none for DrainAll. The caller checked the thread.
 size_t DrainWith(size_t budget) {
     if (!g_installed || g_draining) return 0;
-    struct Draining {
-        Draining() { g_draining = true; }
-        ~Draining() { g_draining = false; }
-    } draining;
+    DrainFlag draining;
     if (!g_seeded) {
         if (!R::ObjectArrayAddress()) return 0;
         Seed();
@@ -394,6 +447,7 @@ size_t DrainWith(size_t budget) {
         g_pending.erase(g_pending.begin(), g_pending.begin() + static_cast<ptrdiff_t>(g_pendingHead));
         g_pendingHead = 0;
     }
+    AnnounceLoaded(&ClassLogAt);
     g_applied += applied;
     SummaryIfDue();
     return applied;
@@ -421,10 +475,7 @@ namespace {
 // A listener added after the seed meets every listed class once, as the seed gave it to the listeners of the
 // time. Its callback may not change the list, so the replay holds the drain flag like a drain does.
 void ReplayClassesTo(const Listener& l) {
-    struct Draining {
-        Draining() { g_draining = true; }
-        ~Draining() { g_draining = false; }
-    } draining;
+    DrainFlag draining;
     ForEachClass([](void* c, void* cls, void* firstObj) {
         const Listener* x = static_cast<const Listener*>(c);
         x->OnClassAppeared(x->ctx, cls, firstObj);
@@ -434,7 +485,8 @@ void ReplayClassesTo(const Listener& l) {
 
 bool AddListener(const Listener& l) {
     UE_ASSERT_GAME_THREAD("object_index::AddListener");
-    if (!l.OnCreated && !l.OnDeleted && !l.OnClassAppeared && !l.OnClassGone) return false;
+    if (!l.OnCreated && !l.OnDeleted && !l.OnClassAppeared && !l.OnClassGone && !l.OnClassLoaded && !l.OnClassUnlisted)
+        return false;
     if (g_draining) return false;   // the drain walks the list by position
     for (size_t i = 0; i < g_listeners.size(); ++i)
         if (SameListener(g_listeners[i], l)) return true;  // registered already
@@ -446,10 +498,13 @@ bool AddListener(const Listener& l) {
     }
     g_listeners.push_back(l);
     if (l.OnClassAppeared && g_seeded) ReplayClassesTo(l);
+    if (l.OnClassLoaded && g_seeded) ReplayLoadedTo(l, &ClassLogAt);   // announced listings only: the rest come with the drain
     return true;
 }
 
 void DebugSetSingleSlot(bool on) { g_singleSlot = on; }
+
+void DebugSetAnnounceOff(bool on) { g_announceOff = on; }
 
 bool RemoveListener(const Listener& l) {
     UE_ASSERT_GAME_THREAD("object_index::RemoveListener");
@@ -487,6 +542,18 @@ size_t ForEachInstance(void* cls, InstanceFn fn, void* ctx) {
         i = next;
     }
     return n;
+}
+
+void* DefaultObjectOf(void* cls) {
+    const auto it = g_classes.find(cls);
+    if (it == g_classes.end()) return nullptr;
+    for (int32_t i = it->second.head; i >= 0;) {
+        const Slot& s = g_slots[static_cast<size_t>(i)];
+        const int32_t next = s.next;
+        if (TenantOf(i, s.obj, cls) == Tenant::Named && R::NameStartsWith(R::NameOf(s.obj), L"Default__")) return s.obj;
+        i = next;
+    }
+    return nullptr;
 }
 
 size_t ForEachClass(ClassFn fn, void* ctx) {
@@ -542,14 +609,30 @@ void* ClassByName(const wchar_t* name) {
     if (!name || !*name) return nullptr;
     const auto it = g_classSlotsByName.find(std::wstring_view(name));
     if (it == g_classSlotsByName.end()) return nullptr;
+    void* best = nullptr;
+    size_t bestPos = 0;
     for (int32_t i : it->second) {
         const Slot& s = g_slots[static_cast<size_t>(i)];
         if (TenantOf(i, s.obj, s.cls) != Tenant::Named) continue;
         // A class still being loaded is not found yet, as reflection::FindClass answers.
         if (R::SlotFlags(i) & R::slot_flags::NotYetReadable) continue;
-        return s.obj;
+        if (it->second.size() == 1) return s.obj;
+        const auto pos = g_classLogPosByObj.find(s.obj);
+        const size_t at = pos == g_classLogPosByObj.end() ? 0 : static_cast<size_t>(pos->second);
+        if (!best || at > bestPos) {
+            best = s.obj;
+            bestPos = at;
+        }
     }
-    return nullptr;
+    return best;
+}
+
+const wchar_t* ClassListedName(void* cls) {
+    UE_ASSERT_GAME_THREAD("object_index::ClassListedName");
+    const auto pos = g_classLogPosByObj.find(cls);
+    if (pos == g_classLogPosByObj.end()) return nullptr;
+    const auto listed = g_classNameBySlot.find(g_classLog[pos->second].index);
+    return listed == g_classNameBySlot.end() ? nullptr : listed->second.c_str();
 }
 
 Parity DebugCompareWithWalk() {
@@ -611,128 +694,6 @@ void DebugListUnchecked(void* obj, void* cls, int32_t index) {
     UE_ASSERT_GAME_THREAD("object_index::DebugListUnchecked");
     DebugUnlinkSlot(index);
     Link(index, obj, cls);
-}
-
-bool RunSelftest() {
-    int checks = 0, failed = 0;
-    auto ok = [&](bool cond, const char* what) {
-        ++checks;
-        if (!cond) {
-            ++failed;
-            UE_LOGE("object_index selftest FAIL: %s", what);
-        }
-    };
-
-    // Two fake class objects, never read through, in slots far past the object array and under one fake name.
-    static char fakeA, fakeB;
-    void* const a = &fakeA;
-    void* const b = &fakeB;
-    constexpr int32_t kSlotA = 0x7FFF0001, kSlotA2 = 0x7FFF0002, kSlotB = 0x7FFF0003;
-    const std::wstring name = L"__object_index_selftest_class";
-    const size_t logBefore = g_classLog.size();
-
-    ok(ClassListingId(a) == 0 && ClassListingId(b) == 0 && ClassListingId(nullptr) == 0, "unlisted answers 0");
-    ListClassNamed(kSlotA, a, name);
-    const uint64_t first = ClassListingId(a);
-    ok(first != 0, "a listed class answers a non-zero id");
-    ok(ClassListingId(b) == 0, "another address still answers 0");
-
-    const uint64_t unlistedAt = ClassUnlistVersion();
-    UnlistClassName(kSlotA);
-    ok(ClassListingId(a) == 0, "an unlisted class answers 0");
-    ok(ClassUnlistVersion() == unlistedAt + 1, "an unlisting moves the unlist number once");
-
-    ListClassNamed(kSlotA, a, name);
-    const uint64_t second = ClassListingId(a);
-    ok(second != 0 && second != first, "listed again at the same address answers a new non-zero id");
-
-    ListClassNamed(kSlotB, b, name);
-    const uint64_t other = ClassListingId(b);
-    ok(other != 0 && other != second, "a second class answers an id of its own");
-    UnlistClassName(kSlotB);
-    ok(ClassListingId(b) == 0 && ClassListingId(a) == second, "another class unlisting leaves the first's id");
-
-    // An address listed under a second slot before the first slot's unlisting (a lost death event): the first
-    // slot's unlisting leaves the newer listing's by-address entry alone.
-    ListClassNamed(kSlotA2, a, name);
-    const uint64_t newer = ClassListingId(a);
-    ok(newer != 0 && newer != second, "the same address listed under a second slot answers its newer id");
-    UnlistClassName(kSlotA);
-    ok(ClassListingId(a) == newer, "unlisting the older slot leaves the newer listing's id");
-    UnlistClassName(kSlotA2);
-    ok(ClassListingId(a) == 0, "unlisting the newer slot leaves the address unlisted");
-
-    // A delete event's object is the dead tenant unless the slot still holds it, reachable, and it is of the named class.
-    static char fakeOther;
-    ok(!GoneFromSlot(a, false, a), "a slot that still holds the object, reachable, is a successor's: not dead");
-    ok(GoneFromSlot(a, true, a), "a slot that holds the object unreachable is dying: dead");
-    ok(GoneFromSlot(&fakeOther, false, a) && GoneFromSlot(nullptr, false, a), "a slot another object or none holds: dead");
-    ok(LiveTenant(a, a) == Tenant::Named, "a live tenant of the named class is the named one: a successor of the same class is alive");
-    ok(LiveTenant(b, a) == Tenant::Recycled, "another class in the same slot at the same address is not the named tenant: dead");
-    ok(IsDeadTenant(&fakeOther, kSlotA, a), "a slot the array does not hold is dead, through the real read");
-
-    // The listener list, with fake listeners and no engine: class callbacks reach every listener in registration order,
-    // a duplicate add is a no-op, a remove takes its own listener alone, and a drain refuses a change. A birth and the
-    // add-time replay need the object array, so the fan-out is driven through the two notify functions every path calls,
-    // and the replay is left to the rig (a listener added before the seed hears nothing at its add).
-    {
-        static int appearedA = 0, appearedB = 0, goneA = 0, goneB = 0, orderN = 0;
-        static char order[8] = {};
-        struct Fake {
-            static void AppearedA(void*, void*, void*) { ++appearedA; if (orderN < 8) order[orderN++] = 'A'; }
-            static void AppearedB(void*, void*, void*) { ++appearedB; if (orderN < 8) order[orderN++] = 'B'; }
-            static void GoneA(void*, void*) { ++goneA; }
-            static void GoneB(void*, void*) { ++goneB; }
-            static void Created(void*, void*, void*, int32_t) {}
-        };
-        static char ctxA, ctxB;
-        const Listener la{&ctxA, nullptr, nullptr, &Fake::AppearedA, &Fake::GoneA};
-        const Listener lb{&ctxB, nullptr, nullptr, &Fake::AppearedB, &Fake::GoneB};
-        const Listener la2{&ctxA, nullptr, nullptr, &Fake::AppearedB, &Fake::GoneA};  // la's ctx and old three, other class callback
-        const Listener plain{&ctxA, &Fake::Created, nullptr};
-        const size_t listenersBefore = g_listeners.size();
-
-        ok(!AddListener(Listener{&ctxA, nullptr, nullptr}), "a listener with no callback is refused");
-        ok(AddListener(la) && AddListener(la), "a listener with class callbacks is added, and a repeat add answers true");
-        ok(g_listeners.size() == listenersBefore + 1, "a repeat add of the same five fields adds no entry");
-        ok(AddListener(lb) && AddListener(plain) && AddListener(la2), "a second listener, a birth-only listener and a differing one are added");
-        ok(g_listeners.size() == listenersBefore + 4, "a listener differing in a class callback only is its own entry");
-        ok(RemoveListener(la2) && !RemoveListener(la2), "a listener is removed once, by all five fields");
-        ok(g_seeded || (appearedA == 0 && appearedB == 0), "an add with no seed behind it replays nothing");
-
-        NotifyClassAppeared(a, b);
-        ok(appearedA == 1 && appearedB == 1, "both listeners hear a class appearance");
-        ok(orderN == 2 && order[0] == 'A' && order[1] == 'B', "they hear it in registration order");
-        NotifyClassGone(a);
-        ok(goneA == 1 && goneB == 1, "both listeners hear a class's departure");
-
-        g_draining = true;
-        ok(!AddListener(la2) && !RemoveListener(lb), "inside a drain an add and a remove are refused");
-        g_draining = false;
-
-        ok(RemoveListener(la), "the first listener is removed");
-        NotifyClassAppeared(a, b);
-        NotifyClassGone(a);
-        ok(appearedA == 1 && goneA == 1 && appearedB == 2 && goneB == 2,
-           "after one is removed the other still hears both calls");
-        ok(RemoveListener(lb) && RemoveListener(plain) && g_listeners.size() == listenersBefore,
-           "the test leaves no listener behind");
-    }
-
-    // Nothing of the fakes stays: the log is append-only for every other reader, and nothing has read the
-    // entries added here, so they are cut off again. The unlist number stays moved, as after any unlisting.
-    g_classLog.resize(logBefore);
-    ok(g_classSlotsByName.find(std::wstring_view(name)) == g_classSlotsByName.end() &&
-           g_classNameBySlot.count(kSlotA) == 0 && g_classNameBySlot.count(kSlotA2) == 0 &&
-           g_classNameBySlot.count(kSlotB) == 0 && g_classLogPosBySlot.count(kSlotA) == 0 &&
-           g_classLogPosBySlot.count(kSlotA2) == 0 && g_classLogPosBySlot.count(kSlotB) == 0 &&
-           g_classLogPosByObj.count(a) == 0 && g_classLogPosByObj.count(b) == 0 &&
-           g_classLog.size() == logBefore,
-       "the test leaves no fake entry behind");
-
-    if (failed == 0) UE_LOGI("object_index selftest ALL PASS (%d checks)", checks);
-    else             UE_LOGE("object_index selftest: %d/%d FAILED", failed, checks);
-    return failed == 0;
 }
 
 }  // namespace ue_wrap::object_index

@@ -18,6 +18,7 @@
 #include "ue_wrap/core/sdk_profile.h"
 #include "ue_wrap/core/types.h"
 #include "ue_wrap/engine/engine.h"
+#include "ue_wrap/engine/object_spawn.h"
 #include "ue_wrap/engine/world_identity.h"
 #include "ue_wrap/facts/function_row.h"
 
@@ -34,6 +35,7 @@ namespace {
 namespace R   = ue_wrap::reflection;
 namespace GT  = ue_wrap::game_thread;
 namespace E   = ue_wrap::engine;
+namespace OS  = ue_wrap::object_spawn;
 namespace P   = ue_wrap::profile;
 namespace WID = ue_wrap::world_identity;
 
@@ -82,55 +84,7 @@ void* ResolveFnOn(const wchar_t* className, const wchar_t* fnName, int* okCount,
 // Every class the browser instantiates and every UFunction it calls, with the owning class.
 // Data, so a recook diff is a table diff.
 struct FnRow { const wchar_t* cls; const wchar_t* fn; };
-constexpr FnRow kFnTable[] = {
-    // The panel API: one resolve on UPanelWidget serves every panel type, and UWidgetSwitcher has
-    // no typed add of its own.
-    {L"PanelWidget",        L"AddChild"},
-    {L"PanelWidget",        L"RemoveChild"},
-    {L"PanelWidget",        L"GetChildrenCount"},
-    {L"PanelWidget",        L"GetChildAt"},
-    {L"PanelWidget",        L"GetChildIndex"},
-    // The switcher itself (placement).
-    {L"WidgetSwitcher",     L"SetActiveWidgetIndex"},
-    {L"WidgetSwitcher",     L"GetActiveWidgetIndex"},
-    {L"WidgetSwitcher",     L"GetNumWidgets"},
-    // Typed adds (each panel type has its own; cheaper than AddChild where it exists).
-    {L"Overlay",            L"AddChildToOverlay"},
-    {L"HorizontalBox",      L"AddChildToHorizontalBox"},
-    {L"CanvasPanel",        L"AddChildToCanvas"},
-    // The row's own widgets.
-    {L"Image",              L"SetBrushFromMaterial"},
-    {L"Image",              L"SetBrushFromTexture"},
-    {L"Image",              L"SetBrushTintColor"},
-    {L"Image",              L"SetBrushSize"},
-    {L"SizeBox",            L"SetHeightOverride"},
-    {L"SizeBox",            L"SetWidthOverride"},
-    // Chrome.
-    {L"EditableTextBox",    L"SetText"},
-    {L"EditableTextBox",    L"GetText"},
-    {L"ScrollBox",          L"SetScrollOffset"},
-    {L"ScrollBox",          L"GetScrollOffset"},
-    {L"ScrollBox",          L"ScrollToEnd"},
-    // Slot setters (alignment-driven layout, no offset math).
-    {L"OverlaySlot",        L"SetHorizontalAlignment"},
-    {L"OverlaySlot",        L"SetVerticalAlignment"},
-    {L"OverlaySlot",        L"SetPadding"},
-    {L"HorizontalBoxSlot",  L"SetSize"},
-    {L"HorizontalBoxSlot",  L"SetPadding"},
-    {L"HorizontalBoxSlot",  L"SetHorizontalAlignment"},
-    {L"WidgetSwitcherSlot", L"SetHorizontalAlignment"},
-    // UWidget reads the hover and geometry path needs.
-    {L"Widget",             L"IsHovered"},
-    {L"Widget",             L"GetDesiredSize"},
-    {L"Widget",             L"GetCachedGeometry"},
-    {L"Widget",             L"SetVisibility"},
-};
-
-// Classes only instantiated (no function of their own to resolve).
-constexpr const wchar_t* kClassOnly[] = {
-    L"ScrollBox", L"Overlay", L"SizeBox", L"Image", L"HorizontalBox", L"EditableTextBox",
-    L"CanvasPanel", L"WidgetSwitcher", L"UserWidget", L"WidgetTree", L"TextBlock",
-};
+#include "native_ui_probe_table.inc"
 
 // The style donors, with the class each is expected on. The question is whether they are
 // resident and non-null at main-menu time: the styling rule is fail-closed, so a null donor
@@ -527,14 +481,14 @@ void Rung1Begin(void* menu) {
     }
     // Outered to the switcher. The Outer does not root it (the panel's Slots array does); it keeps
     // the lifetime question in one place.
-    void* root = E::SpawnUObject(R::FindClass(P::name::UserWidgetClass), g_switcher);
-    void* tree = root ? E::SpawnUObject(R::FindClass(P::name::WidgetTreeClass), root) : nullptr;
+    void* root = OS::SpawnObject(R::FindClass(P::name::UserWidgetClass), g_switcher);
+    void* tree = root ? OS::SpawnObject(R::FindClass(P::name::WidgetTreeClass), root) : nullptr;
     // The root is a UOverlay, the browser's real shape (a scrim image and content), so a deeper
     // hand-built tree failing to lay out is itself the finding.
-    void* ovl  = tree ? E::SpawnUObject(R::FindClass(L"Overlay"), tree) : nullptr;
-    void* sbox = ovl ? E::SpawnUObject(R::FindClass(L"SizeBox"), ovl) : nullptr;
-    void* img  = sbox ? E::SpawnUObject(R::FindClass(L"Image"), sbox) : nullptr;
-    void* txt  = ovl ? E::SpawnUObject(R::FindClass(P::name::TextBlockClass), ovl) : nullptr;
+    void* ovl  = tree ? OS::SpawnObject(R::FindClass(L"Overlay"), tree) : nullptr;
+    void* sbox = ovl ? OS::SpawnObject(R::FindClass(L"SizeBox"), ovl) : nullptr;
+    void* img  = sbox ? OS::SpawnObject(R::FindClass(L"Image"), sbox) : nullptr;
+    void* txt  = ovl ? OS::SpawnObject(R::FindClass(P::name::TextBlockClass), ovl) : nullptr;
     if (!root || !tree || !ovl || !sbox || !img || !txt) {
         UE_LOGE("[native_ui_probe] RUNG1/2 SpawnObject failed (root=%p tree=%p overlay=%p "
                 "sizeBox=%p image=%p txt=%p)", root, tree, ovl, sbox, img, txt);

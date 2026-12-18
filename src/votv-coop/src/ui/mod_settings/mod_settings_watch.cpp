@@ -1,0 +1,214 @@
+// ui/mod_settings/mod_settings_watch.cpp -- the process-event observers that follow the game's Settings button, the mod's rows and
+// the game's Apply, Back and Reset buttons, and the frame-tail hook that registers them. See ui/mod_settings/mod_settings.h.
+//
+// Every handler below is the target of a widget delegate, which the engine dispatches through ProcessEvent: the always-on detour
+// calls a post observer after the Blueprint body, so the script gate is never held for this feature (a hold taxes every Blueprint
+// call of every player, in a session or not). Every callback runs on the game thread, so the section, the stage and the events are
+// touched with no lock.
+
+#include "ui/mod_settings/mod_settings.h"
+
+#include "mod_settings_detail.h"
+
+#include "ui/native_screen.h"
+#include "ue_wrap/core/field_io.h"
+#include "ue_wrap/core/game_thread.h"
+#include "ue_wrap/core/log.h"
+#include "ue_wrap/core/reflection.h"
+#include "ue_wrap/core/reflection_props.h"
+#include "ue_wrap/facts/function_row.h"
+
+#include <chrono>
+#include <cstdint>
+
+namespace ui::mod_settings {
+namespace detail {
+namespace {
+
+namespace GT = ue_wrap::game_thread;
+namespace R  = ue_wrap::reflection;
+namespace NS = ui::native_screen;
+
+UE_FACT_FN(kMsOpen, "mod_settings", L"ui_menu_C",
+           L"BndEvt__button_Settings_K2Node_ComponentBoundEvent_6_OnButtonClickedEvent__DelegateSignature", Declared);
+UE_FACT_FN(kMsApply, "mod_settings", L"ui_settings_C",
+           L"BndEvt__button_apply_K2Node_ComponentBoundEvent_2_OnButtonClickedEvent__DelegateSignature", Declared);
+UE_FACT_FN(kMsExit, "mod_settings", L"ui_settings_C",
+           L"BndEvt__button_exit_K2Node_ComponentBoundEvent_0_OnButtonClickedEvent__DelegateSignature", Declared);
+UE_FACT_FN(kMsReset, "mod_settings", L"ui_settings_C",
+           L"BndEvt__button_reset_K2Node_ComponentBoundEvent_3_OnButtonClickedEvent__DelegateSignature", Declared);
+UE_FACT_FN(kMsCheck, "mod_settings", L"uicomp_settingsSlot_C",
+           L"BndEvt__CheckBox_vres_K2Node_ComponentBoundEvent_1_OnCheckBoxComponentStateChanged__DelegateSignature", Declared);
+UE_FACT_FN(kMsFloatSlider, "mod_settings", L"uicomp_settingsSlot_C",
+           L"BndEvt__slider_v_flo_K2Node_ComponentBoundEvent_3_OnFloatValueChangedEvent__DelegateSignature", Declared);
+UE_FACT_FN(kMsCombo, "mod_settings", L"uicomp_settingsSlot_C",
+           L"BndEvt__ui_settingsSlot_comboBox_dropbox_K2Node_ComponentBoundEvent_8_OnSelectionChangedEvent__DelegateSignature",
+           Declared);
+UE_FACT_FN(kMsText, "mod_settings", L"uicomp_settingsSlot_C",
+           L"BndEvt__ui_settingsSlot_textbox_K2Node_ComponentBoundEvent_13_OnEditableTextBoxCommittedEvent__DelegateSignature",
+           Declared);
+UE_FACT_FN(kMsValueBox, "mod_settings", L"uicomp_settingsSlot_C",
+           L"BndEvt__ui_settingsSlot_textbox_value_K2Node_ComponentBoundEvent_4_OnEditableTextBoxCommittedEvent__DelegateSignature",
+           Declared);
+
+// ESelectInfo::Direct: a selection made by a call, as the combo's own SetSelectedOption makes. The game's handler for it ignores
+// the same value; ours does too, so filling a row stages nothing.
+constexpr uint8_t kSelectDirect = 3;
+
+const char* g_failure = nullptr;
+
+// Where the combo handler's SelectionType parameter sits in the frame; read when the observer is registered, and an observer whose
+// handler has no such parameter is not registered at all (it would stage every fill).
+int32_t g_selectionOff = -1;
+
+// The Settings button of a ui_menu_C was pressed (the main menu's, or the pause menu's own): the handler has run, so the screen the
+// menu holds has started and is the one shown. Its rows are added then, once per screen, and filled from the config at every press.
+void OnOpenPost(void* self, void* /*function*/, void* /*params*/) {
+    ++Ev().startSeq;
+    void* screen = self ? NS::DonorField(self, L"umg_settings") : nullptr;
+    if (!screen) {
+        UE_LOGW("%s: the menu %p that opened Settings holds no umg_settings: no sections", kTag, self);
+        return;
+    }
+    Section& s = Sec();
+    if (s.built && s.settings.Is(screen)) {
+        OnOpen();   // start() copied the game's saved settings in again; our rows are filled from theirs
+        return;
+    }
+    s = Section();
+    DropStage();
+    // The screen collects its rows a moment after it is made; a press that comes before that leaves the sections to the next one.
+    if (ue_wrap::field_io::ArrayPropertyNum(screen, L"sliders") <= 0) {
+        UE_LOGW("%s: the screen %p had not collected its rows at the press: no sections yet", kTag, screen);
+        return;
+    }
+    const char* why = "";
+    if (!Make(screen, &why)) {
+        g_failure = why;
+        UE_LOGE("%s: the sections were not built: %s", kTag, why);
+        return;
+    }
+    g_failure = nullptr;
+    OnOpen();
+}
+
+void OnRowPost(void* self, void* /*function*/, void* /*params*/) {
+    const int i = RowOfSlot(self);
+    if (i >= 0) OnChange(static_cast<size_t>(i));   // a negative index is one of the game's own rows
+}
+
+void OnComboPost(void* self, void* /*function*/, void* params) {
+    const int i = RowOfSlot(self);
+    if (i < 0 || !params) return;
+    if (static_cast<const uint8_t*>(params)[g_selectionOff] == kSelectDirect) return;
+    OnChange(static_cast<size_t>(i));
+}
+
+void OnApplyPost(void* self, void* /*function*/, void* /*params*/) {
+    if (Sec().settings.Is(self)) OnApply();
+}
+void OnExitPost(void* self, void* /*function*/, void* /*params*/) {
+    if (Sec().settings.Is(self)) OnBack();
+}
+void OnResetPost(void* self, void* /*function*/, void* /*params*/) {
+    if (Sec().settings.Is(self)) OnReset();
+}
+
+// One observer: Pending until its class is loaded and the registration is made, then Live, or Dead for good.
+enum class State : uint8_t { Pending, Live, Dead };
+struct W {
+    const ue_wrap::facts::Function& row;
+    const char*                     label;
+    GT::ProcessEventObserverFn      cb;
+    State                           state = State::Pending;
+};
+
+W g_w[] = {
+    {kMsOpen,        "ui_menu_C.button_Settings",           &OnOpenPost},
+    {kMsApply,       "ui_settings_C.button_apply",          &OnApplyPost},
+    {kMsExit,        "ui_settings_C.button_exit",           &OnExitPost},
+    {kMsReset,       "ui_settings_C.button_reset",          &OnResetPost},
+    {kMsCheck,       "uicomp_settingsSlot_C.checkbox",      &OnRowPost},
+    {kMsFloatSlider, "uicomp_settingsSlot_C.float slider",  &OnRowPost},
+    {kMsCombo,       "uicomp_settingsSlot_C.combo",         &OnComboPost},
+    {kMsText,        "uicomp_settingsSlot_C.text box",      &OnRowPost},
+    {kMsValueBox,    "uicomp_settingsSlot_C.value box",     &OnRowPost},
+};
+
+// The classes are loaded with the game's menu, a little after the mod starts: the registration is tried once a second, at most this
+// many times, and what is still unresolved then is dead (said, and the drill's INVALID names it). A class that is not loaded costs
+// one walk of the object array, so a try stops at the first one that is missing.
+constexpr int64_t kTryEveryMs = 1000;
+constexpr int     kMaxTries = 300;
+
+bool    g_installed = false;
+int     g_tries = 0;
+int64_t g_nextTryMs = 0;
+
+int64_t NowMs() {
+    return std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::steady_clock::now().time_since_epoch()).count();
+}
+
+void Kill(W& w, const char* why) {
+    w.state = State::Dead;
+    UE_LOGE("%s: observer '%s' NOT live: %s", kTag, w.label, why);
+}
+
+void InstallOne(W& w, void* cls) {
+    const ue_wrap::facts::Resolved fn = ue_wrap::facts::ResolveOn(w.row, cls);
+    if (!fn) return Kill(w, "the class has no such function");
+    if (w.cb == &OnComboPost) {
+        g_selectionOff = R::FindParamOffset(fn.Fn(), L"SelectionType");   // deslop: allow raw-string -- a reflected name of the game's own widget, never shown
+        if (g_selectionOff < 0) return Kill(w, "the handler has no SelectionType parameter, so a fill could not be told from a choice");
+    }
+    if (!GT::RegisterPostObserver(fn, w.cb)) return Kill(w, "the observer table is full");
+    w.state = State::Live;
+    UE_LOGI("%s: observer '%s' live", kTag, w.label);
+}
+
+// Asked once per frame tail until every observer has settled; throttled to one try a second and bounded.
+void TryInstall() {
+    const int64_t now = NowMs();
+    if (now < g_nextTryMs) return;
+    g_nextTryMs = now + kTryEveryMs;
+    ++g_tries;
+    bool pending = false;
+    for (W& w : g_w) {
+        if (w.state != State::Pending) continue;
+        void* cls = R::FindClass(w.row.Class());
+        if (!cls) {
+            pending = true;
+            break;
+        }
+        InstallOne(w, cls);
+    }
+    if (pending && g_tries >= kMaxTries) {
+        for (W& w : g_w)
+            if (w.state == State::Pending) Kill(w, "its class did not load in the tries given");
+        pending = false;
+    }
+    if (!pending) g_installed = true;
+}
+
+}  // namespace
+}  // namespace detail
+
+void OnFrameTail() {
+    if (!detail::g_installed) detail::TryInstall();
+}
+
+WatchState Watches(const char** deadWhich) {
+    bool pending = false;
+    for (const detail::W& w : detail::g_w) {
+        if (w.state == detail::State::Pending) pending = true;
+        else if (w.state == detail::State::Dead) {
+            *deadWhich = w.label;
+            return WatchState::Dead;
+        }
+    }
+    return pending ? WatchState::Pending : WatchState::Live;
+}
+
+const char* BuildFailure() { return detail::g_failure; }
+
+}  // namespace ui::mod_settings

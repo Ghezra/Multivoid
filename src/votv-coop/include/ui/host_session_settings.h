@@ -34,12 +34,15 @@ void Open(const coop::session_manager::SaveChoice& choice, const std::string& se
 
 bool IsOpen();
 
+// An Open request is recorded and the screen is not up yet: the menu tick has not consumed it, or it was kept for want of a
+// page to return to or a built screen. False once the screen shows or the request expired and was dropped.
+bool OpenPending();
+
 // ---- read-only seams, for the self-check to aim at and assert on ----------------------
 //
 // They exist because the two things this window is FOR had no observer outside the pixels:
-// whether the lock row can be clicked at all (it is a hand-built `UImage`, a construct measured
-// un-hoverable by Slate, and a control of this kind has already shipped dead twice in this
-// tree), and whether pressing it actually MINTS something.
+// whether the lock row can be clicked at all (a control of this kind has already shipped dead
+// twice in this tree), and whether pressing it actually MINTS something.
 //
 // `Back` is here for the same reason it is on the hosting window: with no X on any of these
 // screens, Back and ESC are the only ways out, so the one a pointer can reach owes a driven
