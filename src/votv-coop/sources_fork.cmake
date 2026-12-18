@@ -71,6 +71,18 @@ set(VOTVCOOP_FORK_SOURCES
     src/coop/voice/repeater_voice.cpp
     src/coop/world/cave_rock_sync.cpp
     src/coop/interactables/laptop_parts.cpp
+    src/coop/player/skin_outfit.cpp
+    src/coop/comms/ping.cpp
+    src/coop/player/run_end_quit.cpp
+    src/coop/player/run_end_deliver.cpp
+    src/coop/creatures/hound_sync.cpp
+    src/coop/creatures/murderfur_sync.cpp
+    src/coop/player/level_visit_maps.cpp
+    src/coop/player/level_visit_cave.cpp
+    src/ui/key_name.cpp
+    src/ui/ping_key_pane.cpp
+    src/ui/ping_view.cpp
+    src/harness/autotest/level_visit_calls.cpp
 )
 
 # The event actors' lanes, Ghezra/Multivoid's too.

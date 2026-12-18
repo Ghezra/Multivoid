@@ -6,7 +6,7 @@
 
 #pragma once
 
-// The office tape's arms are upstream's prop_tape_drill since the 2026-12-17 merge.
+// The office tape's arms are upstream's prop_tape_drill now.
 //   photo         slot 1 pockets a paper and clicks a printer camera in the world with an empty hand: asked, refused.
 //                 With a printer camera in its hand, its click is granted, the paper taken, the capture filed for slot
 //                 1, pocketed as that photo, and slot 2 holds the same picture. Reds photo_ask_off (slot 1),

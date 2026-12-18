@@ -2,7 +2,6 @@
 # sources.cmake appends VOTVCOOP_DEV_SOURCES to VOTVCOOP_SOURCES.
 
 set(VOTVCOOP_DEV_SOURCES
-    src/coop/dev/rig_window.cpp
     src/coop/dev/force_overdestroy_test.cpp
     src/coop/dev/delivery_census_probe.cpp
     src/coop/dev/store_table_probe.cpp
@@ -42,11 +41,6 @@ set(VOTVCOOP_DEV_SOURCES
     src/coop/dev/build_identity_census.cpp
     src/coop/dev/build_identity_drill.cpp
     src/coop/dev/building_join_drill.cpp
-    src/coop/dev/building_laid_drill.cpp
-    src/coop/dev/building_laid_drill_acts_client.cpp
-    src/coop/dev/building_laid_drill_acts_host.cpp
-    src/coop/dev/building_laid_drill_client.cpp
-    src/coop/dev/building_laid_drill_host.cpp
     src/coop/dev/building_state_drill.cpp
     src/coop/dev/building_state_drill_host.cpp
     src/coop/dev/building_state_drill_client.cpp
@@ -304,7 +298,6 @@ set(VOTVCOOP_DEV_SOURCES
     src/coop/dev/notebook_drill.cpp
     src/coop/dev/camera_state_drill.cpp
     src/coop/dev/laptop_tab_drill.cpp
-    src/coop/dev/laptop_part_drill.cpp
     src/coop/dev/laptop_tab_drill_steps.cpp
     src/coop/dev/sat_console_drill.cpp
     src/coop/dev/sat_console_drill_holds.cpp
@@ -434,7 +427,6 @@ set(VOTVCOOP_DEV_SOURCES
     src/coop/dev/pi0_selftest.cpp
     src/coop/dev/frame_gaps.cpp
     src/coop/dev/perf_probe.cpp
-    src/coop/dev/perf_sweep.cpp
     src/coop/dev/input_focus_probe.cpp
     src/coop/dev/leak_probe.cpp
     src/coop/dev/heap_probe.cpp
@@ -524,7 +516,6 @@ set(VOTVCOOP_DEV_SOURCES
     src/coop/dev/director/director_run.cpp
     src/coop/dev/director/container_take_probe.cpp
     src/coop/dev/director/grab_race_probe.cpp
-    src/coop/dev/director/rest_tool_probe.cpp
     src/coop/dev/director/dup_verifier.cpp
     src/coop/dev/director/container_take_judge.cpp
     src/coop/dev/director/door_approach.cpp
@@ -538,7 +529,6 @@ set(VOTVCOOP_DEV_SOURCES
     src/coop/dev/weather_probe.cpp
     src/coop/dev/freecam.cpp
     src/coop/dev/flashlight_setup.cpp
-    src/coop/dev/hang_watch.cpp
     src/coop/dev/pos_hud.cpp
     src/coop/dev/restore_vitals.cpp
     src/coop/dev/vitals_keepalive.cpp
@@ -556,112 +546,13 @@ set(VOTVCOOP_DEV_SOURCES
     src/coop/dev/pi3_arms.cpp
     src/coop/dev/pi3_drill.cpp
     src/coop/dev/native_spawn_probe.cpp
-    src/coop/dev/prop_accuracy_drill.cpp
-    src/coop/dev/prop_census_drift.cpp
-    src/coop/dev/hunger_sleep_probe.cpp
-    src/coop/dev/beer_probe.cpp
-    src/coop/dev/progress_probe.cpp
-    src/coop/dev/laptopboot_probe.cpp
-    src/coop/dev/satlog_probe.cpp
-    src/coop/dev/hallfood_probe.cpp
-    src/coop/dev/lightsave_probe.cpp
-    src/coop/dev/cremdoor_probe.cpp
-    src/coop/dev/deskneedle_probe.cpp
-    src/coop/dev/satpanels_drill.cpp
-    src/coop/dev/halluc_probe.cpp
-    src/coop/dev/week2_drill.cpp
-    src/coop/dev/week3_drill.cpp
-    src/coop/dev/week4_drill.cpp
-    src/coop/dev/week5_drill.cpp
-    src/coop/dev/week6_drill.cpp
-    src/coop/dev/gravgun_drill.cpp
-    src/coop/dev/radar_probe.cpp
-    src/coop/dev/entity_probe.cpp
-    src/coop/dev/entity_probe_01.cpp
-    src/coop/dev/entity_probe_02.cpp
-    src/coop/dev/entity_probe_03.cpp
-    src/coop/dev/entity_probe_04.cpp
-    src/coop/dev/entity_probe_05.cpp
-    src/coop/dev/entity_probe_06.cpp
-    src/coop/dev/entity_probe_07.cpp
-    src/coop/dev/entity_probe_08.cpp
-    src/coop/dev/entity_probe_09.cpp
-    src/coop/dev/entity_probe_10.cpp
-    src/coop/dev/entity_probe_11.cpp
-    src/coop/dev/entity_probe_12.cpp
-    src/coop/dev/entity_probe_13.cpp
-    src/coop/dev/entity_probe_14.cpp
-    src/coop/dev/entity_probe_15.cpp
-    src/coop/dev/entity_probe_16.cpp
-    src/coop/dev/entity_probe_17.cpp
-    src/coop/dev/entity_probe_18.cpp
-    src/coop/dev/entity_probe_19.cpp
-    src/coop/dev/entity_probe_20.cpp
-    src/coop/dev/entity_probe_22.cpp
-    src/coop/dev/entity_probe_23.cpp
-    src/coop/dev/entity_probe_24.cpp
-    src/coop/dev/entity_probe_25.cpp
-    src/coop/dev/entity_probe_26.cpp
-    src/coop/dev/entity_probe_27.cpp
-    src/coop/dev/entity_probe_28.cpp
-    src/coop/dev/entity_probe_29.cpp
-    src/coop/dev/entity_probe_30.cpp
-    src/coop/dev/entity_probe_31.cpp
-    src/coop/dev/entity_probe_32.cpp
-    src/coop/dev/entity_probe_33.cpp
-    src/coop/dev/entity_probe_34.cpp
-    src/coop/dev/prop_sweep_verify.cpp
-    src/coop/dev/cleansound_drill.cpp
-    src/coop/dev/sit_probe.cpp
-    src/coop/dev/join_stall_probe.cpp
-    src/coop/dev/kdisc_watch.cpp
-    src/coop/dev/kfollow_probe.cpp
-    src/coop/dev/blood_probe.cpp
-    src/coop/dev/lift_probe.cpp
-    src/coop/dev/event_probe.cpp
     src/coop/dev/vent_probe.cpp
-    src/coop/dev/kdress_probe.cpp
-    src/coop/dev/hit_probe.cpp
-    src/coop/dev/flood_probe.cpp
-    src/coop/dev/disceject_probe.cpp
-    src/coop/dev/ufo_probe.cpp
-    src/coop/dev/roomba_probe.cpp
-    src/coop/dev/sky_tp_probe.cpp
-    src/coop/dev/poster_probe.cpp
-    src/coop/dev/miner_probe.cpp
-    src/coop/dev/foam_probe.cpp
-    src/coop/dev/cover_probe.cpp
-    src/coop/dev/item_trip_probe.cpp
-    src/coop/dev/cookpad_probe.cpp
-    src/coop/dev/binput_probe.cpp
-    src/coop/dev/dial_probe.cpp
     src/coop/dev/clump_drill.cpp
     src/coop/dev/clump_probe.cpp
     src/coop/dev/clump_probe_rain.cpp
     src/coop/dev/deskaudio_probe.cpp
-    src/coop/dev/grime_census.cpp
-    src/coop/dev/dingus_probe.cpp
-    src/coop/dev/slip_probe.cpp
-    src/coop/dev/reelspam_probe.cpp
-    src/coop/dev/firedmg_probe.cpp
-    src/coop/dev/carry_probe.cpp
-    src/coop/dev/door_census.cpp
-    src/coop/dev/genp_probe.cpp
-    src/coop/dev/deathhand_probe.cpp
     src/coop/dev/blackfog_probe.cpp
-    src/coop/dev/droneunhook_probe.cpp
     src/coop/dev/clean_drill.cpp
-    src/coop/dev/kgamer_probe.cpp
-    src/coop/dev/kprint_probe.cpp
-    src/coop/dev/kwheel_probe.cpp
-    src/coop/dev/rack_record_probe.cpp
-    src/coop/dev/battery_probe.cpp
-    src/coop/dev/issue42_probe.cpp
-    src/coop/dev/subclass_probe.cpp
-    src/coop/dev/wall_fill_probe.cpp
-    src/coop/dev/wall_preview_probe.cpp
-    src/coop/dev/tower_poof_probe.cpp
-    src/coop/dev/puppet_blast_probe.cpp
     src/coop/dev/drive_box_drill.cpp
     src/coop/dev/bulk_record_drill.cpp
     src/coop/dev/bulk_record_drill_put.cpp
@@ -713,10 +604,6 @@ set(VOTVCOOP_DEV_SOURCES
     src/coop/dev/kdress_drill_host_arms.cpp
     src/coop/dev/kdress_drill_client.cpp
     src/coop/dev/kdress_drill_client_arms.cpp
-    src/coop/dev/menu_spawn_drive.cpp
-    src/coop/dev/hostmove_probe.cpp
-    src/coop/dev/rejoininv_probe.cpp
-    src/coop/dev/atvspawn_probe.cpp
     src/coop/dev/bucket_drill.cpp
     src/coop/dev/bucket_drill_stage.cpp
     src/coop/dev/bucket_drill_calendar.cpp
@@ -730,7 +617,6 @@ set(VOTVCOOP_DEV_SOURCES
     src/coop/dev/bucket_drill_alc.cpp
     src/coop/dev/bucket_drill_watch.cpp
     src/coop/dev/ragdoll_body_drill.cpp
-    src/coop/dev/ragdoll_body_drill_outfit.cpp
     src/coop/dev/ragdoll_body_drill_asset.cpp
     src/coop/dev/ragdoll_body_drill_cost.cpp
     src/coop/dev/ragdoll_body_drill_drive.cpp
@@ -759,7 +645,6 @@ set(VOTVCOOP_DEV_SOURCES
     src/coop/dev/bury_mound_walk.cpp
     src/coop/dev/bury_probe.cpp
     src/coop/dev/window_drill.cpp
-    src/coop/dev/window_drill_hand.cpp
     src/coop/dev/window_drill_signature.cpp
     src/coop/dev/window_probe.cpp
     src/coop/dev/window_probe_order.cpp
@@ -810,8 +695,6 @@ set(VOTVCOOP_DEV_SOURCES
     src/coop/dev/prop_act_port_drill_curio.cpp
     src/coop/dev/prop_act_port_drill_critter.cpp
     src/coop/dev/pd_measure.cpp
-    src/coop/dev/camera_lane_drill.cpp
-    src/coop/dev/photo_tape_drill.cpp
 )
 # The list past the 800-line cap goes on in its sibling.
 include(${CMAKE_CURRENT_LIST_DIR}/sources_dev_2.cmake)

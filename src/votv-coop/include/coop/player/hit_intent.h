@@ -8,12 +8,11 @@
 // struck point. A creature's and a piece's call is cancelled: their end state stays the host's. A prop's call runs and the intent carries a swing sequence: the host
 // elects the sender the prop's syncer, as for a throw.
 //
-// The host queues a client's intents (cap 8, a pace of 4 then 2 a second; a fun gun's, sent while one is held, in their own queue of 32 at 24 then 20 a
-// second), captures the sender's eye and newest
-// aim from its puppet at arrival, and serves one head a tick through coop/player/hit_judge: the held item, the sender
-// alive, the reach, the facing, the sight and the point on the target (a creature's and a prop's: near its origin; a piece's:
-// the swing's own line trace strikes it there). A creature's or a piece's pass runs its own addDamage with a null damager; a
-// refused swing at a prop makes the host stream the prop's own pose back. A refusal is counted and said once. Game thread.
+// The host queues a client's intents (cap 8, 4 then 2 a second; a held fun gun's in a queue of 32 at 24 then 20 a second),
+// captures the sender's eye and newest aim from its puppet at arrival, and serves one head a tick through coop/player/hit_judge:
+// the held item, the sender alive, the reach, the facing, the sight and the point on the target (a creature's and a prop's:
+// near its origin; a piece's: the swing's own line trace strikes it there). A creature's or a piece's pass runs its own
+// addDamage with a null damager; a refused swing at a prop streams the prop's own pose back. A refusal is counted and said once.  Game thread.
 
 #pragma once
 

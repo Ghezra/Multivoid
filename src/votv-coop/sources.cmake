@@ -36,7 +36,6 @@ set(VOTVCOOP_SOURCES
     src/coop/player/peer_ragdoll_asset.cpp
     src/coop/player/client_model.cpp
     src/coop/player/skin_effects.cpp
-    src/coop/player/skin_outfit.cpp
     src/coop/player/skin_registry.cpp
     src/coop/player/local_body.cpp
     src/coop/requester_feedback/requester_feedback.cpp
@@ -59,7 +58,6 @@ set(VOTVCOOP_SOURCES
     src/coop/comms/chat_log.cpp
     src/coop/comms/chat_bubbles.cpp
     src/coop/comms/peer_action_feed.cpp
-    src/coop/comms/ping.cpp
     src/coop/comms/chat_rich.cpp
     src/coop/comms/chat_rich_selftest.cpp
     src/coop/dispatch/event_feed.cpp
@@ -177,8 +175,6 @@ set(VOTVCOOP_SOURCES
     src/coop/player/shelter_spot.cpp
     src/coop/player/revive_protection.cpp
     src/coop/player/run_end_travel.cpp
-    src/coop/player/run_end_quit.cpp
-    src/coop/player/run_end_deliver.cpp
     src/coop/player/leave_in_event.cpp
     src/coop/player/vidcam_hint.cpp
     src/coop/player/skin_preview.cpp
@@ -205,8 +201,6 @@ set(VOTVCOOP_SOURCES
     src/coop/creatures/walker_target_rule_selftest.cpp
     src/coop/creatures/creature_hit.cpp
     src/coop/creatures/hit_target_creature.cpp
-    src/coop/creatures/hound_sync.cpp
-    src/coop/creatures/murderfur_sync.cpp
     src/coop/creatures/npc_pose_drive.cpp
     src/coop/creatures/npc_pose_host.cpp
     src/coop/creatures/npc_ride.cpp
@@ -370,8 +364,6 @@ set(VOTVCOOP_SOURCES
     src/coop/player/sleep_sync.cpp
     src/coop/player/nightmare_roll.cpp
     src/coop/player/level_visit.cpp
-    src/coop/player/level_visit_maps.cpp
-    src/coop/player/level_visit_cave.cpp
     src/coop/player/level_visit_sky.cpp
     src/coop/creatures/wisp_attack_sync.cpp
     src/coop/creatures/wisp_grab_hold.cpp
@@ -403,8 +395,6 @@ set(VOTVCOOP_SOURCES
     src/coop/voice/radio_fx.cpp
     src/coop/voice/jam.cpp
     src/ui/voice_icons.cpp
-    src/ui/key_name.cpp
-    src/ui/ping_key_pane.cpp
     src/ui/voice_panel.cpp
     src/ui/voice_panel_players.cpp
   src/coop/dev/floppy_selftest.cpp
@@ -482,7 +472,6 @@ set(VOTVCOOP_SOURCES
     src/ui/loading_screen.cpp
     src/ui/console.cpp
     src/ui/hud.cpp
-    src/ui/ping_view.cpp
     src/ui/net_stats_panel.cpp
     src/ui/chat_input.cpp
     src/ui/chat_view.cpp
@@ -655,7 +644,6 @@ set(VOTVCOOP_SOURCES
     src/harness/autotest/autotest_prop_props.cpp
     src/harness/autotest/autotest_nightmare.cpp
     src/harness/autotest/autotest_level_visit.cpp
-    src/harness/autotest/level_visit_calls.cpp
     src/harness/autotest/autotest_ufo.cpp
     src/harness/autotest/autotest_orb.cpp
     src/harness/autotest/autotest_sky_tp.cpp
