@@ -1,8 +1,8 @@
 // coop/config/config_registry_rows_dev_client_loop.inc -- the [dev] red arms of the client loops that put a copy back
 // (the alarm's replay, the media device's open, the coordinate tower's retract, the Omega camera's put-back, the car
-// charger's cord): one CFG_FLAG each, named for its lane, where one VOTVCOOP_DEV_REFUSE list stood before. Each set
+// charger's cord): one CFG_FLAG each, named for its lane, where one shared env list of arm names stood before. Each set
 // arm skips (or undoes) the one call its loop makes, as the game itself might, and every refusal is counted on one
-// "[REFUSE] <arm>" line, so a run shows how often the loop asked again. Included by
+// refusal line naming its arm, so a run shows how often the loop asked again. Included by
 // config_registry_rows_dev_siblings.inc, so each row keeps its place in every expansion of the list. The entry forms
 // are config_registry_rows.inc's.
 

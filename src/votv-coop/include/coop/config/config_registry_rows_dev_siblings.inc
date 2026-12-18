@@ -147,5 +147,5 @@
 // The server browser's resize drill: its own file, one concept.
 #include "coop/config/config_registry_rows_dev_browser_resize.inc"
 // The client loops' red arms (alarm, media, fuse tower, Omega camera, car charger cord): one CFG_FLAG each, where
-// one VOTVCOOP_DEV_REFUSE list stood.
+// one shared env list of arm names stood.
 #include "coop/config/config_registry_rows_dev_client_loop.inc"
