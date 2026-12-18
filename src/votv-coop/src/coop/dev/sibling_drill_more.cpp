@@ -6,8 +6,10 @@
 #include "coop/element/registry.h"
 #include "coop/player/players_registry.h"
 #include "coop/props/prop_act_state.h"
+#include "coop/props/prop_pry_sync.h"
 #include "coop/world/explosion_sync.h"
 #include "ue_wrap/actors/prop_fire.h"
+#include "ue_wrap/actors/prop_flags.h"
 #include "ue_wrap/core/call.h"
 #include "ue_wrap/core/log.h"
 #include "ue_wrap/core/reflection.h"
@@ -215,6 +217,36 @@ bool ReadOmegas(void* a, State& s) { return ReadBorn(a, L"kerfurOmega_col_gamer_
 constexpr const char* kArgWhat = "the host's shrimp size set to 3: the host's before, now, and the client's";
 constexpr const char* kFireWhat = "the host's light: burning, the host's before, now, and the client's";
 
+// fixture: the basement's secret wall, a jointed prop, laid by the host and set static as the placed one is, its health
+// at 1; the client swings a crowbar from its hand at its copy (the host's judge caps the damage at the crowbar's). The host's copy takes it and breaks, and its joints free the client's copy too.
+// v0 the copy is freed (no longer static).
+void FixturePrep(void* w) {
+    ue_wrap::prop::CallSetPropProps(w, true, false, false, false);
+    const int32_t off = R::FindPropertyOffset(R::ClassOf(w), L"health");   // one swing's worth: a crowbar's hit is capped
+    if (off >= 0) *reinterpret_cast<float*>(static_cast<char*>(w) + off) = 1.f;
+}
+bool SwingAt(void* w) {
+    void* const me = coop::players::Registry::Get().Local();
+    FVector at{};
+    E::TryGetActorLocation(w, at);
+    ue_wrap::ParamFrame f(w && me ? R::FindDispatchFunctionCached(R::ClassOf(w), L"addDamage") : nullptr);
+    return f.valid() && f.Set<void*>(L"actor", me) && f.Set<float>(L"damage", 1000.f) &&
+           ue_wrap::hit_result::Write(f, L"hit", w, E::RootComponentOf(w), at) && ue_wrap::Call(w, f);
+}
+// v0 the copy is freed (no longer static), v1 its joints broken, as this peer's pry lane records them.
+bool ReadFreed(void* w, State& s) {
+    if (!w) return false;
+    s.v[0] = ue_wrap::prop::IsStatic(w) ? 0.f : 1.f;
+    int broken = 0;
+    for (unsigned m = coop::prop_pry_sync::JointMask(w); m; m &= m - 1) ++broken;
+    s.v[1] = static_cast<float>(broken);
+    return true;
+}
+// The host's own copy broke (the red breaks the client's alone), and the client's copy took its joints.
+bool JudgeFreed(const State& before, const State& now, const State& client) {
+    return before.v[1] == 0.f && now.v[1] >= 1.f && client.v[0] == 1.f && client.v[1] >= 1.f;
+}
+
 // boar: the host's gray boar, laid before slot 1's puppet, steers at the nearest player: its camera reads are answered with the
 // client's body (v0 the host's count of such answers; the client's read is 0).
 bool ReadCamAnswers(void*, State& s) {
@@ -314,6 +346,9 @@ const Arm kMore[] = {
     {"fire_prop", L"prop_C", nullptr, &ReadBurning, &JudgeLit, kFireWhat, nullptr, nullptr, nullptr, &HostLight},
     {"gamer", L"prop_kerfurOmega_col_gamer_C", &TurnOnGamer, &ReadOmegas, &JudgeConverted,
      "the client's turn-on: gamer Omegas by it shared, own, the prop there; the host's before, now, and the client's"},
+    {"fixture", L"prop_basementSecretWall_C", &SwingAt, &ReadFreed, &JudgeFreed,
+     "the client's swing at the secret wall: freed, joints broken; the host's before, now, and the client's", &FixturePrep, L"crowbar",
+     L"prop_crowbar_C"},
     {"boar", L"prop_boarGray_C", nullptr, &ReadCamAnswers, &JudgeServed,
      "the boar's camera reads answered with the client's body: the host's count before, now, and the client's"},
     {"stick_screwdriver", L"prop_screwdriver_C", nullptr, &ReadFrozen, &JudgeStuck, kStickWhat, nullptr, nullptr, nullptr,
