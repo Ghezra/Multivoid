@@ -120,9 +120,11 @@ $stage  = Join-Path $outAbs 'stage'
 if (Test-Path $stage) { Remove-Item $stage -Recurse -Force }
 New-Item -ItemType Directory -Path (Join-Path $stage 'mod/dlls') -Force | Out-Null
 
-Set-Content -LiteralPath (Join-Path $stage 'manifest.json') `
-            -Value (New-PackageManifest -Version $version -GameTarget $gameTarget -Build $proto) `
-            -Encoding utf8 -NoNewline
+# UTF-8 with no byte-order mark: Thunderstore refuses a manifest or changelog that starts with one, and Windows
+# PowerShell 5.1's Set-Content -Encoding utf8 writes one (PowerShell 7's does not).
+$utf8NoBom = New-Object System.Text.UTF8Encoding($false)
+[System.IO.File]::WriteAllText((Join-Path $stage 'manifest.json'),
+    (New-PackageManifest -Version $version -GameTarget $gameTarget -Build $proto), $utf8NoBom)
 Copy-Item $iconPath   (Join-Path $stage 'icon.png')
 # [fork] A Ghezra/Multivoid build (CMake's VOTVCOOP_BUILD_LINE "g") opens its README with README_fork_top.md: the
 # build is experimental, where its issues and support go, and how players and hosts move their keys over. Fork-only,
@@ -153,7 +155,7 @@ $logSections = @(foreach ($b in $logBuilds) {
     "## $(ConvertTo-PackageVersion -GameTarget $b.Game -Proto $b.N)`n`n$notes`n"
 })
 if ($logSections.Count -gt 0) {
-    Set-Content -LiteralPath (Join-Path $stage 'CHANGELOG.md') -Value ($logSections -join "`n") -Encoding utf8 -NoNewline
+    [System.IO.File]::WriteAllText((Join-Path $stage 'CHANGELOG.md'), ($logSections -join "`n"), $utf8NoBom)
 }
 # LICENSE (bare MIT since 2026-08-30 -- the scope notes moved out so GitHub's
 # license detection reads it) + THIRD-PARTY-NOTICES.md (the statically-linked/
@@ -239,7 +241,20 @@ if ($Pak.Count -gt 0) {
 $zipName = Get-PackageZipName -Version $version
 $zipPath = Join-Path $outAbs $zipName
 if (Test-Path $zipPath) { Remove-Item $zipPath -Force }
-Compress-Archive -Path (Join-Path $stage '*') -DestinationPath $zipPath -CompressionLevel Optimal
+# Entry names with forward slashes, as the zip format specifies: Windows PowerShell 5.1's Compress-Archive writes
+# backslashes (mod\dlls\main.dll), which unzip tools and mod managers may read as one file name; PowerShell 7's does not.
+Add-Type -AssemblyName System.IO.Compression, System.IO.Compression.FileSystem
+$stageRoot = (Resolve-Path -LiteralPath $stage).Path.TrimEnd('\', '/')
+$zip = [System.IO.Compression.ZipFile]::Open($zipPath, [System.IO.Compression.ZipArchiveMode]::Create)
+try {
+    Get-ChildItem -LiteralPath $stageRoot -Recurse -File | ForEach-Object {
+        $entry = $_.FullName.Substring($stageRoot.Length + 1).Replace('\', '/')
+        [void][System.IO.Compression.ZipFileExtensions]::CreateEntryFromFile($zip, $_.FullName, $entry,
+            [System.IO.Compression.CompressionLevel]::Optimal)
+    }
+} finally {
+    $zip.Dispose()
+}
 
 # --- Verify the WRITTEN zip, not the staged tree ---------------------------
 # The payload sha is handed in so the check is EXACT: a presence-by-name gate cannot
