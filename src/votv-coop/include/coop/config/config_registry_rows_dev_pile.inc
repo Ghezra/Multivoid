@@ -147,6 +147,10 @@ CFG_FLAG(event_replay_drill, "event_replay_drill", "dev", false, "VOTVCOOP_EVENT
 CFG_FLAG(run_end_deliver_off, "run_end_deliver_off", "dev", false, "VOTVCOOP_RUN_END_DELIVER_OFF",
     "Developer red: never set. A run-ending the host's copy runs for a client (the unwise Ariral's varg) stays the host's: "
     "the host is revived and the client sees nothing, so unwise_drill must FAIL.")
+CFG_FLAG(unwise_throw, "unwise_throw", "dev", false, "VOTVCOOP_UNWISE_THROW",
+    "Drill arm (with unwise_drill, BOTH peers, no VOTVCOOP_UNWISE_FEEDER): the host places the Ariral before the client and "
+    "a varg at its feet, and the client picks the varg up and throws it with its own hand verbs, so the host must find "
+    "the thrower itself.")
 CFG_FLAG(unwise_drill, "unwise_drill", "dev", false, "VOTVCOOP_UNWISE_DRILL",
     "Drill (BOTH peers): the host spawns an unwise Ariral and runs its hit with a varg it counts as slot 1's throw "
     "(VOTVCOOP_UNWISE_FEEDER=1); the client must run the ending and the host must not ('rig: VERDICT unwise'). Red: "
@@ -154,6 +158,9 @@ CFG_FLAG(unwise_drill, "unwise_drill", "dev", false, "VOTVCOOP_UNWISE_DRILL",
 CFG_FLAG(evil_erase_off, "evil_erase_off", "dev", false, "VOTVCOOP_EVIL_ERASE_OFF",
     "Developer red: never set. Once every player has finished the Evil's ending, nothing is erased: the evil stays on "
     "the drives and the Evil stays, so evil_drill must FAIL.")
+CFG_FLAG(evil_three, "evil_three", "dev", false, "VOTVCOOP_EVIL_THREE",
+    "Drill arm (with evil_drill, all three peers): the host waits for slot 2 as well, and both clients must play and "
+    "finish the Evil's ending before the erase.")
 CFG_FLAG(evil_drill, "evil_drill", "dev", false, "VOTVCOOP_EVIL_DRILL",
     "Drill (BOTH peers): the host puts the evil signal on a drive and spawns the Evil, timed out; every player must play "
     "its ending and be revived, and then no peer may hold an evil row or an Evil ('rig: VERDICT evil'). Red: "

@@ -43,6 +43,10 @@ bool Enabled() {
     static const bool on = coop::config::ResolveFlag(::coop::config_registry::rows::evil_drill);
     return on;
 }
+bool Three() {
+    static const bool on = coop::config::ResolveFlag(::coop::config_registry::rows::evil_three);
+    return on;
+}
 
 enum class Step : uint8_t { Arm, Begin, Erase, Await, Done };
 Step     g_step = Step::Arm;
@@ -62,8 +66,17 @@ void HostEnds(RV::Outcome o, const std::string& why) {
     Next(Step::Done);
 }
 void ClientSays(const std::string& what) {
-    UE_LOGI("%sclient: %s", kHead, what.c_str());
-    DC::Say(std::string(kHead) + "c1 " + what);
+    const unsigned me = coop::players::Registry::Get().LocalPeerId();
+    UE_LOGI("%sclient %u: %s", kHead, me, what.c_str());
+    DC::Say(std::string(kHead) + "c" + std::to_string(me) + " " + what);
+}
+
+// A client's exit line, judged: it played and finished the ending and holds no evil.
+bool ExitClean(const std::string& rest) {
+    unsigned played = 0, finished = 0;
+    int rows = -1, evils = -1;
+    return std::sscanf(rest.c_str(), "played=%u finished=%u rows=%d evils=%d", &played, &finished, &rows, &evils) == 4 &&
+           played >= 1 && finished >= 1 && rows == 0 && evils == 0;
 }
 
 int LiveEvils() {
@@ -102,7 +115,9 @@ bool Stage() {
 void HostTick(coop::net::Session* s) {
     if (g_step == Step::Arm) {
         if (g_stepMs == 0) g_stepMs = ::GetTickCount64();
-        if (!coop::host_world_settle::Settled() || !s->IsSlotWorldReady(1) || !DC::SeenHas(std::string(kHead) + "c1 ready")) {
+        const bool twoReady = !Three() || (s->IsSlotWorldReady(2) && DC::SeenHas(std::string(kHead) + "c2 ready"));
+        if (!coop::host_world_settle::Settled() || !s->IsSlotWorldReady(1) || !DC::SeenHas(std::string(kHead) + "c1 ready") ||
+            !twoReady) {
             if (Expired()) HostEnds(RV::Outcome::Invalid, "the client never became ready");
             return;
         }
@@ -132,14 +147,15 @@ void HostTick(coop::net::Session* s) {
         return;
     }
     if (g_step != Step::Await) return;
-    std::string rest, host;
-    if (DC::SeenRestOf(std::string(kHead) + "c1 exit ", &rest) && DC::SeenRestOf(std::string(kHead) + "host erased ", &host)) {
-        unsigned played = 0, finished = 0;
-        int rows = -1, evils = -1, hrows = -1, hevils = -1;
-        const bool read = std::sscanf(rest.c_str(), "played=%u finished=%u rows=%d evils=%d", &played, &finished, &rows, &evils) == 4 &&
-                          std::sscanf(host.c_str(), "rows=%d evils=%d", &hrows, &hevils) == 2;
-        const bool pass = read && played >= 1 && finished >= 1 && rows == 0 && evils == 0 && hrows == 0 && hevils == 0;
-        HostEnds(pass ? RV::Outcome::Pass : RV::Outcome::Fail, "after the erase the host holds " + host + ", the client " + rest);
+    std::string rest, rest2, host;
+    const bool two = !Three() || DC::SeenRestOf(std::string(kHead) + "c2 exit ", &rest2);
+    if (DC::SeenRestOf(std::string(kHead) + "c1 exit ", &rest) && two &&
+        DC::SeenRestOf(std::string(kHead) + "host erased ", &host)) {
+        int hrows = -1, hevils = -1;
+        const bool hostClean = std::sscanf(host.c_str(), "rows=%d evils=%d", &hrows, &hevils) == 2 && hrows == 0 && hevils == 0;
+        const bool pass = hostClean && ExitClean(rest) && (!Three() || ExitClean(rest2));
+        HostEnds(pass ? RV::Outcome::Pass : RV::Outcome::Fail, "after the erase the host holds " + host + ", slot 1 " + rest +
+                                                             (Three() ? ", slot 2 " + rest2 : std::string()));
     } else if (Expired()) {
         HostEnds(RV::Outcome::Invalid, "the client never read after the erase");
     }
@@ -176,7 +192,8 @@ void ClientTick() {
 void Tick(coop::net::Session* s) {
     if (!Enabled() || !s || !s->running() || !s->connected() || g_step == Step::Done) return;
     if (s->role() == coop::net::Role::Host) HostTick(s);
-    else if (coop::players::Registry::Get().LocalPeerId() == 1) ClientTick();
+    else if (coop::players::Registry::Get().LocalPeerId() == 1 || (Three() && coop::players::Registry::Get().LocalPeerId() == 2))
+        ClientTick();
 }
 
 void OnDisconnect() {

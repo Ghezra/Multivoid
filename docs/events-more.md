@@ -261,7 +261,8 @@ play it (`EvilEnding`), a client's own Evil never judges, and each player is rev
 and says so (`EvilEndDone`). Once every player has finished (a leaver is no longer waited for), each peer erases the
 evil: the "evil" rows of its drives, drive boxes, racks and saved signals are blanked, as the drive eraser blanks a
 drive, and the Evil is destroyed, so a later evil signal can begin the event again `[V]` (`evil_drill`: the client
-played and finished it, then neither peer held an evil row or an Evil; red `evil_erase_off`, both still did).
+played and finished it, then neither peer held an evil row or an Evil; red `evil_erase_off`, both still did; with
+`evil_three` the erase waited for both clients, the last one third, and none of the three held any evil after).
 
 ## Endings run on the host's copy
 
@@ -275,8 +276,8 @@ with no revive, its sting kept off the host, and sent to that client (`RunEndDel
 its own End, revived at the KPP gate (`coop/player/run_end_deliver`). Its ending sprays vargs in a loop only a quit
 ends, and each varg's hit begins it again: the host destroys the Ariral at the ending's first End and the vargs stay
 `[V]` (`unwise_drill`, the throw counted as slot 1's by `VOTVCOOP_UNWISE_FEEDER`: diverted once, the host not revived,
-the Ariral gone, the client revived once; red `run_end_deliver_off`, the host revived). A real client's throw
-attribution is `[?]`.
+the Ariral gone, the client revived once; red `run_end_deliver_off`, the host revived); a real throw is found by the
+host itself `[V]` (`unwise_throw`: the client picked up the host's varg and threw it, the host named slot 1).
 
 ## Known limits
 

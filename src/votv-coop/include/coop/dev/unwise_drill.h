@@ -6,7 +6,8 @@
 // CLIENT: five seconds after that, says what it was delivered and revived. The host says `rig: VERDICT unwise` PASS when
 // the host's ending was diverted, it was not revived and the Ariral is gone, and the client ran the ending once and was
 // revived. Red:
-// run_end_deliver_off=1. Lines tagged [UNWISE].
+// run_end_deliver_off=1. With unwise_throw=1 the client throws a real varg the host placed at its feet. Lines tagged
+// [UNWISE].
 
 #pragma once
 

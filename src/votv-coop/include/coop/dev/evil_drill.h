@@ -5,7 +5,8 @@
 // with two seconds left, then waits for coop/world/evil_ending_sync to begin the ending and, once every player has
 // finished it, to erase. CLIENT: says ready, and after the host's erase says how often it played and finished the
 // ending and what evil it still holds. The host says `rig: VERDICT evil` PASS when the client played and finished it
-// and neither peer holds an evil row or an Evil. Red: evil_erase_off=1. Lines tagged [EVIL].
+// and neither peer holds an evil row or an Evil. With evil_three=1 slot 2 is waited for and judged too. Red:
+// evil_erase_off=1. Lines tagged [EVIL].
 
 #pragma once
 
