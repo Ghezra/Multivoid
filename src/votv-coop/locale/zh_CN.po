@@ -1269,3 +1269,6 @@ msgstr ""
 msgctxt "setting_value"
 msgid "on"
 msgstr ""
+
+msgid "Unavailable"
+msgstr "暂不可用"
