@@ -571,10 +571,12 @@ LandingJudgement JudgeRevivedLanding(const DeathSnapshot& s, float toleranceCm) 
     j.distCm = std::sqrt(dx * dx + dy * dy + dz * dz);
     // Cold path (once per verdict): the lookup is the one the revive itself ran.
     const bool bedExists = ue_wrap::sleep::NearestBed({P::name::kKPPSpawnX, P::name::kKPPSpawnY, P::name::kKPPSpawnZ}) != nullptr;
-    // An ending wakes at the gate; with a Bad Sun in the world, beside the bed (or the KPP when there is none).
+    // A death wakes beside the bed; an ending at the gate, or beside the bed under a Bad Sun (or the KPP when there is
+    // no bed).
     bool badSun = false;
     coop::weather_badsun::ReadLocalBadSun(badSun);
-    const coop::shelter_spot::Kind want = !badSun ? coop::shelter_spot::Kind::Gate
+    const bool atGate = coop::death_revive::LastReviveWasEnding() && !badSun;
+    const coop::shelter_spot::Kind want = atGate ? coop::shelter_spot::Kind::Gate
                                           : (bedExists && !coop::shelter_spot::BedLookupDisabled())
                                               ? coop::shelter_spot::Kind::Bed
                                               : coop::shelter_spot::Kind::KppFallback;

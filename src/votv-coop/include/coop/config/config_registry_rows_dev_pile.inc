@@ -166,8 +166,11 @@ CFG_FLAG(evil_drill, "evil_drill", "dev", false, "VOTVCOOP_EVIL_DRILL",
     "its ending and be revived, and then no peer may hold an evil row or an Evil ('rig: VERDICT evil'). Red: "
     "evil_erase_off.")
 CFG_FLAG(wake_at_bed, "wake_at_bed", "dev", false, "VOTVCOOP_WAKE_AT_BED",
-    "Developer red: never set. An ending's revive wakes beside the base's bed at all times, as before the gate, so the "
-    "death test's landing (it wants the KPP gate when the world holds no Bad Sun) must FAIL.")
+    "Developer red: never set. An ending's revive wakes beside the base's bed at all times, as before the gate, so an "
+    "ending drill's landing (it wants the KPP gate when the world holds no Bad Sun) must FAIL.")
+CFG_FLAG(death_wake_at_gate, "death_wake_at_gate", "dev", false, "VOTVCOOP_DEATH_WAKE_AT_GATE",
+    "Developer red: never set. The player's own death wakes at the KPP gate, as an ending does, so the death test's "
+    "landing (it wants beside the base's bed for a death) must FAIL.")
 CFG_FLAG(blink_drill, "blink_drill", "dev", false, "VOTVCOOP_BLINK_DRILL",
     "Drill (BOTH peers): the host spawns a blinking oil lamp, lit, beside itself; once it has flickered five times the client "
     "says how often its copy went dark by the host's state and by its own roll ('rig: VERDICT blink'). Red: lamp_blink_own.")

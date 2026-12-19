@@ -6,6 +6,7 @@
 #include "coop/player/level_visit.h"
 
 #include "coop/config/config.h"
+#include "coop/config/config_registry.h"
 #include "coop/net/session.h"
 #include "coop/player/revive_protection.h"
 #include "coop/player/shelter_spot.h"
@@ -71,6 +72,7 @@ std::atomic<bool>     g_seamReady{false};      // run_end_travel can cancel a ru
 // next pump task, both on the game thread.
 std::wstring g_pendingAuthorClass;
 bool         g_pendingAuthorIsLocalPawn = false;
+bool         g_lastWasEnding = false;   // the last revive answered an ending, not the player's own death
 
 // The readiness window. Every field here is ATOMIC, and not because two threads compete for it
 // in the steady state -- Tick owns them all and Tick is game-thread only -- but because the RESET
@@ -467,10 +469,15 @@ bool RunRevive(coop::net::Session& session, void* pawn) {
     //    forceGetUp (a latent delay that re-reads dead) and not wakeup (refuses while dead).
     const bool wokeUp = E::ForceMainPlayerWakeup(pawn);
 
-    // 4. Reposition: an ending is woken from at the KPP gate, the facility's checkpoint (shelter_spot::WakeSpot), or
-    //    beside the base's bed while the world holds a Bad Sun, which kills a player on the open-sky gate again. Not
-    //    spawnLocation, the transform at level start, which a long session leaves kilometres from the corpse.
-    coop::shelter_spot::Target target = coop::shelter_spot::WakeSpot(pawn);
+    // 4. Reposition: a death (the player's own death chain authored the travel) is woken from beside the base's bed
+    //    (shelter_spot::Choose). An ending (a catch, a game-over, the game closing itself: any other author) is woken
+    //    from at the KPP gate, the facility's checkpoint, or beside the bed while the world holds a Bad Sun, which kills
+    //    a player on the open-sky gate again (shelter_spot::WakeSpot). Not spawnLocation, the transform at level start,
+    //    which a long session leaves kilometres from the corpse.
+    static const bool s_deathAtGate = coop::config::ResolveFlag(coop::config_registry::rows::death_wake_at_gate);  // red
+    g_lastWasEnding = !g_pendingAuthorIsLocalPawn && !g_pendingAuthorClass.empty();
+    coop::shelter_spot::Target target = g_lastWasEnding || s_deathAtGate ? coop::shelter_spot::WakeSpot(pawn)
+                                                                         : coop::shelter_spot::Choose(pawn);
     // A death in a dimension revives where its trip set off (coop/player/level_visit), as the game's reload of it does.
     coop::level_visit::TakeDeathHome(target.x, target.y, target.z);
     g_lastTarget = target;
@@ -594,6 +601,8 @@ const char* ReviveMissing() {
 }
 
 bool ReviveAvailable() { return ReviveMissing() == nullptr; }
+
+bool LastReviveWasEnding() { return g_lastWasEnding; }
 
 void NoteRunEndSeamReady(bool ready) { g_seamReady.store(ready, std::memory_order_release); }
 

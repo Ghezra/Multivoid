@@ -37,6 +37,10 @@ void Tick(coop::net::Session& session, void* localPawn);
 // are resolved, the dead flag's offset is known and a session is live. Any thread.
 bool ReviveAvailable();
 
+// Whether the last revive answered an ending (a catch, a game-over, the game closing itself), woken from at the KPP
+// gate, rather than the player's own death, woken from beside the base's bed. Game thread.
+bool LastReviveWasEnding();
+
 // The piece ReviveAvailable lacks, in words (the verbs, the dead flag's offset, the session), or null when it is
 // available: for a caller that refuses to answer a death and must say why. Any thread.
 const char* ReviveMissing();
