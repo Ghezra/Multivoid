@@ -29,6 +29,8 @@ set(VOTVCOOP_SOURCES_UE_WRAP_1
     src/ue_wrap/core/engine_heap.cpp
     src/ue_wrap/core/hook.cpp
     src/ue_wrap/core/hook_drill.cpp
+    src/ue_wrap/core/hook_unwind.cpp
+    src/ue_wrap/core/hook_unwind_probe.asm
     src/ue_wrap/core/game_thread.cpp
     src/ue_wrap/core/game_thread_wait.cpp
     src/ue_wrap/core/walk_census.cpp

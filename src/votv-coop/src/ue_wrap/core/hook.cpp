@@ -1,5 +1,6 @@
 #include "ue_wrap/core/hook.h"
 
+#include "ue_wrap/core/hook_unwind.h"
 #include "ue_wrap/core/log.h"
 
 #include <MinHook.h>
@@ -205,6 +206,7 @@ bool Init() {
     g_live = true;
     UE_LOGI("hook: MinHook initialized%s",
             s == MH_ERROR_ALREADY_INITIALIZED ? " (already; re-arming the facade)" : "");
+    hook_unwind::RunDrill();
     return true;
 }
 
@@ -222,6 +224,10 @@ bool Install(void* target, void* detour, void** trampoline, bool followJmpImmune
         UE_LOGE("hook: MH_CreateHook(%p) failed (%s)", target, StatusName(s));
         return false;
     }
+    // A stolen call returns into the function, so an exception under it can unwind (hook_unwind.h).
+    const hook_unwind::Result home = hook_unwind::ReturnCallHome(target, *trampoline);
+    if (home == hook_unwind::Result::Rewritten) UE_LOGI("hook: %p's stolen call now returns into the function", target);
+    if (home == hook_unwind::Result::Unknown) UE_LOGW("hook: %p's stolen call left as MinHook copied it", target);
     // Make the relay follow-jmp-immune while the target is still unpatched (before the enable,
     // so thread-safe). `*trampoline` is the slot base; the relay lives inside it. Best effort: a
     // failure is logged and non-fatal (the classic relay still works absent a co-resident

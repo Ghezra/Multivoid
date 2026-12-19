@@ -71,6 +71,8 @@ add_library(minhook STATIC
     ${MINHOOK_DIR}/src/hde/hde64.c
 )
 target_include_directories(minhook PUBLIC ${MINHOOK_DIR}/include)
+# hook_unwind decodes the stolen instructions with MinHook's own disassembler.
+set_source_files_properties(src/ue_wrap/core/hook_unwind.cpp PROPERTIES INCLUDE_DIRECTORIES ${MINHOOK_DIR}/src/hde)
 
 # Dear ImGui (MIT, vendored as git submodule, pinned v1.92.9 since 2026-07-30 --
 # 1.92's ImFont/ImFontBaked split IS the dynamic atlas; see
