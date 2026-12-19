@@ -167,6 +167,28 @@ $logSections = @(foreach ($b in $logBuilds) {
     $notes = ((Get-Content -LiteralPath $notesFile -Raw) -replace "`r`n", "`n").Trim()
     "## $(ConvertTo-PackageVersion -GameTarget $b.Game -Proto $b.N)`n`n$notes`n"
 })
+# [fork] A Ghezra/Multivoid build's changelog is the fork's own releases alone, from notes_fork/bg<build>[-r<rev>].md,
+# newest first; upstream's ledger entries are not mixed in. From bg455 (the first fork upload to Thunderstore) the heading
+# carries the version the store shows: bg455 0.9.455, then build * 100 + revision.
+if ($cmakeLine -match 'set\(VOTVCOOP_BUILD_LINE "g"') {
+    $forkNotes = @(Get-ChildItem -LiteralPath (Join-Path $PSScriptRoot 'notes_fork') -Filter 'bg*.md' -ErrorAction SilentlyContinue |
+        ForEach-Object {
+            if ($_.BaseName -match '^bg(\d+)(?:-r(\d+))?$') {
+                [pscustomobject]@{ File = $_.FullName; Build = [int]$Matches[1]; Rev = $(if ($Matches[2]) { [int]$Matches[2] } else { 0 }) }
+            }
+        } | Sort-Object Build, Rev -Descending)
+    if (-not @($forkNotes | Where-Object { $_.Build -eq $proto -and $_.Rev -eq $Revision }).Count) {
+        Write-Warning "no notes_fork/bg$proto$(if ($Revision) { "-r$Revision" }).md: this build's changelog entry is missing"
+    }
+    $major = ($version -split '\.')[0]
+    $minor = ($version -split '\.')[1]
+    $logSections = @(foreach ($n in $forkNotes) {
+        $notes = ([System.IO.File]::ReadAllText($n.File, $utf8NoBom) -replace "`r`n", "`n").Trim()
+        $name = "bg$($n.Build)$(if ($n.Rev) { " r$($n.Rev)" })"
+        $store = if ($n.Build -lt 455) { '' } elseif ($n.Build -eq 455 -and $n.Rev -eq 0) { " ($major.$minor.455)" } else { " ($major.$minor.$($n.Build * 100 + $n.Rev))" }
+        "## $name$store`n`n$notes`n"
+    })
+}
 if ($logSections.Count -gt 0) {
     [System.IO.File]::WriteAllText((Join-Path $stage 'CHANGELOG.md'), ($logSections -join "`n"), $utf8NoBom)
 }
