@@ -2,6 +2,9 @@
 
 #include "coop/interactables/sat_console_sync.h"
 
+#include "coop/config/config.h"
+#include "coop/config/config_registry.h"
+
 #include "coop/interactables/device_occupancy.h"  // HolderOf, SatClaimKey: who is at a console
 #include "coop/interactables/sat_console_screen.h"  // the console this machine shows
 #include "coop/interactables/sat_console_table.h"
@@ -51,6 +54,7 @@ constexpr uint8_t kOpLine = 0;  // typist -> host: [i32 dish][str name][str used
 constexpr uint8_t kOpLog  = 1;  // host -> typist: [u8 bracketsType][str text], an answer to that typist alone
 constexpr uint8_t kOpBusy = 2;  // host -> all: [str panel][u8 busy], a console's level, on each change and as a seed
 constexpr uint8_t kOpShow = 3;  // host -> all: [str panel][str log], a console's printed lines, on change and as a seed
+constexpr uint8_t kOpAlert = 4; // host -> all: [u8 bracketsType][str text], a broken-device alert line for every terminal
 
 constexpr size_t kMaxLineChars   = 255;   // MTA's clamp too; every command name is short
 constexpr size_t kMaxNameChars   = 64;
@@ -184,6 +188,21 @@ void SendShow(uint8_t slot, const std::wstring& panel, const std::wstring& log) 
     ++g_counts.linesReturned;
 }
 
+void SendAlert(uint8_t slot, const std::wstring& text, uint8_t bracketsType) {
+    std::vector<uint8_t> b;
+    W::AppU8(b, kOpAlert);
+    W::AppU8(b, bracketsType);
+    W::AppWStr(b, text);
+    Enqueue(slot, std::move(b));
+}
+
+// This machine's terminal shows the ROOT console, whose kept lines carry the alert already.
+bool ShowsRoot() {
+    void* const term = SC::LocalTerminal();
+    void* const used = term ? SC::ReadUsed(term) : nullptr;
+    return used && used == SC::RootPanel();
+}
+
 // Every client whose world is ready.
 template <class F>
 void ToReadyClients(F&& f) {
@@ -277,6 +296,16 @@ void ClientOnBlob(const std::vector<uint8_t>& blob) {
         void* term = SC::LocalTerminal();
         if (!term || !SC::CallWriteToLog(term, text, type))
             UE_LOGW("sat_console: a line from the host found no terminal here -- dropped");
+        return;
+    }
+    if (op == kOpAlert) {
+        // An alert prints on every terminal, as the game's one terminal printed it; a terminal showing the ROOT console
+        // gets it with that console's lines instead.
+        uint8_t type = 0;
+        std::wstring text;
+        if (!W::RdU8(blob, o, type) || !W::RdWStr(blob, o, text) || text.size() > kMaxLogChars) return;
+        void* term = SC::LocalTerminal();
+        if (term && !ShowsRoot()) SC::CallWriteToLog(term, text, type);
         return;
     }
     std::wstring panel;
@@ -476,11 +505,14 @@ sg::Verdict OnWritePre(const sg::Call& c) {
     if (SessionIf(coop::net::Role::Host)) {
         std::wstring text;
         uint8_t type = 0;
-        if (SC::ReadWriteToLogArgs(c.locals, text, type) && g_rootLines.size() < kOutboxCap) {
-            if (text.size() > kMaxLogChars) text.resize(kMaxLogChars);
-            g_rootLines.emplace_back(std::move(text), type);
-        }
-        return sg::Verdict::Cancel;
+        if (!SC::ReadWriteToLogArgs(c.locals, text, type)) return sg::Verdict::Cancel;
+        if (text.size() > kMaxLogChars) text.resize(kMaxLogChars);
+        // [dev] alert_terminal_off, the server alert probe's red: the alert is the ROOT console's alone, as before.
+        static const bool s_alertOff = coop::config::ResolveFlag(coop::config_registry::rows::alert_terminal_off);
+        if (!s_alertOff) ToReadyClients([&](uint8_t slot) { SendAlert(slot, text, type); });
+        if (g_rootLines.size() < kOutboxCap) g_rootLines.emplace_back(text, type);
+        // The host's own terminal prints it too, unless it shows the ROOT console, whose lines carry it.
+        return s_alertOff || ShowsRoot() ? sg::Verdict::Cancel : sg::Verdict::Run;
     }
     return SessionIf(coop::net::Role::Client) ? sg::Verdict::Cancel : sg::Verdict::Run;
 }

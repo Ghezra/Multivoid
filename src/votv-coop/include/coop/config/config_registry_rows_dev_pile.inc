@@ -197,6 +197,9 @@ CFG_FLAG(fixture_damage_host_off, "fixture_damage_host_off", "dev", false, "VOTV
     "Never set in a shipped run: a health prop's damage runs on each copy again (a client's swing breaks its own copy of the "
     "secret wall or kills its own fish, and the host's stays) (the sibling drill's fixture and fish_hit red: they must "
     "FAIL).")
+CFG_FLAG(alert_terminal_off, "alert_terminal_off", "dev", false, "VOTVCOOP_ALERT_TERMINAL_OFF",
+    "Never set in a shipped run: a broken-device alert's console line is the ROOT console's alone, so a player whose "
+    "terminal shows no console never reads it (the server alert probe's red: its terminal reads must find no line).")
 CFG_FLAG(boar_serve_off, "boar_serve_off", "dev", false, "VOTVCOOP_BOAR_SERVE_OFF",
     "Never set in a shipped run: the host's gray boar steers at the host's own camera, never at the client nearest it (the "
     "sibling drill's boar red: it must FAIL).")

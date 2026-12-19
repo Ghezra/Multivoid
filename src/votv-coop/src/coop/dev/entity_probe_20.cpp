@@ -5,6 +5,7 @@
 
 #include "ue_wrap/desk/console_desk.h"
 #include "ue_wrap/desk/phys_mods.h"
+#include "ue_wrap/desk/sat_console.h"
 #include "coop/dev/director/director.h"
 #include "coop/dev/set_clock.h"
 #include "harness/screenshot.h"
@@ -216,6 +217,15 @@ void SrvAlertStep(bool host, uint64_t t) {
             if (b && ue_wrap::serverbox::ReadIsBroken(b)) ++broken;
         UE_LOGI("[SRVALERT] %s t=%llu: broken %d of %zu", host ? "host" : "client", static_cast<unsigned long long>(t / 1000u), broken,
                 boxes.size());
+        // The alert's console line, on this machine's own terminal (what its player reads), and the console it shows.
+        std::wstring log, used;
+        void* const term = ue_wrap::sat_console::LocalTerminal();
+        const bool read = term && ue_wrap::sat_console::ReadLog(term, log);
+        void* const usedPanel = term ? ue_wrap::sat_console::ReadUsed(term) : nullptr;
+        if (usedPanel) used = ue_wrap::sat_console::PanelName(usedPanel);
+        UE_LOGI("[SRVALERT] %s t=%llu: terminal %s, its log has the alert line %d, shows console '%ls'", host ? "host" : "client",
+                static_cast<unsigned long long>(t / 1000u), term ? (read ? "read" : "unread") : "none",
+                log.find(L"requires mai") != std::wstring::npos ? 1 : 0, used.empty() ? L"(none)" : used.c_str());
     }
     void* const desk = ue_wrap::console_desk::EnsureResolved() ? ue_wrap::console_desk::Instance() : nullptr;
     static bool s_on = false;
