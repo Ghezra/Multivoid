@@ -50,7 +50,10 @@ param(
     # passes this; the CI package step deliberately does not. (2026-09-01.)
     # -Release also requires MULTIVOID_RELEASE_KEY, signs the staged main.dll, and
     # verifies that signature in the written zip.
-    [switch]$Release
+    [switch]$Release,
+    # [fork] A Ghezra/Multivoid build's revision of its build number, 0 to 99 (see the version below). A hotfix that keeps
+    # the protocol (old and new zips play together) is revision 1, 2, ...; a new build number starts again at 0.
+    [ValidateRange(0, 99)][int]$Revision = 0
 )
 
 Set-StrictMode -Version Latest
@@ -63,6 +66,16 @@ $repoRoot = Split-Path -Parent (Split-Path -Parent $PSScriptRoot)
 $gameTarget = Get-GameTargetFromCMake -CMakePath (Join-Path $repoRoot $script:CMakeListsPath)
 $proto      = Get-ProtoFromWorktree  -RepoRoot $repoRoot
 $version    = ConvertTo-PackageVersion -GameTarget $gameTarget -Proto $proto
+# [fork] A Ghezra/Multivoid build (CMake's VOTVCOOP_BUILD_LINE "g") carries its revision in the patch field: build * 100 +
+# revision (bg455 is 0.9.45500, its first hotfix 0.9.45501, bg456 0.9.45600). Thunderstore takes only X.Y.Z whole
+# numbers and a new upload must be a higher version, so a hotfix that keeps the protocol needs room under the next build.
+# Upstream's builds (line "") and the changelog's older entries keep build as the patch.
+$cmakeLine = Get-Content -LiteralPath (Join-Path $repoRoot $script:CMakeListsPath) -Raw
+if ($cmakeLine -match 'set\(VOTVCOOP_BUILD_LINE "g"') {
+    $version = ($version -replace '\.\d+$', '') + '.' + ($proto * 100 + $Revision)
+} elseif ($Revision -ne 0) {
+    throw "-Revision is a fork build's (VOTVCOOP_BUILD_LINE g); this tree builds upstream's line"
+}
 Write-Host "identity: game=$gameTarget build=$proto -> version_number=$version"
 
 # --- Payload ---------------------------------------------------------------
