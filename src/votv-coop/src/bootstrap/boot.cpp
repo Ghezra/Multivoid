@@ -34,6 +34,7 @@
 #include "ue_wrap/core/reflection.h"
 #include "ue_wrap/core/script_gate.h"
 #include "ue_wrap/core/sdk_profile.h"
+#include "ue_wrap/core/wine_cpp_error.h"
 #include "ue_wrap/engine/actor_end_play.h"
 
 #include <windows.h>
@@ -300,6 +301,8 @@ DWORD WINAPI BootThread(LPVOID rawTag) {
 void PatchEngine() {
     LARGE_INTEGER freq{}, t0{}, t1{}, t2{}, t3{};
     ::QueryPerformanceFrequency(&freq);
+    // Under Wine, before anything can call it: the C++ library's thread errors throw, as on Windows.
+    ue_wrap::wine_cpp_error::Install();
     ::QueryPerformanceCounter(&t0);
     ue_wrap::game_thread::Patch();
     ::QueryPerformanceCounter(&t1);
