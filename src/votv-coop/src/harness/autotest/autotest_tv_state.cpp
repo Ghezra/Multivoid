@@ -12,6 +12,7 @@
 #include "coop/player/players_registry.h"
 #include "coop/props/prop_key_index.h"
 #include "coop/session/net_pump.h"
+#include "ue_wrap/core/class_resolve.h"
 #include "ue_wrap/actors/prop.h"
 #include "ue_wrap/actors/prop_use.h"
 #include "ue_wrap/core/asset_load.h"
@@ -25,6 +26,7 @@
 #include "ue_wrap/engine/engine.h"
 #include "ue_wrap/world/media_device.h"
 
+#include <cstdlib>
 #include <windows.h>
 
 #include <atomic>
@@ -207,6 +209,14 @@ void RunHost() {
     uint64_t a = 0, b = 0;
     OnGameThread([&] {
         void* cls = ue_wrap::asset_load::LoadObjectByPath(L"/Game/objects/prop_tv2.prop_tv2_C");
+        // VOTVCOOP_MEDIA_TV_CLASS=<class>: that TV class (a prop_tv2_C child, as the plasma TV) instead.
+        if (const char* want = std::getenv("VOTVCOOP_MEDIA_TV_CLASS"); want && want[0]) {
+            const std::wstring w(want, want + std::strlen(want));
+            const auto r = ue_wrap::class_resolve::ResolveClass(w.c_str(), ue_wrap::class_resolve::AnyFamily(),
+                                                                ue_wrap::class_resolve::Load::Immediate);
+            UE_LOGI("tv-drill: places %s (%s)", want, r.cls ? "resolved" : "NOT resolved");
+            if (r.cls) cls = r.cls;
+        }
         void* local = coop::players::Registry::Get().Local();
         ue_wrap::FVector me{};
         if (!cls || !local || !E::TryGetActorLocation(local, me)) return;

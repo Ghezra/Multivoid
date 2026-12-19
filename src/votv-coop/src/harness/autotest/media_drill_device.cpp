@@ -8,6 +8,7 @@
 #include "coop/player/players_registry.h"
 #include "coop/session/rig_verdict.h"
 #include "coop/world/media_device_sync.h"
+#include "ue_wrap/core/class_resolve.h"
 #include "ue_wrap/actors/prop.h"
 #include "ue_wrap/actors/prop_use.h"
 #include "ue_wrap/core/asset_load.h"
@@ -21,6 +22,8 @@
 #include "ue_wrap/world/media_device.h"
 #include "ue_wrap/world/world_singleton.h"
 
+#include <string>
+#include <cstdlib>
 #include <cmath>
 #include <cstdio>
 #include <cstring>
@@ -142,6 +145,14 @@ std::string Spawn(bool tv, float sideCm) {
     OnGameThread([&] {
         void* cls = ue_wrap::asset_load::LoadObjectByPath(tv ? L"/Game/objects/prop_tv2.prop_tv2_C"
                                                               : L"/Game/objects/prop_radio_internet.prop_radio_internet_C");
+        // VOTVCOOP_MEDIA_TV_CLASS=<class>: the TV arm places that TV class (a prop_tv2_C child, as the plasma TV) instead.
+        if (const char* want = std::getenv("VOTVCOOP_MEDIA_TV_CLASS"); tv && want && want[0]) {
+            const std::wstring w(want, want + std::strlen(want));
+            const auto r = ue_wrap::class_resolve::ResolveClass(w.c_str(), ue_wrap::class_resolve::AnyFamily(),
+                                                                ue_wrap::class_resolve::Load::Immediate);
+            UE_LOGI("media-drill: the TV arm places %s (%s)", want, r.cls ? "resolved" : "NOT resolved");
+            if (r.cls) cls = r.cls;
+        }
         void* local = coop::players::Registry::Get().Local();
         ue_wrap::FVector me{};
         if (!cls || !local || !E::TryGetActorLocation(local, me)) return;

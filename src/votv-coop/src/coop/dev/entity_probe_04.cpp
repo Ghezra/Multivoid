@@ -2,6 +2,9 @@
 // each is defined. TEST-ONLY.
 
 #include "entity_probe_detail.h"   // co-located private header
+#include <string>
+#include <cstring>
+#include <cstdlib>
 
 namespace coop::dev::entity_probe::detail {
 
@@ -292,7 +295,10 @@ void CamScreenStep(bool host, uint64_t t) {
         s_hostStep = 1;
         void* const me = coop::players::Registry::Get().Local();
         ue_wrap::FVector at{};
-        void* const cls = CR::ResolveClass(L"prop_tv2_C", CR::AnyFamily(), CR::Load::Immediate).cls;
+        // VOTVCOOP_MEDIA_TV_CLASS=<class>: that TV class (as the plasma TV) instead of prop_tv2_C.
+        const char* const want = std::getenv("VOTVCOOP_MEDIA_TV_CLASS");
+        const std::wstring tvCls = want && want[0] ? std::wstring(want, want + std::strlen(want)) : std::wstring(L"prop_tv2_C");
+        void* const cls = CR::ResolveClass(tvCls.c_str(), CR::AnyFamily(), CR::Load::Immediate).cls;
         void* tv = nullptr;
         if (me && cls && ue_wrap::engine::TryGetActorLocation(me, at)) tv = ue_wrap::engine::SpawnActor(cls, {at.X + 150.f, at.Y, at.Z});
         UE_LOGI("[CAMS] host: a TV spawned beside its player %p", tv);
