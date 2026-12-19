@@ -2654,6 +2654,10 @@ msgstr ""
 msgid "That's your own server -- you're hosting it."
 msgstr ""
 
+#: src/coop/player/run_end_quit.cpp
+msgid "The Super Physgun is only allowed in Sandbox mode."
+msgstr ""
+
 #: include/ui/mod_settings/mod_settings_rows.inc
 msgid "The address of your own server list, as host:port. It applies the next time you start the game. Reset keeps this address."
 msgstr ""

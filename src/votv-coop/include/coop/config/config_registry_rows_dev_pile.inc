@@ -140,6 +140,9 @@ CFG_FLAG(quit_drill, "quit_drill", "dev", false, "VOTVCOOP_QUIT_DRILL",
 CFG_FLAG(quit_refuse_off, "quit_refuse_off", "dev", false, "VOTVCOOP_QUIT_REFUSE_OFF",
     "Never set in a shipped run: the game's own End and QuitGame close the game in a session (the quit drill's red: it "
     "must FAIL).")
+CFG_FLAG(super_physgun_guard_off, "super_physgun_guard_off", "dev", false, "VOTVCOOP_SUPER_PHYSGUN_GUARD_OFF",
+    "Never set in a shipped run: a super physgun the game mode refuses is judged as any run-ending quit, so its holder "
+    "wakes at the KPP gate (the superphys arm's red: it must FAIL).")
 CFG_FLAG(event_replay_drill, "event_replay_drill", "dev", false, "VOTVCOOP_EVENT_REPLAY_DRILL",
     "Drill (BOTH peers): the host fires arirSignal, looker_0-1, arirGraff_0 and starRain. The host says `rig: VERDICT "
     "event-replay`: PASS when the client's forced sky objects and graffiti grew as the host's and it replayed a shower. "

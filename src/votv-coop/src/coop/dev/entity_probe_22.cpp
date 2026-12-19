@@ -5,7 +5,13 @@
 
 #include "coop/props/detector_sync.h"
 #include "ue_wrap/actors/chip_pile.h"
+#include "ue_wrap/actors/item_spawn.h"
+#include "ue_wrap/core/call.h"
+#include "ue_wrap/core/field_io.h"
+#include "ue_wrap/core/reflection_props.h"
+#include "coop/player/remote_player.h"
 #include "ue_wrap/devices/metal_detector.h"
+#include "ue_wrap/engine/engine_mainplayer.h"
 
 #include <algorithm>
 #include <cmath>
@@ -87,6 +93,78 @@ void BagRealStep(coop::net::Session& session, bool host, uint64_t t) {
     ++s_done;
     UE_LOGI("[BAGR] host: bag %d on the pile eid=%u %.0f m away (%zu piles): gone=%d", s_done, eid,
             std::sqrt(piles[pick].first) / 100.f, piles.size(), HostBag(me, pile) ? 1 : 0);
+}
+
+// VOTVCOOP_ENTITY_PROBE=superphys: a super physgun (prop_physgun_s_C) outside Sandbox, where its BeginPlay asks lib_C::End
+// (coop/player/run_end_quit). HOST at t >= 40 s (slot 1 alive): one spawned at it and taken by the game's hold-R path
+// (input_drop, lookAtActor, timeDropTimer); CLIENT at its t >= 60 s: the same. HOST at t >= 100 s, the verdict
+// (`rig: VERDICT superphys`): PASS when no super physgun lives here and neither the host nor slot 1's puppet moved over 2 m
+// since the first take. Red: super_physgun_guard_off=1 (the quit is judged an ending: the holder wakes at the gate).
+bool SuperPhysMode() {
+    return ArmIs("superphys");
+}
+
+namespace {
+bool SetBool(void* obj, const wchar_t* prop, bool v) {
+    int32_t off = -1;
+    uint8_t mask = 0;
+    if (!obj || !R::FindBoolProperty(R::ClassOf(obj), prop, off, mask) || off < 0) return false;
+    uint8_t* const at = static_cast<uint8_t*>(obj) + off;
+    *at = v ? static_cast<uint8_t>(*at | mask) : static_cast<uint8_t>(*at & ~mask);
+    return true;
+}
+bool TakeNew(void* me, const wchar_t* cls) {
+    ue_wrap::FVector at{};
+    if (!me || !E::TryGetActorLocation(me, at)) return false;
+    void* const gun = ue_wrap::item_spawn::Spawn(cls, ue_wrap::FVector{at.X, at.Y, at.Z + 60.f});
+    const bool live = gun && R::IsLive(gun);
+    const bool set = live && SetBool(me, L"hotkeyAction_swapR", true) && SetBool(me, L"input_drop", true) &&
+                     ue_wrap::field_io::WriteObjectProperty(me, L"lookAtActor", gun);
+    ue_wrap::ParamFrame f(R::FindDispatchFunctionCached(R::ClassOf(me), L"timeDropTimer"));
+    const bool ran = set && f.valid() && ue_wrap::Call(me, f);
+    SetBool(me, L"input_drop", false);
+    UE_LOGI("[SUPERPHYS] %ls spawned=%d live=%d taken=%d at (%.0f, %.0f, %.0f)", cls, gun ? 1 : 0, live ? 1 : 0, ran ? 1 : 0,
+            at.X, at.Y, at.Z);
+    return gun != nullptr;
+}
+float Moved(const ue_wrap::FVector& a, void* actor) {
+    ue_wrap::FVector b{};
+    if (!actor || !E::TryGetActorLocation(actor, b)) return 1e9f;
+    return std::sqrt((a.X - b.X) * (a.X - b.X) + (a.Y - b.Y) * (a.Y - b.Y) + (a.Z - b.Z) * (a.Z - b.Z));
+}
+void* PuppetActor() {
+    coop::RemotePlayer* const rp = coop::players::Registry::Get().Puppet(1);
+    return rp ? rp->GetActor() : nullptr;
+}
+}  // namespace
+
+void SuperPhysStep(coop::net::Session& session, bool host, uint64_t t) {
+    (void)session;
+    void* const me = coop::players::Registry::Get().Local();
+    static int s_step = 0;
+    static ue_wrap::FVector s_me{}, s_peer{};
+    if (host && s_step == 0 && t >= 40000u && coop::players::Registry::Get().SlotAlive(1) && E::TryGetActorLocation(me, s_me) &&
+        E::TryGetActorLocation(PuppetActor(), s_peer)) {
+        s_step = 1;
+        TakeNew(me, L"prop_physgun_s_C");
+    }
+    if (!host && s_step == 0 && t >= 60000u) {
+        s_step = 1;
+        TakeNew(me, L"prop_physgun_s_C");
+    }
+    if (!host && s_step == 1 && t >= 70000u) {
+        s_step = 2;
+        UE_LOGI("[SUPERPHYS] client: %zu super physgun(s) live here", LiveOf(L"prop_physgun_s_C").size());
+    }
+    if (host && s_step == 1 && t >= 100000u) {
+        s_step = 2;
+        const size_t live = LiveOf(L"prop_physgun_s_C").size();
+        const float hostMoved = Moved(s_me, me), peerMoved = Moved(s_peer, PuppetActor());
+        const bool pass = live == 0 && hostMoved < 200.f && peerMoved < 200.f;
+        UE_LOGI("rig: VERDICT superphys %s -- %zu super physgun(s) live on the host; the host moved %.0f cm, slot 1 %.0f cm",
+                pass ? "PASS" : "FAIL", live, hostMoved, peerMoved);
+        ArmDone();
+    }
 }
 
 // VOTVCOOP_ENTITY_PROBE=rockthrow: a rock thrower throws at a client in its box (coop/creatures/hunt_target). HOST, once slot 1

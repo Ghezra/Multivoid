@@ -2056,6 +2056,9 @@ msgstr "[[That's your own server -- you're already hosting it.]]"
 msgid "That's your own server -- you're hosting it."
 msgstr "[[That's your own server -- you're hosting it.]]"
 
+msgid "The Super Physgun is only allowed in Sandbox mode."
+msgstr "[[The Super Physgun is only allowed in Sandbox mode.]]"
+
 msgid "The address of your own server list, as host:port. It applies the next time you start the game. Reset keeps this address."
 msgstr "[[The address of your own server list, as host:port. It applies the next time you start the game. Reset keeps this address.]]"
 

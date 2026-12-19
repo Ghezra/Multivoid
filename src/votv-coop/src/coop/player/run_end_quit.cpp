@@ -7,6 +7,10 @@
 // peer's puppet's is refused with nothing revived, and any other is refused and answered with the revive. End is a
 // script-body watch here; QuitGame, a native call, is coop/player/level_visit's hook, which asks RefuseQuit when no visit
 // is under way. The red (quit_refuse_off) lets every quit through.
+//
+// The super physgun (prop_physgun_s_C) calls End from its own BeginPlay when the game mode's hasWeapon is false (no
+// Sandbox, no dev key): the game closes rather than let the item exist. In a session that is no run ending: the item is
+// removed on every copy, a chat line says why, and nobody is revived or moved. Its red (super_physgun_guard_off) judges it as any other quit.
 
 #include "coop/player/run_end_travel.h"
 
@@ -15,11 +19,15 @@
 #include "coop/player/death_revive.h"
 #include "coop/player/level_visit.h"
 #include "coop/player/players_registry.h"
+#include "coop/comms/chat_feed.h"
 #include "coop/player/run_end_deliver.h"
+#include "l10n/l10n.h"
+#include "ue_wrap/core/game_thread.h"
 #include "ue_wrap/core/log.h"
 #include "ue_wrap/core/reflection.h"
 #include "ue_wrap/core/reflection_props.h"
 #include "ue_wrap/core/script_gate.h"
+#include "ue_wrap/engine/engine.h"
 #include "ue_wrap/facts/function_row.h"
 
 #include <atomic>
@@ -43,6 +51,22 @@ bool QuitRefuseOff() {
     return v;
 }
 
+// A super physgun the game refuses: its End is cancelled and the actor destroyed once the script body has returned (a
+// destroy inside its own BeginPlay's VM frame would re-enter the interpreter). Every peer refuses it alike: the host's game
+// mode is the session's. A client's destroy of a shared copy reaches the others by the destroy seam.
+bool RefusedSuperPhysgun(void* author) {
+    static const bool s_off = coop::config::ResolveFlag(coop::config_registry::rows::super_physgun_guard_off);
+    if (s_off || !author || !R::IsLive(author) || R::ClassNameOf(author) != L"prop_physgun_s_C") return false;
+    UE_LOGW("run_end_travel: the super physgun %p is not allowed in this game mode -- its quit is refused and the item "
+            "removed; nobody is revived or moved", author);
+    ue_wrap::game_thread::Post([author] {
+        if (R::IsLive(author)) ue_wrap::engine::DestroyActor(author);
+    });
+    coop::chat_feed::Push(std::string(l10n::T("The Super Physgun is only allowed in Sandbox mode.")),
+                          coop::chat_feed::Keep::Transient);
+    return true;
+}
+
 // lib_C::End's author is its __WorldContext, the blueprint that asked. A visit's own End is coop/player/level_visit's.
 sg::Verdict OnEndPre(const sg::Call& c) {
     if (coop::level_visit::Visiting()) return sg::Verdict::Run;
@@ -50,6 +74,7 @@ sg::Verdict OnEndPre(const sg::Call& c) {
     const int32_t at = c.function ? sCtx.Of(c.function) : -1;
     void* author = nullptr;
     if (at >= 0 && c.locals) std::memcpy(&author, c.locals + at, sizeof(author));
+    if (RefusedSuperPhysgun(author)) return sg::Verdict::Cancel;
     return RefuseQuit(author, L"lib_C::End") ? sg::Verdict::Cancel : sg::Verdict::Run;
 }
 

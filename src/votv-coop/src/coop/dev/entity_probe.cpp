@@ -391,6 +391,10 @@ void Tick(coop::net::Session* session) {
         BagRealStep(*session, host, t);
         return;
     }
+    if (SuperPhysMode()) {
+        SuperPhysStep(*session, host, t);
+        return;
+    }
     if (RockThrowMode()) {
         RockThrowStep(*session, host, t);
         return;

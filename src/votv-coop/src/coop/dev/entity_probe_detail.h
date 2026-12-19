@@ -513,6 +513,8 @@ bool DeadTargetMode();
 bool BadSunDeathMode();
 bool BagRealMode();
 void BagRealStep(coop::net::Session& session, bool host, uint64_t t);
+bool SuperPhysMode();
+void SuperPhysStep(coop::net::Session& session, bool host, uint64_t t);
 bool RockThrowMode();
 void RockThrowStep(coop::net::Session& session, bool host, uint64_t t);
 bool DetectMode();
