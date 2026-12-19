@@ -1179,6 +1179,9 @@ msgstr "[[Makes the mod's own menus, chat and nameplates bigger or smaller, on t
 msgid "Makes your microphone louder or quieter, in decibels."
 msgstr "[[Makes your microphone louder or quieter, in decibels.]]"
 
+msgid "Many options have moved into the game's own Settings. If an option is missing here, look in Voices of the Void's Settings menu."
+msgstr "[[Many options have moved into the game's own Settings. If an option is missing here, look in Voices of the Void's Settings menu.]]"
+
 msgid "Map (click for the next)"
 msgstr "[[Map (click for the next)]]"
 

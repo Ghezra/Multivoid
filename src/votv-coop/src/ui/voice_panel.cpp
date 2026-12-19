@@ -165,6 +165,14 @@ void Render() {
             ImGui::End();
             return;  // closeOnX writes the X back on the way out
         }
+        // Options that moved into the game's own Settings menu are no longer here: the line says where they went. Wrapped to the
+        // panel's two columns, as the panel sizes itself to its content.
+        ImGui::PushTextWrapPos(ImGui::GetCursorPosX() + S(740.0f));
+        ImGui::PushStyleColor(ImGuiCol_Text, ImGui::GetStyle().Colors[ImGuiCol_TextDisabled]);
+        ImGui::TextWrapped("%s", l10n::T("Many options have moved into the game's own Settings. If an option is missing here, look in Voices of the Void's Settings menu."));
+        ImGui::PopStyleColor();
+        ImGui::PopTextWrapPos();
+        ImGui::Spacing();
         // Two columns: the settings, then every other player's volume (voice_panel_players). The column is the table's, so each stays its width.
         if (!ImGui::BeginTable("##voicepanel", 2, ImGuiTableFlags_SizingFixedFit)) {
             ImGui::End();

@@ -402,6 +402,12 @@ void Render() {
         return;
     }
 
+    // Options that moved into the game's own Settings menu (settings rows) are no longer here: the line says where they went.
+    ImGui::PushStyleColor(ImGuiCol_Text, ImGui::GetStyle().Colors[ImGuiCol_TextDisabled]);
+    ImGui::TextWrapped("%s", l10n::T("Many options have moved into the game's own Settings. If an option is missing here, look in Voices of the Void's Settings menu."));
+    ImGui::PopStyleColor();
+    ImGui::Spacing();
+
     // Left: nav tree. A major category renders as a FRAMED, accent-coloured section
     // bar (solid slate frame + light-blue label + taller row) so it clearly outranks
     // its plain, indented sub-category items below. NoTreePushOnOpen -> we own the

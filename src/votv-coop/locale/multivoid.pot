@@ -1514,6 +1514,10 @@ msgstr ""
 msgid "Makes your microphone louder or quieter, in decibels."
 msgstr ""
 
+#: src/ui/dev_menu.cpp src/ui/voice_panel.cpp
+msgid "Many options have moved into the game's own Settings. If an option is missing here, look in Voices of the Void's Settings menu."
+msgstr ""
+
 #: src/ui/host_window_newgame.cpp
 msgid "Map (click for the next)"
 msgstr ""
