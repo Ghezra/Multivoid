@@ -44,7 +44,7 @@ pub const RL_MUTATE: (Duration, usize) = (Duration::from_secs(60), 240);
 pub const RL_BROWSE: (Duration, usize) = (Duration::from_secs(60), 240);
 
 // A lobby's seats: the mod's peer ceiling (kMaxPeers); a host's own limit is its net.max_players row.
-pub const MAX_PLAYERS: i64 = 16;
+pub const MAX_PLAYERS: i64 = 50;
 pub const MAX_NAME: usize = 63;
 pub const MAX_WORLD: usize = 39;
 pub const MAX_VERSION: usize = 23;

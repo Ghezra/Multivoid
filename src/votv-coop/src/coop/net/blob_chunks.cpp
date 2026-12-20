@@ -109,7 +109,7 @@ bool Assembler::OnChunk(const coop::net::BlobChunkPayload& p, uint8_t senderSlot
         for (const auto& kv : map_)
             if (kv.first.first == senderSlot) ++fromSender;
         if (fromSender >= kMaxAssembliesPerSender) {
-            const uint32_t bit = senderSlot < 32 ? 1u << senderSlot : 0u;   // said once per sender, not once per packet it floods
+            const uint64_t bit = senderSlot < 64 ? 1ull << senderSlot : 0ull;   // said once per sender, not once per packet it floods
             if ((capSaid_ & bit) == 0) {
                 capSaid_ |= bit;
                 UE_LOGW("blob_chunks: sender %u has %zu concurrent assemblies (cap %zu) -- dropping new "
@@ -168,7 +168,7 @@ void Assembler::ClearSlot(uint8_t senderSlot) {
     // person Y's chunks must never merge into person X's half-assembly under the same slot id. The
     // 20 s TTL alone leaves that window open, so callers hook this into the per-slot disconnect
     // fan-out.
-    if (senderSlot < 32) capSaid_ &= ~(1u << senderSlot);
+    if (senderSlot < 64) capSaid_ &= ~(1ull << senderSlot);
     for (auto it = map_.begin(); it != map_.end();) {
         if (it->first.first == senderSlot) it = map_.erase(it);
         else ++it;

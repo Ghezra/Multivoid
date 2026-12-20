@@ -296,27 +296,13 @@ constexpr bool ValidateRows() {
 }
 static_assert(ValidateRows(), "config registry row table is incoherent (default/range/token/font-role)");
 
-// The player-limit row offers only choices a session can seat: every token is a whole number from 1
-// to the ceiling (kMaxPeers), so a raise of the ceiling is the only way a larger choice appears.
-constexpr bool MaxPlayersChoicesFit() {
-    const char* p = kRows[RowIndex_net_max_players].tokens;
-    long cur = 0;
-    bool any = false;
-    for (;; ++p) {
-        if (*p >= '0' && *p <= '9') {
-            cur = cur * 10 + (*p - '0');
-            any = true;
-        } else if (*p == '|' || *p == '\0') {
-            if (!any || cur < 1 || cur > coop::players::kMaxPeers) return false;
-            cur = 0;
-            any = false;
-            if (*p == '\0') return true;
-        } else {
-            return false;
-        }
-    }
+// The player-limit row's range is one a session can seat: a whole number from 1 to the ceiling (kMaxPeers),
+// so a raise of the ceiling is the only way a larger limit appears.
+constexpr bool MaxPlayersRangeFits() {
+    const auto& r = kRows[RowIndex_net_max_players];
+    return r.kind == Kind::Int && r.lo >= 1 && r.hi <= coop::players::kMaxPeers && r.lo <= r.defI && r.defI <= r.hi;
 }
-static_assert(MaxPlayersChoicesFit(), "net.max_players offers a choice above the player ceiling (kMaxPeers)");
+static_assert(MaxPlayersRangeFits(), "net.max_players allows a limit above the player ceiling (kMaxPeers)");
 
 }  // namespace
 

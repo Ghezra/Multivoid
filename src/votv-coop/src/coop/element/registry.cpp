@@ -3,7 +3,7 @@
 // construction both stacks are pre-populated with every id in their range, descending, so
 // the first pop returns the lowest id (tidy for log inspection). The host range starts at
 // id 1 (id 0 is the wire's invalid sentinel); the local range starts at the host range size.
-// Lookup: a fixed array of 65536 pointers (about 512 KB), indexed with no hashing.
+// Lookup: a fixed array of kMaxElements pointers (135168, about 1 MB at 50 slots), indexed with no hashing.
 
 #include "coop/element/registry.h"
 
@@ -41,7 +41,8 @@ ActorIdent IdentOf(void* actor, int32_t idx) {
 // from the host range), so band 0 is only ever consumed by a client's pre-slot allocations.
 constexpr uint32_t kPeerBandCount = coop::players::kMaxPeers;
 constexpr uint32_t kSlotBandSize  =
-    (kMaxElements - kHostRangeSize) / kPeerBandCount;  // 32768/16 = 2048
+    (kMaxElements - kHostRangeSize) / kPeerBandCount;  // kPeerBandIds, 2048
+static_assert(kSlotBandSize == coop::element::kPeerBandIds, "a client's band is kPeerBandIds ids");
 
 // The [base, end) of the band for a band index (0 is pre-slot, 1 and up are client slots).
 // The last band absorbs any remainder so the union exactly covers the peer range.

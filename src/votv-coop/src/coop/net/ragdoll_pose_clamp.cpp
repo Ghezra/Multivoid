@@ -15,7 +15,7 @@ namespace {
 constexpr float kCapLowDeg = 10.f;  // the ragdoll drill's red `ragdoll_drill_cap_low`: the angular cap, far under an honest fall
 
 std::atomic<uint32_t> g_clamped[2]{};
-std::atomic<uint32_t> g_saidSlots[2]{};  // one bit per origin slot
+std::atomic<uint64_t> g_saidSlots[2]{};  // one bit per origin slot
 // The two drill reds, read once at the session's start (ResetSession) so the net thread never resolves a row:
 // `ragdoll_drill_no_clamp` applies no cap, and `ragdoll_drill_cap_low` lowers the angular one.
 std::atomic<bool> g_noClamp{false};
@@ -32,7 +32,7 @@ void ClampVector(int slot, Cap cap, float& x, float& y, float& z, float limit) {
     z = static_cast<float>(z * k);
     const int c = static_cast<int>(cap);
     const uint32_t n = ++g_clamped[c];
-    const uint32_t bit = slot >= 0 && slot < 32 ? (1u << slot) : 0u;
+    const uint64_t bit = slot >= 0 && slot < 64 ? (1ull << slot) : 0ull;
     if (bit == 0 || (g_saidSlots[c].fetch_or(bit) & bit) != 0) return;
     UE_LOGW("net: slot %d sent a ragdoll pose over the %s velocity cap (%.0f > %.0f %s): scaled down to the cap, the pose "
             "kept; said once for this slot this session (%u clamped so far over all slots)", slot,

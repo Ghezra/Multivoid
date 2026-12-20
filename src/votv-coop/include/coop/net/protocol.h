@@ -34,7 +34,7 @@ inline constexpr uint32_t kMagic = 0x564D5450u;
 // This file is past the 1500-line hard cap and stays there: it is the single-feature exception the
 // rule names. One wire format, whose enum, payload structs and static_asserts are read together;
 // splitting it would put a kind's number in one file and its bytes in another.
-inline constexpr uint16_t kProtocolVersion = 456;
+inline constexpr uint16_t kProtocolVersion = 457;
 
 // The build line. Ghezra/Multivoid's builds are their own line, shown "bg283" where upstream's are "b283": its numbers
 // are minted apart from upstream's, so the same number names two different wires. A line build sets kLineBit, and
@@ -2227,7 +2227,7 @@ struct PacketHeader {
     // under a new stamp. 24 bits, wrapping every 16 777 216 ms; read with ReadStateTimeMs24 and
     // wrap-safe arithmetic, and re-anchor after any gap long enough to make a wrap ambiguous.
     // 0 means not stamped. The header cannot grow: a BlobChunkPayload with this header and the
-    // reliable framing is exactly the maximum datagram (228 + 20 + 8 = kMaxPacketBytes). The relay
+    // reliable framing is 256 bytes (228 + 20 + 8), within kMaxPacketBytes. The relay
     // scrubs the field, since only the host reads it.
     uint8_t  stateTimeMs24[3];
 };
@@ -2610,7 +2610,7 @@ struct RepeaterFramePayload {
     VoiceFramePayload frame;
 };
 static_assert(sizeof(RepeaterFramePayload) == 4 + sizeof(VoiceFramePayload), "RepeaterFramePayload layout");
-static_assert(sizeof(VoiceFramePacket) == 228,  // 20+8+200; kMaxPacketBytes (256) declared below
+static_assert(sizeof(VoiceFramePacket) == 228,  // 20+8+200; kMaxPacketBytes (512) declared below
               "VoiceFramePacket must fit one datagram");
 
 // Voice presence for the icon surfaces (ReliableKind::VoiceState).
@@ -5590,10 +5590,10 @@ struct PowerPanelPayload {
     uint8_t  leverSlot;  // 1  -- whose lever made leverBits (0xFF when none)
     uint8_t  _pad;       // 1
     uint16_t seq;        // 2
-    uint16_t ack[coop::players::kMaxPeers];  // 32 -- by slot
+    uint16_t ack[coop::players::kMaxPeers];  // 2 per slot -- by slot
     uint32_t terminal;   // 4  -- op 0, a page press: the portable PC's element id, 0xFFFFFFFF for the laptop
 };
-static_assert(sizeof(PowerPanelPayload) == 44, "PowerPanelPayload must be 44 bytes");
+static_assert(sizeof(PowerPanelPayload) == 12 + 2 * coop::players::kMaxPeers, "PowerPanelPayload must be 12 bytes plus its acks");
 static_assert(sizeof(PowerPanelPayload) <= 256 - 20 - 8, "PowerPanelPayload must fit one reliable datagram");
 // A page press through a portable PC that has no element id yet: the host cannot say where it stands.
 inline constexpr uint32_t kPowerPanelTerminalUnnamed = 0xFFFFFFFEu;
@@ -5639,7 +5639,7 @@ struct PowerGridPayload {
     uint8_t      index;    // 1  -- ops 1..4: the generator's place
     uint8_t      field;    // 1  -- op 4
     uint16_t     seq;      // 2  -- ops 1, 2, 4
-    uint16_t     ack[coop::players::kMaxPeers];  // 32 -- op 0, by slot
+    uint16_t     ack[coop::players::kMaxPeers];  // 2 per slot -- op 0, by slot
     float        damage;   // 4  -- op 3
     uint8_t      value;    // 1  -- op 4
     uint8_t      _pad;     // 1
@@ -5647,8 +5647,8 @@ struct PowerGridPayload {
 };
 static_assert(sizeof(PowerGridPuzzle) == 30, "PowerGridPuzzle must be 30 bytes");
 static_assert(sizeof(PowerGridRow) == 38, "PowerGridRow must be 38 bytes");
-static_assert(sizeof(PowerGridPayload) == 196, "PowerGridPayload must be 196 bytes");
-static_assert(sizeof(PowerGridPayload) <= 256 - 20 - 8, "PowerGridPayload must fit one reliable datagram");
+static_assert(sizeof(PowerGridPayload) == 164 + 2 * coop::players::kMaxPeers, "PowerGridPayload must be 164 bytes plus its acks");
+static_assert(sizeof(PowerGridPayload) <= 512 - 20 - 8, "PowerGridPayload must fit one reliable datagram");
 
 // The fuse towers (FuseTowerState) by (kind, id); a row past `count` is unused. Op 0, the host's rows, with `ack`
 // per slot the last op it took and `refused` the last claim it refused; the host writes the radio tower's row
@@ -5696,14 +5696,14 @@ struct FuseTowerPayload {
     uint8_t       kind;        // 1  -- ops 1..6: the tower's kind
     int32_t       tower;       // 4  -- ops 1..6: the tower's id
     uint16_t      seq;         // 2  -- ops 1..6
-    uint16_t      ack[coop::players::kMaxPeers];      // 32 -- op 0, by slot
-    uint16_t      refused[coop::players::kMaxPeers];  // 32 -- op 0, by slot
+    uint16_t      ack[coop::players::kMaxPeers];      // 2 per slot -- op 0, by slot
+    uint16_t      refused[coop::players::kMaxPeers];  // 2 per slot -- op 0, by slot
     uint16_t      _pad2;       // 2
     FuseTowerRow rows[kFuseTowers];  // 80
 };
 static_assert(sizeof(FuseTowerRow) == 20, "FuseTowerRow must be 20 bytes");
-static_assert(sizeof(FuseTowerPayload) == 156, "FuseTowerPayload must be 156 bytes");
-static_assert(sizeof(FuseTowerPayload) <= 256 - 20 - 8, "FuseTowerPayload must fit one reliable datagram");
+static_assert(sizeof(FuseTowerPayload) == 92 + 4 * coop::players::kMaxPeers, "FuseTowerPayload must be 92 bytes plus its acks");
+static_assert(sizeof(FuseTowerPayload) <= 512 - 20 - 8, "FuseTowerPayload must fit one reliable datagram");
 
 // The ATV's rig pose, velocity and condition (AtvState), keyed by its Key. A receiver keeps its own
 // physics running and is corrected: the velocity is written from the wire every packet, the
@@ -7572,7 +7572,8 @@ static_assert(sizeof(BuildPieceAnswerPayload) == 8, "BuildPieceAnswerPayload mus
 #pragma pack(pop)
 
 // Largest datagram we ever send/receive. Recv buffers size to this.
-inline constexpr int kMaxPacketBytes = 256;
+inline constexpr int kMaxPacketBytes = 512;   // 256 until the slot ceiling rose to 50: the per-slot ack arrays of the power
+                                              // grid and the fuse towers need the room
 
 // Max reliable payload that fits one datagram: 256 - 20 (PacketHeader) - 8 (ReliableHeader).
 inline constexpr int kMaxReliablePayload = kMaxPacketBytes - 20 - 8;

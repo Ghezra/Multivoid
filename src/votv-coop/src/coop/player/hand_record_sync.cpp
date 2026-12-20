@@ -141,7 +141,7 @@ constexpr const char* kRefusalName[kRefusals] = {"oversize", "malformed", "wrong
 coop::roster_ledger::PerSlotState<std::array<uint32_t, kRefusals>> g_refused;
 coop::roster_ledger::PerSlotState<uint32_t> g_stale;      // a record of a class the sender held a moment ago, dropped
 coop::roster_ledger::PerSlotState<uint32_t> g_accepted;   // records the judge stored for this slot
-coop::roster_ledger::PerSlotState<uint16_t> g_snapshotOwed;  // joiner slot -> the source slots whose blob its link refused
+coop::roster_ledger::PerSlotState<uint64_t> g_snapshotOwed;  // joiner slot -> the source slots whose blob its link refused
 uint32_t g_relaySkipped = 0;                              // [dev] a send the relay red arm skipped
 uint32_t g_snapshots = 0;                                 // a joiner's snapshot sent
 coop::roster_ledger::PerSlotState<uint32_t> g_replaced;   // a parked record a newer one replaced
@@ -554,11 +554,11 @@ void TickMirrors() {
 }
 
 // HOST: every stored record but the joiner's own, to that slot; the sources whose blob its link refused are owed to it.
-void SendSnapshot(int slot, uint16_t sources) {
-    uint16_t owed = 0;
+void SendSnapshot(int slot, uint64_t sources) {
+    uint64_t owed = 0;
     for (uint8_t s = 0; s < N::kMaxPeers; ++s) {
-        if (!(sources & (1u << s)) || !g_hand[s].have || s == slot) continue;
-        if (!SendTo(g_hand[s].blob, slot)) owed |= static_cast<uint16_t>(1u << s);
+        if (!(sources & (1ull << s)) || !g_hand[s].have || s == slot) continue;
+        if (!SendTo(g_hand[s].blob, slot)) owed |= 1ull << s;
     }
     g_snapshotOwed[slot] = owed;
 }
@@ -646,7 +646,7 @@ void Tick() {
 
 void SendJoinSnapshotForSlot(int slot) {
     if (!IsHost() || slot <= 0) return;
-    SendSnapshot(slot, 0xFFFF);
+    SendSnapshot(slot, ~0ull);
     ++g_snapshots;
     // The host's own hand, when it is not stored yet, is read and sent at the next tick: to the joiner alone, since a
     // stored record is what the loop above sent and every other peer has it.

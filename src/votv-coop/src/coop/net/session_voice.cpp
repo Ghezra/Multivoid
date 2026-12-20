@@ -25,7 +25,7 @@ bool Session::SendVoiceFrame(const VoiceFramePayload& frame) {
     if (frame.opusLen > kVoiceMaxOpusBytes) return false;
     if (cfg_.role == Role::Host && voiceJam_.Drops(frame)) return false;   // the jam (coop/net/voice_jam)
     if (cfg_.role == Role::Host && voiceJam_.DropsAway(0, frame)) return false;   // the host is in another level
-    const uint32_t awayMask = cfg_.role == Role::Host ? voiceJam_.AwayMaskFor(frame) : 0u;
+    const uint64_t awayMask = cfg_.role == Role::Host ? voiceJam_.AwayMaskFor(frame) : 0ull;
     const int bodyLen = kVoiceFrameHeadBytes + frame.opusLen;
     const int total = static_cast<int>(sizeof(PacketHeader)) + bodyLen;
     const uint32_t seq = sendSeq_.fetch_add(1);
@@ -38,7 +38,7 @@ bool Session::SendVoiceFrame(const VoiceFramePayload& frame) {
         const uint32_t hConn = peerConns_[i].load();
         if (hConn == 0) continue;
         if (!IsSlotWorldReady(i)) continue;  // a menu-mode joiner has no listener yet
-        if ((awayMask & (1u << i)) != 0) continue;   // a radio frame never reaches a player in another level
+        if ((awayMask & (1ull << i)) != 0) continue;   // a radio frame never reaches a player in another level
         SteamNetworkingMessage_t* msg = utils->AllocateMessage(total);
         if (!msg) continue;
         auto* buf = static_cast<uint8_t*>(msg->m_pData);

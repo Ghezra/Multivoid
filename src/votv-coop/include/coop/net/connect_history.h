@@ -19,6 +19,7 @@
 #include <string>
 
 #include "coop/net/peer_identity.h"
+#include "coop/player/slot_count.h"  // kMaxPeers: the ring holds a full lobby's connections
 
 namespace coop::net::connect_history {
 
@@ -93,7 +94,7 @@ public:
     int LiveRows(uint64_t nowMs) const;
 
     static constexpr int kBuckets   = 64;
-    static constexpr int kMaxStamps = 16;
+    static constexpr int kMaxStamps = coop::players::kMaxPeers;  // the player ceiling: a whole lobby behind one address
 
 private:
     struct Bucket {

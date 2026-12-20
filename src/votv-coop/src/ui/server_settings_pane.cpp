@@ -26,6 +26,7 @@
 
 #include <cstddef>
 #include <cstdio>
+#include <cstdlib>
 #include <string>
 #include <string_view>
 #include <unordered_map>
@@ -46,7 +47,8 @@ constexpr size_t kTokenMax = 64;
 struct RowState {
     std::string seen;           // the last EffectiveText this pane saw
     char edit[kEditMax] = {};   // the number or string box's text
-    bool focused = false;       // the box was being typed in when last drawn
+    bool focused = false;       // the box was being typed in (or the slider dragged) when last drawn
+    int slider = 0;             // a slider row's value while it is dragged
     int lastFrame = -1;         // the ImGui frame this row was last drawn on
     bool primed = false;        // `seen` and `edit` hold the row's value at least once
     bool atDefault = false;     // the value in force is the row's default: Reset would change nothing
@@ -146,7 +148,27 @@ void DrawFlag(const CR::Row& row, const std::string& now) {
 }
 
 // A number or a free string: a box and an Apply button.
+// A whole number with a short range (the player limit): a slider, sent as one set when the drag ends.
+constexpr double kSliderSpan = 100.0;
+bool IsSliderRow(const CR::Row& row) { return row.kind == CR::Kind::Int && row.hi - row.lo <= kSliderSpan; }
+
+void DrawSlider(const CR::Row& row, RowState& st, const std::string& now) {
+    const int lo = static_cast<int>(row.lo), hi = static_cast<int>(row.hi);
+    if (!st.focused) {
+        char* end = nullptr;
+        const long v = std::strtol(now.c_str(), &end, 10);
+        st.slider = (end != now.c_str()) ? static_cast<int>(v) : static_cast<int>(row.defI);
+    }
+    if (st.slider < lo) st.slider = lo;
+    if (st.slider > hi) st.slider = hi;
+    ImGui::SetNextItemWidth(S(180.0f));
+    ImGui::SliderInt("##value", &st.slider, lo, hi, "%d", ImGuiSliderFlags_AlwaysClamp);
+    st.focused = ImGui::IsItemActive();
+    if (ImGui::IsItemDeactivatedAfterEdit()) SubmitLine(std::string("set ") + row.key + " " + std::to_string(st.slider));
+}
+
 void DrawTyped(const CR::Row& row, RowState& st, const std::string& now) {
+    if (IsSliderRow(row)) { DrawSlider(row, st, now); return; }
     ImGui::SetNextItemWidth(S(180.0f));
     ImGui::InputText("##value", st.edit, sizeof(st.edit));
     st.focused = ImGui::IsItemActive();

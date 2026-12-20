@@ -173,10 +173,10 @@ CFG_INT(net_novelty_window_ms, "net.novelty_window_ms", "net", 10000, 100, 36000
 // The host's connection cap at the accept edge (coop/net/connect_history): MTA's join-flood window,
 // thirty seconds per address and then thirty seconds of refusal, but not its four (CGame.cpp:163): an
 // MTA address is one player, while a LAN party or a NAT puts a whole lobby behind one address, so a
-// full session of sixteen opens fifteen connections inside one window. The default is the most the
-// history keeps per address (kMaxStamps, 16), which is the player ceiling. Filed under [net] because
+// full session opens one connection fewer than its seats inside one window. The default is the most the
+// history keeps per address (kMaxStamps, the player ceiling). Filed under [net] because
 // it is a host policy on inbound connections; the refusal carries MV-H29.
-CFG_INT(net_connect_cap, "net.connect_cap", "net", 16, 0,
+CFG_INT(net_connect_cap, "net.connect_cap", "net", ::coop::players::kMaxPeers, 0,
     ::coop::net::connect_history::History::kMaxStamps, "VOTVCOOP_NET_CONNECT_CAP",
     "Host: connections one address may open per window before it is refused for one window "
     "(0 = no cap). On the internet lane no address is known when a connection arrives, so it "
@@ -307,7 +307,7 @@ CFG_FLAG(net_allow_other_builds, "net.allow_other_builds", "net", false, "VOTVCO
     "already in stay."))
 CFG_ROWFLAGS(net_allow_other_builds, kRowServer | kRowReplicated | kRowLive | kRowNotify)
 CFG_LABEL(net_allow_other_builds, L10N_MARK("Allow other builds"))
-CFG_ENUM(net_max_players, "net.max_players", "net", "2", "2|4|8|16", "VOTVCOOP_NET_MAX_PLAYERS",
+CFG_INT(net_max_players, "net.max_players", "net", 2, 2, ::coop::players::kMaxPeers, "VOTVCOOP_NET_MAX_PLAYERS",
     L10N_MARK("How many players this server seats, you included. Applies to the next joins; players already in "
     "stay, and a lower number never removes anyone."))
 // Server-scope and live, but not replicated: nothing in a session reads the limit on a client (the browser
