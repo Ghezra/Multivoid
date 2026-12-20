@@ -50,7 +50,7 @@ uint32_t g_judgeRefused = 0;
 constexpr uint64_t kFrameMs = 20;
 
 N::Session* g_session = nullptr;
-bool g_watched = false, g_settled = false;
+bool g_watched = false;
 uint32_t g_recorded = 0, g_playedClip = 0, g_playedStream = 0;
 
 bool Running() { return g_session && g_session->running() && g_session->connected(); }
@@ -247,14 +247,6 @@ void Install(N::Session* session) {
 void Tick(Playback& playback) {
     g_refusals.Flush(N::RefusalTally::Clock::now());
     g_pb = &playback;
-    if (g_watched && !g_settled) {
-        sg::ResolvePendingNames();
-        if (sg::NameWatchSettled(kRowAction, kTagAction)) {
-            g_settled = true;
-            if (sg::NameWatchLive(kRowAction, kTagAction)) UE_LOGI("repeater_voice: the watch on the mic repeater's use is live");
-            else UE_LOGE("repeater_voice: the mic repeater's watch is not live -- its sound stays its user's");
-        }
-    }
     if (!Running()) return;
     // A stream holds a channel while it runs.
     for (const auto& [eid, slot] : g_streams) {

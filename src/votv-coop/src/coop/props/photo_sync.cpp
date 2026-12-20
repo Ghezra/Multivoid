@@ -90,7 +90,6 @@ constexpr int kCap = 256;
 
 N::Session* g_session = nullptr;
 bool g_watched = false;
-bool g_settled = false;
 void* g_applying = nullptr;  // CLIENT: the camera whose makePhoto runs as the game's own
 void* g_noPaper = nullptr;   // CLIENT: the camera whose next checkPaper answers no paper (the hint's run)
 uint32_t g_askSeq = 0;
@@ -451,20 +450,6 @@ void RunDue() {
     }
 }
 
-void SettleWatches() {
-    if (!g_watched || g_settled) return;
-    sg::ResolvePendingNames();
-    const struct { const ue_wrap::facts::Function* row; int tag; } rows[] = {
-        {&kRowMake, kTagMake}, {&kRowPaper, kTagPaper}, {&kRowLoad, kTagLoad}};
-    for (const auto& r : rows)
-        if (!sg::NameWatchSettled(*r.row, r.tag)) return;
-    g_settled = true;
-    int live = 0;
-    for (const auto& r : rows) live += sg::NameWatchLive(*r.row, r.tag) ? 1 : 0;
-    if (live == 3) UE_LOGI("photo_sync: the watches on the camera and the photo are live");
-    else UE_LOGE("photo_sync: %d of 3 watches on the camera and the photo are live -- a print is its machine's alone", live);
-}
-
 // ---- the photo kind of the object-content lane ---------------------------------------------------------------------------
 
 // Any thread: a photo's size is the camera's own and no peer publishes it, so the walk checks the JPEG's structure and its bound.
@@ -586,7 +571,6 @@ void Install(N::Session* session) {
 
 void Tick() {
     g_refusals.Flush(N::RefusalTally::Clock::now());
-    SettleWatches();
     if (!g_due.empty()) RunDue();
     if (!IsHost()) return;
     for (uint8_t slot = 1; slot < N::kMaxPeers; ++slot)

@@ -591,7 +591,6 @@ void PileFallStep(coop::net::Session& session, bool host, uint64_t t) {
                 sg::WatchName(kRowHitCpp, kTagHit, &HitPre, nullptr) ? "taken" : "REFUSED",
                 coop::prop_rest_park::FlagSet() ? 1 : 0);
     }
-    sg::ResolvePendingNames();
     static int s_step = 0;
     static uint64_t s_from = 0, s_next = 0;
     static bool s_blasted = false;

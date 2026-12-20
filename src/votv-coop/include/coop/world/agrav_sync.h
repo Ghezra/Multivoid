@@ -28,8 +28,6 @@ namespace coop::agrav_sync {
 
 void Install(coop::net::Session* session);
 
-// Both roles: the float's watches taken and settled (their callbacks act on the host alone).
-void Tick();
 
 // CLIENT: a drive row on the copy of `eid` ended (coop/props/prop_drive_stream): a copy the host's float holds up that the
 // end left stopped is set rising again. A no-op for any other copy, and on the host.

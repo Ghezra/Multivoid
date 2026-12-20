@@ -50,7 +50,7 @@ constexpr size_t kMaxPending = 8;
 constexpr uint64_t kSayMs = 10000;
 
 N::Session* g_session = nullptr;
-bool g_watched = false, g_settled = false;
+bool g_watched = false;
 int g_looksDue = 0;             // looks owed on the next ticks: an interface opened and its widget is shown a frame on
 uint64_t g_nextRepaint = 0;
 std::set<std::wstring> g_unpainted;   // CLIENT: the host's watched cameras this client could not name yet
@@ -229,15 +229,6 @@ void Install(N::Session* session) {
 }
 
 void Tick() {
-    if (g_watched && !g_settled) {
-        sg::ResolvePendingNames();
-        if (sg::NameWatchSettled(kRowSetCam, kTag) && sg::NameWatchSettled(kRowSwitched, kTagSwitched)) {
-            g_settled = true;
-            if (sg::NameWatchLive(kRowSetCam, kTag) && sg::NameWatchLive(kRowSwitched, kTagSwitched))
-                UE_LOGI("camera_watch_sync: the watches on the laptop's setCam and switcherSwitched are live");
-            else UE_LOGE("camera_watch_sync: a laptop watch is not live -- a pick or panel switch is not sent until the next");
-        }
-    }
     if (!g_session || !g_session->connected() || !SC::EnsureResolved()) return;
     if (IsHost()) HostServe(*g_session);
     if (g_looksDue > 0) {

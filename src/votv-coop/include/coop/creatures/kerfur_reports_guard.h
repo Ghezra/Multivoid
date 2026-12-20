@@ -20,7 +20,6 @@ class Session;
 namespace coop::kerfur_reports_guard {
 
 void Install(coop::net::Session* session);
-void Tick();
 void OnDisconnect();
 
 }  // namespace coop::kerfur_reports_guard

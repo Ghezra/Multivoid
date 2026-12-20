@@ -56,7 +56,7 @@ constexpr uint64_t kPendingMs = 60000;
 constexpr float kMaxTarget = 1e5f;
 
 N::Session* g_session = nullptr;
-bool g_watched = false, g_settled = false;
+bool g_watched = false;
 bool g_applying = false;
 uint32_t g_asks = 0, g_states = 0, g_applied = 0, g_denied = 0, g_full = 0;
 
@@ -299,16 +299,6 @@ void Install(N::Session* session) {
 }
 
 void Tick() {
-    if (g_watched && !g_settled) {
-        sg::ResolvePendingNames();
-        if (sg::NameWatchSettled(kRowSetAngle, kTagSet) && sg::NameWatchSettled(kRowAddAngle, kTagAdd)) {
-            g_settled = true;
-            if (sg::NameWatchLive(kRowSetAngle, kTagSet) && sg::NameWatchLive(kRowAddAngle, kTagAdd))
-                UE_LOGI("camera_aim_sync: the watches on the camera's setAngle and addAngle are live");
-            else
-                UE_LOGE("camera_aim_sync: a camera angle watch is not live -- a turn shows on its own machine alone");
-        }
-    }
     if (!g_session || !g_session->connected()) return;
     N::Session& s = *g_session;
     const uint64_t now = NowMs();

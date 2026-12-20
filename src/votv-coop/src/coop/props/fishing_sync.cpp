@@ -70,7 +70,7 @@ constexpr int kAsksPerSecond = 40;
 constexpr float kMaxSpeed = 20000.f, kMaxLength = 100000.f, kMaxFigure = 1.0e6f;
 
 N::Session* g_session = nullptr;
-bool g_watched = false, g_settled = false;
+bool g_watched = false;
 
 bool IsHost() { return g_session && g_session->running() && g_session->role() == N::Role::Host; }
 bool IsClient() { return g_session && g_session->running() && g_session->role() == N::Role::Client; }
@@ -639,19 +639,6 @@ void Install(N::Session* session) {
 
 void Tick() {
     g_refusals.Flush(N::RefusalTally::Clock::now());
-    if (g_watched && !g_settled) {
-        sg::ResolvePendingNames();
-        bool settled = true, live = true;
-        for (const Watch& w : kWatches) {
-            settled = settled && sg::NameWatchSettled(*w.row, w.tag);
-            live = live && sg::NameWatchLive(*w.row, w.tag);
-        }
-        if (settled) {
-            g_settled = true;
-            if (live) UE_LOGI("fishing_sync: the watches on the rod's right use and the line's tick are live");
-            else UE_LOGE("fishing_sync: a fishing watch is not live -- a client's line rolls its own catches");
-        }
-    }
     if (!g_session || !g_session->running() || !g_session->connected()) return;
     const uint64_t now = ::GetTickCount64();
     TickOwn(now);

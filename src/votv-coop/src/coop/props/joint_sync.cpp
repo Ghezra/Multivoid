@@ -130,7 +130,7 @@ constexpr size_t kMaxBorn = 4096;         // HOST: the welds, ties and points a 
 constexpr size_t kMaxHeld = 256;          // CLIENT: words held for a prop copy not here yet
 constexpr uint64_t kEidWaitMs = 10000;    // HOST: a strut not given its eid within this long stays the host's alone
 
-bool g_watched = false, g_settled = false;
+bool g_watched = false;
 
 template <class T>
 T* Param(const sg::Call& c, const wchar_t* name) {
@@ -555,18 +555,6 @@ void Install(N::Session* session) {
 }
 
 void Tick() {
-    if (g_watched && !g_settled) {
-        sg::ResolvePendingNames();
-        if (sg::NameWatchSettled(kRowWeld, kTagWeld) && sg::NameWatchSettled(kRowGstUp, kTagGstUp) &&
-            sg::NameWatchSettled(kRowGstTie, kTagGstTie) && sg::NameWatchSettled(kRowGlue, kTagGlue)) {
-            g_settled = true;
-            if (sg::NameWatchLive(kRowWeld, kTagWeld) && sg::NameWatchLive(kRowGstUp, kTagGstUp) &&
-                sg::NameWatchLive(kRowGstTie, kTagGstTie) && sg::NameWatchLive(kRowGlue, kTagGlue))
-                UE_LOGI("joint_sync: the watches on the weld, the strut and the glue are live");
-            else
-                UE_LOGE("joint_sync: a joint watch is not live -- welds, struts and glue stay each machine's own");
-        }
-    }
     if (!IsHost()) return;
     JudgeTick();
     if (!g_unsent.empty()) SendTies();

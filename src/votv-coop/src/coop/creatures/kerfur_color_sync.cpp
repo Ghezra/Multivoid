@@ -261,41 +261,26 @@ void Refuse(int slot, const char* why, void* actor, uint32_t /*eid*/) {
     if (actor && MakePayload(actor, p)) SendTo(slot, p);
 }
 
-bool g_watchesRegistered = false, g_watchesSettled = false;
-
-void SettleWatches() {
-    if (g_watchesSettled) return;
-    if (!g_watchesRegistered) {
-        g_watchesRegistered = true;
-        const bool a = sg::WatchName(kRowApplyOmega, kTag, &OnApplyPre, &OnApplyPost);
-        const bool b = sg::WatchName(kRowApplyKerfus, kTag, &OnApplyPre, &OnApplyPost);
-        const bool g = sg::WatchName(kRowApplyGlow, kTag, &OnApplyPre, &OnApplyPost);
-        const bool w = sg::WatchName(kRowApplyWinder, kTag, &OnApplyPre, &OnApplyPost);
-        if (!a || !b || !g || !w) {
-            g_watchesSettled = true;
-            UE_LOGE("kerfur_color_sync: the gate took no watch on the picker's apply -- a colour stays on its own copy");
-            return;
-        }
-    }
-    sg::ResolvePendingNames();
-    if (!sg::NameWatchSettled(kRowApplyOmega, kTag) || !sg::NameWatchSettled(kRowApplyKerfus, kTag) ||
-        !sg::NameWatchSettled(kRowApplyGlow, kTag) || !sg::NameWatchSettled(kRowApplyWinder, kTag))
-        return;
-    g_watchesSettled = true;
-    UE_LOGI("kerfur_color_sync: the picker's apply watches settled (Omega live=%d, Kerfus live=%d)",
-            sg::NameWatchLive(kRowApplyOmega, kTag) ? 1 : 0, sg::NameWatchLive(kRowApplyKerfus, kTag) ? 1 : 0);
-}
-
 }  // namespace
 
-void Install(coop::net::Session* session) { g_session.store(session, std::memory_order_release); }
+void Install(coop::net::Session* session) {
+    g_session.store(session, std::memory_order_release);
+    static bool s_watched = false;
+    if (s_watched) return;
+    s_watched = true;
+    const bool a = sg::WatchName(kRowApplyOmega, kTag, &OnApplyPre, &OnApplyPost);
+    const bool b = sg::WatchName(kRowApplyKerfus, kTag, &OnApplyPre, &OnApplyPost);
+    const bool g = sg::WatchName(kRowApplyGlow, kTag, &OnApplyPre, &OnApplyPost);
+    const bool w = sg::WatchName(kRowApplyWinder, kTag, &OnApplyPre, &OnApplyPost);
+    if (!a || !b || !g || !w)
+        UE_LOGE("kerfur_color_sync: the gate took no watch on the picker's apply -- a colour stays on its own copy");
+}
 
 void Tick() {
     g_refusals.Flush(N::RefusalTally::Clock::now());
     N::Session* s = g_session.load(std::memory_order_acquire);
     if (!s || !s->running()) return;
     ResolveClasses();
-    SettleWatches();
     if (s->role() == N::Role::Client) ClientTick(*s);
 }
 

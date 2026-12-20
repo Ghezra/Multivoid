@@ -40,7 +40,6 @@ uint32_t DevOutsShown();
 uint32_t DevHidden();
 
 void Install(coop::net::Session* session);
-void Tick();
 bool OnCue(const coop::net::EventCuePayload& p);
 void OnDisconnect();
 

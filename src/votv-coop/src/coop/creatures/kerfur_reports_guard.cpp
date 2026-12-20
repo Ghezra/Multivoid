@@ -37,7 +37,7 @@ constexpr int kTagToss = 0x4B524703;    // 'KRG' 3
 constexpr uint8_t kStateReports = 4;
 
 N::Session* g_session = nullptr;
-bool g_watched = false, g_settled = false;
+bool g_watched = false;
 std::unordered_map<void*, int32_t> g_running;  // HOST: an Omega whose get-reports chain runs, by its object index
 uint32_t g_restartsRefused = 0, g_copyTasksRefused = 0, g_copyMovesRefused = 0, g_copyTossesRefused = 0;
 
@@ -116,22 +116,6 @@ void Install(N::Session* session) {
         !sg::WatchName(kRowDoTask, kTagDoTask, &OnDoTaskPre, nullptr) ||
         !sg::WatchName(kRowToss, kTagToss, &OnTossPre, nullptr))
         UE_LOGE("kerfur_reports_guard: a watch on the Omega's move, doTask or disc toss was refused");
-}
-
-void Tick() {
-    if (!g_watched || g_settled) return;
-    sg::ResolvePendingNames();
-    if (!sg::NameWatchSettled(kRowMove, kTagMove) || !sg::NameWatchSettled(kRowDoTask, kTagDoTask) ||
-        !sg::NameWatchSettled(kRowToss, kTagToss))
-        return;
-    g_settled = true;
-    if (sg::NameWatchLive(kRowMove, kTagMove) && sg::NameWatchLive(kRowDoTask, kTagDoTask) &&
-        sg::NameWatchLive(kRowToss, kTagToss))
-        UE_LOGI("kerfur_reports_guard: the watches on the Omega's move, doTask and disc toss are live");
-    else
-        UE_LOGE("kerfur_reports_guard: a watch is not live (move %d, doTask %d, toss %d) -- an Omega's get-reports "
-                "may read each dish twice", sg::NameWatchLive(kRowMove, kTagMove) ? 1 : 0,
-                sg::NameWatchLive(kRowDoTask, kTagDoTask) ? 1 : 0, sg::NameWatchLive(kRowToss, kTagToss) ? 1 : 0);
 }
 
 void OnDisconnect() {

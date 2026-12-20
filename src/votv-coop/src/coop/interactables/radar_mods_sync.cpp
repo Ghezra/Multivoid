@@ -207,10 +207,6 @@ void Install(N::Session* session) {
     if (!g_watched) UE_LOGE("radar_mods: the radar's watches were refused -- its modules stay each machine's own");
 }
 
-void Tick() {
-    if (g_watched) sg::ResolvePendingNames();
-}
-
 void OnPayload(const N::PhysModsStatePayload& p, uint8_t senderSlot) {
     N::Session* const s = Linked();
     if (!s) return;

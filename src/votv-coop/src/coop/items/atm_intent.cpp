@@ -57,11 +57,6 @@ constexpr size_t kMaxPending = 8;
 constexpr uint64_t kPendingMaxAgeMs = 20000;
 
 std::atomic<N::Session*> g_session{nullptr};
-struct Watch {
-    bool registered = false;
-    bool settled = false;
-};
-Watch g_hint, g_usedOn, g_debit;
 Counts g_counts;
 
 struct PendingBill {
@@ -187,22 +182,6 @@ sg::Verdict OnDebitPre(const sg::Call& c) {
     return sg::Verdict::Cancel;
 }
 
-void SettleWatch(Watch& w, const ue_wrap::facts::Function& row, int tag, sg::PreFn pre, const char* what) {
-    if (w.settled) return;
-    if (!w.registered) {
-        w.registered = sg::WatchName(row, tag, pre, nullptr);
-        if (!w.registered) {
-            w.settled = true;
-            UE_LOGE("atm_intent: the gate took no watch on %ls -- a client's %s runs on its own copy only", row.Name(), what);
-            return;
-        }
-    }
-    if (!sg::NameWatchSettled(row, tag)) return;
-    w.settled = true;
-    if (sg::NameWatchLive(row, tag)) UE_LOGI("atm_intent: the watch on %ls is live", row.Name());
-    else UE_LOGE("atm_intent: the watch on %ls settled dead -- a client's %s runs on its own copy only", row.Name(), what);
-}
-
 // ---- the host ----
 
 struct Near {
@@ -317,15 +296,25 @@ void Withdraw(N::Session& s, uint8_t slot, const N::AtmAskPayload& p, void* atm)
 
 }  // namespace
 
-void Install(N::Session* session) { g_session.store(session, std::memory_order_release); }
+void Install(N::Session* session) {
+    g_session.store(session, std::memory_order_release);
+    static bool s_watched = false;
+    static const bool s_off = coop::config::ResolveFlag(coop::config_registry::rows::atm_intent_off);
+    if (s_watched || s_off) return;
+    s_watched = true;
+    const struct { const ue_wrap::facts::Function& row; int tag; sg::PreFn pre; const char* what; } kWatches[] = {
+        {kRowHint, kTagHint, &OnHintPre, "ATM withdrawal"},
+        {kRowUsedOn, kTagUsedOn, &OnUsedOnPre, "ATM deposit"},
+        {kRowAddPoints, kTagDebit, &OnDebitPre, "ATM screen debit"}};
+    for (const auto& w : kWatches)
+        if (!sg::WatchName(w.row, w.tag, w.pre, nullptr))
+            UE_LOGE("atm_intent: the gate took no watch on %ls -- a client's %s runs on its own copy only", w.row.Name(), w.what);
+}
 
 void Tick() {
     g_refusals.Flush(N::RefusalTally::Clock::now());
     static const bool s_off = coop::config::ResolveFlag(coop::config_registry::rows::atm_intent_off);
     if (s_off || !g_session.load(std::memory_order_acquire)) return;
-    SettleWatch(g_hint, kRowHint, kTagHint, &OnHintPre, "ATM withdrawal");
-    SettleWatch(g_usedOn, kRowUsedOn, kTagUsedOn, &OnUsedOnPre, "ATM deposit");
-    SettleWatch(g_debit, kRowAddPoints, kTagDebit, &OnDebitPre, "ATM screen debit");
 }
 
 void OnAsk(N::Session& session, const N::AtmAskPayload& p, uint8_t senderSlot) {

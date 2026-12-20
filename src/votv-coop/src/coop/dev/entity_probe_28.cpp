@@ -130,7 +130,6 @@ void LockerHeadStep(coop::net::Session& session, bool host, uint64_t t) {
         s_watched = true;
         UE_LOGI("[LHEAD] the scare watch %s", sg::WatchName(kRowLheadGuy, kTagLhead, &LheadGuyPre, nullptr) ? "taken" : "REFUSED");
     }
-    sg::ResolvePendingNames();
     static int s_did = 0;
     if (host && s_did == 0 && t >= 60000u && session.IsSlotWorldReady(1)) {
         ue_wrap::FVector p1{};
@@ -796,7 +795,6 @@ void BunnyHitStep(coop::net::Session& session, bool host, uint64_t t) {
         const bool b = sg::WatchName(kRowBunnyAddDamage, kTagBunny + 1, &BunnyDamagePre, nullptr);
         UE_LOGI("[BUNNY] %s: the watches %s %s", host ? "host" : "client", a ? "taken" : "REFUSED", b ? "taken" : "REFUSED");
     }
-    sg::ResolvePendingNames();
     static int s_did = 0;
     static uint64_t s_at = 0;
     static void* s_bunny = nullptr;

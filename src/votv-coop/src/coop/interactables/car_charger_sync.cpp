@@ -407,41 +407,25 @@ void OnChangePost(const sg::Call& c) {
     HostAllBatteries();
 }
 
-bool g_watchRegistered = false, g_watchSettled = false;
-
-void SettleWatch() {
-    if (g_watchSettled) return;
-    if (!g_watchRegistered) {
-        g_watchRegistered = true;
-        const bool a = sg::WatchName(kRowTick, kTag, &OnTickPre, &OnTickPost);
-        const bool b = sg::WatchName(kRowSetBulb, kTag, nullptr, &OnChangePost);
-        const bool d = sg::WatchName(kRowDrag, kTag, nullptr, &OnChangePost);
-        if (!a || !b || !d) {
-            g_watchSettled = true;
-            UE_LOGE("car_charger_sync: the gate took no watch on %ls -- a client's car chargers charge on their own",
-                    !a ? kRowTick.Name() : !b ? kRowSetBulb.Name() : kRowDrag.Name());
-            return;
-        }
-    }
-    sg::ResolvePendingNames();
-    if (!sg::NameWatchSettled(kRowTick, kTag) || !sg::NameWatchSettled(kRowSetBulb, kTag) || !sg::NameWatchSettled(kRowDrag, kTag))
-        return;
-    g_watchSettled = true;
-    if (sg::NameWatchLive(kRowTick, kTag) && sg::NameWatchLive(kRowSetBulb, kTag) && sg::NameWatchLive(kRowDrag, kTag))
-        UE_LOGI("car_charger_sync: the watches on %ls, %ls and %ls are live", kRowTick.Name(), kRowSetBulb.Name(),
-                kRowDrag.Name());
-    else UE_LOGE("car_charger_sync: the watch settled dead -- a client's car chargers charge on their own");
-}
-
 }  // namespace
 
-void Install(coop::net::Session* session) { g_session.store(session, std::memory_order_release); }
+void Install(coop::net::Session* session) {
+    g_session.store(session, std::memory_order_release);
+    static bool s_watched = false;
+    if (s_watched) return;
+    s_watched = true;
+    const bool a = sg::WatchName(kRowTick, kTag, &OnTickPre, &OnTickPost);
+    const bool b = sg::WatchName(kRowSetBulb, kTag, nullptr, &OnChangePost);
+    const bool d = sg::WatchName(kRowDrag, kTag, nullptr, &OnChangePost);
+    if (!a || !b || !d)
+        UE_LOGE("car_charger_sync: the gate took no watch on %ls -- a client's car chargers charge on their own",
+                !a ? kRowTick.Name() : !b ? kRowSetBulb.Name() : kRowDrag.Name());
+}
 
 void Tick() {
     g_refusals.Flush(N::RefusalTally::Clock::now());
     N::Session* s = g_session.load(std::memory_order_acquire);
     if (!s || !s->running() || !s->connected()) return;
-    SettleWatch();
     Refresh();
     if (s->role() == N::Role::Host) return;
     const uint64_t t = Now();

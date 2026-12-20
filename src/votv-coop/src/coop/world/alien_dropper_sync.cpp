@@ -51,7 +51,6 @@ constexpr float kHealSeconds = 0.1f;
 
 std::atomic<N::Session*> g_session{nullptr};
 bool g_watched = false;
-bool g_liveSaid = false;
 std::unordered_map<void*, int> g_said;   // HOST: each dropper's hints so far
 R::ParamOffset g_context{L"__WorldContext"};
 uint32_t g_taken = 0;
@@ -125,18 +124,6 @@ void Install(N::Session* session) {
     g_session.store(session, std::memory_order_release);
     if (!g_watched && !Off() && !(g_watched = sg::WatchName(kRowAddHint, kTagAddHint, &OnAddHintPre, nullptr)))
         UE_LOGE("alien_dropper: the gate took no watch on the dropper's addHint");
-}
-
-void Tick() {
-    if (Off()) return;
-    if (!g_watched) return;
-    if (!g_liveSaid) {
-        sg::ResolvePendingNames();
-        if (sg::NameWatchLive(kRowAddHint, kTagAddHint)) {
-            g_liveSaid = true;
-            UE_LOGI("alien_dropper: lib_C's addHint is watched (a dropper's hints cross)");
-        }
-    }
 }
 
 bool OnCue(const N::EventCuePayload& p) {

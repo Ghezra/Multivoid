@@ -24,7 +24,6 @@ namespace coop::alien_dropper_sync {
 inline constexpr uint32_t kCueDropperHint = 157;  // x = the hint, 1 to 3
 
 void Install(coop::net::Session* session);
-void Tick();
 bool OnCue(const coop::net::EventCuePayload& p);
 void OnDisconnect();
 

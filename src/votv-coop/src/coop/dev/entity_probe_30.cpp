@@ -150,7 +150,6 @@ void RufusGrabStep(coop::net::Session& session, bool host, uint64_t t) {
         UE_LOGI("[RGRAB] %s: the damage watch %s", host ? "host" : "client",
                 sg::WatchName(kRowRgrabDamage, kTagRgrab, &RgrabPre, nullptr) ? "taken" : "REFUSED");
     }
-    sg::ResolvePendingNames();
     static int s_did = 0;
     static uint64_t s_at = 0;
     static ue_wrap::FVector s_away{};

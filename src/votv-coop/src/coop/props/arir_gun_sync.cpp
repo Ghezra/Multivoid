@@ -36,7 +36,7 @@ constexpr int kTagShot = 0x41524731, kTagBeam = 0x41524732, kTagOpen = 0x4152473
 constexpr uint8_t kOpShot = 0, kOpOpen = 1;
 
 N::Session* g_session = nullptr;
-bool g_watched = false, g_settled = false;
+bool g_watched = false;
 bool g_applying = false;
 uint32_t g_sent = 0, g_shown = 0, g_refused = 0;
 // HOST: a client's shot or open is judged before the host fires its copy and relays it: the sender lives, its hand on
@@ -130,15 +130,6 @@ void Install(N::Session* session) {
 
 void Tick() {
     g_refusals.Flush(N::RefusalTally::Clock::now());
-    if (!g_watched || g_settled) return;
-    sg::ResolvePendingNames();
-    if (!sg::NameWatchSettled(kRowShot, kTagShot) || !sg::NameWatchSettled(kRowBeam, kTagBeam) || !sg::NameWatchSettled(kRowOpen, kTagOpen))
-        return;
-    g_settled = true;
-    if (sg::NameWatchLive(kRowShot, kTagShot) && sg::NameWatchLive(kRowBeam, kTagBeam) && sg::NameWatchLive(kRowOpen, kTagOpen))
-        UE_LOGI("arir_gun_sync: the watches on the arir gun are live");
-    else
-        UE_LOGE("arir_gun_sync: an arir gun watch is not live -- its beam stays the shooter's");
 }
 
 void OnState(int senderSlot, const N::ArirGunPayload& in) {

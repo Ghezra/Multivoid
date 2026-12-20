@@ -41,7 +41,6 @@ constexpr float kShakeRadius = 10000.f;
 
 std::atomic<N::Session*> g_session{nullptr};
 bool g_watched = false;
-bool g_liveSaid = false;
 std::unordered_map<void*, int> g_entries;   // HOST: each live event's graph entries so far
 std::atomic<uint32_t> g_rumbles{0};
 
@@ -92,18 +91,6 @@ void Install(N::Session* session) {
     g_session.store(session, std::memory_order_release);
     if (!g_watched && !Off() && !(g_watched = sg::WatchName(kRowGraph, kTagGraph, &OnGraphPre, nullptr)))
         UE_LOGE("boar_war: the gate took no watch on the war's graph");
-}
-
-void Tick() {
-    if (Off()) return;
-    if (!g_watched) return;
-    if (!g_liveSaid) {
-        sg::ResolvePendingNames();
-        if (sg::NameWatchLive(kRowGraph, kTagGraph)) {
-            g_liveSaid = true;
-            UE_LOGI("boar_war: the boar war's graph is watched (its rumble crosses)");
-        }
-    }
 }
 
 bool OnCue(const N::EventCuePayload& p) {

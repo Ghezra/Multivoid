@@ -47,7 +47,6 @@ void KrepStep(coop::net::Session& session, bool host, uint64_t t) {
                         sg::WatchName(kRowKrepToss, 0x4B524505, &KrepPre, nullptr);
         UE_LOGI("[KREP] watches %s", ok ? "taken" : "REFUSED");
     }
-    sg::ResolvePendingNames();
     void* const me = coop::players::Registry::Get().Local();
     if (!me) return;
     const int slot = coop::players::Registry::Get().LocalPeerId();

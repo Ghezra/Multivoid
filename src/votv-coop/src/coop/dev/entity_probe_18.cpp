@@ -246,7 +246,6 @@ void KrampusHitStep(coop::net::Session& session, bool host, uint64_t t) {
         UE_LOGI("[KHIT] %s: the punch watch %s", host ? "host" : "client",
                 sg::WatchName(kRowKhitPunch, kTagKhit, &KhitPre, nullptr) ? "taken" : "REFUSED");
     }
-    sg::ResolvePendingNames();
     static int s_did = 0;
     static uint64_t s_at = 0;
     static ue_wrap::FVector s_away{};

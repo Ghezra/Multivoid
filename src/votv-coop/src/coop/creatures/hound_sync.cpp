@@ -44,7 +44,6 @@ constexpr uint64_t kHeldMs = 10000;
 
 std::atomic<N::Session*> g_session{nullptr};
 bool g_watched = false;
-bool g_liveSaid = false;
 uint32_t g_sent = 0, g_played = 0;
 bool g_landWatched = false;
 struct Told {
@@ -162,17 +161,6 @@ void Install(N::Session* session) {
         UE_LOGI("hound_sync: fossilhound_C's landing is watched (a hound's dig-out crosses)");
     if (!g_watched && !Off() && !(g_watched = sg::WatchName(kRowAddDamage, kTagAddDamage, &OnAddDamagePre, nullptr)))
         UE_LOGE("hound_sync: the gate took no watch on a hound's addDamage");
-}
-
-void Tick() {
-    if (Off() || !g_watched) return;
-    if (!g_liveSaid) {
-        sg::ResolvePendingNames();
-        if (sg::NameWatchLive(kRowAddDamage, kTagAddDamage)) {
-            g_liveSaid = true;
-            UE_LOGI("hound_sync: fossilhound_C's addDamage is watched (a hound's hit sound crosses)");
-        }
-    }
 }
 
 bool OnCue(const N::EventCuePayload& p) {

@@ -309,41 +309,25 @@ sg::Verdict OnActionPre(const sg::Call& c) {
     return sg::Verdict::Run;
 }
 
-bool g_watchesRegistered = false, g_watchesSettled = false;
-
-void SettleWatches() {
-    if (g_watchesSettled) return;
-    if (!g_watchesRegistered) {
-        g_watchesRegistered = true;
-        const bool a = sg::WatchName(kRowTick, kTag, &OnTickPre, &OnChargerPost);
-        const bool b = sg::WatchName(kRowAction, kTag, &OnActionPre, nullptr);
-        const bool u = sg::WatchName(kRowUpd, kTag, nullptr, &OnChargerPost);
-        if (!a || !b || !u) {
-            g_watchesSettled = true;
-            UE_LOGE("battery_charger_sync: the gate took no watch on %ls -- a client's chargers run on their own",
-                    !a ? kRowTick.Name() : !b ? kRowAction.Name() : kRowUpd.Name());
-            return;
-        }
-    }
-    sg::ResolvePendingNames();
-    if (!sg::NameWatchSettled(kRowTick, kTag) || !sg::NameWatchSettled(kRowAction, kTag) || !sg::NameWatchSettled(kRowUpd, kTag))
-        return;
-    g_watchesSettled = true;
-    if (sg::NameWatchLive(kRowTick, kTag) && sg::NameWatchLive(kRowAction, kTag) && sg::NameWatchLive(kRowUpd, kTag))
-        UE_LOGI("battery_charger_sync: the watches on %ls, %ls and %ls are live", kRowTick.Name(), kRowAction.Name(),
-                kRowUpd.Name());
-    else UE_LOGE("battery_charger_sync: a watch settled dead -- a client's chargers run on their own");
-}
-
 }  // namespace
 
-void Install(coop::net::Session* session) { g_session.store(session, std::memory_order_release); }
+void Install(coop::net::Session* session) {
+    g_session.store(session, std::memory_order_release);
+    static bool s_watched = false;
+    if (s_watched) return;
+    s_watched = true;
+    const bool a = sg::WatchName(kRowTick, kTag, &OnTickPre, &OnChargerPost);
+    const bool b = sg::WatchName(kRowAction, kTag, &OnActionPre, nullptr);
+    const bool u = sg::WatchName(kRowUpd, kTag, nullptr, &OnChargerPost);
+    if (!a || !b || !u)
+        UE_LOGE("battery_charger_sync: the gate took no watch on %ls -- a client's chargers run on their own",
+                !a ? kRowTick.Name() : !b ? kRowAction.Name() : kRowUpd.Name());
+}
 
 void Tick() {
     g_refusals.Flush(N::RefusalTally::Clock::now());
     N::Session* s = g_session.load(std::memory_order_acquire);
     if (!s || !s->running() || !s->connected()) return;
-    SettleWatches();
     Refresh();
     if (!Ready()) return;
     if (s->role() == N::Role::Host) return;

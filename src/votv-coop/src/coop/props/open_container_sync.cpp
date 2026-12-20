@@ -37,7 +37,7 @@ UE_FACT_FN(kRowCheckPickup, "open_container_sync", L"prop_openContainer_C", L"ch
 constexpr int kTag = 0x4F430001;  // 'OC' 1
 constexpr uint16_t kStateKind = static_cast<uint16_t>(coop::net::ReliableKind::OpenContainerState);
 coop::net::Session* g_session = nullptr;
-bool g_watched = false, g_settled = false;
+bool g_watched = false;
 
 uint32_t EidOf(void* actor) {
     const EL::ElementId e = EL::Registry::Get().EidForActor(actor);
@@ -183,12 +183,6 @@ void Install(coop::net::Session* session) {
 }
 
 void Tick(coop::net::Session& session) {
-    if (!g_settled) {
-        sg::ResolvePendingNames();
-        g_settled = g_watched && sg::NameWatchSettled(kRowCheckPickup, kTag);
-        if (g_settled && !sg::NameWatchLive(kRowCheckPickup, kTag))
-            UE_LOGE("open_container_sync: no watch on checkPickup -- an open container's glue stays the host's alone");
-    }
     if (session.connected() && session.role() == N::Role::Host && !g_dirty.empty()) HostSendDirty(session);
 }
 

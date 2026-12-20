@@ -21,7 +21,6 @@ namespace coop::boar_war_sync {
 inline constexpr uint32_t kCueBoarWar = 156;  // the boar war's rumble, at the event's place
 
 void Install(coop::net::Session* session);
-void Tick();
 bool OnCue(const coop::net::EventCuePayload& p);
 void OnDisconnect();
 

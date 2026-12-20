@@ -49,7 +49,7 @@ constexpr N::IntentBudget kBudget{4.0f, 4.0f};
 constexpr int32_t kMaxAmount = 10000;
 
 N::Session* g_session = nullptr;
-bool g_watched = false, g_settled = false;
+bool g_watched = false;
 void* g_using = nullptr;  // the bar whose use is running, and its count before it
 int32_t g_before = 0;
 N::IntentBucket g_bucket[N::kMaxPeers];
@@ -118,12 +118,6 @@ void Install(N::Session* session) {
 
 void Tick() {
     g_refusals.Flush(N::RefusalTally::Clock::now());
-    if (!g_watched || g_settled) return;
-    sg::ResolvePendingNames();
-    if (!sg::NameWatchSettled(kRowUse, kTag)) return;
-    g_settled = true;
-    if (sg::NameWatchLive(kRowUse, kTag)) UE_LOGI("soap_sync: the watch on the soap bar's use is live");
-    else UE_LOGE("soap_sync: the soap bar watch is not live -- a client's use takes from its own copy alone");
 }
 
 void OnAsk(int senderSlot, const N::SoapCountPayload& p) {

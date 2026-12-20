@@ -33,7 +33,7 @@ namespace sg = ue_wrap::script_gate;
 UE_FACT_FN(kRowGrabPrelude, "coast_grab", L"prop_C", L"playerGrabbed_pre", Declared);
 constexpr int kTag = 0x43474201;  // 'CGB'
 
-bool g_watched = false, g_settled = false;
+bool g_watched = false;
 uint32_t g_yields = 0, g_retakes = 0;
 void* g_looked = nullptr;   // the copy this player's look took from the coast, until it is taken or looked away from
 uint64_t g_awaySince = 0;   // when the look last left it (0: on it)
@@ -157,12 +157,6 @@ void Install() {
 
 void Tick(const coop::net::Session& session) {
     if (session.role() == coop::net::Role::Client || HostLookYield()) Look();
-    if (!g_watched || g_settled) return;
-    sg::ResolvePendingNames();
-    if (!sg::NameWatchSettled(kRowGrabPrelude, kTag)) return;
-    g_settled = true;
-    if (sg::NameWatchLive(kRowGrabPrelude, kTag)) UE_LOGI("coast_grab: the watch on a prop's grab prelude is live");
-    else UE_LOGE("coast_grab: the grab prelude watch is not live -- a coasting prop cannot be taken until it rests");
 }
 
 void OnDisconnect() {

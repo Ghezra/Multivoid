@@ -25,7 +25,6 @@ namespace coop::flesh_rain_sync {
 inline constexpr uint32_t kCueFleshRain = 159;  // no place: the rain's intro plays at the receiver's own camera
 
 void Install(coop::net::Session* session);
-void Tick();
 bool OnCue(const coop::net::EventCuePayload& p);
 // HOST, a joiner's world-ready edge: the intro, and a rain served it when it stands under none.
 void OnPeerWorldReady(int slot);

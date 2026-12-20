@@ -26,7 +26,6 @@ inline constexpr uint8_t kOpRadarState = 4;
 inline constexpr uint8_t kOpRadarPull = 5;
 
 void Install(coop::net::Session* session);
-void Tick();   // the watches' resolve, until settled
 // Op 4 or 5 from the wire, after the desk lane's exact-size receive.
 void OnPayload(const coop::net::PhysModsStatePayload& p, uint8_t senderSlot);
 // HOST: the radar's slots to one joiner.

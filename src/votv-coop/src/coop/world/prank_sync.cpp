@@ -210,35 +210,17 @@ const Watch kWatches[] = {
     {kRowBunnySpawner, &OnBunnySpawnerPost}, {kRowChurchTp, &OnChurchPost}, {kRowGrafMove, &OnGrafPost},
     {kRowGrafCheck, &OnGrafPost},
 };
-bool g_hostWatched = false, g_hostSettled = false;
-
-void SettleHostWatches() {
-    if (g_hostSettled) return;
-    if (!g_hostWatched) {
-        g_hostWatched = true;
-        bool all = true;
-        for (const Watch& w : kWatches) all = SG::WatchName(w.row, kTagHost, nullptr, w.post) && all;
-        if (!all) UE_LOGE("prank_sync: a watch on the pranks' own functions was refused -- that prank stays each copy's");
-    }
-    SG::ResolvePendingNames();
-    for (const Watch& w : kWatches)
-        if (!SG::NameWatchSettled(w.row, kTagHost)) return;
-    g_hostSettled = true;
-    for (const Watch& w : kWatches)
-        if (!SG::NameWatchLive(w.row, kTagHost))
-            UE_LOGW("prank_sync: the watch on %ls is not live -- its change stays the host's alone", w.row.Name());
-}
-
 }  // namespace
 
 void Install(N::Session* session) {
     g_session = session;
-    if (!g_watched && !(g_watched = SG::WatchName(kRowFallingSky, kTagFallingSky, &OnSkyPre, nullptr)))
+    if (g_watched) return;
+    g_watched = true;
+    if (!SG::WatchName(kRowFallingSky, kTagFallingSky, &OnSkyPre, nullptr))
         UE_LOGE("prank_sync: the gate took no watch on the falling sky");
-}
-
-void Tick() {
-    if (g_session && g_session->running()) SettleHostWatches();
+    bool all = true;
+    for (const Watch& w : kWatches) all = SG::WatchName(w.row, kTagHost, nullptr, w.post) && all;
+    if (!all) UE_LOGE("prank_sync: a watch on the pranks' own functions was refused -- that prank stays each copy's");
 }
 
 bool OnCue(const N::EventCuePayload& p) {
@@ -330,7 +312,6 @@ void OnDisconnect() {
     for (Place& t : g_placeTold) t = Place{};
     g_placeHave = false;
     g_watched = false;
-    g_hostWatched = g_hostSettled = false;
     g_session = nullptr;
 }
 

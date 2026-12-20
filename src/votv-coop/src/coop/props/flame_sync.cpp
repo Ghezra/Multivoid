@@ -40,7 +40,7 @@ constexpr const wchar_t* kCrankClass = L"prop_equipment_flashlight_c_C";
 constexpr const wchar_t* kClass = L"prop_flamethrower_C";
 
 N::Session* g_session = nullptr;
-bool g_watched = false, g_settled = false;
+bool g_watched = false;
 bool g_applying = false;   // a start or end this lane runs on a copy
 bool g_on[N::kMaxPeers] = {};   // whose flame is on, as last said
 uint32_t g_sent = 0, g_shown = 0, g_raysRefused = 0, g_cranks = 0;
@@ -157,18 +157,6 @@ void Install(N::Session* session) {
 
 void Tick() {
     g_refusals.Flush(N::RefusalTally::Clock::now());
-    if (g_watched && !g_settled) {
-        sg::ResolvePendingNames();
-        if (sg::NameWatchSettled(kRowOn, kTagOn) && sg::NameWatchSettled(kRowOff, kTagOff) && sg::NameWatchSettled(kRowRay, kTagRay) &&
-            sg::NameWatchSettled(kRowCrank, kTagCrank)) {
-            g_settled = true;
-            if (sg::NameWatchLive(kRowOn, kTagOn) && sg::NameWatchLive(kRowOff, kTagOff) && sg::NameWatchLive(kRowRay, kTagRay) &&
-                sg::NameWatchLive(kRowCrank, kTagCrank))
-                UE_LOGI("flame_sync: the watches on the flamethrower's start, end and ray and the crank are live");
-            else
-                UE_LOGE("flame_sync: a flamethrower or crank watch is not live -- its flame, fires or lamp stay the holder's");
-        }
-    }
     if (!IsHost() || !g_session->connected()) return;
     const uint8_t me = static_cast<uint8_t>(coop::players::Registry::Get().LocalPeerId());
     for (uint8_t slot = 0; slot < N::kMaxPeers; ++slot) {

@@ -218,7 +218,6 @@ void Tick(coop::net::Session& session) {
     coop::kerfur_color_sync::Tick();  // the picker's watches, a client's asks and the colours it parked
     coop::kerfur_convert::PaintGamerCopies();  // a client's gamer Omega copy gets the rainbow its own tick paints
     coop::battery_charger_sync::Tick();  // the host's rows of the chargers that changed, a client's parked rows
-    coop::agrav_sync::Tick();  // the host's watch of the float's bodies
     coop::car_charger_sync::Tick();  // the host's clip and charge rows, a client's clip moves
     { PP::Scope _s{PP::Bucket::Interactable}; ue_wrap::ScopedWalkTimer _w{"sync:fishing"}; coop::fishing_sync::Tick(); }  // the holder's rod told; HOST: the mirrors' bait and catches
     coop::atv_passenger::Tick();  // this player's passenger ask, its seat and the seat's end
@@ -233,7 +232,6 @@ void Tick(coop::net::Session& session) {
     coop::prop_act_curio::Tick();  // the few arir crate alarms the host raised end at their ten seconds; a furfur altar's flash
     { PP::Scope _s{PP::Bucket::Interactable}; ue_wrap::ScopedWalkTimer _w{"sync:flame_sync"}; coop::flame_sync::Tick(); }
     { PP::Scope _s{PP::Bucket::Interactable}; ue_wrap::ScopedWalkTimer _w{"sync:arir_gun_sync"}; coop::arir_gun_sync::Tick(); }
-    { PP::Scope _s{PP::Bucket::Interactable}; ue_wrap::ScopedWalkTimer _w{"sync:kerfur_reports_guard"}; coop::kerfur_reports_guard::Tick(); }
     { PP::Scope _s{PP::Bucket::Interactable}; coop::open_container_sync::Tick(session); }  // HOST: each open container's glued props; client: glue its copies
     { PP::Scope _s{PP::Bucket::Interactable}; coop::doll_sync::Tick(session); }  // HOST: each doll's place; client: its drag
     coop::creature_event_relay::Tick();  // CLIENT: the killer wisp mirrors' per-viewer event, the loop their parked tick stops
@@ -246,10 +244,6 @@ void Tick(coop::net::Session& session) {
     coop::erie_sync::Tick();
     coop::firetank_sync::Tick();
     coop::wisp_zap_sync::Tick();
-    coop::boar_war_sync::Tick();
-    coop::alien_dropper_sync::Tick();
-    coop::hound_sync::Tick();
-    coop::flesh_rain_sync::Tick();
     coop::madness_sync::Tick();
     coop::erie_hunt_sync::Tick();
     coop::funguy_sync::Tick();
@@ -268,7 +262,6 @@ void Tick(coop::net::Session& session) {
     coop::furfur_sight::Tick();
     coop::furfur_haunt::Tick();
     coop::npc_montage_relay::Tick();
-    coop::prank_sync::Tick();
     coop::rdrone_sync::Tick();
     coop::scout_target::Tick();
     coop::wolfgang_sync::Tick();

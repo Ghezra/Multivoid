@@ -184,7 +184,7 @@ UE_FACT_FN(kRowCloak, "agrav_sync", L"trigger_agrav_C", L"cloak", Declared);
 UE_FACT_FN(kRowGraph, "agrav_sync", L"trigger_agrav_C", L"ExecuteUbergraph_trigger_agrav", Declared);
 UE_FACT_FN(kRowTick, "agrav_sync", L"trigger_agrav_C", L"ReceiveTick", Declared);
 constexpr int kCloakTag = 0x41475601;  // 'AGV'
-bool g_watched = false, g_settled = false;
+bool g_watched = false;
 // HOST: inside a trigger's ReceiveTick, whose body is a run of the graph too (its material's shimmer): not a step.
 int g_inTick = 0;
 bool g_floating = false;                 // HOST: the show is on
@@ -302,19 +302,6 @@ const Watch kWatches[] = {
     {kRowTick, &OnTickPre, &OnTickPost, "the trigger's tick (its shimmer would be taken for steps)"},
 };
 
-// The watches, taken once and settled once (sg::NameWatchSettled), on either role: only the host's callbacks act.
-void TickWatches() {
-    if (!g_watched || g_settled) return;
-    sg::ResolvePendingNames();
-    for (const Watch& w : kWatches)
-        if (!sg::NameWatchSettled(w.row, kCloakTag)) return;
-    g_settled = true;
-    for (const Watch& w : kWatches) {
-        if (sg::NameWatchLive(w.row, kCloakTag)) UE_LOGI("agrav_sync: the watch on %s is live", w.what);
-        else UE_LOGE("agrav_sync: the watch on %s is not live", w.what);
-    }
-}
-
 }  // namespace
 
 void Install(N::Session* session) {
@@ -341,11 +328,6 @@ bool OnCue(const N::EventCuePayload& p) {
 void SendJoinSnapshotForSlot(int slot) {
     if (!g_session || g_session->role() != N::Role::Host || slot <= 0 || !g_floating) return;
     SendFloatCue(kCueFloatBegin, slot);
-}
-
-void Tick() {
-    if (!g_session) return;
-    TickWatches();
 }
 
 void OnCopyDriveEnded(uint32_t eid, void* actor) {

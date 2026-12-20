@@ -37,7 +37,6 @@ constexpr int kTagBeginPlay = 0x464C5348;   // 'FLSH'
 
 std::atomic<N::Session*> g_session{nullptr};
 bool g_watched = false;
-bool g_liveSaid = false;
 // The rain this module is beginning, between its Begin and the begin play its Finish runs: that one runs as it is.
 void* g_ours = nullptr;
 uint32_t g_served = 0, g_played = 0, g_refused = 0;
@@ -112,18 +111,6 @@ void Install(N::Session* session) {
     g_session.store(session, std::memory_order_release);
     if (!g_watched && !Off() && !(g_watched = sg::WatchName(kRowBeginPlay, kTagBeginPlay, &OnBeginPlayPre, nullptr)))
         UE_LOGE("flesh_rain: the gate took no watch on the rain's begin play");
-}
-
-void Tick() {
-    if (Off()) return;
-    if (!g_watched) return;
-    if (!g_liveSaid) {
-        sg::ResolvePendingNames();
-        if (sg::NameWatchLive(kRowBeginPlay, kTagBeginPlay)) {
-            g_liveSaid = true;
-            UE_LOGI("flesh_rain_sync: event_fleshRain_C's begin play is watched (the host's roll rains on every player)");
-        }
-    }
 }
 
 bool OnCue(const N::EventCuePayload& p) {

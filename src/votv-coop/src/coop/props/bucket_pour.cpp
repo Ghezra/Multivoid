@@ -68,7 +68,6 @@ constexpr int kCap = 32;
 
 N::Session* g_session = nullptr;
 bool g_watched = false;
-bool g_settled = false;
 Counts g_counts;
 
 // CLIENT: the blobs born this frame, judged next frame (a host blob's copy is bound by then).
@@ -184,12 +183,6 @@ void Install(N::Session* session) {
 void Tick() {
     g_refusals.Flush(N::RefusalTally::Clock::now());
     if (IsClient()) SendBorn();
-    if (!g_watched || g_settled) return;
-    sg::ResolvePendingNames();
-    if (!sg::NameWatchSettled(kRowBorn, kTagBorn)) return;
-    g_settled = true;
-    if (sg::NameWatchLive(kRowBorn, kTagBorn)) UE_LOGI("bucket_pour: the watch on a pour blob's birth is live");
-    else UE_LOGE("bucket_pour: the watch on a pour blob's birth is not live -- a client's pour stays on its machine");
 }
 
 void OnAsk(int senderSlot, const N::BucketPourAskPayload& p) {

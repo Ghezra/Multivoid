@@ -75,7 +75,6 @@ constexpr float kZoneReach = 10000.f;
 
 std::atomic<N::Session*> g_session{nullptr};
 bool g_watched = false;
-bool g_liveSaid = false;
 void* g_spawning = nullptr;   // CLIENT: the copy this module is spawning, whose begin play runs as it is
 void* g_copy = nullptr;       // CLIENT: the copy of the host's master
 bool g_endOk = false;         // CLIENT: the copy's track end is the host's, being run
@@ -288,13 +287,6 @@ void Install(N::Session* session) {
 void Tick() {
     if (Off()) return;
     if (!g_watched) return;
-    if (!g_liveSaid) {
-        sg::ResolvePendingNames();
-        if (sg::NameWatchLive(kRowSpawnGrunt, kTagSpawnGrunt)) {
-            g_liveSaid = true;
-            UE_LOGI("madness_sync: the madness combat master is watched (the host's event, every player in it)");
-        }
-    }
     if (N::Session* const s = Hosting(); s && !g_hostGuns.empty()) DrainHostGuns(*s);
     if (!g_clientGuns.empty()) {
         // The copy's guns come just after its count: the host's newest score is counted on it now.

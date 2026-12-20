@@ -79,7 +79,6 @@ constexpr int kCap = 64;
 
 N::Session* g_session = nullptr;
 bool g_watched = false;
-bool g_settled = false;
 void* g_applying = nullptr;  // CLIENT: the drone whose `upd` runs for the host's state
 N::IntentBucket g_moveBucket[N::kMaxPeers], g_switchBucket[N::kMaxPeers];
 N::RefusalTally g_refusals{"rdrone_sync"};
@@ -373,18 +372,6 @@ void Tick() {
         ClaimSeat();
         ClaimHeld();
     }
-    if (!g_watched || g_settled) return;
-    sg::ResolvePendingNames();
-    const struct { const ue_wrap::facts::Function* row; int tag; } rows[] = {
-        {&kRowTick, kTagTick}, {&kRowAction, kTagAction}, {&kRowMove, kTagMove},
-        {&kRowUpd, kTagUpd},   {&kRowSit, kTagSit},       {&kRowUnsit, kTagUnsit}};
-    for (const auto& r : rows)
-        if (!sg::NameWatchSettled(*r.row, r.tag)) return;
-    g_settled = true;
-    int live = 0;
-    for (const auto& r : rows) live += sg::NameWatchLive(*r.row, r.tag) ? 1 : 0;
-    if (live == 6) UE_LOGI("rdrone_sync: the watches on the drone and the sled are live");
-    else UE_LOGE("rdrone_sync: %d of 6 watches on the drone and the sled are live -- one runs on each machine alone", live);
 }
 
 void SendJoinSnapshotForSlot(int slot) {

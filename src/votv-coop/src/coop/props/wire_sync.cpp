@@ -125,7 +125,7 @@ constexpr size_t kMaxBorn = 4096;      // HOST: the wires made this session a jo
 constexpr size_t kMaxHeldBorn = 256;   // CLIENT: births held for an end not here yet
 constexpr size_t kMaxHeldSwitch = 1024;
 
-bool g_watched = false, g_settled = false;
+bool g_watched = false;
 uint64_t g_frame = 0;   // the lane's ticks
 
 // The end a hit names.
@@ -521,24 +521,6 @@ void Install(N::Session* session) {
 
 void Tick() {
     ++g_frame;
-    if (g_watched && !g_settled) {
-        sg::ResolvePendingNames();
-        static const struct { const ue_wrap::facts::Function* row; int tag; } kRows[] = {
-            {&kRowPass, 0x57495231}, {&kRowPart, 0x57495232}, {&kRowTp, 0x57495233}, {&kRowSparkL, 0x57495234},
-            {&kRowSparkR, 0x57495235}, {&kRowSparkUp, 0x57495236}, {&kRowButton, 0x57495237}, {&kRowAttachA, 0x57495238},
-            {&kRowAttachB, 0x57495239}, {&kRowCut, 0x5749523A}, {&kRowSwitch, 0x5749523C},
-            {&kRowTeleport, 0x5749523B}};
-        bool settled = true, live = true;
-        for (const auto& r : kRows) {
-            settled = settled && sg::NameWatchSettled(*r.row, r.tag);
-            live = live && sg::NameWatchLive(*r.row, r.tag);
-        }
-        if (settled) {
-            g_settled = true;
-            if (live) UE_LOGI("wire_sync: the watches on the wires, their circuit, their parts and switches are live");
-            else UE_LOGE("wire_sync: a wire watch is not live -- wires and circuits stay each machine's own");
-        }
-    }
     if (IsHost()) JudgeTick();
     PowerTick(g_frame);
 }

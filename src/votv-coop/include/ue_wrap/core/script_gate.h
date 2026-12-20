@@ -117,10 +117,6 @@ bool UnwatchName(const facts::Function& row, int tag, PreFn pre, PostFn post);
 // Is that name watch LIVE: registered, enabled, and not judged dead? One hash lookup, no lock. Any thread.
 bool NameWatchLive(const facts::Function& row, int tag);
 
-// [fork] The fork's lanes written before names minted at the call: a watch is settled when WatchName returns, so
-// NameWatchSettled reads true and ResolvePendingNames has nothing left to do. To go as those lanes register once.
-inline bool NameWatchSettled(const facts::Function&, int) { return true; }
-inline void ResolvePendingNames() {}
 
 // Every enabled watch: an exact one by its function (name and class null), a name watch by its literals
 // (function null). For coop/dev/dependency_dump's equivalence record; game thread.

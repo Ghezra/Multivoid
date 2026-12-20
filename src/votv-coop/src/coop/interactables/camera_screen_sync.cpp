@@ -63,7 +63,7 @@ constexpr size_t kMaxPending = 8;
 constexpr uint64_t kSayMs = 10000;
 
 N::Session* g_session = nullptr;
-bool g_watched = false, g_settled = false;
+bool g_watched = false;
 bool g_applying = false;
 std::unordered_map<std::wstring, std::wstring> g_names;   // HOST: camera key -> name, renamed this session
 std::unordered_map<uint32_t, std::wstring> g_tvs;         // HOST: TV eid -> camera key ("" none), changed this session
@@ -450,17 +450,6 @@ void Tick() {
             }
         }
     }
-    if (!g_watched || g_settled) return;
-    sg::ResolvePendingNames();
-    if (!sg::NameWatchSettled(kRowSlotCommit, kTagName) || !sg::NameWatchSettled(kRowSetAsSecurity, kTagTv) ||
-        !sg::NameWatchSettled(kRowBindCamera, kTagBind))
-        return;
-    g_settled = true;
-    if (sg::NameWatchLive(kRowSlotCommit, kTagName) && sg::NameWatchLive(kRowSetAsSecurity, kTagTv) &&
-        sg::NameWatchLive(kRowBindCamera, kTagBind))
-        UE_LOGI("camera_screen_sync: the watches on the camera slot's name and the TV's bindCamera and setAsSecurity are live");
-    else
-        UE_LOGE("camera_screen_sync: a watch is not live -- a camera's name or a TV's camera stays on its machine");
 }
 
 void OnNameAsk(int senderSlot, const N::CameraNamePayload& p) {

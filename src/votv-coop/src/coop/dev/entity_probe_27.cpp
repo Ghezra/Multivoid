@@ -117,7 +117,6 @@ void HillRollStep(coop::net::Session& session, bool host, uint64_t t) {
         s_watched = true;
         UE_LOGI("[HROLL] host: the spawn watch %s", sg::WatchName(kRowHrollSpawn, kTagHroll, &HrollPre, nullptr) ? "taken" : "REFUSED");
     }
-    sg::ResolvePendingNames();
     static int s_did = 0;
     if (host && s_did == 0 && t >= 60000u && session.IsSlotWorldReady(1)) {
         s_did = 1;

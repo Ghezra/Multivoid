@@ -249,7 +249,6 @@ void Install(coop::net::Session* session) {
 }
 
 void Tick() {
-    coop::radar_mods_sync::Tick();
     if (!g_havePendingCanon) return;
     auto* s = g_session.load(std::memory_order_acquire);
     if (!s || !s->running()) return;
