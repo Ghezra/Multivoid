@@ -4,12 +4,16 @@
 #include "mod_settings_profile.h"
 
 #include "coop/config/config.h"
+#include "coop/input/game_key_use.h"
 #include "coop/session/session_manager.h"
 #include "coop/text/utf8_codec.h"
 #include "coop/voice/voice_capture.h"
 #include "coop/voice/voice_playback.h"
 #include "l10n/l10n.h"
 #include "ui/fonts.h"
+#include "ui/overlay_hotkeys.h"
+
+#include <windows.h>
 
 #include <cstdio>
 #include <string>
@@ -145,6 +149,36 @@ void OptionsDevices(std::vector<Option>& out, const std::vector<std::string>& na
 }
 void OptionsMicrophones(std::vector<Option>& out) { OptionsDevices(out, coop::voice::Capture::EnumerateDevices()); }
 void OptionsSpeakers(std::vector<Option>& out) { OptionsDevices(out, coop::voice::Playback::EnumerateDevices()); }
+
+// The keys a voice key row offers (Ghezra/Multivoid issue 96): letters, digits, the middle and side mouse buttons and F2 to
+// F12, less every key the game binds and every key another Multivoid function holds, so a pick takes none of the player's
+// own controls. A row's current key the list would leave out is still shown (FillCombo). The value is the voice panel's
+// form: the letter or digit itself, any other key as 0xNN.
+void OptionsVoiceKeys(std::vector<Option>& out, ui::overlay_hotkeys::Function own, bool none) {
+    namespace GK = coop::input::game_key_use;
+    namespace OH = ui::overlay_hotkeys;
+    if (none) out.push_back({std::string(), Wide(l10n::T("None"))});
+    const GK::Table table = GK::ReadTable();
+    const auto add = [&](int vk, const std::wstring& label) {
+        const OH::Function f = OH::FunctionOnKey(static_cast<uint16_t>(vk), 0);
+        if (f != OH::Function::None && f != own) return;
+        if (table.readable && GK::Check(table, static_cast<uint16_t>(vk), 0).kind != GK::Kind::Free) return;
+        char token[8];
+        if ((vk >= 'A' && vk <= 'Z') || (vk >= '0' && vk <= '9')) std::snprintf(token, sizeof(token), "%c", vk);
+        else std::snprintf(token, sizeof(token), "0x%02X", vk);
+        out.push_back({token, label});
+    };
+    for (int vk = 'A'; vk <= 'Z'; ++vk) add(vk, std::wstring(1, static_cast<wchar_t>(vk)));
+    for (int vk = '0'; vk <= '9'; ++vk) add(vk, std::wstring(1, static_cast<wchar_t>(vk)));
+    add(VK_MBUTTON, Wide(l10n::T("Middle mouse button")));
+    add(VK_XBUTTON1, Wide(l10n::T("Mouse button 4")));
+    add(VK_XBUTTON2, Wide(l10n::T("Mouse button 5")));
+    for (int n = 2; n <= 12; ++n) add(VK_F1 + n - 1, L"F" + std::to_wstring(n));
+}
+void OptionsTalkKey(std::vector<Option>& out) { OptionsVoiceKeys(out, ui::overlay_hotkeys::Function::PushToTalk, false); }
+void OptionsRadioKey(std::vector<Option>& out) { OptionsVoiceKeys(out, ui::overlay_hotkeys::Function::Radio, true); }
+void OptionsWhisperKey(std::vector<Option>& out) { OptionsVoiceKeys(out, ui::overlay_hotkeys::Function::Whisper, true); }
+void OptionsMuteKey(std::vector<Option>& out) { OptionsVoiceKeys(out, ui::overlay_hotkeys::Function::MicMute, true); }
 
 // The font families, as the F1 pane offered them.
 void OptionsFonts(std::vector<Option>& out) {

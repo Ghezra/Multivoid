@@ -15,6 +15,7 @@ set(VOTVCOOP_WORLD_SOURCES
     src/coop/world/sirenpost_sync.cpp
     src/coop/world/wanderer_sync.cpp
     src/coop/world/sound_relay.cpp
+    src/coop/world/water_sound.cpp
     src/coop/world/sound_catalog.cpp
     src/coop/world/sound_judge.cpp
     src/coop/world/host_event_presence.cpp

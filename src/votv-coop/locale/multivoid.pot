@@ -280,6 +280,11 @@ msgstr ""
 msgid "%1$s is connecting to the game..."
 msgstr ""
 
+#: src/coop/session/player_handshake_prefs.cpp
+#, c-format
+msgid "%1$s is now known as %2$s"
+msgstr ""
+
 #: src/ui/cheat_events_pane.cpp src/ui/ping_key_pane.cpp
 #, c-format
 msgid "%1$s is the game's key for \"%2$s\"."
@@ -1351,6 +1356,14 @@ msgid ""
 "While the host's game runs an event the radio is jammed: nobody hears it."
 msgstr ""
 
+#: include/ui/mod_settings/mod_settings_rows.inc
+msgid "Hold this key to be heard only by players close to you."
+msgstr ""
+
+#: include/ui/mod_settings/mod_settings_rows.inc
+msgid "Hold this key to talk to every player at once, at any distance, over static."
+msgstr ""
+
 #: src/ui/pause_players/pause_players_pool.cpp
 msgid "Host"
 msgstr ""
@@ -1401,6 +1414,10 @@ msgstr ""
 
 #: include/ui/mod_settings/mod_settings_rows.inc
 msgid "In Open mic, speech louder than this level is sent. Set it just above the noise in your room."
+msgstr ""
+
+#: include/ui/mod_settings/mod_settings_rows.inc
+msgid "In Push to talk, hold this key to be heard. Keys the game or Multivoid already uses are not listed."
 msgstr ""
 
 #: src/ui/dev_menu.cpp
@@ -1576,6 +1593,10 @@ msgid "Microphone boost"
 msgstr ""
 
 #: src/ui/mod_settings/mod_settings_rows.cpp
+msgid "Middle mouse button"
+msgstr ""
+
+#: src/ui/mod_settings/mod_settings_rows.cpp
 msgid "Minimal"
 msgstr ""
 
@@ -1597,6 +1618,14 @@ msgstr ""
 
 #: src/ui/hud.cpp
 msgid "More custom content is offered -- F1 > Custom content > From servers"
+msgstr ""
+
+#: src/ui/mod_settings/mod_settings_rows.cpp
+msgid "Mouse button 4"
+msgstr ""
+
+#: src/ui/mod_settings/mod_settings_rows.cpp
+msgid "Mouse button 5"
 msgstr ""
 
 #: src/ui/player_tools_pane.cpp
@@ -1639,6 +1668,10 @@ msgstr ""
 
 #: src/ui/pause_players/pause_players_details.cpp
 msgid "Mute for me"
+msgstr ""
+
+#: include/ui/mod_settings/mod_settings_rows.inc
+msgid "Mute key"
 msgstr ""
 
 #: src/ui/mod_settings/mod_settings_binds_rows.cpp
@@ -2112,6 +2145,10 @@ msgstr ""
 msgid "Press the key while looking at a spot to mark it for every player: a ring that walls do not hide, and an arrow at the screen's edge when it is off screen. Once every 5 seconds. On Alt, only a quick tap of Alt by itself pings, so the game's own Alt keys are left alone."
 msgstr ""
 
+#: include/ui/mod_settings/mod_settings_rows.inc
+msgid "Press this key to mute or unmute your microphone."
+msgstr ""
+
 #: src/ui/mod_settings/mod_settings_nameplates.cpp
 msgid "Preview (enlarged)"
 msgstr ""
@@ -2146,6 +2183,10 @@ msgstr ""
 
 #: src/ui/hud.cpp
 msgid "Radio Interference"
+msgstr ""
+
+#: include/ui/mod_settings/mod_settings_rows.inc
+msgid "Radio key"
 msgstr ""
 
 #: src/ui/mod_settings/mod_settings_binds_rows.cpp
@@ -2619,6 +2660,10 @@ msgstr ""
 
 #: include/ui/mod_settings/mod_settings_rows.inc
 msgid "Takes the Multiplayer button off the main menu. It applies the next time you start the game."
+msgstr ""
+
+#: include/ui/mod_settings/mod_settings_rows.inc
+msgid "Talk key"
 msgstr ""
 
 #: include/ui/mod_settings/mod_settings_rows.inc
@@ -3096,7 +3141,7 @@ msgid "The microphone your voice is taken from. System default follows Windows."
 msgstr ""
 
 #: include/ui/mod_settings/mod_settings_rows.inc
-msgid "The name other players see. It applies the next time you join or host a game. Reset keeps your name."
+msgid "The name other players see. Changed during a game, it renames you there at once. Reset keeps your name."
 msgstr ""
 
 #: src/coop/props/printer_job_client.cpp
@@ -3583,6 +3628,10 @@ msgstr ""
 
 #: src/ui/mod_settings/mod_settings_binds_rows.cpp
 msgid "Whisper"
+msgstr ""
+
+#: include/ui/mod_settings/mod_settings_rows.inc
+msgid "Whisper key"
 msgstr ""
 
 #: src/ui/voice_icons.cpp

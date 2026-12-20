@@ -167,6 +167,7 @@
 #include "coop/world/soltomia_sync.h"   // the garage Soltomia on every machine
 #include "coop/creatures/kerfur_dress_sync.h"   // an Omega's outfit and its pat
 #include "coop/world/sound_relay.h"   // a player's own sounds at a place
+#include "coop/world/water_sound.h"   // a bucket's sounds at its place (issue 101)
 #include "coop/props/printer_sync.h"            // a 3D print and its printed object
 #include "coop/world/holiday_sync.h"   // the world's holidays are the host's: a client's setJolly and its ATVs
 #include "coop/props/glowstick_sync.h"   // a glowstick stuck to a surface, on every peer
@@ -339,6 +340,7 @@ void Install(coop::net::Session& session) {
     coop::local_body::Install(&session);  // skins: local first-person body + SkinChange announce
     coop::local_body::Tick();  // applies the persisted skin to the local pawn + 1 Hz convergence
     coop::nameplate::Install(&session);  // plate-pref announce path (the `nameplate` row -> NameplateChange)
+    coop::player_handshake::InstallNickRow(&session);  // a rename in a session applies now (issue 94)
     coop::nick_color::Install(&session);  // nick-color announce path + local-slot mirror refresh
     coop::turbine_sync::Install(&session);  // wind-turbine facing/spin mirror (host-auth ~1 Hz)
     coop::woodchipper_sync::Install(&session);  // the host's woodchippers
@@ -370,6 +372,7 @@ void Install(coop::net::Session& session) {
     coop::bucket_sync::Install(&session);  // a mop bucket's water and a concrete bucket's concrete: the host's rows
     coop::props::prop_can_state::Install(&session);  // a canned food's lid and contents: its record on a change
     coop::sound_relay::Install(&session);       // a player's own sounds at a place (a melee hit)
+    coop::water_sound::Install(&session);       // the water items' 2D sounds at their place (issue 101)
     coop::desk_short_sync::Install(&session);  // the base computer's short circuit is the host's
     coop::world_sound_sync::Install(&session);  // the sky's two sounds, a faucet's click
     coop::atv_riders::Install(&session);  // a remote driver's body in the seat, the kerfurs a client's seat calls

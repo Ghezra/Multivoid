@@ -313,6 +313,9 @@ bool ApplyRosterRow(net::Session& session, const uint8_t* payload, size_t payloa
     // string.
     if (!nick.empty()) nick = SanitizeNickname(nick);
     if (nick != coop::roster_ledger::Get(describedSlot).nick) {
+        // A known name that changes is a rename the host applied (issue 94): its line here, the host's own said by it.
+        const std::wstring was = coop::roster_ledger::Get(describedSlot).nick;
+        if (!was.empty() && !nick.empty()) PushRenamedLine(was, nick);
         coop::roster_ledger::SetNick(describedSlot, nick);
         if (RemotePlayer* p = coop::players::Registry::Get().Puppet(describedSlot))
             p->SetNickname(nick);

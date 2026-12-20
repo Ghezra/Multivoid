@@ -6,6 +6,7 @@
 #include "coop/config/config_registry.h"
 
 #include "coop/interactables/device_occupancy.h"  // HolderOf, SatClaimKey: who is at a console
+#include "coop/interactables/sat_console_near.h"  // a console's box answers this machine's own player
 #include "coop/interactables/sat_console_screen.h"  // the console this machine shows
 #include "coop/interactables/sat_console_table.h"
 #include "coop/interactables/sat_console_terminals.h"
@@ -55,6 +56,9 @@ constexpr uint8_t kOpLog  = 1;  // host -> typist: [u8 bracketsType][str text], 
 constexpr uint8_t kOpBusy = 2;  // host -> all: [str panel][u8 busy], a console's level, on each change and as a seed
 constexpr uint8_t kOpShow = 3;  // host -> all: [str panel][str log], a console's printed lines, on change and as a seed
 constexpr uint8_t kOpAlert = 4; // host -> all: [u8 bracketsType][str text], a broken-device alert line for every terminal
+constexpr uint8_t kOpNote  = 5; // typist -> host: [str used panel][u8 n][n x (u8 bracketsType, str text)], what a line the
+                                // typist ran itself printed, for its console's lines (Ghezra/Multivoid issue 99)
+constexpr size_t  kMaxNoteLines = 32;
 
 constexpr size_t kMaxLineChars   = 255;   // MTA's clamp too; every command name is short
 constexpr size_t kMaxNameChars   = 64;
@@ -122,6 +126,16 @@ std::deque<HostLine> g_hostLines;
 // HOST: the alert lines owed to the ROOT console's terminal, written from Tick.
 std::deque<std::pair<std::wstring, uint8_t>> g_rootLines;
 int g_alertDepth = 0;  // inside an alert's body: its write is the ROOT console's
+
+// A line this machine's terminal runs itself (the table keeps it here: an unknown command, help, clr) still prints into its
+// console's lines, which every player at that console reads. Its writes are held from the terminal and go to the host,
+// which prints them on the console's own terminal; they come back with that console's lines, as a host-run line's do.
+struct Note {
+    bool on = false;
+    std::wstring used;
+    std::vector<std::pair<uint8_t, std::wstring>> lines;
+};
+Note g_note;
 
 coop::net::Session* SessionIf(coop::net::Role role) {
     auto* s = g_session.load(std::memory_order_acquire);
@@ -253,9 +267,18 @@ sg::Verdict OnEnterPre(const sg::Call& c) {
     if (term != SC::LocalTerminal()) return sg::Verdict::Run;
     bool busy = false;
     std::wstring line;
-    if (!SC::ReadProcessing(term, busy) || busy || !SC::ReadEnterCommandLine(c.locals, line) ||
-        T::Classify(line) != T::Runs::OnHost)
+    if (!SC::ReadProcessing(term, busy) || busy || !SC::ReadEnterCommandLine(c.locals, line)) return sg::Verdict::Run;
+    if (T::Classify(line) != T::Runs::OnHost) {
+        // sat_note_off, the note arm's red (HOST): a note is dropped there, and the line prints on its typist's screen
+        // alone, as before the note.
+        g_note = Note{};
+        std::wstring used = SC::PanelName(SC::ReadUsed(term));
+        if (!used.empty() && used.size() <= kMaxNameChars) {
+            g_note.on = true;
+            g_note.used = std::move(used);
+        }
         return sg::Verdict::Run;
+    }
     std::wstring name;
     if (!SC::ReadName(term, name)) return sg::Verdict::Run;
     if (name.size() > kMaxNameChars) name.resize(kMaxNameChars);
@@ -437,11 +460,18 @@ void HostRunLine(uint8_t slot, int32_t dish, const std::wstring& name, const std
     else ++g_counts.hostRan;
 }
 
+void HostOnNote(uint8_t slot, const std::vector<uint8_t>& blob, size_t o);
+
 void HostOnBlob(uint8_t slot, const std::vector<uint8_t>& blob) {
     size_t o = 0;
     uint8_t op = 0;
     int32_t dish = kNoDish;
     std::wstring name, used, line;
+    if (W::RdU8(blob, o, op) && op == kOpNote) {
+        HostOnNote(slot, blob, o);
+        return;
+    }
+    o = 0;
     if (!W::RdU8(blob, o, op) || op != kOpLine || !W::RdI32(blob, o, dish) || !W::RdWStr(blob, o, name) ||
         !W::RdWStr(blob, o, used) || !W::RdWStr(blob, o, line) || name.size() > kMaxNameChars ||
         used.size() > kMaxNameChars || line.size() > kMaxLineChars) {
@@ -501,6 +531,15 @@ sg::Verdict OnWritePre(const sg::Call& c) {
             t->logDirty = true;  // read once the write ran, from Tick
             return sg::Verdict::Run;
         }
+    if (g_note.on && g_alertDepth <= 0 && c.object && c.object == SC::LocalTerminal()) {
+        std::wstring text;
+        uint8_t type = 0;
+        if (!SC::ReadWriteToLogArgs(c.locals, text, type)) return sg::Verdict::Run;
+        if (text.size() > kMaxLogChars) text.resize(kMaxLogChars);
+        if (g_note.lines.size() >= kMaxNoteLines) return sg::Verdict::Run;  // past the note's room the line prints here
+        g_note.lines.emplace_back(type, std::move(text));
+        return sg::Verdict::Cancel;
+    }
     if (g_alertDepth <= 0 || !c.object || c.object != SC::LocalTerminal()) return sg::Verdict::Run;
     if (SessionIf(coop::net::Role::Host)) {
         std::wstring text;
@@ -526,7 +565,64 @@ void OnAlertPost(const sg::Call&) {
     if (g_alertDepth > 0) --g_alertDepth;
 }
 
+// The end of a line this terminal ran itself: what it printed goes to its console's lines, on the host's terminal for it.
+void SendNote() {
+    Note n = std::move(g_note);
+    g_note = Note{};
+    if (n.lines.empty()) return;
+    if (SessionIf(coop::net::Role::Host)) {
+        static const bool s_off = coop::config::ResolveFlag(coop::config_registry::rows::sat_note_off);  // the red
+        Terminal* t = s_off ? nullptr : TM::TerminalFor(n.used);
+        for (const auto& l : n.lines) {
+            if (t) SC::CallWriteToLog(t->pin.Raw(), l.second, l.first);
+            else if (void* term = SC::LocalTerminal()) SC::CallWriteToLog(term, l.second, l.first);
+        }
+        ++g_counts.notesTaken;
+        return;
+    }
+    std::vector<uint8_t> b;
+    W::AppU8(b, kOpNote);
+    W::AppWStr(b, n.used);
+    W::AppU8(b, static_cast<uint8_t>(n.lines.size()));
+    for (const auto& l : n.lines) {
+        W::AppU8(b, l.first);
+        W::AppWStr(b, l.second);
+    }
+    Enqueue(0, std::move(b));
+    ++g_counts.notesSent;
+}
+
+// HOST: a typist's note, printed on its console's terminal if the typist holds that console.
+void HostOnNote(uint8_t slot, const std::vector<uint8_t>& blob, size_t o) {
+    std::wstring used;
+    uint8_t n = 0;
+    if (!W::RdWStr(blob, o, used) || used.empty() || used.size() > kMaxNameChars || !W::RdU8(blob, o, n) ||
+        n > kMaxNoteLines)
+        return;
+    std::vector<std::pair<uint8_t, std::wstring>> lines;
+    for (uint8_t i = 0; i < n; ++i) {
+        uint8_t type = 0;
+        std::wstring text;
+        if (!W::RdU8(blob, o, type) || !W::RdWStr(blob, o, text) || text.size() > kMaxLogChars) return;
+        lines.emplace_back(type, std::move(text));
+    }
+    void* const panel = SC::FindPanelByName(used);
+    const std::wstring key = panel ? coop::device_occupancy::SatClaimKey(panel) : std::wstring();
+    if (key.empty() || coop::device_occupancy::HolderOf(key.c_str()) != slot) {
+        ++g_counts.notHeld;
+        return;
+    }
+    static const bool s_off = coop::config::ResolveFlag(coop::config_registry::rows::sat_note_off);  // the red
+    Terminal* t = s_off ? nullptr : TM::TerminalFor(used);
+    if (!t) return;
+    for (const auto& l : lines) SC::CallWriteToLog(t->pin.Raw(), l.second, l.first);
+    ++g_counts.notesTaken;
+    UE_LOGI("sat_console: HOST printed slot %u's %zu line(s) of its own on console '%ls'", static_cast<unsigned>(slot),
+            lines.size(), used.c_str());
+}
+
 void OnBodyPost(const sg::Call& c) {
+    if (c.tag == kTagEnter && g_note.on) SendNote();
     // `scrape` zeroes the game's count without setEvent, in one pass of this ubergraph: the radios' jam reads it here, host only (a read
     // of the game's gamemode, once per console continuation).
     coop::voice::jam::OnConsoleEdge();
@@ -569,6 +665,7 @@ void Install(coop::net::Session* s) {
     g_session.store(s, std::memory_order_release);
     TM::SetSink(TM::Sink{TellBusy, TellShow});
     EnsureWatched();
+    coop::sat_console_near::Install();
 }
 
 void Tick() {
@@ -649,6 +746,7 @@ void OnDisconnect() {
     coop::sat_console_screen::ReleaseLocal();
     g_hostLines.clear();
     g_rootLines.clear();
+    g_note = Note{};
     g_alertDepth = 0;
     TM::DiscardAll();
     coop::sat_console_screen::Clear();

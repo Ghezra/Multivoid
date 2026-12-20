@@ -231,6 +231,10 @@ msgid "%1$s is connecting to the game..."
 msgstr "[[%1$s is connecting to the game...]]"
 
 #, c-format
+msgid "%1$s is now known as %2$s"
+msgstr "[[%1$s is now known as %2$s]]"
+
+#, c-format
 msgid "%1$s is the game's key for \"%2$s\"."
 msgstr "[[%1$s is the game's key for \"%2$s\".]]"
 
@@ -1052,6 +1056,12 @@ msgstr ""
 "[[Hold the key to talk to every player at once, at any distance, over static.\n"
 "While the host's game runs an event the radio is jammed: nobody hears it.]]"
 
+msgid "Hold this key to be heard only by players close to you."
+msgstr "[[Hold this key to be heard only by players close to you.]]"
+
+msgid "Hold this key to talk to every player at once, at any distance, over static."
+msgstr "[[Hold this key to talk to every player at once, at any distance, over static.]]"
+
 msgid "Host"
 msgstr "[[Host]]"
 
@@ -1090,6 +1100,9 @@ msgstr "[[ID]]"
 
 msgid "In Open mic, speech louder than this level is sent. Set it just above the noise in your room."
 msgstr "[[In Open mic, speech louder than this level is sent. Set it just above the noise in your room.]]"
+
+msgid "In Push to talk, hold this key to be heard. Keys the game or Multivoid already uses are not listed."
+msgstr "[[In Push to talk, hold this key to be heard. Keys the game or Multivoid already uses are not listed.]]"
 
 msgid "Interface"
 msgstr "[[Interface]]"
@@ -1221,6 +1234,9 @@ msgstr "[[Microphone]]"
 msgid "Microphone boost"
 msgstr "[[Microphone boost]]"
 
+msgid "Middle mouse button"
+msgstr "[[Middle mouse button]]"
+
 msgid "Minimal"
 msgstr "[[Minimal]]"
 
@@ -1238,6 +1254,12 @@ msgstr "[[Mode]]"
 
 msgid "More custom content is offered -- F1 > Custom content > From servers"
 msgstr "[[More custom content is offered -- F1 > Custom content > From servers]]"
+
+msgid "Mouse button 4"
+msgstr "[[Mouse button 4]]"
+
+msgid "Mouse button 5"
+msgstr "[[Mouse button 5]]"
 
 msgid "Move"
 msgstr "[[Move]]"
@@ -1270,6 +1292,9 @@ msgstr "[[Multivoid: the multiplayer screen could not be built.]]"
 
 msgid "Mute for me"
 msgstr "[[Mute for me]]"
+
+msgid "Mute key"
+msgstr "[[Mute key]]"
 
 msgid "Mute microphone"
 msgstr "[[Mute microphone]]"
@@ -1631,6 +1656,9 @@ msgstr "[[Press key...]]"
 msgid "Press the key while looking at a spot to mark it for every player: a ring that walls do not hide, and an arrow at the screen's edge when it is off screen. Once every 5 seconds. On Alt, only a quick tap of Alt by itself pings, so the game's own Alt keys are left alone."
 msgstr "[[Press the key while looking at a spot to mark it for every player: a ring that walls do not hide, and an arrow at the screen's edge when it is off screen. Once every 5 seconds. On Alt, only a quick tap of Alt by itself pings, so the game's own Alt keys are left alone.]]"
 
+msgid "Press this key to mute or unmute your microphone."
+msgstr "[[Press this key to mute or unmute your microphone.]]"
+
 msgid "Preview (enlarged)"
 msgstr "[[Preview (enlarged)]]"
 
@@ -1657,6 +1685,9 @@ msgstr "[[Radio]]"
 
 msgid "Radio Interference"
 msgstr "[[Radio Interference]]"
+
+msgid "Radio key"
+msgstr "[[Radio key]]"
 
 msgid "Radio push to talk"
 msgstr "[[Radio push to talk]]"
@@ -2026,6 +2057,9 @@ msgstr "[[Takes effect at the next session.]]"
 msgid "Takes the Multiplayer button off the main menu. It applies the next time you start the game."
 msgstr "[[Takes the Multiplayer button off the main menu. It applies the next time you start the game.]]"
 
+msgid "Talk key"
+msgstr "[[Talk key]]"
+
 msgid "Talk mode"
 msgstr "[[Talk mode]]"
 
@@ -2382,8 +2416,8 @@ msgstr "[[The language of the mod's own text. Automatic follows your Windows dis
 msgid "The microphone your voice is taken from. System default follows Windows."
 msgstr "[[The microphone your voice is taken from. System default follows Windows.]]"
 
-msgid "The name other players see. It applies the next time you join or host a game. Reset keeps your name."
-msgstr "[[The name other players see. It applies the next time you join or host a game. Reset keeps your name.]]"
+msgid "The name other players see. Changed during a game, it renames you there at once. Reset keeps your name."
+msgstr "[[The name other players see. Changed during a game, it renames you there at once. Reset keeps your name.]]"
 
 msgid "The printer is already printing."
 msgstr "[[The printer is already printing.]]"
@@ -2758,6 +2792,9 @@ msgstr "[[Whether the server list shows your name beside the server you are in, 
 
 msgid "Whisper"
 msgstr "[[Whisper]]"
+
+msgid "Whisper key"
+msgstr "[[Whisper key]]"
 
 msgid "Whispering"
 msgstr "[[Whispering]]"

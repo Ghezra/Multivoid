@@ -17,6 +17,7 @@ list(APPEND VOTVCOOP_DEV_SOURCES
     src/coop/dev/sibling_drill.cpp
     src/coop/dev/ping_drill.cpp
     src/coop/dev/ping_key_drill.cpp
+    src/coop/dev/fix1220_drill.cpp
     src/coop/dev/ping_perf.cpp
     src/coop/dev/holder_drill.cpp
     src/coop/dev/copy_drill.cpp

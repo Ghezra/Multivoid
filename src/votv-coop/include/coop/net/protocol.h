@@ -2200,6 +2200,10 @@ enum class ReliableKind : uint16_t {
     // answers on the picture lane (object-content kind 3) to that slot alone, at most one in 5 s per slot, a repeat dropped and counted. Never
     // relayed; not pre-world. WindowWantPayload.
     WindowWant = 446,
+    // CLIENT->HOST: I renamed myself mid-session: [u8 slot][u8 len][UTF-8 name]. The host refuses a slot not the sender's,
+    // arbitrates the name as at the Join and answers on the roster row, whose nick every peer applies. Never relayed; not
+    // pre-world.
+    NickChange = 553,
 };
 
 #pragma pack(push, 1)

@@ -26,8 +26,11 @@
 #include "coop/net/session.h"
 #include "coop/player/nameplate.h"
 #include "coop/player/nick_color.h"
+#include "coop/player/nickname_arbiter.h"
 #include "coop/player/players_registry.h"
+#include "coop/player/remote_player.h"
 #include "coop/player/roster_ledger.h"
+#include "coop/text/utf8_codec.h"
 #include "coop/player/skin_registry.h"
 #include "coop/player/skin_outfit.h"
 #include "coop/session/player_prefs_wire.h"
@@ -36,6 +39,7 @@
 #include "ue_wrap/core/log.h"
 
 #include <array>
+#include <atomic>
 #include <bitset>
 #include <cstdint>
 #include <string>
@@ -152,6 +156,8 @@ coop::roster_ledger::PerSlotState<std::array<uint32_t, 3>> g_prefRefused;
 coop::roster_ledger::PerSlotState<std::array<uint32_t, 3>> g_prefAnswered;
 // Host: the pace of the answers, per sender and kind (AnswerSender).
 coop::roster_ledger::PerSlotState<std::array<net::IntentBucket, 3>> g_answerBucket;
+// Host: the renames applied for a slot's occupant (PrefApplies of NickChange).
+coop::roster_ledger::PerSlotState<uint32_t> g_nickApplies;
 
 // Host: re-send a slot's change to every other ready client, the originator excluded.
 void ResendToOthers(net::Session& session, uint8_t slot, net::ReliableKind kind,
@@ -185,6 +191,20 @@ void ApplyNickColorChange(net::Session& session, uint8_t slot, uint32_t packed) 
     ++g_prefApplies[slot][2];
 }
 
+// Host: a client's rename arbitrated as at its Join, stored on its ledger row (the roster row carries it to every peer,
+// the renamed one included), its puppet's plate and its line. An unchanged answer is no rename.
+void ApplyNickChange(uint8_t slot, const std::wstring& asked) {
+    const std::wstring was = coop::roster_ledger::Get(slot).nick;
+    const std::wstring nick = coop::nickname_arbiter::Assign(slot, asked);
+    if (nick.empty() || nick == was) return;
+    coop::roster_ledger::SetNick(slot, nick);
+    if (RemotePlayer* p = coop::players::Registry::Get().Puppet(slot)) p->SetNickname(nick);
+    if (!was.empty()) PushRenamedLine(was, nick);
+    MarkRosterChanged();
+    ++g_nickApplies[slot];
+    UE_LOGI("player_handshake: slot %u renamed '%ls' -> '%ls'", static_cast<unsigned>(slot), was.c_str(), nick.c_str());
+}
+
 // The budgets, each above the most an honest player sent in the archived logs. A skin's application puts a persistent
 // line on every peer, so it borrows two of Source's chat numbers: tier 1's bucket size, 4, and tier 2's pace, one per
 // 10 s (player.cpp:98-101). Source passes a line only while a tier stays above 1 after its spend (two from a full
@@ -197,7 +217,9 @@ constexpr net::IntentBudget kPrefBudget{4.0f, 1.0f};
 struct PendingSkin  { std::string value; net::LatestWins pace; };
 struct PendingPlate { bool value = false; net::LatestWins pace; };
 struct PendingColor { uint32_t value = 0; net::LatestWins pace; };
+struct PendingNick  { std::wstring value; net::LatestWins pace; };
 coop::roster_ledger::PerSlotState<PendingSkin>  g_pendingSkin;
+coop::roster_ledger::PerSlotState<PendingNick>  g_pendingNick;
 coop::roster_ledger::PerSlotState<PendingPlate> g_pendingPlate;
 coop::roster_ledger::PerSlotState<PendingColor> g_pendingColor;
 
@@ -261,12 +283,14 @@ void TickPrefs(net::Session& session) {
         PendingSkin& skin = g_pendingSkin[slot];
         PendingPlate& plate = g_pendingPlate[slot];
         PendingColor& color = g_pendingColor[slot];
-        if (!skin.pace.Owed() && !plate.pace.Owed() && !color.pace.Owed()) continue;
+        PendingNick& nick = g_pendingNick[slot];
+        if (!skin.pace.Owed() && !plate.pace.Owed() && !color.pace.Owed() && !nick.pace.Owed()) continue;
         if (now == 0) now = net::NowMs();
         const uint8_t s = static_cast<uint8_t>(slot);
         if (skin.pace.Due(kSkinBudget, now)) ApplySkinChange(session, s, skin.value);
         if (plate.pace.Due(kPrefBudget, now)) ApplyNameplateChange(session, s, plate.value);
         if (color.pace.Due(kPrefBudget, now)) ApplyNickColorChange(session, s, color.value);
+        if (nick.pace.Due(kSkinBudget, now)) ApplyNickChange(s, nick.value);
     }
 }
 
@@ -282,6 +306,7 @@ void WithdrawOwedPrefs(int slot) {
     g_pendingSkin[slot].pace.Withdraw();
     g_pendingPlate[slot].pace.Withdraw();
     g_pendingColor[slot].pace.Withdraw();
+    g_pendingNick[slot].pace.Withdraw();
 }
 
 uint32_t PrefApplies(int slot, net::ReliableKind kind) {
@@ -290,6 +315,7 @@ uint32_t PrefApplies(int slot, net::ReliableKind kind) {
     case net::ReliableKind::SkinChange:      return g_prefApplies[slot][0];
     case net::ReliableKind::NameplateChange: return g_prefApplies[slot][1];
     case net::ReliableKind::NickColorChange: return g_prefApplies[slot][2];
+    case net::ReliableKind::NickChange:      return g_nickApplies[slot];
     default:                                 return 0;
     }
 }
@@ -494,6 +520,78 @@ bool HandleNickColorChange(net::Session& session,
     }
     if (describedSlot == coop::players::Registry::Get().LocalPeerId()) return true;  // our own echo
     coop::nick_color::StoreForSlot(describedSlot, packed);
+    return true;
+}
+
+namespace {
+
+std::atomic<net::Session*> g_nickSession{nullptr};
+
+// The net.nick row changed: the Settings name field, the browser's, or the host's handback (AdoptCanonicalNickname, which
+// writes the name it already asks for, so it ends at the first compare). Outside a session the next Join carries it.
+void OnNickRowChanged() {
+    const std::string text = coop::config::ResolveString(::coop::config_registry::rows::net_nick);
+    const std::wstring asked = SanitizeNickname(coop::text::FromUtf8Lossy(text.data(), text.size()));
+    if (asked.empty() || asked == RequestedNickname()) return;
+    net::Session* const s = g_nickSession.load(std::memory_order_acquire);
+    const uint8_t self = coop::players::Registry::Get().LocalPeerId();
+    if (!s || !s->running() || !s->connected() || self >= net::kMaxPeers) return;
+    // nick_live_off, the rename drill's red: the name waits for the next join, as before this lane.
+    static const bool off = coop::config::ResolveFlag(::coop::config_registry::rows::nick_live_off);
+    if (off) return;
+    const std::wstring was = LocalNickname();
+    SetLocalNickname(asked);
+    if (s->role() == net::Role::Host) {
+        const std::wstring nick = coop::nickname_arbiter::Assign(0, RequestedNickname());
+        AdoptCanonicalNickname(nick);
+        coop::roster_ledger::SetNick(0, LocalNickname());
+        if (LocalNickname() != was) PushRenamedLine(was, LocalNickname());
+        MarkRosterChanged();
+        return;
+    }
+    const std::string u8 = coop::text::ToUtf8(RequestedNickname());
+    if (u8.size() > 255) return;
+    std::vector<uint8_t> p{self, static_cast<uint8_t>(u8.size())};
+    p.insert(p.end(), u8.begin(), u8.end());
+    s->SendReliableToSlot(0, net::ReliableKind::NickChange, p.data(), static_cast<int>(p.size()));
+    UE_LOGI("player_handshake: asked the host to rename slot %u to '%ls'", static_cast<unsigned>(self), asked.c_str());
+}
+
+}  // namespace
+
+void InstallNickRow(net::Session* session) {
+    g_nickSession.store(session, std::memory_order_release);
+    coop::config::Subscribe(::coop::config_registry::rows::net_nick, &OnNickRowChanged);
+}
+
+void PushRenamedLine(const std::wstring& was, const std::wstring& now) {
+    char line[256];
+    if (l10n::Fmt(line, sizeof(line), l10n::T("%1$s is now known as %2$s"), coop::chat_feed::ToUtf8(was).c_str(),
+                  coop::chat_feed::ToUtf8(now).c_str()) >= 0)
+        coop::chat_feed::Push(std::string(line), coop::chat_feed::Keep::History);
+}
+
+bool HandleNickChange(net::Session& session, const net::Session::ReliableMessage& msg) {
+    UE_ASSERT_GAME_THREAD("ledger row nick (HandleNickChange)");
+    if (session.role() != net::Role::Host) return true;  // the host answers on the roster row; a client takes none
+    if (msg.payloadLen < 2 || static_cast<size_t>(msg.payloadLen) != 2u + msg.payload[1]) {
+        Refuse(msg.senderPeerSlot, "a NickChange of the wrong length");
+        return true;
+    }
+    const uint8_t describedSlot = msg.payload[0];
+    if (describedSlot >= net::kMaxPeers || msg.senderPeerSlot != describedSlot || describedSlot == 0) {
+        Refuse(msg.senderPeerSlot, "a NickChange for a slot not its own");
+        return true;
+    }
+    // The trust boundary, as at the Join: the name lands in plates and the chat feed.
+    const std::wstring asked = SanitizeNickname(FromUtf8(msg.payload + 2, msg.payload[1]));
+    PendingNick& pend = g_pendingNick[describedSlot];
+    if (asked.empty() || asked == coop::roster_ledger::Get(describedSlot).nick) {
+        pend.pace.Withdraw();
+        return true;
+    }
+    pend.value = asked;
+    if (pend.pace.Offer(kSkinBudget, net::NowMs())) ApplyNickChange(describedSlot, asked);
     return true;
 }
 

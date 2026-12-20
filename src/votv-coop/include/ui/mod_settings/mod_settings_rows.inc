@@ -16,7 +16,8 @@
 
 MS_SECTION(kProfile, L10N_MARK_C("settings section", "Multiplayer: Profile"))
 MS_NICK(net_nick, kProfile, L10N_MARK("Your name"),
-        L10N_MARK("The name other players see. It applies the next time you join or host a game. Reset keeps your name."))
+        L10N_MARK("The name other players see. Changed during a game, it renames you there at once. Reset keeps your "
+                  "name."))
 MS_SKIN(player_skin, kProfile, L10N_MARK("Skin"),
         L10N_MARK("How other players see you. Its picture is drawn from the skin itself when this section opens and kept in the "
                   "game folder; a skin with no picture yet shows its name. The skin changes when you press Apply. Reset keeps "
@@ -77,6 +78,15 @@ MS_ENUM(voice_mode, kVoice, L10N_MARK("Talk mode"),
         L10N_MARK("Push to talk: hold your talk key to be heard. Open mic: you are heard whenever you are louder than the "
                   "activation level."),
         OptionsTalkMode)
+MS_PICK(voice_ptt_key, kVoice, L10N_MARK("Talk key"),
+        L10N_MARK("In Push to talk, hold this key to be heard. Keys the game or Multivoid already uses are not listed."),
+        OptionsTalkKey)
+MS_PICK(voice_radio_ptt_key, kVoice, L10N_MARK("Radio key"),
+        L10N_MARK("Hold this key to talk to every player at once, at any distance, over static."), OptionsRadioKey)
+MS_PICK(voice_whisper_key, kVoice, L10N_MARK("Whisper key"),
+        L10N_MARK("Hold this key to be heard only by players close to you."), OptionsWhisperKey)
+MS_PICK(voice_mute_key, kVoice, L10N_MARK("Mute key"),
+        L10N_MARK("Press this key to mute or unmute your microphone."), OptionsMuteKey)
 MS_FLOAT(voice_threshold_db, kVoice, L10N_MARK("Voice activation level"),
          L10N_MARK("In Open mic, speech louder than this level is sent. Set it just above the noise in your room."),
          -100.0, 0.0, 0)

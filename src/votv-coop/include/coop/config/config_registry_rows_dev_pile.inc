@@ -239,3 +239,21 @@ CFG_FLAG(ping_key_drill_red, "ping_key_drill_red", "dev", false, "VOTVCOOP_PING_
 CFG_FLAG(ping_perf, "ping_perf", "dev", false, "VOTVCOOP_PING_PERF",
     "Perf run (EVERY peer): idle, then each player pings 3 m ahead as often as the cooldown lets, then idle; the "
     "host marks the phases with the drill-chat words active and stop once slot 2 is ready.")
+CFG_STRING(fix1220_drill, "fix1220_drill", "dev", "", "VOTVCOOP_FIX1220_DRILL", false,
+    "Drill (BOTH peers): the 2026-12-20 bug arms, a comma list run in order (nick, water, ping_desk, sat_near, sat_note). The host says "
+    "`rig: VERDICT fix1220_<arm>`. Lines tagged [FIX1220]. Each arm names its red in its own row.")
+CFG_FLAG(ping_console_off, "ping_console_off", "dev", false, "VOTVCOOP_PING_CONSOLE_OFF",
+    "Never set in a shipped run: a ping aimed at a console the player works is sent (the fix1220 ping_desk arm's red: "
+    "it must FAIL).")
+CFG_FLAG(sat_note_off, "sat_note_off", "dev", false, "VOTVCOOP_SAT_NOTE_OFF",
+    "Never set in a shipped run (HOST): a line a typist ran itself is not printed on its console's terminal, so its "
+    "lines stay on its own screen (the SAT console drill's note arms' red: it must FAIL).")
+CFG_FLAG(sat_near_off, "sat_near_off", "dev", false, "VOTVCOOP_SAT_NEAR_OFF",
+    "Never set in a shipped run: another player stepping up to a SAT console renames this machine's terminal (the "
+    "fix1220 sat_near arm's red: it must FAIL).")
+CFG_FLAG(water_sound_off, "water_sound_off", "dev", false, "VOTVCOOP_WATER_SOUND_OFF",
+    "Never set in a shipped run: a bucket's and the water devices' 2D sounds stay 2D on every machine (the fix1220 "
+    "water_sound arm's red: it must FAIL).")
+CFG_FLAG(nick_live_off, "nick_live_off", "dev", false, "VOTVCOOP_NICK_LIVE_OFF",
+    "Never set in a shipped run: a rename in a session waits for the next join (the fix1220 nick arm's red: it must "
+    "FAIL).")

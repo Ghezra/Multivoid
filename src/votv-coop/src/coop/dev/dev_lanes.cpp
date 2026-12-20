@@ -59,6 +59,7 @@
 #include "coop/dev/sibling_drill.h"  // [dev] the one-class lanes
 #include "coop/dev/ping_drill.h"  // [dev] a ping shown on both peers
 #include "coop/dev/ping_key_drill.h"  // [dev] the ping key and view ray, pressed
+#include "coop/dev/fix1220_drill.h"  // [dev] the 2026-12-20 bug arms
 #include "coop/dev/ping_perf.h"  // [dev] the ping under load, for the perf probe
 #include "coop/dev/holder_drill.h"  // [dev] the own-player items stay on their user
 #include "coop/dev/copy_drill.h"  // [dev] tier-2 classes laid, moved and copied
@@ -445,6 +446,7 @@ void EndSession() {
     coop::dev::sibling_drill::OnDisconnect();  // [dev] the arm's prop belongs to one session
     coop::dev::ping_drill::OnDisconnect();  // [dev] the drill's steps belong to one session
     coop::dev::ping_key_drill::OnDisconnect();  // [dev] the arms belong to one session
+    coop::dev::fix1220_drill::OnDisconnect();   // [dev] the rename drill gives the name back
     coop::dev::holder_drill::OnDisconnect();  // [dev] the arms belong to one session
     coop::dev::copy_drill::OnDisconnect();  // [dev] the laid props belong to one session
     coop::dev::tool_drill::OnDisconnect();  // [dev] the planted bush belongs to one session
@@ -665,6 +667,7 @@ void TickDrills(coop::net::Session& session) {
     coop::dev::sibling_drill::Tick(&session);  // [dev] the one-class lanes' drill (a latched read when off)
     coop::dev::ping_drill::Tick(&session);  // [dev] the ping drill (a latched read when off)
     coop::dev::ping_key_drill::Tick(&session);  // [dev] the ping key drill (a latched read when off)
+    coop::dev::fix1220_drill::Tick(&session);   // [dev] the 2026-12-20 bug arms (a latched read when off)
     coop::dev::ping_perf::Tick(&session);  // [dev] the ping perf run (a latched read when off)
     coop::dev::holder_drill::Tick(&session);  // [dev] the holder drill (a latched read when off)
     coop::dev::copy_drill::Tick(&session);  // [dev] the copy drill (a latched read when off)

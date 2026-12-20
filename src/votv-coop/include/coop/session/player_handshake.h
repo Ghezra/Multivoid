@@ -108,6 +108,19 @@ void AnnounceLocalNickColor(coop::net::Session& session, uint32_t packed);
 bool HandleNickColorChange(coop::net::Session& session,
                            const coop::net::Session::ReliableMessage& msg);
 
+// The net.nick row changed: a rename in a session applies now (Ghezra/Multivoid issue 94). The host arbitrates its own
+// name and the roster row carries it; a client asks the host with a NickChange. Install stores the session and subscribes
+// the row once. Game thread.
+void InstallNickRow(coop::net::Session* session);
+
+// Handle a delivered NickChange ([u8 slot][u8 len][name]): on the host the forgery guard, then the name arbitrated, stored
+// on the ledger row and its line said, at the skin's pace. A client never takes one. True when recognised.
+bool HandleNickChange(coop::net::Session& session, const coop::net::Session::ReliableMessage& msg);
+
+// The "<old> is now known as <new>" chat line, said by the host on a rename it applied and by a client when a roster row
+// changes a known name. Game thread.
+void PushRenamedLine(const std::wstring& was, const std::wstring& now);
+
 // Reset the per-slot caches; called from event_feed's session start, so a stop and start in one
 // process sees clean state.
 void Reset();

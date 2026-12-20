@@ -44,6 +44,8 @@ struct Counts {
     uint64_t hostRefused = 0;  // the host's own lines answered a refusal, whatever its reason
     uint64_t notHeld = 0;      // lines from a player who did not hold the console they named, whoever typed them
     uint64_t conflicts = 0;    // lines (anyone's) held back because another console runs what they write
+    uint64_t notesSent = 0;    // a client's own-run lines' prints sent to the host (issue 99)
+    uint64_t notesTaken = 0;   // on the host, such prints put on their console's terminal
 };
 Counts LaneCounts();
 size_t KeptTerminals(void** out, size_t cap);

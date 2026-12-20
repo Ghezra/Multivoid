@@ -39,6 +39,8 @@ inline constexpr RefFn kRefFns[] = {
     {L"madnessCombatMaster_C", L"killed", L"madnessCombatMaster_C.killed", 0x6a2d5d90ab51fa2dull, 0xf41c60abeea4a3a6ull},
     {L"madnessCombatMaster_C", L"spawnGrunt", L"madnessCombatMaster_C.spawnGrunt", 0x6a2d5d90ab51fa2dull, 0x90f323c93e755171ull},
     {L"outsidechurch_c", L"updeyes", L"outsidechurch_c.updeyes", 0x6a2d5d90ab51fa2dull, 0x9343f58919dcb761ull},
+    {L"panel_satconsole_c", L"bndevt__panel_satconsole_updname_k2node_componentboundevent_1_componentendoverlapsignature__delegatesignature", L"panel_satconsole_c.bndevt__panel_satconsole_updname_k2node_componentboundevent_1_componentendoverlapsignature__delegatesignature", 0x164c4786b720ded5ull, 0x486ebb72ad694ddfull},
+    {L"panel_satconsole_c", L"bndevt__updname_k2node_componentboundevent_0_componentbeginoverlapsignature__delegatesignature", L"panel_satconsole_c.bndevt__updname_k2node_componentboundevent_0_componentbeginoverlapsignature__delegatesignature", 0x068571522f5f0453ull, 0xa0a4342e52c41aa5ull},
     {L"particlesystemcomponent", L"setbeamtargetpoint", L"particlesystemcomponent.setbeamtargetpoint", 0xc91bd9ee74716f56ull, 0xcbf29ce484222325ull},
     {L"pineconespawner_c", L"receivetick", L"pineconespawner_c.receivetick", 0x6082ffdfa2cda429ull, 0xba967a8231e082c8ull},
     {L"prop_bananahusk_c", L"steppedon", L"prop_bananahusk_c.steppedon", 0xe87a23146f2bd561ull, 0xf72dcc7cae297544ull},

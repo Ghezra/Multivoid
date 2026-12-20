@@ -80,6 +80,7 @@ struct Counts {
     uint32_t sent = 0;
     uint32_t onCooldown = 0;
     uint32_t missed = 0;
+    uint32_t atConsole = 0;  // presses aimed at a console being worked (issue 97), counted in missed too
 };
 Counts GetCounts();
 

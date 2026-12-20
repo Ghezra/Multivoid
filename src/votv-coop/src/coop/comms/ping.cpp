@@ -126,6 +126,18 @@ bool Send(const float at[3]) {
     return true;
 }
 
+// A console the player works at arm's reach: the signal desk's screens and buttons, the SAT console, the radar panel. Its
+// player taps the game's Alt there (the equipment key) while working it, and a press aimed at it is no ping
+// (Ghezra/Multivoid issue 97).
+constexpr float kWorkCm = 250.f;
+bool WorkedConsole(const std::wstring& cls, const FVector& from, const FVector& at) {
+    static const bool s_off = coop::config::ResolveFlag(coop::config_registry::rows::ping_console_off);  // the red
+    if (s_off) return false;
+    if (cls != L"analogDScreenTest_C" && cls != L"panel_SATconsole_C" && cls != L"panel_radar_C") return false;
+    const float dx = at.X - from.X, dy = at.Y - from.Y, dz = at.Z - from.Z;
+    return dx * dx + dy * dy + dz * dz <= kWorkCm * kWorkCm;
+}
+
 // The view ray's first hit, from the camera along its facing. Pawns and physics bodies count, the local body not.
 bool TraceView(float out[3]) {
     void* const me = coop::players::Registry::Get().Local();
@@ -142,6 +154,11 @@ bool TraceView(float out[3]) {
     // The map's invisible bounds (a ceiling some 800 m up, walls at the edges) are no place: the sky is a miss.
     const std::wstring cls = hit.actor ? ue_wrap::reflection::ClassNameOf(hit.actor) : std::wstring();
     if (cls == L"borders_C") return false;
+    if (WorkedConsole(cls, from, hit.point)) {
+        ++g_counts.atConsole;
+        UE_LOGI("ping: the view ray is on %ls at arm's reach -- a console being worked, no ping", cls.c_str());
+        return false;
+    }
     out[0] = hit.point.X;
     out[1] = hit.point.Y;
     out[2] = hit.point.Z;
