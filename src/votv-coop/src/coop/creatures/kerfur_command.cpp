@@ -59,9 +59,7 @@ coop::net::Session* LoadSession() { return g_session.load(std::memory_order_acqu
 
 // The startKill watch: an Omega serves a client only while it is live, since murder mode's chase would
 // otherwise read that client; refused or dead, it is said once and every command runs for the host.
-bool g_killWatched = false;
-bool g_killLive = false;
-bool g_killRefused = false;
+bool g_killTried = false;
 bool g_saidUnserved = false;
 bool g_saidSendFailed = false;
 
@@ -148,15 +146,17 @@ bool HostRunVerb(void* actor, void* player, const wchar_t* name, uint8_t request
     return ran;
 }
 
+// The kill watch, read where it is used: a class judged to lack startKill after the registration kills it.
+bool KillLive() { return sg::NameWatchLive(kRowStartKill, kTagStartKill); }
+
 bool HasBody(uint8_t slot) {
     coop::RemotePlayer* rp = coop::players::Registry::Get().Puppet(slot);
     return rp && rp->valid() && rp->HasPose();
 }
 
 // Settling, not refused: a refusal is final, and a client's commands are answered instead of waiting (ExecuteHostCommand).
-bool Settling() {
-    return (!g_killLive && !g_killRefused) || (!SP::SeamsReady(kOmegaSeams) && !SP::SeamsRefused(kOmegaSeams));
-}
+// The kill watch settles at its registration, so only the seams can still be settling.
+bool Settling() { return !SP::SeamsReady(kOmegaSeams) && !SP::SeamsRefused(kOmegaSeams); }
 
 // The verb runs inside a feedback scope, whose seams stand only once requester_feedback is ready (subsystems::Install
 // installs and ticks it for every lane): the head waits for
@@ -223,10 +223,10 @@ void ExecuteHostCommand(ElementId eid, void* actor, Command c, uint8_t requester
     const uint8_t before = SP::ServedSlot(actor);
     if (requesterSlot == coop::players::kPeerIdHost) {
         SP::Unserve(actor);
-    } else if (!g_killLive || !SP::Serve(actor, requesterSlot, kOmegaSeams)) {
-        if (!g_killLive && !g_saidUnserved) {
+    } else if (!KillLive() || !SP::Serve(actor, requesterSlot, kOmegaSeams)) {
+        if (!KillLive() && !g_saidUnserved) {
             g_saidUnserved = true;
-            UE_LOGW("kerfur_command: the Omega's startKill watch is refused -- a client's command is refused");
+            UE_LOGW("kerfur_command: the Omega's startKill watch is not live (refused or judged dead) -- a client's command is refused");
         }
         UE_LOGI("kerfur_command: verb '%ls' eid=%u from slot %u refused -- the host cannot serve the Omega as that "
                 "player", verb, eid, requesterSlot);  // a refused seam is said by served_player
@@ -301,20 +301,6 @@ sg::Verdict OnStartKillPre(const sg::Call& c) {
     UE_LOGI("kerfur_command: kerfur %p turns murderous -- it no longer serves slot %u", c.object,
             static_cast<unsigned>(slot));
     return sg::Verdict::Run;
-}
-
-// The watch settles at once where it can, so the first command runs with it live: the name resolve is a
-// game-thread engine call.
-void SettleKillWatch() {
-    if (!g_killWatched || g_killLive || g_killRefused) return;
-    sg::ResolvePendingNames();
-    if ((g_killLive = sg::NameWatchLive(kRowStartKill, kTagStartKill))) {
-        UE_LOGI("kerfur_command: the Omega's startKill is watched -- murder mode ends a client's service");
-    } else if (sg::NameWatchSettled(kRowStartKill, kTagStartKill)) {
-        g_killRefused = true;
-        UE_LOGE("kerfur_command: the startKill watch died at the name resolve -- an Omega serves no client for the "
-                "rest of this process");
-    }
 }
 
 // A refusal at the serve, said through the tally. It is not in RefusedFor: the request entered RunRequest, so it is
@@ -431,17 +417,13 @@ bool TryRecordMenuCommand(void* self, const std::wstring& name, bool isClient) {
 void Install(coop::net::Session* session) {
     g_session.store(session, std::memory_order_release);
     // Only a host serves, so the watch registers there, once.
-    if (g_killWatched || g_killRefused || !session || !session->running() ||
-        session->role() != coop::net::Role::Host)
-        return;
-    g_killWatched = sg::WatchName(kRowStartKill, kTagStartKill, &OnStartKillPre, nullptr);
-    if (!g_killWatched) {
-        g_killRefused = true;
+    if (g_killTried || !session || !session->running() || session->role() != coop::net::Role::Host) return;
+    g_killTried = true;
+    if (sg::WatchName(kRowStartKill, kTagStartKill, &OnStartKillPre, nullptr))
+        UE_LOGI("kerfur_command: the Omega's startKill watch is registered -- murder mode ends a client's service");
+    else
         UE_LOGE("kerfur_command: the startKill watch was refused -- an Omega serves no client for the rest of this "
                 "process");
-        return;
-    }
-    SettleKillWatch();
 }
 
 void OnCommandChunk(const coop::net::BlobChunkPayload& chunk, uint8_t senderPeerSlot) {
@@ -553,7 +535,6 @@ void Tick() {
         ServeQueues();
         g_tally.Flush(coop::net::RefusalTally::Clock::now());
     }
-    SettleKillWatch();
 }
 
 uint32_t RunsFor(int slot) { return slot >= 1 && slot < coop::players::kMaxPeers ? g_runs[slot] : 0; }

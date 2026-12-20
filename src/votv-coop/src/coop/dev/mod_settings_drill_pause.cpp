@@ -9,7 +9,7 @@
 #include "coop/session/rig_verdict.h"
 #include "ui/mod_settings/mod_settings.h"
 #include "ui/mod_settings/mod_settings_calls.h"
-#include "ui/multiplayer_menu.h"
+#include "ui/pause_menu_state.h"
 #include "ui/native_pointer.h"
 #include "ui/native_screen.h"
 #include "ue_wrap/core/call.h"
@@ -60,7 +60,7 @@ const char* StepWaits(Step s) {
     case Step::WaitMenu:  return "the pause menu to open after the player's Escape event";
     case Step::Settle:    return "the pause menu's Settings button to be laid out and the posted pointer to be on it";
     case Step::Down:      return "the button-down message to be posted";
-    case Step::Up:        return "the button-up message to be posted";
+    case Step::Up:        return "the button to read pressed, and the button-up message to be posted";
     case Step::WaitShown: return "the settings screen to be shown by the pause menu and given the sections";
     case Step::Done:      return "nothing";
     }
@@ -93,18 +93,6 @@ void FinishF(RV::Outcome o, const char* fmt, ...) {
     std::vsnprintf(buf, sizeof(buf), fmt, args);
     va_end(args);
     Finish(o, buf);
-}
-
-// The player's Escape event, which opens the pause menu unless the player is dreaming, asleep, out of bounds, dead or
-// ragdolled (the route coop/dev/pause_quit_drill takes). The local player is the registry's: a puppet is a mainPlayer_C too.
-bool SendEscape() {
-    void* player = coop::players::Registry::Get().Local();
-    void* fn = player ? R::FindFunction(R::ClassOf(player), P::name::MainPlayerEscapeFn) : nullptr;
-    if (!fn) return false;
-    const int32_t size = R::FunctionFrameSize(fn);
-    std::vector<uint8_t> frame(size > 0 ? static_cast<size_t>(size) : 0, 0u);
-    R::CallFunction(player, fn, frame.empty() ? nullptr : frame.data());
-    return true;
 }
 
 // What the widget switcher shows now: the page widget it holds active, null when it cannot be asked.
@@ -185,7 +173,7 @@ void Tick() {
     }
 
     case Step::WaitMenu:
-        if (!coop::multiplayer_menu::IsPauseMenuOpen()) return;
+        if (!ui::pause_menu_state::IsPauseMenuOpen()) return;
         UE_LOGI("%s: pause: the pause menu is open", kTag);
         Go(Step::Settle);
         return;
@@ -223,10 +211,16 @@ void Tick() {
         case PC::Pressed::Moved:    Go(Step::Settle); return;
         case PC::Pressed::NoWindow: Finish(RV::Outcome::Invalid, "the game window was not found to post to"); return;
         }
-        Go(Step::Up);  // the up is posted next tick: the game reads posted messages, never the button state
+        Go(Step::Up);  // the up is posted once the button reads pressed: a press Slate did not take is aimed and posted again
         return;
 
     case Step::Up:
+        switch (PC::AwaitPress(g_aim, NS::DonorField(g_menu.Get(), kSettingsButton), "the pause menu's Settings button")) {
+        case PC::Landing::Wait:   return;
+        case PC::Landing::Lost:   Go(Step::Settle); return;
+        case PC::Landing::GaveUp: Finish(RV::Outcome::Invalid, PC::kNeverPressedText); return;
+        case PC::Landing::Landed: break;
+        }
         if (!PC::PostUp(g_aim)) {
             Finish(RV::Outcome::Invalid, "the game window was not found to post to");
             return;
@@ -261,6 +255,18 @@ void Tick() {
 }
 
 }  // namespace
+
+// The player's Escape event, which opens the pause menu unless the player is dreaming, asleep, out of bounds, dead or
+// ragdolled (the route coop/dev/pause_quit_drill takes). The local player is the registry's: a puppet is a mainPlayer_C too.
+bool SendEscape() {
+    void* player = coop::players::Registry::Get().Local();
+    void* fn = player ? R::FindFunction(R::ClassOf(player), P::name::MainPlayerEscapeFn) : nullptr;
+    if (!fn) return false;
+    const int32_t size = R::FunctionFrameSize(fn);
+    std::vector<uint8_t> frame(size > 0 ? static_cast<size_t>(size) : 0, 0u);
+    R::CallFunction(player, fn, frame.empty() ? nullptr : frame.data());
+    return true;
+}
 
 void OnFrameTail() { Tick(); }
 

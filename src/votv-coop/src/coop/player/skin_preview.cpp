@@ -11,19 +11,16 @@
 
 #include "coop/player/client_model.h"
 #include "coop/player/skin_effects.h"
-#include "coop/player/local_body.h"
-#include "coop/player/players_registry.h"
 #include "ue_wrap/actors/puppet.h"
+#include "ue_wrap/core/hot_path_guard.h"   // UE_ASSERT_GAME_THREAD
 #include "ue_wrap/core/log.h"
 #include "ue_wrap/core/reflection.h"
 #include "ue_wrap/core/types.h"
 #include "ue_wrap/engine/engine.h"
 
-#include <atomic>
 #include <chrono>
 #include <cmath>
 #include <cstdint>
-#include <mutex>
 #include <string>
 
 namespace coop::skin_preview {
@@ -37,17 +34,20 @@ namespace CM  = coop::client_model;
 // Game-thread mannequin state.
 void*       g_mannequin    = nullptr;
 int32_t     g_mannequinIdx = -1;
-std::string g_appliedSkin;   // the skin currently on the mannequin
-std::string g_deferred;
-uint64_t g_retryAt = 0;
+std::string g_appliedSkin;   // the skin the last apply ran for
+bool        g_appliedOk = false;  // whether that apply put it on
+void*       g_nativeMesh = nullptr;  // the mannequin's own stock body mesh, read at its spawn
+const char* g_why = "not asked for yet";   // what stands between a request and a worn skin, for WhyNot
 
-// Render-thread -> game-thread handoff.
-std::atomic<uint64_t> g_lastActiveMs{0};  // last Activate() call -- the keep-alive stamp
-std::atomic<bool>     g_hasPending{false};
-std::string           g_pendingSkin;      // guarded by g_pendingMu
-std::mutex            g_pendingMu;
+// The keep-alive and the request: the game thread's alone (every caller is the Profile section's tick, the dev probe's tick or
+// the session teardown), so no lock stands between them.
+uint64_t    g_lastActiveMs = 0;   // last Activate() call -- the keep-alive stamp
+bool        g_hasPending = false;
+std::string g_pendingSkin;
+std::string g_requestedSkin;      // the skin the last Activate named
+bool        g_spawnRefused = false;   // the mannequin's spawn was refused for g_requestedSkin: not tried again for it
 
-// Despawn the mannequin this long after the skins section stops being shown.
+// Despawn the mannequin this long after nothing asks for it.
 constexpr uint64_t kHideAfterMs = 3000;
 
 uint64_t NowMs() {
@@ -56,21 +56,25 @@ uint64_t NowMs() {
         duration_cast<milliseconds>(steady_clock::now().time_since_epoch()).count());
 }
 
+// The body is the class's own (the spawn keeps the mesh and AnimClass mainPlayer_C carries), so it needs a world and a camera
+// and no local player: the main menu has none.
 void SpawnMannequin() {
-    void* local = coop::players::Registry::Get().Local();
-    if (!local || !R::IsLive(local)) return;  // menu / no pawn yet
-    void* mesh = Pup::GetMeshPlayerVisibleAsset(local);
-    void* anim = Pup::GetMeshPlayerVisibleAnimClass(local);
-    void* m = Pup::SpawnPuppet(E::GetCameraLocation(), mesh, anim);
+    void* m = Pup::SpawnPuppet(E::GetCameraLocation(), nullptr, nullptr);
     if (!m) {
-        UE_LOGW("skin_preview: mannequin spawn failed");
+        UE_LOGW("skin_preview: mannequin spawn failed for '%s'; it is not tried again for that skin", g_requestedSkin.c_str());
+        g_why = "the puppet spawn was refused";
+        g_spawnRefused = true;
         return;
     }
     E::SetActorEnableCollision(m, false);  // display-only: no block, no pickup, no step-on
     g_mannequin    = m;
     g_mannequinIdx = R::InternalIndexOf(m);
     g_appliedSkin.clear();  // force a fresh apply on the next Tick
-    UE_LOGI("skin_preview: mannequin spawned %p (display-only)", m);
+    // The stock body, read before any skin goes on: what the stock skin puts back.
+    g_nativeMesh = Pup::GetComponentSkeletalMeshAsset(Pup::GetNativeBodyMeshComponent(m));
+    void* const anim = Pup::GetMeshPlayerVisibleAnimClass(m);
+    g_why = !g_nativeMesh ? "the class's own body has no mesh" : !anim ? "the class's own body has no animation" : "the mannequin stands";
+    UE_LOGI("skin_preview: mannequin spawned %p (display-only) native mesh=%p animClass=%p", m, g_nativeMesh, anim);
 }
 
 void HideMannequin() {
@@ -79,7 +83,7 @@ void HideMannequin() {
     if (R::IsLiveByIndex(g_mannequin, g_mannequinIdx)) E::DestroyActor(g_mannequin);
     g_mannequin    = nullptr;
     g_mannequinIdx = -1;
-    g_deferred.clear();
+    g_nativeMesh   = nullptr;
     g_appliedSkin.clear();
     UE_LOGI("skin_preview: mannequin hidden");
 }
@@ -87,49 +91,52 @@ void HideMannequin() {
 }  // namespace
 
 void Activate(const std::string& name) {
-    g_lastActiveMs.store(NowMs(), std::memory_order_relaxed);
-    {
-        std::lock_guard<std::mutex> lk(g_pendingMu);
-        g_pendingSkin = name;
-        g_hasPending.store(true, std::memory_order_relaxed);
+    UE_ASSERT_GAME_THREAD("skin_preview::Activate");
+    g_lastActiveMs = NowMs();
+    if (name != g_requestedSkin) {
+        g_requestedSkin = name;
+        g_spawnRefused = false;   // a new request: the spawn is tried once for it
     }
+    g_pendingSkin = name;
+    g_hasPending = true;
 }
 
 void Tick() {
+    UE_ASSERT_GAME_THREAD("skin_preview::Tick");
     const uint64_t now = NowMs();
-    const uint64_t lastActive = g_lastActiveMs.load(std::memory_order_relaxed);
-    const bool panelActive = (lastActive != 0) && (now - lastActive) <= kHideAfterMs;
+    const bool panelActive = (g_lastActiveMs != 0) && (now - g_lastActiveMs) <= kHideAfterMs;
 
     if (!panelActive) {
         if (g_mannequin) HideMannequin();
+        g_spawnRefused = false;   // nothing asks: the next request starts fresh
         return;
     }
-    if (g_mannequin && !R::IsLiveByIndex(g_mannequin, g_mannequinIdx)) HideMannequin();
-    if (!g_mannequin) SpawnMannequin();
-    if (!g_mannequin || !R::IsLiveByIndex(g_mannequin, g_mannequinIdx)) return;
+    // A mannequin the world took with it (a level load) is forgotten here and stood up again on the next tick.
+    if (g_mannequin && !R::IsLiveByIndex(g_mannequin, g_mannequinIdx)) { HideMannequin(); return; }
+    if (!g_mannequin && !g_spawnRefused) SpawnMannequin();
+    if (!g_mannequin) return;
 
     // Apply the pending skin (hovered / current) if it changed.
     std::string want;
-    {
-        std::lock_guard<std::mutex> lk(g_pendingMu);
-        if (g_hasPending.exchange(false, std::memory_order_relaxed)) want = g_pendingSkin;
+    if (g_hasPending) {
+        g_hasPending = false;
+        want = g_pendingSkin;
     }
-    if (want.empty()) want = g_deferred.empty() ? g_appliedSkin : g_deferred;
-    if (!want.empty() && (want != g_appliedSkin || coop::skin_effects::NeedsReapply(g_mannequin)) &&
-        (want != g_deferred || now >= g_retryAt)) {
-        void* nativeMesh = coop::local_body::NativeBodyMesh();
-        if (CM::ApplySkinToBody(g_mannequin, want, nativeMesh)) {
-            g_deferred.clear();
-            g_appliedSkin = want;
+    // A Maid outfit the mannequin lost (skin_effects) is put on again with its skin.
+    if (!want.empty() && (want != g_appliedSkin || coop::skin_effects::NeedsReapply(g_mannequin))) {
+        g_appliedOk = CM::ApplySkinToBody(g_mannequin, want, g_nativeMesh);
+        g_why = g_appliedOk ? "the skin is worn"
+                            : g_nativeMesh ? "the skin's body mesh did not apply" : "the class's own body has no mesh, so the skin did not apply";
+        if (g_appliedOk) {
             UE_LOGI("skin_preview: applied '%s' to mannequin", want.c_str());
         } else {
-            g_appliedSkin.clear();
-            g_deferred = want;
-            g_retryAt = now + 1000;
+            UE_LOGW("skin_preview: apply '%s' failed (mesh missing?) -- mannequin keeps previous",
+                    want.c_str());
         }
+        g_appliedSkin = want;
     }
 
-    // Reposition in front of the camera, offset to one side so the F1 window does
+    // Reposition in front of the camera, offset to one side so the settings screen does
     // not fully cover it, facing the player. Tune kForwardCm / kRightCm / the Z
     // drop after a hands-on look.
     const ue_wrap::FVector  camLoc = E::GetCameraLocation();
@@ -147,12 +154,26 @@ void Tick() {
     E::SetActorRotation(g_mannequin, ue_wrap::FRotator{0.f, camRot.Yaw + 180.f, 0.f});
 }
 
+Wear WearOf(const std::string& name) {
+    if (!g_mannequin && g_spawnRefused && name == g_requestedSkin) return Wear::Refused;
+    if (!g_mannequin || !R::IsLiveByIndex(g_mannequin, g_mannequinIdx) || name != g_appliedSkin) return Wear::Waiting;
+    return g_appliedOk ? Wear::Worn : Wear::Refused;
+}
+
+const char* WhyNot() { return g_why; }
+
+void* Mannequin() {
+    return g_mannequin && R::IsLiveByIndex(g_mannequin, g_mannequinIdx) ? g_mannequin : nullptr;
+}
+
 void OnDisconnect() {
+    UE_ASSERT_GAME_THREAD("skin_preview::OnDisconnect");
     HideMannequin();
-    g_lastActiveMs.store(0, std::memory_order_relaxed);
-    std::lock_guard<std::mutex> lk(g_pendingMu);
+    g_lastActiveMs = 0;
     g_pendingSkin.clear();
-    g_hasPending.store(false, std::memory_order_relaxed);
+    g_hasPending = false;
+    g_requestedSkin.clear();
+    g_spawnRefused = false;
 }
 
 }  // namespace coop::skin_preview

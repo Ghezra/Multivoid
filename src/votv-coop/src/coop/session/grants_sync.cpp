@@ -2,6 +2,8 @@
 
 #include "coop/session/grants_sync.h"
 
+#include "coop/commands/command_registry.h"
+#include "coop/commands/command_sync.h"
 #include "coop/net/peer_identity.h"
 #include "coop/net/protocol.h"
 #include "coop/net/session.h"
@@ -39,13 +41,25 @@ coop::roster_ledger::PerSlotState<std::optional<uint32_t>> g_sent;
 // The serial a refusal was last logged for: one warning per session.
 uint32_t g_refusedSerial = 0;
 
+// The command drill's red (DevForceStaleSend): off unless a drill sets it. Game thread.
+bool g_forceStale = false;
+bool g_staleSaid = false;   // the first resend under the override was logged
+
+// The default of an entry's node. A Command entry carries none: its node's default is the one the
+// command registered and the dispatcher passes, so the bit and the host's own check read one value.
+bool DefaultOf(const G::Entry& entry) {
+    if (entry.origin != G::Origin::Command) return entry.defaultGranted;
+    const coop::commands::NodeDecl* registered = coop::command_sync::Commands().FindNode(entry.node);
+    return registered != nullptr && registered->defaultGranted;
+}
+
 // The bits `id` holds, one per projected node in table order; `*earliest` takes the earliest expiry
 // of its answers merged in. `owner` is true for the host's own id alone.
 uint32_t ComputeBits(const std::string& id, bool owner, int64_t* earliest) {
     uint32_t bits = 0;
     for (size_t i = 0; i < static_cast<size_t>(G::Projected::Count); ++i) {
         const G::Entry& entry = G::kProjected[i];
-        if (PH::Allows(id, entry.node, entry.defaultGranted, owner)) bits |= 1u << i;
+        if (PH::Allows(id, entry.node, DefaultOf(entry), owner)) bits |= 1u << i;
     }
     *earliest = G::MergeEarliest(*earliest, PH::NextExpiry(id));
     return bits;
@@ -77,6 +91,19 @@ void HostTick(Session& session) {
     for (int slot = 1; slot < coop::net::kMaxPeers; ++slot) {
         if (!session.IsSlotReady(slot)) continue;
         std::optional<uint32_t>& sent = g_sent[slot];
+        if (g_forceStale && sent) {
+            if (!g_staleSaid) {
+                g_staleSaid = true;
+                UE_LOGW("grants: DEV stale send engaged for slot %d (bits=0x%08x)", slot, *sent);
+            }
+            // The dev red: the bits computed before the change go out on every tick, past the equality
+            // test, and the memory keeps them, so no later compute corrects the client.
+            PermissionGrantsPayload stale{};
+            stale.count = static_cast<uint8_t>(G::Projected::Count);
+            stale.bits = *sent;
+            session.SendReliableToSlot(slot, ReliableKind::PermissionGrants, &stale, sizeof(stale));
+            continue;
+        }
         if (!due && sent) continue;
         // The id is published after the slot turns ready: until then nothing is sent and the
         // memory stays empty, so the slot is visited again next tick.
@@ -93,6 +120,18 @@ void HostTick(Session& session) {
             UE_LOGI("grants: sent bits=0x%08x to slot %d", bits, slot);
         }
     }
+}
+
+void DevForceStaleSend(bool on) {
+    if (g_forceStale == on) return;
+    g_forceStale = on;
+    g_staleSaid = false;
+    UE_LOGW("grants: DEV stale send %s", on ? "ON: each client is sent the bits from before the change, every tick" : "off");
+}
+
+bool BitsSentTo(int slot) {
+    UE_ASSERT_GAME_THREAD("grants_sync::BitsSentTo");
+    return slot >= 1 && slot < coop::net::kMaxPeers && g_sent[slot].has_value();
 }
 
 void HandleGrants(Session& session, const Session::ReliableMessage& msg) {

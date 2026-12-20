@@ -8,6 +8,7 @@
 #include "coop/session/player_handshake.h"
 
 #include "player_handshake_detail.h"  // co-located private header (src tree, not include/)
+#include "coop/session/player_prefs_wire.h"  // kMaxSkinNameBytes
 
 #include "coop/build_trust/build_trust.h"  // the Join's build claim
 #include "coop/game_build/game_build.h"    // the Join's game build
@@ -20,6 +21,7 @@
 
 #include "coop/element/player.h"
 #include "coop/element/registry.h"
+#include "coop/net/announce_facts.h"  // SelfHideRed: the lobby-facts drill's red arm
 #include "coop/net/join_wire.h"
 #include "coop/net/session.h"
 #include "coop/player/local_body.h"
@@ -35,6 +37,7 @@
 #include "ue_wrap/core/hot_path_guard.h"
 #include "coop/comms/chat_bubbles.h"
 #include "coop/comms/chat_feed.h"
+#include "coop/notice/hint_feed.h"
 #include "l10n/l10n.h"
 #include "ue_wrap/core/log.h"
 
@@ -118,8 +121,11 @@ void TickSkinConverge() {
 // says an invalid name at the rate its own message comes.
 void AppendSkinField(std::vector<uint8_t>& out, const std::string& key) {
     const auto base = skins::BaseSkin(key);
-    out.push_back(static_cast<uint8_t>(base.size()));
-    out.insert(out.end(), base.begin(), base.end());
+    // Capped at the wire's bound, so the frame stays exact (coop::player_prefs_wire::CheckSkin).
+    const size_t len = base.size() > coop::player_prefs_wire::kMaxSkinNameBytes ? coop::player_prefs_wire::kMaxSkinNameBytes
+                                                                               : base.size();
+    out.push_back(static_cast<uint8_t>(len));
+    out.insert(out.end(), base.begin(), base.begin() + static_cast<std::ptrdiff_t>(len));
     out.push_back(static_cast<uint8_t>(skins::OutfitOf(key)));
 }
 
@@ -137,13 +143,16 @@ size_t ParseSkinField(const uint8_t* p, size_t remaining, std::string* out) {
 
 namespace {
 
-// The display-prefs flags byte (after the skin field in Join and PlayerJoined): the bit layout is
-// the wire contract, extended with new bits, never re-ordered.
-constexpr uint8_t kPrefNameplateVisible = 0x01;
+// The display-prefs flags byte (after the skin field in Join and PlayerJoined): its bits are
+// coop::player_prefs_wire's. Bit 1 rides the Join alone: the host's roster rows never carry it (PrefsFlagsForSlot), and
+// only the host reads it (HandleJoinMessage).
+using coop::player_prefs_wire::kPrefHideName;
+using coop::player_prefs_wire::kPrefNameplateVisible;
 
 uint8_t BuildLocalPrefsFlags() {
     uint8_t f = 0;
     if (coop::nameplate::LocalVisible()) f |= kPrefNameplateVisible;
+    if (!coop::config::ResolveFlag(::coop::config_registry::rows::net_show_my_name)) f |= kPrefHideName;
     return f;
 }
 
@@ -424,7 +433,11 @@ bool HandleJoinMessage(net::Session& session,
     }
     // The prefs flags follow the skin; absent, the defaults (visible) stand.
     if (skinFieldLen > 0 && nickFieldLen + skinFieldLen < nickRemaining) {
-        StorePrefsFlagsForSlot(senderSlot, nickStart[nickFieldLen + skinFieldLen]);
+        const uint8_t prefsFlags = nickStart[nickFieldLen + skinFieldLen];
+        StorePrefsFlagsForSlot(senderSlot, prefsFlags);
+        // The player's own say over the server list showing their name, for the host's announce (announce_facts).
+        if (session.role() == net::Role::Host)
+            coop::roster_ledger::SetShowName(senderSlot, coop::net::announce_facts::SelfHideRed() || (prefsFlags & kPrefHideName) == 0);
         // The nick colour follows the flags byte.
         const size_t colorOff = nickFieldLen + skinFieldLen + 1;
         if (colorOff < nickRemaining)
@@ -488,7 +501,11 @@ bool HandleJoinMessage(net::Session& session,
             session.role() == net::Role::Client
                 ? l10n::Fmt(line, sizeof(line), l10n::T("Connecting to %1$s's game..."), nickUtf8.c_str())
                 : l10n::Fmt(line, sizeof(line), l10n::T("%1$s is connecting to the game..."), nickUtf8.c_str());
-        if (written >= 0) coop::chat_feed::Push(std::string(line), coop::chat_feed::Keep::Transient);
+        if (written >= 0) {
+            coop::hint_feed::Style st;
+            st.keep = coop::hint_feed::Keep::Transient;
+            coop::hint_feed::Say(std::string(line), coop::hint_feed::Kind::Presence, st);
+        }
         UE_LOGI("player_handshake: slot %d connect line shown ('%ls')", senderSlot, nick.c_str());
     }
     // On the host this Join came from a client: the two-way roster broadcast (MTA's initial data
@@ -511,8 +528,8 @@ namespace {
 
 // The one door for "<nick> joined the game", latched once per join (cleared on slot disconnect),
 // so the puppet-spawn and world-ready seams can both call it in either order without a repeat and
-// a mid-session respawn stays silent. Pushed immediately: the line's point is to coincide with the
-// body appearing.
+// a mid-session respawn stays silent. Said at once: the line's point is to coincide with the body
+// appearing, give or take the hint feed's one-second window that gathers a burst of joins into one row.
 void AnnounceJoinerOnce(int slot) {
     UE_ASSERT_GAME_THREAD("ledger row joinAnnounced (AnnounceJoinerOnce)");
     if (slot < 1 || slot >= net::kMaxPeers) return;  // slot 0 = host self; never "joins"
@@ -520,8 +537,11 @@ void AnnounceJoinerOnce(int slot) {
     coop::roster_ledger::SetJoinAnnounced(slot, true);
     const std::string nickUtf8 = coop::chat_feed::ToUtf8(NicknameForSlot(static_cast<uint8_t>(slot)));
     char line[256];
-    if (l10n::Fmt(line, sizeof(line), l10n::T("%1$s joined the game"), nickUtf8.c_str()) >= 0)
-        coop::chat_feed::Push(std::string(line), coop::chat_feed::Keep::History);
+    if (l10n::Fmt(line, sizeof(line), l10n::T("%1$s joined the game"), nickUtf8.c_str()) >= 0) {
+        coop::hint_feed::Style st;
+        st.actor = nickUtf8;
+        coop::hint_feed::Say(std::string(line), coop::hint_feed::Kind::Join, st);
+    }
     UE_LOGI("player_handshake: slot %d joined the game (announced at puppet appearance)", slot);
 }
 
@@ -537,8 +557,12 @@ void AnnouncePeerSpawned(net::Role role, int slot) {
         // spawn moment. Transient.
         const std::string hostUtf8 = coop::chat_feed::ToUtf8(NicknameForSlot(0));
         char line[256];
-        if (l10n::Fmt(line, sizeof(line), l10n::T("Joined %1$s's game"), hostUtf8.c_str()) >= 0)
-            coop::chat_feed::PushDelayed(std::string(line), 5000, coop::chat_feed::Keep::Transient);
+        if (l10n::Fmt(line, sizeof(line), l10n::T("Joined %1$s's game"), hostUtf8.c_str()) >= 0) {
+            coop::hint_feed::Style st;
+            st.delayMs = 5000;
+            st.keep = coop::hint_feed::Keep::Transient;
+            coop::hint_feed::Say(std::string(line), coop::hint_feed::Kind::Presence, st);
+        }
         return;
     }
     AnnounceJoinerOnce(slot);

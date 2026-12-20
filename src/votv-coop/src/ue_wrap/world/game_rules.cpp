@@ -295,6 +295,28 @@ void ReadUnlockProgress(UnlockProgress& out) {
     }
 }
 
+bool ReadAchievements(std::vector<Achievement>& out) {
+    out.clear();
+    void* saveMain = R::FindObjectByClass(L"save_main_C");
+    void* cls = saveMain && R::IsLive(saveMain) ? R::ClassOf(saveMain) : nullptr;
+    if (!cls) return false;
+    const int32_t namesOff = R::FindPropertyOffset(cls, L"achievementsNames");
+    const int32_t compOff  = R::FindPropertyOffset(cls, L"achievementsCompleted");
+    if (namesOff < 0 || compOff < 0) return false;
+    struct RawArr { const uint8_t* Data; int32_t Num; int32_t Max; };
+    const auto* base  = reinterpret_cast<const uint8_t*>(saveMain);
+    const auto* names = reinterpret_cast<const RawArr*>(base + namesOff);
+    const auto* comp  = reinterpret_cast<const RawArr*>(base + compOff);
+    if (!names->Data || names->Num < 0 || names->Num >= 4096) return false;
+    for (int32_t i = 0; i < names->Num; ++i) {
+        Achievement a;
+        a.name = R::ToString(reinterpret_cast<const R::FName*>(names->Data)[i]);
+        a.completed = comp->Data && i < comp->Num && comp->Data[i] != 0;
+        out.push_back(std::move(a));
+    }
+    return true;
+}
+
 int ReadDifficulty() {
     static void*   sGiClass = nullptr;
     static int32_t sOff = -1;
@@ -317,15 +339,6 @@ int ReadDifficulty() {
             }
     }
     return sOff >= 0 ? static_cast<int>(reinterpret_cast<const uint8_t*>(gi)[sOff]) : -1;
-}
-
-int ReadLatchedDifficulty() {
-    void* gm = world_singleton::Gamemode();
-    void* cls = gm ? R::ClassOf(gm) : nullptr;
-    const int32_t off = cls ? R::FindPropertyOffset(cls, L"difficulty") : -1;
-    if (off < 0) return -1;
-    // enum_difficulty is a one-byte enum, as the rules struct's member it is copied from.
-    return static_cast<int>(reinterpret_cast<const uint8_t*>(gm)[off]);
 }
 
 const RuleField* NthOfKind(const std::vector<RuleField>& rules, Kind kind, int n) {

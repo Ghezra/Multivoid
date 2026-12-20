@@ -10,6 +10,11 @@ use super::{
 use crate::common::{build_claim_shape_ok, identity_shape_ok};
 use crate::lobby_proof::{MAX_SPENT, SPENT_ENTRY_BYTES};
 
+/// The create's context at the real clock, with no name list, no floor and no block list.
+fn ctx_now() -> HostCtx<'static> {
+    HostCtx::test(std::time::Instant::now(), &[], 0, &[])
+}
+
 #[test]
 fn latest_games_parse_keeps_good_entries_and_names_bad_ones() {
     let (games, refused) =
@@ -67,19 +72,19 @@ fn a_beat_moves_the_lobbys_player_limit_and_an_old_mod_leaves_it() {
         b.as_object_mut().unwrap().extend(extra.as_object().unwrap().clone());
         b
     };
-    assert_eq!(super::h_heartbeat(&mut state, "198.51.100.8", &beat(serde_json::json!({"players_max": 8}))).0, 200);
+    assert_eq!(super::h_heartbeat(&mut state, &ctx_now(), "198.51.100.8", &beat(serde_json::json!({"players_max": 8}))).0, 200);
     assert_eq!(state.lobbies[&sid].players_max, 8);
     // A beat without the field (a mod from before the host's limit) keeps what the lobby has.
-    assert_eq!(super::h_heartbeat(&mut state, "198.51.100.8", &beat(serde_json::json!({}))).0, 200);
+    assert_eq!(super::h_heartbeat(&mut state, &ctx_now(), "198.51.100.8", &beat(serde_json::json!({}))).0, 200);
     assert_eq!(state.lobbies[&sid].players_max, 8);
     // Out-of-range values are clamped to the lobby's bounds, never stored as sent.
-    assert_eq!(super::h_heartbeat(&mut state, "198.51.100.8", &beat(serde_json::json!({"players_max": 99}))).0, 200);
+    assert_eq!(super::h_heartbeat(&mut state, &ctx_now(), "198.51.100.8", &beat(serde_json::json!({"players_max": 99}))).0, 200);
     assert_eq!(state.lobbies[&sid].players_max, super::MAX_PLAYERS);
-    assert_eq!(super::h_heartbeat(&mut state, "198.51.100.8", &beat(serde_json::json!({"players_max": 0}))).0, 200);
+    assert_eq!(super::h_heartbeat(&mut state, &ctx_now(), "198.51.100.8", &beat(serde_json::json!({"players_max": 0}))).0, 200);
     assert_eq!(state.lobbies[&sid].players_max, 1);
     // A host that lowered its limit under the players already in lists the live count, 5 of 2.
     assert_eq!(
-        super::h_heartbeat(&mut state, "198.51.100.8", &beat(serde_json::json!({"players_max": 2, "players_cur": 5}))).0,
+        super::h_heartbeat(&mut state, &ctx_now(), "198.51.100.8", &beat(serde_json::json!({"players_max": 2, "players_cur": 5}))).0,
         200
     );
     assert_eq!((state.lobbies[&sid].players_cur, state.lobbies[&sid].players_max), (5, 2));
@@ -171,7 +176,7 @@ fn a_refused_create_at_the_global_cap_evicts_nothing() {
     }
     let before: Vec<String> = state.lobbies.keys().cloned().collect();
     // No identity: refused with a 400 after the version gate passes the empty pair.
-    let ctx = HostCtx { now: std::time::Instant::now(), names: &[], min_listed_proto: 0, blocked: &[] };
+    let ctx = HostCtx::test(std::time::Instant::now(), &[], 0, &[]);
     let (status, _) = h_host(&mut state, &ctx, "198.51.100.7", &serde_json::json!({}));
     assert_eq!(status, 400);
     assert_eq!(state.lobbies.len(), MAX_LOBBIES_GLOBAL, "a refused create evicted a live lobby");
@@ -200,7 +205,7 @@ fn a_challenge_is_counted_in_its_own_rate_class() {
     let (status, body) = h_challenge(&mut state, now, "198.51.100.9");
     assert_eq!((status, body["error"].as_str()), (429, Some("rate")));
     // The create class is untouched: a create from the same address is judged, not rate-limited.
-    let ctx = HostCtx { now, names: &[], min_listed_proto: 0, blocked: &[] };
+    let ctx = HostCtx::test(now, &[], 0, &[]);
     assert_eq!(h_host(&mut state, &ctx, "198.51.100.9", &serde_json::json!({})).0, 400);
 }
 
@@ -220,7 +225,7 @@ fn a_full_rate_table_refuses_no_address_it_does_not_hold() {
     // An honest host from a new address: its challenge, its create and a joiner's join all pass the rate class.
     let (status, body) = h_challenge(&mut state, now, "198.51.100.77");
     assert_eq!((status, body["error"].as_str()), (200, None), "a flood of new addresses refused a challenge");
-    let ctx = HostCtx { now, names: &[], min_listed_proto: 0, blocked: &[] };
+    let ctx = HostCtx::test(now, &[], 0, &[]);
     assert_eq!(h_host(&mut state, &ctx, "198.51.100.77", &serde_json::json!({})).0, 400, "the create hit the rate class");
     assert_eq!(super::h_join(&mut state, "198.51.100.78", &serde_json::json!({})).0, 400, "the join hit the rate class");
     assert_eq!(state.rate.len(), MAX_RATE_KEYS, "the table grew past its cap");
@@ -245,11 +250,56 @@ fn the_list_has_its_own_rate_class() {
     assert!(h_browse(&mut state, "198.51.100.5").is_none(), "the list was not rate limited");
     assert!(h_browse(&mut state, "198.51.100.6").is_some(), "another address shared the budget");
     // Reading the list spends no other class's budget.
-    assert_eq!(super::h_heartbeat(&mut state, "198.51.100.5", &serde_json::json!({})).0, 403);
+    assert_eq!(super::h_heartbeat(&mut state, &ctx_now(), "198.51.100.5", &serde_json::json!({})).0, 403);
 }
 
 #[test]
 fn the_spent_set_fits_the_masters_memory_budget() {
     // 16 MiB of the unit's 128M: the set must never be the reason the master is killed.
     assert!(MAX_SPENT * SPENT_ENTRY_BYTES <= 16 << 20, "MAX_SPENT outgrew its memory budget");
+}
+
+/// A row in the table at `ip`, listed or not; its public id.
+fn row_with(state: &mut MasterState, ip: &str, listed: bool, conn: &str, port: i64) -> String {
+    let mut lo = Lobby::new(ip);
+    lo.listed = listed;
+    lo.conn = conn.to_string();
+    lo.direct_port = port;
+    let id = lo.lobby_id.clone();
+    state.lobby_by_public.insert(id.clone(), lo.session_id.clone());
+    state.lobbies.insert(lo.session_id.clone(), lo);
+    id
+}
+
+#[test]
+fn a_hidden_lobby_is_answered_as_an_id_nobody_holds_byte_for_byte() {
+    let mut state = MasterState::new();
+    let hidden = row_with(&mut state, "198.51.100.30", false, "p2p", 0);
+    let hidden_direct = row_with(&mut state, "198.51.100.31", false, "direct", 7777);
+    let join = |state: &mut MasterState, id: &str| {
+        let (status, body) = super::h_join(state, "203.0.113.9", &serde_json::json!({"lobbyId": id}));
+        (status, serde_json::to_vec(&body).unwrap())
+    };
+    let unknown = join(&mut state, "0000000000000000");
+    assert_eq!(unknown.0, 404);
+    assert_eq!(unknown.1, br#"{"error":"lobby not found"}"#);
+    assert_eq!(join(&mut state, &hidden), unknown, "a hidden Brokered row answered differently from an unknown id");
+    assert_eq!(join(&mut state, &hidden_direct), unknown, "a hidden Direct row answered differently from an unknown id");
+}
+
+#[test]
+fn a_listed_lobby_still_joins_by_its_id_and_a_shown_one_joins_again() {
+    let mut state = MasterState::new();
+    let p2p = row_with(&mut state, "198.51.100.30", true, "p2p", 0);
+    let direct = row_with(&mut state, "198.51.100.31", true, "direct", 7777);
+    let (status, body) = super::h_join(&mut state, "203.0.113.9", &serde_json::json!({"lobbyId": p2p}));
+    assert_eq!((status, body["conn"].as_str()), (200, Some("p2p")));
+    let (status, body) = super::h_join(&mut state, "203.0.113.9", &serde_json::json!({"lobbyId": direct}));
+    assert_eq!((status, body["conn"].as_str(), body["addr"].as_str()), (200, Some("direct"), Some("198.51.100.31:7777")));
+    // The host hides it, then shows it again: the id answers only while it is listed.
+    let sid = state.lobby_by_public[&direct].clone();
+    state.lobbies.get_mut(&sid).unwrap().listed = false;
+    assert_eq!(super::h_join(&mut state, "203.0.113.9", &serde_json::json!({"lobbyId": direct})).0, 404);
+    state.lobbies.get_mut(&sid).unwrap().listed = true;
+    assert_eq!(super::h_join(&mut state, "203.0.113.9", &serde_json::json!({"lobbyId": direct})).0, 200);
 }

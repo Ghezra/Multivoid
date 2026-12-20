@@ -225,7 +225,7 @@ Set-Content -LiteralPath (Join-Path $stage 'mod/enabled.txt') -Value 'true' -Enc
 
 # --- Pak route (pak\ -> shimloader\pak\<pkg>\ -> VFS LogicMods\<pkg>\) --
 # When -Pak is not given the default input is assets/paks/: the staged starter-model
-# paks bundled with the mod.
+# paks (a skin's picture is shot in the game from the preview mannequin, so no tile ships).
 # assets/paks is TRACKED. Keeping it untracked was public-repo caution about
 # game-derived meshes, and it hid them from the repository and from nobody else,
 # since the same bytes already ship in every release archive; the cost was the
@@ -236,7 +236,7 @@ Set-Content -LiteralPath (Join-Path $stage 'mod/enabled.txt') -Value 'true' -Enc
 if ($Pak.Count -eq 0) {
     $pakDir = if ($PakDir) { $PakDir } else { Join-Path $repoRoot 'assets/paks' }
     if (Test-Path -LiteralPath $pakDir) {
-        $Pak = @(Get-ChildItem $pakDir -File -Filter '*.pak' |
+        $Pak = @(Get-ChildItem $pakDir -File | Where-Object { $_.Extension -eq '.pak' } |
                  ForEach-Object { $_.FullName })
     }
 }

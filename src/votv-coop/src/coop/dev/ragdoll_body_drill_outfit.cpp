@@ -154,9 +154,10 @@ bool CheckJoinLength() {
     std::string game, build;
     const uint8_t* sha = nullptr;
     bool official = false;
+    uint8_t prefs = 0, colorHas = 0;
     const auto parse = [&] {
         return net::ExtractJoinVersionFields(bytes.data(), bytes.size(), &game, nullptr, nullptr,
-                                             &sha, &official, &build);
+                                             &sha, &official, &build, &prefs, &colorHas);
     };
     if (!parse() || build != fields.gameBuild) {
         Fail("exact Join failed to decode");

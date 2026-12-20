@@ -31,7 +31,7 @@ struct JoinFields {
     std::string nick;
     std::string skin;
     uint8_t outfit = 0;
-    uint8_t prefsFlags = 0;     // bit 0 = nameplate visible
+    uint8_t prefsFlags = 0;     // bit 0 = nameplate visible, bit 1 = hide this name from the server list
     bool colorCustom = false;   // the [has] byte; r, g, b ride either way
     uint8_t colorR = 0;
     uint8_t colorG = 0;
@@ -46,12 +46,14 @@ std::vector<uint8_t> EncodeJoin(const JoinFields& f);
 
 // Pure pre-pass over a received Join, with no side effect: extracts the game target, the nick's
 // UTF-8 bytes (when a non-empty nick was sent; `outNickUtf8` may be null), the build claim (a
-// pointer into `payload` and its official bit) and the game build key. False on a malformed chain,
+// pointer into `payload` and its official bit), the game build key, the prefs flags byte and the colour field's `has`
+// byte (whose values the caller judges: this walk only reads them). False on a malformed chain,
 // a length overrun or trailing bytes, so a caller refuses it; `len` must be at least 4
 // (checked by the caller). Whether the key has a key's shape is the caller's to judge.
 bool ExtractJoinVersionFields(const uint8_t* payload, size_t len, std::string* outGame,
                               std::string* outNickUtf8, bool* outNickGiven, const uint8_t** outSha,
-                              bool* outOfficial, std::string* outGameBuild);
+                              bool* outOfficial, std::string* outGameBuild, uint8_t* outPrefsFlags,
+                              uint8_t* outColorHas);
 
 bool DevWalkJoinWithoutTailGuard(const uint8_t* payload, size_t len);
 

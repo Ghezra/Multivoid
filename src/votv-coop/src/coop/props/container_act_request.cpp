@@ -3,7 +3,7 @@
 #include "coop/props/container_act_request.h"
 #include "coop/props/container_act_request_internal.h"
 
-#include "coop/comms/chat_feed.h"
+#include "coop/notice/hint_feed.h"
 #include "coop/element/registry.h"
 #include "coop/net/blob_chunks.h"
 #include "coop/net/net_clock.h"
@@ -112,7 +112,8 @@ std::deque<QueuedCommit> g_commits;
 
 // ---- the lines ------------------------------------------------------------------------------------------------
 
-// A line is shown at most once per kind per window.
+// A line is shown at most once per kind per window: the hint feed's own dedupe holds only while its row stands, and a player whose
+// popups are off reads these in the chat, which has none.
 enum Line : size_t { kLineGone, kLineReach, kLineNoSpace, kLineLocked, kLineRefused, kLineQueueFull, kLineCantNow,
                      kLineNotAsked, kLineNotReady, kLineLapsed, kLineBusy,
                      kLineEmptyFirst, kLineCount };
@@ -125,7 +126,7 @@ void Show(Line which, const char* line) {
     if (g_shown[which] && now - g_shownAt[which] < kShowEveryMs) return;
     g_shown[which] = true;
     g_shownAt[which] = now;
-    coop::chat_feed::Push(std::string(line), coop::chat_feed::Keep::Transient);
+    coop::hint_feed::Say(std::string(line), coop::hint_feed::Kind::Refusal);
 }
 
 // The reply refused the open act: when it is a put, dev::LastPut says so.
@@ -484,12 +485,11 @@ struct Watch {
 std::vector<Watch> g_watches;   // the take's, then the put seats': filled by the first Install
 bool g_watchesSettled = false;
 
-// Says once per watch whether the gate took it. The names resolve on the game thread, so a tick drives them.
+// Says once per watch whether the gate took it. A refusal is final: nothing asks again.
 void SettleWatches() {
     if (g_watchesSettled || g_watches.empty()) return;
     bool registered = false;
     for (const Watch& w : g_watches) registered = registered || w.state == WatchState::Registered;
-    if (registered) sg::ResolvePendingNames();
     bool open = false;
     for (Watch& w : g_watches) {
         if (w.state == WatchState::Settled) continue;
@@ -498,12 +498,10 @@ void SettleWatches() {
         } else if (w.state == WatchState::Registered && sg::NameWatchLive(w.row, w.tag)) {
             w.state = WatchState::Settled;
             UE_LOGI("container_act: watch %ls.%ls live", w.row.Class(), w.row.Name());
-        } else if (w.state == WatchState::Refused || sg::NameWatchSettled(w.row, w.tag)) {
+        } else {
             w.state = WatchState::Settled;
             UE_LOGE("container_act: the %ls.%ls watch did not register -- a client's act on a shared container runs "
                     "unasked", w.row.Class(), w.row.Name());
-        } else {
-            open = true;
         }
     }
     g_watchesSettled = !open;

@@ -23,12 +23,13 @@ CFG_STRING(game_build_force, "game_build_force", "dev", "", "VOTVCOOP_GAME_BUILD
     "popup, the report, the stand-down's wording and the Join's refusal can be shown on a healthy install. "
     "Changes what the mod believes, never the game. Empty: the build as read.")
 CFG_STRING(scan_ledger_red, "scan_ledger_red", "dev", "", "VOTVCOOP_SCAN_LEDGER_RED", false,
-    "The scan ledger's red arm: a scan row's name (GUObjectArray, FNameToString, ProcessEvent, FMemoryRealloc, "
+    "The scan ledger's red arm: a scan row's name (GUObjectArray, FNameToString, FNameCtor, ProcessEvent, FMemoryRealloc, "
     "ScriptGate, SaveGameToSlot, OverlayDraw, OverlayResize, ActorEndPlay, VulkanPresent, VulkanPixelFormats) the compat report reads as missed, so "
     "it must name what that miss takes away and read DEGRADED; it prints 'scan-ledger: RED ARM <row> reported "
-    "missed', or 'RED ARM FAILED'. The report only: the scan itself is untouched. Empty: no red arm.")
+    "missed', or 'RED ARM FAILED'. The report only, except FNameCtor, whose resolve is refused as well, so the boot "
+    "stands the mod down. Empty: no red arm.")
 CFG_FLAG(game_build_dialog_continue, "game_build_dialog_continue", "dev", false,
     "VOTVCOOP_GAME_BUILD_DIALOG_CONTINUE",
-    "The version popup's drill arm: the first frame it draws answers 'Continue anyway' through the button's own "
-    "handler, so a run proves the draw and the remembered answer without a click, and a forced-build run is not "
+    "The version popup's drill arm: it is not shown, and 'Continue anyway' is answered through the button's own "
+    "handler, so a run proves the remembered answer without a click, and a forced-build run is not "
     "held at a modal that takes the input. Off by default.")

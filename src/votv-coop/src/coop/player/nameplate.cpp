@@ -2,6 +2,7 @@
 
 #include "coop/comms/chat_bubbles.h"
 #include "coop/comms/chat_feed.h"
+#include "coop/notice/hint_feed.h"
 #include "coop/player/nick_color.h"
 #include "coop/player/players_registry.h"
 #include "coop/player/remote_player.h"
@@ -28,15 +29,15 @@ namespace E = ue_wrap::engine;
 
 namespace {
 
-// Published snapshot (written by Update on the game thread, read by ui::hud on the
-// render thread). g_count mirrors g_snap.count as a lock-free HasAny() fast-path so
-// the overlay's per-frame "should I draw the HUD?" check never takes the mutex.
+// Published snapshot (written by Update on the game thread, read by ui::nameplate_widget on
+// the game thread, with the bubble inside it). g_count mirrors g_snap.count as a lock-free HasAny() fast-path so
+// the HUD's per-frame voice-badge check never takes the mutex.
 std::mutex        g_mu;
 Snapshot          g_snap;
 std::atomic<int>  g_count{0};
 
 // Per-player plate visibility. ALL of it is atomic, any-thread by construction: the local pref
-// is read by the render-thread F1 checkbox, and the per-slot store is written by game-thread
+// is read by the render thread (the Settings > Multiplayer: Profile row), and the per-slot store is written by game-thread
 // wire handlers AND by the bringup-thread session-start reset -- player_handshake::Reset runs
 // on the TimelineThread, so a game-thread assert here would trip on every session start, the
 // one-shot-session-start-helper trap hot_path_guard.h describes. Stored INVERTED as
@@ -130,6 +131,7 @@ void Update() {
         Plate& pl = snap.plates[snap.count];
         const float dx = head.X - viewer.X, dy = head.Y - viewer.Y, dz = head.Z - viewer.Z;
         const float dist = std::sqrt(dx * dx + dy * dy + dz * dz);
+        pl.distCm = dist;
         pl.alpha = DistanceAlpha(dist);
         pl.scale = DistanceScale(dist);
         pl.onScreen = inFront && pl.alpha > 0.02f;
@@ -145,11 +147,15 @@ void Update() {
         pl.y = screen.Y;
         pl.flash = p->IsHurtFlashing();
         const float h = std::clamp(p->GetHealth(), 0.f, 1.f);
-        pl.healthPct = static_cast<int>(std::lround(h * 100.f));
+        // A living peer never reads 0: the fraction decides alive, and a living peer shows at least 1.
+        pl.alive = p->GetHealth() > 0.f;
+        pl.healthPct = std::max(pl.alive ? 1 : 0, static_cast<int>(std::lround(h * 100.f)));
+        pl.foodPct = static_cast<int>(std::lround(std::clamp(p->GetFood(), 0.f, 1.f) * 100.f));
+        pl.sleepPct = static_cast<int>(std::lround(std::clamp(p->GetSleep(), 0.f, 1.f) * 100.f));
         // The ledger, not a per-tick fan-out through RemotePlayer. The old path pushed
         // session.rttMsForSlot(slot) into every puppet each tick, but a client only owns
         // peerConns_[0], so on a client another client's plate got -1 and rendered no ms at all
-        // while the host's plate showed a real one -- the same defect as the scoreboard's, one
+        // while the host's plate showed a real one -- the same defect as the Players page's, one
         // surface over. The host measures every link and publishes it, so every plate now agrees.
         // DisplayLink rather than Get(): row 0 is the host, whose own row carries Local/-1 because
         // the host cannot measure a link to itself, so a client read the host's plate as a bare
@@ -201,10 +207,12 @@ void OnNameplateRowChanged() {
             visible ? "VISIBLE" : "HIDDEN");
     if (coop::net::Session* s = g_session.load(std::memory_order_acquire))
         coop::player_handshake::AnnounceLocalNameplate(*s, visible);
-    // Transient: this player's own UI confirmation, not the lobby's record.
-    coop::chat_feed::Push(std::string(visible ? l10n::T("Nameplate: shown to other players")
-                                              : l10n::T("Nameplate: hidden from other players")),
-                          coop::chat_feed::Keep::Transient);
+    // This player's own UI confirmation, not the lobby's record (Transient, in the chat).
+    coop::hint_feed::Style st;
+    st.keep = coop::hint_feed::Keep::Transient;
+    coop::hint_feed::Say(std::string(visible ? l10n::T("Nameplate: shown to other players")
+                                             : l10n::T("Nameplate: hidden from other players")),
+                         coop::hint_feed::Kind::Presence, st);
 }
 
 }  // namespace

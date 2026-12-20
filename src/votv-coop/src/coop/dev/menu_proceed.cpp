@@ -8,7 +8,7 @@
 // (the preload level, a fresh game, a loaded save), issue VOTV's own
 // AmainGamemode_C::transition("/Game/menu"). Quitting to the menu loads the real ui_menu_C main
 // menu without re-showing OMEGA, and our ui_menu_C::Tick observer (coop::multiplayer_menu)
-// injects the MULTIPLAYER button. A transparent ProcessEvent bypass covers the dying-world
+// injects the Join a game button. A transparent ProcessEvent bypass covers the dying-world
 // teardown, where our detour otherwise hangs on the EndPlay storm (autotest_menutravel_probe is
 // what shows that); it auto-expires, so the observers re-engage at the loaded menu.
 //
@@ -45,13 +45,15 @@ using ue_wrap::ParamFrame;
 namespace {
 
 std::atomic<bool> g_running{false};
+std::atomic<bool> g_armed{false};   // Init found VOTVCOOP_MENU_PROCEED=1
+std::atomic<bool> g_ready{false};   // the menu is up, the Join a game button is injected and the helper has said MENU-SHOT READY
 
 // What the thread reads off the game each poll. Every field is read on the game thread.
 struct Probe {
     std::wstring world = L"<null>";   // the live UWorld leaf name
     bool gamemodeLive = false;        // a live mainGamemode_C: the object transition() is called on
     bool menuLive     = false;        // a live ui_menu_C: the main menu is ticking
-    bool injected     = false;        // our MULTIPLAYER button is on that menu
+    bool injected     = false;        // our Join a game button is on that menu
 };
 
 // Run `body` on the game thread and wait for it. False when the game thread did not get to it
@@ -64,7 +66,7 @@ bool OnGameThread(Body body) {
     return done->load() != 0;
 }
 
-// One reading. With `inject` it first forces the MULTIPLAYER inject onto the live menu, so the
+// One reading. With `inject` it first forces the menu button inject onto the live menu, so the
 // confirmation below reads the result of that same task. False when the reading did not happen.
 bool ReadProbe(Probe& out, bool inject) {
     auto p = std::make_shared<Probe>();
@@ -169,9 +171,10 @@ DWORD WINAPI Thread(LPVOID) {
         injected = ReadProbe(p, true) && p.injected;
     }
     if (!injected) {
-        Fail("the MULTIPLAYER button was not injected", p);
+        Fail("the Join a game button was not injected", p);
         return 0;
     }
+    g_ready.store(true);
     UE_LOGW("menu_proceed: MENU-SHOT READY");  // capture the window here
     g_running.store(false);
     return 0;
@@ -179,9 +182,13 @@ DWORD WINAPI Thread(LPVOID) {
 
 }  // namespace
 
+bool Armed() { return g_armed.load(); }
+bool Ready() { return g_ready.load(); }
+
 void Init() {
     char v[8] = {};
     if (::GetEnvironmentVariableA("VOTVCOOP_MENU_PROCEED", v, sizeof(v)) == 0 || v[0] != '1') return;
+    g_armed.store(true);
     UE_LOGW("menu_proceed: VOTVCOOP_MENU_PROCEED=1 -- TEST helper armed (gameplay -> transition to main menu)");
     if (g_running.exchange(true)) return;
     if (HANDLE t = ::CreateThread(nullptr, 0, &Thread, nullptr, 0, nullptr)) ::CloseHandle(t);

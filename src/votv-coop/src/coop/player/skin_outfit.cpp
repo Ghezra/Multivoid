@@ -6,7 +6,6 @@
 #include "ue_wrap/core/asset_load.h"
 #include "ue_wrap/core/log.h"
 #include "ue_wrap/engine/engine.h"
-#include "ue_wrap/engine/scene_capture.h"
 #include "ue_wrap/engine/world_identity.h"
 
 #include <cmath>
@@ -37,8 +36,9 @@ bool DrillDisables(const char* action) {
     return red == action;
 }
 
-static ue_wrap::FLinearColor Hue(double seconds) {
+ue_wrap::FLinearColor GamerColor(std::chrono::steady_clock::time_point now) {
     // The Gamer graph sweeps HSV once per second with saturation 1 and value 2.
+    const double seconds = std::chrono::duration<double>(now.time_since_epoch()).count();
     const double h = std::fmod(seconds * 6.0, 6.0);
     const float x = static_cast<float>(2.0 * (1.0 - std::fabs(std::fmod(h, 2.0) - 1.0)));
     switch (static_cast<int>(h)) {
@@ -49,10 +49,6 @@ static ue_wrap::FLinearColor Hue(double seconds) {
     case 4: return {x, 0, 2};
     default: return {2, 0, x};
     }
-}
-
-ue_wrap::FLinearColor GamerColor(Clock::time_point now) {
-    return Hue(std::chrono::duration<double>(now.time_since_epoch()).count());
 }
 
 bool Layer::SetDress(void* actor, void* parent, skins::Outfit choice) {
@@ -97,14 +93,7 @@ struct GamerGlow {
             return false;
         }
         if (now < next) return true;
-        if (!DrawHue(context, GamerColor(now))) return false;
-        constexpr auto period = std::chrono::microseconds(33333);
-        if (next + period <= now) next = now;
-        next += period;
-        return true;
-    }
-
-    bool DrawHue(void* context, const ue_wrap::FLinearColor& hue) {
+        const auto hue = GamerColor(now);
         const auto tint = DrillDisables("ears") ? ue_wrap::FLinearColor{1.f, 1.f, 1.f} : hue;
         const float rgba[] = {tint.R, tint.G, tint.B, 1.f};
         if (!Canvas::DrawTintedTexture(context, target.Get(), mask->texture.Get(), kSize, kSize, rgba)) {
@@ -112,6 +101,9 @@ struct GamerGlow {
             return false;
         }
         color = hue;
+        constexpr auto period = std::chrono::microseconds(33333);
+        if (next + period <= now) next = now;
+        next += period;
         return true;
     }
 };
@@ -152,33 +144,6 @@ bool Layer::StartGamer(void* visible, void* body) {
         !E::SetMaterialColor(material, DrillDisables("gamer") ? ue_wrap::FLinearColor{} : glow->color)) return false;
     mid.Set(material);
     return true;
-}
-
-void Layer::ReleaseCapture() {
-    if (!captureOnly || !glow) return;
-    if (glow->target.Is(glow->target.Raw())) ue_wrap::scene_capture::ReleaseTarget(glow->target.Raw());
-    glow.reset();
-    captureOnly = false;
-}
-
-bool Layer::PaintCapture(void* actor, double phase) {
-    if (!glow || !mid.Alive() || !faceMid.Alive() || !glow->mask->texture.Alive()) return false;
-    // The studio must never recolor the live players' shared glow texture.
-    if (!captureOnly) {
-        auto studio = std::make_shared<GamerGlow>();
-        studio->mask = glow->mask;
-        void* world = ue_wrap::world_identity::WorldOf(actor);
-        studio->target.Set(Canvas::CreateTarget(world, GamerGlow::kSize, GamerGlow::kSize));
-        glow = std::move(studio);
-        captureOnly = true;
-        if (!glow->target.Alive() || !E::SetTextureParameterValue(mid.Get(), L"ag", glow->target.Get())) {
-            ReleaseCapture();
-            return false;
-        }
-    }
-    const auto color = Hue(phase);
-    return glow->target.Alive() && glow->DrawHue(actor, color) &&
-           E::SetMaterialColor(mid.Get(), color) && E::SetMaterialColor(faceMid.Get(), color);
 }
 
 bool Layer::Paint(void* actor, Clock::time_point now) {

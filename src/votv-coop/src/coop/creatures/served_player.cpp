@@ -169,9 +169,15 @@ sg::Verdict OnMainPlayerPre(const sg::Call& c) {
     return sg::Verdict::Cancel;
 }
 
+bool MainLive() { return sg::NameWatchLive(kRowGetMainPlayer, kTagMainPlayer); }
+
+// Refused for good: the gate took no watch, or took it and a class judged later lacks the function. Read where
+// it is used, never a copy taken at install.
+bool MainDead() { return g_mainRefused || (g_mainWatched && !MainLive()); }
+
 uint8_t RefusedSeams() {
     return static_cast<uint8_t>((g_gpc.refused ? kPlayerCharacter : 0) | (g_gpp.refused ? kPlayerPawn : 0) |
-                                (g_mainRefused ? kMainPlayer : 0) | (g_gcm.refused ? kPlayerCamera : 0));
+                                (MainDead() ? kMainPlayer : 0) | (g_gcm.refused ? kPlayerCamera : 0));
 }
 
 // A robot one of whose seams will not answer serves no one: answered through some reads and not others, it
@@ -190,10 +196,8 @@ void RefuseMain(const char* why) {
     DropRecordsNeeding(kMainPlayer);
 }
 
-bool MainLive() { return sg::NameWatchLive(kRowGetMainPlayer, kTagMainPlayer); }
-
-// Register the watch and resolve its names now, a game-thread engine call; until it settles, asked again on
-// the next call. UpdateArm retires it once no record needs it.
+// Register the watch, live at the call, asked again on the next call while the gate refuses it. UpdateArm retires
+// it once no record needs it.
 void PrimeMain() {
     if (g_mainPrimed || g_mainRefused) return;
     if (!g_mainWatched &&
@@ -201,14 +205,8 @@ void PrimeMain() {
         RefuseMain("its watch was refused");
         return;
     }
-    sg::ResolvePendingNames();
-    if (MainLive()) {
-        g_mainPrimed = true;
-        UE_LOGI("served_player: the disc insert's getMainPlayer watch resolved -- enabled while an Omega serves a "
-                "client");
-    } else if (sg::NameWatchSettled(kRowGetMainPlayer, kTagMainPlayer)) {
-        RefuseMain("its watch died at the name resolve");
-    }
+    g_mainPrimed = true;
+    UE_LOGI("served_player: the disc insert's getMainPlayer watch is registered -- enabled while an Omega serves a client");
 }
 
 void InstallSeam(NativeSeam& seam) {
@@ -238,6 +236,9 @@ uint8_t WantedSeams() {
 
 // Each seam follows the records that need it: armed, or watched, while one lives.
 void UpdateArm() {
+    // A class judged to lack getMainPlayer after the registration kills the watch with no callback to us: read here, on
+    // every serve and every tick while a watch stands, so the records it was for drop as a refused registration drops them.
+    if (g_mainWatched && !g_mainRefused && !MainLive()) RefuseMain("judged dead after registration");
     if (g_mainPrimed) {
         const bool need = (WantedSeams() & kMainPlayer) != 0;
         if (need && !g_mainWatched) {
@@ -273,7 +274,7 @@ bool SeamsReady(uint8_t seams) {
     if ((seams & kPlayerCharacter) && !g_gpc.installed) return false;
     if ((seams & kPlayerPawn) && !g_gpp.installed) return false;
     if ((seams & kPlayerCamera) && !g_gcm.installed) return false;
-    if ((seams & kMainPlayer) && (!g_mainPrimed || g_mainRefused)) return false;
+    if ((seams & kMainPlayer) && (!g_mainPrimed || MainDead())) return false;
     return true;
 }
 

@@ -195,7 +195,9 @@ struct SignalingClient::ConnectionSignaling : ISteamNetworkingConnectionSignalin
 // Construction and teardown.
 std::shared_ptr<SignalingClient> SignalingClient::Create(const std::string& serverAddr,
                                                          const std::string& token,
-                                                         ISteamNetworkingSockets* sockets) {
+                                                         ISteamNetworkingSockets* sockets,
+                                                         online_services::Origin origin,
+                                                         bool sessionOwned) {
     if (!sockets) {
         UE_LOGE("signaling: Create() with null sockets");
         return nullptr;
@@ -218,7 +220,7 @@ std::shared_ptr<SignalingClient> SignalingClient::Create(const std::string& serv
     }
     // The private constructor is reachable here; the shared_ptr wires enable_shared_from_this.
     auto client = std::shared_ptr<SignalingClient>(
-        new SignalingClient(std::move(host), std::move(service), token, sockets));
+        new SignalingClient(std::move(host), std::move(service), token, sockets, origin, sessionOwned));
     // A partially initialised transport is rejected: without Winsock or a resolved address it can
     // never connect, so Start fails cleanly instead of looping on a dead socket.
     if (!client->wsaStarted_) {
@@ -238,9 +240,10 @@ std::shared_ptr<SignalingClient> SignalingClient::Create(const std::string& serv
 }
 
 SignalingClient::SignalingClient(std::string host, std::string service, std::string token,
-                                 ISteamNetworkingSockets* sockets)
+                                 ISteamNetworkingSockets* sockets, online_services::Origin origin,
+                                 bool sessionOwned)
     : host_(std::move(host)), service_(std::move(service)), token_(std::move(token)),
-      sockets_(sockets) {
+      origin_(origin), sessionOwned_(sessionOwned), sockets_(sockets) {
     WSADATA wsa{};
     wsaStarted_ = (WSAStartup(MAKEWORD(2, 2), &wsa) == 0);
     if (!wsaStarted_) {
@@ -317,34 +320,6 @@ void SignalingClient::CloseSocketLocked() {
     // sendQueue_ is deliberately kept: pending GNS signals survive a reconnect, so a TCP blip
     // mid-handshake does not drop them; ConnectLocked re-inserts the greeting at the front, and
     // the Enqueue cap bounds the queue meanwhile.
-}
-
-// getaddrinfo once, on the constructing thread; the result is cached for reconnects.
-void SignalingClient::ResolveServerAddr() {
-    addrinfo hints{};
-    hints.ai_family = AF_UNSPEC;
-    hints.ai_socktype = SOCK_STREAM;
-    hints.ai_protocol = IPPROTO_TCP;
-    addrinfo* res = nullptr;
-    const int gai = getaddrinfo(host_.c_str(), service_.c_str(), &hints, &res);
-    if (gai != 0 || !res) {
-        UE_LOGW("signaling: getaddrinfo('%s') failed (%d)",
-                endpoint_log::LogEndpoint(endpoint_log::JoinHostPort(host_, service_)).c_str(),
-                gai);
-        if (res) freeaddrinfo(res);
-        resolved_ = false;
-        return;
-    }
-    resolvedFamily_ = res->ai_family;
-    resolvedLen_ = static_cast<int>(res->ai_addrlen);
-    const size_t n = res->ai_addrlen < sizeof(resolvedAddr_) ? res->ai_addrlen
-                                                             : sizeof(resolvedAddr_);
-    std::memcpy(resolvedAddr_, res->ai_addr, n);
-    resolved_ = true;
-    freeaddrinfo(res);
-    UE_LOGI("signaling: resolved %s (family=%d)",
-            endpoint_log::LogEndpoint(endpoint_log::JoinHostPort(host_, service_)).c_str(),
-            resolvedFamily_);
 }
 
 void SignalingClient::ConnectLocked() {

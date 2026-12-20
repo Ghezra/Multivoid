@@ -6,6 +6,7 @@
 #include "ue_wrap/engine/engine.h"
 
 #include "ue_wrap/core/call.h"
+#include "ue_wrap/core/ftext_utils.h"
 #include "ue_wrap/core/log.h"
 #include "ue_wrap/core/reflection.h"
 #include "ue_wrap/core/sdk_profile.h"
@@ -14,6 +15,7 @@
 #include "ue_wrap/engine/umg_build.h"
 
 #include <atomic>
+#include <chrono>
 #include <cstdint>
 #include <cstring>
 #include <intrin.h>  // _ReturnAddress: the sink observer names the screen that wrote a text
@@ -65,10 +67,14 @@ bool ResolveNameplateFns() {
     if (void* acc = R::FindClass(P::name::ActorComponentClass)) {
         if (!g_npTickFn) g_npTickFn = R::FindFunction(acc, P::name::SetComponentTickEnabledFn);
     }
-    if (!g_npTransMat)
+    // Three object finds that no return value waits on: asked once, since each is a name search of the whole object array.
+    static bool objectsTried = false;
+    if (!objectsTried) {
+        objectsTried = true;
         g_npTransMat = R::FindObject(P::name::Widget3DTranslucentMatName, P::name::MaterialInstanceConstantClass);
-    if (!g_npTransMatOneSided)
         g_npTransMatOneSided = R::FindObject(P::name::Widget3DTranslucentOneSidedMatName, P::name::MaterialInstanceConstantClass);
+        g_npFont = R::FindObject(P::name::FontName, P::name::FontClassName);
+    }
     // The UMG classes and the font.
     if (!g_npUserWidgetClass) g_npUserWidgetClass = R::FindClass(P::name::UserWidgetClass);
     if (!g_npWidgetTreeClass) g_npWidgetTreeClass = R::FindClass(P::name::WidgetTreeClass);
@@ -78,7 +84,6 @@ bool ResolveNameplateFns() {
     if (!g_npVBoxClass) g_npVBoxClass = R::FindClass(P::name::VerticalBoxClass);
     if (g_npVBoxClass && !g_npAddChildVBoxFn)
         g_npAddChildVBoxFn = R::FindFunction(g_npVBoxClass, P::name::AddChildToVerticalBoxFn);
-    if (!g_npFont) g_npFont = R::FindObject(P::name::FontName, P::name::FontClassName);
     if (!g_npKtlCdo) g_npKtlCdo = R::FindClassDefaultObject(P::name::KismetTextLibraryClass);
     if (g_npKtlCdo && !g_npConvFn) {
         if (void* c = R::ClassOf(g_npKtlCdo)) g_npConvFn = R::FindFunction(c, P::name::ConvStringToTextFn);
@@ -195,13 +200,13 @@ bool ResolveButtonInjectFns() {
     return g_biButtonClass && g_biSetContentFn;
 }
 
-// Insert `child` at the top of a vertical box. UMG has no insert-at-index, so the reorder is:
+// Insert `child` into a vertical box at `index` (0 is the top; past the end appends). UMG has no insert-at-index, so the reorder is:
 // snapshot the children, clear (which detaches them; the objects survive, referenced by their
-// owner's fields), then re-add the child first and the originals after. If the snapshot fails
+// owner's fields), then re-add the originals with the child among them. If the snapshot fails
 // or the list exceeds the buffer, a plain append at the bottom, so the panel is never cleared
 // without being fully restorable. Shared by the button inject and the text-row inject. Game
 // thread.
-bool InsertAtTopOfVBox(void* vbox, void* child) {
+bool InsertIntoVBox(void* vbox, void* child, int index) {
     if (!vbox || !child || !g_npAddChildVBoxFn) return false;
     constexpr int kMaxList = 128;  // VOTV's menu VBoxes have <= ~13 children; generous headroom
     // Each child is snapshotted with its slot layout region: the clear destroys the slots and the
@@ -226,7 +231,7 @@ bool InsertAtTopOfVBox(void* vbox, void* child) {
                 }
             }
         } else if (n > kMaxList) {
-            UE_LOGW("engine: InsertAtTopOfVBox -- VerticalBox has %d children (> cap %d); "
+            UE_LOGW("engine: InsertIntoVBox -- VerticalBox has %d children (> cap %d); "
                     "appending at bottom instead (no ClearChildren)", n, kMaxList);
         }
     }
@@ -243,15 +248,17 @@ bool InsertAtTopOfVBox(void* vbox, void* child) {
     };
     if (prevN > 0 && g_biClearChildrenFn) {
         { ParamFrame cf(g_biClearChildrenFn); Call(vbox, cf); }
-        addToVBox(child);                                    // ours -> index 0 (top)
-        for (int i = 0; i < prevN; ++i) {                    // originals re-added below,
-            addToVBox(prev[i]);                              // each with its layout restored
+        const int at = index < 0 ? 0 : (index > prevN ? prevN : index);
+        for (int i = 0; i <= prevN; ++i) {
+            if (i == at) addToVBox(child);                   // ours takes its index among the originals,
+            if (i == prevN) break;
+            addToVBox(prev[i]);                              // each original re-added with its layout restored
             restoreLayout(prev[i], prevLayout[i]);
         }
-        UE_LOGI("engine: InsertAtTopOfVBox inserted at TOP (%d items re-added below, layouts restored)", prevN);
+        UE_LOGI("engine: InsertIntoVBox inserted at index %d (%d items re-added around it, layouts restored)", at, prevN);
     } else {
         addToVBox(child);
-        UE_LOGW("engine: InsertAtTopOfVBox -- list snapshot empty (n=%d); appended at bottom", prevN);
+        UE_LOGW("engine: InsertIntoVBox -- list snapshot empty (n=%d); appended at bottom", prevN);
     }
     return true;
 }
@@ -279,15 +286,16 @@ bool SetTextBlockColor(void* textBlock, const FLinearColor& color) {
     return true;
 }
 
-bool SetTextBlockColorDispatch(void* textBlock, const FLinearColor& color) {
+bool SetTextBlockColorDispatch(void* textBlock, const FLinearColor& color, uint8_t useRule) {
     if (!textBlock || !ResolveNameplateFns() || !g_npTbClass) return false;
     static void* s_setColorFn = nullptr;  // UTextBlock::SetColorAndOpacity (never moves)
     if (!s_setColorFn) s_setColorFn = R::FindFunction(g_npTbClass, P::name::TextBlockSetColorFn);
     if (!s_setColorFn) return false;
-    // The slate colour: the specified colour at 0, the use rule at 0x10 (0 is specified), the
+    // The slate colour: the specified colour at 0, the use rule at 0x10 (0 is specified; a caller's), the
     // trailing bytes zeroed.
     uint8_t sc[0x28] = {};
     std::memcpy(sc, &color, sizeof(FLinearColor));
+    sc[P::off::FSlateColor_ColorUseRule] = useRule;
     ParamFrame f(s_setColorFn);
     f.SetRaw(L"InColorAndOpacity", sc, sizeof(sc));
     return Call(textBlock, f);
@@ -338,7 +346,7 @@ bool SpawnScreenTextWidget(void* outer, int zOrder, FVector2D alignment, FVector
     return true;
 }
 
-bool InjectCanvasButton(void* refButton, const wchar_t* label, void** outButton) {
+bool InjectCanvasButton(void* refButton, const wchar_t* label, void** outButton, int index) {
     void* const caller = _ReturnAddress();
     if (outButton) *outButton = nullptr;
     if (!refButton || !label) return false;
@@ -351,7 +359,7 @@ bool InjectCanvasButton(void* refButton, const wchar_t* label, void** outButton)
 
     // The reference button lives in a list panel, a vertical box; our button goes into that box,
     // so it auto-positions like the other items with no canvas-anchor arithmetic, then is
-    // reordered to the top.
+    // reordered to `index`.
     void* refSlot = *reinterpret_cast<void**>(reinterpret_cast<uint8_t*>(refButton) + P::off::UWidget_Slot);
     void* listBox = refSlot ? *reinterpret_cast<void**>(reinterpret_cast<uint8_t*>(refSlot) + P::off::UPanelSlot_Parent) : nullptr;
     if (!listBox || !g_npAddChildVBoxFn) {
@@ -418,9 +426,9 @@ bool InjectCanvasButton(void* refButton, const wchar_t* label, void** outButton)
     // identical one and its correctness turns on which trailing bytes are zeroed.
     ue_wrap::umg::CloneButtonStyle(button, refButton);
 
-    // Insert at the top of the box, above NEW GAME, through the shared reorder, which falls back to
+    // Insert at `index` of the box (0 is above NEW GAME), through the shared reorder, which falls back to
     // a bottom append rather than leave the menu unrestorable.
-    InsertAtTopOfVBox(listBox, button);
+    InsertIntoVBox(listBox, button, index);
 
     // Match the reference item's slot layout (padding, alignment, size) so our button sits
     // exactly like NEW GAME. The slot was created fresh with defaults; the reference's layout
@@ -498,8 +506,8 @@ bool InjectTextRowAbove(void* refText, const wchar_t* initial,
 
     // Insert as the top row of the container, above every label row, then clone the reference
     // row's slot layout into our fresh slot, so our line carries the same indent and spacing.
-    if (!InsertAtTopOfVBox(vbox, txt)) {
-        UE_LOGE("engine: InjectTextRowAbove -- InsertAtTopOfVBox failed");
+    if (!InsertIntoVBox(vbox, txt, 0)) {
+        UE_LOGE("engine: InjectTextRowAbove -- InsertIntoVBox failed");
         return false;
     }
     {
@@ -542,11 +550,36 @@ bool SetWidgetRenderOpacity(void* widget, float opacity) {
     return Call(widget, f);
 }
 
+bool SetWidgetToolTip(void* widget, const wchar_t* text) {
+    static void* fn = nullptr;
+    if (!widget || !text) return false;
+    if (!fn) {
+        if (void* wc = R::FindClass(P::name::WidgetClass)) fn = R::FindFunction(wc, P::name::WidgetSetToolTipTextFn);
+    }
+    if (!fn) return false;
+    ParamFrame f(fn);
+    uint8_t ft[ftext_utils::kFTextSize] = {};
+    return f.valid() && ftext_utils::MintFText(text, ft) && f.SetRaw(L"InToolTipText", ft, ftext_utils::kFTextSize) &&
+           Call(widget, f);
+}
+
 bool GetViewportSize(FVector2D& out) {
     void* ctx = GetWorldContext();
-    void* cdo = R::FindClassDefaultObject(L"WidgetLayoutLibrary");
-    void* fn = cdo ? R::FindDispatchFunction(R::ClassOf(cdo), L"GetViewportSize", nullptr) : nullptr;
-    if (!ctx || !fn) return false;
+    if (!ctx) return false;
+    // The default-object lookup walks the whole object array, and the plate asks every tick: the object and the function are
+    // kept once found, and a miss is asked again after a second at the soonest. A default object never moves.
+    static void* cdo = nullptr;
+    static void* fn = nullptr;
+    static uint64_t retryAtMs = 0;
+    if (!fn) {
+        const uint64_t now = static_cast<uint64_t>(
+            std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::steady_clock::now().time_since_epoch()).count());
+        if (now < retryAtMs) return false;
+        retryAtMs = now + 1000;
+        cdo = R::FindClassDefaultObject(L"WidgetLayoutLibrary");
+        fn = cdo ? R::FindDispatchFunction(R::ClassOf(cdo), L"GetViewportSize", nullptr) : nullptr;
+        if (!fn) return false;
+    }
     ParamFrame f(fn);
     if (f.ParamOffset(L"WorldContextObject") < 0 || f.ParamOffset(L"ReturnValue") < 0) return false;
     f.Set<void*>(L"WorldContextObject", ctx);

@@ -1,6 +1,9 @@
 //! The create domain: `/v1/host/challenge` and `/v1/host`, the handlers that list a lobby, and the
 //! row-table helpers they alone use (replace by key, the per-address count, the eviction).
 
+use super::join_code;
+use super::reach::{self, CheckState};
+use super::roster::apply_facts;
 use super::{
     as_bool, as_int, as_str, build_claim_from_body, clamp_field, drop_lobby, host_listed, rate_ok, Lobby,
     MasterState, MAX_GAME, MAX_GAME_BUILD, MAX_LOBBIES_GLOBAL, MAX_LOBBIES_PER_IP, MAX_NAME, MAX_PLAYERS, MAX_VERSION,
@@ -12,20 +15,23 @@ use crate::lobby_proof::judge;
 use crate::master_config::CFG;
 use crate::version_gate::{below_floor, version_gate_env};
 use serde_json::{json, Value};
+use std::net::IpAddr;
 use std::time::Instant;
 
-/// Make room for one more row: while the table is full, drop the stalest UNPROVED row, and only
-/// when every row is proved the stalest proved one. A proved create is never refused at the cap;
-/// an unproved one is, before this runs, when every row is proved. MTA caps nothing: each client
-/// queries the port of every row it lists itself (Client/core/ServerBrowser/CServerList.cpp:490-595),
-/// so a bogus row costs a viewer a probe and the master nothing (its own side is not in the
-/// reference tree); a master that takes pushes needs a cap, and the proof ranks who leaves first.
+/// Make room for one more row: while the table is full, drop a row the master has not reached first, then
+/// the stalest UNPROVED row, and only when every row is proved the stalest proved one. A proved create is
+/// never refused at the cap; an unproved one is, before this runs, when every row is proved. The reached rank
+/// leads so that junk that passes no check cannot push out a host the master has seen answer. MTA caps
+/// nothing: each client queries the port of every row it lists itself
+/// (Client/core/ServerBrowser/CServerList.cpp:490-595), so a bogus row costs a viewer a probe and the master
+/// nothing (its own side is not in the reference tree); a master that takes pushes needs a cap, and the
+/// check and the proof rank who leaves first.
 pub fn evict_if_full(state: &mut MasterState) {
     while state.lobbies.len() >= MAX_LOBBIES_GLOBAL {
         let victim = state
             .lobbies
             .values()
-            .min_by_key(|lo| (lo.proved, lo.last_seen))
+            .min_by_key(|lo| (lo.reached, lo.proved, lo.last_seen))
             .map(|lo| (lo.session_id.clone(), lo.lobby_id.clone(), lo.proved));
         match victim {
             Some((sid, pub_id, proved)) => {
@@ -42,6 +48,15 @@ pub fn evict_if_full(state: &mut MasterState) {
 fn rows_of_key(state: &MasterState, identity: &str) -> Vec<(String, String)> {
     let rows = state.lobbies.values().filter(|lo| lo.host_identity == identity);
     rows.map(|lo| (lo.session_id.clone(), lo.lobby_id.clone())).collect()
+}
+
+/// The (session, lobby) ids of every Direct row at the address and port `lo` names.
+fn rows_at_endpoint(state: &MasterState, lo: &Lobby) -> Vec<(String, String)> {
+    if lo.conn != "direct" {
+        return Vec::new();
+    }
+    let rows = state.lobbies.values().filter(|row| reach::same_endpoint(row, lo));
+    rows.map(|row| (row.session_id.clone(), row.lobby_id.clone())).collect()
 }
 
 pub fn lobbies_per_ip(state: &MasterState, ip: &str) -> usize {
@@ -64,22 +79,53 @@ pub fn h_challenge(state: &mut MasterState, now: Instant, ip: &str) -> (u16, Val
     (200, json!({"nonce": state.nonces.issue(&ip_bucket(ip), now)}))
 }
 
-/// What `h_host` reads from outside the request: the clock, this master's names, the floor, the block list.
+/// What the handlers read from outside the request: the clock, this master's names, the floor, the block list,
+/// the TCP peer the request arrived from, and the join codes' secret and miss budget.
 pub struct HostCtx<'a> {
     pub now: Instant,
     pub names: &'a [String],
     pub min_listed_proto: i64,
     /// The operator's block list (`COOP_BLOCKED_IDENTITIES`): identities no create may list.
     pub blocked: &'a [String],
+    /// The socket peer, not the address resolved from a proxy header: the one address a request proves.
+    pub peer: IpAddr,
+    /// `COOP_CODE_SECRET`: the key a join code's tag is signed and checked with (`join_code`).
+    pub code_secret: &'a [u8],
+    /// `COOP_JOIN_CODE_MISS_PER_MIN`: the master-wide budget of codes that match no lobby.
+    pub code_miss_per_min: usize,
 }
 
 impl HostCtx<'static> {
-    pub fn live() -> HostCtx<'static> {
+    pub fn live(peer: IpAddr) -> HostCtx<'static> {
         HostCtx {
             now: Instant::now(),
             names: &CFG.public_names,
             min_listed_proto: CFG.min_listed_proto,
             blocked: &CFG.blocked_identities,
+            peer,
+            code_secret: &CFG.code_secret,
+            code_miss_per_min: CFG.join_code_miss_per_min,
+        }
+    }
+}
+
+/// The code secret a test context signs with.
+#[cfg(test)]
+pub const TEST_CODE_SECRET: [u8; 32] = [0x5c; 32];
+
+#[cfg(test)]
+impl<'a> HostCtx<'a> {
+    /// A context for a test: the peer is a documentation address, so a test's own `ip` argument reads as
+    /// one that came from a header unless it sets `peer` to match.
+    pub fn test(now: Instant, names: &'a [String], min_listed_proto: i64, blocked: &'a [String]) -> HostCtx<'a> {
+        HostCtx {
+            now,
+            names,
+            min_listed_proto,
+            blocked,
+            peer: IpAddr::from([192, 0, 2, 1]),
+            code_secret: &TEST_CODE_SECRET,
+            code_miss_per_min: crate::master_config::JOIN_CODE_MISS_PER_MIN_DEFAULT as usize,
         }
     }
 }
@@ -128,6 +174,7 @@ pub fn h_host(state: &mut MasterState, ctx: &HostCtx, ip: &str, body: &Value) ->
     lo.world = clamp_field(body, "world", MAX_WORLD);
     lo.locked = as_bool(body, "locked", false);
     lo.players_max = as_int(body, "players_max", 4).clamp(1, MAX_PLAYERS);
+    apply_facts(&mut lo, body, ctx.now);
     (lo.build_sha, lo.build_key, lo.build_sig) = build_claim_from_body(body);
     lo.listed = host_listed(body);
 
@@ -143,6 +190,9 @@ pub fn h_host(state: &mut MasterState, ctx: &HostCtx, ip: &str, body: &Value) ->
     }
     lo.players_cur = 1;
     lo.last_seen = ctx.now;
+    lo.created_at = ctx.now;
+    lo.peer_ip = ctx.peer;
+    lo.ip_from_header = reach::from_header(ip, ctx.peer);
 
     // The proof. A nonce is spent here, so every shape refusal above leaves it alive.
     match judge(&mut state.nonces, ctx.names, &ip_bucket(ip), ctx.now, body, &lo.host_identity, lo.proto) {
@@ -168,10 +218,24 @@ pub fn h_host(state: &mut MasterState, ctx: &HostCtx, ip: &str, body: &Value) ->
         return (403, json!({"error": "blocked"}));
     }
 
-    // One row per proved key: the caps count the rows listing it as gone; nothing drops until they pass.
-    // MTA's identity of a row is address and port (CServerList.cpp:700-706); a P2P host has no stable
-    // address a joiner could dial, so its key is the identity and a restarted host keeps one row.
-    let replaced = if lo.proved { rows_of_key(state, &lo.host_identity) } else { Vec::new() };
+    // One row per proved key and one Direct row per address and port: the caps count the rows they replace as
+    // gone; nothing drops until they pass. MTA's identity of a row is address and port
+    // (CServerList.cpp:700-706); a P2P host has no stable address a joiner could dial, so its key is the
+    // identity and a restarted host keeps one row. A Direct create naming a taken address and port replaces
+    // that row whatever its tier or key: the newer create wins, since a refusal would end the host's
+    // announcing for its whole hosting. The new row keeps `reached` only when it is the same host at the same
+    // place (same key, same address, same port): a different key starts unreached.
+    let by_key = if lo.proved { rows_of_key(state, &lo.host_identity) } else { Vec::new() };
+    // The code the key's own row holds now, read before that row goes: it is what a same-key create keeps.
+    let kept_code = by_key.first().and_then(|(sid, _)| state.lobbies.get(sid)).map(|row| row.code.clone());
+    let mut replaced = by_key.clone();
+    replaced.extend(rows_at_endpoint(state, &lo).into_iter().filter(|row| !by_key.contains(row)));
+    let same_host_there = |sid: &String| {
+        state.lobbies.get(sid).is_some_and(|row| {
+            row.reached && row.host_identity == lo.host_identity && reach::same_endpoint(row, &lo)
+        })
+    };
+    let inherits_reached = (lo.conn == "direct" || lo.proved) && replaced.iter().any(|(sid, _)| same_host_there(sid));
     let mine = |sid: &String| state.lobbies.get(sid).is_some_and(|row| ip_bucket(&row.ip) == ip_bucket(ip));
     if lobbies_per_ip(state, ip) - replaced.iter().filter(|(sid, _)| mine(sid)).count() >= MAX_LOBBIES_PER_IP {
         return (429, json!({"error": "too many lobbies for this address"}));
@@ -183,12 +247,18 @@ pub fn h_host(state: &mut MasterState, ctx: &HostCtx, ip: &str, body: &Value) ->
         return (429, json!({"error": "the master is full of proved lobbies"}));
     }
     lo.draw_ids();
-    if let Some((_, public_id)) = replaced.first() {
+    if let Some((_, public_id)) = by_key.first() {
         lo.lobby_id = public_id.clone(); // the row keeps its public id; session and token are re-issued
     }
     for (sid, public_id) in &replaced {
         drop_lobby(state, sid, public_id);
     }
+    // After the replaced rows' codes are free, so the same key may reclaim its own.
+    lo.code = join_code::choose(state, ctx.code_secret, &lo, kept_code, body);
+    lo.generation = state.next_generation();
+    lo.reached = inherits_reached;
+    lo.check = CheckState::at_create(&lo, body, ctx.now);
+    let told = reach::word(&lo);
 
     let session_id = lo.session_id.clone();
     let lobby_id = lo.lobby_id.clone();
@@ -196,6 +266,7 @@ pub fn h_host(state: &mut MasterState, ctx: &HostCtx, ip: &str, body: &Value) ->
     let token = lo.token.clone();
     let conn = lo.conn.clone();
     let is_direct = conn == "direct";
+    let (code, code_tag) = join_code::told(ctx.code_secret, &lo.code, &host_identity);
 
     // Room is made only for a create that passed every check above: a refused one must cost
     // nobody else their lobby.
@@ -203,6 +274,7 @@ pub fn h_host(state: &mut MasterState, ctx: &HostCtx, ip: &str, body: &Value) ->
     let said = format!("host {lobby_id} '{}' game={} ({}) b{}", lo.name, lo.game, lo.game_build, lo.proto);
     let said = format!("{said} {} from {ip}", if lo.proved { "proved" } else { "unproved" });
     state.lobby_by_public.insert(lobby_id.clone(), session_id.clone());
+    state.code_index.insert(code.clone(), session_id.clone());
     state.lobbies.insert(session_id.clone(), lo);
     log(&format!("{said} ({} live)", state.lobbies.len()));
 
@@ -212,6 +284,9 @@ pub fn h_host(state: &mut MasterState, ctx: &HostCtx, ip: &str, body: &Value) ->
     resp.insert("hostIdentity".into(), json!(host_identity));
     resp.insert("token".into(), json!(token));
     resp.insert("conn".into(), json!(conn));
+    resp.insert("reach".into(), json!(told));
+    resp.insert("code".into(), json!(code));
+    resp.insert("codeTag".into(), json!(code_tag));
     // A DIRECT host never touches signaling/ICE -> no creds. P2P hosts get the block.
     // TURN cred is bound to the client's IP bucket (audit M2), not the host identity.
     if !is_direct {

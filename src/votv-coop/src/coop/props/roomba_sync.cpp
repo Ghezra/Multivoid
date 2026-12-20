@@ -62,7 +62,6 @@ constexpr size_t   kMaxPresses = 64;       // presses held for a sender whose pu
 
 coop::net::Session* g_session = nullptr;
 bool g_watched = false;
-bool g_settled = false;
 
 bool IsHost() { return g_session && g_session->running() && g_session->role() == N::Role::Host; }
 bool IsClient() { return g_session && g_session->running() && g_session->role() == N::Role::Client; }
@@ -425,6 +424,8 @@ void Install(coop::net::Session* session) {
     const bool u = sg::WatchName(kRowUse, kTagUse, nullptr, &OnUsePost);
     if (!t || !a || !p || !u)
         UE_LOGE("roomba_sync: a watch was refused (tick=%d action=%d pickup=%d use=%d)", t ? 1 : 0, a ? 1 : 0, p ? 1 : 0, u ? 1 : 0);
+    else
+        UE_LOGI("roomba_sync: the watches on prop_roomba_C's tick, actions, pickup and use are registered");
     if (!coop::prop_element_tracker::SubscribeHostPropExpressed(&OnExpressed))
         UE_LOGE("roomba_sync: the prop lane's subscriber table is full -- the host's cleaners are not announced at their birth");
 }
@@ -432,17 +433,6 @@ void Install(coop::net::Session* session) {
 void Tick() {
     if (IsHost()) TickHost();
     else if (IsClient()) AnimateBrushes();
-    if (!g_watched || g_settled) return;
-    sg::ResolvePendingNames();
-    if (!sg::NameWatchSettled(kRowTick, kTagTick) || !sg::NameWatchSettled(kRowAction, kTagAction) ||
-        !sg::NameWatchSettled(kRowPickup, kTagPickup) || !sg::NameWatchSettled(kRowUse, kTagUse))
-        return;
-    g_settled = true;
-    const bool t = sg::NameWatchLive(kRowTick, kTagTick), a = sg::NameWatchLive(kRowAction, kTagAction),
-               p = sg::NameWatchLive(kRowPickup, kTagPickup), u = sg::NameWatchLive(kRowUse, kTagUse);
-    if (t && a && p && u) UE_LOGI("roomba_sync: the watches on prop_roomba_C's tick, actions, pickup and use are live");
-    else UE_LOGE("roomba_sync: a watch is dead (tick=%d action=%d pickup=%d use=%d) -- a client's cleaner runs its own, "
-                 "the host publishes no switch", t ? 1 : 0, a ? 1 : 0, p ? 1 : 0, u ? 1 : 0);
 }
 
 void SendJoinSnapshotForSlot(int slot) {

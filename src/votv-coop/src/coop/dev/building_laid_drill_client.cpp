@@ -121,10 +121,6 @@ void ClientTick(coop::net::Session& s) {
         const uint32_t eid = EidOfWord(DataWordAt(0));
         std::wstring cls;
         if (!CopyOf(eid, cls)) return Pass("the host's destroyed rug is gone here too");
-        if (BA::DestroyHeld(eid)) {
-            Late("the held destroy of the rug never ran");
-            return;
-        }
         return Fail("the copy of the rug eid %u stands after the host destroyed its own", eid);
     }
     case CSt::Finished:

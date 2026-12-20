@@ -240,7 +240,7 @@ bool InScope(void* stub, void* cls, uint64_t listing) {
 
 // Every stub below tests IsPuppetBody (a deny-list), not a positive "is not this machine's player": Local() is
 // null for a moment across a travel or a respawn, and a positive test would refuse this machine's own player's
-// legitimate touch then. The cost is a known gap: an unregistered mainPlayer_C (the F1 skin-preview mannequin)
+// legitimate touch then. The cost is a known gap: an unregistered mainPlayer_C (the skin-picture mannequin)
 // is served as SP would serve it.
 sg::Verdict OnWholePre(const sg::Call& call) {
     const int index = call.tag - kPiTagBase;
@@ -341,16 +341,12 @@ void OnPuppetCount(int count) {
 }
 
 void Settle() {
-    sg::ResolvePendingNames();
-    // It waits on the process-wide pending count; that only delays the settle line, never a row's behaviour.
-    // At no pending name every watch is live or dead for good (script_gate.h), so the walk below waits for that
-    // instead of running each frame a name still waits for its FName.
-    if (sg::PendingNameCount() != 0) return;
+    // Every watch is live or dead for good at its registration (script_gate.h); this only says so once.
     int live = 0, settled = 0;
     for (int i = 0; i < kWatchCount; ++i) {
         if (g_reg[i] == Reg::Refused) { ++settled; continue; }
         if (sg::NameWatchLive(*kWatches[i].row, kPiTagBase + i)) { ++live; ++settled; continue; }
-        if (sg::NameWatchSettled(*kWatches[i].row, kPiTagBase + i)) ++settled;
+        ++settled;
     }
     if (settled < kWatchCount) return;
     g_live = live;

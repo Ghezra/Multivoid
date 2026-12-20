@@ -12,6 +12,7 @@ namespace ui::mod_settings::calls {
 bool Void(void* obj, const wchar_t* cls, const wchar_t* fn);
 bool SetBool(void* obj, const wchar_t* cls, const wchar_t* fn, const wchar_t* param, bool v);
 bool SetFloat(void* obj, const wchar_t* cls, const wchar_t* fn, const wchar_t* param, float v);
+bool SetByte(void* obj, const wchar_t* cls, const wchar_t* fn, const wchar_t* param, uint8_t v);   // an enum parameter
 bool SetString(void* obj, const wchar_t* cls, const wchar_t* fn, const wchar_t* param, const wchar_t* s);
 bool SetText(void* obj, const wchar_t* cls, const wchar_t* fn, const wchar_t* param, const wchar_t* s);
 bool GetBool(void* obj, const wchar_t* cls, const wchar_t* fn, bool& out);
@@ -22,3 +23,11 @@ bool GetText(void* obj, const wchar_t* cls, const wchar_t* fn, std::wstring& out
 std::string Narrow(const std::wstring& w);
 
 }  // namespace ui::mod_settings::calls
+
+namespace ui::mod_settings::detail {
+
+// A widget of a Blueprint class, made the way the game's own tree makes one; null when it was not. The one definition is
+// mod_settings_section.cpp's; the Players page builds the game's settings row with it too.
+void* CreateWidget(void* owner, const wchar_t* className);
+
+}  // namespace ui::mod_settings::detail

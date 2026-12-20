@@ -7,14 +7,13 @@
 // the game's own dimming scrim; and the switcher fills the screen above the menu chrome, so we
 // paint over it while the game's cursor still draws above us. The list (rows, id pairing,
 // hover, selection) lives in ui/server_browser_rows.h; this file owns the window: the scrim,
-// the frame, the title strip, the footer, the switcher lifecycle, the escape release and the
-// grip's drag. Every click and hover on the tabs, filters, rows, Back and the action bar
+// the frame, the title strip, the footer, the switcher lifecycle and the escape release. Every click and hover on the tabs, filters, rows, Back and the action bar
 // arrives as an engine event (ue_wrap/widget_click). Game thread, from the menu's tick, except
 // Open, an intent.
 
 #pragma once
 
-#include "coop/net/lobby_client.h"   // LobbyRow -- what SelectedRow hands back
+#include "ui/native_text_field.h"   // Field -- the search field the self-check types into
 
 #include <cstdint>
 #include <string>
@@ -51,46 +50,24 @@ bool CloseNow();
 // every tick, so a sibling screen navigating away is observed rather than assumed.
 bool IsOpen();
 
-// What the browser-resize drill reads (coop/dev/browser_resize_drill), game thread: the resize grip's box (null before the screen
-// is built or when it could not be), and the window as the last drag left it: its size in Slate units, the widget-space pixels one
-// unit measures, the largest the drag may take it to, whether a drag is under way and how many times the drag has followed the
-// pointer in this run (a count that moves each menu tick the button is down, so a reader can wait for the window to have seen
-// the pointer where it is). ReadWindow is false before the frame has a laid-out rect.
-struct WindowReading {
-    float w = 0.f, h = 0.f, pxPerUnit = 0.f, maxW = 0.f, maxH = 0.f;
-    bool dragging = false;
-    uint32_t dragSteps = 0;
-};
-void* GripBox();
 // Back, for the multiplayer-click drill to AIM at (coop/dev/multiplayer_click_drill); null before the screen is built.
 void* BackButton();
-bool ReadWindow(WindowReading& out);
-// The window takes the size the rows hold now, on its next tick: the drill puts the rows back and the open window goes with them.
-void ReloadWindowSize();
+
+// How many times the screen has been built: it grows by one each time a new menu instance gets one, so a caller that acts
+// once per build (the dev autoopen) sees a rebuild. Game thread.
+int BuildCount();
 
 // Which row the pointer is on, and which row is chosen; -1 or empty when none. Read-only, and
 // it exists because those two facts had no observer outside the pixels: hover was silently
 // dead for as long as the screen existed (the walk was gated on Slate's hover of the list,
 // which reads false while the cursor is genuinely over it), and nothing could see it, because
 // a highlight that never appears looks exactly like a cursor that was never there. The
-// self-check asserts on these, and the connect control reads the selected id as its input.
+// self-check asserts on these, and the Join button reads the selected id as its input.
 int HoveredRow();
+
+// The search field of the top strip, null before the screen is built. The self-check clicks and types into it like a player.
+native_text_field::Field* SearchField();
 const char* SelectedRowId();
-
-// The chosen row's data, false when nothing is chosen. Resolved by lobby id against the rows
-// this screen last rendered, never by index: the client sorts, so the order is stable for a
-// given set, but the set churns and one host leaving shifts every row after it, and an index
-// would silently connect a player to a different server than the one they clicked; the full
-// invariant lives with the code that keeps it, in ui/server_browser_rows.h. A selection whose
-// lobby has since vanished answers false.
-bool SelectedRow(coop::net::lobby::LobbyRow& out);
-
-// A sentence for the footer, shown now and held against the next list sync. The footer
-// normally mirrors the session manager's status, which the periodic sync rewrites, so a
-// message produced by a click would either not appear until the next sync or be wiped by it;
-// this writes immediately and suppresses that overwrite while fresh, which is what lets a
-// button answer the player at all.
-void SetNotice(const char* text);
 
 // Why row `i` did not hover: dump its parts with their live visibility and rects. Diagnostic,
 // dev path only.

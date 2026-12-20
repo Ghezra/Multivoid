@@ -9,14 +9,10 @@
 
 #pragma once
 
-namespace coop::net { class Session; }
-
 namespace coop::puppet_gravgun {
 
-void Install(coop::net::Session* session);
-
-// The watch, retried until registered. Game thread, once a tick.
-void Tick();
+// Registers the watch once and says once whether it was taken. Game thread.
+void Install();
 
 // [dev], for the drill: the puppet components' ticks refused so far. Any thread.
 unsigned RefusedTicks();

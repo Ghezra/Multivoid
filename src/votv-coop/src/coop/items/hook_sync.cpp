@@ -447,8 +447,6 @@ void Tick() {
     if (!g_parkInstalled && !g_parkRefused) Install(s);
     // Before this lane's own resolve gate: the watch needs the hook class names and the gate's name
     // resolve, not the member table.
-    coop::hook_constraint::Tick();
-    coop::hook_retrieve::Tick();
     if (!H::EnsureResolved()) return;
 
     TickOwner(now);

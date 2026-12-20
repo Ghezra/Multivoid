@@ -379,14 +379,13 @@ void Install(coop::net::Session* session) {
         // The seed walk waits for the watch to settle: live, a birth racing the walk while a session holds
         // the gate is caught by one or the other (a duplicate insert is a no-op); dead or refused, the
         // walk goes on without it. And for prop_C, the base of the Aprop_C lineage, to be loaded.
-        const bool watchSettled = g_initWatchRefused || SG::NameWatchSettled(kRowInit, kTagInit);
-        if (watchSettled && ue_wrap::object_index::ClassByName(P::name::PropClass)) {
+        if (ue_wrap::object_index::ClassByName(P::name::PropClass)) {
             g_seeded = true;
             if (!g_initWatchRefused && SG::NameWatchLive(kRowInit, kTagInit)) {
-                UE_LOGI("grab_hook: the Init watch is live -- seeding the known keyed props");
+                UE_LOGI("grab_hook: the Init watch is registered -- seeding the known keyed props");
             } else {
                 UE_LOGE("grab_hook: the Init watch is DEAD (%s) -- seeding the known keyed props without it",
-                        g_initWatchRefused ? "refused at registration" : "its name resolved into a full table");
+                        g_initWatchRefused ? "refused at registration" : "judged dead by the gate");
             }
             PT::SeedKnownKeyedProps();
         }

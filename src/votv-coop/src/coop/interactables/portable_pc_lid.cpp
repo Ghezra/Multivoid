@@ -29,8 +29,7 @@ std::atomic<coop::net::Session*> g_session{nullptr};
 
 UE_FACT_FN(kRowOpen, "portable_pc_lid", L"prop_portablePc_C", L"open", Declared);
 constexpr int kTagLid = 0x4C504344;  // 'LPCD'
-bool g_watched = false;  // registered, once a process
-bool g_settled = false;  // its names resolved at the gate, live or dead for good
+bool g_watchTried = false;  // one attempt a process: a refusal is final
 
 constexpr uint64_t kRetryMs       = 1000;   // a held edge's retry, while any waits
 constexpr uint64_t kHeldEdgeTtlMs = 30000;  // how long an edge waits for its PC's name
@@ -223,26 +222,17 @@ void Retry(coop::net::Session* s, uint64_t now) {
 
 void Install(coop::net::Session* session) {
     g_session.store(session, std::memory_order_release);
-    if (g_watched) return;
-    g_watched = sg::WatchName(kRowOpen, kTagLid, &OnOpenPre, &OnOpenPost);
-    if (!g_watched) UE_LOGW("portable_pc_lid: the lid's watch was refused -- a lid change is not sent");
+    if (g_watchTried) return;
+    g_watchTried = true;
+    if (sg::WatchName(kRowOpen, kTagLid, &OnOpenPre, &OnOpenPost))
+        UE_LOGI("portable_pc_lid: the lid's writer is registered at the script-body gate");
+    else
+        UE_LOGE("portable_pc_lid: the lid's watch was refused -- a lid change is not sent");
 }
 
 void Tick() {
     coop::net::Session* s = RunningSession();
     if (!s) return;
-    if (!g_settled) {
-        // Asked until the gate has settled every name watch: a watch refused at registration or dead in a
-        // full table never goes live, and asking after that would walk the table every tick.
-        sg::ResolvePendingNames();
-        if (g_watched && sg::NameWatchLive(kRowOpen, kTagLid)) {
-            g_settled = true;
-            UE_LOGI("portable_pc_lid: the lid's writer is watched at the script-body gate");
-        } else if (!g_watched || sg::PendingNameCount() == 0) {
-            g_settled = true;
-            UE_LOGW("portable_pc_lid: the lid's writer is NOT watched -- a lid change is not sent");
-        }
-    }
     if (g_held.empty()) return;
     const uint64_t now = NowMs();
     if (now < g_nextRetry) return;

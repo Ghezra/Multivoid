@@ -15,6 +15,7 @@
 #include "coop/config/config_registry.h"
 #include "ue_wrap/core/log.h"
 
+#include <cstddef>
 #include <cstdint>
 #include <initializer_list>
 #include <string>
@@ -25,26 +26,8 @@ namespace coop::commands {
 namespace {
 
 // UTF-8 spelled out as bytes: the file's own encoding is not what is under test.
-const char kLQuote[] = "\xE2\x80\x9C";                  // U+201C
-const char kRQuote[] = "\xE2\x80\x9D";                  // U+201D
 const char kIvanUpper[] = "\xD0\x98\xD0\xB2\xD0\xB0\xD0\xBD";  // U+0418 U+0432 U+0430 U+043D
 const char kIvanLower[] = "\xD0\xB8\xD0\xB2\xD0\xB0\xD0\xBD";  // U+0438 U+0432 U+0430 U+043D
-
-bool SameWords(const ParsedLine& p, std::initializer_list<const char*> want) {
-    if (p.words.size() != want.size() || p.begins.size() != want.size()) return false;
-    size_t i = 0;
-    for (const char* w : want)
-        if (p.words[i++] != w) return false;
-    return true;
-}
-
-bool SameBegins(const ParsedLine& p, std::initializer_list<size_t> want) {
-    if (p.begins.size() != want.size()) return false;
-    size_t i = 0;
-    for (size_t b : want)
-        if (p.begins[i++] != b) return false;
-    return true;
-}
 
 PlayerView MakePlayer(int slot, unsigned no, const char* nick, const std::string& id,
                       bool hasPos, float x) {
@@ -90,35 +73,6 @@ bool Matches(const TargetResult& r, std::initializer_list<int> slots) {
     for (int s : slots)
         if (r.matches[i++] != s) return false;
     return true;
-}
-
-void SplitCases(Checker& check, bool breakIt) {
-    {
-        const ParsedLine p = SplitLine("kick Bob");
-        const size_t expectedWords = breakIt ? 3 : 2;
-        check(p.words.size() == expectedWords && SameWords(p, {"kick", "Bob"}) &&
-                  SameBegins(p, {0, 5}),
-              "split: kick Bob is two words at 0 and 5");
-    }
-    check(SameWords(SplitLine("  kick   Bob  "), {"kick", "Bob"}),
-          "split: a run of spaces separates once, the ends make no word");
-    {
-        const ParsedLine p = SplitLine("ban \"Bob Smith\" griefing");
-        check(SameWords(p, {"ban", "Bob Smith", "griefing"}) && SameBegins(p, {0, 4, 16}),
-              "split: a quoted word keeps its spaces; begins is the opening quote");
-    }
-    check(SameWords(SplitLine("say \"unclosed text"), {"say", "unclosed text"}),
-          "split: an unclosed quote runs to the end");
-    check(SameWords(SplitLine("a\"b c"), {"a\"b", "c"}), "split: a quote inside a word is a byte");
-    check(SameWords(SplitLine("x \"\""), {"x", ""}), "split: an empty quoted word is a word");
-    check(SameWords(SplitLine("\"a b\"c"), {"a b", "c"}), "split: a closing quote ends its word");
-    {
-        const std::string curly = std::string("msg Bob ") + kLQuote + "hi there" + kRQuote;
-        check(SameWords(SplitLine(curly), {"msg", "Bob", "hi there"}),
-              "split: U+201C and U+201D quote like \"");
-    }
-    check(SplitLine("").words.empty() && SplitLine("   ").words.empty(),
-          "split: nothing makes no words");
 }
 
 void TargetCases(Checker& check) {
@@ -370,6 +324,17 @@ void RegistryCases(Checker& check) {
     check(reg.FindNode("multivoid.admin") == nullptr && reg.FindNode("multivoid.probe") == nullptr &&
               reg.FindNode("multivoid.clock") == nullptr,
           "registry: nothing of a refused tree was declared");
+    {
+        Registry described, plain;
+        CommandSpec grant = KickSpec();
+        grant.nodeDescription = "A grant with its own node text.";
+        check(described.Register(grant, nullptr) && described.FindNode("multivoid.kick") != nullptr &&
+                  described.FindNode("multivoid.kick")->description == "A grant with its own node text.",
+              "registry: a spec's nodeDescription is what its node is declared with");
+        check(plain.Register(KickSpec(), nullptr) && plain.FindNode("multivoid.kick") != nullptr &&
+                  plain.FindNode("multivoid.kick")->description == KickSpec().description,
+              "registry: a spec with no nodeDescription declares its node with the help line");
+    }
 
     const CommandSpec* timeRoot = reg.FindRoot("time", nullptr);
     const CommandSpec* kickRoot = reg.FindRoot("kick", nullptr);
@@ -469,7 +434,7 @@ void RegistryCases(Checker& check) {
     }
 }
 
-// ---- qualifiers, offline targets, console-only verbs ----
+// ---- qualifiers and offline targets ----
 
 bool NoOfflineNode(const Caller&, std::string_view node, bool) {
     return node.size() < 8 || node.substr(node.size() - 8) != ".offline";
@@ -742,28 +707,6 @@ void QualifierCases(Checker& check) {
         check(RefusesFor(bare, zap, "is not a qualifier node"),
               "qualifier: a qualifier node that is a DeclareNode node is refused");
     }
-
-    {
-        Registry gated;
-        CommandSpec home = Probe();
-        home.name = "home";
-        home.description = "Brings a player to the console.";
-        check(RegisterBuiltins(gated), "qualifier: builtins register");
-        home.consoleOnly = true;
-        check(gated.Register(home, nullptr), "qualifier: a consoleOnly spec registers");
-        check(SaidOnly(Run(gated, who, "home Bob", players, everything),
-                       "/home is the host's until /tp can name a destination."),
-              "qualifier: a consoleOnly spec is refused to a non-operator");
-        const DispatchResult h = Run(gated, who, "help", players, everything);
-        check(h.ran && h.replies.size() == 2 && StartsWith(h.replies[1], "/help "),
-              "qualifier: a consoleOnly spec is absent from a non-operator's help");
-        check(Run(gated, console, "home Bob", players, everything).ran,
-              "qualifier: the console runs a consoleOnly spec");
-        const DispatchResult c = Run(gated, console, "help", players, everything);
-        check(c.ran && c.replies.size() == 3 && StartsWith(c.replies[1], "/help ") &&
-                  StartsWith(c.replies[2], "/home "),
-              "qualifier: the console's help lists a consoleOnly spec");
-    }
 }
 
 }  // namespace
@@ -781,6 +724,7 @@ bool RunSelftest() {
     TargetCases(check);
     RegistryCases(check);
     QualifierCases(check);
+    ProjectedCases(check);
     ModerationCases(check);
     SettingsCases(check);
     GrammarCases(check);

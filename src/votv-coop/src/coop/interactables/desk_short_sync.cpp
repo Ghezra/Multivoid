@@ -54,8 +54,7 @@ constexpr size_t kMaxPending = 4;
 constexpr uint64_t kAskAgeMs = 10000;
 
 std::atomic<N::Session*> g_session{nullptr};
-bool g_watched = false;    // the watch is registered (it lives for the process: it is keyed on names)
-bool g_settled = false;    // its names resolved, and a dead one said
+bool g_watchTried = false;  // one attempt a process (the watch lives for the process: it is keyed on names); a refusal is final
 bool g_applying = false;   // OnState's own call of shortCircuit is running: its edge is the host's, not a liquid's
 bool g_preKnown = false;   // the pre read the flag
 bool g_preShorting = false;
@@ -254,20 +253,15 @@ bool ApplyHostShort() {
 
 void Install(N::Session* session) {
     g_session.store(session, std::memory_order_release);
-    if (g_watched) return;
-    g_watched = sg::WatchName(kRowShort, kTagShort, &OnShortPre, &OnShortPost);
-    static bool sSaid = false;
-    if (!g_watched && !sSaid) UE_LOGE("desk_short: the watch on the desk's shortCircuit was refused -- retried each tick");
-    sSaid = !g_watched;
+    if (g_watchTried) return;
+    g_watchTried = true;
+    if (sg::WatchName(kRowShort, kTagShort, &OnShortPre, &OnShortPost))
+        UE_LOGI("desk_short: the watch on the desk's shortCircuit is registered");
+    else
+        UE_LOGE("desk_short: the watch on the desk's shortCircuit was refused -- a short reaches no other peer");
 }
 
 void Tick() {
-    if (g_watched && !g_settled) {
-        sg::ResolvePendingNames();
-        g_settled = sg::NameWatchSettled(kRowShort, kTagShort);
-        if (g_settled && !sg::NameWatchLive(kRowShort, kTagShort))
-            UE_LOGE("desk_short: the watch on the desk's shortCircuit is dead -- a short reaches no other peer");
-    }
     N::Session* s = Live();
     if (!s) return;
     if (s->role() == N::Role::Host) {

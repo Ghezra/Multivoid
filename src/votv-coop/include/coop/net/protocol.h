@@ -34,7 +34,7 @@ inline constexpr uint32_t kMagic = 0x564D5450u;
 // This file is past the 1500-line hard cap and stays there: it is the single-feature exception the
 // rule names. One wire format, whose enum, payload structs and static_asserts are read together;
 // splitting it would put a kind's number in one file and its bytes in another.
-inline constexpr uint16_t kProtocolVersion = 456;
+inline constexpr uint16_t kProtocolVersion = 457;
 
 // The build line. Ghezra/Multivoid's builds are their own line, shown "bg283" where upstream's are "b283": its numbers
 // are minted apart from upstream's, so the same number names two different wires. A line build sets kLineBit, and
@@ -2281,7 +2281,7 @@ struct PoseSnapshot {
     float   headYawDelta;
     float   speed;
     uint8_t stateBits;
-    // Vitals: each peer packs its own, the receiver draws the nameplate bar and never writes them
+    // Vitals: each peer packs its own, the receiver draws the nameplate and never writes them
     // back to a save. Continuous and lossy. One reader acts on one: the host's hit judge refuses a
     // swinger whose healthFrac is 0 (only a health of zero or less encodes as 0).
     uint8_t healthFrac;  // health / maxHealth, quantized 0..255 (maxHealth is per-peer)

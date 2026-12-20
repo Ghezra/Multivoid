@@ -12,6 +12,7 @@
 #include "coop/world/balance_sync.h"
 #include "coop/comms/chat_bubbles.h"
 #include "coop/comms/chat_feed.h"
+#include "coop/notice/hint_feed.h"
 #include "coop/comms/chat_sync.h"
 #include "coop/config/config.h"  // ResolveFlag, ReadEnv
 #include "coop/content_policy/offer.h"  // OnJoined: the custom-content window's event
@@ -89,9 +90,12 @@ void OnSlotReplaced_LeaveLine(int slot, const coop::roster_ledger::Row& outgoing
         const std::string nickUtf8 = outgoing.nick.empty() ? std::string(l10n::T("Remote player"))
                                                            : coop::chat_feed::ToUtf8(outgoing.nick);
         char line[256];
-        if (l10n::Fmt(line, sizeof(line), l10n::T("%1$s left the game"), nickUtf8.c_str()) >= 0)
-            coop::chat_feed::Push(std::string(line),
-                                  coop::chat_feed::Keep::History);  // a departure is part of the lobby's record
+        if (l10n::Fmt(line, sizeof(line), l10n::T("%1$s left the game"), nickUtf8.c_str()) >= 0) {
+            // A departure is part of the lobby's record, so it keeps the chat tier when the line goes to the chat.
+            coop::hint_feed::Style st;
+            st.actor = nickUtf8;
+            coop::hint_feed::Say(std::string(line), coop::hint_feed::Kind::Leave, st);
+        }
     }
     coop::seen_players::OnSlotDisconnected(slot);  // stamp last-seen (host registry)
 }
@@ -127,6 +131,7 @@ void OnSessionStart() {
     coop::player_handshake::Reset();
     coop::seen_players::OnSessionStart();  // clear stale online marks (same discipline)
     coop::chat_feed::Reset();  // drop any prior session's lingering event lines
+    coop::hint_feed::Reset();  // and the hint rows held, delayed or waiting (posted to the game thread from this bringup thread)
     coop::chat_sync::Reset();  // and the chat record: a re-host in one process would otherwise seed the new lobby with the old talk
     coop::chat_bubbles::ResetSlots();  // no prior session's bubbles either
     coop::nick_color::ResetSlots();  // nor a prior peer's nick colour
@@ -230,7 +235,7 @@ void Update(net::Session& session, void* localPlayer) {
             // The dev refill of food, sleep and health (coffeePower is deliberately excluded). No
             // payload; idempotent, so an echo is harmless. Host-only origin, or any peer could
             // nullify the survival tension: the host's receive edge refuses a client's copy.
-            ue_wrap::game_thread::Post([] { ::coop::dev::restore_vitals::ApplyLocally(); });
+            ue_wrap::game_thread::Post([] { ::coop::dev::restore_vitals::OnReceived(); });
             break;
         }
         case net::ReliableKind::PlayerHit: {
@@ -293,7 +298,8 @@ void Update(net::Session& session, void* localPlayer) {
             break;
         }
         case net::ReliableKind::TeleportClient: {
-            // The host's teleport-to-me dev action: its pose, applied to the client's local player.
+            // A host-ordered teleport (/tp, /tphere, the /cremate trip, the dev menu): its pose,
+            // applied to the client's local player.
             if (msg.payloadLen < sizeof(net::TeleportClientPayload)) {
                 UE_LOGW("event_feed: TeleportClient payload too short (%zu < %zu)",
                         static_cast<size_t>(msg.payloadLen), sizeof(net::TeleportClientPayload));
@@ -302,29 +308,15 @@ void Update(net::Session& session, void* localPlayer) {
             // Host-only: the host's receive edge refuses a client's copy (client_authorship.h).
             net::TeleportClientPayload p{};
             std::memcpy(&p, msg.payload, sizeof(p));
-            // NaN and Inf rejected before the engine call: K2_TeleportTo with a NaN location
-            // asserts inside FSweepData::ClampSweepParameters.
-            const float vals[6] = {p.locX, p.locY, p.locZ, p.rotPitch, p.rotYaw, p.rotRoll};
-            bool finite = true;
-            for (float v : vals) { if (!std::isfinite(v)) { finite = false; break; } }
-            if (!finite) {
-                UE_LOGW("event_feed: TeleportClient payload non-finite -- dropping");
-                break;
-            }
-            // The magnitude bound: an extreme finite coordinate still asserts inside the teleport
-            // math, so the location is held to kMaxCoord like every other world-position payload.
-            // Rotations are angles, normalised inside K2_TeleportTo.
-            if (std::fabs(p.locX) > net::kMaxCoord ||
-                std::fabs(p.locY) > net::kMaxCoord ||
-                std::fabs(p.locZ) > net::kMaxCoord) {
-                UE_LOGW("event_feed: TeleportClient location out of bounds (%.1f,%.1f,%.1f) -- dropping",
-                        p.locX, p.locY, p.locZ);
-                break;
-            }
             ::coop::teleport_client::ApplyArgs args{
                 p.locX, p.locY, p.locZ,
                 p.rotPitch, p.rotYaw, p.rotRoll,
             };
+            if (const char* why = ::coop::teleport_client::PoseRefusal(args)) {
+                UE_LOGW("event_feed: TeleportClient pose %s (%.1f,%.1f,%.1f) -- dropping", why, p.locX, p.locY,
+                        p.locZ);
+                break;
+            }
             ue_wrap::game_thread::Post([args] { ::coop::teleport_client::ApplyHostOrder(args); });
             break;
         }

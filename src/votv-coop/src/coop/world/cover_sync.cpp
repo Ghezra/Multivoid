@@ -24,7 +24,7 @@
 #include "coop/net/session.h"
 #include "coop/player/players_registry.h"
 #include "coop/session/net_pump.h"  // IsInAnnouncedWorld: a client's own world load runs natively
-#include "coop/text/utf8_codec.h"
+#include "coop/notice/hint_feed.h"
 #include "coop/world/cover_judge.h"
 #include "coop/world/cover_shared.h"
 #include "l10n/l10n.h"
@@ -41,7 +41,6 @@
 #include "ue_wrap/engine/engine_component.h"
 #include "ue_wrap/engine/engine_mainplayer.h"
 #include "ue_wrap/facts/function_row.h"
-#include "ue_wrap/world/votv_lib.h"
 
 #include <chrono>
 #include <cstring>
@@ -73,13 +72,11 @@ constexpr int kTagUnscrew = 0x43565201, kTagDeskAction = 0x43565202, kTagDeskOve
 static_assert(N::kCoverDeskPanels == AD::kPlates, "the wire's plate count is the desk's");
 constexpr uint8_t  kFixedPlate = AD::kFixedPlate;
 constexpr uint8_t  kActionUse = 4;        // EInteractionActions: the E press
-constexpr uint8_t  kHintRefusal = 1;      // addHint's type for a refusal, as the game's own refusals use
 constexpr uint64_t kAskEveryMs = 250;     // this client's asks of the host, one per this
 constexpr uint64_t kPutBackPollMs = 100;  // the put-back's lid touch, looked for this often while a plate is off
 
 coop::net::Session* g_session = nullptr;
 bool g_watched = false;
-bool g_settled = false;
 bool g_applying = false;  // this lane's own calls into the desk or a station: the gate lets them run
 
 }  // namespace
@@ -320,10 +317,7 @@ const char* RefusalLine(uint8_t bits) {
 // The refusal as the game's own hint on this machine's player.
 void ShowRefusal(uint8_t bits) {
     const char* const line = RefusalLine(bits);
-    void* const local = coop::players::Registry::Get().Local();
-    std::wstring text;
-    if (line && local && coop::text::FromUtf8Strict(line, std::strlen(line), &text))
-        ue_wrap::votv_lib::AddHint(text, kHintRefusal, local);
+    if (line) coop::hint_feed::Say(line, coop::hint_feed::Kind::Refusal);
 }
 
 // The end of a client's timed unbolt: asked of the host, and the unbolt's widget taken down here.
@@ -439,27 +433,21 @@ void Install(coop::net::Session* session) {
     if (!u || !a || !o || !s || !p || !d)
         UE_LOGE("cover_sync: a watch was refused (unscrew=%d desk=%d overlap=%d station=%d updPanels=%d doorEnd=%d)",
                 u ? 1 : 0, a ? 1 : 0, o ? 1 : 0, s ? 1 : 0, p ? 1 : 0, d ? 1 : 0);
+    {
+        const bool ul = sg::NameWatchLive(kRowUnscrew, kTagUnscrew), al = sg::NameWatchLive(kRowDeskAction, kTagDeskAction),
+                   ol = sg::NameWatchLive(kRowDeskOverlap, kTagDeskOverlap),
+                   sl = sg::NameWatchLive(kRowStationAction, kTagStationAction),
+                   pl = sg::NameWatchLive(kRowUpdPanels, kTagUpdPanels), dl = sg::NameWatchLive(kRowDoorEnd, kTagDoorEnd);
+        if (ul && al && ol && sl && pl && dl)
+            UE_LOGI("cover_sync: the watches on the desk's plates and the stations' door are registered");
+        else UE_LOGE("cover_sync: a watch is dead (unscrew=%d desk=%d overlap=%d station=%d updPanels=%d doorEnd=%d) -- the "
+                     "covers are not kept", ul ? 1 : 0, al ? 1 : 0, ol ? 1 : 0, sl ? 1 : 0, pl ? 1 : 0, dl ? 1 : 0);
+    }
 }
 
 void Tick() {
     if (IsHost() && g_session->connected()) cover_judge::Tick();
     else if (IsClient()) TickClient();
-    if (!g_watched || g_settled) return;
-    sg::ResolvePendingNames();
-    if (!sg::NameWatchSettled(kRowUnscrew, kTagUnscrew) || !sg::NameWatchSettled(kRowDeskAction, kTagDeskAction) ||
-        !sg::NameWatchSettled(kRowDeskOverlap, kTagDeskOverlap) ||
-        !sg::NameWatchSettled(kRowStationAction, kTagStationAction) || !sg::NameWatchSettled(kRowUpdPanels, kTagUpdPanels) ||
-        !sg::NameWatchSettled(kRowDoorEnd, kTagDoorEnd))
-        return;
-    g_settled = true;
-    const bool u = sg::NameWatchLive(kRowUnscrew, kTagUnscrew), a = sg::NameWatchLive(kRowDeskAction, kTagDeskAction),
-               o = sg::NameWatchLive(kRowDeskOverlap, kTagDeskOverlap),
-               s = sg::NameWatchLive(kRowStationAction, kTagStationAction),
-               p = sg::NameWatchLive(kRowUpdPanels, kTagUpdPanels), d = sg::NameWatchLive(kRowDoorEnd, kTagDoorEnd);
-    if (u && a && o && s && p && d)
-        UE_LOGI("cover_sync: the watches on the desk's plates and the stations' door are live");
-    else UE_LOGE("cover_sync: a watch is dead (unscrew=%d desk=%d overlap=%d station=%d updPanels=%d doorEnd=%d) -- the "
-                 "covers are not kept", u ? 1 : 0, a ? 1 : 0, o ? 1 : 0, s ? 1 : 0, p ? 1 : 0, d ? 1 : 0);
 }
 
 void SendJoinSnapshotForSlot(int slot) { cover_judge::SendJoinSnapshotForSlot(slot); }

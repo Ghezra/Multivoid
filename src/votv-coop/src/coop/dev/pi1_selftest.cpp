@@ -51,7 +51,7 @@ constexpr int kMaxReads  = 8;
 constexpr uint8_t kOpLocalVirtualFunction = 0x45;   // getPoints calls getMainGamemode by name, locally
 const char* const kHold = "pi1_selftest";
 
-enum class Stage : uint8_t { Wait, Settle, Done };
+enum class Stage : uint8_t { Wait, Done };
 Stage g_stage = Stage::Wait;
 bool  g_host = false;
 
@@ -191,11 +191,6 @@ void Install() {
         }
     }
     g_inst.pre = UH::InstallPreHook(setRot, &OnSetRotPre, /*armed=*/false);
-}
-
-bool Settled() {
-    return (!g_inst.watchPoints || sg::NameWatchSettled(kRowPi1GetPoints, kTagPoints)) &&
-           (!g_inst.watchGmg || sg::NameWatchSettled(kRowPi1GetMainGamemode, kTagGmg));
 }
 
 // ---- the checks ----
@@ -560,14 +555,8 @@ void RunChecks() {
 void Tick(coop::net::Session* session) {
     static const bool s_on = coop::config::ResolveFlag(::coop::config_registry::rows::pi1_selftest);
     if (!s_on || !session || g_stage == Stage::Done) return;
-    if (g_stage == Stage::Wait) {
-        if (!Ready(session)) return;
-        Install();
-        g_stage = Stage::Settle;
-        return;
-    }
-    sg::ResolvePendingNames();
-    if (!Settled()) return;
+    if (!Ready(session)) return;
+    Install();   // a watch is live or dead at its registration
     g_stage = Stage::Done;
     RunChecks();
 }

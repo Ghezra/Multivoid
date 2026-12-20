@@ -282,7 +282,7 @@ void RemotePlayer::SetTargetPose(const coop::net::PoseSnapshot& snap) {
         if (void* const a = GetActor()) ue_wrap::engine::WriteMainPlayerDead(a, nowDead);
     }
 
-    // The vitals ride the pose packet and snap (the nameplate bar, the hit judge's alive test); before the
+    // The vitals ride the pose packet and snap (the nameplate, the hit judge's alive test); before the
     // interpolation branches, so they apply on the first packet, a teleport snap and the normal
     // path.
     SetVitals(coop::net::DequantizeUnitFraction(snap.healthFrac),

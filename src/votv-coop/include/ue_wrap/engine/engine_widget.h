@@ -37,8 +37,9 @@ void SetTextSinkObserver(TextSinkObserver observer);
 bool SetTextBlockColor(void* textBlock, const FLinearColor& color);
 
 // UTextBlock::SetColorAndOpacity, the setter: required in a constructed UMG tree, where UMG bakes
-// properties into Slate at attach. Game thread.
-bool SetTextBlockColorDispatch(void* textBlock, const FLinearColor& color);
+// properties into Slate at attach. `useRule` is the slate colour's ColorUseRule (0 specified, 1 use foreground, 2 use subdued
+// foreground). Game thread.
+bool SetTextBlockColorDispatch(void* textBlock, const FLinearColor& color, uint8_t useRule = 0);
 
 // UUserWidget::AddToViewport / RemoveFromViewport: re-attach the HUD feed after a level load (the
 // object survives; its Slate tree does not). Game thread.
@@ -47,11 +48,11 @@ bool AddWidgetToViewport(void* userWidget, int zOrder);
 bool RemoveWidgetFromViewport(void* userWidget);
 
 // ---- Runtime UMG button injection ----
-// Insert a UButton at the top of `refButton`'s UVerticalBox, cloning its FButtonStyle and slot
+// Insert a UButton at `index` (0 is the top) of `refButton`'s UVerticalBox, cloning its FButtonStyle and slot
 // layout so spacing and indent match, with the label styled as the native items (font_ui at 16,
 // left-justified, white). `outButton` (may be null) gets the UButton* the caller binds its click to
 // (widget_click). Game thread.
-bool InjectCanvasButton(void* refButton, const wchar_t* label, void** outButton);
+bool InjectCanvasButton(void* refButton, const wchar_t* label, void** outButton, int index = 0);
 
 // Inject a UTextBlock as a new row above `refText`'s (a UHorizontalBox row inside a UVerticalBox of
 // label rows), cloning the row's slot layout and refText's text style, so the coop version line
@@ -68,6 +69,10 @@ bool SetWidgetVisibility(void* widget, uint8_t slateVis);
 
 // UWidget::SetRenderOpacity: the visual half of the menu hide. Game thread.
 bool SetWidgetRenderOpacity(void* widget, float opacity);
+
+// UWidget::SetToolTipText: the text the engine shows on hover over the widget, a literal (no format meaning). The widget must take
+// the pointer (Visible) for the hover to reach it. False when the function did not resolve or the text could not be minted. Game thread.
+bool SetWidgetToolTip(void* widget, const wchar_t* text);
 
 // WidgetLayoutLibrary.GetViewportSize: the pixel size of the viewport Slate lays the screens out in, for the current world.
 // False, `out` untouched, when the world or the function is unresolved. Game thread.

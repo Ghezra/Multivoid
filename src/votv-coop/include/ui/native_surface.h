@@ -1,0 +1,81 @@
+// ui/native_surface.h -- the ONE owner of "a native widget tree shown over the menu or over gameplay": a root widget put on
+// the viewport (not a page of the menu's switcher), pinned for as long as it can show, with the input a modal needs and
+// the release every such surface owes the level travel. An owner builds its tree, hands the root to Show, calls Hide when
+// it is done; the hosts that move onto it are ui/native_dialog and the menu's "Host this game" window (whose own viewport
+// code retires into Show and Hide). Game thread only (asserted), except where a function says otherwise.
+
+#pragma once
+
+#include "ui/native_keys.h"
+
+#include <cstdint>
+
+namespace ui::native_surface {
+
+// Above every other native surface of ours (the pickers and windows sit at 1000).
+inline constexpr int kZDialog = 2000;
+
+enum class Input : uint8_t {
+    None,   // the surface takes no input mode of its own
+    Modal,  // it owns the keyboard and the cursor while it shows
+};
+
+// The two keys a Modal takes: Escape (Back) and Enter (Confirm).
+using Key = ui::native_keys::ModalKey;
+
+// Runs on the game thread when a Modal surface that is on the viewport takes its key.
+using KeyHandler = void (*)(Key key);
+// Runs on the game thread after a surface was released by a level travel or by the menu going, or dropped because a waiting
+// one was refused on the viewport; never after Hide, and never for the Show call that returned an invalid handle.
+using ReleasedFn = void (*)();
+
+struct Callbacks {
+    KeyHandler onKey = nullptr;
+    ReleasedFn onReleased = nullptr;
+};
+
+struct Handle {
+    uint32_t id = 0;
+    bool valid() const { return id != 0; }
+};
+
+// Takes `rootWidget` (a UUserWidget the caller built, outer: the game instance) under this file's pin: pins it
+// (ue_wrap::GcPin, since the viewport holds only the Slate tree and nothing the collector reads), puts it on the viewport
+// and, for a Modal when no menu owns the player's input (the world in play, no pause menu, no open interface), sets the
+// input mode UI-only with the root focused and the cursor shown. Over the menu, and over an interface of the game that is
+// open (the in-game computer), the input mode and the cursor are left alone: the owner of the input already has them, and
+// Hide gives back nothing.
+// An invalid handle when the root is null, cannot be pinned, or the engine refused it on the viewport right away. A Modal
+// behind another, and any Show before a viewport exists, waits and shows when its turn comes; if the engine refuses it
+// then, the surface is dropped and its onReleased runs.
+Handle Show(void* rootWidget, int zOrder, Input input, Callbacks callbacks = {});
+
+// Takes the surface off the viewport if it is still live, gives back exactly what Show changed (game-only input, cursor
+// off) and unpins. Safe for an invalid, stale or already hidden handle.
+void Hide(Handle handle);
+
+// The release rule: every surface on the viewport is hidden and unpinned at a level travel (world_identity's change edge)
+// and when the game's menu widget goes (class_ready's gone edge of ui_menu_C), since the pin lives only while the surface
+// can show; Callbacks::onReleased tells the owner, who decides whether to build again.
+//
+// Keys: a Modal with an onKey handler takes Escape and Enter. native_keys consumes the key-down while the surface is up
+// and the sink posts it to the game thread, an event and not a poll; with no such surface nothing changes.
+
+// The surface is on the viewport now; how many surfaces are held (shown or waiting). For a drill: "no surface stays pinned".
+bool IsShown(Handle handle);
+int HeldCount();
+
+// A viewport exists to show on: a live world and a viewport size.
+bool ViewportReady();
+
+// Called on the game thread after the surfaces were released or a viewport may have come up (a world edge, the menu
+// class listed): an owner that queues its own work for a surface retries here. Registering one twice is one entry.
+using ReadyFn = void (*)();
+void AddReadyListener(ReadyFn fn);
+
+// Queues the registration of the world-change and menu-class watches (and, once the menu is up, the brush selftest) on the
+// game thread. Any thread, idempotent; the harness calls it at boot so the selftest runs on every launch, and every Show
+// makes the same registration itself.
+void Init();
+
+}  // namespace ui::native_surface

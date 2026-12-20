@@ -17,6 +17,7 @@
 #include "ue_wrap/engine/text_box_style.h"
 #include "ue_wrap/engine/umg_build.h"
 #include "ue_wrap/engine/widget_click.h"
+#include "ue_wrap/engine/widget_focus.h"
 
 #include <windows.h>
 
@@ -43,7 +44,9 @@ struct Field {
     bool        ourBlur = false;      // set around our own focus clear, whose commit is not an Escape
     Callback    onSubmit = nullptr;
     void*       submitCtx = nullptr;
-    std::string utf8;                // cache so Text() can return a reference
+    Callback    onChange = nullptr;
+    void*       changeCtx = nullptr;
+    std::string utf8;               // cache so Text() can return a reference
 };
 
 namespace {
@@ -105,19 +108,6 @@ bool WriteBool(void* edit, const wchar_t* name, bool value) {
     return true;
 }
 
-// GameplayStatics::GetPlayerController(0): the local controller, which exists at the menu.
-void* LocalController(void* worldFallback) {
-    void* cdo = R::FindClassDefaultObject(L"GameplayStatics");
-    void* cls = cdo ? R::ClassOf(cdo) : nullptr;
-    void* fn  = cls ? R::FindFunction(cls, L"GetPlayerController") : nullptr;
-    if (!fn) return nullptr;
-    void* ctx = E::GetWorldContext();
-    if (!ctx) ctx = worldFallback;
-    ue_wrap::ParamFrame frame(fn);
-    if (!frame.Set<void*>(L"WorldContextObject", ctx) || !frame.Set<int32_t>(L"PlayerIndex", 0)) return nullptr;
-    return ue_wrap::Call(cdo, frame) ? frame.Get<void*>(L"ReturnValue") : nullptr;
-}
-
 // ---- the look -----------------------------------------------------------------------------------------------------
 
 // The game's settings box, found in the Blueprint class's widget tree (the template box, whose style every live
@@ -159,13 +149,15 @@ void PostSubmit(const Field* f) {
     });
 }
 
-// OnTextChanged, caught: the text over the cap is cut back to it, in code points.
+// OnTextChanged, caught: the text over the cap is cut back to it, in code points, and the owner hears the change. The
+// owner's callback is a plain call inside the delegate's dispatch: it reads Text() and never releases the field.
 void OnChanged(void* widget, void* params) {
     Field* f = ByEdit(widget);
     if (!f || !params) return;
     const std::wstring now = FT::FTextToString(params);
-    if (static_cast<int32_t>(T::CountCodepoints(now)) <= f->maxLen) return;
-    CallText(f->edit, L"SetText", T::CapCodepoints(now, static_cast<size_t>(f->maxLen)));
+    if (static_cast<int32_t>(T::CountCodepoints(now)) > f->maxLen)
+        CallText(f->edit, L"SetText", T::CapCodepoints(now, static_cast<size_t>(f->maxLen)));
+    if (f->onChange) f->onChange(f->changeCtx);
 }
 
 // OnTextCommitted, caught: the method byte follows the FText. Enter is a submit. A commit that cleared the focus while
@@ -196,7 +188,8 @@ void OnCommitted(void* widget, void* params) {
 
 }  // namespace
 
-Field* Create(void* parent, const wchar_t* hint, int32_t maxLen, float widthPx, bool password) {
+Field* Create(void* parent, const wchar_t* hint, int32_t maxLen, float widthPx, bool password,
+              const ue_wrap::FLinearColor* foreground) {
     if (!parent) return nullptr;
 
     // A real SizeBox carries the width and the box goes inside it. Writing a size-box width onto another widget lands a
@@ -212,6 +205,7 @@ Field* Create(void* parent, const wchar_t* hint, int32_t maxLen, float widthPx, 
     // when the tree goes live. Enter then commits once and leaves the focus where it is, so a commit that clears the
     // focus is an Escape; the box selects its text when a click or Tab focuses it.
     if (void* donor = StyleDonor()) TS::CopyTextBoxStyle(edit, donor);
+    if (foreground) TS::SetForeground(edit, *foreground);
     WriteBool(edit, L"ClearKeyboardFocusOnCommit", false);
     WriteBool(edit, L"RevertTextOnEscape", false);
     WriteBool(edit, L"SelectAllTextWhenFocused", true);
@@ -234,7 +228,7 @@ Field* Create(void* parent, const wchar_t* hint, int32_t maxLen, float widthPx, 
     g_live.push_back(f);
     const bool changed = WC::BindDelegate(edit, L"OnTextChanged", &OnChanged);
     // The text-field drill's red arm leaves the commit unbound: a dev probe's switch on the production path, as the
-    // MULTIPLAYER button's click bind has.
+    // Join a game button's click bind has.
     const bool committed = coop::dev::text_field_drill::CommitOff() ||
                            WC::BindDelegate(edit, L"OnTextCommitted", &OnCommitted);
     if (!changed || !committed) {
@@ -264,27 +258,21 @@ void SetOnSubmit(Field* f, Callback cb, void* ctx) {
     f->submitCtx = ctx;
 }
 
+void SetOnChange(Field* f, Callback cb, void* ctx) {
+    if (!f) return;
+    f->onChange = cb;
+    f->changeCtx = ctx;
+}
+
 bool TookEscapePress(uint32_t pressId) { return pressId != 0 && pressId == g_tookPress; }
 
 void Focus(Field* f) {
-    if (!f) return;
-    void* fn = R::FindDispatchFunctionCached(R::ClassOf(f->edit), L"SetUserFocus");
-    void* pc = LocalController(f->edit);
-    if (!fn || !pc) {
-        UE_LOGE("[native_text_field] Focus: SetUserFocus=%d controller=%d -- the box is not focused", fn ? 1 : 0,
-                pc ? 1 : 0);
-        return;
-    }
-    ue_wrap::ParamFrame frame(fn);
-    if (frame.Set<void*>(L"PlayerController", pc)) ue_wrap::Call(f->edit, frame);
+    if (f) U::SetUserFocus(f->edit);
 }
 
 bool Focused(const Field* f) {
-    if (!f) return false;
-    void* fn = R::FindDispatchFunctionCached(R::ClassOf(f->edit), L"HasKeyboardFocus");
-    if (!fn) return false;
-    ue_wrap::ParamFrame frame(fn);
-    return ue_wrap::Call(f->edit, frame) && frame.Get<bool>(L"ReturnValue");
+    bool focused = false;
+    return f && U::HasKeyboardFocus(f->edit, focused) && focused;
 }
 
 void Blur(Field* f) {

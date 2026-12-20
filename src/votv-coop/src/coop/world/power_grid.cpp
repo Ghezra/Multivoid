@@ -662,18 +662,16 @@ void Tick() {
     } else if (g_rowsWaiting && GEN::EnsureResolved()) {
         ClientReconcile();
     }
-    coop::power_decay::Tick();
     coop::power_puzzle::Tick();
     if (g_settled || !g_registered) return;
-    sg::ResolvePendingNames();
     int live = 0, settled = 0;
     for (const WatchDef& w : kWatches) {
         if (sg::NameWatchLive(*w.row, w.tag)) ++live;
-        if (sg::NameWatchSettled(*w.row, w.tag)) ++settled;
+        ++settled;
     }
     if (live == kWatchCount) {
         g_settled = true;
-        UE_LOGI("power_grid: the grid's gates are live (break, wear, fullFix, upgrades, upd, the Activate press, a "
+        UE_LOGI("power_grid: the grid's gates are registered (break, wear, fullFix, upgrades, upd, the Activate press, a "
                 "hit)");
     } else if (settled == kWatchCount) {
         g_settled = true;

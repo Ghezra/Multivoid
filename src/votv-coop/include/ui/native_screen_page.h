@@ -1,7 +1,7 @@
 // ui/native_screen_page.h -- who owns a native screen's page in the menu's switcher.
 //
-// The four screens that live in the menu's WidgetSwitcher (the server browser, the hosting window,
-// its session-settings step and the two small input windows) each need the same state: whether the
+// The screens that live in the menu's WidgetSwitcher (the server browser, the hosting window
+// and the two small input windows) each need the same state: whether the
 // screen is up, the page it came from, a hide that could not read the switcher yet, and the rule that
 // a failed read of the switcher's index is "no reading", not "the switcher moved". PageOwner is that
 // state and rule, once. A screen holds one, and asks it to show, hide and reconcile; what the screen
@@ -24,7 +24,7 @@ public:
     // How many ticks in a row a screen may run blind -- shown or hiding with no reading of the switcher's
     // index -- before it gives the latch up. 60 menu ticks is half a second at the menu's frame rate: a
     // transient fault clears in a tick or two, and a read that fails for half a second is the substrate
-    // broken, where a screen that cannot be driven must not stay "open" (it blocks the MULTIPLAYER button
+    // broken, where a screen that cannot be driven must not stay "open" (it blocks the Join a game button
     // and makes every Open a no-op).
     static constexpr int kMaxBlindTicks = 60;
 

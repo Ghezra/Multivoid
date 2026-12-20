@@ -347,10 +347,12 @@ coop::building_watch::Set g_set{g_rows, sizeof(g_rows) / sizeof(g_rows[0]), "bui
 
 }  // namespace
 
-void Install(N::Session* session) { g_session = session; }
+void Install(N::Session* session) {
+    g_session = session;
+    coop::building_watch::Register(g_set);  // once: a watch is settled when it registers
+}
 
 void Tick() {
-    coop::building_watch::Drive(g_set);
     const auto now = std::chrono::steady_clock::now();
     if (now >= g_nextSweep) {
         g_nextSweep = now + std::chrono::seconds(1);

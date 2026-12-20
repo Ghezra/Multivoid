@@ -133,8 +133,7 @@ float g_lastReplay[3] = {};
 // The host's watch on runEvent, registered once per process.
 constexpr int kTagEventCue = 0x45564355;  // 'EVCU'
 UE_FACT_FN(kRowRunEvent, "event_cue_sync", nullptr, L"runEvent", AnyClass);
-bool g_watchInstalled = false;
-bool g_watchLive = false;
+bool g_watchTried = false;
 void* g_runEventFn = nullptr;     // trigger_eventer_C::runEvent, the one function of that name
 int32_t g_offEventParam = -1;
 
@@ -200,14 +199,12 @@ void Send(coop::net::Session& s, int slot, int cueId, const ue_wrap::FVector& lo
 }
 
 // A born cue's template is matched by its name: the pointer lookup (CueTemplate) walks the object array
-// on a miss, and every component born would ask. False until the string library resolves.
-bool BornNamesReady() {
-    if (g_cueNamesResolved) return true;
-    if (!ue_wrap::fname_utils::Resolved()) return false;
+// on a miss, and every component born would ask. Made once.
+void MintBornNames() {
+    if (g_cueNamesResolved) return;
     for (int i = 0; i < kCueCount; ++i)
         if (kCues[i].born) g_cueNames[i] = ue_wrap::fname_utils::StringToFName(kCues[i].templateName);
     g_cueNamesResolved = true;
-    return true;
 }
 
 bool IsBornTemplate(void* tmpl, int cueId) {
@@ -241,7 +238,7 @@ void EnsureBornListener() {
 void DrainBorn(coop::net::Session& s) {
     if (g_born.empty()) return;
     if (!s.connected()) { g_born.clear(); return; }
-    if (!BornNamesReady()) return;
+    MintBornNames();
     for (const Born& b : g_born) {
         if (!R::IsLiveByIndex(b.psc, b.index)) continue;
         void* tmpl = ue_wrap::engine::GetParticleSystemTemplate(b.psc);
@@ -287,16 +284,13 @@ void OnRunEventPost(const sg::Call& call) {
 
 void Install(coop::net::Session* session) {
     g_session.store(session, std::memory_order_release);
-    // Called every pump tick by the install fanout, which is also the retry until the gate has
-    // resolved the watch's name.
-    if (!g_watchInstalled)
-        g_watchInstalled = sg::WatchName(kRowRunEvent, kTagEventCue, nullptr, &OnRunEventPost);
-    if (g_watchInstalled && !g_watchLive) {
-        sg::ResolvePendingNames();
-        if (sg::NameWatchLive(kRowRunEvent, kTagEventCue)) {
-            g_watchLive = true;
-            UE_LOGI("event_cue: the host's cue fires are seen at runEvent (a script-gate watch)");
-        }
+    // Called every pump tick by the install fanout: one attempt, a refusal is final for this game build.
+    if (!g_watchTried) {
+        g_watchTried = true;
+        if (sg::WatchName(kRowRunEvent, kTagEventCue, nullptr, &OnRunEventPost))
+            UE_LOGI("event_cue: the watch on runEvent is registered -- the host's cue fires are seen");
+        else
+            UE_LOGE("event_cue: the watch on runEvent was refused -- the host's cue fires are not seen");
     }
     // The born mode is the host's alone: a client never takes the listener.
     if (session && session->role() == coop::net::Role::Host) {
@@ -411,7 +405,7 @@ void QueueConnectBroadcastForSlot(int peerSlot) {
     Ctx ctx{ s, peerSlot, {} };
     bool anyLoaded = false;
     for (int i = 0; i < kCueCount; ++i) {
-        if (kCues[i].born) { anyLoaded |= BornNamesReady(); continue; }  // matched by name, no pointer to find
+        if (kCues[i].born) { MintBornNames(); anyLoaded = true; continue; }  // matched by name, no pointer to find
         anyLoaded |= (ctx.tmpls[i] = CueTemplate(i)) != nullptr;
     }
     if (!anyLoaded) return;  // no cue asset loaded -> no live cue possible

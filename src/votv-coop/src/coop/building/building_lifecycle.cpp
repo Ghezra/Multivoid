@@ -50,6 +50,8 @@ void OnWorldChange() noexcept {
 void Install(coop::net::Session* session) {
     g_session.store(session, std::memory_order_release);
     coop::building_birth::Install();
+    coop::building_inert::InstallWatches();
+    coop::building_nail::InstallWatches();
     coop::building_apply::Install();
     coop::building_laid_ask::Install(session);
     if (!g_listening) {
@@ -70,10 +72,7 @@ coop::net::Session* ActiveSession(coop::net::Role role) {
 }
 
 void Tick() {
-    coop::building_birth::TickWatches();
     coop::building_apply::Tick();
-    coop::building_inert::TickWatches();
-    coop::building_nail::TickWatches();
     coop::building_laid_ask::Tick();
 }
 

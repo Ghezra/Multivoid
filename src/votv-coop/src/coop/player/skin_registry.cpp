@@ -9,7 +9,6 @@
 #include "ue_wrap/core/log.h"
 
 #include <map>
-#include <mutex>
 #include <utility>
 #include <algorithm>  // std::find -- the cross-subdir stem dedupe
 #include <cwctype>
@@ -82,21 +81,24 @@ const SkinBundle* BundleForStem(const std::string& stem) {
     return nullptr;
 }
 
-bool DirProvidesSkin(const std::wstring& dirW, const char* skin) {
+// The pak in `dirW` that provides `skin`: its own <skin>.pak, or the bundle pak listing it; empty when the directory has none.
+fs::path PakProvidingSkin(const std::wstring& dirW, const char* skin) {
     std::error_code ec;
     fs::path own = fs::path(dirW) / skin;
     own += L".pak";
-    if (fs::is_regular_file(own, ec)) return true;
+    if (fs::is_regular_file(own, ec)) return own;
     for (const auto& b : kSkinBundles) {
         for (const char* const* m = b.members; *m; ++m) {
             if (std::string(*m) != skin) continue;
             fs::path bp = fs::path(dirW) / b.pakStem;
             bp += L".pak";
-            if (fs::is_regular_file(bp, ec)) return true;
+            if (fs::is_regular_file(bp, ec)) return bp;
         }
     }
-    return false;
+    return {};
 }
+
+bool DirProvidesSkin(const std::wstring& dirW, const char* skin) { return !PakProvidingSkin(dirW, skin).empty(); }
 
 }  // namespace
 
@@ -206,14 +208,33 @@ std::vector<std::wstring> PakDirs() {
     return dirs;
 }
 
+namespace {
+// The write time and the size of the pak that provides `name` in `dirs`, mixed: either changing changes the stamp. 0 for the stock
+// body, a builtin, a name no pak provides, and a pak that cannot be read.
+uint64_t StampOnDisk(const std::vector<std::wstring>& dirs, const std::string& name) {
+    if (name == kNativeSkinName || BuiltinSkinPath(name) || !IsValidSkinName(name)) return 0;
+    std::error_code ec;
+    for (const std::wstring& dirW : dirs) {
+        const fs::path pak = PakProvidingSkin(dirW, name.c_str());
+        if (pak.empty()) continue;
+        const auto written = fs::last_write_time(pak, ec);
+        const uintmax_t size = fs::file_size(pak, ec);
+        if (ec) return 0;
+        return static_cast<uint64_t>(written.time_since_epoch().count()) ^ (static_cast<uint64_t>(size) * 0x9E3779B97F4A7C15ull);
+    }
+    return 0;
+}
+}  // namespace
+
 const std::vector<SkinEntry>& Entries(bool rescan) {
     if (g_scanned && !rescan) return g_entries;
     g_scanned = true;
     g_entries.clear();
-    g_entries.push_back({kNativeSkinName});
+    g_entries.push_back({kNativeSkinName});  // the stock body is always offered
 
     const std::vector<std::wstring> dirs = PakDirs();
 
+    // Builtin kerfur skins: always offered (game assets, no pak).
     std::error_code ec;
     for (const auto& b : kBuiltinSkins) g_entries.push_back({b.name});
 
@@ -265,36 +286,34 @@ const std::vector<SkinEntry>& Entries(bool rescan) {
             g_entries.push_back({std::move(stem)});
         }
     }
+    for (SkinEntry& e : g_entries) e.stamp = StampOnDisk(dirs, e.name);
     UE_LOGI("skin_registry: %zu skin(s) catalogued (incl. dr_kel) across %zu LogicMods subdir(s)",
             g_entries.size(), dirs.size());
     return g_entries;
 }
 
-// --- usability: names in from the render thread, verdicts out to it ----------------------
-// NOTHING SHARED WITH `g_entries`. The first version put the verdict on `SkinEntry` and had
-// the game thread write it, which meant touching a vector the panel `clear()`s and
-// reallocates on Refresh -- a heap use-after-free one click wide. The two directions now
-// travel separately and the catalog stays render-thread-only, as its header requires.
-std::mutex                          g_usableMu;
+uint64_t PakStamp(const std::string& name) {
+    UE_ASSERT_GAME_THREAD("skins::PakStamp");
+    for (const SkinEntry& e : Entries())
+        if (e.name == name) return e.stamp;
+    return 0;
+}
+
+// --- usability: names in by value, verdicts out through a store of their own -------------
+// NOTHING SHARED WITH `g_entries`: a rescan `clear()`s and reallocates it, so a verdict kept
+// on `SkinEntry` would be written through a vector that moves.
+// The game thread's alone (the Profile section's tick and the dev probe's), so a scan and an answer never overlap.
 std::vector<std::string>            g_pendingNames;   // asked, not yet answered
 std::map<std::string, Usable>       g_verdicts;
-// WHICH SCAN a verdict belongs to. `ResolvePending` releases the lock across the LoadObject --
-// it has to, the load is slow -- so a Refresh can clear the store while an answer is in flight,
-// and that answer would then land in the NEW epoch describing the OLD catalog. With a vector and
-// first-match lookup the stale answer won permanently: a player who installed a pak and pressed
-// the one button offered for it kept seeing the skin hidden. The map also retires the linear
-// scan the panel ran per entry per frame.
-uint64_t                            g_scanEpoch = 0;
 
 void RequestUsabilityScan(std::vector<std::string> names) {
-    std::lock_guard<std::mutex> lk(g_usableMu);
+    UE_ASSERT_GAME_THREAD("skins::RequestUsabilityScan");
     g_pendingNames = std::move(names);
     g_verdicts.clear();   // a rescan re-asks: the paks on disk may have changed
-    ++g_scanEpoch;        // ...and answers still in flight belong to the scan before it
 }
 
 Usable UsabilityOf(const std::string& name) {
-    std::lock_guard<std::mutex> lk(g_usableMu);
+    UE_ASSERT_GAME_THREAD("skins::UsabilityOf");
     const auto it = g_verdicts.find(name);
     return it == g_verdicts.end() ? Usable::Unknown : it->second;
 }
@@ -303,21 +322,14 @@ void ResolvePending(int budget) {
     UE_ASSERT_GAME_THREAD("skins::ResolvePending (LoadObject)");
     std::vector<std::string> deferred;   // throttled this pass; put back at the END (see below)
     while (budget > 0) {
-        std::string name;
-        uint64_t epoch = 0;
-        {
-            std::lock_guard<std::mutex> lk(g_usableMu);
-            if (g_pendingNames.empty()) break;
-            name = std::move(g_pendingNames.back());
-            g_pendingNames.pop_back();
-            epoch = g_scanEpoch;
-        }
+        if (g_pendingNames.empty()) break;
+        std::string name = std::move(g_pendingNames.back());
+        g_pendingNames.pop_back();
         // The stock body, because reaching here means no starter pak is installed. The retired
         // kDefaultSkinName was itself a pak skin, so naming it here handed a fresh identity a skin
         // that by construction could not resolve either. dr_kel needs no pak.
         if (name.empty() || name == kNativeSkinName || BuiltinSkinPath(name)) {
-            std::lock_guard<std::mutex> lk(g_usableMu);
-            if (epoch == g_scanEpoch) g_verdicts[std::move(name)] = Usable::Yes;
+            g_verdicts[std::move(name)] = Usable::Yes;
             continue;   // deliberately NOT charged against `budget`
         }
         --budget;
@@ -344,13 +356,9 @@ void ResolvePending(int budget) {
             UE_LOGI("skin_registry: '%s' is listed by a pak but cannot be worn here -- hidden "
                     "from the picker (another mod's pak, or a skin pak for a different game "
                     "version)", name.c_str());
-        std::lock_guard<std::mutex> lk(g_usableMu);
-        // ONLY IF THE SCAN IT BELONGS TO IS STILL THE CURRENT ONE. A Refresh during the load
-        // above replaced the catalog; this answer describes the one before it.
-        if (epoch == g_scanEpoch) g_verdicts[std::move(name)] = ok ? Usable::Yes : Usable::No;
+        g_verdicts[std::move(name)] = ok ? Usable::Yes : Usable::No;
     }
     if (!deferred.empty()) {
-        std::lock_guard<std::mutex> lk(g_usableMu);
         g_pendingNames.insert(g_pendingNames.begin(),
                               std::make_move_iterator(deferred.begin()),
                               std::make_move_iterator(deferred.end()));

@@ -4,7 +4,7 @@
 // WM_LBUTTONUP posted to the game window in client pixels, with ui/native_pointer holding the pointer for them: the
 // screens' own hit tests then decide as for a hand, and no foreground window is needed. A widget's centre in widget space
 // is not client pixels at every UI scale, so a move is corrected by what the screens' own conversion reads back until the
-// pointer is on the target. One owner of that loop for every drill that clicks (browser_filter_drill, host_window_drill).
+// pointer is on the target. One owner of that loop for every drill that clicks (connwords_drill, hs_drill).
 // Game thread only.
 
 #pragma once
@@ -19,14 +19,18 @@ struct Aim {
     bool     posted = false;
     bool     upGone = false;   // ClickHandled: the posted button-up has been seen to leave the window's queue
     uint64_t drain = 0;        // ...and the game thread's drain count at that moment
-    bool     downGone = false; // PressHandled: the posted button-down has been seen to leave the window's queue
-    uint64_t downDrain = 0;    // ...and the game thread's drain count at that moment
     bool     haveRect = false; // the widget's screen rect as the last AimAtWidget call read it
     float    rectX = 0.f, rectY = 0.f, rectW = 0.f, rectH = 0.f;
     long     clientW = 0, clientH = 0;   // the game window's client size as the last AimAtWidget call read it
     bool     loggedOn = false;           // the On this aim reached has been logged
     int      grid = 0;                   // the point of the rect's grid the pointer is aimed at (0 = the centre)
     int      hoverTicks = 0;             // ticks the pointer has stood on that point reading the target unhovered
+    int      pressTicks = 0;             // AwaitPress: ticks since the last PostDown that the button has read unpressed
+    int      pressAttempts = 0;          // AwaitPress: presses of this button that did not register (not cleared by Forget)
+    // The dev instrument (see AimAtWidget): what the aim said once about a cover and about a wait past 2 s.
+    bool     loggedCover = false;
+    bool     loggedWait = false;
+    uint64_t waitSince = 0;      // GetTickCount64 at the first Wait of the current run of Waits; 0 = not waiting
 };
 
 enum class Aimed {
@@ -50,6 +54,9 @@ inline constexpr const char* kCoveredText = "the target is covered by another wi
 // frame, takes the hover from the centre. The pointer then walks a fixed grid in the rect (the centre, the centres of the
 // lower, upper, left and right thirds, the four quarter-corners), two ticks at each point for Slate to update the hover,
 // and Covered says none of the nine was hovered. A hover that cannot be read leaves the old rule (no hover check).
+// [dev] instrument: on Covered the widgets that read hovered are logged once (class, name, visibility, rect) with the target's own
+// visibility, hover and rect; a run of Waits past 2 s logs its reason once (rect under 1 px, rect unsettled, viewport
+// mismatch, pointer not arrived). Both lines are instruments: they decide nothing.
 Aimed AimAtWidget(Aim& aim, void* widget);
 
 // The same onto a point in widget space, to within two pixels: a target that is no widget (one row above a list).
@@ -77,15 +84,37 @@ enum class Pressed {
 Pressed PostDown(Aim& aim, void* widget);
 bool PostUp(const Aim& aim);
 
+// Whether Slate took a posted button-down. A press that reached the window's queue is not a press the button saw (about 4
+// of 17 runs of the binds drill lost its first one, and the logs of a pass and a fail were the same), so the
+// button-up waits on what the button itself reads: UButton::IsPressed, true from the message that carries the down until
+// the one that carries the up. This is a read of a STATE, never a clock: the ticks below only bound how long a press may
+// be missing before it counts as lost.
+constexpr int kPressTicks = 30;      // ticks after PostDown a button may read unpressed before the press counts as lost
+constexpr int kPressAttempts = 3;    // presses of one button before the drill gives up
+
+// The text a drill ends INVALID with on Landing::GaveUp.
+inline constexpr const char* kNeverPressedText = "the button never took a press";
+
+enum class Landing {
+    Wait,      // the button has not read pressed yet: ask again next tick
+    Landed,    // it reads pressed (or has no press state to read): post the button-up
+    Lost,      // kPressTicks passed unpressed: the press did not register, nothing is posted, the caller aims again
+    GaveUp,    // kPressAttempts presses in a row did not register: the caller ends INVALID with kNeverPressedText
+};
+
+// The step between PostDown and PostUp, asked every tick: Landed once the button reads pressed, so the up is posted only on
+// a press Slate took. `widget` is the one pressed (null after AimAtPoint: nothing to read, so Landed at once); `what`
+// names it in the log. On Lost it logs `press N did not register on <what>; re-aiming` and drops the settled aim, so
+// AimAtWidget settles and checks the hover again before the next PostDown. A widget that is no UButton (a slider, a combo)
+// has no press state: its press is not checked, and that is said once. With drill_press_open_loop on this always says
+// Landed (the red arm). Reset of the attempts: a Landed or a GaveUp.
+Landing AwaitPress(Aim& aim, void* widget, const char* what);
+
 // Asked every tick after PostUp: true once the click has been handled to its end. Slate completes a click, and calls the
 // delegates of the button it landed on, inside the message that carries the button-up, so once that message has left the
 // game window's queue and a game-thread drain has begun since, an effect the click was to have has happened and one that
 // has not never will. The caller judges the effect first and asks this only when it is missing: a FAIL decided on it is
 // said at that moment, not at a bound. Reset by Forget.
 bool ClickHandled(Aim& aim);
-
-// The same for the button-down alone, asked every tick after PostDown: true once the press has been handled to its end, so an
-// effect the press was to have (a drag begun) that is missing now never will be. Reset by Forget.
-bool PressHandled(Aim& aim);
 
 }  // namespace coop::dev::posted_click

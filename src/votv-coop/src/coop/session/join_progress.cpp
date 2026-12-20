@@ -25,14 +25,12 @@ using coop::net::EndReason;
 // read once a frame in Snapshot).
 std::atomic<int>      g_phase{static_cast<int>(Phase::Idle)};
 std::atomic<int>      g_stage{static_cast<int>(Stage::None)};
-std::atomic<int>      g_mode{static_cast<int>(Mode::Client)};
 std::atomic<uint32_t> g_applied{0};
 std::atomic<uint32_t> g_total{0};
 // World-blob download counters (bytes). Written by the harness join loop via NoteDownload,
 // read on the render thread in Snapshot.
 std::atomic<uint32_t> g_dlDone{0};
 std::atomic<uint32_t> g_dlTotal{0};
-std::atomic<int64_t>  g_startMs{0};
 // When the current phase, or the current stage inside Connecting, began: the screen shows the
 // seconds spent in it once they add up, so a step that is merely slow reads as still working.
 std::atomic<int64_t>  g_stageStartMs{0};
@@ -56,21 +54,16 @@ std::atomic<bool>     g_abortReq{false};  // Cancel button OR a connect failure 
 std::mutex  g_hostMu;
 std::string g_host;  // guarded by g_hostMu
 
-// The notice for the end-reason modal (see the header). Set by the abort winner (Fail stashes,
-// Cancel clears), by a pre-flight refusal, or by a close after the join; read and cleared by the
-// render thread; its own mutex, independent of the abort flag (which the harness drains
+// The notice for the end-reason dialog (see the header). Set by the abort winner (Fail stashes,
+// Cancel clears), by a pre-flight refusal, or by a close after the join; read by the dialog on the game thread and
+// cleared by its answer; its own mutex, independent of the abort flag (which the harness drains
 // separately).
 std::mutex g_noticeMu;
-Notice     g_notice;  // guarded by g_noticeMu; code != None == a modal is pending
-// A lock-free mirror of "a notice is pending" so the per-frame overlay gate never takes the
-// mutex; only the render's actual read does. Kept in sync inside the mutex's critical sections.
+Notice     g_notice;  // guarded by g_noticeMu; code != None == a dialog is pending
+// A lock-free mirror of "a notice is pending" so the any-thread gates (end_reason_dialog::IsOpen, the pump) never take the
+// mutex; only a read of the notice itself does. Kept in sync inside the mutex's critical sections.
 std::atomic<bool> g_noticePending{false};
 
-// The host-boot failsafe backstop. The harness's host-boot drive normally resets this on
-// session start or its own timeout; this longer cap fires only if that path never ran (a
-// stuck cover at the menu is worse than dropping it). Host mode just resets: no Fail, since
-// there is no client session to stop.
-constexpr int64_t kMaxHostBootMs = 180'000;
 // How recently a beacon must have arrived for a failure to read as "the host is stuck" rather than
 // "the host went quiet". Three times the beacon's own second, so one dropped note does not change
 // the sentence.
@@ -184,16 +177,53 @@ void ClearNoticeLocked() {
     g_noticePending.store(false);
 }
 
+std::atomic<NoticeListener> g_noticeListener{nullptr};
+
+// Told after the notice appeared, was replaced or was cleared, outside the mutex.
+void TellNoticeChanged() {
+    NoticeListener fn = g_noticeListener.load(std::memory_order_acquire);
+    if (fn) fn();
+}
+
+// The notice cleared by a fresh attempt, a cancel or the player's OK; the listener hears it only when one stood.
+void ClearNoticeAndTell() {
+    bool had = false;
+    {
+        std::lock_guard<std::mutex> lk(g_noticeMu);
+        had = g_noticePending.load(std::memory_order_relaxed);
+        ClearNoticeLocked();
+    }
+    if (had) TellNoticeChanged();
+}
+
 // The one stash: the first notice of an attempt wins when `firstWins` (Fail's rule, since the
 // detector that fails a join re-fires every tick); a refusal or a disconnect replaces whatever
 // was there, since nothing else is racing to explain the same end.
 void Stash(EndReason code, const std::string& detail, bool afterJoin, bool firstWins) {
-    std::lock_guard<std::mutex> lk(g_noticeMu);
-    if (firstWins && g_notice.code != EndReason::None) return;
-    g_notice.code = code;
-    g_notice.detail = detail;
-    g_notice.afterJoin = afterJoin;
-    g_noticePending.store(true);
+    {
+        std::lock_guard<std::mutex> lk(g_noticeMu);
+        if (firstWins && g_notice.code != EndReason::None) return;
+        g_notice.code = code;
+        g_notice.detail = detail;
+        g_notice.afterJoin = afterJoin;
+        g_noticePending.store(true);
+    }
+    TellNoticeChanged();
+}
+
+std::atomic<RefusalListener> g_refusalListener{nullptr};
+
+// True when the listener consumed the refusal: the caller then stashes no notice.
+bool TellRefusalListener(EndReason code) {
+    RefusalListener fn = g_refusalListener.load(std::memory_order_acquire);
+    return fn && fn(code);
+}
+
+std::atomic<EndListener> g_endListener{nullptr};
+
+void TellEnd(Ending how, EndReason code) {
+    EndListener fn = g_endListener.load(std::memory_order_acquire);
+    if (fn) fn(how, code);
 }
 
 void ResetCounters() {
@@ -217,13 +247,11 @@ void BeginConnect(const std::string& hostLabel, Stage first) {
         std::lock_guard<std::mutex> lk(g_hostMu);
         g_host = hostLabel;
     }
-    g_mode.store(static_cast<int>(Mode::Client), std::memory_order_relaxed);
     ResetCounters();
     // A fresh attempt clears any prior notice so a retry starts clean (the dialog otherwise
     // lives until the player acknowledges it).
-    { std::lock_guard<std::mutex> lk(g_noticeMu); ClearNoticeLocked(); }
+    ClearNoticeAndTell();
     const int64_t now = NowMs();
-    g_startMs.store(now, std::memory_order_relaxed);
     g_stageStartMs.store(now, std::memory_order_relaxed);
     g_tokenMs.store(now, std::memory_order_relaxed);
     g_stage.store(static_cast<int>(first), std::memory_order_relaxed);
@@ -231,27 +259,7 @@ void BeginConnect(const std::string& hostLabel, Stage first) {
     UE_LOGI("join_progress: BeginConnect -- loading screen up (stage %s)", StageName(first));
 }
 
-void BeginHostBoot(const std::string& worldLabel) {
-    {
-        std::lock_guard<std::mutex> lk(g_hostMu);
-        g_host = worldLabel;
-    }
-    g_mode.store(static_cast<int>(Mode::Host), std::memory_order_relaxed);
-    ResetCounters();
-    // Hosting after a failed join: drop any lingering notice.
-    { std::lock_guard<std::mutex> lk(g_noticeMu); ClearNoticeLocked(); }
-    const int64_t now = NowMs();
-    g_startMs.store(now, std::memory_order_relaxed);
-    g_stageStartMs.store(now, std::memory_order_relaxed);
-    g_tokenMs.store(now, std::memory_order_relaxed);
-    g_stage.store(static_cast<int>(Stage::None), std::memory_order_relaxed);
-    g_phase.store(static_cast<int>(Phase::Connecting), std::memory_order_release);
-    UE_LOGI("join_progress: BeginHostBoot -- host loading cover up (loading world '%s'); menu hidden",
-            worldLabel.c_str());
-}
-
 void NoteStage(Stage stage) {
-    if (g_mode.load(std::memory_order_relaxed) != static_cast<int>(Mode::Client)) return;
     if (PhaseOf() != Phase::Connecting) return;
     const int want = static_cast<int>(stage);
     if (g_stage.load(std::memory_order_relaxed) == want) return;
@@ -284,9 +292,7 @@ void BeginSnapshot(uint32_t propTotal) {
 }
 
 void NoteDownload(uint32_t doneBytes, uint32_t totalBytes) {
-    // Client joins only. A host boot shares the cover and must never be relabelled as
-    // downloading the world: it is loading its own save off disk.
-    if (g_mode.load(std::memory_order_relaxed) != static_cast<int>(Mode::Client)) return;
+    // Client joins only: the cover is the join's and is never relabelled as downloading by anything else.
     if (totalBytes == 0) return;  // Begin has not landed yet -- stay indeterminate
     // Compare-exchange, not a read-then-store. This runs on the timeline thread while the game
     // thread can reset from the pump's aggregate-disconnect edge, and the loop that calls this is
@@ -313,7 +319,6 @@ void NoteDownload(uint32_t doneBytes, uint32_t totalBytes) {
 }
 
 void BeginWorldLoad() {
-    if (g_mode.load(std::memory_order_relaxed) != static_cast<int>(Mode::Client)) return;
     // The same compare-exchange discipline, accepting either predecessor: a normal join arrives
     // from downloading, while a host with no save, or one that never sent a begin, never left
     // connecting.
@@ -339,7 +344,6 @@ void BeginWorldLoad() {
 }
 
 void NoteWorldReady() {
-    if (g_mode.load(std::memory_order_relaxed) != static_cast<int>(Mode::Client)) return;
     // The same compare-exchange discipline as the other transitions, accepting both predecessors:
     // a menu-mode join arrives from the engine load, an in-gameplay join never left connecting
     // because it downloaded and loaded nothing.
@@ -358,7 +362,6 @@ void NoteWorldReady() {
 
 void NoteWorldReadyGate(WorldGate gate) {
     if (!Active()) return;
-    if (g_mode.load(std::memory_order_relaxed) != static_cast<int>(Mode::Client)) return;
     const uint8_t g = static_cast<uint8_t>(gate);
     if (g_worldGate.exchange(g, std::memory_order_relaxed) == g) return;  // liveness, not progress
     // A CHANGED gate is this machine making its way forward, and it re-bases the wait. The first
@@ -376,7 +379,6 @@ bool BeaconRenews(uint8_t wasPhase, uint32_t wasDone, uint8_t phase, uint32_t do
 
 void NoteHostBeacon(uint8_t phase, uint32_t done, uint32_t total) {
     if (!Active()) return;
-    if (g_mode.load(std::memory_order_relaxed) != static_cast<int>(Mode::Client)) return;
     const uint8_t  was = g_hostPhase.exchange(phase, std::memory_order_relaxed);
     const uint32_t wasDone = g_hostDone.exchange(done, std::memory_order_relaxed);
     g_hostTotal.store(total, std::memory_order_relaxed);
@@ -417,6 +419,7 @@ void Complete() {
     UE_LOGI("join_progress: Complete -- loading screen down (applied %u/%u, %u host beacons heard)",
             applied, total, g_hostBeacons.load(std::memory_order_relaxed));
     coop::rig_ready::Say("joined");
+    TellEnd(Ending::Joined, EndReason::None);
 }
 
 void Reset() {
@@ -431,6 +434,8 @@ void Reset() {
     // from a non-idle phase. Drop the cover so it cannot trap the menu black.
     coop::join_curtain_state::Reset();
     UE_LOGI("join_progress: Reset -- loading screen hidden");
+    // A cover taken down with no ending told: whoever listens for the end of a join hears it here, once.
+    TellEnd(Ending::Cancelled, EndReason::None);
 }
 
 void RequestCancel() {
@@ -438,8 +443,9 @@ void RequestCancel() {
     if (g_abortReq.exchange(true, std::memory_order_acq_rel)) return;  // already aborting -- we did NOT win
     // We won the abort as a player cancel: silent, no failure modal. Clear any notice a losing
     // Fail set in a race (the winner defines the abort's semantics).
-    { std::lock_guard<std::mutex> lk(g_noticeMu); ClearNoticeLocked(); }
+    ClearNoticeAndTell();
     UE_LOGI("join_progress: Cancel requested -- aborting the join");
+    TellEnd(Ending::Cancelled, EndReason::None);
 }
 
 void Fail(EndReason code, const std::string& detail) {
@@ -448,43 +454,61 @@ void Fail(EndReason code, const std::string& detail) {
     // harness drains the abort; log and flag exactly once).
     if (!Active()) return;
     if (g_abortReq.exchange(true, std::memory_order_acq_rel)) return;  // already aborting -- we did NOT win
-    // We won the abort as a failure: stash the notice for the end-reason modal, unless the
-    // process is tearing down (no UI to show; a shutting-down reason must not pop a modal). Set
+    // We won the abort as a failure: stash the notice for the end-reason dialog, unless the
+    // process is tearing down (no UI to show; a shutting-down reason must not open a dialog). Set
     // only by the winner, so a racing cancel that won first keeps it silent. And the first notice
     // of an attempt wins: the abort flag is drained by the harness the moment it acts on the
     // abort, so a detector that re-fires (the connect-fail edge re-fires every tick by design)
     // wins the exchange a second time and used to overwrite the stashed reason with the generic
     // fallback, because the specific reason had already been moved out of the session by the
     // first take of the host's close reason. Safe within an attempt and across them:
-    // BeginConnect, BeginHostBoot and Cancel each clear the notice, so this keeps the cause of
+    // BeginConnect and Cancel each clear the notice, so this keeps the cause of
     // one failed join and never leaks it into the next.
-    bool kept = false;
+    // The refusal listener is told BEFORE the stash and may consume the refusal (the password catcher turns it into a reopened
+    // window), in which case no notice is stashed and the end-reason dialog never shows. It is told only when the stash would
+    // have been kept, so an earlier notice that stands is not answered by a second surface.
+    bool kept = false, consumed = false;
     if (!coop::shutdown::IsShuttingDown()) {
-        std::lock_guard<std::mutex> lk(g_noticeMu);
-        if (g_notice.code == EndReason::None) {
-            g_notice.code = code;
-            g_notice.detail = detail;
-            g_notice.afterJoin = false;
-            g_noticePending.store(true);
-            kept = true;
+        bool free = false;
+        {
+            std::lock_guard<std::mutex> lk(g_noticeMu);
+            free = g_notice.code == EndReason::None;
+        }
+        if (free) consumed = TellRefusalListener(code);
+        if (free && !consumed) {
+            {
+                std::lock_guard<std::mutex> lk(g_noticeMu);
+                if (g_notice.code == EndReason::None) {
+                    g_notice.code = code;
+                    g_notice.detail = detail;
+                    g_notice.afterJoin = false;
+                    g_noticePending.store(true);
+                    kept = true;
+                }
+            }
+            if (kept) TellNoticeChanged();
         }
     }
     const coop::net::EndReasonInfo& info = Describe(code);
     UE_LOGW("join_progress: join FAILED [%s] %s%s%s -- aborting the join%s",
             info.id, info.text, detail.empty() ? "" : " -- ", detail.c_str(),
-            kept ? "" : " [notice NOT shown -- an earlier one stands]");
+            kept ? "" : consumed ? " [consumed by the refusal listener]" : " [notice NOT shown -- an earlier one stands]");
+    TellEnd(Ending::Refused, code);
 }
 
 void RefuseJoin(EndReason code, const std::string& detail) {
     // A pre-flight rejection (the version gate): nothing is in flight, no cover was raised and
     // there is no abort to request, so unlike Fail there is no active gate. Just stash the
-    // notice; the end-reason dialog renders on the pending flag alone, and its OK button or the
+    // notice; the end-reason dialog opens on the pending notice alone, and its OK button or the
     // next BeginConnect clears it.
     if (coop::shutdown::IsShuttingDown()) return;
-    Stash(code, detail, /*afterJoin*/false, /*firstWins*/false);
+    // The refusal listener is told before the stash and may consume the refusal (see Fail).
+    const bool consumed = TellRefusalListener(code);
+    if (!consumed) Stash(code, detail, /*afterJoin*/false, /*firstWins*/false);
     const coop::net::EndReasonInfo& info = Describe(code);
-    UE_LOGW("join_progress: join REFUSED pre-flight [%s] %s%s%s", info.id, info.text,
-            detail.empty() ? "" : " -- ", detail.c_str());
+    UE_LOGW("join_progress: join REFUSED pre-flight [%s] %s%s%s%s", info.id, info.text,
+            detail.empty() ? "" : " -- ", detail.c_str(), consumed ? " [consumed by the refusal listener]" : "");
+    TellEnd(Ending::Refused, code);
 }
 
 void NoteDisconnect(EndReason code, const std::string& detail, bool afterJoin) {
@@ -494,7 +518,12 @@ void NoteDisconnect(EndReason code, const std::string& detail, bool afterJoin) {
     UE_LOGW("join_progress: %s [%s] %s%s%s",
             afterJoin ? "DISCONNECTED" : "join FAILED (the link ended mid-join)", info.id,
             info.text, detail.empty() ? "" : " -- ", detail.c_str());
+    if (!afterJoin) TellEnd(Ending::LinkEnded, code);   // after the join, its end was told at Complete
 }
+
+void SetRefusalListener(RefusalListener listener) { g_refusalListener.store(listener, std::memory_order_release); }
+
+void SetEndListener(EndListener listener) { g_endListener.store(listener, std::memory_order_release); }
 
 bool TakeAbortRequest() { return g_abortReq.exchange(false, std::memory_order_acq_rel); }
 
@@ -505,10 +534,9 @@ bool PeekNotice(Notice& out) {
     return true;
 }
 
-void ClearNotice() {
-    std::lock_guard<std::mutex> lk(g_noticeMu);
-    ClearNoticeLocked();
-}
+void ClearNotice() { ClearNoticeAndTell(); }
+
+void SetNoticeListener(NoticeListener listener) { g_noticeListener.store(listener, std::memory_order_release); }
 
 bool NoticePending() { return g_noticePending.load(std::memory_order_relaxed); }
 
@@ -520,7 +548,6 @@ View Snapshot() {
     View v;
     v.phase = PhaseOf();
     v.stage = static_cast<Stage>(g_stage.load(std::memory_order_relaxed));
-    v.mode = static_cast<Mode>(g_mode.load(std::memory_order_relaxed));
     v.applied = g_applied.load(std::memory_order_relaxed);
     v.total = g_total.load(std::memory_order_relaxed);
     v.doneBytes = g_dlDone.load(std::memory_order_relaxed);
@@ -537,20 +564,6 @@ View Snapshot() {
 
 void MaybeTimeout() {
     if (!Active()) return;
-    // A host boot: the harness owns the lifecycle (a reset on session start or its own timeout).
-    // This is only a last-resort backstop so a wedged host boot cannot trap the cover forever:
-    // just drop it (no Fail, there is no client session to stop). g_startMs is read HERE and
-    // nowhere else now -- the client's waits are measured from their own phase's token, so a
-    // whole-attempt stopwatch would be a number no client-side rule consults.
-    if (static_cast<Mode>(g_mode.load(std::memory_order_relaxed)) == Mode::Host) {
-        const int64_t start = g_startMs.load(std::memory_order_relaxed);
-        if (start != 0 && NowMs() - start > kMaxHostBootMs) {
-            UE_LOGW("join_progress: host-boot cover exceeded %llds -- dropping it (failsafe)",
-                    static_cast<long long>(kMaxHostBootMs / 1000));
-            Reset();
-        }
-        return;
-    }
     // THE PHASE WATCHDOG IS THE ONLY CLIENT-SIDE JOIN WATCHDOG. There is no whole-join failsafe
     // behind it any more: a join ends when a phase's token stops or when the transport dies, never
     // because the sum of legitimate phase durations crossed a number. The one it replaced spanned

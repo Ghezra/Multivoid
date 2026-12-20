@@ -404,7 +404,6 @@ struct Watch {
     sg::PreFn      pre;
     sg::PostFn     post = nullptr;
     bool           registered = false;
-    bool           settled = false;
 };
 Watch g_watches[] = {
     {&kRowBreakServer, kTagBreak, &OnBreakPre},
@@ -413,46 +412,34 @@ Watch g_watches[] = {
     {&kRowAddPoints, 0x53425034 /* 'SBP4' */, &OnRewardPre},
     {&kRowServerAlert, 0x53424135 /* 'SBA5' */, nullptr, &OnServerAlertPost},
 };
-bool g_watchesSettled = false;
+bool g_watchesTaken = false;
 
-void DriveWatches() {
-    if (g_watchesSettled) return;
-    sg::ResolvePendingNames();
-    bool all = true;
+void RegisterWatches() {
+    if (g_watchesTaken) return;
+    g_watchesTaken = true;
     for (Watch& w : g_watches) {
-        if (w.settled) continue;
+        w.registered = sg::WatchName(*w.row, w.tag, w.pre, w.post);  // the Server Alert row has a post only
         if (!w.registered) {
-            w.registered = sg::WatchName(*w.row, w.tag, w.pre, w.post);
-            if (!w.registered) {
-                w.settled = true;
-                UE_LOGE("serverbox_sync: the gate took no watch on %ls::%ls -- a client authors that verb",
-                        w.row->Class(), w.row->Name());
-                continue;
-            }
-        }
-        if (sg::NameWatchSettled(*w.row, w.tag)) {
-            w.settled = true;
-            if (sg::NameWatchLive(*w.row, w.tag)) UE_LOGI("serverbox_sync: the watch on %ls::%ls is live",
-                                                           w.row->Class(), w.row->Name());
-            else UE_LOGE("serverbox_sync: the watch on %ls::%ls settled dead -- a client authors that verb",
-                         w.row->Class(), w.row->Name());
+            UE_LOGE("serverbox_sync: the gate took no watch on %ls::%ls -- a client authors that verb",
+                    w.row->Class(), w.row->Name());
             continue;
         }
-        all = false;
+        if (sg::NameWatchLive(*w.row, w.tag)) UE_LOGI("serverbox_sync: the watch on %ls::%ls is registered",
+                                                       w.row->Class(), w.row->Name());
+        else UE_LOGE("serverbox_sync: the watch on %ls::%ls is dead -- a client authors that verb",
+                     w.row->Class(), w.row->Name());
     }
-    g_watchesSettled = all;
 }
 
 }  // namespace
 
 void Install(coop::net::Session* session) {
     g_session.store(session, std::memory_order_release);
-    DriveWatches();
+    RegisterWatches();
 }
 
 void Tick() {
     if (!GT::IsGameThread()) return;
-    DriveWatches();
     auto* s = HostSession();
     if (!s) return;
     const long long now = NowMs();

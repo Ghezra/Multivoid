@@ -60,7 +60,6 @@ constexpr size_t kMaxPending = 8;
 std::atomic<coop::net::Session*> g_session{nullptr};
 enum class Reg : uint8_t { Pending, Registered, Refused };
 Reg g_reg = Reg::Pending;
-bool g_settled = false;
 
 R::ParamOffset g_action{L"action"};
 bool g_actionSaid = false;
@@ -307,6 +306,10 @@ void RegisterWatch() {
     if (sg::WatchName(kRowPress, kTagPress, &OnPressPre, &OnPressPost) &&
         sg::WatchName(kRowIgnore, kTagIgnore, &OnIgnorePre, &OnIgnorePost)) {
         g_reg = Reg::Registered;
+        if (sg::NameWatchLive(kRowPress, kTagPress) && sg::NameWatchLive(kRowIgnore, kTagIgnore))
+            UE_LOGI("[CARGO-LIFT] the cargo lift press gate is registered");
+        else
+            UE_LOGE("[CARGO-LIFT] the cargo lift press gate is dead -- the lift's press runs only where it is made");
         return;
     }
     g_reg = Reg::Refused;
@@ -331,17 +334,6 @@ void Install(coop::net::Session* session) {
 }
 
 void Tick(coop::net::Session& session) {
-    sg::ResolvePendingNames();
-    if (!g_settled) {
-        if (g_reg == Reg::Registered && sg::NameWatchLive(kRowPress, kTagPress) &&
-            sg::NameWatchLive(kRowIgnore, kTagIgnore)) {
-            g_settled = true;
-            UE_LOGI("[CARGO-LIFT] the cargo lift press gate is live");
-        } else if (g_reg != Reg::Pending && sg::PendingNameCount() == 0) {
-            g_settled = true;
-            UE_LOGE("[CARGO-LIFT] the cargo lift press gate is dead -- the lift's press runs only where it is made");
-        }
-    }
     if (!session.running() || session.role() != coop::net::Role::Host) return;
     TickRide();
     for (uint8_t slot = 1; slot < coop::net::kMaxPeers; ++slot) {

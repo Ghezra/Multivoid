@@ -51,8 +51,8 @@ struct Query {
 constexpr Query kQueries[] = {
     {"snow", "Time and weather", "snow"},
     {"unstuck", "Myself", "unstuck"},
-    {"nickname color", "Nameplate", "nickname_color"},
-    {"griefer", "Players", "players_online"},
+    {"feedback", "Report", "report"},
+    {"griefer", "Players", "players_offline"},
     {"sleep", "Server settings", "world.sleep_speedup"},
 };
 constexpr size_t kQueryCount = sizeof(kQueries) / sizeof(kQueries[0]);

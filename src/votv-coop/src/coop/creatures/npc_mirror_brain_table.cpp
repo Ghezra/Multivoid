@@ -134,7 +134,7 @@ bool NamesReady() {
     if (ResolveClassNames()) return true;
     if (!g_unresolvedSaid) {
         g_unresolvedSaid = true;
-        UE_LOGW("npc_mirror_brain: the parked class names are not resolved yet -- no class reads as parked");
+        UE_LOGW("npc_mirror_brain: the parked class names could not be made -- no class reads as parked");
     }
     return false;
 }
@@ -143,7 +143,6 @@ bool NamesReady() {
 
 bool ResolveClassNames() {
     if (g_namesResolved) return true;
-    if (!ue_wrap::fname_utils::Resolved()) return false;
     for (size_t i = 0; i < kTableCount; ++i) {
         g_names[i] = ue_wrap::fname_utils::StringToFName(kTables[i].className);
         if (g_names[i].ComparisonIndex == 0 && g_names[i].Number == 0) return false;

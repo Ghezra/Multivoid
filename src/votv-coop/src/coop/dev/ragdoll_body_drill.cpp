@@ -92,7 +92,6 @@ Arm ArmOf() {
     g_resolved = true;
     const std::string v = coop::config::ResolveEnum(::coop::config_registry::rows::ragdoll_drill);
     static const struct { const char* name; Arm arm; } kArms[] = {
-        {"hard_plush", Arm::HardPlush},
         {"outfit", Arm::Outfit}, {"skinjoin", Arm::SkinJoin}, {"skinrepair", Arm::SkinRepair},
         {"body", Arm::Body}, {"plush", Arm::Plush}, {"follow", Arm::Follow}, {"join", Arm::Join}, {"join2", Arm::Join2},
         {"skin", Arm::Skin}, {"longflop", Arm::LongFlop}, {"hostile", Arm::Hostile}, {"cost", Arm::Cost}, {"push", Arm::Push}};
@@ -105,7 +104,6 @@ const char* ArmName() {
     switch (ArmOf()) {
     case Arm::Body: return "body";
     case Arm::Plush: return "plush";
-    case Arm::HardPlush: return "hard_plush";
     case Arm::Follow: return "follow";
     case Arm::Join: return "join";
     case Arm::Join2: return "join2";

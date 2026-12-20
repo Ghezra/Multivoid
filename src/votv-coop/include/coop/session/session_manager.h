@@ -3,18 +3,18 @@
 // on worker threads so the UI never blocks on a round trip, and turns a browser action into a
 // ready coop::net::Config. Which master a new contact goes to is the player's chosen slot
 // (coop/net/master_slots.h); a join goes through the chosen master, whose list the lobby was read from. Bringing
-// the session up is the harness's job: it polls TakePendingStart and starts the session, which
+// the session up is the harness's job: it polls host_state::TakePendingStart and starts the session, which
 // keeps UI, net and harness decoupled.
 
 #pragma once
 
 #include "coop/net/lobby_client.h"   // LobbyRow (returned to the browser)
+#include "coop/net/lobby_facts.h"    // LobbyFacts (the heartbeat source)
 #include "coop/net/session.h"        // coop::net::Config (the produced start request)
 
 #include <cstdint>
 #include <string>
 
-#include "coop/session/host_mode.h"
 #include <utility>
 #include <vector>
 
@@ -25,16 +25,6 @@ namespace coop::session_manager {
 // which moves exactly when compatibility moves. DisplayVersion is the composite the menu shows.
 const char* GameTarget();
 std::string DisplayVersion();
-
-// The last host-action status for the browser and the picker to surface, empty until a Host
-// action runs: success, unlisted (master unreachable) or failure. Thread-safe.
-std::string HostStatus();
-// What the status says about the host, set with the text and read by whoever colours or judges it: the text is in the
-// player's language and is never matched. Info is a progress or success line, Unlisted a host nobody can find on the
-// list, Failed a host that did not come up.
-enum class HostStatusKind { Info, Unlisted, Failed };
-void SetHostStatus(const std::string& status, HostStatusKind kind = HostStatusKind::Info);
-HostStatusKind HostStatusKindNow();
 
 // Our own announced lobby id, empty when not hosting an announced lobby. The browser filters
 // this row out and JoinLobby refuses it, so a host never connects to itself. Read from the
@@ -75,66 +65,13 @@ uint64_t RowsDataGeneration();
 // resets it): a pane says the list is awaited rather than dating one nothing fetched.
 bool RowsHaveData();
 
-// The list's status line, led by the label of the master it describes ("Public: 3 servers"): the
-// fallback browser has no tabs, so its footer is where the player learns whose list it shows.
-std::string Status();
+// How many lobbies the master listed for the list shown: more than CopyRows returns when the
+// client's 512 cap cut the list.
+size_t RowsListed();
 
 // How many list fetches in a row failed, 0 once one succeeds; the browser's cannot-reach-the-
 // master alarm keys on this, never on the time since a success.
 int FetchFailures();
-
-// Host a lobby on the already-loaded world: the announce on a worker, then an immediate session
-// start and the heartbeat. Distinct from HostWithSave, which loads a chosen save first; the
-// menu's Host button goes through the picker, and this primitive's one caller is the
-// VOTVCOOP_TEST_HOST_LOBBY probe.
-void HostLobby(const std::string& name, const std::string& world, bool locked);
-
-// A save selection for the Host-Game picker: an existing slot to load, or a New Game to
-// create; `mode` is the gamemode ordinal (story is 0) for a new save.
-struct SaveChoice {
-    bool        newGame = false;
-    std::string slot;       // existing slot to load          (newGame=false)
-    std::string newName;    // base name for the new save      (newGame=true)
-    uint8_t     mode = 0;   // enum_gamemode for the new save  (newGame=true)
-    // The map a new SANDBOX world opens on: a name lib_getFunc_C::getSandboxMaps lists. Empty for every other mode,
-    // and for a Sandbox world left on the game's default map.
-    std::string mainMap;
-    // Who authored `newName`, which decides whether a taken name may be silently disambiguated: a
-    // name a person typed is a request for that exact name, and the create primitive refuses to
-    // rename it; a name this mod derived (the native lane has no name field) carries no such
-    // intent, and refusing it made the second New Game a player ever hosted impossible. On the
-    // choice rather than in the consumer, because only the surface knows which it produced.
-    bool        nameIsDerived = false;   // true only when no human typed `newName`
-    // The world rules the player changed, (game_rules key, value text) as game_rules::WriteSavedRule takes
-    // them. A new game's go into its fresh save; an existing save's are written into that save at menu
-    // time, before the world loads from it, the way the game's own rules editor does. Only the rules that
-    // differ from what the save (or the new-game default) holds; empty leaves every rule as it is.
-    std::vector<std::pair<std::string, std::string>> gameRules;
-};
-
-// Host on a chosen save: the harness loads the world or creates the new save before starting the host session. The
-// announce runs on a worker and queues a pending host-with-save the harness drains via TakePendingHostWithSave. True
-// when accepted (raise the host-boot cover, close the picker); false when this build refuses every session
-// (`refused`, reset on entry, gets the code; None when busy) or another action is in flight: the picker stays open,
-// no cover is raised. `mode` says how the session is reachable: Brokered is master-brokered P2P, direct when NAT
-// allows and the TURN relay as the automatic fallback, always listed since the master is a relay game's only
-// rendezvous (`listed` is forced true rather than trusted); Direct is our own UDP listen on net.port on every
-// interface, reached as-is on the same network or through a forwarded port, and when unlisted nothing leaves the
-// machine (IsMasterFree). There is no LAN-only choice: an accept filter refusing non-private remotes did the
-// router's job, and the password and the admission challenge are the controls on every lane. `password` is the
-// secret the caller holds (the native window its field, the fallback picker the stored row), dropped unless `locked`
-// and passed because a re-read is ini file I/O the net thread must not do. The announce goes to the chosen
-// master (coop/net/master_slots), which is then the lobby's relay.
-bool HostWithSave(const SaveChoice& choice, const std::string& name, bool locked,
-                  const std::string& password,
-                  coop::session::HostMode mode = {}, coop::net::Refusal* refused = nullptr);
-
-// The refusal every session start owes on this build, or None: a game whose script loop could not be hooked
-// at boot (ue_wrap/core/script_gate), or whose prop key watches were refused (coop/props/prop_key_index), never
-// has a prop's key seen written, so a session would duplicate a joiner's props in silence. Asked first by every
-// join and host action here, before any cover, server-list call or world load, and by
-// harness::session_runtime::StartCoopSession for the doors that start a session directly. Any thread.
-coop::net::Refusal SubstrateRefusal();
 
 // Join a master lobby by its opaque id (the join request on a worker), building a client
 // Config and queuing a session start. `masterUrl` is the master the lobby was listed on, the
@@ -159,11 +96,54 @@ bool JoinLobby(const std::string& masterUrl, const std::string& lobbyId,
 enum class VersionTier { Compatible, GameTarget, GameBuild, HostOlder, HostNewer };
 VersionTier VersionMismatchTier(const std::string& hostGame, int hostProto, const std::string& hostGameBuild);
 
+// Join by the game code a host gave, through the selected master (the same master for the code and for everything after it).
+// `code` is what lobby_code::NormaliseForSend accepts; `password` is the one the host's window asked for, empty when it did
+// not. The request runs on a worker and the answer takes the dial a lobby join takes. True when accepted (the window closes);
+// false when the code is not a code, Online services are off for the selected Public list (refused as MV-J34, no request made),
+// the selected master has no address, this build starts no session or another action is in flight. `refused` (reset on entry)
+// then says why: a refusal with an end reason (a build that starts no session, Online services off) gets that `code`; one with
+// none gets `detail`, the English text to look up, and another action in flight leaves both empty. The code is never logged and
+// never stored; it lives in the worker's request only. The attempt is recorded as JoinRoute::CodeScreen.
+bool JoinByCode(const std::string& code, const std::string& password, coop::net::Refusal* refused = nullptr);
+
+// How a join by code ended, told once per join, on whatever thread ended it, for every way it can: the join completed, the player
+// cancelled (or a cover was taken down with no other ending), the host's own code was typed (`OwnGame`), the server list or the
+// host refused it (`reason` is the refusal: a code row, a password ask, a refused dial, a master fault), or the link ended before
+// it completed (`reason` is the close). `reason` is None for the others.
+enum class CodeJoinEnding { Joined, Cancelled, OwnGame, Refused, LinkEnded };
+struct CodeJoinEnd {
+    CodeJoinEnding       how = CodeJoinEnding::Cancelled;
+    coop::net::EndReason reason = coop::net::EndReason::None;
+};
+using CodeJoinEndObserver = void (*)(const CodeJoinEnd& end);
+
+// Registers an observer of every code join's end, once per function, before any join (the first four registered are kept). An
+// observer must be quick, must not block and must not call JoinByCode or the join_progress writers.
+void AddCodeJoinEndObserver(CodeJoinEndObserver observer);
+
+// A join by code has begun and has not ended (its window is hidden meanwhile and keeps what was typed). Any thread.
+bool CodeJoinInFlight();
+
+// How a join attempt was started, which decides who answers its refusal: the Join by IP window and the Join by code window
+// (each asks the player again for what the host wanted), a browser row (the end-reason dialog), or any other door (a drill, a
+// scripted start).
+enum class JoinRoute { Other, BrowserRow, DirectScreen, CodeScreen };
+
+// The route of the attempt last begun, and for a direct one the address as typed. Set where the attempt's loading state
+// begins, so it always describes the attempt a refusal belongs to. Safe from any thread.
+struct JoinAttempt {
+    JoinRoute   route = JoinRoute::Other;
+    std::string address;
+};
+JoinAttempt CurrentJoinAttempt();
+
 // Join by IP, which works with the master down: "host" or "host:port". Builds a direct
 // client Config and queues a session start; raises the loading state on a good address. True
 // when accepted; false on a bad address, a busy action, or a build that starts no session
-// (`refused`, reset on entry, gets the code; the connect-failed notice is then up).
-bool ConnectDirect(const std::string& hostPort, coop::net::Refusal* refused = nullptr);
+// (`refused`, reset on entry, gets the code; the connect-failed notice is then up). `route` is how the attempt is recorded
+// (CurrentJoinAttempt): the Join by IP window passes DirectScreen, every other caller leaves Other.
+bool ConnectDirect(const std::string& hostPort, coop::net::Refusal* refused = nullptr,
+                   JoinRoute route = JoinRoute::Other);
 
 // Dial a host by identity over signaling with no master in the loop, the P2P twin of
 // ConnectDirect. `hostIdentity` is the host's rendered identity (gen: and 64 hex, the dial line
@@ -172,6 +152,11 @@ bool ConnectDirect(const std::string& hostPort, coop::net::Refusal* refused = nu
 // session (`refused`, reset on entry, gets the code; the connect-failed notice is then up).
 bool ConnectP2PDirect(const std::string& hostIdentity, const coop::net::Config& p2pFields,
                       coop::net::Refusal* refused = nullptr);
+
+// Dev drills only: queues `cfg` exactly as a menu join does (the loading state raised, the start left to the timeline thread);
+// the action latch applies. Refused, with one warn line, unless the dev switch is on and the offline_drill row is armed, so no
+// product caller reaches it. False when refused or when an action is in flight.
+bool QueueDrillStart(const coop::net::Config& cfg);
 
 // Kick an async fetch of the latest version, triggered from the browser surface. Self-debounced:
 // one worker in flight and a minimum interval between fetch starts. LatestVersionLine is empty
@@ -189,13 +174,6 @@ struct LatestNote {
 };
 LatestNote GetLatestNote();
 
-// The host hide toggle, a visibility request; the session stays live. Mirrored for ListedState.
-void SetListed(bool listed);
-
-// The lobby's listed state as last set by HostWithSave or SetListed, a UI mirror; the master
-// owns the truth. True when not hosting.
-bool ListedState();
-
 // Install the source of the lobby's live player count, published on every heartbeat. Called
 // once at boot by the harness, which owns the session object, above the scenario branch, so it
 // precedes every announce site on every lane. `fn` runs on the announcer's heartbeat worker
@@ -208,34 +186,30 @@ void SetPlayerCountSource(int (*fn)());
 // every heartbeat beside the count, under the same contract: the heartbeat worker thread calls it.
 void SetLinksSource(net::lobby::LobbyLinks (*fn)());
 
-// Announce the current, already-started env-configured host session to the master as a hidden
-// lobby: the heartbeat keeps it alive, but the browser never lists it
-// (script and test lobbies must not pollute the list; joiners connect by IP). Best-effort on a
-// worker: a master that is down is logged and hosting continues. The lobby is briefly listed
-// between the announce and the async visibility flip.
-void AnnounceEnvHostHidden(const std::string& name, const std::string& world);
+// Install the source of the host's facts for the master (coop/net/announce_facts: the day, the mode, the description and the
+// players), and the request that readies the game-thread reads of the next beat. Under the same contract: both run on the
+// heartbeat worker thread, reading a snapshot and posting, never touching the engine.
+void SetFactsSource(net::lobby::LobbyFacts (*facts)(), void (*prepare)());
 
-// Retire the announced lobby: the leave request, stop the heartbeat thread, and clear the
-// host-side lobby state. The lobby's lifetime is the host session's, and the callers are its
-// two end-of-life edges: an announced host whose world load or create failed (HostWithSave
-// announces before the load), and the harness's host-session stopped edge (death, quit to
-// menu), without which the heartbeat keeps a dead lobby listed forever. A safe no-op if nothing
-// was announced. Blocking (HTTP plus a thread join): call from a worker, never the game thread.
-void EndHostedLobby();
+// Ask the lobby's heartbeat to send its beat now (a change the master must hear within a round trip). Any thread; a no-op
+// with no lobby.
+void RequestLobbyBeat();
 
-// The harness seam: if a browser action queued a session start, move the Config into `out` and
-// return true, clearing the pending flag. The harness polls this from its tick loop, then
-// brings up the session, the sync modules and the pump.
-bool TakePendingStart(coop::net::Config& out);
+// How many beats asked for by RequestLobbyBeat the master has answered: the event a drill waits on. Any thread.
+uint64_t RequestedBeatsSent();
 
-// The host-with-save seam: the queued Config and SaveChoice. The harness polls it, loads the
-// chosen world or creates the new save first, then starts the session. Distinct from
-// TakePendingStart, which starts on the loaded world.
-struct PendingHost {
-    coop::net::Config cfg;
-    SaveChoice        save;
-    bool              listed = true;  // false = master unreachable, hosting unlisted
-};
-bool TakePendingHostWithSave(PendingHost& out);
+// The last beat the master answered, with the facts it carried (the announcer logs each one): the event a drill waits on.
+// Any thread.
+net::lobby::AnsweredBeat LastAnsweredBeat();
+
+// Host the env-configured session (net.role=host) the way a hosted Play does at its world's start: announce the lobby
+// HIDDEN (the heartbeat keeps it alive, the browser never lists it: script and test lobbies must
+// not pollute the list), choose the session Config from the master's answer (a P2P host takes its
+// signaling token from it; a LanDirect host announces its listen port; no answer starts a
+// LanDirect listen on `env.port`), and queue the start the harness drains. `env` keeps every field
+// the environment set; only the transport fields come from the answer. Posts to the game thread, where
+// host_start::StartHostingWorld runs; a master
+// that is down is logged and hosting continues.
+void HostFromEnv(const std::string& name, const std::string& world, const coop::net::Config& env);
 
 }  // namespace coop::session_manager

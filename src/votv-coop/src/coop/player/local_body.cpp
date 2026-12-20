@@ -2,7 +2,7 @@
 
 #include "coop/player/local_body.h"
 
-#include "coop/comms/chat_feed.h"
+#include "coop/notice/hint_feed.h"
 #include "coop/player/client_model.h"
 #include "coop/player/players_registry.h"
 #include "coop/player/skin_registry.h"
@@ -106,7 +106,7 @@ void RequestSkin(const std::string& name) {
             if (l10n::Fmt(line, sizeof(line),
                           l10n::T("Skin '%s' is not installed here -- keeping your current one"),
                           name.c_str()) >= 0)
-                coop::chat_feed::Push(std::string(line), coop::chat_feed::Keep::Transient);
+                coop::hint_feed::Say(std::string(line), coop::hint_feed::Kind::Refusal);
             return;
         }
         // Persist only what resolved. (File IO from the game thread is what the ordering
@@ -118,11 +118,6 @@ void RequestSkin(const std::string& name) {
         UE_LOGI("local_body: skin -> '%s' (applying to local body + announcing)", name.c_str());
         if (coop::net::Session* s = g_session.load(std::memory_order_acquire))
             coop::player_handshake::AnnounceLocalSkin(*s, name);
-        // Transient: this player's own UI confirmation. The line other peers see about
-        // this change ("<nick> changed skin to X", player_handshake_prefs) IS History.
-        char line[256];
-        if (l10n::Fmt(line, sizeof(line), l10n::T("Skin: %s"), coop::skins::ShownAppearance(name, l10n::T("maid")).c_str()) >= 0)
-            coop::chat_feed::Push(std::string(line), coop::chat_feed::Keep::Transient);
     });
 }
 

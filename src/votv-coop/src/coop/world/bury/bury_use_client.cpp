@@ -290,12 +290,11 @@ void Tick() {
     if (g_liveSaid || g_reg[0] != Reg::Registered || g_reg[1] != Reg::Registered) return;
     // A name watch settles when the game thread resolves its class, and until none is pending there is nothing to read: the slot-table walks
     // of the two readers wait for that, as bury_choke's do.
-    if (sg::PendingNameCount() != 0) return;
     g_liveSaid = true;
     if (sg::NameWatchLive(kRowUsed, kTagUsed) && sg::NameWatchLive(kRowOverlap, kTagOverlap))
         UE_LOGI("bury: the client's use gates are live: a hole's own verb and its box overlap");
     else
-        UE_LOGE("bury: a client's use gate is dead (resolved into a full table, or dirthole_C declares no such body) -- a use of a hole is not "
+        UE_LOGE("bury: a client's use gate is dead (refused, or dirthole_C declares no such body) -- a use of a hole is not "
                 "asked of the host");
 }
 

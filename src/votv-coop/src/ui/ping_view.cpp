@@ -38,8 +38,8 @@ float LifeAlpha(float age) { return std::clamp((coop::ping::kLifeSec - age) / 0.
 void Label(ImDrawList* dl, ImVec2 at, ImU32 col, float alpha, float distM) {
     char text[24];
     std::snprintf(text, sizeof(text), "%.0f m", distM);
-    ImFont* font = ui::fonts::FontFor(ui::fonts::Role::Nameplate);
-    const float size = ui::fonts::PxFor(ui::fonts::Role::Nameplate) * 0.85f;
+    ImFont* font = ui::fonts::FontFor(ui::fonts::Role::Chat);
+    const float size = ui::fonts::PxFor(ui::fonts::Role::Chat) * 0.85f;
     const ImVec2 ts = font->CalcTextSizeA(size, FLT_MAX, 0.f, text);
     const ImVec2 pos(at.x - ts.x * 0.5f, at.y);
     const float o = std::max(1.f, S(1.f));

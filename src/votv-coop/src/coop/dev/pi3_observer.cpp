@@ -155,18 +155,13 @@ int      g_ownContacts = 0;
 int      g_hookTries = 0;
 uint64_t g_hookTryAt = 0;
 
-// The tick count (the watch sweep runs at most once a tick while pending).
-uint64_t g_tickNo = 0;
-
-// The name watches' state, swept once and kept: every watch settled, and the live ones, in the Live sense (a
-// contact watch only for the armed classes once armed). A settled sweep is asked again only when the class set
-// moved or Arm/Disarm changed which watches are required. ContactWatchLive does not read it.
+// The name watches' state, swept once and kept: whether every watch is live, in the Live sense (a contact watch only
+// for the armed classes once armed). The sweep is asked again only when the class set moved or Arm/Disarm changed
+// which watches are required. ContactWatchLive does not read it.
 struct Watches {
     bool     valid;
-    bool     pending;
     bool     live;
     uint64_t ver;
-    uint64_t tick;
 };
 Watches g_ws = {};
 
@@ -189,23 +184,15 @@ void Note(int verb, bool cancelled) {
 
 void Refresh() {
     const uint64_t ver = OI::ClassSetVersion();
-    if (g_ws.valid && g_ws.ver == ver && (!g_ws.pending || g_ws.tick == g_tickNo)) return;
-    bool pending = false, live = true;
-    for (int i = 0; i < kScriptVerbs; ++i) {
-        if (!sg::NameWatchSettled(*kScripts[i], kTagVerb + i)) {
-            pending = true;
-            live = false;
-        } else if (live && !sg::NameWatchLive(*kScripts[i], kTagVerb + i)) {
-            live = false;
-        }
-    }
+    if (g_ws.valid && g_ws.ver == ver) return;
+    bool live = true;
+    for (int i = 0; i < kScriptVerbs; ++i)
+        if (live && !sg::NameWatchLive(*kScripts[i], kTagVerb + i)) live = false;
     for (int i = 0; i < kContactCount; ++i) {
-        const bool settled = sg::NameWatchSettled(*kContacts[i], kTagContact + i);
-        if (!settled) pending = true;
         if (g_armed && !g_contactArmed[i]) continue;
-        if (!settled || !sg::NameWatchLive(*kContacts[i], kTagContact + i)) live = false;
+        if (!sg::NameWatchLive(*kContacts[i], kTagContact + i)) live = false;
     }
-    g_ws = Watches{true, pending, live, ver, g_tickNo};
+    g_ws = Watches{true, live, ver};
 }
 
 // Does the chain from `cls` up hold a class named like an armed one. The names are FNames (an index compare, no
@@ -363,7 +350,6 @@ void Install() {
 
 void Tick() {
     if (!g_installed) return;
-    ++g_tickNo;
     bool hooksPending = false;
     for (const Hook& h : g_hooks) hooksPending = hooksPending || (!h.done && !h.failed);
     if (hooksPending && Now() - g_hookTryAt >= kHookRetryMs) {
@@ -371,7 +357,6 @@ void Tick() {
         TryHooks(++g_hookTries >= kHookTries);
         if (g_armed) ArmHooks(true);
     }
-    if (g_armed || !g_ws.valid || g_ws.pending) sg::ResolvePendingNames();
     Refresh();
     if (!g_liveSaid && Live()) {
         g_liveSaid = true;

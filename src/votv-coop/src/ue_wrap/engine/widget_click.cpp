@@ -8,6 +8,7 @@
 #include "ue_wrap/core/game_thread.h"
 #include "ue_wrap/core/log.h"
 #include "ue_wrap/core/reflection.h"
+#include "ue_wrap/core/reflection_props.h"
 #include "ue_wrap/facts/function_row.h"
 
 #include <algorithm>
@@ -42,21 +43,85 @@ constexpr int kFns = 3;
 const F::Function* const kFnRow[kFns] = {&kRowPrepass, &kRowInvalidate, &kRowReset};
 bool g_fnRegistered[kFns] = {false, false, false};
 
-// One delegate property and the silent function its entry names. A widget holds one delegate of each function's set (a
-// button's click or a text box's commit; a text box's change, a button's hover or its press; a button's unhover or its
-// release), so (widget, function) says which fired. The press and the release take the functions the click probe measured
-// them on (5 of 5 each, no foreign call).
-struct Target {
-    const wchar_t* property;
-    int            fn;
-    void*          offClass;   // the class `off` was found in, found once per class
-    int32_t        off;
+// The parameters a delegate's handler reads from the buffer, checked once against the live signature function before the first
+// bind: the class that declares the delegate property (whose SignatureFunction is the live signature, so no function name is
+// guessed), and the layout (the count, and the last one's name, offset and size).
+struct Signature {
+    const wchar_t* cls;
+    size_t         count;
+    const wchar_t* lastName;
+    int32_t        lastOffset;
+    int32_t        lastSize;
 };
-constexpr int kTargets = 7;
+// ExpandableArea's OnExpansionChanged: (UExpandableArea* Area, bool bIsExpanded).
+constexpr Signature kExpansionSig{L"ExpandableArea", 2, L"bIsExpanded", 8, 1};
+// Slider's OnValueChanged: (float Value).
+constexpr Signature kSliderSig{L"Slider", 1, L"Value", 0, 4};
+// ScrollBox's OnUserScrolled: (float CurrentOffset).
+constexpr Signature kScrollSig{L"ScrollBox", 1, L"CurrentOffset", 0, 4};
+
+// One delegate property and the silent function its entry names. A widget holds one delegate of each function's set (a
+// button's click or a text box's commit or an area's expansion or a slider's value or a scroll box's scroll; a text box's
+// change, a button's hover or its press; a button's unhover or its release), so (widget, function) says which fired. The press
+// and the release take the functions the click probe measured them on (5 of 5 each, no foreign call).
+struct Target {
+    const wchar_t*   property;
+    int              fn;
+    void*            offClass;   // the class `off` was found in, found once per class
+    int32_t          off;
+    const Signature* sig = nullptr;   // checked before the first bind, when the handler reads the buffer
+    int              sigState = -1;   // -1 not checked, 0 the live signature differs, 1 it matches
+    int32_t          sizeOverride = -1;   // a red arm's wrong last-parameter size, -1 for the one in `sig`
+};
+constexpr int kTargets = 10;
 Target g_target[kTargets] = {{L"OnClicked", 0, nullptr, -1},      {L"OnTextCommitted", 0, nullptr, -1},
                              {L"OnTextChanged", 1, nullptr, -1},  {L"OnHovered", 1, nullptr, -1},
                              {L"OnUnhovered", 2, nullptr, -1},    {L"OnPressed", 1, nullptr, -1},
-                             {L"OnReleased", 2, nullptr, -1}};
+                             {L"OnReleased", 2, nullptr, -1},     {L"OnExpansionChanged", 0, nullptr, -1, &kExpansionSig},
+                             {L"OnValueChanged", 0, nullptr, -1, &kSliderSig},
+                             {L"OnUserScrolled", 0, nullptr, -1, &kScrollSig}};
+
+// True when the live signature function of `tg` (the delegate property's own SignatureFunction) has the layout a handler reads.
+// A signature that does not resolve yet (the class is not loaded) is no answer and is asked again at the next bind, and says
+// why; one that resolves and differs is final. The resolved name is logged once.
+bool SignatureOk(Target& tg) {
+    if (!tg.sig || tg.sigState == 1) return true;
+    if (tg.sigState == 0) return false;
+    void* const cls = R::FindClass(tg.sig->cls);
+    if (!cls) {
+        UE_LOGE("[widget_click] %ls: the class %ls is not loaded, so its signature cannot be read", tg.property, tg.sig->cls);
+        return false;
+    }
+    void* const fn = R::PropertySignature(cls, tg.property);
+    if (!fn) {
+        UE_LOGE("[widget_click] %ls: %ls has no delegate property of that name with a signature function to read", tg.property,
+                tg.sig->cls);
+        return false;
+    }
+    const std::vector<R::ParamInfo> params = R::FunctionParams(fn);
+    const bool ok = !params.empty() && params.size() == tg.sig->count && params.back().name == tg.sig->lastName &&
+                    params.back().offset == tg.sig->lastOffset &&
+                    params.back().size == (tg.sizeOverride >= 0 ? tg.sizeOverride : tg.sig->lastSize);
+    tg.sigState = ok ? 1 : 0;
+    const std::wstring name = R::ToString(R::NameOf(fn));
+    if (ok)
+        UE_LOGI("[widget_click] %ls: signature %ls confirmed (%zu parameters)", tg.property, name.c_str(), params.size());
+    else
+        UE_LOGE("[widget_click] %ls: the live signature %ls is not the one its handler reads (%zu parameters) -- no bind",
+                tg.property, name.c_str(), params.size());
+    return ok;
+}
+
+// True when `widget` is of the class whose signature `tg` checked: a widget of another class that carries a delegate of the same
+// name (a SpinBox's OnValueChanged beside a Slider's) was never confirmed by that check.
+bool OfSignatureClass(const Target& tg, void* widget) {
+    if (!tg.sig) return true;
+    void* const want = R::FindClass(tg.sig->cls);
+    if (want && R::IsDescendantOfAny(R::ClassOf(widget), &want, 1)) return true;
+    UE_LOGE("[widget_click] no bind: %p is a %ls, not a %ls, the class whose %ls signature was checked", widget,
+            R::ClassNameOf(widget).c_str(), tg.sig->cls, tg.property);
+    return false;
+}
 
 // A row outlives its Unbind with a null handler: the engine keeps the entry in the widget's delegate array, so the function
 // stays this property's for the widget's life, and a bind of another property that shares it is refused.
@@ -166,6 +231,11 @@ bool BindDelegate(void* widget, const wchar_t* property, Handler handler) {
                 g_target[have->second.target].property, tg.property);
         return false;
     }
+    if (!SignatureOk(tg)) {
+        UE_LOGE("[widget_click] no bind: the signature of %ls is not confirmed", tg.property);
+        return false;
+    }
+    if (!OfSignatureClass(tg, widget)) return false;
     const int32_t off = OffsetOf(t, widget);
     const F::Resolved fn = F::Resolve(*kFnRow[tg.fn]);
     const R::FName name = fname_utils::StringToFName(kFnRow[tg.fn]->Name());
@@ -191,6 +261,22 @@ bool BindDelegate(void* widget, const wchar_t* property, Handler handler) {
 }
 
 bool BindClicked(void* button, Handler onClicked) { return BindDelegate(button, L"OnClicked", onClicked); }
+
+void DevExpectLastSize(const wchar_t* property, int32_t size) {
+    if (!GT::IsGameThread()) {
+        UE_LOGE("[widget_click] DevExpectLastSize called off the game thread -- refused");
+        return;
+    }
+    const int t = TargetOf(property);
+    if (t < 0 || !g_target[t].sig) return;
+    g_target[t].sizeOverride = size;
+    g_target[t].sigState = -1;
+}
+
+bool SignatureRefused(const wchar_t* property) {
+    const int t = TargetOf(property);
+    return t >= 0 && g_target[t].sig && g_target[t].sigState == 0;
+}
 
 void UnbindDelegate(void* widget, const wchar_t* property) {
     if (!GT::IsGameThread()) {

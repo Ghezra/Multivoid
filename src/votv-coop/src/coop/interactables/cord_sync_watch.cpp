@@ -51,8 +51,7 @@ bool Running(int body) {
 bool InPlayersVerb() { return Running(kBodyAction) || Running(kBodyUsed); }
 
 bool g_applying = false;
-// All six watches live; and the release's `pressed` parameter not found missing (it is read at the first release).
-bool g_allLive = false;
+// The release's `pressed` parameter not found missing (it is read at the first release).
 bool g_pressedUnresolved = false;
 
 // The cords the local player holds in hand. One hand, so a few slots are plenty; a latch past them is not set and the
@@ -170,25 +169,35 @@ void OnUsedPost(const sg::Call& c) {
     if (ClearLatch(c.object)) OnDragEnded(c.object);
 }
 
-struct WatchDef {
+// The rows and their tags, apart from the callbacks: LaneLive reads only these, so the liveness check does not
+// reach the callbacks that call it.
+struct LaneRow {
     const ue_wrap::facts::Function* row;
     int tag;
+};
+constexpr LaneRow kRows[] = {
+    { &kRowConnect,    0x43534E43 /*'CSNC'*/ },
+    { &kRowDisconnect, 0x43534443 /*'CSDC'*/ },
+    { &kRowAction,     0x4353414F /*'CSAO'*/ },
+    { &kRowUsed,       0x43535553 /*'CSUS'*/ },
+    { &kRowTick,       0x4353544B /*'CSTK'*/ },
+    { &kRowDestroyed,  0x43534453 /*'CSDS'*/ },
+};
+struct WatchDef {
+    const LaneRow& lane;
     sg::PreFn pre;
     sg::PostFn post;
 };
 constexpr WatchDef kWatches[] = {
-    { &kRowConnect,    0x43534E43 /*'CSNC'*/, nullptr,             &OnConnectPost },
-    { &kRowDisconnect, 0x43534443 /*'CSDC'*/, &OnDisconnectPre,    &OnDisconnectPost },
-    { &kRowAction,     0x4353414F /*'CSAO'*/, &OnActionPre,        &OnActionPost },
-    { &kRowUsed,       0x43535553 /*'CSUS'*/, &OnUsedPre,          &OnUsedPost },
-    { &kRowTick,       0x4353544B /*'CSTK'*/, &OnTickPre,          nullptr },
-    { &kRowDestroyed,  0x43534453 /*'CSDS'*/, &OnDestroyedPre,     nullptr },
+    { kRows[0], nullptr,          &OnConnectPost },
+    { kRows[1], &OnDisconnectPre, &OnDisconnectPost },
+    { kRows[2], &OnActionPre,     &OnActionPost },
+    { kRows[3], &OnUsedPre,       &OnUsedPost },
+    { kRows[4], &OnTickPre,       nullptr },
+    { kRows[5], &OnDestroyedPre,  nullptr },
 };
 constexpr int kWatchCount = static_cast<int>(sizeof(kWatches) / sizeof(kWatches[0]));
 bool g_registered = false;
-bool g_refused[kWatchCount] = {};
-int g_refusedCount = 0;
-bool g_settled = false;
 
 }  // namespace
 
@@ -197,45 +206,37 @@ ApplyScope::~ApplyScope() { g_applying = previous_; }
 
 bool Dragging(void* cord) { return LatchIndex(cord) >= 0; }
 
-bool LaneLive() { return g_allLive && !g_pressedUnresolved; }
+// All six watches live, read where it is used: the gate's typo judgement is posted after the registration and can still
+// mark one dead.
+bool LaneLive() {
+    if (!g_registered || g_pressedUnresolved) return false;
+    for (const LaneRow& r : kRows)
+        if (!sg::NameWatchLive(*r.row, r.tag)) return false;
+    return true;
+}
 
 void ClearLatches() {
     for (auto& l : g_latch) l.Reset();
 }
 
+// One attempt a process: a refusal is final and said here, once. The lane's liveness is read per use (LaneLive).
 void InstallWatches() {
     if (g_registered) return;
     g_registered = true;
-    for (int i = 0; i < kWatchCount; ++i) {
-        const WatchDef& w = kWatches[i];
-        if (sg::WatchName(*w.row, w.tag, w.pre, w.post)) continue;
-        g_refused[i] = true;
-        ++g_refusedCount;
-        UE_LOGE("cord_sync: the script-body gate refused the watch on %ls::%ls -- that part of a cord's link is "
-                "each peer's own", w.row->Class(), w.row->Name());
+    int taken = 0;
+    for (const WatchDef& w : kWatches) {
+        if (sg::WatchName(*w.lane.row, w.lane.tag, w.pre, w.post))
+            ++taken;
+        else
+            UE_LOGE("cord_sync: the script-body gate refused the watch on %ls::%ls -- that part of a cord's link is "
+                    "each peer's own", w.lane.row->Class(), w.lane.row->Name());
     }
-}
-
-// A refused watch is settled dead from the start (Install said so once); the rest settle at the gate's name resolve.
-void TickWatches() {
-    if (g_settled || !g_registered) return;
-    sg::ResolvePendingNames();
-    int live = 0, settled = g_refusedCount;
-    for (int i = 0; i < kWatchCount; ++i) {
-        if (g_refused[i]) continue;
-        if (sg::NameWatchLive(*kWatches[i].row, kWatches[i].tag)) ++live;
-        if (sg::NameWatchSettled(*kWatches[i].row, kWatches[i].tag)) ++settled;
-    }
-    if (live == kWatchCount) {
-        g_settled = true;
-        g_allLive = true;
-        UE_LOGI("cord_sync: the cord gates are live (connect, disconnect, the press, the release, the tick, the "
+    if (taken == kWatchCount)
+        UE_LOGI("cord_sync: the cord gates are registered (connect, disconnect, the press, the release, the tick, the "
                 "destroy)");
-    } else if (settled == kWatchCount) {
-        g_settled = true;
-        UE_LOGE("cord_sync: %d of %d cord gates are dead -- the cord lane is off, each peer's cord link stays its own",
-                kWatchCount - live, kWatchCount);
-    }
+    else
+        UE_LOGE("cord_sync: %d of %d cord gates were refused -- the cord lane is off, each peer's cord link stays its own",
+                kWatchCount - taken, kWatchCount);
 }
 
 }  // namespace coop::cord_sync::detail

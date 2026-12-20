@@ -59,10 +59,6 @@ constexpr uint64_t kReadyBoundMs = 240000;
 // How long a press of Apply, Back or Reset is given to fire its handler: a click completes on the frames after the release.
 constexpr uint64_t kButtonBoundMs = 3000;
 
-// The main menu's Settings button handler, as the engine reflects it.
-constexpr const wchar_t* kOpenHandler =
-    L"BndEvt__button_Settings_K2Node_ComponentBoundEvent_6_OnButtonClickedEvent__DelegateSignature";
-
 // How long a section is held still for its picture.
 constexpr uint64_t kShotHoldMs = 2000;
 
@@ -132,7 +128,7 @@ const char* StepWaits(Step s) {
     case Step::Shot:       return "a section to be scrolled into view for its picture";
     case Step::Settle:     return "the row to be scrolled into view and the posted pointer to be on its control";
     case Step::Down:       return "the button-down message to be posted";
-    case Step::Up:         return "the button-up message to be posted";
+    case Step::Up:         return "the button to read pressed, and the button-up message to be posted";
     case Step::AfterUp:    return "the tick after the button-up";
     case Step::WaitOpen:   return "the combo's list to open under the press";
     case Step::WaitPopup:  return "the click on the popup row to select an option or the list to close";
@@ -150,20 +146,19 @@ const char* StepWaits(Step s) {
     return "?";
 }
 
-enum class Mode { Off, Menu, Pause };
+enum class Mode { Off, Menu, Pause, Binds, BindsPause, Profile, Headers, Nameplates };
 
 Mode ModeNow() {
     static const Mode m = [] {
         const std::string v = CF::ResolveEnum(CR::rows::mod_settings_drill);
-        return v == "menu" ? Mode::Menu : v == "pause" ? Mode::Pause : Mode::Off;
+        return v == "menu" ? Mode::Menu : v == "pause" ? Mode::Pause : v == "binds" ? Mode::Binds
+             : v == "binds_pause" ? Mode::BindsPause : v == "profile" ? Mode::Profile : v == "headers" ? Mode::Headers
+             : v == "nameplates" ? Mode::Nameplates : Mode::Off;
     }();
     return m;
 }
 
-bool Red() {
-    static const bool s = CF::ResolveFlag(CR::rows::mod_settings_drill_red);
-    return s;
-}
+bool Red() { return RedNow() == RedArm::Back; }
 
 // Game thread only: OnFrameTail is the pump's.
 Step     g_step = Step::WaitReady;
@@ -258,11 +253,18 @@ void* Target(Leg l) {
     return NS::DonorField(MS::Screen(), ButtonMember(l));
 }
 
+// The widget a leg's press was aimed at, null when it was aimed at a point, which keeps no rect: the slider and the open popup.
+void* PressTarget(Leg leg) {
+    const bool aimedAtPoint = leg == Leg::Slider || (leg == Leg::Combo && combo::PopupOpen());
+    return aimedAtPoint ? nullptr : Target(leg);
+}
+
 // The picture of a section: its first row scrolled into view, the line the runner captures the window on, and then a hold with
 // nothing posted, so the frame it captures is still. The hold decides no verdict. True once every section has had its turn.
 bool ShotsTaken() {
-    static const CR::Row* const kFirst[] = {CR::rows::net_nick.row, CR::rows::voice_enabled.row, CR::rows::nameplate.row};
-    static const char* const kName[] = {"settings-multiplayer", "settings-voice", "settings-interface"};
+    static const CR::Row* const kFirst[] = {CR::rows::net_nick.row, CR::rows::ui_chat_peer_actions.row, CR::rows::voice_enabled.row,
+                                            CR::rows::ui_scale.row};
+    static const char* const kName[] = {"settings-profile", "settings-multiplayer", "settings-voice", "settings-interface"};
     constexpr int kShots = static_cast<int>(sizeof(kFirst) / sizeof(kFirst[0]));
     if (g_shotAt >= kShots) return true;
     if (g_shotHoldUntil != 0) {
@@ -410,26 +412,12 @@ bool InsideClient(Leg leg) {
     return true;
 }
 
-// The route to the screen is the game's own: the handler its Settings button is bound to, by the name the engine reflects (the
-// blueprint dump omits the K2Node_ part of it), which switches the page, starts the screen and records it as shown.
+// The route to the screen is the game's own: the event its Settings button is bound to (ui::mod_settings::PressSettings).
 bool CallOpenHandler() {
-    void* menu = g_menu.Get();
-    if (!menu) {
-        Finish(RV::Outcome::Invalid, "the main menu was destroyed before its Settings handler was called");
+    if (!ui::mod_settings::PressSettings(g_menu.Get())) {
+        Finish(RV::Outcome::Invalid, "the main menu's Settings button event was refused");
         return false;
     }
-    void* fn = R::FindFunction(R::ClassOf(menu), kOpenHandler);
-    if (!fn) {
-        Finish(RV::Outcome::Invalid, "the main menu's class has no function named as the Settings button's handler");
-        return false;
-    }
-    ue_wrap::ParamFrame f(fn);
-    if (!f.valid() || !ue_wrap::Call(menu, f)) {
-        Finish(RV::Outcome::Invalid, "the call of the main menu's Settings handler was refused");
-        return false;
-    }
-    UE_LOGI("%s: route=handler -- the main menu %p's Settings handler was called; the screen it shows is %p", kTag, menu,
-            NS::DonorField(menu, L"umg_settings"));
     return true;
 }
 
@@ -524,7 +512,7 @@ void Tick() {
         }
         if (row && !popup) {
             const char* why = "";
-            const Pace pace = scroll::ToTop(w, g_scrolled, LegName(leg), why);
+            const Pace pace = scroll::ToTop(MS::Scroll(), w, g_scrolled, LegName(leg), why);
             if (pace == Pace::Invalid) Finish(RV::Outcome::Invalid, why);
             if (pace != Pace::Done) return;
         }
@@ -555,18 +543,23 @@ void Tick() {
 
     case Step::Down: {
         StartLeg(leg);
-        // The slider and the open popup were aimed at a point, which keeps no rect; every other leg at its widget.
-        const bool aimedAtPoint = leg == Leg::Slider || (leg == Leg::Combo && combo::PopupOpen());
-        switch (PC::PostDown(g_aim, aimedAtPoint ? nullptr : Target(leg))) {
+        switch (PC::PostDown(g_aim, PressTarget(leg))) {
         case PC::Pressed::Sent:     break;
         case PC::Pressed::Moved:    Go(Step::Settle); return;
         case PC::Pressed::NoWindow: Finish(RV::Outcome::Invalid, "the game window was not found to post to"); return;
         }
-        Go(Step::Up);  // the up is posted next tick: the game reads posted messages, never the button state
+        Go(Step::Up);  // the up is posted once a button reads pressed: a press Slate did not take is aimed and posted again
         return;
     }
 
     case Step::Up:
+        // A leg whose control is no UButton (a slider, a combo, a text row) has no press state: AwaitPress lets it through.
+        switch (PC::AwaitPress(g_aim, PressTarget(leg), LegName(leg))) {
+        case PC::Landing::Wait:   return;
+        case PC::Landing::Lost:   Go(Step::Settle); return;
+        case PC::Landing::GaveUp: Finish(RV::Outcome::Invalid, PC::kNeverPressedText); return;
+        case PC::Landing::Landed: break;
+        }
         if (!PC::PostUp(g_aim)) {
             Finish(RV::Outcome::Invalid, "the game window was not found to post to");
             return;
@@ -736,7 +729,33 @@ void OnFrameTail() {
         detail::pause::OnFrameTail();
         return;
     }
+    if (mode == Mode::Binds || mode == Mode::BindsPause) {
+        detail::binds::OnFrameTail(mode == Mode::BindsPause);
+        return;
+    }
+    if (mode == Mode::Profile) {
+        detail::profile::OnFrameTail();
+        return;
+    }
+    if (mode == Mode::Headers) {
+        detail::headers::OnFrameTail();
+        return;
+    }
+    if (mode == Mode::Nameplates) {
+        detail::nameplates::OnFrameTail();
+        return;
+    }
     Tick();
 }
+
+namespace detail {
+RedArm RedNow() {
+    static const RedArm r = [] {
+        const std::string v = CF::ResolveEnum(CR::rows::mod_settings_drill_red);
+        return v == "back" ? RedArm::Back : v == "binds" ? RedArm::Binds : v == "escape" ? RedArm::Escape : RedArm::Off;
+    }();
+    return r;
+}
+}  // namespace detail
 
 }  // namespace coop::dev::mod_settings_drill

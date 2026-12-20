@@ -1,19 +1,21 @@
-// coop/player/skin_registry.h -- the installed body-skin catalog behind the F1 browser.
+// coop/player/skin_registry.h -- the installed body-skin catalog behind the Settings > Multiplayer: Profile section.
 //
 // Three sources, one namespace: "dr_kel" (entry 0) is the native stock body and loads
 // no asset; the builtin skins are the game's own kerfurOmegaV1_Skeleton bodies, addressed
 // by game asset path, so no pak is needed; converter paks under LogicMods carry the rest,
 // a single-skin pak's stem being both the skin name and the package name the runtime
 // loads. A BUNDLE pak carries several skins, and since assets are addressed by their
-// internal paths its filename says nothing: kSkinBundles maps a stem to its members.
+// internal paths its filename says nothing: kSkinBundles maps a stem to its members. A skin's
+// picture is not read from a file beside the pak: ui/skin_thumbs shoots it from the preview mannequin.
 //
-// The catalog half is filesystem only and Entries() has one caller, the UI on the render
-// thread, which is what makes the absence of a lock correct. The usability half loads
-// assets, so it is game-thread-only with storage of its own. A skin name is both a
-// LoadObject path component and a wire field, so ONE rule validates it everywhere.
+// The catalog half is filesystem only and Entries() has game-thread callers only (the Profile
+// section and the dev skin_thumb_probe), which is what makes the absence of a lock correct. The
+// usability half loads assets, so it is game-thread-only with storage of its own.
+// A skin name is both a LoadObject path component and a wire field, so ONE rule validates it everywhere.
 
 #pragma once
 
+#include <cstdint>
 #include <string>
 #include <vector>
 
@@ -45,8 +47,9 @@ inline constexpr const char* kNativeSkinName = "dr_kel";
 std::string PickRandomStarterSkin();
 
 struct SkinEntry {
-    std::string  name;         // the SKIN name = package name = wire name (a single-skin
-                               // pak's stem, or a bundle member -- never a bundle's stem)
+    std::string name;   // the SKIN name = package name = wire name (a single-skin
+                        // pak's stem, or a bundle member -- never a bundle's stem)
+    uint64_t stamp = 0; // PakStamp's value, read once when the catalog was scanned
 };
 
 // Does a skin's mesh actually EXIST on this machine? A pak is not a skin: the scan offers
@@ -55,29 +58,33 @@ struct SkinEntry {
 // which diverged every peer to the native body while the local one silently kept the skin it
 // already wore.
 //
-// THE VERDICT IS NOT A FIELD ON `SkinEntry`, and that is the whole design. Only the game
-// thread may ask the engine, and `Entries()` is render-thread-only by the rule above, so a
-// verdict living in the catalog would mean the game thread reading `e.name` and writing
-// `e.usable` in a vector the panel can `clear()` and reallocate under it -- a heap
-// use-after-free one Refresh click wide. So nothing is shared: NAMES travel render -> game
-// BY VALUE, once per scan, and VERDICTS travel game -> render through a small store of their
-// own, leaving Entries()'s single-caller discipline untouched.
+// THE VERDICT IS NOT A FIELD ON `SkinEntry`, and that is the whole design: a rescan
+// `clear()`s and reallocates the catalog, so a verdict kept in it would be written through a
+// vector that moves. NAMES go to the judge BY VALUE, once per scan, and VERDICTS come back
+// through a small store of their own.
 enum class Usable : uint8_t { Unknown, Yes, No };
 
-// RENDER THREAD (the panel), after a scan: hand the game thread the names to judge. Copies.
+// GAME THREAD. After a scan: hand the judge (ResolvePending) the names to ask about. Copies.
 void RequestUsabilityScan(std::vector<std::string> names);
 
 // GAME THREAD. Answer at most `budget` outstanding names. Cheap and self-limiting: each name
-// is asked once per scan and the engine caches the load.
+// is asked once per scan and the engine caches the load. Its one caller is the Profile section's
+// tick, while the section is on screen (the dev skin probe asks for its own scan).
 void ResolvePending(int budget);
 
-// Either thread. `Unknown` means NOT YET ASKED -- never "bad"; a caller that hides Unknown
+// GAME THREAD. `Unknown` means NOT YET ASKED -- never "bad"; a caller that hides Unknown
 // would blank the picker for the first frames after a scan.
 Usable UsabilityOf(const std::string& name);
 
 // [A-Za-z0-9_-], 1..48 chars. Boundary rule for ini reads, wire receives and
 // pak-dir scans alike.
 bool IsValidSkinName(const std::string& name);
+
+// A number that changes when the pak providing a skin does (its last-write time and size, mixed): the key a picture of the skin
+// is kept under. 0 for the stock body and the builtin skins, which have no pak, for a name no pak provides, and for a pak that
+// cannot be read. Read from the catalog (the stamp taken when it was scanned, so a rescan is what notices a changed pak); touches
+// no filesystem unless the catalog was never scanned. GAME THREAD.
+uint64_t PakStamp(const std::string& name);
 
 // Builtin skins: skin name -> the full game object path of a body mesh on the
 // player-compatible kerfurOmegaV1_Skeleton rig -- the rig our converter template
@@ -89,8 +96,8 @@ const wchar_t* BuiltinSkinPath(const std::string& name);
 // installed paks provide -- one entry per single-skin pak's stem, or one entry per
 // MEMBER for a bundle pak (invalid stems skipped + logged; a pak shadowing a builtin
 // name is skipped -- builtins win). Scans every LogicMods subfolder. First call scans;
-// rescan=true re-scans (the browser's Refresh / tab open). RENDER-THREAD ONLY
-// (the F1 browser); other threads use names, not the catalog.
+// rescan=true re-scans (the Profile section's showing). GAME THREAD ONLY;
+// other threads use names, not the catalog.
 const std::vector<SkinEntry>& Entries(bool rescan = false);
 
 }  // namespace coop::skins

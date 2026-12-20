@@ -27,6 +27,7 @@
 #include "coop/player/remote_player.h"
 #include "coop/text/utf8_codec.h"
 #include "coop/player/roster_ledger.h"
+#include "coop/session/player_prefs_wire.h"
 #include "ue_wrap/core/hot_path_guard.h"
 #include "ue_wrap/core/log.h"
 
@@ -37,32 +38,16 @@
 #include <vector>
 
 namespace coop::player_handshake {
-namespace {
-
-// The minimum payload: slot, playerNo, eid, link kind, ping, the occupancy's context and an empty
-// nick length. The connection facts and the context widened the fixed prefix rather than the tail:
-// the tail's offset arithmetic lives inside the declared block, which is skipped for exactly the
-// host row and the receiver's own row, the two rows this lane exists to populate.
-constexpr size_t kRosterRowMinLen = 1 + 2 + 4 + 1 + 2 + 1 + 1;
-constexpr size_t kRosterRowPrefixLen = 1 + 2 + 4 + 1 + 2 + 1;  // where the nick field starts
-
-// The drop-empty-rows dev flag; latched, since a fault injection switchable mid-session would
-// make a failure unattributable.
-bool DropEmptyRowsForTest() {
-    static const bool s =
-        coop::config::ResolveFlag(::coop::config_registry::rows::roster_drop_empty_rows);
-    return s;
-}
 
 // A RosterRow payload describing peer `slot`, parsed field by field like the Join: slot u8,
 // playerNo u16, eid u32, link kind u8, ping i16, the occupancy's context u8 (the number the host's
 // relay stamps; coop/net/origin_context), a length-prefixed UTF-8 nick, a length-prefixed skin, the
-// prefs flags, and the colour field.
+// prefs flags, and the colour field. Shared through player_handshake_detail.h for the boot selftest.
 std::vector<uint8_t> BuildRosterRowPayload(uint8_t slot, uint16_t playerNo, uint32_t eid,
                                            coop::net::LinkKind linkKind, int16_t pingMs,
                                            uint8_t originContext, const std::wstring& nick,
                                            const std::string& skin,
-                                           uint8_t prefsFlags) {
+                                           uint8_t prefsFlags, uint32_t packedColor) {
     std::vector<uint8_t> out;
     out.resize(kRosterRowPrefixLen);  // not-name-text: a wire row prefix, in bytes
     out[0] = slot;
@@ -81,8 +66,18 @@ std::vector<uint8_t> BuildRosterRowPayload(uint8_t slot, uint16_t playerNo, uint
     AppendSkinField(out, skin);
     if (skin_outfit::DrillDisables("join")) out.back() = 0;
     out.push_back(prefsFlags);
-    AppendNickColorField(out, coop::nick_color::PackedForSlot(slot));
+    AppendNickColorField(out, packedColor);
     return out;
+}
+
+namespace {
+
+// The drop-empty-rows dev flag; latched, since a fault injection switchable mid-session would
+// make a failure unattributable.
+bool DropEmptyRowsForTest() {
+    static const bool s =
+        coop::config::ResolveFlag(::coop::config_registry::rows::roster_drop_empty_rows);
+    return s;
 }
 
 // The row describing `slot` as the host knows it. An empty slot still produces a row, with
@@ -91,7 +86,8 @@ std::vector<uint8_t> BuildRowForSlot(int slot) {
     const coop::roster_ledger::Row& row = coop::roster_ledger::Get(slot);
     if (!row.occupied())
         return BuildRosterRowPayload(static_cast<uint8_t>(slot), 0, 0,
-                                     coop::net::LinkKind::Unknown, -1, 0, L"", "", 0);
+                                     coop::net::LinkKind::Unknown, -1, 0, L"", "", 0,
+                                     coop::nick_color::PackedForSlot(slot));
 
     // The eid is the peer's mirror Player Element on the host. A row about slot 0 carries the 0
     // sentinel: the host's own eid reaches a client through AssignPeerSlot, and two authors for
@@ -104,7 +100,8 @@ std::vector<uint8_t> BuildRowForSlot(int slot) {
     }
     return BuildRosterRowPayload(static_cast<uint8_t>(slot), row.playerNo, eid,
                                  row.linkKind, row.pingMs, row.originContext,
-                                 row.nick, row.skin, PrefsFlagsForSlot(slot));
+                                 row.nick, row.skin, PrefsFlagsForSlot(slot),
+                                 coop::nick_color::PackedForSlot(slot));
 }
 
 void SendRowTo(net::Session& session, int toSlot, int describedSlot) {
@@ -239,8 +236,16 @@ namespace {
 // Apply one row, idempotently: every store is conditioned on a change and every edge effect
 // on a change or a latch, because the pulse delivers the same row over and over.
 bool ApplyRosterRow(net::Session& session, const uint8_t* payload, size_t payloadLen) {
-    if (payloadLen < kRosterRowMinLen) {
-        UE_LOGW("roster: row payload %zu B too short -- dropping", payloadLen);
+    if (payloadLen < kRosterRowPrefixLen) {
+        RefuseRosterRow("size");
+        return true;
+    }
+    // The row's tail is a fixed layout its one builder writes in full, so a row whose lengths lie, whose end is not its
+    // payload's end, whose prefs byte has an unknown bit or whose colour flag is over 1 is refused whole here, before any
+    // field is applied. What follows reads the tail as that layout, with no length left to doubt.
+    const size_t tailLen = payloadLen - kRosterRowPrefixLen;
+    if (const char* why = coop::player_prefs_wire::CheckRosterTail(payload + kRosterRowPrefixLen, tailLen)) {
+        RefuseRosterRow(why);
         return true;
     }
     const uint8_t describedSlot = payload[0];
@@ -253,7 +258,6 @@ bool ApplyRosterRow(net::Session& session, const uint8_t* payload, size_t payloa
     std::memcpy(&pingMs, payload + 8, 2);
     const uint8_t originContext = payload[10];
     const uint8_t* nickStart = payload + kRosterRowPrefixLen;
-    const size_t nickRemaining = payloadLen - kRosterRowPrefixLen;
 
     if (describedSlot >= net::kMaxPeers) {
         UE_LOGW("roster: row slot=%u out of range -- dropping",
@@ -297,14 +301,9 @@ bool ApplyRosterRow(net::Session& session, const uint8_t* payload, size_t payloa
 
     // The nick.
     std::wstring nick = coop::roster_ledger::Get(describedSlot).nick;
-    size_t nickFieldLen = 0;
-    if (nickRemaining > 0) {
-        const int len = nickStart[0];
-        if (1 + len <= static_cast<int>(nickRemaining)) {
-            nickFieldLen = 1 + static_cast<size_t>(len);
-            if (len > 0) nick = FromUtf8(nickStart + 1, len);
-        }
-    }
+    const size_t nickLen = nickStart[0];
+    const size_t nickFieldLen = 1 + nickLen;
+    if (nickLen > 0) nick = FromUtf8(nickStart + 1, static_cast<int>(nickLen));
     // An empty nick means not known yet, not called nothing. The host installs a row the moment a
     // slot is ready, before that peer's Join carries its name, so the first row about a joiner
     // legitimately has no nick; running the sanitizer on it would mint the placeholder and store
@@ -345,23 +344,18 @@ bool ApplyRosterRow(net::Session& session, const uint8_t* payload, size_t payloa
 
     // The declared display fields: skin, prefs, colour.
     if (applyDeclared) {
-        size_t skinFieldLen = 0;
-        if (nickFieldLen > 0 && nickFieldLen < nickRemaining) {
-            std::string skin;
-            skinFieldLen = ParseSkinField(nickStart + nickFieldLen,
-                                          nickRemaining - nickFieldLen, &skin);
-            if (skinFieldLen > 0 && !skin.empty())
-                StoreSkinForSlot(describedSlot, std::move(skin));  // itself change-gated
-            else if (skinFieldLen > 2)
-                UE_LOGW("handshake: peer sent an invalid skin or outfit (%zu bytes) -- ignored", skinFieldLen);
-        }
-        if (skinFieldLen > 0 && nickFieldLen + skinFieldLen < nickRemaining) {
-            StorePrefsFlagsForSlot(describedSlot, nickStart[nickFieldLen + skinFieldLen]);
-            const size_t colorOff = nickFieldLen + skinFieldLen + 1;
-            if (colorOff < nickRemaining)
-                ParseNickColorField(nickStart + colorOff, nickRemaining - colorOff,
-                                    describedSlot);
-        }
+        // [u8 skinlen][skin][u8 outfit][u8 prefs][u8 has][r][g][b], the rest of the checked tail.
+        const size_t skinOff = nickFieldLen;
+        const size_t tailRemaining = tailLen - skinOff;
+        std::string skin;
+        const size_t skinFieldLen = ParseSkinField(nickStart + skinOff, tailRemaining, &skin);
+        if (!skin.empty())
+            StoreSkinForSlot(describedSlot, std::move(skin));  // itself change-gated
+        else if (skinFieldLen > 2)
+            UE_LOGW("handshake: peer sent an invalid skin or outfit (%zu bytes) -- ignored", skinFieldLen - 2);
+        const size_t prefsOff = skinOff + skinFieldLen;
+        StorePrefsFlagsForSlot(describedSlot, nickStart[prefsOff]);
+        ParseNickColorField(nickStart + prefsOff + 1, tailLen - prefsOff - 1, describedSlot);
     }
     (void)session;
     return true;

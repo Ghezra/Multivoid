@@ -22,6 +22,8 @@
 #include "coop/dev/load_reroll_watch.h"
 #include "coop/dev/join_abort_drill.h"
 #include "coop/dev/rehost_rejoin.h"
+#include "coop/dev/solo_tilde_drill.h"
+#include "coop/input/clipboard.h"
 #include "coop/dev/restore_vitals.h"
 #include "coop/dispatch/event_feed.h"
 #include "coop/items/hotbar_icon_edge.h"
@@ -29,6 +31,7 @@
 #include "coop/moderation/ban_list.h"
 #include "coop/moderation/moderation.h"
 #include "coop/moderation/seen_players.h"
+#include "coop/net/announce_facts.h"  // the lobby's facts: wired to the heartbeat, begun with a host session
 #include "coop/net/session.h"
 #include "coop/permissions/permission_host.h"
 #include "coop/player/movement_ledger.h"
@@ -43,6 +46,7 @@
 #include "coop/save/save_guard.h"
 #include "coop/save/save_transfer.h"
 #include "coop/session/join_beacon.h"
+#include "coop/session/host_state.h"
 #include "coop/session/join_progress.h"
 #include "coop/session/local_grants.h"
 #include "coop/session/net_pump.h"
@@ -59,9 +63,8 @@
 #include "coop/props/fireext_thrust_sync.h"
 #include "coop/interactables/woodchipper_gate.h"
 #include "coop/world/spawn_authority.h"
-#include "ui/server_browser.h"
 #include "coop/net/end_reason.h"  // the named reason a join that reached the world load ends on
-#include "ui/server_browser_surface.h"  // WHICH browser this session uses
+#include "ui/server_browser_surface.h"  // the browser's one door
 #include "ue_wrap/engine/engine.h"
 #include "ue_wrap/engine/world_identity.h"
 #include "ue_wrap/core/game_thread.h"
@@ -159,8 +162,8 @@ bool StartCoopSession(const coop::net::Config& netCfg, coop::net::Refusal* why) 
     }
     // Refused before anything is wired, under a code the player can read, as Session::Start refuses
     // what the ICE policy refuses: the backstop for a door that starts a session directly (the env and
-    // dev boots); every join and host action has refused already (coop/session/session_manager.h).
-    if (const coop::net::Refusal r = coop::session_manager::SubstrateRefusal();
+    // dev boots); every join and host action has refused already (coop/session/host_state.h).
+    if (const coop::net::Refusal r = coop::host_state::SubstrateRefusal();
         r.code != coop::net::EndReason::None) {
         UE_LOGW("harness: refusing to start a session -- [%s] %s (%s)", coop::net::Describe(r.code).id,
                 coop::net::Describe(r.code).text, r.detail.c_str());
@@ -225,6 +228,9 @@ bool StartCoopSession(const coop::net::Config& netCfg, coop::net::Refusal* why) 
     // by class and name, so no pile runs a morph unjudged. Idempotent across Stop/Start.
     coop::trash_morph_gate::Install(&g_session);
     if (netCfg.role == coop::net::Role::Host) {
+        // The lobby's facts begin empty and read: before the session can seat anyone, so the ledger's first
+        // transition (the host's own row) is taken.
+        coop::net::announce_facts::BeginHosting();
         // Snapshot the canonical save before coop injects state (host only; clients are
         // save-blocked); synchronous, so it completes before Start.
         coop::save_guard::BackupSaveOnSessionStart();
@@ -246,6 +252,8 @@ bool StartCoopSession(const coop::net::Config& netCfg, coop::net::Refusal* why) 
     // loading screen is browser-join only; the env and autotest client boot reaches this function
     // directly and shows nothing.
     const bool ok = g_session.Start(netCfg, coop::session_hooks::Game(netCfg.role), why);
+    // The host's session listens: the master checks its row from the beat this asks for.
+    if (ok && netCfg.role == coop::net::Role::Host) coop::net::announce_facts::SetLobbyStarted(true);
     // A session that never ran never stops, so the stop listener will not end its layer; a Start
     // refused because a session already runs must not end that one's.
     if (!ok && !g_session.running()) coop::server_settings_sync::OnSessionEnd();
@@ -258,7 +266,7 @@ bool StartCoopSession(const coop::net::Config& netCfg, coop::net::Refusal* why) 
     return ok;
 }
 
-// The main loop on the TimelineThread. Each tick: with no session running, poll session_manager
+// The main loop on the TimelineThread. Each tick: with no session running, poll host_state
 // for a browser-initiated start and boot it here (Start and the save backup must not run on the
 // game thread); post the per-tick pump; ~2 s stats while running. One loop for the env "play"
 // path and the native menu path.
@@ -267,7 +275,7 @@ namespace {
 // The lobby's live player count for the heartbeat, on the announcer's worker thread, so atomics
 // only: running() and connectedPeerCount() (the peerConns_ and ready arrays); g_session is
 // process-lifetime. Not role(), a plain field, and only a host announces. +1 is the host itself;
-// before the session starts (the lobby is announced while the world loads) 1 is the honest
+// before the session starts (the lobby is announced first) 1 is the honest
 // answer. A joiner is undercounted for its admission round trip (the pending band holds no seat),
 // invisible at a 30 s cadence.
 int LobbyPlayerCount() {
@@ -369,6 +377,8 @@ void StartMenuModeJoin_(const coop::net::Config& cfg) {
 void InstallLobbyHeartbeatSources() {
     coop::session_manager::SetPlayerCountSource(&LobbyPlayerCount);
     coop::session_manager::SetLinksSource(&LobbyLinkCounts);
+    coop::session_manager::SetFactsSource(&coop::net::announce_facts::Copy, &coop::net::announce_facts::RequestRead);
+    coop::net::announce_facts::SetBeatRequester(&coop::session_manager::RequestLobbyBeat);
 }
 
 bool EndClientSession(const char* why) {
@@ -470,9 +480,6 @@ void RunPlayLoop(bool bootedIntoGameplay) {
                     UE_LOGE("harness: the owed-end teardown FAULTED before a new start -- coop state "
                             "left half-cleared; the faulting module's dump names it");
             }
-            // The save picker: load the chosen world (or create the save), then host; blocks until
-            // done, a no-op if nothing is queued. It waits while a client join leaves this world.
-            if (!harness::join_leave::Active()) harness::world_boot::DriveHostBootIfPending();
             // Browser Join / Direct connect: start immediately on the current world, or, for a client join
             // that starts inside a world, once join_leave has left it for the menu. A return to the menu
             // after a client session's end is stepped here too, and a start waits for it.
@@ -499,17 +506,28 @@ void RunPlayLoop(bool bootedIntoGameplay) {
                 // begin a return, and a pending start must not reach join_leave::Begin over it.
                 bool started = false;
                 coop::net::Config pending;
+                uint32_t pendingGeneration = 0;
                 if (!harness::join_leave::Active() && !g_session.running() &&
-                    coop::session_manager::TakePendingStart(pending)) {
+                    coop::host_state::TakePendingStart(pending, &pendingGeneration)) {
                     // The stale-start guard: a browser client join raises join_progress at the
                     // click, and the master round trip can QueueStart after the player cancelled; a
                     // start whose join is no longer Active is discarded rather than ghost-started.
-                    // A host start carries no join_progress and always proceeds.
                     if (pending.role == coop::net::Role::Client && !coop::join_progress::Active()) {
                         UE_LOGI("harness: discarding stale browser client start -- join no longer active (cancelled/failed)");
+                    } else if (pending.role == coop::net::Role::Host && pendingGeneration != 0 &&
+                               (ue_wrap::world_identity::Generation() != pendingGeneration ||
+                                ue_wrap::world_identity::CurrentWorldKind() != ue_wrap::world_identity::WorldKind::Gameplay)) {
+                        // A host start is made for one world and its announce takes seconds: a player who quit or loaded
+                        // elsewhere meanwhile must not have a session started in the world they went to. Its lobby ends.
+                        UE_LOGI("harness: discarding stale host start -- the world it was made for is gone (gen %u, now %u)",
+                                pendingGeneration, ue_wrap::world_identity::Generation());
+                        coop::host_state::EndHostedLobby();
+                        coop::host_notice::SayCancelled();
                     } else {
                         started = true;
-                        UE_LOGI("harness: browser-initiated coop session");
+                        // A queued host start is the browser's host or the env host after its announce answered.
+                        UE_LOGI(pending.role == coop::net::Role::Client ? "harness: browser-initiated coop session"
+                                                                        : "harness: queued host session start");
                         coop::net::Refusal why{coop::net::EndReason::CouldNotStart, {}};
                         // The menu-mode client join: connect at the menu, download the host's save,
                         // load that world, then net_pump announces world-ready and the host
@@ -530,10 +548,18 @@ void RunPlayLoop(bool bootedIntoGameplay) {
                             !(bootedIntoGameplay && InGameplayWorld())) {
                             if (!harness::join_leave::Begin(pending)) StartMenuModeJoin_(pending);
                         } else if (!StartCoopSession(pending, &why)) {
-                            // A client standing in its own booted world gets the notice,
-                            // and the abort drain clears the cover: never a browser over
-                            // gameplay. A host start here is only logged, by Start.
-                            coop::join_progress::Fail(why.code, why.detail);
+                            if (pending.role == coop::net::Role::Host) {
+                                // The start was refused or failed (a busy port, this build's substrate, the ICE policy): the
+                                // player is told why, the lobby it announced is withdrawn so no phantom listing stays, and the
+                                // world stays single player.
+                                coop::host_notice::SayCouldNotStart(why);
+                                coop::host_state::EndHostedLobby();
+                            } else {
+                                // A client standing in its own booted world gets the notice,
+                                // and the abort drain clears the cover: never a browser over
+                                // gameplay.
+                                coop::join_progress::Fail(why.code, why.detail);
+                            }
                         }
                     }
                 }
@@ -552,7 +578,7 @@ void RunPlayLoop(bool bootedIntoGameplay) {
         // on the TimelineThread.
         if (wasRunning && wasHostSession && !running && !coop::shutdown::IsShuttingDown()) {
             UE_LOGI("harness: host session ended -- delisting the lobby");
-            coop::session_manager::EndHostedLobby();
+            coop::host_state::EndHostedLobby();
         }
         wasRunning = running;
         if (running) wasHostSession = (g_session.role() == coop::net::Role::Host);
@@ -565,6 +591,8 @@ void RunPlayLoop(bool bootedIntoGameplay) {
             const bool inGameplayWorld = InGameplayWorld();
             harness::compat_boot::RefreshIfScansMoved();  // a scan decided since the boot's report
             if (inGameplayWorld) StartCompatChecksOnce();
+            // [dev] The solo tilde drill, in a world with or without a session; a latched flag read when off.
+            coop::dev::solo_tilde_drill::Tick(running ? &g_session : nullptr);
             if (running) {
                 coop::net_pump::Tick(g_session);
             } else {
@@ -607,6 +635,8 @@ void RunPlayLoop(bool bootedIntoGameplay) {
             if (running || inGameplayWorld) {
                 coop::roster::Refresh();
             }
+            // The copied join code's label and clear clocks: one compare while none is pending.
+            coop::input::clipboard::Tick();
             // Always: the tail every composite runs, the menu-mode join's included.
             harness::pump::TickFrameTail();
         });

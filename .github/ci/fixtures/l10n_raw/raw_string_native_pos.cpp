@@ -7,7 +7,7 @@ inline constexpr HC::Answer kWho[1] = {
 };
 void Build(void* panel, void* col, void* shell, void* footRow, void* donor) {
     NS::AddText(panel, L"Password", 16, kAccent, NS::kJustLeft, 0.f);
-    NS::BuildButton(footRow, donor, L"Back", NS::kBtnFontPx);
+    NS::BuildButton(footRow, donor, L"Back", NS::kFooterBtnPx);
     SetStatus(L"Busy -- another host or join is already starting.", kBad);
     SetText(g_recap, L"Master server: " + Widen(g_master), kDim);
     SectionBody(col, L"Your session:");
@@ -15,5 +15,5 @@ void Build(void* panel, void* col, void* shell, void* footRow, void* donor) {
     NS::BuildWindowShell(shell, 600.f, 400.f, L"Session settings", out);
     SetStatus(Widen(std::string("Host failed: ") + info.text), kBad);
     E::InjectCanvasButton(buttonStart, L"Multiplayer", &btn);
-    sm::SetHostStatus("Hosting started", sm::HostStatusKind::Info);
+    coop::host_notice::Say("Hosting started", coop::host_state::HostStatusKind::Info);
 }

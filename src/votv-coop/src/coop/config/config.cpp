@@ -61,7 +61,7 @@ std::string ReadEnv(const char* name) {
 
 std::string ReadScenario() {
     // The test-launch signal is the process-scoped VOTVCOOP_SCENARIO (set by the test launcher); a
-    // native launch inherits none and boots to VOTV's own main menu, where the MULTIPLAYER button
+    // native launch inherits none and boots to VOTV's own main menu, where the Join a game button
     // drives coop. No on-disk fallback: a scenario file a launcher wrote into the game dir once
     // survived and auto-loaded the next native launch into gameplay; a per-launch mode needs a
     // per-launch signal.
@@ -250,6 +250,8 @@ static void FillP2PFields(coop::net::Config& c) {
     // (coop/net/session_start.cpp): which master is chosen is the net layer's to say, not config's.
     c.signalingUrl = ResolveString(config_registry::rows::net_signaling);
     c.signalingToken = ResolveString(config_registry::rows::net_signaling_token);
+    c.signalingOrigin = coop::net::online_services::Origin::Typed;   // what the player wrote is their own consent
+    c.usesOnlineServices = false;
 
     // This peer's own signaling identity is not configured: it is the install's durable public key
     // (peer_identity::LocalIdentityString), unique by construction, so the name collision the old
@@ -318,7 +320,7 @@ coop::net::Config ReadNetConfig(bool& enabled) {
     if (c.role == coop::net::Role::Host) {
         if (ResolveFlag(config_registry::rows::net_lobby_locked)) {
             c.lobbyPassword = ResolveString(config_registry::rows::net_lobby_password);
-            // The same downgrade HostWithSave does: a lock with no secret cannot be enforced, and
+            // The same downgrade StartHostingWorld does: a lock with no secret cannot be enforced, and
             // locked=1 with an empty password produced a host that required a password while
             // announcing itself open, on the lane where nobody is at a screen to notice.
             if (c.lobbyPassword.empty())

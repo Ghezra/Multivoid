@@ -8,6 +8,12 @@ use to traverse NAT, with a TURN server as the fallback path. What they know and
 how a host lists itself, how a client joins through them, and what a self-hoster runs. Nothing
 here ships inside the mod.
 
+A player's game contacts neither service until they turn on Online services (`net.online_services`,
+Settings > Multiplayer: General), which is off by default. With it off the Public master, its relay and its
+update and thanks checks are never asked; a Custom master or an address the player typed is their
+own choice and still works, and a session already running keeps its connections until it ends
+(`coop/net/online_services`).
+
 ## How it works
 
 ### Two binaries
@@ -29,7 +35,11 @@ relayed, direct, on a LAN) and whether it is listed, can flip its listing, and l
 lobby that misses three heartbeats is reaped, so a killed host disappears from the browser within a
 minute and a half (`coop/net/lobby_announcer`). If the master forgets a lobby -- a restart, a
 lapse -- it answers the next heartbeat "unknown session", and the host announces the same game
-again. A client fetches the list for its
+again. A lobby is shown in the list only once the master has reached its host: a Direct host's
+address answers a challenge the master sends it, and an Automatic host's key is registered with
+the signaling relay, which the master asks (`server/src/lobby/reach.rs`); a lobby that
+is not reached is not shown and expires after a few minutes; a join by id to a lobby its host
+hides is answered as an unknown id. [?] A client fetches the list for its
 version and, on a join, asks the master for the way to dial the host: the credentials, both
 identities and the ICE configuration (`coop/net/lobby_client`). For a brokered lobby that
 includes short-lived TURN credentials the master mints from a shared secret, the same recipe the
@@ -86,7 +96,8 @@ lists addresses the guard never limits, the pools' caps still applying).
 
 ### Direct and brokered
 
-A host is reachable one of two ways (`coop/session/host_mode`). Direct is a listen on a port,
+A host is reachable one of two ways, chosen in the Host this game window and read where the session starts
+(`coop/session/host_start`, the topology of its `net::Config`). Direct is a listen on a port,
 reached over a LAN or a forwarded port; it may be listed or not, and an unlisted direct host
 makes no master call at all. Brokered is a peer-to-peer session through NAT traversal, where the
 master is the only rendezvous: the signaling relay carries the candidates and the TURN server
@@ -102,7 +113,7 @@ host's address, since a direct listen has no candidates to choose. Any other val
 `multivoid.ini` that cannot be read (unless the environment twin `VOTVCOOP_NET_ICE` sets a valid
 value, which answers first), refuse every brokered session and every direct join rather than fall
 back to `all`. Each refusal is decided when the session starts, under its own code
-(`MV-J28`..`MV-J30`); a host from the hosting window is told before its world loads.
+(`MV-J28`..`MV-J30`); a host from the Host this game window is told before its world loads.
 
 ### The signaling relay
 
@@ -147,9 +158,44 @@ locally for a scripted run, and serves a synthetic lobby list to the browser in 
 | `/v1/host/challenge` | the host | a POST with body `{}`, answered with a 64-hex `nonce` that the master can re-derive and so stores nothing for (its expiry, random bytes and an HMAC over the caller's address): single use, alive about 30 s, bound to the caller's address, counted in its own rate class |
 | `/v1/host`, `/v1/heartbeat`, `/v1/visibility`, `/v1/leave` | the host | the announce, which carries the host's build claim (`build_sha`, `build_key`, `build_sig`, optional), the game build it runs (`game_build`, refused unless of its shape), `listed`, and the lobby proof (`nonce` from the challenge, `proof`: the host's signature over the tag `multivoid-lobby-announce-v1`, its identity, the nonce and the master's name); a build that signs is refused without a valid proof (`409 proof-required`), a proof that is present must verify (`400 bad-proof`), a nonce that is spent, expired, another master's or another address's is `410 nonce-expired`, a build below the master's configured floor is `403 build-too-old`, an identity the operator listed in `COOP_BLOCKED_IDENTITIES` is `403 blocked`; a valid proof marks the row proved, and a proved announce for a key already listed replaces that row; the keepalive with players, their links, listing and the TURN credential the host holds, answered with its renewal; the listing flip; the leave |
 | `/v1/lobbies`, `/v1/join` | the client | the list (its own rate class, 120 a minute per address), each row with the host's `identity` (its key) and `proved` (whether the host signed for it), one word for how its players reach the host (relay, direct, lan, or none before anyone has joined) and the counts behind it, and `build_sha`, `build_key` and `build_sig`: the host's own claim of its build, recorded as sent: a field of the wrong type reads as none (no hash, key 0, an empty signature), and a claim whose hash, key and signature do not fit together is dropped with one log line (the master verifies nothing about the build claim); the dialing information for a lobby |
+| `/v1/join` by `code`, `/v1/code/renew` | the client; the host | every create is answered with a join `code` and its `codeTag` (a tag the master signs with `COOP_CODE_SECRET`, which the host sends back after a restart so its code survives); the code is in no list, detail or find. `/v1/join {"code"}` answers as a join by id and also for a hidden row; it has its own limits (10 a minute per address, and `COOP_JOIN_CODE_MISS_PER_MIN` codes that match nothing for the whole master), and the master logs no character of a code. `/v1/code/renew` draws the host a new code and ends the old one. [?] |
 | `/v1/latest`, `/healthz` | the client; an operator | the newest release per game version (`games`, from `COOP_LATEST_GAMES`), with the 0.9.0n entry as the `proto`/`mod` older clients read; liveness |
 | `/v1/thanks` | the client, on opening the browser | the thanks list's text |
 | the signaling lines | both peers | the greeting, the challenge and its proof, the forwarded candidates |
+
+### What a hosted game tells the server list
+
+What a game sends while it is hosted, whether it is shown in the browser (listed) or not (hidden). The create is sent once when hosting
+starts, and again if the server list forgot the game; the beat is sent every 30 seconds. The server list also sees the address the
+request came from. Showing or hiding the game, asking for a new join code and ending the game each send one short request with the game's
+own id and token, and nothing about the game or its players. A hidden game is still registered: that is how its join code works. [?]
+
+| What | Fields | Sent with | Hidden | Listed |
+|---|---|---|---|---|
+| The game's name | `name` | create | yes | yes |
+| The game and the Multivoid build it runs | `game`, `game_build`, `proto` | create | yes | yes |
+| The build's signature, when this install has one | `build_sha`, `build_key`, `build_sig` | create | yes | yes |
+| Whether it asks for a password (never the password) | `locked` | create | yes | yes |
+| How friends connect, for an Open port game | `conn`, `direct_port` | create | yes | yes |
+| The host's key: this install's public key, the same for every game this install hosts | `identity` | create | yes | yes |
+| Proof that the host holds that key | `nonce`, `proof` | create | yes | yes |
+| The join code and its tag, once the game holds them, so the code survives a restart of the server list (never sent over plain http to another machine) | `code`, `codeTag` | create | yes | yes |
+| How many players it seats | `players_max` | both | yes | yes |
+| How many are in now | `players_cur` | beat | yes | yes |
+| Whether it is shown | `listed` | both | yes (false) | yes (true) |
+| Whether the game has started | `started` | both | yes | yes |
+| The game's id and token from the server list, and the name of its relay credential when it holds one | `sessionId`, `token`, `turn_user` | beat | yes | yes |
+| The name of the world | `world` | create | no | yes |
+| The day and the mode, once they are known | `day`, `mode` | both | no | yes |
+| Whether it runs custom content | `custom` | both | no | yes |
+| Who is playing, with how long each has played | `players` | both | no | when the host shows names |
+| Whether names are shown | `names` | both | yes (false) | yes |
+| The description (left out when the request has no room for it) | `desc` | both | sent empty | yes |
+| How the players reach the host (counts of relayed, direct and LAN) | `links` | beat | no | yes |
+
+Hiding a game later sends the same hidden beat, which empties the names and the description the server list held. A change of the
+description is taken by the server list once a minute, so a game hidden and shown again within that minute may show no description for up
+to a minute. [?]
 
 ## Late join
 
@@ -171,4 +217,4 @@ most until its heartbeats lapse.
 |---|---|
 | the services | `server/src/bin/master.rs`, `server/src/bin/signaling.rs`, `server/src/lobby.rs`, `server/src/lobby/host.rs`, `server/src/lobby_proof.rs`, `server/src/ice.rs`, `server/src/version_gate.rs`, `server/src/tls.rs`, `server/src/common.rs`, `server/README.md` |
 | the mod's master client | `coop/net/master_slots`, `coop/net/lobby_client`, `coop/net/lobby_announcer`, `coop/net/http_client`, `coop/session/session_manager` |
-| the rendezvous | `coop/net/signaling_client.h`, `coop/net/ice_config.h`, `coop/net/ice_policy.h`, `coop/session/host_mode` |
+| the rendezvous | `coop/net/signaling_client.h`, `coop/net/ice_config.h`, `coop/net/ice_policy.h`, `coop/session/host_start` |

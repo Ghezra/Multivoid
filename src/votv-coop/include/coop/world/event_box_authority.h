@@ -17,9 +17,6 @@ namespace coop::event_box_authority {
 
 void Install(coop::net::Session* session);
 
-// The watch, retried until registered. Game thread, once per pump tick.
-void Tick();
-
 void OnDisconnect();
 
 // The chamber trigger runs this client refused this process. Game thread.

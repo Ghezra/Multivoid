@@ -144,10 +144,6 @@
 #include "coop/config/config_registry_rows_dev_camera_lane.inc"
 // The joint lane's drill and its red arms: their own file, one concept.
 #include "coop/config/config_registry_rows_dev_joint.inc"
-// The hosting window's drill: its own file, one concept.
-#include "coop/config/config_registry_rows_dev_host_window.inc"
-// The server browser's resize drill: its own file, one concept.
-#include "coop/config/config_registry_rows_dev_browser_resize.inc"
 // The world-kind probe's row: its own file, one concept.
 #include "coop/config/config_registry_rows_dev_world_kind.inc"
 // The object index's class-callback probe and its red arm: their own file, one concept.
@@ -163,9 +159,41 @@
 #include "coop/config/config_registry_rows_dev_class_ready.inc"
 // The server browser filter drill's red row: its own file, one concept.
 #include "coop/config/config_registry_rows_dev_browser_filter.inc"
-// The MULTIPLAYER button's click drill and its red arms: their own file, one concept.
+// The Join a game button's click drill and its red arms: their own file, one concept.
 #include "coop/config/config_registry_rows_dev_multiplayer_click.inc"
 // The native text box drill and its red arms: their own file, one concept.
 #include "coop/config/config_registry_rows_dev_text_field.inc"
 // The nameplate probe's row: its own file, one concept.
 #include "coop/config/config_registry_rows_dev_nameplate_probe.inc"
+// The nameplate drill's row: its own file, one concept.
+#include "coop/config/config_registry_rows_dev_nameplate_drill.inc"
+// The skin thumbnail probe's row: its own file, one concept.
+#include "coop/config/config_registry_rows_dev_skin_thumb_probe.inc"
+// The mod-settings drill's profile arm red: its own file, one concept.
+#include "coop/config/config_registry_rows_dev_mod_settings_profile.inc"
+// The widget event probe's row: its own file, one concept.
+#include "coop/config/config_registry_rows_dev_widget_event_probe.inc"
+// The direct-join password drill's row: its own file, one concept.
+#include "coop/config/config_registry_rows_dev_direct_password.inc"
+// The lobby-facts drill and its red arm: their own file, one concept.
+#include "coop/config/config_registry_rows_dev_lobby_facts.inc"
+// The solo tilde drill and its red arm: their own file, one concept.
+#include "coop/config/config_registry_rows_dev_solo_tilde.inc"
+// The env host's visibility row: its own file, one concept.
+#include "coop/config/config_registry_rows_dev_env_host.inc"
+// The host-start probe and its slot: their own file, one concept.
+#include "coop/config/config_registry_rows_dev_hs_drill.inc"
+// The offline drill's rows: their own file, one concept.
+#include "coop/config/config_registry_rows_dev_offline.inc"
+// The join-by-code hand-off rows: their own file, one concept.
+#include "coop/config/config_registry_rows_dev_join_code.inc"
+// The Players page drill and its red arms: their own file, one concept.
+#include "coop/config/config_registry_rows_dev_pause_players.inc"
+// The hint feed drill and its reds: their own file, one concept.
+#include "coop/config/config_registry_rows_dev_hint_feed.inc"
+// The native dialog drill's row and its red arms: their own file, one concept.
+#include "coop/config/config_registry_rows_dev_native_dialog.inc"
+// The settings-opener drill's rows: their own file, one concept.
+#include "coop/config/config_registry_rows_dev_settings_opener.inc"
+// The host's join code state and its drill: their own file, one concept.
+#include "coop/config/config_registry_rows_dev_host_code.inc"

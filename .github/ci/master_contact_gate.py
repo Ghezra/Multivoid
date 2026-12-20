@@ -28,16 +28,24 @@ WHAT IT HOLDS:
      config writes only in ice_config. Either spreading is a new class of contact
      and must be a deliberate, reviewed act.
 
+  4. Every way OUT of the process is named. WinHttp* is called only in the HTTP client, the name
+     resolvers and WSAStartup only in the signaling pair, so a new file that dials a host by some
+     other API (a resolver, an Internet* call, a download helper) fails here and not in review.
+
+  5. The refusal is PRESENT where the contact is made: the HTTP client and the signaling resolver
+     each ask `online_services::MayContact(`, and the master slots read `online_services::On(`.
+     A deleted call leaves every other check green, so its absence is its own failure.
+
 It is a CENSUS gate, not a policy gate: it cannot tell whether a lane is asked for.
 It fails on anything it has not been told about, and the fix for a legitimate
 addition is to add it here, in the same commit, with a reason.
 """
+import argparse
 import pathlib
 import re
 import sys
 
 ROOT = pathlib.Path(__file__).resolve().parents[2]
-SRC = ROOT / "src" / "votv-coop" / "src"
 
 # --- class 1: the master's HTTP surface --------------------------------------
 # file (relative to SRC) -> the set of endpoints it may call. Every one of these
@@ -46,14 +54,20 @@ SRC = ROOT / "src" / "votv-coop" / "src"
 ALLOWED_HTTP = {
     # `/v1/host/challenge` is the nonce a create signs: the same host action as `/v1/host`, one call
     # earlier, so it is sent only when the player hosts through a master.
-    "coop/net/lobby_announcer.cpp": {"/v1/host/challenge", "/v1/host", "/v1/heartbeat", "/v1/visibility",
-                                     "/v1/leave"},
+    "coop/net/lobby_announcer.cpp": {"/v1/host/challenge", "/v1/host", "/v1/heartbeat", "/v1/visibility", "/v1/leave"},
+    # `/v1/code/renew` is the host's New code button on the Players page: the host asked for it, and it is the running
+    # lobby's own request, as the heartbeat is.
+    "coop/net/lobby_announcer_code.cpp": {"/v1/code/renew"},
     # `<computed>` is the /v1/lobbies fetch: the path is assembled with query
     # parameters, so it reaches http::Get as a variable rather than a literal.
     # Declared explicitly so an unreadable endpoint still has to be admitted.
     # `/v1/thanks` is the thanks list the main menu rolls. It rides the browser's open beside
     # `/v1/latest`, and the build carries a fallback copy, so the title screen never asks for it.
     "coop/net/lobby_client.cpp": {"<computed>", "/v1/latest", "/v1/join", "/v1/thanks"},
+    # `/v1/lobby` is the detail pane's fetch, fired when the player picks a row; `/v1/find` is the
+    # search box's request. Both go through http::Request, which the pattern below now reads too.
+    "coop/net/lobby_detail.cpp": {"/v1/lobby"},
+    "coop/net/lobby_find.cpp": {"/v1/find"},
 }
 
 # --- class 2: the lanes that must stay player-triggered ----------------------
@@ -64,7 +78,7 @@ REFRESH_CALLER = "ui/server_browser_surface.cpp"
 PLAYER_TRIGGERED = {
     "RefreshLatestVersion": (
         re.compile(r"\bRefreshLatestVersion\s*\(\s*\)"),
-        "coop/session/session_manager.cpp", REFRESH_CALLER),
+        "coop/session/session_update_check.cpp", REFRESH_CALLER),
     "thanks_list::RefreshFromMaster": (
         re.compile(r"\bthanks_list::RefreshFromMaster\s*\(\s*\)"),
         "coop/thanks/thanks_list.cpp", REFRESH_CALLER),
@@ -80,8 +94,10 @@ ALLOWED_ICE_CONFIG = {"coop/net/ice_config.cpp"}
 # where there are seven -- an endpoint assembled at runtime is exactly the one a
 # name-shaped census misses. A computed path is recorded as `<computed>` and must be
 # declared like any other, so it cannot pass by being unreadable.
-HTTP_CALL = re.compile(r"http::(?:Post|Get)\s*\(\s*[^,]+,\s*\"([^\"]+)\"")
-HTTP_CALL_ANY = re.compile(r"http::(?:Post|Get)\s*\(")
+# The first argument is the call's `{"tag"}` or `{"tag", true}` contact (coop/net/online_services.h): a call
+# without one is not read as a literal endpoint, so it is reported as a computed one and must be admitted.
+HTTP_CALL = re.compile(r"http::(?:Post|Get|Request)\s*\(\s*\{[^}]*\}\s*,\s*[^,]+,\s*\"([^\"]+)\"")
+HTTP_CALL_ANY = re.compile(r"http::(?:Post|Get|Request)\s*\(")
 # `connect(` also matches ConnectByIPAddress and friends, so reject an identifier
 # character before it. NO whitespace before the paren: the first version allowed
 # `\s*` and promptly flagged five files whose only sin was English -- a comment
@@ -98,7 +114,8 @@ RAW_CONNECT = re.compile(r"(?<![A-Za-z0-9_>])connect\(")
 # GREEN-ish while measuring almost nothing. Kept separate, and the printed count is
 # what catches that class if it happens again.
 def no_comments(text):
-    """`//` comments removed, string literals intact."""
+    """`/* */` and `//` comments removed, string literals intact."""
+    text = re.sub(r"/\*.*?\*/", lambda m: "\n" * m.group().count("\n"), text, flags=re.S)
     return "\n".join(line.split("//", 1)[0] for line in text.splitlines())
 
 
@@ -112,18 +129,49 @@ def code_only(text):
                      for line in no_comments(text).splitlines())
 ICE_WRITE = re.compile(r"k_ESteamNetworkingConfig_P2P_(?:STUN|TURN)_\w+")
 
+# --- classes 4 and 5: the other ways out, and the refusal that guards them ---------------------
+# A call is read on the `code_only` view, so a comment or a log line naming the API is not one.
+HTTP_CLIENT = "coop/net/http_client.cpp"
+SIGNALING_CLIENT = "coop/net/signaling_client.cpp"
+SIGNALING_RESOLVE = "coop/net/signaling_resolve.cpp"
+SIGNALING_PAIR = {SIGNALING_CLIENT, SIGNALING_RESOLVE}
+# name -> (call pattern, the files that may call it). The resolvers live in the resolve file and
+# WSAStartup in the client, which is where each is today; the others have no caller, and the
+# signaling pair is the only place one could be admitted.
+OTHER_WAYS_OUT = {
+    "WinHttp*": (re.compile(r"\bWinHttp[A-Z]\w*\s*\("), {HTTP_CLIENT}),
+    "getaddrinfo / GetAddrInfo* / gethostbyname": (
+        re.compile(r"\b(?:getaddrinfo|GetAddrInfo\w*|gethostbyname)\s*\("), {SIGNALING_RESOLVE}),
+    "WSAStartup": (re.compile(r"\bWSAStartup\s*\("), {SIGNALING_CLIENT}),
+    "DnsQuery*": (re.compile(r"\bDnsQuery\w*\s*\("), SIGNALING_PAIR),
+    "InternetOpen*": (re.compile(r"\bInternetOpen\w*\s*\("), SIGNALING_PAIR),
+    "URLDownload*": (re.compile(r"\bURLDownload\w*\s*\("), SIGNALING_PAIR),
+}
+# file -> the calls it must make. A missing call is a refusal nobody enforces.
+MAY_CONTACT = re.compile(r"\bonline_services::MayContact\s*\(")
+PRESENT_CALLS = {
+    HTTP_CLIENT: [(MAY_CONTACT, "online_services::MayContact(")],
+    SIGNALING_RESOLVE: [(MAY_CONTACT, "online_services::MayContact(")],
+    "coop/net/master_slots.cpp": [(re.compile(r"\bonline_services::On\s*\("), "online_services::On(")],
+}
 
-def sources():
-    for p in sorted(SRC.rglob("*.cpp")):
-        yield p.relative_to(SRC).as_posix(), p.read_text(encoding="utf-8", errors="replace")
+
+def sources(src):
+    for p in sorted(src.rglob("*.cpp")):
+        yield p.relative_to(src).as_posix(), p.read_text(encoding="utf-8", errors="replace")
 
 
 def main() -> int:
+    ap = argparse.ArgumentParser(description="census of everything that can contact an outside server")
+    ap.add_argument("--root", type=pathlib.Path, default=ROOT,
+                    help="a tree shaped like the repository (default: this one)")
+    src = ap.parse_args().root / "src" / "votv-coop" / "src"
     fails = []
     seen_http = {}
+    seen_code = {}
     lane_callers = {name: set() for name in PLAYER_TRIGGERED}
 
-    for rel, text in sources():
+    for rel, text in sources(src):
         strings = no_comments(text)   # endpoints LIVE in the literals
         code = code_only(text)        # calls must not be read out of prose
         literal = HTTP_CALL.findall(strings)
@@ -139,6 +187,12 @@ def main() -> int:
             fails.append(f"{rel}: opens a raw socket connection. Only "
                          f"{sorted(ALLOWED_RAW_CONNECT)} may -- a new one is a new class "
                          f"of contact that no http:: census would see.")
+        seen_code[rel] = code
+        for name, (pattern, allowed) in OTHER_WAYS_OUT.items():
+            if pattern.search(code) and rel not in allowed:
+                fails.append(f"{rel}: calls {name}. Only {sorted(allowed)} may -- a way out of the "
+                             f"process that is not the HTTP client or the signaling pair is a new "
+                             f"class of contact.")
         if ICE_WRITE.search(code) and rel not in ALLOWED_ICE_CONFIG:
             fails.append(f"{rel}: writes STUN/TURN config. Only {sorted(ALLOWED_ICE_CONFIG)} "
                          f"may -- these hand a third party (and our relay) the player's address.")
@@ -163,6 +217,15 @@ def main() -> int:
                          f"from {caller} and nowhere else (b349de42: the update check used to "
                          f"fire at boot and on every menu entrance, so the master learned the "
                          f"player's address before they asked it anything).")
+
+    for rel, calls in PRESENT_CALLS.items():
+        for pattern, label in calls:
+            if rel not in seen_code:
+                fails.append(f"{rel}: not found, so it cannot call {label}. The refusal must stay "
+                             f"where the contact is made.")
+            elif not pattern.search(seen_code[rel]):
+                fails.append(f"{rel}: no longer calls {label}. Without it the contact is made "
+                             f"whether or not the player allowed it.")
 
     for f in fails:
         print(f"master_contact_gate: FAIL: {f}")

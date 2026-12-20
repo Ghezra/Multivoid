@@ -57,11 +57,8 @@ NameWatch g_nameList[kMaxKeyed];
 std::atomic<int> g_nameListCount{0};
 std::atomic<int> g_fnWatches{0};
 std::atomic<int> g_nameWatches{0};
-std::atomic<int> g_namesPending{0};
-std::atomic<int> g_unjudged{0};
-std::uint64_t g_judgedAtClassSet = 0;
-int g_fnKeyed = 0;
-int g_nameKeyed = 0;
+std::atomic<int> g_fnKeyed{0};
+std::atomic<int> g_nameKeyed{0};
 std::mutex g_regMutex;
 }  // namespace detail
 
@@ -342,9 +339,9 @@ namespace detail {
 // Registration under the mutex: an idempotent re-register re-enables the same slot; a new pair
 // takes the first empty slot of the probe chain. `enabled` false keeps an entry for a later re-register
 // without firing it. `slotOut`, when given, receives the entry's slot. Returns false when the chain is full.
-bool Register(Entry* table, std::atomic<int>& count, int& keyed, std::uint64_t key, int tag,
+bool Register(Entry* table, std::atomic<int>& count, std::atomic<int>& keyed, std::uint64_t key, int tag,
               PreFn pre, PostFn post, const wchar_t* name, const wchar_t* className,
-              std::uint64_t classKey, bool enabled, bool unjudged, int* slotOut) {
+              std::uint64_t classKey, bool enabled, int* slotOut) {
     for (int i = SlotOf(key), n = 0; n < kSlots; ++n, i = (i + 1) & (kSlots - 1)) {
         Entry& e = table[i];
         const std::uint64_t k = e.key.load(std::memory_order_relaxed);
@@ -356,15 +353,13 @@ bool Register(Entry* table, std::atomic<int>& count, int& keyed, std::uint64_t k
             return true;
         }
         if (k != 0) continue;
-        if (keyed >= kMaxKeyed) return false;
+        if (keyed.load(std::memory_order_relaxed) >= kMaxKeyed) return false;
         e.tag = tag; e.pre = pre; e.post = post; e.name = name;
         e.className = className; e.classKey = classKey;
         e.enabled.store(enabled, std::memory_order_relaxed);
-        e.unjudged.store(unjudged, std::memory_order_relaxed);
         e.key.store(key, std::memory_order_release);   // published last: the reader sees a whole entry
-        ++keyed;
+        keyed.fetch_add(1, std::memory_order_relaxed);
         if (enabled) count.fetch_add(1, std::memory_order_release);
-        if (unjudged) g_unjudged.fetch_add(1, std::memory_order_relaxed);
         if (slotOut) *slotOut = i;
         return true;
     }
@@ -568,7 +563,7 @@ Stats GetStats() {
     s.faults = g_faults.load(std::memory_order_relaxed);
     s.watches = g_fnWatches.load(std::memory_order_relaxed);
     // Live name watches, counted from the list: a cold caller, and the two counters' difference reads low
-    // for a record retired while it was pending.
+    // for a record retired while its watch stood.
     const int listed = g_nameListCount.load(std::memory_order_acquire);
     for (int i = 0; i < listed; ++i) {
         const NameWatch& w = g_nameList[i];
@@ -576,7 +571,7 @@ Stats GetStats() {
             w.state.load(std::memory_order_acquire) == static_cast<int>(NameState::Live))
             ++s.nameWatches;
     }
-    s.nameKeyed = g_nameKeyed;     // written on the game thread only, read there by the perf probe
+    s.nameKeyed = g_nameKeyed.load(std::memory_order_relaxed);
     s.nameKeyedCap = kMaxKeyed;
     s.enabled = g_enabled.load(std::memory_order_relaxed);
     s.installed = g_installed.load(std::memory_order_relaxed);

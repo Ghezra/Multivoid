@@ -14,6 +14,8 @@
 
 #pragma once
 
+#include "ue_wrap/core/types.h"
+
 #include <cstdint>
 #include <string>
 
@@ -25,8 +27,10 @@ struct Field;
 // Build a styled box of `widthPx` into `parent` and return it. `hint` is the placeholder drawn while the box is empty.
 // `maxLen` bounds the text in code points (over the cap, the box's text is cut back to it). `password` masks what is
 // typed. Null, with nothing left in `parent`, when the widget kit fails to build, a password box cannot be masked, or
-// the box's events cannot be bound: never a half-built field.
-Field* Create(void* parent, const wchar_t* hint, int32_t maxLen, float widthPx, bool password = false);
+// the box's events cannot be bound: never a half-built field. `foreground`, when given, replaces the style's foreground
+// colour, which the typed text and the hint are both drawn from.
+Field* Create(void* parent, const wchar_t* hint, int32_t maxLen, float widthPx, bool password = false,
+              const ue_wrap::FLinearColor* foreground = nullptr);
 
 // Drops the handle without touching the engine: the delegate entries leave our table, the row leaves the registry, the
 // handle is freed. For a tree that died with its menu instance, where a reflection call would dispatch into a freed
@@ -37,6 +41,11 @@ void Release(Field* f);
 // field; null clears. A callback posted before the field was released does not run.
 using Callback = void (*)(void* ctx);
 void SetOnSubmit(Field* f, Callback cb, void* ctx);
+
+// The callback of every change of the text: `cb(ctx)`, a plain call on the game thread from the box's own OnTextChanged,
+// after the length cap has cut the text back. It runs inside the delegate's dispatch, so it reads Text() and never
+// releases a field. A change made by SetText is heard too. One per field; null clears.
+void SetOnChange(Field* f, Callback cb, void* ctx);
 
 // Whether a field took the Escape press `pressId` (ui/native_keys): it was focused when that press arrived, left the box
 // and kept its text. The screen reading that press's release skips it. Any field, living or released.

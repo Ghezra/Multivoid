@@ -109,12 +109,11 @@ void EnsureWatch() {
         if (!s_held) { sg::Acquire("the hotbar icon probe"); s_held = true; }
         if (!sg::WatchName(kRowUpdateSlotInv, kWatchTag, OnRefreshPre, OnRefreshPost)) return;
         s_armed = true;
-        UE_LOGI("hotbar_probe: watching %ls at the script loop (registered; name resolve pending)",
+        UE_LOGI("hotbar_probe: watching %ls at the script loop (registered)",
                 kRowUpdateSlotInv.Name());
     }
     static bool s_live = false;
     if (s_live) return;
-    sg::ResolvePendingNames();
     if (sg::NameWatchLive(kRowUpdateSlotInv, kWatchTag)) {
         s_live = true;
         UE_LOGI("hotbar_probe: %ls watch is LIVE at t=%llums", kRowUpdateSlotInv.Name(),

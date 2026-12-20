@@ -77,6 +77,14 @@ std::string SerializeRuleValue(const RuleField& rf);
 // Read the unlock progress off the live save_main object. GAME THREAD. Zeroed when the object is not up;
 // a member that does not resolve is said once.
 void ReadUnlockProgress(UnlockProgress& out);
+// One entry of the live save_main object's achievementsNames, with its achievementsCompleted flag. The game's own hasAchievement
+// asks only whether the NAME is in the list.
+struct Achievement {
+    std::wstring name;
+    bool         completed = false;
+};
+// Every achievement the live save_main object lists, in its order. GAME THREAD. False when the object or either member is missing.
+bool ReadAchievements(std::vector<Achievement>& out);
 
 // The `n`-th rule of `kind` in declaration order, or null. The game's rules pane addresses a rule
 // this way: a checkbox row carries the index of its bool among the bools, the slider row of its
@@ -86,11 +94,6 @@ const RuleField* NthOfKind(const std::vector<RuleField>& rules, Kind kind, int n
 // The process copy's difficulty ordinal (0 the easiest), one byte read at an offset resolved once from the rules
 // struct: no snapshot, no allocation. -1 while the GameInstance or its rules struct is not resolvable. Game thread.
 int ReadDifficulty();
-
-// The difficulty the gamemode latched on its BeginPlay (mainGamemode.difficulty, copied once from the process copy
-// above): a world that came up under other rules than the ones put in force reads differently here. -1 while the
-// gamemode or the member is not resolvable. Game thread.
-int ReadLatchedDifficulty();
 
 // Put the save's rules in force: copy `save.localGameRules` over `gameInstance.gameRules`. The
 // game does this in its slot menu on the way into a world (ui_saveSlots, the one blueprint that

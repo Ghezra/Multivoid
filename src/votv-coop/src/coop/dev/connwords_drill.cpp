@@ -16,7 +16,8 @@
 #include "ui/mod_settings/mod_settings_calls.h"
 #include "ui/multiplayer_menu.h"
 #include "ui/native_pointer.h"
-#include "ui/server_browser_panels.h"
+#include "ui/server_browser_table.h"
+#include "ui/server_browser_pane.h"
 #include "ui/server_browser_rows.h"
 #include "ui/server_browser_surface.h"
 #include "ue_wrap/core/log.h"
@@ -37,7 +38,8 @@ namespace {
 
 namespace RV    = coop::rig_verdict;
 namespace Rows  = ui::server_browser_rows;
-namespace Pane  = ui::server_browser_panels;
+namespace Table = ui::server_browser_table;
+namespace Pane  = ui::server_browser_pane;
 namespace PC    = coop::dev::posted_click;
 namespace sm    = coop::session_manager;
 namespace calls = ui::mod_settings::calls;
@@ -69,18 +71,17 @@ Arm WhichArm() {
     return a;
 }
 
-// One kind of row, and what its cell and its pane must read. The kinds are found by the rows' data, never by index.
+// One kind of row, and what More info must read for it. The kinds are found by the rows' data, never by index.
 struct Kind {
     const char*    name;
-    const wchar_t* cell;     // the row's link cell
-    const wchar_t* hosted;   // the pane's first line
-    const wchar_t* playersIn; // the pane's second line
+    const wchar_t* hosted;   // More info's Connection line
+    const wchar_t* playersIn; // More info's Already in line
 };
 constexpr Kind kKinds[] = {
-    {"A (Automatic, nobody in)",  L"",          L"Hosted with: Automatic",  L""},
-    {"B (Open port)",             L"Open port", L"Hosted with: Open port",  L""},
-    {"C (Automatic, links counted)", L"",       L"Hosted with: Automatic",
-     L"Players already in: 2 direct, 1 relayed, 1 on the host's network"},
+    {"A (Automatic, nobody in)",  L"Automatic",  L""},
+    {"B (Open port)",             L"Open port",  L""},
+    {"C (Automatic, links counted)", L"Automatic",
+     L"2 direct, 1 relayed, 1 on the host's network"},
 };
 constexpr int kKindCount = static_cast<int>(std::size(kKinds));
 
@@ -90,17 +91,17 @@ enum class Step {
 
 const char* StepWaits(Step s) {
     switch (s) {
-    case Step::WaitReady:  return "the MULTIPLAYER button to be injected";
+    case Step::WaitReady:  return "the Join a game button to be injected";
     case Step::WaitShown:  return "the browser to show with the master's list painted";
     case Step::Find:       return "the list to be painted for the row kinds";
-    case Step::ReadCell:   return "the row's link cell to be read";
+    case Step::ReadCell:   return "the row to be checked as still listed";
     case Step::Scroll:     return "the list to be asked to scroll the row into view";
     case Step::Settle:     return "the posted pointer to be on the row";
     case Step::RowHover:   return "the list to read the row under the pointer as hovered (Slate raised no hover on the row's button)";
     case Step::Down:       return "the button-down message to be posted";
     case Step::Up:         return "the button-up message to be posted";
     case Step::WaitChosen: return "the press to choose the row";
-    case Step::ReadPane:   return "the details pane's lines to be read";
+    case Step::ReadPane:   return "More info's Connection lines to be read";
     case Step::Done:       return "nothing";
     }
     return "?";
@@ -174,7 +175,7 @@ void ReadyTick(void* menu) {
         Finish(RV::Outcome::Invalid, "the drill cursor is not installed: run with drill_cursor=1");
         return;
     }
-    UE_LOGI("connwords: arm %d -- opening the browser the way the MULTIPLAYER button does", static_cast<int>(WhichArm()));
+    UE_LOGI("connwords: arm %d -- opening the browser the way the Join a game button does", static_cast<int>(WhichArm()));
     ui::server_browser_surface::Open();
     Go(Step::WaitShown);
 }
@@ -215,7 +216,7 @@ void FindTick() {
 
 // The three steps that need the row's button: aim at it, wait for the list to read it as hovered, press it.
 void PressTick(const std::string& id) {
-    void* const button = Rows::Button(IndexOf(id));
+    void* const button = Table::Button(IndexOf(id));
     switch (g_step) {
     case Step::Settle:
         // A held pointer needs no foreground window: the posted pointer is read back through the screens' own conversion
@@ -232,7 +233,7 @@ void PressTick(const std::string& id) {
         // The row's hover event is what Slate raises when the pointer is on its button inside the list's scroll box: a
         // pointer that is on the row (the aim confirmed it) and raises no hover is a button the scroll box never delivered
         // to, which is no verdict on the click, so this wait ends INVALID at its bound and names it.
-        if (Rows::HoveredRow() != IndexOf(id)) return;
+        if (Table::HoveredRow() != IndexOf(id)) return;
         Go(Step::Down);
         return;
 
@@ -297,36 +298,26 @@ void Tick(void* menu, bool shown) {
     case Step::Find:
         FindTick();
         return;
-
     case Step::ReadCell: {
-        // Read before any click: the cell is the row's own, and a row at rest says it already.
-        const int idx = IndexOf(id);
-        if (idx < 0) {
+        // The row has no connection cell any more (the words moved to the pane's More info): this step only checks the row is
+        // still listed and drops the aim before the click.
+        if (IndexOf(id) < 0) {
             Finish(RV::Outcome::Invalid, (std::string("the row of kind ") + kKinds[g_kind].name + " left the list").c_str());
             return;
         }
-        std::wstring text;
-        if (!ReadText(Rows::LinkCell(idx), text)) {
-            // A cell read as "" may be a failed conversion: a failed read names the widget and is INVALID, never a match.
-            Finish(RV::Outcome::Invalid, "the row's link cell could not be read (no GetText, or no cell)");
-            return;
-        }
-        if (!Judge("link cell", text, kKinds[g_kind].cell)) return;
-        UE_LOGI("connwords: row %s -- the link cell reads '%s'", kKinds[g_kind].name, Narrow(text).c_str());
         PC::Forget(g_aim);
         Go(Step::Scroll);
         return;
     }
-
     case Step::Scroll: {
         // The row may sit below the list's view, where it has never been painted and has no geometry: the list's own
         // scroll-to brings it in, and the aim below waits for its rect to hold still.
         const int idx = IndexOf(id);
-        if (idx < 0 || !Rows::Button(idx)) {
+        if (idx < 0 || !Table::Button(idx)) {
             Finish(RV::Outcome::Invalid, (std::string("the row of kind ") + kKinds[g_kind].name + " left the list").c_str());
             return;
         }
-        if (!U::ScrollWidgetIntoView(Rows::Panel(), Rows::Button(idx), false)) {
+        if (!U::ScrollWidgetIntoView(Table::Panel(), Table::Button(idx), false)) {
             Finish(RV::Outcome::Invalid, "the list could not be asked to scroll the row into view");
             return;
         }
@@ -373,21 +364,21 @@ void Tick(void* menu, bool shown) {
     case Step::ReadPane: {
         std::wstring hosted, in;
         // A line read as "" may be a failed conversion, so a failed read names its widget and is INVALID, never a match.
-        if (!ReadText(Pane::HostedLine(), hosted)) {
-            Finish(RV::Outcome::Invalid, "the details pane's first line could not be read (no GetText, or no line)");
+        if (!ReadText(Pane::ConnectionLine(), hosted)) {
+            Finish(RV::Outcome::Invalid, "More info's Connection line could not be read (no GetText, or no line)");
             return;
         }
-        if (!Judge("pane first line", hosted, kKinds[g_kind].hosted)) return;
+        if (!Judge("Connection line", hosted, kKinds[g_kind].hosted)) return;
         // The first line is never empty, so a conversion that works has been shown by the judged read above.
-        if (!ReadText(Pane::PlayersInLine(), in)) {
-            Finish(RV::Outcome::Invalid, "the details pane's players-already-in line could not be read (no GetText, or no line)");
+        if (!ReadText(Pane::AlreadyInLine(), in)) {
+            Finish(RV::Outcome::Invalid, "More info's players-already-in line could not be read (no GetText, or no line)");
             return;
         }
-        if (!Judge("pane second line", in, kKinds[g_kind].playersIn)) return;
-        UE_LOGI("connwords: row %s -- the pane reads '%s' and '%s'", kKinds[g_kind].name, Narrow(hosted).c_str(),
+        if (!Judge("Already in line", in, kKinds[g_kind].playersIn)) return;
+        UE_LOGI("connwords: row %s -- More info reads '%s' and '%s'", kKinds[g_kind].name, Narrow(hosted).c_str(),
                 Narrow(in).c_str());
         if (++g_kind >= kKindCount) {
-            Finish(RV::Outcome::Pass, "the cells and the panes of an Automatic game, an open-port game and a counted one");
+            Finish(RV::Outcome::Pass, "the Connection lines of an Automatic game, an open-port game and a counted one");
             return;
         }
         Go(Step::ReadCell);
@@ -417,7 +408,7 @@ void ListGo(ListStep s) {
     g_listMs = ::GetTickCount64();
 }
 
-// The five words the player list can show, each against its literal.
+// The five words the Players page can show, each against its literal.
 bool JudgeWords() {
     struct W { coop::net::LinkKind kind; const char* want; };
     constexpr W kWords[] = {
@@ -431,7 +422,7 @@ bool JudgeWords() {
         const char* got = ui::link_format::LinkLabel(w.kind);
         if (std::strcmp(got, w.want) == 0) continue;
         char what[256];
-        std::snprintf(what, sizeof(what), "the player list says '%s' for a %s link, expected '%s'", got,
+        std::snprintf(what, sizeof(what), "the Players page says '%s' for a %s link, expected '%s'", got,
                       coop::net::LinkKindName(w.kind), w.want);
         ListFinish(RV::Outcome::Fail, what);
         return false;
@@ -475,7 +466,7 @@ void TickList() {
         return;
 
     case ListStep::WaitLink: {
-        // The roster the player list reads: a client's row, with the link the host measured on it.
+        // The roster the Players page reads: a client's row, with the link the host measured on it.
         coop::roster::Snapshot snap;
         coop::roster::GetSnapshot(snap);
         const coop::roster::Row* client = nullptr;
@@ -497,7 +488,7 @@ void TickList() {
         }
         if (waited > kLinkBoundMs)
             ListFinish(RV::Outcome::Invalid, client ? "timed out waiting for the client's link to be measured"
-                                                    : "timed out waiting for the client to have a row in the player list");
+                                                    : "timed out waiting for the client to have a row in the Players page");
         return;
     }
 

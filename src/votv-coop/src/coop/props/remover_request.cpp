@@ -2,7 +2,7 @@
 
 #include "coop/props/remover_request.h"
 
-#include "coop/comms/chat_feed.h"
+#include "coop/notice/hint_feed.h"
 #include "coop/element/element.h"
 #include "coop/element/registry.h"
 #include "coop/creatures/kerfur_entity.h"
@@ -62,7 +62,8 @@ constexpr size_t kReasons = static_cast<size_t>(RemoverReason::Count);
 // ---- client ---------------------------------------------------------------------------------------------------
 
 // A notice is shown at most once per reason per window; the slot after the host's reasons is the client's own
-// "cannot place this press" line.
+// "cannot place this press" line. The hint feed's own dedupe holds only while its row stands, and a player whose popups are off
+// reads these in the chat, which has none.
 constexpr uint64_t kShowEveryMs = 5000;
 constexpr size_t   kNotRemovable = kReasons;
 uint64_t g_shownAt[kReasons + 1] = {};
@@ -73,7 +74,7 @@ void Show(size_t slot, const std::string& line) {
     if (g_shown[slot] && now - g_shownAt[slot] < kShowEveryMs) return;
     g_shown[slot] = true;
     g_shownAt[slot] = now;
-    coop::chat_feed::Push(line, coop::chat_feed::Keep::Transient);
+    coop::hint_feed::Say(line, coop::hint_feed::Kind::Refusal);
 }
 
 void ShowReason(RemoverReason r) {
@@ -293,31 +294,23 @@ void ServeQueues(coop::net::Session& s) {
 
 // ---- the watch's settle --------------------------------------------------------------------------------------
 
-enum class Reg : uint8_t { Pending, Registered, Refused };
-Reg  g_reg = Reg::Pending;
-bool g_settled = false;
+bool g_tried = false;
 
 }  // namespace
 
 void Install(coop::net::Session* session) {
     g_session.store(session, std::memory_order_release);
-    if (g_reg != Reg::Pending) return;
-    // A client cancels the press by this watch; the gate refuses a watch it cannot keep for the process.
-    g_reg = sg::WatchName(kRowInit, kTag, &OnInitPre, nullptr) ? Reg::Registered : Reg::Refused;
+    if (g_tried) return;
+    g_tried = true;
+    // A client cancels the press by this watch. A refusal is final for this game build: one attempt, the outcome said once.
+    if (sg::WatchName(kRowInit, kTag, &OnInitPre, nullptr))
+        UE_LOGI("remover_request: the watch on %ls::%ls is registered", kRowInit.Class(), kRowInit.Name());
+    else
+        UE_LOGE("remover_request: the watch on %ls::%ls was refused -- a client's remover runs natively and its "
+                "removal reaches the host as a destroy", kRowInit.Class(), kRowInit.Name());
 }
 
 void Tick() {
-    if (!g_settled && g_reg != Reg::Pending) {
-        if (g_reg == Reg::Registered) sg::ResolvePendingNames();
-        if (g_reg == Reg::Registered && sg::NameWatchLive(kRowInit, kTag)) {
-            g_settled = true;
-            UE_LOGI("remover_request: the watch on %ls::%ls is live", kRowInit.Class(), kRowInit.Name());
-        } else if (g_reg == Reg::Refused || sg::NameWatchSettled(kRowInit, kTag)) {
-            g_settled = true;
-            UE_LOGE("remover_request: the watch on %ls::%ls is dead -- a client's remover runs natively and its "
-                    "removal reaches the host as a destroy", kRowInit.Class(), kRowInit.Name());
-        }
-    }
     coop::net::Session* s = LoadSession();
     if (s && s->running() && s->role() == coop::net::Role::Host) {
         ServeQueues(*s);

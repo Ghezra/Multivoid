@@ -37,7 +37,7 @@ CFG_FLAG(requester_feedback_off, "requester_feedback_off", "dev", false, "VOTVCO
 CFG_FLAG(requester_feedback_exercise, "requester_feedback_exercise", "dev", false, "VOTVCOOP_REQUESTER_FEEDBACK_EXERCISE",
     "Developer exerciser (host): once a client is world-ready, the host opens a requester-feedback scope for slot 1 "
     "and raises one fixed hint (type 1) inside it. The host logs [REQUESTER-FEEDBACK] routed hint type=1 to slot 1 "
-    "and shows none; the client logs [REQUESTER-FEEDBACK] showed hint. Once a session. With requester_feedback_off "
+    "and shows none; the client logs [REQUESTER-FEEDBACK] told hint. Once a session. With requester_feedback_off "
     "the host shows it instead. Lines tagged [RF-EXERCISE].")
 CFG_FLAG(spawn_match_probe, "spawn_match_probe", "dev", false, nullptr,
     "Diagnostic probe: the OnSpawn fuzzy-match candidate set -- every same-class prop inside the "
@@ -96,7 +96,7 @@ CFG_INT(pause_menu_probe, "pause_menu_probe", "dev", 0, 0, 4, "VOTVCOOP_PAUSE_ME
     "pressed the way the engine broadcasts them, and how enterPause and resume are reached from the Escape event. "
     "4 (host only): watches the client's pause window and logs its own counters. "
     "Prints pmprobe lines, then pmprobe DONE or pmprobe FAIL.")
-CFG_ENUM(mod_settings_drill, "mod_settings_drill", "dev", "off", "off|menu|pause", "VOTVCOOP_DEV_MOD_SETTINGS_DRILL",
+CFG_ENUM(mod_settings_drill, "mod_settings_drill", "dev", "off", "off|menu|pause|binds|binds_pause|profile|headers|nameplates", "VOTVCOOP_DEV_MOD_SETTINGS_DRILL",
     "Drill (one peer, drill_cursor on). menu (solo, at the main menu): opens the game's settings screen through the main "
     "menu's own Settings handler and changes four of the mod's rows (a checkbox, a float slider, a combo, a text row) with "
     "posted mouse messages and keys, presses Apply and judges that the config holds each new value, each row's subscriber "
@@ -106,10 +106,45 @@ CFG_ENUM(mod_settings_drill, "mod_settings_drill", "dev", "off", "off|menu|pause
     "on 'rig: VERDICT mod-settings'. pause (in a "
     "gameplay world): the drill opens the pause menu with the player's Escape event, presses its Settings button and logs "
     "the ui_settings_C that is shown, and whether the sections were built and filled in it; ends on 'rig: VERDICT "
-    "mod-settings-pause'.")
-CFG_FLAG(mod_settings_drill_red, "mod_settings_drill_red", "dev", false, "VOTVCOOP_DEV_MOD_SETTINGS_DRILL_RED",
-    "Developer red arm of mod_settings_drill=menu (never set otherwise): a change is written to the config at once "
-    "instead of staged, so Back leaves the changed value and the drill must FAIL at the Back event.")
+    "mod-settings-pause'. binds (solo, at the main menu): presses Settings and Binds, gives the push-to-talk row a key, "
+    "presses its reset and the game's own Reset and the Binds screen's Back, and judges that the config and the row hold "
+    "each key, the game's input mappings never changed, our rows are listed after the game's gen and the script-gate hold "
+    "was given back; ends on 'rig: VERDICT mod-settings-binds'. binds_pause (in a gameplay world): the same legs from the "
+    "pause menu, ending on the Binds screen's Back, Binds again and a posted Escape, and judges that the hold was given "
+    "back once the pause menu has closed. profile (solo, at the main menu): presses Settings, waits until every usable skin's "
+    "picture is baked and checks each file, opens the Profile section's skin list with a posted click and picks another skin, picks "
+    "the name colour combo's Default, presses Apply and judges that the local body wears the skin, the ini holds it and the name "
+    "colour row reads the colour, then picks a skin again and presses Back and judges that nothing was written; ends on 'rig: "
+    "VERDICT mod-settings-profile'. headers (solo, at the main menu): presses Settings, folds each of the mod's sections "
+    "through its header's own press, scrolls the game's last sections and the mod's into view together, gives the first "
+    "header a text no view holds and judges that the cut check calls it cut (INVALID when it does not), puts the header's "
+    "text back, and judges that each header starts with 'Multiplayer: ' (in another language, with the first header's text up "
+    "to its colon), reads as the section was built and is not cut (the width its text asks for fits the width "
+    "it is painted in and the settings view); says 'rig: SHOT settings-headers', holds the window still and ends on 'rig: "
+    "VERDICT mod-settings-headers', naming the language the game started in. "
+    "nameplates (solo, at the main menu): opens Settings and judges the Multiplayer: Nameplates section: under "
+    "each style but Custom its ten rows are closed and show that style's values, nothing they do is staged, Custom opens them "
+    "on their stored values, Copy to Custom stages the shown style's rows and switches to Custom, Back drops it and writes "
+    "nothing, the preview plate's health element follows each pick (also on the screen opened again), a second Copy then Apply stores "
+    "the copy, and the game's Reset puts the style at minimal and keeps the Custom rows; the eleven rows end at their defaults; "
+    "a red step inside the run turns the gate's seam on and the drill's own check must see a closed row staged; it takes the pictures "
+    "settings-nameplates-hud and settings-nameplates-custom (the health a number placed with the stats); ends on 'rig: VERDICT mod-settings-nameplates'.")
+CFG_ENUM(mod_settings_drill_red, "mod_settings_drill_red", "dev", "off", "off|back|binds|escape", "VOTVCOOP_DEV_MOD_SETTINGS_DRILL_RED",
+    "Developer red arm of mod_settings_drill (never set otherwise). back (with menu): a change is written to the config at "
+    "once instead of staged, so Back leaves the changed value and the drill must FAIL at the Back event. binds (with "
+    "binds): the game's own setBind runs on our rows instead of being refused, so the game's input mappings change and "
+    "the drill must FAIL at the key event. escape (with binds or binds_pause): the hold's release on the game's Escape is "
+    "off, so the drill must FAIL with 'the hold leaked past Escape' once the page has left the Binds screen or the pause "
+    "menu has closed.")
+CFG_FLAG(drill_drop_first_press, "drill_drop_first_press", "dev", false, "VOTVCOOP_DRILL_DROP_FIRST_PRESS",
+    "Developer red arm of the posted-click press check (never set otherwise): the first button-down a drill posts in the run "
+    "is not posted, as a press Slate never took. A drill that waits for its button to read pressed (the mod-settings drills) "
+    "logs 'posted_click: press 1 did not register', aims again and still reaches its verdict; with drill_press_open_loop on "
+    "too it must end INVALID.")
+CFG_FLAG(drill_press_open_loop, "drill_press_open_loop", "dev", false, "VOTVCOOP_DRILL_PRESS_OPEN_LOOP",
+    "Developer red arm of the posted-click press check (never set otherwise): the button-up is posted a tick after the "
+    "button-down without waiting for the button to read pressed, as the drills did before the check. With "
+    "drill_drop_first_press the lost press is then not seen and the drill must end INVALID.")
 CFG_ENUM(build_probe, "build_probe", "dev", "off", "off|on", "VOTVCOOP_BUILD_PROBE",
     "Probe (BOTH peers, the same value, the peers' folder VOTVCOOP_CAN_DIR absolute): the nail, the wall and the poster "
     "measured where the Blueprint dumps stop. The host, walked by the director to the level's wall, throws a brick, "

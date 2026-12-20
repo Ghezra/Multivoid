@@ -2,6 +2,7 @@
 
 #include "coop/net/http_client.h"
 #include "coop/net/endpoint_log.h"
+#include "coop/net/master_slots.h"  // OriginOf: which slot made this address
 
 #include "ue_wrap/core/log.h"
 
@@ -74,6 +75,18 @@ bool SplitHostPort(const std::string& in, std::string& host, uint16_t& port, boo
 
 }  // namespace
 
+bool IsLoopbackLiteral(const std::string& host) {
+    return host == "127.0.0.1" || host == "::1" || host == "[::1]";
+}
+
+bool IsCleartextOffLoopback(const std::string& hostPort) {
+    std::string host;
+    uint16_t port = 0;
+    bool secure = true;
+    if (!SplitHostPort(hostPort, host, port, secure)) return false;
+    return !secure && !IsLoopbackLiteral(host);
+}
+
 // The name a lobby proof is signed for, by the rules of the master's canon_host_name
 // (server/src/common.rs), whose cases server/tests/vectors/master_names.json holds for both sides:
 // the host Request dials, a login ("name@") dropped, one trailing dot dropped, ASCII lower-cased.
@@ -93,8 +106,9 @@ std::string HostName(const std::string& hostPort) {
     return host;
 }
 
-Response Request(const std::string& hostPort, const std::string& path,
-                 const char* method, const std::string& body, int timeoutMs, size_t bodyCap) {
+Response Request(const online_services::Contact& contact, const std::string& hostPort,
+                 const std::string& path, const char* method, const std::string& body, int timeoutMs, size_t bodyCap,
+                 bool followRedirects) {
     Response out;
 
     std::string host;
@@ -104,6 +118,9 @@ Response Request(const std::string& hostPort, const std::string& path,
         UE_LOGW("http: bad host:port '%s'", endpoint_log::LogEndpoint(hostPort).c_str());
         return out;
     }
+    // The backstop: a caller that reaches here with the Public slot's address while the switch is off
+    // failed to stop earlier. Refused before any socket or DNS work.
+    if (!online_services::MayContact(master_slots::OriginOf(hostPort), contact)) return out;
 
     WinHttpHandle session(::WinHttpOpen(L"multivoid/0.9.0n",
                                         WINHTTP_ACCESS_TYPE_NO_PROXY,
@@ -131,6 +148,11 @@ Response Request(const std::string& hostPort, const std::string& path,
                                            WINHTTP_DEFAULT_ACCEPT_TYPES,
                                            secure ? WINHTTP_FLAG_SECURE : 0));
     if (!req) return out;
+
+    if (!followRedirects) {
+        DWORD policy = WINHTTP_OPTION_REDIRECT_POLICY_NEVER;
+        if (!::WinHttpSetOption(req.h, WINHTTP_OPTION_REDIRECT_POLICY, &policy, sizeof(policy))) return out;
+    }
 
     LPCWSTR headers = WINHTTP_NO_ADDITIONAL_HEADERS;
     DWORD headersLen = 0;

@@ -434,6 +434,24 @@ Resolved ResolveClass(const wchar_t* className, const Family& family, Load load)
     return r;
 }
 
+bool KnownAsset(const wchar_t* className) {
+    if (!className || !*className) return false;
+    UE_ASSERT_GAME_THREAD("class_resolve::KnownAsset");
+    if (OI::ClassByName(className)) return true;
+    const std::wstring name(className);
+    if (!EndsWithC(name)) return false;
+    if (!EnsureMap()) {
+        // The registry cannot say what exists, so no Blueprint name is called unknown: nothing is refused for it.
+        static bool s_said = false;
+        if (!s_said) UE_LOGW("class_resolve: the asset registry is unavailable -- KnownAsset answers yes to every Blueprint "
+                             "class name, so a name that exists nowhere is waited on and never refused");
+        s_said = true;
+        return true;
+    }
+    const std::wstring key = Lower(name);
+    return g_s.assetOf.count(key.substr(0, key.size() - 2)) != 0;
+}
+
 bool WasDeclined(const wchar_t* className) {
     return className && g_s.declined.Has(Lower(className));
 }

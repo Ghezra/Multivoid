@@ -8,6 +8,7 @@
 #include "coop/config/config.h"       // the seams drill's red arm
 #include "coop/config/config_registry.h"
 #include "coop/comms/chat_feed.h"    // Reset() on the leave-world flee (session UI dies with the session)
+#include "coop/notice/hint_feed.h"   // Reset(): the rows still held for the game's hint feed die with the session too
 #include "coop/comms/chat_bubbles.h" // ResetSlots() on flee -- overhead bubbles are session UI too
 #include "coop/comms/chat_sync.h"   // Reset() -- the lobby's chat record dies with the session too
 #include "coop/player/nameplate.h"   // ResetSlots() on flee -- HasAny() keeps hud::IsActive() alive in the menu
@@ -153,7 +154,7 @@ bool g_startPointOwed = false;
 
 // The ceiling on the transparent bypass after a flee. The bypass covers the world teardown (the
 // detour otherwise stalls the 50k-actor untitled_1 teardown) and releases the moment
-// ui_menu_C::Tick first dispatches, since the MULTIPLAYER button is injected by an observer on it;
+// ui_menu_C::Tick first dispatches, since the Join a game button is injected by an observer on it;
 // this timer only bounds the case where that tick never resolves, and is generous on purpose.
 constexpr int kDeathMenuBypassMs = 30 * 1000;
 
@@ -312,6 +313,7 @@ void TearDownSession(coop::net::Session& session, const char* why) {
     // the menu, and one stale nameplate re-activates the whole HUD there through hud::IsActive(). Not
     // in DisconnectAll, which also runs on a host whose client left, and the host keeps its UI.
     coop::chat_feed::Reset();
+    coop::hint_feed::Reset();  // the hint rows waiting or delayed would otherwise be raised in the menu
     coop::chat_sync::Reset();  // the record + the applied range die with the session
     coop::chat_bubbles::ResetSlots();
     coop::nameplate::ResetSlots();
@@ -357,7 +359,6 @@ void Tick(coop::net::Session& session) {
     coop::subsystems::HoldSessionGate();
     coop::prop_key_index::Tick();  // a seed still owed, the births that finished loading: before any inbox read
     coop::subsystems::InstallLoadWatchers(session);
-    coop::trash_morph_gate::Tick();  // drives the gate's name resolve until its three watches are live
 
     // ---- Hitch and source probe (diagnostic, always on, near free) ----
     // [HITCH] times the gap between consecutive game-thread Ticks (the whole frame); [HITCH-SRC],
@@ -492,14 +493,18 @@ void Tick(coop::net::Session& session) {
         const bool joinInFlight = !isHost && phase != coop::join_progress::Phase::Idle;
         // Still at the menu, no world of the host's yet: the join fails the way a refused dial
         // does. Fail wins the abort, the harness's drain stops the session, drops the cover and
-        // reopens the browser, under COULD NOT CONNECT with the first notice of the attempt
+        // reopens the browser, under "Could not connect" with the first notice of the attempt
         // standing; the flee below would stop the session and travel the menu to the menu on
         // top of that drain.
         const bool noWorldYet = joinInFlight &&
                                 (phase == coop::join_progress::Phase::Connecting ||
                                  phase == coop::join_progress::Phase::Downloading);
+        // The close is taken once: by the mid-join failure, by the link end told below before the Reset, or by the eject.
+        coop::net::HostClose close;
+        bool closeTaken = false;
         if (noWorldYet) {
-            const coop::net::HostClose close = session.TakeHostCloseReason();
+            close = session.TakeHostCloseReason();
+            closeTaken = true;
             const coop::net::EndReason code = close.code == coop::net::EndReason::None
                                                   ? coop::net::EndReason::LinkLost : close.code;
             const coop::net::EndReasonInfo& why = coop::net::Describe(code);
@@ -508,6 +513,14 @@ void Tick(coop::net::Session& session) {
                     close.text.empty() ? "connection lost" : close.text.c_str());
             coop::join_progress::Fail(code, close.text);
         } else {
+            if (joinInFlight && !g_localDeathHandled) {
+                // A join whose world had begun lost its link: told as that BEFORE the Reset, which tells every cover taken
+                // down with no ending as a cancel, and an ending is told once.
+                close = session.TakeHostCloseReason();
+                closeTaken = true;
+                if (close.code != coop::net::EndReason::None)
+                    coop::join_progress::NoteDisconnect(close.code, close.text, /*afterJoin*/false);
+            }
             coop::join_progress::Reset();
         }
         if (isHost) {
@@ -543,7 +556,7 @@ void Tick(coop::net::Session& session) {
         // ends the session (the stop, then the teardown) before it travels.
         if (!isHost && !noWorldYet && !g_localDeathHandled) {
             g_localDeathHandled = true;
-            const coop::net::HostClose close = session.TakeHostCloseReason();
+            if (!closeTaken) close = session.TakeHostCloseReason();
             if (close.code == coop::net::EndReason::None) {
                 // A stop this machine initiated captures no close, so there is nothing to show.
                 UE_LOGW("net: HOST CLOSED OUR CONNECTION (no close captured) -- fleeing to the "
@@ -554,10 +567,10 @@ void Tick(coop::net::Session& session) {
                         why.id, why.text,
                         close.text.empty() ? "connection lost" : close.text.c_str());
                 // The player is about to land at the menu with no session: say why there, with
-                // the code, as a failed join while one was still in flight and as a disconnect
-                // after it.
-                coop::join_progress::NoteDisconnect(close.code, close.text,
-                                                    /*afterJoin*/!joinInFlight);
+                // the code, as a failed join while one was still in flight (told above, before the
+                // Reset) and as a disconnect after it.
+                if (!joinInFlight)
+                    coop::join_progress::NoteDisconnect(close.code, close.text, /*afterJoin*/true);
             }
             FleeToMainMenu(session, "host closed connection");
             return;

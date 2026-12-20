@@ -73,9 +73,10 @@ constexpr const wchar_t* kPhotoClass = L"prop_photo_C";
 constexpr uint8_t kNoGrant = 0xFF;
 constexpr uint32_t kMaxTotal = 1600000;      // a picture past 1.6 MB is no camera's
 static_assert(kMaxTotal <= OC::kCeilingBytes, "a photo's bound must be under the lane's ceiling");
-// The lane's photo kind: Ghezra/Multivoid's, at the top of the kinds (upstream's run up from 1). Its keys: a client's
-// upload names its slot and its ask (the top bit set); the host's filed picture names its index in the save.
-constexpr OC::Kind kKind = 7;
+// The lane's photo kind: Ghezra/Multivoid's, below the top (upstream's run up from 1; upstream's selftest takes 7 as a kind
+// nobody registers). Its keys: a client's upload names its slot and its ask (the top bit set); the host's filed picture
+// names its index in the save.
+constexpr OC::Kind kKind = 6;
 constexpr OC::Key kUploadBit = 1ull << 63;
 constexpr int32_t kMaxIndex = 1 << 20;       // a picture index past this is no save's
 constexpr uint64_t kQuietMs = 600;           // HOST: its own makePhoto's 0.2 s and its capture's frames, and margin

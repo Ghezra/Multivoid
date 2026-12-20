@@ -5,7 +5,6 @@
 #include "coop/interactables/atv_sync_internal.h"   // ApplyPendingSet, ResolveSpawn
 #include "coop/net/protocol.h"
 #include "coop/net/wire_key_util.h"        // WireKeyFromString
-#include "ue_wrap/core/fname_utils.h"      // Resolved
 #include "ue_wrap/core/hot_path_guard.h"   // UE_ASSERT_GAME_THREAD
 #include "ue_wrap/core/log.h"
 #include "ue_wrap/engine/world_identity.h"
@@ -115,10 +114,6 @@ void DrainReady() {
         ++it;
     }
     if (ready.empty()) return;
-    // Asked once for the whole poll, not once per parked arrival, and on every poll with no miss held: a
-    // library that resolves late is then found by the next poll. fname_utils::Resolved is lazy and retried
-    // on each call, so before it resolves the cost is one probe per 500 ms poll.
-    if (!ue_wrap::fname_utils::Resolved()) return;
     for (const auto& r : ready) {
         if (r.destroy) {
             coop::net::AtvDestroyPayload dp{};

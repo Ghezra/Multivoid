@@ -25,8 +25,6 @@ namespace coop::skin_effects {
 // A failed removal retains the rig for the next application attempt.
 bool RemoveRig(void* bodyActor);
 
-bool PrepareCaptureFace(void* bodyActor, const std::string& skinName, bool& hasFace);
-
 // The builtin rig includes:
 //   - the base kerfurOmega_C SCS rig plus the variant class's own (ue_wrap/scs_rig: particles,
 //     point light, decals, eff_* audio), TEMPLATE-FAITHFUL: a node the game authors dormant -- the
@@ -35,7 +33,7 @@ bool PrepareCaptureFace(void* bodyActor, const std::string& skinName, bool& hasF
 //   - the face: spawn the game's own kerfusFace_C, deferred, with `type` stamped pre-BeginPlay
 //     exactly as kerfurOmega.makeFace does, read its `dynmat` (the 256x256 scene-capture RT
 //     material its BeginPlay generates) and set it into the mesh's faceMaterialIndex slot. Only for
-//     the omega bodies whose mesh really has the screen slot: fmi=1, Type 0/1/2 =
+//     the four omega bodies whose mesh really has the screen slot: fmi=1, Type 0/1/2 =
 //     blue/pink/green.
 bool Apply(void* bodyActor, const std::string& skinName);
 
@@ -48,9 +46,6 @@ std::optional<bool> ChangeOutfitOnly(void* actor, const std::string& key);
 bool NeedsReapply(void* actor);
 void TickGamer();
 void SetOutfitPose(void* actor, void* parent);
-bool PrepareCaptureDress(void* actor, void* mesh);
-bool PaintCapture(void* actor, double phase);
-bool AddCapturePrimitives(void* bodyActor, void* capture);
 
 // Hide/show the rig's scene components -- the ragdoll flop hides the kel
 // meshes (peer_ragdoll, plush style), and floating sparks/light over a hidden

@@ -2,7 +2,7 @@
 
 #include "coop/props/prop_act_lines.h"
 
-#include "coop/comms/chat_feed.h"
+#include "coop/notice/hint_feed.h"
 #include "coop/net/net_clock.h"
 #include "coop/net/protocol.h"
 #include "coop/net/session.h"
@@ -20,7 +20,8 @@
 namespace coop::prop_act_lines {
 namespace {
 
-// A line is shown at most once per kind per window (D1's shape, remover_request.cpp).
+// A line is shown at most once per kind per window (D1's shape, remover_request.cpp): the hint feed's own dedupe holds only while
+// its row stands, and a player whose popups are off reads these in the chat, which has none.
 enum Line : size_t { kLineGone, kLineWrongFamily, kLineHeld, kLineReach, kLineQueueFull, kLineBadReason,
                      kLineNotAsked, kLineNotReady, kLineBusy, kLineDead, kLineCount };
 constexpr uint64_t kShowEveryMs = 5000;
@@ -32,7 +33,7 @@ void Show(Line which, const char* line) {
     if (g_shown[which] && now - g_shownAt[which] < kShowEveryMs) return;
     g_shown[which] = true;
     g_shownAt[which] = now;
-    coop::chat_feed::Push(std::string(line), coop::chat_feed::Keep::Transient);
+    coop::hint_feed::Say(std::string(line), coop::hint_feed::Kind::Refusal);
 }
 
 // The line a reason says, and the window kind it is shown under; none for a reason that has no line.
@@ -73,7 +74,8 @@ void HostRefuse(coop::net::Session& session, uint8_t slot, uint16_t requestId, u
     if (!local || !coop::text::FromUtf8Strict(said.line, std::strlen(said.line), &text)) return;
     {
         RF::Scope feedback(slot, RefusalSeq(requestId));
-        // A scope that did not open would put the hint on the host's own screen: only a scope for this slot carries it.
+        // Direct, not through the hint feed: inside this requester_feedback::Scope the call goes to the asker. A scope that did not
+        // open would put the hint on the host's own screen: only a scope for this slot carries it.
         if (RF::CurrentSlot() == slot) ue_wrap::votv_lib::AddHint(text, 0, local);
     }
     RF::Deny(session, slot);

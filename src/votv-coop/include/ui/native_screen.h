@@ -34,26 +34,28 @@ inline constexpr uint8_t kTop = 1, kBottom = 3;
 // ETextJustify: Left=0, Center=1, Right=2.
 inline constexpr uint8_t kJustLeft = 0, kJustCenter = 1, kJustRight = 2;
 
-// The palette: the game's own menus sampled by histogram (docs/votv-ui-style.md) gave a designed
-// ramp, and the kit's fills, hover, amber, red and black are tuned from it for a darker window (the
-// measured values are in that doc, each line below names the kit's). The table is still designed,
+// The palette is the game's own, sampled by histogram (docs/votv-ui-style.md, "The measured
+// palette" and "Metrics"); each line below names the doc row it comes from. The table is designed,
 // not accumulated, so a colour outside it is a mistake. Functions, not constants: the
 // sRGB-to-linear conversion is not constexpr, and a header-inline const would mint a copy per
 // TU.
 FLinearColor Srgb(int r, int g, int b, float a = 1.f);
 
-FLinearColor Panel();    // #161618 window / card fill
-FLinearColor Border();   // #646464 -- every frame in the game's menus
-FLinearColor RowBg();    // #242426 a list row or field at rest
-FLinearColor RowSel();   // #4A2205 selected: the fill, never the text
-FLinearColor Text();     // #FFFFFF the default: most text is white
-FLinearColor Accent();   // #FF7C00 orange -- the interactive accent
-FLinearColor Hover();    // #FFBC00 hover: the text and the frame, never a fill
-FLinearColor Amber();    // #FFAA00 value emphasis; the selected row's text
-FLinearColor Dim();      // #A5A5A5 secondary text (measured, not guessed)
-FLinearColor Own();      // #9EEAB3 "your server"
-FLinearColor Bad();      // #FF3030 error and out-of-date red; the version mismatch
-FLinearColor Black();    // #0C0C0E the status pane's and a preview's fill
+FLinearColor Panel();    // #1A1A1A window fill (Surfaces: window fill)
+FLinearColor Border();   // #646464 the flat frame's grey, the inner band of a left or right edge
+FLinearColor RowBg();    // #313131 row fill, normal (Surfaces)
+FLinearColor RowSel();   // #4A2205 row fill, selected (dark amber, as main's browser selected): the fill, never the text (Surfaces)
+FLinearColor Text();     // #FFFFFF body and labels, idle (Text)
+FLinearColor Accent();   // #FF7C00 section header, in-row button, interactive label (Text)
+FLinearColor BtnLabel(); // #FF8900 a standalone button's label (Text)
+FLinearColor Hover();    // #FFFF00 hover: the whole hover treatment (Text)
+FLinearColor Amber();    // #FFAA00 a sub-section's text (Metrics, Settings)
+FLinearColor Dim();      // #FFFFFF at alpha 0.5, a save slot's date line (Metrics, pick list)
+FLinearColor Bad();      // #FF0000 a destructive action (Text)
+FLinearColor Black();    // #000000 text input fill (Surfaces)
+FLinearColor Value();    // #FFBC00 a value: a fact's figure, a name box (Text)
+FLinearColor Plain();    // #FFFFFF the tint that leaves a button's own brushes as authored (Metrics, Everywhere)
+FLinearColor CardPicked(); // #4A2205 a picked pick-list card's body tint, the same dark amber (Metrics, pick list)
 
 // A pointer field at a byte offset; null for a null base or a negative offset, so an unresolved
 // offset reads as absent.
@@ -74,6 +76,11 @@ void* DonorChild(void* userWidget, const wchar_t* name);
 
 // NewObject<cls>(outer); null if the class does not resolve.
 void* Spawn(const wchar_t* cls, void* outer);
+
+// A hand-built UUserWidget with its widget tree and the tree's root Overlay, wired the way a cooked widget is (the two
+// back-pointers UMG writes; without them the tree renders nothing and reports no children). `outer` is the switcher for a menu
+// page, the game instance for a surface on the viewport. False, outs null, when any of the three did not spawn.
+bool SpawnTreeRoot(void* outer, void*& root, void*& overlay);
 
 // One styled UTextBlock in `panel`; fillWeight > 0 makes it a filling horizontal-box slot
 // (clipped, with a right gutter), 0 leaves the slot auto-sized.
@@ -139,7 +146,7 @@ struct FramedParts {
 bool FramedBoxParts(void* overlay, FramedParts& out);
 
 // The skin of a box the player picks from a set (a list row, a tab), one owner so the copies
-// cannot drift (docs/votv-ui-style.md, State). Selection is the FILL (#400040 over #313131); the
+// cannot drift (docs/votv-ui-style.md, State). Selection is the FILL (#4A2205 over #313131); the
 // pointer lights the FRAME (#FFFF00 over #646464) and, in the caller's hands, the text; a selected
 // box is deaf to the pointer in every channel, which PointerLit says for the text a caller colours
 // itself. The dispatch setters: the parts are attached to Slate, where a raw write does not
@@ -147,13 +154,37 @@ bool FramedBoxParts(void* overlay, FramedParts& out);
 bool PointerLit(bool hovered, bool selected);
 void ApplySelectableSkin(void* face, void* edge, bool hovered, bool selected);
 
+// The header's body is the game's own button brush, as the save slot's row body is (uicomp_saveSlot Image_background: the
+// 9-slice inst_uiButton material, tinted). The brush is the Normal brush of a donor UButton (the save slots' Back button),
+// set once per menu instance beside the border donor and dropped with it. A donor whose Normal brush carries no art is
+// refused, as the border donor is.
+void SetCardBodyDonor(void* donorButton);
+void ForgetCardBodyDonor();
+
+// Puts that brush on a framed box's face, over the box AddFramedBox built. False, leaving the flat tinted face, when there
+// is no card donor or the box is the flat fallback (no border donor): in the flat layout the face is the second image, and a
+// face carrying a resource would read as the frame to FramedBoxParts.
+bool WearCardBrush(void* face);
+
+// A UScrollBox in `parent` wearing the game's 16 px scrollbar (inst_uiScroll), its nine brushes cloned from `barDonor`
+// (the settings window's scrollboxRoot); every scroll box of ours takes its bar this way. Null when it did not spawn.
+void* SpawnScrollBox(void* parent, void* barDonor);
+
 // A chrome UButton with an authored label, styled from a donor UButton: a real UButton, since
-// that is what carries the game's press and hover sounds. The label size is the donor's own,
-// measured: the game gives button_back's label font_ui at 20, and at 18 a pixel face reads as a
-// different font.
-inline constexpr int32_t kBtnFontPx = 20;
+// that is what carries the game's press and hover sounds. The label is font_ui in BtnLabel(); its
+// size is the shape of the game screen the caller's is built on (docs/votv-ui-style.md, Metrics).
+// The save slots' button band labels are 15.
+inline constexpr int32_t kPickListBtnPx = 15;
+// The Settings footer's and Back's labels are 12.
+inline constexpr int32_t kFooterBtnPx = 12;
 
 void* BuildButton(void* parent, void* donorBtn, const wchar_t* label, int32_t fontSize);
+
+// A button of a fixed size in a HorizontalBox: a SizeBox of widthPx x heightPx (0 leaves that axis to the content) holding
+// BuildButton's button stretched to fill it, attached to `hbox` left-aligned and vertically centred. Returns the button; the
+// SizeBox is its parent, for a caller that sets the outer slot (`outBox`). Null if a widget did not spawn.
+void* BuildSizedButton(void* hbox, void* donorBtn, const wchar_t* label, int32_t fontSize, float widthPx, float heightPx,
+                       void** outBox = nullptr);
 
 // The window shell: everything a native sub-screen is before its content, the UUserWidget for
 // the menu's switcher, its widget tree, the full-screen scrim, the centred framed window, the
@@ -163,6 +194,7 @@ void* BuildButton(void* parent, void* donorBtn, const wchar_t* label, int32_t fo
 // panel), so that step stays at each call site beside its index check.
 struct WindowShell {
     void* root   = nullptr;   // the UUserWidget -- what the caller adds to the switcher
+    void* screen = nullptr;   // the full-screen overlay under it, the scrim's and the window's parent: what a pane beside the window goes in
     void* scrim  = nullptr;   // the full-screen dim; also what absorbs a stray click
     void* column = nullptr;   // the UVerticalBox under the title, for the caller's content
     // The frame itself, the centred SizeBox at widthPx x heightPx. `root` is full-screen (the scrim
@@ -174,9 +206,11 @@ struct WindowShell {
 };
 
 // False if any widget could not be spawned: a build failure to retry, never a window without a
-// scrim. `title` may be null for a window with no title strip.
+// scrim. `title` may be null for a window with no title strip. `rightReservePx` is the width a
+// pane beside the window's right edge takes: the window centres in the screen's width minus it,
+// so the window and that pane are one group centred on the screen. 0 centres the window alone.
 bool BuildWindowShell(void* switcher, float widthPx, float heightPx, const wchar_t* title,
-                      WindowShell& out);
+                      WindowShell& out, float rightReservePx = 0.f);
 
 // The switcher's active index, read once per menu tick: umg::SwitcherIndex is a ParamFrame
 // allocation plus a ProcessEvent dispatch, and four screens compare the live index against
@@ -195,15 +229,16 @@ std::optional<int32_t> ActiveIndex();
 bool SetPage(void* switcher, int32_t index);
 
 // Where the cursor is, in the space WidgetScreenRect reports in: the one conversion both hit
-// tests go through (GetCursorPos gives desktop pixels; between them and Slate's absolute space
-// sit the window's client origin and the viewport's UI scale). False means Slate's inverse would
+// tests go through (GetCursorPos gives desktop pixels; the rects are desktop pixels with the
+// client origin included, measured with the window off the origin and the UI unscaled, and the
+// conversion is Slate's own inverse so no scale is assumed). False means Slate's inverse would
 // not resolve, a refusal: the caller reports no hit and never falls back to another space.
 bool CursorInWidgetSpace(long& outX, long& outY);
 
 // Whether a point in widget space lies inside one widget's rect, by geometry. The cursor is resolved
 // once with CursorInWidgetSpace (the conversion is the expensive half: a reflected dispatch and an
 // allocation), then this per widget. The coordinates must come from that conversion; raw desktop
-// pixels are a second space that agrees only at scale 1.
+// pixels are the same space only where that was measured (an unscaled UI), not at another scale.
 bool WidgetContains(void* w, long hx, long hy);
 
 // Whether a window's content fits its frame, measured rather than eyeballed: content taller than

@@ -59,9 +59,13 @@
 //! sender, and memory per destination is bounded by the channel capacity.
 
 use coop_server::admission::{Pool, Slot, CONNECTS};
-use coop_server::common::{clamp_str, ct_eq, env_int, env_str, identity_shape_ok, log, token_hex};
+use coop_server::common::{
+    bind_ip, clamp_str, ct_eq, env_int, env_str, identity_shape_ok, log, port_from, token_hex,
+    SIGNALING_QUERY_PORT_DEFAULT,
+};
 use coop_server::lobby::MAX_PLAYERS;
 use coop_server::registration::check_registration_proof;
+use coop_server::signaling_query;
 use coop_server::tls;
 use std::collections::HashMap;
 use std::sync::atomic::{AtomicU64, AtomicUsize, Ordering};
@@ -471,7 +475,11 @@ async fn main() {
     let tls_acceptor = tls::acceptor_from_env();
 
     let port = env_int("COOP_SIGNALING_PORT", 10000) as u16;
-    let addr = format!("0.0.0.0:{port}");
+    let ip = bind_ip().unwrap_or_else(|e| {
+        log(&format!("FATAL: {e}"));
+        std::process::exit(1);
+    });
+    let addr = std::net::SocketAddr::new(ip, port);
     let listener = match TcpListener::bind(&addr).await {
         Ok(l) => l,
         Err(e) => {
@@ -481,12 +489,32 @@ async fn main() {
     };
     log(&format!("signaling listening on {addr} (token auth required)"));
 
+    // The query port, 127.0.0.1 only: the master on this box asks whether a key is registered. A relay
+    // that cannot bind it is FATAL like its other listeners: it would start answering nobody.
+    let Some(query_port) = port_from(env_int("COOP_SIGNALING_QUERY_PORT", i64::from(SIGNALING_QUERY_PORT_DEFAULT)))
+    else {
+        log("FATAL: COOP_SIGNALING_QUERY_PORT is not a port (1 to 65535)");
+        std::process::exit(1);
+    };
+    let query_addr = std::net::SocketAddr::from(([127, 0, 0, 1], query_port));
+    match TcpListener::bind(&query_addr).await {
+        Ok(l) => {
+            log(&format!("signaling query listening on {query_addr}"));
+            let registered = |id: &str| CLIENTS.lock().unwrap_or_else(|e| e.into_inner()).contains_key(id);
+            tokio::spawn(signaling_query::serve(l, registered));
+        }
+        Err(e) => {
+            log(&format!("FATAL: bind {query_addr} failed: {e}"));
+            std::process::exit(1);
+        }
+    }
+
     // TLS listener on its OWN port beside the plaintext one (Tier B arc 1) --
     // see the master's equivalent for why parallel ports rather than a flip.
     match tls_acceptor {
         Some(acceptor) => {
             let tls_port = env_int("COOP_SIGNALING_TLS_PORT", 10442) as u16;
-            let tls_addr = format!("0.0.0.0:{tls_port}");
+            let tls_addr = std::net::SocketAddr::new(ip, tls_port);
             match TcpListener::bind(&tls_addr).await {
                 Ok(l) => {
                     log(&format!("signaling TLS listening on {tls_addr}"));

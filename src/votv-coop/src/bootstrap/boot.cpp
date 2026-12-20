@@ -15,6 +15,7 @@
 #    define VOTVCOOP_HAS_LOCAL_BOOT_HOOK 1
 #  endif
 #endif
+#include "ui/browser_input_screens.h"  // the input windows' table check
 #include "ui/game_build_dialog.h"    // the popup naming a game this Multivoid was not made for
 #include "coop/build_trust/build_trust.h"  // ComputeSelf -- this DLL's hash and type
 #include "coop/dev/rig_window.h"           // [dev] the rig's games open off screen
@@ -23,9 +24,11 @@
 #include "coop/version.h"
 #include "harness/compat_boot.h"  // the compat report's boot sections
 #include "harness/harness.h"
+#include "ue_wrap/core/call_decode.h"
 #include "ue_wrap/core/caller_locals.h"
 #include "ue_wrap/core/class_ready.h"
 #include "ue_wrap/core/game_build.h"
+#include "ue_wrap/core/fname_utils.h"
 #include "ue_wrap/core/game_thread.h"
 #include "ue_wrap/core/hook.h"
 #include "ue_wrap/core/log.h"
@@ -35,6 +38,7 @@
 #include "ue_wrap/core/script_gate.h"
 #include "ue_wrap/core/sdk_profile.h"
 #include "ue_wrap/core/wine_cpp_error.h"
+#include "ue_wrap/core/uobject_listeners.h"
 #include "ue_wrap/engine/actor_end_play.h"
 
 #include <windows.h>
@@ -159,6 +163,40 @@ void StandDownUnsupportedBuild() {
         L"(look for 'STANDING DOWN') and multivoid-compat-report.txt.");
 }
 
+// The stand-down every refusal ends in: the compat report's reason, then the modal.
+void StandDown(const std::string& why) {
+    harness::compat_boot::WriteStandDown(why);
+    StandDownUnsupportedBuild();
+}
+
+// The boot's wait for the engine object (the first non-default GameEngine instance): once it exists, every compiled-in class has
+// its functions built (measured on the rig, the engine source unread). True: born, the boot goes on. False: the boot ends,
+// either quietly (the process is exiting, no report, no modal) or as a stand-down with its own line.
+bool WaitForEngineObject() {
+    namespace UL = ue_wrap::uobject_listeners;
+    void* engine = ue_wrap::reflection::FindClass(ue_wrap::profile::name::GameEngineClass);
+    if (!engine) {
+        UE_LOGE("boot: STANDING DOWN -- the class %ls was not found in the object array, so the engine object cannot be waited "
+                "for and no function can be looked up.", ue_wrap::profile::name::GameEngineClass);
+        StandDown("the engine's class GameEngine was not found.");
+        return false;
+    }
+    switch (UL::WaitForBirthOf(engine)) {
+        case UL::BirthWait::Born:
+            UE_LOGI("boot: the engine object is born (%llu ms after the process started)", MsSinceProcessStart());
+            return true;
+        case UL::BirthWait::ShutDown:
+            UE_LOGI("boot: the process is exiting before the engine object was born; the boot ends without a stand-down");
+            return false;
+        case UL::BirthWait::NotArmed:
+            break;
+    }
+    UE_LOGE("boot: STANDING DOWN -- the engine's object listeners are not registered, so the engine object cannot be waited "
+            "for and no function can be looked up.");
+    StandDown("the engine's object listeners were not registered, so the boot could not wait for the engine object.");
+    return false;
+}
+
 DWORD WINAPI BootThread(LPVOID rawTag) {
     const char* entryTag = static_cast<const char*>(rawTag);
     WriteMarker(entryTag);
@@ -190,7 +228,11 @@ DWORD WINAPI BootThread(LPVOID rawTag) {
     ue_wrap::object_index::RunSelftest();
     // The wait for a class to load (an immediate call, a deferred one, a repeat, a reload, the bound), on fake classes.
     ue_wrap::class_ready::RunSelftest();
+    // The call and jump targets of a stretch of code (the byte decoder a native resolve walks), on a byte array of its own.
+    ue_wrap::call_decode::RunSelftest();
     ui::game_build_dialog::RunSelftest();  // every variant of the popup's text formats
+    // The input windows' table: each confirm's door, what prefills, what masks, the code window's label per list.
+    ui::browser_input_screens::RunSelftest();
 
     // THE VERDICT IS A DECISION, NOT A LOG LINE.
     //
@@ -201,7 +243,7 @@ DWORD WINAPI BootThread(LPVOID rawTag) {
     // into a live game corrupts the save. The patches made at the loader's call stay unarmed: each
     // guard forwards to the function it covers and runs nothing of ours. So we stand down and SAY
     // SO on a surface that exists -- the Win32 modal shared with the loader, never
-    // `ui::boot_warning_dialog`, which renders from an overlay this path must not install.
+    // `ui::boot_warning_dialog`, which draws on the game's own viewport, where this path installs nothing.
     int healthFails = ue_wrap::reflection::RunHealthCheck();
     {
         // DRILL ARM. A refusal path that never executes is a claim, not a behaviour, and this one
@@ -240,6 +282,26 @@ DWORD WINAPI BootThread(LPVOID rawTag) {
                 "gamemode and the world context are found through it, so no session can start.");
         harness::compat_boot::WriteStandDown("the object index could not register with the engine's object "
                                              "notifications.");
+        StandDownUnsupportedBuild();
+        return 0;
+    }
+    // Every function lookup below waits for the engine object: the boot thread races the engine's PreInit, where a class object
+    // exists before its functions are built.
+    if (!WaitForEngineObject()) return 0;
+    if (ue_wrap::reflection::RunFunctionCheck() > 0) {
+        UE_LOGE("boot: STANDING DOWN -- the SDK function check failed after the engine object was born. The mod targets "
+                "VOTV %s and the game running is %s. Re-derive sdk_profile.h (docs/versioning.md).",
+                coop::version::kGameTarget, coop::game_build::Describe().c_str());
+        StandDown("the SDK function check failed after the engine object was born.");
+        return 0;
+    }
+    // The engine's FName constructor, found by the code under Conv_StringToName and proven by its selftest, with the object
+    // array populated and before any of our installs. Every name the mod makes from a string goes through it, in the menu's
+    // own features as in a session, so a build without it stands the whole mod down and the game runs as it ships.
+    if (!ue_wrap::fname_utils::ResolveNative(MsSinceProcessStart(), harness::compat_boot::RedArm("FNameCtor"))) {
+        UE_LOGE("boot: STANDING DOWN -- the engine's native FName constructor was not found (the fname_utils lines above say "
+                "why). A name cannot be made from a string without it, so nothing of the mod can run.");
+        harness::compat_boot::WriteStandDown("the engine's native FName constructor was not found.");
         StandDownUnsupportedBuild();
         return 0;
     }

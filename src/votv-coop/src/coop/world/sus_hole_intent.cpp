@@ -16,6 +16,8 @@
 
 #include "ue_wrap/actors/ambient_creature.h"
 #include "ue_wrap/core/cached_obj_ref.h"
+#include "ue_wrap/core/class_ready.h"
+#include "ue_wrap/core/game_thread.h"
 #include "ue_wrap/core/log.h"
 #include "ue_wrap/core/object_index.h"
 #include "ue_wrap/core/reflection.h"
@@ -53,42 +55,25 @@ constexpr float kGrassToleranceUU = 200.f;
 constexpr size_t kMaxPending = 4;
 constexpr size_t kMaxStanding = 4;
 constexpr coop::net::IntentBudget kBudget{2.0f, 1.0f / 300.0f};
-constexpr uint64_t kRetryMs = 1000;
-constexpr int kMaxTries = 30;
 
-// A class by name, held by its pointer: a pointer compare per spawn, and the listing identity says when it went stale. A
-// class still null is asked again when the index's class set has moved since the last ask, and once per lane tick besides:
-// a class answers null while it loads and its finishing moves no number (object_index.h:55-58). Never per spawn. The
-// residual: a hole spawned in the very tick its class finished loading is missed; the hole class loads with its
-// hard-referencing spawner.
-struct ClassCache {
+// A class by name, held by its pointer: a pointer compare per spawn. A class_ready group per class takes the pointer when the
+// class is listed and drops it when the class is unlisted. The index looks for a finished load once per drain, so a hole
+// spawned between the load and the next drain is still missed.
+struct ClassSlot {
     const wchar_t* name;
     void*          cls = nullptr;
-    uint64_t       listing = 0;
-    uint64_t       setAsked = ~uint64_t{0};
-    uint64_t       tickAsked = ~uint64_t{0};
 };
-uint64_t g_laneTick = 0;  // counted by Tick
-ClassCache g_holeClass{L"susDirtHole_C"};
-ClassCache g_spawnerClass{L"ticker_susHoleSpawner_C"};
+ClassSlot g_holeClass{L"susDirtHole_C"};
+ClassSlot g_spawnerClass{L"ticker_susHoleSpawner_C"};
 
-bool IsOfClass(ClassCache& c, void* cls) {
-    if (!cls) return false;
-    if (c.cls && OI::ClassListingId(c.cls) != c.listing) {
-        c.cls = nullptr;
-        c.setAsked = ~uint64_t{0};
-    }
-    if (!c.cls) {
-        const uint64_t set = OI::ClassSetVersion();
-        if (set != c.setAsked || g_laneTick != c.tickAsked) {
-            c.setAsked = set;
-            c.tickAsked = g_laneTick;
-            c.cls = OI::ClassByName(c.name);
-            c.listing = c.cls ? OI::ClassListingId(c.cls) : 0;
-        }
-    }
-    return c.cls == cls;
+bool SlotReady(void* ctx, void* const* classes) {
+    static_cast<ClassSlot*>(ctx)->cls = classes[0];
+    return true;
 }
+
+void SlotGone(void* ctx) { static_cast<ClassSlot*>(ctx)->cls = nullptr; }
+
+bool IsOfClass(const ClassSlot& c, void* cls) { return cls && c.cls == cls; }
 
 uint64_t NowMs() {
     return static_cast<uint64_t>(
@@ -114,9 +99,6 @@ std::vector<Payload> g_outbox;
 bool g_hooked = false;
 bool g_armed = false;       // the hook calls back only while a client session runs: it sits on a native every Blueprint spawn calls
 void* g_hookFn = nullptr;
-bool g_gaveUp = false;
-int g_tries = 0;
-uint64_t g_nextTryMs = 0;
 
 // Inside FinishSpawningActor: a compare of the spawned class, then of the calling actor's, and a stamp.
 void OnFinishSpawnPost(void* /*context*/, void* source, void* spawned) {
@@ -266,30 +248,44 @@ const char* ReasonName(Reason why) {
     return "?";
 }
 
-void Install(coop::net::Session* session) {
-    if (g_gaveUp || !session || session->role() != coop::net::Role::Client) return;
-    if (g_hooked) {
-        if (!g_armed) g_armed = UH::SetArmed(g_hookFn, &OnFinishSpawnPost, true);
-        return;
-    }
-    const uint64_t now = NowMs();
-    if (now < g_nextTryMs) return;
-    g_nextTryMs = now + kRetryMs;
+namespace {
+
+// A posted task of the group's ready: GameplayStatics is listed, so the row resolves or never will.
+void InstallSpawnHook() {
+    if (g_hooked) return;
     const ue_wrap::facts::Resolved fn = ue_wrap::facts::Resolve(kRowFinishSpawningActor);
     if (fn && UH::InstallPostHook(fn, &OnFinishSpawnPost, /*armed=*/false)) {
         g_hooked = true;
         g_hookFn = fn.Fn();
-        g_armed = UH::SetArmed(g_hookFn, &OnFinishSpawnPost, true);
         UE_LOGI("[SUS-HOLE] watching FinishSpawningActor for the sus hole spawner's holes (a client's roll goes to the host)");
-    } else if (++g_tries >= kMaxTries) {
-        g_gaveUp = true;
-        UE_LOGE("[SUS-HOLE] FinishSpawningActor did not resolve or would not take a post hook in %d tries; a client's sus holes "
-                "stay its own", kMaxTries);
+    } else {
+        UE_LOGE("[SUS-HOLE] FinishSpawningActor did not resolve or would not take a post hook; a client's sus holes stay its own");
     }
 }
 
+// The class is listed (in the index's drain, where nothing is created): the install is posted. A native class is never
+// unlisted and a Func patch has no unpatch, so the group has no gone.
+bool OnClassReady(void* /*ctx*/, void* const* /*classes*/) {
+    ue_wrap::game_thread::Post([] { InstallSpawnHook(); });
+    return true;
+}
+
+}  // namespace
+
+void Install(coop::net::Session* session) {
+    if (!session || session->role() != coop::net::Role::Client) return;
+    static ue_wrap::class_ready::Group* s_group = nullptr;
+    static ue_wrap::class_ready::Group* s_holeGroup = nullptr;
+    static ue_wrap::class_ready::Group* s_spawnerGroup = nullptr;
+    static const wchar_t* const kNames[] = {L"GameplayStatics"};
+    if (!s_group) s_group = ue_wrap::class_ready::Watch(kNames, 1, &OnClassReady, nullptr, nullptr);
+    if (!s_holeGroup) s_holeGroup = ue_wrap::class_ready::Watch(&g_holeClass.name, 1, &SlotReady, &SlotGone, &g_holeClass);
+    if (!s_spawnerGroup)
+        s_spawnerGroup = ue_wrap::class_ready::Watch(&g_spawnerClass.name, 1, &SlotReady, &SlotGone, &g_spawnerClass);
+    if (g_hooked && !g_armed) g_armed = UH::SetArmed(g_hookFn, &OnFinishSpawnPost, true);
+}
+
 void Tick(coop::net::Session& session) {
-    ++g_laneTick;
     if (!session.running()) return;
     if (session.role() == coop::net::Role::Host) HostTick(session);
     else if (session.role() == coop::net::Role::Client) ClientTick(session);

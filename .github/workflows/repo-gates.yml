@@ -153,6 +153,9 @@ jobs:
         shell: pwsh
         run: ./.github/ci/minhook_free_gate.ps1
 
+      - name: Master-contact gate drill
+        run: python3 .github/ci/master_contact_gate_drill.py
+
       - name: Master-contact gate (nothing tells an outside server where a player is, unasked)
         run: python3 .github/ci/master_contact_gate.py
 
@@ -188,6 +191,9 @@ jobs:
         # with a full fetch when a direct fetch of the pinned commit is refused.
         run: |
           git submodule update --init --depth 1 src/votv-coop/third_party/imgui             || git submodule update --init src/votv-coop/third_party/imgui
+
+      - name: Pack merge drill (a pack merges against the template, the counts are said, a placeholder mismatch in a draft fails)
+        run: python3 .github/ci/l10n_merge_drill.py
 
       - name: Translation template gate (the template is current; only allowlisted files extract; call sites follow the rules)
         run: python3 .github/ci/l10n_pot.py --check

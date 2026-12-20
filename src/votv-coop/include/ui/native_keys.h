@@ -25,9 +25,46 @@ bool EscapeDown(uint32_t& pressId);
 // The release edge of an Escape press: true once per release, with the press's id. Game thread (the screens' tick).
 bool TakeEscapeRelease(uint32_t& pressId);
 
-// Every window message, from the window procedure: records Escape's key-down (not its auto-repeats) and key-up, and
-// drops a press in progress when the window loses the keyboard, whose release it will never see.
-void OnWindowMessage(unsigned msg, uintptr_t wParam, intptr_t lParam);
+// The list's navigation keys: Up, Down and Enter, counted as the window procedure sees them (a held Up or Down repeats, and
+// each repeat counts, so a held key walks the list).
+enum class Nav { Up, Down, Enter };
+
+// The presses of `key` since the last take, then zero. One reader per key (the browser's tick). Game thread.
+int TakeNav(Nav key);
+
+// The screen became live: presses before it are not its.
+void ResetNav();
+
+// The two keys a modal native surface takes (ui/native_surface): Escape is Back, Enter is Confirm.
+enum class ModalKey : uint8_t { Back, Confirm };
+using ModalKeySink = void (*)(ModalKey key);
+
+// Sets (or, with null, clears) the modal key sink: while one is set, a key-down of Escape or Enter is consumed by
+// OnWindowMessage, the game and the screens beneath never see it, and the sink is called with it (once per press, never for an
+// auto-repeat). The sink runs on the window procedure's thread and must only hand the key on (native_surface posts it to the
+// game thread). With none set, nothing changes. Any thread.
+void SetModalKeySink(ModalKeySink sink);
+
+// How many Escape or Enter presses (not auto-repeats) the window procedure has seen, whether a sink took them or not: the
+// event a drill waits on to know a posted key has been handled. Any thread.
+uint32_t ModalKeysSeen();
+
+// The left-button presses the window procedure has seen (WM_LBUTTONDOWN and WM_LBUTTONDBLCLK: a window class with CS_DBLCLKS
+// delivers the second press of a double click as the latter): a hand's and a drill's posted one alike, each with the time
+// the message carries (GetMessageTime, the clock of GetTickCount), which is the time of the press and not of its handling. A
+// press is in a BURST with the one before it when it came less than the system's double-click time after it.
+// LeftPressSeen says whether any press was seen; LeftBurstStartMs is the message time of the press that began the current
+// burst, so a screen shown at a tick knows that a click whose burst began before that tick, or within a window of it, is the tail
+// of a click aimed at what stood there before. MsSinceLeftPress is the age of the last press, the largest value before any.
+// The window procedure writes these on the game thread, where the screens' click handlers read them. Any thread.
+bool LeftPressSeen();
+uint32_t LeftBurstStartMs();
+uint32_t MsSinceLeftPress();
+
+// Every window message, from the window procedure: records Escape's key-down (not its auto-repeats) and key-up, the list's
+// navigation keys and the left button's presses, and drops a press in progress when the window loses the keyboard, whose release
+// it will never see. True when a modal key sink consumed the message (the caller drops it: the game must not see it).
+bool OnWindowMessage(unsigned msg, uintptr_t wParam, intptr_t lParam);
 
 // A screen's reading of Escape: the release edge of a press that began while the screen was live. A press held as the
 // screen opens (the one that opened it) is not the screen's, so its release does nothing; the first Take after Reset

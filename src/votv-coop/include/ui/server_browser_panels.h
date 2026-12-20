@@ -1,75 +1,66 @@
-// ui/server_browser_panels.h -- THE TWO PANES BESIDE THE LIST: what the chosen server IS, and
-// what the SCREEN currently knows.
+// ui/server_browser_panels.h -- THE TEXT AROUND THE TABLE: the list summary under it (how many servers, how fresh, the cut), the
+// footer's status line (a click's answer, an alarm, an update) and the sentence over an empty list. The picked server's facts
+// are the right pane's (ui/server_browser_pane).
 //
-// WHY THEY EXIST AT ALL. The browser used to be a five-column table with a one-line footer:
-// every fact about a server had to fit in a column ~130 px wide, and every fact about the
-// screen had to fit in one sentence that the next sentence overwrote. That shape was rejected
-// whole, and the redesign's root is VOTV's OWN save browser -- list on the left, a details
-// panel top-right, a black status pane under it. This module is those two panes.
-//
-// WHY ONE TU FOR BOTH. They are two halves of one idea -- "everything that is not the list" --
-// they are built in the same pass, repainted on the same tick, and they share the one mechanism
-// that makes repainting them affordable (below). Splitting them would duplicate that mechanism
-// into two files whose only difference is which strings they render.
+// Both are built in one pass, repainted on the same tick, and share the one mechanism that makes repainting them affordable:
+// every line caches what it last wrote, so a repaint costs a dispatch only where the text changed.
 
 #pragma once
+
+#include <string>
 
 namespace ui::server_browser_panels {
 
 // ---- construction -------------------------------------------------------------------
 
-// Build the DETAILS panel ("Server info:") into `parent`, a UVerticalBox. False if a widget
-// could not be spawned -- the caller fails the whole build rather than shipping a hole.
-bool BuildDetails(void* parent);
-
-// Build the STATUS pane into `parent`, a UVerticalBox. Black fill: this is the one place
-// VOTV's own save browser goes fully black behind text, and it is the pane it puts there.
+// Build the STATUS line into `parent`, the footer's status slot (ui/native_screen_footer): small left-aligned text that wraps
+// inside the slot. It says what the player can do or is told: the pick hint, a click's answer, an alarm, the update line. False
+// if a widget could not be spawned.
 bool BuildStatus(void* parent);
 
-// Build the list-area notice into `listOverlay`, the list's framed overlay: the sentence a chosen
-// slot with no master shows over its empty list (the Custom tab with no address). Collapsed
-// otherwise; Sync decides. False if the widget could not be spawned.
+// Build the list SUMMARY into `summaryRow`, a HorizontalBox of its own under the table: one dim line, left-aligned, clipped at
+// the row's right edge: how many servers, how fresh, the cut. False if a widget could not be spawned.
+bool BuildSummary(void* summaryRow);
+
+// Build the list-area notice into `listOverlay`, the list's overlay: the sentence an empty list shows. Collapsed otherwise;
+// Sync decides. False if the widget could not be spawned.
 bool BuildListNotice(void* listOverlay);
 
 // The notice's widget, for the self-check to read; null before BuildListNotice.
 void* ListNotice();
 
-// How many fetches in a row must fail before the pane says the list's master cannot be reached:
-// two means the last two tries went unanswered. The self-check's verdict on a list that never comes
-// is decided on the same count.
+// The text the list summary last wrote (the count, or "Showing N of M" when the table cut), for the self-check to read.
+const std::string& CountLine();
+
+// How many fetches in a row must fail before the pane says the list's master cannot be reached: two means the last two tries
+// went unanswered. The self-check's verdict on a list that never comes is decided on the same count.
 inline constexpr int kUnreachableAlarmFailures = 2;
 
 // The menu instance died and took the widgets with it.
 void Forget();
 
+// The browser was hidden: the notices it says once per showing (the online-services-off one) say themselves again at the next.
+void OnHidden();
+
+// Whether the online-services-off notice is on the list now (its log line said on the edge that raised it, cleared by OnHidden).
+// A read for a drill. Game thread.
+bool ServicesOffNoticeShown();
+
 // ---- painting -------------------------------------------------------------------------
 
-// Repaint both panes from current state. Safe to call every tick: it is rate-limited
-// internally to once a second (the fastest thing on either pane is a seconds counter), and
-// every line writes only on a change. `force` skips the rate limit -- pass it when
+// Repaint the lines from current state. Safe to call every tick: it is rate-limited internally to once a second (the fastest
+// thing on it is a seconds counter), and every line writes only on a change. `force` skips the rate limit -- pass it when
 // something the player just did must show immediately (a selection, a click's answer).
 void Sync(bool force);
 
-// A CLICK'S ANSWER, held against the ordinary status text for a few seconds.
-//
-// This used to be the browser screen's own `SetNotice` writing over the single footer line.
-// The status pane has a line of its own for it, so an answer no longer erases the server
-// count -- but it still expires, because a sentence about an action the player took ten
-// minutes ago is not status.
+// A CLICK'S ANSWER, held against the ordinary status text for a few seconds, because a sentence about an action the player took
+// ten minutes ago is not status.
 void SetNotice(const char* utf8);
 
-// A HOVER'S EXPLANATION, shown on the notice line for as long as the pointer is on the control it explains. A fresh
-// notice keeps the line (a click's answer is never hidden by a pointer resting on a box) and the hint takes it when the
-// notice expires; null drops the hint and the pane is as it was.
+// A HOVER'S EXPLANATION, shown on the note line for as long as the pointer is on the control it explains. A fresh notice keeps
+// the line (a click's answer is never hidden by a pointer resting on a box) and the hint takes it when the notice expires; null
+// drops the hint and the line is as it was.
 void SetHint(const char* utf8);
 
-// The hint now shown, empty when none.
-const char* Hint();
-
-// The details pane's two lines about how a game is reached: "Hosted with: ..." and "Players already in: ...". A line with
-// nothing to say is collapsed but still holds its text (empty), which the connection words drill reads. Null before
-// BuildDetails and after Forget.
-void* HostedLine();
-void* PlayersInLine();
 
 }  // namespace ui::server_browser_panels

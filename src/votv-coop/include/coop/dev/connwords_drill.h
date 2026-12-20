@@ -1,11 +1,11 @@
 // coop/dev/connwords_drill.h -- [dev] the proof of the connection words: that the server browser says how a game is hosted
-// by the host's own mode and counts the players already in by their measured links, and that the player list names a
+// by the host's own mode and counts the players already in by their measured links, and that the Players page names a
 // peer's link in plain words.
 //
-// The browser arms run solo at the main menu (no session), native browser on, drill_cursor on, browser_autoopen off, with
+// The browser arms run solo at the main menu (no session), drill_cursor on, browser_autoopen off, with
 // `net.master_custom` at the rig's fake master started with --conn-mix (its rows cycle: Automatic with nobody in, an open-port
 // game, Automatic whose host counts its players by link: relayed 1, direct 2, local network 1). The drill opens the
-// browser the way the MULTIPLAYER button does and finds, by the rows' data and never by index (the list sorts), one shown
+// browser the way the Join a game button does and finds, by the rows' data and never by index (the list sorts), one shown
 // row of each kind: A is not open-port and has no link counts, B is open-port, C is not open-port and has counts. For each
 // kind in that order it reads the row's link cell, presses the row with posted window messages as a player does (the OS
 // cursor belongs to the person at the machine; ui/native_pointer holds the pointer), and when the row is the chosen one
@@ -14,13 +14,13 @@
 // only while Slate sees the held pointer.
 #pragma once
 
-//   green     A: cell "", pane "Hosted with: Automatic" and a second line "". B: cell "Open port", pane "Hosted with: Open
-//             port" and "". C: cell "", pane "Hosted with: Automatic" and "Players already in: 2 direct, 1 relayed, 1 on
+//   green     A: cell "", the details column's Hosted with value "Automatic" and Players already in value "". B: cell "Open port", value "Open
+//             port" and "". C: cell "", value "Automatic" and "2 direct, 1 relayed, 1 on
 //             the host's network". The words are literal English: a run whose interface is not English is INVALID.
 //   red_pane  the same, with the pane's mode word taken from the link counts instead of the host's own mode (the old
 //             contradiction: an open-port game with nobody in read Automatic); it must say FAIL at B's pane read.
 //   list      two peers, the host judges: the five words ui::link_format::LinkLabel gives for the five link kinds, then,
-//             after `rig: READY peer-world-ready`, that the client's row in the player list the `~` board reads carries a
+//             after `rig: READY peer-world-ready`, that the client's row in the roster the Players page reads carries a
 //             measured link and that the board's word for it is "Local network" (the rig's peers share a machine, and a
 //             loopback link classifies as the local network). Judged on the renderer's return, not a widget.
 //   red_list  the list arm with the renderer's Lan word read as the old raw "LAN": FAIL at the first word check.
@@ -37,7 +37,7 @@ namespace coop::dev::connwords_drill {
 // Latched on first call; false in every other arm and with the row off.
 bool RedPane();
 
-// True when the run's red arm asks the player list's Lan word to read the old raw "LAN" (ui/link_format). Latched on first
+// True when the run's red arm asks the Players page's Lan word to read the old raw "LAN" (ui/link_format). Latched on first
 // call; false in every other arm and with the row off.
 bool RedList();
 

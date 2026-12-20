@@ -14,6 +14,7 @@
 
 #include "coop/build_trust/build_trust.h"
 #include "coop/comms/chat_feed.h"
+#include "coop/notice/hint_feed.h"
 #include "coop/config/config.h"
 #include "coop/config/config_registry.h"
 #include "coop/game_build/game_build.h"
@@ -21,6 +22,7 @@
 #include "coop/net/session.h"
 #include "coop/player/roster_ledger.h"
 #include "coop/session/join_progress.h"
+#include "coop/session/player_prefs_wire.h"
 #include "coop/version.h"
 #include "l10n/l10n.h"
 #include "ue_wrap/core/log.h"
@@ -38,7 +40,7 @@ namespace {
 // verdict is also the wire reason, the dedup key and the log line, so the host's feed line is
 // composed from this in the player's language and never from translating the verdict.
 // GameMismatch: arg1 the server's game, arg2 the client's. The build kinds: arg1 the hash prefix.
-enum class RefuseKind : uint8_t { Malformed, GameMismatch, UnofficialBuild, OfficialBuild };
+enum class RefuseKind : uint8_t { Malformed, MalformedPrefs, GameMismatch, UnofficialBuild, OfficialBuild };
 struct RefuseLine {
     RefuseKind  kind = RefuseKind::Malformed;
     std::string arg1;
@@ -109,6 +111,10 @@ int FormatRefuseLine(char* buf, size_t size, const std::string& nickUtf8, const 
     case RefuseKind::OfficialBuild:
         return l10n::Fmt(buf, size, l10n::T("%1$s was turned away: official build %2$s [%3$s]"),
                          nickUtf8.c_str(), r.arg1.c_str(), code);
+    case RefuseKind::MalformedPrefs:
+        return l10n::Fmt(buf, size,
+                         l10n::T("%1$s was turned away: malformed join (a player choice out of range) [%2$s]"),
+                         nickUtf8.c_str(), code);
     case RefuseKind::Malformed:
         break;
     }
@@ -128,8 +134,11 @@ void PushRefuseFeedLineDeduped(const std::wstring& nick, const std::string& reas
     g_lastRefuseFeedMs = now;
     char text[256];
     if (FormatRefuseLine(text, sizeof(text), nickUtf8, line, code) < 0) return;
-    // History: a refused join is an EVENT in this lobby, not a passing notice.
-    coop::chat_feed::Push(std::string(text), coop::chat_feed::Keep::History);
+    // A warning of the host's own: a refused join is an EVENT in this lobby, so it keeps the chat's History tier when it goes there.
+    coop::hint_feed::Style st;
+    st.level = 1;
+    st.keep = coop::hint_feed::Keep::History;
+    coop::hint_feed::Say(std::string(text), coop::hint_feed::Kind::HostNotice, st);
 }
 
 }  // namespace
@@ -145,19 +154,31 @@ bool ValidateJoinVersionOrRefuse(coop::net::Session& session, int senderSlot,
     std::string verdict;
     RefuseLine feedLine;
     net::EndReason code = net::EndReason::GameVersionRefused;
+    bool unreadable = false;  // the chain or a value in it is malformed, which no game version explains
     // The walk is coop::net's, the one reader of the chain beside the handshake's own apply of its first
     // fields. A fail-closed refusal also covers a key that has not a key's shape, before anything compares
     // or shows it.
     std::string joinNickBytes;
+    uint8_t peerPrefs = 0;
+    uint8_t peerColorHas = 0;
     const bool walked = coop::net::ExtractJoinVersionFields(payload, payloadLen, &peerGame, &joinNickBytes,
                                                             &nickGiven, &peerSha, &peerOfficial,
-                                                            &peerGameBuild);
+                                                            &peerGameBuild, &peerPrefs, &peerColorHas);
     if (nickGiven) refuseNick = FromUtf8(reinterpret_cast<const uint8_t*>(joinNickBytes.data()),
                                          static_cast<int>(joinNickBytes.size()));
     if (!walked || !coop::game_build::KeyShapeOk(peerGameBuild)) {
         peerGameBuild.clear();
         verdict = "malformed join (version field missing)";
         feedLine.kind = RefuseKind::Malformed;
+        unreadable = true;
+    } else if (coop::player_prefs_wire::CheckPrefsByte(peerPrefs, PrefsCheckMode()) != nullptr ||
+               coop::player_prefs_wire::CheckColorHas(peerColorHas, PrefsCheckMode()) != nullptr) {
+        // A flags byte with a bit this build does not know, or a colour flag over 1, is a malformed Join, refused with the
+        // chain's other malformed cases (the same close code), not read with its unknown values ignored. A Join from
+        // another build never gets here: the header's protocol version already cut it.
+        verdict = "malformed join (a player choice out of range)";
+        feedLine.kind = RefuseKind::MalformedPrefs;
+        unreadable = true;
     } else {
         verdict = WireVersionVerdict(peerGame, peerGameBuild,
                                      session.role() == net::Role::Host, &feedLine);
@@ -206,6 +227,7 @@ bool ValidateJoinVersionOrRefuse(coop::net::Session& session, int senderSlot,
         return false;
     }
     refuseNick = SanitizeNickname(refuseNick);
+    if (unreadable) code = net::EndReason::MalformedJoin;
     if (session.role() == net::Role::Host) {
         UE_LOGW("player_handshake: Join REFUSED (slot=%d nick='%ls' game='%s' build='%s'): %s",
                 senderSlot, refuseNick.c_str(), peerGame.c_str(), peerGameBuild.c_str(), verdict.c_str());
@@ -223,7 +245,9 @@ bool ValidateJoinVersionOrRefuse(coop::net::Session& session, int senderSlot,
         // the host's SYMMETRIC gate close the wire, since the mismatch is byte-symmetric.
         UE_LOGW("player_handshake: host's Join REFUSED (game='%s' build='%s'): %s",
                 peerGame.c_str(), peerGameBuild.c_str(), verdict.c_str());
-        coop::join_progress::Fail(net::EndReason::GameVersionMismatch, verdict);
+        coop::join_progress::Fail(unreadable ? net::EndReason::HostJoinUnreadable
+                                             : net::EndReason::GameVersionMismatch,
+                                  verdict);
     }
     return true;
 }

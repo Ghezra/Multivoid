@@ -51,8 +51,7 @@ constexpr uint64_t kSayEveryMs     = 10000;
 constexpr uint8_t kEvIntent = 0;
 
 std::atomic<coop::net::Session*> g_session{nullptr};
-bool g_actionWatched = false, g_resumeWatched = false;
-bool g_settled = false;
+bool g_watchTried = false;
 uint64_t g_sent = 0, g_pressed = 0, g_denied = 0, g_shown = 0;
 uint64_t g_nextUnboundSayMs = 0;
 
@@ -210,36 +209,22 @@ void OnResumePost(const sg::Call& call) {
             sent ? "sent to every client" : "NOT sent (the session refused it)");
 }
 
-void InstallWatches() {
-    if (!g_actionWatched)
-        g_actionWatched = sg::WatchName(kRowActionOptionIndex, kTagEraser, &OnActionPre, &OnActionPost);
-    if (!g_resumeWatched)
-        g_resumeWatched = sg::WatchName(kRowUbergraph, kTagResume, nullptr, &OnResumePost);
-}
-
 }  // namespace
 
 void Install(coop::net::Session* session) {
     g_session.store(session, std::memory_order_release);
-    InstallWatches();
+    if (g_watchTried) return;
+    g_watchTried = true;
+    // A refusal is final for this game build: one attempt, the outcome said once.
+    const bool action = sg::WatchName(kRowActionOptionIndex, kTagEraser, &OnActionPre, &OnActionPost);
+    const bool resume = sg::WatchName(kRowUbergraph, kTagResume, nullptr, &OnResumePost);
+    if (action && resume)
+        UE_LOGI("[ERASER] the eraser's press and resume gates are registered");
+    else
+        UE_LOGE("[ERASER] an eraser gate was refused (press %d, resume %d) -- a client's delete press runs on the client alone", action, resume);
 }
 
 void Tick(coop::net::Session& session) {
-    if (!g_settled) {
-        sg::ResolvePendingNames();
-        InstallWatches();
-        if (g_actionWatched && g_resumeWatched &&
-            sg::NameWatchLive(kRowActionOptionIndex, kTagEraser) &&
-            sg::NameWatchLive(kRowUbergraph, kTagResume)) {
-            g_settled = true;
-            UE_LOGI("[ERASER] the eraser's press and resume gates are live");
-        } else if (g_actionWatched && g_resumeWatched &&
-                   (sg::NameWatchSettled(kRowActionOptionIndex, kTagEraser) ||
-                    sg::NameWatchSettled(kRowUbergraph, kTagResume))) {
-            g_settled = true;
-            UE_LOGE("[ERASER] an eraser gate is dead -- a client's delete press runs on the client alone");
-        }
-    }
     if (!session.running() || session.role() != coop::net::Role::Host) return;
     for (uint8_t slot = 1; slot < coop::net::kMaxPeers; ++slot) {
         Slot& sl = g_slots[slot];

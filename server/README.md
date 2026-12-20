@@ -10,8 +10,11 @@ them.
 
 | bin | default port | env |
 |---|---|---|
-| `coop-master` | `COOP_MASTER_PORT` (10001) | `COOP_TURN_SECRET`*, `COOP_SIGNALING_TOKEN`*, `COOP_DOMAIN`*, `COOP_MASTER_NAME_ALIASES`, `COOP_MIN_LISTED_PROTO`, `COOP_BLOCKED_IDENTITIES`, `COOP_SIGNALING_URL`, `COOP_STUN_URI`, `COOP_TURN_URI` |
-| `coop-signaling` | `COOP_SIGNALING_PORT` (10000) | `COOP_SIGNALING_TOKEN`* |
+| `coop-master` | `COOP_MASTER_PORT` (10001) | `COOP_TURN_SECRET`*, `COOP_CODE_SECRET`*, `COOP_SIGNALING_TOKEN`*, `COOP_DOMAIN`*, `COOP_MASTER_NAME_ALIASES`, `COOP_MIN_LISTED_PROTO`, `COOP_BLOCKED_IDENTITIES`, `COOP_JOIN_CODE_MISS_PER_MIN` (600, 1 to 100000), `COOP_SIGNALING_URL`, `COOP_SIGNALING_QUERY_ADDR` (127.0.0.1:10002), `COOP_STUN_URI`, `COOP_TURN_URI` |
+| `coop-signaling` | `COOP_SIGNALING_PORT` (10000) | `COOP_SIGNALING_TOKEN`*, `COOP_SIGNALING_QUERY_PORT` (10002, 1 to 65535, bound to 127.0.0.1 only) |
+
+Both binaries bind `COOP_BIND` (default `0.0.0.0`, every interface). A local test run sets
+`127.0.0.1`: a loopback bind raises no Windows firewall dialog. An unparsable value exits 1.
 
 `*` required: the process refuses to start (exit 1) without it. All secrets are env-only;
 nothing is hardcoded, and it stays that way.
@@ -46,9 +49,57 @@ limits and per-IP caps are the wrong fixture for many synthetic rows from one ad
 
 ## The wire
 
-- **Endpoints**: `/v1/host/challenge`, `/v1/host`, `/v1/heartbeat`, `/v1/leave`, `/v1/visibility`, `/v1/join`,
-  `/v1/lobbies`, `/v1/latest`, `/v1/thanks`, `/healthz`. The mod's side is
-  `coop/net/lobby_client` and `coop/net/lobby_announcer`.
+- **Endpoints**: `/v1/host/challenge`, `/v1/host`, `/v1/heartbeat`, `/v1/leave`, `/v1/visibility`, `/v1/join`, `/v1/code/renew`,
+  `/v1/lobbies`, `/v1/lobby`, `/v1/find`, `/v1/latest`, `/v1/thanks`, `/healthz`. The mod's side is
+  `coop/net/lobby_client`, `coop/net/lobby_detail`, `coop/net/lobby_find` and `coop/net/lobby_announcer`.
+- **The roster facts** (`src/lobby/roster.rs`): a create and every beat may carry the host's `day` (the
+  one the game's screens show, 1 or more; 0 or absent is "not sent"), `mode`, `custom` (a JSON bool only),
+  `desc`, `names` and `players` (`n`, `s` seconds in the game, `h` for the host). Every field is the
+  host's own claim, bounded and verified by nobody; nicks live in memory only. `names` fails closed: only
+  an explicit `true` shows players, and a locked lobby shows none. The list row carries the numbers;
+  `POST /v1/lobby` `{"id"}` serves one lobby's players and description (60 a minute per address) and
+  `POST /v1/find` `{"nick"}` answers the ids of listed lobbies holding a player whose name contains the
+  text (10 a minute per address, and 600 a minute for the whole master: a find scans every lobby under
+  the state lock, past the budget it answers `429`).
+- **A row is shown when it is `listed` and `reached`** (`src/lobby/reach.rs`, `reach_probe.rs`): the host's own
+  switch AND the master's check. A create inserts the row unreached and answers at once; the host's beats say
+  `started: true` once its session listens (a build that sends no `started` is counted started at its first
+  beat), and the checker, one task a second, probes the due rows with no lock held: a GNS challenge to the
+  Direct row's own address, never from a header into a private range, one probe in flight per address bucket
+  and 64 in all. A reached row is checked every 5 minutes and three failures in a row hide it, unless five
+  re-checks of reached rows failed inside a minute and no Direct check was answered in it: that is the master's
+  own network down, and such failures count nothing (said once in the log). An unreached
+  row is checked every 10 seconds and expires 2 minutes after its first started beat (10 minutes after its
+  create for a build that never says started); a hidden row is checked and never expires unreached. The
+  create and beat answers carry `reach`: `checking`, `reached`, `unreachable` or `not_registered` (the last
+  two at once for a row that can never be checked: a private address from a proxy header, an unproved key). A Direct
+  create naming an address and port another row holds replaces that row. A PROVED Brokered row is checked by
+  its key: the master asks the relay's query port (`src/signaling_query.rs`, 127.0.0.1 only; one line
+  `present gen:<64 hex>`, answered `yes` or `no`) whether the key is registered, and a relay that does not
+  answer passes the row on its proof (said in the minute's log line); an unproved Brokered row is never
+  checked, so never shown. Start the relay first: the master logs an error at its start when the query
+  port is silent. `/v1/join` by id answers a hidden row exactly as an id nobody holds
+  (`404 {"error":"lobby not found"}`), and is otherwise unaffected by the check. [?]
+- **Join codes** (`src/lobby/join_code.rs`): every create is answered with `code` (8 characters of
+  `23456789ABCDEFGHJKLMNPQRSTUVWXYZ`, drawn from the OS CSPRNG, unique among the live rows) and `codeTag`
+  (HMAC-SHA256 under `COOP_CODE_SECRET` over the code and the host's key, 64 hex). Both go to the host alone
+  and appear in no list, detail or find. A same-key create keeps its row's code; after a restart the host
+  sends `{code, codeTag}` back and the master keeps the code when the tag verifies for that proved key and
+  no other row holds it, else it draws a fresh one in the same answer shape. `POST /v1/code/renew`
+  (`{sessionId, token}`) answers a new `code` and `codeTag` and ends the old code at once. `POST /v1/join`
+  `{"code"}` takes the code in any case, with or without one dash after the fourth character, and answers as a
+  join by id does, for a hidden row too (a code is a hidden row's only door). A malformed code, or a body
+  naming both `lobbyId` and `code`, is `400 {"error":"bad code"}`; a code no row holds is
+  `404 {"error":"no such code"}`. Two budgets, apart from `/v1/join`'s: 10 requests a minute per address
+  bucket (`429 rate`), and `COOP_JOIN_CODE_MISS_PER_MIN` (default 600) codes that match nothing for the
+  whole master, spent by misses only (`429 busy`, asked before the lookup). The master logs no character of
+  a code; the sweeper prints a count of misses. `COOP_CODE_SECRET` is hex, at least 64 characters, and the
+  master refuses to start without it; a restart with the same secret keeps every host's code, another
+  secret voids them. [?]
+- **The operator's lever on a name or a description**: the block is asked on every beat as well as at the
+  create. To take an abusive lobby off, read its `identity` from `/v1/lobbies`, add it to
+  `COOP_BLOCKED_IDENTITIES` and restart the master (the variable is read once, at start): the lobby
+  leaves the list at its next beat (`403 blocked`) and the host's next announce is refused.
 - **The lobby proof**: a create is two calls. `POST /v1/host/challenge` (body `{}`) answers a
   `nonce`; `POST /v1/host` then carries `nonce` and `proof`, the host's Ed25519 signature over
   `"multivoid-lobby-announce-v1" || identity || nonce || master_name` (`src/lobby_proof.rs`, the
@@ -65,7 +116,8 @@ limits and per-IP caps are the wrong fixture for many synthetic rows from one ad
   list of `gen:` keys; an entry of another shape refuses the start) is `403 blocked` and never listed (asked after the proof and the floor, so only a create that proves its key, or a build that need not, learns it).
   A valid proof marks the row `proved`, and a
   proved create for a key already listed replaces that key's row (new session and token). When
-  the table is full a create evicts the stalest unproved row, then the stalest proved one; an
+  the table is full a create evicts a row the master has not reached first, then the stalest unproved row,
+  then the stalest proved one; an
   unproved create is refused (`429`) when every row is proved. `/v1/lobbies` rows carry
   `identity` and `proved`. The host name a client signs is the host of its master URL, by the
   rules of `canon_host_name` (`src/common.rs`; cases in `tests/vectors/master_names.json`).

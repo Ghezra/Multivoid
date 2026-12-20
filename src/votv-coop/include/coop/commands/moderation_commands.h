@@ -1,5 +1,5 @@
 // coop/commands/moderation_commands.h -- the moderation verbs as commands: /kick, /ban, /banid,
-// /unban, /tphere, /cremate.
+// /unban, /tp, /tphere, /cremate.
 //
 // A domain's command bindings: this file registers the roots into a Registry and the handlers
 // call the domain through the PORTS handed in, captured by value, so no file static holds them.
@@ -32,7 +32,7 @@ struct Ports {
     mod::ModResult (*ban)(const mod::PlayerToken& token, const char* reason, bool byAddress) = nullptr;
     mod::ModResult (*banOffline)(const char* id, const char* reason, bool byAddress) = nullptr;
     mod::ModResult (*unban)(const char* playerId) = nullptr;
-    mod::ModResult (*teleport)(const mod::PlayerToken& token) = nullptr;
+    mod::ModResult (*teleport)(const mod::TeleportEnd& subject, const mod::TeleportEnd& dest) = nullptr;
     // Starts the trip to the crematorium; the later lines of the trip reach the order's seats through the port's own
     // reply function.
     mod::cremate::Result (*cremate)(const mod::cremate::Order& order) = nullptr;
@@ -49,7 +49,7 @@ struct Ports {
     void (*log)(const coop::permissions::Action& action) = nullptr;
 };
 
-// Registers /kick, /ban, /banid, /unban, /tphere, /cremate into `reg`, in that order. False (and the
+// Registers /kick, /ban, /banid, /unban, /tp, /tphere, /cremate into `reg`, in that order. False (and the
 // registry as it was after the last root that registered) when a root is refused.
 bool Register(Registry& reg, const Ports& p);
 

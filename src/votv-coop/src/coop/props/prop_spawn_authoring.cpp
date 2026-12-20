@@ -78,11 +78,8 @@ bool FunctionIs(void* fn, const R::FName& name, const wchar_t* className) {
 // dart, the prop gun's prop) spawns it there, and only the player holding the gun fires it.
 bool GunShotFrame(void* fn) {
     if (!fn) return false;
-    static R::FName s_primary{0, 0}, s_secondary{0, 0};
-    if (s_primary.ComparisonIndex == 0) {
-        s_primary = ue_wrap::fname_utils::StringToFName(L"fireBulletPrimary");
-        s_secondary = ue_wrap::fname_utils::StringToFName(L"fireBulletSecondary");
-    }
+    static const R::FName s_primary = ue_wrap::fname_utils::StringToFName(L"fireBulletPrimary");
+    static const R::FName s_secondary = ue_wrap::fname_utils::StringToFName(L"fireBulletSecondary");
     const R::FName& n = R::NameOf(fn);
     if (!((n.ComparisonIndex == s_primary.ComparisonIndex && n.Number == s_primary.Number) ||
           (n.ComparisonIndex == s_secondary.ComparisonIndex && n.Number == s_secondary.Number)))
@@ -156,8 +153,7 @@ void Install(bool isClient) {
     static int s_retry = 0;
     if (s_retry > 0) { --s_retry; return; }
 
-    // The two literals as FNames. The conversion dispatches ProcessEvent, so it is game-thread
-    // work done once here rather than per birth at the seam.
+    // The literals as FNames, made once here rather than per birth at the seam.
     if (g_menuSpawnName.ComparisonIndex == 0)
         g_menuSpawnName = ue_wrap::fname_utils::StringToFName(L"spawn");
     if (g_toolUberName.ComparisonIndex == 0)

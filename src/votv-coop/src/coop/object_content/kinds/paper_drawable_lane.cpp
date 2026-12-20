@@ -23,7 +23,7 @@
 #include "coop/object_content/content.h"
 #include "coop/object_content/content_dev.h"
 #include "coop/player/players_registry.h"
-#include "coop/text/utf8_codec.h"
+#include "coop/notice/hint_feed.h"
 #include "l10n/l10n.h"
 #include "ue_wrap/actors/notebook.h"
 #include "ue_wrap/actors/whiteboard.h"
@@ -32,7 +32,6 @@
 #include "ue_wrap/core/script_gate.h"
 #include "ue_wrap/desk/device_screen.h"
 #include "ue_wrap/facts/function_row.h"
-#include "ue_wrap/world/votv_lib.h"
 
 #include <cstring>
 #include <string>
@@ -57,13 +56,11 @@ constexpr int kWatchTag = 0x5044;   // "PD": the tag of this lane's watch
 // and 5 s past it, so the host's bound ends a stuck row first.
 constexpr uint32_t kKeepMaxMs = (10 + 5) * 1000;
 // The game's own refusal hint type (the colour the other lanes' refusals use).
-constexpr uint8_t kRefusalHint = 1;
 // The reads of a picture that fails with the render target in place, before the baseline is given up (the encode fails for a
 // reason that stays, so a read each tick would only repeat it).
 constexpr uint8_t kBaselineTries = 8;
 
 DO::LaneId g_lane = DO::kNoLane;
-bool g_quitWatched = false;
 ue_wrap::CachedObjRef g_closing;   // the paper the closing screen was open on: quit clears the widget's `paperDraw`
 
 // One paper this peer's screen opened on, or holds the lane's driver for.
@@ -97,10 +94,7 @@ bool Live() {
 }
 
 void Hint(const char* line) {
-    void* const local = coop::players::Registry::Get().Local();
-    std::wstring text;
-    if (!local || !line || !coop::text::FromUtf8Strict(line, std::strlen(line), &text)) return;
-    ue_wrap::votv_lib::AddHint(text, kRefusalHint, local);
+    if (line) coop::hint_feed::Say(line, coop::hint_feed::Kind::Refusal);
 }
 
 // The paper's picture as it is now, hashed, for the baseline. False when its render target does not exist yet.
@@ -174,12 +168,15 @@ void Close(void* paper, const char* why, bool reclaim) {
     ArmWrite(kKind, key, true);                         // the picture is read after the core's settle
 }
 
+// The quit watch is registered from boot, so single-player runs it too: both halves return unless a session is live.
 SG::Verdict OnQuitPre(const SG::Call& c) {
+    if (!Live()) return SG::Verdict::Run;
     g_closing.Set(N::PaperOf(c.object));
     return SG::Verdict::Run;
 }
 
 void OnQuitPost(const SG::Call&) {
+    if (!Live()) return;
     void* const paper = g_closing.Get();
     g_closing.Reset();
     Close(paper, "quit", false);
@@ -285,10 +282,15 @@ void InstallLane() {
     DO::RegisterHostVerdict(L"draw_", &PaperHostVerdict);
     DO::RegisterClaimBegan(&ClaimBegan);
     DO::RegisterClaimEnded(&ClaimEnded);
+    RegisterRtWatch();
+    // A refusal is final for this game build: one attempt, the outcome said once.
+    if (SG::WatchName(kRowQuit, kWatchTag, &OnQuitPre, &OnQuitPost))
+        UE_LOGI("object_content: the watch on a paper's quit is registered");
+    else
+        UE_LOGE("object_content: the watch on a paper's quit was refused -- a paper's screen close is not seen");
 }
 
 void LaneTick() {
-    if (!g_quitWatched) g_quitWatched = SG::WatchName(kRowQuit, kWatchTag, &OnQuitPre, &OnQuitPost);
     Key gone = 0;
     while (TakeGone(gone)) {
         OnObjectGone(kKind, gone);

@@ -3,6 +3,7 @@
 #include "coop/dev/l10n_drill.h"
 
 #include "coop/comms/chat_feed.h"
+#include "coop/notice/hint_feed.h"
 #include "coop/config/config.h"
 #include "coop/config/config_registry.h"
 #include "coop/net/session.h"
@@ -54,7 +55,7 @@ void CloseMenu() {
     g_menuOpened = false;
 }
 
-// Which form of the join line the feed holds: the line is an event line, one colour, so a row's text
+// Which form of the join line the hint feed raised: the line is a presence row of its own, so a row's text
 // is the whole line. Waiting for either exact form is the readiness (the "connecting" line names the
 // same peer and must not count), and which one arrived is the verdict on the line's composition.
 enum class Line : uint8_t { None, English, Translated };
@@ -65,19 +66,47 @@ Line JoinLineInFeed(const char* msgid, const std::string& nick) {
     const bool differs = tr != msgid && l10n::Fmt(translated, sizeof(translated), tr, nick.c_str()) >= 0 &&
                          std::strcmp(translated, english) != 0;
     Line seen = Line::None;
-    coop::chat_feed::ForEachRow([&](const coop::chat_feed::RowView& r) {
-        if (differs && r.line == translated) seen = Line::Translated;
-        else if (seen == Line::None && r.line == english) seen = Line::English;
+    coop::hint_feed::ForEachEmitted([&](const coop::hint_feed::EmittedRow& r) {
+        if (differs && r.text == translated) seen = Line::Translated;
+        else if (seen == Line::None && r.text == english) seen = Line::English;
     });
     return seen;
 }
 
+// The F1 subs the drill opens, and whether it has already asked the pack if it can judge `translated`.
+constexpr const char* kSubProbes[] = {"Rules", "Stats"};
+bool g_packAsked = false;
+bool g_packInvalid = false;
+
+// `translated` is judged on three lines; a pack that holds no reviewed translation of one of them (a
+// fuzzy draft or an empty entry never loads) shows English there and would FAIL the run for a pack
+// fact, not a defect. Asked before any menu opens, from the table the lookups read, marking nothing.
+// An English interface (no pack active) is the arm's red and stays a FAIL.
+bool PackCanJudge(bool isHost) {
+    const char* locale = l10n::ActiveLocale();
+    if (!locale[0]) return true;
+    const char* joinMsgid = isHost ? kHostJoinLine : kClientJoinLine;
+    std::string missing;
+    auto note = [&missing](const char* what) {
+        if (!missing.empty()) missing += ", ";
+        missing += what;
+    };
+    for (const char* p : kSubProbes)
+        if (!l10n::HasTranslation(nullptr, p)) note(p);
+    // The join line is judged by its text in the feed, so a translation that keeps the English words reads as English
+    // there too. Its lookup marks it found, which nothing judges: the feed decides that line.
+    if (!l10n::HasTranslation(nullptr, joinMsgid) || std::strcmp(l10n::T(joinMsgid), joinMsgid) == 0) note("the join line");
+    if (missing.empty()) return true;
+    UE_LOGW("[L10N-DRILL] INVALID expect=translated locale=%s -- this pack cannot judge translated: %s have no "
+            "reviewed translation (a fuzzy draft, an empty entry or the English kept shows English)", locale, missing.c_str());
+    return false;
+}
+
 void Judge(Line join) {
-    const char* probes[] = {"Rules", "Stats"};
     int found = 0;
     const char* firstMissing = nullptr;
     const char* firstFound = nullptr;
-    for (const char* p : probes) {
+    for (const char* p : kSubProbes) {
         if (l10n::WasFound(nullptr, p)) {
             ++found;
             if (!firstFound) firstFound = p;
@@ -152,6 +181,14 @@ void FloodStep() {
 void Tick(coop::net::Session* session) {
     if (ExpectNow() == Expect::Off || g_step == Step::Done || !session || !session->running()) return;
     const bool isHost = session->role() == coop::net::Role::Host;
+    if (g_step == Step::WaitWorld && ExpectNow() == Expect::Translated && !g_packAsked) {
+        g_packAsked = true;
+        g_packInvalid = !PackCanJudge(isHost);
+    }
+    if (g_packInvalid) {
+        g_step = Step::Done;
+        return;
+    }
     switch (g_step) {
     case Step::WaitWorld:
         if (isHost ? !session->IsSlotWorldReady(1) : !coop::net_pump::HasAnnouncedWorldReady()) return;
@@ -203,7 +240,7 @@ void Tick(coop::net::Session* session) {
 
 void OnDisconnect() {
     CloseMenu();
-    g_step = Step::WaitWorld;
+    g_step = g_packInvalid ? Step::Done : Step::WaitWorld;
     g_floodNext = kFloodFirst;
     g_floodRequest = 0;
 }

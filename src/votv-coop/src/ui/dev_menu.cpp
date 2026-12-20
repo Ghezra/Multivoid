@@ -24,12 +24,10 @@
 #include "ui/scale.h"
 #include "ui/bug_report_pane.h"
 #include "ui/custom_content_pane.h"
-#include "ui/nameplate_pane.h"
 #include "ui/ping_key_pane.h"
 #include "ui/cheat_panes.h"
 #include "ui/f1_search.h"
 #include "ui/server_settings_pane.h"
-#include "ui/skins_panel.h"
 
 #include <algorithm>
 #include <atomic>
@@ -84,10 +82,6 @@ bool SameViewer(const Viewer& a, const Viewer& b) {
            a.clientCheats == b.clientCheats;
 }
 
-// Skins: the model browser. Its own panel file -- the tiles and the preview cache live in
-// ui/skins_panel.cpp; this is just the tree hook.
-void RenderSkins() { ui::skins_panel::Render(); }
-
 // Network stats live readout (its own panel file -- ui/net_stats_panel.cpp;
 // this is just the tree hook). Non-dev: every player gets it; the overlay's switch is a settings row.
 void RenderNetStats() { ui::net_stats_panel::RenderReadout(); }
@@ -105,7 +99,7 @@ void RenderWorldRules() { ui::world_rules_panel::Render(); }
 // compares and the widget's id, so neither ever depends on the language.
 // Organized by who uses it and then by the GAME'S OWN DOMAINS: Host tools (the host's cheats: items, economy,
 // events, entities, the world) ; Player tools (a client's own tools, and the same cheats when the host allows them) ;
-// World (the rules in force) ; Network ; Administration ; Appearance ; Interface ; Report a bug (the bug-report form) ; and the
+// World (the rules in force) ; Network ; Administration ; Custom content ; Report a bug (the bug-report form) ; and the
 // developer's diagnostics under Diagnostics (dev only) -- there is no catch-all category, per the folder-concept rule. Network's
 // Session is the one empty (dev-only) sub.
 const std::vector<Cat>& Tree() {
@@ -144,10 +138,6 @@ const std::vector<Cat>& Tree() {
             { L10N_MARK("Players"), { { &RenderAdminPlayers, false } }, false, Gate::HostRole },
             { L10N_MARK("Server settings"), { { &ui::server_settings_pane::Render, false } }, false, Gate::HostRole },
         }, false, Gate::HostRole },
-        { L10N_MARK("Appearance"), {
-            { L10N_MARK("Skins"),     { { &RenderSkins, false } }, false },
-            { L10N_MARK("Nameplate"), { { &ui::nameplate_pane::Render, false } }, false },
-        }, false },
         // [fork] The ping key's pane. Upstream moved this group's Chat and Text-and-size panes to settings rows;
         // the ping key has no row yet.
         { L10N_MARK("Interface"), {
@@ -260,7 +250,7 @@ void DrawNavTree(const std::vector<Cat>& tree, const Viewer& viewer) {
 }
 
 // Dev switch, read ONCE at boot by Init() (off the render thread). devMode=false
-// -> only non-dev (Appearance) shows; the menu itself is always available.
+// -> only non-dev (Network, Custom content, Report a bug) show; the menu itself is always available.
 bool g_devMode = false;
 
 // The window's size and place. A size authored with S() is a snapshot of the scale at that instant, and the scale

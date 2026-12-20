@@ -18,7 +18,6 @@
 #include "coop/net/session.h"
 #include "coop/net/wire_key_util.h"
 #include "coop/session/world_load_episode.h"
-#include "ue_wrap/core/fname_utils.h"
 #include "ue_wrap/core/log.h"
 #include "ue_wrap/core/reflection.h"
 #include "ue_wrap/devices/atv.h"
@@ -75,7 +74,7 @@ std::wstring WireClassNameToString(const coop::net::WireClassName& in) {
 }
 
 // The one gate every arrival waits on, AtvSpawn, AtvDestroy and the set's edge alike: a gameplay world whose save
-// replay has returned and whose ATV index is current, with the wrapper, the name library and the game's key map
+// replay has returned and whose ATV index is current, with the wrapper and the game's key map
 // all answering. Null when open, else what is missing.
 // Divergence from MTA, whose joiner takes the join packet only once its game is loaded and raises a protocol error
 // otherwise (reference/mtasa-blue/Client/mods/deathmatch/logic/CPacketHandler.cpp:338-342): the host's arrivals can
@@ -85,7 +84,6 @@ const char* GateClosedBecause() {
         !IndexCurrent() || !coop::world_load_episode::HasQuiesced())
         return "the receiving world is not ready";
     if (!A::EnsureResolved()) return "the ATV wrapper is not resolved";
-    if (!ue_wrap::fname_utils::Resolved()) return "the name library is not resolved";
     if (!ue_wrap::keyed_objects::Available()) return "the game's key map cannot be asked";
     return nullptr;
 }

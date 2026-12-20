@@ -7,6 +7,7 @@
 #include "coop/element/element.h"
 #include "coop/element/registry.h"
 #include "coop/net/protocol.h"
+#include "coop/notice/hint_feed.h"
 #include "coop/props/container_break.h"
 #include "coop/world/spawn_authority.h"
 
@@ -22,7 +23,6 @@
 #include "ue_wrap/engine/engine_physics.h"
 #include "ue_wrap/engine/world_identity.h"
 #include "ue_wrap/facts/function_row.h"
-#include "ue_wrap/world/votv_lib.h"
 
 #include <cstdint>
 #include <string>
@@ -43,9 +43,7 @@ constexpr int kTagTick     = 0x4853544B;   // 'HSTK'
 constexpr int kTagComplete = 0x48534344;   // 'HSCD'
 constexpr int kTagBroken   = 0x48534B42;   // 'HSKB'
 constexpr int kTagUse      = 0x48535553;   // 'HSUS'
-constexpr int kMaxTries = 600;
-constexpr uint8_t kHintRefusal = 1;
-constexpr const wchar_t* kHintText = L"Cannot saw this prop!";   // the Blueprint's own text for a prop it will not take
+constexpr const char* kHintText = "Cannot saw this prop!";   // the Blueprint's own text for a prop it will not take
 
 // The one cut this client's saw has asked about: its prop's Key, and the saw (a slot and serial, never a bare pointer).
 struct Cut {
@@ -71,7 +69,7 @@ bool OnActiveClient() { return coop::spawn_authority::IsActiveClientSession(); }
 // The game's own answer for a cut it will not make: its hint, then the saw's own end of the cut, which clears its tick,
 // its target, its timer, its bar and its widget, so the saw rests and nothing asks again.
 void AnswerRefusal(void* saw) {
-    ue_wrap::votv_lib::AddHint(kHintText, kHintRefusal, saw);
+    coop::hint_feed::Say(kHintText, coop::hint_feed::Kind::Refusal);
     ue_wrap::component_calls::CallParamlessNamed(saw, L"completeSaw");
 }
 
@@ -86,6 +84,10 @@ void WithdrawGrant(const std::wstring& propKey, const char* why) {
 }
 
 float ReadFloat(const uint8_t* at) { return *reinterpret_cast<const float*>(at); }
+
+// The four watches stand together: a Declared row is judged when its class loads and can turn dead after Install, and a
+// cancel with no POST left to end its latch would hold the saw for good, so the cancels read this at each tick they would make.
+bool AllWatchesLive();
 
 // The saw's tick, on a client, before its body. The sum is the Blueprint's own (offsets 4102-4185: DeltaSeconds divided by
 // `time`, added to `complete`, compared with 1, each step in float32), so a tick this reads as completing is one the body
@@ -105,12 +107,12 @@ sg::Verdict TickVerdict(const sg::Call& c) {
     const bool latched = g_cut.active && g_cut.saw.Is(c.object);
     // The cut's prop is gone or its target cleared while a request waits: the tick stays cancelled until the saw ends the
     // cut (its own timer or the trigger's release), which the POST on completeSaw sees.
-    if (!prop || !R::IsLive(prop)) return latched ? sg::Verdict::Cancel : sg::Verdict::Run;
+    if (!prop || !R::IsLive(prop)) return latched && AllWatchesLive() ? sg::Verdict::Cancel : sg::Verdict::Run;
     const float time = ReadFloat(self + oTime);
     if (!(time > 0.f)) return sg::Verdict::Run;
     const float add = ReadFloat(c.locals + oDt) / time;
     const float sum = ReadFloat(self + oComplete) + add;
-    if (!(sum >= 1.f)) return sg::Verdict::Run;
+    if (!(sum >= 1.f) || !AllWatchesLive()) return sg::Verdict::Run;
     // An unkeyed prop is not shared state (no peer holds a copy to agree with): its cut stays this copy's.
     const std::wstring propKey = KeyOf(prop);
     if (propKey.empty()) return sg::Verdict::Run;
@@ -252,8 +254,13 @@ Watch g_watches[] = {
     {&kRowBroken, kTagBroken, &OnBrokenPre, nullptr, false},
     {&kRowUse, kTagUse, &OnUsePre, &OnUsePost, false},
 };
-bool g_settled = false;
-int g_tries = 0;
+bool g_settled = false;   // the watches were asked: once
+
+bool AllWatchesLive() {
+    for (const Watch& w : g_watches)
+        if (!sg::NameWatchLive(*w.row, w.tag)) return false;
+    return true;
+}
 
 }  // namespace
 
@@ -272,30 +279,19 @@ void DisarmAll() {
 // The watches are armed on a client session only: the host and solo play never run them (the callbacks refuse a host too).
 void Install() {
     if (g_settled || !OnActiveClient()) return;
+    g_settled = true;
+    // A refusal is final for this game build: one attempt per watch. The four stand together or not at all.
     bool all = true;
     for (Watch& w : g_watches) {
-        if (!w.registered) w.registered = sg::WatchName(*w.row, w.tag, w.pre, w.post);
+        w.registered = sg::WatchName(*w.row, w.tag, w.pre, w.post);
         all = all && w.registered;
     }
     if (!all) {
-        if (++g_tries >= kMaxTries) {
-            g_settled = true;
-            DisarmAll();
-            UE_LOGW("hacksaw_cut: the gate took no watch on the saw -- its cut runs on this client unasked");
-        }
-        return;
-    }
-    sg::ResolvePendingNames();
-    for (const Watch& w : g_watches)
-        if (!sg::NameWatchSettled(*w.row, w.tag)) return;
-    g_settled = true;
-    for (const Watch& w : g_watches) {
-        if (sg::NameWatchLive(*w.row, w.tag)) continue;
         DisarmAll();
-        UE_LOGW("hacksaw_cut: the watch on %ls settled dead -- the saw's cut is not judged by the host", w.row->Name());
+        UE_LOGW("hacksaw_cut: the gate took no watch on the saw -- its cut runs on this client unasked");
         return;
     }
-    UE_LOGI("hacksaw_cut: the saw's ReceiveTick, completeSaw and playerHandUse_LMB and `broken` are watched");
+    UE_LOGI("hacksaw_cut: the saw's ReceiveTick, completeSaw and playerHandUse_LMB and `broken` are registered");
 }
 
 void OnGranted(const std::wstring& propKey) {

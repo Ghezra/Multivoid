@@ -16,11 +16,10 @@
 #include "coop/props/prop_element_tracker.h"
 
 #include "ue_wrap/actors/ambient_creature.h"
-#include "ue_wrap/core/class_reask.h"
+#include "ue_wrap/core/class_ready.h"
 #include "ue_wrap/core/game_thread.h"
 #include "ue_wrap/core/hot_path_guard.h"
 #include "ue_wrap/core/log.h"
-#include "ue_wrap/core/object_index.h"
 #include "ue_wrap/core/reflection.h"
 #include "ue_wrap/core/types.h"
 #include "ue_wrap/core/ufunction_hook.h"
@@ -41,7 +40,6 @@ namespace AC = ue_wrap::ambient_creature;
 namespace DS = coop::element::death_seam;
 namespace E = ue_wrap::engine;
 namespace GT = ue_wrap::game_thread;
-namespace OI = ue_wrap::object_index;
 namespace PL = coop::players;
 namespace R = ue_wrap::reflection;
 namespace UH = ue_wrap::ufunction_hook;
@@ -64,14 +62,15 @@ std::vector<Entry> g_queue;
 std::vector<Entry> g_drained;
 std::atomic<bool>  g_pending{false};
 
-// The walker's class and the listing it was found under (ObjectIndex ClassListingId: a class unloaded and loaded again, even at
-// the same address, answers a new id). While it is null the lookup is asked again by g_ask: on a class-set move, then each tick
-// for its load window (a class finishing its load moves no number, object_index.h:55-58). The atomic is the pointer the
-// subscriber compares on whichever thread MarkPropElement runs.
-void*                       g_class = nullptr;
-uint64_t                    g_listing = 0;
-ue_wrap::class_reask::Latch g_ask;
+// The walker's class as this session resolved it: null until a group's ready (or the session's start, with the class listed)
+// runs ResolveClass, and null again once the class is unlisted. The pointer the subscriber compares on whichever thread
+// MarkPropElement runs.
 std::atomic<void*>          g_walkerClass{nullptr};
+ue_wrap::class_ready::Group* g_group = nullptr;
+bool                        g_sessionStarted = false;  // the session's first Tick has posted its resolve
+// The host session the lane runs under, set at Install and dropped at the session's end: a group's ready for a later
+// world's listing resolves nothing when no host session stands.
+std::atomic<coop::net::Session*> g_session{nullptr};
 
 // The subscription is asked for once for the process: a table that was full stays full, so the failure is said once and not retried.
 bool g_installAsked = false;
@@ -304,10 +303,10 @@ void ClaimWalker(void* actor, coop::element::ElementId eid) {
 // The class resolved: pin its graph, install the hook and the end subscription (the class is loaded, so each resolves), and
 // on a new class claim the walkers that already hold an eid.
 void ResolveClass() {
+    coop::net::Session* const s = g_session.load(std::memory_order_acquire);
+    if (!s || !s->running() || s->role() != coop::net::Role::Host) return;
     void* const cls = AC::WalkerClass();
-    if (!cls) return;
-    g_class = cls;
-    g_listing = OI::ClassListingId(cls);
+    if (!cls || g_walkerClass.load(std::memory_order_acquire) == cls) return;
     g_walkerClass.store(cls, std::memory_order_release);
     PinSites(cls);
     InstallHook();
@@ -324,27 +323,32 @@ void ResolveClass() {
     Rearm();
 }
 
-// The class again when its listing changed (an unload) and, while it is null, when g_ask says: a class set move and the load
-// window after it, then nothing until the next move, so a class that never loads is not asked every tick.
-void RefreshClass() {
-    if (g_class && OI::ClassListingId(g_class) != g_listing) {
-        g_class = nullptr;
-        g_walkerClass.store(nullptr, std::memory_order_release);
-        g_ubergraph.store(nullptr, std::memory_order_relaxed);
-        g_ask.Reset();
-        Rearm();
-    }
-    if (g_class) return;
-    if (!g_ask.Due()) return;
-    ResolveClass();
+// The walker's class is listed and loaded (a group's ready runs in the index's drain, where nothing is created): the resolve is
+// posted. The class unlisted (the gone): what the listing held is dropped at once, and the disarm of the hooks is posted.
+bool OnClassReady(void* /*ctx*/, void* const* /*classes*/) {
+    GT::Post([] { ResolveClass(); });
+    return true;
+}
+
+void OnClassGone(void* /*ctx*/) {
+    g_walkerClass.store(nullptr, std::memory_order_release);
+    g_ubergraph.store(nullptr, std::memory_order_relaxed);
+    GT::Post([] { Rearm(); });
 }
 
 }  // namespace
 
 void Install(coop::net::Session& session) {
     UE_ASSERT_GAME_THREAD("walker_target::Install");
-    if (session.role() != coop::net::Role::Host || g_installAsked) return;
+    if (session.role() != coop::net::Role::Host) return;
+    g_session.store(&session, std::memory_order_release);
+    if (g_installAsked) return;
     g_installAsked = true;
+    static const wchar_t* const kNames[] = {kClassName};
+    g_group = ue_wrap::class_ready::Watch(kNames, 1, &OnClassReady, &OnClassGone, nullptr);
+    if (!g_group)
+        UE_LOGE("walker_target: the object index refused the walker class's watch -- the walker's class is never resolved, "
+                "so no walker is held or its target heard");
     SubscribeTargetChanged(&LogTargetChanged);
     SubscribeTargetChanged(&ServeTarget);
     const bool expressed = coop::prop_element_tracker::SubscribeHostPropExpressed(&OnExpressed);
@@ -354,7 +358,12 @@ void Install(coop::net::Session& session) {
 
 void Tick(coop::net::Session& session) {
     if (session.role() != coop::net::Role::Host) return;
-    RefreshClass();
+    // The session's first tick: a class listed before it (a group's ready ran at its listing, and OnDisconnect dropped what
+    // that resolve took) resolves again for this session; with the class not listed, its ready does it.
+    if (!g_sessionStarted) {
+        g_sessionStarted = true;
+        GT::Post([] { ResolveClass(); });
+    }
     if (!g_pending.load(std::memory_order_acquire)) return;
     {
         std::lock_guard<std::mutex> lk(g_queueMutex);
@@ -422,13 +431,12 @@ void OnPeerLeft(uint8_t slot) {
 }
 
 void OnDisconnect() {
+    g_session.store(nullptr, std::memory_order_release);
     g_walkers.clear();
     g_ubergraph.store(nullptr, std::memory_order_relaxed);
     Rearm();
     g_walkerClass.store(nullptr, std::memory_order_release);
-    g_class = nullptr;
-    g_listing = 0;
-    g_ask.Reset();
+    g_sessionStarted = false;
     std::lock_guard<std::mutex> lk(g_queueMutex);
     g_queue.clear();
     g_pending.store(false, std::memory_order_release);

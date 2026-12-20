@@ -129,6 +129,15 @@ bool Session::Start(const Config& cfg, const NetHooks& hooks, Refusal* why) {
         if (why) *why = refusal;
         return false;
     }
+    // The latch of the online-services switch: a config that came from our master's answer is not
+    // started while the switch is off, whichever door it came through.
+    if (const Refusal refusal = OnlineServicesRefusal(cfg); refusal.code != EndReason::None) {
+        UE_LOGW("net: refusing to start -- [%s] %s", Describe(refusal.code).id,
+                Describe(refusal.code).text);
+        UE_LOGI("online: session not started: online services off");
+        if (why) *why = refusal;
+        return false;
+    }
     cfg_ = cfg;
     hooks_ = hooks;
     net_stats::ResetSession();  // a new session's traffic totals start at zero
@@ -378,7 +387,19 @@ bool Session::StartP2P(bool relayOnly) {
     // after the identity install, so its greeting carries our identity. A session from a lobby
     // carries its master's relay; one dialled with no master and no net.signaling uses the relay on
     // the chosen master's host.
-    if (cfg_.signalingUrl.empty()) cfg_.signalingUrl = master_slots::DefaultSignalingUrl();
+    if (cfg_.signalingUrl.empty()) {
+        cfg_.signalingUrl = master_slots::DefaultSignalingUrl();
+        cfg_.signalingOrigin = master_slots::Selected().origin;
+        cfg_.usesOnlineServices = (cfg_.signalingOrigin == online_services::Origin::Public);
+    }
+    if (cfg_.signalingUrl.empty() &&
+        master_slots::Reason(master_slots::SelectedIndex()) == master_slots::OffReason::OnlineServicesOff) {
+        // StartP2P has no Refusal out: the latch's two lines, so the log says why nothing was dialled.
+        UE_LOGW("net: refusing to start -- [%s] %s", Describe(EndReason::OnlineServicesOff).id,
+                Describe(EndReason::OnlineServicesOff).text);
+        UE_LOGI("online: session not started: online services off");
+        return false;
+    }
     if (cfg_.signalingUrl.empty()) {
         UE_LOGE("net: P2P requires a signaling server: net.signaling is empty and no master is "
                 "chosen to take the relay from");
@@ -388,7 +409,8 @@ bool Session::StartP2P(bool relayOnly) {
         UE_LOGE("net: P2P requires a signalingToken (shared signaling-server auth token)");
         return false;
     }
-    signaling_ = SignalingClient::Create(cfg_.signalingUrl, cfg_.signalingToken, sockets);
+    signaling_ = SignalingClient::Create(cfg_.signalingUrl, cfg_.signalingToken, sockets,
+                                         cfg_.signalingOrigin, cfg_.usesOnlineServices);
     if (!signaling_) {
         UE_LOGE("net: failed to create signaling client for '%s'",
                 endpoint_log::LogEndpoint(cfg_.signalingUrl).c_str());

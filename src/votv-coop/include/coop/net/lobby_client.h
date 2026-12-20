@@ -48,6 +48,12 @@ struct LobbyRow {
     // is at the host's own admission, not at the listing.
     bool locked = false;
     bool direct = false;    // a port-forwarded UDP host (a browser badge; join returns ip:port, not relay credentials)
+    // What the host told the master about its game, each -1 when the master's row carries no such key (a host or a
+    // master that predates it): day 1..100000 of the save, mode 0..7 (the game's mode index), custom 0 or 1 (the host
+    // offers custom content to download).
+    int day = -1;
+    int mode = -1;
+    int custom = -1;
     // How the host's players reach it, as the host measures them (all zero when it has measured no one:
     // nobody has joined, or the host or its master predates the counts).
     LobbyLinks links;
@@ -59,6 +65,10 @@ struct LobbyRow {
 // nothing to relay).
 struct JoinInfo {
     bool ok = false;
+    // The master's HTTP status (0: it never answered, or a refusal came before the request) and, for a join by code, the
+    // word of its error body when it is one of the five the master speaks (empty otherwise).
+    int status = 0;
+    std::string error;
     bool direct = false;
     std::string addr;            // direct only: "ip:port" to ConnectDirect to
     std::string sessionId;
@@ -124,6 +134,10 @@ public:
     // so the caller can tell new data from a re-read.
     uint64_t CopyRows(std::vector<LobbyRow>& out) const;
 
+    // How many lobbies the master listed for the list shown: more than CopyRows returns when the
+    // client's cap (512) cut it.
+    size_t Listed() const;
+
     // The same generation without copying the rows. A screen that repaints only on new data has
     // to ask this every tick, and CopyRows is a full vector copy of up to 64 rows of strings;
     // the question "is there anything new" must not cost the answer.
@@ -144,11 +158,6 @@ public:
     // awaited instead of dating one nothing fetched.
     bool HasData() const;
 
-    // A short human status for the browser footer ("Refreshing...", "4 servers", "master
-    // unreachable"), and in `viewUrl`, when asked, the master whose list it describes: one lock for
-    // both, so the pair cannot straddle a switch.
-    std::string Status(std::string* viewUrl = nullptr) const;
-
     // How many fetches in a row have failed; 0 the moment one succeeds. The browser's
     // cannot-reach alarm keys on this and never on elapsed time since the last success, because
     // those are different claims: a player who alt-tabbed for a minute has an old list and a
@@ -162,6 +171,11 @@ public:
     static JoinInfo Join(const std::string& masterUrl, const std::string& lobbyId,
                          int timeoutMs);
 
+    // Blocking join POST by the game code a host gave (8 characters, as lobby_code::NormaliseForSend makes them). The code
+    // reaches no log line, and an address that would carry it in clear off this machine is refused before anything is sent
+    // (error "insecure"). The answer holds no lobby id, and the POST follows no redirect. Call on a worker thread.
+    static JoinInfo JoinByCode(const std::string& masterUrl, const std::string& code, int timeoutMs);
+
 private:
     // One fetch of `url`'s list, published only if `url` is still the list shown. A worker's body.
     void Fetch(const std::string& url, const std::string& versionFilter);
@@ -170,10 +184,10 @@ private:
     std::vector<LobbyRow> rows_;
     uint64_t generation_ = 0;      // completed attempts -- "repaint"
     uint64_t dataGeneration_ = 0;  // successful attempts -- "the rows changed"
-    std::string status_ = "Not refreshed yet.";
     int consecutiveFailures_ = 0;
     std::string viewUrl_;          // the master whose list rows_ holds, or is being fetched
     bool hasData_ = false;         // viewUrl_'s list has answered since it became the view
+    size_t listed_ = 0;            // what the master listed in the answer rows_ was cut from
     std::vector<std::string> inFlight_;  // the masters a worker is fetching right now
 };
 

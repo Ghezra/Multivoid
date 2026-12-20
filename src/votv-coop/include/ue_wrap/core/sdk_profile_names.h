@@ -309,15 +309,6 @@ inline constexpr const wchar_t* DetachFromControllerFn = L"DetachFromControllerP
 // SetSkeletalMesh is owned by USkinnedMeshComponent and SetAnimClass by USkeletalMeshComponent;
 // FindFunction does not climb to super, so each resolves from its own class.
 inline constexpr const wchar_t* SkeletalMeshComponentClass = L"SkeletalMeshComponent";
-inline constexpr const wchar_t* SceneCaptureComponent2DClass = L"SceneCaptureComponent2D";
-inline constexpr const wchar_t* PointLightComponentClass = L"PointLightComponent";
-inline constexpr const wchar_t* LightComponentClass = L"LightComponent";
-inline constexpr const wchar_t* CaptureSceneFn = L"CaptureScene";
-inline constexpr const wchar_t* ClearShowOnlyComponentsFn = L"ClearShowOnlyComponents";
-inline constexpr const wchar_t* ShowOnlyComponentFn = L"ShowOnlyComponent";
-inline constexpr const wchar_t* SceneCaptureComponentClass = L"SceneCaptureComponent";
-inline constexpr const wchar_t* SetLightingChannelsFn = L"SetLightingChannels";
-inline constexpr const wchar_t* GetComponentBoundsFn = L"GetComponentBounds";
 inline constexpr const wchar_t* SkinnedMeshComponentClass = L"SkinnedMeshComponent";
 inline constexpr const wchar_t* SetSkeletalMeshFn = L"SetSkeletalMesh";   // USkinnedMeshComponent
 inline constexpr const wchar_t* SetMasterPoseComponentFn = L"SetMasterPoseComponent";
@@ -462,15 +453,18 @@ inline constexpr const wchar_t* WidgetTreeClass = L"WidgetTree";
 // The game's full-screen widgets a revive leaves to be read: the death chain's black screen and the blood-loss blur.
 inline constexpr const wchar_t* BlackScreenWidgetClass = L"blackScreen_C";
 inline constexpr const wchar_t* BloodLossBlurWidgetClass = L"ui_bloodLossBlur_C";
-// The two-line nameplate (the nick and a separately coloured health bar): a UVerticalBox root
-// stacks two UTextBlocks so each carries its own ColorAndOpacity; AddChildToVerticalBox returns
+// The nameplate (the nick, and the health, stats and bubble the viewer's style names): a UVerticalBox root
+// stacks its rows, each text block carrying its own ColorAndOpacity; AddChildToVerticalBox returns
 // the slot, and the default Fill slot plus centre justification needs no slot writes.
 inline constexpr const wchar_t* VerticalBoxClass = L"VerticalBox";
 inline constexpr const wchar_t* AddChildToVerticalBoxFn = L"AddChildToVerticalBox";  // UVerticalBox::AddChildToVerticalBox(UWidget*)->UVerticalBoxSlot*
 inline constexpr const wchar_t* SetWidgetFn = L"SetWidget";            // UWidgetComponent::SetWidget(UUserWidget*)
 inline constexpr const wchar_t* FontName = L"Roboto";                  // /Engine/EngineFonts/Roboto.Roboto
 inline constexpr const wchar_t* FontClassName = L"Font";
+inline constexpr const wchar_t* MenuFontTypeface = L"Font";            // font_ui's one typeface (FSlateFontInfo::TypefaceFontName), named by every text of the save screen's Attention window
 inline constexpr const wchar_t* MenuFontName = L"font_ui";             // /Game/main/fonts/font_ui (Share Tech Mono), the game's menu and subtitle font, size 16 on the menu labels
+inline constexpr const wchar_t* TerminalFontName = L"font_terminal";   // the HUD stat font (FSEX300)
+inline constexpr const wchar_t* TerminalFontPath = L"/Game/main/fonts/font_terminal.font_terminal";   // loaded by path where the HUD is not resident (the main menu)
 // The screen-space HUD feed (a UUserWidget added to the viewport, not a world WidgetComponent).
 inline constexpr const wchar_t* AddToViewportFn = L"AddToViewport";        // UUserWidget::AddToViewport(int32 ZOrder)
 inline constexpr const wchar_t* RemoveFromViewportFn = L"RemoveFromViewport";  // UUserWidget::RemoveFromViewport()
@@ -482,6 +476,7 @@ inline constexpr const wchar_t* SetAlignmentInViewportFn = L"SetAlignmentInViewp
 // WidgetClass.
 inline constexpr const wchar_t* WidgetSetIsEnabledFn = L"SetIsEnabled";       // UWidget::SetIsEnabled(bool bInIsEnabled) -- blocks input + semantic disable (NOT a raw 0xB4 write: packed bitfield)
 inline constexpr const wchar_t* WidgetSetRenderOpacityFn = L"SetRenderOpacity";  // UWidget::SetRenderOpacity(float InOpacity) -- brush-independent visual dim
+inline constexpr const wchar_t* WidgetSetToolTipTextFn = L"SetToolTipText";   // UWidget::SetToolTipText(FText InToolTipText) -- the hover text of a widget that takes the pointer
 inline constexpr const wchar_t* WidgetGetIsEnabledFn = L"GetIsEnabled";       // UWidget::GetIsEnabled()->bool ReturnValue (read-back diagnostic)
 inline constexpr const wchar_t* UiMenuClass = L"ui_menu_C";                   // VOTV unified main+pause menu widget: mainGamemode_C makes one per level and holds it in pause_mainMenu (the pause menu in a game level, the main menu in the menu level)
 inline constexpr const wchar_t* UiMenuButtonSaveProp = L"button_Save";        // UButton* @ ui_menu_C+0x2D0 (the "Save Game" button)
@@ -495,6 +490,7 @@ inline constexpr const wchar_t* ContentWidgetClass = L"ContentWidget";        //
 inline constexpr const wchar_t* SetContentFn = L"SetContent";                 // UContentWidget::SetContent(UWidget*)->UPanelSlot*
 inline constexpr const wchar_t* GetContentFn = L"GetContent";                 // UContentWidget::GetContent() -> UWidget*
 inline constexpr const wchar_t* WidgetIsHoveredFn = L"IsHovered";             // UWidget::IsHovered()->bool ReturnValue
+inline constexpr const wchar_t* ButtonIsPressedFn = L"IsPressed";            // UButton::IsPressed()->bool ReturnValue
 inline constexpr const wchar_t* ClearChildrenFn = L"ClearChildren";           // UPanelWidget::ClearChildren() -- detach all children (objects survive); for the insert-at-top reorder
 
 // The native main-menu version label: our own UTextBlock injected as the top row of the
@@ -641,11 +637,13 @@ inline constexpr const wchar_t* PropMushroomGrowingClass = L"prop_food_mushroom7
 // overwrite Key with NewGuid.
 inline constexpr const wchar_t* PropSetKeyFn            = L"setKey";
 
-// UKismetStringLibrary::Conv_StringToName(const FString&) -> FName (BlueprintPure, dispatched on
-// the CDO): converts the wire Key string into a live FName for Aprop_C.setKey before
-// FinishSpawningActor runs Init().
+// UKismetStringLibrary::Conv_StringToName(const FString&) -> FName (BlueprintPure). Never called: its native thunk is where
+// fname_utils::ResolveNative finds the engine's FName constructor, which every name made from a string goes through.
 inline constexpr const wchar_t* KismetStringLibraryClass = L"KismetStringLibrary";
 inline constexpr const wchar_t* ConvStringToNameFn       = L"Conv_StringToName";
+// UGameEngine: the boot waits for its first instance before any function lookup (bootstrap/boot.cpp). Measured on the rig: a
+// peer whose Conv_StringToName was absent resolved it after that wait; the engine source is unread.
+inline constexpr const wchar_t* GameEngineClass          = L"GameEngine";
 
 // The UPrimitiveComponent physics UFunctions (exec thunks SetPhysicsLinearVelocity 0x1430DFA40,
 // SetPhysicsAngularVelocityInDegrees 0x1430DF7B0, GetPhysicsLinearVelocity 0x1430DC550,

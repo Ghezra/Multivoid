@@ -179,13 +179,23 @@ CFG_FLAG(egg_drill, "egg_drill", "dev", false, "VOTVCOOP_EGG_DRILL",
     "npc lane's largest population); the client says how many NPC mirrors it holds every 5 s and "
     "DONE 30 s after more than 100 exist, so the run's [perf] lines show what the eggs cost it. "
     "MUTATES the world (an event), so it is armed per run.")
-CFG_ENUM(command_drill, "command_drill", "dev", "off", "off|on|red|grant|grantred|hostdeny", "VOTVCOOP_COMMAND_DRILL",
+CFG_ENUM(command_drill, "command_drill", "dev", "off", "off|on|red|grant|grantred|hostdeny|goto|gotored|gotodeny|gotostate|perm|permred",
+    "VOTVCOOP_COMMAND_DRILL",
     "Commands drill: once its world is ready, this peer submits /help and an unknown command, then a "
     "line one byte too long for a request (and, on the host, one of exactly the limit), then (a "
     "client) six unknown commands at once, and checks the replies in order. red expects a wrong first "
     "line, so it must fail. grant / grantred: a client runs a command and reports whether the host's "
     "permissions allowed it (grant: one the rig's fixture grants; grantred: one it does not); hostdeny: "
-    "the host runs a command its own permission file denies it and reports the refusal.")
+    "the host runs a command its own permission file denies it and reports the refusal. goto / gotored "
+    "/ gotodeny / gotostate (the host, a client and a second client that stands; the host grants the client "
+    "the tp nodes with /mv and revokes them at the end, gotodeny grants nothing): players "
+    "are moved to players by /tp and /tphere and the peer that ran the command judges it; gotored "
+    "expects the host's pose and must fail; gotodeny expects both refused; gotostate logs what /tp does "
+    "to a standing, ragdolled and dead caller, and that a seated caller is refused and stays. perm / "
+    "permred (the host and a client): the host grants the client multivoid.kick with /mv and takes it "
+    "back; the client sees the projected bit set, then clear, in the host's writes, with no rejoin; "
+    "permred makes the host send the bits from before the grant, so the client fails at its first "
+    "write after the grant.")
 CFG_ENUM(mv_drill, "mv_drill", "dev", "off", "off|on|red", "VOTVCOOP_MV_DRILL",
     "Drill (BOTH peers): /mv end to end -- on runs the script, red expects a wrong reply at step 5.1.")
 CFG_ENUM(stats_probe, "stats_probe", "dev", "off", "off|on|red", "VOTVCOOP_STATS_PROBE",
@@ -721,27 +731,13 @@ CFG_FLAG(native_ui_probe_write, "native_ui_probe_write", "dev", false,
     "live ui_menu widget switcher, shows it for ~2 s, then restores the previous "
     "active index and removes it. Main menu only, never with a session up. Requires "
     "native_ui_probe=1.")
-// The native server browser is the default, permanently. This row is not a dev flag and not
-// a trial: it is the user-facing fallback switch. On, the default, means the multiplayer
-// button opens the native screen, drawn inside the game's own menu, obeying its palette and
-// carrying its button sounds. Off is the deliberate way back to the overlay browser, which
-// stays as the spare, a product decision about what the player wants. The known limit of the
-// fallback: reaching it costs an ini edit plus a restart, so a player whose native browser
-// breaks cannot fall back during the session that broke.
-CFG_FLAG(browser_native, "browser_native", "ui", true, "VOTVCOOP_BROWSER_NATIVE",
-    "Use the native in-game server browser (drawn inside VOTV's own menu). Turn this off "
-    "to fall back to the older overlay browser; the change needs a restart.")
 CFG_FLAG(browser_autoopen, "browser_autoopen", "dev", false, "VOTVCOOP_BROWSER_AUTOOPEN",
     "Show the native browser as soon as it is built, without a click -- an autonomous "
-    "run cannot press the MULTIPLAYER button. Requires browser_native=1.")
-CFG_FLAG(host_window_autoopen, "host_window_autoopen", "dev", false, "VOTVCOOP_HOST_WINDOW_AUTOOPEN",
-    "Show the native HOST GAME window as soon as it is built, without a click -- the same "
-    "reason browser_autoopen exists, for the screen the browser's Host button will open. "
-    "Requires browser_native=1.")
+    "run cannot press the Join a game button.")
 CFG_ENUM(browser_state_drill, "browser_state_drill", "dev", "off", "off|green|red_prior|red_block|red_hold|red_hide|red_bound",
     "VOTVCOOP_BROWSER_STATE_DRILL",
-    "Drill (solo, at the main menu, native browser on, browser_autoopen off): opens the native browser, then "
-    "judges that a first Show with no page to return to does not open, that the game reports the MULTIPLAYER "
+    "Drill (solo, at the main menu, browser_autoopen off): opens the native browser, then "
+    "judges that a first Show with no page to return to does not open, that the game reports the Join a game "
     "button HitTestInvisible while it shows, that one failed read "
     "of the switcher's active index leaves it shown, that a real move to another page still closes it, that a "
     "Hide whose own read fails holds and then restores the page, and that reads failing for good make it give "
@@ -749,29 +745,16 @@ CFG_ENUM(browser_state_drill, "browser_state_drill", "dev", "off", "off|green|re
     "'red_block', 'red_hold', 'red_hide' and 'red_bound' "
     "(developer red arms, never set) switch off one fix each; each expects FAIL on its own leg. "
     "'rig: VERDICT browser-state'. Writes the switcher index.")
-CFG_ENUM(browser_filter_drill, "browser_filter_drill", "dev", "off", "off|green|tabs|row|red_incompatible|red_locked|red_ini|red_hint",
-    "VOTVCOOP_BROWSER_FILTER_DRILL",
-    "Drill (solo, at the main menu, native browser on, drill_cursor on, browser_autoopen off, net.master_custom at a master "
-    "that lists incompatible and locked servers, e.g. tools/fake_master.py --mismatch-every): presses the browser's 'Hide "
-    "incompatible' and 'Hide locked' boxes with posted mouse messages and judges that each press leaves both boxes, "
-    "the ini file's rows and the list as the master's own rows give. 'green' clears both first, then checks "
-    "incompatible, unchecks it, checks locked and checks both, judging too that the status pane explains each box under "
-    "the pointer. 'tabs' presses the master tab that is not chosen (its address must not be the production master: set "
-    "dev.public_master_override) and passes when it becomes the chosen one. 'row' presses the list's second row (the "
-    "master must list two servers or more) once the row reads hovered, and passes when it becomes the chosen one. The "
-    "red arms (developer only, never set) each break one thing and expect FAIL on the first press that uses it: "
-    "red_incompatible and red_locked leave that box's servers in the list, red_ini skips the ini write, red_hint sets no "
-    "explanation. 'rig: VERDICT browser-filter'. Writes the two browser.hide_* rows, and net.master in 'tabs'.")
 CFG_ENUM(connwords_drill, "connwords_drill", "dev", "off", "off|green|list|red_pane|red_list", "VOTVCOOP_CONNWORDS_DRILL",
-    "Drill of the connection words. 'green' (solo, at the main menu, native browser on, drill_cursor on, browser_autoopen off, "
+    "Drill of the connection words. 'green' (solo, at the main menu, drill_cursor on, browser_autoopen off, "
     "net.master_custom at tools/fake_master.py --conn-mix, an English interface): finds one shown row each of an Automatic game "
     "with nobody in, an open-port game and an Automatic game with link counts, by the rows' data, reads each row's link cell, "
     "presses it with posted mouse messages and reads the details pane's two lines, judging that Automatic shows no mark and no "
     "counts, Open port shows its mark and Hosted with: Open port, and the counted game says what the host counted. "
     "'rig: VERDICT connwords'. 'red_pane' (developer red arm, never set) takes the pane's mode word from the link counts "
     "instead of the host's own mode and expects FAIL at the open-port row's pane. 'list' (two peers, on the host) judges the "
-    "five words of the player list and, after peer-world-ready, that the client's measured link reads Local network: "
-    "'rig: VERDICT connwords-list'. 'red_list' (developer red arm, never set) makes the player list's Local network word read "
+    "five words of the Players page and, after peer-world-ready, that the client's measured link reads Local network: "
+    "'rig: VERDICT connwords-list'. 'red_list' (developer red arm, never set) makes the Players page's Local network word read "
     "the old raw LAN and expects FAIL at the first word check. Writes nothing.")
 CFG_ENUM(f1_tour_drill, "f1_tour_drill", "dev", "off", "off|on|red_skip", "VOTVCOOP_F1_TOUR_DRILL",
     "Drill (the host, the client or both, driven by the rig's f1tour verb): after the peer's readiness line "
@@ -793,11 +776,19 @@ CFG_FLAG(world_rules_layout_fail, "world_rules_layout_fail", "dev", false, "VOTV
     "Forcing row for the F1 tour's shot of World > Rules: makes the read of the game's rules-pane layout fail, so "
     "the panel shows the flat fallback it shows when the game's widget class is not found. Read on the game "
     "thread each time the layout would be read.")
-CFG_FLAG(script_gate_drill, "script_gate_drill", "dev", false, "VOTVCOOP_RUN_SCRIPT_GATE_DRILL",
-    "Drill (solo or host): the script-body gate refuses Blueprint verbs per call on one of two signal "
+CFG_ENUM(script_gate_drill, "script_gate_drill", "dev", "off", "off|on|settle", "VOTVCOOP_RUN_SCRIPT_GATE_DRILL",
+    "Drill (solo or host). on: the script-body gate refuses Blueprint verbs per call on one of two signal "
     "servers on every dispatch route, reads an out parameter through the frame, and watches two classes' "
     "ReceiveTick by class and name beside an unscoped control. MUTATES the two servers' break state, "
-    "restored after.")
+    "restored after. settle: a name watch is settled when WatchName returns, on a prop class this process has not "
+    "loaded; says 'rig: VERDICT scriptgate-settle PASS|FAIL|INVALID': (a) the watch is live at the call, (b) a misspelled "
+    "function of that class is judged dead by the gate's judge task when the drill loads the class, decided at the judge's "
+    "answer, (c) two threads registering one row leave one record and both are told live, decided at their join. INVALID "
+    "when the world never readies, every candidate class is loaded already, the class does not load, or the judge never "
+    "answers.")
+CFG_FLAG(script_gate_settle_red, "script_gate_settle_red", "dev", false, "VOTVCOOP_SCRIPT_GATE_SETTLE_RED",
+    "Developer red arm of script_gate_drill=settle: never set. The function (b) misspells is spelled correctly, so the judge "
+    "task answers live for it, and the drill says 'rig: VERDICT scriptgate-settle FAIL' at that answer.")
 CFG_FLAG(class_lifetime_probe, "class_lifetime_probe", "dev", false, "VOTVCOOP_CLASS_LIFETIME_PROBE",
     "Probe: once per world, the menu's included, and every 30 s within one, every loaded Blueprint and "
     "native class judged against the identity it had when last seen (the same object, the same address "

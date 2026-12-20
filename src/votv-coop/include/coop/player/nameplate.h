@@ -1,16 +1,15 @@
-// coop/player/nameplate.h -- floating nickname labels above remote players (ImGui screen-space).
+// coop/player/nameplate.h -- floating nickname labels above remote players.
 //
-// Gameplay/network layer (principle 7). The label is drawn by our OWN ImGui overlay as a
-// screen-space PROJECTION -- the MTA nametag shape: project the head world point to the
-// screen, fade with distance, draw centred outlined text. It takes an ImGui canvas of our
-// own, because VOTV never runs the stock HUD canvas.
+// Gameplay/network layer (principle 7). The label is a screen-space PROJECTION -- the MTA
+// nametag shape: project the head world point to the screen, fade with distance, centre the
+// label on it. The plate is a widget of the game's own UI (ui::nameplate_widget); VOTV never
+// runs the stock HUD canvas, so the widget is placed at the projected point every tick.
 //
 // This module is the GAME-THREAD half: Update() projects each live remote puppet's
 // head world point to viewport-pixel screen coords via the local player's
 // PlayerController (engine::ProjectWorldToScreen -- a UFunction, so game thread)
-// and publishes a thread-safe POD snapshot. The RENDER-THREAD half (ui::hud) copies
-// the snapshot and draws nick + ping + health bar at each screen point. Same split
-// as coop::roster -> ui::scoreboard (game-thread snapshot, render-thread draw).
+// and publishes a thread-safe POD snapshot. ui::nameplate_widget::Tick reads it on the game
+// thread and writes the plate's widgets, and ui::nameplate_bubble the chat bubble over it.
 
 #pragma once
 
@@ -30,15 +29,19 @@ struct Plate {
     float y = 0.f;
     float alpha = 0.f;       // distance fade 0..1 (0 => skip)
     float scale = 1.f;       // distance SIZE scale: 1 = base size up close, shrinks ~1/dist far away
+    float distCm = 0.f;      // the peer's head from the viewer's actor, in cm (what alpha and scale are made of)
     bool  onScreen = false;  // projected in FRONT of the camera AND within fade range
     bool  occluded = false;  // world geometry between the camera and the head -> the plate
                              // renders GRAY
     bool  flash = false;     // hurt-flash red (read from RemotePlayer::IsHurtFlashing)
-    int   healthPct = 100;   // 0..100 streamed-vitals health (display-only)
+    int   healthPct = 100;   // 0..100 streamed-vitals health (display-only); at least 1 while alive
+    bool  alive = true;      // the streamed health is above 0 (before rounding)
+    int   foodPct = 100;     // 0..100 streamed hunger, as the HUD's food number reads it
+    int   sleepPct = 100;    // 0..100 streamed sleep, as the HUD's stamina number reads it
     int   ping = -1;         // RTT to the SESSION in ms (0 = sub-ms LAN -> "<1ms")
     // Carried so the plate does not have to INFER "no number to show" from ping == -1. The host has
     // no link to the session, and a plate has only suffix or no suffix -- no room for the
-    // scoreboard's "n/a". Passing the kind makes that structural instead of an agreement between
+    // Players page's "n/a". Passing the kind makes that structural instead of an agreement between
     // two files.
     coop::net::LinkKind linkKind = coop::net::LinkKind::Unknown;
     uint8_t voiceIcon = 0;   // coop::voice_chat::VoiceIcon badge right of the plate (0 = none)
@@ -75,12 +78,12 @@ bool HasAny();
 // into RemotePlayer::ApplySkin. The whole store is ATOMIC and any-thread: writers span the game
 // thread (the wire handlers and the `nameplate` row's subscriber) and the bringup thread (the
 // session-start reset through player_handshake::Reset on the TimelineThread); the render thread
-// (the F1 checkbox) only reads.
+// (the Settings row) only reads.
 
 // Boot-time init from multivoid.ini nameplate= (harness, before the pump ticks).
 void SetInitialLocalVisible(bool visible);
 
-// The local pref. Any thread (atomic) -- the F1 checkbox reads it.
+// The local pref. Any thread (atomic) -- the Settings row reads it.
 bool LocalVisible();
 
 // Follow the `nameplate` row: once, at boot.

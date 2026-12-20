@@ -20,6 +20,10 @@ so one stands and not two (`coop/world/world_actor_mirror`; `[V]`, `auditleft`).
 
 ### 1. Connect and admission
 
+The server list is asked only with Online services on (Settings > Multiplayer: General, off by default): with
+it off the Public tab says so and asks nothing, a join that needs our relay is refused (`MV-J34`), and
+Join by IP still dials the address typed (`coop/net/online_services`). Join by code also uses the server list, so it needs Online services.
+
 The browser or a typed address produces a session config (`coop/session/session_manager`) and the
 transport connects. Before a seat is spent, the two ends run the admission exchange: the client
 sends a nonce, the host answers with its own nonce and a signature over both, the client signs
@@ -318,11 +322,11 @@ loop owns its cap.
 ### When a join ends early
 
 A join that cannot be established, and a session that ends after it, both close with a modal:
-COULD NOT CONNECT or DISCONNECTED, one sentence, the site's own words, and a stable code to paste
+"Could not connect" or "Disconnected", one sentence, the site's own words, and a stable code to paste
 into a report; a cancel is silent (`coop/net/end_reason`, `ui/end_reason_dialog`). The letter says
 who decided: `J` the joiner; `H` the host, whose refusal travels as the transport's application
 end reason, so both ends log one code; `T` the transport. `MV-J28`, `MV-J29` and `MV-J32` also refuse
-a host's own start: a host from the hosting window before its world loads, with the code and the
+a host's own start: a host from the Host this game window before its world loads, with the code and the
 sentence on its status line.
 
 A join that ends before it completed, whatever ended it (a cancel, a connection that could not be
@@ -371,6 +375,12 @@ travel, the player is told so (`MV-J31`), unless the reason the session ended is
 | `MV-J30` | `net.ice=relay`, and the join is a direct one, which would show the host the player's address |
 | `MV-J31` | The game would not travel to the main menu: from a world a join starts in, or after a session ended (its game mode refused the travel, or it never dispatched or arrived); the player is still in that world |
 | `MV-J32` | The game's script loop could not be hooked at boot, or the prop key watches or the save-replay watch were refused, so a prop's key is never seen written or the world's save replay cannot be seen to return, and props cannot be matched between players by key; no session starts, a join or a host's own, the host's before its world loads, and a join from a world before the world is left |
+| `MV-J33` | The host's Join could not be read by this build: a field of its chain is missing, or a player choice in it has a value this build does not know; the detail says which |
+| `MV-J34` | A session whose config came from our master's answer is started while the online services switch (`net.online_services`) is off, so the relay it names is not used; checked in `Session::Start` beside the ICE policy `[?]`; also a join by game code with the Public list selected, refused before any request (`session_manager::JoinByCode`) |
+| `MV-J35` | A join by game code: no game on the selected server list holds this code (the list answered 404 `no such code`, or called its shape `bad code`) |
+| `MV-J36` | A join by game code: the list's budget for codes that match nothing is spent (429 `busy`), for every player for a while |
+| `MV-J37` | A join by game code: this address asked more often than the list allows (429 `rate`); wait a minute |
+| `MV-J38` | A join by game code reached a server list that predates codes (400 `lobbyId required`) |
 | `MV-H01` | Wrong password |
 | `MV-H02` | This server needs a password |
 | `MV-H03` | Too many password attempts; try again in ten minutes |
@@ -410,6 +420,7 @@ travel, the player is told so (`MV-J31`), unless the reason the session ended is
 | `MV-H37` | This client sent the host a bulk transfer an honest sender never makes (a wrong stream id, length or field) |
 | `MV-H38` | The host's own transfer refused to send the world (its worker did not start, the Save type was not registered, or its wire form passed the bound), so the joiner ends at once instead of waiting out the phase watchdog |
 | `MV-H39` | This client sent the host three pictures an honest sender never makes (a structure the game's encoder never writes, a size that is not the object's, a meta that is not canonical, or pictures the decoder keeps rejecting) |
+| `MV-H40` | This client sent the host a Join the host's build cannot read: a field of its chain is missing, or a player choice in it (the prefs byte, the colour flag) has a value the build does not know; the detail says which |
 | `MV-T01` | No answer from the host, at the dial or later |
 | `MV-T02` | No route to the host through its firewall or router |
 | `MV-T03` | The signaling server could not reach the host |
@@ -530,7 +541,7 @@ after the leaves fell and must hold the host's at the host's places) `[?]`: buil
 
 | Concept | Files |
 |---|---|
-| the browser to a session config | `coop/session/session_manager`, `coop/session/host_mode` |
+| the browser to a session config | `coop/session/session_manager`, `coop/session/host_start` |
 | admission and identity | `coop/net/peer_identity`, `coop/net/peer_admission`, `coop/net/lobby_password` |
 | the handshake | `coop/session/player_handshake` with its version, nickname, preferences and roster halves |
 | the client join state machine and its screen | `coop/session/join_progress`, `coop/session/join_curtain_state`, `ui/loading_screen`, `ui/join_curtain`, `ui/end_reason_dialog` |

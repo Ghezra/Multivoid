@@ -118,7 +118,7 @@ SG::Verdict OnImpactPre(const SG::Call& c) {
 }  // namespace
 
 // The shape of prop_throw's EnsureWatch: a refused registration is asked again each second while the gate is not
-// armed; a watch whose name resolved dead is said once.
+// armed; a watch judged dead is said once.
 void Install() {
     if (!Enabled() || g_settled) return;
     const uint64_t now = coop::net::NowMs();
@@ -132,11 +132,10 @@ void Install() {
         }
         return;
     }
-    SG::ResolvePendingNames();
     if (SG::NameWatchLive(kRowImpact, kTag)) {
         g_settled = true;
         UE_LOGI("impact_damage_probe: the comp_physicsImpact_C impactDamage watch is live");
-    } else if (SG::NameWatchSettled(kRowImpact, kTag)) {
+    } else {
         g_settled = true;
         UE_LOGE("impact_damage_probe: the impactDamage watch is dead -- no call is logged");
     }

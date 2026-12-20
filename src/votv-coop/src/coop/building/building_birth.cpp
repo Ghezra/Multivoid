@@ -343,7 +343,7 @@ bool IsFamilyPiece(void* cls) {
     if (!g_familyBuilt) {
         for (size_t i = 0; i < BS::kFamilyCount; ++i) {
             g_familyNames[i] = ue_wrap::fname_utils::StringToFName(BS::FamilyName(i));
-            if (g_familyNames[i].ComparisonIndex == 0 && g_familyNames[i].Number == 0) return false;  // the string library is not ready
+            if (g_familyNames[i].ComparisonIndex == 0 && g_familyNames[i].Number == 0) return false;  // the name could not be made
         }
         g_familyBuilt = true;
     }
@@ -359,9 +359,10 @@ void MarkChanged(void* actor, bool damaged) {
     Enqueue(g_dirty, actor, damaged);
 }
 
-void Install() { coop::host_spawn_watcher::RegisterFamily(&IsFamilyPiece, &OnBirth, &OnDrain); }
-
-void TickWatches() { BW::Drive(g_set); }
+void Install() {
+    coop::host_spawn_watcher::RegisterFamily(&IsFamilyPiece, &OnBirth, &OnDrain);
+    BW::Register(g_set);
+}
 
 void OnPieceEnd(const coop::element::death_seam::Death& death) {
     if (death.mirror || death.streamedOut) return;  // a stream-out comes back as a new actor: nothing is said of it

@@ -1,15 +1,16 @@
-# votv-coop/sources.cmake -- the DLL's translation units, one per line, and at the end the net
-# library's (VOTVCOOP_NET_SOURCES).
+# votv-coop/sources.cmake -- the DLL's translation units, one per line, and at the end the net library's
+# (VOTVCOOP_NET_SOURCES). Apart from CMakeLists.txt, which keeps the build CONFIGURATION (toolchain,
+# third-party targets, the version stamp, the link and install rules): the LIST OF SOURCES is the half that
+# grows with every feature. CMakeLists.txt includes this and expands VOTVCOOP_SOURCES.
 #
-# Extracted from CMakeLists.txt when that file reached the 800-line cap: the build
-# CONFIGURATION (toolchain, third-party targets, the version stamp, the link and install
-# rules) and the LIST OF SOURCES are two concerns, and the list is the half that grows with
-# every feature. CMakeLists.txt includes this and expands VOTVCOOP_SOURCES.
+# Apart from CMakeLists.txt, which keeps the build CONFIGURATION (toolchain, third-party targets, the version
+# stamp, the link and install rules): the LIST OF SOURCES is the half that grows with every feature.
+# CMakeLists.txt includes this and expands VOTVCOOP_SOURCES.
 #
 # Order follows the principle-7 split -- bootstrap and loader, then src/ue_wrap/ (engine
 # wrapper), then src/coop/ (gameplay and network), then src/ui/ and src/harness/, with the
 # resource scripts last. The developer drills and probes of src/coop/dev/ are a list of their
-# own (sources_dev.cmake), as are the cheat tools (sources_cheats.cmake), the props lanes
+# own (sources_dev.cmake), as are the native UI screens (sources_ui.cmake), the cheat tools (sources_cheats.cmake), the props lanes
 # (sources_props.cmake), the world lanes (sources_world.cmake), the items lanes (sources_items.cmake), the object-content lane
 # (sources_object_content.cmake), the shot mechanism (sources_shots.cmake) and the fork's own units (sources_fork.cmake, the
 # event lanes too), at the end.
@@ -43,8 +44,12 @@ set(VOTVCOOP_SOURCES
     src/coop/save/save_block.cpp
     src/coop/save/save_button_disable.cpp
     src/coop/save/save_notice.cpp
+    src/coop/save/new_save_forget.cpp
     src/ui/multiplayer_menu.cpp
+    src/ui/pause_menu_state.cpp
     src/coop/player/nameplate.cpp
+    src/coop/player/plate_style.cpp
+    src/coop/player/plate_style_selftest.cpp
     src/coop/player/nick_color.cpp
     src/coop/player/nickname_arbiter.cpp
     src/coop/player/hand_item.cpp
@@ -60,6 +65,9 @@ set(VOTVCOOP_SOURCES
     src/coop/comms/peer_action_feed.cpp
     src/coop/comms/chat_rich.cpp
     src/coop/comms/chat_rich_selftest.cpp
+    src/coop/notice/hint_feed.cpp
+    src/coop/notice/hint_queue.cpp
+    src/coop/notice/hint_queue_selftest.cpp
     src/coop/dispatch/event_feed.cpp
     src/coop/dispatch/event_dispatch_container_act.cpp
     src/coop/dispatch/event_dispatch_cremator.cpp
@@ -158,7 +166,10 @@ set(VOTVCOOP_SOURCES
     src/coop/session/player_handshake_prefs.cpp
     src/coop/session/player_handshake_nick.cpp
     src/coop/session/player_handshake_roster.cpp
+    src/coop/session/player_handshake_selftest.cpp
     src/coop/session/player_handshake_version.cpp
+    src/coop/session/player_prefs_wire.cpp
+    src/coop/session/player_prefs_wire_selftest.cpp
     src/coop/player/item_activate.cpp
     src/coop/player/player_damage.cpp
     src/coop/player/puppet_gravgun.cpp
@@ -178,7 +189,6 @@ set(VOTVCOOP_SOURCES
     src/coop/player/leave_in_event.cpp
     src/coop/player/vidcam_hint.cpp
     src/coop/player/skin_preview.cpp
-    src/coop/player/skin_thumbnails.cpp
     src/coop/player/flashlight_click_sound.cpp
     src/coop/session/shutdown.cpp
     src/coop/player/players_registry.cpp
@@ -217,6 +227,7 @@ set(VOTVCOOP_SOURCES
     src/coop/creatures/owner_entity_sync.cpp
     src/coop/interactables/garbage_bin_sync.cpp
     src/coop/player/hand_record_sync.cpp
+    src/coop/player/hand_record_park.cpp
     src/ue_wrap/actors/food.cpp
     src/coop/interactables/desk_short_sync.cpp
     src/coop/interactables/cargo_lift.cpp
@@ -272,13 +283,20 @@ set(VOTVCOOP_SOURCES
     src/coop/save/save_transfer_selftest.cpp
     src/coop/save/slot_file_read.cpp
     src/coop/save/save_indicator_suppress.cpp
+    src/coop/content_policy/host_offer.cpp
     src/coop/content_policy/offer.cpp
     src/coop/content_policy/offer_prompt.cpp
     src/coop/content_policy/policy.cpp
     src/coop/content_policy/server_memory.cpp
     src/coop/content_policy/transfer_hud.cpp
     src/coop/session/session_join.cpp
+    src/coop/session/code_join_end.cpp
     src/coop/session/session_manager.cpp
+    src/coop/session/host_code.cpp
+    src/coop/session/host_start.cpp
+    src/coop/session/host_state.cpp
+    src/coop/session/host_intent.cpp
+    src/coop/session/session_update_check.cpp
     src/coop/session/join_beacon.cpp
     src/coop/session/join_progress.cpp
     src/coop/session/join_curtain_state.cpp
@@ -397,91 +415,12 @@ set(VOTVCOOP_SOURCES
     src/coop/voice/jam.cpp
     src/ui/voice_icons.cpp
     src/ui/voice_panel.cpp
-    src/ui/voice_panel_players.cpp
   src/coop/dev/floppy_selftest.cpp
+    src/coop/input/clipboard.cpp
     src/coop/input/game_window_proc.cpp
     src/coop/input/game_key_use.cpp
     src/coop/input/input_owner.cpp
     src/coop/session/teleport_client.cpp
-    src/ui/imgui_overlay.cpp
-    src/ui/overlay_seams.cpp
-    src/ui/overlay_diag.cpp
-    src/ui/overlay_hotkeys.cpp
-    src/ui/overlay_test_arm.cpp
-    src/ui/overlay_cursor.cpp
-    src/ui/style.cpp
-    src/ui/overlay_backend.cpp
-    src/ui/overlay_backend_dx11.cpp
-    src/ui/overlay_backend_dx12.cpp
-    src/ui/overlay_backend_dx12_textures.cpp
-    src/ui/overlay_backend_handles.cpp
-    src/ui/overlay_backend_dx12_capture.cpp
-    src/ui/overlay_backend_vk.cpp
-    src/ui/overlay_backend_vk_frame.cpp
-    src/ui/dev_menu.cpp
-    src/ui/f1_search.cpp
-    src/ui/dev_panes.cpp
-    src/ui/player_tools_pane.cpp
-    src/ui/skins_panel.cpp
-    src/ui/nameplate_pane.cpp
-    src/ui/custom_content_pane.cpp
-    src/ui/admin_panel.cpp
-    src/ui/bug_report_pane.cpp
-    src/ui/server_settings_pane.cpp
-    src/ui/world_rules_panel.cpp
-    src/ui/help_marker.cpp
-    src/ui/status_label.cpp
-    src/ui/pane_state.cpp
-    src/ui/scoreboard.cpp
-    src/ui/link_format.cpp
-    src/ui/server_browser.cpp
-    src/ui/native_screen.cpp
-    src/ui/native_screen_page.cpp
-    src/ui/mod_settings/mod_settings_calls.cpp
-    src/ui/mod_settings/mod_settings_rows.cpp
-    src/ui/mod_settings/mod_settings_section.cpp
-    src/ui/mod_settings/mod_settings_stage.cpp
-    src/ui/mod_settings/mod_settings_watch.cpp
-    src/ui/native_text_field.cpp
-    src/ui/host_window_native.cpp
-    src/ui/host_window_details.cpp
-    src/ui/host_window_rows.cpp
-    src/ui/host_window_conn.cpp
-    src/ui/host_window_newgame.cpp
-    src/ui/game_text.cpp
-    src/ui/host_window_rules.cpp
-    src/ui/host_session_choices.cpp
-    src/ui/host_session_settings.cpp
-    src/ui/host_session_settings_build.cpp
-    src/ui/browser_input_screens.cpp
-    src/ui/server_browser_actions.cpp
-    src/ui/server_browser_native.cpp
-    src/ui/server_browser_panels.cpp
-    src/ui/server_browser_rows.cpp
-    src/ui/native_pointer.cpp
-    src/ui/native_keys.cpp
-    src/ui/server_browser_filter.cpp
-    src/ui/server_browser_grip.cpp
-    src/ui/server_browser_tabs.cpp
-    src/ui/server_browser_surface.cpp
-    src/ui/server_browser_selftest.cpp
-    src/ui/server_browser_selftest_tabs.cpp
-    src/ui/boot_warning_dialog.cpp
-    src/ui/game_build_dialog.cpp
-    src/ui/content_offer_dialog.cpp
-    src/ui/config_review_panel.cpp
-    src/ui/end_reason_dialog.cpp
-    src/ui/menu_sfx.cpp
-    src/ui/host_save_picker.cpp
-    src/ui/loading_screen.cpp
-    src/ui/console.cpp
-    src/ui/hud.cpp
-    src/ui/net_stats_panel.cpp
-    src/ui/chat_input.cpp
-    src/ui/chat_view.cpp
-    src/ui/chat_emotes.cpp
-    src/ui/chat_emoji_popup.cpp
-    src/ui/chat_emoji_picker.cpp
     src/coop/text/novelty_ledger.cpp
     src/ui/fonts.cpp
     src/ui/atlas_watch.cpp
@@ -493,6 +432,7 @@ set(VOTVCOOP_SOURCES
     resources/thanks.rc
     src/coop/player/roster.cpp
     src/coop/player/roster_ledger.cpp
+    src/coop/net/announce_facts.cpp
     src/coop/player/hunger_share.cpp
     src/coop/moderation/ban_list.cpp
     src/coop/moderation/ban_list_selftest.cpp
@@ -509,7 +449,10 @@ set(VOTVCOOP_SOURCES
     src/coop/commands/command_args.cpp
     src/coop/commands/action_source.cpp
     src/coop/commands/commands_selftest.cpp
+    src/coop/commands/commands_cases_split.cpp
+    src/coop/commands/config_scope_selftest.cpp
     src/coop/commands/commands_cases_moderation.cpp
+    src/coop/commands/commands_cases_projected.cpp
     src/coop/commands/commands_cases_settings.cpp
     src/coop/commands/commands_cases_complete.cpp
     src/coop/commands/commands_cases_grammar.cpp
@@ -545,6 +488,7 @@ set(VOTVCOOP_SOURCES
     src/harness/session_selftests.cpp
     src/harness/join_leave.cpp
     src/harness/pump.cpp
+    src/harness/hint_feed_wiring.cpp
     src/harness/world_boot.cpp
     src/harness/harness_diag.cpp
     src/harness/browser_click_arm.cpp
@@ -591,6 +535,7 @@ set(VOTVCOOP_SOURCES
     src/harness/autotest/autotest_kickprobe.cpp
     src/harness/autotest/autotest_floodprobe.cpp
     src/harness/autotest/autotest_scriptgate.cpp
+    src/harness/autotest/autotest_scriptgate_settle.cpp
     src/harness/autotest/autotest_runend.cpp
     src/harness/autotest/autotest_slip.cpp
     src/harness/autotest/autotest_flash_battery.cpp
@@ -689,6 +634,8 @@ set(VOTVCOOP_SOURCES
     src/coop/props/printer_job_host.cpp
 )
 
+include(${CMAKE_CURRENT_LIST_DIR}/sources_ui.cmake)
+list(APPEND VOTVCOOP_SOURCES ${VOTVCOOP_UI_SOURCES})
 include(${CMAKE_CURRENT_LIST_DIR}/sources_dev.cmake)
 list(APPEND VOTVCOOP_SOURCES ${VOTVCOOP_DEV_SOURCES})
 include(${CMAKE_CURRENT_LIST_DIR}/sources_cheats.cmake)
@@ -706,8 +653,11 @@ list(APPEND VOTVCOOP_SOURCES ${VOTVCOOP_SHOTS_SOURCES})
 include(${CMAKE_CURRENT_LIST_DIR}/sources_fork.cmake)
 list(APPEND VOTVCOOP_SOURCES ${VOTVCOOP_FORK_SOURCES})
 
-# Both the DLL and the load peer link coop-net. Its sources and their dependencies must stay
-# engine-free: the DLL supplies game-side calls through NetHooks (coop/net/net_hooks.h).
+# The net library's translation units (coop-net, CMakeLists.txt): the session and what its closure stands on,
+# which reaches no engine object -- the game-side calls of the session are NetHooks the DLL sets
+# (coop/net/net_hooks.h). The DLL links the library; a program with no game behind it (the load peer,
+# src/votv-coop/loadpeer) links the same one. Files keep their folders: the library is a link unit, not a
+# folder. A file joins when nothing it includes or calls reaches the engine.
 set(VOTVCOOP_NET_SOURCES
     src/coop/net/peer_admission.cpp
     src/coop/net/peer_admission_selftest.cpp
@@ -752,13 +702,21 @@ set(VOTVCOOP_NET_SOURCES
     src/coop/net/ice_policy.cpp
     src/coop/net/player_limit.cpp
     src/coop/net/signaling_client.cpp
+    src/coop/net/signaling_resolve.cpp
     src/coop/net/signaling_proof.cpp
     src/coop/net/lobby_proof.cpp
     src/coop/net/http_client.cpp
     src/coop/net/lobby_client.cpp
+    src/coop/net/lobby_code.cpp
+    src/coop/net/lobby_detail.cpp
+    src/coop/net/lobby_find.cpp
     src/coop/net/lobby_announcer.cpp
+    src/coop/net/lobby_announcer_code.cpp
+    src/coop/net/lobby_announcer_events.cpp
+    src/coop/net/announce_body.cpp
     src/coop/net/endpoint_log.cpp
     src/coop/net/master_slots.cpp
+    src/coop/net/online_services.cpp
     src/coop/net/blob_chunks.cpp
     src/coop/net/crc32.cpp
     src/coop/net/sha256.cpp

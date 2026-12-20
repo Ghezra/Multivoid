@@ -11,9 +11,8 @@
 
 #include "coop/element/registry.h"
 #include "coop/net/session.h"
-#include "coop/player/players_registry.h"
+#include "coop/notice/hint_feed.h"
 #include "coop/props/printer_models.h"
-#include "coop/text/utf8_codec.h"
 #include "l10n/l10n.h"
 #include "printer_internal.h"
 #include "ue_wrap/core/call.h"
@@ -21,7 +20,6 @@
 #include "ue_wrap/core/fname_utils.h"
 #include "ue_wrap/core/log.h"
 #include "ue_wrap/engine/engine_component.h"
-#include "ue_wrap/world/votv_lib.h"
 
 #include <algorithm>
 #include <chrono>
@@ -68,7 +66,7 @@ std::unordered_map<uint32_t, std::wstring> g_picked;  // a printer's element id 
 uint32_t g_askPrinter = 0;                            // the printer an ask awaits the host's reply for, 0 for none
 uint64_t g_asksSent = 0, g_repliesHeard = 0;
 uint8_t g_lastReason = 0;  // the drill's read of the last reply
-bool g_lastHint = false;
+bool g_lastHint = false;   // the last reply's hint was told to the hint feed
 
 constexpr uint8_t kHintNotify = 0, kHintRefusal = 1;  // enum_notifyType, as the kerfur commands' refusals use it
 
@@ -88,10 +86,10 @@ const char* ReplyLine(uint8_t reason) {
 
 bool ShowHint(uint8_t reason) {
     const char* const line = ReplyLine(reason);
-    void* const local = coop::players::Registry::Get().Local();
-    std::wstring text;
-    return line && local && coop::text::FromUtf8Strict(line, std::strlen(line), &text) &&
-           ue_wrap::votv_lib::AddHint(text, reason == N::kPrintReplyPrinting ? kHintNotify : kHintRefusal, local);
+    if (!line) return false;
+    coop::hint_feed::Style style;
+    style.level = reason == N::kPrintReplyPrinting ? kHintNotify : kHintRefusal;
+    return coop::hint_feed::Say(line, coop::hint_feed::Kind::Refusal, style);
 }
 
 // ---- the mirror of the host's job -----------------------------------------------------------------------------
@@ -159,8 +157,7 @@ void BindComponents(Mirror& m) {
 
 // The material parameter of the reveal, as an FName made once (a made-again name is two reflected calls).
 const R::FName& AlphaName() {
-    static R::FName name{0, 0};
-    if (name.ComparisonIndex == 0) name = ue_wrap::fname_utils::StringToFName(L"alpha");
+    static const R::FName name = ue_wrap::fname_utils::StringToFName(L"alpha");
     return name;
 }
 
@@ -360,11 +357,11 @@ void OnReply(const coop::net::PrintReplyPayload& p) {
     if (!IsClient()) return;
     g_askPrinter = 0;
     ++g_repliesHeard;
-    const bool shown = ShowHint(p.reason);
+    const bool told = ShowHint(p.reason);
     g_lastReason = p.reason;
-    g_lastHint = shown;
+    g_lastHint = told;
     UE_LOGI("printer_sync: the host answered this client's print on eid=%u: %u (hint %s)", p.printerEid,
-            static_cast<unsigned>(p.reason), shown ? "shown" : "not shown");
+            static_cast<unsigned>(p.reason), told ? "told" : "not told");
 }
 
 // The host's job, from its start or as a joiner's seed: this copy of the printer builds what is printed, from this player's

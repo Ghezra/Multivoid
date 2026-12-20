@@ -2,10 +2,10 @@
 
 ## Purpose
 
-Everything the mod draws: the MULTIPLAYER button and the native screens behind it (the server
-browser, the two hosting windows, the address and name entry), the loading and failure surfaces,
+Everything the mod draws: the Join a game button, the Host this game bar on the game's own Start game, and the native
+screens behind them (the server browser, the Host this game window, the address and name entry), the loading and failure surfaces,
 the version line on the main menu, the F1 overlay and its panels, the in-game HUD (nameplates,
-chat, the scoreboard), and the game's own notifications and what the mod does about them. The
+chat), the pause menu's Players page, and the game's own notifications and what the mod does about them. The
 game's widget style that the native screens must match is measured in
 [votv-ui-style.md](votv-ui-style.md).
 
@@ -23,54 +23,62 @@ and is not pretending to be part of the game.
 
 ### The main menu
 
-A native MULTIPLAYER button is injected into the game's main menu above NEW GAME
+One native button is injected into the game's main menu above NEW GAME, Join a game
 (`ui/multiplayer_menu`); its click arrives as the button's own `OnClicked` call: the delegate entry
 names the button and a widget function the game never dispatches, and one interceptor on that function
 (`ue_wrap/engine/widget_click`) hands the call to the button's callback and cancels it, while any other
-widget's call passes untouched. The
-button opens the native server browser (`ui/server_browser_native`): the master server's lobby
-list with name, players, version, world and age, one word for how a lobby's players reach its host
-(Relay, Direct, LAN, or `--` when the host reports no one; the counts behind it on the details panel's
-connection line),
-an amber mark on a version pair that differs from ours, which always means the connect will be
-refused, a Host button and a Join. A "Hide incompatible" checkbox beside Back leaves those
-refused lobbies out of the list (the Join gate's own test, `session_manager::VersionMismatchTier`),
-and a "Hide locked" one beside it the lobbies that ask for a password; the status pane says how
-many are hidden, and shows a box's explanation on its notice line while the pointer is on it (a
-fresh notice keeps the line until it expires). Both start unchecked and are remembered in
-`browser.hide_incompatible` and `browser.hide_locked` (`ui/server_browser_filter`); the list is
-filtered when a fetch lands or a box is pressed. The fallback browser has the same two boxes,
-each with a `(?)` tooltip. A grip in the window's bottom right corner resizes it,
-centred, from its 980 by 662 units up to the screen; only the server names' column and the
-list's height grow, while the facts beside each name and the panes on the right keep their
-widths. The size is remembered in `browser.width` and `browser.height` when the drag ends. A row of two tabs
-above the list, Public and Custom, picks which master's list it is, the chosen one filled; the
+widget's call passes untouched. Join a game opens the native server browser (`ui/server_browser_native`), shaped like the game's Settings
+window: 900x700, a title band, a top strip (the master tabs, a search box, Refresh), a table of 32 px
+rows with a sortable header (`ui/server_browser_table`; a header click sorts, a second one reverses,
+and the order moves only on a header click or Refresh), a 292 px pane at the right (`ui/server_browser_pane`:
+About with the name, the day, the version and the host's description, then the folding Players and More info
+sections, one open at a time; the players and the description come from the master's detail of the picked row,
+asked for when it is picked), an include row and a
+footer (Back, Join by IP, Join by code, Open Settings while Online services are off `[?]`, the status line, Join). A row shows a lock mark, the name,
+the players and the version, red with a "!" when it differs from ours, which always means the connect
+will be refused. Search, the include boxes and the sort run on the whole list (up to 512) before the
+table's 64-row cut. Typing in the search box narrows the list by server name; Enter on 3 to 20 characters
+also asks the master which listed server has a player with that name (`coop/net/lobby_find`), and those
+servers join the name matches. Four include boxes (No guests yet, Full, Locked, Other versions) show or leave out
+that class; the summary row between the table and the include row says how many are left out (one dim line:
+the count and its age, or "Showing N of M" when the table cut), and the footer's status line shows a box's
+explanation while the pointer is on it. They are remembered in `browser.include.no_guests`, `browser.include.full`,
+`browser.include.locked` and `browser.include.other_versions` (`ui/server_browser_filter`; all four
+start checked), and "Other versions" stands for the Join gate's own test,
+`session_manager::VersionMismatchTier`. A double click or Enter on a row joins it, Up and Down move the
+pick, Esc goes back. Two tabs
+at the left of the top strip, Public and Custom, pick which master's list it is, the chosen one
+tinted; the
 choice is remembered in the ini and is also where a hosted game is listed (`ui/server_browser_tabs`,
 [master-server.md](master-server.md)). The Custom tab with no address set shows a notice in the list
-area and disables Connect and Host. When a master stops answering,
-the status pane names it and points at the other tabs. The address
-and the nickname are typed in their own small windows rather than inline
-(`ui/browser_input_screens`). The old ImGui browser stays as a fallback chosen by an ini row
-and needing a restart (`ui/server_browser`, `ui/server_browser_surface`); it has no tabs, lists
-the chosen master's lobbies and names that master at the head of its status line.
+area and disables Join. When a master stops answering,
+the status lines name it and point at the other tabs. The address
+and the lobby password are typed in their own small windows rather than inline
+(`ui/browser_input_screens`).
 
-Hosting is two windows. The first chooses the world (a save, or a new game through the game's
-own save creation) and how the session is reachable, direct or brokered through the master
-(`ui/host_window_native`, `ui/host_save_picker`), and the native window shows the chosen save's
-details, its screenshot and its backups beside the list (`ui/host_window_details`); the second chooses who may join and who may
-find it: a password, and whether the lobby is listed (`ui/host_session_settings`), and it names
-the master the game will be listed on, the tab chosen in the browser. Only then is Host offered.
+Hosting starts from the game's own Start game, which lists the save slots. Above the game's buttons sits one
+full-width bar, Host this game (multiplayer) (`ui/host_bar`), put on the main menu's slot screen only, never on the
+pause menu's. With no save picked it answers "Pick a save first". With one picked it opens the Host this game window
+(`ui/host_session_settings`), an overlay above the slot page whose rows come from a shared kit
+(`ui/native_screen_rows`: a settings row, a value button and a check drawn with the game's own checkbox textures):
 
-The save list is scanned rather than loaded (`ue_wrap/engine/save_browser`). Driving the game's
-own slot loader would deserialize every world file on the game thread to fill a row that needs
-half a dozen numbers, so the scan lists the directory and reads the game's own defaults on the
-game thread, then tag-walks each file's metadata on a worker and caches it by modification time.
-Which slots are worlds and which are the game's sub-saves is decided by the game's own
-classifier, never by matching slot names.
+- Session name, which the server list shows; empty means the player's name and "'s game".
+- Who may join: Anyone or Password, with the password field.
+- Show in the server browser, a choice only for an Open port game; an Automatic game is always listed, since the
+  server list is how friends find it. Not listed is not unregistered: the game still registers your address, the game's name and version, and how many are playing (no player names) with the server list, so a friend with the join code can join `[?]`. With Online services off nothing registers.
+- Hosted with: Automatic, where the server list introduces friends with no setup, or Open port, where friends
+  connect straight to a forwarded port.
+
+Host first checks what would refuse the session (the substrate, the ICE policy) and shows it on the window's status
+line with nothing started. Then it records a host intent (`coop/session/host_intent`) and runs the game's own Play.
+The intent binds to that one load, and multiplayer starts once the world is up (`coop/session/host_start`); a plain
+Play never carries an intent and is single player exactly as without the mod. Friends find a listed game in Join a
+game, and join an Open port game by its address. The answers are kept as `net.lobby_name`, `net.lobby_locked`,
+`net.lobby_password`, `net.lobby_listed` and `net.lobby_hosting`.
 
 The top row of the game's own build labels gets one more native label: the mod's game target and
 build, white as the game's own labels, amber when the master reports a newer release, and silent
-while the master has no released record. The MULTIPLAYER button itself is white, as the menu's own items are.
+while the master has no released record. The menu button is white, as the menu's own items are.
 
 Under those labels the menu rolls the thanks list (`ui/thanks_roll`): the people the mod thanks.
 Every line, the title included, is set in the game's own credits text block (the one in the
@@ -144,8 +152,7 @@ game bind.
 F1 opens the menu: a category tree whose developer categories are hidden unless the developer
 switch is on (`ui/dev_menu`). Each entry carries a role gate beside that switch: for everyone, the host
 of a live session, the host or a solo game (whoever writes the world), a client, or a client whose host lets
-players use cheats. For every player it holds Appearance (skins on a live mannequin,
-the nickname colour), Network (the live statistics readout),
+players use cheats. For every player it holds Network (the live statistics readout),
 World (the rules this peer runs under), Voice, Report a bug (saves a report file with
 your logs; nothing is sent), and on the host Administration (online,
 offline and banned players with teleport, kick, ban and unban, and the server's settings, changed
@@ -153,8 +160,9 @@ through the same `/set` and `/reset` commands a person types).
 A search box heads the tree: typing lists the controls whose label, help or player words match every word typed, in the
 player's language or in English, and a click opens that pane, scrolls to the control and flashes it once. Each pane
 declares its own entries beside its drawing code (`ui/f1_search`); nothing lists every control in one place `[?]`.
-The "changed skin" chat lines show while both the player's own `ui.chat.skin_changes` (Settings > Multiplayer, beside the peer
+The "changed skin" lines show while both the player's own `ui.chat.skin_changes` (Settings > Multiplayer: General, beside the peer
 action lines) and the host's `chat.skin_changes` (a server setting) are on (Ghezra/Multivoid issue 56).
+Joins, leaves, the host's notices, server-setting changes and the game's refusals of your own actions show as the game's own hint popups, a burst of joins as one row and at most three standing at once; `ui.events_as_popups` (Settings > Multiplayer: General, "Show player events as popups") off, or the game's own popups setting off, sends them to the chat instead. Chat itself stays in the chat. `[?]`
 
 The host, and a solo player, also see **Host tools**, with no developer switch: Items (every prop the
 game lists, from its own prop renderer's name table, searchable, with a count, spawned in front of the host
@@ -176,13 +184,22 @@ boot sweep's findings on the ini before any session exists.
 
 ### In the game
 
-The HUD is passive and always on: nameplates projected over remote players with nickname, ping
-and a health bar, greyed and half-transparent behind geometry; the chat feed with a fading tail;
-the voice indicators (`ui/hud`, `ui/voice_icons`). T opens the chat bar, Enter sends, Escape
+The HUD is passive and always on: nameplates projected over remote players in the viewer's own style (name, and by preset the
+ping, health as a number, sticks or a bar, hunger and sleep, the voice icon and a dark box), greyed and half-transparent
+behind geometry (widgets of the game's own UI, `ui/nameplate_compose` and `ui/nameplate_widget`); the chat feed with a fading tail; the voice indicators (`ui/hud`,
+`ui/voice_icons`). T opens the chat bar, Enter sends, Escape
 closes without sending and falls through to the game's pause menu (`ui/chat_input`). The tilde
-key shows the player list: a hold-to-peek on a client, a toggle on the host with the per-player
-action menu (`ui/scoreboard`). The mod's own surfaces play the game's own menu sounds through the
-game's audio engine so they honour its volume settings (`ui/menu_sfx`).
+key is the game's, always. The players in a session are listed on the pause menu's Players page (`ui/pause_players/`): a card per player, and for the viewer's own grants a row of actions on the picked one. The mod's own surfaces play the game's own menu
+sounds through the game's audio engine so they honour its volume settings (`ui/menu_sfx`).
+
+The Players page is where the roster is read and acted on: the pause menu's own **Players** button opens it (`ui/pause_players/`).
+A card per player (nickname in its colour, skin picture, link and ping) lists the rows, host first; a row is picked by player
+number, so a slot that changes hands drops the pick. For the picked player the viewer gets only the buttons their grants allow
+(teleport to, bring here, kick, ban, and for the host restore vitals and cremate); a button never acts on the viewer's own
+row, and the two that cannot be undone, ban and cremate, take a second press. Each acts through the same command line a typed
+command would (`tp #<n>`, `tphere #<n>`, `kick #<n>`, `banid #<n>`, `cremate #<n>`), and the host's reply shows under the
+buttons. Another player's volume and a mute for you alone are on the details. The host also sees the join code, masked, with
+Show, Copy and New code, and a switch for whether the game is listed `[?]`.
 
 The video camera's hint: the game shows a viewfinder overlay while a video camera is in hand or
 recording, and says nothing of how it goes. A dropped camera keeps recording, and a recording
@@ -200,17 +217,39 @@ out and must FAIL) puts a camera in the hand and takes it away, and reads the st
 
 ### The mod's settings, in the game's Settings screen
 
-The mod's own preferences are rows of the game's own Settings screen (`ui/mod_settings`), in three sections after the game's:
-Multiplayer (name, chat lines, custom content, custom server list, your address, the menu button, language), Voice chat, and
-Multiplayer interface (nameplate, size, network stats, the five fonts). Each row is one of the game's own settings slots, so it
+The mod's own preferences are rows of the game's own Settings screen (`ui/mod_settings`), in five sections after the game's:
+Multiplayer: Profile (name, skin with its picture and a list of pictures, name colour as a preset and as exact hex, the nameplate),
+Multiplayer: General (chat lines, custom content, custom server list, your address, the menu button, language), Multiplayer: Voice
+chat, Multiplayer: Interface (size, network stats, the fonts), and Multiplayer: Nameplates (a style: Minimal, HUD stats,
+Terminal, Classic bar or Custom; the eleven Custom rows (name font, name colour, ping, health, health position, health
+colours, hunger, sleep, voice icon, chat bubble, backdrop) open only while the style is Custom and show the shown style's
+values while closed; a Copy to Custom row starts Custom from the style shown; an enlarged preview plate under the rows
+follows every change before Apply). Every header starts with "Multiplayer: ", which
+`.github/ci/connection_words.py` keeps. Each row is one of the game's own settings slots, so it
 looks and hovers like the game's, and its description is the help line the screen shows at the bottom. The table of the rows is
 `mod_settings_rows.inc`. The sections are added when the player presses Settings in the main menu or in the pause menu (each a
 `ui_menu_C` with a screen of its own), and filled from the config at every press; the presses of the rows and of Apply, Back and
-Reset are followed by process-event observers on their widget-delegate handlers, with no script-gate hold `[?]`. The game's model
+Reset are followed by process-event observers on their widget-delegate handlers, with no script-gate hold `[?]` (the Binds screen
+below is the one exception). The game's model
 is kept: a change is staged, Apply writes every staged value through the row's own config writer, Back and a new press drop it,
-and Reset sends every row to its default except the two text rows (name, master address), which keep what the player typed. A
+and Reset sends every row to its default except the text rows (name, master address, exact colour), the skin, the colour preset and the nameplate Custom rows (Reset sets the style back to Minimal), which keep what the player chose. The skin row is the
+game slot's button page: a picture of the skin (drawn from the skin on the preview mannequin and kept in the mod's data folder) beside its name, and
+a click opens the kit's picture list; the pictures bake one a tick only while the Multiplayer: Profile section is on screen `[?]`. A
 row's description says when it applies at the next launch. The game's own settings are never written by these rows `[?]`. The rig
-drill is `mod_settings_drill` (`menu` and `pause`).
+drill is `mod_settings_drill` (`menu`, `pause`, `binds`, `binds_pause`, `profile` and `headers`, which judges that every header
+starts with "Multiplayer: ", or in a translation with one shared prefix, and is not cut).
+
+The four voice keys (push to talk, radio push to talk, whisper, mute microphone) are rows of the game's Binds screen, under a
+header "Multiplayer: Voice chat" cloned from the game's own categories, each a `uicomp_keybindSlot_C` of ours that never enters the
+game's key arrays. The game's `setBind` and `gen` are called by name inside its graphs, so the script gate is held from the
+Settings screen's Binds button until the Binds screen's Back, the game's Escape (the settings screen's `resume` and the menu's
+own `resume`, each watched by name: the pause menu's closes it, the main menu's leaves the Binds page shown and the hold taken;
+and a check that the screen is still the menu's shown page at each event the watches see), the settings screen's own Back
+or Settings, or a world change; with any of the screen's watches not live no row is listed and no hold is taken
+(`ui/mod_settings/mod_settings_binds_*`): a key given to one of our rows is refused to the game's `setBind`, converted through
+one table of engine key names and voice tokens, written through the row's config writer, and Escape or a key the mod owns is
+refused with the reason beside the row `[?]`. The row's reset sends it to its registry default; the voice panel shows the radio
+key and names this screen.
 
 ### The game's notifications
 
@@ -276,11 +315,12 @@ the two tables published 233 ms apart in that run.
 |---|---|---|
 | the browser's list | the master chosen with the tabs | fetched on open, on refresh and on a tab switch |
 | which master is chosen | the player, in the ini's `net.master` | written on a tab click |
-| the hosting choices | the host, at creation | the reachability and the listing are announced once |
+| the hosting choices | the host, in the Host this game window | read when the world is up; the reachability and the listing are announced once |
 | the loading state | the joining client | a snapshot the screen renders |
 | the version line's verdict | the master's latest record | silent without one |
 | the thanks list | `assets/thanks/thanks.txt`, published to the master | the higher revision of the build's copy and the master's last word |
-| nameplates, the scoreboard | game-thread snapshots | render-thread draws |
+| nameplates | a game-thread snapshot | the game's own UI widgets, placed on the game thread |
+| the Players page | a game-thread snapshot | the game's own UI widgets, placed on the game thread |
 | the notifications | each machine's game | the state behind them is synced, not the toast |
 
 ## Wire messages
@@ -292,7 +332,7 @@ update check and the thanks list are the master server's HTTP.
 ## Late join
 
 The loading screen, the curtain and the console are the joiner's own view of the join; the
-scoreboard fills as roster rows arrive; nameplates appear with each puppet's first pose.
+Players page fills as roster rows arrive; nameplates appear with each puppet's first pose.
 
 ## Known limits
 
@@ -300,7 +340,6 @@ scoreboard fills as roster rows arrive; nameplates appear with each puppet's fir
 |---|---|
 | The native screens' frames do not yet reproduce the game's bevelled, nested border material; the flat border was measured wrong | `[V]` [votv-ui-style.md](votv-ui-style.md), the frame section |
 | The game's own toasts a client self-generates from diverged world state are not suppressed or mirrored; only the server state behind one family is driven | `[V]` `coop/interactables/serverbox_sync` is the one family |
-| The old ImGui browser is kept as a fallback, a deliberate exception to retiring replaced code | `[V]` `ui/server_browser_surface` |
 | The quick-slot bar's rebuild has been confirmed on a load issued through the game's own load call, not on a click of the menu's Load button; a second load in one process cannot close that, since the texture array survives the world | `[V]` `harness/world_boot`, the same call the button ends at |
 
 ## Code map
@@ -308,10 +347,10 @@ scoreboard fills as roster rows arrive; nameplates appear with each puppet's fir
 | Concept | Files |
 |---|---|
 | the thanks roll | `ui/thanks_roll`, `coop/thanks/thanks_list`, `assets/thanks/thanks.txt`, `resources/thanks.rc` |
-| the main menu and the native screens | `ui/multiplayer_menu`, `ui/server_browser_native` with `ui/server_browser_rows`, `ui/server_browser_tabs`, `ui/server_browser_actions`, `ui/server_browser_panels`, `ui/server_browser_surface`, `ui/host_window_native`, `ui/host_save_picker`, `ui/host_session_settings`, `ui/host_session_choices`, `ui/browser_input_screens`, `ui/native_screen`, `ui/native_text_field`, `ue_wrap/engine/umg_build` |
-| the fallback browser | `ui/server_browser` |
+| the main menu and the native screens | `ui/multiplayer_menu`, `ui/server_browser_native` with `ui/server_browser_rows`, `ui/server_browser_tabs`, `ui/server_browser_actions`, `ui/server_browser_panels`, `ui/server_browser_surface`, `ui/server_browser_page`, `ui/host_session_settings`, `ui/host_bar`, `ui/native_screen_rows`, `ui/browser_input_screens`, `ui/native_screen`, `ui/native_text_field`, `ue_wrap/engine/umg_build` |
 | joining and failing | `ui/loading_screen`, `ui/join_curtain`, `ui/end_reason_dialog`, `ui/boot_warning_dialog`, `ui/console` |
 | the overlay host | `ui/imgui_overlay`, `ui/overlay_seams`, `ui/overlay_backend`, `ui/overlay_backend_dx11`, `ui/overlay_backend_dx12`, `ui/overlay_backend_dx12_textures`, `ui/overlay_backend_handles`, `ui/overlay_backend_vk`, `ui/overlay_backend_vk_frame`, `ui/overlay_cursor`, `ui/fonts`, `ui/atlas_watch`, `ui/overlay_texture_probe`, `ui/scale`, `ui/style` |
-| the F1 panels | `ui/dev_menu`, `ui/f1_search` (the settings search), `ui/skins_panel`, `ui/voice_panel`, `ui/world_rules_panel`, `ui/net_stats_panel`, `ui/admin_panel`, `ui/server_settings_pane`, `ui/bug_report_pane`, `ui/config_review_panel` |
-| the HUD | `ui/hud`, `ui/chat_input`, `ui/chat_view`, `ui/chat_emotes`, `ui/chat_emoji_popup`, `ui/chat_emoji_picker`, `ui/scoreboard`, `ui/voice_icons`, `ui/menu_sfx`, `ui/link_format`, `coop/player/vidcam_hint`, `ue_wrap/devices/video_camera` |
-| tests | the browser screenshot run and the four-peer scoreboard capture, both scripted on the rig |
+| the F1 panels | `ui/dev_menu`, `ui/f1_search` (the settings search), `ui/voice_panel`, `ui/world_rules_panel`, `ui/net_stats_panel`, `ui/admin_panel`, `ui/server_settings_pane`, `ui/bug_report_pane`, `ui/config_review_panel` |
+| the HUD | `ui/hud`, `ui/chat_input`, `ui/chat_view`, `ui/chat_emotes`, `ui/chat_emoji_popup`, `ui/chat_emoji_picker`, `ui/voice_icons`, `ui/menu_sfx`, `ui/link_format`, `coop/player/vidcam_hint`, `ue_wrap/devices/video_camera` |
+| the Players page | the `ui/pause_players/` folder (the page, its model, card pool, action band, details and status lines), `coop/input/clipboard` |
+| tests | the browser screenshot run, scripted on the rig, and the Players page drill (`pause_players_drill`) |

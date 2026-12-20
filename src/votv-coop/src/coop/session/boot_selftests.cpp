@@ -3,11 +3,15 @@
 #include "coop/session/boot_selftests.h"
 
 #include "coop/dev/building_nail_selftest.h"
+#include "coop/dev/join_code_handoff.h"
 #include "coop/player/nickname_arbiter.h"
 #include "coop/props/prop_drive_rules.h"
 #include "coop/props/prop_record_claims.h"
+#include "coop/session/code_join_end.h"
+#include "coop/session/host_code.h"
 #include "coop/session/join_beacon.h"
 #include "coop/session/player_handshake.h"
+#include "coop/session/player_prefs_wire.h"
 #include "coop/text/novelty_ledger.h"
 
 namespace coop::boot_selftests {
@@ -28,6 +32,20 @@ void RunOnce() {
     // And a client's nail link: a copy waiting on its two ends links only when both have bound, which no live run can force
     // (a live run cannot make a nail arrive ahead of its ends). It drives game-thread state, so it is posted there.
     static const bool kNailLinkOk = coop::dev::building_nail_selftest::RunOnce();
+    // And the player-choice packets' receive checks (a byte too many, a flag of 2, a slot past the last, a prefs bit no
+    // build knows): no honest run sends any of them, so each refusal is asserted from a stated input.
+    static const bool kPrefsWireOk = coop::player_prefs_wire::RunSelftest();
+    // And the builders' own bytes against those checks: no check may refuse what its builder writes.
+    static const bool kBuildersOk = coop::player_handshake::RunBuilderRoundTripSelftest();
+    // And the rig hand-off of a game code: what the host writes (nothing with its rows off, its code, or under the red arm a code
+    // that is not its own), checked from stated inputs because the live rows are the rig's to set.
+    static const bool kJoinCodeHandoffOk = coop::dev::join_code_handoff::RunSelftest();
+    // And how a join by code ends: the once-only gate (a second ending of the same join is dropped), the observer list and the
+    // map from join_progress's endings. No honest run ends one join twice.
+    static const bool kCodeJoinEndOk = coop::session_manager::RunCodeJoinEndSelftest();
+    // And the host's join code state: every state's transition and the notices it asks for, from stated inputs, and that no state's
+    // log line carries a piece of a code. The live master's answers are the rig's.
+    static const bool kHostCodeOk = coop::host_code::RunSelftest();
     (void)kJoinDrainingOk;
     (void)kNickArbiterOk;
     (void)kNickSanitizerOk;
@@ -35,6 +53,11 @@ void RunOnce() {
     (void)kTurnDegOk;
     (void)kKeepOk;
     (void)kNailLinkOk;
+    (void)kPrefsWireOk;
+    (void)kBuildersOk;
+    (void)kJoinCodeHandoffOk;
+    (void)kCodeJoinEndOk;
+    (void)kHostCodeOk;
 }
 
 }  // namespace coop::boot_selftests

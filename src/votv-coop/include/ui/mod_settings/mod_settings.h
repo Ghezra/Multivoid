@@ -1,13 +1,16 @@
 // ui/mod_settings/mod_settings.h -- the mod's own settings inside the game's own Settings screen.
 //
-// Three sections ("Multiplayer", "Voice chat", "Multiplayer interface"), each a header cloned from the game's Misc section over rows
+// Five sections ("Multiplayer: Profile", "Multiplayer: General", "Multiplayer: Voice chat", "Multiplayer: Interface",
+// "Multiplayer: Nameplates"), each a header cloned from the game's Misc section over rows
 // that are the game's own settings slots (uicomp_settingsSlot_C), are added to the ui_settings_C that is shown: the main menu's, and
 // the pause menu's own in a world. The rows are listed in mod_settings_rows.inc. The game's model is kept: a change is staged, Apply
 // writes every staged value through the row's own writer, Back (or the screen opening again) drops them, Reset sends every row to
 // its default. A row carries a variableIndex no game switch has, so the game's settingsCopy is never written. The sections are added
 // when the player presses Settings, not when the screen is made; the press, the rows and Apply, Back and Reset are followed by
-// process-event post observers on their widget-delegate handlers, with no poll and no script-gate hold. Principle 7: the engine only
-// through ue_wrap, the config only through the writers the F1 panes used.
+// process-event post observers on their widget-delegate handlers, with no poll and no script-gate hold. The one exception is the
+// game's Binds screen, which lists the mod's four voice keys (mod_settings_binds_*): the game's setBind and gen are called by name
+// inside its graphs, so the gate is held from the Binds button until the screen is left (its Back, the game's Escape, the pause
+// menu closing, a world change). Principle 7: the engine only through ue_wrap, the config only through the rows' own writers.
 //
 // The second half of this header is what coop/dev/mod_settings_drill reads. Game thread.
 
@@ -15,6 +18,7 @@
 
 #include "coop/config/config_registry.h"
 
+#include <cstddef>
 #include <cstdint>
 #include <string>   // tokens
 #include <vector>
@@ -24,7 +28,39 @@ namespace ui::mod_settings {
 // Once per pump frame tail until every observer is registered (once a second, at most 300 times); one branch afterwards.
 void OnFrameTail();
 
+// The menu's Settings button pressed as the player presses it: its bound event, run on `menu` (the main or the pause menu). False
+// when the call was refused. Game thread. (mod_settings_watch.cpp, which holds the stub's name once.)
+bool PressSettings(void* menu);
+
+// Once per pump frame tail: what the Profile section needs each frame. The settings screen is up from the Settings press to its
+// Back, to a key that left it (the game's Escape, read from the menu's key event) or to the pause menu closing, and the Profile
+// area is open from its own OnExpansionChanged. While the screen is up and the area is open, the engine's skin verdicts are
+// settled, the skin pictures are baked (one a tick) and the open skin list is served. Every frame, in every world, the preview
+// mannequin runs and the thumbnails take a world change; the rest is a few flag reads while no screen is up.
+void TickProfile();
+
+// ---- for the opener (ui/mod_settings/settings_opener) ----
+
+// A callback with no arguments, on the game thread.
+using Observer = void (*)();
+// Told after the game's Settings button was pressed and the sections stand in the screen it shows (built then, or refilled, at
+// that press): the moment a row can be scrolled to. A press that built nothing tells nobody. A fixed small list: a function is
+// kept once, and a full list refuses the rest, said once.
+void OnSectionsBuilt(Observer fn);
+// Told when the settings screen was left: after its own Back ran (whichever screen's sections stand in it), or when a key given to
+// the menu took the player off it (the game's Escape). The same list shape.
+void OnSettingsLeft(Observer fn);
+// The area of the mod's sections that holds `row` is opened, as the player's click on its header does; true when the call was made.
+// The areas are opened once at the build and the player may fold one, so a caller that scrolls to a row opens its area first.
+bool ExpandAreaOf(const coop::config_registry::Row* row);
+// The row's slot widget (the label, the description and the control together), or null; `nth` as Control's.
+void* RowWidget(const coop::config_registry::Row* row, size_t nth = 0);
+
 // ---- for the drill ----
+
+// Runs the settings screen's Back as its button does (the bound event), on the screen the sections stand in. False when no screen
+// is built or the call was refused.
+bool DevPressBack();
 
 enum class WatchState { Pending, Live, Dead };
 // Pending until every observer has settled, Live when all are live, Dead with the first dead one named.
@@ -35,29 +71,99 @@ bool        Built();
 const char* BuildFailure();                 // null while none
 void*       Screen();                       // the ui_settings_C the sections were added to, or null
 void*       Scroll();                       // its scroll box, or null
-void*       Control(const coop::config_registry::Row* row);   // the widget a player presses for this row, or null
+// The widget a player presses for this row, or null; `nth` picks among the entries of one row, as WidgetValue's does.
+void*       Control(const coop::config_registry::Row* row, size_t nth = 0);
 
-// What the row's widget holds as the row's token, and what is staged for it. False when unread / nothing staged.
-bool WidgetValue(const coop::config_registry::Row* row, std::string& token);
-bool Staged(const coop::config_registry::Row* row, std::string& token);
+// What the row's widget holds as the row's token, and what is staged for it. False when unread / nothing staged. `nth` picks among
+// the entries of one row: the name colour has two, the preset combo (0) and the exact text (1).
+bool WidgetValue(const coop::config_registry::Row* row, std::string& token, size_t nth = 0);
+bool Staged(const coop::config_registry::Row* row, std::string& token, size_t nth = 0);
 
-// How many times each event has run, and the row the last change was of (null before any).
+// How many times each event has run, and the row the last change was of (null before any). `skinWrites` counts the skin row's
+// writer's requests to the local body.
 struct Counts {
-    uint32_t start = 0, change = 0, apply = 0, back = 0, reset = 0, fill = 0;
+    uint32_t start = 0, change = 0, apply = 0, back = 0, reset = 0, fill = 0, skinWrites = 0;
     const coop::config_registry::Row* lastChanged = nullptr;
 };
 Counts Seen();
 
-// Every row's value as its token, and the same written back through the rows' own writers, the widgets then filled from them: a
-// drill leaves the install as it found it.
+// Every entry's value as its token, and the same written back through the entries' own writers, the widgets then filled from them:
+// a drill leaves the install as it found it. `entry` is the entry's place in the table; npos writes every entry of the row.
 struct SavedValue {
     const coop::config_registry::Row* row;
     std::string                       token;
+    size_t                            entry = static_cast<size_t>(-1);
 };
 std::vector<SavedValue> Snapshot();
 void Restore(const std::vector<SavedValue>& saved);
 
 // Dev red arm: a change is written through at once instead of staged.
 void DevWriteThrough(bool on);
+// Dev red arm: the skin row's writer takes the pick and asks the local body for nothing.
+void DevSkipSkinWrite(bool on);
+// Dev red arm: the Profile area's OnExpansionChanged is not bound when the screen comes up, so the section never follows a fold.
+void DevSkipExpansionBind(bool on);
+
+// ---- the sections' headers, for the drill ----
+
+size_t      SectionCount();                          // how many sections the mod adds, in the order of the table
+std::string SectionTitle(size_t section);            // the header text the section is built with (the catalogue's lookup), empty out of range
+void*       SectionHeader(size_t section);           // the area's header text block, the part a player presses to fold it; null when absent
+bool        SectionAreaExpanded(size_t section);     // the area's own bIsExpanded, read live (what a player sees)
+
+// ---- the Profile section's skin list, for the drill ----
+
+bool        ProfileShown();                  // the tick reads the Profile section as on screen (it bakes the pictures only then)
+bool        ProfileExpansionBound();         // the Profile area's OnExpansionChanged is bound for this screen
+bool        ProfileAreaExpanded();           // the area's own bIsExpanded, read live (what a player sees, not what the tick believes)
+void*       ProfileHeader();                 // the area's header widget, the part a player presses to fold or open it; null when absent
+bool        SkinListOpen();                  // the kit's picture list is open under the skin row
+size_t      SkinListRows();                  // how many rows it lists (0 when it is not open)
+std::string SkinListName(size_t row);        // the skin a row picks, empty out of range
+void*       SkinListButton(size_t row);      // the row's button, for a posted click; null when not open or out of range
+
+// ---- the Binds screen's voice rows, for the drill ----
+
+// How many times each event has run: the Binds button pressed, the screen's Back pressed, the script-gate hold taken and given
+// back, the game's gen() rebuilding its list, a key given to one of our rows by a capture, a row's own reset, and the game's own
+// Reset handler running, and a resume of the settings screen or of the menu (the game's Escape, the pause key) running while the hold
+// is taken.
+struct BindsCounts {
+    uint32_t opened = 0, exits = 0, holds = 0, releases = 0, gens = 0, captures = 0, resets = 0, gameResets = 0, resumes = 0;
+};
+BindsCounts BindsSeen();
+// Dev red arm: the game's own setBind runs on our rows (the watch counts them and lets them through), so the drill can show what
+// the refusal keeps out of the game's key arrays.
+void        DevBindsNoCancel(bool on);
+// Dev red arm: leaving the screen by anything but its Back gives the hold back by no route (the resume watches and the page check
+// are off), so the drill can show the leak those routes close.
+void        DevBindsNoEscapeRelease(bool on);
+// The drill's own release, so a verdict decided mid-way leaves no hold taken.
+void        DevBindsRelease(const char* why);
+bool        BindsShown();               // the Binds screen is the page the menu's switcher holds active
+bool        BindsGenWatchLive();        // the script gate's watch on the game's gen() settled live
+bool        BindsHeld();              // the script gate is held for the Binds screen
+const char* BindsFailure();             // the rows were not built, and why; null while none
+bool        BindsListed();              // our area is in the screen's list and every row in it
+void*       BindsScreen();              // the ui_keybinds_C the rows were added to, or null
+void*       BindsScroll();              // its list's scroll box, or null
+void*       BindsButton(const coop::config_registry::Row* row);        // the row's button a player presses to capture, or null
+void*       BindsResetButton(const coop::config_registry::Row* row);   // the row's own reset button, or null
+bool        BindsShownKey(const coop::config_registry::Row* row, std::wstring& out);   // the key the row's button shows
+
+// ---- the Nameplates section, for the drill ----
+
+// The health element of the preview plate as built: 0 none, 1 a number, 2 sticks, 3 a bar; -1 while no preview is built.
+int   NameplatePreviewHealth();
+// The Copy to Custom row's button, or null.
+void* NameplateCopyButton();
+// The preview's box, the last widget of the section, or null.
+void* NameplatePreviewBox();
+// The widget of `row` takes `token` and its change handler runs, as a player's pick does (false when the row is not in the table).
+bool  DevNameplatePick(const coop::config_registry::Row* row, const std::string& token);
+// Dev: while on, the gate over the Custom rows never closes, so a closed row stages its change (the nameplates arm's red step).
+void  DevNameplateGateOff(bool off);
+// The staged values are dropped and every widget is set from the config again, as the screen opening does.
+void  DevDropStage();
 
 }  // namespace ui::mod_settings

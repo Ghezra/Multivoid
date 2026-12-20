@@ -71,8 +71,7 @@ constexpr float kReachCm = 400.f;
 constexpr uint64_t kGapMs = 500;
 
 N::Session* g_session = nullptr;
-bool g_watched = false, g_settled = false;
-bool g_noCraftWatch = false, g_noAddWatch = false, g_noHintWatch = false;   // a watch the gate refused at Install
+bool g_watched = false;
 uint64_t g_lastAt[N::kMaxPeers] = {};
 uint32_t g_asked = 0, g_taken = 0, g_refused = 0;
 bool g_saidHold = false, g_saidDown = false, g_saidSendFail = false;
@@ -83,7 +82,7 @@ bool g_quiet = false;
 
 // The craft sound: the PlaySound2D pre-hook, the sound it recognises (by name, interned once, then by pointer) and the
 // counters.
-constexpr int kHookResolveTicks = 600;   // ticks a missing PlaySound2D row or name library is waited for
+constexpr int kHookResolveTicks = 600;   // ticks a missing PlaySound2D row is waited for
 void* g_fn2D = nullptr;
 bool g_hookFailed = false;
 int g_hookResolveTries = 0;
@@ -291,15 +290,15 @@ sg::Verdict OnPlaySound2DPre(void* /*context*/, void* source, const uint8_t* par
 }
 
 // Once the requester feedback's seams stand (or are refused for good), so this hook is the outer of the two. The craft
-// sound's FName is interned here, once. A row or the name library that is still missing after kHookResolveTicks ticks ends
+// sound's FName is interned here, once. A row that is still missing after kHookResolveTicks ticks ends
 // the attempts, said once.
 void InstallSoundHook() {
     if (g_fn2D || g_hookFailed || (!RF::Ready() && !RF::Refused())) return;
     const ue_wrap::facts::Resolved fn = ue_wrap::facts::Resolve(kRowPlaySound2D);
-    if (!fn || !ue_wrap::fname_utils::Resolved()) {
+    if (!fn) {
         if (++g_hookResolveTries >= kHookResolveTicks) {
             g_hookFailed = true;
-            UE_LOGE("craft_sync: PlaySound2D or the name library did not resolve in %d ticks -- the craft sound stays the "
+            UE_LOGE("craft_sync: PlaySound2D did not resolve in %d ticks -- the craft sound stays the "
                     "crafter's 2D sound", kHookResolveTicks);
         }
         return;
@@ -321,29 +320,19 @@ void Install(N::Session* session) {
     g_session = session;
     if (g_watched) return;
     g_watched = true;
-    g_noCraftWatch = !sg::WatchName(kRowCraft, kTag, &OnCraftPre, nullptr);
-    if (g_noCraftWatch) UE_LOGE("craft_sync: the watch on the workbench's craftItem was refused");
-    g_noAddWatch = !sg::WatchName(kRowAddRecipe, kTagRecipe, &OnAddRecipePre, &OnAddRecipePost);
-    if (g_noAddWatch) UE_LOGE("craft_sync: the watch on the save slot's addRecipe was refused");
-    g_noHintWatch = !sg::WatchName(kRowAddHint, kTagHint, &OnHintPre, nullptr);
-    if (g_noHintWatch)
+    // A refusal is final for this game build: one attempt, the outcome said once.
+    const bool craft = sg::WatchName(kRowCraft, kTag, &OnCraftPre, nullptr);
+    if (!craft) UE_LOGE("craft_sync: the watch on the workbench's craftItem was refused");
+    const bool recipe = sg::WatchName(kRowAddRecipe, kTagRecipe, &OnAddRecipePre, &OnAddRecipePost);
+    if (!recipe) UE_LOGE("craft_sync: the watch on the save slot's addRecipe was refused");
+    const bool hint = sg::WatchName(kRowAddHint, kTagHint, &OnHintPre, nullptr);
+    if (!hint)
         UE_LOGE("craft_sync: the watch on addHint was refused -- a recipe the host's save learned shows its hint here too");
+    if (craft && recipe && hint)
+        UE_LOGI("craft_sync: the watches on the workbench's craft, the learned recipes and the hint are registered");
 }
 
 void Tick() {
-    if (g_watched && !g_settled) {
-        sg::ResolvePendingNames();
-        // A refused registration never settles, so it counts as settled here: the names are scanned until the others are.
-        if ((g_noCraftWatch || sg::NameWatchSettled(kRowCraft, kTag)) &&
-            (g_noAddWatch || sg::NameWatchSettled(kRowAddRecipe, kTagRecipe)) &&
-            (g_noHintWatch || sg::NameWatchSettled(kRowAddHint, kTagHint))) {
-            g_settled = true;
-            const bool live = !g_noCraftWatch && !g_noAddWatch && !g_noHintWatch && sg::NameWatchLive(kRowCraft, kTag) &&
-                              sg::NameWatchLive(kRowAddRecipe, kTagRecipe) && sg::NameWatchLive(kRowAddHint, kTagHint);
-            if (live) UE_LOGI("craft_sync: the watches on the workbench's craft, the learned recipes and the hint are live");
-            else UE_LOGE("craft_sync: a craft watch is not live -- a client's craft or a learned recipe stays on one machine");
-        }
-    }
     InstallSoundHook();
 }
 

@@ -27,6 +27,10 @@ inline constexpr size_t kNickMaxChars = 20;
 // host and another on every client.
 bool RunNicknameSanitizerSelftest();
 
+// Each real builder's bytes of the player-choice packets, the roster row and the Join run through their own receive
+// check at boot: a check stricter than its builder would refuse an honest packet.
+bool RunBuilderRoundTripSelftest();
+
 // Set the local player's requested display name, what the person typed in the browser or the
 // ini, sanitized on the way in by the sanitizer that also runs on inbound peer names. Also sets
 // the displayed name: until a host says otherwise, what you asked for is what you are.
@@ -128,6 +132,12 @@ uint32_t JoinsAnswered(int slot);
 // Host: the SkinChange, NameplateChange or NickColorChange values applied for `slot`'s occupant (stored and
 // re-sent); cleared with the occupant. The hostile drill's keep_latest arm reads it. Game thread.
 uint32_t PrefApplies(int slot, net::ReliableKind kind);
+
+// Host: the SkinChange, NameplateChange or NickColorChange packets of `slot`'s occupant refused (a size, a slot, a flag,
+// a name length, a name, a slot not its own), and the answers sent it with the host's value; cleared with the occupant.
+// The hostile drill's prefs_malformed arm reads them. Game thread.
+uint32_t PrefRefusals(int slot, net::ReliableKind kind);
+uint32_t PrefAnswers(int slot, net::ReliableKind kind);
 
 // Each tick after the roster reconcile and before the drain (event_feed::Update): the display prefs' refusal log
 // is flushed, and on the host a client's newest skin, nameplate or nick colour change that arrived past its budget

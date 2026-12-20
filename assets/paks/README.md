@@ -3,7 +3,7 @@
 The release zip's `pak\` route is filled from here by `.github/ci/package.ps1` (included
 automatically when the directory is non-empty). The contents are committed; see Tracking below
 for why. Expected contents: one bundle pak carrying the four starter scientists the mod assigns
-randomly to a new identity. F1 renders its own previews from the bundled skins.
+randomly to a new identity:
 
 ```
 scientists.pak     (walter_v1sc + sci_v1sc + rvi_scientist_v1sc + luther_v1sc)

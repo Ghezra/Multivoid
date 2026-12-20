@@ -1,28 +1,28 @@
-// ui/multiplayer_menu.cpp -- see ui/multiplayer_menu.h. Injects a MULTIPLAYER button above NEW
-// GAME in the game's main menu and opens the server browser when it is clicked (widget_click
-// catches the click). It runs from a POST observer on the menu's Tick (self is the menu), with
-// property offsets for the field reads and the pause flag to target the main menu. The
-// button itself is built by the engine wrapper's canvas inject; this file owns the feature:
-// which menu, where, and what the click does. The menu tick also drives the native
-// sub-screens, the version label and the thanks roll.
+// ui/multiplayer_menu.cpp -- see ui/multiplayer_menu.h. Injects the Join a game button above NEW GAME in the game's main menu
+// (widget_click catches its click and opens the server browser), and adopts the main menu's Start game screen for the host
+// bar (ui/host_bar). It runs from a POST observer on the menu's Tick (self is the menu), with property offsets for the field
+// reads and the pause flag to target the main menu. The button is built by the engine wrapper's canvas inject; this file owns
+// the feature: which menu, where, and what a click does. The menu tick also drives the native sub-screens, the version label
+// and the thanks roll.
 
 #include "ui/multiplayer_menu.h"
 
 #include "coop/config/config.h"
 #include "coop/game_build/game_build.h"
+#include "coop/net/master_slots.h"      // Reason -- the line shown while the chosen slot is off with the switch
 #include "coop/session/join_progress.h"
 #include "coop/session/session_manager.h"  // LatestVersionLine, DisplayVersion
 #include "coop/text/utf8_codec.h"
 #include "coop/thanks/thanks_list.h"
 #include "l10n/l10n.h"
-#include "ui/server_browser.h"          // the red arm of the browser-state drill asks it alone
 #include "coop/dev/browser_state_drill.h"
 #include "coop/dev/multiplayer_click_drill.h"
 #include "ui/server_browser_surface.h"  // WHICH browser this session uses
 #include "ui/native_screen.h"   // Begin/EndMenuTick -- one index read per menu tick
 #include "ui/browser_input_screens.h"
+#include "ui/host_bar.h"
 #include "ui/host_session_settings.h"
-#include "ui/host_window_native.h"
+#include "ui/pause_menu_state.h"
 #include "ui/server_browser_native.h"
 #include "ui/thanks_roll.h"
 #include "ue_wrap/engine/engine.h"
@@ -45,6 +45,8 @@
 
 namespace coop::multiplayer_menu {
 
+subscription::SubscriberList<void*> pauseFrame{"multiplayer_menu pause frame"};
+
 namespace R = ue_wrap::reflection;
 namespace GT = ue_wrap::game_thread;
 namespace E = ue_wrap::engine;
@@ -61,21 +63,19 @@ int32_t g_buttonStartOff = -1;          // ui_menu_C -> button_start (UButton*, 
 int32_t g_txtVersionOff = -1;           // ui_menu_C -> txt_version (UTextBlock*, the version label)
 int32_t g_switcherOff = -1;             // ui_menu_C -> switcher_widgets, the sub-screen layer the native screens join
 
-// Injected-button tracking, game thread only: touched solely in the Tick observer.
-void* g_injectedMenu = nullptr;         // the menu instance whose button is in place AND bound (compared, never deref'd)
-void* g_buttonMenu = nullptr;           // the menu instance g_button was built in, bound or not (compared, never deref'd)
-// Our MULTIPLAYER button, a cached reference rather than a raw pointer: the widget is freed
-// with its menu instance for the whole play session and probed per menu tick on the return to
-// the menu, and a bare liveness deref there is the first-chance fault a co-resident crash
-// reporter pops as a crash.
-ue_wrap::CachedObjRef g_button;
-bool  g_buttonInputBlocked = false;     // edge-tracking: is g_button currently HitTestInvisible?
+// One injected button, game thread only: touched solely in the Tick observer. The widget is a cached reference rather than a
+// raw pointer: it is freed with its menu instance for the whole play session and probed per menu tick on the return to the
+// menu, and a bare liveness deref there is the first-chance fault a co-resident crash reporter pops as a crash.
+struct MenuButton {
+    ue_wrap::CachedObjRef ref;
+    void* builtIn = nullptr;        // the menu instance it was built in, bound or not (compared, never deref'd)
+    void* boundIn = nullptr;        // the menu instance it is in place AND bound in (compared, never deref'd)
+    bool  inputBlocked = false;     // edge-tracking: is it currently HitTestInvisible?
+    bool Placed(void* menu) const { return menu == boundIn && ref.Alive(); }
+    void Forget() { ref.Reset(); builtIn = boundIn = nullptr; inputBlocked = false; }
+};
+MenuButton g_join;                  // "Join a game": opens the browser
 uint64_t g_lastInjectMs = 0;            // throttle inject attempts on failure / self-heal
-// The render-thread-readable pause-menu signal: stamped on the game thread on every pause-menu
-// tick, reported open while the stamp is fresh, and auto-clearing about 250 ms after the
-// pause menu stops ticking. Atomic, so the overlay reads it lock-free to keep the passive HUD
-// off the native modal menu.
-std::atomic<uint64_t> g_pauseTickMs{0};
 
 // The native version label, game thread only: a text block injected as a sibling of the game's
 // own version label, so the coop line sits among the game's build labels and shows and hides
@@ -85,6 +85,13 @@ void* g_versionMenu = nullptr;          // the menu instance we injected it into
 // The label's normal colour, white as the game's own build labels beside it; amber while an update
 // is available.
 constexpr ue_wrap::FLinearColor kVersionWhite{1.f, 1.f, 1.f, 1.f};
+// The second line, shown while online services are off: a text block injected the same way, only once there is
+// something to say, then edge-applied (its text and its visibility change only when the switch does).
+ue_wrap::CachedObjRef g_offText;
+void* g_offMenu = nullptr;              // the menu instance it was injected into
+void* g_offFailedMenu = nullptr;        // the menu instance whose inject failed: not tried again until the menu is another
+bool g_offShown = false;                // true while the block carries the line, false while it is empty and collapsed
+constexpr ue_wrap::FLinearColor kOffDim{0.6f, 0.6f, 0.6f, 1.f};
 std::string g_versionLastLine;          // last string pushed to the block (edge-apply SetText)
 bool g_versionLastOutdated = false;     // last colour state pushed (edge-apply SetColor)
 uint64_t g_lastMainTickMs = 0;          // the main-menu tick timestamp
@@ -99,47 +106,52 @@ inline void* ReadPtr(void* base, int32_t off) {
                               : nullptr;
 }
 
-// The button's own click, caught by ue_wrap::widget_click as the engine completes it: Slate delivers it only to the
-// window it happened in, so no foreground test is needed. Either browser counts as already open, and which one this
-// click opens is not decided here: the browser surface is the one owner of both questions, since the recovery paths in
-// the session runtime ask them too. The menu is hidden while a join is in progress, so a click then is refused.
-void OnMultiplayerClicked(void* /*button*/, void* /*params*/) {
+// The buttons' own clicks, caught by ue_wrap::widget_click as the engine completes them: Slate delivers one only to the
+// window it happened in, so no foreground test is needed. Which browser Join opens is not decided here: the browser surface
+// is the one owner of that question, since the recovery paths in the session runtime ask it too. The menu is hidden while a
+// join is in progress, so a click then is refused.
+void OnJoinClicked(void* /*button*/, void* /*params*/) {
     if (ui::server_browser_surface::IsOpen() || coop::join_progress::Active()) return;
-    UE_LOGI("multiplayer_menu: MULTIPLAYER clicked -> opening server browser");
+    UE_LOGI("multiplayer_menu: Join a game clicked -> opening server browser");
     ui::server_browser_surface::Open();
 }
 
-// Inject the button into the menu's NEW GAME list, above NEW GAME. Idempotent per instance;
-// true if our button is present afterwards. Game thread only.
-bool DoInject(void* menu) {
-    if (menu == g_injectedMenu && g_button.Alive()) return true;  // already done
-    void* buttonStart = ReadPtr(menu, g_buttonStartOff);
-    if (!buttonStart) return false;  // menu not fully constructed yet
+// Inject one button into the menu's NEW GAME list at `index` (0 is above NEW GAME). Idempotent per instance; true if it is in
+// place and bound afterwards. `unbound` is the drill's red arm: the click is left unbound, a dev probe's switch on the
+// production path, as the browser-state drill's red arms are. Game thread only.
+bool InjectOne(void* menu, void* buttonStart, int index, MenuButton& b, const char* label,
+               ue_wrap::widget_click::Handler onClick, bool unbound) {
+    if (b.Placed(menu)) return true;  // already done
     // A button built on an earlier try whose bind failed is still in this menu, collapsed: only the bind is retried.
-    void* btn = (menu == g_buttonMenu) ? g_button.Get() : nullptr;
+    void* btn = (menu == b.builtIn) ? b.ref.Get() : nullptr;
     if (!btn) {
-        if (void* old = g_button.Get()) ue_wrap::widget_click::UnbindClicked(old);
-        g_button.Reset();
-        if (!E::InjectCanvasButton(buttonStart, coop::text::FromUtf8Lossy(l10n::T("Multiplayer")).c_str(), &btn))
-            return false;
-        g_button.Set(btn);  // fresh from the inject -- the Set contract's shape
-        g_buttonMenu = menu;
+        if (void* old = b.ref.Get()) ue_wrap::widget_click::UnbindClicked(old);
+        b.ref.Reset();
+        if (!E::InjectCanvasButton(buttonStart, coop::text::FromUtf8Lossy(label).c_str(), &btn, index)) return false;
+        b.ref.Set(btn);  // fresh from the inject -- the Set contract's shape
+        b.builtIn = menu;
     }
-    // The drill's red arm leaves the click unbound: a dev probe's switch on the production path, as the
-    // browser-state drill's red arms are.
-    if (coop::dev::multiplayer_click_drill::BindOff()) {
+    if (unbound) {
         UE_LOGW("multiplayer_menu: the click bind is switched off by multiplayer_click_bind_off");
-    } else if (!ue_wrap::widget_click::BindClicked(btn, &OnMultiplayerClicked)) {
+    } else if (!ue_wrap::widget_click::BindClicked(btn, onClick)) {
         // A button without its click is no control: it stays collapsed, and the next throttled attempt binds again.
-        UE_LOGE("multiplayer_menu: the MULTIPLAYER button's click could not be bound -- the button stays collapsed");
+        UE_LOGE("multiplayer_menu: the '%s' button's click could not be bound -- the button stays collapsed", label);
         E::SetWidgetVisibility(btn, 1);  // 1=Collapsed
         return false;
     }
     E::SetWidgetVisibility(btn, 0);  // 0=Visible: the button is whole now (undoes a collapse of a failed try)
-    g_buttonInputBlocked = false;
-    g_injectedMenu = menu;
-    UE_LOGI("multiplayer_menu: MULTIPLAYER button injected into menu=%p (button=%p)", menu, btn);
+    b.inputBlocked = false;
+    b.boundIn = menu;
+    UE_LOGI("multiplayer_menu: '%s' button injected into menu=%p (button=%p)", label, menu, btn);
     return true;
+}
+
+// Inject Join a game at the top, above NEW GAME; it heals alone. Game thread only.
+bool DoInject(void* menu) {
+    void* buttonStart = ReadPtr(menu, g_buttonStartOff);
+    if (!buttonStart) return false;  // menu not fully constructed yet
+    return InjectOne(menu, buttonStart, 0, g_join, l10n::T("Join a game"), &OnJoinClicked,
+                     coop::dev::multiplayer_click_drill::BindOff());
 }
 
 // The current version line: the verdict if the check landed, else the plain identity, so the
@@ -203,6 +215,45 @@ void UpdateVersionLabel(void* menu) {
     }
 }
 
+std::string OfflineLine() { return l10n::T("Update check off (Settings > Multiplayer: General > Online services)"); }
+
+// The update-check-off line while online services are off; empty, and collapsed, while they are on. The inject API puts a
+// block at the top of the label rows, so it sits above the version label, not under it. Game thread only.
+void UpdateOfflineLabel(void* menu) {
+    if (g_txtVersionOff < 0) return;
+    // Only when no update check would run: a Custom master chosen is still asked for its latest build.
+    const bool off = coop::net::master_slots::Reason(coop::net::master_slots::SelectedIndex()) ==
+                     coop::net::master_slots::OffReason::OnlineServicesOff;
+    if (menu != g_offMenu || !g_offText.Alive()) {
+        if (!off) return;   // nothing to say: nothing is injected
+        if (menu == g_offFailedMenu) return;   // this instance's inject failed once: not retried every tick
+        void* txtVersion = ReadPtr(menu, g_txtVersionOff);
+        if (!txtVersion || !R::IsLive(txtVersion)) return;
+        g_offText.Reset();
+        const std::string line = OfflineLine();
+        const std::wstring wline = coop::text::FromUtf8Lossy(line.c_str(), line.size());
+        void* block = nullptr;
+        if (E::InjectTextRowAbove(txtVersion, wline.c_str(), &block, /*outColor=*/nullptr)) {
+            g_offText.Set(block);
+            g_offMenu = menu;
+            g_offShown = true;
+            // The colour that must be a dispatch: the block is already attached to Slate.
+            E::SetTextBlockColorDispatch(block, kOffDim);
+            UE_LOGI("multiplayer_menu: update-check-off line injected (text=%p) above txt_version=%p", block, txtVersion);
+        } else {
+            g_offFailedMenu = menu;
+            UE_LOGW("multiplayer_menu: update-check-off line could not be injected above txt_version=%p", txtVersion);
+        }
+        return;
+    }
+    if (off == g_offShown) return;
+    const std::string line = off ? OfflineLine() : std::string();
+    const std::wstring wline = coop::text::FromUtf8Lossy(line.c_str(), line.size());
+    E::SetWidgetText(g_offText.Raw(), wline.c_str());
+    E::SetWidgetVisibility(g_offText.Raw(), off ? 0 : 1);   // collapsed: an empty text block still holds a line's height
+    g_offShown = off;
+}
+
 // The POST observer on the menu's Tick; self is the menu, with no scan. Game thread.
 void OnMenuTickPost(void* self, void* /*function*/, void* /*params*/) {
     if (!self) return;
@@ -211,7 +262,8 @@ void OnMenuTickPost(void* self, void* /*function*/, void* /*params*/) {
     // published, so the passive overlay is not drawn on top of the modal menu, and nothing below
     // applies.
     if (ue_wrap::ui_menu::IsPauseInstance(self)) {
-        g_pauseTickMs.store(::GetTickCount64(), std::memory_order_relaxed);
+        ui::pause_menu_state::NotePauseMenuTick();
+        pauseFrame.Call(self);
         return;
     }
     // No update check runs on entering the title screen: that is not a request to talk to the
@@ -220,6 +272,7 @@ void OnMenuTickPost(void* self, void* /*function*/, void* /*params*/) {
     // local identity until a check has landed. Inject and drive the version label, a child of the
     // menu, so it shows and hides with it.
     UpdateVersionLabel(self);
+    UpdateOfflineLabel(self);
     // The thanks roll joins the same rows container as its last row, under the game's own lines;
     // the game's label is its anchor.
     ui::thanks_roll::OnMenuTick(self, ReadPtr(self, g_txtVersionOff));
@@ -249,12 +302,8 @@ void OnMenuTickPost(void* self, void* /*function*/, void* /*params*/) {
     // screen is four dispatches and four frame allocations per menu frame for one answer.
     ui::native_screen::BeginMenuTick(ReadPtr(self, g_switcherOff));
     ui::server_browser_native::OnMenuTick(self, ReadPtr(self, g_switcherOff));
-    // The host window, its sibling in the same switcher; the same observer for the same reason.
-    ui::host_window_native::OnMenuTick(self, ReadPtr(self, g_switcherOff));
-    // The session settings, step two of hosting, immediately after step one; the order is
-    // load-bearing: pressing Next raises this window's intent from inside the hosting window's
-    // own click handler, and ticking step two next consumes it in the same tick, where the reverse
-    // order would leave the player looking at the window they just left for a tick.
+    ui::server_browser_surface::OnMenuTick();   // the dev autoopen, which opens through the door
+    // The host session window, a sibling in the same switcher, opened from the host bar; the same observer for the same reason.
     ui::host_session_settings::OnMenuTick(self, ReadPtr(self, g_switcherOff));
     // The two small input windows (the address and the name typed in their own sub-windows, the
     // game's Language-window shape); the same observer. They build unconditionally and are only
@@ -262,38 +311,43 @@ void OnMenuTickPost(void* self, void* /*function*/, void* /*params*/) {
     ui::browser_input_screens::OnMenuTick(self, ReadPtr(self, g_switcherOff));
     ui::native_screen::EndMenuTick();
 
-    // Inject once per menu instance, self-healing if the game tore the button out, throttled to
-    // one attempt a second so a persistent failure never hammers the spawn.
-    const bool needInject = (self != g_injectedMenu) || !g_button.Alive();
-    if (needInject) {
+    // Inject once per menu instance, self-healing if the game tore a button out, throttled to
+    // one attempt a second so a persistent failure never hammers the spawn. The menu's Start game screen is adopted here
+    // too: it is built with the menu, before any hook, so no event of its own announces it (the host bar's install).
+    if (!g_join.Placed(self) || !ui::host_bar::Placed(self)) {
         const uint64_t now = ::GetTickCount64();
-        if (now - g_lastInjectMs >= 1000) { g_lastInjectMs = now; DoInject(self); }
-    }
-
-    // While the server browser owns input, our button is made hit-test-invisible, so a click over
-    // it cannot drive the native button's pressed visual: the overlay input hook swallows the
-    // release while the browser is up, and the button would never see its mouse-up and stick
-    // down. The native menu buttons are already blocked by that same swallow. Edge-applied, and
-    // restored to visible the moment the browser closes.
-    if (void* btn = (self == g_injectedMenu) ? g_button.Get() : nullptr) {   // a collapsed unbound button is left alone
-        // Dev red arm of the browser-state drill (a probe, exempt from RULE 2): it asks the overlay browser
-        // alone, as the block did before the fix.
-        const bool block = coop::dev::browser_state_drill::Disabled(coop::dev::browser_state_drill::Fix::Block)
-                               ? ui::server_browser::IsOpen()
-                               : ui::server_browser_surface::IsOpen();
-        if (block != g_buttonInputBlocked) {
-            E::SetWidgetVisibility(btn, block ? 3 : 0);  // 3=HitTestInvisible, 0=Visible
-            g_buttonInputBlocked = block;
+        if (now - g_lastInjectMs >= 1000) {
+            g_lastInjectMs = now;
+            DoInject(self);
+            ui::host_bar::Install(self);
         }
     }
 
-    // The dev drill that clicks the button by posted messages; off unless its row is set.
-    coop::dev::multiplayer_click_drill::Tick(self == g_injectedMenu ? g_button.Get() : nullptr);
+    // While the server browser is open, our buttons are made hit-test-invisible, and restored to visible the moment it
+    // closes (edge-applied). The reason once written here, that the overlay's input hook swallowed the mouse release
+    // while the browser was up and left a clicked button stuck down, no longer holds: the hook has no browser branch.
+    // Whether the block is still needed is unmeasured: the browser-state drill's `block` leg proves the block works,
+    // and only a click on a button under the open browser, with the block off, decides whether it is still wanted.
+    {
+        // Dev red arm of the browser-state drill (a probe, exempt from RULE 2): it never blocks, as the native browser
+        // went unblocked before the fix.
+        const bool block = !coop::dev::browser_state_drill::Disabled(coop::dev::browser_state_drill::Fix::Block) &&
+                           ui::server_browser_surface::IsOpen();
+        void* btn = (self == g_join.boundIn) ? g_join.ref.Get() : nullptr;   // a collapsed unbound button is left alone
+        if (btn && block != g_join.inputBlocked) {
+            E::SetWidgetVisibility(btn, block ? 3 : 0);  // 3=HitTestInvisible, 0=Visible
+            g_join.inputBlocked = block;
+        }
+    }
+
+    // The dev drill that clicks the Join button by posted messages; off unless its row is set.
+    coop::dev::multiplayer_click_drill::Tick(self == g_join.boundIn ? g_join.ref.Get() : nullptr);
+
 }
 
 // The menu class is loaded, and again each time it is listed anew (class_ready): reads its members and registers the Tick
 // observer on this listing's Tick. The install needs the class alone, not a menu instance. Refused, said once, when the
-// class lacks a member or the observer table is full: no MULTIPLAYER button for this listing.
+// class lacks a member or the observer table is full: no menu buttons for this listing.
 bool OnMenuReady(void*, void* const* classes) {
     void* const uiMenuCls = classes[0];
 
@@ -318,12 +372,12 @@ bool OnMenuReady(void*, void* const* classes) {
     // capacity fault: either is said once for the listing and refuses it.
     if (!tick || g_buttonStartOff < 0 || isPauseOff < 0) {
         UE_LOGE("multiplayer_menu: the loaded ui_menu_C lacks a member (tick=%p button_start=%d isPause=%d) "
-                "-- no MULTIPLAYER button for this listing", tick.Fn(), g_buttonStartOff, isPauseOff);
+                "-- no menu buttons for this listing", tick.Fn(), g_buttonStartOff, isPauseOff);
         return false;
     }
     if (!GT::RegisterPostObserver(tick, &OnMenuTickPost)) {
-        UE_LOGE("multiplayer_menu: RegisterPostObserver(Tick) failed -- observer table full? No MULTIPLAYER "
-                "button for this listing");
+        UE_LOGE("multiplayer_menu: RegisterPostObserver(Tick) failed -- observer table full? No menu "
+                "buttons for this listing");
         return false;
     }
     g_tickFn = tick.Fn();
@@ -339,10 +393,9 @@ void OnMenuGone(void*) {
     if (g_tickFn) GT::UnregisterObservers(g_tickFn, &OnMenuTickPost);
     g_tickFn = nullptr;
     g_buttonStartOff = g_txtVersionOff = g_switcherOff = -1;
-    g_injectedMenu = nullptr;
-    g_buttonMenu = nullptr;
-    g_button.Reset();
-    g_buttonInputBlocked = false;
+    g_join.Forget();
+    ui::host_bar::Forget();
+    ui::host_session_settings::OnMenuGone();
 }
 
 }  // namespace
@@ -363,16 +416,8 @@ void Init() {
         static const wchar_t* const kNames[] = {prof::name::UiMenuClass};
         g_group = ue_wrap::class_ready::Watch(kNames, 1, &OnMenuReady, &OnMenuGone, nullptr);
         if (!g_group)
-            UE_LOGE("multiplayer_menu: class_ready refused the ui_menu_C watch -- no MULTIPLAYER button this process");
+            UE_LOGE("multiplayer_menu: class_ready refused the ui_menu_C watch -- no menu buttons this process");
     });
-}
-
-bool IsPauseMenuOpen() {
-    // The pause menu's Tick fires every frame while it is up, so a stamp within the last 250 ms
-    // means open; once it closes the stamping stops and this falls back to false. Lock-free, so it
-    // is safe from the render thread and the window-procedure thread.
-    const uint64_t t = g_pauseTickMs.load(std::memory_order_relaxed);
-    return t != 0 && (::GetTickCount64() - t) < 250;
 }
 
 void ForceInjectNow() {
@@ -383,16 +428,17 @@ void ForceInjectNow() {
     void* menu = ue_wrap::ui_menu::GamemodeMenu();  // in the menu level the gamemode's field holds the main menu
     if (!menu) { UE_LOGW("multiplayer_menu: ForceInjectNow -- no live ui_menu_C"); return; }
     UE_LOGW("multiplayer_menu: ForceInjectNow on menu=%p -> %s", menu, DoInject(menu) ? "injected" : "FAILED");
+    ui::host_bar::Install(menu);
 }
 
 bool IsInjectedInto(void* menu) {
-    return menu && menu == g_injectedMenu && g_button.Alive();
+    return menu && g_join.Placed(menu);
 }
 
-bool IsButtonInputBlocked() { return g_buttonInputBlocked; }
+bool IsButtonInputBlocked() { return g_join.inputBlocked; }
 
 std::optional<uint8_t> ButtonVisibility() {
-    void* btn = g_button.Get();
+    void* btn = g_join.ref.Get();
     return btn ? ue_wrap::umg::WidgetVisibility(btn) : std::nullopt;
 }
 

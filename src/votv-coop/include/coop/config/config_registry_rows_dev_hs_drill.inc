@@ -1,0 +1,56 @@
+// coop/config/config_registry_rows_dev_hs_drill.inc -- the [dev] rows of the host-start drill (coop/dev/hs_drill): its switch, the
+// slot it plays and the arms that change what it does or what the product does under it. Included by
+// config_registry_rows_dev_siblings.inc at its end, so each row keeps its place in every expansion of the list. The entry forms are
+// config_registry_rows.inc's.
+
+CFG_FLAG(hs_drill, "hs_drill", "dev", false, "VOTVCOOP_HS_DRILL",
+    "The host-start drill (one peer at the main menu, no session, drill_cursor on): it presses the game's own Start game, Story and "
+    "the slot row named by hs_drill_slot, logs the slot screen's widget geometry and what the game keeps around lib_C::loadLevel, "
+    "and PLAYS the save. Alone, the Play is the game's plain one: PASS on `hs: world ready, no intent`, FAIL the moment any "
+    "intent is armed, bound or consumed. With hs_drill_host the walk goes on through the product's host bar and the window's Host. "
+    "It ends on `rig: VERDICT hs-drill ...`, decided at the event. Changes no setting.")
+CFG_STRING(hs_drill_slot, "hs_drill_slot", "dev", "", "VOTVCOOP_HS_DRILL_SLOT", false,
+    "The hs_drill's slot: the full slot name as the game's slot list holds it (the rig's RIG_SLOT, e.g. s_test_screens2). "
+    "Empty ends the drill at once.")
+CFG_FLAG(hs_drill_host, "hs_drill_host", "dev", false, "VOTVCOOP_HS_DRILL_HOST",
+    "With hs_drill: the walk to the slot screen goes on through the product's own controls: after the slot row it answers the game's "
+    "save notice, presses the Host this game bar (ui/host_bar) and then the session window's Host (ui/host_session_settings), whose "
+    "values are the net.lobby_* rows. PASS when the intent is consumed and `rig: READY hosting` follows, FAIL the moment it is "
+    "dropped. With net.lobby_hosting automatic, net.lobby_listed on and the master down, the same walk is the dead-master arm.")
+CFG_FLAG(hs_bind_red, "hs_bind_red", "dev", false, "VOTVCOOP_HS_BIND_RED",
+    "RED of the host intent (coop/session/host_intent): the bind of an armed intent to the game's lib_C::loadLevel refuses, as if "
+    "the game's load had not come from the armed Play, so the load drops the intent (`hs: intent dropped (loadLevel did not "
+    "bind)`) and no session starts. Read once per process. A run with it on must end on that line; it changes no setting.")
+CFG_FLAG(hs_sp_red, "hs_sp_red", "dev", false, "VOTVCOOP_HS_SP_RED",
+    "RED of the plain Play: with hs_drill alone, the drill arms the host intent on the slot before it calls the game's plain Play, as "
+    "if the product left an intent standing, so the world that loads consumes it (`hs: world ready, intent consumed -> hosting`). The "
+    "single-player verdict must end FAIL on that event. Changes no setting.")
+CFG_FLAG(hs_force_early_return, "hs_force_early_return", "dev", false, "VOTVCOOP_HS_FORCE_EARLY_RETURN",
+    "DROP of the host intent (coop/session/host_intent): the Play of an armed intent returns at once without calling the game's "
+    "Play stub, so nothing loads and the witness drops the intent (`hs: intent dropped (witness)`). With hs_drill_host the drill "
+    "expects that drop and then plays the slot with the game's plain Play, which must PASS as single player with no intent. "
+    "Read once per process. Changes no setting.")
+CFG_FLAG(hs_drill_expect_fallback, "hs_drill_expect_fallback", "dev", false, "VOTVCOOP_HS_DRILL_EXPECT_FALLBACK",
+    "With hs_drill_host: the dead-master arm. The walk expects the announce to get no answer, so the session is hosted by address and "
+    "the host says so (host_notice's unlisted notice, after `host_start: the announce failed`): PASS needs that notice before "
+    "`rig: READY hosting`, and a run where it never came is FAIL. Run it with net.lobby_listed on, net.lobby_hosting automatic and "
+    "net.master_custom naming nothing that answers. Changes no setting.")
+CFG_STRING(hs_drill_slot_good, "hs_drill_slot_good", "dev", "", "VOTVCOOP_HS_DRILL_SLOT_GOOD", false,
+    "The slot the hs_drill plays after the version panel's Back (hs_drill_version_back): a slot whose version matches the game's, "
+    "named in full as the slot list holds it. Empty ends that arm at once.")
+CFG_FLAG(hs_drill_version_back, "hs_drill_version_back", "dev", false, "VOTVCOOP_HS_DRILL_VERSION_BACK",
+    "With hs_drill_host and hs_drill_slot naming a slot whose save carries another game version (tools/rig_oldversion_slot.py makes "
+    "one): the host's Play opens the game's Launch-anyways panel, the drill presses the panel's Back, the intent must drop with "
+    "`hs: intent dropped (version back)` and release the script gate, and the plain Play of hs_drill_slot_good must PASS as single "
+    "player. On a slot of the game's own version the panel never opens: FAIL. Changes no setting.")
+CFG_FLAG(hs_drill_rehost, "hs_drill_rehost", "dev", false, "VOTVCOOP_HS_DRILL_REHOST",
+    "With hs_drill_host: the walk hosts, leaves for the main menu through the pause menu's own Menu button, and hosts again on the new "
+    "menu. PASS at the second `rig: READY hosting`; a drop, or a start refused on the second round, is FAIL. Changes no setting.")
+CFG_FLAG(hs_drill_newsave, "hs_drill_newsave", "dev", false, "VOTVCOOP_HS_DRILL_NEWSAVE",
+    "The new-save arm (with hs_drill): after Start game and Story the drill opens the game's create form, types a fresh name, stands "
+    "a stale player profile in that name's profile folder and confirms: the profile must go (coop/save/new_save_forget); then it "
+    "confirms the same name again, which the game refuses as taken, and the stale profile must stay. It deletes the save it made. "
+    "Changes no setting.")
+CFG_FLAG(hs_drill_newsave_red, "hs_drill_newsave_red", "dev", false, "VOTVCOOP_HS_DRILL_NEWSAVE_RED",
+    "RED of the new-save arm: the stale profile is stood in a folder no forget of the new name reaches, so the first confirm must end "
+    "FAIL (`the stale profile of a new save was not removed`). Changes no setting.")

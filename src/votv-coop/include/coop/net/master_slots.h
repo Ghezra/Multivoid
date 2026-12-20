@@ -12,8 +12,10 @@
 
 #pragma once
 
+#include "coop/net/online_services.h"
 #include "l10n/mark.h"
 
+#include <cstdint>
 #include <string>
 #include <vector>
 
@@ -23,6 +25,7 @@ struct Slot {
     std::string label;   // what the browser's tab says: kOfficialLabel or kCustomLabel
     std::string url;     // the master's address in the HTTP client's grammar ("host:port" is TLS);
                          // empty for a Custom slot with no usable address
+    online_services::Origin origin = online_services::Origin::Typed;   // Public for the official slot, Custom for the other
 };
 
 // A label is also the `net.master` row's value, an answer's key and a log word, so the stored text stays English;
@@ -33,7 +36,7 @@ inline constexpr int kOfficialIndex = 0;
 inline constexpr int kCustomIndex   = 1;
 
 // Where a player sets the Custom address, as the browser's notice says it: the row of the mod's settings section.
-inline constexpr const char* kCustomMasterPlace = L10N_MARK("Settings > Multiplayer > Custom server list");
+inline constexpr const char* kCustomMasterPlace = L10N_MARK("Settings > Multiplayer: General > Custom server list");
 
 // The two slots for a Custom address text: the official one, then Custom, whose url is the text
 // (a path after the port dropped, as the HTTP client drops it) or empty when the text is empty or
@@ -55,6 +58,8 @@ std::string FirstCustomOfOldList(const std::string& oldList, std::string* label 
 // unusable one leaves the slot with no address), so a lab run reaches production on neither tab.
 void Init();
 
+// While the online-services switch is off the Public slot comes back with an empty url, read live on each call
+// (the stored slots keep the real one); the Custom slot is never touched by the switch.
 std::vector<Slot> List();
 int  SelectedIndex();
 Slot Selected();
@@ -64,17 +69,36 @@ Slot Selected();
 // tick's. False for an index out of range.
 bool Select(int index);
 
-// Whether slot `index`'s address was set but is not one the client can dial: the Custom text, or
-// a lab's Public override. The browser's notice says so instead of "none set".
-bool AddressRejected(int index);
+// Why slot `index` has no address to contact, for the browser's notice; None when it has one. Public: the
+// switch is off (OnlineServicesOff, read live), else its dev override was set but cannot be dialled (Rejected).
+// Custom, which never reads the switch: Rejected (its text was set but is not an address the client can dial)
+// or Empty (none set).
+enum class OffReason : uint8_t { None, Empty, Rejected, OnlineServicesOff };
+OffReason Reason(int index);
+
+// Which slot's address `url` is, by the slot that produced it: the Custom slot's address wins (so a Custom
+// address equal to ours stays the player's own), then the Public slot's stored address, else Typed.
+online_services::Origin OriginOf(const std::string& url);
+
+// True when a contact to master address `url` is the Public slot's and the online-services switch is off. An EMPTY
+// url is the Public slot's too when the chosen slot is Public with the switch off (Selected() hands out no address
+// then), and not when the chosen slot is a Custom one with none set. Any thread; no contact.
+bool ServicesOffFor(const std::string& url);
+
+// The first time per tag since the switch last changed, when the chosen slot is the Public one with the switch off:
+// logs `online: <tag> not started: online services off`. Returns whether it is off, so a caller says it and stops.
+// Any thread.
+bool SayIfOff(const char* tag);
+
+// Slot `index`'s stored address, whether the switch is on or off (Selected() and List() hide the Public one while off):
+// the key a cache of that master's word is kept under. Empty for an index out of range. Never a contact.
+std::string StoredUrl(int index);
 
 // Whether Select writes the choice to the ini: false while the Custom address is the environment's.
 bool ChoiceIsRemembered();
 
-// How a line that names a master or an endpoint on a master's host prints it: the slot's label, so
-// such a line does not spell out an address the player did not type; anything else as written.
-// LogName is DisplayName's log twin: the matching slot's label, else endpoint_log::LogEndpoint.
-std::string DisplayName(const std::string& endpoint);
+// How a log line that names a master or an endpoint on a master's host prints it: the matching slot's label, so such a line
+// does not spell out an address the player did not type; else endpoint_log::LogEndpoint.
 std::string LogName(const std::string& endpoint);
 
 // The signaling relay on the chosen master's host, for a P2P session dialled with no master in

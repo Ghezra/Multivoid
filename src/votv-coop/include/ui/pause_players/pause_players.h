@@ -1,0 +1,90 @@
+// ui/pause_players/pause_players.h -- the Players page of the pause menu: a list of the session's players in the game's own save-slot shape,
+// opened from a Players button in the pause menu's column.
+//
+// Four events drive it: the pause menu opening (a script-gate watch of ui_menu_C::enterPause), its closing (a watch of
+// ui_menu_C::resume), a press of the Players button or of Back, and the session's end. One callback runs every frame: the post
+// of a watch on the pause ticker's tick (ticker_paused_C::ReceiveTick), which carries the game's own Help & Info blink over to
+// the Players label and returns at once on a frame where that colour did not change. The page is a child of the menu's switcher,
+// built at the first press per menu instance and shown by writing the switcher's index; a level travel makes a new menu, and
+// every entry point (the watches, the presses, the observers, the pause tick, the session end) first checks that the menu and
+// the page root are still the ones it built in, dropping the widget side when they are not. The page's widgets are the root's
+// descendants, so a live root means live widgets. The rows and the pick live in ui/pause_players/pause_players_model, which
+// the roster, voice and skin observers keep current while the page is shown.
+//
+// Game thread only.
+
+#pragma once
+
+#include "ui/pause_players/pause_players_code.h"
+#include "ue_wrap/engine/widget_click.h"
+
+#include <cstdint>
+#include <string>
+
+namespace ui::pause_players {
+
+namespace dev { struct VolumeView; struct HighlightView; }   // pause_players_dev.h
+
+// Registers the watches (retried at the session milestones until the script gate takes them), the always-on observers and the
+// session-end surface. Boot, once; idempotent.
+void Install();
+
+// The pause menu's own tick, registered by Install on coop::multiplayer_menu::pauseFrame: steps the picture bake while the page is shown and a picture is pending.
+// Otherwise a pointer compare and a return. Game thread.
+void OnPauseFrame(void* menu);
+
+// The session ended: the button collapses, an open page closes and hands the switcher back, the model clears.
+void OnSessionEnd();
+
+// The host's join code, as the status line shows it (the types: ui/pause_players/pause_players_code.h). The page stores one value
+// and applies it at each build and open; a session end clears it. Install hands every change of coop::host_code here, and the
+// Players-page drill injects its own.
+void SetJoinCode(const JoinCodeView& view);
+
+namespace detail {
+
+// ui/pause_players/pause_players_button.cpp: the Players button in the pause menu's column and the highlight it wears.
+bool EnsureButton(void* menu, ue_wrap::widget_click::Handler onPressed);   // injected once per menu, press bound
+void ShowButton(bool on);
+bool ButtonShown();                  // shown now
+void DropButton();                   // the menu died: the widget side is forgotten
+void* ButtonNow();                   // [dev] the injected button, null before the first enterPause in a session
+void FollowHelpBlink(void* menu);    // the pause ticker's tick has run: the label takes Help & Info's colour if it moved
+void HighlightRead(void* menu, dev::HighlightView& out);   // [dev] the four colours as the widgets hold them
+
+// ui/pause_players/pause_players_band.cpp: the action buttons under the list, the Ban and crematorium arms, the reply line.
+bool BuildBand(void* column, void* donorBtn);
+bool BuildReplyLine(void* column);
+void BandRefresh();           // re-evaluates every button from the pick, the viewer's bits and the role
+void BandClearArms();         // a Ban or crematorium arm is dropped (another press, or the pick changed)
+void BandClose();             // the close work: arms off, the reply line empty
+void ForgetBand();
+void* BandButtonOf(int which);        // [dev] 0 tp, 1 tphere, 2 restore, 3 cremate, 4 kick, 5 ban
+std::wstring BandLabelNow(int which);  // [dev] a band button's label as the widget holds it (the numbers of BandButtonOf)
+void ReplyOpen();             // registers the reply observer (per open)
+void ReplyClose();
+
+// ui/pause_players/pause_players_status.cpp: the count line, the listed toggle, the join code line.
+bool BuildStatus(void* column, void* donorBtn);
+void StatusRefresh();
+void StatusClose();           // the close work: the Copy label is restored
+void StatusSessionEnd();      // the stored code clears and the mask returns
+void ForgetStatus();
+void* ListedButtonNow();              // [dev]
+void* CopyButtonNow();                // [dev]
+void* VolumeSliderNow();             // [dev]
+void* MuteButtonNow();                // [dev]
+unsigned VolumeWritesNow();           // [dev] every volume write the page made
+bool SliderValueNow(float& out);      // [dev] the slider's own value
+void VolumeStateNow(dev::VolumeView& out);   // [dev] the volume row's widgets and the pick's answer
+int JoinCodeStateNow();               // [dev] the stored code state, a CodeState
+bool JoinCodeIsNow(const std::string& code);   // [dev] the page holds this code as its Code state
+std::wstring CountTextNow();          // [dev] the count line as the widget holds it
+
+// ui/pause_players/pause_players_details.cpp: the details column's content, the voice volume and mute.
+bool BuildDetails(void* menu, void* detailsBox, void* detailsColumn);
+void DetailsRefresh();        // follows the pick: collapsed with none
+void ForgetDetails();
+
+}  // namespace detail
+}  // namespace ui::pause_players

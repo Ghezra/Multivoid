@@ -40,7 +40,7 @@ constexpr float kReachCm = 600.f;
 constexpr uint64_t kAskGapMs = 500;
 
 N::Session* g_session = nullptr;
-bool g_watched = false, g_settled = false;
+bool g_watched = false;
 uint64_t g_lastAsk[N::kMaxPeers] = {};
 uint32_t g_sent = 0, g_shown = 0, g_refused = 0, g_shutters = 0, g_flashes = 0, g_asked = 0;
 
@@ -97,17 +97,10 @@ void Install(N::Session* session) {
     g_session = session;
     if (g_watched) return;
     g_watched = true;
-    if (!sg::WatchName(kRowPhoto, kTag, nullptr, &OnPhotoPost))
-        UE_LOGE("photo_flash_sync: the watch on the gamemode's photo was refused");
-}
-
-void Tick() {
-    if (!g_watched || g_settled) return;
-    sg::ResolvePendingNames();
-    if (!sg::NameWatchSettled(kRowPhoto, kTag)) return;
-    g_settled = true;
-    if (sg::NameWatchLive(kRowPhoto, kTag)) UE_LOGI("photo_flash_sync: the watch on the gamemode's photo is live");
-    else UE_LOGE("photo_flash_sync: the photo watch is not live -- a camera's shutter and flash are its taker's alone");
+    if (sg::WatchName(kRowPhoto, kTag, nullptr, &OnPhotoPost))
+        UE_LOGI("photo_flash_sync: the watch on the gamemode's photo is registered");
+    else
+        UE_LOGE("photo_flash_sync: the watch on the gamemode's photo was refused -- a camera's shutter and flash are its taker's alone");
 }
 
 void OnAsk(int senderSlot, const N::PhotoFlashAskPayload& p) {

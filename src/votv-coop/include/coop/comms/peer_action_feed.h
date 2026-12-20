@@ -1,11 +1,11 @@
-// coop/comms/peer_action_feed.h -- announce a peer's shared-world action to the local chat feed
-// (gameplay layer, principle 7).
+// coop/comms/peer_action_feed.h -- announce a peer's shared-world action to the local player: a row of the game's hint feed
+// (coop/notice/hint_feed), or a line of the chat feed when the player's settings send it there (gameplay layer, principle 7).
 //
 // The extensible home for "a player did a shared thing everyone should see". Email deletion
 // (coop::email_sync) is one caller: each peer renders the line LOCALLY from the existing
 // EmailDelete wire event, which already carries who (senderSlot) and which (a content hash), so
 // no new packet is needed. Each peer decides whether it SEES these lines through the
-// ui.chat.peer_actions toggle (Settings > Multiplayer), default on -- a local view preference,
+// ui.chat.peer_actions toggle (Settings > Multiplayer: General), default on -- a local view preference,
 // not a wire broadcast.
 //
 // The subject is ALWAYS the actor's nickname, so the local actor sees the same line everyone else

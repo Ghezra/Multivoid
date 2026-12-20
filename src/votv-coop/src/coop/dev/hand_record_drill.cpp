@@ -47,7 +47,7 @@ constexpr uint64_t kCheckEveryMs = 100;
 constexpr uint64_t kStepBoundMs  = 240000;   // a step that waits on the other peer or on a record
 constexpr float    kRestCm       = 0.5f;     // a copy that moved less than this since the last check is at rest
 
-enum class Mode : uint8_t { Off, Can, Hand, Joiner, Forge, Hostile, Keyless, Oversize, Bounds, NonFinite, LongText, Box, Display };
+enum class Mode : uint8_t { Off, Can, Hand, Joiner, Forge, Hostile, Keyless, Oversize, Bounds, NonFinite, LongText, Box, Display, Park };
 Mode TheMode() {
     static const Mode m = [] {
         const std::string v = coop::config::ResolveEnum(::coop::config_registry::rows::hand_record_drill);
@@ -55,7 +55,7 @@ Mode TheMode() {
             {"can", Mode::Can}, {"hand", Mode::Hand}, {"joiner", Mode::Joiner}, {"forge", Mode::Forge},
             {"hostile", Mode::Hostile}, {"keyless", Mode::Keyless}, {"oversize", Mode::Oversize},
             {"bounds", Mode::Bounds}, {"nonfinite", Mode::NonFinite}, {"longtext", Mode::LongText}, {"box", Mode::Box},
-            {"display", Mode::Display}};
+            {"display", Mode::Display}, {"park", Mode::Park}};
         for (const auto& n : kNames) if (v == n.first) return n.second;
         return Mode::Off;
     }();
@@ -361,6 +361,7 @@ void ClientTick() {
     case Mode::LongText: ClientForge(); break;
     case Mode::Box:     ClientBox(); break;
     case Mode::Display: ClientDisplay(); break;
+    case Mode::Park:    ClientPark(); break;
     default: break;
     }
 }
@@ -594,6 +595,7 @@ void HostTick() {
     case Mode::LongText: HostForge(); break;
     case Mode::Box:     HostBox(); break;
     case Mode::Display: HostDisplay(); break;
+    case Mode::Park:    HostPark(); break;
     default: break;
     }
 }

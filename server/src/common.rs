@@ -13,14 +13,69 @@ use std::time::{SystemTime, UNIX_EPOCH};
 /// the Python `log()`.
 pub fn log(msg: &str) {
     use std::io::Write;
+    #[cfg(test)]
+    if captured::push(msg) {
+        return;
+    }
     let mut out = std::io::stdout().lock();
     let _ = writeln!(out, "{msg}");
     let _ = out.flush();
 }
 
+/// The tests' sink for `log`: a closure run under `captured::run` hands back every line `log` was asked to
+/// write on this thread, so a test can assert what the master says. It exists in test builds only.
+#[cfg(test)]
+pub mod captured {
+    use std::cell::RefCell;
+
+    thread_local! {
+        static LINES: RefCell<Option<Vec<String>>> = const { RefCell::new(None) };
+    }
+
+    pub(super) fn push(msg: &str) -> bool {
+        LINES.with(|l| match l.borrow_mut().as_mut() {
+            Some(v) => {
+                v.push(msg.to_string());
+                true
+            }
+            None => false,
+        })
+    }
+
+    /// Run `f` with this thread's log captured; the result and the lines it logged.
+    pub fn run<R>(f: impl FnOnce() -> R) -> (R, Vec<String>) {
+        LINES.with(|l| *l.borrow_mut() = Some(Vec::new()));
+        let r = f();
+        let lines = LINES.with(|l| l.borrow_mut().take()).unwrap_or_default();
+        (r, lines)
+    }
+}
+
+/// The port of the signaling relay's query listener (`signaling_query`), on 127.0.0.1: the relay binds it
+/// (`COOP_SIGNALING_QUERY_PORT`) and the master dials it (`COOP_SIGNALING_QUERY_ADDR`), both defaulting here.
+pub const SIGNALING_QUERY_PORT_DEFAULT: u16 = 10002;
+
+/// Probes the master has in flight at most, and so the connections the relay's query port serves at once:
+/// one number, so the relay never refuses a probe the master was allowed to start (a refused connection
+/// reads as a silent relay, which passes the row on its proof).
+pub const MAX_PROBES_IN_FLIGHT: usize = 64;
+
+/// A port as an env integer gives it: 1 to 65535, else None.
+pub fn port_from(value: i64) -> Option<u16> {
+    u16::try_from(value).ok().filter(|p| *p != 0)
+}
+
 /// Read an env var as a String, falling back to `default` when unset/empty-allowed.
 pub fn env_str(key: &str, default: &str) -> String {
     std::env::var(key).unwrap_or_else(|_| default.to_string())
+}
+
+/// The address every listener binds: `COOP_BIND`, default `0.0.0.0` (every interface, as a deployed box needs).
+/// A rig run sets `127.0.0.1`: a loopback bind raises no firewall dialog, which steals the game windows' focus.
+/// An unparsable value is an error, never a silent fallback to every interface.
+pub fn bind_ip() -> Result<std::net::IpAddr, String> {
+    let v = env_str("COOP_BIND", "0.0.0.0");
+    v.trim().parse().map_err(|_| format!("COOP_BIND '{v}' is not an IP address"))
 }
 
 /// Read an env var as an integer, falling back to `default` on unset/parse-fail.
@@ -93,6 +148,17 @@ pub fn clamp_str(s: &str, maxlen: usize) -> String {
         .filter(|&c| c == ' ' || is_display_safe(c))
         .take(maxlen)
         .collect()
+}
+
+/// Cut `s` to at most `max` BYTES, at a char boundary at or under the cap, so it never splits a code
+/// point and never panics. `clamp_str` counts chars; a wire field with a byte budget (a nick: at most
+/// 80 B) needs this one as well.
+pub fn clamp_bytes(s: &str, max: usize) -> String {
+    let mut end = max.min(s.len());
+    while !s.is_char_boundary(end) {
+        end -= 1;
+    }
+    s[..end].to_string()
 }
 
 /// True for a char that is safe to render in a UI label: not control, not any
@@ -290,6 +356,16 @@ mod tests {
             let after_scheme = url.split_once("://").map_or(url, |(_, rest)| rest);
             let authority = after_scheme.split('/').next().unwrap();
             assert_eq!(canon_host_name(authority), row["name"].as_str().expect("name"), "{url}");
+        }
+    }
+
+    #[test]
+    fn a_port_is_one_to_65535() {
+        assert_eq!(port_from(1), Some(1));
+        assert_eq!(port_from(10002), Some(10002));
+        assert_eq!(port_from(65535), Some(65535));
+        for bad in [0, -1, 65536, 70000, i64::MAX, i64::MIN] {
+            assert_eq!(port_from(bad), None, "{bad} was taken as a port");
         }
     }
 

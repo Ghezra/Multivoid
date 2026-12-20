@@ -11,6 +11,7 @@
 #include "coop/props/prop_wire_parity.h"
 #include "coop/world/spawn_authority.h"
 
+#include "ue_wrap/core/class_ready.h"
 #include "ue_wrap/core/game_thread.h"
 #include "ue_wrap/core/log.h"
 #include "ue_wrap/core/reflection.h"
@@ -22,7 +23,6 @@
 #include "ue_wrap/world/explosion.h"
 
 #include <atomic>
-#include <chrono>
 #include <cstdint>
 #include <cstdio>
 #include <vector>
@@ -72,16 +72,10 @@ const Hook kTable[kHooks] = {
     {&kRowNarrowBeginPlay, kTagNarrow, nullptr, &OnNarrowPost, "ReceiveBeginPlay"},
 };
 
-constexpr auto kRetry = std::chrono::seconds(1);
-constexpr int  kMaxTries = 30;
-using Clock = std::chrono::steady_clock;
-
-bool              g_done[kHooks] = {};
-bool              g_dead[kHooks] = {};
-int               g_tries[kHooks] = {};
-Clock::time_point g_nextTry{};
-bool              g_liveLogged = false;
-bool              g_settledDead = false;  // a watch settled dead in the gate: Live() can never hold
+bool g_done[kHooks] = {};
+bool g_dead[kHooks] = {};  // the gate refused the watch: WatchName settles at the call, so the refusal is final
+bool g_liveLogged = false;
+bool g_settledDead = false;  // a watch settled dead in the gate: Live() can never hold
 
 Counters g_counters{};
 
@@ -210,9 +204,6 @@ struct Blast {
 std::vector<Blast> g_blasts;  // reused by every Tick
 
 bool     g_fireInstalled = false;
-bool     g_fireGaveUp = false;
-int      g_fireTries = 0;
-Clock::time_point g_fireNextTry{};
 
 // Every Blueprint call of FireImpulse arrives here; an explosion's is the one whose component's owner is one of
 // ours. A component's outer is the actor that owns it.
@@ -231,47 +222,50 @@ const char* kNotApplied() {
     return coop::spawn_authority::IsActiveClientSession() ? "; the host's explosions are not applied here" : "";
 }
 
-// Install under the same policy as the watches: a refused install is retried each second, 30 times, then said once.
+// A posted task of the group's ready: RadialForceComponent is listed, so the row resolves or never will.
 void InstallFireImpulse() {
-    if (g_fireInstalled || g_fireGaveUp || Clock::now() < g_fireNextTry) return;
-    g_fireNextTry = Clock::now() + kRetry;
+    if (g_fireInstalled) return;
     const ue_wrap::facts::Resolved fn = ue_wrap::facts::Resolve(kRowFireImpulse);
     if (fn && ue_wrap::ufunction_hook::InstallPostHook(fn, &OnFireImpulsePost)) {
         g_fireInstalled = true;
         g_fired.reserve(16);
         g_blasts.reserve(16);
         UE_LOGI("[EXPLOSION] coast seam installed on RadialForceComponent::FireImpulse");
-    } else if (++g_fireTries >= kMaxTries) {
-        g_fireGaveUp = true;
-        UE_LOGE("[EXPLOSION] the FireImpulse hook did not install in %d tries; the props a host explosion flings are "
-                "not driven to clients", kMaxTries);
+    } else {
+        UE_LOGE("[EXPLOSION] the FireImpulse hook did not install; the props a host explosion flings are not driven to "
+                "clients");
     }
+}
+
+// The class is listed (in the index's drain, where nothing is created): the install is posted. A native class is never
+// unlisted and a Func patch has no unpatch, so the group has no gone.
+bool OnRadialForceReady(void* /*ctx*/, void* const* /*classes*/) {
+    GT::Post([] { InstallFireImpulse(); });
+    return true;
 }
 
 }  // namespace
 
 void Install(coop::net::Session* s) {
     g_session.store(s, std::memory_order_release);
-    InstallFireImpulse();
+    static ue_wrap::class_ready::Group* s_group = nullptr;
+    static const wchar_t* const kNames[] = {L"RadialForceComponent"};
+    if (!s_group) s_group = ue_wrap::class_ready::Watch(kNames, 1, &OnRadialForceReady, nullptr, nullptr);
     if (g_liveLogged || g_settledDead) return;
     bool pending = false, dead = false;
-    if (Clock::now() >= g_nextTry) {
-        g_nextTry = Clock::now() + kRetry;
-        for (int i = 0; i < kHooks; ++i) {
-            if (g_done[i] || g_dead[i]) continue;
-            if (SG::WatchName(*kTable[i].row, kTable[i].tag, kTable[i].pre, kTable[i].post)) {
-                g_done[i] = true;
-            } else if (++g_tries[i] >= kMaxTries) {
-                g_dead[i] = true;
-                UE_LOGE("[EXPLOSION] the %s watch was refused %d times%s", kTable[i].name, kMaxTries, kNotApplied());
-            }
+    for (int i = 0; i < kHooks; ++i) {
+        if (g_done[i] || g_dead[i]) continue;
+        if (SG::WatchName(*kTable[i].row, kTable[i].tag, kTable[i].pre, kTable[i].post)) {
+            g_done[i] = true;
+        } else {
+            g_dead[i] = true;
+            UE_LOGE("[EXPLOSION] the %s watch was refused by the script gate%s", kTable[i].name, kNotApplied());
         }
     }
     for (int i = 0; i < kHooks; ++i)
         if (g_dead[i]) dead = true;
         else if (!g_done[i]) pending = true;
     if (pending || dead) return;
-    SG::ResolvePendingNames();
     if (Live()) {
         g_liveLogged = true;
         UE_LOGI("[EXPLOSION] the explosion copy's parking watches are live");
@@ -280,7 +274,7 @@ void Install(coop::net::Session* s) {
     // A watch the gate settled dead (its class declares no such body, or declares it native) never goes live:
     // said once per row, and the per-tick scans stop.
     for (int i = 0; i < kHooks; ++i) {
-        if (!SG::NameWatchSettled(*kTable[i].row, kTable[i].tag) || SG::NameWatchLive(*kTable[i].row, kTable[i].tag))
+        if (SG::NameWatchLive(*kTable[i].row, kTable[i].tag))
             continue;
         g_settledDead = true;
         UE_LOGE("[EXPLOSION] the %s watch settled dead in the script gate%s", kTable[i].name, kNotApplied());

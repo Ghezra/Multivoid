@@ -1,6 +1,6 @@
 // coop/dev/menu_proceed.h -- TEST-ONLY auto-advance past VOTV's begin/OMEGA
 // content-warning screen, so autonomous screenshot runs can reach the MAIN MENU
-// (where the injected MULTIPLAYER button lives).
+// (where the injected Join a game button lives).
 //
 // VOTV's menu cursor is raw-input driven (the engine recenters the OS cursor every
 // frame at the menu -- that's why ui/imgui_overlay hooks SetCursorPos), so
@@ -19,5 +19,12 @@ namespace coop::dev::menu_proceed {
 // If VOTVCOOP_MENU_PROCEED=1, arm a bounded retry that fires the begin-screen
 // Proceed handler once ui_menu_C is live. No-op otherwise.
 void Init();
+
+// True when Init found the helper armed (VOTVCOOP_MENU_PROCEED=1); false on a run that never arms it.
+bool Armed();
+
+// True once an armed helper has brought the main menu up and injected the Join a game button, its last staging step (the point
+// where it logs MENU-SHOT READY). Any thread.
+bool Ready();
 
 }  // namespace coop::dev::menu_proceed

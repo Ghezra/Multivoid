@@ -89,7 +89,7 @@ SG::Verdict OnBeginPlayPre(const SG::Call&) {
 bool WatchLive() { return g_watched && SG::NameWatchLive(kRowDrillBeginPlay, kTag); }
 
 // Registered under the install policy (a refused registration is retried each second, 30 times, then the drill is
-// abandoned) and its name resolved on the game thread. False once the watch is dead for good.
+// abandoned) and its name minted at the registration. False once the watch is dead for good.
 bool EnsureWatch() {
     if (g_watchDead) return false;
     if (!g_watched && Clock::now() >= g_nextWatch) {
@@ -102,8 +102,7 @@ bool EnsureWatch() {
         }
     }
     if (!g_watched) return true;
-    SG::ResolvePendingNames();
-    if (SG::NameWatchSettled(kRowDrillBeginPlay, kTag) && !WatchLive()) {
+    if (!WatchLive()) {
         g_watchDead = true;
         UE_LOGW("[EXPLOSION-DRILL] ABANDONED: the begin-play watch settled dead, so a leak cannot be seen");
         return false;

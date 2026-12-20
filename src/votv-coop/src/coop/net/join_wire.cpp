@@ -45,7 +45,8 @@ std::vector<uint8_t> EncodeJoin(const JoinFields& f) {
 namespace {
 bool WalkJoin(const uint8_t* payload, size_t len, std::string* outGame,
               std::string* outNickUtf8, bool* outNickGiven, const uint8_t** outSha,
-              bool* outOfficial, std::string* outGameBuild, bool rejectTrailing) {
+              bool* outOfficial, std::string* outGameBuild, uint8_t* outPrefsFlags,
+              uint8_t* outColorHas, bool rejectTrailing) {
     size_t off = 4;  // [u32 eid]
     // [u8 nicklen][nick]
     if (off + 1 > len) return false;
@@ -67,6 +68,8 @@ bool WalkJoin(const uint8_t* payload, size_t len, std::string* outGame,
     }
     // [u8 flags] + [u8 has][r][g][b]
     if (off + 1 + 4 > len) return false;
+    *outPrefsFlags = payload[off];
+    *outColorHas = payload[off + 1];
     off += 1 + 4;
     // [u8 gamelen][game]
     if (off + 1 > len) return false;
@@ -91,15 +94,18 @@ bool WalkJoin(const uint8_t* payload, size_t len, std::string* outGame,
 
 bool ExtractJoinVersionFields(const uint8_t* payload, size_t len, std::string* outGame,
                               std::string* outNickUtf8, bool* outNickGiven, const uint8_t** outSha,
-                              bool* outOfficial, std::string* outGameBuild) {
-    return WalkJoin(payload, len, outGame, outNickUtf8, outNickGiven, outSha, outOfficial, outGameBuild, true);
+                              bool* outOfficial, std::string* outGameBuild, uint8_t* outPrefsFlags,
+                              uint8_t* outColorHas) {
+    return WalkJoin(payload, len, outGame, outNickUtf8, outNickGiven, outSha, outOfficial, outGameBuild, outPrefsFlags,
+                    outColorHas, true);
 }
 
 bool DevWalkJoinWithoutTailGuard(const uint8_t* payload, size_t len) {
     std::string game, build;
     const uint8_t* sha = nullptr;
     bool official = false;
-    return WalkJoin(payload, len, &game, nullptr, nullptr, &sha, &official, &build, false);
+    uint8_t prefs = 0, colorHas = 0;
+    return WalkJoin(payload, len, &game, nullptr, nullptr, &sha, &official, &build, &prefs, &colorHas, false);
 }
 
 }  // namespace coop::net

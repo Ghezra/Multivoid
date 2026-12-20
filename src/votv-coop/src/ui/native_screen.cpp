@@ -42,18 +42,21 @@ FLinearColor Srgb(int r, int g, int b, float a) {
     return FLinearColor{f(r), f(g), f(b), a};
 }
 
-FLinearColor Panel()  { return Srgb(0x16, 0x16, 0x18); }
-FLinearColor Border() { return Srgb(0x64, 0x64, 0x64); }
-FLinearColor RowBg()  { return Srgb(0x24, 0x24, 0x26); }
-FLinearColor RowSel() { return Srgb(0x4A, 0x22, 0x05); }
-FLinearColor Text()   { return Srgb(0xFF, 0xFF, 0xFF); }
-FLinearColor Accent() { return Srgb(0xFF, 0x7C, 0x00); }
-FLinearColor Hover()  { return Srgb(0xFF, 0xBC, 0x00); }
-FLinearColor Amber()  { return Srgb(0xFF, 0xAA, 0x00); }
-FLinearColor Dim()    { return Srgb(0xA5, 0xA5, 0xA5); }
-FLinearColor Own()    { return Srgb(0x9E, 0xEA, 0xB3); }
-FLinearColor Bad()    { return Srgb(0xFF, 0x30, 0x30); }
-FLinearColor Black()  { return Srgb(0x0C, 0x0C, 0x0E); }
+FLinearColor Panel()    { return Srgb(0x1A, 0x1A, 0x1A); }
+FLinearColor Border()   { return Srgb(0x64, 0x64, 0x64); }
+FLinearColor RowBg()    { return Srgb(0x31, 0x31, 0x31); }
+FLinearColor RowSel()   { return Srgb(0x4A, 0x22, 0x05); }
+FLinearColor Text()     { return Srgb(0xFF, 0xFF, 0xFF); }
+FLinearColor Accent()   { return Srgb(0xFF, 0x7C, 0x00); }
+FLinearColor BtnLabel() { return Srgb(0xFF, 0x89, 0x00); }
+FLinearColor Hover()    { return Srgb(0xFF, 0xFF, 0x00); }
+FLinearColor Amber()    { return Srgb(0xFF, 0xAA, 0x00); }
+FLinearColor Dim()      { return Srgb(0xFF, 0xFF, 0xFF, 0.5f); }
+FLinearColor Bad()      { return Srgb(0xFF, 0x00, 0x00); }
+FLinearColor Black()    { return Srgb(0x00, 0x00, 0x00); }
+FLinearColor Value()    { return Srgb(0xFF, 0xBC, 0x00); }
+FLinearColor Plain()    { return Srgb(0xFF, 0xFF, 0xFF); }
+FLinearColor CardPicked() { return Srgb(0x4A, 0x22, 0x05); }
 
 void* ReadPtr(void* base, int32_t off) {
     return (base && off >= 0) ? *reinterpret_cast<void**>(reinterpret_cast<uint8_t*>(base) + off)
@@ -104,6 +107,21 @@ void* DonorChild(void* userWidget, const wchar_t* name) {
 void* Spawn(const wchar_t* cls, void* outer) {
     void* k = R::FindClass(cls);
     return k ? ue_wrap::object_spawn::SpawnObject(k, outer) : nullptr;
+}
+
+bool SpawnTreeRoot(void* outer, void*& root, void*& overlay) {
+    root = overlay = nullptr;
+    void* const r    = Spawn(P::name::UserWidgetClass, outer);
+    void* const tree = r ? Spawn(P::name::WidgetTreeClass, r) : nullptr;
+    void* const ovl  = tree ? Spawn(L"Overlay", tree) : nullptr;
+    if (!r || !tree || !ovl) return false;
+    // The two back-pointers UMG writes for a cooked widget; without them the tree renders nothing
+    // and reports no children.
+    *reinterpret_cast<void**>(reinterpret_cast<uint8_t*>(r) + P::off::UUserWidget_WidgetTree) = tree;
+    *reinterpret_cast<void**>(reinterpret_cast<uint8_t*>(tree) + P::off::UWidgetTree_RootWidget) = ovl;
+    root = r;
+    overlay = ovl;
+    return true;
 }
 
 // One styled UTextBlock in `panel`, with an optional horizontal-box fill weight (0 = auto-size).
@@ -185,7 +203,7 @@ void SetSlotPadding(void* slot, size_t padOff, float l, float t, float r, float 
 }
 
 bool BuildWindowShell(void* switcher, float widthPx, float heightPx, const wchar_t* title,
-                      WindowShell& out) {
+                      WindowShell& out, float rightReservePx) {
     out = WindowShell{};
     if (!switcher) return false;
     constexpr float kBorderPx = 2.f;
@@ -197,22 +215,16 @@ bool BuildWindowShell(void* switcher, float widthPx, float heightPx, const wchar
     // it tracks DPI the way the game's own borders do.
     constexpr float kPadPx    = kNativeRingPx;
 
-    void* root = Spawn(P::name::UserWidgetClass, switcher);
-    void* tree = root ? Spawn(P::name::WidgetTreeClass, root) : nullptr;
-    void* ovl  = tree ? Spawn(L"Overlay", tree) : nullptr;
-    if (!root || !tree || !ovl) return false;
-    // The two back-pointers UMG writes for a cooked widget; without them the tree renders nothing
-    // and reports no children.
-    *reinterpret_cast<void**>(reinterpret_cast<uint8_t*>(root) + P::off::UUserWidget_WidgetTree) = tree;
-    *reinterpret_cast<void**>(reinterpret_cast<uint8_t*>(tree) + P::off::UWidgetTree_RootWidget) = ovl;
+    void* root = nullptr;
+    void* ovl  = nullptr;
+    if (!SpawnTreeRoot(switcher, root, ovl)) return false;
 
-    // The scrim: a full-screen UImage with tint (0, 0, 0, 0.55) and no ResourceObject, which dims
-    // the menu behind every native sub-screen (the game's own is 0.5; a little darker keeps the
-    // darker window readable against a bright menu); being Visible, it absorbs a click that misses
-    // the window.
+    // The scrim: a full-screen UImage with tint (0, 0, 0, 0.5) and no ResourceObject, which dims
+    // the menu behind every native sub-screen as the game's own does (black 0.5 behind the window,
+    // docs/votv-ui-style.md, Metrics); being Visible, it absorbs a click that misses the window.
     void* scrim = Spawn(L"Image", ovl);
     if (!scrim) return false;
-    U::SetImageTintRaw(scrim, FLinearColor{0.f, 0.f, 0.f, 0.55f});
+    U::SetImageTintRaw(scrim, FLinearColor{0.f, 0.f, 0.f, 0.5f});
     E::SetWidgetVisibility(scrim, 0);
     if (void* s = U::AddChild(ovl, scrim))
         U::SetSlotAlign(s, P::off::UOverlaySlot_HAlign, P::off::UOverlaySlot_VAlign, kFill, kFill);
@@ -227,23 +239,26 @@ bool BuildWindowShell(void* switcher, float widthPx, float heightPx, const wchar
     U::SetSizeBoxHeight(winBox, heightPx);
     if (void* s = U::AddChild(winOvl, col)) {
         U::SetSlotAlign(s, P::off::UOverlaySlot_HAlign, P::off::UOverlaySlot_VAlign, kFill, kFill);
-        // Four more than the ring: the content sits clear of the frame's inner band.
-        SetSlotPadding(s, P::off::UOverlaySlot_Padding, kPadPx + 4.f, kPadPx + 4.f, kPadPx + 4.f,
-                       kPadPx + 4.f);
+        // The ring and no more: the game insets its fill 4 px (Settings, docs/votv-ui-style.md).
+        SetSlotPadding(s, P::off::UOverlaySlot_Padding, kPadPx, kPadPx, kPadPx, kPadPx);
     }
     U::SetContent(winBox, winOvl);
-    if (void* s = U::AddChild(ovl, winBox))
+    if (void* s = U::AddChild(ovl, winBox)) {
         U::SetSlotAlign(s, P::off::UOverlaySlot_HAlign, P::off::UOverlaySlot_VAlign,
                         kCenter, kCenter);
+        // The window centres in the width the reserve leaves; the scrim above is a sibling slot, so it still spans the screen.
+        if (rightReservePx > 0.f)
+            SetSlotPadding(s, P::off::UOverlaySlot_Padding, 0.f, 0.f, rightReservePx, 0.f);
+    }
 
-    // The title strip: centred, in the accent, on a black bordered strip of its own. Cyan appears
-    // in no VOTV menu.
+    // The title strip: the game's title is white, 24, on a framed band whose fill is the window's
+    // (Settings: Image_8 frames CanvasPanel_5).
     void* titleRowPtr = nullptr;
     if (title) {
-        if (void* titleBox = AddFramedBox(col, Black(), kBorderPx)) {
+        if (void* titleBox = AddFramedBox(col, Panel(), kBorderPx)) {
             if (void* titleRow = Spawn(L"HorizontalBox", titleBox)) {
                 titleRowPtr = titleRow;
-                AddText(titleRow, title, 22, Accent(), kJustCenter, 1.f);
+                AddText(titleRow, title, 24, Text(), kJustCenter, 1.f);
                 if (void* s = U::AddChild(titleBox, titleRow)) {
                     U::SetSlotAlign(s, P::off::UOverlaySlot_HAlign, P::off::UOverlaySlot_VAlign,
                                     kFill, kCenter);
@@ -257,6 +272,7 @@ bool BuildWindowShell(void* switcher, float widthPx, float heightPx, const wchar
 
     out.box      = winBox;
     out.root     = root;
+    out.screen   = ovl;
     out.scrim    = scrim;
     out.column   = col;
     out.overlay  = winOvl;
@@ -305,6 +321,29 @@ void ApplySelectableSkin(void* face, void* edge, bool hovered, bool selected) {
     static const FLinearColor kFace = RowBg(), kChosen = RowSel(), kEdge = Border(), kLit = Hover();
     if (face) U::SetImageTint(face, selected ? kChosen : kFace);
     if (edge) U::SetImageTint(edge, PointerLit(hovered, selected) ? kLit : kEdge);
+}
+
+namespace {
+void* g_cardDonor = nullptr;
+// The Normal brush of a UButton's style, the first of the style's four.
+constexpr size_t kNormalBrushOff = P::off::UButton_WidgetStyle + P::off::FButtonStyleBrushes[0];
+}  // namespace
+
+void SetCardBodyDonor(void* donorButton) {
+    if (donorButton && !ReadPtr(donorButton, static_cast<int32_t>(kNormalBrushOff + P::off::FSlateBrush_ResourceObject))) {
+        UE_LOGW("native_screen: card body donor %p has no Normal brush art (ResourceObject is null) -- REFUSED; "
+                "cards keep the flat tinted body", donorButton);
+        return;
+    }
+    g_cardDonor = donorButton;
+}
+
+void ForgetCardBodyDonor() { g_cardDonor = nullptr; }
+
+bool WearCardBrush(void* face) {
+    if (!face || !g_cardDonor || !g_borderDonor) return false;
+    static constexpr size_t kOneBrush[1] = {0};
+    return U::CloneStyle(face, P::off::UImage_Brush, g_cardDonor, kNormalBrushOff, P::off::FSlateBrush_Size, kOneBrush, 1);
 }
 
 bool FramedBoxParts(void* overlay, FramedParts& out) {
@@ -394,6 +433,14 @@ void* AddFramedBox(void* parent, const FLinearColor& fill, float borderPx) {
     return box;
 }
 
+void* SpawnScrollBox(void* parent, void* barDonor) {
+    void* box = Spawn(L"ScrollBox", parent);
+    if (!box) return nullptr;
+    U::CloneStyle(box, P::off::UScrollBox_WidgetBarStyle, barDonor, P::off::UScrollBox_WidgetBarStyle,
+                  P::off::FScrollBarStyle_Size, P::off::FScrollBarStyleBrushes, 9);
+    return box;
+}
+
 // A chrome UButton with a text label, styled from a donor UButton. A real UButton, for the sound:
 // the cloned style carries the game's press and hover FSlateSounds, and Slate's press visual
 // comes free. The label is authored, never cloned (a donor UTextBlock reads null at some timings
@@ -428,11 +475,9 @@ void* BuildButton(void* parent, void* donorBtn, const wchar_t* label, int32_t fo
         }
     }
     if (void* t = Spawn(P::name::TextBlockClass, b)) {
-        // Orange, not white: every button label in VOTV is the accent orange (Hide all, Language,
-        // Binds, Back, Reset all, Apply, the gamemode tabs), and white is the title and body text.
-        // White on near-black is the maximum contrast the panel holds and reads heavy; our glyphs
-        // carry less ink than the game's, so the weight was never the difference.
-        U::StyleTextBlock(t, fontSize, Accent(), kJustCenter);
+        // A standalone button's label is #FF8900, not the in-row accent and not white
+        // (docs/votv-ui-style.md, Text).
+        U::StyleTextBlock(t, fontSize, BtnLabel(), kJustCenter);
         E::SetWidgetText(t, label);
         U::SetContent(b, t);
         // SetContent created the UButtonSlot: centre the glyph and pad it out.
@@ -448,6 +493,21 @@ void* BuildButton(void* parent, void* donorBtn, const wchar_t* label, int32_t fo
         U::SetSlotAlign(s, P::off::UHorizontalBoxSlot_HAlign,
                         P::off::UHorizontalBoxSlot_VAlign, kCenter, kCenter);
     return b;
+}
+
+void* BuildSizedButton(void* hbox, void* donorBtn, const wchar_t* label, int32_t fontSize, float widthPx, float heightPx,
+                       void** outBox) {
+    void* box = Spawn(L"SizeBox", hbox);
+    void* row = box ? Spawn(L"HorizontalBox", box) : nullptr;
+    if (!box || !row) return nullptr;
+    if (widthPx > 0.f) U::SetSizeBoxWidth(box, widthPx);
+    if (heightPx > 0.f) U::SetSizeBoxHeight(box, heightPx);
+    U::SetContent(box, row);
+    AddHFill(hbox, box, 0.f, kLeft, kCenter);
+    void* btn = BuildButton(row, donorBtn, label, fontSize);
+    if (btn) SetHSlot(SlotOf(btn), 1.f, kFill, kFill);
+    if (outBox) *outBox = box;
+    return btn;
 }
 
 namespace {
@@ -485,7 +545,7 @@ bool CursorInWidgetSpace(long& outX, long& outY) {
     if (!ui::native_pointer::Client(clientX, clientY)) return false;
     const POINT c{clientX, clientY};
     // One conversion per menu tick per pointer position: every asker in the same tick (a drill's aim,
-    // the grip's drag) shares it, and each conversion is a reflected dispatch with an allocation. The mapping cannot change within one tick at one
+    // a posted click) shares it, and each conversion is a reflected dispatch with an allocation. The mapping cannot change within one tick at one
     // position; outside a menu tick nothing is kept, since a resize or a UI-scale change between
     // ticks moves it.
     static uint64_t sSeq = 0;     // 0 never matches: the first tick is 1
@@ -511,8 +571,8 @@ bool CursorInWidgetSpace(long& outX, long& outY) {
         if (!sSaidSo) {
             sSaidSo = true;
             UE_LOGE("native_screen[hit]: Slate's cursor transform would not resolve, so NO "
-                    "cursor position can be placed in widget space this session. A drill's aim and the "
-                    "grip's drag refuse. This is a refusal, not a miss -- the previous "
+                    "cursor position can be placed in widget space this session. A drill's aim "
+                    "refuses. This is a refusal, not a miss -- the previous "
                     "behaviour guessed in client pixels and was wrong at any UI scale.");
         }
         return false;
@@ -523,9 +583,9 @@ bool CursorInWidgetSpace(long& outX, long& outY) {
     return true;
 }
 
-// The one containment space: raw GetCursorPos (desktop pixels) against WidgetScreenRect (Slate absolute) are two
-// spaces that agree only with the window unscaled at the origin; at any other scale a posted click's aim missed by
-// the offset. The cursor goes through CursorInWidgetSpace first.
+// The one containment space: raw GetCursorPos (desktop pixels) against WidgetScreenRect (Slate absolute) are one
+// space where that was measured (an unscaled UI, the window off the origin); at another scale a posted click's aim
+// missed by the offset. The cursor goes through CursorInWidgetSpace first.
 bool WidgetContains(void* w, long hx, long hy) {
     if (!w) return false;
     ue_wrap::FVector2D tl{}, sz{};

@@ -1,0 +1,70 @@
+// ui/mod_settings/mod_settings_profile.h -- what the Profile section adds to the settings table: the skin row (a picture and a
+// button that opens the kit's picture list), the name colour (a preset combo and an exact text row that stay in step), their
+// values, and the tick that bakes the skin pictures while the section is on screen. A private header of ui/mod_settings (src tree).
+// Game thread.
+
+#pragma once
+
+#include "mod_settings_detail.h"
+
+#include <cstddef>
+#include <cstdint>
+#include <string>
+#include <vector>
+
+namespace ui::mod_settings::detail::profile {
+
+// The skin row's value: the skin the local player wears, or the one just written until the local body has taken it.
+std::string SkinRead();
+// The skin row's writer: the local body's own request (resolved before it is persisted or announced). False for an invalid name.
+bool SkinWrite(const std::string& token);
+
+// How many requests the skin row's writer has made of the local body (the dev red arm's skipped ones are not counted).
+uint32_t SkinWrites();
+
+// The name colour. The combo's token is "default", "custom" or the preset's RRGGBB; its writer sets nothing (the exact row is the
+// only writer of the config row) and its value is derived from the config. The text row's token is "" (the surfaces' own colours)
+// or "#RRGGBB".
+std::string ColourPresetRead();
+bool        ColourPresetWrite(const std::string& token);
+std::string ColourTextRead();
+bool        ColourTextWrite(const std::string& token);
+void        OptionsColour(std::vector<Option>& out);
+
+// What the other row of the colour pair (the caller finds it by its Link) must do after a change of the row `changed` to `token`:
+// its widget set to `token` (touch), and the value staged for it (stage), or its stage dropped.
+struct LinkAction {
+    bool        touch = false;
+    bool        stage = false;
+    std::string token;
+};
+LinkAction ColourLink(Link changed, const std::string& token);
+
+// The skin row's slot `row` attached to the section's `body` inside a box as tall as its picture, so the rows below move down.
+bool AttachPicture(void* body, void* row);
+// The skin row's widgets: the picture and the skin's label put into the slot's button, and its click bound to the list. `changed`
+// is called with the row's index when a pick in the list changes the row.
+bool BuildPicture(size_t index, void* slot, void* button, ChangedFn changed, const char** why);
+// The row shows `token`: its label, and its picture when there is one.
+void FillPicture(const std::string& token);
+// What the row holds as its token (the skin shown).
+std::string PictureToken();
+
+// Once per frame tail (ui::mod_settings::TickProfile): see its comment in mod_settings.h.
+void Tick();
+
+// The screen started again: what the writer remembered of the last write is let go.
+void OnOpened();
+// The Settings button of `menu` was pressed and the sections stand in the screen it shows: the Profile section can be on screen.
+void OnScreenUp(void* menu);
+// The settings screen `screen` was left: when it is the one holding the sections, it is not on screen.
+void OnScreenGone(void* screen);
+// A key reached the menu `menu` (its OnKeyDown has run). The game's Escape leaves the settings screen through the screen's resume,
+// a Blueprint-to-Blueprint call no process-event observer sees and the script gate sees only while held, and ends in the menu's
+// root page with no Back handler run: the page the switcher holds is read here, once per key, while the screen is up. True when
+// this key found the screen left (the caller tells the settings-left observers); it is true once per leave.
+bool OnMenuKey(void* menu);
+// The sections were dropped: the open list and the held widgets are given up.
+void OnUnmade();
+
+}  // namespace ui::mod_settings::detail::profile

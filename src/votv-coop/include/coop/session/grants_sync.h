@@ -1,4 +1,4 @@
-// coop/session/grants_sync.h -- the local dev grants cross the wire: the host computes its own and
+// coop/session/grants_sync.h -- the projected grants cross the wire: the host computes its own and
 // sends each client its own (ReliableKind::PermissionGrants), at the client's proof, on a change of
 // the host's permission model and past an expiry in it; the client stores what it is sent
 // (coop/session/local_grants). The projected table and its rules are coop/permissions/grants_core.h.
@@ -18,6 +18,15 @@ namespace coop::session::grants_sync {
 // when the answers are due, and sends a client its bits when it holds none or holds others. A
 // client does nothing.
 void HostTick(coop::net::Session& session);
+
+// Dev only, set by the command drill's red arm (command_drill=permred) and cleared at its end; off by
+// default. While on, a client that was already sent bits is sent those same bits on every tick, whatever
+// the host's model says now: the host's stale write the drill's client must catch. Game thread.
+void DevForceStaleSend(bool on);
+
+// Dev only: true once the host has sent the client in `slot` its first bits. The red arm engages its override only
+// after it, since the override resends what was sent. Game thread.
+bool BitsSentTo(int slot);
 
 // Game thread, the state family's receiver: a client takes its own bits from the host.
 void HandleGrants(coop::net::Session& session, const coop::net::Session::ReliableMessage& msg);

@@ -370,9 +370,6 @@ void Tick() {
     auto* s = g_session.load(std::memory_order_acquire);
     if (!s || !s->running()) return;
 
-    cww::Tick();
-    ca::Tick();
-    sg::ResolvePendingNames();
     ct::Flush();   // closes a burst's refusal window; cheap with none open
 
     if (!g_announced) {

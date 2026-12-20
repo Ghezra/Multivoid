@@ -135,7 +135,6 @@ struct Watch {
     const ue_wrap::facts::Function* row;
     int                             tag;
     R::ParamOffset                  entryParam;  // EntryPoint in this graph's frame
-    bool                            registered = false;
     bool                            liveSeen = false;    // the gate has the name resolved and the watch enabled
     bool                            liveWarned = false;
     bool                            tableResolved = false;
@@ -271,7 +270,6 @@ uint64_t g_installRetryAtMs = 0;
 bool g_announced = false;
 bool g_notLiveSaid = false;                         // a mirror that was not live has been said
 uint32_t g_adoptedKickSkips = 0;                    // the per-viewer kicks left out for a twin whose BeginPlay ran
-ue_wrap::ObjKeyedCache<bool, 16> g_namesPendingSaid;   // the classes born before the parked names resolved, said
 
 // An Npc mirror's end, after the engine's own: its mark goes by the record's own slot and serial.
 void OnNpcEnd(const EL::death_seam::Death& death) {
@@ -279,18 +277,17 @@ void OnNpcEnd(const EL::death_seam::Death& death) {
     if (death.mirror) UnmarkMirror(death.actorIndex, death.actorSerial);
 }
 
-// The rows whose class `cls` is or derives from must have their name resolved and enabled by the time a mirror is
-// born: a Declared watch resolves once its class has loaded, and the first spawn is what loads it. The gate is asked
-// to resolve now; a watch seen live is never asked again (a watch matches every incarnation of its class).
+// The rows whose class `cls` is or derives from must be live by the time a mirror is born: a Declared watch is
+// live at its registration, and a class that lacks the function kills it once the class loads. A watch seen live is
+// never asked again (a watch matches every incarnation of its class).
 void CheckWatchesLive(void* cls) {
     bool unproven = false;
     for (Watch& w : g_watches)
         if (!w.liveSeen && ChainHasWatchClass(cls, w)) unproven = true;
     if (!unproven) return;
-    sg::ResolvePendingNames();
     for (Watch& w : g_watches) {
         if (w.liveSeen || !ChainHasWatchClass(cls, w)) continue;
-        if (sg::NameWatchSettled(*w.row, w.tag) && sg::NameWatchLive(*w.row, w.tag)) {
+        if (sg::NameWatchLive(*w.row, w.tag)) {
             w.liveSeen = true;
         } else if (!w.liveWarned) {
             w.liveWarned = true;
@@ -369,16 +366,6 @@ bool IsParkedClass(void* cls) {
 void PrepareBirth(void* actor) {
     UE_ASSERT_GAME_THREAD("npc_mirror_brain::PrepareBirth");
     void* const cls = actor ? R::ClassOf(actor) : nullptr;
-    // The table's class names first: before they resolve no class reads as parked, so the mirror stays unmarked and
-    // its Blueprint runs (fail open), which is said once per class.
-    if (!ResolveClassNames()) {
-        if (cls && !g_namesPendingSaid.Find(cls)) {
-            g_namesPendingSaid.Insert(cls, true);
-            UE_LOGW("npc_mirror_brain: %ls born before the parked class names resolved -- not marked, its Blueprint "
-                    "runs", R::ClassNameOf(actor).c_str());
-        }
-        return;
-    }
     if (!IsParkedClass(cls)) return;
     MarkMirror(actor);
     CheckWatchesLive(cls);
@@ -425,18 +412,20 @@ void Install() {
     // keeps every decision and the drill must see it move on its own.
     static const bool noOctaParking =
         coop::config::ResolveEnum(::coop::config_registry::rows::octa_red) == "no_parking";
-    bool registered = true;
-    for (Watch& w : g_watches) {
-        if (noOctaParking && w.tag == kTagGeomOcta) {
-            static bool s_said = false;
-            if (!s_said) {
-                s_said = true;
+    static bool s_watchesTried = false, s_watchesTaken = true;
+    if (!s_watchesTried) {
+        s_watchesTried = true;
+        // A refusal is final for this game build: one attempt, said once.
+        for (const Watch& w : g_watches) {
+            if (noOctaParking && w.tag == kTagGeomOcta) {
                 UE_LOGW("npc_mirror_brain: [dev] octa_red=no_parking -- the Octa's graph watch is left out");
+                continue;
             }
-            continue;
+            if (sg::WatchName(*w.row, w.tag, &OnGraphPre, nullptr)) continue;
+            s_watchesTaken = false;
+            UE_LOGE("npc_mirror_brain: the graph watch on %ls::%ls was refused -- its mirrors keep their own decisions",
+                    w.row->Class(), w.row->Name());
         }
-        if (!w.registered) w.registered = sg::WatchName(*w.row, w.tag, &OnGraphPre, nullptr);
-        registered = registered && w.registered;
     }
     // The seam's install can fail until the engine hook is armed: said once, asked again at most once a second.
     if (!g_subscribed && coop::net::NowMs() >= g_installRetryAtMs) {
@@ -451,9 +440,9 @@ void Install() {
             }
         }
     }
-    if (registered && g_subscribed && !g_announced) {
+    if (s_watchesTaken && g_subscribed && !g_announced) {
         g_announced = true;
-        UE_LOGI("npc_mirror_brain: %zu graph watches registered (resolved as their classes load) and every mirror's "
+        UE_LOGI("npc_mirror_brain: %zu graph watches registered and every mirror's "
                 "end is heard (the death seam)", kWatches);
     }
 }
@@ -470,7 +459,6 @@ void OnDisconnect() {
     g_refusalsUnlisted = 0;
     g_unlistedSaid = false;
     g_notLiveSaid = false;
-    g_namesPendingSaid.Clear();
     ClearMarks();
 }
 

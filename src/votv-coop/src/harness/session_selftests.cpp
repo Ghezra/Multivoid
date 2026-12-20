@@ -7,6 +7,7 @@
 #include "coop/bug_report/report_core.h"
 #include "coop/build_trust/build_trust.h"
 #include "coop/commands/commands_selftest.h"
+#include "coop/commands/config_scope_selftest.h"
 #include "coop/comms/chat_rate.h"
 #include "coop/comms/chat_sync.h"
 #include "coop/creatures/kerfur_command_wire.h"
@@ -21,15 +22,18 @@
 #include "coop/net/end_reason.h"
 #include "coop/net/intent_queue.h"
 #include "coop/net/latest_wins.h"
+#include "coop/net/lobby_code.h"
 #include "coop/net/lobby_password.h"
 #include "coop/net/lobby_proof.h"
 #include "coop/net/peer_admission.h"
 #include "coop/net/peer_identity.h"
 #include "coop/net/receive_budget.h"
 #include "coop/net/stream_slot.h"
+#include "coop/notice/hint_queue.h"
 #include "coop/object_content/content.h"
 #include "coop/permissions/permissions_selftest.h"
 #include "coop/player/hand_history.h"
+#include "coop/player/plate_style.h"
 #include "coop/player/stat_orders_wire.h"
 #include "coop/props/container_act_host.h"
 #include "coop/props/container_birth.h"
@@ -65,6 +69,10 @@ void RunAll() {
     // And the end-reason table every close names a code from: ids unique and in their family,
     // and a code surviving the trip through the transport's end reason.
     coop::net::end_reason::RunSelftest();
+    // And the game code a joiner types: the classifier's table, what each answer of the server list means, where a code may be
+    // sent, and that driving them leaves no piece of a code in a log line. A wrong verdict sends a code nowhere or somewhere it
+    // should not go, and reads as a typo.
+    coop::net::lobby_code::RunSelftest();
     // And the per-source history behind the connection cap and the password-guess bound: a count
     // that refuses, a refusal that lifts, a window that slides, a full table that refuses nobody.
     coop::net::connect_history::RunSelftest();
@@ -98,6 +106,10 @@ void RunAll() {
     // And the commands' line splitter, target resolver, registry and dispatcher: a resolver that
     // picks the wrong player kicks the wrong player, and a wrong pick reads as working until then.
     coop::commands::RunSelftest();
+    // And the bounds the config registry's rows name: a Key bound that names a row no host controls, or a Node bound
+    // that names no node, reads as a bound until someone relies on it. It sits in coop/commands, not beside the config
+    // selftest, because a Node bound reads the command registry and coop/config including coop/commands would be a cycle.
+    coop::commands::RunConfigScopeSelftest();
     // And the bug report's redactor, form check and the printed forms it rests on: a redactor that
     // misses a shape leaves a stranger's address in a file a player sends, and nothing else notices.
     coop::bug_report::RunSelftest();
@@ -111,6 +123,9 @@ void RunAll() {
     // And the per-slot hand history: a ring that forgets a held class early, or keeps one forever,
     // answers "held it within N ms" wrongly in both directions, and no honest run notices.
     coop::hand_history::RunSelftest();
+    // And the nameplate spec: a preset table, a fail-closed parse or a stick count that is off changes every plate drawn, and no
+    // honest run notices which preset it was in.
+    coop::plate_style::RunSelftest();
     // And the explosion recipes: a source whose numbers are off, or a pill level left unclamped, blasts
     // with parameters its Blueprint never uses, and no honest run notices.
     coop::explosion_recipe::RunSelftest();
@@ -150,6 +165,9 @@ void RunAll() {
     coop::ban_list::RunSelftest();
     // And the one file writer: a write that is not whole is a lost ini, ban or key.
     coop::atomic_file::RunSelftest();
+    // And the pacing of our rows in the game's hint feed: a burst is one row, a standing text is not repeated, three stand at once
+    // and the rest wait. Pure arithmetic over a clock the test moves; a wrong rule floods the screen without crashing.
+    coop::hint_feed::RunSelftest();
     // And the module selftests no LAN drill stages (join beacon, nickname arbiter and trims, novelty cap, the prop turn).
     coop::boot_selftests::RunOnce();
 }

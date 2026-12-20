@@ -8,7 +8,7 @@
 
 #include "coop/config/config.h"
 #include "coop/config/config_registry.h"
-#include "coop/dev/drill_chat.h"
+#include "coop/notice/hint_feed.h"
 #include "coop/net/session.h"
 #include "coop/player/players_registry.h"
 #include "coop/player/remote_player.h"
@@ -58,7 +58,7 @@ constexpr int kDeepCancelDepth = 257;     // the watched body the recursion is c
 constexpr int kDeepTag = 0x41314431;      // 'A1D1'
 constexpr unsigned long kDeepVerdictMs = 2500;   // the verdict reaches the log before the unwinding recursion quits the game
 constexpr const wchar_t* kTripLevel = L"sl_a1drill";        // a sub-level no session may enter, and no map the game has
-constexpr const char* kClosedLine = "closed while playing together";   // the refusal's chat line, as an English UI says it
+constexpr const char* kClosedLine = "closed while playing together";   // the refusal's hint row, as an English UI says it
 
 // The row the recursion's watch stands on: lib_C::end calls itself, then QuitGame.
 UE_FACT_FN(kRowEnd, "dev.a1_drill", L"lib_C", L"end", Declared);
@@ -155,7 +155,6 @@ void RunDeep() {
         RV::Say("a1-deep", RV::Outcome::Invalid, "the watch on lib_C::end was refused");
         return;
     }
-    if (!PS::WaitFor("the watch on lib_C::end settled", 60, [] { return sg::NameWatchSettled(kRowEnd, kDeepTag); })) return;
     if (!sg::NameWatchLive(kRowEnd, kDeepTag)) {
         RV::Say("a1-deep", RV::Outcome::Invalid, "the watch on lib_C::end is dead (see the gate's line)");
         return;
@@ -278,7 +277,9 @@ void RunSkinHost(const std::string& tag, int lives) {
             return;
         lastReady = ready;
         if (!ClientWorldReady()) return;
-        PS::Mark("go", std::to_string(life));
+        // Named by the client life's own token: a rejoined client reads this run's marks since its first life, and the
+        // life-1 go must not answer it.
+        PS::Mark(("go_" + ready).c_str(), std::to_string(life));
         if (!HostPhase("armed1", "p1", life)) return;            // the host's switch is off: the line is held back
         if (life == 1) {
             if (!SetHostSwitch("1")) return;                           // switched on live, the client's own switch off
@@ -316,9 +317,10 @@ bool ClientDecide(const std::string& tag, PH::SkinLineCounts& base, bool wantSho
 
 void RunSkinClient(const std::string& tag) {
     if (!ClientJoined()) return;
-    PS::Mark("client_ready", std::to_string(::GetTickCount64()));
+    const std::string token = std::to_string(::GetTickCount64());
+    PS::Mark("client_ready", token);
     std::string goText;
-    if (!PS::AwaitText("go", goText, kJoinSec)) return;
+    if (!PS::AwaitText(("go_" + token).c_str(), goText, kJoinSec)) return;
     const int life = std::atoi(goText.c_str());
     PH::SkinLineCounts base{};
     OnGT([&] { base = PH::DevSkinLines(); });
@@ -355,7 +357,9 @@ bool OneTrip(const std::string& tag, const char* who) {
     bool called = false;
     unsigned long long before = 0, after = 0;
     bool standing = false;
+    uint64_t hintsFrom = 0;   // the hint feed's newest row at the start: the closed-way line is one raised after it
     OnGT([&] {
+        hintsFrom = coop::hint_feed::NewestSeq();
         void* const cdo = R::FindClassDefaultObject(L"lib_C");
         void* const fn = cdo ? R::FindFunction(R::ClassOf(cdo), L"loadLevel") : nullptr;
         void* const gm = R::FindObjectByClass(P::name::GamemodeClass);
@@ -384,7 +388,7 @@ bool OneTrip(const std::string& tag, const char* who) {
     }
     UE_LOGI("a1-drill: %s the trip was cancelled and the session stands", who);
     return WaitGT("the player's line about the closed way", kStepSec,
-                  [] { return coop::dev::drill_chat::ChatHasLive(kClosedLine); });
+                  [&] { return coop::hint_feed::CountEmitted(kClosedLine, hintsFrom) > 0; });
 }
 
 void RunTravelHost(const std::string& tag) {

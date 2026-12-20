@@ -81,7 +81,7 @@ void* HeldBox() {
     return key.empty() || key == L"None" ? nullptr : hand;
 }
 
-bool SendForged(coop::net::Session& session, Forgery what) {
+bool SendForged(coop::net::Session& session, Forgery what, const std::wstring& className) {
     void* const hand = HeldCan();
     SR::SaveRecord rec;
     if (!hand || !SR::CaptureRecord(hand, rec)) return false;
@@ -94,6 +94,7 @@ bool SendForged(coop::net::Session& session, Forgery what) {
     case Forgery::Bounds:       rec.strings.push_back({std::wstring(9000, L'x')}); break;      // one string past the 8192-char bound
     case Forgery::NonFinite:    rec.floats.push_back({std::numeric_limits<float>::quiet_NaN()}); break;
     case Forgery::LongText:     rec.strings.push_back({std::wstring(3000, L'x')}); break;      // a paper's page: within bounds
+    case Forgery::ParkedClass:  rec.classes.push_back({className}); break;                    // a registry class the host has not loaded
     }
     std::vector<uint8_t> blob;
     W::AppU8(blob, coop::players::Registry::Get().LocalPeerId());

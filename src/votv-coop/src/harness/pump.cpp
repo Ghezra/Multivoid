@@ -4,12 +4,16 @@
 
 #include "coop/comms/chat_feed.h"
 #include "coop/comms/ping.h"
+#include "coop/notice/hint_feed.h"
 #include "coop/props/constraint_ties.h"
 #include "coop/props/prop_key_index.h"
 #include "coop/dev/class_lifetime_probe.h"
 #include "coop/dev/class_load_probe.h"
 #include "coop/dev/class_ready_drill.h"
+#include "coop/dev/pause_players_drill.h"
+#include "coop/dev/hint_feed_drill.h"
 #include "coop/dev/nameplate_probe.h"
+#include "coop/dev/skin_thumb_probe.h"
 #include "coop/element/class_load_wait.h"
 #include "coop/session/world_load_episode.h"
 #include "ue_wrap/core/class_resolve.h"
@@ -17,29 +21,34 @@
 #include "coop/dev/rig_asset_folder.h"
 #include "coop/dev/key_parity_probe.h"
 #include "coop/dev/world_kind_probe.h"
+#include "coop/dev/hs_drill.h"
 #include "coop/dev/mannequin_drill.h"
 #include "coop/dev/object_overlay.h"
 #include "coop/dev/ragdoll_bone_overlay.h"
 #include "coop/dev/function_lookup_parity.h"
-#include "coop/dev/host_window_drill.h"
 #include "coop/dev/join_abort_drill.h"
 #include "coop/dev/join_minimized_drill.h"
 #include "coop/dev/mod_settings_drill.h"
+#include "coop/dev/settings_opener_drill.h"
+#include "coop/dev/widget_event_probe.h"
 #include "coop/dev/world_singleton_parity.h"
 #include "coop/input/game_window_proc.h"
 #include "coop/input/input_owner.h"
 #include "coop/player/death_revive.h"
 #include "coop/player/nameplate.h"
-#include "coop/player/skin_thumbnails.h"
 #include "coop/player/revive_protection.h"
 #include "coop/player/leave_in_event.h"
 #include "coop/player/run_end_travel.h"
 #include "coop/player/vidcam_hint.h"
+#include "coop/save/new_save_forget.h"
+#include "coop/session/host_intent.h"
 #include "coop/session/join_progress.h"
 #include "coop/session/net_pump.h"
 #include "coop/session/shutdown.h"
 #include "ui/cheat_event_binds.h"
 #include "ui/mod_settings/mod_settings.h"
+#include "ui/mod_settings/settings_opener.h"
+#include "ui/nameplate_widget.h"
 
 #include <windows.h>
 
@@ -125,17 +134,25 @@ void TickFrameTail() {
         (ue_wrap::class_resolve::SetReplayProbe(&coop::world_load_episode::InEpisode), true);
     (void)sReplayProbe;
     ue_wrap::class_resolve::Tick();
-    coop::skin_thumbnails::Tick();
     coop::element::class_load_wait::Tick();
     // Self-clearing and cheap when idle: an empty nameplate snapshot hides the HUD at the menu.
     coop::nameplate::Update();
     coop::ping::Update();  // an asked ping runs, the live pings project (a flag read when none)
+    ui::nameplate_widget::Tick();   // the plates on the viewport follow the snapshot just published
     coop::vidcam_hint::Install();  // the watch on the video camera overlay's state, for the HUD's hint line
     coop::dev::object_overlay::Update(); coop::dev::ragdoll_bone_overlay::Update();
     coop::chat_feed::Tick();
+    coop::hint_feed::Tick();   // the rows our system lines wait in, for the game's hint feed
+    coop::dev::hint_feed_drill::Tick();   // [dev] the hint feed drill, after the feed's own tick (a no-op when off)
     // The prop key index's watches' names, driven to resolve (the install itself is harness::Start's first
     // game-thread task); a latched read after that.
     coop::prop_key_index::Install();
+    // The host intent's watches (lib_C::loadLevel, the slot screen's version panel) and its world edges, once the script gate is
+    // installed: before any Play, since a hosted Play is armed at the menu with no session; a latched read after that.
+    coop::host_intent::Install();
+    // The save the game's New game creates forgets the profiles a deleted save of its name left: the observers on the slot screen's
+    // create-confirm, once its class is loaded; a latched read after that.
+    coop::new_save_forget::Install();
     // The constraint ties' two patches: tried each second until both are on (the class and the script gate's table
     // may not be ready at the first try), a latched read after that.
     coop::constraint_ties::Install();
@@ -151,9 +168,11 @@ void TickFrameTail() {
     coop::dev::class_load_probe::Tick();
     // [dev] The class-ready drill's travel arm, after the session it began in has ended; a latched read when off.
     coop::dev::class_ready_drill::OnFrameTail();
-    // [dev] What a native nameplate would draw and cost (a measure beside the ImGui plate), at the menu or in a world; a latched
+    // [dev] What a native nameplate draws and costs (a measure beside the plate), at the menu or in a world; a latched
     // enum read when off.
     coop::dev::nameplate_probe::Tick();
+    // [dev] The skin thumbnail probe's main-menu arm (the world arms run on the session tick); a latched enum read when off.
+    coop::dev::skin_thumb_probe::TickMenu();
     // [dev] Every keyed Init body the script gate sees; a latched read when off.
     coop::dev::init_seam_probe::Tick();
     // [dev] The rig's asset folder written after each of the game's two copies of it (a gamemode's begin play, lib_C::setSettings); a latched read when the row is unset.
@@ -161,6 +180,9 @@ void TickFrameTail() {
     // [dev] Each world's game mode, read after its begin play (what the mod's world kinds make of a map that is not an untitled
     // one); a latched read when the row is off.
     coop::dev::world_kind_probe::Tick();
+    // [dev] The host-start probe: the game's own Start game, Story and Play pressed from the main menu, measured; a latched read
+    // when the row is off.
+    coop::dev::hs_drill::Tick();
     // [dev] A key index fed only at the key writes, and the one we keep, against the world; a latched read
     // when off.
     coop::dev::key_parity_probe::Tick();
@@ -173,14 +195,22 @@ void TickFrameTail() {
     // [dev] The minimized-window join proof minimizes the window at boot, judges at the first tick after the join
     // completed and restores it; a single flag read when off.
     coop::dev::join_minimized_drill::OnFrameTail();
-    // [dev] The hosting window drill's wait for the world it hosts, which the menu tick does not outlive; one enum read
-    // when it is not waiting.
-    coop::dev::host_window_drill::OnFrameTail();
     // The mod's settings rows in the game's settings screen: the watches, once, and the sections added to a screen that has started.
     ui::mod_settings::OnFrameTail();
+    // The opener's one cursor move onto the row it showed, once the row's painted rect has settled; a bool read with no request.
+    ui::mod_settings::settings_opener::OnFrameTail();
+    // The Profile section's skin pictures and list, while that section is on screen; a few flag reads when no screen is up.
+    ui::mod_settings::TickProfile();
     // [dev] The mod-settings drill: opens the game's settings screen and drives the
     // presses of its rows and buttons; a latched read when the row is off.
     coop::dev::mod_settings_drill::OnFrameTail();
+    coop::dev::pause_players_drill::OnFrameTail();
+    // [dev] The settings-opener drill: presses Open Settings on the browser and the code window and judges where the row lands; a
+    // latched read when the row is off.
+    coop::dev::settings_opener_drill::OnFrameTail();
+    // [dev] The widget event probe: a page with a slider and a scroll box, driven by posted input; a latched read when the row
+    // is off.
+    coop::dev::widget_event_probe::OnFrameTail();
     // The one subclass of the game window (close signals, hotkeys, native text fields): found and
     // followed here, in session or out of one, with no present needed.
     coop::input::game_window_proc::Tick();

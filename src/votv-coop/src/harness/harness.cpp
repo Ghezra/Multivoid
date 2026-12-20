@@ -4,6 +4,7 @@
 // or runs an autonomous derisk. The session lifecycle lives in harness/session_runtime.cpp.
 
 #include "harness/harness.h"
+#include "harness/hint_feed_wiring.h"
 #include "harness/browser_click_arm.h"
 
 #include "harness/pump.h"
@@ -18,6 +19,7 @@
 #include "harness/screenshot.h"
 #include "harness/mod_environment.h"
 #include "coop/dev/freecam.h"
+#include "coop/dev/join_code_handoff.h"  // [dev] the env client's join by the host's code
 #include "coop/dev/log_drill.h"  // [dev] the two-process log drill
 #include "coop/input/game_window_proc.h"
 #include "coop/input/input_owner.h"
@@ -45,6 +47,7 @@
 #include "coop/mod_data/legacy_note.h"      // the old-place notices, the empty-folder warning
 #include "coop/net/master_slots.h"         // the master list and the chosen slot
 #include "coop/net/peer_identity.h"        // the durable Ed25519 identity
+#include "coop/net/announce_facts.h"       // the facts the host tells the master, wired at boot
 #include "coop/net/player_limit.h"         // the host's player-limit row, mirrored for the net thread
 #include "coop/player/local_body.h"         // SetInitialSkin
 #include "coop/text/utf8_codec.h"
@@ -58,6 +61,9 @@
 #include "coop/net/session.h"
 #include "coop/player/puppet_drive.h"
 #include "coop/player/remote_player.h"
+#include "coop/session/host_code.h"  // Install: the host's join code state follows the announcer's list
+#include "coop/dev/host_code_drill.h"  // [dev] the host code drill
+#include "coop/session/host_intent.h"
 #include "coop/session/server_settings_sync.h"
 #include "coop/session/shutdown.h"
 #include "l10n/l10n.h"
@@ -65,8 +71,13 @@
 #include "ui/dev_menu.h"
 #include "ui/imgui_overlay.h"
 #include "ui/console.h"
-#include "ui/server_browser.h"
+#include "ui/mod_settings/settings_opener.h"
 #include "ui/multiplayer_menu.h"
+#include "ui/pause_players/pause_players.h"
+#include "ui/native_surface.h"
+#include "ui/content_offer_dialog.h"
+#include "ui/end_reason_dialog.h"
+#include "ui/game_build_dialog.h"
 #include "ui/net_stats_panel.h"
 #include "ui/fonts.h"
 #include "ui/scale.h"
@@ -371,22 +382,24 @@ DWORD WINAPI TimelineThread(LPVOID param) {
             // or the host's position under join_at_host).
             if (!saveTransferClient) {
                 runAutotestTeleport();
-                session_runtime::StartCoopSession(netCfg);
-                if (netCfg.role == coop::net::Role::Host) {
-                    // The env host is a real master-announced game, hidden from the public list
-                    // (the heartbeat live, joiners direct-connect by address, the test lobby never
-                    // in the browser); best effort.
-                    std::string w = cfg::ResolveString(coop::config_registry::rows::save);
-                    coop::session_manager::AnnounceEnvHostHidden(
-                        coop::session_manager::Nickname() + "'s game", w);
-                }
+                // The env host is a real master-announced game, hidden from the public list (the
+                // heartbeat live, the test lobby never in the browser), started the menu host's way:
+                // announce, then start from the answer. The start is queued, and RunPlayLoop below
+                // drains it on its first pass.
+                const std::string w = cfg::ResolveString(coop::config_registry::rows::save);
+                coop::session_manager::HostFromEnv(
+                    coop::session_manager::Nickname() + "'s game", w, netCfg);
             } else {
                 // The env client goes through the same session_manager door as the browser: the
                 // connect raises the join cover and queues the start, and RunPlayLoop (entered with
                 // not booted into gameplay) drains it through the one menu-mode join branch. It dials
                 // the way its topology says: unconditionally direct, a P2P client silently
-                // connected over IP, and the P2P smoke proved only the host half.
-                if (netCfg.topology == coop::net::Topology::P2P) {
+                // connected over IP, and the P2P smoke proved only the host half. A client given a
+                // hand-off file joins by the host's game code instead, through the same door the
+                // Join by code window uses.
+                if (coop::dev::join_code_handoff::DialFromFile()) {
+                    // The code door answers for itself, with its verdict.
+                } else if (netCfg.topology == coop::net::Topology::P2P) {
                     if (!coop::session_manager::ConnectP2PDirect(netCfg.hostIdentity,
                                                                  netCfg)) {
                         UE_LOGW("harness: env P2P connect to '%s' rejected",
@@ -480,12 +493,12 @@ DWORD WINAPI TimelineThread(LPVOID param) {
         UE_LOGI("harness: ==== AUTONOMOUS NEWGAME TIMELINE DONE ====");
     } else if (scenario == "menu") {
         // The native launch (no test env, so the scenario defaults to menu): VOTV's own main menu,
-        // where the MULTIPLAYER button drives coop, and no auto-load into gameplay (a test-only
+        // where the Join a game button drives coop, and no auto-load into gameplay (a test-only
         // behaviour). RunPlayLoop drains browser-initiated sessions and keeps the shutdown hooks
         // live at the menu; the coop observers install when a session starts, and the world-scoped
         // ones the moment this launch reaches a gameplay world, which is the whole point of the
         // parameter being a boot fact and nothing else.
-        UE_LOGI("harness: ==== MENU mode (native launch) -- MULTIPLAYER button drives coop ====");
+        UE_LOGI("harness: ==== MENU mode (native launch) -- Join a game button drives coop ====");
         ue_wrap::log::Flush();  // the boot sequence lands on disk
         // [dev] menu_autoload=1, TEST ONLY: the save load a player reaches through the menu's own
         // Load button, issued on a worker so the play loop below is ALREADY ticking when the world
@@ -498,6 +511,7 @@ DWORD WINAPI TimelineThread(LPVOID param) {
             if (HANDLE t = ::CreateThread(nullptr, 0, MenuAutoloadThread, nullptr, 0, nullptr))
                 ::CloseHandle(t);
         }
+        harness::autotest::SpawnMenuDrills();
         session_runtime::RunPlayLoop(/*bootedIntoGameplay=*/false);
     } else {
         UE_LOGI("harness: scenario '%s' -- no automatic actions", scenario.c_str());
@@ -509,7 +523,7 @@ DWORD WINAPI TimelineThread(LPVOID param) {
 
 void Start() {
 
-    // F12 takes a toast-free screenshot into coop-screenshots/; always on, for hands-on testing.
+    // F12 takes a toast-free screenshot into coop-screenshots/, while a window of the game is in front; for hands-on testing.
     screenshot::StartHotkeyWatcher();
 
     // Who owns a typed key. Only the input-mode seam installs here, and it installs HERE rather
@@ -563,14 +577,15 @@ void Start() {
         ue_wrap::save_browser::SaveGamesDir();
         coop::save_transfer::CleanupStaleSlotsAtBoot();
     });
-    // The player-list scoreboard (a second overlay surface, on tilde); the roster reads this
-    // session.
+    // The roster reads this session.
     coop::roster::SetSession(&session_runtime::Session());
+    // The host intent asks whether a session runs when its world is ready.
+    coop::host_intent::SetSession(&session_runtime::Session());
     // And the per-tick pump, for the same reason and in the same place: it is handed the session
     // rather than reaching back into the lifecycle driver that drives it.
     pump::SetSession(&session_runtime::Session());
     // The prop key index's watches and object-index listener, on the first game-thread task, so whether they
-    // were taken is known before any session can start (coop::session_manager::SubstrateRefusal reads it);
+    // were taken is known before any session can start (coop::host_state::SubstrateRefusal reads it);
     // the frame tail drives their names on after.
     GT::Post([] { coop::prop_key_index::Install(); });
     // The constraint ties' two native patches, on before any world loads (a host loads its save before its session
@@ -599,6 +614,11 @@ void Start() {
     ui::fonts::SubscribeRows();
     coop::voice_chat::SubscribeRows();
     coop::net::player_limit::Init();
+    coop::net::announce_facts::Install();  // the lobby's facts: the roster's events and the rows the host tells the master
+    coop::dev::join_code_handoff::Install();  // [dev] the host's held code to the rig's file, a code join's end to its verdict
+    coop::host_code::Install();  // the host's join code as one state: the page and the notices follow it
+    coop::dev::host_code_drill::Install();  // [dev] k2_drill: subscribes to host_code's lists when the row names an arm
+    GT::Post([] { harness::hint_feed_wiring::Install(); });   // the hint feed's chat sink, world context and switches: game-thread state, wired before its first line
     coop::server_settings_sync::BindSession(session_runtime::Session());
     coop::server_settings_sync::SubscribeRows();
     // The interface language, chosen before the overlay's first frame and fixed for the process: the
@@ -616,10 +636,22 @@ void Start() {
     // it auto-shows during a client join.
     ui::console::Init();
 
-    // The MULTIPLAYER entry point: the native button injected above NEW GAME in VOTV's main menu,
-    // which opens the server browser. ui_menu_C resolves lazily with a bounded retry. On by
-    // default; [coop] multiplayer_menu_off=1 disables it.
+    // The Join entry point: the native button injected above NEW GAME in VOTV's main menu,
+    // Join opens the server browser; hosting is the bar on the game's Start game screen. ui_menu_C resolves lazily with a
+    // bounded retry. On by default; [coop] multiplayer_menu_off=1 disables it.
     coop::multiplayer_menu::Init();
+    // The native surfaces' own release watches, queued for the game thread (the brush selftest runs when the menu is up).
+    ui::native_surface::Init();
+    ui::end_reason_dialog::Init();
+    ui::game_build_dialog::Init();
+    ui::content_offer_dialog::Init();
+    // The door the browser and the code window press Open Settings through: the opener listens for the settings sections and their
+    // Back, and fills it.
+    ui::mod_settings::settings_opener::Install();
+
+    // The Players page of the pause menu: its two pause-menu watches, its session-end surface and its observers. Once, before
+    // any session can exist.
+    ui::pause_players::Install();
 
     // Test only (VOTVCOOP_MENU_PROCEED=1): auto-advance past the content-warning screen so an
     // autonomous run reaches the main menu. Never on by default.
