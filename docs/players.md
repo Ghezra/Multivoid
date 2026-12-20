@@ -430,7 +430,7 @@ Both are checked right after the identity proof, before a seat is spent, on ever
 restarts; the host also keeps a seen-players file for the administration panel. A nickname is never a ban key: anyone
 can type any name. The kicked or banned player lands at the menu with a modal saying which, under a stable code
 ([join.md](join.md) lists them). Beside the ban check, the accept edge caps how many connections one address may open in
-a window (sixteen per thirty seconds by default, a host setting), the shape of MTA's join-flood protection
+a window (fifty per thirty seconds by default, a host setting), the shape of MTA's join-flood protection
 (`coop/net/connect_history`).
 
 The host's moderation is a set of commands -- `/kick`, `/ban`, `/banid`, `/unban`, `/tp`, `/tphere`, `/cremate` --

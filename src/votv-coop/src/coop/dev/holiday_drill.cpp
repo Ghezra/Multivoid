@@ -79,7 +79,7 @@ uint32_t g_markBase = 0;
 enum class HP : uint8_t { Force, WaitReady, Done };
 HP g_hp = HP::Force;
 uint64_t g_hostAt = 0;
-uint32_t g_told = 0;  // the slots already sent the forced word, a bit each
+uint64_t g_told = 0;  // the slots already sent the forced word, a bit each
 GM::Holidays g_forced;
 
 // CLIENT
@@ -217,8 +217,8 @@ void HostForce() {
 // Each slot whose world is ready hears once that the set is forced: a marker sent before the client's drill ticks is dropped at its door.
 void HostTell(Session& s) {
     for (int slot = 1; slot < coop::net::kMaxPeers; ++slot) {
-        if ((g_told & (1u << slot)) || !s.IsSlotWorldReady(slot)) continue;
-        if (DM::SendToSlot(s, slot, DM::Tag::kHolidays, ForcedWord(g_forced))) g_told |= 1u << slot;
+        if ((g_told & (1ull << slot)) || !s.IsSlotWorldReady(slot)) continue;
+        if (DM::SendToSlot(s, slot, DM::Tag::kHolidays, ForcedWord(g_forced))) g_told |= 1ull << slot;
     }
 }
 

@@ -100,7 +100,7 @@ private:
         std::chrono::steady_clock::time_point started{};
     };
     std::map<std::pair<uint8_t, uint32_t>, Assembly> map_;
-    uint32_t capSaid_ = 0;   // senders (a bit each) whose per-sender cap was said: once until the slot clears
+    uint64_t capSaid_ = 0;   // senders (a bit each) whose per-sender cap was said: once until the slot clears
 };
 
 }  // namespace coop::blob_chunks

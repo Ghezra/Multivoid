@@ -14,21 +14,25 @@
 
 #pragma once
 
+#include "coop/player/slot_count.h"  // kMaxPeers: one peer band per slot
+
 #include <cstdint>
 #include <string>
 
 namespace coop::element {
 
-// 32-bit at rest, 16-bit on the wire; 65536 is ample for a four-peer session with thousands of
-// props.
+// 32-bit at rest and on the wire (the grime decal's two 16-bit fields carry host-range ids only).
 using ElementId = uint32_t;
 
 inline constexpr ElementId kInvalidId   = 0xFFFFFFFFu;
-inline constexpr uint32_t  kMaxElements = 65536;
 
 // The two-range partition mirrors MTA's server and client split: the host range for the
-// authoritative side, the peer range for client-local elements, split evenly as MTA does.
-inline constexpr uint32_t kHostRangeSize = kMaxElements / 2;  // 32768
+// authoritative side, the peer range for client-local elements.
+// The host range keeps its 32768; the peer range is one 2048-id band per slot (band 0 the pre-slot
+// band), so a raise of the slot ceiling widens the peer range and never thins a client's band.
+inline constexpr uint32_t kHostRangeSize = 32768;
+inline constexpr uint32_t kPeerBandIds   = 2048;
+inline constexpr uint32_t kMaxElements   = kHostRangeSize + kPeerBandIds * coop::players::kMaxPeers;  // 135168 at 50
 
 enum class ElementType : uint8_t {
     Unknown = 0,

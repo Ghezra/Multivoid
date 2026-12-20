@@ -14,18 +14,18 @@
 
 namespace coop::players {
 
-static_assert(kMaxPeers <= 32, "SlotMask holds 32 slots; a wider ceiling widens its storage");
+static_assert(kMaxPeers <= 64, "SlotMask holds 64 slots; a wider ceiling widens its storage");
 
 class SlotMask {
 public:
     constexpr void Set(int slot) {
-        if (InRange(slot)) bits |= 1u << slot;
+        if (InRange(slot)) bits |= 1ull << slot;
     }
     constexpr void Clear(int slot) {
-        if (InRange(slot)) bits &= ~(1u << slot);
+        if (InRange(slot)) bits &= ~(1ull << slot);
     }
     constexpr bool Has(int slot) const {
-        return InRange(slot) && (bits & (1u << slot)) != 0;
+        return InRange(slot) && (bits & (1ull << slot)) != 0;
     }
     constexpr bool Any() const { return bits != 0; }
     constexpr bool None() const { return bits == 0; }
@@ -38,13 +38,13 @@ public:
     // The set slots, ascending. The callback may change the set; the walk reads a copy.
     template <typename Fn>
     void ForEach(Fn&& fn) const {
-        const uint32_t snapshot = bits;
+        const uint64_t snapshot = bits;
         for (int slot = 0; slot < kMaxPeers; ++slot)
-            if (snapshot & (1u << slot)) fn(slot);
+            if (snapshot & (1ull << slot)) fn(slot);
     }
 
 private:
-    uint32_t bits = 0;
+    uint64_t bits = 0;
 
     static constexpr bool InRange(int slot) {
         const bool ok = slot >= 0 && slot < kMaxPeers;
@@ -53,7 +53,7 @@ private:
     }
 };
 
-static_assert(sizeof(SlotMask) == 4, "SlotMask is one 32-bit word");
+static_assert(sizeof(SlotMask) == 8, "SlotMask is one 64-bit word");
 static_assert(std::is_trivially_copyable_v<SlotMask>);
 
 }  // namespace coop::players

@@ -117,12 +117,15 @@ static CLIENTS: LazyLock<Mutex<HashMap<String, Route>>> = LazyLock::new(|| Mutex
 // handshake window, and a share of 4 refused the rest. Filling the pool takes 8 addresses at 16
 // players (it took 32 at 4): the trade for seating a lobby behind one address. 128 x ~72 KiB is
 // ~9 MiB whoever fills it.
-static PENDING: LazyLock<Pool> = LazyLock::new(|| Pool::new("pre-auth", 128, MAX_PLAYERS as u32));
+// The per-address shares stay at a 16-seat lobby's (the seat ceiling rose to 50 for the lobby rows alone):
+// a LAN party of more than 16 behind one address connects over more than one handshake window.
+const ADDRESS_SEATS: u32 = 16;
+static PENDING: LazyLock<Pool> = LazyLock::new(|| Pool::new("pre-auth", 128, ADDRESS_SEATS));
 // Registered peers: one per install while it hosts or joins. A full lobby is MAX_PLAYERS, all of them
 // may share one address behind a LAN's NAT, and a reconnect over a half-open socket is admitted before
 // the stale registration it replaces is gone, so twice that per address (32 at 16 players). 512 x
 // ~143 KiB (MAX_QUEUED_PER_DEST's comment) is ~72 MiB of the unit's 128 MiB.
-static AUTHED: LazyLock<Pool> = LazyLock::new(|| Pool::new("authed", 512, 2 * MAX_PLAYERS as u32));
+static AUTHED: LazyLock<Pool> = LazyLock::new(|| Pool::new("authed", 512, 2 * ADDRESS_SEATS));
 static CONN_SEQ: AtomicU64 = AtomicU64::new(1);
 
 /// Bounded, cancel-safe line reader over the connection's read half. On `select!`

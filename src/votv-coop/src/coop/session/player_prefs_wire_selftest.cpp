@@ -66,7 +66,7 @@ bool RunSelftest() {
             {"nameplate: one byte short", CheckNameplate, E, {1}, "size"},
             {"nameplate: empty", CheckNameplate, E, {}, "size"},
             {"nameplate: flag 2", CheckNameplate, E, {1, 2}, "flag"},
-            {"nameplate: slot 16", CheckNameplate, E, {16, 1}, "slot"},
+            {"nameplate: the slot past the cap", CheckNameplate, E, {static_cast<uint8_t>(coop::players::kMaxPeers), 1}, "slot"},
             {"nameplate: slot 255", CheckNameplate, E, {255, 1}, "slot"},
             {"nameplate: legacy takes a byte more", CheckNameplate, L, plateLong, nullptr},
             {"nameplate: legacy takes flag 2", CheckNameplate, L, {1, 2}, nullptr},

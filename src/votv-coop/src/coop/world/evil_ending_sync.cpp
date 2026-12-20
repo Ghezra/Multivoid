@@ -41,7 +41,7 @@ constexpr int kTagCheck = 0x45564c32;  // 'EVL2'
 N::Session* g_session = nullptr;
 bool g_installed = false;
 bool g_waiting = false;     // HOST: an ending runs and its players are waited for
-uint32_t g_pending = 0;     // HOST: the slots (bit per slot, 0 the host) not yet finished
+uint64_t g_pending = 0;     // HOST: the slots (bit per slot, 0 the host) not yet finished
 bool g_playing = false;     // CLIENT: the host's ending was played here and this player not yet revived
 ue_wrap::CachedObjRef g_made;  // CLIENT: a copy this peer made to play the ending, when it had none
 Counts g_counts;
@@ -178,12 +178,12 @@ void OnCheckPost(const sg::Call& c) {
                         (*(static_cast<const uint8_t*>(c.object) + fo) & fm) != 0;
     if (!((out && *out != 0) || forced)) return;
     g_waiting = true;
-    g_pending = 1u;
+    g_pending = 1ull;
     for (int s = 1; s < N::kMaxPeers; ++s)
-        if (g_session->IsSlotWorldReady(s)) g_pending |= 1u << s;
+        if (g_session->IsSlotWorldReady(s)) g_pending |= 1ull << s;
     ++g_counts.begun;
     SendEnding(N::kEvilEndPlay);
-    UE_LOGI("evil_ending_sync: HOST the Evil's ending begins -- every player plays it (waiting on mask 0x%X)", g_pending);
+    UE_LOGI("evil_ending_sync: HOST the Evil's ending begins -- every player plays it (waiting on mask 0x%llX)", static_cast<unsigned long long>(g_pending));
 }
 
 }  // namespace
@@ -223,15 +223,15 @@ void OnEnding(uint8_t op) {
 void OnDone(int slot) {
     if (!IsHost() || slot <= 0 || slot >= N::kMaxPeers) return;
     ++g_counts.doneHeard;
-    g_pending &= ~(1u << slot);
-    UE_LOGI("evil_ending_sync: HOST slot %d finished the Evil's ending (left 0x%X)", slot, g_pending);
+    g_pending &= ~(1ull << slot);
+    UE_LOGI("evil_ending_sync: HOST slot %d finished the Evil's ending (left 0x%llX)", slot, static_cast<unsigned long long>(g_pending));
     MaybeFinish();
 }
 
 void OnRevived() {
-    if (IsHost() && g_waiting && (g_pending & 1u)) {
+    if (IsHost() && g_waiting && (g_pending & 1ull)) {
         ++g_counts.finished;
-        g_pending &= ~1u;
+        g_pending &= ~1ull;
         MaybeFinish();
     } else if (IsClient() && g_playing) {
         g_playing = false;
@@ -245,7 +245,7 @@ void OnRevived() {
 
 void OnPeerLeftSlot(int slot) {
     if (!IsHost() || !g_waiting || slot <= 0 || slot >= N::kMaxPeers) return;
-    g_pending &= ~(1u << slot);
+    g_pending &= ~(1ull << slot);
     MaybeFinish();
 }
 

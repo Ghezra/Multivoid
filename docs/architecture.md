@@ -102,8 +102,8 @@ pawn, so animation, IK, footsteps and the held item come from the engine's own s
 Peer traffic runs on GameNetworkingSockets (Valve's UDP library, vendored), encrypted end to end.
 Two topologies share one session code path, chosen in `coop/net/session_start`: a direct listen
 on a port (a LAN, or a forwarded port), and NAT traversal brokered by the master server's
-signaling, with TURN as the fallback. A session seats up to sixteen players, the host included (`kMaxPeers`, in
-`coop/player/slot_count.h`; the host picks 2, 4, 8 or 16); clients talk only to the host, and the host relays what
+signaling, with TURN as the fallback. A session seats up to fifty players, the host included (`kMaxPeers`, in
+`coop/player/slot_count.h`; the host's limit is a slider from 2 to 50); clients talk only to the host, and the host relays what
 the other clients need. A dedicated net thread drives the sockets; the game thread sees pose
 slots and a reliable inbox.
 

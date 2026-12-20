@@ -23,11 +23,11 @@ public:
 
     // [fork] Each slot whose player is in another level (coop/voice/jam_notice): its radio is jammed both ways.
     void SetAway(int slot, bool away) {
-        if (slot < 0 || slot >= 32) return;
-        const uint32_t bit = 1u << slot;
+        if (slot < 0 || slot >= 64) return;
+        const uint64_t bit = 1ull << slot;
         if (away) away_.fetch_or(bit, std::memory_order_relaxed); else away_.fetch_and(~bit, std::memory_order_relaxed);
     }
-    bool Away(int slot) const { return slot >= 0 && slot < 32 && (away_.load(std::memory_order_relaxed) & (1u << slot)) != 0; }
+    bool Away(int slot) const { return slot >= 0 && slot < 64 && (away_.load(std::memory_order_relaxed) & (1ull << slot)) != 0; }
     void ClearAway() { away_.store(0, std::memory_order_relaxed); }
     // A radio frame with a voice in it, sent by or to an away slot: dropped (counted with the jam's drops).
     bool DropsAway(int slot, const VoiceFramePayload& frame) {
@@ -37,8 +37,8 @@ public:
         return true;
     }
     // The receivers an away slot's radio frame must not reach: the away slots, as a mask (radio frames only).
-    uint32_t AwayMaskFor(const VoiceFramePayload& frame) const {
-        return (frame.flags & kVoiceFlagRadio) != 0 ? away_.load(std::memory_order_relaxed) : 0u;
+    uint64_t AwayMaskFor(const VoiceFramePayload& frame) const {
+        return (frame.flags & kVoiceFlagRadio) != 0 ? away_.load(std::memory_order_relaxed) : 0ull;
     }
 
     // Whether the jam drops this frame (one with a voice in it, while the count is above zero); counts the drop.
@@ -54,7 +54,7 @@ private:
     std::atomic<int32_t> count_{0};
     std::atomic<uint32_t> dropped_{0};
     std::atomic<bool> dropsAll_{false};
-    std::atomic<uint32_t> away_{0};
+    std::atomic<uint64_t> away_{0};
 };
 
 }  // namespace coop::net
