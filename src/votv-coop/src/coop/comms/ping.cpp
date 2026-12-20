@@ -135,7 +135,9 @@ bool WorkedConsole(const std::wstring& cls, const FVector& from, const FVector& 
     if (s_off) return false;
     if (cls != L"analogDScreenTest_C" && cls != L"panel_SATconsole_C" && cls != L"panel_radar_C") return false;
     const float dx = at.X - from.X, dy = at.Y - from.Y, dz = at.Z - from.Z;
-    return dx * dx + dy * dy + dz * dz <= kWorkCm * kWorkCm;
+    const float cm = std::sqrt(dx * dx + dy * dy + dz * dz);
+    UE_LOGI("ping: the view ray is on %ls %.0f cm off", cls.c_str(), cm);
+    return cm <= kWorkCm;
 }
 
 // The view ray's first hit, from the camera along its facing. Pawns and physics bodies count, the local body not.

@@ -64,12 +64,14 @@ bool RunDip(void* bucket, void* local, const PF::Verb& verb) {
         return false;
     g_dipRan = false;
     const bool ran = B::CallHandUseLmb(sponge, local);
+    if (g_dipRan && bucket && R::IsLive(bucket)) coop::bucket_sync::PinToHostRow(bucket);
     if (g_dipRan || !bucket || !R::IsLive(bucket)) return ran;
     // The click traces from the player's view as it is now, so a player who looked away from the bucket in the round trip
     // misses it and the dip the host granted never lands. The granted bucket's dipped is run itself, named as the item's
     // own click names it (a mop names no tool), and the item's tail follows when it dips.
     bool dipped = false;
     if (!B::CallDipped(bucket, IsClass(sponge, L"prop_mop_C") ? nullptr : sponge, dipped) || !dipped) return ran;
+    coop::bucket_sync::PinToHostRow(bucket);
     WetLikeClick(sponge, local);
     UE_LOGI("prop_act: this player's dip landed on its bucket without the click's trace (the view left it in the round "
             "trip)");

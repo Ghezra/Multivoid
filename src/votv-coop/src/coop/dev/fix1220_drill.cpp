@@ -21,6 +21,7 @@
 
 #include "ue_wrap/core/log.h"
 #include "ue_wrap/core/reflection.h"
+#include "ue_wrap/core/trace.h"
 #include "ue_wrap/desk/console_desk.h"
 #include "ue_wrap/desk/sat_console.h"
 #include "ue_wrap/engine/engine.h"
@@ -45,8 +46,7 @@ namespace R  = ue_wrap::reflection;
 
 constexpr const char* kHead = "[FIX1220] ";
 constexpr uint64_t kBoundMs = 60000;   // a step to its event; past it the arm says INVALID
-const wchar_t* const kNick = L"NickDrill7";
-const char* const kNickAsked = "[FIX1220] nick asked";
+const char* const kNickAsked = "[FIX1220] nick asked ";
 
 std::vector<std::string> g_arms;
 size_t g_at = 0;
@@ -54,6 +54,8 @@ int g_step = 0;
 uint64_t g_ms = 0;
 uint32_t g_before = 0;
 bool g_listed = false, g_nickSet = false, g_clientDone = false;
+uint64_t g_nickResetAt = 0;
+ue_wrap::FVector g_near{};
 
 uint64_t Now() { return ::GetTickCount64(); }
 
@@ -84,14 +86,16 @@ bool Late() { return Now() - g_ms > kBoundMs; }
 
 // nick: the host's side waits for the client's word, then reads the client's row.
 void HostNick() {
-    if (!DC::SeenHas(kNickAsked)) {
+    std::string want;
+    if (!DC::SeenRestOf(kNickAsked, &want)) {
         if (Late()) Ends(RV::Outcome::Invalid, "the client never said it asked for its new name");
         return;
     }
     const std::wstring got = coop::roster_ledger::Get(1).nick;
+    const std::wstring w(want.begin(), want.end());
     char why[160];
-    std::snprintf(why, sizeof(why), "slot 1's row reads '%ls' (want '%ls')", got.c_str(), kNick);
-    Ends(got == kNick ? RV::Outcome::Pass : RV::Outcome::Fail, why);
+    std::snprintf(why, sizeof(why), "slot 1's row reads '%ls' (want '%ls')", got.c_str(), w.c_str());
+    Ends(got == w ? RV::Outcome::Pass : RV::Outcome::Fail, why);
 }
 
 // water: a 2D sound of a bucket no one holds.
@@ -111,37 +115,33 @@ void HostWater() {
     Ends(after == before + 1 ? RV::Outcome::Pass : RV::Outcome::Fail, why);
 }
 
-// ping_desk: stand 150 cm from the desk, face it, tap Alt. The press is judged by what the ping did with it.
+// ping_desk: stand where the player who reported it stood working the signal desk, face its screens as they did, press the
+// ping key. The press is judged by what the ping did with it.
 void HostPingDesk() {
     void* const me = coop::players::Registry::Get().Local();
-    void* const desk = ue_wrap::console_desk::EnsureResolved() ? ue_wrap::console_desk::Instance() : nullptr;
     const coop::ping::Counts c = coop::ping::GetCounts();
     if (g_step == 0) {
-        ue_wrap::FVector d{}, at{};
-        if (!me || !desk || !E::TryGetActorLocation(desk, d) || !E::TryGetActorLocation(me, at)) {
-            if (Late()) Ends(RV::Outcome::Invalid, "no desk or no local player");
-            return;
-        }
-        const float dx = at.X - d.X, dy = at.Y - d.Y, len = std::sqrt(dx * dx + dy * dy);
-        const float ux = len > 1.f ? dx / len : 1.f, uy = len > 1.f ? dy / len : 0.f;
-        E::SetActorLocation(me, ue_wrap::FVector{d.X + ux * 150.f, d.Y + uy * 150.f, d.Z + 90.f});
-        if (void* const pc = E::GetController(me))
-            E::SetControlRotation(pc, ue_wrap::FRotator{-20.f, std::atan2(-uy, -ux) * 57.29578f, 0.f});
+        if (!me) return;
+        coop::ping::SetKey("0x7C");   // F13: a posted key no game screen takes (a posted Alt reached no ping)
+        // The reporter's pose at the desk (the host's log of Ghezra/Multivoid issue 97), through the game's own teleport
+        // that keeps the clip check's backrooms trip away (a bare move tripped it).
+        coop::teleport_client::ApplyLocally({132.f, 1730.f, 6346.f, 0.f, -112.4f, 0.f});
+        if (void* const pc = E::GetController(me)) E::SetControlRotation(pc, ue_wrap::FRotator{0.f, -112.4f, 0.f});
         g_before = c.sent + c.missed + c.onCooldown;
         g_step = 1;
         g_ms = Now();
         return;
     }
     if (g_step == 1) {
-        if (Now() - g_ms < 1500) return;   // the camera follows the aim (a frame count would do; the drill holds once)
-        coop::dev::game_window::PostKeyDown(VK_MENU);
-        coop::dev::game_window::PostKeyUp(VK_MENU);
+        if (Now() - g_ms < 1500) return;   // the camera follows the pose (a setup wait, not the judged event)
+        coop::dev::game_window::PostKeyDown(VK_F13);
+        coop::dev::game_window::PostKeyUp(VK_F13);
         g_step = 2;
         g_ms = Now();
         return;
     }
     if (c.sent + c.missed + c.onCooldown == g_before) {
-        if (Late()) Ends(RV::Outcome::Invalid, "the Alt tap reached no ping");
+        if (Late()) Ends(RV::Outcome::Invalid, "the key press reached no ping");
         return;
     }
     char why[160];
@@ -166,9 +166,18 @@ void HostSatNear(coop::net::Session* s) {
             if (Late()) Ends(RV::Outcome::Invalid, "no terminal or no SAT console besides ROOT");
             return;
         }
-        if (!coop::teleport_client::OrderToPose(*s, 1, at, ue_wrap::FRotator{0.f, 0.f, 0.f})) return;
-        g_before = coop::sat_console_near::GetCounts().puppetSeen;
+        // First 6 m off, so the step in is a new overlap whatever stood there before.
+        if (!coop::teleport_client::OrderToPose(*s, 1, ue_wrap::FVector{at.X + 600.f, at.Y, at.Z}, ue_wrap::FRotator{})) return;
+        g_near = at;
         g_step = 1;
+        g_ms = Now();
+        return;
+    }
+    if (g_step == 1) {
+        if (Now() - g_ms < 5000) return;   // the client's teleport lands (a setup wait, not the judged event)
+        if (!coop::teleport_client::OrderToPose(*s, 1, g_near, ue_wrap::FRotator{})) return;
+        g_before = coop::sat_console_near::GetCounts().puppetSeen;
+        g_step = 2;
         g_ms = Now();
         return;
     }
@@ -180,7 +189,7 @@ void HostSatNear(coop::net::Session* s) {
     SC::ReadName(term, name);
     char why[160];
     std::snprintf(why, sizeof(why), "after slot 1 stepped up, the host's terminal reads '%ls' (want FIXDRILL)", name.c_str());
-    Ends(name == L"FIXDRILL" ? RV::Outcome::Pass : RV::Outcome::Fail, why);
+    Ends(_wcsicmp(name.c_str(), L"FIXDRILL") == 0 ? RV::Outcome::Pass : RV::Outcome::Fail, why);   // init lowers the name
 }
 
 // sat_note: the host's terminal at a console types a line no command names; its echo and its err must land on that
@@ -224,14 +233,22 @@ void HostTick(coop::net::Session* s) {
 
 // The client's part: the nick arm's rename, once its world is up.
 void ClientTick() {
+    // The ini keeps what a set writes: the name goes back once the host has had the word (a killed run keeps none).
+    if (g_nickSet && g_nickResetAt && Now() >= g_nickResetAt) {
+        coop::config::ResetValue(coop::config_registry::rows::net_nick);
+        g_nickSet = false;
+    }
     if (g_clientDone || !coop::net_pump::HasAnnouncedWorldReady()) return;
     bool nick = false;
     for (const std::string& a : g_arms) nick = nick || a == "nick";
     g_clientDone = true;
     if (!nick) return;
-    coop::config::SetValue(coop::config_registry::rows::net_nick, "NickDrill7");
+    // A name of this run's own: a name the last run left in the ini cannot pass for the rename.
+    const std::string name = "NickDrill" + std::to_string(::GetTickCount64() % 100000);
+    coop::config::SetValue(coop::config_registry::rows::net_nick, name.c_str());
     g_nickSet = true;
-    DC::Say(kNickAsked);
+    g_nickResetAt = Now() + 10000;
+    DC::Say(kNickAsked + name);
     UE_LOGI("%sclient: renamed itself in the session", kHead);
 }
 

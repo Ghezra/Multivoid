@@ -66,6 +66,9 @@ uint32_t MarkDirty(void* actor);
 // it lies beyond this player's reach (3 m, the host's own judge), it is waiting, or the ask could not go.
 bool NoteLocalFill(void* copy);
 
+// CLIENT: after this player's replayed dip, the copy's water is the host's last row again until the dip's own row comes.
+void PinToHostRow(void* copy);
+
 // HOST: a client's BucketFillAsk (coop/dispatch/event_dispatch_prop_drive): water the sender's carried bucket took on its own.
 // The host judges the level by the game's own fill rule on its own copy: upright, in a water volume, up to that water's
 // surface less its bottom point, inside its maxHeight; and the sender's body within reach. A fill is written on the host's
@@ -81,7 +84,7 @@ bool SendRowTo(int slot, void* actor);
 enum class Count : uint8_t {
     RowsSent, JoinRows, RowsApplied, RowsRefused, PinWrites, PlainTicksRefused, ConcreteTicksRefused, ConcreteTicksRan,
     DeleteAlcRefused, RecordsNotAwaited, RecordsOutOfRange, FamilyApplies, FamilyApplyFailures, WireRefused,
-    FillAsked, FillApplied, FillRefused, FillOutOfReach, kCount
+    FillAsked, FillApplied, FillRefused, FillOutOfReach, DipOffRow, kCount
 };
 void Note(Count c);
 uint64_t CountOf(Count c);

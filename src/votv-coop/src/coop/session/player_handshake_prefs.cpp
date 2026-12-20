@@ -575,12 +575,12 @@ bool HandleNickChange(net::Session& session, const net::Session::ReliableMessage
     UE_ASSERT_GAME_THREAD("ledger row nick (HandleNickChange)");
     if (session.role() != net::Role::Host) return true;  // the host answers on the roster row; a client takes none
     if (msg.payloadLen < 2 || static_cast<size_t>(msg.payloadLen) != 2u + msg.payload[1]) {
-        Refuse(msg.senderPeerSlot, "a NickChange of the wrong length");
+        Refuse(kRow, msg.senderPeerSlot, "a NickChange of the wrong length");
         return true;
     }
     const uint8_t describedSlot = msg.payload[0];
     if (describedSlot >= net::kMaxPeers || msg.senderPeerSlot != describedSlot || describedSlot == 0) {
-        Refuse(msg.senderPeerSlot, "a NickChange for a slot not its own");
+        Refuse(kRow, msg.senderPeerSlot, "a NickChange for a slot not its own");
         return true;
     }
     // The trust boundary, as at the Join: the name lands in plates and the chat feed.

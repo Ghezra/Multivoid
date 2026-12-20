@@ -240,7 +240,7 @@ CFG_FLAG(ping_perf, "ping_perf", "dev", false, "VOTVCOOP_PING_PERF",
     "Perf run (EVERY peer): idle, then each player pings 3 m ahead as often as the cooldown lets, then idle; the "
     "host marks the phases with the drill-chat words active and stop once slot 2 is ready.")
 CFG_STRING(fix1220_drill, "fix1220_drill", "dev", "", "VOTVCOOP_FIX1220_DRILL", false,
-    "Drill (BOTH peers): the 2026-12-20 bug arms, a comma list run in order (nick, water, ping_desk, sat_near, sat_note). The host says "
+    "Drill (BOTH peers): the bug-report arms (Ghezra/Multivoid issues 94-101), a comma list run in order (nick, water, ping_desk, sat_near, sat_note). The host says "
     "`rig: VERDICT fix1220_<arm>`. Lines tagged [FIX1220]. Each arm names its red in its own row.")
 CFG_FLAG(ping_console_off, "ping_console_off", "dev", false, "VOTVCOOP_PING_CONSOLE_OFF",
     "Never set in a shipped run: a ping aimed at a console the player works is sent (the fix1220 ping_desk arm's red: "
@@ -254,6 +254,12 @@ CFG_FLAG(sat_near_off, "sat_near_off", "dev", false, "VOTVCOOP_SAT_NEAR_OFF",
 CFG_FLAG(water_sound_off, "water_sound_off", "dev", false, "VOTVCOOP_WATER_SOUND_OFF",
     "Never set in a shipped run: a bucket's and the water devices' 2D sounds stay 2D on every machine (the fix1220 "
     "water_sound arm's red: it must FAIL).")
+CFG_FLAG(dip_pin_off, "dip_pin_off", "dev", false, "VOTVCOOP_DIP_PIN_OFF",
+    "Never set in a shipped run (CLIENT): a replayed dip's drop stays on the bucket copy until the host's row, so the "
+    "copy's water falls twice (the bucket drill dip arm's red: it must FAIL).")
+CFG_FLAG(fill_order_off, "fill_order_off", "dev", false, "VOTVCOOP_FILL_ORDER_OFF",
+    "Never set in a shipped run (CLIENT): a row answering an earlier fill ask reads as a refusal of the last (the "
+    "bucket drill fill arm's red).")
 CFG_FLAG(nick_live_off, "nick_live_off", "dev", false, "VOTVCOOP_NICK_LIVE_OFF",
     "Never set in a shipped run: a rename in a session waits for the next join (the fix1220 nick arm's red: it must "
     "FAIL).")

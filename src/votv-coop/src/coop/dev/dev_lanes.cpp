@@ -59,7 +59,7 @@
 #include "coop/dev/sibling_drill.h"  // [dev] the one-class lanes
 #include "coop/dev/ping_drill.h"  // [dev] a ping shown on both peers
 #include "coop/dev/ping_key_drill.h"  // [dev] the ping key and view ray, pressed
-#include "coop/dev/fix1220_drill.h"  // [dev] the 2026-12-20 bug arms
+#include "coop/dev/fix1220_drill.h"  // [dev] the bug-report arms of issues 94-101
 #include "coop/dev/ping_perf.h"  // [dev] the ping under load, for the perf probe
 #include "coop/dev/holder_drill.h"  // [dev] the own-player items stay on their user
 #include "coop/dev/copy_drill.h"  // [dev] tier-2 classes laid, moved and copied
@@ -667,7 +667,7 @@ void TickDrills(coop::net::Session& session) {
     coop::dev::sibling_drill::Tick(&session);  // [dev] the one-class lanes' drill (a latched read when off)
     coop::dev::ping_drill::Tick(&session);  // [dev] the ping drill (a latched read when off)
     coop::dev::ping_key_drill::Tick(&session);  // [dev] the ping key drill (a latched read when off)
-    coop::dev::fix1220_drill::Tick(&session);   // [dev] the 2026-12-20 bug arms (a latched read when off)
+    coop::dev::fix1220_drill::Tick(&session);   // [dev] the bug-report arms of issues 94-101 (a latched read when off)
     coop::dev::ping_perf::Tick(&session);  // [dev] the ping perf run (a latched read when off)
     coop::dev::holder_drill::Tick(&session);  // [dev] the holder drill (a latched read when off)
     coop::dev::copy_drill::Tick(&session);  // [dev] the copy drill (a latched read when off)

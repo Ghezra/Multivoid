@@ -35,7 +35,7 @@ const wchar_t* const kWaterClasses[] = {
 
 coop::net::Session* g_session = nullptr;
 bool g_installed = false;
-int32_t g_offSound = -1, g_offVolume = -1, g_offPitch = -1;
+int32_t g_offSound = -1, g_offVolume = -1, g_offPitch = -1, g_offWco = -1;
 std::unordered_map<void*, bool> g_isWater;  // by class: read once, a pointer compare after
 Counts g_counts{};
 
@@ -55,8 +55,12 @@ void* Attenuation() {
     return s_att;
 }
 
-sg::Verdict OnSound2DPre(void* /*context*/, void* source, const uint8_t* parms) {
-    if (!g_session || !g_session->running() || !g_session->connected() || !source || !parms) return sg::Verdict::Run;
+sg::Verdict OnSound2DPre(void* /*context*/, void* /*source*/, const uint8_t* parms) {
+    if (!g_session || !g_session->running() || !g_session->connected() || !parms) return sg::Verdict::Run;
+    // The item is the call's world context: every water item passes Self.
+    void* source = nullptr;
+    std::memcpy(&source, parms + g_offWco, sizeof(source));
+    if (!source) return sg::Verdict::Run;
     if (!R::IsLive(source) || !IsWater(source)) return sg::Verdict::Run;
     // water_sound_off, the bucket sound arm's red: every water sound stays 2D, as before.
     static const bool s_off = coop::config::ResolveFlag(coop::config_registry::rows::water_sound_off);
@@ -91,7 +95,8 @@ void Install(coop::net::Session* session) {
     g_offSound = R::FindParamOffset(fn.Fn(), L"Sound");
     g_offVolume = R::FindParamOffset(fn.Fn(), L"VolumeMultiplier");
     g_offPitch = R::FindParamOffset(fn.Fn(), L"PitchMultiplier");
-    if (g_offSound < 0 || g_offVolume < 0 || g_offPitch < 0 ||
+    g_offWco = R::FindParamOffset(fn.Fn(), L"WorldContextObject");
+    if (g_offSound < 0 || g_offVolume < 0 || g_offPitch < 0 || g_offWco < 0 ||
         !ue_wrap::ufunction_hook::InstallPreHook(fn, &OnSound2DPre, /*armed=*/true)) {
         UE_LOGE("water_sound: no pre hook on PlaySound2D (offsets %d/%d/%d) -- a bucket's sounds stay 2D for everyone",
                 g_offSound, g_offVolume, g_offPitch);

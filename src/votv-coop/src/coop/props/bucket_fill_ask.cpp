@@ -79,6 +79,8 @@ constexpr uint64_t kRefusedWaitMaxMs = 8000;
 // CLIENT: the ask of each element waiting on the host's answer -- its row, whether it took the fill or refused it.
 struct FillAsk {
     float level = 0.f;          // the level asked
+    float earlier[8] = {};      // the levels of the asks before it still owed an answer (the newest last)
+    int nEarlier = 0;
     uint64_t sentMs = 0;
     bool open = false;          // waiting on its answer
     bool givenUp = false;       // no answer came: the host's row is written until the next row comes
@@ -194,6 +196,16 @@ void FillAnswered(uint32_t eid, float level) {
     if (it == g_fillAsked.end()) return;
     FillAsk& ask = it->second;
     if (!ask.open && !ask.givenUp) return;
+    // A bucket held in water rises every tick and asks at each rise, so the rows of the first asks come back while the last
+    // is still owed: a row at an earlier ask's level is that ask's answer, not a refusal of the last (Ghezra/Multivoid issue
+    // 102: read as a refusal, it put the water back and held every ask for a second, so a fill took a random amount).
+    static const bool s_off = coop::config::ResolveFlag(coop::config_registry::rows::fill_order_off);  // the red
+    for (int i = 0; !s_off && ask.open && i < ask.nEarlier; ++i) {
+        if (std::fabs(level - ask.earlier[i]) > kFillEps) continue;
+        ask.nEarlier -= i + 1;
+        std::memmove(ask.earlier, ask.earlier + i + 1, sizeof(float) * static_cast<size_t>(ask.nEarlier));
+        return;
+    }
     if (level + kFillEps < ask.level) {
         ask.waitMs = ask.waitMs ? (std::min)(ask.waitMs * 2, kRefusedWaitMaxMs) : kRefusedWaitMs;
         ask.waitUntil = Now() + ask.waitMs;
@@ -246,6 +258,12 @@ bool NoteLocalFill(void* copy) {
     p.level = now.height;
     if (!s->SendReliable(N::ReliableKind::BucketFillAsk, &p, sizeof(p))) return false;
     FillAsk& ask = g_fillAsked[eid];
+    if (ask.open) {   // the ask before it is still owed its answer
+        if (ask.nEarlier == 8) std::memmove(ask.earlier, ask.earlier + 1, sizeof(float) * 7), --ask.nEarlier;
+        ask.earlier[ask.nEarlier++] = ask.level;
+    } else {
+        ask.nEarlier = 0;
+    }
     ask.level = now.height;
     ask.sentMs = t;
     ask.open = true;
