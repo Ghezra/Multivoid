@@ -25,8 +25,8 @@ namespace DC = coop::dev::drill_chat;
 
 // VOTVCOOP_ENTITY_PROBE=crateshake: issue 98's heap of items a client disturbs. HOST, once slot 1 lives, every 45 s from
 // t = 50 s: thirty metal scraps dropped tangled on each other 2 m before slot 1's puppet, and one more beside slot 1
-// ("[CRATE] spare <eid>"). Slot 1, 8 s after it sees them: the spare into its hand, a turn to the heap, a throw at it
-// ("[CRATE] c drop <round>"). From that word each peer follows every scrap for 20 s; one still moving (over 10 cm of path)
+// (the word "spare <eid>"). Slot 1, 8 s after it sees them: the spare into its hand, a turn to the heap, a throw at it
+// (the word "c drop <round>"). From that word each peer follows every scrap for 20 s; one still moving (over 10 cm of path)
 // from 6 s on is a mover. Slot 1 says its count; the host logs both, each scrap's place at the end (eid keyed, for the
 // offset), and after three rounds `rig: VERDICT crateshake`: PASS when no round had a mover on either peer. Run at
 // 200 ms (VOTVCOOP_NET_FAKELAG_MS=100 on every peer). Red: VOTVCOOP_CLIENT_PARK_REST=0 on every peer.
