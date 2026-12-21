@@ -8,6 +8,8 @@
 >
 > Every player in a game needs this same build: a fork build and an official build can't share a game.
 >
+> **Online services start on** in this build, so the server list, join codes and the relay work at once. To keep Multivoid from contacting any server, turn off **Settings > Multiplayer: General > Online services**.
+>
 > ### Moving over from the official build
 >
 > This build lives in a mod folder of its own, so it starts with a new player identity and no stored players. To keep yours, copy them across from your official install **with the game closed**.

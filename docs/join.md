@@ -20,7 +20,7 @@ so one stands and not two (`coop/world/world_actor_mirror`; `[V]`, `auditleft`).
 
 ### 1. Connect and admission
 
-The server list is asked only with Online services on (Settings > Multiplayer: General, off by default): with
+The server list is asked only with Online services on (Settings > Multiplayer: General, on by default in the fork build): with
 it off the Public tab says so and asks nothing, a join that needs our relay is refused (`MV-J34`), and
 Join by IP still dials the address typed (`coop/net/online_services`). Join by code also uses the server list, so it needs Online services.
 
