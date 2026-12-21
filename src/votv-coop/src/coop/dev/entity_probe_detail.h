@@ -537,6 +537,8 @@ void ContendStep(coop::net::Session& session, bool host, uint64_t t);
 void WalkPushStep(coop::net::Session& session, bool host, uint64_t t);
 bool StackGrabMode();
 void StackGrabStep(coop::net::Session& session, bool host, uint64_t t);
+bool CrateShakeMode();
+void CrateShakeStep(coop::net::Session& session, bool host, uint64_t t);
 void PileWatchStep(coop::net::Session& session, bool host, uint64_t t);
 void PileFallStep(coop::net::Session& session, bool host, uint64_t t);
 void ParkRestStep(coop::net::Session& session, bool host, uint64_t t);

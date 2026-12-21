@@ -90,6 +90,7 @@ list(APPEND VOTVCOOP_DEV_SOURCES
     src/coop/dev/entity_probe_23.cpp
     src/coop/dev/entity_probe_24.cpp
     src/coop/dev/entity_probe_25.cpp
+    src/coop/dev/entity_probe_crate.cpp
     src/coop/dev/entity_probe_26.cpp
     src/coop/dev/entity_probe_27.cpp
     src/coop/dev/entity_probe_28.cpp

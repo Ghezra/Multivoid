@@ -427,6 +427,10 @@ void Tick(coop::net::Session* session) {
         WalkPushStep(*session, host, t);
         return;
     }
+    if (CrateShakeMode()) {
+        CrateShakeStep(*session, host, t);
+        return;
+    }
     if (StackGrabMode()) {
         StackGrabStep(*session, host, t);
         return;

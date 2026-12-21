@@ -474,9 +474,11 @@ CFG_FLAG(coast_fallback_off, "coast_fallback_off", "dev", false, "VOTVCOOP_COAST
 CFG_FLAG(impact_far_off, "impact_far_off", "dev", false, "VOTVCOOP_IMPACT_FAR_OFF",
     "Developer red: the host plays and sends a prop's impact only within its own camera's 85 m, as the game does; a box "
     "landing beside a client far from the host is then silent there (coop/world/sound_relay).")
-CFG_FLAG(client_park_rest, "client_park_rest", "dev", false, "VOTVCOOP_CLIENT_PARK_REST",
-    "Phase 1 of the host physics model (BOTH peers set it alike): a client's copy of a resting prop is parked at the host's pose "
-    "with no physics of its own, and a client's puppet's touch on the host is a push the host streams (coop/props/prop_rest_park).")
+CFG_FLAG(client_park_rest, "client_park_rest", "dev", true, "VOTVCOOP_CLIENT_PARK_REST",
+    "The host physics model (BOTH peers set it alike): a client's copy of a resting prop is parked at the host's pose with no "
+    "physics of its own, and a client's puppet's touch on the host is a push the host streams (coop/props/prop_rest_park). "
+    "Off is the developer red: copies run their own physics at rest, so a heap a client disturbs keeps knocking itself apart "
+    "there as the host's rows put each copy back (entity_probe crateshake).")
 CFG_FLAG(drive_buffer_off, "drive_buffer_off", "dev", false, "VOTVCOOP_DRIVE_BUFFER_OFF",
     "Developer red: a host-streamed prop's copy follows the rows by their arrival, one row's gap behind, as before; a fast "
     "prop's copy then stops and jumps as rows bunch (coop/props/prop_drive_stream).")
