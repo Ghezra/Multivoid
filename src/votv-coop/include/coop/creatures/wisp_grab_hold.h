@@ -25,8 +25,8 @@ namespace coop::wisp_grab_hold {
 void EngageSelf(uint32_t wispEid, uint32_t killDelayMs);
 
 // HOST/THIRD peer: hold the puppet of `victimSlot` at wisp `wispEid`'s 'playerGrab'
-// socket until the wisp or the puppet goes away. Idempotent per (slot). Game thread.
-void EngagePuppet(uint32_t wispEid, uint8_t victimSlot);
+// socket for `holdMs`, or until the wisp or the puppet goes away. Idempotent per (slot). Game thread.
+void EngagePuppet(uint32_t wispEid, uint8_t victimSlot, uint32_t holdMs);
 
 // VICTIM peer: undo the self grab (detach + restore movement/camera flags). Called by
 // wisp_tear_mirror right before the ragdoll death fires, and by OnDisconnect (a

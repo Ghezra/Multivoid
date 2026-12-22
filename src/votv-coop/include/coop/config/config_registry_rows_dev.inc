@@ -866,6 +866,12 @@ CFG_FLAG(hunt_nest_off, "hunt_nest_off", "dev", false, "VOTVCOOP_HUNT_NEST_OFF",
 CFG_FLAG(krampus_fireball_off, "krampus_fireball_off", "dev", false, "VOTVCOOP_KRAMPUS_FIREBALL_OFF",
     "Developer red arm of the entity probe's krampusfire mode: never set. A Krampus's fireballs are left out of the "
     "catch and stay on the host, as before.")
+CFG_FLAG(wisp_answer_off, "wisp_answer_off", "dev", false, "VOTVCOOP_WISP_ANSWER_OFF",
+    "Developer red (host): the killer wisp's reach question about the host is not answered while it hunts a client, so it "
+    "grabs the host who stands near (entity_probe wisphunt).")
+CFG_FLAG(wisp_move_off, "wisp_move_off", "dev", false, "VOTVCOOP_WISP_MOVE_OFF",
+    "Developer red (host): a killer wisp's picked target is written and not walked to, so it stands where its last walk "
+    "ended (entity_probe wisphunt).")
 CFG_FLAG(wisp_zap_off, "wisp_zap_off", "dev", false, "VOTVCOOP_WISP_ZAP_OFF",
     "Developer red arm of the entity probe's wispzap mode: never set. The host's Thunder Wisp zaps are not sent, so a "
     "client sees no beam or thunder, as before.")

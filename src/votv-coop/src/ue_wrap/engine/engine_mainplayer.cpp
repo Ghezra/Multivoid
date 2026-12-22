@@ -702,14 +702,6 @@ bool ResolveCanRagdoll(void* mainPlayer, uint8_t*& byteOut, uint8_t& maskOut) {
 }
 }  // namespace
 
-bool SetMainPlayerCanRagdoll(void* mainPlayer, bool allowed) {
-    if (!mainPlayer || !R::IsLive(mainPlayer)) return false;
-    uint8_t* p = nullptr; uint8_t mask = 0;
-    if (!ResolveCanRagdoll(mainPlayer, p, mask)) return false;
-    if (allowed) *p |= mask; else *p &= static_cast<uint8_t>(~mask);
-    return true;
-}
-
 bool ReadMainPlayerCanRagdoll(void* mainPlayer, bool& allowed) {
     if (!mainPlayer || !R::IsLive(mainPlayer)) return false;
     uint8_t* p = nullptr; uint8_t mask = 0;

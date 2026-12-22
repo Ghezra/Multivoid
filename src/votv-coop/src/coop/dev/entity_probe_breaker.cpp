@@ -76,38 +76,14 @@ void ClientStep(coop::net::Session& session, void* me, uint64_t t) {
     static void* s_toggle = nullptr;
     static ue_wrap::FVector s_from{};   // where this client stood before its walk to the PC
     static std::shared_ptr<coop::director::BackgroundWalk> s_walk;
-    static const int kSeq[] = {8};
     if (s_step == 0) {
-        if (t < 40000u) return;
-        ue_wrap::laptop::EnsureResolved();
-        void* const laptop = ue_wrap::laptop::Instance();
-        const int32_t off = laptop ? R::FindPropertyOffset(R::ClassOf(laptop), L"Box") : -1;
-        void* const box = off >= 0 ? *reinterpret_cast<void* const*>(static_cast<const char*>(laptop) + off) : nullptr;
-        if (!box || !R::IsLive(box)) return;
-        const ue_wrap::FVector c = ue_wrap::engine::GetComponentLocation(box);
-        // The Box's own floor: the holder's ring is at the player's height, a floor above the rig's PC.
-        const ue_wrap::FVector at{c.X + 12.f, c.Y, c.Z + 18.f};
-        E::TryGetActorLocation(me, s_from);
-        s_walk = coop::director::StartBackgroundWalk(at, 30.f, 60);
-        UE_LOGI("[BRK] client: a walk to the laptop's Box floor (%.0f,%.0f,%.0f)", at.X, at.Y, at.Z);
-        s_at = t;
-        s_step = 10;
-    } else if (s_step == 10) {
-        if (s_walk && s_walk->state.load() == 0 && t < s_at + 70000u) return;
-        s_walk.reset();
-        ue_wrap::FVector now{};
-        E::TryGetActorLocation(me, now);
-        UE_LOGI("[BRK] client: at (%.0f,%.0f,%.0f) after the placement", now.X, now.Y, now.Z);
-        LS::HolderStart(kSeq, 1, -1);
-        s_step = 1;
-    } else if (s_step == 1) {
-        LS::HolderTick(&session);
-        if (LS::Done()) {   // the holder abandoned: said by laptop_tab_drill, ended here
+        if (t < 40000u) E::TryGetActorLocation(me, s_from);
+        const int in = EnterPcOn(session, me, t, 8);
+        if (in < 0) {
             UE_LOGI("rig: VERDICT breaker INVALID -- the client did not enter the PC");
             s_step = 9;
-            return;
         }
-        if (!LS::HolderDone()) return;
+        if (in <= 0) return;
         s_toggle = Toggle();
         const uint8_t before = Bits();
         bool ran = false;
@@ -148,20 +124,12 @@ void ClientStep(coop::net::Session& session, void* me, uint64_t t) {
 
 void HostStep(void* me, uint64_t t) {
     static int s_step = 0;
-    static bool s_lit = false;
     static int s_dark = 0;
     static uint64_t s_pressedAt = 0;
-    if (!s_lit && t >= 20000u && PC::EnsureResolved() && PC::Panel()) {   // the PC runs on the light breaker: on, by the host's own lever, if the save has it off
-        s_lit = true;
-        void* const p = PC::Panel();
-        const bool on = (Bits() >> kLightBit) & 1u;
-        bool lit = on || PC::PressLever(p, me, kLightBit);
-        if (!lit && p) lit = PC::WritePress(p, static_cast<uint8_t>(Bits() | (1u << kLightBit))) && PC::ButtonsVisibility(p);
-        UE_LOGI("[BRK] host: the light breaker %s", on ? "is on" : lit ? "put on" : "NOT on");
-    }
     static uint64_t s_next = 0;
     static unsigned s_before = 0;
     std::string rest;
+    PowerThePc(me, t);
     if (s_step == 0 && DC::SeenRestOf("[BRK] c pressed ", &rest)) {
         std::sscanf(rest.c_str(), "%u", &s_before);
         s_pressedAt = t;
@@ -192,6 +160,46 @@ void HostStep(void* me, uint64_t t) {
 }
 
 }  // namespace
+
+void PowerThePc(void* me, uint64_t t) {
+    static bool s_lit = false;
+    if (s_lit || t < 20000u || !PC::EnsureResolved() || !PC::Panel()) return;
+    s_lit = true;
+    void* const p = PC::Panel();
+    const bool on = (Bits() >> kLightBit) & 1u;
+    bool lit = on || PC::PressLever(p, me, kLightBit);
+    if (!lit) lit = PC::WritePress(p, static_cast<uint8_t>(Bits() | (1u << kLightBit))) && PC::ButtonsVisibility(p);
+    UE_LOGI("[PC] host: the light breaker, which powers the PC, %s", on ? "is on" : lit ? "put on" : "NOT on");
+}
+
+int EnterPcOn(coop::net::Session& session, void* me, uint64_t t, int tab) {
+    static int s_step = 0;
+    static uint64_t s_at = 0;
+    static std::shared_ptr<coop::director::BackgroundWalk> s_walk;
+    if (s_step == 0) {
+        if (t < 40000u) return 0;
+        ue_wrap::laptop::EnsureResolved();
+        void* const laptop = ue_wrap::laptop::Instance();
+        const int32_t off = laptop ? R::FindPropertyOffset(R::ClassOf(laptop), L"Box") : -1;
+        void* const box = off >= 0 ? *reinterpret_cast<void* const*>(static_cast<const char*>(laptop) + off) : nullptr;
+        if (!box || !R::IsLive(box)) return 0;
+        // The Box's own floor: the holder's ring is at the player's height, a floor above the rig's PC.
+        const ue_wrap::FVector c = ue_wrap::engine::GetComponentLocation(box);
+        s_walk = coop::director::StartBackgroundWalk(ue_wrap::FVector{c.X + 12.f, c.Y, c.Z + 18.f}, 30.f, 60);
+        s_at = t;
+        s_step = 1;
+    } else if (s_step == 1) {
+        if (s_walk && s_walk->state.load() == 0 && t < s_at + 70000u) return 0;
+        s_walk.reset();
+        LS::HolderStart(&tab, 1, -1);
+        s_step = 2;
+    } else if (s_step == 2) {
+        LS::HolderTick(&session);
+        if (LS::Done()) return -1;   // the holder abandoned: said by laptop_tab_drill
+        if (LS::HolderDone()) s_step = 3;
+    }
+    return s_step == 3 ? 1 : 0;
+}
 
 void BreakerStep(coop::net::Session& session, bool host, uint64_t t) {
     auto& reg = coop::players::Registry::Get();

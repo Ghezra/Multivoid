@@ -6200,8 +6200,8 @@ struct CrematorHitPayload {
 static_assert(sizeof(CrematorHitPayload) == 40, "CrematorHitPayload must be 40 bytes");
 static_assert(sizeof(CrematorHitPayload) <= 256 - 20 - 8, "CrematorHitPayload must fit in one reliable datagram");
 
-// WispGrab, host to one victim: the host's wisp is grabbing this client's puppet; the host
-// neutralized its own false grab and tells the victim to ragdoll-die after a fixed delay. The
+// WispGrab, host to one victim: the host's wisp is grabbing this client's puppet, and the host
+// tells the victim to ragdoll-die after a fixed delay. The
 // receiver requires slot 0 as sender and its own element id as victim.
 struct WispGrabPayload {
     uint32_t victimElementId;  // the addressed peer's Player Element id (self-verify == own)
@@ -6212,13 +6212,14 @@ static_assert(sizeof(WispGrabPayload) == 12, "WispGrabPayload must be exactly 12
 static_assert(sizeof(WispGrabPayload) <= 256 - 20 - 8,
               "WispGrabPayload must fit in one reliable datagram");
 
-// WispTear, host to all: play the tear on the local wisp mirror and attach the victim's puppet to
-// its grab socket; on the victim's own machine there is no self-puppet.
+// WispTear, host to all: play the tear on the local wisp mirror and hold the victim's puppet at
+// its grab socket for holdMs, after which the wisp hunts on; on the victim's own machine there is no self-puppet.
 struct WispTearPayload {
     uint32_t wispElementId;    // the killerwisp NPC Element id -> resolve the local mirror
     uint32_t victimSlot;       // cross-peer Registry slot of the victim (whose puppet to hold)
+    uint32_t holdMs;           // how long it is held, the victim's killDelayMs
 };
-static_assert(sizeof(WispTearPayload) == 8, "WispTearPayload must be exactly 8 bytes");
+static_assert(sizeof(WispTearPayload) == 12, "WispTearPayload must be exactly 12 bytes");
 static_assert(sizeof(WispTearPayload) <= 256 - 20 - 8,
               "WispTearPayload must fit in one reliable datagram");
 

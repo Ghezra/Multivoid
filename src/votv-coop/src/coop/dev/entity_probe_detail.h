@@ -538,6 +538,14 @@ void WalkPushStep(coop::net::Session& session, bool host, uint64_t t);
 bool StackGrabMode();
 void StackGrabStep(coop::net::Session& session, bool host, uint64_t t);
 bool CrateShakeMode();
+bool CamTurnMode();
+void CamTurnStep(coop::net::Session& session, bool host, uint64_t t);
+// HOST: the light breaker on from 20 s, which powers the base PC. CLIENT: from 40 s the walk to the PC and its enter on page
+// `tab`: 0 under way, 1 in, -1 refused. In entity_probe_breaker.cpp.
+void PowerThePc(void* me, uint64_t t);
+int EnterPcOn(coop::net::Session& session, void* me, uint64_t t, int tab);
+bool WispHuntMode();
+void WispHuntStep(coop::net::Session& session, bool host, uint64_t t);
 bool BreakerMode();
 void BreakerStep(coop::net::Session& session, bool host, uint64_t t);
 bool NailHammerMode();

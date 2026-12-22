@@ -89,7 +89,8 @@ void OnWispTear(const coop::net::WispTearPayload& p) {
     // directly).
     const uint8_t mySlot = coop::players::Registry::Get().LocalPeerId();
     if (static_cast<uint8_t>(p.victimSlot) != mySlot)
-        coop::wisp_grab_hold::EngagePuppet(p.wispElementId, static_cast<uint8_t>(p.victimSlot));
+        coop::wisp_grab_hold::EngagePuppet(p.wispElementId, static_cast<uint8_t>(p.victimSlot),
+                                           p.holdMs > 8000u ? 8000u : p.holdMs);   // as OnWispGrab bounds the delay
 }
 
 void Tick() {
