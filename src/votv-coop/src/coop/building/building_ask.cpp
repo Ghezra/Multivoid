@@ -14,6 +14,7 @@
 #include "coop/building/building_ask.h"
 
 #include "coop/building/building_inert.h"
+#include "coop/building/building_join.h"  // DestroyPiece: a nail gone with no drop
 #include "coop/building/building_state.h"
 #include "coop/config/config.h"
 #include "coop/config/config_registry.h"
@@ -309,6 +310,12 @@ BI::AskAnswer OnAct(BI::AskAct act, const SG::Call& c) {
     return BI::AskAnswer::None;
 }
 
+// [dev] nail_ask_old, the nailhammer drill's red: a client's own nail goes with its drop, and the host ends a nail with one end.
+bool OldNailAsk() {
+    static const bool s_old = coop::config::ResolveFlag(coop::config_registry::rows::nail_ask_old);
+    return s_old;
+}
+
 // CLIENT: a new nail of this peer's own tool -- no element names it -- ties nothing here (patterns #4): its nailNail or
 // attach is cancelled, its class, transform and length go to the host, which makes it and traces its ends itself, and it
 // ends here. A host copy (it has an element) runs as upstream's lane has it.
@@ -325,9 +332,13 @@ SG::Verdict OnNailMakePre(const SG::Call& c) {
     if (const int32_t off = g_failOff.Of(c.function); off >= 0)
         if (uint8_t* out = SG::OutParamPtr(c, off)) *out = 0;
     Send(k, "a nail this player's tool made");
+    // Gone with its drop suppressed: nail_C's ReceiveDestroyed spawns its naildrop, which here was a loose nail beside the
+    // host's own (a hammer's nail popped off and doubled).
     void* const nail = c.object;
     ue_wrap::game_thread::Post([nail] {
-        if (R::IsLive(nail)) E::DestroyActor(nail);
+        if (!R::IsLive(nail)) return;
+        if (OldNailAsk() || coop::building_join::DestroyPiece(nail) == coop::building_join::Destroy::WatchDead)
+            E::DestroyActor(nail);
     });
     return SG::Verdict::Cancel;
 }
@@ -510,8 +521,11 @@ N::Served DoNail(uint8_t slot, const Ask& k) {
         f.Set<bool>(L"a", false);
         if (ue_wrap::Call(nail, f)) fail = f.Get<bool>(L"fail");
     }
-    if (fail || !R::IsLive(nail)) {
-        if (R::IsLive(nail)) E::DestroyActor(nail);
+    // A nail that hit nothing destroyed itself (its drop is the game's). One that is still here is stuck in what it hit, though
+    // `fail` says it found no second end (a hammer's nail into bare floor or a wall): the game keeps it so, and so does this.
+    if (!R::IsLive(nail)) return Refuse(slot, "a nail that held nothing");
+    if (fail && OldNailAsk()) {
+        E::DestroyActor(nail);
         return Refuse(slot, "a nail that held nothing");
     }
     void* a = nullptr;

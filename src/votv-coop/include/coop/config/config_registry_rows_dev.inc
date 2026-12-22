@@ -488,6 +488,9 @@ CFG_INT(drive_buffer_ms, "drive_buffer_ms", "dev", 60, 0, 500, "VOTVCOOP_DRIVE_B
 CFG_FLAG(nail_guard_off, "nail_guard_off", "dev", false, "VOTVCOOP_NAIL_GUARD_OFF",
     "Developer red: no peer reads a nail as pinning a prop to the world, so a client's grab and push of one are taken, "
     "and the host takes a client's nail into a prop that is held or moving (entity_probe pinned's and nailheld's red).")
+CFG_FLAG(nail_ask_old, "nail_ask_old", "dev", false, "VOTVCOOP_NAIL_ASK_OLD",
+    "Developer red: a client's own nail is destroyed with its drop, so a loose nail lands beside the host's, and the host "
+    "destroys a nail stuck in one surface (entity_probe nailhammer's red).")
 CFG_FLAG(container_birth_skip_slice, "container_birth_skip_slice", "dev", false, "VOTVCOOP_CONTAINER_BIRTH_SKIP_SLICE",
     "Developer: a container this client throws sends no contents slice (the throw drill's red and gone).")
 CFG_STRING(fall_drill, "fall_drill", "dev", "", "VOTVCOOP_FALL_DRILL", false,
