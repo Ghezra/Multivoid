@@ -3692,6 +3692,11 @@ msgstr "规则属于某个世界，而现在没有打开任何世界。"
 msgid "The rules could not be read from the game."
 msgstr "无法从游戏读取规则。"
 
+#: src/coop/items/player_inventory_sync.cpp
+#, c-format
+msgid "The saved items of %1$s could not be read, so they start again. The old file is kept in the Multivoid folder."
+msgstr ""
+
 #: src/coop/net/end_reason.cpp
 #, fuzzy
 msgid "The server is full."
@@ -4362,6 +4367,10 @@ msgstr "你从那里看不到那个"
 #, fuzzy
 msgid "You cannot draw on this board from here."
 msgstr "你在这里不能在这块板子上画画。"
+
+#: src/coop/items/player_inventory_sync.cpp
+msgid "You carry more than the host can save. Put some items down, or your newest items are lost when you leave."
+msgstr ""
 
 #: src/coop/world/bury/bury_dig_client.cpp
 #, fuzzy

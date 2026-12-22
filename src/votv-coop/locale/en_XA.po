@@ -2437,6 +2437,10 @@ msgstr "[[The rules belong to a world, and none is open.]]"
 msgid "The rules could not be read from the game."
 msgstr "[[The rules could not be read from the game.]]"
 
+#, c-format
+msgid "The saved items of %1$s could not be read, so they start again. The old file is kept in the Multivoid folder."
+msgstr "[[The saved items of %1$s could not be read, so they start again. The old file is kept in the Multivoid folder.]]"
+
 msgid "The server is full."
 msgstr "[[The server is full.]]"
 
@@ -2864,6 +2868,9 @@ msgstr "[[You can't see that from there]]"
 
 msgid "You cannot draw on this board from here."
 msgstr "[[You cannot draw on this board from here.]]"
+
+msgid "You carry more than the host can save. Put some items down, or your newest items are lost when you leave."
+msgstr "[[You carry more than the host can save. Put some items down, or your newest items are lost when you leave.]]"
 
 msgid "You have dug too many holes already."
 msgstr "[[You have dug too many holes already.]]"

@@ -398,7 +398,9 @@ and otherwise go every 30 seconds. The host holds the newest profile of every pl
 world lives, so a rejoin gets back what the player left with, and writes the profiles to disk only with its own world
 save (`coop/player/player_profile_store`): a pocketed item has left the world and entered the profile, so a stored
 profile newer than the saved world would hold that item twice after a host restart, and an older one would lose it. A
-host that quits without saving takes its players' profiles back to its last save together with its world. The copy that
+host that quits without saving takes its players' profiles back to its last save together with its world. A stored
+profile that does not read is renamed to `<name>.unread-<time>`, its player starts again with the starter kit, and the
+host is told. The copy that
 is written is the one taken when the game gathered the world into its save object, which during a game event is not the
 moment of the save (see [join.md](join.md), the save transfer). The profiles are keyed by the file the world is in: they
 stand under `coop_players/<save slot>/` in the mod's own folder (`Mods\Multivoid`), and one world is written under more
