@@ -538,6 +538,8 @@ void WalkPushStep(coop::net::Session& session, bool host, uint64_t t);
 bool StackGrabMode();
 void StackGrabStep(coop::net::Session& session, bool host, uint64_t t);
 bool CrateShakeMode();
+bool BreakerMode();
+void BreakerStep(coop::net::Session& session, bool host, uint64_t t);
 bool NailHammerMode();
 void NailHammerStep(coop::net::Session& session, bool host, uint64_t t);
 bool NailGroundMode();

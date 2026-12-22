@@ -1234,6 +1234,7 @@ inline constexpr RefFn kRefFns[] = {
     {L"ufodropper_c", L"receivebeginplay", L"ufodropper_c.receivebeginplay", 0x6a2d5d90ab51fa2dull, 0x14ac73a6d7f96b7cull},
     {L"ufodropper_c", L"timeline_0__drop__eventfunc", L"ufodropper_c.timeline_0__drop__eventfunc", 0x6a2d5d90ab51fa2dull, 0x08ac9226fb41e1c8ull},
     {L"ufodropper_c", L"timeline_0__finishedfunc", L"ufodropper_c.timeline_0__finishedfunc", 0x6a2d5d90ab51fa2dull, 0x2691cda34ef05c62ull},
+    {L"ui_breakercomp_c", L"bndevt__ui_breakercomp_button_toggle_k2node_componentboundevent_0_onbuttonclickedevent__delegatesignature", L"ui_breakercomp_c.bndevt__ui_breakercomp_button_toggle_k2node_componentboundevent_0_onbuttonclickedevent__delegatesignature", 0x6a2d5d90ab51fa2dull, 0xc68b4c524f7c29d8ull},
     {L"ui_breakercomp_c", L"executeubergraph_ui_breakercomp", L"ui_breakercomp_c.executeubergraph_ui_breakercomp", 0xd3c93c9d2749b427ull, 0x25d3c9c8f915adeeull},
     {L"ui_console_c", L"calibrattedish", L"ui_console_c.calibrattedish", 0xa597f7ee4f8fac28ull, 0x2881f069ec627a5aull},
     {L"ui_console_c", L"enter", L"ui_console_c.enter", 0x6a2d5d90ab51fa2dull, 0x9e2d35ef5a7572bbull},

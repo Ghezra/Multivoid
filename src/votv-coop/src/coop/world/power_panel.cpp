@@ -45,6 +45,9 @@ constexpr uint8_t kCalcBit = 0x08;       // press_calc: the virus lockout's end 
 constexpr uint8_t kFlagPage = 0x01;      // a press: the laptop's breaker page pressed it
 constexpr uint8_t kFlagDisabled = 0x01;  // the canonical: the panel is disabled
 constexpr uint8_t kNoSlot = 0xFF;
+// How long a page click the host judged in reach covers the flip that ends its wait: the game's wait is 25 s at most,
+// and the rest is the link's and a slow frame's.
+constexpr uint64_t kClickMs = 40000;
 // A lever is pressed within the look-at trace and the breaker page at its terminal: twice the default armLength,
 // the door and keypad lanes' reach, which coop/element/intent_authority pads with the target's bounds and the
 // puppet's lag.
@@ -65,6 +68,7 @@ std::atomic<coop::net::Session*> g_session{nullptr};
 // can load the class anew and put another function at a recorded address.
 ue_wrap::CachedObjRef g_leverFn;
 ue_wrap::CachedObjRef g_pageFn;
+ue_wrap::reflection::InstanceOffset g_rowIndex{L"index"};  // ui_breakerComp.index: which breaker the row switches
 // What the panel's breakers were as each press body began, so the seam can tell what the press flipped.
 uint8_t g_leverSnap = 0;
 uint8_t g_pageSnap = 0;
@@ -93,6 +97,7 @@ uint8_t g_takingFor = 0;          // the slot whose press the host's lever is ru
 struct Waiting { PowerPanelPayload p; uint64_t arrivedMs; };
 std::deque<Waiting> g_waiting[coop::net::kMaxPeers];
 coop::net::IntentBucket g_rate[coop::net::kMaxPeers];
+uint64_t g_clickMs[coop::net::kMaxPeers][5] = {};  // when each slot's click on a breaker was judged in reach, 0 for none
 coop::players::SlotMask g_owed;
 uint64_t g_pressesTaken = 0, g_pressesRefused = 0;
 
@@ -116,6 +121,12 @@ coop::net::Session* Connected() {
 }
 
 uint8_t LocalSlot() { return coop::players::Registry::Get().LocalPeerId(); }
+
+// [dev] power_click_off, the breaker drill's red: a page press is judged only where its wait ended.
+bool ClicksOff() {
+    static const bool off = coop::config::ResolveFlag(::coop::config_registry::rows::power_click_off);
+    return off;
+}
 
 bool TakeToken(uint8_t slot) { return g_rate[slot].Take(kPressBudget, NowMs()); }
 
@@ -162,11 +173,39 @@ EL::IntentSubject ReachOf(coop::net::Session* s, const PowerPanelPayload& p, uin
     return subject;
 }
 
+// Whether every breaker in `bits` was clicked by `slot` in reach and its flip has not come; the clicks are spent.
+bool SpendClicks(uint8_t slot, uint8_t bits) {
+    if (!bits) return false;
+    const uint64_t now = NowMs();
+    for (int b = 0; b < 5; ++b)
+        if ((bits & (1u << b)) && (!g_clickMs[slot][b] || now - g_clickMs[slot][b] > kClickMs)) return false;
+    for (int b = 0; b < 5; ++b)
+        if (bits & (1u << b)) g_clickMs[slot][b] = 0;
+    return true;
+}
+
 enum class Take : uint8_t { Done, Wait };
+
+// A page click: its presser's reach is judged now, while it is at the terminal; the flip follows the page's wait.
+Take HostTakeClick(coop::net::Session* s, const PowerPanelPayload& p, uint8_t sender, bool waited) {
+    const uint8_t bits = static_cast<uint8_t>(p.bits & kMaskBits);
+    if (!bits || !(p.flags & kFlagPage) || ClicksOff()) return Take::Done;
+    const EL::IntentSubject reach = ReachOf(s, p, sender, nullptr);
+    if (reach.outcome == EL::IntentOutcome::NoBody && !waited) return Take::Wait;
+    if (!reach) {
+        UE_LOGW("power_panel: slot %u's page click 0x%02X is not in reach (%s) -- its flip is judged where it ends", sender,
+                bits, EL::OutcomeName(reach.outcome));
+        return Take::Done;
+    }
+    for (int b = 0; b < 5; ++b)
+        if (bits & (1u << b)) g_clickMs[sender][b] = NowMs();
+    return Take::Done;
+}
 
 Take HostTakePress(coop::net::Session* s, const Waiting& w, uint8_t sender) {
     const PowerPanelPayload& p = w.p;
     const bool waited = NowMs() - w.arrivedMs >= kWaitMs;
+    if (p.op == coop::net::kPowerPanelOpClick) return HostTakeClick(s, p, sender, waited);
     void* panel = PC::EnsureResolved() ? PC::Panel() : nullptr;
     if (!panel && !waited) return Take::Wait;
     if (!SeqAfter(p.seq, g_ack[sender])) {
@@ -187,10 +226,11 @@ Take HostTakePress(coop::net::Session* s, const Waiting& w, uint8_t sender) {
     }
     bool waterlogged = false;
     PC::ReadWaterlogged(panel, waterlogged);
-    const bool unnamed = page && p.terminal == coop::net::kPowerPanelTerminalUnnamed;
+    const bool clicked = page && SpendClicks(sender, bits);  // in reach when it was clicked
+    const bool unnamed = !clicked && page && p.terminal == coop::net::kPowerPanelTerminalUnnamed;
     const char* refusal = !bits                  ? "it flips no breaker"
                           : unnamed              ? "its portable PC has no identity here yet"
-                          : !reach               ? EL::OutcomeName(reach.outcome)
+                          : !reach && !clicked   ? EL::OutcomeName(reach.outcome)
                           : (page && waterlogged) ? "the panel is waterlogged"  // the page's own refusal
                                                   : nullptr;
     if (refusal) {
@@ -350,6 +390,34 @@ sg::Verdict OnPagePre(const sg::Call& call) {
     return sg::Verdict::Run;
 }
 
+// The terminal the page is worked through: the laptop (no id) or a portable PC, by element id.
+uint32_t TerminalId() {
+    void* term = ue_wrap::laptop::TerminalInUse();
+    if (!term || !ue_wrap::portable_pc::IsPortablePc(term)) return EL::kInvalidId;
+    const EL::ElementId eid = EL::Registry::Get().EidForActor(term);
+    return eid == EL::kInvalidId ? coop::net::kPowerPanelTerminalUnnamed : eid;
+}
+
+// CLIENT: the page's toggle clicked. Its flip comes 1.5 to 25 s on, wherever its presser is by then, so the host hears
+// the click now and judges the reach by it.
+sg::Verdict OnPageClickPre(const sg::Call& call) {
+    auto* s = Connected();
+    if (!s || s->role() != coop::net::Role::Client || !call.object) return sg::Verdict::Run;
+    static constexpr uint8_t kBitOfRow[] = {3, 1, 0, 2, 4};  // calc, downl, coord, play, light
+    const int32_t off = g_rowIndex.Of(call.object);
+    const int32_t row = off >= 0 ? *reinterpret_cast<const int32_t*>(static_cast<const uint8_t*>(call.object) + off) : -1;
+    if (row < 0 || row >= static_cast<int32_t>(sizeof(kBitOfRow))) return sg::Verdict::Run;
+    PowerPanelPayload p{};
+    p.op = coop::net::kPowerPanelOpClick;
+    p.bits = static_cast<uint8_t>(1u << kBitOfRow[row]);
+    p.flags = kFlagPage;
+    p.leverSlot = kNoSlot;
+    p.terminal = TerminalId();
+    p.seq = g_seq;  // a click is no press: the last press's number
+    s->SendReliableToSlot(0, coop::net::ReliableKind::PowerControlState, &p, sizeof(p));
+    return sg::Verdict::Run;
+}
+
 // The seam: every press and every blackout ends in the panel's buttonsVisibility.
 sg::Verdict OnSeamPre(const sg::Call& call) {
     auto* s = Connected();
@@ -381,15 +449,7 @@ sg::Verdict OnSeamPre(const sg::Call& call) {
     p.bits = delta;
     p.flags = page ? kFlagPage : 0;
     p.leverSlot = kNoSlot;
-    p.terminal = EL::kInvalidId;
-    if (page) {
-        // The page is worked through the laptop or a portable PC; the host measures the presser against it.
-        void* term = ue_wrap::laptop::TerminalInUse();
-        if (term && ue_wrap::portable_pc::IsPortablePc(term)) {
-            const EL::ElementId eid = EL::Registry::Get().EidForActor(term);
-            p.terminal = eid == EL::kInvalidId ? coop::net::kPowerPanelTerminalUnnamed : eid;
-        }
-    }
+    p.terminal = page ? TerminalId() : EL::kInvalidId;
     p.seq = ++g_seq;
     g_pending.push_back({p.seq, delta});
     s->SendReliableToSlot(0, coop::net::ReliableKind::PowerControlState, &p, sizeof(p));
@@ -417,6 +477,9 @@ UE_FACT_FN(kRowButtonsVisibility, "power_panel", L"powerControl_C", L"buttonsVis
 UE_FACT_FN(kRowActionOptionIndex, "power_panel", L"powerControl_C", L"actionOptionIndex", Declared);
 UE_FACT_FN(kRowUbergraphBreakerComp, "power_panel", L"ui_breakerComp_C", L"ExecuteUbergraph_ui_breakerComp",
            Declared);
+UE_FACT_FN(kRowBreakerCompClick, "power_panel", L"ui_breakerComp_C",
+           L"BndEvt__ui_breakerComp_button_toggle_K2Node_ComponentBoundEvent_0_OnButtonClickedEvent__DelegateSignature",
+           Declared);
 UE_FACT_FN(kRowSolar, "power_panel", L"powerControl_C", L"solar", Declared);
 UE_FACT_FN(kRowVirusPb, "power_panel", L"powerControl_C", L"virus_pb", Declared);
 
@@ -429,6 +492,7 @@ constexpr WatchDef kWatches[] = {
     { &kRowButtonsVisibility,    0x50504256 /*'PPBV'*/, &OnSeamPre },
     { &kRowActionOptionIndex,    0x5050414F /*'PPAO'*/, &OnLeverPre },
     { &kRowUbergraphBreakerComp, 0x50505047 /*'PPPG'*/, &OnPagePre },
+    { &kRowBreakerCompClick,     0x5050434B /*'PPCK'*/, &OnPageClickPre },
     { &kRowSolar,                0x5050534C /*'PPSL'*/, &OnOwnEdgePre },
     { &kRowVirusPb,              0x50505650 /*'PPVP'*/, &OnOwnEdgePre },
 };
@@ -478,7 +542,8 @@ void OnReliable(const coop::net::PowerPanelPayload& payload, uint8_t senderSlot)
     auto* s = Connected();
     if (!s) return;
     if (s->role() == coop::net::Role::Host) {
-        if (payload.op == coop::net::kPowerPanelOpPress) HostOffer(s, payload, senderSlot);
+        if (payload.op == coop::net::kPowerPanelOpPress || payload.op == coop::net::kPowerPanelOpClick)
+            HostOffer(s, payload, senderSlot);
         return;
     }
     if (payload.op == coop::net::kPowerPanelOpCanonical && senderSlot == 0) ClientTakeCanonical(payload);
@@ -497,6 +562,7 @@ void OnPeerLeft(uint8_t slot) {
     if (slot == 0 || slot >= coop::net::kMaxPeers) return;
     g_waiting[slot].clear();
     g_rate[slot].Reset();
+    for (uint64_t& ms : g_clickMs[slot]) ms = 0;
     g_owed.Clear(slot);
 }
 
@@ -540,6 +606,7 @@ void OnDisconnect() {
     for (int slot = 0; slot < coop::net::kMaxPeers; ++slot) {
         g_waiting[slot].clear();
         g_rate[slot].Reset();
+        for (uint64_t& ms : g_clickMs[slot]) ms = 0;
     }
     g_owed.ClearAll();
     g_pressesSent = g_canonicalsApplied = g_refusedBlackouts = g_refusedLockouts = 0;

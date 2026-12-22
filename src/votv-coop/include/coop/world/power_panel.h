@@ -1,9 +1,9 @@
 // coop/world/power_panel.h -- the base's power panel, one author: the host (PowerControlState). A press on any
 // peer, a lever or the laptop's breaker page, runs locally as its prediction; a client's goes to the host as the
 // breakers it flipped. The host takes presses in arrival order, a few a second, from a presser within reach of the
-// lever or of the terminal the page was worked through. It runs a lever press as the game's own press by the
-// presser's puppet and applies a page press's flip, whose wait the presser already served. It sends every peer the
-// canonical breakers and `disabled` with the last press taken from each; a refused press goes to its author
+// lever or of the page's terminal, a page press's reach judged by the click that began its wait of up to 25 s. It
+// runs a lever press as the game's own by the presser's puppet and applies a page press's flip. It sends every peer
+// the canonical breakers and `disabled` with the last press taken from each; a refused press goes to its author
 // alone. A client puts its untaken presses on top of the canonical, runs the panel's apply only on a difference,
 // and re-asserts the canonical after its own generator verbs rewrote the breakers. A client never blacks out or
 // locks the panel on its own: the desk virus's lockout runs on the host, and a client runs its two halves (the

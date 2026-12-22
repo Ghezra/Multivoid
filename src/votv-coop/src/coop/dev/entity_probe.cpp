@@ -427,6 +427,10 @@ void Tick(coop::net::Session* session) {
         WalkPushStep(*session, host, t);
         return;
     }
+    if (BreakerMode()) {
+        BreakerStep(*session, host, t);
+        return;
+    }
     if (NailHammerMode()) {
         NailHammerStep(*session, host, t);
         return;

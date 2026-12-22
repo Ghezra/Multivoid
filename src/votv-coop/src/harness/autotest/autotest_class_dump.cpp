@@ -161,7 +161,9 @@ DWORD WINAPI ClassDumpThread(LPVOID /*arg*/) {
     const std::string allDir = coop::config::ReadEnv("VOTVCOOP_CLASS_SCRIPT_ALL");
     if (!allDir.empty()) {
         size_t n = 0;
-        for (void* cls : R::FindObjectsByClass(L"BlueprintGeneratedClass")) {
+        std::vector<void*> classes = R::FindObjectsByClass(L"BlueprintGeneratedClass");
+        for (void* w : R::FindObjectsByClass(L"WidgetBlueprintGeneratedClass")) classes.push_back(w);   // the UI's too
+        for (void* cls : classes) {
             ue_wrap::game_thread::RunAndWait([&](std::atomic<int>& d) {
                 const std::wstring name = R::ToString(R::NameOf(cls));
                 std::ofstream out(allDir + "/" + std::string(name.begin(), name.end()) + ".txt",

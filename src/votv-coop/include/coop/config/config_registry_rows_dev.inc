@@ -491,6 +491,9 @@ CFG_FLAG(nail_guard_off, "nail_guard_off", "dev", false, "VOTVCOOP_NAIL_GUARD_OF
 CFG_FLAG(nail_ask_old, "nail_ask_old", "dev", false, "VOTVCOOP_NAIL_ASK_OLD",
     "Developer red: a client's own nail is destroyed with its drop, so a loose nail lands beside the host's, and the host "
     "destroys a nail stuck in one surface (entity_probe nailhammer's red).")
+CFG_FLAG(power_click_off, "power_click_off", "dev", false, "VOTVCOOP_POWER_CLICK_OFF",
+    "Developer red: the host judges a breaker page press only by where its presser stands when the page's wait ends, so one "
+    "who left the PC is refused (entity_probe breakeraway's red).")
 CFG_FLAG(container_birth_skip_slice, "container_birth_skip_slice", "dev", false, "VOTVCOOP_CONTAINER_BIRTH_SKIP_SLICE",
     "Developer: a container this client throws sends no contents slice (the throw drill's red and gone).")
 CFG_STRING(fall_drill, "fall_drill", "dev", "", "VOTVCOOP_FALL_DRILL", false,

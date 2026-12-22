@@ -34,7 +34,7 @@ inline constexpr uint32_t kMagic = 0x564D5450u;
 // This file is past the 1500-line hard cap and stays there: it is the single-feature exception the
 // rule names. One wire format, whose enum, payload structs and static_asserts are read together;
 // splitting it would put a kind's number in one file and its bytes in another.
-inline constexpr uint16_t kProtocolVersion = 458;
+inline constexpr uint16_t kProtocolVersion = 459;
 
 // The build line. Ghezra/Multivoid's builds are their own line, shown "bg283" where upstream's are "b283": its numbers
 // are minted apart from upstream's, so the same number names two different wires. A line build sets kLineBit, and
@@ -5583,9 +5583,12 @@ static_assert(sizeof(KeypadSyncPayload) <= 256 - 20 - 8,
 // page pressed them, `terminal` for a page press the portable PC it was made through, by element id (none: the
 // laptop itself), `seq` the press's number, counted per session. Op 1, the host's canonical: `bits` the
 // breakers, `flags` bit0 the panel's `disabled`, `leverBits` the breakers a lever just flipped and `leverSlot`
-// whose lever (every other peer plays its click), `ack` per slot the last press seq the host has taken.
+// whose lever (every other peer plays its click), `ack` per slot the last press seq the host has taken. Op 2, a
+// client's click on the breaker page: `bits` the breaker, `flags` and `terminal` as a page press's. The page waits 1.5
+// to 25 s before it flips, so the host judges the clicker's reach by this and takes the press that follows from anywhere.
 inline constexpr uint8_t kPowerPanelOpPress = 0;
 inline constexpr uint8_t kPowerPanelOpCanonical = 1;
+inline constexpr uint8_t kPowerPanelOpClick = 2;
 struct PowerPanelPayload {
     uint8_t  op;         // 1
     uint8_t  bits;       // 1
