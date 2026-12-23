@@ -16,6 +16,8 @@
 #include "ue_wrap/core/call.h"
 #include "ue_wrap/core/log.h"
 #include "ue_wrap/core/reflection.h"
+#include "ue_wrap/core/reflection_props.h"
+#include "ue_wrap/engine/ui_menu.h"
 #include "ue_wrap/world/world_singleton.h"
 
 #include <windows.h>
@@ -51,7 +53,17 @@ bool CallQuit() {
     return f.valid() && f.Set<void*>(L"WorldContextObject", ue_wrap::world_singleton::Gamemode()) && ue_wrap::Call(cdo, f);
 }
 
-enum class Step : uint8_t { Arm, End, Quit, Done };
+// The Okay of the dialog the pause menu's Exit button raises.
+bool PressExitOkay() {
+    void* const menu = ue_wrap::ui_menu::PauseMenu();
+    const int32_t off = menu ? R::FindPropertyOffset(R::ClassOf(menu), L"umg_exitConfirm") : -1;
+    void* const dialog = off >= 0 ? *reinterpret_cast<void**>(static_cast<uint8_t*>(menu) + off) : nullptr;
+    ue_wrap::ParamFrame f(dialog ? R::FindFunction(R::ClassOf(dialog),
+        L"BndEvt__button_okay_K2Node_ComponentBoundEvent_1_OnButtonClickedEvent__DelegateSignature") : nullptr);
+    return f.valid() && ue_wrap::Call(dialog, f);
+}
+
+enum class Step : uint8_t { Arm, End, Quit, Exit, Done };
 Step     g_step = Step::Arm;
 uint64_t g_stepMs = 0;
 uint32_t g_ticks = 0;
@@ -73,6 +85,14 @@ void ClientSays(const std::string& what) {
     DC::Say(std::string(kHead) + "c1 " + what);
 }
 
+// Slot 1's game is gone: what the Exit must do, and what no refused quit may.
+void SlotGone() {
+    if (g_step == Step::Exit)
+        HostEnds(RV::Outcome::Pass, "a client's lib_C::End and QuitGame were both refused, and its own Exit closed its game");
+    else
+        HostEnds(RV::Outcome::Fail, std::string("slot 1 left the session at the ") + (g_step == Step::End ? "End" : "QuitGame"));
+}
+
 void HostTick(coop::net::Session* s) {
     if (g_step == Step::Arm) {
         if (!coop::host_world_settle::Settled() || !s->IsSlotWorldReady(1) || !DC::SeenHas(std::string(kHead) + "c1 ready")) {
@@ -87,7 +107,7 @@ void HostTick(coop::net::Session* s) {
     }
     // The client's game closing takes it out of the session: the host loses slot 1.
     if (g_seenUp && !s->IsSlotReady(1)) {
-        HostEnds(RV::Outcome::Fail, std::string("slot 1 left the session at the ") + (g_step == Step::End ? "End" : "QuitGame"));
+        SlotGone();
         return;
     }
     std::string rest;
@@ -98,9 +118,11 @@ void HostTick(coop::net::Session* s) {
     }
     if (g_step == Step::Quit) {
         if (DC::SeenRestOf(std::string(kHead) + "c1 after quit ", &rest))
-            HostEnds(RV::Outcome::Pass, "a client's lib_C::End and QuitGame were both refused and it stayed in the session (" + rest + ")");
+            Next(Step::Exit);
         else if (Expired()) HostEnds(RV::Outcome::Invalid, "the client never ran its QuitGame");
+        return;
     }
+    if (g_step == Step::Exit && Expired()) HostEnds(RV::Outcome::Fail, "the client pressed Exit and its game did not close");
 }
 
 std::string Counts() {
@@ -128,6 +150,11 @@ void ClientTick() {
         if (g_ticks++ == 0) UE_LOGI("%sclient: QuitGame ran=%d", kHead, CallQuit() ? 1 : 0);
         if (g_ticks < kAfterTicks) return;
         ClientSays("after quit " + Counts());
+        Next(Step::Exit);
+        return;
+    case Step::Exit:
+        if (g_ticks++ < kAfterTicks) return;
+        UE_LOGI("%sclient: the Exit dialog's Okay ran=%d", kHead, PressExitOkay() ? 1 : 0);
         Next(Step::Done);
         return;
     default:
@@ -147,7 +174,7 @@ void OnDisconnect() {
     if (g_step == Step::Done) return;
     // The host's last client leaving ends the session before a tick can see slot 1 gone: judge it here.
     if (g_seenUp) {
-        HostEnds(RV::Outcome::Fail, std::string("slot 1 left the session at the ") + (g_step == Step::End ? "End" : "QuitGame"));
+        SlotGone();
         return;
     }
     g_step = Step::Arm;

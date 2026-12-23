@@ -3,7 +3,8 @@
 // The game ends a run a second way, by closing itself: lib_C::End calls QuitGame, and about thirty blueprints call one or
 // the other (the birch, the fridge, the map's borders, the black orb, the screaming corpse, the Dry Throngler, the locker
 // looker, two wisps, the unwise Ariral, the Kerfur Omega, the prying crowbar). In a session that quit took a client out of
-// it, or every player with the host. Each is judged as a run-ending travel is: the pause menu's own is let through, a
+// it, or every player with the host. Each is judged as a run-ending travel is: a widget's is the player's own and is let
+// through (the pause menu's Exit closes the game from its dialog, ui_exitConfirm_C, not from ui_menu_C), a
 // peer's puppet's is refused with nothing revived, and any other is refused and answered with the revive. End is a
 // script-body watch here; QuitGame, a native call, is coop/player/level_visit's hook, which asks RefuseQuit when no visit
 // is under way. The red (quit_refuse_off) lets every quit through.
@@ -51,6 +52,14 @@ bool QuitRefuseOff() {
     return v;
 }
 
+// Does `obj`'s class chain reach a class of this name?
+bool IsA(void* obj, const wchar_t* className) {
+    void* c = obj ? R::ClassOf(obj) : nullptr;
+    for (int hops = 0; c && hops < 16; ++hops, c = R::SuperStructOf(c))
+        if (R::NameEquals(R::NameOf(c), className)) return true;
+    return false;
+}
+
 // A super physgun the game refuses: its End is cancelled and the actor destroyed once the script body has returned (a
 // destroy inside its own BeginPlay's VM frame would re-enter the interpreter). Every peer refuses it alike: the host's game
 // mode is the session's. A client's destroy of a shared copy reaches the others by the destroy seam.
@@ -83,6 +92,12 @@ sg::Verdict OnEndPre(const sg::Call& c) {
 bool RefuseQuit(void* author, const wchar_t* via) {
     g_quits.fetch_add(1, std::memory_order_relaxed);
     if (QuitRefuseOff()) return false;
+    // The player's own quit, and the QuitGame of a lib_C::End that was already judged and let through.
+    static const bool s_exitRed = coop::config::ResolveFlag(coop::config_registry::rows::quit_exit_red);
+    if (!s_exitRed && (IsA(author, L"UserWidget") || IsA(author, L"lib_C"))) {
+        UE_LOGI("run_end_travel: let %ls by %ls through (the player asked)", via, R::ClassNameOf(author).c_str());
+        return false;
+    }
     const bool diverted = coop::run_end_deliver::Divert(author);  // a client's ending run on the host's copy: sent there
     coop::run_end_deliver::Finish(author);  // an ending that loops on until a quit is ended here
     if (diverted) {

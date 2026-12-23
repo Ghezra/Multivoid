@@ -135,8 +135,11 @@ CFG_ENUM(tool_drill, "tool_drill", "dev", "off", "off|fertilizer|poog|growinator
     "tagged [TOOL].")
 CFG_FLAG(quit_drill, "quit_drill", "dev", false, "VOTVCOOP_QUIT_DRILL",
     "Drill (BOTH peers): the client runs lib_C::End and then QuitGame as a blueprint ending the run would. The host says "
-    "`rig: VERDICT quit`: PASS when both were refused and slot 1 stayed in the session. Red: quit_refuse_off=1 on the "
-    "client. Lines tagged [QUIT].")
+    "`rig: VERDICT quit`: PASS when both were refused and slot 1 stayed in the session until it pressed the pause menu's "
+    "Exit. Reds, on the client: quit_refuse_off=1, quit_exit_red=1. Lines tagged [QUIT].")
+CFG_FLAG(quit_exit_red, "quit_exit_red", "dev", false, "VOTVCOOP_QUIT_EXIT_RED",
+    "Never set in a shipped run: the player's own quit from a widget (the pause menu's Exit) is judged as a run-ending one, "
+    "so it is refused (the quit drill's second red: it must FAIL).")
 CFG_FLAG(quit_refuse_off, "quit_refuse_off", "dev", false, "VOTVCOOP_QUIT_REFUSE_OFF",
     "Never set in a shipped run: the game's own End and QuitGame close the game in a session (the quit drill's red: it "
     "must FAIL).")
