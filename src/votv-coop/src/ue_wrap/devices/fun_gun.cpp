@@ -1,6 +1,7 @@
 #include "ue_wrap/devices/fun_gun.h"
 
 #include "ue_wrap/core/asset_load.h"
+#include "ue_wrap/core/cached_obj_ref.h"
 #include "ue_wrap/core/call.h"
 #include "ue_wrap/core/log.h"
 #include "ue_wrap/core/reflection.h"
@@ -56,10 +57,11 @@ bool ReadMuzzleView(void* gun, FVector& location, FRotator& rotation) {
 // surface along the aim within 500 m, else the trace's end, as the body draws it (prop_funGun_kavotia / _igetis,
 // fireBulletPrimary 14-17).
 bool PlayBeam(void* gun, const float origin[3], const float dir[3]) {
-    static void* s_beam = nullptr;
+    static CachedObjRef s_beam;
     static bool s_beamSaid = false;
-    if (!s_beam) s_beam = ue_wrap::asset_load::LoadObjectByPath(L"/Game/particles/eff_kavotiaShoot.eff_kavotiaShoot");
-    if (!s_beam) {
+    if (!s_beam.Alive()) s_beam.Set(ue_wrap::asset_load::LoadObjectByPath(L"/Game/particles/eff_kavotiaShoot.eff_kavotiaShoot"));
+    void* const beam = s_beam.Get();
+    if (!beam) {
         if (!s_beamSaid) UE_LOGW("shots: the fun guns' beam asset did not load -- their shots show no beam");
         s_beamSaid = true;
         return false;
@@ -77,7 +79,7 @@ bool PlayBeam(void* gun, const float origin[3], const float dir[3]) {
     if (!f.valid()) return false;
     const FVector none{0.f, 0.f, 0.f}, one{1.f, 1.f, 1.f};
     const FRotator noRot{};
-    f.Set<void*>(L"EmitterTemplate", s_beam);
+    f.Set<void*>(L"EmitterTemplate", beam);
     f.Set<void*>(L"AttachToComponent", comp);
     f.SetRaw(L"Location", &none, sizeof(none));
     f.SetRaw(L"Rotation", &noRot, sizeof(noRot));

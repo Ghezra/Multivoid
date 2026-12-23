@@ -8,6 +8,7 @@
 #include "coop/net/session.h"
 #include "coop/props/prop_act_request.h"
 
+#include "ue_wrap/core/cached_obj_ref.h"
 #include "ue_wrap/core/call.h"
 #include "ue_wrap/actors/character_base.h"
 #include "ue_wrap/core/field_io.h"
@@ -18,8 +19,10 @@
 #include "ue_wrap/core/reflection_props.h"
 #include "ue_wrap/engine/engine.h"
 #include "ue_wrap/engine/engine_audio.h"
+#include "ue_wrap/engine/world_identity.h"
 #include "ue_wrap/world/world_singleton.h"
 
+#include <chrono>
 #include <cstring>
 #include <functional>
 #include <string>
@@ -107,12 +110,27 @@ bool CallBool(void* c, const wchar_t* fn) {
     return f.valid() && ue_wrap::Call(c, f) && f.Get<bool>(L"ReturnValue");
 }
 
-// A sound asset by name (a cue, else a wave), found once and kept, a miss too (null in the cache): a sound is played at a verb,
-// never on a timed path, and a name the game has none of is not searched for again. A hit whose object died is searched anew.
+// A sound asset by name (a cue, else a wave), held by its slot, so one the collector took is searched anew. A miss is asked again
+// in the next world, or 5 s later in this one: what plays the sound may load after the first ask. It is said once a world.
+struct KeptSound {
+    ue_wrap::CachedObjRef ref;
+    uint32_t world = 0;
+    bool said = false;
+    std::chrono::steady_clock::time_point nextAsk{};
+};
 void* SoundAsset(const wchar_t* name) {
-    static std::unordered_map<std::wstring, void*> cache;
-    const auto it = cache.find(name);
-    if (it != cache.end() && (!it->second || R::IsLive(it->second))) return it->second;
+    static std::unordered_map<std::wstring, KeptSound> cache;
+    KeptSound& kept = cache[name];
+    if (void* const live = kept.ref.Get()) return live;
+    const uint32_t world = ue_wrap::world_identity::Generation();
+    if (world != kept.world) {
+        kept.world = world;
+        kept.said = false;
+        kept.nextAsk = {};
+    }
+    const auto now = std::chrono::steady_clock::now();
+    if (now < kept.nextAsk) return nullptr;
+    kept.nextAsk = now + std::chrono::seconds(5);
     void* found = nullptr;
     for (const wchar_t* cls : {L"SoundCue", L"SoundWave"}) {
         for (void* o : ue_wrap::object_index::InstancesOf(cls))
@@ -122,8 +140,12 @@ void* SoundAsset(const wchar_t* name) {
             }
         if (found) break;
     }
-    if (!found && it == cache.end()) UE_LOGW("prop_act_kit: sound '%ls' not found -- the verb plays none", name);
-    cache[name] = found;
+    if (!found && !kept.said) {
+        kept.said = true;
+        UE_LOGW("prop_act_kit: sound '%ls' not found -- the verb plays none", name);
+    }
+    kept.ref.Set(found);
+    if (found) kept.nextAsk = {};
     return found;
 }
 

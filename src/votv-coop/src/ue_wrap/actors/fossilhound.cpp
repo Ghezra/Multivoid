@@ -2,6 +2,7 @@
 
 #include "ue_wrap/actors/fossilhound.h"
 
+#include "ue_wrap/core/cached_obj_ref.h"
 #include "ue_wrap/core/call.h"
 #include "ue_wrap/core/component_calls.h"
 #include "ue_wrap/core/fname_utils.h"
@@ -142,12 +143,13 @@ bool Scream(void* hound) {
 }
 
 bool PlayHitSound(void* worldContext, const FVector& at) {
-    static void* s_cue = nullptr;
-    static void* s_att = nullptr;
-    if (!s_cue) s_cue = R::FindObject(L"impact_rock_Cue", nullptr);
-    if (!s_att) s_att = R::FindObject(L"att_default", nullptr);
-    if (!s_cue || !worldContext) return false;
-    engine::PlaySoundAtLocation(worldContext, s_cue, at, s_att, 1.f, kHitPitch);
+    static CachedObjRef s_cue;
+    static CachedObjRef s_att;
+    if (!s_cue.Alive()) s_cue.Set(R::FindObject(L"impact_rock_Cue", nullptr));
+    if (!s_att.Alive()) s_att.Set(R::FindObject(L"att_default", nullptr));
+    void* const cue = s_cue.Get();
+    if (!cue || !worldContext) return false;
+    engine::PlaySoundAtLocation(worldContext, cue, at, s_att.Get(), 1.f, kHitPitch);
     return true;
 }
 

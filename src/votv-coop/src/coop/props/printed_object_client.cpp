@@ -11,6 +11,7 @@
 #include "coop/props/printer_models.h"
 #include "printer_internal.h"
 #include "ue_wrap/core/asset_load.h"
+#include "ue_wrap/core/cached_obj_ref.h"
 #include "ue_wrap/core/call.h"
 #include "ue_wrap/core/fname_utils.h"
 #include "ue_wrap/core/log.h"
@@ -198,9 +199,10 @@ bool BuildStandIn(void* proceduralMesh, const FVector& centre, const FVector& ha
         return false;
     }
     // The material the game's own print draws a model with, which a section made at run time has no parent for.
-    static void* material = nullptr;
-    if (!material || !R::IsLive(material))
-        material = ue_wrap::asset_load::LoadObjectByPath(L"/Game/materials/unsorted/inst_3dPrint_pbr.inst_3dPrint_pbr");
+    static ue_wrap::CachedObjRef sMaterial;
+    if (!sMaterial.Alive())
+        sMaterial.Set(ue_wrap::asset_load::LoadObjectByPath(L"/Game/materials/unsorted/inst_3dPrint_pbr.inst_3dPrint_pbr"));
+    void* const material = sMaterial.Get();
     void* const instance = material ? E::CreateDynamicMaterialInstance(proceduralMesh, 0, material) : nullptr;
     if (instance) {
         E::SetVectorParameterValue(instance, L"inprint_color", colour);

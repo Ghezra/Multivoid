@@ -8,6 +8,7 @@
 
 #include "ue_wrap/actors/wisp.h"
 
+#include "ue_wrap/core/cached_obj_ref.h"
 #include "ue_wrap/core/call.h"
 #include "ue_wrap/engine/engine.h"       // SetAnimTickAlways (force-mesh-tick)
 #include "ue_wrap/core/fname_utils.h"  // StringToFName (the 'fatality' montage section)
@@ -338,9 +339,9 @@ bool ClearKilled(void* wisp) {
 
 namespace {
 // The killerWispAnim1 montage asset (the `fatality` section lives in it). Resolved once via
-// FindObject by leaf name; cached. UAnimMontage objects are cooked assets, present once the
-// wisp class loads. null until resolvable.
-void* g_fatalityMontage = nullptr;
+// FindObject by leaf name; held by its slot, so one the collector took is found again. UAnimMontage
+// objects are cooked assets, present once the wisp class loads. Empty until resolvable.
+ue_wrap::CachedObjRef g_fatalityMontage;
 void* g_montagePlayFn   = nullptr;  // UAnimInstance::Montage_Play
 void* g_montageJumpFn   = nullptr;  // UAnimInstance::Montage_JumpToSection
 
@@ -434,26 +435,27 @@ bool PlayFatalityMontage(void* wisp) {
     void* anim = BodyAnimInstance(wisp);
     if (!anim) { UE_LOGW("wisp: PlayFatalityMontage -- no live body AnimInstance"); return false; }
     // Resolve the montage asset + the two AnimInstance UFunctions once.
-    if (!g_fatalityMontage)
-        g_fatalityMontage = R::FindObject(L"killerWispAnim1_Skeleton_Montage", L"AnimMontage");
-    if (!g_fatalityMontage)
-        g_fatalityMontage = R::FindObject(L"killerWispAnim1_Skeleton_Montage", nullptr);  // class-agnostic retry
+    if (!g_fatalityMontage.Alive())
+        g_fatalityMontage.Set(R::FindObject(L"killerWispAnim1_Skeleton_Montage", L"AnimMontage"));
+    if (!g_fatalityMontage.Alive())
+        g_fatalityMontage.Set(R::FindObject(L"killerWispAnim1_Skeleton_Montage", nullptr));  // class-agnostic retry
+    void* const montage = g_fatalityMontage.Get();
     if (!g_montagePlayFn || !g_montageJumpFn) {
         if (void* aiCls = R::FindClass(L"AnimInstance")) {
             if (!g_montagePlayFn) g_montagePlayFn = R::FindFunction(aiCls, L"Montage_Play");
             if (!g_montageJumpFn) g_montageJumpFn = R::FindFunction(aiCls, L"Montage_JumpToSection");
         }
     }
-    if (!g_fatalityMontage || !g_montagePlayFn) {
+    if (!montage || !g_montagePlayFn) {
         UE_LOGW("wisp: PlayFatalityMontage -- montage asset=%p or Montage_Play=%p unresolved "
-                "(tear degrades to force-tick + gibs)", g_fatalityMontage, g_montagePlayFn);
+                "(tear degrades to force-tick + gibs)", montage, g_montagePlayFn);
         return false;
     }
     // Montage_Play(MontageToPlay, InPlayRate=1.0, ...) -- the rest defaults (zero-init).
     {
         ue_wrap::ParamFrame f(g_montagePlayFn);
         if (!f.valid()) return false;
-        f.Set<void*>(L"MontageToPlay", g_fatalityMontage);
+        f.Set<void*>(L"MontageToPlay", montage);
         f.Set<float>(L"InPlayRate", 1.0f);
         if (!ue_wrap::Call(anim, f)) { UE_LOGW("wisp: Montage_Play call failed"); return false; }
     }
@@ -464,7 +466,7 @@ bool PlayFatalityMontage(void* wisp) {
         ue_wrap::ParamFrame f(g_montageJumpFn);
         if (f.valid()) {
             f.SetRaw(L"SectionName", &section, sizeof(section));
-            f.Set<void*>(L"Montage", g_fatalityMontage);
+            f.Set<void*>(L"Montage", montage);
             ue_wrap::Call(anim, f);
         }
     }
