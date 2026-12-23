@@ -12,6 +12,7 @@
 // is npc_mirror.cpp; host PRE/POST/interceptor + lifecycle stay in npc_sync.cpp.
 
 #include "coop/creatures/geom_octa_sync.h"  // OnNpcSpawnSent: the Octa's events follow its spawn's send
+#include "coop/creatures/npc_pose_rest.h"    // Due: a creature standing still is not streamed
 #include "coop/creatures/npc_sync.h"
 
 #include "coop/element/mirror_manager.h"
@@ -32,9 +33,6 @@
 #include "ue_wrap/core/reflection.h"
 #include "ue_wrap/core/types.h"  // NormalizeAxis
 
-#include <chrono>
-#include <iterator>
-#include <unordered_map>
 #include <cmath>
 #include <cstdint>
 #include <string>
@@ -48,42 +46,6 @@ namespace R = ue_wrap::reflection;
 // The single host/mirror Npc set (same template singleton npc_sync.cpp +
 // npc_mirror.cpp wrap; MirrorManager<Npc>::Instance() owns the storage).
 using coop::element::NpcMirrors;   // canonical accessor (coop/element/mirror_managers.h)
-
-// A creature's pose is sent when it changed since the last one sent, and otherwise once a second (a lost last pose still
-// lands): a creature standing still costs no stream, and only the moving ones share a datagram's 31 entries. A mirror
-// with no new pose holds its last target (npc_pose_drive's window closes), so a skipped tick changes nothing there.
-constexpr uint64_t kKeepaliveMs = 1000;
-constexpr float kMoveCm = 2.f;       // a position change under this is no change
-constexpr float kTurnDeg = 1.f;      // nor a yaw or body yaw change under this
-constexpr float kSpeedCms = 2.f;     // nor a speed change under this
-constexpr float kLookCm = 5.f;       // nor a head-look target move under this
-struct LastSent {
-    coop::net::EntityPoseSnapshot snap{};
-    uint64_t atMs = 0;
-    uint32_t seenTick = 0;
-};
-std::unordered_map<uint32_t, LastSent> g_lastSent;
-uint32_t g_streamTick = 0;
-uint64_t g_restSkipped = 0, g_sentPoses = 0;
-
-float YawDiff(float a, float b) {
-    float d = std::fabs(a - b);
-    while (d > 360.f) d -= 360.f;
-    return d > 180.f ? 360.f - d : d;
-}
-
-bool Changed(const coop::net::EntityPoseSnapshot& a, const coop::net::EntityPoseSnapshot& b) {
-    const float dx = a.x - b.x, dy = a.y - b.y, dz = a.z - b.z;
-    if (dx * dx + dy * dy + dz * dz > kMoveCm * kMoveCm) return true;
-    if (YawDiff(a.yaw, b.yaw) > kTurnDeg || std::fabs(a.speed - b.speed) > kSpeedCms) return true;
-    if (a.stateBits != b.stateBits || a.kerfState != b.kerfState || a.kerfFace != b.kerfFace) return true;
-    if (a.stateBits & coop::net::kEntityPoseBitHasLookAt) {
-        const float lx = a.lookAtX - b.lookAtX, ly = a.lookAtY - b.lookAtY, lz = a.lookAtZ - b.lookAtZ;
-        if (lx * lx + ly * ly + lz * lz > kLookCm * kLookCm) return true;
-    }
-    if ((a.stateBits & coop::net::kEntityPoseBitHasBodyYaw) && YawDiff(a.bodyYaw, b.bodyYaw) > kTurnDeg) return true;
-    return false;
-}
 
 }  // namespace
 
@@ -190,8 +152,6 @@ void TickPoseStream() {
                              ? (s_rotateCursor++ % total) : 0;
 
     int truncated = 0;
-    ++g_streamTick;
-    const uint64_t nowMs = static_cast<uint64_t>(std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::steady_clock::now().time_since_epoch()).count());
     for (size_t k = 0; k < total; ++k) {
         coop::element::Npc* el = elems[(start + k) % total];
         if (!el) continue;
@@ -261,26 +221,12 @@ void TickPoseStream() {
             if (ue_wrap::engine::GetAttachParentActor(actor, parent) && parent && ue_wrap::atv::IsAtv(parent))
                 snap.stateBits |= coop::net::kEntityPoseBitKerfurOnAtv;
         }
-        LastSent& last = g_lastSent[snap.elementId];
-        last.seenTick = g_streamTick;
-        if (last.atMs && nowMs - last.atMs < kKeepaliveMs && !Changed(snap, last.snap)) { ++g_restSkipped; continue; }
+        // A creature standing still takes no entry; only those due share the datagram.
+        if (!coop::npc_pose_rest::Due(snap)) continue;
         if (static_cast<int>(batch.size()) >= coop::net::kMaxNpcBatchEntries) { ++truncated; continue; }
-        last.snap = snap;
-        last.atMs = nowMs;
-        ++g_sentPoses;
         batch.push_back(snap);
     }
-    // A creature no longer walked (gone, or the stream not connected) is forgotten every 600 ticks.
-    if (g_streamTick % 600 == 0) {
-        for (auto it = g_lastSent.begin(); it != g_lastSent.end();)
-            it = (g_streamTick - it->second.seenTick > 600) ? g_lastSent.erase(it) : std::next(it);
-        static uint64_t s_skippedSaid = 0, s_sentSaid = 0;
-        UE_LOGI("npc-pose: %llu pose(s) sent and %llu at rest skipped in the last 600 ticks (%zu creature(s) tracked)",
-                static_cast<unsigned long long>(g_sentPoses - s_sentSaid),
-                static_cast<unsigned long long>(g_restSkipped - s_skippedSaid), g_lastSent.size());
-        s_skippedSaid = g_restSkipped;
-        s_sentSaid = g_sentPoses;
-    }
+    coop::npc_pose_rest::Trim(total);
     if (!connected) return;  // publish is peer-dependent
     if (truncated > 0) {
         static bool s_warnedTrunc = false;

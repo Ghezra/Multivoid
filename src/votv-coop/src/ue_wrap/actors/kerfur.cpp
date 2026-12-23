@@ -255,10 +255,12 @@ std::vector<void*> AllKerfurs() {
     static uint64_t s_version = ~0ull;
     if (const uint64_t v = object_index::ClassSetVersion(); v != s_version) {
         classes.clear();
+        size_t unreadable = 0;
         object_index::ForEachClass([](void* c, void* cls, void* anyInstance) {
             if (IsKerfurActor(anyInstance)) static_cast<std::vector<void*>*>(c)->push_back(cls);
-        }, &classes);
-        s_version = v;
+        }, &classes, &unreadable);
+        // Kept only when whole: a class still loading, the kerfur's own or another, is met by the next call.
+        s_version = unreadable == 0 && ResolveKerfurClass() ? v : ~0ull;
     }
     std::vector<void*> out;
     for (void* cls : classes) {

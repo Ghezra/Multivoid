@@ -391,7 +391,7 @@ pat and the join is the drill's, `kdress_drill`; the forged asks and pats are `h
 | `ZombieState` | the host to all and to a joiner | a zombie's skin, hidden flag, `rise` and mesh height |
 | `HalloweenPumpkins` | the host to all and to a joiner | the Halloween pumpkins' places and the master's count |
 | `EntitySpawn`, `EntityDestroy` | the host to all | class, id, transform, scale, whether save-persisted; the id |
-| `EntityPose` (stream) | the host to all | a pose batch, fair-share rotated |
+| `EntityPose` (stream) | the host to all | a pose batch of the characters that move, fair-share rotated; one at rest goes for a tenth of each second (`npc_pose_rest`) |
 | `NpcMontage` | the host to all | a creature's montage start: its element, the mesh component, the montage, its section, rate and position |
 | `OwnerEntitySpawn`, `OwnerEntityPose`, `OwnerEntityDestroy` | the owner to all | a stalker's birth, pose and death |
 | `WispGrab`, `WispTear` | the host to the victim; the host to all | the grab and its delay; the tear to play on the mirror |

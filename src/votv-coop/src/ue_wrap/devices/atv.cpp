@@ -215,10 +215,12 @@ size_t ForEachAtv(void (*fn)(void* ctx, void* actor, int32_t idx), void* ctx) {
     static uint64_t s_version = ~0ull;
     if (const uint64_t v = object_index::ClassSetVersion(); v != s_version) {
         classes.clear();
+        size_t unreadable = 0;
         object_index::ForEachClass([](void* c, void* cls, void* anyInstance) {
             if (IsAtv(anyInstance)) static_cast<std::vector<void*>*>(c)->push_back(cls);
-        }, &classes);
-        s_version = v;
+        }, &classes, &unreadable);
+        // Kept only when whole: a class still loading, the ATV's own or another, is met by the next call.
+        s_version = unreadable == 0 && AtvClass() ? v : ~0ull;
     }
     struct Walk { void (*fn)(void*, void*, int32_t); void* ctx; size_t loading; } walk{fn, ctx, 0};
     for (void* cls : classes) {

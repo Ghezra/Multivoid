@@ -558,14 +558,18 @@ void* DefaultObjectOf(void* cls) {
     return nullptr;
 }
 
-size_t ForEachClass(ClassFn fn, void* ctx) {
+size_t ForEachClass(ClassFn fn, void* ctx, size_t* unreadable) {
     // Every class the index holds, a callback each (~1.5 ms): counted with the array walks, so a caller that runs it per
     // frame or per message shows in the perf probe's finder-walk lines by its call site.
     walk_census::NoteArrayWalk(_ReturnAddress());
     size_t n = 0;
+    if (unreadable) *unreadable = 0;
     for (const auto& kv : g_classes) {
         void* inst = ReadableInstance(kv.first, kv.second);
-        if (!inst) continue;
+        if (!inst) {
+            if (unreadable && kv.second.head >= 0) ++*unreadable;
+            continue;
+        }
         fn(ctx, kv.first, inst);
         ++n;
     }

@@ -61,7 +61,9 @@ size_t ForEachInstance(void* cls, InstanceFn fn, void* ctx);
 void* DefaultObjectOf(void* cls);
 
 // Every class with at least one such instance, with one of them. Same contract.
-size_t ForEachClass(ClassFn fn, void* ctx);
+// `unreadable` receives how many listed classes were passed over, no instance of theirs being readable yet: their
+// finishing moves no ClassSetVersion, so a list kept by that number is complete only when it is 0.
+size_t ForEachClass(ClassFn fn, void* ctx, size_t* unreadable = nullptr);
 
 // Every live instance of `base` or of any class descending from it (16 hops at most): ForEachInstance over each listed
 // class whose parent chain reaches `base`, so a Blueprint subclass with no body of its own is met with its parent's.
