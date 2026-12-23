@@ -1,14 +1,15 @@
-// coop/creatures/funguy_sync.h -- the Mushroom Duende is the host's.
+// coop/creatures/funguy_sync.h -- the Mushroom Duende is the host's on every machine.
 //
-// The gamemode's tickerFunguy mints a Duende (npc_funguy_C) in the ground at a random map point; its timers roll its wake
-// (`awake`: out of the ground, the jump montage, its landing digs a dirt hole and mints mushroom spawners), its pawn sense
-// starts its run, its knockout radius punches a player it touches, and its despawn timer ends it. Each copy ran all of it
-// for its own machine, so every player saw a Duende of their own wake, dig and leave. HOST: its Duende runs as in single
-// player and crosses on the NPC lane; its hole crosses on the bury lane, its mushrooms as props, its punch on a client's
-// body is delivered to that client (coop/creatures/creature_hit). CLIENT: the mirror's graph is refused whole
-// (coop/creatures/npc_mirror_brain) and its BeginPlay's mesh attach reproduced (ue_wrap/actors/funguy). The host's wake
-// (kCueAwake) and each voice it plays (kCueVoice + its mode) are sent at the Duende's place and shown on the copy standing
-// there; its jump montage crosses on coop/creatures/npc_montage_relay. Game thread.
+// The gamemode's tickerFunguy mints a Duende (npc_funguy_C) hidden over a random map point; it lands and is shown, stands in
+// the ground until a roll or a body near it wakes it, then runs about, punches a player it touches and leaves by a timer. It
+// crosses on the NPC lane, but a client's copy ran the rest of its graph for its own machine: it woke, punched and left on its
+// own. The copy's graph is now refused whole (coop/creatures/npc_mirror_brain), its BeginPlay's mesh attach redone
+// (ue_wrap/actors/funguy), and what the host's shows is sent: that it landed and that it woke (kCueState), and each voice it
+// plays (kCueVoice). Its punch on a client's body is delivered as every parked creature's is (coop/creatures/creature_hit).
+//
+// A cue can arrive before the copy stands (its class still loading, a joiner's copies not born yet): the state is held by
+// element id and taken when the copy is bound (OnMirrorReady). Late join: at its world-ready a joiner is sent the state of
+// every Duende that has landed. Game thread.
 
 #pragma once
 
@@ -22,27 +23,32 @@ struct EventCuePayload;
 namespace coop::funguy_sync {
 
 inline constexpr const wchar_t* kFunguyClass = L"npc_funguy_C";
-inline constexpr uint32_t kCueAwake = 166;  // the Duende's place: it woke
-inline constexpr uint32_t kCueVoice = 167;  // 167, 168, 169: the Duende's place, its voice mode 0, 1 or 2 played
 
-// [dev] funguy_park_off (the nisse drill's red): the Duende is no parked family and nothing is sent, as before.
+// The EventCue ids; the cue registry's ids are append-only (168 and 169 were a voice mode each until the mode rode in y).
+inline constexpr uint32_t kCueState = 166;  // x = the Duende's element id, y = its state (1 landed, 2 awake)
+inline constexpr uint32_t kCueVoice = 167;  // x = the Duende's element id, y = the voice mode it plays (0, 1 or 2)
+
+// [dev] False with the red funguy_park_off: the Duende is no parked family and nothing of it is sent, as before.
 bool Active();
 
+// Caches the session and takes the host's watches (once per process). Called each time the install fanout runs.
 void Install(coop::net::Session* session);
 
-// The host's watches on the Duende's wake and voice, retried until registered. Game thread, once a tick.
-void Tick();
-
-// CLIENT: a kCueAwake or kCueVoice cue; false for any other cue.
+// CLIENT: one of the two cues; false for any other cue.
 bool OnCue(const coop::net::EventCuePayload& p);
+
+// CLIENT: a Duende's copy is bound and its graph refused: it takes the state held for it.
+void OnMirrorReady(void* funguy);
+
+// HOST: every landed Duende's state, to a joiner at its world-ready (coop/session/connect_replay).
+void SendJoin(int slot);
 
 void OnDisconnect();
 
-// Instruments (the entity probe's nisse mode): wakes and voices sent (host), shown here (client).
-uint32_t DevWakesSent();
+// [dev] Since the process began: states and voices sent (host), states and voices put on a copy here (client).
+uint32_t DevStatesSent();
 uint32_t DevVoicesSent();
-uint32_t DevWakesShown();
+uint32_t DevStatesShown();
 uint32_t DevVoicesShown();
-uint32_t DevPunches();   // host: the Duende's knockouts of a client's body
 
 }  // namespace coop::funguy_sync

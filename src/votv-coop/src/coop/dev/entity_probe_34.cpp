@@ -4,6 +4,7 @@
 #include "entity_probe_detail.h"   // co-located private header
 #include "coop/config/config.h"
 #include "coop/creatures/funguy_sync.h"
+#include "coop/player/player_damage.h"
 #include "coop/creatures/nisse_sync.h"
 #include "coop/creatures/served_player.h"
 #include "coop/dev/set_clock.h"
@@ -226,20 +227,20 @@ void NisseStep(coop::net::Session& session, bool host, uint64_t t) {
         coop::RemotePlayer* const rp = reg.Puppet(1);
         UE_LOGI("[NISSE] host t=%llu: nisse %d (ends by itself %d), gifts %d, nearest to the gift Nisse %.1f m, slot 1 %.1f m from "
                 "the host |%ls | duende %d awoken %d inground %d voice %d, holes %d, spawners %d, slot 1 ragdoll %d | looks %u "
-                "drops %u wakes %u voices %u punches %u",
+                "drops %u states %u voices %u hits %u",
                 static_cast<unsigned long long>(t / 1000u), n, s_hostEnds, g, giftToNisse, NDist(mine, p1) , line.c_str(),
                 fg ? 1 : 0, NBool(fg, L"awoken") ? 1 : 0, inground, ue_wrap::funguy::VoiceMode(fg),
                 CountNear(L"dirthole_C", by, 15.f), CountNear(L"mushroomSpawner_C", by, 15.f),
                 rp && rp->valid() && rp->IsRagdollDisplayed() ? 1 : 0, NS::DevLooksSent(), NS::DevDropsSent(),
-                FS::DevWakesSent(), FS::DevVoicesSent(), FS::DevPunches());
+                FS::DevStatesSent(), FS::DevVoicesSent(), coop::player_damage::DeliveredCount());
         return;
     }
     UE_LOGI("[NISSE] slot %u t=%llu: nisse %d (mirrors %d), gifts %d, nearest to the gift Nisse %.1f m |%ls | duende %d mirror "
-            "inground %d voice %d, holes %d, spawners %d | looks shown %u, drops shown %u, wakes shown %u, voices shown %u | "
+            "inground %d voice %d, holes %d, spawners %d | looks shown %u, drops shown %u, states shown %u, voices shown %u | "
             "refused despawn %llu doors %llu vision %llu",
             slot, static_cast<unsigned long long>(t / 1000u), n, mirrors, g, giftToNisse, line.c_str(), fg ? 1 : 0, inground,
             ue_wrap::funguy::VoiceMode(fg), CountNear(L"dirthole_C", by, 15.f), CountNear(L"mushroomSpawner_C", by, 15.f),
-            NS::DevLooksShown(), NS::DevDropsShown(), FS::DevWakesShown(), FS::DevVoicesShown(),
+            NS::DevLooksShown(), NS::DevDropsShown(), FS::DevStatesShown(), FS::DevVoicesShown(),
             static_cast<unsigned long long>(coop::spawn_authority::RefusalCount("tomtenisse.tryToDespawn")),
             static_cast<unsigned long long>(coop::spawn_authority::RefusalCount("tomtenisse.timerOpenDoors")),
             static_cast<unsigned long long>(coop::spawn_authority::RefusalCount("tomtenisse.timerVision")));

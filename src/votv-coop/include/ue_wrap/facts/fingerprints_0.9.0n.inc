@@ -737,6 +737,8 @@ inline constexpr RefFn kRefFns[] = {
     {L"lockerguy_c", L"receivebeginplay", L"lockerguy_c.receivebeginplay", 0x6a2d5d90ab51fa2dull, 0x4b96cff6410cfca3ull},
     {L"maingamemode_c", L"ticker_lakemonsert", L"maingamemode_c.ticker_lakemonsert", 0x6a2d5d90ab51fa2dull, 0xce47ac1a5d5f224dull},
     {L"npc_funguy_c", L"awake", L"npc_funguy_c.awake", 0x6a2d5d90ab51fa2dull, 0x780ac3ee3b8e1c2bull},
+    {L"npc_funguy_c", L"executeubergraph_npc_funguy", L"npc_funguy_c.executeubergraph_npc_funguy", 0xd3c93c9d2749b427ull, 0x2a5a7da9fc94469eull},
+    {L"npc_funguy_c", L"onlanded", L"npc_funguy_c.onlanded", 0x3a245918663bdc30ull, 0x1abaf04eb566867eull},
     {L"npc_funguy_c", L"setvoice", L"npc_funguy_c.setvoice", 0x6a2d5d90ab51fa2dull, 0x94010f386d872b6cull},
     {L"tomtenisse_c", L"dropgift", L"tomtenisse_c.dropgift", 0x6a2d5d90ab51fa2dull, 0x597ddab9e645b81cull},
     {L"tomtenisse_c", L"receivebeginplay", L"tomtenisse_c.receivebeginplay", 0x6a2d5d90ab51fa2dull, 0x5539ccc5adb9be1aull},

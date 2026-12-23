@@ -193,6 +193,7 @@ void DisconnectSlot(coop::net::Session& session, int slot) {
 
 void ConnectReplayForSlot(int slot) {
     coop::zombie_sync::OnPeerWorldReady(slot);        // every zombie's skin, hidden flag and rise
+    coop::funguy_sync::SendJoin(slot);                // every Mushroom Duende that has landed
     coop::hound_sync::OnPeerWorldReady(slot);         // every hound out of the ground
     coop::cookier_sync::OnPeerWorldReady(slot);       // a walking Cookier's show
     coop::murderfur_sync::OnPeerWorldReady(slot);     // the murderfur's digs and their steps
@@ -246,7 +247,6 @@ void Tick(coop::net::Session& session) {
     coop::wisp_zap_sync::Tick();
     coop::madness_sync::Tick();
     coop::erie_hunt_sync::Tick();
-    coop::funguy_sync::Tick();
     coop::murderfur_sync::Tick();
     coop::world_relay_sync::Tick();
     coop::gray_sync::Tick();

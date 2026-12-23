@@ -12,6 +12,7 @@
 
 #include "ue_wrap/actors/fossilhound.h"
 #include "coop/creatures/hound_sync.h"
+#include "coop/creatures/funguy_sync.h"
 #include "ue_wrap/actors/funguy.h"
 #include "ue_wrap/actors/krampus.h"
 #include "ue_wrap/actors/rufus.h"
@@ -48,6 +49,7 @@ UE_FACT_FN(kRowHound, "npc_mirror_brain", L"fossilhound_C", L"ExecuteUbergraph_f
 UE_FACT_FN(kRowGeomOcta, "npc_mirror_brain", L"geomOcta_C", L"ExecuteUbergraph_geomOcta", Declared);
 UE_FACT_FN(kRowKrampus, "npc_mirror_brain", L"npc_krampus_C", L"ExecuteUbergraph_npc_krampus", Declared);
 UE_FACT_FN(kRowRufus, "npc_mirror_brain", L"rufus_C", L"ExecuteUbergraph_rufus", Declared);
+UE_FACT_FN(kRowFunguy, "npc_mirror_brain", L"npc_funguy_C", L"ExecuteUbergraph_npc_funguy", Declared);
 
 constexpr int kTagZombie   = 0x4D505A30;  // 'MPZ0'
 constexpr int kTagSummoner = 0x4D505A41;  // 'MPZA'
@@ -57,6 +59,7 @@ constexpr int kTagHound    = 0x4D504630;  // 'MPF0'
 constexpr int kTagGeomOcta = 0x4D504730;  // 'MPG0'
 constexpr int kTagKrampus  = 0x4D504B30;  // 'MPK0'
 constexpr int kTagRufus    = 0x4D505230;  // 'MPR0'
+constexpr int kTagFunguy   = 0x4D505530;  // 'MPU0'
 
 // ---- The mark ----
 
@@ -150,6 +153,7 @@ Watch g_watches[] = {
     {&kRowGeomOcta, kTagGeomOcta, R::ParamOffset{L"EntryPoint"}},
     {&kRowKrampus, kTagKrampus, R::ParamOffset{L"EntryPoint"}},
     {&kRowRufus, kTagRufus, R::ParamOffset{L"EntryPoint"}},
+    {&kRowFunguy, kTagFunguy, R::ParamOffset{L"EntryPoint"}},
 };
 constexpr size_t kWatches = sizeof(g_watches) / sizeof(g_watches[0]);
 
@@ -399,6 +403,7 @@ void SetUpPresentation(void* actor, Origin origin) {
         ok = ue_wrap::rufus::ApplyBeginPlayPresentation(actor);
     } else if (funguyTable && ChainHasTable(cls, *funguyTable)) {
         ok = ue_wrap::funguy::ApplyBeginPlayPresentation(actor);
+        coop::funguy_sync::OnMirrorReady(actor);
     }
     UE_LOGI("npc_mirror_brain: %ls mirror brain off, presentation %s", R::ClassNameOf(actor).c_str(),
             ok ? "set up" : "incomplete");
