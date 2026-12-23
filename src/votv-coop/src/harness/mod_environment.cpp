@@ -106,19 +106,24 @@ std::vector<std::string> ForeignBpPaks(const std::wstring& exeDir) {
                            / L"Content" / L"Paks" / L"LogicMods";
     if (!fs::is_directory(logic, ec)) return out;
 
-    for (const auto& de : fs::directory_iterator(logic, ec)) {
-        if (de.is_regular_file(ec)) {
+    // Stepped with an error code: the step of a range-for throws when the folder stops answering.
+    for (fs::directory_iterator it(logic, ec), end; !ec && it != end; it.increment(ec)) {
+        const fs::directory_entry& de = *it;
+        std::error_code entryEc;
+        if (de.is_regular_file(entryEc)) {
             // Top level: the hand-install lane's home for foreign BP mods.
             if (de.path().extension() == L".pak") out.push_back(Narrow(de.path().filename()));
             continue;
         }
-        if (!de.is_directory(ec)) continue;
+        if (!de.is_directory(entryEc)) continue;
         const std::wstring dirName = de.path().filename().wstring();
         if (IsOurPakDir(dirName)) continue;
         // One level down: the managed lane. Report "<dir>\<pak>" -- the player is
         // being asked to find these, and the bare filename does not locate them.
-        for (const auto& f : fs::directory_iterator(de.path(), ec)) {
-            if (!f.is_regular_file(ec)) continue;
+        std::error_code subEc;
+        for (fs::directory_iterator sub(de.path(), subEc), subEnd; !subEc && sub != subEnd; sub.increment(subEc)) {
+            const fs::directory_entry& f = *sub;
+            if (!f.is_regular_file(entryEc)) continue;
             if (f.path().extension() != L".pak") continue;
             out.push_back(Narrow(dirName + L"\\" + f.path().filename().wstring()));
         }

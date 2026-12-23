@@ -29,6 +29,9 @@ void LobbyAnnouncer::HeartbeatThread() {
         } catch (...) {
             UE_LOGW("lobby: the heartbeat stopped on an unknown error -- starting it again");
         }
+        // The loop took its order to create the lobby before it threw: with no session made yet, no beat would bring it back.
+        std::lock_guard<std::mutex> lk(mu_);
+        if (!stop_.load() && sessionId_.empty()) recreate_.store(true);
     }
 }
 
