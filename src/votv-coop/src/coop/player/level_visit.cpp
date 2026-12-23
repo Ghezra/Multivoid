@@ -9,6 +9,7 @@
 #include "coop/player/death_revive.h"
 #include "coop/player/level_visit_cave.h"
 #include "coop/player/level_visit_maps.h"
+#include "coop/player/hand_item.h"
 #include "coop/player/level_visit_sky.h"
 #include "coop/player/players_registry.h"
 #include "coop/player/run_end_travel.h"
@@ -486,7 +487,7 @@ void Finish(bool revive, const wchar_t* why) {
         ue_wrap::FVector at{};
         void* parent = nullptr;
         if (a == me || a == held || g_worldActors.count(a) || !E::TryGetActorLocation(a, at) || at.Z >= kVisitFloorZ ||
-            coop::players::Registry::Get().IsPuppetBody(a) ||
+            coop::players::Registry::Get().IsPuppetBody(a) || coop::hand_item::IsHandAxisActor(a) ||
             (E::GetAttachParentActor(a, parent) && parent && (parent == me || parent == held)))
             continue;
         if (carriedGone && !dropped && R::ClassOf(a) == g_carriedClass) {
