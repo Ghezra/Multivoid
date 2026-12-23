@@ -296,8 +296,10 @@ internal::PutCheck CheckR2(const Pending& p, void* container, bool containerLive
         bool readMine = inv && cio::ReadRecords(inv, mine, /*neuterNested=*/false);
         // The list moves while the host answers (a put, a pickup, a sort): the record asked about may sit at another index
         // now. It is found by its hash and selected again, so the em_take presses the record the host reserved room for.
-        // A record that no longer exists, or a hover, still aborts below.
-        if (readMine && !g_noReselect && !st.hovered && st.takeEnabled) {
+        // A record that no longer exists, or a hover, still aborts below. A screen that shows another container now is left
+        // as the player has it: that replay aborts.
+        const bool showsAsked = containerLive && st.container == container && cv::Viewed() == container;
+        if (readMine && showsAsked && !g_noReselect && !st.hovered && st.takeEnabled) {
             const bool atAsked = p.index < mine.size() && csw::RecordHash(mine[p.index]) == p.hash;
             const bool selectedAsked = atAsked && st.index >= 0 && static_cast<uint32_t>(st.index) == p.index;
             if (!selectedAsked) {
