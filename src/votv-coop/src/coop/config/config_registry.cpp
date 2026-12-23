@@ -501,44 +501,62 @@ const Row* FindRow(const char* key) {
     return nullptr;
 }
 
+namespace {
+// `drop`: the value was a preference this build has no use for, so the launch removes the line itself. A
+// line that may hold what the player still wants (an address, an identity) is left for them to tidy.
+struct Retired { const char* key; const char* note; bool drop = false; };
+// Keep the newest first; a line stays here for as long as an ini written by
+// the build that had the key could still be on someone's disk.
+constexpr Retired kRetired[] = {
+    { "browser.hide_locked",
+      "retired with the browser's Hide locked checkbox. This line does nothing now and is safe "
+      "to remove.", true },
+    { "browser.hide_incompatible",
+      "retired with the browser's Hide incompatible checkbox. This line does nothing now and is "
+      "safe to remove.", true },
+    { "ui.font.nameplate",
+      "retired when the nameplate became a widget of the game's own UI, which uses the game's "
+      "font, so there is no mod font to choose for it. This line does nothing now and is safe "
+      "to remove.", true },
+    { "browser_native",
+      "retired when the older overlay server browser was removed -- the native in-game browser is the "
+      "only one now. This line does nothing and is safe to remove.", true },
+    { "net.masters",
+      "retired when the server browser went back to one official master plus a Custom "
+      "one -- the first address in this list that is not the project's own was carried "
+      "into net.master_custom at that launch. This line does nothing now and is safe to "
+      "remove." },
+    { "net.master.custom",
+      "retired when the server browser got its Custom tab -- a master of your own is "
+      "now the address in net.master_custom, picked with its tab in the browser. This "
+      "line does nothing now and is safe to remove." },
+    { "warn.perf_mods",
+      "retired in b146 together with the frame-rate notice it controlled -- the mod "
+      "census now only writes a line to multivoid.log and never interrupts you. This "
+      "line does nothing now and is safe to remove.", true },
+    { "player_guid",
+      "retired in b144 -- your player identity moved to the file "
+      "multivoid_identity.key in the mod's own folder (Mods\\Multivoid), which "
+      "cannot be copied out of a screenshot. This line does nothing now and is "
+      "safe to remove." },
+    { "net.identity",
+      "retired in b144 -- a peer's network name is now its own identity key, "
+      "so there is nothing left to configure. Safe to remove." },
+};
+}  // namespace
+
 const char* RetiredKeyNote(const char* key) {
     if (!key) return nullptr;
-    struct Retired { const char* key; const char* note; };
-    // Keep the newest first; a line stays here for as long as an ini written by
-    // the build that had the key could still be on someone's disk.
-    static const Retired kRetired[] = {
-        { "ui.font.nameplate",
-          "retired when the nameplate became a widget of the game's own UI, which uses the game's "
-          "font, so there is no mod font to choose for it. This line does nothing now and is safe "
-          "to remove." },
-        { "browser_native",
-          "retired when the older overlay server browser was removed -- the native in-game browser is the "
-          "only one now. This line does nothing and is safe to remove." },
-        { "net.masters",
-          "retired when the server browser went back to one official master plus a Custom "
-          "one -- the first address in this list that is not the project's own was carried "
-          "into net.master_custom at that launch. This line does nothing now and is safe to "
-          "remove." },
-        { "net.master.custom",
-          "retired when the server browser got its Custom tab -- a master of your own is "
-          "now the address in net.master_custom, picked with its tab in the browser. This "
-          "line does nothing now and is safe to remove." },
-        { "warn.perf_mods",
-          "retired in b146 together with the frame-rate notice it controlled -- the mod "
-          "census now only writes a line to multivoid.log and never interrupts you. This "
-          "line does nothing now and is safe to remove." },
-        { "player_guid",
-          "retired in b144 -- your player identity moved to the file "
-          "multivoid_identity.key in the mod's own folder (Mods\\Multivoid), which "
-          "cannot be copied out of a screenshot. This line does nothing now and is "
-          "safe to remove." },
-        { "net.identity",
-          "retired in b144 -- a peer's network name is now its own identity key, "
-          "so there is nothing left to configure. Safe to remove." },
-    };
     for (const Retired& r : kRetired)
         if (_stricmp(key, r.key) == 0) return r.note;
     return nullptr;
+}
+
+std::vector<const char*> RetiredKeysToDrop() {
+    std::vector<const char*> keys;
+    for (const Retired& r : kRetired)
+        if (r.drop) keys.push_back(r.key);
+    return keys;
 }
 
 // Named rows rather than a spelling rule, so the list has the failure mode of going STALE: a

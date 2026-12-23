@@ -299,6 +299,8 @@ void ReportEffectiveConfig();
 // the retired literal, so a value the player chose, a deliberate :7777 included, is never
 // touched. Also how an old ini's retired `net.masters` list reads: its first address that is not
 // the project's own becomes `net.master_custom`, once, while that row has no line of its own.
+// And removes the lines of retired preferences (config_registry::RetiredKeysToDrop), so an update
+// that drops a setting raises no settings check over it.
 void MigrateRetiredIniValues();
 
 // This boot's generation outcome, plus the emitted key count when green.

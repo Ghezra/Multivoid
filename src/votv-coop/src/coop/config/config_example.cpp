@@ -408,6 +408,14 @@ void MigrateRetiredIniValues() {
             }
         }
     }
+
+    // A retired preference's line goes: it does nothing, and the settings check would open over it at
+    // every launch. A file that cannot be rewritten keeps the line, and the check then names it.
+    for (const char* key : config_registry::RetiredKeysToDrop()) {
+        int removed = 0;
+        if (internal::RemoveIniKeyAtPath(internal::LiveIniPath(), key, removed) && removed > 0)
+            UE_LOGI("config: removed %d line(s) of the retired setting %s", removed, key);
+    }
 }
 
 }  // namespace coop::config

@@ -20,6 +20,7 @@
 #include <cstdint>
 #include <string>
 #include <string_view>
+#include <vector>
 
 namespace coop::config_registry {
 
@@ -114,6 +115,11 @@ bool IsKnownKey(const char* key);
 // line. The row stays unknown, so the tidy-up still removes it; what changes is that the
 // panel can say where the setting went.
 const char* RetiredKeyNote(const char* key);
+
+// The retired keys whose lines the launch removes from the ini itself (config::MigrateRetiredIniValues):
+// preferences this build has no use for. A retired key that may hold an address or an identity is not
+// among them; its line waits for the player's tidy-up.
+std::vector<const char*> RetiredKeysToDrop();
 
 // True if this key's VALUE is a credential and must never reach a log. Named rows, not a guess at
 // the spelling: a substring rule reads `perf_probe_bypass` and `roster_token_selftest` as secrets

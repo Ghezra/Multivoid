@@ -306,7 +306,7 @@ static bool RemoveKeyLinesAt(const std::wstring& path, const char* key, int& rem
     }
     if (scan == IniScan::Absent) return true;
     if (scan != IniScan::Ok) {
-        UE_LOGW("config: reset of '%s' SKIPPED -- multivoid.ini %s; nothing deleted", key,
+        UE_LOGW("config: removal of '%s' SKIPPED -- multivoid.ini %s; nothing deleted", key,
                 fault == IniFault::None ? "is missing" : IniFaultWords(fault));
         return false;
     }
@@ -321,7 +321,7 @@ static bool RemoveKeyLinesAt(const std::wstring& path, const char* key, int& rem
         out.push_back(l);
     }
     if (removed == 0) return true;
-    return AtomicWriteLines(path, out, "reset");
+    return AtomicWriteLines(path, out, "line removal");
 }
 
 namespace internal {
