@@ -296,6 +296,8 @@ UE_FACT_FN(kRowRollerBox, "spawn_authority", L"hillRollerSpawner_C",
 UE_FACT_FN(kRowGhostcarBox, "spawn_authority", L"ghostcarSpawner_C",
            L"BndEvt__ghostcarSpawner_spawn_K2Node_ComponentBoundEvent_0_ComponentBeginOverlapSignature__DelegateSignature",
            Declared);
+UE_FACT_FN(kRowRunCookier, "spawn_authority", L"cookier_C", L"Run", Declared);
+UE_FACT_FN(kRowRunTriggerCookier, "spawn_authority", L"cookier_C", L"runTrigger", Declared);
 UE_FACT_FN(kRowTardisSphere, "spawn_authority", L"tardis_C",
            L"BndEvt__tardis_Sphere_K2Node_ComponentBoundEvent_1_ComponentBeginOverlapSignature__DelegateSignature", Declared);
 // The Halloween mode's spawners: the alien dropper's begin play (its mortar, lightning, wisps, ship and heal timers)
@@ -616,6 +618,10 @@ constexpr Row kRows[] = {
     {&kRowFleshroomSpit, "gap.fleshroom.spitOut"},
     {&kRowGhostcarBox, "gap.ghostcarSpawner.box"},
     {&kRowTardisSphere, "gap.tardis.sphere"},
+    // A save taken in the Cookier's walk runs it on at its load: a joiner's own Cookier would walk beside the host's copy
+    // (coop/world/cookier_sync).
+    {&kRowRunCookier, "cookier.run"},
+    {&kRowRunTriggerCookier, "cookier.runTrigger"},
     {&kRowPuddleRoll, "gap.greenfireChecker.ReceiveTick"},
     {&kRowFigureRoll, "gap.bp7Spawner.ReceiveTick"},
     {&kRowErrorRoll, "gap.tickerTick.ReceiveTick"},

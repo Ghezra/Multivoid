@@ -302,6 +302,7 @@
 #include "coop/dev/building_state_drill.h"  // [dev] the host's walls and posters born, changed and removed on every client
 #include "coop/dev/prop_birth_key_probe.h"  // the place/birth seam's key timing and drain exits
 #include "coop/dev/oven_progress_drill.h"  // [dev] the oven's screws and lid raised on one screen, read on the other
+#include "coop/dev/cookier_drill.h"  // [dev] the Cookier's walk on every machine
 #include "coop/dev/funguy_drill.h"  // [dev] a Mushroom Duende is the host's on every machine
 #include "coop/dev/screen_visit_drill.h"  // [dev] the main desk's visitors on every machine
 #include "coop/dev/pried_drill.h"  // [dev] a plank, a radiator and a security TV pried, judged from the host
@@ -553,6 +554,7 @@ void EndSession() {
     coop::dev::pry_drill::OnDisconnect();  // [dev] back to the first step, the watch emptied
     coop::dev::crowbarpry_drill::OnDisconnect();  // [dev] the host's board is destroyed, both halves start over
     coop::dev::oven_progress_drill::OnDisconnect();  // [dev] back to the first step
+    coop::dev::cookier_drill::OnDisconnect();  // [dev] back to the first step
     coop::dev::funguy_drill::OnDisconnect();  // [dev] back to the first step
     coop::dev::screen_visit_drill::OnDisconnect();  // [dev] back to the first step
     coop::dev::pried_drill::OnDisconnect();  // [dev] back to the first step
@@ -633,6 +635,7 @@ void TickDrills(coop::net::Session& session) {
     coop::dev::end_trace::Tick();  // [dev] the copies an End slept, traced (a latched bool read when off)
     coop::dev::pry_drill::Tick(&session);  // [dev] the pry drill (a single read when off)
     coop::dev::oven_progress_drill::Tick(&session);  // [dev] the oven screen drill (a single read when off)
+    coop::dev::cookier_drill::Tick(&session);  // [dev] its drill (a latched read when off)
     coop::dev::funguy_drill::Tick(&session);  // [dev] its drill (a latched read when off)
     coop::dev::screen_visit_drill::Tick(&session);  // [dev] its drill (a latched read when off)
     coop::dev::pried_drill::Tick(&session);  // [dev] the pried-prop drill (a single read when off)

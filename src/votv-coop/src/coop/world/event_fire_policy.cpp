@@ -68,7 +68,7 @@ const NoReplayRow kNoReplayRows[] = {
     { "bedEvent", "bedEvent_C run for each waking player's slot (coop/world/sleep_events)" },
     { "picnic", "prop lane" }, { "destroyPicnic", "prop lane" },
     { "enasus", "prop lane" }, { "enacros", "prop lane" },
-    { "cookier", "the Cookier's walk rides cookier_sync (world-actor lane, EventCue 175/176); its cookies the prop lane" }, { "paperGray", "prop lane (armed prop)" },
+    { "cookier", "the Cookier's walk rides the world-actor lane (cookier_sync); its cookies the prop lane" }, { "paperGray", "prop lane (armed prop)" },
     { "arirEgg", "prop lane (armed prop)" },
     { "console", "device lanes" }, { "lightswitch", "device lanes" },
     { "keypadGuess", "device lanes" },

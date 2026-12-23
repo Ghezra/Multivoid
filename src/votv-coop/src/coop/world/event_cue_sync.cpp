@@ -38,7 +38,6 @@
 #include "coop/creatures/erie_hunt_sync.h"
 #include "coop/creatures/funguy_sync.h"
 #include "coop/creatures/nisse_sync.h"
-#include "coop/world/cookier_sync.h"
 #include "coop/creatures/murderfur_sync.h"
 #include "coop/world/screen_visit_sync.h"
 #include "coop/world/world_relay_sync.h"
@@ -341,7 +340,6 @@ void OnReliable(const coop::net::EventCuePayload& payload) {
     if (coop::erie_hunt_sync::OnCue(payload)) return;  // the Erie zone's rise and the angry flesh's target
     if (coop::funguy_sync::OnCue(payload)) return;     // the Mushroom Duende's wake and voice
     if (coop::nisse_sync::OnCue(payload)) return;      // the Nisse's look and gift drop
-    if (coop::cookier_sync::OnCue(payload)) return;    // the Cookier's walk shown and ended
     if (coop::murderfur_sync::OnCue(payload)) return;  // the murderfur's dig born, risen and ended
     if (coop::screen_visit_sync::OnCue(payload)) return;  // the TARDIS and the toilet Duende
     if (coop::world_relay_sync::OnCue(payload)) return;   // the host's world acts

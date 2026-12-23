@@ -76,6 +76,11 @@ void OnWorldActorDestroy(const coop::net::EntityDestroyPayload& payload);
 // reverse map. Returns the element id, or 0 if not enrolled. Game thread.
 unsigned int HostEnrollExSpawn(void* actor);
 
+// The host lets go of a tracked actor: its element is retired and its destroy broadcast, so every copy ends. The destroy
+// observer's own step, and an owner's whose actor lives on unseen (the Cookier after its walk, coop/world/cookier_sync).
+// False when the actor was not tracked. Any thread.
+bool HostRelease(void* actor);
+
 // CLIENT: let this machine's next spawn of the allowlisted class `cls` through, once (null clears it), for an actor a
 // lane makes here on purpose that no host spawn mirrors: a client's carried Erie (coop/creatures/erie_sync). Game thread.
 void AllowNextLocalSpawn(void* cls);

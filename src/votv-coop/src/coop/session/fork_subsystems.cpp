@@ -195,7 +195,6 @@ void ConnectReplayForSlot(int slot) {
     coop::zombie_sync::OnPeerWorldReady(slot);        // every zombie's skin, hidden flag and rise
     coop::funguy_sync::SendJoin(slot);                // every Mushroom Duende that has landed
     coop::hound_sync::OnPeerWorldReady(slot);         // every hound out of the ground
-    coop::cookier_sync::OnPeerWorldReady(slot);       // a walking Cookier's show
     coop::murderfur_sync::OnPeerWorldReady(slot);     // the murderfur's digs and their steps
     coop::flesh_rain_sync::OnPeerWorldReady(slot);    // a rain falling as it joins
     coop::world_relay_sync::OnPeerWorldReady(slot);   // the sky UFOs where the host's are

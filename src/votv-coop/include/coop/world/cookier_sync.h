@@ -1,39 +1,28 @@
 // coop/world/cookier_sync.h -- the Cookier's walk is the host's, seen by every player.
 //
-// The Cookier (cookier_C) stands placed in the map, hidden. The eventer's `cookier` row runs its runTrigger (or its Run):
-// it shows its mesh, walks its `walkpath` point by point (an AI move per point), drops cookies as it goes and gifts at its
-// stops, and at its last point hides again. The eventer runs on the host alone, so a client's Cookier stayed hidden while
-// the host's cookies, which cross as props, fell from nowhere. HOST: a Cookier that shows is enrolled on the world-actor
-// lane (its pose streams to every client), and its show and its hide are sent (kCueShow, kCueHide, at its place), to a
-// joiner too. CLIENT: its copy on the lane is shown and hidden by them; a cue that comes before the copy is born is held for
-// its birth. The client's own placed Cookier never runs (a client's eventer is dormant). Game thread.
+// The Cookier (cookier_C) stands placed in the map with its mesh hidden. The eventer's `cookier` row runs its runTrigger:
+// it shows its mesh, walks its `walkpath` point by point, drops cookies on the way, and past the last point hides again.
+// The eventer runs on the host alone, so a client saw the cookies fall from nowhere. HOST: the Cookier is enrolled on the
+// world-actor lane when it shows and released when it hides, so the lane's own spawn, pose, join snapshot and destroy are
+// its walk on every client. CLIENT: the copy is shown and ticks for its footsteps, with its cookie drop off. The save keeps
+// a walk in progress and its load runs it on, so a joiner's own placed Cookier would walk beside the copy: a client's own
+// runs are refused (coop/world/spawn_authority, whose watches stand before a save loads). Game thread.
 
 #pragma once
 
-#include <cstdint>
-
-namespace coop::net {
-class Session;
-struct EventCuePayload;
-}  // namespace coop::net
+namespace coop::net { class Session; }
 
 namespace coop::cookier_sync {
 
 inline constexpr const wchar_t* kCookierClass = L"cookier_C";
-inline constexpr uint32_t kCueShow = 175;  // the Cookier's place: it shows and walks
-inline constexpr uint32_t kCueHide = 176;  // the Cookier's place: its walk ended, it hides
 
-// [dev] cookier_lane_off (the p5 drill's red): nothing enrolled or sent, as before.
-bool Active();
-
+// The host's watches on the walk's start and on each arrival. Once per process; the session is stored on every call.
 void Install(coop::net::Session* session);
-bool OnCue(const coop::net::EventCuePayload& p);
-// HOST, a joiner's world-ready edge: a walking Cookier's show, to that slot.
-void OnPeerWorldReady(int slot);
-void OnDisconnect();
 
-// Instruments (the p5 probe): shows and hides sent (host), put on a copy here (client).
-uint32_t DevSent();
-uint32_t DevShown();
+// CLIENT, the world-actor lane's: a mirror was made.
+void OnMirrorMaterialized(void* actor);
+
+// Whether `cookier` shows its mesh: it walks.
+bool Shown(void* cookier);
 
 }  // namespace coop::cookier_sync

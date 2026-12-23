@@ -160,10 +160,10 @@ host's own feed reached every peer.) In the game picnic food earns nothing: no s
 
 The Cookier (`cookier_C`, the eventer's `cookier` row) stands placed in the map, hidden, and when run shows itself and
 walks its path, dropping cookies and notes. The eventer runs on the host alone, so a client saw only the cookies fall.
-The host's Cookier is now enrolled on the world-actor lane as it shows, and its show and its end are sent (`EventCue`
-175 and 176, `coop/world/cookier_sync`); a client's copy on the lane walks the host's path and hides at its end. `[V]`
-(`p5`: both clients' copies shown, on the host's path within a metre, and hidden at its end; red `cookier_lane_off`, no
-Cookier on a client).
+The host's Cookier is on the world-actor lane while it walks (`coop/world/cookier_sync`): a client's copy, a joiner's too,
+is shown on the host's path with its steps heard, and ends with the walk. The save keeps a walk in progress and its load
+runs it on, so a mid-walk joiner's own Cookier walked too, its cookies its own; a client's own run is refused. `[V]`
+(`coop/dev/cookier_drill`; red `cookier_walk_off`: no Cookier on a client).
 
 The eventer's salt pile (`saltpile_C`, the `salt` row) and its jumping alien (`alienJump_C`, the `alienJump` prank) are
 catch outputs on the world-actor lane, and the oil prank's spawners (`oilStainSpawn_C`) are a catch source for their
@@ -299,7 +299,7 @@ knock the frame it starts. The fridge's quiet knock plays its sound alone on a c
 | the drills | `coop/dev/entity_probe` (`fridge`, `bombbox`, `sndpath`, `skelechair`), `coop/dev/week3_drill` (`lantern`) |
 | the Easter zone and the ominous bunny | `coop/world/easter_sync`, `coop/world/prank_sync`, `coop/world/spawn_authority`, `coop/creatures/npc_world_enum`; `coop/dev/entity_probe` (`easter`) |
 | the salt pile, the oil stains, the jumping alien | `coop/world/prank_sync`, `coop/creatures/npc_world_enum`, `coop/world/spawn_authority`; `coop/dev/entity_probe` (`pranks`) |
-| the Cookier | `coop/world/cookier_sync`; `coop/dev/entity_probe` (`p5`) |
+| the Cookier | `coop/world/cookier_sync`; `coop/dev/cookier_drill` |
 | the church and the fires | `coop/world/prank_sync`, `coop/world/spawn_authority`, `coop/creatures/npc_world_enum`; `coop/dev/entity_probe` (`church`) |
 | the blood skeleton, the steppers, the Rozital ship, the hill roller's rumble, the sky UFOs, the puddle, the easter eggs | `coop/world/world_relay_sync`, `coop/world/spawn_authority`; `coop/dev/entity_probe` (`open`) |
 | the flesh room, the ghost car, the TARDIS, the toilet Duende | `coop/world/screen_visit_sync`, `coop/world/spawn_authority`; `coop/dev/entity_probe` (`gaps`), `coop/dev/screen_visit_drill` |

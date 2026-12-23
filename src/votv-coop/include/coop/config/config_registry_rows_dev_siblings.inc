@@ -201,3 +201,5 @@
 #include "coop/config/config_registry_rows_dev_funguy.inc"
 // The main desk's visitors drill's row: its own file, one concept.
 #include "coop/config/config_registry_rows_dev_visit.inc"
+// The Cookier drill and its red arm: their own file, one concept.
+#include "coop/config/config_registry_rows_dev_cookier.inc"

@@ -189,7 +189,6 @@
 #include "coop/creatures/hunt_target.h"
 #include "coop/creatures/erie_hunt_sync.h"
 #include "coop/creatures/funguy_sync.h"
-#include "coop/world/cookier_sync.h"
 #include "coop/creatures/murderfur_sync.h"
 #include "coop/world/world_relay_sync.h"
 #include "coop/world/shared_scare_sync.h"
@@ -458,7 +457,6 @@ DisconnectStats DisconnectAll(DisconnectEdge edge) {
     coop::hunt_target::OnDisconnect();
     coop::erie_hunt_sync::OnDisconnect();
     coop::funguy_sync::OnDisconnect();
-    coop::cookier_sync::OnDisconnect();
     coop::murderfur_sync::OnDisconnect();
     coop::world_relay_sync::OnDisconnect();
     coop::shared_scare_sync::OnDisconnect();

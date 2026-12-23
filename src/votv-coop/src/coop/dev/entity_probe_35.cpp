@@ -208,14 +208,14 @@ void P5Step(coop::net::Session& session, bool host, uint64_t t) {
     }
     UE_LOGI("[P5] %s%u t=%llu: krampus %d mode %d to slot 1 %.1f m served %u | hound %d hidden %d digout %d | trasher %d served %u "
             "box to me %.1f m, to slot 1 %.1f m, count %d | cookier %d shown %d at (%.0f, %.0f) | erie %d drag %d | I am %s | hound "
-            "outs %u/%u hidden %u | cookier %u/%u | erie takes %u lands %u held %u asks %u",
+            "outs %u/%u hidden %u | erie takes %u lands %u held %u asks %u",
             host ? "host" : "slot ", host ? 0u : slot, static_cast<unsigned long long>(t / 1000u), kr ? 1 : 0, PByte(kr, L"mode"),
             kr && p1 ? PDistA(kr, p1) : -1.f, kr && host ? SP::ServedSlot(kr) : 99u, hd ? 1 : 0, PBool(hd, L"bHidden") ? 1 : 0,
             PBool(hd, L"digout") ? 1 : 0, tr ? 1 : 0, tr && host ? SP::ServedSlot(tr) : 99u, haveBox ? PDist(box, mine) : -1.f,
             haveBox && have1 ? PDist(box, at1) : -1.f, PInt(tr, L"count"), ck ? 1 : 0, ckShown ? 1 : 0, haveCk ? ckAt.X : 0.f,
             haveCk ? ckAt.Y : 0.f, eries, drags, reg.SlotAlive(reg.LocalPeerId()) ? "alive" : "dead",
             coop::hound_sync::DevOutsSent(), coop::hound_sync::DevOutsShown(), coop::hound_sync::DevHidden(),
-            coop::cookier_sync::DevSent(), coop::cookier_sync::DevShown(), coop::erie_sync::DevTakes(), coop::erie_sync::DevLands(),
+            coop::erie_sync::DevTakes(), coop::erie_sync::DevLands(),
             coop::erie_sync::DevHeld(), coop::erie_sync::DevLandAsks());
 }
 
