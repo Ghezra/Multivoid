@@ -18,6 +18,9 @@ CFG_FLAG(fuse_tower_retract_off, "fuse_tower_retract_off", "dev", false, "VOTVCO
 CFG_FLAG(kerfur_camera_putback_off, "kerfur_camera_putback_off", "dev", false, "VOTVCOOP_KERFUR_CAMERA_PUTBACK_OFF",
     "Developer red: every Omega camera reads as off the laptop's list and its saveInit is not run, as one the game "
     "never lists (entity_probe kcam's red; set on the clients).")
+CFG_FLAG(order_bad_count, "order_bad_count", "dev", false, "VOTVCOOP_ORDER_BAD_COUNT",
+    "Developer fault: a client's order names more items than an order may hold, so the host must refuse it and the "
+    "client get its points and its cart back (order_selftest; set on the client).")
 CFG_FLAG(car_charger_cord_off, "car_charger_cord_off", "dev", false, "VOTVCOOP_CAR_CHARGER_CORD_OFF",
     "Developer red: another writer of a client's car charger cord reads it the other way at every look, as a cord "
     "sync of its own would, so the put-back must win (entity_probe charge's red; set on the clients).")

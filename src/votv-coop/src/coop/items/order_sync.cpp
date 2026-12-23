@@ -14,6 +14,7 @@
 #include "coop/items/order_sync.h"
 
 #include "coop/comms/peer_action_feed.h"
+#include "coop/config/config.h"
 #include "coop/items/order_queue_sync.h"
 #include "coop/items/order_rows.h"
 #include "coop/net/protocol.h"
@@ -162,6 +163,9 @@ void ForwardOrder(net::Session* s, const OE::OrderData& od) {
         net::OrderRequestHeader h{};
         h.orderId    = orderId;
         h.totalItems = static_cast<uint16_t>(total);
+        // order_bad_count, the order selftest's refusal arm: a count the host cannot take.
+        static const bool badCount = coop::config::ResolveFlag(coop::config_registry::rows::order_bad_count);
+        if (badCount) h.totalItems = static_cast<uint16_t>(net::kMaxOrderItems + 1);
         h.baseIndex  = static_cast<uint16_t>(chunkStart);
         h.chunkItems = chunkCount;
         h._pad       = 0;
