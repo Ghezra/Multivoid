@@ -550,4 +550,16 @@ void OnDisconnect(coop::subsystems::DisconnectEdge edge) {
     g_session.store(nullptr, std::memory_order_release);
 }
 
+namespace dev {
+uint16_t OwnedSeq(const void* actor) {
+    for (const Owned& o : g_owned)
+        if (actor && o.actor == actor) return o.seq;
+    return 0;
+}
+bool MirrorLive(int ownerSlot, uint16_t seq) {
+    const auto it = g_mirrors.find(Key(ownerSlot, seq));
+    return it != g_mirrors.end() && R::IsLiveByIndex(it->second.actor, it->second.idx);
+}
+}  // namespace dev
+
 }  // namespace coop::owner_entity_sync
