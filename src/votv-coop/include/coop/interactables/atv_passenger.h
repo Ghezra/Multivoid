@@ -7,6 +7,8 @@
 
 #pragma once
 
+#include "coop/session/subsystems.h"  // DisconnectEdge
+
 #include <cstdint>
 
 namespace coop::net { class Session; }
@@ -30,7 +32,8 @@ void OnAnswer(void* atv, bool admitted, uint8_t reason);
 // The ask, the seat taken on the grant, and the seat's end. Game thread, every net-pump tick.
 void Tick();
 
-// The session ended: a seated player is set down and the sit box removed.
-void OnDisconnect();
+// SessionEnd: a seated player is stood up and the record, the sit box and the capsule are put back. On LastPeerLeft (a host
+// whose last client left) the host's own rider keeps its seat and its record; a leaver's row goes at its slot's departure.
+void OnDisconnect(coop::subsystems::DisconnectEdge edge);
 
 }  // namespace coop::atv_passenger

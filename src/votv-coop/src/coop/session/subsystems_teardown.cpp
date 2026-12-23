@@ -339,8 +339,9 @@ DisconnectStats DisconnectAll(DisconnectEdge edge) {
     coop::sky_sync::OnDisconnect();
     coop::subsystems::power::OnDisconnect();
     coop::atv_part_intent::OnDisconnect();  // the session's part counters, the senders' budgets
-    coop::atv_sync::OnDisconnect();
-    coop::atv_riders::OnDisconnect();  // after the lane's end, so the seat table's exits reached the riders' subscribers
+    coop::atv_sync::OnDisconnect(edge);  // on LastPeerLeft the host keeps its index and seat rows
+    coop::atv_riders::OnDisconnect(edge);  // after the lane's end, so the seat table's exits reached the riders' subscribers
+    coop::atv_passenger::OnDisconnect(edge);  // a session end stands a seated rider up; on LastPeerLeft the host keeps its seat
     coop::drone_sync::OnDisconnect();
     coop::order_sync::OnDisconnect();
     coop::coingun_sync::OnDisconnect();  // dump the lane summary + drop the sold-set, the barrier queue and the cached gun
@@ -499,7 +500,6 @@ DisconnectStats DisconnectAll(DisconnectEdge edge) {
     coop::wolfgang_sync::OnDisconnect();
     coop::birch_sync::OnDisconnect();
     coop::chair_seat::OnDisconnect();
-    coop::atv_passenger::OnDisconnect();
     coop::battery_charger_sync::OnDisconnect();  // what it told of the chargers, and its counters
     coop::agrav_sync::OnDisconnect();  // the props told lifted
     coop::car_charger_sync::OnDisconnect();  // what it told of the car chargers and batteries

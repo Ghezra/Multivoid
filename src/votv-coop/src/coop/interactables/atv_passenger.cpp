@@ -239,7 +239,10 @@ void OnAnswer(void* atv, bool admitted, uint8_t reason) {
 
 void Tick() {
     coop::net::Session* s = g_session.load(std::memory_order_acquire);
-    if (!s || !s->connected()) return;
+    if (!s) return;
+    // A host whose last guest left may still be seated: its getting off is seen here with nobody connected.
+    const bool hostAlone = s->role() == coop::net::Role::Host && s->running() && g_phase == Phase::Seated;
+    if (!s->connected() && !hostAlone) return;
     switch (g_phase) {
     case Phase::Idle:
         return;
@@ -264,7 +267,9 @@ void Tick() {
     }
 }
 
-void OnDisconnect() {
+void OnDisconnect(coop::subsystems::DisconnectEdge edge) {
+    // The host lives on, and its own rider with it. A seat still asked for is dropped: its driver has gone.
+    if (edge == coop::subsystems::DisconnectEdge::LastPeerLeft && g_phase == Phase::Seated) return;
     if (g_phase == Phase::Seated)
         if (void* me = Me()) PS::Unsit(me);
     RestoreCapsule();
