@@ -55,6 +55,11 @@ bool g_beginPlayWatch = false;
 
 std::atomic<coop::net::Session*> g_session{nullptr};
 
+// Whether this peer keeps records of its own entities: in a session with a peer, or as the host alone.
+bool OwnerSide(const coop::net::Session* s) {
+    return s && (s->connected() || (s->role() == coop::net::Role::Host && s->running()));
+}
+
 // ---- the member-class table (classId = index). Extend here for the next
 // stalker-entity member; every row is per-peer-owned + cross-peer mirrored.
 constexpr const wchar_t* kOwnerEntityClasses[] = {
@@ -154,6 +159,11 @@ void Own(coop::net::Session* s, void* actor, int classId, float x, float y, floa
     o.lastAnnounceMs = NowMs();
     g_owned.push_back(o);
 
+    if (!s->connected()) {
+        UE_LOGI("owner_entity: OWN '%ls' spawned with the host alone seq=%u at (%.0f,%.0f,%.0f) -- recorded",
+                kOwnerEntityClasses[classId], o.seq, o.x, o.y, o.z);
+        return;
+    }
     coop::net::OwnerEntitySpawnPayload p{};
     p.seq = o.seq; p.classId = o.classId;
     p.x = o.x; p.y = o.y; p.z = o.z; p.yaw = o.yaw;
@@ -172,7 +182,7 @@ void OnSpawnPost(void* /*self*/, void* /*function*/, void* params) {
     if (!GT::IsGameThread()) return;
     if (!params || g_classParamOff < 0 || g_returnParamOff < 0 || g_xformParamOff < 0) return;
     auto* s = g_session.load(std::memory_order_acquire);
-    if (!s || !s->connected()) return;
+    if (!OwnerSide(s)) return;
     if (coop::prop_echo_suppress::InMirrorSpawnScope()) return;  // our own mirror spawn
 
     void* actorClass = *reinterpret_cast<void**>(
@@ -204,7 +214,7 @@ bool LocalFogEye(void* eye) {
 void OnEyerBeginPlayPost(const ue_wrap::script_gate::Call& c) {
     if (!c.object || !GT::IsGameThread() || coop::prop_echo_suppress::InMirrorSpawnScope()) return;
     auto* s = g_session.load(std::memory_order_acquire);
-    if (!s || !s->connected()) return;
+    if (!OwnerSide(s)) return;
     if (LocalFogEye(c.object)) {
         static uint32_t s_local = 0;
         if (++s_local <= 3 || (s_local % 50) == 0)
@@ -289,26 +299,30 @@ void Install(coop::net::Session* session) {
 void Tick() {
     if (!GT::IsGameThread()) return;
     auto* s = g_session.load(std::memory_order_acquire);
-    if (!s || !s->connected()) return;
+    if (!OwnerSide(s)) return;
+    const bool connected = s->connected();
     static long long sLastMs = 0;
     const long long now = NowMs();
     if (now - sLastMs < kTickPeriodMs) return;
     sLastMs = now;
 
-    // OWNER: death-watch + keepalive re-announce + pose stream.
+    // OWNER: death-watch + keepalive re-announce + pose stream. A host alone death-watches only. MTA sends a joiner
+    // every element at join (CGame.cpp:1431); here the next keepalive announces these, up to 10 s later.
     for (size_t i = 0; i < g_owned.size();) {
         Owned& o = g_owned[i];
         if (!R::IsLiveByIndex(o.actor, o.idx)) {
             coop::net::OwnerEntityDestroyPayload d{};
             d.seq = o.seq;
-            if (!s->SendReliable(coop::net::ReliableKind::OwnerEntityDestroy, &d, sizeof(d))) {
+            if (connected && !s->SendReliable(coop::net::ReliableKind::OwnerEntityDestroy, &d, sizeof(d))) {
                 ++i;  // send failed (channel exhaustion): keep the entry, retry
                 continue;  // next tick -- a lost death is a permanent ghost
             }
-            UE_LOGI("owner_entity: OWN seq=%u died locally -- destroy announced", o.seq);
+            UE_LOGI("owner_entity: OWN seq=%u died locally -- %s", o.seq,
+                    connected ? "destroy announced" : "forgotten, no peer holds it");
             g_owned.erase(g_owned.begin() + i);
             continue;
         }
+        if (!connected) { ++i; continue; }
         ue_wrap::FVector loc{};
         const bool locRead = E::TryGetActorLocation(o.actor, loc);
         ue_wrap::FRotator rot{};   // unread: the stored yaw, the last real one
@@ -524,13 +538,14 @@ void OnPeerLeftSlot(int slot) {
     }
 }
 
-void OnDisconnect() {
+void OnDisconnect(coop::subsystems::DisconnectEdge edge) {
     // Mirrors are OUR spawned actors -- they must not linger into SP. The
     // fanout runs on the game thread (net_pump teardown).
     if (GT::IsGameThread()) {
         for (auto& kv : g_mirrors) DestroyMirrorActor(kv.second.actor, kv.second.idx);
     }
     g_mirrors.clear();
+    if (edge == coop::subsystems::DisconnectEdge::LastPeerLeft) return;  // the host's own entities stay recorded
     g_owned.clear();
     g_session.store(nullptr, std::memory_order_release);
 }
