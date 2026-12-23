@@ -392,7 +392,7 @@ DisconnectStats DisconnectAll(DisconnectEdge edge) {
     coop::oven_progress_sync::OnDisconnect();  // the known ovens + parked masks
     coop::sleep_sync::OnDisconnect();
     coop::nightmare_roll::OnDisconnect();
-    coop::level_visit::OnDisconnect();
+    coop::level_visit::OnDisconnect(edge);
     coop::puppet_hide::OnDisconnect();  // every copy hidden for a dream or a visit is shown
     coop::sleep_rest::OnDisconnect(edge);  // the session ended: a rest goes back; a host's last client left: its sleep is declared again
     coop::wisp_attack_sync::OnDisconnect();  // the victim picks, the closing and grab windows, the victims taken
