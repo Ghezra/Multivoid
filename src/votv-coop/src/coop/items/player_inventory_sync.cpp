@@ -56,6 +56,7 @@ coop::blob_chunks::Assembler g_assembler;
 uint64_t          g_lastItemsHash = 0;  // the items half of the last profile sent
 Clock::time_point g_lastSend{};
 uint64_t          g_oversizeHash = 0;  // the state already reported as too large to send
+bool g_oversizeTold = false;   // the player was told; cleared when a profile fits
 uint32_t          g_sendSeq = 0;
 Clock::time_point g_lastPoll{};
 Clock::time_point g_lastSweep{};
@@ -172,9 +173,12 @@ static bool SendProfile(coop::net::Session* s, std::vector<uint8_t> blob, uint64
             UE_LOGE("player_inventory[client]: the profile is %zu bytes (%zu carried), past the "
                     "%zu-byte transport ceiling -- NOT sent; the host keeps the last one that fitted",
                     blob.size(), carried, coop::blob_chunks::MaxBlobBytes());
-            coop::hint_feed::Say(l10n::T("You carry more than the host can save. Put some items down, or your newest items "
-                                         "are lost when you leave."),
-                                 coop::hint_feed::Kind::HostNotice);
+            // The player is told once, until a profile fits again.
+            if (!g_oversizeTold)
+                coop::hint_feed::Say(l10n::T("You carry more than the host can save. Put some items down, or your newest items "
+                                             "are lost when you leave."),
+                                     coop::hint_feed::Kind::HostNotice);
+            g_oversizeTold = true;
         }
         return false;
     }
@@ -185,6 +189,7 @@ static bool SendProfile(coop::net::Session* s, std::vector<uint8_t> blob, uint64
                     blob.size(), carried);
         g_lastItemsHash = itemsHash;
         g_lastSend = now;
+        g_oversizeTold = false;
         return true;
     }
     return false;  // refused -> retry next poll under a fresh seq
@@ -707,6 +712,7 @@ void OnDisconnect() {
     g_joinPlacement = JoinPlacement::StartPoint;
     g_standingPose = {};
     g_oversizeHash = 0;
+    g_oversizeTold = false;
     g_lastPoll = Clock::time_point{};
     g_hasPendingApply.store(false, std::memory_order_release);
     g_joinApplyArmed.store(false, std::memory_order_release);

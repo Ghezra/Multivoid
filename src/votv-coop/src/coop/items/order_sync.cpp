@@ -432,14 +432,22 @@ void OnReliable(const void* payload, int len, uint8_t senderSlot) {
     }
     net::OrderRequestHeader h{};
     std::memcpy(&h, payload, sizeof(h));
+    SlotOrders& so = g_bySlot[static_cast<int>(senderSlot)];
+    // A chunk that names its order and does not read ends that order: its sender is debited already, so it is answered.
+    const auto refuseUnread = [&](const wchar_t* why) {
+        so.assembly.erase(h.orderId);
+        Refuse(s, senderSlot, h.orderId, net::OrderRefusedReason::CommitFailed, why);
+    };
     if (h.totalItems == 0 || h.totalItems > net::kMaxOrderItems) {
-        UE_LOGW("order_sync: OrderRequest bad totalItems=%u -- drop", h.totalItems);
+        UE_LOGW("order_sync: OrderRequest bad totalItems=%u", h.totalItems);
+        refuseUnread(L"its item count is out of range");
         return;
     }
     if (h.chunkItems == 0 ||
         static_cast<int>(h.baseIndex) + static_cast<int>(h.chunkItems) > static_cast<int>(h.totalItems)) {
-        UE_LOGW("order_sync: OrderRequest bad chunk range (base=%u count=%u total=%u) -- drop",
+        UE_LOGW("order_sync: OrderRequest bad chunk range (base=%u count=%u total=%u)",
                 h.baseIndex, h.chunkItems, h.totalItems);
+        refuseUnread(L"a chunk's range is out of its order");
         return;
     }
 
@@ -448,12 +456,10 @@ void OnReliable(const void* payload, int len, uint8_t senderSlot) {
     std::vector<std::wstring> chunkNames;
     chunkNames.reserve(h.chunkItems);
     if (!coop::order_rows::Unpack(p, end, h.chunkItems, chunkNames)) {
-        UE_LOGW("order_sync: OrderRequest carries a truncated or oversized item, or one by class, which a "
-                "client never orders -- drop");
+        refuseUnread(L"it carries a truncated or oversized item, or one by class, which a client never orders");
         return;
     }
 
-    SlotOrders& so = g_bySlot[static_cast<int>(senderSlot)];
     auto itA = so.assembly.find(h.orderId);
     if (itA == so.assembly.end()) {
         if (h.baseIndex != 0) {
