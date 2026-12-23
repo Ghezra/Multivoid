@@ -27,7 +27,8 @@ namespace {
 // meaningful one (taken before ANY coop state existed).
 std::atomic<bool> g_done{false};
 
-// Bound disk use: the newest complete backups, and one that is not whole.
+// Bound disk use: the newest complete backups, and one that is not whole. Partial ones also take the places no complete one
+// fills: a file that can never be copied leaves every backup partial, and one alone would be a single way back.
 constexpr size_t kKeepComplete = 3;
 constexpr size_t kKeepPartial = 1;
 
@@ -53,9 +54,11 @@ std::wstring TimestampNow() {
 std::vector<std::wstring> ToPrune(std::vector<std::wstring> names) {
     std::sort(names.begin(), names.end(), std::greater<>());
     std::vector<std::wstring> gone;
+    const size_t whole = names.size() - static_cast<size_t>(std::count_if(names.begin(), names.end(), IsPartial));
+    const size_t keepPartial = whole >= kKeepComplete ? kKeepPartial : (std::max)(kKeepPartial, kKeepComplete - whole);
     size_t complete = 0, partial = 0;
     for (std::wstring& name : names) {
-        const bool kept = IsPartial(name) ? ++partial <= kKeepPartial : ++complete <= kKeepComplete;
+        const bool kept = IsPartial(name) ? ++partial <= keepPartial : ++complete <= kKeepComplete;
         if (!kept) gone.push_back(std::move(name));
     }
     return gone;
@@ -153,9 +156,14 @@ bool RunSelftest() {
         ToPrune({L"20260101_000000", L"20260102_000000", L"20260103_000000"}).empty() &&
         ToPrune({L"20260104_000000", L"20260101_000000", L"20260103_000000", L"20260102_000000"}) ==
             Names{L"20260101_000000"} &&
-        // Newer partial backups leave every complete one, and only the newest of them stays.
+        // Newer partial backups leave every complete one, and with three of those only the newest partial stays.
+        ToPrune({L"20260101_000000", L"20260102_000000", L"20260103_000000", L"20260104_000000_partial",
+                 L"20260105_000000_partial"}) == Names{L"20260104_000000_partial"} &&
+        // With fewer complete ones the partial ones take their places, down to none complete at all.
         ToPrune({L"20260101_000000", L"20260102_000000_partial", L"20260103_000000_partial",
-                 L"20260104_000000_partial"}) == Names{L"20260103_000000_partial", L"20260102_000000_partial"};
+                 L"20260104_000000_partial"}) == Names{L"20260102_000000_partial"} &&
+        ToPrune({L"20260101_000000_partial", L"20260102_000000_partial", L"20260103_000000_partial",
+                 L"20260104_000000_partial"}) == Names{L"20260101_000000_partial"};
     if (ok) UE_LOGI("save_guard selftest: PASS");
     else UE_LOGE("save_guard selftest: FAIL (which backups are pruned)");
     return ok;
