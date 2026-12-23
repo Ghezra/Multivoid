@@ -302,7 +302,7 @@ knock the frame it starts. The fridge's quiet knock plays its sound alone on a c
 | the Cookier | `coop/world/cookier_sync`; `coop/dev/entity_probe` (`p5`) |
 | the church and the fires | `coop/world/prank_sync`, `coop/world/spawn_authority`, `coop/creatures/npc_world_enum`; `coop/dev/entity_probe` (`church`) |
 | the blood skeleton, the steppers, the Rozital ship, the hill roller's rumble, the sky UFOs, the puddle, the easter eggs | `coop/world/world_relay_sync`, `coop/world/spawn_authority`; `coop/dev/entity_probe` (`open`) |
-| the flesh room, the ghost car, the TARDIS, the toilet Duende | `coop/world/screen_visit_sync`, `coop/world/spawn_authority`; `coop/dev/entity_probe` (`gaps`) |
+| the flesh room, the ghost car, the TARDIS, the toilet Duende | `coop/world/screen_visit_sync`, `coop/world/spawn_authority`; `coop/dev/entity_probe` (`gaps`), `coop/dev/screen_visit_drill` |
 | the world's movers, the falling sky | `coop/world/prank_sync`, `coop/world/spawn_authority`; `coop/dev/entity_probe` (`apparitions`) |
 
 ## The Arirals' reputation
