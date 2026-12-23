@@ -20,6 +20,7 @@
 #include "coop/player/sleep_sync.h"
 #include "coop/world/anomaly_ask.h"
 
+#include "ue_wrap/core/object_index.h"
 #include "ue_wrap/core/call.h"
 #include "ue_wrap/core/log.h"
 #include "ue_wrap/core/reflection.h"
@@ -235,7 +236,7 @@ sg::Verdict OnDropPre(const sg::Call& c) {
 void* NisseAt(const ue_wrap::FVector& at) {
     void* best = nullptr;
     float bestD = kMatchCm * kMatchCm;
-    for (void* n : R::FindObjectsByClass(kNisseClass)) {
+    for (void* n : ue_wrap::object_index::InstancesOf(kNisseClass)) {
         ue_wrap::FVector p{};
         if (!n || !R::IsLive(n) || R::NameStartsWith(R::NameOf(n), L"Default__") || !E::TryGetActorLocation(n, p)) continue;
         const float d = (p.X - at.X) * (p.X - at.X) + (p.Y - at.Y) * (p.Y - at.Y) + (p.Z - at.Z) * (p.Z - at.Z);
@@ -250,7 +251,7 @@ void* NisseAt(const ue_wrap::FVector& at) {
 // The loaded material of `name`, cached by the caller.
 void* MaterialNamed(const wchar_t* name) {
     for (const wchar_t* cls : {L"MaterialInstanceConstant", L"Material"})
-        for (void* o : R::FindObjectsByClass(cls))
+        for (void* o : ue_wrap::object_index::InstancesOf(cls))
             if (o && R::IsLive(o) && R::NameEquals(R::NameOf(o), name)) return o;
     return nullptr;
 }
@@ -309,7 +310,7 @@ bool HoldGift(void* nisse, bool anyProp = false) {
         coop::element::Registry::Get().SnapshotActorsByType(coop::element::ElementType::Prop, props);
         for (const auto& pr : props) cands.push_back(pr.actor);
     } else {
-        cands = R::FindObjectsByClass(L"prop_xmasgift_C");
+        cands = ue_wrap::object_index::InstancesOf(L"prop_xmasgift_C");
     }
     for (void* g : cands) {
         ue_wrap::FVector p{};
@@ -363,7 +364,7 @@ bool ApplyThief(void* n, uint32_t eid) {
 void* NisseAt2D(float x, float y) {
     void* best = nullptr;
     float bestD = kMatchCm * kMatchCm;
-    for (void* o : R::FindObjectsByClass(kNisseClass)) {
+    for (void* o : ue_wrap::object_index::InstancesOf(kNisseClass)) {
         ue_wrap::FVector p{};
         if (!IsNisse(o) || !E::TryGetActorLocation(o, p)) continue;
         const float d = (p.X - x) * (p.X - x) + (p.Y - y) * (p.Y - y);

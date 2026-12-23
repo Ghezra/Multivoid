@@ -16,6 +16,8 @@
 #include "coop/props/prop_key_index.h"
 #include "coop/props/prop_syncer.h"
 #include "coop/props/remote_prop.h"
+#include "ue_wrap/core/cached_obj_ref.h"
+#include "ue_wrap/core/object_index.h"
 #include "ue_wrap/actors/prop.h"
 #include "ue_wrap/actors/prop_events.h"
 #include "ue_wrap/actors/prop_flags.h"
@@ -61,7 +63,7 @@ std::unordered_set<void*> g_stuck;        // props stuck by velocityStuck, as th
 // Components whose Hit ran here and has not committed yet: only their ubergraph's frozen prop is a stick made here. A
 // prop loaded stuck from the save is frozen too (measured: the host told nine sticks at load, a client asked of them).
 std::unordered_set<void*> g_hitRan;
-void* g_stickCue = nullptr;               // the component's stick_cue, found once
+ue_wrap::CachedObjRef g_stickCue;               // the component's stick_cue, found once
 
 bool IsHost() { return g_session && g_session->role() == N::Role::Host; }
 
@@ -75,11 +77,11 @@ void* ObjectField(void* obj, const wchar_t* name) {
 }
 
 void* StickCue() {
-    if (g_stickCue && R::IsLive(g_stickCue)) return g_stickCue;
-    g_stickCue = nullptr;
-    for (void* o : R::FindObjectsByClass(L"SoundCue"))
-        if (o && R::IsLive(o) && R::ToString(R::NameOf(o)) == L"stick_cue") { g_stickCue = o; break; }
-    return g_stickCue;
+    if (void* const held = g_stickCue.Get()) return held;
+    g_stickCue.Reset();
+    for (void* o : ue_wrap::object_index::InstancesOf(L"SoundCue"))
+        if (o && R::IsLive(o) && R::ToString(R::NameOf(o)) == L"stick_cue") { g_stickCue.Set(o); break; }
+    return g_stickCue.Get();
 }
 
 N::VelocityStickPayload Build(void* prop, bool stuck, void* struck) {
@@ -241,7 +243,7 @@ void OnDisconnect() {
     g_refusals.Clear();
     g_stuck.clear();
     g_hitRan.clear();
-    g_stickCue = nullptr;
+    g_stickCue.Reset();
 }
 
 }  // namespace coop::velocity_stick

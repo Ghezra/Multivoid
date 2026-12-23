@@ -68,11 +68,12 @@ bool ResolveNameplateFns() {
     if (void* acc = R::FindClass(P::name::ActorComponentClass)) {
         if (!g_npTickFn) g_npTickFn = R::FindFunction(acc, P::name::SetComponentTickEnabledFn);
     }
-    // An object find that no return value waits on: asked once, since it is a name search of the whole object array.
-    static bool fontTried = false;
-    if (!fontTried) {
-        fontTried = true;
+    // An object find that no return value waits on: a name search of the whole object array, so a miss is not asked again.
+    // A font found and later taken by the collector is.
+    static bool fontMissed = false;
+    if (!fontMissed && !g_npFont.Alive()) {
         g_npFont.Set(R::FindObject(P::name::FontName, P::name::FontClassName));
+        fontMissed = !g_npFont.Alive();
     }
     // The UMG classes and the font.
     if (!g_npUserWidgetClass) g_npUserWidgetClass = R::FindClass(P::name::UserWidgetClass);

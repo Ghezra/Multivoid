@@ -16,6 +16,7 @@
 #include "coop/player/players_registry.h"
 #include "coop/player/remote_player.h"
 #include "coop/world/anomaly_ask.h"
+#include "ue_wrap/core/object_index.h"
 #include "ue_wrap/core/call.h"
 #include "ue_wrap/core/class_resolve.h"
 #include "ue_wrap/core/log.h"
@@ -85,7 +86,7 @@ int Step(void* dig) {
 void* DigNear(const ue_wrap::FVector& at, float cm) {
     void* best = nullptr;
     float bestD = cm * cm;
-    for (void* o : R::FindObjectsByClass(kDigClass)) {
+    for (void* o : ue_wrap::object_index::InstancesOf(kDigClass)) {
         ue_wrap::FVector p{};
         if (!IsDig(o) || !E::TryGetActorLocation(o, p)) continue;
         const float d = D2(p, at);
@@ -280,7 +281,7 @@ void OnDigAsk(uint8_t slot, float x, float y, float z) {
 void OnPeerWorldReady(int slot) {
     N::Session* const s = Live(N::Role::Host);
     if (!s || !Active() || slot < 1 || slot >= static_cast<int>(N::kMaxPeers)) return;
-    for (void* o : R::FindObjectsByClass(kDigClass)) {
+    for (void* o : ue_wrap::object_index::InstancesOf(kDigClass)) {
         ue_wrap::FVector at{};
         if (!IsDig(o) || !E::TryGetActorLocation(o, at)) continue;
         N::EventCuePayload p{};

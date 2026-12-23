@@ -8,6 +8,7 @@
 #include "coop/net/session.h"
 #include "coop/world/spawn_authority.h"
 
+#include "ue_wrap/core/object_index.h"
 #include "ue_wrap/core/call.h"
 #include "ue_wrap/core/log.h"
 #include "ue_wrap/core/reflection.h"
@@ -85,7 +86,7 @@ sg::Verdict OnFadeEndPre(const sg::Call& call) {
 void* ShipNear(float x, float y, float z) {
     void* best = nullptr;
     float bestD = 1e18f;
-    for (void* o : R::FindObjectsByClass(kShipClass)) {
+    for (void* o : ue_wrap::object_index::InstancesOf(kShipClass)) {
         ue_wrap::FVector at{};
         if (!o || !R::IsLive(o) || R::NameStartsWith(R::NameOf(o), L"Default__") ||
             !ue_wrap::engine::TryGetActorLocation(o, at))
@@ -131,7 +132,7 @@ bool OnCue(const N::EventCuePayload& p) {
 void SendJoin(int slot) {
     N::Session* const s = g_session.load(std::memory_order_acquire);
     if (!s || s->role() != N::Role::Host) return;
-    for (void* o : R::FindObjectsByClass(kShipClass)) {
+    for (void* o : ue_wrap::object_index::InstancesOf(kShipClass)) {
         if (!o || !R::IsLive(o) || R::NameStartsWith(R::NameOf(o), L"Default__") || !Visible(o)) continue;
         N::EventCuePayload p;
         if (Cue(o, p)) s->SendReliableToSlot(slot, N::ReliableKind::EventCue, &p, sizeof(p));

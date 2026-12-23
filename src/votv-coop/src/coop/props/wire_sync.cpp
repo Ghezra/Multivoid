@@ -24,6 +24,7 @@
 #include "coop/player/hand_item.h"
 #include "coop/player/players_registry.h"
 #include "coop/session/teleport_client.h"
+#include "ue_wrap/core/object_index.h"
 #include "ue_wrap/core/call.h"
 #include "ue_wrap/core/log.h"
 #include "ue_wrap/core/reflection.h"
@@ -607,7 +608,7 @@ void SendJoinSnapshotForSlot(int slot) {
         }
     SendPowerTo(slot);
     // The switches' walk is the join's, once per joiner: nothing in a save holds `active`, so a joiner's copies start on.
-    for (void* sw : R::FindObjectsByClass(kSwitchClass))
+    for (void* sw : ue_wrap::object_index::InstancesOf(kSwitchClass))
         if (sw && R::IsLive(sw) && !R::NameStartsWith(R::NameOf(sw), L"Default__") && SendSwitch(sw, slot)) ++switches;
     UE_LOGI("wire_sync: HOST joining slot %d told %zu cuts, %zu wires and %zu switches", slot, g_cutKeys.size(), sent,
             switches);

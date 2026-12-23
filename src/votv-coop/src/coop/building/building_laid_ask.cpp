@@ -284,7 +284,7 @@ void Pieces(BL::Kind kind, std::vector<void*>& out) {
     out.clear();
     for (const wchar_t* cls : {L"rug_C", L"rug_c_C", L"candle_C", L"faucet_C", L"sticker_C"}) {
         if (BL::KindOfName(cls) != kind) continue;
-        for (void* obj : R::FindObjectsByClass(cls))
+        for (void* obj : ue_wrap::object_index::InstancesOf(cls))
             if (obj && R::IsLive(obj) && !R::NameStartsWith(R::NameOf(obj), L"Default__")) out.push_back(obj);
     }
 }

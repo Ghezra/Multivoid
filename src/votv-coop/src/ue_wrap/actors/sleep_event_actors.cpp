@@ -1,5 +1,6 @@
 // ue_wrap/actors/sleep_event_actors.cpp -- see ue_wrap/actors/sleep_event_actors.h.
 
+#include "ue_wrap/core/object_index.h"
 #include "ue_wrap/actors/sleep_event_actors.h"
 
 #include "ue_wrap/core/call.h"
@@ -15,7 +16,7 @@ namespace {
 namespace R = reflection;
 
 void* FirstLive(const wchar_t* cls) {
-    for (void* o : R::FindObjectsByClass(cls))
+    for (void* o : ue_wrap::object_index::InstancesOf(cls))
         if (o && R::IsLive(o) && !R::NameStartsWith(R::NameOf(o), L"Default__")) return o;
     return nullptr;
 }

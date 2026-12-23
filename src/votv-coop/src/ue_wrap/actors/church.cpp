@@ -1,5 +1,6 @@
 // ue_wrap/actors/church.cpp -- see ue_wrap/actors/church.h.
 
+#include "ue_wrap/core/object_index.h"
 #include "ue_wrap/actors/church.h"
 
 #include "ue_wrap/core/call.h"
@@ -21,7 +22,7 @@ bool Fields(void* church, int32_t& angryOff, uint8_t& angryMask, int32_t& harves
 }  // namespace
 
 void* Find() {
-    for (void* o : R::FindObjectsByClass(L"outsideChurch_C"))
+    for (void* o : ue_wrap::object_index::InstancesOf(L"outsideChurch_C"))
         if (o && R::IsLive(o) && !R::NameStartsWith(R::NameOf(o), L"Default__")) return o;
     return nullptr;
 }

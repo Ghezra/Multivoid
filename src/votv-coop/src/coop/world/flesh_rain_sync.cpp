@@ -13,6 +13,7 @@
 #include "coop/player/slot_count.h"
 #include "coop/world/sound_relay.h"
 #include "coop/world/spawn_authority.h"
+#include "ue_wrap/core/object_index.h"
 #include "ue_wrap/core/log.h"
 #include "ue_wrap/core/reflection.h"
 #include "ue_wrap/core/script_gate.h"
@@ -134,7 +135,7 @@ void OnPeerWorldReady(int slot) {
         return;
     ue_wrap::FVector covered[coop::players::kMaxPeers]{};
     int nCovered = 0, rains = 0;
-    for (void* r : ue_wrap::reflection::FindObjectsByClass(L"event_fleshRain_C")) {
+    for (void* r : ue_wrap::object_index::InstancesOf(L"event_fleshRain_C")) {
         if (!r || !ue_wrap::reflection::IsLive(r) || ue_wrap::reflection::NameStartsWith(ue_wrap::reflection::NameOf(r), L"Default__"))
             continue;
         ++rains;

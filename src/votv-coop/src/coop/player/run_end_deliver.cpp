@@ -9,6 +9,7 @@
 #include "coop/net/session.h"
 #include "coop/props/prop_drive_host.h"
 #include "coop/props/remote_prop.h"
+#include "ue_wrap/core/object_index.h"
 #include "ue_wrap/core/cached_obj_ref.h"
 #include "ue_wrap/core/call.h"
 #include "ue_wrap/core/log.h"
@@ -127,7 +128,7 @@ void Finish(void* author) {
 void OnDeliver(uint8_t kind) {
     if (!IsClient() || kind != N::kRunEndUnwise) return;
     void* unwise = nullptr;
-    for (void* u : R::FindObjectsByClass(L"prop_unwiseArir_C"))
+    for (void* u : ue_wrap::object_index::InstancesOf(L"prop_unwiseArir_C"))
         if (u && R::IsLive(u) && !R::NameStartsWith(R::NameOf(u), L"Default__")) { unwise = u; break; }
     void* const ctx = unwise ? unwise : ue_wrap::world_singleton::Gamemode();
     if (void* const sting = R::FindObject(L"toomanymushrooms")) ue_wrap::engine::PlaySound2D(ctx, sting, 10.f, 2.f, 0.f, true);

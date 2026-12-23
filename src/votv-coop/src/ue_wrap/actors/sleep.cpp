@@ -216,7 +216,11 @@ void* FindBed() {
         void* const base = BedBase();
         return base && IsBedClass(cls, base);
     });
-    return beds.empty() ? nullptr : beds.front();
+    // The oldest slot, as a walk of the object array met it: the index lists the newest first.
+    void* first = nullptr;
+    for (void* bed : beds)
+        if (!first || R::InternalIndexOf(bed) < R::InternalIndexOf(first)) first = bed;
+    return first;
 }
 
 void* NearestBed(const FVector& from) {

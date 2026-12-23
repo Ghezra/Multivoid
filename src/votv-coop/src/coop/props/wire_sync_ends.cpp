@@ -8,6 +8,7 @@
 #include "coop/player/players_registry.h"
 #include "coop/props/actor_frame.h"
 #include "coop/props/save_key.h"
+#include "ue_wrap/core/object_index.h"
 #include "ue_wrap/core/call.h"
 #include "ue_wrap/engine/engine.h"
 #include "ue_wrap/engine/engine_attach.h"
@@ -72,7 +73,7 @@ void* FindWire(const std::string& key) {
     if (key.empty()) return nullptr;
     if (auto it = g_byKey.find(key); it != g_byKey.end() && IsWire(it->second) && KeyOf(it->second) == key) return it->second;
     g_byKey.clear();
-    for (void* w : R::FindObjectsByClass(L"wire_C"))
+    for (void* w : ue_wrap::object_index::InstancesOf(L"wire_C"))
         if (IsWire(w) && !R::NameStartsWith(R::NameOf(w), L"Default__")) {
             const std::string k = KeyOf(w);
             if (!k.empty()) g_byKey[k] = w;

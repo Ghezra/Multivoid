@@ -12,6 +12,7 @@
 #include "coop/net/protocol.h"
 #include "coop/net/session.h"
 
+#include "ue_wrap/core/object_index.h"
 #include "ue_wrap/core/call.h"
 #include "ue_wrap/core/class_resolve.h"
 #include "ue_wrap/core/log.h"
@@ -67,7 +68,7 @@ bool ReadBool(void* obj, const wchar_t* name) {
 // begun to fade. Walks the class's instances: at a cue or a join only.
 void* Standing(const wchar_t* cls) {
     const bool tardis = cls == kTardis;
-    for (void* o : R::FindObjectsByClass(cls)) {
+    for (void* o : ue_wrap::object_index::InstancesOf(cls)) {
         if (!o || !R::IsLive(o) || R::NameStartsWith(R::NameOf(o), L"Default__")) continue;
         if (ReadBool(o, tardis ? L"appeared" : L"afdsfdgdgd") == tardis) return o;
     }

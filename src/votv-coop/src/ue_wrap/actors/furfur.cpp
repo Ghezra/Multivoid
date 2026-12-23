@@ -176,7 +176,7 @@ void* NearestShown(const FVector& at, float maxCm) {
     if (!EnsureResolved()) return nullptr;
     void* best = nullptr;
     float bestD2 = maxCm * maxCm;
-    for (void* o : R::FindObjectsByClass(L"wendussy_C")) {
+    for (void* o : ue_wrap::object_index::InstancesOf(L"wendussy_C")) {
         FVector q{};
         if (!o || !R::IsLive(o) || R::NameStartsWith(R::NameOf(o), L"Default__") || IsHidden(o) ||
             !engine::TryGetActorLocation(o, q))

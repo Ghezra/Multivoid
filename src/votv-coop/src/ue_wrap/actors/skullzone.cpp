@@ -1,5 +1,6 @@
 // ue_wrap/actors/skullzone.cpp -- see ue_wrap/actors/skullzone.h.
 
+#include "ue_wrap/core/object_index.h"
 #include "ue_wrap/actors/skullzone.h"
 
 #include "ue_wrap/core/call.h"
@@ -22,7 +23,7 @@ bool CallNoArgs(void* zone, const wchar_t* fn) {
 }  // namespace
 
 void* Find() {
-    for (void* o : R::FindObjectsByClass(L"skullzone_C"))
+    for (void* o : ue_wrap::object_index::InstancesOf(L"skullzone_C"))
         if (o && R::IsLive(o) && !R::NameStartsWith(R::NameOf(o), L"Default__")) return o;
     return nullptr;
 }

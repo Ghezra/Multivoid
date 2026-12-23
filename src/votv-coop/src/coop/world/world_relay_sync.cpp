@@ -19,6 +19,7 @@
 #include "coop/player/players_registry.h"
 #include "coop/player/remote_player.h"
 #include "coop/world/anomaly_ask.h"
+#include "ue_wrap/core/object_index.h"
 #include "ue_wrap/core/call.h"
 #include "ue_wrap/core/class_resolve.h"
 #include "ue_wrap/core/field_io.h"
@@ -109,7 +110,7 @@ float D2(const ue_wrap::FVector& a, const ue_wrap::FVector& b) {
 void* Nearest(const wchar_t* cls, const ue_wrap::FVector& at, float cm, bool subclasses = false) {
     void* best = nullptr;
     float bestD = cm * cm;
-    for (void* o : R::FindObjectsByClass(cls)) {
+    for (void* o : ue_wrap::object_index::InstancesOf(cls)) {
         ue_wrap::FVector p{};
         if (!o || !R::IsLive(o) || R::NameStartsWith(R::NameOf(o), L"Default__") || (!subclasses && !Is(o, cls)) ||
             !E::TryGetActorLocation(o, p))
@@ -378,7 +379,7 @@ void OnPeerWorldReady(int slot) {
     N::Session* const s = Live(N::Role::Host);
     if (!s || !Active() || slot < 1 || slot >= static_cast<int>(N::kMaxPeers)) return;
     int sent = 0;
-    for (void* u : R::FindObjectsByClass(L"skyUfo_C")) {
+    for (void* u : ue_wrap::object_index::InstancesOf(L"skyUfo_C")) {
         ue_wrap::FVector now{};
         const auto it = g_ufoPast.find(u);
         if (!Is(u, L"skyUfo_C") || it == g_ufoPast.end() || !E::TryGetActorLocation(u, now)) continue;

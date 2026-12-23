@@ -6,6 +6,7 @@
 #include "coop/config/config_registry.h"
 #include "coop/creatures/served_player.h"
 #include "coop/net/session.h"
+#include "ue_wrap/core/object_index.h"
 #include "ue_wrap/core/log.h"
 #include "ue_wrap/core/reflection.h"
 
@@ -39,7 +40,7 @@ void OnPeerWorldReady(uint8_t slot) {
         UE_LOGI("[ARGY] host: red arm -- the argy spawner is not recorded");
         return;
     }
-    for (void* sp : R::FindObjectsByClass(L"NewBlueprint11_C")) {
+    for (void* sp : ue_wrap::object_index::InstancesOf(L"NewBlueprint11_C")) {
         if (!sp || !R::IsLive(sp) || R::NameStartsWith(R::NameOf(sp), L"Default__")) continue;
         if (SP::ServedSlot(sp) == SP::kNearestSlot) continue;
         if (!SP::ServeNearest(sp, MiddleShrimp(), SP::kPlayerCharacter)) {

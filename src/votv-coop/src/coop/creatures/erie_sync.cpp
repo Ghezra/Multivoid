@@ -26,6 +26,7 @@
 #include "coop/player/players_registry.h"
 #include "coop/player/remote_player.h"
 
+#include "ue_wrap/core/object_index.h"
 #include "ue_wrap/actors/save_record.h"
 #include "ue_wrap/core/cached_obj_ref.h"
 #include "ue_wrap/core/call.h"
@@ -337,7 +338,7 @@ void OnDragEnd(const coop::element::death_seam::ActorEnd& end) {
     g_dragRaw = nullptr;
     g_dragIdx = -1;
     for (const wchar_t* cls : {L"eriePlushLive_C", L"eriePlushLive_evil_C", L"eriePlushLive_good_C"})
-        for (void* o : R::FindObjectsByClass(cls)) {
+        for (void* o : ue_wrap::object_index::InstancesOf(cls)) {
             ue_wrap::FVector p{};
             if (!o || !R::IsLive(o) || coop::world_actor_sync::IsMirroredActor(o) || R::NameStartsWith(R::NameOf(o), L"Default__") ||
                 !E::TryGetActorLocation(o, p))

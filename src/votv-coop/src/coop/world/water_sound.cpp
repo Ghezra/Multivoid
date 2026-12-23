@@ -7,6 +7,7 @@
 #include "coop/net/session.h"
 #include "coop/player/hand_carry.h"
 
+#include "ue_wrap/core/cached_obj_ref.h"
 #include "ue_wrap/core/log.h"
 #include "ue_wrap/core/reflection.h"
 #include "ue_wrap/core/script_gate.h"
@@ -14,6 +15,8 @@
 #include "ue_wrap/engine/engine.h"
 #include "ue_wrap/engine/engine_audio.h"
 #include "ue_wrap/facts/function_row.h"
+
+#include <windows.h>
 
 #include <cstring>
 #include <unordered_map>
@@ -51,8 +54,15 @@ bool IsWater(void* obj) {
 }
 
 void* Attenuation() {
-    static void* s_att = R::FindObject(L"att_default", L"SoundAttenuation");
-    return s_att;
+    // Held by slot and serial, since the collector may take it. The search walks the object array: at most once in 5 s.
+    static ue_wrap::CachedObjRef s_att;
+    static uint64_t s_nextFindMs = 0;
+    if (void* const held = s_att.Get()) return held;
+    const uint64_t now = ::GetTickCount64();
+    if (now < s_nextFindMs) return nullptr;
+    s_nextFindMs = now + 5000;
+    s_att.Set(R::FindObject(L"att_default", L"SoundAttenuation"));
+    return s_att.Get();
 }
 
 sg::Verdict OnSound2DPre(void* /*context*/, void* /*source*/, const uint8_t* parms) {

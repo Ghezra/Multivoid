@@ -14,6 +14,7 @@
 #include "coop/player/puppet_drive.h"
 #include "coop/player/remote_player.h"
 #include "coop/player/slot_count.h"
+#include "ue_wrap/core/object_index.h"
 #include "ue_wrap/core/call.h"
 #include "ue_wrap/actors/prop.h"
 #include "ue_wrap/core/log.h"
@@ -54,7 +55,7 @@ N::RefusalTally g_refusals{"child_prop_break"};
 
 // The live child prop of `cls` with the portable wire key `key` on this machine, or null. A one-off walk of that class.
 void* FindChild(const std::wstring& cls, const std::wstring& key) {
-    for (void* o : R::FindObjectsByClass(cls.c_str()))
+    for (void* o : ue_wrap::object_index::InstancesOf(cls.c_str()))
         if (o && R::IsLive(o) && E::IsChildActor(o) && coop::element::PortableWireKey(o) == key) return o;
     return nullptr;
 }

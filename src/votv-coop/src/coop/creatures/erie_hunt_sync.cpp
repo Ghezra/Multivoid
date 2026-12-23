@@ -17,6 +17,7 @@
 #include "coop/net/session.h"
 #include "coop/player/players_registry.h"
 #include "coop/player/remote_player.h"
+#include "ue_wrap/core/cached_obj_ref.h"
 #include "ue_wrap/core/call.h"
 #include "ue_wrap/core/game_thread.h"
 #include "ue_wrap/core/log.h"
@@ -145,7 +146,7 @@ void ArmPawn() {
 void* ZoneAt(const ue_wrap::FVector& at) {
     void* best = nullptr;
     float bestD = kZoneMatchCm * kZoneMatchCm;
-    for (void* z : R::FindObjectsByClass(kZoneClass)) {
+    for (void* z : ue_wrap::object_index::InstancesOf(kZoneClass)) {
         ue_wrap::FVector p{};
         if (!z || !R::IsLive(z) || R::NameStartsWith(R::NameOf(z), L"Default__") || !E::TryGetActorLocation(z, p)) continue;
         const float d = (p.X - at.X) * (p.X - at.X) + (p.Y - at.Y) * (p.Y - at.Y) + (p.Z - at.Z) * (p.Z - at.Z);
@@ -159,7 +160,7 @@ void* ZoneAt(const ue_wrap::FVector& at) {
 
 // The first object of `cls` whose name, lowered, holds `part`; cached by the caller.
 void* FindNamed(const wchar_t* cls, const wchar_t* part) {
-    for (void* o : R::FindObjectsByClass(cls)) {
+    for (void* o : ue_wrap::object_index::InstancesOf(cls)) {
         if (!o) continue;
         std::wstring n = R::ToString(R::NameOf(o));
         for (wchar_t& ch : n) ch = static_cast<wchar_t>(std::towlower(ch));
@@ -192,33 +193,34 @@ void PlayRise(const ue_wrap::FVector& at) {
                  f.Set<ue_wrap::FRotator>(L"NewRotation", ue_wrap::FRotator{0.f, yaw, 0.f}) && f.Set<bool>(L"bSweep", false) &&
                  f.Set<bool>(L"bTeleport", true) && ue_wrap::Call(comp, f);
     }
-    static void* s_montage = nullptr;
-    if (!s_montage || !R::IsLive(s_montage)) s_montage = FindNamed(L"AnimMontage", L"erieplushrise");
+    static ue_wrap::CachedObjRef s_montage;
+    if (!s_montage.Alive()) s_montage.Set(FindNamed(L"AnimMontage", L"erieplushrise"));
+    void* const montage = s_montage.Get();
     void* anim = nullptr;
     {
         ue_wrap::ParamFrame g(R::FindDispatchFunctionCached(R::ClassOf(comp), L"GetAnimInstance"));
         if (g.valid() && ue_wrap::Call(comp, g)) anim = g.Get<void*>(L"ReturnValue");
     }
     bool played = false;
-    if (anim && s_montage) {
+    if (anim && montage) {
         ue_wrap::ParamFrame f(R::FindDispatchFunctionCached(R::ClassOf(anim), L"Montage_Play"));
-        played = f.valid() && f.Set<void*>(L"MontageToPlay", s_montage) && f.Set<float>(L"InPlayRate", 1.f) &&
+        played = f.valid() && f.Set<void*>(L"MontageToPlay", montage) && f.Set<float>(L"InPlayRate", 1.f) &&
                  ue_wrap::Call(anim, f);
     }
     const bool shown = SetHidden(comp, false);
     bool heard = false;
     const float dx = cam.X - at.X, dy = cam.Y - at.Y, dz = cam.Z - at.Z;
     if (dx * dx + dy * dy + dz * dz <= kZoneHearCm * kZoneHearCm) {
-        static void* s_sound = nullptr;
-        if (!s_sound || !R::IsLive(s_sound)) s_sound = R::FindObject(L"erqq_0");
-        if (s_sound) {
-            E::PlaySound2D(zone, s_sound, 2.f, 1.f, 0.f, false);
+        static ue_wrap::CachedObjRef s_sound;
+        if (!s_sound.Alive()) s_sound.Set(R::FindObject(L"erqq_0"));
+        if (void* const sound = s_sound.Get()) {
+            E::PlaySound2D(zone, sound, 2.f, 1.f, 0.f, false);
             heard = true;
         }
     }
     ++g_risesPlayed;
     UE_LOGI("erie_hunt: the host's Erie zone rises here (placed=%d montage=%d played=%d shown=%d heard=%d)", placed ? 1 : 0,
-            s_montage ? 1 : 0, played ? 1 : 0, shown ? 1 : 0, heard ? 1 : 0);
+            montage ? 1 : 0, played ? 1 : 0, shown ? 1 : 0, heard ? 1 : 0);
 }
 
 void EndRise(const ue_wrap::FVector& at) {

@@ -24,6 +24,7 @@
 #include "coop/player/players_registry.h"
 #include "coop/props/actor_frame.h"
 #include "coop/props/save_key.h"
+#include "ue_wrap/core/object_index.h"
 #include "ue_wrap/core/call.h"
 #include "ue_wrap/core/class_resolve.h"
 #include "ue_wrap/core/log.h"
@@ -146,7 +147,7 @@ void* ClassOf(const wchar_t* name) {
 // The weld under `key`: a message's walk, never a tick's.
 void* FindByKey(const wchar_t* cls, const std::string& key) {
     if (key.empty()) return nullptr;
-    for (void* o : R::FindObjectsByClass(cls))
+    for (void* o : ue_wrap::object_index::InstancesOf(cls))
         if (o && R::IsLive(o) && !R::NameStartsWith(R::NameOf(o), L"Default__") && SK::KeyOf(o) == key) return o;
     return nullptr;
 }

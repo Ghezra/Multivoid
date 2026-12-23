@@ -15,6 +15,7 @@
 #include "coop/player/players_registry.h"
 #include "coop/player/remote_player.h"
 
+#include "ue_wrap/core/cached_obj_ref.h"
 #include "ue_wrap/core/asset_load.h"
 #include "ue_wrap/core/call.h"
 #include "ue_wrap/core/log.h"
@@ -276,10 +277,11 @@ void PlayIgetis() {
     void* one[1];
     void* const ig = ue_wrap::world_instances::Find(L"igetis_C", one, 1) > 0 ? one[0] : nullptr;
     void* mesh = ig && R::IsLive(ig) ? Field(ig, L"igetis1_animHole7") : nullptr;
-    static void* s_montage = nullptr;
+    static ue_wrap::CachedObjRef s_montage;
     static void* s_play = nullptr;
     static void* s_getAnim = nullptr;
-    if (!s_montage) s_montage = R::FindObject(L"igetis1_animHole7_Skeleton_Montage", L"AnimMontage");
+    if (!s_montage.Alive()) s_montage.Set(R::FindObject(L"igetis1_animHole7_Skeleton_Montage", L"AnimMontage"));
+    void* const montage = s_montage.Get();
     if (!s_play)
         if (void* ai = R::FindClass(L"AnimInstance")) s_play = R::FindFunction(ai, L"Montage_Play");
     if (!s_getAnim)
@@ -290,16 +292,16 @@ void PlayIgetis() {
         if (g.valid() && ue_wrap::Call(mesh, g)) anim = g.Get<void*>(L"ReturnValue");
     }
     bool played = false;
-    if (anim && s_montage && s_play) {
+    if (anim && montage && s_play) {
         ue_wrap::ParamFrame f(s_play);
         if (f.valid()) {
-            f.Set<void*>(L"MontageToPlay", s_montage);
+            f.Set<void*>(L"MontageToPlay", montage);
             f.Set<float>(L"InPlayRate", 1.0f);
             played = ue_wrap::Call(anim, f);
         }
     }
     UE_LOGI("hole: the host's Igetis plays its montage, and this copy plays it (mesh=%d anim=%d montage=%d played=%d)",
-            mesh ? 1 : 0, anim ? 1 : 0, s_montage ? 1 : 0, played ? 1 : 0);
+            mesh ? 1 : 0, anim ? 1 : 0, montage ? 1 : 0, played ? 1 : 0);
 }
 
 // HOST: the shots made since the last tick, at their place now.

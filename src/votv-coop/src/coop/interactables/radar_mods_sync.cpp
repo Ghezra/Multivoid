@@ -7,6 +7,7 @@
 #include "coop/player/players_registry.h"
 #include "coop/player/remote_player.h"
 
+#include "ue_wrap/core/object_index.h"
 #include "ue_wrap/core/call.h"
 #include "ue_wrap/core/log.h"
 #include "ue_wrap/core/reflection.h"
@@ -53,7 +54,7 @@ ByteArray* Slots(void* radar) {
 }
 
 void* Radar() {
-    for (void* r : R::FindObjectsByClass(L"panel_radar_C"))
+    for (void* r : ue_wrap::object_index::InstancesOf(L"panel_radar_C"))
         if (r && R::IsLive(r) && !R::NameStartsWith(R::NameOf(r), L"Default__")) return r;
     return nullptr;
 }

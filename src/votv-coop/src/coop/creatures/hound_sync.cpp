@@ -15,6 +15,7 @@
 #include "coop/net/protocol.h"
 #include "coop/net/session.h"
 #include "coop/player/players_registry.h"
+#include "ue_wrap/core/object_index.h"
 #include "ue_wrap/actors/fossilhound.h"
 #include "ue_wrap/core/log.h"
 #include "ue_wrap/core/reflection.h"
@@ -223,7 +224,7 @@ void OnPeerWorldReady(int slot) {
     N::Session* const s = g_session.load(std::memory_order_acquire);
     if (!DigActive() || !s || s->role() != N::Role::Host || slot < 1 || slot >= static_cast<int>(N::kMaxPeers)) return;
     size_t sent = 0;
-    for (void* h : R::FindObjectsByClass(L"fossilhound_C")) {
+    for (void* h : ue_wrap::object_index::InstancesOf(L"fossilhound_C")) {
         N::EventCuePayload p;
         if (!IsHound(h) || R::NameStartsWith(R::NameOf(h), L"Default__") || DigOut(h) != 1 || !OutPayload(h, p)) continue;
         if (s->SendReliableToSlot(slot, N::ReliableKind::EventCue, &p, sizeof(p))) ++sent;

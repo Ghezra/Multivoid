@@ -6,6 +6,7 @@
 #include "coop/config/config_registry.h"
 #include "coop/net/protocol.h"
 #include "coop/net/session.h"
+#include "ue_wrap/core/object_index.h"
 #include "ue_wrap/actors/item_spawn.h"
 #include "ue_wrap/core/cached_obj_ref.h"
 #include "ue_wrap/core/call.h"
@@ -106,7 +107,7 @@ int Walk(bool erase) {
             if (erase) SD::WriteStructLive(data + i * SD::kStride, blank);
         }
     }
-    for (void* rack : R::FindObjectsByClass(L"prop_driveRack_C")) {
+    for (void* rack : ue_wrap::object_index::InstancesOf(L"prop_driveRack_C")) {
         if (!rack || !R::IsLive(rack) || R::NameStartsWith(R::NameOf(rack), L"Default__")) continue;
         DC::RackRow rows[DC::kRackSlots];
         int num = 0;
@@ -144,7 +145,7 @@ void Erase() {
     g_counts.rowsErased += static_cast<uint32_t>(rows);
     int gone = 0;
     if (IsHost()) {
-        for (void* e : R::FindObjectsByClass(L"theEvil_C"))
+        for (void* e : ue_wrap::object_index::InstancesOf(L"theEvil_C"))
             if (e && R::IsLive(e) && !R::NameStartsWith(R::NameOf(e), L"Default__") && Destroy(e)) ++gone;
     } else if (void* const mine = g_made.Get()) {
         if (Destroy(mine)) ++gone;
@@ -205,7 +206,7 @@ void OnEnding(uint8_t op) {
     }
     if (op != N::kEvilEndPlay || g_playing) return;
     void* evil = nullptr;
-    for (void* e : R::FindObjectsByClass(L"theEvil_C"))
+    for (void* e : ue_wrap::object_index::InstancesOf(L"theEvil_C"))
         if (e && R::IsLive(e) && !R::NameStartsWith(R::NameOf(e), L"Default__")) { evil = e; break; }
     if (!evil) {
         evil = ue_wrap::item_spawn::Spawn(L"theEvil_C", {0.f, 0.f, 0.f});

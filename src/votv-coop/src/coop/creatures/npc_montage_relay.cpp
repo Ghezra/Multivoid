@@ -10,6 +10,7 @@
 #include "coop/net/protocol.h"
 #include "coop/net/session.h"
 
+#include "ue_wrap/core/cached_obj_ref.h"
 #include "ue_wrap/actors/fossilhound.h"
 #include "ue_wrap/core/call.h"
 #include "ue_wrap/core/fname_utils.h"
@@ -181,11 +182,11 @@ void* Field(void* o, const std::wstring& name) {
 // CLIENT: a montage by name, found once: R::FindObject walks every object (~3 ms), and a zombie horde starts dozens of
 // montages a second. A cached montage is checked live before each use and looked up again if it went.
 void* MontageByName(const std::wstring& name) {
-    static std::unordered_map<std::wstring, void*> s_cache;
+    static std::unordered_map<std::wstring, ue_wrap::CachedObjRef> s_cache;
     auto it = s_cache.find(name);
-    if (it != s_cache.end() && it->second && R::IsLive(it->second)) return it->second;
+    if (it != s_cache.end() && it->second.Alive()) return it->second.Get();
     void* const m = R::FindObject(name.c_str(), L"AnimMontage");
-    if (m) s_cache[name] = m;
+    if (m) s_cache[name].Set(m);
     return m;
 }
 
