@@ -378,7 +378,7 @@ DisconnectStats DisconnectAll(DisconnectEdge edge) {
     coop::soltomia_sync::OnDisconnect();
     coop::printer_sync::OnDisconnect();
     coop::upgrade_sync::OnDisconnect();  // and its own upgrade panel buys locally again
-    coop::device_occupancy::OnDisconnect();
+    coop::device_occupancy::OnDisconnect(edge);
     coop::notebook_sync::OnDisconnect();  // and its last-published text
     coop::console_state_sync::OnDisconnect();
     coop::signal_catch_sync::OnDisconnect();
@@ -422,7 +422,7 @@ DisconnectStats DisconnectAll(DisconnectEdge edge) {
     // against Elements, so it must outlive their drain) and the ephemeral zcoop_<pid> slot the join wrote, which the
     // boot sweep's one-hour cutoff would otherwise collect. On a host this clears its own per-slot streams only.
     coop::save_transfer::OnDisconnect();
-    coop::object_content::OnDisconnect();  // the picture lane's tables
+    coop::object_content::OnDisconnect(edge);  // the picture lane's tables
     coop::content_policy::OnDisconnect();  // the host's key and this session's answers go; the gates are shut until the next connect
     coop::content_policy::offer::OnDisconnect();  // what the host offered, and the window about it
     coop::save_notice::OnDisconnect();  // drop the save count and the once-said latch
