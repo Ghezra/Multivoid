@@ -427,6 +427,10 @@ void Tick(coop::net::Session* session) {
         WalkPushStep(*session, host, t);
         return;
     }
+    if (AtvLookMode()) {
+        AtvLookStep(host, t);
+        return;
+    }
     if (CamTurnMode()) {
         CamTurnStep(*session, host, t);
         return;

@@ -539,6 +539,8 @@ bool StackGrabMode();
 void StackGrabStep(coop::net::Session& session, bool host, uint64_t t);
 bool CrateShakeMode();
 bool CamTurnMode();
+bool AtvLookMode();
+void AtvLookStep(bool host, uint64_t t);
 void CamTurnStep(coop::net::Session& session, bool host, uint64_t t);
 // HOST: the light breaker on from 20 s, which powers the base PC. CLIENT: from 40 s the walk to the PC and its enter on page
 // `tab`: 0 under way, 1 in, -1 refused. In entity_probe_breaker.cpp.

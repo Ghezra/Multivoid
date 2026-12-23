@@ -866,6 +866,9 @@ CFG_FLAG(hunt_nest_off, "hunt_nest_off", "dev", false, "VOTVCOOP_HUNT_NEST_OFF",
 CFG_FLAG(krampus_fireball_off, "krampus_fireball_off", "dev", false, "VOTVCOOP_KRAMPUS_FIREBALL_OFF",
     "Developer red arm of the entity probe's krampusfire mode: never set. A Krampus's fireballs are left out of the "
     "catch and stay on the host, as before.")
+CFG_FLAG(body_muffles, "body_muffles", "dev", false, "VOTVCOOP_BODY_MUFFLES",
+    "Developer red: a player's body goes on blocking the sound occlusion channel, so a skin's own shape muffles its wearer's "
+    "sounds (entity_probe atvlook).")
 CFG_FLAG(dead_stands, "dead_stands", "dev", false, "VOTVCOOP_DEAD_STANDS",
     "Developer red (the dying peer): its fall is not told while it is dead, so the other peers see it stand where it died "
     "(entity_probe wisphunt).")

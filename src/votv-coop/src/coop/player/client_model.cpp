@@ -1,9 +1,12 @@
 #include "coop/player/client_model.h"
 
+#include "coop/config/config.h"
+#include "coop/config/config_registry.h"
 #include "coop/player/skin_effects.h"
 #include "coop/player/skin_registry.h"
 #include "ue_wrap/core/asset_load.h"
 #include "ue_wrap/engine/engine.h"
+#include "ue_wrap/engine/engine_skel_physics.h"
 #include "ue_wrap/core/log.h"
 #include "ue_wrap/actors/puppet.h"
 #include "ue_wrap/core/reflection.h"
@@ -36,6 +39,20 @@ struct CachedAsset {
 // one LoadObjectByPath per name per window; a transient join-window miss heals
 // on the next apply/converge pass instead of sticking for the session).
 constexpr uint64_t kMissRetryMs = 5000;
+
+// The channel the game's sounds trace for occlusion (att_default's OcclusionTraceChannel, ECC_GameTraceChannel1): a hit
+// between the ear and the source plays the sound at a tenth and through a 400 Hz filter. No game script traces it.
+constexpr uint8_t kOcclusionChannel = 14;
+
+// A body muffles no sound. A skin's mesh brings its own physics asset, posed by the look: in a kerfur skin an
+// ATV's driver had their own body between the ear and the engine at every look but down (measured 22 dB under).
+void LetSoundThrough(void* const (&comps)[2]) {
+    static const bool s_red = coop::config::ResolveFlag(coop::config_registry::rows::body_muffles);
+    if (s_red) return;
+    for (void* comp : comps)
+        if (comp && !ue_wrap::engine::SetCollisionResponseToChannel(comp, kOcclusionChannel, 0))
+            UE_LOGW("client_model: a body's occlusion response could not be set -- it can muffle the sounds behind it");
+}
 
 uint64_t NowMs() {
     using namespace std::chrono;
@@ -146,6 +163,7 @@ bool ApplySkinToBody(void* mainPlayerActor, const std::string& key, void* native
 
     void* comps[2] = { Pup::GetMeshPlayerVisibleComponent(mainPlayerActor),
                        Pup::GetNativeBodyMeshComponent(mainPlayerActor) };
+    LetSoundThrough(comps);
 
     if (IsNativeSkin(name)) {
         if (!nativeMesh) {

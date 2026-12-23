@@ -188,6 +188,7 @@ page renders a game-thread snapshot of the roster (`coop/player/roster`, `ui/pau
 
 ### Skins
 
+A body, whatever its skin, does not block the game's sound occlusion channel: it muffles no sound, the wearer's own or another's.
 Every player carries a body-skin name, kept in the ini, announced in the Join and on change, and
 applied through one path to both body slots of a pawn (`coop/player/client_model`). A skin is a
 cooked skeletal mesh on the game's own anthro skeleton, so the animation Blueprint drives any

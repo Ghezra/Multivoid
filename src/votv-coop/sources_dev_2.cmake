@@ -96,6 +96,7 @@ list(APPEND VOTVCOOP_DEV_SOURCES
     src/coop/dev/entity_probe_breaker.cpp
     src/coop/dev/entity_probe_wisphunt.cpp
     src/coop/dev/entity_probe_camturn.cpp
+    src/coop/dev/entity_probe_atvlook.cpp
     src/coop/dev/entity_probe_26.cpp
     src/coop/dev/entity_probe_27.cpp
     src/coop/dev/entity_probe_28.cpp
