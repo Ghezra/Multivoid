@@ -23,6 +23,7 @@
 #include "ue_wrap/core/log.h"
 
 #include <algorithm>
+#include <atomic>
 #include <functional>
 #include <mutex>
 #include <string>
@@ -63,6 +64,20 @@ struct NotifyScope {
     NotifyScope(const NotifyScope&) = delete;
     NotifyScope& operator=(const NotifyScope&) = delete;
 };
+
+SetResult RefuseResult(const char* what, const Row* row) {
+    UE_LOGW("config: %s %s REFUSED -- it is what the mod came to, and the mod alone writes it", what, row->key);
+    return SetResult::Refused;
+}
+
+std::atomic<bool> g_devClientDoor{false};
+
+// A joined player changes a rule by a line to the host, which the host may refuse: no door by name writes his own file.
+SetResult RefuseJoined(const char* what, const Row* row) {
+    UE_LOGW("config: %s %s REFUSED -- a joined player's change goes to the host; this install's file is not written", what,
+            row->key);
+    return SetResult::Refused;
+}
 
 void AddSubscriber(const Row* row, void (*onChange)()) {
     if (!row) {
@@ -156,13 +171,13 @@ void PostNotifyServerRows() {
 }
 
 SetResult SetValueAt(const std::wstring& iniPath, const Row* row, const char* value) {
+    if (config_registry::IsResultRow(row)) return RefuseResult("SET", row);
     if (t_notifying) {
         UE_LOGW("config: SET %s REFUSED -- called from inside a change notification; a subscriber "
                 "never sets a row", row->key);
         return SetResult::Refused;
     }
-    const std::string v =
-        NormalizeValue(value, row->kind != config_registry::Kind::String);
+    const std::string v = NormalizeValue(row, value);
     if (!ValueValidForKey(row->key, v, nullptr)) {
         UE_LOGW("config: SET %s REFUSED", row->key);
         return SetResult::Refused;
@@ -179,7 +194,7 @@ SetResult SetValueAt(const std::wstring& iniPath, const Row* row, const char* va
         std::lock_guard<std::mutex> setLock(g_setMutex);
         RuntimeLayerPut(row, v);
         // The host's session layer follows inside the set lock, which a session's start and end
-        // also hold; a client's set changes only the install's own hosting default.
+        // also hold; a client's SetValue changes only the install's own hosting default.
         const int role = SessionRole();
         if (serverScope && role == 1) {
             SessionLayerPutNoNotify(row, v);
@@ -210,6 +225,7 @@ SetResult SetValueAt(const std::wstring& iniPath, const Row* row, const char* va
 // Ours always notifies: it compares no values, and a subscriber re-resolves the row rather than
 // trusting what it saw before.
 SetResult ResetValueAt(const std::wstring& iniPath, const Row* row) {
+    if (config_registry::IsResultRow(row)) return RefuseResult("RESET", row);
     if (t_notifying) {
         UE_LOGW("config: RESET %s REFUSED -- called from inside a change notification; a "
                 "subscriber never sets a row", row->key);
@@ -222,7 +238,7 @@ SetResult ResetValueAt(const std::wstring& iniPath, const Row* row) {
         std::lock_guard<std::mutex> setLock(g_setMutex);
         RuntimeLayerDrop(row);
         wrote = RemoveIniKeyAtPath(iniPath, row->key, removed);
-        // The host's session then holds what the layers below it now answer; a client's reset
+        // The host's session then holds what the layers below it now answer; a client's ResetValue
         // changes only its own default.
         const bool serverScope = config_registry::IsServerScope(row);
         const int role = SessionRole();
@@ -246,13 +262,14 @@ SetResult ResetValueAt(const std::wstring& iniPath, const Row* row) {
 }  // namespace internal
 
 namespace {
-// SetForSession's body: SetValueAt's checks and its lock, the session layer's put, no runtime layer, no ini.
-SetResult SetForSessionAt(const Row* row, const char* value) {
+// SetForSession's and SetResultRow's body: SetValueAt's checks and its lock, the session layer's put, no runtime layer,
+// no ini.
+SetResult PutForSession(const Row* row, const char* value, uint8_t by = 0) {
     if (t_notifying) {
         UE_LOGW("config: SESSION-SET %s REFUSED -- called from inside a change notification", row->key);
         return SetResult::Refused;
     }
-    const std::string v = internal::NormalizeValue(value, row->kind != config_registry::Kind::String);
+    const std::string v = internal::NormalizeValue(row, value);
     if (!config_registry::IsServerScope(row) || !ValueValidForKey(row->key, v, nullptr)) {
         UE_LOGW("config: SESSION-SET %s REFUSED -- not a server setting, or not a valid value", row->key);
         return SetResult::Refused;
@@ -268,14 +285,23 @@ SetResult SetForSessionAt(const Row* row, const char* value) {
             UE_LOGW("config: SESSION-SET %s REFUSED -- no host session is running", row->key);
             return SetResult::Refused;
         }
-        internal::SessionLayerPutNoNotify(row, v);
+        internal::SessionLayerPutNoNotify(row, v, by);
     }
     UE_LOGI("config: SESSION-SET %s=%s (this session only; not saved)", row->key,
             config_registry::ValueForLog(row, v).c_str());
     internal::PostNotify(row);
     return SetResult::HeldNotSaved;
 }
+
+SetResult SetForSessionAt(const Row* row, const char* value, uint8_t by = 0) {
+    return config_registry::IsResultRow(row) ? RefuseResult("SESSION-SET", row) : PutForSession(row, value, by);
+}
 }  // namespace
+
+SetResult SetResultRow(const config_registry::StringRow& row, const char* value) {
+    if (!config_registry::IsResultRow(row.row)) return SetResult::Refused;
+    return PutForSession(row.row, value);
+}
 
 SetResult SetForSession(const config_registry::FlagRow& row, const char* value) { return SetForSessionAt(row.row, value); }
 SetResult SetForSession(const config_registry::IntRow& row, const char* value) { return SetForSessionAt(row.row, value); }
@@ -284,13 +310,14 @@ SetResult SetForSession(const config_registry::EnumRow& row, const char* value) 
 SetResult SetForSession(const config_registry::FailClosedEnumRow& row, const char* value) { return SetForSessionAt(row.row, value); }
 SetResult SetForSession(const config_registry::StringRow& row, const char* value) { return SetForSessionAt(row.row, value); }
 
-SetResult SetServerRowForSession(const config_registry::Row* row, const char* value) {
+SetResult SetServerRowForSession(const config_registry::Row* row, const char* value, uint8_t by) {
     if (!config_registry::IsServerScope(row)) return SetResult::Refused;
-    return SetForSessionAt(row, value);
+    return SetForSessionAt(row, value, by);
 }
 
-SetResult ResetServerRowForSession(const config_registry::Row* row) {
+SetResult ResetServerRowForSession(const config_registry::Row* row, uint8_t by) {
     if (!config_registry::IsServerScope(row)) return SetResult::Refused;
+    if (config_registry::IsResultRow(row)) return RefuseResult("SESSION-RESET", row);
     if (t_notifying) {
         UE_LOGW("config: SESSION-RESET %s REFUSED -- called from inside a change notification", row->key);
         return SetResult::Refused;
@@ -305,7 +332,7 @@ SetResult ResetServerRowForSession(const config_registry::Row* row) {
         std::string raw;
         internal::RawBelowSession(internal::LiveIniPath(), row, raw);
         v = ResolvedText(*row, internal::SessionSafe(row, raw, "session reset"));
-        internal::SessionLayerPutNoNotify(row, v);
+        internal::SessionLayerPutNoNotify(row, v, by);
     }
     UE_LOGI("config: SESSION-RESET %s=%s (this install's value again; no file line touched)", row->key,
             config_registry::ValueForLog(row, v).c_str());
@@ -351,12 +378,16 @@ SetResult ResetValue(const config_registry::StringRow& row) {
     return internal::ResetValueAt(internal::LiveIniPath(), row.row);
 }
 
+void DevOpenClientDoor(bool on) { g_devClientDoor.store(on); }
+
 SetResult SetServerRow(const config_registry::Row* row, const char* value) {
     if (!config_registry::IsServerScope(row)) return SetResult::Refused;
+    if (SessionLayerSide() == SessionSide::Client && !g_devClientDoor.load()) return RefuseJoined("SET", row);
     return internal::SetValueAt(internal::LiveIniPath(), row, value);
 }
 SetResult ResetServerRow(const config_registry::Row* row) {
     if (!config_registry::IsServerScope(row)) return SetResult::Refused;
+    if (SessionLayerSide() == SessionSide::Client) return RefuseJoined("RESET", row);
     return internal::ResetValueAt(internal::LiveIniPath(), row);
 }
 

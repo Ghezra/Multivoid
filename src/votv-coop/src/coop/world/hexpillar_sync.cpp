@@ -213,12 +213,11 @@ void HostPass(N::Session& s) {
 
 // CLIENT: its own pillars (a save's, or one born before a refusal) end at their birth; the host's mirrors stand.
 void ClientTakeBirths() {
-    if (WA::IsMaterializingMirror()) return;
     g_births.clear();
     coop::ambient_births::Drain(coop::ambient_births::Bit(coop::ambient_births::Class::Pillar), g_births);
     for (const auto& e : g_births) {
         if (e.kind != coop::ambient_births::Kind::Birth || !R::IsLiveByIndex(e.obj, e.index) ||
-            WA::IsMirroredActor(e.obj))
+            e.obj == WA::MaterializingActor() || WA::IsMirroredActor(e.obj))
             continue;
         if (E::DestroyActor(e.obj) && (++g_ended == 1 || (g_ended & (g_ended - 1)) == 0))
             UE_LOGI("hexpillar: this client's own pillar ended at its birth -- the host's cross (%d so far)", g_ended);

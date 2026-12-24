@@ -17,6 +17,9 @@
 #include "coop/permissions/node.h"
 #include "coop/permissions/action_log.h"
 #include "coop/permissions/permission_edit.h"
+#include "coop/permissions/permission_files.h"
+#include "mv_edit.h"
+#include "mv_rights.h"
 
 #include <algorithm>
 #include <climits>
@@ -26,29 +29,10 @@
 #include <vector>
 
 namespace coop::commands::mv {
+
 namespace {
 
 namespace perm = coop::permissions;
-
-using ChangeFn = std::function<bool(perm::Model&, std::string*)>;
-
-std::string Lowered(std::string s) {
-    for (char& c : s) {
-        if (c >= 'A' && c <= 'Z') c = static_cast<char>(c + ('a' - 'A'));
-    }
-    return s;
-}
-
-std::string ShortId(const std::string& id) { return id.substr(0, 8); }
-
-// A player as a person reads it: the seated nick, else the seen-players record's, else the first
-// eight characters of the id.
-std::string UserDisplay(const Ports& p, const Context& ctx, const std::string& id) {
-    for (const PlayerView& v : ctx.players)
-        if (v.playerId == id && !v.nick.empty()) return v.nick;
-    const std::string recorded = p.recordNick != nullptr ? p.recordNick(id) : std::string();
-    return recorded.empty() ? ShortId(id) : recorded;
-}
 
 // ` <k>=<v>` for each context, in ContextSet::Pairs() order: the stored, normalised form.
 std::string ContextWords(const perm::ContextSet& contexts) {
@@ -70,82 +54,7 @@ bool HoldsOtherGroup(const perm::Holder* user) {
     return false;
 }
 
-// The edit one changing leaf asks the host for: the holder, the closure over the copy, the canonical
-// line (after `/mv `) and what the action says it acted on.
-struct Edit {
-    perm::HolderKey key{perm::HolderKind::User, std::string()};
-    ChangeFn change;
-    std::string canonical;
-    std::string targetType, targetId, targetName;
-};
-
-// "<nick>: <canonical>" to every notify slot the dispatcher listed and, when a client acted, to the
-// host's own feed when it holds the log node (the host's reply is its own).
-void NotifyChange(const Ports& p, const Context& ctx, const std::string& line) {
-    for (const PlayerView& v : ctx.players) {
-        if (std::find(ctx.notifySlots.begin(), ctx.notifySlots.end(), v.slot) == ctx.notifySlots.end())
-            continue;
-        Caller to;
-        to.slot = v.slot;
-        to.generation = v.generation;
-        p.notify(to, line);
-    }
-    if (ctx.caller.slot > 0 && p.hostHoldsLog()) {
-        Caller host;
-        host.slot = 0;
-        host.isOperator = true;
-        p.notify(host, line);
-    }
-}
-
-// Hands the host the edit, sends every line it composed, and tells the others of a change.
-void RunEdit(const Ports& p, Context& ctx, Edit edit) {
-    perm::Action action;
-    FillSource(ctx, action);
-    action.targetType = edit.targetType;
-    action.targetId = edit.targetId;
-    action.targetName = edit.targetName;
-    action.description = "/mv " + edit.canonical;
-
-    // Every declared node, for the owner invariant: no delegate may take one from the host.
-    std::vector<std::string> nodes;
-    ctx.registry.ForEachNode([&](const NodeDecl& d) { nodes.push_back(d.node); });
-
-    const perm::host::ApplyResult result = p.apply(edit.key, edit.change, ctx.caller.isOperator, nodes, action);
-    if (result.outcome == perm::host::ApplyOutcome::NoSession) {
-        ctx.Reply(kNoSession);
-        return;
-    }
-    for (const std::string& line : result.replies) ctx.Reply(line);
-    if (result.outcome == perm::host::ApplyOutcome::Changed)
-        NotifyChange(p, ctx, "[mv] " + action.sourceName + ": " + edit.canonical);
-}
-
 enum class Op : uint8_t { Set, Unset, SetTemp, UnsetTemp, ParentAdd, ParentRemove, SetWeight };
-
-// The holder a `user <who>` or `group <name>` leaf acts on. False with `*refusal` for a group word
-// that is no group name. `key.name` is the proved id (or the offline id), or the word lower-cased.
-bool HolderOf(const Ports& p, const Context& ctx, bool isUser, Edit* edit, std::string* refusal) {
-    if (isUser) {
-        const TargetResult& t = ctx.targets[0];
-        const std::string id = !t.slots.empty() ? t.playerIds[0] : t.offlineId;
-        edit->key = {perm::HolderKind::User, id};
-        edit->targetType = "user";
-        edit->targetId = id;
-        edit->targetName = UserDisplay(p, ctx, id);
-        return true;
-    }
-    const std::string name = Lowered(ctx.texts[0]);
-    if (!perm::IsValidGroupName(name)) {
-        *refusal = "'" + ctx.texts[0] + "' is not a valid group name.";
-        return false;
-    }
-    edit->key = {perm::HolderKind::Group, name};
-    edit->targetType = "group";
-    edit->targetId = name;
-    edit->targetName = name;
-    return true;
-}
 
 // `<kind> <holder> ` of the canonical line: `user <id> ` or `group <name> `.
 std::string HolderWords(bool isUser, const Edit& edit) {
@@ -310,11 +219,12 @@ Handler GroupLifeLeaf(const Ports& p, bool create) {
 constexpr const char* kBrokenStore =
     "The permission files did not load at the host start: fix them, then /mv reload.";
 
-// `info` of a user or a group: the stored holder of the live model, read within this call. A broken
-// store has loaded nothing, so there is nothing to show.
+// `info` of a user or a group: the stored holder of the live model, read within this call. A broken or
+// sealed out store has loaded nothing, so there is nothing to show.
 Handler InfoLeaf(const Ports& p, bool isUser) {
     return [p, isUser](Context& ctx) {
         if (!p.hosted()) { ctx.Reply(kNoSession); return; }
+        if (const std::string_view why = p.sealedRefusal(); !why.empty()) { ctx.Reply(std::string(why)); return; }
         if (p.storeBroken()) { ctx.Reply(kBrokenStore); return; }
         Edit holder;
         std::string refusal;
@@ -327,6 +237,7 @@ Handler InfoLeaf(const Ports& p, bool isUser) {
 Handler ListGroupsLeaf(const Ports& p) {
     return [p](Context& ctx) {
         if (!p.hosted()) { ctx.Reply(kNoSession); return; }
+        if (const std::string_view why = p.sealedRefusal(); !why.empty()) { ctx.Reply(std::string(why)); return; }
         if (p.storeBroken()) { ctx.Reply(kBrokenStore); return; }
         for (const std::string& line : ListGroupLines(p.live(), p.now())) ctx.Reply(line);
     };
@@ -407,6 +318,8 @@ CommandSpec HolderSpec(const Ports& p, bool isUser) {
     if (!isUser) {
         c.subVerbs.push_back(Leaf("setweight", "Sets a group's weight (the highest wins).", {kWeightArg},
                                   HolderLeaf(p, false, Op::SetWeight), false, true));
+    } else {
+        c.subVerbs.push_back(RightsSpec(p));
     }
     c.subVerbs.push_back(Leaf("info",
                               isUser ? "Shows a player's groups and permissions."

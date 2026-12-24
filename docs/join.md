@@ -267,7 +267,8 @@ native detour at the engine's one write chokepoint cancels the world-save contai
 (`coop/save/save_button_disable`), and the host's save directory is backed up before a session
 because the game's in-place writes leave no other recovery (`coop/save/save_guard`; the newest three
 complete backups are kept, and apart from them the newest three named `_partial`, which lack a file
-that could not be copied or could not take their final name). Every player
+that could not be copied or could not take their final name; a backup never holds the player key
+`[?]`). Every player
 still learns of a save (`coop/save/save_notice`): when the engine writes the hosted world's save
 object under a slot of the game's own -- the player's save or the autosave, not a join's scratch
 capture or the save-slot menu's own writes -- the host puts "<host> saved the game" in its chat feed
@@ -403,8 +404,8 @@ travel, the player is told so (`MV-J31`), unless the reason the session ended is
 | `MV-H16` | The identity proof did not arrive in time |
 | `MV-H17` | The host was busy, and this connection was the slowest to prove itself |
 | `MV-H18` | Banned from this server (by id or address, at the identity proof) |
-| `MV-H19` | Banned by the host |
-| `MV-H20` | Kicked by the host |
+| `MV-H19` | Banned by the host, or by a friend given the right, whom the text then names |
+| `MV-H20` | Kicked by the host, or by a friend given the right, whom the text then names |
 | `MV-H21` | The server is full |
 | `MV-H22` | The host plays a different version of the game (the Join gate) |
 | `MV-H23` | The mod build differs from the host's (the packet header gate) |
@@ -425,7 +426,7 @@ travel, the player is told so (`MV-J31`), unless the reason the session ended is
 | `MV-H38` | The host's own transfer refused to send the world (its worker did not start, the Save type was not registered, or its wire form passed the bound), so the joiner ends at once instead of waiting out the phase watchdog |
 | `MV-H39` | This client sent the host three pictures an honest sender never makes (a structure the game's encoder never writes, a size that is not the object's, a meta that is not canonical, or pictures the decoder keeps rejecting) |
 | `MV-H40` | This client sent the host a Join the host's build cannot read: a field of its chain is missing, or a player choice in it (the prefs byte, the colour flag) has a value the build does not know; the detail says which |
-| `MV-H41` | This client proved the key the host itself runs on: two games started from one folder, or a copied Multivoid folder. The second game needs a folder of its own with Multivoid freshly installed. A joiner from the server list ends with it before it dials, a direct one at the host |
+| `MV-H41` | This client proved the key the host itself runs on: two games on one Windows account, which is one player whichever folder each game is in. The second game needs a second Windows account. A joiner from the server list ends with it before it dials, a direct one at the host |
 | `MV-H42` | A white or black wisp had this player: the game left for the menu where the single-player game would have quit; joining again is possible |
 | `MV-H43` | A white or black wisp ended the host's game |
 | `MV-T01` | No answer from the host, at the dial or later |

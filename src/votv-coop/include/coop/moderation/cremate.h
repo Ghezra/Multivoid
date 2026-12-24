@@ -5,7 +5,8 @@
 // cremator's burn volume taking the player's puppet in is the landing; the host then shuts the door and, when the
 // machine is idle, pulls its lever. The machine kills the player on the player's own screen, the host reads that death
 // off the pose stream and ends the player's session with the Cremated end reason, but only for a death the player's
-// burning bit had announced first. The caller's right is asked again before the lever and before the kick. What happens
+// burning bit had announced first. The caller's right, and that the target is no moderator now (the host's own trip
+// apart), is asked again before the lever and before the kick. What happens
 // is told to the caller and to the other admins as plain lines. This file reaches the commands layer only through the
 // functions it is handed: the reply, the log, and the order's stillMay. Game thread throughout.
 
@@ -13,6 +14,7 @@
 
 #include "coop/moderation/moderation.h"
 #include "coop/permissions/action_log.h"
+#include "coop/permissions/moderators.h"
 
 #include <cstdint>
 #include <string>
@@ -20,6 +22,8 @@
 #include <vector>
 
 namespace coop::moderation::cremate {
+
+using coop::permissions::moderators::TripStands;
 
 // Where a reply line goes: a seat and the occupancy generation it was addressed at. Slot 0 or below is the host's own
 // feed. The transport drops a line to a seat whose occupant changed.
@@ -39,22 +43,25 @@ struct Order {
     PlayerToken            target;
     std::string            targetNick;  // how the lines name the target, after it left too
     std::string            callerNick;  // who sent the player: the kick's detail names them
+    bool                   byGuest = false;  // a friend sent them: the kick names its maker as a kick does
     ReplySeat              caller;      // told every outcome
     std::vector<ReplySeat> told;        // the other admins, told the same outcome lines
     coop::permissions::Action kickRecord;  // written to the action log when the trip ends in the kick
-    // Whether the caller may still do this. Asked where the trip acts, never per tick: before the machine is started
-    // and before the kick. Null answers no: a trip nobody vouches for ends without the fire.
-    bool (*stillMay)(const ReplySeat& caller) = nullptr;
+    std::string            targetId;  // the target's proved id, read at the order
+    // Whether this trip still stands. Asked where the trip acts, never per tick: before the machine is started and
+    // before the kick. Null answers CallerMayNot: a trip nobody vouches for ends without the fire.
+    TripStands (*stillMay)(const ReplySeat& caller, std::string_view targetId) = nullptr;
 };
 
 // Started: the trip is under way. The rest refuse and do nothing. NoSession: no running hosted session. Gone: the
-// token's seat changed hands. NotAlive: no puppet, or its health reads zero. Busy: the target is already on a trip.
+// token's seat changed hands. Joining: no puppet yet, the first pose has not arrived.
+// NotAlive: the puppet's health reads zero. Busy: the target is already on a trip.
 // NoCremator: none with a firebox is loaded. CrematorBusy: another trip holds the nearest cremator. NotWatched: its
 // burn volume's begin-overlap is not watched (yet), so a landing could not be seen. DoorStuck: its door's open did not
 // run. NotSent: the puppet's position, the cremator's rotation or the order itself was unavailable (the log says
 // which).
 enum class Result : uint8_t {
-    Started, NoSession, Gone, NotAlive, Busy, NoCremator, CrematorBusy, NotWatched, DoorStuck, NotSent
+    Started, NoSession, Gone, Joining, NotAlive, Busy, NoCremator, CrematorBusy, NotWatched, DoorStuck, NotSent
 };
 
 // Who holds the cremator a CrematorBusy refusal found taken, and whether that trip's target has landed in it.

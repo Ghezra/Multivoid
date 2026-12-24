@@ -9,6 +9,8 @@
 #include "coop/net/bulk/file_type.h"
 #include "coop/net/sha256.h"
 
+#include <algorithm>
+
 namespace coop::content_fetch::selftest {
 namespace {
 
@@ -141,6 +143,11 @@ void TestSink(Checker& check) {
 
 namespace {
 
+template <typename T>
+bool Among(const std::vector<T>& all, const T& one) {
+    return std::find(all.begin(), all.end(), one) != all.end();
+}
+
 struct Host {
     struct Stream {
         int      slot = 0;
@@ -151,6 +158,9 @@ struct Host {
     std::vector<Stream> started;
     std::vector<std::pair<FileKey, DenyWhy>> denies;
     bool has = true, sends = true, room = true;
+    std::vector<Id> unfit;       // the files the upload share has no room for
+    std::vector<uint8_t> gives;  // the kinds whose files are given out; none named: every kind's
+    std::vector<std::pair<FileKey, Ready>> states;  // the made-up kind's reads; a file not named here is ready
     int  turns = -1;      // how many streams the upload share still lets start; -1: any number
     uint32_t reads = 0;   // how often the bytes were taken
     uint32_t charges = 0;
@@ -163,13 +173,20 @@ struct Host {
     Host() {
         FetchServe::Calls calls;
         calls.known = [](uint8_t kind) { return kind == kA || kind == kB; };
-        calls.sizeOf = [this](uint8_t, const Id&) { return has ? kSize : 0u; };
+        calls.sizeOf = [this](uint8_t kind, const Id&) { return has && (gives.empty() || Among(gives, kind)) ? kSize : 0u; };
         calls.bytesOf = [this](uint8_t, const Id&) -> B::BytesPtr {
             ++reads;
             return std::make_shared<const B::Bytes>(kSize, 'g');
         };
+        calls.readyOf = [this](uint8_t kind, const Id& id) {
+            for (const auto& [file, ready] : states)
+                if (file == FileKey{kind, id}) return ready;
+            return Ready::Yes;
+        };
         calls.deny = [this](int, uint8_t kind, const Id& id, DenyWhy why) { denies.emplace_back(FileKey{kind, id}, why); };
-        calls.allows = [this](uint64_t, int, uint8_t, const Id&, size_t) { return room && turns != 0; };
+        calls.allows = [this](uint64_t, int, uint8_t, const Id& id, size_t) {
+            return room && turns != 0 && !Among(unfit, id);
+        };
         calls.spend = [this](uint64_t, int, uint8_t, const Id&, size_t) {
             if (turns > 0) --turns;
             return ++charges;
@@ -183,6 +200,9 @@ struct Host {
         };
         s.SetCalls(std::move(calls));
     }
+    void GivesOnly(uint8_t kind) { gives.assign(1, kind); }
+    void Reads(std::vector<std::pair<FileKey, Ready>> now) { states = std::move(now); }
+    void NoRoomFor(const Id& id) { unfit.push_back(id); }
     void End(const Stream& st, bool delivered, uint64_t now = 600) {
         s.StreamEnded(st.slot, st.epoch, st.file.kind, st.file.id, delivered, now);
     }
@@ -281,6 +301,72 @@ void TestHost(Checker& check) {
         g.started.clear();
     }
     check(turnsOf == std::vector<int>({1, 2, 3, 1, 2, 3}), "a free turn goes to the guest after the one served last");
+
+    // An id given out under one kind is not served under another, not even while it is on its way.
+    Host o;
+    o.GivesOnly(kA);
+    check(o.s.OnWant(1, kB, Mk(1)) == Answer::Denied && o.denies.size() == 1 && o.denies[0].first.kind == kB &&
+              o.denies[0].second == DenyWhy::NeverAnnounced,
+          "an id asked under a kind that does not give it out is denied");
+    o.s.OnWant(1, kA, Mk(1));
+    o.s.Tick(100);
+    check(o.started.size() == 1 && o.started[0].file.kind == kA && o.s.OnWant(1, kB, Mk(1)) == Answer::Denied &&
+              o.denies.size() == 2 && !o.s.IsServing(kB, Mk(1)),
+          "on its way under its own kind, it is still denied under the other");
+}
+
+// A kind that reads a file before it can hand it over.
+void TestReady(Checker& check) {
+    const Id a = Mk(1), b = Mk(2), c = Mk(3), d = Mk(4);
+    Host h;
+    h.Reads({{FileKey{kA, a}, Ready::Reading}});
+    for (const Id& id : {a, b, c, d}) h.s.OnWant(1, kA, id);
+    h.s.Tick(100);
+    check(h.started.size() == 2 && h.started[0].file.id == b && h.started[1].file.id == c && h.s.Queued(1) == 2 &&
+              h.reads == 2 && h.denies.empty(),
+          "a file still being read is stepped over, its bytes not taken, and the next asks are served");
+    h.End(h.started[0], true);
+    h.Reads({});
+    h.s.Tick(101);
+    check(h.started.size() == 3 && h.started[2].file.id == a && h.s.Queued(1) == 1,
+          "once read it is served, ahead of the asks made after it");
+
+    Host g;
+    g.Reads({{FileKey{kA, a}, Ready::Gone}});
+    g.s.OnWant(1, kA, a);
+    g.s.OnWant(1, kA, b);
+    g.s.Tick(100);
+    check(g.denies.size() == 1 && g.denies[0].first.id == a && g.denies[0].second == DenyWhy::NoLongerKept &&
+              g.started.size() == 1 && g.started[0].file.id == b && g.s.Queued(1) == 0 && g.reads == 1,
+          "a file gone before its bytes were read is denied as no longer kept, and the next is served");
+
+    Host u;
+    u.Reads({{FileKey{kA, a}, Ready::Reading}});
+    u.NoRoomFor(a);
+    u.s.OnWant(1, kA, a);
+    u.s.OnWant(1, kA, b);
+    u.s.Tick(100);
+    check(u.started.size() == 1 && u.started[0].file.id == b && u.s.Queued(1) == 1,
+          "a file still being read that the share has no room for does not stop the next");
+
+    // Repeats: b has been sent once, so asked again it goes behind the first asks, and is stepped over like them.
+    Host r;
+    r.Answer(a, 1000);
+    r.Answer(b, 1000);
+    r.Reads({{FileKey{kA, c}, Ready::Reading}, {FileKey{kA, a}, Ready::Reading}});
+    r.s.OnWant(1, kA, a);
+    r.s.OnWant(1, kA, b);
+    r.s.OnWant(1, kA, c);
+    r.s.OnWant(1, kA, d);
+    r.s.Tick(1000);
+    check(r.started.size() == 2 && r.started[0].file.id == d && r.started[1].file.id == b && r.s.Queued(1) == 2,
+          "first asks go ahead of repeats, and either kind still being read is stepped over");
+    for (const Host::Stream& st : r.started) r.End(st, true);
+    r.started.clear();
+    r.Reads({});
+    r.s.Tick(1001);
+    check(r.started.size() == 2 && r.started[0].file.id == c && r.started[1].file.id == a && r.s.Queued(1) == 0,
+          "read, the first ask still goes ahead of the older repeat");
 }
 
 // ---- both sides wired to each other ----

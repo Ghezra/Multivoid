@@ -98,7 +98,7 @@ std::chrono::seconds VitalsCadence() {
 }
 
 // The live per-player apply on join. The host pushes each joiner its profile (the one the store
-// holds, else <mod data dir>/coop_players/<slot>/<guid>.json); the client buffers it and the
+// holds, else coop_players/<slot>/<guid>.json, coop/player/player_profile_store); the client buffers it and the
 // pre-materialise save-object hook substitutes it into the freshly loaded save object before the
 // native load builds the live world from it, so the joiner gets their own items, not the host's. The loaded save object
 // is a capture of the HOST's, so what it carries is never this player's: with no blob the hook
@@ -226,6 +226,7 @@ bool Refuse(uint64_t itemsHash, const char* why) {
 static bool SendProfile(ue_wrap::inventory::PlayerInventory& items, uint64_t itemsHash, CI::NestRead met,
                         std::function<void(bool)> ended) {
     ReadWhole(items, met);
+    if (!PST::CompleteOutgoing(items)) return false;  // a hand-over's kept pack joins here, after the live read
     if (met == CI::NestRead::TooMany) return Refuse(itemsHash, "a container holds more records than a profile carries");
     if (met == CI::NestRead::TooDeep) return Refuse(itemsHash, "containers lie inside one another too deep");
     if (coop::inventory_wire::NestedCount(items) > coop::inventory_wire::kMaxNestedRecords)
@@ -260,9 +261,8 @@ static bool SendProfile(ue_wrap::inventory::PlayerInventory& items, uint64_t ite
     return true;
 }
 
-// Client: poll the carried, worn and held items at 1 Hz and stream the profile to the host. A
-// change of the items goes at once; the vitals and the pose alone go at VitalsCadence, and are
-// not even read on a poll that will not send.
+// Client: poll the carried, worn and held items at 1 Hz and stream the profile to the host. A change of the items goes
+// at once; the vitals and the pose alone go at VitalsCadence, and are not even read on a poll that will not send.
 void ClientStreamTick() {
     const Clock::time_point now = Clock::now();
     if (now - g_lastPoll < kClientPoll) return;
@@ -357,9 +357,8 @@ void OnSaveObjectReady(void* saveSlotObject) {
                 "with the host's items and the stream stays shut", saveSlotObject);
         return;
     }
-    // A player who left dead, whose numbers are not numbers, or whose profile holds no vitals
-    // starts a fresh life at the start point: health 0 applied as stored would kill them again on
-    // the first frame.
+    // A player who left dead, whose numbers are not numbers, or whose profile holds no vitals starts a fresh life at the
+    // start point: health 0 applied as stored would kill them again on the first frame.
     ue_wrap::vitals::Snapshot v = g_pendingApply.vitals;
     const bool alive = g_pendingApply.hasVitals && std::isfinite(v.health) &&
                        std::isfinite(v.maxHealth) && std::isfinite(v.food) &&
@@ -599,6 +598,7 @@ bool SendProfileNow(coop::net::Session* s, std::function<void(bool)> ended) {
     return SendProfile(items, itemsHash, met, std::move(ended));
 }
 
+bool ProfileReported() { return g_profileApplied && g_oversizeHash == 0; }
 uint32_t ProfilesReceived() { return g_profilesReceived; }
 
 StreamState StreamReadout() { return {g_polls, g_sends, PST::Applied(g_polledHash)}; }

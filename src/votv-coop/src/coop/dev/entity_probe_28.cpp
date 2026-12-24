@@ -766,7 +766,7 @@ constexpr int kTagBunny = 0x42554E59;   // 'BUNY'
 uint32_t g_bLaserOwn = 0, g_bLaserMirror = 0, g_bDelivered = 0, g_bOwnHit = 0;
 std::wstring g_bOwnBy;
 ue_wrap::script_gate::Verdict BunnyLaserPre(const ue_wrap::script_gate::Call& c) {
-    if (c.object && (coop::world_actor_sync::IsMirroredActor(c.object) || coop::world_actor_sync::IsMaterializingMirror()))
+    if (c.object && (coop::world_actor_sync::IsMirroredActor(c.object) || coop::world_actor_sync::MaterializingActor() == c.object))
         ++g_bLaserMirror;
     else if (c.object)
         ++g_bLaserOwn;

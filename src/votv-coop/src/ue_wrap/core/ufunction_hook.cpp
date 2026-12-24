@@ -56,8 +56,7 @@ struct Slot {
 // (the EX_* inner calls, the post-BUA AnimBP overrides), so its user count grows with the mod.
 // Each slot owns a distinct STAMPED thunk that closes over its slot index as a compile-time
 // constant: no per-call table lookup, and no dependence on FFrame's current-native-function
-// field. Installs happen on the game thread and native dispatch is on the game thread, so
-// there is no cross-thread race.
+// field. A call from another thread forwards without the callback.
 //
 // Capacity is a compile-time bound, since stamped thunks need one, and the thunk table below
 // is GENERATED from this constant, so growing it means editing this one line. Size it for the
@@ -105,7 +104,7 @@ int RunPreCbSEH(PreNativeCallback cb, void* context, void* src, const uint8_t* p
 // convert only re-binds the element and queues a reliable -- but if one ever did, its deferred
 // spawn would re-enter this thunk, so the callback is skipped on re-entry and a nested spawn
 // can never double-fire. The forward ALWAYS runs: a re-entrant spawn must still proceed.
-// Thread-local, though native dispatch is game-thread anyway.
+// Thread-local, though only the game thread reaches a callback.
 //
 // The guard is GLOBAL across ALL slots, not per-slot, so a hooked native dispatched from
 // inside another slot's callback would have its own callback skipped too. That is safe only
@@ -151,6 +150,7 @@ void __fastcall NativeThunk(void* context, void* stack, void* result) {
     s.original(context, stack, result);
     // Disarmed, or a re-entrant cb -> skip (no double-convert from a nested spawn).
     if (!s.armed.load(std::memory_order_relaxed) || !s.cb || t_inCb) return;
+    if (ue_wrap::game_thread::SkipOffThread(s.ufunction, "after-native", /*mayCancel=*/false)) return;
     // FFrame::Object is the actor whose bytecode is executing -- the SOURCE entity for a spawn
     // issued from its ubergraph -- and Node and Locals are the function and storage of that
     // frame. Read after the forward: stepping the parameters moves the frame's code pointer and
@@ -446,6 +446,22 @@ bool InstallPreHook(const facts::Resolved& fn, PreNativeCallback cb, bool armed)
     const bool ok = InstallPreHookFn(fn.Fn(), cb, armed);
     fn.Row()->NoteUse(facts::kUseNativeHook, ok);
     return ok;
+}
+
+int SelftestCall(void* fn) {
+    static int s_seen;
+    s_seen = 0;
+    auto* const funcSlot = FuncSlotOf(fn);
+    *funcSlot = [](void*, void*, void*) {};
+    const int n = g_slotCount;
+    if (!InstallPostHookFn(fn, [](void*, void*, void*) { ++s_seen; }, /*armed=*/true)) return -1;
+    (*funcSlot)(nullptr, nullptr, nullptr);
+    g_slots[n].armed.store(false, std::memory_order_relaxed);
+    g_slots[n].ufunction = nullptr;
+    g_slots[n].cb = nullptr;
+    g_slots[n].original = nullptr;
+    g_slotCount = n;
+    return s_seen;
 }
 
 }  // namespace ue_wrap::ufunction_hook

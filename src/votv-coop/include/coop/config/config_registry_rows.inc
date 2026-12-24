@@ -33,6 +33,9 @@
 #ifndef CFG_FILE_NOTE
 #define CFG_FILE_NOTE(ident, text)
 #endif
+#ifndef CFG_WORDS
+#define CFG_WORDS(ident, alone, list)
+#endif
 #ifndef CFG_DEV_DEFAULT_SCOPE
 #define CFG_DEV_DEFAULT_SCOPE
 #endif
@@ -123,7 +126,7 @@ CFG_ENUM(net_lobby_hosting, "net.lobby_hosting", "net", "auto", "auto|direct", "
 CFG_SCOPE(net_lobby_hosting, Host)
 CFG_PLACE(net_lobby_hosting, HostWindow)
 CFG_STRING(net_server, "net.server", "net", "", "VOTVCOOP_NET_SERVER", false,
-    "The server this install hosts: the name of its folder under multivoid_servers in the mod's folder. "
+    "The server this install hosts: the name of its folder under multivoid_servers. "
     "Set from your nickname the first time you host; empty means you have not hosted yet.")
 CFG_SCOPE(net_server, Host)
 CFG_FILE_ONLY(net_server, "the mod writes it itself")
@@ -408,6 +411,10 @@ CFG_FLAG(browser_include_locked, "browser.include.locked", "ui", true, nullptr,
     "screen).")
 CFG_SCOPE(browser_include_locked, Machine)
 CFG_PLACE(browser_include_locked, Browser)
+CFG_FLAG(browser_include_cheats, "browser.include.cheats", "ui", true, nullptr,
+    "Show servers that have cheats on in the server browser (remembered automatically from the checkbox on that screen).")
+CFG_SCOPE(browser_include_cheats, Machine)
+CFG_PLACE(browser_include_cheats, Browser)
 CFG_FLAG(browser_include_other_versions, "browser.include.other_versions", "ui", true, nullptr,
     "Show servers you could not join, a different game version or mod build, in the server browser (remembered "
     "automatically from the checkbox on that screen).")
@@ -527,7 +534,7 @@ CFG_FLOAT(voice_volume, "voice.volume", "voice", 1.0f, 0, 10, nullptr,
 CFG_SCOPE(voice_volume, Machine)
 CFG_PLACE(voice_volume, Settings)
 CFG_FLOAT(voice_distance_cm, "voice.distance_cm", "voice", 4800.0f, 0, 1000000, nullptr,
-    L10N_MARK("How far a voice carries. The host sets it for everyone in his game. A whisper always stays near."))
+    L10N_MARK("How far a voice carries. One value for everyone in the game. A whisper always stays near."))
 CFG_SCOPE(voice_distance_cm, Server)
 CFG_PLACE(voice_distance_cm, Settings)
 CFG_ROWFLAGS(voice_distance_cm, kRowServer | kRowReplicated | kRowLive | kRowNotify)
@@ -564,7 +571,7 @@ CFG_PLACE(chat_host_rest, Settings)
 CFG_ROWFLAGS(chat_host_rest, kRowServer | kRowReplicated | kRowLive | kRowNotify)
 CFG_LABEL(chat_host_rest, L10N_MARK("Sleeping and saving messages"))
 CFG_FLAG(chat_player_cheats, "chat.player_cheats", "ui", false, nullptr,
-    L10N_MARK("Off: only you are told. On: the other players are too. Your own cheats are not announced."))
+    L10N_MARK("Off: only the host is told. On: the other players are too. The host's own cheats are not announced."))
 CFG_SCOPE(chat_player_cheats, Server)
 CFG_PLACE(chat_player_cheats, Settings)
 CFG_ROWFLAGS(chat_player_cheats, kRowServer | kRowReplicated | kRowLive | kRowNotify)
@@ -581,9 +588,9 @@ CFG_INT(net_max_players, "net.max_players", "net", 2, 2, ::coop::players::kMaxPe
 CFG_SCOPE(net_max_players, Host)
 CFG_PLACE(net_max_players, Settings)
 // Replicated for display, as net.allow_other_builds is: the host's admission is the only reader of the limit. A joined player's
-// session layer holds the host's value; no screen shows it to a joiner today (the settings screen hides every Server row from
-// a client). MTA tells its joined clients the new maximum (CStaticFunctionDefinitions.cpp:10483). A client's own value never
-// reaches the session.
+// session layer holds the host's value; no screen shows it to a joiner today (the settings screen hides every host setting
+// from a client). MTA tells its joined clients the new maximum (CStaticFunctionDefinitions.cpp:10483). A client's own value
+// never reaches the session.
 CFG_ROWFLAGS(net_max_players, kRowServer | kRowReplicated | kRowLive)
 CFG_LABEL(net_max_players, L10N_MARK("Player limit"))
 // The two rows the host tells the master (coop/net/announce_facts): server-scope and live, not replicated, since
@@ -622,12 +629,19 @@ CFG_LABEL(world_walker_any_gaze, L10N_MARK("Any player's gaze stops a walking ma
 // winter and the ATV's April Fools look; things the host's world decided when it loaded keep the date-based holidays, and
 // everything after the session starts, and every joiner, holds this set.
 CFG_STRING(world_holidays, "world.holidays", "world", "auto", "VOTVCOOP_HOLIDAYS", false,
-    L10N_MARK("Which holiday the world celebrates. By the date is the game's own way. Your world changes at once; things "
-              "already placed stay. Players who are already in see it when they join again."))
+    L10N_MARK("Which holiday the world celebrates. By the date is the game's own way. The host's world changes at once; "
+              "things already placed stay. Players who are already in see it when they join again."))
 CFG_SCOPE(world_holidays, Server)
 CFG_PLACE(world_holidays, Settings)
-CFG_ROWFLAGS(world_holidays, kRowServer | kRowReplicated | kRowLive)
+CFG_ROWFLAGS(world_holidays, kRowServer | kRowReplicated | kRowLive | kRowNotify)
 CFG_LABEL(world_holidays, L10N_MARK("Holidays"))
+CFG_WORDS(world_holidays, "auto|none", "halloween|christmas|easter|april1st")
+// What the host's world came to from the choice above (coop/world/holiday_sync): the set a joiner's world takes, written by
+// that module alone.
+CFG_STRING(world_holidays_today, "world.holidays_today", "world", "auto", nullptr, false,
+    "The holidays the host's world came to. The mod writes it; no file line, variable or command does.")
+CFG_SCOPE(world_holidays_today, Server)
+CFG_ROWFLAGS(world_holidays_today, kRowServer | kRowReplicated | kRowLive | kRowResult)
 CFG_FLAG(net_hunger_shared, "net.hunger_shared", "net", false, "VOTVCOOP_NET_HUNGER_SHARED",
     L10N_MARK("The more players, the slower everyone gets hungry: about three quarters of the usual speed with two, just "
               "over half with four."))
@@ -636,7 +650,7 @@ CFG_PLACE(net_hunger_shared, Settings)
 CFG_ROWFLAGS(net_hunger_shared, kRowServer | kRowReplicated | kRowLive | kRowNotify)
 CFG_LABEL(net_hunger_shared, L10N_MARK("Slower hunger in larger groups"))
 CFG_ENUM(world_sleep_speedup, "world.sleep_speedup", "world", "everyone", "host|everyone|never", "VOTVCOOP_WORLD_SLEEP_SPEEDUP",
-    L10N_MARK("Who must sleep for the night to pass quickly. Only the host sleeping: you alone, as in single player. "
+    L10N_MARK("Who must sleep for the night to pass quickly. Only the host sleeping: the host alone, as in single player. "
               "Everyone asleep: all players at once. Never: the clock always runs as usual."))
 CFG_SCOPE(world_sleep_speedup, Server)
 CFG_PLACE(world_sleep_speedup, Settings)
@@ -653,7 +667,8 @@ CFG_LABEL(world_ragdoll_plush, L10N_MARK("Fallen players look like the plush Kel
 // gate). coop/cheats/world_cheats answers it.
 CFG_FLAG(net_cheats, "net.cheats", "net", false, "VOTVCOOP_NET_CHEATS",
     L10N_MARK("Items, money, creatures, events and the free camera, in one menu. Works in every mode and with every "
-              "save, also when you play alone. In a co-op game every player is told."))
+              "save, also when you play alone. In a co-op game every player is told.\n\nThey are the host's alone. What "
+              "the other players get is set by \"Let players use cheats\" below."))
 CFG_SCOPE(net_cheats, Server)
 CFG_PLACE(net_cheats, Settings)
 CFG_ROWFLAGS(net_cheats, kRowServer | kRowReplicated | kRowLive | kRowNotify | kRowGrantsCheats)
@@ -661,8 +676,8 @@ CFG_LABEL(net_cheats, L10N_MARK("Cheats"))
 CFG_ENUM_FAILCLOSED(net_allow_player_cheats, "net.allow_player_cheats", "net", "by_mode", "by_mode|yes|no", "no",
     "VOTVCOOP_NET_ALLOW_PLAYER_CHEATS",
     L10N_MARK("By game mode: players get the Sandbox menu in Sandbox games only. Yes: the Sandbox menu, items, points, "
-              "events that cannot break the save, and a teleport to you, in every mode. No: none of it.\n\nYou can decide "
-              "for one player on the Players page."))
+              "events that cannot break the save, and a teleport to the host, in every mode. No: none of it.\n\nThe host "
+              "can decide for one player on the Players page."))
 CFG_SCOPE(net_allow_player_cheats, Server)
 CFG_PLACE(net_allow_player_cheats, Settings)
 CFG_ROWFLAGS(net_allow_player_cheats, kRowServer | kRowReplicated | kRowLive | kRowNotify | kRowGrantsCheats)
@@ -719,6 +734,8 @@ CFG_DEV_DEFAULT_SCOPE
 #include "coop/config/config_registry_rows_dev_hose.inc"
 // The voice engine's test tone and the reds of its drill: their own file, one concept.
 #include "coop/config/config_registry_rows_dev_voice_engine.inc"
+// The computer's power drill's arm and red arms: their own file, one concept.
+#include "coop/config/config_registry_rows_dev_laptop_power.inc"
 // The [net] and [voice] rows only a test or a drill sets (the fake link, the send-rate knobs, the role and peer, the
 // voice tone and loopback): their own file, one concept.
 #include "coop/config/config_registry_rows_dev_test_knobs.inc"
@@ -731,5 +748,6 @@ CFG_DEV_END
 #undef CFG_FILE_ONLY
 #undef CFG_BOUND
 #undef CFG_FILE_NOTE
+#undef CFG_WORDS
 #undef CFG_DEV_DEFAULT_SCOPE
 #undef CFG_DEV_END

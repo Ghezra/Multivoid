@@ -52,6 +52,11 @@ msgstr[0] "%1$llu игрок вышел из игры"
 msgstr[1] "%1$llu игрока вышли из игры"
 msgstr[2] "%1$llu игроков вышли из игры"
 
+#: src/coop/permissions/rights_told.cpp src/ui/pause_players/pause_players_details.cpp
+#, c-format
+msgid "%1$s %2$s"
+msgstr "%1$s %2$s"
+
 #: src/ui/bug_report_window.cpp
 #, c-format
 msgid "%1$s (%2$llu KB)"
@@ -112,6 +117,16 @@ msgstr "%1$s и %2$s присоединились к игре"
 msgid "%1$s caught signal '%2$s'"
 msgstr "%1$s: пойман сигнал '%2$s'"
 
+#: src/coop/session/server_settings_sync.cpp
+#, c-format
+msgid "%1$s changed a co-op rule: %2$s is now %3$s."
+msgstr "Игрок %1$s изменил правило коопа: %2$s теперь %3$s."
+
+#: src/coop/session/server_settings_sync.cpp
+#, c-format
+msgid "%1$s changed a co-op rule: %2$s: %3$s."
+msgstr "Игрок %1$s изменил правило коопа: %2$s: %3$s."
+
 #: src/coop/session/player_handshake_prefs.cpp
 #, c-format
 msgid "%1$s changed skin to %2$s"
@@ -149,38 +164,48 @@ msgstr "Игрок %1$s не смог заказать: слишком мног�
 
 #: src/coop/comms/peer_action_feed.cpp
 #, c-format
-msgid "%1$s could not sell that"
-msgstr "Игрок %1$s не смог это продать"
+msgid "%1$s could not sell that, and the item stays"
+msgstr "Игрок %1$s не смог это продать, и предмет остаётся"
 
 #: src/coop/comms/peer_action_feed.cpp
 #, c-format
-msgid "%1$s could not sell that: it was already sold"
-msgstr "Игрок %1$s не смог это продать: оно уже продано"
+msgid "%1$s could not sell that, and the item stays: it was already sold"
+msgstr "Игрок %1$s не смог это продать, и предмет остаётся: оно уже продано"
 
 #: src/coop/comms/peer_action_feed.cpp
 #, c-format
-msgid "%1$s could not sell that: no coin gun exists in the host's world"
-msgstr "Игрок %1$s не смог это продать: в мире хоста нет монетной пушки"
+msgid "%1$s could not sell that, and the item stays: somebody is holding it"
+msgstr "Игрок %1$s не смог это продать, и предмет остаётся: кто-то его держит"
+
+#: src/coop/comms/peer_action_feed.cpp
+#, c-format
+msgid "%1$s could not sell that, and the item stays: the host does not see a coin gun in your hand"
+msgstr "Игрок %1$s не смог это продать, и предмет остаётся: хост не видит в вашей руке монетную пушку"
+
+#: src/coop/comms/peer_action_feed.cpp
+#, c-format
+msgid "%1$s could not sell that, and the item stays: the host does not see you next to it"
+msgstr "Игрок %1$s не смог это продать, и предмет остаётся: хост не видит вас рядом с этим предметом"
+
+#: src/coop/comms/peer_action_feed.cpp
+#, c-format
+msgid "%1$s could not sell that, and the item stays: the host hit an internal error"
+msgstr "Игрок %1$s не смог это продать, и предмет остаётся: у хоста произошла внутренняя ошибка"
+
+#: src/coop/comms/peer_action_feed.cpp
+#, c-format
+msgid "%1$s could not sell that, and the item stays: the host's store will not take it"
+msgstr "Игрок %1$s не смог это продать, и предмет остаётся: магазин хоста это не принимает"
+
+#: src/coop/comms/peer_action_feed.cpp
+#, c-format
+msgid "%1$s could not sell that, and the item stays: too many sales at once"
+msgstr "Игрок %1$s не смог это продать, и предмет остаётся: слишком много продаж сразу"
 
 #: src/coop/comms/peer_action_feed.cpp
 #, c-format
 msgid "%1$s could not sell that: the host does not have it"
 msgstr "Игрок %1$s не смог это продать: у хоста этого нет"
-
-#: src/coop/comms/peer_action_feed.cpp
-#, c-format
-msgid "%1$s could not sell that: the host does not see you next to it"
-msgstr "Игрок %1$s не смог это продать: хост не видит вас рядом с этим предметом"
-
-#: src/coop/comms/peer_action_feed.cpp
-#, c-format
-msgid "%1$s could not sell that: the host hit an internal error"
-msgstr "Игрок %1$s не смог это продать: у хоста произошла внутренняя ошибка"
-
-#: src/coop/comms/peer_action_feed.cpp
-#, c-format
-msgid "%1$s could not sell that: the host's store will not take it"
-msgstr "Игрок %1$s не смог это продать: магазин хоста это не принимает"
 
 #: src/coop/comms/peer_action_feed.cpp
 #, c-format
@@ -388,6 +413,11 @@ msgstr "%1$s%2$s  -- вам нужно обновиться"
 msgid "%1$s, %2$d hidden by your filters"
 msgstr "%1$s, скрыто вашими фильтрами: %2$d"
 
+#: src/coop/permissions/rights_told.cpp
+#, c-format
+msgid "%1$s, %2$s"
+msgstr "%1$s, %2$s"
+
 #: src/coop/notice/hint_queue.cpp
 #, c-format
 msgid "%1$s, %2$s and %3$s joined the game"
@@ -415,6 +445,16 @@ msgstr "%1$s: скачать %2$llu, %3$s (ещё %4$llu уже на этом П
 #, c-format
 msgid "%1$s: %2$s"
 msgstr "%1$s: %2$s"
+
+#: src/ui/pause_players/pause_players_rights.cpp
+#, c-format
+msgid "%1$s: %2$s: no"
+msgstr "%1$s: %2$s: нет"
+
+#: src/ui/pause_players/pause_players_rights.cpp
+#, c-format
+msgid "%1$s: %2$s: yes"
+msgstr "%1$s: %2$s: да"
 
 #: src/ui/content_offer_dialog.cpp
 #, c-format
@@ -504,12 +544,12 @@ msgstr[2] "%llu серверов"
 msgid "%s (latest)"
 msgstr "%s (последняя)"
 
-#: src/ui/pause_players/pause_players_right.cpp
+#: src/ui/pause_players/pause_players_rights.cpp
 #, c-format
 msgid "%s (now: allowed)"
 msgstr "%s (сейчас: разрешено)"
 
-#: src/ui/pause_players/pause_players_right.cpp
+#: src/ui/pause_players/pause_players_rights.cpp
 #, c-format
 msgid "%s (now: not allowed)"
 msgstr "%s (сейчас: запрещено)"
@@ -544,6 +584,11 @@ msgstr "%s ещё загружается."
 #, c-format
 msgid "%s m"
 msgstr "%s м"
+
+#: src/ui/pause_players/pause_players_rights.cpp
+#, c-format
+msgid "%s now helps run the game."
+msgstr "%s теперь помогает вести игру."
 
 #: src/ui/server_browser_panels.cpp
 #, c-format
@@ -584,9 +629,18 @@ msgstr[0] "%u мин"
 msgstr[1] "%u мин"
 msgstr[2] "%u мин"
 
+#: src/ui/mod_settings/mod_settings_host_rows.cpp
+msgid "(for everyone)"
+msgstr "(для всех)"
+
 #: src/ui/pause_players/pause_players_records.cpp
 msgid "(no nick)"
 msgstr "(без ника)"
+
+#: src/ui/mod_settings/mod_settings_host_rows.cpp
+#, c-format
+msgid "(now: %s)"
+msgstr "(сейчас: %s)"
 
 #: src/ui/server_browser_pane.cpp
 msgid "(unnamed)"
@@ -624,6 +678,10 @@ msgstr "от 1 до %d"
 #: src/ui/moderation_window.cpp
 msgid "10 minutes"
 msgstr "10 минут"
+
+#: src/ui/content_offer_dialog.cpp
+msgid "3D printer models"
+msgstr "Модели 3D-принтера"
 
 #: src/coop/dev/event_trigger.cpp
 msgid "A UFO drops a body at another spot; a kerfur may lose a part while it is there."
@@ -754,6 +812,10 @@ msgstr "Сигнал с камеры в шкафчике: если заглян�
 msgid "A solar blast cuts the base power: switches, lights and sockets go off."
 msgstr "Солнечная вспышка обесточивает базу: выключатели, свет и розетки отключаются."
 
+#: src/ui/pause_players/pause_players_rights.cpp
+msgid "A timed line in the permission files decides this."
+msgstr "Это решает временная строка в файлах прав."
+
 #: src/coop/dev/event_trigger.cpp
 msgid "A transformer and your ATV fail, and a grey attacks you."
 msgstr "Выходят из строя трансформатор и ваш квадроцикл, и на вас нападает серый пришелец."
@@ -802,6 +864,10 @@ msgstr "Адрес"
 msgid "After you enter the radio tower, a ship shows on radar and sends a garbled email."
 msgstr "Когда вы войдёте в радиовышку, на радаре появится корабль и пришлёт искажённое письмо."
 
+#: include/coop/permissions/rights_lines.h
+msgid "Against a griefer use Ban."
+msgstr "Против вредителя пользуйтесь «Забанить»."
+
 #: src/ui/world_rules_window.cpp
 msgid "All of them are the game's defaults."
 msgstr "У всех правил значения игры по умолчанию."
@@ -814,7 +880,7 @@ msgstr "Разрешить другие версии мода"
 msgid "Allow the backrooms"
 msgstr "Разрешить закулисье"
 
-#: src/ui/pause_players/pause_players_right.cpp
+#: src/ui/pause_players/pause_players_rights.cpp
 msgid "Allowed"
 msgstr "Разрешено"
 
@@ -870,6 +936,10 @@ msgstr "Приходит арирал с ящиком инструментов �
 msgid "Another amount"
 msgstr "Другая сумма"
 
+#: src/ui/identity_notice.cpp
+msgid "Another game was starting with the same player key at that moment, so hosts see you as a new player this time. Restart the game. Nothing is wrong with your key file."
+msgstr "В этот момент с тем же ключом игрока запускалась другая копия игры, поэтому в этот раз хосты видят вас как нового игрока. Перезапустите игру. С файлом ключа всё в порядке."
+
 #: src/coop/props/container_act_request.cpp src/coop/props/prop_act_lines.cpp
 msgid "Another player is using that item."
 msgstr "Другой игрок использует этот предмет."
@@ -906,7 +976,7 @@ msgstr "Арирал"
 msgid "Armed: walk in, or press Complete now"
 msgstr "Взведено: войдите в зону или нажмите «Завершить сейчас»"
 
-#: src/ui/pause_players/pause_players_right.cpp
+#: src/ui/pause_players/pause_players_rights.cpp
 msgid "As in Settings"
 msgstr "Как в настройках"
 
@@ -946,6 +1016,14 @@ msgstr "Забанить"
 #, c-format
 msgid "Ban %s?"
 msgstr "Забанить %s?"
+
+#: src/ui/pause_players/pause_players_details.cpp
+msgid "Ban and the crematorium ask to confirm."
+msgstr "Бан и крематорий требуют подтверждения."
+
+#: include/coop/permissions/rights_lines.h
+msgid "Ban players"
+msgstr "Банить игроков"
 
 #: src/ui/moderation_window.cpp
 msgid "Ban this player?"
@@ -991,6 +1069,10 @@ msgstr "Ломает тот же сервер тарелки Victor, что и b
 msgid "Bring everyone here"
 msgstr "Перенести всех ко мне"
 
+#: include/coop/permissions/rights_lines.h
+msgid "Bring players to them"
+msgstr "Переносить игроков к себе"
+
 #: src/ui/pause_players/pause_players_band.cpp
 msgid "Bring them here"
 msgstr "Перенести ко мне"
@@ -1003,19 +1085,24 @@ msgstr "Пока строит только хост."
 msgid "Bursts of spiked balls go off at four places around the base."
 msgstr "В четырёх местах вокруг базы разлетаются шипастые шары."
 
+#: src/ui/end_reason_dialog.cpp
+#, c-format
+msgid "By \"%1$s\""
+msgstr "От игрока «%1$s»"
+
 #: src/coop/config/setting_words.cpp
 msgid "By game mode"
 msgstr "По режиму игры"
 
 #: include/coop/config/config_registry_rows.inc
 msgid ""
-"By game mode: players get the Sandbox menu in Sandbox games only. Yes: the Sandbox menu, items, points, events that cannot break the save, and a teleport to you, in every mode. No: none of it.\n"
+"By game mode: players get the Sandbox menu in Sandbox games only. Yes: the Sandbox menu, items, points, events that cannot break the save, and a teleport to the host, in every mode. No: none of it.\n"
 "\n"
-"You can decide for one player on the Players page."
+"The host can decide for one player on the Players page."
 msgstr ""
-"По режиму игры: игроки получают меню песочницы только в играх режима «Песочница». Да: меню песочницы, предметы, очки, события, которые не могут испортить сохранение, и телепорт к вам, в любом режиме. Нет: ничего из этого.\n"
+"По режиму игры: игроки получают меню песочницы только в играх режима «Песочница». Да: меню песочницы, предметы, очки, события, которые не могут испортить сохранение, и телепорт к хосту, в любом режиме. Нет: ничего из этого.\n"
 "\n"
-"Для отдельного игрока это можно решить на странице «Игроки»."
+"Для отдельного игрока хост может решить это на странице «Игроки»."
 
 #: src/coop/config/setting_words.cpp
 msgid "By the date"
@@ -1046,6 +1133,14 @@ msgstr "Нельзя сесть"
 msgid "Careful"
 msgstr "Осторожно"
 
+#: include/coop/permissions/rights_lines.h
+msgid "Change the co-op rules"
+msgstr "Менять правила коопа"
+
+#: include/coop/permissions/rights_lines.h
+msgid "Change with tool gun"
+msgstr "Менять тулганом"
+
 #: include/ui/mod_settings/mod_settings_rows.inc
 msgid "Changed co-op rules"
 msgstr "Изменение правил коопа"
@@ -1071,7 +1166,7 @@ msgstr "Размер текста чата"
 msgid "Cheat menu"
 msgstr "Меню читов"
 
-#: include/coop/config/config_registry_rows.inc
+#: include/coop/config/config_registry_rows.inc src/ui/server_browser_pane.cpp
 msgid "Cheats"
 msgstr "Читы"
 
@@ -1131,9 +1226,14 @@ msgstr "Закройте программу, которая удерживает
 msgid "Clumps of garbage are dumped."
 msgstr "Где-то вываливают кучи мусора."
 
-#: src/ui/world_rules_window.cpp
+#: src/ui/pause_players/pause_players_rights.cpp src/ui/world_rules_window.cpp
 msgid "Co-op rules"
-msgstr "Правила кооператива"
+msgstr "Правила коопа"
+
+#: src/ui/mod_settings/mod_settings_host_rows.cpp
+#, c-format
+msgid "Co-op rules of %1$s's game. What you change here changes this game for everyone; your own settings stay as they are."
+msgstr "Правила коопа в игре игрока %1$s. Всё, что вы меняете здесь, меняет эту игру для всех; ваши собственные настройки остаются как есть."
 
 #: src/ui/end_reason_dialog.cpp
 #, c-format
@@ -1192,6 +1292,11 @@ msgstr "Всё равно продолжить"
 #: src/ui/pause_players/pause_players_status.cpp
 msgid "Copied"
 msgstr "Скопировано"
+
+#: src/ui/data_folder_dialog.cpp
+#, c-format
+msgid "Copied: %2$s. They do not apply to %1$s, the server this PC hosts."
+msgstr "Скопировано: %2$s. К серверу %1$s, который открывается на этом компьютере, это не относится."
 
 #: src/ui/mod_settings/mod_settings_nameplates.cpp src/ui/pause_players/pause_players_status.cpp
 msgid "Copy"
@@ -1279,6 +1384,10 @@ msgstr "Не удалось запустить мультиплеер: [%1$s] %2
 #, c-format
 msgid "Could not start multiplayer: [%1$s] %2$s (%3$s)"
 msgstr "Не удалось запустить мультиплеер: [%1$s] %2$s (%3$s)"
+
+#: src/coop/session/host_state.cpp
+msgid "Could not start multiplayer: another copy of the game is hosting this save. Two games cannot host one save."
+msgstr "Не удалось запустить мультиплеер: это сохранение уже хостит другая копия игры. Две игры не могут хостить одно сохранение."
 
 #: src/coop/session/host_start.cpp
 msgid "Could not start multiplayer: another host action is still running."
@@ -1485,6 +1594,10 @@ msgstr "Вам подбрасывают еду."
 msgid "For Open port games: the host's address, or address:port."
 msgstr "Для игр в режиме «Открытый порт»: адрес хоста или адрес:порт."
 
+#: include/coop/permissions/rights_lines.h
+msgid "For a friend who is stuck. Everyone is told."
+msgstr "Для друга, который застрял. Об этом сообщат всем."
+
 #: src/ui/mod_settings/mod_settings_host_rows.cpp
 msgid "For everyone in the games you host. Reset all does not change these."
 msgstr "Для всех в играх, которые вы открываете. Кнопка «Сбросить» эти настройки не меняет."
@@ -1529,6 +1642,10 @@ msgstr "Забывает ваши ответы, и каждый сервер с�
 msgid "Free camera"
 msgstr "Свободная камера"
 
+#: include/coop/permissions/rights_lines.h
+msgid "Freeze, make static, put to sleep."
+msgstr "Замораживать, делать статичными, усыплять."
+
 #: src/ui/pause_players/pause_players_status.cpp
 msgid "Friends outside your network can join only when this UDP port is forwarded to this PC in your router. Friends on your own network or on a VPN need nothing."
 msgstr "Друзья из других сетей смогут подключиться, только если на роутере этот UDP-порт проброшен на этот компьютер. Друзьям из вашей сети или через VPN ничего делать не нужно."
@@ -1559,9 +1676,17 @@ msgstr "Код игры (публичный список)"
 msgid "Game rules"
 msgstr "Правила игры"
 
+#: include/coop/commands/command_dispatcher.h
+msgid "Get out first: nobody was brought into a vehicle."
+msgstr "Сначала выйдите из транспорта: в него никого не переносят."
+
 #: src/ui/pause_players/pause_players_status.cpp
 msgid "Getting a code..."
 msgstr "Получение кода..."
+
+#: src/ui/pause_players/pause_players_rights.cpp
+msgid "Gives: kick, ban, mute, send to the crematorium, bring. You stay out of their reach. Press again to give."
+msgstr "Выдаёт: исключать, банить, заглушать, отправлять в крематорий, переносить к себе. До вас этому игроку не добраться. Нажмите ещё раз, чтобы выдать."
 
 #: src/coop/dev/event_trigger.cpp
 msgid "Graffiti of a big-eyed face is painted on a wall."
@@ -1680,8 +1805,8 @@ msgid "Hostile tentacle balls appear and a base transformer breaks."
 msgstr "Появляются враждебные шары со щупальцами, а трансформатор на базе ломается."
 
 #: include/coop/config/config_registry_rows.inc
-msgid "How far a voice carries. The host sets it for everyone in his game. A whisper always stays near."
-msgstr "Как далеко слышен голос. Хост задаёт это для всех в своей игре. Шёпот всегда слышен только рядом."
+msgid "How far a voice carries. One value for everyone in the game. A whisper always stays near."
+msgstr "Как далеко слышен голос. Значение одно на всех в игре. Шёпот всегда слышен только рядом."
 
 #: include/ui/mod_settings/mod_settings_rows.inc
 msgid "How loud everyone is for you. Volume and mute for one player: the Players page."
@@ -1707,6 +1832,11 @@ msgstr "Как для вас выглядят таблички над игрок
 msgid "I am stuck"
 msgstr "Я застрял"
 
+#: src/ui/data_folder_dialog.cpp
+#, c-format
+msgid "If you take them, whatever has been made in %s since is kept there, renamed with .replaced and the date."
+msgstr "Если взять их, всё, что с тех пор появилось в %s, останется там же под именем с .replaced и датой."
+
 #: include/ui/mod_settings/mod_settings_rows.inc
 msgid "In Open mic, how loud you must be to be heard. Set it just above the noise in your room."
 msgstr "В режиме «Открытый микрофон» — насколько громко нужно говорить, чтобы вас слышали. Поставьте чуть выше шума в вашей комнате."
@@ -1714,6 +1844,15 @@ msgstr "В режиме «Открытый микрофон» — насколь
 #: src/ui/host_tools/host_tools_items.cpp src/ui/host_tools/spawn_menu_strip.cpp
 msgid "In front of me"
 msgstr "Передо мной"
+
+#: src/ui/pause_players/pause_players_rights.cpp
+msgid "In the world"
+msgstr "В мире"
+
+#: src/ui/data_folder_dialog.cpp
+#, c-format
+msgid "In use: %s."
+msgstr "Используется: %s."
 
 #: src/ui/host_tools/host_tools_creatures.cpp
 msgid "It stalks you; the other players see a harmless copy."
@@ -1728,8 +1867,14 @@ msgid "Items"
 msgstr "Предметы"
 
 #: include/coop/config/config_registry_rows.inc
-msgid "Items, money, creatures, events and the free camera, in one menu. Works in every mode and with every save, also when you play alone. In a co-op game every player is told."
-msgstr "Предметы, деньги, существа, события и свободная камера в одном меню. Работает в любом режиме и с любым сохранением, и в одиночной игре тоже. В кооперативе об этом сообщается всем игрокам."
+msgid ""
+"Items, money, creatures, events and the free camera, in one menu. Works in every mode and with every save, also when you play alone. In a co-op game every player is told.\n"
+"\n"
+"They are the host's alone. What the other players get is set by \"Let players use cheats\" below."
+msgstr ""
+"Предметы, деньги, существа, события и свободная камера в одном меню. Работает в любом режиме и с любым сохранением, и в одиночной игре тоже. В кооперативе об этом сообщается всем игрокам.\n"
+"\n"
+"Читы есть только у хоста. Что получают остальные игроки, решает настройка «Разрешить игрокам читы» ниже."
 
 #: src/ui/host_tools/host_tools_creatures.cpp
 msgid "Its beam and blast run on the host."
@@ -1786,8 +1931,8 @@ msgid "Keep them"
 msgstr "Оставить"
 
 #: src/ui/content_offer_dialog.cpp
-msgid "Kept in content_servers.txt in the game folder, under this server's key. Change it any time: Custom content on the Players page, or Remembered servers in Settings."
-msgstr "Ответ хранится в content_servers.txt в папке игры, под ключом этого сервера. Изменить его можно в любой момент: «Контент» на странице «Игроки» или «Запомненные серверы» в настройках."
+msgid "Kept in content_servers.txt, under this server's key. Change it any time: Custom content on the Players page, or Remembered servers in Settings."
+msgstr "Ответ хранится в content_servers.txt под ключом этого сервера. Изменить его можно в любой момент: «Контент» на странице «Игроки» или «Запомненные серверы» в настройках."
 
 #: src/coop/creatures/kerfur_command_answer.cpp
 msgid "Kerfur commands are not available right now."
@@ -1802,9 +1947,9 @@ msgstr "Клавиша"
 msgid "Kick"
 msgstr "Исключить"
 
-#: src/ui/pause_players/pause_players_details.cpp
-msgid "Kick and Ban show by your permission. Ban and the crematorium ask to confirm."
-msgstr "«Исключить» и «Забанить» видны в зависимости от ваших прав. Бан и крематорий требуют подтверждения."
+#: include/coop/permissions/rights_lines.h
+msgid "Kick players"
+msgstr "Исключать игроков"
 
 #: src/ui/pause_players/pause_players_records.cpp
 msgid "Last seen"
@@ -1826,6 +1971,10 @@ msgstr "Вы покинули сессию."
 #: include/coop/config/config_registry_rows.inc
 msgid "Let players use cheats"
 msgstr "Разрешить игрокам читы"
+
+#: src/ui/pause_players/pause_players_rights.cpp
+msgid "Let them run the game"
+msgstr "Доверить вести игру"
 
 #: include/coop/config/config_registry_rows.inc
 msgid "Lets in players with an unofficial build of the mod when yours is official, or the other way round. The game version and build number must still match."
@@ -1905,6 +2054,14 @@ msgstr "Режим: %s. Хост меняет эти правила в меню 
 msgid "Mode: %s. You change these in Start game, before the world is loaded."
 msgstr "Режим: %s. Вы меняете эти правила в меню «Начать игру», до загрузки мира."
 
+#: src/ui/content_offer_dialog.cpp
+msgid "Models the host prints on the 3D printer. Without them you see a grey box."
+msgstr "Модели, которые хост печатает на 3D-принтере. Без них вы видите серый ящик."
+
+#: src/ui/pause_players/pause_players_pool.cpp
+msgid "Moderator"
+msgstr "Модератор"
+
 #: src/ui/host_tools/host_tools_world.cpp
 msgid "Money"
 msgstr "Деньги"
@@ -1912,6 +2069,11 @@ msgstr "Деньги"
 #: src/coop/content_policy/offer.cpp
 msgid "More custom content is offered: pause menu > Players > Custom content"
 msgstr "Есть ещё пользовательский контент: меню паузы > Игроки > Контент"
+
+#: src/ui/data_folder_dialog.cpp
+#, c-format
+msgid "Moved before, and there only as an old copy: %s. Its bans are in force; its rights are not."
+msgstr "Перенесено раньше, а здесь лежит только старая копия: %s. Баны из неё действуют, а права нет."
 
 #: src/coop/session/host_state.cpp
 msgid "Multiplayer cancelled: you left the world."
@@ -1939,9 +2101,36 @@ msgstr "Multivoid"
 msgid "Multivoid %1$s b%2$d%3$s%4$s"
 msgstr "Multivoid %1$s b%2$d%3$s%4$s"
 
+#: src/ui/data_folder_dialog.cpp
+#, c-format
+msgid "Multivoid can read its folder beside your saves but cannot write to it: %s. What is there is used, and changes to it are not saved."
+msgstr "Multivoid может читать свою папку рядом с сохранениями, но не может в неё писать: %s. То, что в ней есть, используется, а изменения в ней не сохраняются."
+
+#: src/ui/data_folder_dialog.cpp
+msgid "Multivoid cannot make or read its folder beside your saves, and it has no folder of its own: nothing is saved."
+msgstr "Multivoid не может создать или прочитать свою папку рядом с сохранениями, а собственной папки у него нет: ничего не сохраняется."
+
+#: src/ui/data_folder_dialog.cpp
+#, c-format
+msgid "Multivoid cannot make or read its folder beside your saves, so it uses the mod's folder instead: %s."
+msgstr "Multivoid не может создать или прочитать свою папку рядом с сохранениями и поэтому использует папку мода: %s."
+
 #: src/coop/net/end_reason.cpp
 msgid "Multivoid could not hook this game version where its scripts run, so it cannot match objects between players and no session can start. Check for a Multivoid update made for your game version."
 msgstr "Multivoid не смог подключиться к скриптам этой версии игры, поэтому не может сопоставлять объекты у игроков, и сессию запустить нельзя. Проверьте, нет ли обновления Multivoid для вашей версии игры."
+
+#: src/ui/rights_seal_dialog.cpp
+#, c-format
+msgid "Multivoid could not write to %s, so the rights are still not used."
+msgstr "Multivoid не смог записать в %s, поэтому права по-прежнему не используются."
+
+#: src/ui/data_folder_dialog.cpp
+msgid "Multivoid files"
+msgstr "Файлы Multivoid"
+
+#: src/ui/data_folder_dialog.cpp
+msgid "Multivoid keeps its settings, bans and rights beside your saves, one set for every install on this PC."
+msgstr "Multivoid хранит настройки, баны и права рядом с сохранениями — один набор на все установки на этом компьютере."
 
 #: src/ui/bug_report_window.cpp
 msgid "Multivoid replaces other players' names, addresses and written text in its own log. UE4SS.log comes from other mods too: look through the file before you post it. What you type here is kept."
@@ -1971,6 +2160,10 @@ msgstr "Выключить микрофон"
 #: src/ui/pause_players/pause_players_details.cpp
 msgid "Mute my microphone"
 msgstr "Выключить мой микрофон"
+
+#: include/coop/permissions/rights_lines.h
+msgid "Mute players"
+msgstr "Заглушать игроков"
 
 #: src/ui/moderation_window.cpp
 msgid "Mute this player?"
@@ -2137,6 +2330,10 @@ msgstr ""
 msgid "Nobody has been here before."
 msgstr "Здесь ещё никого не было."
 
+#: include/coop/permissions/rights_lines.h
+msgid "Nobody hears a muted player. They cannot lift your own mutes."
+msgstr "Заглушённого игрока никто не слышит. Снять то, что заглушили вы, этот игрок не сможет."
+
 #: src/ui/moderation_window.cpp
 msgid "Nobody hears them or reads their chat."
 msgstr "Никто не услышит этого игрока и не увидит его сообщений в чате."
@@ -2145,7 +2342,7 @@ msgstr "Никто не услышит этого игрока и не увид�
 msgid "None"
 msgstr "Нет"
 
-#: src/ui/pause_players/pause_players_right.cpp
+#: src/ui/pause_players/pause_players_rights.cpp
 msgid "Not allowed"
 msgstr "Запрещено"
 
@@ -2170,7 +2367,12 @@ msgstr "Нет подключения к хосту."
 msgid "Not enough space."
 msgstr "Недостаточно места."
 
-#: src/ui/content_offer_dialog.cpp
+#: src/ui/data_folder_dialog.cpp
+#, c-format
+msgid "Not in use: %s."
+msgstr "Не используется: %s."
+
+#: src/ui/content_offer_dialog.cpp src/ui/rights_seal_dialog.cpp
 msgid "Not now"
 msgstr "Не сейчас"
 
@@ -2182,13 +2384,17 @@ msgstr "Пока это нельзя разместить."
 msgid "Not ready yet -- try again in a moment."
 msgstr "Ещё не готово -- попробуйте через секунду."
 
-#: src/coop/props/container_act_request.cpp src/coop/props/prop_act_lines.cpp
+#: src/coop/props/container_act_request.cpp src/coop/props/pack_handover.cpp src/coop/props/prop_act_lines.cpp
 msgid "Not ready yet, try again in a moment."
 msgstr "Пока не готово, повторите через мгновение."
 
 #: src/coop/props/remover_request.cpp
 msgid "Not removable right now"
 msgstr "Сейчас нельзя удалить"
+
+#: src/ui/server_browser_pane.cpp
+msgid "Not said"
+msgstr "Не указано"
 
 #: src/ui/mod_settings/mod_settings_rows.cpp
 msgid "Nothing"
@@ -2227,8 +2433,8 @@ msgid "Off: nobody in your game sees them, you included. A save that failed is a
 msgstr "Выкл.: их не видит никто в вашей игре, включая вас. О неудачном сохранении сообщается всегда."
 
 #: include/coop/config/config_registry_rows.inc
-msgid "Off: only you are told. On: the other players are too. Your own cheats are not announced."
-msgstr "Выкл.: об этом узнаёте только вы. Вкл.: узнают и остальные игроки. О ваших собственных читах не сообщается."
+msgid "Off: only the host is told. On: the other players are too. The host's own cheats are not announced."
+msgstr "Выкл.: об этом узнаёт только хост. Вкл.: узнают и остальные игроки. О читах самого хоста не сообщается."
 
 #: include/ui/mod_settings/mod_settings_rows.inc
 msgid "Off: other players see no plate over you, neither name nor health."
@@ -2296,6 +2502,10 @@ msgstr "Онлайн-сервисы: список серверов, публик
 msgid "Only the host gets these. With Enable info popups off in the game's own settings, popups go to the chat."
 msgstr "Эти сообщения получает только хост. Если в настройках самой игры выключено «Enable info popups», всплывающие сообщения идут в чат."
 
+#: include/coop/permissions/rights_lines.h
+msgid "Only the host gives this right."
+msgstr "Это право даёт только хост."
+
 #: src/coop/config/setting_words.cpp
 msgid "Only the host sleeping"
 msgstr "Спит только хост"
@@ -2303,6 +2513,10 @@ msgstr "Спит только хост"
 #: src/coop/cheats/creature_press.cpp
 msgid "Only the host's game can make creatures here."
 msgstr "Существ здесь может создавать только игра хоста."
+
+#: include/coop/permissions/rights_lines.h
+msgid "Only you can lift a ban."
+msgstr "Снять бан можете только вы."
 
 #: src/ui/browser_input_screens.cpp
 msgid "Open Settings"
@@ -2349,6 +2563,11 @@ msgid ""
 msgstr ""
 "Вместе с Multivoid запущены другие моды: %s.\n"
 "Мы не проверяли их в кооперативе. Если что-то тормозит или ломается, сначала попробуйте без них."
+
+#: src/coop/printer_model/printer_model_host.cpp
+#, c-format
+msgid "Other players see a box instead of your model \"%1$s\": %2$s."
+msgstr "Другие игроки видят ящик вместо вашей модели «%1$s»: %2$s."
 
 #: src/ui/mod_settings/mod_settings_rows.cpp
 msgid "Own colour"
@@ -2421,6 +2640,10 @@ msgstr "Игрок"
 #: src/ui/pause_players/pause_players_records.cpp
 msgid "Player id"
 msgstr "ID игрока"
+
+#: src/ui/identity_notice.cpp
+msgid "Player key"
+msgstr "Ключ игрока"
 
 #: include/coop/config/config_registry_rows.inc
 msgid "Player limit"
@@ -2519,6 +2742,11 @@ msgstr "Причина"
 msgid "Reason (optional)"
 msgstr "Причина (необязательно)"
 
+#: src/ui/end_reason_dialog.cpp
+#, c-format
+msgid "Reason: %s"
+msgstr "Причина: %s"
+
 #: src/ui/join_cover.cpp
 msgid "Receiving the host's changes..."
 msgstr "Получение изменений от хоста..."
@@ -2568,6 +2796,10 @@ msgstr "Удалённый игрок"
 msgid "Remove"
 msgstr "Удалить"
 
+#: include/coop/permissions/rights_lines.h
+msgid "Remove with tool gun"
+msgstr "Удалять тулганом"
+
 #: include/ui/mod_settings/mod_settings_rows.inc src/ui/bug_report_window.cpp src/ui/end_reason_dialog.cpp
 msgid "Report a bug"
 msgstr "Сообщить об ошибке"
@@ -2616,6 +2848,10 @@ msgstr "Запустить событие"
 msgid "Run it"
 msgstr "Запустить"
 
+#: src/ui/pause_players/pause_players_rights.cpp
+msgid "Running the game"
+msgstr "Ведение игры"
+
 #: src/ui/host_tools/host_tools_event_pane.cpp
 msgid "Safe"
 msgstr "Безопасно"
@@ -2628,7 +2864,7 @@ msgstr "Безопасно: только зрелище, звуки или не�
 msgid "Sandbox"
 msgstr "Песочница"
 
-#: src/ui/pause_players/pause_players_right.cpp
+#: include/coop/permissions/rights_lines.h src/ui/pause_players/pause_players_rights.cpp
 msgid "Sandbox menu and cheats"
 msgstr "Меню песочницы и читы"
 
@@ -2709,6 +2945,10 @@ msgstr "Поиск игроков..."
 msgid "Seen before"
 msgstr "Были раньше"
 
+#: include/coop/permissions/rights_lines.h
+msgid "Send to crematorium"
+msgstr "Отправлять в крематорий"
+
 # draft before the English changed: "Send %s to the crematorium?" -> "Отправить %s в крематорий?"
 #: src/ui/pause_players/pause_players_band.cpp
 msgid "Send to the crematorium..."
@@ -2733,6 +2973,10 @@ msgstr "Список серверов недоступен: к игре можн
 #: src/ui/browser_input_screens.cpp
 msgid "Server password"
 msgstr "Пароль сервера"
+
+#: src/ui/rights_seal_dialog.cpp
+msgid "Server rights"
+msgstr "Права сервера"
 
 #: src/coop/session/server_settings_sync.cpp
 #, c-format
@@ -2843,6 +3087,10 @@ msgid "Shows servers that run a different game version or mod build than yours, 
 msgstr "Показывает серверы с другой версией игры или сборкой мода, чем у вас, -- кнопка «Присоединиться» туда не пустит."
 
 #: src/ui/server_browser_filter.cpp
+msgid "Shows servers where cheats are on."
+msgstr "Показывает серверы, где включены читы."
+
+#: src/ui/server_browser_filter.cpp
 msgid "Shows servers with nobody in them but the host."
 msgstr "Показывает серверы, на которых никого нет, кроме хоста."
 
@@ -2932,6 +3180,10 @@ msgstr "Заспавнено: %d."
 msgid "Speakers"
 msgstr "Динамики"
 
+#: src/ui/data_folder_dialog.cpp
+msgid "Start fresh"
+msgstr "Начать заново"
+
 #: src/coop/cheats/cheat_request.cpp
 msgid "Started."
 msgstr "Запущено."
@@ -2972,6 +3224,28 @@ msgstr "Как в системе"
 msgid "Tab = complete, Up/Down = choose, click = pick"
 msgstr "Tab = дополнить, Вверх/Вниз = выбрать, щелчок = подставить"
 
+#: src/ui/pause_players/pause_players_rights.cpp
+msgid "Take back what I gave"
+msgstr "Забрать выданное"
+
+#: src/ui/data_folder_dialog.cpp
+msgid "Take them at the next start"
+msgstr "Взять при следующем запуске"
+
+#: src/ui/pause_players/pause_players_rights.cpp
+#, c-format
+msgid "Taken back what you gave %s, who may still use cheats: the permission files allow it."
+msgstr "Выданное вами игроку %s забрано, но читы ему всё ещё разрешены: так записано в файлах прав."
+
+#: src/ui/pause_players/pause_players_rights.cpp
+#, c-format
+msgid "Taken back what you gave %s."
+msgstr "Выданное вами игроку %s забрано."
+
+#: src/ui/pause_players/pause_players_rights.cpp
+msgid "Takes back what you gave this player for good, here, cheats too. Timed, context and wildcard entries stay, and so does a no."
+msgstr "Забирает то, что вы разрешили этому игроку здесь бессрочно, читы тоже. Записи на срок, с условием и с подстановочным знаком остаются, запреты тоже."
+
 #: include/ui/mod_settings/mod_settings_rows.inc
 msgid "Takes our line off the main menu. Untick it to join a game. Hosting from Start game stays."
 msgstr "Убирает наш пункт из главного меню. Снимите галочку, чтобы присоединиться к игре. Создание игры из «Начать игру» остаётся."
@@ -2996,10 +3270,6 @@ msgstr "Телепортироваться к хосту"
 msgid "Teleport to them"
 msgstr "Телепорт к игроку"
 
-#: src/ui/pause_players/pause_players_details.cpp
-msgid "Teleport, Kick and Ban show by your permission. Ban and the crematorium ask to confirm."
-msgstr "«Телепорт», «Исключить» и «Забанить» видны в зависимости от ваших прав. Бан и крематорий требуют подтверждения."
-
 #: include/coop/config/config_registry_rows.inc
 msgid "Tell everyone when a player uses cheats"
 msgstr "Сообщать всем о читах игроков"
@@ -3007,6 +3277,14 @@ msgstr "Сообщать всем о читах игроков"
 #: src/ui/mod_settings/mod_settings_rows.cpp
 msgid "Terminal"
 msgstr "Терминал"
+
+#: src/coop/props/container_act_request.cpp
+msgid "That backpack can't be carried over; it stays where it is."
+msgstr "Этот рюкзак не получается забрать, он остаётся на месте."
+
+#: src/coop/props/container_act_request.cpp
+msgid "That backpack can't be taken right now; try again in a moment."
+msgstr "Сейчас этот рюкзак взять нельзя, попробуйте чуть позже."
 
 #: src/coop/props/container_act_request.cpp src/coop/props/prop_act_lines.cpp
 msgid "That can't be done right now."
@@ -3140,6 +3418,10 @@ msgstr "Сервер тарелки Victor выходит из строя."
 msgid "The address of another server list, for example your club's. Then pick the Custom tab in Join a game. Applies when you restart the game."
 msgstr "Адрес другого списка серверов, например вашего клуба. Затем выберите вкладку «Свои» в «Присоединиться к игре». Применяется после перезапуска игры."
 
+#: src/coop/props/pack_handover.cpp
+msgid "The backpack will be in your inventory when you join again."
+msgstr "Рюкзак окажется в вашем инвентаре, когда вы зайдёте снова."
+
 #: src/ui/pause_players/pause_players_records.cpp
 msgid "The ban file has entries this version cannot read, so bans made now last until the server stops. See the log."
 msgstr "В файле банов есть записи, которые эта версия не может прочитать, поэтому новые баны действуют только до остановки сервера. Подробности в журнале."
@@ -3245,10 +3527,6 @@ msgstr "Там нельзя копать."
 msgid "The host allows %d players."
 msgstr "Лимит игроков у хоста: %d."
 
-#: src/coop/net/end_reason.cpp
-msgid "The host banned you."
-msgstr "Хост забанил вас."
-
 #: src/ui/world_rules_window.cpp
 msgid "The host can change these in Settings at any time."
 msgstr "Хост может менять их в Настройках в любой момент."
@@ -3325,6 +3603,11 @@ msgstr "У хоста нет этой модели."
 msgid "The host does not know that printer."
 msgstr "Хост не знает этот принтер."
 
+#: src/ui/pause_players/pause_players_details.cpp
+#, c-format
+msgid "The host does not let you: %s."
+msgstr "Хост не разрешает вам: %s."
+
 #: src/coop/cheats/cheat_request.cpp
 msgid "The host does not offer that to players."
 msgstr "Хост не разрешает это игрокам."
@@ -3362,6 +3645,11 @@ msgstr "Хост не разрешил вам пользоваться прин�
 msgid "The host has not given you the Sandbox menu."
 msgstr "Хост не дал вам меню песочницы."
 
+#: include/coop/commands/command_dispatcher.h
+#, c-format
+msgid "The host has not given you this: %s."
+msgstr "Хост не давал вам это право: %s."
+
 #: src/coop/cheats/sandbox_gate.cpp
 msgid "The host has turned the Sandbox menu off."
 msgstr "Хост отключил меню песочницы."
@@ -3374,9 +3662,10 @@ msgstr "Хост печатает вашу модель."
 msgid "The host is still busy with your last use."
 msgstr "Хост ещё обрабатывает ваше прошлое действие."
 
-#: src/coop/net/end_reason.cpp
-msgid "The host kicked you."
-msgstr "Хост исключил вас."
+#: src/ui/pause_players/pause_players_details.cpp
+#, c-format
+msgid "The host lets you: %s."
+msgstr "Хост разрешает вам: %s."
 
 #: src/ui/join_cover.cpp
 msgid "The host may have a large world. You can cancel at any time."
@@ -3462,6 +3751,11 @@ msgstr "Подключиться не удалось ещё на старте. �
 msgid "The language of the mod's texts. Automatic follows the game's language. A change applies at once."
 msgstr "Язык текстов мода. «Автоматически» — как в игре. Изменение применяется сразу."
 
+#: src/ui/rights_seal_dialog.cpp
+#, c-format
+msgid "The mod cannot tell whether the rights of server %s were made on this PC."
+msgstr "Мод не может определить, созданы ли права сервера %s на этом компьютере."
+
 #: src/coop/items/player_profile_notices.cpp
 #, c-format
 msgid "The mod was updated: %u of your bags came back empty. The host keeps your old profile."
@@ -3540,6 +3834,10 @@ msgstr "Игрок забанен."
 msgid "The player is unbanned."
 msgstr "Игрок разбанен."
 
+#: include/coop/permissions/rights_lines.h
+msgid "The player sent there is out of the game when it burns. They can come back."
+msgstr "Отправленный туда игрок выходит из игры, когда сгорает. Он сможет вернуться."
+
 #: include/ui/mod_settings/mod_settings_rows.inc
 msgid "The player's ping after the name."
 msgstr "Пинг игрока после имени."
@@ -3572,6 +3870,35 @@ msgstr "Не удалось создать отчёт."
 msgid "The report holds your position in the world."
 msgstr "В отчёте есть ваше положение в мире."
 
+#: include/coop/permissions/permission_files.h
+msgid "The rights could not be marked as made on this PC, so nothing was changed."
+msgstr "Не удалось отметить права как созданные на этом компьютере, поэтому ничего не изменено."
+
+#: src/ui/pause_players/pause_players_rights.cpp
+msgid "The rights file cannot be read, so nothing is given."
+msgstr "Файл прав не читается, поэтому никому ничего не выдано."
+
+#: include/coop/permissions/permission_files.h
+msgid "The rights here are an old copy, because the folder beside your saves cannot be read. Nothing was changed."
+msgstr "Права здесь — старая копия, потому что папку рядом с сохранениями не удаётся прочитать. Ничего не изменено."
+
+#: src/ui/pause_players/pause_players_rights.cpp
+msgid "The rights here are an old copy, from the mod's folder, so nothing is given."
+msgstr "Эти права — старая копия из папки мода, поэтому ничего не выдано."
+
+#: src/ui/rights_seal_dialog.cpp
+#, c-format
+msgid "The rights of server %s were made on another PC."
+msgstr "Права сервера %s созданы на другом компьютере."
+
+#: src/ui/pause_players/pause_players_rights.cpp
+msgid "The rights of this server are not in use until you answer the question about them, so nothing is given."
+msgstr "Права этого сервера не действуют, пока вы не ответите на вопрос о них, поэтому ничего не выдано."
+
+#: include/coop/permissions/permission_files.h
+msgid "The rights of this server are not in use yet. Answer the question on the Players page first."
+msgstr "Права этого сервера пока не действуют. Сначала ответьте на вопрос на странице «Игроки»."
+
 #: include/ui/mod_settings/mod_settings_rows.inc
 msgid "The same colour as a code, such as #FF8900. Empty is the default colour."
 msgstr "Тот же цвет в виде кода, например #FF8900. Пустое поле — цвет по умолчанию."
@@ -3580,6 +3907,11 @@ msgstr "Тот же цвет в виде кода, например #FF8900. П�
 #, c-format
 msgid "The saved items of %1$s could not be read, and the old file could not be set aside. They start again, and nothing they carry will be saved in this session."
 msgstr "Не удалось прочитать сохранённые предметы игрока %1$s, а старый файл не удалось убрать в сторону. Предметы начинаются заново, и то, что игрок носит с собой, в этой сессии не сохранится."
+
+#: src/coop/player/player_profile_store.cpp
+#, c-format
+msgid "The saved items of %1$s could not be read, so they start again. The old file is kept in SaveGames\\multivoid."
+msgstr "Не удалось прочитать сохранённые предметы игрока %1$s, поэтому они начинаются заново. Старый файл оставлен в папке SaveGames\\multivoid."
 
 #: src/coop/player/player_profile_store.cpp
 #, c-format
@@ -3665,6 +3997,10 @@ msgstr "Голос игрока — для вас"
 msgid "Their volume, for you alone"
 msgstr "Громкость игрока — только у вас"
 
+#: src/coop/cheats/cheat_request.cpp
+msgid "There are too many creatures here already."
+msgstr "Здесь уже слишком много существ."
+
 #: src/ui/content_offer_dialog.cpp
 #, c-format
 msgid "These are the host's own files. At most %1$llu pictures are taken, each of at most %2$s. One added later is downloaded by itself only with Remember."
@@ -3677,6 +4013,14 @@ msgstr "Они не проверялись в кооперативе."
 #: src/ui/moderation_window.cpp
 msgid "They are refused whenever they come back, until you unban them."
 msgstr "Этого игрока не пустят, когда бы он ни вернулся, пока вы его не разбаните."
+
+#: include/coop/permissions/rights_lines.h
+msgid "They can come back."
+msgstr "Исключённые смогут вернуться."
+
+#: include/coop/permissions/rights_lines.h
+msgid "They can then turn cheats on for everyone, themselves included, and choose who may use them."
+msgstr "Они смогут включить читы для всех, в том числе для себя, и выбрать, кому можно ими пользоваться."
 
 #: src/ui/game_build_dialog.cpp
 #, c-format
@@ -3706,8 +4050,13 @@ msgid "This event can wreck a save, so only a Ctrl combination can be bound to i
 msgstr "Это событие может испортить сохранение, поэтому ему можно назначить только сочетание с Ctrl."
 
 #: src/coop/net/end_reason.cpp
-msgid "This game has the same player identity as the host, so it cannot join as another player. Two games started from one folder share an identity, and so does a copied Multivoid folder. To join, start the second game from a folder of its own with Multivoid freshly installed."
-msgstr "У этой игры та же личность игрока, что и у хоста, поэтому она не может войти как другой игрок. Две игры, запущенные из одной папки, — это один игрок; скопированная папка Multivoid — тоже. Чтобы войти, запустите вторую игру из отдельной папки, куда Multivoid установлен заново."
+msgid "This game has the same player identity as the host, so it cannot join as another player. One Windows account is one player: every game started on it has the same identity, whichever folder it is in. To join, play the second game on a second Windows account."
+msgstr "У этой игры та же личность игрока, что и у хоста, поэтому она не может войти как другой игрок. Одна учётная запись Windows — это один игрок: у всех игр, запущенных в ней, одна личность, из какой бы папки они ни запускались. Чтобы войти, играйте во вторую игру под другой учётной записью Windows."
+
+#: src/ui/data_folder_dialog.cpp
+#, c-format
+msgid "This install had others, and they are not in use: %s."
+msgstr "У этой установки были свои, и они не используются: %s."
 
 #: src/coop/net/end_reason.cpp
 msgid "This is an open-port game: joining it shows the host your address. Set Your address to Connect directly when possible to join it."
@@ -3818,6 +4167,10 @@ msgstr "«Привести файл в порядок» превратит не�
 msgid "Time speeds up while sleeping"
 msgstr "Время ускоряется во сне"
 
+#: src/ui/data_folder_dialog.cpp
+msgid "To use the others, close the game and copy them over."
+msgstr "Чтобы использовать их, закройте игру и скопируйте их."
+
 #: src/coop/interactables/atv_spawn_ask.cpp
 msgid "Too far away to place this."
 msgstr "Слишком далеко, чтобы это разместить."
@@ -3870,6 +4223,10 @@ msgstr "Повторить"
 msgid "Try again in a moment."
 msgstr "Повторите через мгновение."
 
+#: include/coop/permissions/rights_lines.h
+msgid "Turn cheats on and off"
+msgstr "Включать и выключать читы"
+
 #: include/coop/commands/command_dispatcher.h
 msgid "Type /help for the commands."
 msgstr "Введите /help, чтобы увидеть команды."
@@ -3915,6 +4272,14 @@ msgstr "Непроверенная версия игры"
 msgid "Until someone lifts it"
 msgstr "Пока не снимут"
 
+#: src/ui/rights_seal_dialog.cpp
+msgid "Until you use them, only you may run commands. Bans and mutes stay in force."
+msgstr "Пока вы их не примете, команды можете выполнять только вы. Баны и заглушения действуют."
+
+#: src/ui/rights_seal_dialog.cpp
+msgid "Until you use them, the rights stay as they were last read. Bans and mutes stay in force."
+msgstr "Пока вы их не примете, права остаются такими, какими были прочитаны в последний раз. Баны и заглушения действуют."
+
 #: src/ui/mod_settings/mod_settings_rows.cpp
 msgid "Up to 1 GB"
 msgstr "До 1 ГБ"
@@ -3941,6 +4306,19 @@ msgstr "Обновите игру до VOTV %1$s."
 msgid "Update the game, or use Multivoid b%1$s, the last build for VOTV %2$s."
 msgstr "Обновите игру или используйте Multivoid b%1$s -- последнюю сборку для VOTV %2$s."
 
+#: include/coop/permissions/rights_lines.h
+msgid "Use the 3D printer"
+msgstr "Пользоваться 3D-принтером"
+
+#: src/ui/rights_seal_dialog.cpp
+msgid "Use them"
+msgstr "Использовать"
+
+#: src/ui/data_folder_dialog.cpp
+#, c-format
+msgid "Used from the mod's folder: %1$s. That folder: %2$s."
+msgstr "Используется из папки мода: %1$s. Эта папка: %2$s."
+
 #: include/ui/mod_settings/mod_settings_rows.inc
 msgid "Voice activation level"
 msgstr "Уровень активации голоса"
@@ -3956,6 +4334,10 @@ msgstr "Значок голоса"
 #: include/coop/config/config_registry_rows.inc
 msgid "Voice range"
 msgstr "Дальность голоса"
+
+#: include/coop/permissions/rights_lines.h
+msgid "Voice range, the radio and which messages everybody sees are among them. Only for this game: your own settings stay."
+msgstr "В их числе дальность голоса, рация и то, какие сообщения видят все. Только для этой игры: ваши настройки остаются."
 
 #: src/ui/pause_players/pause_players_details.cpp
 msgid "Volume"
@@ -4054,6 +4436,11 @@ msgstr "Подойдите к определённому месту наверх
 msgid "Weather"
 msgstr "Погода"
 
+#: src/ui/pause_players/pause_players_rights.cpp
+#, c-format
+msgid "What %s may do in your game"
+msgstr "Что можно игроку %s в вашей игре"
+
 #: src/ui/bug_report_window.cpp
 msgid "What happened"
 msgstr "Что произошло"
@@ -4065,6 +4452,14 @@ msgstr "То, что игрок пишет в чат, над табличкой.
 #: src/ui/bug_report_window.cpp
 msgid "What you expected"
 msgstr "Чего вы ожидали"
+
+#: src/ui/pause_players/pause_players_rights.cpp
+msgid "What you give here holds for this player on your server until you take it back."
+msgstr "Выданное здесь действует для этого игрока на вашем сервере, пока вы это не заберёте."
+
+#: include/ui/mod_settings/mod_settings_rows.inc
+msgid "When a co-op rule is changed. The host always reads what a guest changed."
+msgstr "Когда меняется правило коопа. Хост всегда видит, что изменил гость."
 
 #: src/ui/mod_settings/mod_settings_rows.cpp
 msgid "When hurt"
@@ -4091,10 +4486,6 @@ msgid "When somebody deletes an email or catches a signal. The host can turn the
 msgstr "Когда кто-то удаляет письмо или ловит сигнал. Хост может отключить эти сообщения для всех."
 
 #: include/ui/mod_settings/mod_settings_rows.inc
-msgid "When the host changes a rule of the game."
-msgstr "Когда хост меняет правило игры."
-
-#: include/ui/mod_settings/mod_settings_rows.inc
 msgid "When the host sleeps or saves the game. A save that failed always shows. The host can turn these off for everyone."
 msgstr "Когда хост спит или сохраняет игру. О неудачном сохранении сообщается всегда. Хост может отключить эти сообщения для всех."
 
@@ -4103,8 +4494,8 @@ msgid "Whether the server list shows your name beside the server you are in, and
 msgstr "Видно ли в списке серверов ваше имя рядом с сервером, где вы играете, и можно ли найти вас по имени. Настройка самого сервера тоже действует: имя показывается, только если разрешают обе. Выбор отправляется при входе, поэтому изменение заработает со следующего входа, а если хост вы, то сразу."
 
 #: include/coop/config/config_registry_rows.inc
-msgid "Which holiday the world celebrates. By the date is the game's own way. Your world changes at once; things already placed stay. Players who are already in see it when they join again."
-msgstr "Какой праздник отмечает мир. «По дате» — как делает сама игра. Ваш мир меняется сразу; уже расставленные вещи остаются. Уже вошедшие игроки увидят это, когда подключатся заново."
+msgid "Which holiday the world celebrates. By the date is the game's own way. The host's world changes at once; things already placed stay. Players who are already in see it when they join again."
+msgstr "Какой праздник отмечает мир. «По дате» — как делает сама игра. Мир хоста меняется сразу; уже расставленные вещи остаются. Уже вошедшие игроки увидят это, когда подключатся заново."
 
 #: src/ui/pause_players/pause_players_details.cpp
 msgid "While it is muted, nobody hears you. A key for it can be set in Settings, under Binds."
@@ -4135,8 +4526,8 @@ msgid "Who may join"
 msgstr "Кто может подключиться"
 
 #: include/coop/config/config_registry_rows.inc
-msgid "Who must sleep for the night to pass quickly. Only the host sleeping: you alone, as in single player. Everyone asleep: all players at once. Never: the clock always runs as usual."
-msgstr "Кто должен спать, чтобы ночь прошла быстро. «Спит только хост»: только вы, как в одиночной игре. «Спят все»: все игроки сразу. «Никогда»: часы всегда идут как обычно."
+msgid "Who must sleep for the night to pass quickly. Only the host sleeping: the host alone, as in single player. Everyone asleep: all players at once. Never: the clock always runs as usual."
+msgstr "Кто должен спать, чтобы ночь прошла быстро. «Спит только хост»: только хост, как в одиночной игре. «Спят все»: все игроки сразу. «Никогда»: часы всегда идут как обычно."
 
 #: include/ui/mod_settings/mod_settings_rows.inc
 msgid ""
@@ -4247,6 +4638,10 @@ msgstr "У вас в руках нет тулгана"
 msgid "You are not holding that plate."
 msgstr "Вы не держите эту тарелку."
 
+#: include/coop/commands/command_dispatcher.h
+msgid "You are not on open, firm ground: nobody was brought."
+msgstr "Здесь нет открытой твёрдой земли: никого не перенесли."
+
 #: src/coop/creatures/kerfur_command_answer.cpp
 msgid "You are too far from that kerfur."
 msgstr "Вы слишком далеко от этого керфура."
@@ -4276,7 +4671,7 @@ msgstr "Играть всё равно можно. Это сообщение б�
 msgid "You can talk again."
 msgstr "Вы снова можете говорить и писать в чат."
 
-#: src/coop/props/prop_act_lines.cpp
+#: src/coop/props/container_act_request.cpp src/coop/props/prop_act_lines.cpp
 msgid "You can't do that while you are down."
 msgstr "Пока вы лежите, это сделать нельзя."
 
@@ -4300,7 +4695,7 @@ msgstr "Вы меняете эти правила в меню «Начать и�
 msgid "You could not be moved."
 msgstr "Не удалось вас переместить."
 
-#: src/ui/pause_players/pause_players_right.cpp
+#: src/ui/pause_players/pause_players_rights.cpp
 #, c-format
 msgid "You do not let %s use the Sandbox menu and cheats."
 msgstr "Вы запретили игроку %s меню песочницы и читы."
@@ -4309,7 +4704,7 @@ msgstr "Вы запретили игроку %s меню песочницы и �
 msgid "You have dug too many holes already."
 msgstr "Вы уже выкопали слишком много ям."
 
-#: src/ui/pause_players/pause_players_right.cpp
+#: src/ui/pause_players/pause_players_rights.cpp
 #, c-format
 msgid "You let %s use the Sandbox menu and cheats."
 msgstr "Вы разрешили игроку %s меню песочницы и читы."
@@ -4317,6 +4712,21 @@ msgstr "Вы разрешили игроку %s меню песочницы и �
 #: src/coop/cheats/world_cheats.cpp
 msgid "You may no longer use cheats in this game."
 msgstr "В этой игре вам больше нельзя пользоваться читами."
+
+#: src/coop/permissions/rights_told.cpp
+#, c-format
+msgid "You may no longer: %s."
+msgstr "Вам больше нельзя: %s."
+
+#: src/coop/permissions/rights_told.cpp
+#, c-format
+msgid "You may not: %s."
+msgstr "Вам нельзя: %s."
+
+#: src/coop/permissions/rights_told.cpp
+#, c-format
+msgid "You may now: %s."
+msgstr "Теперь вам можно: %s."
 
 #: src/coop/cheats/world_cheats.cpp
 msgid "You may use cheats in this game."
@@ -4327,10 +4737,23 @@ msgstr "В этой игре вам можно пользоваться чита
 msgid "You may use cheats in this game. Press %s."
 msgstr "В этой игре вам можно пользоваться читами. Нажмите %s."
 
+#: src/coop/permissions/rights_told.cpp
+#, c-format
+msgid "You may: %s."
+msgstr "Вам можно: %s."
+
 #: src/ui/pause_players/pause_players_band.cpp
 #, c-format
 msgid "You unbanned %s."
 msgstr "Вы разбанили игрока %s."
+
+#: src/coop/net/end_reason.cpp
+msgid "You were banned."
+msgstr "Вас забанили."
+
+#: src/coop/net/end_reason.cpp
+msgid "You were kicked."
+msgstr "Вас исключили."
 
 #: src/ui/pause_players/pause_players_band.cpp
 msgid "You were moved to the nearest safe floor."
@@ -4355,6 +4778,11 @@ msgstr "Ваш адрес"
 #: src/coop/net/end_reason.cpp
 msgid "Your address in multivoid.ini (net.ice) is not all or relay, or the file cannot be read, so internet sessions are refused until it is set in Settings > Multiplayer: Connection > Your address."
 msgstr "Ваш адрес в multivoid.ini (net.ice) -- не all и не relay, или файл не читается. Интернет-сессии будут отклоняться, пока вы не зададите его: Настройки > Мультиплеер: Подключение > Ваш адрес."
+
+#: src/ui/data_folder_dialog.cpp
+#, c-format
+msgid "Your answer could not be saved in %s, so nothing was changed. Multivoid asks again later."
+msgstr "Не удалось сохранить ваш ответ в %s, поэтому ничего не изменено. Multivoid спросит ещё раз позже."
 
 #: src/coop/items/player_profile_notices.cpp
 msgid "Your bags hold too much for the host to keep, so what you carry is not being saved. Put some of it into a container in the world."
@@ -4391,6 +4819,10 @@ msgstr "Ваш ключ игрока изменился во время обме
 #: src/coop/net/end_reason.cpp
 msgid "Your identity proof did not verify."
 msgstr "Ваш ключ игрока не прошёл проверку."
+
+#: src/coop/props/pack_handover.cpp
+msgid "Your items are not being saved right now, so this backpack stays here."
+msgstr "Ваши вещи сейчас не сохраняются, поэтому рюкзак остаётся на месте."
 
 #: src/coop/session/host_code.cpp
 msgid "Your join code changed"
@@ -4433,14 +4865,42 @@ msgstr "Ваше имя"
 msgid "Your own pictures are not shared: pick one from the host's."
 msgstr "Ваши собственные картинки не передаются: выберите одну из картинок хоста."
 
+#: src/ui/identity_notice.cpp
+msgid "Your player key could not be read, so hosts see you as a new player this time. Restart the game. If this stays, this Windows account cannot open the file multivoid_identity.key in SaveGames\\multivoid. Keep that file: it is your player."
+msgstr "Не удалось прочитать ваш ключ игрока, поэтому в этот раз хосты видят вас как нового игрока. Перезапустите игру. Если это повторяется, значит, эта учётная запись Windows не может открыть файл multivoid_identity.key в папке SaveGames\\multivoid. Сохраните этот файл: в нём ваш игрок."
+
+#: src/ui/identity_notice.cpp
+msgid "Your player key could not be read, so hosts see you as a new player this time. Restart the game. If this stays, this Windows account cannot open the file multivoid_identity.key in the mod's own folder. Keep that file: it is your player."
+msgstr "Не удалось прочитать ваш ключ игрока, поэтому в этот раз хосты видят вас как нового игрока. Перезапустите игру. Если это повторяется, значит, эта учётная запись Windows не может открыть файл multivoid_identity.key в собственной папке мода. Сохраните этот файл: в нём ваш игрок."
+
+#: src/ui/identity_notice.cpp
+msgid "Your player key could not be read, so hosts see you as a new player this time. Restart the game. If this stays, your Windows account's own key file in the mod's own folder cannot be opened. Keep that file: it is your player."
+msgstr "Не удалось прочитать ваш ключ игрока, поэтому в этот раз хосты видят вас как нового игрока. Перезапустите игру. Если это повторяется, значит, не открывается личный файл ключа вашей учётной записи Windows в собственной папке мода. Сохраните этот файл: в нём ваш игрок."
+
+#: src/ui/identity_notice.cpp
+msgid "Your player key could not be saved, so you will be a new player at the next start. Check that the disk is not full and that SaveGames\\multivoid can be written."
+msgstr "Не удалось сохранить ваш ключ игрока, поэтому при следующем запуске вы будете новым игроком. Проверьте, что на диске есть свободное место и что в папку SaveGames\\multivoid можно записывать файлы."
+
+#: src/ui/identity_notice.cpp
+msgid "Your player key could not be saved, so you will be a new player at the next start. Check that the disk is not full and that the mod's own folder can be written."
+msgstr "Не удалось сохранить ваш ключ игрока, поэтому при следующем запуске вы будете новым игроком. Проверьте, что на диске есть свободное место и что в собственную папку мода можно записывать файлы."
+
 #: src/ui/host_tools/host_tools_event_pane.cpp
 msgid "Your saved keybinds are off: the game's own key list could not be read."
 msgstr "Ваши сохранённые назначения клавиш отключены: не удалось прочитать список клавиш самой игры."
 
-#: src/ui/pause_players/pause_players_right.cpp
+#: src/coop/player/run_end_travel.cpp
+msgid "Your server closed when you left the world. Host again from the menu."
+msgstr "Ваш сервер закрылся, когда вы покинули мир. Откройте его снова из меню."
+
+#: src/ui/pause_players/pause_players_rights.cpp
 #, c-format
 msgid "Your setting for players' cheats now decides for %s."
 msgstr "Для игрока %s снова действует ваша общая настройка читов."
+
+#: src/ui/data_folder_dialog.cpp
+msgid "Your settings, bans and rights beside the saves are gone. This install still has the ones from before the move."
+msgstr "Ваши настройки, баны и права рядом с сохранениями пропали. У этой установки ещё есть те, что были до переноса."
 
 #: src/coop/object_content/kinds/whiteboard_lane.cpp
 msgid "Your turn on this board has ended."
@@ -4454,6 +4914,14 @@ msgstr "Ваш голос"
 #, c-format
 msgid "Your world's save is too large for a friend to download (%1$u MB; the limit is 128 MB). Players can't join this world. Remove some placed objects or start a new world to host."
 msgstr "Сохранение вашего мира слишком велико, чтобы друг мог его скачать (%1$u МБ; предел -- 128 МБ). Игроки не смогут подключиться к этому миру. Уберите часть размещённых объектов или начните новый мир, чтобы открыть игру."
+
+#: src/coop/printer_model/printer_model_host.cpp
+msgid "a file that does not read"
+msgstr "файл не читается"
+
+#: src/coop/printer_model/printer_model_host.cpp
+msgid "a name that cannot cross"
+msgstr "имя не передаётся по сети"
 
 #: src/coop/commands/command_complete.cpp
 msgid "all players"
@@ -4483,6 +4951,22 @@ msgstr "другая программа"
 msgid "any day"
 msgstr "любой день"
 
+#: include/coop/permissions/rights_lines.h
+msgid "ban players"
+msgstr "банить игроков"
+
+#: include/coop/permissions/rights_lines.h
+msgid "bring players to you"
+msgstr "переносить игроков к себе"
+
+#: include/coop/permissions/rights_lines.h
+msgid "change the co-op rules"
+msgstr "менять правила коопа"
+
+#: include/coop/permissions/rights_lines.h
+msgid "change things with the tool gun"
+msgstr "менять предметы тулганом"
+
 #: src/ui/host_tools/event_words.cpp
 msgid "chat"
 msgstr "чат"
@@ -4505,6 +4989,16 @@ msgstr "день %d"
 #, c-format
 msgid "down %1$s  %2$s"
 msgstr "приём %1$s  %2$s"
+
+#: src/coop/content_policy/transfer_hud.cpp
+#, c-format
+msgid "downloading files from the server %1$llu of %2$llu   %3$s of %4$s"
+msgstr "загружаются файлы с сервера: %1$llu из %2$llu   %3$s из %4$s"
+
+#: src/coop/content_policy/transfer_hud.cpp
+#, c-format
+msgid "downloading files from the server %1$llu of %2$llu, %5$llu failed   %3$s of %4$s"
+msgstr "загружаются файлы с сервера: %1$llu из %2$llu, не получилось: %5$llu   %3$s из %4$s"
 
 #: src/coop/content_policy/transfer_hud.cpp
 #, c-format
@@ -4545,6 +5039,10 @@ msgstr "хост"
 #: src/ui/pause_players/pause_players_pool.cpp
 msgid "joining..."
 msgstr "подключается..."
+
+#: include/coop/permissions/rights_lines.h
+msgid "kick players"
+msgstr "исключать игроков"
 
 #: src/ui/net_stats_panel.cpp
 #, c-format
@@ -4590,6 +5088,10 @@ msgstr "Файл multivoid.ini не изменён. Сначала сохран�
 #: src/ui/settings_check_dialog.cpp
 msgid "multivoid.ini was not changed: writing it failed."
 msgstr "Файл multivoid.ini не изменён: записать его не удалось."
+
+#: include/coop/permissions/rights_lines.h
+msgid "mute players"
+msgstr "заглушать игроков"
 
 #: src/ui/pause_players/pause_players_pool.cpp
 msgid "muted for you"
@@ -4677,6 +5179,10 @@ msgstr "случайный игрок"
 msgid "refused too"
 msgstr "тоже заблокирован"
 
+#: include/coop/permissions/rights_lines.h
+msgid "remove things with the tool gun"
+msgstr "удалять предметы тулганом"
+
 #: src/ui/host_tools/event_words.cpp
 msgid "rep-gated"
 msgstr "по репутации"
@@ -4685,9 +5191,17 @@ msgstr "по репутации"
 msgid "screenshots"
 msgstr "снимки экрана"
 
+#: include/coop/permissions/rights_lines.h
+msgid "send players to the crematorium"
+msgstr "отправлять игроков в крематорий"
+
 #: src/ui/pause_players/pause_players_pool.cpp
 msgid "talking"
 msgstr "говорит"
+
+#: src/ui/pause_players/pause_players_details.cpp
+msgid "teleport to players"
+msgstr "перемещаться к игрокам"
 
 #: src/ui/host_tools/event_words.cpp
 msgid "the cheat menu"
@@ -4713,9 +5227,25 @@ msgstr "список серверов"
 msgid "this device"
 msgstr "это устройство"
 
+#: src/coop/printer_model/printer_model_host.cpp
+msgid "too large"
+msgstr "слишком большая"
+
+#: src/coop/printer_model/printer_model_host.cpp
+msgid "too many parts"
+msgstr "слишком много частей"
+
+#: src/coop/printer_model/printer_model_host.cpp
+msgid "too many triangles"
+msgstr "слишком много треугольников"
+
 #: src/ui/host_tools/event_words.cpp
 msgid "trigger"
 msgstr "по триггеру"
+
+#: include/coop/permissions/rights_lines.h
+msgid "turn cheats on and off"
+msgstr "включать и выключать читы"
 
 #: src/ui/server_browser_pane.cpp src/ui/server_browser_table.cpp
 msgid "unknown"
@@ -4734,6 +5264,10 @@ msgstr "обновлено %d с назад"
 #: src/ui/server_browser_panels.cpp
 msgid "updated just now"
 msgstr "только что обновлено"
+
+#: include/coop/permissions/rights_lines.h
+msgid "use the 3D printer"
+msgstr "пользоваться 3D-принтером"
 
 #: src/ui/host_session_settings.cpp
 msgid "usually not needed"
@@ -4784,6 +5318,32 @@ msgctxt "button"
 msgid "Open Settings"
 msgstr "Настройки"
 
+#: src/ui/data_folder_dialog.cpp
+#, c-format
+msgctxt "data_folder"
+msgid "bans and rights of server %s"
+msgstr "баны и права сервера %s"
+
+#: src/ui/data_folder_dialog.cpp
+msgctxt "data_folder"
+msgid "bans and rights of your servers"
+msgstr "баны и права ваших серверов"
+
+#: src/ui/data_folder_dialog.cpp
+msgctxt "data_folder"
+msgid "players seen before"
+msgstr "кто заходил раньше"
+
+#: src/ui/data_folder_dialog.cpp
+msgctxt "data_folder"
+msgid "remembered servers"
+msgstr "запомненные серверы"
+
+#: src/ui/data_folder_dialog.cpp
+msgctxt "data_folder"
+msgid "settings"
+msgstr "настройки"
+
 #: src/ui/mod_settings/mod_settings_content.cpp
 msgctxt "downloaded files"
 msgid "Clear"
@@ -4804,7 +5364,7 @@ msgctxt "hud"
 msgid "Cancel"
 msgstr "Отмена"
 
-#: src/ui/boot_warning_dialog.cpp src/ui/bug_report_window.cpp src/ui/end_reason_dialog.cpp src/ui/mod_settings/mod_settings_content.cpp
+#: src/ui/boot_warning_dialog.cpp src/ui/bug_report_window.cpp src/ui/data_folder_dialog.cpp src/ui/end_reason_dialog.cpp src/ui/mod_settings/mod_settings_content.cpp src/ui/rights_seal_dialog.cpp
 msgctxt "hud"
 msgid "OK"
 msgstr "OK"
@@ -4903,7 +5463,7 @@ msgstr "Другие версии"
 #: src/ui/server_browser_pane.cpp
 msgctxt "server_browser"
 msgid "Pick a server to see its details."
-msgstr "Выберите сервер, чтобы увидеть подробности."
+msgstr "Выберите сервер слева."
 
 #: src/ui/server_browser_pane.cpp src/ui/server_browser_table.cpp
 msgctxt "server_browser"
@@ -4925,12 +5485,22 @@ msgctxt "server_browser"
 msgid "Version"
 msgstr "Версия"
 
-#: src/coop/config/setting_words.cpp src/ui/host_tools/host_tools_myself.cpp src/ui/world_rules_window.cpp
+#: src/ui/server_browser_filter.cpp
+msgctxt "server_browser"
+msgid "With cheats"
+msgstr "С читами"
+
+#: src/ui/server_browser_table.cpp
+msgctxt "server_browser"
+msgid "cheats"
+msgstr "читы"
+
+#: src/coop/config/setting_words.cpp src/ui/host_tools/host_tools_myself.cpp src/ui/server_browser_pane.cpp src/ui/world_rules_window.cpp
 msgctxt "setting_value"
 msgid "Off"
 msgstr "Выкл"
 
-#: src/coop/config/setting_words.cpp src/ui/host_tools/host_tools_myself.cpp src/ui/world_rules_window.cpp
+#: src/coop/config/setting_words.cpp src/ui/host_tools/host_tools_myself.cpp src/ui/server_browser_pane.cpp src/ui/world_rules_window.cpp
 msgctxt "setting_value"
 msgid "On"
 msgstr "Вкл"

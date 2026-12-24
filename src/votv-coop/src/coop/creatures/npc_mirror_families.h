@@ -15,6 +15,19 @@ class Function;
 
 namespace coop::npc_mirror_brain {
 
+// A value of a creature's look that only refused entries write and that a viewer's animation, tick or eye reads. The
+// host reads it and the copy writes it, at its place in the family's row.
+struct Look {
+    enum class Where : uint8_t { Actor, Anim };  // the actor, or its mesh's animation instance
+    // Float crosses as the whole number above it, held inside min and max, so what is above zero stays above zero.
+    enum class Kind : uint8_t { Bool, Int, ActorHidden, Float };
+    Where where;
+    const wchar_t* property;  // unused for ActorHidden
+    Kind kind;
+    int32_t min, max;         // a value outside is never written
+    const wchar_t* after;     // a plain function of the class, called on the actor after the write; null for none
+};
+
 struct Family {
     const wchar_t* cls;
     // The fact row of the class's event graph; null for a class whose brain is not parked.
@@ -22,6 +35,10 @@ struct Family {
     // The entries of that graph which run on a marked mirror, as EntryPoint values.
     const int32_t* allowed;
     size_t         count;
+    // The entries a lane replays on the mirror itself, through a ScopedEntryPass, which passes no other: the copy plays
+    // what they show, so the host sends none of it.
+    const int32_t* replayed;
+    size_t         replayedCount;
     // Shows what the refused BeginPlay would have, false when a step did not run; null when there is nothing to show.
     // `adopted`: the mirror is a twin the client's own save loaded, whose BeginPlay ran whole (Origin::Adopted).
     bool (*setUp)(void* actor, bool adopted);
@@ -30,6 +47,11 @@ struct Family {
     bool keepActorTick;
     // Armed on that installed mirror; null when there is nothing to arm.
     void (*onMirror)(coop::element::ElementId eid);
+    // A lane of the family's own carries its lasting states, so the host reads no montage and no looping sound of it.
+    bool ownStates = false;
+    // The creature's look, at most kCreatureShowLooks values (coop/net/protocol.h); none for a family without one.
+    const Look* looks = nullptr;
+    size_t      lookCount = 0;
 };
 
 inline constexpr size_t kFamilyCount = 21;

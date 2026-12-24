@@ -32,6 +32,22 @@ void ModerationCases(Checker& check);
 // (commands_cases_mute.cpp), called by RunSelftest.
 void MuteCases(Checker& check);
 
+// The maker each mute and ban command hands its verb, and the reply for a record the host made
+// (commands_cases_makers.cpp), called by RunSelftest.
+void MakerCases(Checker& check);
+
+// Nobody but the host acts on a moderator, at the dispatcher, the registry and the crematorium order
+// (commands_cases_moderators.cpp), called by RunSelftest.
+void ModeratorStepCases(Checker& check);
+
+// `/mv user <who> rights`: the words, who may be named and who may give, and the table's nodes
+// (commands_cases_rights.cpp), called by RunSelftest.
+void RightsCases(Checker& check);
+
+// The limit on a guest's /tphere and the filter on a command's reason (commands_cases_bring.cpp), called by
+// RunSelftest.
+void BringCases(Checker& check);
+
 // The settings commands over fake ports (commands_cases_settings.cpp), called by RunSelftest.
 void SettingsCases(Checker& check);
 

@@ -4,8 +4,10 @@
 
 #include "coop/moderation/moderation.h"
 #include "coop/net/peer_identity.h"
+#include "coop/permissions/moderators.h"
 #include "coop/permissions/permission_files.h"
 #include "coop/permissions/resolution.h"
+#include "coop/player_data/data_home.h"
 
 #include "ue_wrap/core/hot_path_guard.h"
 #include "ue_wrap/core/log.h"
@@ -28,8 +30,13 @@ struct Published {
     ContextSet subject;
     // The store had a problem: `model` is empty and every check but the console's is refused.
     bool broken = false;
+    // The store holds rights that are not this PC's: it was not read, and answers as a broken one.
+    bool sealedOut = false;
+    // What the server folder's rights are judged by, at every read of this session.
+    home_seal::Rule seal;
     // The server folder OnHostStart was given; empty when EnsureHosted failed.
     std::wstring serverDir;
+    std::string serverId;
 };
 
 // The hand-off slot: the pointer under the mutex, the flag set with release after it.
@@ -43,7 +50,10 @@ std::atomic<bool> g_published{false};
 Model g_model;
 ContextSet g_subject;
 bool g_broken = false;
+bool g_sealedOut = false;
+home_seal::Rule g_seal;
 std::wstring g_serverDir;
+std::string g_serverId;
 std::optional<Checker> g_checker;
 // Counted at each replacement of the live model; Revision() hands it out.
 uint64_t g_revision = 0;
@@ -59,7 +69,10 @@ Checker& LiveChecker() {
             g_model = std::move(adopted->model);
             g_subject = std::move(adopted->subject);
             g_broken = adopted->broken;
+            g_sealedOut = adopted->sealedOut;
+            g_seal = std::move(adopted->seal);
             g_serverDir = std::move(adopted->serverDir);
+            g_serverId = std::move(adopted->serverId);
             g_checker.emplace(g_model);  // its cache belongs to the old model
             ++g_revision;
         }
@@ -69,12 +82,21 @@ Checker& LiveChecker() {
 }
 
 // Makes `m` the live model: the checker's cache belongs to the old one, the grants tick re-projects
-// at the new revision, and a store that now loads is not broken.
+// at the new revision, and a store that now loads is neither broken nor sealed out.
 void ReplaceLive(Model m) {
     g_model = std::move(m);
     g_checker.emplace(g_model);
     ++g_revision;
     g_broken = false;
+    g_sealedOut = false;
+}
+
+// None of the store is in force.
+bool Shut() { return g_broken || g_sealedOut; }
+
+// What a read that found the store sealed out says of it, never the seal's value.
+const char* SealedWhy(const std::filesystem::path& serverDir, const home_seal::Rule& seal) {
+    return seal.oldCopy ? "an old copy" : home_seal::Word(home_seal::Read(serverDir, seal.mine));
 }
 
 // The store's folder under the server folder; the caller has checked that g_serverDir is set.
@@ -116,22 +138,32 @@ uint64_t Revision() {
 int64_t NextExpiry(const std::string& playerId) {
     UE_ASSERT_GAME_THREAD("permission_host::NextExpiry");
     Checker& checker = LiveChecker();
-    if (g_broken) return 0;  // nothing is loaded, so nothing expires
+    if (Shut()) return 0;  // nothing is loaded, so nothing expires
     return checker.Get(playerId, g_subject, NowSeconds())->validUntil;
 }
 
 void OnHostStart(const std::wstring& serverDir, std::string serverId) {
     auto fresh = std::make_unique<Published>();
     fresh->serverDir = serverDir;
+    fresh->serverId = serverId;
     fresh->subject.Add("server", serverId);
     fresh->subject.Add("mode", "listen");
     if (serverDir.empty()) {
         UE_LOGI("permissions: no server folder this session; only the defaults apply");
     } else {
-        const std::filesystem::path dir = std::filesystem::path(serverDir) / L"permissions";
-        const LoadReport report = LoadStore(dir, fresh->model);
+        const std::filesystem::path server(serverDir), dir = server / L"permissions";
+        fresh->seal = coop::data_home::SealRuleOf(
+            coop::data_home::ServerUnit(std::wstring(serverId.begin(), serverId.end())));
+        bool sealFailed = false;
+        const LoadReport report = LoadAtStart(server, fresh->seal, fresh->model, &sealFailed);
+        if (sealFailed) UE_LOGW("permissions: the server folder could not be sealed as this PC's");
         for (const std::string& problem : report.problems) UE_LOGW("permissions: %s", ue_wrap::log::Text(problem).c_str());
-        if (ShouldLoad(report)) {
+        if (report.sealedOut) {
+            fresh->sealedOut = true;
+            UE_LOGW("permissions: the store is sealed out (seal: %s) -- none of it is read, and every command but the "
+                    "host's is refused until he answers",
+                    SealedWhy(server, fresh->seal));
+        } else if (ShouldLoad(report)) {
             UE_LOGI("permissions: loaded %d group(s), %d user(s) from %s", report.groups, report.users,
                     ue_wrap::log::Text(dir.wstring()).c_str());   // the folder's name is the server's id, made from the host's nick
         } else {
@@ -152,7 +184,7 @@ void OnHostStart(const std::wstring& serverDir, std::string serverId) {
 bool Allows(std::string_view playerId, std::string_view node, bool defaultGranted, bool owner) {
     UE_ASSERT_GAME_THREAD("permission_host::Allows");
     Checker& checker = LiveChecker();
-    if (g_broken) return owner;  // the console keeps everything; no other caller, default-granted nodes included
+    if (Shut()) return owner;  // the console keeps everything; no other caller, default-granted nodes included
     const std::shared_ptr<const Resolved> r = checker.Get(playerId, g_subject, NowSeconds());
     switch (Evaluate(*r, node, owner).value) {
         case Tristate::True: return true;
@@ -165,9 +197,26 @@ bool Allows(std::string_view playerId, std::string_view node, bool defaultGrante
 bool HoldsExplicitly(std::string_view playerId, std::string_view node) {
     UE_ASSERT_GAME_THREAD("permission_host::HoldsExplicitly");
     Checker& checker = LiveChecker();
-    if (g_broken) return false;
+    if (Shut()) return false;
     const std::shared_ptr<const Resolved> r = checker.Get(playerId, g_subject, NowSeconds());
     return IsSetExplicitly(*r, node);
+}
+
+bool ModeratesOf(std::string_view playerId) {
+    UE_ASSERT_GAME_THREAD("permission_host::ModeratesOf");
+    Checker& checker = LiveChecker();
+    if (Shut()) return false;
+    const int64_t now = NowSeconds();
+    const std::shared_ptr<const Resolved> his = checker.Get(playerId, g_subject, now);
+    const std::shared_ptr<const Resolved> stranger = checker.Get(std::string_view(), g_subject, now);
+    return moderators::Moderates(*his, *stranger);
+}
+
+rights_view::Lines RightsOf(std::string_view playerId) {
+    UE_ASSERT_GAME_THREAD("permission_host::RightsOf");
+    LiveChecker();  // adopts a pending publish
+    if (Shut()) return {};
+    return rights_view::Read(g_model, playerId, g_subject, NowSeconds());
 }
 
 ApplyResult Apply(const HolderKey& key, const std::function<bool(Model& copy, std::string* why)>& change,
@@ -194,7 +243,7 @@ ApplyResult Apply(const HolderKey& key, const std::function<bool(Model& copy, st
     // write below is lost: the milliseconds of one command, accepted.
     std::vector<HolderText> texts;
     LoadReport read;
-    if (!ReadStoreTexts(dir, &texts, &read)) return Refused({"Could not read the permission files."});
+    if (auto refusal = ReadForChange(dir, g_seal, &texts, &read); !refusal.empty()) return Refused(std::move(refusal));
     if (!read.problems.empty()) return Refused(WithProblems("The permission files do not load:", read.problems));
 
     EditPlan plan = PlanEdit(texts, key, change, callerIsOwner, coop::net::peer_identity::LocalGuid(), g_subject,
@@ -252,8 +301,9 @@ std::vector<std::string> Reload(const std::string& actorId) {
     const std::filesystem::path dir = StoreDir();
     std::vector<HolderText> texts;
     LoadReport report;
-    if (!ReadStoreTexts(dir, &texts, &report)) {
-        return refuse({"Could not read the permission files."}, "could not read the folder");
+    if (auto refusal = ReadForChange(dir, g_seal, &texts, &report); !refusal.empty()) {
+        const std::string first = refusal.front();
+        return refuse(std::move(refusal), first);
     }
     Model fresh;
     LoadReport loaded = LoadHolders(texts, fresh);
@@ -274,7 +324,51 @@ const Model& Live() {
 bool StoreBroken() {
     UE_ASSERT_GAME_THREAD("permission_host::StoreBroken");
     LiveChecker();
-    return g_broken;
+    return Shut();
+}
+
+Sealed StoreSealed() {
+    UE_ASSERT_GAME_THREAD("permission_host::StoreSealed");
+    LiveChecker();
+    if (!g_sealedOut) return Sealed::No;
+    return g_seal.oldCopy ? Sealed::OldCopy : Sealed::Unanswered;
+}
+
+std::string_view SealedRefusalNow() {
+    UE_ASSERT_GAME_THREAD("permission_host::SealedRefusalNow");
+    LiveChecker();
+    return g_sealedOut ? SealedRefusal(g_seal) : std::string_view();
+}
+
+Hosting HostedStore() {
+    UE_ASSERT_GAME_THREAD("permission_host::HostedStore");
+    if (!coop::moderation::HostedSessionRunning()) return {};
+    LiveChecker();  // adopts a pending publish
+    return {g_serverDir, g_serverId, g_seal};
+}
+
+bool UseSealedRights(const std::wstring& serverDir, const home_seal::Rule& seal) {
+    UE_ASSERT_GAME_THREAD("permission_host::UseSealedRights");
+    if (!home_seal::Write(serverDir, seal.mine)) {
+        UE_LOGW("permissions: the server folder could not be sealed as this PC's -- its rights stay sealed out");
+        return false;
+    }
+    UE_LOGI("permissions: the server folder is sealed as this PC's, as the host answered");
+    LiveChecker();  // adopts a pending publish
+    if (!coop::moderation::HostedSessionRunning() || g_serverDir != serverDir) return true;
+    Model fresh;
+    const LoadReport report = LoadStore(StoreDir(), g_seal, fresh);
+    if (report.sealedOut) return true;
+    for (const std::string& problem : report.problems) UE_LOGW("permissions: %s", ue_wrap::log::Text(problem).c_str());
+    if (ShouldLoad(report)) {
+        ReplaceLive(std::move(fresh));
+        UE_LOGI("permissions: loaded %d group(s), %d user(s)", report.groups, report.users);
+    } else if (g_sealedOut) {
+        g_broken = true;
+        g_sealedOut = false;
+        ++g_revision;
+    }
+    return true;
 }
 
 }  // namespace coop::permissions::host

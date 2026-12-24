@@ -12,6 +12,7 @@ set(VOTVCOOP_PROPS_SOURCES
     src/coop/props/child_prop_break.cpp
     src/coop/props/velocity_stick.cpp
     src/coop/props/prop_act_commit.cpp
+    src/coop/props/saw_cut_host.cpp
     src/coop/props/prop_act_judge.cpp
     src/coop/props/photo_flash_sync.cpp
     src/coop/props/soap_sync.cpp
@@ -164,6 +165,7 @@ set(VOTVCOOP_PROPS_SOURCES
     src/coop/props/prop_stick_sync.cpp
     src/coop/props/prop_pry_sync.cpp
     src/coop/props/prop_pry_host.cpp
+    src/coop/props/child_prop_break.cpp
     src/coop/props/prop_synth_key.cpp
     src/coop/props/prop_fresh_spawn.cpp
     src/coop/props/prop_wire_parity.cpp
@@ -215,6 +217,7 @@ set(VOTVCOOP_PROPS_SOURCES
     src/coop/props/container_slice_wire.cpp
     src/coop/props/container_truth.cpp
     src/coop/props/container_view_close.cpp
+    src/coop/props/pack_handover.cpp
     src/coop/props/container_writer_watch.cpp
     src/coop/props/rdrone_sync.cpp
     src/coop/props/bucket_pour.cpp

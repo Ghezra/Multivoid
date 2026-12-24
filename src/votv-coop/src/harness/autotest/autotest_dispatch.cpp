@@ -16,6 +16,7 @@
 #include "coop/dev/atv_riders_drill.h"
 #include "coop/dev/atv_seat_drill.h"
 #include "coop/dev/cremator_drill.h"
+#include "coop/dev/data_drill.h"
 #include "coop/dev/bulk_record_drill.h"
 #include "coop/dev/drive_box_drill.h"
 #include "coop/dev/drive_deny_drill.h"
@@ -23,6 +24,8 @@
 #include "coop/dev/npc_rest_drill.h"
 #include "coop/dev/a1_drill.h"
 #include "coop/dev/births_drill.h"
+#include "coop/dev/show_census.h"
+#include "coop/dev/show_drill.h"
 #include "coop/dev/wisp_drill.h"
 #include "coop/dev/lobby_facts_drill.h"
 #include "coop/dev/native_dialog_drill.h"
@@ -276,6 +279,8 @@ void SpawnEnvGatedTests(coop::net::Role role) {
     SpawnIfEnum(coop::config_registry::rows::desk_short_drill, "desk short drill", &DeskShortThread, role);
     SpawnIf("VOTVCOOP_RUN_CHIPPER_FEED", "chipper feed drill", &ChipperFeedThread, role);
     SpawnIf("VOTVCOOP_RUN_HACKSAW", "hacksaw drill", &HacksawThread, role);
+    // A client's coin gun sale, on both peers.
+    SpawnIf("VOTVCOOP_RUN_COINSALE", "coin sale drill", &CoinsaleThread, role);
     // A glowstick stuck to a surface, on every peer.
     SpawnIfEnum(coop::config_registry::rows::glowstick_drill, "glowstick drill", &GlowstickThread, role);
     // The bot-director halt probe, solo: measures the path query over the baked NavMesh and a
@@ -380,6 +385,10 @@ void SpawnEnvGatedTests(coop::net::Role role) {
         UE_LOGI("harness: births_drill set (%s) -- spawning births drill thread", RoleStr(role));
         if (HANDLE h = ::CreateThread(nullptr, 0, &coop::dev::births_drill::Thread, nullptr, 0, nullptr)) ::CloseHandle(h);
     }
+    // What creatures show: the host raises them beside the guest and counts.
+    SpawnIfEnum(coop::config_registry::rows::show_census, "show census", &coop::dev::show_census::Thread, role);
+    // What creatures show: the copy's plays against the host's sends, and the states of a join.
+    SpawnIfEnum(coop::config_registry::rows::show_drill, "show drill", &coop::dev::show_drill::Thread, role);
     // The earth teleport: the host's black hole reaches a client's sky, and a joiner's at its ready edge.
     SpawnIfEnum(coop::config_registry::rows::sky_tp_drill, "sky tp drill", &SkyTpDrillThread, role);
     // The robot cleaner: the host runs it, a client's press is asked of the host, its copies follow the drive.
@@ -410,9 +419,13 @@ void SpawnEnvGatedTests(coop::net::Role role) {
     SpawnIfEnum(coop::config_registry::rows::joint_drill, "joint drill", &JointDrillThread, role);
     // A wire piston, motor, gun and teleport beam: the host's circuit reaches every player.
     SpawnIfEnum(coop::config_registry::rows::wire_parts_drill, "wire parts drill", &WirePartsDrillThread, role);
+    // Where the settings, bans and rights live, in a hosted world. Its row is read from the environment alone.
+    if (role == coop::net::Role::Host) coop::dev::data_drill::Spawn(/*atMenu=*/false);
 }
 
 void SpawnMenuDrills() {
+    // The dialogs about where the settings, bans and rights live, at the main menu.
+    coop::dev::data_drill::Spawn(/*atMenu=*/true);
     // The lobby-facts drill's client: a peer at the main menu with no net role, which browses and joins by the master's list.
     SpawnIfEnum(coop::config_registry::rows::lobby_facts_drill, "lobby facts drill", &coop::dev::lobby_facts_drill::Thread,
                 coop::net::Role::Client);

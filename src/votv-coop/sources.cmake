@@ -8,8 +8,9 @@
 # resource scripts last. The developer drills and probes of src/coop/dev/ are a list of their
 # own (sources_dev.cmake), as are the native UI screens (sources_ui.cmake), the cheat tools
 # (sources_cheats.cmake), the props lanes (sources_props.cmake), the world lanes (sources_world.cmake), the items
-# lanes (sources_items.cmake), the object-content lane (sources_object_content.cmake) and the shot mechanism
-# (sources_shots.cmake), appended at the end. The net library's units are a list of their own too
+# lanes (sources_items.cmake), the object-content lane (sources_object_content.cmake), the commands with their
+# rights and moderation (sources_commands.cmake), the shot mechanism (sources_shots.cmake) and the printer model
+# (sources_printer_model.cmake), appended at the end. The net library's units are a list of their own too
 # (sources_net.cmake), included last and appended to nothing.
 # The src/ue_wrap/ lines are two lists in sources_ue_wrap.cmake, expanded in place.
 
@@ -39,7 +40,6 @@ set(VOTVCOOP_SOURCES
     src/coop/player/skin_registry.cpp
     src/coop/player/local_body.cpp
     src/coop/requester_feedback/requester_feedback.cpp
-    src/coop/save/save_guard.cpp
     src/coop/save/save_block.cpp
     src/coop/save/save_button_disable.cpp
     src/coop/save/save_notice.cpp
@@ -191,7 +191,9 @@ set(VOTVCOOP_SOURCES
     src/coop/player/hit_intent.cpp
     src/coop/player/hit_judge.cpp
     src/coop/player/death_revive.cpp
+    src/coop/player/death_screen.cpp
     src/coop/player/shelter_spot.cpp
+    src/coop/player/firm_ground.cpp
     src/coop/player/revive_protection.cpp
     src/coop/player/run_end_travel.cpp
     src/coop/player/leave_in_event.cpp
@@ -218,6 +220,11 @@ set(VOTVCOOP_SOURCES
     src/coop/creatures/walker_target_rule.cpp
     src/coop/creatures/walker_target_rule_selftest.cpp
     src/coop/creatures/creature_births.cpp
+    src/coop/creatures/creature_look.cpp
+    src/coop/creatures/creature_show_copy.cpp
+    src/coop/creatures/creature_show_host.cpp
+    src/coop/creatures/creature_show_table.cpp
+    src/coop/creatures/creature_show_wire.cpp
     src/coop/creatures/creature_hit.cpp
     src/coop/creatures/hit_target_creature.cpp
     src/coop/creatures/creature_class.cpp
@@ -406,8 +413,9 @@ set(VOTVCOOP_SOURCES
     src/coop/interactables/cremator_intent.cpp
     src/coop/interactables/cremator_fuel.cpp
     src/coop/interactables/cremator_client_guard.cpp
-    src/coop/interactables/laptop_sync.cpp
     src/coop/interactables/laptop_tab.cpp
+    src/coop/interactables/laptop_power.cpp
+    src/coop/interactables/laptop_power_intent.cpp
     src/coop/interactables/portable_pc_lid.cpp
     src/coop/interactables/swinger_join_pose.cpp
     src/coop/interactables/laptop_buffer_sync.cpp
@@ -473,68 +481,15 @@ set(VOTVCOOP_SOURCES
     src/coop/net/announce_facts.cpp
     src/coop/net/udp_port_holder.cpp
     src/coop/player/hunger_share.cpp
-    src/coop/moderation/ban_list.cpp
-    src/coop/moderation/ban_list_selftest.cpp
-    src/coop/moderation/cremate.cpp
-    src/coop/moderation/moderation.cpp
-    src/coop/moderation/mute.cpp
-    src/coop/moderation/mute_list.cpp
-    src/coop/moderation/mute_list_selftest.cpp
-    src/coop/moderation/record_file.cpp
-    src/coop/moderation/seen_players.cpp
     src/coop/server_profile/server_profile.cpp
     src/coop/server_profile/server_profile_selftest.cpp
-    src/coop/commands/command_line.cpp
-    src/coop/commands/command_complete.cpp
-    src/coop/commands/command_targets.cpp
-    src/coop/commands/command_registry.cpp
-    src/coop/commands/command_dispatcher.cpp
-    src/coop/commands/command_args.cpp
-    src/coop/commands/action_source.cpp
-    src/coop/commands/commands_selftest.cpp
-    src/coop/commands/commands_cases_split.cpp
-    src/coop/commands/config_scope_selftest.cpp
-    src/coop/commands/commands_cases_moderation.cpp
-    src/coop/commands/commands_cases_projected.cpp
-    src/coop/commands/commands_cases_settings.cpp
-    src/coop/commands/commands_cases_complete.cpp
-    src/coop/commands/commands_cases_grammar.cpp
-    src/coop/commands/commands_cases_mv.cpp
-    src/coop/commands/commands_cases_mute.cpp
-    src/coop/commands/moderation_command_parts.cpp
-    src/coop/commands/moderation_commands.cpp
-    src/coop/commands/mute_commands.cpp
-    src/coop/commands/mv_commands.cpp
-    src/coop/commands/mv_info.cpp
-    src/coop/commands/settings_commands.cpp
-    src/coop/permissions/context_set.cpp
-    src/coop/permissions/node.cpp
-    src/coop/permissions/node_map.cpp
-    src/coop/permissions/model.cpp
-    src/coop/permissions/inheritance.cpp
-    src/coop/permissions/resolution.cpp
-    src/coop/permissions/grants_core.cpp
-    src/coop/permissions/gameplay_nodes.cpp
-    src/coop/permissions/permission_files.cpp
-    src/coop/permissions/action_log.cpp
-    src/coop/permissions/permission_edit.cpp
-    src/coop/permissions/permissions_cases_edit.cpp
-    src/coop/permissions/permissions_cases_action_log.cpp
-    src/coop/permissions/permission_host.cpp
-    src/coop/permissions/permissions_selftest.cpp
-    src/coop/permissions/permissions_cases_context.cpp
-    src/coop/permissions/permissions_cases_store.cpp
-    src/coop/permissions/permissions_cases_inheritance.cpp
-    src/coop/permissions/permissions_cases_resolution.cpp
-    src/coop/permissions/permissions_cases_files.cpp
-    src/coop/permissions/permissions_cases_grants.cpp
-    src/coop/commands/command_sync.cpp
     src/coop/language/language_choice.cpp
     src/harness/harness.cpp
     src/harness/session_runtime.cpp
     src/harness/session_selftests.cpp
     src/harness/join_leave.cpp
     src/harness/pump.cpp
+    src/harness/play_tick.cpp
     src/harness/hint_feed_wiring.cpp
     src/harness/language_wiring.cpp
     src/harness/world_boot.cpp
@@ -566,6 +521,7 @@ set(VOTVCOOP_SOURCES
     src/harness/autotest/death_state_probe.cpp
     src/harness/autotest/autotest_death.cpp
     src/harness/autotest/death_badsun_arm.cpp
+    src/harness/autotest/death_fade_arm.cpp
     src/harness/autotest/autotest_puppetframe.cpp
     src/harness/autotest/autotest_ragdoll.cpp
     src/harness/autotest/autotest_ragdoll_spawn_probe.cpp
@@ -622,6 +578,10 @@ set(VOTVCOOP_SOURCES
     src/harness/autotest/autotest_drone_hover.cpp
     src/harness/autotest/autotest_desk_short.cpp
     src/harness/autotest/autotest_hacksaw.cpp
+    src/harness/autotest/autotest_hacksaw_two.cpp
+    src/harness/autotest/autotest_coinsale.cpp
+    src/harness/autotest/fixture_stage.cpp
+    src/harness/autotest/hacksaw_drill_saw.cpp
     src/harness/autotest/autotest_glowstick.cpp
     src/harness/autotest/glowstick_drill_common.cpp
     src/harness/autotest/glowstick_drill_client.cpp
@@ -676,9 +636,12 @@ set(VOTVCOOP_SOURCES
     src/harness/autotest/autotest_mushroom.cpp
     src/l10n/sink_log.cpp
     src/coop/props/printer_models.cpp
+    src/coop/props/printed_object_build.cpp
     src/coop/props/printer_sync.cpp
     src/coop/props/printed_object_client.cpp
     src/coop/props/printed_object_host.cpp
+    src/coop/props/printed_object_swap.cpp
+    src/coop/props/printer_internal.cpp
     src/coop/props/printer_job_client.cpp
     src/coop/props/printer_job_host.cpp
 )
@@ -697,8 +660,13 @@ include(${CMAKE_CURRENT_LIST_DIR}/sources_items.cmake)
 list(APPEND VOTVCOOP_SOURCES ${VOTVCOOP_ITEMS_SOURCES})
 include(${CMAKE_CURRENT_LIST_DIR}/sources_object_content.cmake)
 list(APPEND VOTVCOOP_SOURCES ${VOTVCOOP_OBJECT_CONTENT_SOURCES})
+include(${CMAKE_CURRENT_LIST_DIR}/sources_commands.cmake)
+list(APPEND VOTVCOOP_SOURCES ${VOTVCOOP_COMMANDS_SOURCES})
 include(${CMAKE_CURRENT_LIST_DIR}/sources_shots.cmake)
 list(APPEND VOTVCOOP_SOURCES ${VOTVCOOP_SHOTS_SOURCES})
+include(${CMAKE_CURRENT_LIST_DIR}/sources_player_data.cmake)
+include(${CMAKE_CURRENT_LIST_DIR}/sources_printer_model.cmake)
+list(APPEND VOTVCOOP_SOURCES ${VOTVCOOP_PRINTER_MODEL_SOURCES})
 include(${CMAKE_CURRENT_LIST_DIR}/sources_fork.cmake)
 list(APPEND VOTVCOOP_SOURCES ${VOTVCOOP_FORK_SOURCES})
 

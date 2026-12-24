@@ -22,10 +22,12 @@
 #include "coop/player/players_registry.h"
 #include "coop/session/net_pump.h"
 #include "coop/session/rig_verdict.h"
+#include "ue_wrap/core/game_thread.h"
 #include "ue_wrap/core/log.h"
 #include "ue_wrap/core/object_index.h"
 #include "ue_wrap/core/reflection.h"
 
+#include <vector>
 #include <windows.h>
 
 #include <cstdint>
@@ -156,9 +158,9 @@ void PickSlice(bool host) {
         }
         g_expect = got;
         g_pickRow = row;
-        int made = 0;
-        const IS::Result r = IS::Spawn(row, 1, 0, false, &made);
-        if (r != IS::Result::Ok || made < 1) { Decide(host, Outcome::Invalid, "the picked class's spawn made nothing"); return; }
+        std::vector<void*> made;
+        const IS::Result r = IS::Spawn(row, 1, 0, false, made);
+        if (r != IS::Result::Ok || made.empty()) { Decide(host, Outcome::Invalid, "the picked class's spawn made nothing"); return; }
         g_armedAt = Now();
         g_ph = Ph::Counting;
         UE_LOGI("[OIPROBE] spawned one '%s' (class %ls) after the add; waiting for its class to appear", row.c_str(), got.c_str());
@@ -168,6 +170,12 @@ void PickSlice(bool host) {
 }
 
 }  // namespace
+
+void OnBoot() {
+    if (!coop::config::ResolveFlag(::coop::config_registry::rows::index_share_off)) return;
+    ue_wrap::game_thread::SetLoadShareOff();
+    UE_LOGW("object_index: RED ARM index_share_off -- no dispatch takes the index's share inside a load");
+}
 
 void Tick(coop::net::Session* session) {
     if (!On() || g_ph == Ph::Done || !session || !session->running() || !session->connected()) return;

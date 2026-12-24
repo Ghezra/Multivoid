@@ -63,8 +63,7 @@ std::vector<Entry> g_drained;
 std::atomic<bool>  g_pending{false};
 
 // The walker's class as this session resolved it: null until a group's ready (or the session's start, with the class listed)
-// runs ResolveClass, and null again once the class is unlisted. The pointer the subscriber compares on whichever thread
-// MarkPropElement runs.
+// runs ResolveClass, and null again once the class is unlisted. The subscriber compares this pointer.
 std::atomic<void*>          g_walkerClass{nullptr};
 ue_wrap::class_ready::Group* g_group = nullptr;
 bool                        g_sessionStarted = false;  // the session's first Tick has posted its resolve
@@ -196,7 +195,7 @@ void OnCameraManagerPost(void* /*context*/, void* source, void* /*result*/) {
     const UH::CallerFrame frame = UH::CurrentCallerFrame();
     void* const           graph = g_ubergraph.load(std::memory_order_relaxed);
     if (frame.function != graph || !graph) return;
-    if (!GT::IsGameThread() || (frame.codeOffset != g_ends[0] && frame.codeOffset != g_ends[1])) return;
+    if (frame.codeOffset != g_ends[0] && frame.codeOffset != g_ends[1]) return;
     Walker* w = Find(source);
     void*   slotResult = UH::CurrentResult();
     if (!w || !slotResult) return;
@@ -278,7 +277,7 @@ void Hold(void* actor) {
     NotifyHeld(actor, true);
 }
 
-// MarkPropElement's callback, any thread: a non-walker is rejected by the class pointers (its parent chain, raw: the
+// MarkPropElement's callback: a non-walker is rejected by the class pointers (its parent chain, raw: the
 // wAlien subclasses run the walker's graph), a walker is queued.
 void OnExpressed(void* actor, coop::element::ElementId eid) {
     void* const cls = g_walkerClass.load(std::memory_order_acquire);

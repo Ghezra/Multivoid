@@ -20,7 +20,13 @@
 #include "coop/build_trust/build_trust.h"  // ComputeSelf -- this DLL's hash and type
 #include "coop/dev/rig_window.h"           // [dev] the rig's games open off screen
 #include "coop/game_build/game_build.h"    // which game build runs, and what it means for us
+#include "coop/dev/data_drill.h"  // the red arms of the drill of where the settings live
+#include "coop/net/machine_id.h"  // the binding handed to data_home, for the server folders' seals
 #include "coop/net/protocol.h"  // kProtocolVersion -- the b<N> build rev in the banner
+#include "coop/net/sha256.h"    // the hash handed to data_home
+#include "coop/player_data/data_home.h"      // Settle: where each setting, ban and right lives this run
+#include "coop/player_data/folder_settle.h"  // SettleFolder: before the first setting is read
+#include "coop/player_data/player_data_dir.h"  // Root: the settled folder
 #include "coop/version.h"
 #include "harness/compat_boot.h"  // the compat report's boot sections
 #include "harness/harness.h"
@@ -38,7 +44,9 @@
 #include "ue_wrap/core/script_gate.h"
 #include "ue_wrap/core/sdk_profile.h"
 #include "ue_wrap/core/wine_cpp_error.h"
+#include "ue_wrap/core/ufunction_hook.h"
 #include "ue_wrap/core/uobject_listeners.h"
+#include "ue_wrap/core/world_tick.h"
 #include "ue_wrap/engine/actor_end_play.h"
 #include "ue_wrap/engine/save_to_slot_hook.h"
 
@@ -204,6 +212,16 @@ DWORD WINAPI BootThread(LPVOID rawTag) {
     UE_LOGI("==== %s ====", coop::version::kDisplayLabel);
     // The Paper-pair identity line: game target + build number (= kProtocolVersion).
     UE_LOGI("boot: Multivoid %s %s", coop::version::kGameTarget, coop::net::OurBuildTag().c_str());
+    // The folder the mod's data lives in, settled before anything below reads a setting: the settings stand
+    // in it. Nothing of the engine is asked.
+    coop::player_data::SettleFolder();
+    {
+        std::wstring data;  // stays "" when the folder cannot be used
+        coop::player_data::Root(data);
+        coop::data_home::Settle(coop::dev::data_drill::SkipsTakingOver() ? std::wstring() : ue_wrap::paths::ModDataDir(),
+                                data, &coop::net::Sha256, coop::net::machine_id::Binding(),
+                                !coop::dev::data_drill::SkipsSealJudging());
+    }
     // Build triage lines: the compile time below, then build_trust's line with this DLL's own hash
     // and its type (official, signed by the test key, or unofficial and why). The exe identity
     // beside kGameTarget makes an install-skew report (mod built for cook X running on exe Y)
@@ -231,6 +249,8 @@ DWORD WINAPI BootThread(LPVOID rawTag) {
     ue_wrap::class_ready::RunSelftest();
     // The call and jump targets of a stretch of code (the byte decoder a native resolve walks), on a byte array of its own.
     ue_wrap::call_decode::RunSelftest();
+    // Our hook over a jump another mod could have laid at the world tick's entry, on functions of our own.
+    ue_wrap::world_tick::RunSelftest();
     ui::game_build_dialog::RunSelftest();  // every variant of the popup's text formats
     // The input windows' table: each confirm's door, what prefills, what masks, the code window's label per list.
     ui::browser_input_screens::RunSelftest();
@@ -246,6 +266,8 @@ DWORD WINAPI BootThread(LPVOID rawTag) {
     // SO on a surface that exists -- the Win32 modal shared with the loader, never
     // `ui::boot_warning_dialog`, which draws on the game's own viewport, where this path installs nothing.
     int healthFails = ue_wrap::reflection::RunHealthCheck();
+    // The mod's frame hangs on the world's tick: a game where it was not patched would run nothing of it.
+    if (!ue_wrap::world_tick::IsPatched()) ++healthFails;
     {
         // DRILL ARM. A refusal path that never executes is a claim, not a behaviour, and this one
         // can only fire on a game build we do not have. `VOTVCOOP_FORCE_HEALTH_FAIL=<n>` makes boot
@@ -327,6 +349,7 @@ DWORD WINAPI BootThread(LPVOID rawTag) {
                     tid, bootTid, tid != bootTid ? "DIFFERENT thread -- OK" : "SAME -- WRONG",
                     n);
             UE_LOGI("==== GAME-THREAD CONTEXT: LIVE ====");
+            ue_wrap::game_thread::RunOffThreadSelftest(&ue_wrap::ufunction_hook::SelftestCall);
             // The local boot hook, when this box has one; nothing in the public build.
 #ifdef VOTVCOOP_HAS_LOCAL_BOOT_HOOK
             coop::local_boot::OnGameThreadLive();
@@ -381,8 +404,8 @@ void PatchEngine() {
     const auto ms = [&freq](const LARGE_INTEGER& a, const LARGE_INTEGER& b) {
         return static_cast<double>(b.QuadPart - a.QuadPart) * 1000.0 / static_cast<double>(freq.QuadPart);
     };
-    UE_LOGI("boot: the engine patches took %.1f ms on the loader's call (ProcessEvent %.1f, the script "
-            "loop %.1f, EndPlay %.1f, SaveGameToSlot %.1f)", ms(t0, t4), ms(t0, t1), ms(t1, t2), ms(t2, t3), ms(t3, t4));
+    UE_LOGI("boot: the engine patches took %.1f ms on the loader's call (ProcessEvent and UWorld::Tick %.1f, "
+            "the script loop %.1f, EndPlay %.1f, SaveGameToSlot %.1f)", ms(t0, t4), ms(t0, t1), ms(t1, t2), ms(t2, t3), ms(t3, t4));
 }
 
 }  // namespace

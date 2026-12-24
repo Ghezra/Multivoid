@@ -86,8 +86,9 @@ struct Family {
     // bounded by the hand lane's use count).
     coop::net::IntentBudget budget = {};
     // HOST: the pace this family's requests are served at, per slot: the burst and the rate of heads taken off the slot's queue. A
-    // family that names none shares the slot's ONE bucket at the lane's own {4, 2 a second}, as the three prop verbs do (MTA keeps
-    // one counter for a player, CGame.cpp:4932-4946); only a family that names its own owns a bucket.
+    // family that names none is served at its `budget`, so a press past it waits and is not refused; one with neither shares the
+    // slot's ONE bucket at the lane's own {16, 8 a second}, as the three prop verbs do (MTA keeps one counter for a player,
+    // CGame.cpp:4932-4946). A family whose judge must REFUSE past its budget names a faster pace here (omega take-off).
     coop::net::IntentBudget serveBudget = {};
     // HOST: how many requests the slot's queue holds when one of this family's arrives: the cap it is refused past (QueueFull); the same bound
     // is how many of a HostRun family's asks (no wanted state) one client keeps in flight for a target. Zero is the lane's own, 2.
@@ -196,9 +197,8 @@ bool InStateClasses(const Family& family, void* actor);
 // The classes are resolved by name to class pointers, with every loaded descendant of each, and the sets grow as the class index lists
 // more classes (RefreshStateClasses, game thread, each tick and by the lookups above; it reads only the classes listed since its last
 // look, and starts over when a class unloads or a missing name loads). A set is built apart and published by one
-// atomic swap, the old one kept until no reader holds it: StateFamilyOfClass reads the published set alone and may run on any thread,
-// which is how a host's prop births are told apart off the game thread. A class that two level families' sets both hold goes to the
-// earlier family, said once.
+// atomic swap, the old one kept until no reader holds it: StateFamilyOfClass reads the published set alone and may
+// run on any thread. A class that two level families' sets both hold goes to the earlier family, said once.
 void RefreshStateClasses();
 const Family* StateFamilyOfClass(void* cls);
 // The names of the classes in the family's resolved set (its own and its loaded descendants'), a copy; empty for a family with none.

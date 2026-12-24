@@ -50,6 +50,12 @@ bool RefusesProps() {
     return s;
 }
 
+// Developer red arm: a client's swing at a level building's own prop asks the host nothing.
+bool WithholdsChildAsk() {
+    static const bool s = coop::config::ResolveFlag(::coop::config_registry::rows::child_prop_swing_ask_off);
+    return s;
+}
+
 // The live prop an element id names, whatever the developer red arm says.
 void* LiveProp(uint32_t eid) {
     void* actor = EL::LivePropActor(static_cast<EL::ElementId>(eid));
@@ -58,7 +64,7 @@ void* LiveProp(uint32_t eid) {
 
 }  // namespace
 
-uint32_t ClientClaim(const sg::Call& c, coop::hit_intent::Swing& swing) {
+uint32_t ClientClaim(const sg::Call& c, coop::hit_intent::Swing& swing, bool swung) {
     if (!c.object || !ue_wrap::prop::IsDescendantOfProp(c.object)) return EL::kInvalidId;
 
     if (!coop::hit_intent::ReadLocalSwing(c, swing)) return EL::kInvalidId;
@@ -68,8 +74,9 @@ uint32_t ClientClaim(const sg::Call& c, coop::hit_intent::Swing& swing) {
     // type check.
     const EL::ElementId eid = EL::Registry::Get().EidForActor(c.object);
     if (eid == EL::kInvalidId) {
-        // A level building's child prop has no element on any peer: its swing is asked of the host by its portable key.
-        if (ue_wrap::engine::IsChildActor(c.object) && coop::child_prop_break::AskHit(c.object, swing.damage, swing.hitLoc))
+        // A level building's own prop has no element on any machine: a swing at one is asked of the host by its class and
+        // portable key. A shot's call is not: the host judges the ask as a swing of the held item.
+        if (swung && !WithholdsChildAsk() && coop::child_prop_break::AskHit(c.object, swing.damage, swing.hitLoc))
             return coop::hit_intent::kClaimedUnsent;
         if (!g_unboundSaid) {
             g_unboundSaid = true;

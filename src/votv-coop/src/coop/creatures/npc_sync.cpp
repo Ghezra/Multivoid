@@ -18,6 +18,7 @@
 #include "coop/creatures/npc_mirror.h"
 #include "coop/creatures/npc_world_enum.h"  // ClearPendingExSpawns at disconnect
 #include "coop/world/creature_event_relay.h"  // OnNpcEnrolled: a creature enrolled after its own setEvent(true)
+#include "ue_wrap/core/hot_path_guard.h"
 #include "ue_wrap/core/log.h"
 #include "ue_wrap/core/reflection.h"
 #include "ue_wrap/core/sdk_profile.h"
@@ -35,8 +36,8 @@ namespace {
 
 namespace R = ue_wrap::reflection;
 
-// The session pointer the destroy observer reads role() and Send*() through; an atomic, since it
-// fires from parallel-anim workers while the harness may SetSession(nullptr) at shutdown.
+// The session pointer the destroy observer reads role() and Send*() through; an atomic, since the
+// harness may SetSession(nullptr) at shutdown.
 std::atomic<coop::net::Session*> g_session_ptr{nullptr};
 
 inline coop::net::Session* LoadSession() {
@@ -50,16 +51,20 @@ using coop::element::NpcMirrors;   // canonical accessor (coop/element/mirror_ma
 
 // The reverse map, live actor to ElementId, filled at enrolment; the K2_DestroyActor PRE's O(1)
 // lookup is the gate for "an NPC we own". Host bookkeeping, not identity, so not the manager's.
-// Guarded: the PRE runs on parallel-anim workers. A leaf lock: the destroy paths release it before
-// NpcMirrors().Take or an Npc destructor, and AllocAndInstall never touches it.
+// Guarded by a leaf lock: the destroy paths release it before NpcMirrors().Take or an Npc destructor,
+// and AllocAndInstall never touches it.
 std::mutex g_actorToNpcIdMutex;
 std::unordered_map<void*, coop::element::ElementId> g_actorToNpcId;
 
-// The listeners told of a host NPC retire. The retire bodies run on parallel-anim workers, so each slot is an atomic
-// written once by compare-exchange and read with acquire; no count exists to race.
+// The listeners told of a host NPC retire. Each slot is an atomic written once by compare-exchange and read with
+// acquire; no count exists to race.
 using RetireFn = void (*)(uint32_t);
 constexpr int kMaxRetireListeners = 2;
 std::atomic<RetireFn> g_retireListeners[kMaxRetireListeners] = {};
+
+// The listeners told of a spawn's send. Game thread, so plain slots.
+constexpr int kMaxSpawnSentListeners = 2;
+SpawnSentFn g_spawnSentListeners[kMaxSpawnSentListeners] = {};
 
 void NotifyHostNpcRetired(coop::element::ElementId eid) {
     for (std::atomic<RetireFn>& slot : g_retireListeners) {
@@ -84,10 +89,9 @@ void NpcDestroy_PRE(void* self, void* /*function*/, void* /*params*/) {
         eid = it->second;
         g_actorToNpcId.erase(it);
     }
-    // Drain the Element and defer its destruction to the game-thread flush (this PRE may run on a
-    // worker); the leaf lock is released above, so Take's mutex and the deferred FreeId's never
-    // nest with it. Take returns null on an already drained eid (a double destroy, or a disconnect
-    // race).
+    // Drain the Element and defer its destruction to the game-thread flush; the leaf lock is
+    // released above, so Take's mutex and the deferred FreeId's never nest with it. Take returns
+    // null on an already drained eid (a double destroy, or a disconnect race).
     coop::element::RetireMirror(eid);
     NotifyHostNpcRetired(eid);
     // A kerfur reaching this seam died for good: a conversion destroys its old form from inside
@@ -187,6 +191,29 @@ bool OnHostNpcRetired(void (*fn)(uint32_t eid)) {
         UE_LOGW("npc-sync: the host retire listener list is full (%d) -- a listener was refused (said once)",
                 kMaxRetireListeners);
     return false;
+}
+
+bool OnHostNpcSpawnSent(SpawnSentFn fn) {
+    UE_ASSERT_GAME_THREAD("npc_sync::OnHostNpcSpawnSent");
+    if (!fn) return false;
+    for (SpawnSentFn& slot : g_spawnSentListeners) {
+        if (!slot) slot = fn;
+        if (slot == fn) return true;
+    }
+    static bool s_said = false;
+    if (!s_said) {
+        s_said = true;
+        UE_LOGW("npc-sync: the spawn-sent listener list is full (%d) -- a listener was refused (said once)",
+                kMaxSpawnSentListeners);
+    }
+    return false;
+}
+
+void NotifyHostNpcSpawnSent(uint32_t eid, void* actor, const char* className, size_t classLen, bool sent, int slot) {
+    for (const SpawnSentFn fn : g_spawnSentListeners) {
+        if (!fn) return;
+        fn(eid, actor, className, classLen, sent, slot);
+    }
 }
 
 coop::element::ElementId RegisterHostNpcSilent(void* actor, const std::wstring& className) {

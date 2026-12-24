@@ -120,12 +120,7 @@ void WatchSpawnedProp(void* actor, uint32_t eid) {
 // its own forest drops and broadcasts them, the firefly authority shape on the prop spawn
 // pipeline. It fires for every deferred spawn (NPCs, lightning, every prop), filtered fast by
 // an exact class-pointer match against the small ambient set before any actor dereference.
-// The game-thread gate: actor spawning is game-thread-only in the engine, so a deferred-spawn
-// POST is always on the game thread, the guard never misses a real spawn, and it is safe to
-// dispatch UFunctions and mutate the game-thread-only watch list (the NPC POST, by contrast,
-// reads only params and tolerates the parallel-animation worker dispatch).
 void OnSpawnPost(void* /*self*/, void* /*function*/, void* params) {
-    if (!GT::IsGameThread()) return;
     if (!params || g_classParamOff < 0 || g_returnParamOff < 0 || g_xformParamOff < 0) return;
 
     // Any connected peer broadcasts its own ambient spawns, the owner effect. The mirror-scope
@@ -287,7 +282,6 @@ const Family* FamilyOf(void* cls) {
 }
 
 void OnFinishSpawnFunc(void* /*context*/, void* /*srcObj*/, void* result) {
-    if (!GT::IsGameThread()) return;
     auto* s = LoadSession();
     if (!s || !s->connected()) return;
     if (s->role() != coop::net::Role::Host) return;        // host-only broadcaster

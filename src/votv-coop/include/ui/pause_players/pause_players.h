@@ -14,7 +14,6 @@
 
 #pragma once
 
-#include "coop/permissions/grants_core.h"
 #include "ui/pause_players/pause_players_code.h"
 #include "ue_wrap/engine/widget_click.h"
 
@@ -60,6 +59,11 @@ void* ButtonNow();                   // [dev] the injected button, null before t
 void FollowHelpBlink(void* menu);    // the pause ticker's tick has run: the label takes Help & Info's colour if it moved
 void HighlightRead(void* menu, dev::HighlightView& out);   // [dev] the four colours as the widgets hold them
 
+// ui/pause_players/pause_players_arm.cpp: a button that asks to be pressed twice is armed by its first press, and at most one
+// is. `drop` takes the arm off its button; another press, another player or the close drops it.
+void HoldArm(void (*drop)());
+void DropArm();
+
 // ui/pause_players/pause_players_band.cpp: the action buttons under the list, the crematorium's arm, the reply line, and
 // the page's ban and unban with their answers.
 bool BuildBand(void* column, void* donorBtn, bool host);   // the host's has the buttons for everyone under it
@@ -72,7 +76,6 @@ std::string CommandWordOf(int slot, unsigned short playerNo);
 // The host unbans `id`; the reply line says so, naming `nick`, or reads the command's own line.
 void SubmitUnban(const std::string& id, const std::string& nick);
 void BandRefresh();           // re-evaluates every button from the pick, the viewer's bits and the role
-void BandClearArms();         // the crematorium's arm is dropped (another press, or the pick changed)
 void BandClose();             // the close work: the arm off, the reply line empty
 void ShowReply(const std::wstring& text);   // the reply line reads `text`
 std::wstring ReplyNow();      // [dev] the reply line as the widget holds it
@@ -96,6 +99,7 @@ unsigned VolumeWritesNow();           // [dev] every volume write the page made
 bool SliderValueNow(float& out);      // [dev] the slider's own value
 void VolumeStateNow(dev::VolumeView& out);   // [dev] the volume row's widgets and the pick's answer
 std::wstring DescNow();               // [dev] the details column's text as the widget holds it
+std::wstring OwnRightsNow();          // [dev] the guest's own row as the widget holds it
 int JoinCodeStateNow();               // [dev] the stored code state, a CodeState
 bool JoinCodeIsNow(const std::string& code);   // [dev] the page holds this code as its Code state
 uint16_t OpenPortNow();               // [dev] the stored open port, 0 with none
@@ -104,18 +108,9 @@ void* PortCopyButtonNow();            // [dev]
 std::wstring CountTextNow();          // [dev] the count line as the widget holds it
 
 // ui/pause_players/pause_players_details.cpp: the details column's content, the voice volume and mute.
-bool BuildDetails(void* menu, void* detailsBox, void* detailsColumn);
+bool BuildDetails(void* menu, void* detailsBox, void* detailsColumn, void* donorBtn);
 void DetailsRefresh();        // follows the pick: collapsed with none
 void ForgetDetails();
-
-// ui/pause_players/pause_players_right.cpp: the host's row for one player's right to the Sandbox menu and the cheats.
-bool BuildRightRow(void* column);
-void RightRefresh();          // follows the pick: collapsed where the host has no answer to give
-void RightFollow();           // a frame of the shown page: repaints when the answer it shows may have changed
-void* RightButtonNow();       // [dev] the row's button while the row is shown, else null
-std::wstring RightLabelNow();  // [dev] the button's text as the widget holds it
-std::wstring RightAnswerNow(coop::permissions::grants::OwnAnswer answer);   // [dev] the page's text for an answer
-void ForgetRightRow();
 
 }  // namespace detail
 }  // namespace ui::pause_players

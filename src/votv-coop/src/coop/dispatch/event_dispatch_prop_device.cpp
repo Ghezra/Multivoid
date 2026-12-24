@@ -3,15 +3,16 @@
 // cleaner (RoombaState, RoombaIntent), the portable generator (GeneratorState, GeneratorIntent), the woodchipper
 // (WoodchipperState, WoodchipperIntent), a state family's prop (PropActState: the chest, the bee box, the switches, the butter churn), the host's
 // picture table (PictureId), a file of custom content asked for and denied (FileWant, FileDeny), the end of the host's list
-// of that content (ContentListEnd), a placed radio or TV (MediaDeviceState, one kind both ways) and a player's metal
-// detector check (DetectorPulse, one kind both ways: a client's to the host, the host's to the others). Each case
+// of that content (ContentListEnd), a printer model's file (PrinterModelRow), a placed radio or TV (MediaDeviceState, one
+// kind both ways), a player's metal detector check (DetectorPulse, one kind both ways: a client's to the host, the host's
+// to the others) and a level building's own prop (ChildPropBreak, ChildPropHitAsk). Each case
 // validates at the trust boundary and hands off to its module. The switch below is the family's membership declaration; nothing re-lists it.
 // Family contract per coop/dispatch/event_dispatch.h: returns true iff msg.kind is in this family.
 
 #include "event_dispatch.h"  // co-located private header (src tree, not include/)
 
 #include "coop/content_fetch/content_fetch.h"  // a file asked for by its hash: FileWant, FileDeny
-#include "coop/content_policy/offer.h"  // the host has announced every file it offers: ContentListEnd
+#include "coop/printer_model/printer_model.h"  // a printer model's file (PrinterModelRow) and the end of the host's list
 #include "coop/element/element.h"  // kInvalidId: an element id the wire never carries
 #include "coop/props/prop_act_state.h"  // a state family's prop (a chest, a hive), the host's
 #include "coop/custom_picture/custom_picture.h"        // the host's picture table: PictureId
@@ -20,6 +21,7 @@
 #include "coop/interactables/woodchipper_sync.h"
 #include "coop/props/miner_bounds.h"  // what a mining rig can hold
 #include "coop/props/miner_sync.h"   // a GPU mining rig's counts and points, the host's
+#include "coop/props/child_prop_break.h"  // a bunkhouse door's break, the host's, and a client's swing at one
 #include "coop/props/detector_sync.h"  // a player's metal detector check, shown to the others
 #include "coop/props/fireext_sync.h"  // an extinguisher's thrust and a player's spray
 #include "coop/world/media_device_sync.h"  // a placed radio's or TV's track and play state
@@ -107,6 +109,11 @@ void DropDetector(const net::Session::ReliableMessage& msg) {
         UE_LOGW("event_feed: a detector check dropped (of %zu bytes or malformed), from slot %d: %llu so far",
                 static_cast<size_t>(msg.payloadLen), msg.senderPeerSlot,
                 static_cast<unsigned long long>(n));
+}
+
+// A child prop's name off the wire: both parts present and within their field.
+bool ChildNameWellFormed(const net::WireKey& cls, const net::WireKey& key) {
+    return cls.len > 0 && cls.len <= sizeof(cls.data) && key.len > 0 && key.len <= sizeof(key.data);
 }
 
 }  // namespace
@@ -229,9 +236,13 @@ bool HandlePropDeviceEvent(net::Session& session,
             ::coop::content_fetch::NoteWireRefusal(msg.senderPeerSlot, "an end of the host's list the wrong way or with a payload");
             break;
         }
-        ::coop::content_policy::offer::OnListEnd();
+        ::coop::printer_model::OnListEnd();  // held while a guest's own model folders are checked, then the policy's
         break;
     }
+    case net::ReliableKind::PrinterModelRow:
+        // HOST->CLIENTS (coop/printer_model/printer_model): the module judges the way, the sender, the length and the bounds.
+        ::coop::printer_model::OnRow(msg.senderPeerSlot, session.role() == net::Role::Client, msg.payload, msg.payloadLen);
+        break;
     case net::ReliableKind::RoombaState:
     case net::ReliableKind::RoombaIntent: {
         // RoombaState HOST->ALL, RoombaIntent CLIENT->HOST (coop/props/roomba_sync). Exact length.
@@ -328,6 +339,40 @@ bool HandlePropDeviceEvent(net::Session& session,
             break;
         }
         ::coop::detector_sync::OnPulse(msg.senderPeerSlot, p);
+        break;
+    }
+    case net::ReliableKind::ChildPropBreak: {
+        // HOST->ALL a level building's own prop broke (coop/props/child_prop_break).
+        net::ChildPropBreakPayload p{};
+        if (session.role() != net::Role::Client || msg.senderPeerSlot != 0 || msg.payloadLen != sizeof(p)) {
+            UE_LOGW("event_feed: ChildPropBreak dropped (role, slot %d or length %zu)", msg.senderPeerSlot,
+                    static_cast<size_t>(msg.payloadLen));
+            break;
+        }
+        std::memcpy(&p, msg.payload, sizeof(p));
+        if (!ChildNameWellFormed(p.cls, p.key)) {
+            UE_LOGW("event_feed: ChildPropBreak malformed -- dropping");
+            break;
+        }
+        ::coop::child_prop_break::OnBreak(p);
+        break;
+    }
+    case net::ReliableKind::ChildPropHitAsk: {
+        // CLIENT->HOST a swing at one. Never relayed; the judge is coop/player/hit_judge.
+        net::ChildPropHitAskPayload p{};
+        if (session.role() != net::Role::Host || msg.senderPeerSlot < 1 || msg.senderPeerSlot >= net::kMaxPeers ||
+            msg.payloadLen != sizeof(p)) {
+            UE_LOGW("event_feed: ChildPropHitAsk dropped (role, slot %d or length %zu)", msg.senderPeerSlot,
+                    static_cast<size_t>(msg.payloadLen));
+            break;
+        }
+        std::memcpy(&p, msg.payload, sizeof(p));
+        if (!ChildNameWellFormed(p.cls, p.key) || !std::isfinite(p.damage) || !std::isfinite(p.hitLoc[0]) ||
+            !std::isfinite(p.hitLoc[1]) || !std::isfinite(p.hitLoc[2])) {
+            UE_LOGW("event_feed: ChildPropHitAsk from slot %d malformed -- dropping", msg.senderPeerSlot);
+            break;
+        }
+        ::coop::child_prop_break::OnHitAsk(msg.senderPeerSlot, p);
         break;
     }
     default:

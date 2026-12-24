@@ -31,7 +31,7 @@
 #include "coop/custom_picture/custom_picture.h"
 #include "coop/object_content/content.h"
 #include "coop/world/email_sync.h"
-#include "coop/interactables/laptop_sync.h"  // the stationary PC lane
+#include "coop/interactables/laptop_power.h"  // the base computer's power level
 #include "coop/interactables/laptop_tab.h"  // the tab the PC's user is on
 #include "coop/interactables/portable_pc_lid.h"  // the portable PC's lid lane
 #include "coop/interactables/floppy_slot_sync.h"
@@ -49,6 +49,7 @@
 #include "coop/interactables/atv_sync.h"
 #include "coop/interactables/drone_sync.h"
 #include "coop/world/event_cue_sync.h"
+#include "coop/creatures/creature_show_host.h"  // the shows' hooks go on before the creatures are sent
 #include "coop/creatures/ambient_creature_sync.h"
 #include "coop/creatures/walker_lanes.h"
 #include "coop/world/ambient_fixture_sync.h"
@@ -91,6 +92,7 @@
 #include "coop/interactables/garbage_bin_sync.h"
 #include "coop/world/spill_sync.h"
 #include "coop/world/plant_sync.h"
+#include "coop/props/child_prop_break.h"
 #include "coop/world/media_device_sync.h"  // every radio again
 #include "coop/props/prop_food_sync.h"  // every world food's condition again
 #include "coop/props/prop_drive_host.h"    // HOST: the props a hook drags, streamed while they move
@@ -165,6 +167,7 @@ void ConnectReplayForSlot(int slot) {
     coop::shots::rpg::OnPeerWorldReady(slot);
     UE_LOGI("net: slot %d world-ready -- replaying snapshot + flashlight + weather + peer states", slot);
     coop::rig_ready::Say("peer-world-ready", slot);
+    coop::creature_show_host::Arm();  // before any creature is sent to the joiner: its states go behind its spawn
     // Before the snapshot, explicit per-key destroys for props this joiner's blob had that the
     // host's live world no longer has (grabbed or destroyed during the download and load), so the
     // client drops exactly those rather than the divergence sweep inferring the deletes. Sent inside the
@@ -183,6 +186,7 @@ void ConnectReplayForSlot(int slot) {
     // included; a set not taken whole is retried from the lane's tick and can land after it.
     coop::dish_hashcode_sync::QueueConnectBroadcastForSlot(slot);
     coop::prop_snapshot::TriggerForSlot(slot);
+    coop::child_prop_break::OnPeerWorldReady(slot);  // every bunkhouse door broken in this world
     coop::bucket_sync::OnPeerWorldReady(slot);  // every bucket's water and concrete
     coop::battery_charger_sync::OnPeerWorldReady(slot);  // every battery charger's slots
     coop::car_charger_sync::OnPeerWorldReady(slot);  // the car chargers' clips, the loose ATV batteries
@@ -191,7 +195,6 @@ void ConnectReplayForSlot(int slot) {
     coop::kerfus_lanes::OnPeerWorldReady(slot);  // and every Kerfus's on, charging and energy
     coop::sat_console_sync::OnPeerWorldReady(slot);  // every SAT console's lines and busy flag
     coop::argy_spawner::OnPeerWorldReady(slot);  // the argy spawners read the player nearest them
-    coop::child_prop_break::OnPeerWorldReady(slot);  // the child props broken this session, gone on the joiner too
     coop::fork_subsystems::ConnectReplayForSlot(slot);  // Ghezra/Multivoid's lanes
     // Deliver the current position of any save-authoritative chipPile the host moved in this
     // joiner's connect window (the move's convert was dropped pre-world, and chipPiles carry no
@@ -260,7 +263,7 @@ void ConnectReplayForSlot(int slot) {
     coop::signal_sync::QueueConnectBroadcastForSlot(slot);  // the join-window saved-signal seed, both signs
     coop::email_sync::QueueConnectBroadcastForSlot(slot);  // the join-window email seed, both signs
     coop::signal_catch_sync::QueueConnectBroadcastForSlot(slot);  // the in-flight catch replay (the identity half) and the kind-2 state seed
-    coop::laptop_sync::QueueConnectBroadcastForSlot(slot);  // the PC's power (its disc slot is floppy_slot_sync's)
+    coop::laptop_power::QueueConnectBroadcastForSlot(slot);  // the PC's power level, behind the wall power
     coop::laptop_tab::QueueConnectBroadcastForSlot(slot);  // the tab the PC's user is on
     coop::portable_pc_lid::QueueConnectBroadcastForSlot(slot);  // every open portable PC lid
     coop::floppybox_sync::QueueConnectBroadcastForSlot(slot);  // one canonical per live box

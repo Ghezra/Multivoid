@@ -125,6 +125,10 @@ bool MaxVolume(void* inventory, float& out);
 // when the field does not resolve.
 bool SetMaxVolume(void* inventory, float value);
 
+// Empties what addLoot fills the inventory from (its lootTableEntry and randomLoot), so its init, which runs a tick after the
+// container's spawn when it binds no slot yet, adds nothing. False when a field does not resolve. Game thread.
+bool ClearLoot(void* inventory);
+
 // Whether the container's inventory component has run its init: its `obj` field, set on init's first
 // line and never cleared, is live. False when the component or the field does not resolve.
 bool InventoryInitialized(void* container);
@@ -134,6 +138,11 @@ bool InventoryInitialized(void* container);
 // for an index below 0. This writes `obj` as the init's first line does. Call it in the call that finished the spawn. True
 // for an actor that is no container; false when the component, its mesh or the field does not resolve. Game thread.
 bool SkipInit(void* actor);
+
+// The length of the container's `nameData`, one row per record: the list updateVolumesAndMass sums and the inventory
+// screen names its rows from; recalculateNames rebuilds it from the records. False, `count` zero, when the field does
+// not resolve.
+bool ReadNameCount(void* container, int32_t& count);
 
 // Whether the gamemode's allContainers field resolves, which AllContainers cannot say: it reads an
 // empty registry and an unresolved field both as zero entries.

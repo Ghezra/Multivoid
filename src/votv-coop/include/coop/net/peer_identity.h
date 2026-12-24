@@ -8,11 +8,11 @@
 // pass every check the library makes; the admission challenge in coop/net/peer_admission.h, where
 // a peer must sign with the key its identity names, is what makes the identity mean anything. Sign
 // and Verify are pure and re-entrant, touching only the immutable key loaded at boot. The key file
-// is in the mod's own folder, never in the ini (inis get pasted into bug reports), bound to the
-// machine it was made on, under a private access list of its own (this account and the system,
-// nothing inherited) re-applied at every load, since anyone holding it can be you; an account that
-// cannot read the folder's file keeps its own key beside it, and reads it there while the folder has
-// none. A key from another machine is set aside and a new one made (coop/net/identity_key_file.h).
+// is beside the game's saves (SaveGames\multivoid), never in the ini (inis get pasted into bug
+// reports), sealed to the Windows install it was made on (coop/net/identity_seal.h), under a private
+// access list of its own (this account and the system, nothing inherited) re-applied at every load,
+// so one Windows account is one player. A key an earlier build left in the mod's folder is moved
+// there; a key from another machine is set aside and a new one made (coop/net/identity_key_file.h).
 
 #pragma once
 
@@ -31,21 +31,32 @@ inline constexpr int kSigBytes     = 64;  // Ed25519 signature
 using PubKey = std::array<uint8_t, kPubKeyBytes>;
 using Sig    = std::array<uint8_t, kSigBytes>;
 
-// Load the durable keypair, generating and persisting one on first launch; an account that cannot
-// read the mod folder's file gets its own beside it (read there too while the folder has none), and a
-// folder that refuses the write, or none at all, leaves a temporary one. False only when no key could be established
-// at all, in which case the session must not start, since an identity-less peer cannot be admitted
-// anywhere; a key that could not be persisted still works for this session and says so in the log.
+// Load the durable keypair, generating and persisting one on first launch. One thread, once, at boot,
+// after the player data folder is settled (coop/player_data). A file that may hold the key and cannot be
+// read, or a place that refuses the write, leaves a key for this session only. False only when no key
+// could be established at all, in which case the session must not start, since an identity-less peer
+// cannot be admitted anywhere.
 bool Load();
 
-// Our own public key, and the 32-char lowercase-hex guid derived from it. Empty or zero
-// before a successful load.
+// What the player is told after Load (ui/identity_notice): the key is this session's only because a
+// file that may hold the player's could not be read, or because a new one could not be saved; and what
+// it was that failed: the key file beside the saves, the one in the mod's own folder, this account's own
+// key file in that folder, or the turn over the key that another game held.
+enum class KeyTrouble : uint8_t { None, Unread, Unsaved };
+enum class KeyPlace : uint8_t { SavesFolder, ModFolder, AccountFile, Lock };
+struct KeyHealth {
+    KeyTrouble trouble = KeyTrouble::None;
+    KeyPlace where = KeyPlace::SavesFolder;
+};
+KeyHealth LocalKeyHealth();
+
+// Our own public key, and the 32-char lowercase-hex guid derived from it. Zero before a successful
+// load: a zero key is nobody's, and is compared with no peer's. Any thread.
 const PubKey& LocalPublicKey();
 
 // This install's player id: the 32 lowercase hex the guid above is, as a copy; empty before a
-// successful load. The guid is written by Load() on the boot thread (and by InstallInto only when
-// that boot load failed), so a mutex takes the write and this read; no second derivation exists, a
-// caller never hashes the public key itself. Any thread.
+// successful load. The guid is written by Load() on the boot thread, so a mutex takes the write and
+// this read; no second derivation exists, a caller never hashes the public key itself. Any thread.
 std::string LocalGuid();
 
 // Our identity as the transport renders it: a prefix plus 64 lowercase hex, 68 chars. The
@@ -90,8 +101,8 @@ std::string GuidForPublicKey(const PubKey& pub);
 // carrying the raw public key (the .cpp records why it is not a certificate). Must be called
 // after the transport init and before any listen or connect, and nothing may reset the
 // identity after it; see LocalIdentityString for the overwrite that made that sentence
-// necessary. False on any failure, and the caller must not start a session that would
-// present a different identity than it signs with.
+// necessary. It loads nothing: before Load it refuses. False on any failure, and the caller
+// must not start a session that would present a different identity than it signs with.
 bool InstallInto(ISteamNetworkingSockets* sockets);
 
 // Sign or verify a domain-separated challenge blob. Verify takes the 32 identity bytes the
@@ -107,10 +118,10 @@ bool VerifyBlob(const PubKey& pub, const uint8_t* data, size_t len, const Sig& s
 // both read as working from outside.
 bool RunSelftest();
 
-// The key file's binding checks, pure: the machine fingerprint against a fixed vector, the verdict
-// for every state of file and machine, and the file text's parse. Run once at boot, beside Load()
-// (the harness), since the answer to "is this key file this machine's" is needed before a session
-// exists; a later call returns the first run's verdict silently.
+// The key file's binding checks: the machine fingerprint against a fixed vector, the verdict for every
+// state of file and machine, the file text's parse, the seal, and the load over two scratch folders. Run
+// once at boot, beside Load() (the harness), since the answer to "is this key file this machine's" is
+// needed before a session exists; a later call returns the first run's verdict silently.
 bool RunBindingSelftest();
 
 }  // namespace coop::net::peer_identity

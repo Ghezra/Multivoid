@@ -19,11 +19,12 @@ set(VOTVCOOP_UI_SOURCES
     src/ui/skin_thumbs.cpp
     src/ui/native_screen_picture_list.cpp
     src/ui/pause_players/pause_players.cpp
+    src/ui/pause_players/pause_players_arm.cpp
     src/ui/pause_players/pause_players_band.cpp
     src/ui/pause_players/pause_players_button.cpp
     src/ui/pause_players/pause_players_details.cpp
     src/ui/pause_players/pause_players_page.cpp
-    src/ui/pause_players/pause_players_right.cpp
+    src/ui/pause_players/pause_players_rights.cpp
     src/ui/pause_players/pause_players_status.cpp
     src/ui/pause_players/pause_players_model.cpp
     src/ui/pause_players/pause_players_pool.cpp
@@ -67,6 +68,7 @@ set(VOTVCOOP_UI_SOURCES
     src/ui/native_keys.cpp
     src/ui/window_filter.cpp
     src/ui/menu_key.cpp
+    src/ui/identity_notice.cpp
     src/ui/server_browser_filter.cpp
     src/ui/server_browser_tabs.cpp
     src/ui/server_browser_surface.cpp
@@ -77,6 +79,8 @@ set(VOTVCOOP_UI_SOURCES
     src/ui/open_in_windows.cpp
     src/ui/content_offer_dialog.cpp
     src/ui/settings_check_dialog.cpp
+    src/ui/data_folder_dialog.cpp
+    src/ui/rights_seal_dialog.cpp
     src/ui/end_reason_dialog.cpp
     src/ui/join_cover.cpp
     src/ui/nameplate_widget.cpp

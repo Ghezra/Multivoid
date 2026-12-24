@@ -3,6 +3,8 @@
 #include "coop/props/container_act_host.h"
 #include "coop/props/container_act_host_internal.h"
 
+#include "coop/config/config.h"
+#include "coop/config/config_registry.h"
 #include "coop/element/registry.h"
 #include "coop/items/item_contents.h"
 #include "coop/net/blob_chunks.h"
@@ -50,10 +52,10 @@ using coop::net::ReliableKind;
 // request is only counted: nothing is sent to a link that cannot take it.
 constexpr size_t kCap = 2;
 // A sender's acts at once and per second. A player emptying or filling a container clicks several items a second, and
-// the old 4 at once and 2 a second slowed every act past the first second to one per 500 ms (issue 45); the queue's cap,
-// one held act per player and the client's one pending act still bound what a sender costs. 12 a second is a very fast
-// click, kept up.
+// the old 4 at once and 2 a second slowed every act past the first second to one per 500 ms (Ghezra/Multivoid issue 45); the queue's
+// cap, one held act per player and this bucket bound what a sender costs. 12 a second is a very fast click, kept up.
 constexpr coop::net::IntentBudget kBudget{16.0f, 12.0f};
+constexpr coop::net::IntentBudget kOldBudget{4.0f, 2.0f};   // the red container_act_old_pace: the pace before that
 constexpr uint64_t kSecondMs = 1000;
 constexpr uint64_t kOwedErrorEveryMs = 60000;
 constexpr std::chrono::seconds kAssemblyTtl{10};
@@ -103,6 +105,7 @@ struct VerdictCount {
     uint32_t gones = 0;
 };
 bool g_holdReplies = false;
+EquipFamily g_equip{};
 bool g_noEscrow = false;
 int g_insertNotReady = 0;   // dev: 1 a put's insert (Source::Wire) answers NotReady; 2 a restore (Source::Host) too
 std::vector<QueuedReply> g_queuedReplies;
@@ -127,22 +130,6 @@ namespace detail {
 
 void Bump(Tally t) { ++g_tally[static_cast<int>(t)]; }
 void NoteRefusal(uint8_t slot, const char* why) { g_refusals.Note(slot, why, Now()); }
-
-}  // namespace detail
-
-namespace {
-
-const char* FamilyName(uint8_t family) {
-    switch (static_cast<ContainerActFamily>(family)) {
-        case ContainerActFamily::Take:      return "take";
-        case ContainerActFamily::PutRecord: return "put-record";
-    }
-    return "unknown";
-}
-
-}  // namespace
-
-namespace detail {
 
 // An owed put the host gives up: named, counted, and the host's truth of the container goes back to its sender.
 void GiveUp(const cas::Hold& h, const char* why, const char* cause) {
@@ -192,9 +179,7 @@ void Restore(cas::Hold h, const char* why) { Place(std::move(h), why, cre::Sourc
 // The container is free of a hold for the overlap puts that waited on it, unless an escrow restore on it is still owed:
 // the room that restore needs is not a put's to fill. The owed write that lands frees it then (RetryOwed).
 void Freed(uint32_t eid) {
-    for (const Owed& o : g_restoreOwed)
-        if (o.hold.eid == eid) return;
-    overlap::OnContainerFree(eid);
+    if (!OwesRestore(eid)) overlap::OnContainerFree(eid);
 }
 
 // The one place a hold's end is acted on, whatever ended it: an escrow's record is restored; a reservation is released
@@ -297,10 +282,13 @@ void SendTruth(uint8_t slot, uint32_t eid) { coop::props::container_truth::SendT
 void ReadInputs(uint8_t slot, const caw::Request& q, internal::Inputs& in, uint16_t& foundIndex) {
     in.worldReady = g_session->IsSlotWorldReady(slot);
     if (!in.worldReady) return;
-    in.served = q.family == static_cast<uint8_t>(ContainerActFamily::Take) ||
-                q.family == static_cast<uint8_t>(ContainerActFamily::PutRecord);
+    const bool equip = q.family == static_cast<uint8_t>(ContainerActFamily::Equip);
+    in.served = equip ? g_equip.judged != nullptr
+                      : q.family == static_cast<uint8_t>(ContainerActFamily::Take) ||
+                            q.family == static_cast<uint8_t>(ContainerActFamily::PutRecord);
     if (!in.served) return;
-    in.holdsWait = cas::Live().WaitsOnHolds(q.family != static_cast<uint8_t>(ContainerActFamily::Take), q.eid, slot);
+    in.holdsWait = equip ? g_equip.waits(q.eid)
+                         : cas::Live().WaitsOnHolds(q.family != static_cast<uint8_t>(ContainerActFamily::Take), q.eid, slot);
     if (in.holdsWait) return;
     in.reach = cr::Judge(*g_session, slot, q.eid).reach;
     if (in.reach == cr::Reach::NoBody) return;
@@ -310,6 +298,7 @@ void ReadInputs(uint8_t slot, const caw::Request& q, internal::Inputs& in, uint1
         default:                        in.container = internal::Container::Gone; break;
     }
     if (in.container != internal::Container::Ready || in.reach == cr::Reach::Unreachable) return;
+    if (equip) in.found = g_equip.isPack(q.eid);
     if (q.family != static_cast<uint8_t>(ContainerActFamily::Take)) return;
     // Past Probe the only failure of the read is Unreadable, a count over the cap: permanent, so the record is gone.
     std::vector<SR::SaveRecord> recs;
@@ -348,7 +337,11 @@ coop::net::Served WaitOrEnd(uint8_t slot, const Queued& item, const char* cause)
         return coop::net::Served::Wait;
     }
     Bump(Tally::WaitExpired);
-    Answer(slot, ReplyOf(internal::Verdict::Gone, item.req.id));
+    // A pack that was waited on still stands, and its late refusal is read out: it is not gone.
+    coop::net::ContainerActReplyPayload reply = ReplyOf(internal::Verdict::Gone, item.req.id);
+    if (item.req.family == static_cast<uint8_t>(ContainerActFamily::Equip))
+        reply.reason = static_cast<uint8_t>(ContainerActReason::NotNow);
+    Answer(slot, reply);
     g_refusals.Note(slot, "wait expired", Now());
     UE_LOGI("container_act: slot=%u id=%u eid=%u %s -> wait expired after %llu ms: %s", static_cast<unsigned>(slot),
             static_cast<unsigned>(item.req.id), static_cast<unsigned>(item.req.eid), FamilyName(item.req.family),
@@ -414,6 +407,7 @@ std::optional<coop::net::Served> GrantTake(uint8_t slot, const Queued& item, con
 coop::net::Served ServeHead(uint8_t slot, const Queued& item) {
     const caw::Request& q = item.req;
     const bool put = q.family == static_cast<uint8_t>(ContainerActFamily::PutRecord);
+    const bool equip = q.family == static_cast<uint8_t>(ContainerActFamily::Equip);
     // A put that waits is judged again no sooner than kPutRejudgeMs: its reads are many. The bound still ends it.
     if (put && coop::net::NowMs() < item.nextJudgeMs && !internal::WaitExpired(item.queuedMs, coop::net::NowMs()))
         return coop::net::Served::Wait;
@@ -437,7 +431,7 @@ coop::net::Served ServeHead(uint8_t slot, const Queued& item) {
     }
     if (put) detail::NoteDecided(slot, q.id, q.eid, v, pin);
 
-    if (v == internal::Verdict::Grant) {
+    if (v == internal::Verdict::Grant && !equip) {   // an equip opens no hold: its step runs at the reply below
         const std::optional<coop::net::Served> early =
             put ? GrantPut(slot, q) : GrantTake(slot, item, in, foundIndex, v);
         if (early) {
@@ -448,7 +442,8 @@ coop::net::Served ServeHead(uint8_t slot, const Queued& item) {
     if (refusal != Tally::kCount) Bump(refusal);
 
     NoteWaited(slot, item);
-    const coop::net::ContainerActReplyPayload reply = ReplyOf(v, q.id);
+    coop::net::ContainerActReplyPayload reply = ReplyOf(v, q.id);
+    if (equip && g_equip.judged && g_equip.judged(slot, q.eid, reply)) v = internal::Verdict::Refused;
     bool sent = true;
     if (v == internal::Verdict::Grant && g_holdReplies) g_queuedReplies.push_back(QueuedReply{slot, reply});
     else sent = Answer(slot, reply);
@@ -538,12 +533,19 @@ void Install(coop::net::Session* session) {
     overlap::Install(session);
 }
 
+void SetEquipFamily(const EquipFamily& family) { g_equip = family; }
+
+bool OwesRestore(uint32_t eid) {
+    return std::any_of(g_restoreOwed.begin(), g_restoreOwed.end(), [eid](const Owed& o) { return o.hold.eid == eid; });
+}
+
 void Tick() {
     if (!IsHost()) return;
     UE_ASSERT_GAME_THREAD("container_act_host::Tick");
     overlap::Tick();
+    static const bool s_oldPace = coop::config::ResolveFlag(coop::config_registry::rows::container_act_old_pace);
     for (uint8_t slot = 1; slot < coop::net::kMaxPeers; ++slot) {
-        g_slots[slot].queue.Serve(kBudget, coop::net::NowMs,
+        g_slots[slot].queue.Serve(s_oldPace ? kOldBudget : kBudget, coop::net::NowMs,
                                   [&](const Queued& q) { return ServeHead(slot, q); });
     }
     g_refusals.Flush(Now());
@@ -765,6 +767,7 @@ void ReleaseReplies() {
 
 void NoEscrow(bool on) { g_noEscrow = on; }
 void InsertNotReady(int mode) { g_insertNotReady = mode; }
+uint32_t BudgetHeld(uint8_t slot) { return slot < coop::net::kMaxPeers ? g_slots[slot].queue.Held() : 0; }
 
 bool FirstEscrow(uint32_t eid, uint64_t& hash) {
     for (int slot = 1; slot < coop::net::kMaxPeers; ++slot) {

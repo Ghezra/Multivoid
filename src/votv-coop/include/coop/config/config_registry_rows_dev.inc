@@ -67,8 +67,10 @@ CFG_FLAG(meadow_selftest, "meadow_selftest", "dev", false, "VOTVCOOP_MEADOW_SELF
     "Autonomous selftest: the laptop signal database lane, every writer on the host and a client's row.")
 CFG_FLAG(lid_drill, "lid_drill", "dev", false, "VOTVCOOP_LID_DRILL",
     "Autonomous drill: the portable PC's lid, opened on the host and closed on the client.")
-CFG_FLAG(laptop_power_drill, "laptop_power_drill", "dev", false, "VOTVCOOP_LAPTOP_POWER_DRILL",
-    "Autonomous drill: the stationary laptop's power, pressed on each peer; a replay must not come back as an edge.")
+CFG_FLAG(laptop_power_measure, "laptop_power_measure", "dev", false, "VOTVCOOP_LAPTOP_POWER_MEASURE",
+    "Measure (BOTH peers, one client): the base computer's power chain. Each peer logs every followed entry of its "
+    "graph; the host presses it on and off, reads the graph's idle call rate, and throws the light breaker in each "
+    "delay of a boot. Lines tagged laptop-power-measure:; the host's verdict line carries the readings.")
 CFG_FLAG(selftest_break_runtime_layer, "selftest_break_runtime_layer", "dev", false, "VOTVCOOP_SELFTEST_BREAK_RUNTIME_LAYER",
     "Red arm of the runtime-layer selftest: its first SetValue is skipped, so every check that reads the value it would have set must fail.")
 CFG_FLAG(selftest_break_quoting, "selftest_break_quoting", "dev", false, "VOTVCOOP_SELFTEST_BREAK_QUOTING",
@@ -286,6 +288,12 @@ CFG_FLAG(pile_delta_probe, "pile_delta_probe", "dev", false, nullptr,
     "Diagnostic probe: trash pile delta events.")
 CFG_FLAG(garbage_pickup_probe, "garbage_pickup_probe", "dev", false, nullptr,
     "Diagnostic probe: garbage pickup path.")
+CFG_FLAG(garbage_rejoin_drill, "garbage_rejoin_drill", "dev", false, "VOTVCOOP_GARBAGE_REJOIN_DRILL",
+    "Drill (BOTH peers; run with mp.py --rehost): the client keeps its process across the host's restart, and in the second "
+    "world a garbage container's ReceiveTick must still be cancelled (red: garbage_match_pointer).")
+CFG_FLAG(garbage_match_pointer, "garbage_match_pointer", "dev", false, "VOTVCOOP_GARBAGE_MATCH_POINTER",
+    "Red arm for the garbage rejoin drill (CLIENT): the garbage container is known by its class's pointer as the install "
+    "found it, so after a second join its body runs again.")
 CFG_FLAG(world_actor_trace, "world_actor_trace", "dev", false, nullptr,
     "Diagnostic trace: the client-side world-actor mirror drive, once a second per mirror. Costs "
     "two extra location reads per mirror per second while on.")
@@ -458,7 +466,7 @@ CFG_FLAG(log_drill, "log_drill", "dev", false, "VOTVCOOP_LOG_DRILL",
 CFG_STRING(throw_drill, "throw_drill", "dev", "", "VOTVCOOP_THROW_DRILL", false,
     "Drill (BOTH peers): a container a client throws keeps its contents on the host. run -- the host fills a backpack "
     "before the client's puppet, the client throws it, the host's copy must match; fish -- the same with a fishing "
-    "crate, which stocks itself when born; red and gone -- with "
+    "crate, which stocks itself when born (its red: container_birth_stock=1 on the host); red and gone -- with "
     "container_birth_skip_slice=1 on the client, the copy stays empty (red) or the host kicks the thrower (gone). "
     "The host's DONE line ends it.")
 CFG_FLAG(award_share_off, "award_share_off", "dev", false, "VOTVCOOP_AWARD_SHARE_OFF",
@@ -493,9 +501,10 @@ CFG_FLAG(nail_guard_off, "nail_guard_off", "dev", false, "VOTVCOOP_NAIL_GUARD_OF
 CFG_FLAG(nail_ask_old, "nail_ask_old", "dev", false, "VOTVCOOP_NAIL_ASK_OLD",
     "Developer red: a client's own nail is destroyed with its drop, so a loose nail lands beside the host's, and the host "
     "destroys a nail stuck in one surface (entity_probe nailhammer's red).")
-CFG_FLAG(power_click_off, "power_click_off", "dev", false, "VOTVCOOP_POWER_CLICK_OFF",
-    "Developer red: the host judges a breaker page press only by where its presser stands when the page's wait ends, so one "
-    "who left the PC is refused (entity_probe breakeraway's red).")
+CFG_FLAG(container_birth_stock, "container_birth_stock", "dev", false, "VOTVCOOP_CONTAINER_BIRTH_STOCK",
+    "Developer red of the throw drill's fish mode (the HOST): never set. The host's copy of a container a client throws keeps its "
+    "own loot, as before Ghezra/Multivoid issue #84, so a fishing crate stocks itself on every throw and the copy holds more "
+    "records than the thrower's.")
 CFG_FLAG(container_birth_skip_slice, "container_birth_skip_slice", "dev", false, "VOTVCOOP_CONTAINER_BIRTH_SKIP_SLICE",
     "Developer: a container this client throws sends no contents slice (the throw drill's red and gone).")
 CFG_STRING(fall_drill, "fall_drill", "dev", "", "VOTVCOOP_FALL_DRILL", false,
@@ -960,9 +969,6 @@ CFG_STRING(ghost_birth_drill, "ghost_birth_drill", "dev", "", "VOTVCOOP_GHOST_BI
     "trigger, refused on the client while the host's runs), rune and waterrune (the host's rock into a rune box). "
     "poo_red and tpchamber_red leave their fix out and must FAIL. The host says `rig: VERDICT ghost-birth`: PASS when "
     "the birth reached the host and no ghost stayed, FAIL when one did. Lines tagged [GHOST-BIRTH].")
-CFG_FLAG(child_prop_break_off, "child_prop_break_off", "dev", false, "VOTVCOOP_CHILD_PROP_BREAK_OFF",
-    "Never set in a shipped run: coop/props/child_prop_break sends nothing, so a child prop the host breaks (a bunkhouse "
-    "door) stays on every client (the break-birth drill's door red).")
 CFG_FLAG(prop_act_parked_off, "prop_act_parked_off", "dev", false, "VOTVCOOP_PROP_ACT_PARKED_OFF",
     "Never set in a shipped run: prop_act's fit census counts a host copy parked under a client's row as not driven, so "
     "that client's own take of it is refused as fit_physics (the break-birth drill's vacuum red).")

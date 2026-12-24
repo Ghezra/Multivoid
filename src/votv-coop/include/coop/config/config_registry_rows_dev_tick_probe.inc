@@ -1,0 +1,24 @@
+// coop/config/config_registry_rows_dev_tick_probe.inc -- the [dev] rows of the tick probe (coop/dev/tick_probe.h).
+// Included by config_registry_rows_dev_siblings.inc at its end. The entry forms are config_registry_rows.inc's.
+
+CFG_FLAG(tick_probe, "tick_probe", "dev", false, "VOTVCOOP_TICK_PROBE",
+    "Probe (any peer, changes nothing of the mod): reads before and after each tick of the game's world and logs one "
+    "'tick-probe:' line a second: ticks by menu, gameplay or other world, frames presented, the mod's frames inside a "
+    "tick and between two, session ticks, the longest gap between ticks, and how the first other player's body moved "
+    "from tick to tick; the class tests answered before their class was listed; 'tick-probe: SUMMARY' lines at a session's end and at the "
+    "quit to the menu. Says 'rig: VERDICT tick-probe PASS' after 60 "
+    "seconds of gameplay lines (75 with tick_probe_minimize), FAIL when the detour is refused.")
+CFG_INT(tick_probe_fps, "tick_probe_fps", "dev", 0, 0, 1000, "VOTVCOOP_TICK_PROBE_FPS",
+    "With tick_probe: in gameplay r.VSync 0 and t.MaxFPS <n> are held. 0 leaves the cap as it is.")
+CFG_FLAG(tick_probe_minimize, "tick_probe_minimize", "dev", false, "VOTVCOOP_TICK_PROBE_MINIMIZE",
+    "With tick_probe: 20 s after the world is ready the game's window is minimized for 6 s without taking the focus, "
+    "once, each edge logged.")
+CFG_FLAG(tick_probe_walk, "tick_probe_walk", "dev", false, "VOTVCOOP_TICK_PROBE_WALK",
+    "With tick_probe: only the seconds in which the other player's body moves count to the verdict, so the run lasts until a "
+    "minute of walking is measured.")
+CFG_INT(tick_probe_turn, "tick_probe_turn", "dev", 0, 0, 720, "VOTVCOOP_TICK_PROBE_TURN",
+    "With tick_probe, on a peer that sees another: its view's yaw sweeps at <n> degrees a second, 40 degrees each side "
+    "of the bearing to the other player's head, and before each world tick every shown name plate's last written place is "
+    "set beside the head projected again (frames in which the head moved on the screen). Only seconds with such a frame "
+    "then count to the verdict, which takes 20 of them; 15 s beside another player with no plate in view are INVALID. "
+    "0 is off.")

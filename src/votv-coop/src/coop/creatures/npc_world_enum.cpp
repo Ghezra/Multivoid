@@ -21,7 +21,6 @@
 #include "coop/net/protocol.h"
 #include "coop/net/session.h"
 #include "coop/creatures/kerfur_entity.h"  // reserve the stable kerfur id when a kerfur NPC is registered
-#include "coop/creatures/geom_octa_sync.h"  // OnNpcSpawnSent: the Octa's events follow its spawn's send
 #include "coop/creatures/npc_sync.h"
 #include "coop/world/madness_sync.h"  // the madness master's guns, per player
 #include "coop/creatures/erie_hunt_sync.h"  // the Erie zone's plush ends its rise
@@ -141,10 +140,10 @@ coop::element::ElementId EnrollUntrackedNpcActor(void* obj, const std::wstring& 
                     logTag, p.elementId);
         }
     }
-    // The Geom Octa's lane sends none of its events before the spawn's send. When no peer was world-ready nothing was
+    // A lane that says more of a creature sends nothing before its spawn. When no peer was world-ready nothing was
     // sent, and the join's snapshot carries the spawn instead.
-    coop::geom_octa_sync::OnNpcSpawnSent(static_cast<uint32_t>(eid), obj, el->GetTypeName().data(),
-                                         el->GetTypeName().size(), spawnSent, -1);
+    coop::npc_sync::NotifyHostNpcSpawnSent(static_cast<uint32_t>(eid), obj, el->GetTypeName().data(),
+                                           el->GetTypeName().size(), spawnSent, -1);
     return eid;
 }
 
@@ -639,6 +638,13 @@ void DrainClientEnds() {
 size_t PendingExSpawnCount() {
     std::lock_guard<std::mutex> lk(g_pendingMx);
     return g_pendingExSpawns.size();
+}
+
+bool BirthWaits(void* actor) {
+    std::lock_guard<std::mutex> lk(g_pendingMx);
+    for (const PendingExSpawn& e : g_pendingExSpawns)
+        if (e.actor == actor) return R::IsLiveByIndex(actor, e.internalIdx);
+    return false;
 }
 
 void ClearPendingExSpawns() {

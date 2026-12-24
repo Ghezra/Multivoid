@@ -7,6 +7,7 @@
 #include "coop/commands/moderation_commands.h"
 
 #include "coop/commands/command_dispatcher.h"
+#include "coop/moderation/bring_limit.h"
 #include "moderation_command_parts.h"
 
 #include <cstdint>
@@ -31,10 +32,12 @@ std::string ReasonOrDefault(const std::string& reason, const char* fallback) {
 Handler KickHandler(const Ports& p) {
     return [p](Context& ctx) {
         if (!p.hosted()) { ctx.Reply(kNoSession); return; }
+        std::string by;
+        if (!MakerOf(ctx, &by)) return;
         const PlayerView* v = TargetView(ctx, 0);
         if (v == nullptr) { ctx.Reply("Could not find that player."); return; }
         const std::string reason = ReasonText(ctx, 1);
-        const ModResult r = p.kick(TokenOf(*v), reason.c_str());
+        const ModResult r = p.kick(TokenOf(*v), reason.c_str(), by.c_str());
         switch (r) {
             case ModResult::Done:
                 ctx.Reply("Kicked " + v->nick + ".");
@@ -54,12 +57,14 @@ Handler KickHandler(const Ports& p) {
 Handler BanHandler(const Ports& p, bool byAddress) {
     return [p, byAddress](Context& ctx) {
         if (!p.hosted()) { ctx.Reply(kNoSession); return; }
+        std::string by;
+        if (!MakerOf(ctx, &by)) return;
         const TargetResult& t = ctx.targets[0];
         const std::string reason = ReasonText(ctx, 1);
         if (t.offline) {
             const std::string recorded = p.recordNick(t.offlineId);
             const std::string who = recorded.empty() ? ShortId(t.offlineId) : recorded;
-            const ModResult r = p.banOffline(t.offlineId.c_str(), reason.c_str(), byAddress);
+            const ModResult r = p.banOffline(t.offlineId.c_str(), reason.c_str(), byAddress, by.c_str());
             switch (r) {
                 case ModResult::Done:
                     ctx.Reply("Banned " + who + " (offline).");
@@ -68,6 +73,7 @@ Handler BanHandler(const Ports& p, bool byAddress) {
                            std::string(byAddress ? "/ban " : "/banid ") + t.offlineId + " " +
                                ReasonOrDefault(reason, coop::moderation::kBanDefaultReason));
                     break;
+                case ModResult::HostsRecord: ctx.Reply(kHostsRecord); break;
                 case ModResult::NoSession: ctx.Reply(kNoSession); break;
                 default: ctx.Reply(Unmapped("ban", who, r)); break;
             }
@@ -75,7 +81,7 @@ Handler BanHandler(const Ports& p, bool byAddress) {
         }
         const PlayerView* v = TargetView(ctx, 0);
         if (v == nullptr) { ctx.Reply("Could not find that player."); return; }
-        const ModResult r = p.ban(TokenOf(*v), reason.c_str(), byAddress);
+        const ModResult r = p.ban(TokenOf(*v), reason.c_str(), byAddress, by.c_str());
         switch (r) {
             case ModResult::Done:
                 ctx.Reply("Banned " + v->nick + " (" + ShortId(v->playerId) + ").");
@@ -86,6 +92,7 @@ Handler BanHandler(const Ports& p, bool byAddress) {
                 break;
             case ModResult::NoId: ctx.Reply(v->nick + "'s identity is not proved yet."); break;
             case ModResult::Gone: ctx.Reply(v->nick + " already left."); break;
+            case ModResult::HostsRecord: ctx.Reply(kHostsRecord); break;
             case ModResult::NoSession: ctx.Reply(kNoSession); break;
             default: ctx.Reply(Unmapped("ban", v->nick, r)); break;
         }
@@ -95,6 +102,8 @@ Handler BanHandler(const Ports& p, bool byAddress) {
 Handler UnbanHandler(const Ports& p) {
     return [p](Context& ctx) {
         if (!p.hosted()) { ctx.Reply(kNoSession); return; }
+        std::string by;
+        if (!MakerOf(ctx, &by)) return;
         std::string word = ctx.texts[0];
         for (char& c : word)
             if (c >= 'A' && c <= 'Z') c = static_cast<char>(c + ('a' - 'A'));
@@ -106,13 +115,14 @@ Handler UnbanHandler(const Ports& p) {
             return;
         }
         const std::string id8 = ShortId(ids[0]);
-        const ModResult r = p.unban(ids[0].c_str());
+        const ModResult r = p.unban(ids[0].c_str(), by.c_str());
         switch (r) {
             case ModResult::Done:
                 ctx.Reply("Unbanned " + id8 + ".");
                 Record(p.log, ctx, ids[0], std::string(), "/unban " + ids[0]);
                 break;
             case ModResult::NotBanned: ctx.Reply(id8 + " is not banned."); break;
+            case ModResult::HostsRecord: ctx.Reply(kHostsRecord); break;
             case ModResult::NoSession: ctx.Reply(kNoSession); break;
             default: ctx.Reply(Unmapped("unban", id8, r)); break;
         }
@@ -155,20 +165,31 @@ Handler TpHandler(const Ports& p) {
 }
 
 // /tphere: the player named comes to the caller. They are told who brought them, and every other player reads of it,
-// as anyone moved by another is never moved silently.
+// as anyone moved by another is never moved silently. A guest's place is the guest's own claim, so the verb judges it.
 Handler TphereHandler(const Ports& p) {
     return [p](Context& ctx) {
         if (!p.hosted()) { ctx.Reply(kNoSession); return; }
         const PlayerView *v = nullptr, *caller = nullptr;
         if (!TeleportPair(ctx, &v, &caller)) return;
-        const ModResult r = p.teleport(EndOf(*v), EndOf(*caller));
+        const bool limited = !ctx.caller.isOperator && p.now != nullptr;
+        const long long now = limited ? p.now() : 0;
+        const long long ago = limited ? mod::bring_limit::TooSoon(v->playerId, now) : -1;
+        if (ago >= 0) {
+            ctx.Reply(v->nick + " was brought to somebody " + std::to_string(ago) + " s ago. Wait " +
+                      std::to_string(mod::bring_limit::kGapSeconds - ago) + " s.");
+            return;
+        }
+        coop::moderation::TeleportEnd to = EndOf(*caller);
+        to.guestsClaim = !ctx.caller.isOperator;
+        const ModResult r = p.teleport(EndOf(*v), to);
         switch (r) {
             case ModResult::Done: {
+                if (limited) mod::bring_limit::Note(v->playerId, now);
                 ctx.Reply("Teleported " + v->nick + " to you.");
-                Caller to;
-                to.slot = v->slot;
-                to.generation = v->generation;
-                p.notify(to, caller->nick + " brought you to them.");
+                Caller moved;
+                moved.slot = v->slot;
+                moved.generation = v->generation;
+                p.notify(moved, caller->nick + " brought you to them.");
                 for (const PlayerView& other : ctx.players) {
                     if (other.slot == v->slot || other.slot == caller->slot) continue;
                     Caller also;
@@ -181,6 +202,8 @@ Handler TphereHandler(const Ports& p) {
             }
             case ModResult::Same: ctx.Reply(v->nick + " is already here."); break;
             case ModResult::Seated: ctx.Reply(v->nick + " is seated: they get out first."); break;
+            case ModResult::CallerSeated: ctx.Reply(std::string(kGetOutFirst)); break;
+            case ModResult::NoFirmGround: ctx.Reply(std::string(kNoFirmGround)); break;
             case ModResult::NoPosition: ctx.Reply(v->nick + " has no position yet."); break;
             case ModResult::Gone: ctx.Reply(v->nick + " already left."); break;
             case ModResult::NoSession: ctx.Reply(kNoSession); break;
@@ -208,8 +231,10 @@ Handler CremateHandler(const Ports& p) {
         mod::cremate::Order order;
         order.target = TokenOf(*v);
         order.targetNick = v->nick;
+        order.targetId = v->playerId;
         const PlayerView* callerView = ViewOf(ctx.players, ctx.caller.slot);
         order.callerNick = callerView != nullptr ? callerView->nick : std::string("The host");
+        order.byGuest = !ctx.caller.isOperator;
         order.caller = SeatOf(ctx.caller);
         order.stillMay = p.stillMay;
         // What the log keeps when the trip ends in the kick, where the kick command's own record is its command line.
@@ -225,6 +250,7 @@ Handler CremateHandler(const Ports& p) {
                 break;
             case Result::Gone: ctx.Reply(v->nick + " already left."); break;
             case Result::NoSession: ctx.Reply(kNoSession); break;
+            case Result::Joining: ctx.Reply(v->nick + " is still joining."); break;
             case Result::NotAlive: ctx.Reply(v->nick + " is not alive."); break;
             case Result::Busy: ctx.Reply(v->nick + " is already on the way to the crematorium."); break;
             case Result::NoCremator: ctx.Reply("No crematorium is loaded."); break;

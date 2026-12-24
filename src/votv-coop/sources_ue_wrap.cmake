@@ -36,7 +36,8 @@ set(VOTVCOOP_SOURCES_UE_WRAP_1
     src/ue_wrap/core/walk_census.cpp
     src/ue_wrap/core/pe_detour.cpp
     src/ue_wrap/core/pe_diag.cpp
-    src/ue_wrap/engine/spawn_gate.cpp
+    src/ue_wrap/core/world_tick.cpp
+    src/ue_wrap/core/late_class.cpp
     src/ue_wrap/engine/ui_menu.cpp
     src/ue_wrap/engine/actor_end_play.cpp
     src/ue_wrap/engine/vulkan_rhi.cpp
@@ -80,6 +81,7 @@ set(VOTVCOOP_SOURCES_UE_WRAP_2
     src/ue_wrap/engine/emitter_attach.cpp
     src/ue_wrap/devices/fun_gun.cpp
     src/ue_wrap/devices/rpg.cpp
+    src/ue_wrap/engine/creature_presenter.cpp
     src/ue_wrap/engine/engine_anim.cpp
     src/ue_wrap/engine/engine_procmesh.cpp
     src/ue_wrap/engine/engine_timeline.cpp
@@ -87,14 +89,18 @@ set(VOTVCOOP_SOURCES_UE_WRAP_2
     src/ue_wrap/engine/engine_hurt_flash.cpp
     src/ue_wrap/engine/input_settings.cpp
     src/ue_wrap/engine/screen_state.cpp
+    src/ue_wrap/engine/camera_fade.cpp
     src/ue_wrap/engine/engine_mainplayer.cpp
     src/ue_wrap/engine/engine_player_verbs.cpp
     src/ue_wrap/engine/scs_rig.cpp
     src/ue_wrap/engine/engine_playerragdoll.cpp
     src/ue_wrap/engine/engine_attach.cpp
     src/ue_wrap/engine/engine_physics_asset.cpp
+    src/ue_wrap/engine/static_mesh_asset.cpp
     src/ue_wrap/engine/engine_skel_physics.cpp
     src/ue_wrap/devices/door.cpp
+    src/ue_wrap/devices/asset_folder_scope.cpp
+    src/ue_wrap/devices/printed_model.cpp
     src/ue_wrap/devices/cord.cpp
     src/ue_wrap/devices/kitchen.cpp
     src/ue_wrap/devices/base_window.cpp

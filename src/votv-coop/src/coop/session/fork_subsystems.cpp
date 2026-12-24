@@ -43,6 +43,7 @@
 #include "coop/props/arir_gun_sync.h"  // an arir gun's beam is every player's, its hits the host's
 #include "coop/props/bucket_pour.h"  // a client's tipped bucket pours on the host
 #include "coop/interactables/laptop_parts.h"
+#include "coop/dev/laptop_part_drill.h"
 #include "coop/props/coast_grab.h"
 #include "coop/props/prop_rest_park.h"
 #include "coop/props/container_view_close.h"  // a view into a container ends where the player's reach does
@@ -97,6 +98,10 @@
 
 namespace coop::fork_subsystems {
 
+namespace {
+coop::net::Session* g_session = nullptr;  // the process's one Session, for the join replay
+}  // namespace
+
 void InstallLoadWatchers(coop::net::Session& session) {
     coop::erie_sync::Install(&session);  // a client's acts on the living Erie
     coop::zombie_sync::Install(&session);      // a zombie's skin and its rise from the ground
@@ -108,6 +113,7 @@ void InstallLoadWatchers(coop::net::Session& session) {
 }
 
 void Install(coop::net::Session& session) {
+    g_session = &session;
     coop::coast_grab::Install();     // a coasting prop's grab prelude
     coop::kerfur_camera::Install();  // the laptop's camera list's two writers
     coop::laptop_parts::Install();   // the laptop parts' pickupObject guard
@@ -145,7 +151,6 @@ void Install(coop::net::Session& session) {
     coop::furfur_sight::Install(&session);   // a client's sighting of the Furfur
     coop::velocity_stick::Install(&session);  // a thrown blade's stick, the host's
     coop::snowball_scale::Install(&session);  // a rolling snowball's size, the host's
-    coop::child_prop_break::Install(&session);  // a child prop the host broke goes everywhere
     coop::skullzone_sync::Install(&session);  // the skull ritual, the host's
     coop::argy_spawner::Install(&session);    // the argy ritual's spawner, for every player
     coop::church_state_sync::Install(&session);  // the angry church's anger and harvests
@@ -192,6 +197,7 @@ void DisconnectSlot(coop::net::Session& session, int slot) {
 }
 
 void ConnectReplayForSlot(int slot) {
+    if (g_session) coop::laptop_parts::SendJoinState(*g_session, slot);  // the laptop parts' holds and layout
     coop::zombie_sync::OnPeerWorldReady(slot);        // every zombie's skin, hidden flag and rise
     coop::funguy_sync::SendJoin(slot);                // every Mushroom Duende that has landed
     coop::hound_sync::OnPeerWorldReady(slot);         // every hound out of the ground
@@ -215,6 +221,8 @@ void Tick(coop::net::Session& session) {
     { PP::Scope _s{PP::Bucket::Interactable}; ue_wrap::ScopedWalkTimer _w{"sync:joint_sync"}; coop::joint_sync::Tick(); }
     { PP::Scope _s{PP::Bucket::Interactable}; ue_wrap::ScopedWalkTimer _w{"sync:wire_sync"}; coop::wire_sync::Tick(); }
     { PP::Scope _s{PP::Bucket::Interactable}; ue_wrap::ScopedWalkTimer _w{"sync:photo_sync"}; coop::photo_sync::Tick(); }
+    coop::laptop_parts::Tick(session);  // the laptop's case, screen and mouse: asks, holds and the host's layout
+    coop::dev::laptop_part_drill::Tick(session);
     coop::kerfur_color_sync::Tick();  // the picker's watches, a client's asks and the colours it parked
     coop::kerfur_convert::PaintGamerCopies();  // a client's gamer Omega copy gets the rainbow its own tick paints
     coop::battery_charger_sync::Tick();  // the host's rows of the chargers that changed, a client's parked rows

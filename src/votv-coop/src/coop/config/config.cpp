@@ -7,7 +7,7 @@
 
 #include "config_ini_read.h"
 #include "config_internal.h"
-#include "ue_wrap/core/paths.h"
+#include "coop/player_data/data_home.h"
 #include "coop/text/utf8_codec.h"
 #include "coop/config/config_registry.h"
 #include "coop/net/protocol.h"
@@ -92,10 +92,7 @@ static bool ParseIniLine(const std::string& line, std::string& key, std::string&
 // The scan verdict of the ini reader (config_ini_read.h); the enum lives in config_internal.h.
 using IniScan = internal::IniScan;
 
-static std::wstring IniPath() {
-    const std::wstring dir = ue_wrap::paths::ModDataDir();
-    return dir.empty() ? std::wstring{} : dir + L"\\multivoid.ini";
-}
+static std::wstring IniPath() { return coop::data_home::PathOf(coop::data_home::kIniUnit); }
 
 std::wstring SettingsFilePath() { return IniPath(); }
 
@@ -193,6 +190,62 @@ static bool EnumTokenMatch(const config_registry::Row* row, const std::string& v
     return false;
 }
 
+// Whether `word` is one of the '|'-separated `tokens`, exactly (both lower-case already).
+static bool InTokens(const char* tokens, const std::string& word) {
+    for (const char* t = tokens; t && *t;) {
+        const char* const bar = std::strchr(t, '|');
+        const size_t len = bar ? static_cast<size_t>(bar - t) : std::strlen(t);
+        if (word.size() == len && std::memcmp(word.data(), t, len) == 0) return true;
+        if (!bar) break;
+        t = bar + 1;
+    }
+    return false;
+}
+
+static std::string LowerTrimmed(const std::string& s) {
+    size_t b = 0, e = s.size();
+    while (b < e && std::isspace(static_cast<unsigned char>(s[b]))) ++b;
+    while (e > b && std::isspace(static_cast<unsigned char>(s[e - 1]))) --e;
+    std::string out = s.substr(b, e - b);
+    for (char& c : out) c = static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
+    return out;
+}
+
+bool internal::CanonicalWords(const config_registry::RowWords& words, const std::string& text, std::string& out) {
+    const std::string whole = LowerTrimmed(text);
+    if (InTokens(words.alone, whole)) {
+        out = whole;
+        return true;
+    }
+    std::vector<std::string> named;
+    for (size_t from = 0;;) {
+        const size_t comma = whole.find(',', from);
+        const std::string name = LowerTrimmed(whole.substr(from, comma == std::string::npos ? comma : comma - from));
+        if (!InTokens(words.list, name)) return false;
+        named.push_back(name);
+        if (comma == std::string::npos) break;
+        from = comma + 1;
+    }
+    // Each name once, in the order the row declares them.
+    std::string list;
+    for (const char* t = words.list; t && *t;) {
+        const char* const bar = std::strchr(t, '|');
+        const std::string word(t, bar ? static_cast<size_t>(bar - t) : std::strlen(t));
+        if (std::find(named.begin(), named.end(), word) != named.end()) list += (list.empty() ? "" : ",") + word;
+        if (!bar) break;
+        t = bar + 1;
+    }
+    out = list;
+    return true;
+}
+
+std::string internal::KeptText(const config_registry::Row* row, std::string text) {
+    std::string canonical;
+    if (const config_registry::RowWords* words = row ? config_registry::WordsOf(row) : nullptr)
+        if (CanonicalWords(*words, text, canonical)) return canonical;
+    return text;
+}
+
 // The one reader-equivalent validation (config.h), shared by the writer's refusal and the sweep:
 // a value the sweep flags is a value the read rejects, by construction.
 bool ValueValidForKey(const char* key, const std::string& rawValue, std::string* reasonOut) {
@@ -229,6 +282,15 @@ bool ValueValidForKey(const char* key, const std::string& rawValue, std::string*
             if (reasonOut) *reasonOut = std::string("not one of: ") + row->tokens;
             return false;
         }
+        case Kind::String:
+            // The text as the readers take it: a String value is not cut at a ';' once it is out of its layer.
+            if (const config_registry::RowWords* words = config_registry::WordsOf(row)) {
+                std::string canonical;
+                if (internal::CanonicalWords(*words, rawValue, canonical)) return true;
+                if (reasonOut) *reasonOut = std::string("not ") + words->alone + ", or a list of " + words->list;
+                return false;
+            }
+            return true;
         default:
             return true;
     }
@@ -390,11 +452,13 @@ bool PickRawLayered(const config_registry::Row* row, std::string& raw, bool* fro
     if (scanOut) *scanOut = IniScan::Ok;
     if (faultOut) *faultOut = IniFault::None;
     if (SessionLayerGet(row, raw)) return true;
+    // A result row has no layer under the session: nothing this install holds or says gives it a value.
+    if (config_registry::IsResultRow(row)) return false;
     if (RuntimeLayerGet(row, raw)) return true;
     if (row->envVar) {
         const std::string e = ReadEnv(row->envVar);
         if (!e.empty()) {
-            raw = e;
+            raw = KeptText(row, e);
             if (fromEnvOut) *fromEnvOut = true;
             return true;
         }
@@ -533,6 +597,8 @@ FailClosedRead ResolveFailClosed(const config_registry::FailClosedEnumRow& h, st
 std::string ResolveString(const config_registry::StringRow& h) {
     std::string raw;
     if (!internal::PickRawLayered(h.row, raw)) return h.row->defS;
+    // A row of declared words reads a text that is none of them as its default; the boot sweep says so.
+    if (config_registry::WordsOf(h.row) && !ValueValidForKey(h.row->key, raw, nullptr)) return h.row->defS;
     return raw;
 }
 
@@ -541,8 +607,6 @@ std::string BelowSessionText(const config_registry::Row& row) {
     internal::RawBelowSession(internal::LiveIniPath(), &row, raw);
     return raw;
 }
-
-std::string ResolveStringBelowSession(const config_registry::StringRow& h) { return BelowSessionText(*h.row); }
 
 // The answering layer's own text, not a canonical print: a client resolves the same bytes through
 // the same reader as the host, so the two agree on the value.

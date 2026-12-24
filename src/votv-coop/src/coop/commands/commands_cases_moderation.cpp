@@ -45,6 +45,7 @@ struct Rec {
     TeleportEnd subject, dest;  // what the teleport port received
     std::string id;
     std::string reason;
+    std::string by;  // the maker the verb received
     bool byAddress = false;
     std::vector<std::string> prefixIds;
     std::string prefixAsked;
@@ -65,20 +66,21 @@ struct Fakes {
         static Rec rec;
         return rec;
     }
-    static ModResult Kick(const PlayerToken& t, const char* reason) {
-        R().calls++; R().verb = "kick"; R().token = t; R().reason = reason;
+    static ModResult Kick(const PlayerToken& t, const char* reason, const char* by) {
+        R().calls++; R().verb = "kick"; R().token = t; R().reason = reason; R().by = by;
         return R().result;
     }
-    static ModResult Ban(const PlayerToken& t, const char* reason, bool byAddress) {
-        R().calls++; R().verb = "ban"; R().token = t; R().reason = reason; R().byAddress = byAddress;
+    static ModResult Ban(const PlayerToken& t, const char* reason, bool byAddress, const char* by) {
+        R().calls++; R().verb = "ban"; R().token = t; R().reason = reason; R().byAddress = byAddress; R().by = by;
         return R().result;
     }
-    static ModResult BanOffline(const char* id, const char* reason, bool byAddress) {
+    static ModResult BanOffline(const char* id, const char* reason, bool byAddress, const char* by) {
         R().calls++; R().verb = "banOffline"; R().id = id; R().reason = reason; R().byAddress = byAddress;
+        R().by = by;
         return R().result;
     }
-    static ModResult Unban(const char* id) {
-        R().calls++; R().verb = "unban"; R().id = id;
+    static ModResult Unban(const char* id, const char* by) {
+        R().calls++; R().verb = "unban"; R().id = id; R().by = by;
         return R().result;
     }
     static ModResult Teleport(const TeleportEnd& subject, const TeleportEnd& dest) {
@@ -91,7 +93,10 @@ struct Fakes {
         holder = R().holder;
         return R().cremateResult;
     }
-    static bool StillMay(const coop::moderation::cremate::ReplySeat&) { return true; }
+    static coop::moderation::cremate::TripStands StillMay(const coop::moderation::cremate::ReplySeat&,
+                                                          std::string_view) {
+        return coop::moderation::cremate::TripStands::Yes;
+    }
     static bool Hosted() { return R().hosted; }
     static bool CheatsOn() { return R().cheatsOn; }
     static std::vector<std::string> IdsWithPrefix(std::string_view prefix) {
@@ -147,6 +152,7 @@ bool DenyAll(const Caller&, std::string_view, bool) { return false; }
 // Only Dee holds a notify node.
 bool HoldsDee(std::string_view id, std::string_view, bool) { return id == Repeat("d", 32); }
 bool ExplicitNobody(std::string_view, std::string_view) { return false; }
+bool GuardedNobody(std::string_view) { return false; }
 bool ExplicitCy(std::string_view id, std::string_view) { return id == Repeat("c", 32); }
 
 Policy MakePolicy() {
@@ -154,6 +160,7 @@ Policy MakePolicy() {
     p.check = &AllowAll;
     p.holds = &HoldsDee;
     p.isExplicit = &ExplicitNobody;
+    p.guarded = &GuardedNobody;
     p.known = &Fakes<1>::Known;
     return p;
 }
@@ -212,6 +219,10 @@ void KickCases(Checker& check, const Registry& reg, const Caller& console, const
     {
         Caller stranger;
         stranger.slot = 9;
+        check(Said(Run<1>(reg, stranger, "kick Cy"), "Your identity is not proved yet.") && F::R().calls == 0 &&
+                  F::R().told.empty(),
+              "moderation: a guest with no proved id kicks nobody");
+        stranger.playerId = Repeat("e", 32);
         check(Said(Run<1>(reg, stranger, "kick Cy"), "Kicked Cy.") &&
                   F::R().told == std::vector<Told>{{3, "Someone kicked Cy"}, {0, "Someone kicked Cy"}},
               "moderation: a caller absent from the players is named Someone");
@@ -375,7 +386,7 @@ void TeleportCases(Checker& check, const Registry& reg, const Caller& console, c
         deny.check = &DenyAll;
         F::R() = Rec{};
         check(Refused(Dispatch(reg, bob, "tphere Dee", Seated(), deny),
-                      "You do not have permission for /tphere (multivoid.tphere).") &&
+                      "The host has not given you this: bring players to you.") &&
                   F::R().calls == 0,
               "moderation: /tphere is refused to a client without the node, before the verb");
     }
@@ -394,7 +405,7 @@ void CremateCases(Checker& check, const Registry& reg, const Caller& console, co
     check(Said(Run<1>(reg, console, "cremate Bob"), "Sending Bob to the crematorium.") &&
               F::R().verb == "cremate" && TokenIs(F::R().token, 1, 2, 7) && F::R().order.targetNick == "Bob" &&
               F::R().order.caller.slot == 0 && F::R().order.told.size() == 1 && F::R().order.told[0].slot == 3 &&
-              F::R().order.told[0].generation == 4,
+              F::R().order.told[0].generation == 4 && !F::R().order.byGuest,
           "moderation: /cremate hands the verb the target's token, its nick, the caller and the notify seats");
     check(F::R().order.stillMay == &F::StillMay, "moderation: /cremate hands the verb the check of its caller's right");
     check(F::R().told == std::vector<Told>{{3, "Host is sending Bob to the crematorium."}},
@@ -403,7 +414,8 @@ void CremateCases(Checker& check, const Registry& reg, const Caller& console, co
         // What the verb writes to the action log if the trip ends in the kick: the caller, the target, the command.
         Run<1>(reg, bob, "cremate Dee");
         const coop::permissions::Action& k = F::R().order.kickRecord;
-        check(F::R().order.callerNick == "Bob" && k.sourceName == "Bob" && k.targetType == "user" &&
+        check(F::R().order.callerNick == "Bob" && F::R().order.byGuest && k.sourceName == "Bob" &&
+                  k.targetType == "user" &&
                   k.targetId == Repeat("d", 32) && k.targetName == "Dee" &&
                   k.description == "/cremate " + Repeat("d", 32) + " (kicked)",
               "moderation: /cremate hands the verb its caller's nick and the action record of its kick");
@@ -424,6 +436,7 @@ void CremateCases(Checker& check, const Registry& reg, const Caller& console, co
     const struct { Result result; const char* reply; } refusals[] = {
         {Result::Gone, "Dee already left."},
         {Result::NoSession, "There is no hosted session."},
+        {Result::Joining, "Dee is still joining."},
         {Result::NotAlive, "Dee is not alive."},
         {Result::Busy, "Dee is already on the way to the crematorium."},
         {Result::NoCremator, "No crematorium is loaded."},
@@ -480,7 +493,7 @@ void TpCases(Checker& check, const Registry& reg, const Caller& console, const C
         deny.check = &DenyAll;
         F::R() = Rec{};
         check(Refused(Dispatch(reg, bob, "tp Dee", Seated(), deny),
-                      "You do not have permission for /tp (multivoid.tp).") &&
+                      "The host has not given you this: /tp.") &&
                   F::R().calls == 0,
               "moderation: /tp is refused to a client without the node, before the verb");
     }
@@ -592,7 +605,10 @@ void LogCases(Checker& check, const Registry& reg, const Caller& console, const 
         Caller stranger;
         stranger.slot = 9;
         Run<1>(reg, stranger, "kick Cy");
-        check(OneRecord(F::R().logged, "", "Someone", c, "Cy", "/kick " + c + " kicked by host"),
+        check(F::R().logged.empty(), "moderation action log: a guest with no proved id leaves no record of a kick");
+        stranger.playerId = Repeat("e", 32);
+        Run<1>(reg, stranger, "kick Cy");
+        check(OneRecord(F::R().logged, stranger.playerId, "Someone", c, "Cy", "/kick " + c + " kicked by host"),
               "moderation action log: a caller absent from the players is recorded as Someone");
     }
     {

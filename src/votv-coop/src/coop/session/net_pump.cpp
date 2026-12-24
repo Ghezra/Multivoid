@@ -46,6 +46,7 @@
 #include "coop/content_fetch/content_fetch.h"
 #include "coop/content_policy/host_list.h"
 #include "coop/custom_picture/custom_picture.h"
+#include "coop/printer_model/printer_model.h"
 #include "coop/object_content/content.h"  // the object-content lane
 #include "coop/session/subsystems.h"
 
@@ -178,9 +179,11 @@ bool g_fleeing = false;
 std::atomic<uint64_t> g_tornDownBegun{0};
 std::atomic<uint64_t> g_tornDownFinished{0};
 
-// `travel` is false when the game's own quit-to-menu transition is already in flight (a second
-// transition would load the menu twice); the rest of the tail is identical.
-void FleeToMainMenu(coop::net::Session& session, const char* why, bool travel = true) {
+// Who runs the travel, and to where. The game's own transition is already in flight in the last two: a second
+// one would load the menu twice, or replace the map the game is opening.
+enum class FleeTravel : uint8_t { Ours, GamesToMenu, GamesToMap };
+
+void FleeToMainMenu(coop::net::Session& session, const char* why, FleeTravel travel = FleeTravel::Ours) {
     if (g_fleeing) return;  // already travelling to the menu for this session
     g_fleeing = true;
     // The session ends first, then the travel: the network stops, then every coop state goes (MTA,
@@ -189,15 +192,21 @@ void FleeToMainMenu(coop::net::Session& session, const char* why, bool travel = 
     // queued runs against the dying world. Both are no-ops for a session already ended.
     session.Stop();
     TearDownSession(session, why);
+    if (travel == FleeTravel::GamesToMap) {
+        // No hold: only a ui_menu_C's tick lifts one, and the next map shows none until the player opens his
+        // pause menu, so the mod would sleep there up to the ceiling.
+        UE_LOGI("net: %s -- the game's own travel to another map is under way; session stopped", why);
+        return;
+    }
     // Hold the detour dormant over the teardown, resuming on the menu's first ui_menu_C::Tick;
     // kDeathMenuBypassMs is the ceiling (and the whole hold when ui_menu::TickFn() is null). At a
     // pause-menu decision the pause menu is a ui_menu_C too, so this lifts within a frame;
     // harmless, the session is already stopped.
     ue_wrap::game_thread::SetTransparentBypassUntil(ue_wrap::ui_menu::TickFn(),
                                                     kDeathMenuBypassMs);
-    if (!travel) {
-        UE_LOGI("net: %s -- native menu travel already in flight; session stopped + "
-                "held dormant (no second transition)", why);
+    if (travel == FleeTravel::GamesToMenu) {
+        UE_LOGI("net: %s -- the game's own travel is under way; session stopped + "
+                "held dormant (no transition of ours)", why);
         return;
     }
     if (ue_wrap::engine::ReturnToMainMenu()) {
@@ -267,8 +276,8 @@ bool IsFleeing() {
     return g_fleeing;
 }
 
-void FleeAfterNativeMenuTravel(coop::net::Session& session, const char* why) {
-    FleeToMainMenu(session, why, /*travel=*/false);
+void FleeAfterGameTravel(coop::net::Session& session, const char* why, bool toMenu) {
+    FleeToMainMenu(session, why, toMenu ? FleeTravel::GamesToMenu : FleeTravel::GamesToMap);
 }
 
 void LeaveToMainMenu(coop::net::Session& session, const char* why) {
@@ -350,7 +359,7 @@ void Tick(coop::net::Session& session) {
     // guard at the top covers everything below.
     UE_ASSERT_GAME_THREAD("net_pump::Tick (puppet drive + ElementDeleter::Flush)");
     // A session's tick: a stopped session has none. Its end is TearDownSession's, run by whoever stopped
-    // it, so a composite posted before a stop and run after it finds nothing to do here.
+    // it, so a frame run between a stop and that teardown finds nothing to do here.
     if (!session.running()) return;
     ++g_tickSerial;
     // Scope the Session for the ledger's teardown subscriber (g_tickSession); RAII, so an early
@@ -423,6 +432,7 @@ void Tick(coop::net::Session& session) {
     session.TickBulk();  // the bulk transfer: closed connections, the receiver's streams, the sender's pump
     coop::object_content::Tick();  // the picture lane: strikes, armed writes, the host's fan-out and send sets, a client's held copies
     coop::custom_picture::Tick();  // the custom pictures: the gate's repaints, the host's encodes
+    coop::printer_model::Tick(session);  // the printer's models: the worker's results, the rows still to send
     coop::content_fetch::Tick();  // the files asked for by hash: the asks, the host's streams, one product landing
     coop::content_policy::host_list::Tick(session);  // host: a joiner owed the word that every file is announced
     coop::net::fake_link_steps::Tick();  // the fake-link steps that came due

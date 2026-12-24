@@ -7,8 +7,10 @@
 #include "coop/element/element.h"
 #include "coop/element/registry.h"
 #include "coop/net/protocol.h"
+#include "coop/net/session.h"
 #include "coop/notice/hint_feed.h"
 #include "coop/props/container_break.h"
+#include "coop/props/prop_drive_stream.h"
 #include "coop/world/spawn_authority.h"
 
 #include "ue_wrap/actors/prop.h"
@@ -24,6 +26,7 @@
 #include "ue_wrap/engine/world_identity.h"
 #include "ue_wrap/facts/function_row.h"
 
+#include <atomic>
 #include <cstdint>
 #include <string>
 
@@ -33,30 +36,29 @@ namespace {
 namespace R  = ue_wrap::reflection;
 namespace sg = ue_wrap::script_gate;
 
-// The saw's own tick and the end of its cut, both script bodies of prop_hacksaw_C, and the prop's `broken` on every class
-// that declares it (the saw calls it on the prop it saws through a context object, inside its own graph).
+// The saw's own tick and the end of its cut, both script bodies of prop_hacksaw_C.
 UE_FACT_FN(kRowTick, "hacksaw_cut", L"prop_hacksaw_C", L"ReceiveTick", Declared);
 UE_FACT_FN(kRowComplete, "hacksaw_cut", L"prop_hacksaw_C", L"completeSaw", Declared);
-UE_FACT_FN(kRowBroken, "hacksaw_cut", nullptr, L"broken", AnyClass);
 UE_FACT_FN(kRowUse, "hacksaw_cut", L"prop_hacksaw_C", L"playerHandUse_LMB", Declared);
 constexpr int kTagTick     = 0x4853544B;   // 'HSTK'
 constexpr int kTagComplete = 0x48534344;   // 'HSCD'
-constexpr int kTagBroken   = 0x48534B42;   // 'HSKB'
 constexpr int kTagUse      = 0x48535553;   // 'HSUS'
 constexpr const char* kHintText = "Cannot saw this prop!";   // the Blueprint's own text for a prop it will not take
 
 // The one cut this client's saw has asked about: its prop's Key, and the saw (a slot and serial, never a bare pointer).
 struct Cut {
     bool active = false;
-    bool granted = false;
     std::wstring propKey;
-    ue_wrap::CachedObjRef saw, prop;   // the prop the saw was cutting when it asked
+    ue_wrap::CachedObjRef saw;
 };
 Cut g_cut;
+std::atomic<coop::net::Session*> g_session{nullptr};
+ue_wrap::CachedObjRef g_goneSaw;   // the saw whose dead target was already said
+uint32_t g_goneCancels = 0;
 R::InstanceOffset g_sawingPropOff{L"sawingProp"};
 uint32_t g_world = 0;
-uint32_t g_asked = 0, g_granted = 0, g_refused = 0, g_completed = 0, g_brokenCancelled = 0, g_strayAnswers = 0;
-uint32_t g_tickCalls = 0, g_tickCancels = 0, g_withdrawn = 0;
+uint32_t g_asked = 0, g_done = 0, g_refused = 0, g_strayAnswers = 0;
+uint32_t g_tickCalls = 0, g_tickCancels = 0;
 
 std::wstring KeyOf(void* a) {
     std::wstring key = ue_wrap::prop::GetInteractableKeyString(a);
@@ -66,6 +68,12 @@ std::wstring KeyOf(void* a) {
 
 bool OnActiveClient() { return coop::spawn_authority::IsActiveClientSession(); }
 
+// A world another player is in: on a client the host's, on a host one with a guest. A host alone is the single-player game.
+bool SharedSession() {
+    coop::net::Session* s = g_session.load(std::memory_order_acquire);
+    return s && s->connected();
+}
+
 // The game's own answer for a cut it will not make: its hint, then the saw's own end of the cut, which clears its tick,
 // its target, its timer, its bar and its widget, so the saw rests and nothing asks again.
 void AnswerRefusal(void* saw) {
@@ -73,19 +81,9 @@ void AnswerRefusal(void* saw) {
     ue_wrap::component_calls::CallParamlessNamed(saw, L"completeSaw");
 }
 
-// A grant the host holds for a cut this saw will not finish is handed back (container_break op 4): the host's record of it
-// ends with the cut, not with a destroy that never comes, so another saw can be granted the prop and a later destroy of it
-// is not broken first. A saw's own session end needs none: the host ends the record when the slot leaves.
-void WithdrawGrant(const std::wstring& propKey, const char* why) {
-    ++g_withdrawn;
-    const bool queued = coop::props::container_break::WithdrawSaw(propKey);
-    UE_LOGI("hacksaw_cut: the granted cut of '%ls' ended without its destroy (%s) -- withdrawn from the host%s (#%u)",
-            propKey.c_str(), why, queued ? "" : " (the queue is full: not sent)", g_withdrawn);
-}
-
 float ReadFloat(const uint8_t* at) { return *reinterpret_cast<const float*>(at); }
 
-// The four watches stand together: a Declared row is judged when its class loads and can turn dead after Install, and a
+// The three watches stand together: a Declared row is judged when its class loads and can turn dead after Install, and a
 // cancel with no POST left to end its latch would hold the saw for good, so the cancels read this at each tick they would make.
 bool AllWatchesLive();
 
@@ -93,10 +91,7 @@ bool AllWatchesLive();
 // `time`, added to `complete`, compared with 1, each step in float32), so a tick this reads as completing is one the body
 // would complete; the drill's host-born spill and its client-born count say when it is not.
 sg::Verdict TickVerdict(const sg::Call& c) {
-    if (!c.object || !c.locals || !OnActiveClient()) return sg::Verdict::Run;
-    // The drill's red: the cut runs on this copy and asks the host nothing.
-    static const bool s_off = coop::config::ResolveFlag(coop::config_registry::rows::hacksaw_request_off);
-    if (s_off) return sg::Verdict::Run;
+    if (!c.object || !c.locals) return sg::Verdict::Run;
     static R::InstanceOffset s_complete{L"complete"}, s_time{L"time"};
     static R::ParamOffset s_dt{L"DeltaSeconds"};
     const int32_t oProp = g_sawingPropOff.Of(c.object), oComplete = s_complete.Of(c.object), oTime = s_time.Of(c.object),
@@ -104,10 +99,27 @@ sg::Verdict TickVerdict(const sg::Call& c) {
     if (oProp < 0 || oComplete < 0 || oTime < 0 || oDt < 0) return sg::Verdict::Run;
     const uint8_t* self = static_cast<const uint8_t*>(c.object);
     void* prop = *reinterpret_cast<void* const*>(self + oProp);
+    // The target is gone: another player's cut or sale ended it. The body checks nothing, and its completing tick would
+    // spawn the scraps of a thing that is not there, so the tick stays cancelled on every peer of a shared world, asked or
+    // not, until the saw ends the cut (its own timer, the host's answer or the trigger's release).
+    if (!prop || !R::IsLive(prop)) {
+        // The drill's red: only the cut this client has asked about is held.
+        static const bool s_goneOff = coop::config::ResolveFlag(coop::config_registry::rows::hacksaw_gone_off);
+        if (s_goneOff)
+            return g_cut.active && g_cut.saw.Is(c.object) && AllWatchesLive() ? sg::Verdict::Cancel : sg::Verdict::Run;
+        if (!SharedSession()) return sg::Verdict::Run;
+        if (!g_goneSaw.Is(c.object)) {
+            g_goneSaw.Set(c.object);
+            ++g_goneCancels;
+            UE_LOGI("hacksaw_cut: the saw's target is gone before its cut completed -- the tick is cancelled (#%u)", g_goneCancels);
+        }
+        return sg::Verdict::Cancel;
+    }
+    if (!OnActiveClient()) return sg::Verdict::Run;
+    // The drill's red: the cut runs on this copy and asks the host nothing.
+    static const bool s_off = coop::config::ResolveFlag(coop::config_registry::rows::hacksaw_request_off);
+    if (s_off) return sg::Verdict::Run;
     const bool latched = g_cut.active && g_cut.saw.Is(c.object);
-    // The cut's prop is gone or its target cleared while a request waits: the tick stays cancelled until the saw ends the
-    // cut (its own timer or the trigger's release), which the POST on completeSaw sees.
-    if (!prop || !R::IsLive(prop)) return latched && AllWatchesLive() ? sg::Verdict::Cancel : sg::Verdict::Run;
     const float time = ReadFloat(self + oTime);
     if (!(time > 0.f)) return sg::Verdict::Run;
     const float add = ReadFloat(c.locals + oDt) / time;
@@ -116,9 +128,11 @@ sg::Verdict TickVerdict(const sg::Call& c) {
     // An unkeyed prop is not shared state (no peer holds a copy to agree with): its cut stays this copy's.
     const std::wstring propKey = KeyOf(prop);
     if (propKey.empty()) return sg::Verdict::Run;
-    if (latched && g_cut.propKey == propKey) return g_cut.granted ? sg::Verdict::Run : sg::Verdict::Cancel;
+    // Every completing tick of an asked cut is cancelled: the host makes it.
+    if (latched && g_cut.propKey == propKey) return sg::Verdict::Cancel;
     g_cut = Cut{};   // the latch of an earlier cut whose saw is gone
-    if (!coop::props::container_break::RequestSaw(propKey)) {
+    const coop::element::ElementId eid = coop::element::Registry::Get().EidForActor(prop);
+    if (!coop::props::container_break::RequestSaw(propKey, eid == coop::element::kInvalidId ? 0u : static_cast<uint32_t>(eid))) {
         UE_LOGW("hacksaw_cut: this client's queue of requests is full -- the cut of '%ls' is answered here as a refusal",
                 propKey.c_str());
         AnswerRefusal(c.object);
@@ -127,10 +141,9 @@ sg::Verdict TickVerdict(const sg::Call& c) {
     g_cut.active = true;
     g_cut.propKey = propKey;
     g_cut.saw.Set(c.object);
-    g_cut.prop.Set(prop);
     ++g_asked;
-    UE_LOGI("hacksaw_cut: this player's saw would complete its cut of '%ls' -- the tick is cancelled until the host grants it "
-            "(#%u)", propKey.c_str(), g_asked);
+    UE_LOGI("hacksaw_cut: this player's saw would complete its cut of '%ls' -- the tick is cancelled and the host asked to "
+            "make it (#%u)", propKey.c_str(), g_asked);
     return sg::Verdict::Cancel;
 }
 
@@ -139,22 +152,21 @@ sg::Verdict TickVerdict(const sg::Call& c) {
 sg::Verdict OnTickPre(const sg::Call& c) {
     if (c.object && OnActiveClient()) ++g_tickCalls;
     const sg::Verdict v = TickVerdict(c);
-    if (v == sg::Verdict::Cancel) ++g_tickCancels;
+    if (v == sg::Verdict::Cancel && OnActiveClient()) ++g_tickCancels;
     return v;
 }
 
 // The saw's start of a cut. playerHandUse_LMB is one ubergraph call (ubergraph entry 4853) that runs the
 // start gates and the start itself without a latent step: the player's hit actor and its safeAsProp, the
 // StaticMesh's IsSimulatingPhysics, propData.heavy, processMat, isNotSawable, then
-// SetActorTickEnabled(true) and the start at the label after them (the timer, the volume, `time`, the widget). A coop copy of
-// a prop at rest is not simulating on a client, so the game's own gate refuses it ("Cannot saw the static prop!") with the
-// target already set and the tick off.
+// SetActorTickEnabled(true) and the start at the label after them (the timer, the volume, `time`, the widget).
 //
-// INTERIM, per the tracker row MIRROR-SIMULATING-GATES: a census of the IsSimulatingPhysics reads in client-run graphs,
-// then one root decision on a client copy's simulation. That decision retires this flip, as it retires the chipper's in
-// woodchipper_gate. Until then the PRE sets the target's copy simulating for this one call when it is a prop mirror that is
-// not and stands free, and the POST sets it back whatever the gates answered; a POST the gate skipped is caught by Tick, which
-// sees the use body is no longer running. Nothing else of the copy is touched.
+// A prop that moves on the host is positioned on a client by the host's stream, its physics off meanwhile, so the game's own
+// gate would call it static for as long as it moves: a second after a fall, or for good for one that never comes to rest. The
+// host's saw starts on the same moving prop. So for this one call the PRE sets the body of a copy that stream has parked
+// simulating, and the POST sets it back whatever the gates answered; a POST the gate skipped is caught by Tick, which sees the
+// use body is no longer running. No physics step runs in between. A copy at rest simulates and needs none of this; one with
+// its physics off for a reason of its own (static, frozen, asleep) is refused as the game refuses it.
 struct Flip {
     bool active = false;
     void* fn = nullptr;   // the use function, whose body running is what the flip lasts for
@@ -191,6 +203,9 @@ sg::Verdict OnUsePre(const sg::Call& c) {
     const coop::element::ElementId eid = coop::element::Registry::Get().EidForActor(hit);
     const coop::element::Element* el = coop::element::Registry::Get().Get(eid);
     if (!el || !el->IsMirror() || el->GetType() != coop::element::ElementType::Prop) return sg::Verdict::Run;
+    if (!coop::prop_drive_stream::IsParked(hit)) return sg::Verdict::Run;
+    static const bool s_movingOff = coop::config::ResolveFlag(coop::config_registry::rows::hacksaw_moving_off);
+    if (s_movingOff) return sg::Verdict::Run;   // the drill's red
     void* mesh = ue_wrap::prop::GetStaticMesh(hit);
     if (!mesh || ue_wrap::engine::IsComponentSimulatingPhysics(mesh)) return sg::Verdict::Run;
     // A mirror attached to another actor (glued in a bin, held) would be detached by a simulating body: the gate refuses it as
@@ -205,9 +220,9 @@ sg::Verdict OnUsePre(const sg::Call& c) {
     g_flip.comp.Set(mesh);
     g_flip.actor.Set(hit);
     ++g_flipped;
-    UE_LOGI("hacksaw_cut: the saw's start meets the copy of '%ls' (%ls, eid %u) not simulating, as a resting host prop's copy "
-            "is on a client -- set simulating for this call so the game's own gate judges it as on its own prop (#%u)",
-            g_flip.key.c_str(), R::ClassNameOf(hit).c_str(), static_cast<unsigned>(eid), g_flipped);
+    UE_LOGI("hacksaw_cut: the saw's start meets the copy of '%ls' (%ls, eid %u) while the host's stream moves it -- set "
+            "simulating for this call so the game's own gate judges it as on its own prop (#%u)", g_flip.key.c_str(),
+            R::ClassNameOf(hit).c_str(), static_cast<unsigned>(eid), g_flipped);
     return sg::Verdict::Run;
 }
 
@@ -216,29 +231,12 @@ void OnUsePost(const sg::Call& c) {
     RestoreFlip("the saw's use ended");
 }
 
-// The end of the saw's cut, by its own completion, its timer or the trigger's release, or ours after a refusal.
+// The end of the saw's cut, by its timer or the trigger's release before the host's answer, or ours on that answer.
 void OnCompletePost(const sg::Call& c) {
+    if (g_goneSaw.Is(c.object)) g_goneSaw = ue_wrap::CachedObjRef{};
     if (!g_cut.active || !g_cut.saw.Is(c.object)) return;
-    // The completion destroys the prop before it ends the cut, so a granted cut whose prop still stands ended some other way
-    // (the trigger's release, the aim off the prop, the saw dropped): its grant is handed back.
-    void* prop = g_cut.prop.Get();
-    const bool destroyed = !prop || !R::IsLive(prop);
-    if (g_cut.granted && destroyed) ++g_completed;
-    UE_LOGI("hacksaw_cut: the saw ended its cut of '%ls' (%s)", g_cut.propKey.c_str(),
-            !g_cut.granted ? "no grant came" : destroyed ? "granted, run to its end" : "granted, the prop still stands");
-    if (g_cut.granted && !destroyed) WithdrawGrant(g_cut.propKey, "completeSaw with the prop standing");
+    UE_LOGI("hacksaw_cut: the saw ended its cut of '%ls' before the host's answer", g_cut.propKey.c_str());
     g_cut = Cut{};
-}
-
-// The prop's `broken`, once its cut is granted: the host runs it on its copy when this saw's destroy arrives, so this
-// copy's body does not, and no spill is born here.
-sg::Verdict OnBrokenPre(const sg::Call& c) {
-    if (!g_cut.active || !g_cut.granted || !c.object || !OnActiveClient()) return sg::Verdict::Run;
-    if (KeyOf(c.object) != g_cut.propKey) return sg::Verdict::Run;
-    ++g_brokenCancelled;
-    UE_LOGI("hacksaw_cut: the granted prop '%ls' is not broken here -- the host breaks its copy when the destroy arrives (#%u)", g_cut.propKey.c_str(),
-            g_brokenCancelled);
-    return sg::Verdict::Cancel;
 }
 
 struct Watch {
@@ -251,7 +249,6 @@ struct Watch {
 Watch g_watches[] = {
     {&kRowTick, kTagTick, &OnTickPre, nullptr, false},
     {&kRowComplete, kTagComplete, nullptr, &OnCompletePost, false},
-    {&kRowBroken, kTagBroken, &OnBrokenPre, nullptr, false},
     {&kRowUse, kTagUse, &OnUsePre, &OnUsePost, false},
 };
 bool g_settled = false;   // the watches were asked: once
@@ -264,7 +261,7 @@ bool AllWatchesLive() {
 
 }  // namespace
 
-// The saw's four watches stand together or not at all: a PRE that cancels the tick with no POST to end its latch, or a latch
+// The saw's three watches stand together or not at all: a PRE that cancels the tick with no POST to end its latch, or a latch
 // with no flip to let the saw start, would hold the saw back for good. So a give-up retires every watch that did register,
 // and the saw runs wholly native, as the warning says.
 namespace {
@@ -276,11 +273,13 @@ void DisarmAll() {
 }
 }  // namespace
 
-// The watches are armed on a client session only: the host and solo play never run them (the callbacks refuse a host too).
-void Install() {
-    if (g_settled || !OnActiveClient()) return;
+// The watches are armed on a client session and on a host's with a guest: solo play never runs them, and a host alone runs
+// the saw's own body.
+void Install(coop::net::Session* session) {
+    g_session.store(session, std::memory_order_release);
+    if (g_settled || !(OnActiveClient() || SharedSession())) return;
     g_settled = true;
-    // A refusal is final for this game build: one attempt per watch. The four stand together or not at all.
+    // A refusal is final for this game build: one attempt per watch. The three stand together or not at all.
     bool all = true;
     for (Watch& w : g_watches) {
         w.registered = sg::WatchName(*w.row, w.tag, w.pre, w.post);
@@ -288,32 +287,27 @@ void Install() {
     }
     if (!all) {
         DisarmAll();
-        UE_LOGW("hacksaw_cut: the gate took no watch on the saw -- its cut runs on this client unasked");
+        UE_LOGW("hacksaw_cut: the gate took no watch on the saw -- its cut runs on this peer unasked");
         return;
     }
-    UE_LOGI("hacksaw_cut: the saw's ReceiveTick, completeSaw and playerHandUse_LMB and `broken` are registered");
+    UE_LOGI("hacksaw_cut: the saw's ReceiveTick, completeSaw and playerHandUse_LMB are registered");
 }
 
-void OnGranted(const std::wstring& propKey) {
-    if (g_cut.active && !g_cut.granted && g_cut.propKey == propKey) {
-        g_cut.granted = true;
-        ++g_granted;
-        UE_LOGI("hacksaw_cut: the host granted the cut of '%ls' -- the saw runs it on its next tick (#%u)", propKey.c_str(),
-                g_granted);
+void OnDone(const std::wstring& propKey) {
+    if (!g_cut.active || g_cut.propKey != propKey) {
+        ++g_strayAnswers;
+        UE_LOGI("hacksaw_cut: the host made the cut of '%ls', which the saw here had already ended", propKey.c_str());
         return;
     }
-    if (g_cut.active && g_cut.granted && g_cut.propKey == propKey) {
-        UE_LOGW("hacksaw_cut: the host granted the cut of '%ls' a second time -- the live grant stands", propKey.c_str());
-        return;
-    }
-    ++g_strayAnswers;
-    UE_LOGW("hacksaw_cut: the host granted the cut of '%ls', which no saw here waits for (the cut ended first): nothing was "
-            "broken there", propKey.c_str());
-    WithdrawGrant(propKey, "the grant came after the cut ended");
+    ++g_done;
+    void* saw = g_cut.saw.Get();
+    g_cut = Cut{};   // first: the saw's own end of the cut runs the POST that reads the latch
+    UE_LOGI("hacksaw_cut: the host made the cut of '%ls' -- the saw ends it (#%u)", propKey.c_str(), g_done);
+    if (saw) ue_wrap::component_calls::CallParamlessNamed(saw, L"completeSaw");
 }
 
 void OnRefused(const std::wstring& propKey) {
-    if (!g_cut.active || g_cut.granted || g_cut.propKey != propKey) {
+    if (!g_cut.active || g_cut.propKey != propKey) {
         ++g_strayAnswers;
         UE_LOGW("hacksaw_cut: the host refused the cut of '%ls', which no saw here waits for", propKey.c_str());
         return;
@@ -324,43 +318,30 @@ void OnRefused(const std::wstring& propKey) {
     if (saw) AnswerRefusal(saw);
 }
 
+uint32_t GoneTargetCancels() { return g_goneCancels; }
 uint32_t TickCalls() { return g_tickCalls; }
 uint32_t TickCancels() { return g_tickCancels; }
-
-// A granted cut whose saw no longer cuts its prop (the saw left the hand and was destroyed, its target changed, the prop
-// stands): the grant is handed back. A prop that is gone ends the host's record by itself (it prunes a dead prop).
-void CheckGrantedLatch() {
-    if (!g_cut.active || !g_cut.granted) return;
-    void* saw = g_cut.saw.Get();
-    void* prop = g_cut.prop.Get();
-    const int32_t o = saw ? g_sawingPropOff.Of(saw) : -1;
-    void* target = o >= 0 ? *reinterpret_cast<void* const*>(static_cast<const uint8_t*>(saw) + o) : nullptr;
-    if (!prop || !R::IsLive(prop)) return;
-    if (saw && target == prop) return;
-    WithdrawGrant(g_cut.propKey, saw ? "the saw's target changed" : "the saw is gone");
-    g_cut = Cut{};
-}
 
 void Tick() {
     // The saw's use ended and its POST did not come (a fault the gate absorbed, a cancel by another watch): the body is not
     // running, so the copy the PRE set simulating goes back now.
     if (g_flip.active && !sg::IsBodyActive(g_flip.fn)) RestoreFlip("the saw's use ended without its POST");
-    CheckGrantedLatch();
     const uint32_t world = ue_wrap::world_identity::Generation();
     if (world == g_world) return;
     g_world = world;
     RestoreFlip("the world changed");
-    if (g_cut.active && g_cut.granted) WithdrawGrant(g_cut.propKey, "the world changed");
     g_cut = Cut{};
 }
 
 void OnDisconnect() {
     RestoreFlip("the session ended");
-    if (g_asked || g_granted || g_refused || g_completed || g_brokenCancelled || g_strayAnswers)
-        UE_LOGI("hacksaw_cut: session end -- asked=%u granted=%u refused=%u completed=%u, broken cancelled=%u, stray answers=%u",
-                g_asked, g_granted, g_refused, g_completed, g_brokenCancelled, g_strayAnswers);
-    g_asked = g_granted = g_refused = g_completed = g_brokenCancelled = g_strayAnswers = 0;
-    g_tickCalls = g_tickCancels = g_flipped = g_restored = g_withdrawn = 0;
+    if (g_asked || g_done || g_refused || g_strayAnswers)
+        UE_LOGI("hacksaw_cut: session end -- asked=%u done=%u refused=%u, stray answers=%u", g_asked, g_done, g_refused,
+                g_strayAnswers);
+    g_asked = g_done = g_refused = g_strayAnswers = 0;
+    g_tickCalls = g_tickCancels = g_flipped = g_restored = 0;
+    g_goneCancels = 0;
+    g_goneSaw = ue_wrap::CachedObjRef{};
     g_cut = Cut{};
     g_world = 0;
 }

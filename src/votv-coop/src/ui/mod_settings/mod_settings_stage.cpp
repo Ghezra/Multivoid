@@ -23,7 +23,8 @@ bool g_writeThrough = false;
 
 // A row's new value: staged, or unstaged when the row holds it already (the player put it back).
 void Stage(size_t i, const Entry& e, const std::string& token) {
-    if (token != e.read()) PutStaged(i, token);
+    const std::string now = e.read();
+    if (token != now) PutStaged(i, token, now);
     else DropStaged(i);
 }
 
@@ -78,7 +79,9 @@ void OnChange(size_t i) {
     Stage(i, e, token);
     part::Staged(i);   // a section whose rows follow this one applies the states
     StageLinked(i, token);
-    if (mic_level::Reads(e.row)) ApplyStates();   // as does a row the meter's rule reads; no other change moves a row's state
+    // A row the meter's rule reads moves a state, and so does a pick on a row whose value in force has moved under it: its
+    // name may gain or lose "(now: ...)". No other change moves a row's state.
+    if (mic_level::Reads(e.row) || !Sec().nowShown[i].empty() || (HasStaged(i) && e.read() != StagedOver(i))) ApplyStates();
 }
 
 void OnApply() {

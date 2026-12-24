@@ -207,18 +207,20 @@ belong to. And a thrown container's first contents that arrive faster than their
 pen, since they are the thrower's only copy. A client's pen is bounded per author; the host's own slices are not bounded.
 
 A container that is thrown changes hands without either verb: the game rebinds the thrown actor to its old slot of the
-thrower's own array, and the drop intent carries no contents, so the host's copy of a client's throw held none of the
-thrower's and every later client slice for it was refused for its base. That copy is now a transfer in progress: it is not published, to a joiner
-either, until the thrower's slice lands. The thrower ships its slice once the host's echo binds the container, retrying
-while its own slot is not readable; every slice of that author for the container is the newest version of the transfer (an
-edit made while the first waited included) and is taken without a base. It replaces whatever the copy
-holds: a class that stocks itself when it binds no slot of its own (the fishing crate's fish) is born holding that stock,
-and merging it in gave every throw the stock again (issue #84). A birth slice is taken unjudged but not unbounded: it spends its
-author's arrival budget like an edit and, past it, waits in the pen rather than being refused, since it is sent once. The
-pen holds eight per author (a ninth evicts the oldest, said), each author has at most 64 transfers in flight (its own oldest
-given up past that), and the wait ends after thirty seconds or when the thrower leaves. A peer that joins during a transfer
-gets the container from the fan-out that completes it. A container the host throws publishes its contents at the express,
-since the mirrors are born empty, retrying while its slot is not readable.
+thrower's own array, and the drop intent carries no contents, so the host's copy of a client's throw holds none of the
+thrower's. That copy is a transfer in progress: it is not published, to a joiner either, until the thrower's slice lands. The
+thrower ships its slice once the host's echo binds the container, retrying while its own slot is not readable; every slice of
+that author for the container is the newest version of the transfer (an edit made while the first waited included) and is
+taken without a base. Whatever the host put in meanwhile is kept beside it and the merged contents go to every peer, the
+thrower included; if the two do not fit one slice the thrower's is applied alone and the host's records are dropped, with a
+warning. A class that stocks itself when it binds no slot of its own (the fishing crate's fish) has its loot cleared on that
+copy before it binds one, or every throw would give the stock again ([#84](https://github.com/Ghezra/Multivoid/issues/84);
+`coop/dev/throw_drill`, mode `fish`, red `container_birth_stock`). A birth slice is taken unjudged but not unbounded: it
+spends its author's arrival budget like an edit and, past it, waits in the pen rather than being refused, since it is sent
+once. The pen holds eight per author (a ninth evicts the oldest, said), each author has at most 64 transfers in flight (its
+own oldest given up past that), and the wait ends after thirty seconds or when the thrower leaves: the empty copy is then
+published. A peer that joins during a transfer gets the container from the fan-out that completes it. A container the host
+throws publishes its contents at the express, since the mirrors are born empty, retrying while its slot is not readable.
 
 Applying a slice raw-writes the receiver's own array slot and then re-derives everything a setter owns through the game's own
 verbs (the volume and mass recalculation, the display-name rebuild). The add verb cannot be the apply verb: it takes a live
@@ -275,7 +277,7 @@ lever or the laptop's breaker page, runs as its prediction, and a client's reach
 caught where the panel's own apply runs. The host takes presses in arrival order, a few a second, from a presser within
 reach of the lever or of the terminal it worked the page through (the laptop, or a portable PC); it runs a lever press
 as the game's own press by the presser's puppet, tutorial gate and click included, and applies a page press's flip,
-whose wait the presser already served. It sends every peer the breakers and the panel's lockout with the last press it
+whose wait the presser already served. That wait can outlast the stay at the terminal, so a client also tells the host of the click: the host judges reach then, and takes that breaker's later press through that terminal from anywhere, once. It sends every peer the breakers and the panel's lockout with the last press it
 took from each, and a refused press to its author alone. A client puts its own untaken presses on top and runs the
 panel's apply only when that differs from what its panel shows, so each machine's own setPower drives its base: the
 desk's units, the laptop, the lights, the servers and the sockets follow the grid everywhere. The desk virus's 60 s

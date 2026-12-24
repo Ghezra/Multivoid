@@ -106,7 +106,7 @@ bool HandToolFrame(void* fn) {
 // bracket, and `BirthIsPlayerAuthored` reads it. This callback only asks whether the menu's spawn()
 // is the caller (coop/cheats/menu_click), counts the two columns the run is judged on, and lets the
 // menu's call be cancelled: an ATV row asked of the host (atv_spawn_ask), the click of a client
-// without the right refused (coop/cheats/sandbox_gate), a click in a menu this mod opened asked of
+// without the right refused (coop/cheats/sandbox_gate), a click that is the host's to make asked of
 // the host (menu_click); no other call is refused.
 sg::Verdict OnGamemodeSpawnPre(const sg::Call& call) {
     if (coop::cheats::menu_click::FromMenu(call)) {
@@ -114,7 +114,7 @@ sg::Verdict OnGamemodeSpawnPre(const sg::Call& call) {
         if (coop::atv_spawn_ask::OnMenuSpawn(call) == sg::Verdict::Cancel) return sg::Verdict::Cancel;
         // Any other row, for a client the host has not given the menu. Asked after the ATV, whose ask says its own no.
         if (coop::cheats::sandbox_gate::OnMenuClick() == sg::Verdict::Cancel) return sg::Verdict::Cancel;
-        // A guest in a menu this mod opened: the host makes the prop.
+        // A guest in a menu this mod opened, or a creature in the game's own with the cheats: the host makes it.
         if (coop::cheats::menu_click::OnGuestClick(call) == sg::Verdict::Cancel) return sg::Verdict::Cancel;
         ++g_verbFromMenu;
     } else {
@@ -238,14 +238,10 @@ bool BirthIsPlayerAuthored(void* born) {
                 "are a player's");
         return true;
     }
-    // The hacksaw's cut: its tick spawns the scrap of the prop it saws, then destroys the prop. The saw runs only where
-    // it is held, so the scrap is this player's doing and no other peer's game makes it; the prop's destroy crosses by
-    // the destroy seam. It is a granted act's consequence: the client's saw asked the host first (coop/props/hacksaw_cut)
-    // and runs this tick only after the grant. MTA would have the server make the product (a request judged and answered
-    // by the server alone, reference/mtasa-blue/Server/mods/deathmatch/logic/CGame.cpp:3338-3367); here the derivation
-    // (the drop from the prop's material, the amount from its mesh volume) lives mid-ubergraph with no entry point, so
-    // the saw that holds that state runs it and the host judges the births it sends. A class a world reloaded is a new
-    // function, so a miss of the latch is asked by name again.
+    // The hacksaw's cut: its tick spawns the scrap of the prop it saws, then destroys the prop. A keyed prop's cut is made
+    // by the host (coop/props/hacksaw_cut cancels the completing tick), so a scrap born here is the cut of a prop with no
+    // key: the saw runs only where it is held, so it is this player's doing and no other peer's game makes it. A class a
+    // world reloaded is a new function, so a miss of the latch is asked by name again.
     if (caller == g_sawUberFn) return true;
     if (FunctionIs(const_cast<void*>(caller), g_sawUberName, L"prop_hacksaw_C")) {
         g_sawUberFn = const_cast<void*>(caller);

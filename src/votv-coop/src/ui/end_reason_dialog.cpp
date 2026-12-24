@@ -2,6 +2,7 @@
 
 #include "ui/end_reason_dialog.h"
 
+#include "coop/moderation/moderation.h"
 #include "coop/net/end_reason.h"
 #include "coop/session/join_progress.h"  // PeekNotice / ClearNotice / SetNoticeListener (the notice owner)
 #include "l10n/l10n.h"
@@ -39,6 +40,18 @@ void OnDropped(ND::Dropped why) {
     if (why == ND::Dropped::Taken) Sync();
 }
 
+// The lines under a kick's, a ban's or the crematorium's sentence. A guest's name and reason arrive apart
+// (coop/moderation/moderation.h CloseText) and are written here, in this player's language, each on a line of its own: a
+// nickname holds no line break, so none reads as a name and a reason. Returns what stands last, `maker` the line above.
+std::string MakerLines(const std::string& detail, std::string& maker) {
+    const coop::moderation::CloseParts parts = coop::moderation::ReadCloseText(detail);
+    if (parts.maker.empty()) return parts.reason;
+    char line[512];
+    if (l10n::Fmt(line, sizeof(line), l10n::T("By \"%1$s\""), parts.maker.c_str()) >= 0) maker = line;
+    if (parts.reason.empty()) return std::string();
+    return l10n::Fmt(line, sizeof(line), l10n::T("Reason: %s"), parts.reason.c_str()) < 0 ? parts.reason : std::string(line);
+}
+
 ND::Spec Compose(const JP::Notice& notice) {
     const coop::net::EndReasonInfo& info = coop::net::Describe(notice.code);
     ND::Spec spec;
@@ -56,6 +69,11 @@ ND::Spec Compose(const JP::Notice& notice) {
         char line[160];
         l10n::Fmt(line, sizeof(line), l10n::T("The host allows %d players."), limit);
         detail = line;
+    } else if (notice.code == coop::net::EndReason::KickedByHost || notice.code == coop::net::EndReason::BannedByHost ||
+               notice.code == coop::net::EndReason::Cremated) {
+        std::string maker;
+        detail = MakerLines(notice.detail, maker);
+        if (!maker.empty()) spec.body.push_back({maker, ND::Tone::Detail});
     }
     if (!detail.empty() && detail != info.text) spec.body.push_back({detail, ND::Tone::Detail});
     // The stable code, so a report names the site without a log.

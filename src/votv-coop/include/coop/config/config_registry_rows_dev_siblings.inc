@@ -72,6 +72,10 @@
 #include "coop/config/config_registry_rows_dev_wisp.inc"
 // The creature births' drill and red arms: their own file, one concept.
 #include "coop/config/config_registry_rows_dev_births.inc"
+// The census of what creatures show: its own file, one concept.
+#include "coop/config/config_registry_rows_dev_show_census.inc"
+// The creature shows' drill and its red arms: their own file, one concept.
+#include "coop/config/config_registry_rows_dev_show_drill.inc"
 // The black orb's drill and red arm: their own file, one concept.
 #include "coop/config/config_registry_rows_dev_orb.inc"
 // The earth teleport's sky drill and red arm: their own file, one concept.
@@ -244,3 +248,17 @@
 #include "coop/config/config_registry_rows_dev_visit.inc"
 // The carried drill and the life of its client: their own file, one concept.
 #include "coop/config/config_registry_rows_dev_carried.inc"
+// The player data folder and the key's drill arms: their own file, one concept.
+#include "coop/config/config_registry_rows_dev_player_data.inc"
+// The helper drill's rows: its own file, one concept, included as _dev_pile.inc is above.
+#include "coop/config/config_registry_rows_dev_helper.inc"
+// The bunkhouse door drill and its red arm: their own file, one concept.
+#include "coop/config/config_registry_rows_dev_child_prop.inc"
+// The engine holes drill: its own file, one concept.
+#include "coop/config/config_registry_rows_dev_engine_holes.inc"
+// The tick probe and its two rows: their own file, one concept.
+#include "coop/config/config_registry_rows_dev_tick_probe.inc"
+// The red of the frame's phase scopes: its own file, one concept.
+#include "coop/config/config_registry_rows_dev_frame.inc"
+// The red of the fade after a revive: its own file, one concept.
+#include "coop/config/config_registry_rows_dev_death_fade.inc"

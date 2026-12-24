@@ -3,6 +3,7 @@
 #include "identity_crypto.h"
 
 #include "coop/atomic_file/atomic_file.h"
+#include "ue_wrap/core/log.h"
 
 #define WIN32_LEAN_AND_MEAN
 #include <windows.h>
@@ -54,14 +55,27 @@ bool FromHex(const std::string& hex, uint8_t* out, size_t n) {
     return true;
 }
 
+std::string LowerMachineId(const std::string& machineGuid) {
+    std::string out;
+    out.reserve(machineGuid.size());
+    for (const char c : machineGuid)
+        out.push_back(c >= 'A' && c <= 'Z' ? static_cast<char>(c - 'A' + 'a') : c);
+    return out;
+}
+
 std::string BindingValue(const std::string& machineGuid) {
     if (machineGuid.empty()) return "none";
-    std::string bytes = "multivoid-identity-binding-v1\n";
-    for (const char c : machineGuid)
-        bytes.push_back(c >= 'A' && c <= 'Z' ? static_cast<char>(c - 'A' + 'a') : c);
+    static constexpr char kTag[] = "multivoid-identity-binding-v1\n";
+    std::string lowered = LowerMachineId(machineGuid);
+    std::string bytes;
+    bytes.reserve(sizeof(kTag) - 1 + lowered.size());  // no reallocation leaves a copy of the id behind
+    bytes = kTag;
+    bytes += lowered;
     uint8_t digest[32];
-    if (!Sha256(bytes.data(), bytes.size(), digest)) return "none";
-    return ToHex(digest, sizeof(digest));
+    const bool hashed = Sha256(bytes.data(), bytes.size(), digest);
+    ::SecureZeroMemory(&bytes[0], bytes.size());
+    ::SecureZeroMemory(&lowered[0], lowered.size());
+    return hashed ? ToHex(digest, sizeof(digest)) : std::string("none");
 }
 
 // A key file under a restrictive access list is on the list of edge protections Relay, Moddy's
@@ -105,6 +119,30 @@ const PrivateAcl& KeyFileAcl() {
     return acl;
 }
 
+bool ApplyKeyFileAcl(const std::wstring& path) {
+    const PrivateAcl& acl = KeyFileAcl();
+    if (!acl.ok) {
+        UE_LOGW("peer_identity: could not build the key file's access list (this account's SID "
+                "or the system's was unavailable) -- %ls keeps its folder's inherited list",
+                path.c_str());
+        return false;
+    }
+    const DWORD rc = ::SetNamedSecurityInfoW(
+        const_cast<LPWSTR>(path.c_str()), SE_FILE_OBJECT,
+        DACL_SECURITY_INFORMATION | PROTECTED_DACL_SECURITY_INFORMATION, nullptr, nullptr,
+        acl.dacl, nullptr);
+    if (rc == ERROR_SUCCESS) return true;
+    if (rc == ERROR_NOT_SUPPORTED || rc == ERROR_INVALID_FUNCTION) {
+        UE_LOGW("peer_identity: the volume holding %ls keeps no access lists (FAT or exFAT), so "
+                "every account on this PC can read the key file; an NTFS volume protects it",
+                path.c_str());
+        return false;
+    }
+    UE_LOGW("peer_identity: could not set the key file's access list on %ls (error %lu) -- it "
+            "keeps its folder's inherited list", path.c_str(), static_cast<unsigned long>(rc));
+    return false;
+}
+
 bool ReadKeyDacl(const std::wstring& path, bool& isProtected, unsigned long& aceCount) {
     PACL dacl = nullptr;
     PSECURITY_DESCRIPTOR psd = nullptr;
@@ -122,6 +160,21 @@ bool ReadKeyDacl(const std::wstring& path, bool& isProtected, unsigned long& ace
     }
     ::LocalFree(psd);
     return ok;
+}
+
+std::vector<uint8_t> ReadOwnerSid(const std::wstring& path) {
+    PSID owner = nullptr;
+    PSECURITY_DESCRIPTOR psd = nullptr;
+    if (::GetNamedSecurityInfoW(path.c_str(), SE_FILE_OBJECT, OWNER_SECURITY_INFORMATION, &owner,
+                                nullptr, nullptr, nullptr, &psd) != ERROR_SUCCESS)
+        return {};
+    std::vector<uint8_t> sid;
+    if (owner != nullptr && ::IsValidSid(owner)) {
+        const auto* bytes = static_cast<const uint8_t*>(owner);
+        sid.assign(bytes, bytes + ::GetLengthSid(owner));
+    }
+    ::LocalFree(psd);
+    return sid;
 }
 
 void SweepDeadScratchKeys(const std::wstring& exeDir) {

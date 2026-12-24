@@ -2,6 +2,9 @@
 
 #include "coop/permissions/grants_core.h"
 
+#include "coop/permissions/explicit_only.h"
+#include "coop/permissions/gameplay_nodes.h"
+
 namespace coop::permissions::grants {
 
 const Entry kProjected[static_cast<size_t>(Projected::Count)] = {
@@ -26,6 +29,17 @@ const Entry kProjected[static_cast<size_t>(Projected::Count)] = {
     {"multivoid.mute", nullptr, false, Origin::Command},
     // A player's right, granted unless the host denies it: their own Settings say why the choice does not work.
     {"multivoid.plate.hide", "Hide the own nameplate from other players.", true, Origin::Right},
+    // The crematorium, a moderation action as the four above.
+    {"multivoid.cremate", nullptr, false, Origin::Command},
+    // What a player may do in the shared world, which the host's gameplay checks answer by (gameplay_nodes).
+    {gameplay_nodes::kPrinterUse.node, nullptr, gameplay_nodes::kPrinterUse.defaultGranted, Origin::Gameplay},
+    {gameplay_nodes::kToolgunRemove.node, nullptr, gameplay_nodes::kToolgunRemove.defaultGranted, Origin::Gameplay},
+    {gameplay_nodes::kToolgunPropProps.node, nullptr, gameplay_nodes::kToolgunPropProps.defaultGranted,
+     Origin::Gameplay},
+    // The two rights to change the game's rules: /set's own node, and the one that opens its cheat rows.
+    {"multivoid.set", nullptr, false, Origin::Command},
+    {kCheatsSwitchNode, "Turn cheats on and off, and choose who may use them. A wildcard does not give it.", false,
+     Origin::Right},
 };
 
 CheatRow CheatRowOfToken(std::string_view token) {

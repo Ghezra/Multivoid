@@ -24,7 +24,6 @@ using field_io::WriteFStringArrayField;
 void*   g_cls          = nullptr;  // prop_floppyDisc_C
 int32_t g_offData      = -1;
 int32_t g_offReadWrites = -1;
-int32_t g_defaultReadWrites = -1;  // the class default, read from the default object on the first ask of a listing
 class_ready::Group* g_group = nullptr;
 
 bool OnReady(void*, void* const* classes) {
@@ -40,7 +39,7 @@ bool OnReady(void*, void* const* classes) {
 
 void OnGone(void*) {
     g_cls = nullptr;
-    g_offData = g_offReadWrites = g_defaultReadWrites = -1;
+    g_offData = g_offReadWrites = -1;
 }
 
 }  // namespace
@@ -69,19 +68,11 @@ bool ReadDiscContent(void* discActor, DiscContent& out) {
 }
 
 bool ReadDefaultReadWrites(void* discClass, int32_t& out) {
-    // Each disc class's own default (a subclass may carry its own readWrites), read once per class through the object
-    // index's default object; a miss answers false and the caller asks again.
-    static std::unordered_map<void*, int32_t> sDefaults;
-    if (!discClass || !IsDiscClass(discClass) || !EnsureResolved()) return false;
-    const auto it = sDefaults.find(discClass);
-    if (it != sDefaults.end()) {
-        out = it->second;
-        return true;
-    }
+    if (!IsDiscClass(discClass)) return false;
+    // Read at each ask, a disc put into a container: a class unloads with its world, so nothing keyed by one is kept.
     void* const cdo = object_index::DefaultObjectOf(discClass);
     if (!cdo) return false;
     out = *reinterpret_cast<const int32_t*>(reinterpret_cast<const uint8_t*>(cdo) + g_offReadWrites);
-    sDefaults.emplace(discClass, out);
     return true;
 }
 

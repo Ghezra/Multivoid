@@ -83,12 +83,9 @@ G::CheatRights OfSender(const coop::net::Session& s, uint8_t slot) {
 
 void Install(coop::net::Session* session) { g_session.store(session, std::memory_order_release); }
 
-bool ReadPlayerRight(int slot, PlayerRight& out) {
+bool ReadPlayerRight(const std::string& id, PlayerRight& out) {
     const coop::net::Session* const s = g_session.load(std::memory_order_acquire);
-    if (!s || !s->running() || s->role() != coop::net::Role::Host || slot < 1 || slot >= coop::net::kMaxPeers)
-        return false;
-    const std::string id = s->ProvedGuidForSlotWithToken(slot, coop::roster_ledger::Get(slot).bornGeneration);
-    if (id.empty()) return false;
+    if (!s || !s->running() || s->role() != coop::net::Role::Host || id.empty()) return false;
     const G::CheatRow row = Row();
     const bool sandbox = g_sandbox.load(std::memory_order_acquire);
     out.entry = PageEntryOf(id);
@@ -99,6 +96,12 @@ bool ReadPlayerRight(int slot, PlayerRight& out) {
 }
 
 G::CheatRights RightsOfId(const std::string& id, bool owner) { return Decide(id, owner, true); }
+
+bool DefaultFor(std::string_view node, const std::string& id, bool declared) {
+    // Both nodes would take the other answer for some cheat right, any other keeps its own.
+    if (DefaultUnderCheats(node, false, declared) == DefaultUnderCheats(node, true, declared)) return declared;
+    return DefaultUnderCheats(node, RightsOfId(id, false).cheats, declared);
+}
 
 bool SenderMayCheat(const coop::net::Session& s, uint8_t slot) { return OfSender(s, slot).cheats; }
 

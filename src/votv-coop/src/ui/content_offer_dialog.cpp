@@ -6,6 +6,7 @@
 #include "coop/dev/native_dialog_drill.h"                // the drill's red-arm seam
 #include "coop/custom_picture/custom_picture.h"   // the ceilings the tooltip says
 #include "l10n/l10n.h"
+#include "ue_wrap/core/log.h"
 #include "ui/native_dialog.h"
 
 #include <cstdint>
@@ -17,6 +18,7 @@ namespace ui::content_offer_dialog {
 
 using coop::content_policy::kKindCount;
 using coop::content_policy::server_memory::Answer;
+namespace answer_rule = coop::content_policy::answer_rule;
 namespace offer_prompt = coop::content_policy::offer_prompt;
 namespace ND = ui::native_dialog;
 
@@ -25,14 +27,16 @@ namespace {
 const std::string kTag = "content_offer";
 
 // The ticks and the Remember box, game thread: reset when a new Arm's token is seen, kept across a dialog the game took away
-// unanswered. A kind's tick starts set unless the answer in force for it is No; Remember starts set only where every kind
-// offered has a yes to all of the host's files.
+// unanswered. Where each starts is answer_rule's: a tick set unless the answer in force is No, Remember set where any kind
+// offered has a kept yes.
 struct Choices {
     uint64_t token = 0;
     bool     ticked[kKindCount] = {};
     bool     remember = false;
 };
 Choices g_choices;
+
+std::string g_answerLine;   // what the last answered window logged, until a drill takes it
 
 // A picture's (?) line: the ceilings the store keeps.
 std::string PicturesHelp() {
@@ -45,6 +49,11 @@ std::string PicturesHelp() {
     return text;
 }
 
+// A printer model's (?) line.
+std::string ModelsHelp() {
+    return l10n::T("Models the host prints on the 3D printer. Without them you see a grey box.");
+}
+
 // What each kind is called in the window and what its (?) says, in Kind order. A kind added to content_kind.h does not
 // build until it has both, so a remembered server's window names a new kind in its own words.
 struct KindText {
@@ -53,6 +62,7 @@ struct KindText {
 };
 constexpr KindText kKindText[] = {
     {L10N_MARK("Pictures (posters, rugs, flags, paintings)"), &PicturesHelp},
+    {L10N_MARK("3D printer models"), &ModelsHelp},
 };
 static_assert(sizeof(kKindText) / sizeof(kKindText[0]) == kKindCount, "every content kind needs its label and its (?) text");
 
@@ -70,13 +80,27 @@ std::string IdentityHelp(const offer_prompt::Snapshot& snap) {
     return tip;
 }
 
-// An answer: Download says Yes for each ticked kind and No for the rest, Not now says No for all. Both carry the
-// Remember box, and the snapshot the dialog was built from, whose token the policy checks.
+// The click: Download says Yes for each ticked kind and No for the rest, Not now says No for all, and each tick and the
+// Remember box say whether the player moved them; answer_rule decides what that changes. The snapshot the dialog was built
+// from goes with it, whose token the policy checks.
 void PostChoices(const offer_prompt::Snapshot& snap, bool download) {
-    Answer choices[kKindCount] = {};
-    for (size_t i = 0; i < kKindCount; ++i)
-        if (snap.present[i]) choices[i] = (download && g_choices.ticked[i]) ? Answer::Yes : Answer::No;
-    offer_prompt::PostAnswer(snap, choices, g_choices.remember);
+    answer_rule::Click click;
+    click.button = download ? answer_rule::Button::Download : answer_rule::Button::NotNow;
+    std::string record = std::string("content_offer: answered by ") + (download ? "Download:" : "Not now:");
+    for (size_t i = 0; i < kKindCount; ++i) {
+        if (!snap.present[i]) continue;
+        const bool ticked = g_choices.ticked[i];
+        click.kind[i] = {(download && ticked) ? Answer::Yes : Answer::No,
+                         ticked != answer_rule::TickStarts(snap.entry[i].inForce)};
+        record += std::string(" ") + coop::content_policy::kKindTokens[static_cast<size_t>(snap.entry[i].kind)] +
+                " tick=" + (ticked ? "1" : "0") + " moved=" + (click.kind[i].moved ? "1" : "0") + ",";
+    }
+    click.remember = g_choices.remember;
+    click.rememberMoved = g_choices.remember != offer_prompt::RememberStarts(snap);
+    record += std::string(" remember=") + (click.remember ? "1" : "0") + " moved=" + (click.rememberMoved ? "1" : "0");
+    UE_LOGI("%s", record.c_str());
+    g_answerLine = std::move(record);
+    offer_prompt::PostAnswer(snap, click);
 }
 
 void Sync();
@@ -132,8 +156,8 @@ ND::Spec Compose(const offer_prompt::Snapshot& snap) {
     }
     ND::Check remember;
     remember.label = l10n::T("Remember, also for what the host adds later");
-    remember.help = l10n::T("Kept in content_servers.txt in the game folder, under this server's key. Change it any time: "
-                            "Custom content on the Players page, or Remembered servers in Settings.");
+    remember.help = l10n::T("Kept in content_servers.txt, under this server's key. Change it any time: Custom content on "
+                            "the Players page, or Remembered servers in Settings.");
     remember.on = g_choices.remember;
     remember.bar = true;    // the game's check row: one framed band at the window's bottom
     remember.onToggle = [](bool on) { g_choices.remember = on; };
@@ -144,9 +168,12 @@ ND::Spec Compose(const offer_prompt::Snapshot& snap) {
     left.role = ND::Role::Back;
     if (snap.reopened) {
         left.label = l10n::T("Back");
-        // The native_dialog_drill's red arm: Back here answers No, as the first window's left button does.
+        // The native_dialog_drill's red arm: Back here answers No, as every tick taken off and a click would.
         if (coop::dev::native_dialog_drill::Disabled(coop::dev::native_dialog_drill::Fix::ReopenAnswers))
-            left.onClick = [snap] { PostChoices(snap, false); };
+            left.onClick = [snap] {
+                for (bool& t : g_choices.ticked) t = false;
+                PostChoices(snap, false);
+            };
         else
             left.onClick = [snap] { offer_prompt::Leave(snap); };
     } else {
@@ -167,14 +194,9 @@ ND::Spec Compose(const offer_prompt::Snapshot& snap) {
 void Start(const offer_prompt::Snapshot& snap) {
     g_choices = Choices{};
     g_choices.token = snap.token;
-    bool offered = false, lasting = true;
-    for (size_t i = 0; i < kKindCount; ++i) {
-        if (!snap.present[i]) continue;
-        offered = true;
-        lasting = lasting && snap.entry[i].lasting;
-        g_choices.ticked[i] = snap.entry[i].inForce != Answer::No;
-    }
-    g_choices.remember = offered && lasting;
+    for (size_t i = 0; i < kKindCount; ++i)
+        if (snap.present[i]) g_choices.ticked[i] = answer_rule::TickStarts(snap.entry[i].inForce);
+    g_choices.remember = offer_prompt::RememberStarts(snap);
 }
 
 // Game thread: bring the dialog in line with the model. Open replaces a dialog of the same tag.
@@ -191,5 +213,7 @@ void Sync() {
 }  // namespace
 
 void Init() { offer_prompt::SetChangeListener(&Sync); }
+
+std::string TakeAnswerLine() { return std::exchange(g_answerLine, {}); }
 
 }  // namespace ui::content_offer_dialog

@@ -79,7 +79,6 @@ constexpr ClientAuthorship AuthorshipOf(ReliableKind k) {
     case ReliableKind::FurfurSeen:
     case ReliableKind::VelocityStickAsk:
     case ReliableKind::NestFeedAsk:
-    case ReliableKind::ChildPropHitAsk:
     case ReliableKind::EvilEndDone:
     case ReliableKind::CaveBreatherAsk:
     case ReliableKind::GlueAsk:
@@ -155,7 +154,8 @@ constexpr ClientAuthorship AuthorshipOf(ReliableKind k) {
     case ReliableKind::ReelSlot:
     case ReliableKind::ReelEjectIntent:
     case ReliableKind::DeskSndFx:
-    case ReliableKind::LaptopState:
+    case ReliableKind::PortablePcLidState:
+    case ReliableKind::LaptopPowerIntent:
     case ReliableKind::PlayDeckEvent:
     case ReliableKind::PhysModsState:
     case ReliableKind::DriveSlotState:
@@ -251,6 +251,7 @@ constexpr ClientAuthorship AuthorshipOf(ReliableKind k) {
     case ReliableKind::AtvSpawnAsk:
     case ReliableKind::ArirRepIntent:
     case ReliableKind::PryAsk:
+    case ReliableKind::ChildPropHitAsk:
     case ReliableKind::ChipScrapAsk:
     case ReliableKind::AnomalyAsk:
     case ReliableKind::OvenProgressState:
@@ -368,12 +369,12 @@ constexpr ClientAuthorship AuthorshipOf(ReliableKind k) {
     case ReliableKind::RunEndDeliver:
     case ReliableKind::RadioJam:
     case ReliableKind::SnowballScale:
-    case ReliableKind::ChildPropBreak:
     case ReliableKind::NestFeedAnswer:
     case ReliableKind::LockerHeadState:
     case ReliableKind::LaptopTabState:
     case ReliableKind::LaptopEquipmentState:
     case ReliableKind::LaptopEquipmentAnswer:
+    case ReliableKind::LaptopPowerState:  // the computer's level is the host's: a client asks with LaptopPowerIntent
     case ReliableKind::AtvSetComplete:
     case ReliableKind::PropSyncAnswer:
     case ReliableKind::PropHoldRefused:
@@ -395,6 +396,7 @@ constexpr ClientAuthorship AuthorshipOf(ReliableKind k) {
     case ReliableKind::PictureId:     // the host's picture table: no client authors a row
     case ReliableKind::FileDeny:      // the host's refusal of a Want: no client authors one
     case ReliableKind::ContentListEnd: // the host has announced every file it offers: no client authors it
+    case ReliableKind::PrinterModelRow: // the file the host made of its printer model: no client authors a row
     case ReliableKind::WindowDraw:    // the host's numbered draw of its window: no client authors one
     case ReliableKind::Ping:          // the host's mark for everybody: a client's copy is a forged ping
     case ReliableKind::CraftRecipe:
@@ -412,6 +414,7 @@ constexpr ClientAuthorship AuthorshipOf(ReliableKind k) {
     case ReliableKind::DeskShortState:
     case ReliableKind::GarbageBinState:
     case ReliableKind::MinerState:
+    case ReliableKind::CreatureShow:   // what a host creature showed: a client authors none
     case ReliableKind::SpillState:
     case ReliableKind::SpillPour:
     case ReliableKind::SwingerRestPose:
@@ -443,6 +446,7 @@ constexpr ClientAuthorship AuthorshipOf(ReliableKind k) {
     case ReliableKind::BuryState:
     case ReliableKind::BuryAnswer:
     case ReliableKind::ShotEffect:
+    case ReliableKind::ChildPropBreak:
         return ClientAuthorship::Host;
     }
     return ClientAuthorship::NotAKind;  // a value that names no kind: refused like Host

@@ -2,6 +2,7 @@
 // bit's read rule across serials and roles, the recompute rule at its edges, the expiry merge, the
 // table's defaults, and the whole table of the two cheats rights.
 
+#include "coop/cheats/cheat_rights.h"
 #include "coop/permissions/grants_core.h"
 #include "coop/permissions/permissions_selftest.h"
 
@@ -67,6 +68,16 @@ void RunCheatRightsCases(CheckSink& sink) {
 
 void RunGrantsCases(CheckSink& sink) {
     namespace G = grants;
+    namespace CR = coop::cheats::rights;
+    sink.Check(CR::DefaultUnderCheats("multivoid.tp", true, false) &&
+                   CR::DefaultUnderCheats("multivoid.dev.local.freecam", true, false) &&
+                   !CR::DefaultUnderCheats("multivoid.tp", false, false) &&
+                   !CR::DefaultUnderCheats("multivoid.dev.local.freecam", false, false),
+               "grants: the teleport and the camera are a player's by default exactly with the cheats");
+    sink.Check(!CR::DefaultUnderCheats("multivoid.tphere", true, false) &&
+                   !CR::DefaultUnderCheats("multivoid.dev.local.hud", true, false) &&
+                   CR::DefaultUnderCheats("multivoid.command.help", false, true),
+               "grants: every other node keeps its declared default");
     constexpr uint32_t kSerial = 3;
     constexpr uint32_t kHudOnly = 1u << static_cast<uint32_t>(G::Projected::Hud);
     const uint64_t word = G::Pack(kSerial, kHudOnly);
@@ -95,11 +106,13 @@ void RunGrantsCases(CheckSink& sink) {
     sink.Check(G::MergeEarliest(5, 0) == 5, "grants: merging 5 with none is 5");
 
     bool defaultsRight = true;
-    for (size_t i = 0; i < static_cast<size_t>(G::Projected::Count); ++i)
-        if (G::kProjected[i].defaultGranted != (std::string_view(G::kProjected[i].node) == "multivoid.plate.hide"))
-            defaultsRight = false;
+    for (size_t i = 0; i < static_cast<size_t>(G::Projected::Count); ++i) {
+        const G::Entry& e = G::kProjected[i];
+        const bool granted = e.origin == G::Origin::Gameplay || std::string_view(e.node) == "multivoid.plate.hide";
+        if (e.defaultGranted != granted) defaultsRight = false;
+    }
     sink.Check(defaultsRight,
-               "grants: every projected node but multivoid.plate.hide is denied by default, and that one is granted");
+               "grants: granted by default are multivoid.plate.hide and the gameplay nodes, and no other bit's node");
 
     RunCheatRightsCases(sink);
 }

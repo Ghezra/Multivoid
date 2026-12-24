@@ -2,7 +2,8 @@
 # Split from sources.cmake when that list passed the 800-line cap: these are the instruments a
 # run arms by a [dev] row or a drill name, not the mod's own lanes, and they grow with every
 # drill. sources.cmake includes this and appends VOTVCOOP_DEV_SOURCES to VOTVCOOP_SOURCES. The drills of the mod's own
-# screens are in sources_dev_ui.cmake.
+# screens are in sources_dev_ui.cmake, those of custom content in sources_dev_content.cmake, the creatures' in
+# sources_dev_creatures.cmake.
 
 set(VOTVCOOP_DEV_SOURCES
     src/coop/dev/force_overdestroy_test.cpp
@@ -55,7 +56,6 @@ set(VOTVCOOP_DEV_SOURCES
     src/coop/dev/building_state_drill_nail_host.cpp
     src/coop/dev/building_state_drill_nail_hit_host.cpp
     src/coop/dev/feedback_probe.cpp
-    src/coop/dev/kerfur_seat_probe.cpp
     src/coop/dev/requester_feedback_exercise.cpp
     src/coop/dev/host_settle_drill.cpp
     src/coop/dev/spawn_match_probe.cpp
@@ -69,7 +69,6 @@ set(VOTVCOOP_DEV_SOURCES
     src/coop/dev/connwords_drill.cpp
     src/coop/dev/offline_drill.cpp
     src/coop/dev/hint_feed_drill.cpp
-    src/coop/dev/picture_drill_line.cpp
     src/coop/dev/voice_lines_drill.cpp
     src/coop/dev/hurt_tint_drill.cpp
     src/coop/dev/hurt_tint_drill_checks.cpp
@@ -79,7 +78,6 @@ set(VOTVCOOP_DEV_SOURCES
     src/coop/dev/ping_perf.cpp
     src/coop/dev/mods_drill.cpp
     src/coop/dev/world_rules_drill.cpp
-    src/coop/dev/content_button_drill.cpp
     src/coop/dev/world_kind_probe.cpp
     src/coop/dev/drill_cursor.cpp
     src/coop/dev/posted_click.cpp
@@ -91,6 +89,7 @@ set(VOTVCOOP_DEV_SOURCES
     src/coop/dev/join_window_pos_trace.cpp
     src/coop/dev/rng_roll_census.cpp
     src/coop/dev/server_breaker_census.cpp
+    src/coop/dev/mirror_sim_census.cpp
     src/coop/dev/death_write_diff.cpp
     src/coop/dev/desk_diag.cpp
     src/coop/dev/rollover_watch.cpp
@@ -100,13 +99,8 @@ set(VOTVCOOP_DEV_SOURCES
     src/coop/dev/badsun_drill_clock.cpp
     src/coop/dev/badsun_drill_lane.cpp
     src/coop/dev/event_relay_drill.cpp
-    src/coop/dev/creature_hit_drill.cpp
     src/coop/dev/drill_hand.cpp
     src/coop/dev/drill_hold.cpp
-    src/coop/dev/octa_drill.cpp
-    src/coop/dev/octa_drill_births.cpp
-    src/coop/dev/octa_drill_host.cpp
-    src/coop/dev/octa_probe.cpp
     src/coop/dev/announce_hold.cpp
     src/coop/dev/hostile_drill.cpp
     src/coop/dev/hostile_drill_act.cpp
@@ -154,8 +148,6 @@ set(VOTVCOOP_DEV_SOURCES
     src/coop/dev/wa_keep_drill.cpp
     src/coop/dev/host_keep_drill.cpp
     src/coop/dev/host_keep_things.cpp
-    src/coop/dev/kerfur_menu_drill.cpp
-    src/coop/dev/kerfur_convert_drill.cpp
     src/coop/dev/kerfus_drill.cpp
     src/coop/dev/kerfus_throw_drill.cpp
     src/coop/dev/desk_crossing_drill.cpp
@@ -173,6 +165,7 @@ set(VOTVCOOP_DEV_SOURCES
     src/coop/dev/l10n_drill.cpp
     src/coop/dev/cheat_drill.cpp
     src/coop/dev/cheat_drill_arms.cpp
+    src/coop/dev/cheat_drill_creature.cpp
     src/coop/dev/cheat_drill_keybind.cpp
     src/coop/dev/cheat_drill_raw.cpp
     src/coop/dev/ban_drill.cpp
@@ -183,12 +176,17 @@ set(VOTVCOOP_DEV_SOURCES
     src/coop/dev/report_zip.cpp
     src/coop/dev/grants_drill.cpp
     src/coop/dev/rights_drill.cpp
+    src/coop/dev/engine_holes_drill.cpp
+    src/coop/dev/helper_drill.cpp
+    src/coop/dev/helper_drill_bring.cpp
+    src/coop/dev/pose_forge.cpp
     src/coop/dev/world_cheats_drill.cpp
     src/coop/dev/world_cheats_drill_acts.cpp
     src/coop/dev/world_cheats_drill_arms.cpp
     src/coop/dev/spawn_menu_drill.cpp
     src/coop/dev/spawn_menu_drill_acts.cpp
     src/coop/dev/pause_quit_drill.cpp
+    src/coop/dev/solo_trip_drill.cpp
     src/coop/dev/vidcam_hint_drill.cpp
     src/coop/dev/pause_menu_probe.cpp
     src/coop/dev/pause_menu_probe_rows.cpp
@@ -201,10 +199,6 @@ set(VOTVCOOP_DEV_SOURCES
     src/coop/dev/desk_verb_drill.cpp
     src/coop/dev/desk_verb_drill_desk.cpp
     src/coop/dev/desk_verb_drill_refiner.cpp
-    src/coop/dev/kerfur_serve_drill.cpp
-    src/coop/dev/kerfur_serve_drill_disc.cpp
-    src/coop/dev/kerfur_serve_drill_disc_judge.cpp
-    src/coop/dev/kerfur_serve_drill_steps.cpp
     src/coop/dev/load_reroll_watch.cpp
     src/coop/dev/radio_tower_probe.cpp
     src/coop/dev/container_selftest.cpp
@@ -237,6 +231,9 @@ set(VOTVCOOP_DEV_SOURCES
     src/coop/dev/container_intent_drill_put_host.cpp
     src/coop/dev/container_intent_drill_put2.cpp
     src/coop/dev/container_intent_drill_put_join.cpp
+    src/coop/dev/container_intent_drill_put_list.cpp
+    src/coop/dev/container_intent_drill_put_zip.cpp
+    src/coop/dev/container_intent_drill_takes.cpp
     src/coop/dev/container_intent_drill_throw.cpp
     src/coop/dev/container_intent_drill_throw_act.cpp
     src/coop/dev/container_intent_drill_throw_arms.cpp
@@ -311,6 +308,12 @@ set(VOTVCOOP_DEV_SOURCES
     src/coop/dev/carried_drill_old.cpp
     src/coop/dev/carried_drill_take.cpp
     src/coop/dev/carried_selftest.cpp
+    src/coop/dev/pack_probe.cpp
+    src/coop/dev/pack_drill.cpp
+    src/coop/dev/pack_drill_client.cpp
+    src/coop/dev/drill_packs.cpp
+    src/coop/dev/drill_peer.cpp
+    src/coop/dev/drill_wearables.cpp
     src/coop/dev/hook_retrieve_drill.cpp
     src/coop/dev/nametag_drill.cpp
     src/coop/dev/fall_drill.cpp
@@ -340,7 +343,12 @@ set(VOTVCOOP_DEV_SOURCES
     src/coop/dev/drive_drill_verbs.cpp
     src/coop/dev/download_drill.cpp
     src/coop/dev/laptop_drill.cpp
+    src/coop/dev/laptop_power_measure.cpp
+    src/coop/dev/laptop_power_walk.cpp
     src/coop/dev/laptop_power_drill.cpp
+    src/coop/dev/laptop_power_drill_host.cpp
+    src/coop/dev/laptop_power_drill_arms.cpp
+    src/coop/dev/laptop_power_drill_client.cpp
     src/coop/dev/explosion_drill.cpp
     src/coop/dev/explosion_drill_client.cpp
     src/coop/dev/explosion_drill_fixture.cpp
@@ -378,6 +386,7 @@ set(VOTVCOOP_DEV_SOURCES
     src/coop/dev/coffee_drill_maker.cpp
     src/coop/dev/grid_drill.cpp
     src/coop/dev/grid_drill_checks.cpp
+    src/coop/dev/grid_drill_page.cpp
     src/coop/dev/grid_drill_solve.cpp
     src/coop/dev/grid_drill_upgrade.cpp
     src/coop/dev/grid_drill_walk.cpp
@@ -400,8 +409,8 @@ set(VOTVCOOP_DEV_SOURCES
     src/coop/dev/hookdrag_selftest.cpp
     src/coop/dev/hook_plant.cpp
     src/coop/dev/roster_token_selftest.cpp
-    src/coop/dev/kerfur_census.cpp
     src/coop/dev/food_clock_probe.cpp
+    src/coop/dev/garbage_rejoin_drill.cpp
     src/coop/dev/lookat_churn_probe.cpp
     src/coop/dev/door_drill.cpp
     src/coop/dev/door_drill_aim.cpp
@@ -455,6 +464,7 @@ set(VOTVCOOP_DEV_SOURCES
     src/coop/dev/oven_judge_drill.cpp
     src/coop/dev/cookier_drill.cpp
     src/coop/dev/possessor_drill.cpp
+    src/coop/dev/child_prop_drill.cpp
     src/coop/dev/pried_drill.cpp
     src/coop/dev/screen_visit_drill.cpp
     src/coop/dev/pried_drill_fixture.cpp
@@ -475,6 +485,8 @@ set(VOTVCOOP_DEV_SOURCES
     src/coop/dev/presented_frame.cpp
     src/coop/dev/frame_uncap.cpp
     src/coop/dev/perf_probe.cpp
+    src/coop/dev/tick_probe.cpp
+    src/coop/dev/tick_probe_plate.cpp
     src/coop/dev/input_focus_probe.cpp
     src/coop/dev/leak_probe.cpp
     src/coop/dev/heap_probe.cpp
@@ -497,26 +509,6 @@ set(VOTVCOOP_DEV_SOURCES
     src/coop/dev/craft_drill.cpp
     src/coop/dev/craft_drill_client.cpp
     src/coop/dev/craft_drill_host.cpp
-    src/coop/dev/content_measure.cpp
-    src/coop/dev/content_measure_boards.cpp
-    src/coop/dev/content_measure_firstdraw.cpp
-    src/coop/dev/content_measure_formats.cpp
-    src/coop/dev/content_measure_formats_walk.cpp
-    src/coop/dev/content_measure_pixels.cpp
-    src/coop/dev/content_measure_ready.cpp
-    src/coop/dev/content_measure_replay.cpp
-    src/coop/dev/content_measure_watch.cpp
-    src/coop/dev/content_proof.cpp
-    src/coop/dev/content_proof_board.cpp
-    src/coop/dev/content_proof_host.cpp
-    src/coop/dev/content_proof_host_legs.cpp
-    src/coop/dev/content_proof_client.cpp
-    src/coop/dev/content_proof_forge.cpp
-    src/coop/dev/content_proof_hostile.cpp
-    src/coop/dev/content_proof_noise.cpp
-    src/coop/dev/content_proof_paper.cpp
-    src/coop/dev/content_proof_paper_legs.cpp
-    src/coop/dev/content_proof_share.cpp
     src/coop/dev/client_model_probe.cpp
     src/coop/dev/atv_eject_drill.cpp
     src/coop/dev/seated_view_drill.cpp
@@ -590,7 +582,6 @@ set(VOTVCOOP_DEV_SOURCES
     src/coop/dev/restore_vitals.cpp
     src/coop/dev/vitals_keepalive.cpp
     src/coop/dev/set_clock.cpp
-    src/coop/dev/spawn_npc.cpp
     src/coop/dev/menu_proceed.cpp
     src/coop/dev/object_overlay.cpp
     src/coop/dev/pi1_selftest.cpp
@@ -598,9 +589,6 @@ set(VOTVCOOP_DEV_SOURCES
     src/coop/dev/save_kit_selftest.cpp
     src/coop/dev/save_backups_selftest.cpp
     src/coop/dev/pi3_observer.cpp
-    src/coop/dev/wisp_drill.cpp
-    src/coop/dev/wisp_drill_guest.cpp
-    src/coop/dev/wisp_drill_host.cpp
     src/coop/dev/drill_turns.cpp
     src/coop/dev/births_red.cpp
     src/coop/dev/births_drill.cpp
@@ -621,7 +609,6 @@ set(VOTVCOOP_DEV_SOURCES
     src/coop/dev/bulk_record_drill.cpp
     src/coop/dev/bulk_record_drill_put.cpp
     src/coop/dev/drive_deny_drill.cpp
-    src/coop/dev/roach_drill.cpp
     src/coop/dev/npc_rest_drill.cpp
     src/coop/dev/a1_drill.cpp
     src/coop/dev/lobby_facts_drill.cpp
@@ -730,15 +717,6 @@ set(VOTVCOOP_DEV_SOURCES
     src/coop/dev/cremator_fuel_drill.cpp
     src/coop/dev/cremator_fuel_drill_client.cpp
     src/coop/dev/cremator_fuel_drill_host.cpp
-    src/coop/dev/picture_drill.cpp
-    src/coop/dev/picture_drill_clear.cpp
-    src/coop/dev/picture_drill_consent.cpp
-    src/coop/dev/picture_drill_client.cpp
-    src/coop/dev/picture_drill_fixtures.cpp
-    src/coop/dev/picture_drill_host.cpp
-    src/coop/dev/picture_drill_hostile.cpp
-    src/coop/dev/picture_drill_shown.cpp
-    src/coop/dev/picture_drill_twolife.cpp
     src/coop/dev/claims_drill.cpp
     src/coop/dev/claims_drill_client.cpp
     src/coop/dev/claims_drill_host.cpp
@@ -769,6 +747,8 @@ set(VOTVCOOP_DEV_SOURCES
 # The list past the 800-line cap goes on in its sibling.
 include(${CMAKE_CURRENT_LIST_DIR}/sources_dev_2.cmake)
 include(${CMAKE_CURRENT_LIST_DIR}/sources_dev_ui.cmake)
+include(${CMAKE_CURRENT_LIST_DIR}/sources_dev_content.cmake)
+include(${CMAKE_CURRENT_LIST_DIR}/sources_dev_creatures.cmake)
 # Per-developer local sources: a gitignored file on this box may append its own entries to
 # VOTVCOOP_DEV_SOURCES and add its own include root. Absent from the public tree; a no-op without it.
 include(${CMAKE_CURRENT_SOURCE_DIR}/../../ignore_folder/local_dev/local/sources.local.cmake OPTIONAL)

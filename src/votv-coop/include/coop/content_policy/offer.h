@@ -8,10 +8,11 @@
 // feed names the Players page's button, which shows the window again with what the host names now. Minecraft's server
 // resource pack is the precedent for the prompt after joining.
 //
-// THREAD: the game thread (the dialog's click too: SubmitAnswer posts the answer to the next game-thread task).
+// THREAD: the game thread (the dialog's click too: SubmitAnswer posts the answer as a game-thread task).
 
 #pragma once
 
+#include "coop/content_policy/answer_rule.h"
 #include "coop/content_policy/content_kind.h"
 #include "coop/content_policy/server_memory.h"
 
@@ -51,7 +52,7 @@ struct Entry {
     Kind    kind = Kind::Pictures;
     Listing listing;
     server_memory::Answer inForce = server_memory::Answer::Unasked;  // a No starts the tick unticked
-    bool lasting = false;   // the answer in force is a yes to every file the host names: Remember starts ticked
+    bool keptYes = false;   // a yes to every file is kept (LastingYes): Remember starts ticked
 };
 
 // A byte count as the window and the transfer line show it: "640 KB", "8.4 MB". Pure.
@@ -98,12 +99,11 @@ void PolicyMoved();
 // again, and opens for a kind this host has no answer for. Game thread.
 void Recheck();
 
-// The window's click, from the dialog: `choices` is Yes or No for each kind the window offered and Unasked for
-// the rest, `token` the arming token of the window it was made in (the one Arm was given) and `upTo` that window's mark. The
-// answer is applied on the game thread, and discarded when a different host is connected by then or a newer window was armed
-// since.
-void SubmitAnswer(uint64_t token, const std::string& hostKey, const std::string& nick,
-                  const server_memory::Answer (&choices)[kKindCount], bool remember, uint32_t upTo);
+// The window's click, from the dialog: `click` as answer_rule reads it, `token` the arming token of the window it was made
+// in (the one Arm was given) and `upTo` that window's mark. The answer is applied on the game thread, and discarded when a
+// different host is connected by then or a newer window was armed since.
+void SubmitAnswer(uint64_t token, const std::string& hostKey, const std::string& nick, const answer_rule::Click& click,
+                  uint32_t upTo);
 
 // [dev] What the picture drill reads of the window: whether this connection's chance is spent, and how many windows were armed
 // and hint rows said since the process began. Game thread.

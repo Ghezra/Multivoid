@@ -7,7 +7,6 @@
 
 #include "coop/config/config.h"
 #include "coop/config/config_registry.h"
-#include "coop/creatures/kerfur_entity.h"
 #include "coop/element/registry.h"
 #include "coop/net/protocol.h"
 #include "coop/net/session.h"
@@ -37,7 +36,6 @@ namespace {
 
 namespace R  = ue_wrap::reflection;
 using coop::net::PropActFamily;
-using coop::net::ReliableKind;
 
 // True when the contents were rolled. A roll that cannot run still lets the destroy proceed, so it is tallied. Each
 // class (an MRE, a first aid kit) has its own `spawn`, which the thunk asks of the actor's class.
@@ -170,13 +168,13 @@ void OnCommit(const coop::net::PropActCommitPayload& p, uint8_t senderSlot) {
     ue_wrap::CachedObjRef before;
     before.Set(actor);
     coop::prop_act_destroyed::Note(senderSlot, p.eid, actor);   // a verb the client asks after the use names the prop gone
-    coop::net::PropDestroyPayload dp{};
-    dp.elementId = p.eid;
-    coop::remote_prop::DestroyJudged(dp, senderSlot, static_cast<PropActFamily>(g_slots[senderSlot].grantedFamily));
-    const bool destroyed = !before.Is(actor);
+    coop::remote_prop::JudgedEnding ending;
+    ending.payload.elementId = p.eid;
+    ending.prop = before;
+    // The sender is left out of the send: its own replay destroyed its copy.
+    const bool destroyed = coop::remote_prop::EndJudged(*g_session, ending, senderSlot,
+                                                    static_cast<PropActFamily>(g_slots[senderSlot].grantedFamily), senderSlot);
     if (internal::AfterDestroy(destroyed) == internal::AfterStep::FanOut) {
-        coop::kerfur_entity::ReleaseKerfurForEid(p.eid);
-        g_session->SendReliable(ReliableKind::PropDestroy, &dp, sizeof(dp), senderSlot);
         if (unpackRolled) coop::prop_sound::PlayMreOpenAt(coop::players::Registry::Get().Local(), unpackAt);
     } else {
         ++g_tally[static_cast<int>(Tally::DestroyFailed)];

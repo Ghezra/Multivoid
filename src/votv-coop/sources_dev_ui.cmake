@@ -20,6 +20,8 @@ list(APPEND VOTVCOOP_DEV_SOURCES
     src/coop/dev/pause_players_drill_admin.cpp
     src/coop/dev/pause_players_drill_cheats.cpp
     src/coop/dev/pause_players_drill_peers.cpp
+    src/coop/dev/pause_players_drill_rights.cpp
+    src/coop/dev/pause_players_drill_rights_guests.cpp
     src/coop/dev/pause_players_drill_solo.cpp
     src/coop/dev/pause_players_drill_tabs.cpp
     src/coop/dev/netstats_drill.cpp
@@ -45,6 +47,7 @@ list(APPEND VOTVCOOP_DEV_SOURCES
     src/coop/dev/keys_drill.cpp
     src/coop/dev/keys_drill_menu.cpp
     src/coop/dev/browser_state_drill.cpp
+    src/coop/dev/data_drill.cpp
     src/coop/dev/native_dialog_drill.cpp
     src/coop/dev/native_dialog_drill_offer.cpp
     src/coop/dev/native_dialog_drill_reopen.cpp
@@ -63,6 +66,8 @@ list(APPEND VOTVCOOP_DEV_SOURCES
     src/coop/dev/mod_settings_drill.cpp
     src/coop/dev/mod_settings_drill_pause.cpp
     src/coop/dev/mod_settings_drill_server.cpp
+    src/coop/dev/mod_settings_drill_guestrules.cpp
+    src/coop/dev/mod_settings_drill_guestrules_guest.cpp
     src/coop/dev/mod_settings_drill_binds.cpp
     src/coop/dev/mod_settings_drill_game.cpp
     src/coop/dev/mod_settings_drill_combo.cpp

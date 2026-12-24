@@ -1,7 +1,7 @@
 // coop/dispatch/event_dispatch_entity.cpp -- the entity-lifecycle and held-item reliable kinds:
 // PropStickState, PropRelease, PropSpawn, PropDestroy, PropConvert, PropSnapPos, the
-// owner-entity lane, EntitySpawn and EntityDestroy, GeomOctaEvent, the world-actor pair, PyramidGather and
-// ItemActivate. Each case validates at the trust boundary and hands off to its module. The driven
+// owner-entity lane, EntitySpawn and EntityDestroy, GeomOctaEvent, CreatureShow, the world-actor pair,
+// PyramidGather and ItemActivate. Each case validates at the trust boundary and hands off to its module. The driven
 // prop's kinds are in event_dispatch_prop_drive.cpp. See coop/dispatch/event_dispatch.h.
 
 #include "event_dispatch.h"  // co-located private header (src tree, not include/)
@@ -11,7 +11,6 @@
 
 #include "coop/net/wire_key_util.h"
 #include "coop/player/item_activate.h"
-#include "coop/props/container_break.h"
 #include "coop/session/join_progress.h"
 #include "coop/dev/clump_drill.h"  // OnConvert: the clump birth drill's judge
 #include "coop/dev/dronesack_drill.h"  // NoteWirePropDestroy (the drone sack drill's record)
@@ -29,6 +28,8 @@
 #include "coop/world/world_actor_sync.h"  // the world-actor mirror receivers
 #include "coop/creatures/piramid_sync.h"      // the PyramidGather receiver
 #include "coop/creatures/geom_octa_relay.h"   // the Geom Octa's decisions replayed on a client
+#include "coop/creatures/creature_show_copy.h"  // a host creature's show, played on its mirror
+#include "coop/creatures/creature_show_wire.h"  // CreatureShow's check
 #include "coop/creatures/orb_authority.h"     // the black orb's encounter, judged by the host
 #include "coop/world/ufo_sync.h"              // the ambient UFOs' paths and the Midas run, the host's
 #include "coop/props/prop_nametag.h"      // a prop's nametag, the host's
@@ -267,8 +268,6 @@ bool HandleEntityEvent(net::Session& session,
             if (session.role() == net::Role::Client && msg.senderPeerSlot == 0) coop::walker_state_client::OnHostDestroy(p.key);
             const std::wstring dkey = coop::net::StringFromWireKey(p.key);
             coop::trash_pile_sync::NotifyWireDestroy(dkey);
-            // A granted saw cut: the host's copy breaks (the spill is the host's) before the sender's destroy applies.
-            if (session.role() == net::Role::Host) coop::props::container_break::OnClientDestroy(msg.senderPeerSlot, dkey);
         }
         coop::dev::dronesack_drill::NoteWirePropDestroy(p.elementId, p.key.data, p.key.len, msg.senderPeerSlot);
         // A spawn waiting for the snapshot bracket's end is dropped by its own eid, or by its key for a key-only destroy.
@@ -550,6 +549,14 @@ bool HandleEntityEvent(net::Session& session,
         net::GeomOctaEventPayload p{};
         std::memcpy(&p, msg.payload, sizeof(p));
         ue_wrap::game_thread::Post([p] { ::coop::geom_octa_relay::OnEvent(p); });
+        break;
+    }
+    case net::ReliableKind::CreatureShow: {
+        // HOST->CLIENT: what a host creature showed, checked before anything it names is looked up, and posted as
+        // EntitySpawn's body is, so it runs behind its spawn.
+        net::CreatureShowPayload p{};
+        if (!::coop::creature_show_wire::Take(msg.payload, msg.payloadLen, p)) break;
+        ue_wrap::game_thread::Post([p] { ::coop::creature_show_copy::OnShow(p); });
         break;
     }
     case net::ReliableKind::OrbEvent: {

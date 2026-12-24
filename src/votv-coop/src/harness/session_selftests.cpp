@@ -8,12 +8,14 @@
 #include "coop/atomic_file/atomic_file.h"
 #include "coop/bug_report/report_core.h"
 #include "coop/build_trust/build_trust.h"
+#include "coop/cheats/cheat_run.h"
 #include "coop/cheats/cheat_told.h"
 #include "coop/commands/commands_selftest.h"
 #include "coop/commands/config_scope_selftest.h"
 #include "coop/comms/chat_rate.h"
 #include "coop/comms/chat_sync.h"
 #include "coop/comms/mute_notice.h"
+#include "coop/creatures/creature_show_wire.h"
 #include "coop/creatures/kerfur_command_wire.h"
 #include "coop/creatures/walker_target_rule.h"
 #include "coop/element/intent_authority.h"
@@ -45,6 +47,7 @@
 #include "coop/player/hand_history.h"
 #include "coop/player/plate_style.h"
 #include "coop/player/stat_orders_wire.h"
+#include "coop/printer_model/model_selftest.h"
 #include "coop/props/container_act_host.h"
 #include "coop/props/container_birth.h"
 #include "coop/props/container_park.h"
@@ -109,6 +112,9 @@ void RunAll() {
     // refused (a stray flag, a stray byte, a record on the wrong command, one past the cap, a lying chunk header) and the
     // disc record's bound are asserted here, line by line.
     coop::kerfur_command_wire::RunSelftest();
+    // And a creature's show: one good message of every op is taken and one bad value of every field refused, since a
+    // hostile host's bytes would otherwise reach a mirror's components.
+    coop::creature_show_wire::RunSelftest();
     // And the deferred-destroy table's retire rule: a destroy naming an element leaves with a spawn of
     // that element only, a key-only destroy with a spawn of its key, a None or empty key with nothing.
     coop::element::quiescence_drain::RunDestroyDeferSelftest();
@@ -156,6 +162,8 @@ void RunAll() {
     coop::object_content::RunSelftest();
     // And the custom picture kind's, its own for the same reason.
     coop::custom_picture::RunSelftest();
+    // And the printer model's readers, writers and tables: the bytes of a stranger they refuse never come from an honest host.
+    coop::printer_model::RunSelftest();
     // And the chat line's one shaping, which decides what the whole lobby records: a line of only
     // separators, a space between two of them, a cap landing mid-character -- none of which a typed
     // drill line reaches.
@@ -189,7 +197,7 @@ void RunAll() {
     coop::net::RunRadioRelaySelftest();
     // And the one file writer: a write that is not whole is a lost ini, ban or key.
     coop::atomic_file::RunSelftest();
-    // And which save backups the prune takes: a wrong rule deletes the only good copy of a world.
+    // And the save backup: a wrong prune deletes the only good copy of a world, a wrong copy gives a player's key away.
     coop::save_guard::RunSelftest();
     // And the pacing of our rows in the game's hint feed: a burst is one row, a standing text is not repeated, three stand at once
     // and the rest wait. Pure arithmetic over a clock the test moves; a wrong rule floods the screen without crashing.
@@ -198,6 +206,9 @@ void RunAll() {
     harness::hint_feed_wiring::RunSelftest();
     // And a guest's cheats gathered into one line a run: its bounds are met only by a hitch or a hostile rate.
     coop::cheats::cheat_told::RunSelftest();
+    // And what the host answers a guest's ask for spawns: the point's bound, the creature limit and the two maps, rows no
+    // honest run reaches.
+    coop::cheats::RunSpawnRulesSelftest();
     // And the player profile's codec: its depth and record bounds meet only a crafted blob, and its old versions only
     // a file an older build wrote.
     coop::inventory_wire::RunSelftest();

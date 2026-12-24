@@ -125,16 +125,16 @@ const char* LabelOf(Btn b, bool armed) {
 
 // Whether `b` is offered for the picked row. I am stuck: on the viewer's own row alone, to every player of a co-op game.
 // Any other: the viewer holds the bit (a bit is display only; the host judges), the row is not the viewer's own, on the
-// host the target is world-ready, and the host's own row is never a Kick or Ban target.
+// host the target is world-ready. The host's own row is never brought, kicked, banned or sent to the crematorium.
 bool Offered(Btn b, const M::Entry& e, bool hostViewer) {
     if (b == kStuck) return e.isLocal;
     if (e.isLocal) return false;
     if (hostViewer && !e.worldReady) return false;
     switch (b) {
     case kTp:      return LG::Has(Projected::Tp);
-    case kTphere:  return LG::Has(Projected::Tphere);
+    case kTphere:  return LG::Has(Projected::Tphere) && !e.isHost;
     case kRestore: return hostViewer && RestoreStands();
-    case kCremate: return hostViewer;
+    case kCremate: return (hostViewer || LG::Has(Projected::Cremate)) && !e.isHost;
     case kKick:    return LG::Has(Projected::Kick) && !e.isHost;
     case kBan:     return LG::Has(Projected::Ban) && !e.isHost;
     default:       return false;
@@ -143,6 +143,14 @@ bool Offered(Btn b, const M::Entry& e, bool hostViewer) {
 
 void SetLabel(Btn b, bool armed) {
     if (void* t = U::ChildAt(g_cell[b].btn, 0)) E::SetWidgetText(t, Wide(LabelOf(b, armed)).c_str());
+}
+
+// The crematorium's button says whether its next press confirms; written only when that changes.
+void PaintCremateLabel() {
+    const int armed = g_armCremate != 0 ? 1 : 0;
+    if (!g_cell[kCremate].btn || g_armedLabel == armed) return;
+    SetLabel(kCremate, armed != 0);
+    g_armedLabel = armed;
 }
 
 bool MakeCell(void* row, void* donorBtn, Btn b, bool danger, bool second) {
@@ -159,7 +167,7 @@ Btn ButtonOf(void* widget) {
 }
 
 void OnReply(std::string_view line) {
-    ShowReply(Wide(std::string(line).c_str()));
+    ShowReply(coop::command_sync::Worded(line, Wide(std::string(line).c_str())));
 }
 
 // I am stuck: the body is moved at the press, and the reply line says what came of it.
@@ -219,6 +227,11 @@ void AskBanOfRow(const M::Entry& e) {
     AskBan(std::move(t));
 }
 
+void CremateArmOff() {
+    g_armCremate = 0;
+    PaintCremateLabel();   // a press on the rights block repaints no band, so the label is written here
+}
+
 void OnBandClicked(void* widget, void*) {
     if (!page_state::PageShown()) return;
     const Btn b = ButtonOf(widget);
@@ -230,7 +243,7 @@ void OnBandClicked(void* widget, void*) {
     ShowReply(L"");
     const std::string target = "#" + std::to_string(e->playerNo);
     const bool wasCremate = g_armCremate == e->playerNo;
-    BandClearArms();
+    DropArm();
     switch (b) {
     case kTp:     coop::command_sync::Submit("tp " + target); break;
     case kTphere: coop::command_sync::Submit("tphere " + target); break;
@@ -242,7 +255,10 @@ void OnBandClicked(void* widget, void*) {
     case kStuck:  GetUnstuck(); break;
     case kCremate:
         if (wasCremate || dev::Red("armtwice_crem")) coop::command_sync::Submit("cremate " + target);
-        else g_armCremate = e->playerNo;
+        else {
+            g_armCremate = e->playerNo;
+            HoldArm(&CremateArmOff);
+        }
         break;
     default: break;
     }
@@ -255,7 +271,7 @@ void OnEveryoneClicked(void* widget, void*) {
     if (widget != g_everyone[kBringAll] && widget != g_everyone[kRestoreAll]) return;
     ++g_handled;
     ShowReply(L"");
-    BandClearArms();   // another press
+    DropArm();   // another press
     if (widget == g_everyone[kBringAll]) coop::teleport_client::TeleportClientsToHost();
     else coop::dev::restore_vitals::Restore();
     BandRefresh();
@@ -338,7 +354,8 @@ bool BuildReplyLine(void* column) {
     void* const t = NS::AddText(column, L"", 12, NS::BtnLabel(), NS::kJustLeft, 0.f);
     if (!t) return false;
     U::SetAutoWrapText(t, true);
-    if (void* s = NS::SlotOf(t)) NS::SetSlotPadding(s, P::off::UVerticalBoxSlot_Padding, 0.f, 4.f, 0.f, 0.f);
+    if (void* s = NS::SlotOf(t))
+        NS::SetSlotPadding(s, P::off::UVerticalBoxSlot_Padding, sizes::kLineInsetPx, 4.f, sizes::kLineInsetPx, 0.f);
     g_reply = t;
     return true;
 }
@@ -374,11 +391,7 @@ void BandRefresh() {
     for (int i = 0; i < kEveryoneCount; ++i)
         if (g_everyone[i] && g_everyoneOn[i] != (others ? 1 : 0) && U::SetWidgetEnabled(g_everyone[i], others))
             g_everyoneOn[i] = others ? 1 : 0;
-    const int armed = g_armCremate != 0 ? 1 : 0;
-    if (g_cell[kCremate].btn && g_armedLabel != armed) {
-        SetLabel(kCremate, armed != 0);
-        g_armedLabel = armed;
-    }
+    PaintCremateLabel();
     for (int r = 0; r < kRows; ++r) {
         bool some = false;
         for (const Btn b : kLayout[r]) some = some || (b != kBtnCount && shown[b]);
@@ -386,10 +399,8 @@ void BandRefresh() {
     }
 }
 
-void BandClearArms() { g_armCremate = 0; }
-
 void BandClose() {
-    BandClearArms();
+    DropArm();
     ShowReply(L"");
 }
 

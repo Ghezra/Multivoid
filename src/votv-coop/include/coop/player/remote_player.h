@@ -45,6 +45,7 @@ public:
     // Whether a network pose has placed the puppet. Before the first it stands at its spawn
     // placeholder, in front of the local player, which says nothing of where the peer is.
     bool HasPose() const { return hasPose_; }
+    bool Crouched() const { return (curStateBits_ & coop::net::kStateBitCrouched) != 0; }  // by the last pose applied
 
     // Receiver-side interpolation, two calls on the game thread. SetTargetPose on each new pose
     // from the wire: computes the error from the current applied pose and opens a kInterpWindowMs
@@ -84,11 +85,11 @@ public:
         return hasPose_;
     }
 
-    // The world point the nameplate and the voice speaker anchor to: the head bone of the mesh the
-    // peer is rendered by (the ragdoll body while ragdolled, the skin mesh otherwise), lifted above
-    // the skull, its height low-pass filtered (about 70 ms; teleports snap). False when the puppet is
+    // The world point the nameplate, the voice speaker and a held item's mirror anchor to: the head
+    // bone of the mesh the peer is rendered by (the ragdoll body while ragdolled, the skin mesh
+    // otherwise), lifted above the skull, its height low-pass filtered (about 70 ms; teleports snap). False when the puppet is
     // not valid or neither its head bone nor its pivot can be read.
-    bool TryGetHeadPosition(ue_wrap::FVector& out) const;
+    bool TryGetPlateAnchor(ue_wrap::FVector& out) const;
 
     // The point this peer looks from, for a judge that measures a claim against it: the puppet's camera component
     // location, else its head bone as it is (no nameplate lift, no filter). False when the puppet is not valid or
@@ -156,7 +157,7 @@ private:
     // under pendingSlot_, so the registry knows the body before its BeginPlay runs.
     static void OnBeforeFinish(void* ctx, void* actor);
 
-    // The head bone of the mesh that renders this peer, as the engine reports it; the two head accessors build on it.
+    // The head bone of the rendered mesh, as the engine reports it: the two head accessors and the head look use it.
     bool TryReadHeadBone(ue_wrap::FVector& out) const;
 
     // The owner's burning bit onto this puppet's flame; SetTargetPose is its one caller, so the flame

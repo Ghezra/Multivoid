@@ -11,7 +11,7 @@ is not in that table is not covered here. Developer-only rows are left out.
 | Server rule | the host | everyone in the session, the same for all | 13 |
 | Host setting | the host | the host's own machine and who may get in | 16 |
 | Your player choices | each player, for their own player | what other players see or hear of you | 8 |
-| Your own machine | each player | only your own screen, sound, input and connection | 42 |
+| Your own machine | each player | only your own screen, sound, input and connection | 69 |
 
 A value is sorted by its effect, not by the screen it sits on. The key you press to talk reaches
 nobody else, so it is yours alone. The voice you send reaches everyone, so how it is sent is a player
@@ -32,12 +32,12 @@ player.
 | Sleeping and saving messages | `chat.host_rest` | Whether players see the lines of the host sleeping or saving. Off, nobody sees them, the host included; a save that failed is always told. |
 | Tell everyone when a player uses cheats | `chat.player_cheats` | Whether the other players are told who spawned what, added points or started an event. Off, the default, only the host is told. Nobody is told of their own cheats, and the host's are not announced. `[?]` |
 | Allow the backrooms | `world.backrooms` | Whether a clip through the world takes a player to the backrooms and the two secret maps. Off, the clip does nothing for anyone. |
-| Holidays | `world.holidays` | The holidays the world is in: `auto` (by the host's date), `none`, or a list of `halloween`, `christmas`, `easter`, `april1st`. Joiners take the host's set whatever their own date is. |
+| Holidays | `world.holidays` | The holidays the world is in: `auto` (by the host's date), `none`, or a list of `halloween`, `christmas`, `easter`, `april1st`. Joiners take the set the host's world came to whatever their own date is; a change is told in chat like the other rules. `[?]` |
 | Slower hunger in larger groups | `net.hunger_shared` | Each player gets hungry more slowly the more players are in the game. Off by default. |
 | Time speeds up while sleeping | `world.sleep_speedup` | Whose sleep speeds the world up: `host` (only the host's), `everyone` (only while every player sleeps) or `never`. |
 | Fallen players look like the plush Kel | `world.ragdoll_plush` | Off, a fallen player falls in their own body. On, as the plush Kel of single player. |
 | Cheats | `net.cheats` | Items, money, creatures, events and the free camera, in one menu (F1 by default). Off by default, for a player alone too. Off, the menu's and the camera's keys in a world are the game's and no cheat works for anyone; the Sandbox game's own menu stays. `[?]` |
-| Let players use cheats | `net.allow_player_cheats` | Whether players may open the Sandbox menu and use the cheat tools (items, points, safe events). `by_mode`, the default: the Sandbox menu in Sandbox games, nothing elsewhere. `yes`: both, in every mode. `no`: neither. The host's answer for one player wins. The host runs and logs each use of the cheat tools. `[?]` |
+| Let players use cheats | `net.allow_player_cheats` | Whether players may open the Sandbox menu and use the cheat tools (items, creatures, points, safe events). `by_mode`, the default: the Sandbox menu in Sandbox games, nothing elsewhere. `yes`: both, in every mode. `no`: neither. The host's answer for one player wins. The host runs and logs each use of the cheat tools. A creature a player with the cheat tools spawns, from either spawn menu or the spawn tool, is made by the host where the player aimed; at most 16 of the players' creatures are alive at once. `[?]` |
 
 "Cheats" is asked before anyone's right (`coop/cheats/world_cheats`), for the host and for a player alone as for a
 session. Off, the cheat menu's key (F1) and the free camera's (Home) stay the game's in a world and their lines leave
@@ -75,7 +75,7 @@ the players live by.
 | (no label; ini only) | `net.reliable_rate` | How many messages a second one player may send over time. A player past both is disconnected. |
 
 Allow other mod versions and Player limit are the host values that are also sent to joiners; a joiner does not see the host's rows in Settings.
-"ini only" means the setting lives in `multivoid.ini` in the mod's folder and has no page.
+"ini only" means the setting lives in `multivoid.ini`, in the [folder beside the game's saves](install.md#your-files), and has no page.
 
 ## Your player choices
 
@@ -104,8 +104,10 @@ rows are not listed one by one here.
 
 - **Server rules.** While you are joined, a server rule takes the host's value, whatever your own
   file says. Your own value comes back when you leave. You cannot change a server rule from a joined
-  game: Settings > Multiplayer: Hosting, Multiplayer: Co-op rules, Voice range and Radio reaches everyone are not shown to you
-  while you are joined, and come back when you leave. The World rules button on the pause
+  game unless the host trusts you with it: without that right Settings > Multiplayer: Hosting, Multiplayer: Co-op
+  rules, Voice range and Radio reaches everyone are not shown to you while you are joined, and come back when you
+  leave. With "Change the co-op rules" the co-op rules show in your Settings and Apply changes them for this game;
+  "Turn cheats on and off" does the same for the two cheat rows. `[?]` The World rules button on the pause
   menu's Players page lists the server rules with the host's values, Voice range among them `[V]`. The cheat tools show up as the Items, Economy and Events pages under Player
   tools for a player the host gives them to.
 - **Host settings.** They are the host's alone and joiners do not see them, except Allow other mod versions
@@ -138,13 +140,15 @@ rows are not listed one by one here.
   - Help: the other mods running beside Multivoid, and a button that opens the folder with the
     settings file. `[?]`
 - **The host's rows** (Hosting, Co-op rules, Voice range and Radio reaches everyone) are for the host: a change is Applied
-  with the game's Apply, a joiner does not see them, and the game's Reset all leaves them as they are.
-  Skin change messages has no row: the host sets it in chat. Every server rule and host setting with a
-  label can be typed in chat as `/set <key> <value>` and `/reset <key>`; a friend given `multivoid.set`
-  may change the co-op rules that way for the running game, never the host's file, the cheat switches or
-  the host's own settings. Most changes apply
-  to the session at once (a few, such as Allow other mod versions, from the next join) and are kept as
-  your own value for the games you host next. `[?]`
+  with the game's Apply and the game's Reset all leaves them as they are. A joiner sees none of them, except the
+  co-op rules when the host trusts him with them, headed with the host's name; a rule outside Multiplayer: Co-op
+  rules then reads "(for everyone)". A row he moved says what it is now when somebody else changes it. `[?]`
+  Every server rule and host setting with a label can be typed in chat as `/set <key> <value>` and `/reset <key>`; a
+  friend given `multivoid.set` may change the co-op rules for the running game, and one given
+  `multivoid.set.cheats` the cheat switches (a `multivoid.*` wildcard does not give it, and only the host writes a new
+  yes for it), never the host's file or the host's own settings. A friend's change is told to everyone under his name. Most changes apply to the session
+  at once (a few, such as Allow other mod versions, from the next join); the host's own are kept as his own value
+  for the games he hosts next. `[?]`
 - **The Host this game window**, from the Host this game bar on the game's Start game screen with a save
   picked: Session name, Who may join with the password, Show in the server browser and Hosted with, chosen
   before the game's own Play runs.

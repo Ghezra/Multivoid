@@ -356,6 +356,7 @@ const PF::Family kFamily = {
     .judge = &Judge,
     .onDisconnect = &OnDisconnect,
     .budget = {4.0f, 2.0f},
+    .serveBudget = {4.0f, 2.0f},   // the judge's own pace: a faster ask waits in the queue and is not refused
     .applyHostRun = &ApplyHostRun,
     .reachUU = 5000.0f,    // a break lands where a throw or a blast reached it, near its breaker
     .ignoresHold = true,

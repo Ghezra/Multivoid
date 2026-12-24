@@ -50,6 +50,15 @@ uint64_t NowMs() {
 
 bool IsHost() { return coop::prop_element_tracker::SessionIsHost(); }
 
+// HOST: a transfer ended without its slice. The copy is empty and becomes the container's truth: published by the next sweep
+// that can read it, so no peer goes on showing what the host does not hold.
+void PublishUnfilled(void* actor) {
+    const auto eid = coop::element::Registry::Get().EidForActor(actor);
+    if (eid == coop::element::kInvalidId) return;
+    g_owedFirst[static_cast<uint32_t>(eid)] = NowMs() + kTtlMs;
+    g_hostBirths.insert(static_cast<uint32_t>(eid));
+}
+
 void Push(std::vector<Birth>& births, void* actor, uint8_t authorSlot) {
     size_t mine = 0;
     auto oldest = births.end();
@@ -62,6 +71,7 @@ void Push(std::vector<Birth>& births, void* actor, uint8_t authorSlot) {
         if (!g_quiet)
             UE_LOGW("container_birth: slot %u has %zu container transfers in flight -- its oldest is "
                     "given up", static_cast<unsigned>(authorSlot), mine);
+        if (&births == &g_awaited && !g_quiet && oldest->actor.Alive()) PublishUnfilled(oldest->actor.Get());
         births.erase(oldest);
     }
     Birth b;
@@ -142,6 +152,13 @@ void NoteAuthoredBirth(void* actor) {
 
 void ExpectBirthSlice(void* actor, uint8_t authorSlot) {
     if (!IsHost() || !ci::IsContainer(actor)) return;
+    // A copy built from a throw binds no slot yet, and a class with loot of its own (the fishing crate's fish) stocks itself
+    // when it does, a tick from here: each throw would give the stock again. The contents are the thrower's, so the copy's
+    // loot goes before that tick; a slice that never comes then leaves it empty.
+    static const bool s_stockRed = coop::config::ResolveFlag(coop::config_registry::rows::container_birth_stock);
+    if (!s_stockRed && !ci::ClearLoot(ci::InventoryOf(actor)))
+        UE_LOGW("container_birth: the loot of the copy slot %u threw did not clear -- it may stock itself",
+                static_cast<unsigned>(authorSlot));
     Push(g_awaited, actor, authorSlot);
 }
 
@@ -168,6 +185,7 @@ void OnPeerGone(uint8_t slot) {
             ++g_endedGone;
             UE_LOGW("container_birth: slot %u left before the contents of a container it threw came",
                     static_cast<unsigned>(slot));
+            if (g_awaited[i].actor.Alive()) PublishUnfilled(g_awaited[i].actor.Get());
         }
         g_awaited.erase(g_awaited.begin() + static_cast<std::ptrdiff_t>(i));
     }
@@ -215,8 +233,9 @@ void Sweep(uint64_t nowMs, std::set<uint32_t>& dirty) {
         if (live && !g_quiet) ++g_endedExpired;
         if (live && !g_quiet)
             UE_LOGW("container_birth: the contents of a container slot %u threw never came -- the host's "
-                    "copy stays as it built it, and the thrower's own contents are refused from now on and "
+                    "copy stays without them, and the thrower's own contents are refused from now on and "
                     "lost to it", static_cast<unsigned>(b.authorSlot));
+        if (live && !g_quiet) PublishUnfilled(b.actor.Get());
         g_awaited.erase(g_awaited.begin() + static_cast<std::ptrdiff_t>(i));
     }
     if (!g_hostBirths.empty()) {

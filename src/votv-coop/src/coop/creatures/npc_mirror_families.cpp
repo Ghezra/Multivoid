@@ -1,8 +1,8 @@
 // coop/creatures/npc_mirror_families.cpp -- the rows of coop/creatures/npc_mirror_families.h: each family's graph, the
-// entries of it that run on a marked mirror, what is set up for the mirror and what its install parks. An entry is a
-// cooked byte offset into the class's ubergraph, so a game update moves it; every other entry of the graph is refused,
-// and an entry the loaded graph lacks is refused with them. Each list says what its entries do and why this machine may
-// run them: they show the creature, or act on this machine's own player.
+// entries of it that run on a marked mirror, those a lane replays on one, what is set up for the mirror and what its
+// install parks. An entry is a cooked byte offset into the class's ubergraph, so a game update moves it; every other
+// entry of the graph is refused, and an entry the loaded graph lacks is refused with them. Each list says what its
+// entries do and why this machine may run them: they show the creature, or act on this machine's own player.
 
 #include "npc_mirror_families.h"  // src-local: the row type and the lookups
 
@@ -11,6 +11,7 @@
 #include "coop/creatures/funguy_sync.h"
 #include "coop/creatures/hound_sync.h"
 #include "coop/creatures/npc_mirror_brain.h"  // AdoptedKickSkips, defined here beside its count
+#include "coop/dev/show_red.h"              // [dev] the drill: the hound's row with a look
 #include "coop/element/mirror_managers.h"     // NpcMirrors
 #include "coop/element/npc.h"
 
@@ -160,7 +161,20 @@ constexpr int32_t kGeomOcta[] = {
     1064, 1826, 1854, 1882,
 };
 
+// The entries a lane replays on a mirror with a ScopedEntryPass, each in the graph of its row. geomOcta_C
+// (coop/creatures/geom_octa_relay): `aggro` for a relayed aggro, "fire"'s finish notify for a relayed verdict.
+constexpr int32_t kGeomOctaReplayed[] = {3592, 1092};
+// The coloured wisps' touch of a guest (coop/creatures/wisp_touch), one entry each.
+constexpr int32_t kWispWReplayed[] = {5259};
+constexpr int32_t kWispBlReplayed[] = {2890};
+constexpr int32_t kWispOPReplayed[] = {3433};
+constexpr int32_t kWispGReplayed[] = {3021};
+
 bool SetUpZombie(void* actor, bool) { return ue_wrap::zombie::ApplyBeginPlayPresentation(actor); }
+
+// The armour a helmeted zombie takes its hits on. Only its refused addDamage lowers it, so without the host's value a
+// copy keeps its helmet and answers its player's every hit with the helmet's clang.
+constexpr Look kZombieLooks[] = {{Look::Where::Actor, L"headArmor", Look::Kind::Float, 0, 1000, L"updHeadArmor"}};
 
 // [dev], for the drill alone: the per-viewer kicks left out for a twin whose own BeginPlay ran.
 uint32_t g_adoptedKickSkips = 0;
@@ -264,31 +278,59 @@ void ArmBallLook(coop::element::ElementId eid) {
 // nearness, each viewer's own) and for the lean of its body on the floor; the floor the tick reads is the pose drive's
 // to refresh.
 constexpr Family kFamilies[] = {
-    // class, graph, allowed, count, setUp, keepActorTick, onMirror
-    {P::name::NpcClass_Zombie, &kRowZombie, kZombie, std::size(kZombie), &SetUpZombie, false, nullptr},
-    {L"npc_zombie_alienSummoner_C", &kRowSummoner, nullptr, 0, &SetUpZombie, false, nullptr},
-    {L"npc_zombie_corpse_C", &kRowCorpse, nullptr, 0, &SetUpZombie, false, nullptr},
-    {L"npc_zombie_skerfuro_C", &kRowSkerfuro, nullptr, 0, &SetUpZombie, false, nullptr},
-    {P::name::NpcClass_Fossilhound, &kRowHound, kFossilhound, std::size(kFossilhound), &SetUpFossilhound, false,
-     nullptr},
-    {P::name::NpcClass_GeomOcta, &kRowGeomOcta, kGeomOcta, std::size(kGeomOcta), nullptr, true, nullptr},
-    {P::name::NpcClass_WispW, &kRowWispW, kWispW, std::size(kWispW), nullptr, true, &ArmWispLanding},
-    {P::name::NpcClass_WispBl, &kRowWispBl, kWispBl, std::size(kWispBl), nullptr, false, &ArmWispLanding},
-    {P::name::NpcClass_WispO, &kRowWispO, kWispOP, std::size(kWispOP), nullptr, false, &ArmWispLanding},
-    {P::name::NpcClass_WispP, &kRowWispP, kWispOP, std::size(kWispOP), nullptr, false, &ArmWispLanding},
-    {P::name::NpcClass_WispG, &kRowWispG, kWispG, std::size(kWispG), nullptr, false, &ArmWispLanding},
-    {P::name::NpcClass_WispBlu, &kRowWispBlu, kWispBlu, std::size(kWispBlu), nullptr, false, &ArmWispLanding},
-    {P::name::NpcClass_WispRed, &kRowWispRed, kWispRed, std::size(kWispRed), nullptr, false, &ArmWispLanding},
-    {P::name::NpcClass_WispB, &kRowWispB, kWispB, std::size(kWispB), &SetUpWispB, true, &ArmWispLanding},
-    {P::name::NpcClass_Wisp, nullptr, nullptr, 0, nullptr, true, &ArmWispLanding},
-    {P::name::NpcClass_Deer, nullptr, nullptr, 0, nullptr, true, &ArmDeerFloor},
-    {P::name::NpcClass_Krampus, &kRowKrampus, nullptr, 0, &SetUpKrampus, false, nullptr},
-    {P::name::NpcClass_Rufus, &kRowRufus, nullptr, 0, &SetUpRufus, false, nullptr},
-    {P::name::NpcClass_Funguy, &kRowFunguy, nullptr, 0, &SetUpFunguy, false, nullptr},
-    {P::name::NpcClass_GrayTest, nullptr, nullptr, 0, nullptr, false, &ArmGrayLook},
-    {P::name::NpcClass_TentacleBall, nullptr, nullptr, 0, nullptr, false, &ArmBallLook},
+    // class, graph, allowed, count, replayed, replayedCount, setUp, keepActorTick, onMirror, ownStates
+    {P::name::NpcClass_Zombie, &kRowZombie, kZombie, std::size(kZombie), nullptr, 0, &SetUpZombie, false, nullptr,
+     false, kZombieLooks, std::size(kZombieLooks)},
+    {L"npc_zombie_alienSummoner_C", &kRowSummoner, nullptr, 0, nullptr, 0, &SetUpZombie, false, nullptr},
+    {L"npc_zombie_corpse_C", &kRowCorpse, nullptr, 0, nullptr, 0, &SetUpZombie, false, nullptr},
+    {L"npc_zombie_skerfuro_C", &kRowSkerfuro, nullptr, 0, nullptr, 0, &SetUpZombie, false, nullptr},
+    {P::name::NpcClass_Fossilhound, &kRowHound, kFossilhound, std::size(kFossilhound), nullptr, 0, &SetUpFossilhound,
+     false, nullptr},
+    {P::name::NpcClass_GeomOcta, &kRowGeomOcta, kGeomOcta, std::size(kGeomOcta), kGeomOctaReplayed,
+     std::size(kGeomOctaReplayed), nullptr, true, nullptr, true},
+    {P::name::NpcClass_WispW, &kRowWispW, kWispW, std::size(kWispW), kWispWReplayed, std::size(kWispWReplayed), nullptr,
+     true, &ArmWispLanding, true},
+    {P::name::NpcClass_WispBl, &kRowWispBl, kWispBl, std::size(kWispBl), kWispBlReplayed, std::size(kWispBlReplayed),
+     nullptr, false, &ArmWispLanding, true},
+    {P::name::NpcClass_WispO, &kRowWispO, kWispOP, std::size(kWispOP), kWispOPReplayed, std::size(kWispOPReplayed),
+     nullptr, false, &ArmWispLanding, true},
+    {P::name::NpcClass_WispP, &kRowWispP, kWispOP, std::size(kWispOP), kWispOPReplayed, std::size(kWispOPReplayed),
+     nullptr, false, &ArmWispLanding, true},
+    {P::name::NpcClass_WispG, &kRowWispG, kWispG, std::size(kWispG), kWispGReplayed, std::size(kWispGReplayed), nullptr,
+     false, &ArmWispLanding, true},
+    {P::name::NpcClass_WispBlu, &kRowWispBlu, kWispBlu, std::size(kWispBlu), nullptr, 0, nullptr, false,
+     &ArmWispLanding, true},
+    {P::name::NpcClass_WispRed, &kRowWispRed, kWispRed, std::size(kWispRed), nullptr, 0, nullptr, false,
+     &ArmWispLanding, true},
+    {P::name::NpcClass_WispB, &kRowWispB, kWispB, std::size(kWispB), nullptr, 0, &SetUpWispB, true, &ArmWispLanding,
+     true},
+    {P::name::NpcClass_Wisp, nullptr, nullptr, 0, nullptr, 0, nullptr, true, &ArmWispLanding, true},
+    {P::name::NpcClass_Deer, nullptr, nullptr, 0, nullptr, 0, nullptr, true, &ArmDeerFloor},
+    {P::name::NpcClass_Krampus, &kRowKrampus, nullptr, 0, nullptr, 0, &SetUpKrampus, false, nullptr},
+    {P::name::NpcClass_Rufus, &kRowRufus, nullptr, 0, nullptr, 0, &SetUpRufus, false, nullptr},
+    {P::name::NpcClass_Funguy, &kRowFunguy, nullptr, 0, nullptr, 0, &SetUpFunguy, false, nullptr},
+    {P::name::NpcClass_GrayTest, nullptr, nullptr, 0, nullptr, 0, nullptr, false, &ArmGrayLook},
+    {P::name::NpcClass_TentacleBall, nullptr, nullptr, 0, nullptr, 0, nullptr, false, &ArmBallLook},
 };
 static_assert(std::size(kFamilies) == kFamilyCount);
+
+namespace {
+
+// [dev] The creature shows' drill: the hound's row with one look, its hidden flag, so that the drill can hide it on the
+// host and see its copy hide. ParkedFamilyOf answers with it while the drill runs; no shipping row has a look. It is
+// no row of kFamilies, so it is never given to ChainHasFamily.
+constexpr size_t kHoundRow = 4;
+constexpr Look kHoundDrillLooks[] = {{Look::Where::Actor, nullptr, Look::Kind::ActorHidden, 0, 1, nullptr}};
+constexpr Family HoundWithLook() {
+    Family f = kFamilies[kHoundRow];
+    f.looks = kHoundDrillLooks;
+    f.lookCount = std::size(kHoundDrillLooks);
+    return f;
+}
+static_assert(kFamilies[kHoundRow].graph == &kRowHound);
+constexpr Family kHoundDrillRow = HoundWithLook();
+
+}  // namespace
 
 namespace {
 
@@ -355,7 +397,10 @@ const Family* ParkedFamilyOf(void* cls) {
     for (; cls && hops < 16; cls = R::SuperStructOf(cls), ++hops) {
         const R::FName& name = R::NameOf(cls);
         for (size_t i = 0; i < kFamilyCount; ++i)
-            if (kFamilies[i].graph && Same(name, g_names[i])) return LeftUnparked(kFamilies[i]) ? nullptr : &kFamilies[i];
+            if (kFamilies[i].graph && Same(name, g_names[i])) {
+                if (LeftUnparked(kFamilies[i])) return nullptr;
+                return i == kHoundRow && coop::dev::show_red::DrillOn() ? &kHoundDrillRow : &kFamilies[i];
+            }
     }
     return nullptr;
 }

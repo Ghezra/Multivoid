@@ -30,9 +30,9 @@ namespace coop::net_pump {
 void Tick(coop::net::Session& session);
 
 // The session ticks this process has run, about sixty a second in play. A window a callback opens
-// and a tick judges is counted in these rather than in wall time: posted work runs only at an
-// outermost dispatch, so one script body -- a world load's tail, a save -- holds every tick for its
-// whole length and then costs one, while a wall-clock window stamped in the callback can lapse
+// and a tick judges is counted in these rather than in wall time: posted work runs in the mod's frame,
+// after the world's tick, so a level load or a save holds every tick for its whole length and then
+// costs one, while a wall-clock window stamped in the callback can lapse
 // before its judge first looks. Game thread.
 uint64_t TickSerial();
 
@@ -87,13 +87,13 @@ bool IsFleeing();
 // announce covers it). No-op on the host. Game thread.
 void MaybeRequestReAnnounce(coop::net::Session& session, void* reapWorld);
 
-// The session's end for a quit to the menu whose travel the game itself runs: the session ends (the
-// stop, then TearDownSession), then the no-travel flee (VOTV's own menu transition is in flight or
-// about to be). Reached from the quit decision (run_end_travel posts it as its own task, before the
-// travel runs) and from registry_reaper's world scan, which is the fallback for a menu arrival that
-// did not pass the decision. `why` names the route in the log. Idempotent via the flee latch. Game
-// thread.
-void FleeAfterNativeMenuTravel(coop::net::Session& session, const char* why);
+// The session's end for a travel the game itself runs, to the menu or to another map: the session ends
+// (the stop, then TearDownSession), then the no-travel flee (VOTV's own transition is in flight or
+// about to be). Reached from the travel decision (run_end_travel posts it as its own task, before the
+// travel runs) and from registry_reaper's world scan, which is the fallback for a departure that did
+// not pass the decision. `why` names the route in the log; `toMenu` is false for another map, where
+// the mod is not held asleep over the travel. Idempotent via the flee latch. Game thread.
+void FleeAfterGameTravel(coop::net::Session& session, const char* why, bool toMenu = true);
 
 // True once THIS client has announced ClientWorldReady for the current connection (false on the
 // host, which never announces; latched false again at disconnect). The meadow lane's client send

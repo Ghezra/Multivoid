@@ -38,6 +38,8 @@ int32_t g_offWidget = -1;
 int32_t g_offFloppyBuffer = -1;     // laptop.floppyBuffer (TArray<FString>)
 int32_t g_offFloppyBufUids = -1;    // laptop.floppyBufferUIDs (TArray<int32>)
 int32_t g_offFloppyProcess = -1;   // laptop.floppyProcess (bool): the slot timeline is moving a disc
+int32_t g_offBeginplayTurnOn = -1;  // laptop.beginplayTurnOn (bool)
+int32_t g_offInstantHit = -1, g_offStartup = -1;  // laptop.instantHit (bool) and laptop.startup (its sound component)
 
 // The widget seam is resolved from the widget and its rows where they are used: an instance's class
 // is loaded by construction, so nothing waits on a widget class by name, and its verbs go through
@@ -75,9 +77,6 @@ bool OnReady(void*, void* const* classes) {
             *r.slot = r.fallback;
         }
     }
-    const bool action = R::FindDispatchFunctionCached(cls, L"actionOptionIndex") != nullptr;
-    if (!action) UE_LOGW("laptop: actionOptionIndex not found -- power replay disabled");
-
     // The buffer fields.
     g_offFloppyBuffer  = R::FindPropertyOffset(cls, L"floppyBuffer");
     g_offFloppyBufUids = R::FindPropertyOffset(cls, L"floppyBufferUIDs");
@@ -86,9 +85,16 @@ bool OnReady(void*, void* const* classes) {
     // No fallback: a busy flag read from a guessed offset would answer for a field it is not.
     g_offFloppyProcess = R::FindPropertyOffset(cls, L"floppyProcess");
     if (g_offFloppyProcess < 0) UE_LOGW("laptop: floppyProcess not found -- the slot reads as never busy");
+    g_offBeginplayTurnOn = R::FindPropertyOffset(cls, L"beginplayTurnOn");
+    if (g_offBeginplayTurnOn < 0) UE_LOGW("laptop: beginplayTurnOn not found -- it reads as unknown");
+    // No fallbacks: these two are written, and a guessed offset would write a field it is not.
+    g_offInstantHit = R::FindPropertyOffset(cls, L"instantHit");
+    g_offStartup = R::FindPropertyOffset(cls, L"startup");
+    if (g_offInstantHit < 0 || g_offStartup < 0)
+        UE_LOGW("laptop: instantHit or startup not found -- a chain cannot be shortened");
 
-    UE_LOGI("laptop: resolved (isOpened=0x%X floppyData=0x%X readWrites=0x%X action=%d)",
-            g_offIsOpened, g_offFloppyData, g_offReadWrites, action ? 1 : 0);
+    UE_LOGI("laptop: resolved (isOpened=0x%X floppyData=0x%X readWrites=0x%X)",
+            g_offIsOpened, g_offFloppyData, g_offReadWrites);
     return true;
 }
 
@@ -96,7 +102,8 @@ bool OnReady(void*, void* const* classes) {
 void OnGone(void*) {
     g_offPowered = g_offIsOpened = g_offAnim = -1;
     g_offReadWrites = g_offFloppyData = g_offWidget = -1;
-    g_offFloppyBuffer = g_offFloppyBufUids = g_offFloppyProcess = -1;
+    g_offFloppyBuffer = g_offFloppyBufUids = g_offFloppyProcess = g_offBeginplayTurnOn = -1;
+    g_offInstantHit = g_offStartup = -1;
 }
 
 }  // namespace
@@ -128,15 +135,17 @@ bool FloppyBusy() {
     return *(reinterpret_cast<const uint8_t*>(l) + g_offFloppyProcess) != 0;
 }
 
-bool ReadPower(PowerState& out) {
-    void* l = Instance();
-    if (!l) return false;
-    const uint8_t* p = reinterpret_cast<const uint8_t*>(l);
+bool ReadPowerOf(void* laptop, PowerState& out) {
+    if (!laptop || !class_ready::IsReady(g_group)) return false;
+    const uint8_t* p = reinterpret_cast<const uint8_t*>(laptop);
     out.powered  = p[g_offPowered]  != 0;
     out.isOpened = p[g_offIsOpened] != 0;
     out.anim     = p[g_offAnim]     != 0;
+    out.beginplayTurnOn = g_offBeginplayTurnOn < 0 ? -1 : (p[g_offBeginplayTurnOn] != 0 ? 1 : 0);
     return true;
 }
+
+bool ReadPower(PowerState& out) { return ReadPowerOf(Instance(), out); }
 
 bool CallInsertDisc(void* disc) {
     void* l = Instance();
@@ -159,22 +168,13 @@ bool CallEjectDisc() {
     return f.valid() && Call(l, f);
 }
 
-bool CallPowerToggle() {
-    void* l = Instance();
-    void* fn = l ? R::FindDispatchFunctionCached(R::ClassOf(l), L"actionOptionIndex") : nullptr;
-    if (!fn) return false;
-    // Empty frame: player=null, hit zeroed, action=b8 semantics ride the
-    // 'action' byte param; lookAt null. In-game precedent: beginplayTurnOn's
-    // auto-press (uber@815) invokes the same handler with no player context.
-    ParamFrame f(fn);
-    if (!f.valid()) return false;
-    const uint8_t b8 = 8;
-    if (!f.SetRaw(L"action", &b8, sizeof(b8))) {
-        // Param name differs? decline loudly -- never guess a byte slot.
-        UE_LOGW("laptop: actionOptionIndex 'action' param not found -- power replay declined");
-        return false;
-    }
-    return Call(l, f);
+bool SkipChainWait(void* laptop) {
+    if (!laptop || !class_ready::IsReady(g_group) || g_offInstantHit < 0 || g_offStartup < 0) return false;
+    uint8_t* p = reinterpret_cast<uint8_t*>(laptop);
+    p[g_offInstantHit] = 1;
+    void* startup = *reinterpret_cast<void**>(p + g_offStartup);
+    if (startup && R::IsLive(startup)) component_calls::CallParamlessNamed(startup, L"Deactivate");
+    return true;
 }
 
 // ---- the file-buffer quad --------------------------------------------------

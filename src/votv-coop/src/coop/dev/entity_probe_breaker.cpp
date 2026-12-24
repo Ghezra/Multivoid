@@ -20,7 +20,7 @@ namespace DC = coop::dev::drill_chat;
 // control breakerstay. CLIENT slot 1 at t >= 40 s walks to the floor in the laptop's Box, aims and enters it on the
 // breaker page (tab 8), clicks the download breaker's toggle as its button does, says a [BRK] press word, and leaves the
 // PC 500 ms later (breakerstay does not); every 2 s for 45 s each peer logs its panel's breakers and the client its
-// toggle's switcher (1 is the loading icon). breakeraway also goes 18 m off (red: power_click_off on every peer); in
+// toggle's switcher (1 is the loading icon). breakeraway also goes 18 m off (red: power_page_red=noclick on the client); in
 // breakerdark the host cuts the PC's power 1 s after the click, for 15 s. The client's last word carries its breakers and
 // switcher. `rig: VERDICT breaker` PASS when the host's breakers took the flip, the client's equal the host's, and the
 // client's toggle is out of its loading icon.

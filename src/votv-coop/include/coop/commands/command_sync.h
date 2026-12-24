@@ -30,15 +30,20 @@ namespace coop::moderation::cremate {
 struct ReplySeat;
 }  // namespace coop::moderation::cremate
 
+namespace coop::permissions::moderators {
+enum class TripStands : uint8_t;
+}  // namespace coop::permissions::moderators
+
 namespace coop::command_sync {
 
 // Store the session pointer (subsystems Install, beside chat_sync's). Atomic.
 void Install(coop::net::Session* s);
 
-// Whether the seat that sent a player to the crematorium may still do it: the host and the console always; a client
-// while its seat holds the same occupancy and the id proved for it holds multivoid.cremate, asked as the dispatcher
-// asks a command's node. The /cremate order carries it. Game thread.
-bool CremateStillMay(const coop::moderation::cremate::ReplySeat& caller);
+// Whether a trip to the crematorium still stands (coop/permissions/moderators, JudgeTrip): the host's always; a
+// client's while its seat holds the same occupancy, the id proved for it holds multivoid.cremate, asked as the
+// dispatcher asks a command's node, and `targetId` is no moderator now. The /cremate order carries it. Game thread.
+coop::permissions::moderators::TripStands CremateStillMay(const coop::moderation::cremate::ReplySeat& caller,
+                                                          std::string_view targetId);
 
 // THE production registry: filled once, on first use, with the built-ins; it exists for the
 // process with or without a session (solo play dispatches too). The verbs of later lanes register
@@ -61,6 +66,10 @@ std::shared_ptr<const coop::commands::CompletionCatalog> CompletionSnapshot();
 using AnswerSink = void (*)(std::string_view line);
 void Submit(std::string line, AnswerSink answer = nullptr);
 
+// A line a page of ours sends for a joined player, meant for the host alone: when it runs, a process that is not a client in
+// a session drops it with a warning and never runs it here.
+void SubmitToHost(std::string line);
+
 // HOST: a client's CommandRequest, called by the world dispatcher for the transport slot `slot`.
 // Takes the slot's rate first and only then judges the bytes, so a flood of malformed lines is
 // limited like any other; returns at once on a process that does not host. Game thread.
@@ -73,6 +82,11 @@ void ReplyTo(const coop::commands::Caller& to, std::string_view line);
 
 // CLIENT: the host's answer line, shown as a private feed line. Game thread.
 void OnReply(const coop::net::CommandReplyPayload& p);
+
+// The words this machine shows for a reply line, which travels in English: its own language for the replies the mod
+// translates where they are read (the cheats being off, a right not given, rights sealed out), else `asItCame`.
+// Any thread.
+std::wstring Worded(std::string_view line, const std::wstring& asItCame);
 
 // The observers of every delivered reply line: the Players page, which shows the answer to its own press, and the dev
 // drills. A fixed list of kMaxReplyObservers, game thread. Add is idempotent by function and returns false for a full list

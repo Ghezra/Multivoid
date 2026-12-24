@@ -46,6 +46,11 @@ enum class Tag : uint16_t {
     kRadioRule = 28,     // the radio rule drill: the legs the host announces, the clients' ready, done and failed words
     kWisps = 29,        // the wisp drill: the host's marker behind a touch or an ignite
     kBirths = 30,       // the creature births' drill: the class and count the host's game bore
+    kLaptopPower = 31,   // the computer's power measure: the client's reading, entries and rest words, the host's asks
+    kPcPower = 32,       // the computer's power drill: the host's walk, press, ask and leave words, the client's answers
+    kHostileWorld = 33,  // the hostile drill's computer leg: the sender's word that it cannot send its flood
+    kCheatCreature = 34,  // the cheat drill's creature arm: the guest's point, X then Y as float bits
+    kEngineHoles = 36,   // the engine holes drill: the host's go and ack, the guest's leg results
     // Ghezra/Multivoid's drills, above upstream's tags:
     kWire = 64,        // the wire drill: a client's verb sent, the host's words behind its own
     kJoint = 65,       // the joint drill: a client's weld or strut sent, the host's words behind its own

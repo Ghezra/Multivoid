@@ -2,17 +2,21 @@
 
 #include "coop/moderation/moderation.h"
 
+#include "coop/config/config.h"
+#include "coop/config/config_registry.h"
 #include "coop/moderation/ban_list.h"
 #include "coop/moderation/seen_players.h"
 #include "coop/session/teleport_client.h"
 #include "coop/net/link_kind.h"
 #include "coop/net/protocol.h"
 #include "coop/net/session.h"
+#include "coop/player/firm_ground.h"
 #include "coop/player/roster_ledger.h"
 #include "coop/player/players_registry.h"
 #include "coop/text/utf8_codec.h"
 #include "ue_wrap/core/hot_path_guard.h"
 #include "ue_wrap/core/log.h"
+#include "ue_wrap/core/types.h"
 
 #include <windows.h>
 
@@ -35,6 +39,21 @@ coop::net::Session* HostSession(const char* action) {
 // The text a verb stores and sends: the typed reason, else the constant that stands in.
 std::string ReasonOr(const char* reason, const char* fallback) {
     return (reason && reason[0]) ? std::string(reason) : std::string(fallback);
+}
+
+// The nick of the guest whose proved id is `by`; empty for the host, who has none here.
+std::string MakerNick(const char* by) {
+    coop::seen_players::Entry maker;
+    if (!by || !by[0] || !coop::seen_players::FindByGuid(by, maker)) return {};
+    return maker.nick;
+}
+
+// [dev] bring_floor_off, the red of coop/dev/helper_drill's bringfloor arm: a guest's claim is taken as it stands, and
+// only in a process the test rig started, which carries the run's epoch.
+bool FloorRuleOff() {
+    static const bool off = coop::config::ResolveFlag(coop::config_registry::rows::bring_floor_off) &&
+                            !coop::config::ReadEnv("VOTVCOOP_CAN_EPOCH").empty();
+    return off;
 }
 
 std::string LowerAscii(const char* s) {
@@ -105,8 +124,9 @@ std::string ProvedIdOf(int slot, uint16_t playerNo) {
     return s->ProvedGuidForSlotWithToken(slot, row.bornGeneration);
 }
 
-ModResult KickPlayer(const PlayerToken& token, const char* reason) {
-    return KickPlayerWithReason(token, reason, coop::net::EndReason::KickedByHost);
+ModResult KickPlayer(const PlayerToken& token, const char* reason, const char* by) {
+    const std::string why = CloseText(MakerNick(by), reason ? reason : "", kKickDefaultReason);
+    return KickPlayerWithReason(token, why.c_str(), coop::net::EndReason::KickedByHost);
 }
 
 ModResult KickPlayerWithReason(const PlayerToken& token, const char* reason, coop::net::EndReason code) {
@@ -132,7 +152,7 @@ ModResult KickPlayerWithReason(const PlayerToken& token, const char* reason, coo
     return ModResult::Done;
 }
 
-ModResult BanPlayer(const PlayerToken& token, const char* reason, bool byAddress) {
+ModResult BanPlayer(const PlayerToken& token, const char* reason, bool byAddress, const char* by) {
     UE_ASSERT_GAME_THREAD("moderation::BanPlayer");
     auto* s = HostSession("ban");
     if (!s) return ModResult::NoSession;
@@ -165,19 +185,25 @@ ModResult BanPlayer(const PlayerToken& token, const char* reason, bool byAddress
         return ModResult::Gone;
     }
 
-    const std::string address =
-        byAddress ? EnforceableAddress(*s, token.slot, token.generation) : std::string();
-    // The typed reason rides the close as its text, so the banned player reads it under the code;
-    // the constant stands in when none was typed, and is what the record stores.
+    const std::string address = byAddress && KeepsAddress(by ? by : "")
+                                    ? EnforceableAddress(*s, token.slot, token.generation)
+                                    : std::string();
+    // The typed reason rides the close as its text, so the banned player reads it under the code, a guest's
+    // ban with their name. The record stores the typed reason, or the constant when none was typed.
     const std::string why = ReasonOr(reason, kBanDefaultReason);
-    if (!coop::ban_list::Add(id.c_str(), nick, address.c_str(), why.c_str())) return ModResult::NoId;
+    const std::string said = CloseText(MakerNick(by), reason ? reason : "", kBanDefaultReason);
+    switch (coop::ban_list::Add(id.c_str(), nick, address.c_str(), why.c_str(), by)) {
+        case RecordWrite::Done: break;
+        case RecordWrite::HostsRecord: return ModResult::HostsRecord;
+        case RecordWrite::Nothing: return ModResult::NoId;
+    }
     // Accepted window: the banned player's re-proof over a second connection, whose ban check
     // ran on the net thread just before the Add above, is seated for this session. MTA has
     // none: its join packets are queued by the sync thread and handled on the main thread
     // that also runs its bans (CNetBuffer.cpp:1289-1294, :932-952). Ours proves on the net
     // thread and runs the verbs on the game thread.
     if (!s->KickWithToken(token.slot, token.generation, coop::net::EndReason::BannedByHost,
-                          why.c_str()))
+                          said.c_str()))
         UE_LOGW("moderation: ban #%u -- kick did nothing (already gone?)",
                 static_cast<unsigned>(token.playerNo));
     else
@@ -187,7 +213,7 @@ ModResult BanPlayer(const PlayerToken& token, const char* reason, bool byAddress
     return ModResult::Done;
 }
 
-ModResult BanOffline(const char* id, const char* reason, bool byAddress) {
+ModResult BanOffline(const char* id, const char* reason, bool byAddress, const char* by) {
     UE_ASSERT_GAME_THREAD("moderation::BanOffline");
     auto* s = HostSession("offline ban");
     if (!s) return ModResult::NoSession;
@@ -196,12 +222,17 @@ ModResult BanOffline(const char* id, const char* reason, bool byAddress) {
     const bool known = coop::seen_players::FindByGuid(guid.c_str(), e);
     // The record's last address, only when it can name one machine: an old record's "::" or
     // loopback is dropped. An id with no record is banned by id alone.
-    const std::string address =
-        (known && byAddress && coop::ban_list::IsBannableAddress(e.ip)) ? std::string(e.ip)
-                                                                        : std::string();
+    const std::string address = (known && byAddress && KeepsAddress(by ? by : "") &&
+                                 coop::ban_list::IsBannableAddress(e.ip))
+                                    ? std::string(e.ip)
+                                    : std::string();
     const std::string why = ReasonOr(reason, kBanDefaultReason);
-    if (!coop::ban_list::Add(guid.c_str(), known ? e.nick : "", address.c_str(), why.c_str()))
-        return ModResult::NoId;
+    const std::string said = CloseText(MakerNick(by), reason ? reason : "", kBanDefaultReason);
+    switch (coop::ban_list::Add(guid.c_str(), known ? e.nick : "", address.c_str(), why.c_str(), by)) {
+        case RecordWrite::Done: break;
+        case RecordWrite::HostsRecord: return ModResult::HostsRecord;
+        case RecordWrite::Nothing: return ModResult::NoId;
+    }
     UE_LOGI("moderation: offline-banned '%s' (id %.8s..., address %s)",
             ue_wrap::log::Name(known ? e.nick : "").c_str(), guid.c_str(), address.empty() ? "not enforced" : ue_wrap::log::Addr(address).c_str());
     // A matching player still seated goes too. MTA's AddBan also kicks every seated player
@@ -216,15 +247,20 @@ ModResult BanOffline(const char* id, const char* reason, bool byAddress) {
     for (int k = 1; k < static_cast<int>(coop::players::kMaxPeers); ++k) {
         const uint32_t gen = s->peerGenerationForSlot(k);
         if (gen != 0 && s->ProvedGuidForSlotWithToken(k, gen) == guid)
-            s->KickWithToken(k, gen, coop::net::EndReason::BannedByHost, why.c_str());
+            s->KickWithToken(k, gen, coop::net::EndReason::BannedByHost, said.c_str());
     }
     return ModResult::Done;
 }
 
-ModResult Unban(const char* playerId) {
+ModResult Unban(const char* playerId, const char* by) {
     UE_ASSERT_GAME_THREAD("moderation::Unban");
     if (!HostSession("unban")) return ModResult::NoSession;
-    return coop::ban_list::Remove(playerId) ? ModResult::Done : ModResult::NotBanned;
+    switch (coop::ban_list::Remove(playerId, by)) {
+        case RecordWrite::Done: return ModResult::Done;
+        case RecordWrite::HostsRecord: return ModResult::HostsRecord;
+        case RecordWrite::Nothing: break;
+    }
+    return ModResult::NotBanned;
 }
 
 ModResult TeleportPlayerTo(const TeleportEnd& subject, const TeleportEnd& dest) {
@@ -245,6 +281,23 @@ ModResult TeleportPlayerTo(const TeleportEnd& subject, const TeleportEnd& dest) 
     if (!coop::teleport_client::PoseOfSlot(dest.slot, pose)) {
         UE_LOGW("moderation: teleport to slot %d failed -- its pose could not be read", dest.slot);
         return ModResult::NoPosition;
+    }
+    if (dest.guestsClaim && !FloorRuleOff()) {
+        namespace FG = coop::firm_ground;
+        const ue_wrap::FVector claim{pose.locX, pose.locY, pose.locZ};
+        ue_wrap::FVector stand{};
+        const FG::Refusal r =
+            FG::FirmGround(dest.slot, coop::teleport_client::SubjectSeated(dest.slot), claim, &stand);
+        if (r != FG::Refusal::None) {
+            const bool blind = r == FG::Refusal::Untraced;  // this host's fault, not the guest's place
+            ue_wrap::log::Write(blind ? ue_wrap::log::Level::Warn : ue_wrap::log::Level::Info,
+                                "moderation: teleport refused -- slot %d claims (%.0f,%.0f,%.0f): %s", dest.slot,
+                                claim.X, claim.Y, claim.Z, FG::Why(r));
+            return r == FG::Refusal::Seated ? ModResult::CallerSeated : ModResult::NoFirmGround;
+        }
+        pose.locX = stand.X;
+        pose.locY = stand.Y;
+        pose.locZ = stand.Z;
     }
     using MR = coop::teleport_client::MoveResult;
     switch (coop::teleport_client::MoveSlotTo(subject.slot, subject.generation, pose)) {

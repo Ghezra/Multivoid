@@ -36,6 +36,7 @@
 #include "coop/interactables/sleepingbag_sync.h"  // CLIENT->HOST fold/unfold; HOST runs the source Blueprint
 #include "coop/interactables/keypad_verbs.h"  // CLIENT->HOST digit, submit, cancel, keycard, reset
 #include "coop/interactables/laptop_tab.h"  // CLIENT->HOST the PC user's tab
+#include "coop/interactables/laptop_power_intent.h"  // CLIENT->HOST press of the base computer's power button
 #include "coop/interactables/drone_call_intent.h"  // CLIENT->HOST press of the drone console
 #include "coop/interactables/eraser_press_intent.h"  // CLIENT->HOST press of the drive eraser; HOST->CLIENT its show
 #include "coop/creatures/kerfus_intent.h"  // CLIENT->HOST a Kerfus verb (on/off, fix the servers, pat)
@@ -178,6 +179,10 @@ bool HandleIntentEvent(net::Session& session,
         coop::laptop_tab::OnReport(session, p, static_cast<uint8_t>(msg.senderPeerSlot));
         break;
     }
+    case net::ReliableKind::LaptopPowerIntent:
+        // CLIENT->HOST: the role, slot, length and value checks are the module's.
+        coop::laptop_power_intent::OnReliable(session, msg.payload, msg.payloadLen, msg.senderPeerSlot);
+        break;
     case net::ReliableKind::KeypadIntent: {
         // CLIENT->HOST: a client typed, submitted, cancelled, swiped a keycard or used a pass changer
         // on a keypad, and the host runs the verb on its own copy. The keypad's resolve, the reach,
@@ -842,32 +847,6 @@ bool HandleIntentEvent(net::Session& session,
         net::SnowballScalePayload p{};
         std::memcpy(&p, msg.payload, sizeof(p));
         coop::snowball_scale::OnScale(p);
-        break;
-    }
-    case net::ReliableKind::ChildPropHitAsk: {  // CLIENT->HOST -- a swing at a child prop (coop/props/child_prop_break)
-        if (session.role() != net::Role::Host || msg.senderPeerSlot < 1 || msg.senderPeerSlot >= coop::players::kMaxPeers ||
-            msg.payloadLen != sizeof(net::ChildPropHitAskPayload)) {
-            UE_LOGW("event_feed: ChildPropHitAsk dropped (role, sender slot %d or length %zu)", msg.senderPeerSlot,
-                    static_cast<size_t>(msg.payloadLen));
-            break;
-        }
-        net::ChildPropHitAskPayload p{};
-        std::memcpy(&p, msg.payload, sizeof(p));
-        if (p.cls.len > 31 || p.key.len > 31) break;
-        coop::child_prop_break::OnHitAsk(msg.senderPeerSlot, p);
-        break;
-    }
-    case net::ReliableKind::ChildPropBreak: {  // HOST->CLIENT -- a child prop the host broke (coop/props/child_prop_break)
-        if (session.role() != net::Role::Client || msg.senderPeerSlot != 0 ||
-            msg.payloadLen != sizeof(net::ChildPropBreakPayload)) {
-            UE_LOGW("event_feed: ChildPropBreak dropped (role, sender slot %d or length %zu)", msg.senderPeerSlot,
-                    static_cast<size_t>(msg.payloadLen));
-            break;
-        }
-        net::ChildPropBreakPayload p{};
-        std::memcpy(&p, msg.payload, sizeof(p));
-        if (p.cls.len > 31 || p.key.len > 31) break;
-        coop::child_prop_break::OnBreak(p);
         break;
     }
     case net::ReliableKind::SkullzoneState: {  // HOST->CLIENT -- the skull ritual's state (coop/world/skullzone_sync)

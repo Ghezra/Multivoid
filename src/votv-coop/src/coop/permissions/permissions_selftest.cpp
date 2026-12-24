@@ -82,8 +82,10 @@ static bool RunSelftestBody() {
     RunResolutionCases(sink);
     RunFilesCases(sink, scratch);
     RunActionLogCases(sink, scratch);
+    RunSealCases(sink, scratch);
     RunEditCases(sink);
     RunGrantsCases(sink);
+    RunModeratorCases(sink);
 
     if (!scratch.empty()) fs::remove_all(scratch, ec);
 

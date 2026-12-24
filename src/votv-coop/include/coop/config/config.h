@@ -1,5 +1,5 @@
-// coop/config/config.h -- the env and ini configuration readers. multivoid.ini lives in the mod's
-// data folder (ue_wrap::paths::ModDataDir); the LAN test framework overrides through environment
+// coop/config/config.h -- the env and ini configuration readers. multivoid.ini lives in the player
+// data folder (coop/player_data/data_home.h says where); the LAN test framework overrides through environment
 // variables, since one DLL location serves two instances and per-file configs would alias.
 // Precedence: the session's value of a server-scope row while a session runs (the session layer),
 // then a value set while the game runs (the runtime layer), then the environment variable (set by
@@ -86,6 +86,10 @@ SetResult SetForSession(const config_registry::EnumRow& row, const char* value);
 SetResult SetForSession(const config_registry::FailClosedEnumRow& row, const char* value);
 SetResult SetForSession(const config_registry::StringRow& row, const char* value);
 
+// A result row (kRowResult): what the host's own game came to, written through this and no other setter, and never read
+// from the file or the environment. The host in a session only, for this session. HeldNotSaved when taken.
+SetResult SetResultRow(const config_registry::StringRow& row, const char* value);
+
 // Return a row to its default while the game runs: the runtime layer forgets it, its line leaves
 // multivoid.ini (an environment twin, if set, answers again; on the host in a session, a
 // server-scope row's session layer then holds what the layers below it answer), the reset is
@@ -103,14 +107,14 @@ SetResult ResetValue(const config_registry::StringRow& row);
 
 // A server setting named by a person (Source finds a cvar by its name): exactly SetValue /
 // ResetValue for a row FindRow returned. Refused, with nothing changed, for a null row, a row not
-// in the table, or a row that is not server-scope -- so a local row cannot be set by name.
+// in the table, a row that is not server-scope (no local row is set by name), or on a joined client.
 SetResult SetServerRow(const config_registry::Row* row, const char* value);
 SetResult ResetServerRow(const config_registry::Row* row);
-// SetForSession for such a row, and its undo: the session's value goes back to what this install gives under it
-// (BelowSessionText, sanitised), with no line of the ini written or removed. Host in a session only; a later SetValue or
-// ResetValue of the row replaces it. HeldNotSaved when taken.
-SetResult SetServerRowForSession(const config_registry::Row* row, const char* value);
-SetResult ResetServerRowForSession(const config_registry::Row* row);
+void DevOpenClientDoor(bool on);
+// SetForSession for such a row, and its undo: back to BelowSessionText (sanitised), no line of the ini written. Host in a
+// session only; a later SetValue or ResetValue replaces it. HeldNotSaved when taken. `by`: the guest's slot, or 0.
+SetResult SetServerRowForSession(const config_registry::Row* row, const char* value, uint8_t by = 0);
+SetResult ResetServerRowForSession(const config_registry::Row* row, uint8_t by = 0);
 
 // Call `onChange` after each SetValue or ResetValue of `row` that was not Refused; it re-resolves
 // what it needs. It runs through the notifier (below): on the game thread in the game. Registering
@@ -118,7 +122,7 @@ SetResult ResetServerRowForSession(const config_registry::Row* row);
 // the row; a set in between is then delivered. A subscriber never sets a row: a SetValue or
 // ResetValue made synchronously on its own stack is refused, but a set it defers
 // (game_thread::Post) or hands to another thread is not, and loops inside one drain, so a
-// subscriber never posts or hands off a set either. On a client in a session, a set or reset of a
+// subscriber never posts or hands off a set either. On a client in a session, a SetValue or ResetValue of a
 // server-scope row changes the install's own hosting default and nothing the session sees (its
 // subscribers are still called and re-resolve the session's value). They are also called after
 // each put into the session layer and when the layer is emptied.
@@ -176,9 +180,13 @@ void SessionLayerEnd();
 // The one reader of "this peer is a client in a session". Any thread.
 enum class SessionSide : unsigned char { None, Host, Client };
 SessionSide SessionLayerSide();
-// Game thread: the notify rows whose resolved value changed since the last take, in the order first
-// marked; a session's begin and end clear them.
-std::vector<const config_registry::Row*> TakePendingAnnouncements();
+// A notify row whose resolved value changed on the host, and whose change it was: the last writer's `by`.
+struct Announcement {
+    const config_registry::Row* row;
+    uint8_t by;
+};
+// Game thread: one mark a row since the last take, in the order first marked; a session's begin and end clear them.
+std::vector<Announcement> TakePendingAnnouncements();
 
 // The typed layered reads: Resolve(row) is the session's value of a server-scope row while a
 // session runs (the session layer), then a value set while the game runs (the runtime layer),
@@ -217,14 +225,11 @@ FailClosedRead ResolveFailClosed(const config_registry::FailClosedEnumRow& row, 
                                  IniFault* faultOut = nullptr);
 // Free strings: the session's value of a server-scope row while a session runs (the session layer),
 // then a value set while the game runs (the runtime layer), then the environment variable, then
-// the ini value, then the row default; no validation.
+// the ini value, then the row default; no validation, but for a row of declared words (CFG_WORDS), which reads any other
+// text as its default.
 std::string ResolveString(const config_registry::StringRow& row);
-// A string row's value with no session layer: the runtime layer, the environment twin, the ini, the default. On the host in a
-// session it is what the host chose, where ResolveString answers what the session holds (a row the game resolves from its own
-// choice, as the holidays' "by the date", holds the resolved set there). Any thread.
-std::string ResolveStringBelowSession(const config_registry::StringRow& row);
-// The same for any row, as text: what the row holds on this install with no session layer (the runtime layer, the environment twin,
-// the ini, the default). A drill that wrote a row by its own writer puts it back from this. Any thread.
+// A row's value as text with no session layer: the runtime layer, the environment twin, the ini, the default. A drill that
+// wrote a row by its own writer puts it back from this. Any thread.
 std::string BelowSessionText(const config_registry::Row& row);
 // The text every Resolve of this row starts from: the top layer that answers, or the default as
 // text. Any thread.
@@ -289,7 +294,7 @@ enum class ExampleGen : unsigned char {
     SkippedUnreadable,  // existing file present but unreadable -- no doomed swap
 };
 
-// Generate multivoid.ini.example in the mod's data folder: every registry row as wrapped description
+// Generate multivoid.ini.example beside multivoid.ini: every registry row as wrapped description
 // prose, the generator-emitted allowed tokens, range and env twin, and a copyable commented
 // key=default line, under bare section headers. Deterministic bytes (no timestamp; numeric
 // emission in the C locale); compare first; the one atomic-swap primitive; fail-soft, since the

@@ -35,7 +35,12 @@ stabbed whoever stood by it (bg436); its mesh attach and hint are redone (`ue_wr
 stab on a puppet is delivered. The Mushroom Duende's is refused whole as well: its copy woke on its own roll, dug its own
 holes, knocked out its own player and left on its own timer. Its mesh attach is redone (`ue_wrap/actors/funguy`), the
 host's landing, wake and voices are sent by element id (`EventCue` 202 and 203, `coop/creatures/funguy_sync`), the
-first two to a joiner at its world-ready, and the host's knockout of a puppet is delivered `[V]` (`funguy_drill`). The Geom Octa is parked the other way
+first two to a joiner at its world-ready, and the host's knockout of a puppet is delivered `[V]` (`funguy_drill`). What a parked
+creature shows on the host from inside a run its mirror refuses (a sound, an effect, a montage, an audio
+component's play or stop, a particle burst) crosses as `CreatureShow` and is played on the mirror `[V]` (`show_drill`)
+(`creature_show_host`, `creature_show_copy`). A blow's own sound and effect, placed at the struck point, go to every
+guest but the one who struck, whose machine has played them `[?]`, and a helmeted zombie's armour crosses as a look,
+so its helmet falls on every guest `[V]`. The Geom Octa is parked the other way
 round: its BeginPlay, tick, timelines and sounds run on a mirror, with its actor tick kept for the turn toward its
 target, and only the twelve entries that decide (the wander, the target, the leave, the fire verdict) are refused
 `[V]` (`octa_drill`). What the host decides crosses as `GeomOctaEvent` (`coop/creatures/geom_octa_sync` on the
@@ -423,6 +428,7 @@ pat and the join is the drill's, `kdress_drill`; the forged asks and pats are `h
 | `KerfurDressState`, `KerfurDressIntent` | the host to all; a client to the host | an Omega's whole outfit (up to eight rows), with a flag for a pat to show; a client's pat (the put-on and take-off ride `PropActRequest`) |
 | `KerfurColorState`, `KerfurColorIntent` | the host to all and to a joiner; a client to the host | a custom-colour kerfur's `hsv` by element id; a client's picked colour |
 | `KerfurCommandAnswer` | the host to the requester | the host's refusal of a command (busy, gone, murderous, out of reach, queue full, not an Omega, unavailable) or its wait for a body of the sender, as an enum the client words itself |
+| `CreatureShow` | the host to all and to a joiner | a parked creature's id and one show of it: a sound or an effect at a place, a montage, an audio component's play or stop, a particle burst, a look `[V]` |
 
 ## Late join
 
@@ -433,6 +439,9 @@ whose spawn names the off-prop to retire. The roach infestation is re-sent as pa
 that another peer owns keeps announcing itself, so a joiner picks it up on its next keepalive. A
 wisp in flight is transient and owes nothing. Every Omega's outfit, and every custom-colour kerfur's colour, is sent to
 the joiner at its ready edge.
+A creature's running montage, looping sound and look are read from it and sent to the joiner behind its
+spawn; on his side they wait for the mirror's bind, and a montage goes on from where the host's has come
+to `[V]` (`show_drill`).
 
 ## Known limits
 

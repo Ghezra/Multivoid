@@ -13,12 +13,14 @@
 #include "harness/autotest.h"
 
 #include "harness/autotest/death_badsun_arm.h"
+#include "harness/autotest/death_fade_arm.h"
 #include "harness/autotest/death_state_probe.h"
 
 #include "coop/net/session.h"
 #include "coop/config/config.h"
 #include "coop/dev/death_write_diff.h"
 #include "coop/player/death_revive.h"
+#include "coop/player/death_screen.h"
 #include "coop/player/run_end_travel.h"
 #include "ue_wrap/core/script_gate.h"
 #include "coop/player/players_registry.h"
@@ -144,7 +146,7 @@ enum class Prior { Clean, Dirty, Inconclusive };
 
 // One prior death: the lethal hit, the wait for the revive's screen cleanup to end, and the black-screen census.
 Prior RunPriorDeath(int k, int prior) {
-    const uint32_t ended0 = coop::death_revive::ScreenCleanupsEnded();
+    const uint32_t ended0 = coop::death_screen::CleanupsEnded();
     const uint32_t protEnded0 = coop::revive_protection::EndedCount();
     auto pd = std::make_shared<std::atomic<int>>(0);
     auto hitOk = std::make_shared<int>(0);
@@ -165,7 +167,7 @@ Prior RunPriorDeath(int k, int prior) {
     while (!ended && ::GetTickCount64() - t0 < 2ull * kDeadWindowMs) {
         const DeathSnapshot p = Probe();
         if (p.haveState && p.dead) sawDead = true;
-        ended = coop::death_revive::ScreenCleanupsEnded() != ended0;
+        ended = coop::death_screen::CleanupsEnded() != ended0;
         ::Sleep(kSampleMs);
     }
     auto cd = std::make_shared<std::atomic<int>>(0);
@@ -275,7 +277,7 @@ DWORD WINAPI DeathTestThread(LPVOID) {
     // Deaths before the measured one (VOTVCOOP_DEATH_PRIOR=n, 0 to 5, default none), run before the alive control and
     // the write-diff's snapshot so everything below grades the measured death alone. A field client died six times in a
     // row and kept a black screen after one of them, which the single measured death never reaches. Each prior is the
-    // same lethal hit, waited out until the revive's screen cleanup has ended (death_revive's own counter, not a clock),
+    // same lethal hit, waited out until the revive's screen cleanup has ended (death_screen's own counter, not a clock),
     // and then the black screens are counted -- live ones, and the ones still on the viewport. One on screen fails D15;
     // a hit that did not land, a death or a cleanup that did not happen ends the run INCONCLUSIVE.
     if (const int prior = priorDeaths; prior > 0) {
@@ -397,6 +399,8 @@ DWORD WINAPI DeathTestThread(LPVOID) {
     const uint32_t protEnded0 = coop::revive_protection::EndedCount();
     auto hitDone = std::make_shared<std::atomic<int>>(0);
     auto hitOk = std::make_shared<int>(0);
+    DeathFadeArm fade;  // D19
+    if (coopArm) fade.Start();
     GT::Post([hitDone, hitOk, lethal] {
         void* mp = coop::players::Registry::Get().Local();
         // blood=true: it gates the addEffect('bloodLoss') block, one of the two reds the revive
@@ -428,6 +432,7 @@ DWORD WINAPI DeathTestThread(LPVOID) {
     DeathSnapshot d16Read;
     for (uint64_t now = tHit; now - tHit < static_cast<uint64_t>(kDeadWindowMs);
          now = ::GetTickCount64()) {
+        if (fade.EndedByFailure(g_pass, g_fail)) return 0;
         if (hitsWhileDead && now >= nextDeadHit) {
             nextDeadHit = now + 1500;
             auto dh = std::make_shared<std::atomic<int>>(0);
@@ -463,7 +468,7 @@ DWORD WINAPI DeathTestThread(LPVOID) {
         const long long dt = static_cast<long long>(::GetTickCount64() - tHit);
         if (p.haveState && p.dead && tDead < 0) tDead = dt;
         if (p.haveState && p.isRagdoll && tRagdoll < 0) tRagdoll = dt;
-        if (p.blackScreenInViewport && tBlack < 0) tBlack = dt;
+        if (p.blackScreenInViewport && tBlack < 0) { tBlack = dt; fade.ShootBeforeRevive(); }
         if (tBlack >= 0 && p.blackScreenInViewport) tBlackGone = -1;
         else if (tBlack >= 0 && tBlackGone < 0) tBlackGone = dt;
         if (p.haveWorld && !p.inGameplay && tTravel < 0) tTravel = dt;
@@ -717,6 +722,7 @@ DWORD WINAPI DeathTestThread(LPVOID) {
 
     // The revive protection, graded after the dead window by its readers. The end is waited on, not slept: the window
     // is 5 s from the revive, and the revive lands inside the 22 s the loop above watched.
+    if (fade.EndedByFailure(g_pass, g_fail)) return 0;
     if (coopArm) {
         const uint64_t tEnd = ::GetTickCount64();
         while (coop::revive_protection::EndedCount() <= protEnded0 && ::GetTickCount64() - tEnd < 10000)
@@ -743,7 +749,7 @@ DWORD WINAPI DeathTestThread(LPVOID) {
             Verdict("D16 revive-protected", d16Pass, pr);
 
             const bool timedOut = windowEnded && why == coop::revive_protection::EndWhy::Timeout;
-            const uint32_t cleanups0 = coop::death_revive::ScreenCleanupsEnded();
+            const uint32_t cleanups0 = coop::death_screen::CleanupsEnded();
             auto hd = std::make_shared<std::atomic<int>>(0);
             auto ok = std::make_shared<int>(0);
             if (timedOut) {  // a window that did not time out has no protection-end to measure after it
@@ -769,15 +775,16 @@ DWORD WINAPI DeathTestThread(LPVOID) {
             Verdict("D17 protection-ends", timedOut && *ok && diedAfter, pr);
             // That death's revive finishes before the verdict, so the run does not end on a dead player.
             for (uint64_t t2 = ::GetTickCount64(); diedAfter &&
-                 coop::death_revive::ScreenCleanupsEnded() == cleanups0 && ::GetTickCount64() - t2 < 30000;)
+                 coop::death_screen::CleanupsEnded() == cleanups0 && ::GetTickCount64() - t2 < 30000;)
                 ::Sleep(kSampleMs);
-            if (diedAfter && coop::death_revive::ScreenCleanupsEnded() == cleanups0)
+            if (diedAfter && coop::death_screen::CleanupsEnded() == cleanups0)
                 UE_LOGW("death_test: D17's death was not revived within 30 s");
         }
     }
 
+    const bool unjudged = fade.Finish(g_pass, g_fail);  // D19 could not judge: no PASS for the run
     UE_LOGI("death_test: VERDICT %s (%d pass / %d fail) -- health %.2f -> %.2f",
-            g_fail == 0 ? "PASS" : "FAIL", g_pass, g_fail, hpBefore, last.health);
+            g_fail != 0 ? "FAIL" : unjudged ? "INCONCLUSIVE" : "PASS", g_pass, g_fail, hpBefore, last.health);
     UE_LOGI("death_test: DONE");
     return 0;
 }

@@ -11,9 +11,11 @@
 
 #include "ui/pause_players/pause_players.h"
 
-#include "coop/cheats/world_cheats.h"
 #include "coop/commands/command_sync.h"
+#include "coop/moderation/moderation.h"
 #include "coop/permissions/grants_core.h"
+#include "coop/permissions/rights_lines.h"
+#include "coop/permissions/rights_told.h"
 #include "coop/session/local_grants.h"
 #include "coop/text/utf8_codec.h"
 #include "coop/voice/voice_chat.h"
@@ -26,6 +28,7 @@
 #include "ui/pause_players/pause_players_cache.h"
 #include "ui/pause_players/pause_players_kit.h"
 #include "ui/pause_players/pause_players_pool.h"
+#include "ui/pause_players/pause_players_rights.h"
 #include "ui/pause_players/pause_players_state.h"
 #include "ui/pause_players/pause_players_dev.h"
 #include "ui/pause_players/pause_players_model.h"
@@ -84,6 +87,8 @@ struct Widgets {
     void* everyoneBox = nullptr;     // "Mute for everyone": its row, check button and picture
     void* everyone = nullptr;
     void* everyoneImage = nullptr;
+    void* ownBox = nullptr;          // the guest's own row: what the host gave him or took
+    void* ownText = nullptr;
     void* desc = nullptr;
 };
 Widgets g_w;
@@ -98,9 +103,10 @@ struct Held {
     int                         checked = -1;
     int                         everyoneVis = -1;
     int                         everyoneChecked = -1;
+    int                         ownVis = -1;
     int                         slot = -1;
     float                       volume = -1.f;
-    std::optional<std::wstring> title, connection, ping, skin, percent, voiceHead, muteLabel, desc;
+    std::optional<std::wstring> title, connection, ping, skin, percent, voiceHead, muteLabel, own, desc;
 };
 Held g_held;
 
@@ -196,13 +202,61 @@ void OnMuteClicked(void*, void*) {
     pool::RowList().RebindRank(M::PickedRank());
 }
 
+// The host's block about the picked guest: absent for the viewer's own row and until the player's id is proved.
+void ShowRightsBlock() {
+    const M::Entry* e = M::ViewerIsHost() ? VoiceTarget() : nullptr;
+    rights_block::Target target;
+    if (e) target = {coop::moderation::ProvedIdOf(e->slot, e->playerNo), e->nick, e->playerNo};
+    rights_block::Show(rights_block::Place::Seat, target.id.empty() ? nullptr : &target);
+}
+
+namespace RL = coop::permissions::rights;
+namespace RT = coop::permissions::rights_told;
+
+std::string Said(const char* format, const std::string& list) {
+    char line[1024];
+    return l10n::Fmt(line, sizeof(line), format, list.c_str()) < 0 ? std::string() : std::string(line);
+}
+
+// A guest's own row, from the bits he was sent: what the host gave him beyond the usual and what was taken, empty with
+// neither.
+std::string OwnRights() {
+    uint32_t bits = 0;
+    for (const RL::Line& line : RL::kLines)
+        if (line.phrase && coop::session::local_grants::Has(line.bit)) bits |= RL::BitOf(line);
+    const RL::Change c = RL::ChangeOf(RL::UsualBits(), bits);
+    std::string out;
+    if (c.given) out = Said(l10n::T("The host lets you: %s."), RT::Phrases(c.given));
+    if (c.taken)
+        out += (out.empty() ? "" : "\n") + Said(l10n::T("The host does not let you: %s."), RT::Phrases(c.taken));
+    return out;
+}
+
+// The details' line about the acts on another player: which of them this viewer has, from the rights table, and which
+// ask twice. The host reads the second sentence alone, since nobody gave him his.
+std::string ActsNote(bool host) {
+    namespace LG = coop::session::local_grants;
+    using coop::permissions::grants::Projected;
+    const char* const confirm = l10n::T("Ban and the crematorium ask to confirm.");
+    if (host) return confirm;
+    std::string acts;
+    if (LG::Has(Projected::Tp)) RT::Append(acts, l10n::T("teleport to players"));
+    for (const RL::Line& line : RL::kLines)
+        if (line.inRun && LG::Has(line.bit)) RT::Append(acts, l10n::T(line.phrase));
+    if (acts.empty()) return {};
+    std::string out = Said(l10n::T("The host lets you: %s."), acts);
+    if (!LG::Has(Projected::Ban) && !LG::Has(Projected::Cremate)) return out;
+    char both[1024];
+    return l10n::Fmt(both, sizeof(both), l10n::T("%1$s %2$s"), out.c_str(), confirm) < 0 ? out : std::string(both);
+}
+
 // A press asks and paints nothing: the row's flag is the host's and repaints the check when it has changed.
 void OnEveryoneClicked(void*, void*) {
     if (!page_state::PageShown()) return;
     const M::Entry* e = MuteTarget();
     if (!e) return;
     ShowReply(L"");
-    BandClearArms();   // another press
+    DropArm();   // another press
     const std::string who = CommandWordOf(e->slot, e->playerNo);
     if (e->muted) {
         coop::command_sync::Submit("unmute " + who);
@@ -268,7 +322,7 @@ bool MakeVolumeRow(void* settings, void* col) {
 
 }  // namespace
 
-bool BuildDetails(void* menu, void* detailsBox, void* detailsColumn) {
+bool BuildDetails(void* menu, void* detailsBox, void* detailsColumn, void* donorBtn) {
     g_w = Widgets{};
     g_held = Held{};
     g_w.box = detailsBox;
@@ -285,7 +339,6 @@ bool BuildDetails(void* menu, void* detailsBox, void* detailsColumn) {
     g_w.connection = kit::ValueRow(col, Wide(l10n::T("Connection")).c_str(), &b1);
     g_w.ping = kit::ValueRow(col, Wide(l10n::T("Ping")).c_str(), &b2);
     g_w.skin = kit::ValueRow(col, Wide(l10n::T("Skin")).c_str(), &b3);
-    if (!BuildRightRow(col)) return false;
     void* headFrame = nullptr;
     void* const headHb = kit::FramedRow(col, NS::RowBg(), &headFrame);
     g_w.voiceHeadText = headHb ? NS::AddText(headHb, L"", 12, NS::Accent(), NS::kJustLeft, 1.f) : nullptr;
@@ -323,6 +376,16 @@ bool BuildDetails(void* menu, void* detailsBox, void* detailsColumn) {
     }
     g_w.everyoneBox = everyoneFrame;
 
+    void* ownFrame = nullptr;
+    void* const ownHb = kit::FramedRow(col, NS::RowBg(), &ownFrame);
+    g_w.ownText = ownHb ? NS::AddText(ownHb, L"", 12, NS::Text(), NS::kJustLeft, 1.f) : nullptr;
+    if (!g_w.ownText) return false;
+    U::SetAutoWrapText(g_w.ownText, true);
+    E::SetWidgetVisibility(ownFrame, 1);
+    g_w.ownBox = ownFrame;
+    g_held.ownVis = 1;
+    if (!rights_block::Build(rights_block::Place::Seat, col, donorBtn, &DetailsRefresh)) return false;
+
     // The description pane sits at the bottom: a spacer takes the rest of the column above it.
     void* const spacer = NS::Spawn(L"SizeBox", col);
     if (spacer) NS::AddVFill(col, spacer, 1.f, NS::kFill, NS::kFill);
@@ -347,7 +410,7 @@ void DetailsRefresh() {
     ui::link_format::FormatPing(e->ping, e->link, ping, sizeof(ping));
     cache::PutText(g_w.ping, g_held.ping, noLink ? std::wstring(L"-") : Wide(ping));
     cache::PutText(g_w.skin, g_held.skin, Wide(e->skin.empty() ? l10n::T("Default") : e->skin.c_str()));
-    RightRefresh();
+    ShowRightsBlock();
 
     const M::Entry* voice = VoiceTarget();
     const M::Entry* own = OwnVoice();
@@ -393,12 +456,15 @@ void DetailsRefresh() {
     if (voice) body = Wide(text);
     else if (own) body = Wide(l10n::T("While it is muted, nobody hears you. A key for it can be set in Settings, under Binds."));
     else if (e->micMissing) body = Wide(l10n::T("No microphone was found, so nobody hears you. Choose one in Settings > Multiplayer: Voice chat."));
-    if (!own && page_state::BandAnyShown()) {   // one's own row has no such button
-        if (!body.empty()) body += L"\n\n";
-        body += Wide(coop::cheats::world_cheats::On()   // with cheats off no row has a Teleport button
-                         ? l10n::T("Teleport, Kick and Ban show by your permission. Ban and the crematorium ask to confirm.")
-                         : l10n::T("Kick and Ban show by your permission. Ban and the crematorium ask to confirm."));
-    }
+    // One's own row has no button that acts on another player. A host's note stands while such a button is on screen.
+    const bool host = M::ViewerIsHost();
+    const std::string acts = !own && (!host || page_state::BandAnyShown()) ? ActsNote(host) : std::string();
+    if (!acts.empty()) body = body.empty() ? Wide(acts.c_str()) : body + L"\n\n" + Wide(acts.c_str());
+    const std::string mine = !host && e->isLocal ? OwnRights() : std::string();
+    cache::PutText(g_w.ownText, g_held.own, Wide(mine.c_str()));
+    cache::PutVisible(g_w.ownBox, g_held.ownVis, mine.empty() ? 1 : 0);
+    const std::wstring note = rights_block::Note(rights_block::Place::Seat);
+    if (!note.empty()) body = body.empty() ? note : body + L"\n\n" + note;
     cache::PutText(g_w.desc, g_held.desc, body);
 }
 
@@ -426,6 +492,12 @@ void VolumeStateNow(dev::VolumeView& out) {
     out.voiceTarget = VoiceTarget() != nullptr;
 }
 
+std::wstring OwnRightsNow() {
+    std::wstring out;
+    if (g_w.ownText) ui::mod_settings::calls::GetText(g_w.ownText, L"TextBlock", L"GetText", out);
+    return out;
+}
+
 std::wstring DescNow() {
     std::wstring out;
     if (g_w.desc) ui::mod_settings::calls::GetText(g_w.desc, L"TextBlock", L"GetText", out);
@@ -435,7 +507,7 @@ std::wstring DescNow() {
 void ForgetDetails() {
     for (void* b : {g_w.mute, g_w.everyone, g_w.slider})
         if (b) WC::Unbind(b);
-    ForgetRightRow();
+    rights_block::Forget(rights_block::Place::Seat);
     g_w = Widgets{};
     g_held = Held{};
     g_rebinding = false;

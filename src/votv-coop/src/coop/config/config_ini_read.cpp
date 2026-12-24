@@ -89,7 +89,7 @@ std::string ReadIniValueAt(const std::wstring& path, const char* key, const char
         if (found) return;
         std::string k, v;
         if (ParseIniKeyValue(line, k, v) && _stricmp(k.c_str(), key) == 0) {
-            result = CookIniValue(v, /*wsPrecededOnly=*/true);
+            result = KeptText(config_registry::FindRow(key), CookIniValue(v, /*wsPrecededOnly=*/true));
             found = true;
         }
     }, faultOut);
@@ -137,11 +137,15 @@ namespace internal {
 // unreadable file answers like an absent line, the default.
 void RawBelowSession(const std::wstring& iniPath, const config_registry::Row* row,
                      std::string& raw) {
+    if (config_registry::IsResultRow(row)) {
+        raw = DefaultText(*row);
+        return;
+    }
     if (RuntimeLayerGet(row, raw)) return;
     if (row->envVar) {
         const std::string e = ReadEnv(row->envVar);
         if (!e.empty()) {
-            raw = e;
+            raw = KeptText(row, e);
             return;
         }
     }

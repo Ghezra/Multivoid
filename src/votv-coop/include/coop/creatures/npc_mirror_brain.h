@@ -9,7 +9,7 @@
 //   - THE MARK: set when a mirror is born, or when a client's own save-loaded twin is bound; a client's own creature
 //     is never marked and runs whole. It is the actor's slot and the slot's serial, true only while the slot holds
 //     that serial, so a recycled address is never a mirror and a mark nothing removed matches nothing.
-//   - THE WATCHES: a script-gate name watch per class that owns an event graph, before the body.
+//   - THE WATCHES: a script-gate name watch per class that owns an event graph, before the body and after it.
 //   - THE END: the death seam's end of an Npc mirror removes its mark after the engine's own end, so the mirror's
 //     ReceiveDestroyed is still refused.
 // Coop layer; game thread.
@@ -82,11 +82,38 @@ void OnDisconnect();
 using RefusedListener = void (*)(void* mirror, int32_t entry);
 void SetRefusedListener(RefusedListener listener);
 
+// The host's side of the same table: what a copy is not allowed to run is what the host shows to the others. With the
+// show marks on, every graph run of a host creature of a parked family carries HostRunBit in its scope word, and
+// HostShownBit too when the copy does not play it: an entry neither allowed nor replayed, or an allowed one run inside
+// such a run of the same creature. A show made while script_gate::FindMarkedScope(creature, HostRunBit) finds
+// HostShownBit is one the others do not see. False when the gate has no scope bit left. Nothing is refused on the host.
+// The marks are on while some user has them on: each turns them on once and off once. Game thread.
+bool SetShowMarks(bool on);
+uintptr_t HostRunBit();
+uintptr_t HostShownBit();
+
+// Where an entry of a host creature's graph stands in its family's row.
+enum class Listing : uint8_t { Unlisted, Allowed, Replayed };
+
+// One listener, told of each marked graph run before its body: the creature, its entry, the gate's nesting depth of the
+// run, where the row puts the entry and whether the run carries HostShownBit. It only records. Game thread.
+using HostRunListener = void (*)(void* creature, int32_t entry, int depth, Listing listing, bool shown);
+void SetHostRunListener(HostRunListener listener);
+
+// The show lane's two calls around each marked run: `begin` as HostRunListener's, `end` after its body, with the
+// same depth. A run whose body a fault ends has no `end`. Both record or send, and cancel nothing. Game thread.
+using HostRunEndListener = void (*)(void* creature, int depth);
+void SetShowRunListeners(HostRunListener begin, HostRunEndListener end);
+
+// A creature with no element yet is marked as a host one while its birth waits to be enrolled. Game thread.
+using BirthWaitsFn = bool (*)(void* actor);
+void SetBirthWaits(BirthWaitsFn fn);
+
 // A one-shot pass for a lane's own replay into a marked mirror: for the life of the object, each of `entries` of
-// `actor`'s event graph that its family's row refuses runs ONCE, the first time it is entered on this thread, and is
-// then consumed. The lane arms it around one synchronous reflected call and it ends with that call, so nothing
-// outlives it; an entry the replay did not reach is simply never run. Thread-local; at most one is open, and a second
-// is inert (said). An entry run by a pass records the frame (the graph call's locals) it ran with, for a post hook that
+// `actor`'s event graph that its family's row names replayed runs ONCE, the first time it is entered on this thread,
+// and is then consumed; an entry the row does not name is said and stays refused. The lane arms it around one
+// synchronous reflected call and it ends with that call, so nothing outlives it; an entry the replay did not reach is
+// simply never run. Thread-local; at most one is open, and a second is inert (said). An entry run by a pass records the frame (the graph call's locals) it ran with, for a post hook that
 // must tell this replay's own reads from a natural call's. Precedent: piramid_sync's thread-local allow slot. Game
 // thread.
 class ScopedEntryPass {

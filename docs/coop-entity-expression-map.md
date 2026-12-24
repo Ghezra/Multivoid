@@ -40,6 +40,7 @@ enrolled or tracked, and only the join sweep and the save-transfer key diff coun
 | a held physics prop | the grab | the new-held edge of the local stream | the key it already had; a keyless one is minted a key at the edge |
 | the hotbar hand item | the hotbar switch | not a world entity: polled as player state | none; display only |
 | a pocket pickup and a place | the destroy seam; the finish-spawning seam | the drop-intent door | the parked key |
+| a guest putting on a backpack | `prop_backpack_C.equip`, inside the Blueprint | the script-body gate on a guest: cancelled and asked of the host (the container act's Equip, `pack_handover`), whose destroy ends the prop | the prop's host id; the pack moves into the guest's stored profile, and the guest files it from the profile stream's news; mid-join: the ask waits for the asker's world `[?]` |
 | characters | a deferred spawn | the native spawn catch, every birth on every route; the object scan | a host id |
 | the wisp swarm | `EX_CallMath` spawns from the swarm trigger's graph | the native spawn catch, as every creature | a host id |
 | the Geom Octa (`geomOcta_C`) | the host's night roll (an Octa, else a night egg); the Tools window's spawn button; the spawn menu's row | the native spawn catch on the host, as every creature | a host id (an NPC element) |
@@ -289,7 +290,8 @@ Tools window's button are caught as every birth is, and the allowlist gives
 either an element, so its identity, its spawn on every peer, its pose and its destroy (its own rise-away
 despawn included) are the generic ones. A client's roll is refused (`coop/world/spawn_authority`), so a client
 mints neither the Octa nor the egg `[V]` (`octa_drill` births, measure); an Octa its own menu or toolgun would
-make is refused at the deferred spawn too and the player told (`coop/creatures/creature_births`) `[?]`.
+make is asked of the host with the cheats right (`coop/cheats/menu_click`, `creature_press`), else refused at
+the deferred spawn and the player told (`coop/creatures/creature_births`) `[?]`.
 
 *The mirror.* It is marked between the two halves of its spawn (`coop/creatures/npc_mirror_brain`) and runs
 the game's Blueprint for the eye, with the twelve entries that decide refused (the wander, the target, the
@@ -299,8 +301,8 @@ it, and the movement tick is always off. `[V]` (the refusals: `octa_drill` measu
 
 *The attack.* The host's two decisions cross as `GeomOctaEvent` (`coop/creatures/geom_octa_sync`, the default lane,
 behind the Octa's `EntitySpawn`): an Aggro (the target as a player slot, an element or none, and the Octa's count
-of fire verdicts) and a FireVerdict (that count, and whether it fires again). The client replays the Aggro as its
-own `minSphere` begin-overlap with the target's counterpart (the host's player is the host's puppet there) and
+of fire verdicts) and a FireVerdict (that count, and whether it fires again). The client replays the Aggro as a call
+of its own Octa's event `aggro` with the target's counterpart (the host's player is the host's puppet there) and
 answers its own refused fire-finish notify with the newest verdict kept, replaying the notify once with the
 answer written into its overlap read (`coop/creatures/geom_octa_relay`). The look is the client's own Blueprint
 running a few moments behind the host's; every outcome is the host's. `[V]` (`octa_drill` attack)

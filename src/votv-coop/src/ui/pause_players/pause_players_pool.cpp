@@ -196,7 +196,9 @@ void Fill(Card& c, int rank) {
                                                    coop::nick_color::B(e->color))
                                         : NS::Text());
     PutText(c.you, c.shown.you, e->isLocal ? Wide(l10n::T("(you)")) : std::wstring());
-    PutText(c.host, c.shown.host, e->isHost ? Wide(l10n::T("Host")) : std::wstring());
+    PutText(c.host, c.shown.host, e->isHost       ? Wide(l10n::T("Host"))
+                                  : e->moderator ? Wide(l10n::T("Moderator"))
+                                                 : std::wstring());
 
     const bool joining = M::ViewerIsHost() && !e->isLocal && !e->worldReady;
     std::wstring word;
@@ -289,6 +291,14 @@ std::wstring MicTextOfRank(int rank) {
     if (!btn) return out;
     for (const Card& c : g_cards)
         if (c.btn == btn) ui::mod_settings::calls::GetText(c.mic, L"TextBlock", L"GetText", out);
+    return out;
+}
+
+std::wstring CardMarkNow(int rank) {
+    std::wstring out;
+    void* const btn = g_list.ButtonOfRank(rank);
+    for (const Card& c : g_cards)
+        if (btn && c.btn == btn) ui::mod_settings::calls::GetText(c.host, L"TextBlock", L"GetText", out);
     return out;
 }
 

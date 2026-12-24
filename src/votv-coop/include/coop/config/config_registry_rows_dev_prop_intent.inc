@@ -50,9 +50,22 @@ CFG_FLAG(break_request_off, "break_request_off", "dev", false, "VOTVCOOP_BREAK_R
 CFG_FLAG(hacksaw_request_off, "hacksaw_request_off", "dev", false, "VOTVCOOP_HACKSAW_REQUEST_OFF",
     "Developer (a client): a prop its hacksaw cuts is cut there instead of asked of the host (the hacksaw drill's "
     "red).")
+CFG_FLAG(hacksaw_gone_off, "hacksaw_gone_off", "dev", false, "VOTVCOOP_HACKSAW_GONE_OFF",
+    "Developer (a client): a saw whose target is gone before its cut was asked runs its own body, as the game would (the "
+    "hacksaw drill's late red).")
+CFG_FLAG(hacksaw_moving_off, "hacksaw_moving_off", "dev", false, "VOTVCOOP_HACKSAW_MOVING_OFF",
+    "Developer (a client): the saw does not start on a thing the host's stream moves (the hacksaw drill's moving red).")
 CFG_FLAG(sawn_refuse_all, "sawn_refuse_all", "dev", false, "VOTVCOOP_SAWN_REFUSE_ALL",
     "Developer (the host): every cut a client asks of the host is refused, with the reason that its call did not run, so "
     "the client's saw answers with the game's own hint and ends its cut (the hacksaw drill's refused arm).")
+CFG_FLAG(coinsale_ask_off, "coinsale_ask_off", "dev", false, "VOTVCOOP_COINSALE_ASK_OFF",
+    "Developer (a client): the coin gun's shot sells on its own machine instead of asking the host (the coinsale "
+    "drill's red).")
+CFG_FLAG(coinsale_held_off, "coinsale_held_off", "dev", false, "VOTVCOOP_COINSALE_HELD_OFF",
+    "Developer (the host): a sale is made of a prop somebody holds (the coinsale drill's heldsale red).")
+CFG_FLAG(coinsale_refuse_all, "coinsale_refuse_all", "dev", false, "VOTVCOOP_COINSALE_REFUSE_ALL",
+    "Developer (the host): every sale a client asks of the host is refused as one the store will not take, until the "
+    "coinsale drill lifts the refusal (its refused arm).")
 CFG_ENUM(glowstick_drill, "glowstick_drill", "dev", "off", "off|static|world|attached|grab|refused|joiner|joiner_window|hostile",
     "VOTVCOOP_GLOWSTICK_DRILL",
     "Drill, a glowstick stuck to a surface is stuck on every peer; set on BOTH peers, and VOTVCOOP_CAN_DIR on both. The "

@@ -43,6 +43,10 @@ msgstr[0] "[[%1$llu player left the game]]"
 msgstr[1] "[[%1$llu players left the game]]"
 
 #, c-format
+msgid "%1$s %2$s"
+msgstr "[[%1$s %2$s]]"
+
+#, c-format
 msgid "%1$s (%2$llu KB)"
 msgstr "[[%1$s (%2$llu KB)]]"
 
@@ -91,6 +95,14 @@ msgid "%1$s caught signal '%2$s'"
 msgstr "[[%1$s caught signal '%2$s']]"
 
 #, c-format
+msgid "%1$s changed a co-op rule: %2$s is now %3$s."
+msgstr "[[%1$s changed a co-op rule: %2$s is now %3$s.]]"
+
+#, c-format
+msgid "%1$s changed a co-op rule: %2$s: %3$s."
+msgstr "[[%1$s changed a co-op rule: %2$s: %3$s.]]"
+
+#, c-format
 msgid "%1$s changed skin to %2$s"
 msgstr "[[%1$s changed skin to %2$s]]"
 
@@ -119,32 +131,40 @@ msgid "%1$s could not order: too many items in one order"
 msgstr "[[%1$s could not order: too many items in one order]]"
 
 #, c-format
-msgid "%1$s could not sell that"
-msgstr "[[%1$s could not sell that]]"
+msgid "%1$s could not sell that, and the item stays"
+msgstr "[[%1$s could not sell that, and the item stays]]"
 
 #, c-format
-msgid "%1$s could not sell that: it was already sold"
-msgstr "[[%1$s could not sell that: it was already sold]]"
+msgid "%1$s could not sell that, and the item stays: it was already sold"
+msgstr "[[%1$s could not sell that, and the item stays: it was already sold]]"
 
 #, c-format
-msgid "%1$s could not sell that: no coin gun exists in the host's world"
-msgstr "[[%1$s could not sell that: no coin gun exists in the host's world]]"
+msgid "%1$s could not sell that, and the item stays: somebody is holding it"
+msgstr "[[%1$s could not sell that, and the item stays: somebody is holding it]]"
+
+#, c-format
+msgid "%1$s could not sell that, and the item stays: the host does not see a coin gun in your hand"
+msgstr "[[%1$s could not sell that, and the item stays: the host does not see a coin gun in your hand]]"
+
+#, c-format
+msgid "%1$s could not sell that, and the item stays: the host does not see you next to it"
+msgstr "[[%1$s could not sell that, and the item stays: the host does not see you next to it]]"
+
+#, c-format
+msgid "%1$s could not sell that, and the item stays: the host hit an internal error"
+msgstr "[[%1$s could not sell that, and the item stays: the host hit an internal error]]"
+
+#, c-format
+msgid "%1$s could not sell that, and the item stays: the host's store will not take it"
+msgstr "[[%1$s could not sell that, and the item stays: the host's store will not take it]]"
+
+#, c-format
+msgid "%1$s could not sell that, and the item stays: too many sales at once"
+msgstr "[[%1$s could not sell that, and the item stays: too many sales at once]]"
 
 #, c-format
 msgid "%1$s could not sell that: the host does not have it"
 msgstr "[[%1$s could not sell that: the host does not have it]]"
-
-#, c-format
-msgid "%1$s could not sell that: the host does not see you next to it"
-msgstr "[[%1$s could not sell that: the host does not see you next to it]]"
-
-#, c-format
-msgid "%1$s could not sell that: the host hit an internal error"
-msgstr "[[%1$s could not sell that: the host hit an internal error]]"
-
-#, c-format
-msgid "%1$s could not sell that: the host's store will not take it"
-msgstr "[[%1$s could not sell that: the host's store will not take it]]"
 
 #, c-format
 msgid "%1$s deleted an email: %2$s"
@@ -311,6 +331,10 @@ msgid "%1$s, %2$d hidden by your filters"
 msgstr "[[%1$s, %2$d hidden by your filters]]"
 
 #, c-format
+msgid "%1$s, %2$s"
+msgstr "[[%1$s, %2$s]]"
+
+#, c-format
 msgid "%1$s, %2$s and %3$s joined the game"
 msgstr "[[%1$s, %2$s and %3$s joined the game]]"
 
@@ -331,6 +355,14 @@ msgstr "[[%1$s: %2$llu to download, %3$s (%4$llu more on this PC)]]"
 #, c-format
 msgid "%1$s: %2$s"
 msgstr "[[%1$s: %2$s]]"
+
+#, c-format
+msgid "%1$s: %2$s: no"
+msgstr "[[%1$s: %2$s: no]]"
+
+#, c-format
+msgid "%1$s: %2$s: yes"
+msgstr "[[%1$s: %2$s: yes]]"
 
 #, c-format
 msgid "%1$s: all %2$llu on this PC, nothing to download"
@@ -433,6 +465,10 @@ msgid "%s m"
 msgstr "[[%s m]]"
 
 #, c-format
+msgid "%s now helps run the game."
+msgstr "[[%s now helps run the game.]]"
+
+#, c-format
 msgid "%s server list address is not valid"
 msgstr "[[%s server list address is not valid]]"
 
@@ -462,8 +498,15 @@ msgid_plural "%u min"
 msgstr[0] "[[%u min]]"
 msgstr[1] "[[%u min]]"
 
+msgid "(for everyone)"
+msgstr "[[(for everyone)]]"
+
 msgid "(no nick)"
 msgstr "[[(no nick)]]"
+
+#, c-format
+msgid "(now: %s)"
+msgstr "[[(now: %s)]]"
 
 msgid "(unnamed)"
 msgstr "[[(unnamed)]]"
@@ -492,6 +535,9 @@ msgstr "[[1 to %d]]"
 
 msgid "10 minutes"
 msgstr "[[10 minutes]]"
+
+msgid "3D printer models"
+msgstr "[[3D printer models]]"
 
 msgid "A UFO drops a body at another spot; a kerfur may lose a part while it is there."
 msgstr "[[A UFO drops a body at another spot; a kerfur may lose a part while it is there.]]"
@@ -590,6 +636,9 @@ msgstr "[[A signal from a locker camera; looking into that locker saves and quit
 msgid "A solar blast cuts the base power: switches, lights and sockets go off."
 msgstr "[[A solar blast cuts the base power: switches, lights and sockets go off.]]"
 
+msgid "A timed line in the permission files decides this."
+msgstr "[[A timed line in the permission files decides this.]]"
+
 msgid "A transformer and your ATV fail, and a grey attacks you."
 msgstr "[[A transformer and your ATV fail, and a grey attacks you.]]"
 
@@ -625,6 +674,9 @@ msgstr "[[Address]]"
 
 msgid "After you enter the radio tower, a ship shows on radar and sends a garbled email."
 msgstr "[[After you enter the radio tower, a ship shows on radar and sends a garbled email.]]"
+
+msgid "Against a griefer use Ban."
+msgstr "[[Against a griefer use Ban.]]"
 
 msgid "All of them are the game's defaults."
 msgstr "[[All of them are the game's defaults.]]"
@@ -676,6 +728,9 @@ msgstr "[[An ariral comes with a toolbox to work on your ATV.]]"
 
 msgid "Another amount"
 msgstr "[[Another amount]]"
+
+msgid "Another game was starting with the same player key at that moment, so hosts see you as a new player this time. Restart the game. Nothing is wrong with your key file."
+msgstr "[[Another game was starting with the same player key at that moment, so hosts see you as a new player this time. Restart the game. Nothing is wrong with your key file.]]"
 
 msgid "Another player is using that item."
 msgstr "[[Another player is using that item.]]"
@@ -735,6 +790,12 @@ msgstr "[[Ban]]"
 msgid "Ban %s?"
 msgstr "[[Ban %s?]]"
 
+msgid "Ban and the crematorium ask to confirm."
+msgstr "[[Ban and the crematorium ask to confirm.]]"
+
+msgid "Ban players"
+msgstr "[[Ban players]]"
+
 msgid "Ban this player?"
 msgstr "[[Ban this player?]]"
 
@@ -768,6 +829,9 @@ msgstr "[[Breaks the same Victor satellite dish server as break_Victor.]]"
 msgid "Bring everyone here"
 msgstr "[[Bring everyone here]]"
 
+msgid "Bring players to them"
+msgstr "[[Bring players to them]]"
+
 msgid "Bring them here"
 msgstr "[[Bring them here]]"
 
@@ -777,17 +841,21 @@ msgstr "[[Building is done by the host for now.]]"
 msgid "Bursts of spiked balls go off at four places around the base."
 msgstr "[[Bursts of spiked balls go off at four places around the base.]]"
 
+#, c-format
+msgid "By \"%1$s\""
+msgstr "[[By \"%1$s\"]]"
+
 msgid "By game mode"
 msgstr "[[By game mode]]"
 
 msgid ""
-"By game mode: players get the Sandbox menu in Sandbox games only. Yes: the Sandbox menu, items, points, events that cannot break the save, and a teleport to you, in every mode. No: none of it.\n"
+"By game mode: players get the Sandbox menu in Sandbox games only. Yes: the Sandbox menu, items, points, events that cannot break the save, and a teleport to the host, in every mode. No: none of it.\n"
 "\n"
-"You can decide for one player on the Players page."
+"The host can decide for one player on the Players page."
 msgstr ""
-"[[By game mode: players get the Sandbox menu in Sandbox games only. Yes: the Sandbox menu, items, points, events that cannot break the save, and a teleport to you, in every mode. No: none of it.\n"
+"[[By game mode: players get the Sandbox menu in Sandbox games only. Yes: the Sandbox menu, items, points, events that cannot break the save, and a teleport to the host, in every mode. No: none of it.\n"
 "\n"
-"You can decide for one player on the Players page.]]"
+"The host can decide for one player on the Players page.]]"
 
 msgid "By the date"
 msgstr "[[By the date]]"
@@ -810,6 +878,12 @@ msgstr "[[Cannot sit]]"
 
 msgid "Careful"
 msgstr "[[Careful]]"
+
+msgid "Change the co-op rules"
+msgstr "[[Change the co-op rules]]"
+
+msgid "Change with tool gun"
+msgstr "[[Change with tool gun]]"
 
 msgid "Changed co-op rules"
 msgstr "[[Changed co-op rules]]"
@@ -879,6 +953,10 @@ msgid "Co-op rules"
 msgstr "[[Co-op rules]]"
 
 #, c-format
+msgid "Co-op rules of %1$s's game. What you change here changes this game for everyone; your own settings stay as they are."
+msgstr "[[Co-op rules of %1$s's game. What you change here changes this game for everyone; your own settings stay as they are.]]"
+
+#, c-format
 msgid "Code %s. Include it in a bug report."
 msgstr "[[Code %s. Include it in a bug report.]]"
 
@@ -921,6 +999,10 @@ msgstr "[[Continue anyway]]"
 
 msgid "Copied"
 msgstr "[[Copied]]"
+
+#, c-format
+msgid "Copied: %2$s. They do not apply to %1$s, the server this PC hosts."
+msgstr "[[Copied: %2$s. They do not apply to %1$s, the server this PC hosts.]]"
 
 msgid "Copy"
 msgstr "[[Copy]]"
@@ -987,6 +1069,9 @@ msgstr "[[Could not start multiplayer: [%1$s] %2$s]]"
 #, c-format
 msgid "Could not start multiplayer: [%1$s] %2$s (%3$s)"
 msgstr "[[Could not start multiplayer: [%1$s] %2$s (%3$s)]]"
+
+msgid "Could not start multiplayer: another copy of the game is hosting this save. Two games cannot host one save."
+msgstr "[[Could not start multiplayer: another copy of the game is hosting this save. Two games cannot host one save.]]"
 
 msgid "Could not start multiplayer: another host action is still running."
 msgstr "[[Could not start multiplayer: another host action is still running.]]"
@@ -1142,6 +1227,9 @@ msgstr "[[Food is thrown to you.]]"
 msgid "For Open port games: the host's address, or address:port."
 msgstr "[[For Open port games: the host's address, or address:port.]]"
 
+msgid "For a friend who is stuck. Everyone is told."
+msgstr "[[For a friend who is stuck. Everyone is told.]]"
+
 msgid "For everyone in the games you host. Reset all does not change these."
 msgstr "[[For everyone in the games you host. Reset all does not change these.]]"
 
@@ -1175,6 +1263,9 @@ msgstr "[[Forgets your answers, so every server asks you again.]]"
 msgid "Free camera"
 msgstr "[[Free camera]]"
 
+msgid "Freeze, make static, put to sleep."
+msgstr "[[Freeze, make static, put to sleep.]]"
+
 msgid "Friends outside your network can join only when this UDP port is forwarded to this PC in your router. Friends on your own network or on a VPN need nothing."
 msgstr "[[Friends outside your network can join only when this UDP port is forwarded to this PC in your router. Friends on your own network or on a VPN need nothing.]]"
 
@@ -1197,8 +1288,14 @@ msgstr "[[Game code (public list)]]"
 msgid "Game rules"
 msgstr "[[Game rules]]"
 
+msgid "Get out first: nobody was brought into a vehicle."
+msgstr "[[Get out first: nobody was brought into a vehicle.]]"
+
 msgid "Getting a code..."
 msgstr "[[Getting a code...]]"
+
+msgid "Gives: kick, ban, mute, send to the crematorium, bring. You stay out of their reach. Press again to give."
+msgstr "[[Gives: kick, ban, mute, send to the crematorium, bring. You stay out of their reach. Press again to give.]]"
 
 msgid "Graffiti of a big-eyed face is painted on a wall."
 msgstr "[[Graffiti of a big-eyed face is painted on a wall.]]"
@@ -1287,8 +1384,8 @@ msgstr "[[Hosted with]]"
 msgid "Hostile tentacle balls appear and a base transformer breaks."
 msgstr "[[Hostile tentacle balls appear and a base transformer breaks.]]"
 
-msgid "How far a voice carries. The host sets it for everyone in his game. A whisper always stays near."
-msgstr "[[How far a voice carries. The host sets it for everyone in his game. A whisper always stays near.]]"
+msgid "How far a voice carries. One value for everyone in the game. A whisper always stays near."
+msgstr "[[How far a voice carries. One value for everyone in the game. A whisper always stays near.]]"
 
 msgid "How loud everyone is for you. Volume and mute for one player: the Players page."
 msgstr "[[How loud everyone is for you. Volume and mute for one player: the Players page.]]"
@@ -1308,11 +1405,22 @@ msgstr "[[How you see the plates over others. Off: hides them all on your screen
 msgid "I am stuck"
 msgstr "[[I am stuck]]"
 
+#, c-format
+msgid "If you take them, whatever has been made in %s since is kept there, renamed with .replaced and the date."
+msgstr "[[If you take them, whatever has been made in %s since is kept there, renamed with .replaced and the date.]]"
+
 msgid "In Open mic, how loud you must be to be heard. Set it just above the noise in your room."
 msgstr "[[In Open mic, how loud you must be to be heard. Set it just above the noise in your room.]]"
 
 msgid "In front of me"
 msgstr "[[In front of me]]"
+
+msgid "In the world"
+msgstr "[[In the world]]"
+
+#, c-format
+msgid "In use: %s."
+msgstr "[[In use: %s.]]"
 
 msgid "It stalks you; the other players see a harmless copy."
 msgstr "[[It stalks you; the other players see a harmless copy.]]"
@@ -1323,8 +1431,14 @@ msgstr "[[It starts raining.]]"
 msgid "Items"
 msgstr "[[Items]]"
 
-msgid "Items, money, creatures, events and the free camera, in one menu. Works in every mode and with every save, also when you play alone. In a co-op game every player is told."
-msgstr "[[Items, money, creatures, events and the free camera, in one menu. Works in every mode and with every save, also when you play alone. In a co-op game every player is told.]]"
+msgid ""
+"Items, money, creatures, events and the free camera, in one menu. Works in every mode and with every save, also when you play alone. In a co-op game every player is told.\n"
+"\n"
+"They are the host's alone. What the other players get is set by \"Let players use cheats\" below."
+msgstr ""
+"[[Items, money, creatures, events and the free camera, in one menu. Works in every mode and with every save, also when you play alone. In a co-op game every player is told.\n"
+"\n"
+"They are the host's alone. What the other players get is set by \"Let players use cheats\" below.]]"
 
 msgid "Its beam and blast run on the host."
 msgstr "[[Its beam and blast run on the host.]]"
@@ -1367,8 +1481,8 @@ msgstr "[[Keep downloads on this PC]]"
 msgid "Keep them"
 msgstr "[[Keep them]]"
 
-msgid "Kept in content_servers.txt in the game folder, under this server's key. Change it any time: Custom content on the Players page, or Remembered servers in Settings."
-msgstr "[[Kept in content_servers.txt in the game folder, under this server's key. Change it any time: Custom content on the Players page, or Remembered servers in Settings.]]"
+msgid "Kept in content_servers.txt, under this server's key. Change it any time: Custom content on the Players page, or Remembered servers in Settings."
+msgstr "[[Kept in content_servers.txt, under this server's key. Change it any time: Custom content on the Players page, or Remembered servers in Settings.]]"
 
 msgid "Kerfur commands are not available right now."
 msgstr "[[Kerfur commands are not available right now.]]"
@@ -1379,8 +1493,8 @@ msgstr "[[Key]]"
 msgid "Kick"
 msgstr "[[Kick]]"
 
-msgid "Kick and Ban show by your permission. Ban and the crematorium ask to confirm."
-msgstr "[[Kick and Ban show by your permission. Ban and the crematorium ask to confirm.]]"
+msgid "Kick players"
+msgstr "[[Kick players]]"
 
 msgid "Last seen"
 msgstr "[[Last seen]]"
@@ -1397,6 +1511,9 @@ msgstr "[[Left the session.]]"
 
 msgid "Let players use cheats"
 msgstr "[[Let players use cheats]]"
+
+msgid "Let them run the game"
+msgstr "[[Let them run the game]]"
 
 msgid "Lets in players with an unofficial build of the mod when yours is official, or the other way round. The game version and build number must still match."
 msgstr "[[Lets in players with an unofficial build of the mod when yours is official, or the other way round. The game version and build number must still match.]]"
@@ -1457,11 +1574,21 @@ msgstr "[[Mode: %s. The host changes these in Start game, before the world is lo
 msgid "Mode: %s. You change these in Start game, before the world is loaded."
 msgstr "[[Mode: %s. You change these in Start game, before the world is loaded.]]"
 
+msgid "Models the host prints on the 3D printer. Without them you see a grey box."
+msgstr "[[Models the host prints on the 3D printer. Without them you see a grey box.]]"
+
+msgid "Moderator"
+msgstr "[[Moderator]]"
+
 msgid "Money"
 msgstr "[[Money]]"
 
 msgid "More custom content is offered: pause menu > Players > Custom content"
 msgstr "[[More custom content is offered: pause menu > Players > Custom content]]"
+
+#, c-format
+msgid "Moved before, and there only as an old copy: %s. Its bans are in force; its rights are not."
+msgstr "[[Moved before, and there only as an old copy: %s. Its bans are in force; its rights are not.]]"
 
 msgid "Multiplayer cancelled: you left the world."
 msgstr "[[Multiplayer cancelled: you left the world.]]"
@@ -1483,8 +1610,29 @@ msgstr "[[Multivoid]]"
 msgid "Multivoid %1$s b%2$d%3$s%4$s"
 msgstr "[[Multivoid %1$s b%2$d%3$s%4$s]]"
 
+#, c-format
+msgid "Multivoid can read its folder beside your saves but cannot write to it: %s. What is there is used, and changes to it are not saved."
+msgstr "[[Multivoid can read its folder beside your saves but cannot write to it: %s. What is there is used, and changes to it are not saved.]]"
+
+msgid "Multivoid cannot make or read its folder beside your saves, and it has no folder of its own: nothing is saved."
+msgstr "[[Multivoid cannot make or read its folder beside your saves, and it has no folder of its own: nothing is saved.]]"
+
+#, c-format
+msgid "Multivoid cannot make or read its folder beside your saves, so it uses the mod's folder instead: %s."
+msgstr "[[Multivoid cannot make or read its folder beside your saves, so it uses the mod's folder instead: %s.]]"
+
 msgid "Multivoid could not hook this game version where its scripts run, so it cannot match objects between players and no session can start. Check for a Multivoid update made for your game version."
 msgstr "[[Multivoid could not hook this game version where its scripts run, so it cannot match objects between players and no session can start. Check for a Multivoid update made for your game version.]]"
+
+#, c-format
+msgid "Multivoid could not write to %s, so the rights are still not used."
+msgstr "[[Multivoid could not write to %s, so the rights are still not used.]]"
+
+msgid "Multivoid files"
+msgstr "[[Multivoid files]]"
+
+msgid "Multivoid keeps its settings, bans and rights beside your saves, one set for every install on this PC."
+msgstr "[[Multivoid keeps its settings, bans and rights beside your saves, one set for every install on this PC.]]"
 
 msgid "Multivoid replaces other players' names, addresses and written text in its own log. UE4SS.log comes from other mods too: look through the file before you post it. What you type here is kept."
 msgstr "[[Multivoid replaces other players' names, addresses and written text in its own log. UE4SS.log comes from other mods too: look through the file before you post it. What you type here is kept.]]"
@@ -1507,6 +1655,9 @@ msgstr "[[Mute microphone]]"
 
 msgid "Mute my microphone"
 msgstr "[[Mute my microphone]]"
+
+msgid "Mute players"
+msgstr "[[Mute players]]"
 
 msgid "Mute this player?"
 msgstr "[[Mute this player?]]"
@@ -1632,6 +1783,9 @@ msgstr "[[No sound output found: you can't hear other players' voices.]]"
 msgid "Nobody has been here before."
 msgstr "[[Nobody has been here before.]]"
 
+msgid "Nobody hears a muted player. They cannot lift your own mutes."
+msgstr "[[Nobody hears a muted player. They cannot lift your own mutes.]]"
+
 msgid "Nobody hears them or reads their chat."
 msgstr "[[Nobody hears them or reads their chat.]]"
 
@@ -1657,6 +1811,10 @@ msgstr "[[Not connected to the host.]]"
 msgid "Not enough space."
 msgstr "[[Not enough space.]]"
 
+#, c-format
+msgid "Not in use: %s."
+msgstr "[[Not in use: %s.]]"
+
 msgid "Not now"
 msgstr "[[Not now]]"
 
@@ -1671,6 +1829,9 @@ msgstr "[[Not ready yet, try again in a moment.]]"
 
 msgid "Not removable right now"
 msgstr "[[Not removable right now]]"
+
+msgid "Not said"
+msgstr "[[Not said]]"
 
 msgid "Nothing"
 msgstr "[[Nothing]]"
@@ -1699,8 +1860,8 @@ msgstr "[[Off: nobody in your game sees them, you included.]]"
 msgid "Off: nobody in your game sees them, you included. A save that failed is always told."
 msgstr "[[Off: nobody in your game sees them, you included. A save that failed is always told.]]"
 
-msgid "Off: only you are told. On: the other players are too. Your own cheats are not announced."
-msgstr "[[Off: only you are told. On: the other players are too. Your own cheats are not announced.]]"
+msgid "Off: only the host is told. On: the other players are too. The host's own cheats are not announced."
+msgstr "[[Off: only the host is told. On: the other players are too. The host's own cheats are not announced.]]"
 
 msgid "Off: other players see no plate over you, neither name nor health."
 msgstr "[[Off: other players see no plate over you, neither name nor health.]]"
@@ -1753,11 +1914,17 @@ msgstr "[[Online services: server list, hosting list, relay]]"
 msgid "Only the host gets these. With Enable info popups off in the game's own settings, popups go to the chat."
 msgstr "[[Only the host gets these. With Enable info popups off in the game's own settings, popups go to the chat.]]"
 
+msgid "Only the host gives this right."
+msgstr "[[Only the host gives this right.]]"
+
 msgid "Only the host sleeping"
 msgstr "[[Only the host sleeping]]"
 
 msgid "Only the host's game can make creatures here."
 msgstr "[[Only the host's game can make creatures here.]]"
+
+msgid "Only you can lift a ban."
+msgstr "[[Only you can lift a ban.]]"
 
 msgid "Open Settings"
 msgstr "[[Open Settings]]"
@@ -1794,6 +1961,10 @@ msgid ""
 msgstr ""
 "[[Other mods run beside Multivoid: %s.\n"
 "We have not tested them in co-op. If something is slow or breaks, try without them first.]]"
+
+#, c-format
+msgid "Other players see a box instead of your model \"%1$s\": %2$s."
+msgstr "[[Other players see a box instead of your model \"%1$s\": %2$s.]]"
 
 msgid "Own colour"
 msgstr "[[Own colour]]"
@@ -1848,6 +2019,9 @@ msgstr "[[Player]]"
 
 msgid "Player id"
 msgstr "[[Player id]]"
+
+msgid "Player key"
+msgstr "[[Player key]]"
 
 msgid "Player limit"
 msgstr "[[Player limit]]"
@@ -1922,6 +2096,10 @@ msgstr "[[Reason]]"
 msgid "Reason (optional)"
 msgstr "[[Reason (optional)]]"
 
+#, c-format
+msgid "Reason: %s"
+msgstr "[[Reason: %s]]"
+
 msgid "Receiving the host's changes..."
 msgstr "[[Receiving the host's changes...]]"
 
@@ -1959,6 +2137,9 @@ msgstr "[[Remote player]]"
 msgid "Remove"
 msgstr "[[Remove]]"
 
+msgid "Remove with tool gun"
+msgstr "[[Remove with tool gun]]"
+
 msgid "Report a bug"
 msgstr "[[Report a bug]]"
 
@@ -1994,6 +2175,9 @@ msgstr "[[Run event]]"
 
 msgid "Run it"
 msgstr "[[Run it]]"
+
+msgid "Running the game"
+msgstr "[[Running the game]]"
 
 msgid "Safe"
 msgstr "[[Safe]]"
@@ -2066,6 +2250,9 @@ msgstr "[[Searching players...]]"
 msgid "Seen before"
 msgstr "[[Seen before]]"
 
+msgid "Send to crematorium"
+msgstr "[[Send to crematorium]]"
+
 msgid "Send to the crematorium..."
 msgstr "[[Send to the crematorium...]]"
 
@@ -2083,6 +2270,9 @@ msgstr "[[Server list unreachable: hosting by address.]]"
 
 msgid "Server password"
 msgstr "[[Server password]]"
+
+msgid "Server rights"
+msgstr "[[Server rights]]"
 
 #, c-format
 msgid "Server setting changed: %1$s is now %2$s."
@@ -2166,6 +2356,9 @@ msgstr "[[Shows servers that have no seat left.]]"
 msgid "Shows servers that run a different game version or mod build than yours, which the Join button would refuse."
 msgstr "[[Shows servers that run a different game version or mod build than yours, which the Join button would refuse.]]"
 
+msgid "Shows servers where cheats are on."
+msgstr "[[Shows servers where cheats are on.]]"
+
 msgid "Shows servers with nobody in them but the host."
 msgstr "[[Shows servers with nobody in them but the host.]]"
 
@@ -2234,6 +2427,9 @@ msgstr "[[Spawned %d.]]"
 msgid "Speakers"
 msgstr "[[Speakers]]"
 
+msgid "Start fresh"
+msgstr "[[Start fresh]]"
+
 msgid "Started."
 msgstr "[[Started.]]"
 
@@ -2264,6 +2460,23 @@ msgstr "[[System default]]"
 msgid "Tab = complete, Up/Down = choose, click = pick"
 msgstr "[[Tab = complete, Up/Down = choose, click = pick]]"
 
+msgid "Take back what I gave"
+msgstr "[[Take back what I gave]]"
+
+msgid "Take them at the next start"
+msgstr "[[Take them at the next start]]"
+
+#, c-format
+msgid "Taken back what you gave %s, who may still use cheats: the permission files allow it."
+msgstr "[[Taken back what you gave %s, who may still use cheats: the permission files allow it.]]"
+
+#, c-format
+msgid "Taken back what you gave %s."
+msgstr "[[Taken back what you gave %s.]]"
+
+msgid "Takes back what you gave this player for good, here, cheats too. Timed, context and wildcard entries stay, and so does a no."
+msgstr "[[Takes back what you gave this player for good, here, cheats too. Timed, context and wildcard entries stay, and so does a no.]]"
+
 msgid "Takes our line off the main menu. Untick it to join a game. Hosting from Start game stays."
 msgstr "[[Takes our line off the main menu. Untick it to join a game. Hosting from Start game stays.]]"
 
@@ -2282,14 +2495,17 @@ msgstr "[[Teleport to the host]]"
 msgid "Teleport to them"
 msgstr "[[Teleport to them]]"
 
-msgid "Teleport, Kick and Ban show by your permission. Ban and the crematorium ask to confirm."
-msgstr "[[Teleport, Kick and Ban show by your permission. Ban and the crematorium ask to confirm.]]"
-
 msgid "Tell everyone when a player uses cheats"
 msgstr "[[Tell everyone when a player uses cheats]]"
 
 msgid "Terminal"
 msgstr "[[Terminal]]"
+
+msgid "That backpack can't be carried over; it stays where it is."
+msgstr "[[That backpack can't be carried over; it stays where it is.]]"
+
+msgid "That backpack can't be taken right now; try again in a moment."
+msgstr "[[That backpack can't be taken right now; try again in a moment.]]"
 
 msgid "That can't be done right now."
 msgstr "[[That can't be done right now.]]"
@@ -2390,6 +2606,9 @@ msgstr "[[The Victor satellite dish server breaks down.]]"
 msgid "The address of another server list, for example your club's. Then pick the Custom tab in Join a game. Applies when you restart the game."
 msgstr "[[The address of another server list, for example your club's. Then pick the Custom tab in Join a game. Applies when you restart the game.]]"
 
+msgid "The backpack will be in your inventory when you join again."
+msgstr "[[The backpack will be in your inventory when you join again.]]"
+
 msgid "The ban file has entries this version cannot read, so bans made now last until the server stops. See the log."
 msgstr "[[The ban file has entries this version cannot read, so bans made now last until the server stops. See the log.]]"
 
@@ -2469,9 +2688,6 @@ msgstr "[[The ground there cannot be dug.]]"
 msgid "The host allows %d players."
 msgstr "[[The host allows %d players.]]"
 
-msgid "The host banned you."
-msgstr "[[The host banned you.]]"
-
 msgid "The host can change these in Settings at any time."
 msgstr "[[The host can change these in Settings at any time.]]"
 
@@ -2529,6 +2745,10 @@ msgstr "[[The host does not have that model.]]"
 msgid "The host does not know that printer."
 msgstr "[[The host does not know that printer.]]"
 
+#, c-format
+msgid "The host does not let you: %s."
+msgstr "[[The host does not let you: %s.]]"
+
 msgid "The host does not offer that to players."
 msgstr "[[The host does not offer that to players.]]"
 
@@ -2557,6 +2777,10 @@ msgstr "[[The host has not allowed you to use the printer]]"
 msgid "The host has not given you the Sandbox menu."
 msgstr "[[The host has not given you the Sandbox menu.]]"
 
+#, c-format
+msgid "The host has not given you this: %s."
+msgstr "[[The host has not given you this: %s.]]"
+
 msgid "The host has turned the Sandbox menu off."
 msgstr "[[The host has turned the Sandbox menu off.]]"
 
@@ -2566,8 +2790,9 @@ msgstr "[[The host is printing your model.]]"
 msgid "The host is still busy with your last use."
 msgstr "[[The host is still busy with your last use.]]"
 
-msgid "The host kicked you."
-msgstr "[[The host kicked you.]]"
+#, c-format
+msgid "The host lets you: %s."
+msgstr "[[The host lets you: %s.]]"
 
 msgid "The host may have a large world. You can cancel at any time."
 msgstr "[[The host may have a large world. You can cancel at any time.]]"
@@ -2633,6 +2858,10 @@ msgid "The language of the mod's texts. Automatic follows the game's language. A
 msgstr "[[The language of the mod's texts. Automatic follows the game's language. A change applies at once.]]"
 
 #, c-format
+msgid "The mod cannot tell whether the rights of server %s were made on this PC."
+msgstr "[[The mod cannot tell whether the rights of server %s were made on this PC.]]"
+
+#, c-format
 msgid "The mod was updated: %u of your bags came back empty. The host keeps your old profile."
 msgid_plural "The mod was updated: %u of your bags came back empty. The host keeps your old profile."
 msgstr[0] "[[The mod was updated: %u of your bags came back empty. The host keeps your old profile.]]"
@@ -2689,6 +2918,9 @@ msgstr "[[The player is banned.]]"
 msgid "The player is unbanned."
 msgstr "[[The player is unbanned.]]"
 
+msgid "The player sent there is out of the game when it burns. They can come back."
+msgstr "[[The player sent there is out of the game when it burns. They can come back.]]"
+
 msgid "The player's ping after the name."
 msgstr "[[The player's ping after the name.]]"
 
@@ -2713,12 +2945,38 @@ msgstr "[[The report could not be made.]]"
 msgid "The report holds your position in the world."
 msgstr "[[The report holds your position in the world.]]"
 
+msgid "The rights could not be marked as made on this PC, so nothing was changed."
+msgstr "[[The rights could not be marked as made on this PC, so nothing was changed.]]"
+
+msgid "The rights file cannot be read, so nothing is given."
+msgstr "[[The rights file cannot be read, so nothing is given.]]"
+
+msgid "The rights here are an old copy, because the folder beside your saves cannot be read. Nothing was changed."
+msgstr "[[The rights here are an old copy, because the folder beside your saves cannot be read. Nothing was changed.]]"
+
+msgid "The rights here are an old copy, from the mod's folder, so nothing is given."
+msgstr "[[The rights here are an old copy, from the mod's folder, so nothing is given.]]"
+
+#, c-format
+msgid "The rights of server %s were made on another PC."
+msgstr "[[The rights of server %s were made on another PC.]]"
+
+msgid "The rights of this server are not in use until you answer the question about them, so nothing is given."
+msgstr "[[The rights of this server are not in use until you answer the question about them, so nothing is given.]]"
+
+msgid "The rights of this server are not in use yet. Answer the question on the Players page first."
+msgstr "[[The rights of this server are not in use yet. Answer the question on the Players page first.]]"
+
 msgid "The same colour as a code, such as #FF8900. Empty is the default colour."
 msgstr "[[The same colour as a code, such as #FF8900. Empty is the default colour.]]"
 
 #, c-format
 msgid "The saved items of %1$s could not be read, and the old file could not be set aside. They start again, and nothing they carry will be saved in this session."
 msgstr "[[The saved items of %1$s could not be read, and the old file could not be set aside. They start again, and nothing they carry will be saved in this session.]]"
+
+#, c-format
+msgid "The saved items of %1$s could not be read, so they start again. The old file is kept in SaveGames\\multivoid."
+msgstr "[[The saved items of %1$s could not be read, so they start again. The old file is kept in SaveGames\\multivoid.]]"
 
 #, c-format
 msgid "The saved items of %1$s could not be read, so they start again. The old file is kept in the Multivoid folder."
@@ -2784,6 +3042,9 @@ msgstr "[[Their voice, for you]]"
 msgid "Their volume, for you alone"
 msgstr "[[Their volume, for you alone]]"
 
+msgid "There are too many creatures here already."
+msgstr "[[There are too many creatures here already.]]"
+
 #, c-format
 msgid "These are the host's own files. At most %1$llu pictures are taken, each of at most %2$s. One added later is downloaded by itself only with Remember."
 msgstr "[[These are the host's own files. At most %1$llu pictures are taken, each of at most %2$s. One added later is downloaded by itself only with Remember.]]"
@@ -2793,6 +3054,12 @@ msgstr "[[They are not tested in co-op.]]"
 
 msgid "They are refused whenever they come back, until you unban them."
 msgstr "[[They are refused whenever they come back, until you unban them.]]"
+
+msgid "They can come back."
+msgstr "[[They can come back.]]"
+
+msgid "They can then turn cheats on for everyone, themselves included, and choose who may use them."
+msgstr "[[They can then turn cheats on for everyone, themselves included, and choose who may use them.]]"
 
 #, c-format
 msgid "This Multivoid (b%1$s) is made for VOTV %2$s. Your game is VOTV %3$s, a newer version."
@@ -2815,8 +3082,12 @@ msgstr "[[This can wreck a save.]]"
 msgid "This event can wreck a save, so only a Ctrl combination can be bound to it."
 msgstr "[[This event can wreck a save, so only a Ctrl combination can be bound to it.]]"
 
-msgid "This game has the same player identity as the host, so it cannot join as another player. Two games started from one folder share an identity, and so does a copied Multivoid folder. To join, start the second game from a folder of its own with Multivoid freshly installed."
-msgstr "[[This game has the same player identity as the host, so it cannot join as another player. Two games started from one folder share an identity, and so does a copied Multivoid folder. To join, start the second game from a folder of its own with Multivoid freshly installed.]]"
+msgid "This game has the same player identity as the host, so it cannot join as another player. One Windows account is one player: every game started on it has the same identity, whichever folder it is in. To join, play the second game on a second Windows account."
+msgstr "[[This game has the same player identity as the host, so it cannot join as another player. One Windows account is one player: every game started on it has the same identity, whichever folder it is in. To join, play the second game on a second Windows account.]]"
+
+#, c-format
+msgid "This install had others, and they are not in use: %s."
+msgstr "[[This install had others, and they are not in use: %s.]]"
 
 msgid "This is an open-port game: joining it shows the host your address. Set Your address to Connect directly when possible to join it."
 msgstr "[[This is an open-port game: joining it shows the host your address. Set Your address to Connect directly when possible to join it.]]"
@@ -2900,6 +3171,9 @@ msgstr "[[Tidy up turns the lines that are not in use into comments.]]"
 msgid "Time speeds up while sleeping"
 msgstr "[[Time speeds up while sleeping]]"
 
+msgid "To use the others, close the game and copy them over."
+msgstr "[[To use the others, close the game and copy them over.]]"
+
 msgid "Too far away to place this."
 msgstr "[[Too far away to place this.]]"
 
@@ -2939,6 +3213,9 @@ msgstr "[[Try again]]"
 msgid "Try again in a moment."
 msgstr "[[Try again in a moment.]]"
 
+msgid "Turn cheats on and off"
+msgstr "[[Turn cheats on and off]]"
+
 msgid "Type /help for the commands."
 msgstr "[[Type /help for the commands.]]"
 
@@ -2974,6 +3251,12 @@ msgstr "[[Untested game version]]"
 msgid "Until someone lifts it"
 msgstr "[[Until someone lifts it]]"
 
+msgid "Until you use them, only you may run commands. Bans and mutes stay in force."
+msgstr "[[Until you use them, only you may run commands. Bans and mutes stay in force.]]"
+
+msgid "Until you use them, the rights stay as they were last read. Bans and mutes stay in force."
+msgstr "[[Until you use them, the rights stay as they were last read. Bans and mutes stay in force.]]"
+
 msgid "Up to 1 GB"
 msgstr "[[Up to 1 GB]]"
 
@@ -2994,6 +3277,16 @@ msgstr "[[Update the game to VOTV %1$s.]]"
 msgid "Update the game, or use Multivoid b%1$s, the last build for VOTV %2$s."
 msgstr "[[Update the game, or use Multivoid b%1$s, the last build for VOTV %2$s.]]"
 
+msgid "Use the 3D printer"
+msgstr "[[Use the 3D printer]]"
+
+msgid "Use them"
+msgstr "[[Use them]]"
+
+#, c-format
+msgid "Used from the mod's folder: %1$s. That folder: %2$s."
+msgstr "[[Used from the mod's folder: %1$s. That folder: %2$s.]]"
+
 msgid "Voice activation level"
 msgstr "[[Voice activation level]]"
 
@@ -3005,6 +3298,9 @@ msgstr "[[Voice icon]]"
 
 msgid "Voice range"
 msgstr "[[Voice range]]"
+
+msgid "Voice range, the radio and which messages everybody sees are among them. Only for this game: your own settings stay."
+msgstr "[[Voice range, the radio and which messages everybody sees are among them. Only for this game: your own settings stay.]]"
 
 msgid "Volume"
 msgstr "[[Volume]]"
@@ -3079,6 +3375,10 @@ msgstr "[[Walk to a spot upstairs: a vent cover bursts off and crashes down.]]"
 msgid "Weather"
 msgstr "[[Weather]]"
 
+#, c-format
+msgid "What %s may do in your game"
+msgstr "[[What %s may do in your game]]"
+
 msgid "What happened"
 msgstr "[[What happened]]"
 
@@ -3087,6 +3387,12 @@ msgstr "[[What he writes in the chat, over the plate.]]"
 
 msgid "What you expected"
 msgstr "[[What you expected]]"
+
+msgid "What you give here holds for this player on your server until you take it back."
+msgstr "[[What you give here holds for this player on your server until you take it back.]]"
+
+msgid "When a co-op rule is changed. The host always reads what a guest changed."
+msgstr "[[When a co-op rule is changed. The host always reads what a guest changed.]]"
 
 msgid "When hurt"
 msgstr "[[When hurt]]"
@@ -3106,17 +3412,14 @@ msgstr "[[When somebody comes into the game or leaves it. The host can turn thes
 msgid "When somebody deletes an email or catches a signal. The host can turn these off for everyone."
 msgstr "[[When somebody deletes an email or catches a signal. The host can turn these off for everyone.]]"
 
-msgid "When the host changes a rule of the game."
-msgstr "[[When the host changes a rule of the game.]]"
-
 msgid "When the host sleeps or saves the game. A save that failed always shows. The host can turn these off for everyone."
 msgstr "[[When the host sleeps or saves the game. A save that failed always shows. The host can turn these off for everyone.]]"
 
 msgid "Whether the server list shows your name beside the server you are in, and whether a name search can find it. The server's own setting still applies: your name shows only when both allow it. It is sent when you join, so a change applies from your next join, and at once when you host."
 msgstr "[[Whether the server list shows your name beside the server you are in, and whether a name search can find it. The server's own setting still applies: your name shows only when both allow it. It is sent when you join, so a change applies from your next join, and at once when you host.]]"
 
-msgid "Which holiday the world celebrates. By the date is the game's own way. Your world changes at once; things already placed stay. Players who are already in see it when they join again."
-msgstr "[[Which holiday the world celebrates. By the date is the game's own way. Your world changes at once; things already placed stay. Players who are already in see it when they join again.]]"
+msgid "Which holiday the world celebrates. By the date is the game's own way. The host's world changes at once; things already placed stay. Players who are already in see it when they join again."
+msgstr "[[Which holiday the world celebrates. By the date is the game's own way. The host's world changes at once; things already placed stay. Players who are already in see it when they join again.]]"
 
 msgid "While it is muted, nobody hears you. A key for it can be set in Settings, under Binds."
 msgstr "[[While it is muted, nobody hears you. A key for it can be set in Settings, under Binds.]]"
@@ -3139,8 +3442,8 @@ msgstr "[[White-red]]"
 msgid "Who may join"
 msgstr "[[Who may join]]"
 
-msgid "Who must sleep for the night to pass quickly. Only the host sleeping: you alone, as in single player. Everyone asleep: all players at once. Never: the clock always runs as usual."
-msgstr "[[Who must sleep for the night to pass quickly. Only the host sleeping: you alone, as in single player. Everyone asleep: all players at once. Never: the clock always runs as usual.]]"
+msgid "Who must sleep for the night to pass quickly. Only the host sleeping: the host alone, as in single player. Everyone asleep: all players at once. Never: the clock always runs as usual."
+msgstr "[[Who must sleep for the night to pass quickly. Only the host sleeping: the host alone, as in single player. Everyone asleep: all players at once. Never: the clock always runs as usual.]]"
 
 msgid ""
 "Who sees your internet address when you join a game. Connect directly when possible: the host sees it. Always use the relay: the host does not, only our relay and the server list; you cannot join games with an open port then.\n"
@@ -3226,6 +3529,9 @@ msgstr "[[You are not holding a toolgun]]"
 msgid "You are not holding that plate."
 msgstr "[[You are not holding that plate.]]"
 
+msgid "You are not on open, firm ground: nobody was brought."
+msgstr "[[You are not on open, firm ground: nobody was brought.]]"
+
 msgid "You are too far from that kerfur."
 msgstr "[[You are too far from that kerfur.]]"
 
@@ -3280,6 +3586,18 @@ msgstr "[[You let %s use the Sandbox menu and cheats.]]"
 msgid "You may no longer use cheats in this game."
 msgstr "[[You may no longer use cheats in this game.]]"
 
+#, c-format
+msgid "You may no longer: %s."
+msgstr "[[You may no longer: %s.]]"
+
+#, c-format
+msgid "You may not: %s."
+msgstr "[[You may not: %s.]]"
+
+#, c-format
+msgid "You may now: %s."
+msgstr "[[You may now: %s.]]"
+
 msgid "You may use cheats in this game."
 msgstr "[[You may use cheats in this game.]]"
 
@@ -3288,8 +3606,18 @@ msgid "You may use cheats in this game. Press %s."
 msgstr "[[You may use cheats in this game. Press %s.]]"
 
 #, c-format
+msgid "You may: %s."
+msgstr "[[You may: %s.]]"
+
+#, c-format
 msgid "You unbanned %s."
 msgstr "[[You unbanned %s.]]"
+
+msgid "You were banned."
+msgstr "[[You were banned.]]"
+
+msgid "You were kicked."
+msgstr "[[You were kicked.]]"
 
 msgid "You were moved to the nearest safe floor."
 msgstr "[[You were moved to the nearest safe floor.]]"
@@ -3308,6 +3636,10 @@ msgstr "[[Your address]]"
 
 msgid "Your address in multivoid.ini (net.ice) is not all or relay, or the file cannot be read, so internet sessions are refused until it is set in Settings > Multiplayer: Connection > Your address."
 msgstr "[[Your address in multivoid.ini (net.ice) is not all or relay, or the file cannot be read, so internet sessions are refused until it is set in Settings > Multiplayer: Connection > Your address.]]"
+
+#, c-format
+msgid "Your answer could not be saved in %s, so nothing was changed. Multivoid asks again later."
+msgstr "[[Your answer could not be saved in %s, so nothing was changed. Multivoid asks again later.]]"
 
 msgid "Your bags hold too much for the host to keep, so what you carry is not being saved. Put some of it into a container in the world."
 msgstr "[[Your bags hold too much for the host to keep, so what you carry is not being saved. Put some of it into a container in the world.]]"
@@ -3335,6 +3667,9 @@ msgstr "[[Your identity changed during the exchange.]]"
 
 msgid "Your identity proof did not verify."
 msgstr "[[Your identity proof did not verify.]]"
+
+msgid "Your items are not being saved right now, so this backpack stays here."
+msgstr "[[Your items are not being saved right now, so this backpack stays here.]]"
 
 msgid "Your join code changed"
 msgstr "[[Your join code changed]]"
@@ -3367,12 +3702,33 @@ msgstr "[[Your name]]"
 msgid "Your own pictures are not shared: pick one from the host's."
 msgstr "[[Your own pictures are not shared: pick one from the host's.]]"
 
+msgid "Your player key could not be read, so hosts see you as a new player this time. Restart the game. If this stays, this Windows account cannot open the file multivoid_identity.key in SaveGames\\multivoid. Keep that file: it is your player."
+msgstr "[[Your player key could not be read, so hosts see you as a new player this time. Restart the game. If this stays, this Windows account cannot open the file multivoid_identity.key in SaveGames\\multivoid. Keep that file: it is your player.]]"
+
+msgid "Your player key could not be read, so hosts see you as a new player this time. Restart the game. If this stays, this Windows account cannot open the file multivoid_identity.key in the mod's own folder. Keep that file: it is your player."
+msgstr "[[Your player key could not be read, so hosts see you as a new player this time. Restart the game. If this stays, this Windows account cannot open the file multivoid_identity.key in the mod's own folder. Keep that file: it is your player.]]"
+
+msgid "Your player key could not be read, so hosts see you as a new player this time. Restart the game. If this stays, your Windows account's own key file in the mod's own folder cannot be opened. Keep that file: it is your player."
+msgstr "[[Your player key could not be read, so hosts see you as a new player this time. Restart the game. If this stays, your Windows account's own key file in the mod's own folder cannot be opened. Keep that file: it is your player.]]"
+
+msgid "Your player key could not be saved, so you will be a new player at the next start. Check that the disk is not full and that SaveGames\\multivoid can be written."
+msgstr "[[Your player key could not be saved, so you will be a new player at the next start. Check that the disk is not full and that SaveGames\\multivoid can be written.]]"
+
+msgid "Your player key could not be saved, so you will be a new player at the next start. Check that the disk is not full and that the mod's own folder can be written."
+msgstr "[[Your player key could not be saved, so you will be a new player at the next start. Check that the disk is not full and that the mod's own folder can be written.]]"
+
 msgid "Your saved keybinds are off: the game's own key list could not be read."
 msgstr "[[Your saved keybinds are off: the game's own key list could not be read.]]"
+
+msgid "Your server closed when you left the world. Host again from the menu."
+msgstr "[[Your server closed when you left the world. Host again from the menu.]]"
 
 #, c-format
 msgid "Your setting for players' cheats now decides for %s."
 msgstr "[[Your setting for players' cheats now decides for %s.]]"
+
+msgid "Your settings, bans and rights beside the saves are gone. This install still has the ones from before the move."
+msgstr "[[Your settings, bans and rights beside the saves are gone. This install still has the ones from before the move.]]"
 
 msgid "Your turn on this board has ended."
 msgstr "[[Your turn on this board has ended.]]"
@@ -3383,6 +3739,12 @@ msgstr "[[Your voice]]"
 #, c-format
 msgid "Your world's save is too large for a friend to download (%1$u MB; the limit is 128 MB). Players can't join this world. Remove some placed objects or start a new world to host."
 msgstr "[[Your world's save is too large for a friend to download (%1$u MB; the limit is 128 MB). Players can't join this world. Remove some placed objects or start a new world to host.]]"
+
+msgid "a file that does not read"
+msgstr "[[a file that does not read]]"
+
+msgid "a name that cannot cross"
+msgstr "[[a name that cannot cross]]"
 
 msgid "all players"
 msgstr "[[all players]]"
@@ -3405,6 +3767,18 @@ msgstr "[[another program]]"
 msgid "any day"
 msgstr "[[any day]]"
 
+msgid "ban players"
+msgstr "[[ban players]]"
+
+msgid "bring players to you"
+msgstr "[[bring players to you]]"
+
+msgid "change the co-op rules"
+msgstr "[[change the co-op rules]]"
+
+msgid "change things with the tool gun"
+msgstr "[[change things with the tool gun]]"
+
 msgid "chat"
 msgstr "[[chat]]"
 
@@ -3422,6 +3796,14 @@ msgstr "[[day %d]]"
 #, c-format
 msgid "down %1$s  %2$s"
 msgstr "[[down %1$s  %2$s]]"
+
+#, c-format
+msgid "downloading files from the server %1$llu of %2$llu   %3$s of %4$s"
+msgstr "[[downloading files from the server %1$llu of %2$llu   %3$s of %4$s]]"
+
+#, c-format
+msgid "downloading files from the server %1$llu of %2$llu, %5$llu failed   %3$s of %4$s"
+msgstr "[[downloading files from the server %1$llu of %2$llu, %5$llu failed   %3$s of %4$s]]"
 
 #, c-format
 msgid "downloading pictures %1$llu of %2$llu   %3$s of %4$s"
@@ -3453,6 +3835,9 @@ msgstr "[[host]]"
 
 msgid "joining..."
 msgstr "[[joining...]]"
+
+msgid "kick players"
+msgstr "[[kick players]]"
 
 #, c-format
 msgid "loss %d%%"
@@ -3487,6 +3872,9 @@ msgstr "[[multivoid.ini was not changed. Save it as UTF-8 first.]]"
 
 msgid "multivoid.ini was not changed: writing it failed."
 msgstr "[[multivoid.ini was not changed: writing it failed.]]"
+
+msgid "mute players"
+msgstr "[[mute players]]"
 
 msgid "muted for you"
 msgstr "[[muted for you]]"
@@ -3553,14 +3941,23 @@ msgstr "[[random player]]"
 msgid "refused too"
 msgstr "[[refused too]]"
 
+msgid "remove things with the tool gun"
+msgstr "[[remove things with the tool gun]]"
+
 msgid "rep-gated"
 msgstr "[[rep-gated]]"
 
 msgid "screenshots"
 msgstr "[[screenshots]]"
 
+msgid "send players to the crematorium"
+msgstr "[[send players to the crematorium]]"
+
 msgid "talking"
 msgstr "[[talking]]"
+
+msgid "teleport to players"
+msgstr "[[teleport to players]]"
 
 msgid "the cheat menu"
 msgstr "[[the cheat menu]]"
@@ -3580,8 +3977,20 @@ msgstr "[[the server list]]"
 msgid "this device"
 msgstr "[[this device]]"
 
+msgid "too large"
+msgstr "[[too large]]"
+
+msgid "too many parts"
+msgstr "[[too many parts]]"
+
+msgid "too many triangles"
+msgstr "[[too many triangles]]"
+
 msgid "trigger"
 msgstr "[[trigger]]"
+
+msgid "turn cheats on and off"
+msgstr "[[turn cheats on and off]]"
 
 msgid "unknown"
 msgstr "[[unknown]]"
@@ -3596,6 +4005,9 @@ msgstr "[[updated %ds ago]]"
 
 msgid "updated just now"
 msgstr "[[updated just now]]"
+
+msgid "use the 3D printer"
+msgstr "[[use the 3D printer]]"
 
 msgid "usually not needed"
 msgstr "[[usually not needed]]"
@@ -3634,6 +4046,27 @@ msgstr "[[Mute]]"
 msgctxt "button"
 msgid "Open Settings"
 msgstr "[[Open Settings]]"
+
+#, c-format
+msgctxt "data_folder"
+msgid "bans and rights of server %s"
+msgstr "[[bans and rights of server %s]]"
+
+msgctxt "data_folder"
+msgid "bans and rights of your servers"
+msgstr "[[bans and rights of your servers]]"
+
+msgctxt "data_folder"
+msgid "players seen before"
+msgstr "[[players seen before]]"
+
+msgctxt "data_folder"
+msgid "remembered servers"
+msgstr "[[remembered servers]]"
+
+msgctxt "data_folder"
+msgid "settings"
+msgstr "[[settings]]"
 
 msgctxt "downloaded files"
 msgid "Clear"
@@ -3747,6 +4180,14 @@ msgstr "[[Server name, or a player's name and Enter]]"
 msgctxt "server_browser"
 msgid "Version"
 msgstr "[[Version]]"
+
+msgctxt "server_browser"
+msgid "With cheats"
+msgstr "[[With cheats]]"
+
+msgctxt "server_browser"
+msgid "cheats"
+msgstr "[[cheats]]"
 
 msgctxt "setting_value"
 msgid "Off"

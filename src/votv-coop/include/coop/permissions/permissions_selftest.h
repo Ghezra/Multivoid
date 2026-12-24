@@ -38,8 +38,11 @@ void RunResolutionCases(CheckSink& sink);
 void RunFilesCases(CheckSink& sink, const std::filesystem::path& scratch);
 // The action log's writer, under `scratch / "action_log"`; `scratch` is as for RunFilesCases.
 void RunActionLogCases(CheckSink& sink, const std::filesystem::path& scratch);
+// A server folder's seal through the reads of a host start, an edit and a reload, under `scratch / "seal"`.
+void RunSealCases(CheckSink& sink, const std::filesystem::path& scratch);
 void RunEditCases(CheckSink& sink);
 void RunGrantsCases(CheckSink& sink);
+void RunModeratorCases(CheckSink& sink);
 
 // Runs every cases function and logs the result line, once per process; a later call returns the
 // first run's verdict without output. True when every check passed.

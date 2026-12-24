@@ -44,7 +44,7 @@ struct Tracked {
     void* actor = nullptr;
     int32_t idx = -1;
     std::wstring key, name;
-    uint64_t hash = 0;
+    TakenHash hash;
     FVector loc{};
     FRotator rot{};
     uint8_t light = 0;
@@ -71,7 +71,7 @@ void MakeState(uint32_t eid, const Tracked& t, N::PrintedStatePayload& p) {
     p.op = N::kPrintedBorn;
     p.light = t.light;
     p.bites = t.bites;
-    p.hash = t.hash;
+    p.hash = t.hash.value;
     for (int i = 0; i < 3; ++i) {
         p.half[i] = t.half[i];
         p.centre[i] = t.centre[i];
@@ -82,9 +82,10 @@ void MakeState(uint32_t eid, const Tracked& t, N::PrintedStatePayload& p) {
     p.nameLen = PutText(p.name, PM::ToUtf8(t.name));
 }
 
-void SendState(int slot, uint32_t eid, const Tracked& t) {
+void SendState(int slot, uint32_t eid, Tracked& t) {
     N::Session* const s = Live();
     if (!s) return;
+    t.hash.Carried(t.name);
     N::PrintedStatePayload p{};
     MakeState(eid, t, p);
     if (slot < 0) s->SendReliable(N::ReliableKind::PrintedState, &p, sizeof(p));
@@ -92,9 +93,9 @@ void SendState(int slot, uint32_t eid, const Tracked& t) {
 }
 
 // The record of one printed object: its save key minted as the game's own save would (lib_C's assignKey), its element
-// (the one it already has, else a keyless prop element), its model and its pose. kInvalidId when it has no model yet, or
-// no element could be made.
-ElementId Track(void* actor) {
+// (the one it already has, else a keyless prop element), its model and its pose; `job` is the hash its print took, null
+// for one no job made. kInvalidId when it has no model yet, or no element could be made.
+ElementId Track(void* actor, const TakenHash* job) {
     const std::wstring name = Str(actor, L"name");
     if (name.empty()) return coop::element::kInvalidId;  // its print has not handed it its model yet
     std::wstring key;
@@ -120,7 +121,7 @@ ElementId Track(void* actor) {
     t.idx = R::InternalIndexOf(actor);
     t.key = key;
     t.name = name;
-    t.hash = PM::ModelHash(name);
+    if (job) t.hash = *job;
     t.light = Get<uint8_t>(actor, L"lightActive", 0);
     t.bites = Get<int32_t>(actor, L"bites", 0);
     FVector centre{}, half{};
@@ -133,9 +134,9 @@ ElementId Track(void* actor) {
     E::TryGetActorLocation(actor, t.loc);
     E::TryGetActorRotation(actor, t.rot);
     auto& slot = g_tracked[static_cast<uint32_t>(eid)] = t;
-    UE_LOGI("printer_sync: printed '%ls' key '%ls' is eid=%u (hash %016llx), sent to every peer", name.c_str(),
-            key.c_str(), static_cast<unsigned>(eid), static_cast<unsigned long long>(t.hash));
     SendState(-1, static_cast<uint32_t>(eid), slot);
+    UE_LOGI("printer_sync: printed '%ls' key '%ls' is eid=%u (hash %016llx), sent to every peer", name.c_str(),
+            key.c_str(), static_cast<unsigned>(eid), static_cast<unsigned long long>(slot.hash.value));
     return eid;
 }
 
@@ -148,18 +149,18 @@ void MintProduct(void* product) {
     PT::MarkPropElement(product, L"", R::ClassNameOf(product), PT::EnrollSource::kExpressSeam);
 }
 
-ElementId AnnounceProduct(void* product) {
+ElementId AnnounceProduct(void* product, const TakenHash& job) {
     if (!product) return coop::element::kInvalidId;
     const ElementId eid = EidOf(product);
     if (eid != coop::element::kInvalidId && g_tracked.count(static_cast<uint32_t>(eid))) return eid;
-    return Track(product);
+    return Track(product, &job);
 }
 
 // A printed object the game's own load has just built (a save's, on the host): tracked from here, with its model and key.
 void NoteLoaded(void* actor) {
     if (!actor || !IsHost() || !Get<uint8_t>(actor, L"loaded", 0)) return;
     const ElementId e = EidOf(actor);
-    if (e == coop::element::kInvalidId || !g_tracked.count(static_cast<uint32_t>(e))) Track(actor);
+    if (e == coop::element::kInvalidId || !g_tracked.count(static_cast<uint32_t>(e))) Track(actor, nullptr);
 }
 
 // A printed object's light or bites may have changed in a body that has just run on the host (its own player's press).
@@ -221,9 +222,16 @@ void HostObjectsTick() {
     SendState(-1, it->first, t);
 }
 
-// Every printed object the host holds, to a joiner: those its game built while no peer was connected are tracked first.
+// Every printed object the host holds, to a joiner: one with no record yet is tracked first. It is known by its built
+// mesh, since the game sets `loaded` only in a save's load and never on what a printer made.
 void SendObjects(int slot) {
-    for (void* a : AllPrinted()) NoteLoaded(a);
+    for (void* a : AllPrinted()) {
+        const ElementId e = EidOf(a);
+        if (e != coop::element::kInvalidId && g_tracked.count(static_cast<uint32_t>(e))) continue;
+        FVector centre{}, half{};
+        if (PX::LocalBounds(Get<void*>(a, L"ProceduralMesh", nullptr), centre, half) && half.X + half.Y + half.Z > 0.f)
+            Track(a, nullptr);
+    }
     int sent = 0;
     for (auto& [eid, t] : g_tracked) {
         if (!R::IsLiveByIndex(t.actor, t.idx)) continue;

@@ -14,7 +14,6 @@
 #include "coop/player/remote_player.h"
 
 #include "ue_wrap/actors/geom_octa.h"
-#include "ue_wrap/core/game_thread.h"
 #include "ue_wrap/core/log.h"
 #include "ue_wrap/core/reflection.h"
 #include "ue_wrap/core/script_gate.h"
@@ -45,9 +44,8 @@ UE_FACT_FN(kRowIsOverlappingActor, "geom_octa_relay", L"PrimitiveComponent", L"I
 
 constexpr int kTagFinish = 0x4F435437;   // 'OCT7'
 
-// The entries of the Octa's event graph a replay names (cooked byte offsets): minSphere's begin-overlap and `aggro`
-// for an Aggro, "fire"'s finish notify for a verdict.
-constexpr int32_t kEntryOverlap = 3766;
+// The entries of the Octa's event graph a replay names (cooked byte offsets): `aggro` for an Aggro, "fire"'s finish
+// notify for a verdict.
 constexpr int32_t kEntryAggro = 3592;
 constexpr int32_t kEntryFireFinish = 1092;
 
@@ -228,9 +226,8 @@ Overwrite g_ow;
 
 // After a native IsOverlappingActor: writes the host's answer into the result, one byte (the native's bool), only for
 // the call the replayed notify makes on this Octa's minSphere from its own graph in the frame the pass ran. Any other
-// call passes untouched, and so does any call off the game thread: natives are reached from other threads.
+// call passes untouched.
 void OnOverlapPost(void* context, void* /*source*/, void* /*result*/) {
-    if (!ue_wrap::game_thread::IsGameThread()) return;
     if (!g_ow.armed || context != g_ow.minSphere) return;
     const UH::CallerFrame frame = UH::CurrentCallerFrame();
     if (frame.function != g_ow.graph || !frame.locals || frame.locals != B::ScopedEntryPass::Frame()) return;
@@ -351,15 +348,15 @@ void ServeAggro(OctaState& st, void* octa, uint64_t now) {
     st.aggroPending = false;
     bool ran = false;
     {
-        B::ScopedEntryPass pass(octa, {kEntryOverlap, kEntryAggro});
-        ran = GO::CallMinSphereBeginOverlap(octa, other);
+        B::ScopedEntryPass pass(octa, {kEntryAggro});
+        ran = GO::CallAggro(octa, other);
     }
     if (ran) {
         ++g_counters.aggroReplayed;
         LogAggro("replayed", st, nullptr);
     } else {
         ++g_counters.aggroSkipped;
-        LogAggro("skipped", st, "the overlap handler did not run");
+        LogAggro("skipped", st, "aggro did not run");
     }
 }
 

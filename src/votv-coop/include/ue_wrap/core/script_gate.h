@@ -195,6 +195,17 @@ void MarkScope(const Call& call, uintptr_t bits);
 // built, after it ends, and for a body nobody marked.
 uintptr_t ScopeBits(void* function);
 
+// The OR of the scope marks of every body running on this thread's chain, 0 when none is marked: one word, the first
+// question of a seam that matters only while some marked body runs. A PRE reads the bodies above its own, which is
+// not yet built. Any thread reads its own chain.
+uintptr_t ChainBits();
+
+// The nesting depth (CurrentThreadCall's) of the innermost body running on `object` on this thread's chain whose scope
+// mark has a bit of `mask`, 0 when none; `bits`, when given, receives that body's whole mark. For a consumer whose
+// marked functions are shared by many objects, or which marks several functions of one object. Any thread reads its own
+// chain.
+int FindMarkedScope(void* object, uintptr_t mask, uintptr_t* bits);
+
 // The bit `owner` (any stable address the consumer owns) holds: the same bit on every call for one owner, a
 // new one for a new owner, at most 64 owners in a process. 0 past that, logged once: a consumer that gets 0
 // treats its install as failed. Scans the owners taken so far: resolve once at install, not per dispatch.

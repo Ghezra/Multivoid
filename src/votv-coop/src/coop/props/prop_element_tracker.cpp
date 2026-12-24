@@ -170,11 +170,11 @@ void UnmarkKnownKeyedProp(void* actor) {
     // (an address recycle that re-tracked a newer prop is left intact).
     EraseTrackedKeyForActor_(actor);
     // Resolve the local eid through the Registry reverse (locals only: a mirror actor is not ours
-    // to drain), then Take the Element and route it through the ElementDeleter: this observer can
-    // fire on a parallel-anim worker, and a worker-instant ~Prop and FreeId would race any
-    // in-flight raw pointer. The deferred eid stays allocated until the flush, so a concurrent
-    // AllocAndInstall cannot re-pop it. The reverse entry clears in ~Element at the flush, and
-    // IsBeingDeleted gates a second Unmark on the same actor.
+    // to drain), then Take the Element and route it through the ElementDeleter: a destroy can come
+    // under code still holding a raw pointer to it, which an instant ~Prop would free. The deferred
+    // eid stays allocated until the flush, so an AllocAndInstall before it cannot re-pop it. The
+    // reverse entry clears in ~Element at the flush, and IsBeingDeleted gates a second Unmark on the
+    // same actor.
     const coop::element::ElementId eid = coop::element::Registry::Get().EidForActor(actor);
     if (eid == coop::element::kInvalidId) return;
     coop::element::Element* el = coop::element::Registry::Get().Get(eid);
@@ -206,9 +206,8 @@ bool IsBoundMirrorNative(void* actor) {
 // actor that a save's load then destroys (loadObjects re-creates every actor_save from its
 // records) takes its throwaway key with it, at no cost beyond the mint. A dead incumbent is a
 // loadObjects re-create inheriting its identity, spared by the liveness check. The key index
-// answers whether another live actor holds the key; when it cannot answer (off the game thread,
-// where setKey could not run anyway; before its session seed; with no current world; while a
-// birth is still loading), the actor enrols under its key and such enrolments are counted, the
+// answers whether another live actor holds the key; when it cannot answer (before its session
+// seed; with no current world; while a birth is still loading), the actor enrols under its key and such enrolments are counted, the
 // first and each power of two said.
 std::wstring EnsureUniqueKey(void* actor, const std::wstring& key, const std::wstring& cls, bool contentSource) {
     std::wstring enrollKey = key;
@@ -220,8 +219,7 @@ std::wstring EnsureUniqueKey(void* actor, const std::wstring& key, const std::ws
             const uint64_t n = sUnchecked.fetch_add(1, std::memory_order_relaxed) + 1;
             if ((n & (n - 1)) == 0)
                 UE_LOGW("prop_element_tracker: KEY-UNIQUENESS unchecked -- the key index could not answer for '%ls' "
-                        "on '%ls' (%s); enrolling under its key (%llu unchecked this run)", enrollKey.c_str(),
-                        cls.c_str(), ue_wrap::game_thread::IsGameThread() ? "not ready" : "off the game thread",
+                        "on '%ls'; enrolling under its key (%llu unchecked this run)", enrollKey.c_str(), cls.c_str(),
                         static_cast<unsigned long long>(n));
         } else if (held == coop::prop_key_index::Read::Hit) {
             ue_wrap::FVector dupLoc{};
@@ -340,8 +338,8 @@ std::wstring MarkPropElement(void* actor, const std::wstring& key, const std::ws
     }
     // Re-check after the alloc window: AllocAndInstall wrote the reverse at id assignment, and if a
     // concurrent mint of this actor won it, ours is taken back out and routed through the
-    // ElementDeleter (this can run on a worker, so no inline FreeId). Exactly one of two racers'
-    // writes wins, so exactly one survives.
+    // ElementDeleter, as every drained Element is. Exactly one of two racers' writes wins, so exactly
+    // one survives.
     if (coop::element::Registry::Get().EidForActor(actor) != eid) {
         if (auto taken = PropMirrors().Take(eid))
             coop::element::ElementDeleter::Get().Enqueue(std::move(taken));

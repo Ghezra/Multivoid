@@ -4,10 +4,12 @@
 
 #include "identity_crypto.h"     // co-located: Sha256, hex, the key file's access list
 #include "identity_key_file.h"   // co-located: where the key is found, read and written
+#include "identity_seal.h"       // co-located: the seal's boot checks
 
 #include "coop/atomic_file/atomic_file.h"
 #include "coop/config/config.h"
 #include "coop/config/config_registry.h"
+#include "coop/player_data/player_data_dir.h"
 #include "ue_wrap/core/log.h"
 #include "ue_wrap/core/paths.h"
 
@@ -24,6 +26,7 @@
 #include <windows.h>
 #include <bcrypt.h>
 
+#include <atomic>
 #include <cstdio>
 #include <cstring>
 #include <mutex>
@@ -53,7 +56,8 @@ uint8_t     g_priv[kPrivKeyBytes]{};
 std::string g_guid;
 std::mutex  g_guidMu;  // takes Load()'s write and LocalGuid()'s read
 std::string g_identityString;
-bool        g_loaded = false;
+KeyHealth   g_health;                     // written before g_loaded is set
+std::atomic<bool> g_loaded{false};
 
 using identity_crypto::FromHex;
 using identity_crypto::KeyFileAcl;
@@ -81,14 +85,15 @@ bool RandomBytes(void* out, size_t len) {
 }
 
 bool Load() {
-    if (g_loaded) return true;
+    if (g_loaded.load(std::memory_order_acquire)) return true;
+    // The player data folder was settled at the boot. One that cannot be used leaves `dataDir` empty.
+    std::wstring dataDir;
+    coop::player_data::Root(dataDir);
     // Where the seed comes from (or where a new one goes) is the key file's; what it means is ours.
-    const identity_key_file::Found found = identity_key_file::Find(g_priv);
-    if (found.minted) {
-        if (!RandomBytes(g_priv, kPrivKeyBytes)) {
-            UE_LOGE("peer_identity: BCryptGenRandom failed -- no identity can be established");
-            return false;
-        }
+    const identity_key_file::Resolved found = identity_key_file::Resolve(g_priv, dataDir);
+    if (!found.keyed) {
+        UE_LOGE("peer_identity: BCryptGenRandom failed -- no identity can be established");
+        return false;
     }
     ed25519_publickey(g_priv, g_pub.data());
     {
@@ -106,17 +111,30 @@ bool Load() {
     // the format is fixed at `steamnetworkingsockets_shared.cpp:234-247` and ParseString
     // round-trips it at `:335-357`.
     g_identityString = FingerprintOf(g_pub);
-    identity_key_file::Conclude(found, g_priv, g_guid, g_identityString);
-    g_loaded = true;
+    identity_key_file::Report(found, g_guid, g_identityString);
+    if (found.outcome == identity_key_file::Outcome::Temporary) g_health.trouble = KeyTrouble::Unread;
+    if (found.outcome == identity_key_file::Outcome::Unsaved) g_health.trouble = KeyTrouble::Unsaved;
+    g_health.where = found.where;
+    g_loaded.store(true, std::memory_order_release);  // publishes g_pub and g_identityString
     return true;
 }
 
-const PubKey& LocalPublicKey() { return g_pub; }
+KeyHealth LocalKeyHealth() {
+    return g_loaded.load(std::memory_order_acquire) ? g_health : KeyHealth{};
+}
+
+const PubKey& LocalPublicKey() {
+    static const PubKey kNone{};
+    return g_loaded.load(std::memory_order_acquire) ? g_pub : kNone;
+}
 std::string LocalGuid() {
     std::lock_guard<std::mutex> lk(g_guidMu);
     return g_guid;
 }
-const std::string& LocalIdentityString() { return g_identityString; }
+const std::string& LocalIdentityString() {
+    static const std::string kNone;
+    return g_loaded.load(std::memory_order_acquire) ? g_identityString : kNone;
+}
 
 bool PublicKeyFromIdentityString(const std::string& identity, PubKey& out) {
     // The prefix is checked rather than skipped: `<64 hex>` on its own is not an
@@ -142,7 +160,10 @@ std::string GuidForPublicKey(const PubKey& pub) {
 
 bool InstallInto(ISteamNetworkingSockets* sockets) {
     if (!sockets) return false;
-    if (!g_loaded && !Load()) return false;
+    if (!g_loaded.load(std::memory_order_acquire)) {
+        UE_LOGW("peer_identity: the identity is not loaded -- no session starts without it");
+        return false;
+    }
     // WHY THIS IS A ResetIdentity AND NOT A SetCertificate. `SetCertificate` on a SELF-ISSUED
     // UNSIGNED cert cannot work: `CertStore_CheckCert` returns at its first line for a cert with
     // no CA signature (`steamnetworkingsockets_certstore.cpp:603`, "No signature") and never
@@ -247,7 +268,7 @@ static bool RunSelftestBody() {
     // identity bytes a receiver would read off a connection, and refuse both a flipped signature
     // and a different signer's key. That last one is the attack: GNS binds a cert's identity to
     // nothing, so a peer CAN claim a victim's key -- and this is the check that refuses it.
-    if (g_loaded) {
+    if (g_loaded.load(std::memory_order_acquire)) {
         static const uint8_t kBlob[] = "multivoid-peer-identity-selftest";
         const Sig sig = SignBlob(kBlob, sizeof(kBlob) - 1);
         check(VerifyBlob(g_pub, kBlob, sizeof(kBlob) - 1, sig),
@@ -336,19 +357,20 @@ static bool RunSelftestBody() {
                 expect[i] = static_cast<uint8_t>(i + 1 + (breakIt ? 1 : 0));
             }
             DWORD werr = 0;
+            const std::string kMachine = "multivoid-selftest-machine";  // made up: never this PC's id
             // The seed's own failure is named here, and adds a check only when it fails.
             if (!seeded)
                 check(false, "the key-write case's seed (a malformed file) was not written");
-            check(seeded && WriteKeyFile(scratch, want, "selftest", &werr, coop::atomic_file::Mode::Replace),
+            check(seeded && WriteKeyFile(scratch, want, kMachine, &werr, coop::atomic_file::Mode::Replace),
                   "the key file was not written over a malformed one (Replace)");
             uint8_t got[kPrivKeyBytes]{};
-            std::string gotBound;
-            DWORD rerr = 0;
-            check(ReadKeyFile(scratch, got, &gotBound, &rerr) == ReadResult::Loaded && gotBound == "selftest" &&
+            const identity_key_file::KeyRead back = identity_key_file::ReadKeyFile(scratch, kMachine, got);
+            check(back.result == ReadResult::Loaded && back.sealed &&
+                      back.bound == identity_crypto::BindingValue(kMachine) &&
                       std::memcmp(got, expect, kPrivKeyBytes) == 0,
                   "the key file does not read back as the key that was written");
             DWORD cerr = 0;
-            check(!WriteKeyFile(scratch, want, "selftest", &cerr, coop::atomic_file::Mode::CreateOnly) &&
+            check(!WriteKeyFile(scratch, want, kMachine, &cerr, coop::atomic_file::Mode::CreateOnly) &&
                       (cerr == ERROR_ALREADY_EXISTS || cerr == ERROR_FILE_EXISTS),
                   "a create-only key write over an existing file was not refused");
             if (coop::atomic_file::VolumeKeepsAcls(scratch) && KeyFileAcl().ok) {
@@ -413,25 +435,18 @@ static bool RunBindingSelftestBody() {
 
     // The file text to its key and its bound value.
     const std::string hex(64, 'a');
-    uint8_t seed[kPrivKeyBytes]{};
-    std::string bound = "stale";
-    check(ParseKeyText("# h\nkey=" + hex + "\nbound=" + abc + "\n", seed, &bound) ==
-              identity_key_file::ReadResult::Loaded && bound == abc && seed[0] == 0xaa,
+    identity_key_file::KeyText text;
+    check(ParseKeyText("# h\nkey=" + hex + "\nbound=" + abc + "\n", text) && !text.sealed &&
+              text.bound == abc && text.priv[0] == 0xaa,
           "a key and its bound do not parse");
-    check(ParseKeyText("key=" + hex + "\r\nbound=none\r\n", seed, &bound) ==
-              identity_key_file::ReadResult::Loaded && bound == "none",
+    check(ParseKeyText("key=" + hex + "\r\nbound=none\r\n", text) && text.bound == "none",
           "a CRLF file does not parse");
-    check(ParseKeyText("bound=" + abc + "\nkey=" + hex + "\n", seed, &bound) ==
-              identity_key_file::ReadResult::Loaded && bound == abc,
+    check(ParseKeyText("bound=" + abc + "\nkey=" + hex + "\n", text) && text.bound == abc,
           "a bound line before the key is not found");
-    check(ParseKeyText("key=" + hex + "\n", seed, &bound) == identity_key_file::ReadResult::Loaded &&
-              bound.empty(),
+    check(ParseKeyText("key=" + hex + "\n", text) && text.bound.empty(),
           "a file with no bound line does not read as empty");
-    check(ParseKeyText("key=" + hex.substr(2) + "\nbound=" + abc + "\n", seed, &bound) ==
-              identity_key_file::ReadResult::Malformed,
-          "a short key is not malformed");
-    check(ParseKeyText("bound=" + abc + "\n", seed, &bound) == identity_key_file::ReadResult::Malformed,
-          "a file with no key line is not malformed");
+    check(!ParseKeyText("key=" + hex.substr(2) + "\nbound=" + abc + "\n", text), "a short key parses");
+    check(!ParseKeyText("bound=" + abc + "\n", text), "a file with no key line parses");
 
     if (pass == total) {
         UE_LOGI("identity binding selftest: ALL PASS (%d checks)", total);
@@ -441,12 +456,16 @@ static bool RunBindingSelftestBody() {
     return false;
 }
 
-// Pure and fast, run once at boot beside the key's load: what decides whether a key file is this
-// machine's must not wait for a session.
+// Run once at boot beside the key's load: what decides whether a key file is this machine's must not wait
+// for a session. The seal's own checks run with it, and the load's over two scratch folders.
 bool RunBindingSelftest() {
     static std::once_flag ran;
     static bool verdict = false;
-    std::call_once(ran, [] { verdict = RunBindingSelftestBody(); });
+    std::call_once(ran, [] {
+        const bool binding = RunBindingSelftestBody();
+        const bool seal = identity_seal::RunSelftest();
+        verdict = identity_key_file::RunPlacesSelftest() && seal && binding;
+    });
     return verdict;
 }
 

@@ -18,6 +18,7 @@
 #include "ue_wrap/core/script_gate.h"
 
 #include <cstdint>
+#include <cstring>
 
 namespace ue_wrap::ufunction_hook {
 
@@ -29,10 +30,9 @@ namespace ue_wrap::ufunction_hook {
 // failed spawn. Fires AFTER the original Func returns, so `spawnedResult` is populated. Raw
 // UObject*s.
 //
-// THREADING: native UFunction dispatch, UWorld::SpawnActor among it, is GAME-THREAD only, so this
-// runs on the game thread -- but DEEP inside an engine call, so it MUST be cheap and MUST NOT
-// throw. The facility SEH-wraps it as a crash backstop, the same firewall contract the ProcessEvent
-// observers have.
+// THREADING: the game thread only, a call from another thread passes without the callback. It runs DEEP
+// inside an engine call, so it MUST be cheap and MUST NOT throw; the facility SEH-wraps it as a crash
+// backstop, the same firewall contract the ProcessEvent observers have.
 using PostNativeCallback = void(*)(void* context, void* sourceObject, void* spawnedResult);
 
 // The frame the call a callback (post or pre) is reporting executes in: for a call from bytecode
@@ -89,6 +89,15 @@ bool SetArmed(void* ufunction, PostNativeCallback cb, bool armed);
 // threading and firewall contract as the post callback.
 using PreNativeCallback = script_gate::Verdict (*)(void* context, void* sourceObject, const uint8_t* parms);
 
+// The value at `off` of a hook's parameter frame, or `fallback` when the offset did not resolve.
+template <class V>
+V ReadParam(const uint8_t* parms, int32_t off, V fallback) {
+    if (off < 0 || !parms) return fallback;
+    V value;
+    std::memcpy(&value, parms + off, sizeof(value));
+    return value;
+}
+
 // Patch `ufunction`'s native Func with a forwarder that, armed, reads the call's parameters before the
 // original does. A native thunk steps them off the caller's bytecode into its own locals, one expression each
 // through the VM's exec-handler table, so a post forwarder never sees them, and UE4SS's native pre-hook reads
@@ -112,5 +121,9 @@ void DebugForEachHook(HookVisitor visit, void* ctx);
 
 // Arm or disarm an installed pre hook, as SetArmed does a post hook. Game thread.
 bool SetArmed(void* ufunction, PreNativeCallback cb, bool armed);
+
+// For game_thread::RunOffThreadSelftest: hooks the made-up function `fn`, calls it once through the hook and takes the
+// hook away again. How many times the callback ran, or -1 when the hook was refused.
+int SelftestCall(void* fn);
 
 }  // namespace ue_wrap::ufunction_hook

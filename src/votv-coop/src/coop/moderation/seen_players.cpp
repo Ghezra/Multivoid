@@ -10,7 +10,7 @@
 #include "coop/player/players_registry.h"  // kMaxPeers
 #include "coop/text/utf8_codec.h"
 #include "coop/session/player_handshake.h"
-#include "ue_wrap/core/paths.h"                // ModDataDir -- the file lives in the mod's folder
+#include "coop/player_data/data_home.h"       // where the file lives this run
 #include "ue_wrap/core/log.h"
 
 #include <windows.h>
@@ -45,11 +45,7 @@ std::array<std::string, coop::players::kMaxPeers> g_onlineGuidBySlot{};
 
 coop::moderation::StoreObserver g_observer;
 
-fs::path RegistryPath() {
-    const std::wstring dir = ue_wrap::paths::ModDataDir();
-    if (dir.empty()) return {};
-    return fs::path(dir) / L"multivoid-players.txt";
-}
+fs::path RegistryPath() { return fs::path(coop::data_home::PathOf(coop::data_home::kSeenPlayersUnit)); }
 
 // Field sanitizer for the pipe-separated line format: the separators and line
 // breaks must never appear inside a field (nick is ASCII-sanitized upstream, but
@@ -235,6 +231,17 @@ bool FindByGuid(const char* guid, Entry& out) {
     if (it == g_records.end()) return false;
     FillEntryLocked(it->first, it->second, out);
     return true;
+}
+
+void DevSetRecord(const char* guid, const char* nick) {
+    if (!guid || !guid[0]) return;
+    {
+        std::lock_guard<std::mutex> lk(g_mutex);
+        if (nick && nick[0]) g_records[guid] = Record{CleanField(nick), {}, static_cast<long long>(::time(nullptr))};
+        else g_records.erase(guid);
+        WriteFileLocked();
+    }
+    g_observer.Tell();
 }
 
 }  // namespace coop::seen_players

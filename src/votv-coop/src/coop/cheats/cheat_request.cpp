@@ -88,6 +88,7 @@ const char* ReasonName(CheatReason r) {
         case CheatReason::Refused: return "refused (not offered to players)";
         case CheatReason::NoTarget: return "refused (no such player)";
         case CheatReason::Failed: return "failed";
+        case CheatReason::TooMany: return "refused (too many creatures)";
         default: return "?";
     }
 }
@@ -96,7 +97,10 @@ std::string Describe(const Request& r) {
     char buf[160];
     switch (r.op) {
         case CheatOp::SpawnItem:
-            if (r.target == coop::net::kCheatInFront)
+            if (r.target == coop::net::kCheatAtPoint)
+                std::snprintf(buf, sizeof(buf), "spawn %d x '%s' at (%.0f, %.0f, %.0f)", r.count, r.name.c_str(), r.at.X,
+                              r.at.Y, r.at.Z);
+            else if (r.target == coop::net::kCheatInFront)
                 std::snprintf(buf, sizeof(buf), "spawn %d x '%s' in front of the player", r.count, r.name.c_str());
             else
                 std::snprintf(buf, sizeof(buf), "spawn %d x '%s' at slot %d", r.count, r.name.c_str(), r.target);
@@ -118,6 +122,12 @@ bool SendRequest(coop::net::Session& s, const Request& r, uint32_t* idOut) {
     p.op = static_cast<uint8_t>(r.op);
     p.count = static_cast<uint8_t>(r.count < 0 ? 0 : r.count > 255 ? 255 : r.count);
     p.target = static_cast<uint8_t>(r.target);
+    if (r.target == coop::net::kCheatAtPoint) {
+        p.at[0] = r.at.X;
+        p.at[1] = r.at.Y;
+        p.at[2] = r.at.Z;
+        p.yaw = r.yaw;
+    }
     const size_t n = r.name.size() < coop::net::kCheatNameMax - 1 ? r.name.size() : coop::net::kCheatNameMax - 1;
     std::memcpy(p.name, r.name.data(), n);
     return s.SendReliableToSlot(0, coop::net::ReliableKind::CheatRequest, &p, sizeof(p));
@@ -219,6 +229,16 @@ void SpawnItem(const std::string& name, int count, int target, HostRanFn onRun) 
     Route(std::move(r), std::move(onRun));
 }
 
+void SpawnItemAt(const std::string& name, const ue_wrap::FVector& at, float yaw) {
+    Request r;
+    r.op = CheatOp::SpawnItem;
+    r.name = name;
+    r.target = coop::net::kCheatAtPoint;
+    r.at = at;
+    r.yaw = yaw;
+    Route(std::move(r));
+}
+
 void AddPoints(int amount) {
     Request r;
     r.op = CheatOp::Points;
@@ -236,6 +256,13 @@ void FireEvent(const std::string& name) {
 Status LastStatus() {
     std::lock_guard<std::mutex> lock(g_statusMutex);
     return g_status;
+}
+
+Status HeldBack() {
+    Status s;
+    s.valid = true;
+    s.reason = coop::net_pump::IsWorldSettled() ? CheatReason::Rate : CheatReason::NotReady;
+    return s;
 }
 
 std::string StatusLine(const Status& s) {
@@ -259,6 +286,7 @@ std::string StatusLine(const Status& s) {
         case CheatReason::Refused: return l10n::T("The host does not offer that to players.");
         case CheatReason::NoTarget: return l10n::T("That player is not here.");
         case CheatReason::Failed: return l10n::T("The game refused it.");
+        case CheatReason::TooMany: return l10n::T("There are too many creatures here already.");
         default: return std::string();
     }
 }
@@ -322,6 +350,10 @@ void OnRequest(const coop::net::CheatRequestPayload& p, uint8_t senderSlot) {
         r.count = p.count;
         r.target = p.target;
         r.amount = p.amount;
+        if (r.target == coop::net::kCheatAtPoint) {
+            r.at = ue_wrap::FVector{p.at[0], p.at[1], p.at[2]};
+            r.yaw = p.yaw;
+        }
         if (!rights::SenderMayCheat(*s, senderSlot)) {
             o.reason = CheatReason::Off;
         } else if (cost > 1.0f && !g_bucket[senderSlot].TakeN(coop::cheats::kRequestBudget, now, cost - 1.0f)) {

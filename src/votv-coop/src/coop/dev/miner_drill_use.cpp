@@ -14,6 +14,7 @@
 #include "miner_drill_detail.h"
 
 #include "coop/config/config.h"
+#include "coop/config/config_registry.h"
 #include "coop/dev/drill_hand.h"
 #include "coop/net/protocol.h"
 #include "coop/net/session.h"
@@ -40,13 +41,6 @@ namespace HB = coop::hand_item;
 
 namespace {
 
-// VOTVCOOP_MINER_DRILL_PLAIN_GPU=1: leg 1's GPU is a plain prop_C named miner_gpu, as a bought or spawned one is, not the
-// prop_gpu_C class (Ghezra/Multivoid issue 75).
-const wchar_t* Leg1GpuClass() {
-    static const bool plain = coop::config::ReadEnv("VOTVCOOP_MINER_DRILL_PLAIN_GPU") == "1";
-    return plain ? L"prop_C" : M::ItemClass(M::kItemGpu);
-}
-
 // The hand state a forged ask rides behind: the wire layout of HandItem (slot, has, the class, the name and the item as
 // length-prefixed strings, then the six floats of the hold transform), the class and item the real hand announces for a GPU.
 std::vector<uint8_t> HandState(uint8_t slot, const std::string& name) {
@@ -61,6 +55,13 @@ std::vector<uint8_t> HandState(uint8_t slot, const std::string& name) {
     out.resize(base + sizeof(rel));
     std::memcpy(out.data() + base, rel, sizeof(rel));
     return out;
+}
+
+// Leg 1's GPU: with miner_drill_plain_gpu, a plain prop_C named miner_gpu, as a GPU bought or spawned is, not the prop_gpu_C
+// class (Ghezra/Multivoid issue 75).
+const wchar_t* Leg1GpuClass() {
+    static const bool plain = coop::config::ResolveFlag(coop::config_registry::rows::miner_drill_plain_gpu);
+    return plain ? L"prop_C" : M::ItemClass(M::kItemGpu);
 }
 
 std::vector<uint8_t> EmptyHand(uint8_t slot) { return {slot, 0, 0, 0, 0}; }

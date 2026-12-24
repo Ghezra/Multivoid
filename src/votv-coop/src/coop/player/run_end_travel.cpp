@@ -18,6 +18,7 @@
 #include "coop/notice/hint_feed.h"
 #include "coop/config/config.h"
 #include "coop/config/config_registry.h"
+#include "coop/net/host_alone.h"
 #include "coop/net/session.h"
 #include "coop/player/death_revive.h"
 #include "coop/player/level_visit.h"
@@ -112,6 +113,36 @@ int32_t SlotNameOffset(void* gameInstance) {
 bool g_saidNoRevive = false;
 bool g_saidNoParams = false;
 
+// The line a host alone is owed after his trip: latched at the decision, since the teardown empties the hint feed
+// and the screen is black by then, and said in the next world whose player stands. The world's arrival is
+// world_identity's word; nothing announces the player standing in it, so the frame asks from the arrival to the
+// line. Game thread.
+bool     g_lineOwed = false;
+bool     g_lineArrived = false;
+unsigned g_linesSaid = 0;
+
+// The next world stands, whatever its kind: a map a site blanked the slot name for reads as no gameplay world. The
+// menu ends the debt: the player left the game before any line could reach him.
+void OnNextWorld() noexcept {
+    if (!g_lineOwed) return;
+    if (ue_wrap::world_identity::CurrentWorldName() != kMenuLevel) {
+        g_lineArrived = true;
+        return;
+    }
+    g_lineOwed = false;
+    g_lineArrived = false;
+    UE_LOGI("run_end_travel: the menu came first -- no line about the closed server");
+}
+
+// Listening starts at the first debt; a second registration is no second entry, and the world the trip leaves has
+// already been told.
+void OweClosedServerLine() {
+    g_lineOwed = true;
+    g_lineArrived = false;
+    ue_wrap::world_identity::AddGameplayListener(&OnNextWorld);
+    ue_wrap::world_identity::AddOtherListener(&OnNextWorld);
+}
+
 // Does `obj`'s class chain reach a class of this NAME? The quit menu is one exact class today;
 // the walk costs nothing on a travel and survives a recook that subclasses it. By name because
 // the alternative is holding the class, and this seam holds nothing (see the note above the
@@ -137,32 +168,38 @@ bool IsTripAuthor(void* author) {
     return false;
 }
 
-// A menu travel this seam lets through ends the session at the decision, before the travel runs:
-// the network first, then the world, so the menu world's own start-up (its gamemode rebuilds the
-// player's carried items and destroys the spawns) never reaches the wire. The decision is recorded
-// here and the work is posted as this seam's own task, which runs at the next outermost
-// ProcessEvent of the same frame: the call is inside the VM's body loop, where a teardown would
-// run ~200 ms of Stop under the gate's firewall, and a pump-rate flag could lose the race with
-// the travel, one or two frames after a click. `what` names the verdict in the log.
-void EndSessionAtDecision(const char* what) {
-    static const bool sRed = coop::config::ResolveFlag(::coop::config_registry::rows::quit_decision_red);
-    if (sRed) return;
+// A travel this seam lets through with a live session ends the session at the decision, before the travel
+// runs: the network first, then the world, so the next world's own start-up (the menu's gamemode rebuilds the
+// player's carried items and destroys the spawns) never reaches the wire. The decision is recorded here and
+// the work is posted as this seam's own task, which runs in the mod's frame: the call is inside the VM's body
+// loop, where a teardown would run ~200 ms of Stop under the gate's firewall. A decision made in the world's
+// tick is run at that tick's end, before the travel, which comes at the head of the next frame at the earliest;
+// one made later in the frame (a click) leans on the latent step of the game's transition. So the stop comes
+// first. `what` names the verdict
+// in the log.
+void EndSessionAtDecision(const char* what, bool toMenu) {
     UE_LOGI("run_end_travel: the session ends before the travel (%s)", what);
-    ue_wrap::game_thread::Post([] {
+    ue_wrap::game_thread::Post([toMenu] {
         auto* s = g_session.load(std::memory_order_acquire);
         if (s && s->running())
-            coop::net_pump::FleeAfterNativeMenuTravel(
-                *s, "left at the quit decision -- the session stops before the menu travel");
+            coop::net_pump::FleeAfterGameTravel(
+                *s, "left at the travel decision -- the session stops before the game's travel", toMenu);
     });
 }
 
+// The menu travel's end, under its dev red (quit_decision_red), which leaves the end to registry_reaper's scan.
+void EndAtMenuDecision(const char* what) {
+    static const bool sRed = coop::config::ResolveFlag(::coop::config_registry::rows::quit_decision_red);
+    if (!sRed) EndSessionAtDecision(what, /*toMenu=*/true);
+}
+
 // A session holds one world, and a peer that leaves it stops being in the session: the client's own
-// session ended and the host's ended everyone's (measured on the rig, both at the reaper's flee). So
-// the trip is refused and the player stays. The site has already run up to its travel: what it left is
-// a black screen, on skullzone_C a pause, and on two of them the blank slot name. A save and a teleport
-// it may also have made stand, as a sleep's would. prop_shake_C's ragdoll is a death, whose own menu
-// travel the revive answers. The slot name's repair runs as this seam's own task, out of the VM's body
-// loop, and so does the end of a site that came for the player.
+// session ended and the host's ended everyone's (measured on the rig, both at the reaper's flee). So,
+// unless the host is alone, the trip is refused and the player stays. The site has already run up to its
+// travel: what it left is a black screen, on skullzone_C a pause, and on two of them the blank slot name.
+// A save and a teleport it may also have made stand, as a sleep's would. prop_shake_C's ragdoll is a
+// death, whose own menu travel the revive answers. The slot name's repair runs as this seam's own task,
+// out of the VM's body loop, and so does the end of a site that came for the player.
 void RefuseSubLevelTravel(const R::FName& level, void* author) {
     g_cancelled.fetch_add(1, std::memory_order_relaxed);
     coop::death_revive::NoteSubLevelTravelRefused();
@@ -233,19 +270,30 @@ sg::Verdict OnLoadLevelPre(const sg::Call& call) {
     void* author = *reinterpret_cast<void* const*>(call.locals + sAuthorOff);
 
     if (!R::NameEquals(level, kMenuLevel)) {
-        // A sub-level travel (sl_*, the map transitions). From the main world in a live session it
-        // is refused; a load into the main world (a join's, a return with no session) runs. A world
-        // still unknown mid-travel is never a refusal.
+        // A sub-level travel (sl_*, the map transitions). From the main world in a live session a host
+        // alone takes it, and his session ends first, as MTA's own local server goes with the host's game
+        // (reference/mtasa-blue/Client/mods/deathmatch/logic/CClientGame.cpp:537, :592); with anyone seated or knocking, and on a client, it
+        // is refused. A load into the main world (a join's, a return with no session) runs. A world still
+        // unknown mid-travel is never a refusal.
         coop::net::Session* s = g_session.load(std::memory_order_acquire);
         // Dev red arm of the a1 drill (travel), never set: the refusal is skipped, as before it existed.
         static const bool refuseOff = coop::config::ResolveFlag(coop::config_registry::rows::sub_level_refuse_off) ||
                                       !coop::config::ResolveFlag(coop::config_registry::rows::sub_level_block);
         // A clip's map is coop/player/level_visit's: it takes the trip and loads the map in place.
-        if (s && s->running() && !refuseOff && !R::NameEquals(level, kMainMap) &&
+        if (s && s->running() && !R::NameEquals(level, kMainMap) &&
             !coop::level_visit::IsVisitMap(R::ToString(level)) &&
             ue_wrap::world_identity::CurrentWorldKind() == ue_wrap::world_identity::WorldKind::Gameplay) {
-            RefuseSubLevelTravel(level, author);
-            return sg::Verdict::Cancel;
+            if (coop::net::HostAlone(*s)) {
+                UE_LOGI("run_end_travel: lib_C::loadLevel(\"%ls\") authored by %ls with the host alone -- the trip "
+                        "runs", R::ToString(level).c_str(), R::ClassNameOf(author).c_str());
+                OweClosedServerLine();
+                EndSessionAtDecision("a host alone leaves for another map", /*toMenu=*/false);
+                return sg::Verdict::Run;
+            }
+            if (!refuseOff) {
+                RefuseSubLevelTravel(level, author);
+                return sg::Verdict::Cancel;
+            }
         }
         return sg::Verdict::Run;
     }
@@ -284,8 +332,8 @@ sg::Verdict OnLoadLevelPre(const sg::Call& call) {
                     "player. net_pump's flee handles a death; a catch ending ends the run as it "
                     "did before this seam.", R::ClassNameOf(author).c_str());
         }
-        if (v == Judgement::RunPlayerAsked) EndSessionAtDecision("player asked");
-        else if (v == Judgement::RunNoRevive) EndSessionAtDecision("no revive");
+        if (v == Judgement::RunPlayerAsked) EndAtMenuDecision("player asked");
+        else if (v == Judgement::RunNoRevive) EndAtMenuDecision("no revive");
         return sg::Verdict::Run;
     }
 
@@ -373,7 +421,23 @@ void Tick() {
     if (!name.empty()) g_slotName = std::move(name);
 }
 
+void SayOwedLine() {
+    if (!g_lineArrived || !coop::players::Registry::Get().Local()) return;
+    g_lineOwed = false;
+    g_lineArrived = false;
+    ++g_linesSaid;
+    UE_LOGI("run_end_travel: the player stands in '%ls' after the trip -- his closed server is said",
+            ue_wrap::world_identity::CurrentWorldName().c_str());
+    coop::hint_feed::Say(std::string(ClosedServerLine()), coop::hint_feed::Kind::HostNotice);
+}
+
+const char* ClosedServerLine() {
+    return l10n::T("Your server closed when you left the world. Host again from the menu.");
+}
+
 void OnSessionStart() {
+    g_lineOwed = false;  // he hosts again: nothing is owed about the server before
+    g_lineArrived = false;
     g_slotName.clear();
     g_slotNameNextMs = 0;
     g_toldAtMs = 0;
@@ -392,5 +456,6 @@ bool WatchInstalled() { return g_watchInstalled.load(std::memory_order_acquire);
 unsigned long long TravelsSeen() { return g_seen.load(std::memory_order_relaxed); }
 unsigned long long MenuTravelsSeen() { return g_menuSeen.load(std::memory_order_relaxed); }
 unsigned long long TravelsCancelled() { return g_cancelled.load(std::memory_order_relaxed); }
+unsigned ClosedServerLinesSaid() { return g_linesSaid; }
 
 }  // namespace coop::player::run_end_travel

@@ -51,8 +51,11 @@ void DrainPendingExSpawns();
 // Call once per net-pump tick. Cheap no-op when the queue is empty. Game thread.
 void DrainClientEnds();
 
-// Drop any queued-but-undrained EX-spawn entries. Disconnect edge (npc_sync::OnDisconnect):
-// a stale queued address must never survive into the next session. Any thread.
+// Is `actor`, a live actor, a caught birth that waits for the drain? Game thread.
+bool BirthWaits(void* actor);
+
+// Drop any queued-but-undrained entries. Disconnect edge (npc_sync::OnDisconnect): a stale
+// queued address must never survive into the next session. Any thread.
 void ClearPendingExSpawns();
 
 // The queued-but-undrained entries, for the act drill: a caught spawn is enrolled by the drain

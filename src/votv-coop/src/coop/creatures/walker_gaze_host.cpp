@@ -17,7 +17,6 @@
 #include "coop/player/slot_mask.h"
 
 #include "ue_wrap/actors/prop.h"
-#include "ue_wrap/core/game_thread.h"
 #include "ue_wrap/core/hot_path_guard.h"
 #include "ue_wrap/core/log.h"
 #include "ue_wrap/core/reflection.h"
@@ -36,7 +35,6 @@ namespace coop::walker_gaze_host {
 namespace {
 
 namespace E = ue_wrap::engine;
-namespace GT = ue_wrap::game_thread;
 namespace PL = coop::players;
 namespace R = ue_wrap::reflection;
 namespace UH = ue_wrap::ufunction_hook;
@@ -172,7 +170,7 @@ void OnFrustumPost(void* /*context*/, void* source, void* /*result*/) {
     const UH::CallerFrame frame = UH::CurrentCallerFrame();
     void* const           graph = g_graph.load(std::memory_order_relaxed);
     if (frame.function != graph || !graph) return;
-    if (!GT::IsGameThread() || !In(g_frustumSites, frame.codeOffset)) return;
+    if (!In(g_frustumSites, frame.codeOffset)) return;
     Answer(source);
 }
 
@@ -180,7 +178,7 @@ void OnRenderedPost(void* /*context*/, void* source, void* /*result*/) {
     const UH::CallerFrame frame = UH::CurrentCallerFrame();
     void* const           graph = g_graph.load(std::memory_order_relaxed);
     if (frame.function != graph || !graph) return;
-    if (!GT::IsGameThread() || !In(g_renderedSites, frame.codeOffset)) return;
+    if (!In(g_renderedSites, frame.codeOffset)) return;
     Answer(source);
 }
 

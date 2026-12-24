@@ -10,7 +10,9 @@
 
 #include "coop/commands/command_sync.h"
 
+#include "coop/cheats/cheat_rights.h"
 #include "coop/cheats/world_cheats.h"
+#include "coop/commands/command_budget.h"
 #include "coop/commands/command_dispatcher.h"
 #include "coop/commands/command_line.h"
 #include "coop/commands/moderation_commands.h"
@@ -32,7 +34,10 @@
 #include "coop/net/protocol.h"
 #include "coop/net/session.h"
 #include "coop/permissions/action_log.h"
+#include "coop/permissions/moderators.h"
+#include "coop/permissions/permission_files.h"
 #include "coop/permissions/permission_host.h"
+#include "coop/permissions/rights_lines.h"
 #include "coop/player/players_registry.h"
 #include "coop/player/remote_player.h"
 #include "coop/player/roster_ledger.h"
@@ -73,12 +78,6 @@ void PublishCompletionCatalog(const coop::commands::Registry& reg) {
     g_catalog = std::move(snap);
 }
 
-// A sender's budget: a burst of three for a typed correction, then two a second. Deliberate
-// divergence: LuckPerms limits per sender with one 500 ms window
-// (reference/LuckPerms/common/src/main/java/me/lucko/luckperms/common/command/CommandManager.java:105)
-// and MTA's console has no limit (reference/mtasa-blue/Server/mods/deathmatch/logic/CGame.cpp:2406-2415);
-// the burst is ours.
-constexpr coop::net::IntentBudget kBudget{3.0f, 2.0f};
 // An over-budget or unreadable line is dropped; the sender is told at most this often. Deliberate
 // divergence: LuckPerms tells the sender nothing, only the log
 // (CommandManager.java:158-160); ours tells a person typing, who otherwise sees nothing.
@@ -93,7 +92,7 @@ static_assert(coop::config_registry::kServerSettingTextMax ==
                   kLineMax - (sizeof("set ") - 1) - coop::config_registry::kServerSettingKeyMax - 1,
               "a replicated row's value limit must equal what a /set line carries after its key");
 
-coop::net::IntentBucket g_bucket[kMaxPeers];
+coop::commands::SenderBudget g_budget[kMaxPeers];
 uint64_t g_nextSayMs[kMaxPeers] = {};
 uint64_t g_nextBadMs[kMaxPeers] = {};
 
@@ -109,7 +108,10 @@ ReplyObserver g_observers[kMaxReplyObservers] = {};
 bool PermissionCheck(const Caller& caller, std::string_view node, bool defaultGranted) {
     if (!coop::moderation::HostedSessionRunning()) return caller.isOperator ? true : defaultGranted;
     if (caller.playerId.empty()) return defaultGranted;
-    return coop::permissions::host::Allows(caller.playerId, node, defaultGranted, caller.isOperator);
+    // The teleport and the camera come with a player's cheats; the host's own step needs no default.
+    const bool usual = caller.isOperator ? defaultGranted
+                                         : coop::cheats::rights::DefaultFor(node, caller.playerId, defaultGranted);
+    return coop::permissions::host::Allows(caller.playerId, node, usual, caller.isOperator);
 }
 
 // A third party's answer, for the notify qualifier: no owner step, only what the chain says.
@@ -124,6 +126,14 @@ int Pick(int count) {
     return std::uniform_int_distribution<int>(0, count - 1)(rng);
 }
 
+// Who the dispatcher holds to be a moderator. [dev] helper_guard_off, the red of coop/dev/helper_drill: nobody, and
+// only in a process the test rig started, which carries the run's epoch.
+bool Guarded(std::string_view playerId) {
+    static const bool off = coop::config::ResolveFlag(coop::config_registry::rows::helper_guard_off) &&
+                            !coop::config::ReadEnv("VOTVCOOP_CAN_EPOCH").empty();
+    return !off && coop::permissions::host::ModeratesOf(playerId);
+}
+
 // Whether a seen-players record exists for the id, whatever nick it holds.
 bool SeenBefore(std::string_view id) {
     coop::seen_players::Entry e;
@@ -132,7 +142,7 @@ bool SeenBefore(std::string_view id) {
 
 const coop::commands::Policy g_policy{&PermissionCheck, &Pick, &HoldsNode,
                                       &coop::permissions::host::HoldsExplicitly, &SeenBefore,
-                                      &coop::permissions::host::NowSeconds};
+                                      &coop::permissions::host::NowSeconds, &Guarded};
 
 // The nick a seen-players record holds for an id; empty when there is none.
 std::string RecordNick(std::string_view id) {
@@ -186,6 +196,7 @@ coop::commands::moderation::Ports RealModerationPorts() {
     p.cremate = &StartCremate;
     p.stillMay = &CremateStillMay;
     p.hosted = &coop::moderation::HostedSessionRunning;
+    p.now = &coop::permissions::host::NowSeconds;
     p.cheatsOn = &TeleportCheatsOn;
     p.idsWithPrefix = &coop::ban_list::IdsWithPrefix;
     p.recordNick = &RecordNick;
@@ -223,7 +234,7 @@ const char* CredentialKeyNamed(std::string_view word) {
 
 const coop::config_registry::Row* ServerRowNamed(std::string_view word) {
     const coop::config_registry::Row* row = RowNamed(word);
-    if (row == nullptr || !coop::config_registry::IsServerScope(row) ||
+    if (row == nullptr || !coop::config_registry::IsServerScope(row) || coop::config_registry::IsResultRow(row) ||
         coop::config_registry::IsCredentialKey(row->key))
         return nullptr;
     return row;
@@ -269,7 +280,9 @@ coop::commands::mv::Ports RealMvPorts() {
     p.reload = &coop::permissions::host::Reload;
     p.live = &coop::permissions::host::Live;
     p.storeBroken = &coop::permissions::host::StoreBroken;
+    p.sealedRefusal = &coop::permissions::host::SealedRefusalNow;
     p.recordNick = &RecordNick;
+    p.allows = &coop::permissions::host::Allows;
     p.hostHoldsLog = &HostHoldsLog;
     p.now = &coop::permissions::host::NowSeconds;
     p.notify = &ReplyTo;
@@ -308,9 +321,7 @@ void Deliver(std::string_view utf8, const std::wstring& wide) {
         g_answer(utf8);
         return;
     }
-    // The one reply with a translation: the peer that reads it shows it in its own language, whoever composed it.
-    coop::chat_feed::Push(utf8 == coop::commands::kCheatsOff ? Shown(coop::commands::kCheatsOff) : wide,
-                          coop::chat_feed::Keep::Transient);
+    coop::chat_feed::Push(Worded(utf8, wide), coop::chat_feed::Keep::Transient);
     for (const ReplyObserver fn : g_observers)
         if (fn) fn(utf8);
 }
@@ -422,9 +433,28 @@ void BadRequest(const Caller& caller, uint64_t now) {
 
 void Install(coop::net::Session* s) { g_session.store(s, std::memory_order_release); }
 
-bool CremateStillMay(const coop::moderation::cremate::ReplySeat& caller) {
-    UE_ASSERT_GAME_THREAD("command_sync::CremateStillMay");
-    if (caller.slot <= 0) return true;
+std::wstring Worded(std::string_view line, const std::wstring& asItCame) {
+    for (const std::string_view whole :
+         {coop::commands::kCheatsOff, coop::commands::kGetOutFirst, coop::commands::kNoFirmGround,
+          coop::permissions::rights::kOnlyHostGives,
+          coop::permissions::kSealedRefusal, coop::permissions::kOldCopyRefusal,
+          coop::permissions::kSealFailedRefusal})
+        if (line == whole) return Shown(whole);
+    std::string_view subject;
+    if (!coop::commands::NotGivenSubject(line, subject)) return asItCame;
+    // A right's phrase is translated where it is read; a command's path is no word.
+    std::string named(subject);
+    for (const coop::permissions::rights::Line& right : coop::permissions::rights::kLines)
+        if (right.phrase && subject == right.phrase) named = l10n::T(right.phrase);
+    char text[512];
+    if (l10n::Fmt(text, sizeof(text), l10n::T(coop::commands::kNotGiven.data()), named.c_str()) < 0) return asItCame;
+    return coop::text::FromUtf8Lossy(text, std::strlen(text));
+}
+
+namespace {
+
+// The caller's own half of a trip's question: the same occupancy, a proved id, and the node.
+bool CallerMayCremate(const coop::moderation::cremate::ReplySeat& caller) {
     coop::net::Session* s = g_session.load(std::memory_order_acquire);
     if (!s || caller.generation == 0 || s->peerGenerationForSlot(caller.slot) != caller.generation) return false;
     Caller seat{caller.slot, caller.generation, false};
@@ -434,6 +464,18 @@ bool CremateStillMay(const coop::moderation::cremate::ReplySeat& caller) {
     constexpr const char* kNode = "multivoid.cremate";
     const coop::commands::NodeDecl* decl = Commands().FindNode(kNode);
     return PermissionCheck(seat, kNode, decl != nullptr && decl->defaultGranted);
+}
+
+}  // namespace
+
+coop::permissions::moderators::TripStands CremateStillMay(const coop::moderation::cremate::ReplySeat& caller,
+                                                          std::string_view targetId) {
+    UE_ASSERT_GAME_THREAD("command_sync::CremateStillMay");
+    // The host's trip asks nothing of the session or the store.
+    const bool guest = caller.slot > 0;
+    const bool callerMay = !guest || CallerMayCremate(caller);
+    const bool guarded = guest && !targetId.empty() && coop::permissions::host::ModeratesOf(targetId);
+    return coop::permissions::moderators::JudgeTrip(caller.slot, callerMay, targetId, guarded);
 }
 
 coop::commands::Registry& Commands() {
@@ -462,40 +504,55 @@ std::shared_ptr<const coop::commands::CompletionCatalog> CompletionSnapshot() {
     return nullptr;
 }
 
+namespace {
+
+// Submit's and SubmitToHost's posted body. Game thread.
+void RunSubmitted(const std::string& line, AnswerSink answer, bool hostOnly) {
+    struct AnswerScope {
+        explicit AnswerScope(AnswerSink to) { g_answer = to; }
+        ~AnswerScope() { g_answer = nullptr; }
+    } const scope(answer);
+    coop::net::Session* s = g_session.load(std::memory_order_acquire);
+    const bool inSession = s && s->running();
+    if (hostOnly && !(inSession && s->role() == coop::net::Role::Client)) {
+        UE_LOGW("command_sync: a line meant for the host is dropped -- this process is not a client in a session");
+        return;
+    }
+    // A line the request cannot carry whole is refused on every peer, before the role decides
+    // where it runs: it never runs cut, and a host and a client answer alike.
+    if (line.size() > kLineMax) {
+        const std::string_view tooLong = L10N_MARK("That line is too long.");
+        Deliver(tooLong, Shown(tooLong));
+        return;
+    }
+    if (!inSession || s->role() == coop::net::Role::Host) {
+        DispatchLocal(line);
+        return;
+    }
+    // A client never dispatches: its line runs where its authority is, on the host. A bare `/`
+    // has nothing to send; the hint is local text.
+    if (line.empty()) {
+        const std::string_view hint = coop::commands::kHelpHint;
+        Deliver(hint, Shown(hint));
+        return;
+    }
+    coop::net::CommandRequestPayload p{};
+    p.len = static_cast<uint8_t>(line.size());
+    std::memcpy(p.text, line.data(), line.size());
+    if (!s->SendReliable(coop::net::ReliableKind::CommandRequest, &p, sizeof(p))) {
+        const std::string_view failed = L10N_MARK("Could not send the command.");
+        Deliver(failed, Shown(failed));
+    }
+}
+
+}  // namespace
+
 void Submit(std::string line, AnswerSink answer) {
-    GT::Post([line = std::move(line), answer] {
-        struct AnswerScope {
-            explicit AnswerScope(AnswerSink to) { g_answer = to; }
-            ~AnswerScope() { g_answer = nullptr; }
-        } const scope(answer);
-        coop::net::Session* s = g_session.load(std::memory_order_acquire);
-        const bool inSession = s && s->running();
-        // A line the request cannot carry whole is refused on every peer, before the role decides
-        // where it runs: it never runs cut, and a host and a client answer alike.
-        if (line.size() > kLineMax) {
-            const std::string_view tooLong = L10N_MARK("That line is too long.");
-            Deliver(tooLong, Shown(tooLong));
-            return;
-        }
-        if (!inSession || s->role() == coop::net::Role::Host) {
-            DispatchLocal(line);
-            return;
-        }
-        // A client never dispatches: its line runs where its authority is, on the host. A bare `/`
-        // has nothing to send; the hint is local text.
-        if (line.empty()) {
-            const std::string_view hint = coop::commands::kHelpHint;
-            Deliver(hint, Shown(hint));
-            return;
-        }
-        coop::net::CommandRequestPayload p{};
-        p.len = static_cast<uint8_t>(line.size());
-        std::memcpy(p.text, line.data(), line.size());
-        if (!s->SendReliable(coop::net::ReliableKind::CommandRequest, &p, sizeof(p))) {
-            const std::string_view failed = L10N_MARK("Could not send the command.");
-            Deliver(failed, Shown(failed));
-        }
-    });
+    GT::Post([line = std::move(line), answer] { RunSubmitted(line, answer, false); });
+}
+
+void SubmitToHost(std::string line) {
+    GT::Post([line = std::move(line)] { RunSubmitted(line, nullptr, true); });
 }
 
 void OnRequest(const uint8_t* bytes, size_t len, int slot) {
@@ -518,15 +575,6 @@ void OnRequest(const uint8_t* bytes, size_t len, int slot) {
     caller.playerId = proved;
 
     const uint64_t now = ::GetTickCount64();
-    if (!g_bucket[slot].Take(kBudget, now)) {
-        if (now >= g_nextSayMs[slot]) {
-            g_nextSayMs[slot] = now + kSayEveryMs;
-            ReplyTo(caller, "Too many commands -- wait a moment.");
-            UE_LOGW("command_sync: slot %d over the command rate; lines dropped", slot);
-        }
-        return;
-    }
-
     coop::net::CommandRequestPayload p{};
     std::wstring wide;
     if (len != sizeof(p)) { BadRequest(caller, now); return; }
@@ -542,6 +590,15 @@ void OnRequest(const uint8_t* bytes, size_t len, int slot) {
     // (reference/mtasa-blue/Shared/mods/deathmatch/logic/Utils.cpp:277-293), SanitizeUtf8 keeps TAB
     // as chat does, and SplitLine splits on ' ' only.
     const std::string line = coop::text::SanitizeUtf8(p.text, p.len);
+    // Which budget a line takes from is read from the line itself.
+    if (!g_budget[slot].Take(Commands(), line, now)) {
+        if (now >= g_nextSayMs[slot]) {
+            g_nextSayMs[slot] = now + kSayEveryMs;
+            ReplyTo(caller, "Too many commands -- wait a moment.");
+            UE_LOGW("command_sync: slot %d over the command rate; lines dropped", slot);
+        }
+        return;
+    }
     const auto result = coop::commands::Dispatch(Commands(), caller, line, BuildPlayers(s), g_policy);
     UE_LOGI("command_sync: slot %d /%s -> %s", slot, LogWord(line).c_str(),
             result.ran ? "ran" : "refused");
@@ -612,7 +669,7 @@ void RemoveReplyObserver(void (*fn)(std::string_view line)) {
 
 void OnSlotDisconnected(int slot) {
     if (slot < 0 || slot >= kMaxPeers) return;
-    g_bucket[slot].Reset();
+    g_budget[slot].Reset();
     g_nextSayMs[slot] = 0;
     g_nextBadMs[slot] = 0;
 }

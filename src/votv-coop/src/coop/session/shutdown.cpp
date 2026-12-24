@@ -7,10 +7,13 @@
 #include "coop/element/registry.h"  // ReportBandPeaksAtSessionEnd
 #include "coop/input/game_window_proc.h"
 #include "coop/net/session.h"
+#include "coop/printer_model/model_worker.h"
 #include "ue_wrap/core/game_thread.h"
 #include "ue_wrap/core/hook.h"
 #include "ue_wrap/core/log.h"
+#include "ue_wrap/core/ufunction_hook.h"
 #include "ue_wrap/core/uobject_listeners.h"
+#include "ue_wrap/facts/function_row.h"
 
 #include <windows.h>
 
@@ -19,9 +22,11 @@
 
 namespace coop::shutdown {
 
+UE_FACT_FN(kRowQuitGame, "shutdown", L"KismetSystemLibrary", L"QuitGame", Declared);
+
 // Global atomic shutdown flag -- file-private (internal linkage). Read through the public
-// IsShuttingDown(); the only writers are in this file, DoShutdown()'s compare_exchange and
-// the process-exit persist. Once tripped it NEVER clears, the process being on its way
+// IsShuttingDown(); the only writers are in this file, DoShutdown()'s compare_exchange,
+// OnGameQuit() and the process-exit persist. Once tripped it NEVER clears, the process being on its way
 // down, and it needs no public setter because no external writer exists.
 static std::atomic<bool> g_shuttingDown{false};
 
@@ -36,12 +41,37 @@ bool g_didShutdown = false;
 HWND g_titledHwnd = nullptr;   // the window whose title is already set
 coop::net::Session* g_session = nullptr;
 
+// After the engine took the game's QuitGame; a call that a pre hook refused never comes here. The process ends at the
+// end of this frame, so the session says goodbye now. The flag is tripped first: from here the timeline posts no
+// teardown of the stopped session into a world the engine is ending. The hooks stay, as this runs under one, and a
+// DoShutdown that follows returns at once. Stop is asked for a start still in progress too: it waits for it.
+void OnGameQuit(void* /*context*/, void* /*caller*/, void* /*result*/) {
+    if (g_shuttingDown.exchange(true, std::memory_order_acq_rel)) return;
+    coop::net::Session* session = nullptr;
+    {
+        std::lock_guard<std::mutex> lk(g_slowMu);
+        session = g_session;
+    }
+    const ULONGLONG start = ::GetTickCount64();
+    const bool ran = session && session->running();
+    if (session) session->Stop();
+    UE_LOGI("shutdown: the game is quitting -- %s, %llu ms", ran ? "the session stopped first" : "no session ran",
+            ::GetTickCount64() - start);
+}
+
 }  // namespace
 
 void SetSession(coop::net::Session* session) {
     if (!session) return;
     std::lock_guard<std::mutex> lk(g_slowMu);
     if (!g_session) g_session = session;
+}
+
+void WatchGameQuit() {
+    static bool s_watched = false;
+    if (s_watched) return;
+    const ue_wrap::facts::Resolved quit = ue_wrap::facts::Resolve(kRowQuitGame);
+    s_watched = quit && ue_wrap::ufunction_hook::InstallPostHook(quit, &OnGameQuit);
 }
 
 void OnWindowMessage(void* hwnd, unsigned msg, uintptr_t wp) {
@@ -109,6 +139,7 @@ void DoShutdown() {
 
     if (g_session) g_session->Stop();
     coop::content_store::Stop();  // its thread is detached: told to end, never joined
+    coop::printer_model::worker::Stop();  // likewise
     coop::element::Registry::Get().ReportBandPeaksAtSessionEnd();  // quitting skips the teardown, so DisconnectAll never says it
     ::Sleep(100);  // let detached pollers observe g_shuttingDown
     ue_wrap::game_thread::Uninstall();

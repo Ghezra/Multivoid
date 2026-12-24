@@ -26,7 +26,9 @@
 #include "ui/pause_players/pause_players_page.h"
 #include "ui/pause_players/pause_players_pool.h"
 #include "ui/pause_players/pause_players_records.h"
+#include "ui/pause_players/pause_players_rights.h"
 #include "ui/pause_players/pause_players_state.h"
+#include "ui/rights_seal_dialog.h"
 #include "ui/skin_thumbs.h"
 #include "ui/world_rules_window.h"
 #include "ue_wrap/core/cached_obj_ref.h"
@@ -162,7 +164,7 @@ void Redraw(const M::Change& c) {
     } else if (c.kind == M::Kind::Row) {
         pool::RowList().RebindRank(c.rank);
         if (c.rank == M::PickedRank()) {
-            if (dev::Red("armkeep")) detail::BandClearArms();   // the drill's red: a change of the row drops the arm
+            if (dev::Red("armkeep")) detail::DropArm();   // the drill's red: a change of the row drops the arm
             detail::BandRefresh();
             detail::DetailsRefresh();
         }
@@ -348,7 +350,7 @@ void OnTabChosen(records::Tab tab) {
     Validate();
     if (!g_owner.Shown() || !g_page.host) return;
     detail::ShowReply(L"");
-    detail::BandClearArms();
+    detail::DropArm();
     ChooseTab(tab);
     RefreshWidgets();
 }
@@ -359,7 +361,7 @@ void OnCardClicked(int rank) {
     const M::Entry* e = M::At(rank);
     if (!e) return;
     M::SetPick(e->playerNo);
-    detail::BandClearArms();
+    detail::DropArm();
     pool::RowList().RepaintAll();
     RefreshWidgets();
 }
@@ -415,7 +417,11 @@ void OnPlayersClicked(void*, void*) {
     if (!dev::Red("reconcile")) Reconcile();   // the drill's red skips it
     if (!g_pageBuilt && !BuildAndAttach(menu)) return;
     void* const sw = Switcher(menu);
-    if (g_owner.Show(sw, g_pageBuilt) == NS::PageOwner::ShowResult::Shown) OpenWork();
+    if (g_owner.Show(sw, g_pageBuilt) != NS::PageOwner::ShowResult::Shown) return;
+    OpenWork();
+    // The refusal of an edit names this page: the host is asked here about the folder he hosts, for rights a
+    // session started without and for rights put on disk during it. A guest hosts none, so is asked nothing.
+    ui::rights_seal_dialog::AskIfHostedSealed();
 }
 
 bool InSession() {
@@ -492,8 +498,10 @@ void OnPauseFrame(void* menu) {
     if (!g_menu.Is(menu)) return;
     Validate();
     if (!g_owner.Shown() || !g_pageBuilt) return;
-    // The permission model announces no change, so the shown page compares its count and the rights', two integers.
-    detail::RightFollow();
+    // The permission model announces no change, so the shown page compares its count and the rights', and the clock with
+    // the second a painted answer runs out. When one moved the block has repainted, and the list's moderator marks are
+    // read again.
+    if (rights_block::Follow()) Redraw(M::ApplyModerators());
     ++g_seen.frames;
     if (ui::skin_thumbs::Pending() == 0) return;
     ui::skin_thumbs::Tick(true);
@@ -596,14 +604,13 @@ void* ContentButton() { return g_pageBuilt ? g_page.contentButton : nullptr; }
 bool JoinCodeIs(const std::string& code) { return detail::JoinCodeIsNow(code); }
 std::wstring CountLine() { return detail::CountTextNow(); }
 std::wstring DescLine() { return detail::DescNow(); }
+std::wstring OwnRightsLine() { return detail::OwnRightsNow(); }
+std::wstring CardMark(int rank) { return pool::CardMarkNow(rank); }
 uint16_t OpenPort() { return detail::OpenPortNow(); }
 std::wstring PortLine() { return detail::PortTextNow(); }
 void* PortCopyButton() { return detail::PortCopyButtonNow(); }
 std::wstring BandLabel(int which) { return detail::BandLabelNow(which); }
 std::wstring ReplyLine() { return detail::ReplyNow(); }
-void* RightButton() { return detail::RightButtonNow(); }
-std::wstring RightLabel() { return detail::RightLabelNow(); }
-std::wstring RightAnswer(coop::permissions::grants::OwnAnswer answer) { return detail::RightAnswerNow(answer); }
 int LiveCards() { return pool::RowList().LiveEntries(); }
 const EndView& LastEnd() { return g_end; }
 bool BandAnyShown() { return page_state::BandAnyShown(); }

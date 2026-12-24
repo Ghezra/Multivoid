@@ -2,6 +2,7 @@
 
 #include "coop/save/save_guard.h"
 
+#include "coop/player_data/player_data_dir.h"
 #include "ue_wrap/core/log.h"
 #include "ue_wrap/engine/save_browser.h"
 
@@ -49,19 +50,6 @@ std::wstring TimestampNow() {
     return buf;
 }
 
-// Which of the backup directories go. Names are zero-padded timestamps, so lexicographic sort == chronological. The two
-// kinds are counted apart: a run of partial backups never pushes a complete one out.
-std::vector<std::wstring> ToPrune(std::vector<std::wstring> names) {
-    std::sort(names.begin(), names.end(), std::greater<>());
-    std::vector<std::wstring> gone;
-    size_t complete = 0, partial = 0;
-    for (std::wstring& name : names) {
-        const bool kept = IsPartial(name) ? ++partial <= kKeepPartial : ++complete <= kKeepComplete;
-        if (!kept) gone.push_back(std::move(name));
-    }
-    return gone;
-}
-
 void PruneOld(const fs::path& backupRoot) {
     std::error_code ec;
     std::vector<std::wstring> names;
@@ -76,7 +64,96 @@ void PruneOld(const fs::path& backupRoot) {
     }
 }
 
+// One copy: what is missing from it is counted here and, unless `quiet`, said.
+struct Copy {
+    bool quiet = false;
+    bool whole = true;
+
+    void Lost(const fs::path& what, const std::error_code& ec) {
+        whole = false;
+        if (!quiet)
+            UE_LOGW("save_guard: copy of '%ls' failed (%s) -- the backup is not complete", what.filename().c_str(),
+                    ec.message().c_str());
+    }
+};
+
+// Every file of the player's key, whatever follows the name: the key, a set-aside one, a temporary. A
+// backup is a folder people send, so none goes into it, wherever it lies.
+bool IsKeyFile(const fs::path& file) {
+    static constexpr wchar_t kStem[] = L"multivoid_identity";
+    return ::_wcsnicmp(file.filename().c_str(), kStem, sizeof(kStem) / sizeof(kStem[0]) - 1) == 0;
+}
+
+// The tree under `from`, made under `to`, without the key's files. A file that fails is
+// counted as lost and the rest goes on. A folder that is a link is copied as what it leads to.
+void CopyTree(const fs::path& from, const fs::path& to, Copy& copy, std::error_code& ec) {
+    fs::create_directories(to, ec);
+    if (ec) return;
+    for (auto it = fs::recursive_directory_iterator(from, fs::directory_options::follow_directory_symlink, ec);
+         !ec && it != fs::recursive_directory_iterator(); it.increment(ec)) {
+        const fs::path target = to / it->path().lexically_relative(from);
+        std::error_code cec;
+        if (it->is_directory(cec))
+            fs::create_directories(target, cec);
+        else if (it->is_regular_file(cec) && !IsKeyFile(it->path()))
+            fs::copy_file(it->path(), target, fs::copy_options::overwrite_existing, cec);
+        if (cec) copy.Lost(it->path(), cec);
+    }
+}
+
 }  // namespace
+
+// Which of the backup directories go. Names are zero-padded timestamps, so lexicographic sort == chronological. The two
+// kinds are counted apart: a run of partial backups never pushes a complete one out.
+std::vector<std::wstring> ToPrune(std::vector<std::wstring> names) {
+    std::sort(names.begin(), names.end(), std::greater<>());
+    std::vector<std::wstring> gone;
+    size_t complete = 0, partial = 0;
+    for (std::wstring& name : names) {
+        const bool kept = IsPartial(name) ? ++partial <= kKeepPartial : ++complete <= kKeepComplete;
+        if (!kept) gone.push_back(std::move(name));
+    }
+    return gone;
+}
+
+bool CopySaves(const fs::path& saves, const fs::path& data, const fs::path& into, size_t& files, uintmax_t& bytes,
+               bool quiet) {
+    // Every top-level entry EXCEPT coop_backup itself (never recurse into our own
+    // backups) and the mod's data folder, which holds settings, bans and rights. Covers <slot>.sav,
+    // data.sav, b_*.sav, and the _bin\ asset dir. Best-effort per entry: a single failed copy warns
+    // but does not abort the rest -- a partial backup still beats none.
+    Copy copy{quiet};
+    std::error_code ec;
+    for (auto it = fs::directory_iterator(saves, ec);
+         !ec && it != fs::directory_iterator(); it.increment(ec)) {
+        const fs::path p = it->path();
+        if (p.filename() == L"coop_backup") continue;
+        std::error_code cec;
+        if (::_wcsicmp(p.filename().c_str(), coop::player_data::kFolderName) == 0) continue;
+        if (!data.empty() && fs::equivalent(p, data, cec)) continue;
+        cec.clear();
+        if (it->is_directory(cec)) {
+            CopyTree(p, into / p.filename(), copy, cec);
+        } else if (it->is_regular_file(cec) && !IsKeyFile(p)) {
+            const uintmax_t sz = fs::file_size(p, cec);
+            fs::copy_file(p, into / p.filename(), fs::copy_options::overwrite_existing, cec);
+            if (!cec) { ++files; bytes += sz; }
+        }
+        if (cec) copy.Lost(p, cec);
+    }
+    if (ec) copy.Lost(saves, ec);
+    if (!data.empty()) {
+        const fs::path kept = data / L"coop_players";
+        std::error_code cec;
+        const fs::file_type type = fs::status(kept, cec).type();
+        if (type != fs::file_type::not_found) {  // else no player's inventory is stored yet
+            if (type == fs::file_type::directory)
+                CopyTree(kept, into / coop::player_data::kFolderName / L"coop_players", copy, cec);
+            if (cec) copy.Lost(kept, cec);
+        }
+    }
+    return copy.whole;
+}
 
 void BackupSaveOnSessionStart() {
     // The engine's answer, kept from its one game-thread ask at boot (this runs on the bringup thread). Unanswered, the
@@ -106,37 +183,11 @@ void BackupSaveOnSessionStart() {
         return;
     }
 
-    // Copy every top-level entry EXCEPT coop_backup itself (never recurse into
-    // our own backups). Covers <slot>.sav, data.sav, b_*.sav, and the _bin\ asset
-    // dir. Best-effort per entry: a single failed copy warns but does not abort
-    // the rest -- a partial backup still beats none, and keeps the name that says so.
     size_t files = 0;
-    bool whole = true;
     uintmax_t bytes = 0;
-    for (auto it = fs::directory_iterator(src, ec);
-         !ec && it != fs::directory_iterator(); it.increment(ec)) {
-        const fs::path p = it->path();
-        if (p.filename() == L"coop_backup") continue;
-        std::error_code cec;
-        if (it->is_directory(cec)) {
-            fs::copy(p, dst / p.filename(),
-                     fs::copy_options::recursive | fs::copy_options::overwrite_existing, cec);
-        } else if (it->is_regular_file(cec)) {
-            const uintmax_t sz = fs::file_size(p, cec);
-            fs::copy_file(p, dst / p.filename(), fs::copy_options::overwrite_existing, cec);
-            if (!cec) { ++files; bytes += sz; }
-        }
-        if (cec) {
-            whole = false;
-            UE_LOGW("save_guard: copy of '%ls' failed (%s) -- backup may be incomplete",
-                    p.filename().c_str(), cec.message().c_str());
-        }
-    }
-
-    if (ec) {
-        whole = false;
-        UE_LOGW("save_guard: '%ls' could not be listed to its end (%s)", src.c_str(), ec.message().c_str());
-    }
+    std::wstring data;
+    coop::player_data::Root(data);
+    const bool whole = CopySaves(src, data, dst, files, bytes);
     if (whole) {
         fs::rename(dst, backupRoot / stamp, ec);
         if (!ec) dst = backupRoot / stamp;
@@ -146,20 +197,6 @@ void BackupSaveOnSessionStart() {
     UE_LOGI("save_guard: pre-session save backup%s -> '%ls' (%zu file(s), %.1f MB)", whole ? "" : " NOT COMPLETE",
             dst.c_str(), files, static_cast<double>(bytes) / (1024.0 * 1024.0));
     PruneOld(backupRoot);
-}
-
-bool RunSelftest() {
-    using Names = std::vector<std::wstring>;
-    const bool ok =
-        ToPrune({L"20260101_000000", L"20260102_000000", L"20260103_000000"}).empty() &&
-        ToPrune({L"20260104_000000", L"20260101_000000", L"20260103_000000", L"20260102_000000"}) ==
-            Names{L"20260101_000000"} &&
-        // Newer partial backups leave every complete one, and only the newest three of them stay.
-        ToPrune({L"20260101_000000", L"20260102_000000_partial", L"20260103_000000_partial",
-                 L"20260104_000000_partial", L"20260105_000000_partial"}) == Names{L"20260102_000000_partial"};
-    if (ok) UE_LOGI("save_guard selftest: PASS");
-    else UE_LOGE("save_guard selftest: FAIL (which backups are pruned)");
-    return ok;
 }
 
 }  // namespace coop::save_guard

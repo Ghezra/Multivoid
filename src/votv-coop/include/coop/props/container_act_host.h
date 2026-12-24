@@ -10,8 +10,9 @@
 // is ready, before its body has a pose, or while a hold stands in its way stays at the head of its queue until
 // kWaitBoundMs after it was queued; then it is answered Gone.
 //
-// The Take and PutRecord families are served here. A world prop that a client drives into a container's box asks nothing:
-// the host judges it at its own overlap (namespace overlap, container_act_host_overlap.cpp).
+// The Take, PutRecord and Equip families are served here; an Equip opens no hold, and its step at the reply is
+// coop/props/pack_handover's. A world prop that a client drives into a container's box asks nothing: the host judges it at
+// its own overlap (namespace overlap, container_act_host_overlap.cpp).
 
 #pragma once
 
@@ -37,6 +38,18 @@ void OnRequestChunk(const coop::net::BlobChunkPayload& p, uint8_t senderSlot);
 void OnCommitChunk(const coop::net::BlobChunkPayload& p, uint8_t senderSlot);
 void NoteBadSender();                             // the dispatcher saw a sender outside 1..kMaxPeers-1
 void NoteShortPayload(uint8_t senderSlot);        // the dispatcher saw a short payload
+bool OwesRestore(uint32_t eid);                   // a record owed back into container `eid` is not written yet
+
+// The terms and the step of the Equip family, given by its owner (coop/props/pack_handover) at its Install; without them
+// an Equip is a family nobody serves.
+struct EquipFamily {
+    bool (*waits)(uint32_t eid);    // the ask waits: something still has a claim on the pack
+    bool (*isPack)(uint32_t eid);   // `eid` names a backpack
+    // The end of one judged ask, before its reply goes. True when a step could not be taken and `reply`, a grant, was
+    // turned into a refusal.
+    bool (*judged)(uint8_t slot, uint32_t eid, coop::net::ContainerActReplyPayload& reply);
+};
+void SetEquipFamily(const EquipFamily& family);
 void RunSelftest();                               // the pure decisions, once per start; NOT the game thread
 
 // The host's dev counters (TallyOf). The Put* terms are the put's refusals, each by name; ReservationLapsed counts
@@ -217,6 +230,9 @@ bool FirstEscrow(uint32_t eid, uint64_t& hash);
 
 // The verdicts this session answered for `eid`, takes and puts together: grants sent (or queued) and Gone replies.
 void Verdicts(uint32_t eid, uint32_t& grants, uint32_t& gones);
+
+// The requests of `slot` that its budget has made wait at the head of its queue, each counted once.
+uint32_t BudgetHeld(uint8_t slot);
 }  // namespace dev
 
 }  // namespace coop::props::container_act_host

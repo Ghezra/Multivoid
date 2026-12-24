@@ -75,7 +75,7 @@ constexpr Retired kRetired[] = {
       "line does nothing now and is safe to remove.", true },
     { "player_guid",
       "retired in b144 -- your player identity moved to the file "
-      "multivoid_identity.key in the mod's own folder (Mods\\Multivoid), which "
+      "multivoid_identity.key in the game's SaveGames\\multivoid folder, which "
       "cannot be copied out of a screenshot. This line does nothing now and is "
       "safe to remove." },
     { "net.identity",

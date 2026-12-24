@@ -16,7 +16,15 @@ set(VOTVCOOP_NET_SOURCES
     src/coop/net/lobby_password.cpp
     src/coop/net/identity_crypto.cpp
     src/coop/net/identity_key_file.cpp
+    src/coop/net/identity_key_file_selftest.cpp
+    src/coop/net/identity_seal.cpp
+    src/coop/net/identity_seal_selftest.cpp
+    src/coop/net/machine_id.cpp
     src/coop/net/peer_identity.cpp
+    src/coop/player_data/player_data_dir.cpp
+    src/coop/player_data/adoption.cpp
+    src/coop/player_data/data_home.cpp
+    src/coop/player_data/home_seal.cpp
     src/coop/net/session.cpp
     src/coop/net/session_receive.cpp
     src/coop/net/session_streams.cpp
@@ -28,6 +36,7 @@ set(VOTVCOOP_NET_SOURCES
     src/coop/net/session_rpg.cpp
     src/coop/net/session_start.cpp
     src/coop/net/session_serial.cpp
+    src/coop/net/host_alone.cpp
     src/coop/net/session_status.cpp
     src/coop/net/session_teardown.cpp
     src/coop/net/session_bulk.cpp
@@ -60,6 +69,7 @@ set(VOTVCOOP_NET_SOURCES
     src/coop/net/lobby_code.cpp
     src/coop/net/lobby_detail.cpp
     src/coop/net/lobby_find.cpp
+    src/coop/net/beat_gap_selftest.cpp
     src/coop/net/lobby_announcer.cpp
     src/coop/net/lobby_announcer_code.cpp
     src/coop/net/lobby_announcer_events.cpp

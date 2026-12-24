@@ -2,10 +2,14 @@
 
 #include "coop/permissions/resolution.h"
 
+#include "coop/permissions/explicit_only.h"
+
+#include <atomic>
 
 namespace coop::permissions {
 namespace {
 
+std::atomic<bool> g_devWildcardOpens{false};
 constexpr size_t kStackQueryBytes = 256;
 
 char LowerAscii(char c) { return (c >= 'A' && c <= 'Z') ? static_cast<char>(c + ('a' - 'A')) : c; }
@@ -31,11 +35,17 @@ Decision FromEntry(const Resolved::Entry& e) {
     return Decision{e.value ? Tristate::True : Tristate::False, e.node, e.holder};
 }
 
-// DIRECT, then WILDCARD; the owner step is the caller's.
-Decision RunChain(const Resolved& r, std::string_view query) {
+// The entry that names the node itself.
+Decision Direct(const Resolved& r, std::string_view query) {
     // Ported from LuckPerms common/src/main/java/me/lucko/luckperms/common/calculator/processor/DirectProcessor.java:43-45 (MIT, THIRD-PARTY-NOTICES.md).
     auto direct = r.flat.find(query);
-    if (direct != r.flat.end()) return FromEntry(direct->second);
+    return direct != r.flat.end() ? FromEntry(direct->second) : Decision{};
+}
+
+// DIRECT, then WILDCARD; the owner step is the caller's.
+Decision RunChain(const Resolved& r, std::string_view query) {
+    const Decision named = Direct(r, query);
+    if (named.value != Tristate::Undefined) return named;
 
     // Ported from LuckPerms common/src/main/java/me/lucko/luckperms/common/calculator/processor/WildcardProcessor.java:52-71 (MIT, THIRD-PARTY-NOTICES.md).
     std::string_view node = query;
@@ -52,6 +62,8 @@ Decision RunChain(const Resolved& r, std::string_view query) {
 }
 
 }  // namespace
+
+void DevWildcardOpensExplicit(bool on) { g_devWildcardOpens.store(on); }
 
 // Ported from LuckPerms common/src/main/java/me/lucko/luckperms/common/model/PermissionHolder.java:284-297 (MIT, THIRD-PARTY-NOTICES.md).
 void ResolveInheritedNodes(const Model& m, const Holder& start, const ContextSet& subject, int64_t now,
@@ -116,7 +128,7 @@ Decision Evaluate(const Resolved& r, std::string_view permission, bool owner) {
         query = heapBuf;
     }
 
-    Decision d = RunChain(r, query);
+    Decision d = IsExplicitOnly(query) && !g_devWildcardOpens.load() ? Direct(r, query) : RunChain(r, query);
     // Ported from LuckPerms common/minecraft/src/main/java/me/lucko/luckperms/common/minecraft/calculator/ServerOwnerProcessor.java:36-48 (MIT, THIRD-PARTY-NOTICES.md).
     if (d.value == Tristate::Undefined && owner) {
         d.value = Tristate::True;

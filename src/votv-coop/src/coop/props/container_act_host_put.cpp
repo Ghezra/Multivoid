@@ -94,6 +94,15 @@ cre::EditResult ReadFit(uint32_t eid, const SR::SaveRecord& rec, size_t flagByte
 
 namespace detail {
 
+const char* FamilyName(uint8_t family) {
+    switch (static_cast<coop::net::ContainerActFamily>(family)) {
+        case coop::net::ContainerActFamily::Take:      return "take";
+        case coop::net::ContainerActFamily::PutRecord: return "put-record";
+        case coop::net::ContainerActFamily::Equip:     return "equip";
+    }
+    return "unknown";
+}
+
 // A put's own terms for `record` into the container `eid`, read in DecidePut's order after the common ones; each read
 // stops at the first term that decides. The record is the wire's (a hand item's) or the host's own capture of a world
 // prop; `slowable` is false for the latter, which a sender's lapsed reservation does not slow.
@@ -121,10 +130,14 @@ void ReadPutInputs(uint8_t slot, uint32_t eid, const SR::SaveRecord& record, boo
     // A client's floppy disc has leaf values that are its word, as a carried disc's are: held to what a game disc can
     // hold. `slowable` is false for the host's own capture, which is not bounded (internal::FloppyBoundOk).
     int32_t maxReadWrites = 0;
-    // Each disc class's own default bounds it: a zip drive holds 1024, a plain floppy 32 (issue 52).
-    const bool disc =
-        ue_wrap::floppy_disc::IsDiscClass(cls) && ue_wrap::floppy_disc::ReadDefaultReadWrites(cls, maxReadWrites);
-    p.leafOk = internal::FloppyBoundOk(slowable, disc, record, maxReadWrites);
+    // Each disc class's own default bounds it: a zip drive holds 1024, a plain floppy 32 (Ghezra/Multivoid issue 52).
+    // The red disc_bound_base: every disc is bounded by the plain floppy's default, so a zip drive is refused.
+    static const bool s_boundBase = coop::config::ResolveFlag(coop::config_registry::rows::disc_bound_base);
+    void* const boundCls = s_boundBase ? ue_wrap::object_index::ClassByName(L"prop_floppyDisc_C") : cls;
+    const bool disc = ue_wrap::floppy_disc::IsDiscClass(cls);
+    // A disc whose default does not read has no bound to be held to: refused, never taken unbounded.
+    p.leafOk = (!disc || ue_wrap::floppy_disc::ReadDefaultReadWrites(boundCls, maxReadWrites)) &&
+               internal::FloppyBoundOk(slowable, disc, record, maxReadWrites);
     if (!p.leafOk) return;
     p.filterRead = ci::FilterHolds(ci::InventoryOf(actor), cls, p.filterHolds);
     if (!p.filterRead || p.filterHolds) return;

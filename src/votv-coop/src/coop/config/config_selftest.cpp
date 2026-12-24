@@ -444,6 +444,14 @@ SelftestTally SelftestAnnounce() {
     expect("equal spelling", !ShouldAnnounce(row, "4800", "4800.0"));
     expect("changed", ShouldAnnounce(row, "4800", breakAnnounce ? "4800" : "6000"));
     expect("not notify", !ShouldAnnounce(*reg::rows::net_ratecontrol.row, "0", "1"));
+    // Two writers of one row before the take: one mark, the later one's.
+    std::vector<Announcement> pending;
+    internal::MarkAnnouncement(pending, &row, 2);
+    internal::MarkAnnouncement(pending, reg::rows::world_sleep_speedup.row, 1);
+    internal::MarkAnnouncement(pending, &row, 3);
+    expect("the last writer's mark", pending.size() == 2 && pending[0].row == &row && pending[0].by == 3 && pending[1].by == 1);
+    internal::MarkAnnouncement(pending, &row, 0);
+    expect("the host's write after a guest's", pending.size() == 2 && pending[0].by == 0);
     return tally;
 }
 
@@ -495,6 +503,41 @@ SelftestTally SelftestSettingWords() {
            words::ReadsAsWords(sleep, "host") && words::ReadsAsWords(holidays, "halloween,easter") &&
                words::ReadsAsWords(range, "0") && !words::ReadsAsWords(range, "3000") &&
                !words::ReadsAsWords(limit, "8") && words::ReadsAsWords(flag, "1") && words::ReadsAsWords(flag, "0"),
+           std::string());
+    // A row of declared words takes them and nothing else: no text of a person's own reaches the chat by it.
+    const auto takes = [&](const char* text) { return ValueValidForKey(holidays->key, text, nullptr); };
+    expect("holiday words taken", takes("auto") && takes(" None ") && takes("Halloween, easter") && takes("april1st"),
+           std::string());
+    expect("other text refused", !takes("") && !takes("a sentence") && !takes("halloween,") && !takes("auto,easter") &&
+                                     !takes("none,easter") && !takes("christmas ;and more"), std::string());
+    const std::string kept = ResolvedText(*holidays, " Halloween , EASTER ");
+    expect("holiday words in one spelling", kept == "halloween,easter" && ResolvedText(*holidays, "junk") == "auto", kept);
+    const std::string once = ResolvedText(*holidays, "easter, Halloween,EASTER,easter");
+    expect("each holiday once, in the declared order", once == "halloween,easter", once);
+    const std::string set = internal::NormalizeValue(holidays, " Easter , easter ");
+    expect("a setter keeps the one spelling", set == "easter" && internal::NormalizeValue(holidays, " A sentence ") ==
+                                                                     " A sentence ", set);
+    const std::wstring dataDir = ue_wrap::paths::ModDataDir();
+    const std::wstring scratch = dataDir + L"\\multivoid.selftest-words.ini";
+    FILE* file = nullptr;
+    if (!dataDir.empty() && _wfopen_s(&file, scratch.c_str(), L"wb") == 0 && file) {
+        std::fputs("world.holidays=Easter, halloween,EASTER\n", file);
+        std::fclose(file);
+    }
+    const std::string read = SelftestResolveStringAt(scratch, reg::rows::world_holidays);
+    expect("the file's reader reads the one spelling", read == "halloween,easter", read);
+    if (!dataDir.empty()) ::DeleteFileW(scratch.c_str());
+    expect("a changed choice is announced, another spelling is not",
+           ShouldAnnounce(*holidays, "auto", "christmas") && !ShouldAnnounce(*holidays, "christmas", " Christmas "),
+           std::string());
+    // What the world came to is the mod's to write: no setter by name takes it.
+    const reg::Row* today = reg::rows::world_holidays_today.row;
+    expect("a result row is refused by every other setter",
+           reg::IsResultRow(today) && !reg::IsResultRow(holidays) && SetServerRow(today, "easter") == SetResult::Refused &&
+               ResetServerRow(today) == SetResult::Refused && SetServerRowForSession(today, "easter") == SetResult::Refused &&
+               ResetServerRowForSession(today) == SetResult::Refused &&
+               SetForSession(reg::rows::world_holidays_today, "easter") == SetResult::Refused &&
+               SetResultRow(reg::rows::world_holidays, "easter") == SetResult::Refused,
            std::string());
     return tally;
 }

@@ -53,6 +53,11 @@ inline constexpr const char* kSigFMemoryRealloc =
     "48 8B 0D ?? ?? ?? ?? 48 8B FA 48 85 C9 75 0C";
 inline constexpr size_t kGMallocLeaDispOff = 24;
 inline constexpr size_t kGMallocLeaEndOff  = 28;
+// UWorld::Tick(ELevelTick, float), by a stretch of its body with no wildcard, since UE4SS may detour its entry: the
+// entry is FunctionStart(match) and begins 48 8B C4, or with a jump another mod laid there. Found once in 0.9.0n and
+// once in 0.10.
+inline constexpr const char* kSigWorldTickBody =
+    "44 8B 40 10 48 8B 50 08 48 8B 59 20 48 89 5D A0 48 8D 73 48 48 85 DB 74";
 inline constexpr size_t kFMallocFreeVtOff    = 0x30;  // FMalloc::Free    vtable byte offset (UE4.27)
 inline constexpr size_t kFMallocReallocVtOff = 0x20;  // FMalloc::Realloc vtable byte offset (UE4.27)
 // EngineAlloc goes through FMalloc::Realloc(nullptr, size, align), the slot the signature is
@@ -265,19 +270,13 @@ inline constexpr size_t   UFunction_FunctionFlags = 0xB0;   // uint32 EFunctionF
 inline constexpr uint32_t FUNC_Native             = 0x400;
 inline constexpr size_t   UStruct_Script          = 0x60;   // uint8*, TArray<uint8> Script's data, its count after it
 inline constexpr size_t   UStruct_ScriptNum       = 0x68;   // int32, TArray<uint8> Script's count
+// UStruct::ScriptAndPropertyObjectReferences, a TArray<UObject*>: the objects a struct's bytecode and property
+// defaults name, kept for the collector (RE-UE4SS MemberVariableLayout_4_27_Template.ini [UStruct]).
+inline constexpr size_t   UStruct_ScriptObjectRefs = 0x90;
 
-// The UWorld spawn-refusal window (ue_wrap/spawn_gate). UWorld::SpawnActor (0x142C12D20) returns
-// null silently on `[world+10Ch] & 2` (bIsRunningConstructionScript; the K2 deferred spawn
-// never sets bAllowDuringConstructionScript) and on `[world+10Dh] & 20h` (bIsTearingDown). The
-// 10C bit's one writer is AActor::ExecuteConstruction (0x1428c5fe4), bracketing every BP actor's
-// SCS+UCS construction, so it is set for most of a save load's frame. UObject_GetWorld_VtblOff
-// is the virtual GetWorldFromContextObject dispatches through (`call [vtbl+160h]`), the
-// world-resolution path every GameplayStatics spawn takes.
-inline constexpr size_t UWorld_FlagsA = 0x10C;                 // byte holding bIsRunningConstructionScript
-inline constexpr uint8_t UWorld_bIsRunningConstructionScript = 0x02;  // bit within FlagsA
-inline constexpr size_t UWorld_FlagsB = 0x10D;                 // byte holding bIsTearingDown
-inline constexpr uint8_t UWorld_bIsTearingDown = 0x20;         // bit within FlagsB
-inline constexpr size_t UObject_GetWorld_VtblOff = 0x160;      // UObject::GetWorld vtable byte offset
+// UObject::GetWorld, the virtual GetWorldFromContextObject dispatches through (`call [vtbl+160h]`), by
+// which the game instance names the game's world (ue_wrap/core/world_tick).
+inline constexpr size_t UObject_GetWorld_VtblOff = 0x160;      // vtable byte offset
 
 // FField::ClassPrivate (an FFieldClass*, its Name first) and Owner (FFieldVariant: the pointer, then a
 // bool saying it is a UObject), and the type object a typed property carries first after FProperty

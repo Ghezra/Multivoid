@@ -11,12 +11,29 @@
 
 #include <cstdint>
 #include <string>
+#include <string_view>
 
 namespace coop::net { class Session; }
 
 namespace coop::cheats::rights {
 
-// Cache the session; the Players page asks by slot. Once, at boot.
+// The teleport and the free camera come with the cheats: for a player who holds them they are what a player the host
+// said nothing about them has of the two nodes, so an explicit answer on either node still wins. `cheats` is the
+// player's cheat right and `declared` the node's declared default, which every other node keeps. Pure.
+inline bool DefaultUnderCheats(std::string_view node, bool cheats, bool declared) {
+    using coop::permissions::grants::kProjected;
+    using coop::permissions::grants::Projected;
+    return node == kProjected[static_cast<size_t>(Projected::Tp)].node ||
+                   node == kProjected[static_cast<size_t>(Projected::Freecam)].node
+               ? cheats
+               : declared;
+}
+
+// DefaultUnderCheats for the player `id`, who is not the host: the default a check of `node` is given. Asked only for
+// the two nodes, so a check of another reads no rights.
+bool DefaultFor(std::string_view node, const std::string& id, bool declared);
+
+// Cache the session, for the Players page's reads and the senders' checks. Once, at boot.
 void Install(coop::net::Session* session);
 
 // What the host's page shows about one player.
@@ -28,9 +45,9 @@ struct PlayerRight {
     coop::permissions::grants::CheatRights inForce;
 };
 
-// The page's answer about the player in `slot` (1..). False where this machine hosts no session, and for a player with
-// no proved id.
-bool ReadPlayerRight(int slot, PlayerRight& out);
+// The page's answer about the player `id`, seated or gone. False where this machine hosts no session, and for an
+// empty id.
+bool ReadPlayerRight(const std::string& id, PlayerRight& out);
 
 // The rights of the player `id`; `owner` is true for the host's own id alone, which has both. An empty id that is not
 // the owner's has neither.

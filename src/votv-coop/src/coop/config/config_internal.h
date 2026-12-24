@@ -30,7 +30,7 @@ enum class IniScan { Ok = 0, Absent = 1, Unreadable = 2 };
 // The one process-wide multivoid.ini lock (readers + writers + rebuilds).
 std::mutex& IniMutex();
 
-// <mod data dir>\multivoid.ini (ue_wrap::paths::ModDataDir); empty when the mod has no data folder.
+// multivoid.ini where coop/player_data/data_home says it lives this run; empty when it lives nowhere.
 std::wstring LiveIniPath();
 
 // Deliver every line of `path` to `cb` -- unbounded, trailing newline kept, a CRLF ending as LF --
@@ -87,6 +87,15 @@ bool PickRawLayered(const config_registry::Row* row, std::string& raw,
                     bool* fromEnvOut = nullptr, IniScan* scanOut = nullptr,
                     IniFault* faultOut = nullptr);
 
+// `text` in the one spelling a row of declared words is kept in: lower-case, each word trimmed, a list joined by ',' with
+// each name once, in the declared order. False, with `out` unchanged, when the text is not made of the row's words.
+// Defined in config.cpp.
+bool CanonicalWords(const config_registry::RowWords& words, const std::string& text, std::string& out);
+
+// `text` as `row` keeps it, which every setter and the readers of the file and the environment pass it through: CanonicalWords
+// for a row of declared words; any other row, a null row and a text not made of the words are unchanged. Defined in config.cpp.
+std::string KeptText(const config_registry::Row* row, std::string text);
+
 // A value for a log line: printable ASCII only (anything else becomes '?') and capped at 64
 // characters, so a stored or wire-supplied value can never break the line. Defined in
 // config_census.cpp; the census and the session layer both print through it.
@@ -109,9 +118,9 @@ std::string DefaultText(const config_registry::Row& r);
 void RawBelowSession(const std::wstring& iniPath, const config_registry::Row* row,
                      std::string& raw);
 
-// The writer's normalisation: CR and LF removed, and the edges trimmed when `trimEdges` (every
-// row but a String row; config_ini_write.cpp).
-std::string NormalizeValue(const char* value, bool trimEdges);
+// The writer's normalisation: CR and LF removed, the edges trimmed for every row but a String row (a null `row` is trimmed
+// too), then KeptText (config_ini_write.cpp).
+std::string NormalizeValue(const config_registry::Row* row, const char* value);
 // A String row's value as its ini line holds it: `safe` itself unless the reader could not return
 // it whole (it begins with '"' or ';', contains a space or tab before ';', or has an edge space or
 // tab), then quoted with '\' and '"' escaped. Any other row kind (`stringRow` false) is never
@@ -161,7 +170,9 @@ bool SessionLayerGet(const config_registry::Row* row, std::string& raw);
 // The host's in-setter put: SetValueAt and ResetValueAt call it with the set lock held, before
 // their one notification, so it notifies no subscriber; it marks a changed notify row for
 // announcement (TakePendingAnnouncements).
-void SessionLayerPutNoNotify(const config_registry::Row* row, const std::string& raw);
+void SessionLayerPutNoNotify(const config_registry::Row* row, const std::string& raw, uint8_t by = 0);
+// The mark that put leaves: one for a row, and the last writer before the take is whose change it is.
+void MarkAnnouncement(std::vector<Announcement>& pending, const config_registry::Row* row, uint8_t by);
 // The one sanitiser a value passes before it enters the host's session layer (a session's start,
 // a reset): `raw` when the reader accepts it and, for a replicated row, the wire can carry it;
 // else the row's DefaultText, or a fail-closed row's fail value, logged without the value. `why`

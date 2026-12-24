@@ -49,8 +49,8 @@ MS_TEXT(net_master_custom, kConnection, L10N_MARK("Custom server list"),
 // A host's rules of the game: MS_SERVER_CHECK / _ENUM / _METRES / _PICK / _TEXT / _NUMBER (row, section[, options]) are the labelled
 // server rows of the registry, each in the section of its own subject: label and description are the registry's own, and a
 // change is written as /set writes it. ENUM is a combo over an enum row (a fail-closed one too), METRES a combo of distances
-// over a float row (its token is centimetres), PICK a combo over a string row (the host reads its own choice, not the
-// session's), TEXT a text box, NUMBER a text box over an int row (what the row refuses is not taken).
+// over a float row (its token is centimetres), PICK a combo over a string row (it reads the value in force), TEXT a text box,
+// NUMBER a text box over an int row (what the row refuses is not taken).
 MS_SECTION(kHosting, L10N_MARK_C("settings section", "Multiplayer: Hosting"))
 MS_SERVER_ENUM(net_max_players, kHosting, OptionsPlayerLimit)
 MS_SERVER_TEXT(net_description, kHosting)
@@ -151,7 +151,7 @@ MS_ENUM(ui_messages_host_rest, kMessages, L10N_MARK("Host sleeping or saving"),
         L10N_MARK("When the host sleeps or saves the game. A save that failed always shows. The host can turn these off for everyone."),
         OptionsMessage)
 MS_ENUM(ui_messages_rules, kMessages, L10N_MARK("Changed co-op rules"),
-        L10N_MARK("When the host changes a rule of the game."),
+        L10N_MARK("When a co-op rule is changed. The host always reads what a guest changed."),
         OptionsMessage)
 MS_ENUM(ui_messages_cheats, kMessages, L10N_MARK("Cheats players use"),
         L10N_MARK("Who spawned what, added points or started an event. The host gets these; the other players get them "

@@ -7,6 +7,7 @@
 #include "coop/net/protocol.h"
 #include "coop/net/session.h"
 #include "coop/player/death_revive.h"
+#include "coop/player/death_screen.h"
 #include "coop/player/level_visit_cave.h"
 #include "coop/player/level_visit_maps.h"
 #include "coop/player/hand_item.h"
@@ -261,11 +262,11 @@ sg::Verdict OnCanBackroomsPre(const sg::Call& call) {
 
 // A clip chain that reached loadLevel has put up its black screen (mainPlayer_C's tick: Create(blackScreen_C),
 // AddToViewport 666, teleportWObackrooms, then loadLevel). With the call refused nothing follows that would take it
-// down, so it is detached here, on the next game-thread turn (the detach runs engine code, which the VM's body loop
+// down, so it is detached here, in the mod's next frame (the detach runs engine code, which the VM's body loop
 // must not).
 void ClearRefusedClipScreen() {
     ue_wrap::game_thread::Post([] {
-        const bool cleared = coop::death_revive::ClearBlackScreenNow();
+        const bool cleared = coop::death_screen::ClearBlackScreen();
         UE_LOGI("level_visit: the black screen a refused clip put up is cleared (%d)", cleared ? 1 : 0);
     });
 }
@@ -367,7 +368,7 @@ sg::Verdict OnLoadLevelPre(const sg::Call& call) {
         }
         if (spec->kind == LVM::Kind::Cave) g_subArea = R::FName{}, LVM::ClearSubArea();
         g_controller = E::GetController(me);  // the placed player takes it as its level begins play: kept now
-        coop::death_revive::ClearBlackScreenNow();
+        coop::death_screen::ClearBlackScreen();
         g_worldActors.clear();
         for (void* a : LVM::LevelActors(R::OuterOf(Local()))) g_worldActors.insert(a);
         g_carried = HeldActor(me);
@@ -718,7 +719,7 @@ void Tick() {
         const ue_wrap::FVector start = TakePlacedPlayer(me);
         // The placed player began play as the controller's player and put up its own black screen, as a player who
         // starts a level does; the visitor did not start one.
-        const bool cleared = coop::death_revive::ClearBlackScreenNow();
+        const bool cleared = coop::death_screen::ClearBlackScreen();
         UE_LOGI("level_visit: the black screen the map's player put up is cleared (%d)", cleared ? 1 : 0);
         LVM::RemoveWorldDuplicates(g_level);
         LVM::HoldCycleTick(g_level);
@@ -785,6 +786,8 @@ bool InVisitedMap(void* actor) {
     ue_wrap::FVector at{};
     return E::TryGetActorLocation(actor, at) && at.Z < kVisitFloorZ;
 }
+
+bool SlotBelow(int slot) { return slot >= 0 && slot < static_cast<int>(coop::players::kMaxPeers) && g_below[slot]; }
 
 bool Visiting() { return VisitUnderway(); }
 

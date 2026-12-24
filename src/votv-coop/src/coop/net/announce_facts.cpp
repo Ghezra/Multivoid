@@ -44,12 +44,15 @@ int g_mode = -1;                     // guarded by g_mu
 bool g_namesOn = false;              // the net.list_names row as the game thread last read it: fails closed until Install
 bool g_ownShow = true;               // the host's own net.show_my_name, the same
 bool g_custom = false;               // the host's offer list holds something; guarded by g_mu
+bool g_cheats = false;               // the host's net.cheats row; guarded by g_mu
 bool g_started = false;              // the host's session listens (SetLobbyStarted); guarded by g_mu
 std::string g_desc;                  // net.description, cut
 // The lobby-facts drill's red arms (the lobby_facts_red row), read once at Install on the game thread: the facts claim names are
-// on whatever the switch says (names_leak), and the host ignores a joiner's hide-my-name bit (self_hide_off).
+// on whatever the switch says (names_leak), the host ignores a joiner's hide-my-name bit (self_hide_off), and a change of the
+// cheats switch asks for no beat (cheats_unasked).
 bool g_leakRed = false;
 bool g_selfHideRed = false;
+bool g_cheatsUnaskedRed = false;
 std::atomic<bool> g_hosting{false};
 std::atomic<bool> g_readPosted{false};
 std::atomic<void (*)()> g_requestBeat{nullptr};
@@ -134,6 +137,21 @@ void OnOwnNameRow() {
     if (changed && g_hosting.load()) AskForBeat();
 }
 
+// The row and not world_cheats::On(), which is false while the host's world loads: the list says what the host switched.
+void OnCheatsRow() {
+    UE_ASSERT_GAME_THREAD("announce_facts cheats row");
+    const bool on = coop::config::ResolveFlag(CR::rows::net_cheats);
+    bool changed;
+    {
+        std::lock_guard<std::mutex> lk(g_mu);
+        changed = g_cheats != on;
+        g_cheats = on;
+    }
+    if (!changed) return;
+    UE_LOGI("announce_facts: cheats in the server list %s", on ? "on" : "off");
+    if (g_hosting.load() && !g_cheatsUnaskedRed) AskForBeat();
+}
+
 // The reads only the game thread may make: the save's day, and the mode while it has not read. Posted by RequestRead.
 void ReadOnGameThread() {
     g_readPosted.store(false);
@@ -169,16 +187,19 @@ void Install() {
     const std::string red = coop::config::ResolveEnum(CR::rows::lobby_facts_red);
     g_leakRed = red == "names_leak";
     g_selfHideRed = red == "self_hide_off";
+    g_cheatsUnaskedRed = red == "cheats_unasked";
     RL::SubscribeSlotReplaced(&OnSlotReplaced);
     RL::SubscribeNick(&OnNick);
     RL::SubscribeShowName(&OnShowName);
     coop::config::Subscribe(CR::rows::net_list_names, &OnNamesRow);
     coop::config::Subscribe(CR::rows::net_description, &OnDescRow);
     coop::config::Subscribe(CR::rows::net_show_my_name, &OnOwnNameRow);
+    coop::config::Subscribe(CR::rows::net_cheats, &OnCheatsRow);
     coop::content_policy::host_offer::SubscribeHostOffer(&OnOfferChanged);
     OnNamesRow();
     OnDescRow();
     OnOwnNameRow();
+    OnCheatsRow();
 }
 
 void BeginHosting() {
@@ -213,7 +234,7 @@ void SetLobbyStarted(bool started) {
         changed = g_started != started;
         g_started = started;
     }
-    // The master takes the row's first check from this fact: the beat carrying it goes now, not at the next 30 s mark.
+    // The master takes the row's first check from this fact: the beat carrying it is asked for now, not left to the 30 s mark.
     if (changed && started) AskForBeat();
 }
 
@@ -224,6 +245,7 @@ lobby::LobbyFacts Copy() {
     f.mode = g_mode;
     f.namesOn = g_namesOn || g_leakRed;   // the red arm says names are on whatever the switch says
     f.custom = g_custom;
+    f.cheats = g_cheats;
     f.started = g_started;
     f.desc = g_desc;
     for (const Entry& e : g_players) {

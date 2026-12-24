@@ -3,6 +3,8 @@
 #include "moderation_command_parts.h"
 
 #include "coop/commands/action_source.h"
+#include "coop/text/name_filter.h"
+#include "coop/text/utf8_codec.h"
 
 #include <algorithm>
 #include <cstdint>
@@ -24,6 +26,9 @@ const char* ResultName(ModResult r) {
         case ModResult::NoPosition: return "NoPosition";
         case ModResult::Seated: return "Seated";
         case ModResult::NotMuted: return "NotMuted";
+        case ModResult::HostsRecord: return "HostsRecord";
+        case ModResult::CallerSeated: return "CallerSeated";
+        case ModResult::NoFirmGround: return "NoFirmGround";
     }
     return "?";
 }
@@ -31,6 +36,17 @@ const char* ResultName(ModResult r) {
 }  // namespace
 
 std::string ShortId(const std::string& id) { return id.substr(0, 8); }
+
+bool MakerOf(Context& ctx, std::string* by) {
+    by->clear();
+    if (ctx.caller.isOperator) return true;
+    if (ctx.caller.playerId.empty()) {
+        ctx.Reply("Your identity is not proved yet.");
+        return false;
+    }
+    *by = ctx.caller.playerId;
+    return true;
+}
 
 bool IsHexPrefix(const std::string& s) {
     if (s.size() < 8 || s.size() > 32) return false;
@@ -58,8 +74,11 @@ const PlayerView* TargetView(const Context& ctx, size_t arg) {
     return t.slots.empty() ? nullptr : ViewOf(ctx.players, t.slots[0]);
 }
 
+// A reason is shown to people as a name is: what a name may not hold, a reason may not either.
 std::string ReasonText(const Context& ctx, size_t arg) {
-    return ctx.given[arg] ? ctx.texts[arg] : std::string();
+    if (!ctx.given[arg]) return std::string();
+    const std::wstring wide = coop::text::FromUtf8Lossy(ctx.texts[arg].data(), ctx.texts[arg].size());
+    return coop::text::ToUtf8(coop::text::FilterNameChars(wide));
 }
 
 std::string IdOrUnproved(const std::string& id) { return id.empty() ? "unproved" : id; }

@@ -8,7 +8,7 @@
 // (reference/mtasa-blue/Server/mods/deathmatch/logic/CBanManager.cpp): persistent, file-backed
 // identity records with nick and timestamps.
 //
-// Persistence is multivoid-players.txt in the mod's data folder, one record per line as
+// Persistence is multivoid-players.txt in the player data folder, one record per line as
 // `guid|nick|lastSeenUnix|ip`. Only the HOST writes it, every touch point being a host-role path,
 // and each game copy keeps its own file. The record map is mutex-guarded: GetSnapshot and
 // FindByGuid are any-thread, while TouchOnJoin is GAME THREAD because it reads player_handshake's game-thread
@@ -61,5 +61,8 @@ void GetSnapshot(std::vector<Entry>& out);
 // dispatcher's known-id check (command_sync)). Any thread.
 // Returns false if unknown.
 bool FindByGuid(const char* guid, Entry& out);
+
+// [dev] A drill's fixture: writes the record of a player who was never here, or with an empty nick takes it out.
+void DevSetRecord(const char* guid, const char* nick);
 
 }  // namespace coop::seen_players

@@ -22,9 +22,12 @@
 #include "ue_wrap/core/call.h"
 #include "ue_wrap/core/log.h"
 #include "ue_wrap/core/object_index.h"
+#include "ue_wrap/core/ufunction_hook.h"
+#include "ue_wrap/devices/printed_model.h"
 #include "ue_wrap/engine/engine.h"
 #include "ue_wrap/engine/engine_component.h"
 #include "ue_wrap/engine/engine_procmesh.h"
+#include "ue_wrap/facts/function_row.h"
 
 #include <algorithm>
 #include <chrono>
@@ -63,8 +66,16 @@ struct HostJob {
     uint16_t seq = 0;
     double nextAt = 0.0;
     N::PrinterProgressRow row{};
+    TakenHash hash;
 };
 std::unordered_map<void*, HostJob> g_jobs;  // by printer actor
+// The model each printer's selectMesh last loaded, by printer actor: the job a print of it starts takes its hash.
+struct Selection {
+    int32_t idx = -1;
+    std::wstring name;
+    TakenHash hash;
+};
+std::unordered_map<void*, Selection> g_selected;
 // A printed object a running printer's tick has finished spawning -> that printer, until the printer's own loadFromPrinter
 // gives it its model: the link its end is found by (the call's caller frame is not trusted to be a printer's).
 std::unordered_map<void*, void*> g_productOf;
@@ -73,6 +84,16 @@ int g_asker = -1;  // the slot whose ask the print call in flight serves, -1 for
 uint64_t g_printsRun = 0, g_jobsStarted = 0, g_jobsEnded = 0;
 dev::HostEndView g_lastEnd;  // the drill's read of the last job that ended
 bool g_hasEnd = false;
+
+UE_FACT_FN(kRowFinishSpawn, "printer_sync", L"GameplayStatics", L"FinishSpawningActor", Declared);
+
+// The Func patch on the finish of a spawn, the seam a printer's product is minted at (host_spawn_watcher's seam). Every
+// Blueprint spawn passes it, so it is installed DISARMED and armed only while a host job runs (ufunction_hook.h's shape for a
+// native every Blueprint calls). Only the host's has a use for it.
+void* g_finishFn = nullptr;
+int g_finishTries = 0;
+constexpr int kFinishTries = 600;  // GameplayStatics is resident from boot: a miss for ten seconds of ticks is a real one
+bool g_finishHooked = false;
 
 // The first section material the game's print made: the print colour it set on it.
 bool ReadPrintColour(void* printer, FLinearColor& out) {
@@ -102,14 +123,14 @@ void ReadRow(const HostJob& j, N::PrinterProgressRow& r) {
 
 // The job as a peer learns of it. `resumed` fills the resume fields with the printer's state now (a joiner's), else they
 // stay zero (a live start).
-void MakeJob(const HostJob& j, bool resumed, N::PrinterJobPayload& p) {
+void MakeJob(HostJob& j, bool resumed, N::PrinterJobPayload& p) {
     void* const printer = j.printer;
     p = N::PrinterJobPayload{};
     p.printerEid = j.eid;
     p.job = j.job;
     const std::wstring name = Str(printer, L"meshName");
     p.nameLen = PutText(p.name, PM::ToUtf8(name));
-    p.hash = PM::ModelHash(name);
+    p.hash = j.hash.Carried(name);
     FVector centre{}, half{};
     if (void* const mesh = Get<void*>(printer, L"mesh", nullptr)) {
         if (PX::LocalBounds(mesh, centre, half)) {
@@ -214,6 +235,9 @@ HostJob* BeginJob(void* printer, int asker) {
     if (!g_nextJob) g_nextJob = 1;
     j.asker = asker;
     j.nextAt = NowMs() + kSampleMs;
+    if (const auto sel = g_selected.find(printer);
+        sel != g_selected.end() && sel->second.idx == j.idx && sel->second.name == Str(printer, L"meshName"))
+        j.hash = sel->second.hash;
     ReadRow(j, j.row);
     ++g_jobsStarted;
     HostJob* const rec = &(g_jobs[printer] = j);
@@ -225,11 +249,20 @@ HostJob* BeginJob(void* printer, int asker) {
 
 namespace detail {
 
+// The game's selectMesh has run on the host's printer and loaded `meshName`: its hash is taken here, while the folder is
+// the one the mesh was made from. A running printer's selectMesh returns early and changes nothing.
+void OnSelectPost(const sg::Call& c) {
+    if (!IsHost() || !c.object || Get<uint8_t>(c.object, L"active", 0)) return;
+    Selection sel{R::InternalIndexOf(c.object), Str(c.object, L"meshName"), {}};
+    sel.hash.With(sel.name);
+    g_selected[c.object] = std::move(sel);
+}
+
 // The game's print has run on the host's printer: when it is printing, its job starts and every peer is told. A print that
 // is already a job (the press again, the game's own no-op) starts none.
 void OnPrintPost(const sg::Call& c) {
     if (!IsHost() || !c.object || g_jobs.count(c.object) || !Get<uint8_t>(c.object, L"active", 0)) return;
-    const HostJob* const j = BeginJob(c.object, g_asker);
+    HostJob* const j = BeginJob(c.object, g_asker);
     if (!j) {
         UE_LOGW("printer_sync: a printer with no element id is printing -- its job is not sent");
         return;
@@ -270,6 +303,31 @@ void OnTickPost(const sg::Call& c) {
 
 bool HostJobsRunning() { return !g_jobs.empty(); }
 
+void EnsureFinishHook() {
+    if (g_finishHooked || g_finishTries >= kFinishTries) return;
+    const ue_wrap::facts::Resolved fn = ue_wrap::facts::Resolve(kRowFinishSpawn);
+    if (!fn) {  // GameplayStatics not resolved yet: the next tick asks again, a bounded number of times
+        if (++g_finishTries == kFinishTries)
+            UE_LOGE("printer_sync: FinishSpawningActor did not resolve in %d ticks -- no product is linked to its printer, so a "
+                    "job ends when its printer's tick reads it idle and the object is announced at its load",
+                    kFinishTries);
+        return;
+    }
+    g_finishHooked = true;
+    const bool taken = ue_wrap::ufunction_hook::InstallPostHook(fn, &OnFinishSpawn, HostJobsRunning());
+    if (taken) g_finishFn = fn.Fn();
+    if (taken) {
+        UE_LOGI("printer_sync: FinishSpawningActor Func-patched for a printer's product");
+    } else {
+        UE_LOGW("printer_sync: FinishSpawningActor could not be Func-patched -- no product is linked to its printer, so a job "
+                "ends when its printer's tick reads it idle and the object is announced at its load");
+    }
+}
+
+void ArmFinishHook(bool on) {
+    if (g_finishFn) ue_wrap::ufunction_hook::SetArmed(g_finishFn, &OnFinishSpawn, on);
+}
+
 void OnFinishSpawn(void* /*context*/, void* /*sourceObject*/, void* spawnedResult) {
     if (g_jobs.empty() || !spawnedResult || !IsHost() || R::ClassOf(spawnedResult) != PrintedClass()) return;
     // Only the object a running printer's own tick spawns: the finish runs inside that tick's body.
@@ -290,12 +348,14 @@ void OnFromPrinterPost(const sg::Call& c) {
     g_productOf.erase(link);
     const auto it = g_jobs.find(printer);
     if (it == g_jobs.end()) return;
-    const ElementId product = AnnounceProduct(c.object);
+    const ElementId product = AnnounceProduct(c.object, it->second.hash);
     EndJob(it, N::kPrinterJobDone, product == coop::element::kInvalidId ? 0u : static_cast<uint32_t>(product));
 }
 
 void OnPrinterEnd(const coop::element::death_seam::ActorEnd& end) {
-    if (g_jobs.empty() || !IsHost()) return;
+    if (!IsHost()) return;
+    if (const auto sel = g_selected.find(end.actor); sel != g_selected.end() && sel->second.idx == end.actorIndex)
+        g_selected.erase(sel);
     const auto it = g_jobs.find(end.actor);
     if (it != g_jobs.end() && it->second.idx == end.actorIndex) EndJob(it, N::kPrinterJobGone, 0);
 }
@@ -322,7 +382,7 @@ void SendJobs(int slot) {
     // Developer red arm of the printer drill: the joiner is handed no job.
     static const bool joinOff = coop::config::ResolveFlag(coop::config_registry::rows::printer_job_join_off);
     int sent = 0;
-    for (const auto& [printer, j] : g_jobs) {
+    for (auto& [printer, j] : g_jobs) {
         if (joinOff || !R::IsLiveByIndex(j.printer, j.idx)) continue;
         N::PrinterJobPayload p{};
         MakeJob(j, true, p);
@@ -338,6 +398,7 @@ void ResetHostJobs() {
             static_cast<unsigned long long>(g_jobsEnded));
     g_jobs.clear();
     g_productOf.clear();
+    g_selected.clear();
     ArmFinishHook(false);
     g_asker = -1;
     g_hasEnd = false;
@@ -389,8 +450,8 @@ void OnAsk(int senderSlot, const coop::net::PrintAskPayload& p) {
     }
     // The host's printer takes the model as the client's did, from the host's own file, and prints it.
     g_asker = senderSlot;
-    const bool sel = SelectMesh(printer, name);
-    const bool ran = sel && CallNoArgs(printer, L"print");
+    bool ran = false;
+    const bool sel = PrintUnattended(printer, name, &ran);
     g_asker = -1;
     ++g_printsRun;
     const bool started = g_jobs.count(printer) != 0;
@@ -399,6 +460,18 @@ void OnAsk(int senderSlot, const coop::net::PrintAskPayload& p) {
             p.printerEid, sel ? 1 : 0, ran ? 1 : 0, started ? 1 : 0);
     Reply(senderSlot, p.printerEid, started ? N::kPrintReplyPrinting : N::kPrintReplyNoModel);
 }
+
+namespace detail {
+
+bool PrintUnattended(void* printer, const std::wstring& name, bool* ran) {
+    static const bool keep = coop::config::ResolveFlag(coop::config_registry::rows::prn_screen_keep);
+    const ue_wrap::printed_model::ScreenAt at(printer, keep);
+    const bool sel = SelectMesh(printer, name);
+    *ran = sel && CallNoArgs(printer, L"print");
+    return sel;
+}
+
+}  // namespace detail
 
 namespace dev {
 
@@ -415,6 +488,12 @@ bool HostLastEnd(HostEndView& out) {
     if (!g_hasEnd) return false;
     out = g_lastEnd;
     return true;
+}
+
+bool PrintAsAsked(uint32_t printerEid, const std::wstring& name) {
+    bool ran = false;
+    void* const printer = ActorOf(printerEid);
+    return printer && PrintUnattended(printer, name, &ran) && ran;
 }
 
 bool SlotInReach(int slot, uint32_t printerEid) {

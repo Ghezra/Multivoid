@@ -6,6 +6,7 @@
 
 #include "coop/creatures/orb_authority.h"
 #include "coop/player/players_registry.h"
+#include "ue_wrap/actors/puppet.h"  // SetPuppetBodyTest
 #include "ue_wrap/core/log.h"
 #include "ue_wrap/core/object_index.h"
 #include "ue_wrap/core/reflection.h"
@@ -77,6 +78,8 @@ UE_FACT_FN(kRowPuppetLakeGlowEnd, "puppet_identity", L"lakeglow_C",
            Declared);
 UE_FACT_FN(kRowPuppetSkullzone, "puppet_identity", L"skullzone_C",
            L"BndEvt__dest_K2Node_ComponentBoundEvent_2_ComponentBeginOverlapSignature__DelegateSignature", Declared);
+// Not a stub: the settings apply the game calls on every actor with its int_coms interface, player bodies among them.
+UE_FACT_FN(kRowPuppetSettings, "puppet_identity", L"mainPlayer_C", L"intComs_settingsApplied", Declared);
 
 sg::Verdict OnWholePre(const sg::Call& call);
 sg::Verdict OnOrborbPre(const sg::Call& call);
@@ -86,10 +89,11 @@ bool ResolveStub(const wchar_t* clsName, const ue_wrap::facts::Function& row, vo
 sg::Verdict OnRunTriggerPre(const sg::Call& call);
 sg::Verdict OnGruntPre(const sg::Call& call);
 void OnGruntPost(const sg::Call& call);
+sg::Verdict OnSettingsPre(const sg::Call& call);
 
 // One name watch. OnWholePre cancels the stub for a puppet toucher. OnBoxMarkPre and OnGruntPre mark the stub's
 // scope for a puppet toucher (the grunt's opens the SetControlRotation window). OnRunTriggerPre cancels the body
-// while the box stub's mark is on the chain.
+// while the box stub's mark is on the chain. OnSettingsPre cancels the body that runs on a puppet.
 struct Watch {
     const ue_wrap::facts::Function* row;
     Row                             counter;  // kRowCount: the marking stub, which refuses nothing itself
@@ -117,9 +121,10 @@ const Watch kWatches[] = {
     {&kRowPuppetSkullzone, kSkullzone, &OnWholePre, nullptr},
     {&kRowPuppetLakeGlowBegin, kLakeGlowBegin, &OnWholePre, nullptr},
     {&kRowPuppetLakeGlowEnd, kLakeGlowEnd, &OnWholePre, nullptr},
+    {&kRowPuppetSettings, kSettings, &OnSettingsPre, nullptr},
 };
 constexpr int kWatchCount = static_cast<int>(sizeof(kWatches) / sizeof(kWatches[0]));
-static_assert(kWatchCount == 19, "nineteen name watches: seventeen stubs and two runTrigger bodies");
+static_assert(kWatchCount == 20, "twenty name watches: seventeen stubs, two runTrigger bodies, the settings apply");
 
 constexpr int kPiTagBase = 0x50490000;  // 'PI' and the watch's index
 
@@ -133,7 +138,7 @@ RowCounter g_counters[kRowCount] = {
     {"kelura", 0}, {"orborb", 0}, {"wellTp.begin", 0}, {"wellTp.end", 0}, {"dreamBoulder", 0}, {"mapTransition", 0},
     {"trigger.openLevel", 0}, {"trigger.spikes", 0}, {"dream_climb", 0}, {"dream_jump", 0}, {"dream_run.fin", 0},
     {"dream_run.wok", 0}, {"dreamfillDoor", 0}, {"grunt", 0}, {"shower", 0}, {"birch", 0}, {"erie", 0},
-    {"skullzone", 0}, {"lakeglow.begin", 0}, {"lakeglow.end", 0},
+    {"skullzone", 0}, {"lakeglow.begin", 0}, {"lakeglow.end", 0}, {"settings", 0},
 };
 uint32_t g_logged = 0;  // a bit per row: said since the last resolve
 
@@ -242,6 +247,14 @@ sg::Verdict OnGruntPre(const sg::Call& call) {
     return sg::Verdict::Run;
 }
 
+// A settings apply hands each player body this machine's player's choices: the model hidden or shown, its shadows,
+// the jump. There is no toucher to test: the body the call runs on is the one that must not take them.
+sg::Verdict OnSettingsPre(const sg::Call& call) {
+    if (!call.object || !PL::Registry::Get().IsPuppetBody(call.object)) return sg::Verdict::Run;
+    NoteRefused(kSettings, nullptr);
+    return sg::Verdict::Cancel;
+}
+
 // The window closes when no other grunt body is still open on the chain. IsBodyActive compares the pointer and
 // reads nothing through it, so closing needs no class test: a window left open is the worse failure.
 void OnGruntPost(const sg::Call&) {
@@ -267,7 +280,7 @@ void Settle() {
     UE_LOGI("[PI] watches live=%d unresolved=%d", WatchesLive(), kWatchCount - WatchesLive());
     for (int i = 0; i < kWatchCount; ++i)
         if (g_reg[i] == Reg::Refused || !sg::NameWatchLive(*kWatches[i].row, kPiTagBase + i))
-            UE_LOGE("[PI] %ls::%ls is unwatched -- a puppet's touch there acts on this machine's player",
+            UE_LOGE("[PI] %ls::%ls is unwatched -- nothing is refused a puppet there",
                     kWatches[i].row->Class(), kWatches[i].row->Name());
 }
 
@@ -348,6 +361,7 @@ void Install() {
             g_reg[i] = sg::WatchName(*kWatches[i].row, kPiTagBase + i, kWatches[i].pre, kWatches[i].post)
                            ? Reg::Registered : Reg::Refused;
         PL::Registry::Get().SetPuppetCountListener(&OnPuppetCount);
+        ue_wrap::puppet::SetPuppetBodyTest(&IsPuppetBodyFn, nullptr);
     }
     scan::InstallPump(g_gen, g_count);
 }
