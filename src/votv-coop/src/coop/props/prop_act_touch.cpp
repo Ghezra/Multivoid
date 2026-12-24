@@ -439,10 +439,10 @@ const PF::WatchDef kWatches[] = {
     {kRowBoarTick, kTagBase + 17, &PreBoarTick, "gray boar drive", kGateDead},
     {kRowBoarTouch, kTagBase + 18, &PreHostOnly, "gray boar punch", kGateDead},
     {kRowPopcorn, kTagBase + 19, &PreHostOnly, "popcorn pops", kGateDead},
-    {kRowFuseGrenade, kTagBase + 20, &PreFuse, "grenade fuse", kFuseDead},
-    {kRowFuseGrenadeA, kTagBase + 21, &PreFuse, "grenade_a fuse", kFuseDead},
-    {kRowFuseLemonade, kTagBase + 22, &PreFuse, "lemonade fuse", kFuseDead},
-    {kRowFusePipe, kTagBase + 23, &PreFusePipe, "pipe bomb fuse", kFuseDead},
+    {kRowFuseGrenade, kTagBase + 24, &PreFuse, "grenade fuse", kFuseDead},
+    {kRowFuseGrenadeA, kTagBase + 25, &PreFuse, "grenade_a fuse", kFuseDead},
+    {kRowFuseLemonade, kTagBase + 26, &PreFuse, "lemonade fuse", kFuseDead},
+    {kRowFusePipe, kTagBase + 27, &PreFusePipe, "pipe bomb fuse", kFuseDead},
 };
 
 const PF::Family kFamily = {
