@@ -44,10 +44,20 @@ Answer Remembered(const std::string& hostKey, Kind kind);
 // written) or the file could not be written (the table in memory holds the answer for this run).
 bool Remember(const std::string& hostKey, const std::string& nick, const Answer (&answers)[kKindCount]);
 
+// Takes back this server's remembered yes of each kind `answered` holds an answer for, for an answer given without
+// Remember; a remembered no stays, and a server left with no answer loses its line. False when the file could not be
+// written.
+bool ForgetYes(const std::string& hostKey, const Answer (&answered)[kKindCount]);
+
 // Drops every remembered server and rewrites the file empty. False when the file could not be written.
 bool ForgetAll();
 
 size_t Count();
+
+// Dev, for a drill that adds and forgets servers and must leave the player's own: the whole table as the file writes it, and
+// such a text made the table and the file again. False when a line of it was refused or the file could not be written.
+std::string DevText();
+bool DevPutText(const std::string& text);
 
 // The un-gated boot selftest of the pure parts (grammar, caps, merge, nick filter), over crafted lines. Once per
 // process; later calls return the first verdict silently.

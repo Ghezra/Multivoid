@@ -1,21 +1,30 @@
 // ui/pause_players/pause_players_details.cpp -- the Players page's details column. See ui/pause_players/pause_players.h.
 //
 // Shown while a player is picked: their name, the connection, ping and skin, and "Their voice, for you": a volume and a mute
-// that are the viewer's alone (voice_chat::SetSlotVolume, no host, no wire). The volume is the game's own settings row
+// that are the viewer's alone (voice_chat::SetSlotVolume, no host, no wire), and under them "Mute for everyone", the host's
+// mute of chat and voice, for a viewer who holds that right. That check shows the roster row's flag and nothing else: a press
+// opens the mute window or sends `unmute`, and the row repaints it when the host has changed it. On the viewer's own row it
+// is "Your voice", with one check that mutes the microphone for everyone (voice_chat::SetMuted). The volume is the game's own settings row
 // (uicomp_settingsSlot_C, its float-slider kind) made the way ui/mod_settings makes its rows, so it looks and sounds like the
 // game's; its value box is collapsed, since a typed value moves the slider by SetValue, which broadcasts nothing, and the
 // volume would never reach the voice. The page shows the percent in its own text.
 
 #include "ui/pause_players/pause_players.h"
 
+#include "coop/cheats/world_cheats.h"
+#include "coop/commands/command_sync.h"
+#include "coop/permissions/grants_core.h"
+#include "coop/session/local_grants.h"
 #include "coop/text/utf8_codec.h"
 #include "coop/voice/voice_chat.h"
 #include "l10n/l10n.h"
 #include "ui/link_format.h"
 #include "ui/mod_settings/mod_settings_calls.h"
+#include "ui/moderation_window.h"
 #include "ui/native_screen.h"
 #include "ui/native_screen_rows.h"
 #include "ui/pause_players/pause_players_cache.h"
+#include "ui/pause_players/pause_players_kit.h"
 #include "ui/pause_players/pause_players_pool.h"
 #include "ui/pause_players/pause_players_state.h"
 #include "ui/pause_players/pause_players_dev.h"
@@ -47,10 +56,8 @@ namespace NR  = ui::native_screen_rows;
 namespace WC  = ue_wrap::widget_click;
 namespace M   = ui::pause_players::model;
 
-using ue_wrap::FLinearColor;
 namespace C   = ui::mod_settings::calls;
 
-constexpr float kRingPx = 2.f;
 constexpr float kVolMax = 2.f;
 // The same two values every row of ui/mod_settings carries: an FName no branch of the game's settings switches names, and an
 // index no member of its settings has, so the game's own handler never writes its settings copy for this row.
@@ -63,15 +70,20 @@ struct Widgets {
     void* connection = nullptr;
     void* ping = nullptr;
     void* skin = nullptr;
-    void* voiceHead = nullptr;     // the sub-head and the two rows under it: absent for the own row
+    void* voiceHead = nullptr;     // the sub-head, the volume row (another player's only) and the mute row under it
+    void* voiceHeadText = nullptr;
     void* volumeBox = nullptr;
     void* volumeRow = nullptr;
     void* slider = nullptr;
     void* valueBox = nullptr;      // the row's textbox_value, kept collapsed (see CollapseValueBox)
     void* percent = nullptr;
     void* muteBox = nullptr;
+    void* muteLabel = nullptr;
     void* mute      = nullptr;   // the check button (the kit's)
     void* muteImage = nullptr;   // what SetCheck paints
+    void* everyoneBox = nullptr;     // "Mute for everyone": its row, check button and picture
+    void* everyone = nullptr;
+    void* everyoneImage = nullptr;
     void* desc = nullptr;
 };
 Widgets g_w;
@@ -81,39 +93,20 @@ bool    g_rebinding = false;
 // slider, which costs the game's own `upd`, moves only when the picked slot or its volume did.
 struct Held {
     int                         boxVis = -1;
-    int                         voiceVis = -1;
+    int                         voiceVis = -1;    // the sub-head and the mute row
+    int                         volumeVis = -1;
     int                         checked = -1;
+    int                         everyoneVis = -1;
+    int                         everyoneChecked = -1;
     int                         slot = -1;
     float                       volume = -1.f;
-    std::optional<std::wstring> title, connection, ping, skin, percent, desc;
+    std::optional<std::wstring> title, connection, ping, skin, percent, voiceHead, muteLabel, desc;
 };
 Held g_held;
 
 std::wstring Wide(const char* utf8) { return coop::text::FromUtf8Lossy(utf8); }
 
-// A framed row of the column, its content a horizontal box with 8 px beside and 4 above and below. Returns the box.
-void* FramedRow(void* col, const FLinearColor& fill, void** outBox) {
-    void* const frame = NS::AddFramedBox(col, fill, kRingPx);
-    void* const hb = frame ? NS::Spawn(L"HorizontalBox", frame) : nullptr;
-    if (!hb) return nullptr;
-    if (void* s = U::AddChild(frame, hb)) {
-        U::SetSlotAlign(s, P::off::UOverlaySlot_HAlign, P::off::UOverlaySlot_VAlign, NS::kFill, NS::kCenter);
-        NS::SetSlotPadding(s, P::off::UOverlaySlot_Padding, 8.f, 4.f, 8.f, 4.f);
-    }
-    if (void* s = U::AddChild(col, frame)) NS::SetSlotPadding(s, P::off::UVerticalBoxSlot_Padding, 0.f, 0.f, 0.f, 2.f);
-    *outBox = frame;
-    return hb;
-}
-
-// A row whose left text is the label and whose right text is the value.
-void* ValueRow(void* col, const char* label, void** outBox) {
-    void* const hb = FramedRow(col, NS::RowBg(), outBox);
-    if (!hb) return nullptr;
-    NS::AddText(hb, Wide(label).c_str(), 12, NS::Text(), NS::kJustLeft, 1.f);
-    return NS::AddText(hb, L"", 12, NS::Value(), NS::kJustLeft, 1.f);
-}
-
-unsigned g_volumeWrites = 0;   // the drill reads it: a rebind must never add to it
+unsigned g_volumeWrites = 0;  // the drill reads it: a rebind must never add to it
 
 void WriteVolume(int slot, float v) {
     ++g_volumeWrites;
@@ -122,21 +115,41 @@ void WriteVolume(int slot, float v) {
 
 float Round2(float v) { return std::round(v * 100.f) / 100.f; }
 
-// The picked real row, or null: a synthetic row has an inert voice and the viewer's own row has none to set.
+// The picked row of another real player, or null: a synthetic row has an inert voice, and the viewer's own is OwnVoice's.
 const M::Entry* VoiceTarget() {
     const M::Entry* e = M::ByPlayerNo(M::PickedNo());
     return (e && !e->synthetic && !e->isLocal) ? e : nullptr;
+}
+
+// The viewer's own picked row while its microphone is open, or null: what there is to mute.
+const M::Entry* OwnVoice() {
+    const M::Entry* e = M::ByPlayerNo(M::PickedNo());
+    return (e && e->isLocal && !e->voiceDisabled && !e->micMissing) ? e : nullptr;
+}
+
+// The picked row the viewer may mute for everyone: another real player, not the host, and the viewer holds the right.
+const M::Entry* MuteTarget() {
+    const M::Entry* e = VoiceTarget();
+    return e && !e->isHost && coop::session::local_grants::Has(coop::permissions::grants::Projected::Mute) ? e : nullptr;
+}
+
+void ShowChecked(bool on) {
+    if (g_held.checked == (on ? 1 : 0)) return;
+    NR::SetCheck(g_w.muteImage, on);
+    g_held.checked = on ? 1 : 0;
+}
+
+void ShowEveryoneChecked(bool on) {
+    if (g_held.everyoneChecked == (on ? 1 : 0)) return;
+    NR::SetCheck(g_w.everyoneImage, on);
+    g_held.everyoneChecked = on ? 1 : 0;
 }
 
 void ShowVolume(float v) {
     char buf[16];
     std::snprintf(buf, sizeof(buf), "%d%%", static_cast<int>(std::lround(v * 100.f)));
     cache::PutText(g_w.percent, g_held.percent, Wide(buf));
-    const int on = v <= 0.f ? 1 : 0;
-    if (g_held.checked != on) {
-        NR::SetCheck(g_w.muteImage, on != 0);
-        g_held.checked = on;
-    }
+    ShowChecked(v <= 0.f);
 }
 
 // The slider already shows `v` when the player dragged it, and the card's mic word reads the volume ("muted for you"): the
@@ -144,7 +157,7 @@ void ShowVolume(float v) {
 void AfterWrite(int slot, float v) {
     g_held.slot = slot;
     g_held.volume = v;
-    pool::RebindRank(M::PickedRank());
+    pool::RowList().RebindRank(M::PickedRank());
 }
 
 // The slider's own event: its value is the viewer's new volume for that slot, written only when it differs from the last
@@ -160,9 +173,16 @@ void OnVolume(void*, void* params) {
 }
 
 // Mute for me: derived from the volume, one truth. Pressed at a volume above 0 it remembers the volume and sets 0; at 0 it
-// sets the remembered value (1.0 until remembered, never 0).
+// sets the remembered value (1.0 until remembered, never 0). On the own row the same check mutes the microphone, for everyone.
 void OnMuteClicked(void*, void*) {
     if (!page_state::PageShown()) return;
+    if (const M::Entry* own = OwnVoice()) {
+        coop::voice_chat::SetMuted(!coop::voice_chat::Muted());
+        M::ApplyMic(own->slot);
+        DetailsRefresh();
+        pool::RowList().RebindRank(M::PickedRank());
+        return;
+    }
     const M::Entry* e = VoiceTarget();
     if (!e) return;
     const float cur = coop::voice_chat::SlotVolume(e->slot);
@@ -173,7 +193,27 @@ void OnMuteClicked(void*, void*) {
         WriteVolume(e->slot, M::RememberedVolume(e->slot));
     }
     DetailsRefresh();
-    pool::RebindRank(M::PickedRank());
+    pool::RowList().RebindRank(M::PickedRank());
+}
+
+// A press asks and paints nothing: the row's flag is the host's and repaints the check when it has changed.
+void OnEveryoneClicked(void*, void*) {
+    if (!page_state::PageShown()) return;
+    const M::Entry* e = MuteTarget();
+    if (!e) return;
+    ShowReply(L"");
+    BandClearArms();   // another press
+    const std::string who = CommandWordOf(e->slot, e->playerNo);
+    if (e->muted) {
+        coop::command_sync::Submit("unmute " + who);
+    } else {
+        ui::moderation_window::Target t;
+        t.kind = ui::moderation_window::Kind::Mute;
+        t.who = who;
+        t.nick = e->nick;
+        ui::moderation_window::Open(t);
+    }
+    BandRefresh();
 }
 
 // The row's value box takes a typed number, and its commit moves the slider with SetValue, which does not broadcast: a typed volume
@@ -239,16 +279,17 @@ bool BuildDetails(void* menu, void* detailsBox, void* detailsColumn) {
     }
     void* const col = detailsColumn;
     void* titleFrame = nullptr;
-    void* const titleHb = FramedRow(col, NS::Black(), &titleFrame);
+    void* const titleHb = kit::FramedRow(col, NS::Black(), &titleFrame);
     g_w.title = titleHb ? NS::AddText(titleHb, L"", 16, NS::Text(), NS::kJustLeft, 1.f) : nullptr;
     void *b1, *b2, *b3;
-    g_w.connection = ValueRow(col, l10n::T("Connection"), &b1);
-    g_w.ping = ValueRow(col, l10n::T("Ping"), &b2);
-    g_w.skin = ValueRow(col, l10n::T("Skin"), &b3);
+    g_w.connection = kit::ValueRow(col, Wide(l10n::T("Connection")).c_str(), &b1);
+    g_w.ping = kit::ValueRow(col, Wide(l10n::T("Ping")).c_str(), &b2);
+    g_w.skin = kit::ValueRow(col, Wide(l10n::T("Skin")).c_str(), &b3);
+    if (!BuildRightRow(col)) return false;
     void* headFrame = nullptr;
-    void* const headHb = FramedRow(col, NS::RowBg(), &headFrame);
-    if (headHb) NS::AddText(headHb, Wide(l10n::T("Their voice, for you")).c_str(), 12, NS::Accent(), NS::kJustLeft, 1.f);
-    if (!g_w.title || !g_w.connection || !g_w.ping || !g_w.skin || !headHb) {
+    void* const headHb = kit::FramedRow(col, NS::RowBg(), &headFrame);
+    g_w.voiceHeadText = headHb ? NS::AddText(headHb, L"", 12, NS::Accent(), NS::kJustLeft, 1.f) : nullptr;
+    if (!g_w.title || !g_w.connection || !g_w.ping || !g_w.skin || !g_w.voiceHeadText) {
         UE_LOGE("pause_players: the details column did not build");
         return false;
     }
@@ -256,11 +297,12 @@ bool BuildDetails(void* menu, void* detailsBox, void* detailsColumn) {
     if (!MakeVolumeRow(settings, col)) return false;
 
     void* muteFrame = nullptr;
-    void* const muteHb = FramedRow(col, NS::RowBg(), &muteFrame);
+    void* const muteHb = kit::FramedRow(col, NS::RowBg(), &muteFrame);
     if (!muteHb) return false;
     NR::Row muteRow;
     muteRow.controls = muteHb;
-    if (!NS::AddText(muteHb, Wide(l10n::T("Mute for me")).c_str(), 12, NS::Text(), NS::kJustLeft, 1.f)) return false;
+    g_w.muteLabel = NS::AddText(muteHb, L"", 12, NS::Text(), NS::kJustLeft, 1.f);
+    if (!g_w.muteLabel) return false;
     g_w.mute = NR::BuildCheckButton(muteRow, &g_w.muteImage);
     if (!g_w.mute || !WC::BindClicked(g_w.mute, &OnMuteClicked)) {
         UE_LOGE("pause_players: the mute toggle did not build or bind");
@@ -268,10 +310,23 @@ bool BuildDetails(void* menu, void* detailsBox, void* detailsColumn) {
     }
     g_w.muteBox = muteFrame;
 
+    void* everyoneFrame = nullptr;
+    void* const everyoneHb = kit::FramedRow(col, NS::RowBg(), &everyoneFrame);
+    if (!everyoneHb || !NS::AddText(everyoneHb, Wide(l10n::T("Mute for everyone")).c_str(), 12, NS::Text(), NS::kJustLeft, 1.f))
+        return false;
+    NR::Row everyoneRow;
+    everyoneRow.controls = everyoneHb;
+    g_w.everyone = NR::BuildCheckButton(everyoneRow, &g_w.everyoneImage);
+    if (!g_w.everyone || !WC::BindClicked(g_w.everyone, &OnEveryoneClicked)) {
+        UE_LOGE("pause_players: the mute for everyone check did not build or bind");
+        return false;
+    }
+    g_w.everyoneBox = everyoneFrame;
+
     // The description pane sits at the bottom: a spacer takes the rest of the column above it.
     void* const spacer = NS::Spawn(L"SizeBox", col);
     if (spacer) NS::AddVFill(col, spacer, 1.f, NS::kFill, NS::kFill);
-    void* const pane = NS::AddFramedBox(col, NS::Black(), kRingPx);
+    void* const pane = NS::AddFramedBox(col, NS::Black(), sizes::kRingPx);
     g_w.desc = pane ? NS::AddText(pane, L"", 12, NS::Value(), NS::kJustLeft, 0.f) : nullptr;
     if (!g_w.desc) return false;
     U::SetAutoWrapText(g_w.desc, true);
@@ -292,15 +347,23 @@ void DetailsRefresh() {
     ui::link_format::FormatPing(e->ping, e->link, ping, sizeof(ping));
     cache::PutText(g_w.ping, g_held.ping, noLink ? std::wstring(L"-") : Wide(ping));
     cache::PutText(g_w.skin, g_held.skin, Wide(e->skin.empty() ? l10n::T("Default") : e->skin.c_str()));
+    RightRefresh();
 
     const M::Entry* voice = VoiceTarget();
-    const int vis = voice ? 0 : 1;
+    const M::Entry* own = OwnVoice();
+    const int vis = voice || own ? 0 : 1;
     if (g_held.voiceVis != vis) {
         E::SetWidgetVisibility(g_w.voiceHead, static_cast<uint8_t>(vis));
-        E::SetWidgetVisibility(g_w.volumeBox, static_cast<uint8_t>(vis));
         E::SetWidgetVisibility(g_w.muteBox, static_cast<uint8_t>(vis));
         g_held.voiceVis = vis;
     }
+    cache::PutVisible(g_w.volumeBox, g_held.volumeVis, voice ? 0 : 1);
+    cache::PutText(g_w.voiceHeadText, g_held.voiceHead, Wide(own ? l10n::T("Your voice") : l10n::T("Their voice, for you")));
+    cache::PutText(g_w.muteLabel, g_held.muteLabel, Wide(own ? l10n::T("Mute my microphone") : l10n::T("Mute for me")));
+    if (own) ShowChecked(own->micMuted);
+    const M::Entry* everyone = MuteTarget();
+    cache::PutVisible(g_w.everyoneBox, g_held.everyoneVis, everyone ? 0 : 1);
+    if (everyone) ShowEveryoneChecked(everyone->muted);
     if (voice) {
         const float v = coop::voice_chat::SlotVolume(voice->slot);
         // The slider moves when the picked slot or its volume did: SetValue and the game's `upd` are not free, and a ping
@@ -319,12 +382,22 @@ void DetailsRefresh() {
         ShowVolume(v);
     }
     char text[320];
-    l10n::Fmt(text, sizeof(text), l10n::T("The volume and the mute are yours alone: %s and the others hear no change."),
-              e->nick.c_str());
-    std::wstring body = voice ? Wide(text) : std::wstring();
-    if (page_state::BandAnyShown()) {
+    // With "Mute for everyone" standing above, "the mute" would name that check too.
+    if (everyone)
+        l10n::Fmt(text, sizeof(text), l10n::T("The volume and \"Mute for me\" are yours alone: %s and the others hear no change."),
+                  e->nick.c_str());
+    else
+        l10n::Fmt(text, sizeof(text), l10n::T("The volume and the mute are yours alone: %s and the others hear no change."),
+                  e->nick.c_str());
+    std::wstring body;
+    if (voice) body = Wide(text);
+    else if (own) body = Wide(l10n::T("While it is muted, nobody hears you. A key for it can be set in Settings, under Binds."));
+    else if (e->micMissing) body = Wide(l10n::T("No microphone was found, so nobody hears you. Choose one in Settings > Multiplayer: Voice chat."));
+    if (!own && page_state::BandAnyShown()) {   // one's own row has no such button
         if (!body.empty()) body += L"\n\n";
-        body += Wide(l10n::T("Teleport, Kick and Ban show by your permission. Ban and the crematorium ask to confirm."));
+        body += Wide(coop::cheats::world_cheats::On()   // with cheats off no row has a Teleport button
+                         ? l10n::T("Teleport, Kick and Ban show by your permission. Ban and the crematorium ask to confirm.")
+                         : l10n::T("Kick and Ban show by your permission. Ban and the crematorium ask to confirm."));
     }
     cache::PutText(g_w.desc, g_held.desc, body);
 }
@@ -341,6 +414,7 @@ void VolumeStateNow(dev::VolumeView& out) {
     out.voiceHead = g_w.voiceHead;
     out.volumeBox = g_w.volumeBox;
     out.muteBox = g_w.muteBox;
+    out.everyone = g_held.everyoneVis == 0 ? g_w.everyone : nullptr;
     out.row = g_w.volumeRow;
     out.slider = g_w.slider;
     out.valueBox = g_w.valueBox;
@@ -352,9 +426,16 @@ void VolumeStateNow(dev::VolumeView& out) {
     out.voiceTarget = VoiceTarget() != nullptr;
 }
 
+std::wstring DescNow() {
+    std::wstring out;
+    if (g_w.desc) ui::mod_settings::calls::GetText(g_w.desc, L"TextBlock", L"GetText", out);
+    return out;
+}
+
 void ForgetDetails() {
-    for (void* b : {g_w.mute, g_w.slider})
+    for (void* b : {g_w.mute, g_w.everyone, g_w.slider})
         if (b) WC::Unbind(b);
+    ForgetRightRow();
     g_w = Widgets{};
     g_held = Held{};
     g_rebinding = false;

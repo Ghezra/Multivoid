@@ -12,25 +12,24 @@ are on the events page.
 
 ### Host-owned characters
 
-The host runs every shared-world creature's AI, and a client never spawns one of its own. A
-client's spawn of an allowlisted character class is cancelled at the engine's deferred-spawn
-call; on the host the same interceptor allocates the element, binds the actor once the spawn
-finishes, and broadcasts it (`coop/creatures/npc_sync`). Two births that interceptor cannot see
-are enrolled by other means (`coop/creatures/npc_world_enum`): characters that loaded with the
-level, by a walk at world start, and characters a Blueprint spawns from inside its own graph (the
-wisp swarm, the ambient sky wisps, the pyramid's spawner), caught at the native function seam and
-gated by the spawning class. A save-persisted character, the kerfur above all, is materialised on
-a joiner by the game's own save load at an unpredictable moment, so the joiner adopts its own
-local twin by class after a deferred poll instead of spawning a second one
-(`coop/creatures/npc_adoption`).
+The host runs every shared-world creature's AI, and a client spawns none of its own: a hook on the
+engine's deferred-spawn call refuses an allowlisted class there, but for our mirror, the save load's,
+a visited map's and the births that are each player's own (`coop/creatures/creature_births`). On the
+host a catch on that call enrols every creature born there, whoever bore it, but the births each
+player's game makes for itself: it allocates the element and broadcasts it at the next pose tick
+(`coop/creatures/npc_world_enum`, `npc_sync`) `[?]`. Characters that loaded with the level are
+enrolled by a walk at the join edge, and a creature in a visited map is left to its visitor. A
+save-persisted character, the kerfur above all, is materialised on a joiner by the game's own save
+load at an unpredictable moment, so the joiner adopts its own local twin by class after a deferred
+poll instead of spawning a second one (`coop/creatures/npc_adoption`).
 
 On a client the mirror is the game's actor with its brain parked: the AI timers neutralised and
 the movement tick off, with the actor tick kept where the class's tick is per-viewer cosmetic,
 such as the wisp's fade and bob (`ue_wrap/actors/kerfur`, `ue_wrap/actors/wisp`). A wisp's touch runs for this
 machine's own player (`coop/player/puppet_identity`): a puppet's touch of wisp_g's backrooms sphere or wisp_blu's
-float field is cancelled, and wisp_red's blast at itself is the host's copy's alone, for any toucher. The zombie family and the
-fossilhound go further: their Blueprint's event graph is refused entry by entry on a mirror, but for the footstep and
-the fossilhound's per-viewer loop (`coop/creatures/npc_mirror_brain`). Krampus's is refused whole: its copy ran
+float field is cancelled, and wisp_red's blast at itself is the host's copy's alone, for any toucher. The zombie family, the fossilhound
+and the eight coloured wisps go further: a mirror's event graph is refused but for what a viewer sees (the footstep, the
+hound's per-viewer loop, a wisp's fade and look; `coop/creatures/npc_mirror_brain`; the wisps' effects on a guest, `wisp_field` and `wisp_touch` `[V]`). Krampus's is refused whole: its copy ran
 its chase, its timers and its stab radius, whose `lib.getMainPlayer` names the machine's own player, so every copy
 stabbed whoever stood by it (bg436); its mesh attach and hint are redone (`ue_wrap/actors/krampus`), and the host's
 stab on a puppet is delivered. The Mushroom Duende's is refused whole as well: its copy woke on its own roll, dug its own
@@ -138,13 +137,13 @@ leaving one leaves nothing to restore.
 | mushroom master and spawner | spawn refused | they spawn at their own world transform; the host's mushroom crosses as a prop under its key, and a client's own spawner makes nothing on either peer `[V]` (`harness/autotest/autotest_mushroom`) |
 | yellow wisp spawner | tick refused | anchors on a random navmesh point; the product is host-mirrored |
 | sky wisp spawner | tick refused | absolute map coordinates, not player-anchored |
-| night egg spawner | tick refused | a weighted night roll mints one egg at random absolute map coordinates; the host's egg mirrors through the source-gated catch |
+| night egg spawner | tick refused | a weighted night roll mints one egg at random absolute map coordinates; the host's egg is enrolled as every creature's birth is `[?]` |
 | jellyfish path | spawn refused | its seven fish are made inside its graph; the host's run is mirrored through the source-gated catch |
 | vent crawler, grays, eggs, tentacle balls | gameplay entries refused (BeginPlay, tick, overlaps, AI and despawn verbs); the AnimBP and the pose stay | on a client they exist only as host mirrors through the npc lane's allowlist. A mirror loses what its BeginPlay also set up: a ball's and a gray's mesh attach, a ball's ambient loop. The crawler's crawl is the host's (any player's body in its box starts it there), and a client plays what its graph plays beside the pose: the vent steps, the steps along the crawl, the metal break and its burst, the vent's swing and the signal room door's power, from one EventCue at the crawl's start (`coop/world/vent_crawler_sync`) A peer that joins mid-event gets every living creature from the npc lane's join census; the event's own scene is not replayed |
 | the siren post (`sirenpost_C`) | its tick refused on a client | it walks while off screen, by each machine's own view, so each player's post and radar dot stood elsewhere; the host's walks, and its place and its normal's turn cross each 0.5 s it moves and to a joiner at its world-ready (`EventCue` 125 and 126; `coop/world/sirenpost_sync`; a joiner's took the place at its world-ready, where before it waited for the post's next step). The host's view alone gates the walk. `[V]` (on the fork's build with a radar probe: before, the three peers' dots stood up to 60 m apart; after, within the last half second's walk) |
 | the super fog's Thunder Wisp and the TriFO (`HoelUfo_C`, `ufo_trifo_C`) | the super fog's `spawnUfo` refused on a client | the super fog (`superFog_C`) and the signal screen (`analogDScreenTest_C`) mint them inside their graphs, so neither crossed; they are catch sources now, scoped to these two, and both classes cross as world-actor mirrors. A client runs its own super fog while the host's stands (`coop/world/weather_fog`), its own Thunder Wisp refused, and the Wisp's zap on a puppet is delivered. `[V]` on the fork's build of the same change (before, neither reached a client; after, each peer had the one super fog, the host's Thunder Wisp and the host's TriFO, a joiner too) |
 | the ghost log, the telephone booth, the sheet ghost and William the Protector (`log_C`, `teleBooth_C`, `gost_C`, `goat_C`) | the log's tick, `check` and `Teleport`, the booth's `Timer`, the ghost's `Teleport` and `SetVisibility`, and William's `lookPlace`, refused on a client | each moves itself by its own random roll (the log vanishes and comes back elsewhere, the booth and the ghost jump, William's stand leaves its pedestal), so each player's copy stood somewhere else. The host's roll; each one's place, turn and hidden or shown state cross as it changes and to a joiner at its world-ready (`EventCue` 127 to 129), and the log's vanish and return as they start (130; `coop/world/wanderer_sync`). `[V]` (the fork's entity probe, every peer running the four rolls itself: before, three places per entity; after, the host's on all three peers, the late joiner too) |
-| The Body and the Mushroom Duende (`theBody_C`, `npc_funguy_C`) | the gamemode's `tickerBody` and `tickerFunguy` refused on a client | two timers of the gamemode that roll a random map point and mint there; each player had their own and none of the host's. Both are gamemode catch outputs now, The Body a world-actor mirror, the Duende on the npc lane. `[V]` (entity probe: before, each peer had its own Bodies; after, every peer had the host's two at its points). The Duende's acts are the host's: a client's copy runs none of its graph, stays in the ground until the host's wakes, and plays the host's voices; its holes and mushrooms are the host's. `[V]` (`coop/dev/entity_probe`, `nisse`, three peers: each client's copy stayed in the ground until the host's woke, then stood out of it, and played every voice the host's played, 17 of 17; the host's knocked slot 1 down three times, each delivered, slot 1 thrown; red `funguy_park_off`, the client's copies ran their own graph and played none of the host's voices) |
+| The Body and the Mushroom Duende (`theBody_C`, `npc_funguy_C`) | the gamemode's `tickerBody` and `tickerFunguy` refused on a client | two timers of the gamemode that roll a random map point and mint there; each player had their own and none of the host's. The Body is a gamemode catch output and a world-actor mirror; the Duende, a creature, is enrolled at its birth on the npc lane. `[V]` (entity probe: before, each peer had its own Bodies; after, every peer had the host's two at its points). The Duende's acts are the host's: a client's copy runs none of its graph, stays in the ground until the host's wakes, and plays the host's voices; its holes and mushrooms are the host's. `[V]` (`coop/dev/entity_probe`, `nisse`, three peers: each client's copy stayed in the ground until the host's woke, then stood out of it, and played every voice the host's played, 17 of 17; the host's knocked slot 1 down three times, each delivered, slot 1 thrown; red `funguy_park_off`, the client's copies ran their own graph and played none of the host's voices) |
 | the Mimic (`prop_impostor_C`) | the impostor master's `gen` refused on a client | the level's `impostorPropsMaster_C` mints a Mimic at a random point on its timer; a client's own stood beside the host's. The host's crosses as a prop. `[V]` (entity probe: a client grew its own before) |
 | the basalt pillars (`hexpillar_C`) | a client's dig of the stone (`prop_hexpillar_C::digUp`) cancelled and asked of the host; an explosion's reach of a mirror refused | the dig mints a pillar and each pillar mints the next as it rises, on each machine, so the host's spread reached no one. The stone and each pillar are catch sources, the pillars cross as world-actor mirrors (the save's enrolled at their births by `coop/world/hexpillar_sync`, from `coop/world/ambient_births`), a mirror draws the host's rise as it moves and a joiner every pillar's at its world-ready (`EventCue` 151 and 152; one that comes before its mirror waits for it) and never spreads, a client's own end at their births, and its dig is `AnomalyAsk` op 1. A client's swing at a pillar is a hit intent. `[V]` (the fork's entity probe, mode `four`: slot 1's dig ran on the host and the pillar reached both clients as a mirror at the host's rise; the host's spread from 1 to 3 reached both, the late joiner too) |
 | Wolfgang (`centipedeHead_C`, her body and young, her nest) | the cave spawner's `cencipede` refused on a client | the cave mints her on each machine's own loop. The cave, her heads and her nest are catch sources, every part crosses as a world-actor mirror, and a client's own copies (a mirror's begin play mints a body) end at their births, from `coop/world/ambient_births` (`coop/creatures/wolfgang_sync`). `[V]` (entity probe: the host's Wolfgang and her 30 segments reached both clients as mirrors, the late joiner too; slot 1's own `cencipede` was refused) |
@@ -162,7 +161,7 @@ prop only when that one has no id (`[V]`, `auditleft`: three bulbs 50 cm apart, 
 | the Grays at the transformer (`graysforest`) | the Grays' gameplay entries refused on a client (above) | on the host a Gray taken by any player's body runs its controller's Despawn, which punched `getMainPlayer` -- the host's player -- so a client walking into them knocked the host down. While Grays stand the controller is served a client (`coop/creatures/served_player`), the toucher's slot at the touch, and its punch on a puppet is delivered; the controller's ATV zap crosses (`EventCue` 124) (`coop/creatures/gray_sync`). `[V]` (`coop/dev/week6_drill`, arm `grays`: before, slot 1 onto a Gray knocked the host down; after, slot 1 ragdolled and the host did not; slot 1's ATV took the zap) |
 | the Gray Firetank and its box (`firetank_C`, `firetankDeploy_C`) | the box's `spawnParts`, and the Firetank's tick, drive, sight, fire, `Activate` and flame overlaps, refused on a client | the tank saucer's drop, the box's spawn and the boar invasion are catch sources, so the box and the Firetank cross as world-actor mirrors. The flame (`flamethrower_C`) is its own actor: its `Activate` crosses (122 and 123) and a client's copy shows its effect and loop with its burning tick off (`coop/creatures/firetank_sync`); its ignite of a puppet reaches the owner as a third player-hit verb. `[V]` (arm `droptank`: before, slot 1 had no saucer, box or Firetank; after, it had all three, saw the flame and burned to death) |
 | the Gray Invasion's spawns (`boarInvasion_C`) | as above | the boars cross as props; the Firetanks and the Ariral shooters it mints cross as its catch. `[V]` (arm `boars`: slot 1's boars and shooters tracked the host's; no Firetank came in 4 minutes) |
-| gray controller, balls follower, super egger | the mint and activation bodies refused | their creature BeginDeferred calls are bytecode-internal: no spawn interceptor can see them, so the bodies must not run |
+| gray controller, balls follower, super egger, the gore slithers' spawner | the mint and activation bodies, and the slithers' `spawn`, refused | the bodies do more than bear (`spawn` puts a dirt hole and props beside its slither), so they are refused whole, with the creature birth rule behind them (`coop/creatures/creature_births`); the blue brain cheese's tick, its slither roll, is refused on every copy, the held one too (`coop/props/food_tick_gate`) `[?]` |
 | black orb spawner | tick refused | its tick counts the local player's laps around it and, past 240, mints an orb 200 m from that player's camera: a client's own would be a private orb. The host counts each client's laps by the same rule, from the client's streamed eye, and mints that client's orb, which crosses as any orb (`coop/creatures/orb_authority`) |
 | firefly | left running | anchored on the local player's camera: each peer owns its roll and the others render a mirror |
 | pinecone | left running | anchored on the local player's camera. Its drops (pinecones, sticks, crystals, forage) are spawned by a direct engine call that the ambient mirror's observer cannot see, so only the host's reach the others, through the keyed spawn seam; a client's drops stay its own |
@@ -213,7 +212,7 @@ that answer cannot run (its verbs, the dead flag's offset or the session missing
 log names the missing piece once, since the game's own end quits the whole process
 (`coop/creatures/orb_authority`). A joiner during an encounter is owed nothing: the encounter is about five seconds,
 the copy born inside it stands where the host's pose puts it, and the host's destroy takes it, as MTA replays no
-one-shot event to a joiner `[?]`. `[V]` on the rig (the probe `orb_drill` replaces): a client that walked into the host's orb with
+one-shot event to a joiner `[?]`. The last guest's leave keeps the encounter: a toucher who is gone is spared, never the host judged for him `[V]`. `[V]` on the rig (the probe `orb_drill` replaces): a client that walked into the host's orb with
 its view away from it was spared, and with its view toward it was caught and revived; the orb was
 gone on both peers either way.
 
@@ -221,10 +220,27 @@ gone on both peers either way.
 
 Roaches are not actors: they are mesh components of one world-anchored master, and their
 simulation mutates shared props, eating food and destroying what it empties. A client running its
-own would diverge the shared food, so the host runs it and clients mirror a paged snapshot; a
-roach a client stomps or eats is a consumed intent to the host (`coop/creatures/roach_sync`). The
-game's `addRoach` adds none past 100 m of the local camera or past the peer's own roach cap, so a
-client mirrors only the host's roaches within 95 m of it, up to that cap. The snapshot carries
+own would diverge the shared food, so the host runs it and clients mirror a paged snapshot
+(`coop/creatures/roach_sync`). The game's `addRoach` adds none past 100 m of the local camera or
+past the peer's own roach cap, so a client mirrors only the host's roaches within 95 m of it, up to
+that cap. The snapshot carries each roach's rotation as well, since roaches walk walls and
+ceilings, and a client walks its copies to each snapshot frame by frame rather than setting them
+there (`coop/creatures/roach_glide`).
+The host reads its roaches at the snapshot pace, four a second and slower past two and a half
+pages, since nothing announces a roach's step, and reads nothing while no client is world-ready.
+It sends per client: one whose reliable backlog is not clear is skipped, and gets the population
+as it then is once the backlog clears, so old snapshots never queue behind one another `[?]`.
+A full infestation (126 roaches, 15 pages) measured 2.3 KB/s on the reliable channel with no
+failed send and no send behind a backlog `[V]` (`roach_drill` glide, `roach_drill_count` 128);
+one page at four a second is 0.9 KB/s.
+
+The one thing a client asks of the host is a roach's removal. A stomp or an eat stays the game's
+own on the client, and it removes the roach through the master's `deleteRoach`, which the client
+watches: at that body's entry it sends `RoachConsumed` with where the last snapshot had the roach,
+and the host deletes its nearest roach within 2 m. Until the host has handled the ask its snapshots
+still list the roach, so the client leaves that entry out while the host's count is unchanged, for
+8 snapshots at most; a refused ask then brings the roach back with a rebuild
+(`coop/creatures/roach_consume`, `roach_drill` stomp) `[?]`. The snapshot carries
 each roach's rotation as well, since roaches walk walls and ceilings, and a client walks its copies
 to each snapshot frame by frame rather than setting them there (`coop/creatures/roach_glide`).
 
@@ -238,7 +254,10 @@ host's `[?]` (`coop/creatures/roach_sync`).
 
 There are two robots. The regular one, the kerfus, is a corded prop with three radial actions: its
 brain runs on the host alone, a client shows the host's state and drive, its verbs are asked of the
-host, and one a client turns on follows that client (`coop/creatures/kerfus_lanes`). The upgraded
+host, and one a client turns on follows that client (`coop/creatures/kerfus_lanes`). The Kerfus haunting is the
+host's too: a client's `kerfusPossessor_C` runs neither `possssss` (its timer's roll, which possesses every Kerfus and
+may dig a murderfur) nor `manualSpawnMurderfur` (`coop/world/spawn_authority`; drill `coop/dev/possessor_drill`, red
+`possessor_rows_off`). No lane carries the host's murderfur, buried or walking, so a client does not see it. The upgraded
 one, the kerfur Omega, is a character with ten actions and is what follows.
 
 The kerfus rolls on a wheel that is an actor of its own (`prop_kerfurWheel_C`, spawned by its `wheel` child-actor slot),
@@ -375,7 +394,7 @@ pat and the join is the drill's, `kdress_drill`; the forged asks and pats are `h
 
 | State | Owner | Shape |
 |---|---|---|
-| a shared-world character: existence, pose, death | the host | an interceptor on the spawn, a pose batch, a destroy broadcast; the client's spawns are cancelled |
+| a shared-world character: existence, pose, death | the host | a catch on the spawn, a pose batch, a destroy broadcast; a client's own births are refused (`creature_births`) |
 | a stalker creature | the peer it rolled for | native on the owner, a display mirror elsewhere |
 | the killer wisp's kill | the host detects, the victim dies | a grab message to the victim, the tear to all |
 | the black orb's encounter and verdict | the host | its begin to all, a caught player's death to that player; the orb destroyed either way |
@@ -394,7 +413,7 @@ pat and the join is the drill's, `kdress_drill`; the forged asks and pats are `h
 | `EntityPose` (stream) | the host to all | a pose batch of the characters that move, fair-share rotated; one at rest goes for a tenth of each second (`npc_pose_rest`) |
 | `NpcMontage` | the host to all | a creature's montage start: its element, the mesh component, the montage, its section, rate and position |
 | `OwnerEntitySpawn`, `OwnerEntityPose`, `OwnerEntityDestroy` | the owner to all | a stalker's birth, pose and death |
-| `WispGrab`, `WispTear` | the host to the victim; the host to all | the grab and its delay; the tear to play on the mirror |
+| `WispGrab`, `WispTear`, `WispTouch`, `WispTouchAnswer` | the host to the victim; `WispTear` to all; the answer to the host | the grab and its delay; the tear to play on the mirror; a touching wisp's eid; whether its scene began |
 | `OrbEvent` | the host to all; the host to the toucher | the orb's id and its encounter's begin; the orb's id and that it caught this player |
 | `RoachState`, `RoachConsumed` | the host to all; a client to the host | a page of the infestation; a stomped or eaten roach |
 | `KerfurConvertRequest`, `KerfurConvert` | a client to the host; the host to all | a turn-on or turn-off to perform; the form transition with both ids, the form, the class and the pose |
@@ -428,19 +447,19 @@ the joiner at its ready edge.
 | A walking mannequin freezes while any player watches it, or with the host's `world.walker_any_gaze` off only while the player it hunts does `[V]` (the walker drill's step 9, three players). It goes for the nearest player within its range and keeps that player until it is lost (the player left, died, the host included, or is beyond the range), and the host's walker lands the hit, which runs on the victim's machine with its sound: the host refuses its own 2D copy of a hit on a peer. Its anger does not cross: a copy holds the host's `looking`, which reads false while the walker is angry | `[V]` `prop_wMannequin_C`'s tick and `timer_damage`; `coop/player/player_damage` (the hit relay and the sound hush), `coop/creatures/walker_target` (its target, and the walker served as that player: `coop/creatures/served_player`), `coop/creatures/walker_state_host`, `coop/creatures/walker_gaze_host` |
 | A dirt hole's own end is each viewer's: past 10 minutes, one its viewer has not had on screen in the last second and is not within 50 m of goes for that viewer, and a client's copy can go while the host's stands. No hole's end crosses: each peer's copy ends by its own viewer, the host's included | `[V]` `susDirtHole_C`'s begin play; `coop/world/ambient_fixture_sync` |
 | A client's sus hole roll can be lost: the host judges the point (100 to 500 m from the player's body, on grass by its own trace, at most 4 of that player's holes standing, a burst of 2 then one in 300 s) and a refusal costs that roll, the next being 300 to 600 s away. A drone's camera can be far from the body, so its roll is refused | `[?]` `coop/world/sus_hole_intent` |
-| A deer's dissolve is each viewer's: one a client walked up to is gone for that client and stands on the host until the host comes near. A walking tree halts and wanders by the host's view alone, so a client can watch one move | `[V]` `deer_C` and `walkingTree_C` read local player and render state; the deer mirror keeps its actor tick (`coop/creatures/npc_mirror`) and its pose drive refreshes the floor that tick reads `[?]` |
+| A deer's dissolve is each viewer's: one a client walked up to is gone for that client and stands on the host until the host comes near. A walking tree halts and wanders by the host's view alone, so a client can watch one move | `[V]` `deer_C` and `walkingTree_C` read local player and render state; the deer mirror keeps its actor tick (`coop/creatures/npc_mirror_families`) and its pose drive refreshes the floor that tick reads `[?]` |
 | The host's own camera coming near a deer ends it on the host, and that end crosses as any NPC end: the deer is gone for every peer, however far from the host | `[I]` read from the deer's tick and the NPC end lane; no run measured it (the drill ends a deer on the host with a direct dissolve, not by the host's camera) |
 
 ## Code map
 
 | Concept | Files |
 |---|---|
-| host-owned characters | `coop/creatures/npc_sync`, `coop/creatures/npc_mirror`, `coop/creatures/npc_world_enum`, `coop/creatures/npc_adoption`, `coop/creatures/npc_pose_host.cpp`, `coop/creatures/npc_pose_drive.cpp` |
+| host-owned characters | `coop/creatures/npc_sync`, `coop/creatures/creature_class`, `coop/creatures/creature_births`, `coop/cheats/creature_press`, `coop/creatures/npc_mirror`, `coop/creatures/npc_world_enum`, `coop/creatures/npc_adoption`, `coop/creatures/npc_pose_host.cpp`, `coop/creatures/npc_pose_drive.cpp` |
 | the engine wrappers | `ue_wrap/actors/kerfur`, `ue_wrap/actors/wisp` |
 | per-peer creatures | `coop/creatures/owner_entity_sync` |
 | the killer wisp | `coop/creatures/wisp_attack_sync`, `coop/creatures/wisp_grab_hold`, `coop/creatures/wisp_tear_mirror` |
-| the black orb | `coop/creatures/orb_authority`, `coop/player/puppet_identity` (its touch row); `harness/autotest/autotest_orb.cpp` (`orb_drill`) |
-| roaches | `coop/creatures/roach_sync` |
+| the black orb | `coop/creatures/orb_authority`, `coop/player/puppet_identity` (its touch row); `harness/autotest/autotest_orb.cpp` (`orb_drill` `1`), `harness/autotest/autotest_orb_leave.cpp` (`orb_drill` `leave`) |
+| roaches | `coop/creatures/roach_sync`, `roach_glide`, `roach_consume` |
 | zombies and Halloween | `coop/creatures/zombie_sync`, `coop/world/halloween_sync` |
 | the hunters | `coop/creatures/hunt_target`, `coop/creatures/served_player`, `coop/creatures/erie_hunt_sync` |
 | the murderfur | `coop/creatures/murderfur_sync`, `coop/world/spawn_authority`; `coop/dev/entity_probe` (`gaps`) |
@@ -448,4 +467,4 @@ the joiner at its ready edge.
 | the kerfur | `coop/creatures/kerfur_entity`, `coop/creatures/kerfur_convert` with its host and client halves, `coop/creatures/kerfur_form_assembler`, `coop/creatures/kerfur_command`, `coop/creatures/kerfur_command_seat`, `coop/creatures/kerfur_command_answer`, `coop/creatures/kerfur_command_wire`, `coop/creatures/kerfur_disc_carry`, `coop/creatures/kerfur_prop_adoption`, `coop/creatures/kerfur_reconcile`, `coop/creatures/served_player`, `coop/creatures/kerfur_dress_sync` with `ue_wrap/actors/kerfur_dress`, `coop/creatures/kerfur_color_sync` |
 | the dingus | `coop/props/dingus_sync` with `dingus_judge`; `ue_wrap/actors/dingus` |
 | the kerfus | `coop/creatures/kerfus_lanes` with `kerfus_brain`, `kerfus_state`, `kerfus_intent` and `kerfus_follow`; `ue_wrap/actors/kerfus` |
-| tests | `harness/autotest/autotest_kwisp_probe.cpp`, `harness/autotest/autotest_wisplane.cpp`, `coop/dev/kerfur_convert_drill` (a client turns a kerfur off and on beside a disc of its own), `coop/dev/kerfur_serve_drill` (a client's commands to the Omega run for that client), `coop/dev/kerfus_drill` (a kerfus a client turns on follows it), `coop/dev/kdress_drill` (an Omega's outfit and pat: put-on, take-off, pat, born and join) and `coop/dev/hostile_drill_kdress` (forged Omega outfit asks and pats) |
+| tests | `harness/autotest/autotest_kwisp_probe.cpp`, `harness/autotest/autotest_wisplane.cpp`, `coop/dev/wisp_drill` (the coloured wisps' copies and touches, both peers, `wisp_drill`), `coop/dev/kerfur_convert_drill` (a client turns a kerfur off and on beside a disc of its own), `coop/dev/kerfur_serve_drill` (a client's commands to the Omega run for that client), `coop/dev/kerfus_drill` (a kerfus a client turns on follows it), `coop/dev/kdress_drill` (an Omega's outfit and pat: put-on, take-off, pat, born and join), `coop/dev/hostile_drill_kdress` (forged Omega outfit asks and pats) and `coop/dev/births_drill` (who bears a creature, on the host and on a guest, both peers, `births_drill`) |

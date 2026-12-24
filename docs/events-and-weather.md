@@ -5,8 +5,7 @@
 The shared world's own progression: the clock and the sky, the weather, the ambient spawners
 and who is allowed to roll them, the story and scheduled events and how a client sees one fire,
 the actors an event flies in, the walking pyramid, the base alarm, the emails and the daily
-task. The rule under all of it: shared-world randomness is rolled once, on the host, and a
-client never rolls a shared outcome.
+task. The rule under all of it: shared-world randomness is rolled once, on the host, and a client never rolls a shared outcome.
 
 ## How it works
 
@@ -120,8 +119,7 @@ through the character, world-actor and prop mirrors. A spawner anchored to the p
 others as keyed props, and a client's stay its own. The remaining randomness is closed shape by shape:
 a mirror where the host owns the roll and the state, an intent where a client's action makes
 the host roll (a shop delivery time, a signal catch, a device claim), and a shared seed where
-the game already uses a seeded stream. Cosmetic-local randomness (view bob, flicker, exhaust)
-is left alone.
+the game already uses a seeded stream. Cosmetic-local randomness (view bob, flicker, exhaust) is left alone.
 
 The gamemode's night roll is the host's. It is a one-shot timer, re-armed every two to five minutes, that in a
 night from the fourth day rolls a three-percent chance of a visitor: a Geom Octa four times in ten, else a night
@@ -150,7 +148,7 @@ and the one eventer call it runs is the replay's own. A replay is skipped when t
 passed list already carries the row, unless the host says the event is in flight; one whose world
 or eventer is not up yet waits and is retried each second. A special fired before a peer joins is
 not replayed to it: a scare box armed earlier stays unarmed on the joiner, and a decal it spawned
-reaches the joiner only if a lane carries it. The developer menu's event trigger dispatches through the same host path, so a
+reaches the joiner only if a lane carries it. The Tools window's Events tab runs an event through the same host path, so a
 forced event broadcasts like a scheduled one. It refuses running clients, including a join in
 progress, and a queued trigger is bound to the submitting session's start serial and world
 generation, so restarting the same session object cannot carry an old request into the next run.
@@ -187,8 +185,7 @@ that carries scale and a class-interpreted birth blob (a coin is born with the p
 material comes from), a destroy broadcast, and a dead-retire in the host's pose walk for the
 actors that destroy themselves at an event's end. A spawner that runs inside a Blueprint (the
 pyramid's, the jellyfish path's) is caught at the native function seam and gated by the spawning
-class. A mirror stops whatever its class simulates with (the coin's sphere, the jellyfish's
-capsule), so the pose drive alone moves it `[V]`. A heading
+class. A mirror stops whatever its class simulates with (the coin's sphere, the jellyfish's capsule), so the pose drive alone moves it `[V]`. A heading
 that lives outside the actor's rotation streams as an auxiliary yaw.
 
 The walking pyramid rides those rails for its spawn, pose and despawn, the creature lane for
@@ -207,8 +204,7 @@ the one the graph acts on, and sends one EventCue (id 102); the client plays all
 the timeline's events at the times and with the volume and pitch its own tracks give, read from the mirror's
 timeline, and the swing through the engine's own transform math, so the vent stops where the host's does
 (`coop/world/vent_crawler_sync`) `[V]` (`harness/autotest/autotest_vent_crawler.cpp`: a client a minute past its join
-starts the crawl with its own player; its door closes and loses its power, 23 sounds and the burst play, and the
-doors, keypads and vent end as the host's).
+starts the crawl with its own player; its door closes and loses its power, 23 sounds and the burst play, and the doors, keypads and vent end as the host's).
 
 The Ariral ship that shows outside the signal lab on day 13 (the arirShip event) is not one of them either:
 `arirShipAppear_C` is placed in the level, 270 m out, and the arirShip event's box runs its `appear(true)`, which fades
@@ -238,8 +234,7 @@ after the host's picnic was cleared. An arrow now crosses by its place on the fi
 end crosses with it: a client binds a loaded arrow that stands where the host's does, spawns a copy only when none is, and
 the joiner's census-end ends the loaded arrows nothing named (`coop/world/ambient_fixture_sync`). Each copy fades for its
 own player. `[V]` (`coop/dev/week2_drill`, arm `ships`, with the rig save's leftover arrows cleared first: the host's
-picnic took every peer from 0 arrows to 2, a joiner after it had the same 2, and the clearing took all three to 0;
-before, a client saw none of the picnic's.)
+picnic took every peer from 0 arrows to 2, a joiner after it had the same 2, and the clearing took all three to 0; before, a client saw none of the picnic's.)
 
 The ship beside the radio tower's top from day 20 is another: `arirShip_tower_C` is placed there, and its begin play
 loops every 5 s. A shown ship fades out (its fade's end leaves a `ufoDreamer_C` and ends it), and a hidden one fades in on
@@ -249,8 +244,7 @@ own copies of the props. The ship is the host's (`coop/world/arir_tower_ship_syn
 changes the ship (`EventCue` 106), and to a joiner while it is up, and every 5 s it rolls the game's own odds for each
 client's player in the box who is not looking at it; a client's own `appear` is refused, and the host's runs on its copy.
 `[V]` (`coop/dev/week3_drill`, arm `tower`, red `week3_red=tower_open`: with slot 1's player in the box, the host's roll
-showed the ship on all three peers and took it away from all three, and slot 1's own `appear` was refused; before, slot
-1's own showed on slot 1 alone.)
+showed the ship on all three peers and took it away from all three, and slot 1's own `appear` was refused; before, slot 1's own showed on slot 1 alone.)
 
 The eventer's salt pile, oil stains and jumping alien, and the Easter bunny, are in `docs/events-more.md`.
 
@@ -319,6 +313,12 @@ host has none (116: the host's saucers, sent to a joiner at its world-ready, the
 with the lane off, its mothership stood at alpha 0 and its saucers never showed; after, its mothership tracked the host's
 alpha, its UFO showed and flew, its saucers showed and blinked its lights, and the host's car reached it.)
 
+The Cookier (`cookier_C`, the eventer's `cookier` row) stands placed in the map and walks a path once, dropping
+cookies. The game hides the whole actor and never shows it, so nobody sees it walk, in single player either. The eventer runs
+on the host alone, so a client had the cookies without the steps. The host's Cookier is on the world-actor lane while it
+walks (`coop/world/cookier_sync`): a client's copy, a joiner's too, goes the host's path with its steps, and ends with the walk. The save keeps a walk in progress and its load runs it on, so a mid-walk joiner's own
+Cookier walked too, its cookies its own; a client's own run is refused. `[V]` (`coop/dev/cookier_drill`; red `cookier_red=walk`: no Cookier on a client).
+
 ### The basement fridge and the skeleton chair
 
 The basement fridge (`fridgeGlow_C`) rolls its own knocks on each machine: past day 14 its `timer_3knock` may run
@@ -373,8 +373,7 @@ point (that is how an event lights it) or by the joke food, and stopped only fro
 panel. The verb is idempotent and invisible, so both peers poll the active flag once a second:
 the host broadcasts a transition, and a client that transitions first (its own sweep tripped,
 its player pressed stop) sends its transition for the host to canonicalise
-(`coop/world/alarm_sync`). The radar terminal's own beeps are per-viewer by design and have no
-lane.
+(`coop/world/alarm_sync`). The radar terminal's own beeps are per-viewer by design and have no lane.
 
 ### The basement flood
 
@@ -481,8 +480,7 @@ harvest, so the yield is the host's births on every peer and the plant's end rea
 the harvester's inventory, and a discard or a tree's no-op changes only the plant: those still run on the client and reach
 the host as edits. `[V]` on the rig (`harness/autotest/autotest_farm_harvest.cpp`): each list_farmPlants row planted ripe
 and taken by each peer; a client's crop yield is seen on the host as the harvester counted it. A harvest's sound is the harvester's own game's, and every
-other peer plays the plant's own `harvestSound`: a bush's berries going to none, or a grown plant whose harvest takes it whole
-ending. Tests:
+other peer plays the plant's own `harvestSound`: a bush's berries going to none, or a grown plant whose harvest takes it whole ending. Tests:
 `harness/autotest/autotest_plant_state.cpp`, `harness/autotest/autotest_farm_harvest.cpp`.
 
 ## Who owns what
@@ -594,6 +592,8 @@ bit and the flood's level are sent to the joiner at its ready edge, and the host
 | the Hole Repair | `coop/world/hole_sync`, `coop/world/spawn_authority`; `docs/npcs-and-kerfur.md`; `coop/dev/week6_drill` |
 | the warning obelisk, the garage box | `coop/world/obelisk_sync`, `coop/world/event_box_authority`; `coop/dev/week4_drill` |
 | the radio tower's ship, the lantern prank | `coop/world/arir_tower_ship_sync`; `coop/props/prop_act_host`, `coop/props/prop_act_request`, `coop/creatures/npc_world_enum`; `coop/dev/week3_drill` |
+| the Cookier | `coop/world/cookier_sync` |
+| sounds played at a place | `coop/world/sound_relay`, `coop/world/sound_catalog`, `coop/world/sound_judge`, `ue_wrap/world/physsound_table`, `ue_wrap/core/object_path`; `coop/dev/sound_drill` |
 | a host-only event's count | `coop/world/host_event_presence` (fed by `coop/world/event_active_sync`) |
 | the Ariral's float | `coop/world/agrav_sync`, `ue_wrap/engine/engine_physics` (the gravity switch); `coop/dev/event_probe` |
 | sounds played at a place | `coop/world/sound_relay`, `coop/world/sound_catalog`, `coop/world/sound_judge`, `ue_wrap/world/physsound_table`, `ue_wrap/core/object_path`; `coop/dev/sound_drill`, `coop/dev/cleansound_drill` |

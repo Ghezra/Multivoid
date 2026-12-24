@@ -84,9 +84,10 @@ bool HandleCargoLiftEvent(net::Session& session,
 bool HandleRequesterFeedbackEvent(net::Session& session,
                                   const net::Session::ReliableMessage& msg);
 
-// Cheat family: a player's cheat request and the host's answer. CheatRequest checks role()==Host and a client sender
-// slot here and hands the request to the host's judge (coop/cheats/cheat_request); CheatResult is the HOST->CLIENT
-// answer, dropped on the host and from any sender but slot 0.
+// Cheat family: a player's cheat request, the host's answer and the host's word to the others. CheatRequest checks
+// role()==Host and a client sender slot here and hands the request to the host's judge (coop/cheats/cheat_request);
+// CheatResult (the answer) and CheatNotice (another player's cheats, coop/cheats/cheat_told) are HOST->CLIENT, dropped
+// on the host and from any sender but slot 0.
 bool HandleCheatEvent(net::Session& session,
                       const net::Session::ReliableMessage& msg);
 
@@ -95,6 +96,12 @@ bool HandleCheatEvent(net::Session& session,
 // (coop/interactables/atv_part_intent); AtvSpawnAsk does the same for the spawn (coop/interactables/atv_spawn_ask).
 bool HandleAtvPartEvent(net::Session& session,
                         const net::Session::ReliableMessage& msg);
+
+// Wisp family: what a wisp does to a player. WispGrab and WispTear (the killer wisp, coop/creatures/wisp_tear_mirror)
+// and WispTouch (the coloured ones, coop/creatures/wisp_touch) come from the host alone; WispTouchAnswer checks
+// role()==Host and a client sender slot here.
+bool HandleWispEvent(net::Session& session,
+                     const net::Session::ReliableMessage& msg);
 
 // Kerfur-command family: a client's radial command for a kerfur and the host's answer to it. KerfurCommand checks
 // role()==Host and the sender slot here and hands the request to the host's lane (its short payload is counted in

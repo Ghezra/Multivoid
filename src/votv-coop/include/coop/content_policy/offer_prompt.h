@@ -3,7 +3,7 @@
 // through the change listener, reads it, shows it and posts the click back through PostAnswer, so the policy never names a UI
 // header.
 //
-// Threading: with no ImGui window left, everything runs on the game thread: Arm and Merge from the policy, Clear at the
+// Threading: everything runs on the game thread: Arm from the policy, Clear at the
 // session's end, Read and PostAnswer from the dialog; IsOpen is an atomic read, any thread. One mutex holds the snapshot and is
 // taken for a copy only. The change listener is told after the mutex is released, on the game thread: at once when the caller
 // is on it, posted to it otherwise.
@@ -26,14 +26,15 @@ struct Snapshot {
     std::string         hostKey;
     std::string         nick;
     uint64_t            token = 0;
+    uint32_t            upTo = 0;          // the mark of the lists shown (offer::Mark): a yes covers what they counted
+    bool                reopened = false;  // the button's window: its left button is Back and answers nothing
 };
 
 // Opens the window for `hostKey` / `nick` with the offered kinds as they stand now. Replaces a window already up. `token`
 // is the arming counter's value (it moves on at each Arm): a click is submitted with the token of the window it was made in.
-void Arm(uint64_t token, const std::string& hostKey, const std::string& nick, const offer::Entry* entries, size_t count);
-
-// A kind that first showed up while the window is open: added, the others kept.
-void Merge(const offer::Entry* entries, size_t count);
+// `reopened`: the Players page's button opened it (offer::Reopen). `upTo`: the mark of the lists the entries carry.
+void Arm(uint64_t token, const std::string& hostKey, const std::string& nick, const offer::Entry* entries, size_t count,
+         bool reopened = false, uint32_t upTo = 0);
 
 bool IsOpen();
 
@@ -43,7 +44,7 @@ bool Read(Snapshot& out);
 // Drops the window without an answer: the session ended. Lock-free.
 void Clear();
 
-// One listener, told after Arm, Merge and Clear that the model changed: the window shown follows it (IsOpen and Read say how).
+// One listener, told after Arm and Clear that the model changed: the window shown follows it (IsOpen and Read say how).
 // Null removes it.
 using ChangeListener = void (*)();
 void SetChangeListener(ChangeListener listener);
@@ -55,5 +56,8 @@ void SetAnswerObserver(AnswerObserver observer);
 // The click, from the dialog: closes the window, then hands `choices` to offer::SubmitAnswer with the snapshot the window was
 // built from. The listener is not told: the dialog that answered is already shut.
 void PostAnswer(const Snapshot& snap, const server_memory::Answer (&choices)[kKindCount], bool remember);
+
+// Back on a reopened window: closes it with no answer (offer::LeaveReopened). The listener is not told, as above.
+void Leave(const Snapshot& snap);
 
 }  // namespace coop::content_policy::offer_prompt

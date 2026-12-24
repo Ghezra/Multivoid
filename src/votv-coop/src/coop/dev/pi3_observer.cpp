@@ -47,16 +47,7 @@ UE_FACT_FN(kRowPi3AddToViewport, "dev.pi3_drill", L"UserWidget", L"AddToViewport
 UE_FACT_FN(kRowPi3Spawn, "dev.pi3_drill", L"GameplayStatics", L"BeginDeferredActorSpawnFromClass", Declared);
 UE_FACT_FN(kRowPi3Finish, "dev.pi3_drill", L"GameplayStatics", L"FinishSpawningActor", Declared);
 
-// The six row stubs of PI-2b's names (rows 1-5 and 11), watched here under this file's own tags.
-UE_FACT_FN(kRowPi3ContactWispW, "dev.pi3_drill", L"wisp_w_C",
-           L"BndEvt__wisp_red_Sphere_K2Node_ComponentBoundEvent_0_ComponentBeginOverlapSignature__DelegateSignature",
-           Declared);
-UE_FACT_FN(kRowPi3ContactWispO, "dev.pi3_drill", L"wisp_o_C",
-           L"BndEvt__wisp_p_Sphere1_K2Node_ComponentBoundEvent_3_ComponentBeginOverlapSignature__DelegateSignature",
-           Declared);
-UE_FACT_FN(kRowPi3ContactWispP, "dev.pi3_drill", L"wisp_p_C",
-           L"BndEvt__wisp_p_Sphere1_K2Node_ComponentBoundEvent_3_ComponentBeginOverlapSignature__DelegateSignature",
-           Declared);
+// The stubs of the classes the arms spawn, watched here under this file's own tags.
 UE_FACT_FN(kRowPi3ContactKelura, "dev.pi3_drill", L"kelura_C",
            L"BndEvt__kelura_Sphere_K2Node_ComponentBoundEvent_0_ComponentBeginOverlapSignature__DelegateSignature",
            Declared);
@@ -90,9 +81,8 @@ const ue_wrap::facts::Function* const kScripts[kScriptVerbs] = {
 };
 constexpr int kTagVerb = 0x50493300;  // 'PI3' and the verb
 
-constexpr int kContactCount = 6;
+constexpr int kContactCount = 3;
 const ue_wrap::facts::Function* const kContacts[kContactCount] = {
-    &kRowPi3ContactWispW, &kRowPi3ContactWispO, &kRowPi3ContactWispP,
     &kRowPi3ContactKelura, &kRowPi3ContactOrborb, &kRowPi3ContactGrunt,
 };
 constexpr int kTagContact = 0x50493400;  // 'PI3' and the contact
@@ -171,7 +161,7 @@ constexpr uint64_t kHookRetryMs = 500;
 
 // Each contact stub's OtherActor parameter, found by name at its first call; -1 when the stub has none.
 constexpr int32_t kUnread = INT32_MIN;
-int32_t g_actorOff[kContactCount] = {kUnread, kUnread, kUnread, kUnread, kUnread, kUnread};
+int32_t g_actorOff[kContactCount] = {kUnread, kUnread, kUnread};
 
 uint64_t Now() { return ::GetTickCount64(); }
 
@@ -452,6 +442,7 @@ bool TakeChanged() {
 int PuppetContacts() { return g_puppetContacts; }
 
 int OwnContacts() { return g_ownContacts; }
+
 
 int Births() { return g_rec[kBirth].count; }
 

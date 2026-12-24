@@ -3,6 +3,7 @@
 #include "coop/dev/spawn_npc.h"
 
 #include "coop/dev/dev_gate.h"
+#include "coop/cheats/world_cheats.h"
 #include "coop/config/config.h"
 #include "coop/creatures/npc_sync.h"
 #include "coop/player/players_registry.h"
@@ -31,12 +32,12 @@ namespace E  = ue_wrap::engine;
 namespace {
 
 // Spawn an allowlisted NPC at `xform` via BeginDeferredActorSpawnFromClass +
-// FinishSpawningActor. The spawn goes through the very UFunction npc_sync's interceptor
-// hooks, so on the HOST the interceptor runs the full sync path (AllocAndInstall an Npc
-// Element + broadcast EntitySpawn + let the spawn proceed) and connected clients
-// materialize a mirror. This is the ONLY programmatic NPC-spawn trigger (VOTV NPCs spawn
-// only from purchase/scripted events). Game thread only. The spawn refs come from
-// npc_sync::GetDevSpawnRefs.
+// FinishSpawningActor. The spawn goes through the very UFunction the birth catch patches,
+// so on the HOST the creature is enrolled at the next pump's drain (an Npc Element and an
+// EntitySpawn broadcast) and connected clients materialize a mirror. A caller that needs the
+// element in the same call drains after it (npc_world_enum::DrainPendingExSpawns). This is
+// the ONLY programmatic NPC-spawn trigger (VOTV NPCs spawn only from purchase/scripted
+// events). Game thread only. The spawn refs come from npc_sync::GetDevSpawnRefs.
 void* SpawnNpcAt(const wchar_t* className, const ue_wrap::FTransform& xform) {
     using ue_wrap::ParamFrame;
     using ue_wrap::Call;
@@ -68,9 +69,7 @@ void* SpawnNpcAt(const wchar_t* className, const ue_wrap::FTransform& xform) {
         begin.SetRaw(L"SpawnTransform", &xform, sizeof(xform));
         begin.Set<uint8_t>(L"CollisionHandlingOverride", kAlwaysSpawn);
         begin.Set<void*>(L"Owner", nullptr);
-        // Dispatches through ProcessEvent -> npc_sync's NpcSuppress_Interceptor.
-        // HOST: allocs the Npc Element (AllocAndInstall) + broadcasts EntitySpawn +
-        // returns false (lets the spawn proceed). (Dev spawns are host-side.)
+        // The birth catch queues the new creature as this returns. (Dev spawns are host-side.)
         if (!Call(refs.gsCdo, begin)) {
             UE_LOGE("spawn_npc: BeginDeferred call failed for '%ls'", className);
             return nullptr;
@@ -161,8 +160,12 @@ void SpawnNpcOnFirstClient(const wchar_t* className) {
 void PostSpawnKerfur() {
     // Strict client lockout: a client-side spawn is LOCAL-ONLY (host-auth NPC
     // pipeline never registers it) -- a ghost entity + a cheat (coop::dev_gate).
-    // Gating here covers both entries: the F1 menu button and the autonomous
+    // Gating here covers both entries: the Tools window's button and the autonomous
     // file trigger.
+    if (!coop::cheats::world_cheats::On()) {
+        coop::cheats::world_cheats::Refuse("the creature spawn");
+        return;
+    }
     if (!coop::dev_gate::Allowed()) {
         UE_LOGW("spawn_npc: REFUSED -- dev features are disabled while connected as a client");
         return;
@@ -173,14 +176,16 @@ void PostSpawnKerfur() {
 }
 
 // Generic dev test-spawn of an allowlisted class in front of the host player.
-// THE reliable way to test a new npc_sync allowlist entry: F1 EVENTS are a poor
-// test (wisps only arms an overlap box; ventCrawler's eventer spawn uses
-// EX_CallMath -> bypasses our ProcessEvent interceptor + lands ~10 m away in a
-// vent). This Call->reflection::CallFunction->ProcessEvent path re-enters the
-// SAME detoured pointer, so NpcSuppress_Interceptor fires and the host broadcasts
-// EntitySpawn -> the client mirrors it. Client-locked (dev_gate); game thread.
+// THE reliable way to test a new npc_sync allowlist entry: the game's EVENTS are a poor
+// test (wisps only arms an overlap box; ventCrawler's eventer spawn lands ~10 m away
+// in a vent). This spawn is caught like any birth: the drain broadcasts EntitySpawn
+// and the client mirrors it. Client-locked (dev_gate); game thread.
 // className is a static string-literal constant (sdk_profile) -> safe to capture.
 void PostSpawnClass(const wchar_t* className) {
+    if (!coop::cheats::world_cheats::On()) {
+        coop::cheats::world_cheats::Refuse("the creature spawn");
+        return;
+    }
     if (!coop::dev_gate::Allowed()) {
         UE_LOGW("spawn_npc: REFUSED -- dev features are disabled while connected as a client");
         return;
@@ -189,8 +194,8 @@ void PostSpawnClass(const wchar_t* className) {
 }
 
 // Trigger-FILE watcher (autonomous path only). mp.py creates the file once all
-// peers are connected; we spawn + delete it (re-create to spawn again). The
-// hands-on path is the dev menu's SpawnKerfurOmega button -- no key polling here.
+// peers are connected; we spawn + delete it (re-create to spawn again). No key
+// polling here.
 DWORD WINAPI FileTriggerThread(LPVOID) {
     wchar_t triggerPath[512] = {};
     ::GetEnvironmentVariableW(L"VOTVCOOP_SPAWN_TRIGGER", triggerPath, 512);
@@ -212,6 +217,7 @@ DWORD WINAPI FileTriggerThread(LPVOID) {
 
 }  // namespace
 
+// A drill's door alone, so net.cheats is not asked here: no player path calls it.
 void* SpawnAt(const wchar_t* className, const ue_wrap::FVector& at) {
     ue_wrap::FTransform xform{};
     xform.TX = at.X;
@@ -225,15 +231,19 @@ void SpawnKillerWisp()  { PostSpawnClass(P::name::NpcClass_KillerWisp); }
 void SpawnVentCrawler() { PostSpawnClass(P::name::NpcClass_VentCrawler); }
 void SpawnGeomOcta()    { PostSpawnClass(P::name::NpcClass_GeomOcta); }
 // OWNER-ENTITY test: eyer_C is NOT in the npc allowlist by design -- the
-// interceptor passes the spawn through and owner_entity_sync's own BeginDeferred
+// birth catch leaves it out and owner_entity_sync's own BeginDeferred
 // POST observer catches it as a LOCALLY-OWNED entity + announces it to peers
-// (the per-peer-owned + cross-peer-visible lane). Spawning it here is the F1
+// (the per-peer-owned + cross-peer-visible lane). Spawning it here is the
 // end-to-end test of that lane.
 void SpawnEyer()        { PostSpawnClass(L"eyer_C"); }
 
 void SpawnKillerWispOnClient() {
     // Killer Wisp cross-peer-kill test: spawn the wisp ON the first client puppet so it
     // grabs the PUPPET (routes the kill to that client) rather than the host. Host-side only.
+    if (!coop::cheats::world_cheats::On()) {
+        coop::cheats::world_cheats::Refuse("the killer wisp on a client");
+        return;
+    }
     if (!coop::dev_gate::Allowed()) {
         UE_LOGW("spawn_npc: REFUSED -- dev features are disabled while connected as a client");
         return;
@@ -247,7 +257,7 @@ void Init() {
         (::GetEnvironmentVariableW(L"VOTVCOOP_SPAWN_TRIGGER", probe, 8) > 0);
     if (!wantWatch) {
         UE_LOGI("spawn_npc: file watcher off (no VOTVCOOP_SPAWN_TRIGGER) -- "
-                "spawn via the F1 menu (Host tools > Entities)");
+                "spawn via the Tools window (Creatures)");
         return;
     }
     if (!::coop::config::MasterEnabled()) {

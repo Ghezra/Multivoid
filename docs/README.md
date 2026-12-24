@@ -80,10 +80,10 @@ messages, the late-join answer, the known limits with their evidence, and the co
 | [kitchen-and-media.md](kitchen-and-media.md) | The microwave, the mini oven and the grill, the placed radios and TVs, the ATV's radio, and the 3D printer and what it prints |
 | [base-computer.md](base-computer.md) | The base laptop and the economy: the balance, upgrades, the laptop's tab and inbox, shop orders, the coin gun, the floppy slot |
 | [vehicles.md](vehicles.md) | The ATV: a mirror that runs the vehicle's physics natively and is steered, the two authority predicates, the condition that travels |
-| [ui.md](ui.md) | The native screens, the F1 overlay, the HUD, and the game's notifications |
+| [ui.md](ui.md) | The native screens, the Tools window, the HUD, and the game's notifications |
 | [send-path.md](send-path.md) | How fast each connection is paced, measured rather than configured; who may fill a send buffer, and where a held-back send waits |
 | [master-server.md](master-server.md) | The lobby list, the join brokering, the signaling relay and TURN, self-hosting |
-| [voice-and-chat.md](voice-and-chat.md) | Host-authored chat and its history, proximity voice over the same connection |
+| [voice-and-chat.md](voice-and-chat.md) | Host-authored chat and its history, pings, proximity voice over the same connection |
 
 And the two maps:
 

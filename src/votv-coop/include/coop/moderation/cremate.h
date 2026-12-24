@@ -5,8 +5,9 @@
 // cremator's burn volume taking the player's puppet in is the landing; the host then shuts the door and, when the
 // machine is idle, pulls its lever. The machine kills the player on the player's own screen, the host reads that death
 // off the pose stream and ends the player's session with the Cremated end reason, but only for a death the player's
-// burning bit had announced first. What happens is told to the caller and to the other admins as plain lines. This file
-// reaches the commands layer only through the reply and log functions it is handed. Game thread throughout.
+// burning bit had announced first. The caller's right is asked again before the lever and before the kick. What happens
+// is told to the caller and to the other admins as plain lines. This file reaches the commands layer only through the
+// functions it is handed: the reply, the log, and the order's stillMay. Game thread throughout.
 
 #pragma once
 
@@ -41,6 +42,9 @@ struct Order {
     ReplySeat              caller;      // told every outcome
     std::vector<ReplySeat> told;        // the other admins, told the same outcome lines
     coop::permissions::Action kickRecord;  // written to the action log when the trip ends in the kick
+    // Whether the caller may still do this. Asked where the trip acts, never per tick: before the machine is started
+    // and before the kick. Null answers no: a trip nobody vouches for ends without the fire.
+    bool (*stillMay)(const ReplySeat& caller) = nullptr;
 };
 
 // Started: the trip is under way. The rest refuse and do nothing. NoSession: no running hosted session. Gone: the
@@ -53,21 +57,27 @@ enum class Result : uint8_t {
     Started, NoSession, Gone, NotAlive, Busy, NoCremator, CrematorBusy, NotWatched, DoorStuck, NotSent
 };
 
-// Sends `order.target` to the nearest cremator. `reply` carries every later line; `log` receives `order.kickRecord`
-// when the trip ends in the kick (null records nothing).
-Result Start(const Order& order, ReplyFn reply, LogFn log);
+// Who holds the cremator a CrematorBusy refusal found taken, and whether that trip's target has landed in it.
+struct Holder {
+    std::string nick;
+    bool        landed = false;
+};
 
-// Takes the session the order is sent through and registers the listeners (the pose receive's life edge and fresh pose,
-// the burn volume's begin-overlap, the host's lever run), once per session start. Game thread.
-void Install(coop::net::Session* session);
+// Sends `order.target` to the nearest cremator. `reply` carries every later line; `log` receives `order.kickRecord`
+// when the trip ends in the kick (null records nothing). `holder` is filled with CrematorBusy, when given.
+Result Start(const Order& order, ReplyFn reply, LogFn log, Holder* holder = nullptr);
+
+// Registers the listeners (the pose receive's life edge and fresh pose, the burn volume's begin-overlap, the host's
+// lever run), once per session start. Game thread.
+void Install();
 
 // Retries the begin-overlap watch until it is registered, ends a trip whose cremator is gone, then drains what the
 // listeners recorded and moves each trip. Game thread, once per pump tick.
 void Tick();
 
 // The slot's occupant left: its trip ends ("left before the end"), unless the session itself is ending, when it is
-// dropped without a line. A caller's departure changes nothing here: the trip goes on and the transport drops the lines
-// to its old seat.
+// dropped without a line. A caller's departure is not acted on here: the trip goes on until its next question to
+// stillMay, and the transport drops the lines to the old seat.
 void OnDisconnectSlot(int slot);
 
 // The session ended: every trip is dropped without a line.

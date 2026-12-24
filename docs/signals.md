@@ -234,7 +234,11 @@ DELETE, the deck's drive button and send, the refiner's upload, start and stop -
 machine and sent to the host, which replays it with the presser's puppet when what the button acts
 on matches its own desk; the profile stat it makes goes back to the presser, and its hints, glossary entry
 and sounds go back as `RequesterFeedback`
-(`coop/interactables/desk_verb_intent`, `coop/requester_feedback`). The refiner has one
+(`coop/interactables/desk_verb_intent`, `coop/requester_feedback`). Two signals' saves mint a visitor on the host, the TARDIS
+outside and a Duende on the base toilet; both are shown to every player, joiners included, and the TARDIS leaves everywhere
+once a player's body enters the host's sphere, a client's own sphere being refused (`coop/world/screen_visit_sync`,
+`EventCue` 166-168). `screen_visit_drill` mints the two itself, not by a desk save, and of the players sends only the guest
+in slot 1 into the sphere. `[?]` The refiner has one
 simulator, the host's machine: a client's own `comp_start`, its join's restore of a saved decode
 included, is refused, and a decode a client's start began is that client's, its completion gloss and
 processed signal sent to it. The host streams the refiner's state while decoding, on its edges and on
@@ -385,7 +389,7 @@ measured). Nine of the ten have a row on the laptop's panel, since no widget car
 | the eraser's delete | the host | a client's press as an intent; the host's press and wipe shown on every client's eraser |
 | the tape accrual | each peer, host-adjusted | a one-hertz re-snap |
 | the servers | the host | state driven into each box |
-| a SAT console command that rests on the world | the host, on the terminal it keeps for that console | the typed line up; each console's printed lines and busy state to every peer |
+| a SAT console command that rests on the world | the host, on the terminal it keeps for that console, with or without anyone joined | the typed line up; each console's printed lines and busy state to every peer |
 | the upgrade levels | the host's save, once | not mirrored |
 
 ## Wire messages

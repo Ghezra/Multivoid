@@ -5,9 +5,11 @@
 // receive-side inbox store (StoreVoiceFrame, net thread, called from HandleMessage's case) and
 // the game-thread batch drain (DrainVoiceFrames). A per-sender FIFO STREAM, not the newest-wins
 // pose model: every arrival queues, and ordering and loss live in the per-payload voice seq at
-// the jitter buffer (coop/voice/voice_playback). The inbox is per-slot fixed rings: no
-// net-thread heap alloc, per-sender overflow fairness. Mutex discipline: voiceInboxMutex_
-// only.
+// the jitter buffer (coop/voice/voice_playback). The inbox is per-slot fixed rings, with
+// per-sender overflow fairness. No net-thread heap alloc while nobody is muted; with somebody
+// muted the mute gate copies the sender's id for each frame (at most about 50 a second a
+// speaker), which is accepted. Mutex discipline: no two locks are held at once
+// (voiceInboxMutex_ here, the gate's own inside the hook).
 
 #include "coop/net/session.h"
 
@@ -23,10 +25,11 @@ namespace coop::net {
 
 bool Session::SendVoiceFrame(const VoiceFramePayload& frame) {
     if (frame.opusLen > kVoiceMaxOpusBytes) return false;
-    if (cfg_.role == Role::Host && voiceJam_.Drops(frame)) return false;   // the jam (coop/net/voice_jam)
-    if (cfg_.role == Role::Host && voiceJam_.DropsAway(0, frame)) return false;   // the host is in another level
-    const uint64_t awayMask = cfg_.role == Role::Host ? voiceJam_.AwayMaskFor(frame) : 0ull;
-    const int bodyLen = kVoiceFrameHeadBytes + frame.opusLen;
+    VoiceFramePayload out = frame;  // the host's own frame, as the radio rules (coop/net/radio_relay) let it go
+    if (cfg_.role == Role::Host && radioRelay_.Take(out) == RadioRelay::Pass::Drop) return false;
+    if (cfg_.role == Role::Host && radioRelay_.DropsAway(0, out)) return false;   // the host is in another level
+    const uint64_t awayMask = cfg_.role == Role::Host ? radioRelay_.AwayMaskFor(out) : 0ull;
+    const int bodyLen = kVoiceFrameHeadBytes + out.opusLen;
     const int total = static_cast<int>(sizeof(PacketHeader)) + bodyLen;
     const uint32_t seq = sendSeq_.fetch_add(1);
 
@@ -44,7 +47,7 @@ bool Session::SendVoiceFrame(const VoiceFramePayload& frame) {
         auto* buf = static_cast<uint8_t*>(msg->m_pData);
         auto* hdr = reinterpret_cast<PacketHeader*>(buf);
         WriteHeader(*hdr, MsgType::VoiceFrame, seq, ownEpoch_);
-        std::memcpy(buf + sizeof(PacketHeader), &frame, bodyLen);
+        std::memcpy(buf + sizeof(PacketHeader), &out, bodyLen);
         msg->m_conn = hConn;
         msg->m_nFlags = k_nSteamNetworkingSend_UnreliableNoDelay;
         int64 outMsgNum = 0;
@@ -76,10 +79,18 @@ void Session::StoreVoiceFrame(int routeSlot, int peerSlot, const void* data, int
     if (vm.frame.opusLen > kVoiceMaxOpusBytes ||
         kVoiceFrameHeadBytes + vm.frame.opusLen > bodyLen)
         return;  // truncated/poisoned datagram
-    if (cfg_.role == Role::Host && voiceJam_.Drops(vm.frame)) return;   // a jammed radio frame: neither stored nor relayed
-    if (cfg_.role == Role::Host && voiceJam_.DropsAway(peerSlot, vm.frame)) return;   // its speaker is in another level
+    // A muted player's frame is neither stored nor relayed, so the host does not hear it either. A stop marker,
+    // a frame with no audio bytes, passes so that a receiver ends a burst it began; the stop FLAG is the sender's
+    // word and does not count. MTA relays nothing of a voice-muted player, its end packet included (CGame.cpp:3934).
+    if (cfg_.role == Role::Host && hooks_.voiceMuted && hooks_.voiceMuted(*this, peerSlot, vm.frame.opusLen == 0))
+        return;
+    // The radio rules (coop/net/radio_relay): the flag cleared, a jammed radio frame neither stored nor relayed.
+    RadioRelay::Pass pass = RadioRelay::Pass::AsSent;
+    if (cfg_.role == Role::Host) pass = radioRelay_.Take(vm.frame);
+    if (pass == RadioRelay::Pass::Drop) return;
+    if (cfg_.role == Role::Host && radioRelay_.DropsAway(peerSlot, vm.frame)) return;   // its speaker is in another level
     // The host in another level hears no radio; the others still do.
-    if (!(cfg_.role == Role::Host && voiceJam_.Away(0) && (vm.frame.flags & kVoiceFlagRadio) != 0)) {
+    if (!(cfg_.role == Role::Host && radioRelay_.Away(0) && (vm.frame.flags & kVoiceFlagRadio) != 0)) {
         std::lock_guard<std::mutex> lk(voiceInboxMutex_);
         VoiceSlotRing& r = voiceRings_[routeSlot];
         if (r.tail - r.head >= static_cast<uint32_t>(kVoiceRingPerSlot))
@@ -89,9 +100,18 @@ void Session::StoreVoiceFrame(int routeSlot, int peerSlot, const void* data, int
     }
     // Host relay: every other client hears this speaker (receiver-side
     // attenuation silences out-of-range audio; see the MsgType doc).
-    if (cfg_.role == Role::Host) {
-        RelayUnreliableToOtherClients(peerSlot, data, len, voiceJam_.AwayMaskFor(vm.frame));
+    if (cfg_.role != Role::Host) return;
+    if (pass != RadioRelay::Pass::Cleared) {
+        RelayUnreliableToOtherClients(peerSlot, data, len, radioRelay_.AwayMaskFor(vm.frame));
+        return;
     }
+    // The flag was cleared, so the relayed datagram is rebuilt: the sender's header, then the checked head and audio of the parsed
+    // frame, never `len` bytes of the datagram as sent.
+    uint8_t cleared[sizeof(PacketHeader) + sizeof(VoiceFramePayload)];
+    const int clearedBody = kVoiceFrameHeadBytes + vm.frame.opusLen;
+    std::memcpy(cleared, data, sizeof(PacketHeader));
+    std::memcpy(cleared + sizeof(PacketHeader), &vm.frame, clearedBody);
+    RelayUnreliableToOtherClients(peerSlot, cleared, static_cast<int>(sizeof(PacketHeader)) + clearedBody);
 }
 
 int Session::DrainVoiceFrames(VoiceFrameMsg* out, int maxCount) {

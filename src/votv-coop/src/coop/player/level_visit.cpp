@@ -425,14 +425,22 @@ sg::Verdict OnEndPre(const sg::Call& call) {
     return sg::Verdict::Cancel;
 }
 
+QuitListener g_quitListener = nullptr;
+
+// A quit that goes on, its caller offered to the listener first.
+sg::Verdict LetQuit(void* sourceObject) {
+    if (g_quitListener) g_quitListener(sourceObject);
+    return sg::Verdict::Run;
+}
+
 sg::Verdict OnQuitGamePre(void* context, void* sourceObject, const uint8_t* parms) {
     void* worldContext = (parms && g_quitCtxOff >= 0) ? *reinterpret_cast<void* const*>(parms + g_quitCtxOff) : nullptr;
     // Outside a visit, a quit is a run-ending of the world itself: coop/player/run_end_travel judges it.
     if (g_phase == Phase::None)
         return coop::player::run_end_travel::RefuseQuit(worldContext ? worldContext : sourceObject, L"QuitGame")
-                   ? sg::Verdict::Cancel : sg::Verdict::Run;
+                   ? sg::Verdict::Cancel : LetQuit(sourceObject);
     if (!FromVisitedMap(sourceObject) && !FromVisitedMap(context) && !FromVisitedMap(worldContext))
-        return sg::Verdict::Run;
+        return LetQuit(sourceObject);
     if (g_hookCheckQuit) {
         g_hookCheckQuit = false;
         return sg::Verdict::Cancel;
@@ -668,6 +676,8 @@ void Install(coop::net::Session* session) {
         coop::puppet_events::AddPoseListener(&OnPose);
     }
 }
+
+void SetQuitListener(QuitListener listener) { g_quitListener = listener; }
 
 void OnPeerLeft(uint8_t slot) {
     if (slot < coop::players::kMaxPeers) g_below[slot] = false;

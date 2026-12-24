@@ -5,7 +5,7 @@
 // spawn refused the lifespan reaps it; the yellow-wisp ticker spawns at a navmesh random-walk point,
 // not around the player, and its product is host-mirrored, so the client must not run its own
 // spawner; the sky-wisp ticker spawns the sky wisps at absolute map coordinates, so the host rolls
-// and clients mirror through the source-gated catch and the variant allowlist; the roach master's
+// and clients mirror through the birth catch and the variant allowlist; the roach master's
 // summon and its three looping timer entries fire independently of its tick. The tick rows: the
 // fossilhound ticker rolls in its tick, so refusing it stops the roll, and the product is host-mirrored
 // (the insomniac's is each player's own, run on every peer: sdk_profile_names, kNpcAllowlist). The roach
@@ -164,6 +164,7 @@ UE_FACT_FN(kRowBeginPlayLaser, "spawn_authority", L"doohickeyLazer_C", L"Receive
 UE_FACT_FN(kRowBeginPlayFireball, "spawn_authority", L"fireball_C", L"ReceiveBeginPlay", Declared);
 UE_FACT_FN(kRowFireLasersAngryBunny, "spawn_authority", L"superHolyShitAngryBunny_C", L"fireLasers", Declared);
 UE_FACT_FN(kRowSpawnTotemWendussy, "spawn_authority", L"wendussy_C", L"spawnTotem", Declared);
+UE_FACT_FN(kRowDisappearWendussy, "spawn_authority", L"wendussy_C", L"disappear", Declared);
 UE_FACT_FN(kRowReceiveTickBirchSpawner, "spawn_authority", L"birchSpawner_C", L"ReceiveTick", Declared);
 UE_FACT_FN(kRowHittedWaspnest, "spawn_authority", L"prop_waspnest_C", L"hitted", Declared);
 UE_FACT_FN(kRowBrokenBombBottle, "spawn_authority", L"prop_bombBottle_C", L"broken", Declared);
@@ -366,7 +367,7 @@ constexpr Row kRows[] = {
     {&kRowSpawnMushroomSpawner,           "mushroomSpawner.Spawn"},
     // A late-game class: keyed by name, the watch holds from the class's first body, whenever it loads.
     {&kRowReceiveTickTickerYellowWispSpawner, "yellowWispSpawner.ReceiveTick"},
-    // Sky wisps: world-anchored, so the host rolls; the source-gated catch and the variant
+    // Sky wisps: world-anchored, so the host rolls; the birth catch and the variant
     // allowlist mirror the products.
     {&kRowReceiveTickTickerWispSpawner,   "wispSpawner.ReceiveTick"},
     // The night-egg ticker: the same world-anchored shape -- its tick re-arms a 60-300 s
@@ -473,9 +474,9 @@ constexpr Row kRows[] = {
     // Thunder Wisp, which is the host's and crosses as a world-actor mirror.
     {&kRowSpawnUfoSuperFog,               "superFog.spawnUfo"},
 
-    // The event spawners themselves: a client's copies must never mint children. Every
-    // BeginDeferred inside these graphs is bytecode-internal, so the spawn interceptor never
-    // sees them; refusing the bodies that contain them is the only suppression that holds.
+    // The event spawners themselves: a client's copies must never mint children. The bodies that
+    // hold the spawns are refused whole, so their other writes are refused with them; the creature
+    // birth rule (coop/creatures/creature_births) stands behind.
     // grayEventController_C (level-placed on both sides): spawn() is the only body with the
     // grayTest BeginDeferred (@2617, the marker loop) -- it also plays the Audio, writes
     // isRaining=false and runs the deac-cams SphereOverlap. begin() (@3064) is the eventer's
@@ -498,7 +499,7 @@ constexpr Row kRows[] = {
     {&kRowSpwnSuperEgger,                 "superEgger.spwn"},
     // mainGamemode_C: the night roll. CustomEvent_5 is a one-shot timer's body, and the body is the roll AND its
     // own re-arm (eleven blocks of the graph: the 3 % night roll that mints a Geom Octa or a night egg, and the next
-    // 120-300 s timer), so a client's timer simply ends here. The host rolls and the source-gated catch mirrors the
+    // 120-300 s timer), so a client's timer simply ends here. The host rolls and the birth catch mirrors the
     // Octa and the egg; the level-placed egg roller is already a row above.
     {&kRowCustomEvent5Gamemode,           "gamemode.CustomEvent_5"},
     // The ambient UFOs: five timers of the gamemode, each a body that rolls, mints its UFO (or runs the Midas UFO)
@@ -510,7 +511,7 @@ constexpr Row kRows[] = {
     {&kRowUfoJoelGamemode,                "gamemode.ufo_joel"},
     {&kRowUfoMidasGamemode,               "gamemode.ufo_midas"},
     // The Body and the Mushroom Duende: two more timers of the gamemode, each rolling a random map point, minting there
-    // and re-arming itself. The host's cross by the source-gated catch.
+    // and re-arming itself. The host's cross by the spawn catch.
     {&kRowTickerBodyGamemode,             "gamemode.tickerBody"},
     {&kRowTickerFunguyGamemode,           "gamemode.tickerFunguy"},
     // The Mimic: the level's impostor master mints a prop_impostor_C at a random map point on its looping timer's
@@ -536,6 +537,7 @@ constexpr Row kRows[] = {
     // own held one, flies and blasts none.
     {&kRowBeginPlayFireball,              "fireball.ReceiveBeginPlay"},
     {&kRowSpawnTotemWendussy,             "wendussy.spawnTotem"},
+    {&kRowDisappearWendussy,              "wendussy.disappear"},
     // The Killer Birch: its spawner mints the birch in its tick when its player is in its area; the host's spawner
     // reads every player's body, and its birch crosses (coop/creatures/birch_sync).
     {&kRowReceiveTickBirchSpawner,        "birchSpawner.ReceiveTick"},
@@ -617,7 +619,7 @@ constexpr Row kRows[] = {
     {&kRowMfDamageA, "gap.murderfur.a.damage"},
     {&kRowFleshroomSpit, "gap.fleshroom.spitOut"},
     {&kRowGhostcarBox, "gap.ghostcarSpawner.box"},
-    {&kRowTardisSphere, "gap.tardis.sphere"},
+    {&kRowTardisSphere, "tardis.sphere"},
     // A save taken in the Cookier's walk runs it on at its load: a joiner's own Cookier would walk beside the host's copy
     // (coop/world/cookier_sync).
     {&kRowRunCookier, "cookier.run"},
@@ -670,9 +672,12 @@ constexpr Row kRows[] = {
     {&kRowReceiveTickTickerMannequinSpawner, "mannequinSpawner.ReceiveTick"},
     // The orb event's spawner: its tick counts player 0's laps around it, and past maxlaps mints an npc_orborb_C on the
     // navmesh 200 m from that camera. On a client player 0 is the client, so its own tick would mint a private orb the
-    // host never saw. The host's orb crosses by the source-gated catch and its encounter is the host's
+    // host never saw. The host's orb crosses by the birth catch and its encounter is the host's
     // (coop/creatures/orb_authority).
     {&kRowReceiveTickBlackballSpawner,       "blackballSpawner.ReceiveTick"},
+    // The gore slithers' spawner: spawn() puts a dirt hole and props beside the slither it births, so
+    // the birth rule alone would leave a client its own of those; the whole body is refused.
+    {&kRowSpawnGoreSlithersSpawner,          "goreSlithersSpawner.spawn"},
     // The plant spawners: each product is a growingPlant_C, which the host's plant_sync sends as PlantState, so a
     // client's own would stand apart from the host's under another key. The winter bush ticker's timer entry plants
     // one bush on a random trace (ticker_bushSpawning UG @206, spawnBush). A spore's hit plants a shroom_7 at the hit
@@ -711,6 +716,8 @@ std::atomic<bool> g_watched{false};
 // mannequin spawner's, the mushroom drill's (`no_spawner_row`, `no_spore_row`) the mushroom spawner's spawn and the spore's hit,
 // the laser drill's (`red`) the laser emitter's damage, the nisse drill's (nisse_look_off) the Nisse's five, the gaps
 // drill's (entity_gaps_off) the `gap.` rows. Read once, at the install.
+// the Cookier drill's (`rows`) the Cookier's two runs. Read once, at the install.
+// the visitors drill's (`screen_visit_sphere_off`) the TARDIS's sphere. Read once, at the install.
 bool LeftOutByRedArm(const char* tag) {
     const bool fixtureRow = std::strcmp(tag, "hexahiveSpawner.ReceiveTick") == 0 || std::strcmp(tag, "beehiveSpawner.spawn") == 0;
     const bool creatureRow = std::strcmp(tag, "deerSpawner.ReceiveTick") == 0 || std::strcmp(tag, "treeSpawner.ReceiveTick") == 0;
@@ -722,14 +729,21 @@ bool LeftOutByRedArm(const char* tag) {
     const bool gapRow = std::strncmp(tag, "gap.", 4) == 0;
     static const bool gapArm = coop::config::ResolveFlag(::coop::config_registry::rows::entity_gaps_off);
     static const bool nisseArm = coop::config::ResolveFlag(::coop::config_registry::rows::nisse_look_off);
+    const bool cookierRow = std::strncmp(tag, "cookier.", 8) == 0;
+    static const bool cookierArm = coop::config::ResolveEnum(::coop::config_registry::rows::cookier_red) == "rows";
+    const bool tardisRow = std::strcmp(tag, "tardis.sphere") == 0;
     static const bool creatureArm = coop::config::ResolveEnum(::coop::config_registry::rows::ambient_creature_red) == "no_rows";
     static const bool fieldArm = coop::config::ResolveEnum(::coop::config_registry::rows::ambient_field_red) == "no_rows";
     static const bool mannequinArm = coop::config::ResolveEnum(::coop::config_registry::rows::mannequin_drill) == "no_row";
     static const std::string mushroomArm = coop::config::ResolveEnum(::coop::config_registry::rows::mushroom_red);
     static const bool laserArm = coop::config::ResolveEnum(::coop::config_registry::rows::laser_drill) == "red";
+    if (cookierArm && cookierRow) return true;
+    static const bool possessorArm = coop::config::ResolveFlag(::coop::config_registry::rows::possessor_rows_off);
+    if (possessorArm && std::strncmp(tag, "kerfusPossessor.", 16) == 0) return true;
+    static const bool tardisArm = coop::config::ResolveFlag(::coop::config_registry::rows::screen_visit_sphere_off);
     return (creatureArm && (creatureRow || fixtureRow)) || (fieldArm && fixtureRow) || (mannequinArm && mannequinRow) ||
            (mushroomArm == "no_spawner_row" && mushroomSpawnerRow) || (mushroomArm == "no_spore_row" && mushroomSporeRow) ||
-           (laserArm && laserRow) || (nisseArm && nisseRow) || (gapArm && gapRow);
+           (tardisArm && tardisRow) || (laserArm && laserRow) || (nisseArm && nisseRow) || (gapArm && gapRow);
 }
 
 }  // namespace

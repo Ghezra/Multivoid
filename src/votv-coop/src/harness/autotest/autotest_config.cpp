@@ -11,8 +11,8 @@
 // SOLO, role-agnostic, no session and no settle needed (file ops, plus the runtime layer's
 // checks 6 and 8, which each drain the game thread; check 6b, the refusal inside a subscriber,
 // rides check 6's drain).
-// Gated by env VOTVCOOP_RUN_CONFIG_SELFTEST="1"; corpus dir from
-// VOTVCOOP_CONFIG_CORPUS_DIR (skipped with a log line when unset).
+// Gated by env VOTVCOOP_RUN_CONFIG_SELFTEST="1". Only the listing of a folder of real ini files needs one named, by
+// VOTVCOOP_CONFIG_CORPUS_DIR; every case that judges runs without it.
 
 #include "harness/autotest.h"
 
@@ -59,9 +59,10 @@ std::string Narrow(const std::wstring& w) {
 
 void RunConfigSelftest() {
     int fail = 0;
+    int cases = 0;   // every case judged; a group that cannot run is a failure, never a silent skip
     const std::string dirA = cfg::ReadEnv("VOTVCOOP_CONFIG_CORPUS_DIR");
     if (dirA.empty()) {
-        UE_LOGI("config-selftest: VOTVCOOP_CONFIG_CORPUS_DIR unset -- corpus half skipped");
+        UE_LOGI("config-selftest: VOTVCOOP_CONFIG_CORPUS_DIR unset -- no corpus is listed");
     } else {
         const std::wstring dir(dirA.begin(), dirA.end());
         WIN32_FIND_DATAW fd = {};
@@ -113,6 +114,7 @@ void RunConfigSelftest() {
         // ENOENT discrimination: a nonexistent file must scan Absent(1), found=false.
         const cfg::IniSelftestRead nf =
             cfg::SelftestReadValue(dir + L"\\__no_such_file__.ini", "any");
+        ++cases;
         if (nf.scan != 1 || nf.found) {
             UE_LOGW("config-selftest: FAIL absent-file check (scan=%d found=%d)", nf.scan,
                     nf.found ? 1 : 0);
@@ -121,15 +123,24 @@ void RunConfigSelftest() {
             UE_LOGI("config-selftest: absent-file check ok (scan=1)");
         }
     }
-    // ---- T3 writer drills (design section 5, T3 row) -- on a COPY of the
-    // corpus inject file, never the live ini.
-    if (!dirA.empty()) {
-        const std::wstring dir(dirA.begin(), dirA.end());
-        const std::wstring src = dir + L"\\inject.ini";
+    // Every case below writes its own file beside multivoid.ini and deletes it, so none of them waits for a corpus.
+    const std::wstring dir = ue_wrap::paths::ModDataDir();
+    if (dir.empty()) {
+        UE_LOGW("config-selftest: no data folder -- the write, tidy, typed and catalog cases cannot run");
+        ++fail;
+    }
+    // ---- T3 writer drills (design section 5, T3 row) -- on a file of its own, never the live ini.
+    if (!dir.empty()) {
         const std::wstring wrk = dir + L"\\__write_drill__.ini";
-        if (::CopyFileW(src.c_str(), wrk.c_str(), FALSE)) {
+        FILE* made = nullptr;
+        if (_wfopen_s(&made, wrk.c_str(), L"w") == 0 && made) {
+            const std::string longLine = "longline=" + std::string(371, 'x') + "\n";
+            std::fputs("Player_Guid=11111111111111111111111111111111\nplayer_guid=33333333333333333333333333333333\n"
+                       "dup.diff=first\ndup.diff=second\n", made);
+            std::fputs(longLine.c_str(), made);
+            std::fclose(made);
             std::vector<std::string> pre;
-            cfg::SelftestListLines(src, pre);
+            cfg::SelftestListLines(wrk, pre);
             auto countCi = [&](const char* key) {
                 std::vector<std::string> ls;
                 cfg::SelftestListLines(wrk, ls);
@@ -141,6 +152,7 @@ void RunConfigSelftest() {
                 return n;
             };
             auto expect = [&](const char* what, bool ok) {
+                ++cases;
                 if (ok) UE_LOGI("config-selftest: T3 %s ok", what);
                 else { UE_LOGW("config-selftest: T3 FAIL %s", what); ++fail; }
             };
@@ -149,7 +161,7 @@ void RunConfigSelftest() {
             // ini that still carries the line. What is under test is the ini WRITE primitive's
             // case-insensitive first-occurrence targeting, which takes a raw key and knows nothing
             // about the registry; the fixture file supplies both spellings and that is all this
-            // needs. inject.ini has Player_Guid=... ABOVE player_guid=...; writing 'player_guid'
+            // needs. The file has Player_Guid=... ABOVE player_guid=...; writing 'player_guid'
             // must edit the FIRST (case-variant) line in place with canonical spelling -- count
             // stays 2, read-back returns the new value from line 1.
             const char* newGuid = "22222222222222222222222222222222";
@@ -213,15 +225,14 @@ void RunConfigSelftest() {
             }
             ::DeleteFileW(wrk.c_str());
         } else {
-            UE_LOGW("config-selftest: T3 drills skipped -- inject.ini copy failed");
+            UE_LOGW("config-selftest: T3 drills skipped -- their file was not written");
             ++fail;
         }
     }
 
     // ---- arc-2 T3b/T4 drills: section placement, validation refusal, the
     // unified vocabulary -- on a synthetic HEADERED file (the skeleton shape).
-    if (!dirA.empty()) {
-        const std::wstring dir(dirA.begin(), dirA.end());
+    if (!dir.empty()) {
         const std::wstring wrk = dir + L"\\__headered_drill__.ini";
         {
             FILE* f = nullptr;
@@ -232,6 +243,7 @@ void RunConfigSelftest() {
             }
         }
         auto expect = [&](const char* what, bool ok) {
+            ++cases;
             if (ok) UE_LOGI("config-selftest: arc2 %s ok", what);
             else { UE_LOGW("config-selftest: arc2 FAIL %s", what); ++fail; }
         };
@@ -241,6 +253,13 @@ void RunConfigSelftest() {
             for (size_t i = 0; i < ls.size(); ++i)
                 if (ls[i].rfind(prefix, 0) == 0) return static_cast<int>(i);
             return -1;
+        };
+        auto fileText = [&] {
+            std::vector<std::string> ls;
+            cfg::SelftestListLines(wrk, ls);
+            std::string all;
+            for (const std::string& l : ls) all += l + '\n';
+            return all;
         };
         // Drill A: NEW key inserts at its section end, not EOF ([ui] block).
         expect("write ui.netstats=1 returns true",
@@ -284,14 +303,14 @@ void RunConfigSelftest() {
                 std::fputs("[net]\nnet.nick=Pelmentor\n\n[dev]\ndevkeys=1", f);  // no final \n
                 std::fclose(f);
             }
-            expect("write freecam=1 into newline-less [dev] returns true",
-                   cfg::SelftestWriteValue(wrk, "freecam", "1"));
-            const cfg::IniSelftestRead fc = cfg::SelftestReadValue(wrk, "freecam");
+            expect("write static_2nd_player=1 into newline-less [dev] returns true",
+                   cfg::SelftestWriteValue(wrk, "static_2nd_player", "1"));
+            const cfg::IniSelftestRead fc = cfg::SelftestReadValue(wrk, "static_2nd_player");
             const cfg::IniSelftestRead dk = cfg::SelftestReadValue(wrk, "devkeys");
-            expect("no line splice: freecam=1 readable AND devkeys=1 intact",
+            expect("no line splice: static_2nd_player=1 readable AND devkeys=1 intact",
                    fc.found && fc.value == "1" && dk.found && dk.value == "1");
         }
-        // Drill F: a COMPOSED key (ui.font.chat) gets section
+        // Drill F: a dotted key of [ui] gets section
         // placement too -- same SectionForKey as the reformat.
         {
             FILE* f = nullptr;
@@ -299,39 +318,12 @@ void RunConfigSelftest() {
                 std::fputs("[ui]\n\n[dev]\ndevkeys=1\n", f);
                 std::fclose(f);
             }
-            expect("write ui.font.chat=roboto returns true",
-                   cfg::SelftestWriteValue(wrk, "ui.font.chat", "roboto"));
+            expect("write ui.chat.size=1.5 returns true",
+                   cfg::SelftestWriteValue(wrk, "ui.chat.size", "1.5"));
             const int ui = lineIndexOf("[ui]");
-            const int k = lineIndexOf("ui.font.chat=roboto");
+            const int k = lineIndexOf("ui.chat.size=1.5");
             const int dev = lineIndexOf("[dev]");
-            expect("composed key landed inside [ui]", ui >= 0 && k > ui && k < dev);
-        }
-        // Drill G: keep-duplicate correlates by VALUE; a stale
-        // value refuses and deletes nothing.
-        {
-            FILE* f = nullptr;
-            if (_wfopen_s(&f, wrk.c_str(), L"w") == 0 && f) {
-                std::fputs("aaa=1\ndup.key=stale\nbbb=2\ndup.key=live\nccc=3\n", f);
-                std::fclose(f);
-            }
-            std::vector<std::string> before;
-            cfg::SelftestListLines(wrk, before);
-            expect("keep-dup with a VANISHED value REFUSED",
-                   !cfg::SelftestRemoveDuplicates(wrk, "dup.key", "never-existed"));
-            std::vector<std::string> mid;
-            cfg::SelftestListLines(wrk, mid);
-            expect("file unchanged after the refusal", before == mid);
-            expect("keep-dup 'live' returns true",
-                   cfg::SelftestRemoveDuplicates(wrk, "dup.key", "live"));
-            const cfg::IniSelftestRead kd = cfg::SelftestReadValue(wrk, "dup.key");
-            std::vector<std::string> post;
-            cfg::SelftestListLines(wrk, post);
-            int occ = 0;
-            for (const auto& l : post)
-                if (l.rfind("dup.key=", 0) == 0) ++occ;
-            expect("exactly the 'live' line survives; neighbors intact",
-                   kd.found && kd.value == "live" && occ == 1 &&
-                   post.size() == before.size() - 1);
+            expect("dotted key landed inside [ui]", ui >= 0 && k > ui && k < dev);
         }
         // Drill D: the unified vocabulary + occurrence rule on the flag layer.
         {
@@ -364,7 +356,7 @@ void RunConfigSelftest() {
             if (_wfopen_s(&f, wrk.c_str(), L"w") == 0 && f) {
                 std::fputs("[net]\nnet.nick=Pelmentor\nnet.ice=disable\nnet.ice=relay\n\n"
                            "[player]\nnameplate=1\nnameplate=0\n\n[dev]\nposinfo=1\n"
-                           "freecam=banana\nfreecam=1\ndevkeys=1\ndevkeys=1\n", f);
+                           "static_2nd_player=banana\nstatic_2nd_player=1\ndevkeys=1\ndevkeys=1\n", f);
                 std::fclose(f);
             }
             cfg::ReformatStats st;
@@ -377,8 +369,8 @@ void RunConfigSelftest() {
                    lineIndexOf("nameplate=0") < 0 &&
                    lineIndexOf("; second line, not in use (tidy): nameplate=0") >= 0);
             expect("an invalid first line does not promote the second",
-                   lineIndexOf("; second line, not in use (tidy): freecam=1") >= 0 &&
-                   !cfg::SelftestReadValue(wrk, "freecam").found);
+                   lineIndexOf("; second line, not in use (tidy): static_2nd_player=1") >= 0 &&
+                   !cfg::SelftestReadValue(wrk, "static_2nd_player").found);
             // A fail-closed row's invalid line is not retired: disabling it would hand the row its
             // default, the value the refusal withholds.
             const cfg::IniSelftestRead ice = cfg::SelftestReadValue(wrk, "net.ice");
@@ -389,7 +381,7 @@ void RunConfigSelftest() {
                    !cfg::SelftestReadValue(wrk, "posinfo").found);
             expect("retired lines kept as tagged comments",
                    lineIndexOf("; unknown key (tidy): posinfo=1") >= 0 &&
-                   lineIndexOf("; invalid value (tidy): freecam=banana") >= 0);
+                   lineIndexOf("; invalid value (tidy): static_2nd_player=banana") >= 0);
             const cfg::IniSelftestRead nick = cfg::SelftestReadValue(wrk, "net.nick");
             const cfg::IniSelftestRead dk = cfg::SelftestReadValue(wrk, "devkeys");
             expect("healthy keys survive the tidy",
@@ -399,13 +391,34 @@ void RunConfigSelftest() {
         {
             FILE* f = nullptr;
             if (_wfopen_s(&f, wrk.c_str(), L"w") == 0 && f) {
-                std::fputs("freecam=banana\nfreecam=banana\nnet.nick=x\n", f);
+                std::fputs("static_2nd_player=banana\nstatic_2nd_player=banana\nnet.nick=x\n", f);
                 std::fclose(f);
             }
             cfg::ReformatStats st;
             expect("tidy leaves no live copy of an invalid line written twice above the first section",
                    cfg::SelftestReformat(wrk, st) && st.collapsed == 1 && st.retired == 1 &&
-                   !cfg::SelftestReadValue(wrk, "freecam").found && cfg::SelftestReadValue(wrk, "net.nick").found);
+                   !cfg::SelftestReadValue(wrk, "static_2nd_player").found && cfg::SelftestReadValue(wrk, "net.nick").found);
+        }
+        // A bracketed line of the player's own is kept, a line not in use never stands as a note on the key below it,
+        // and a second tidy changes nothing.
+        {
+            FILE* f = nullptr;
+            if (_wfopen_s(&f, wrk.c_str(), L"w") == 0 && f) {
+                std::fputs("; my file\n\n[ My Voice Setup ]\nnameplate=1\nnameplate=0\n; why\ndevkeys=1\n", f);
+                std::fclose(f);
+            }
+            cfg::ReformatStats st;
+            const bool first = cfg::SelftestReformat(wrk, st);
+            const int own = lineIndexOf("[ My Voice Setup ]");
+            const int second = lineIndexOf("; second line, not in use (tidy): nameplate=0");
+            const int why = lineIndexOf("; why");
+            expect("tidy keeps a bracketed line of the player's own", first && own >= 0);
+            expect("tidy keeps a note above its key and a line not in use after every key",
+                   why >= 0 && lineIndexOf("devkeys=1") == why + 1 && second > lineIndexOf("devkeys=1"));
+            const std::string once = fileText();
+            cfg::ReformatStats again;
+            expect("a second tidy changes nothing",
+                   cfg::SelftestReformat(wrk, again) && !once.empty() && fileText() == once && again.retired == 0);
         }
         // An editor's UTF-8 byte-order mark before the first key belongs to the file, not to the
         // key: read as part of it, `net.ice` would be an unknown key and the row would take `all`.
@@ -525,17 +538,17 @@ void RunConfigSelftest() {
     // ---- arc-3 C5 typed-resolver drills: absent path -> row DEFAULT, the
     // net.role sentinel triple, range-garbage -> default, and the env-layer
     // control on the live resolver (design class 5).
-    if (!dirA.empty()) {
-        const std::wstring dir(dirA.begin(), dirA.end());
+    if (!dir.empty()) {
         const std::wstring absent = dir + L"\\__no_such_typed__.ini";
         const std::wstring wrk = dir + L"\\__typed_drill__.ini";
         namespace reg = coop::config_registry;
         auto expect = [&](const char* what, bool ok) {
+            ++cases;
             if (ok) UE_LOGI("config-selftest: arc3 %s ok", what);
             else { UE_LOGW("config-selftest: arc3 FAIL %s", what); ++fail; }
         };
-        // Absent path: every kind falls to ITS ROW's default (env-free rows on
-        // purpose -- the smoke rig sets net/voice env twins).
+        // Absent path: every kind falls to ITS ROW's default (these reads have
+        // no env layer).
         expect("flag absent -> def false [devkeys]",
                cfg::SelftestResolveFlagAt(absent, reg::rows::devkeys) == false);
         expect("flag absent -> def true [enabled = MasterEnabled twin]",
@@ -543,11 +556,11 @@ void RunConfigSelftest() {
         expect("int absent -> def 1000 [desk_diag_ms]",
                cfg::SelftestResolveIntAt(absent, reg::rows::desk_diag_ms) == 1000);
         {
-            const float v = cfg::SelftestResolveFloatAt(absent, reg::rows::ui_scale);
-            expect("float absent -> def 1.25 [ui.scale]", v > 1.2499f && v < 1.2501f);
+            const float v = cfg::SelftestResolveFloatAt(absent, reg::rows::ui_chat_size);
+            expect("float absent -> def 1.0 [ui.chat.size]", v > 0.9999f && v < 1.0001f);
         }
-        expect("enum absent -> def fixedsys [ui.font.menu]",
-               cfg::SelftestResolveEnumAt(absent, reg::FontRoleRow(0)) == "fixedsys");
+        expect("enum absent -> def everyone [world.sleep_speedup]",
+               cfg::SelftestResolveEnumAt(absent, reg::rows::world_sleep_speedup) == "everyone");
         expect("string absent -> def G [voice.ptt_key]",
                cfg::SelftestResolveStringAt(absent, reg::rows::voice_ptt_key) == "G");
         // The net.role empty-sentinel TRIPLE: absent SILENT / present-but-empty
@@ -613,16 +626,14 @@ void RunConfigSelftest() {
     // ---- catalog drills: the boot-generated multivoid.ini.example through the
     // six detectors and the round-trip, then seven doctored-copy negative
     // controls, so each detector must PROVE it can fire, plus the locale canary.
-    if (!dirA.empty()) {
-        const std::wstring dir(dirA.begin(), dirA.end());
+    if (!dir.empty()) {
         namespace reg = coop::config_registry;
         auto expect = [&](const char* what, bool ok) {
+            ++cases;
             if (ok) UE_LOGI("config-selftest: arc4 %s ok", what);
             else { UE_LOGW("config-selftest: arc4 FAIL %s", what); ++fail; }
         };
-        if (ue_wrap::paths::ModDataDir().empty()) {
-            UE_LOGI("config-selftest: arc4 catalog drills skipped -- no data folder");
-        } else {
+        {
             // FIRST assert: this BOOT's generation outcome (stale-green channel --
             // surviving old bytes must not pass a failed writer).
             int keys = 0;
@@ -630,7 +641,7 @@ void RunConfigSelftest() {
             expect("catalog generated/up-to-date this boot",
                    gs == cfg::ExampleGen::Regenerated || gs == cfg::ExampleGen::UpToDate);
             expect("catalog key count sane (>= 100)", keys >= 100);
-            const std::wstring live = ue_wrap::paths::ModDataDir() + L"\\multivoid.ini.example";
+            const std::wstring live = dir + L"\\multivoid.ini.example";
             const std::wstring scratch = dir + L"\\__catalog_rt__.ini";
             // The real gate: the LIVE boot-generated bytes verify green.
             expect("catalog verify green on the live boot-generated file",
@@ -650,7 +661,7 @@ void RunConfigSelftest() {
                 }
                 for (const auto& l : doctored) std::fwrite(l.data(), 1, l.size(), f);
                 std::fclose(f);
-                expect(what, cfg::SelftestExampleVerify(doc, scratch) > 0);
+                expect(what, cfg::SelftestExampleVerify(doc, scratch, /*control=*/true) > 0);
             };
             auto findLine = [&](const char* prefix) -> int {
                 for (size_t i = 0; i < lines.size(); ++i)
@@ -658,12 +669,12 @@ void RunConfigSelftest() {
                 return -1;
             };
             const int devkeysIdx = findLine("; devkeys=");
-            const int scaleIdx = findLine("; ui.scale=");
+            const int sizeIdx = findLine("; ui.chat.size=");
             const int modeIdx = findLine("; voice.mode=");
             const int netHdrIdx = findLine("[net]");
             expect("control anchors located",
-                   devkeysIdx >= 0 && scaleIdx >= 0 && modeIdx >= 0 && netHdrIdx >= 0);
-            if (devkeysIdx >= 0 && scaleIdx >= 0 && modeIdx >= 0 && netHdrIdx >= 0) {
+                   devkeysIdx >= 0 && sizeIdx >= 0 && modeIdx >= 0 && netHdrIdx >= 0);
+            if (devkeysIdx >= 0 && sizeIdx >= 0 && modeIdx >= 0 && netHdrIdx >= 0) {
                 {  // c1a flag flip -> round-trip comparator
                     auto d = lines;
                     d[devkeysIdx] = "; devkeys=1\n";
@@ -671,7 +682,7 @@ void RunConfigSelftest() {
                 }
                 {  // c1b float nudge -> round-trip comparator
                     auto d = lines;
-                    d[scaleIdx] = "; ui.scale=1.26\n";
+                    d[sizeIdx] = "; ui.chat.size=1.01\n";
                     runDoctored("control float-nudge fires", d);
                 }
                 {  // c1c enum OTHER-valid-token -> round-trip comparator
@@ -715,17 +726,26 @@ void RunConfigSelftest() {
                 ::DeleteFileW(doc.c_str());
             }
         }
+        // The keys of retired rows: no row, and a note for the sweep.
+        expect("ui.scale is retired: unknown, with a note",
+               !reg::IsKnownKey("ui.scale") && reg::RetiredKeyNote("ui.scale") != nullptr);
+        expect("ui.font.menu is retired: unknown, with a note",
+               !reg::IsKnownKey("ui.font.menu") && reg::RetiredKeyNote("ui.font.menu") != nullptr);
+        expect("ragdoll_bone_overlay is retired: unknown, with a note",
+               !reg::IsKnownKey("ragdoll_bone_overlay") && reg::RetiredKeyNote("ragdoll_bone_overlay") != nullptr);
+        expect("dev_menu_key is retired: unknown, with a note",
+               !reg::IsKnownKey("dev_menu_key") && reg::RetiredKeyNote("dev_menu_key") != nullptr);
         // Locale canary (R8): a NON-default float value through the PRODUCT
         // parse path -- a comma-locale flip turns this into parse-fail ->
-        // default (1.25), which the assert catches loudly.
+        // default (1.0), which the assert catches loudly.
         {
             const std::wstring wrk = dir + L"\\__locale_canary__.ini";
             FILE* f = nullptr;
             if (_wfopen_s(&f, wrk.c_str(), L"w") == 0 && f) {
-                std::fputs("ui.scale=1.5\n", f);
+                std::fputs("ui.chat.size=1.5\n", f);
                 std::fclose(f);
             }
-            const float v = cfg::SelftestResolveFloatAt(wrk, reg::rows::ui_scale);
+            const float v = cfg::SelftestResolveFloatAt(wrk, reg::rows::ui_chat_size);
             expect("locale canary: product float parse reads 1.5", v > 1.4999f && v < 1.5001f);
             ::DeleteFileW(wrk.c_str());
         }
@@ -734,6 +754,7 @@ void RunConfigSelftest() {
     // Fault injection (design T4 must-FAIL control): a mid-stream error must
     // yield Unreadable(2) -- with lines already delivered and with none.
     for (const int n : {2, 0}) {
+        ++cases;
         const int st = cfg::SelftestScanWithFailure(n);
         if (st != 2) {
             UE_LOGW("config-selftest: FAIL fault-injection(after=%d) -> scan=%d (want 2)", n, st);
@@ -744,13 +765,18 @@ void RunConfigSelftest() {
     }
     // The runtime layer: SetValue's own code on a scratch ini. The game thread's queue is FIFO, so
     // a task that ran means every notification posted before it ran.
-    fail += cfg::SelftestRuntimeLayer(
+    const auto add = [&](const cfg::SelftestTally& t) {
+        fail += t.fail;
+        cases += t.cases;
+    };
+    add(cfg::SelftestRuntimeLayer(
         [] { ue_wrap::game_thread::RunAndWait([](std::atomic<int>& a) { a.store(1); }); },
-        [] { return ue_wrap::game_thread::IsGameThread(); });
-    fail += cfg::SelftestQuotedValues();
-    fail += cfg::SelftestFailClosedSession();
-    fail += cfg::SelftestAnnounce();
-    UE_LOGI("config-selftest: DONE fail=%d", fail);
+        [] { return ue_wrap::game_thread::IsGameThread(); }));
+    add(cfg::SelftestQuotedValues());
+    add(cfg::SelftestFailClosedSession());
+    add(cfg::SelftestAnnounce());
+    add(cfg::SelftestSettingWords());
+    UE_LOGI("config-selftest: DONE fail=%d cases=%d", fail, cases);
 }
 
 DWORD WINAPI ConfigSelftestThread(LPVOID) {

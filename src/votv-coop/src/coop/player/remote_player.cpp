@@ -190,8 +190,8 @@ bool RemotePlayer::Spawn(const std::string& skinName, uint8_t peerSlot) {
     appliedSkin_.clear();
     ApplySkin(skinName);
 
-    // Eager-resolve the hurt-flash material and functions, so the first flash does no name walks.
-    E::WarmupHurtFlashCache();
+    // Resolve the hurt tint's functions and names now, so the first flash walks no object array.
+    E::ResolveHurtTintCalls();
 
     // A chain diagnostic, not a measurement in use: a settled puppet chain is -halfH, and a
     // world-fresh spawn may log ~0 while the BP composes; a future game version that changes the
@@ -239,8 +239,8 @@ bool RemotePlayer::Spawn(const std::string& skinName, uint8_t peerSlot) {
         Pup::DumpKerfurHeadGraph(puppetMeshComp);
     }
 
-    UE_LOGI("RemotePlayer::Spawn: puppet=%p at (%.0f,%.0f,%.0f) yaw=%.0f nick='%ls'",
-            actor_, loc.X, loc.Y, loc.Z, yaw, nickname_.c_str());
+    UE_LOGI("RemotePlayer::Spawn: puppet=%p at (%.0f,%.0f,%.0f) yaw=%.0f nick='%s'",
+            actor_, loc.X, loc.Y, loc.Z, yaw, ue_wrap::log::Name(nickname_).c_str());
     slot_ = peerSlot;
     return true;
 }
@@ -293,7 +293,7 @@ void RemotePlayer::SetTargetPose(const coop::net::PoseSnapshot& snap) {
     // an end re-bases the presentation yaw on the wire truth, since its Update was skipped during
     // the flop.
     if (ragdoll_.OnWireBit((snap.stateBits & coop::net::kStateBitRagdoll) != 0,
-                           actor_, internalIdx_)) {
+                           actor_, internalIdx_, slot_)) {
         bodyYaw_.Reset(curYaw_);
         NoteRagdollStopped();
     }
@@ -431,14 +431,14 @@ void RemotePlayer::Tick() {
     // The hurt flash toggles on the edges of its window: a deadline, so the ~0.5 s is
     // FPS-independent, and exactly one repaint at the start and one at the end.
     const bool wantFlash = (hurtFlashEndMs_ != 0 && NowMs() < hurtFlashEndMs_);
-    if (wantFlash && !hurtFlashActive_ && !RestoreHurtMaterials()) return;
     if (wantFlash != hurtFlashActive_) {
         hurtFlashActive_ = wantFlash;
-        // The nameplate reads IsHurtFlashing() and flashes red; the body swaps to the hurt material
-        // on the rising edge and restores on the falling one. Under a body fall the Mesh is the fallen
-        // body and shows the swap; under the plush the kel meshes are hidden, so only the nameplate flashes.
+        // The nameplate reads IsHurtFlashing() and flashes red; the body's own skin is tinted on the
+        // rising edge and put back on the falling one. Under a body fall the Mesh is the fallen body
+        // and shows the tint; under the plush the kel meshes are hidden, so only the nameplate flashes.
         // PROBE (hurt_flash_gc_probe): slot 0's material class before the flash, a collection forced inside
-        // it, and the class after the restore -- a skin material the collection took shows as a changed class.
+        // it, and the class after the restore -- a material the collection took shows as a changed class; a picture
+        // it took does not (hurt_tint_drill compares the pictures).
         static const bool sHfg = coop::config::ResolveFlag(::coop::config_registry::rows::hurt_flash_gc_probe);
         auto hfgClasses = [this](const char* when) {
             void* a = E::PuppetBodyMaterial(actor_, false, 0);
@@ -448,16 +448,14 @@ void RemotePlayer::Tick() {
         };
         if (wantFlash) {
             if (sHfg) hfgClasses("before flash");
-            void* dress = skin_outfit::DrillDisables("flash") ? nullptr : skin_effects::OutfitComponent(actor_);
-            E::ApplyHurtFlashMaterial(actor_, hurtSavedMaterials_, dress);
+            E::ApplyHurtTint(actor_, hurtSavedMaterials_, skin_effects::OutfitComponent(actor_));
             if (sHfg) UE_LOGI("[HFG] flash on, collection forced ran=%d", E::ForceGarbageCollection() ? 1 : 0);
         } else {
-            RestoreHurtMaterials();
+            E::RestoreHurtTint(hurtSavedMaterials_);
             if (sHfg) hfgClasses("after restore");
         }
         if (!wantFlash) hurtFlashEndMs_ = 0;
     }
-    if (!wantFlash && !hurtSavedMaterials_.empty()) RestoreHurtMaterials();
 }
 
 void RemotePlayer::ShowBurning(bool burning) {
@@ -485,37 +483,10 @@ void RemotePlayer::ShowBurning(bool burning) {
     burningShown_ = burning;
 }
 
-bool RemotePlayer::RestoreHurtMaterials() {
-    if (hurtSavedMaterials_.empty()) return true;
-    const uint64_t now = NowMs();
-    if (now < hurtRestoreAtMs_) return false;
-    if (E::RestoreHurtFlashMaterial(actor_, hurtSavedMaterials_)) {
-        hurtRestoreAtMs_ = 0;
-        hurtRestoreFails_ = 0;
-        return true;
-    }
-    // Owed slots are retried every 250 ms for 2 s, then let go (their pins released): a slot that cannot be written back
-    // must not hold every later skin change and flash of this puppet. The next skin apply rewrites the body's materials.
-    if (++hurtRestoreFails_ >= kHurtRestoreTries) {
-        UE_LOGE("remote_player: hurt flash restore on %p gave up after %d tries; %zu slot(s) let go", actor_,
-                kHurtRestoreTries, hurtSavedMaterials_.size());
-        hurtSavedMaterials_.clear();
-        hurtRestoreAtMs_ = 0;
-        hurtRestoreFails_ = 0;
-        return true;
-    }
-    if (!hurtRestoreAtMs_) UE_LOGW("remote_player: hurt flash restore pending on %p", actor_);
-    hurtRestoreAtMs_ = now + 250;
-    return false;
-}
-
-bool RemotePlayer::ReleaseHurtFlash() {
+void RemotePlayer::ReleaseHurtFlash() {
     hurtFlashEndMs_ = 0;
     hurtFlashActive_ = false;
-    if (valid()) return RestoreHurtMaterials();
-    hurtSavedMaterials_.clear();
-    hurtRestoreAtMs_ = 0;
-    return true;
+    E::DiscardHurtTint(hurtSavedMaterials_);
 }
 
 void RemotePlayer::Destroy() {
@@ -532,9 +503,6 @@ void RemotePlayer::Destroy() {
     // and DestroyActor would destroy the foreign object at that address.
     coop::chair_seat::ForgetPose(actor_);
     if (R::IsLiveByIndex(actor_, internalIdx_)) E::DestroyActor(actor_);
-    hurtSavedMaterials_.clear();
-    hurtRestoreAtMs_ = 0;
-    hurtRestoreFails_ = 0;
     actor_ = nullptr;
     internalIdx_ = -1;
     hasPose_ = false;
@@ -549,10 +517,14 @@ void RemotePlayer::Destroy() {
 void RemotePlayer::ApplySkin(const std::string& skinName) {
     if (!valid()) return;  // per-slot skin state lives in player_handshake; next Spawn reads it
     if (appliedSkin_ == skinName && !skin_effects::NeedsReapply(actor_)) return;
-    // End an active hurt flash before the swap: its saved materials belong to the old rig, and
-    // restoring them after the swap would write stale slot pointers (a torn-down face MID among
-    // them) onto the new mesh.
-    if (!ReleaseHurtFlash()) return;
+    // End an active hurt flash before the swap: its saved materials belong to the old rig, and a tint
+    // left on an instance a slot keeps would live on as the new skin's, which CreateDynamicMaterialInstance
+    // hands back as it finds it.
+    if (hurtFlashActive_) {
+        E::RestoreHurtTint(hurtSavedMaterials_);
+        hurtFlashActive_ = false;
+        hurtFlashEndMs_ = 0;
+    }
     // dr_kel needs the pristine baseline; a custom skin resolves its own mesh.
     void* nativeMesh = coop::local_body::NativeBodyMesh();
     if (coop::client_model::ApplySkinToBody(actor_, skinName, nativeMesh)) {

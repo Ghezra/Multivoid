@@ -129,6 +129,13 @@ bool SetComponentSimulatePhysics(void* component, bool simulate) {
     return R::CallFunction(component, g_setSimulate.fn, frame);
 }
 
+bool SetComponentEnableGravity(void* component, bool enabled) {
+    if (!IsPrimitiveComponent(component) || !Resolve(g_setGravity)) return false;
+    unsigned char frame[kFrameBytes] = {};
+    *reinterpret_cast<bool*>(frame + g_setGravity.off0) = enabled;
+    return R::CallFunction(component, g_setGravity.fn, frame);
+}
+
 bool SetComponentLinearVelocity(void* component, float vx, float vy, float vz) {
     return SetVelocity(g_setLinVel, component, vx, vy, vz);
 }

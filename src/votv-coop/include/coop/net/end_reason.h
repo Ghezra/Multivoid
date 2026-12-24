@@ -88,6 +88,8 @@ enum class EndReason : uint8_t {
     CodeBusy,               // the list's budget for codes that match nothing is spent, for everyone, for a while
     CodeTooMany,            // this address asked for codes more often than the list allows
     CodeUnsupported,        // a server list that predates game codes
+    // LOCAL, a host before it listens: another process holds its UDP port (coop/net/udp_port_holder).
+    UdpPortInUse,
 
     // H -- the host decided; rides the transport's application end reason. Values 40..89.
     WrongPassword = 40,
@@ -130,6 +132,9 @@ enum class EndReason : uint8_t {
     WorldNotSent,            // the host's own transfer refused to send the world (no worker, no type, no link), so it never went
     MalformedPicture,        // sent the host a third picture an honest sender never makes (a layout, a size or a meta that is wrong)
     MalformedJoin,           // sent the host a Join this build cannot read (a field missing, or a value it does not know)
+    HostsOwnIdentity,        // proved the very key the host runs on: a second game on the host's key file or a copy of it
+    WispThrewYouOut,         // a white or black wisp had this player; the guest's own machine leaves on the host's touch
+    HostWispQuit,            // a white or black wisp ended the host's game
 
     // T -- the transport decided. Values 90..127.
     Timeout = 90,           // no answer from the host, at the dial or later
@@ -141,9 +146,9 @@ enum class EndReason : uint8_t {
     // Each family's bounds, for the table's completeness check: a family is contiguous from its
     // first enumerator, so the row count must equal the sum of the three spans.
     kJoinerFirst = MasterUnreachable,
-    kJoinerLast = CodeUnsupported,
+    kJoinerLast = UdpPortInUse,
     kHostFirst = WrongPassword,
-    kHostLast = MalformedJoin,
+    kHostLast = HostWispQuit,
     kTransportFirst = Timeout,
     kTransportLast = LinkLost,
 };
@@ -179,6 +184,13 @@ EndReason FromTransportEnd(int transportEnd);
 // anything else, a host's English cause among them.
 std::string MaxPlayersDetail(int n);
 bool ReadMaxPlayersDetail(const std::string& detail, int& n);
+
+// The detail of UdpPortInUse, a machine token like the one above: `udp_port=<N>`, then ` copy` for another copy of the game,
+// ` program=<file name>` for another program, or nothing when its program cannot be read; the sentence is written where it is
+// shown, in the player's language. The program's name is a personal value. The reader takes only that form and leaves its
+// outputs alone on anything else.
+std::string UdpPortDetail(int port, bool sameProgram, const std::string& program);
+bool ReadUdpPortDetail(const std::string& detail, int& port, bool& sameProgram, std::string& program);
 
 namespace end_reason {
 // The table's own check, run once per session start beside the identity ones: every row has a

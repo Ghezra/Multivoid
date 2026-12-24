@@ -10,6 +10,7 @@
 #include "coop/config/config_registry.h"
 #include "coop/creatures/arir_feed.h"
 #include "coop/creatures/creature_hit.h"
+#include "coop/creatures/wisp_touch.h"  // InReplay: the leak watch learns a wisp's touch run here
 #include "coop/element/element.h"
 #include "coop/element/registry.h"
 #include "coop/interactables/interactable_sync.h"  // the cremator lane's key
@@ -149,9 +150,9 @@ constexpr int kIgniteTag = 0x49474E54;  // 'IGNT'
 bool g_igniteWatchDone = false;
 std::atomic<uint32_t> g_igniteCanceled{0};
 
-// HOST: a cancelled addDamage or ignite whose caller is a cremator, or an ignite whose caller is a fire's flammable component,
-// is the host's hit on a peer, delivered to that peer's machine as a CrematorHit (defined with the hit verbs below). True when the
-// caller is one of the two.
+// HOST: a cancelled addDamage or ignite whose caller is a cremator, or an ignite whose caller is a fire's flammable component
+// or a parked creature, is the host's hit on a peer, delivered to that peer's machine as a CrematorHit (defined with the hit
+// verbs below). True when the caller is one of the three.
 bool DeliverMachineHit(const sg::Call& c, uint8_t verb);
 
 // HOST: a cancelled ignite whose caller is a flamethrower or a delivered creature is its owner's ignite, at most
@@ -185,7 +186,7 @@ sg::Verdict OnIgnitePre(const sg::Call& c) {
 //     (reference/source-sdk-2013/src/game/server/hl2/npc_BaseZombie.cpp:1267), MTA's player owns its health
 //     on its own client (reference/mtasa-blue/Client/mods/deathmatch/logic/CNetAPI.cpp:1189).
 //   - CLIENT, a call on this machine's own player whose caller is a parked creature's mirror, outside the
-//     delivery's own apply, is counted and said once per class: the brain-off leaked. A tripwire; it runs.
+//     delivery's own apply and a wisp's touch run on the host's word, is counted and said once per class: the brain-off leaked. A tripwire; it runs.
 constexpr int kAddDamageTag = 0x50444144;  // 'PDAD'
 constexpr int kPunchTag     = 0x50445055;  // 'PDPU'
 constexpr int kRagdollTag   = 0x50445247;  // 'PDRG'
@@ -307,9 +308,10 @@ bool FirstUnkeyed(void* cremator) {
     return true;
 }
 
-// HOST: the cremator's hit on a puppet, and a fire's. The machine's ubergraph calls addDamage and ignite on the player it burns
-// (its tick, once a second per collected actor), so the caller of the cancelled call is the cremator; a fire's spread calls
-// ignite on the puppet from the flammable component, which is MTA's server setting an element on fire and telling its owner
+// HOST: the cremator's hit on a puppet, a fire's, and a burning creature's. The machine's ubergraph calls addDamage and ignite
+// on the player it burns (its tick, once a second per collected actor), so the caller of the cancelled call is the cremator; a
+// fire's spread calls ignite on the puppet from the flammable component, and a parked creature's graph calls it on what is near
+// (the burning wisp). Both are MTA's server setting an element on fire and telling its owner
 // (CStaticFunctionDefinitions.cpp:970, CElementRPCs.cpp:861). Its owner's
 // machine applies the hit to its own player (coop/player/cremator_hit): the health is the owner's as in MTA
 // (reference/mtasa-blue/Client/mods/deathmatch/logic/CNetAPI.cpp:1189, applied at CClientGame.cpp:4543), the hit
@@ -331,16 +333,20 @@ bool DeliverMachineHit(const sg::Call& c, uint8_t verb) {
         }
         return false;
     }
-    // A fire lights a puppet by its flammable's own `ignite` on it (the spread), so an ignite whose caller is the component is the
-    // host's fire reaching the body: the same word to the owner, with no cremator's key (its apply never reads one for an ignite).
+    // A fire lights a puppet by its flammable's own `ignite` on it (the spread), and a parked creature by its own call: an ignite
+    // from either is the host's fire reaching the body, the same word to the owner, with no cremator's key (its apply never
+    // reads one for an ignite).
     const bool cremator = ue_wrap::cremator::IsCremator(c.callerObject);
     const bool fire = !cremator && verb == coop::net::kCrematorHitVerbIgnite && ue_wrap::prop::IsFlammableComponent(c.callerObject);
-    if (!cremator && !fire) return false;
+    static const bool s_noFire = coop::config::ResolveEnum(coop::config_registry::rows::wisp_red) == "no_fire";
+    const bool creature = !s_noFire && !cremator && !fire && verb == coop::net::kCrematorHitVerbIgnite &&
+                          coop::creature_hit::IsDelivered(c.callerObject);
+    if (!cremator && !fire && !creature) return false;
     const uint8_t slot = coop::players::Registry::Get().PeerIdOfActor(c.object);
     if (slot == coop::players::kPeerIdHost || slot >= coop::players::kMaxPeers) return true;
     static const bool sOff = coop::config::ResolveFlag(coop::config_registry::rows::cremator_hit_off);
     static const bool sFireOff = coop::config::ResolveFlag(coop::config_registry::rows::fire_player_off);
-    if (fire ? sFireOff : sOff) {
+    if (fire ? sFireOff : cremator && sOff) {
         static bool sOffSaid[2] = {};
         bool& said = sOffSaid[fire ? 1 : 0];
         if (!said) {
@@ -368,7 +374,8 @@ bool DeliverMachineHit(const sg::Call& c, uint8_t verb) {
     if (!coop::cremator_hit::Deliver(*s, slot, key, verb, seconds)) return true;   // Deliver says and counts it
     if (fire) g_fireDelivered.fetch_add(1, std::memory_order_relaxed);
     void* const cls = R::ClassOf(c.callerObject);
-    if (FirstSent(cls, verb)) {
+    // The high bit keeps this kind's verbs apart from PlayerHit's in the seen list: a creature can send both.
+    if (FirstSent(cls, static_cast<uint8_t>(0x80 | verb))) {
         const std::wstring caller = c.callerFunction ? R::ToString(R::NameOf(c.callerFunction)) : L"none";
         UE_LOGI("player_damage: a %ls's hit on a puppet is delivered to its owner (verb=%s slot=%u key='%ls' caller=%ls)",
                 R::ClassNameOf(c.callerObject).c_str(), verb == coop::net::kCrematorHitVerbIgnite ? "ignite" : "damage",
@@ -527,7 +534,7 @@ void DeliverRufusDamage(const sg::Call& c) {
 // this only counts. A refusal here would hide a leaked brain-off instead of showing it, and the mark table fails open:
 // a mirror left unmarked would hit here and again through the delivery, and the count is what shows that double.
 void WatchMirrorHit(const sg::Call& c) {
-    if (!c.callerObject || coop::player_hit::InApply()) return;
+    if (!c.callerObject || coop::player_hit::InApply() || coop::wisp_touch::InReplay()) return;
     auto* s = g_session.load(std::memory_order_acquire);
     if (!s || !s->connected() || s->role() != coop::net::Role::Client) return;
     if (!coop::players::Registry::Get().IsLocal(c.object)) return;

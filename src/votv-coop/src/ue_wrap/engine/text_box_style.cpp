@@ -5,7 +5,6 @@
 #include "ue_wrap/core/log.h"
 #include "ue_wrap/core/reflection.h"
 #include "ue_wrap/core/sdk_profile.h"
-#include "ue_wrap/engine/font_fallback.h"
 #include "ue_wrap/engine/umg_build.h"
 
 #include <cstddef>
@@ -58,8 +57,6 @@ void CopyMembers(void* st, uint8_t* dst, uint8_t* src, int depth, bool inFont, C
             }
         } else if (IsPlain(cls) && f.size > 0) {
             std::memcpy(dst + at, src + at, static_cast<size_t>(f.size));
-            // The font object just copied is the donor's: the same font with the system's faces behind it.
-            if (inFont && f.name == L"FontObject") ue_wrap::font_fallback::WrapFontInfo(dst + at);
             ++c.plain;
             if (inFont) ++c.fontPlain;
         } else {
@@ -67,6 +64,20 @@ void CopyMembers(void* st, uint8_t* dst, uint8_t* src, int depth, bool inFont, C
                          std::string(cls.begin(), cls.end()) + ")";
         }
     }
+}
+
+// The struct member `srcName` of `srcSt` written over the struct member `dstName` of `dstSt`, member by member as
+// CopyMembers does. False when either does not resolve or they are not one struct.
+bool CopyMember(void* dstSt, uint8_t* dst, const wchar_t* dstName, void* srcSt, uint8_t* src, const wchar_t* srcName,
+                bool isFont, CopyStats& c) {
+    int32_t dstOff = -1, srcOff = -1;
+    std::wstring dstCls, srcCls;
+    if (!R::PropertyOffsetAndClass(dstSt, dstName, dstOff, dstCls) || dstOff < 0) return false;
+    if (!R::PropertyOffsetAndClass(srcSt, srcName, srcOff, srcCls) || srcOff < 0) return false;
+    void* const inner = R::PropertyInnerStruct(dstSt, dstName);
+    if (!inner || inner != R::PropertyInnerStruct(srcSt, srcName)) return false;
+    CopyMembers(inner, dst + dstOff, src + srcOff, 1, isFont, c);
+    return true;
 }
 
 }  // namespace
@@ -81,16 +92,40 @@ bool CopyTextBoxStyle(void* dst, void* donor, CopyStats* stats) {
                 st ? "resolved" : "NOT resolved");
         return false;
     }
-    const int32_t donorOff = R::FindPropertyOffset(R::ClassOf(donor), L"WidgetStyle");
-    if (donorOff != off) {
-        UE_LOGE("[text_box_style] the donor's WidgetStyle sits at %d, the box's at %d: the style is not copied",
-                donorOff, off);
+    void* const donorCls = R::ClassOf(donor);
+    const int32_t donorOff = R::FindPropertyOffset(donorCls, L"WidgetStyle");
+    if (donorOff < 0 || R::PropertyInnerStruct(donorCls, L"WidgetStyle") != st) {
+        UE_LOGE("[text_box_style] the donor's WidgetStyle (offset %d) is not the box's struct: the style is not copied",
+                donorOff);
         return false;
     }
     CopyStats local;
     CopyStats& c = stats ? *stats : local;
-    CopyMembers(st, static_cast<uint8_t*>(dst) + off, static_cast<uint8_t*>(donor) + off, 0, false, c);
+    CopyMembers(st, static_cast<uint8_t*>(dst) + off, static_cast<uint8_t*>(donor) + donorOff, 0, false, c);
     return true;
+}
+
+bool CopyTextStyle(void* dst, void* donor) {
+    if (!dst || !donor) return false;
+    void* const cls = R::ClassOf(dst);
+    void* const donorCls = R::ClassOf(donor);
+    const int32_t textOff = R::FindPropertyOffset(cls, L"TextStyle");
+    void* const text = R::PropertyInnerStruct(cls, L"TextStyle");
+    const int32_t styleOff = R::FindPropertyOffset(donorCls, L"WidgetStyle");
+    void* const style = R::PropertyInnerStruct(donorCls, L"WidgetStyle");
+    if (textOff < 0 || !text || styleOff < 0 || !style) {
+        UE_LOGE("[text_box_style] TextStyle offset=%d, the donor's WidgetStyle offset=%d: the text style is not written",
+                textOff, styleOff);
+        return false;
+    }
+    uint8_t* const to = static_cast<uint8_t*>(dst) + textOff;
+    uint8_t* const from = static_cast<uint8_t*>(donor) + styleOff;
+    CopyStats c;
+    const bool font = CopyMember(text, to, L"Font", style, from, L"Font", /*isFont=*/true, c);
+    const bool colour = CopyMember(text, to, L"ColorAndOpacity", style, from, L"ForegroundColor", false, c);
+    if (!font || !colour)
+        UE_LOGE("[text_box_style] TextStyle: font written=%d colour written=%d", font ? 1 : 0, colour ? 1 : 0);
+    return font && colour;
 }
 
 bool SetForeground(void* box, const ue_wrap::FLinearColor& color) {

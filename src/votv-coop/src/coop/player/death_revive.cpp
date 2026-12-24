@@ -8,6 +8,7 @@
 #include "coop/config/config.h"
 #include "coop/config/config_registry.h"
 #include "coop/net/session.h"
+#include "coop/player/local_death_edge.h"
 #include "coop/player/revive_protection.h"
 #include "coop/player/shelter_spot.h"
 #include "coop/session/net_pump.h"
@@ -554,7 +555,7 @@ int g_puppetBlackLeft = 0;
 void LogScreenCensus(const char* when, bool armSecond) {
     const ue_wrap::engine::ScreenState s = ue_wrap::engine::ReadScreenState();
     const bool covered = s.blackOnScreen > 0 || s.blackUnreadable > 0 || !s.listed;
-    ::ue_wrap::log::Write(covered ? ::ue_wrap::log::Level::Warn : ::ue_wrap::log::Level::Info,
+    UE_LOG_AT(covered ? ::ue_wrap::log::Level::Warn : ::ue_wrap::log::Level::Info,
                           "death_revive: screen census %s -- blackScreen_C live=%d on viewport=%d unreadable=%d | "
                           "bloodLoss blur on viewport=%d "
                           "unreadable=%d | listed=%d | view target=%ls",
@@ -582,7 +583,7 @@ void GiveUpAndLeave(coop::net::Session& session, const char* why) {
     g_revivePending.store(false, std::memory_order_release);
     g_cancelAtMsAtomic.store(0, std::memory_order_release);
     UE_LOGW("death_revive: %s -- falling back to the main-menu flee", why);
-    coop::net_pump::FleeToMainMenuOnDeath(session, why);
+    coop::net_pump::LeaveToMainMenu(session, why);
 }
 
 }  // namespace
@@ -710,11 +711,11 @@ void Tick(coop::net::Session& session, void* localPawn) {
     bool isRagdoll = false, dead = false;
     const bool haveState = localPawn && E::ReadMainPlayerRagdollState(localPawn, isRagdoll, dead);
 
-    // The arm decision, on the rising edge of dead: about ten seconds before the travel, and the
-    // same decision as whether net_pump flees. It answers ONLY for the death chain -- the five
-    // run-endings that never set `dead` reach the seam without ever passing here, and the pump
-    // has no flee to stand down for them.
+    // The arm decision, on the rising edge of dead: about ten seconds before the travel, and the same decision as whether
+    // net_pump flees. It answers ONLY for the death chain -- the five run-endings that never set `dead` reach the seam
+    // without ever passing here, and the pump has no flee to stand down for them.
     if (haveState && dead && !g_wasDead) {
+        coop::local_death_edge::Announce();   // a seat the player holds is given up
         g_reviveRanThisDeath = false;
         if (armReady) {
             g_armed.store(true, std::memory_order_release);
@@ -797,10 +798,9 @@ void Tick(coop::net::Session& session, void* localPawn) {
     const uint64_t censusDue = g_screenCensusAtMs.load(std::memory_order_relaxed);
     if (censusDue != 0 && ::GetTickCount64() >= censusDue)
         LogScreenCensus("5 s after the cleanup", false);
-    // The screen artifacts, retried until gone; after the pending-revive block and outside every
-    // gate above it, since it must keep running once the death is over. The window counts every
-    // tick and an attempt runs on each stride-th one, so a failed attempt is followed by the next a
-    // stride later, and the window closes on its last tick.
+    // The screen artifacts, retried until gone; after the pending-revive block and outside every gate above it, since it
+    // must keep running once the death is over. The window counts every tick and an attempt runs on each stride-th one,
+    // so a failed attempt is followed by the next a stride later, and the window closes on its last tick.
     if (g_screenCleanupLeft > 0) {
         const int tick = kScreenCleanupTicks - g_screenCleanupLeft--;  // 0 on the revive's first tick
         if (tick % kScreenCleanupStride == 0 && TickScreenCleanup()) {
@@ -850,7 +850,7 @@ void Watchdog() {
             static_cast<unsigned long long>(kWatchdogDeadlineMs));
     ue_wrap::game_thread::Post([] {
         if (coop::net::Session* s = g_session.load(std::memory_order_acquire))
-            coop::net_pump::FleeToMainMenuOnDeath(*s, "revive never ran after a cancelled travel");
+            coop::net_pump::LeaveToMainMenu(*s, "revive never ran after a cancelled travel");
     });
 }
 

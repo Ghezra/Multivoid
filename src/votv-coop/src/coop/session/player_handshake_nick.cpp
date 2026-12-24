@@ -13,8 +13,8 @@
 #include "coop/player/nickname_arbiter.h"
 #include "coop/player/roster_ledger.h"
 #include "coop/session/session_manager.h"
+#include "coop/text/drawn_set.h"
 #include "coop/text/name_filter.h"
-#include "coop/text/repertoire.h"
 #include "coop/text/utf8_codec.h"
 #include "ue_wrap/core/log.h"
 
@@ -70,15 +70,17 @@ std::wstring FromUtf8(const uint8_t* p, int len) {
 // the plate and the join. Applied symmetrically to the inbound Join and to our own outbound
 // name. Not a profanity filter.
 std::wstring SanitizeNickname(const std::wstring& raw) {
-    std::wstring out = coop::text::FilterNameChars(raw);
-    // The cap is in codepoints, never wchar_t units, or an astral character could be cut in half
-    // and leave an unpaired surrogate on the wire.
-    out = coop::text::CapCodepoints(out, kNickMaxChars);
-    // Trimming a dash can expose a leading space or mark, so filter and trim until nothing
-    // changes: the host and every client then show one name. It ends: the filter only removes and
-    // the trims only cut, so every pass that changes the name shortens it.
+    std::wstring out = raw;
+    // Filter, compose, cap and trim until nothing changes: a dash trim can expose a leading space
+    // or mark, and the host and every client must show one name. Composing follows the filter in
+    // every pass because a removed character can leave a letter beside its accent, and precedes the
+    // cap, which so counts codepoints as they are stored. It ends: after the first pass the name is
+    // composed, and a pass changes it only by removing something.
     for (;;) {
-        std::wstring next = coop::text::FilterNameChars(out);
+        std::wstring next = coop::text::ComposeNfc(coop::text::FilterNameChars(out));
+        // The cap is in codepoints, never wchar_t units, or an astral character could be cut in
+        // half and leave an unpaired surrogate on the wire.
+        next = coop::text::CapCodepoints(next, kNickMaxChars);
         // Trailing spaces and dashes.
         while (!next.empty() && (next.back() == L' ' || next.back() == L'-'))
             next.pop_back();
@@ -112,12 +114,27 @@ bool RunNicknameSanitizerSelftest() {
          "idempotent after repeated dash-mark prefixes"},
         {L"--", L"Player", "a name of dashes is the default",
          "idempotent on the default name"},
+        {L"e\x301", L"\xE9", "a loose accent is composed", "idempotent on a composed accent"},
+        {L"z\x307", L"\x17C", "a loose dot above is composed", "idempotent on a composed dot"},
+        {L"\x1112\x1161\x11AB", L"\xD55C", "Hangul jamo compose into their syllable",
+         "idempotent on a composed syllable"},
+        {L"q\x301", L"q\x301", "a mark with no composed form stays",
+         "idempotent on an uncomposable mark"},
+        {L"e\x200B\x301", L"\xE9", "a removed character leaves no loose accent",
+         "idempotent after a removed character"},
     };
     for (const Case& c : cases) {
         const std::wstring once = SanitizeNickname(c.in);
         check(once == c.want, c.what);
         check(SanitizeNickname(once) == once, c.idem);
     }
+    // Twenty letters typed as three units each, one of them removed: all twenty stay.
+    std::wstring loose, whole;
+    for (size_t i = 0; i < kNickMaxChars; ++i) {
+        loose += L"e\x34F\x301";
+        whole += L'\xE9';
+    }
+    check(SanitizeNickname(loose) == whole, "the cap counts composed letters");
 
     if (pass == total) {
         UE_LOGI("nick_sanitizer selftest: ALL PASS (%d checks)", total);
@@ -138,9 +155,10 @@ void SetLocalNickname(const std::wstring& nick) {
     g_localNick = g_requestedNick;
     // Did our own rules alter the request? Recorded here, the only moment the raw string exists:
     // the store is already sanitised, so every later reader is blind to whatever was removed, and
-    // the repertoire scan in AdoptCanonicalNickname reads this same store. One bit is kept rather
-    // than a second raw store that would need its own sanitisation at every use.
-    g_requestWasAltered = (g_requestedNick != nick);
+    // the undrawn-letter scan in AdoptCanonicalNickname reads this same store. One bit is kept rather
+    // than a second raw store that would need its own sanitisation at every use. Composing is no
+    // alteration: it is the same name stored whole, so a number it earns is kept.
+    g_requestWasAltered = (g_requestedNick != coop::text::ComposeNfc(nick));
 }
 
 void AdoptCanonicalNickname(const std::wstring& canonical) {
@@ -156,33 +174,31 @@ void AdoptCanonicalNickname(const std::wstring& canonical) {
     if (canonical == g_requestedNick) return;
 
     // The persist split, decided here with no new wire kind. The arbiter collides names that
-    // merely look alike: every codepoint this build cannot draw folds to one sentinel, so two CJK
-    // names take a suffix even though they share no character. That suffix is a fact about our
-    // font set, not about the person, and a later build that embeds more scripts would stop
-    // producing it; persisting it would make a rendering artefact permanent. Only the receiving
-    // peer can tell the two apart, because only it knows what it asked for: a genuine string
-    // clash is kept, while a repertoire-suspect request (any codepoint the fold sentinels) keeps
-    // displaying the assigned name and keeps requesting the original. The predicate must match
-    // what the fold does, not what the repertoire says: U+FFFD is in the repertoire (it is the
-    // fallback glyph) while its fold key is pure sentinel.
-    bool repertoireSuspect = false;
-    for (size_t i = 0; i < asked.size() && !repertoireSuspect; ) {
+    // merely look alike: every letter the game's fonts do not draw folds to one sentinel, so two
+    // names in such a script take a suffix though they share no character. That suffix is a fact
+    // about the fonts, not about the person, and persisting it would make a drawing artefact
+    // permanent. Only the receiving peer can tell the two apart, because only it knows what it
+    // asked for: a genuine string clash is kept, while a request holding such a letter keeps
+    // displaying the assigned name and keeps requesting the original. The predicate matches what
+    // the fold does: U+FFFD is drawn, yet its fold key is pure sentinel.
+    bool undrawnSuspect = false;
+    for (size_t i = 0; i < asked.size() && !undrawnSuspect; ) {
         uint32_t cp = 0;
         i += coop::text::DecodeCodepoint(asked, i, &cp);
-        if (!coop::text::InRepertoire(cp) || cp == coop::nickname_arbiter::kAbsentSentinel)
-            repertoireSuspect = true;
+        if (!coop::text::DrawnInAName(cp) || cp == coop::nickname_arbiter::kAbsentSentinel)
+            undrawnSuspect = true;
     }
     // The other way our own rules can earn a suffix: the scan above asks whether the request holds
     // something we cannot draw, and cannot ask whether we edited it, since it reads the sanitised
     // store; a name that lost a leading mark, an ignorable or a control character scans clean. The
-    // same class as the repertoire case: a local artefact, so it displays but does not persist.
-    if (repertoireSuspect || g_requestWasAltered) {
-        UE_LOGI("nick: host renamed us '%ls' -> '%ls' (display only -- %s, so the "
+    // same class as the undrawn letter: a local artefact, so it displays but does not persist.
+    if (undrawnSuspect || g_requestWasAltered) {
+        UE_LOGI("nick: host renamed us '%s' -> '%s' (display only -- %s, so the "
                 "suffix is a local artefact and is NOT persisted)",
-                asked.c_str(), canonical.c_str(),
-                repertoireSuspect ? "the request contains characters this build "
-                                    "cannot draw"
-                                  : "our own sanitizer altered the request");
+                ue_wrap::log::Name(asked).c_str(), ue_wrap::log::Name(canonical).c_str(),
+                undrawnSuspect ? "the request contains characters this build "
+                                 "cannot draw"
+                               : "our own sanitizer altered the request");
         return;
     }
 
@@ -191,8 +207,8 @@ void AdoptCanonicalNickname(const std::wstring& canonical) {
     const std::string nickUtf8(reinterpret_cast<const char*>(u8.data()), u8.size());
     coop::session_manager::SetNickname(nickUtf8);  // the browser field shows it too
     coop::config::SetValue(coop::config_registry::rows::net_nick, nickUtf8.c_str());
-    UE_LOGI("nick: host renamed us '%ls' -> '%ls' (kept: written to multivoid.ini)",
-            asked.c_str(), canonical.c_str());
+    UE_LOGI("nick: host renamed us '%s' -> '%s' (kept: written to multivoid.ini)",
+            ue_wrap::log::Name(asked).c_str(), ue_wrap::log::Name(canonical).c_str());
 }
 
 const std::wstring& LocalNickname() { return g_localNick; }

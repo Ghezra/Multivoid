@@ -2,8 +2,8 @@
 // ever seen: the durable player id (the proved id, the ban key), the last known nick, the last seen
 // time and the last known enforceable address (EnforceableAddress; kept across a join without one).
 //
-// Gameplay/network layer (principle 7). It feeds the F1 > Administration > Players panel -- the
-// offline section shows nick and last seen, and the Ban button needs the record's id, which is the
+// Gameplay/network layer (principle 7). It feeds the Players page's Seen before tab, which shows
+// nick and last seen, and whose Ban button needs the record's id, which is the
 // ban key (the address only rides along when the admin asks). MTA's precedent is CBanManager
 // (reference/mtasa-blue/Server/mods/deathmatch/logic/CBanManager.cpp): persistent, file-backed
 // identity records with nick and timestamps.
@@ -11,8 +11,8 @@
 // Persistence is multivoid-players.txt in the mod's data folder, one record per line as
 // `guid|nick|lastSeenUnix|ip`. Only the HOST writes it, every touch point being a host-role path,
 // and each game copy keeps its own file. The record map is mutex-guarded: GetSnapshot and
-// FindByGuid are any-thread (the F1 panel renders on the render thread), while TouchOnJoin is GAME
-// THREAD because it reads player_handshake's game-thread strings.
+// FindByGuid are any-thread, while TouchOnJoin is GAME THREAD because it reads player_handshake's game-thread
+// strings.
 
 #pragma once
 
@@ -24,7 +24,7 @@ namespace coop::net { class Session; }
 
 namespace coop::seen_players {
 
-// Plain-data record for UI consumption (render thread reads copies).
+// Plain-data record for UI consumption (a reader gets copies).
 struct Entry {
     char      guid[33] = {};   // the proved player id (the ban key): 32 hex chars + NUL
     char      nick[coop::text::kNickBufBytes] = {};  // last known nick, UTF-8
@@ -36,6 +36,10 @@ struct Entry {
 // Load the registry file into memory. Called once at each host session start, next to
 // ban_list::Load.
 void Load();
+
+// Any thread. `fn` runs on the game thread after the records or the online marks changed (Load, TouchOnJoin,
+// OnSlotDisconnected, OnSessionStart), with no lock of this store held. One observer; null clears it.
+void SetObserver(void (*fn)());
 
 // HOST, game thread: a peer's Join landed for `peerSlot` -- record/update its
 // GUID + nick + IP, stamp lastSeen=now, mark online, persist. No-op if the peer

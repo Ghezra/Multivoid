@@ -242,7 +242,11 @@ void ClickTick(void* menu, bool open) {
             Go(Step::WaitSettled);
             return;
         }
-        if (PC::ClickHandled(g_aim)) FinishLeg(RV::Outcome::Fail, "a click on Open Settings was handled and Settings did not open");
+        if (PC::ClickHandled(g_aim)) {
+            const char* const lost = PC::LostClick();
+            FinishLeg(lost ? RV::Outcome::Invalid : RV::Outcome::Fail,
+                      lost ? lost : "a click on Open Settings was handled and Settings did not open");
+        }
         return;
 
     default:
@@ -299,7 +303,7 @@ struct Rows {
 
 bool ReadRows(Rows& r) {
     r.own = MS::RowWidget(::coop::config_registry::rows::net_online_services.row);
-    r.other = MS::RowWidget(::coop::config_registry::rows::ui_chat_peer_actions.row);
+    r.other = MS::RowWidget(::coop::config_registry::rows::net_ice.row);
     if (!r.own || !r.other || !SlotDescription(r.own, r.ownText) || !SlotDescription(r.other, r.otherText)) {
         Finish(RV::Outcome::Invalid, "the rows' descriptions could not be read");
         return false;

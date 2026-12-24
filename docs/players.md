@@ -35,12 +35,10 @@ rate-follows the streamed yaw. Footsteps (`coop/player/puppet_footsteps`): the p
 is off, so the mod reproduces the game's stride accumulator and dispatches the game's own step
 function, which does the ground trace, the per-material cue and the world reactions. The pose's
 crouch bit (`kStateBitCrouched`) doubles the stride as the game's own does for a crouch, so a player
-crawling a vent steps every 75 cm on every peer; the body itself stays standing, since the game has
-no crouched pose for it.
+crawling a vent steps every 75 cm on every peer; the body itself stays standing, since the game has no crouched pose for it.
 `[?]` (the drill `coop/dev/vent_probe`, row `vent_crawl_drill`: the client counts the host puppet's steps over the
 distance a crouched host walks and says `rig: VERDICT vent-crawl`; its red is `crouch_bit_off`. The earlier probe
-measured 26 steps in 17 s on the client for a crouched host crawling the vent knocker's duct; the row `step_ground_log`
-makes the puppet say whether each step found ground.)
+measured 26 steps in 17 s on the client for a crouched host crawling the vent knocker's duct; the row `step_ground_log` makes the puppet say whether each step found ground.)
 
 A relayed packet names its sender's occupancy of the slot: the host numbers each occupancy and stamps the number into
 everything it relays, and a client refuses an older occupancy's packets and starts a slot's streams over on a newer one
@@ -91,7 +89,7 @@ and files that cushion (`coop/interactables/claim_deny_gate`, [Ghezra/Multivoid#
 The item in a player's hand is player state, not a world entity: the game destroys and respawns
 the held actor on every hotbar switch. The owner polls its own holding actor and broadcasts the
 class and name on change, and every peer keeps a display-only mirror, placed each tick at the native hold transform and held as the game holds its item: physics
-and collision off, `ignoreSave` on so no world save lists it, attached to the puppet's body (`coop/player/hand_item`, `HoldCopy`). Unattached, a held Erie's mirror spawns a live Erie
+and collision off, `ignoreSave` on so no world save lists it, attached to the puppet's body (`coop/player/hand_item`, `HoldCopy`), and a container's copy takes no slot in the watcher's save (`container_inventory::SkipInit`; drill `carried_drill=display`). Unattached, a held Erie's mirror spawns a live Erie
 and destroys itself; a mirror that does is not built again until the item or the puppet changes `[?]` (drill: `coop/dev/hand_copy_drill`). The flashlight rides the item-activation kind: the receiver toggles
 the puppet's own light and plays a positional click (`coop/player/item_activate`,
 `coop/player/flashlight_click_sound`). The cone starts inside the head, so a body casting shadows from it cuts its own silhouette out of the beam,
@@ -173,18 +171,20 @@ name that satisfies the policy fits whatever script it is written in. A single b
 characters, Cyrillic ten and CJK six. Bytes arriving from another peer are decoded strictly and a malformed field is
 refused whole rather than repaired, because a repair invents a name nobody chose.
 
-Uniqueness is decided on what the name LOOKS like, not on its bytes. A font draws one fallback glyph for every character
-it does not carry, so two names sharing no character at all can appear identical; the arbiter folds every character this
-build cannot draw to a single sentinel before comparing, so those names collide and one of them takes the number. The
-set of drawable characters is baked at build time from the fonts that ship with the mod (`coop/text/repertoire`), never
-read from the local machine's atlas, so peers agree about who collided even when one of them cannot draw the name.
+Uniqueness is decided on what the name LOOKS like, not on its bytes. Names are drawn by the
+game's fonts, and a letter no face has comes out as one box, so two names sharing no character at
+all can appear identical; the arbiter folds every character the game's fonts do not draw to a
+single sentinel before comparing, so those names collide and one of them takes the number. The set
+of drawn characters is baked at build time (`coop/text/drawn_set`), never read from the local
+machine, so every host answers the same whichever Windows fonts it has. A name is stored composed
+(NFC), so a letter typed with a loose accent is the same name as the letter typed whole. `[?]`
 
 The nameplate is a widget of the game's own UI at the projected head, faded with distance (`coop/player/nameplate`,
-`ui/nameplate_widget`), drawn in the viewer's own style: four presets or Custom rows (`coop/player/plate_style`,
-`ui/nameplate_compose`), a machine setting that changes how this viewer draws a plate, never whether it shows, with
-nothing sent. A per-player preference hides your own plate from others, and a nickname colour is a per-player
-preference that every surface (plate, chat, the Players page) reads from one store (`coop/player/nick_color`). The Players
-page renders a game-thread snapshot of the roster (`coop/player/roster`, `ui/pause_players/pause_players_model`).
+`ui/nameplate_widget`), drawn in the viewer's own style: four presets, Custom rows, or Off for no plate at all
+(`coop/player/plate_style`, `ui/nameplate_compose`), a machine setting that changes only what this viewer draws, with
+nothing sent `[?]`. A per-player preference hides your own plate from others; the host can deny one player that
+(`multivoid.plate.hide`, granted by default), and that plate then shows `[?]`. A nickname colour is a per-player preference every
+surface (plate, chat, the Players page) reads from one store (`coop/player/nick_color`). The Players page renders a game-thread snapshot of the roster (`coop/player/roster`, `ui/pause_players/pause_players_model`).
 
 ### Skins
 
@@ -222,9 +222,9 @@ peer's puppet the same way: fire and the other status effects tick it from the b
 graph, and a puppet set alight by a fire only this machine shows burned on and shook this
 machine's camera once a second. The body's own ignite is refused on a puppet too, the one way a
 fire sets a player alight: its burn loop turns this machine's view and plays its pain sound every
-second, and only its own tick, which a puppet does not run, would put it out. The fire is not yet
-a shared hazard: the owner does not burn from a fire only another machine shows, until fire itself
-is host-authored world state. A burning owner's flame is shown: its burning time rides the pose
+second, and only its own tick, which a puppet does not run, would put it out. The host's fire and a
+burning wisp reaching the puppet send the owner the ignite (`CrematorHit`); a fire only another client
+shows burns nobody, until fire is host-authored. A burning owner's flame is shown: its time rides the pose
 stream as a display bit, and the puppet switches the body's own flame on and off, nothing else. A
 peer that joins sees it from the next pose, since the bit is level, not an edge.
 
@@ -361,7 +361,7 @@ with the map. `untitled_untitled`'s hook check counts a hook in the map only, no
 Its ATV and `untitled_219`'s day-night cycle, copies of the world's own, are removed or held.
 
 The host can close the backrooms for everyone: "Allow the backrooms" (`world.backrooms`, on by
-default) in F1's `Administration > Server settings`, or `/set world.backrooms 0`. Off, every peer
+default) in the game's Settings under "Multiplayer: Co-op rules", or `/set world.backrooms 0`. Off, every peer
 answers the game's own clip check no for its own player, so no clip is taken and no trip is
 sent (the game rewrites `backroomsEnabled` itself, so the mod answers the check, which is the one
 place that reads it, and writes nothing into the game's state); a clip already past the check
@@ -371,7 +371,7 @@ when the host closes is refused at its loadLevel; a player already in one stays 
 clip on both roles, each end (the map's end, its quit, a real death) and the backrooms' real ten-minute end; the
 visitor's controller held its player and its view was in the map and then back with it, the other player saw the copy
 hidden by its pose and shown again, and the visitor came back with its hand item every time. The drill is
-`level_visit_drill` (`client`, `host`, `close`, `join`).
+`level_visit_drill` (`client`, `host`, `close`, `join`, `alone`).
 
 ### Inventory
 
@@ -387,21 +387,23 @@ transform), so every blank the hand-back writes is that empty, read from the sav
 `hold_def` (the defaults the game's reset copies back), never typed: a blank written with a zeroed transform was never
 free, and a joiner could wear only as many new items as slots it had emptied itself. A profile that stored such blanks
 is healed at its next join (`ue_wrap/actors/inventory`). `[?]` on the rig (`coop/dev/equip_drill`): measured on the
-first version of the fix, which typed the identity transform, every empty slot of a fresh joiner and of a returning one
+first version of the fix, which typed
+the identity transform, every empty slot of a fresh joiner and of a returning one
 took an item, as the host's do, and without the empty blank none of the client's five did; the version that reads the
-game's own blank is not yet re-proved. The same profile carries the player's vitals (health, food, sleep, the flashlight
+game's own blank is not yet re-proved.
+A bag worn, pocketed or held travels as what it holds, not as its slot number, up to 512 records a bag, three deep and 4096 in all; a profile an older build stored is converted once at the join, copying the bags nobody else names while it fits in 4 MiB,
+and the guest is told how many came back empty: the old profile is then kept beside the new as `<guid>.v3.json`, a later, different one as `<guid>.v3-<hash>.json`, never over a kept one `[?]` (`coop/dev/carried_drill`). The
+same profile carries the player's vitals (health, food, sleep, the flashlight
 charge, the food tolerances and the buffs), which the game keeps in place on that same save object, and where the player
 stood: a first join starts from the game's own defaults at the start point (the KPP gate in a fresh game, day 0 to 2;
 beside the base's bed from day 3), a returning player gets their numbers back and appears at the last spot they were
 standing on (on the ground, not ragdolled, not seated: a position read while driving the ATV is not a place a body can
 be put back), and one who left dead starts a fresh life. The vitals and the position ride a change of the items at once
-and otherwise go every 30 seconds. The host holds the newest profile of every player in memory for as long as the hosted
+and otherwise go every 30 seconds, or for a large profile every second per 16 KiB of it `[?]`. The host holds the newest profile of every player in memory for as long as the hosted
 world lives, so a rejoin gets back what the player left with, and writes the profiles to disk only with its own world
 save (`coop/player/player_profile_store`): a pocketed item has left the world and entered the profile, so a stored
 profile newer than the saved world would hold that item twice after a host restart, and an older one would lose it. A
-host that quits without saving takes its players' profiles back to its last save together with its world. A stored
-profile that does not read is renamed to `<name>.unread-<time>`, its player starts again with the starter kit, and the
-host is told. The copy that
+host that quits without saving takes its players' profiles back to its last save together with its world. A stored profile that does not read is renamed to `<name>.unread-<time>`, its player starts again with the starter kit, and the host is told. One whose files cannot be renamed keeps them, nothing of that player is saved for the rest of the hosted world, and the host is told that instead. The copy that
 is written is the one taken when the game gathered the world into its save object, which during a game event is not the
 moment of the save (see [join.md](join.md), the save transfer). The profiles are keyed by the file the world is in: they
 stand under `coop_players/<save slot>/` in the mod's own folder (`Mods\Multivoid`), and one world is written under more
@@ -419,7 +421,7 @@ hunger multiplier, `mainPlayer_C::foodDraining` (`coop/player/hunger_share`); st
 
 ### Roster and moderation
 
-The roster is read and acted on from the pause menu's Players page (`ui/pause_players/`, described in ui.md).
+The roster is read and acted on from the pause menu's Players page (`ui/pause_players/`, described in ui.md). The same page's World rules button shows every player the rules the world is played under `[V]`. The host's page also has the tabs Seen before and Banned `[?]`.
 Slots are recycled, so who is in a slot is a token, never a boolean (`coop/player/roster_ledger`).
 A row carries a session-unique player number, zero when the slot is empty, the host's number for
 the occupancy that its relay stamps, and everything true of the person while they are there:
@@ -430,42 +432,42 @@ is a row transition, which is how a lost disconnect and a fast replacement heal 
 Kick and ban act only inside a running hosted session (`coop/moderation/`). A ban records the player's id, and their
 address when the host saw their own (not a relay's), with the nickname and the reason, in the hosted server's folder.
 Both are checked right after the identity proof, before a seat is spent, on every transport, and the ban survives host
-restarts; the host also keeps a seen-players file for the administration panel. A nickname is never a ban key: anyone
+restarts; the host also keeps a seen-players file, which the Players page's Seen before tab lists. A nickname is never a ban key: anyone
 can type any name. The kicked or banned player lands at the menu with a modal saying which, under a stable code
 ([join.md](join.md) lists them). Beside the ban check, the accept edge caps how many connections one address may open in
 a window (fifty per thirty seconds by default, a host setting), the shape of MTA's join-flood protection
 (`coop/net/connect_history`).
 
 The host's moderation is a set of commands -- `/kick`, `/ban`, `/banid`, `/unban`, `/tp`, `/tphere`, `/cremate` --
-which the Players page and the Administration panel now run for the host. A friend can be given
-`/kick`, `/ban`, `/banid`, `/unban`, `/tp` or `/tphere` by a line in the server's permission files
-(`Mods\Multivoid\multivoid_servers\<server>\permissions\users\<their player id>.json`, LuckPerms' format, e.g.
-`{"permissions": ["multivoid.kick"]}`; a player's id shows when you hover their name in the
-Administration panel's lists). `/tp <who>` (also `/goto`) takes you to a player, `/tphere <who>` brings one to you; neither
-works on a player still joining or sitting in a seat, and each trusts the position the other game reports. The host can allow everyone
-`/tp` with `/mv group default permission set multivoid.tp true`, or deny itself a command in a file named by its own
-id. A player whose file sets `multivoid.kick.exempt` (`.ban.exempt`, `.tphere.exempt`) is safe from a friend.
+which the Players page runs for the host, as it does `/mute` and `/unmute` ([voice-and-chat.md](voice-and-chat.md#the-mute)).
+A friend can be given `/kick`, `/ban`, `/banid`, `/unban`, `/tp`, `/tphere` or the two mute commands by a line in the
+server's permission files (`Mods\Multivoid\multivoid_servers\<server>\permissions\users\<their player id>.json`,
+LuckPerms' format, e.g. `{"permissions": ["multivoid.kick"]}`; a player's id shows when you pick them on the Players
+page's Seen before or Banned tab `[?]`). `/tp <who>` (also `/goto`) takes you to a player, `/tphere <who>` brings one to
+you; neither works on a player still joining or sitting in a seat, and each trusts the position the other game reports. `/tp` needs the setting "Cheats"; `/tphere` does not, and tells everyone `[?]`.
+The host can allow everyone `/tp` with `/mv group default permission set multivoid.tp true`, or deny itself a command in
+a file named by its own id. A player whose file sets `multivoid.kick.exempt` (`.ban.exempt`, `.tphere.exempt`, `.mute.exempt`) is safe from a friend.
 
-`/cremate <who>` sends a player to the crematorium; the Players page has it as **Send to the crematorium...** (it asks again before it acts). The host opens the nearest cremator's door and orders the
-player to its firebox, the way `/tphere` moves a player. The cremator's burn volume taking the player
-in is the landing: the host then shuts the door and pulls the lever, unless the machine is already
-running. From there the game's own cremator does the rest, on the player's own screen, and the host
-reads the death from the player's health in the pose stream. A death counts as a cremation only when
-the player's pose showed it burning first; it tells whoever ran the command "<name> was cremated.",
-then ends the player's session with the code MV-H35, "You were sent to the crematorium." and the
-name of whoever sent them, and writes that kick to the moderation action log. **`/cremate` ends in a
-kick, and `multivoid.kick.exempt` is not consulted**: the command's own node protects, a player
-holding `multivoid.cremate.exempt` cannot be sent by a friend. Nothing is locked: no movement lock and
-no position lock, since the closed door and the game's burn replace them; the waits are bounded by
-counts of the player's own poses, not by a clock. The other outcomes are one line each and no kick:
-the player survived (the run ended while the player lived and had stopped burning, or kept burning
-past the bound), left, died before landing, died in the cremator but not by its fire, did not land
-(the order did not apply, or the burn volume never took them in; the door is left open and the order
-is never repeated), the cremator would not start, or the cremator is gone. The command needs the node
-`multivoid.cremate` for anyone but the host. It refuses the host, the caller itself, a player who is
-still joining or not alive, one already on the way, a cremator another player is in, and a cremator
-whose burn volume cannot be watched yet. Other admins holding `multivoid.cremate.notify` are told
-what was done and how it ended.
+`/cremate <who>` sends a player to the crematorium; the Players page has it as **Send to the crematorium...** (it asks
+again before it acts). The host opens the nearest cremator's door and orders the player to its firebox, the way `/tphere`
+moves a player. The cremator's burn volume taking the player in is the landing: the host then shuts the door and pulls
+the lever, unless the machine is already running. From there the game's own cremator does the rest, on the player's own
+screen, and the host reads the death from the player's health in the pose stream. A death counts as a cremation only when
+the player's pose showed it burning first; it tells whoever ran the command "<name> was cremated.", then ends the
+player's session with the code MV-H35, "You were sent to the crematorium." and the name of whoever sent them, and writes
+that kick to the moderation action log. The right is asked again as the player lands and before the kick: when the one
+who sent them has left, was kicked or banned, or lost `multivoid.cremate`, the player is let go with the door left open,
+or, after a burn that already ran, is not kicked. **`/cremate` ends in a kick, and `multivoid.kick.exempt` is not
+consulted**: the command's own node protects, a player holding `multivoid.cremate.exempt` cannot be sent by a friend.
+Nothing is locked: no movement lock and no position lock, since the closed door and the game's burn replace them; the
+waits are bounded by counts of the player's own poses, not by a clock. The other outcomes are one line each and no kick:
+the player survived (the run ended while the player lived and had stopped burning, or kept burning past the bound), left,
+died before landing, died in the cremator but not by its fire, did not land (the order did not apply, or the burn volume
+never took them in; the door is left open and the order is never repeated), the cremator would not start, the cremator is
+gone, or the sender's right was lost. The command needs the node `multivoid.cremate` for anyone but the host. It refuses
+the host, the caller itself, a player who is still joining or not alive, one already on the way, a cremator another trip
+holds (the refusal names whom it waits for or is busy with), and a cremator whose burn volume cannot be watched yet.
+Other admins holding `multivoid.cremate.notify` are told what was done and how it ended.
 
 The same files can be edited in game with `/mv`, in LuckPerms' `/lp` shape: `/mv user <who> permission set
 <node> [true|false]`, `/mv user <who> parent add <group>`, `/mv group <name> permission set ...`, `/mv creategroup
@@ -477,31 +479,31 @@ player holding `multivoid.admin.log` is told of every permission change.
 A command rewrites the one file it changes in its own layout, so keep notes elsewhere, not as extra keys in a
 permission file.
 
-The host's server settings -- today the voice range, `voice.distance_cm`, in centimetres, and "Allow other builds",
-`net.allow_other_builds`, which admits players on another Multivoid build ([join.md](join.md)), and "Allow the
+The host's server settings -- today the voice range, `voice.distance_cm`, in centimetres, and "Allow other mod versions", `net.allow_other_builds`, which admits players on another Multivoid build ([join.md](join.md)), and "Allow the
 backrooms", `world.backrooms` (see "Another map: the backrooms" above) -- change with `/set <setting> <value>` and go
 back to their default with `/reset <setting>`; every peer follows at once. When a server setting such as the voice range
-changes, every player's chat says so. F1's `Administration > Server settings` draws each of them and runs those same
-lines. A friend given `multivoid.set` in the permission files can change them too: their line runs on the host. A
-setting that holds a password is never set or shown by command.
+changes, every player's chat says so. The game's Settings
+show each of them, in "Multiplayer: Voice chat", "Multiplayer: Hosting" and "Multiplayer: Co-op rules", and write them the same way. A
+lines. A friend given `multivoid.set` changes the co-op rules only, for this game, never the host's file, cheat switches or
+host settings. A setting that holds a password is never set or shown by command.
 
 ### Cheats
 
-The host's F1 **Host tools** (Items, Economy, Events, Entities, Time and weather; see [ui.md](ui.md)) are the host's alone. The
-server setting "Let players use cheats", `net.allow_player_cheats`, is off by default; changed with `/set` or by the
-checkbox in Administration > Server settings, it persists with the host's other settings and tells every player when it
-changes. The host can also withhold the right from one player: the permission node `multivoid.dev.local.cheats` is
-granted by default and projected to each client like the other local grants (Source's `sv_cheats` is the master switch,
-MTA's per-right check the per-player layer). While the setting is on and the right is held, a client's menu offers
-Player tools > Items, Economy and Events (and Teleport to the host, a client-local move), and each use is a
+With "Cheats" on ([rules.md](rules.md)), the host's Tools window (F1 unless rebound; Items, Events, Creatures, World, Myself, Developer; [ui.md](ui.md)) is the host's in full. `[?]` The
+server setting "Let players use cheats", `net.allow_player_cheats`, rules players the host has said nothing about:
+`by_mode` (default) gives the Sandbox menu in a Sandbox game, `yes` the menu and the cheat tools in every mode, `no`
+neither; other values read as `no`, and the old on or off words are rewritten at the next start. `/set` or
+Settings > Multiplayer: Co-op rules changes it; every player is told. What the host set for one player on the node
+`multivoid.dev.local.cheats` wins over it either way. Each client is sent its own two answers as grant bits (Source's
+`sv_cheats` is a switch alone, MTA's per-right check answers one player). With the cheats right, a client's Tools window gains
+the Items, Events and World tabs (and Teleport to the host, a client-local move), and each use is a
 `CheatRequest`: a prop name, a count and where (in front of the sender, or at a player), a signed amount of points, or an
-event name. The host judges everything and runs the cheat itself; the client writes nothing. It refuses with the
-setting off or the right withheld (an id that is not proved holds none), a name
-that is not text, a count over 10 or an amount over 100000, an item the game's own list lacks or whose class does not
-load, an unknown event, an event that is not Safe or is a story event, a prop that explodes, and a sender past its budget
-(a bucket of ten tokens refilled three a second, a request costing one token and a spawn one per prop; a client keeps the
-same bucket and offers nothing past it, and a request from a
-world not yet announced is dropped unanswered, which the menu never sends). A removal of points stops at zero, and one that would change nothing fails. Each request is
+event name. The host judges everything and runs the cheat itself; the client writes nothing. It refuses a sender without
+the cheats right (an unproved id has none), a name that is not text, a count over 10 or an amount over 100000, an item
+the game's own list lacks or whose class does not load, an unknown event, an event that is not Safe or is a story event,
+a prop that explodes, and a sender past its budget `[?]` (ten tokens refilled three a second, a request costing one and
+a spawn one per prop; a client keeps the same bucket and offers nothing past it, and a request from a world not yet
+announced is dropped unanswered). A removal of points stops at zero, and one that would change nothing fails. Each request is
 logged on the host with the player's name and what came of it, and the host's chat says what each player did;
 the player is told the result (`CheatResult`). A spawned prop is an ordinary host spawn, expressed to every client by the prop lane; a credit
 is mirrored by the balance lane; an event is broadcast by the event watch.
@@ -536,7 +538,7 @@ is mirrored by the balance lane; an event is broadcast by the event watch.
 | `FireExtState`, `FireExtIntent` | the host to all; a client to the host | a world extinguisher's thrust and charge, a player's spray; a client's spray on or off, and its damage to a copy asked of the host |
 | `PlayerHit` | host to the hit peer | a parked creature's hit on the peer's puppet: the verb (addDamage or punch) to run on its own player |
 | `SleepState` | a client to the host; the host to all | a rest state with its bed (awake, resting, dreaming); the host's sleeping flag; one peer's rest state relayed |
-| `PlayerInventoryBlob` | both | the per-player profile (items, vitals, standing spot), pre-world |
+| `BulkBegin`, `BulkChunk`, `BulkEnd` (the Profile type) | both | the per-player profile (items, what its containers hold, vitals, standing spot), pre-world |
 | `TeleportClient` | host to one peer | a placement; the administration action, not the join |
 | `CheatRequest`, `CheatResult` | a client to the host; the host to that client | one cheat a player asks for (spawn props, change the points, fire an event) and what the host did with it |
 | `AtvPartIntent` | a client to the host | one piece of work on an ATV's wheels or spare, which the host judges and runs on its copy ([vehicles.md](vehicles.md)) |
@@ -583,7 +585,7 @@ reds `level_visit_home_off`, `ping_visit_off`). The tutorial and placed triggers
 | the per-slot puppet lifecycle and drive | `coop/player/puppet_drive`, `coop/player/puppet_body_yaw`, `coop/player/puppet_footsteps`, `coop/player/puppet_carry_drive` |
 | the local player's outbound streams | `coop/player/local_streams`, `coop/player/movement_ledger` |
 | identity and the roster | `coop/player/players_registry`, `coop/player/roster_ledger`, `coop/player/roster`, `coop/player/nickname_arbiter` |
-| name, colour, nameplate | `coop/player/nameplate`, `coop/player/nick_color`, `ui/nameplate_widget`, `ui/hud` |
+| name, colour, nameplate | `coop/player/nameplate`, `coop/player/nick_color`, `ui/nameplate_widget` |
 | skins | `coop/player/client_model`, `coop/player/skin_registry`, `coop/player/skin_effects`, `coop/player/local_body`, `coop/player/skin_preview`, `ui/skin_thumbs`, `ui/mod_settings/mod_settings_profile`, `assets/paks/` |
 | held and toggled items | `coop/player/hand_item`, `coop/player/item_activate`, `coop/player/flashlight_click_sound` |
 | a held item's record on its mirrors, and what the host counts of the player's items | `coop/player/hand_record_sync`, `coop/items/item_contents` ([fuel-machines.md](fuel-machines.md)), `coop/player/player_profile_store` (the amender) |
@@ -594,5 +596,5 @@ reds `level_visit_home_off`, `ping_visit_off`). The tutorial and placed triggers
 | sleep | `coop/player/sleep_sync`, `coop/player/sleep_rest`, `coop/player/nightmare_roll`, `harness/autotest/autotest_nightmare.cpp` (the drill) |
 | another map (the backrooms, the dimensions) | `coop/player/level_visit`, `coop/player/level_visit_maps`, `ue_wrap/world/level_instance`, `harness/autotest/autotest_level_visit.cpp` (the drill) |
 | inventory | `coop/items/player_inventory_sync` |
-| moderation | `coop/moderation/moderation`, `coop/moderation/ban_list`, `coop/moderation/seen_players` |
-| tests | `harness/autotest/autotest_death.cpp` (the drill) + `death_state_probe.cpp` (the reads it and `autotest_runend.cpp` share), `autotest_damage.cpp`, `autotest_playerdmg.cpp`, `autotest_ragdoll.cpp`, `autotest_puppetframe.cpp` |
+| moderation | `coop/moderation/moderation`, `coop/moderation/ban_list`, `coop/moderation/seen_players`, `coop/moderation/mute`, `coop/moderation/mute_list`, `coop/commands/moderation_commands`, `coop/commands/mute_commands` |
+| tests | `harness/autotest/autotest_death.cpp` (the drill) + `death_state_probe.cpp` (the reads it and `autotest_runend.cpp` share), `autotest_damage.cpp`, `autotest_playerdmg.cpp`, `autotest_ragdoll.cpp`, `autotest_puppetframe.cpp`; the hurt tint drill (`coop/dev/hurt_tint_drill`, two players, red arm) |

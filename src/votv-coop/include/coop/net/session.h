@@ -16,6 +16,7 @@
 #include "coop/net/origin_context.h"       // which occupancy a relayed stream packet belongs to
 #include "coop/net/outbound_streams.h"     // what this peer sends on its streams
 #include "coop/net/protocol.h"
+#include "coop/net/radio_relay.h"          // what the host does to radio it relays: the jam's count and drops
 #include "coop/net/receive_budget.h"       // the receive edge's bound on each client's messages
 #include "coop/net/refusal_tally.h"        // the receive edge's refusals, folded
 #include "coop/net/remote_streams.h"       // what a receiver keeps of each stream, by owner
@@ -24,7 +25,6 @@
 #include "coop/net/send_rate_control.h"    // what each peer's link measures out at
 #include "coop/net/session_config.h"      // Role, Topology, Config: what a session starts with
 #include "coop/net/stream_refusals.h"      // refused pose packets, said once per streak
-#include "coop/net/voice_jam.h"            // the radios' jam: the host's count and its drops
 #include "coop/player/slot_mask.h"   // kMaxPeers, SlotMask
 
 #include <array>
@@ -72,7 +72,7 @@ public:
     // Returns once the session is stopped: a second caller, on any thread, waits for the first stop
     // to finish rather than returning while it still lingers. Start and Stop share one lock, which no
     // holder keeps while it waits on another thread that would need it.
-    void Stop();
+    void Stop(EndReason hostCode = EndReason::HostStopped);  // the code a host's peers read
     // How many times Stop has stopped a running session, counted as the stop begins, so an end in
     // flight is visible to every thread before its teardown runs (coop/session/net_pump's
     // TearDownSession latches on it). Thread-safe.
@@ -268,7 +268,7 @@ public:
     // Drain every queued voice frame in one call (one lock per tick); the count written. Game
     // thread.
     int DrainVoiceFrames(VoiceFrameMsg* out, int maxCount);
-    VoiceJam& VoiceJamState() { return voiceJam_; }   // the radios' jam (coop/voice/jam), HOST; any thread
+    RadioRelay& RadioRelayState() { return radioRelay_; }   // what the host does to radio it relays, HOST; any thread
 
     bool SendPropRelease(const PropReleasePayload& payload);
     bool SendPropSpawn(const PropSpawnPayload& payload);
@@ -406,7 +406,7 @@ public:
 private:
     // Topology dispatch from Start(), each branching on the role; false on any failure
     // (session_start.cpp).
-    bool StartLanDirect();  // rung 0/1: CreateListenSocketIP / ConnectByIPAddress
+    bool StartLanDirect(Refusal* why);  // rung 0/1: CreateListenSocketIP / ConnectByIPAddress; `why` may be null
     bool StartP2P(bool relayOnly);  // rungs 1-3: signaling + CreateListenSocketP2P / Connect
 
     void NetThread();
@@ -512,7 +512,7 @@ private:
     // destructor calls it directly, because at process exit no Start or Stop runs concurrently (the
     // slot is cleared first) and blocking there on a mutex a dying thread may hold would hang the
     // DLL unload. The caller guarantees exclusive access to running_, either way.
-    void DoStop_();
+    void DoStop_(EndReason hostCode = EndReason::HostStopped);
 
     Config cfg_;
     std::thread thread_;
@@ -730,7 +730,7 @@ private:
     };
     std::mutex voiceInboxMutex_;
     VoiceSlotRing voiceRings_[kMaxPeers];
-    VoiceJam voiceJam_;
+    RadioRelay radioRelay_;
 
     struct BulkHub;  // the bulk transfer's worker, receiver and sender across Start and Stop (session_bulk.h)
     std::unique_ptr<BulkHub> bulk_;

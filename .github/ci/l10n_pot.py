@@ -27,15 +27,13 @@ Usage:
 
 The gate's rules (the translation layer's design, WP-4):
   1. an extraction call or marker with a literal argument in a file outside the allowlist;
-  2. an id-bearing ImGui widget (a function of imgui.h whose first parameter is label, name or str_id) whose first
-     argument is an l10n::T family call rather than an l10n::Label;
-  3. an English msgid with a '%' that the conversion grammar refuses, a msgid with two or more conversions that are
+  2. an English msgid with a '%' that the conversion grammar refuses, a msgid with two or more conversions that are
      not numbered, or a plural pair whose msgids differ in their conversions;
-  4. an l10n::Fmt or l10n::FmtSpan call whose format is an l10n::T family call on literals and whose argument count
+  3. an l10n::Fmt or l10n::FmtSpan call whose format is an l10n::T family call on literals and whose argument count
      differs from that msgid's conversions;
-  5. a shipped pack (locale/*.po) holding a msgid the template does not;
-  6. a non-empty msgstr of a shipped pack, a fuzzy draft included, that the runtime's printf check would refuse;
-  7. a shipped pack whose content merging it against the template would change (run the plain command); a pack an
+  4. a shipped pack (locale/*.po) holding a msgid the template does not;
+  5. a non-empty msgstr of a shipped pack, a fuzzy draft included, that the runtime's printf check would refuse;
+  6. a shipped pack whose content merging it against the template would change (run the plain command); a pack an
      editor re-wrapped or re-ordered the flags of says the same and passes, and the plain run leaves it as saved.
 The check also prints, for every pack but the pseudo-locale, how much of it a person has reviewed; counts never fail.
 """
@@ -57,8 +55,6 @@ TEMPLATE = MOD / "locale" / "multivoid.pot"
 # brackets is one that is not -- whatever a real pack covers, and the selftest's read of every embedded pack puts each
 # English msgid through the C++ conversion check. Android's tag for the same instrument; a player may pick it.
 PSEUDO = MOD / "locale" / "en_XA.po"
-IMGUI_H = MOD / "third_party" / "imgui" / "imgui.h"
-
 # The files that may hold player text (the design's D6), relative to src/votv-coop/. Edited with each call-site
 # sheet; a file outside it may not extract.
 ALLOWLIST = [
@@ -74,21 +70,30 @@ ALLOWLIST = [
     "src/coop/building/building_inert.cpp",
     "src/coop/build_trust/self_identity.cpp",
     "src/coop/cheats/cheat_request.cpp",
+    "src/coop/cheats/cheat_told.cpp",
+    "src/coop/cheats/creature_press.cpp",
+    "src/coop/cheats/sandbox_gate.cpp",
     "src/coop/cheats/self_teleport.cpp",
+    "src/coop/cheats/world_cheats.cpp",
     "src/coop/commands/command_complete.cpp",
     "src/coop/commands/command_sync.cpp",
+    "src/coop/comms/mute_notice.cpp",
     "src/coop/comms/peer_action_feed.cpp",
-    "src/coop/comms/ping.cpp",
+    "src/coop/config/setting_words.cpp",
+    "src/coop/content_policy/offer.cpp",
     "src/coop/content_policy/transfer_hud.cpp",
     "src/coop/creatures/kerfur_command_answer.cpp",
     "src/coop/dev/event_trigger.cpp",
     "src/coop/dispatch/event_feed.cpp",
+    "src/coop/interactables/atv_passenger.cpp",
     "src/coop/interactables/atv_spawn_ask.cpp",
     "src/coop/interactables/claim_deny_gate.cpp",
     "src/coop/items/player_inventory_sync.cpp",
+    "src/coop/items/player_profile_notices.cpp",
+    "src/coop/mod_environment/mods_notice.cpp",
     "src/coop/net/end_reason.cpp",
     "src/coop/notice/hint_queue.cpp",
-    "src/coop/object_content/kinds/custom_picture_names.cpp",
+    "src/coop/custom_picture/custom_picture_names.cpp",
     "src/coop/object_content/kinds/paper_drawable_lane.cpp",
     "src/coop/object_content/kinds/whiteboard_lane.cpp",
     "src/coop/player/chair_seat.cpp",
@@ -96,8 +101,11 @@ ALLOWLIST = [
     "src/coop/player/nameplate.cpp",
     "src/coop/player/nick_color.cpp",
     "src/coop/player/run_end_quit.cpp",
+    "src/coop/player/plate_right.cpp",
+    "src/coop/player/player_profile_store.cpp",
     "src/coop/player/run_end_travel.cpp",
     "src/coop/player/sleep_sync.cpp",
+    "src/coop/player/vidcam_hint.cpp",
     "src/coop/props/container_act_request.cpp",
     "src/coop/props/printer_job_client.cpp",
     "src/coop/props/prop_act_lines.cpp",
@@ -111,71 +119,72 @@ ALLOWLIST = [
     "src/coop/session/host_state.cpp",
     "src/coop/session/player_handshake_version.cpp",
     "src/coop/session/server_settings_sync.cpp",
+    "src/coop/voice/voice_chat.cpp",
     "src/coop/session/session_join.cpp",
     "src/coop/session/session_manager.cpp",
     "src/coop/session/session_update_check.cpp",
     "src/coop/world/bury/bury_dig_client.cpp",
     "src/coop/world/cover_sync.cpp",
     "src/harness/world_boot.cpp",
-    "src/ui/admin_panel.cpp",
+    "src/ui/moderation_window.cpp",
     "src/ui/browser_code_window.cpp",
     "src/ui/browser_input_screens.cpp",
     "src/ui/password_catcher.cpp",
     "src/ui/boot_warning_dialog.cpp",
-    "src/ui/bug_report_pane.cpp",
-    "src/ui/cheat_access_pane.cpp",
-    "src/ui/cheat_economy_pane.cpp",
-    "src/ui/cheat_entities_pane.cpp",
-    "src/ui/cheat_events_pane.cpp",
-    "src/ui/cheat_items_pane.cpp",
-    "src/ui/cheat_player_picker.cpp",
-    "src/ui/cheat_world_pane.cpp",
-    "src/ui/chat_emoji_picker.cpp",
-    "src/ui/chat_input.cpp",
-    "src/ui/config_review_panel.cpp",
-    "src/ui/console.cpp",
+    "src/ui/bug_report_window.cpp",
+    "src/ui/chat/chat_bar.cpp",
+    "src/ui/chat/chat_lines.cpp",
+    "src/ui/chat/chat_suggest.cpp",
     "src/ui/content_offer_dialog.cpp",
-    "src/ui/custom_content_pane.cpp",
-    "src/ui/dev_menu.cpp",
     "src/ui/end_reason_dialog.cpp",
-    "src/ui/f1_search.cpp",
-    "src/ui/fonts.cpp",
     "src/ui/game_build_dialog.cpp",
+    "src/ui/host_tools/spawn_menu_strip.cpp",
     "src/ui/host_bar.cpp",
     "src/ui/host_session_settings.cpp",
     "src/ui/host_session_settings_build.cpp",
     "src/ui/host_session_settings_state.h",
-    "src/ui/hud.cpp",
-    "src/ui/join_curtain.cpp",
+    "src/ui/join_cover.cpp",
     "src/ui/link_format.cpp",
-    "src/ui/loading_screen.cpp",
     "src/ui/mod_settings/mod_settings_binds_rows.cpp",
+    "src/ui/mod_settings/mod_settings_content.cpp",
+    "src/ui/mod_settings/mod_settings_host_rows.cpp",
     "src/ui/mod_settings/mod_settings_nameplates.cpp",
     "src/ui/mod_settings/mod_settings_profile.cpp",
     "src/ui/mod_settings/mod_settings_rows.cpp",
     "src/ui/multiplayer_menu.cpp",
     "src/ui/net_stats_panel.cpp",
-    "src/ui/overlay_hotkeys.cpp",
-    "src/ui/ping_key_pane.cpp",
+    "src/ui/ping_marks.cpp",
     "src/ui/pause_players/pause_players.cpp",
     "src/ui/pause_players/pause_players_band.cpp",
     "src/ui/pause_players/pause_players_button.cpp",
     "src/ui/pause_players/pause_players_details.cpp",
     "src/ui/pause_players/pause_players_page.cpp",
     "src/ui/pause_players/pause_players_pool.cpp",
+    "src/ui/pause_players/pause_players_records.cpp",
+    "src/ui/pause_players/pause_players_right.cpp",
     "src/ui/pause_players/pause_players_status.cpp",
-    "src/ui/player_tools_pane.cpp",
+    "src/ui/host_tools/event_words.cpp",
+    "src/ui/host_tools/host_tools_creatures.cpp",
+    "src/ui/host_tools/host_tools_event_list.cpp",
+    "src/ui/host_tools/host_tools_event_pane.cpp",
+    "src/ui/host_tools/host_tools_events.cpp",
+    "src/ui/host_tools/host_tools_item_list.cpp",
+    "src/ui/host_tools/host_tools_items.cpp",
+    "src/ui/host_tools/host_tools_myself.cpp",
+    "src/ui/host_tools/host_tools_rows.cpp",
+    "src/ui/host_tools/host_tools_window.cpp",
+    "src/ui/host_tools/host_tools_world.cpp",
+    "src/ui/screenshot_key.cpp",
     "src/ui/server_browser_actions.cpp",
     "src/ui/server_browser_filter.cpp",
     "src/ui/server_browser_native.cpp",
     "src/ui/server_browser_pane.cpp",
     "src/ui/server_browser_panels.cpp",
     "src/ui/server_browser_table.cpp",
-    "src/ui/server_settings_pane.cpp",
+    "src/ui/settings_check_dialog.cpp",
     "src/ui/thanks_msgids.inc",
-    "src/ui/voice_icons.cpp",
-    "src/ui/voice_panel.cpp",
-    "src/ui/world_rules_panel.cpp",
+    "src/ui/voice_lines.cpp",
+    "src/ui/world_rules_window.cpp",
 ]
 # The layer itself, which looks strings up on purpose and extracts nothing.
 EXEMPT_DIRS = ("src/l10n/", "include/l10n/")
@@ -298,20 +307,9 @@ def literal(arg):
 
 # ---- the scan -------------------------------------------------------------------------------------------------
 
-def widget_names():
-    # The pinned header is the authority on which calls take a label; without it the gate cannot judge a call site,
-    # so it refuses rather than read none.
-    if not IMGUI_H.is_file():
-        sys.exit("l10n_pot: %s is absent -- run: git submodule update --init src/votv-coop/third_party/imgui"
-                 % IMGUI_H.relative_to(ROOT).as_posix())
-    text = IMGUI_H.read_text(encoding="utf-8", errors="replace")
-    return set(re.findall(r"IMGUI_API\s+[\w\s\*]*?\b(\w+)\s*\(\s*const\s+char\s*\*\s*(?:label|name|str_id)\b", text))
-
-
 def scan():
     entries = {}   # (ctx, id) -> {"plural": str|None, "refs": set}
     problems = []
-    widgets = widget_names()
     sources = sorted(p for p in MOD.rglob("*") if p.suffix in (".cpp", ".h", ".inc") and "third_party" not in p.parts)
     for path in sources:
         rel = path.relative_to(MOD).as_posix()
@@ -350,10 +348,6 @@ def scan():
                             problems.append("%s: msgid %r has two or more conversions and no argument numbers" % (where, m))
                 except ValueError as err:
                     problems.append("%s: msgid %r refused by the conversion grammar: %s" % (where, vals["id"], err))
-            elif name.split("::")[-1] in widgets and name.startswith("ImGui::") and args:
-                first = args[0]
-                if first and first[0][0] == "ident" and first[0][1] in T_FAMILY:
-                    problems.append("%s: %s takes a translated label without l10n::Label" % (where, name))
             elif name in ("l10n::Fmt", "l10n::FmtSpan") and args:
                 fmt_index = 2 if name == "l10n::Fmt" else 3
                 if len(args) <= fmt_index:
@@ -486,12 +480,11 @@ def unmerged(po, template_text):
 
 
 def set_root(root):
-    global ROOT, MOD, TEMPLATE, PSEUDO, IMGUI_H
+    global ROOT, MOD, TEMPLATE, PSEUDO
     ROOT = pathlib.Path(root).resolve()
     MOD = ROOT / "src" / "votv-coop"
     TEMPLATE = MOD / "locale" / "multivoid.pot"
     PSEUDO = MOD / "locale" / "en_XA.po"
-    IMGUI_H = MOD / "third_party" / "imgui" / "imgui.h"
 
 
 def main():

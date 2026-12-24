@@ -1,18 +1,16 @@
-// coop/dev/mod_settings_drill_nameplates.cpp -- the mod-settings drill's nameplates arm: at the main menu the drill opens Settings by the
-// menu's own handler, seeds the Custom rows to values no style holds, and judges the Nameplates section. Under each style but Custom
-// the eleven Custom rows are closed, show that style's own values and stage nothing when their widget changes; Custom opens them on the
-// stored values; Copy to Custom stages the shown style's rows and the style `custom`; Back drops it and the config keeps the seed;
-// the screen opened again keeps a preview that follows a pick; a second Copy then Apply stores Terminal's rows and `custom`, and the
-// game's Reset puts the style at `minimal` and keeps those rows; the preview plate's health element follows every pick. Whatever the
-// verdict, the style row and the eleven rows end at their defaults. Pressed with posted clicks, like the other arms: the Style combo's list (its first
-// row, Minimal), the Copy to Custom button and the screen's Back, Apply and Reset buttons. The other style picks and the change of a
-// closed row's widget set the widget's token and run the change handler (ui::mod_settings::DevNameplatePick): the list's rows below
-// the first are not aimable, and a closed row is disabled, so no click can reach it. The red is a step inside the run: the gate's seam
-// goes on, a closed row's change is made, the arm's own check must see it staged, and the seam goes off with the stage dropped.
+// coop/dev/mod_settings_drill_nameplates.cpp -- the mod-settings drill's nameplates arm: at the main menu it opens Settings by the
+// menu's own handler, seeds the Custom rows to values no style holds, and judges the Nameplates section. The Style combo's first
+// row is pressed and picks Off (mod_settings_drill_preview.cpp judges it); under each style but Custom the eleven rows are closed
+// on its values and stage nothing; Custom opens them on the stored values; then a size is picked; Copy stages the shown style;
+// Back drops it; the screen opened again keeps a following preview; Apply stores a second Copy and Reset returns the style to
+// `minimal`, keeping the rows (from Copy on: mod_settings_drill_copy.cpp). Every row ends at its default. The combo and the Copy,
+// Back, Apply and Reset buttons are pressed with posted clicks; other picks run the widget's change handler (DevNameplatePick): no
+// click reaches the list's lower rows or a closed row. Reds: in the run, the gate's seam lets a closed row stage and the check
+// must see it; mod_settings_drill_red=off_draws draws the preview under Off, so the first step FAILs. No peer is at the main menu:
+// what stands over a player under Off is for the two-peer nameplate_drill=styles walk to judge.
 // Run line (mp.py): `menudrill --config mod_settings_drill=nameplates --config drill_cursor=1 --verdict-tag mod-settings-nameplates`.
-// Says `rig: SHOT settings-nameplates-hud` (HUD stats picked, rows closed) and `settings-nameplates-custom` (Custom picked, rows open,
-// the health a number placed with the stats),
-// each with the preview plate scrolled to the foot of the view.
+// Says `rig: SHOT settings-nameplates-hud` (HUD stats picked, rows closed) and `settings-nameplates-custom` (Custom picked, rows
+// open, the health a number placed with the stats), each with the preview plate at the foot of the view.
 
 #include "mod_settings_drill_detail.h"
 
@@ -64,6 +62,21 @@ constexpr const wchar_t* kResetButton = L"button_reset";
 // own font, name colour, ping, health and backdrop equal the seed's), so only the others tell a stored value from a style's there.
 constexpr const char* kSeed[PS::kElementCount] = {"terminal", "white", "1", "sticks", "above", "greenred", "1", "1", "0", "0", "box"};
 
+// What a row's widget holds, or an empty text when it cannot be read.
+std::string WidgetOf(const CR::Row* row) {
+    std::string t;
+    return MS::WidgetValue(row, t) ? t : std::string("<unread>");
+}
+
+bool OpenOf(const CR::Row* row) {
+    const std::optional<bool> e = U::WidgetIsEnabled(MS::Control(row));
+    return e.has_value() && *e;
+}
+
+}  // namespace
+
+const char* SeedToken(int k) { return kSeed[k]; }
+
 const CR::Row* ElementRow(int k) {
     switch (static_cast<PS::Element>(k)) {
     case PS::Element::NameFont:      return CR::rows::ui_plate_name_font.row;
@@ -81,14 +94,58 @@ const CR::Row* ElementRow(int k) {
     return nullptr;
 }
 
-// The styles picked through the change handler, then Custom. Minimal comes from the combo's list; the seed is Terminal.
-constexpr PS::PresetId kStyles[] = {PS::PresetId::Hud, PS::PresetId::Classic, PS::PresetId::Terminal};
+// The preview's health element a style's table names: 0 none, 1 a number (or one shown only when hurt), 2 sticks, 3 a bar.
+int HealthKind(const PS::PlateSpec& spec) {
+    switch (spec.health) {
+    case PS::Health::Off:    return 0;
+    case PS::Health::Number:
+    case PS::Health::Hurt:   return 1;
+    case PS::Health::Sticks: return 2;
+    case PS::Health::Bar:    return 3;
+    }
+    return -1;
+}
+
+// The eleven rows hold `spec`'s values and are closed (open = false) or open: the first that does not is said in `why`.
+bool JudgeRows(const PS::PlateSpec& spec, bool open, const char* what, char* why, size_t len, bool allowStaged) {
+    for (int k = 0; k < PS::kElementCount; ++k) {
+        const CR::Row* row = ElementRow(k);
+        const char* want = PS::ElementToken(spec, static_cast<PS::Element>(k));
+        const std::string got = WidgetOf(row);
+        if (got != want) {
+            std::snprintf(why, len, "%s: the row %s shows '%s', not '%s'", what, row->key, got.c_str(), want);
+            return false;
+        }
+        if (OpenOf(row) != open) {
+            std::snprintf(why, len, "%s: the row %s is %s", what, row->key, open ? "closed" : "open");
+            return false;
+        }
+        std::string staged;
+        if (!allowStaged && MS::Staged(row, staged)) {
+            std::snprintf(why, len, "%s: a row was staged by the gate's own fill: %s holds '%s'", what, row->key, staged.c_str());
+            return false;
+        }
+    }
+    return true;
+}
+
+bool PreviewIs(int want, const char* what, char* why, size_t len) {
+    const int got = MS::NameplatePreviewHealth();
+    if (got == want) return true;
+    std::snprintf(why, len, "%s: the preview's health element is kind %d, not %d", what, got, want);
+    return false;
+}
+
+namespace {
+
+// The styles picked through the change handler, then Custom. Off comes from the combo's list; the seed is Terminal.
+constexpr PS::PresetId kStyles[] = {PS::PresetId::Minimal, PS::PresetId::Hud, PS::PresetId::Classic, PS::PresetId::Terminal};
 constexpr int kStyleCount = static_cast<int>(sizeof(kStyles) / sizeof(kStyles[0]));
 
 // A press: aimed (Settle), the button down, the button up, then the wait for what it does.
 enum class Step {
-    WaitReady, WaitBuilt, JudgeSeed, Settle, Down, Up, AfterUp, WaitOpen, WaitList, JudgeMinimal, Pick, Judge, RedGate, CustomPick, CustomJudge,
-    Shot, CopyBase, CopyPress, CopyJudge, BackJudge, Reopen, WaitReopen, ReopenFollow, ApplyJudge, ResetJudge, Done
+    WaitReady, WaitBuilt, JudgeSeed, Settle, Down, Up, AfterUp, WaitOpen, WaitList, OffJudge, Pick, Judge, RedGate, CustomPick, CustomJudge,
+    Shot, SizePick, SizeJudge, CopyBase, CopyPress, CopyJudge, BackJudge, Reopen, WaitReopen, ReopenFollow, ApplyJudge, ResetJudge, Done
 };
 // What the press under way presses, and where the drill goes once it took effect.
 enum class Press { Style, Copy, Back, Apply, Reset };
@@ -136,11 +193,13 @@ void ResetRows() {
     CF::ResetValue(CR::rows::ui_plate_voice);
     CF::ResetValue(CR::rows::ui_plate_bubble);
     CF::ResetValue(CR::rows::ui_plate_backdrop);
+    CF::ResetValue(CR::rows::ui_plate_size);
 }
 
 void Finish(RV::Outcome o, const char* what) {
     ui::native_pointer::Release();
     MS::DevNameplateGateOff(false);
+    MS::DevNameplateOffDraws(false);
     if (!g_saved.empty()) {
         MS::Restore(g_saved);
         g_saved.clear();
@@ -161,96 +220,11 @@ void FinishF(RV::Outcome o, const char* fmt, ...) {
     Finish(o, buf);
 }
 
-// The preview's health element a style's table names: 0 none, 1 a number (or one shown only when hurt), 2 sticks, 3 a bar.
-int HealthKind(const PS::PlateSpec& spec) {
-    switch (spec.health) {
-    case PS::Health::Off:    return 0;
-    case PS::Health::Number:
-    case PS::Health::Hurt:   return 1;
-    case PS::Health::Sticks: return 2;
-    case PS::Health::Bar:    return 3;
-    }
-    return -1;
-}
-
-// What a row's widget holds, or an empty text when it cannot be read.
-std::string WidgetOf(const CR::Row* row) {
-    std::string t;
-    return MS::WidgetValue(row, t) ? t : std::string("<unread>");
-}
-
-bool OpenOf(const CR::Row* row) {
-    const std::optional<bool> e = U::WidgetIsEnabled(MS::Control(row));
-    return e.has_value() && *e;
-}
-
-// The eleven rows hold `spec`'s values and are closed (open = false) or open: the first that does not is said in `why`.
-bool JudgeRows(const PS::PlateSpec& spec, bool open, const char* what, char* why, size_t len, bool allowStaged = false) {
-    for (int k = 0; k < PS::kElementCount; ++k) {
-        const CR::Row* row = ElementRow(k);
-        const char* want = PS::ElementToken(spec, static_cast<PS::Element>(k));
-        const std::string got = WidgetOf(row);
-        if (got != want) {
-            std::snprintf(why, len, "%s: the row %s shows '%s', not '%s'", what, row->key, got.c_str(), want);
-            return false;
-        }
-        if (OpenOf(row) != open) {
-            std::snprintf(why, len, "%s: the row %s is %s", what, row->key, open ? "closed" : "open");
-            return false;
-        }
-        std::string staged;
-        if (!allowStaged && MS::Staged(row, staged)) {
-            std::snprintf(why, len, "%s: a row was staged by the gate's own fill: %s holds '%s'", what, row->key, staged.c_str());
-            return false;
-        }
-    }
-    return true;
-}
-
 // The spec the seeded Custom rows make.
 PS::PlateSpec SeededSpec() {
     const char* tokens[PS::kElementCount];
     for (int k = 0; k < PS::kElementCount; ++k) tokens[k] = kSeed[k];
     return PS::FromTokens(PS::PresetId::Custom, tokens);
-}
-
-bool PreviewIs(int want, const char* what, char* why, size_t len) {
-    const int got = MS::NameplatePreviewHealth();
-    if (got == want) return true;
-    std::snprintf(why, len, "%s: the preview's health element is kind %d, not %d", what, got, want);
-    return false;
-}
-
-// What the config holds of `row` in a snapshot, or "<none>".
-std::string StoredOf(const std::vector<MS::SavedValue>& now, const CR::Row* row) {
-    for (const MS::SavedValue& s : now)
-        if (s.row == row) return s.token;
-    return "<none>";
-}
-
-// The config holds the style `preset` and the eleven rows of `spec`, and nothing is staged: the first that does not is said in `why`.
-bool StoredIs(const char* preset, const PS::PlateSpec& spec, const char* what, char* why, size_t len) {
-    const std::vector<MS::SavedValue> now = MS::Snapshot();
-    const std::string style = StoredOf(now, CR::rows::ui_plate_preset.row);
-    if (style != preset) {
-        std::snprintf(why, len, "%s: the stored style is '%s', not '%s'", what, style.c_str(), preset);
-        return false;
-    }
-    for (int k = 0; k < PS::kElementCount; ++k) {
-        const std::string got = StoredOf(now, ElementRow(k));
-        const char* want = PS::ElementToken(spec, static_cast<PS::Element>(k));
-        if (got != want) {
-            std::snprintf(why, len, "%s: the stored row %s holds '%s', not '%s'", what, ElementRow(k)->key, got.c_str(), want);
-            return false;
-        }
-    }
-    std::string staged;
-    for (const MS::SavedValue& s : now)
-        if (MS::Staged(s.row, staged)) {
-            std::snprintf(why, len, "%s: %s is still staged as '%s'", what, s.row->key, staged.c_str());
-            return false;
-        }
-    return true;
 }
 
 // A change of the closed health row's widget, as its change handler would run for: whether the stage took it (in `staged`). The
@@ -263,11 +237,12 @@ bool ClosedHealthPickStages(const PS::PlateSpec& spec, std::string& staged) {
     return took;
 }
 
-// The seed: the Custom rows to values no style holds, and the style Terminal, so the combo's first row (Minimal) is a change.
+// The seed: the Custom rows to values no style holds, and the style Terminal, so the combo's first row (Off) is a change.
 void Seed() {
     std::vector<MS::SavedValue> rows;
     rows.push_back({CR::rows::ui_plate_preset.row, PS::PresetToken(PS::PresetId::Terminal)});
     for (int k = 0; k < PS::kElementCount; ++k) rows.push_back({ElementRow(k), kSeed[k]});
+    rows.push_back({CR::rows::ui_plate_size.row, "1.00"});   // the size leg reads the preview at 1 before it picks another
     MS::Restore(rows);
     g_seeded = MS::Snapshot();
 }
@@ -437,11 +412,12 @@ void Tick() {
             Finish(RV::Outcome::Fail, why);
             return;
         }
-        BeginPress(Press::Style, Step::JudgeMinimal);
+        if (RedNow() == RedArm::OffDraws) MS::DevNameplateOffDraws(true);
+        BeginPress(Press::Style, Step::OffJudge);
         return;
     }
 
-    // The Style combo: its press opens the list, and the press on the list's first row picks Minimal.
+    // The Style combo: its press opens the list, and the press on the list's first row picks Off.
     case Step::Settle:
     case Step::Down:
     case Step::Up:
@@ -467,24 +443,27 @@ void Tick() {
         if (combo::WaitPopup(pw) == Pace::Invalid) Finish(RV::Outcome::Invalid, pw);
         return;
     }
-    case Step::JudgeMinimal: {
-        const PS::PlateSpec& spec = PS::Preset(PS::PresetId::Minimal);
-        std::string staged;
-        if (!MS::Staged(CR::rows::ui_plate_preset.row, staged) || staged != "minimal") {
-            Finish(RV::Outcome::Fail, "minimal: the press on the list's first row did not stage the style minimal");
+    case Step::OffJudge: {
+        std::string staged, bad;
+        if (!MS::Staged(CR::rows::ui_plate_preset.row, staged) || staged != PS::PresetToken(PS::PresetId::Off)) {
+            FinishF(RV::Outcome::Fail, "off: the press on the list's first row staged '%s', not the style off", staged.c_str());
             return;
         }
-        if (!JudgeRows(spec, false, "minimal", why, sizeof(why)) || !PreviewIs(HealthKind(spec), "minimal", why, sizeof(why))) {
+        if (!preview::JudgeOff(bad)) {
+            Finish(RV::Outcome::Fail, bad.c_str());
+            return;
+        }
+        if (!JudgeRows(PS::Preset(PS::PresetId::Off), false, "off", why, sizeof(why))) {
             Finish(RV::Outcome::Fail, why);
             return;
         }
-        UE_LOGI("%s: nameplates: minimal picked from the list: eleven rows closed on its values, preview health kind %d", kTag,
-                HealthKind(spec));
+        UE_LOGI("%s: nameplates: off picked from the list: no plate in the preview and the caption says so; Copy, Size and the "
+                "eleven rows closed", kTag);
         Go(Step::Pick);
         return;
     }
 
-    // Each other style but Custom: picked, its eleven rows must be closed on its own values; a change of a closed row's widget must
+    // Each style that draws but Custom: picked, its eleven rows must be closed on its own values; a change of a closed row's widget must
     // stage nothing.
     case Step::Pick:
         if (!MS::DevNameplatePick(CR::rows::ui_plate_preset.row, PS::PresetToken(kStyles[g_style]))) {
@@ -508,8 +487,9 @@ void Tick() {
         }
         UE_LOGI("%s: nameplates: %s: eleven rows closed on the style's values, nothing staged, preview health kind %d", kTag, name,
                 HealthKind(spec));
+        const bool hud = kStyles[g_style] == PS::PresetId::Hud;   // its closed rows are the arm's first picture
         const Step next = ++g_style < kStyleCount ? Step::Pick : Step::RedGate;
-        if (g_style == 1) BeginShot("settings-nameplates-hud", next);   // the first style picked, HUD stats: its closed rows in the frame
+        if (hud) BeginShot("settings-nameplates-hud", next);
         else Go(next);
         return;
     }
@@ -550,7 +530,25 @@ void Tick() {
         // The picture shows the new element: the number form of the health, placed with the stats (a stage the copy leg overwrites).
         MS::DevNameplatePick(ElementRow(static_cast<int>(PS::Element::Health)), "number");
         MS::DevNameplatePick(ElementRow(static_cast<int>(PS::Element::HealthPlace)), "stats");
-        BeginShot("settings-nameplates-custom", Step::CopyBase);   // Custom picked: the rows open
+        BeginShot("settings-nameplates-custom", Step::SizePick);   // Custom picked: the rows open
+        return;
+    }
+    case Step::SizePick: {
+        std::string bad;
+        if (!preview::PickSize(bad)) {
+            Finish(RV::Outcome::Fail, bad.c_str());
+            return;
+        }
+        Go(Step::SizeJudge);
+        return;
+    }
+    case Step::SizeJudge: {
+        std::string bad;
+        if (!preview::JudgeSize(bad)) {
+            Finish(RV::Outcome::Fail, bad.c_str());
+            return;
+        }
+        Go(Step::CopyBase);
         return;
     }
     case Step::Shot: {
@@ -586,10 +584,17 @@ void Tick() {
         return;
     }
     // Copy to Custom from Terminal: the style is picked first (closed, Terminal's values), then the button is pressed.
-    case Step::CopyBase:
+    case Step::CopyBase: {
+        std::string bad;
+        const RV::Outcome button = copy::JudgeButton(bad);
+        if (button != RV::Outcome::Pass) {
+            Finish(button, bad.c_str());
+            return;
+        }
         MS::DevNameplatePick(CR::rows::ui_plate_preset.row, PS::PresetToken(PS::PresetId::Terminal));
         BeginPress(Press::Copy, Step::CopyPress);
         return;
+    }
     case Step::CopyPress:
         // The press's own effect is the stage: wait for it.
         if (!Took()) {
@@ -601,24 +606,11 @@ void Tick() {
         Go(Step::CopyJudge);
         return;
     case Step::CopyJudge: {
-        const PS::PlateSpec& terminal = PS::Preset(PS::PresetId::Terminal);
-        if (!JudgeRows(terminal, true, "copy", why, sizeof(why), true) || !PreviewIs(HealthKind(terminal), "copy", why, sizeof(why))) {
-            Finish(RV::Outcome::Fail, why);
+        std::string bad;
+        if (!copy::JudgeCopy(bad)) {
+            Finish(RV::Outcome::Fail, bad.c_str());
             return;
         }
-        std::string staged;
-        // Every row Terminal's value differs from the seed in is staged with that value; a row it equals has nothing to stage.
-        for (int k = 0; k < PS::kElementCount; ++k) {
-            const char* want = PS::ElementToken(terminal, static_cast<PS::Element>(k));
-            const bool differs = std::string(want) != kSeed[k];
-            const bool has = MS::Staged(ElementRow(k), staged);
-            if (differs != has || (has && staged != want)) {
-                FinishF(RV::Outcome::Fail, "copy: the row %s should %s staged as '%s' and %s", ElementRow(k)->key,
-                        differs ? "be" : "not be", want, has ? staged.c_str() : "holds nothing staged");
-                return;
-            }
-        }
-        UE_LOGI("%s: nameplates: copy from terminal staged its values and custom, rows open", kTag);
         if (g_second) BeginPress(Press::Apply, Step::ApplyJudge);
         else BeginPress(Press::Back, Step::BackJudge);
         return;
@@ -631,20 +623,11 @@ void Tick() {
                                              "centre and its handler did not fire");
             return;
         }
-        const std::vector<MS::SavedValue> now = MS::Snapshot();
-        std::string staged;
-        for (const MS::SavedValue& s : now) {
-            if (MS::Staged(s.row, staged)) {
-                FinishF(RV::Outcome::Fail, "back: %s is still staged as '%s'", s.row->key, staged.c_str());
-                return;
-            }
+        std::string bad;
+        if (!copy::JudgeBack(g_seeded, bad)) {
+            Finish(RV::Outcome::Fail, bad.c_str());
+            return;
         }
-        for (size_t i = 0; i < now.size() && i < g_seeded.size(); ++i)
-            if (now[i].token != g_seeded[i].token) {
-                FinishF(RV::Outcome::Fail, "back: %s holds '%s' after Back, the drill left '%s'", now[i].row->key, now[i].token.c_str(),
-                        g_seeded[i].token.c_str());
-                return;
-            }
         Go(Step::Reopen);
         return;
     }
@@ -661,9 +644,9 @@ void Tick() {
         return;
     case Step::WaitReopen: {
         if (MS::Seen().fill == g_before.fill) return;
-        const PS::PlateSpec& stored = PS::Preset(PS::PresetId::Terminal);
-        if (!JudgeRows(stored, false, "reopened", why, sizeof(why)) || !PreviewIs(HealthKind(stored), "reopened", why, sizeof(why))) {
-            Finish(RV::Outcome::Fail, why);
+        std::string bad;
+        if (!copy::JudgeReopened(bad)) {
+            Finish(RV::Outcome::Fail, bad.c_str());
             return;
         }
         MS::DevNameplatePick(CR::rows::ui_plate_preset.row, PS::PresetToken(PS::PresetId::Hud));
@@ -671,11 +654,11 @@ void Tick() {
         return;
     }
     case Step::ReopenFollow: {
-        if (!PreviewIs(HealthKind(PS::Preset(PS::PresetId::Hud)), "reopened, then Hud picked", why, sizeof(why))) {
-            Finish(RV::Outcome::Fail, why);
+        std::string bad;
+        if (!copy::JudgeFollow(bad)) {
+            Finish(RV::Outcome::Fail, bad.c_str());
             return;
         }
-        UE_LOGI("%s: nameplates: reopened: the preview stands on the stored style and follows a pick", kTag);
         g_second = true;
         Go(Step::CopyBase);
         return;
@@ -688,11 +671,11 @@ void Tick() {
                                              "centre and its handler did not fire");
             return;
         }
-        if (!StoredIs("custom", PS::Preset(PS::PresetId::Terminal), "apply", why, sizeof(why))) {
-            Finish(RV::Outcome::Fail, why);
+        std::string bad;
+        if (!copy::JudgeApply(bad)) {
+            Finish(RV::Outcome::Fail, bad.c_str());
             return;
         }
-        UE_LOGI("%s: nameplates: Apply stored Terminal's rows and the style custom", kTag);
         BeginPress(Press::Reset, Step::ResetJudge);
         return;
     }
@@ -704,13 +687,14 @@ void Tick() {
                                              "centre and its handler did not fire");
             return;
         }
-        if (!StoredIs("minimal", PS::Preset(PS::PresetId::Terminal), "reset", why, sizeof(why))) {
-            Finish(RV::Outcome::Fail, why);
+        std::string bad;
+        if (!copy::JudgeReset(bad)) {
+            Finish(RV::Outcome::Fail, bad.c_str());
             return;
         }
         Finish(RV::Outcome::Pass,
-               "the style list picks a closed style, closed rows show each style and stage nothing, Custom opens the stored rows, "
-               "Copy to Custom stages the style, Back drops it, the screen opened again keeps a following preview, Apply stores the "
+               "the style list picks Off, which draws no preview plate; closed rows show each style and stage nothing, Custom opens "
+               "the stored rows, a picked size builds it again, Copy to Custom stages the style, Back drops it, the screen opened again keeps a following preview, Apply stores the "
                "copy and Reset puts the style back at minimal and keeps the Custom rows");
         return;
     }

@@ -11,6 +11,7 @@ set(VOTVCOOP_WORLD_SOURCES
     src/coop/world/event_box_authority.cpp
     src/coop/world/flood_sync.cpp
     src/coop/world/soltomia_sync.cpp
+    src/coop/world/cookier_sync.cpp
     src/coop/world/flyover_sync.cpp
     src/coop/world/sirenpost_sync.cpp
     src/coop/world/wanderer_sync.cpp
@@ -91,7 +92,6 @@ set(VOTVCOOP_WORLD_SOURCES
     src/coop/world/weather_fog.cpp
     src/coop/world/flesh_rain_sync.cpp
     src/coop/world/madness_sync.cpp
-    src/coop/world/cookier_sync.cpp
     src/coop/world/screen_visit_sync.cpp
     src/coop/world/world_relay_sync.cpp
     src/coop/world/shared_scare_sync.cpp

@@ -1,8 +1,10 @@
-// ui/mod_settings/mod_settings_nameplates.cpp -- the Nameplates section's own parts: the gate that opens the Custom rows only while
-// the style is Custom (a closed row shows the shown style's own value and stages nothing), the Copy to Custom row, and the preview
-// plate, built by the same composer as the plates over a player. See mod_settings_nameplates.h.
+// ui/mod_settings/mod_settings_nameplates.cpp -- the Nameplates section's own parts: the state that opens the Custom rows only while
+// the style is Custom (a closed row shows the shown style's own value and, not being enabled, stages nothing), the Copy to Custom
+// row, and the preview plate, built by the same composer as the plates over a player (with the style Off, a line that says no
+// plate is shown). See mod_settings_nameplates.h.
 
 #include "mod_settings_nameplates.h"
+#include "mod_settings_cheats.h"
 #include "mod_settings_part.h"
 
 #include "ui/mod_settings/mod_settings.h"
@@ -24,7 +26,9 @@
 #include "ue_wrap/engine/widget_click.h"
 #include "ue_wrap/engine/widget_values.h"
 
+#include <algorithm>
 #include <cstdint>
+#include <cstdlib>
 #include <string>
 
 namespace ui::mod_settings {
@@ -41,13 +45,14 @@ namespace FIO = ue_wrap::field_io;
 namespace WC  = ue_wrap::widget_click;
 
 constexpr size_t kNone = static_cast<size_t>(-1);
-constexpr float kPreviewScale = 2.f;       // the preview plate is drawn at twice the plate over a player
-constexpr float kPreviewPx = 190.f;        // the preview's height: a plate at that size with its stats, and the caption
+constexpr float kPreviewScale = 2.f;       // the preview plate's scale at the size row's 1; it grows with the row as a player's does
+constexpr float kPreviewPx = 190.f;        // the preview's height at size 1 (a plate with its stats and the caption); a bigger size adds to it
 constexpr int32_t kButtonPage = 3;         // the slot's variableType whose page is a button
 
-// The table's places of the style row and the ten Custom rows, in PS::Element order.
+// The table's places of the style row, the size row and the Custom rows, in PS::Element order.
 struct Places {
     size_t preset = kNone;
+    size_t size = kNone;
     size_t element[PS::kElementCount];
     bool   found = false;
 };
@@ -70,13 +75,17 @@ const Places& Where() {
                 w.preset = i;
                 ++seen;
             }
+            if (entries[i].row == CR::rows::ui_plate_size.row) {
+                w.size = i;
+                ++seen;
+            }
             for (int k = 0; k < PS::kElementCount; ++k)
                 if (entries[i].row == rows[k]) {
                     w.element[k] = i;
                     ++seen;
                 }
         }
-        w.found = seen == 1 + PS::kElementCount;
+        w.found = seen == 2 + PS::kElementCount;
         return w;
     }();
     return p;
@@ -90,21 +99,20 @@ bool IsElement(size_t index) {
     return false;
 }
 
-bool g_open = false;        // the staged style is Custom: its rows are open
-bool g_filling = false;     // the gate is setting the rows' widgets: nothing it sets is a change
-bool g_gateOff = false;     // the dev red arm: a closed row stages as an open one does
+bool g_gateOff = false;     // the dev red arm: a closed row stays enabled, so it stages as an open one does
 
-ue_wrap::CachedObjRef g_copyRow, g_copyButton, g_previewBox, g_holder, g_outer;
+ue_wrap::CachedObjRef g_copyRow, g_copyButton, g_previewBox, g_caption, g_holder, g_outer;
+bool                  g_captionNone = false;   // the caption says that no plate is shown
+bool                  g_offDraws = false;      // the dev red arm: the preview draws under Off too
 NC::Composed          g_plate;          // the preview plate's widgets
+float                 g_plateScale = 0.f;    // the size row the preview plate was built at
 bool                  g_plateSaid = false;   // a failed build was said once
 
-// The value the player sees in a row: what is staged for it, else what the config holds.
+// The value the player sees in a row, none past the table's end.
 std::string Shown(size_t index) {
-    std::string staged;
-    if (StagedToken(index, staged)) return staged;
     size_t n = 0;
     const Entry* entries = Entries(n);
-    return index < n ? entries[index].read() : std::string();
+    return index < n ? ChosenToken(index, entries[index]) : std::string();
 }
 
 // The style the staged style row names; one the parse refuses is Minimal, the row's fail-closed value.
@@ -114,6 +122,17 @@ PS::PresetId ShownPreset() {
     if (w.found) PS::ParsePreset(Shown(w.preset).c_str(), id);
     return id;
 }
+
+// ESlateVisibility, as the state pass sets it on the rows.
+constexpr uint8_t kCollapsedVis = 1, kSelfHitTestInvisibleVis = 4;
+// The style a state pass read once: its eleven rows are judged against it, so the ini is read once and not eleven times.
+bool          g_inPass = false;
+PS::PresetId  g_passId = PS::PresetId::Minimal;
+// The Copy to Custom row and the preview follow the search too: what each was last given (visibility + 1), and the game's answer
+// for the Copy row's own label under the text it was asked with.
+uint8_t       g_copyVis = 0, g_previewVis = 0;
+std::wstring  g_copyQuery;
+bool          g_copyMatch = true;
 
 // The spec the preview draws: a style's own table, or the Custom rows as shown.
 PS::PlateSpec ShownSpec() {
@@ -143,16 +162,37 @@ NC::PlateData Sample(const char* nick) {
     return d;
 }
 
+// The size row as shown, what the preview plate is scaled by.
+float ShownSize() { return std::strtof(Shown(Where().size).c_str(), nullptr); }
+
+const char* CaptionText(bool none) {
+    return none ? l10n::T("No nameplates are shown.") : l10n::T("Preview (enlarged)");
+}
+
 // The preview follows the style shown: a new spec is a new tree (the tree depends on the spec), then the sample is written.
+// With the style Off there is no tree, and the caption says so.
 void Preview() {
     void* const holder = g_holder.Get();
     void* const outer = g_outer.Get();
     if (!holder || !outer || !Where().found) return;
-    const PS::PlateSpec spec = ShownSpec();
-    if (!g_plate.root || !(spec == g_plate.spec)) {
+    const bool none = ShownPreset() == PS::PresetId::Off && !g_offDraws;
+    if (void* const caption = g_caption.Get(); caption && none != g_captionNone) {
+        E::SetWidgetText(caption, coop::text::FromUtf8Lossy(CaptionText(none)).c_str());
+        g_captionNone = none;
+    }
+    if (none) {
         if (g_plate.root) U::RemoveChild(holder, g_plate.root);
         g_plate = NC::Composed{};
-        if (!NC::Build(g_plate, outer, holder, spec, kPreviewScale)) {
+        return;
+    }
+    const PS::PlateSpec spec = ShownSpec();
+    const float size = ShownSize();
+    if (!g_plate.root || !(spec == g_plate.spec) || size != g_plateScale) {
+        if (g_plate.root) U::RemoveChild(holder, g_plate.root);
+        g_plate = NC::Composed{};
+        g_plateScale = size;
+        if (void* const box = g_previewBox.Get()) U::SetSizeBoxHeight(box, kPreviewPx * std::max(1.f, size));
+        if (!NC::Build(g_plate, outer, holder, spec, kPreviewScale * size)) {
             if (!g_plateSaid) UE_LOGW("%s: the preview plate did not build", kTag);
             g_plateSaid = true;
             g_plate = NC::Composed{};
@@ -163,23 +203,37 @@ void Preview() {
     NC::Update(g_plate, Sample("Player"));
 }
 
-// The Custom rows are open while the staged style is Custom; a closed row shows the shown style's own value, set without staging.
-void RefreshGate() {
-    const Places& w = Where();
-    if (!w.found || g_filling) return;
-    const PS::PresetId id = ShownPreset();
-    g_open = id == PS::PresetId::Custom;
-    g_filling = true;
-    for (int k = 0; k < PS::kElementCount; ++k) {
-        const size_t i = w.element[k];
-        FillToken(i, g_open ? Shown(i) : std::string(PS::ElementToken(PS::Preset(id), static_cast<PS::Element>(k))));
-        U::SetWidgetEnabled(Sec().ctl[i].Get(), g_open);
-    }
-    if (void* const button = g_copyButton.Get()) U::SetWidgetEnabled(button, !g_open);
-    g_filling = false;
+// A ready style is one with a table to copy: not Custom, and not Off.
+bool ReadyStyle(PS::PresetId id) { return id != PS::PresetId::Custom && id != PS::PresetId::Off; }
+
+// The Copy button answers while the shown style is a ready one: there is a style to copy.
+void EnableCopy() {
+    if (void* const button = g_copyButton.Get()) U::SetWidgetEnabled(button, ReadyStyle(ShownPreset()));
 }
 
 void OnCopyClick(void* /*widget*/, void*) { Copy(); }
+
+std::wstring CopyLabel() { return coop::text::FromUtf8Lossy(l10n::T("Copy to Custom")); }
+
+// The Copy to Custom row's three texts. The row's beginCalc writes them into its widgets, now and at every later call of the
+// game's.
+bool WriteCopyWords(void* row) {
+    const std::wstring desc = coop::text::FromUtf8Lossy(
+        l10n::T("Fills the Custom rows with the style shown above and switches the style to Custom. Nothing is saved until you "
+                "press Apply."));
+    return FIO::WriteTextProperty(row, L"name", CopyLabel().c_str()) && FIO::WriteTextProperty(row, L"description", desc.c_str()) &&
+           FIO::WriteTextProperty(row, L"buttonText", coop::text::FromUtf8Lossy(l10n::T("Copy")).c_str());
+}
+
+void OnRelabel() {
+    if (void* const row = g_copyRow.Get()) {
+        if (!WriteCopyWords(row) || !calls::Void(row, nullptr, L"beginCalc"))
+            UE_LOGW("%s: the Copy to Custom row could not be relabelled", kTag);
+    }
+    if (void* const caption = g_caption.Get())
+        E::SetWidgetText(caption, coop::text::FromUtf8Lossy(CaptionText(g_captionNone)).c_str());
+    g_copyQuery.clear();   // the next pass asks the search about the new label
+}
 
 }  // namespace
 
@@ -189,20 +243,14 @@ bool AfterRow(size_t index, void* settings, void* body, const char** why) {
     void* const row = CreateWidget(settings, L"uicomp_settingsSlot_C");
     if (!ExpectClass(row, L"uicomp_settingsSlot_C", L"the Copy to Custom row", why)) return false;
     void* const button = NS::DonorField(row, L"Button_button");
-    void* const text = NS::DonorField(row, L"text_button");
-    if (!ExpectClass(button, L"Button", L"Button_button", why) || !ExpectClass(text, L"TextBlock", L"text_button", why)) return false;
-    const std::wstring label = coop::text::FromUtf8Lossy(l10n::T("Copy to Custom"));
-    const std::wstring desc = coop::text::FromUtf8Lossy(
-        l10n::T("Fills the Custom rows with the style shown above and switches the style to Custom. Nothing is saved until you "
-                "press Apply."));
+    if (!ExpectClass(button, L"Button", L"Button_button", why)) return false;
     const bool ok = FIO::WriteIntProperty(row, L"variableIndex", kFreeIndex) && FIO::WriteIntProperty(row, L"variableType", kButtonPage) &&
                     FIO::WriteNameProperty(row, L"specialCase", kSpecialCase) && FIO::WriteObjectProperty(row, L"parent", settings) &&
-                    FIO::WriteTextProperty(row, L"name", label.c_str()) && FIO::WriteTextProperty(row, L"description", desc.c_str());
+                    WriteCopyWords(row);
     if (!ok || !calls::Void(row, nullptr, L"beginCalc") || !U::AddChild(body, row)) {
         *why = "the Copy to Custom row's fields could not be set or the row could not be attached";
         return false;
     }
-    E::SetWidgetText(text, coop::text::FromUtf8Lossy(l10n::T("Copy")).c_str());
     if (!WC::BindClicked(button, &OnCopyClick)) {
         *why = "the Copy to Custom button's click could not be bound";
         return false;
@@ -227,48 +275,110 @@ bool EndSection(int section, void* settings, void* body, const char** why) {
     }
     U::SetSizeBoxHeight(box, kPreviewPx);
     U::StyleTextBlock(caption, 14, NS::Text(), 1, U::FontFace::Ui);
-    E::SetWidgetText(caption, coop::text::FromUtf8Lossy(l10n::T("Preview (enlarged)")).c_str());
+    E::SetWidgetText(caption, coop::text::FromUtf8Lossy(CaptionText(false)).c_str());
     if (!NS::AddVFill(vbox, caption, 0.f, NS::kCenter, NS::kFill) || !NS::AddVFill(vbox, holder, 1.f, NS::kCenter, NS::kCenter) ||
         !U::AddChild(body, box)) {
         *why = "the preview's box could not be attached";
         return false;
     }
     g_previewBox.Set(box);
+    g_caption.Set(caption);
     g_holder.Set(holder);
     g_outer.Set(settings);
+    g_captionNone = false;
     // A plate held from before belonged to another holder (another screen): it is gone with it, and this holder starts empty.
     g_plate = NC::Composed{};
     g_plateSaid = false;
+    g_copyVis = g_previewVis = 0;
+    g_copyQuery.clear();
     return true;
 }
 
-bool Closed(size_t index) {
-    if (g_gateOff || !IsElement(index)) return false;
-    return g_filling || !g_open;
+// The table's one state hook, so it asks the cheats row's rule first (mod_settings_cheats.h).
+bool ElementState(const Entry& e, RowState& out) {
+    if (cheats_row::State(e, out)) return true;
+    const Places& w = Where();
+    if (!w.found) return false;
+    size_t n = 0;
+    const size_t index = static_cast<size_t>(&e - Entries(n));
+    if (index == w.size) {   // open for every style but Off; closed, it keeps what is staged for it
+        out = {true, (g_inPass ? g_passId : ShownPreset()) != PS::PresetId::Off, true, nullptr};
+        return true;
+    }
+    if (!IsElement(index)) return false;
+    out = {true, true, true, nullptr};
+    const PS::PresetId id = g_inPass ? g_passId : ShownPreset();
+    if (id == PS::PresetId::Custom) return true;
+    for (int k = 0; k < PS::kElementCount; ++k)
+        if (w.element[k] == index) out = {true, g_gateOff, true, PS::ElementToken(PS::Preset(id), static_cast<PS::Element>(k))};
+    return true;
 }
 
 void OnStaged(size_t index) {
+    cheats_row::OnStaged(index);
     const Places& w = Where();
-    if (!w.found || (index != w.preset && !IsElement(index))) return;
-    if (index == w.preset) RefreshGate();
+    if (!w.found || (index != w.preset && index != w.size && !IsElement(index))) return;
+    EnableCopy();
     Preview();
+    if (index == w.preset) ApplyStates();   // the eleven rows open or close with the style
 }
 
 void OnFilled() {
-    RefreshGate();
+    EnableCopy();
     Preview();
+}
+
+// The Copy to Custom row answers the game's search by its own label; the preview shows while one of the section's rows does.
+static void ApplyAlong(bool* shows) {
+    const Places& w = Where();
+    Section& sec = Sec();
+    void* const settings = sec.settings.Get();
+    if (!w.found || !settings) return;
+    const auto rowShown = [&](size_t i) { return i != kNone && sec.vis[i] != 0 && sec.vis[i] != kCollapsedVis + 1; };
+    bool any = rowShown(w.preset) || rowShown(w.size);
+    for (size_t e : w.element) any = any || rowShown(e);
+    bool copyShown = true;
+    if (!sec.filterQuery.empty()) {
+        if (sec.filterQuery != g_copyQuery) {
+            g_copyQuery = sec.filterQuery;
+            g_copyMatch = true;
+            calls::FilterWidget(settings, CopyLabel().c_str(), g_copyQuery.c_str(), g_copyMatch);
+        }
+        copyShown = g_copyMatch;
+    } else {
+        g_copyQuery.clear();
+    }
+    const auto put = [](void* widget, uint8_t& applied, bool shown) {
+        const uint8_t vis = shown ? kSelfHitTestInvisibleVis : kCollapsedVis;
+        if (!widget || applied == vis + 1) return;
+        E::SetWidgetVisibility(widget, vis);
+        applied = static_cast<uint8_t>(vis + 1);
+    };
+    put(g_copyRow.Get(), g_copyVis, copyShown);
+    size_t n = 0;
+    if (copyShown && g_copyRow.Get()) shows[Entries(n)[w.preset].section] = true;   // the only match may be this row
+    put(g_previewBox.Get(), g_previewVis, any);
+}
+
+void OnPass(bool* shows) {
+    g_inPass = shows == nullptr;
+    if (g_inPass)
+        g_passId = ShownPreset();
+    else
+        ApplyAlong(shows);
 }
 
 void OnUnmade() {
     g_copyRow.Reset();
     g_copyButton.Reset();
     g_previewBox.Reset();
+    g_caption.Reset();
     g_holder.Reset();
     g_outer.Reset();
     g_plate = NC::Composed{};
     g_plateSaid = false;
-    g_open = false;
-    g_filling = false;
+    g_copyVis = g_previewVis = 0;
+    g_copyQuery.clear();
 }
 
 void Register() {
@@ -277,8 +387,10 @@ void Register() {
     h.endSection = &EndSection;
     h.filled = &OnFilled;
     h.staged = &OnStaged;
-    h.closed = &Closed;
     h.unmade = &OnUnmade;
+    h.state = &ElementState;
+    h.pass = &OnPass;
+    h.relabel = &OnRelabel;
     part::Register(h);
 }
 
@@ -286,14 +398,12 @@ void Copy() {
     const Places& w = Where();
     if (!w.found) return;
     const PS::PresetId id = ShownPreset();
-    if (id == PS::PresetId::Custom) return;   // the rows already are Custom's
+    if (!ReadyStyle(id)) return;   // the rows already are Custom's, or the style is Off
     const PS::PlateSpec& spec = PS::Preset(id);
     for (int k = 0; k < PS::kElementCount; ++k) StageToken(w.element[k], PS::ElementToken(spec, static_cast<PS::Element>(k)));
     StageToken(w.preset, PS::PresetToken(PS::PresetId::Custom));
-    g_filling = true;
     FillToken(w.preset, PS::PresetToken(PS::PresetId::Custom));
-    g_filling = false;
-    RefreshGate();
+    EnableCopy();
     Preview();
     UE_LOGI("%s: COPY staged the %s style's rows into Custom", kTag, PS::PresetToken(id));
 }
@@ -326,11 +436,25 @@ void* NameplateCopyButton() { return detail::nameplates::g_copyButton.Get(); }
 
 void* NameplatePreviewBox() { return detail::nameplates::g_previewBox.Get(); }
 
-void DevNameplateGateOff(bool off) { detail::nameplates::g_gateOff = off; }
+void* NameplatePreviewCaption() { return detail::nameplates::g_caption.Get(); }
+
+float NameplatePreviewScale() {
+    const ui::nameplate_compose::Composed& c = detail::nameplates::g_plate;
+    return c.root ? c.scale : 0.f;
+}
+
+void DevNameplateOffDraws(bool on) { detail::nameplates::g_offDraws = on; }
+
+void DevNameplateGateOff(bool off) {
+    detail::nameplates::g_gateOff = off;
+    detail::ApplyStates();
+}
 
 void DevDropStage() {
     detail::DropStage();
     detail::FillAll();
+    detail::ForgetApplied();
+    detail::ApplyStates();
 }
 
 }  // namespace ui::mod_settings

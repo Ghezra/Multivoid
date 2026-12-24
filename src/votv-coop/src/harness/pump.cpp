@@ -2,33 +2,57 @@
 
 #include "harness/pump.h"
 
+#include "coop/cheats/cheat_told.h"
 #include "coop/comms/chat_feed.h"
 #include "coop/comms/ping.h"
+#include "coop/config/config.h"
+#include "coop/config/config_registry.h"
 #include "coop/notice/hint_feed.h"
 #include "coop/props/constraint_ties.h"
 #include "coop/props/prop_key_index.h"
+#include "coop/dev/bug_report_drill.h"
 #include "coop/dev/class_lifetime_probe.h"
 #include "coop/dev/class_load_probe.h"
 #include "coop/dev/class_ready_drill.h"
 #include "coop/dev/pause_players_drill.h"
 #include "coop/dev/hint_feed_drill.h"
+#include "coop/dev/mods_drill.h"
+#include "coop/dev/hint_row_probe.h"
+#include "coop/dev/netstats_drill.h"
+#include "coop/dev/picture_drill_line.h"
+#include "coop/dev/voice_lines_drill.h"
+#include "coop/dev/hurt_tint_drill.h"
+#include "coop/dev/ping_drill.h"
+#include "coop/dev/voice_key_drill.h"
+#include "coop/dev/ping_perf.h"
+#include "coop/dev/host_tools_drill.h"
+#include "coop/dev/keys_drill.h"
+#include "coop/dev/world_rules_drill.h"
+#include "coop/dev/content_button_drill.h"
 #include "coop/dev/nameplate_probe.h"
 #include "coop/dev/skin_thumb_probe.h"
 #include "coop/element/class_load_wait.h"
 #include "coop/session/world_load_episode.h"
 #include "ue_wrap/core/class_resolve.h"
+#include "ue_wrap/engine/font_letters.h"
 #include "coop/dev/init_seam_probe.h"
 #include "coop/dev/rig_asset_folder.h"
 #include "coop/dev/key_parity_probe.h"
 #include "coop/dev/world_kind_probe.h"
 #include "coop/dev/hs_drill.h"
 #include "coop/dev/mannequin_drill.h"
+#include "coop/dev/object_labels_drill.h"
 #include "coop/dev/object_overlay.h"
-#include "coop/dev/ragdoll_bone_overlay.h"
 #include "coop/dev/function_lookup_parity.h"
 #include "coop/dev/join_abort_drill.h"
+#include "coop/dev/join_cover_drill.h"
 #include "coop/dev/join_minimized_drill.h"
+#include "coop/dev/join_resend_drill.h"
+#include "coop/dev/language_drill.h"
+#include "coop/dev/language_probe.h"
 #include "coop/dev/mod_settings_drill.h"
+#include "coop/dev/mute_drill.h"
+#include "coop/dev/radio_rule_drill.h"
 #include "coop/dev/settings_opener_drill.h"
 #include "coop/dev/widget_event_probe.h"
 #include "coop/dev/world_singleton_parity.h"
@@ -45,10 +69,18 @@
 #include "coop/session/join_progress.h"
 #include "coop/session/net_pump.h"
 #include "coop/session/shutdown.h"
-#include "ui/cheat_event_binds.h"
+#include "ui/chat/chat_bar.h"
+#include "ui/chat/chat_lines.h"
+#include "ui/event_binds.h"
+#include "ui/host_tools/host_tools_window.h"
+#include "ui/join_cover.h"
 #include "ui/mod_settings/mod_settings.h"
 #include "ui/mod_settings/settings_opener.h"
 #include "ui/nameplate_widget.h"
+#include "ui/net_stats_panel.h"
+#include "ui/object_labels.h"
+#include "ui/ping_marks.h"
+#include "ui/voice_lines.h"
 
 #include <windows.h>
 
@@ -135,15 +167,38 @@ void TickFrameTail() {
     (void)sReplayProbe;
     ue_wrap::class_resolve::Tick();
     coop::element::class_load_wait::Tick();
-    // Self-clearing and cheap when idle: an empty nameplate snapshot hides the HUD at the menu.
+    // The letters the game's fonts lack, written into each once the object index has listed it as loaded; the reset that
+    // follows a write makes Slate read the font again, whatever was drawn before.
+    static const bool sLettersOff = coop::config::ResolveFlag(coop::config_registry::rows::font_letters_off);  // [dev] red
+    if (!sLettersOff) ue_wrap::font_letters::Tick();
+    // Self-clearing and cheap when idle: an empty nameplate snapshot takes the plates down at the menu.
+    coop::ping::Update();   // before the plates, so the ui reads this tick's marks
     coop::nameplate::Update();
     coop::ping::Update();  // an asked ping runs, the live pings project (a flag read when none)
     ui::nameplate_widget::Tick();   // the plates on the viewport follow the snapshot just published
-    coop::vidcam_hint::Install();  // the watch on the video camera overlay's state, for the HUD's hint line
-    coop::dev::object_overlay::Update(); coop::dev::ragdoll_bone_overlay::Update();
+    ui::net_stats_panel::Tick(g_session.load(std::memory_order_acquire));   // the network lines, when something moved
+    coop::dev::picture_drill_line::Tick(g_session.load(std::memory_order_acquire));   // [dev] right after that tick (a no-op when off)
+    ui::voice_lines::Tick(g_session.load(std::memory_order_acquire));   // the voice lines, when who speaks moved
+    ui::ping_marks::Tick();   // the marks this tick's ping update projected
+    coop::vidcam_hint::Install();  // the watch on the video camera's overlay: a recording's start says how it stops
+    coop::dev::object_overlay::Update();
+    ui::object_labels::Tick();   // the labels on the viewport follow the snapshot just published
+    coop::dev::object_labels_drill::Tick();   // [dev] after the labels' own tick (a no-op when off)
     coop::chat_feed::Tick();
+    ui::chat_bar::Tick();     // the typing bar gives way to the pause menu
+    ui::chat_lines::Tick();   // the chat's lines follow the store just ticked
+    coop::cheats::cheat_told::Tick();   // the guests' cheat runs that went quiet, told before the feed's own tick
     coop::hint_feed::Tick();   // the rows our system lines wait in, for the game's hint feed
     coop::dev::hint_feed_drill::Tick();   // [dev] the hint feed drill, after the feed's own tick (a no-op when off)
+    coop::dev::mods_drill::Tick();   // [dev] the other-mods drill, after the feed's own tick (a no-op when off)
+    coop::dev::hint_row_probe::Tick();   // [dev] where each row of the game's hint feed stands (a no-op when off)
+    coop::dev::netstats_drill::Tick(g_session.load(std::memory_order_acquire));   // [dev] after the stats lines' own tick (a no-op when off)
+    coop::dev::voice_lines_drill::Tick(g_session.load(std::memory_order_acquire));   // [dev] after the voice lines own tick (a no-op when off)
+    coop::dev::hurt_tint_drill::Tick(g_session.load(std::memory_order_acquire));   // [dev] after the puppets' own drive (a no-op when off)
+    coop::dev::ping_drill::Tick(g_session.load(std::memory_order_acquire));   // [dev] after the marks' own tick (a no-op when off)
+    coop::dev::voice_key_drill::Tick(g_session.load(std::memory_order_acquire));   // [dev] a no-op when off
+    coop::dev::ping_perf::Tick(g_session.load(std::memory_order_acquire));   // [dev] a no-op when off
+    coop::dev::bug_report_drill::TickFrame(g_session.load(std::memory_order_acquire));   // [dev] the names arm, at the menu too
     // The prop key index's watches' names, driven to resolve (the install itself is harness::Start's first
     // game-thread task); a latched read after that.
     coop::prop_key_index::Install();
@@ -188,13 +243,22 @@ void TickFrameTail() {
     coop::dev::key_parity_probe::Tick();
     // [dev] The walking mannequin's spawn sequence, in session or not; a single atomic read when idle.
     coop::dev::mannequin_drill::TickFrame();
-    // [dev] The join-abort proof presses Cancel mid-join here (this tail runs in the transfer wait and
-    // the play loop alike, so it catches either abort window) and notes the rejoin's world-ready; a
+    // The join's cover: raised, written, faded and dropped here (this tail runs in the join's waits and the play
+    // loop alike); it returns at once while no join asks for one. Before the drills, which read it.
+    ui::join_cover::Tick();
+    // [dev] The join-abort proof presses Cancel mid-join here (this tail runs in the join's waits and
+    // the play loop alike, so it catches any abort window) and notes the rejoin's world-ready; a
     // single enum read when off.
-    coop::dev::join_abort_drill::OnFrameTail();
+    coop::dev::join_abort_drill::OnFrameTail(g_session.load(std::memory_order_acquire));
     // [dev] The minimized-window join proof minimizes the window at boot, judges at the first tick after the join
     // completed and restores it; a single flag read when off.
     coop::dev::join_minimized_drill::OnFrameTail();
+    // [dev] The join cover proof joins from the open browser and judges every frame until `joined`; a single enum
+    // read when off.
+    coop::dev::join_cover_drill::OnFrameTail();
+    // [dev] The second-world proof: a client in the game has the host's world sent again and presses Escape on its
+    // cover; a single enum read when off.
+    coop::dev::join_resend_drill::OnFrameTail(g_session.load(std::memory_order_acquire));
     // The mod's settings rows in the game's settings screen: the watches, once, and the sections added to a screen that has started.
     ui::mod_settings::OnFrameTail();
     // The opener's one cursor move onto the row it showed, once the row's painted rect has settled; a bool read with no request.
@@ -203,8 +267,19 @@ void TickFrameTail() {
     ui::mod_settings::TickProfile();
     // [dev] The mod-settings drill: opens the game's settings screen and drives the
     // presses of its rows and buttons; a latched read when the row is off.
-    coop::dev::mod_settings_drill::OnFrameTail();
+    coop::dev::mod_settings_drill::OnFrameTail(g_session.load(std::memory_order_acquire));
+    // [dev] The game's language: the probe's menu line, and the drill that picks a language in the game's own menu; latched
+    // reads when their rows are off.
+    coop::dev::language_probe::OnFrameTail();
+    coop::dev::language_drill::OnFrameTail();
     coop::dev::pause_players_drill::OnFrameTail();
+    coop::dev::mute_drill::Tick(g_session.load(std::memory_order_acquire));   // [dev] a latched read when off
+    coop::dev::radio_rule_drill::Tick(g_session.load(std::memory_order_acquire));   // [dev] a latched read when off
+    ui::host_tools::window::Tick();   // the Tools window's timed reads; a flag read while it is closed
+    coop::dev::world_rules_drill::OnFrameTail();   // [dev] the rules window's drill; a latched read when the row is off
+    coop::dev::content_button_drill::OnFrameTail();   // [dev] the Players page's Custom content button; a latched read when off
+    coop::dev::host_tools_drill::OnFrameTail();    // [dev] the Tools window's drill; a latched read when the row is off
+    coop::dev::keys_drill::OnFrameTail();          // [dev] the rebindable keys' drill; a latched read when the row is off
     // [dev] The settings-opener drill: presses Open Settings on the browser and the code window and judges where the row lands; a
     // latched read when the row is off.
     coop::dev::settings_opener_drill::OnFrameTail();
@@ -217,16 +292,13 @@ void TickFrameTail() {
     TickInputOwner();
     // The saved event keybinds judged against the game's own keys once it can be read (its key table has no signal for
     // that, so it is tried each second, ten times at most); a latched read when nothing is pending.
-    ui::cheat_panes::TickEventBinds();
+    ui::event_binds::TickEventBinds();
     TickShutdownHooks();
 }
 
 void TickWatchdogs() {
-    // The join watchdog lives HERE, not on the render thread. Every phase budget in join_progress
-    // used to be reachable only through ui::loading_screen::Render, i.e. through the ImGui
-    // overlay's Present hook -- and harness.cpp treats a failed overlay install as non-fatal and
-    // boots on, because the multiplayer entry point is a native UMG button, not ours. In a session
-    // like that every join budget was dead. This runs on the thread that drives the join.
+    // The join watchdog runs on the thread that drives the join, never on the present: a player's game has no
+    // present hook, so a budget reachable only through it would be dead.
     coop::join_progress::MaybeTimeout();
     coop::death_revive::Watchdog();
 }

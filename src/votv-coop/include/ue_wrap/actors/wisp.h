@@ -122,16 +122,34 @@ bool ForceMeshTick(void* wisp);
 // gibs as the degraded tear). Call ForceMeshTick first, so the montage advances. Game thread.
 bool PlayFatalityMontage(void* wisp);
 
-// The plain wisp landing drive. The swarm wisp (wisp_C, a different class from the killer
-// wisp, and not the coloured siblings) spawns invisible and fades in at its landing edge: its
-// tick reads the movement component's floor hit, then sets landed and fires the dir event (the
-// fade timeline forward and the point-light ramp). A network mirror parks the movement tick
-// (the pose lane owns position), so the floor stays stale, the native edge can never fire, and
-// the mirror would stay invisible forever. This drives that edge explicitly: write landed (a
-// plain blueprint bool the graph itself writes inline; no setter exists) and call the dir
-// event through the normal dispatcher. Idempotent per landed wisp: re-driving replays an
-// already-finished forward timeline, a no-op. Exact-class-gated inside. False until the class
-// and its members resolve; the caller retries. Game thread.
+// The landing drive of the swarm wisp and its coloured siblings (wisp_C, wisp_w/bl/o/p/g/blu/red/b_C;
+// separate classes, not the killer wisp). Each goes dark and fades in at its landing edge; before it the
+// swarm wisp and wisp_b are dark and the others stand at their full glow. The edge is the tick's: it reads
+// the movement component's floor hit, then sets landed and fires the dir event (the fade timeline
+// forward). A network mirror parks the movement tick (the pose lane owns position), so the floor stays
+// stale and the native edge can never fire. This drives it: write landed (a plain blueprint bool the graph
+// itself writes inline; no setter exists), call the dir event, and for wisp_b its OnLanded, which shows
+// its mesh. Idempotent per landed wisp: re-driving replays an already-finished forward timeline.
+// Exact-class-gated inside. False while the class is none of these or lacks a member; the caller retries.
+// Game thread.
 bool DriveWispLanding(void* wispActor);
+
+// wisp_b's BeginPlay puts its point light and its particle at nothing until it lands; this shows that on
+// a mirror whose BeginPlay did not run. False when either could not be set. Game thread.
+bool DarkenUnlandedWisp(void* wispActor);
+
+// The white wisp's `consume`, which its capture of a player sets as it begins. False when `wispActor` is not live or
+// declares no such member. Game thread.
+bool ReadConsume(void* wispActor, bool& consume);
+
+// What a viewer sees of a swarm or coloured wisp: whether it has landed, its particle's `opac` (-1 while nothing has set
+// it) and its point light's intensity (-1 for a class that has no light). False when `wispActor` is not live or declares
+// no `landed` or `eff_wisp`. Game thread.
+struct Glow {
+    bool  landed = false;
+    float opacity = -1.f;
+    float light = -1.f;
+};
+bool ReadGlow(void* wispActor, Glow& out);
 
 }  // namespace ue_wrap::wisp

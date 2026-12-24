@@ -1,11 +1,11 @@
 #include "coop/dev/freecam.h"
 
 #include "coop/dev/dev_gate.h"
+#include "coop/cheats/world_cheats.h"
 #include "coop/permissions/grants_core.h"
 #include "coop/player/players_registry.h"
 #include "coop/session/local_grants.h"
 #include "coop/session/shutdown.h"
-#include "coop/config/config.h"
 #include "coop/input/input_owner.h"
 
 #include "ue_wrap/core/call.h"
@@ -129,6 +129,10 @@ void UnfreezePlayerControl() {
 }
 
 void Enable() {
+    if (!::coop::cheats::world_cheats::On()) {
+        ::coop::cheats::world_cheats::Refuse("the free camera");
+        return;
+    }
     if (!::coop::session::local_grants::Has(::coop::permissions::grants::Projected::Freecam)) {
         UE_LOGW("freecam: REFUSED -- multivoid.dev.local.freecam is not granted to this machine");
         return;
@@ -188,6 +192,10 @@ void Disable() {
 
 void Teleport() {
     // The self-teleport moves the pawn in the shared world: host authority, not a grant.
+    if (!::coop::cheats::world_cheats::On()) {
+        ::coop::cheats::world_cheats::Refuse("the free camera's teleport");
+        return;
+    }
     if (!::coop::dev_gate::Allowed()) {
         UE_LOGW("freecam: teleport refused -- only the host moves a pawn by the free camera");
         return;
@@ -202,8 +210,13 @@ void Teleport() {
 // below discards anything delivered faster and blocks re-entrant UFunction calls.
 void MovementTick() {
     if (!g_active.load() || !g_camActor.Raw() || !g_pc.Raw()) return;
-    // The host's grant (coop/session/local_grants) decides; a revoke turns the camera off.
-    // Runs on the game thread -- Disable() restores the view target directly.
+    // Cheats off, or the host's grant (coop/session/local_grants) revoked, turns the camera off. Runs on the game
+    // thread -- Disable() restores the view target directly.
+    if (!::coop::cheats::world_cheats::On()) {
+        UE_LOGI("freecam: auto-off -- cheats are off");
+        Disable();
+        return;
+    }
     if (!::coop::session::local_grants::Has(::coop::permissions::grants::Projected::Freecam)) {
         UE_LOGW("freecam: auto-off -- multivoid.dev.local.freecam is not granted to this machine");
         Disable();
@@ -212,7 +225,7 @@ void MovementTick() {
     // Foreground-window gate (same reason as the hotkey thread): the WASD / Space / Ctrl / Shift
     // KeyDown reads are GLOBAL, so without this the freecam would still move when the user types in
     // the OTHER instance's window. Stop moving immediately when our window loses focus. Also stop
-    // while OUR overlay is capturing typed text: WASD typed into the chat/rebind field must not
+    // while one of our text fields is capturing typed text: WASD typed into the chat bar or a rebind box must not
     // ALSO fly the camera.
     if (!::coop::input::input_owner::IsForeground() ||
         ::coop::input::input_owner::OverlayOwnsText()) return;
@@ -257,7 +270,8 @@ void MovementTick() {
     if (KeyDown(VK_CONTROL)) mz -= 1.f;
 
     const float len = std::sqrt(mx * mx + my * my + mz * mz);
-    if (len > 0.001f) {
+    // A movement key typed into a native text box of ours is that box's: asked only while one is held.
+    if (len > 0.001f && !::coop::input::input_owner::BoxHoldsKeyboard()) {
         const float speed = (KeyDown(VK_SHIFT) ? g_speed * kFastMul : g_speed) * dt / len;
         g_camPos.X += mx * speed;
         g_camPos.Y += my * speed;
@@ -308,24 +322,17 @@ DWORD WINAPI WheelHookThread(LPVOID) {
     return 0;
 }
 
-// Input/movement driver. Polls HOME (toggle, alongside the F1 menu checkbox), the in-freecam
-// controls (MMB bring-player), and drives the per-frame MovementTick while active.
+// Input/movement driver. Reads the in-freecam controls (MMB bring-player) and drives the per-frame MovementTick while
+// active. The camera's own key is a press of the window's messages (ui/camera_key); what is read here and in MovementTick
+// is whether a key is held, which is a state.
 DWORD WINAPI InputDriverThread(LPVOID) {
-    bool prevHome = false, prevMmb = false;
+    bool prevMmb = false;
     while (!coop::shutdown::IsShuttingDown()) {
-        // Foreground-window gate: GetAsyncKeyState is GLOBAL across processes, so HOME/WASD/MMB in
-        // the client's window would otherwise drive THIS instance's freecam. Only react to keys
-        // when OUR window is focused AND no overlay text field owns the keyboard -- HOME is a
-        // caret-editing key, so typing in chat/rebind must never toggle the freecam. MovementTick
-        // gates on both; this poller used to gate on focus alone.
+        // Foreground-window gate: GetAsyncKeyState is GLOBAL across processes, so MMB in the client's window would
+        // otherwise drive THIS instance's freecam. Only when OUR window is focused and no overlay text field owns the
+        // keyboard.
         const bool focused = ::coop::input::input_owner::IsForeground() &&
                              !::coop::input::input_owner::OverlayOwnsText();
-
-        const bool home = focused && KeyDown(VK_HOME);
-        if (home && !prevHome) {
-            GT::Post([] { g_active.load() ? Disable() : Enable(); });
-        }
-        prevHome = home;
 
         const bool mmb = focused && KeyDown(VK_MBUTTON);
         if (mmb && !prevMmb && g_active.load()) {
@@ -368,22 +375,6 @@ void EnsureThreads() {
 
 }  // namespace
 
-void Init() {
-    // Master kill-switch first: [dev] enabled=0 forces every dev feature off.
-    if (!::coop::config::MasterEnabled()) {
-        UE_LOGI("freecam: disabled by master switch ([dev] enabled=0)");
-        return;
-    }
-    if (!::coop::config::ResolveFlag(::coop::config_registry::rows::freecam)) {
-        UE_LOGI("freecam: HOME toggle off at boot (set [dev] freecam=1 to enable it; the "
-                "F1 menu still toggles freecam under [dev] devkeys)");
-        return;
-    }
-    EnsureThreads();  // start HOME polling + movement driver + wheel hook now
-    UE_LOGI("freecam: ENABLED at boot (HOME=toggle, WASD/Space/Ctrl=move, Shift=fast, "
-            "wheel=speed, MMB=bring player; also in the F1 menu)");
-}
-
 void SetActive(bool on) {
     EnsureThreads();
     GT::Post([on] {
@@ -393,5 +384,7 @@ void SetActive(bool on) {
 }
 
 bool IsActive() { return g_active.load(std::memory_order_acquire); }
+
+void DevTeleport() { Teleport(); }
 
 }  // namespace coop::dev::freecam

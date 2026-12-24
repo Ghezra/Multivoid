@@ -38,7 +38,6 @@
 #include "coop/player/sleep_sync.h"          // PayOwed: a client's rest state at its pace
 #include "coop/world/alarm_sync.h"           // PayOwed: a client's alarm request at its pace
 #include "coop/player/player_hit.h"
-#include "coop/creatures/wisp_tear_mirror.h"  // WispGrab and WispTear receivers
 #include "coop/player/local_body.h"     // the host's own skin belongs in its own roster row
 #include "coop/player/nick_color.h"  // ResetSlots() at bringup -- a colour lands before its row
 #include "coop/player/nameplate.h"   // ResetSlots() at bringup -- so does a hidden-plate pref
@@ -56,6 +55,7 @@
 #include "coop/props/snapshot_census.h"  // the completeness census tail on SnapshotComplete
 #include "coop/props/container_contents_sync.h"  // park ageing anchored to the snapshot bracket
 #include "coop/save/save_transfer.h"
+#include "coop/moderation/mute.h"  // HostTick: a mute's end
 #include "coop/moderation/seen_players.h"
 #include "coop/dev/restore_vitals.h"
 #include "coop/session/teleport_client.h"
@@ -182,6 +182,8 @@ void Update(net::Session& session, void* localPlayer) {
     coop::server_settings_sync::HostTick(session);
     // The local dev grants follow: each proved client's own bits, and the host's own.
     coop::session::grants_sync::HostTick(session);
+    // A mute whose end has come is dropped, and its player told.
+    coop::moderation::mute::HostTick();
 
     // The drain. The switch handles the inline cases; everything else falls to the default, which
     // chains the family routers (each returns true iff it owns the kind, so the family's own switch
@@ -245,33 +247,6 @@ void Update(net::Session& session, void* localPlayer) {
             coop::player_hit::OnReceived(msg.payload, msg.payloadLen);
             break;
         }
-        case net::ReliableKind::WispGrab: {
-            // The host's killer wisp grabbed this peer's puppet; the host neutralised its own death
-            // and tells the owner to ragdoll-die after a fixed delay. Host-only origin;
-            // wisp_tear_mirror verifies the addressed element id. Not relayed.
-            if (msg.payloadLen < sizeof(net::WispGrabPayload)) {
-                UE_LOGW("event_feed: WispGrab payload too short (%zu < %zu)",
-                        static_cast<size_t>(msg.payloadLen), sizeof(net::WispGrabPayload));
-                break;
-            }
-            net::WispGrabPayload p{};
-            std::memcpy(&p, msg.payload, sizeof(p));
-            ue_wrap::game_thread::Post([p] { coop::wisp_tear_mirror::OnWispGrab(p); });
-            break;
-        }
-        case net::ReliableKind::WispTear: {
-            // The fatality tear on the local wisp mirror, then the deferred hold of the victim's
-            // puppet. Host-only origin; the wisp is resolved by element id; not relayed.
-            if (msg.payloadLen < sizeof(net::WispTearPayload)) {
-                UE_LOGW("event_feed: WispTear payload too short (%zu < %zu)",
-                        static_cast<size_t>(msg.payloadLen), sizeof(net::WispTearPayload));
-                break;
-            }
-            net::WispTearPayload p{};
-            std::memcpy(&p, msg.payload, sizeof(p));
-            ue_wrap::game_thread::Post([p] { coop::wisp_tear_mirror::OnWispTear(p); });
-            break;
-        }
         case net::ReliableKind::UpgradeLevels: {
             // The host's canonical upgrade levels, mirrored whole. Host-only origin, and it sits
             // beside the balance on purpose: the two are one purchase seen from either end.
@@ -298,7 +273,7 @@ void Update(net::Session& session, void* localPlayer) {
             break;
         }
         case net::ReliableKind::TeleportClient: {
-            // A host-ordered teleport (/tp, /tphere, the /cremate trip, the dev menu): its pose,
+            // A host-ordered teleport (/tp, /tphere, the /cremate trip, Bring all): its pose,
             // applied to the client's local player.
             if (msg.payloadLen < sizeof(net::TeleportClientPayload)) {
                 UE_LOGW("event_feed: TeleportClient payload too short (%zu < %zu)",
@@ -335,8 +310,8 @@ void Update(net::Session& session, void* localPlayer) {
             break;
         }
         case net::ReliableKind::SnapshotBegin: {
-            // The host opened the connect snapshot: the client's loading screen becomes a
-            // determinate "Receiving world X/N" bar. Host-only: a client must not spoof another's
+            // The host opened the connect snapshot: the client's join cover gets a
+            // determinate "X of N objects" bar. Host-only: a client must not spoof another's
             // loading UI.
             if (msg.payloadLen < sizeof(net::SnapshotBeginPayload)) {
                 UE_LOGW("event_feed: SnapshotBegin payload too short (%zu < %zu)",
@@ -405,7 +380,7 @@ void Update(net::Session& session, void* localPlayer) {
         }
         case net::ReliableKind::SnapshotComplete: {
             // The host finished the world snapshot (the last Default-lane message after every
-            // PropSpawn): the loading screen lifts.
+            // PropSpawn): the join's cover lifts.
             if (msg.payloadLen < sizeof(net::SnapshotEndPayload)) {
                 UE_LOGW("event_feed: SnapshotComplete payload too short (%zu < %zu)",
                         static_cast<size_t>(msg.payloadLen), sizeof(net::SnapshotEndPayload));
@@ -505,6 +480,7 @@ void Update(net::Session& session, void* localPlayer) {
             if (HandleRequesterFeedbackEvent(session, msg)) break;
             if (HandleCheatEvent(session, msg)) break;
             if (HandleAtvPartEvent(session, msg)) break;
+            if (HandleWispEvent(session, msg)) break;
             if (HandleKerfurCommandEvent(session, msg)) break;
             if (HandleShotsEvent(session, msg)) break;
             if (HandleBuryEvent(session, msg)) break;

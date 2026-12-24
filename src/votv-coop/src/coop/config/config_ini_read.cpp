@@ -20,16 +20,16 @@ using IniScan = internal::IniScan;
 namespace {
 
 // One lock for every multivoid.ini access: writers come from two threads (the render thread's
-// skins and voice panels, the game thread's boot default writes), and an unserialised
+// panels, the game thread's boot default writes), and an unserialised
 // read-modify-write pair let one writer rebuild the file from the other's half-written state.
 // Readers take it too, so a read never sees the pre-rename transition.
 std::mutex g_iniMutex;
 
 // The fault of the last live-ini read that failed this launch (None while none did); the boot
-// sweep reads it for its panel rows. Set for the module-dir ini only, never a selftest corpus path.
+// sweep reads it for its findings. Set for the module-dir ini only, never a selftest corpus path.
 std::atomic<IniFault> g_iniFault{IniFault::None};
 
-// A live-ini read's fault, kept for the panel and the census. A clean read leaves the last fault
+// A live-ini read's fault, kept for the boot sweep and the census. A clean read leaves the last fault
 // standing: they report whether any read this launch ran without the file.
 void NoteLiveScan(IniScan st, IniFault fault) {
     if (st == IniScan::Unreadable) g_iniFault.store(fault, std::memory_order_relaxed);

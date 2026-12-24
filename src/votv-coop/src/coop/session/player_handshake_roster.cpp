@@ -11,7 +11,7 @@
 // arrives through AssignPeerSlot. For a row about slot 0 or about our own slot the declared
 // fields (skin, prefs, colour) are not applied: they are peer-authored and merely relayed, and
 // applying the host's cached copy of our own choice back onto us is an authority inversion.
-// playerNo is always applied.
+// playerNo and the mute bit of the prefs byte are the host's and are always applied.
 
 #include "coop/session/player_handshake.h"
 
@@ -98,9 +98,12 @@ std::vector<uint8_t> BuildRowForSlot(int slot) {
             coop::players::Registry::Get().GetPlayerElement(static_cast<uint8_t>(slot));
         if (el && el->IsMirror()) eid = el->GetId();
     }
+    // Every peer's row carries the mute, so a card can say it; MTA keeps its flag on the server.
+    const uint8_t prefs = static_cast<uint8_t>(PrefsFlagsForSlot(slot) |
+                                               (row.mutedOnServer ? coop::player_prefs_wire::kRowMuted : 0));
     return BuildRosterRowPayload(static_cast<uint8_t>(slot), row.playerNo, eid,
                                  row.linkKind, row.pingMs, row.originContext,
-                                 row.nick, row.skin, PrefsFlagsForSlot(slot),
+                                 row.nick, row.skin, prefs,
                                  coop::nick_color::PackedForSlot(slot));
 }
 
@@ -171,10 +174,13 @@ void OnSlotReplaced_ArmPulse(int, const coop::roster_ledger::Row&,
                              const coop::roster_ledger::Row&) {
     MarkRosterChanged();
 }
+// A mute set or lifted is in the row every client holds, so it goes out as fast as an occupancy change.
+void OnMutedOnServer_ArmPulse(int, bool) { MarkRosterChanged(); }
 }  // namespace
 
 void InstallRosterPulseSubscriber() {
     coop::roster_ledger::SubscribeSlotReplaced(&OnSlotReplaced_ArmPulse);
+    coop::roster_ledger::SubscribeMutedOnServer(&OnMutedOnServer_ArmPulse);
 }
 
 void PulseRosterRows(net::Session& session) {
@@ -275,7 +281,7 @@ bool ApplyRosterRow(net::Session& session, const uint8_t* payload, size_t payloa
     // above this gate), all parsed from the fixed prefix and so reachable on every row. Declared,
     // peer-authored and merely relayed: skin, prefs, colour, suppressed for our own row and the
     // host's. A host-authored field must not move into the declared block for symmetry: that
-    // block is skipped for exactly those two rows.
+    // block is skipped for exactly those two rows. The mute bit of the prefs byte is one such.
     const bool applyDeclared = !aboutSelf && !aboutHost;
 
     // Occupancy, always applied: the host issues it, and it is unlearnable otherwise.
@@ -298,6 +304,13 @@ bool ApplyRosterRow(net::Session& session, const uint8_t* payload, size_t payloa
     // client's board answers how a player is connected identically to every other board rather
     // than synthesising a value for links it cannot see.
     coop::roster_ledger::SetLinkFacts(describedSlot, linkKind, pingMs);
+
+    // The host's mute of this player, our own row included. The tail was checked, so both length bytes lead to
+    // a prefs byte inside it.
+    const size_t skinAt = 1 + static_cast<size_t>(nickStart[0]);
+    const size_t prefsAt = skinAt + 1 + nickStart[skinAt];
+    coop::roster_ledger::SetMutedOnServer(describedSlot,
+                                          (nickStart[prefsAt] & coop::player_prefs_wire::kRowMuted) != 0);
 
     // The nick.
     std::wstring nick = coop::roster_ledger::Get(describedSlot).nick;
@@ -338,8 +351,8 @@ bool ApplyRosterRow(net::Session& session, const uint8_t* payload, size_t payloa
             // Logged only on the actual install, never on a pulse re-assert: the line is a smoke
             // signal (mp.py counts it), and a per-second repeat would make it worthless.
             coop::players::Registry::Get().EstablishMirrorForSlot(describedSlot, describedEid);
-            UE_LOGI("roster: client installed cross-peer identity slot=%u eid=0x%08x nick='%ls'",
-                    static_cast<unsigned>(describedSlot), describedEid, nick.c_str());
+            UE_LOGI("roster: client installed cross-peer identity slot=%u eid=0x%08x nick='%s'",
+                    static_cast<unsigned>(describedSlot), describedEid, ue_wrap::log::Name(nick).c_str());
         } else {
             coop::players::Registry::Get().EstablishMirrorForSlot(describedSlot, describedEid);
         }

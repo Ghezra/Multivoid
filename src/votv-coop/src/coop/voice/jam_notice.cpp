@@ -32,8 +32,8 @@ N::Session* HostSession() {
 }
 
 uint8_t WhyFor(N::Session& s, int slot) {
-    uint8_t why = s.VoiceJamState().Count() > 0 ? N::kRadioJamEvent : 0;
-    if (s.VoiceJamState().Away(slot)) why |= N::kRadioJamAway;
+    uint8_t why = s.RadioRelayState().Count() > 0 ? N::kRadioJamEvent : 0;
+    if (s.RadioRelayState().Away(slot)) why |= N::kRadioJamAway;
     return why;
 }
 
@@ -54,9 +54,9 @@ void OnPose(uint8_t slot, const N::PoseSnapshot& pose) {
     N::Session* s = HostSession();
     if (!s || slot == 0 || slot >= N::kMaxPeers) return;
     const bool away = pose.z < coop::level_visit::kVisitFloorZ;
-    if (away == s->VoiceJamState().Away(slot)) return;
-    s->VoiceJamState().SetAway(slot, away);
-    const uint32_t dropped = s->VoiceJamState().Dropped();
+    if (away == s->RadioRelayState().Away(slot)) return;
+    s->RadioRelayState().SetAway(slot, away);
+    const uint32_t dropped = s->RadioRelayState().Dropped();
     if (away) g_droppedAt[slot] = dropped;
     UE_LOGI("jam_notice: HOST slot %u is %s: its radio is %s (%u radio frame(s) dropped while away)", static_cast<unsigned>(slot),
             away ? "in another level" : "back in the world", away ? "JAMMED both ways" : "the event jam's again",
@@ -83,7 +83,7 @@ void Tick() {
     const bool away = coop::level_visit::Visiting();
     if (away == g_selfAway) return;
     g_selfAway = away;
-    s->VoiceJamState().SetAway(0, away);
+    s->RadioRelayState().SetAway(0, away);
     UE_LOGI("jam_notice: HOST is %s: its radio is %s", away ? "in another level" : "back in the world",
             away ? "JAMMED both ways" : "the event jam's again");
 }
@@ -94,13 +94,13 @@ void ReplayToSlot(int slot) {
 
 void OnPeerLeft(int slot) {
     if (slot <= 0 || slot >= N::kMaxPeers) return;
-    if (N::Session* s = g_session.load(std::memory_order_acquire)) s->VoiceJamState().SetAway(slot, false);
+    if (N::Session* s = g_session.load(std::memory_order_acquire)) s->RadioRelayState().SetAway(slot, false);
     g_said[slot] = false;
     g_sent[slot] = 0;
 }
 
 void OnDisconnect() {
-    if (N::Session* s = g_session.load(std::memory_order_acquire)) s->VoiceJamState().ClearAway();
+    if (N::Session* s = g_session.load(std::memory_order_acquire)) s->RadioRelayState().ClearAway();
     g_session.store(nullptr, std::memory_order_release);
     g_selfAway = false;
     g_hostWord = 0;

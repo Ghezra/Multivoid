@@ -33,11 +33,11 @@ Instalação manual, atualização, Linux (Proton), solução de problemas e des
 
 - **Hospedar:** Multiplayer e depois hospede o seu save. Você define o limite de jogadores, contando você mesmo: 2 (o padrão), 4, 8 ou 16.
 - **Entrar:** escolha uma partida no **navegador de servidores** integrado ou use **Join by IP** com o endereço do host.
-- **Offline por padrão:** o Multivoid não contata nenhum servidor, nosso ou de qualquer outro, até você ativar **Online services** em Settings > Multiplayer: General. Jogar na sua própria rede, com Join by IP ou por uma VPN LAN como o Radmin não precisa de mais nada. Ative para a lista pública de servidores, mostrar nela a partida que você hospeda (uma partida hospedada se registra na lista, oculta ou visível, então a lista passa a saber o endereço dela; é assim que funciona um código de entrada), entrar pelo nosso relay sem redirecionar portas e as verificações de atualização e de créditos. Uma partida em andamento mantém as conexões até terminar. Join by code também usa a lista de servidores, então precisa de Online services.
+- **Offline por padrão:** o Multivoid não contata nenhum servidor, nosso ou de qualquer outro, até você ativar **Online services** em Settings > Multiplayer: Connection. Jogar na sua própria rede, com Join by IP ou por uma VPN LAN como o Radmin não precisa de mais nada. Ative para a lista pública de servidores, mostrar nela a partida que você hospeda (uma partida hospedada se registra na lista, oculta ou visível, então a lista passa a saber o endereço dela; é assim que funciona um código de entrada), entrar pelo nosso relay sem redirecionar portas e as verificações de atualização e de créditos. Uma partida em andamento mantém as conexões até terminar. Join by code também usa a lista de servidores, então precisa de Online services.
 - **Portas:** uma partida **Automatic** precisa de Online services e de nenhuma outra configuração: a lista de servidores apresenta vocês, então ninguém precisa abrir portas. Numa partida **Open port** seus amigos se conectam direto ao PC do host: o host redireciona uma porta UDP para ele, ou todos jogam na sua própria rede, onde não é preciso redirecionar nada.
 - **Sem a lista de servidores:** hospede uma partida Open port em modo **Hidden**; seus amigos usam Join by IP na sua própria rede ou por uma VPN LAN como o Radmin. Com Online services ativado, uma partida Open port oculta ainda registra o endereço, o nome, a versão e o número de jogadores dela na lista de servidores (sem nomes de jogadores) para que seus amigos possam entrar por código; com Online services desativado, nada é enviado aos nossos servidores.
-- **F1** abre o menu do Multivoid (configurações, jogadores, ferramentas do host). **T** abre o chat. O chat de voz é integrado.
-- Algo deu errado? Pressione **F1** e depois **Report a bug**: isso salva um zip com os logs, com os endereços de outros jogadores e a sua pasta de usuário trocados por marcadores. Abra uma [issue no GitHub](https://github.com/VOTV-MP/Multivoid/issues/new) e anexe o zip. Relatos de bugs são aceitos somente no GitHub. Bons relatos são creditados.
+- **F1** abre a janela de ferramentas em um mundo e o navegador de servidores no menu principal. **T** abre o chat e **F12** salva uma captura de tela. Essas teclas e as de voz podem ser trocadas em Settings > Binds. O chat de voz é integrado.
+- Algo deu errado? Abra **Settings > Multiplayer: Help > Report a bug**: isso salva um zip com os logs, com os endereços de outros jogadores e a sua pasta de usuário trocados por marcadores. Abra uma [issue no GitHub](https://github.com/VOTV-MP/Multivoid/issues/new) e anexe o zip. Relatos de bugs são aceitos somente no GitHub. Bons relatos são creditados.
 
 ## O que funciona
 
@@ -80,7 +80,6 @@ O que vem a seguir:
 - **Co-op para todos os sistemas** do jogo. Construção pelos clientes e os eventos do mundo restantes estão em andamento agora.
 - **Voices of the Void 0.10:** a 0.10 já saiu como prévia alpha. O Multivoid continua na 0.9.0n, a versão estável, e passa para a 0.10 quando sair uma build estável da 0.10.
 - **Interface em russo,** e o mod seguindo o idioma escolhido no jogo.
-- **Demo Tools:** grave a sua partida e reproduza como jogadores fantasma, com trajetórias de câmera, para vídeos e trailers.
 
 ## Sobre o projeto
 

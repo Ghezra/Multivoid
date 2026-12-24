@@ -45,6 +45,10 @@ std::vector<ShowNameChangedFn>& ShowNameSubscribers() {
     static std::vector<ShowNameChangedFn> v;
     return v;
 }
+std::vector<MutedChangedFn>& MutedSubscribers() {
+    static std::vector<MutedChangedFn> v;
+    return v;
+}
 
 const Row& EmptyRow() {
     static const Row kEmpty;
@@ -98,15 +102,15 @@ void Transition(int slot, const Row& incoming) {
     for (SlotReplacedFn fn : Subscribers()) fn(slot, outgoing, incoming);
 
     if (outgoing.occupied() && incoming.occupied()) {
-        UE_LOGI("ledger: slot %d REPLACED -- #%u '%ls' -> #%u", slot,
-                static_cast<unsigned>(outgoing.playerNo), outgoing.nick.c_str(),
+        UE_LOGI("ledger: slot %d REPLACED -- #%u '%s' -> #%u", slot,
+                static_cast<unsigned>(outgoing.playerNo), ue_wrap::log::Name(outgoing.nick).c_str(),
                 static_cast<unsigned>(incoming.playerNo));
     } else if (incoming.occupied()) {
         UE_LOGI("ledger: slot %d occupied by #%u", slot,
                 static_cast<unsigned>(incoming.playerNo));
     } else {
-        UE_LOGI("ledger: slot %d emptied (was #%u '%ls')", slot,
-                static_cast<unsigned>(outgoing.playerNo), outgoing.nick.c_str());
+        UE_LOGI("ledger: slot %d emptied (was #%u '%s')", slot,
+                static_cast<unsigned>(outgoing.playerNo), ue_wrap::log::Name(outgoing.nick).c_str());
     }
 }
 
@@ -246,6 +250,14 @@ void SetShowName(int slot, bool show) {
     for (ShowNameChangedFn fn : ShowNameSubscribers()) fn(slot, show);
 }
 
+void SetMutedOnServer(int slot, bool muted) {
+    UE_ASSERT_GAME_THREAD("g_rows (roster_ledger::SetMutedOnServer)");
+    if (!ValidSlot(slot) || !g_rows[slot].occupied() || g_rows[slot].mutedOnServer == muted) return;
+    g_rows[slot].mutedOnServer = muted;
+    UE_LOGI("roster_ledger: slot %d is %s on this server", slot, muted ? "muted" : "not muted");
+    for (MutedChangedFn fn : MutedSubscribers()) fn(slot, muted);
+}
+
 void SetGuid(int slot, std::string guid) {
     UE_ASSERT_GAME_THREAD("g_rows (roster_ledger::SetGuid)");
     if (!ValidSlot(slot) || !g_rows[slot].occupied()) return;
@@ -349,6 +361,12 @@ void SubscribeShowName(ShowNameChangedFn fn) {
     if (!fn) return;
     for (ShowNameChangedFn existing : ShowNameSubscribers()) if (existing == fn) return;
     ShowNameSubscribers().push_back(fn);
+}
+
+void SubscribeMutedOnServer(MutedChangedFn fn) {
+    if (!fn) return;
+    for (MutedChangedFn existing : MutedSubscribers()) if (existing == fn) return;
+    MutedSubscribers().push_back(fn);
 }
 
 void RegisterPerSlotClear(PerSlotClearFn fn, void* self) {

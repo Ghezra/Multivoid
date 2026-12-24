@@ -11,7 +11,7 @@
 #include "coop/notice/hint_feed.h"   // Reset(): the rows still held for the game's hint feed die with the session too
 #include "coop/comms/chat_bubbles.h" // ResetSlots() on flee -- overhead bubbles are session UI too
 #include "coop/comms/chat_sync.h"   // Reset() -- the lobby's chat record dies with the session too
-#include "coop/player/nameplate.h"   // ResetSlots() on flee -- HasAny() keeps hud::IsActive() alive in the menu
+#include "coop/player/nameplate.h"   // ResetSlots() on flee -- the peers' hidden-plate prefs are the session's
 #include "coop/session/session_ended.h"  // the session's surfaces close here: an OPEN chat box must not survive into the menu
 #include "coop/dev/dev_lanes.h"
 #include "coop/dev/wa_keep_drill.h"  // NoteHostAlone: the keep drill's host edge
@@ -23,6 +23,7 @@
 #include "coop/element/element_deleter.h"
 #include "coop/dispatch/event_feed.h"
 #include "coop/session/join_beacon.h"
+#include "coop/session/join_curtain_state.h"
 #include "coop/session/join_progress.h"
 #include "coop/player/local_streams.h"
 #include "ue_wrap/engine/ui_menu.h"  // TickFn(): the death-flee bypass release condition
@@ -42,6 +43,9 @@
 #include "coop/props/remote_prop.h"
 #include "coop/props/save_identity_bind.h"  // BindUnboundReCreates: re-bind on re-seed
 #include "coop/save/save_transfer.h"
+#include "coop/content_fetch/content_fetch.h"
+#include "coop/content_policy/host_list.h"
+#include "coop/custom_picture/custom_picture.h"
 #include "coop/object_content/content.h"  // the object-content lane
 #include "coop/session/subsystems.h"
 
@@ -82,7 +86,6 @@ namespace P = ue_wrap::profile;
 // load. A CachedObjRef: probed at ~60 Hz through teardown windows, where a bare IsLive dereference
 // is unsafe.
 ue_wrap::CachedObjRef g_netLocal;
-// The cached controller for the same pawn (two dispatches saved per tick); reset with g_netLocal.
 
 // Connected-state edge detectors, file-scope so a session restart resets them explicitly. The
 // aggregate flag gates the global OnDisconnect calls (session-wide state); the per-slot flags let
@@ -205,6 +208,7 @@ void FleeToMainMenu(coop::net::Session& session, const char* why, bool travel = 
         // stands -- the reason the session ended (a kick, a ban, the host's own close) comes first.
         UE_LOGE("net: %s -- ReturnToMainMenu FAILED to dispatch; still in the gameplay "
                 "world. Relaunch.", why);
+        coop::join_curtain_state::EndLeaving();   // no menu is coming: the player is not left under a cover
         if (!coop::join_progress::NoticePending())
             coop::join_progress::NoteDisconnect(coop::net::EndReason::WorldNotLeft,
                                                 "the session has ended; restart the game",
@@ -267,9 +271,8 @@ void FleeAfterNativeMenuTravel(coop::net::Session& session, const char* why) {
     FleeToMainMenu(session, why, /*travel=*/false);
 }
 
-void FleeToMainMenuOnDeath(coop::net::Session& session, const char* why) {
-    // The public entry for a death the revive gave up on; FleeToMainMenu ends the session before it
-    // travels. Idempotent through g_fleeing. Game thread.
+void LeaveToMainMenu(coop::net::Session& session, const char* why) {
+    // The public entry; FleeToMainMenu ends the session before it travels. Idempotent through g_fleeing. Game thread.
     FleeToMainMenu(session, why);
 }
 
@@ -295,6 +298,9 @@ void TearDownSession(coop::net::Session& session, const char* why) {
     session.TickBulk();
     g_wasConnected = false;
     g_wasConnectedBySlot.fill(false);
+    // The aggregate-disconnect edge that drops the cover does not run for a session ended here. A cover up while the
+    // host was sending its world again would stand over the menu; a way out keeps its own.
+    coop::join_curtain_state::Reset();
     ForgetWorldReadyAnnounce();
     g_startPointOwed = false;  // owed against the announce just forgotten
     for (int slot = 0; slot < coop::players::kMaxPeers; ++slot) {
@@ -310,8 +316,8 @@ void TearDownSession(coop::net::Session& session, const char* why) {
     // DisconnectAll, which also runs when a host's last client leaves and the session lives on.
     coop::host_world_settle::OnSessionEnd();
     // Every session-scoped overlay dies here: the last lines would otherwise ride their 11 s TTL into
-    // the menu, and one stale nameplate re-activates the whole HUD there through hud::IsActive(). Not
-    // in DisconnectAll, which also runs on a host whose client left, and the host keeps its UI.
+    // the menu. Not in DisconnectAll, which also runs on a host whose client left, and the host keeps
+    // its UI.
     coop::chat_feed::Reset();
     coop::hint_feed::Reset();  // the hint rows waiting or delayed would otherwise be raised in the menu
     coop::chat_sync::Reset();  // the record + the applied range die with the session
@@ -416,6 +422,9 @@ void Tick(coop::net::Session& session) {
     if (session.role() == coop::net::Role::Host) coop::save_transfer::TickHost();
     session.TickBulk();  // the bulk transfer: closed connections, the receiver's streams, the sender's pump
     coop::object_content::Tick();  // the picture lane: strikes, armed writes, the host's fan-out and send sets, a client's held copies
+    coop::custom_picture::Tick();  // the custom pictures: the gate's repaints, the host's encodes
+    coop::content_fetch::Tick();  // the files asked for by hash: the asks, the host's streams, one product landing
+    coop::content_policy::host_list::Tick(session);  // host: a joiner owed the word that every file is announced
     coop::net::fake_link_steps::Tick();  // the fake-link steps that came due
 
 
@@ -510,7 +519,7 @@ void Tick(coop::net::Session& session) {
             const coop::net::EndReasonInfo& why = coop::net::Describe(code);
             UE_LOGW("net: HOST CLOSED OUR CONNECTION mid-join [%s] %s (%s) -- the join fails",
                     why.id, why.text,
-                    close.text.empty() ? "connection lost" : close.text.c_str());
+                    close.text.empty() ? "connection lost" : ue_wrap::log::Text(close.text).c_str());
             coop::join_progress::Fail(code, close.text);
         } else {
             if (joinInFlight && !g_localDeathHandled) {
@@ -521,6 +530,10 @@ void Tick(coop::net::Session& session) {
                 if (close.code != coop::net::EndReason::None)
                     coop::join_progress::NoteDisconnect(close.code, close.text, /*afterJoin*/false);
             }
+            // The flee takes this world to the menu, covered: a join in flight, or a cover up with no join behind it.
+            if (joinInFlight ||
+                (!isHost && coop::join_curtain_state::Get() != coop::join_curtain_state::Request::Hidden))
+                coop::join_curtain_state::Leave();
             coop::join_progress::Reset();
         }
         if (isHost) {
@@ -565,7 +578,7 @@ void Tick(coop::net::Session& session) {
                 const coop::net::EndReasonInfo& why = coop::net::Describe(close.code);
                 UE_LOGW("net: HOST CLOSED OUR CONNECTION [%s] %s (%s) -- fleeing to the main menu",
                         why.id, why.text,
-                        close.text.empty() ? "connection lost" : close.text.c_str());
+                        close.text.empty() ? "connection lost" : ue_wrap::log::Text(close.text).c_str());
                 // The player is about to land at the menu with no session: say why there, with
                 // the code, as a failed join while one was still in flight (told above, before the
                 // Reset) and as a disconnect after it.
@@ -599,7 +612,7 @@ void Tick(coop::net::Session& session) {
     }
     // The client connect-failure edge: a browser join that never reached Connected (a dead address,
     // the host not up). The aggregate edge above needs g_wasConnected to have latched, so without
-    // this the loading screen would hang on "Connecting..." with no phase token moving. Precise:
+    // this the join's cover would hang on "Connecting..." with no phase token moving. Precise:
     // client role, a join Active, never connected, the state back at Disconnected. Fail() is
     // idempotent.
     if (!isHost && !g_wasConnected && coop::join_progress::Active() &&

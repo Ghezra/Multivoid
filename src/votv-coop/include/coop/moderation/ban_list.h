@@ -21,6 +21,7 @@
 #include <string>
 #include <string_view>
 #include <unordered_map>
+#include <utility>
 #include <vector>
 
 // Divergences from MTA's CBanManager.cpp (reference/mtasa-blue/Server/mods/deathmatch/logic/):
@@ -35,14 +36,19 @@
 //    answers the first.
 namespace coop::ban_list {
 
-// Plain-data record for UI consumption (the F1 Administration panel's Banned section renders
-// copies on the render thread). `id` is the proved player id (32 lower-case hex); `nick` the last
+// A reason is at most this many BYTES of UTF-8, so a text in a wider script holds fewer characters.
+inline constexpr size_t kReasonMaxBytes = 95;
+// `reason` cut to kReasonMaxBytes on a code point: what a field that takes a reason holds its text to.
+inline std::string CutReason(std::string reason) { return coop::text::CapUtf8Bytes(std::move(reason), kReasonMaxBytes); }
+
+// Plain-data record for UI consumption (the Players page's Banned tab reads
+// copies). `id` is the proved player id (32 lower-case hex); `nick` the last
 // name seen, for the admin only; `address` the enforced address, empty when none was enforceable.
 struct Entry {
     char      id[33]     = {};
     char      nick[coop::text::kNickBufBytes] = {};
     char      address[64] = {};
-    char      reason[96] = {};
+    char      reason[kReasonMaxBytes + 1] = {};
     long long bannedUnix = 0;
 };
 
@@ -71,7 +77,11 @@ std::string SerializeBans(const std::vector<Entry>& in);
 // rewritten.
 void Load(const std::wstring& serverDir);
 
-// Any thread: the file is not being written this session (see Load). The admin panel's reader.
+// Any thread. `fn` runs on the game thread after the set changed (Load, Add, Remove), with no lock of this store held.
+// One observer; null clears it.
+void SetObserver(void (*fn)());
+
+// Any thread: the file is not being written this session (see Load). The Banned tab's reader.
 bool IsReadOnly();
 
 // Net thread, at the identity proof: is this player id, or this address, banned? `address` is the

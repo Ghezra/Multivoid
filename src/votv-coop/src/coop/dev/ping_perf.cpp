@@ -2,61 +2,135 @@
 
 #include "coop/dev/ping_perf.h"
 
+#include "ping_drill_detail.h"
+
 #include "coop/comms/ping.h"
 #include "coop/config/config.h"
 #include "coop/config/config_registry.h"
 #include "coop/dev/drill_chat.h"
 #include "coop/net/session.h"
 #include "coop/player/players_registry.h"
-
+#include "coop/session/rig_verdict.h"
 #include "ue_wrap/core/log.h"
-#include "ue_wrap/engine/engine.h"
 
 #include <windows.h>
 
+#include <atomic>
 #include <cstdint>
+#include <cstdlib>
 #include <string>
 
 namespace coop::dev::ping_perf {
 namespace {
 
-namespace E  = ue_wrap::engine;
+namespace RV = coop::rig_verdict;
 namespace DC = coop::dev::drill_chat;
+namespace PD = coop::dev::ping_drill::detail;
 
-constexpr const char* kHead   = "[PING-PERF] ";
-constexpr uint64_t    kHalfMs = 100000;
+constexpr const char* kActive = "ping-perf active";
+constexpr const char* kClientDone = "ping-perf client done ";   // then the client's count of marks
+constexpr int kIdlePeriods = 6;   // cooldowns with no mark before the pings start
+constexpr int kPings = 6;         // from each player, one a cooldown
 
-uint64_t g_readyMs = 0;  // HOST: slot 2's world ready
-int      g_said = 0;     // HOST: 1 active said, 2 stop said
+enum Role { kNone, kHost, kClient };
+enum class Step { Wait, Idle, Active, WaitClient, Done };
 
-void PingAhead() {
-    void* const me = coop::players::Registry::Get().Local();
-    ue_wrap::FVector at{};
-    if (!me || !E::TryGetActorLocation(me, at)) return;
-    const ue_wrap::FVector f = E::GetActorForwardVector(me);
-    coop::ping::PingAt(at.X + f.X * 300.f, at.Y + f.Y * 300.f, at.Z - 80.f);  // false on the cooldown: tried again
+std::atomic<int> g_role{kNone};
+Step     g_step = Step::Wait;
+uint64_t g_stepMs = 0;
+int      g_pings = 0;
+int      g_marked = 0;       // this player's pings that became marks
+bool     g_markUp = false;   // his mark stood at the last tick
+
+bool Armed() {
+    static const bool s = coop::config::ResolveFlag(::coop::config_registry::rows::ping_perf);
+    return s;
+}
+
+const char* RoleName() { return g_role.load(std::memory_order_acquire) == kHost ? "host" : "client"; }
+
+void Go(Step s, const char* word) {
+    g_step = s;
+    g_stepMs = ::GetTickCount64();
+    if (word) UE_LOGI("[PING-PERF] %s: %s", RoleName(), word);
+}
+
+// A mark of this player's that was not there at the last tick. A mark ends before the cooldown lets the next ping go.
+void CountMark() {
+    float at[3] = {};
+    const bool up = coop::ping::LiveAt(coop::players::Registry::Get().LocalPeerId(), at);
+    if (up && !g_markUp) ++g_marked;
+    g_markUp = up;
+}
+
+// True, with the verdict said, when `who`'s pings did not all become marks: the run measured less than it says.
+bool TooFew(const char* who, int marked) {
+    if (marked >= kPings) return false;
+    RV::Say("ping_perf", RV::Outcome::Invalid, "%s: %d of %d pings became marks", who, marked, kPings);
+    return true;
+}
+
+// One ping a cooldown until this player has asked kPings times and the last one's mark has ended.
+bool PingsDone() {
+    if (::GetTickCount64() - PD::g_lastAskMs < PD::kBetweenPingsMs) return false;
+    if (g_pings >= kPings) return true;
+    PD::AimDown(0.f);
+    coop::ping::Ask();
+    PD::g_lastAskMs = ::GetTickCount64();
+    ++g_pings;
+    return false;
 }
 
 }  // namespace
 
-void Tick(coop::net::Session* s) {
-    static const bool on = coop::config::ResolveFlag(::coop::config_registry::rows::ping_perf);
-    if (!on || !s || !s->running() || !s->connected()) return;
-    if (s->role() == coop::net::Role::Host && g_said < 2) {
-        if (g_readyMs == 0) {
-            if (!s->IsSlotWorldReady(2)) return;
-            g_readyMs = ::GetTickCount64();
-            UE_LOGI("%shost: slot 2 ready; idle half", kHead);
+void Tick(coop::net::Session* session) {
+    if (!Armed() || g_step == Step::Done) return;
+    const int role = g_role.load(std::memory_order_acquire);
+    if (role == kNone || !session || !coop::players::Registry::Get().Local()) return;
+    const bool host = role == kHost;
+    switch (g_step) {
+    case Step::Wait:
+        DC::SeenHas(host ? kClientDone : kActive);   // the chat is recorded from the first read on
+        if (host && session->IsSlotWorldReady(1)) Go(Step::Idle, "idle");
+        else if (!host && session->connected()) Go(Step::Idle, "idle");
+        return;
+    case Step::Idle:
+        if (host) {
+            if (::GetTickCount64() - g_stepMs < kIdlePeriods * PD::kBetweenPingsMs) return;
+            DC::Say(kActive);
+            Go(Step::Active, "active");
+        } else if (DC::SeenHas(kActive)) {
+            Go(Step::Active, "active");
         }
-        const uint64_t ms = ::GetTickCount64() - g_readyMs;
-        const char* word = g_said == 0 && ms >= kHalfMs ? "active" : g_said == 1 && ms >= 2 * kHalfMs ? "stop" : nullptr;
-        if (word) {
-            ++g_said;
-            DC::Say(std::string(kHead) + word);
-            UE_LOGI("%s%s", kHead, word);
+        return;
+    case Step::Active:
+        CountMark();
+        if (!PingsDone()) return;
+        if (host) {
+            Go(TooFew("host", g_marked) ? Step::Done : Step::WaitClient, "done");
+        } else {
+            UE_LOGI("[PING-PERF] client: %d of %d pings became marks", g_marked, kPings);
+            DC::Say(kClientDone + std::to_string(g_marked));
+            Go(Step::Done, "done");
         }
+        return;
+    case Step::WaitClient: {
+        std::string marked;
+        if (!DC::SeenRestOf(kClientDone, &marked)) return;
+        if (!TooFew("client", std::atoi(marked.c_str())))
+            RV::Say("ping_perf", RV::Outcome::Pass, "measured: read the perf lines' ping and pingDraw buckets");
+        Go(Step::Done, nullptr);
+        return;
     }
-    if (DC::SeenHas(std::string(kHead) + "active") && !DC::SeenHas(std::string(kHead) + "stop")) PingAhead();
+    case Step::Done:
+        return;
+    }
+}
+
+void OnMilestone(const char* milestone) {
+    if (!Armed()) return;
+    if (std::strcmp(milestone, "hosting") == 0) g_role.store(kHost, std::memory_order_release);
+    else if (std::strcmp(milestone, "joined") == 0) g_role.store(kClient, std::memory_order_release);
 }
 
 }  // namespace coop::dev::ping_perf

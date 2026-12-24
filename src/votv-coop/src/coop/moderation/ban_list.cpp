@@ -4,6 +4,8 @@
 
 #include "coop/atomic_file/atomic_file.h"
 #include "coop/mod_data/legacy_note.h"
+#include "coop/moderation/record_file.h"
+#include "coop/moderation/store_observer.h"
 #include "ue_wrap/core/log.h"
 
 #include <nlohmann/json.hpp>
@@ -11,11 +13,8 @@
 #include <algorithm>
 #include <atomic>
 #include <cstdio>
-#include <cstring>
 #include <ctime>
 #include <filesystem>
-#include <fstream>
-#include <iterator>
 #include <mutex>
 
 namespace fs = std::filesystem;
@@ -33,51 +32,18 @@ std::mutex g_setMutex;
 std::vector<Entry> g_set;              // guarded by g_setMutex
 AddressIndex g_index;                  // guarded by g_setMutex
 
-// 32 hex digits, either case.
-bool IsHex32(std::string_view s) {
-    if (s.size() != 32) return false;
-    for (char c : s)
-        if (!((c >= '0' && c <= '9') || (c >= 'a' && c <= 'f') || (c >= 'A' && c <= 'F'))) return false;
-    return true;
-}
+coop::moderation::StoreObserver g_observer;
 
-bool IsLowerHex32(std::string_view s) {
-    if (!IsHex32(s)) return false;
-    for (char c : s)
-        if (c >= 'A' && c <= 'F') return false;
-    return true;
-}
-
-// Copy `s` into a fixed field, cut on a UTF-8 boundary below the field's capacity.
-template <size_t N>
-void SetField(char (&dst)[N], const std::string& s) {
-    const std::string cut = coop::text::CapUtf8Bytes(s, N - 1);
-    std::memcpy(dst, cut.data(), cut.size());
-    dst[cut.size()] = '\0';
-}
+using coop::record_file::IsHex32;
+using coop::record_file::IsLowerHex32;
+using coop::record_file::ReadString;
+using coop::record_file::SetField;
+using coop::record_file::ShortId;
 
 Entry* FindById(std::vector<Entry>& set, std::string_view id) {
     for (auto& e : set)
         if (id == e.id) return &e;
     return nullptr;
-}
-
-// The first eight characters of an id for a log line (the id may not be NUL-terminated).
-struct ShortId {
-    char text[9] = {};
-    explicit ShortId(std::string_view id) {
-        std::memcpy(text, id.data(), std::min<size_t>(id.size(), 8));
-    }
-};
-
-// The pieces of ParseBans, one per field kind. Each returns false when the field is present and
-// of the wrong type; an absent field leaves `out` as it was.
-bool ReadString(const nlohmann::json& rec, const char* key, std::string* out) {
-    const auto it = rec.find(key);
-    if (it == rec.end()) return true;
-    if (!it->is_string()) return false;
-    *out = it->get<std::string>();
-    return true;
 }
 
 // Write the whole set to bans.json. Caller holds g_writeMutex and NOT g_setMutex: the set was
@@ -94,8 +60,8 @@ void WriteFile(const std::vector<Entry>& copy) {
     const atomic_file::Result r =
         atomic_file::Write(path, text, atomic_file::Mode::Replace, atomic_file::Sync::ToDisk);
     if (!r.ok())
-        UE_LOGE("ban_list: could not write %ls (%s) -- the ban holds for this session only",
-                path.c_str(), atomic_file::Describe(r).c_str());
+        UE_LOGE("ban_list: could not write %s (%s) -- the ban holds for this session only",
+                ue_wrap::log::Text(path.wstring()).c_str(), atomic_file::Describe(r).c_str());
 }
 
 }  // namespace
@@ -195,7 +161,10 @@ std::string SerializeBans(const std::vector<Entry>& in) {
     return root.dump(2, ' ', false, Json::error_handler_t::replace);
 }
 
-void Load(const std::wstring& serverDir) {
+namespace {
+
+// Load's work, under the two locks.
+void ReadSet(const std::wstring& serverDir) {
     std::lock_guard<std::mutex> w(g_writeMutex);
     g_serverDir = serverDir;
     g_readOnly.store(false, std::memory_order_release);
@@ -205,39 +174,27 @@ void Load(const std::wstring& serverDir) {
     std::vector<Entry> loaded;
     if (!serverDir.empty()) {
         const fs::path path = fs::path(serverDir) / L"bans.json";
-        std::error_code ec;
-        const bool exists = fs::exists(path, ec);
-        if (!ec && exists) {
-            std::string text;
-            bool readable = false;
-            {
-                std::ifstream f(path, std::ios::binary);
-                if (f) {
-                    text.assign(std::istreambuf_iterator<char>(f), std::istreambuf_iterator<char>());
-                    readable = !f.bad();
-                }
-            }
+        const coop::record_file::WholeFile file = coop::record_file::ReadWhole(path);
+        if (file.state != coop::record_file::FileState::Absent) {
             std::vector<std::string> problems;
             int skipped = 0;
-            if (!readable || !ParseBans(text, &loaded, &problems, &skipped)) {
+            if (file.state == coop::record_file::FileState::Unreadable ||
+                !ParseBans(file.text, &loaded, &problems, &skipped)) {
                 loaded.clear();
                 g_readOnly.store(true, std::memory_order_release);
-                UE_LOGE("ban_list: %ls is unreadable -- no bans are enforced, and the file is not "
-                        "rewritten this session", path.c_str());
+                UE_LOGE("ban_list: %s is unreadable -- no bans are enforced, and the file is not "
+                        "rewritten this session", ue_wrap::log::Text(path.wstring()).c_str());
             } else {
-                for (const auto& p : problems) UE_LOGW("ban_list: %ls: %s", path.c_str(), p.c_str());
+                for (const auto& p : problems) UE_LOGW("ban_list: %s: %s", ue_wrap::log::Text(path.wstring()).c_str(), ue_wrap::log::Text(p).c_str());
                 if (skipped > 0) {
                     g_readOnly.store(true, std::memory_order_release);
-                    UE_LOGE("ban_list: %ls has records this build cannot read -- the bans it could "
+                    UE_LOGE("ban_list: %s has records this build cannot read -- the bans it could "
                             "read are enforced, and the file is not rewritten this session",
-                            path.c_str());
+                            ue_wrap::log::Text(path.wstring()).c_str());
                 }
-                UE_LOGI("ban_list: loaded %zu ban(s) from %ls", loaded.size(), path.c_str());
+                UE_LOGI("ban_list: loaded %zu ban(s) from %s", loaded.size(),
+                        ue_wrap::log::Text(path.wstring()).c_str());
             }
-        } else if (ec) {
-            g_readOnly.store(true, std::memory_order_release);
-            UE_LOGE("ban_list: %ls is unreadable -- no bans are enforced, and the file is not "
-                    "rewritten this session", path.c_str());
         }
     }
 
@@ -245,6 +202,15 @@ void Load(const std::wstring& serverDir) {
     g_set = std::move(loaded);
     g_index = BuildAddressIndex(g_set);
 }
+
+}  // namespace
+
+void Load(const std::wstring& serverDir) {
+    ReadSet(serverDir);
+    g_observer.Tell();
+}
+
+void SetObserver(void (*fn)()) { g_observer.Set(fn); }
 
 bool IsReadOnly() { return g_readOnly.load(std::memory_order_acquire); }
 
@@ -280,40 +246,46 @@ bool Add(const char* playerId, const char* nick, const char* address, const char
     SetField(e.reason, reason ? reason : "");
     e.bannedUnix = static_cast<long long>(::time(nullptr));
 
-    std::lock_guard<std::mutex> w(g_writeMutex);
-    std::vector<Entry> copy;
     {
-        std::lock_guard<std::mutex> s(g_setMutex);
-        if (Entry* prior = FindById(g_set, playerId)) *prior = e;
-        else g_set.push_back(e);
-        g_index = BuildAddressIndex(g_set);
-        copy = g_set;
+        std::lock_guard<std::mutex> w(g_writeMutex);
+        std::vector<Entry> copy;
+        {
+            std::lock_guard<std::mutex> s(g_setMutex);
+            if (Entry* prior = FindById(g_set, playerId)) *prior = e;
+            else g_set.push_back(e);
+            g_index = BuildAddressIndex(g_set);
+            copy = g_set;
+        }
+        WriteFile(copy);
     }
-    WriteFile(copy);
+    g_observer.Tell();
     return true;
 }
 
 bool Remove(const char* playerId) {
     if (!playerId || !playerId[0]) return false;
-    std::lock_guard<std::mutex> w(g_writeMutex);
-    std::vector<Entry> copy;
-    bool removed = false;
-    size_t remaining = 0;
     {
-        std::lock_guard<std::mutex> s(g_setMutex);
-        const auto it = std::find_if(g_set.begin(), g_set.end(),
-                                     [&](const Entry& e) { return std::string_view(playerId) == e.id; });
-        if (it != g_set.end()) {
-            g_set.erase(it);
-            g_index = BuildAddressIndex(g_set);
-            copy = g_set;
-            removed = true;
-            remaining = g_set.size();
+        std::lock_guard<std::mutex> w(g_writeMutex);
+        std::vector<Entry> copy;
+        bool removed = false;
+        size_t remaining = 0;
+        {
+            std::lock_guard<std::mutex> s(g_setMutex);
+            const auto it = std::find_if(g_set.begin(), g_set.end(),
+                                         [&](const Entry& e) { return std::string_view(playerId) == e.id; });
+            if (it != g_set.end()) {
+                g_set.erase(it);
+                g_index = BuildAddressIndex(g_set);
+                copy = g_set;
+                removed = true;
+                remaining = g_set.size();
+            }
         }
+        if (!removed) return false;
+        UE_LOGI("ban_list: unbanned %.8s... -- %zu remain", playerId, remaining);
+        WriteFile(copy);
     }
-    if (!removed) return false;
-    UE_LOGI("ban_list: unbanned %.8s... -- %zu remain", playerId, remaining);
-    WriteFile(copy);
+    g_observer.Tell();
     return true;
 }
 

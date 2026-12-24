@@ -10,7 +10,6 @@ set(VOTVCOOP_FORK_SOURCES
     src/coop/dispatch/event_dispatch_fork_world.cpp
     src/coop/creatures/kerfur_reports_guard.cpp
     src/coop/creatures/scout_target.cpp
-    src/coop/creatures/roach_glide.cpp
     src/coop/world/bed_fire.cpp
     src/coop/world/sleep_events.cpp
     src/coop/world/skullzone_sync.cpp
@@ -32,7 +31,6 @@ set(VOTVCOOP_FORK_SOURCES
     src/coop/interactables/camera_aim_sync.cpp
     src/coop/interactables/camera_screen_sync.cpp
     src/ue_wrap/actors/photo_store.cpp
-    src/coop/voice/radio_fx.cpp
     src/harness/autotest/level_visit_hook.cpp
     src/harness/autotest/autotest_switch_oillamp.cpp
     src/harness/autotest/autotest_wire_drill.cpp
@@ -55,16 +53,11 @@ set(VOTVCOOP_FORK_SOURCES
     src/harness/autotest/autotest_join_drop.cpp
     src/harness/autotest/autotest_crowbar.cpp
     src/harness/autotest/autotest_data_case.cpp
-    src/harness/autotest/autotest_atv_passenger.cpp
-    src/harness/autotest/autotest_atv_passenger_01.cpp
-    src/harness/autotest/autotest_atv_passenger_02.cpp
-    src/harness/autotest/autotest_atv_passenger_03.cpp
     src/harness/autotest/autotest_kerfus_wheels.cpp
     src/harness/autotest/autotest_vidcam_drop.cpp
     src/harness/autotest/autotest_backrooms_probe.cpp
     src/coop/creatures/kerfur_camera.cpp
     src/coop/creatures/kerfur_color_sync.cpp
-    src/coop/interactables/atv_passenger.cpp
     src/coop/items/wall_preview_sync.cpp
     src/coop/player/chair_seat.cpp
     src/coop/props/shrimp_eater_authority.cpp
@@ -73,16 +66,12 @@ set(VOTVCOOP_FORK_SOURCES
     src/coop/world/cave_rock_sync.cpp
     src/coop/interactables/laptop_parts.cpp
     src/coop/player/skin_outfit.cpp
-    src/coop/comms/ping.cpp
     src/coop/player/run_end_quit.cpp
     src/coop/player/run_end_deliver.cpp
     src/coop/creatures/hound_sync.cpp
     src/coop/creatures/murderfur_sync.cpp
     src/coop/player/level_visit_maps.cpp
     src/coop/player/level_visit_cave.cpp
-    src/ui/key_name.cpp
-    src/ui/ping_key_pane.cpp
-    src/ui/ping_view.cpp
     src/harness/autotest/level_visit_calls.cpp
 )
 

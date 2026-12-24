@@ -21,12 +21,12 @@ void Pass(const char* fmt, ...);
 void Fail(const char* fmt, ...);
 void Invalid(const char* fmt, ...);
 
-// The arms: glyphs and fallback from the frame tail, cost with the session, each while the row selects it.
+// The arms: glyphs and letters from the frame tail, cost with the session, each while the row selects it.
 void GlyphsTick();
-void FallbackTick();
+void LettersArmTick();
 void CostTick(coop::net::Session& session);
 
-// ---- the sample rows (nameplate_probe_glyphs.cpp), shared by the glyphs and fallback arms --------------------------------------
+// ---- the sample rows (nameplate_probe_glyphs.cpp), shared by the glyphs and letters arms ---------------------------------------
 // A sample nick per script, as universal character names so the source stays ASCII.
 struct Script {
     const char* name;
@@ -49,6 +49,27 @@ inline constexpr int kRows = static_cast<int>(sizeof(kScripts) / sizeof(kScripts
 
 // One cell: a text block of `px` in a SizeBox of `width`, added to `row`; `font` null keeps font_ui. The text block, or null.
 void* AddCell(void* row, void* tree, float width, int px, const wchar_t* text, void* font);
+
+// ---- the letters table (nameplate_probe_letters.cpp), under the letters arm's own rows -----------------------------------------
+// A name and a line of text per language, in font_ui, font_terminal and Roboto: the picture says which letters come out as
+// boxes and how the borrowed ones stand beside each font's own. Each judged line's twin of boxes goes to `twins`.
+bool BuildLetters(void* vbox, void* tree, void* twins, void* twinTree, void* fontUi, void* terminal, void* roboto);
+bool LettersDrawn();    // every cell and twin reports a drawn size
+// A cell's drawn size; false when it cannot be read or is empty.
+bool DrawnSize(void* cell, ue_wrap::FVector2D& out);
+// What the judged lines of both tables say.
+struct LettersRead {
+    const char* unread = nullptr;     // the first line with a size that cannot be read
+    const char* plain = nullptr;      // the first judged line as wide as its twin, and the font it is in
+    const char* plainFont = nullptr;
+    int judged = 0;                   // the lines that have a twin and were compared
+    int boxed = 0;                    // those as wide as their twin
+};
+// One line in one font: its drawn size to the log and, when it has a `twin`, the twin's and the comparison.
+void JudgeLine(LettersRead& read, const char* line, const char* font, void* cell, void* twin);
+void SayLetters(LettersRead& read);   // JudgeLine over the letters table
+// The dark backdrop of a panel: a Border is born white, as the sample text is.
+bool DarkBackdrop(void* border);
 
 // ---- the widgets (nameplate_probe_plates.cpp) -----------------------------------------------------------------------------------
 // One plate's parts: a UserWidget whose tree is Border { VerticalBox { TextBlock nick, SizeBox { ProgressBar } } }.
@@ -89,15 +110,5 @@ RenderState ReadRender(void* comp);
 // The state as one log fragment: `RenderTarget=NULL MaterialInstance=set BlendMode=2 DrawSize=0x0 ...`.
 void FormatRender(const RenderState& s, char* out, size_t size);
 void DestroyWorldPlate(WorldPlate& p);
-
-// ---- the frame cap (nameplate_probe_uncap.cpp) -----------------------------------------------------------------------------------
-// Reads what can hold the frame at a fixed rate (logging each), lifts it, and gives back every one it changed. False when
-// nothing could be changed (a value unread) or a console call was refused; GiveBackFrame is idempotent and true when all
-// were given back.
-bool UncapFrame();
-bool GiveBackFrame();
-// Reads the holders again, logging them as at the end of `when`; every one that is back is named in `back` (a space-separated
-// list, empty when none is) and lifted again. True when any was back.
-bool ReliftFrame(const char* when, char* back, size_t size);
 
 }  // namespace coop::dev::nameplate_probe::detail

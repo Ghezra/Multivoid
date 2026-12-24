@@ -4,12 +4,18 @@
 #pragma once
 
 #include "coop/config/config_registry.h"
+#include "coop/session/rig_verdict.h"
 #include "ue_wrap/core/types.h"
 #include "ue_wrap/engine/umg_build.h"
+#include "ui/mod_settings/mod_settings.h"
 
 #include <cstdint>
 #include <optional>
 #include <string>
+#include <vector>
+
+namespace coop::net { class Session; }
+namespace coop::plate_style { struct PlateSpec; }
 
 namespace coop::dev::mod_settings_drill::detail {
 
@@ -53,15 +59,102 @@ Pace ToView(void* scroll, void* w, bool& requested, const char* what, const char
 }
 
 // The developer red arm that is set (mod_settings_drill_red): the stage writing through, for the menu arm's Back leg, or the game's
-// own setBind let through on our rows, or the hold's release on Escape taken away, for the binds arm.
-enum class RedArm { Off, Back, Binds, Escape };
+// own setBind let through on our rows, or the hold's release on Escape taken away, or the refusal of a key the mod uses taken
+// away, for the binds arm, or the boot's return before the menu is installed, or the thanks roll left shown under its row, for
+// the menuline arm, or the state function kept off, for the server arm, or two rows of the expected order swapped, an act staged
+// as a value, the microphone row kept up or the Forget answer clearing nothing, for the headers arm, or the preview drawn under
+// the style Off, for the nameplates arm.
+enum class RedArm {
+    Off, Back, Binds, Escape, Owned, MenuLine, Thanks, Server, Headers, ActStaged, MeterAlways, OffDraws, ForgetNothing
+};
 RedArm RedNow();
+
+// The nameplates arm's judges of the preview (mod_settings_drill_preview.cpp): the style Off and the size row. False with `why`.
+// Game thread.
+namespace preview {
+// With Off picked: no plate in the preview, a caption that says so, Copy and the Size row closed.
+bool JudgeOff(std::string& why);
+// A style that draws is picked, then a size; false when the preview did not stand at its own size in between.
+bool PickSize(std::string& why);
+// The size is staged and the preview was built again at it.
+bool JudgeSize(std::string& why);
+}
+
+// The headers arm's judges of the Help section (mod_settings_drill_help.cpp). Game thread.
+namespace help_section {
+inline constexpr const char* kReportBug = "help_report_bug";        // the report act's identifier in the table
+inline constexpr const char* kOpenFolder = "help_settings_folder";   // the act's identifier in the table
+// The fact row against the census of the other mods: shown with their count and names, or hidden with none. `mods` is the count.
+bool JudgeOtherMods(size_t& mods, std::string& why);
+// Before [Open folder] is pressed: the opener records and opens nothing.
+void ArmPress();
+// After the press. Wait: nothing was asked for yet. Holds: the settings file was asked for and nothing is staged.
+enum class Act { Wait, Holds, Fails };
+Act JudgePress(std::string& why);
+// After the press on [Write a report]. Wait: no window yet. Holds: the report window is up, and it was closed.
+Act JudgeReport();
+// On every exit: the opener opens again and the report window is closed.
+void End();
+}
+
+// The headers arm's leg of the Custom content section's act (mod_settings_drill_content.cpp): several presses, one judge
+// asked every tick after each. Game thread.
+namespace content_section {
+inline constexpr const char* kForget = "content_forget";   // the act's identifier in the table
+// Before the first press: what is remembered is kept aside and the drill's own server is added.
+void Begin();
+// The widget the leg presses now, null while it is not there to press; whether it stands in the screen's scroll box; its name.
+void* Target();
+bool InScroll();
+const char* TargetName();
+// Wait: ask again. Press: press Target() next. Holds: every step held and the remembered servers are as before. Fails and
+// Invalid: `why`. `handled`: the last press has been handled to its end.
+enum class Leg { Wait, Press, Holds, Fails, Invalid };
+Leg Judge(bool handled, std::string& why);
+// On every exit: the dialog is closed, the red is off and the remembered servers are as before.
+void End();
+}
+
+// The headers arm's judge of the microphone row (mod_settings_drill_meter.cpp). Game thread.
+namespace meter_row {
+// The row is hidden in Push to talk, stands in Open mic and is hidden again, nothing is staged for it and its slider takes no
+// pointer. It picks as a player does, applies nothing and puts the picks back.
+bool Judge(std::string& why);
+// On every exit: the red arm is taken off.
+void End();
+}
 
 // The nameplates arm: the drill that opens Settings at the main menu and judges the Nameplates section's gate (the Custom rows are
 // closed under every style but Custom and show that style's values), the Copy to Custom staging, Back, and the preview's tree. Once
 // per frame tail while the arm is on. Game thread.
 namespace nameplates {
 void OnFrameTail();
+
+// What the arm's legs share, for the judges in mod_settings_drill_copy.cpp. The eleven Custom rows by element index, and the
+// token the arm seeds each with.
+const coop::config_registry::Row* ElementRow(int k);
+const char* SeedToken(int k);
+// The preview's health element a style's table names.
+int HealthKind(const coop::plate_style::PlateSpec& spec);
+// The eleven rows hold `spec`'s values and are closed or open; false with `why`.
+bool JudgeRows(const coop::plate_style::PlateSpec& spec, bool open, const char* what, char* why, size_t len,
+               bool allowStaged = false);
+// The preview's health element is of kind `want`; false with `why`.
+bool PreviewIs(int want, const char* what, char* why, size_t len);
+}
+
+// The nameplates arm's judges of the legs from Copy to Custom on (mod_settings_drill_copy.cpp): the copy, Back, the screen
+// opened again, Apply and Reset. False with `why`. Game thread.
+namespace copy {
+// Before the press: the button reads its words. Pass: press it; else the leg ends with this outcome and `why`.
+coop::rig_verdict::Outcome JudgeButton(std::string& why);
+bool JudgeCopy(std::string& why);
+// After Back: nothing is staged and the config holds `seeded`.
+bool JudgeBack(const std::vector<ui::mod_settings::SavedValue>& seeded, std::string& why);
+bool JudgeReopened(std::string& why);
+bool JudgeFollow(std::string& why);
+bool JudgeApply(std::string& why);
+bool JudgeReset(std::string& why);
 }
 
 // The binds arm: the drill that opens Settings and its Binds screen with posted clicks, gives our push-to-talk row a key, presses its
@@ -105,18 +198,37 @@ void OnFrameTail();
 // The headers arm: the drill that presses Settings at the main menu, folds each of the mod's sections through its header's own press,
 // scrolls the game's last sections and the mod's together into view, and judges each header: its text starts with the prefix the
 // catalogue gives the first one, it reads as the section was built, and it is not cut; first it proves the cut check on a header
-// given a text no view holds. Then it holds the window still for the runner's picture. Once per frame tail while the arm is on.
-// Game thread.
+// given a text no view holds. `pictures`: the pictures arm, which opens Settings the same way, photographs each section a page at a
+// time and judges nothing. Once per frame tail while either arm is on. Game thread.
 namespace headers {
+void OnFrameTail(bool pictures);
+}
+
+// The menuline arm: the drill that judges the main menu with multiplayer_menu_off on -- our line absent, the host bar on Start
+// game, the server browser opening -- and the line following the row. Once per frame tail while the arm is on. Game thread.
+namespace menuline {
 void OnFrameTail();
 }
 
 // The pause arm: the drill that opens the pause menu in a gameplay world, presses its Settings button, and says whether the screen
 // that is shown took the sections. Once per frame tail while the arm is on. Game thread.
 namespace pause {
-void OnFrameTail();
+// `server`: the arm hands over to server::Tick once the sections stand in the screen it opened, instead of ending on the pause verdict.
+void OnFrameTail(bool server);
+// A session milestone (rig_ready.h): the server arm sends its Escape only after `hosting` (the host) or `joined` (a client).
+void OnMilestone(const char* milestone);
 // The player's Escape event, which opens the pause menu; false when the local player has no such event.
 bool SendEscape();
+// The game's own resume, which closes it; false when there is no pause menu or it has no such event.
+bool Resume();
+}
+
+// The server arm: judges the host's rows (Multiplayer: Hosting, Multiplayer: Co-op rules and Voice range) in the pause menu's
+// Settings at the host and at the client of one run, and says `rig: VERDICT mod-settings-server`. Feed gives it the process's session, once per frame tail; Tick is one step, called by the pause arm
+// once the sections stand. Game thread.
+namespace server {
+void Feed(coop::net::Session* session);
+void Tick();
 }
 
 }  // namespace coop::dev::mod_settings_drill::detail

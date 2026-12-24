@@ -1,6 +1,7 @@
 // coop/net/lobby_announcer_events.cpp -- the events of coop/net/lobby_announcer.h that tell the held join code: a code (or its loss)
-// and a failure, and the heartbeat thread's guard. The events call nothing of the create, the heartbeat or the renew, so the files that do call into this one. The list they
-// call (heldCodeEvents) is defined in lobby_announcer.cpp, beside the header that declares it.
+// and a failure, and the heartbeat thread's start and guard. The events call nothing of the create, the heartbeat or the renew,
+// so the files that do call into this one. The list they call (heldCodeEvents) is defined in lobby_announcer.cpp, beside the
+// header that declares it.
 
 #include "coop/net/lobby_announcer.h"
 
@@ -10,11 +11,24 @@
 #include <exception>
 #include <mutex>
 #include <string>
+#include <thread>
 
 namespace coop::net::lobby {
 
+void LobbyAnnouncer::StartHeartbeatLocked() {
+    stop_.store(false);
+    loopRunning_.store(true);   // before the thread: one that ends at once takes it down again
+    try {
+        hbThread_ = std::thread(&LobbyAnnouncer::HeartbeatThread, this);
+    } catch (...) {
+        // No thread to take the flag down, and RetryNow starts one only while it is down.
+        loopRunning_.store(false);
+        throw;
+    }
+}
+
 void LobbyAnnouncer::HeartbeatThread() {
-    struct Alive {   // set by whoever started this thread, cleared as it ends, so RetryNow knows whether to start it again
+    struct Alive {   // loopRunning_ is down once this thread ends, so RetryNow knows to start another
         std::atomic<bool>& flag;
         ~Alive() { flag.store(false, std::memory_order_release); }
     } alive{loopRunning_};
@@ -25,13 +39,12 @@ void LobbyAnnouncer::HeartbeatThread() {
             HeartbeatLoop();
             return;
         } catch (const std::exception& e) {
-            UE_LOGW("lobby: the heartbeat stopped on an exception (%s) -- starting it again", e.what());
+            UE_LOGW("lobby: the heartbeat stopped on an exception (%s) -- starting it again", ue_wrap::log::Text(e.what()).c_str());
         } catch (...) {
             UE_LOGW("lobby: the heartbeat stopped on an unknown error -- starting it again");
         }
-        // The loop took its order to create the lobby before it threw: with no session made yet, no beat would bring it back.
-        std::lock_guard<std::mutex> lk(mu_);
-        if (!stop_.load() && sessionId_.empty()) recreate_.store(true);
+        // A refusal takes the flag down before it is told, and a Retry may be joining this thread since: it ends here.
+        if (!loopRunning_.load(std::memory_order_acquire)) return;
     }
 }
 

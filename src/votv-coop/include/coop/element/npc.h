@@ -1,11 +1,11 @@
 // coop/element/npc.h -- the Npc Element subclass. Host-spawn, host-destroy, no per-frame
 // ownership transfer.
 //
-// `coop::npc_sync` owns the lifecycle through three seams: an interceptor on
-// UGameplayStatics::BeginDeferredActorSpawnFromClass (the host branch allocates an Npc for an allowlisted
-// class and broadcasts EntitySpawn; the client branch skips the original, leaving only the mirror),
-// a POST observer on the same UFunction (binds the AActor* and records actor->eid), and a PRE
-// observer on K2_DestroyActor (destroys the Npc, broadcasts EntityDestroy).
+// The lifecycle has three seams: `coop::npc_world_enum` enrols each creature's birth on the host (a
+// catch on UGameplayStatics::BeginDeferredActorSpawnFromClass, drained a tick later: allocate, bind,
+// broadcast EntitySpawn), `coop::creature_births` refuses a guest's own births on the same function,
+// and `coop::npc_sync`'s PRE observer on K2_DestroyActor destroys the Npc and broadcasts
+// EntityDestroy.
 
 // The CLIENT mirror interpolates a SUBSET of RemotePlayer's pose (pos + yaw + speed + stateBits; no
 // pitch/headYawDelta/vitals/ragdoll/mesh-offset): each EntityPose entry calls SetTargetNpcPose
@@ -44,10 +44,10 @@ public:
     // The newest pose's position (where the copy is heading), for that distance.
     const ue_wrap::FVector& TargetPosition() const { return targetPos_; }
 
-    // Wisp mirror: the wisp_C fade-in fires at a tick-driven landing edge a CMC-parked mirror can
-    // never compute (CurrentFloor stays stale) -- the pose drive replays it
-    // (ue_wrap::wisp::DriveWispLanding) once the streamed pose reads grounded. Armed by npc_mirror
-    // at materialization for exactly class wisp_C.
+    // Wisp mirror: a swarm or coloured wisp's fade-in fires at a tick-driven landing edge a CMC-parked
+    // mirror can never compute (CurrentFloor stays stale) -- the pose drive replays it
+    // (ue_wrap::wisp::DriveWispLanding) once the streamed pose reads grounded. Armed by the mirror's
+    // install for the wisp rows of coop/creatures/npc_mirror_families.
     void MarkWispMirror() { isWispMirror_ = true; }
 
     // Floor mirror: a class whose own tick reads CharacterMovement's CurrentFloor (the deer's body lean) keeps that tick on

@@ -44,8 +44,8 @@ namespace coop::net { class Session; }
 // untitled_untitled's hook check ends the map for a grappling hook in the map only, not for one in the world.
 // The game's own clip check (mainGamemode_C::canBackrooms, which the player's tick asks before every clip trip) is
 // answered no for this machine's player while a visit runs and for 5 s after it, so the view's jump into the map and
-// back out is not a clip, and while the host has closed the backrooms (world.backrooms, F1's Administration > Server
-// settings): no clip is taken and no trip is sent. Open, the game's own logic answers. A visit already running ends as
+// back out is not a clip, and while the host has closed the backrooms (world.backrooms, Settings > Multiplayer: Co-op rules
+// section): no clip is taken and no trip is sent. Open, the game's own logic answers. A visit already running ends as
 // usual.
 
 namespace coop::level_visit {
@@ -69,6 +69,11 @@ void OnPeerLeft(uint8_t slot);
 // world ends the session (the registry reaper's end of a travel), so SessionEnd finishes the visit then, and with guests
 // on the same state lives by the same rule.
 void OnDisconnect(coop::subsystems::DisconnectEdge edge);
+
+// One listener offered the caller of each QuitGame this module lets through, before it runs (a lane that must act
+// before the game ends); it refuses nothing. Game thread.
+using QuitListener = void (*)(void* caller);
+void SetQuitListener(QuitListener listener);
 
 // One of the maps a clip sends a player to (the case of the name does not matter): the visit's, which no other
 // seam refuses. Any thread.

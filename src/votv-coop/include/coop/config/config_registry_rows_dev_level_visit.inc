@@ -2,7 +2,7 @@
 // the visit it takes and its red arms. Included by config_registry_rows_dev.inc after the nightmare rows, so each row
 // keeps its place in every expansion of the list. The entry forms are config_registry_rows.inc's.
 
-CFG_ENUM(level_visit_drill, "level_visit_drill", "dev", "off", "off|client|host|close|join", "VOTVCOOP_RUN_LEVEL_VISIT",
+CFG_ENUM(level_visit_drill, "level_visit_drill", "dev", "off", "off|client|host|close|join|alone", "VOTVCOOP_RUN_LEVEL_VISIT",
     "Drill, the level-visit lane (a clip's trip to another map is the clipping player's alone); set on BOTH peers, with "
     "the peers' folder VOTVCOOP_CAN_DIR. client -- the client is the visitor and the host the watcher; host -- the roles "
     "swapped. The visitor takes the trip (level_visit_start), stays until the watcher has judged its copy of the "

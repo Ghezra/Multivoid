@@ -6,7 +6,7 @@
 
 #include "bootstrap/boot.h"
 
-#include "bootstrap/refuse_dialog.h"  // the stand-down modal (never the overlay's dialog)
+#include "bootstrap/refuse_dialog.h"  // the stand-down modal (never a dialog of ours)
 // Per-developer local boot hook: a gitignored header on this box, found only when its include
 // root is on the build; the public build has none and the seam below compiles to nothing.
 #if defined(__has_include)
@@ -40,6 +40,7 @@
 #include "ue_wrap/core/wine_cpp_error.h"
 #include "ue_wrap/core/uobject_listeners.h"
 #include "ue_wrap/engine/actor_end_play.h"
+#include "ue_wrap/engine/save_to_slot_hook.h"
 
 #include <windows.h>
 
@@ -150,7 +151,7 @@ std::wstring BuildsSentence() {
 }
 
 // The stand-down: the mod cannot run safely on this game, found before anything was hooked. Said on the
-// loader's own Win32 modal, never an overlay this path must not install; it names both builds, the one
+// loader's own Win32 modal, since this path installs nothing; it names both builds, the one
 // the mod is made for and the one running (docs/versioning.md, "Which game is running").
 void StandDownUnsupportedBuild() {
     ue_wrap::log::Flush();
@@ -306,7 +307,7 @@ DWORD WINAPI BootThread(LPVOID rawTag) {
         return 0;
     }
     // The boot passed: the world checks are owed, and the report says so until they write. The popup that names
-    // a game this Multivoid was not made for is armed now, so it shows on the overlay's first frame.
+    // a game this Multivoid was not made for is armed now, so it shows with the first native screen.
     harness::compat_boot::WritePassed();
     ui::game_build_dialog::Arm();
 
@@ -359,9 +360,11 @@ DWORD WINAPI BootThread(LPVOID rawTag) {
 // our relays. Made later, from the boot thread, both sides patched the same entries at once, and a
 // patch that landed between our read of an entry and our write left our trampoline returning into it:
 // every Blueprint call faulted. The detours stay inert until the boot thread's health check arms them.
+// UE4SS leaves SaveGameToSlot alone; it is patched here because a patch stops every other thread of the process, which in a
+// world has lasted long enough to cost a joining client its connection.
 // Under the proxy the game's start waits for this, so the line reports how long it took.
 void PatchEngine() {
-    LARGE_INTEGER freq{}, t0{}, t1{}, t2{}, t3{};
+    LARGE_INTEGER freq{}, t0{}, t1{}, t2{}, t3{}, t4{};
     ::QueryPerformanceFrequency(&freq);
     // Under Wine, before anything can call it: the C++ library's thread errors throw, as on Windows.
     ue_wrap::wine_cpp_error::Install();
@@ -373,11 +376,13 @@ void PatchEngine() {
     ue_wrap::actor_end_play::Patch();
     ::QueryPerformanceCounter(&t3);
     coop::dev::rig_window::PatchIfAsked();   // [dev] before the game makes its window
+    ue_wrap::save_to_slot_hook::Patch();  // logs its own failure
+    ::QueryPerformanceCounter(&t4);
     const auto ms = [&freq](const LARGE_INTEGER& a, const LARGE_INTEGER& b) {
         return static_cast<double>(b.QuadPart - a.QuadPart) * 1000.0 / static_cast<double>(freq.QuadPart);
     };
     UE_LOGI("boot: the engine patches took %.1f ms on the loader's call (ProcessEvent %.1f, the script "
-            "loop %.1f, EndPlay %.1f)", ms(t0, t3), ms(t0, t1), ms(t1, t2), ms(t2, t3));
+            "loop %.1f, EndPlay %.1f, SaveGameToSlot %.1f)", ms(t0, t4), ms(t0, t1), ms(t1, t2), ms(t2, t3), ms(t3, t4));
 }
 
 }  // namespace

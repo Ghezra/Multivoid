@@ -6,22 +6,19 @@
 
 #include "coop/config/config.h"
 #include "coop/config/config_registry.h"
-#include "coop/dev/container_route_census.h"
+#include "coop/dev/container_fixture.h"
 #include "coop/net/end_reason.h"
 #include "coop/net/session.h"
 #include "coop/player/players_registry.h"
 #include "coop/player/puppet_drive.h"
 #include "coop/player/remote_player.h"
 #include "coop/props/container_birth.h"
-#include "coop/props/container_slice_wire.h"
 #include "coop/props/prop_act_request.h"
 #include "coop/props/prop_drive_stream.h"
 #include "coop/session/join_progress.h"
 #include "coop/session/net_pump.h"  // HasAnnouncedWorldReady
 #include "ue_wrap/actors/container_inventory.h"
-#include "ue_wrap/core/asset_load.h"
 #include "ue_wrap/core/cached_obj_ref.h"
-#include "ue_wrap/core/call.h"
 #include "ue_wrap/core/log.h"
 #include "ue_wrap/core/object_index.h"
 #include "ue_wrap/core/reflection.h"
@@ -41,14 +38,11 @@ namespace {
 namespace E  = ue_wrap::engine;
 namespace R  = ue_wrap::reflection;
 namespace ci = ue_wrap::container_inventory;
-namespace cw = coop::props::container_slice_wire;
 namespace cb = coop::props::container_birth;
+namespace CF = coop::dev::container_fixture;
 
-constexpr const wchar_t* kBackpackPath = L"/Game/objects/prop_backpack.prop_backpack_C";
-// fish: the fishing crate, whose copy built from a client's throw is not born empty (issue #84)
-constexpr const wchar_t* kCratePaths[] = {L"/Game/objects/prop_container_fishman.prop_container_fishman_C",
-                                          L"/Game/objects/containers/prop_container_fishman.prop_container_fishman_C",
-                                          L"/Game/props/prop_container_fishman.prop_container_fishman_C"};
+constexpr const wchar_t* kPackPath  = L"/Game/objects/prop_backpack.prop_backpack_C";
+constexpr const wchar_t* kPackClass = L"prop_backpack_C";
 constexpr const wchar_t* kItemClass = L"prop_drive_C";
 constexpr int      kItems         = 2;
 constexpr float    kAheadCm       = 100.f;
@@ -72,7 +66,6 @@ int      g_session = 1;
 ue_wrap::CachedObjRef g_fixture;   // this peer's backpack before the throw
 ue_wrap::CachedObjRef g_copy;      // HOST: its copy the throw birthed
 uint64_t g_digest = 0;             // HOST: the fixture's contents, hashed without an eid
-size_t   g_count = 0;              // HOST: the fixture's records
 uint32_t g_expired0 = 0, g_gone0 = 0;
 ue_wrap::FVector g_lastAt{};
 int      g_restReads = 0;
@@ -81,16 +74,7 @@ const std::string& Mode() {
     static const std::string s = coop::config::ResolveString(::coop::config_registry::rows::throw_drill);
     return s;
 }
-bool Enabled() { return Mode() == "run" || Mode() == "red" || Mode() == "gone" || Mode() == "fish"; }
-bool Fish() { return Mode() == "fish"; }
-const wchar_t* PackClass() { return Fish() ? L"prop_container_fishman_C" : L"prop_backpack_C"; }
-void* LoadPackClass() {
-    if (!Fish()) return ue_wrap::asset_load::LoadObjectByPath(kBackpackPath);
-    if (void* c = ue_wrap::object_index::ClassByName(PackClass())) return c;
-    for (const wchar_t* path : kCratePaths)
-        if (void* c = ue_wrap::asset_load::LoadObjectByPath(path)) return c;
-    return nullptr;
-}
+bool Enabled() { return Mode() == "run" || Mode() == "red" || Mode() == "gone"; }
 void Next(Step s) { g_step = s; g_stepMs = ::GetTickCount64(); }
 bool Expired(uint64_t bound) { return ::GetTickCount64() - g_stepMs > bound; }
 bool Due() {
@@ -106,27 +90,6 @@ void Fail(const char* what) {
 void Abandon(const char* why) {
     UE_LOGW("[THROW-DRILL] ABANDONED in session %d: %s", g_session, why);
     g_step = Step::Done;
-}
-
-// A container's records and their digest, hashed with no eid so a copy compares to its original. False unread.
-bool Contents(void* container, size_t* count, uint64_t* digest) {
-    void* inv = container ? ci::InventoryOf(container) : nullptr;
-    std::vector<ue_wrap::save_record::SaveRecord> recs;
-    if (!inv || !ci::ReadContents(inv, recs, cw::kMaxRecords)) return false;
-    *count = recs.size();
-    *digest = cw::RecordsHash(0, recs);
-    return true;
-}
-
-// The inventory's own put-in, as the player's hand puts an item in. True when it took the item.
-bool AddObject(void* container, void* item) {
-    void* inv = ci::InventoryOf(container);
-    void* fn = inv ? R::FindDispatchFunctionCached(R::ClassOf(inv), L"addObject") : nullptr;
-    ue_wrap::ParamFrame f(fn);
-    if (!fn || !f.valid() || !f.Set<void*>(L"actor", item) || !f.Set<int32_t>(L"insertIndex1", -1) ||
-        !ue_wrap::Call(inv, f))
-        return false;
-    return f.Get<bool>(L"return");
 }
 
 // HOST: the backpacks standing when the fixture was filled, held by slot and serial, so a copy born at a
@@ -169,8 +132,7 @@ void* NearestFixture(void* cls, const ue_wrap::FVector& from) {
         uint64_t digest = 0;
         if (!R::IsLive(obj) || !E::TryGetActorLocation(obj, at)) return;
         const float cm = std::hypot(at.X - n->from.X, at.Y - n->from.Y);
-        if (cm < n->bestCm && Contents(obj, &count, &digest) &&
-            (Fish() ? count >= static_cast<size_t>(kItems) : count == static_cast<size_t>(kItems))) {
+        if (cm < n->bestCm && CF::Contents(obj, &count, &digest) && count == static_cast<size_t>(kItems)) {
             n->best = obj;
             n->bestCm = cm;
         }
@@ -187,58 +149,40 @@ void HostTick(coop::net::Session* s) {
         void* puppet = coop::puppet_drive::Puppet(1).GetActor();
         ue_wrap::FVector at{};
         if (!puppet || !R::IsLive(puppet) || !E::TryGetActorLocation(puppet, at)) return;
-        void* packCls = LoadPackClass();
-        if (!packCls) { Abandon("the container's class does not load"); return; }
         const ue_wrap::FVector fwd = E::GetActorForwardVector(puppet);
         const ue_wrap::FVector put{at.X + fwd.X * kAheadCm, at.Y + fwd.Y * kAheadCm, at.Z + kDropCm};
-        void* pack = E::SpawnActor(packCls, put);
-        if (!pack || !ci::IsContainer(pack)) { Abandon("the backpack did not spawn as a container"); return; }
+        void* pack = nullptr;
+        const CF::Spawned spawned = CF::Spawn(kPackPath, put, pack);
+        if (spawned == CF::Spawned::NoClass) { Abandon("the backpack's class does not load"); return; }
+        if (spawned != CF::Spawned::Ok) { Abandon("the backpack did not spawn as a container"); return; }
         g_fixture.Set(pack);
         Next(Step::Fill);
         return;
     }
     case Step::Fill: {   // its inventory's own init binds the save slot's contents first; addObject indexes it
         void* pack = g_fixture.Get();
-        void* inv = pack ? ci::InventoryOf(pack) : nullptr;
         if (!pack) { Abandon("the backpack died"); return; }
-        if (!inv || !ci::ContentsSlot(inv)) {
+        if (!CF::SlotBound(pack)) {
             if (Expired(kFillBoundMs)) Abandon("the backpack's inventory never bound its contents slot");
             return;
         }
-        size_t born = 0;
-        uint64_t bornDigest = 0;
-        Contents(pack, &born, &bornDigest);
-        UE_LOGI("[THROW-DRILL] host (%s): the %ls holds %zu record(s) as born", Mode().c_str(), PackClass(), born);
-        void* itemCls = R::FindClass(kItemClass);
-        ue_wrap::FVector put{};
-        if (!itemCls || !E::TryGetActorLocation(pack, put)) { Abandon("the drive's class or the backpack's place is unread"); return; }
-        int added = 0;
-        {
-            coop::dev::container_route_census::Quiet quiet;   // the fixture's fill is no route the census counts
-            for (int i = 0; i < kItems; ++i) {
-                void* item = E::SpawnActor(itemCls, {put.X, put.Y, put.Z + 60.f + 30.f * i});
-                if (item && AddObject(pack, item)) {
-                    ++added;
-                    E::DestroyActor(item);   // as every BP caller does after a put that took
-                }
-            }
-        }
+        const int added = CF::Fill(pack, R::FindClass(kItemClass), kItems);
+        if (added < 0) { Abandon("the drive's class or the backpack's place is unread"); return; }
         size_t n = 0;
-        if (added != kItems || !Contents(pack, &n, &g_digest) || n != born + static_cast<size_t>(kItems)) {
+        if (added != kItems || !CF::Contents(pack, &n, &g_digest) || n != static_cast<size_t>(kItems)) {
             Abandon("the backpack did not take the two drives");
             return;
         }
         g_expired0 = cb::EndedExpired();
         g_gone0 = cb::EndedGone();
-        g_count = n;
-        SnapshotPacks(ue_wrap::object_index::ClassByName(PackClass()));
+        SnapshotPacks(ue_wrap::object_index::ClassByName(kPackClass));
         UE_LOGI("[THROW-DRILL] host (%s): a backpack holding %zu drives before the client's puppet, digest %016llx",
                 Mode().c_str(), n, static_cast<unsigned long long>(g_digest));
         Next(Step::Copy);
         return;
     }
     case Step::Copy: {   // the throw births a new backpack here, from the client's intent
-        void* copy = NewCopy(ue_wrap::object_index::ClassByName(PackClass()));
+        void* copy = NewCopy(ue_wrap::object_index::ClassByName(kPackClass));
         if (!copy) {
             if (Expired(kCopyBoundMs)) Fail("no copy of the thrown backpack was born on the host within 120 s");
             return;
@@ -259,7 +203,7 @@ void HostTick(coop::net::Session* s) {
         size_t n = 0;
         uint64_t digest = 0;
         void* copy = g_copy.Get();
-        const bool read = copy && Contents(copy, &n, &digest);
+        const bool read = copy && CF::Contents(copy, &n, &digest);
         if (read && digest == g_digest) {
             if (Mode() == "red") {
                 Fail("the copy holds the thrower's contents though the client skipped its slice");
@@ -272,7 +216,7 @@ void HostTick(coop::net::Session* s) {
         if (!Expired(kSliceBoundMs)) return;
         char why[200];
         std::snprintf(why, sizeof(why), "the copy holds %zu record(s) against the thrower's %d (digest %s); its transfer "
-                      "expired: %s", read ? n : 0, static_cast<int>(g_count), read ? "differs" : "unread",
+                      "expired: %s", read ? n : 0, kItems, read ? "differs" : "unread",
                       cb::EndedExpired() > g_expired0 ? "yes" : "no");
         Fail(why);
         return;
@@ -314,7 +258,7 @@ void ClientTick() {
     case Step::Find: {
         if (!Due()) return;
         ue_wrap::FVector me{};
-        void* cls = ue_wrap::object_index::ClassByName(PackClass());
+        void* cls = ue_wrap::object_index::ClassByName(kPackClass);
         void* pack = cls && E::TryGetActorLocation(player, me) ? NearestFixture(cls, me) : nullptr;
         if (pack) {
             g_fixture.Set(pack);
@@ -359,7 +303,7 @@ void ClientTick() {
         // A hold destroys the world mirror and spawns a hand item of its class, so the asked actor is
         // never the one in the hand: the hold is taken when the mirror is gone and the hand has a backpack.
         if (!E::ReadMainPlayerGrabState(player, hand) || !hand.holdingActor || g_fixture.Get() ||
-            R::ClassNameOf(hand.holdingActor) != PackClass()) {
+            R::ClassNameOf(hand.holdingActor) != kPackClass) {
             Abandon("the backpack could not be taken into the hand");
             return;
         }
@@ -388,7 +332,6 @@ void OnDisconnect() {
     g_copy.Reset();
     g_before.clear();
     g_digest = 0;
-    g_count = 0;
     g_expired0 = g_gone0 = 0;
     g_lastAt = {};
     g_restReads = 0;

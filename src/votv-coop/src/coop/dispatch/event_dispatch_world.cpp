@@ -11,6 +11,7 @@
 #include "coop/building/building_snapshot.h"  // the host's building pieces, to a joiner
 #include "coop/building/building_state.h"     // the host's walls and posters, born, changed and ended
 #include "coop/comms/chat_sync.h"
+#include "coop/comms/mute_notice.h"
 #include "coop/commands/command_sync.h"
 #include "coop/world/alarm_sync.h"
 #include "coop/interactables/serverbox_sync.h"  // the host-authoritative signal-server state
@@ -250,8 +251,8 @@ bool HandleWorldEvent(const net::Session::ReliableMessage& msg) {
     }
     case net::ReliableKind::RoachState: {
         // The host-authoritative roach-infestation snapshot, paged. The client assembles the pages
-        // and applies by ordinal (driving location and scale, or rebuilding through the game's own
-        // add and delete). A client's copy is refused at the host's receive edge (client_authorship.h).
+        // and applies by ordinal (driving location, rotation and scale, or rebuilding through the game's
+        // own add and delete). A client's copy is refused at the host's receive edge (client_authorship.h).
         if (msg.payloadLen < sizeof(net::RoachStatePayload)) {
             UE_LOGW("event_feed: RoachState payload too short (%zu < %zu)",
                     static_cast<size_t>(msg.payloadLen), sizeof(net::RoachStatePayload));
@@ -382,6 +383,10 @@ bool HandleWorldEvent(const net::Session::ReliableMessage& msg) {
         coop::command_sync::OnReply(rp);
         break;
     }
+    case net::ReliableKind::MuteNotice:
+        // The host's word to this player about their own mute: one feed line, checked whole where it is read.
+        coop::mute_notice::OnNotice(msg.payload, msg.payloadLen);
+        break;
     case net::ReliableKind::SkyState: {
         // The host-authoritative night-sky orientation, moon phase and eye, host to client, refused from a client
         // at the host's receive edge like the clock. The client writes the sky mesh's world rotation and the moon

@@ -7,13 +7,17 @@
 
 #include "coop/text/utf8_codec.h"  // FromUtf8Lossy: save names are UTF-8 on the way in
 #include "coop/config/config.h"
+#include "coop/dev/join_abort_drill.h"
 #include "coop/items/player_inventory_sync.h"
+#include "coop/net/bulk/bulk_receive.h"
 #include "coop/net/end_reason.h"
 #include "coop/net/session.h"
 #include "coop/save/save_transfer.h"
 #include "coop/session/join_progress.h"
 #include "coop/session/shutdown.h"
 #include "coop/session/world_load_episode.h"
+#include "coop/text/utf8_codec.h"
+#include "ui/join_cover.h"
 #include "ue_wrap/core/game_thread.h"
 #include "ue_wrap/core/log.h"
 #include "ue_wrap/engine/engine.h"
@@ -22,6 +26,7 @@
 #include <windows.h>
 
 #include <atomic>
+#include <cstdio>
 #include <memory>
 #include <string>
 #include <utility>
@@ -39,13 +44,15 @@ coop::net::Session& S() { return harness::session_runtime::Session(); }
 
 // A join that reached this machine's own world load and could not finish it. Every exit from the
 // boot below either has the host's world or has come through here: the reason is stashed for the
-// modal, the cover comes down, the client session ends -- EndClientSession stops it, tears its coop
-// state down and puts the player at the menu with the browser -- so the pump is not left running the
-// full gameplay tick. The shape is the abort branch's, deliberately -- the difference between a player
-// cancelling and a world refusing to load is what the dialog says, not what the harness does.
+// modal, the join state goes (the cover with it, unless a world has to be left, which stays covered),
+// the client session ends -- EndClientSession stops it, tears its coop state down and puts the player
+// at the menu with the browser -- so the pump is not left running the full gameplay tick. The shape is
+// the abort branch's, deliberately -- the difference between a player cancelling and a world refusing
+// to load is what the dialog says, not what the harness does.
 void FailJoinNoWorld_(coop::net::EndReason code, const char* detail) {
     coop::join_progress::Fail(code, detail);  // stash the notice and win the abort
-    coop::join_progress::Reset();             // cover down; this drains the abort flag too
+    harness::session_runtime::CoverTheWayOut();
+    coop::join_progress::Reset();             // this drains the abort flag too
     harness::session_runtime::EndClientSession("join could not load the host's world");
     ue_wrap::log::Flush();
 }
@@ -58,7 +65,7 @@ void FailJoinNoWorld_(coop::net::EndReason code, const char* detail) {
 // `where` is a literal naming the wait; the log and the session's end both carry it.
 void AbortJoin_(const char* where) {
     UE_LOGI("harness: %s", where);
-    coop::join_progress::Reset();  // cover down; this drains the abort flag too
+    coop::join_progress::Reset();  // the join state goes, the cover with it; this drains the abort flag too
     harness::session_runtime::EndClientSession(where);
     ue_wrap::log::Flush();
 }
@@ -92,6 +99,15 @@ void HandFreshGameRules() {
     if (!rules.empty()) UE_LOGI("harness: new game rules applied: %s", applied.c_str());
 }
 
+// The mode of a fresh New Game no caller named: story, the campaign the game itself opens on, unless the dev row
+// new_game_mode asks a drill's world to start in Sandbox.
+int UnnamedFreshMode() {
+    if (!cfg::MasterEnabled() || cfg::ResolveEnum(coop::config_registry::rows::new_game_mode) != "sandbox")
+        return ue_wrap::game_mode::kStory;
+    UE_LOGI("harness: new_game_mode=sandbox -- the fresh New Game starts in Sandbox");
+    return ue_wrap::game_mode::kSandbox;
+}
+
 }  // namespace
 
 bool BootStorySaveBlocking(bool forceFresh, const wchar_t* slotOverride, int forceGameMode) {
@@ -114,10 +130,11 @@ bool BootStorySaveBlocking(bool forceFresh, const wchar_t* slotOverride, int for
     // fresh_boot ini row.
     const bool freshBoot =
         !slotOverride && (forceFresh || cfg::ResolveFlag(coop::config_registry::rows::fresh_boot));
-    // A blank New Game has no slot file, so nothing names its mode but the caller. Un-named, it is
-    // story: the campaign the game itself opens on. A slot boot derives its own and wants -1.
-    const int freshMode =
-        ue_wrap::game_mode::IsValid(forceGameMode) ? forceGameMode : ue_wrap::game_mode::kStory;
+    // A blank New Game has no slot file, so nothing names its mode but the caller. A slot boot derives
+    // its own and wants -1.
+    const int freshMode = ue_wrap::game_mode::IsValid(forceGameMode) ? forceGameMode
+                          : freshBoot                                ? UnnamedFreshMode()
+                                                                     : ue_wrap::game_mode::kStory;
     // The save slot: an explicit override, else the VOTVCOOP_SAVE / ini `save` row (the test
     // launcher pins the host's per run), else the default.
     std::wstring slot;
@@ -133,7 +150,10 @@ bool BootStorySaveBlocking(bool forceFresh, const wchar_t* slotOverride, int for
                 ue_wrap::game_mode::NameOrOrdinal(freshMode).c_str());
         HandFreshGameRules();
     } else
-        UE_LOGI("harness: target SAVE slot '%ls' (its name carries its mode)", slot.c_str());
+        UE_LOGI("harness: target SAVE slot '%s' (its name carries its mode)", ue_wrap::log::Text(slot).c_str());
+    // Between asks the game thread runs the join cover's tick, so its line and bar keep moving while the world comes
+    // up. One tick waits at a time: a blocking load drains none until it ends.
+    auto tickWaiting = std::make_shared<std::atomic<bool>>(false);
     for (int i = 0; i < 80; ++i) {  // ~120 s cap (boot + omega + level load)
         if (coop::shutdown::IsShuttingDown()) {
             UE_LOGI("harness: BootStorySaveBlocking aborting -- shutdown signaled");
@@ -160,13 +180,21 @@ bool BootStorySaveBlocking(bool forceFresh, const wchar_t* slotOverride, int for
         }
         if (st->load() == 3) {
             // The reason is the engine layer's error line; waiting out the cap would only hide it.
-            UE_LOGE("harness: the world load was REFUSED for '%ls' (fresh_boot=%d) -- see the engine_save error above",
-                    slot.c_str(), freshBoot ? 1 : 0);
+            UE_LOGE("harness: the world load was REFUSED for '%s' (fresh_boot=%d) -- see the engine_save error above",
+                    ue_wrap::log::Text(slot).c_str(), freshBoot ? 1 : 0);
             return false;
         }
-        ::Sleep(1500);
+        for (int step = 0; step < 30 && !coop::shutdown::IsShuttingDown(); ++step) {   // 1500 ms to the next ask
+            if (!tickWaiting->exchange(true)) {
+                GT::Post([tickWaiting] {
+                    ui::join_cover::Tick();
+                    tickWaiting->store(false);
+                });
+            }
+            ::Sleep(50);
+        }
     }
-    UE_LOGW("harness: did not reach gameplay in time (fresh_boot=%d, '%ls')", freshBoot ? 1 : 0, slot.c_str());
+    UE_LOGW("harness: did not reach gameplay in time (fresh_boot=%d, '%s')", freshBoot ? 1 : 0, ue_wrap::log::Text(slot).c_str());
     return false;
 }
 
@@ -188,7 +216,7 @@ void DriveMenuModeJoinWorldBoot() {
         if (coop::join_progress::TakeAbortRequest()) { aborted = true; break; }
         if (!coop::join_progress::Active()) { aborted = true; break; }  // the cover came down
         if (!S().running()) { aborted = true; break; }                  // connect died
-        // Feed the loading screen the download's real progress, polled here (this loop runs at ~60
+        // Feed the join's cover the download's real progress, polled here (this loop runs at ~60
         // Hz on the timeline thread for the whole transfer) rather than pushed from the chunk sink,
         // so the net thread gains no per-chunk work. Without it the longest phase of a join, ~17 s
         // at 1 MB/s, showed a marquee.
@@ -212,6 +240,10 @@ void DriveMenuModeJoinWorldBoot() {
     // s with nothing reporting progress: say so, and drop the byte bar, which pegged at 100% reads
     // as a hang.
     coop::join_progress::BeginWorldLoad();
+    // The load holds the game thread from its first call, so the cover says it before that call and a few frames
+    // draw it: otherwise the panel stands on the finished download for the whole load.
+    GT::RunAndWait([](std::atomic<int>& done) { ui::join_cover::Tick(); done.store(1); });
+    ::Sleep(100);
     // Wait, pumping, for the host's per-player inventory blob before the load, so the
     // pre-materialise hook has this client's inventory at load time. The host pushes it the moment
     // our guid arrives, so it has almost always landed during the transfer wait; this is the safety
@@ -220,27 +252,48 @@ void DriveMenuModeJoinWorldBoot() {
     // process is shutting down.
     auto waitForApplyBlob = []() -> bool {
         namespace PIS = coop::player_inventory_sync;
+        namespace BK = coop::net::bulk;
         if (PIS::HasPendingApply()) return true;
-        const ULONGLONG w0 = ::GetTickCount64();
+        ULONGLONG heardAt = ::GetTickCount64();  // the wait's start, then each look that found more of the profile than before
+        uint64_t mostBytes = 0, sawBytes = 0, sawTotal = 0;
+        const bool deaf = coop::dev::join_abort_drill::WaitIgnoresAbort();  // [dev] the drill's red
         while (!PIS::HasPendingApply()) {
             if (coop::shutdown::IsShuttingDown()) return false;
-            // The frames are alive in this wait, so the loading screen's Cancel and a watchdog's Fail are heard
+            // The frames are alive in this wait, so the cover's Cancel and a watchdog's Fail are heard
             // here: the transfer loop's three questions, in its order.
-            if (coop::join_progress::TakeAbortRequest() || !coop::join_progress::Active() || !S().running()) {
+            const bool heard = !deaf && coop::join_progress::TakeAbortRequest();
+            if (heard || !coop::join_progress::Active() || !S().running()) {
+                coop::dev::join_abort_drill::OnInventoryWaitEnded(heard);  // [dev]
                 AbortJoin_("menu-mode join aborted during the wait for the inventory");
                 return false;
             }
             // The host sends this the moment the slot's guid arrives and retries every tick on a
             // refusal, and it always has something to send -- the stored profile, its file, or the
             // starter kit, never another player's. So a blob that never arrives is a host that is
-            // not doing what it owes, and the bound says so by name. It used to load ANYWAY and let
+            // not doing what it owes, and the bound says so by name. The bound is on silence: a
+            // profile that is still arriving is waited for. It used to load ANYWAY and let
             // the apply hook empty the host's items out of the save object: the player walked into
             // the world with someone else's emptied inventory and was told nothing, and this
             // session then reported no inventory back.
-            if (::GetTickCount64() - w0 > 20000) {
-                FailJoinNoWorld_(coop::net::EndReason::ProfileNotSent,
-                                 "no inventory arrived in 20s, and loading without one would put "
-                                 "you in the world with an emptied inventory");
+            uint64_t bytes = 0, total = 0;  // both zero with no profile stream open
+            if (BK::ReceiveProgress(BK::kTypeProfile, bytes, total)) {
+                if (bytes > mostBytes) {
+                    mostBytes = bytes;
+                    heardAt = ::GetTickCount64();
+                    coop::join_progress::NoteProfileBytes();
+                }
+                sawBytes = bytes;
+                sawTotal = total;
+            }
+            if (::GetTickCount64() - heardAt > 20000) {
+                coop::dev::join_abort_drill::OnInventoryBoundExpired();  // [dev] the drill's failure
+                char came[96] = "no inventory arrived in 20s";
+                if (sawTotal != 0)
+                    std::snprintf(came, sizeof(came), "%llu of %llu bytes of the inventory came, then nothing for 20s",
+                                  static_cast<unsigned long long>(sawBytes), static_cast<unsigned long long>(sawTotal));
+                const std::string detail = std::string(came) +
+                    ", and loading without it would put you in the world with an emptied inventory";
+                FailJoinNoWorld_(coop::net::EndReason::ProfileNotSent, detail.c_str());
                 return false;
             }
             harness::pump::PostMenuTick();
@@ -265,7 +318,7 @@ void DriveMenuModeJoinWorldBoot() {
         // over the wire.
         const std::wstring slot = ST::CoopSlotName();
         const int mode = static_cast<int>(ST::ReceivedGameMode());
-        UE_LOGI("harness: save received -- loading coop slot '%ls' (mode=%d)", slot.c_str(), mode);
+        UE_LOGI("harness: save received -- loading coop slot '%s' (mode=%d)", ue_wrap::log::Text(slot).c_str(), mode);
         auto rst = std::make_shared<std::atomic<int>>(0);
         GT::Post([rst] { ue_wrap::engine::ResetCachedSave(); rst->store(1); });
         while (rst->load() == 0 && !coop::shutdown::IsShuttingDown()) ::Sleep(5);

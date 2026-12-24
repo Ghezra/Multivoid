@@ -11,6 +11,7 @@ CFG_FLAG(devkeys, "devkeys", "dev", false, nullptr,
     "Enable the developer hotkeys.")
 CFG_STRING(save, "save", "dev", "s_may2026", "VOTVCOOP_SAVE", false,
     "Test framework: the save slot name loaded at auto-start.")
+CFG_ROWFLAGS(save, kRowPersonText)
 CFG_STRING(public_master_override, "public_master_override", "dev", "", "VOTVCOOP_DEV_PUBLIC_MASTER", false,
     "Test framework: the address the Public tab's master answers at instead of the production one "
     "(host:port, TLS; http:// for a cleartext fixture), so a lab run never contacts the production "
@@ -29,10 +30,6 @@ CFG_FLAG(menu_autoload, "menu_autoload", "dev", false, "VOTVCOOP_MENU_AUTOLOAD",
     "under a player who asked for the main menu.")
 CFG_FLAG(static_2nd_player, "static_2nd_player", "dev", false, nullptr,
     "Spawn a static second-player puppet for camera/pose testing.")
-CFG_FLAG(freecam, "freecam", "dev", false, nullptr,
-    "Enable the freecam toggle.")
-CFG_FLAG(spawn_menu_unlock, "spawn_menu_unlock", "dev", false, nullptr,
-    "Unlock the native spawn menu while in a coop session.")
 // The version-port tooling's rows, their own file.
 #include "coop/config/config_registry_rows_dev_port.inc"
 CFG_FLAG(desk_diag, "desk_diag", "dev", false, "VOTVCOOP_DESK_DIAG",
@@ -158,7 +155,8 @@ CFG_FLAG(pi0_selftest, "pi0_selftest", "dev", false, "VOTVCOOP_PI0_SELFTEST",
 CFG_FLAG(hurt_flash_gc_probe, "hurt_flash_gc_probe", "dev", false, "VOTVCOOP_HURT_FLASH_GC_PROBE",
     "Probe (the peer that draws a puppet): a garbage collection is forced as each hurt flash starts, and "
     "the class of slot 0's material on both body meshes is logged before the flash and after its restore "
-    "-- one [HFG] line each -- so a skin material collected during the flash shows as a changed class.")
+    "-- one [HFG] line each -- so a skin material collected during the flash shows as a changed class; "
+    "a collected picture does not, hurt_tint_drill compares those.")
 CFG_FLAG(death_seam_census, "death_seam_census", "dev", false, "VOTVCOOP_DEATH_SEAM_CENSUS",
     "Probe: every element end the death seam announces, one [DEATH] line each -- the element's type "
     "and id, mirror or local, destroyed or streamed out, and its class -- to pair with the lanes' own "
@@ -204,10 +202,16 @@ CFG_ENUM(stats_probe, "stats_probe", "dev", "off", "off|on|red", "VOTVCOOP_STATS
 CFG_ENUM(stat_order_drill, "stat_order_drill", "dev", "off", "off|on|red|redjoin", "VOTVCOOP_STAT_ORDER_DRILL",
     "Drill (the HOST): order and query a client's stats and effects and check every answer -- red expects a wrong "
     "answer, redjoin the host's effect on the joiner.")
-CFG_ENUM(bug_report_drill, "bug_report_drill", "dev", "off", "off|on|red", "VOTVCOOP_BUG_REPORT_DRILL",
-    "The bug-report drill: plants values, saves a report, opens it and judges it (red: plants an address unmarked).")
+CFG_ENUM(bug_report_drill, "bug_report_drill", "dev", "off", "off|on|red|names|namesred", "VOTVCOOP_BUG_REPORT_DRILL",
+    "The bug-report drill: plants values, saves a report, opens it and judges it (red: plants an address unmarked). "
+    "names (BOTH peers, each with its own distinctive net.nick, the host with net.lobby_name and net.description set and a "
+    "save slot of a distinctive name): the host kicks the client with a reason, then each peer saves a report and a control "
+    "report with the name rules off, and prints where; judge_zips.py judges the four zips. namesred types the own name into the form.")
 // The cheat tools drill: its own file, one concept.
 #include "coop/config/config_registry_rows_dev_cheat.inc"
+#include "coop/config/config_registry_rows_dev_rights.inc"
+#include "coop/config/config_registry_rows_dev_world_cheats.inc"
+#include "coop/config/config_registry_rows_dev_spawn_menu.inc"
 CFG_ENUM(grants_drill, "grants_drill", "dev", "off", "off|grant|none|hostdeny", "VOTVCOOP_GRANTS_DRILL",
     "The local grants drill: checks this machine's dev grants against an arm's expectation.")
 CFG_ENUM(grants_drill_expect, "grants_drill_expect", "dev", "same", "same|grant|none|hostdeny",
@@ -232,13 +236,12 @@ CFG_FLAG(ban_drill, "ban_drill", "dev", false, "VOTVCOOP_BAN_DRILL",
 CFG_FLAG(ban_drill_stale_token, "ban_drill_stale_token", "dev", false, "VOTVCOOP_BAN_DRILL_STALE_TOKEN",
     "Ban drill's red arm: aim the ban with a generation one past the slot's, so the token check "
     "refuses it and the drill reports FAIL.")
-CFG_ENUM(settings_drill, "settings_drill", "dev", "off", "off|nameplate|nickcolor|flags|scale|font|voicemode|voicevolume|server|serverjoin|serverred|servercmd|servercmdred|servercmdspellred|red", "VOTVCOOP_SETTINGS_DRILL",
+CFG_ENUM(settings_drill, "settings_drill", "dev", "off", "off|nameplate|nickcolor|flags|voicemode|voicevolume|server|serverjoin|serverred|servercmd|servercmdred|servercmdspellred|red", "VOTVCOOP_SETTINGS_DRILL",
     "Developer: a settings step after the session starts, one token per step; the server steps (server, "
     "serverjoin, serverred, servercmd, servercmdred, servercmdspellred) exercise the host's voice range, each red by a designed failure. "
     "nameplate: the "
     "nameplate row to hidden (the client logs both announces). nickcolor: the nick colour to the "
-    "per-surface default. flags: the chat peer-actions flag off and the netstats flag on. "
-    "scale: ui.scale to 1.50. font: the first font role's family. "
+    "per-surface default. flags: the shared-work lines' row to off and the netstats flag on. "
     "voicemode: voice.mode to activation. voicevolume: voice.volume to 0.50. "
     "server: after the client's world is up the host sets voice.distance_cm to 6000, then resets it; "
     "the client's log shows each value arrive. serverjoin: the host sets it before any client "
@@ -268,7 +271,7 @@ CFG_ENUM(hookdrag_role, "hookdrag_role", "dev", "host", "host|client|both", "VOT
     "prop to itself: two host constraints on one body when they stand together). Set the same "
     "value on BOTH peers.")
 CFG_FLAG(inventory_selftest, "inventory_selftest", "dev", false, nullptr,
-    "Autonomous selftest: player inventory sync.")
+    "Autonomous selftest: player inventory sync. It appends container slots to the running world's save object.")
 CFG_FLAG(starterkit_test, "starterkit_test", "dev", false, nullptr,
     "Autonomous selftest: starter kit issuance.")
 CFG_FLAG(reseed_orphan_selftest, "reseed_orphan_selftest", "dev", false, nullptr,
@@ -311,9 +314,8 @@ CFG_FLAG(flashlight_log, "flashlight_log", "dev", false, nullptr,
 CFG_FLAG(kerfur_census, "kerfur_census", "dev", false, nullptr,
     "Diagnostic census: kerfur units and their identity records.")
 CFG_FLAG(object_overlay, "object_overlay", "dev", false, nullptr,
-    "Debug overlay: object/entity markers.")
-CFG_FLAG(ragdoll_bone_overlay, "ragdoll_bone_overlay", "dev", false, nullptr,
-    "Debug overlay: ragdoll bone positions.")
+    "Object labels: a label over each nearby object. The object_overlay_* rows choose what a label says and how far "
+    "the labels reach.")
 CFG_FLAG(puppet_head_probe, "puppet_head_probe", "dev", false, nullptr,
     "Diagnostic probe: puppet head/aim pose.")
 CFG_FLAG(native_pile_inert_probe, "native_pile_inert_probe", "dev", false, nullptr,
@@ -524,7 +526,7 @@ CFG_INT(bind_wait_red, "bind_wait_red", "dev", 0, 0, 1, "VOTVCOOP_BIND_WAIT_RED"
     "deferred is dropped and counted as never bound, so the drills that count what the wait replayed must fail.")
 CFG_FLAG(window_proc_red, "window_proc_red", "dev", false, "VOTVCOOP_WINDOW_PROC_RED",
     "Developer red arm: never set. 1 makes game_window_proc never subclass the game window, so no message reaches the "
-    "overlay's filter: no hotkey, and no Escape for the native screens, which read it as a window message.")
+    "message filter: no hotkey, and no Escape for the native screens, which read it as a window message.")
 CFG_FLAG(prop_act_mre_open_off, "prop_act_mre_open_off", "dev", false, "VOTVCOOP_PROP_ACT_MRE_OPEN_OFF",
     "Developer red arm: never set (HOST). 1 makes the host skip rolling the contents of an MRE a client opens or a first "
     "aid kit it unpacks, so the act drill's honest phase must FAIL at the mre step with \"the host processed the commit "
@@ -562,6 +564,9 @@ CFG_FLAG(drone_call_drill, "drone_call_drill", "dev", false, "VOTVCOOP_DRONE_CAL
     "second press, and the client's DONE line says whether the drone flew on its copy; the host logs its "
     "drone's changes. "
     "Lines tagged [DRONE-CALL-DRILL].")
+CFG_FLAG(sat_console_solo_off, "sat_console_solo_off", "dev", false, "VOTVCOOP_SAT_CONSOLE_SOLO_OFF",
+    "Developer red arm of the SAT console drill (solo, the host): never set. The host drains its consoles' lines only while a "
+    "peer is connected, as before, so with no one joined its tw.check never shows and the drill must say FAIL.")
 CFG_FLAG(sat_console_last_leave_off, "sat_console_last_leave_off", "dev", false, "VOTVCOOP_SAT_CONSOLE_LAST_LEAVE_OFF",
     "Developer red arm of the SAT console drill (rejoin, the host): never set. The last client's leave discards every "
     "console's terminal and forgets its lines, as the session's end does, so the returning client's sd.calall starts a "
@@ -579,7 +584,7 @@ CFG_STRING(sat_console_drill, "sat_console_drill", "dev", "", "VOTVCOOP_SAT_CONS
     "the host zeroes five dishes, the client types sd.calall at its console, and the host's own sd.calall at another "
     "console must be refused with the running console's name; conflict_red -- the client types a line that ends at "
     "once, so the host's must run and the drill must FAIL. solo (the host alone, no client) -- the host enters a console "
-    "and types tw.check, which must show on that console within 15 s. Lines tagged [SAT-DRILL].")
+    "and types tw.check, which the lane must run and show on that console. Lines tagged [SAT-DRILL].")
 CFG_FLAG(sat_console_one_key, "sat_console_one_key", "dev", false, "VOTVCOOP_SAT_CONSOLE_ONE_KEY",
     "Developer red arm: never set (BOTH peers). 1 makes every SAT console claim the one key \"sat\", as before each "
     "had its own, so the SAT console drill's holds arm must FAIL: the second console is refused.")
@@ -682,15 +687,6 @@ CFG_FLAG(force_kerfur_unmap, "force_kerfur_unmap", "dev", false, nullptr,
 CFG_FLAG(force_save_churn, "force_save_churn", "dev", false, nullptr,
     "Test driver: force save churn (identity stress).")
 
-// The two atlas drill knobs. The atlas watch ships two silent-degradation detectors, and a
-// detector nobody has watched go red is decoration; each of these forces the exact condition
-// one detector exists to catch, so the drill is a launch away instead of a source edit plus a
-// rebuild, the difference between a drill that gets re-run after the next refactor and one
-// that does not. Both default off; neither is reachable from any UI.
-CFG_INT(atlas_texmax_drill, "atlas_texmax_drill", "dev", 0, 0, 8192,
-    "VOTVCOOP_ATLAS_TEXMAX",
-    "Override the font atlas size ceiling (0 = the shipped one: 2048, 4096 under a script face). Set 256 to starve "
-    "the packer and prove the pack-failure detector fires.")
 // The receive boundary's drills (admission forgery, the hostile-peer drill): their own file, one
 // concept, included as _dev_port.inc is above.
 #include "coop/config/config_registry_rows_dev_boundary.inc"
@@ -701,11 +697,6 @@ CFG_FLAG(l10n_sink_log, "l10n_sink_log", "dev", false, "VOTVCOOP_L10N_SINK_LOG",
     "Log each interface text a native screen or the feed drew that did not come through the catalogue "
     "(`l10n-sink: RAW ...`, once per distinct text). Reads only under ui.language=en_XA, where every looked-up "
     "line is wrapped in [[ ]]. Changes nothing else.")
-CFG_FLAG(atlas_no_exclude_drill, "atlas_no_exclude_drill", "dev", false,
-    "VOTVCOOP_ATLAS_NO_EXCLUDE",
-    "Drop GlyphExcludeRanges from every font source, so the faces bake their whole "
-    "cmaps. Proves the superset invariant fires. Breaks name folding -- drill only.")
-
 // The native-UI probe, two knobs on purpose: the read half answers the questions the native
 // server browser's design left unmeasured and touches nothing, while the write rung, the one
 // that decides the screen's placement, writes into the live shipped widget switcher, and a
@@ -714,7 +705,7 @@ CFG_FLAG(atlas_no_exclude_drill, "atlas_no_exclude_drill", "dev", false,
 CFG_FLAG(native_ui_probe, "native_ui_probe", "dev", false, "VOTVCOOP_NATIVE_UI_PROBE",
     "Diagnostic probe (READ-ONLY): UMG class/function resolution census, donor "
     "residency, the ui_menu switcher child map, and the count of frames presented "
-    "while no world exists (decides whether the ImGui overlay substrate is retirable).")
+    "while no world exists.")
 CFG_ENUM(native_text_probe, "native_text_probe", "dev", "off", "off|ladder|look", "VOTVCOOP_NATIVE_TEXT_PROBE",
     "Diagnostic probe, and it WRITES. ladder: adds a UEditableTextBox to the live native "
     "browser panel once per rung, each time focused a different way (same tick, after "
@@ -748,6 +739,9 @@ CFG_FLAG(native_ui_probe_write, "native_ui_probe_write", "dev", false,
 CFG_FLAG(browser_autoopen, "browser_autoopen", "dev", false, "VOTVCOOP_BROWSER_AUTOOPEN",
     "Show the native browser as soon as it is built, without a click -- an autonomous "
     "run cannot press the Join a game button.")
+CFG_FLAG(browser_selftest, "browser_selftest", "dev", false, "VOTVCOOP_BROWSER_SELFTEST",
+    "Drill (solo, at the main menu, browser_autoopen and drill_cursor on): the native browser checks itself once it is "
+    "shown -- scroll, tabs, table, rows, keys, Back -- with posted window messages.")
 CFG_ENUM(browser_state_drill, "browser_state_drill", "dev", "off", "off|green|red_prior|red_block|red_hold|red_hide|red_bound",
     "VOTVCOOP_BROWSER_STATE_DRILL",
     "Drill (solo, at the main menu, browser_autoopen off): opens the native browser, then "
@@ -770,26 +764,6 @@ CFG_ENUM(connwords_drill, "connwords_drill", "dev", "off", "off|green|list|red_p
     "five words of the Players page and, after peer-world-ready, that the client's measured link reads Local network: "
     "'rig: VERDICT connwords-list'. 'red_list' (developer red arm, never set) makes the Players page's Local network word read "
     "the old raw LAN and expects FAIL at the first word check. Writes nothing.")
-CFG_ENUM(f1_tour_drill, "f1_tour_drill", "dev", "off", "off|on|red_skip", "VOTVCOOP_F1_TOUR_DRILL",
-    "Drill (the host, the client or both, driven by the rig's f1tour verb): after the peer's readiness line "
-    "(the host's hosting, the client's joined) it opens the F1 menu and selects each pane the menu offers "
-    "that peer, in tree order, logging 'f1-probe <cat>|<sub> hscroll_px=<n> frame_px=<n>' and 'f1-tour: PAGE "
-    "<cat>|<sub>', then waits for the rig's multivoid-f1tour.next file beside the exe before the next pane. "
-    "'rig: VERDICT f1-tour': PASS when every offered pane was shot, FAIL naming a pane offered but not toured, "
-    "INVALID when a pane never draws or the rig's file never comes. 'red_skip' (developer red arm, never set) "
-    "leaves the last pane out and expects FAIL. The developer's own categories are not toured. Opens the menu.")
-CFG_ENUM(f1_search_drill, "f1_search_drill", "dev", "off", "off|green|red_missing", "VOTVCOOP_F1_SEARCH_DRILL",
-    "Drill (the host, the client or both): after the peer's readiness line (hosting, joined or solo-world) and once its "
-    "offered panes hold still, it opens the F1 menu and, for each of six player queries the peer is offered, types it "
-    "into the settings search box, judges that the expected result is listed, clicks it, and judges that the pane is "
-    "drawn and that the control's anchor is drawn, flashed and in view, logging 'f1-search: QUERY <q>' and "
-    "'f1-search: FOUND|LANDED <q> ...'. 'rig: VERDICT f1-search': PASS when every query held, FAIL naming the query and "
-    "the step, INVALID when a pane never draws or no query is offered to this peer. 'red_missing' (developer red arm, "
-    "never set) removes the first query's entry from the index at run time and expects FAIL on that query. Opens the menu.")
-CFG_FLAG(world_rules_layout_fail, "world_rules_layout_fail", "dev", false, "VOTVCOOP_WORLD_RULES_LAYOUT_FAIL",
-    "Forcing row for the F1 tour's shot of World > Rules: makes the read of the game's rules-pane layout fail, so "
-    "the panel shows the flat fallback it shows when the game's widget class is not found. Read on the game "
-    "thread each time the layout would be read.")
 CFG_ENUM(script_gate_drill, "script_gate_drill", "dev", "off", "off|on|settle", "VOTVCOOP_RUN_SCRIPT_GATE_DRILL",
     "Drill (solo or host). on: the script-body gate refuses Blueprint verbs per call on one of two signal "
     "servers on every dispatch route, reads an out parameter through the frame, and watches two classes' "

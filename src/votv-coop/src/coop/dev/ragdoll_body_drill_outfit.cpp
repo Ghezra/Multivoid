@@ -179,40 +179,6 @@ bool CheckJoinLength() {
     return true;
 }
 
-bool CheckFlashFaults(void* actor, void* dress, void* body) {
-    void* visible = Pup::GetMeshPlayerVisibleComponent(actor);
-    void* cloth = E::ComponentMaterial(dress, 0);
-    std::vector<E::SavedMaterial> saved;
-    if (!visible || !cloth || !body) {
-        Fail("hurt flash fault requires a complete Gamer and Maid rig");
-        return false;
-    }
-    E::SetHurtFlashDrillFault(dress, E::HurtFlashFault::Read, skin_outfit::DrillDisables("repair_read"));
-    if (!E::ApplyHurtFlashMaterial(actor, saved, dress) || E::ComponentMaterial(dress, 0) != cloth ||
-        E::PuppetBodyMaterial(actor, true, 0) == body || !E::RestoreHurtFlashMaterial(actor, saved)) {
-        Fail("flash overwrote unreadable Maid or lost valid body slots");
-        return false;
-    }
-    Fact("injected unreadable Maid material; flash skipped Maid and restored the body");
-    if (!E::ApplyHurtFlashMaterial(actor, saved, dress) || E::PuppetBodyMaterial(actor, true, 0) == body) {
-        Fail("flash did not cover the material targeted for restore failure");
-        return false;
-    }
-    E::SetHurtFlashDrillFault(visible, E::HurtFlashFault::Restore, skin_outfit::DrillDisables("repair_restore"));
-    if (E::RestoreHurtFlashMaterial(actor, saved) || saved.size() != 1 || saved.front().pin.Raw() != body ||
-        E::PuppetBodyMaterial(actor, true, 0) == body || E::PuppetBodyMaterial(actor, false, 0) != body ||
-        E::ComponentMaterial(dress, 0) != cloth) {
-        Fail("failed flash restore lost its slot or pin, or kept already restored slots");
-        return false;
-    }
-    if (!E::RestoreHurtFlashMaterial(actor, saved) || E::PuppetBodyMaterial(actor, true, 0) != body) {
-        Fail("flash did not restore the owed material on the next attempt");
-        return false;
-    }
-    Fact("injected flash restore refusal; retained one pinned slot and restored it on retry");
-    return true;
-}
-
 void RepairTick() {
     using skin_outfit::RepairFault;
     if (!IsHost()) {
@@ -236,7 +202,7 @@ void RepairTick() {
     void* target = E::GetTextureParameterValue(body, L"ag");
     void* dress = skin_effects::OutfitComponent(actor);
     if (state.step == Step::Start) {
-        if (!Standing(actor) || !CheckJoinLength() || !CheckFlashFaults(actor, dress, body)) return;
+        if (!Standing(actor) || !CheckJoinLength()) return;
         Fact("host applied retried skin announcement");
         if (!target) {
             Fail("Gamer has no target before the fault");
@@ -364,7 +330,6 @@ void OutfitTick() {
 void OutfitReset() {
     if (!state.original.empty()) local_body::RequestSkin(state.original);
     skin_outfit::SetRepairFault(skin_outfit::RepairFault::None);
-    E::SetHurtFlashDrillFault(nullptr, E::HurtFlashFault::None);
     state = State{};
 }
 

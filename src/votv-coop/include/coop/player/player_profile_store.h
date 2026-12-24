@@ -69,10 +69,18 @@ Found Get(const std::string& guid, std::vector<uint8_t>& outBlob);
 
 // This player's stored profile did not read, or was written by a build this one cannot parse.
 // Its files are renamed to <name>.unread-<epoch seconds> beside the set, for recovery by hand, and the
-// player starts a new profile that is kept as any other. When a file cannot be moved (another program
-// holds it), nothing of theirs is held or written for the rest of this hosted world instead: a starter
-// kit streamed back must not overwrite what is there.
-void Quarantine(const std::string& guid);
+// player starts a new profile that is kept as any other. A set-aside file remains in the folder it was found
+// in: the set's copy to another slot and both removals of a set's files never copy it and never delete it.
+// When a file cannot be renamed (another program holds it), both normally keep their names, and nothing of theirs is
+// held or written for the rest of this hosted world: a starter kit streamed back must not overwrite what is
+// there. Returns what the host is told of it, translated: a format whose %1$s is the player's name.
+const char* Quarantine(const std::string& guid);
+
+// Keeps the stored profile of `guid`, as it stands, beside the one about to replace it, as <guid>.v3.json, or, when that
+// name holds another profile or does not read, as <guid>.v3-<8 hex of the blob's hash>.json. A copy is never overwritten,
+// never read back as a profile, removed only by ForgetSlot, and taken along when the set moves to another slot. A world
+// with no file has none to keep: true. False when no copy holds it (said once per guid): nothing may replace the profile.
+bool KeepOriginal(const std::string& guid);
 
 // At a host session start: notes once (coop/mod_data/legacy_note) that a `coop_players` folder an
 // older build left beside the exe is read by nothing now. The store's own first path comes only at

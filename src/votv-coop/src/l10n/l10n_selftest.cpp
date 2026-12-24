@@ -1,5 +1,5 @@
 // l10n/l10n_selftest.cpp -- l10n::RunSelftest: the reader, the plural evaluator, the conversion grammar,
-// the formatter, Label, the language tag and the catalogue's merge, all on in-memory input.
+// the formatter, the language tag and the catalogue's merge, all on in-memory input.
 //
 // Pure: no engine, no file, no catalogue published. The plural forms it expects come from
 // plural_vectors.inc, which an independent evaluator wrote, so a defect of ours is not mirrored in the
@@ -121,24 +121,11 @@ void Formatter(Checks& c) {
     c.Ok(FmtSpan(small, sizeof(small), &sp, "abcde%s", "Nick") == 4 && sp.begin == -1,
          "a span the cut removes whole is no span");
     c.Ok(Fmt(buf, sizeof(buf), "%s and %1$s", "x") == -1 && buf[0] == '\0', "a refused format writes nothing");
-    const Label l("Apply", "apply");
-    c.Ok(std::strcmp(l, "Apply###apply") == 0, "Label composes text and id");
-    std::string longText(300, 'x');
-    const Label cut(longText.c_str(), "keep_me");
-    const size_t len = std::strlen(cut);
-    c.Ok(len == 255 && std::strcmp(static_cast<const char*>(cut) + len - 10, "###keep_me") == 0,
-         "a long label is cut in its text and keeps its id");
-    // 84 three-byte characters are 252 bytes; with "###id" (5) the text has 250 bytes of room, which
-    // ends inside the 84th, so the text keeps 83 of them.
-    std::string han;
-    for (int i = 0; i < 84; ++i) han += "\xE4\xB8\xAD";
-    const Label hanCut(han.c_str(), "id");
-    c.Ok(std::strlen(hanCut) == 83 * 3 + 5 && std::strcmp(static_cast<const char*>(hanCut) + 83 * 3, "###id") == 0,
-         "a label's cut never splits a character");
-    const std::string longId(100, 'i');
-    const Label idLong("x", longId.c_str());
-    c.Ok(std::strlen(idLong) == 1 + 3 + 100, "an id longer than 64 bytes is still kept whole");
 }
+
+// The tags of the game's own language menu, as its slots and the engine spell them.
+constexpr const char* kGameTags[] = {"en", "de", "zh", "da", "fr", "nl", "pl", "ca", "tr", "sv", "cs", "ru", "be",
+                                     "hu", "it", "sr", "es", "uk", "bg", "ja", "ro", "pt", "et", "fi", "ko", "sk"};
 
 void Tags(Checks& c) {
     using detail::NormaliseTag;
@@ -151,6 +138,11 @@ void Tags(Checks& c) {
          NormaliseTag("auto!").empty(), "garbage is no tag");
     c.Ok(NormaliseTag("en-u-ca-gregory") == "en" && NormaliseTag(" zh_CN ") == "zh_CN",
          "an extension is no region, and blanks are trimmed");
+    using detail::ChoiceTag;
+    c.Ok(ChoiceTag("zh") == "zh_CN" && ChoiceTag("zh-Hant") == "zh_TW" && NormaliseTag("zh") == "zh",
+         "a bare zh chosen is zh_CN, and a file named zh stays zh");
+    for (const char* t : kGameTags)
+        c.Ok(ChoiceTag(t) == (std::strcmp(t, "zh") == 0 ? "zh_CN" : t), "a language of the game's menu is chosen");
 }
 
 void Reader(Checks& c) {
@@ -301,6 +293,17 @@ void Embedded(Checks& c) {
     };
     c.Ok(has(L"L10N_ZH_CN") && has(L"L10N_RU") && has(L"L10N_EN_XA"),
          "the build embeds the zh_CN and ru packs and the en_XA pseudo-locale");
+    for (const char* t : kGameTags) {
+        const std::string tag = detail::ChoiceTag(t);
+        bool reaches = false;
+        for (const std::string& level : {tag, tag.substr(0, tag.find('_'))}) {
+            std::wstring n = L"L10N_";
+            for (const char ch : level) n.push_back(static_cast<wchar_t>(ch));
+            reaches = reaches || has(n.c_str());
+        }
+        c.Ok(reaches == (std::strcmp(t, "ru") == 0 || std::strcmp(t, "zh") == 0),
+             "of the game's languages only ru and zh reach an embedded pack");
+    }
     for (const std::wstring& name : names) {
         HRSRC res = ::FindResourceW(self, name.c_str(), reinterpret_cast<LPCWSTR>(RT_RCDATA));
         HGLOBAL glob = res ? ::LoadResource(self, res) : nullptr;

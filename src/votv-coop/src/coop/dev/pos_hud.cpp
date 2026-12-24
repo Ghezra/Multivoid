@@ -1,5 +1,6 @@
 #include "coop/dev/pos_hud.h"
 
+#include "coop/cheats/world_cheats.h"
 #include "coop/permissions/grants_core.h"
 #include "coop/player/players_registry.h"
 #include "coop/session/local_grants.h"
@@ -26,8 +27,8 @@ namespace GT = ue_wrap::game_thread;
 
 namespace {
 
-// Currently SHOWN on screen? Starts OFF -- the menu checkbox toggles it. Atomic
-// because the menu (render thread) writes it via SetVisible and the refresh-pump
+// Currently SHOWN on screen? Starts OFF -- the Tools window's switch toggles it. Atomic
+// because SetVisible writes it and the refresh-pump
 // thread reads it; the game thread only reads it inside posted tasks.
 std::atomic<bool> g_active{false};
 
@@ -145,7 +146,12 @@ DWORD WINAPI RefreshPumpThread(LPVOID) {
     int refreshCounter = 0;
     constexpr int kRefreshEveryN = 12;  // 12 * 16 ms = ~192 ms -> ~5 Hz
     while (!coop::shutdown::IsShuttingDown()) {
-        // The host's grant (coop/session/local_grants) decides; a revoke turns the readout off.
+        // Cheats or the developer keys off, or the host's grant revoked, turns the readout off.
+        if (g_active.load() && !coop::cheats::world_cheats::Developer()) {
+            g_active.store(false, std::memory_order_release);
+            GT::Post([] { Hide(); });
+            UE_LOGI("pos_hud: auto-off -- cheats or the developer keys are off");
+        }
         if (g_active.load() && !coop::session::local_grants::Has(coop::permissions::grants::Projected::Hud)) {
             g_active.store(false, std::memory_order_release);
             GT::Post([] { Hide(); });
@@ -172,6 +178,10 @@ void EnsurePump() {
 }  // namespace
 
 void SetVisible(bool on) {
+    if (on && !coop::cheats::world_cheats::Developer()) {
+        coop::cheats::world_cheats::Refuse("the position readout (it needs cheats and the developer keys)");
+        return;
+    }
     if (on && !coop::session::local_grants::Has(coop::permissions::grants::Projected::Hud)) {
         UE_LOGW("pos_hud: REFUSED -- multivoid.dev.local.hud is not granted to this machine");
         return;

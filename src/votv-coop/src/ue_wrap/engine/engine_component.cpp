@@ -313,6 +313,20 @@ bool SetTextureParameterValue(void* materialInstanceDynamic, const wchar_t* para
     return Call(materialInstanceDynamic, f);
 }
 
+void* GetTextureParameterValue(void* materialInstanceDynamic, const R::FName& param) {
+    static void* fn = nullptr;
+    if (!materialInstanceDynamic) return nullptr;
+    if (!fn) {
+        if (!g_midClass) g_midClass = R::FindClass(L"MaterialInstanceDynamic");
+        if (g_midClass) fn = R::FindFunction(g_midClass, L"K2_GetTextureParameterValue");
+    }
+    ParamFrame f(fn);
+    if (!f.valid() || f.ParamOffset(L"ReturnValue") < 0) return nullptr;
+    f.Set<R::FName>(L"ParameterName", param);
+    if (!Call(materialInstanceDynamic, f)) return nullptr;
+    return f.Get<void*>(L"ReturnValue");
+}
+
 bool SetScalarParameterValue(void* materialInstanceDynamic, const R::FName& param, float value) {
     if (!materialInstanceDynamic || !ResolveMidScalarFn()) return false;
     ParamFrame f(g_setScalarParamFn);
@@ -538,6 +552,26 @@ void* GetCharacterMovementComponent(void* characterPawn) {
     return (cmc && R::IsLive(cmc)) ? cmc : nullptr;
 }
 
+bool SetCharacterGravityScale(void* characterPawn, float scale) {
+    void* const cmc = GetCharacterMovementComponent(characterPawn);
+    if (!cmc) return false;
+    static R::InstanceOffset sOff(L"GravityScale");
+    const int32_t off = sOff.Of(cmc);
+    if (off < 0) return false;
+    *reinterpret_cast<float*>(static_cast<uint8_t*>(cmc) + off) = scale;
+    return true;
+}
+
+bool ReadCharacterGravityScale(void* characterPawn, float& out) {
+    void* const cmc = GetCharacterMovementComponent(characterPawn);
+    if (!cmc) return false;
+    static R::InstanceOffset sOff(L"GravityScale");
+    const int32_t off = sOff.Of(cmc);
+    if (off < 0) return false;
+    out = *reinterpret_cast<const float*>(static_cast<const uint8_t*>(cmc) + off);
+    return true;
+}
+
 void* GetStaticMeshComponent(void* actor) {
     // The UStaticMeshComponent subobject of `actor` (an AStaticMeshActor's root,
     // or any actor that owns one). Reflection child-walk -- no UFunction. Used to
@@ -610,6 +644,17 @@ bool TryGetComponentBounds(void* component, FVector& outOrigin, FVector& outBoxE
     outOrigin = f.Get<FVector>(L"Origin");
     outBoxExtent = f.Get<FVector>(L"BoxExtent");
     return true;
+}
+
+bool SetComponentWorldLocationAndRotation(void* component, const FVector& location, const FRotator& rotation) {
+    if (!component || !R::IsLive(component)) return false;
+    void* const fn = R::FindDispatchFunctionCached(R::ClassOf(component), P::name::SetWorldLocationAndRotationFn);
+    ParamFrame f(fn);
+    if (!fn || !f.valid() || !f.SetRaw(L"NewLocation", &location, sizeof(location)) || !f.SetRaw(L"NewRotation", &rotation, sizeof(rotation)))
+        return false;
+    f.Set<bool>(L"bSweep", false);
+    f.Set<bool>(L"bTeleport", true);
+    return Call(component, f);
 }
 
 }  // namespace ue_wrap::engine

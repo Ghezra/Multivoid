@@ -6,8 +6,8 @@
 // and the arc-3 default/sentinel semantics. The runtime layer's selftest also lives here:
 // SelftestRuntimeLayer drives SetValue's own code against a scratch ini, and SelftestQuotedValues
 // the writer's quoting against the reader's, and SelftestAnnounce the notify decision
-// on pure inputs. Not for product use: product code reads only the module-dir ini
-// via the public config.h API.
+// on pure inputs, and SelftestSettingWords a server value's words on fixed values. Not for
+// product use: product code reads only the module-dir ini via the public config.h API.
 //
 // Extracted from config.cpp (arc 3, soft-cap discipline -- the C5a twins
 // pushed it past 800 LOC; the instrument seams are their own concept). All
@@ -19,6 +19,8 @@
 #include "config_internal.h"
 #include "coop/config/config_registry.h"
 #include "coop/config/config_selftest.h"
+#include "coop/config/setting_words.h"
+#include "l10n/l10n.h"
 #include "ue_wrap/core/log.h"
 #include "ue_wrap/core/paths.h"
 
@@ -134,7 +136,7 @@ namespace {
 
 // The probe row's subscriber: counts its calls and records whether it ran on the thread the
 // notifications are meant for. Both subscribers below stay registered on the probe row after the
-// run (the layer has no unsubscribe), so a later keep-line, set or reset on that key prints a
+// run (the layer has no unsubscribe), so a later set or reset on that key prints a
 // stray REFUSED warning from the second one.
 std::atomic<int> g_subscriberCalls{0};
 std::atomic<bool> g_subscriberOnNotifyThread{false};
@@ -157,20 +159,21 @@ void NestedSetSubscriber() {
 
 }  // namespace
 
-int SelftestRuntimeLayer(void (*drain)(), bool (*onNotifyThread)()) {
+SelftestTally SelftestRuntimeLayer(void (*drain)(), bool (*onNotifyThread)()) {
     namespace reg = config_registry;
     const reg::IntRow& P = reg::rows::selftest_runtime_probe;
     const std::wstring dataDir = ue_wrap::paths::ModDataDir();
     if (dataDir.empty()) {
-        UE_LOGI("config-selftest: runtime layer skipped -- no data folder");
-        return 0;
+        UE_LOGW("config-selftest: FAIL runtime layer did not run -- no data folder");
+        return {1, 0};
     }
     const std::wstring scratch = dataDir + L"\\multivoid.selftest-runtime.ini";
     const char* const kEnv = "VOTVCOOP_SELFTEST_RUNTIME_PROBE";
-    int fail = 0;
+    SelftestTally tally;
     auto expect = [&](const char* what, bool ok) {
+        ++tally.cases;
         if (ok) UE_LOGI("config-selftest: runtime layer %s ok", what);
-        else { UE_LOGW("config-selftest: FAIL runtime layer %s", what); ++fail; }
+        else { UE_LOGW("config-selftest: FAIL runtime layer %s", what); ++tally.fail; }
     };
 
     // The environment twin is cleared so check 0 sees the row's default whatever the launch pinned,
@@ -236,26 +239,9 @@ int SelftestRuntimeLayer(void (*drain)(), bool (*onNotifyThread)()) {
     // 7: with the layer entry dropped, the environment answers again.
     internal::RuntimeLayerDrop(P.row);
     expect("drop -> env answers", ResolveInt(P) == 3);
-    // 8: the keep-line over a scratch file with two copies of the key drops the layer entry and
-    // tells the subscribers again (check 6's function: the counter reaches 2).
-    {
-        FILE* f = nullptr;
-        if (_wfopen_s(&f, scratch.c_str(), L"w") == 0 && f) {
-            std::fputs("selftest_runtime_probe=1\nselftest_runtime_probe=2\n", f);
-            std::fclose(f);
-        }
-        internal::RuntimeLayerPut(P.row, "4");
-        const bool kept = internal::RemoveDuplicateKeyLinesLayered(
-            scratch, P.row->key, "2");
-        std::string raw;
-        const bool stillHeld = internal::RuntimeLayerGet(P.row, raw);
-        drain();
-        expect("keep-line drops the layer",
-               kept && !stillHeld && g_subscriberCalls.load() == 2);
-    }
-    // 9: a reset forgets the layer entry and removes the key's line, so the environment twin
+    // 8: a reset forgets the layer entry and removes the key's line, so the environment twin
     // answers again, and tells the subscribers. The counter: check 6's function stays subscribed
-    // (the layer has no unsubscribe), so it ran at 6, 8, this set and this reset.
+    // (the layer has no unsubscribe), so it ran at 6, this set and this reset.
     {
         internal::SetValueAt(scratch, P.row, "8");
         drain();
@@ -264,9 +250,9 @@ int SelftestRuntimeLayer(void (*drain)(), bool (*onNotifyThread)()) {
         expect("reset -> default, line gone, told",
                r == SetResult::Saved && ResolveInt(P) == 3 &&
                    !SelftestReadValue(scratch, P.row->key).found &&
-                   g_subscriberCalls.load() == 4);
+                   g_subscriberCalls.load() == 3);
     }
-    // 10 and 11: a label and the live mark are read from the row list; the probe row is a dev row
+    // 9 and 10: a label and the live mark are read from the row list; the probe row is a dev row
     // that has neither.
     expect("label of a labelled row",
            reg::RowLabel(reg::rows::voice_distance_cm.row) != nullptr &&
@@ -277,7 +263,7 @@ int SelftestRuntimeLayer(void (*drain)(), bool (*onNotifyThread)()) {
     expect("the fail-closed content row is labelled, live and local",
            reg::RowLabel(reg::rows::content_custom.row) != nullptr && reg::IsLive(reg::rows::content_custom.row) &&
                reg::rows::content_custom.row->failClosed && !reg::IsServerScope(reg::rows::content_custom.row));
-    // 12: a by-name setter refuses a null row, a pointer outside the table and a local row before it
+    // 11: a by-name setter refuses a null row, a pointer outside the table and a local row before it
     // writes anything. The Saved path is not here: a server row's set changes live state.
     {
         const reg::Row stray{};
@@ -294,31 +280,41 @@ int SelftestRuntimeLayer(void (*drain)(), bool (*onNotifyThread)()) {
 
     ::SetEnvironmentVariableA(kEnv, (oldLen > 0 && oldLen < sizeof(old)) ? old : nullptr);
     ::DeleteFileW(scratch.c_str());
-    return fail;
+    return tally;
 }
 
-int SelftestFailClosedSession() {
+SelftestTally SelftestFailClosedSession() {
     namespace reg = config_registry;
     const std::wstring dataDir = ue_wrap::paths::ModDataDir();
     if (dataDir.empty()) {
-        UE_LOGI("config-selftest: fail-closed session skipped -- no data folder");
-        return 0;
+        UE_LOGW("config-selftest: FAIL fail-closed session did not run -- no data folder");
+        return {1, 0};
     }
     const std::wstring scratch = dataDir + L"\\multivoid.selftest-failclosed.ini";
-    int fail = 0;
+    SelftestTally tally;
     auto expect = [&](const char* what, bool ok) {
+        ++tally.cases;
         if (ok) UE_LOGI("config-selftest: fail-closed session %s ok", what);
-        else { UE_LOGW("config-selftest: FAIL fail-closed session %s", what); ++fail; }
+        else { UE_LOGW("config-selftest: FAIL fail-closed session %s", what); ++tally.fail; }
     };
-    // A row of our own under net.ice's key, so the reader's validator judges it (all|relay), with a fail value that
-    // differs from its default. It is in no table: no layer holds it.
-    reg::Row row = *reg::rows::net_ice.row;
+    // A copy of the cheats row without its environment twin: the reader's validator judges it by the key, and no
+    // layer holds it.
+    reg::Row row = *reg::rows::net_allow_player_cheats.row;
     row.envVar = nullptr;
-    row.failS = "relay";
-    expect("a refused value takes the fail value, not the default",
-           internal::SessionSafe(&row, "banana", "selftest") == "relay" &&
-               internal::SessionSafe(&row, "", "selftest") == "relay");
-    expect("a token passes as it is", internal::SessionSafe(&row, "all", "selftest") == "all");
+    auto held = [&](const char* stored) { return internal::SessionSafe(&row, stored, "selftest"); };
+    expect("a refused value takes the fail value, not the default", held("banana") == "no" && held("") == "no");
+    expect("a token passes as it is", held("by_mode") == "by_mode" && held("yes") == "yes" && held("no") == "no");
+    // Every word the row took while it was a flag, rewritten as the boot migration does, keeps its meaning.
+    auto migrated = [&](const char* stored) {
+        const char* const word = internal::CheatRowWordFor(stored);
+        return held(word ? word : stored);
+    };
+    bool kept = true;
+    for (const char* w : {"1", "true", "yes", "on", "TRUE"}) kept = kept && migrated(w) == "yes";
+    for (const char* w : {"0", "false", "no", "off", "Off"}) kept = kept && migrated(w) == "no";
+    expect("an old flag word keeps its meaning", kept);
+    expect("a typo and an empty value are not rewritten",
+           !internal::CheatRowWordFor("maybe") && !internal::CheatRowWordFor(""));
     auto below = [&](const char* bytes, size_t n) {
         FILE* f = nullptr;
         if (_wfopen_s(&f, scratch.c_str(), L"wb") != 0 || !f) return std::string("<no scratch>");
@@ -329,29 +325,30 @@ int SelftestFailClosedSession() {
         return raw;
     };
     static const char kNoLine[] = "devkeys=1\n";
-    static const char kNotText[] = "net.ice=all\nx=\0\n";
-    expect("an absent line is the default", below(kNoLine, sizeof(kNoLine) - 1) == "all");
-    expect("an ini that cannot be read whole is the fail value", below(kNotText, sizeof(kNotText) - 1) == "relay");
+    static const char kNotText[] = "net.allow_player_cheats=yes\nx=\0\n";
+    expect("an absent line is the default", below(kNoLine, sizeof(kNoLine) - 1) == "by_mode");
+    expect("an ini that cannot be read whole is the fail value", below(kNotText, sizeof(kNotText) - 1) == "no");
     ::DeleteFileW(scratch.c_str());
-    return fail;
+    return tally;
 }
 
-int SelftestQuotedValues() {
+SelftestTally SelftestQuotedValues() {
     namespace reg = config_registry;
     const std::wstring dataDir = ue_wrap::paths::ModDataDir();
     if (dataDir.empty()) {
-        UE_LOGI("config-selftest: quoting skipped -- no data folder");
-        return 0;
+        UE_LOGW("config-selftest: FAIL quoting did not run -- no data folder");
+        return {1, 0};
     }
     const std::wstring scratch = dataDir + L"\\multivoid.selftest-quoting.ini";
     const char* const kNick = "net.nick";
     // Read here and never in the product path: a read inside the writer would take the ini lock
     // the writer already holds.
     const bool breakQuoting = ResolveFlag(reg::rows::selftest_break_quoting);
-    int fail = 0;
+    SelftestTally tally;
     auto expect = [&](const char* what, bool ok) {
+        ++tally.cases;
         if (ok) UE_LOGI("config-selftest: quoting %s ok", what);
-        else { UE_LOGW("config-selftest: FAIL quoting %s", what); ++fail; }
+        else { UE_LOGW("config-selftest: FAIL quoting %s", what); ++tally.fail; }
     };
     auto truncate = [&] {
         FILE* f = nullptr;
@@ -431,22 +428,75 @@ int SelftestQuotedValues() {
     }
 
     ::DeleteFileW(scratch.c_str());
-    return fail;
+    return tally;
 }
 
-int SelftestAnnounce() {
+SelftestTally SelftestAnnounce() {
     namespace reg = config_registry;
     const bool breakAnnounce = ResolveFlag(reg::rows::selftest_break_announce);
-    int fail = 0;
+    SelftestTally tally;
     auto expect = [&](const char* what, bool ok) {
+        ++tally.cases;
         if (ok) UE_LOGI("config-selftest: announce %s ok", what);
-        else { UE_LOGW("config-selftest: FAIL announce %s", what); ++fail; }
+        else { UE_LOGW("config-selftest: FAIL announce %s", what); ++tally.fail; }
     };
     const auto& row = *reg::rows::voice_distance_cm.row;
     expect("equal spelling", !ShouldAnnounce(row, "4800", "4800.0"));
     expect("changed", ShouldAnnounce(row, "4800", breakAnnounce ? "4800" : "6000"));
     expect("not notify", !ShouldAnnounce(*reg::rows::net_ratecontrol.row, "0", "1"));
-    return fail;
+    return tally;
+}
+
+SelftestTally SelftestSettingWords() {
+    namespace reg = config_registry;
+    namespace words = setting_words;
+    SelftestTally tally;
+    auto expect = [&](const char* what, bool ok, const std::string& said) {
+        ++tally.cases;
+        if (ok) UE_LOGI("config-selftest: words %s ok ('%s')", what, said.c_str());
+        else { UE_LOGW("config-selftest: FAIL words %s ('%s')", what, said.c_str()); ++tally.fail; }
+    };
+    const reg::Row* range = reg::rows::voice_distance_cm.row;
+    const reg::Row* sleep = reg::rows::world_sleep_speedup.row;
+    const reg::Row* holidays = reg::rows::world_holidays.row;
+    const reg::Row* limit = reg::rows::net_max_players.row;
+    const reg::Row* flag = reg::rows::chat_skin_changes.row;
+    // The exact English words are compared only in an English interface; no lookup is made here.
+    const bool english = !*l10n::ActiveLocale();
+
+    const std::string metres = words::Words(range, "3000");
+    expect("voice range in metres",
+           metres.find("30") != std::string::npos && metres.find("3000") == std::string::npos &&
+               (!english || metres == "30 m"), metres);
+    std::vector<words::Choice> choices;
+    words::Choices(sleep, std::string(), choices);
+    const std::string who = words::Words(sleep, "host");
+    expect("sleep choice label",
+           !choices.empty() && choices.front().token == "host" && choices.front().label == who && who != "host" &&
+               (!english || who == "Only the host sleeping"), who);
+    const std::string cheats = words::Words(reg::rows::net_allow_player_cheats.row, "by_mode");
+    expect("cheats rule in words", cheats != "by_mode" && (!english || cheats == "By game mode"), cheats);
+    const std::string both = words::Words(holidays, "halloween,easter");
+    expect("both holidays named", both != "halloween,easter" && both.find(", ") != std::string::npos &&
+                                      (!english || both == "Halloween, Easter"), both);
+    const std::string typed = words::Words(holidays, "easter,my\nday");
+    expect("no control character in a typed holiday", typed.find('\n') == std::string::npos &&
+                                                          typed.find("myday") != std::string::npos, typed);
+    const std::string seats = words::Words(limit, "8");
+    words::Choices(limit, std::string(), choices);
+    expect("player limit is a choice and a number", choices.size() == 14 && seats == "8", seats);
+    const std::string unlimited = words::Words(range, "0");
+    expect("unlimited range in words", unlimited != "0" && (!english || unlimited == "Unlimited"), unlimited);
+    const std::string on = words::Words(flag, "1");
+    const std::string off = words::Words(flag, "0");
+    expect("flag on", on != "1" && on != off && (!english || on == "On"), on);
+    expect("flag off", off != "0" && (!english || off == "Off"), off);
+    expect("words apart from numbers",
+           words::ReadsAsWords(sleep, "host") && words::ReadsAsWords(holidays, "halloween,easter") &&
+               words::ReadsAsWords(range, "0") && !words::ReadsAsWords(range, "3000") &&
+               !words::ReadsAsWords(limit, "8") && words::ReadsAsWords(flag, "1") && words::ReadsAsWords(flag, "0"),
+           std::string());
+    return tally;
 }
 
 }  // namespace coop::config

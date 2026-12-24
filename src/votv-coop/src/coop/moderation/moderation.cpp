@@ -25,13 +25,6 @@ namespace {
 
 std::atomic<coop::net::Session*> g_session{nullptr};
 
-// The session iff it is running and hosted, else null: the one place the question is answered.
-coop::net::Session* HostedSession() {
-    auto* s = g_session.load(std::memory_order_acquire);
-    if (s == nullptr || !s->running() || s->role() != coop::net::Role::Host) return nullptr;
-    return s;
-}
-
 // Resolve the hosted session, or null with a log line, so every action is a no-op outside one.
 coop::net::Session* HostSession(const char* action) {
     auto* s = HostedSession();
@@ -66,6 +59,13 @@ void SetSession(coop::net::Session* session) {
     g_session.store(session, std::memory_order_release);
 }
 
+// The one place the question is answered.
+coop::net::Session* HostedSession() {
+    auto* s = g_session.load(std::memory_order_acquire);
+    if (s == nullptr || !s->running() || s->role() != coop::net::Role::Host) return nullptr;
+    return s;
+}
+
 bool HostedSessionRunning() { return HostedSession() != nullptr; }
 
 std::string EnforceableAddress(const coop::net::Session& s, int slot, uint32_t generation) {
@@ -77,6 +77,32 @@ std::string EnforceableAddress(const coop::net::Session& s, int slot, uint32_t g
     // The kind read is not token-gated: the slot must still be the same occupancy after it.
     if (s.peerGenerationForSlot(slot) != generation) return {};
     return a;
+}
+
+AddressState AddressStateFor(std::string_view address) {
+    return coop::ban_list::IsBannableAddress(address) ? AddressState::Known : AddressState::None;
+}
+
+AddressState AddressStateOf(int slot) {
+    UE_ASSERT_GAME_THREAD("moderation::AddressStateOf");
+    const coop::net::Session* s = HostedSession();
+    if (!s || slot < 1 || slot >= static_cast<int>(coop::players::kMaxPeers)) return AddressState::None;
+    return AddressStateFor(EnforceableAddress(*s, slot, s->peerGenerationForSlot(slot)));
+}
+
+AddressState AddressStateOfRecord(const char* id) {
+    coop::seen_players::Entry e;
+    if (!coop::seen_players::FindByGuid(id, e)) return AddressState::None;
+    return AddressStateFor(e.ip);
+}
+
+std::string ProvedIdOf(int slot, uint16_t playerNo) {
+    UE_ASSERT_GAME_THREAD("moderation::ProvedIdOf");
+    const coop::net::Session* s = HostedSession();
+    if (!s || slot < 1 || slot >= static_cast<int>(coop::players::kMaxPeers)) return {};
+    const coop::roster_ledger::Row& row = coop::roster_ledger::Get(slot);
+    if (row.playerNo != playerNo) return {};
+    return s->ProvedGuidForSlotWithToken(slot, row.bornGeneration);
 }
 
 ModResult KickPlayer(const PlayerToken& token, const char* reason) {
@@ -176,8 +202,8 @@ ModResult BanOffline(const char* id, const char* reason, bool byAddress) {
     const std::string why = ReasonOr(reason, kBanDefaultReason);
     if (!coop::ban_list::Add(guid.c_str(), known ? e.nick : "", address.c_str(), why.c_str()))
         return ModResult::NoId;
-    UE_LOGI("moderation: offline-banned '%s' (id %.8s..., address %s)", known ? e.nick : "",
-            guid.c_str(), address.empty() ? "not enforced" : ue_wrap::log::Addr(address).c_str());
+    UE_LOGI("moderation: offline-banned '%s' (id %.8s..., address %s)",
+            ue_wrap::log::Name(known ? e.nick : "").c_str(), guid.c_str(), address.empty() ? "not enforced" : ue_wrap::log::Addr(address).c_str());
     // A matching player still seated goes too. MTA's AddBan also kicks every seated player
     // matching the ban's IP (CStaticFunctionDefinitions.cpp:12157-12170); ours kicks the banned
     // id only, so bystanders at a shared address keep their session and meet the refusal at

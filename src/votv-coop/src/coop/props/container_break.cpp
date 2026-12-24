@@ -62,7 +62,7 @@ constexpr size_t kSlotQueue = 4;
 constexpr size_t kOutboxCap = 16;
 // A hit or a fire sent stands for the same container's repeats this long: one blow fires the impact event twice in a frame
 // or two, and the second, sent after the first left the outbox, reached a host that had already broken the container and
-// came back refused (measured, the container-gaps drill on three peers).
+// came back refused (measured, the container-gaps drill on three peers). A refusal of it from the host ends that.
 constexpr auto kSentStandsFor = std::chrono::milliseconds(2000);
 // A sender's budget is our addition: MTA bounds only a join's flood (reference/mtasa-blue/Server/mods/deathmatch/logic/CGame.cpp:163).
 constexpr coop::net::IntentBudget kBreakBudget{2.0f, 1.0f};
@@ -72,7 +72,7 @@ constexpr const wchar_t* kSawClass = L"prop_hacksaw_C";
 
 std::atomic<coop::net::Session*> g_session{nullptr};
 std::vector<Payload> g_outbox;                                         // CLIENT
-std::vector<std::pair<Payload, std::chrono::steady_clock::time_point>> g_sent;   // CLIENT: hits and fires sent lately
+std::vector<std::pair<Payload, std::chrono::steady_clock::time_point>> g_sent;   // CLIENT: hits and fires sent lately, not refused
 coop::roster_ledger::PerSlotState<std::vector<Payload>> g_inbox;       // HOST: each client's requests, in arrival order
 coop::roster_ledger::PerSlotState<coop::net::IntentBucket> g_budget;   // HOST: spent by every request judged
 coop::roster_ledger::PerSlotState<coop::net::IntentBucket> g_replyBudget;   // HOST: spent by every reply sent
@@ -558,7 +558,16 @@ void OnMessage(coop::net::Session& s, int senderSlot, const void* payload, size_
     ++g_refusedAnswers;
     UE_LOGW("container_break: the host refused this client's %s of '%ls' (%s) -- nothing was broken there",
             p.sawn ? "cut" : p.fire ? "fire" : "hit", key.c_str(), ReasonName(p.reason));
-    if (p.sawn) coop::props::hacksaw_cut::OnRefused(key);
+    if (p.sawn) {
+        coop::props::hacksaw_cut::OnRefused(key);
+        return;
+    }
+    // A refused hit or fire broke nothing, so the next blow is a new request.
+    Payload asked = p;
+    asked.op = coop::net::kContainerBreakAsk;
+    g_sent.erase(std::remove_if(g_sent.begin(), g_sent.end(),
+                                [&](const auto& e) { return SameRequest(e.first, asked); }),
+                 g_sent.end());
 }
 
 void OnDisconnect() {

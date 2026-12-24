@@ -83,11 +83,13 @@ bool RdWStr(const std::vector<uint8_t>& b, size_t& o, std::wstring& s) {
 
 namespace {
 void SerNestedAt(std::vector<uint8_t>& b, const SaveRecord& r, int depth);
-bool DeNestedAt(const std::vector<uint8_t>& b, size_t& o, SaveRecord& r, int depth);
+bool DeNestedAt(const std::vector<uint8_t>& b, size_t& o, SaveRecord& r, int depth, uint32_t* left);
 }  // namespace
 
 void SerNested(std::vector<uint8_t>& b, const SaveRecord& r) { SerNestedAt(b, r, 0); }
-bool DeNested(const std::vector<uint8_t>& b, size_t& o, SaveRecord& r) { return DeNestedAt(b, o, r, 0); }
+bool DeNested(const std::vector<uint8_t>& b, size_t& o, SaveRecord& r, uint32_t* left) {
+    return DeNestedAt(b, o, r, 0, left);
+}
 
 void SerSave(std::vector<uint8_t>& b, const SaveRecord& r) {
     AppWStr(b, r.className);
@@ -143,7 +145,8 @@ bool DeSave(const std::vector<uint8_t>& b, size_t& o, SaveRecord& r) {
 namespace {
 
 void SerNestedAt(std::vector<uint8_t>& b, const SaveRecord& r, int depth) {
-    const bool carried = r.nestedCarried && depth < kMaxNestDepth;
+    // At the depth limit only a container that holds nothing is written carried: "not carried" would let its own init fill it.
+    const bool carried = r.nestedCarried && (depth < kMaxNestDepth || r.nested.empty());
     AppU8(b, carried ? 1 : 0);
     if (!carried) return;
     AppU32(b, static_cast<uint32_t>(r.nested.size()));
@@ -153,19 +156,23 @@ void SerNestedAt(std::vector<uint8_t>& b, const SaveRecord& r, int depth) {
     }
 }
 
-bool DeNestedAt(const std::vector<uint8_t>& b, size_t& o, SaveRecord& r, int depth) {
+bool DeNestedAt(const std::vector<uint8_t>& b, size_t& o, SaveRecord& r, int depth, uint32_t* left) {
     uint8_t carried = 0;
     if (!RdU8(b, o, carried) || carried > 1) return false;
     r.nested.clear();
     r.nestedCarried = carried != 0;
     if (!r.nestedCarried) return true;
     uint32_t nc;
-    if (depth >= kMaxNestDepth || !RdU32(b, o, nc) || nc > kMaxRecords || !Feasible(nc, b, o)) return false;
+    if (!RdU32(b, o, nc) || (depth >= kMaxNestDepth && nc != 0) || nc > kMaxRecords || !Feasible(nc, b, o)) return false;
+    if (left) {
+        if (nc > *left) return false;
+        *left -= nc;
+    }
     // Children are read first and kept as they parse: a count the bytes cannot fill allocates only what parsed, never nc
     // records at once (a record is hundreds of bytes in memory and a few on the wire).
     for (uint32_t i = 0; i < nc; ++i) {
         SaveRecord child;
-        if (!DeSave(b, o, child) || !DeNestedAt(b, o, child, depth + 1)) return false;
+        if (!DeSave(b, o, child) || !DeNestedAt(b, o, child, depth + 1, left)) return false;
         r.nested.push_back(std::move(child));
     }
     return true;

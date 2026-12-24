@@ -16,7 +16,7 @@
 #include "coop/session/host_world_settle.h"
 #include "coop/session/join_progress.h"
 #include "coop/session/net_pump.h"
-#include "coop/object_content/kinds/custom_picture_dev.h"
+#include "coop/custom_picture/custom_picture_dev.h"
 #include "coop/element/element.h"
 #include "coop/element/registry.h"
 #include "coop/net/session.h"
@@ -76,6 +76,16 @@ std::string TagOf() {
     case Arm::Hostile: return "picture-hostile";
     case Arm::RecordClient: return "picture-record_client";
     case Arm::Birth: return "picture-birth";
+    case Arm::Rejoin: return "picture-rejoin";
+    case Arm::Cached: return "picture-cached";
+    case Arm::Damaged: return "picture-damaged";
+    case Arm::Several: return "picture-several";
+    case Arm::Later: return "picture-later";
+    case Arm::Click: return "picture-click";
+    case Arm::Remember: return "picture-remember";
+    case Arm::Nothing: return "picture-nothing";
+    case Arm::Kept: return "picture-kept";
+    case Arm::No: return "picture-no";
     case Arm::Off: break;
     }
     return "picture";
@@ -85,8 +95,10 @@ void End(RV::Outcome outcome, const std::string& text) {
     RV::Say(TagOf().c_str(), outcome, "%s", text.c_str());
     if (g_session) DM::Send(*g_session, DM::Tag::kPicture, kEnded);
     g_ended = true;
-    coop::object_content::custom_picture::dev::Arm(false);
+    coop::custom_picture::dev::Arm(false);
     if (g_isHost) HostEnd();   // the host's pieces, then its picture files, on every verdict path
+    else if (IsTwoLifeArm()) TwoLifeEnd();
+    else if (IsConsentArm()) ConsentEnd();
 }
 
 // A frame's size is its class: h is dim 0, s 1, v 2, t 3 (each subclass carries its `dim` as the class default).
@@ -150,6 +162,16 @@ Arm CurrentArm() {
                : v == "hostile" ? Arm::Hostile
                : v == "record_client" ? Arm::RecordClient
                : v == "birth" ? Arm::Birth
+               : v == "rejoin" ? Arm::Rejoin
+               : v == "cached" ? Arm::Cached
+               : v == "damaged" ? Arm::Damaged
+               : v == "several" ? Arm::Several
+               : v == "later" ? Arm::Later
+               : v == "click" ? Arm::Click
+               : v == "remember" ? Arm::Remember
+               : v == "nothing" ? Arm::Nothing
+               : v == "kept" ? Arm::Kept
+               : v == "no" ? Arm::No
                                : Arm::Off;
     }();
     return arm;
@@ -163,6 +185,22 @@ bool IsPickArm() {
 bool UsesTwoPictures() { return IsPickArm() || CurrentArm() == Arm::Forged; }
 
 bool IsRefreshArm() { return CurrentArm() == Arm::Hostrefresh || CurrentArm() == Arm::Clientrefresh; }
+
+bool IsConsentArm() {
+    const Arm a = CurrentArm();
+    return a == Arm::Several || a == Arm::Later || a == Arm::Click || a == Arm::Remember || a == Arm::Nothing || a == Arm::Kept ||
+           a == Arm::No;
+}
+
+bool IsTwoLifeArm() {
+    const Arm a = CurrentArm();
+    return a == Arm::Rejoin || a == Arm::Cached || a == Arm::Damaged;
+}
+
+int Life() {
+    static const int life = static_cast<int>(coop::config::ResolveInt(::coop::config_registry::rows::picture_drill_life));
+    return life;
+}
 
 bool On() { return CurrentArm() != Arm::Off; }
 bool IsHostRole() { return g_isHost; }
@@ -303,14 +341,16 @@ void Tick(coop::net::Session* session) {
         g_started = true;
         DM::Enable();
         MarkBase();
-        coop::object_content::custom_picture::dev::Arm(true);
+        coop::custom_picture::dev::Arm(true);
     }
     if (g_ended) return;
     if (PeerSaid(kEnded)) {
         Fact("the other peer said its verdict -- this one stops");
         g_ended = true;
-        coop::object_content::custom_picture::dev::Arm(false);
+        coop::custom_picture::dev::Arm(false);
         if (g_isHost) HostEnd();
+        else if (IsTwoLifeArm()) TwoLifeEnd();
+        else if (IsConsentArm()) ConsentEnd();
         return;
     }
     if (g_isHost) HostTick(*session);

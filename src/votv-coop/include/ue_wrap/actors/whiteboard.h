@@ -13,6 +13,7 @@
 #pragma once
 
 #include "ue_wrap/core/field_io.h"
+#include "ue_wrap/core/types.h"
 
 #include <cstddef>
 #include <cstdint>
@@ -75,6 +76,11 @@ bool BeginCanvasOn(void* worldContext, void* rt, Canvas& out);
 // A render target made as the board's own makeRT makes its one (KismetRenderingLibrary::CreateRenderTarget2D, format 3,
 // opaque black, no mips); null when the call is absent or refused. The engine owns it: the caller keeps no pointer.
 void* CreateTarget(void* worldContext, int32_t width, int32_t height);
+// KismetRenderingLibrary::ReleaseRenderTarget2D: a target's GPU side freed now, the object left to the collector. False
+// when `rt` is not live or the call is absent or refused.
+bool ReleaseTarget(void* rt);
+// The canvas, target and size calls resolved ahead of a first use, so that use walks no object array.
+bool ResolveCalls();
 bool DrawTris(const Canvas& canvas, void* material, const ue_wrap::field_io::TArrayView& tris);
 bool EndCanvas(void* surface, const Canvas& canvas);
 
@@ -87,6 +93,12 @@ bool ReadImage(void* surface, Image& out, uint8_t encoding);
 // the array's element struct). `out` is the FColor bytes in memory order B, G, R, A, `width` x `height` read from the call's
 // own int outputs (0 when it has none). False with `*why` set, one reason per ending, when a step did not run.
 bool ReadTargetPixels(void* rt, std::vector<uint8_t>& out, int32_t& width, int32_t& height, const char** why = nullptr);
+// One pixel of the target with its own alpha (KismetRenderingLibrary::ReadRenderTargetPixel; ReadTargetPixels answers every
+// pixel opaque). Each call waits for the render thread: a drill's read. False when the target is not live or it did not run.
+struct Pixel {
+    uint8_t b = 0, g = 0, r = 0, a = 0;
+};
+bool ReadTargetPixel(void* worldContext, void* rt, int32_t x, int32_t y, Pixel& out);
 // LowEntry's PixelsToTexture2D: a texture made from `width` x `height` FColor pixels (B, G, R, A in memory), `bgra` read and
 // not kept. Null with `*why` set when a step did not run. The texture is referenced by nothing afterwards.
 void* PixelsToTexture(const uint8_t* bgra, int32_t width, int32_t height, const char** why = nullptr);
@@ -109,8 +121,8 @@ bool EncodeTarget(void* rt, uint8_t format, int32_t quality, std::vector<uint8_t
 enum class DrawResult : uint8_t { Drawn, Unavailable, NoCanvas, NoDecode, DrawFailed };
 
 // K2_DrawTexture's blend byte: Opaque (0) replaces what the target held; Masked (1) is the blend the game's paper redraws its saved
-// picture with.
-enum class Blend : uint8_t { Opaque = 0, Masked = 1 };
+// picture with; Additive (3) adds the colour to what is there.
+enum class Blend : uint8_t { Opaque = 0, Masked = 1, Additive = 3 };
 
 // Decodes a PNG with LowEntry's BytesToImage and draws it over the whole render target of `surface`, `width` x `height`
 // pixels, in one canvas (K2_DrawTexture, opaque blend: the picture replaces what the target held). The decoded texture is
@@ -126,11 +138,15 @@ DrawResult DrawImage(void* surface, const uint8_t* bytes, size_t len, int32_t wi
 // none needs a whiteboard class loaded (the board's own members do).
 void* DecodeImage(const uint8_t* bytes, size_t len);
 DrawResult DrawTexture(void* worldContext, void* rt, void* texture, int32_t width, int32_t height, Blend blend);
-// Full-target opaque redraw for an animated tint. The game thread reuses the three parameter frames.
-bool DrawTintedTexture(void* worldContext, void* rt, void* texture, int32_t width, int32_t height, const float (&rgba)[4]);
+// The texture times `keep` plus `add`, per channel, in one canvas: DrawTexture, opaque, in the colour `keep`, then an additive
+// K2_DrawTexture of no texture (which the engine draws white) in the colour `add`. Both alphas are 1. No translucent draw:
+// its blend writes the target's alpha, which a cut-out material reads.
+DrawResult DrawTextureTinted(void* worldContext, void* rt, void* texture, int32_t width, int32_t height, const FLinearColor& keep,
+                             const FLinearColor& add);
 
-// A texture's size in pixels by whichever accessor the live class exposes (UTexture2D's Blueprint_GetSizeX and Y, else UTexture's
-// GetSurfaceWidth and Height). False when the texture is not live or no accessor resolved and ran. Game thread.
+// A texture's size in pixels: a render target's own SizeX and SizeY, else whichever accessor the live class exposes
+// (UTexture2D's Blueprint_GetSizeX and Y, else UTexture's GetSurfaceWidth and Height). False when the texture is not live or
+// nothing resolved and ran. Game thread.
 bool TextureSize(void* texture, int32_t& width, int32_t& height);
 
 // KismetRenderingLibrary's FlushRenderingCommands, called when the class exposes it as a UFunction; false when it does not.

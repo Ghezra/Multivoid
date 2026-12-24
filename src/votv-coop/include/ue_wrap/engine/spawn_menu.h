@@ -1,6 +1,6 @@
 // ue_wrap/engine/spawn_menu.h -- open VOTV's sandbox prop-spawn menu, the Q-key menu. The
-// engine-wrapper layer (principle 7): no gameplay, network or coop state. The dev toggle deciding
-// WHEN to open it lives in coop/dev/spawn_menu_unlock.
+// engine-wrapper layer (principle 7): no gameplay, network or coop state. WHEN to open it is decided by
+// ui/host_tools/spawn_menu_tools.
 //
 // The game's own Q handler cannot be replayed in story mode. Its open block is guarded on two
 // things: activeInterface must be null, so the menu never stacks over another UI, and
@@ -12,11 +12,13 @@
 // So this opens the menu itself, on the widget the game already created: honour the activeInterface
 // guard, show the widget through the NATIVE UWidget::SetVisibility, run its own opened(), then set
 // GameAndUI input with the cursor. The game's close, on the Q release, sits behind the same guard,
-// so this closes it too. No asset edit (RULE 3), and no gamemode flip (weapons, flight, saves).
+// so whoever opens it here closes it too. No asset edit (RULE 3), and no gamemode flip (weapons, flight, saves).
 
 #pragma once
 
 #include "ue_wrap/core/reflection.h"
+
+#include <vector>
 
 namespace ue_wrap::spawn_menu {
 
@@ -36,23 +38,42 @@ bool Open(void* localPlayer);
 // Idempotent + safe to call when already closed. GAME THREAD ONLY.
 bool Close(void* localPlayer);
 
-// Toggle open<->closed from GROUND TRUTH (the widget's live Visibility byte), so the
-// Q key both opens AND dismisses the menu and a player can never be stranded in the
-// open state. Self-correcting if the game closed the menu via its own path. The dev
-// Q-key watcher calls this and injects `localPlayer`. GAME THREAD ONLY.
-bool Toggle(void* localPlayer);
+// Collapse the widget alone, leaving the input mode and the cursor as they are: for when another surface owns them (the
+// pause menu, an interface of the game, a modal). Nothing is owed after it. GAME THREAD ONLY.
+void Collapse();
 
-// Close(), unless the menu's own search box holds the keyboard: a Q pressed there is a letter
-// of the search, the case the game's own close block skips too. Toggle's dismiss half, and what
-// a key press calls. Returns false when it left the menu up. GAME THREAD ONLY.
-bool CloseUnlessTyping(void* localPlayer);
+// Whether a click into the menu's search box or a tool's parameters holds the menu up: the game's own release leaves it
+// open then (its `searching` and `focusedOnParams`), until opened() runs again. GAME THREAD ONLY.
+bool HeldByBox();
 
-// An Open() here has not been followed by a Close() or by the game's own close: the menu this
+// An Open() here has not been followed by a Close(), a Collapse() or the game's own close: the menu this
 // layer put up is still up. Any thread. The game's own Q release cannot close it in story mode
 // (the same isBuoyant guard as its open), so whoever opens it owes the player a way out while
 // this is true. When the game does close it, a watch on the Q release event reads the widget's
 // visibility once and ends the debt; a world change ends it too, the widget going with the world.
 bool IsOpen();
+
+// Whether the menu is drawn now, whoever opened it, the game's own key included. GAME THREAD ONLY.
+bool Visible();
+
+// This world's menu widget, drawn or not; null before the game has made it. GAME THREAD ONLY.
+void* Widget();
+
+// Whether `localPlayer` holds Alt, as a catalog slot's click reads it (its input_alt). GAME THREAD ONLY.
+bool AltHeld(void* localPlayer);
+
+// Collapse `menu`'s toolgun half, the canvas holding the tool list and the parameters. False when it was not found.
+// GAME THREAD ONLY.
+bool HideToolHalf(void* menu);
+// Whether that half of `menu` is drawn, in `shown`. False when the half was not found. GAME THREAD ONLY.
+bool ReadToolHalf(void* menu, bool& shown);
+
+// The catalog slots of `menu` (its own `slots` array) whose row name `pick` accepts, appended to `out`. GAME THREAD ONLY.
+void CollectSlots(void* menu, bool (*pick)(const wchar_t* row), std::vector<void*>& out);
+
+// Whether `localPlayer` has another interface up, the first guard of the game's own open: its activeInterface is valid.
+// False for a null player or a member that does not resolve. GAME THREAD ONLY.
+bool InterfaceUp(void* localPlayer);
 
 // Whether the menu's own spawn(name) can be driven: its widget stands in this world (the game's propProcessor
 // creates it while the world starts) and carries the function. GAME THREAD ONLY.

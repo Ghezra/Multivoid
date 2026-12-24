@@ -8,9 +8,10 @@
 //
 // Keys are narrow UTF-8 literals and every call is qualified `l10n::` (the extractor's rule). A lookup
 // returns the catalogue's own immutable storage, or its argument on a miss -- Tn's miss is
-// `n == 1 ? singular : plural`, the English rule -- with one hash, no allocation and no lock. The
-// catalogue is built once by Init, before the overlay's first frame, and never changes: a change of
-// language takes effect at the next start. Before Init every lookup misses. Any thread.
+// `n == 1 ? singular : plural`, the English rule -- with one hash, no allocation and no lock. Choose builds a
+// language's catalogue once and keeps it for the process, so a pointer a lookup returned stays valid after the
+// language changes; a surface that keeps translated text makes it anew at the change (coop/language). Before the
+// first Choose every lookup misses. Any thread.
 #pragma once
 
 #include "l10n/mark.h"
@@ -24,19 +25,6 @@ namespace l10n {
 const char* T  (const char* msgid);
 const char* Tc (const char* ctx, const char* msgid);
 const char* Tn (const char* singular, const char* plural, unsigned long long n);
-
-// "<text>###<id>" for an id-bearing ImGui widget, composed into its own buffer: a temporary that lives
-// to the end of the full expression, so `ImGui::Button(l10n::Label(l10n::T("Apply"), "apply"))` is
-// safe. The id is a literal and never depends on the language, so a translated label neither changes a
-// widget's id nor collides with another translated alike. Cut at a UTF-8 boundary; nothing interned.
-class Label {
-public:
-    Label(const char* text, const char* id);
-    operator const char*() const { return buf_; }
-
-private:
-    char buf_[256];
-};
 
 // Byte offsets of an argument's text inside a formatted line; begin -1 when it is absent.
 struct Span {
@@ -57,6 +45,9 @@ int FmtSpan(char* buf, size_t size, Span* arg1, const char* fmt, ...);
 // an entry, or "" when the interface is in English.
 const char* ActiveLocale();
 
+// Counts the changes of the catalogue: a text composed and kept is stale when the count it was composed at is not this.
+unsigned Revision();
+
 // Every catalogue the mod can read, as locale tags ("zh_CN"), sorted: the packs embedded in the DLL and the .po files of the
 // player's multivoid_locale folder beside the game's executable. For a language choice; it reads the module's resources and the
 // folder, so it is for a screen being built, not for a frame.
@@ -66,12 +57,21 @@ std::vector<std::string> AvailableLocales();
 // caller shows the tag. Not a lookup: the name is the same in every interface language.
 const wchar_t* LanguageName(const char* tag);
 
-// Once, from the harness, before the overlay's first frame: `language` is the ui.language row's value,
-// "auto" for the Windows display language. Builds the one merged catalogue (embedded pack and override
-// files) and says what it chose and why.
-void Init(const char* language);
+// Whether `language`, the ui.language row's value, is "auto" (or empty): the game's language then picks the catalogue.
+bool FollowsGame(const char* language);
 
-// The pure selftest, from the harness before Init: prints "l10n selftest: ALL PASS (N checks)" or each
+// Makes `language` (the ui.language row's value) the mod's language; `gameLanguage` is the engine's current language,
+// which the caller reads on the game thread when `language` follows the game ("" otherwise, or when the engine did not
+// say: English at the first choice, the language stays at a later one). A language's catalogue (embedded pack and
+// override files) is built at its first choice and kept, so an override file edited since is read at the next start. A
+// choice that names the files in use does nothing and says nothing; any other says what it chose and why. True when the
+// catalogue changed. Reads the resources and the locale folder, so it is for boot and an event, not a frame.
+bool Choose(const std::string& language, const std::string& gameLanguage);
+
+// Dev, the red of the rule that a bare "zh" is "zh_CN": from the harness before the first Choose.
+void DevKeepBareZh();
+
+// The pure selftest, from the harness before the first Choose: prints "l10n selftest: ALL PASS (N checks)" or each
 // failing case. `injectRed` (the dev row l10n_selftest_red) makes one expected plural form wrong, so the
 // rig's verdict is seen reading a failure.
 bool RunSelftest(bool injectRed);
@@ -84,5 +84,9 @@ size_t FoundCount();
 // Dev, for the drill: whether the loaded catalogue holds a translation of this entry (ctx may be null),
 // the table a lookup reads. Marks nothing, so WasFound still reflects only what was drawn.
 bool   HasTranslation(const char* ctx, const char* msgid);
+
+// The first of the user's preferred display languages, as Windows names it ("zh-CN"), or "" when Windows gives none. It
+// picks nothing: Choose's line and the language probe say it.
+std::string WindowsLanguage();
 
 }  // namespace l10n

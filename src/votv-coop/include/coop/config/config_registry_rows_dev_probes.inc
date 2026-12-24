@@ -96,7 +96,7 @@ CFG_INT(pause_menu_probe, "pause_menu_probe", "dev", 0, 0, 4, "VOTVCOOP_PAUSE_ME
     "pressed the way the engine broadcasts them, and how enterPause and resume are reached from the Escape event. "
     "4 (host only): watches the client's pause window and logs its own counters. "
     "Prints pmprobe lines, then pmprobe DONE or pmprobe FAIL.")
-CFG_ENUM(mod_settings_drill, "mod_settings_drill", "dev", "off", "off|menu|pause|binds|binds_pause|profile|headers|nameplates", "VOTVCOOP_DEV_MOD_SETTINGS_DRILL",
+CFG_ENUM(mod_settings_drill, "mod_settings_drill", "dev", "off", "off|menu|pause|binds|binds_pause|profile|headers|pictures|nameplates|menuline|server", "VOTVCOOP_DEV_MOD_SETTINGS_DRILL",
     "Drill (one peer, drill_cursor on). menu (solo, at the main menu): opens the game's settings screen through the main "
     "menu's own Settings handler and changes four of the mod's rows (a checkbox, a float slider, a combo, a text row) with "
     "posted mouse messages and keys, presses Apply and judges that the config holds each new value, each row's subscriber "
@@ -116,26 +116,55 @@ CFG_ENUM(mod_settings_drill, "mod_settings_drill", "dev", "off", "off|menu|pause
     "the name colour combo's Default, presses Apply and judges that the local body wears the skin, the ini holds it and the name "
     "colour row reads the colour, then picks a skin again and presses Back and judges that nothing was written; ends on 'rig: "
     "VERDICT mod-settings-profile'. headers (solo, at the main menu): presses Settings, folds each of the mod's sections "
-    "through its header's own press, scrolls the game's last sections and the mod's into view together, gives the first "
+    "through its header's own press, judges that the screen holds the rows in the table's sections and order, that the Help section's "
+    "other mods row lists the census's mods (hidden with none), that [Write a report] opens the report window (closed at "
+    "once) and that [Open folder] asks for the settings file (the drill's stand-in opens no window), "
+    "scrolls the game's last sections and the mod's into view together, gives the first "
     "header a text no view holds and judges that the cut check calls it cut (INVALID when it does not), puts the header's "
     "text back, and judges that each header starts with 'Multiplayer: ' (in another language, with the first header's text up "
     "to its colon), reads as the section was built and is not cut (the width its text asks for fits the width "
-    "it is painted in and the settings view); says 'rig: SHOT settings-headers', holds the window still and ends on 'rig: "
-    "VERDICT mod-settings-headers', naming the language the game started in. "
+    "it is painted in and the settings view); ends on 'rig: VERDICT mod-settings-headers' as soon as that is judged, naming "
+    "the language the game started in. pictures (solo, at the main menu): presses Settings and says 'rig: SHOT "
+    "section-<name>' for each of the mod's sections with its header at the top (-2 and on while it goes on below the view); "
+    "it judges nothing and ends on 'rig: VERDICT mod-settings-pictures', PASS with the counts of sections and pictures, or "
+    "INVALID naming a section it could not picture or that passed the page cap. "
     "nameplates (solo, at the main menu): opens Settings and judges the Multiplayer: Nameplates section: under "
     "each style but Custom its ten rows are closed and show that style's values, nothing they do is staged, Custom opens them "
     "on their stored values, Copy to Custom stages the shown style's rows and switches to Custom, Back drops it and writes "
     "nothing, the preview plate's health element follows each pick (also on the screen opened again), a second Copy then Apply stores "
-    "the copy, and the game's Reset puts the style at minimal and keeps the Custom rows; the eleven rows end at their defaults; "
+    "the copy, and the game's Reset puts the style at minimal and keeps the Custom rows; under Off the preview holds no plate "
+    "and says so, and a picked size builds the preview again at that size; the style, the size and the eleven rows end at "
+    "their defaults; "
     "a red step inside the run turns the gate's seam on and the drill's own check must see a closed row staged; it takes the pictures "
-    "settings-nameplates-hud and settings-nameplates-custom (the health a number placed with the stats); ends on 'rig: VERDICT mod-settings-nameplates'.")
-CFG_ENUM(mod_settings_drill_red, "mod_settings_drill_red", "dev", "off", "off|back|binds|escape", "VOTVCOOP_DEV_MOD_SETTINGS_DRILL_RED",
+    "settings-nameplates-hud and settings-nameplates-custom (the health a number placed with the stats); ends on 'rig: VERDICT mod-settings-nameplates'. "
+    "menuline (solo, at the main menu, booted with multiplayer_menu_off=1): presses Start game and judges that our Join a game "
+    "line is absent and the host bar stands, then flips the row off and on and judges that the line follows, turns "
+    "ui.hide_thanks on and off and judges that the thanks roll leaves and returns while the version label stays, and opens "
+    "the server browser by its own call; ends on 'rig: VERDICT mod-settings-menuline'. "
+    "server (host and client of one session, in a world; each starts at its session's milestone, and the client is launched after the "
+    "host's 'server: HOST HALF DONE'): opens the pause menu's Settings and judges the host's rows (Hosting, "
+    "Co-op rules, Voice range): at the host every hosting row is shown and enabled, a put follows into the open screen and "
+    "stops following with the subscriber off, Reset all leaves them; at the client none is shown and the Hosting and Co-op "
+    "rules areas are hidden (the control finds them with the state function off), a direct write and a sent ServerSetting leave "
+    "the session's value, the search finds only rows of ours and the lucky button changes none; takes the pictures server-host "
+    "and server-client; ends on the client's 'rig: VERDICT mod-settings-server'.")
+CFG_ENUM(mod_settings_drill_red, "mod_settings_drill_red", "dev", "off", "off|back|binds|escape|owned|menuline|thanks|server|headers|act_staged|meter_always|off_draws|red_forget_nothing", "VOTVCOOP_DEV_MOD_SETTINGS_DRILL_RED",
     "Developer red arm of mod_settings_drill (never set otherwise). back (with menu): a change is written to the config at "
     "once instead of staged, so Back leaves the changed value and the drill must FAIL at the Back event. binds (with "
     "binds): the game's own setBind runs on our rows instead of being refused, so the game's input mappings change and "
     "the drill must FAIL at the key event. escape (with binds or binds_pause): the hold's release on the game's Escape is "
     "off, so the drill must FAIL with 'the hold leaked past Escape' once the page has left the Binds screen or the pause "
-    "menu has closed.")
+    "menu has closed. owned (with binds): the Binds screen takes a key the mod already uses, so the drill must FAIL at the "
+    "ping row's refusal. menuline (with menuline): the boot returns before the menu is installed, as it did while the row hid "
+    "the line, so the drill must FAIL when Start game opens. thanks (with menuline): the roll stays shown under "
+    "ui.hide_thanks, so the drill must FAIL at that step. "
+    "server (with server): the state function is kept off for the whole run, so the client's first judgment finds "
+    "the hosting rows shown and the drill must FAIL there. headers (with headers): two neighbouring rows of the expected "
+    "order are swapped, so the drill must FAIL naming them. act_staged (with headers): the press of [Open folder] stages a "
+    "value for the act, so the drill must FAIL at the press. meter_always (with headers): the microphone row is kept up in "
+    "Push to talk, so the drill must FAIL at that row. off_draws (with nameplates): the preview draws a plate under "
+    "the style Off, so the drill must FAIL at the Off step. red_forget_nothing (with headers): the Forget dialog's Forget "
+    "clears nothing, so the drill must FAIL at that step.")
 CFG_FLAG(drill_drop_first_press, "drill_drop_first_press", "dev", false, "VOTVCOOP_DRILL_DROP_FIRST_PRESS",
     "Developer red arm of the posted-click press check (never set otherwise): the first button-down a drill posts in the run "
     "is not posted, as a press Slate never took. A drill that waits for its button to read pressed (the mod-settings drills) "
@@ -145,6 +174,12 @@ CFG_FLAG(drill_press_open_loop, "drill_press_open_loop", "dev", false, "VOTVCOOP
     "Developer red arm of the posted-click press check (never set otherwise): the button-up is posted a tick after the "
     "button-down without waiting for the button to read pressed, as the drills did before the check. With "
     "drill_drop_first_press the lost press is then not seen and the drill must end INVALID.")
+CFG_ENUM(drill_disturb_click, "drill_disturb_click", "dev", "off", "off|capture|leave|move|deactivate", "VOTVCOOP_DRILL_DISTURB_CLICK",
+    "Probe of a drill's posted clicks (never set otherwise): between the button-down and the button-up of the run's first "
+    "click that a button was read to take, the game window lets go of the mouse (capture), or gets the message of a cursor "
+    "that left it (leave), of a hand's mouse move (move), or of an application no longer in front (deactivate). A drill that "
+    "still passes shows that this loses no click, as at the main menu for all four; a lost one gets the drill's own verdict "
+    "and a click_trace line.")
 CFG_ENUM(build_probe, "build_probe", "dev", "off", "off|on", "VOTVCOOP_BUILD_PROBE",
     "Probe (BOTH peers, the same value, the peers' folder VOTVCOOP_CAN_DIR absolute): the nail, the wall and the poster "
     "measured where the Blueprint dumps stop. The host, walked by the director to the level's wall, throws a brick, "

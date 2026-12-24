@@ -14,9 +14,9 @@
 #include "coop/game_build/game_build.h"    // the Join's game build
 #include "coop/config/config.h"           // persist a host-assigned name
 #include "coop/config/config_registry.h"  // the my-name default
-#include "coop/text/repertoire.h"
 #include "coop/text/utf8_codec.h"
 #include "coop/session/session_manager.h"
+#include "coop/moderation/mute.h"
 #include "coop/moderation/seen_players.h"
 
 #include "coop/element/player.h"
@@ -277,8 +277,8 @@ void MaybeSendJoinToSlot(net::Session& session, int slot,
     }
     if (!joinPayloadBuilt) {
         BuildJoinPayload(selfEidProbe, joinPayload);
-        UE_LOGI("handshake: Join to slot %d asks for '%ls' (%zu bytes)",
-                slot, RequestedNickname().c_str(), static_cast<size_t>(joinPayload[4]));
+        UE_LOGI("handshake: Join to slot %d asks for '%s' (%zu bytes)",
+                slot, ue_wrap::log::Name(RequestedNickname()).c_str(), static_cast<size_t>(joinPayload[4]));
         joinPayloadBuilt = true;
     }
     if (session.SendReliableToSlot(slot, net::ReliableKind::Join,
@@ -410,6 +410,8 @@ bool HandleJoinMessage(net::Session& session,
         const std::string proved = session.ProvedGuidForSlot(senderSlot);
         if (IsValidGuid(proved)) {
             coop::roster_ledger::SetGuid(senderSlot, proved);
+            // A mute kept from before is on the row before the roster goes out.
+            coop::moderation::mute::ConformSlot(senderSlot);
         } else {
             // Unreachable on the admission path (a seat is spent only after a verified proof); if
             // it fires, the exchange changed shape and this peer's stored inventory would read as a
@@ -434,10 +436,15 @@ bool HandleJoinMessage(net::Session& session,
     // The prefs flags follow the skin; absent, the defaults (visible) stand.
     if (skinFieldLen > 0 && nickFieldLen + skinFieldLen < nickRemaining) {
         const uint8_t prefsFlags = nickStart[nickFieldLen + skinFieldLen];
-        StorePrefsFlagsForSlot(senderSlot, prefsFlags);
-        // The player's own say over the server list showing their name, for the host's announce (announce_facts).
-        if (session.role() == net::Role::Host)
+        if (session.role() == net::Role::Host) {
+            // A client's ask: what is drawn is the host's to decide, before the roster goes out.
+            coop::nameplate::StoreAskedForSlot(senderSlot, (prefsFlags & kPrefNameplateVisible) != 0);
+            ConformPlate(session, senderSlot);
+            // The player's own say over the server list showing their name, for the host's announce (announce_facts).
             coop::roster_ledger::SetShowName(senderSlot, coop::net::announce_facts::SelfHideRed() || (prefsFlags & kPrefHideName) == 0);
+        } else {
+            StorePrefsFlagsForSlot(senderSlot, prefsFlags);
+        }
         // The nick colour follows the flags byte.
         const size_t colorOff = nickFieldLen + skinFieldLen + 1;
         if (colorOff < nickRemaining)
@@ -504,9 +511,13 @@ bool HandleJoinMessage(net::Session& session,
         if (written >= 0) {
             coop::hint_feed::Style st;
             st.keep = coop::hint_feed::Keep::Transient;
-            coop::hint_feed::Say(std::string(line), coop::hint_feed::Kind::Presence, st);
+            coop::hint_feed::Say(std::string(line),
+                                 session.role() == net::Role::Client ? coop::hint_feed::Kind::Notice
+                                                                     : coop::hint_feed::Kind::Connecting,
+                                 st);
         }
-        UE_LOGI("player_handshake: slot %d connect line shown ('%ls')", senderSlot, nick.c_str());
+        UE_LOGI("player_handshake: slot %d connect line shown ('%s')", senderSlot,
+                ue_wrap::log::Name(nick).c_str());
     }
     // On the host this Join came from a client: the two-way roster broadcast (MTA's initial data
     // stream) tells every client about the joiner and the joiner about every client. The eid guard is
@@ -553,7 +564,7 @@ void AnnouncePeerSpawned(net::Role role, int slot) {
     // gates the call on IsSlotWorldReady, so a pre-world menu pose cannot spawn the puppet early;
     // in that order OnClientWorldReady announces instead.
     if (role == net::Role::Client && slot == 0) {
-        // The self-join line, delayed 5 s: our own loading screen still covers the world at the
+        // The self-join line, delayed 5 s: our own join cover still covers the world at the
         // spawn moment. Transient.
         const std::string hostUtf8 = coop::chat_feed::ToUtf8(NicknameForSlot(0));
         char line[256];
@@ -561,7 +572,7 @@ void AnnouncePeerSpawned(net::Role role, int slot) {
             coop::hint_feed::Style st;
             st.delayMs = 5000;
             st.keep = coop::hint_feed::Keep::Transient;
-            coop::hint_feed::Say(std::string(line), coop::hint_feed::Kind::Presence, st);
+            coop::hint_feed::Say(std::string(line), coop::hint_feed::Kind::Notice, st);
         }
         return;
     }

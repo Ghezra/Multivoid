@@ -1,7 +1,5 @@
 #include "harness/screenshot.h"
 
-#include "coop/input/input_owner.h"
-#include "coop/session/shutdown.h"
 #include "ue_wrap/core/log.h"
 #include "ue_wrap/core/paths.h"
 
@@ -16,11 +14,12 @@
 namespace harness::screenshot {
 namespace {
 
-std::atomic<bool> g_running{false};
+constexpr const wchar_t* kFolder = L"coop-screenshots";
 
-// GDI+ must be initialized once per process before any Bitmap/encoder use.
-// Both Capture() (programmatic, any thread) and the F12 watcher rely on it, so
-// init lazily exactly once instead of only on the watcher thread.
+std::atomic<bool> g_shooting{false};   // the key's picture is being taken
+
+// GDI+ must be initialized once per process before any Bitmap/encoder use. Captures run on any thread, so it is done
+// lazily, exactly once.
 std::once_flag g_gdiOnce;
 void EnsureGdiPlus() {
     std::call_once(g_gdiOnce, [] {
@@ -63,11 +62,9 @@ bool GetEncoderClsid(const wchar_t* mime, CLSID* out) {
     return false;
 }
 
-// Capture the client area to a PNG via PrintWindow (PW_RENDERFULLCONTENT, no focus theft). Works
-// for flat UMG/UI (e.g. the OMEGA screen). NOTE: VOTV's 3D gameplay is a hardware DX swapchain that
-// GDI cannot read from inside the game's own process -> a black frame. For autonomous GAMEPLAY
-// verification use the external window capture (a separate process: PrintWindow with a screen
-// BitBlt fallback grabs the composited frame). This in-process path is a UI-capture dev aid only.
+// Capture the client area to a PNG via PrintWindow, with no focus theft. PW_RENDERFULLCONTENT takes the composited frame, the
+// 3D world included; PW_CLIENTONLY leaves out the title bar and the frame, which would push the last rows and columns of the
+// game off a bitmap of the client's size.
 bool CapturePng(HWND hwnd, const std::wstring& path) {
     RECT rc{};
     if (!::GetClientRect(hwnd, &rc)) return false;
@@ -79,7 +76,7 @@ bool CapturePng(HWND hwnd, const std::wstring& path) {
     HBITMAP bmp = ::CreateCompatibleBitmap(hdcWin, w, h);
     HGDIOBJ old = ::SelectObject(hdcMem, bmp);
 
-    const bool haveFrame = ::PrintWindow(hwnd, hdcMem, 2 /*PW_RENDERFULLCONTENT*/) != 0;
+    const bool haveFrame = ::PrintWindow(hwnd, hdcMem, 1 | 2 /*PW_CLIENTONLY | PW_RENDERFULLCONTENT*/) != 0;
 
     bool ok = false;
     if (haveFrame) {
@@ -97,30 +94,11 @@ bool CapturePng(HWND hwnd, const std::wstring& path) {
     return ok;
 }
 
-DWORD WINAPI WatcherThread(LPVOID) {
-    bool prevDown = false;
-    while (g_running.load(std::memory_order_relaxed) && !coop::shutdown::IsShuttingDown()) {
-        // GetAsyncKeyState reads the keyboard whichever program has it, so the capture waits for the
-        // game window to be in front; the edge still tracks the key while it is not, so returning to
-        // the game with F12 held fires nothing. IsForeground is one live Win32 call and safe off the
-        // game thread.
-        const bool down = (::GetAsyncKeyState(VK_F12) & 0x8000) != 0;
-        if (down && !prevDown && coop::input::input_owner::IsForeground()) Capture(L"f12");
-        prevDown = down;
-        ::Sleep(40);
-    }
-    return 0;
-}
-
-}  // namespace
-
-namespace {
-
 // The capture both entry points share: the file `fileName` in coop-screenshots/, beside the game exe
 // (the install-dir anchor).
 bool CaptureTo(const wchar_t* label, const std::wstring& fileName) {
     EnsureGdiPlus();
-    const std::wstring dir = ue_wrap::paths::ExeDir() + L"\\coop-screenshots";
+    const std::wstring dir = ue_wrap::paths::ExeDir() + L"\\" + kFolder;
     ::CreateDirectoryW(dir.c_str(), nullptr);
 
     HWND h = FindGameWindow();
@@ -132,32 +110,80 @@ bool CaptureTo(const wchar_t* label, const std::wstring& fileName) {
     return ok;
 }
 
-}  // namespace
-
-bool Capture(const wchar_t* label) {
+std::wstring TimedName(const wchar_t* label) {
     SYSTEMTIME t{};
     ::GetLocalTime(&t);
     wchar_t name[96] = {};
-    swprintf(name, 96, L"coop-%04d%02d%02d-%02d%02d%02d-%ls.png",
-             t.wYear, t.wMonth, t.wDay, t.wHour, t.wMinute, t.wSecond,
+    swprintf(name, 96, L"coop-%04d%02d%02d-%02d%02d%02d-%03d-%ls.png",
+             t.wYear, t.wMonth, t.wDay, t.wHour, t.wMinute, t.wSecond, t.wMilliseconds,
              (label && *label) ? label : L"shot");
-    return CaptureTo(label, name);
+    return name;
+}
+
+using Done = void (*)(bool ok, const std::wstring& file);
+
+DWORD WINAPI ShotThread(LPVOID param) {
+    const Done done = reinterpret_cast<Done>(param);
+    const std::wstring name = TimedName(L"key");
+    const bool ok = CaptureTo(L"key", name);
+    g_shooting.store(false, std::memory_order_release);
+    done(ok, std::wstring(kFolder) + L"\\" + name);
+    return 0;
+}
+
+}  // namespace
+
+bool Capture(const wchar_t* label) { return CaptureTo(label, TimedName(label)); }
+
+bool CaptureInBackground(void (*done)(bool ok, const std::wstring& file)) {
+    if (g_shooting.exchange(true, std::memory_order_acq_rel)) return false;
+    if (HANDLE t = ::CreateThread(nullptr, 0, &ShotThread, reinterpret_cast<LPVOID>(done), 0, nullptr)) {
+        ::CloseHandle(t);
+        return true;
+    }
+    g_shooting.store(false, std::memory_order_release);
+    UE_LOGE("screenshot: the picture's thread did not start");
+    return false;
+}
+
+bool Exists(const std::wstring& file) {
+    return ::GetFileAttributesW((ue_wrap::paths::ExeDir() + L"\\" + file).c_str()) != INVALID_FILE_ATTRIBUTES;
+}
+
+bool CapturePixels(std::vector<uint32_t>& pixels, int& width, int& height) {
+    HWND const hwnd = FindGameWindow();
+    RECT rc{};
+    if (!hwnd || !::GetClientRect(hwnd, &rc)) return false;
+    width = rc.right - rc.left;
+    height = rc.bottom - rc.top;
+    if (width <= 0 || height <= 0) return false;
+
+    HDC const hdcWin = ::GetDC(hwnd);
+    HDC const hdcMem = ::CreateCompatibleDC(hdcWin);
+    HBITMAP const bmp = ::CreateCompatibleBitmap(hdcWin, width, height);
+    HGDIOBJ const old = ::SelectObject(hdcMem, bmp);
+    const bool haveFrame = ::PrintWindow(hwnd, hdcMem, 1 | 2 /*PW_CLIENTONLY | PW_RENDERFULLCONTENT*/) != 0;
+    ::SelectObject(hdcMem, old);      // GetDIBits takes a bitmap no context holds
+
+    BITMAPINFO info{};
+    info.bmiHeader.biSize = sizeof(info.bmiHeader);
+    info.bmiHeader.biWidth = width;
+    info.bmiHeader.biHeight = -height;          // top row first
+    info.bmiHeader.biPlanes = 1;
+    info.bmiHeader.biBitCount = 32;
+    info.bmiHeader.biCompression = BI_RGB;
+    pixels.resize(static_cast<size_t>(width) * height);
+    const bool ok = haveFrame && ::GetDIBits(hdcMem, bmp, 0, height, pixels.data(), &info, DIB_RGB_COLORS) == height;
+
+    ::DeleteObject(bmp);
+    ::DeleteDC(hdcMem);
+    ::ReleaseDC(hwnd, hdcWin);
+    return ok;
 }
 
 bool CaptureNamed(const wchar_t* fileName) {
     if (!fileName || !*fileName) return false;
     return CaptureTo(fileName, fileName);
-}
-
-void StartHotkeyWatcher() {
-    if (g_running.exchange(true)) return;  // already running
-    if (HANDLE t = ::CreateThread(nullptr, 0, WatcherThread, nullptr, 0, nullptr)) {
-        ::CloseHandle(t);
-        UE_LOGI("screenshot: F12 hotkey watcher started (saves to coop-screenshots/)");
-    } else {
-        g_running.store(false);
-        UE_LOGE("screenshot: failed to start F12 watcher thread");
-    }
 }
 
 }  // namespace harness::screenshot

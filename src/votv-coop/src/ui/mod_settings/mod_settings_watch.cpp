@@ -1,9 +1,10 @@
 // ui/mod_settings/mod_settings_watch.cpp -- the process-event observers that follow the game's Settings button, the mod's rows and
-// the game's Apply, Back and Reset buttons, and the frame-tail hook that registers them. See ui/mod_settings/mod_settings.h.
+// the game's Apply, Back and Reset buttons, and the frame-tail hook that registers them and reads the meter rows. See
+// ui/mod_settings/mod_settings.h.
 //
 // Every handler below is the target of a widget delegate, which the engine dispatches through ProcessEvent: the always-on detour
 // calls a post observer after the Blueprint body, so the script gate is never held for the settings section (a hold taxes every
-// Blueprint call of every player, in a session or not). The Binds screen's voice rows are the one exception, and have their own
+// Blueprint call of every player, in a session or not). The Binds screen's key rows are the one exception, and have their own
 // hold (mod_settings_binds_gate): its button and Back are observed here, as these are. Every callback runs on the game thread, so
 // the section, the stage and the events are touched with no lock.
 
@@ -13,6 +14,7 @@
 #include "mod_settings_nameplates.h"
 #include "mod_settings_profile.h"
 
+#include "ui/mod_settings/mod_settings_calls.h"
 #include "ui/native_screen.h"
 #include "ue_wrap/core/field_io.h"
 #include "ue_wrap/core/game_thread.h"
@@ -48,6 +50,11 @@ UE_FACT_FN(kMsBindsExit, "mod_settings", L"ui_keybinds_C",
            L"BndEvt__button_exit_K2Node_ComponentBoundEvent_0_OnButtonClickedEvent__DelegateSignature", Declared);
 UE_FACT_FN(kMsBindsReset, "mod_settings", L"ui_keybinds_C",
            L"BndEvt__ui_keybinds_button_reset_K2Node_ComponentBoundEvent_1_OnButtonClickedEvent__DelegateSignature", Declared);
+UE_FACT_FN(kMsSearch, "mod_settings", L"ui_settings_C",
+           L"BndEvt__ui_settings_textbox_search_K2Node_ComponentBoundEvent_15_OnEditableTextBoxChangedEvent__DelegateSignature",
+           Declared);
+UE_FACT_FN(kMsHideAll, "mod_settings", L"ui_settings_C",
+           L"BndEvt__ui_settings_Button_93_K2Node_ComponentBoundEvent_16_OnButtonClickedEvent__DelegateSignature", Declared);
 UE_FACT_FN(kMsCheck, "mod_settings", L"uicomp_settingsSlot_C",
            L"BndEvt__CheckBox_vres_K2Node_ComponentBoundEvent_1_OnCheckBoxComponentStateChanged__DelegateSignature", Declared);
 UE_FACT_FN(kMsFloatSlider, "mod_settings", L"uicomp_settingsSlot_C",
@@ -101,6 +108,8 @@ int32_t g_selectionOff = -1;
 void OnOpenPost(void* self, void* /*function*/, void* /*params*/) {
     binds::OnSettingsMoved("the Settings button was pressed");
     ++Ev().startSeq;
+    // The rows that depend on the session follow the config's events from the first press on (a second call is a no-op).
+    SubscribeStates();
     void* screen = self ? NS::DonorField(self, L"umg_settings") : nullptr;
     if (!screen) {
         UE_LOGW("%s: the menu %p that opened Settings holds no umg_settings: no sections", kTag, self);
@@ -170,6 +179,16 @@ void OnBindsResetPost(void* /*self*/, void* /*function*/, void* /*params*/) { bi
 void OnResetPost(void* self, void* /*function*/, void* /*params*/) {
     if (Sec().settings.Is(self)) OnReset();
 }
+// The game's search box changed, or its Hide all was pressed: the game's handler has run on its own areas and rows. Our rows are
+// NOT in the screen's `searchElements`, on purpose: the game walks that array for its "I'm feeling lucky" button and calls
+// triggerRandom on every element of it, so rows of ours in it would be given random values (online services, your address,
+// cheats for players). Ours are filtered here with the game's own test instead, in the one state pass.
+void OnSearchPost(void* self, void* /*function*/, void* /*params*/) {
+    if (Sec().settings.Is(self)) OnSearchChanged();
+}
+void OnHideAllPost(void* self, void* /*function*/, void* /*params*/) {
+    if (Sec().settings.Is(self)) OnHideAll();
+}
 
 // One observer: Pending until its class is loaded and the registration is made, then Live, or Dead for good.
 enum class State : uint8_t { Pending, Live, Dead };
@@ -189,6 +208,8 @@ W g_w[] = {
     {kMsBinds,       "ui_settings_C.button_binds",          &OnBindsPost},
     {kMsBindsExit,   "ui_keybinds_C.button_exit",           &OnBindsExitPost},
     {kMsBindsReset,  "ui_keybinds_C.button_reset",          &OnBindsResetPost},
+    {kMsSearch,      "ui_settings_C.textbox_search",        &OnSearchPost},
+    {kMsHideAll,     "ui_settings_C.Button_93",             &OnHideAllPost},
     {kMsCheck,       "uicomp_settingsSlot_C.checkbox",      &OnRowPost},
     {kMsFloatSlider, "uicomp_settingsSlot_C.float slider",  &OnRowPost},
     {kMsCombo,       "uicomp_settingsSlot_C.combo",         &OnComboPost},
@@ -273,6 +294,22 @@ void TryInstall() {
     if (!pending) g_installed = true;
 }
 
+// A meter's reading is announced by nobody (the microphone's level is written by the capture thread), so it is read on a
+// clock, while the settings screen is up and neither the row's rule nor the search hides the row.
+constexpr int64_t kMeterEveryMs = 50;
+int64_t g_nextMeterMs = 0;
+
+void FollowMeters() {
+    if (!profile::ScreenUp()) return;
+    const int64_t now = NowMs();
+    if (now < g_nextMeterMs) return;
+    g_nextMeterMs = now + kMeterEveryMs;
+    size_t n = 0;
+    const Entry* entries = Entries(n);
+    for (size_t i = 0; i < n; ++i)
+        if (entries[i].kind == Kind::Meter && RowStands(i)) FillMeter(i, false);
+}
+
 }  // namespace
 
 const char* BindsObserverMissing() {
@@ -287,12 +324,43 @@ const char* BindsObserverMissing() {
 
 bool PressSettings(void* menu) { return ue_wrap::engine::CallBoundEvent(menu, detail::kMsOpen.Name()); }
 
+void OnLanguageChanged() {
+    if (Built()) {
+        detail::Relabel();
+        detail::ForgetApplied();   // the head lines are written again by the pass
+        detail::ApplyStates();
+    }
+    detail::binds::Relabel();
+}
+
 void OnFrameTail() {
     if (!detail::g_installed) detail::TryInstall();
+    detail::FollowMeters();
 }
 
 void OnSectionsBuilt(Observer fn) { detail::g_built.Add(fn); }
 void OnSettingsLeft(Observer fn) { detail::g_left.Add(fn); }
+
+bool DevSetSearch(const wchar_t* text) {
+    void* const screen = Screen();
+    void* const box = screen ? ui::native_screen::DonorField(screen, L"textbox_search") : nullptr;
+    return box && calls::SetText(box, L"EditableTextBox", L"SetText", L"InText", text) &&  // deslop: allow raw-string -- the drill's typed query, never shown by us
+           calls::SetText(screen, L"ui_settings_C", detail::kMsSearch.Name(), L"Text", text);   // deslop: allow raw-string -- the same query, handed to the handler that takes it
+}
+
+bool DevPressReset() {
+    void* const screen = Screen();
+    return screen && ue_wrap::engine::CallBoundEvent(screen, detail::kMsReset.Name());
+}
+
+// The lucky button has no fact row of ours: its stub is found by its widget's name, once.
+bool DevPressLucky() {
+    void* const screen = Screen();
+    if (!screen) return false;
+    const ue_wrap::engine::BoundEventStub stub =
+        ue_wrap::engine::FindBoundEventStub(screen, L"BndEvt__ui_settings_button_lucky", L"OnButtonClickedEvent");
+    return stub.matches == 1 && ue_wrap::engine::CallBoundEvent(screen, stub.name.c_str());
+}
 
 bool DevPressBack() {
     void* const screen = Screen();

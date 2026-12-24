@@ -2,7 +2,9 @@
 
 #include "coop/interactables/atv_spawn_ask.h"
 
-#include "coop/cheats/cheat_request.h"  // SenderMayCheat, ReadClientRights
+#include "coop/cheats/cheat_rights.h"   // SenderMayUseMenu
+#include "coop/cheats/menu_click.h"     // the row the menu takes, and whether it is a vehicle
+#include "coop/cheats/world_cheats.h"   // the refusal's log says when the switch is why
 #include "coop/config/config.h"
 #include "coop/config/config_registry.h"
 #include "coop/net/intent_bucket.h"
@@ -13,6 +15,7 @@
 #include "coop/player/players_registry.h"
 #include "coop/player/remote_player.h"
 #include "coop/requester_feedback/requester_feedback.h"  // a refusal's hint goes to the asker
+#include "coop/session/local_grants.h"
 #include "coop/session/net_pump.h"  // HasAnnouncedWorldReady
 #include "coop/text/utf8_codec.h"
 #include "l10n/l10n.h"
@@ -89,12 +92,12 @@ const char* WhyRefusedHere(const N::AtvSpawnAskPayload& p, char* detail, size_t 
         std::snprintf(detail, detailCap, "this client has not announced its world ready");
         return l10n::T("Not ready to place this yet.");
     }
-    const coop::cheats::ClientRights rights = coop::cheats::ReadClientRights();
-    if (!CheatMirrorOff() && !rights.Open()) {
+    // The ATV is what the Sandbox menu makes, so the menu's right judges it here and on the host; outside a Sandbox
+    // world that right is the cheats right (coop/permissions/grants_core).
+    if (!CheatMirrorOff() && !coop::session::local_grants::Has(coop::permissions::grants::Projected::SandboxMenu)) {
         ++g_refusedHereCheat;
-        std::snprintf(detail, detailCap, "the host's setting is %s, this player's right is %s",
-                      rights.hostAllows ? "on" : "off", rights.mine ? "granted" : "withheld");
-        return l10n::T("The host has not allowed cheats.");
+        std::snprintf(detail, detailCap, "the host has not given this player the Sandbox menu");
+        return l10n::T("The host has not given you the Sandbox menu.");
     }
     ue_wrap::FVector at{};
     void* const body = coop::players::Registry::Get().Local();
@@ -150,31 +153,29 @@ sg::Verdict OnMenuSpawn(const sg::Call& c) {
     // its menu ATV. A client not yet connected is judged below, once the row is known to be an ATV.
     if (!g_session || !g_session->running() || g_session->role() != N::Role::Client || !c.object || !c.locals || !c.function)
         return sg::Verdict::Run;
-    // The verb's frame: the row it spawns and the transform it spawns at. Resolved again when a world reload has made
-    // the function a new object.
+    // The verb's frame: the row it spawns (menu_click) and the transform it spawns at. The offset is resolved again when a
+    // world reload has made the function a new object.
     static void* sFn = nullptr;
-    static int32_t sPropOff = -1, sXformOff = -1;
+    static int32_t sXformOff = -1;
     static bool sSaidNoFrame = false;
     if (c.function != sFn) {
         sFn = c.function;
-        sPropOff = R::FindParamOffset(c.function, L"prop");
         sXformOff = R::FindParamOffset(c.function, L"InputPin");
     }
-    if (sPropOff < 0 || sXformOff < 0) {
+    R::FName prop{};
+    if (!coop::cheats::menu_click::Row(c, prop)) return sg::Verdict::Run;
+    if (sXformOff < 0) {
         if (!sSaidNoFrame) {
             sSaidNoFrame = true;
-            UE_LOGW("atv_spawn_ask: the spawn verb's prop or transform parameter is not found -- a spawn-menu ATV on this "
-                    "client stays its own (said once)");
+            UE_LOGW("atv_spawn_ask: the spawn verb's transform parameter is not found -- a spawn-menu ATV on this client "
+                    "stays its own (said once)");
         }
         return sg::Verdict::Run;
     }
-    const R::FName prop = *reinterpret_cast<const R::FName*>(c.locals + sPropOff);
-    ue_wrap::votv_lib::PropObject obj;
-    if (!ue_wrap::votv_lib::PropToObject(prop, c.object, obj) || !obj.objectClass) return sg::Verdict::Run;
-    void* atvCls = ue_wrap::object_index::ClassByName(L"ATV_C");
-    if (!atvCls || !R::IsDescendantOfAny(obj.objectClass, &atvCls, 1)) return sg::Verdict::Run;
-    // The witch broom (car1_witch_C) is an ATV's subclass: the ask names which, so the host makes the same one.
-    const uint8_t kind = R::NameEquals(R::NameOf(obj.objectClass), L"car1_witch_C") ? kWitch : kAtv;
+    const auto vehicle = coop::cheats::menu_click::VehicleOf(c, prop);
+    if (vehicle == coop::cheats::menu_click::Vehicle::None) return sg::Verdict::Run;
+    // The witch broom is an ATV's subclass: the ask names which, so the host makes the same one.
+    const uint8_t kind = vehicle == coop::cheats::menu_click::Vehicle::WitchBroom ? kWitch : kAtv;
 
     if (!g_session->connected()) {
         // No host to ask, and this client's own spawn would be the duplicate the ask exists to prevent.
@@ -220,10 +221,12 @@ void OnAsk(N::Session& session, const N::AtvSpawnAskPayload& p, int slot) {
     } else if (!g_bucket[slot].Take(kAskBudget, N::NowMs())) {
         why = "it asked under 3 s ago";
         hint = l10n::T("Wait a moment before placing another.");
-    } else if (!HostCheatCheckOff() && !coop::cheats::SenderMayCheat(session, static_cast<uint8_t>(slot))) {
+    } else if (!HostCheatCheckOff() && !coop::cheats::rights::SenderMayUseMenu(session, static_cast<uint8_t>(slot))) {
         ++g_refusedCheat;
-        why = "the host has not let it use cheats";
-        hint = l10n::T("The host has not allowed cheats.");
+        // With net.cheats off the right itself is false outside a Sandbox game (coop/permissions/grants_core).
+        why = coop::cheats::world_cheats::On() ? "the host has not given it the Sandbox menu"
+                                               : "cheats are off and the host has not given it the Sandbox menu";
+        hint = l10n::T("The host has not given you the Sandbox menu.");
     } else if (!Finite(p)) {
         why = "the place is not finite";
     } else if (!body || !E::TryGetActorLocation(body, at)) {

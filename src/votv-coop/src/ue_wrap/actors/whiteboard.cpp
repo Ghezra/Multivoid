@@ -43,8 +43,8 @@ Table g;
 struct Engine {
     void *begin = nullptr, *end = nullptr, *draw = nullptr, *toBytes = nullptr;
     void *krlCdo = nullptr, *leCdo = nullptr, *flush = nullptr, *createRt = nullptr;
-    void *toImage = nullptr, *drawTex = nullptr;
-    Params pBegin, pEnd, pDraw, pBytes, pCreate, pImage, pDrawTex;
+    void *toImage = nullptr, *drawTex = nullptr, *releaseRt = nullptr;
+    Params pBegin, pEnd, pDraw, pBytes, pCreate, pImage, pDrawTex, pRelease;
     bool resolved = false, failed = false, leDone = false;
     // LowEntry's pixel functions, resolved on first use (ResolvePixelFns): each one's parameter offsets, found by property class.
     struct PixelFn {
@@ -99,12 +99,14 @@ bool ResolveEngine() {
     e.end = R::FindFunction(krl, L"EndDrawCanvasToRenderTarget");
     e.flush = R::FindFunction(krl, L"FlushRenderingCommands");
     e.createRt = R::FindFunction(krl, L"CreateRenderTarget2D");
+    e.releaseRt = R::FindFunction(krl, L"ReleaseRenderTarget2D");
     e.draw = R::FindFunction(canvas, L"K2_DrawMaterialTriangle");
     e.drawTex = R::FindFunction(canvas, L"K2_DrawTexture");
     if (e.begin) e.pBegin = R::FunctionParams(e.begin);
     if (e.end) e.pEnd = R::FunctionParams(e.end);
     if (e.draw) e.pDraw = R::FunctionParams(e.draw);
     if (e.createRt) e.pCreate = R::FunctionParams(e.createRt);
+    if (e.releaseRt) e.pRelease = R::FunctionParams(e.releaseRt);
     if (e.drawTex) e.pDrawTex = R::FunctionParams(e.drawTex);
     if (!(e.krlCdo && e.begin && e.end && e.draw && Enough(e.pBegin, 5) && Enough(e.pEnd, 2) && Enough(e.pDraw, 2))) {
         e.failed = true;
@@ -244,6 +246,36 @@ void Why(const char** why, const char* text) {
     if (why) *why = text;
 }
 
+// One K2_DrawTexture on an open canvas, with the arguments of the game's own picture draws (prop_paper_drawable,
+// d_window): the whole of `texture` (null: the engine's white) over `width` x `height` from the origin, no rotation.
+bool PutTile(const Canvas& canvas, void* texture, int32_t width, int32_t height, const FLinearColor& color, Blend blend) {
+    const float origin[2] = {0.f, 0.f};
+    const float size[2] = {static_cast<float>(width), static_cast<float>(height)};
+    const float unit[2] = {1.f, 1.f};
+    const uint8_t blendByte = static_cast<uint8_t>(blend);
+    const float rotation = 0.f;
+    const float pivot[2] = {0.5f, 0.5f};
+    ParamFrame f(e.drawTex);
+    return f.valid() && Put(f, e.pDrawTex, 0, &texture, sizeof(texture)) && Put(f, e.pDrawTex, 1, origin, sizeof(origin)) &&
+           Put(f, e.pDrawTex, 2, size, sizeof(size)) && Put(f, e.pDrawTex, 3, origin, sizeof(origin)) &&
+           Put(f, e.pDrawTex, 4, unit, sizeof(unit)) && Put(f, e.pDrawTex, 5, &color, sizeof(color)) &&
+           Put(f, e.pDrawTex, 6, &blendByte, 1) && Put(f, e.pDrawTex, 7, &rotation, sizeof(rotation)) &&
+           Put(f, e.pDrawTex, 8, pivot, sizeof(pivot)) && Call(canvas.canvas, f);
+}
+
+// The picture over the whole of `rt` in `color` and, when given, `add` added over that, in one canvas.
+DrawResult DrawInOneCanvas(void* worldContext, void* rt, void* texture, int32_t width, int32_t height, Blend blend,
+                           const FLinearColor& color, const FLinearColor* add) {
+    if (!ResolveEngine() || !e.drawTex || !Enough(e.pDrawTex, 9) || !worldContext || !R::IsLive(worldContext) || !rt || !texture)
+        return DrawResult::Unavailable;
+    Canvas canvas;
+    if (!BeginCanvasOn(worldContext, rt, canvas)) return DrawResult::NoCanvas;
+    const bool drawn = PutTile(canvas, texture, width, height, color, blend) &&
+                       (!add || PutTile(canvas, nullptr, width, height, *add, Blend::Additive));
+    EndCanvas(worldContext, canvas);  // the canvas opened is always closed
+    return drawn ? DrawResult::Drawn : DrawResult::DrawFailed;
+}
+
 }  // namespace
 
 void* SurfaceOf(void* prop) {
@@ -361,6 +393,19 @@ void* CreateTarget(void* worldContext, int32_t width, int32_t height) {
     return rt && R::IsLive(rt) ? rt : nullptr;
 }
 
+bool ReleaseTarget(void* rt) {
+    if (!ResolveEngine() || !e.releaseRt || !rt || !R::IsLive(rt)) return false;
+    ParamFrame f(e.releaseRt);
+    return f.valid() && Put(f, e.pRelease, 0, &rt, sizeof(rt)) && Call(e.krlCdo, f);
+}
+
+bool ResolveCalls() {
+    R::FindClass(L"Texture2D");  // TextureSize's classes: a found class is kept
+    R::FindClass(L"Texture");
+    R::FindClass(L"TextureRenderTarget2D");
+    return ResolveEngine();
+}
+
 bool DrawTris(const Canvas& canvas, void* material, const ue_wrap::field_io::TArrayView& tris) {
     if (!canvas.canvas || !R::IsLive(canvas.canvas)) return false;
     ParamFrame f(e.draw);
@@ -398,6 +443,20 @@ bool ReadTargetPixels(void* rt, std::vector<uint8_t>& out, int32_t& width, int32
     if (out.empty()) return Why(why, "TextureRenderTarget2DToPixels returned no pixels"), false;
     width = size[0];
     height = size[1];
+    return true;
+}
+
+bool ReadTargetPixel(void* worldContext, void* rt, int32_t x, int32_t y, Pixel& out) {
+    static_assert(sizeof(Pixel) == 4, "FColor");
+    if (!ResolveEngine() || !worldContext || !rt || !R::IsLive(rt)) return false;
+    void* const krl = R::FindClass(L"KismetRenderingLibrary");
+    void* const fn = krl ? R::FindFunction(krl, L"ReadRenderTargetPixel") : nullptr;
+    if (!fn) return false;
+    ParamFrame f(fn);
+    if (!f.valid() || !f.Set(L"WorldContextObject", worldContext) || !f.Set(L"TextureRenderTarget", rt) || !f.Set(L"X", x) ||
+        !f.Set(L"Y", y) || !Call(e.krlCdo, f))
+        return false;
+    out = f.Get<Pixel>(L"ReturnValue");
     return true;
 }
 
@@ -532,15 +591,15 @@ bool DrawTintedTexture(void* worldContext, void* rt, void* texture, int32_t widt
 }
 
 DrawResult DrawTexture(void* worldContext, void* rt, void* texture, int32_t width, int32_t height, Blend blend) {
-    if (!ResolveEngine() || !e.drawTex || !Enough(e.pDrawTex, 9) || !worldContext || !R::IsLive(worldContext) || !rt || !texture)
-        return DrawResult::Unavailable;
-    Canvas canvas;
-    if (!BeginCanvasOn(worldContext, rt, canvas)) return DrawResult::NoCanvas;
-    const float white[4] = {1.f, 1.f, 1.f, 1.f};
-    ParamFrame f(e.drawTex);
-    const bool drawn = DrawQuad(f, canvas.canvas, texture, width, height, blend, white);
-    EndCanvas(worldContext, canvas);  // the canvas opened is always closed
-    return drawn ? DrawResult::Drawn : DrawResult::DrawFailed;
+    // The blend is the caller's: the paper's own redraw of its saved picture is Masked (1); Opaque (0) takes the
+    // picture's pixels as they are.
+    return DrawInOneCanvas(worldContext, rt, texture, width, height, blend, {1.f, 1.f, 1.f, 1.f}, nullptr);
+}
+
+DrawResult DrawTextureTinted(void* worldContext, void* rt, void* texture, int32_t width, int32_t height, const FLinearColor& keep,
+                             const FLinearColor& add) {
+    // Opaque keeps the picture's alpha, which a cut-out material reads; the additive draw changes its colour alone.
+    return DrawInOneCanvas(worldContext, rt, texture, width, height, Blend::Opaque, keep, &add);
 }
 
 DrawResult DrawImage(void* surface, const uint8_t* bytes, size_t len, int32_t width, int32_t height) {
@@ -568,9 +627,24 @@ bool TextureSize(void* texture, int32_t& width, int32_t& height) {
         bool isFloat;   // UTexture's GetSurfaceWidth and GetSurfaceHeight answer a float
     };
     static const Pair kPairs[] = {{L"Blueprint_GetSizeX", L"Blueprint_GetSizeY", false}, {L"GetSurfaceWidth", L"GetSurfaceHeight", true}};
+    void* const own = R::ClassOf(texture);
+    // A render target has no size function: it says its size in its own SizeX and SizeY properties.
+    void* targetClass = R::FindClass(L"TextureRenderTarget2D");
+    if (targetClass && R::IsDescendantOfAny(own, &targetClass, 1)) {
+        static int32_t offX = -1, offY = -1;  // an engine class: its layout holds for the process
+        if (offX < 0) offX = R::FindPropertyOffset(targetClass, L"SizeX");
+        if (offY < 0) offY = R::FindPropertyOffset(targetClass, L"SizeY");
+        int32_t x = 0, y = 0;
+        if (!ReadField(texture, offX, x) || !ReadField(texture, offY, y) || x < 1 || y < 1) return false;
+        width = x;
+        height = y;
+        return true;
+    }
     for (const wchar_t* className : {L"Texture2D", L"Texture"}) {
         void* const cls = R::FindClass(className);
-        if (!cls) continue;
+        // A class's functions run only on its own kind: a render target is no Texture2D, and its native would read
+        // another object's memory.
+        if (!cls || !R::IsDescendantOfAny(own, &cls, 1)) continue;
         for (const Pair& p : kPairs) {
             void* const fx = R::FindFunction(cls, p.x);
             void* const fy = R::FindFunction(cls, p.y);

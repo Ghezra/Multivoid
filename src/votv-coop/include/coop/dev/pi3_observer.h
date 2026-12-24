@@ -22,9 +22,8 @@
 namespace coop::dev::pi3_observer {
 
 // Spawner: the contact only records (the module under test decides). Still: the contact also cancels the creature's
-// touch of this machine's own player, so a mirror never runs it on the real player. Reading: as Spawner, the first
-// own contact is the anchor, and only the cancel list cancels (the client arm's own-touch leg).
-enum class Mode : unsigned char { Spawner, Still, Reading };
+// touch of this machine's own player, so a mirror never runs it on the real player.
+enum class Mode : unsigned char { Spawner, Still };
 
 // One verb with at least one call in the arm. `firstMs` counts from the arm's anchor (the first contact; on a Still
 // peer the Arm call), negative for a verb that ran before any contact.

@@ -34,6 +34,9 @@ CFG_INT(stall_world_stream_at_pct, "stall_world_stream_at_pct", "dev", 0, 0, 99,
     "so this is a download that STOPS rather than a link that dies -- the shape a fixed transfer "
     "cap used to answer by booting a fresh world and finishing the join in it. The joiner's "
     "download budget now names it instead.")
+CFG_FLAG(hold_profile_blob, "hold_profile_blob", "dev", false, "VOTVCOOP_DEV_HOLD_PROFILE_BLOB",
+    "Host testing knob: never send a joiner its inventory. The joiner then waits for it before its world "
+    "load, up to that wait's 20 s bound; the join_abort drill's 'inventory' arm presses Cancel there.")
 CFG_ENUM(pause_quit_drill, "pause_quit_drill", "dev", "off", "off|client|host",
     "VOTVCOOP_PAUSE_QUIT_DRILL",
     "Developer: the named peer opens the pause menu and presses Main menu, as a player does, once it "
@@ -82,17 +85,37 @@ CFG_FLAG(rehost_rejoin, "rehost_rejoin", "dev", false, "VOTVCOOP_REHOST_REJOIN",
     "session and no join in flight, a file named multivoid-rejoin.trigger beside the game exe is "
     "deleted and net.peer:net.port dialed through Join by IP, once per file. The rig's "
     "host-restart arm drops it when the relaunched host is up.")
-CFG_ENUM(join_abort, "join_abort", "dev", "off", "off|download|world",
+CFG_ENUM(join_abort, "join_abort", "dev", "off", "off|download|world|inventory",
     "VOTVCOOP_JOIN_ABORT",
-    "Drill (CLIENT): press the loading screen's Cancel mid-join and prove the session-end seam tore "
-    "the coop state down. 'download' (window A, before the pawn): run with the host's "
+    "Drill (CLIENT): press the join cover's Cancel mid-join and prove the session-end seam tore "
+    "the coop state down. The client runs at the main menu with no net role, net.peer set and browser_autoopen "
+    "on, and the drill joins from the open browser. 'download' (window A, before the pawn): run with the host's "
     "stall_world_stream_at_pct so the transfer cannot finish, press once the world blob is streaming "
     "with this client's apply blob held, and judge no apply blob survived the abort -- else an aborted "
     "join's inventory bleeds into the next join. 'world' (window B, after world-ready): run with the "
     "host's hold_snapshot_sec, press after this client announced world-ready, judge the announce state "
     "is cleared and that the player left the host's world for the menu, where the browser opens, then "
-    "rejoin and pass at the second world-ready. [JOIN-ABORT] lines; download has no "
-    "rejoin leg (the host's stall hits every joiner).")
+    "rejoin and pass at the second world-ready. 'inventory' (window C, the wait for the inventory before "
+    "the world load): run with the host's hold_profile_blob; press Escape once the join is loading its world with "
+    "no inventory in, and pass when the session ended before that wait's bound with the player at the main "
+    "menu and the browser. Every arm ends on `rig: VERDICT join-abort`; download and inventory "
+    "have no rejoin leg (the host's knob hits every joiner).")
+CFG_ENUM(join_cover_drill, "join_cover_drill", "dev", "off", "off|on|red",
+    "VOTVCOOP_JOIN_COVER_DRILL",
+    "Drill (the joining peer): run at the main menu with no net role, net.peer set and browser_autoopen on. It joins "
+    "from the open browser and counts every presented frame until `rig: READY joined`: `rig: VERDICT join-cover` "
+    "says FAIL at the first one with no join cover standing (or a standing one off the viewport), else PASS once the "
+    "cover has lifted and the input is the game's again (then `join-cover: DONE on client`). 'red' does not rebuild the cover in a new world and must FAIL.")
+CFG_ENUM(join_resend_drill, "join_resend_drill", "dev", "off", "off|on|red",
+    "VOTVCOOP_JOIN_RESEND_DRILL",
+    "Drill (CLIENT): once in the game it announces world-ready again, so the host sends its world a second time, and posts "
+    "Escape on the cover that comes up. `rig: VERDICT join-resend` says PASS when the cover took the Escape while that "
+    "world was still arriving, went down, and left the player in the session. 'red' makes the cover's Cancel "
+    "do nothing there and must FAIL.")
+CFG_FLAG(join_abort_red, "join_abort_red", "dev", false, "VOTVCOOP_JOIN_ABORT_RED",
+    "Drill red (CLIENT, with join_abort=inventory or world). inventory: the wait for the inventory does not read the "
+    "abort word, so the Cancel is not heard and the drill must say FAIL at the wait's bound. world: the way out to the "
+    "menu gets no cover, so the drill must say FAIL on the uncovered frames.")
 CFG_FLAG(replay_gate_break, "replay_gate_break", "dev", false, "VOTVCOOP_DEV_REPLAY_GATE_BREAK",
     "Red arm: the joiner's world-ready probe opens without waiting for the save replay.")
 CFG_FLAG(replay_watch_break, "replay_watch_break", "dev", false, "VOTVCOOP_DEV_REPLAY_WATCH_BREAK",
@@ -118,6 +141,9 @@ CFG_STRING(new_game_rules, "new_game_rules", "dev", "", "VOTVCOOP_NEW_GAME_RULES
     "menu's toggles write them. A list of key=value separated by ';' over the game's rule names (a bool is "
     "0 or 1, an enum its ordinal, a float its number), e.g. enableLightsOut=1;difficulty=2. A rule the "
     "game does not have is logged and skipped. A world loaded from a save is never touched.")
+CFG_ENUM(new_game_mode, "new_game_mode", "dev", "story", "story|sandbox", "VOTVCOOP_NEW_GAME_MODE",
+    "Drill (any peer that boots a fresh New Game whose mode no caller names): sandbox starts that world in Sandbox "
+    "mode. It acts only with the dev master switch on. A world loaded from a save, and a join, keep their own mode.")
 CFG_FLAG(atv_adopt_break,"atv_adopt_break", "dev", false, "VOTVCOOP_DEV_ATV_ADOPT_BREAK",
     "Red arm: an announced ATV is never adopted from the world's own copy; a mirror is spawned beside it.")
 CFG_FLAG(atv_set_break, "atv_set_break", "dev", false, "VOTVCOOP_DEV_ATV_SET_BREAK",
@@ -134,7 +160,7 @@ CFG_FLAG(late_join_drill, "late_join_drill", "dev", false, "VOTVCOOP_LATE_JOIN_D
 
 CFG_FLAG(join_minimized_drill, "join_minimized_drill", "dev", false, "VOTVCOOP_JOIN_MINIMIZED_DRILL",
     "Drill (CLIENT): at boot the client minimizes its own game window, so the join runs with no frame ever "
-    "presented and no ImGui context. On the first tick after the join completed it says `rig: VERDICT "
-    "join-minimized FAIL` when the reconcile window is still up, INVALID when a frame was presented first. Else it "
-    "restores the window and says PASS once the first presented frame has lifted the join curtain (then prints "
-    "`join-minimized: DONE on client`), FAIL when that frame left the cover up. On a host it does nothing.")
+    "presented. On the first tick after the join completed it says `rig: VERDICT join-minimized FAIL` when the "
+    "reconcile window is still up, INVALID when a frame was presented first. Else it waits for the join's cover to "
+    "lift, restores the window and says PASS (then prints `join-minimized: DONE on client`). On a host it does "
+    "nothing.")

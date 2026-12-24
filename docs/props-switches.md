@@ -186,7 +186,7 @@ which loads the custom picture of that name; a held poster and a flag through `s
 
 ### How it works
 
-The name is a prop_act state family (`coop/object_content/kinds/custom_picture_names`: family `PictureName` 35, state kind 18, the piece's
+The name is a prop_act state family (`coop/custom_picture/custom_picture_names`: family `PictureName` 35, state kind 18, the piece's
 `filename` as 0 to 60 printable ASCII bytes). The picker's apply is watched by name on the four classes. A client's pick is refused
 where the apply enters, before its copy changes, and asked of the host as a family request: op 1 and the first 8 bytes of the id of
 a picture the host shows (the client lists it as `mv_<16 hex>`), or op 2 to clear; a picture of the client's own folder is never
@@ -203,10 +203,28 @@ every-peer scope): no record writes it but its owner, and the record the host aw
 name the host announced for that piece's list. The shape is MTA's: the server judges a client's change to a synced element and sends
 the authoritative value back when it refuses, and element data reaches a joiner with the entity.
 
+### The bytes [?]
+
+The host encodes the picture of each name its pieces show and announces {list, name, SHA-256, size} (`PictureId`). A client that
+does not hold that id asks for it by its hash through `coop/content_fetch` (`FileWant`; the module keeps at most four asks out over
+all kinds), when the player's custom content choice lets it download. The host answers from memory with a `File` bulk stream or a
+denial (`FileDeny`: the host does not give that file out, no longer keeps it, or could not send it). In one world no ask is sent twice while it has no answer; an
+ask that reaches the host before the end of a delivered stream is served after it, and a repeat of a file already sent waits for a token
+(eight at once, then one per 5 s). A stream that begins after downloads were switched off is refused, and the file is asked for
+again when they are on. Nothing goes from a client to the host. On the client the bytes pass the hash,
+the strict PNG walk, a side of 1 to 1024 and a bounded decode on the bulk worker. Bytes that fail are
+refused for the connection; a transfer that breaks is asked again after 30 s and refused the third time; 256 MB is the most asked
+of one host on one connection.
+
+A picture that passed is kept on this PC under its hash (`coop/content_store`, the `content` folder of the mod's data; the row
+`content.keep`, 1024 MB by default, bounds it, and Settings > Multiplayer: Custom content chooses it and deletes what is kept). A client that holds the file reads it instead of asking, for any host, with
+downloads on or off, whenever the kind may show; the bytes read pass the same hash and checks, and a read moves no number of
+the transfer line and nothing of the 256 MB. A kept file that is gone or damaged is asked for again. [?]
+
 ### Limits
 
-- Every player is taken to have the same custom picture files: only the name crosses, and a player who lacks the file sees
-  the piece blank.
+- A player who has not said yes to the host's custom content, or whose store of 32 pictures is full of pictures pieces show,
+  keeps the piece's own material [?].
 - A poster on a wall (`poster_C`) is a building piece: its picker is cancelled on a client by the building lane, and on
   0.9.0n its class reads `poster_c`, which the building family does not match, so its record does not reach the clients.
 - A rug laid on the floor (`rug_C`, `rug_c_C`) is no piece any lane carries yet, so its picture is not either.
@@ -218,5 +236,5 @@ director walks to the host's piece and picks the second picture's `mv_` entry as
 `prop_act_state_off` on the host), `ownpick` (a pick of the client's own file is refused here, the hint said and nothing asked), `cross` (a frame of each size, a held poster, a held rug and a flag each show on the client the texture its store holds for the host's announced id), `join` (the same for three pieces painted before the client joins), `deny` (the client's prompt left unanswered while the host stops keeping a picture, then answered: every ask ends; red `picture_drill_no_deny`), `policyoff` (no Want is sent and the class's default texture shows),
 `hostrefresh` (the host writes picture 0's file again and imports: the client's copy shows the texture of the new id) and `clientrefresh` (the client's own importAssets lists again a held picture that no piece shows), `hostile` (the host forges the one thing `picture_forge` names: an unasked stream, a wrong id, a 2048 px IHDR, an inflate bomb, a bad filter byte, 300 rows, 40 ids; the client says PASS at the refusal it meets),
 `forged` (a hand-sent ask for an announced picture on a frame 25 m away is refused for its reach and answered; red `prop_act_reach_off`), `record_client` (a record with a blank name sent to a copy the family has written does not blank it; red `fieldmask_client_keep_off`), `birth` (the host's player holds a named flag and drops it with the game's own verbs, and the client's copy of the new flag names the host's picture; reds `prop_act_born_off` and `prop_act_state_off` together) and
-`record` (a client's own record with another name leaves the host's; red `picture_claim_off`). Four client-side reds each disable one check: `picture_red_gate_off` (join), `picture_red_reappend_off` (clientrefresh), `picture_red_idcheck_off` (hostile, wrongid) and `picture_red_wantcheck_off` (hostile, begin). Each says
+`record` (a client's own record with another name leaves the host's; red `picture_claim_off`). The arms `rejoin`, `cached` and `damaged` come back to a server: the client is killed once its store keeps the host's three pictures (the line `rig: MARK picture-kept`) and a new process joins (`picture_drill_life=2`); it is judged when every row is in and `content_fetch` is quiet: `rejoin` asks for nothing and holds all three, `cached` does so with downloads off and shows nothing for a fourth picture painted while it was gone, `damaged` asks once for the file whose byte was turned; reds `content_red_store_blind` (rejoin, cached) and `content_red_store_hash_off` (damaged), given to the second life only. Four client-side reds each disable one check: `picture_red_gate_off` (join), `picture_red_reappend_off` (clientrefresh), `picture_red_idcheck_off` (hostile, wrongid) and `picture_red_wantcheck_off` (hostile, begin). Each says
 `rig: VERDICT picture-<arm> PASS|FAIL|INVALID` at the word that decides it. Both peers need the world's custom content rule on (the host starts with `new_game_rules=customContent=1`): INVALID at the start when it is off. The join arm ends INVALID when no copy took its name before its row. A client that leaves after its ready word ends the arm INVALID; one that left before it is a boot relaunch and the host waits for the next.

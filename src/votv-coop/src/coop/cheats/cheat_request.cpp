@@ -3,7 +3,9 @@
 #include "coop/cheats/cheat_request.h"
 
 #include "coop/cheats/cheat_limits.h"
+#include "coop/cheats/cheat_rights.h"
 #include "coop/cheats/cheat_run.h"
+#include "coop/cheats/cheat_told.h"
 #include "coop/notice/hint_feed.h"
 #include "coop/config/config.h"
 #include "coop/config/config_registry.h"
@@ -11,11 +13,8 @@
 #include "coop/net/intent_bucket.h"
 #include "coop/net/net_clock.h"
 #include "coop/net/session.h"
-#include "coop/permissions/grants_core.h"
-#include "coop/permissions/permission_host.h"
 #include "coop/player/players_registry.h"
 #include "coop/player/roster_ledger.h"
-#include "coop/session/local_grants.h"
 #include "coop/session/net_pump.h"
 #include "coop/text/utf8_codec.h"
 #include "l10n/l10n.h"
@@ -31,6 +30,9 @@
 #include <mutex>
 
 namespace coop::cheats {
+
+subscription::SubscriberList<> statusChanged{"cheat_request::statusChanged"};
+
 namespace {
 
 namespace GT = ue_wrap::game_thread;
@@ -48,7 +50,7 @@ std::atomic<uint32_t> g_nextId{0};
 void (*g_observer)(const coop::net::CheatResultPayload&) = nullptr;
 
 // CLIENT: the request the status line waits on, and this machine's mirror of the host's bucket (game thread), which
-// publishes when its next request is allowed so the menu, on the render thread, can offer none before then.
+// publishes when its next request is allowed so a screen can offer none before then.
 std::atomic<uint32_t> g_pendingId{0};
 coop::net::IntentBucket g_mirror;
 std::atomic<uint64_t> g_fullAtMs{0};   // when the mirror is full again
@@ -56,9 +58,13 @@ std::atomic<uint64_t> g_fullAtMs{0};   // when the mirror is full again
 std::mutex g_statusMutex;
 Status g_status;   // guarded by g_statusMutex
 
+// Game thread.
 void SetStatus(const Status& s) {
-    std::lock_guard<std::mutex> lock(g_statusMutex);
-    g_status = s;
+    {
+        std::lock_guard<std::mutex> lock(g_statusMutex);
+        g_status = s;
+    }
+    statusChanged.Call();
 }
 
 // HOST, game thread: per-sender state.
@@ -139,8 +145,8 @@ float CostOf(CheatOp op, int count) {
 }
 
 // The route: the host and a solo game run it, a client asks the host.
-void Route(Request r) {
-    GT::Post([r = std::move(r)] {
+void Route(Request r, HostRanFn onRun = {}) {
+    GT::Post([r = std::move(r), onRun = std::move(onRun)] {
         coop::net::Session* s = LoadSession();
         if (s && s->running() && s->role() == coop::net::Role::Client) {
             Status st;
@@ -180,6 +186,7 @@ void Route(Request r) {
         st.done = o.done;
         SetStatus(st);
         UE_LOGI("cheats: the host's own %s -> %s", Describe(r).c_str(), ReasonName(o.reason));
+        if (onRun) onRun(o.reason);
     });
 }
 
@@ -196,66 +203,20 @@ void Answer(coop::net::Session& s, uint8_t slot, const coop::net::CheatRequestPa
     s.SendReliableToSlot(slot, coop::net::ReliableKind::CheatResult, &rp, sizeof(rp));
 }
 
-// What the host says in its own chat of a request it ran, so a cheat done in its world is never silent.
-void TellHost(const std::string& nick, const Request& r, int done) {
-    char line[256];
-    switch (r.op) {
-        case CheatOp::SpawnItem:
-            l10n::Fmt(line, sizeof(line), l10n::T("%1$s spawned %2$d x %3$s"), nick.c_str(), done, r.name.c_str());
-            break;
-        case CheatOp::Points:
-            if (r.amount >= 0)
-                l10n::Fmt(line, sizeof(line), l10n::T("%1$s added %2$d points"), nick.c_str(), r.amount);
-            else
-                l10n::Fmt(line, sizeof(line), l10n::T("%1$s removed %2$d points"), nick.c_str(), -r.amount);
-            break;
-        case CheatOp::Event:
-            l10n::Fmt(line, sizeof(line), l10n::T("%1$s triggered the event %2$s"), nick.c_str(), r.name.c_str());
-            break;
-        default: return;
-    }
-    coop::hint_feed::Say(std::string(line), coop::hint_feed::Kind::HostNotice);
-}
-
-bool PrintableAscii(const char* s, size_t n) {
-    for (size_t i = 0; i < n; ++i)
-        if (static_cast<unsigned char>(s[i]) < 0x20 || static_cast<unsigned char>(s[i]) > 0x7E) return false;
-    return true;
-}
-
 }  // namespace
 
-void Install(coop::net::Session* session) { g_session.store(session, std::memory_order_release); }
-
-bool PlayersMayCheat() { return coop::config::ResolveFlag(coop::config_registry::rows::net_allow_player_cheats); }
-
-// Whether the host lets this sender use cheats: its master setting, then the per-player right. The id is proved the way
-// the remover derives it; an id that is not proved holds no right.
-bool SenderMayCheat(const coop::net::Session& s, uint8_t slot) {
-    static const bool nodeCheckOff = coop::config::ResolveFlag(coop::config_registry::rows::cheat_node_check_off);
-    if (!PlayersMayCheat()) return false;
-    if (nodeCheckOff) return true;   // the red arm: the right is not asked
-    const std::string guid = s.ProvedGuidForSlotWithToken(slot, coop::roster_ledger::Get(slot).bornGeneration);
-    if (guid.empty()) return false;
-    const coop::permissions::grants::Entry& right =
-        coop::permissions::grants::kProjected[static_cast<size_t>(coop::permissions::grants::Projected::Cheats)];
-    return coop::permissions::host::Allows(guid, right.node, right.defaultGranted, false);
+void Install(coop::net::Session* session) {
+    g_session.store(session, std::memory_order_release);
+    cheat_told::Install(session);
 }
 
-ClientRights ReadClientRights() {
-    ClientRights r;
-    r.hostAllows = PlayersMayCheat();
-    r.mine = coop::session::local_grants::Has(coop::permissions::grants::Projected::Cheats);
-    return r;
-}
-
-void SpawnItem(const std::string& name, int count, int target) {
+void SpawnItem(const std::string& name, int count, int target, HostRanFn onRun) {
     Request r;
     r.op = CheatOp::SpawnItem;
     r.name = name;
     r.count = count;
     r.target = target;
-    Route(std::move(r));
+    Route(std::move(r), std::move(onRun));
 }
 
 void AddPoints(int amount) {
@@ -353,7 +314,7 @@ void OnRequest(const coop::net::CheatRequestPayload& p, uint8_t senderSlot) {
     if (!shapeOk) {
         o.reason = CheatReason::BadRequest;
         UE_LOGI("cheats: slot %u (%s) sent a malformed request (op %u, count %u) -> %s",
-                static_cast<unsigned>(senderSlot), nick().c_str(), static_cast<unsigned>(p.op),
+                static_cast<unsigned>(senderSlot), ue_wrap::log::Name(nick()).c_str(), static_cast<unsigned>(p.op),
                 static_cast<unsigned>(p.count), ReasonName(o.reason));
     } else {
         r.op = static_cast<CheatOp>(p.op);
@@ -361,7 +322,7 @@ void OnRequest(const coop::net::CheatRequestPayload& p, uint8_t senderSlot) {
         r.count = p.count;
         r.target = p.target;
         r.amount = p.amount;
-        if (!SenderMayCheat(*s, senderSlot)) {
+        if (!rights::SenderMayCheat(*s, senderSlot)) {
             o.reason = CheatReason::Off;
         } else if (cost > 1.0f && !g_bucket[senderSlot].TakeN(coop::cheats::kRequestBudget, now, cost - 1.0f)) {
             overBudget();
@@ -369,11 +330,11 @@ void OnRequest(const coop::net::CheatRequestPayload& p, uint8_t senderSlot) {
         } else {
             o = Run(r, senderSlot);
         }
-        UE_LOGI("cheats: slot %u (%s) asked for %s -> %s", static_cast<unsigned>(senderSlot), nick().c_str(),
-                Describe(r).c_str(), ReasonName(o.reason));
+        UE_LOGI("cheats: slot %u (%s) asked for %s -> %s", static_cast<unsigned>(senderSlot),
+                ue_wrap::log::Name(nick()).c_str(), Describe(r).c_str(), ReasonName(o.reason));
     }
     Answer(*s, senderSlot, p, o);
-    if (o.reason == CheatReason::Ok) TellHost(nick(), r, o.done);
+    if (o.reason == CheatReason::Ok) cheat_told::Ran(senderSlot, r, o);
 }
 
 void OnResult(const coop::net::CheatResultPayload& p) {

@@ -1,5 +1,5 @@
 // ui/mod_settings/mod_settings_binds_detail.h -- what the files of the Binds screen's rows share (a private header: src tree, not
-// include/). The mod's four voice keys as rows of the game's own Binds screen: the key table, the rows built into the screen's
+// include/). The mod's keys as rows of the game's own Binds screen: the key table, the rows built into the screen's
 // list, and the script-gate hold and watches that exist only while that screen is shown. Game thread.
 
 #pragma once
@@ -14,16 +14,14 @@
 
 namespace ui::mod_settings::detail::binds {
 
-inline constexpr size_t kRowCount = 4;
+inline constexpr size_t kRowCount = 10;
 
-// The key table (mod_settings_binds_keys.cpp): the engine's key names against the Windows key codes the voice rows hold, one
+// The key table (mod_settings_binds_keys.cpp): the engine's key names against the Windows key codes the key rows hold, one
 // table read both ways.
 // The key code of an engine key name ("LeftMouseButton", "SpaceBar", "G"), 0 when the table does not hold it.
 int VkOfKeyName(const std::string& keyName);
 // The engine key name of a key code, null when the table does not hold it.
 const char* KeyNameOfVk(int vk);
-// A key code as a row spells it: a letter or digit as itself, anything else as 0x and two hex digits.
-std::string TokenOfVk(int vk);
 // A row's token as the engine key name its widget shows: "None" for an empty token, null when the token names no key of the table.
 const char* KeyNameOfToken(const std::string& token);
 size_t KeyTableSize();
@@ -34,18 +32,24 @@ size_t KeyTableSize();
 bool EnsureRows(void* keybinds, const char** why);
 // The game's gen() has run in this screen: the rows are found in its list, and made again when they are not.
 void OnListRebuilt(void* keybinds);
+// The mod's language changed: the standing area's heading and the rows' names are written again. Nothing without an area.
+void Relabel();
 // Which of our rows this slot widget is, or -1; and which row of the table a config row is, or -1.
 int RowOfSlot(void* slot);
 int IndexOfConfigRow(const coop::config_registry::Row* row);
 // The engine key name of a row's default, and the row's config key (for logs).
 std::string DefaultKeyNameOf(size_t row);
 const char* RowKeyOf(size_t row);
-// A key given to a row: the row's config row is written when the key can be a voice key, and the row shows what the config holds
+// A key given to a row: the row's config row is written when the key can be held, and the row shows what the config holds
 // afterwards. `fromCapture` says a player pressed it, which refuses a key the mod owns and Escape, with the reason beside the
 // row's name.
 void ApplyKey(size_t row, const std::string& keyName, bool fromCapture);
 // A row's own reset: its config row goes back to its default, through the writer.
-void ResetKey(size_t row);
+void ResetKey(size_t row);         // one row's reset: refused when another function or a bound event holds the default
+void ResetKeyOfPage(size_t row);   // the row's part of the game's Reset of the whole page: no two defaults listen together alike
+// The lines that stand only under a condition, and the notes, judged again while the rows are listed.
+void RefreshShown();
+bool RowShown(size_t row);         // the row stands in the list, not collapsed; for the drill
 // What the game's own ui_keybinds::setBind does after a capture and its cancelled body leaves undone: the row's selection image and
 // capture overlay put back, the focus cleared.
 void EndCapture(void* slot);
@@ -53,6 +57,7 @@ void EndCapture(void* slot);
 void* BindButton(size_t row);
 void* ResetButton(size_t row);
 bool  ShownKey(size_t row, std::wstring& out);
+bool ShownName(size_t row, std::wstring& out);
 bool  Listed();
 void* ScrollWidget();
 void* ScreenWidget();

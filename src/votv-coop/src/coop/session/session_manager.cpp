@@ -15,6 +15,7 @@
 #include "coop/net/protocol.h"  // kProtocolVersion (the b<N> build rev), kDefaultPort
 #include "coop/session/host_start.h"
 #include "coop/session/shutdown.h"
+#include "coop/text/name_filter.h"
 #include "coop/text/utf8_codec.h"
 #include "coop/version.h"  // kGameTarget -- the game half of the Paper-pair identity (CMake-generated)
 #include "l10n/l10n.h"
@@ -67,13 +68,16 @@ std::string TrimNickEdges(const std::string& s) {
 }  // namespace
 
 bool SetNickname(const std::string& nick) {
-    const std::string t = TrimNickEdges(nick);
+    // Composed here too, so the settings store and show the name in the form the session sends.
+    const std::string trimmed = TrimNickEdges(nick);
+    const std::string t = coop::text::ToUtf8(
+        coop::text::ComposeNfc(coop::text::FromUtf8Lossy(trimmed.data(), trimmed.size())));
     if (t.empty()) return false;  // empty or all spaces: keep the last good name
     {
         std::lock_guard<std::mutex> lk(g_cfgMu);
         g_nickname = t;
     }
-    UE_LOGI("session_manager: nickname '%s'", t.c_str());
+    UE_LOGI("session_manager: nickname '%s'", ue_wrap::log::Name(t).c_str());
     return true;
 }
 
@@ -88,11 +92,16 @@ const char* GameTarget() { return coop::version::kGameTarget; }
 std::string DisplayVersion() {
     // The version identity is the pair (game target, build number), with no separate mod semver;
     // the build number is kProtocolVersion, which moves exactly when compatibility moves.
-    // Function-static: the inputs never change once the session runs, and the browser header calls
-    // this every frame.
+    // Only the words move, with the language: the label is kept with the catalogue it was worded in, since the menu
+    // and the browser header ask for it every tick.
     // The running game build is decided at boot, before the menu's first call: a game this Multivoid was not
     // made for carries the mark wherever the label is shown.
-    static const std::string kLabel = [] {
+    static std::mutex s_mu;
+    static std::string s_label;
+    static unsigned s_wordedAt = 0;
+    const unsigned revision = l10n::Revision();
+    std::lock_guard<std::mutex> lk(s_mu);
+    if (s_label.empty() || s_wordedAt != revision) {
         // A tag follows the build number after one space, joined here so that no msgid carries the space.
         const auto spaced = [](const char* tag) { return *tag ? std::string(" ") + tag : std::string(); };
         const std::string unofficial = spaced(coop::build_trust::StatusSuffix());
@@ -101,9 +110,10 @@ std::string DisplayVersion() {
         char label[160];
         l10n::Fmt(label, sizeof(label), l10n::T("Multivoid %1$s b%2$d%3$s%4$s"), coop::version::kGameTarget,
                   static_cast<int>(net::kProtocolVersion), unofficial.c_str(), untested.c_str());
-        return std::string(label);
-    }();
-    return kLabel;
+        s_label = label;
+        s_wordedAt = revision;
+    }
+    return s_label;
 }
 
 void Refresh() {

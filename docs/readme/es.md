@@ -33,11 +33,11 @@ Instalación manual, actualización, Linux (Proton), solución de problemas y de
 
 - **Alojar:** Multiplayer y luego aloja tu partida guardada. Tú fijas el límite de jugadores, contándote a ti: 2 (el valor por defecto), 4, 8 o 16.
 - **Unirse:** elige una partida en el **navegador de servidores** integrado o usa **Join by IP** con la dirección del anfitrión.
-- **Sin conexión por defecto:** Multivoid no contacta ningún servidor, ni nuestro ni de nadie, hasta que actives **Online services** en Settings > Multiplayer: General. Para jugar en tu propia red, con Join by IP o a través de una VPN LAN como Radmin no hace falta nada más. Actívalo para la lista pública de servidores, mostrar en ella tu partida (una partida alojada se registra en la lista, oculta o visible, así que la lista conoce entonces su dirección; así funciona un código para unirse), unirte a través de nuestro relay sin abrir puertos y las comprobaciones de actualizaciones y de créditos. Una partida en curso mantiene sus conexiones hasta que termina. Join by code también usa la lista de servidores, así que necesita Online services.
+- **Sin conexión por defecto:** Multivoid no contacta ningún servidor, ni nuestro ni de nadie, hasta que actives **Online services** en Settings > Multiplayer: Connection. Para jugar en tu propia red, con Join by IP o a través de una VPN LAN como Radmin no hace falta nada más. Actívalo para la lista pública de servidores, mostrar en ella tu partida (una partida alojada se registra en la lista, oculta o visible, así que la lista conoce entonces su dirección; así funciona un código para unirse), unirte a través de nuestro relay sin abrir puertos y las comprobaciones de actualizaciones y de créditos. Una partida en curso mantiene sus conexiones hasta que termina. Join by code también usa la lista de servidores, así que necesita Online services.
 - **Puertos:** una partida **Automatic** necesita Online services y ninguna otra configuración: la lista de servidores os presenta, así que nadie abre puertos. En una partida **Open port** tus amigos se conectan directamente al PC del anfitrión: el anfitrión redirige un puerto UDP hacia él, o jugáis todos en vuestra propia red, donde no hace falta redirigir nada.
 - **Sin la lista de servidores:** crea una partida Open port en modo **Hidden**, y tus amigos usan Join by IP en tu propia red o a través de una VPN LAN como Radmin. Con Online services activado, una partida Open port oculta también registra su dirección, su nombre, su versión y su número de jugadores en la lista de servidores (sin nombres de jugadores) para que tus amigos puedan unirse con un código; con Online services desactivado, no se envía nada a nuestros servidores.
-- **F1** abre el menú de Multivoid (ajustes, jugadores, herramientas del anfitrión). **T** abre el chat. El chat de voz está integrado.
-- ¿Algo falló? Pulsa **F1** y luego **Report a bug**: guarda un zip con los registros, con las direcciones de otros jugadores y tu carpeta de usuario sustituidas por marcadores. Abre una [issue en GitHub](https://github.com/VOTV-MP/Multivoid/issues/new) y adjunta el zip. Los informes de errores se aceptan solo en GitHub. Los buenos informes se acreditan.
+- **F1** abre la ventana de herramientas en un mundo y el navegador de servidores en el menú principal. **T** abre el chat y **F12** guarda una captura de pantalla. Estas teclas y las de voz se cambian en Settings > Binds. El chat de voz está integrado.
+- ¿Algo falló? Abre **Settings > Multiplayer: Help > Report a bug**: guarda un zip con los registros, con las direcciones de otros jugadores y tu carpeta de usuario sustituidas por marcadores. Abre una [issue en GitHub](https://github.com/VOTV-MP/Multivoid/issues/new) y adjunta el zip. Los informes de errores se aceptan solo en GitHub. Los buenos informes se acreditan.
 
 ## Qué funciona
 
@@ -80,7 +80,6 @@ Lo que viene:
 - **Cooperativo para todos los sistemas** del juego. La construcción por parte de los clientes y los eventos del mundo restantes se están trabajando ahora.
 - **Voices of the Void 0.10:** la 0.10 ya salió como vista previa alpha. Multivoid se queda en la 0.9.0n, la versión estable, y pasará a la 0.10 cuando salga una build estable de la 0.10.
 - **Interfaz en ruso,** y que el mod siga el idioma elegido en el juego.
-- **Demo Tools:** graba tu partida y reprodúcela como jugadores fantasma, con trayectorias de cámara, para vídeos y tráileres.
 
 ## Sobre el proyecto
 

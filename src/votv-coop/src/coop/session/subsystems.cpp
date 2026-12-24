@@ -60,7 +60,7 @@
 #include "coop/props/prop_act_switch.h"  // a beacon whose copy did not take the host's state is offered it again
 #include "coop/props/prop_act_vending.h"  // a vending class listed after the install is declared the state kind's
 #include "coop/props/prop_act_curio.h"  // a woken furfur altar's light goes out after its flash
-#include "coop/object_content/kinds/custom_picture_names.h"  // a custom picture's file name is the host's
+#include "coop/custom_picture/custom_picture_names.h"  // a custom picture's file name is the host's
 #include "coop/props/roomba_sync.h"           // the robot cleaner: the host drives it and owns its switch
 #include "coop/props/fireext_thrust_sync.h"  // an extinguisher in runaway thrust: the host's
 #include "coop/props/dingus_sync.h"            // the dingus found once for every player
@@ -70,6 +70,7 @@
 #include "coop/player/nightmare_roll.h"
 #include "coop/player/level_visit.h"
 #include "coop/player/puppet_hide.h"
+#include "coop/player/puppet_passenger.h"
 #include "coop/player/puppet_seat.h"
 #include "coop/player/sleep_sync.h"
 #include "coop/creatures/wisp_attack_sync.h"  // Killer Wisp coop: host detect + neutralize + relay
@@ -88,6 +89,8 @@
 #include "coop/props/prop_throw.h"        // the game's own throw, seen at throwShit and numbered
 #include "coop/props/remover_request.h"  // the tool gun's remover as a request the host performs
 #include "coop/cheats/cheat_request.h"  // the host's cheat tools, and a player's request for one
+#include "coop/cheats/cheat_rights.h"   // who may use the Sandbox menu and the cheats
+#include "coop/cheats/sandbox_gate.h"   // a client without the right does not use the Sandbox menu
 #include "coop/player/hit_intent.h"  // a client's hit on a host entity as an intent the host judges
 #include "coop/props/prop_damage_gate.h"  // a client never decides the damage of a prop it does not author
 #include "coop/props/container_act_host.h"  // a client's take of a record out of a world container, judged and held on the host
@@ -111,6 +114,8 @@
 #include "coop/props/prop_can_state.h"
 #include "coop/interactables/desk_short_sync.h"
 #include "coop/world/world_sound_sync.h"
+#include "coop/interactables/atv_passenger.h"
+#include "coop/interactables/atv_passenger_judge.h"
 #include "coop/interactables/atv_riders.h"
 #include "coop/interactables/garbage_bin_sync.h"
 #include "coop/props/container_break.h"
@@ -135,6 +140,8 @@
 #include "coop/save/join_window_baseline.h"  // the connect edge's removes and position corrections
 #include "coop/save/save_transfer.h"
 #include "coop/object_content/content.h"  // the object-content lane
+#include "coop/content_fetch/content_fetch.h"  // a file asked for by its hash
+#include "coop/content_policy/host_list.h"  // the end of a host's list, owed to a joiner
 #include "coop/content_policy/policy.h"  // what this client takes of a host's custom content
 #include "coop/session/join_beacon.h"
 #include "coop/interactables/grime_decal_drain.h"
@@ -220,11 +227,13 @@
 #include "coop/building/building_adopt.h"  // a joiner's copies of the host's pieces
 #include "coop/building/building_join.h"  // and the pieces the host lost since its save was cut
 #include "coop/building/building_lifecycle.h"  // the building lane's session
+#include "coop/creatures/creature_births.h"  // a guest's game bears no creature of its own
 #include "coop/creatures/npc_adoption.h"
 #include "coop/creatures/kerfur_prop_adoption.h"
 #include "coop/creatures/npc_mirror.h"
 #include "coop/creatures/npc_ride.h"  // the ATV rides it holds end with the session
 #include "coop/creatures/npc_sync.h"
+#include "coop/creatures/creature_class.h"
 #include "coop/world/world_actor_sync.h"  // non-Character event-actor transform mirror (sibling of npc_sync)
 #include "coop/creatures/piramid_sync.h"  // piramid event choreography lane (mirror brain refused at the gate + PyramidGather)
 #include "coop/creatures/geom_octa_sync.h"  // the Geom Octa's lane: its host decisions and each peer's look, observed
@@ -245,6 +254,8 @@
 #include "coop/props/chip_scrap_sync.h"  // a shovel's or rake's scoop of a trash pile is the host's
 #include "coop/creatures/owner_entity_sync.h"
 #include "coop/creatures/npc_mirror_brain.h"  // a parked family's mirror runs none of its Blueprint graph
+#include "coop/creatures/wisp_field.h"  // the blue wisp's field takes a machine's own player alone
+#include "coop/creatures/wisp_touch.h"  // a coloured wisp's touch of a guest
 #include "coop/creatures/walker_lanes.h"  // the walking mannequin: its brain refused on a client, its claim, state and gaze
 #include "coop/items/hook_anchor.h"
 #include "coop/items/hook_sync.h"  // the hook lane: owner-phase stream, mirrors, the tick park
@@ -256,6 +267,7 @@
 #include "ue_wrap/core/walk_timer.h"  // per-sync [WALK-TIME] attribution (diagnostic)
 #include "coop/items/hotbar_icon_edge.h"
 #include "coop/world/fridge_knock_sync.h"  // the basement fridge's knocks are the host's
+#include "coop/world/screen_visit_sync.h"  // the main desk's TARDIS and toilet Duende
 #include "coop/world/skele_chair_sync.h"   // the skeleton in the centre chair for every player
 #include "coop/interactables/woodchipper_chip_sync.h"
 #include "coop/props/photo_flash_sync.h"
@@ -266,6 +278,8 @@
 namespace coop::subsystems {
 
 void InstallLoadWatchers(coop::net::Session& session) {
+    coop::creature_class::MakeNames();  // a creature is told by its class's name from the load window on
+    coop::creature_births::Install();  // a guest's game bears no creature of its own, from the load window on
     coop::comp_sync::Install(&session);  // the refiner's decode: the host's machine alone, a joiner's restore refused
     coop::bury_sync::Install(&session);  // a client's game mints no mound once its world is announced: the choke's watches, from the load window on
     coop::player_hit::Install(&session);  // the session the host's hit deliveries send through
@@ -309,6 +323,8 @@ void Install(coop::net::Session& session) {
     coop::firefly_sync::Install(&session);  // peer-symmetric ambient firefly mirror (each peer captures+shares its own)
     coop::subsystems::world_events::Install(session);  // the ambient births, creatures and fixtures, the event cues, the scheduled and active events, the creature events
     coop::npc_mirror_brain::Install();  // a parked family's mirrors: the graph watches and the end of a mirror's mark
+    coop::wisp_field::Install(&session);  // the blue wisp's field: each machine lifts its own player
+    coop::wisp_touch::Install(&session);  // the other wisps' touch of a guest: the host sees it, the guest runs it
     coop::alarm_sync::Install(&session);  // base radar alarm shared-world toggle (a 1 Hz active poll on both roles)
     coop::serverbox_sync::Install(&session);  // the server boxes' break state: the verbs run on the host, a client's repair sent there
     coop::server_upgrade_sync::Install(&session);  // the servers' upgrades: ops at the box's two verbs + host canonical
@@ -321,9 +337,10 @@ void Install(coop::net::Session& session) {
     coop::prop_act_fire::Install();  // fire is the host's: a peer's copy of a burning element runs none of its own
     coop::prop_act_fire_ask::Install(&session);  // a client's light on a prop is the host's to perform: the gate rows and the intent lane's session
     coop::prop_act_health::Install(&session);  // a prop's health: the damage writers mark it, the author sends it, a client's copy takes it
-    coop::object_content::custom_picture::Install(&session);  // a custom picture's file name is the host's
+    coop::custom_picture::Install(&session);  // a custom picture's file name is the host's
+    coop::content_fetch::Install(&session);  // the files asked for by hash: the File type and the host's queues
     coop::roomba_sync::Install(&session);  // the robot cleaner: a client refuses its tick and pickup, its switch is the host's
-    coop::puppet_identity::Install(&session);  // a puppet's touch of a wisp, a grunt, a trigger box or a dream box acts on no machine's player
+    coop::puppet_identity::Install();  // a puppet's touch of a grunt, a trigger box or a dream box acts on no machine's player
     coop::chip_scrap_sync::Install(&session);  // a shovel's or rake's scoop of a trash pile is the host's
     coop::roach_sync::Install(&session);  // roach infestation: host paged snapshots, client ordinal apply + consumption intents
     coop::owner_entity_sync::Install(&session);  // owner-entity lane: eyer per-peer owned + cross-peer display mirrors
@@ -331,10 +348,10 @@ void Install(coop::net::Session& session) {
     coop::building_lifecycle::Install(&session);  // the walls, nails and posters: the host's rows, a joiner's adoption
     coop::inventory_pickup_sync::Install(&session);  // inventory-collect blip (PlaySound2D observer)
     coop::chat_rich::RunSelftest();  // the chat line parser on malformed and over-long text (un-gated, pure)
-    coop::chat_sync::Install(&session);  // T-chat (the ui/chat_input send path)
-    coop::ping::Install(&session);       // a player's ping, asked of the host and shown to all
+    coop::chat_sync::Install(&session);  // T-chat (the ui/chat/chat_bar send path)
+    coop::ping::Install(&session);       // the marks a player sets on the world
     coop::command_sync::Install(&session);  // the chat input's `/` route: the host's own line, a client's request
-    coop::moderation::cremate::Install(&session);  // /cremate: the session its order goes through, the pose, burn-volume and lever listeners
+    coop::moderation::cremate::Install();  // /cremate: the pose, burn-volume and lever listeners
     coop::puppet_events::RunSelftest();  // the life edges' truth table on pinned poses (un-gated, pure)
     coop::stat_orders::Install(&session);  // an admin's orders and queries of a player's stats: the session they are sent through
     coop::local_body::Install(&session);  // skins: local first-person body + SkinChange announce
@@ -376,6 +393,9 @@ void Install(coop::net::Session& session) {
     coop::desk_short_sync::Install(&session);  // the base computer's short circuit is the host's
     coop::world_sound_sync::Install(&session);  // the sky's two sounds, a faucet's click
     coop::atv_riders::Install(&session);  // a remote driver's body in the seat, the kerfurs a client's seat calls
+    coop::atv_passenger_judge::Install();  // the host: a dead or a fallen rider gives up its seat
+    coop::atv_passenger::Install(&session);  // the local rider: a client asks for a passenger seat and sits in it on the accept
+    coop::puppet_passenger::Install();  // a remote rider's body in its passenger seat, on every other peer
     coop::garbage_bin_sync::Install(&session);  // what a garbage container holds, and its pickup, are the host's
     coop::props::container_break::Install(&session);  // a container a client breaks breaks on the host
     coop::props::hacksaw_cut::Install();  // a client's saw asks the host before its cut completes
@@ -419,6 +439,8 @@ void Install(coop::net::Session& session) {
     coop::kerfur_command_seat::Install(&session);  // the actionName watch: a relayed radial command is cancelled where it is picked and sent to the host (CLIENT) or handed back (HOST)
     coop::remover_request::Install(&session);  // CLIENT: the remover press becomes a request (init watch); HOST: its judge
     coop::cheats::Install(&session);  // a panel's cheat runs here on the host, or goes to it from a client as a request
+    coop::cheats::rights::Install(&session);  // HOST: the Players page asks by slot who may use the menu and cheats
+    coop::cheats::sandbox_gate::Install(&session);  // CLIENT: without the host's right the Sandbox menu, the cheat menu and the toolgun are refused
     coop::hit_intent::Install(&session);  // CLIENT: a swing that hit a host entity's mirror becomes an intent (addDamage watch); HOST: its judge
     coop::props::prop_damage_gate::Install(&session);  // CLIENT: the impactDamage and fireDamage watches cancel the damage of a prop this client does not author
     coop::props::container_act_host::Install(&session);  // HOST: the judge of a client's take of a record out of a world container
@@ -442,13 +464,14 @@ void Install(coop::net::Session& session) {
     coop::balance_sync::SetSession(&session);  // shared host-authoritative balance
     coop::spill_sync::Install(&session);  // the host's spilled liquids
     coop::ground_hose_sync::Install(&session);  // the host's garden hoses
-    // The client world-save block: registers its gate and arms the one save detour, in every
+    // The client world-save block: registers its gate on the one save detour, in every
     // role (the gate reads the role when a save fires; a host's save passes and is reported).
     coop::save_block::Install(&session);
     // Grey out the client pause menu's Save button; a no-op on the host.
     coop::save_button_disable::Install(&session);
     coop::save_notice::Install(&session);  // the host's world saves: a chat line on every peer, the save animation on a client
     coop::fridge_knock_sync::Install(&session);  // the basement fridge's knocks are the host's
+    coop::screen_visit_sync::Install(&session);  // the main desk's visitors: the TARDIS's appear and the Duende's birth
     coop::skele_chair_sync::Install(&session);  // the skeleton in the centre chair for every player
     coop::woodchipper_chip_sync::Install(&session);  // a woodchipper's chipping on every peer
     coop::photo_flash_sync::Install(&session);  // a camera's shutter and flash on every peer
@@ -507,6 +530,7 @@ void DisconnectSlot(coop::net::Session& session, int slot) {
     coop::trash_mirror::OnDisconnectForSlot(slot);  // phase 1: retire the leaver's trash mirrors BEFORE the generic mirror drain (else the rooted actor leaks)
     coop::trash_channel::OnGrabHolderLeft(session, static_cast<uint8_t>(slot));  // the leaver's carried clump is let go: it falls, streams, lands
     coop::broom_stroke::OnPeerLeft(static_cast<uint8_t>(slot));  // the leaver's stroke rate goes with it
+    coop::ping::OnPeerLeft(slot);                                  // and its mark
     coop::hand_record_sync::OnPeerLeft(static_cast<uint8_t>(slot));  // the leaver's hand record goes
     coop::item_contents::OnPeerLeft(static_cast<uint8_t>(slot));  // its held pour is dropped; its counts stay for a rejoin
     coop::fireext_sync::OnPeerLeft(static_cast<uint8_t>(slot));  // the leaver's spray ends and its intent tallies are printed
@@ -520,6 +544,8 @@ void DisconnectSlot(coop::net::Session& session, int slot) {
     coop::item_activate::OnDisconnectForSlot(slot);
     coop::device_occupancy::OnDisconnectForSlot(slot);  // release a leaver's device claims
     coop::object_content::OnPeerLeft(slot);  // its send set and its snapshot
+    coop::content_fetch::OnPeerLeft(slot);  // its asks for files
+    coop::content_policy::host_list::OnPeerLeft(slot);  // and the word it was owed
     coop::window_draw_stream::OnPeerLeft(slot);  // and its queued window dabs and dab budget
     coop::desk_input_sync::OnPeerLeft(slot);  // clear a leaver's dangling coordIsPing (its ping would swallow every peer's desk keys)
     coop::desk_ping_sync::OnPeerLeft(static_cast<uint8_t>(slot));  // and its unrun verdict and the scan it pinged
@@ -575,7 +601,7 @@ void TickGameplay(coop::net::Session& session, bool isConnected, bool isHost,
     { PP::Scope _s{PP::Bucket::Interactable}; ue_wrap::ScopedWalkTimer _w{"sync:time"}; coop::time_sync::Tick(); }  // the world clock: the host hands the net thread a sample when one is due; the client applies at its cycle's own tick
     { PP::Scope _s{PP::Bucket::Interactable}; ue_wrap::ScopedWalkTimer _w{"sync:sky"}; coop::sky_sync::Tick(); }  // night-sky: the eye gate's name (both roles), then the host's throttled push
     coop::subsystems::power::Tick();
-    { PP::Scope _s{PP::Bucket::Interactable}; ue_wrap::ScopedWalkTimer _w{"sync:atv"}; coop::atv_sync::Tick(); }  // ATV: the host judges its own seat and grab, a client asks the host; the syncer streams its pose (host+client)
+    { PP::Scope _s{PP::Bucket::Interactable}; ue_wrap::ScopedWalkTimer _w{"sync:atv"}; coop::atv_passenger_judge::Tick(); coop::atv_passenger::Tick(); coop::atv_sync::Tick(); }  // ATV: the passenger seats first, so the stamps carry a freed one; the host judges its own seat and grab, a client asks the host; the syncer streams its pose (host+client)
     { PP::Scope _s{PP::Bucket::Interactable}; ue_wrap::ScopedWalkTimer _w{"sync:drone"}; coop::drone_sync::Tick(); }  // delivery drone: host streams transform / client suppresses tick + mirrors
     { PP::Scope _s{PP::Bucket::Interactable}; ue_wrap::ScopedWalkTimer _w{"sync:turbine"}; coop::turbine_sync::Tick(); }  // wind turbines: host ~1 Hz driver-float poll / client deferred-apply retry
     { PP::Scope _s{PP::Bucket::Interactable}; ue_wrap::ScopedWalkTimer _w{"sync:woodchipper"}; coop::woodchipper_sync::Tick(); coop::soltomia_sync::Tick(); coop::kerfur_dress_sync::Tick(); }  // woodchippers: the host's intents and its changed chippers, the burn read once a second / the client's held states; the Omega outfit lane flushes its refusal log
@@ -591,7 +617,7 @@ void TickGameplay(coop::net::Session& session, bool isConnected, bool isHost,
     { PP::Scope _s{PP::Bucket::Interactable}; ue_wrap::ScopedWalkTimer _w{"sync:prop_act_state"}; coop::prop_act_state::Tick(); }  // the state families: HOST tells the props it expressed with a state past the class default
     { PP::Scope _s{PP::Bucket::Interactable}; ue_wrap::ScopedWalkTimer _w{"sync:prop_act_fire"}; coop::prop_act_fire::Tick(); coop::prop_act_fire_ask::Tick(); }  // a client's lights go out, the host serves each sender's queue
     { PP::Scope _s{PP::Bucket::Interactable}; ue_wrap::ScopedWalkTimer _w{"sync:prop_act_health"}; coop::prop_act_health::Tick(); }  // the health watches settle; the props marked since the last tick are read once and sent by their author
-    { PP::Scope _s{PP::Bucket::Interactable}; ue_wrap::ScopedWalkTimer _w{"sync:roach"}; coop::roach_sync::Tick(); }  // roach infestation: HOST 1 Hz population poll -> paged broadcast; CLIENT liveness-scan -> consumption intents
+    { PP::Scope _s{PP::Bucket::Interactable}; ue_wrap::ScopedWalkTimer _w{"sync:roach"}; coop::roach_sync::Tick(); }  // roach infestation: HOST 4 Hz poll -> paged snapshots; CLIENT per-frame glide, 1 Hz look roll
     { PP::Scope _s{PP::Bucket::Interactable}; ue_wrap::ScopedWalkTimer _w{"sync:owner_entity"}; coop::owner_entity_sync::Tick(); }  // owner-entity: 4 Hz own-pose stream + keepalive + death-watch + mirror prune
     { PP::Scope _s{PP::Bucket::Interactable}; ue_wrap::ScopedWalkTimer _w{"sync:hook"}; coop::hook_sync::Tick(); }  // hook: one activeHook read, then a gated 4/20 Hz head poll only while a hook exists
     if (isHost) { PP::Scope _s{PP::Bucket::Interactable}; ue_wrap::ScopedWalkTimer _w{"sync:explosion_coast"}; coop::explosion_parking::Tick(&session); }  // HOST: the props a blast flung, handed to the driven-prop channel (before its tick below; an empty list costs one size check)

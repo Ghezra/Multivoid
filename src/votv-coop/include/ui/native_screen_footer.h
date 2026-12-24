@@ -1,13 +1,14 @@
 // ui/native_screen_footer.h -- the one footer of our native windows (docs/votv-ui-style.md, Footer). A band 64 high whose
 // buttons are 44 high: Back at the bottom left, a secondary action after it if the window has one, and the primary action at
-// the bottom right, 200 wide with its label at 16. Back and a secondary are 150 wide with the label at 12, and 8 px lies
-// between neighbours. Between the secondary and the primary sits the status slot, which takes the rest of the row. The server
+// the bottom right, at least 200 wide with its label at 16. Back and a secondary are at least 150 wide with the label at 12,
+// a longer label widening its button, and 8 px lies between neighbours. Between the secondary and the primary sits the status slot, which takes the rest of the row. The server
 // browser's footer and every window of `ui/browser_input_screens` are built from these four calls, in that order, into a
-// HorizontalBox; the host windows keep their own until they are moved onto it. Game thread only.
+// HorizontalBox. Game thread only.
 
 #pragma once
 
 #include <cstdint>
+#include <optional>
 
 namespace ui::native_screen {
 
@@ -41,5 +42,8 @@ bool SetFooterButtonEnabled(void* button, bool enabled);
 // Shows or hides a footer button with the room it takes: the sized box that holds its width and the gap after it goes with it,
 // so a hidden button leaves no hole in the row. False when the box could not be found or the engine call was refused.
 bool SetFooterButtonShown(void* button, bool shown);
+
+// Whether that sized box is shown now, for a drill; nullopt when it cannot be read.
+std::optional<bool> FooterButtonShown(void* button);
 
 }  // namespace ui::native_screen

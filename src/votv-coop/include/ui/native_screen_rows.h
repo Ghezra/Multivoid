@@ -17,6 +17,9 @@ inline constexpr float kComboW = 150.f;        // a value button's width; holds 
 inline constexpr float kComboH = 24.f;         // a dropdown's height: a compact box inside the 32 px row
 inline constexpr float kCheckPx = 32.f;        // a check button, square
 
+// The game's divider, a kDividerPx line across `column`, a VerticalBox. Its box, null when a widget did not spawn.
+void* AddDivider(void* column);
+
 // A titled framed section in `parent`, a VerticalBox: the column its rows go into. Null (logged by the kit) when a widget
 // did not spawn.
 void* BuildSection(void* parent, const wchar_t* title);
@@ -31,9 +34,10 @@ bool BuildRow(void* section, const wchar_t* label, Row& out);
 
 // A value button in `row`: a flat button around a small light box that shows its current answer (`text`) centred, and
 // flips between its answers when clicked. The caller binds its click and sets the new text on each flip
-// (SetValueText). Null when a widget did not spawn.
-void* BuildValueButton(const Row& row, const wchar_t* text);
+// (SetValueText). `width` is for a row whose answers do not fit kComboW. Null when a widget did not spawn.
+void* BuildValueButton(const Row& row, const wchar_t* text, float width = kComboW);
 void SetValueText(void* valueButton, const wchar_t* text);
+void* ValueTextBlock(void* valueButton);   // the text block holding the shown answer; null when there is none
 
 // A check button in `row`: a flat button around an image, kCheckPx square. `outImage` is what SetCheck paints. Null when a widget
 // did not spawn.

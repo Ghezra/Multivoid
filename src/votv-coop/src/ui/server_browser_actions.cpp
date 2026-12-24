@@ -80,7 +80,7 @@ void DoCode() {
     g_lastOutcome = "code";
     ui::browser_input_screens::Open(ui::browser_input_screens::Kind::JoinCode);
 }
-// The off notice names Settings > Multiplayer: General > Online services; this button goes there, and the game's Back returns here.
+// The off notice names Settings > Multiplayer: Connection > Online services; this button goes there, and the game's Back returns here.
 void DoSettings() {
     g_lastOutcome = "settings";
     ui::settings_door::OpenAt(*::coop::config_registry::rows::net_online_services.row, &SB::Open);
@@ -112,11 +112,13 @@ bool BuildRefresh(void* strip, void* donorBtn) {
 
 bool BuildFooter(void* footer, void* donorBtn) {
     if (!footer) return false;
-    g_direct = NS::BuildFooterSecondary(footer, donorBtn, coop::text::FromUtf8Lossy(l10n::T("Join by IP")).c_str());
+    // A row of five: the three in the middle have the context "button", so a language can name them shorter than the windows
+    // they open, whose titles say the whole phrase.
+    g_direct = NS::BuildFooterSecondary(footer, donorBtn, coop::text::FromUtf8Lossy(l10n::Tc("button", "Join by IP")).c_str());
     if (!g_direct) return false;
-    g_code = NS::BuildFooterSecondary(footer, donorBtn, coop::text::FromUtf8Lossy(l10n::T("Join by code")).c_str());
+    g_code = NS::BuildFooterSecondary(footer, donorBtn, coop::text::FromUtf8Lossy(l10n::Tc("button", "Join by code")).c_str());
     if (!g_code) return false;
-    g_settings = NS::BuildFooterSecondary(footer, donorBtn, coop::text::FromUtf8Lossy(l10n::T("Open Settings")).c_str());
+    g_settings = NS::BuildFooterSecondary(footer, donorBtn, coop::text::FromUtf8Lossy(l10n::Tc("button", "Open Settings")).c_str());
     if (!g_settings) return false;
     void* status = NS::BuildFooterStatus(footer);
     if (!status || !ui::server_browser_panels::BuildStatus(status)) return false;
@@ -174,7 +176,7 @@ void Join() {
     coop::net::Refusal refused;
     if (sm::JoinLobby(master, row.lobbyId, row.name, row.proto, row.game, row.gameBuild, &refused)) {
         g_lastOutcome = "connect:started";
-        SB::Close();   // accepted: the loading screen owns the player from here
+        SB::Close();   // accepted: the join's cover owns the player from here
     } else if (refused.code != coop::net::EndReason::None) {
         // Refused before the start (the version gate, a build that starts no session): the connect-failed notice says it.
         g_lastOutcome = "connect:refused";

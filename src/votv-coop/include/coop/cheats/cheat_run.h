@@ -2,13 +2,12 @@
 // the balance, fire a game event. The host's own panels and a player's request both end here, so a cheat means the
 // same thing whoever asked, and the world is written by the host alone.
 //
-// A request from a player (`senderSlot` >= 1) arrives judged for its rights (coop/cheats/cheat_request: the host's
-// setting net.allow_player_cheats and the sender's own right) and is judged here for the bounds on the numbers, the
-// item against the game's own list and against the explosives a player may not spawn, the target against the
-// session, and an event against OpenToPlayers (only a Safe event outside the story is a player's). The host's own act
-// (slot 0) is judged only for shape. Nothing is sent here; the writes ride the existing lanes (the prop lane expresses
-// a spawned prop, the balance poll mirrors a credit, the event watch broadcasts a fire). Game thread, on the host or in a
-// solo game.
+// A request from a player (`senderSlot` >= 1) arrives judged for the sender's cheats right (coop/cheats/cheat_rights)
+// and is judged here for the bounds on the numbers, the item against the game's own list and against the explosives a
+// player may not spawn, the target against the session, and an event against OpenToPlayers (only a Safe event outside
+// the story is a player's). The host's own act (slot 0) is judged only for shape. Nothing is sent here; the writes ride
+// the existing lanes (the prop lane expresses a spawned prop, the balance poll mirrors a credit, the event watch
+// broadcasts a fire). Game thread, on the host or in a solo game.
 
 #pragma once
 
@@ -28,10 +27,13 @@ struct Request {
     int amount = 0;        // Points, signed
 };
 
-// What came of it; `done` is how many props were spawned (SpawnItem), else 0.
+// What came of it; `done` is how many props were spawned (SpawnItem), else 0; `points` is what an Ok Points request
+// really moved, signed (a removal stops at zero), else 0; `name` is an Ok SpawnItem's prop as the game's list spells it.
 struct Outcome {
     coop::net::CheatReason reason = coop::net::CheatReason::Failed;
     int done = 0;
+    int points = 0;
+    std::string name;
 };
 
 // Judge and run `r` for `senderSlot` (0 = the host's own act, 1.. = a player's request, whose rights are already
@@ -43,7 +45,7 @@ Outcome Run(const Request& r, int senderSlot);
 bool OpenToPlayers(const coop::dev::event_trigger::EventInfo& ev);
 
 // True for a prop a player may spawn: not one of the explosives. The one rule, like OpenToPlayers: the host's judge
-// refuses what this denies and a player's Items pane does not list it. Any thread.
+// refuses what this denies and a player's Items tab does not list it. Any thread.
 bool ItemOpenToPlayers(const std::string& name);
 
 }  // namespace coop::cheats

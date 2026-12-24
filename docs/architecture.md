@@ -16,13 +16,13 @@ entities are named, and how a join works. Each subsystem has its own page for th
 
 ```
 coop/          gameplay and network: elements, sync lanes, sessions, players, the wire protocol
-ui/            what the player sees: the menus, the server browser, the HUD, the F1 overlay
+ui/            what the player sees: the menus, the server browser, the HUD, the Tools window
 harness/       boot glue and the scripted test scenarios
 -------------- the API boundary: headers in include/ ---------------------------------------
 ue_wrap/       the engine wrapper: reflection, signatures, hooks, the game-thread pump, and one
                wrapper per engine or game class. No network, gameplay or co-op state
 loader/        start_mod() and uninstall_mod(), the two functions UE4SS calls
-third_party/   MinHook (the detour), GameNetworkingSockets (transport), Dear ImGui, Opus
+third_party/   MinHook (the detour), GameNetworkingSockets (transport), Opus
                Unreal Engine 4.27 + Voices of the Void, unmodified
 ```
 
@@ -45,7 +45,7 @@ binary loads on every version that honours the `start_mod()` contract.
 | Reflection: `GUObjectArray`, `GNames`, `ProcessEvent` | resolved by the mod's own signature scan (`ue_wrap/core/sig_scan`, `ue_wrap/core/reflection`); the algorithms are ported from UE4SS with attribution |
 | Function hooking | a MinHook detour on `ProcessEvent` (`ue_wrap/core/pe_detour`, `ue_wrap/core/hook`) with a relay that composes with UE4SS's own detour; a second detour on the VM's script loop, the one function every Blueprint body runs through (`ue_wrap/core/script_gate`); per-function native hooks (`ue_wrap/core/ufunction_hook`) |
 | Game-thread context | a posted-task pump (`ue_wrap/core/game_thread`); engine calls happen only there |
-| UI | the mod's own vendored Dear ImGui for the overlay; native UMG widgets built through reflection for the menus |
+| UI | native UMG widgets built through reflection for what the mod draws; the engine's present is hooked only for a developer's frame counters (`coop/dev/presented_frame`) `[?]` |
 | The SDK | a header dump of the game's classes per game version; the offsets the mod relies on live in `ue_wrap/core/sdk_profile` |
 
 A DLL in the game's process can reach everything. The reflected surface covers most of it: every
@@ -177,7 +177,7 @@ explicitly:
    (`coop/session/subsystems`): the snapshot bracket of every synced element, a true-up for
    whatever moved since the save was written; then each state lane's current state; then the
    per-lane seeds for the lines broadcast during the load window (`coop/session/join_seed`).
-6. **Ready.** The joiner is placed, the loading screen lifts, and the per-tick streams take over.
+6. **Ready.** The joiner is placed, the join's cover lifts, and the per-tick streams take over.
 
 Mid-activity join is always handled (principle 8): a peer joining mid-event, mid-download,
 mid-drive or mid-anything converges to the host's current state, and a lane is not done until its
@@ -234,6 +234,10 @@ patches `ntdll!NtMapViewOfSection` in its `DllMain` before it stores the pointer
 through (in 59.0.3071.15, the `+0x241D8` call, then the `+0x241E0` store), so a section mapped in
 between calls a null pointer: the crash at game start that the dumps show in the boot thread's hook
 installs `[V]`. That the lock ends it is `[RD]` until enough boots have run without it.
+
+So a detour every player runs with is installed at the loader's call, never in a world. The save detour used to go in with the first world, and
+in 1,448 logged installs it took ten seconds or more four times, 26 at most, on a loaded PC; in two of those a joining
+client had lost its host by the end of it `[V]`.
 
 Three targets need more: `ProcessEvent`, the VM's script loop and `AActor::EndPlay`, which UE4SS
 detours as well. Two things make that safe.

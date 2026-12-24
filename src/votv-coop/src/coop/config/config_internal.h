@@ -60,6 +60,8 @@ std::string ReadLiveIniValue(const char* key, const char* def, IniScan* scanOut,
                              IniFault* faultOut);
 int LookupTriStateAtPath(const std::wstring& path, const char* key);
 int ScanWithInjectedFailure(int failAfterLines);
+// A flag word as every reader takes it: 1 for 1/true/yes/on, -1 for 0/false/no/off, 0 for anything else.
+int FlagVerdict(const std::string& raw);
 bool FlagFromRaw(const config_registry::Row* row, bool have, const std::string& raw);
 long IntFromRaw(const config_registry::Row* row, bool have, const std::string& raw);
 float FloatFromRaw(const config_registry::Row* row, bool have, const std::string& raw);
@@ -117,6 +119,10 @@ std::string NormalizeValue(const char* value, bool trimEdges);
 std::string QuoteIniValueIfNeeded(const std::string& safe, bool stringRow);
 // The one locked ini write: takes IniMutex, writes `key=value` into the ini at `path`.
 bool WriteIniKeyAtPath(const std::wstring& path, const char* key, const char* value);
+// The token an old flag word of net.allow_player_cheats is rewritten as, "yes" or "no"; null when the stored value
+// is a token already or is no flag word (the fail-closed read refuses the latter). Pure.
+const char* CheatRowWordFor(const std::string& stored);
+
 // The one locked line removal: takes IniMutex, drops every `key` line from the ini at `path`.
 // `removed` is their count; false when the file could not be read or rewritten (nothing lost),
 // true when it is absent or had no such line.
@@ -131,10 +137,15 @@ bool HasSubscriber(const config_registry::Row* row);
 void NotifySubscribers(const config_registry::Row* row);
 // Deliver a change of `row` to its subscribers: through the notifier when one is set, else on the
 // calling thread; nothing when the row has none.
-void PostNotify(const config_registry::Row* row);
+// A server-scope row's change also reaches the functions SubscribeServerRows holds, once, unless `serverRows` is false: a
+// session's begin and end tell each row's own subscribers and then those functions once, through PostNotifyServerRows.
+void PostNotify(const config_registry::Row* row, bool serverRows = true);
+// Deliver one "the server rows may have changed" to every function SubscribeServerRows holds, through the notifier like
+// PostNotify; nothing when there are none. A session's begin and end call it, whether or not a row changed.
+void PostNotifyServerRows();
 // The lock that makes a change of the runtime layer and its ini write one step: SetValueAt,
-// ResetValueAt, the keep-line, SessionLayerBegin and SessionLayerEnd hold it. Taken before
-// IniMutex, never after; never held across a notification.
+// ResetValueAt, SessionLayerBegin and SessionLayerEnd hold it. Taken before IniMutex, never
+// after; never held across a notification.
 std::mutex& SetMutex();
 // The runtime layer's mutex, which also guards the session layer's map and the subscriber list.
 // Taken after SetMutex, never before; the ini is never read under it, and no call out is made
@@ -156,11 +167,9 @@ void SessionLayerPutNoNotify(const config_registry::Row* row, const std::string&
 // else the row's DefaultText, or a fail-closed row's fail value, logged without the value. `why`
 // names the caller in that line.
 std::string SessionSafe(const config_registry::Row* row, const std::string& raw, const char* why);
-// The keep-line whole: the dedup of `key` in the ini at `path`, then, on success, the row dropped
-// from the runtime layer and its subscribers told. The public RemoveDuplicateKeyLines passes
-// LiveIniPath(); the selftest a scratch file.
-bool RemoveDuplicateKeyLinesLayered(const std::wstring& path, const char* key,
-                                    const char* keepValue);
+// The reformat of the ini at `path` under the ini lock, for the review of a file that is not multivoid.ini.
+// `keepDiffering` leaves a differing duplicate live (the settings-check drill's red arm).
+bool ReformatIniAtPath(const std::wstring& path, ReformatStats& stats, bool keepDiffering);
 // SetValue's whole body, with the ini to write as a parameter: SetValue passes LiveIniPath(), the
 // selftest a scratch file.
 SetResult SetValueAt(const std::wstring& iniPath, const config_registry::Row* row,

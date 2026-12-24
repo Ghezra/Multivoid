@@ -34,14 +34,16 @@ std::string ReadScenario();
 // launch.
 bool EnsureIniSkeleton();
 
+// multivoid.ini's full path, for showing it to the player; empty when there is no data folder. Any thread.
+std::wstring SettingsFilePath();
+
 // The identity write door: one key=value line in multivoid.ini, by typed handle, with no reader
 // and no layer. The authoritative line is the first case-insensitive occurrence of the key,
 // edited in place with the canonical spelling; duplicates are left alone, other bytes stay as
 // they are, and the rewritten line's inline comment is deleted. Best-effort: a read-only
 // directory means the value is not remembered, logged and false; true means the atomic swap
 // landed. Any value is accepted (ValueValidForKey is true for identity rows). The
-// string-keyed machinery below (reformat, keep-line, skeleton) operates on keys
-// discovered in the file.
+// string-keyed machinery below (reformat, skeleton) operates on keys discovered in the file.
 bool WriteIniValue(const config_registry::IdentityRow& row, const char* value);
 
 // What SetValue did. Refused: the value is one the reader would refuse, the call came from
@@ -79,7 +81,9 @@ SetResult SetValue(const config_registry::StringRow& row, const char* value);
 // tests this way without leaving it in the rig's ini. Returns HeldNotSaved when taken.
 SetResult SetForSession(const config_registry::FlagRow& row, const char* value);
 SetResult SetForSession(const config_registry::IntRow& row, const char* value);
+SetResult SetForSession(const config_registry::FloatRow& row, const char* value);
 SetResult SetForSession(const config_registry::EnumRow& row, const char* value);
+SetResult SetForSession(const config_registry::FailClosedEnumRow& row, const char* value);
 SetResult SetForSession(const config_registry::StringRow& row, const char* value);
 
 // Return a row to its default while the game runs: the runtime layer forgets it, its line leaves
@@ -102,6 +106,11 @@ SetResult ResetValue(const config_registry::StringRow& row);
 // in the table, or a row that is not server-scope -- so a local row cannot be set by name.
 SetResult SetServerRow(const config_registry::Row* row, const char* value);
 SetResult ResetServerRow(const config_registry::Row* row);
+// SetForSession for such a row, and its undo: the session's value goes back to what this install gives under it
+// (BelowSessionText, sanitised), with no line of the ini written or removed. Host in a session only; a later SetValue or
+// ResetValue of the row replaces it. HeldNotSaved when taken.
+SetResult SetServerRowForSession(const config_registry::Row* row, const char* value);
+SetResult ResetServerRowForSession(const config_registry::Row* row);
 
 // Call `onChange` after each SetValue or ResetValue of `row` that was not Refused; it re-resolves
 // what it needs. It runs through the notifier (below): on the game thread in the game. Registering
@@ -122,6 +131,11 @@ void Subscribe(const config_registry::StringRow& row, void (*onChange)());
 // Follow every REPLICATED server-scope row with one function: the session module's sender. Any
 // thread, once, at boot.
 void SubscribeServerScope(void (*onChange)());
+// Follow every server-scope row (kRowServer), replicated or not, with one function, for a surface that shows them. It is
+// called through the notifier after a set, a reset or a put of any such row, and ONCE after each session begin and end,
+// when the layer is in its new state, even when no row changed (a client's begin holds no row yet, and an end skips the
+// rows a client never held). Any thread, once, at boot. A subscriber never sets a row.
+void SubscribeServerRows(void (*onChange)());
 
 // How a change notification reaches its thread: `post` is handed a task that calls the row's
 // subscribers. The game wires it to the game thread's queue at boot; a process that sets none
@@ -132,14 +146,12 @@ void SetNotifier(void (*post)(std::function<void()> task));
 // The SESSION layer: the session's value of every server-scope row (config_registry.h), above the
 // runtime layer while a session runs, on the host and on a client alike.
 //
-// A session opened. Any layer left by an earlier session is dropped first (a stale layer can only
-// mean a stop seam that was missed, so it is logged as a warning). On the host, every server-scope
-// row's value is read from the layers below the session (the runtime layer, the environment twin,
-// the ini, the default), sanitised (a value the reader would refuse, or too long for a replicated
-// row, becomes the row's default; a fail-closed row takes its fail value instead, as it does for an ini that cannot
-// be read), held, logged `config: SESSION <key>=<v> (host start)` and
-// announced; a stale row the new layer does not hold again is announced too, so its subscribers
-// resolve the layer below. On a client the layer stays empty until the host's rows arrive. Any
+// A session opened. Any layer left by an earlier session is dropped first (a stale layer can only mean a stop seam that was
+// missed, so it is logged as a warning). On the host, every server-scope row's value is read from the layers below the session
+// (the runtime layer, the environment twin, the ini, the default), sanitised (a value the reader would refuse, or too long for a
+// replicated row, becomes the row's default; a fail-closed row takes its fail value instead, as it does for an ini that cannot be
+// read), held, logged `config: SESSION <key>=<v> (host start)` and announced; a stale row the new layer does not hold again is
+// announced too, so its subscribers resolve the layer below. On a client the layer stays empty until the host's rows arrive. Any
 // thread.
 void SessionLayerBegin(bool host);
 // A server-scope row's session value from the wire (a length-carried value: the wire's bytes are
@@ -148,14 +160,22 @@ void SessionLayerBegin(bool host);
 // running, is dropped with a warning, except that a fail-closed row holds its fail value for a refused one. True
 // when the sent value was held, false for either refusal. Game thread (the receiver's).
 bool SessionLayerPut(const config_registry::Row* row, const std::string& text);
-// A string row's value as the SESSION layer holds it, and nothing below it: true with `out` the value when a session runs and
+// A row's value as the SESSION layer holds it, and nothing below it: true with `out` the value when a session runs and
 // its layer holds the row (on a client, once the host's row arrived), false otherwise. For a consumer that must act only on
 // what the host sent, never on this install's own runtime, environment or ini value. Any thread.
 bool SessionLayerValue(const config_registry::StringRow& row, std::string& out);
+bool SessionLayerValue(const config_registry::EnumRow& row, std::string& out);
+// Whether the session layer holds `row`, of any kind: on a client, whether the host's value has arrived. Any thread.
+bool SessionLayerHolds(const config_registry::Row* row);
 // The session ended: the layer empties and the role is none, logged `config: SESSION cleared`;
 // every row it held tells its subscribers, so a consumer resolves the install's own value again.
 // Any thread. Idempotent: with nothing held and no role it logs nothing.
 void SessionLayerEnd();
+// What this process is in the session layer's own words: None (no session), Host, or Client. Set when a session's begin runs
+// (a client's connect starts it, before any row arrives) and cleared by the session-end seam, which a failed join runs too.
+// The one reader of "this peer is a client in a session". Any thread.
+enum class SessionSide : unsigned char { None, Host, Client };
+SessionSide SessionLayerSide();
 // Game thread: the notify rows whose resolved value changed since the last take, in the order first
 // marked; a session's begin and end clear them.
 std::vector<const config_registry::Row*> TakePendingAnnouncements();
@@ -199,6 +219,13 @@ FailClosedRead ResolveFailClosed(const config_registry::FailClosedEnumRow& row, 
 // then a value set while the game runs (the runtime layer), then the environment variable, then
 // the ini value, then the row default; no validation.
 std::string ResolveString(const config_registry::StringRow& row);
+// A string row's value with no session layer: the runtime layer, the environment twin, the ini, the default. On the host in a
+// session it is what the host chose, where ResolveString answers what the session holds (a row the game resolves from its own
+// choice, as the holidays' "by the date", holds the resolved set there). Any thread.
+std::string ResolveStringBelowSession(const config_registry::StringRow& row);
+// The same for any row, as text: what the row holds on this install with no session layer (the runtime layer, the environment twin,
+// the ini, the default). A drill that wrote a row by its own writer puts it back from this. Any thread.
+std::string BelowSessionText(const config_registry::Row& row);
 // The text every Resolve of this row starts from: the top layer that answers, or the default as
 // text. Any thread.
 std::string EffectiveText(const config_registry::Row& row);
@@ -208,11 +235,6 @@ std::string ResolvedText(const config_registry::Row& row, const std::string& raw
 // True when `row` is notify and its resolved value differs between the two raw texts.
 bool ShouldAnnounce(const config_registry::Row& row, const std::string& before,
                     const std::string& after);
-// What a pane draws from EffectiveText, the readers' own steps exposed unchanged. FlagVerdict: 1 for
-// 1/true/yes/on, -1 for 0/false/no/off, 0 for anything else (a reader answers the row's default);
-// CookValue: the text cooked as the typed readers cook it, to compare with a row's tokens.
-int FlagVerdict(const std::string& raw);
-std::string CookValue(const std::string& raw);
 
 // The net Config from the runtime layer, env and ini; `enabled` is true iff a host or client role
 // is configured, otherwise hands-on play stays single-machine.
@@ -226,7 +248,7 @@ std::wstring ReadNickname();
 // assigned and persisted.
 std::string ReadPlayerSkin();
 
-// The file operations behind the review panel and the boot sweep.
+// The file operations behind the boot sweep and its tidy.
 
 // All lines of the live ini, with trailing newlines kept. The scan code: 0 ok, 1 absent, 2
 // unreadable, with `faultOut` saying why.
@@ -234,17 +256,9 @@ int ListLiveIniLines(std::vector<std::string>& out, IniFault* faultOut = nullptr
 
 // Reader-equivalent validation of a raw ini value for `key` against its registry row,
 // comment-stripped exactly as the readers do. True for string and identity rows and for
-// unregistered keys. On false the optional reason gets the panel-facing text. Shared by the
+// unregistered keys. On false the optional reason gets the log-facing text. Shared by the
 // writer and the boot sweep: one validation, never two.
 bool ValueValidForKey(const char* key, const std::string& rawValue, std::string* reasonOut);
-
-// The review panel's keep-line action: keep the first line of `key` whose comment-stripped
-// value equals `keepValue`, drop every other occurrence. Correlated by value, never by line
-// number, since the panel's snapshot ages and a stale index could delete the wrong copy of an
-// identity key; refused when no current line carries the value. The automatic write path never
-// deletes. An atomic swap. On success the key's runtime-layer value is dropped (the stored value
-// answers again) and its subscribers are notified.
-bool RemoveDuplicateKeyLines(const char* key, const char* keepValue);
 
 // The owner's opt-in reformat, never automatic. A known key on several lines keeps its first, the
 // one the reader takes: identical later lines are merged away, differing ones become comments.
@@ -308,7 +322,7 @@ ExampleGen ExampleGenStatus(int* keyCountOut);
 // Identity and durability state, set during the boot mints: whether this launch's skin is
 // session-only (the ini was unreadable at the mint, or the persist failed), and the fault of
 // the last live-ini read that failed this launch (None while none did), in which case that read
-// ran on env and defaults. Both feed the config review panel; the fault also the census.
+// ran on env and defaults. Both feed the boot sweep; the fault also the census.
 bool IdentityNotDurable();
 IniFault LastIniFault();
 

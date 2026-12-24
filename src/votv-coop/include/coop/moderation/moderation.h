@@ -17,6 +17,7 @@
 
 #include <cstdint>
 #include <string>
+#include <string_view>
 
 namespace coop::net {
 class Session;
@@ -62,8 +63,11 @@ inline PlayerToken TokenFor(int slot, uint16_t playerNo, uint32_t generation) {
 // an unban of an id that was not banned. Failed: the verb was refused by the engine side (a
 // teleport the host's own body could not take). Same: a teleport whose two ends are one player.
 // NoPosition: a teleport whose destination has no readable position. Seated: a teleport whose subject occupies a
-// seat in the host's own table (a seat is left by the player, never by a move).
-enum class ModResult : uint8_t { Done, NoSession, Gone, NoId, NotBanned, Failed, Same, NoPosition, Seated };
+// seat in the host's own table (a seat is left by the player, never by a move). NotMuted: an unmute
+// of an id that was not muted.
+enum class ModResult : uint8_t {
+    Done, NoSession, Gone, NoId, NotBanned, Failed, Same, NoPosition, Seated, NotMuted
+};
 
 // The reason a kick or a ban carries when none was typed: it rides the close and a ban's record
 // stores it.
@@ -79,11 +83,31 @@ void SetSession(coop::net::Session* session);
 // thread; logs nothing.
 bool HostedSessionRunning();
 
+// The session while a hosted session runs, else null: what a verb module beside this one (mute) acts
+// through. Game thread; logs nothing.
+coop::net::Session* HostedSession();
+
 // The slot's remote address as a ban key, or empty. An address is a ban key only when it is the
 // player's own, on a direct path: GNS clears the address of an ICE-relayed path
 // (p2p_ice.cpp:621-623) and an unknown path has none. The read is gated on `generation`, so it
 // never names a successor. Any thread.
 std::string EnforceableAddress(const coop::net::Session& s, int slot, uint32_t generation);
+
+// Whether a ban of a player can refuse their address too, as the question before a ban shows it. Known: the host holds
+// an address a ban can name. None: it holds none, so only the id is refused. HostDecides: a guest's case, which is never
+// told an address; the queries below answer Known or None.
+enum class AddressState : uint8_t { Known, None, HostDecides };
+// The state an address stands for: Known for one a ban can name (ban_list::IsBannableAddress). PURE.
+AddressState AddressStateFor(std::string_view address);
+// The seated player of `slot`, by the address BanPlayer would take now; None outside a hosted session. Game thread.
+AddressState AddressStateOf(int slot);
+// The record of `id` in seen_players, by the address BanOffline would take; None for an id with no record. Any thread.
+AddressState AddressStateOfRecord(const char* id);
+
+// The id the identity proof established for player `playerNo` in `slot`, read by the generation that row was born from:
+// the word a command line names that player with, seated or not. Empty when the seat has changed hands, nothing is proved
+// yet, or no hosted session runs. Game thread.
+std::string ProvedIdOf(int slot, uint16_t playerNo);
 
 // Disconnect the captured player; `reason` rides the close (null/empty reads kKickDefaultReason).
 // Gone when the target has since left or been replaced -- see the token note above.

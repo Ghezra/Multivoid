@@ -4,6 +4,7 @@
 
 #include "mod_settings_detail.h"
 
+#include "ue_wrap/core/cached_obj_ref.h"
 #include "ue_wrap/core/call.h"
 #include "ue_wrap/core/fstring_utils.h"
 #include "ue_wrap/core/ftext_utils.h"
@@ -115,6 +116,35 @@ bool GetText(void* obj, const wchar_t* cls, const wchar_t* fn, std::wstring& out
     uint8_t text[ue_wrap::ftext_utils::kFTextSize] = {};
     if (!frame.GetRaw(L"ReturnValue", text, ue_wrap::ftext_utils::kFTextSize)) return false;
     out = ue_wrap::ftext_utils::FTextToString(text);
+    return true;
+}
+
+bool FilterWidget(void* worldContext, const wchar_t* name, const wchar_t* prompt, bool& match) {
+    // The default object is found by a walk of the object array, so it is resolved once and again only when it died.
+    static ue_wrap::CachedObjRef libRef;
+    static void* filterFn = nullptr;
+    void* lib = libRef.Get();
+    if (!lib) {
+        lib = R::FindClassDefaultObject(L"lib_C");
+        libRef.Set(lib);
+        filterFn = lib ? R::FindFunction(R::ClassOf(lib), L"filterWidget") : nullptr;
+    }
+    void* const fn = lib ? filterFn : nullptr;
+    if (!fn || !worldContext) return false;
+    ue_wrap::ParamFrame frame(fn);
+    // The function only reads both strings, so they stand in our buffers for the call (ue_wrap/core/fstring_utils.h): it is asked
+    // for every row at every new search text, and a minted string is never freed.
+    std::wstring nameText = name, promptText = prompt;
+    const auto inPlace = [](std::wstring& s) {
+        const int32_t num = static_cast<int32_t>(s.size()) + 1;
+        return R::FString{s.data(), num, num};
+    };
+    const R::FString nameStr = inPlace(nameText), promptStr = inPlace(promptText);
+    if (!frame.valid() || !frame.SetRaw(L"widgetName", &nameStr, sizeof(nameStr)) ||
+        !frame.SetRaw(L"searchPrompt", &promptStr, sizeof(promptStr)) || !frame.Set<void*>(L"__WorldContext", worldContext) ||
+        !ue_wrap::Call(lib, frame))
+        return false;
+    match = frame.Get<bool>(L"ReturnValue");
     return true;
 }
 

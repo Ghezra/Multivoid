@@ -1,12 +1,13 @@
 // coop/dispatch/event_dispatch_state.cpp -- the keyed device-state reliable-kind case bodies:
 // the keyed toggle family, the keypad, the power panel, the ATV, the drone, the window and
 // grime scalars, the trash pile counters, the kerfur convert, the device claim, the PC user's tab, sleep, email,
-// inventory, voice, the host's server-scope settings, a machine's local dev grants, and an admin's stat orders and queries. The client-to-host intent cases live in
+// voice, the host's server-scope settings, a machine's local dev grants, and an admin's stat orders and queries. The client-to-host intent cases live in
 // event_dispatch_intent.cpp and the signal-pipeline cases in event_dispatch_signal.cpp; see
 // coop/dispatch/event_dispatch.h.
 
 #include "event_dispatch.h"  // co-located private header (src tree, not include/)
 
+#include "coop/interactables/atv_passenger.h"
 #include "coop/interactables/atv_sync.h"
 #include "coop/player/sleep_sync.h"
 #include "coop/interactables/device_occupancy.h"
@@ -176,7 +177,8 @@ bool HandleStateEvent(net::Session& session,
     case net::ReliableKind::AtvAnswer: {
         // HOST->CLIENT: the host's verdict on this client's AtvSeat or AtvTakeover, with the seat and the syncer
         // it holds for that ATV. Host-authored: a client's copy is refused at the host's receive edge
-        // (client_authorship.h) and the host relays none. coop::atv_sync::OnAnswer.
+        // (client_authorship.h) and the host relays none. coop::atv_sync::OnAnswer, or, when it names a
+        // passenger seat, coop::atv_passenger::OnAnswer.
         if (session.role() != net::Role::Client) {
             UE_LOGW("event_feed: AtvAnswer received on the host -- dropping");
             break;
@@ -188,7 +190,8 @@ bool HandleStateEvent(net::Session& session,
         }
         net::AtvAnswerPayload aap{};
         std::memcpy(&aap, msg.payload, sizeof(aap));
-        coop::atv_sync::OnAnswer(aap);
+        if (aap.passengerSeat != 0) coop::atv_passenger::OnAnswer(aap);
+        else coop::atv_sync::OnAnswer(aap);
         break;
     }
     case net::ReliableKind::AtvSpawn: {
@@ -554,24 +557,6 @@ bool HandleStateEvent(net::Session& session,
                 ? static_cast<uint8_t>(msg.senderPeerSlot)
                 : static_cast<uint8_t>(0xFF);
         coop::email_sync::OnReliable(ep, eslot);
-        break;
-    }
-    case net::ReliableKind::PlayerInventoryBlob: {
-        // A client streams its serialised inventory to the host, chunked. Assembly and persistence
-        // (the per-guid file, with a magic, a checksum and a backup, rate-limited) live in the
-        // module. Host-terminal; never relayed.
-        if (msg.payloadLen < sizeof(net::BlobChunkPayload)) {
-            UE_LOGW("event_feed: PlayerInventoryBlob payload too short (%zu < %zu)",
-                    static_cast<size_t>(msg.payloadLen), sizeof(net::BlobChunkPayload));
-            break;
-        }
-        net::BlobChunkPayload ip{};
-        std::memcpy(&ip, msg.payload, sizeof(ip));
-        const uint8_t islot =
-            (msg.senderPeerSlot >= 0 && msg.senderPeerSlot < net::kMaxPeers)
-                ? static_cast<uint8_t>(msg.senderPeerSlot)
-                : static_cast<uint8_t>(0xFF);
-        coop::player_inventory_sync::OnReliable(ip, islot);
         break;
     }
     case net::ReliableKind::ContainerContents: {

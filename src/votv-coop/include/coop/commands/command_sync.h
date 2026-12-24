@@ -26,26 +26,40 @@ class Session;
 struct CommandReplyPayload;
 }  // namespace coop::net
 
+namespace coop::moderation::cremate {
+struct ReplySeat;
+}  // namespace coop::moderation::cremate
+
 namespace coop::command_sync {
 
 // Store the session pointer (subsystems Install, beside chat_sync's). Atomic.
 void Install(coop::net::Session* s);
+
+// Whether the seat that sent a player to the crematorium may still do it: the host and the console always; a client
+// while its seat holds the same occupancy and the id proved for it holds multivoid.cremate, asked as the dispatcher
+// asks a command's node. The /cremate order carries it. Game thread.
+bool CremateStillMay(const coop::moderation::cremate::ReplySeat& caller);
 
 // THE production registry: filled once, on first use, with the built-ins; it exists for the
 // process with or without a session (solo play dispatches too). The verbs of later lanes register
 // into it. Game thread.
 coop::commands::Registry& Commands();
 
-// Thread-safe snapshot of the command tree for render-thread autocomplete. Null until the
-// game thread builds it; calling this triggers an async build if none exists yet.
+// A snapshot of the command tree for autocomplete, safe from any thread. Null until the game
+// thread builds it; calling this queues the build if none exists yet.
 std::shared_ptr<const coop::commands::CompletionCatalog> CompletionSnapshot();
 
-// The text after a chat line's `/`. Any thread (the chat input calls it on the render thread); it
-// posts to the game thread, where a line longer than a CommandRequest carries is refused on every
-// peer with "That line is too long.", a process with no running session or a host runs the line
-// itself and a client in a running session sends it to the host as a CommandRequest. A client never
-// dispatches: its bare `/` shows the help hint itself, with nothing sent.
-void Submit(std::string line);
+// The text after a chat line's `/`. Any thread; it posts to the game thread, where a line longer
+// than a CommandRequest carries is refused on every peer with "That line is too long.", a process
+// with no running session or a host runs the line itself and a client in a running session sends it
+// to the host as a CommandRequest. A client never dispatches: its bare `/` shows the help hint
+// itself, with nothing sent.
+//
+// `answer`, when given, is a page of ours that says the outcome in its own words: each reply this process makes while the
+// line runs goes to it and to the log, and neither to the feed nor to the reply observers. A client's line is answered
+// later by the host, so there the reply takes its usual way and `answer` is not called.
+using AnswerSink = void (*)(std::string_view line);
+void Submit(std::string line, AnswerSink answer = nullptr);
 
 // HOST: a client's CommandRequest, called by the world dispatcher for the transport slot `slot`.
 // Takes the slot's rate first and only then judges the bytes, so a flood of malformed lines is

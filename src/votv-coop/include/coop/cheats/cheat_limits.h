@@ -7,7 +7,9 @@
 #include "coop/net/intent_bucket.h"
 #include "coop/net/protocol.h"
 
+#include <cstddef>
 #include <cstdint>
+#include <limits>
 
 namespace coop::cheats {
 
@@ -21,6 +23,23 @@ inline constexpr coop::net::IntentBudget kRequestBudget{static_cast<float>(coop:
 // allows it can land a little early on the host; the slower refill keeps it behind the host's bucket by more than the
 // network's jitter, and an honest client never meets a host drop.
 inline constexpr coop::net::IntentBudget kMirrorBudget{kRequestBudget.burst, kRequestBudget.perSecond * 0.9f};
+
+// A player's cheats are told a run at a time (coop/cheats/cheat_told): a run is at most kCheatToldRunSeconds old and
+// holds at most kCheatToldMax, props for a spawn and requests for points and events, which is what the bucket pays over
+// that time from full.
+inline constexpr int kCheatToldRunSeconds = 10;
+inline constexpr int kCheatToldMax = 40;
+static_assert(kCheatToldMax == static_cast<int>(kRequestBudget.burst + kRequestBudget.perSecond * kCheatToldRunSeconds),
+              "a run holds the burst plus its own time of refill");
+static_assert(int64_t{kCheatToldMax} * coop::net::kCheatMaxPoints <= std::numeric_limits<int32_t>::max(),
+              "the points of a run fit an int32");
+
+// A cheat's name on the wire is text: printable ASCII, as a request and a line about one are both checked.
+inline bool PrintableAscii(const char* s, size_t n) {
+    for (size_t i = 0; i < n; ++i)
+        if (static_cast<unsigned char>(s[i]) < 0x20 || static_cast<unsigned char>(s[i]) > 0x7E) return false;
+    return true;
+}
 
 // What a request costs the bucket: `count` for SpawnItem (clamped to what the bucket can hold), one for the rest.
 inline float RequestCost(coop::net::CheatOp op, int count) {

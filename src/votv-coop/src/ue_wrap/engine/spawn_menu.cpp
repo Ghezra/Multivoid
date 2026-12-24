@@ -6,6 +6,7 @@
 #include "ue_wrap/engine/world_identity.h"
 #include "ue_wrap/engine/engine.h"      // GetController -- the local player's PlayerController for input mode
 #include "ue_wrap/core/log.h"
+#include "ue_wrap/core/reflected_offset.h"
 #include "ue_wrap/core/reflection.h"
 #include "ue_wrap/core/script_gate.h"
 #include "ue_wrap/core/sdk_profile.h"
@@ -52,8 +53,7 @@ int ReadVis(void* widget) {
 // A visibility byte that draws: Visible, HitTestInvisible or SelfHitTestInvisible.
 bool Shown(int vis) { return vis == 0 || vis == 3 || vis == 4; }
 
-// Open() ran and neither Close() nor the game's own close has since. Written on the game thread, read by the key
-// watcher.
+// Open() ran and neither Close(), Collapse() nor the game's own close has since. Written on the game thread.
 std::atomic<bool> g_open{false};
 
 // Whether the menu is up, and with it the script gate: the watch on the game's close needs the gate while the menu
@@ -72,7 +72,7 @@ void SetOpen(bool open) {
 }
 
 // After the game's Q release ran: when the widget is no longer drawn the game closed it, so the open this layer
-// owes a close for is over and the key watcher can end. Read once, at the event.
+// owes a close for is over. Read once, at the event.
 void OnQRelease(const sg::Call&) {
     if (!g_open.load(std::memory_order_acquire)) return;
     if (Shown(ReadVis(FindSpawnMenuWidget()))) return;
@@ -99,22 +99,42 @@ void ArmCloseWatch() {
                 kRowQRelease.Class(), kRowQRelease.Name());
 }
 
-// The menu's search box holds the keyboard: a Q typed there is a letter of the search.
-bool SearchHasKeyboard(void* widget) {
-    static int32_t sBoxOff = -2;
-    if (sBoxOff < 0) sBoxOff = R::FindPropertyOffset(R::ClassOf(widget), L"textbox_search");   // a miss is asked again
-    if (sBoxOff < 0) return false;
-    void* box = *reinterpret_cast<void* const*>(reinterpret_cast<const uint8_t*>(widget) + sBoxOff);
-    if (!box) return false;
-    static void* sHasFocusFn = nullptr;
-    if (!sHasFocusFn) {
-        void* widgetCls = R::FindClass(L"Widget");
-        sHasFocusFn = widgetCls ? R::FindFunction(widgetCls, L"HasKeyboardFocus") : nullptr;
+// The widget's own visibility set through the native UWidget::SetVisibility, so the change reaches the live Slate
+// widget; a raw byte write leaves the cached SWidget as it was.
+bool SetVis(void* widget, uint8_t vis) {
+    static void* sSetVisFn = nullptr;
+    if (!sSetVisFn) {
+        void* widgetCls = R::FindClass(L"Widget");  // UWidget: FindFunction on the BP class does not reach it
+        sSetVisFn = widgetCls ? R::FindFunction(widgetCls, L"SetVisibility") : nullptr;
     }
-    if (!sHasFocusFn) return false;
-    ue_wrap::ParamFrame f(sHasFocusFn);
-    if (!f.valid() || !ue_wrap::Call(box, f)) return false;
-    return f.Get<bool>(L"ReturnValue");
+    if (!sSetVisFn) return false;
+    ue_wrap::ParamFrame f(sSetVisFn);
+    if (!f.valid()) return false;
+    f.Set<uint8_t>(L"InVisibility", vis);
+    return ue_wrap::Call(widget, f);
+}
+
+bool BoolMember(void* widget, const wchar_t* name) {
+    int32_t off = -1;
+    uint8_t mask = 0;
+    if (!R::FindBoolProperty(R::ClassOf(widget), name, off, mask) || off < 0) return false;
+    return (*(static_cast<const uint8_t*>(widget) + off) & mask) != 0;
+}
+
+// The toolgun half of `menu`. It has no variable of its own: climb from the tool list, which is one, to the canvas by
+// its name.
+void* ToolHalf(void* menu) {
+    if (!menu) return nullptr;
+    const int32_t listOff = R::FindPropertyOffset(R::ClassOf(menu), L"scrollbox_toolList");
+    if (listOff < 0) return nullptr;
+    void* w = *reinterpret_cast<void* const*>(static_cast<const uint8_t*>(menu) + listOff);
+    for (int depth = 0; w && R::IsLive(w) && depth < 8; ++depth) {
+        if (R::NameEquals(R::NameOf(w), L"CanvasPanel_98")) return w;
+        void* const slot = *reinterpret_cast<void* const*>(static_cast<const uint8_t*>(w) + P::off::UWidget_Slot);
+        if (!slot || !R::IsLive(slot)) return nullptr;
+        w = *reinterpret_cast<void* const*>(static_cast<const uint8_t*>(slot) + P::off::UPanelSlot_Parent);
+    }
+    return nullptr;
 }
 
 }  // namespace
@@ -126,20 +146,11 @@ bool Open(void* localPlayer) {
     }
 
     // The vanilla open guard: the game's own open block no-ops when `activeInterface` is valid,
-    // another UI being up. Honour it so we never stack the spawn menu over another menu. The
-    // reflection offset is cached; a miss just skips the guard.
-    {
-        static int32_t sActiveIfaceOff = -2;
-        if (sActiveIfaceOff == -2) sActiveIfaceOff = R::FindPropertyOffset(R::ClassOf(localPlayer), L"activeInterface");
-        if (sActiveIfaceOff >= 0) {
-            void* iface = *reinterpret_cast<void* const*>(
-                reinterpret_cast<const uint8_t*>(localPlayer) + sActiveIfaceOff);
-            if (iface) {
-                UE_LOGW("spawn_menu::Open: mainPlayer.activeInterface is SET (%p) -- another UI is "
-                        "open; not opening the spawn menu over it (close it first)", iface);
-                return false;
-            }
-        }
+    // another UI being up. Honour it so we never stack the spawn menu over another menu.
+    if (InterfaceUp(localPlayer)) {
+        UE_LOGW("spawn_menu::Open: another UI is open (mainPlayer.activeInterface is valid); not opening the spawn "
+                "menu over it (close it first)");
+        return false;
     }
 
     // Two routes into the game's own open path are dead ends, so this opens the menu directly.
@@ -157,26 +168,11 @@ bool Open(void* localPlayer) {
         return false;
     }
     const int visBefore = ReadVis(widget);  // resolves g_visOff
-    // Call the NATIVE UWidget::SetVisibility (resolved on the native "Widget" UClass -- FindFunction
-    // on the BP class doesn't reach inherited native UFunctions) so the change propagates to the live
-    // Slate widget (a raw byte write to Visibility leaves the cached SWidget collapsed -- proven: the
-    // byte went 1->0 but the menu still didn't render). Then run the widget's own opened() content
-    // setup.
-    static void* sSetVisFn = nullptr;
-    if (!sSetVisFn) {
-        void* widgetCls = R::FindClass(L"Widget");  // UWidget
-        sSetVisFn = widgetCls ? R::FindFunction(widgetCls, L"SetVisibility") : nullptr;
-    }
-    if (sSetVisFn) {
-        ue_wrap::ParamFrame f(sSetVisFn);
-        if (f.valid()) {
-            // SelfHitTestInvisible, the value the game's own open block sets: the menu's buttons take
-            // clicks and its full-screen root passes the rest to the world.
-            f.Set<uint8_t>(L"InVisibility", 4);
-            ue_wrap::Call(widget, f);
-        }
-    } else if (g_visOff >= 0) {
-        *(reinterpret_cast<uint8_t*>(widget) + g_visOff) = 4;  // fallback: raw byte (may not render)
+    // SetVisibility reaches the live Slate widget (a raw byte write to Visibility left the menu undrawn), then the
+    // widget's own opened() content setup. SelfHitTestInvisible is the value the game's own open block sets: the menu's
+    // buttons take clicks and its full-screen root passes the rest to the world.
+    if (!SetVis(widget, 4)) {
+        if (g_visOff >= 0) *(reinterpret_cast<uint8_t*>(widget) + g_visOff) = 4;  // fallback: raw byte (may not render)
         UE_LOGW("spawn_menu::Open: native UWidget::SetVisibility unresolved -- raw byte fallback (Slate may not render)");
     }
     // opened() on the widget's own class, through the memoised lookup: it holds the answer by slot
@@ -219,6 +215,15 @@ bool Open(void* localPlayer) {
 
 bool IsOpen() { return g_open.load(std::memory_order_acquire); }
 
+bool Visible() { return Shown(ReadVis(FindSpawnMenuWidget())); }
+
+bool InterfaceUp(void* localPlayer) {
+    const int32_t off = reflected_offset::MainPlayer_activeInterface();
+    if (!localPlayer || off < 0) return false;
+    void* const iface = *reinterpret_cast<void* const*>(static_cast<const uint8_t*>(localPlayer) + off);
+    return iface && R::IsLive(iface);
+}
+
 bool Close(void* localPlayer) {
     SetOpen(false);
     // (1) THE LOAD-BEARING UN-STICK: restore SetInputMode_GameOnly + hide the cursor. Open() leaves
@@ -247,36 +252,24 @@ bool Close(void* localPlayer) {
         }
     }
 
-    // (2) Collapse the widget (native UWidget::SetVisibility, the inverse of Open()'s native show).
+    // (2) Collapse the widget, the inverse of Open()'s show.
     void* widget = FindSpawnMenuWidget();
-    if (widget) {
-        static void* sSetVisFn = nullptr;
-        if (!sSetVisFn) {
-            void* widgetCls = R::FindClass(L"Widget");  // UWidget
-            sSetVisFn = widgetCls ? R::FindFunction(widgetCls, L"SetVisibility") : nullptr;
-        }
-        if (sSetVisFn) {
-            ue_wrap::ParamFrame f(sSetVisFn);
-            if (f.valid()) {
-                f.Set<uint8_t>(L"InVisibility", 1);  // ESlateVisibility::Collapsed
-                ue_wrap::Call(widget, f);
-            }
-        } else if (g_visOff >= 0) {
-            *(reinterpret_cast<uint8_t*>(widget) + g_visOff) = 1;  // fallback: raw byte
-        }
-    }
+    if (widget && !SetVis(widget, 1) && g_visOff >= 0) *(reinterpret_cast<uint8_t*>(widget) + g_visOff) = 1;
 
     UE_LOGI("spawn_menu::Close: restored GameOnly input + hid cursor%s",
             widget ? " + collapsed widget" : " (no widget)");
     return true;
 }
 
-bool Toggle(void* localPlayer) {
-    // Decide from GROUND TRUTH (the live Visibility byte), never a cached open-flag -- so a Q press
-    // does the right thing even if the game closed the menu via its own path.
-    void* widget = FindSpawnMenuWidget();
-    if (widget && Shown(ReadVis(widget))) return CloseUnlessTyping(localPlayer);  // drawn -> dismiss
-    return Open(localPlayer);                                       // collapsed / not-yet-created -> open
+void Collapse() {
+    SetOpen(false);
+    void* const widget = FindSpawnMenuWidget();
+    if (widget && !SetVis(widget, 1) && g_visOff >= 0) *(reinterpret_cast<uint8_t*>(widget) + g_visOff) = 1;
+}
+
+bool HeldByBox() {
+    void* const widget = FindSpawnMenuWidget();
+    return widget && (BoolMember(widget, L"searching") || BoolMember(widget, L"focusedOnParams"));
 }
 
 bool SpawnReady() {
@@ -292,10 +285,41 @@ bool SpawnRow(const R::FName& row) {
     return f.valid() && f.SetRaw(L"name", &row, sizeof(row)) && ue_wrap::Call(widget, f);
 }
 
-bool CloseUnlessTyping(void* localPlayer) {
-    void* widget = FindSpawnMenuWidget();
-    if (widget && Shown(ReadVis(widget)) && SearchHasKeyboard(widget)) return false;
-    return Close(localPlayer);
+void* Widget() { return FindSpawnMenuWidget(); }
+
+bool AltHeld(void* localPlayer) { return localPlayer && BoolMember(localPlayer, L"input_alt"); }
+
+bool HideToolHalf(void* menu) {
+    void* const half = ToolHalf(menu);
+    return half && SetVis(half, 1);
+}
+
+bool ReadToolHalf(void* menu, bool& shown) {
+    void* const half = ToolHalf(menu);
+    if (!half) return false;
+    shown = Shown(ReadVis(half));
+    return true;
+}
+
+void CollectSlots(void* menu, bool (*pick)(const wchar_t* row), std::vector<void*>& out) {
+    if (!menu || !pick) return;
+    const int32_t listOff = R::FindPropertyOffset(R::ClassOf(menu), L"slots");
+    if (listOff < 0) return;
+    struct Array {
+        void* const* data;
+        int32_t num;
+        int32_t max;
+    };
+    const Array& list = *reinterpret_cast<const Array*>(static_cast<const uint8_t*>(menu) + listOff);
+    int32_t nameOff = -1;
+    for (int32_t i = 0; list.data && i < list.num; ++i) {
+        void* const slot = list.data[i];
+        if (!slot || !R::IsLive(slot)) continue;
+        if (nameOff < 0) nameOff = R::FindPropertyOffset(R::ClassOf(slot), L"name");
+        if (nameOff < 0) return;
+        const R::FName row = *reinterpret_cast<const R::FName*>(static_cast<const uint8_t*>(slot) + nameOff);
+        if (pick(R::ToString(row).c_str())) out.push_back(slot);
+    }
 }
 
 }  // namespace ue_wrap::spawn_menu

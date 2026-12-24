@@ -15,6 +15,7 @@
 #include <cstring>
 #include <string>
 #include <unordered_map>
+#include <unordered_set>
 #include <utility>
 #include <vector>
 
@@ -53,6 +54,14 @@ template <class T> T ReadAt(const void* base, int32_t off) {
 void* ContainerClass() { return ue_wrap::object_index::ClassByName(L"prop_container_C"); }
 void* InventoryClass() { return ue_wrap::object_index::ClassByName(L"propInventory_C"); }
 
+// What may be loaded for a container record: a Blueprint of the container class and nothing else.
+bool IsContainerClass(void* cls) {
+    void* const base = ContainerClass();
+    return base && ue_wrap::prop::WalksToBase(cls, base);
+}
+constexpr const wchar_t* kContainerBases[] = {L"prop_container_C"};
+const ue_wrap::class_resolve::Family kContainerFamily{L"container", kContainerBases, 1, &IsContainerClass};
+
 }  // namespace
 
 bool IsContainer(void* actor) {
@@ -87,23 +96,31 @@ bool IsWorldInventory(void* inventory) {
 
 namespace {
 
-// GObjStack[idx], the struct_mObject element: null when the save slot, the field or the index does not resolve.
-uint8_t* StackSlotAt(int32_t idx) {
-    if (idx < 0) return nullptr;
-    void* save = ue_wrap::inventory::ResolveSaveSlot();
-    if (!save) return nullptr;
+// GObjStack[idx] of `save`, the struct_mObject element: null when the save object, the field or the index does not
+// resolve.
+uint8_t* StackSlotOf(void* save, int32_t idx) {
+    if (!save || idx < 0) return nullptr;
     if (CachedOffset(g_offGObjStack, R::ClassOf(save), L"GObjStack") < 0) return nullptr;
     const SR::Arr stack = SR::ReadArr(save, g_offGObjStack);
     if (idx >= stack.num) return nullptr;
     return const_cast<uint8_t*>(stack.data) + static_cast<size_t>(idx) * SR::kMxStride;
 }
 
+// The same in the live save.
+uint8_t* StackSlotAt(int32_t idx) { return idx < 0 ? nullptr : StackSlotOf(ue_wrap::inventory::ResolveSaveSlot(), idx); }
+
 }  // namespace
 
+bool StackIndexOf(void* inventory, int32_t& index) {
+    index = -1;
+    if (!inventory || CachedOffset(g_offInvIndex, R::ClassOf(inventory), L"Index") < 0) return false;
+    index = ReadAt<int32_t>(inventory, g_offInvIndex);
+    return true;
+}
+
 uint8_t* ContentsSlot(void* inventory) {
-    if (!inventory) return nullptr;
-    if (CachedOffset(g_offInvIndex, R::ClassOf(inventory), L"Index") < 0) return nullptr;
-    return StackSlotAt(ReadAt<int32_t>(inventory, g_offInvIndex));
+    int32_t index = -1;
+    return StackIndexOf(inventory, index) ? StackSlotAt(index) : nullptr;
 }
 
 bool ReadStackCount(int32_t stackIndex, int32_t& count) {
@@ -180,11 +197,10 @@ bool FilterHolds(void* inventory, void* cls, bool& holds) {
     return true;
 }
 
-bool ReadContents(void* inventory, std::vector<SR::SaveRecord>& out, size_t maxRecords,
-                  int32_t* countOut) {
-    if (countOut) *countOut = -1;
-    uint8_t* slot = ContentsSlot(inventory);
-    if (!slot) return false;
+namespace {
+
+// A struct_mObject element's records, read whole; nothing is read past `maxRecords`.
+bool ReadSlotRecords(const uint8_t* slot, std::vector<SR::SaveRecord>& out, size_t maxRecords, int32_t* countOut) {
     const SR::Arr objs = SR::ReadArr(slot, 0);  // struct_mObject.obj @ +0
     if (countOut) *countOut = objs.num;
     if (static_cast<size_t>(objs.num) > maxRecords) return false;
@@ -198,6 +214,24 @@ bool ReadContents(void* inventory, std::vector<SR::SaveRecord>& out, size_t maxR
     return true;
 }
 
+}  // namespace
+
+bool ReadContents(void* inventory, std::vector<SR::SaveRecord>& out, size_t maxRecords,
+                  int32_t* countOut) {
+    if (countOut) *countOut = -1;
+    uint8_t* slot = ContentsSlot(inventory);
+    return slot && ReadSlotRecords(slot, out, maxRecords, countOut);
+}
+
+bool ReadStack(int32_t stackIndex, std::vector<SR::SaveRecord>& out, size_t maxRecords, int32_t& arrayLength) {
+    arrayLength = -1;
+    void* save = ue_wrap::inventory::ResolveSaveSlot();
+    if (!save || CachedOffset(g_offGObjStack, R::ClassOf(save), L"GObjStack") < 0) return false;
+    arrayLength = SR::ReadArr(save, g_offGObjStack).num;
+    uint8_t* const slot = StackSlotAt(stackIndex);
+    return slot && ReadSlotRecords(slot, out, maxRecords, nullptr);
+}
+
 // Lookup only: the classes a record names are resolved, and loaded when this peer has not loaded them, by the write
 // path (save_record::ClassesReady) before a received record is judged here, so a class that is still absent is not a
 // container this peer holds.
@@ -208,6 +242,16 @@ bool IsContainerRecord(const SR::SaveRecord& r) {
     void* const cls = ue_wrap::class_resolve::ResolveClass(r.className.c_str(), ue_wrap::class_resolve::AnyFamily(),
                                                            ue_wrap::class_resolve::Load::LookupOnly).cls;
     return cls && ue_wrap::prop::WalksToBase(cls, base);
+}
+
+bool ResolveContainerRecord(const SR::SaveRecord& r) {
+    namespace CR = ue_wrap::class_resolve;
+    // Immediate: the conversion of a stored profile judges every record in one pass and writes it once. A name nothing
+    // holds is not asked for: the ask would walk the object array for it.
+    if (!r.className.empty() && !ue_wrap::object_index::ClassByName(r.className.c_str()) &&
+        CR::KnownAsset(r.className.c_str()))
+        CR::ResolveClass(r.className.c_str(), kContainerFamily, CR::Load::Immediate);
+    return IsContainerRecord(r);
 }
 
 bool CarriesInventoryIndex(const SR::SaveRecord& r) {
@@ -224,31 +268,46 @@ namespace {
 
 constexpr int32_t kMaxNestedRecords = 512;   // a slot past this many records is not carried
 
-void AttachAt(SR::SaveRecord& r, int depth) {
-    if (!IsContainerRecord(r)) return;
-    int32_t idx = -1;
-    ContainerStackIndex(r, idx);
+// One line for each class of container whose contents are left behind; `what` is handed back.
+NestRead NotCarried(const SR::SaveRecord& r, const char* why, NestRead what) {
+    static std::unordered_set<std::wstring> s_said;
+    if (s_said.insert(r.className).second)
+        UE_LOGW("container_inventory: the contents of a '%ls' are not carried: %s", r.className.c_str(), why);
+    return what;
+}
+
+NestRead AttachAt(SR::SaveRecord& r, int depth) {
+    if (!IsContainerRecord(r)) return NestRead::Whole;
+    // An empty array reads as index 0 in the game, but such a record was never set up: it names no slot.
+    const int32_t idx = !r.ints.empty() && !r.ints[0].empty() ? r.ints[0][0] : -1;
     ClearInventoryIndex(r);
     r.nested.clear();
     r.nestedCarried = false;
-    if (idx < 0 || depth >= kMaxNestDepth) return;
-    uint8_t* const slot = StackSlotAt(idx);
-    if (!slot) return;
+    if (idx < 0) return NotCarried(r, "it names no slot", NestRead::Whole);
+    if (idx < kPersonalSlots) return NotCarried(r, "it names a player's own slot", NestRead::Whole);
+    const uint8_t* const slot = StackSlotAt(idx);
+    if (!slot) return NotCarried(r, "its slot is past the array", NestRead::Whole);
     const SR::Arr objs = SR::ReadArr(slot, 0);   // struct_mObject.obj @ +0
-    if (objs.num <= 0 || objs.num > kMaxNestedRecords) return;
+    if (objs.num < 0) return NotCarried(r, "its slot does not read", NestRead::Whole);
+    // At the depth limit an empty one is still carried as empty: left uncarried, its init would fill it.
+    if (depth >= kMaxNestDepth && objs.num > 0) return NotCarried(r, "it lies too deep", NestRead::TooDeep);
+    if (objs.num > kMaxNestedRecords) return NotCarried(r, "it holds too many records", NestRead::TooMany);
     r.nested.reserve(static_cast<size_t>(objs.num));
+    NestRead met = NestRead::Whole;
     for (int32_t i = 0; i < objs.num; ++i) {
         SR::SaveRecord child;
         SR::ReadSaveRecord(objs.data + static_cast<size_t>(i) * SR::kSaveStride, child);
-        AttachAt(child, depth + 1);
+        const NestRead below = AttachAt(child, depth + 1);
+        if (met == NestRead::Whole) met = below;
         r.nested.push_back(std::move(child));
     }
     r.nestedCarried = true;
+    return met;
 }
 
-// The slots this machine gave carried containers, by key, for this save slot: a container that arrives again reuses
-// its slot rather than growing the array with every publication.
-void* g_placedSave = nullptr;
+// The slots given to carried containers, by key, in one save object: a container that arrives again reuses its slot
+// rather than growing the array with every publication.
+ue_wrap::CachedObjRef g_placedSave;
 std::unordered_map<std::wstring, int32_t> g_placed;
 
 // GObjStack grown by one zeroed struct_mObject, as Array_Add grows it: the elements move bitwise (what they point to
@@ -266,22 +325,22 @@ int32_t AppendStackSlot(void* save) {
 }
 }  // namespace
 
-void AttachNested(SR::SaveRecord& r) { AttachAt(r, 0); }
+NestRead AttachNested(SR::SaveRecord& r) { return AttachAt(r, 0); }
 
-bool PlaceNested(SR::SaveRecord& r, SR::ClassLoad load) {
+bool PlaceNested(void* save, SR::SaveRecord& r, SR::ClassLoad load, std::unordered_set<int32_t>* given) {
     if (!r.nestedCarried) return false;
-    void* save = ue_wrap::inventory::ResolveSaveSlot();
     if (!save || CachedOffset(g_offGObjStack, R::ClassOf(save), L"GObjStack") < 0) return false;
-    if (save != g_placedSave) {
-        g_placedSave = save;
+    if (!g_placedSave.Is(save)) {
+        g_placedSave.Set(save);
         g_placed.clear();
     }
     // The nested containers' own contents first: each placement can grow GObjStack, which moves every slot, so no
     // slot is held across one. They are then written flat, naming the slots they were given.
     std::vector<SR::SaveRecord> children = std::move(r.nested);   // consumed: the caller wrote a copy of its own
     r.nested.clear();
+    bool whole = true;
     for (auto& c : children) {
-        if (c.nestedCarried) PlaceNested(c, load);
+        if (c.nestedCarried && !PlaceNested(save, c, load, given)) whole = false;
         c.nestedCarried = false;
         c.nested.clear();
     }
@@ -289,7 +348,8 @@ bool PlaceNested(SR::SaveRecord& r, SR::ClassLoad load) {
     int32_t idx = -1;
     if (keyed) {
         const auto it = g_placed.find(r.key);
-        if (it != g_placed.end() && StackSlotAt(it->second)) idx = it->second;
+        const bool stands = it != g_placed.end() && StackSlotOf(save, it->second);
+        if (stands && !(given && given->count(it->second))) idx = it->second;
     }
     if (idx < 0) idx = AppendStackSlot(save);
     if (idx < 0) return false;
@@ -298,14 +358,15 @@ bool PlaceNested(SR::SaveRecord& r, SR::ClassLoad load) {
     if (n && !buf) return false;
     for (size_t i = 0; i < n; ++i)
         SR::WriteSaveRecord(static_cast<uint8_t*>(buf) + i * static_cast<size_t>(SR::kSaveStride), children[i], load);
-    uint8_t* const slot = StackSlotAt(idx);   // taken now, after every placement
+    uint8_t* const slot = StackSlotOf(save, idx);   // taken now, after every placement
     if (!slot) return false;
     SR::WriteArrHeader(slot, 0, buf, static_cast<int32_t>(n));
     if (r.ints.empty()) r.ints.resize(1);
     if (r.ints[0].empty()) r.ints[0].resize(1);
     r.ints[0][0] = idx;
     if (keyed) g_placed[r.key] = idx;
-    return true;
+    if (given) given->insert(idx);
+    return whole;
 }
 
 // updateVolumesAndMass calls only Get Volume; the ejector checkObjectsVolume (which calls takeObj) is
@@ -330,6 +391,18 @@ void RederiveShownState(void* container, void* inventory) {
     // so the names come first.
     if (recalcNames) ue_wrap::component_calls::CallParamless(inventory, recalcNames);
     if (updateVol)   ue_wrap::component_calls::CallParamless(container, updateVol);
+}
+
+bool SkipInit(void* actor) {
+    if (!IsContainer(actor)) return true;
+    void* const inv = InventoryOf(actor);
+    if (!inv || CachedOffset(g_offInvObj, R::ClassOf(inv), L"obj") < 0) return false;
+    void* const have = ReadAt<void*>(inv, g_offInvObj);
+    if (have && R::IsLive(have)) return true;
+    void* const mesh = ue_wrap::prop::GetStaticMesh(actor);
+    if (!mesh || !R::IsLive(mesh)) return false;
+    std::memcpy(reinterpret_cast<uint8_t*>(inv) + g_offInvObj, &mesh, sizeof(mesh));
+    return true;
 }
 
 bool CurrentVolume(void* inventory, float& out) {

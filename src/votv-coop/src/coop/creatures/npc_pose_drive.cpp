@@ -21,7 +21,7 @@
 #include "ue_wrap/actors/kerfur.h"   // DriveKerfurState -- host-authoritative command and spooky flag
 #include "ue_wrap/actors/puppet.h"
 #include "ue_wrap/core/reflection.h"
-#include "ue_wrap/actors/wisp.h"     // DriveWispLanding -- the fade-in edge on a wisp_C mirror
+#include "ue_wrap/actors/wisp.h"     // DriveWispLanding -- the fade-in edge on a wisp mirror
 
 #include <algorithm>
 #include <chrono>
@@ -148,9 +148,10 @@ void Npc::Tick(bool apply) {
     }
     // Wisp mirror: replay the native landing edge (landed=true + dir(true) -> the fade-in the wisp
     // gates behind a CMC-tick-computed CurrentFloor read its parked CMC can never produce).
-    // Grounded-per-host = drive; retried each frame until wisp_C resolves, whether or not the pose
+    // Grounded-per-host = drive; retried each frame until the class resolves, whether or not the pose
     // moved (also covers a joiner mirroring an already-landed wisp: its first pose reads grounded).
-    if (isWispMirror_ && !wispLanded_ && !(curStateBits_ & coop::net::kStateBitInAir))
+    static const bool s_noFade = coop::config::ResolveEnum(coop::config_registry::rows::wisp_red) == "no_fade";
+    if (!s_noFade && isWispMirror_ && !wispLanded_ && !(curStateBits_ & coop::net::kStateBitInAir))
         wispLanded_ = ue_wrap::wisp::DriveWispLanding(actor);
 }
 

@@ -1,5 +1,5 @@
-// coop/dev/pause_players_drill_solo.cpp -- the arms the host runs alone on the Players page: open, perf, stale, armtwice,
-// reconcile, resume, joinleave, clipboard, listed and highlight. See coop/dev/pause_players_drill.h.
+// coop/dev/pause_players_drill_solo.cpp -- the arms the host runs alone on the Players page: open, perf, stale, armtwice_crem,
+// armkeep, reconcile, resume, joinleave, clipboard, listed, highlight, ownmic and port. See coop/dev/pause_players_drill.h.
 
 #include "pause_players_drill_detail.h"
 
@@ -8,7 +8,11 @@
 #include "coop/commands/command_sync.h"
 #include "coop/dev/posted_click.h"
 #include "coop/input/clipboard.h"
+#include "coop/net/protocol.h"   // kDefaultPort
+#include "coop/notice/hint_feed.h"
+#include "coop/session/host_code.h"
 #include "coop/session/host_state.h"
+#include "coop/voice/voice_chat.h"
 #include "ui/mod_settings/mod_settings.h"
 #include "ui/native_screen.h"
 #include "ui/pause_players/pause_players.h"
@@ -16,13 +20,13 @@
 #include "ui/pause_players/pause_players_model.h"
 #include "ue_wrap/core/log.h"
 #include "ue_wrap/engine/umg_build.h"
+#include "ue_wrap/engine/widget_state.h"
 
 #include <windows.h>
 
 #include <algorithm>
 #include <chrono>
 #include <cstdio>
-#include <cstdlib>
 #include <cwchar>
 #include <optional>
 #include <string>
@@ -72,7 +76,7 @@ Res PerfJudge() {
         FinishF(RV::Outcome::Fail, "%d card widgets are live at 100 rows (at most 10 are allowed)", live);
         return Res::Wait;
     }
-    // Only a sample that changed something is judged: an apply that rebound a card in the window (ranks 0..8 at the open) and a
+    // Only a sample that changed something is judged: an apply that rebound a card in the window (its ranks at the open) and a
     // scroll step that moved the window. A sample that changed nothing measures an early return and is left out.
     constexpr int kSamples = 3000;
     constexpr int kMaxTries = 4 * kSamples;
@@ -82,7 +86,7 @@ Res PerfJudge() {
     using Clock = std::chrono::steady_clock;
     for (int i = 0; i < kMaxTries && static_cast<int>(apply.size()) < kSamples; ++i) {
         const auto a = Clock::now();
-        const bool changed = Dev::TouchRow(i % 9);
+        const bool changed = Dev::TouchRow(i % (std::max)(live, 1));
         const double us = std::chrono::duration<double, std::micro>(Clock::now() - a).count();
         if (changed) apply.push_back(us);
     }
@@ -156,7 +160,7 @@ Res StaleJudge() {
     return Res::Wait;
 }
 
-// ---- armtwice --------------------------------------------------------------------------------------------------------------
+// ---- the crematorium's two presses --------------------------------------------------------------------------------------
 
 Res PickCardOne() {
     const M::Entry* e = M::At(1);
@@ -171,32 +175,31 @@ Res PickCardOne() {
     return Res::Done;
 }
 
-// The two arming buttons: the step's argument is the band button's number, 5 for Ban or 3 for the crematorium.
-int ArmButton() { return Arg() ? std::atoi(Arg()) : -1; }
-const wchar_t* ArmedLabel() { return ArmButton() == 5 ? L"Confirm ban" : L"Confirm crematorium"; }
-const char* ArmName() { return ArmButton() == 5 ? "Ban" : "crematorium"; }
+// The arming button: the crematorium's number in the band, and what its label reads while armed.
+constexpr int kArmButton = 3;
+constexpr const wchar_t* kArmedLabel = L"Confirm crematorium";
 
-Res PressArm() { return Press(Dev::BandButton(ArmButton()), "the arming button"); }
+Res PressArm() { return Press(Dev::BandButton(kArmButton), "the arming button"); }
 
 // A first press only arms. The label reads armed, or else the press acted (the red) and the host's reply says so: the verdict is
 // the event, never a count.
 Res ArmFirstJudge() {
     if (g_replies != 0) {
-        FinishF(RV::Outcome::Fail, "the first %s press acted: the host answered it", ArmName());
+        Fail("the first crematorium press acted: the host answered it");
         return Res::Wait;
     }
-    return Dev::BandLabel(ArmButton()) == ArmedLabel() ? Res::Done : Res::Wait;
+    return Dev::BandLabel(kArmButton) == kArmedLabel ? Res::Done : Res::Wait;
 }
 
 // A ping change of the armed player's row, through the model's own entry, leaves the arm in place.
 Res ArmKeptJudge() {
     if (g_replies != 0) {
-        FinishF(RV::Outcome::Fail, "the %s answered before its second press", ArmName());
+        Fail("the crematorium answered before its second press");
         return Res::Wait;
     }
     Dev::TouchRow(M::PickedRank());
-    if (Dev::BandLabel(ArmButton()) != ArmedLabel()) {
-        FinishF(RV::Outcome::Fail, "a ping change of the picked row dropped the armed %s", ArmName());
+    if (Dev::BandLabel(kArmButton) != kArmedLabel) {
+        Fail("a ping change of the picked row dropped the armed crematorium");
         return Res::Wait;
     }
     return Res::Done;
@@ -205,11 +208,11 @@ Res ArmKeptJudge() {
 Res ArmSecondJudge() {
     if (g_replies == 0) return Res::Wait;
     if (g_reply.find("#" + std::to_string(g_picked)) == std::string::npos) {
-        FinishF(RV::Outcome::Fail, "the second %s press's reply does not name the picked player", ArmName());
+        Fail("the second crematorium press's reply does not name the picked player");
         return Res::Wait;
     }
-    FinishF(RV::Outcome::Pass, "the first %s press only armed and kept through a ping change, the second acted on the picked player",
-            ArmName());
+    Finish(RV::Outcome::Pass,
+           "the first crematorium press only armed and kept through a ping change, the second acted on the picked player");
     return Res::Wait;
 }
 
@@ -501,22 +504,134 @@ Res HighlightJudge() {
     return Res::Wait;
 }
 
+// ---- ownmic ----------------------------------------------------------------------------------------------------------------
+// The player's own row. Its microphone is the test tone's (voice.test_tone=1), so the arm needs no device; the tone goes away
+// through voice_chat's own reopen, as on a machine with no microphone.
+
+uint32_t g_reopens0 = 0;
+uint64_t g_hintSeq0 = 0;
+
+namespace VC = coop::voice_chat;
+
+// The mute check's row as Slate holds it: shown (0) or collapsed (1); -1 when it did not read.
+int MuteRowVisibility() {
+    Dev::VolumeView v;
+    Dev::VolumeViewNow(v);
+    const std::optional<uint8_t> vis = v.muteBox ? U::WidgetVisibility(v.muteBox) : std::nullopt;
+    return vis ? *vis : -1;
+}
+
+Res PickOwnCard() {
+    const M::Entry* e = M::At(0);
+    if (!e || !e->isLocal || !VC::Enabled() || !VC::MicrophoneOpen() || VC::Muted()) {
+        Invalid("the first row is not the player's own with an open, unmuted microphone (voice.test_tone=1 opens one)");
+        return Res::Wait;
+    }
+    if (Press(Dev::CardButton(0), "the player's own card") == Res::Wait) return Res::Wait;
+    if (Dev::CardMic(0) != L"mic on") {
+        Fail("the microphone is open and unmuted and the player's own card does not say 'mic on'");
+        return Res::Wait;
+    }
+    if (const int vis = MuteRowVisibility(); vis != 0) {
+        FinishF(RV::Outcome::Fail, "the own row is picked with an open microphone and its mute check is not shown (visibility %d)", vis);
+        return Res::Wait;
+    }
+    return Res::Done;
+}
+
+Res PressOwnMute() { return Press(Dev::MuteButton(), "the mute check on the player's own row"); }
+
+Res OwnMuted() {
+    if (!VC::Muted() || Dev::CardMic(0) != L"mic muted") {
+        FinishF(RV::Outcome::Fail, "Mute my microphone was pressed: muted=%d, and the card %s 'mic muted'", VC::Muted() ? 1 : 0,
+                Dev::CardMic(0) == L"mic muted" ? "says" : "does not say");
+        return Res::Wait;
+    }
+    return Res::Done;
+}
+
+Res OwnUnmuted() {
+    if (VC::Muted() || Dev::CardMic(0) != L"mic on") {
+        FinishF(RV::Outcome::Fail, "the second press: muted=%d, and the card %s 'mic on'", VC::Muted() ? 1 : 0,
+                Dev::CardMic(0) == L"mic on" ? "says" : "does not say");
+        return Res::Wait;
+    }
+    g_hintSeq0 = coop::hint_feed::NewestSeq();
+    g_reopens0 = VC::Reopens();
+    VC::DrillNoMicrophone(true);
+    return Res::Done;
+}
+
+Res OwnMissing() {
+    if (VC::Reopens() == g_reopens0) return Res::Wait;
+    if (Dev::CardMic(0) != L"no microphone") {
+        Fail("no microphone is open and the player's own card does not say 'no microphone'");
+        return Res::Wait;
+    }
+    if (const int vis = MuteRowVisibility(); vis != 1) {
+        FinishF(RV::Outcome::Fail, "no microphone is open and the mute check still stands on the own row (visibility %d)", vis);
+        return Res::Wait;
+    }
+    return Res::Done;
+}
+
+Res OwnToldOnce() {
+    if (coop::hint_feed::CountEmitted("No microphone found", g_hintSeq0) == 0) return Res::Wait;
+    Finish(RV::Outcome::Pass, "the own card said mic on, muted by the page's check, on again, and no microphone; the hint feed told it");
+    return Res::Wait;
+}
+
+const Step kOwnMic[] = {PP_PRE, PP_OPENPAGE,
+    {"the own card to take a press", &PickOwnCard, kBoundMs}, {"the mute check to take a press", &PressOwnMute, kBoundMs},
+    {"the mute to be judged", &OwnMuted, kBoundMs}, {"the mute check to take a second press", &PressOwnMute, kBoundMs},
+    {"the second press to be judged", &OwnUnmuted, kBoundMs}, {"the devices to reopen without a microphone", &OwnMissing, kBoundMs},
+    {"the hint feed's line", &OwnToldOnce, kBoundMs}};
+
+// ---- port ------------------------------------------------------------------------------------------------------------------
+// The line is read from its widget and must name the port the hosted session listens on, which the run sets off the default: on
+// the default port a line with a fixed number would pass too.
+
+unsigned LivePort() { return coop::host_code::Now().openPort; }
+
+Res PortJudge() {
+    const unsigned live = LivePort();
+    if (live == 0 || live == coop::net::kDefaultPort) {
+        Invalid("the session has no open port off the default, so the line proves nothing (host on an Open port with --port)");
+        return Res::Wait;
+    }
+    const std::wstring line = Dev::PortLine();
+    if (line != std::to_wstring(live) + L" (UDP)") {
+        FinishF(RV::Outcome::Fail, "the page's port line reads '%ls' and the session listens on %u", line.c_str(), live);
+        return Res::Wait;
+    }
+    ShotNow(L"pause-players-port.png");   // a picture for a person; the verdict is the line's text and the clipboard
+    return Res::Done;
+}
+
+Res PressPortCopy() { return Press(Dev::PortCopyButton(), "the port's Copy button"); }
+
+Res PortCopyJudge() {
+    const std::optional<std::wstring> text = ClipboardText();
+    if (!text) return Res::Wait;
+    if (*text != std::to_wstring(LivePort())) {
+        Fail("after the port's Copy the clipboard does not hold the port number alone");
+        return Res::Wait;
+    }
+    FinishF(RV::Outcome::Pass, "the page read port %u and its Copy put the number alone on the clipboard", LivePort());
+    return Res::Wait;
+}
+
 const Step kOpen[] = {PP_PRE, PP_OPENPAGE,
     {"the menu's resume", &OpenCallResume, kBoundMs}, {"the resume watch to fire", &OpenJudge, kBoundMs}};
 const Step kPerf[] = {PP_PRE, PP_OPENPAGE, {"the cost samples", &PerfJudge, kBoundMs}};
 const Step kStale[] = {PP_PRE, PP_OPENPAGE,
     {"a card to take a press", &PickCard, kBoundMs}, {"the list to scroll", &ScrollAway, kBoundMs},
     {"the Kick button to take a press", &PressKick, kBoundMs}, {"the host's reply to Kick", &StaleJudge, kBoundMs}};
-const Step kArm[] = {PP_PRE, PP_OPENPAGE,
-    {"a card to take a press", &PickCardOne, kBoundMs}, {"the Ban button to take a press", &PressArm, kBoundMs, "5"},
-    {"the first press to arm", &ArmFirstJudge, kBoundMs, "5"}, {"the arm to survive a ping change", &ArmKeptJudge, kBoundMs, "5"},
-    {"the Ban button to take a second press", &PressArm, kBoundMs, "5"},
-    {"the host's reply to the second press", &ArmSecondJudge, kBoundMs, "5"}};
 const Step kArmCrem[] = {PP_PRE, PP_OPENPAGE,
-    {"a card to take a press", &PickCardOne, kBoundMs}, {"the crematorium button to take a press", &PressArm, kBoundMs, "3"},
-    {"the first press to arm", &ArmFirstJudge, kBoundMs, "3"}, {"the arm to survive a ping change", &ArmKeptJudge, kBoundMs, "3"},
-    {"the crematorium button to take a second press", &PressArm, kBoundMs, "3"},
-    {"the host's reply to the second press", &ArmSecondJudge, kBoundMs, "3"}};
+    {"a card to take a press", &PickCardOne, kBoundMs}, {"the crematorium button to take a press", &PressArm, kBoundMs},
+    {"the first press to arm", &ArmFirstJudge, kBoundMs}, {"the arm to survive a ping change", &ArmKeptJudge, kBoundMs},
+    {"the crematorium button to take a second press", &PressArm, kBoundMs},
+    {"the host's reply to the second press", &ArmSecondJudge, kBoundMs}};
 const Step kReconcile[] = {PP_PRE, PP_OPENPAGE,
     {"the Settings button to take a press", &PressSettings, kBoundMs}, {"the switcher to leave the page", &WaitOffPage, kBoundMs},
     {"the Settings screen's Back to take a press", &PressSettingsBack, kBoundMs},
@@ -539,21 +654,29 @@ const Step kListed[] = {PP_PRE, PP_OPENPAGE,
 const Step kHighlight[] = {PP_PRE, {"the label observer", &HighlightArm, kBoundMs},
     {"20 changes of Help & Info's label colour", &HighlightJudge, kBlinkBoundMs, nullptr, false, &HighlightBound}};
 
+const Step kPort[] = {PP_PRE, PP_OPENPAGE,
+    {"the port line to be judged", &PortJudge, kBoundMs}, {"the port's Copy to take a press", &PressPortCopy, kBoundMs},
+    {"the port on the clipboard", &PortCopyJudge, kBoundMs}};
+
 struct Arm {
     const char* name;
     const Step* steps;
     size_t count;
 };
 #define ARM(n, a) {n, a, sizeof(a) / sizeof(a[0])}
-// armkeep is armtwice's script: its red re-adds the drop of an arm at a change of the picked row, which only the ping step sees.
-const Arm kArms[] = {ARM("open", kOpen), ARM("perf", kPerf), ARM("stale", kStale), ARM("armtwice", kArm), ARM("armkeep", kArm),
-                     ARM("armtwice_crem", kArmCrem),
+// armkeep is the crematorium's script: its red re-adds the drop of the arm at a change of the picked row, which only the ping
+// step sees.
+const Arm kArms[] = {ARM("open", kOpen), ARM("perf", kPerf), ARM("stale", kStale), ARM("armtwice_crem", kArmCrem),
+                     ARM("armkeep", kArmCrem),
                      ARM("reconcile", kReconcile), ARM("resume", kResume), ARM("joinleave", kJoinLeave),
-                     ARM("clipboard", kClipboard), ARM("listed", kListed), ARM("highlight", kHighlight)};
+                     ARM("clipboard", kClipboard), ARM("listed", kListed), ARM("highlight", kHighlight), ARM("ownmic", kOwnMic),
+                     ARM("port", kPort)};
 
 }  // namespace
 
 Script SoloScript(const std::string& arm) {
+    if (arm == "tabs") return TabsScript();
+    if (arm == "cheats") return CheatsScript();
     for (const Arm& a : kArms)
         if (arm == a.name) return {a.steps, a.count};
     return {};

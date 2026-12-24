@@ -26,7 +26,7 @@
 > deal, but it is far from finished and some game systems are untouched
 > entirely.
 >
-> If something breaks, a report genuinely helps: press F1, open Report a bug,
+> If something breaks, a report genuinely helps: open Settings > Multiplayer: Help > Report a bug,
 > describe what you were doing and press Save report. It writes a zip file in
 > the `multivoid_reports` folder beside the game's executable; open it to see
 > what is inside, then attach it to a GitHub issue. Other players' addresses,
@@ -128,9 +128,10 @@ WINEDLLOVERRIDES="dwmapi.dll,main.dll,UE4SS=n,b" %command%
 ```
 
 The names do not change between Multivoid builds, so this line survives updates. Players
-reported it working in [#4](https://github.com/VOTV-MP/Multivoid/issues/4). The overlay draws
-on DirectX 11, DirectX 12 and Vulkan; if the chat, the name tags or the F1 menu are still
-missing, start the game on DirectX 11 (add `-dx11` after `%command%`) and tell us in an issue.
+reported it working in [#4](https://github.com/VOTV-MP/Multivoid/issues/4). The mod's screens
+are the game's own widgets, so they draw on whatever the game renders with, DirectX 11,
+DirectX 12 or Vulkan `[?]`; if the chat, the name tags or another part of the mod's screen are
+missing, tell us in an issue.
 
 ## Upgrading from an old (pre-mod-folder) install
 
@@ -209,4 +210,6 @@ by an earlier build is read no more (the log names it once); you can delete it.
 - **Modded game refuses to start under the manager** — a leftover
   `xinput1_3.dll` next to the game's executable makes the manager's loader
   abort. Delete it (see [Upgrading](#upgrading-from-an-old-pre-mod-folder-install)).
-- Still stuck? Open a [GitHub issue](https://github.com/VOTV-MP/Multivoid/issues/new) with the zip from F1 > Report a bug.
+- **Slow, or something breaks, with other mods installed** — Multivoid is not tested with other mods. When you host or
+  join, the game names them in a popup, once for each set of mods and versions; try without them first.
+- Still stuck? Open a [GitHub issue](https://github.com/VOTV-MP/Multivoid/issues/new) with the zip from Settings > Multiplayer: Help > Report a bug.

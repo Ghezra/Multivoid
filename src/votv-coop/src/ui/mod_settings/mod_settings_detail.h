@@ -3,6 +3,7 @@
 
 #pragma once
 
+#include "coop/config/config.h"
 #include "coop/config/config_registry.h"
 #include "l10n/mark.h"
 #include "ui/mod_settings/mod_settings_calls.h"
@@ -17,12 +18,13 @@ namespace ui::mod_settings::detail {
 
 inline constexpr const char* kTag = "mod-settings";
 
-// The catalogue context of a section header; a row's label and description are context-free msgids, so a text the F1 menu
-// already carried keeps its translation.
+// The catalogue context of a section header; a row's label and description are context-free msgids.
 inline constexpr const char* kSectionCtx = "settings section";
 
 // The slot's variableType: the page of its widget switcher. Picture is the button page: the button holds a picture and a label.
-enum class Kind : uint8_t { Check, FloatSlider, Combo, Text, Picture };
+// Action and Info are on the button page too and Meter on the float slider's; none of the three has a value (HasValue): an act
+// is a button, a fact a short text, a meter a reading the player only looks at.
+enum class Kind : uint8_t { Check, FloatSlider, Combo, Text, Picture, Action, Info, Meter };
 
 // The pair of rows of the name colour, which stay in step: the preset combo and the exact text.
 enum class Link : uint8_t { None, ColourPreset, ColourText };
@@ -34,17 +36,77 @@ struct Option {
 };
 using OptionsFn = void (*)(std::vector<Option>& out);
 
+// What an act's button does, and what a fact row shows. A fact is read when the screen is opened: its short value, and its
+// description, which arrives as the table's translated text and may be added to. False: the row is hidden.
+using PressFn = void (*)();
+using InfoFn = bool (*)(std::wstring& value, std::wstring& description);
+
+// What a meter reads now (the section clamps it to the entry's range), and whether its row stands. The row's rule is handed the
+// lookup of what is chosen on the screen for a config row, so a meter's reader knows nothing of the table it stands in.
+using LevelFn = float (*)();
+using ChosenFn = std::string (*)(const coop::config_registry::Row*);
+using ShownFn = bool (*)(ChosenFn chosen);
+
+// What a row shows and allows now. `shown`: not Collapsed. `enabled`: its control and label answer a press (the slot itself is
+// never disabled, since a disabled slot takes no hover and the description is read on hover); a change of a row that is not
+// enabled in the state last applied stages nothing. `keepStaged`: when the row locks, the value staged for it stays (else it is
+// dropped and the widget shows what the config holds). `token`: what the row's widget shows instead of the row's own value,
+// null or empty for the own value; it points at storage that outlives the call (a literal or a table).
+struct RowState {
+    bool        shown;
+    bool        enabled;
+    bool        keepStaged = false;
+    const char* token = nullptr;
+    constexpr bool operator==(const RowState& o) const {
+        return shown == o.shown && enabled == o.enabled && keepStaged == o.keepStaged && token == o.token;
+    }
+};
+
+// THE rule of a row's state, a pure function of the session's side and what the row declares. A Server or Host row is the
+// hosting machine's: a client in a session cannot change it, so it does not see it (no screen where a joined player
+// changes a setting shows a host row; the rules window only reads the server's). Every other row, and every row on the
+// host or with no session, is shown and enabled.
+constexpr bool IsHostingScope(coop::config_registry::RowScope scope) {
+    return scope == coop::config_registry::RowScope::Server || scope == coop::config_registry::RowScope::Host;
+}
+constexpr RowState StateFor(coop::config::SessionSide side, coop::config_registry::RowScope scope) {
+    if (!IsHostingScope(scope) || side != coop::config::SessionSide::Client) return {true, true};
+    return {false, false};
+}
+namespace state_check {
+using S = coop::config::SessionSide;
+using C = coop::config_registry::RowScope;
+static_assert(StateFor(S::None, C::Server) == RowState{true, true}, "no session: a server row is the player's own");
+static_assert(StateFor(S::None, C::Host) == RowState{true, true}, "no session: a hosting row is the player's own");
+static_assert(StateFor(S::None, C::Player) == RowState{true, true}, "no session: a player row");
+static_assert(StateFor(S::None, C::Machine) == RowState{true, true}, "no session: a machine row");
+static_assert(StateFor(S::None, C::Dev) == RowState{true, true}, "no session: a dev row");
+static_assert(StateFor(S::Host, C::Server) == RowState{true, true}, "the host edits its server rows");
+static_assert(StateFor(S::Host, C::Host) == RowState{true, true}, "the host edits its hosting rows");
+static_assert(StateFor(S::Host, C::Player) == RowState{true, true}, "the host's player rows are its own");
+static_assert(StateFor(S::Host, C::Machine) == RowState{true, true}, "the host's machine rows are its own");
+static_assert(StateFor(S::Host, C::Dev) == RowState{true, true}, "the host's dev rows are its own");
+static_assert(StateFor(S::Client, C::Server) == RowState{false, false}, "a client does not see a server row");
+static_assert(StateFor(S::Client, C::Host) == RowState{false, false}, "a client does not see a hosting row");
+static_assert(StateFor(S::Client, C::Player) == RowState{true, true}, "a player's own row is a client's to edit");
+static_assert(StateFor(S::Client, C::Machine) == RowState{true, true}, "a machine row is a client's to edit");
+static_assert(StateFor(S::Client, C::Dev) == RowState{true, true}, "a dev row is a client's to edit");
+static_assert(!StateFor(S::Client, C::Server).keepStaged && StateFor(S::Client, C::Server).token == nullptr,
+              "the scope rule drops a staged value when the row leaves and shows the row's own value");
+}  // namespace state_check
+
 // One row of the table, as mod_settings_rows.inc gives it. `read` is the row's value as the stage compares it (a flag "1"/"0", a
-// number at the row's decimals, an enum or string token); `write` and `reset` are the writers the F1 pane of that row used. A text
-// row (and a nameplate Custom row) has no `reset` (null): the game's Reset keeps what the player typed or chose. `reset` says whether it set
-// anything (a row at its default is left).
+// number at the row's decimals, an enum or string token); `write` and `reset` are the row's writers. A row
+// with no `reset` (null) is one the game's Reset leaves: what the player typed or chose (a text row, a nameplate Custom row), or a
+// rule other players live under. `reset` says whether it set anything (a row at its default is left).
+// An act, a fact and a meter stand on no config row: `row`, `read`, `write` and `reset` are null, and nothing is staged,
+// applied, reset, saved or searched by value for them. Every reader of those fields asks HasValue first.
 struct Entry {
     Kind        kind;
     int         section;
     const coop::config_registry::Row* row;
-    const char* label;       // msgid; null for a font row, whose label is the role's
+    const char* label;       // msgid
     const char* desc;        // msgid
-    int         role;        // a font row's role, else -1
     double      lo, hi;      // a slider's range
     int         decimals;    // a float slider's digits
     OptionsFn   options;     // a combo's choices
@@ -52,10 +114,24 @@ struct Entry {
     bool        (*write)(const std::string& token);
     bool        (*reset)();
     Link        link;        // one of the name colour's two rows, else None
+    const char* ident = nullptr;    // an act's, a fact's or a meter's name; null for a row with a value
+    const char* button = nullptr;   // an act's button (msgid)
+    PressFn     press = nullptr;    // an act
+    InfoFn      info = nullptr;     // a fact
+    LevelFn     level = nullptr;    // a meter
+    ShownFn     shown = nullptr;    // a meter
 };
+
+// Whether an entry has a value of its own: a config row behind it, a widget that stages, a part in Apply and Reset.
+constexpr bool HasValue(const Entry& e) { return e.kind != Kind::Action && e.kind != Kind::Info && e.kind != Kind::Meter; }
+// What tells one entry from another: its row's key, else its identifier.
+inline const char* NameOf(const Entry& e) { return HasValue(e) ? e.row->key : e.ident; }
 
 struct SectionInfo {
     const char* header;      // msgid
+    // The line of words at the head of the section's body, by the session's side: its msgid, null when none is shown now. Null
+    // for a section with no head line.
+    const char* (*head)(coop::config::SessionSide side);
 };
 
 // The table, in the order the .inc lists it. Built once; read from the game thread.
@@ -77,7 +153,15 @@ enum SectionId : int {
 #define MS_SKIN(...)
 #define MS_COLOUR(...)
 #define MS_COLOUR_TEXT(...)
-#define MS_FONT(...)
+#define MS_ACTION(...)
+#define MS_INFO(...)
+#define MS_METER(...)
+#define MS_SERVER_CHECK(...)
+#define MS_SERVER_ENUM(...)
+#define MS_SERVER_METRES(...)
+#define MS_SERVER_PICK(...)
+#define MS_SERVER_TEXT(...)
+#define MS_SERVER_NUMBER(...)
 #include "ui/mod_settings/mod_settings_rows.inc"
 #undef MS_SECTION
 #undef MS_CHECK
@@ -92,7 +176,15 @@ enum SectionId : int {
 #undef MS_SKIN
 #undef MS_COLOUR
 #undef MS_COLOUR_TEXT
-#undef MS_FONT
+#undef MS_ACTION
+#undef MS_INFO
+#undef MS_METER
+#undef MS_SERVER_CHECK
+#undef MS_SERVER_ENUM
+#undef MS_SERVER_METRES
+#undef MS_SERVER_PICK
+#undef MS_SERVER_TEXT
+#undef MS_SERVER_NUMBER
     kSectionCount
 };
 enum : size_t {
@@ -110,7 +202,15 @@ enum : size_t {
 #define MS_SKIN(...) + 1
 #define MS_COLOUR(...) + 1
 #define MS_COLOUR_TEXT(...) + 1
-#define MS_FONT(...) + 1
+#define MS_ACTION(...) + 1
+#define MS_INFO(...) + 1
+#define MS_METER(...) + 1
+#define MS_SERVER_CHECK(...) + 1
+#define MS_SERVER_ENUM(...) + 1
+#define MS_SERVER_METRES(...) + 1
+#define MS_SERVER_PICK(...) + 1
+#define MS_SERVER_TEXT(...) + 1
+#define MS_SERVER_NUMBER(...) + 1
 #include "ui/mod_settings/mod_settings_rows.inc"
 #undef MS_SECTION
 #undef MS_CHECK
@@ -125,7 +225,15 @@ enum : size_t {
 #undef MS_SKIN
 #undef MS_COLOUR
 #undef MS_COLOUR_TEXT
-#undef MS_FONT
+#undef MS_ACTION
+#undef MS_INFO
+#undef MS_METER
+#undef MS_SERVER_CHECK
+#undef MS_SERVER_ENUM
+#undef MS_SERVER_METRES
+#undef MS_SERVER_PICK
+#undef MS_SERVER_TEXT
+#undef MS_SERVER_NUMBER
 };
 
 // The specialCase every row carries: an FName that no branch of ui_settings_C's three special-case switches names, and a
@@ -141,8 +249,27 @@ struct Section {
     ue_wrap::CachedObjRef settings;               // the ui_settings_C the section was added to
     ue_wrap::CachedObjRef scroll;                 // its scrollboxRoot
     ue_wrap::CachedObjRef area[kSectionCount];    // one UExpandableArea per section
+    ue_wrap::CachedObjRef head[kSectionCount];    // the text block of a section's head line (null for a section with none)
     ue_wrap::CachedObjRef row[kEntryCount];       // the uicomp_settingsSlot_C of each row
     ue_wrap::CachedObjRef ctl[kEntryCount];       // the control inside it that a player presses
+    // What the state pass last applied, so a pass touches the engine only for what changed (0 = not applied yet).
+    bool locked[kEntryCount] = {};                // the row was not enabled
+    uint8_t vis[kEntryCount] = {};                // the slot's visibility + 1
+    uint8_t areaVis[kSectionCount] = {};          // the area's visibility + 1
+    uint8_t headVis[kSectionCount] = {};          // the head line's visibility + 1
+    const char* headShown[kSectionCount] = {};    // the msgid the head line shows
+    uint8_t enabledSet[kEntryCount] = {};         // 1 enabled, 2 disabled
+    std::string shownToken[kEntryCount];          // the token the widget was last filled with by a state's `token`
+    // The game's search test per row, for the text it last ran with: a pass with the same text asks the engine nothing.
+    std::wstring filterQuery;
+    bool filterKnown[kEntryCount] = {};
+    bool filterMatch[kEntryCount] = {};
+    // A hosting text row is refilled by a change of the config only when its stored value changed, so a change of another row
+    // does not take the words a host is typing.
+    std::string textFilled[kEntryCount];
+    bool textSeen[kEntryCount] = {};
+    bool infoShown[kEntryCount] = {};             // a fact row's last read said there is something to show
+    float meterAt[kEntryCount] = {};              // the reading a meter's handle stands at
     bool built = false;
 };
 Section& Sec();   // mod_settings_objects.cpp, the lowest file: it calls none of the rest
@@ -177,14 +304,35 @@ bool Make(void* settings, ChangedFn changed, const char** why);
 // ignored by the watch).
 void FillAll();
 void Fill(size_t index);
+// A meter's handle and value box set to its reading. Without `always`, a reading that moved less than half a unit writes
+// nothing.
+void FillMeter(size_t index, bool always);
 // One row's widget set to a token (the row's own value, or the one a linked row asks for).
 void FillToken(size_t index, const std::string& token);
 // What a row's widget holds, as the row's token (the stage's value); false when the widget cannot be read.
 bool WidgetToken(size_t index, std::string& out);
+// The standing sections' words written again after the mod's language changed: headers, rows and the part's own. The widgets
+// stay, so folded areas, the scroll offset, what is staged and the click bindings do too.
+void Relabel();
 // Which row owns this slot object, or -1.
 int RowOfSlot(void* slot);
+// The label a row shows: its msgid's translation.
+std::wstring LabelOf(const Entry& e);
 
-// The stage (mod_settings_stage.cpp): the values the player changed and has not applied.
+// The staged values (mod_settings_staged.cpp): what each row's widget changed to and the config does not hold yet. A store that
+// calls nothing above it. A state function reads it for another row: the nameplate section's Custom rows follow the style that is
+// staged and not applied yet.
+bool HasStaged(size_t index);
+// The value staged for a row, false when none is.
+bool StagedToken(size_t index, std::string& out);
+// The value the player sees in the row of `e` at `index`: what is staged for it, else what the config holds.
+std::string ChosenToken(size_t index, const Entry& e);
+void PutStaged(size_t index, const std::string& token);
+void DropStaged(size_t index);
+// Drops every row's (also for a screen that is replaced).
+void DropStage();
+
+// The stage (mod_settings_stage.cpp): what a change, Apply, Back and Reset do to the staged values.
 struct Events {
     uint32_t startSeq = 0;
     uint32_t changeSeq = 0;
@@ -197,19 +345,40 @@ struct Events {
 Events& Ev();
 // A row's widget changed: its value is staged, or unstaged when it is the row's own value again.
 void OnChange(size_t index);
-// The value staged for a row, false when none is (mod_settings_stage.cpp). The nameplate section reads it to show a style that
-// is not applied yet.
-bool StagedToken(size_t index, std::string& out);
 // `token` staged for a row as a change of its widget would be (the widget is not read, nor set); an unchanged value unstages.
+// The states are applied after it (the staged value may open or close other rows).
 void StageToken(size_t index, const std::string& token);
 // The game's Apply: every staged value is written through its row's writer, then the rows are filled again.
 void OnApply();
 // The game's Back: the stage is dropped.
 void OnBack();
-// The game's Reset: every row but a text row goes to its default and is written; a text row keeps what the player typed.
+// The game's Reset: every row with a reset goes to its default and is written; the others stay as they are.
 void OnReset();
-// Drops the stage alone (a screen that is replaced).
-void DropStage();
+
+// The states (mod_settings_state.cpp). Every decision about a row's shown or enabled state goes through StateFor and
+// ApplyStates; nothing else reads the session's side. ApplyStates sets, for every entry, its visibility and whether its control
+// answers, then each area's visibility, in one pass; the search text is read from the screen's box each time. False when
+// the sections do not stand; else whether a search text stands. Game thread.
+bool ApplyStates();
+// What the state pass applied is forgotten, so the next pass writes every widget (the widgets were all filled again).
+void ForgetApplied();
+// Whether the row stood on the screen at the last pass: neither its own state nor the search hid it.
+bool RowStands(size_t index);
+// One row's widget filled with what the row shows now: the token its state asks for, else its staged value, else its own value.
+void FillShown(size_t index);
+// The scope rule on what an entry's config row declares: whether the session lets this machine write the row (what a snapshot and
+// a restore of values ask).
+RowState ScopeState(const Entry& e, coop::config::SessionSide side);
+// An entry's state for `side`: what its section says of it (mod_settings_part.h), else the scope rule.
+RowState StateOf(const Entry& e, coop::config::SessionSide side);
+// The config's notice that the server rows or the session's side changed: the rows holding no staged value are filled again,
+// then ApplyStates. Registered with coop::config::SubscribeServerRows.
+void OnServerRows();
+// The game's search box changed, and its Hide all was pressed: ours follow (mod_settings_state.cpp).
+void OnSearchChanged();
+void OnHideAll();
+// Registers OnServerRows with the config, and the rights observer behind the head lines, once.
+void SubscribeStates();
 // The screen started again, or a section was built: the stage is dropped and every row is filled from its row.
 void OnOpen();
 

@@ -29,6 +29,8 @@
 #include "coop/comms/ping.h"  // a player's ping
 #include "coop/creatures/nest_feed.h"  // a feed of Wolfgang's egg pile, the host's
 #include "coop/interactables/atv_authority.h"  // CLIENT->HOST an ATV seat or takeover request, judged by the host
+#include "coop/interactables/atv_passenger_judge.h"  // the same for a passenger seat
+#include "coop/interactables/atv_seat_table.h"  // kPassengerSeats
 #include "coop/interactables/camera_toggle_intent.h"  // CLIENT->HOST use of a security camera, or its laptop light button
 #include "coop/interactables/door_verb_intent.h"  // CLIENT->HOST press, hit or pry of a base door
 #include "coop/interactables/sleepingbag_sync.h"  // CLIENT->HOST fold/unfold; HOST runs the source Blueprint
@@ -48,6 +50,7 @@
 #include "coop/props/prop_tool_flags.h"  // CLIENT->HOST a press of the prop-properties tool; HOST->CLIENT its answer
 #include "coop/props/remover_request.h"  // CLIENT->HOST the tool gun's remover; HOST->CLIENT its answer
 #include "coop/items/broom_stroke.h"
+#include "coop/comms/ping.h"  // CLIENT->HOST mark a spot; HOST->CLIENTS the mark
 #include "coop/world/explosion_request.h"  // CLIENT->HOST a shot and an explosion request, strictly checked and queued
 #include "coop/world/explosion_sync.h"  // CLIENT->HOST a shared prop's explosion, judged and made natively
 #include "coop/props/prop_act_fire_ask.h"  // CLIENT->HOST a light on a salt rocket, judged and performed on the host
@@ -460,8 +463,9 @@ bool HandleIntentEvent(net::Session& session,
         break;
     }
     case net::ReliableKind::AtvSeat: {
-        // CLIENT->HOST: this client's player sat in an ATV's driver seat or left it. The host judges the
-        // request and answers it (coop::atv_authority::OnSeat). Never relayed.
+        // CLIENT->HOST: this client's player sat in an ATV's driver seat or left it, or asks for one of its passenger
+        // seats or leaves it (seat 1..3). The host judges the request and answers it (coop::atv_authority::OnSeat,
+        // coop::atv_passenger_judge::OnSeat). Never relayed.
         if (session.role() != net::Role::Host) {
             UE_LOGW("event_feed: AtvSeat received on a client -- dropping");
             break;
@@ -477,7 +481,9 @@ bool HandleIntentEvent(net::Session& session,
         }
         net::AtvSeatPayload p{};
         std::memcpy(&p, msg.payload, sizeof(p));
-        coop::atv_authority::OnSeat(p, static_cast<uint8_t>(msg.senderPeerSlot));
+        const uint8_t sender = static_cast<uint8_t>(msg.senderPeerSlot);
+        if (p.seat >= 1 && p.seat <= coop::atv_seat_table::kPassengerSeats) coop::atv_passenger_judge::OnSeat(p, sender);
+        else coop::atv_authority::OnSeat(p, sender);
         break;
     }
     case net::ReliableKind::AtvTakeover: {
@@ -967,6 +973,23 @@ bool HandleIntentEvent(net::Session& session,
         net::RoachConsumedPayload p{};
         std::memcpy(&p, msg.payload, sizeof(p));
         coop::roach_sync::OnConsumedIntent(p, msg.senderPeerSlot);
+        break;
+    }
+    case net::ReliableKind::PingAsk: {  // CLIENT->HOST -- mark this spot; coop::ping judges the sender, the point and the rate
+        if (msg.payloadLen != sizeof(net::PingAskPayload)) {
+            coop::ping::NoteRefused(msg.senderPeerSlot, coop::ping::Refusal::Size);
+            break;
+        }
+        net::PingAskPayload p{};
+        std::memcpy(&p, msg.payload, sizeof(p));
+        coop::ping::OnAsk(msg.senderPeerSlot, p);
+        break;
+    }
+    case net::ReliableKind::Ping: {  // HOST->CLIENTS -- a player's mark; coop::ping judges its slot and point
+        if (msg.payloadLen != sizeof(net::PingPayload)) break;
+        net::PingPayload p{};
+        std::memcpy(&p, msg.payload, sizeof(p));
+        coop::ping::OnPing(p);
         break;
     }
     default:

@@ -27,14 +27,6 @@ void* FixedHeight(void* column, void* content, float heightPx) {
     return box;
 }
 
-// The line under a row: #7C7C7C, the game's divider (docs/votv-ui-style.md, Settings).
-void AddDivider(void* section) {
-    void* const line = NS::Spawn(L"Image", section);
-    if (!line) return;
-    U::SetImageTintRaw(line, NS::Srgb(0x7C, 0x7C, 0x7C));
-    FixedHeight(section, line, kDividerPx);
-}
-
 // The flat frame's width when the game's border brush is not there (the kit's fallback, as the other windows' sections).
 constexpr float kFlatBorderPx = 2.f;
 
@@ -46,6 +38,14 @@ constexpr const wchar_t* kCheckedPath   = L"/Game/textures/ui/ui_checkbox_check.
 constexpr const wchar_t* kUncheckedPath = L"/Game/textures/ui/ui_checkbox_uncheck.ui_checkbox_uncheck";
 
 }  // namespace
+
+// #7C7C7C, the game's divider (docs/votv-ui-style.md, Settings).
+void* AddDivider(void* column) {
+    void* const line = NS::Spawn(L"Image", column);
+    if (!line) return nullptr;
+    U::SetImageTintRaw(line, NS::Srgb(0x7C, 0x7C, 0x7C));
+    return FixedHeight(column, line, kDividerPx);
+}
 
 void* BuildSection(void* parent, const wchar_t* title) {
     void* const box = NS::AddFramedBox(parent, NS::Panel(), kFlatBorderPx);
@@ -70,7 +70,7 @@ bool BuildRow(void* section, const wchar_t* label, Row& out) {
     return out.label != nullptr;
 }
 
-void* BuildValueButton(const Row& row, const wchar_t* text) {
+void* BuildValueButton(const Row& row, const wchar_t* text, float width) {
     if (!row.controls) return nullptr;
     void* const box = NS::Spawn(L"SizeBox", row.controls);
     void* const btn = box ? NS::Spawn(P::name::ButtonClass, box) : nullptr;
@@ -84,18 +84,22 @@ void* BuildValueButton(const Row& row, const wchar_t* text) {
         NS::SetSlotPadding(s, P::off::UOverlaySlot_Padding, 6.f, 0.f, 6.f, 0.f);
     }
     if (!U::WrapFlat(btn, face)) return nullptr;
-    U::SetSizeBoxWidth(box, kComboW);
+    U::SetSizeBoxWidth(box, width);
     U::SetSizeBoxHeight(box, kComboH);
     U::SetContent(box, btn);
     NS::AddHFill(row.controls, box, 0.f, NS::kRight, NS::kCenter);
     return btn;
 }
 
-void SetValueText(void* valueButton, const wchar_t* text) {
+void* ValueTextBlock(void* valueButton) {
     // The button's one child is the framed box, whose content is the line holding the answer.
     NS::FramedParts parts;
-    if (!NS::FramedBoxParts(U::ChildAt(valueButton, 0), parts) || !parts.content) return;
-    if (void* const answer = U::ChildAt(parts.content, 0)) ue_wrap::engine::SetWidgetText(answer, text);
+    if (!NS::FramedBoxParts(U::ChildAt(valueButton, 0), parts) || !parts.content) return nullptr;
+    return U::ChildAt(parts.content, 0);
+}
+
+void SetValueText(void* valueButton, const wchar_t* text) {
+    if (void* const answer = ValueTextBlock(valueButton)) ue_wrap::engine::SetWidgetText(answer, text);
 }
 
 void* BuildCheckButton(const Row& row, void** outImage) {

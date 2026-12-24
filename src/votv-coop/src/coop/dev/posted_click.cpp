@@ -4,8 +4,10 @@
 
 #include "coop/config/config.h"
 #include "coop/config/config_registry.h"
+#include "coop/dev/click_trace.h"
 #include "coop/dev/drill_cursor.h"
 #include "coop/dev/game_window.h"
+#include "ui/native_keys.h"
 #include "ui/native_pointer.h"
 #include "ui/native_screen.h"
 #include "ue_wrap/core/game_thread.h"
@@ -24,6 +26,7 @@
 #include <cstdio>
 #include <cstdlib>
 #include <optional>
+#include <string>
 
 namespace coop::dev::posted_click {
 namespace {
@@ -129,6 +132,31 @@ bool ViewportIsClient(long cw, long ch) {
            std::fabs(vp.Y - static_cast<float>(ch)) <= 1.f;
 }
 
+bool g_toldActive = false;   // the game was told it is the active application, and not yet told the truth again
+
+// Slate gives a pressed button the mouse only while it believes its application active (FSlateApplication::bAppIsActive, set by
+// WM_ACTIVATEAPP alone), and a release completes a click only for a button that holds the mouse. With another window in front the
+// game is told it is active for the length of the press; no window comes to the front and the person's cursor stays theirs. The
+// release is followed by the truth, so the game never captures or locks the real cursor on the strength of it. The one exception is
+// a click on a combo: Slate closes every open list when its application goes inactive, so the truth waits for the release of the
+// click that follows, the one on the list.
+//
+// Being told can take the hover off the target, and a release completes a click only on a hovered button: 3 of 7 presses sent
+// right behind the word were lost so. True when the word was sent now, and the target has to be aimed at again.
+bool TellActive() {
+    const HWND w = coop::dev::game_window::GameWindow();
+    if (g_toldActive || !w || ::GetForegroundWindow() == w) return false;
+    g_toldActive = ::PostMessageW(w, WM_ACTIVATEAPP, TRUE, 0) != 0;
+    return g_toldActive;
+}
+
+void TellTruth() {
+    if (!g_toldActive) return;
+    g_toldActive = false;
+    const HWND w = coop::dev::game_window::GameWindow();
+    if (w && ::GetForegroundWindow() != w) ::PostMessageW(w, WM_ACTIVATEAPP, FALSE, 0);
+}
+
 // The red arm: the first button-down of the run is never posted, as a press Slate did not take. Latched, so one press is lost.
 bool DropsThisPress() {
     static const bool armed = coop::config::ResolveFlag(::coop::config_registry::rows::drill_drop_first_press);
@@ -139,6 +167,21 @@ bool DropsThisPress() {
     return true;
 }
 
+
+// The red arm of coop/dev/click_trace: the first press of the run that landed is disturbed once, before its release is posted.
+void DisturbOnce() {
+    static const std::string how = coop::config::ResolveEnum(::coop::config_registry::rows::drill_disturb_click);
+    static bool done = false;
+    if (done || how == "off") return;
+    done = true;
+    const HWND w = coop::dev::game_window::GameWindow();
+    bool sent = false;
+    if (how == "capture") sent = ::ReleaseCapture() != 0;
+    else if (how == "leave") sent = ::PostMessageW(w, WM_MOUSELEAVE, 0, 0) != 0;
+    else if (how == "move") sent = ::PostMessageW(w, WM_MOUSEMOVE, MK_LBUTTON, MAKELPARAM(1, 1)) != 0;
+    else if (how == "deactivate") sent = ::PostMessageW(w, WM_ACTIVATEAPP, FALSE, 0) != 0;
+    UE_LOGW("posted_click: drill_disturb_click: %s between the press and the release, sent=%d", how.c_str(), sent ? 1 : 0);
+}
 
 // [dev] why the last Wait of AimBody waited; read by AimAtWidget when a run of Waits passes 2 s.
 const char* g_why = "";
@@ -231,6 +274,7 @@ Aimed AimBody(Aim& aim, void* widget) {
                 aim.loggedCover = true;
                 LogCover(aim, widget);
             }
+            TellTruth();   // no press follows
             return Aimed::Covered;
         }
         return MoveToWidgetPoint(aim, GridX(aim.grid, tl, sz), GridY(aim.grid, tl, sz)) ? Waiting("pointer moving to the next grid point")
@@ -286,6 +330,18 @@ bool StillOn(Aim& aim, void* widget) {
     return false;
 }
 
+bool MoveToWindowCentre(Aim& aim) {
+    long w = 0, h = 0;
+    if (!ClientSize(w, h)) return false;
+    if (!ui::native_pointer::Held()) {
+        coop::dev::drill_cursor::EnsureInstalled();
+        ui::native_pointer::Hold();
+    }
+    return Move(aim, w / 2, h / 2);
+}
+
+void Release() { ui::native_pointer::Release(); }
+
 Aimed AimAtPoint(Aim& aim, float widgetX, float widgetY) {
     return Walk(aim, static_cast<long>(widgetX), static_cast<long>(widgetY), nullptr);
 }
@@ -303,8 +359,12 @@ void Forget(Aim& aim) {
 }
 
 Pressed PostDown(Aim& aim, void* widget) {
+    if (ui::native_keys::PressNowWouldBeClosingTail()) return Pressed::Moved;   // the window procedure could take it
     if (widget && !StillOn(aim, widget)) return Pressed::Moved;
+    if (TellActive() && widget) return Pressed::Moved;   // the next aim reads the hover the game has as the active application
     aim.pressTicks = 0;
+    coop::dev::click_trace::Begin(widget);
+    aim.opensList = widget && ue_wrap::reflection::ClassNameOf(widget) == L"ComboBoxString";
     if (DropsThisPress()) return Pressed::Sent;
     return coop::dev::game_window::PostMouse(WM_LBUTTONDOWN, static_cast<int>(aim.x), static_cast<int>(aim.y),
                                              kMouse | MK_LBUTTON)
@@ -313,7 +373,9 @@ Pressed PostDown(Aim& aim, void* widget) {
 }
 
 bool PostUp(const Aim& aim) {
-    return coop::dev::game_window::PostMouse(WM_LBUTTONUP, static_cast<int>(aim.x), static_cast<int>(aim.y), kMouse);
+    const bool sent = coop::dev::game_window::PostMouse(WM_LBUTTONUP, static_cast<int>(aim.x), static_cast<int>(aim.y), kMouse);
+    if (!aim.opensList) TellTruth();
+    return sent;
 }
 
 Landing AwaitPress(Aim& aim, void* widget, const char* what) {
@@ -331,9 +393,12 @@ Landing AwaitPress(Aim& aim, void* widget, const char* what) {
     }
     if (pressed) {
         aim.pressAttempts = 0;
+        coop::dev::click_trace::Landed();
+        DisturbOnce();
         return Landing::Landed;
     }
     if (++aim.pressTicks < kPressTicks) return Landing::Wait;
+    TellTruth();   // no release follows a press that did not register
     const int attempt = ++aim.pressAttempts;
     if (attempt >= kPressAttempts) {
         UE_LOGW("posted_click: press %d did not register on %s; giving up", attempt, what);
@@ -360,5 +425,7 @@ bool ClickHandled(Aim& aim) {
     }
     return ue_wrap::game_thread::DrainSerial() > aim.drain;
 }
+
+const char* LostClick(bool effectMissing) { return coop::dev::click_trace::Tell(effectMissing); }
 
 }  // namespace coop::dev::posted_click

@@ -1,15 +1,14 @@
 // coop/content_policy/offer.h -- what the host offers this client, and the one window that asks about it.
 //
-// A kind's provider reports {count, bytes} of what the host offers and this client does not hold; nothing new crosses
-// the wire (pictures' provider sums the PictureId rows the host already sends). The window is ONE per session, armed
-// by events and never polled: the world-ready announce, the join cover lifting, and a provider's first offer. It opens
-// when the last of the three has happened, the policy is `ask`, and a kind is offered that this host has no answer for;
-// a kind that first shows up while it is open is merged into it, and one that shows up after the session's answer is a
-// passive HUD line, never a second window. The consent is per kind for this host and session: rows that arrive after
-// the click ride the same answer. Minecraft's server resource pack is the precedent for the prompt after joining.
+// What is offered is the book of what the host named (coop/content_fetch keeps it and registers it here); nothing is
+// counted by the kinds themselves. The window opens by itself at most once a connection: the first time the world is up,
+// the join cover has lifted, the host has said that every file it offers is announced and the kept files are known, under
+// `ask`, when a kind this host has no answer for has a file named. It lists what the host names then, and a yes to it
+// covers those files alone unless it came with Remember. Files named afterwards open no window: one row of the game's hint
+// feed names the Players page's button, which shows the window again with what the host names now. Minecraft's server
+// resource pack is the precedent for the prompt after joining.
 //
-// THREAD: the game thread (the dialog's click too: SubmitAnswer posts the answer to the next game-thread task), except
-// MoreOffered (an atomic read by the HUD).
+// THREAD: the game thread (the dialog's click too: SubmitAnswer posts the answer to the next game-thread task).
 
 #pragma once
 
@@ -21,48 +20,99 @@
 
 namespace coop::content_policy::offer {
 
-struct Tally {
+// A kind's named files as a window lists them: how many, the size of those not on this PC, how many are on it.
+struct Listing {
     uint32_t count = 0;
     uint64_t bytes = 0;
+    uint32_t onDisk = 0;
 };
-using TallyFn = Tally (*)();
 
-// One offered kind as the window shows it, its numbers read when the window is armed or merged.
+// The book of what the host named, kept by the module that fetches the files, which registers it here at boot. A file the
+// module refused for good counts in no number below. Game thread.
+struct Book {
+    uint64_t (*revision)() = nullptr;        // moves whenever one of the answers below may have changed
+    bool (*scanned)() = nullptr;             // the kept files are known
+    uint32_t (*named)(Kind kind) = nullptr;
+    Listing (*list)(Kind kind) = nullptr;    // marks what it counts: an answer to this list covers those files alone
+    uint32_t (*mark)() = nullptr;            // the newest naming; a window keeps it with its list
+    uint32_t (*pending)(Kind kind) = nullptr;   // named, not allowed to be downloaded, not on this PC
+    // An answer given to the window of `upTo`: yes lets what it listed be downloaded, no lets nothing of the kind.
+    void (*answered)(Kind kind, bool yes, uint32_t upTo) = nullptr;
+};
+void RegisterBook(const Book& book);
+
+// Through the registered book; empty, 0 and nothing before one is registered.
+Listing List(Kind kind);
+uint32_t Mark();
+void Answered(Kind kind, bool yes, uint32_t upTo);
+
+// One offered kind as the window shows it, read when the window is armed.
 struct Entry {
-    Kind  kind = Kind::Pictures;
-    Tally tally;
+    Kind    kind = Kind::Pictures;
+    Listing listing;
+    server_memory::Answer inForce = server_memory::Answer::Unasked;  // a No starts the tick unticked
+    bool lasting = false;   // the answer in force is a yes to every file the host names: Remember starts ticked
 };
 
-// A byte count as the window and the HUD line show it: "640 KB", "8.4 MB". Pure.
+// A byte count as the window and the transfer line show it: "640 KB", "8.4 MB". Pure.
 std::string BytesText(uint64_t bytes);
 
-// One provider per kind, at boot. Its tally is read at the moment the window is armed or merged, never on a paint.
-void RegisterProvider(Kind kind, TallyFn tally);
-
-// A provider's first offer for this host: a row of its kind has reached this client.
-void NoteOffered(Kind kind);
-
-// The other two arming events, and the session's end (everything latched is dropped, an open window closed).
+// The arming events, and the session's end (everything latched is dropped, an open window closed).
 void OnWorldReady();
 void OnJoined();
+// The host's word that it has announced every file it offers (ContentListEnd). A world change drops it: the host sends
+// its rows again, and the word behind them.
+void OnListEnd();
+void OnWorldChange();
 void OnDisconnect();
 
-// The settings menu's "Custom content from this server...": the window again, for every offered kind. False when there
-// is nothing to show it for: not a client under `ask`, or no kind offered yet.
+// Each tick on a client: the window, the hint row and the button follow the book and the policy when either moved.
+void Tick();
+
+// The Players page's Custom content button: the window again, for every kind with a named file, as a REOPENED one: its ticks
+// start from the answers in force and leaving it answers nothing. False when there is nothing to show it for.
 bool Reopen();
 
-// The player asked to be asked again (the settings' Forget, or `ask` chosen while connected): the kinds offered that this host
-// has no answer for open the window, even when one was armed or answered before. Game thread.
+// A reopened window left with Back, from the dialog: no answer. `token` as SubmitAnswer's. Game thread.
+void LeaveReopened(uint64_t token);
+
+// What the button shows: whether Reopen() would show the window (a client under `ask` with a file named), and how many
+// named files are not downloaded for want of a yes, over the kinds not answered No. Game thread.
+struct Reopenable {
+    bool     shown = false;
+    uint32_t pending = 0;
+};
+Reopenable Button();
+bool CanReopen();   // Button().shown
+
+// Told on the game thread, in registration order, the new value when Button() changes. The list only grows, and a function
+// registers once: at boot, before a session can start, or on the game thread.
+using ReopenableFn = void (*)(Reopenable);
+void OnCanReopen(ReopenableFn fn);
+
+// The mode or the client side changed (coop/content_policy/policy): the button is read again and a change told. Game
+// thread.
+void PolicyMoved();
+
+// The player asked to be asked again (the settings' Forget, or `ask` chosen while connected): the window has its chance
+// again, and opens for a kind this host has no answer for. Game thread.
 void Recheck();
 
 // The window's click, from the dialog: `choices` is Yes or No for each kind the window offered and Unasked for
-// the rest, `token` the arming token of the window it was made in (the one Arm was given). The answer is applied on the game
-// thread, and discarded when a different host is connected by then or a newer window was armed since.
+// the rest, `token` the arming token of the window it was made in (the one Arm was given) and `upTo` that window's mark. The
+// answer is applied on the game thread, and discarded when a different host is connected by then or a newer window was armed
+// since.
 void SubmitAnswer(uint64_t token, const std::string& hostKey, const std::string& nick,
-                  const server_memory::Answer (&choices)[kKindCount], bool remember);
+                  const server_memory::Answer (&choices)[kKindCount], bool remember, uint32_t upTo);
 
-// True while a kind was offered after the session's answer: the passive HUD line. Any thread.
-bool MoreOffered();
+// [dev] What the picture drill reads of the window: whether this connection's chance is spent, and how many windows were armed
+// and hint rows said since the process began. Game thread.
+struct Counts {
+    bool     chanceSpent = false;
+    uint32_t armed = 0;
+    uint32_t lines = 0;
+};
+Counts ReadCounts();
 
 bool RunSelftest();
 

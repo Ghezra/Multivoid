@@ -1,10 +1,9 @@
 #include "coop/dev/restore_vitals.h"
 
 #include "coop/dev/dev_gate.h"
+#include "coop/cheats/world_cheats.h"
 #include "coop/net/protocol.h"
 #include "coop/net/session.h"
-#include "coop/permissions/grants_core.h"
-#include "coop/session/local_grants.h"
 #include "ue_wrap/core/game_thread.h"
 #include "ue_wrap/core/log.h"
 #include "ue_wrap/actors/vitals.h"
@@ -33,7 +32,7 @@ bool                      g_devSkip = false;
 coop::dev::restore_vitals::ReceivedFn g_receivedObserver = nullptr;
 
 // The GameInstance->save_gameInst->saveSlot resolution and the cached-offset writes live in
-// ue_wrap::vitals. This file owns the menu action and the coop broadcast.
+// ue_wrap::vitals. This file owns the refill action and the coop broadcast.
 
 }  // namespace
 
@@ -67,13 +66,17 @@ void DevSetReceivedObserver(ReceivedFn fn) { g_receivedObserver = fn; }
 void Restore() {
     // Strict client lockout: a joined client refilling its own vitals is a
     // survival cheat in someone else's game (coop::dev_gate).
+    if (!coop::cheats::world_cheats::On()) {
+        coop::cheats::world_cheats::Refuse("the vitals restore");
+        return;
+    }
     if (!coop::dev_gate::Allowed()) {
         UE_LOGW("restore_vitals: REFUSED -- dev features are disabled while connected as a client");
         return;
     }
     // Local apply runs on the game thread (saveSlot writes touch BP state); the
-    // broadcast is wire-thread-safe, so this is safe to call from the menu (render
-    // thread). Best-effort: if the Session isn't connected, the local apply still
+    // broadcast is wire-thread-safe, so this is safe to call off the game
+    // thread. Best-effort: if the Session isn't connected, the local apply still
     // refills the caller's vitals (solo play).
     GT::Post([] { ApplyLocally(); });
     if (auto* s = g_session.load(std::memory_order_acquire)) {
@@ -85,6 +88,10 @@ void Restore() {
 }
 
 void RestoreFor(int slot) {
+    if (!coop::cheats::world_cheats::On()) {
+        coop::cheats::world_cheats::Refuse("one player's vitals restore");
+        return;
+    }
     if (!coop::dev_gate::Allowed()) {
         UE_LOGW("restore_vitals: REFUSED -- dev features are disabled while connected as a client");
         return;
@@ -100,28 +107,6 @@ void RestoreFor(int slot) {
         return;
     }
     UE_LOGI("restore_vitals: vitals restored for slot %d", slot);
-}
-
-void SetStaminaLow() {
-    // The host's grant (coop/session/local_grants) decides.
-    if (!coop::session::local_grants::Has(coop::permissions::grants::Projected::Stamina)) {
-        UE_LOGW("restore_vitals: SetStaminaLow REFUSED -- multivoid.dev.local.stamina is not granted to this machine");
-        return;
-    }
-    // VOTV has no separate "stamina" scalar -- checked against the whole header dump. The player's
-    // energy meter IS `sleep`: low sleep makes them tired, then isExhausted, and they cannot sprint
-    // (saveSlot.sleep, drained by mainPlayer.sleepDraining). So "set stamina low" sets sleep=10
-    // alone and leaves food and health untouched. LOCAL ONLY, no broadcast: the vitals display
-    // stream already mirrors the low value to the peers' nameplates through PoseSnapshot's
-    // sleepFrac, so this stays a one-peer test. Posted to the game thread, saveSlot writes touching
-    // BP state.
-    GT::Post([] {
-        constexpr float kLow = 10.0f;
-        if (V::Write(V::Field::Sleep, kLow))
-            UE_LOGI("restore_vitals: stamina (sleep) set LOW (%.0f)", kLow);
-        else
-            UE_LOGW("restore_vitals: set-stamina-low failed -- save not registered / still booting?");
-    });
 }
 
 }  // namespace coop::dev::restore_vitals

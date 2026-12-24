@@ -1,8 +1,8 @@
-// coop/config/config_registry_rows_dev_picture.inc -- the [dev] rows of the custom picture drill (coop/object_content/kinds/custom_picture_names):
+// coop/config/config_registry_rows_dev_picture.inc -- the [dev] rows of the custom picture drill (coop/custom_picture/custom_picture_names):
 // its arms and its reds. Included by config_registry_rows_dev_siblings.inc after the switch rows, so each row keeps its place in
 // every expansion of the list. The entry forms are config_registry_rows.inc's.
 
-CFG_ENUM(picture_drill, "picture_drill", "dev", "off", "off|frame|poster|rug|flag|ownpick|cross|join|deny|policyoff|forged|record|hostrefresh|clientrefresh|hostile|record_client|birth",
+CFG_ENUM(picture_drill, "picture_drill", "dev", "off", "off|frame|poster|rug|flag|ownpick|cross|join|deny|policyoff|forged|record|hostrefresh|clientrefresh|hostile|record_client|birth|rejoin|cached|damaged|several|later|click|remember|nothing|kept|no",
     "VOTVCOOP_PICTURE_DRILL",
     "Drill (BOTH peers, the same value; one client): a custom picture is the host's, by its file name and by its bytes. The host "
     "writes drill pictures into the rig's asset folder (rig_asset_folder, the same path on both peers: an arm says INVALID when it is "
@@ -41,17 +41,46 @@ CFG_ENUM(picture_drill, "picture_drill", "dev", "off", "off|frame|poster|rug|fla
     "copy a record with a blank name; PASS at the record's landing when the copy still names the host's picture, FAIL when it does not. "
     "birth (all): the host's player holds a named flag (Hold Object) and drops it (simulateDrop), which births a new flag from its record; "
     "the client says FAIL at the host's word when its copy of the new flag does not name the host's picture, PASS when it shows the "
-    "texture its store holds. Reds: prop_act_hostrun_pre_off on the client (frame..flag), prop_act_state_off (frame..flag) and "
+    "texture its store holds. rejoin, cached and damaged (run with --rejoin --rejoin-marker \"rig: MARK picture-kept\" "
+    "--rejoin-env VOTVCOOP_PICTURE_DRILL_LIFE=2): the host paints three frames; the client's first life (content.custom all) "
+    "shows them, waits until its store keeps the three files and nothing is left to write, and says that line; damaged first "
+    "turns one byte of picture 0's kept file. The second life is judged when every row is in and nothing is left to do: rejoin "
+    "asks nothing and holds all three; cached (life 2 under content.custom=cached) asks nothing, holds three, and the host's "
+    "fourth piece, painted while the client was gone, is not held and shows the class default; damaged counts one kept file "
+    "that did not hash, asks once and holds three; then PASS when each copy shows its picture. Reds: prop_act_hostrun_pre_off on the client (frame..flag), prop_act_state_off (frame..flag) and "
     "prop_act_reach_off (forged), picture_claim_off (record) and picture_drill_no_deny (deny) on the host, prop_act_born_off with "
     "prop_act_state_off (birth, the host); picture_red_gate_off (join), fieldmask_client_keep_off (record_client), "
+    "content_red_store_blind (rejoin, cached) and content_red_store_hash_off (damaged), both given to the second life only, "
     "picture_red_reappend_off (clientrefresh), picture_red_idcheck_off (hostile, wrongid) and picture_red_wantcheck_off (hostile, begin) "
-    "on the client.")
+    "on the client. The consent arms (the client's content.custom ask, an empty memory for this host): the host paints three "
+    "frames before the client joins (nothing: none) and hangs a fourth when the client asks for it. several: the host holds two "
+    "encodes until the client's first row is in; PASS when the window's first list says three and a yes asks for and holds "
+    "three (red content_no_wait on the client: it lists one). later: as several, then the fourth waits behind one hint row and "
+    "the Players page's count until the window opened again takes it (red content_allow_all on the client: it is asked for by "
+    "itself). click: the fourth is named between the window's list and the click and is not asked for. remember (the client with "
+    "drill_cursor=1; run with --rejoin --rejoin-marker \"rig: MARK picture-kept\" --rejoin-env VOTVCOOP_PICTURE_DRILL_LIFE=2): a "
+    "yes with Remember brings the fourth with no row, and the window opened again has the box ticked; Download there is clicked and "
+    "keeps the yes; the window opened once more has its box unticked and Download clicked, which takes the kept yes back; the "
+    "next join's window then comes again with nothing asked before an answer, and a Forget narrows the new yes to the listed. nothing: no window, one row. "
+    "kept (run with --rejoin --rejoin-marker \"rig: MARK picture-kept\" --rejoin-env VOTVCOOP_PICTURE_DRILL_LIFE=2): the "
+    "second life's window says all three are here, its button reads Show and nothing is asked. no: Not now, then the fourth: "
+    "nothing asked, held or said. Every one but kept runs the client with content.keep=off, so no earlier run's files count.")
+CFG_INT(picture_drill_life, "picture_drill_life", "dev", 1, 1, 2, "VOTVCOOP_PICTURE_DRILL_LIFE",
+    "Which life of a picture_drill arm that comes back (rejoin, cached, damaged, kept, remember) this CLIENT is in: 1 the first join, 2 the one after "
+    "it was killed and came back. The rig sets it with --rejoin-env.")
 CFG_FLAG(picture_claim_off, "picture_claim_off", "dev", false, "VOTVCOOP_PICTURE_CLAIM_OFF",
     "Developer red arm of the picture drill's record arm (the HOST): never set. The lane does not claim the pieces' record field, "
     "so a client's record writes the host's frame's name and the drill must say FAIL.")
 CFG_FLAG(picture_drill_no_deny, "picture_drill_no_deny", "dev", false, "VOTVCOOP_PICTURE_DRILL_NO_DENY",
     "Developer red arm of the picture drill's deny arm (the HOST): never set. The host decides to deny a Want for a picture it no "
     "longer keeps and sends no denial, so the client's ask stays outstanding and the drill must say FAIL.")
+CFG_FLAG(picture_drill_line, "picture_drill_line", "dev", false, "VOTVCOOP_PICTURE_DRILL_LINE",
+    "Drill of the picture download's line (the CLIENT of a picture_drill arm that downloads, such as frame, with ui.language=en and ui.netstats off): "
+    "while pictures are in flight the block above the network lines must be up and hold 'downloading pictures', and it must be "
+    "gone once the last arrived. 'rig: VERDICT picture-line PASS|FAIL|INVALID'; lines tagged [PICTURE-LINE].")
+CFG_FLAG(picture_drill_line_off, "picture_drill_line_off", "dev", false, "VOTVCOOP_PICTURE_DRILL_LINE_OFF",
+    "Developer red arm of picture_drill_line (the CLIENT): never set. The network lines leave the download out, and the drill must "
+    "say FAIL.")
 CFG_ENUM(picture_forge, "picture_forge", "dev", "off", "off|begin|wrongid|ihdr|bomb|filter|rows|ids", "VOTVCOOP_PICTURE_FORGE",
     "Developer knob for the picture drill's hostile arm (the HOST; never set otherwise): the host forges exactly one thing of what it "
     "announces or answers, from the bytes of its own encoded fixture. begin: the picture is streamed to the client with no row, so it "
@@ -70,3 +99,15 @@ CFG_FLAG(picture_red_idcheck_off, "picture_red_idcheck_off", "dev", false, "VOTV
 CFG_FLAG(picture_red_wantcheck_off, "picture_red_wantcheck_off", "dev", false, "VOTVCOOP_PICTURE_RED_WANTCHECK_OFF",
     "Developer red arm of the picture drill's hostile arm with picture_forge=begin (the CLIENT): never set. A stream no ask names is "
     "admitted, and the drill must say FAIL.")
+CFG_FLAG(content_allow_all, "content_allow_all", "dev", false, "VOTVCOOP_CONTENT_ALLOW_ALL",
+    "Developer red arm of the picture drill's later arm (the CLIENT): never set. A file of a kind answered for the files a window "
+    "listed may be downloaded whether the window listed it or not, and the drill must say FAIL.")
+CFG_FLAG(content_no_wait, "content_no_wait", "dev", false, "VOTVCOOP_CONTENT_NO_WAIT",
+    "Developer red arm of the picture drill's several arm (the CLIENT): never set. The first file the host names counts as the "
+    "end of its list, so the window opens on one of three, and the drill must say FAIL.")
+CFG_FLAG(content_red_store_blind, "content_red_store_blind", "dev", false, "VOTVCOOP_CONTENT_RED_STORE_BLIND",
+    "Developer red arm of the picture drill's arms that come back to a server (the CLIENT): never set. The store of kept files "
+    "answers as holding nothing, so every file is asked for again, and the drill must say FAIL.")
+CFG_FLAG(content_red_store_hash_off, "content_red_store_hash_off", "dev", false, "VOTVCOOP_CONTENT_RED_STORE_HASH_OFF",
+    "Developer red arm of the picture drill's damaged-file arm (the CLIENT): never set. The bytes of a kept file are not hashed "
+    "against its name, so a damaged file reaches the picture's own check, and the drill must say FAIL.")

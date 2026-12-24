@@ -16,9 +16,10 @@
 
 namespace coop::multiplayer_menu {
 
-// Resolve ui_menu_C + register the Tick observer (idempotent). Safe to call at
-// boot: if the menu BP class is not loaded yet, a bounded retry re-attempts until
-// it resolves. Gated off by [coop] multiplayer_menu=0 in multivoid.ini.
+// Resolve ui_menu_C + register the Tick observer. Called once, at boot: if the menu BP class is not loaded yet, class_ready
+// installs when it is (under the menuline drill's red the call returns at once while the line is hidden). The row
+// multiplayer_menu_off does not gate this: it hides the Join a game line alone, followed live, and the server browser, the
+// host bar, the Players page and the menu's hide during a join run either way.
 void Init();
 
 // TEST hook: inject the button and the host bar onto the live ui_menu_C right now,
@@ -26,9 +27,28 @@ void Init();
 // race in the brief screenshot window). Game thread only.
 void ForceInjectNow();
 
-// Whether the Join a game button is present on `menu`, the ui_menu_C instance (compared, never
-// dereferenced). What a test waits on after ForceInjectNow. Game thread only.
+// The mod's language changed (coop/language): the button's words are made anew. Game thread only.
+void OnLanguageChanged();
+
+// Whether our part of `menu`, the ui_menu_C instance (compared, never dereferenced), is in place: the Join a game button on
+// it, or, while the line is hidden, the menu's pass having run on it. What a test waits on before it opens the browser.
+// Game thread only.
 bool IsInjectedInto(void* menu);
+
+// Whether multiplayer_menu_off hides the Join a game line: there is then no button for a test to judge. Game thread only.
+bool IsLineHidden();
+
+// How many main-menu ticks have run the pass over the line and the host bar. What a test counts to say the menu has had its
+// chance to follow a change. Game thread only.
+uint32_t MenuPasses();
+
+// Our version label's live ESlateVisibility; nullopt when none stands. What the menuline drill reads. Game thread only.
+std::optional<uint8_t> VersionLabelVisibility();
+
+// The Join a game button and our version label as they stand, null when absent. What the language drill reads. Game thread
+// only.
+void* JoinButton();
+void* VersionLabel();
 
 // Whether the Join a game button is now made hit-test-invisible because a browser is up (the edge the menu tick
 // applies). What the browser-state drill reads. Game thread only.
@@ -42,5 +62,9 @@ std::optional<uint8_t> ButtonVisibility();
 // the pause menu, in the order added. Game thread. Add site: ui::pause_players::Install (harness boot, after Init), which steps
 // the Players page's picture bake; a tick before it is not replayed.
 extern subscription::SubscriberList<void*> pauseFrame;
+
+// The main menu's own tick, the same way: each subscriber is called with the ui_menu_C instance on every tick of the main
+// menu (the announcement that the menu is up). Game thread. Add site: ui::settings_check_dialog::Init (harness boot).
+extern subscription::SubscriberList<void*> mainFrame;
 
 }  // namespace coop::multiplayer_menu

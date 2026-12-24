@@ -12,8 +12,10 @@
 #include "ue_wrap/core/reflection.h"
 #include "ue_wrap/core/sdk_profile.h"
 #include "ue_wrap/engine/engine.h"
+#include "ue_wrap/engine/engine_widget.h"   // SetTextBlockColorDispatch
 #include "ue_wrap/engine/object_spawn.h"
 #include "ue_wrap/engine/umg_build.h"
+#include "ue_wrap/engine/widget_values.h"
 
 #include <windows.h>   // POINT
 
@@ -121,6 +123,31 @@ bool SpawnTreeRoot(void* outer, void*& root, void*& overlay) {
     *reinterpret_cast<void**>(reinterpret_cast<uint8_t*>(tree) + P::off::UWidgetTree_RootWidget) = ovl;
     root = r;
     overlay = ovl;
+    return true;
+}
+
+bool BuildCornerBox(void* outer, Corner corner, float marginX, float marginY, CornerBox& out) {
+    void* const root   = Spawn(P::name::UserWidgetClass, outer);
+    void* const tree   = root ? Spawn(P::name::WidgetTreeClass, root) : nullptr;
+    void* const canvas = tree ? Spawn(L"CanvasPanel", tree) : nullptr;
+    void* const box    = canvas ? Spawn(P::name::VerticalBoxClass, canvas) : nullptr;
+    void* const slot   = box ? U::AddChild(canvas, box) : nullptr;
+    if (!slot) return false;
+    const float x = corner == Corner::LowerRight ? 1.f : 0.f;   // the screen's side the corner is on
+    const float anchors[4] = {x, 1.f, x, 1.f};                  // min and max: that corner
+    const float pivot[2] = {x, 1.f};                            // the box's own same corner sits on it
+    // Left, top: the position, inward from the corner; no size, it is auto.
+    const float offsets[4] = {corner == Corner::LowerRight ? -marginX : marginX, -marginY, 0.f, 0.f};
+    const bool autoSize = true;
+    if (!U::CallOneValue(slot, L"CanvasPanelSlot", L"SetAnchors", anchors, sizeof(anchors)) ||
+        !U::CallOneValue(slot, L"CanvasPanelSlot", L"SetAlignment", pivot, sizeof(pivot)) ||
+        !U::CallOneValue(slot, L"CanvasPanelSlot", L"SetAutoSize", &autoSize, sizeof(autoSize)) ||
+        !U::CallOneValue(slot, L"CanvasPanelSlot", L"SetOffsets", offsets, sizeof(offsets)))
+        return false;
+    // The two back-pointers UMG writes for a cooked widget; without them the tree renders nothing.
+    *reinterpret_cast<void**>(reinterpret_cast<uint8_t*>(root) + P::off::UUserWidget_WidgetTree) = tree;
+    *reinterpret_cast<void**>(reinterpret_cast<uint8_t*>(tree) + P::off::UWidgetTree_RootWidget) = canvas;
+    out = CornerBox{root, box};
     return true;
 }
 
@@ -441,6 +468,10 @@ void* SpawnScrollBox(void* parent, void* barDonor) {
     return box;
 }
 
+// A button label's padding, left and right, above and below.
+constexpr float kBtnPadX = 16.f;
+constexpr float kBtnPadY = 6.f;
+
 // A chrome UButton with a text label, styled from a donor UButton. A real UButton, for the sound:
 // the cloned style carries the game's press and hover FSlateSounds, and Slate's press visual
 // comes free. The label is authored, never cloned (a donor UTextBlock reads null at some timings
@@ -486,13 +517,20 @@ void* BuildButton(void* parent, void* donorBtn, const wchar_t* label, int32_t fo
             *(cs + P::off::UButtonSlot_HAlign) = kCenter;
             *(cs + P::off::UButtonSlot_VAlign) = kCenter;
             auto* pad = reinterpret_cast<float*>(cs + P::off::UButtonSlot_Padding);
-            pad[0] = 16.f; pad[1] = 6.f; pad[2] = 16.f; pad[3] = 6.f;
+            pad[0] = pad[2] = kBtnPadX;
+            pad[1] = pad[3] = kBtnPadY;
         }
     }
     if (void* s = U::AddChild(parent, b))
         U::SetSlotAlign(s, P::off::UHorizontalBoxSlot_HAlign,
                         P::off::UHorizontalBoxSlot_VAlign, kCenter, kCenter);
     return b;
+}
+
+void TintDanger(void* button) {
+    const ue_wrap::FLinearColor body = Srgb(0xA0, 0x00, 0x00);
+    U::CallOneValue(button, L"Button", L"SetBackgroundColor", &body, sizeof(body));
+    if (void* text = U::ChildAt(button, 0)) ue_wrap::engine::SetTextBlockColorDispatch(text, Bad());
 }
 
 void* BuildSizedButton(void* hbox, void* donorBtn, const wchar_t* label, int32_t fontSize, float widthPx, float heightPx,
@@ -506,6 +544,12 @@ void* BuildSizedButton(void* hbox, void* donorBtn, const wchar_t* label, int32_t
     AddHFill(hbox, box, 0.f, kLeft, kCenter);
     void* btn = BuildButton(row, donorBtn, label, fontSize);
     if (btn) SetHSlot(SlotOf(btn), 1.f, kFill, kFill);
+    // BuildButton pads the label to make the hit area; along a side the caller fixed, the box is the hit area, and the padding
+    // would only push the label past the edge of a small button.
+    if (void* const text = btn ? U::ChildAt(btn, 0) : nullptr) {
+        const float side = widthPx > 0.f ? 0.f : kBtnPadX, rise = heightPx > 0.f ? 0.f : kBtnPadY;
+        SetSlotPadding(SlotOf(text), P::off::UButtonSlot_Padding, side, rise, side, rise);
+    }
     if (outBox) *outBox = box;
     return btn;
 }

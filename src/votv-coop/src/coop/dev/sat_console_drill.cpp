@@ -5,8 +5,10 @@
 
 #include "coop/config/config.h"
 #include "coop/interactables/sat_console_sync.h"
+#include "coop/session/rig_verdict.h"
 #include "coop/net/session.h"
 #include "coop/player/players_registry.h"  // LocalPeerId: the typist is slot 1, an observer is not
+#include "coop/session/host_world_settle.h"  // the solo arm starts when the host's world has settled
 #include "coop/session/join_progress.h"
 #include "coop/session/net_pump.h"  // HasAnnouncedWorldReady
 
@@ -499,27 +501,44 @@ void HostTick(coop::net::Session* s) {
             static_cast<unsigned long long>(c.linesReturned), g_hostBoxesBefore, boxes);
 }
 
-// Solo, the host with no one joined: its player enters the first console, and once its claim stands types tw.check, a line
-// the lane runs on the host's terminal for that console. The line's echo must reach the terminal it was typed at within
-// the bound. The red is the build before the fix: the line was refused at the terminal and never ran.
+// Solo, the host with no one joined: once its world has settled its player enters the first console, and once its claim
+// stands types tw.check, a line the lane runs on the host's terminal for that console. PASS is the lane having run it and
+// its echo on the terminal it was typed at. FAIL is the lane refusing it, or not having run it kSoloDrainTicks of this
+// drill's ticks on: the lane drains on every one of those. A bound only says INVALID, naming the gate that stood.
 enum class SoloStep : uint8_t { Wait, Enter, Hold, Typed, Done };
 SoloStep g_solo = SoloStep::Wait;
-uint64_t g_soloMs = 0;
-constexpr uint64_t kSoloStartMs = 40000;  // the world and the desk are up
+uint64_t g_soloMs = 0;          // the phase's first tick
+uint64_t g_soloBaseRan = 0, g_soloBaseRefused = 0;  // the lane's counts of the host's lines when the line was typed
+int g_soloTicks = 0;          // ticks since it was typed
+constexpr int kSoloDrainTicks = 60;
 constexpr uint64_t kSoloBoundMs = 15000;
+
+void SoloGateShut(const char* gate) {
+    g_solo = SoloStep::Done;
+    UE_LOGW("[SAT-DRILL] ABANDONED on the host (%s): within 60 s %s", Mode().c_str(), gate);
+    coop::rig_verdict::Say("sat-solo", coop::rig_verdict::Outcome::Invalid, "within 60 s %s", gate);
+}
 
 void SoloTick(coop::net::Session* s) {
     if (g_solo == SoloStep::Done || s->role() != coop::net::Role::Host) return;
     const uint64_t now = ::GetTickCount64();
-    if (g_soloMs == 0) g_soloMs = now;
     void* term = SC::LocalTerminal();
     void* hostPanel = nullptr;
     void* clientPanel = nullptr;
     if (g_solo == SoloStep::Wait) {
-        if (now - g_soloMs < kSoloStartMs || !term || !DrillPanels(hostPanel, clientPanel)) return;
+        if (g_soloMs == 0) g_soloMs = now;
+        const char* const shut = !coop::host_world_settle::Settled() ? "the world had not settled"
+                                 : !term ? "no console terminal stood"
+                                 : !DrillPanels(hostPanel, clientPanel) ? "fewer than two SAT console panels stood"
+                                                                        : nullptr;
+        if (shut) {
+            if (now - g_soloMs > kArmBoundMs) SoloGateShut(shut);
+            return;
+        }
         if (!EnterConsole(hostPanel)) {
             g_solo = SoloStep::Done;
             UE_LOGW("[SAT-DRILL] ABANDONED on the host (%s): its player could not enter the first console", Mode().c_str());
+            coop::rig_verdict::Say("sat-solo", coop::rig_verdict::Outcome::Invalid, "the host could not enter the first console");
             return;
         }
         UE_LOGI("[SAT-DRILL] host (%s): entered console '%ls', connected=%d", Mode().c_str(),
@@ -528,36 +547,59 @@ void SoloTick(coop::net::Session* s) {
         g_soloMs = now;
         return;
     }
-    if (!term || !DrillPanels(hostPanel, clientPanel)) return;
+    if (!term || !DrillPanels(hostPanel, clientPanel)) {
+        if (now - g_soloMs > kArmBoundMs)
+            SoloGateShut(!term ? "no console terminal stood" : "fewer than two SAT console panels stood");
+        return;
+    }
     const wchar_t* const line = L"tw.check";
     if (g_solo == SoloStep::Hold) {
         if (!HoldsConsole(hostPanel, 0)) {
             if (now - g_soloMs > kArmBoundMs) {
                 g_solo = SoloStep::Done;
                 UE_LOGW("[SAT-DRILL] ABANDONED on the host (%s): within 60 s its claim of the console did not stand", Mode().c_str());
+                coop::rig_verdict::Say("sat-solo", coop::rig_verdict::Outcome::Invalid, "the host's claim of the console never stood");
             }
             return;
         }
         SC::RunCommand(term, L"clr");
+        const SU::Counts before = SU::LaneCounts();
+        g_soloBaseRan = before.hostRan;
+        g_soloBaseRefused = before.hostRefused;
         SC::RunCommand(term, line);
         UE_LOGI("[SAT-DRILL] host (%s): typed '%ls' with no one joined", Mode().c_str(), line);
         g_solo = SoloStep::Typed;
         g_soloMs = now;
         return;
     }
+    const SU::Counts counts = SU::LaneCounts();
+    if (counts.hostRefused > g_soloBaseRefused) {
+        g_solo = SoloStep::Done;
+        UE_LOGW("[SAT-DRILL] FAIL (%s): the lane refused '%ls' (its own line says why)", Mode().c_str(), line);
+        coop::rig_verdict::Say("sat-solo", coop::rig_verdict::Outcome::Fail, "tw.check typed with no one joined was refused");
+        return;
+    }
     const std::wstring log = Log(term);
-    if (log.find(line) != std::wstring::npos) {
+    if (counts.hostRan > g_soloBaseRan && log.find(line) != std::wstring::npos) {
         g_solo = SoloStep::Done;
         UE_LOGI("[SAT-DRILL] host DONE (%s): '%ls' showed on the console it was typed at, %llu ms on, the lane ran %llu of "
                 "the host's lines -- PASS", Mode().c_str(), line, static_cast<unsigned long long>(now - g_soloMs),
-                static_cast<unsigned long long>(SU::LaneCounts().hostRan));
+                static_cast<unsigned long long>(counts.hostRan - g_soloBaseRan));
+        coop::rig_verdict::Say("sat-solo", coop::rig_verdict::Outcome::Pass, "tw.check showed on its console %llu ms on, no one joined",
+                               static_cast<unsigned long long>(now - g_soloMs));
+        return;
+    }
+    if (counts.hostRan == g_soloBaseRan && ++g_soloTicks >= kSoloDrainTicks) {
+        g_solo = SoloStep::Done;
+        UE_LOGW("[SAT-DRILL] FAIL (%s): '%ls' was typed %d ticks ago, the lane ran none of it", Mode().c_str(), line, g_soloTicks);
+        coop::rig_verdict::Say("sat-solo", coop::rig_verdict::Outcome::Fail, "tw.check typed with no one joined was never run");
         return;
     }
     if (now - g_soloMs > kSoloBoundMs) {
         g_solo = SoloStep::Done;
-        UE_LOGW("[SAT-DRILL] FAIL (%s): '%ls' never showed on the console within 15 s (the lane ran %llu of the host's "
-                "lines); the log reads '%ls'", Mode().c_str(), line,
-                static_cast<unsigned long long>(SU::LaneCounts().hostRan), log.substr(0, 200).c_str());
+        UE_LOGW("[SAT-DRILL] ABANDONED on the host (%s): the lane ran '%ls' and it did not show within 15 s; the log reads '%ls'",
+                Mode().c_str(), line, log.substr(0, 200).c_str());
+        coop::rig_verdict::Say("sat-solo", coop::rig_verdict::Outcome::Invalid, "tw.check was run and did not show within 15 s");
     }
 }
 

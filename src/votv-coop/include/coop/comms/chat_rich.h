@@ -1,6 +1,6 @@
 // coop/comms/chat_rich.h -- inline tag and emote parser for chat lines.
 //
-// Engine-free (no ue_wrap or ImGui includes). Splits a UTF-8 line into styled text runs and
+// Engine-free (no ue_wrap includes). Splits a UTF-8 line into styled text runs and
 // emote tokens while preserving the speaker nick byte span.
 //
 // The line is a peer's: it arrives as typed, so the parser trusts nothing in it. Tags and emotes are
@@ -22,8 +22,9 @@ namespace coop::chat_rich {
 // bytes and a feed row 255, and nothing a player types needs effects past the first sentence.
 inline constexpr size_t kMaxEffectBytes = 160;
 
-// The segments the tags and emotes of one line may make; the plain text after them is one more.
-inline constexpr size_t kMaxSegments = 24;
+// The segments the tags and emotes of one line may make; the plain text after them is one more. A line of emoji alone makes
+// two for each, the emoji and the space after it, and this holds as many as kMaxEffectBytes does.
+inline constexpr size_t kMaxSegments = 48;
 
 enum class EmoteEffect : uint8_t { None, Spin, Shake, Pulse };
 

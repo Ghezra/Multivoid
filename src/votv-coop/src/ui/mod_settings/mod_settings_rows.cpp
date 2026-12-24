@@ -1,20 +1,22 @@
 // ui/mod_settings/mod_settings_rows.cpp -- the table of the mod's settings rows (mod_settings_rows.inc) turned into entries: for each
-// row, the reader and the writers the row's F1 pane used, and the choices of its combo. See mod_settings_detail.h.
+// row, its reader and writers, and the choices of its combo. See mod_settings_detail.h.
 
+#include "mod_settings_content.h"
+#include "mod_settings_help.h"
+#include "mod_settings_mic_level.h"
+#include "mod_settings_host_rows.h"
 #include "mod_settings_profile.h"
 
 #include "coop/config/config.h"
-#include "coop/input/game_key_use.h"
+#include "coop/player/plate_right.h"
 #include "coop/session/session_manager.h"
 #include "coop/text/utf8_codec.h"
 #include "coop/voice/voice_capture.h"
 #include "coop/voice/voice_playback.h"
 #include "l10n/l10n.h"
-#include "ui/fonts.h"
-#include "ui/overlay_hotkeys.h"
+#include "ui/mod_settings/mod_settings.h"
 
-#include <windows.h>
-
+#include <algorithm>
 #include <cstdio>
 #include <string>
 #include <utility>
@@ -108,7 +110,7 @@ struct NickAccess {
     }
 };
 
-// The choices of the combos, each the words of the row's F1 control where there was one.
+// The choices of the combos.
 void OptionsContent(std::vector<Option>& out) {
     out.push_back({"ask", Wide(l10n::T("Ask me when I join a server"))});
     out.push_back({"all", Wide(l10n::T("Download and show"))});
@@ -116,9 +118,30 @@ void OptionsContent(std::vector<Option>& out) {
     out.push_back({"off", Wide(l10n::T("Don't show custom content"))});
 }
 
+// The kept files' bound: the tokens are megabytes, the row's own.
+void OptionsContentKeep(std::vector<Option>& out) {
+    out.push_back({"off", Wide(l10n::T("Nothing"))});
+    out.push_back({"256", Wide(l10n::T("Up to 256 MB"))});
+    out.push_back({"1024", Wide(l10n::T("Up to 1 GB"))});
+    out.push_back({"4096", Wide(l10n::T("Up to 4 GB"))});
+    out.push_back({"16384", Wide(l10n::T("Up to 16 GB"))});
+}
+
 void OptionsRoute(std::vector<Option>& out) {
     out.push_back({"all", Wide(l10n::T("Connect directly when possible"))});
     out.push_back({"relay", Wide(l10n::T("Always use the relay"))});
+}
+
+// Where a kind of message goes; the answers offer no way to hide them (coop/notice/hint_feed).
+void OptionsMessage(std::vector<Option>& out) {
+    out.push_back({"popup", Wide(l10n::T("Popup"))});
+    out.push_back({"chat", Wide(l10n::T("Chat"))});
+    out.push_back({"off", Wide(l10n::T("Don't show"))});
+}
+
+void OptionsAnswer(std::vector<Option>& out) {
+    out.push_back({"popup", Wide(l10n::T("Popup"))});
+    out.push_back({"chat", Wide(l10n::T("Chat"))});
 }
 
 void OptionsTalkMode(std::vector<Option>& out) {
@@ -142,7 +165,7 @@ void OptionsLanguage(std::vector<Option>& out) {
     }
 }
 
-// The devices the voice panel's combos listed, from the same enumerations, with the system's own first (the empty value).
+// A device row's choices: the system's own first (the empty value), then the names its enumeration gave.
 void OptionsDevices(std::vector<Option>& out, const std::vector<std::string>& names) {
     out.push_back({std::string(), Wide(l10n::T("System default"))});
     for (const std::string& n : names) out.push_back({n, Wide(n.c_str())});
@@ -150,46 +173,9 @@ void OptionsDevices(std::vector<Option>& out, const std::vector<std::string>& na
 void OptionsMicrophones(std::vector<Option>& out) { OptionsDevices(out, coop::voice::Capture::EnumerateDevices()); }
 void OptionsSpeakers(std::vector<Option>& out) { OptionsDevices(out, coop::voice::Playback::EnumerateDevices()); }
 
-// The keys a voice key row offers (Ghezra/Multivoid issue 96): letters, digits, the middle and side mouse buttons and F2 to
-// F12, less every key the game binds and every key another Multivoid function holds, so a pick takes none of the player's
-// own controls. A row's current key the list would leave out is still shown (FillCombo). The value is the voice panel's
-// form: the letter or digit itself, any other key as 0xNN.
-void OptionsVoiceKeys(std::vector<Option>& out, ui::overlay_hotkeys::Function own, bool none) {
-    namespace GK = coop::input::game_key_use;
-    namespace OH = ui::overlay_hotkeys;
-    if (none) out.push_back({std::string(), Wide(l10n::T("None"))});
-    const GK::Table table = GK::ReadTable();
-    const auto add = [&](int vk, const std::wstring& label) {
-        const OH::Function f = OH::FunctionOnKey(static_cast<uint16_t>(vk), 0);
-        if (f != OH::Function::None && f != own) return;
-        if (table.readable && GK::Check(table, static_cast<uint16_t>(vk), 0).kind != GK::Kind::Free) return;
-        char token[8];
-        if ((vk >= 'A' && vk <= 'Z') || (vk >= '0' && vk <= '9')) std::snprintf(token, sizeof(token), "%c", vk);
-        else std::snprintf(token, sizeof(token), "0x%02X", vk);
-        out.push_back({token, label});
-    };
-    for (int vk = 'A'; vk <= 'Z'; ++vk) add(vk, std::wstring(1, static_cast<wchar_t>(vk)));
-    for (int vk = '0'; vk <= '9'; ++vk) add(vk, std::wstring(1, static_cast<wchar_t>(vk)));
-    add(VK_MBUTTON, Wide(l10n::T("Middle mouse button")));
-    add(VK_XBUTTON1, Wide(l10n::T("Mouse button 4")));
-    add(VK_XBUTTON2, Wide(l10n::T("Mouse button 5")));
-    for (int n = 2; n <= 12; ++n) add(VK_F1 + n - 1, L"F" + std::to_wstring(n));
-}
-void OptionsTalkKey(std::vector<Option>& out) { OptionsVoiceKeys(out, ui::overlay_hotkeys::Function::PushToTalk, false); }
-void OptionsRadioKey(std::vector<Option>& out) { OptionsVoiceKeys(out, ui::overlay_hotkeys::Function::Radio, true); }
-void OptionsWhisperKey(std::vector<Option>& out) { OptionsVoiceKeys(out, ui::overlay_hotkeys::Function::Whisper, true); }
-void OptionsMuteKey(std::vector<Option>& out) { OptionsVoiceKeys(out, ui::overlay_hotkeys::Function::MicMute, true); }
-
-// The font families, as the F1 pane offered them.
-void OptionsFonts(std::vector<Option>& out) {
-    for (int i = 0; i < ui::fonts::kFamilyCount; ++i) {
-        const auto f = static_cast<ui::fonts::Family>(i);
-        out.push_back({ui::fonts::FamilyToken(f), Wide(ui::fonts::FamilyLabel(f))});
-    }
-}
-
 // The nameplate style's choices: the tokens are the rows' own (coop/player/plate_style).
 void OptionsPlatePreset(std::vector<Option>& out) {
+    out.push_back({"off", Wide(l10n::T("Off"))});
     out.push_back({"minimal", Wide(l10n::T("Minimal"))});
     out.push_back({"hud", Wide(l10n::T("HUD stats"))});
     out.push_back({"terminal", Wide(l10n::T("Terminal"))});
@@ -233,11 +219,17 @@ void OptionsPlateBackdrop(std::vector<Option>& out) {
     out.push_back({"box", Wide(l10n::T("Dark box"))});
 }
 
+// The Nameplates section's head line: the msgid saying the server does not let this player hide their nameplate, else
+// null. It asks nothing of the side.
+const char* NameplatesHead(coop::config::SessionSide /*side*/) {
+    return coop::plate_right::DeniedHere() ? coop::plate_right::DeniedLine() : nullptr;
+}
+
 }  // namespace
 
 const SectionInfo* Sections(size_t& count) {
-    static const SectionInfo kSections[] = {
-#define MS_SECTION(id, header) {header},
+    static SectionInfo kSections[] = {
+#define MS_SECTION(id, header) {header, nullptr},
 #define MS_CHECK(...)
 #define MS_FLOAT(...)
 #define MS_ENUM(...)
@@ -250,7 +242,15 @@ const SectionInfo* Sections(size_t& count) {
 #define MS_SKIN(...)
 #define MS_COLOUR(...)
 #define MS_COLOUR_TEXT(...)
-#define MS_FONT(...)
+#define MS_ACTION(...)
+#define MS_INFO(...)
+#define MS_METER(...)
+#define MS_SERVER_CHECK(...)
+#define MS_SERVER_ENUM(...)
+#define MS_SERVER_METRES(...)
+#define MS_SERVER_PICK(...)
+#define MS_SERVER_TEXT(...)
+#define MS_SERVER_NUMBER(...)
 #include "ui/mod_settings/mod_settings_rows.inc"
 #undef MS_SECTION
 #undef MS_CHECK
@@ -265,51 +265,87 @@ const SectionInfo* Sections(size_t& count) {
 #undef MS_SKIN
 #undef MS_COLOUR
 #undef MS_COLOUR_TEXT
-#undef MS_FONT
+#undef MS_ACTION
+#undef MS_INFO
+#undef MS_METER
+#undef MS_SERVER_CHECK
+#undef MS_SERVER_ENUM
+#undef MS_SERVER_METRES
+#undef MS_SERVER_PICK
+#undef MS_SERVER_TEXT
+#undef MS_SERVER_NUMBER
     };
+    // The sections that open with a line of words (a head), once.
+    static const bool headed = [] {
+        kSections[kHosting].head = &host_rows::HostingHead;
+        kSections[kCoopRules].head = &host_rows::CoopRulesHead;
+        kSections[kNameplates].head = &NameplatesHead;
+        return true;
+    }();
+    (void)headed;
     count = sizeof(kSections) / sizeof(kSections[0]);
     return kSections;
 }
 
 // A function-local table: the handles of the config registry are another file's objects, read here only after boot.
 const Entry* Entries(size_t& count) {
-#define MS_ENTRY(kind, sec, id, label, desc, role, lo, hi, dec, opts, ...)                                       \
-    {kind, sec, CR::rows::id.row, label, desc, role, lo, hi, dec, opts, &__VA_ARGS__::Read, &__VA_ARGS__::Write, &__VA_ARGS__::Reset, \
+#define MS_ENTRY(kind, sec, id, label, desc, lo, hi, dec, opts, ...)                                       \
+    {kind, sec, CR::rows::id.row, label, desc, lo, hi, dec, opts, &__VA_ARGS__::Read, &__VA_ARGS__::Write, &__VA_ARGS__::Reset, \
      Link::None},
 // A text row has no reset: the game's Reset keeps what the player typed (a name, an address), as it has no confirmation to ask.
 #define MS_ENTRY_KEPT(sec, id, label, desc, ...) \
-    {Kind::Text, sec, CR::rows::id.row, label, desc, -1, 0, 0, 0, nullptr, &__VA_ARGS__::Read, &__VA_ARGS__::Write, nullptr, Link::None},
+    {Kind::Text, sec, CR::rows::id.row, label, desc, 0, 0, 0, nullptr, &__VA_ARGS__::Read, &__VA_ARGS__::Write, nullptr, Link::None},
 // The Profile rows have no reset either: the skin is the player's identity like the name, and the colour is what they chose.
 #define MS_SKIN(id, sec, label, desc) \
-    {Kind::Picture, sec, CR::rows::id.row, label, desc, -1, 0, 0, 0, nullptr, &profile::SkinRead, &profile::SkinWrite, nullptr, Link::None},
+    {Kind::Picture, sec, CR::rows::id.row, label, desc, 0, 0, 0, nullptr, &profile::SkinRead, &profile::SkinWrite, nullptr, Link::None},
 #define MS_COLOUR(id, sec, label, desc)                                                                               \
-    {Kind::Combo, sec, CR::rows::id.row, label, desc, -1, 0, 0, 0, &profile::OptionsColour, &profile::ColourPresetRead, \
+    {Kind::Combo, sec, CR::rows::id.row, label, desc, 0, 0, 0, &profile::OptionsColour, &profile::ColourPresetRead, \
      &profile::ColourPresetWrite, nullptr, Link::ColourPreset},
 #define MS_COLOUR_TEXT(id, sec, label, desc)                                                                          \
-    {Kind::Text, sec, CR::rows::id.row, label, desc, -1, 0, 0, 0, nullptr, &profile::ColourTextRead, &profile::ColourTextWrite, \
+    {Kind::Text, sec, CR::rows::id.row, label, desc, 0, 0, 0, nullptr, &profile::ColourTextRead, &profile::ColourTextWrite, \
      nullptr, Link::ColourText},
 #define MS_SECTION(id, header)
 #define MS_CHECK(id, sec, label, desc) \
-    MS_ENTRY(Kind::Check, sec, id, label, desc, -1, 0, 0, 0, nullptr, FlagAccess<CR::rows::id>)
+    MS_ENTRY(Kind::Check, sec, id, label, desc, 0, 0, 0, nullptr, FlagAccess<CR::rows::id>)
 #define MS_FLOAT(id, sec, label, desc, lo, hi, dec) \
-    MS_ENTRY(Kind::FloatSlider, sec, id, label, desc, -1, lo, hi, dec, nullptr, FloatAccess<CR::rows::id, dec>)
+    MS_ENTRY(Kind::FloatSlider, sec, id, label, desc, lo, hi, dec, nullptr, FloatAccess<CR::rows::id, dec>)
 #define MS_ENUM(id, sec, label, desc, opts) \
-    MS_ENTRY(Kind::Combo, sec, id, label, desc, -1, 0, 0, 0, &opts, EnumAccess<CR::rows::id>)
+    MS_ENTRY(Kind::Combo, sec, id, label, desc, 0, 0, 0, &opts, EnumAccess<CR::rows::id>)
 #define MS_FAILCLOSED(id, sec, label, desc, opts) \
-    MS_ENTRY(Kind::Combo, sec, id, label, desc, -1, 0, 0, 0, &opts, FailClosedAccess<CR::rows::id>)
+    MS_ENTRY(Kind::Combo, sec, id, label, desc, 0, 0, 0, &opts, FailClosedAccess<CR::rows::id>)
 // The nameplate Custom rows are kept by the game's Reset: it sets the style back to Minimal and leaves what Custom holds as chosen.
+// So is how much is kept on this PC: a Reset back to less would delete the oldest kept files with no question.
 #define MS_CHECK_KEPT(id, sec, label, desc) \
-    {Kind::Check, sec, CR::rows::id.row, label, desc, -1, 0, 0, 0, nullptr, &FlagAccess<CR::rows::id>::Read, \
+    {Kind::Check, sec, CR::rows::id.row, label, desc, 0, 0, 0, nullptr, &FlagAccess<CR::rows::id>::Read, \
      &FlagAccess<CR::rows::id>::Write, nullptr, Link::None},
 #define MS_FAILCLOSED_KEPT(id, sec, label, desc, opts) \
-    {Kind::Combo, sec, CR::rows::id.row, label, desc, -1, 0, 0, 0, &opts, &FailClosedAccess<CR::rows::id>::Read, \
+    {Kind::Combo, sec, CR::rows::id.row, label, desc, 0, 0, 0, &opts, &FailClosedAccess<CR::rows::id>::Read, \
      &FailClosedAccess<CR::rows::id>::Write, nullptr, Link::None},
 #define MS_PICK(id, sec, label, desc, opts) \
-    MS_ENTRY(Kind::Combo, sec, id, label, desc, -1, 0, 0, 0, &opts, StringAccess<CR::rows::id>)
+    MS_ENTRY(Kind::Combo, sec, id, label, desc, 0, 0, 0, &opts, StringAccess<CR::rows::id>)
 #define MS_TEXT(id, sec, label, desc) MS_ENTRY_KEPT(sec, id, label, desc, StringAccess<CR::rows::id>)
 #define MS_NICK(id, sec, label, desc) MS_ENTRY_KEPT(sec, id, label, desc, NickAccess)
-#define MS_FONT(id, role, sec, desc) \
-    MS_ENTRY(Kind::Combo, sec, id, nullptr, desc, role, 0, 0, 0, &OptionsFonts, EnumAccess<CR::rows::id>)
+// An act, a fact and a meter have no config row: the identifier is their name alone (a config row's name is refused by
+// .github/ci/settings_rows_gate.py).
+#define MS_ACTION(id, sec, label, desc, button, onPress)                                                          \
+    {Kind::Action, sec, nullptr, label, desc, 0, 0, 0, nullptr, nullptr, nullptr, nullptr, Link::None, #id, button, \
+     &onPress, nullptr},
+#define MS_INFO(id, sec, label, desc, read)                                                                        \
+    {Kind::Info, sec, nullptr, label, desc, 0, 0, 0, nullptr, nullptr, nullptr, nullptr, Link::None, #id, nullptr, \
+     nullptr, &read},
+#define MS_METER(id, sec, label, desc, lo, hi, read, shown)                                                       \
+    {Kind::Meter, sec, nullptr, label, desc, lo, hi, 0, nullptr, nullptr, nullptr, nullptr, Link::None, #id, nullptr, \
+     nullptr, nullptr, &read, &shown},
+// A host's rows take the registry's own label and description, and have no reset: the game's Reset leaves them to the host.
+#define MS_SERVER_ENTRY(kind, sec, id, opts, ...)                                                                   \
+    {kind, sec, CR::rows::id.row, CR::RowLabel(CR::rows::id.row), CR::rows::id.row->desc, 0, 0, 0, opts, \
+     &__VA_ARGS__::Read, &__VA_ARGS__::Write, nullptr, Link::None},
+#define MS_SERVER_CHECK(id, sec) MS_SERVER_ENTRY(Kind::Check, sec, id, nullptr, host_rows::Flag<CR::rows::id>)
+#define MS_SERVER_ENUM(id, sec, opts) MS_SERVER_ENTRY(Kind::Combo, sec, id, &host_rows::opts, host_rows::Enum<CR::rows::id>)
+#define MS_SERVER_METRES(id, sec, opts) MS_SERVER_ENTRY(Kind::Combo, sec, id, &host_rows::opts, host_rows::Metres<CR::rows::id>)
+#define MS_SERVER_TEXT(id, sec) MS_SERVER_ENTRY(Kind::Text, sec, id, nullptr, host_rows::Text<CR::rows::id>)
+#define MS_SERVER_NUMBER(id, sec) MS_SERVER_ENTRY(Kind::Text, sec, id, nullptr, host_rows::Number<CR::rows::id>)
+#define MS_SERVER_PICK(id, sec, opts) MS_SERVER_ENTRY(Kind::Combo, sec, id, &host_rows::opts, host_rows::Pick<CR::rows::id>)
     static const Entry kEntries[] = {
 #include "ui/mod_settings/mod_settings_rows.inc"
     };
@@ -328,10 +364,34 @@ const Entry* Entries(size_t& count) {
 #undef MS_PICK
 #undef MS_TEXT
 #undef MS_NICK
-#undef MS_FONT
+#undef MS_ACTION
+#undef MS_INFO
+#undef MS_METER
+#undef MS_SERVER_ENTRY
+#undef MS_SERVER_CHECK
+#undef MS_SERVER_ENUM
+#undef MS_SERVER_METRES
+#undef MS_SERVER_PICK
+#undef MS_SERVER_TEXT
+#undef MS_SERVER_NUMBER
     static_assert(sizeof(kEntries) / sizeof(kEntries[0]) == kEntryCount, "the table and its count read the same .inc");
     count = kEntryCount;
     return kEntries;
 }
 
 }  // namespace ui::mod_settings::detail
+
+namespace ui::mod_settings {
+
+std::vector<const coop::config_registry::Row*> ReplicatedRows() {
+    size_t count = 0;
+    const detail::Entry* const entries = detail::Entries(count);
+    std::vector<const coop::config_registry::Row*> out;
+    for (size_t i = 0; i < count; ++i) {
+        if (!detail::HasValue(entries[i]) || !coop::config_registry::IsReplicated(entries[i].row)) continue;
+        if (std::find(out.begin(), out.end(), entries[i].row) == out.end()) out.push_back(entries[i].row);
+    }
+    return out;
+}
+
+}  // namespace ui::mod_settings

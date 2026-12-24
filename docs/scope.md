@@ -25,7 +25,7 @@ the commit that ships the change.
 | Vehicles | the ATV: a peer that is not driving runs the vehicle's physics natively and is steered toward the driver's pose; its condition travels; vitals, configuration and the act-as-host intents are in scope and not all built | the driver authors the pose; the host the rest |
 | Sleep, damage and hazards | sleep state, hazard damage, the resulting vitals | the host for shared effects; each peer for its own vitals |
 | FunGun RPG and rapid RPG | rocket position and rotation throughout flight and the RMB aim point `[RD]` | the firing peer simulates the rocket and aim point; the host judges the shot and blast. Both launchers reached [5000 cm/s](props-buckets.md) `[V]` |
-| Local dev grants | which local dev features (the free camera, the position readout, the overlays, one's own stamina) each client may use | the host decides per player; the client's own dev switch shows them |
+| Local dev grants | which local dev features (the free camera, the position readout, the object labels) each client may use | the host decides per player; the client's own dev switch shows them |
 | An admin's orders on a player | one stat of one player set, an effect given or taken, a player's whole table and effects read | the owner applies and answers; the host's stored profile follows the owner's own |
 
 ## Not synced
@@ -35,7 +35,7 @@ the commit that ships the change.
 | Inventory contents: slot order, stack counts, what is in a pocket | per-peer and private; the UI stays responsive and each player's kit is their own. The world-side effect of a pickup or drop is synced |
 | Unreal's built-in replication | the game's Blueprints are single-player; enabling it means editing assets, which the mod never does |
 | Outdoor lamp posts | driven by the shared day and night cycle on every machine; they toggle in lockstep without traffic |
-| Custom content paks and asset replication | a peer without a skin pak sees the default body, by design; nothing is downloaded from another peer |
+| Custom content paks and asset replication | a peer without a skin pak sees the default body, by design. The one file that crosses is a custom picture: the host's, to a client that said yes; nothing is downloaded from another client and nothing is uploaded to the host [?] |
 | Anti-cheat | the host is trusted and is the admin; every bound and sanity check applies to clients only |
 | The cremator's fuel and its pour: the fuel the machine makes (`gasAmount`, which the info gauge reads), the valve (`pouring`), the nozzle and the gas can it fills | the host's: each is told as the machine's own functions run (`CrematorFuel`), the can it fills is its own record, and a client's valve press is an ask the host judges |
 | The cremator's fireballs and the Erie plush banging | stay the host's local acts |

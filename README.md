@@ -36,8 +36,8 @@ Manual install, updating, Linux (Proton), troubleshooting and uninstalling: [doc
 - **Online services:** the fork build starts with **Online services** on (Settings > Multiplayer: General). Turn it off and Multivoid contacts no server, ours or anyone's. Playing on your own network, with Join by IP, or over a VPN LAN such as Radmin needs nothing else. Turn it on for the public server list, listing your hosted game (a hosted game registers with the list, hidden or listed, so the list then knows its address; that is how a join code works), joining through our relay without port forwarding, and update and credits checks. A game in progress keeps its connections until it ends. Join by code also uses the server list, so it needs Online services.
 - **Ports:** an **Automatic** game needs Online services and no other setup: the server list introduces you, so nobody forwards a port. In an **Open port** game friends connect straight to the host's PC: the host forwards a UDP port to it, or you all play on your own network, where no forwarding is needed.
 - **Without the server list:** host an Open port game set to **Hidden**, and friends use Join by IP on your own network or over a VPN LAN such as Radmin. With Online services on, a hidden Open port game still registers its address, name, version and player count with the server list (no player names) so friends can join by code; with Online services off, nothing is sent to our servers.
-- **F1** opens the Multivoid menu (settings, players, host tools). **T** opens chat. Voice chat is built in.
-- Something broke? Press **F1**, then **Report a bug**: it saves a zip of the logs, with other players' addresses and your user folder replaced by placeholders. Open an [issue on GitHub](https://github.com/VOTV-MP/Multivoid/issues/new) and attach the zip. Bug reports are taken on GitHub only. Good reports are credited.
+- **F1** opens the server browser in the main menu, and in a world the cheat menu, once "Cheats" is turned on in Settings > Multiplayer: Co-op rules (it is off by default); with cheats on, **Home** turns the free camera on and off. **T** opens chat and **F12** saves a screenshot. These keys and the voice keys can be changed in Settings > Binds. Voice chat is built in.
+- Something broke? Open **Settings > Multiplayer: Help > Report a bug**: it saves a zip of the logs, with other players' addresses and your user folder replaced by placeholders. Open an [issue on GitHub](https://github.com/VOTV-MP/Multivoid/issues/new) and attach the zip. Bug reports are taken on GitHub only. Good reports are credited.
 
 ## What works
 
@@ -64,7 +64,7 @@ English and Chinese (partial) ship today. Anyone can translate the interface, no
 
 Multivoid is one DLL in a standard UE4SS mod folder. UE4SS only loads it: the DLL imports nothing from it and brings its own reflection, hooks, networking and UI. It drives the game's own classes through reflection, so there are no asset edits and no repacked game files.
 
-The host is authoritative for the world, randomness and creatures; a client names what it wants to do and the host performs it. The network carries 14 unreliable pose and state streams, a voice stream, and a reliable ordered channel on three priority lanes carrying 297 message kinds.
+The host is authoritative for the world, randomness and creatures; a client names what it wants to do and the host performs it. The network carries 14 unreliable pose and state streams, a voice stream, and a reliable ordered channel on three priority lanes carrying 303 message kinds.
 
 More: [docs/architecture.md](docs/architecture.md) (the overview), [docs/rules.md](docs/rules.md) (which settings the host decides and which are yours) and [docs/code-map.md](docs/code-map.md) (where everything lives). The version is the pair *game version + build number*, shown as `Multivoid 0.9.0n b<N>` in the game: [docs/release.md](docs/release.md).
 
@@ -80,7 +80,6 @@ What comes next:
 - **Co-op for every system** of the game. Building by clients and the remaining world events are being worked on now.
 - **Voices of the Void 0.10:** 0.10 is out as an alpha preview. Multivoid stays on 0.9.0n, the stable version, and moves to 0.10 once a stable 0.10 build ships.
 - **Russian interface,** and the mod following the language chosen in the game.
-- **Demo Tools:** record your play and replay it as ghost players, with camera paths, for videos and trailers.
 
 ## About the project
 

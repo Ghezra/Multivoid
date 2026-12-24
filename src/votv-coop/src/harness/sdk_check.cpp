@@ -140,7 +140,7 @@ const ClassCheck kClasses[] = {
     {P::name::ActorComponentClass,           Severity::Critical,  "component destroy + tick toggle"},
     {P::name::SceneComponentClass,           Severity::Critical,  "component location + visibility"},
     {P::name::KismetSystemLibraryClass,      Severity::Critical,  "ExecuteConsoleCommand (perf probes + autotest harness)"},
-    {P::name::GameplayStaticsClass,          Severity::Critical,  "deferred spawn + LoadGameFromSlot + NPC interceptor"},
+    {P::name::GameplayStaticsClass,          Severity::Critical,  "deferred spawn + LoadGameFromSlot + creature births"},
     {P::name::GameInstanceClass,             Severity::Critical,  "persistent world context + save registration"},
     {P::name::MainPlayerClass,               Severity::Critical,  "puppet hijack + observer install + autotest"},
     {P::name::GamemodeClass,                 Severity::Important, "puppet spawn world-context lookup (puppet.cpp)"},
@@ -325,10 +325,10 @@ void RunNpcAllowlistCheck(int& ok, int& fail, int& failPriority) {
         } else {
             ++fail; ++failPriority;
             Failed(kNpcSev);
-            UE_LOGW("sdk-check[%s]: NPC CLASS '%ls' NOT FOUND -- this NPC will spawn on both peers (suppression no-op)",
+            UE_LOGW("sdk-check[%s]: NPC CLASS '%ls' NOT FOUND -- not loaded yet, or renamed (a renamed class is no creature to the mod)",
                     SevTag(kNpcSev), P::name::kNpcAllowlist[i]);
             char buf[512];
-            std::snprintf(buf, sizeof(buf), "  [%s] NPC CLASS '%s' NOT FOUND -- this NPC will spawn on both peers (suppression no-op)",
+            std::snprintf(buf, sizeof(buf), "  [%s] NPC CLASS '%s' NOT FOUND -- not loaded yet, or renamed (a renamed class is no creature to the mod)",
                           SevTag(kNpcSev), Narrow(P::name::kNpcAllowlist[i]).c_str());
             ReportLine(buf);
         }

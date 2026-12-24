@@ -9,7 +9,6 @@
 #include "coop/element/mirror_managers.h"  // PropMirrors/NpcMirrors/WaMirrors
 #include "coop/element/npc.h"
 #include "coop/element/player.h"
-#include "coop/element/registry.h"
 #include "coop/net/protocol.h"
 #include "coop/net/session.h"
 #include "coop/creatures/npc_sync.h"
@@ -20,6 +19,7 @@
 
 #include "ue_wrap/core/cached_obj_ref.h"
 #include "ue_wrap/engine/engine.h"
+#include "ue_wrap/core/cached_obj_ref.h"
 #include "ue_wrap/core/game_thread.h"
 #include "ue_wrap/core/script_gate.h"
 #include "ue_wrap/core/log.h"
@@ -62,8 +62,9 @@ std::unordered_set<uint32_t> g_relayed;  // wisp eids whose grab was already rel
 // The grab window: until the deadline the host lifts the wisp, the native kill's signature rise; the pose stream carries
 // the lift to every peer, and the attached victim and the held puppet ride. Then the wisp goes.
 // The entry holds the actor, not only its eid: the last guest's leave drains the elements, and the wisp still has to go.
-struct GrabWindow { ue_wrap::CachedObjRef wisp; uint32_t eid; uint64_t deadlineMs; uint64_t lastLiftMs; };
+struct GrabWindow { ue_wrap::CachedObjRef wisp; uint32_t eid; uint8_t victimSlot; uint64_t deadlineMs; uint64_t lastLiftMs; };
 std::vector<GrabWindow> g_grabWindows;
+Counters g_counts;  // [dev] what Read() answers; no session's end clears it
 
 // A victim is no candidate from its grab until its death was seen here and it has lived again for kWakeMs: the death is on
 // its way for a while, and one who wakes at a bed near the wisp gets that start on it. A victim that never died (its game
@@ -237,7 +238,8 @@ void RelayGrab(coop::net::Session* s, void* wispActor, uint32_t wispEid, void* v
     const uint64_t now = NowMs();
     ue_wrap::CachedObjRef wisp;
     wisp.Set(wispActor);
-    g_grabWindows.push_back({wisp, wispEid, now + kKillDelayMs, now});
+    g_grabWindows.push_back({wisp, wispEid, victimSlot, now + kKillDelayMs, now});
+    ++g_counts.grabsRelayed;
     g_taken[victimSlot] = Taken{true, false, 0, now + kTakenMs};
     UE_LOGI("wisp_attack: RELAYED grab -- wispEid=%u victimSlot=%u victimEid=%u (WispGrab->slot, "
             "WispTear->all, local tear+hold, lift armed, the wisp goes in %ums)",
@@ -271,6 +273,7 @@ void DischargeGrabWindows() {
         if (actor) {
             UE_LOGI("wisp_attack: wisp eid=%u finished its hunt and goes", g_grabWindows[i].eid);
             E::DestroyActor(actor);
+            ++g_counts.despawns;
         }
         g_grabWindows.erase(g_grabWindows.begin() + i);
     }
@@ -519,5 +522,13 @@ void OnDisconnect(coop::subsystems::DisconnectEdge edge) {
 }
 
 void DevPickFirst(uint8_t slot) { g_firstPick = slot; }
+
+bool HoldsSlot(uint8_t slot) {
+    for (const GrabWindow& w : g_grabWindows)
+        if (w.victimSlot == slot) return true;
+    return false;
+}
+
+Counters Read() { return g_counts; }
 
 }  // namespace coop::wisp_attack_sync

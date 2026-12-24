@@ -3,12 +3,12 @@
 
 #include "ui/mod_settings/mod_settings.h"
 
+#include "mod_settings_combo_width.h"
 #include "mod_settings_part.h"
 #include "mod_settings_profile.h"
 
 #include "coop/text/utf8_codec.h"
 #include "l10n/l10n.h"
-#include "ui/fonts.h"
 #include "ui/mod_settings/mod_settings_calls.h"
 #include "ui/native_screen.h"
 #include "ue_wrap/core/call.h"
@@ -17,13 +17,18 @@
 #include "ue_wrap/core/reflection.h"
 #include "ue_wrap/core/sdk_profile.h"
 #include "ue_wrap/engine/engine_widget.h"
-#include "ue_wrap/engine/font_fallback.h"
 #include "ue_wrap/engine/umg_build.h"
+#include "ue_wrap/engine/widget_click.h"
+#include "ue_wrap/engine/widget_state.h"
 
 #include <algorithm>
 #include <cmath>
+#include <cstdint>
 #include <cstdio>
 #include <cstdlib>
+#include <cstring>
+#include <iterator>
+#include <optional>
 #include <string>
 #include <vector>
 
@@ -38,6 +43,8 @@ namespace NS = ui::native_screen;
 namespace P  = ue_wrap::profile;
 namespace FIO = ue_wrap::field_io;
 
+constexpr uint8_t kCollapsed = 1, kHitTestInvisible = 3;   // ESlateVisibility
+
 // What a kind is in the slot: its variableType (the page of the slot's widget switcher), the field of the slot that holds the
 // control a player presses, and that control's class.
 struct Spec {
@@ -48,10 +55,13 @@ struct Spec {
 Spec SpecOf(Kind k) {
     switch (k) {
     case Kind::Check:       return {1, L"CheckBox_vres",    L"CheckBox"};  // deslop: allow raw-string -- a reflected name of the game's own widget, never shown
-    case Kind::FloatSlider: return {2, L"slider_v_flo",     L"Slider"};  // deslop: allow raw-string -- a reflected name of the game's own widget, never shown
+    case Kind::FloatSlider:
+    case Kind::Meter:       return {2, L"slider_v_flo",     L"Slider"};  // deslop: allow raw-string -- a reflected name of the game's own widget, never shown
     case Kind::Combo:       return {5, L"comboBox_dropbox", L"ComboBoxString"};  // deslop: allow raw-string -- a reflected name of the game's own widget, never shown
     case Kind::Text:        return {4, L"textbox",          L"EditableTextBox"};  // deslop: allow raw-string -- a reflected name of the game's own widget, never shown
-    case Kind::Picture:     return {3, L"Button_button",    L"Button"};  // deslop: allow raw-string -- a reflected name of the game's own widget, never shown
+    case Kind::Picture:
+    case Kind::Action:
+    case Kind::Info:        return {3, L"Button_button",    L"Button"};  // deslop: allow raw-string -- a reflected name of the game's own widget, never shown
     }
     return {};
 }
@@ -60,11 +70,6 @@ Spec SpecOf(Kind k) {
 std::vector<Option> g_options[kEntryCount];
 
 std::wstring Wide(const char* utf8) { return coop::text::FromUtf8Lossy(utf8); }
-
-// The label a row shows: its msgid's translation, or a font row's role.
-std::wstring LabelOf(const Entry& e) {
-    return e.label ? Wide(l10n::T(e.label)) : Wide(ui::fonts::RoleLabel(static_cast<ui::fonts::Role>(e.role)));
-}
 
 // The fields the game's own begin() and set() would fill from its tree. The row's parent is the real screen, so its hover text
 // (the description) and its handlers' calls into the screen find an object. A slider's clamp is the game's own, on the integers
@@ -75,7 +80,7 @@ bool Configure(const Entry& e, void* row, void* settings) {
               FIO::WriteNameProperty(row, L"specialCase", kSpecialCase) && FIO::WriteObjectProperty(row, L"parent", settings) &&
               FIO::WriteTextProperty(row, L"name", LabelOf(e).c_str()) &&
               FIO::WriteTextProperty(row, L"description", Wide(l10n::T(e.desc)).c_str());
-    if (e.kind == Kind::FloatSlider)
+    if (sp.type == SpecOf(Kind::FloatSlider).type)
         ok = ok && FIO::WriteIntProperty(row, L"min", static_cast<int32_t>(std::floor(e.lo))) &&
              FIO::WriteIntProperty(row, L"max", static_cast<int32_t>(std::ceil(e.hi))) &&
              FIO::WriteIntProperty(row, L"decimals", e.decimals);
@@ -120,8 +125,88 @@ bool CloneSectionHeader(void* owner, const wchar_t* donorMember, void* area, voi
         *why = "the game's section header style could not be copied (a property missing from the class)";
         return false;
     }
-    // The clone wrote the donor's font object: the same font with the system's faces behind it.
-    ue_wrap::font_fallback::WrapFontInfo(static_cast<uint8_t*>(header) + P::off::UTextBlock_Font);
+    return true;
+}
+
+bool g_actsStage = false;   // the dev red arm: a press stages a value for the act
+
+// The place in the table of the act, fact or meter named `ident`, kEntryCount when there is none.
+size_t EntryNamed(const char* ident) {
+    size_t n = 0;
+    const Entry* entries = Entries(n);
+    size_t i = 0;
+    while (i < n && (HasValue(entries[i]) || std::strcmp(entries[i].ident, ident) != 0)) ++i;
+    return i;
+}
+
+// An act's button was pressed: the entry whose control it is runs its act.
+void OnActionClick(void* widget, void* /*params*/) {
+    size_t n = 0;
+    const Entry* entries = Entries(n);
+    for (size_t i = 0; i < n; ++i)
+        if (entries[i].kind == Kind::Action && Sec().ctl[i].Is(widget)) {
+            if (g_actsStage) PutStaged(i, "1");
+            entries[i].press();
+            return;
+        }
+}
+
+// A fact row's value and description, read now; a row with nothing to show is left for the state pass to hide.
+void FillInfo(size_t i, const Entry& e, void* row) {
+    std::wstring value, description = Wide(l10n::T(e.desc));
+    bool& shown = Sec().infoShown[i];
+    shown = e.info(value, description);
+    if (shown && !(FIO::WriteTextProperty(row, L"buttonText", value.c_str()) &&
+                   FIO::WriteTextProperty(row, L"description", description.c_str()) && calls::Void(row, nullptr, L"beginCalc")))
+        UE_LOGW("%s: the row %s could not be written", kTag, e.ident);
+}
+
+// A fact's value is the button's own label, in the button's small font. It takes the size and the colour of the value a slider
+// row shows, read off this row's own value box (the slot holds one on every page, collapsed on this one). Raw copies: before
+// the row is attached.
+bool StyleFactValue(void* row, const char** why) {
+    void* const text = NS::DonorField(row, L"text_button");
+    void* const box = NS::DonorField(row, L"textbox_value");
+    if (!ExpectClass(text, L"TextBlock", L"text_button", why) || !ExpectClass(box, L"EditableTextBox", L"textbox_value", why))
+        return false;
+    const int32_t style = R::FindPropertyOffset(R::ClassOf(box), L"WidgetStyle");
+    const int32_t colour = R::FindPropertyOffset(R::ClassOf(text), L"ColorAndOpacity");
+    const int32_t colourSize = R::StructSize(R::PropertyInnerStruct(R::ClassOf(text), L"ColorAndOpacity"));
+    int32_t font = -1, fore = -1, foreSize = 0;
+    for (const auto& f : R::EnumerateStructFields(R::PropertyInnerStruct(R::ClassOf(box), L"WidgetStyle"))) {
+        if (::_wcsicmp(f.name.c_str(), L"Font") == 0) font = f.offset;
+        if (::_wcsicmp(f.name.c_str(), L"ForegroundColor") == 0) {
+            fore = f.offset;
+            foreSize = f.size;
+        }
+    }
+    const size_t size = P::off::FSlateFontInfo_Size;
+    if (style < 0 || colour < 0 || font < 0 || fore < 0 || colourSize <= 0 || colourSize != foreSize ||
+        !U::CloneStyle(text, P::off::UTextBlock_Font + size, box, style + font + size, sizeof(int32_t), nullptr, 0) ||
+        !U::CloneStyle(text, colour, box, style + fore, foreSize, nullptr, 0)) {
+        *why = "a fact row's value could not take the size and colour of a slider's value";
+        return false;
+    }
+    return true;
+}
+
+// What only an act, a fact or a meter needs once its row stands: an act's button answers a press, a fact's is bare text (the
+// button drawn clear), and a meter is only looked at.
+bool BuildValueless(const Entry& e, void* row, void* ctl, const char** why) {
+    if (e.kind == Kind::Action && !ue_wrap::widget_click::BindClicked(ctl, &OnActionClick)) {
+        *why = "an act row's click could not be bound";
+        return false;
+    }
+    if (e.kind == Kind::Info && !U::SetButtonBackground(ctl, ue_wrap::FLinearColor{0.f, 0.f, 0.f, 0.f})) {
+        *why = "a fact row's button could not be drawn clear";
+        return false;
+    }
+    // Neither the handle nor the value box, which can be typed into, takes the pointer; the slot does, for its description.
+    if (e.kind == Kind::Meter && !(E::SetWidgetVisibility(ctl, kHitTestInvisible) &&
+                                   E::SetWidgetVisibility(NS::DonorField(row, L"textbox_value"), kHitTestInvisible))) {
+        *why = "a meter row's slider could not be closed to the pointer";
+        return false;
+    }
     return true;
 }
 
@@ -133,10 +218,13 @@ bool MakeRow(size_t i, const Entry& e, void* settings, void* body, ChangedFn cha
     if (!ExpectClass(row, L"uicomp_settingsSlot_C", L"new settings row", why)) return false;
     void* ctl = NS::DonorField(row, sp.control);
     if (!ExpectClass(ctl, sp.controlClass, sp.control, why)) return false;
+    if (e.kind == Kind::Combo && !combo_width::Reshape(ctl, why)) return false;
     bool ok = Configure(e, row, settings);
-    if (e.kind == Kind::FloatSlider)
+    if (sp.type == SpecOf(Kind::FloatSlider).type)
         ok = ok && calls::SetFloat(ctl, L"Slider", L"SetMinValue", L"InValue", static_cast<float>(e.lo)) &&
              calls::SetFloat(ctl, L"Slider", L"SetMaxValue", L"InValue", static_cast<float>(e.hi));
+    if (e.kind == Kind::Action) ok = ok && FIO::WriteTextProperty(row, L"buttonText", Wide(l10n::T(e.button)).c_str());
+    if (e.kind == Kind::Info && !StyleFactValue(row, why)) return false;
     // beginCalc is the row's own Construct step: the label, the switcher's page, the value box's visibility.
     if (!ok || !calls::Void(row, nullptr, L"beginCalc") ||
         !(e.kind == Kind::Picture ? profile::AttachPicture(body, row) : U::AddChild(body, row) != nullptr)) {
@@ -145,7 +233,20 @@ bool MakeRow(size_t i, const Entry& e, void* settings, void* body, ChangedFn cha
     }
     sec.row[i].Set(row);
     sec.ctl[i].Set(ctl);
+    if (!HasValue(e)) return BuildValueless(e, row, ctl, why);
     return e.kind != Kind::Picture || profile::BuildPicture(i, row, ctl, changed, why);
+}
+
+// The line of words at the head of a section's body: made empty, collapsed and wrapping; the state pass shows it with its text.
+bool MakeHead(int s, void* body, const char** why) {
+    void* const text = NS::Spawn(L"TextBlock", body);
+    if (!text || !U::StyleTextBlock(text, 14, NS::Text(), 0, U::FontFace::Ui) || !U::SetAutoWrapText(text, true) ||
+        !E::SetWidgetVisibility(text, kCollapsed) || !U::AddChild(body, text)) {
+        *why = "a section's head line could not be made";
+        return false;
+    }
+    Sec().head[s].Set(text);
+    return true;
 }
 
 // One section: the area, its header and body spawned, styled like the game's, filled with its rows and attached to the scroll box.
@@ -156,6 +257,7 @@ bool MakeSection(int s, void* settings, void* scroll, ChangedFn changed, const c
     const SectionInfo* sections = Sections(nSections);
     Area a;
     if (!BeginArea(settings, L"EA_misc", scroll, Wide(l10n::Tc(kSectionCtx, sections[s].header)), a, why)) return false;
+    if (sections[s].head && !MakeHead(s, a.body, why)) return false;
     for (size_t i = 0; i < n; ++i) {
         if (entries[i].section != s) continue;
         if (!MakeRow(i, entries[i], settings, a.body, changed, why)) return false;
@@ -181,8 +283,7 @@ void Unmake(void* scroll) {
 
 // The widget's range for a slider, and its value box in step with the value: the slot's own upd() rounds the slider to its decimals
 // and writes the value box, and writes the game's settingsCopy only for an index no row of ours has.
-void FillSlider(const Entry& e, void* row, void* ctl, const std::string& token) {
-    const double v = std::strtod(token.c_str(), nullptr);
+void FillSlider(const Entry& e, void* row, void* ctl, double v) {
     calls::SetFloat(ctl, L"Slider", L"SetValue", L"InValue", static_cast<float>(std::clamp(v, e.lo, e.hi)));
     calls::Void(row, nullptr, L"upd");
 }
@@ -195,6 +296,7 @@ void FillCombo(size_t i, const Entry& e, void* ctl, const std::string& token) {
     e.options(opts);
     const bool known = std::any_of(opts.begin(), opts.end(), [&](const Option& o) { return o.token == token; });
     if (!known && !token.empty()) opts.push_back({token, Wide(token.c_str())});
+    combo_width::Fit(ctl, opts);
     calls::Void(ctl, L"ComboBoxString", L"ClearOptions");
     std::wstring current;
     for (const Option& o : opts) {
@@ -204,7 +306,31 @@ void FillCombo(size_t i, const Entry& e, void* ctl, const std::string& token) {
     if (known || !token.empty()) calls::SetString(ctl, L"ComboBoxString", L"SetSelectedOption", L"Option", current.c_str());
 }
 
+// One standing row's words written again: its name and description, an act's button, a combo's choices, a fact's value and the
+// skin's label. What the widget holds stays.
+void RelabelRow(size_t i, const Entry& e) {
+    Section& sec = Sec();
+    void* const row = sec.row[i].Get();
+    void* const ctl = sec.ctl[i].Get();
+    if (!row || !ctl) return;
+    std::string token;   // a combo's selection, read while its choices still read as they were filled
+    const bool combo = e.kind == Kind::Combo && WidgetToken(i, token);
+    bool ok = FIO::WriteTextProperty(row, L"name", LabelOf(e).c_str()) &&
+              FIO::WriteTextProperty(row, L"description", Wide(l10n::T(e.desc)).c_str());
+    if (e.kind == Kind::Action) ok = ok && FIO::WriteTextProperty(row, L"buttonText", Wide(l10n::T(e.button)).c_str());
+    if (!ok || !calls::Void(row, nullptr, L"beginCalc")) UE_LOGW("%s: the row %s could not be relabelled", kTag, NameOf(e));
+    // beginCalc shows a slider row's value box again, which a meter keeps closed to the pointer.
+    if (e.kind == Kind::Meter) E::SetWidgetVisibility(NS::DonorField(row, L"textbox_value"), kHitTestInvisible);
+    if (combo) FillCombo(i, e, ctl, token);
+    if (e.kind == Kind::Info) FillInfo(i, e, row);
+    if (e.kind == Kind::Picture) profile::FillPicture(profile::PictureToken());   // beginCalc wrote over the skin's label
+}
+
 }  // namespace
+
+std::wstring LabelOf(const Entry& e) {
+    return Wide(l10n::T(e.label));
+}
 
 // A widget of a Blueprint class made the way the game's own tree makes one; null when it was not.
 void* CreateWidget(void* owner, const wchar_t* className) {
@@ -261,10 +387,28 @@ bool Make(void* settings, ChangedFn changed, const char** why) {
     return true;
 }
 
+void Relabel() {
+    Section& sec = Sec();
+    if (!sec.built || !sec.settings.Get()) return;
+    size_t n = 0, nSections = 0;
+    const Entry* entries = Entries(n);
+    const SectionInfo* sections = Sections(nSections);
+    for (int s = 0; s < kSectionCount; ++s)
+        if (void* const header = AreaHeader(sec.area[s].Get()))
+            E::SetWidgetText(header, Wide(l10n::Tc(kSectionCtx, sections[s].header)).c_str());
+    for (size_t i = 0; i < n; ++i) RelabelRow(i, entries[i]);
+    part::Relabel();
+    std::fill(std::begin(sec.filterKnown), std::end(sec.filterKnown), false);   // the search matches on the labels
+}
+
 void Fill(size_t i) {
     size_t n = 0;
     const Entry* entries = Entries(n);
-    if (i < n) FillToken(i, entries[i].read());
+    if (i >= n) return;
+    const Entry& e = entries[i];
+    if (HasValue(e)) FillToken(i, e.read());
+    else if (e.kind == Kind::Meter) FillMeter(i, true);
+    else if (void* const row = e.kind == Kind::Info ? Sec().row[i].Get() : nullptr) FillInfo(i, e, row);
 }
 
 void FillToken(size_t i, const std::string& token) {
@@ -280,23 +424,43 @@ void FillToken(size_t i, const std::string& token) {
         calls::SetBool(ctl, L"CheckBox", L"SetIsChecked", L"InIsChecked", token == "1");
         break;
     case Kind::FloatSlider:
-        FillSlider(e, row, ctl, token);
+        FillSlider(e, row, ctl, std::strtod(token.c_str(), nullptr));
         break;
     case Kind::Combo:
         FillCombo(i, e, ctl, token);
         break;
     case Kind::Text:
         calls::SetText(ctl, L"EditableTextBox", L"SetText", L"InText", Wide(token.c_str()).c_str());  // deslop: allow raw-string -- a reflected name of the game's own widget, never shown
+        sec.textFilled[i] = token;
+        sec.textSeen[i] = true;
         break;
     case Kind::Picture:
         profile::FillPicture(token);
         break;
+    case Kind::Action:
+    case Kind::Info:
+    case Kind::Meter:
+        break;   // no value to put there
     }
+}
+
+void FillMeter(size_t i, bool always) {
+    size_t n = 0;
+    const Entry* entries = Entries(n);
+    Section& sec = Sec();
+    void* const row = i < n ? sec.row[i].Get() : nullptr;
+    void* const ctl = i < n ? sec.ctl[i].Get() : nullptr;
+    if (!row || !ctl) return;
+    const Entry& e = entries[i];
+    const float v = std::clamp(e.level(), static_cast<float>(e.lo), static_cast<float>(e.hi));
+    if (!always && std::fabs(v - sec.meterAt[i]) < 0.5f) return;
+    sec.meterAt[i] = v;
+    FillSlider(e, row, ctl, v);
 }
 
 void FillAll() {
     for (size_t i = 0; i < kEntryCount; ++i) Fill(i);
-    part::Filled();   // the gate over the Custom rows and the preview follow what the rows now hold
+    part::Filled();   // the Copy button and the preview follow what the rows now hold
 }
 
 bool WidgetToken(size_t i, std::string& out) {
@@ -340,6 +504,10 @@ bool WidgetToken(size_t i, std::string& out) {
     case Kind::Picture:
         out = profile::PictureToken();
         return !out.empty();
+    case Kind::Action:
+    case Kind::Info:
+    case Kind::Meter:
+        return false;
     }
     return false;
 }
@@ -361,7 +529,7 @@ void* Control(const coop::config_registry::Row* row, size_t nth) {
     size_t n = 0;
     const detail::Entry* entries = detail::Entries(n);
     for (size_t i = 0; i < n; ++i)
-        if (entries[i].row == row && nth-- == 0) return detail::Sec().ctl[i].Get();
+        if (detail::HasValue(entries[i]) && entries[i].row == row && nth-- == 0) return detail::Sec().ctl[i].Get();
     return nullptr;
 }
 
@@ -369,15 +537,32 @@ void* RowWidget(const coop::config_registry::Row* row, size_t nth) {
     size_t n = 0;
     const detail::Entry* entries = detail::Entries(n);
     for (size_t i = 0; i < n; ++i)
-        if (entries[i].row == row && nth-- == 0) return detail::Sec().row[i].Get();
+        if (detail::HasValue(entries[i]) && entries[i].row == row && nth-- == 0) return detail::Sec().row[i].Get();
     return nullptr;
 }
+
+void* NamedControl(const char* ident) {
+    const size_t i = detail::EntryNamed(ident);
+    return i < detail::kEntryCount ? detail::Sec().ctl[i].Get() : nullptr;
+}
+
+void* NamedRow(const char* ident) {
+    const size_t i = detail::EntryNamed(ident);
+    return i < detail::kEntryCount ? detail::Sec().row[i].Get() : nullptr;
+}
+
+bool NamedStaged(const char* ident) {
+    const size_t i = detail::EntryNamed(ident);
+    return i < detail::kEntryCount && detail::HasStaged(i);
+}
+
+void DevActsStage(bool on) { detail::g_actsStage = on; }
 
 bool ExpandAreaOf(const coop::config_registry::Row* row) {
     size_t n = 0;
     const detail::Entry* entries = detail::Entries(n);
     for (size_t i = 0; i < n; ++i)
-        if (entries[i].row == row) {
+        if (detail::HasValue(entries[i]) && entries[i].row == row) {
             void* const area = detail::Sec().area[entries[i].section].Get();
             return area && calls::SetBool(area, L"ExpandableArea", L"SetIsExpanded", L"IsExpanded", true);
         }
@@ -388,7 +573,7 @@ bool WidgetValue(const coop::config_registry::Row* row, std::string& token, size
     size_t n = 0;
     const detail::Entry* entries = detail::Entries(n);
     for (size_t i = 0; i < n; ++i)
-        if (entries[i].row == row && nth-- == 0) return detail::WidgetToken(i, token);
+        if (detail::HasValue(entries[i]) && entries[i].row == row && nth-- == 0) return detail::WidgetToken(i, token);
     return false;
 }
 
@@ -402,6 +587,86 @@ std::string SectionTitle(size_t section) {
 
 void* SectionHeader(size_t section) {
     return section < SectionCount() ? detail::AreaHeader(detail::Sec().area[section].Get()) : nullptr;
+}
+
+void* SectionArea(size_t section) { return section < SectionCount() ? detail::Sec().area[section].Get() : nullptr; }
+
+const char* SectionEnglish(size_t section) {
+    size_t n = 0;
+    const detail::SectionInfo* sections = detail::Sections(n);
+    return section < n ? sections[section].header : "";
+}
+
+bool SectionAreaShown(size_t section) {
+    if (section >= SectionCount()) return false;
+    const std::optional<uint8_t> v = ue_wrap::umg::WidgetVisibility(detail::Sec().area[section].Get());
+    return v && *v != 1 && *v != 2;   // ESlateVisibility Collapsed, Hidden
+}
+
+int SectionOf(const coop::config_registry::Row* row) {
+    size_t n = 0;
+    const detail::Entry* entries = detail::Entries(n);
+    for (size_t i = 0; i < n; ++i)
+        if (detail::HasValue(entries[i]) && entries[i].row == row) return entries[i].section;
+    return -1;
+}
+
+void* SectionHead(size_t section) { return section < SectionCount() ? detail::Sec().head[section].Get() : nullptr; }
+
+std::vector<LiveRow> DevRows() {
+    size_t n = 0;
+    const detail::Entry* entries = detail::Entries(n);
+    std::vector<LiveRow> out;
+    out.reserve(n);
+    for (size_t i = 0; i < n; ++i) {
+        void* const slot = detail::Sec().row[i].Get();
+        if (!slot || !detail::HasValue(entries[i])) continue;   // DevRows' judges are of values
+        const std::optional<uint8_t> vis = ue_wrap::umg::WidgetVisibility(slot);
+        const std::optional<bool> enabled = ue_wrap::umg::WidgetIsEnabled(detail::Sec().ctl[i].Get());
+        out.push_back({entries[i].row, i, vis && *vis != 1 && *vis != 2, enabled && *enabled});   // ESlateVisibility Collapsed, Hidden
+    }
+    return out;
+}
+
+std::vector<Placed> DevTableOrder() {
+    size_t n = 0;
+    const detail::Entry* entries = detail::Entries(n);
+    std::vector<Placed> out;
+    out.reserve(n);
+    for (int s = 0; s < detail::kSectionCount; ++s)
+        for (size_t i = 0; i < n; ++i)
+            if (entries[i].section == s) out.push_back({s, detail::NameOf(entries[i])});
+    return out;
+}
+
+std::vector<Placed> DevScreenOrder() {
+    size_t n = 0;
+    const detail::Entry* entries = detail::Entries(n);
+    detail::Section& sec = detail::Sec();
+    std::vector<Placed> out;
+    void* const scroll = sec.scroll.Get();
+    if (!sec.built || !scroll) return out;
+    // The widget that stands in a body for each entry: a picture row stands in a size box of its own.
+    std::vector<void*> node(n, nullptr);
+    for (size_t i = 0; i < n; ++i) {
+        void* const row = sec.row[i].Get();
+        node[i] = row && entries[i].kind == detail::Kind::Picture ? ue_wrap::umg::WidgetParent(row) : row;
+    }
+    const int32_t areas = ue_wrap::umg::ChildCount(scroll);
+    for (int32_t a = 0; a < areas; ++a) {
+        void* const area = ue_wrap::umg::ChildAt(scroll, a);
+        int s = 0;
+        while (s < detail::kSectionCount && !sec.area[s].Is(area)) ++s;
+        if (s == detail::kSectionCount) continue;   // a section of the game's own
+        void* const body = ui::native_screen::DonorField(area, L"BodyContent");
+        const int32_t children = body ? ue_wrap::umg::ChildCount(body) : 0;
+        for (int32_t k = 0; k < children; ++k) {
+            void* const child = ue_wrap::umg::ChildAt(body, k);
+            for (size_t i = 0; i < n; ++i)
+                if (node[i] && node[i] == child) out.push_back({s, detail::NameOf(entries[i])});
+        }
+    }
+    return out;
 }
 
 bool SectionAreaExpanded(size_t section) {

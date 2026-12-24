@@ -11,7 +11,7 @@
 // save; and the client REPLAYS the same native verb for allowlisted rows only, which is our own
 // per-row policy -- it and its reasoning are in docs/events-and-weather.md.
 // One owner: this module owns the whole scheduled-event authority axis -- suppression,
-// observation, the native-fire primitive and replay. The F1 dev menu (coop/dev/event_trigger)
+// observation, the native-fire primitive and replay. The event list (coop/dev/event_trigger)
 // dispatches THROUGH HostFire, so dev depends on coop/world and never the reverse.
 
 #pragma once
@@ -42,12 +42,12 @@ enum class FireKind : uint8_t {
 void Install(coop::net::Session* session);
 
 // The ONE native-fire primitive. Posts the reflected runEvent/runSpecialEvent to the game thread
-// (resolution happens inside the task -- a SOLO host's dev menu has no session); the watches
+// (resolution happens inside the task -- a SOLO host has no session); the watches
 // emit every host fire to the clients, this call included, so a dev fire broadcasts exactly once
 // through the same seam. specialName crosses ONLY into the local native call (RandomPrank =
 // L"ariralPrank"); the wire carries the name each verb took -- for a prank roll, the CHOSEN case
-// emitted at its own runSpecialEvent. Callable from any thread (the menu's render thread
-// included). Returns false when refused as a running client, including while joining.
+// emitted at its own runSpecialEvent. Callable from any thread.
+// Returns false when refused as a running client, including while joining.
 bool HostFire(FireKind kind, const std::wstring& eventName, const std::wstring& specialName);
 
 // CLIENT receiver (event_dispatch_world, reliable drain, game thread): replay per policy, or

@@ -1,0 +1,395 @@
+// coop/creatures/npc_mirror_families.cpp -- the rows of coop/creatures/npc_mirror_families.h: each family's graph, the
+// entries of it that run on a marked mirror, what is set up for the mirror and what its install parks. An entry is a
+// cooked byte offset into the class's ubergraph, so a game update moves it; every other entry of the graph is refused,
+// and an entry the loaded graph lacks is refused with them. Each list says what its entries do and why this machine may
+// run them: they show the creature, or act on this machine's own player.
+
+#include "npc_mirror_families.h"  // src-local: the row type and the lookups
+
+#include "coop/config/config.h"
+#include "coop/config/config_registry.h"
+#include "coop/creatures/funguy_sync.h"
+#include "coop/creatures/hound_sync.h"
+#include "coop/creatures/npc_mirror_brain.h"  // AdoptedKickSkips, defined here beside its count
+#include "coop/element/mirror_managers.h"     // NpcMirrors
+#include "coop/element/npc.h"
+
+#include "ue_wrap/actors/creature_look.h"  // a Gray's and a scout ball's mirror presentation
+#include "ue_wrap/actors/fossilhound.h"
+#include "ue_wrap/actors/funguy.h"
+#include "ue_wrap/actors/kerfur.h"
+#include "ue_wrap/actors/krampus.h"
+#include "ue_wrap/actors/puppet.h"
+#include "ue_wrap/actors/rufus.h"
+#include "ue_wrap/actors/wisp.h"
+#include "ue_wrap/actors/zombie.h"
+#include "ue_wrap/core/fname_utils.h"
+#include "ue_wrap/core/log.h"
+#include "ue_wrap/core/reflection.h"
+#include "ue_wrap/core/sdk_profile.h"
+#include "ue_wrap/facts/function_row.h"
+
+#include <cstddef>
+#include <cstdint>
+#include <cwchar>
+#include <iterator>
+
+namespace coop::npc_mirror_brain {
+namespace {
+
+namespace P = ue_wrap::profile;
+namespace R = ue_wrap::reflection;
+
+using coop::element::NpcMirrors;  // canonical accessor (coop/element/mirror_managers.h)
+
+// One row per class that OWNS an event graph. A class below one of these with no graph of its own runs its parent's
+// graph, which that parent's row matches (the gate compares the class that owns the function).
+UE_FACT_FN(kRowZombie, "npc_mirror_brain", L"npc_zombie_C", L"ExecuteUbergraph_npc_zombie", Declared);
+UE_FACT_FN(kRowSummoner, "npc_mirror_brain", L"npc_zombie_alienSummoner_C",
+           L"ExecuteUbergraph_npc_zombie_alienSummoner", Declared);
+UE_FACT_FN(kRowCorpse, "npc_mirror_brain", L"npc_zombie_corpse_C", L"ExecuteUbergraph_npc_zombie_corpse", Declared);
+UE_FACT_FN(kRowSkerfuro, "npc_mirror_brain", L"npc_zombie_skerfuro_C", L"ExecuteUbergraph_npc_zombie_skerfuro",
+           Declared);
+UE_FACT_FN(kRowHound, "npc_mirror_brain", L"fossilhound_C", L"ExecuteUbergraph_fossilhound", Declared);
+UE_FACT_FN(kRowGeomOcta, "npc_mirror_brain", L"geomOcta_C", L"ExecuteUbergraph_geomOcta", Declared);
+UE_FACT_FN(kRowWispW, "npc_mirror_brain", L"wisp_w_C", L"ExecuteUbergraph_wisp_w", Declared);
+UE_FACT_FN(kRowWispBl, "npc_mirror_brain", L"wisp_bl_C", L"ExecuteUbergraph_wisp_bl", Declared);
+UE_FACT_FN(kRowWispO, "npc_mirror_brain", L"wisp_o_C", L"ExecuteUbergraph_wisp_o", Declared);
+UE_FACT_FN(kRowWispP, "npc_mirror_brain", L"wisp_p_C", L"ExecuteUbergraph_wisp_p", Declared);
+UE_FACT_FN(kRowWispG, "npc_mirror_brain", L"wisp_g_C", L"ExecuteUbergraph_wisp_g", Declared);
+UE_FACT_FN(kRowWispBlu, "npc_mirror_brain", L"wisp_blu_C", L"ExecuteUbergraph_wisp_blu", Declared);
+UE_FACT_FN(kRowWispRed, "npc_mirror_brain", L"wisp_red_C", L"ExecuteUbergraph_wisp_red", Declared);
+UE_FACT_FN(kRowWispB, "npc_mirror_brain", L"wisp_b_C", L"ExecuteUbergraph_wisp_b", Declared);
+UE_FACT_FN(kRowKrampus, "npc_mirror_brain", L"npc_krampus_C", L"ExecuteUbergraph_npc_krampus", Declared);
+UE_FACT_FN(kRowRufus, "npc_mirror_brain", L"rufus_C", L"ExecuteUbergraph_rufus", Declared);
+UE_FACT_FN(kRowFunguy, "npc_mirror_brain", L"npc_funguy_C", L"ExecuteUbergraph_npc_funguy", Declared);
+
+// npc_zombie_C
+constexpr int32_t kZombie[] = {
+    // step: the walk's footstep notify reaches it through the animation-events interface. It calls the library's
+    // step (a footstep sound and emitter) and the zombie's own empty `stepped`; it spawns nothing.
+    19490,
+};
+
+// npc_zombie_alienSummoner_C, npc_zombie_corpse_C and npc_zombie_skerfuro_C own a graph of their own and allow none
+// of it: its entries are the landing, the destroy, the corpse's `died`, the summon timer and their resumes, and each
+// spawns actors, starts a timer or moves the zombie (skerfuro's resume 30 starts a chain that ends in `doWalk`).
+
+// The coloured wisps each own a graph. What runs on a mirror is what a viewer sees: `dir` (the fade's play or
+// reverse) and the fade timeline's update, which the pose drive's landing replay starts. Refused everywhere: the
+// contact of the Sphere with this machine's player (it moves, turns, quits or saves), the wander and its waits, the
+// door opener, the water and the sight of a pawn, the timeline's finish (it destroys the actor, the host's to do) and
+// BeginPlay. A mirror's copy runs its own graph only for the listed entries; every other one stays refused.
+
+// wisp_w_C, the white wisp: the fade, its scene timeline's update (the view, the post-process and the camera turned
+// to the light; only the contact starts it) and the tick, which after the landing only turns the player's head while
+// the wisp has taken him.
+constexpr int32_t kWispW[] = {3787, 7347, 7138, 3806};
+// wisp_bl_C, the black wisp.
+constexpr int32_t kWispBl[] = {1758, 2678};
+// wisp_o_C and wisp_p_C, the orange and purple wisps, whose entries share their offsets.
+constexpr int32_t kWispOP[] = {1747, 2926};
+// wisp_g_C, the green wisp.
+constexpr int32_t kWispG[] = {1743, 2663};
+// wisp_blu_C, the blue wisp: the fade, and the contact sphere's begin and end, which lift and drop the body inside
+// its field (coop/creatures/wisp_field says who that body may be).
+constexpr int32_t kWispBlu[] = {932, 2111, 2659, 3079};
+// wisp_red_C, the red wisp.
+constexpr int32_t kWispRed[] = {1549, 2469};
+// wisp_b_C, the fire wisp: the fade, the tick (the landing, the bob, and the fade-out once the sun is up), the
+// OnLanded that shows the body, and the player's own action on it with its 0.2 s resume (his hand lets go, a pain
+// sound, a turn of his view). Refused with the rest: the scan that sets things alight, which only BeginPlay starts.
+constexpr int32_t kWispB[] = {2844, 3928, 2924, 4282, 4388, 1949};
+
+// fossilhound_C
+constexpr int32_t kFossilhound[] = {
+    // step: the footstep notify. A trace, a physical-material sound, a sound, and every fourth step the voice.
+    8427,
+    // the per-viewer loop: the camera-distance test and its event count, re-entering itself on a 0.25 s delay. Our
+    // setup starts it (ue_wrap::fossilhound), and each client counts its own view, as the class does.
+    ue_wrap::fossilhound::kPerViewerEntry,
+    // ReceiveDestroyed: the `false` of the loop's `true` when the hound was in view, so the count comes back.
+    10636,
+};
+
+// geomOcta_C
+//
+// Only the class's DECISIONS are refused; its BeginPlay, tick, timelines, montages and sounds run on the mirror, and
+// coop/creatures/geom_octa_sync relays the host's decisions into it. The twelve entries refused, with what each does:
+//   5538 move (the wander: a random point on this machine's navmesh) and 466 its Delay(1) resume;
+//   2783 and 2659 the move-to proxy's success and fail, and 481 their 1-5 s wait's resume (the next move);
+//   3766 minSphere's begin-overlap and 6252 propAggroSphere's (the target, rolled against this machine's pawns);
+//   3592 aggro (the target write, the montage start);
+//   6806 despawnAttempt (the leave decision) and 573 its Delay(60) resume (the destroy);
+//   496 BeginPlay's Delay(300) resume (it only arms the despawn timer);
+//   1092 the "fire" montage's finish notify (re-fire or close, from this machine's overlap).
+// The twenty-five allowed are below, each presentation or the deterministic continuation of a relayed decision. As
+// MTA's remote ped runs on relayed sync state while the game animates it, the Octa's output lock is the explosion
+// lane's dissolve of its laser's blast (npc_mirror_brain.h's precedent paragraph cites MTA).
+constexpr int32_t kGeomOcta[] = {
+    // BeginPlay: the 3 s hum timer and the mesh attached to the spring arm. Its first move() and its Delay(300) land in
+    // refused entries.
+    5940,
+    // ReceiveTick: the mesh turns toward the target's direction, and while charging the ring emitter and charge sound
+    // spawn at the muzzle. `despawn` stays false on a mirror, so the climb branch never runs.
+    4007,
+    // sound: with no target, the hum at the actor.
+    6082,
+    // rotateTo, and the rotation timeline's update (rotA) and finish: the turn toward the target and back.
+    5380, 5935, 6223,
+    // charge: the beam loop, isCharge and the charge timeline played or reversed.
+    5399,
+    // The charge timeline's update (glow power and scale, the beam loop's volume and pitch) and its finish, which
+    // ends the charge and calls fire().
+    2906, 3761,
+    // fire(): lastRot, isAnim, the "fire" montage section, charge(false) and the laser's deferred spawn. The laser's
+    // blast is a host-side birth on a client, dissolved by the explosion lane; the host's arrives as its own.
+    2911,
+    // aggro's Delay(2) resume: the "open" montage section and isAnim, entered after a relayed aggro.
+    30,
+    // "open" montage's finish notify: the sphere's collision refreshed and charge(true).
+    578,
+    // "close" montage's finish notify: isAnim false and the sphere's collision refreshed. A begin-overlap that
+    // refresh re-fires lands in a refused entry (3766).
+    837,
+    // The montage proxies' delegates but the finish notify, four for each of the three sections ("open", "close",
+    // "fire"): completed, blend-out, interrupted and notify-end. Each only copies the notify's name into a
+    // temporary and returns.
+    725, 753, 781, 6224,
+    809, 980, 1008, 1036,
+    1064, 1826, 1854, 1882,
+};
+
+bool SetUpZombie(void* actor, bool) { return ue_wrap::zombie::ApplyBeginPlayPresentation(actor); }
+
+// [dev], for the drill alone: the per-viewer kicks left out for a twin whose own BeginPlay ran.
+uint32_t g_adoptedKickSkips = 0;
+
+bool SetUpFossilhound(void* actor, bool adopted) {
+    // An adopted twin's own BeginPlay ran as the client's creature and already started the per-viewer loop.
+    const bool ok = ue_wrap::fossilhound::ApplyBeginPlayPresentation(actor, adopted);
+    if (adopted) ++g_adoptedKickSkips;
+    // Its BeginPlay hid it until its dig-out, which the host sends (coop/creatures/hound_sync).
+    else coop::hound_sync::OnMirrorBorn(actor);
+    return ok;
+}
+
+// npc_krampus_C allows none: its BeginPlay starts the chase, the stab's overlap read (getMainPlayer: this machine's
+// player), the despawn and the safe teleport, and its stab radius's overlap punches that player.
+bool SetUpKrampus(void* actor, bool) { return ue_wrap::krampus::ApplyBeginPlayPresentation(actor); }
+
+// rufus_C allows none: its BeginPlay (4128) starts the walk to this machine's camera and runs the first pass of the grab
+// poll, whose grab freezes this machine's player and whose 0.3 s resume repeats it; its ReceiveDestroyed (4430) ends the
+// setEvent and screen overlay that BeginPlay made. The host's Rufus grabs and its hurt is delivered
+// (coop/player/player_damage).
+bool SetUpRufus(void* actor, bool) { return ue_wrap::rufus::ApplyBeginPlayPresentation(actor); }
+
+// npc_funguy_C allows none: its BeginPlay arms the wake roll and the despawn, its radii wake it, punch the player they
+// touch and set its event, its landing digs a hole and mints mushroom spawners, and its voice's finish re-rolls the
+// voice. The host's wake and voice are sent (coop/creatures/funguy_sync).
+bool SetUpFunguy(void* actor, bool) {
+    const bool ok = ue_wrap::funguy::ApplyBeginPlayPresentation(actor);
+    coop::funguy_sync::OnMirrorReady(actor);
+    return ok;
+}
+
+// wisp_b's BeginPlay, refused on a mirror, leaves the body dark until it lands. An adopted twin ran its own, and
+// its landing may already have lit it.
+bool SetUpWispB(void* actor, bool adopted) { return adopted || ue_wrap::wisp::DarkenUnlandedWisp(actor); }
+
+// The wisps' landing replay: their landing gate reads a floor the parked movement never updates, so the pose drive
+// replays that edge (the landing drive on the grounded edge) once the mirror is marked. A local shy despawn makes
+// the host's later EntityDestroy a no-op.
+void ArmWispLanding(coop::element::ElementId eid) {
+    if (coop::element::Npc* el = NpcMirrors().Get(eid)) {
+        el->MarkWispMirror();
+    } else {
+        // Unreachable after a successful install; a silent miss would be a mirror that never
+        // fades in.
+        UE_LOGW("npc-sync[client OnSpawn]: wisp mirror eid=%u not retrievable post-install -- "
+                "landing drive NOT armed (mirror would stay faded-out)", eid);
+    }
+}
+
+// The deer's floor: its ReceiveTick turns the mesh's SpringArm by the floor under it (CharacterMovement's
+// CurrentFloor), which a parked movement tick never refreshes, so the pose drive asks the engine for it as the mirror
+// moves.
+void ArmDeerFloor(coop::element::ElementId eid) {
+    if (coop::element::Npc* el = NpcMirrors().Get(eid)) {
+        el->MarkFloorMirror();
+    } else {
+        // Unreachable after a successful install; a silent miss would be a mirror whose body keeps the lean of the
+        // floor it spawned on.
+        UE_LOGW("npc-sync[client OnSpawn]: deer mirror eid=%u not retrievable post-install -- floor refresh NOT armed",
+                eid);
+    }
+}
+
+// A class whose BeginPlay a client refuses (coop/world/spawn_authority: it also starts the creature's own decisions)
+// lost its presentation with it; `apply` puts that back on the mirror (ue_wrap::creature_look). `what` names it in the log.
+void ArmLook(coop::element::ElementId eid, const char* what, bool (*apply)(void*)) {
+    coop::element::Npc* const el = NpcMirrors().Get(eid);
+    void* const actor = el ? el->LiveActor() : nullptr;
+    if (!actor) {
+        UE_LOGW("npc-sync[client OnSpawn]: %s mirror eid=%u not retrievable post-install -- its presentation NOT set up",
+                what, eid);
+        return;
+    }
+    UE_LOGI("npc-sync[client OnSpawn]: %s mirror eid=%u presentation %s", what, eid, apply(actor) ? "set up" : "incomplete");
+}
+
+// The Gray: the mesh on the spring arm and the hum's own timer.
+void ArmGrayLook(coop::element::ElementId eid) {
+    // [dev] gray_look_off, the week six drill's grays red arm: the mirror stays as the refused BeginPlay left it.
+    static const bool s_off = coop::config::ResolveFlag(::coop::config_registry::rows::gray_look_off);
+    if (!s_off) ArmLook(eid, "gray", &ue_wrap::creature_look::ApplyGray);
+}
+
+// The scout ball: the mesh on the spring arm, its AnimBP reference and its chatter timer.
+void ArmBallLook(coop::element::ElementId eid) {
+    // [dev] ball_look_off, the week five drill's scouts red arm.
+    static const bool s_off = coop::config::ResolveFlag(::coop::config_registry::rows::ball_look_off);
+    if (!s_off) ArmLook(eid, "scout ball", &ue_wrap::creature_look::ApplyTentacleBall);
+}
+
+}  // namespace
+
+// The install parks every spawned mirror's movement tick (an ACharacter mirror whose movement ticks falls under gravity
+// between pose packets) and its actor tick, unless the row keeps that one. The swarm wisp keeps its actor tick: its
+// ReceiveTick is per-viewer cosmetics (fade-in, bob, the shy despawn), not AI. Of the coloured ones only the white
+// (it turns the taken player's head) and the fire wisp (its bob and its fade at sunrise) need it; the fade timeline
+// ticks on its own component. The Octa keeps it for its turn toward the target and
+// its charge rings (its decisions are refused by its graph's list); it needs no landing replay, since the mirror spawns
+// at the host's current pose and the pose stream carries it down. The deer keeps it for its dissolve (the camera's
+// nearness, each viewer's own) and for the lean of its body on the floor; the floor the tick reads is the pose drive's
+// to refresh.
+constexpr Family kFamilies[] = {
+    // class, graph, allowed, count, setUp, keepActorTick, onMirror
+    {P::name::NpcClass_Zombie, &kRowZombie, kZombie, std::size(kZombie), &SetUpZombie, false, nullptr},
+    {L"npc_zombie_alienSummoner_C", &kRowSummoner, nullptr, 0, &SetUpZombie, false, nullptr},
+    {L"npc_zombie_corpse_C", &kRowCorpse, nullptr, 0, &SetUpZombie, false, nullptr},
+    {L"npc_zombie_skerfuro_C", &kRowSkerfuro, nullptr, 0, &SetUpZombie, false, nullptr},
+    {P::name::NpcClass_Fossilhound, &kRowHound, kFossilhound, std::size(kFossilhound), &SetUpFossilhound, false,
+     nullptr},
+    {P::name::NpcClass_GeomOcta, &kRowGeomOcta, kGeomOcta, std::size(kGeomOcta), nullptr, true, nullptr},
+    {P::name::NpcClass_WispW, &kRowWispW, kWispW, std::size(kWispW), nullptr, true, &ArmWispLanding},
+    {P::name::NpcClass_WispBl, &kRowWispBl, kWispBl, std::size(kWispBl), nullptr, false, &ArmWispLanding},
+    {P::name::NpcClass_WispO, &kRowWispO, kWispOP, std::size(kWispOP), nullptr, false, &ArmWispLanding},
+    {P::name::NpcClass_WispP, &kRowWispP, kWispOP, std::size(kWispOP), nullptr, false, &ArmWispLanding},
+    {P::name::NpcClass_WispG, &kRowWispG, kWispG, std::size(kWispG), nullptr, false, &ArmWispLanding},
+    {P::name::NpcClass_WispBlu, &kRowWispBlu, kWispBlu, std::size(kWispBlu), nullptr, false, &ArmWispLanding},
+    {P::name::NpcClass_WispRed, &kRowWispRed, kWispRed, std::size(kWispRed), nullptr, false, &ArmWispLanding},
+    {P::name::NpcClass_WispB, &kRowWispB, kWispB, std::size(kWispB), &SetUpWispB, true, &ArmWispLanding},
+    {P::name::NpcClass_Wisp, nullptr, nullptr, 0, nullptr, true, &ArmWispLanding},
+    {P::name::NpcClass_Deer, nullptr, nullptr, 0, nullptr, true, &ArmDeerFloor},
+    {P::name::NpcClass_Krampus, &kRowKrampus, nullptr, 0, &SetUpKrampus, false, nullptr},
+    {P::name::NpcClass_Rufus, &kRowRufus, nullptr, 0, &SetUpRufus, false, nullptr},
+    {P::name::NpcClass_Funguy, &kRowFunguy, nullptr, 0, &SetUpFunguy, false, nullptr},
+    {P::name::NpcClass_GrayTest, nullptr, nullptr, 0, nullptr, false, &ArmGrayLook},
+    {P::name::NpcClass_TentacleBall, nullptr, nullptr, 0, nullptr, false, &ArmBallLook},
+};
+static_assert(std::size(kFamilies) == kFamilyCount);
+
+namespace {
+
+// Each row's class name as an engine FName, resolved once (the way creature_event_relay.cpp's IsPerViewer holds its
+// classes): a class is told from a row by two integers, never by rendering its name.
+R::FName g_names[kFamilyCount];
+bool     g_namesResolved = false;
+bool     g_unresolvedSaid = false;
+
+bool Same(const R::FName& a, const R::FName& b) {
+    return a.ComparisonIndex == b.ComparisonIndex && a.Number == b.Number;
+}
+
+bool NamesReady() {
+    if (ResolveClassNames()) return true;
+    if (!g_unresolvedSaid) {
+        g_unresolvedSaid = true;
+        UE_LOGW("npc_mirror_brain: the parked class names could not be made -- no class reads as parked");
+    }
+    return false;
+}
+
+// [dev] The parked families a drill's red leaves unparked, as before: the mirror runs its own graph (krampus_park_off,
+// rufus_hunt_off, funguy_park_off).
+bool LeftUnparked(const Family& f) {
+    namespace CR = coop::config_registry;
+    static const bool krampusOff = coop::config::ResolveFlag(CR::rows::krampus_park_off);
+    static const bool rufusOff = coop::config::ResolveFlag(CR::rows::rufus_hunt_off);
+    static const bool funguyOff = coop::config::ResolveFlag(CR::rows::funguy_park_off);
+    return (krampusOff && f.graph == &kRowKrampus) || (rufusOff && f.graph == &kRowRufus) ||
+           (funguyOff && f.graph == &kRowFunguy);
+}
+
+}  // namespace
+
+bool ResolveClassNames() {
+    if (g_namesResolved) return true;
+    for (size_t i = 0; i < kFamilyCount; ++i) {
+        g_names[i] = ue_wrap::fname_utils::StringToFName(kFamilies[i].cls);
+        if (g_names[i].ComparisonIndex == 0 && g_names[i].Number == 0) return false;
+    }
+    g_namesResolved = true;
+    return true;
+}
+
+const Family* FamilyNamed(const wchar_t* className) {
+    for (const Family& f : kFamilies)
+        if (std::wcscmp(f.cls, className) == 0) return &f;
+    return nullptr;
+}
+
+bool ChainHasFamily(void* cls, const Family& family) {
+    if (!NamesReady()) return false;
+    const R::FName& want = g_names[&family - kFamilies];
+    int hops = 0;
+    for (; cls && hops < 16; cls = R::SuperStructOf(cls), ++hops)
+        if (Same(R::NameOf(cls), want)) return true;
+    return false;
+}
+
+const Family* ParkedFamilyOf(void* cls) {
+    if (!cls || !NamesReady()) return nullptr;
+    int hops = 0;
+    for (; cls && hops < 16; cls = R::SuperStructOf(cls), ++hops) {
+        const R::FName& name = R::NameOf(cls);
+        for (size_t i = 0; i < kFamilyCount; ++i)
+            if (kFamilies[i].graph && Same(name, g_names[i])) return LeftUnparked(kFamilies[i]) ? nullptr : &kFamilies[i];
+    }
+    return nullptr;
+}
+
+const Family* FamilyOfClass(void* cls) {
+    const R::FName& name = R::NameOf(cls);
+    if (!ResolveClassNames()) {
+        static bool said = false;
+        if (!said) {
+            said = true;
+            UE_LOGW("npc-sync[client OnSpawn]: the tick table's class names could not be made -- a mirror is told by "
+                    "its rendered name");
+        }
+        for (const Family& f : kFamilies)
+            if (R::NameEquals(name, f.cls)) return &f;
+        return nullptr;
+    }
+    for (size_t i = 0; i < kFamilyCount; ++i)
+        if (Same(name, g_names[i])) return &kFamilies[i];
+    return nullptr;
+}
+
+void ParkMirror(void* actor, coop::element::ElementId eid) {
+    const Family* const family = FamilyOfClass(R::ClassOf(actor));
+    if (family && family->keepActorTick)
+        ue_wrap::puppet::DisableMovementTick(actor);
+    else
+        ue_wrap::puppet::DisableCharacterTicks(actor);
+    if (family && family->onMirror) family->onMirror(eid);
+    // Disabling the ticks does not stop timers: a kerfur arms three looping ones that keep running local AI on a parked
+    // mirror. A no-op on other classes.
+    ue_wrap::kerfur::NeutralizeAiTimers(actor);
+}
+
+uint32_t AdoptedKickSkips() { return g_adoptedKickSkips; }
+
+}  // namespace coop::npc_mirror_brain

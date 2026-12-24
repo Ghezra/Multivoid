@@ -118,11 +118,21 @@ void Session::HandlePendingMessage(int pendIdx, uint32_t hConn, const void* data
         char why[96] = {};
         if (hooks_.banCheck(guid.c_str(), addr, why, sizeof(why))) {
             UE_LOGI("net: PENDING %d refused -- identity %.8s... or its address is banned (%s) [%s]",
-                    pendIdx, guid.c_str(), why[0] ? why : "no reason recorded",
+                    pendIdx, guid.c_str(), why[0] ? ue_wrap::log::Text(why).c_str() : "no reason recorded",
                     Describe(EndReason::Banned).id);
             RetirePending(pendIdx, hConn, EndReason::Banned, why[0] ? why : nullptr);
             return;
         }
+    }
+
+    // The host is a player too, with an identity but no connection, so the supersession below never
+    // sees it. A joiner that proved the host's own key is a second game on the host's key file, or on a copy
+    // of it. It gets no seat: everything stored by id (a permission, a ban, an inventory) would be the host's as well.
+    if (res.provedKey == peer_identity::LocalPublicKey()) {
+        UE_LOGW("net: PENDING %d refused -- it proved this host's own key [%s]",
+                pendIdx, Describe(EndReason::HostsOwnIdentity).id);
+        RetirePending(pendIdx, hConn, EndReason::HostsOwnIdentity, "the host's own identity key");
+        return;
     }
 
     // Supersession, one identity one seat: a peer that proved the key already sitting in a slot is

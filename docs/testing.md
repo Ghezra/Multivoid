@@ -34,10 +34,21 @@ The other subcommands stage one scenario each:
 | Area | Subcommands |
 |---|---|
 | joins and the world | `joinchurn`, `reloadchurn`, `menutravel`, `wirewindow`, `fogprobe`, `hs_drill`, `gracefulexit`, `authdrill` |
-| players, entities and props | `npctest`, `death`, `ragdollshot`, `ragdollspawn`, `puppetshot`, `walkgrab`, `clumpvis`, `spawnmenutest`, `navprobe` |
+| players, entities and props | `npctest`, `death`, `ragdollshot`, `ragdollspawn`, `puppetshot`, `walkgrab`, `clumpvis`, `navprobe` |
 | devices and races | `lightgroup`, `ctakeprobe`, `ctakerace` |
-| screens and captures | `browser`, `nativeui`, `menushot`, `scoreshot`, `hudtint`, `chathistory`, `chatseed` |
+| screens and captures | `browser`, `nativeui`, `scoreshot`, `hudtint`, `chathistory`, `chatseed` |
 | variants of the smoke | `smoke_phystele`, `smoke_i18n` |
+
+`--config chat_drill=native --config drill_cursor=1 --client-config voice.enabled=1 --client-config voice_nomic_drill=1` plays the
+chat in a two-player smoke: keys, Escape, focus, scrolling, fading, cost and a dialog over the open bar, and on the client its
+join seed and its missing microphone. Four must-fail switches run after the checks, in the same launch: the paging keys, the
+bar giving way to a dialog, the two-rows-a-tick limit, and the open bar holding the lines' time.
+
+`smoke --observer --rejoin --rejoin-marker "mute-drill: REJOIN A" --rejoin-env VOTVCOOP_MUTE_DRILL_LIFE=2` with
+`mute_drill=on`, `drill_cursor=1` and push-to-talk on the test tone runs the mute drill on three games: a client muted,
+judged at both gates and on its own screen, a late joiner, the muted client's rejoin, the commands and the Players page
+lifting and setting mutes, and the permission to hide one's nameplate. `mute_drill_red=gate` and `=plate` (two games)
+must fail in its first leg; `mute_drill=picture` shoots its screens. Its verdict is `rig: VERDICT mute-drill`.
 
 `ctakerace` is the shape a concurrency test takes here: the host and a client both walk to the
 same container and take the same item at one GO barrier (a future-timestamp sentinel file, which
@@ -90,7 +101,7 @@ Every push and pull request runs the source gates, which need no compiler and ta
 seconds (`.github/workflows/repo-gates.yml`): the config registry, the peer-slot generation, the
 master contact (nothing tells an outside server where a player is unasked), the reliable-kind
 routing (every wire kind reaches a receiver or says why not), the MinHook free-call rule, the GC
-pin ownership, and the font atlas regime.
+pin ownership.
 
 The Windows build is run by hand (Actions -> **build** -> Run workflow), because a twenty-minute
 runner on every push buys little the source gates do not already cover. It checks out the

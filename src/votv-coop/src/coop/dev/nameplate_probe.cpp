@@ -1,5 +1,5 @@
 // coop/dev/nameplate_probe.cpp -- see coop/dev/nameplate_probe.h for WHY. The row, the log and the verdict; the arms are
-// nameplate_probe_glyphs.cpp, nameplate_probe_fallback.cpp and nameplate_probe_cost.cpp, the widgets nameplate_probe_plates.cpp.
+// nameplate_probe_glyphs.cpp, nameplate_probe_letters_arm.cpp and nameplate_probe_cost.cpp, the widgets nameplate_probe_plates.cpp.
 
 #include "coop/dev/nameplate_probe.h"
 
@@ -7,6 +7,7 @@
 
 #include "coop/config/config.h"
 #include "coop/config/config_registry.h"
+#include "coop/dev/presented_frame.h"
 #include "coop/session/rig_verdict.h"
 #include "ue_wrap/core/log.h"
 
@@ -19,14 +20,14 @@ namespace {
 
 constexpr const char* kTag = "nameplate-probe";
 
-enum class Mode { Off, Glyphs, Cost, Fallback };
+enum class Mode { Off, Glyphs, Cost, Letters };
 
 Mode CurMode() {
     static const Mode m = [] {
         const std::string v = coop::config::ResolveEnum(::coop::config_registry::rows::nameplate_probe);
         if (v == "glyphs") return Mode::Glyphs;
         if (v == "cost") return Mode::Cost;
-        if (v == "fallback") return Mode::Fallback;
+        if (v == "letters") return Mode::Letters;
         return Mode::Off;
     }();
     return m;
@@ -76,10 +77,15 @@ void Invalid(const char* fmt, ...) {
 
 }  // namespace detail
 
+void OnBoot() {
+    // The 'cost' arm is the one that times presented frames.
+    if (CurMode() == Mode::Cost) coop::dev::presented_frame::Need("frame_gaps/nameplate_probe");
+}
+
 void Tick() {
     switch (CurMode()) {
         case Mode::Glyphs: detail::GlyphsTick(); return;
-        case Mode::Fallback: detail::FallbackTick(); return;
+        case Mode::Letters: detail::LettersArmTick(); return;
         case Mode::Cost:
         case Mode::Off: return;
     }

@@ -4,6 +4,7 @@
 #include "coop/comms/chat_feed.h"
 #include "coop/notice/hint_feed.h"
 #include "coop/player/nick_color.h"
+#include "coop/player/plate_right.h"
 #include "coop/player/players_registry.h"
 #include "coop/player/remote_player.h"
 #include "coop/player/roster_ledger.h"
@@ -31,14 +32,12 @@ namespace E = ue_wrap::engine;
 namespace {
 
 // Published snapshot (written by Update on the game thread, read by ui::nameplate_widget on
-// the game thread, with the bubble inside it). g_count mirrors g_snap.count as a lock-free HasAny() fast-path so
-// the HUD's per-frame voice-badge check never takes the mutex.
+// the game thread, with the bubble inside it).
 std::mutex        g_mu;
 Snapshot          g_snap;
-std::atomic<int>  g_count{0};
 
 // Per-player plate visibility. ALL of it is atomic, any-thread by construction: the local pref
-// is read by the render thread (the Settings > Multiplayer: Profile row), and the per-slot store is written by game-thread
+// is read by the render thread (the Settings > Multiplayer: Nameplates row), and the per-slot store is written by game-thread
 // wire handlers AND by the bringup-thread session-start reset -- player_handshake::Reset runs
 // on the TimelineThread, so a game-thread assert here would trip on every session start, the
 // one-shot-session-start-helper trap hot_path_guard.h describes. Stored INVERTED as
@@ -46,7 +45,8 @@ std::atomic<int>  g_count{0};
 // hides a plate.
 std::atomic<coop::net::Session*> g_session{nullptr};
 std::atomic<bool>                g_localVisible{true};
-std::array<std::atomic<bool>, coop::players::kMaxPeers> g_hiddenBySlot{};
+std::array<std::atomic<bool>, coop::players::kMaxPeers> g_hiddenBySlot{};       // what is drawn
+std::array<std::atomic<bool>, coop::players::kMaxPeers> g_askedHiddenBySlot{};  // host: what each peer asked
 
 // Distance fade (MTA nametag shape): fully opaque close up, fading to nothing far away so a
 // distant peer's label does not clutter the screen. Opaque within a room and gone just beyond
@@ -76,11 +76,8 @@ float DistanceScale(float distCm) {
 }
 
 void Publish(const Snapshot& s) {
-    {
-        std::lock_guard<std::mutex> lk(g_mu);
-        g_snap = s;
-    }
-    g_count.store(s.count, std::memory_order_relaxed);
+    std::lock_guard<std::mutex> lk(g_mu);
+    g_snap = s;
 }
 
 }  // namespace
@@ -183,10 +180,6 @@ void GetSnapshot(Snapshot& out) {
     out = g_snap;
 }
 
-bool HasAny() {
-    return g_count.load(std::memory_order_relaxed) > 0;
-}
-
 // ---- the per-player visibility pref (see header) ----
 
 void SetInitialLocalVisible(bool visible) {
@@ -199,9 +192,9 @@ bool LocalVisible() {
 
 namespace {
 
-// The `nameplate` row changed (a pane's SetValue, a ResetValue, a review keep-line): re-resolve it,
-// apply it locally and announce it to the session (host: broadcast; client: to host for
-// rebroadcast). Game thread -- the config notifier runs every subscriber there.
+// The `nameplate` row changed (a pane's SetValue, a ResetValue): re-resolve it, apply it locally
+// and announce it to the session (host: broadcast; client: to host for rebroadcast). Game thread
+// -- the config notifier runs every subscriber there.
 void OnNameplateRowChanged() {
     const bool visible = coop::config::ResolveFlag(::coop::config_registry::rows::nameplate);
     g_localVisible.store(visible, std::memory_order_relaxed);
@@ -209,12 +202,17 @@ void OnNameplateRowChanged() {
             visible ? "VISIBLE" : "HIDDEN");
     if (coop::net::Session* s = g_session.load(std::memory_order_acquire))
         coop::player_handshake::AnnounceLocalNameplate(*s, visible);
+    // A client the server denies hiding is told that, never that the plate is hidden.
+    if (!visible && coop::plate_right::DeniedHere()) {
+        coop::plate_right::SayDenied();
+        return;
+    }
     // This player's own UI confirmation, not the lobby's record (Transient, in the chat).
     coop::hint_feed::Style st;
     st.keep = coop::hint_feed::Keep::Transient;
     coop::hint_feed::Say(std::string(visible ? l10n::T("Nameplate: shown to other players")
                                              : l10n::T("Nameplate: hidden from other players")),
-                         coop::hint_feed::Kind::Presence, st);
+                         coop::hint_feed::Kind::Notice, st);
 }
 
 }  // namespace
@@ -235,6 +233,16 @@ bool VisibleForSlot(int slot) {
     return !g_hiddenBySlot[slot].load(std::memory_order_relaxed);
 }
 
+void StoreAskedForSlot(int slot, bool visible) {
+    if (slot < 0 || slot >= static_cast<int>(coop::players::kMaxPeers)) return;
+    g_askedHiddenBySlot[slot].store(!visible, std::memory_order_relaxed);
+}
+
+bool AskedVisibleForSlot(int slot) {
+    if (slot < 0 || slot >= static_cast<int>(coop::players::kMaxPeers)) return true;
+    return !g_askedHiddenBySlot[slot].load(std::memory_order_relaxed);
+}
+
 void Install(coop::net::Session* session) {
     g_session.store(session, std::memory_order_release);
 }
@@ -244,15 +252,16 @@ void ResetSlots() {
     // event_feed::OnSessionStart on the BRINGUP thread, and the leave-world funnel in
     // net_pump on the game thread. The bringup one is the correctness edge -- a peer's pref
     // arrives with its Join, before its roster row exists, so a slot that never became
-    // occupied would otherwise carry the pref into the next session. The funnel one keeps a
-    // stale plate from re-activating the HUD in the menu through hud::IsActive().
+    // occupied would otherwise carry the pref into the next session.
     for (auto& h : g_hiddenBySlot) h.store(false, std::memory_order_relaxed);
+    for (auto& h : g_askedHiddenBySlot) h.store(false, std::memory_order_relaxed);
 }
 
 void OnSlotDisconnected(int slot) {
     if (slot < 0 || slot >= static_cast<int>(coop::players::kMaxPeers)) return;
     // A reused slot must not inherit the departed peer's pref.
     g_hiddenBySlot[slot].store(false, std::memory_order_relaxed);
+    g_askedHiddenBySlot[slot].store(false, std::memory_order_relaxed);
 }
 
 }  // namespace coop::nameplate

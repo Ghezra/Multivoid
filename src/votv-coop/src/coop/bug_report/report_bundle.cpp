@@ -1,10 +1,11 @@
 // coop/bug_report/report_bundle.cpp -- the request, the status and the worker; see
 // coop/bug_report/report_bundle.h. The files and the chunked reader are report_files.cpp.
 //
-// Thread map: Request, GetStatus and ListEntries run on any thread; the capture closure on the
-// game thread (the role, slot, player count, game mode and ids live there); the worker on its own
-// detached thread, touching no UObject. A Building status is the report in flight; the worker's
-// final Publish (Done or Failed) is its release.
+// Thread map: Request, RequestEntries, GetStatus and ListEntries run on any thread; the capture
+// closure and the listeners on the game thread (the role, slot, player count, game mode and ids
+// live there); the report's worker and the list's on their own detached threads, touching no
+// UObject. A Building status is the report in flight; the worker's final Publish (Done or Failed)
+// is its release.
 
 #include "coop/bug_report/report_bundle.h"
 
@@ -14,16 +15,25 @@
 #include "coop/atomic_file/atomic_file.h"
 #include "coop/build_trust/build_trust.h"
 #include "coop/game_build/game_build.h"
+#include "coop/config/config.h"
+#include "coop/config/config_registry.h"
 #include "coop/config/config_report.h"
+#include "coop/mod_environment/mod_environment.h"
 #include "coop/net/peer_identity.h"
 #include "coop/net/protocol.h"
 #include "coop/player/players_registry.h"
 #include "coop/player/roster.h"
+#include "coop/player/roster_ledger.h"
+#include "coop/session/player_handshake.h"
 #include "coop/session/shutdown.h"
+#include "coop/text/utf8_codec.h"
 #include "coop/version.h"
 #include "ue_wrap/core/game_thread.h"
 #include "ue_wrap/core/log.h"
 #include "ue_wrap/core/paths.h"
+#include "ue_wrap/core/types.h"
+#include "ue_wrap/engine/engine.h"
+#include "ue_wrap/engine/world_identity.h"
 #include "ue_wrap/world/game_rules.h"
 
 #include "miniz.h"
@@ -31,7 +41,10 @@
 
 #include <windows.h>
 
+#include <algorithm>
+#include <atomic>
 #include <cerrno>
+#include <cmath>
 #include <cstdio>
 #include <cstring>
 #include <ctime>
@@ -51,9 +64,24 @@ using Json = nlohmann::json;
 std::mutex g_statusMu;
 Status g_status;
 
+std::vector<ChangedFn> g_listeners;   // game thread
+std::atomic<bool> g_listing{false};   // a list of the files is being read
+
+// Tells the listeners on the game thread. Nothing is posted once the game is closing: the pump may be gone.
+void TellChanged() {
+    if (coop::shutdown::IsShuttingDown()) return;
+    ue_wrap::game_thread::Post([] {
+        // By index: a listener that registers another one must not invalidate this walk.
+        for (size_t i = 0; i < g_listeners.size(); ++i) g_listeners[i]();
+    });
+}
+
 void Publish(Status s) {
-    std::lock_guard<std::mutex> lk(g_statusMu);
-    g_status = std::move(s);
+    {
+        std::lock_guard<std::mutex> lk(g_statusMu);
+        g_status = std::move(s);
+    }
+    TellChanged();
 }
 
 // The check and the claim are one step: a Building status is the report in flight, and the final
@@ -84,11 +112,40 @@ struct Capture {
     int slot = -1;              // -1 = none (solo, or not yet assigned)
     int players = 0;
     std::string gameMode, selfId, selfKey;
+    std::string position;                // where this player stands, as report.txt says it
+    std::vector<std::string> selfNames;  // this player's name in every form the process used
+    bool controlRun = false;             // the drill's second zip: the name, text and path rules off
     std::string utc, stamp;     // ISO 8601 Z, and yyyymmdd-hhmmss for the zip's name
 };
 
+// The names this process called the local player, UTF-8 and distinct: the one it asked for, the one
+// the host assigned (the roster's), the one on screen, and the one in the ini.
+std::vector<std::string> SelfNames(int slot) {
+    std::vector<std::string> names;
+    const auto add = [&names](const std::string& n) {
+        if (!n.empty() && std::find(names.begin(), names.end(), n) == names.end()) names.push_back(n);
+    };
+    add(coop::text::ToUtf8Exact(coop::player_handshake::RequestedNickname()));
+    add(coop::text::ToUtf8Exact(coop::player_handshake::LocalNickname()));
+    if (slot >= 0) add(coop::text::ToUtf8Exact(coop::roster_ledger::DisplayName(slot)));
+    add(coop::config::ResolveString(coop::config_registry::rows::net_nick));
+    return names;
+}
+
+// Where this player stands, in whole metres; "no world" outside a game world (the main menu), "unread" when the player's
+// place does not read. Game thread.
+std::string PositionLine() {
+    if (ue_wrap::world_identity::CurrentWorldKind() != ue_wrap::world_identity::WorldKind::Gameplay) return "no world";
+    void* const local = coop::players::Registry::Get().Local();
+    ue_wrap::FVector at{};
+    if (!local || !ue_wrap::engine::TryGetActorLocation(local, at)) return "unread";
+    const auto metres = [](float cm) { return std::to_string(std::lround(cm / 100.f)); };
+    return "X " + metres(at.X) + " Y " + metres(at.Y) + " Z " + metres(at.Z) + " (metres)";
+}
+
 Capture CaptureOnGameThread() {
     Capture c;
+    c.position = PositionLine();
     coop::roster::Snapshot snap;
     coop::roster::GetSnapshot(snap);
     if (coop::roster::LocalIsHost()) c.role = "host";
@@ -102,6 +159,7 @@ Capture CaptureOnGameThread() {
     if (ue_wrap::game_rules::ReadLocal(rules)) c.gameMode = rules.gamemodeName;
     c.selfId = coop::net::peer_identity::LocalGuid();
     c.selfKey = coop::net::peer_identity::LocalIdentityString();
+    c.selfNames = SelfNames(c.slot);
     const std::time_t now = std::time(nullptr);
     std::tm tm{};
     ::gmtime_s(&tm, &now);
@@ -334,7 +392,7 @@ std::wstring MoveToFreeName(const std::wstring& part, const std::wstring& base, 
 }
 
 Status Build(const Form& form, const Capture& cap) {
-    // The status sentences are marked for translation and drawn translated by the pane (l10n::T on
+    // The status sentences are marked for translation and drawn translated by the window (l10n::T on
     // Status::error); the log keeps them English.
     constexpr const char* kWriteFailed = L10N_MARK("Could not write the report file.");
     constexpr const char* kReadLog = L10N_MARK("Could not read the log.");
@@ -352,6 +410,8 @@ Status Build(const Form& form, const Capture& cap) {
     RemoveLeftovers(fs::path(reports), fs::path(tmpDir));
 
     RedactContext ctx = ReadThisMachine(cap.selfId, cap.selfKey);
+    ctx.selfNames = cap.selfNames;
+    ctx.nameTextPathRulesOff = cap.controlRun;
     std::string iniText;
     const coop::config::IniReport iniRead = coop::config::IniTextForReport(iniText);
     const bool iniOk = iniRead == coop::config::IniReport::Ok;
@@ -359,7 +419,7 @@ Status Build(const Form& form, const Capture& cap) {
     if (!entries[0].leftOut.empty())
         return Fail(L10N_MARK("Could not find the log."), "multivoid.log is " + entries[0].leftOut);
     Redactor redactor(std::move(ctx));
-    const std::string reportText = ReportText(form);
+    const std::string reportText = ReportText(form, cap.position);
 
     // Pass 1: every player id of every entry, and the bytes of each that pass 2 reads.
     FeedText(reportText, [&](std::string_view line) { redactor.Learn(line); });
@@ -428,9 +488,14 @@ Status Build(const Form& form, const Capture& cap) {
     meta["game_mode"] = cap.gameMode;
     meta["utc"] = cap.utc;
     meta["reporter"] = "player#self";
+    Json otherMods = Json::array();  // names and versions only, never a path
+    for (const coop::mod_environment::OtherMod& m : coop::mod_environment::Others())
+        otherMods.push_back({{"name", m.name}, {"version", m.version}});
+    meta["other_mods"] = std::move(otherMods);
     const RedactCounts& counts = redactor.Counts();
     meta["redactions"] = {{"profile", counts.profile}, {"players", counts.players},
-                          {"keys", counts.keys}, {"addresses", counts.addresses}, {"codes", counts.codes}};
+                          {"keys", counts.keys}, {"addresses", counts.addresses}, {"codes", counts.codes},
+                          {"names", counts.names}, {"texts", counts.texts}, {"users", counts.users}};
     Json leftOut = Json::object();
     for (const Entry& e : entries)
         if (!e.leftOut.empty()) leftOut[e.name] = e.leftOut;
@@ -482,15 +547,42 @@ void WorkerMain(const Form& form, const Capture& cap) {
     }
 }
 
+// The list's worker: the files are read off the game thread, and nothing escapes the thread.
+void EntriesMain(void (*done)(const std::vector<Entry>&)) {
+    if (!::SetThreadPriority(::GetCurrentThread(), THREAD_PRIORITY_BELOW_NORMAL))
+        UE_LOGW("bug_report: the list's worker keeps normal priority (SetThreadPriority error %lu)",
+                ::GetLastError());
+    try {
+        std::vector<Entry> entries;
+        try {
+            entries = ListEntries();
+        } catch (const std::exception& e) {
+            UE_LOGW("bug_report: the file list could not be read (exception: %s)", e.what());
+        } catch (...) {
+            UE_LOGW("bug_report: the file list could not be read (a non-standard exception)");
+        }
+        if (coop::shutdown::IsShuttingDown()) return;
+        ue_wrap::game_thread::Post([done, entries = std::move(entries)] {
+            g_listing.store(false);   // released first, so `done` may ask again
+            done(entries);
+        });
+    } catch (...) {
+        g_listing.store(false);
+        UE_LOGW("bug_report: the file list could not be handed to the game thread");
+    }
+}
+
 }  // namespace
 
-bool Request(Form form) {
+bool Request(Form form, bool controlRun) {
     if (ValidateForm(form) != nullptr) return false;
     try {
         if (!ClaimBuilding()) return false;
-        ue_wrap::game_thread::Post([form = std::move(form)]() mutable {
+        TellChanged();
+        ue_wrap::game_thread::Post([form = std::move(form), controlRun]() mutable {
             try {
                 Capture cap = CaptureOnGameThread();
+                cap.controlRun = controlRun;
                 ue_wrap::log::Flush();
                 std::thread([form = std::move(form), cap = std::move(cap)] { WorkerMain(form, cap); })
                     .detach();
@@ -511,6 +603,18 @@ bool Request(Form form) {
 Status GetStatus() {
     std::lock_guard<std::mutex> lk(g_statusMu);
     return g_status;
+}
+
+void OnStatusChanged(ChangedFn fn) { g_listeners.push_back(fn); }
+
+void RequestEntries(void (*done)(const std::vector<Entry>&)) {
+    if (!done || g_listing.exchange(true)) return;
+    try {
+        std::thread([done] { EntriesMain(done); }).detach();
+    } catch (...) {
+        g_listing.store(false);
+        UE_LOGW("bug_report: the file list's worker could not be started");
+    }
 }
 
 }  // namespace coop::bug_report

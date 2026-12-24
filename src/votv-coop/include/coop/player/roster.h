@@ -60,6 +60,8 @@ struct Row {
     // (Session::IsSlotWorldReady; the host's own row reads true). A client leaves it false: it
     // cannot know another player's state, and a row shows "joining" only where it is known.
     bool worldReady = false;
+    // The host muted this player on this server (roster_ledger's mutedOnServer, on both roles).
+    bool muted = false;
 };
 
 struct Snapshot {
@@ -83,7 +85,7 @@ void GetSnapshot(Snapshot& out);
 // One observer of row changes, for the open Players page; nullptr clears. Game thread, a function
 // pointer, no allocation. Setting it samples the current snapshot as the baseline; while set,
 // each Refresh on a running session compares every row with the previous sample (nick, playerNo,
-// isHost, isLocal, linkKind, ping, worldReady and the slot's nick colour) and calls the observer
+// isHost, isLocal, linkKind, ping, worldReady, muted and the slot's nick colour) and calls the observer
 // once per slot that differs, a row that appeared or went included. The call is made after the
 // snapshot is published, so the observer may call GetSnapshot. The comparison is a stated poll:
 // an RTT announces nothing, and Refresh runs at 160 ms.
@@ -92,9 +94,8 @@ void SetRowObserver(void (*fn)(int slot));
 // Lock-free read of "am I the HOST OF A LIVE SESSION?" -- the ROLE question, which every caller
 // asks to decide whether a host-only surface or a host-only key binding is theirs. Deliberately
 // NOT the snapshot's `localIsHost`, which is true out of session as well (the board shows the row
-// you would occupy once you started one): a solo player is not a host. The overlay checks this on
-// a hot path (the SetCursorPos detour) to decide capture, so it must not copy the whole snapshot
-// under the mutex. Updated by Refresh. Any thread.
+// you would occupy once you started one): a solo player is not a host. Ticks ask it, so it must not
+// copy the whole snapshot under the mutex. Updated by Refresh. Any thread.
 bool LocalIsHost();
 
 }  // namespace coop::roster

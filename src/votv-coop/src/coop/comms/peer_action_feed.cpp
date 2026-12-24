@@ -8,37 +8,14 @@
 #include "coop/player/players_registry.h"
 #include "coop/session/player_handshake.h"
 
-#include "coop/config/config.h"
-
 #include "l10n/l10n.h"
 #include "ue_wrap/core/log.h"
 
 #include <atomic>
-#include <mutex>
 #include <string>
 
 namespace coop::peer_action_feed {
 namespace {
-
-// Default ON; the persisted value (multivoid.ini ui.chat.peer_actions) is loaded on
-// first access (Enabled/Announce) via g_loadOnce -- no session-install hook needed.
-std::atomic<bool> g_enabled{true};
-std::once_flag    g_loadOnce;
-
-void EnsureLoaded() {
-    std::call_once(g_loadOnce, [] {
-        g_enabled.store(coop::config::ResolveFlag(coop::config_registry::rows::ui_chat_peer_actions),
-                        std::memory_order_relaxed);
-    });
-}
-
-// The row's subscriber. The lazy load runs first so a call_once still resolving on another
-// thread cannot store an older read after this one.
-void OnPeerActionsRowChanged() {
-    EnsureLoaded();
-    g_enabled.store(coop::config::ResolveFlag(::coop::config_registry::rows::ui_chat_peer_actions),
-                    std::memory_order_relaxed);
-}
 
 // The sentences, one per Action and in its order: the actor is %1$s, a name %2$s, a count %2$lld.
 // What argument each takes is the row's kind.
@@ -101,20 +78,22 @@ const Row* RowOf(Action a) {
     return i < static_cast<size_t>(Action::kCount) ? &kRows[i] : nullptr;
 }
 
-// What each action is to the player: what another peer did (saved, deleted an email, caught a signal) is a presence line; the
-// refusals of the player's own sale, order or device use are refusals; the player's own sale, told with the host's price, is a
-// confirmation, shown each time it happens.
+// What each action is to the player: what another peer did with shared work (deleted an email, caught a signal) is SharedWork; the
+// host's save that took is HostRest and one that did not, or may not have, is a Notice the player has to know; the refusals of the
+// player's own sale, order or device use are refusals; the player's own sale, told with the host's price, is a confirmation,
+// shown each time it happens. kCount is no action: nothing is said for it.
 coop::hint_feed::Kind KindOf(Action a) {
     switch (a) {
     case Action::SoldFor:
         return coop::hint_feed::Kind::Confirm;
     case Action::DeletedEmail:
     case Action::CaughtSignal:
+        return coop::hint_feed::Kind::SharedWork;
     case Action::SavedGame:
+        return coop::hint_feed::Kind::HostRest;
     case Action::SaveBlockedByEvent:
     case Action::SaveMaybeNotTaken:
-    case Action::kCount:
-        return coop::hint_feed::Kind::Presence;
+        return coop::hint_feed::Kind::Notice;
     case Action::UsingDevice:
     case Action::SellNoSuchProp:
     case Action::SellAlreadySold:
@@ -130,8 +109,10 @@ coop::hint_feed::Kind KindOf(Action a) {
     case Action::OrderCommitFailed:
     case Action::OrderRefused:
         return coop::hint_feed::Kind::Refusal;
+    case Action::kCount:
+        break;
     }
-    return coop::hint_feed::Kind::Presence;
+    return coop::hint_feed::Kind::kCount;
 }
 
 // The actor is ALWAYS a nickname (the Minecraft feed principle): the local actor's own line renders
@@ -169,6 +150,13 @@ void Say(uint8_t slot, const Row& row, const std::wstring& arg, long long n) {
     }
     }
     if (written < 0) return;   // a format the grammar refuses: Fmt said so, once
+    const coop::hint_feed::Kind kind = KindOf(row.action);
+    if (kind == coop::hint_feed::Kind::kCount) {
+        static std::atomic<bool> s_said{false};
+        if (!s_said.exchange(true))
+            UE_LOGE("peer_action_feed: action %d has no kind of line -- not said", static_cast<int>(row.action));
+        return;
+    }
     // An out-of-range slot (a local actor before slot assignment) clamps to 0 for the colour only.
     const uint8_t colorSlot = slot < coop::players::kMaxPeers ? slot : 0;
     const bool hasSpan = span.begin >= 0 && span.len > 0;
@@ -179,7 +167,7 @@ void Say(uint8_t slot, const Row& row, const std::wstring& arg, long long n) {
     style.nickBegin = static_cast<uint8_t>(hasSpan ? span.begin : 0);
     style.nickLen = static_cast<uint8_t>(hasSpan ? span.len : 0);
     style.nickArgb = coop::chat_nick_color::ForSlot(colorSlot);
-    coop::hint_feed::Say(line, KindOf(row.action), style);
+    coop::hint_feed::Say(line, kind, style);
 }
 
 // A caller that names an action with the wrong argument shape is a defect at that call site.
@@ -194,17 +182,7 @@ bool Fits(const Row* row, Kind want) {
 
 }  // namespace
 
-void SubscribeRow() {
-    coop::config::Subscribe(::coop::config_registry::rows::ui_chat_peer_actions,
-                            &OnPeerActionsRowChanged);
-}
-
-bool Enabled() {
-    EnsureLoaded();
-    return g_enabled.load(std::memory_order_relaxed);
-}
-
-void AnnounceDirect(uint8_t slot, Action action, const std::wstring& arg) {
+void Announce(uint8_t slot, Action action, const std::wstring& arg) {
     const Row* row = RowOf(action);
     if (!row || row->kind == Kind::Count) {
         Fits(row, Kind::None);
@@ -213,16 +191,10 @@ void AnnounceDirect(uint8_t slot, Action action, const std::wstring& arg) {
     Say(slot, *row, arg, 0);
 }
 
-void Announce(uint8_t slot, Action action, const std::wstring& arg) {
-    if (!Enabled()) return;
-    AnnounceDirect(slot, action, arg);
-}
-
-void AnnounceDirectCount(uint8_t slot, Action action, long long n) {
+void AnnounceCount(uint8_t slot, Action action, long long n) {
     const Row* row = RowOf(action);
     if (!Fits(row, Kind::Count)) return;
     Say(slot, *row, std::wstring(), n);
 }
-
 
 }  // namespace coop::peer_action_feed

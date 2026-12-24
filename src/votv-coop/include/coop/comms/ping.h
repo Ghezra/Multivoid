@@ -1,19 +1,15 @@
-// coop/comms/ping.h -- a player's ping: the point it looks at, shown to every player as a ring.
+// coop/comms/ping.h -- a player's ping: the spot he looks at, marked for every player for a few seconds.
 //
-// Gameplay layer (principle 7). A tap of Alt alone (or the key the ping.key row names: F1, Interface, Ping) traces the
-// local player's view ray, unbounded, to its first hit. A hit is the ping: a client asks the host (PingAsk), the
-// host takes one per player per cooldown and sends Ping to every client, and runs it itself; every peer then says
-// "<nick> has pinged a location." in the chat feed and draws the ring. A miss pings nothing and starts no cooldown.
-// The local cooldown is 5 s from a sent ping; the host's own is a little shorter, so a late ask still passes.
-//
-// The ring is drawn by ui::ping_view over the world (no geometry hides it), in the pinger's nickname colour,
-// sized down with distance, and an arrow at the screen's edge points at a ping off screen or behind the
-// camera. Update() projects the live pings for the render thread each frame, as coop::nameplate projects
-// the plates; nothing is projected while none is live.
+// Gameplay layer. A press asks (Ask) and Update traces the local view ray to its first hit. A client sends the point to the
+// host, the host judges it and sends the mark to every client, the asker included, so a client shows its own ping only once
+// the host has taken it; the host's own ping goes the same way without the judging. One live mark per player: a new one
+// replaces the last. Update projects the live marks onto the screen for the ui; nothing is projected while none lives.
+
 #pragma once
 
+#include "coop/player/slot_count.h"
+
 #include <cstdint>
-#include <string>
 
 namespace coop::net {
 class Session;
@@ -23,75 +19,56 @@ struct PingPayload;
 
 namespace coop::ping {
 
-// Session wiring and its end (the live pings and the cooldowns go with it). Game thread.
+inline constexpr float kLifeSec = 4.f;  // a mark is shown this long
+
+// Why the host refuses a client's ask.
+enum class Refusal : uint8_t { Size, NotHost, Slot, NotReady, Point, Rate, Count };
+
+// Session wiring. Game thread, as everything here.
 void Install(coop::net::Session* session);
-void OnDisconnect();
-
-// The game window's message, observed only, after our overlay has passed it on to the game: with the key on
-// Alt, a tap (down then up with no other key or click between, within a quarter second); on any other key or
-// mouse button, its press (not a held key's repeat). Not while the player types: in the chat or another of
-// our text fields, or in a game screen that owns the key (coop/input/input_owner). The ask runs at the next
-// Update. Never swallows. The window procedure's thread.
-void OnWindowMessage(unsigned msg, uintptr_t wParam, intptr_t lParam);
-
-// The ping key as a Windows virtual-key code: VK_MENU (0x12) is the tap of Alt alone, 0 is none. The ping.key
-// row's spelling of it: alt, middle, off, a letter or digit as itself, any other key as its number (0x05). An
-// unreadable spelling is Alt. Pure.
-int KeyFromText(const std::string& text);
-std::string KeyText(int vk);
-// The key in use now; a set of the row takes effect at once. Any thread.
-int KeyVk();
-
-// GAME THREAD, every frame: runs an asked ping, then projects the live pings into the snapshot. Cheap when
-// none is live and none is asked.
+// Once, at boot: reads ping.key and follows its changes.
+void SubscribeRows();
+// The local player pressed the key: the next Update traces and sends. The window procedure calls it on the game thread.
+void Ask();
+// Every frame: the asked ping, the marks' ends and their projection.
 void Update();
 
-// HOST: a client's ask. CLIENT: the host's ping. Game thread.
-void OnAsk(uint8_t senderSlot, const coop::net::PingAskPayload& p);
+// HOST: a client's ask, from `senderSlot`. CLIENT: the host's mark.
+void OnAsk(int senderSlot, const coop::net::PingAskPayload& p);
 void OnPing(const coop::net::PingPayload& p);
+// An ask refused before OnAsk could read it (its size).
+void NoteRefused(int senderSlot, Refusal why);
 
-// One projected ping, for the render thread.
+// A peer left a running session: its mark ends. The session's own end is OnDisconnect's.
+void OnPeerLeft(int slot);
+void OnDisconnect();
+
+// One live mark as the view draws it.
 struct Mark {
-    float    x = 0.f, y = 0.f;        // viewport pixels, top-left origin; meaningful when inFront
+    uint8_t  slot = 0;                // whose mark
     bool     inFront = false;         // projected in front of the camera
-    float    dirX = 0.f, dirY = 0.f;  // the ping's direction on the screen plane (unit; y down), for the arrow
-    float    scale = 1.f;             // the ring's size: 1 near, down to a floor far away
-    float    ageSec = 0.f;            // since the ping arrived
+    float    x = 0.f, y = 0.f;        // viewport pixels, top-left origin; meaningful when inFront
+    float    dirX = 0.f, dirY = 0.f;  // its direction on the screen plane (unit, y down), for the arrow
+    float    scale = 1.f;             // the ripples' size: 1 near, down to a floor far away
+    float    ageSec = 0.f;            // since the mark arrived
     float    distM = 0.f;             // from the camera, in metres
-    uint32_t colorRGB = 0;            // the pinger's nickname colour (0: white)
+    uint32_t colorRGB = 0;            // the player's own nickname colour; 0 = he has none
 };
-inline constexpr int   kMaxMarks = 8;
-inline constexpr float kLifeSec = 4.f;  // a ping is drawn this long
-struct Snapshot {
+struct Marks {
     int  count = 0;
-    Mark marks[kMaxMarks];
+    Mark marks[coop::players::kMaxPeers];
 };
+// The marks of this tick's Update.
+const Marks& Current();
 
-// The latest projection. Any thread (the render thread reads it).
-void GetSnapshot(Snapshot& out);
-// A ping is live: the HUD draws this frame. Lock-free, any thread.
-bool HasAny();
+// For drills: the asks refused for `why` this session, and the point of `slot`'s live mark (false when it has none).
+uint32_t Refused(Refusal why);
+bool LiveAt(int slot, float out[3]);
+// For drills: how `slot`'s last ended mark ended and its age then; false when none has ended since the process began.
+bool LastEnd(int slot, const char*& cause, float& ageSec);
 
-// For drills, this session: the pings this peer received (host: ran), the asks the host refused, and this
-// player's own asks: sent, dropped on the cooldown, or with a view ray that hit nothing. Game thread.
-struct Counts {
-    uint32_t received = 0;
-    uint32_t refused = 0;
-    uint32_t sent = 0;
-    uint32_t onCooldown = 0;
-    uint32_t missed = 0;
-    uint32_t atConsole = 0;  // presses aimed at a console being worked (issue 97), counted in missed too
-};
-Counts GetCounts();
-
-// For drills: the point of `slot`'s latest ping while it is drawn. Game thread.
-bool LiveAt(uint8_t slot, float out[3]);
-
-// For drills: the ping key as the row spells it, in place of the row (nothing is saved). Game thread.
-void SetKey(const char* name);
-
-// For drills: ping the point `at` as this player's own ping would (the trace skipped). False on the local
-// cooldown or with no session. Game thread.
-bool PingAt(float x, float y, float z);
+// The key the ping.key row names, as a Windows key code; 0 = no key, and before SubscribeRows. It follows a change of the
+// row by the config's notice, which the game thread runs after the write. Reads no file. Any thread.
+int KeyVk();
 
 }  // namespace coop::ping

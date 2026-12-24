@@ -1,17 +1,20 @@
-// coop/dev/join_minimized_drill.cpp -- see coop/dev/join_minimized_drill.h.
+// coop/dev/join_minimized_drill.cpp -- see coop/dev/join_minimized_drill.h. It reads the join's cover
+// (ui/join_cover), whose fade runs on the clock whether or not a frame is presented.
 
 #include "coop/dev/join_minimized_drill.h"
 
 #include "coop/config/config.h"
 #include "coop/config/config_registry.h"
 #include "coop/dev/game_window.h"
+#include "coop/dev/presented_frame.h"
+#include "coop/input/game_window_proc.h"
 #include "coop/session/rig_verdict.h"
 #include "coop/session/world_load_episode.h"
 #include "harness/autotest.h"
 
 #include "ue_wrap/core/log.h"
-#include "ui/imgui_overlay.h"
-#include "ui/join_curtain.h"
+#include "ue_wrap/engine/present_seam.h"
+#include "ui/native_surface.h"
 
 #include <windows.h>
 
@@ -25,22 +28,23 @@ namespace {
 
 constexpr const char* kTag = "join-minimized";
 
-// A fade of 0.4 s of ImGui time ends within a few frames at any frame rate the rig sees; this many finished
-// Render passes without the cover Hidden means the fade is not running, which the drill cannot judge.
-constexpr uint64_t kFadePassBound = 600;
+// The cover's fade is 0.4 s of the clock; this many ticks with the cover still held means the fade is not running, which
+// the drill cannot judge.
+constexpr int kLiftTickBound = 600;
 
 bool IsEnabled() {
     static const bool s = coop::config::ResolveFlag(::coop::config_registry::rows::join_minimized_drill);
     return s;
 }
 
-enum class Stage { Minimize, Join, Restore, Fade, Done };
+enum class Stage { Minimize, Join, Lift, Done };
 
-// Game thread, except g_joined (set by the milestone, which any thread may say).
+// Game thread, except g_joined (set by the milestone, which any thread may say) and g_asked (the boot thread's).
 Stage g_stage = Stage::Minimize;
 HWND g_minimized = nullptr;  // the window last minimized: a recreated window is minimized again
+std::atomic<HWND> g_asked{nullptr};  // the window the boot asked to minimize, before any tick
 int g_reasserts = 0;         // times the same window was found restored during the join and minimized again
-uint64_t g_fadeFromPass = 0; // the cover's Render count when the fade leg began
+int g_liftTicks = 0;         // ticks since the join completed with the cover still held
 std::atomic<bool> g_joined{false};
 
 void Finish(coop::rig_verdict::Outcome outcome, const char* why) {
@@ -49,6 +53,22 @@ void Finish(coop::rig_verdict::Outcome outcome, const char* why) {
 }
 
 }  // namespace
+
+void OnBoot() {
+    if (!IsEnabled() || !harness::autotest::IsClientRole()) return;
+    // Before the minimize: the drill judges by whether a present came, so the hook goes in first.
+    coop::dev::presented_frame::Need("join_minimized_drill");
+    HWND const hwnd = static_cast<HWND>(coop::input::game_window_proc::Hwnd());
+    if (!hwnd) {
+        UE_LOGW("join-minimized: no game window at boot; the first tick looks for it");
+        return;
+    }
+    // Asked, not sent: the window's own thread is loading and takes it with its next messages, which the engine pumps
+    // ahead of the frame it draws.
+    ::ShowWindowAsync(hwnd, SW_MINIMIZE);
+    g_asked.store(hwnd, std::memory_order_release);
+    UE_LOGI("join-minimized: asked HWND=%p to minimize at boot", hwnd);
+}
 
 void OnMilestone(const char* milestone) {
     if (!IsEnabled() || !milestone || std::strcmp(milestone, "joined") != 0) return;
@@ -63,11 +83,15 @@ void OnFrameTail() {
         g_stage = Stage::Done;
         return;
     }
-    const bool presented = ui::imgui_overlay::ImguiReady();
+    const bool presented = ue_wrap::present_seam::AnyFired();
     HWND hwnd = coop::dev::game_window::GameWindow();
 
     switch (g_stage) {
     case Stage::Minimize:
+        if (!coop::dev::presented_frame::Hooked()) {
+            Finish(V::Outcome::Invalid, "the engine's present is not hooked, so a presented frame could not be seen");
+            return;
+        }
         if (g_joined.load(std::memory_order_acquire)) {
             Finish(V::Outcome::Invalid, "the join completed before the window was minimized");
             return;
@@ -79,7 +103,8 @@ void OnFrameTail() {
         }
         ::ShowWindow(hwnd, SW_MINIMIZE);
         g_minimized = hwnd;
-        UE_LOGI("join-minimized: minimized HWND=%p, no frame presented yet", hwnd);
+        UE_LOGI("join-minimized: minimized HWND=%p, no frame presented yet (asked at boot: %s)", hwnd,
+                g_asked.load(std::memory_order_acquire) == hwnd ? "yes" : "no");
         g_stage = Stage::Join;
         return;
 
@@ -115,43 +140,29 @@ void OnFrameTail() {
             Finish(V::Outcome::Invalid, said);
             return;
         }
-        if (!coop::join_curtain::IsActive()) {
-            Finish(V::Outcome::Invalid, "the join curtain was not up when the join completed");
+        if (!ui::native_surface::CoverStands()) {
+            Finish(V::Outcome::Invalid, "no join cover stood when the join completed");
             return;
         }
         UE_LOGI("join-minimized: the reconcile window lowered with the snapshot and no frame was presented "
-                "(re-minimized %d x); restoring HWND=%p to lift the cover", g_reasserts, hwnd);
-        if (hwnd) ::ShowWindow(hwnd, SW_RESTORE);
-        g_stage = Stage::Restore;
+                "(re-minimized %d x); the cover lifts on the clock", g_reasserts);
+        g_stage = Stage::Lift;
         return;
     }
 
-    case Stage::Restore:
-        // The first frame the restored window presents brings the overlay up and runs the cover's Render, which
-        // takes the recorded dismissal. Once that pass has finished, a cover still up or still waiting has been
-        // given its chance and did not fade: said at once.
-        if (coop::join_curtain::RenderPasses() == 0) return;
-        if (coop::join_curtain::AwaitingFade()) {
-            Finish(V::Outcome::Fail,
-                   "the restored window presented a frame and the join curtain did not begin its fade");
-            return;
-        }
-        g_fadeFromPass = coop::join_curtain::RenderPasses();
-        g_stage = Stage::Fade;
-        return;
-
-    case Stage::Fade:
-        // Hidden is the event; the fade's 0.4 s is the overlay's own clock.
-        if (!coop::join_curtain::IsActive()) {
-            UE_LOGI("join-minimized: the restored window presented and the curtain's fade is complete");
+    case Stage::Lift:
+        // The cover dropping is the event; its fade runs on the clock, with or without a presented frame.
+        if (!ui::native_surface::CoverStands()) {
+            UE_LOGI("join-minimized: the cover's fade is complete; restoring HWND=%p", hwnd);
+            if (hwnd) ::ShowWindow(hwnd, SW_RESTORE);
             V::Say(kTag, V::Outcome::Pass,
-                   "the join completed on a window that never presented a frame, and the cover lifted once it did");
+                   "the join completed on a window that never presented a frame, and the cover lifted");
             UE_LOGI("join-minimized: DONE on client");
             g_stage = Stage::Done;
             return;
         }
-        if (coop::join_curtain::RenderPasses() - g_fadeFromPass > kFadePassBound)
-            Finish(V::Outcome::Invalid, "the join curtain's fade did not finish within the frame bound");
+        if (++g_liftTicks > kLiftTickBound)
+            Finish(V::Outcome::Invalid, "the join cover's fade did not finish within the tick bound");
         return;
 
     case Stage::Done:

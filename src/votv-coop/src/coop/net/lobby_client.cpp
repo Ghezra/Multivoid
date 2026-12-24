@@ -113,15 +113,14 @@ bool FetchList(const std::string& masterUrl, const std::string& versionFilter,
     // in a hash map and emits its values, so two fetches of the same lobbies can arrive in
     // different orders, and both browsers render by position, so the rows would permute under the
     // reader every refresh. Here, not in the browser: this is the one place the list is produced,
-    // and both surfaces (the native browser and the overlay fallback) read the rows, so sorting in
-    // one would leave the other with the defect; it also costs once per fetch on this worker
+    // so every reader of the rows gets the one order; it also costs once per fetch on this worker
     // rather than once per sync on the game thread. The key is proof, then the name, then the lobby
     // id, and may not be anything else that moves: sorting by player count reorders the list every
     // time somebody joins or leaves a server the player is not even looking at, the same defect
     // wearing a reason. Proof is stable (a host's row keeps its mark between fetches) and puts the
     // hosts that hold their key first, so the row cap below cuts unproved rows before proved ones.
     // The id breaks ties. Byte-wise on UTF-8, which is codepoint order, and deliberately not
-    // case-folded: a correct fold needs the repertoire table (coop/text/case_fold.h), and the
+    // case-folded: a correct fold needs the case table (coop/text/case_fold.h), and the
     // ASCII-only lowering that suggests itself here is the hand-rolled casing rule that header
     // exists to have retired.
     std::sort(out.begin(), out.end(), [](const LobbyRow& a, const LobbyRow& b) {

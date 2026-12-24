@@ -10,7 +10,7 @@
 
 #include "picture_drill_detail.h"
 
-#include "coop/object_content/kinds/custom_picture_dev.h"
+#include "coop/custom_picture/custom_picture_dev.h"
 #include "coop/props/prop_act_state.h"
 
 #include "ue_wrap/actors/picture_pieces.h"
@@ -18,12 +18,13 @@
 #include "ue_wrap/core/log.h"
 #include "ue_wrap/core/script_gate.h"
 
+#include <algorithm>
 #include <string>
 #include <vector>
 
 namespace coop::dev::picture_drill::detail {
 
-namespace CPD = coop::object_content::custom_picture::dev;
+namespace CPD = coop::custom_picture::dev;
 namespace PP  = ue_wrap::picture_pieces;
 namespace SG  = ue_wrap::script_gate;
 
@@ -37,6 +38,9 @@ uint32_t g_shown = 0;   // bit i: piece i shows the texture its store holds
 uint64_t g_since = 0;   // when the judgement began: a picture that has not landed a bound later is INVALID
 // The refresh arms' second look: the one piece, against the piece word and the id word the host sent after its refresh.
 bool g_first = false;    // the first look is done: the piece showed the texture its store held
+bool g_decided = false;  // the two-life arms: the second life's counts are decided
+bool g_shownSaid = false;   // ...and how long the last picture took is said
+uint64_t g_lastShownAt = 0;
 bool g_second = false;
 uint32_t g_word2 = 0, g_idw2 = 0;
 
@@ -103,6 +107,17 @@ void Settle() {
         return;
     }
     if (g_second && CurrentArm() == Arm::Clientrefresh) return;   // its verdict follows the client's own import (SecondLookDone)
+    if (IsTwoLifeArm()) {
+        if (!g_decided) {
+            g_first = true;   // the first life goes on to its store; the second to its moment of decision
+            return;
+        }
+        if (!g_shownSaid)
+            Fact("C2: the last picture showed %llu ms after the first row",
+                 static_cast<unsigned long long>(g_lastShownAt - FirstRowAt()));
+        g_shownSaid = true;
+        return TwoLifeAllShown();   // the two-life arms' ending is picture_drill_twolife.cpp's
+    }
     Pass(g_second ? "the piece shows the texture its store holds for the id the host announced after its refresh"
                   : "every piece the host painted shows the texture its store holds for the id the host announced");
 }
@@ -175,6 +190,7 @@ void JudgeCopy(uint32_t i, void* copy, bool atPaint) {
     }
     if ((g_shown & (1u << i)) == 0) {
         g_shown |= 1u << i;
+        g_lastShownAt = Now();
         Fact("piece %u (eid %u, '%ls', list %u) shows the texture its store holds for the host's id", i, EidOfWord(word), name.c_str(),
              static_cast<unsigned>(list));
     }
@@ -244,6 +260,8 @@ bool PaintWatchReady() {
 
 void JudgeBegin() {
     g_count = DataCount();
+    // The two-life arms judge the three pieces; cached's fourth holds a picture this PC never had and is judged apart.
+    if (IsTwoLifeArm()) g_count = std::min<uint32_t>(g_count, fixture::kPerList);
     g_since = Now();
     for (uint8_t& w : g_why) w = kNoWait;
     Fact("first look began: the host named %u piece(s)", g_count);
@@ -275,6 +293,13 @@ void JudgeTick() {
 bool FirstLookDone() { return g_first; }
 
 bool SecondLookDone() { return g_second && g_count && Popcount(g_shown) == g_count; }
+
+void JudgeDecided() {
+    g_decided = true;
+    Settle();
+}
+
+uint64_t LastShownAt() { return g_lastShownAt; }
 
 void JudgeSecond() {
     g_word2 = DataWordAt(g_count);

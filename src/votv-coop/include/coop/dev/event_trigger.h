@@ -1,5 +1,5 @@
-// coop/dev/event_trigger.h -- trigger any game event from the F1 menu (Host tools > Events), and for a player's request the
-// host runs. The full event list, in strict categories, each row carrying its native trigger time of day.
+// coop/dev/event_trigger.h -- trigger any game event from the Tools window's Events tab, and for a player's request the
+// host runs. The event list, in strict categories, each row carrying its native trigger time of day.
 //
 // The event system funnels through TWO FName dispatchers on the single placed trigger_eventer_C.
 // runEvent(event, special) carries the bulk; runSpecialEvent(name)->bool is a FLAT per-name switch
@@ -24,7 +24,8 @@ enum class Risk : uint8_t {
     Safe = 0,       // cosmetic/prop/self-terminating -- the only risk a player may fire on the host
                     // (coop/cheats/cheat_run OpenToPlayers: Safe and not a Story category)
     Caution = 1,    // spawns hostiles / touches a synced subsystem -- the host's alone
-    Dangerous = 2,  // story/save progression or player relocation -- the host's alone, Ctrl+click
+    Dangerous = 2,  // story/save progression, player relocation, broken equipment, destroyed items or a
+                    // quit of the game -- the host's alone, and its button asks first
 };
 
 // STRICT, CLOSED category set. Every event maps to exactly one; the menu groups by this.
@@ -47,7 +48,7 @@ enum class Category : uint8_t {
     COUNT
 };
 
-// Display name for a category (the menu's section header): the English msgid, which the Events pane looks up.
+// Display name for a category (the menu's section header): the English msgid, which the Events tab looks up.
 const char* CategoryName(Category c);
 
 // How the menu dispatches the event.
@@ -63,15 +64,17 @@ enum class Dispatch : uint8_t {
                    // the jellyfish path's spawn are driven by the world roll drill
                    // (coop/dev/world_roll_drill) instead. fleshRain is not in this table either: the
                    // dev knob flesh_rain_now (coop/dev/clump_probe_rain) spawns the event as the game does.
+                   // mainGamemode.flowerSpawner spawns nothing and can quit the game, and
+                   // trySpawnInsomniac only returns a spawn point: neither is an event.
 };
 
 struct EventInfo {
     const char* name;       // the FName dispatched (ASCII). For RandomPrank this is the display label only.
     Dispatch    dispatch;   // which engine path fires it
     Category    cat;        // strict category (the menu groups by this)
-    int         dayZ;       // unlock day (time.Z); -1 = story/trigger-only or rep-gated (no DataTable day)
+    int         dayZ;       // unlock day as the save counts it (time.Z, from 0; the game shows a day as this + 1); -1 = story/trigger-only or rep-gated
     const char* time;       // native trigger time-of-day: "HH:MM" anchor / "trigger" (build/story) / "rep-gated" (prank pool)
-    const char* mechanism;  // what it natively spawns/does (one short clause)
+    const char* what;       // what a player sees when it runs: one sentence, at most 90 characters
     Risk        risk;
 };
 
@@ -87,7 +90,7 @@ const std::vector<EventInfo>& Events();
 
 // Reflected dispatch on the host (runEvent / runSpecialEvent per ev.dispatch).
 // Refuses on a connected client (dev_gate: a player's request is run by the host, coop/cheats/cheat_run) and while the eventer/verb is
-// unresolved. Safe to call from the menu render path (posts to the game thread).
+// unresolved. Safe to call off the game thread (posts to it).
 bool Trigger(const EventInfo& ev);
 
 }  // namespace coop::dev::event_trigger

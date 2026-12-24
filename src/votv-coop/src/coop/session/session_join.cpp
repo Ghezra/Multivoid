@@ -214,7 +214,7 @@ bool RefusedBySubstrate(const char* what, net::Refusal* out) {
     if (r.code == net::EndReason::None) return false;
     if (out) *out = r;
     UE_LOGW("session_manager: %s refused -- [%s] %s (%s)", what, net::Describe(r.code).id,
-            net::Describe(r.code).text, r.detail.c_str());
+            net::Describe(r.code).text, ue_wrap::log::Text(r.detail).c_str());
     coop::join_progress::RefuseJoin(r.code, r.detail);
     return true;
 }
@@ -260,7 +260,7 @@ bool JoinLobby(const std::string& masterUrl, const std::string& lobbyId,
         const PreflightVerdict verdict = VersionMismatchVerdict(hostGame, hostProto, hostGameBuild);
         if (verdict.code != net::EndReason::None) {
             UE_LOGW("session_manager: JOIN rejected -- [%s] %s (host game='%s' %s; ours %s %s)",
-                    net::Describe(verdict.code).id, verdict.text.c_str(), hostGame.c_str(),
+                    net::Describe(verdict.code).id, ue_wrap::log::Text(verdict.text).c_str(), ue_wrap::log::Text(hostGame).c_str(),
                     net::BuildTag(static_cast<uint32_t>(hostProto)).c_str(), coop::version::kGameTarget,
                     net::OurBuildTag().c_str());
             coop::join_progress::RefuseJoin(verdict.code, verdict.text);
@@ -269,14 +269,13 @@ bool JoinLobby(const std::string& masterUrl, const std::string& lobbyId,
         }
     }
     if (g_actionBusy.exchange(true)) { UE_LOGW("session_manager: action busy -- Join ignored"); return false; }
-    // Raise the browser-only loading state before the master round trip, so "Connecting to <name>"
-    // shows at once; on a master failure the worker Fails it (drops the cover, reopens the
-    // browser).
-    const std::string label = displayName.empty() ? std::string("the server") : displayName;
+    // Raise the join state before the master round trip, so the cover shows at once; on a master
+    // failure the worker Fails it (drops the cover, reopens the browser). A lobby with no name gives
+    // the cover no label.
     UE_LOGI("session_manager: JoinLobby '%s' -- connecting to lobby '%s'", lobbyId.c_str(),
-            label.c_str());
+            ue_wrap::log::Text(displayName).c_str());
     NoteAttempt(JoinRoute::BrowserRow, std::string());
-    coop::join_progress::BeginConnect(label, coop::join_progress::Stage::FindingHost);
+    coop::join_progress::BeginConnect(displayName, coop::join_progress::Stage::FindingHost);
     std::thread([masterUrl, lobbyId] {
         try {
             // Shutdown race: BeginConnect raised the cover before this worker spawned, so every
@@ -298,7 +297,7 @@ bool JoinLobby(const std::string& masterUrl, const std::string& lobbyId,
                 coop::join_progress::Fail(net::EndReason::ShuttingDown, "");
             }
         } catch (const std::exception& e) {
-            UE_LOGW("session_manager: JoinLobby worker exception: %s", e.what());
+            UE_LOGW("session_manager: JoinLobby worker exception: %s", ue_wrap::log::Text(e.what()).c_str());
             coop::join_progress::Fail(net::EndReason::JoinError, e.what());
         }
         g_actionBusy.store(false);
@@ -342,7 +341,7 @@ bool JoinByCode(const std::string& code, const std::string& password, net::Refus
     UE_LOGI("session_manager: JoinByCode -- asking the %s list", slots::LogName(master.url).c_str());
     NoteAttempt(JoinRoute::CodeScreen, std::string());
     CodeJoinGate().Arm();
-    coop::join_progress::BeginConnect("the server", coop::join_progress::Stage::FindingHost);
+    coop::join_progress::BeginConnect("", coop::join_progress::Stage::FindingHost);   // a code names no host
     // The code is copied into the worker's request and appears in no string it formats.
     std::thread([masterUrl = master.url, request = *sendable] {
         try {
@@ -371,7 +370,7 @@ bool JoinByCode(const std::string& code, const std::string& password, net::Refus
                 DialFromJoinInfo(info, TakeJoinPassword(), slots::OriginOf(masterUrl), "JoinByCode");
             }
         } catch (const std::exception& e) {
-            UE_LOGW("session_manager: JoinByCode worker exception: %s", e.what());
+            UE_LOGW("session_manager: JoinByCode worker exception: %s", ue_wrap::log::Text(e.what()).c_str());
             coop::join_progress::Fail(net::EndReason::JoinError, e.what());
         }
         g_actionBusy.store(false);

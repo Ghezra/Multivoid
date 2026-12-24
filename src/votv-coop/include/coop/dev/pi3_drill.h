@@ -1,20 +1,16 @@
 // coop/dev/pi3_drill.h -- [dev] the PI-3 drill: a creature or prop spawned at a still peer's puppet is not served as
 // this machine's player, and the machine-global verbs it would run (a save, a quit, a travel, a camera turn, a 2D
-// sound) are not reached. One arm per run, set on BOTH peers by pi3_drill (wisp_w, wisp_o, wisp_p, kelura, orborb,
-// orbbirth, grunt, control, client), which makes one peer the spawner and the other the still peer.
+// sound) are not reached. One arm per run, set on BOTH peers by pi3_drill (kelura, orborb, orbbirth, grunt,
+// control), which makes the host the spawner and the client the still peer.
 
-// The spawner walks away from the still peer's puppet with the bot director, turns its camera to it, waits for the
-// puppet to stand still, then spawns the site AT the puppet with the observer armed (pi3_observer.h) and judges the
-// observer's records against the arm's table once the arm's horizon has passed since the first contact. The still
-// peer arms the observer before the spawn and reports what it records. Every verb that would save, quit or travel the
-// machine is cancelled by the observer in every build. The `control` arm spawns at the spawner's OWN pawn (served, as
-// in single player); the `client` arm has the client spawn at the host's puppet, then at its own pawn (a reading).
-// The `orbbirth` arm has the host spawn an orb far from both peers and hold it: the client's mirror of it must not
-// end the client's game at its birth, and that verdict and DONE are the still peer's.
+// The spawner walks away from the still puppet with the bot director, turns its camera to it, waits for it to stand
+// still, spawns the site AT it with the observer armed (pi3_observer.h) and judges the records against the arm's table
+// once the arm's horizon has passed since the first contact; the still peer arms first and reports. Every verb that
+// would save, quit or travel is cancelled by the observer. `control` spawns at the spawner's OWN pawn (served);
+// `orbbirth`: the host holds an orb far from both, and the client's mirror of it must not end the client's game at its birth (its verdict and DONE).
 
-// Lines, all INFO: [PI-3] observer live / ARMED / STILL / seen / PASS / FAIL / BROKEN / VOID / ABANDONED /
-// MP-1 reading / DONE, and the orbbirth arm's SPAWNED / host stamp failed / HOLD lost. The drill runs once per
-// process. Game thread.
+// Lines: [PI-3] observer live / ARMED / STILL / seen / PASS / FAIL / BROKEN / VOID / ABANDONED / MP-1 reading / DONE,
+// orbbirth's SPAWNED / host stamp failed / HOLD lost. Game thread.
 
 #pragma once
 

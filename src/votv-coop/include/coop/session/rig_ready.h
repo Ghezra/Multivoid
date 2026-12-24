@@ -18,11 +18,23 @@
 
 #include "coop/dev/connwords_drill.h"
 #include "coop/dev/dependency_dump.h"
-#include "coop/dev/f1_search_drill.h"
-#include "coop/dev/f1_tour_drill.h"
 #include "coop/dev/hint_feed_drill.h"
+#include "coop/dev/join_cover_drill.h"
 #include "coop/dev/flashlight_setup.h"
 #include "coop/dev/join_minimized_drill.h"
+#include "coop/dev/language_drill.h"
+#include "coop/dev/join_resend_drill.h"
+#include "coop/dev/mod_settings_drill.h"
+#include "coop/dev/mute_drill.h"
+#include "coop/dev/radio_rule_drill.h"
+#include "coop/dev/netstats_drill.h"
+#include "coop/dev/voice_lines_drill.h"
+#include "coop/dev/voice_key_drill.h"
+#include "coop/dev/ping_drill.h"
+#include "coop/dev/ping_perf.h"
+#include "coop/dev/world_rules_drill.h"
+#include "coop/dev/world_cheats_drill.h"
+#include "coop/dev/content_button_drill.h"
 #include "coop/dev/offline_drill.h"
 #include "coop/dev/pause_players_drill.h"
 #include "coop/dev/ragdoll_body_drill.h"
@@ -33,23 +45,22 @@
 
 namespace coop::rig_ready {
 
-// Each milestone also reaches the dependency dump, the flashlight setup, the verdict self-test, the minimized-join drill, the ragdoll
-// body drill, the connection words drill (peer-world-ready), the solo tilde drill (solo-world), the offline drill (joined), the Players page drill (hosting, joined), the F1 tour (hosting, joined), the F1 search drill (hosting, joined, solo-world) and the hint feed drill (solo-world, hosting, joined),
-// called directly (test code), and then the milestone list.
+// Each milestone reaches the drills and probes Say calls directly below (test code), then the list.
 //
 // The milestone list (rig_ready.cpp). Thread: the caller's. Four milestones are said on the game thread (hosting,
 // world-ready, joined, peer-world-ready), and solo-world on the menu-autoload thread the timeline thread starts.
-// Order: the order added, after the ten test-code calls above. Add sites: the top of ui::imgui_overlay::Init, which
-// the boot sequence runs before the timeline thread and any session exist: the overlay's OnMilestone, which judges
-// its draw seams at the first of hosting, world-ready and solo-world and touches only atomics, so a call off the game
-// thread is safe; then ui::pause_players::Install (harness boot), whose OnMilestone acts on hosting and joined only. Every Say
-// comes after those, so no replay is owed.
+// Order: the order added, after the test-code calls above. Add sites, all but the last in the boot sequence before the
+// timeline thread and any session exist: coop::mods_drill and then coop::mods_notice, which tells the player of the other mods;
+// coop::dev::presented_frame at its first ask, which judges the present hook at the first of hosting, world-ready and
+// solo-world with the window not minimized, reading only atomics and the window's state, so a call off the game thread
+// is safe; ui::pause_players::Install, whose OnMilestone acts on hosting and joined only, as do the first two; then
+// coop::plate_right::Install and coop::cheats::world_cheats::Install, both on joined only. The save tests
+// (harness/autotest/autotest_saveui) add theirs last, on the timeline thread before the client's queued dial runs.
+// Every Say comes after those, so no replay is owed.
 extern subscription::SubscriberList<const char*> milestones;
 
 inline void Say(const char* milestone) {
     UE_LOGI("rig: READY %s", milestone);
-    coop::dev::f1_tour_drill::OnMilestone(milestone);
-    coop::dev::f1_search_drill::OnMilestone(milestone);
     coop::dev::dependency_dump::OnMilestone(milestone);
     coop::dev::flashlight_setup::OnMilestone(milestone);
     coop::dev::rig_verdict_selftest::OnMilestone(milestone);
@@ -59,13 +70,25 @@ inline void Say(const char* milestone) {
     coop::dev::connwords_drill::OnMilestone(milestone);
     coop::dev::offline_drill::OnMilestone(milestone);
     coop::dev::pause_players_drill::OnMilestone(milestone);
+    coop::dev::mod_settings_drill::OnMilestone(milestone);
     coop::dev::hint_feed_drill::OnMilestone(milestone);
+    coop::dev::netstats_drill::OnMilestone(milestone);
+    coop::dev::voice_lines_drill::OnMilestone(milestone);
+    coop::dev::world_rules_drill::OnMilestone(milestone);
+    coop::dev::join_cover_drill::OnMilestone(milestone);
+    coop::dev::join_resend_drill::OnMilestone(milestone);
+    coop::dev::ping_drill::OnMilestone(milestone);
+    coop::dev::ping_perf::OnMilestone(milestone);
+    coop::dev::content_button_drill::OnMilestone(milestone);
+    coop::dev::voice_key_drill::OnMilestone(milestone);
+    coop::dev::mute_drill::OnMilestone(milestone);
+    coop::dev::radio_rule_drill::OnMilestone(milestone);
+    coop::dev::language_drill::OnMilestone(milestone);
+    coop::dev::world_cheats_drill::OnMilestone(milestone);
     milestones.Call(milestone);
 }
 inline void Say(const char* milestone, int slot) {
     UE_LOGI("rig: READY %s slot=%d", milestone, slot);
-    coop::dev::f1_tour_drill::OnMilestone(milestone);
-    coop::dev::f1_search_drill::OnMilestone(milestone);
     coop::dev::dependency_dump::OnMilestone(milestone);
     coop::dev::flashlight_setup::OnMilestone(milestone);
     coop::dev::rig_verdict_selftest::OnMilestone(milestone);
@@ -75,7 +98,21 @@ inline void Say(const char* milestone, int slot) {
     coop::dev::connwords_drill::OnMilestone(milestone);
     coop::dev::offline_drill::OnMilestone(milestone);
     coop::dev::pause_players_drill::OnMilestone(milestone);
+    coop::dev::mod_settings_drill::OnMilestone(milestone);
     coop::dev::hint_feed_drill::OnMilestone(milestone);
+    coop::dev::netstats_drill::OnMilestone(milestone);
+    coop::dev::voice_lines_drill::OnMilestone(milestone);
+    coop::dev::world_rules_drill::OnMilestone(milestone);
+    coop::dev::join_cover_drill::OnMilestone(milestone);
+    coop::dev::join_resend_drill::OnMilestone(milestone);
+    coop::dev::ping_drill::OnMilestone(milestone);
+    coop::dev::ping_perf::OnMilestone(milestone);
+    coop::dev::content_button_drill::OnMilestone(milestone);
+    coop::dev::voice_key_drill::OnMilestone(milestone);
+    coop::dev::mute_drill::OnMilestone(milestone);
+    coop::dev::radio_rule_drill::OnMilestone(milestone);
+    coop::dev::language_drill::OnMilestone(milestone);
+    coop::dev::world_cheats_drill::OnMilestone(milestone);
     milestones.Call(milestone);
 }
 

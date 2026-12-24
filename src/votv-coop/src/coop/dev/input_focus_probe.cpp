@@ -1,17 +1,18 @@
 // coop/dev/input_focus_probe.cpp -- DIAGNOSTIC (VOTVCOOP_INPUT_PROBE=1).
 //
-// Three questions about input ownership that only a running game can settle, logged side by
+// Two questions about input ownership that only a running game can settle, logged side by
 // side so one never stands in for another: M1, whether a reflected
 // `UWidget::HasKeyboardFocus()` reports Slate keyboard focus on VOTV's editable widgets; M1b,
-// the cheaper `mainPlayer.activeInterface` secondary; M5, whether the camera spins while one
-// of our surfaces is up. Each is commented at its own site below.
+// the cheaper `mainPlayer.activeInterface` secondary. Each is commented at its own site below.
 //
 // Everything here is read-only and env-gated; nothing is installed when the env is absent.
 
 #include "coop/dev/input_focus_probe.h"
+#include "coop/dev/presented_frame.h"
 
 #include <windows.h>
 
+#include <atomic>
 #include <cstdint>
 #include <string>
 
@@ -47,7 +48,6 @@ bool  g_classesResolved = false;
 
 // mainPlayer.activeInterface, resolved by name.
 int32_t g_activeInterfaceOff = -2;
-int32_t g_controlRotationOff = -2;
 
 bool Armed() {
     if (!g_checked) {
@@ -231,29 +231,11 @@ void Sample() {
     std::wstring ifaceName = L"-";
     if (activeIface) ifaceName = R::ClassNameOf(activeIface);
 
-    // M5: control rotation yaw. VOTV calls SetCursorPos ~120x/s and our SetCursorPosDetour no-ops
-    // all of them while capture is active; if mouselook is poll-based (GetCursorPos minus centre)
-    // rather than raw-input, suppressing the recentre feeds the same delta every tick forever. A
-    // poll-based mouselook fed a frozen off-centre pointer drifts monotonically, so the yaw is
-    // logged and a spin is visible rather than inferred; a stationary camera holds one value.
-    float yaw = 0.f, pitch = 0.f;
-    void* pc = R::FindObjectByClass(L"PlayerController");
-    if (pc) {
-        if (g_controlRotationOff == -2)
-            g_controlRotationOff = R::FindPropertyOffset(R::ClassOf(pc), L"ControlRotation");
-        if (g_controlRotationOff >= 0) {
-            const float* rot = reinterpret_cast<const float*>(
-                reinterpret_cast<uint8_t*>(pc) + g_controlRotationOff);
-            pitch = rot[0];
-            yaw = rot[1];
-        }
-    }
-
     UE_LOGI("input_probe: editable ofClass=%d instances=%d focused=%d focusedName=%s outer=%s | "
-            "activeInterface=%p (%s) hasFocusedDesc=%d | ctrlRot pitch=%.2f yaw=%.2f",
+            "activeInterface=%p (%s) hasFocusedDesc=%d",
             total, live, focused, Narrow(focusedName).c_str(), Narrow(focusedOuter).c_str(),
             activeIface, Narrow(ifaceName).c_str(),
-            (int)ifaceHasFocusedDesc, pitch, yaw);
+            (int)ifaceHasFocusedDesc);
 
     FocusRoundTrip();
 }
@@ -262,6 +244,10 @@ void Sample() {
 
 bool IsArmed() { return Armed(); }
 
+void OnBoot() {
+    if (Armed()) coop::dev::presented_frame::Need("input_focus_probe");
+}
+
 void NoteFrame() {
     if (!Armed()) return;
     static ULONGLONG sNext = 0;
@@ -269,6 +255,34 @@ void NoteFrame() {
     if (now < sNext) return;
     sNext = now + 1000;
     ue_wrap::game_thread::Post([] { Sample(); });
+}
+
+void NoteWndProcThread() {
+    static std::atomic<bool> sLogged{false};
+    if (sLogged.load(std::memory_order_relaxed)) return;
+    // IsGameThread() is false both on a worker and before the ProcessEvent detour has run (the id is 0
+    // then), and the first window messages arrive during bring-up. So wait for a definitive answer, one
+    // of the two predicates true, and only then latch.
+    const bool yes = ue_wrap::game_thread::IsGameThread();
+    const bool no  = ue_wrap::game_thread::IsDefinitelyOffGameThread();
+    if (!yes && !no) return;  // id not known yet; ask again on the next message
+    sLogged.store(true, std::memory_order_relaxed);
+    UE_LOGI("gate3: game window proc thread=%lu isGameThread=%d definitelyOff=%d",
+            ::GetCurrentThreadId(), (int)yes, (int)no);
+}
+
+void NoteKeyMsg(unsigned msg, uintptr_t wParam, const char* verdict, KeyGates gates) {
+    if (!Armed()) return;
+    // The window filter passes every message it lets by; only key messages are the subject here.
+    if (msg != WM_KEYDOWN && msg != WM_KEYUP && msg != WM_CHAR &&
+        msg != WM_SYSKEYDOWN && msg != WM_SYSKEYUP) return;
+    const char* kind = msg == WM_KEYDOWN ? "KEYDOWN" : msg == WM_KEYUP ? "KEYUP"
+                     : msg == WM_CHAR ? "CHAR" : msg == WM_SYSKEYDOWN ? "SYSKEYDOWN"
+                     : "SYSKEYUP";
+    UE_LOGI("key_probe: %s wParam=0x%02X ('%c') -> %s  [chat=%d pause=%d]",
+            kind, (unsigned)wParam,
+            (wParam >= 32 && wParam < 127) ? (char)wParam : '.', verdict,
+            (int)gates.chat, (int)gates.pause);
 }
 
 }  // namespace coop::dev::input_focus_probe

@@ -3,19 +3,21 @@
 // bar (ui/host_bar). It runs from a POST observer on the menu's Tick (self is the menu), with property offsets for the field
 // reads and the pause flag to target the main menu. The button is built by the engine wrapper's canvas inject; this file owns
 // the feature: which menu, where, and what a click does. The menu tick also drives the native sub-screens, the version label
-// and the thanks roll.
+// and the thanks roll. The row multiplayer_menu_off hides the Join a game line and nothing else.
 
 #include "ui/multiplayer_menu.h"
 
 #include "coop/config/config.h"
 #include "coop/game_build/game_build.h"
-#include "coop/net/master_slots.h"      // Reason -- the line shown while the chosen slot is off with the switch
+#include "coop/net/master_slots.h"      // Reason -- the version line says when online services are off
 #include "coop/session/join_progress.h"
 #include "coop/session/session_manager.h"  // LatestVersionLine, DisplayVersion
 #include "coop/text/utf8_codec.h"
 #include "coop/thanks/thanks_list.h"
 #include "l10n/l10n.h"
 #include "coop/dev/browser_state_drill.h"
+#include "coop/dev/mod_settings_drill.h"
+#include "coop/dev/menu_key_drill.h"
 #include "coop/dev/multiplayer_click_drill.h"
 #include "ui/server_browser_surface.h"  // WHICH browser this session uses
 #include "ui/native_screen.h"   // Begin/EndMenuTick -- one index read per menu tick
@@ -26,6 +28,7 @@
 #include "ui/server_browser_native.h"
 #include "ui/thanks_roll.h"
 #include "ue_wrap/engine/engine.h"
+#include "ue_wrap/engine/umg_build.h"      // ChildAt: the button's text block
 #include "ue_wrap/engine/widget_state.h"   // the button's live visibility, for the browser-state drill
 #include "ue_wrap/engine/widget_click.h"
 #include "ue_wrap/core/cached_obj_ref.h"
@@ -46,6 +49,7 @@
 namespace coop::multiplayer_menu {
 
 subscription::SubscriberList<void*> pauseFrame{"multiplayer_menu pause frame"};
+subscription::SubscriberList<void*> mainFrame{"multiplayer_menu main frame"};
 
 namespace R = ue_wrap::reflection;
 namespace GT = ue_wrap::game_thread;
@@ -70,12 +74,15 @@ struct MenuButton {
     ue_wrap::CachedObjRef ref;
     void* builtIn = nullptr;        // the menu instance it was built in, bound or not (compared, never deref'd)
     void* boundIn = nullptr;        // the menu instance it is in place AND bound in (compared, never deref'd)
-    bool  inputBlocked = false;     // edge-tracking: is it currently HitTestInvisible?
+    uint8_t shown = 0;              // edge-tracking, the ESlateVisibility last applied: 0 Visible, 1 Collapsed, 3 HitTestInvisible
     bool Placed(void* menu) const { return menu == boundIn && ref.Alive(); }
-    void Forget() { ref.Reset(); builtIn = boundIn = nullptr; inputBlocked = false; }
+    void Forget() { ref.Reset(); builtIn = boundIn = nullptr; shown = 0; }
 };
 MenuButton g_join;                  // "Join a game": opens the browser
 uint64_t g_lastInjectMs = 0;            // throttle inject attempts on failure / self-heal
+bool g_lineHidden = false;              // multiplayer_menu_off, as the row last told it (game thread)
+void* g_passMenu = nullptr;             // the main menu the line's pass last ran on (compared, never deref'd)
+uint32_t g_passes = 0;                  // the main-menu ticks that have run that pass
 
 // The native version label, game thread only: a text block injected as a sibling of the game's
 // own version label, so the coop line sits among the game's build labels and shows and hides
@@ -85,14 +92,7 @@ void* g_versionMenu = nullptr;          // the menu instance we injected it into
 // The label's normal colour, white as the game's own build labels beside it; amber while an update
 // is available.
 constexpr ue_wrap::FLinearColor kVersionWhite{1.f, 1.f, 1.f, 1.f};
-// The second line, shown while online services are off: a text block injected the same way, only once there is
-// something to say, then edge-applied (its text and its visibility change only when the switch does).
-ue_wrap::CachedObjRef g_offText;
-void* g_offMenu = nullptr;              // the menu instance it was injected into
-void* g_offFailedMenu = nullptr;        // the menu instance whose inject failed: not tried again until the menu is another
-bool g_offShown = false;                // true while the block carries the line, false while it is empty and collapsed
-constexpr ue_wrap::FLinearColor kOffDim{0.6f, 0.6f, 0.6f, 1.f};
-std::string g_versionLastLine;          // last string pushed to the block (edge-apply SetText)
+std::string g_versionLastLine;         // last string pushed to the block (edge-apply SetText)
 bool g_versionLastOutdated = false;     // last colour state pushed (edge-apply SetColor)
 uint64_t g_lastMainTickMs = 0;          // the main-menu tick timestamp
 // The client loading state: the menu instance and the hidden state last applied for a join in
@@ -114,6 +114,13 @@ void OnJoinClicked(void* /*button*/, void* /*params*/) {
     if (ui::server_browser_surface::IsOpen() || coop::join_progress::Active()) return;
     UE_LOGI("multiplayer_menu: Join a game clicked -> opening server browser");
     ui::server_browser_surface::Open();
+}
+
+// The row's subscriber, and its first read. A line turned back on is put in at the next menu tick, so the throttle is reset.
+void OnLineRow() {
+    g_lineHidden = coop::config::ResolveFlag(::coop::config_registry::rows::multiplayer_menu_off);
+    g_lastInjectMs = 0;
+    UE_LOGI("multiplayer_menu: the Join a game line is %s", g_lineHidden ? "hidden (multiplayer_menu_off)" : "shown");
 }
 
 // Inject one button into the menu's NEW GAME list at `index` (0 is above NEW GAME). Idempotent per instance; true if it is in
@@ -140,31 +147,42 @@ bool InjectOne(void* menu, void* buttonStart, int index, MenuButton& b, const ch
         return false;
     }
     E::SetWidgetVisibility(btn, 0);  // 0=Visible: the button is whole now (undoes a collapse of a failed try)
-    b.inputBlocked = false;
+    b.shown = 0;
     b.boundIn = menu;
     UE_LOGI("multiplayer_menu: '%s' button injected into menu=%p (button=%p)", label, menu, btn);
     return true;
 }
 
-// Inject Join a game at the top, above NEW GAME; it heals alone. Game thread only.
+const char* JoinWords() { return l10n::T("Join a game"); }
+
+// Inject Join a game at the top, above NEW GAME; it heals alone. A hidden line is not built, and that is its place as wanted.
+// Game thread only.
 bool DoInject(void* menu) {
+    if (g_lineHidden) return true;
     void* buttonStart = ReadPtr(menu, g_buttonStartOff);
     if (!buttonStart) return false;  // menu not fully constructed yet
-    return InjectOne(menu, buttonStart, 0, g_join, l10n::T("Join a game"), &OnJoinClicked,
-                     coop::dev::multiplayer_click_drill::BindOff());
+    return InjectOne(menu, buttonStart, 0, g_join, JoinWords(), &OnJoinClicked, coop::dev::multiplayer_click_drill::BindOff());
 }
 
 // The current version line: the verdict if the check landed, else the plain identity, so the
-// label is never empty. `outdated` selects the amber tint. Game thread.
+// label is never empty. With online services off no check runs, and the line says so, unless an
+// earlier check had already found a newer build. `outdated` selects the amber tint. Game thread.
 std::string VersionLine(bool* outdated) {
-    std::string line = coop::session_manager::LatestVersionLine(outdated);
-    if (line.empty()) {
-        if (outdated) *outdated = false;
+    bool newer = false;
+    std::string line = coop::session_manager::LatestVersionLine(&newer);
+    // Asked of the chosen server list: a Custom one is still asked for its latest build.
+    if (!newer && coop::net::master_slots::Reason(coop::net::master_slots::SelectedIndex()) ==
+                      coop::net::master_slots::OffReason::OnlineServicesOff) {
+        char unchecked[256];
+        l10n::Fmt(unchecked, sizeof(unchecked), l10n::T("%s, updates not checked"),
+                  coop::session_manager::DisplayVersion().c_str());
+        line = unchecked;
+    } else if (line.empty()) {
         // The plain identity: the display version composite.
         line = coop::session_manager::DisplayVersion();
     }
     // A game this Multivoid was not made for is the label's attention too, beside an outdated build.
-    if (outdated && coop::game_build::Running().kind != coop::game_build::Kind::Target) *outdated = true;
+    if (outdated) *outdated = newer || coop::game_build::Running().kind != coop::game_build::Kind::Target;
     return line;
 }
 
@@ -215,52 +233,12 @@ void UpdateVersionLabel(void* menu) {
     }
 }
 
-std::string OfflineLine() { return l10n::T("Update check off (Settings > Multiplayer: General > Online services)"); }
-
-// The update-check-off line while online services are off; empty, and collapsed, while they are on. The inject API puts a
-// block at the top of the label rows, so it sits above the version label, not under it. Game thread only.
-void UpdateOfflineLabel(void* menu) {
-    if (g_txtVersionOff < 0) return;
-    // Only when no update check would run: a Custom master chosen is still asked for its latest build.
-    const bool off = coop::net::master_slots::Reason(coop::net::master_slots::SelectedIndex()) ==
-                     coop::net::master_slots::OffReason::OnlineServicesOff;
-    if (menu != g_offMenu || !g_offText.Alive()) {
-        if (!off) return;   // nothing to say: nothing is injected
-        if (menu == g_offFailedMenu) return;   // this instance's inject failed once: not retried every tick
-        void* txtVersion = ReadPtr(menu, g_txtVersionOff);
-        if (!txtVersion || !R::IsLive(txtVersion)) return;
-        g_offText.Reset();
-        const std::string line = OfflineLine();
-        const std::wstring wline = coop::text::FromUtf8Lossy(line.c_str(), line.size());
-        void* block = nullptr;
-        if (E::InjectTextRowAbove(txtVersion, wline.c_str(), &block, /*outColor=*/nullptr)) {
-            g_offText.Set(block);
-            g_offMenu = menu;
-            g_offShown = true;
-            // The colour that must be a dispatch: the block is already attached to Slate.
-            E::SetTextBlockColorDispatch(block, kOffDim);
-            UE_LOGI("multiplayer_menu: update-check-off line injected (text=%p) above txt_version=%p", block, txtVersion);
-        } else {
-            g_offFailedMenu = menu;
-            UE_LOGW("multiplayer_menu: update-check-off line could not be injected above txt_version=%p", txtVersion);
-        }
-        return;
-    }
-    if (off == g_offShown) return;
-    const std::string line = off ? OfflineLine() : std::string();
-    const std::wstring wline = coop::text::FromUtf8Lossy(line.c_str(), line.size());
-    E::SetWidgetText(g_offText.Raw(), wline.c_str());
-    E::SetWidgetVisibility(g_offText.Raw(), off ? 0 : 1);   // collapsed: an empty text block still holds a line's height
-    g_offShown = off;
-}
-
 // The POST observer on the menu's Tick; self is the menu, with no scan. Game thread.
 void OnMenuTickPost(void* self, void* /*function*/, void* /*params*/) {
     if (!self) return;
     // Main menu only: the pause menu shares the class but has no NEW GAME button to sit above.
-    // While the pause menu is up, the freshness-stamped signal the render-thread HUD reads is
-    // published, so the passive overlay is not drawn on top of the modal menu, and nothing below
-    // applies.
+    // While the pause menu is up, the freshness-stamped signal (ui/pause_menu_state) is published, so
+    // nothing of ours stands over the modal menu, and nothing below applies.
     if (ue_wrap::ui_menu::IsPauseInstance(self)) {
         ui::pause_menu_state::NotePauseMenuTick();
         pauseFrame.Call(self);
@@ -272,13 +250,12 @@ void OnMenuTickPost(void* self, void* /*function*/, void* /*params*/) {
     // local identity until a check has landed. Inject and drive the version label, a child of the
     // menu, so it shows and hides with it.
     UpdateVersionLabel(self);
-    UpdateOfflineLabel(self);
     // The thanks roll joins the same rows container as its last row, under the game's own lines;
     // the game's label is its anchor.
     ui::thanks_roll::OnMenuTick(self, ReadPtr(self, g_txtVersionOff));
 
     // The client loading state: while a join is in progress the whole menu widget is hidden, so
-    // only the 3D background remains for the connecting screen to draw over, and restored when
+    // only the 3D background remains under the join's cover, and restored when
     // the join completes or cancels. The hide is visual and functional: opacity 0 plus
     // hit-test-invisible, so the player cannot trigger options they cannot see, while the widget
     // keeps ticking so this observer can restore it. Edge-applied.
@@ -298,13 +275,11 @@ void OnMenuTickPost(void* self, void* /*function*/, void* /*params*/) {
 
     // Drive the native server browser from this observer rather than a second one on the same
     // UFunction: one owner of the menu tick. The switcher index is read once, before any screen:
-    // all four compare the switcher's active index against their own, and asking the engine per
-    // screen is four dispatches and four frame allocations per menu frame for one answer.
+    // each compares the switcher's active index against their own, and asking the engine per
+    // screen is a dispatch and a frame allocation each, per menu frame, for one answer.
     ui::native_screen::BeginMenuTick(ReadPtr(self, g_switcherOff));
     ui::server_browser_native::OnMenuTick(self, ReadPtr(self, g_switcherOff));
     ui::server_browser_surface::OnMenuTick();   // the dev autoopen, which opens through the door
-    // The host session window, a sibling in the same switcher, opened from the host bar; the same observer for the same reason.
-    ui::host_session_settings::OnMenuTick(self, ReadPtr(self, g_switcherOff));
     // The two small input windows (the address and the name typed in their own sub-windows, the
     // game's Language-window shape); the same observer. They build unconditionally and are only
     // shown by the browser's action grid.
@@ -314,7 +289,7 @@ void OnMenuTickPost(void* self, void* /*function*/, void* /*params*/) {
     // Inject once per menu instance, self-healing if the game tore a button out, throttled to
     // one attempt a second so a persistent failure never hammers the spawn. The menu's Start game screen is adopted here
     // too: it is built with the menu, before any hook, so no event of its own announces it (the host bar's install).
-    if (!g_join.Placed(self) || !ui::host_bar::Placed(self)) {
+    if ((!g_lineHidden && !g_join.Placed(self)) || !ui::host_bar::Placed(self)) {
         const uint64_t now = ::GetTickCount64();
         if (now - g_lastInjectMs >= 1000) {
             g_lastInjectMs = now;
@@ -322,11 +297,17 @@ void OnMenuTickPost(void* self, void* /*function*/, void* /*params*/) {
             ui::host_bar::Install(self);
         }
     }
+    g_passMenu = self;
+    ++g_passes;
+
+    // A menu re-made while the line is hidden gets no button of ours: the old menu's is let go, so nothing answers for it.
+    if (g_lineHidden && g_join.builtIn && g_join.builtIn != self) {
+        if (void* old = g_join.ref.Get()) ue_wrap::widget_click::UnbindClicked(old);
+        g_join.Forget();
+    }
 
     // While the server browser is open, our buttons are made hit-test-invisible, and restored to visible the moment it
-    // closes (edge-applied). The reason once written here, that the overlay's input hook swallowed the mouse release
-    // while the browser was up and left a clicked button stuck down, no longer holds: the hook has no browser branch.
-    // Whether the block is still needed is unmeasured: the browser-state drill's `block` leg proves the block works,
+    // closes (edge-applied). Whether the block is still needed is unmeasured: the browser-state drill's `block` leg proves the block works,
     // and only a click on a button under the open browser, with the block off, decides whether it is still wanted.
     {
         // Dev red arm of the browser-state drill (a probe, exempt from RULE 2): it never blocks, as the native browser
@@ -334,15 +315,20 @@ void OnMenuTickPost(void* self, void* /*function*/, void* /*params*/) {
         const bool block = !coop::dev::browser_state_drill::Disabled(coop::dev::browser_state_drill::Fix::Block) &&
                            ui::server_browser_surface::IsOpen();
         void* btn = (self == g_join.boundIn) ? g_join.ref.Get() : nullptr;   // a collapsed unbound button is left alone
-        if (btn && block != g_join.inputBlocked) {
-            E::SetWidgetVisibility(btn, block ? 3 : 0);  // 3=HitTestInvisible, 0=Visible
-            g_join.inputBlocked = block;
+        // The row's hide goes through the same edge, so a line already in the menu collapses, and comes back, at once.
+        const uint8_t want = g_lineHidden ? 1 : block ? 3 : 0;   // 1=Collapsed, 3=HitTestInvisible, 0=Visible
+        if (btn && want != g_join.shown) {
+            E::SetWidgetVisibility(btn, want);
+            g_join.shown = want;
         }
     }
 
     // The dev drill that clicks the Join button by posted messages; off unless its row is set.
-    coop::dev::multiplayer_click_drill::Tick(self == g_join.boundIn ? g_join.ref.Get() : nullptr);
+    coop::dev::multiplayer_click_drill::Tick(!g_lineHidden && self == g_join.boundIn ? g_join.ref.Get() : nullptr);
+    // The dev drill of F1 in the main menu, which runs with the line shown or hidden; off unless its row is set.
+    coop::dev::menu_key_drill::Tick(self);
 
+    mainFrame.Call(self);
 }
 
 // The menu class is loaded, and again each time it is listed anew (class_ready): reads its members and registers the Tick
@@ -394,25 +380,29 @@ void OnMenuGone(void*) {
     g_tickFn = nullptr;
     g_buttonStartOff = g_txtVersionOff = g_switcherOff = -1;
     g_join.Forget();
+    g_passMenu = nullptr;
     ui::host_bar::Forget();
-    ui::host_session_settings::OnMenuGone();
 }
 
 }  // namespace
 
 void Init() {
-    // The opt-out kill switch: on by default, since this is a shipping feature and not gated by
-    // the dev master switch.
-    if (coop::config::ResolveFlag(::coop::config_registry::rows::multiplayer_menu_off)) {
-        UE_LOGI("multiplayer_menu: disabled via [coop] multiplayer_menu_off=1");
+    // The menuline drill's red (a probe, exempt from RULE 2): the old return at boot while the row hides the line.
+    if (coop::dev::mod_settings_drill::OldBootReturn() &&
+        coop::config::ResolveFlag(::coop::config_registry::rows::multiplayer_menu_off)) {
+        UE_LOGW("multiplayer_menu: the boot return is on (mod_settings_drill_red=menuline) -- nothing installed");
         return;
     }
     // The thanks list the menu rolls: the embedded copy or the cached one, read once here.
     coop::thanks_list::Init();
+    ui::host_session_settings::Init();
     // The menu class may not be loaded the instant Init runs at boot, and how long the game takes to show its menu is not
     // ours to bound: class_ready installs when it is loaded (at once when it already is), on the game thread, and again for
     // each listing of the class after it.
     GT::Post([] {
+        // Subscribed before the first read, as the config asks; a later set arrives on the game thread.
+        coop::config::Subscribe(::coop::config_registry::rows::multiplayer_menu_off, &OnLineRow);
+        OnLineRow();
         static const wchar_t* const kNames[] = {prof::name::UiMenuClass};
         g_group = ue_wrap::class_ready::Watch(kNames, 1, &OnMenuReady, &OnMenuGone, nullptr);
         if (!g_group)
@@ -427,15 +417,37 @@ void ForceInjectNow() {
     if (!ue_wrap::class_ready::IsReady(g_group)) { UE_LOGW("multiplayer_menu: ForceInjectNow -- the ui_menu_C group is not ready"); return; }
     void* menu = ue_wrap::ui_menu::GamemodeMenu();  // in the menu level the gamemode's field holds the main menu
     if (!menu) { UE_LOGW("multiplayer_menu: ForceInjectNow -- no live ui_menu_C"); return; }
-    UE_LOGW("multiplayer_menu: ForceInjectNow on menu=%p -> %s", menu, DoInject(menu) ? "injected" : "FAILED");
+    UE_LOGW("multiplayer_menu: ForceInjectNow on menu=%p -> %s", menu,
+            g_lineHidden ? "line hidden" : DoInject(menu) ? "injected" : "FAILED");
     ui::host_bar::Install(menu);
+    g_passMenu = menu;
+}
+
+// The version line is composed each menu tick and follows by itself; the button's words are made once per menu.
+void OnLanguageChanged() {
+    void* const btn = g_join.ref.Get();
+    if (void* const text = btn ? ue_wrap::umg::ChildAt(btn, 0) : nullptr)
+        E::SetWidgetText(text, coop::text::FromUtf8Lossy(JoinWords()).c_str());
 }
 
 bool IsInjectedInto(void* menu) {
-    return menu && g_join.Placed(menu);
+    if (!menu) return false;
+    return g_lineHidden ? menu == g_passMenu : g_join.Placed(menu);
 }
 
-bool IsButtonInputBlocked() { return g_join.inputBlocked; }
+bool IsLineHidden() { return g_lineHidden; }
+
+uint32_t MenuPasses() { return g_passes; }
+
+std::optional<uint8_t> VersionLabelVisibility() {
+    void* label = g_versionText.Get();
+    return label ? ue_wrap::umg::WidgetVisibility(label) : std::nullopt;
+}
+
+void* JoinButton() { return g_join.ref.Get(); }
+void* VersionLabel() { return g_versionText.Get(); }
+
+bool IsButtonInputBlocked() { return g_join.shown == 3; }
 
 std::optional<uint8_t> ButtonVisibility() {
     void* btn = g_join.ref.Get();

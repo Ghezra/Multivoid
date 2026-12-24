@@ -19,6 +19,7 @@
 #include "coop/net/session_serial.h"
 #include "session_bulk.h"                // co-located: the bulk hub Start builds and Stop parks
 #include "coop/text/case_fold.h"
+#include "coop/text/drawn_set.h"
 #include "coop/text/name_filter.h"
 #include "coop/text/repertoire.h"
 #include "coop/text/utf8_codec.h"
@@ -35,6 +36,7 @@
 
 #include <chrono>
 #include <random>
+#include <string>
 #include <thread>
 
 namespace coop::net {
@@ -125,7 +127,7 @@ bool Session::Start(const Config& cfg, const NetHooks& hooks, Refusal* why) {
         refusal.code != EndReason::None) {
         UE_LOGW("net: refusing to start -- [%s] %s%s%s", Describe(refusal.code).id,
                 Describe(refusal.code).text, refusal.detail.empty() ? "" : " -- ",
-                refusal.detail.c_str());
+                refusal.detail.empty() ? "" : ue_wrap::log::Text(refusal.detail).c_str());
         if (why) *why = refusal;
         return false;
     }
@@ -229,16 +231,20 @@ bool Session::Start(const Config& cfg, const NetHooks& hooks, Refusal* why) {
 
     // The repertoire table's self-test: the table is generated, and a generated table is a claim
     // about a build step nobody watches. It asserts the shape the binary search needs (sorted,
-    // disjoint) and the membership facts the fold depends on.
+    // disjoint) and the membership facts its readers depend on.
     static const bool kRepertoireOk = coop::text::RunRepertoireSelftest();
     (void)kRepertoireOk;
+
+    // The set the game's fonts draw in a name, generated too: the arbiter folds names against it.
+    static const bool kDrawnSetOk = coop::text::RunDrawnSetSelftest();
+    (void)kDrawnSetOk;
 
     // The name filter's self-test beside the table it reads: a wrong verdict here is a nickname
     // that splits a log line, which no drill sees.
     static const bool kNameFilterOk = coop::text::RunNameFilterSelftest();
     (void)kNameFilterOk;
 
-    // The case table beside it, generated in the same run. Its rows are positive: a generated table
+    // The case table beside it, generated too. Its rows are positive: a generated table
     // that arrives empty folds nothing, and "no two names collided" is also what a healthy lobby
     // looks like, so there is no negative symptom to grep for.
     static const bool kCaseFoldOk = coop::text::RunCaseFoldSelftest();
@@ -274,7 +280,7 @@ bool Session::Start(const Config& cfg, const NetHooks& hooks, Refusal* why) {
     // receive, the relay, the lanes, the epoch latch and the inbox drain operate on connection
     // handles regardless of how they were established.
     const bool ok = (cfg_.topology == Topology::P2P) ? StartP2P(icePolicy.relayOnly)
-                                                     : StartLanDirect();
+                                                     : StartLanDirect(why);
     if (!ok) {
         g_session.store(nullptr, std::memory_order_release);
         return false;
@@ -299,7 +305,7 @@ bool Session::Start(const Config& cfg, const NetHooks& hooks, Refusal* why) {
 
 // The direct IP transport: the host binds a UDP listen socket on the configured port, the
 // client dials the peer address. False on failure; Start clears the published session.
-bool Session::StartLanDirect() {
+bool Session::StartLanDirect(Refusal* why) {
     auto* sockets = SteamNetworkingSockets();
     if (cfg_.role == Role::Host) {
         SteamNetworkingIPAddr addr{};
@@ -308,6 +314,8 @@ bool Session::StartLanDirect() {
         const HSteamListenSocket hListen = sockets->CreateListenSocketIP(addr, 0, nullptr);
         if (hListen == k_HSteamListenSocket_Invalid) {
             UE_LOGE("net: CreateListenSocketIP(port=%u) failed", cfg_.port);
+            // A port Windows will not open, a range it has reserved among them: the player is told which port.
+            if (why) why->detail = "UDP port " + std::to_string(cfg_.port) + " could not be opened";
             return false;
         }
         hListen_.store(hListen);
@@ -501,16 +509,16 @@ void Session::SetStopListener(void (*onStopped)()) {
         UE_LOGE("session: a second stop listener was refused -- one owner");
 }
 
-void Session::Stop() {
+void Session::Stop(EndReason hostCode) {
     std::lock_guard<std::mutex> lifecycle(lifecycleMutex_);
-    DoStop_();
+    DoStop_(hostCode);
 }
 
 // The stop body. The caller guarantees exclusive access to running_: Stop() via the lifecycle mutex,
 // ~Session via process-exit quiescence (the slot is cleared first, so no Start or Stop runs
 // concurrently). The destructor cannot take the mutex -- blocking there on a lock a dying thread may
 // still hold would hang the DLL unload -- so the body lives here, reachable both ways.
-void Session::DoStop_() {
+void Session::DoStop_(EndReason hostCode) {
     // Exclusive access to running_ (above). Bump the count BEFORE clearing running_, so a lock-free
     // reader (net_pump::EndOwed) that sees running()==false also sees the new StopCount -- an end in
     // flight is visible from its first instruction, never "stopped, old count" (which would let a start
@@ -582,9 +590,8 @@ void Session::DoStop_() {
                 // The code names who stopped: a host ending the session, or a client leaving
                 // it (the leaver never sees its own code; the host logs it).
                 sockets->CloseConnection(hConn,
-                                         ToTransportEnd(cfg_.role == Role::Host
-                                                            ? EndReason::HostStopped
-                                                            : EndReason::LeftSession),
+                                         ToTransportEnd(cfg_.role == Role::Host ? hostCode
+                                                                                : EndReason::LeftSession),
                                          "session stop", true);
             }
         }
@@ -631,9 +638,9 @@ void Session::DoStop_() {
     state_.store(ConnState::Disconnected);
     linkStage_.store(static_cast<uint8_t>(LinkStage::Idle), std::memory_order_release);
     g_session.store(nullptr, std::memory_order_release);
-    // Rates to zero for the net-stats panel's offline state; the totals stay visible until the next
+    // Rates to zero and not connected, so the net-stats lines go; the totals stay until the next
     // Start resets them.
-    net_stats::PublishRates(0.f, 0.f, 0.f, 0.f, 0, -1, false);
+    net_stats::PublishRates(0.f, 0.f, 0.f, 0.f, 0, -1, -1, false);
     UE_LOGI("net: session stopped (sent=%llu recv=%llu)",
             static_cast<unsigned long long>(net_stats::PacketsSent()),
             static_cast<unsigned long long>(net_stats::PacketsRecv()));

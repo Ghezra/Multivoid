@@ -2,13 +2,13 @@
 // apart as Source keeps a download and a display (cl_spraydisable, read at draw time,
 // reference/source-sdk-2013/src/game/client/c_te_playerdecal.cpp:208) and as MTA does
 // (reference/mtasa-blue/Client/mods/deathmatch/logic/CClientSound.cpp:143 and :757):
-//   MayFetch(kind)  may a Want go out
-//   MayShow(kind)   may a held picture be shown
+//   DownloadsOf(kind)  which files a Want may go out for: none, those a window listed, or all
+//   MayShow(kind)      may a held picture be shown
 // Each is one atomic load. The game thread recomputes both on every event that can change them: the content.custom row
 // (a set, a reset, the ini), the connect to a host (its proved key read), a disconnect, and an answer. A client under
-// `ask` fetches and shows only on a yes for THIS host, given this session (which governs it) or else remembered
-// (server_memory); `cached` shows what is held and fetches nothing; `off` and a value the row cannot read (fail-closed)
-// do neither.
+// `ask` shows only on a yes for THIS host, given this session (which governs it) or else remembered (server_memory), and
+// downloads all of the host's files on a yes it remembers, else those the window listed; `all` downloads all; `cached`
+// shows what is held and downloads nothing; `off` and a value the row cannot read (fail-closed) do neither.
 
 #pragma once
 
@@ -19,15 +19,18 @@
 
 namespace coop::content_policy {
 
-// Until the first resolve, and for a process that is not a connected client, both are false: a host and a solo player do
-// not apply the policy (its world's content is what it loaded and accepted) and never ask a gate, and a client's stay shut
-// from boot until the connect edge has read its host's key.
-// Consumers never read the row: a Want asks MayFetch, a paint asks MayShow, and a consumer that must act on a change
+// Which of a kind's files may be downloaded. Listed: those a window showed and the player said yes to.
+enum class Downloads : uint8_t { None, Listed, All };
+
+// Until the first resolve, and for a process that is not a connected client, nothing is downloaded or shown: a host and a
+// solo player do not apply the policy (its world's content is what it loaded and accepted) and never ask a gate, and a
+// client's stay shut from boot until the connect edge has read its host's key.
+// Consumers never read the row: a Want asks DownloadsOf, a paint asks MayShow, and a consumer that must act on a change
 // (bump a generation, repaint) registers with OnChange.
-bool MayFetch(Kind kind);
+Downloads DownloadsOf(Kind kind);
 bool MayShow(Kind kind);
 
-// Called on the game thread after an effective change of MayFetch or MayShow for `kind`, in registration order. The
+// Called on the game thread after an effective change of DownloadsOf or MayShow for `kind`, in registration order. The
 // list only grows (a registration is never removed), and a function registers once, at boot, game thread.
 void OnChange(void (*onChange)(Kind));
 
@@ -42,12 +45,13 @@ void OnClientConnected();
 void OnDisconnect();
 
 // content.custom as the policy reads it. Closed is a value the row refused or an ini it could not read: nothing is
-// fetched and nothing shown, which is what a fail-closed row governs. Any thread (the settings pane draws it).
+// fetched and nothing shown, which is what a fail-closed row governs. Any thread.
 enum class Mode : uint8_t { Ask, All, Cached, Off, Closed };
 Mode CurrentMode();
 
-// Forget every remembered server (the settings pane's button, posted to the game thread): the file is rewritten empty
-// and the gates recomputed, so a remembered yes stops applying at once.
+// Forget every remembered server (Settings > Multiplayer: Custom content, Remembered servers; game thread): the file is
+// rewritten empty and the gates recomputed, so a remembered yes stops applying at once, and a yes of this session that
+// ticked Remember covers from then on what its window listed alone.
 void ForgetRemembered();
 
 // What the offer asks: this process is a client and content.custom is `ask` (any thread); the host's proved key ("" when
@@ -55,12 +59,21 @@ void ForgetRemembered();
 bool Asking();
 std::string HostKey();
 bool Unasked(Kind kind);
+// Whether the answer in force is a yes to every file the host names: a remembered one, or this session's with Remember
+// ticked. Game thread.
+bool LastingYes(Kind kind);
+
+// The answer in force for this host and kind: this session's, else the remembered one; Unasked when there is neither.
+// Game thread.
+server_memory::Answer AnswerInForce(Kind kind);
 
 // The window's answer (game thread): `choices` holds Yes or No for each kind the window offered and Unasked for the
-// rest, and `remember` also writes them to server_memory under the host's key. False, and nothing changed, when
-// `hostKey` is not the host connected now (a reconnect between the window and the click).
+// rest, `remember` also writes them to server_memory under the host's key (and makes a yes cover every file the host
+// names, whether or not the file could be written), without it a remembered yes of those kinds is taken back, and `upTo`
+// is the window's mark: a yes lets what it listed be downloaded, a no lets nothing of the kind. False, and nothing changed, when `hostKey` is not the host connected now
+// (a reconnect between the window and the click).
 bool ApplyAnswer(const std::string& hostKey, const std::string& nick,
-                 const server_memory::Answer (&choices)[kKindCount], bool remember);
+                 const server_memory::Answer (&choices)[kKindCount], bool remember, uint32_t upTo);
 
 // The un-gated boot selftest of the truth table and the publish step. Once per process; a later call returns the first
 // verdict silently.

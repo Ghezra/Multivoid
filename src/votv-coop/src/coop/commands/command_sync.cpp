@@ -10,9 +10,11 @@
 
 #include "coop/commands/command_sync.h"
 
+#include "coop/cheats/world_cheats.h"
 #include "coop/commands/command_dispatcher.h"
 #include "coop/commands/command_line.h"
 #include "coop/commands/moderation_commands.h"
+#include "coop/commands/mute_commands.h"
 #include "coop/commands/mv_commands.h"
 #include "coop/commands/settings_commands.h"
 
@@ -22,6 +24,8 @@
 #include "coop/moderation/ban_list.h"
 #include "coop/moderation/cremate.h"
 #include "coop/moderation/moderation.h"
+#include "coop/moderation/mute.h"
+#include "coop/moderation/mute_list.h"
 #include "coop/moderation/seen_players.h"
 #include "coop/net/intent_bucket.h"
 #include "coop/net/peer_identity.h"
@@ -159,8 +163,16 @@ void CremateReply(const coop::moderation::cremate::ReplySeat& to, std::string_vi
     ReplyTo(seat, line);
 }
 
-coop::moderation::cremate::Result StartCremate(const coop::moderation::cremate::Order& order) {
-    return coop::moderation::cremate::Start(order, &CremateReply, &LogAction);
+coop::moderation::cremate::Result StartCremate(const coop::moderation::cremate::Order& order,
+                                               coop::moderation::cremate::Holder& holder) {
+    return coop::moderation::cremate::Start(order, &CremateReply, &LogAction, &holder);
+}
+
+// /tp's question of net.cheats, with the one line of its refusal.
+bool TeleportCheatsOn() {
+    if (coop::cheats::world_cheats::On()) return true;
+    coop::cheats::world_cheats::Refuse("/tp");
+    return false;
 }
 
 // The moderation commands' ports: the verbs of coop/moderation and this transport's ReplyTo.
@@ -172,8 +184,26 @@ coop::commands::moderation::Ports RealModerationPorts() {
     p.unban = &coop::moderation::Unban;
     p.teleport = &coop::moderation::TeleportPlayerTo;
     p.cremate = &StartCremate;
+    p.stillMay = &CremateStillMay;
     p.hosted = &coop::moderation::HostedSessionRunning;
+    p.cheatsOn = &TeleportCheatsOn;
     p.idsWithPrefix = &coop::ban_list::IdsWithPrefix;
+    p.recordNick = &RecordNick;
+    p.notify = &ReplyTo;
+    p.log = &LogAction;
+    return p;
+}
+
+// The mute commands' ports: the verbs of coop/moderation/mute and the store they write.
+coop::commands::mute::Ports RealMutePorts() {
+    coop::commands::mute::Ports p;
+    p.mute = &coop::moderation::mute::Mute;
+    p.muteOffline = &coop::moderation::mute::MuteOffline;
+    p.unmute = &coop::moderation::mute::Unmute;
+    p.muted = &coop::mute_list::List;
+    p.persisted = &coop::mute_list::Persisted;
+    p.now = &coop::permissions::host::NowSeconds;
+    p.hosted = &coop::moderation::HostedSessionRunning;
     p.recordNick = &RecordNick;
     p.notify = &ReplyTo;
     p.log = &LogAction;
@@ -203,6 +233,8 @@ bool ValueValidFor(const coop::config_registry::Row* row, const std::string& val
     return coop::config::ValueValidForKey(row->key, value, why);
 }
 
+std::string OwnValueOf(const coop::config_registry::Row* row) { return coop::config::BelowSessionText(*row); }
+
 std::string CurrentValueOf(const coop::config_registry::Row* row) {
     return coop::config::EffectiveText(*row);
 }
@@ -214,6 +246,9 @@ coop::commands::settings::Ports RealSettingsPorts() {
     p.valid = &ValueValidFor;
     p.set = &coop::config::SetServerRow;
     p.reset = &coop::config::ResetServerRow;
+    p.setForSession = &coop::config::SetServerRowForSession;
+    p.resetForSession = &coop::config::ResetServerRowForSession;
+    p.own = &OwnValueOf;
     p.current = &CurrentValueOf;
     p.log = &LogAction;
     return p;
@@ -248,6 +283,8 @@ struct RegistryHolder {
             UE_LOGE("command_sync: builtin registration refused");
         if (!coop::commands::moderation::Register(registry, RealModerationPorts()))
             UE_LOGE("commands: the moderation commands did not register");
+        if (!coop::commands::mute::Register(registry, RealMutePorts()))
+            UE_LOGE("commands: the mute commands did not register");
         if (!coop::commands::settings::Register(registry, RealSettingsPorts()))
             UE_LOGE("commands: the settings commands did not register");
         if (!coop::commands::mv::Register(registry, RealMvPorts()))
@@ -255,19 +292,27 @@ struct RegistryHolder {
     }
 };
 
-// A reply line on this peer's own feed: private, never in the history.
-void Deliver(std::string_view utf8, const std::wstring& wide) {
-    coop::chat_feed::Push(wide, coop::chat_feed::Keep::Transient);
-    UE_LOGI("command_sync: reply '%s'", std::string(utf8).c_str());
-    for (const ReplyObserver fn : g_observers)
-        if (fn) fn(utf8);
-}
+AnswerSink g_answer = nullptr;   // who takes the replies of the line running now; game thread
 
 // The chat form of a line this peer composes for itself, in its language; the log and the
 // observer keep the English view. `msgid` views a NUL-terminated literal, so .data() is a C string.
 std::wstring Shown(std::string_view msgid) {
     const char* text = l10n::T(msgid.data());
     return coop::text::FromUtf8Lossy(text, std::strlen(text));
+}
+
+// A reply line on this peer's own feed: private, never in the history. Or to the page that sent the line.
+void Deliver(std::string_view utf8, const std::wstring& wide) {
+    UE_LOGI("command_sync: reply '%s'", ue_wrap::log::Text(utf8).c_str());
+    if (g_answer) {
+        g_answer(utf8);
+        return;
+    }
+    // The one reply with a translation: the peer that reads it shows it in its own language, whoever composed it.
+    coop::chat_feed::Push(utf8 == coop::commands::kCheatsOff ? Shown(coop::commands::kCheatsOff) : wide,
+                          coop::chat_feed::Keep::Transient);
+    for (const ReplyObserver fn : g_observers)
+        if (fn) fn(utf8);
 }
 
 void ReadPosition(PlayerView& v, void* actor) {
@@ -377,6 +422,20 @@ void BadRequest(const Caller& caller, uint64_t now) {
 
 void Install(coop::net::Session* s) { g_session.store(s, std::memory_order_release); }
 
+bool CremateStillMay(const coop::moderation::cremate::ReplySeat& caller) {
+    UE_ASSERT_GAME_THREAD("command_sync::CremateStillMay");
+    if (caller.slot <= 0) return true;
+    coop::net::Session* s = g_session.load(std::memory_order_acquire);
+    if (!s || caller.generation == 0 || s->peerGenerationForSlot(caller.slot) != caller.generation) return false;
+    Caller seat{caller.slot, caller.generation, false};
+    seat.playerId = s->ProvedGuidForSlotWithToken(caller.slot, caller.generation);
+    // A seat whose proof a kick has already cleared: the node's default does not answer for it.
+    if (seat.playerId.empty()) return false;
+    constexpr const char* kNode = "multivoid.cremate";
+    const coop::commands::NodeDecl* decl = Commands().FindNode(kNode);
+    return PermissionCheck(seat, kNode, decl != nullptr && decl->defaultGranted);
+}
+
 coop::commands::Registry& Commands() {
     UE_ASSERT_GAME_THREAD("command_sync::Commands");
     static RegistryHolder holder;
@@ -403,8 +462,12 @@ std::shared_ptr<const coop::commands::CompletionCatalog> CompletionSnapshot() {
     return nullptr;
 }
 
-void Submit(std::string line) {
-    GT::Post([line = std::move(line)] {
+void Submit(std::string line, AnswerSink answer) {
+    GT::Post([line = std::move(line), answer] {
+        struct AnswerScope {
+            explicit AnswerScope(AnswerSink to) { g_answer = to; }
+            ~AnswerScope() { g_answer = nullptr; }
+        } const scope(answer);
         coop::net::Session* s = g_session.load(std::memory_order_acquire);
         const bool inSession = s && s->running();
         // A line the request cannot carry whole is refused on every peer, before the role decides

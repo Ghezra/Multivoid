@@ -111,13 +111,11 @@ bool RunScrape() {
 
 // What the judge reads at the go, to subtract from every later reading.
 Base Snapshot(coop::net::Session& session, int slot) {
-    VC::UiSnapshot ui;
-    VC::GetUiSnapshot(ui);
     Base b;
     b.counts = VC::DrillCountsOf(slot);
     b.status = VE::StatusOf(slot);
-    b.dropped = session.VoiceJamState().Dropped();
-    b.engine = ui.throughGame != 0;
+    b.dropped = session.RadioRelayState().Dropped();
+    b.engine = VC::ThroughGame();
     return b;
 }
 
@@ -137,7 +135,7 @@ void JudgeTick(coop::net::Session& session, int slot, const Base& b, bool hostSi
     const VE::SlotStatus st = VE::StatusOf(slot);
     const uint64_t radioApp = st.radioFrames - b.status.radioFrames;
     const uint64_t positionalApp = (st.framesAppended - b.status.framesAppended) - radioApp;
-    const uint32_t drops = session.VoiceJamState().Dropped() - b.dropped;
+    const uint32_t drops = session.RadioRelayState().Dropped() - b.dropped;
     const uint32_t spurts = st.spurtsOpened - b.status.spurtsOpened;
     const unsigned long long burst = kRadioBurst;
     const Arm arm = ArmOf();
@@ -246,7 +244,7 @@ void SpeakerTick(bool goNow) {
     if ((sp.state == 1 || sp.state == 3) && (goNow || DM::Count(kTag) > sp.goBase)) {
         sp.goBase = DM::Count(kTag);
         const bool radio = ArmOf() != Arm::JamProximity;
-        VC::DrillBurst(kRadioBurst, radio);
+        VC::DrillBurst(kRadioBurst, radio ? coop::voice::Burst::Radio : coop::voice::Burst::Talk);
         UE_LOGI("voice-drill: burst started arm=%s frames=%d radio=%d", ArmName(), kRadioBurst, radio ? 1 : 0);
         sp.state = 2;
     } else if (sp.state == 2 && VC::DrillBurstIdle()) {
@@ -262,8 +260,6 @@ void ListenHostTick(coop::net::Session& session) {
     void* const player = reg.Local();
     coop::RemotePlayer* const rp = reg.Puppet(kSpeakerSlot);
     void* const emitter = rp ? rp->GetActor() : nullptr;
-    VC::UiSnapshot ui;
-    VC::GetUiSnapshot(ui);
     const Arm arm = ArmOf();
     if (g.phase != Phase::Wait && now - g.phaseMs > kStepBoundMs) {
         Invalid("radio phase %s did not end within %.0f s", PhaseName(g.phase), kStepBoundMs / 1000.0);
@@ -271,7 +267,7 @@ void ListenHostTick(coop::net::Session& session) {
     }
     switch (g.phase) {
     case Phase::Wait: {
-        if (!VC::Enabled() || !ui.started || !player || !emitter || !ue_wrap::reflection::IsLive(emitter)) return;
+        if (!VC::Enabled() || !player || !emitter || !ue_wrap::reflection::IsLive(emitter)) return;
         if (DM::Count(kTag) <= g.base) return;   // the speaker's ready marker
         if (!session.IsSlotWorldReady(kSpeakerSlot)) return;   // the host's sends skip a slot until its world-ready lands
         if (arm == Arm::RadioFar) {
@@ -281,7 +277,7 @@ void ListenHostTick(coop::net::Session& session) {
                 Info("voice.distance_cm set to %.0f", kRangeCm);
                 return;
             }
-            if (std::fabs(static_cast<double>(ui.distanceCm) - kRangeCm) > 0.5) return;
+            if (std::fabs(static_cast<double>(VC::RangeCm()) - kRangeCm) > 0.5) return;
             Go(Phase::Plan, now);
         } else if (JamArm()) {
             Go(Phase::Fire, now);
@@ -323,7 +319,7 @@ void ListenHostTick(coop::net::Session& session) {
         return;
     case Phase::Jam: {
         if (GameCount() <= 0) return;
-        Info("the game's count is %d, the session's copy %d", GameCount(), session.VoiceJamState().Count());
+        Info("the game's count is %d, the session's copy %d", GameCount(), session.RadioRelayState().Count());
         Go(arm == Arm::JamEnds ? Phase::Scrape : Phase::Go, now);
         return;
     }
@@ -342,7 +338,7 @@ void ListenHostTick(coop::net::Session& session) {
             return;
         }
         if (GameCount() != 0) return;
-        Info("the game's count reads 0 after scrape, the session's copy %d", session.VoiceJamState().Count());
+        Info("the game's count reads 0 after scrape, the session's copy %d", session.RadioRelayState().Count());
         Go(Phase::Go, now);
         return;
     case Phase::Go:
@@ -378,7 +374,7 @@ void HostSpeakTick(coop::net::Session& session) {
         return;
     case Phase::Jam:
         if (GameCount() <= 0) return;
-        Info("the game's count is %d, the session's copy %d", GameCount(), session.VoiceJamState().Count());
+        Info("the game's count is %d, the session's copy %d", GameCount(), session.RadioRelayState().Count());
         Go(Phase::Go, now);
         return;
     case Phase::Go:

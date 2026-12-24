@@ -8,6 +8,7 @@
 #include "container_route_drill_detail.h"
 #include "drive_drill_verbs.h"  // Pocket: the host player's own verb (co-located private header)
 
+#include "coop/dev/container_fixture.h"
 #include "coop/dev/drill_chat.h"
 #include "coop/notice/hint_feed.h"
 #include "coop/element/registry.h"
@@ -50,6 +51,7 @@ namespace ci = ue_wrap::container_inventory;
 namespace DC = coop::dev::drill_chat;
 namespace CC = coop::props::container_contents_sync;
 namespace RD = coop::dev::container_route_drill::detail;
+namespace CF = coop::dev::container_fixture;
 namespace AH = coop::props::container_act_host;
 namespace AS = coop::props::container_act_state;
 namespace CV = ue_wrap::container_view;
@@ -182,7 +184,7 @@ bool FillWithDrive(void* pack) {
     float bound = 0.f;   // the volume is the game's Get Volume on the drive's mesh; the room is the pack's own maxVol
     if (drive) ue_wrap::prop_gather::ReadVolumeAndBound(drive, g_hDriveVolume, bound);
     if (void* inv = ci::InventoryOf(pack)) ci::MaxVolume(inv, g_hPackMax);
-    if (!drive || !RD::PutIn(pack, drive)) return false;
+    if (!drive || !CF::AddObject(pack, drive)) return false;
     E::DestroyActor(drive);
     return true;
 }
@@ -211,7 +213,7 @@ int FillToBrim(void* pack) {
         }
         float bound = 0.f;
         if (!g_hBrimN) ue_wrap::prop_gather::ReadVolumeAndBound(drive, g_hDriveVolume, bound);
-        const bool took = RD::PutIn(pack, drive);
+        const bool took = CF::AddObject(pack, drive);
         E::DestroyActor(drive);
         if (took) ++g_hBrimN;
         else refused = true;
@@ -417,9 +419,9 @@ void HostReserved() {
             // run's state and not the product's defect, so a time bound says INVALID, with the feed's state.
             const coop::hint_feed::Totals t = coop::hint_feed::Read();
             Invalid("the busy line was said at the press but its row is not up %llu ms after the grant (the feed: %d standing, %d waiting, "
-                    "%llu deduped, %llu dropped)",
+                    "%llu deduped, %llu late)",
                     static_cast<unsigned long long>(now - g_hSubMs), t.standing, t.waiting,
-                    static_cast<unsigned long long>(t.deduped), static_cast<unsigned long long>(t.dropped));
+                    static_cast<unsigned long long>(t.deduped), static_cast<unsigned long long>(t.late));
             return;
         }
         UE_LOGI("[CI-DRILL] host putreserved: the busy line is up %llu ms after the grant", static_cast<unsigned long long>(now - g_hSubMs));

@@ -1,4 +1,4 @@
-// coop/dev/cheat_drill_shared.h -- what the cheat drill's files share: coop/dev/cheat_drill (the panes and arms A..F,
+// coop/dev/cheat_drill_shared.h -- what the cheat drill's files share: coop/dev/cheat_drill (the tabs and arms A..F,
 // the ticks), coop/dev/cheat_drill_arms (the hostile arms G..L) and coop/dev/cheat_drill_keybind (arm M). The drill's state, the verdict calls, and the one
 // way a client sends a request and waits for its answer. Private to the three; nothing else includes it.
 
@@ -22,11 +22,12 @@ struct State {
     int step = 0;
     uint64_t stepAt = 0;
     bool done = false;
-    // the pane opener
-    size_t paneIdx = 0;
-    bool paneAsked = false;
+    // the tab opener
+    size_t tabIdx = 0;
+    bool tabAsked = false;
+    bool tabPressed = false;
     uint64_t askedAt = 0;
-    bool menuOpen = false;
+    bool windowOpen = false;
     // baselines of the arm in flight
     int crowbars = 0;
     int32_t points = 0;
@@ -35,6 +36,7 @@ struct State {
     float liftStartZ = 0.f, liftedZ = 0.f;   // arm L: the body's height before the lift, and read back after it
     uint32_t answered[4] = {};
     uint32_t bindBase[4] = {};   // arm M: the event keybinds' counts (accepted, refused, fired, fired off the game thread) at its stage
+    uint32_t postBase[2] = {};   // arm M, host: the posted key's counts (met, taken) at its stage
     bool sent = false;
     int resultIdx = 0;
     // the hostile arms (G..L): which, and where in it

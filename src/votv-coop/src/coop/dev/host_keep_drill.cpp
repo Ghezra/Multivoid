@@ -224,12 +224,13 @@ struct Ride {
 
 Ride ReadRide() {
     Ride r;
-    coop::atv_sync::TableView t;
-    r.row = coop::atv_sync::ReadTable(g_atvKey, t) && t.passengerSlot == 0;
+    uint8_t rows[coop::atv_seat_table::kPassengerSeats];
+    if (coop::atv_seat_table::PassengerRows(g_atvKey, rows))
+        for (const uint8_t slot : rows) r.row = r.row || slot == 0;
     void* me = coop::players::Registry::Get().Local();
     void* on = nullptr;
     r.sits = me && E::ReadMainPlayerSittingOn(me, on) && on;
-    r.record = coop::atv_passenger::Riding();  // the rider module's record
+    r.record = coop::atv_passenger::IsRiderPress();  // the rider module's record; read last, a stale one is dropped by the read
     return r;
 }
 
@@ -261,8 +262,8 @@ void AtvBoardStep() {
         const ue_wrap::FVector v = E::GetActorVelocity(atv);
         g_atvStill = std::sqrt(v.X * v.X + v.Y * v.Y + v.Z * v.Z) <= kAtvStillCms ? g_atvStill + 1 : 0;
         if (g_atvStill < kAtvStillReads) return;
-        // The next pump tick judges the ask and sits; the seat is read at a later peek.
-        coop::atv_passenger::OnUseAtOccupied(atv);
+        // Judged and answered inside the call, so the seat is read back in this tick, ahead of the stamp the client waits for.
+        coop::atv_passenger::TryBoard(atv);
         r = ReadRide();
     }
     if (!r.record || !r.row || !r.sits) return;

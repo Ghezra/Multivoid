@@ -4,6 +4,8 @@
 
 #pragma once
 
+#include "coop/permissions/grants_core.h"
+
 #include <cstdint>
 #include <string>
 
@@ -19,6 +21,7 @@ struct Counts {
     unsigned opened = 0;    // shows that ran the open work
     unsigned closed = 0;    // close works that ran with the page shown
     unsigned menuDrops = 0; // menus the page dropped because they died or were replaced
+    unsigned frames = 0;    // pause frames the shown page ran, counted once what follows a change is repainted
 };
 const Counts& Seen();
 
@@ -28,11 +31,24 @@ int  PageIndex();            // the page's index in the menu's switcher, -1 befo
 
 void* PlayersButton();       // the injected button, null before the first enterPause in a session
 void* CardButton(int rank);  // the card showing `rank` in the window, null outside it
-void* BandButton(int which); // 0 tp, 1 tphere, 2 restore, 3 cremate, 4 kick, 5 ban
+void* BandButton(int which); // 0 tp, 1 tphere, 2 restore, 3 cremate, 4 kick, 5 ban, 6 stuck
+// Whether that button stands on the page: its cell and its row, as the widgets hold their visibility. And the two
+// buttons for everyone's row, and the divider over it.
+bool BandShown(int which);
+bool EveryoneRowShown();
+bool EveryoneDividerShown();
 void* ListedButton();
 void* CopyButton();
+void* WorldRulesButton();    // the page's World rules button, null before the page is built
+void* ContentButton();       // the page's Custom content button, shown or not; null before the page is built
 // Whether the page holds `code` as its Code state: what the host's join code reads on the page, compared in memory and never logged.
 bool JoinCodeIs(const std::string& code);
+
+// The port to open: what the page holds (0 with none), its line's value as the widget reads (empty while the line is not shown)
+// and the line's Copy button.
+uint16_t OpenPort();
+std::wstring PortLine();
+void* PortCopyButton();
 
 // What reads on screen is a button's tint times its label's colour: the live values of Help & Info's button (button_Help,
 // tex_btnhelp) and of the Players button and its label, each colour as r, g, b, a, the label's use rule beside it.
@@ -50,9 +66,19 @@ struct HighlightView {
 using BlinkObserver = void (*)(const HighlightView&);
 void SetBlinkObserver(BlinkObserver observer);
 
-// The count line's text and a band button's label (0 tp, 1 tphere, 2 restore, 3 cremate, 4 kick, 5 ban), read back from the widgets.
+// The count line's text and a band button's label (BandButton's numbers), read back from the widgets.
 std::wstring CountLine();
 std::wstring BandLabel(int which);
+// The reply line under the buttons, read back from its widget.
+std::wstring ReplyLine();
+// The details column's text, read back from its widget.
+std::wstring DescLine();
+
+// The button of the row for one player's cheats, null while the row is not built or not shown, and its text read back.
+void* RightButton();
+std::wstring RightLabel();
+// The text the page gives an answer on that button, in the interface's language.
+std::wstring RightAnswer(coop::permissions::grants::OwnAnswer answer);
 
 // Synthetic rows through the model's entry (replacing earlier ones; 0 removes them), redrawn as the observers redraw.
 void SetSynthetic(int count);
@@ -89,6 +115,7 @@ struct VolumeView {
     void* voiceHead = nullptr;   // the sub-head above the volume row
     void* volumeBox = nullptr;   // the horizontal box holding the game's row and the percent text
     void* muteBox = nullptr;
+    void* everyone = nullptr;    // the "Mute for everyone" check, null while its row is not shown
     void* row = nullptr;         // the game's uicomp_settingsSlot_C
     void* slider = nullptr;      // its slider_v_flo, a USlider
     void* valueBox = nullptr;    // its textbox_value, which the page keeps collapsed
@@ -102,5 +129,37 @@ void VolumeViewNow(VolumeView& out);
 
 // How many card widgets exist.
 int LiveCards();
+
+// The page's parts, for their rects; a null where the page has none. The right panel is the details column's box.
+struct Parts {
+    void* panel = nullptr;   // the list panel
+    void* side = nullptr;    // the right panel
+    void* strip = nullptr;   // the host's tabs
+    void* list = nullptr;    // the box of the Playing list's height
+    void* back = nullptr;    // Back
+    void* cards = nullptr;   // the host's Playing box, collapsed on a record tab
+    void* records = nullptr;   // the record lists' box, collapsed on Playing
+};
+void PartsNow(Parts& out);
+// Whether a row on screen in the record list draws `text`, read from the row's own text blocks.
+bool RecordRowDraws(const std::wstring& text);
+// The runs of the handlers of the band's buttons and of the two buttons for everyone, over the whole session.
+unsigned PageButtonsHandled();
+
+// The host's tabs and record lists. `tab` is in the order of records::Tab.
+void* TabButton(int tab);
+int   RecordRank(const std::string& id);   // the row of `id` on the record tab shown, -1 for none
+void* RecordRow(int rank);                 // that row's button, null outside the window
+bool  RecordMarkedBanned(int rank);        // the row shows the word "Banned"
+void* RecordUnbanButton();                 // null while it is not shown
+void* RecordBanButton();                   // null while it is not shown
+struct RecordPanel {
+    std::wstring reason, address, id;      // what the right panel's values read
+    void* idText = nullptr;                // the id's text block, for its size
+};
+bool ReadRecordPanel(RecordPanel& out);    // false while the panel is not shown
+
+// The host's two buttons for everyone: 0 brings them here, 1 restores their vitals.
+void* EveryoneButton(int which);
 
 }  // namespace ui::pause_players::dev

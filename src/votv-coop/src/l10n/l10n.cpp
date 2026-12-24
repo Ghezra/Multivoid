@@ -1,11 +1,10 @@
-// l10n/l10n.cpp -- the lookups, Label, and Init: the language chosen and its catalogue built once.
+// l10n/l10n.cpp -- the lookups and Choose: the language chosen, and each language's catalogue built once.
 
 #include "l10n/l10n.h"
 
 #include "catalog.h"
 #include "locale_choice.h"
 #include "po_reader.h"
-#include "quiet.h"
 
 #include "ue_wrap/core/log.h"
 #include "ue_wrap/core/paths.h"
@@ -16,8 +15,8 @@
 #include <algorithm>
 #include <atomic>
 #include <cctype>
-#include <cstring>
 #include <cwchar>
+#include <mutex>
 #include <string>
 #include <vector>
 
@@ -27,9 +26,21 @@ namespace {
 using detail::Catalog;
 using detail::Entry;
 
-// Published once by Init and never freed: every pointer a lookup returned stays valid for the process.
+// The catalogue in use, null for English. A published catalogue is never freed: every pointer a lookup returned stays
+// valid for the process.
 std::atomic<const Catalog*> g_cat{nullptr};
-std::string g_locale;   // written before g_cat's release store, read after its acquire load
+std::atomic<unsigned> g_revision{0};   // bumped after each change of g_cat
+
+// What Choose keeps, under g_chooseMu. One catalogue per source (CatalogueOf), so switching to and fro builds nothing; a
+// source whose files held nothing is kept as null and is not read again.
+struct Kept {
+    std::string source;
+    const Catalog* cat;
+};
+std::mutex g_chooseMu;
+std::vector<Kept> g_kept;
+std::string g_source;     // the source of the choice in use
+bool g_chosen = false;    // a choice has been made
 
 const Entry* Lookup(const char* ctx, const char* msgid) {
     const Catalog* c = g_cat.load(std::memory_order_acquire);
@@ -98,6 +109,26 @@ std::string ResourceName(const std::string& level) {
     return n;
 }
 
+// The player's override folder, with its separator. An exe dir that could not be read would put it at the drive's root:
+// no overrides then.
+std::wstring OverrideDir() {
+    const std::wstring exeDir = ue_wrap::paths::ExeDir();
+    return exeDir.empty() ? std::wstring() : exeDir + L"\\multivoid_locale\\";
+}
+
+// The most specific level of `tag` that has a pack or an override file, "" for none: two tags with one answer load one
+// catalogue.
+std::string CatalogueOf(const std::string& tag) {
+    const std::wstring dir = OverrideDir();
+    for (const std::string& level : {tag, tag.substr(0, tag.find('_'))}) {
+        if (level.empty()) continue;
+        if (!Resource(Widen(ResourceName(level))).empty()) return level;
+        if (!dir.empty() && ::GetFileAttributesW((dir + Widen(level) + L".po").c_str()) != INVALID_FILE_ATTRIBUTES)
+            return level;
+    }
+    return {};
+}
+
 // One source into the catalogue, its outcome logged. Returns the rule its plural entries use.
 int Load(Catalog& cat, const std::string& name, const std::string& level, std::string_view bytes,
          int fallbackRule, size_t& refusedTotal, std::string& summary) {
@@ -148,37 +179,12 @@ const char* Tn(const char* singular, const char* plural, unsigned long long n) {
     return Plural(nullptr, singular, plural, n);
 }
 
-Label::Label(const char* text, const char* id) {
-    if (!text) text = "";
-    if (!id) id = "";
-    const size_t idLen = std::strlen(id);
-    if (idLen > 64) {
-        // An id is a literal of ours; one this long is a defect at its call site, said once.
-        static std::atomic<bool> s_said{false};
-        if (!detail::g_selftestQuiet.load(std::memory_order_relaxed) && !s_said.exchange(true))
-            UE_LOGE("l10n: a widget id of %zu bytes ('%.32s') -- keep ids short", idLen, id);
-    }
-    // The id is kept whole and the text is cut to fit, at a UTF-8 boundary: a cut id would collide.
-    const size_t tail = 3 + idLen;
-    size_t room = tail < sizeof(buf_) - 1 ? sizeof(buf_) - 1 - tail : 0;
-    size_t n = std::strlen(text);
-    if (n > room) {
-        n = room;
-        while (n > 0 && (static_cast<unsigned char>(text[n]) & 0xC0) == 0x80) --n;   // never split a sequence
-    }
-    std::memcpy(buf_, text, n);
-    size_t pos = n;
-    const size_t idKept = idLen < sizeof(buf_) - 1 - pos - 3 ? idLen : sizeof(buf_) - 1 - pos - 3;
-    std::memcpy(buf_ + pos, "###", 3);
-    pos += 3;
-    std::memcpy(buf_ + pos, id, idKept);
-    pos += idKept;
-    buf_[pos] = '\0';
+const char* ActiveLocale() {
+    const Catalog* c = g_cat.load(std::memory_order_acquire);
+    return c ? c->Locale().c_str() : "";
 }
 
-const char* ActiveLocale() {
-    return g_cat.load(std::memory_order_acquire) ? g_locale.c_str() : "";
-}
+unsigned Revision() { return g_revision.load(std::memory_order_acquire); }
 
 std::vector<std::string> AvailableLocales() {
     std::vector<std::string> tags;
@@ -243,25 +249,19 @@ size_t FoundCount() {
     return c ? c->FoundCount() : 0;
 }
 
-void Init(const char* language) {
-    static std::atomic<bool> s_done{false};
-    if (s_done.exchange(true)) return;
-    std::string requested = (language && *language) ? language : "auto";
+bool FollowsGame(const char* language) {
+    if (!language || !*language) return true;
     std::string lower;
-    for (char ch : requested) lower.push_back((ch >= 'A' && ch <= 'Z') ? static_cast<char>(ch - 'A' + 'a') : ch);
-    std::string why, tag;
-    if (lower == "auto") {
-        const std::string win = detail::WindowsDisplayLanguage();
-        tag = detail::NormaliseTag(win);
-        why = "auto: Windows display language " + (win.empty() ? std::string("unknown") : win);
-    } else {
-        tag = detail::NormaliseTag(requested);
-        why = "ui.language=" + requested;
-    }
-    if (tag.empty()) {
-        UE_LOGI("l10n: language English (%s) -- not a language tag, no catalogue", why.c_str());
-        return;
-    }
+    for (const char* c = language; *c; ++c)
+        lower.push_back((*c >= 'A' && *c <= 'Z') ? static_cast<char>(*c - 'A' + 'a') : *c);
+    return lower == "auto";
+}
+
+namespace {
+
+// The catalogue of `tag`, its levels read from the embedded packs and the player's override files and logged with what
+// was chosen and why; null when no source held an entry.
+const Catalog* Build(const std::string& tag, const std::string& why) {
     // The levels, in rising priority: the language alone, then with its region.
     const size_t us = tag.find('_');
     std::string levels[2];
@@ -269,12 +269,10 @@ void Init(const char* language) {
     levels[nLevels++] = tag.substr(0, us);
     if (us != std::string::npos) levels[nLevels++] = tag;
 
-    auto* cat = new Catalog();   // immortal: see g_cat
+    auto* cat = new Catalog(tag);   // immortal: see g_cat
     size_t refused = 0;
     std::string summary;
-    // An exe dir that could not be read would put the folder at the drive's root: no overrides then.
-    const std::wstring exeDir = ue_wrap::paths::ExeDir();
-    const std::wstring dir = exeDir.empty() ? std::wstring() : exeDir + L"\\multivoid_locale\\";
+    const std::wstring dir = OverrideDir();
     for (int i = 0; i < nLevels; ++i) {
         const std::string& level = levels[i];
         int packRule = -1;
@@ -292,11 +290,53 @@ void Init(const char* language) {
     if (cat->Size() == 0) {
         UE_LOGI("l10n: language English (%s) -- no catalogue for %s: %s", why.c_str(), tag.c_str(), sources);
         delete cat;
-        return;
+        return nullptr;
     }
-    g_locale = tag;
-    g_cat.store(cat, std::memory_order_release);
     UE_LOGI("l10n: language %s (%s) -- %s, %zu refused", tag.c_str(), why.c_str(), sources, refused);
+    return cat;
+}
+
+}  // namespace
+
+bool Choose(const std::string& language, const std::string& gameLanguage) {
+    std::lock_guard<std::mutex> lock(g_chooseMu);
+    std::string why, tag;
+    if (FollowsGame(language.c_str())) {
+        const std::string windows = WindowsLanguage();
+        const std::string win = windows.empty() ? "unknown" : windows;
+        if (gameLanguage.empty()) {
+            UE_LOGW("l10n: auto: the game did not say its language (Windows display language %s) -- %s", win.c_str(),
+                    g_chosen ? "the language stays" : "English, no catalogue");
+            if (g_chosen) return false;
+        } else {
+            tag = detail::ChoiceTag(gameLanguage);
+            why = "auto: the game's language " + gameLanguage + ", Windows display language " + win;
+        }
+    } else {
+        tag = detail::ChoiceTag(language);
+        why = "ui.language=" + language;
+    }
+    const std::string source = tag.empty() ? std::string() : CatalogueOf(tag);
+    // The same files as now: nothing changes, and nothing is said.
+    if (g_chosen && source == g_source) return false;
+    g_chosen = true;
+    g_source = source;
+
+    const Catalog* cat = nullptr;
+    const auto kept = std::find_if(g_kept.begin(), g_kept.end(), [&](const Kept& k) { return k.source == source; });
+    if (!source.empty() && kept != g_kept.end()) {
+        cat = kept->cat;
+        UE_LOGI("l10n: language %s (%s) -- the catalogue loaded before", cat ? cat->Locale().c_str() : "English", why.c_str());
+    } else if (!tag.empty()) {
+        cat = Build(tag, why);
+        if (!source.empty()) g_kept.push_back({source, cat});
+    } else if (!why.empty()) {
+        UE_LOGI("l10n: language English (%s) -- not a language tag, no catalogue", why.c_str());
+    }
+    if (g_cat.load(std::memory_order_relaxed) == cat) return false;
+    g_cat.store(cat, std::memory_order_release);
+    g_revision.fetch_add(1, std::memory_order_release);
+    return true;
 }
 
 }  // namespace l10n

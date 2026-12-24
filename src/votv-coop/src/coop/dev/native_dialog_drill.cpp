@@ -54,12 +54,14 @@ namespace GW = coop::dev::game_window;
 namespace ND = ui::native_dialog;
 namespace SF = ui::native_surface;
 
+bool g_skipGiveBack = false;   // the host drill's control: the next give-back of the menu's keyboard focus is skipped (game thread)
+
 constexpr const char* kTag = "native_dialog";
 // Every wait of the drill ends INVALID at its bound, naming what it waited for; a verdict is never decided by a bound.
 constexpr uint64_t kLoadBoundMs = 300000;
 constexpr const char* kSampleTag = "drill_sample";
 
-enum class Arm { Off, Green, RedKeys, RedRelease, RedOfferEnter };
+enum class Arm { Off, Green, RedKeys, RedRelease, RedOfferEnter, RedReopenAnswers };
 
 Arm WhichArm() {
     static const Arm a = [] {
@@ -68,6 +70,7 @@ Arm WhichArm() {
         if (s == "red_keys") return Arm::RedKeys;
         if (s == "red_release") return Arm::RedRelease;
         if (s == "red_offer_enter") return Arm::RedOfferEnter;
+        if (s == "red_reopen_answers") return Arm::RedReopenAnswers;
         return Arm::Off;
     }();
     return a;
@@ -192,7 +195,8 @@ bool ClickOn(const std::function<void*()>& widgetOf, bool closes, bool waitTakes
                 break;
             case S::Handled:
                 if (PC::ClickHandled(aim)) {
-                    if (closes) { outcome = 3; text = "a click on the dialog's button was handled and the dialog stayed open"; }
+                    if (const char* lost = PC::LostClick(closes)) { outcome = 2; text = lost; }
+                    else if (closes) { outcome = 3; text = "a click on the dialog's button was handled and the dialog stayed open"; }
                     else outcome = 1;
                 }
                 break;
@@ -287,7 +291,7 @@ bool RunCase(const Case& c, int base) {
         if (!WaitUntil("the dialog to show", [] { return ND::IsShown(); })) return false;
         int held = 0;
         if (WorldMoved()) return Say(RV::Outcome::Invalid, "%s", kMovedText);
-        Q([&] { held = SF::HeldCount(); return true; });
+        Q([&] { held = SF::ModalCount(); return true; });
         if (held != base + 1)
             return Say(RV::Outcome::Fail, "%s: %d surfaces held while the dialog shows, expected %d", c.name, held, base + 1);
         if (first) {
@@ -299,7 +303,7 @@ bool RunCase(const Case& c, int base) {
         const int back0 = g_back.load(), confirm0 = g_confirm.load();
         if (a.how == How::Click ? !ClickAnswer(a.role) : !KeyAnswer(a.how)) return false;
         if (WorldMoved()) return Say(RV::Outcome::Invalid, "%s", kMovedText);
-        Q([&] { held = SF::HeldCount(); return true; });
+        Q([&] { held = SF::ModalCount(); return true; });
         if (held != base)
             return Say(RV::Outcome::Fail, "%s: %d surfaces still held after the %s answered the dialog, expected %d", c.name, held, how, base);
         if (c.open == &OpenEndReason && Q([] { return JP::NoticePending(); }))
@@ -345,7 +349,7 @@ bool WorldLeg(int base) {
     if (!read) return Say(RV::Outcome::Invalid, "the cursor's state could not be read after the answer");
     if (shown) return Say(RV::Outcome::Fail, "the dialog was answered over the world and the mouse cursor stayed shown");
     int held = 0;
-    Q([&] { held = SF::HeldCount(); return true; });
+    Q([&] { held = SF::ModalCount(); return true; });
     if (held != base) return Say(RV::Outcome::Fail, "%d surfaces held after the answer over the world, expected %d", held, base);
     UE_LOGI("native_dialog_drill: over the world the cursor was shown and was given back on the answer");
     if (!OfferLeg(base, L"native_dialog_content_offer.png")) return false;
@@ -376,7 +380,7 @@ bool WorldLeg(int base) {
     bool open = false;
     int dropped = 0;
     Q([&] {
-        held = SF::HeldCount();
+        held = SF::ModalCount();
         open = ND::IsOpen(kSampleTag);
         dropped = g_dropped.load();
         return true;
@@ -392,7 +396,19 @@ bool WorldLeg(int base) {
 bool Disabled(Fix fix) {
     const Arm a = WhichArm();
     return (fix == Fix::Keys && a == Arm::RedKeys) || (fix == Fix::Release && a == Arm::RedRelease) ||
-           (fix == Fix::OfferEnter && a == Arm::RedOfferEnter);
+           (fix == Fix::OfferEnter && a == Arm::RedOfferEnter) || (fix == Fix::ReopenAnswers && a == Arm::RedReopenAnswers);
+}
+
+bool ArmGiveBackSkip(bool on) {
+    const bool was = g_skipGiveBack;
+    g_skipGiveBack = on;
+    return was;
+}
+
+bool TakeGiveBackSkip() {
+    const bool was = g_skipGiveBack;
+    g_skipGiveBack = false;
+    return was;
 }
 
 DWORD WINAPI Thread(LPVOID) {
@@ -415,9 +431,9 @@ DWORD WINAPI Thread(LPVOID) {
         Say(RV::Outcome::Invalid, "the drill cursor is not installed: run with drill_cursor=1");
         return 0;
     }
-    // The surfaces held before the drill opens anything (a dialog of the game's own owners may stand): every count is relative.
+    // The modal surfaces held before the drill opens anything (a dialog of the game's own owners may stand): every count is relative.
     // From here a world change the drill did not cause ends it INVALID.
-    Q([&] { base = SF::HeldCount(); g_gen.store(WI::Generation()); return true; });
+    Q([&] { base = SF::ModalCount(); g_gen.store(WI::Generation()); return true; });
 
     const std::vector<Case> cases = {
         {"end_reason", &OpenEndReason,
@@ -433,8 +449,9 @@ DWORD WINAPI Thread(LPVOID) {
     InstallOfferObserver();
     if (!OfferLeg(base, nullptr)) return 0;
     if (!HiddenHalfLeg(base)) return 0;
-    if (!MergeLeg(base)) return 0;
+    if (!RebuildLeg(base)) return 0;
     if (!AppearanceLeg(base)) return 0;
+    if (!ReopenLeg(base)) return 0;
     if (!WorldLeg(base)) return 0;
     RV::Say(kTag, RV::Outcome::Pass);
     return 0;

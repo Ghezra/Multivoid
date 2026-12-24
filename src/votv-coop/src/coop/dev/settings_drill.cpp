@@ -4,17 +4,14 @@
 
 #include "coop/commands/command_sync.h"
 #include "coop/config/config.h"
-#include "coop/comms/peer_action_feed.h"
+#include "coop/notice/hint_feed.h"
 #include "coop/config/config_registry.h"
 #include "coop/net/session.h"
 #include "coop/player/nameplate.h"
 #include "coop/player/nick_color.h"
 #include "coop/voice/voice_chat.h"
 
-#include "ui/fonts.h"
-#include "ui/hud.h"
 #include "ui/net_stats_panel.h"
-#include "ui/scale.h"
 
 #include "ue_wrap/core/game_thread.h"
 #include "ue_wrap/core/log.h"
@@ -33,8 +30,8 @@ constexpr int kSlot = 1;  // the pair's client
 
 // The step the row names, parsed once at the first Tick.
 enum class Token {
-    Off, Nameplate, NickColor, Flags, Scale, Font, VoiceMode, VoiceVolume, Server, ServerJoin,
-    ServerRed, ServerCmd, ServerCmdRed, ServerCmdSpellRed, Red
+    Off, Nameplate, NickColor, Flags, VoiceMode, VoiceVolume, Server, ServerJoin, ServerRed, ServerCmd,
+    ServerCmdRed, ServerCmdSpellRed, Red
 };
 
 // 0 idle; 1 SET done, waiting (the probe posted, or for a counter token the counter to move;
@@ -53,8 +50,6 @@ Token ParseToken(const std::string& mode) {
     if (mode == "nameplate") return Token::Nameplate;
     if (mode == "nickcolor") return Token::NickColor;
     if (mode == "flags")     return Token::Flags;
-    if (mode == "scale")     return Token::Scale;
-    if (mode == "font")      return Token::Font;
     if (mode == "voicemode") return Token::VoiceMode;
     if (mode == "voicevolume") return Token::VoiceVolume;
     if (mode == "server")    return Token::Server;
@@ -87,38 +82,21 @@ constexpr const char* kRedLine = "set net.nick x";
 constexpr const char* kSetReply = "voice.distance_cm is now 6000.";
 constexpr const char* kResetReply = "voice.distance_cm is back to 4800.";
 // The respell between the set and the reset: the same value in another spelling, which the
-// command's reply echoes as typed and which announces nothing. The red arm respells to a value
+// command answers as the parsed value, writing nothing, and which announces nothing. The red arm respells to a value
 // that really changes, so the client announces it. Source's string path would call back on this
 // respell (convar.cpp:845); ours compares the resolved value.
 constexpr const char* kRespellLine = "set voice.distance_cm 6000.0";
-constexpr const char* kRespellReply = "voice.distance_cm is now 6000.0.";
+constexpr const char* kRespellReply = "voice.distance_cm is now 6000.";
 constexpr const char* kRespellRedLine = "set voice.distance_cm 6001";
 constexpr const char* kRespellRedReply = "voice.distance_cm is now 6001.";
 
-// The render thread applies a scale or a font row at a later drawn frame, and the voice tick
-// reopens the devices for a mode row at a later game tick, so these three tokens wait on the
-// module's own counter instead of a posted probe.
-bool IsCounterToken() {
-    return g_token == Token::Scale || g_token == Token::Font || g_token == Token::VoiceMode;
-}
+// The voice tick reopens the devices for a mode row at a later game tick, so the voicemode token waits
+// on the voice module's own counter instead of a posted probe.
+bool IsCounterToken() { return g_token == Token::VoiceMode; }
 
-uint32_t Counter() {
-    if (g_token == Token::Scale) return ui::scale::RowApplies();
-    if (g_token == Token::Font) return ui::fonts::RowsApplies();
-    return coop::voice_chat::Reopens();
-}
+uint32_t Counter() { return coop::voice_chat::Reopens(); }
 
-// The counter's name in the step's lines: a scale or font row is applied, a mode row reopens.
-const char* CounterName() { return g_token == Token::VoiceMode ? "reopens" : "applies"; }
-
-// The role's row: the first font role is ui.font.menu.
-const coop::config_registry::EnumRow& FontRow() { return coop::config_registry::FontRoleRow(0); }
-
-const char* CounterKey() {
-    if (g_token == Token::Scale) return ::coop::config_registry::rows::ui_scale.row->key;
-    if (g_token == Token::Font) return FontRow().row->key;
-    return ::coop::config_registry::rows::voice_mode.row->key;
-}
+const char* CounterKey() { return ::coop::config_registry::rows::voice_mode.row->key; }
 
 const char* SetResultName(coop::config::SetResult r) {
     switch (r) {
@@ -140,13 +118,13 @@ void Done() {
 // Game thread, after the subscriber of the reset (FIFO).
 void ProbeAfterReset() {
     if (g_token == Token::Flags) {
-        const bool peerActions = coop::peer_action_feed::Enabled();
-        const bool netstats    = ui::net_stats_panel::Enabled();
-        if (peerActions && !netstats)
-            UE_LOGI("[SETTINGS-DRILL] host: flags followed back (peer_actions=1 netstats=0)");
+        const coop::hint_feed::Place work = coop::hint_feed::PlaceNow(coop::hint_feed::Kind::SharedWork);
+        const bool netstats = ui::net_stats_panel::Enabled();
+        if (work == coop::hint_feed::Place::Popup && !netstats)
+            UE_LOGI("[SETTINGS-DRILL] host: flags followed back (shared_work=popup netstats=0)");
         else
-            UE_LOGW("[SETTINGS-DRILL] FAIL: flags did not follow back (peer_actions=%d netstats=%d)",
-                    peerActions ? 1 : 0, netstats ? 1 : 0);
+            UE_LOGW("[SETTINGS-DRILL] FAIL: flags did not follow back (shared_work place=%d netstats=%d)",
+                    static_cast<int>(work), netstats ? 1 : 0);
     } else if (g_token == Token::NickColor) {
         const uint32_t packed = coop::nick_color::LocalPacked();
         if (packed == coop::nick_color::Pack(255, 255, 255))
@@ -179,13 +157,7 @@ void ResetCounterRow() {
     const char* key = CounterKey();
     g_baseline = Counter();
     UE_LOGI("[SETTINGS-DRILL] host: ResetValue %s", key);
-    coop::config::SetResult r;
-    if (g_token == Token::Scale)
-        r = coop::config::ResetValue(::coop::config_registry::rows::ui_scale);
-    else if (g_token == Token::Font)
-        r = coop::config::ResetValue(FontRow());
-    else
-        r = coop::config::ResetValue(::coop::config_registry::rows::voice_mode);
+    const coop::config::SetResult r = coop::config::ResetValue(::coop::config_registry::rows::voice_mode);
     UE_LOGI("[SETTINGS-DRILL] host: ResetValue %s returned %s", key, SetResultName(r));
     g_phase = 2;
 }
@@ -203,10 +175,10 @@ void Reset() {
         return;
     }
     if (g_token == Token::Flags) {
-        UE_LOGI("[SETTINGS-DRILL] host: ResetValue ui.chat.peer_actions");
+        UE_LOGI("[SETTINGS-DRILL] host: ResetValue ui.messages.shared_work");
         const coop::config::SetResult r1 =
-            coop::config::ResetValue(::coop::config_registry::rows::ui_chat_peer_actions);
-        UE_LOGI("[SETTINGS-DRILL] host: ResetValue ui.chat.peer_actions returned %s",
+            coop::config::ResetValue(::coop::config_registry::rows::ui_messages_shared_work);
+        UE_LOGI("[SETTINGS-DRILL] host: ResetValue ui.messages.shared_work returned %s",
                 SetResultName(r1));
         UE_LOGI("[SETTINGS-DRILL] host: ResetValue ui.netstats");
         const coop::config::SetResult r2 =
@@ -247,12 +219,12 @@ void Respell() {
 void ProbeAfterSet() {
     bool followed = false;
     if (g_token == Token::Flags) {
-        const bool peerActions = coop::peer_action_feed::Enabled();
-        const bool netstats    = ui::net_stats_panel::Enabled();
-        followed = !peerActions && netstats;
-        if (followed) UE_LOGI("[SETTINGS-DRILL] host: flags followed (peer_actions=0 netstats=1)");
-        else UE_LOGW("[SETTINGS-DRILL] FAIL: flags did not follow (peer_actions=%d netstats=%d)",
-                     peerActions ? 1 : 0, netstats ? 1 : 0);
+        const coop::hint_feed::Place work = coop::hint_feed::PlaceNow(coop::hint_feed::Kind::SharedWork);
+        const bool netstats = ui::net_stats_panel::Enabled();
+        followed = work == coop::hint_feed::Place::Hidden && netstats;
+        if (followed) UE_LOGI("[SETTINGS-DRILL] host: flags followed (shared_work=hidden netstats=1)");
+        else UE_LOGW("[SETTINGS-DRILL] FAIL: flags did not follow (shared_work place=%d netstats=%d)",
+                     static_cast<int>(work), netstats ? 1 : 0);
     } else if (g_token == Token::NickColor) {
         const uint32_t packed = coop::nick_color::LocalPacked();
         followed = (packed == 0);
@@ -286,44 +258,14 @@ void ProbeAfterSet() {
     else Done();
 }
 
-// The first token of the font row's list that is not the family it holds now.
-std::string OtherFontToken() {
-    const std::string cur = coop::config::ResolveEnum(FontRow());
-    const std::string list = FontRow().row->tokens;
-    size_t pos = 0;
-    while (pos <= list.size()) {
-        size_t bar = list.find('|', pos);
-        if (bar == std::string::npos) bar = list.size();
-        std::string tok = list.substr(pos, bar - pos);
-        if (tok != cur) return tok;
-        pos = bar + 1;
-    }
-    return std::string();
-}
-
-// A counter token's SET. The baseline is read before the set; the drawn-frame line (the scale and
-// font tokens) says whether the HUD keeps the overlay drawing, because the render thread applies
-// only on a drawn frame.
+// A counter token's SET. The baseline is read before the set.
 void SetCounterRow() {
     const char* key = CounterKey();
-    std::string value;
-    if (g_token == Token::Scale) value = "1.50";
-    else if (g_token == Token::Font) value = OtherFontToken();
-    else value = "activation";
+    const char* value = "activation";
     g_baseline = Counter();
-    UE_LOGI("[SETTINGS-DRILL] host: SetValue %s=%s", key, value.c_str());
-    coop::config::SetResult r;
-    if (g_token == Token::Scale)
-        r = coop::config::SetValue(::coop::config_registry::rows::ui_scale, value.c_str());
-    else if (g_token == Token::Font)
-        r = coop::config::SetValue(FontRow(), value.c_str());
-    else
-        r = coop::config::SetValue(::coop::config_registry::rows::voice_mode, value.c_str());
-    UE_LOGI("[SETTINGS-DRILL] host: SetValue %s=%s returned %s", key, value.c_str(),
-            SetResultName(r));
-    if (g_token != Token::VoiceMode)
-        UE_LOGI("[SETTINGS-DRILL] host: waiting for a drawn frame (hud=%d)",
-                ui::hud::IsActive() ? 1 : 0);
+    UE_LOGI("[SETTINGS-DRILL] host: SetValue %s=%s", key, value);
+    const coop::config::SetResult r = coop::config::SetValue(::coop::config_registry::rows::voice_mode, value);
+    UE_LOGI("[SETTINGS-DRILL] host: SetValue %s=%s returned %s", key, value, SetResultName(r));
     g_phase = 1;
 }
 
@@ -332,11 +274,10 @@ void PollCounter() {
     const uint32_t now = Counter();
     if (now == g_baseline) return;
     if (g_phase == 1) {
-        UE_LOGI("[SETTINGS-DRILL] host: %s followed (%s=%u)", CounterKey(), CounterName(), now);
+        UE_LOGI("[SETTINGS-DRILL] host: %s followed (reopens=%u)", CounterKey(), now);
         Reset();
     } else {
-        UE_LOGI("[SETTINGS-DRILL] host: %s followed back (%s=%u)", CounterKey(), CounterName(),
-                now);
+        UE_LOGI("[SETTINGS-DRILL] host: %s followed back (reopens=%u)", CounterKey(), now);
         Done();
     }
 }
@@ -396,10 +337,10 @@ void Set() {
     }
     const bool skipSet = (g_token == Token::Red || g_token == Token::ServerRed);
     if (g_token == Token::Flags) {
-        UE_LOGI("[SETTINGS-DRILL] host: SetValue ui.chat.peer_actions=0");
+        UE_LOGI("[SETTINGS-DRILL] host: SetValue ui.messages.shared_work=off");
         const coop::config::SetResult r1 =
-            coop::config::SetValue(::coop::config_registry::rows::ui_chat_peer_actions, "0");
-        UE_LOGI("[SETTINGS-DRILL] host: SetValue ui.chat.peer_actions=0 returned %s",
+            coop::config::SetValue(::coop::config_registry::rows::ui_messages_shared_work, "off");
+        UE_LOGI("[SETTINGS-DRILL] host: SetValue ui.messages.shared_work=off returned %s",
                 SetResultName(r1));
         UE_LOGI("[SETTINGS-DRILL] host: SetValue ui.netstats=1");
         const coop::config::SetResult r2 =

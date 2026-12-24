@@ -282,23 +282,41 @@ void RunSkinHost(const std::string& tag, int lives) {
         PS::Mark(("go_" + ready).c_str(), std::to_string(life));
         if (!HostPhase("armed1", "p1", life)) return;            // the host's switch is off: the line is held back
         if (life == 1) {
-            if (!SetHostSwitch("1")) return;                           // switched on live, the client's own switch off
+            if (!SetHostSwitch("1")) return;                           // switched on live, the client's own choice off
             PS::Mark("host_on");
             if (!HostPhase("armed2", "p2", life)) return;
             if (!HostPhase("armed3", "p3", life)) return;         // both on: shown
         }
         if (life < lives && !SetHostSwitch("0")) return;               // the next join meets the switch off again
     }
-    RV::Say(tag.c_str(), RV::Outcome::Pass, "a client's skin line followed the host's switch at its join%s, the host's switch on live, and its own switch",
+    RV::Say(tag.c_str(), RV::Outcome::Pass, "a client's skin line followed the host's switch at its join%s, the host's switch on live, and its own choice",
             lives > 1 ? " and again at a rejoin" : "");
 }
 
+// The skin lines this peer has decided, from the feed's count of the Skin kind: shown (popup or chat) or held (hidden by the
+// player or silenced by the host). Game thread.
+struct SkinLines {
+    uint64_t shown;
+    uint64_t held;
+};
+
+SkinLines ReadSkinLines() {
+    const coop::hint_feed::Totals t = coop::hint_feed::Read();
+    const coop::hint_feed::KindTally& k = t.byKind[static_cast<size_t>(coop::hint_feed::Kind::Skin)];
+    return {k.popup + k.chat, k.hidden + k.silenced};
+}
+
+// The place the feed gives the skin line, waited for after a setting changes: the wiring learns of it on a later tick.
+bool SkinPlaceIs(coop::hint_feed::Place place) {
+    return coop::hint_feed::PlaceNow(coop::hint_feed::Kind::Skin) == place;
+}
+
 // CLIENT: waits for the next decision on a skin line and judges it; its answer marks the phase.
-bool ClientDecide(const std::string& tag, PH::SkinLineCounts& base, bool wantShown, const char* phase, const char* answer, int life) {
-    PH::SkinLineCounts c{};
+bool ClientDecide(const std::string& tag, SkinLines& base, bool wantShown, const char* phase, const char* answer, int life) {
+    SkinLines c{};
     if (!WaitGT("a skin line's decision", kStepSec, [&] {
-            c = PH::DevSkinLines();
-            return c.shown + c.hidden > base.shown + base.hidden;
+            c = ReadSkinLines();
+            return c.shown + c.held > base.shown + base.held;
         })) {
         return false;
     }
@@ -322,29 +340,28 @@ void RunSkinClient(const std::string& tag) {
     std::string goText;
     if (!PS::AwaitText(("go_" + token).c_str(), goText, kJoinSec)) return;
     const int life = std::atoi(goText.c_str());
-    PH::SkinLineCounts base{};
-    OnGT([&] { base = PH::DevSkinLines(); });
+    SkinLines base{};
+    OnGT([&] { base = ReadSkinLines(); });
     PS::Mark(Nm("armed1", life).c_str());
     if (!ClientDecide(tag, base, false, "the host's switch off at the join", "p1", life)) return;
     if (life == 1) {
         // The host's switch comes on live; this player's own goes off.
         std::string ignored;
         if (!PS::AwaitText("host_on", ignored, kStepSec)) return;
-        if (!WaitGT("the host's switch on, arrived", kStepSec,
-                    [] { return coop::config::ResolveFlag(CR::rows::chat_skin_changes); }))
+        if (!WaitGT("the host's switch on, arrived", kStepSec, [] { return SkinPlaceIs(coop::hint_feed::Place::Popup); })) return;
+        OnGT([] { coop::config::SetValue(CR::rows::ui_messages_skins, "off"); });
+        if (!WaitGT("this player's choice off, learnt", kStepSec, [] { return SkinPlaceIs(coop::hint_feed::Place::Hidden); }))
             return;
-        OnGT([&] {
-            coop::config::SetValue(CR::rows::ui_chat_skin_changes, "0");
-            base = PH::DevSkinLines();
-        });
+        OnGT([&] { base = ReadSkinLines(); });
         PS::Mark(Nm("armed2", life).c_str());
-        if (!ClientDecide(tag, base, false, "this player's own switch off", "p2", life)) return;
-        OnGT([&] {
-            coop::config::ResetValue(CR::rows::ui_chat_skin_changes);
-            base = PH::DevSkinLines();
-        });
+        if (!ClientDecide(tag, base, false, "this player's own choice off", "p2", life)) return;
+        OnGT([] { coop::config::ResetValue(CR::rows::ui_messages_skins); });
+        if (!WaitGT("this player's choice a popup again, learnt", kStepSec,
+                    [] { return SkinPlaceIs(coop::hint_feed::Place::Popup); }))
+            return;
+        OnGT([&] { base = ReadSkinLines(); });
         PS::Mark(Nm("armed3", life).c_str());
-        if (!ClientDecide(tag, base, true, "both switches on", "p3", life)) return;
+        if (!ClientDecide(tag, base, true, "both showing", "p3", life)) return;
     }
     UE_LOGI("[A1-DRILL] c1 %s LIFE %d DONE", tag.c_str() + 3, life);
 }

@@ -11,6 +11,7 @@
 
 #include <cmath>
 #include <cstdint>
+#include <memory>
 
 namespace ue_wrap {
 
@@ -53,21 +54,24 @@ struct FLinearColor {
 };
 static_assert(sizeof(FLinearColor) == 16, "FLinearColor layout");
 
-// SavedMaterial -- one cached material-override slot for the hurt flash: which component, which
-// slot index, the original material to restore. Not marshaled into a param frame; it lives here
-// (not engine.h) so the gameplay layer (RemotePlayer) can cache a std::vector of them WITHOUT
-// pulling the full engine.h wrapper API into the widely-included remote_player.h.
-// component/original are CachedObjRef, not raw pointers: the vector is held ACROSS the ~0.5 s
-// flash window and the component can be collected inside it. The original cannot be let go: a
-// skin's material instance made at run time (a MaterialInstanceDynamic) is held only by the
-// override the flash replaces, so a collection inside the window took it and the restore put the
-// mesh's own material back -- the skin lost. `pin` holds such an original until the entry is
-// destroyed (the restore, or the puppet's teardown); an asset's material is not pinned.
+// SavedMaterial -- what the hurt tint changed on one body slot, for the restore. Not marshaled into a
+// param frame; it lives here (not engine.h) so the gameplay layer (RemotePlayer) can cache a
+// std::vector of them WITHOUT pulling the engine.h wrapper API into the widely-included remote_player.h.
+// Plain data and pins: the engine calls are RestoreHurtTint's and DiscardHurtTint's, never a destructor's.
+// The objects are CachedObjRef, the vector being held ACROSS the ~0.5 s flash, where a component can be
+// collected. Pinned: our render target, and the picture it stands in for on a kept instance, which
+// nothing else may hold meanwhile. Not pinned: a material -- a kept instance and our own instance stay
+// on their slot's override, and a material ours replaces on a slot is our instance's parent.
 struct SavedMaterial {
     CachedObjRef component;
     int32_t index = 0;
-    CachedObjRef original;
-    GcPin pin;
+    CachedObjRef original;           // the slot's own override before the tint (null: the mesh's material showed),
+                                     // or, with `param` set, the instance the slot kept
+    const wchar_t* param = nullptr;  // set when the slot kept its own dynamic instance: its picture parameter
+    CachedObjRef picture;            // ... and that parameter's texture before the tint
+    std::shared_ptr<GcPin> picturePin;  // one pin per picture, shared by every flash that stands in for it
+    CachedObjRef target;             // our render target, on the one entry that made it
+    GcPin targetPin;
 };
 
 inline FTransform MakeTransform(const FVector& location) {

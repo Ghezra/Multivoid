@@ -50,7 +50,7 @@ constexpr int kViewportZ = 200;
 constexpr uint8_t kCollapsed = 1, kVisible = 3;
 
 // The margin is in window pixels, like the positions it clamps. The sizes of the plate's own parts are the composer's, in Slate
-// units times the size pref (the ui.scale row): the viewport's DPI scale turns them into pixels once.
+// units times 1.25 (`kPlayerPlateScale`) times the row (ui.plate.size): the viewport's DPI scale turns them into pixels once.
 constexpr float kMarginPx = 6.f;
 // A head this close to a viewport edge may push the plate past it, so its size is asked of Slate; elsewhere it is not.
 constexpr float kEdgeBandPx = 300.f;
@@ -84,8 +84,9 @@ Plate g_plates[kMaxSlots];
 uint64_t g_buildRetryMs[kMaxSlots] = {};    // per slot: the steady-clock time before which no build is tried
 int g_buildFails[kMaxSlots] = {};           // per slot: builds that failed in a row since the style or the world last changed
 coop::nameplate::Snapshot g_snap;           // game thread only: too large to sit on the stack every tick
-float g_sizePref = 0.f;                     // the ui.scale row as last resolved; 0 = not read yet
+float g_sizePref = 0.f;                     // the ui.plate.size row as last resolved; 0 = not read yet
 coop::plate_style::PlateSpec g_spec;        // the style rows as last resolved, with g_sizePref
+bool g_off = false;                          // the style is Off: no plate is drawn; read with g_spec
 std::atomic<bool> g_rebuildPending{false};  // set by the rows' subscriber; the next Tick takes it
 std::atomic<bool> g_worldChanged{false};    // set when the world changes; the next Tick forgets every plate
 
@@ -126,7 +127,7 @@ bool Build(Plate& p, bool say) {
     void* const outer = E::GetWorldContext();   // the GameInstance: the widget outlives no world, but is no world's child
     void* const root = outer ? NS::Spawn(P::name::UserWidgetClass, outer) : nullptr;
     void* const tree = root ? NS::Spawn(P::name::WidgetTreeClass, root) : nullptr;
-    if (!root || !tree || !NC::Build(p.composed, tree, nullptr, g_spec, g_sizePref)) {
+    if (!root || !tree || !NC::Build(p.composed, tree, nullptr, g_spec, NC::kPlayerPlateScale * g_sizePref)) {
         if (say) UE_LOGW("nameplate_widget: a plate did not build (root=%p tree=%p)", root, tree);
         return false;
     }
@@ -204,8 +205,7 @@ NC::Voice VoiceOf(uint8_t icon) {
         case VI::Whispering:
         case VI::Radio:        return NC::Voice::Speaking;
         case VI::MicMuted:
-        case VI::Disabled:
-        case VI::Disconnected: return NC::Voice::Muted;
+        case VI::Disabled:     return NC::Voice::Muted;
         default:               return NC::Voice::Idle;
     }
 }
@@ -233,7 +233,7 @@ NC::PlateData DataOf(const coop::nameplate::Plate& pl) {
 bool Apply(Plate& p, const coop::nameplate::Plate& pl) {
     bool changed = NC::Update(p.composed, DataOf(pl));
 
-    // The distance fade and the occlusion halving ride the whole plate as one opacity, the way the overlay's alpha did.
+    // The distance fade and the occlusion halving ride the whole plate as one opacity.
     const float scale = std::clamp(pl.scale, 0.2f, 1.f);
     if (std::fabs(scale - p.scale) > 0.004f) {
         p.scale = scale;
@@ -254,7 +254,7 @@ bool Apply(Plate& p, const coop::nameplate::Plate& pl) {
     return changed;
 }
 
-// Keeps the whole plate on the screen, as the overlay's did: a peer whose head sits past an edge still shows its label at
+// Keeps the whole plate on the screen: a peer whose head sits past an edge still shows its label at
 // the edge. The plate's size is Slate's last arranged one, asked only when the head is near an edge and the content changed
 // since it was last read (after a couple of ticks, for Slate to arrange the change); between, the size read is kept.
 void Clamp(Plate& p, float& x, float& y, const FVector2D& viewport) {
@@ -281,7 +281,7 @@ void Clamp(Plate& p, float& x, float& y, const FVector2D& viewport) {
 void SubscribeStyleRows() {
     namespace CR = coop::config_registry;
     namespace CF = coop::config;
-    CF::Subscribe(CR::rows::ui_scale, &OnStyleChanged);
+    CF::Subscribe(CR::rows::ui_plate_size, &OnStyleChanged);
     CF::Subscribe(CR::rows::ui_plate_preset, &OnStyleChanged);
     CF::Subscribe(CR::rows::ui_plate_name_font, &OnStyleChanged);
     CF::Subscribe(CR::rows::ui_plate_name_colour, &OnStyleChanged);
@@ -307,8 +307,11 @@ void Tick() {
     static const bool sSubscribed = (SubscribeStyleRows(), true);
     (void)sSubscribed;
     if (g_sizePref <= 0.f || g_rebuildPending.exchange(false, std::memory_order_acquire)) {
-        const float size = coop::config::ResolveFloat(coop::config_registry::rows::ui_scale);
-        const coop::plate_style::PlateSpec spec = coop::plate_style::Current();
+        const float size = coop::config::ResolveFloat(coop::config_registry::rows::ui_plate_size);
+        const bool off = coop::plate_style::CurrentPreset() == coop::plate_style::PresetId::Off;
+        g_off = off && !coop::dev::nameplate_drill::RedIgnoresOff();
+        // Off has no spec to read; g_spec stays what the plates that exist were built from.
+        const coop::plate_style::PlateSpec spec = off ? g_spec : coop::plate_style::Current();
         if (g_sizePref <= 0.f || size != g_sizePref || !(spec == g_spec)) {
             g_sizePref = size;
             g_spec = spec;
@@ -329,8 +332,8 @@ void Tick() {
         if (s >= 0 && s < kMaxSlots) bySlot[s] = &g_snap.plates[i];
     }
 
-    // At the menu, or with nobody to label: every plate leaves the viewport.
-    if (g_snap.count <= 0) {
+    // At the menu, with nobody to label, or with the style Off: every plate leaves the viewport.
+    if (g_snap.count <= 0 || g_off) {
         for (Plate& p : g_plates) {
             if (!p.root) continue;
             if (!Alive(p)) { Forget(p); continue; }
@@ -344,7 +347,7 @@ void Tick() {
         return;
     }
 
-    // Nothing shows while the pause menu is up (the overlay's own rule). A slot hidden by its own pref is not in the snapshot.
+    // Nothing shows while the pause menu is up. A slot hidden by its own pref is not in the snapshot.
     const bool suppressed = ui::pause_menu_state::IsPauseMenuOpen();
     FVector2D viewport{};
     bool haveViewport = false;

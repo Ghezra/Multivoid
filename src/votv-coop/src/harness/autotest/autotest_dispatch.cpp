@@ -11,8 +11,10 @@
 #include "coop/session/join_seed.h"  // the inline seed selftest
 #include "coop/config/config.h"
 #include "coop/dev/atv_gate_drill.h"
+#include "coop/dev/atv_cut_drill.h"
 #include "coop/dev/atv_engine_drill.h"
 #include "coop/dev/atv_riders_drill.h"
+#include "coop/dev/atv_seat_drill.h"
 #include "coop/dev/cremator_drill.h"
 #include "coop/dev/bulk_record_drill.h"
 #include "coop/dev/drive_box_drill.h"
@@ -20,8 +22,12 @@
 #include "coop/dev/roach_drill.h"
 #include "coop/dev/npc_rest_drill.h"
 #include "coop/dev/a1_drill.h"
+#include "coop/dev/births_drill.h"
+#include "coop/dev/wisp_drill.h"
 #include "coop/dev/lobby_facts_drill.h"
 #include "coop/dev/native_dialog_drill.h"
+#include "coop/dev/report_window_drill.h"
+#include "coop/dev/settings_check_drill.h"
 #include "coop/dev/generator_drill.h"
 #include "coop/dev/item_contents_drill.h"
 #include "coop/dev/director/director.h"
@@ -93,7 +99,7 @@ void SpawnEnvGatedTests(coop::net::Role role) {
     SpawnIf("VOTVCOOP_RUN_CLUMP_TEST", "held-clump mannequin e2e test", &ClumpTestThread, role);
     // The clump visibility probe, solo: spawns a bare clump and logs its StaticMesh asset.
     SpawnIf("VOTVCOOP_RUN_CLUMPVIS_PROBE", "clump visibility probe", &ClumpVisProbeThread, role);
-    // The world-rules probe, both peers: runs the rules panel's read path and logs every rule.
+    // The world-rules probe, both peers: reads the running rules and logs every rule.
     SpawnIf("VOTVCOOP_RUN_WORLDRULES_PROBE", "world-rules probe", &WorldRulesProbeThread, role);
     // The chipPile grab test: the host fires a real use press at a tracked pile and measures
     // whether the morphed clump lands in its hand and the client's mirror converts.
@@ -128,7 +134,10 @@ void SpawnEnvGatedTests(coop::net::Role role) {
     SpawnIf("VOTVCOOP_RUN_SCANPARITY", "scan-hub parity drill", &ScanParityThread, role);
     // The weather test, host only: forces rain on and off; the client applies it over the wire.
     SpawnIf("VOTVCOOP_RUN_WEATHER_TEST", "weather test", &WeatherTestThread, role);
-    // The save-block test, client only: drives saveToSlot so the save hook's block is observable.
+    // The save-block test, client only: calls saveToSlot and judges that the gate refused it. Both save tests wait for the
+    // join; the thread that starts them subscribes, before the queued dial runs.
+    if (cfg::ReadEnv("VOTVCOOP_RUN_SAVEBLOCK_TEST") == "1" || cfg::ReadEnv("VOTVCOOP_RUN_SAVEBTN_TEST") == "1")
+        WatchJoinForSaveTests();
     SpawnIf("VOTVCOOP_RUN_SAVEBLOCK_TEST", "save-block test", &SaveBlockTestThread, role);
     // The save-button test, client only: drives the escape press so the pause menu's disabled
     // Save button is observable.
@@ -362,6 +371,16 @@ void SpawnEnvGatedTests(coop::net::Role role) {
     SpawnIfEnum(coop::config_registry::rows::ufo_drill, "UFO drill", &UfoDrillThread, role);
     // The black orb: the host judges each encounter, a client's copy runs its part.
     SpawnIfEnum(coop::config_registry::rows::orb_drill, "orb drill", &OrbDrillThread, role);
+    if (!cfg::ResolveString(coop::config_registry::rows::wisp_drill).empty()) {
+        UE_LOGI("harness: wisp_drill set (%s) -- spawning wisp drill thread", RoleStr(role));
+        if (HANDLE h = ::CreateThread(nullptr, 0, &coop::dev::wisp_drill::Thread, nullptr, 0, nullptr)) ::CloseHandle(h);
+    }
+    // Who bears a creature in a two-player game: both peers, or the host alone.
+    const std::string births = cfg::ResolveString(coop::config_registry::rows::births_drill);
+    if (!births.empty() && births != "off") {
+        UE_LOGI("harness: births_drill set (%s) -- spawning births drill thread", RoleStr(role));
+        if (HANDLE h = ::CreateThread(nullptr, 0, &coop::dev::births_drill::Thread, nullptr, 0, nullptr)) ::CloseHandle(h);
+    }
     // The earth teleport: the host's black hole reaches a client's sky, and a joiner's at its ready edge.
     SpawnIfEnum(coop::config_registry::rows::sky_tp_drill, "sky tp drill", &SkyTpDrillThread, role);
     // The robot cleaner: the host runs it, a client's press is asked of the host, its copies follow the drive.
@@ -377,6 +396,10 @@ void SpawnEnvGatedTests(coop::net::Role role) {
     SpawnIfEnum(coop::config_registry::rows::atv_riders_drill, "ATV riders drill", &coop::dev::atv_riders_drill::Thread, role);
     // The ATV's engine: the client drives, and the host's copy of the ATV must sound it from the seat to the dismount.
     SpawnIfEnum(coop::config_registry::rows::atv_engine_drill, "ATV engine drill", &coop::dev::atv_engine_drill::Thread, role);
+    // An ATV's copy cut to its author's pose: it takes the author's motion and keeps none of its own.
+    SpawnIfEnum(coop::config_registry::rows::atv_cut_drill, "ATV cut drill", &coop::dev::atv_cut_drill::Thread, role);
+    // The ATV's passenger seats: the clients take the seats of an ATV the host drives, green and its reds.
+    SpawnIfEnum(coop::config_registry::rows::atv_seat_drill, "ATV seat drill", &coop::dev::atv_seat_drill::Thread, role);
     SpawnIfEnum(coop::config_registry::rows::media_device_drill, "media device drill", &MediaDeviceDrillThread, role);
     // A light's and the hot plate's switch: the client's press is asked of the host, a joiner is sent every switch.
     SpawnIfEnum(coop::config_registry::rows::switch_drill, "switch drill", &SwitchDrillThread, role);
@@ -397,6 +420,12 @@ void SpawnMenuDrills() {
     // The native dialog kit's drill: a solo peer at the main menu opens each dialog, answers it by click and by key, then
     // loads the save and travels back to the menu with a dialog open.
     SpawnIfEnum(coop::config_registry::rows::native_dialog_drill, "native dialog drill", &coop::dev::native_dialog_drill::Thread,
+                coop::net::Role::Client);
+    // The report window's drill: a solo peer at the main menu opens it, types, saves and answers Could not connect.
+    SpawnIfEnum(coop::config_registry::rows::report_window_drill, "report window drill", &coop::dev::report_window_drill::Thread,
+                coop::net::Role::Client);
+    // The Settings file dialog's drill: a solo peer at the main menu reviews a file the drill writes and answers the dialog.
+    SpawnIfEnum(coop::config_registry::rows::settings_check_drill, "settings check drill", &coop::dev::settings_check_drill::Thread,
                 coop::net::Role::Client);
 }
 

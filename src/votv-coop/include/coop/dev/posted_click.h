@@ -2,9 +2,11 @@
 //
 // The OS cursor belongs to the person at the machine, so a drill presses a control with WM_MOUSEMOVE, WM_LBUTTONDOWN and
 // WM_LBUTTONUP posted to the game window in client pixels, with ui/native_pointer holding the pointer for them: the
-// screens' own hit tests then decide as for a hand, and no foreground window is needed. A widget's centre in widget space
-// is not client pixels at every UI scale, so a move is corrected by what the screens' own conversion reads back until the
-// pointer is on the target. One owner of that loop for every drill that clicks (connwords_drill, hs_drill).
+// screens' own hit tests then decide as for a hand, and no foreground window is needed: with another window in front the game
+// is told it is the active application from the press to the release (WM_ACTIVATEAPP to its own window), and past the release
+// of a click that opens a combo's list, to the end of the next click. A widget's centre in widget space is not client pixels at
+// every UI scale, so a move is corrected by what the screens' own conversion reads back until the pointer is on the target.
+// One owner of that loop for every drill that clicks.
 // Game thread only.
 
 #pragma once
@@ -26,6 +28,7 @@ struct Aim {
     int      grid = 0;                   // the point of the rect's grid the pointer is aimed at (0 = the centre)
     int      hoverTicks = 0;             // ticks the pointer has stood on that point reading the target unhovered
     int      pressTicks = 0;             // AwaitPress: ticks since the last PostDown that the button has read unpressed
+    bool     opensList = false;          // the pressed widget is a combo, whose click opens a list
     int      pressAttempts = 0;          // AwaitPress: presses of this button that did not register (not cleared by Forget)
     // The dev instrument (see AimAtWidget): what the aim said once about a cover and about a wait past 2 s.
     bool     loggedCover = false;
@@ -68,6 +71,13 @@ void Forget(Aim& aim);
 // A move of the held pointer to client pixel (x, y).
 bool Move(Aim& aim, long x, long y);
 
+// The pointer taken from the OS, as a walk takes it, and moved to the middle of the game window: for a press on the world,
+// where there is no widget to aim at. False without a window.
+bool MoveToWindowCentre(Aim& aim);
+
+// The held pointer given back to the OS.
+void Release();
+
 // True while `widget`'s rect and the window's client size are still the ones the aim settled on and the target still reads
 // hovered; when either moved or the hover went this logs it and forgets them, so the next AimAtWidget settles again.
 bool StillOn(Aim& aim, void* widget);
@@ -75,7 +85,8 @@ bool StillOn(Aim& aim, void* widget);
 enum class Pressed {
     Sent,        // the button-down was posted
     NoWindow,    // the game window was not found to post to
-    Moved,       // the widget's rect moved since the aim settled: nothing was posted, the caller aims again
+    Moved,       // no press, ask again: the rect moved since the aim settled, the game was only now told it is active, or a
+                 // press now could be taken as the tail of the click that closed a window of ours (ui/native_keys)
 };
 
 // The button at the aim's pixel; `widget` is the one just aimed at (null after AimAtPoint, which keeps no rect), checked
@@ -116,5 +127,12 @@ Landing AwaitPress(Aim& aim, void* widget, const char* what);
 // has not never will. The caller judges the effect first and asks this only when it is missing: a FAIL decided on it is
 // said at that moment, not at a bound. Reset by Forget.
 bool ClickHandled(Aim& aim);
+
+// Asked once ClickHandled is true and the effect is missing, before a FAIL: logs what happened between the press and the
+// release (coop/dev/click_trace.h) and returns what from outside the game took the click, the text the drill ends INVALID with.
+// Null means that nothing from outside was seen to: the missing effect is a FAIL, and the logged line says how the click went.
+// The drill does not press again: a second press would hide a button that does nothing. A drill that judges the effect later
+// passes false, and a click that was not lost then logs nothing.
+const char* LostClick(bool effectMissing = true);
 
 }  // namespace coop::dev::posted_click

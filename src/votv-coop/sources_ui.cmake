@@ -2,39 +2,20 @@
 # split from sources.cmake when that list reached the 800-line cap, as the dev, cheats, props, world, items and
 # object-content lists were before it. A few src/ui/ lines that sit beside their coop owner stay in sources.cmake.
 set(VOTVCOOP_UI_SOURCES
-    src/ui/imgui_overlay.cpp
-    src/ui/overlay_seams.cpp
-    src/ui/overlay_diag.cpp
-    src/ui/overlay_hotkeys.cpp
-    src/ui/overlay_test_arm.cpp
-    src/ui/overlay_cursor.cpp
-    src/ui/style.cpp
-    src/ui/overlay_backend.cpp
-    src/ui/overlay_backend_dx11.cpp
-    src/ui/overlay_backend_dx12.cpp
-    src/ui/overlay_backend_dx12_textures.cpp
-    src/ui/overlay_backend_handles.cpp
-    src/ui/overlay_backend_dx12_capture.cpp
-    src/ui/overlay_backend_vk.cpp
-    src/ui/overlay_backend_vk_frame.cpp
-    src/ui/dev_menu.cpp
-    src/ui/f1_search.cpp
-    src/ui/dev_panes.cpp
-    src/ui/player_tools_pane.cpp
-    src/ui/custom_content_pane.cpp
-    src/ui/admin_panel.cpp
-    src/ui/bug_report_pane.cpp
-    src/ui/server_settings_pane.cpp
-    src/ui/world_rules_panel.cpp
-    src/ui/help_marker.cpp
-    src/ui/status_label.cpp
-    src/ui/pane_state.cpp
+    src/ui/mod_keys.cpp
+    src/ui/moderation_window.cpp
+    src/ui/screenshot_key.cpp
+    src/ui/camera_key.cpp
+    src/ui/bug_report_window.cpp
+    src/ui/world_rules_window.cpp
     src/ui/link_format.cpp
     src/ui/native_screen.cpp
     src/ui/native_screen_footer.cpp
     src/ui/native_screen_rows.cpp
     src/ui/host_bar.cpp
     src/ui/native_screen_page.cpp
+    src/ui/native_row_list.cpp
+    src/ui/native_tabs.cpp
     src/ui/skin_thumbs.cpp
     src/ui/native_screen_picture_list.cpp
     src/ui/pause_players/pause_players.cpp
@@ -42,22 +23,33 @@ set(VOTVCOOP_UI_SOURCES
     src/ui/pause_players/pause_players_button.cpp
     src/ui/pause_players/pause_players_details.cpp
     src/ui/pause_players/pause_players_page.cpp
+    src/ui/pause_players/pause_players_right.cpp
     src/ui/pause_players/pause_players_status.cpp
     src/ui/pause_players/pause_players_model.cpp
     src/ui/pause_players/pause_players_pool.cpp
+    src/ui/pause_players/pause_players_records.cpp
     src/ui/pause_players/pause_players_state.cpp
     src/ui/native_surface.cpp
     src/ui/native_dialog.cpp
+    src/ui/native_window_frame.cpp
     src/ui/mod_settings/mod_settings_binds_gate.cpp
     src/ui/mod_settings/mod_settings_binds_keys.cpp
     src/ui/mod_settings/mod_settings_binds_rows.cpp
     src/ui/mod_settings/mod_settings_calls.cpp
+    src/ui/mod_settings/mod_settings_cheats.cpp
+    src/ui/mod_settings/mod_settings_combo_width.cpp
     src/ui/mod_settings/mod_settings_objects.cpp
     src/ui/mod_settings/mod_settings_profile.cpp
     src/ui/mod_settings/mod_settings_nameplates.cpp
     src/ui/mod_settings/mod_settings_rows.cpp
+    src/ui/mod_settings/mod_settings_host_rows.cpp
+    src/ui/mod_settings/mod_settings_help.cpp
+    src/ui/mod_settings/mod_settings_content.cpp
+    src/ui/mod_settings/mod_settings_mic_level.cpp
     src/ui/mod_settings/mod_settings_section.cpp
     src/ui/mod_settings/mod_settings_stage.cpp
+    src/ui/mod_settings/mod_settings_staged.cpp
+    src/ui/mod_settings/mod_settings_state.cpp
     src/ui/mod_settings/mod_settings_watch.cpp
     src/ui/mod_settings/settings_opener.cpp
     src/ui/settings_door.cpp
@@ -73,6 +65,8 @@ set(VOTVCOOP_UI_SOURCES
     src/ui/server_browser_rows.cpp
     src/ui/native_pointer.cpp
     src/ui/native_keys.cpp
+    src/ui/window_filter.cpp
+    src/ui/menu_key.cpp
     src/ui/server_browser_filter.cpp
     src/ui/server_browser_tabs.cpp
     src/ui/server_browser_surface.cpp
@@ -80,23 +74,27 @@ set(VOTVCOOP_UI_SOURCES
     src/ui/server_browser_selftest_tabs.cpp
     src/ui/boot_warning_dialog.cpp
     src/ui/game_build_dialog.cpp
+    src/ui/open_in_windows.cpp
     src/ui/content_offer_dialog.cpp
-    src/ui/config_review_panel.cpp
+    src/ui/settings_check_dialog.cpp
     src/ui/end_reason_dialog.cpp
-    src/ui/menu_sfx.cpp
-    src/ui/loading_screen.cpp
-    src/ui/console.cpp
-    src/ui/hud.cpp
+    src/ui/join_cover.cpp
     src/ui/nameplate_widget.cpp
     src/ui/nameplate_bubble.cpp
+    src/ui/chat_line.cpp
+    src/ui/chat/chat_lines.cpp
+    src/ui/chat/chat_rows.cpp
+    src/ui/chat/chat_bar.cpp
+    src/ui/chat/chat_suggest.cpp
+    src/ui/chat/chat_emoji_grid.cpp
+    src/ui/game_icons.cpp
     src/ui/nameplate_compose.cpp
     src/ui/nameplate_heart.cpp
     src/ui/net_stats_panel.cpp
-    src/ui/chat_input.cpp
-    src/ui/chat_view.cpp
-    src/ui/chat_emotes.cpp
-    src/ui/chat_emoji_popup.cpp
-    src/ui/chat_emoji_picker.cpp
+    src/ui/voice_lines.cpp
+    src/ui/ping_marks.cpp
+    src/ui/object_labels.cpp
+    src/ui/ping_key.cpp
     src/ui/server_browser_pane.cpp
     src/ui/server_browser_page.cpp
     src/ui/server_browser_selftest_esc.cpp

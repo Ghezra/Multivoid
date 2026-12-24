@@ -7,25 +7,22 @@ msgstr ""
 "Content-Transfer-Encoding: 8bit\n"
 "Plural-Forms: nplurals=INTEGER; plural=EXPRESSION;\n"
 
-#: src/ui/chat_input.cpp
+#: src/ui/chat/chat_suggest.cpp
 #, c-format
 msgid "  ... (%1$d/%2$d)"
 msgstr ""
 
-#: src/ui/voice_panel.cpp
+#: src/ui/join_cover.cpp
 #, c-format
-msgid "%.0f cm"
+msgid "%1$.1f of %2$.1f MB"
 msgstr ""
 
-#: src/ui/loading_screen.cpp
+#: src/ui/mod_settings/mod_settings_content.cpp
 #, c-format
-msgid "%1$.1f / %2$.1f MB"
-msgstr ""
-
-#: src/ui/cheat_items_pane.cpp
-#, c-format
-msgid "%1$d of %2$d items"
-msgstr ""
+msgid "%1$d file, %2$s. It is downloaded again when a server shows it."
+msgid_plural "%1$d files, %2$s. They are downloaded again when a server shows them."
+msgstr[0] ""
+msgstr[1] ""
 
 #: src/ui/server_browser_table.cpp
 #, c-format
@@ -51,29 +48,7 @@ msgid_plural "%1$llu players left the game"
 msgstr[0] ""
 msgstr[1] ""
 
-#: src/ui/cheat_events_pane.cpp
-#, c-format
-msgid "%1$s  |  %2$s"
-msgstr ""
-
-#: src/ui/cheat_events_pane.cpp
-#, c-format
-msgid ""
-"%1$s  |  %2$s\n"
-"Can wreck a save: Ctrl+click to trigger."
-msgstr ""
-
-#: src/coop/content_policy/transfer_hud.cpp
-#, c-format
-msgid "%1$s %2$llu/%3$llu (%4$s of %5$s)"
-msgstr ""
-
-#: src/coop/content_policy/transfer_hud.cpp
-#, c-format
-msgid "%1$s %2$llu/%3$llu (%4$s of %5$s), %6$llu failed"
-msgstr ""
-
-#: src/ui/bug_report_pane.cpp
+#: src/ui/bug_report_window.cpp
 #, c-format
 msgid "%1$s (%2$llu KB)"
 msgstr ""
@@ -83,7 +58,7 @@ msgstr ""
 msgid "%1$s (dev; latest released b%2$d)"
 msgstr ""
 
-#: src/ui/bug_report_pane.cpp
+#: src/ui/bug_report_window.cpp
 #, c-format
 msgid "%1$s (last %2$llu KB of %3$llu KB)"
 msgstr ""
@@ -103,7 +78,7 @@ msgstr ""
 msgid "%1$s -- for your game: %2$s"
 msgstr ""
 
-#: src/ui/bug_report_pane.cpp
+#: src/ui/bug_report_window.cpp
 #, c-format
 msgid "%1$s -- left out: %2$s"
 msgstr ""
@@ -118,32 +93,7 @@ msgstr ""
 msgid "%1$s -- newest: %2$s, for VOTV %3$s"
 msgstr ""
 
-#: src/ui/config_review_panel.cpp
-#, c-format
-msgid "%1$s = '%2$s' (%3$s) -- %4$s; not in use, %5$s overrides it."
-msgstr ""
-
-#: src/ui/config_review_panel.cpp
-#, c-format
-msgid "%1$s = '%2$s' (%3$s) -- %4$s; nothing it governs starts until it is fixed."
-msgstr ""
-
-#: src/ui/config_review_panel.cpp
-#, c-format
-msgid "%1$s = '%2$s' (%3$s) -- %4$s; the built-in default is used."
-msgstr ""
-
-#: src/ui/config_review_panel.cpp
-#, c-format
-msgid "%1$s = '%2$s' -- not a known setting (typo, or a retired key)."
-msgstr ""
-
-#: src/ui/f1_search.cpp
-#, c-format
-msgid "%1$s > %2$s: %3$s"
-msgstr ""
-
-#: src/coop/cheats/cheat_request.cpp
+#: src/coop/cheats/cheat_told.cpp
 #, c-format
 msgid "%1$s added %2$d points"
 msgstr ""
@@ -152,13 +102,6 @@ msgstr ""
 #, c-format
 msgid "%1$s and %2$s joined the game"
 msgstr ""
-
-#: src/ui/config_review_panel.cpp
-#, c-format
-msgid "%1$s appears %2$llu time with different values; the FIRST line (line %3$d) wins. Pick which one to keep:"
-msgid_plural "%1$s appears %2$llu times with different values; the FIRST line (line %3$d) wins. Pick which one to keep:"
-msgstr[0] ""
-msgstr[1] ""
 
 #: src/coop/comms/peer_action_feed.cpp
 #, c-format
@@ -255,7 +198,7 @@ msgstr ""
 msgid "%1$s has pinged a location."
 msgstr ""
 
-#: src/ui/cheat_events_pane.cpp src/ui/ping_key_pane.cpp
+#: src/ui/host_tools/event_words.cpp
 #, c-format
 msgid "%1$s is Multivoid's own key for %2$s."
 msgstr ""
@@ -285,7 +228,22 @@ msgstr ""
 msgid "%1$s is now known as %2$s"
 msgstr ""
 
-#: src/ui/cheat_events_pane.cpp src/ui/ping_key_pane.cpp
+#: src/ui/settings_check_dialog.cpp
+#, c-format
+msgid "%1$s is set to '%2$s', which it does not accept. The default is in use."
+msgstr ""
+
+#: src/ui/settings_check_dialog.cpp
+#, c-format
+msgid "%1$s is set to '%2$s', which it does not accept. The environment variable %3$s is in use."
+msgstr ""
+
+#: src/ui/settings_check_dialog.cpp
+#, c-format
+msgid "%1$s is set to '%2$s', which it does not accept. What it controls stays off until you fix it."
+msgstr ""
+
+#: src/ui/host_tools/event_words.cpp
 #, c-format
 msgid "%1$s is the game's key for \"%2$s\"."
 msgstr ""
@@ -293,6 +251,18 @@ msgstr ""
 #: src/coop/comms/peer_action_feed.cpp
 #, c-format
 msgid "%1$s is using %2$s"
+msgstr ""
+
+#: src/ui/settings_check_dialog.cpp
+#, c-format
+msgid "%1$s is written %2$d times. Only the first one, '%3$s', counts."
+msgid_plural "%1$s is written %2$d times. Only the first one, '%3$s', counts."
+msgstr[0] ""
+msgstr[1] ""
+
+#: src/ui/settings_check_dialog.cpp
+#, c-format
+msgid "%1$s is written twice: '%2$s' and '%3$s'. Only the first one counts."
 msgstr ""
 
 #: src/coop/session/player_handshake.cpp
@@ -305,7 +275,7 @@ msgstr ""
 msgid "%1$s left the game"
 msgstr ""
 
-#: src/coop/cheats/cheat_request.cpp
+#: src/coop/cheats/cheat_told.cpp
 #, c-format
 msgid "%1$s removed %2$d points"
 msgstr ""
@@ -327,7 +297,7 @@ msgid_plural "%1$s sold it for %2$lld points (the host's price)"
 msgstr[0] ""
 msgstr[1] ""
 
-#: src/coop/cheats/cheat_request.cpp
+#: src/coop/cheats/cheat_told.cpp
 #, c-format
 msgid "%1$s spawned %2$d x %3$s"
 msgstr ""
@@ -337,9 +307,14 @@ msgstr ""
 msgid "%1$s tried to save the game, but it cannot be saved during an event"
 msgstr ""
 
-#: src/coop/cheats/cheat_request.cpp
+#: src/coop/cheats/cheat_told.cpp
 #, c-format
 msgid "%1$s triggered the event %2$s"
+msgstr ""
+
+#: src/coop/cheats/cheat_told.cpp
+#, c-format
+msgid "%1$s triggered the event %2$s %3$d times"
 msgstr ""
 
 #: src/coop/session/player_handshake_version.cpp
@@ -367,7 +342,7 @@ msgstr ""
 msgid "%1$s was turned away: unofficial build %2$s [%3$s]"
 msgstr ""
 
-#: src/ui/cheat_events_pane.cpp
+#: src/ui/host_tools/event_words.cpp
 #, c-format
 msgid "%1$s would take the game's key %2$s (\"%3$s\") whenever you hold %4$s (\"%5$s\")."
 msgstr ""
@@ -412,27 +387,61 @@ msgstr ""
 msgid "%1$s, %2$s and %3$s joined the game"
 msgstr ""
 
+#: src/ui/settings_check_dialog.cpp src/ui/world_rules_window.cpp
+#, c-format
+msgid "%1$s, and %2$d more"
+msgstr ""
+
 #: src/ui/content_offer_dialog.cpp
 #, c-format
-msgid "%1$s: %2$llu file, %3$s"
-msgid_plural "%1$s: %2$llu files, %3$s"
+msgid "%1$s: %2$llu file to download, %3$s"
+msgid_plural "%1$s: %2$llu files to download, %3$s"
 msgstr[0] ""
 msgstr[1] ""
 
-#: src/ui/loading_screen.cpp
+#: src/ui/content_offer_dialog.cpp
 #, c-format
-msgid "%1$u / %2$u objects"
+msgid "%1$s: %2$llu to download, %3$s (%4$llu more on this PC)"
 msgstr ""
+
+#: src/ui/world_rules_window.cpp
+#, c-format
+msgid "%1$s: %2$s"
+msgstr ""
+
+#: src/ui/content_offer_dialog.cpp
+#, c-format
+msgid "%1$s: all %2$llu on this PC, nothing to download"
+msgstr ""
+
+#: src/ui/join_cover.cpp
+#, c-format
+msgid "%1$u of %2$u objects"
+msgstr ""
+
+#: src/ui/pause_players/pause_players_records.cpp
+#, c-format
+msgid "%d banned player"
+msgid_plural "%d banned players"
+msgstr[0] ""
+msgstr[1] ""
 
 #: src/ui/server_browser_pane.cpp
 #, c-format
 msgid "%d direct"
 msgstr ""
 
-#: src/ui/cheat_items_pane.cpp
+#: src/ui/ping_marks.cpp
 #, c-format
-msgid "%d items"
+msgid "%d m"
 msgstr ""
+
+#: src/ui/settings_check_dialog.cpp
+#, c-format
+msgid "%d more is in the log."
+msgid_plural "%d more are in the log."
+msgstr[0] ""
+msgstr[1] ""
 
 #: src/ui/server_browser_pane.cpp
 #, c-format
@@ -444,6 +453,13 @@ msgstr ""
 msgid "%d player"
 msgstr ""
 
+#: src/ui/pause_players/pause_players_records.cpp
+#, c-format
+msgid "%d player seen before, not here now"
+msgid_plural "%d players seen before, not here now"
+msgstr[0] ""
+msgstr[1] ""
+
 #: src/ui/pause_players/pause_players_status.cpp
 #, c-format
 msgid "%d players"
@@ -454,21 +470,14 @@ msgstr ""
 msgid "%d relayed"
 msgstr ""
 
+#: src/ui/join_cover.cpp
+#, c-format
+msgid "%d s"
+msgstr ""
+
 #: src/ui/server_browser_pane.cpp
 #, c-format
 msgid "%ds ago"
-msgstr ""
-
-#: src/ui/world_rules_panel.cpp
-#, c-format
-msgid "%llu rule in force differs from the rules saved with this world."
-msgid_plural "%llu rules in force differ from the rules saved with this world."
-msgstr[0] ""
-msgstr[1] ""
-
-#: src/ui/loading_screen.cpp
-#, c-format
-msgid "%llu s in this step"
 msgstr ""
 
 #: src/ui/server_browser_panels.cpp
@@ -483,14 +492,29 @@ msgstr[1] ""
 msgid "%s (latest)"
 msgstr ""
 
-#: src/ui/bug_report_pane.cpp
+#: src/ui/pause_players/pause_players_right.cpp
+#, c-format
+msgid "%s (now: allowed)"
+msgstr ""
+
+#: src/ui/pause_players/pause_players_right.cpp
+#, c-format
+msgid "%s (now: not allowed)"
+msgstr ""
+
+#: src/ui/voice_lines.cpp
+#, c-format
+msgid "%s (radio)"
+msgstr ""
+
+#: src/ui/bug_report_window.cpp
 #, c-format
 msgid "%s (without passwords)"
 msgstr ""
 
-#: src/ui/cheat_player_picker.cpp
+#: src/ui/host_tools/host_tools_myself.cpp
 #, c-format
-msgid "%s (you)"
+msgid "%s also toggles it. WASD move, Space and Ctrl up and down, Shift fast, wheel changes the speed."
 msgstr ""
 
 #: src/coop/interactables/claim_deny_gate.cpp
@@ -498,45 +522,54 @@ msgstr ""
 msgid "%s can't be used now."
 msgstr ""
 
+#: src/ui/host_tools/spawn_menu_strip.cpp
+#, c-format
+msgid "%s is still loading."
+msgstr ""
+
+#: src/coop/config/setting_words.cpp
+#, c-format
+msgid "%s m"
+msgstr ""
+
 #: src/ui/server_browser_panels.cpp
 #, c-format
 msgid "%s server list address is not valid"
 msgstr ""
 
-#: src/ui/cheat_items_pane.cpp
-msgid "(Q closes it too)"
+#: src/ui/multiplayer_menu.cpp
+#, c-format
+msgid "%s, updates not checked"
 msgstr ""
 
-#: src/ui/player_tools_pane.cpp
-msgid "(Unstuck puts you on the nearest safe floor)"
+#: src/ui/host_session_settings.cpp src/ui/pause_players/pause_players_status.cpp
+#, c-format
+msgid "%u (UDP)"
 msgstr ""
 
-#: src/ui/player_tools_pane.cpp
-msgid "(food, sleep and health)"
-msgstr ""
+#: src/coop/comms/mute_notice.cpp
+#, c-format
+msgid "%u day"
+msgid_plural "%u days"
+msgstr[0] ""
+msgstr[1] ""
 
-#: src/ui/cheat_entities_pane.cpp
-msgid "(it goes for that player, not for you)"
-msgstr ""
+#: src/coop/comms/mute_notice.cpp
+#, c-format
+msgid "%u hour"
+msgid_plural "%u hours"
+msgstr[0] ""
+msgstr[1] ""
 
-#: src/ui/cheat_entities_pane.cpp
-msgid "(it stalks you; the other players see a harmless copy)"
-msgstr ""
+#: src/coop/comms/mute_notice.cpp
+#, c-format
+msgid "%u min"
+msgid_plural "%u min"
+msgstr[0] ""
+msgstr[1] ""
 
-#: src/ui/cheat_entities_pane.cpp
-msgid "(its beam and blast run on the host)"
-msgstr ""
-
-#: src/ui/world_rules_panel.cpp
-msgid "(no description)"
-msgstr ""
-
-#: src/ui/admin_panel.cpp
+#: src/ui/pause_players/pause_players_records.cpp
 msgid "(no nick)"
-msgstr ""
-
-#: src/ui/cheat_world_pane.cpp
-msgid "(the clients follow)"
 msgstr ""
 
 #: src/ui/server_browser_pane.cpp
@@ -559,24 +592,93 @@ msgstr ""
 msgid "(your server)"
 msgstr ""
 
+#: src/ui/moderation_window.cpp
+msgid "1 day"
+msgstr ""
+
+#: src/ui/moderation_window.cpp
+msgid "1 hour"
+msgstr ""
+
+#: src/ui/host_tools/host_tools_items.cpp
+#, c-format
+msgid "1 to %d"
+msgstr ""
+
+#: src/ui/moderation_window.cpp
+msgid "10 minutes"
+msgstr ""
+
 #: src/coop/dev/event_trigger.cpp
-msgid "2nd Victor server break"
+msgid "A UFO drops a body at another spot; a kerfur may lose a part while it is there."
+msgstr ""
+
+#: src/coop/dev/event_trigger.cpp
+msgid "A UFO drops a body; a nearby kerfur may lose a part while it is there."
+msgstr ""
+
+#: src/coop/dev/event_trigger.cpp
+msgid "A UFO drops an explosive vehicle."
+msgstr ""
+
+#: src/coop/dev/event_trigger.cpp
+msgid "A UFO flies across the sky."
+msgstr ""
+
+#: src/coop/dev/event_trigger.cpp
+msgid "A black fog with whispers falls, and eyes may watch you from it."
+msgstr ""
+
+#: src/coop/dev/event_trigger.cpp
+msgid "A box appears in the base; it explodes when you use it."
+msgstr ""
+
+#: src/coop/dev/event_trigger.cpp
+msgid "A box of cookies appears in the base."
+msgstr ""
+
+#: src/coop/dev/event_trigger.cpp
+msgid "A crate with a vaccine and a note urging you to use it appears in the base."
 msgstr ""
 
 #: include/ui/mod_settings/mod_settings_rows.inc
-msgid "A dark box behind the whole plate, so it reads against bright ground. Open while the style is Custom."
+msgid "A dark box behind the plate, for bright ground."
+msgstr ""
+
+#: src/coop/dev/event_trigger.cpp
+msgid "A data drive is thrown to you."
+msgstr ""
+
+#: src/coop/dev/event_trigger.cpp
+msgid "A deadly sun appears; stay under cover or it wounds you."
+msgstr ""
+
+#: src/coop/dev/event_trigger.cpp
+msgid "A drone delivers a sushi order with a note."
+msgstr ""
+
+#: src/coop/dev/event_trigger.cpp
+msgid "A drone delivers five croissants with a note."
 msgstr ""
 
 #: include/coop/config/config_registry_rows.inc
-msgid "A few words about this server, shown to people who pick it in the server list: up to 240 bytes, longer text is cut. A change reaches the list within a minute."
+msgid "A few words about your game for people who pick it in the list. Changes show there within a minute."
 msgstr ""
 
-#: src/ui/ping_key_pane.cpp
-msgid "A key the game or Multivoid already uses cannot be the ping key. Nothing pings while you type in the chat or in one of the game's own screens."
+#: src/coop/dev/event_trigger.cpp
+msgid "A fight breaks out around the treehouse: gunmen, boar creatures and tanks."
 msgstr ""
 
-#: src/ui/world_rules_panel.cpp
-msgid "A locked rule looks the same as an open one here. Press Refresh to try again."
+#: src/coop/dev/event_trigger.cpp
+msgid "A generator breaks and loose things in the base float, then fall."
+msgstr ""
+
+#: src/coop/dev/event_trigger.cpp
+msgid "A hole opens in the base grate onto a strange room with a patrol inside."
+msgstr ""
+
+#: src/coop/dev/event_trigger.cpp
+msgid "A huge alien ship passes over and the whole world shakes."
 msgstr ""
 
 #: src/ui/content_offer_dialog.cpp
@@ -588,12 +690,24 @@ msgstr ""
 msgid "A newer connection with your identity replaced this one."
 msgstr ""
 
+#: src/coop/dev/event_trigger.cpp
+msgid "A notebook and a small camp with crates and food appear far from the base."
+msgstr ""
+
+#: src/coop/dev/event_trigger.cpp
+msgid "A picnic with empty shrimp packs and a heater appears far from the base."
+msgstr ""
+
 #: src/coop/world/bury/bury_dig_client.cpp
 msgid "A plant cannot be buried in a hole."
 msgstr ""
 
 #: src/coop/session/player_handshake_version.cpp
 msgid "A player"
+msgstr ""
+
+#: include/coop/config/config_registry_rows.inc
+msgid "A player who falls through the world lands alone in the backrooms or one of two secret maps. Off: falling through takes nobody there. Who is there already may finish the visit."
 msgstr ""
 
 #: src/coop/net/end_reason.cpp
@@ -604,52 +718,88 @@ msgstr ""
 msgid "A required menu element was not found in this game build (ui_saveSlots.Image_0 / ui_settings.scrollboxRoot / ui_saveSlots.button_back)."
 msgstr ""
 
+#: src/coop/dev/event_trigger.cpp
+msgid "A salt pile appears far away with a small item dropped beside it."
+msgstr ""
+
 #: src/coop/net/end_reason.cpp
 msgid "A second hello arrived on one connection."
+msgstr ""
+
+#: src/coop/dev/event_trigger.cpp
+msgid "A shower of shooting stars crosses the sky."
+msgstr ""
+
+#: src/coop/dev/event_trigger.cpp
+msgid "A signal from a locker camera; looking into that locker saves and quits the game."
+msgstr ""
+
+#: src/coop/dev/event_trigger.cpp
+msgid "A solar blast cuts the base power: switches, lights and sockets go off."
+msgstr ""
+
+#: src/coop/dev/event_trigger.cpp
+msgid "A transformer and your ATV fail, and a grey attacks you."
+msgstr ""
+
+#: src/coop/dev/event_trigger.cpp
+msgid "A transformer breaks and a UFO drops a tank or a boar-like creature."
+msgstr ""
+
+#: src/coop/dev/event_trigger.cpp
+msgid "A visitor washes the ATV, unjams doors and leaves a sponge behind."
+msgstr ""
+
+#: src/coop/net/end_reason.cpp
+msgid "A wisp closed the host's game."
+msgstr ""
+
+#: src/coop/net/end_reason.cpp
+msgid "A wisp threw you out of the game. You can join again."
 msgstr ""
 
 #: src/ui/browser_input_screens.cpp
 msgid "ABCD-2345"
 msgstr ""
 
-#: src/coop/dev/event_trigger.cpp
-msgid "ATV boobytrap (car.trap = true)"
-msgstr ""
-
-#: src/coop/dev/event_trigger.cpp
-msgid "ATV teleport"
-msgstr ""
-
 #: src/ui/mod_settings/mod_settings_rows.cpp
 msgid "Above name"
 msgstr ""
 
-#: src/ui/admin_panel.cpp
-msgid "Actions"
+#: include/ui/mod_settings/mod_settings_rows.inc
+msgid "Above or below the name, below hunger and sleep, or in one row with them (numbers only)."
 msgstr ""
 
-#: src/ui/cheat_economy_pane.cpp
+#: src/ui/host_tools/host_tools_world.cpp
 msgid "Add"
 msgstr ""
 
-#: src/ui/cheat_economy_pane.cpp
-msgid "Add points"
+#: src/ui/host_tools/host_tools_world.cpp
+msgid "Add or remove"
 msgstr ""
 
-#: src/ui/dev_menu.cpp
-msgid "Administration"
+#: src/ui/pause_players/pause_players_records.cpp
+msgid "Address"
+msgstr ""
+
+#: src/coop/dev/event_trigger.cpp
+msgid "After you enter the radio tower, a ship shows on radar and sends a garbled email."
+msgstr ""
+
+#: src/ui/world_rules_window.cpp
+msgid "All of them are the game's defaults."
 msgstr ""
 
 #: include/coop/config/config_registry_rows.inc
-msgid "Allow other builds"
+msgid "Allow other mod versions"
 msgstr ""
 
 #: include/coop/config/config_registry_rows.inc
 msgid "Allow the backrooms"
 msgstr ""
 
-#: src/ui/server_settings_pane.cpp
-msgid "Already at its default."
+#: src/ui/pause_players/pause_players_right.cpp
+msgid "Allowed"
 msgstr ""
 
 #: src/ui/server_browser_pane.cpp
@@ -660,23 +810,15 @@ msgstr ""
 msgid "Already starting..."
 msgstr ""
 
-#: src/ui/admin_panel.cpp
+#: src/ui/moderation_window.cpp
 msgid "Also refuse their address"
 msgstr ""
 
-#: src/ui/admin_panel.cpp
+#: src/ui/moderation_window.cpp
 msgid "Also refuses anyone connecting from the same address -- people who share their router or their provider's address are refused too. It only works on a player who is not relayed; a relayed player is refused by their identity alone."
 msgstr ""
 
-#: src/ui/ping_key_pane.cpp
-msgid "Alt (default)"
-msgstr ""
-
-#: src/ui/ping_key_pane.cpp
-msgid "Alt (tap)"
-msgstr ""
-
-#: src/ui/cheat_events_pane.cpp
+#: src/ui/host_tools/event_words.cpp
 msgid "Alt+F4 closes the game window, so it cannot be an event key."
 msgstr ""
 
@@ -688,24 +830,40 @@ msgstr ""
 msgid "Always use the relay is on, and this session has no relay server."
 msgstr ""
 
-#: include/ui/mod_settings/mod_settings_rows.inc
-msgid "Always use the relay keeps your address from the host and the other players when you JOIN: everything goes through the relay. The server list and the relay still see it, as any internet server does. Open-port games cannot be joined this way, and an Open port game you host shows your address to whoever joins. It applies to your next connection."
-msgstr ""
-
 #: src/ui/mod_settings/mod_settings_profile.cpp
 msgid "Amber"
 msgstr ""
 
-#: src/ui/cheat_economy_pane.cpp
-msgid "Amount"
+#: src/coop/dev/event_trigger.cpp
+msgid "An alien cry, then junk, food and nails are flung across part of the base."
 msgstr ""
 
-#: src/ui/cheat_events_pane.cpp
-msgid "An event with a level volume only arms it: walk in, or press Complete now. Events marked Dangerous can wreck a save: Ctrl+click."
+#: src/coop/dev/event_trigger.cpp
+msgid "An ariral appears far away, follows you, grabs things, eats food and may punch."
+msgstr ""
+
+#: src/coop/dev/event_trigger.cpp
+msgid "An ariral comes and refuels your ATV."
+msgstr ""
+
+#: src/coop/dev/event_trigger.cpp
+msgid "An ariral comes with a toolbox to work on your ATV."
+msgstr ""
+
+#: src/ui/host_tools/host_tools_world.cpp
+msgid "Another amount"
 msgstr ""
 
 #: src/coop/props/container_act_request.cpp src/coop/props/prop_act_lines.cpp
 msgid "Another player is using that item."
+msgstr ""
+
+#: src/coop/net/end_reason.cpp
+msgid "Another program is using the UDP port this game hosts on."
+msgstr ""
+
+#: include/ui/mod_settings/mod_settings_rows.inc
+msgid "Answers and warnings"
 msgstr ""
 
 #: include/coop/config/config_registry_rows.inc
@@ -720,16 +878,20 @@ msgstr ""
 msgid "Anyone with this code can find your game, and for an Open-port game, its address. Give it only to friends."
 msgstr ""
 
+#: src/coop/config/setting_words.cpp
+msgid "April Fools"
+msgstr ""
+
 #: src/coop/dev/event_trigger.cpp
 msgid "Ariral"
 msgstr ""
 
-#: src/ui/cheat_events_pane.cpp
-msgid "Armed: walk in"
+#: src/ui/host_tools/host_tools_event_pane.cpp
+msgid "Armed: walk in, or press Complete now"
 msgstr ""
 
-#: src/ui/dev_menu.cpp
-msgid "As a client you see only what the host allows you."
+#: src/ui/pause_players/pause_players_right.cpp
+msgid "As in Settings"
 msgstr ""
 
 #: src/ui/mod_settings/mod_settings_rows.cpp
@@ -740,19 +902,15 @@ msgstr ""
 msgid "Asked the host..."
 msgstr ""
 
+#: src/ui/bug_report_window.cpp
+msgid "Attach it to your issue on GitHub."
+msgstr ""
+
 #: src/ui/host_session_settings.cpp src/ui/mod_settings/mod_settings_rows.cpp src/ui/server_browser_pane.cpp
 msgid "Automatic"
 msgstr ""
 
-#: src/ui/custom_content_pane.cpp
-msgid "Available while you are in someone else's game and the setting is \"Ask me\"."
-msgstr ""
-
-#: src/coop/dev/event_trigger.cpp
-msgid "BLACK fog + eyer_C ghosts (mainGamemode)"
-msgstr ""
-
-#: src/ui/host_session_settings_build.cpp src/ui/pause_players/pause_players_page.cpp
+#: src/ui/bug_report_window.cpp src/ui/content_offer_dialog.cpp src/ui/host_session_settings_build.cpp src/ui/host_tools/host_tools_event_pane.cpp src/ui/moderation_window.cpp src/ui/pause_players/pause_players_page.cpp src/ui/settings_check_dialog.cpp src/ui/world_rules_window.cpp
 msgid "Back"
 msgstr ""
 
@@ -760,15 +918,32 @@ msgstr ""
 msgid "Backdrop"
 msgstr ""
 
-#: src/ui/admin_panel.cpp
-msgid "Ban player"
+#: src/coop/dev/event_trigger.cpp
+msgid "Bad food is thrown to you; do not eat it."
 msgstr ""
 
-#: src/ui/pause_players/pause_players_band.cpp
+#: src/ui/moderation_window.cpp
+msgid "Ban"
+msgstr ""
+
+#: src/ui/moderation_window.cpp
+#, c-format
+msgid "Ban %s?"
+msgstr ""
+
+#: src/ui/moderation_window.cpp
+msgid "Ban this player?"
+msgstr ""
+
+#: src/ui/pause_players/pause_players_band.cpp src/ui/pause_players/pause_players_records.cpp
 msgid "Ban..."
 msgstr ""
 
-#: src/ui/admin_panel.cpp
+#: src/ui/pause_players/pause_players_records.cpp
+msgid "Ban... asks for a reason first, then refuses this player whenever they come back."
+msgstr ""
+
+#: src/ui/pause_players/pause_players_records.cpp
 msgid "Banned"
 msgstr ""
 
@@ -784,25 +959,20 @@ msgstr ""
 msgid "Below stats"
 msgstr ""
 
-#: src/ui/cheat_events_pane.cpp
+#: src/ui/host_tools/host_tools_event_pane.cpp
 msgid "Bind"
-msgstr ""
-
-#: src/ui/cheat_events_pane.cpp
-msgid "Bind puts an event on a key of your keyboard."
 msgstr ""
 
 #: src/ui/mod_settings/mod_settings_profile.cpp
 msgid "Blue"
 msgstr ""
 
-#: src/ui/config_review_panel.cpp
-msgid "Body skin not saved"
+#: src/coop/dev/event_trigger.cpp
+msgid "Breaks the same Victor satellite dish server as break_Victor."
 msgstr ""
 
-#: src/ui/cheat_events_pane.cpp
-#, c-format
-msgid "Bound to %s. Click to rebind, right-click to clear."
+#: src/ui/pause_players/pause_players_band.cpp
+msgid "Bring everyone here"
 msgstr ""
 
 #: src/ui/pause_players/pause_players_band.cpp
@@ -813,20 +983,60 @@ msgstr ""
 msgid "Building is done by the host for now."
 msgstr ""
 
+#: src/coop/dev/event_trigger.cpp
+msgid "Bursts of spiked balls go off at four places around the base."
+msgstr ""
+
+#: src/coop/config/setting_words.cpp
+msgid "By game mode"
+msgstr ""
+
+#: include/coop/config/config_registry_rows.inc
+msgid ""
+"By game mode: players get the Sandbox menu in Sandbox games only. Yes: the Sandbox menu, items, points, events that cannot break the save, and a teleport to you, in every mode. No: none of it.\n"
+"\n"
+"You can decide for one player on the Players page."
+msgstr ""
+
+#: src/coop/config/setting_words.cpp
+msgid "By the date"
+msgstr ""
+
+#: src/ui/join_cover.cpp
+msgid "Cancelled."
+msgstr ""
+
+#: src/ui/join_cover.cpp
+msgid "Cancelled. Leaving the world..."
+msgstr ""
+
+#: src/ui/join_cover.cpp
+msgid "Cancelled. Leaving when the world has loaded."
+msgstr ""
+
 #: src/ui/server_browser_panels.cpp
 #, c-format
 msgid "Cannot reach the %s server list. Try another list above, or check your connection."
 msgstr ""
 
-#: src/ui/cheat_events_pane.cpp
+#: src/coop/interactables/atv_passenger.cpp
+msgid "Cannot sit"
+msgstr ""
+
+#: src/ui/host_tools/host_tools_event_pane.cpp
 msgid "Careful"
 msgstr ""
 
-#: src/ui/voice_panel.cpp
-msgid "Change the voice keys in Settings, under Binds."
+#: include/ui/mod_settings/mod_settings_rows.inc
+msgid "Changed co-op rules"
 msgstr ""
 
-#: src/ui/fonts.cpp
+#: src/ui/world_rules_window.cpp
+#, c-format
+msgid "Changed from the game's defaults: %s."
+msgstr ""
+
+#: src/ui/mod_settings/mod_settings_rows.cpp
 msgid "Chat"
 msgstr ""
 
@@ -834,44 +1044,76 @@ msgstr ""
 msgid "Chat bubble"
 msgstr ""
 
-#: src/ui/player_tools_pane.cpp
+#: include/ui/mod_settings/mod_settings_rows.inc
+msgid "Chat text size"
+msgstr ""
+
+#: src/ui/mod_settings/mod_settings_binds_rows.cpp
+msgid "Cheat menu"
+msgstr ""
+
+#: include/coop/config/config_registry_rows.inc
 msgid "Cheats"
+msgstr ""
+
+#: include/coop/commands/command_dispatcher.h
+msgid "Cheats are off in this game."
+msgstr ""
+
+#: src/coop/cheats/world_cheats.cpp
+msgid "Cheats are on in this game."
+msgstr ""
+
+#: include/ui/mod_settings/mod_settings_rows.inc
+msgid "Cheats players use"
 msgstr ""
 
 #: src/ui/game_build_dialog.cpp
 msgid "Check for an update"
 msgstr ""
 
-#: src/ui/cheat_events_pane.cpp
+#: src/ui/host_tools/host_tools_event_pane.cpp
 msgid "Checking your saved keybinds against the game's keys..."
+msgstr ""
+
+#: src/coop/config/setting_words.cpp
+msgid "Christmas"
 msgstr ""
 
 #: src/ui/mod_settings/mod_settings_rows.cpp
 msgid "Classic bar"
 msgstr ""
 
-#: src/ui/cheat_events_pane.cpp
-msgid "Clear keybind"
+#: src/ui/host_tools/host_tools_event_pane.cpp
+msgid "Clear"
 msgstr ""
 
-#: src/ui/cheat_events_pane.cpp
-msgid "Click Bind, then press the key (or Ctrl, Shift or Alt with a key). A key the game already uses, such as E, or one of Multivoid's own keys, such as T for chat, is refused, so a bound key never takes one of your controls away; Ctrl, Shift or Alt with a key is allowed only when the game does not use that combination, and an event that can wreck a save takes only a Ctrl combination. Right-click a bound key to clear it."
+#: include/ui/mod_settings/mod_settings_rows.inc
+msgid "Clear..."
 msgstr ""
 
-#: src/ui/world_rules_panel.cpp
-msgid "Click on the name of the rule to see its description."
+#: src/ui/host_tools/host_tools_event_pane.cpp
+msgid "Click Bind, then press the key (or Ctrl, Shift or Alt with a key). A key the game already uses, such as E, or one of Multivoid's own keys, such as T for chat, is refused, so a bound key never takes one of your controls away; Ctrl, Shift or Alt with a key is allowed only when the game does not use that combination, and an event that can wreck a save takes only a Ctrl combination."
 msgstr ""
 
-#: src/ui/cheat_events_pane.cpp
-msgid "Click to assign a keybind to this event."
-msgstr ""
-
-#: src/ui/cheat_world_pane.cpp
+#: src/ui/host_tools/host_tools_world.cpp
 msgid "Clock"
 msgstr ""
 
-#: src/ui/cheat_items_pane.cpp
-msgid "Close it"
+#: src/ui/host_tools/host_tools_window.cpp
+msgid "Close"
+msgstr ""
+
+#: src/ui/settings_check_dialog.cpp
+msgid "Close the program that holds the file and start the game again."
+msgstr ""
+
+#: src/coop/dev/event_trigger.cpp
+msgid "Clumps of garbage are dumped."
+msgstr ""
+
+#: src/ui/world_rules_window.cpp
+msgid "Co-op rules"
 msgstr ""
 
 #: src/ui/end_reason_dialog.cpp
@@ -892,15 +1134,11 @@ msgid "Codes need a secure server list address"
 msgstr ""
 
 #: include/ui/mod_settings/mod_settings_rows.inc
-msgid "Colours your name wherever it shows (nameplate, chat, player list) for every other player, including players who join later. Default leaves each place its own colour. Reset keeps your colour."
+msgid "Colour of names"
 msgstr ""
 
-#: src/ui/cheat_events_pane.cpp
+#: src/ui/host_tools/host_tools_event_pane.cpp
 msgid "Complete now"
-msgstr ""
-
-#: src/ui/pause_players/pause_players_band.cpp
-msgid "Confirm ban"
 msgstr ""
 
 #: src/ui/pause_players/pause_players_band.cpp
@@ -916,29 +1154,20 @@ msgstr ""
 msgid "Connecting to %1$s's game..."
 msgstr ""
 
-#: src/ui/loading_screen.cpp
-#, c-format
-msgid "Connecting to %s"
+#: src/ui/join_cover.cpp
+msgid "Connecting..."
 msgstr ""
 
 #: src/ui/pause_players/pause_players_details.cpp src/ui/server_browser_pane.cpp
 msgid "Connection"
 msgstr ""
 
-#: src/ui/console.cpp
-msgid "Console"
-msgstr ""
-
-#: src/ui/bug_report_pane.cpp
+#: src/ui/bug_report_window.cpp
 msgid "Contact (optional, e.g. a Discord name)"
 msgstr ""
 
 #: src/ui/game_build_dialog.cpp
 msgid "Continue anyway"
-msgstr ""
-
-#: src/ui/world_rules_panel.cpp
-msgid "Coop settings (player limit, sleep speed-up, cheats) are under Administration > Server settings."
 msgstr ""
 
 #: src/ui/pause_players/pause_players_status.cpp
@@ -989,24 +1218,16 @@ msgstr ""
 msgid "Could not load the players"
 msgstr ""
 
+#: src/ui/host_session_settings.cpp
+msgid "Could not open the Host this game window."
+msgstr ""
+
 #: src/coop/net/end_reason.cpp
 msgid "Could not reach the server list."
 msgstr ""
 
 #: src/coop/bug_report/report_bundle.cpp
 msgid "Could not read the log."
-msgstr ""
-
-#: src/ui/config_review_panel.cpp
-msgid "Could not rewrite multivoid.ini (it is missing, or the write failed) -- nothing was changed."
-msgstr ""
-
-#: src/ui/config_review_panel.cpp
-msgid "Could not rewrite multivoid.ini (locked or failing) -- nothing was changed. Close whatever holds the file and press Tidy up again."
-msgstr ""
-
-#: src/ui/config_review_panel.cpp
-msgid "Could not rewrite multivoid.ini: it holds a zero byte or a UTF-16 byte-order mark -- nothing was changed. Save it again as UTF-8 and press Tidy up again."
 msgstr ""
 
 #: src/ui/server_browser_panels.cpp
@@ -1019,6 +1240,10 @@ msgstr ""
 
 #: src/coop/net/end_reason.cpp
 msgid "Could not send the identity proof to the host."
+msgstr ""
+
+#: src/ui/host_tools/spawn_menu_strip.cpp
+msgid "Could not spawn that item."
 msgstr ""
 
 #: src/coop/session/host_start.cpp src/ui/host_session_settings.cpp
@@ -1060,7 +1285,7 @@ msgstr ""
 msgid "Could not write the report file."
 msgstr ""
 
-#: src/ui/cheat_items_pane.cpp
+#: src/ui/host_tools/host_tools_items.cpp src/ui/host_tools/spawn_menu_strip.cpp
 msgid "Count"
 msgstr ""
 
@@ -1068,24 +1293,20 @@ msgstr ""
 msgid "Creature"
 msgstr ""
 
+#: src/ui/host_tools/host_tools_creatures.cpp
+msgid "Creatures"
+msgstr ""
+
 #: src/ui/mod_settings/mod_settings_profile.cpp src/ui/mod_settings/mod_settings_rows.cpp
 msgid "Custom"
 msgstr ""
 
-#: src/ui/cheat_economy_pane.cpp
-msgid "Custom amount"
-msgstr ""
-
-#: include/coop/config/config_registry_rows.inc src/ui/dev_menu.cpp src/ui/server_browser_pane.cpp
+#: include/coop/config/config_registry_rows.inc src/ui/server_browser_pane.cpp
 msgid "Custom content"
 msgstr ""
 
 #: include/ui/mod_settings/mod_settings_rows.inc
 msgid "Custom content from servers"
-msgstr ""
-
-#: src/ui/custom_content_pane.cpp
-msgid "Custom content from this server..."
 msgstr ""
 
 #: include/ui/mod_settings/mod_settings_rows.inc
@@ -1096,7 +1317,7 @@ msgstr ""
 msgid "Cyan"
 msgstr ""
 
-#: src/ui/cheat_events_pane.cpp
+#: src/ui/host_tools/host_tools_event_pane.cpp
 msgid "Dangerous"
 msgstr ""
 
@@ -1104,33 +1325,41 @@ msgstr ""
 msgid "Dark box"
 msgstr ""
 
+#: src/coop/dev/event_trigger.cpp
+msgid "Data drives are thrown to you, and they explode."
+msgstr ""
+
 #: src/ui/server_browser_pane.cpp
 #, c-format
 msgid "Day %d"
+msgstr ""
+
+#: src/ui/host_tools/host_tools_world.cpp
+msgid "Day, hour, minute"
 msgstr ""
 
 #: src/ui/mod_settings/mod_settings_profile.cpp src/ui/pause_players/pause_players_details.cpp
 msgid "Default"
 msgstr ""
 
-#: src/ui/server_browser_pane.cpp
-msgid "Description"
+#: include/ui/mod_settings/mod_settings_rows.inc
+msgid "Deletes what servers sent. A server can tell whether this PC already has a file it names, also one from another server; clearing takes that away."
 msgstr ""
 
-#: src/ui/dev_menu.cpp
-msgid "Developer tools are hidden. They are meant for people working on the mod."
+#: src/ui/server_browser_pane.cpp
+msgid "Description"
 msgstr ""
 
 #: src/ui/link_format.cpp
 msgid "Direct"
 msgstr ""
 
-#: src/ui/world_rules_panel.cpp
-msgid "Disabled"
-msgstr ""
-
 #: src/ui/end_reason_dialog.cpp
 msgid "Disconnected"
+msgstr ""
+
+#: src/ui/mod_settings/mod_settings_rows.cpp
+msgid "Don't show"
 msgstr ""
 
 #: src/ui/mod_settings/mod_settings_rows.cpp
@@ -1141,13 +1370,6 @@ msgstr ""
 msgid "Done."
 msgstr ""
 
-#: src/ui/net_stats_panel.cpp
-#, c-format
-msgid "Down:  %1$s now,  %2$s total,  %3$llu packet"
-msgid_plural "Down:  %1$s now,  %2$s total,  %3$llu packets"
-msgstr[0] ""
-msgstr[1] ""
-
 #: src/ui/content_offer_dialog.cpp
 msgid "Download"
 msgstr ""
@@ -1156,43 +1378,31 @@ msgstr ""
 msgid "Download and show"
 msgstr ""
 
-#: src/coop/content_policy/transfer_hud.cpp
-msgid "Downloading custom content:"
+#: include/ui/mod_settings/mod_settings_rows.inc src/ui/mod_settings/mod_settings_content.cpp
+msgid "Downloaded files"
 msgstr ""
 
-#: src/ui/loading_screen.cpp
-msgid "Downloading the host's world"
+#: src/ui/join_cover.cpp
+msgid "Downloading the world..."
 msgstr ""
 
 #: src/coop/dev/event_trigger.cpp
 msgid "Dream"
 msgstr ""
 
-#: src/ui/hud.cpp
-msgid "Drop the camera or put it away to close this view."
-msgstr ""
-
-#: src/ui/config_review_panel.cpp
-msgid "Duplicate settings with different values"
+#: src/coop/config/setting_words.cpp
+msgid "Easter"
 msgstr ""
 
 #: include/coop/config/config_registry_rows.inc
-msgid "Each player gets hungry slower the more players are in the game (about three quarters of the normal rate for two players, just over half for four), so a larger group does not need a matching mountain of food. Stamina and sleep are unchanged. Off by default."
+msgid "Email and signal messages"
 msgstr ""
 
-#: src/ui/dev_menu.cpp
-msgid "Economy"
+#: include/ui/mod_settings/mod_settings_rows.inc
+msgid "Emails and signals"
 msgstr ""
 
-#: src/ui/chat_emoji_picker.cpp
-msgid "Emoji are not available in this game."
-msgstr ""
-
-#: src/ui/chat_emoji_picker.cpp
-msgid "Emoji are still loading..."
-msgstr ""
-
-#: src/ui/chat_emoji_picker.cpp
+#: src/ui/chat/chat_bar.cpp
 msgid "Emoji: click one to add it, or type : and a name"
 msgstr ""
 
@@ -1200,19 +1410,15 @@ msgstr ""
 msgid "Empty it before putting it in a shared container."
 msgstr ""
 
-#: src/ui/chat_input.cpp
+#: src/ui/chat/chat_bar.cpp
 msgid "Enter = send, Esc = close, Up/Down = history"
 msgstr ""
 
-#: src/ui/dev_menu.cpp
-msgid "Entities"
-msgstr ""
-
 #: src/ui/mod_settings/mod_settings_binds_rows.cpp
-msgid "Escape cannot be a voice key."
+msgid "Escape cannot be used here."
 msgstr ""
 
-#: src/ui/dev_menu.cpp
+#: src/ui/host_tools/host_tools_events.cpp
 msgid "Events"
 msgstr ""
 
@@ -1220,19 +1426,19 @@ msgstr ""
 msgid "Every server is left out by your filters"
 msgstr ""
 
-#: src/ui/admin_panel.cpp
-msgid "Everyone in the registry is online."
-msgstr ""
-
-#: src/ui/loading_screen.cpp
-msgid "Exchanging identities with the host"
+#: src/coop/config/setting_words.cpp
+msgid "Everyone asleep"
 msgstr ""
 
 #: include/coop/config/config_registry_rows.inc
-msgid "Fallen players fall as the plush Kel"
+msgid "Fallen players look like the plush Kel"
 msgstr ""
 
-#: src/ui/bug_report_pane.cpp
+#: src/ui/mod_settings/mod_settings_content.cpp
+msgid "Files cannot be kept on this PC now. The log says why."
+msgstr ""
+
+#: src/ui/bug_report_window.cpp
 msgid "Files that will be included"
 msgstr ""
 
@@ -1240,45 +1446,80 @@ msgstr ""
 msgid "Fills the Custom rows with the style shown above and switches the style to Custom. Nothing is saved until you press Apply."
 msgstr ""
 
-#: src/ui/loading_screen.cpp
-#, c-format
-msgid "Finding a route to %s"
-msgstr ""
-
 #: src/coop/object_content/kinds/whiteboard_lane.cpp
 msgid "Finish saving your other board first."
 msgstr ""
 
-#: src/ui/cheat_events_pane.cpp
+#: src/ui/host_tools/host_tools_event_pane.cpp
 msgid "Fired"
+msgstr ""
+
+#: src/coop/dev/event_trigger.cpp
+msgid "Fog rolls in for a while."
+msgstr ""
+
+#: src/coop/dev/event_trigger.cpp
+msgid "Food is thrown to you."
 msgstr ""
 
 #: src/ui/browser_input_screens.cpp
 msgid "For Open port games: the host's address, or address:port."
 msgstr ""
 
-#: src/ui/custom_content_pane.cpp
-msgid "Forget every server you answered for? You will be asked again on each."
+#: src/ui/mod_settings/mod_settings_host_rows.cpp
+msgid "For everyone in the games you host. Reset all does not change these."
 msgstr ""
 
-#: src/ui/custom_content_pane.cpp
-msgid "Forget remembered servers"
+#: src/ui/moderation_window.cpp
+msgid "For how long"
 msgstr ""
 
-#: src/ui/player_tools_pane.cpp
+#: src/ui/mod_settings/mod_settings_host_rows.cpp
+msgid "For the games you host. A change applies at once unless its description says otherwise. Reset all does not change these."
+msgstr ""
+
+#: src/ui/mod_settings/mod_settings_host_rows.cpp
+msgid "For the games you host. Name, password and visibility are asked when you start one. Reset all does not change these."
+msgstr ""
+
+#: include/ui/mod_settings/mod_settings_rows.inc
+msgid "For you alone: people who look at the list see that you play there, and can find you by name. Hosts can turn names off for their game. Applies when you next join; at once when you host."
+msgstr ""
+
+#: include/coop/config/config_registry_rows.inc
+msgid "For your whole game: people see in the list who is playing. A player who hides his own name stays hidden; a game with a password shows none. To hide only your own name: Profile."
+msgstr ""
+
+#: include/ui/mod_settings/mod_settings_rows.inc src/ui/mod_settings/mod_settings_content.cpp
+msgid "Forget"
+msgstr ""
+
+#: src/ui/mod_settings/mod_settings_content.cpp
+#, c-format
+msgid "Forget your answer for %d server? It will ask you again."
+msgid_plural "Forget your answers for %d servers? Each will ask you again."
+msgstr[0] ""
+msgstr[1] ""
+
+#: include/ui/mod_settings/mod_settings_rows.inc
+msgid "Forgets your answers, so every server asks you again."
+msgstr ""
+
+#: src/ui/host_tools/host_tools_myself.cpp src/ui/mod_settings/mod_settings_binds_rows.cpp
 msgid "Free camera"
 msgstr ""
 
-#: src/ui/player_tools_pane.cpp
-msgid "Free camera: the host has not allowed this."
+#: src/ui/pause_players/pause_players_status.cpp
+msgid "Friends outside your network can join only when this UDP port is forwarded to this PC in your router. Friends on your own network or on a VPN need nothing."
+msgstr ""
+
+#: src/ui/host_session_settings_build.cpp
+msgid "Friends outside your network can join only when this UDP port is forwarded to this PC in your router. Friends on your own network or on a VPN need nothing. Change it in Settings > Multiplayer: Hosting."
 msgstr ""
 
 #: src/coop/session/host_code.cpp
-msgid "Friends outside your network cannot reach your game (check the port)"
-msgstr ""
-
-#: src/ui/dev_menu.cpp
-msgid "From servers"
+#, c-format
+msgid "Friends outside your network cannot reach your game: open UDP port %u in your router"
 msgstr ""
 
 #: src/ui/server_browser_pane.cpp
@@ -1293,17 +1534,40 @@ msgstr ""
 msgid "Game code (public list)"
 msgstr ""
 
-#: src/ui/world_rules_panel.cpp
-msgid "Gamemode:"
+#: src/ui/world_rules_window.cpp
+msgid "Game rules"
 msgstr ""
 
 #: src/ui/pause_players/pause_players_status.cpp
 msgid "Getting a code..."
 msgstr ""
 
-#: src/ui/dev_menu.cpp
-#, c-format
-msgid "Graphics API: %s"
+#: src/coop/dev/event_trigger.cpp
+msgid "Graffiti of a big-eyed face is painted on a wall."
+msgstr ""
+
+#: src/coop/dev/event_trigger.cpp
+msgid "Graffiti of a burger is painted on a wall."
+msgstr ""
+
+#: src/coop/dev/event_trigger.cpp
+msgid "Graffiti of a mushroom is painted on a wall."
+msgstr ""
+
+#: src/coop/dev/event_trigger.cpp
+msgid "Graffiti of a shrimp at a window is painted on a wall."
+msgstr ""
+
+#: src/coop/dev/event_trigger.cpp
+msgid "Graffiti of a sneaky ariral is painted on a wall."
+msgstr ""
+
+#: src/coop/dev/event_trigger.cpp
+msgid "Graffiti of an ariral holding a shrimp is painted on a wall."
+msgstr ""
+
+#: src/coop/dev/event_trigger.cpp
+msgid "Graffiti of rain is painted on a wall."
 msgstr ""
 
 #: src/ui/mod_settings/mod_settings_profile.cpp
@@ -1318,12 +1582,12 @@ msgstr ""
 msgid "Grey"
 msgstr ""
 
-#: src/ui/player_tools_pane.cpp
-msgid "HOME also toggles it. WASD move, Space and Ctrl up and down, Shift fast, wheel changes the speed."
-msgstr ""
-
 #: src/ui/mod_settings/mod_settings_rows.cpp
 msgid "HUD stats"
+msgstr ""
+
+#: src/coop/config/setting_words.cpp
+msgid "Halloween"
 msgstr ""
 
 #: include/ui/mod_settings/mod_settings_rows.inc
@@ -1338,8 +1602,16 @@ msgstr ""
 msgid "Health position"
 msgstr ""
 
+#: include/ui/mod_settings/mod_settings_rows.inc
+msgid "Hear and talk to other players. Applies when you next join or host; to silence everyone now, set Volume of other players to 0."
+msgstr ""
+
 #: src/ui/mod_settings/mod_settings_rows.cpp
 msgid "Hidden"
+msgstr ""
+
+#: include/ui/mod_settings/mod_settings_rows.inc
+msgid "Hidden, a number, a number only when hurt, ten sticks, or a bar."
 msgstr ""
 
 #: src/ui/pause_players/pause_players_status.cpp
@@ -1347,13 +1619,11 @@ msgid "Hide"
 msgstr ""
 
 #: include/ui/mod_settings/mod_settings_rows.inc
-msgid "Hide the Multiplayer menu button"
+msgid "Hide Join a game in the main menu"
 msgstr ""
 
-#: src/ui/voice_panel.cpp
-msgid ""
-"Hold the key to talk to every player at once, at any distance, over static.\n"
-"While the host's game runs an event the radio is jammed: nobody hears it."
+#: include/ui/mod_settings/mod_settings_rows.inc
+msgid "Hide the thanks list in the main menu"
 msgstr ""
 
 #: include/ui/mod_settings/mod_settings_rows.inc
@@ -1364,16 +1634,20 @@ msgstr ""
 msgid "Hold this key to talk to every player at once, at any distance, over static."
 msgstr ""
 
+#: include/coop/config/config_registry_rows.inc
+msgid "Holidays"
+msgstr ""
+
 #: src/ui/pause_players/pause_players_pool.cpp
 msgid "Host"
 msgstr ""
 
-#: src/ui/admin_panel.cpp
-msgid "Host administration. Bans follow the player and survive restarts; the registry remembers every player who ever joined this host."
-msgstr ""
-
 #: src/ui/server_browser_pane.cpp
 msgid "Host key"
+msgstr ""
+
+#: include/ui/mod_settings/mod_settings_rows.inc
+msgid "Host sleeping or saving"
 msgstr ""
 
 #: src/ui/host_session_settings_build.cpp
@@ -1384,59 +1658,83 @@ msgstr ""
 msgid "Host this game (multiplayer)"
 msgstr ""
 
-#: src/ui/dev_menu.cpp
-msgid "Host tools"
-msgstr ""
-
 #: src/ui/host_session_settings_build.cpp
 msgid "Hosted with"
 msgstr ""
 
-#: include/ui/mod_settings/mod_settings_rows.inc
-msgid "How loud other players' voices are."
+#: src/coop/dev/event_trigger.cpp
+msgid "Hostile tentacle balls appear and a base transformer breaks."
 msgstr ""
 
 #: include/coop/config/config_registry_rows.inc
-msgid "How many players this server seats, you included. Applies to the next joins; players already in stay, and a lower number never removes anyone."
+msgid "How far a voice carries. The host sets it for everyone in his game. A whisper always stays near."
 msgstr ""
 
 #: include/ui/mod_settings/mod_settings_rows.inc
-msgid "How other players see you. Its picture is drawn from the skin itself when this section opens and kept in the game folder; a skin with no picture yet shows its name. The skin changes when you press Apply. Reset keeps your skin."
+msgid "How loud everyone is for you. Volume and mute for one player: the Players page."
 msgstr ""
 
 #: include/ui/mod_settings/mod_settings_rows.inc
-msgid "How the player's health shows: not at all, a number, a number only once they are hurt, ten sticks, or a framed bar. Open while the style is Custom."
+msgid "How loud you are at this moment. You are heard when it passes the activation level above. It moves only in a co-op game."
 msgstr ""
 
-#: src/ui/admin_panel.cpp
-msgid "ID"
+#: include/coop/config/config_registry_rows.inc
+msgid "How many can play at once, you included. A lower number removes nobody who is already in."
 msgstr ""
 
 #: include/ui/mod_settings/mod_settings_rows.inc
-msgid "In Open mic, speech louder than this level is sent. Set it just above the noise in your room."
+msgid "How other players see you. It changes when you press Apply."
+msgstr ""
+
+#: include/ui/mod_settings/mod_settings_rows.inc
+msgid "How you see the plates over others. Off: hides them all on your screen. Minimal: the name, the health only when hurt. HUD stats: the health number, hunger and sleep. Terminal: the terminal font on a dark box, with ping and ten health sticks. Classic bar: the name over a health bar. Custom: choose the parts below; they are grey for the ready styles."
+msgstr ""
+
+#: src/ui/pause_players/pause_players_band.cpp
+msgid "I am stuck"
+msgstr ""
+
+#: include/ui/mod_settings/mod_settings_rows.inc
+msgid "In Open mic, how loud you must be to be heard. Set it just above the noise in your room."
 msgstr ""
 
 #: include/ui/mod_settings/mod_settings_rows.inc
 msgid "In Push to talk, hold this key to be heard. Keys the game or Multivoid already uses are not listed."
 msgstr ""
 
-#: src/ui/dev_menu.cpp
-msgid "Interface"
+#: src/ui/host_tools/host_tools_items.cpp src/ui/host_tools/spawn_menu_strip.cpp
+msgid "In front of me"
 msgstr ""
 
-#: src/ui/dev_menu.cpp
+#: src/ui/host_tools/host_tools_creatures.cpp
+msgid "It stalks you; the other players see a harmless copy."
+msgstr ""
+
+#: src/coop/dev/event_trigger.cpp
+msgid "It starts raining."
+msgstr ""
+
+#: src/ui/host_tools/host_tools_items.cpp
 msgid "Items"
+msgstr ""
+
+#: include/coop/config/config_registry_rows.inc
+msgid "Items, money, creatures, events and the free camera, in one menu. Works in every mode and with every save, also when you play alone. In a co-op game every player is told."
+msgstr ""
+
+#: src/ui/host_tools/host_tools_creatures.cpp
+msgid "Its beam and blast run on the host."
 msgstr ""
 
 #: src/ui/multiplayer_menu.cpp
 msgid "Join a game"
 msgstr ""
 
-#: src/ui/browser_input_screens.cpp src/ui/server_browser_actions.cpp
+#: src/ui/browser_input_screens.cpp
 msgid "Join by IP"
 msgstr ""
 
-#: src/ui/browser_input_screens.cpp src/ui/server_browser_actions.cpp
+#: src/ui/browser_input_screens.cpp
 msgid "Join by code"
 msgstr ""
 
@@ -1445,38 +1743,70 @@ msgstr ""
 msgid "Joined %1$s's game"
 msgstr ""
 
-#: src/ui/loading_screen.cpp
+#: src/ui/join_cover.cpp
 #, c-format
 msgid "Joining %s"
 msgstr ""
 
+#: src/ui/join_cover.cpp
+msgid "Joining a game"
+msgstr ""
+
+#: include/ui/mod_settings/mod_settings_rows.inc
+msgid "Joining and leaving"
+msgstr ""
+
+#: include/coop/config/config_registry_rows.inc
+msgid "Joining and leaving messages"
+msgstr ""
+
 #: include/ui/browser_code_window.h
-msgid "Joining by code uses the server list, and Online services are off. Turn them on in Settings > Multiplayer: General, or join by IP."
+msgid "Joining by code uses the server list, and Online services are off. Turn them on in Settings > Multiplayer: Connection, or join by IP."
 msgstr ""
 
-#: src/ui/config_review_panel.cpp
-#, c-format
-msgid "Keep line %1$d: %2$s"
+#: src/ui/host_tools/host_tools_world.cpp
+msgid "Jumping the day forward runs every event scheduled in between at once."
 msgstr ""
 
-#: src/ui/custom_content_pane.cpp
+#: include/coop/config/config_registry_rows.inc include/ui/mod_settings/mod_settings_rows.inc
+msgid "Keep downloads on this PC"
+msgstr ""
+
+#: src/ui/mod_settings/mod_settings_content.cpp
 msgid "Keep them"
 msgstr ""
 
 #: src/ui/content_offer_dialog.cpp
-msgid "Kept in content_servers.txt in the game folder, under this server's key. Change it any time in F1 > Custom content > From servers."
+msgid "Kept in content_servers.txt in the game folder, under this server's key. Change it any time: Custom content on the Players page, or Remembered servers in Settings."
 msgstr ""
 
 #: src/coop/creatures/kerfur_command_answer.cpp
 msgid "Kerfur commands are not available right now."
 msgstr ""
 
+#: src/ui/host_tools/host_tools_event_pane.cpp
+msgid "Key"
+msgstr ""
+
 #: src/ui/pause_players/pause_players_band.cpp
 msgid "Kick"
 msgstr ""
 
-#: src/ui/admin_panel.cpp
+#: src/ui/pause_players/pause_players_details.cpp
+msgid "Kick and Ban show by your permission. Ban and the crematorium ask to confirm."
+msgstr ""
+
+#: src/ui/pause_players/pause_players_records.cpp
 msgid "Last seen"
+msgstr ""
+
+#: src/ui/pause_players/pause_players_records.cpp
+#, c-format
+msgid "Last seen %s"
+msgstr ""
+
+#: src/ui/join_cover.cpp
+msgid "Leaving the world..."
 msgstr ""
 
 #: src/coop/net/end_reason.cpp
@@ -1484,23 +1814,11 @@ msgid "Left the session."
 msgstr ""
 
 #: include/coop/config/config_registry_rows.inc
-msgid "Let a player's clip through the world take them to the backrooms and the game's two secret maps, each player alone. Off, the clip does nothing for anyone in the session, and a player already there stays until their visit ends."
-msgstr ""
-
-#: include/coop/config/config_registry_rows.inc
 msgid "Let players use cheats"
 msgstr ""
 
 #: include/coop/config/config_registry_rows.inc
-msgid "Let players whose Multivoid build differs from this server's join -- an unofficial build when this server runs the official one, the official build when this server runs a modified one. Applies to the next joins; players already in stay."
-msgstr ""
-
-#: include/coop/config/config_registry_rows.inc
-msgid "Let the players in this game use the host's cheat tools: spawn items, add or remove points and trigger events. Their requests are sent to the host, which checks and runs each one; the host's own tools are always its own. While it is on, players see Items, Economy and Events under Player tools, each use is logged on the host's machine and shown in its chat, players are offered only the safe events and no explosives, and story events and anything that moves players stay the host's alone. Off by default."
-msgstr ""
-
-#: include/ui/mod_settings/mod_settings_rows.inc
-msgid "Lets the server list show your name beside the server you are in, and a name search find it. The server's own setting still applies: your name shows only when both allow it. It is sent when you join, so a change applies from your next join."
+msgid "Lets in players with an unofficial build of the mod when yours is official, or the other way round. The game version and build number must still match."
 msgstr ""
 
 #: src/ui/mod_settings/mod_settings_profile.cpp
@@ -1519,81 +1837,36 @@ msgstr ""
 msgid "Loading players..."
 msgstr ""
 
-#: src/ui/loading_screen.cpp
-msgid "Loading the world"
+#: src/ui/join_cover.cpp
+msgid "Loading the world..."
 msgstr ""
 
 #: src/ui/link_format.cpp
 msgid "Local network"
 msgstr ""
 
-#: src/ui/world_rules_panel.cpp
-msgid "Lock unknown"
-msgstr ""
-
-#: src/ui/world_rules_panel.cpp
-msgid "Locked"
-msgstr ""
-
-#: src/ui/loading_screen.cpp
-#, c-format
-msgid "Looking up %s"
-msgstr ""
-
-#: src/ui/loading_screen.cpp
-msgid "MULTIPLAYER"
-msgstr ""
-
-#: src/ui/config_review_panel.cpp
-msgid "MULTIVOID SETTINGS CHECK"
+#: include/ui/mod_settings/mod_settings_rows.inc
+msgid "Makes the plates bigger or smaller, on your screen only."
 msgstr ""
 
 #: include/ui/mod_settings/mod_settings_rows.inc
-msgid "Mainly for the in-game video camera: with this on, the camera records other players' voices, and each voice comes from where its player stands. Turn it off to play voices on a separate device."
+msgid "Makes the text of the chat bigger or smaller, on your screen only."
 msgstr ""
 
 #: include/ui/mod_settings/mod_settings_rows.inc
-msgid "Makes the mod's own menus, chat and nameplates bigger or smaller, on top of the automatic scale for your screen."
+msgid "Makes you louder or quieter for the others."
 msgstr ""
 
-#: include/ui/mod_settings/mod_settings_rows.inc
-msgid "Makes your microphone louder or quieter, in decibels."
-msgstr ""
-
-#: src/ui/dev_menu.cpp src/ui/voice_panel.cpp
-msgid "Many options have moved into the game's own Settings. If an option is missing here, look in Voices of the Void's Settings menu."
-msgstr ""
-
-#: include/coop/config/config_registry_rows.inc
-msgid "Maximum voice audibility distance in centimeters (4800 = 48 m); 0 = unlimited (a whisper stays local); the host's setting in a session. A value of 1..99 is a near-mute range, the host's to choose."
+#: src/coop/dev/event_trigger.cpp
+msgid "Many eggs rain down from high in the sky."
 msgstr ""
 
 #: src/ui/mod_settings/mod_settings_rows.cpp
 msgid "Menu"
 msgstr ""
 
-#: src/ui/fonts.cpp
-msgid "Menu / panels"
-msgstr ""
-
-#: src/ui/voice_panel.cpp
-msgid "Mic"
-msgstr ""
-
-#: src/ui/voice_icons.cpp
-msgid "Mic muted"
-msgstr ""
-
 #: include/ui/mod_settings/mod_settings_rows.inc
 msgid "Microphone"
-msgstr ""
-
-#: include/ui/mod_settings/mod_settings_rows.inc
-msgid "Microphone boost"
-msgstr ""
-
-#: src/ui/mod_settings/mod_settings_rows.cpp
-msgid "Middle mouse button"
 msgstr ""
 
 #: src/ui/mod_settings/mod_settings_rows.cpp
@@ -1605,10 +1878,6 @@ msgid "Mod install problem"
 msgstr ""
 
 #: include/ui/mod_settings/mod_settings_rows.inc
-msgid "Mod interface size"
-msgstr ""
-
-#: include/ui/mod_settings/mod_settings_rows.inc
 msgid "Mod language"
 msgstr ""
 
@@ -1616,20 +1885,22 @@ msgstr ""
 msgid "Mode"
 msgstr ""
 
-#: src/ui/hud.cpp
-msgid "More custom content is offered -- F1 > Custom content > From servers"
+#: src/ui/world_rules_window.cpp
+#, c-format
+msgid "Mode: %s. The host changes these in Start game, before the world is loaded."
 msgstr ""
 
-#: src/ui/mod_settings/mod_settings_rows.cpp
-msgid "Mouse button 4"
+#: src/ui/world_rules_window.cpp
+#, c-format
+msgid "Mode: %s. You change these in Start game, before the world is loaded."
 msgstr ""
 
-#: src/ui/mod_settings/mod_settings_rows.cpp
-msgid "Mouse button 5"
+#: src/ui/host_tools/host_tools_world.cpp
+msgid "Money"
 msgstr ""
 
-#: src/ui/player_tools_pane.cpp
-msgid "Move"
+#: src/coop/content_policy/offer.cpp
+msgid "More custom content is offered: pause menu > Players > Custom content"
 msgstr ""
 
 #: src/coop/session/host_state.cpp
@@ -1646,7 +1917,7 @@ msgid "Multiplayer may not work: you may not see other players, and some feature
 msgstr ""
 
 #: src/ui/mod_settings/mod_settings_binds_rows.cpp
-msgid "Multiplayer: Voice chat"
+msgid "Multiplayer: Keys"
 msgstr ""
 
 #: src/ui/server_browser_pane.cpp
@@ -1662,8 +1933,21 @@ msgstr ""
 msgid "Multivoid could not hook this game version where its scripts run, so it cannot match objects between players and no session can start. Check for a Multivoid update made for your game version."
 msgstr ""
 
+#: src/ui/bug_report_window.cpp
+msgid "Multivoid replaces other players' names, addresses and written text in its own log. UE4SS.log comes from other mods too: look through the file before you post it. What you type here is kept."
+msgstr ""
+
 #: src/ui/server_browser_native.cpp
 msgid "Multivoid: the multiplayer screen could not be built."
+msgstr ""
+
+#: src/ui/moderation_window.cpp
+#, c-format
+msgid "Mute %s?"
+msgstr ""
+
+#: src/ui/pause_players/pause_players_details.cpp
+msgid "Mute for everyone"
 msgstr ""
 
 #: src/ui/pause_players/pause_players_details.cpp
@@ -1678,30 +1962,20 @@ msgstr ""
 msgid "Mute microphone"
 msgstr ""
 
-#: src/ui/voice_panel.cpp
+#: src/ui/pause_players/pause_players_details.cpp
 msgid "Mute my microphone"
 msgstr ""
 
-#: src/ui/dev_menu.cpp
-msgid "Myself"
+#: src/ui/moderation_window.cpp
+msgid "Mute this player?"
 msgstr ""
 
-#: src/ui/net_stats_panel.cpp
-#, c-format
-msgid "NET  %1$llu peer  %2$d ms"
-msgid_plural "NET  %1$llu peers  %2$d ms"
-msgstr[0] ""
-msgstr[1] ""
+#: include/ui/mod_settings/mod_settings_rows.inc
+msgid "My microphone boost"
+msgstr ""
 
-#: src/ui/net_stats_panel.cpp
-#, c-format
-msgid "NET  %llu peer"
-msgid_plural "NET  %llu peers"
-msgstr[0] ""
-msgstr[1] ""
-
-#: src/ui/net_stats_panel.cpp
-msgid "NET  offline"
+#: src/ui/host_tools/host_tools_myself.cpp
+msgid "Myself"
 msgstr ""
 
 #: src/ui/server_browser_pane.cpp
@@ -1740,31 +2014,31 @@ msgstr ""
 msgid "Needs a password"
 msgstr ""
 
-#: src/ui/dev_menu.cpp
-msgid "Network"
-msgstr ""
-
-#: src/ui/fonts.cpp
-msgid "Network stats"
+#: src/coop/config/setting_words.cpp
+msgid "Never"
 msgstr ""
 
 #: src/ui/pause_players/pause_players_status.cpp
 msgid "New code"
 msgstr ""
 
-#: src/ui/server_browser_pane.cpp
-msgid "No"
+#: src/coop/dev/event_trigger.cpp
+msgid "Next time you wake, you and your bed are somewhere far away."
 msgstr ""
 
-#: src/ui/net_stats_panel.cpp
-msgid "No active session."
+#: src/coop/dev/event_trigger.cpp
+msgid "Next time you wake, you are on a pillow in the treehouse."
+msgstr ""
+
+#: src/coop/config/setting_words.cpp src/ui/server_browser_pane.cpp
+msgid "No"
 msgstr ""
 
 #: src/coop/net/end_reason.cpp
 msgid "No answer from the host."
 msgstr ""
 
-#: src/ui/admin_panel.cpp
+#: src/ui/pause_players/pause_players_records.cpp
 msgid "No banned players."
 msgstr ""
 
@@ -1797,12 +2071,20 @@ msgstr ""
 msgid "No game with this code on the selected server list."
 msgstr ""
 
-#: src/ui/voice_panel.cpp
-msgid "No microphone -- voice is receive-only."
+#: src/ui/voice_lines.cpp
+msgid "No microphone"
 msgstr ""
 
-#: src/ui/voice_panel.cpp
-msgid "No output device -- you can't hear voice."
+#: src/coop/voice/voice_chat.cpp
+msgid "No microphone found: other players can't hear you."
+msgstr ""
+
+#: src/ui/pause_players/pause_players_details.cpp
+msgid "No microphone was found, so nobody hears you. Choose one in Settings > Multiplayer: Voice chat."
+msgstr ""
+
+#: src/ui/mod_settings/mod_settings_nameplates.cpp
+msgid "No nameplates are shown."
 msgstr ""
 
 #: src/ui/server_browser_pane.cpp
@@ -1821,8 +2103,12 @@ msgstr ""
 msgid "No route to the host through its firewall or router."
 msgstr ""
 
-#: src/coop/cheats/self_teleport.cpp
+#: src/coop/cheats/self_teleport.cpp src/ui/pause_players/pause_players_band.cpp
 msgid "No safe place to land there."
+msgstr ""
+
+#: src/ui/mod_settings/mod_settings_content.cpp
+msgid "No server is remembered."
 msgstr ""
 
 #: include/coop/net/lobby_code.h
@@ -1837,23 +2123,31 @@ msgstr ""
 msgid "No servers right now"
 msgstr ""
 
-#: src/ui/admin_panel.cpp
-msgid "Nobody in the registry yet (players are recorded when they join)."
+#: src/coop/voice/voice_chat.cpp
+msgid "No sound output found: you can't hear other players' voices."
 msgstr ""
 
-#: src/ui/mod_settings/mod_settings_rows.cpp
+#: src/ui/pause_players/pause_players_records.cpp
+msgid "Nobody has been here before."
+msgstr ""
+
+#: src/ui/moderation_window.cpp
+msgid "Nobody hears them or reads their chat."
+msgstr ""
+
+#: src/coop/config/setting_words.cpp src/ui/mod_settings/mod_settings_rows.cpp
 msgid "None"
 msgstr ""
 
-#: src/ui/cheat_events_pane.cpp
-msgid "Not active: this key has not been checked against the game's keys."
+#: src/ui/pause_players/pause_players_right.cpp
+msgid "Not allowed"
 msgstr ""
 
-#: src/ui/cheat_events_pane.cpp
-msgid "Not available right now: the host is not ready for another request."
+#: src/ui/host_tools/host_tools_events.cpp src/ui/host_tools/host_tools_items.cpp src/ui/host_tools/host_tools_world.cpp
+msgid "Not available right now: the host is not ready for another request"
 msgstr ""
 
-#: src/ui/cheat_events_pane.cpp
+#: src/ui/host_tools/event_words.cpp
 #, c-format
 msgid "Not bound to %1$s: %2$s Pick another key."
 msgstr ""
@@ -1890,45 +2184,68 @@ msgstr ""
 msgid "Not removable right now"
 msgstr ""
 
+#: src/ui/mod_settings/mod_settings_rows.cpp
+msgid "Nothing"
+msgstr ""
+
 #: src/ui/content_offer_dialog.cpp
 msgid "Nothing is downloaded until you choose. These are the server's own files."
 msgstr ""
 
-#: src/ui/f1_search.cpp
-msgid "Nothing matches that."
+#: src/ui/mod_settings/mod_settings_content.cpp
+msgid "Nothing is kept."
 msgstr ""
 
-#: src/ui/cheat_world_pane.cpp
-#, c-format
-msgid "Now: day %1$d, %2$02d:%3$02d"
+#: src/coop/dev/event_trigger.cpp
+msgid "Nothing right away; a special dream is queued for a later sleep."
+msgstr ""
+
+#: src/ui/host_tools/host_tools_world.cpp
+msgid "Now"
 msgstr ""
 
 #: src/ui/mod_settings/mod_settings_rows.cpp
 msgid "Number"
 msgstr ""
 
-#: src/ui/ping_key_pane.cpp
+#: src/ui/mod_settings/mod_settings_rows.cpp
 msgid "Off"
 msgstr ""
 
 #: include/coop/config/config_registry_rows.inc
-msgid "Off: a fallen player falls in their own body. On: as the plush Kel, the single-player look. Applies from the next fall."
+msgid "Off: nobody in your game sees them, you included."
+msgstr ""
+
+#: include/coop/config/config_registry_rows.inc
+msgid "Off: nobody in your game sees them, you included. A save that failed is always told."
+msgstr ""
+
+#: include/coop/config/config_registry_rows.inc
+msgid "Off: only you are told. On: the other players are too. Your own cheats are not announced."
 msgstr ""
 
 #: include/ui/mod_settings/mod_settings_rows.inc
-msgid "Off: other players no longer see the floating name and health over your head, including players who join later."
+msgid "Off: other players see no plate over you, neither name nor health."
+msgstr ""
+
+#: include/coop/config/config_registry_rows.inc
+msgid "Off: the radio key carries only as far as the voice range, like a normal voice."
 msgstr ""
 
 #: src/ui/host_session_settings_build.cpp
 msgid "Off: your game is not listed, but it still registers your address, the game's name and version, and how many are playing (no player names) with the server list, so friends with your code can join. Online services off: nothing registers."
 msgstr ""
 
-#: src/ui/admin_panel.cpp
-msgid "Offline (seen before)"
+#: src/coop/dev/event_trigger.cpp
+msgid "Oil stains appear around the base."
 msgstr ""
 
-#: src/ui/voice_icons.cpp
-msgid "On the radio"
+#: include/coop/config/config_registry_rows.inc
+msgid "On: a player who falls down turns into the plush Kel, as in single player. Off: he falls in his own body."
+msgstr ""
+
+#: include/ui/mod_settings/mod_settings_rows.inc
+msgid "On: a voice comes from where the player stands, and the in-game video camera records it. Off: voices can play on a separate device."
 msgstr ""
 
 #: include/coop/config/config_registry_rows.inc
@@ -1936,60 +2253,90 @@ msgid "On: a walking mannequin stops while any player is looking at it. Off: onl
 msgstr ""
 
 #: include/ui/mod_settings/mod_settings_rows.inc
+msgid ""
+"On: the public game list, join codes, joining over the internet without opening a port, update checks. Off: only your own network, Join by IP or a VPN, and your own server list if you set one.\n"
+"\n"
+"A game you host is registered there with its address, name, version and player count. A game you hide is registered too, so that its code works, but is not listed and sends no player names. Turned off during a game, it takes effect when that game ends."
+msgstr ""
+
+#: src/coop/items/player_profile_notices.cpp
+msgid "One of your bags could not be filled when you joined, so what you carry is not being saved this session. The host still has it all: rejoin to try again."
+msgstr ""
+
+#: src/coop/dev/event_trigger.cpp
+msgid "One random gift or prank by the arirals, picked by your standing with them."
+msgstr ""
+
+#: include/ui/mod_settings/mod_settings_rows.inc
 msgid "Online services"
 msgstr ""
 
 #: src/ui/server_browser_panels.cpp
-msgid "Online services are off. Multivoid contacts no server unless you turn them on: Settings > Multiplayer: General > Online services."
+msgid "Online services are off. Multivoid contacts no server unless you turn them on: Settings > Multiplayer: Connection > Online services."
 msgstr ""
 
 #: src/coop/net/end_reason.cpp
-msgid "Online services are off. Turn them on in Settings > Multiplayer: General > Online services to use the relay."
+msgid "Online services are off. Turn them on in Settings > Multiplayer: Connection > Online services to use the relay."
 msgstr ""
 
 #: include/coop/config/config_registry_rows.inc
 msgid "Online services: server list, hosting list, relay"
 msgstr ""
 
-#: src/ui/cheat_entities_pane.cpp src/ui/cheat_world_pane.cpp
-msgid "Only the host can do this."
+#: include/ui/mod_settings/mod_settings_rows.inc
+msgid "Only the host gets these. With Enable info popups off in the game's own settings, popups go to the chat."
 msgstr ""
 
-#: src/ui/cheat_world_pane.cpp
-msgid "Only the sun's angle; the clock above is what events and the save follow."
+#: src/coop/config/setting_words.cpp
+msgid "Only the host sleeping"
 msgstr ""
 
-#: src/ui/browser_input_screens.cpp src/ui/server_browser_actions.cpp
+#: src/coop/cheats/creature_press.cpp
+msgid "Only the host's game can make creatures here."
+msgstr ""
+
+#: src/ui/browser_input_screens.cpp
 msgid "Open Settings"
 msgstr ""
 
-#: src/ui/cheat_items_pane.cpp
-msgid "Open it now"
+#: src/coop/session/host_start.cpp
+#, c-format
+msgid "Open UDP port %u in your router for friends outside your network."
+msgstr ""
+
+#: include/ui/mod_settings/mod_settings_rows.inc
+msgid "Open folder"
 msgstr ""
 
 #: src/ui/mod_settings/mod_settings_rows.cpp
 msgid "Open mic"
 msgstr ""
 
-#: src/ui/world_rules_panel.cpp
-msgid "Open or join a world, then press Refresh."
-msgstr ""
-
 #: src/ui/host_session_settings.cpp src/ui/server_browser_pane.cpp
 msgid "Open port"
 msgstr ""
 
-#: src/coop/session/host_start.cpp
-#, c-format
-msgid "Open port %u for friends outside your network."
+#: src/ui/pause_players/pause_players_page.cpp
+msgid "Opens the list of what this game offers, so you can choose again."
 msgstr ""
 
 #: src/ui/mod_settings/mod_settings_profile.cpp
 msgid "Orange"
 msgstr ""
 
-#: src/ui/server_browser_pane.cpp src/ui/world_rules_panel.cpp
+#: src/ui/server_browser_pane.cpp
 msgid "Other"
+msgstr ""
+
+#: include/ui/mod_settings/mod_settings_rows.inc
+msgid "Other mods"
+msgstr ""
+
+#: src/coop/mod_environment/mods_notice.cpp
+#, c-format
+msgid ""
+"Other mods run beside Multivoid: %s.\n"
+"We have not tested them in co-op. If something is slow or breaks, try without them first."
 msgstr ""
 
 #: src/ui/mod_settings/mod_settings_rows.cpp
@@ -2004,23 +2351,12 @@ msgstr ""
 msgid "Password  (leave empty if the server has none)"
 msgstr ""
 
-#: src/ui/net_stats_panel.cpp
-#, c-format
-msgid "Peers: %1$d,  worst ping %2$d ms"
-msgstr ""
-
-#: src/ui/net_stats_panel.cpp
-#, c-format
-msgid "Peers: %d"
-msgstr ""
-
-#: src/ui/admin_panel.cpp
-#, c-format
-msgid "Permanently ban %s?"
-msgstr ""
-
 #: src/coop/dev/event_trigger.cpp
 msgid "Physics"
+msgstr ""
+
+#: src/ui/host_tools/host_tools_creatures.cpp
+msgid "Pick a creature from the list."
 msgstr ""
 
 #: src/ui/host_bar.cpp
@@ -2035,8 +2371,12 @@ msgstr ""
 msgid "Pick a server to join"
 msgstr ""
 
-#: src/ui/cheat_items_pane.cpp
-msgid "Pick an item from the list; a double-click spawns it in front of you."
+#: src/ui/host_tools/host_tools_event_pane.cpp
+msgid "Pick an event from the list."
+msgstr ""
+
+#: src/ui/host_tools/host_tools_items.cpp
+msgid "Pick an item from the list; a double-click spawns it."
 msgstr ""
 
 #: src/ui/content_offer_dialog.cpp
@@ -2044,19 +2384,15 @@ msgid "Pictures (posters, rugs, flags, paintings)"
 msgstr ""
 
 #: include/ui/mod_settings/mod_settings_rows.inc
-msgid "Pictures and printed models that a server's host made. Ask lists what the server offers when you join, and nothing downloads before you choose. The host always sees its own content."
+msgid "Pictures and models from servers stay on this PC, so they are not downloaded again. Over the limit the oldest go first. Nothing: deletes them all, and every join downloads again."
 msgstr ""
 
-#: src/ui/dev_menu.cpp src/ui/pause_players/pause_players_details.cpp
+#: include/ui/mod_settings/mod_settings_rows.inc
+msgid "Pictures and printed models a host made. Ask me when I join a server: you choose then, for the files listed. An answer the mod remembers for a server covers later files too and is used without asking. Download and show: downloads everything. Show only what I already have: shows what is already on this PC. Don't show custom content: nothing."
+msgstr ""
+
+#: src/ui/pause_players/pause_players_details.cpp
 msgid "Ping"
-msgstr ""
-
-#: src/coop/comms/ping.cpp
-msgid "Ping is unavailable here."
-msgstr ""
-
-#: src/ui/ping_key_pane.cpp
-msgid "Ping key"
 msgstr ""
 
 #: src/ui/mod_settings/mod_settings_profile.cpp
@@ -2067,20 +2403,12 @@ msgstr ""
 msgid "Play voices through the game's sound"
 msgstr ""
 
-#: src/coop/comms/peer_action_feed.cpp src/ui/admin_panel.cpp src/ui/hud.cpp
+#: src/coop/comms/peer_action_feed.cpp src/ui/voice_lines.cpp
 msgid "Player"
 msgstr ""
 
-#: src/ui/admin_panel.cpp
-#, c-format
-msgid ""
-"Player id %1$s\n"
-"Address %2$s"
-msgstr ""
-
-#: src/ui/admin_panel.cpp
-#, c-format
-msgid "Player id %s"
+#: src/ui/pause_players/pause_players_records.cpp
+msgid "Player id"
 msgstr ""
 
 #: include/coop/config/config_registry_rows.inc
@@ -2091,11 +2419,7 @@ msgstr ""
 msgid "Player names are hidden by this server"
 msgstr ""
 
-#: src/ui/dev_menu.cpp
-msgid "Player tools"
-msgstr ""
-
-#: src/ui/dev_menu.cpp src/ui/pause_players/pause_players_button.cpp
+#: src/ui/pause_players/pause_players_button.cpp
 msgid "Players"
 msgstr ""
 
@@ -2104,45 +2428,40 @@ msgstr ""
 msgid "Players (%1$d/%2$d)"
 msgstr ""
 
+#: src/ui/pause_players/pause_players_records.cpp
+msgid "Playing"
+msgstr ""
+
 #: src/coop/bug_report/report_form.cpp
 msgid "Please describe what happened (at least 20 characters)."
 msgstr ""
 
-#: src/ui/cheat_economy_pane.cpp
-#, c-format
-msgid "Points: %d"
+#: src/ui/world_rules_window.cpp
+msgid "Point at a rule to read what it does."
 msgstr ""
 
-#: src/ui/cheat_economy_pane.cpp
-msgid "Points: not available yet"
+#: src/ui/host_tools/host_tools_world.cpp
+msgid "Points"
 msgstr ""
 
-#: src/ui/player_tools_pane.cpp
-msgid "Position and camera readout"
+#: src/ui/mod_settings/mod_settings_rows.cpp
+msgid "Popup"
 msgstr ""
 
-#: src/ui/player_tools_pane.cpp
-msgid "Position readout: the host has not allowed this."
+#: include/coop/config/config_registry_rows.inc
+msgid "Port (UDP)"
 msgstr ""
 
-#: src/ui/world_rules_panel.cpp
-msgid "Press Refresh to try again."
+#: src/ui/host_session_settings_build.cpp
+msgid "Port to open"
 msgstr ""
 
-#: src/ui/ping_key_pane.cpp
-msgid "Press a key or a mouse button (Esc cancels)"
+#: src/ui/pause_players/pause_players_status.cpp
+msgid "Port to open:"
 msgstr ""
 
-#: src/ui/cheat_events_pane.cpp
-msgid "Press any key (or Ctrl/Shift/Alt + key). Esc to cancel."
-msgstr ""
-
-#: src/ui/cheat_events_pane.cpp
-msgid "Press key..."
-msgstr ""
-
-#: src/ui/ping_key_pane.cpp
-msgid "Press the key while looking at a spot to mark it for every player: a ring that walls do not hide, and an arrow at the screen's edge when it is off screen. Once every 5 seconds. On Alt, only a quick tap of Alt by itself pings, so the game's own Alt keys are left alone."
+#: src/ui/host_tools/host_tools_event_pane.cpp
+msgid "Press a key, Esc cancels"
 msgstr ""
 
 #: include/ui/mod_settings/mod_settings_rows.inc
@@ -2157,6 +2476,10 @@ msgstr ""
 msgid "Prop"
 msgstr ""
 
+#: src/coop/dev/event_trigger.cpp
+msgid "Props and food roll down a hill."
+msgstr ""
+
 #: src/ui/mod_settings/mod_settings_profile.cpp
 msgid "Purple"
 msgstr ""
@@ -2165,24 +2488,12 @@ msgstr ""
 msgid "Push to talk"
 msgstr ""
 
-#: src/ui/mod_settings/mod_settings_binds_rows.cpp
-msgid "Push to talk needs a key."
-msgstr ""
-
 #: include/ui/mod_settings/mod_settings_rows.inc
-msgid "Push to talk: hold your talk key to be heard. Open mic: you are heard whenever you are louder than the activation level."
+msgid "Push to talk: players near you hear you while you hold the key. The radio key reaches everyone at any distance but is jammed while an event runs. If the host turned Radio reaches everyone off, it carries like a normal voice. Open mic: whenever you are louder than the activation level. Keys: Settings, Binds."
 msgstr ""
 
-#: src/coop/dev/event_trigger.cpp
-msgid "RANDOM rep-tiered ariral prank (summonArirPrank)"
-msgstr ""
-
-#: src/ui/voice_panel.cpp
-msgid "Radio"
-msgstr ""
-
-#: src/ui/hud.cpp
-msgid "Radio Interference"
+#: src/coop/voice/voice_chat.cpp
+msgid "Radio interference: nobody hears your radio."
 msgstr ""
 
 #: include/ui/mod_settings/mod_settings_rows.inc
@@ -2193,36 +2504,33 @@ msgstr ""
 msgid "Radio push to talk"
 msgstr ""
 
-#: src/ui/voice_panel.cpp
-msgid "Radio push-to-talk"
+#: include/coop/config/config_registry_rows.inc
+msgid "Radio reaches everyone"
 msgstr ""
 
-#: src/ui/cheat_world_pane.cpp
-msgid "Rain, fog and the rest of the weather are under Events > Weather."
-msgstr ""
-
-#: src/ui/world_rules_panel.cpp
-msgid "Read-only. The host's save sets the rules for everyone."
-msgstr ""
-
-#: src/ui/world_rules_panel.cpp
-msgid "Reading rules..."
-msgstr ""
-
-#: src/ui/admin_panel.cpp
+#: src/ui/pause_players/pause_players_records.cpp
 msgid "Reason"
 msgstr ""
 
-#: src/ui/loading_screen.cpp
-msgid "Receiving world from the host"
+#: src/ui/moderation_window.cpp
+msgid "Reason (optional)"
+msgstr ""
+
+#: src/ui/join_cover.cpp
+msgid "Receiving the host's changes..."
 msgstr ""
 
 #: src/coop/session/host_code.cpp
 msgid "Reconnecting to the server list, try again in a moment"
 msgstr ""
 
-#: src/ui/hud.cpp
-msgid "Recording: the camera keeps recording when dropped."
+#: src/coop/player/vidcam_hint.cpp
+msgid "Recording. To stop it, take the camera in your hand, open its screen and click Record/Stop."
+msgstr ""
+
+#: src/coop/player/vidcam_hint.cpp
+#, c-format
+msgid "Recording. To stop it, take the camera in your hand, press %s and click Record/Stop on its screen."
 msgstr ""
 
 #: src/ui/mod_settings/mod_settings_profile.cpp src/ui/mod_settings/mod_settings_rows.cpp
@@ -2237,48 +2545,43 @@ msgstr ""
 msgid "Refreshing the server list..."
 msgstr ""
 
-#: src/ui/admin_panel.cpp
-msgid "Refused whenever they rejoin."
-msgstr ""
-
 #: src/ui/link_format.cpp
 msgid "Relayed"
 msgstr ""
 
 #: src/ui/content_offer_dialog.cpp
-msgid "Remember for this server"
+msgid "Remember, also for what the host adds later"
 msgstr ""
 
-#: src/coop/dispatch/event_feed.cpp src/ui/cheat_player_picker.cpp
+#: include/ui/mod_settings/mod_settings_rows.inc src/ui/mod_settings/mod_settings_content.cpp
+msgid "Remembered servers"
+msgstr ""
+
+#: src/coop/cheats/cheat_told.cpp src/coop/dispatch/event_feed.cpp
 msgid "Remote player"
 msgstr ""
 
-#: src/ui/cheat_economy_pane.cpp
+#: src/ui/host_tools/host_tools_world.cpp
 msgid "Remove"
 msgstr ""
 
-#: src/ui/cheat_economy_pane.cpp
-msgid "Remove points"
-msgstr ""
-
-#: src/ui/dev_menu.cpp
-msgid "Report"
-msgstr ""
-
-#: src/ui/bug_report_pane.cpp src/ui/dev_menu.cpp
+#: include/ui/mod_settings/mod_settings_rows.inc src/ui/bug_report_window.cpp src/ui/end_reason_dialog.cpp
 msgid "Report a bug"
 msgstr ""
 
-#: src/ui/server_settings_pane.cpp
-#, c-format
-msgid "Resets to %s."
+#: src/ui/bug_report_window.cpp
+msgid "Report saved"
 msgstr ""
 
-#: src/ui/admin_panel.cpp
+#: src/ui/host_tools/host_tools_myself.cpp
+msgid "Restore"
+msgstr ""
+
+#: src/ui/pause_players/pause_players_band.cpp
 msgid "Restore everyone's vitals"
 msgstr ""
 
-#: src/ui/player_tools_pane.cpp
+#: src/ui/host_tools/host_tools_myself.cpp
 msgid "Restore my vitals"
 msgstr ""
 
@@ -2290,55 +2593,74 @@ msgstr ""
 msgid "Retry"
 msgstr ""
 
-#: src/ui/config_review_panel.cpp
-#, c-format
-msgid ""
-"Rewrites multivoid.ini in the standard layout: [net] first, [dev]\n"
-"last, each setting under its section, exact-duplicate lines merged.\n"
-"Unknown settings and invalid values are commented out (kept in the\n"
-"file, just disabled) -- that resolves their warnings above. An\n"
-"invalid value of a setting that refuses instead (%s) is kept as\n"
-"it is: disabling it would switch that setting to its default.\n"
-"Conflicting duplicates are NEVER auto-resolved -- use the keep-line\n"
-"buttons above. Your comments travel with their settings."
+#: src/ui/host_tools/host_tools_event_pane.cpp
+msgid "Risk"
 msgstr ""
 
-#: src/ui/world_rules_panel.cpp
-msgid "Rule"
+#: src/coop/dev/event_trigger.cpp
+msgid "Rocks are thrown at the base."
 msgstr ""
 
-#: src/ui/dev_menu.cpp src/ui/world_rules_panel.cpp
-msgid "Rules"
+#: src/ui/world_rules_window.cpp
+msgid "Rules of this world"
+msgstr ""
+
+#: src/ui/host_tools/host_tools_event_pane.cpp
+msgid "Run event"
+msgstr ""
+
+#: src/ui/host_tools/host_tools_event_pane.cpp
+msgid "Run it"
+msgstr ""
+
+#: src/ui/host_tools/host_tools_event_pane.cpp
+msgid "Safe"
+msgstr ""
+
+#: src/ui/host_tools/host_tools_event_pane.cpp
+msgid "Safe: only looks, sounds or a small gift. Careful: it can bring creatures or change things in the world. Dangerous: it can wreck a save."
 msgstr ""
 
 #: src/ui/server_browser_pane.cpp
 msgid "Sandbox"
 msgstr ""
 
-#: src/ui/bug_report_pane.cpp
+#: src/ui/pause_players/pause_players_right.cpp
+msgid "Sandbox menu and cheats"
+msgstr ""
+
+#: src/ui/host_tools/host_tools_items.cpp
+#, c-format
+msgid "Sandbox menu on %s in this mode"
+msgstr ""
+
+#: src/ui/bug_report_window.cpp
 msgid "Save report"
+msgstr ""
+
+#: src/ui/settings_check_dialog.cpp
+msgid "Save the file as UTF-8 and start the game again."
 msgstr ""
 
 #: src/ui/host_session_settings.cpp
 #, c-format
-msgid "Save: %s. Friends join from Multiplayer > Join a game."
+msgid "Save: %s. Friends join with Join a game in the main menu."
 msgstr ""
 
-#: src/ui/cheat_events_pane.cpp
+#: src/ui/host_tools/event_words.cpp
 #, c-format
 msgid "Saved keybind for %1$s removed: %2$s"
 msgstr ""
 
-#: src/ui/bug_report_pane.cpp
-#, c-format
-msgid "Saved: %1$s (%2$llu KB)"
+#: include/ui/mod_settings/mod_settings_rows.inc
+msgid "Saves a file about what went wrong, for you to attach on GitHub. Nothing is sent."
 msgstr ""
 
-#: src/ui/bug_report_pane.cpp
+#: src/ui/bug_report_window.cpp
 msgid "Saves a report file on this PC. Nothing is sent."
 msgstr ""
 
-#: src/ui/bug_report_pane.cpp
+#: src/ui/bug_report_window.cpp
 msgid "Saving the report..."
 msgstr ""
 
@@ -2346,29 +2668,42 @@ msgstr ""
 msgid "Scare"
 msgstr ""
 
-#: src/ui/cheat_events_pane.cpp
-msgid "Search events..."
+#: src/ui/mod_settings/mod_settings_binds_rows.cpp
+msgid "Screenshot"
 msgstr ""
 
-#: src/ui/cheat_items_pane.cpp
+#: src/ui/screenshot_key.cpp
+msgid "Screenshot not saved."
+msgstr ""
+
+#: src/ui/screenshot_key.cpp
+#, c-format
+msgid "Screenshot saved: %1$s"
+msgstr ""
+
+#: src/coop/dev/event_trigger.cpp
+msgid "Scripted hacker text appears on the computer console."
+msgstr ""
+
+#: src/ui/host_tools/host_tools_item_list.cpp
+#, c-format
+msgid "Search %d items"
+msgstr ""
+
+#: src/ui/host_tools/host_tools_event_list.cpp
+msgid "Search events: name, category, time"
+msgstr ""
+
+#: src/ui/host_tools/host_tools_item_list.cpp
 msgid "Search items..."
-msgstr ""
-
-#: src/ui/f1_search.cpp
-msgid "Search settings..."
 msgstr ""
 
 #: src/ui/server_browser_panels.cpp
 msgid "Searching players..."
 msgstr ""
 
-#: src/ui/dev_menu.cpp
-msgid "Select a category on the left."
-msgstr ""
-
-#: src/ui/cheat_items_pane.cpp
-#, c-format
-msgid "Selected: %s"
+#: src/ui/pause_players/pause_players_records.cpp
+msgid "Seen before"
 msgstr ""
 
 #: src/ui/pause_players/pause_players_band.cpp
@@ -2381,6 +2716,10 @@ msgstr ""
 
 #: include/coop/config/config_registry_rows.inc
 msgid "Server description"
+msgstr ""
+
+#: src/ui/mod_settings/mod_settings_binds_rows.cpp
+msgid "Server list (main menu)"
 msgstr ""
 
 #: src/coop/session/host_start.cpp
@@ -2396,47 +2735,40 @@ msgstr ""
 msgid "Server setting changed: %1$s is now %2$s."
 msgstr ""
 
-#: src/ui/dev_menu.cpp
-msgid "Server settings"
+#: src/coop/session/server_settings_sync.cpp
+#, c-format
+msgid "Server setting changed: %1$s: %2$s."
 msgstr ""
 
 #: src/ui/content_offer_dialog.cpp
 msgid "Server:"
 msgstr ""
 
-#: src/ui/host_session_settings_build.cpp src/ui/net_stats_panel.cpp
-msgid "Session"
-msgstr ""
-
 #: src/ui/host_session_settings_build.cpp
 msgid "Session name"
 msgstr ""
 
-#: src/ui/cheat_world_pane.cpp
-msgid "Set clock"
-msgstr ""
-
-#: src/ui/cheat_world_pane.cpp
-msgid "Sets the game's own clock. Jumping the day forward runs every event scheduled in between at once."
+#: src/ui/host_tools/host_tools_world.cpp
+msgid "Set"
 msgstr ""
 
 #: include/coop/net/master_slots.h
-msgid "Settings > Multiplayer: General > Custom server list"
+msgid "Settings > Multiplayer: Connection > Custom server list"
 msgstr ""
 
-#: src/ui/pause_players/pause_players_status.cpp
+#: include/ui/mod_settings/mod_settings_rows.inc src/ui/settings_check_dialog.cpp
+msgid "Settings file"
+msgstr ""
+
+#: src/ui/content_offer_dialog.cpp src/ui/pause_players/pause_players_status.cpp
 msgid "Show"
-msgstr ""
-
-#: include/coop/config/config_registry_rows.inc
-msgid "Show every player a chat line when someone changes their skin. Off, nobody in this session sees them, whatever their own setting."
 msgstr ""
 
 #: include/ui/mod_settings/mod_settings_rows.inc
 msgid "Show hunger"
 msgstr ""
 
-#: src/ui/bug_report_pane.cpp
+#: src/ui/bug_report_window.cpp
 msgid "Show in folder"
 msgstr ""
 
@@ -2453,7 +2785,7 @@ msgid "Show my name above my head"
 msgstr ""
 
 #: include/coop/config/config_registry_rows.inc include/ui/mod_settings/mod_settings_rows.inc
-msgid "Show my name in server lists and search"
+msgid "Show my name in server lists"
 msgstr ""
 
 #: include/ui/mod_settings/mod_settings_rows.inc
@@ -2465,27 +2797,15 @@ msgid "Show only what I already have"
 msgstr ""
 
 #: include/ui/mod_settings/mod_settings_rows.inc
-msgid "Show other players' actions"
-msgstr ""
-
-#: include/ui/mod_settings/mod_settings_rows.inc
 msgid "Show ping"
 msgstr ""
 
 #: include/ui/mod_settings/mod_settings_rows.inc
-msgid "Show player events as popups"
+msgid "Show sleep"
 msgstr ""
 
 #: include/coop/config/config_registry_rows.inc
-msgid "Show player names in the server list and search"
-msgstr ""
-
-#: include/ui/mod_settings/mod_settings_rows.inc
-msgid "Show skin changes"
-msgstr ""
-
-#: include/ui/mod_settings/mod_settings_rows.inc
-msgid "Show sleep"
+msgid "Show the players of my game in the list"
 msgstr ""
 
 #: src/ui/server_browser_panels.cpp
@@ -2498,32 +2818,12 @@ msgstr ""
 msgid "Showing the %s server list."
 msgstr ""
 
-#: include/ui/mod_settings/mod_settings_rows.inc
-msgid "Shows a line when another player changes their skin. It is a popup, or a chat line when Show player events as popups is off. The host can also turn these lines off for everyone."
+#: src/ui/moderation_window.cpp
+msgid "Shown to them and in the Banned list."
 msgstr ""
 
-#: include/ui/mod_settings/mod_settings_rows.inc
-msgid "Shows a line when another player does a shared action, such as deleting an email. It is a popup, or a chat line when Show player events as popups is off."
-msgstr ""
-
-#: include/ui/mod_settings/mod_settings_rows.inc
-msgid "Shows a microphone mark after the name while the player is heard, and a crossed one while they are muted. Open while the style is Custom."
-msgstr ""
-
-#: include/ui/mod_settings/mod_settings_rows.inc
-msgid "Shows a small box with the connection's ping and packet counts."
-msgstr ""
-
-#: include/ui/mod_settings/mod_settings_rows.inc
-msgid "Shows how fed the player is, with the game's hunger icon. Open while the style is Custom."
-msgstr ""
-
-#: include/ui/mod_settings/mod_settings_rows.inc
-msgid "Shows how rested the player is, with the game's stamina icon. Open while the style is Custom."
-msgstr ""
-
-#: include/ui/mod_settings/mod_settings_rows.inc
-msgid "Shows joins, leaves, the host's notices and the game's refusals of your own actions as the game's own popups. Off: they appear in the chat instead."
+#: src/ui/moderation_window.cpp
+msgid "Shown to them."
 msgstr ""
 
 #: src/ui/server_browser_filter.cpp
@@ -2542,16 +2842,12 @@ msgstr ""
 msgid "Shows servers with nobody in them but the host."
 msgstr ""
 
-#: include/ui/mod_settings/mod_settings_rows.inc
-msgid "Shows the player's ping after the name. Open while the style is Custom."
-msgstr ""
-
-#: include/ui/mod_settings/mod_settings_rows.inc
-msgid "Shows what the player says in chat as a bubble over the plate. Open while the style is Custom."
-msgstr ""
-
 #: src/coop/dev/event_trigger.cpp
 msgid "Signal"
+msgstr ""
+
+#: include/ui/mod_settings/mod_settings_rows.inc
+msgid "Size"
 msgstr ""
 
 #: include/ui/mod_settings/mod_settings_rows.inc src/ui/pause_players/pause_players_details.cpp
@@ -2567,12 +2863,24 @@ msgstr ""
 msgid "Skin change messages"
 msgstr ""
 
+#: include/ui/mod_settings/mod_settings_rows.inc
+msgid "Skin changes"
+msgstr ""
+
+#: include/coop/config/config_registry_rows.inc
+msgid "Sleeping and saving messages"
+msgstr ""
+
 #: include/coop/config/config_registry_rows.inc
 msgid "Slower hunger in larger groups"
 msgstr ""
 
-#: src/ui/cheat_world_pane.cpp
+#: src/ui/host_tools/host_tools_world.cpp
 msgid "Snow"
+msgstr ""
+
+#: include/ui/mod_settings/mod_settings_rows.inc
+msgid "Somebody is connecting"
 msgstr ""
 
 #: src/coop/props/prop_act_lines.cpp
@@ -2583,6 +2891,14 @@ msgstr ""
 msgid "Someone else is drawing on this board."
 msgstr ""
 
+#: src/coop/dev/event_trigger.cpp
+msgid "Something crawls through the vents and bursts out; a keypad door may open."
+msgstr ""
+
+#: src/coop/dev/event_trigger.cpp
+msgid "Something knocks several times on a metal door, then stops."
+msgstr ""
+
 #: src/coop/net/end_reason.cpp
 msgid "Something was sent before the identity was proved."
 msgstr ""
@@ -2591,22 +2907,16 @@ msgstr ""
 msgid "Sound"
 msgstr ""
 
-#: src/ui/cheat_entities_pane.cpp
-#, c-format
-msgid "Spawn %s in front of me"
+#: src/ui/host_tools/host_tools_items.cpp
+msgid "Spawn"
 msgstr ""
 
-#: src/ui/cheat_items_pane.cpp
-#, c-format
-msgid "Spawn at %s"
+#: src/ui/host_tools/host_tools_items.cpp src/ui/host_tools/spawn_menu_strip.cpp
+msgid "Spawn at"
 msgstr ""
 
-#: src/ui/cheat_items_pane.cpp
+#: src/ui/host_tools/host_tools_creatures.cpp
 msgid "Spawn in front of me"
-msgstr ""
-
-#: src/ui/cheat_entities_pane.cpp
-msgid "Spawn killerWisp on a client"
 msgstr ""
 
 #: src/coop/cheats/cheat_request.cpp
@@ -2626,8 +2936,8 @@ msgstr ""
 msgid "Starting multiplayer..."
 msgstr ""
 
-#: src/ui/dev_menu.cpp
-msgid "Stats"
+#: src/ui/host_tools/host_tools_event_pane.cpp
+msgid "State"
 msgstr ""
 
 #: src/ui/mod_settings/mod_settings_rows.cpp
@@ -2638,28 +2948,32 @@ msgstr ""
 msgid "Story"
 msgstr ""
 
+#: src/coop/dev/event_trigger.cpp
+msgid "Strange alien cries are heard from three directions far away."
+msgstr ""
+
 #: include/ui/mod_settings/mod_settings_rows.inc
 msgid "Style"
 msgstr ""
 
-#: src/ui/cheat_world_pane.cpp
-msgid "Sun position"
+#: src/coop/dev/event_trigger.cpp
+msgid "Switches the red sky on; run it again to switch it off."
 msgstr ""
 
 #: src/ui/mod_settings/mod_settings_rows.cpp
 msgid "System default"
 msgstr ""
 
-#: src/ui/chat_input.cpp
+#: src/ui/chat/chat_suggest.cpp
 msgid "Tab = complete, Up/Down = choose, click = pick"
 msgstr ""
 
-#: src/ui/server_settings_pane.cpp
-msgid "Takes effect at the next session."
+#: include/ui/mod_settings/mod_settings_rows.inc
+msgid "Takes our line off the main menu. Untick it to join a game. Hosting from Start game stays."
 msgstr ""
 
 #: include/ui/mod_settings/mod_settings_rows.inc
-msgid "Takes the Multiplayer button off the main menu. It applies the next time you start the game."
+msgid "Takes the list of people behind Multivoid off the main menu."
 msgstr ""
 
 #: include/ui/mod_settings/mod_settings_rows.inc
@@ -2670,19 +2984,11 @@ msgstr ""
 msgid "Talk mode"
 msgstr ""
 
-#: src/ui/voice_icons.cpp
-msgid "Talking"
-msgstr ""
-
-#: src/coop/dev/event_trigger.cpp
+#: src/coop/dev/event_trigger.cpp src/ui/host_tools/host_tools_myself.cpp
 msgid "Teleport"
 msgstr ""
 
-#: src/ui/admin_panel.cpp
-msgid "Teleport everyone to me"
-msgstr ""
-
-#: src/ui/player_tools_pane.cpp
+#: src/ui/host_tools/host_tools_myself.cpp
 msgid "Teleport to the host"
 msgstr ""
 
@@ -2692,6 +2998,10 @@ msgstr ""
 
 #: src/ui/pause_players/pause_players_details.cpp
 msgid "Teleport, Kick and Ban show by your permission. Ban and the crematorium ask to confirm."
+msgstr ""
+
+#: include/coop/config/config_registry_rows.inc
+msgid "Tell everyone when a player uses cheats"
 msgstr ""
 
 #: src/ui/mod_settings/mod_settings_rows.cpp
@@ -2767,7 +3077,7 @@ msgid "That kerfur will not take orders."
 msgstr ""
 
 #: src/ui/mod_settings/mod_settings_binds_rows.cpp
-msgid "That key cannot be used for voice."
+msgid "That key cannot be used here."
 msgstr ""
 
 #: src/ui/mod_settings/mod_settings_binds_rows.cpp
@@ -2810,28 +3120,44 @@ msgstr ""
 msgid "That's your own server -- you're already hosting it."
 msgstr ""
 
+#: src/coop/dev/event_trigger.cpp
+msgid "The Romeo and Sierra satellite dish servers break down."
+msgstr ""
+
 #: src/coop/player/run_end_quit.cpp
 msgid "The Super Physgun is only allowed in Sandbox mode."
 msgstr ""
 
-#: include/ui/mod_settings/mod_settings_rows.inc
-msgid "The address of your own server list, as host:port. It applies the next time you start the game. Reset keeps this address."
+#: src/coop/dev/event_trigger.cpp
+msgid "The Tango dish server breaks; grey cut-outs wait for you at that dish."
 msgstr ""
 
-#: src/ui/admin_panel.cpp
+#: src/coop/dev/event_trigger.cpp
+msgid "The Victor satellite dish server breaks down."
+msgstr ""
+
+#: include/ui/mod_settings/mod_settings_rows.inc
+msgid "The address of another server list, for example your club's. Then pick the Custom tab in Join a game. Applies when you restart the game."
+msgstr ""
+
+#: src/ui/pause_players/pause_players_records.cpp
 msgid "The ban file has entries this version cannot read, so bans made now last until the server stops. See the log."
 msgstr ""
 
-#: include/ui/mod_settings/mod_settings_rows.inc
-msgid "The colour as six hex digits, such as #FF8900. Empty is Default. Picking a colour above fills this in."
+#: src/coop/dev/event_trigger.cpp
+msgid "The base power cuts out, then fluorescent tubes fall from above."
+msgstr ""
+
+#: src/coop/cheats/sandbox_gate.cpp
+msgid "The cheat menu works only for the host in co-op."
 msgstr ""
 
 #: include/ui/mod_settings/mod_settings_rows.inc
-msgid "The colour of the name: the one that player picked, or plain white. Open while the style is Custom."
+msgid "The colour each player picked, or white for all."
 msgstr ""
 
 #: include/ui/mod_settings/mod_settings_rows.inc
-msgid "The colours of the health: white turning orange and red as it falls, the red of the game's own health text, or green turning yellow and red. Open while the style is Custom."
+msgid "The colour of your name on nameplates, in the chat and in the player list. A player's own nameplate style may show it white."
 msgstr ""
 
 #: src/coop/net/end_reason.cpp
@@ -2846,72 +3172,68 @@ msgstr ""
 msgid "The connection was lost."
 msgstr ""
 
-#: src/ui/cheat_entities_pane.cpp
-msgid "The creatures are the game's own; every player sees them."
+#: include/ui/mod_settings/mod_settings_rows.inc
+msgid "The device other players' voices play on, while they do not play through the game's sound."
 msgstr ""
 
 #: include/ui/mod_settings/mod_settings_rows.inc
-msgid "The device other players' voices play on. It is used only while voices do not play through the game's sound."
+msgid "The device your voice comes from."
 msgstr ""
 
 #: src/coop/net/end_reason.cpp
 msgid "The download of the host's world stopped part way through."
 msgstr ""
 
-#: include/ui/mod_settings/mod_settings_rows.inc
-msgid "The face of the name: the game's menu font, or the terminal font of its on-screen display. Open while the style is Custom."
+#: src/ui/mod_settings/mod_settings_content.cpp
+msgid "The files are still being counted. Try again in a moment."
 msgstr ""
 
 #: include/ui/mod_settings/mod_settings_rows.inc
-msgid "The font of the chat."
-msgstr ""
-
-#: include/ui/mod_settings/mod_settings_rows.inc
-msgid "The font of the mod's menus and panels."
-msgstr ""
-
-#: include/ui/mod_settings/mod_settings_rows.inc
-msgid "The font of the network stats box."
-msgstr ""
-
-#: include/ui/mod_settings/mod_settings_rows.inc
-msgid "The font of the pop-up notices."
+msgid "The folder with multivoid.ini. A few rare settings are only there."
 msgstr ""
 
 #: src/coop/bug_report/report_bundle.cpp
 msgid "The game is closing."
 msgstr ""
 
+#: src/ui/host_tools/spawn_menu_strip.cpp
+msgid "The game is not ready for that yet. Try again in a moment."
+msgstr ""
+
 #: src/coop/net/end_reason.cpp
 msgid "The game is shutting down."
+msgstr ""
+
+#: src/ui/host_tools/host_tools_items.cpp
+msgid "The game opens this menu only in Sandbox. With this on, holding its key opens it here too; it goes off again when you join or leave a game."
 msgstr ""
 
 #: src/coop/cheats/cheat_request.cpp
 msgid "The game refused it."
 msgstr ""
 
-#: src/ui/world_rules_panel.cpp
-msgid "The game's description of this rule could not be read."
+#: src/ui/host_tools/host_tools_event_pane.cpp
+msgid "The game runs it"
 msgstr ""
 
-#: src/ui/cheat_items_pane.cpp
-msgid "The game's item list is still loading -- it fills a little after the world is up."
+#: src/ui/host_tools/host_tools_item_list.cpp
+msgid "The game's item list is still loading..."
 msgstr ""
 
-#: src/ui/cheat_events_pane.cpp
+#: include/ui/mod_settings/mod_settings_rows.inc
+msgid "The game's menu font or its terminal font."
+msgstr ""
+
+#: src/ui/host_tools/host_tools_creatures.cpp
+msgid "The game's own creature: every player sees it."
+msgstr ""
+
+#: src/ui/host_tools/event_words.cpp
 msgid "The game's own key list could not be read."
 msgstr ""
 
-#: src/ui/ping_key_pane.cpp
-msgid "The game's own keys could not be read, so no key can be checked. Try again in a moment."
-msgstr ""
-
-#: src/ui/world_rules_panel.cpp
-msgid "The game's own rules layout could not be read, so the rules are listed flat and no rule shows its lock or its description."
-msgstr ""
-
-#: src/ui/cheat_items_pane.cpp
-msgid "The game's spawn menu (Q) in story mode"
+#: include/ui/mod_settings/mod_settings_rows.inc
+msgid "The game's speaker beside the name while he talks, crossed out when he has muted his microphone or turned voice off."
 msgstr ""
 
 #: src/coop/world/bury/bury_dig_client.cpp
@@ -2927,8 +3249,16 @@ msgstr ""
 msgid "The host banned you."
 msgstr ""
 
+#: src/ui/world_rules_window.cpp
+msgid "The host can change these in Settings at any time."
+msgstr ""
+
 #: src/coop/world/bury/bury_dig_client.cpp
 msgid "The host cannot run that right now."
+msgstr ""
+
+#: src/ui/world_rules_window.cpp
+msgid "The host changes these in Start game, before the world is loaded."
 msgstr ""
 
 #: src/coop/net/end_reason.cpp
@@ -3020,7 +3350,7 @@ msgstr ""
 msgid "The host has no randomness to challenge with."
 msgstr ""
 
-#: src/coop/cheats/cheat_request.cpp src/coop/interactables/atv_spawn_ask.cpp src/ui/player_tools_pane.cpp
+#: src/coop/cheats/cheat_request.cpp
 msgid "The host has not allowed cheats."
 msgstr ""
 
@@ -3028,16 +3358,16 @@ msgstr ""
 msgid "The host has not allowed you to use the printer"
 msgstr ""
 
-#: src/ui/player_tools_pane.cpp
-msgid "The host has not given you the cheat tools."
+#: src/coop/cheats/sandbox_gate.cpp src/coop/interactables/atv_spawn_ask.cpp
+msgid "The host has not given you the Sandbox menu."
+msgstr ""
+
+#: src/coop/cheats/sandbox_gate.cpp
+msgid "The host has turned the Sandbox menu off."
 msgstr ""
 
 #: src/coop/props/printer_job_client.cpp
 msgid "The host is printing your model."
-msgstr ""
-
-#: src/ui/loading_screen.cpp
-msgid "The host is settling its world"
 msgstr ""
 
 #: src/coop/world/bury/bury_dig_client.cpp
@@ -3048,8 +3378,8 @@ msgstr ""
 msgid "The host kicked you."
 msgstr ""
 
-#: src/ui/player_tools_pane.cpp
-msgid "The host lets players use cheats: Items, Economy and Events are on the left. Each use is a request the host checks and runs."
+#: src/ui/join_cover.cpp
+msgid "The host may have a large world. You can cancel at any time."
 msgstr ""
 
 #: src/coop/net/end_reason.cpp
@@ -3128,20 +3458,91 @@ msgstr ""
 msgid "The join failed before it started. The log has the error."
 msgstr ""
 
-#: src/ui/ping_key_pane.cpp
-msgid "The key that marks the spot you look at for every player. Click it, then press a key or a mouse button."
+#: include/ui/mod_settings/mod_settings_rows.inc
+msgid "The language of the mod's texts. Automatic follows the game's language. A change applies at once."
 msgstr ""
 
-#: include/ui/mod_settings/mod_settings_rows.inc
-msgid "The language of the mod's own text. Automatic follows your Windows display language. It applies the next time you start the game."
-msgstr ""
+#: src/coop/items/player_profile_notices.cpp
+#, c-format
+msgid "The mod was updated: %u of your bags came back empty. The host keeps your old profile."
+msgid_plural "The mod was updated: %u of your bags came back empty. The host keeps your old profile."
+msgstr[0] ""
+msgstr[1] ""
 
-#: include/ui/mod_settings/mod_settings_rows.inc
-msgid "The microphone your voice is taken from. System default follows Windows."
+#: include/coop/config/config_registry_rows.inc
+msgid "The more players, the slower everyone gets hungry: about three quarters of the usual speed with two, just over half with four."
 msgstr ""
 
 #: include/ui/mod_settings/mod_settings_rows.inc
 msgid "The name other players see. Changed during a game, it renames you there at once. Reset keeps your name."
+msgstr ""
+
+#: src/coop/dev/event_trigger.cpp
+msgid "The next signal is a view behind you; it downloads itself, then an email arrives."
+msgstr ""
+
+#: src/coop/dev/event_trigger.cpp
+msgid "The next signal you catch is a live view of a vent in your base."
+msgstr ""
+
+#: src/coop/dev/event_trigger.cpp
+msgid "The next signal you catch is a live view of a window in your base."
+msgstr ""
+
+#: src/coop/dev/event_trigger.cpp
+msgid "The next signal you catch is a live view of the sky above the base."
+msgstr ""
+
+#: src/coop/dev/event_trigger.cpp
+msgid "The next signal you catch is a picture of a pyramid head."
+msgstr ""
+
+#: src/coop/dev/event_trigger.cpp
+msgid "The next signal you catch is a picture of an alien ship."
+msgstr ""
+
+#: src/coop/dev/event_trigger.cpp
+msgid "The next signal you catch is a picture of what looks like a wormhole."
+msgstr ""
+
+#: src/coop/dev/event_trigger.cpp
+msgid "The next signal you catch shows a third ariral satellite message."
+msgstr ""
+
+#: src/coop/dev/event_trigger.cpp
+msgid "The next signal you catch shows an ariral satellite and code-like text."
+msgstr ""
+
+#: src/coop/dev/event_trigger.cpp
+msgid "The next signal you catch shows the ariral satellite again, with new text."
+msgstr ""
+
+#: src/coop/dev/event_trigger.cpp
+msgid "The next signal you catch shows two ariral ships and a strange message."
+msgstr ""
+
+#: src/coop/dev/event_trigger.cpp
+msgid "The next signal you catch shows two ariral ships and alien writing."
+msgstr ""
+
+#: src/coop/dev/event_trigger.cpp
+msgid "The picnic is removed, along with every item lying within 30 m of it."
+msgstr ""
+
+#: src/ui/pause_players/pause_players_band.cpp
+msgid "The player is banned."
+msgstr ""
+
+#: src/ui/pause_players/pause_players_band.cpp
+msgid "The player is unbanned."
+msgstr ""
+
+#: include/ui/mod_settings/mod_settings_rows.inc
+msgid "The player's ping after the name."
+msgstr ""
+
+#: include/coop/config/config_registry_rows.inc
+msgid "The port an Open port game listens on. Friends outside your network can join only when it is forwarded to this PC in your router. A number from 1 to 65535; anything else is not taken. Applies to the next game you host."
 msgstr ""
 
 #: src/coop/props/printer_job_client.cpp
@@ -3152,6 +3553,10 @@ msgstr ""
 msgid "The properties tool cannot change that in multiplayer"
 msgstr ""
 
+#: src/coop/dev/event_trigger.cpp
+msgid "The rain stops."
+msgstr ""
+
 #: src/coop/props/remover_request.cpp
 msgid "The remover cannot remove that in multiplayer"
 msgstr ""
@@ -3160,15 +3565,20 @@ msgstr ""
 msgid "The report could not be made."
 msgstr ""
 
-#: src/ui/world_rules_panel.cpp
-msgid "The rules belong to a world, and none is open."
+#: src/ui/bug_report_window.cpp
+msgid "The report holds your position in the world."
 msgstr ""
 
-#: src/ui/world_rules_panel.cpp
-msgid "The rules could not be read from the game."
+#: include/ui/mod_settings/mod_settings_rows.inc
+msgid "The same colour as a code, such as #FF8900. Empty is the default colour."
 msgstr ""
 
-#: src/coop/items/player_inventory_sync.cpp
+#: src/coop/player/player_profile_store.cpp
+#, c-format
+msgid "The saved items of %1$s could not be read, and the old file could not be set aside. They start again, and nothing they carry will be saved in this session."
+msgstr ""
+
+#: src/coop/player/player_profile_store.cpp
 #, c-format
 msgid "The saved items of %1$s could not be read, so they start again. The old file is kept in the Multivoid folder."
 msgstr ""
@@ -3198,13 +3608,50 @@ msgstr ""
 msgid "The server list refused to list this game (%s)."
 msgstr ""
 
+#: src/coop/dev/event_trigger.cpp
+msgid "The sky goes pitch black, then comes back with a black hole in it."
+msgstr ""
+
+#: src/coop/dev/event_trigger.cpp
+msgid "The treehouse in the far forest jumps to building stage 1 of 6."
+msgstr ""
+
+#: src/coop/dev/event_trigger.cpp
+msgid "The treehouse in the far forest jumps to building stage 2 of 6."
+msgstr ""
+
+#: src/coop/dev/event_trigger.cpp
+msgid "The treehouse in the far forest jumps to building stage 3 of 6."
+msgstr ""
+
+#: src/coop/dev/event_trigger.cpp
+msgid "The treehouse in the far forest jumps to building stage 4 of 6."
+msgstr ""
+
+#: src/coop/dev/event_trigger.cpp
+msgid "The treehouse in the far forest jumps to building stage 5 of 6."
+msgstr ""
+
+#: src/coop/dev/event_trigger.cpp
+msgid "The treehouse in the far forest jumps to building stage 6 of 6."
+msgstr ""
+
+#: src/ui/pause_players/pause_players_details.cpp
+#, c-format
+msgid "The volume and \"Mute for me\" are yours alone: %s and the others hear no change."
+msgstr ""
+
 #: src/ui/pause_players/pause_players_details.cpp
 #, c-format
 msgid "The volume and the mute are yours alone: %s and the others hear no change."
 msgstr ""
 
-#: src/ui/cheat_world_pane.cpp
-msgid "The world clock is not available yet -- enter a world."
+#: src/ui/host_tools/host_tools_world.cpp
+msgid "The world clock is not available yet"
+msgstr ""
+
+#: src/ui/moderation_window.cpp
+msgid "Their address is not known here, so only their player id is refused."
 msgstr ""
 
 #: src/ui/pause_players/pause_players_details.cpp
@@ -3217,7 +3664,15 @@ msgstr ""
 
 #: src/ui/content_offer_dialog.cpp
 #, c-format
-msgid "These are the host's own files. At most %1$llu pictures are taken, each of at most %2$s; more that arrive later follow your choice."
+msgid "These are the host's own files. At most %1$llu pictures are taken, each of at most %2$s. One added later is downloaded by itself only with Remember."
+msgstr ""
+
+#: include/ui/mod_settings/mod_settings_rows.inc
+msgid "They are not tested in co-op."
+msgstr ""
+
+#: src/ui/moderation_window.cpp
+msgid "They are refused whenever they come back, until you unban them."
 msgstr ""
 
 #: src/ui/game_build_dialog.cpp
@@ -3239,21 +3694,20 @@ msgstr ""
 msgid "This board is still being saved."
 msgstr ""
 
-#: src/ui/cheat_events_pane.cpp
+#: src/ui/host_tools/host_tools_event_pane.cpp
+msgid "This can wreck a save."
+msgstr ""
+
+#: src/ui/host_tools/event_words.cpp
 msgid "This event can wreck a save, so only a Ctrl combination can be bound to it."
 msgstr ""
 
 #: src/coop/net/end_reason.cpp
+msgid "This game has the same player identity as the host, so it cannot join as another player. Two games started from one folder share an identity, and so does a copied Multivoid folder. To join, start the second game from a folder of its own with Multivoid freshly installed."
+msgstr ""
+
+#: src/coop/net/end_reason.cpp
 msgid "This is an open-port game: joining it shows the host your address. Set Your address to Connect directly when possible to join it."
-msgstr ""
-
-#: src/ui/config_review_panel.cpp
-msgid "This key holds your body skin -- if the winning value is not the one you expect, keep the other line."
-msgstr ""
-
-#: src/ui/config_review_panel.cpp
-#, c-format
-msgid "This launch runs on environment overrides and built-in defaults; the settings that refuse instead of falling back (%s) refuse what they govern until the file can be read."
 msgstr ""
 
 #: src/ui/server_browser_panels.cpp
@@ -3284,29 +3738,28 @@ msgstr ""
 msgid "This machine told the host its world was ready far more often than a join does."
 msgstr ""
 
-#: src/ui/dev_menu.cpp
-msgid "This page has no controls yet."
+#: src/ui/mod_settings/mod_settings_binds_rows.cpp
+msgid "This needs a key."
+msgstr ""
+
+#: src/ui/host_tools/spawn_menu_strip.cpp
+msgid "This one spawns one at a time, in front of you."
 msgstr ""
 
 #: src/coop/object_content/kinds/paper_drawable_lane.cpp
 msgid "This paper is still being saved."
 msgstr ""
 
-#: src/ui/world_rules_panel.cpp
-msgid ""
-"This rule is achievement-locked!\n"
-"Unlock this rule by getting following achievements:"
-msgstr ""
-
-#: src/ui/world_rules_panel.cpp
-#, c-format
-msgid ""
-"This rule is day-locked!\n"
-"Unlock this rule by playing past day %d"
+#: src/ui/pause_players/pause_players_records.cpp
+msgid "This player is banned. Unban is on the Banned tab."
 msgstr ""
 
 #: src/coop/net/end_reason.cpp
 msgid "This server admits only the official Multivoid build. Install the official release (the whole zip)."
+msgstr ""
+
+#: src/coop/player/plate_right.cpp
+msgid "This server does not let you hide your nameplate."
 msgstr ""
 
 #: src/ui/content_offer_dialog.cpp
@@ -3315,10 +3768,6 @@ msgstr ""
 
 #: src/ui/server_browser_pane.cpp
 msgid "This server has left the list"
-msgstr ""
-
-#: src/ui/server_settings_pane.cpp
-msgid "This server has no settings to change here."
 msgstr ""
 
 #: src/ui/server_browser_actions.cpp
@@ -3349,25 +3798,21 @@ msgstr ""
 msgid "This usually means the game updated and the mod needs a new release."
 msgstr ""
 
-#: src/ui/config_review_panel.cpp
+#: src/ui/settings_check_dialog.cpp
 #, c-format
-msgid "Tidied: %1$d duplicate line(s) merged, %2$d setting(s) placed under their sections, %3$d unknown/invalid line(s) commented out. Anything still listed above needs a choice or can't be fixed from the file."
+msgid "This version does not know these settings: %s."
 msgstr ""
 
-#: src/ui/config_review_panel.cpp
-msgid "Tidy up multivoid.ini"
+#: src/ui/settings_check_dialog.cpp
+msgid "Tidy up the file"
 msgstr ""
 
-#: src/ui/dev_menu.cpp
-msgid "Time and weather"
+#: src/ui/settings_check_dialog.cpp
+msgid "Tidy up turns the lines that are not in use into comments."
 msgstr ""
 
 #: include/coop/config/config_registry_rows.inc
 msgid "Time speeds up while sleeping"
-msgstr ""
-
-#: src/ui/hud.cpp
-msgid "To stop, look at the camera and press Alt+E. A click or E alone only pauses it."
 msgstr ""
 
 #: src/coop/interactables/atv_spawn_ask.cpp
@@ -3410,12 +3855,8 @@ msgstr ""
 msgid "Too many tries. Wait a minute, then try again."
 msgstr ""
 
-#: src/ui/player_tools_pane.cpp
-msgid "Tools the host grants"
-msgstr ""
-
-#: src/ui/cheat_events_pane.cpp
-msgid "Trigger a game event. 'day N' is the day it unlocks; the blue time is when the game schedules it."
+#: src/ui/host_tools/host_tools_window.cpp
+msgid "Tools"
 msgstr ""
 
 #: src/ui/pause_players/pause_players_status.cpp
@@ -3424,14 +3865,6 @@ msgstr ""
 
 #: src/coop/props/container_act_request.cpp
 msgid "Try again in a moment."
-msgstr ""
-
-#: src/ui/f1_search.cpp
-msgid "Try fewer or shorter words."
-msgstr ""
-
-#: include/ui/mod_settings/mod_settings_rows.inc
-msgid "Turns voice chat on or off. It applies the next time you start the game."
 msgstr ""
 
 #: include/coop/commands/command_dispatcher.h
@@ -3450,47 +3883,47 @@ msgstr ""
 msgid "Type the password this server was locked with."
 msgstr ""
 
-#: src/coop/dev/event_trigger.cpp
-msgid "UFO drops a body (ufoDropper_body_C)"
+#: src/coop/session/host_state.cpp
+#, c-format
+msgid ""
+"UDP port %1$u is used by %2$s.\n"
+"Close it, or change the port in Settings > Multiplayer: Hosting."
 msgstr ""
 
-#: src/coop/dev/event_trigger.cpp
-msgid "UFO drops a body (window variant)"
+#: src/ui/pause_players/pause_players_records.cpp
+msgid "Unban"
 msgstr ""
 
-#: src/coop/dev/event_trigger.cpp
-msgid "UFO drops a car (ufoDropper_car_C)"
+#: src/ui/pause_players/pause_players_records.cpp
+msgid "Unban lets this player join again."
 msgstr ""
 
-#: src/coop/dev/event_trigger.cpp
-msgid "UFO drops a tank + pig"
-msgstr ""
-
-#: src/ui/config_review_panel.cpp
-msgid "Unknown settings (nothing reads these)"
-msgstr ""
-
-#: src/ui/player_tools_pane.cpp
-msgid "Unstuck"
+#: src/coop/config/setting_words.cpp
+msgid "Unlimited"
 msgstr ""
 
 #: src/ui/game_build_dialog.cpp
 msgid "Untested game version"
 msgstr ""
 
-#: src/ui/net_stats_panel.cpp
-#, c-format
-msgid "Up:    %1$s now,  %2$s total,  %3$llu packet"
-msgid_plural "Up:    %1$s now,  %2$s total,  %3$llu packets"
-msgstr[0] ""
-msgstr[1] ""
-
-#: src/ui/multiplayer_menu.cpp
-msgid "Update check off (Settings > Multiplayer: General > Online services)"
+#: src/ui/moderation_window.cpp
+msgid "Until someone lifts it"
 msgstr ""
 
-#: src/ui/fonts.cpp
-msgid "Update notice"
+#: src/ui/mod_settings/mod_settings_rows.cpp
+msgid "Up to 1 GB"
+msgstr ""
+
+#: src/ui/mod_settings/mod_settings_rows.cpp
+msgid "Up to 16 GB"
+msgstr ""
+
+#: src/ui/mod_settings/mod_settings_rows.cpp
+msgid "Up to 256 MB"
+msgstr ""
+
+#: src/ui/mod_settings/mod_settings_rows.cpp
+msgid "Up to 4 GB"
 msgstr ""
 
 #: src/ui/game_build_dialog.cpp
@@ -3503,67 +3936,36 @@ msgstr ""
 msgid "Update the game, or use Multivoid b%1$s, the last build for VOTV %2$s."
 msgstr ""
 
-#: src/ui/world_rules_panel.cpp
-msgid "Value"
-msgstr ""
-
-#: src/ui/config_review_panel.cpp
-msgid "Values that could not be used"
-msgstr ""
-
 #: include/ui/mod_settings/mod_settings_rows.inc
 msgid "Voice activation level"
 msgstr ""
 
-#: include/ui/mod_settings/mod_settings_rows.inc src/ui/voice_panel.cpp
+#: include/ui/mod_settings/mod_settings_rows.inc
 msgid "Voice chat"
-msgstr ""
-
-#: src/ui/voice_panel.cpp
-msgid "Voice chat is turned off. Turn on Voice chat in Settings > Multiplayer: Voice chat."
-msgstr ""
-
-#: src/ui/voice_icons.cpp
-msgid "Voice disconnected"
 msgstr ""
 
 #: include/ui/mod_settings/mod_settings_rows.inc
 msgid "Voice icon"
 msgstr ""
 
-#: src/ui/voice_icons.cpp
-msgid "Voice off"
-msgstr ""
-
 #: include/coop/config/config_registry_rows.inc
 msgid "Voice range"
-msgstr ""
-
-#: src/ui/voice_panel.cpp
-#, c-format
-msgid "Voice range: %s"
-msgstr ""
-
-#: src/ui/voice_panel.cpp
-#, c-format
-msgid "Voice range: %s (set by the host)"
-msgstr ""
-
-#: src/ui/voice_panel.cpp
-#, c-format
-msgid "Voice range: %s (your server's; multivoid.ini until the settings page)"
-msgstr ""
-
-#: include/ui/mod_settings/mod_settings_rows.inc
-msgid "Voice volume"
 msgstr ""
 
 #: src/ui/pause_players/pause_players_details.cpp
 msgid "Volume"
 msgstr ""
 
-#: src/ui/cheat_events_pane.cpp
+#: include/ui/mod_settings/mod_settings_rows.inc
+msgid "Volume of other players"
+msgstr ""
+
+#: src/ui/host_tools/host_tools_event_pane.cpp
 msgid "Volume unknown"
+msgstr ""
+
+#: src/ui/host_tools/host_tools_myself.cpp
+msgid "WASD move, Space and Ctrl up and down, Shift fast, wheel changes the speed."
 msgstr ""
 
 #: src/coop/object_content/kinds/whiteboard_lane.cpp
@@ -3579,56 +3981,132 @@ msgstr ""
 msgid "Waiting for the %s list..."
 msgstr ""
 
-#: src/ui/loading_screen.cpp
-msgid "Waiting for the host to capture its world"
+#: src/ui/join_cover.cpp
+msgid "Waiting for the host to save its world..."
 msgstr ""
 
-#: src/ui/loading_screen.cpp
-msgid "Waiting for the host's world"
+#: src/ui/world_rules_window.cpp
+msgid "Waiting for the host's settings."
 msgstr ""
 
-#: src/ui/cheat_events_pane.cpp
+#: src/ui/host_tools/host_tools_event_pane.cpp
 msgid "Waits for a volume"
 msgstr ""
 
-#: src/coop/dev/event_trigger.cpp src/ui/cheat_world_pane.cpp
+#: src/coop/dev/event_trigger.cpp
+msgid "Walk by: a door opens, and a few seconds later the lights are switched."
+msgstr ""
+
+#: src/coop/dev/event_trigger.cpp
+msgid "Walk by: someone enters the keypad code and a locked door opens."
+msgstr ""
+
+#: src/coop/dev/event_trigger.cpp
+msgid "Walk into the Signal Lab: killer wisps and a giant three-legged walker appear."
+msgstr ""
+
+#: src/coop/dev/event_trigger.cpp
+msgid "Walk to a certain spot and a door keypad types by itself, then refuses the code."
+msgstr ""
+
+#: src/coop/dev/event_trigger.cpp
+msgid "Walk to a certain spot and a swarm of glowing wisps appears far in the sky."
+msgstr ""
+
+#: src/coop/dev/event_trigger.cpp
+msgid "Walk to a certain spot and an obelisk appears outside the base."
+msgstr ""
+
+#: src/coop/dev/event_trigger.cpp
+msgid "Walk to a certain spot and mannequins and cups appear in the base."
+msgstr ""
+
+#: src/coop/dev/event_trigger.cpp
+msgid "Walk to a certain spot and piles of garbage appear."
+msgstr ""
+
+#: src/coop/dev/event_trigger.cpp
+msgid "Walk to a certain spot and two strange gas cans appear in the base."
+msgstr ""
+
+#: src/coop/dev/event_trigger.cpp
+msgid "Walk to a certain spot: a huge distant call sounds and the screen shakes."
+msgstr ""
+
+#: src/coop/dev/event_trigger.cpp
+msgid "Walk to a certain spot: an ariral visits with cookies; some can be poisoned."
+msgstr ""
+
+#: src/coop/dev/event_trigger.cpp
+msgid "Walk to a certain spot: knocks on a metal door, then an alien egg appears."
+msgstr ""
+
+#: src/coop/dev/event_trigger.cpp
+msgid "Walk to a spot upstairs: a vent cover bursts off and crashes down."
+msgstr ""
+
+#: src/coop/dev/event_trigger.cpp src/ui/host_tools/host_tools_world.cpp
 msgid "Weather"
 msgstr ""
 
-#: src/ui/bug_report_pane.cpp
+#: src/ui/bug_report_window.cpp
 msgid "What happened"
 msgstr ""
 
 #: include/ui/mod_settings/mod_settings_rows.inc
-msgid "What the floating plate over another player shows, on your screen only. Minimal is the name, and the health once they are hurt. Custom lets you choose each part below; Copy to Custom starts it from the style shown."
+msgid "What he writes in the chat, over the plate."
 msgstr ""
 
-#: src/ui/bug_report_pane.cpp
+#: src/ui/bug_report_window.cpp
 msgid "What you expected"
-msgstr ""
-
-#: src/ui/admin_panel.cpp
-msgid "When"
 msgstr ""
 
 #: src/ui/mod_settings/mod_settings_rows.cpp
 msgid "When hurt"
 msgstr ""
 
-#: include/coop/config/config_registry_rows.inc include/ui/mod_settings/mod_settings_rows.inc
+#: include/coop/config/config_registry_rows.inc
 msgid "When on, Multivoid contacts its server list for public games and for update and credits checks, and its relay for joining across the internet without port forwarding. It lists your hosted game; a game you hide still registers your address, the game's name and version, and how many are playing (no player names). When off, no new contact starts: play on your own network, with Join by IP, or over a VPN LAN such as Radmin. A game already in progress keeps its connections until it ends."
 msgstr ""
 
+#: include/coop/config/config_registry_rows.inc
+msgid "When other players connect, join and leave. Off: nobody in your game sees them, you included."
+msgstr ""
+
 #: include/ui/mod_settings/mod_settings_rows.inc
-msgid "Where the health shows: on its own line above the name or below it, on its own line under the hunger and sleep row, or in that row with a heart (a number only: sticks and the bar are too wide and stay below the name). Open while the style is Custom."
+msgid "When somebody changes their skin. The host can turn these off for everyone."
+msgstr ""
+
+#: include/ui/mod_settings/mod_settings_rows.inc
+msgid "When somebody comes into the game or leaves it. The host can turn these off for everyone."
+msgstr ""
+
+#: include/ui/mod_settings/mod_settings_rows.inc
+msgid "When somebody deletes an email or catches a signal. The host can turn these off for everyone."
+msgstr ""
+
+#: include/ui/mod_settings/mod_settings_rows.inc
+msgid "When the host changes a rule of the game."
+msgstr ""
+
+#: include/ui/mod_settings/mod_settings_rows.inc
+msgid "When the host sleeps or saves the game. A save that failed always shows. The host can turn these off for everyone."
 msgstr ""
 
 #: include/coop/config/config_registry_rows.inc
-msgid "Whether the server list shows who is playing on this server, and a name search can find them. Off, nobody can see the players' names from the list; a password-locked server never shows them. Each player's own setting applies as well, so a player may keep their name out. Takes effect within seconds."
+msgid "Whether the server list shows your name beside the server you are in, and whether a name search can find it. The server's own setting still applies: your name shows only when both allow it. It is sent when you join, so a change applies from your next join, and at once when you host."
 msgstr ""
 
 #: include/coop/config/config_registry_rows.inc
-msgid "Whether the server list shows your name beside the server you are in, and whether a name search can find it. The server's own setting still applies: your name shows only when both allow it. It is sent when you join, so a change applies from your next join."
+msgid "Which holiday the world celebrates. By the date is the game's own way. Your world changes at once; things already placed stay. Players who are already in see it when they join again."
+msgstr ""
+
+#: src/ui/pause_players/pause_players_details.cpp
+msgid "While it is muted, nobody hears you. A key for it can be set in Settings, under Binds."
+msgstr ""
+
+#: include/ui/mod_settings/mod_settings_rows.inc
+msgid "While you are connected to other players: your ping and how much data the game sends and receives, in the lower right corner."
 msgstr ""
 
 #: src/ui/mod_settings/mod_settings_binds_rows.cpp
@@ -3639,12 +4117,12 @@ msgstr ""
 msgid "Whisper key"
 msgstr ""
 
-#: src/ui/voice_icons.cpp
-msgid "Whispering"
-msgstr ""
-
 #: src/ui/mod_settings/mod_settings_profile.cpp src/ui/mod_settings/mod_settings_rows.cpp
 msgid "White"
+msgstr ""
+
+#: include/ui/mod_settings/mod_settings_rows.inc
+msgid "White to red, always red, or green to red."
 msgstr ""
 
 #: src/ui/mod_settings/mod_settings_rows.cpp
@@ -3656,15 +4134,50 @@ msgid "Who may join"
 msgstr ""
 
 #: include/coop/config/config_registry_rows.inc
-msgid "Whose sleep speeds the world up. host: only the host's sleep does, as in single player, whatever the others are doing. everyone: the world speeds up only while every player is asleep, and drops back to normal speed the moment anyone is awake or joins. never: no one's sleep speeds the world up; every sleeper rests at normal speed."
+msgid "Who must sleep for the night to pass quickly. Only the host sleeping: you alone, as in single player. Everyone asleep: all players at once. Never: the clock always runs as usual."
+msgstr ""
+
+#: include/ui/mod_settings/mod_settings_rows.inc
+msgid ""
+"Who sees your internet address when you join a game. Connect directly when possible: the host sees it. Always use the relay: the host does not, only our relay and the server list; you cannot join games with an open port then.\n"
+"\n"
+"If you host with an open port, everyone who joins sees your address either way. Applies to your next connection."
+msgstr ""
+
+#: include/ui/mod_settings/mod_settings_rows.inc
+msgid "Who spawned what, added points or started an event. The host gets these; the other players get them too if the host allows it."
+msgstr ""
+
+#: include/ui/mod_settings/mod_settings_rows.inc
+msgid "Why something you did was refused, and what you need to know. These always show."
 msgstr ""
 
 #: src/ui/mod_settings/mod_settings_rows.cpp
 msgid "With stats"
 msgstr ""
 
-#: src/coop/dev/event_trigger.cpp src/ui/dev_menu.cpp src/ui/server_browser_pane.cpp
+#: src/coop/dev/event_trigger.cpp
+msgid "With the Funny rule on, at a certain spot: a scream, a thud, then a gun and shrimp pack."
+msgstr ""
+
+#: src/coop/dev/event_trigger.cpp
+msgid "With the Funny rule on, walk to a certain spot: a following ariral appears upstairs."
+msgstr ""
+
+#: include/ui/mod_settings/mod_settings_rows.inc
+msgid "With the game's own icons."
+msgstr ""
+
+#: src/coop/dev/event_trigger.cpp src/ui/host_tools/host_tools_world.cpp src/ui/server_browser_pane.cpp
 msgid "World"
+msgstr ""
+
+#: src/ui/pause_players/pause_players_page.cpp
+msgid "World rules"
+msgstr ""
+
+#: include/ui/mod_settings/mod_settings_rows.inc
+msgid "Write a report"
 msgstr ""
 
 #: src/coop/net/end_reason.cpp src/ui/password_catcher.cpp
@@ -3675,12 +4188,20 @@ msgstr ""
 msgid "Yellow"
 msgstr ""
 
-#: src/ui/server_browser_pane.cpp
+#: src/coop/config/setting_words.cpp src/ui/server_browser_pane.cpp
 msgid "Yes"
 msgstr ""
 
-#: src/ui/custom_content_pane.cpp
-msgid "Yes, forget them"
+#: src/ui/voice_lines.cpp
+msgid "You"
+msgstr ""
+
+#: src/ui/voice_lines.cpp
+msgid "You (radio)"
+msgstr ""
+
+#: src/ui/voice_lines.cpp
+msgid "You (whisper)"
 msgstr ""
 
 #: src/coop/net/end_reason.cpp
@@ -3689,6 +4210,29 @@ msgstr ""
 
 #: src/coop/world/bury/bury_dig_client.cpp
 msgid "You are digging too fast."
+msgstr ""
+
+#: src/coop/comms/mute_notice.cpp
+#, c-format
+msgid "You are muted for %1$s: %2$s"
+msgstr ""
+
+#: src/coop/comms/mute_notice.cpp
+#, c-format
+msgid "You are muted for %s."
+msgstr ""
+
+#: src/coop/comms/mute_notice.cpp
+msgid "You are muted until someone lifts it."
+msgstr ""
+
+#: src/coop/comms/mute_notice.cpp
+#, c-format
+msgid "You are muted until someone lifts it: %s"
+msgstr ""
+
+#: src/ui/voice_lines.cpp
+msgid "You are muted: nobody hears you"
 msgstr ""
 
 #: src/coop/props/prop_tool_flags.cpp
@@ -3711,8 +4255,21 @@ msgstr ""
 msgid "You are too far from the printer."
 msgstr ""
 
+#: src/ui/pause_players/pause_players_band.cpp
+#, c-format
+msgid "You banned %s."
+msgstr ""
+
+#: src/ui/world_rules_window.cpp
+msgid "You can change these in Settings at any time."
+msgstr ""
+
 #: src/ui/game_build_dialog.cpp
 msgid "You can play anyway. This message will not show again for this game version."
+msgstr ""
+
+#: src/coop/comms/mute_notice.cpp
+msgid "You can talk again."
 msgstr ""
 
 #: src/coop/props/prop_act_lines.cpp
@@ -3731,16 +4288,60 @@ msgstr ""
 msgid "You cannot draw on this board from here."
 msgstr ""
 
-#: src/coop/items/player_inventory_sync.cpp
-msgid "You carry more than the host can save. Put some items down, or your newest items are lost when you leave."
+#: src/ui/world_rules_window.cpp
+msgid "You change these in Start game, before the world is loaded."
+msgstr ""
+
+#: src/ui/pause_players/pause_players_band.cpp
+msgid "You could not be moved."
+msgstr ""
+
+#: src/ui/pause_players/pause_players_right.cpp
+#, c-format
+msgid "You do not let %s use the Sandbox menu and cheats."
 msgstr ""
 
 #: src/coop/world/bury/bury_dig_client.cpp
 msgid "You have dug too many holes already."
 msgstr ""
 
+#: src/ui/pause_players/pause_players_right.cpp
+#, c-format
+msgid "You let %s use the Sandbox menu and cheats."
+msgstr ""
+
+#: src/coop/cheats/world_cheats.cpp
+msgid "You may no longer use cheats in this game."
+msgstr ""
+
+#: src/coop/cheats/world_cheats.cpp
+msgid "You may use cheats in this game."
+msgstr ""
+
+#: src/coop/cheats/world_cheats.cpp
+#, c-format
+msgid "You may use cheats in this game. Press %s."
+msgstr ""
+
+#: src/ui/pause_players/pause_players_band.cpp
+#, c-format
+msgid "You unbanned %s."
+msgstr ""
+
+#: src/ui/pause_players/pause_players_band.cpp
+msgid "You were moved to the nearest safe floor."
+msgstr ""
+
 #: src/coop/net/end_reason.cpp
 msgid "You were sent to the crematorium."
+msgstr ""
+
+#: src/coop/dev/event_trigger.cpp
+msgid "Your ATV flashes back to the base and its fuel is reset."
+msgstr ""
+
+#: src/coop/dev/event_trigger.cpp
+msgid "Your ATV is booby-trapped and blows up when you drive it."
 msgstr ""
 
 #: include/ui/mod_settings/mod_settings_rows.inc
@@ -3748,12 +4349,15 @@ msgid "Your address"
 msgstr ""
 
 #: src/coop/net/end_reason.cpp
-msgid "Your address in multivoid.ini (net.ice) is not all or relay, or the file cannot be read, so internet sessions are refused until it is set in Settings > Multiplayer: General > Your address."
+msgid "Your address in multivoid.ini (net.ice) is not all or relay, or the file cannot be read, so internet sessions are refused until it is set in Settings > Multiplayer: Connection > Your address."
 msgstr ""
 
-#: src/ui/config_review_panel.cpp
-#, c-format
-msgid "Your body skin (%s) could not be saved to multivoid.ini this launch -- it is temporary for this session. Fix whatever keeps the file from being read or saved (a lock from an editor or antivirus, permissions, or a file saved as UTF-16); nothing is lost once a launch can save again."
+#: src/coop/items/player_profile_notices.cpp
+msgid "Your bags hold too much for the host to keep, so what you carry is not being saved. Put some of it into a container in the world."
+msgstr ""
+
+#: src/ui/settings_check_dialog.cpp
+msgid "Your body skin could not be saved. It will be gone after you close the game."
 msgstr ""
 
 #: src/coop/net/end_reason.cpp
@@ -3796,6 +4400,23 @@ msgstr ""
 msgid "Your last print is still running."
 msgstr ""
 
+#: src/coop/comms/mute_notice.cpp
+#, c-format
+msgid "Your message was not sent: you are muted for another %s."
+msgstr ""
+
+#: src/coop/comms/mute_notice.cpp
+msgid "Your message was not sent: you are muted."
+msgstr ""
+
+#: src/ui/voice_lines.cpp
+msgid "Your microphone is muted"
+msgstr ""
+
+#: include/ui/mod_settings/mod_settings_rows.inc
+msgid "Your microphone now"
+msgstr ""
+
 #: src/coop/net/end_reason.cpp
 msgid "Your mod build differs from the host's."
 msgstr ""
@@ -3804,16 +4425,25 @@ msgstr ""
 msgid "Your name"
 msgstr ""
 
-#: src/coop/object_content/kinds/custom_picture_names.cpp
+#: src/coop/custom_picture/custom_picture_names.cpp
 msgid "Your own pictures are not shared: pick one from the host's."
 msgstr ""
 
-#: src/ui/cheat_events_pane.cpp
+#: src/ui/host_tools/host_tools_event_pane.cpp
 msgid "Your saved keybinds are off: the game's own key list could not be read."
+msgstr ""
+
+#: src/ui/pause_players/pause_players_right.cpp
+#, c-format
+msgid "Your setting for players' cheats now decides for %s."
 msgstr ""
 
 #: src/coop/object_content/kinds/whiteboard_lane.cpp
 msgid "Your turn on this board has ended."
+msgstr ""
+
+#: src/ui/pause_players/pause_players_details.cpp
+msgid "Your voice"
 msgstr ""
 
 #: src/coop/save/save_transfer.cpp
@@ -3825,115 +4455,30 @@ msgstr ""
 msgid "all players"
 msgstr ""
 
-#: src/ui/cheat_events_pane.cpp
+#: src/ui/host_tools/event_words.cpp
 msgid "ambient"
 msgstr ""
 
-#: src/coop/dev/event_trigger.cpp
-msgid "anomalous flowers (mainGamemode.flowerSpawner)"
+#: src/coop/mod_environment/mods_notice.cpp
+#, c-format
+msgid "and %d more (Settings, Multiplayer: Help)"
+msgid_plural "and %d more (Settings, Multiplayer: Help)"
+msgstr[0] ""
+msgstr[1] ""
+
+#: src/coop/session/host_state.cpp
+msgid "another copy of the game"
 msgstr ""
 
-#: src/coop/dev/event_trigger.cpp
-msgid "anti-gravity (gated isPhysicalEvents)"
+#: src/coop/session/host_state.cpp
+msgid "another program"
 msgstr ""
 
-#: src/coop/dev/event_trigger.cpp
-msgid "ariral 'sus' interaction (per-player)"
+#: src/ui/host_tools/host_tools_event_list.cpp
+msgid "any day"
 msgstr ""
 
-#: src/coop/dev/event_trigger.cpp
-msgid "ariral ATV repair (toolbox)"
-msgstr ""
-
-#: src/coop/dev/event_trigger.cpp
-msgid "ariral refuels the ATV"
-msgstr ""
-
-#: src/coop/dev/event_trigger.cpp
-msgid "ariral satellite signal"
-msgstr ""
-
-#: src/coop/dev/event_trigger.cpp
-msgid "ariral signal (forceObjects)"
-msgstr ""
-
-#: src/coop/dev/event_trigger.cpp
-msgid "ariral speak message (forceObjects)"
-msgstr ""
-
-#: src/coop/dev/event_trigger.cpp
-msgid "ariral throws SPIKED food (bad tier)"
-msgstr ""
-
-#: src/coop/dev/event_trigger.cpp
-msgid "ariral throws a drive prop (good tier)"
-msgstr ""
-
-#: src/coop/dev/event_trigger.cpp
-msgid "ariral throws a food prop (good tier)"
-msgstr ""
-
-#: src/coop/dev/event_trigger.cpp
-msgid "ariral throws an EXPLOSIVE drive (bad tier)"
-msgstr ""
-
-#: src/coop/dev/event_trigger.cpp
-msgid "ariral treehouse build stage 0"
-msgstr ""
-
-#: src/coop/dev/event_trigger.cpp
-msgid "arms a paper-gray prop scare"
-msgstr ""
-
-#: src/coop/dev/event_trigger.cpp
-msgid "arms a wisp_C swarm"
-msgstr ""
-
-#: src/coop/dev/event_trigger.cpp
-msgid "arms arirShip_C (radio-tower ariral ship)"
-msgstr ""
-
-#: src/coop/dev/event_trigger.cpp
-msgid "arms prop_arirEgg_C"
-msgstr ""
-
-#: src/coop/dev/event_trigger.cpp
-msgid "arms prop_cookiebox_C"
-msgstr ""
-
-#: src/coop/dev/event_trigger.cpp
-msgid "arms the piramid structure"
-msgstr ""
-
-#: src/coop/dev/event_trigger.cpp
-msgid "arms the warning obelisk + alarms"
-msgstr ""
-
-#: src/coop/dev/event_trigger.cpp
-msgid "bad sun (mainGamemode.'Spawn Bad Sun')"
-msgstr ""
-
-#: src/ui/admin_panel.cpp
-msgid "banned"
-msgstr ""
-
-#: src/coop/dev/event_trigger.cpp
-msgid "boar invasion (90 min)"
-msgstr ""
-
-#: src/coop/dev/event_trigger.cpp
-msgid "bottom-hole controller"
-msgstr ""
-
-#: src/coop/dev/event_trigger.cpp
-msgid "breaks the Romeo/Sierra servers"
-msgstr ""
-
-#: src/coop/dev/event_trigger.cpp
-msgid "breaks the Victor servers"
-msgstr ""
-
-#: src/ui/cheat_events_pane.cpp src/ui/overlay_hotkeys.cpp
+#: src/ui/host_tools/event_words.cpp
 msgid "chat"
 msgstr ""
 
@@ -3941,125 +4486,64 @@ msgstr ""
 msgid "could not be read"
 msgstr ""
 
-#: src/ui/cheat_world_pane.cpp
-msgid "day"
+#: src/ui/host_tools/host_tools_event_pane.cpp src/ui/host_tools/host_tools_world.cpp
+#, c-format
+msgid "day %1$d, %2$s"
 msgstr ""
 
-#: src/ui/cheat_events_pane.cpp
+#: src/ui/host_tools/host_tools_event_list.cpp
 #, c-format
 msgid "day %d"
 msgstr ""
 
-#: src/coop/dev/event_trigger.cpp
-msgid "day-47 END (roar; alphaFinish gate)"
+#: src/ui/net_stats_panel.cpp
+#, c-format
+msgid "down %1$s  %2$s"
 msgstr ""
 
-#: src/coop/dev/event_trigger.cpp
-msgid "daynightCycle.causeRain(false)"
+#: src/coop/content_policy/transfer_hud.cpp
+#, c-format
+msgid "downloading pictures %1$llu of %2$llu   %3$s of %4$s"
 msgstr ""
 
-#: src/coop/dev/event_trigger.cpp
-msgid "daynightCycle.causeRain(true)"
-msgstr ""
-
-#: src/coop/dev/event_trigger.cpp
-msgid "door keypad guessed (event_passwordGuesser_C)"
-msgstr ""
-
-#: src/coop/dev/event_trigger.cpp
-msgid "drops a croissant + the enacros note"
-msgstr ""
-
-#: src/coop/dev/event_trigger.cpp
-msgid "drops sushi + the enasus note"
+#: src/coop/content_policy/transfer_hud.cpp
+#, c-format
+msgid "downloading pictures %1$llu of %2$llu, %5$llu failed   %3$s of %4$s"
 msgstr ""
 
 #: src/coop/commands/command_complete.cpp
 msgid "duration"
 msgstr ""
 
-#: src/ui/server_settings_pane.cpp
-msgid "empty"
-msgstr ""
-
-#: src/coop/dev/event_trigger.cpp
-msgid "event_crys"
-msgstr ""
-
-#: src/coop/dev/event_trigger.cpp
-msgid "explosive gascans (event_funnyGascans_C)"
-msgstr ""
-
 #: src/ui/server_browser_panels.cpp
 msgid "first 20 matches"
 msgstr ""
 
-#: src/coop/dev/event_trigger.cpp
-msgid "forceObjects += looker"
+#: src/ui/host_tools/host_tools_myself.cpp
+msgid "food, sleep and health"
 msgstr ""
 
-#: src/coop/dev/event_trigger.cpp
-msgid "forceObjects += looker (sky)"
+#: src/ui/net_stats_panel.cpp
+#, c-format
+msgid "highest ping %1$d ms  loss %2$d%%"
 msgstr ""
 
-#: src/coop/dev/event_trigger.cpp
-msgid "forceObjects += looker (window)"
-msgstr ""
-
-#: src/coop/dev/event_trigger.cpp
-msgid "graffiti decal variant 0 (grime_arirGraffiti_C)"
-msgstr ""
-
-#: src/coop/dev/event_trigger.cpp
-msgid "graffiti decal variant 1"
-msgstr ""
-
-#: src/coop/dev/event_trigger.cpp
-msgid "graffiti decal variant 2"
-msgstr ""
-
-#: src/coop/dev/event_trigger.cpp
-msgid "graffiti decal variant 3"
-msgstr ""
-
-#: src/coop/dev/event_trigger.cpp
-msgid "graffiti decal variant 4"
-msgstr ""
-
-#: src/coop/dev/event_trigger.cpp
-msgid "graffiti decal variant 5"
-msgstr ""
-
-#: src/coop/dev/event_trigger.cpp
-msgid "graffiti decal variant 6"
-msgstr ""
-
-#: src/coop/dev/event_trigger.cpp
-msgid "gray forest invasion controller"
-msgstr ""
-
-#: src/ui/cheat_world_pane.cpp
-msgid "h"
+#: src/ui/net_stats_panel.cpp
+#, c-format
+msgid "highest ping %d ms"
 msgstr ""
 
 #: src/ui/server_browser_pane.cpp
 msgid "host"
 msgstr ""
 
-#: src/coop/dev/event_trigger.cpp
-msgid "insomniac spawn attempt (internally gated -- may no-op)"
-msgstr ""
-
 #: src/ui/pause_players/pause_players_pool.cpp
 msgid "joining..."
 msgstr ""
 
-#: src/coop/dev/event_trigger.cpp
-msgid "lights turn off (event_lightsTurnoffer_C)"
-msgstr ""
-
-#: src/ui/cheat_world_pane.cpp
-msgid "m"
+#: src/ui/net_stats_panel.cpp
+#, c-format
+msgid "loss %d%%"
 msgstr ""
 
 #: src/coop/session/player_handshake_prefs.cpp
@@ -4078,41 +4562,39 @@ msgstr ""
 msgid "mic on"
 msgstr ""
 
-#: src/ui/config_review_panel.cpp
-msgid "multivoid.ini could not be read"
+#: src/ui/settings_check_dialog.cpp
+msgid "multivoid.ini could not be read when the game started. Restart the game to use your settings."
 msgstr ""
 
-#: src/ui/config_review_panel.cpp
-msgid "multivoid.ini could not be read earlier this launch (a zero byte or a UTF-16 byte-order mark) and reads now. Settings read while it could not used their defaults; restart so every setting reads the file."
+#: src/ui/settings_check_dialog.cpp
+msgid "multivoid.ini could not be read, so the default settings are in use."
 msgstr ""
 
-#: src/ui/config_review_panel.cpp
-msgid "multivoid.ini could not be read earlier this launch (locked or failing) and reads now. Settings read while it could not used their defaults; restart so every setting reads the file."
+#: src/ui/settings_check_dialog.cpp
+msgid "multivoid.ini is tidy now."
 msgstr ""
 
-#: src/ui/config_review_panel.cpp
-msgid "multivoid.ini exists but could not be read (locked or failing)."
+#: src/ui/settings_check_dialog.cpp
+msgid "multivoid.ini was not changed. Close the program that holds it and try again."
 msgstr ""
 
-#: src/ui/config_review_panel.cpp
-msgid "multivoid.ini holds a zero byte or starts with a UTF-16 byte-order mark, as a file saved as UTF-16 (\"Unicode\") does. Save it again as UTF-8."
+#: src/ui/settings_check_dialog.cpp
+msgid "multivoid.ini was not changed. Save it as UTF-8 first."
 msgstr ""
 
-#: src/ui/config_review_panel.cpp
-#, c-format
-msgid ""
-"multivoid.ini was checked against the known settings at launch.\n"
-"Nothing was changed automatically -- broken values fall back to\n"
-"their defaults for this session, except the settings that refuse\n"
-"instead (%s). The buttons below edit the file only when you click\n"
-"them. This notice returns next launch while anything is still off."
+#: src/ui/settings_check_dialog.cpp
+msgid "multivoid.ini was not changed: writing it failed."
 msgstr ""
 
 #: src/ui/pause_players/pause_players_pool.cpp
 msgid "muted for you"
 msgstr ""
 
-#: src/ui/cheat_events_pane.cpp src/ui/overlay_hotkeys.cpp
+#: src/ui/pause_players/pause_players_pool.cpp
+msgid "muted on this server"
+msgstr ""
+
+#: src/ui/host_tools/event_words.cpp
 msgid "muting the microphone"
 msgstr ""
 
@@ -4128,29 +4610,28 @@ msgstr ""
 msgid "new"
 msgstr ""
 
-#: src/coop/dev/event_trigger.cpp
-msgid "noiser_C x3 (alien noises)"
+#: src/ui/chat/chat_lines.cpp
+msgid "new messages below"
 msgstr ""
 
-#: src/ui/admin_panel.cpp
-msgid "not blocked"
+#: src/ui/pause_players/pause_players_pool.cpp
+msgid "no microphone"
+msgstr ""
+
+#: src/ui/host_tools/host_tools_world.cpp
+msgid "not available yet"
 msgstr ""
 
 #: src/coop/bug_report/report_files.cpp
 msgid "not present"
 msgstr ""
 
-#: src/ui/server_settings_pane.cpp
-#, c-format
-msgid "now: %s"
+#: src/ui/pause_players/pause_players_records.cpp
+msgid "not refused"
 msgstr ""
 
-#: src/ui/ping_key_pane.cpp src/ui/voice_panel.cpp
-msgid "off"
-msgstr ""
-
-#: src/ui/cheat_events_pane.cpp src/ui/overlay_hotkeys.cpp
-msgid "opening this menu"
+#: src/ui/host_tools/host_tools_event_pane.cpp
+msgid "not set"
 msgstr ""
 
 #: src/ui/server_browser_table.cpp
@@ -4161,257 +4642,83 @@ msgstr ""
 msgid "password"
 msgstr ""
 
-#: src/coop/dev/event_trigger.cpp
-msgid "per-player false-enter scare"
-msgstr ""
-
-#: src/coop/dev/event_trigger.cpp
-msgid "per-player gray hallucination"
-msgstr ""
-
-#: src/coop/dev/event_trigger.cpp
-msgid "per-player mannequin scare"
-msgstr ""
-
-#: src/coop/dev/event_trigger.cpp
-msgid "per-player toe-stab scare"
-msgstr ""
-
-#: src/coop/dev/event_trigger.cpp
-msgid "per-player vent scare"
-msgstr ""
-
-#: src/coop/dev/event_trigger.cpp
-msgid "picnic signal (forceObjects)"
-msgstr ""
-
-#: src/coop/content_policy/transfer_hud.cpp
-msgid "pictures"
-msgstr ""
-
-#: src/ui/overlay_hotkeys.cpp
-msgid "pinging"
-msgstr ""
-
-#: src/coop/dev/event_trigger.cpp
-msgid "piramid signal (forceObjects)"
+#: src/ui/net_stats_panel.cpp
+#, c-format
+msgid "ping %1$d ms  loss %2$d%%"
 msgstr ""
 
 #: src/ui/net_stats_panel.cpp
 #, c-format
-msgid "pkt/s  %1$.0f in   %2$.0f out"
+msgid "ping %d ms"
 msgstr ""
 
-#: src/coop/dev/event_trigger.cpp
-msgid "places the picnic props"
+#: src/ui/host_tools/event_words.cpp
+msgid "pinging"
 msgstr ""
 
-#: src/ui/cheat_events_pane.cpp src/ui/overlay_hotkeys.cpp
+#: src/ui/host_tools/event_words.cpp
 msgid "push-to-talk"
+msgstr ""
+
+#: src/ui/host_tools/host_tools_world.cpp
+msgid "rain and fog are in Events, Weather"
 msgstr ""
 
 #: src/coop/commands/command_complete.cpp
 msgid "random player"
 msgstr ""
 
-#: src/ui/admin_panel.cpp
-msgid "reason (shown in the Banned list)"
+#: src/ui/pause_players/pause_players_records.cpp
+msgid "refused too"
 msgstr ""
 
-#: src/coop/dev/event_trigger.cpp
-msgid "red-sky ambience (mainGamemode.spawnRedSky)"
-msgstr ""
-
-#: src/coop/dev/event_trigger.cpp
-msgid "removes the picnic props"
-msgstr ""
-
-#: src/ui/cheat_events_pane.cpp
+#: src/ui/host_tools/event_words.cpp
 msgid "rep-gated"
 msgstr ""
 
-#: src/coop/dev/event_trigger.cpp
-msgid "rockThrower_C x3 (rocks at window)"
-msgstr ""
-
-#: src/ui/chat_input.cpp
-msgid "say:"
-msgstr ""
-
-#: src/coop/dev/event_trigger.cpp
-msgid "shooting-star/meteor emitter (eff_shootingStar_rain)"
-msgstr ""
-
-#: src/coop/dev/event_trigger.cpp
-msgid "sleep/dream (trigger_bedEvent)"
-msgstr ""
-
-#: src/coop/dev/event_trigger.cpp
-msgid "solar sky/light flash + boom"
-msgstr ""
-
-#: src/coop/dev/event_trigger.cpp
-msgid "spawns alienJump_C"
-msgstr ""
-
-#: src/coop/dev/event_trigger.cpp
-msgid "spawns arirBusterSpawner_C"
-msgstr ""
-
-#: src/coop/dev/event_trigger.cpp
-msgid "spawns arirTrasher_C"
-msgstr ""
-
-#: src/coop/dev/event_trigger.cpp
-msgid "spawns begoExplosion_C x4"
-msgstr ""
-
-#: src/coop/dev/event_trigger.cpp
-msgid "spawns event_vaccine_C"
-msgstr ""
-
-#: src/coop/dev/event_trigger.cpp
-msgid "spawns hillRollerSpawner_C"
-msgstr ""
-
-#: src/coop/dev/event_trigger.cpp
-msgid "spawns kocker_C (vent banging)"
-msgstr ""
-
-#: src/coop/dev/event_trigger.cpp
-msgid "spawns morningUfo_C"
-msgstr ""
-
-#: src/coop/dev/event_trigger.cpp
-msgid "spawns npc_arirFollower_C"
-msgstr ""
-
-#: src/coop/dev/event_trigger.cpp
-msgid "spawns oilStainSpawn_C x8"
-msgstr ""
-
-#: src/coop/dev/event_trigger.cpp
-msgid "spawns prop_bombbox_C"
-msgstr ""
-
-#: src/coop/dev/event_trigger.cpp
-msgid "spawns prop_cookiebox_C (gift)"
-msgstr ""
-
-#: src/coop/dev/event_trigger.cpp
-msgid "spawns saltpile_C (salt heart)"
-msgstr ""
-
-#: src/coop/dev/event_trigger.cpp
-msgid "spawns soltomiaCleaning_C"
-msgstr ""
-
-#: src/coop/dev/event_trigger.cpp
-msgid "spawns tentacleBallsFollower_C"
-msgstr ""
-
-#: src/coop/dev/event_trigger.cpp
-msgid "spawns the dreambase + pivots"
-msgstr ""
-
-#: src/coop/dev/event_trigger.cpp
-msgid "spawns the rozitBorg mothership"
-msgstr ""
-
-#: src/coop/dev/event_trigger.cpp
-msgid "spawns ventCrawler_C"
-msgstr ""
-
-#: src/coop/dev/event_trigger.cpp
-msgid "superEgger_C invasion"
+#: src/ui/host_tools/event_words.cpp
+msgid "screenshots"
 msgstr ""
 
 #: src/ui/pause_players/pause_players_pool.cpp
 msgid "talking"
 msgstr ""
 
-#: src/coop/dev/event_trigger.cpp
-msgid "teleports the triggering player"
+#: src/ui/host_tools/event_words.cpp
+msgid "the cheat menu"
 msgstr ""
 
-#: src/coop/dev/event_trigger.cpp
-msgid "terminal types commands (event_consoleWrite_C)"
+#: src/ui/host_tools/event_words.cpp
+msgid "the free camera"
 msgstr ""
 
-#: src/coop/dev/event_trigger.cpp
-msgid "the 'peace' signal (forceObjects)"
+#: src/ui/host_tools/host_tools_rows.cpp
+msgid "the host has not allowed this"
 msgstr ""
 
-#: src/ui/loading_screen.cpp
-msgid "the host"
-msgstr ""
-
-#: src/ui/cheat_events_pane.cpp
-msgid "the ping key"
-msgstr ""
-
-#: src/ui/cheat_events_pane.cpp
+#: src/ui/host_tools/event_words.cpp
 msgid "the radio"
 msgstr ""
 
-#: src/ui/cheat_events_pane.cpp src/ui/overlay_hotkeys.cpp
-msgid "the voice panel"
-msgstr ""
-
-#: src/coop/dev/event_trigger.cpp
-msgid "thick rolling fog NOW (weatherFogController_C, 5-20 min)"
+#: src/ui/host_tools/event_words.cpp
+msgid "the server list"
 msgstr ""
 
 #: src/coop/interactables/claim_deny_gate.cpp
 msgid "this device"
 msgstr ""
 
-#: src/ui/admin_panel.cpp
-msgid "this player"
-msgstr ""
-
-#: src/coop/dev/event_trigger.cpp
-msgid "trash props at doorways"
-msgstr ""
-
-#: src/coop/dev/event_trigger.cpp
-msgid "treehouse build stage 1"
-msgstr ""
-
-#: src/coop/dev/event_trigger.cpp
-msgid "treehouse build stage 2"
-msgstr ""
-
-#: src/coop/dev/event_trigger.cpp
-msgid "treehouse build stage 3"
-msgstr ""
-
-#: src/coop/dev/event_trigger.cpp
-msgid "treehouse build stage 4"
-msgstr ""
-
-#: src/coop/dev/event_trigger.cpp
-msgid "treehouse build stage 5 (final)"
-msgstr ""
-
-#: src/coop/dev/event_trigger.cpp
-msgid "treehouse kidnapping (sleep -> teleport)"
-msgstr ""
-
-#: src/ui/cheat_events_pane.cpp
+#: src/ui/host_tools/event_words.cpp
 msgid "trigger"
 msgstr ""
 
-#: src/ui/console.cpp
-msgid "type a command -- 'help'"
-msgstr ""
-
-#: src/ui/server_browser_pane.cpp src/ui/server_browser_table.cpp src/ui/world_rules_panel.cpp
+#: src/ui/server_browser_pane.cpp src/ui/server_browser_table.cpp
 msgid "unknown"
 msgstr ""
 
-#: src/ui/voice_panel.cpp
-msgid "unlimited"
+#: src/ui/net_stats_panel.cpp
+#, c-format
+msgid "up %1$s  %2$s"
 msgstr ""
 
 #: src/ui/server_browser_panels.cpp
@@ -4423,6 +4730,10 @@ msgstr ""
 msgid "updated just now"
 msgstr ""
 
+#: src/ui/host_session_settings.cpp
+msgid "usually not needed"
+msgstr ""
+
 #: src/ui/server_browser_pane.cpp
 msgid "verified"
 msgstr ""
@@ -4431,7 +4742,7 @@ msgstr ""
 msgid "voice off"
 msgstr ""
 
-#: src/ui/cheat_events_pane.cpp src/ui/overlay_hotkeys.cpp
+#: src/ui/host_tools/event_words.cpp
 msgid "whispering"
 msgstr ""
 
@@ -4448,54 +4759,29 @@ msgctxt "button"
 msgid "Host"
 msgstr ""
 
-#: src/ui/server_settings_pane.cpp
-msgctxt "f1"
-msgid "Apply"
+#: src/ui/server_browser_actions.cpp
+msgctxt "button"
+msgid "Join by IP"
 msgstr ""
 
-#: src/ui/admin_panel.cpp
-msgctxt "f1"
-msgid "Ban"
+#: src/ui/server_browser_actions.cpp
+msgctxt "button"
+msgid "Join by code"
 msgstr ""
 
-#: src/ui/admin_panel.cpp
-msgctxt "f1"
-msgid "Ban..."
+#: src/ui/moderation_window.cpp
+msgctxt "button"
+msgid "Mute"
 msgstr ""
 
-#: src/ui/admin_panel.cpp
-msgctxt "f1"
-msgid "Cancel"
+#: src/ui/server_browser_actions.cpp
+msgctxt "button"
+msgid "Open Settings"
 msgstr ""
 
-#: src/ui/server_settings_pane.cpp src/ui/world_rules_panel.cpp
-msgctxt "f1"
-msgid "Off"
-msgstr ""
-
-#: src/ui/server_settings_pane.cpp src/ui/world_rules_panel.cpp
-msgctxt "f1"
-msgid "On"
-msgstr ""
-
-#: src/ui/world_rules_panel.cpp
-msgctxt "f1"
-msgid "Refresh"
-msgstr ""
-
-#: src/ui/server_settings_pane.cpp
-msgctxt "f1"
-msgid "Reset"
-msgstr ""
-
-#: src/ui/admin_panel.cpp
-msgctxt "f1"
-msgid "Unban"
-msgstr ""
-
-#: src/ui/cheat_events_pane.cpp
-msgctxt "f1"
-msgid "x"
+#: src/ui/mod_settings/mod_settings_content.cpp
+msgctxt "downloaded files"
+msgid "Clear"
 msgstr ""
 
 #: src/ui/host_session_settings_build.cpp
@@ -4508,19 +4794,29 @@ msgctxt "field hint"
 msgid "server name"
 msgstr ""
 
-#: src/ui/loading_screen.cpp
+#: src/ui/join_cover.cpp
 msgctxt "hud"
 msgid "Cancel"
 msgstr ""
 
-#: src/ui/config_review_panel.cpp
-msgctxt "hud"
-msgid "Dismiss"
-msgstr ""
-
-#: src/ui/boot_warning_dialog.cpp src/ui/end_reason_dialog.cpp
+#: src/ui/boot_warning_dialog.cpp src/ui/bug_report_window.cpp src/ui/end_reason_dialog.cpp src/ui/mod_settings/mod_settings_content.cpp
 msgctxt "hud"
 msgid "OK"
+msgstr ""
+
+#: src/ui/mod_settings/mod_settings_binds_rows.cpp
+msgctxt "key"
+msgid "Chat"
+msgstr ""
+
+#: src/ui/mod_settings/mod_settings_binds_rows.cpp
+msgctxt "key"
+msgid "Ping"
+msgstr ""
+
+#: src/ui/bug_report_window.cpp src/ui/world_rules_window.cpp
+msgctxt "list separator"
+msgid ", "
 msgstr ""
 
 #: include/coop/net/master_slots.h
@@ -4531,6 +4827,22 @@ msgstr ""
 #: include/coop/net/master_slots.h
 msgctxt "master tab"
 msgid "Public"
+msgstr ""
+
+#: src/ui/pause_players/pause_players_records.cpp
+msgctxt "one player"
+msgid "Banned"
+msgstr ""
+
+#: src/ui/pause_players/pause_players.cpp src/ui/pause_players/pause_players_page.cpp
+msgctxt "players page button"
+msgid "Custom content"
+msgstr ""
+
+#: src/ui/pause_players/pause_players.cpp
+#, c-format
+msgctxt "players page button"
+msgid "Custom content (%llu)"
 msgstr ""
 
 #: src/ui/browser_input_screens.cpp src/ui/server_browser_native.cpp
@@ -4608,6 +4920,16 @@ msgctxt "server_browser"
 msgid "Version"
 msgstr ""
 
+#: src/coop/config/setting_words.cpp src/ui/host_tools/host_tools_myself.cpp src/ui/world_rules_window.cpp
+msgctxt "setting_value"
+msgid "Off"
+msgstr ""
+
+#: src/coop/config/setting_words.cpp src/ui/host_tools/host_tools_myself.cpp src/ui/world_rules_window.cpp
+msgctxt "setting_value"
+msgid "On"
+msgstr ""
+
 #: src/coop/session/server_settings_sync.cpp
 msgctxt "setting_value"
 msgid "off"
@@ -4620,12 +4942,37 @@ msgstr ""
 
 #: include/ui/mod_settings/mod_settings_rows.inc
 msgctxt "settings section"
-msgid "Multiplayer: General"
+msgid "Multiplayer: Co-op rules"
+msgstr ""
+
+#: include/ui/mod_settings/mod_settings_rows.inc
+msgctxt "settings section"
+msgid "Multiplayer: Connection"
+msgstr ""
+
+#: include/ui/mod_settings/mod_settings_rows.inc
+msgctxt "settings section"
+msgid "Multiplayer: Custom content"
+msgstr ""
+
+#: include/ui/mod_settings/mod_settings_rows.inc
+msgctxt "settings section"
+msgid "Multiplayer: Help"
+msgstr ""
+
+#: include/ui/mod_settings/mod_settings_rows.inc
+msgctxt "settings section"
+msgid "Multiplayer: Hosting"
 msgstr ""
 
 #: include/ui/mod_settings/mod_settings_rows.inc
 msgctxt "settings section"
 msgid "Multiplayer: Interface"
+msgstr ""
+
+#: include/ui/mod_settings/mod_settings_rows.inc
+msgctxt "settings section"
+msgid "Multiplayer: Messages"
 msgstr ""
 
 #: include/ui/mod_settings/mod_settings_rows.inc

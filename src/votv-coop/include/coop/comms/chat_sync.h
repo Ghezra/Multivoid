@@ -1,6 +1,6 @@
 // coop/comms/chat_sync.h -- the T-chat wire half, HOST-AUTHORED.
 //
-// The UI half, ui/chat_input -- the T-opened input bar, Enter sends, ESC closes -- hands typed text
+// The UI half, ui/chat/chat_bar -- the T-opened typing bar, Enter sends, ESC closes -- hands typed text
 // to QueueSend (a line that begins with `/` is a command and goes to coop::command_sync), and every
 // receiver renders "<nick>: <text>" through coop::chat_feed.
 //
@@ -52,13 +52,14 @@ bool RunChatLineSelftest();
 // instantly. No optimistic echo is drawn: echoing locally and reconciling against the authored row
 // by a client-side message id is purely additive, and stays unbuilt.
 //
-// RENDER-thread safe -- the ImGui input bar submits there, and this posts onto the game thread.
+// Safe from any thread: this posts onto the game thread.
 // Every OnReliable below runs on the game thread, in the event_feed drain.
 void QueueSend(const std::string& utf8Text);
 
 // HOST receiver: a client's chat INTENT, its raw bytes and the transport's slot. Judged first by the
 // sender's chat rate (coop/comms/chat_rate.h: a refused line is dropped for good, with no answer), then
-// its length, then validated, committed and broadcast. A client that somehow receives one drops it --
+// by the mute (coop/moderation/mute.h: a muted player's line is dropped and they are told), then its
+// length, then validated, committed and broadcast. A client that somehow receives one drops it --
 // nothing sends ChatMessage to a client any more. Game thread.
 void OnReliable(const uint8_t* bytes, size_t len, int senderSlot);
 

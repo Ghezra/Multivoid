@@ -3,19 +3,26 @@
 
 #include "harness/session_selftests.h"
 
+#include "harness/hint_feed_wiring.h"
+
 #include "coop/atomic_file/atomic_file.h"
 #include "coop/bug_report/report_core.h"
 #include "coop/build_trust/build_trust.h"
+#include "coop/cheats/cheat_told.h"
 #include "coop/commands/commands_selftest.h"
 #include "coop/commands/config_scope_selftest.h"
 #include "coop/comms/chat_rate.h"
 #include "coop/comms/chat_sync.h"
+#include "coop/comms/mute_notice.h"
 #include "coop/creatures/kerfur_command_wire.h"
 #include "coop/creatures/walker_target_rule.h"
 #include "coop/element/intent_authority.h"
 #include "coop/element/portable_identity.h"
 #include "coop/element/quiescence_drain.h"
+#include "coop/items/inventory_wire.h"
+#include "coop/items/player_profile_stream.h"
 #include "coop/moderation/ban_list.h"
+#include "coop/moderation/mute_list.h"
 #include "coop/net/apply_pause.h"
 #include "coop/net/bulk/bulk_selftest.h"
 #include "coop/net/connect_history.h"
@@ -27,9 +34,12 @@
 #include "coop/net/lobby_proof.h"
 #include "coop/net/peer_admission.h"
 #include "coop/net/peer_identity.h"
+#include "coop/net/radio_relay.h"
 #include "coop/net/receive_budget.h"
 #include "coop/net/stream_slot.h"
+#include "coop/net/udp_port_holder.h"
 #include "coop/notice/hint_queue.h"
+#include "coop/custom_picture/custom_picture.h"
 #include "coop/object_content/content.h"
 #include "coop/permissions/permissions_selftest.h"
 #include "coop/player/hand_history.h"
@@ -77,6 +87,9 @@ void RunAll() {
     // And the per-source history behind the connection cap and the password-guess bound: a count
     // that refuses, a refusal that lifts, a window that slides, a full table that refuses nobody.
     coop::net::connect_history::RunSelftest();
+    // And who holds a host's port: a rule that counts our own socket refuses every second host of a process, one that skips a
+    // wildcard socket lets a deaf host start, and neither crashes.
+    coop::net::udp_port_holder::RunSelftest();
     // And the receive edge's bound on what each client sends: a burst, its refill, the latch, a new connection's full
     // bucket, the streams apart, a rate of 0. Its numbers are rows, so the arithmetic is what a selftest can hold.
     coop::net::ReceiveBudget::RunSelftest();
@@ -141,6 +154,8 @@ void RunAll() {
     coop::net::bulk::RunSelftest();
     // And the picture lane's pure parts: the PNG structure walk on pinned bytes, and the revision tables the host numbers.
     coop::object_content::RunSelftest();
+    // And the custom picture kind's, its own for the same reason.
+    coop::custom_picture::RunSelftest();
     // And the chat line's one shaping, which decides what the whole lobby records: a line of only
     // separators, a space between two of them, a cap landing mid-character -- none of which a typed
     // drill line reaches.
@@ -164,6 +179,14 @@ void RunAll() {
     // And the ban file's codec, the address rule and the address index: a record read wrong is a
     // player let in or a file never rewritten, and neither shows until someone rejoins.
     coop::ban_list::RunSelftest();
+    // And the mute store: an end read wrong leaves a player silenced for good or not at all, and a file it
+    // cannot read must stay as it is.
+    coop::mute_list::RunSelftest();
+    // And the words a muted player is told: the message's bytes, and the edges where seconds become minutes,
+    // hours and days.
+    coop::mute_notice::RunSelftest();
+    // And what the host does to a radio frame it relays: the server rule's cleared flag and the jam's drop, with their counts.
+    coop::net::RunRadioRelaySelftest();
     // And the one file writer: a write that is not whole is a lost ini, ban or key.
     coop::atomic_file::RunSelftest();
     // And which save backups the prune takes: a wrong rule deletes the only good copy of a world.
@@ -171,6 +194,14 @@ void RunAll() {
     // And the pacing of our rows in the game's hint feed: a burst is one row, a standing text is not repeated, three stand at once
     // and the rest wait. Pure arithmetic over a clock the test moves; a wrong rule floods the screen without crashing.
     coop::hint_feed::RunSelftest();
+    // And the table of the rows that place each kind of line.
+    harness::hint_feed_wiring::RunSelftest();
+    // And a guest's cheats gathered into one line a run: its bounds are met only by a hitch or a hostile rate.
+    coop::cheats::cheat_told::RunSelftest();
+    // And the player profile's codec: its depth and record bounds meet only a crafted blob, and its old versions only
+    // a file an older build wrote.
+    coop::inventory_wire::RunSelftest();
+    coop::player_profile_stream::RunSelftest();
     // And the module selftests no LAN drill stages (join beacon, nickname arbiter and trims, novelty cap, the prop turn).
     coop::boot_selftests::RunOnce();
 }

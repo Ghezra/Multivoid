@@ -51,6 +51,7 @@
 #include "coop/world/prank_sync.h"
 #include "coop/world/wanderer_sync.h"
 #include "coop/world/fridge_knock_sync.h"
+#include "coop/world/screen_visit_sync.h"
 #include "coop/world/skele_chair_sync.h"
 #include "coop/props/craft_sync.h"
 #include "coop/props/prop_act_self.h"
@@ -258,7 +259,7 @@ void DrainBorn(coop::net::Session& s) {
 }
 
 // HOST: the eventer's body has run for a row; if the row spawns a cue, send it. Every host fire
-// counts, whoever called runEvent (the scheduler, the dev menu, the game's own event menu).
+// counts, whoever called runEvent (the scheduler, the Tools window, the game's own event menu).
 void OnRunEventPost(const sg::Call& call) {
     auto* s = g_session.load(std::memory_order_acquire);
     if (!s || !s->connected() || s->role() != coop::net::Role::Host) return;
@@ -320,6 +321,7 @@ void OnReliable(const coop::net::EventCuePayload& payload) {
     if (coop::sirenpost_sync::OnCue(payload)) return;  // the siren post in one place for every player
     if (coop::wanderer_sync::OnCue(payload)) return;  // the Anomalous wanderers' places
     if (coop::fridge_knock_sync::OnCue(payload)) return;  // the basement fridge's knocks
+    if (coop::screen_visit_sync::OnCue(payload)) return;  // the main desk's TARDIS and toilet Duende
     if (coop::skele_chair_sync::OnCue(payload)) return;  // the skeleton in the centre chair
     if (coop::woodchipper_chip_sync::OnCue(payload)) return;  // a woodchipper's chipping
     if (coop::photo_flash_sync::OnCue(payload)) return;  // a camera's shutter and flash

@@ -111,10 +111,11 @@ inline Lane LaneForKind(ReliableKind k) {
     case ReliableKind::BulkEnd:           return Lane::Transfer;
     case ReliableKind::DevLoadFiller:     return Lane::Transfer;
     // These four rode High and now name an element, so they ride Default behind its spawn: a player
-    // (ItemActivate, TeleportClient), a creature's Npc eid (PlayerHit) and an ignoreId (ExplosionSpawn).
+    // (ItemActivate, TeleportClient), a creature's Npc eid (PlayerHit, WispTouch) and an ignoreId (ExplosionSpawn).
     case ReliableKind::TeleportClient: return Lane::Default;
     case ReliableKind::ItemActivate:   return Lane::Default;
     case ReliableKind::PlayerHit:      return Lane::Default;
+    case ReliableKind::WispTouch:      return Lane::Default;
     case ReliableKind::ExplosionSpawn: return Lane::Default;
     // A mound's row, its end and its pull-out are one ordered stream: an end must not pass its row, nor a prop's birth on
     // this lane pass the row that names its eid.
@@ -194,8 +195,9 @@ constexpr bool IsClientRelayableReliableKind(ReliableKind k) {
     // SoundAt is not relayable: a client's sound is an ask the host judges (sound_judge), and the host sends the sound
     // itself to every client but the asker.
     // PictureId is not relayable: the host's picture table is the host's alone, and a client's copy is refused at the host's
-    // receive edge. PictureWant likewise: it is addressed to the host, which answers the sender's slot alone.
-    // PictureDeny likewise: the host's answer to one slot's Want, refused at a client's receive edge as an authored kind.
+    // receive edge. FileWant likewise: it is addressed to the host, which answers the sender's slot alone.
+    // FileDeny likewise: the host's answer to one slot's Want, refused at a client's receive edge as an authored kind.
+    // ContentListEnd likewise: the host's word to one joiner that its list of files is whole.
     // WindowDraw likewise: the host's numbered draw of its window, refused at a client's receive edge as an authored kind.
     // WindowWant likewise: it is addressed to the host, which answers the sender's slot alone.
     case ReliableKind::DeskLogLine:     // producer-symmetric
@@ -230,10 +232,6 @@ inline bool IsPreWorldSendableKind(ReliableKind k) {
     case ReliableKind::BulkBegin:
     case ReliableKind::BulkChunk:
     case ReliableKind::BulkEnd:
-    // The per-player inventory blob is pre-world by design: the joiner must hold it before the save
-    // object is ready, the one window to substitute the inventory. The receiver only deserialises
-    // and stores it.
-    case ReliableKind::PlayerInventoryBlob:
     // EventFire's receiver is engine-free pre-world: it policy-checks and queues until the eventer
     // resolves, so a story row fired during a joiner's load window is replayed rather than
     // swallowed; the client's dedupe makes the overlap with the snapshot idempotent.
@@ -259,9 +257,11 @@ inline bool IsPreWorldSendableKind(ReliableKind k) {
     // BuryState stays gated: its rows name mounds and holes of a world the joiner has only once it is up, and the slot's drain starts at
     // its world-ready edge.
     // PictureId stays gated: a joiner is sent the host's rows at its world-ready, never while it loads (a row names pieces
-    // of a world that is not there yet). PictureWant needs the rows, so it is gated the same way, and PictureDeny answers it.
+    // of a world that is not there yet). FileWant needs the rows, so it is gated the same way, and FileDeny answers it.
+    // ContentListEnd stays gated too: it follows those rows.
     // WindowDraw stays gated: a draw lands on a window the joiner has only once its world is up, and the window's picture, which
     // carries the stream position the draws are held against, is sent to the slot at its world-ready edge.
+    // MuteNotice stays gated: a muted joiner is told once its world is up.
         return true;
     default:
         return false;

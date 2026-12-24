@@ -9,7 +9,7 @@ how a host lists itself, how a client joins through them, and what a self-hoster
 here ships inside the mod.
 
 A player's game contacts neither service until they turn on Online services (`net.online_services`,
-Settings > Multiplayer: General), which is off by default. With it off the Public master, its relay and its
+Settings > Multiplayer: Connection), which is off by default. With it off the Public master, its relay and its
 update and thanks checks are never asked; a Custom master or an address the player typed is their
 own choice and still works, and a session already running keeps its connections until it ends
 (`coop/net/online_services`).
@@ -98,8 +98,9 @@ lists addresses the guard never limits, the pools' caps still applying).
 
 A host is reachable one of two ways, chosen in the Host this game window and read where the session starts
 (`coop/session/host_start`, the topology of its `net::Config`). Direct is a listen on a port,
-reached over a LAN or a forwarded port; it may be listed or not, and an unlisted direct host
-makes no master call at all. Brokered is a peer-to-peer session through NAT traversal, where the
+reached over a LAN or a forwarded port; it may be listed or not. With Online services on, an unlisted
+direct host still registers with the master, hidden, which is how it has a join code
+(`coop/session/host_start`); with them off it makes no master call `[?]`. Brokered is a peer-to-peer session through NAT traversal, where the
 master is the only rendezvous: the signaling relay carries the candidates and the TURN server
 relays the media when no direct path opens. The two are not two transports, and neither restricts
 who may connect; the boundary a host wants comes from the password and the admission challenge,

@@ -27,11 +27,12 @@ namespace R  = ue_wrap::reflection;
 namespace GT = ue_wrap::game_thread;
 namespace EN = ue_wrap::engine;
 
-// The cremator Blueprint's own numbers, as its ignite loop uses them: the ignite's fuel is a random float in
-// [20, 30]; a hit on a player under 10 health is the lethal one (9999 damage, the cremator achievement), any other
-// is 10 damage.
-constexpr float kIgniteMinS     = 20.f;
-constexpr float kIgniteMaxS     = 30.f;
+// The bounds on an ignite's fuel: what the burning wisp (1 to 60) and the cremator (20 to 30) ask for. A flammable
+// thing burns with its own fuel, which has no upper bound in the game; more than 60 arrives as 60. The cremator
+// Blueprint's own numbers for damage: a hit on a player under 10 health is the lethal one (9999 damage, the cremator
+// achievement), any other is 10 damage.
+constexpr float kIgniteMinS     = 1.f;
+constexpr float kIgniteMaxS     = 60.f;
 constexpr float kLethalBelow    = 10.f;
 constexpr float kLethalDamage   = 9999.f;
 constexpr float kOrdinaryDamage = 10.f;
@@ -151,7 +152,8 @@ void Apply(const coop::net::CrematorHitPayload& p) {
 
 bool Deliver(coop::net::Session& session, uint8_t slot, const std::wstring& key, uint8_t verb, float igniteSeconds) {
     if (slot == 0 || slot >= coop::net::kMaxPeers) return Refused(RefusedWhy::BadSlot, slot);
-    // A cremator's hit names its machine by its key; a fire's ignite has none (its apply never reads one for an ignite).
+    // A cremator's hit names its machine by its key; a fire's or a creature's ignite has none (its apply never reads one
+    // for an ignite).
     const bool keyless = key.empty() && verb == coop::net::kCrematorHitVerbIgnite;
     if ((key.empty() && !keyless) || key.size() > sizeof(coop::net::WireKey::data)) return Refused(RefusedWhy::BadKey, slot);
     coop::net::CrematorHitPayload p{};

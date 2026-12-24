@@ -29,17 +29,17 @@ void Install(coop::net::Session* session);
 
 // Per-frame driver (TickGameplay, game thread).
 //
-// HOST: poll the roaches array four times a second (slower past two and a half pages) and broadcast a
-// PAGED full snapshot -- RoachState carries a seq, a page, and per roach a location, scale and
-// rotation -- on a population change, on a step or turn, and as a periodic keepalive.
+// HOST: with a world-ready client, poll the roaches array four times a second (slower past two and a half pages) and send
+// each a PAGED full snapshot -- RoachState carries a seq, a page, and per roach a location, scale and
+// rotation -- on a population change, on a step or turn, and as a periodic keepalive. A client whose reliable backlog
+// is not clear is skipped and gets the population as it then is, once clear.
 //
 // CLIENT, every frame: walk the roaches toward the last snapshot's poses (coop/creatures/roach_glide).
 //
-// CLIENT, once a second: liveness-scan the tracked mirror set and send a RoachConsumed intent for a roach eaten or
-// stomped locally. Client SUPPRESSION itself lives in coop/world/spawn_authority: it refuses the
-// cockroachMaster_C and ticker_roachSummoner_C ticks, summonRoach, and the three looping timer
-// delegates, which fire independently of the tick. Interaction events, an eat or a stomp, are not
-// tick-driven and stay native.
+// CLIENT: an eat or a stomp is not tick-driven and stays native; the roach it removes is asked of the host as it goes
+// (coop/creatures/roach_consume). Client SUPPRESSION itself lives in coop/world/spawn_authority: it refuses the
+// cockroachMaster_C and ticker_roachSummoner_C ticks, summonRoach, and the three looping timer delegates, which fire
+// independently of the tick.
 void Tick();
 
 // CLIENT receive: assemble the pages of one snapshot seq and apply when complete, checked to have
@@ -69,7 +69,9 @@ void QueueConnectBroadcastForSlot(int slot);
 // of its roaches. `applied` snapshots applied, `rebuilds` of them that deleted and re-added the population, `local` the
 // roaches in the master's array, `tracked` the live ones this lane tracks, `burgers` of those whose mesh is the burger
 // (read off the component), `rollSaw` the tracked roaches the last look roll passed over (0 before any roll),
-// `intervalMs` the summoner's tick interval once read (0 before), `intervalFailed` the reads of it that failed.
+// `intervalMs` the summoner's tick interval once read (0 before), `intervalFailed` the reads of it that failed. HOST:
+// `pagesSent` RoachState pages sent, counted per client, `sendFailed` sends that failed, `skipped` snapshots a client was
+// skipped for, its reliable backlog not clear.
 struct DevReading {
     uint32_t applied = 0;
     uint32_t rebuilds = 0;
@@ -79,10 +81,13 @@ struct DevReading {
     int rollSaw = 0;
     long long intervalMs = 0;
     uint32_t intervalFailed = 0;
+    uint32_t pagesSent = 0;
+    uint32_t sendFailed = 0;
+    uint32_t skipped = 0;
 };
 DevReading DevRead();
 
-// [dev], CLIENT: this peer's own roach cap (the master's maxAmount, which its addRoach checks). False when unresolved.
+// [dev]: this peer's own roach cap (the master's maxAmount, which its addRoach checks). False when unresolved.
 bool DevSetMaxAmount(int value);
 
 // [dev], HOST: the game's own addRoach at a point, with the distance check bypassed (the floor trace stays). True when the

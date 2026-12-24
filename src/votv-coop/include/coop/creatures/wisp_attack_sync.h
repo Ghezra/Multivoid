@@ -28,8 +28,8 @@ namespace coop::wisp_attack_sync {
 // this every net-pump tick like the other Install()s.
 void Install(coop::net::Session* session);
 
-// Host per-tick detect, neutralise and relay. A no-op off the host. On the host it walks the
-// tracked Npc set -- small, never GUObjectArray -- and runs the victim selector for every killer
+// Host per-tick detect, neutralise and relay. A no-op off the host; with no peer connected it only lifts and
+// despawns the wisps whose grab window still runs. On the host it walks the tracked Npc set -- small, never GUObjectArray -- and runs the victim selector for every killer
 // wisp in it, which is a range and line-of-sight test per candidate plus one Target write,
 // whether or not one is closing. Game thread.
 void Tick();
@@ -40,5 +40,16 @@ void OnDisconnect(coop::subsystems::DisconnectEdge edge);
 
 // [dev] The next pick takes `slot` when it is a candidate, in place of the roll (entity_probe wisphunt). Game thread.
 void DevPickFirst(uint8_t slot);
+
+// HOST: a killer wisp holds the guest in `slot`: its grab was relayed there and the wisp is not yet despawned. Game
+// thread.
+bool HoldsSlot(uint8_t slot);
+
+// [dev] What the lane has done on this host, for the orb drill: grabs relayed to a client, and wisps despawned at
+// their deadline. Counted for the life of the process. Game thread.
+struct Counters {
+    uint32_t grabsRelayed = 0, despawns = 0;
+};
+Counters Read();
 
 }  // namespace coop::wisp_attack_sync

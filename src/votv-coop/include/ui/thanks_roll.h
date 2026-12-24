@@ -16,6 +16,9 @@
 
 #pragma once
 
+#include <cstdint>
+#include <optional>
+
 namespace ui::thanks_roll {
 
 // Builds the roll once per menu instance (again when the list is replaced), then animates it.
@@ -23,5 +26,14 @@ namespace ui::thanks_roll {
 // as its last row; null disables it for the tick. Called from the main menu's tick observer, main
 // menu only. Game thread.
 void OnMenuTick(void* menu, void* versionText);
+
+// The row ui.hide_thanks, followed live, hides the roll: a standing one is collapsed once, none is built, and nothing rolls or
+// is measured until the row is off again. IsHidden is that row as it was last told, RootVisibility the roll's own live
+// ESlateVisibility (nullopt when none stands): what the menuline drill reads. Game thread.
+bool IsHidden();
+std::optional<uint8_t> RootVisibility();
+
+// The mod's language changed (coop/language): the roll is built again, from the widest size.
+void OnLanguageChanged();
 
 }  // namespace ui::thanks_roll

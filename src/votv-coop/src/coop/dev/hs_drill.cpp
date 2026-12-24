@@ -328,6 +328,28 @@ bool Shooting(const char* name, bool& said, uint64_t now) {
     return now < g_shotHoldUntil;
 }
 
+// One tick of the window's key steps (hs_drill_window.cpp): its verdict is acted on here, the walk's own state is this file's.
+void WindowStep(void* menu) {
+    const D::WindowVerdict v = D::WindowTick(menu);
+    switch (v.end) {
+        case D::WindowEnd::Going:
+        case D::WindowEnd::Done:    return;
+        case D::WindowEnd::Fail:    FinishFail("%s", v.reason.c_str()); return;
+        case D::WindowEnd::Invalid: Finish(false, "%s", v.reason.c_str()); return;
+        case D::WindowEnd::Press:
+            // The window is closed: the walk presses the bar again, and the window's steps go on when it opens.
+            UE_LOGI("hs_drill: %s", v.reason.c_str());
+            g_target = kBar;
+            g_windowFrame = 0;
+            g_watchSay = false;
+            g_coverMs = 0;
+            g_handledMs = 0;
+            PC::Forget(g_aim);
+            GoP(PStep::Aim);
+            return;
+    }
+}
+
 // One tick of one press. Start game is a posted click: aim, down, up (once Slate took the press), then the effect or, when the
 // click has been handled with none, the end. The others are a bound event and then the effect.
 void PressTick(void* menu) {
@@ -348,10 +370,19 @@ void PressTick(void* menu) {
         return;
     }
     void* const w = PostedTarget(menu);
+    // From its first step to the window opened again, the window's key steps own the ticks (the window is closed in between).
+    if (g_target == kHostBtn && D::WindowStarted() && !D::WindowDone()) {
+        WindowStep(menu);
+        return;
+    }
     if (g_target == kHostBtn && w) {
         if (g_windowFrame == 0) g_windowFrame = g_frame;
         if (g_frame - g_windowFrame < kWindowSettleFrames) return;
-        if (Shooting("hs-window", g_shotWin, ::GetTickCount64())) return;
+        if (Shooting("host-window", g_shotWin, ::GetTickCount64())) return;
+        if (!D::WindowDone()) {
+            WindowStep(menu);   // the window's keys are put through their steps once, before the Host press
+            return;
+        }
     }
     if (!w) {
         if (++g_ticks >= kBoundTicks) Finish(false, "the widget for %s never resolved", NameOf(g_target));
@@ -430,6 +461,10 @@ void PressTick(void* menu) {
                 const uint64_t handledNow = ::GetTickCount64();
                 if (g_handledMs == 0) g_handledMs = handledNow;
                 if (handledNow - g_handledMs >= kEffectBoundMs) {
+                    if (const char* lost = PC::LostClick()) {
+                        Finish(false, "%s: %s", NameOf(g_target), lost);
+                        return;
+                    }
                     Finish(false, "the click on %s was handled and its page or selection did not follow within %llu ms, switcher index %d",
                            NameOf(g_target), static_cast<unsigned long long>(handledNow - g_handledMs), ActiveIndex(menu));
                 }
@@ -447,6 +482,15 @@ void Tick() {
     ++g_frame;
     D::NoteFrame(g_frame);
     const uint64_t now = ::GetTickCount64();
+
+    // The busy-port arm's refusal is read off the window the press was made in, before the press is judged as one with no effect.
+    if (g_watchSay && g_step == Step::Press && D::PortBusyArm()) {
+        const D::ArmResult r = D::PortBusyTick();
+        if (r.end == D::ArmEnd::Pass) End(RV::Outcome::Pass, r.reason.c_str());
+        else if (r.end == D::ArmEnd::Fail) FinishFail("%s", r.reason.c_str());
+        else if (r.end == D::ArmEnd::Invalid) Finish(false, "%s", r.reason.c_str());
+        if (r.end != D::ArmEnd::Going) return;
+    }
 
     // The window's Host was pressed and its start was refused before anything armed. A drop after the arm (the forced early
     // return, the version panel's Back) says "Could not start" too; that one is the drop's own line, judged by the world step.
@@ -483,6 +527,10 @@ void Tick() {
             // of the host intent changes a verdict; the plain Play holds it for the loadLevel lines it logs.
             if (!HostMode() && !SpRed()) g_hold.emplace("hs_drill");
             if (HostMode()) D::HostBegin();
+            if (std::string why; D::PortBusyArm() && !D::PortBusyHold(why)) {
+                Finish(false, "%s", why.c_str());
+                return;
+            }
             D::GateBegin(now);
             if (!D::InstallWatches()) {
                 Finish(false, "the gate refused the watch on lib_C::loadLevel");
@@ -608,6 +656,13 @@ void Tick() {
             if (!g_plain) {
                 // The host walk's verdict (hs_drill_host.cpp) answers; the walk acts on its end.
                 const D::HostVerdict v = D::HostTick(g_walk, t, g_frame, now, g_stepMs);
+                // A hosted round is over the travel: the Host window's surface must be gone (released with the level, or closed
+                // before the Play); only a count above what the other owners held before it fails.
+                int held = 0, before = 0;
+                if ((v.end == D::HostEnd::Pass || v.end == D::HostEnd::Return) && D::SurfaceHeld(held, before)) {
+                    FinishFail("%d native surface(s) held after the travel to the hosted world, %d before the Host window", held, before);
+                    return;
+                }
                 switch (v.end) {
                     case D::HostEnd::Wait:    break;
                     case D::HostEnd::Pass:    Finish(true, "%s", v.reason.c_str()); break;

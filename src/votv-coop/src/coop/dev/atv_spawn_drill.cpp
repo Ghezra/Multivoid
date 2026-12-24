@@ -2,7 +2,7 @@
 
 #include "coop/dev/atv_spawn_drill.h"
 
-#include "coop/cheats/cheat_request.h"  // PlayersMayCheat, ReadClientRights
+#include "coop/cheats/cheat_rights.h"
 #include "coop/commands/command_sync.h"  // Submit
 #include "coop/config/config.h"
 #include "coop/config/config_registry.h"
@@ -15,6 +15,7 @@
 #include "coop/player/remote_player.h"
 #include "coop/save/save_transfer.h"  // WorldTakenFor
 #include "coop/session/join_progress.h"
+#include "coop/session/local_grants.h"
 #include "coop/session/net_pump.h"  // HasAnnouncedWorldReady
 #include "ue_wrap/core/cached_obj_ref.h"
 #include "ue_wrap/core/fname_utils.h"
@@ -93,10 +94,9 @@ struct Census {
 Census   g_base;               // HOST (witch): the census when it said it holds the client's body; CLIENT: before the press
 uint64_t g_boundSince = 0;     // witch: when this peer began to wait for the other's step (the INVALID bound)
 
-// The mode and isHalloween as this peer found them, while the witch arm's own are in force.
+// isHalloween as this peer found it, while the witch arm's own is in force.
 struct Env {
     bool held = false;
-    int  mode = -1;
     bool halloween = false;
 };
 Env g_env;
@@ -170,8 +170,9 @@ Census CountClasses() {
 }
 
 // The broom ends itself at begin play in the story mode or outside Halloween (car1_witch's ubergraph, a refund), each
-// peer on its own state, so both peers put the sandbox mode and isHalloween in force before the broom exists on them
-// (the shape of coop/dev/explosion_drill_witch) and put them back when the drill is done. False until they hold.
+// peer on its own state. The world is started in Sandbox (new_game_mode=sandbox, the host's; a client takes the host's
+// mode); both peers put isHalloween in force before the broom exists on them (the shape of
+// coop/dev/explosion_drill_witch) and put it back when the drill is done. False until both hold.
 bool HoldEnv() {
     if (g_env.held) return true;
     void* const gi = ue_wrap::world_singleton::GameInstance();
@@ -185,27 +186,27 @@ bool HoldEnv() {
         return false;
     }
     const int mode = ue_wrap::game_mode::ReadFrom(gi);
-    if (mode < 0) { g_envMissing = "the game instance's mode"; return false; }
+    if (mode != ue_wrap::game_mode::kSandbox) {
+        g_envMissing = "a Sandbox world (start it with new_game_mode=sandbox)";
+        return false;
+    }
     uint8_t* const b = static_cast<uint8_t*>(gm) + off;
-    g_env = Env{true, mode, (*b & mask) != 0};
-    ue_wrap::game_mode::WriteTo(gi, ue_wrap::game_mode::kSandbox);
+    g_env = Env{true, (*b & mask) != 0};
     *b = static_cast<uint8_t>(*b | mask);
-    UE_LOGI("[ATV-SPAWN-DRILL] witch: mode %d and isHalloween %d put in force (sandbox, true)", mode, g_env.halloween ? 1 : 0);
+    UE_LOGI("[ATV-SPAWN-DRILL] witch: isHalloween %d put in force (true)", g_env.halloween ? 1 : 0);
     return true;
 }
 
 void PutEnv() {
     if (!g_env.held) return;
-    void* const gi = ue_wrap::world_singleton::GameInstance();
     void* const gm = ue_wrap::world_singleton::Gamemode();
     int32_t off = -1;
     uint8_t mask = 0;
-    if (gi) ue_wrap::game_mode::WriteTo(gi, g_env.mode);
     if (gm && R::IsLive(gm) && R::FindBoolProperty(R::ClassOf(gm), L"isHalloween", off, mask)) {
         uint8_t* const b = static_cast<uint8_t*>(gm) + off;
         *b = g_env.halloween ? static_cast<uint8_t>(*b | mask) : static_cast<uint8_t>(*b & ~mask);
     }
-    UE_LOGI("[ATV-SPAWN-DRILL] witch: mode and isHalloween put back (%d, %d)", g_env.mode, g_env.halloween ? 1 : 0);
+    UE_LOGI("[ATV-SPAWN-DRILL] witch: isHalloween put back (%d)", g_env.halloween ? 1 : 0);
     g_env = Env{};
 }
 
@@ -217,8 +218,8 @@ bool EnvHeld() {
     if (HoldEnv()) return true;
     if (now - g_boundSince > kWitchEnvBoundMs) {
         char why[160];
-        std::snprintf(why, sizeof(why), "within 60 s (a bound, not a verdict) %s was not available to put the sandbox mode "
-                      "and isHalloween in force", g_envMissing);
+        std::snprintf(why, sizeof(why), "within 60 s (a bound, not a verdict) %s was not available to put isHalloween "
+                      "in force", g_envMissing);
         Abandon(why);
     }
     return false;
@@ -259,13 +260,13 @@ void MenuTake() {
     // A player presses the menu after the host holds its body, and looks at the ground near it, not at the horizon: the
     // spawn traces 100 m from the camera, and the host places within 20 m. The aim is written until the view is on it.
     if (!g_hostReadySeen && !(g_hostReadySeen = coop::dev::drill_chat::SeenHas(kMenuHostReady))) return;
-    // The menu is a cheat tool: the player presses it once the host's setting and its own right have reached this machine
-    // (the same read the client's refusal makes). The host said its line after turning the setting on.
-    if (!NoCheat() && !coop::cheats::ReadClientRights().Open()) {
+    // The player presses the menu once the host's right to it has reached this machine (the same read the client's
+    // refusal makes). The host said its line after giving it.
+    if (!NoCheat() && !coop::session::local_grants::Has(coop::permissions::grants::Projected::SandboxMenu)) {
         const uint64_t now = ::GetTickCount64();
         if (!g_rightsSince) g_rightsSince = now;
         if (now - g_rightsSince > kRightsBoundMs)
-            Abandon("within 60 s (a bound, not a verdict) the host's cheat setting and this player's right did not reach this client");
+            Abandon("within 60 s (a bound, not a verdict) the host's right to the Sandbox menu did not reach this client");
         return;
     }
     void* const player = coop::players::Registry::Get().Local();
@@ -381,12 +382,12 @@ void HostTick(coop::net::Session* s) {
         // A refusal after that is the aim's, not the lane's (the lane says which, once): the drill could not do its part.
         if (!g_hostReadySaid) {
             if (Witch() && !EnvHeld()) return;
-            // The host lets its players cheat first: the spawn menu is a cheat tool, and the host refuses an ask from a
-            // player it has not let. The setting is the same one the host's panel sets, put on by the same line.
-            if (coop::cheats::PlayersMayCheat() == NoCheat()) {
+            // The host gives the client the menu first: it refuses an ask from a player without that right. The setting
+            // is the same one the host's panel sets, put by the same line.
+            if (coop::cheats::rights::SenderMayUseMenu(*s, static_cast<uint8_t>(kSlot)) == NoCheat()) {
                 if (!g_hostCheatsAsked) {
                     g_hostCheatsAsked = true;
-                    coop::command_sync::Submit(NoCheat() ? "set net.allow_player_cheats 0" : "set net.allow_player_cheats 1");
+                    coop::command_sync::Submit(NoCheat() ? "set net.allow_player_cheats no" : "set net.allow_player_cheats yes");
                 }
                 return;
             }

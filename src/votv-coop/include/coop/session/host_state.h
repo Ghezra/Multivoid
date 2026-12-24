@@ -117,11 +117,7 @@ extern std::atomic<bool> g_listedState;
 
 // What the listing tells whoever follows it (host_code adds at its Install; host_state includes none of them). Each is called on the
 // thread that made the step, outside no lock but the listing mutex.
-struct AnnounceTarget {
-    std::string master;       // the master url the announce is about to ask
-    bool direct = false;      // the row it announces is a Direct listener's: the closed-port notice is for it
-};
-extern subscription::SubscriberList<const AnnounceTarget&> announceBegan;              // an announce is about to ask this master
+extern subscription::SubscriberList<const std::string&> announceBegan;                 // an announce is about to ask this master url
 extern subscription::SubscriberList<const net::lobby::HostInfo&> announceFailed;       // the kept announce was not made
 extern subscription::SubscriberList<> lobbyEnded;                                      // EndHostedLobby: the hosted session is over
 
@@ -162,7 +158,8 @@ using WindowSink = bool (*)(const std::string& text, bool failed);
 void SetWindowSink(WindowSink paint);
 
 // "Could not start multiplayer: [<code>] <sentence>" with the refusal's code for a report to quote, in the player's language: the
-// words a refusal is shown in, for the settings window that paints them itself. Any thread.
+// words a refusal is shown in, for the settings window that paints them itself. A held UDP port (UdpPortInUse) is its own
+// sentence alone, with no prefix and no code: the port, the holder and what to do. Any thread.
 std::string CouldNotStartText(const net::Refusal& refusal);
 
 // A start the session layer refused or failed, said as CouldNotStartText, as a failure. Any thread.

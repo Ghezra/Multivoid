@@ -446,14 +446,12 @@ HostInfo LobbyAnnouncer::Host(const std::string& masterUrl, const std::string& n
                 listed_    = listed;
             }
             TakeReach(reach_, ReachOf(j));
-            stop_.store(false);
             active_.store(true);
-            loopRunning_.store(true);
-            hbThread_ = std::thread(&LobbyAnnouncer::HeartbeatThread, this);
+            StartHeartbeatLocked();
             // The master checks a row only from a started beat, and this lobby's session may be running already (a
             // lobby announced late): the first beat goes now and says so.
             RequestBeat();
-            UE_LOGI("lobby: announced '%s' lobbyId=%s -- heartbeating", name.c_str(), LogId(info.lobbyId, listed).c_str());
+            UE_LOGI("lobby: announced '%s' lobbyId=%s -- heartbeating", ue_wrap::log::Text(name).c_str(), LogId(info.lobbyId, listed).c_str());
             stored = true;
         }
     }

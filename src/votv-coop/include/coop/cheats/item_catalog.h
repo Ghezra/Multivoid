@@ -1,6 +1,6 @@
 // coop/cheats/item_catalog.h -- every prop the game can spawn, read from the game's own data: the list its prop
 // renderer draws icons for (the gamemode's propRenderer Names, the same table the inventory and the spawn menu key
-// their props by), never a list kept here. The cheat panels search it and the host resolves every name a player
+// their props by), never a list kept here. The Tools window's Items tab searches it and the host resolves every name a player
 // asks for against it.
 //
 // The list lives on game objects, so it is read on the game thread and published as an immutable snapshot the render
@@ -12,6 +12,8 @@
 
 #pragma once
 
+#include "coop/subscription/subscriber_list.h"
+
 #include <cstddef>
 #include <memory>
 #include <string>
@@ -19,6 +21,10 @@
 #include <vector>
 
 namespace coop::cheats::item_catalog {
+
+// A world's list was published: Names() answers now. Raised on the game thread. The game's pictures of the props may
+// still be on their way.
+extern subscription::SubscriberList<> listed;
 
 // The names the game lists, ASCII, sorted case-insensitively, without duplicates; null until the list of the current
 // world has been read. Any thread.

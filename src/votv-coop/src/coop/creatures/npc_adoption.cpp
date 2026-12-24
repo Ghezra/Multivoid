@@ -9,6 +9,7 @@
 #include "coop/element/identity_create.h"   // the single NPC mirror create funnel (Inc A)
 #include "coop/net/protocol.h"
 #include "coop/net/session.h"
+#include "coop/creatures/creature_class.h"
 #include "coop/creatures/kerfur_dress_sync.h"  // OnMirrorBound: an Omega's outfit the host said before the bind
 #include "coop/creatures/npc_mirror.h"
 #include "coop/creatures/npc_mirror_brain.h"  // PrepareBirth / SetUpPresentation: a parked family's twin has its brain off
@@ -21,10 +22,9 @@
 #include "coop/dev/kerfur_census.h"  // DIAGNOSTIC: re-arm the kerfur census on world-ready / session-end
 #include "ue_wrap/engine/engine.h"
 #include "ue_wrap/core/hot_path_guard.h"  // UE_ASSERT_GAME_THREAD -- the no-mutex contract tripwire
-#include "ue_wrap/actors/kerfur.h"
+#include "npc_mirror_families.h"  // src-local: ParkMirror, the install's park by the class's row
 #include "ue_wrap/core/log.h"
 #include "ue_wrap/core/object_index.h"
-#include "ue_wrap/actors/puppet.h"
 #include "ue_wrap/core/reflection.h"
 
 #include <algorithm>
@@ -58,6 +58,7 @@ std::vector<Pending> g_pending;
 std::chrono::steady_clock::time_point g_lastScan{};
 bool g_snapshotDelivered = false;
 bool g_ghostSwept        = false;
+std::unordered_set<uint32_t> g_boundTwins;  // this world's eids bound to the client's own save twin
 
 constexpr int kPollIntervalMs = 200;    // 5 Hz scan WHILE pending; zero cost otherwise
 // LAST-RESORT backstop only. The primary gate is HasLoadTailQuiesced() -- the prop+NPC load-tail
@@ -93,13 +94,13 @@ bool BindAsMirror(uint32_t eid, void* obj, const std::wstring& classW) {
     // entries (its BeginPlay ran as the client's own creature), and given the presentation that BeginPlay set up.
     coop::npc_mirror_brain::PrepareBirth(obj);
     coop::npc_mirror_brain::SetUpPresentation(obj, coop::npc_mirror_brain::Origin::Adopted);
-    // THOROUGH PARK: stop actor + CMC ticks AND neutralize the kerfur's looping AI timers
-    // (timer_face/timer_kerf/checkDoor survive a tick-disable). Now host-driven, zero local AI.
-    ue_wrap::puppet::DisableCharacterTicks(obj);
-    ue_wrap::kerfur::NeutralizeAiTimers(obj);
+    // Parked as a spawned mirror is, by its class's row: host-driven, no local AI (the kerfur's looping timers survive a
+    // tick-disable, so the park neutralizes them).
+    coop::npc_mirror_brain::ParkMirror(obj, static_cast<coop::element::ElementId>(eid));
     // An adopted twin is never hidden: a ride the stamp stored before this bind is applied now.
     coop::npc_ride::OnMirrorBound(static_cast<coop::element::ElementId>(eid));
     coop::kerfur_dress_sync::OnMirrorBound(static_cast<uint32_t>(eid));   // an Omega's outfit the host said before this bind
+    g_boundTwins.insert(eid);
     return true;
 }
 
@@ -142,7 +143,7 @@ void ResolvePending() {
     // A candidate is used only by a pending entry of its exact class, so the walk is each pending class's own
     // instances, from the object index. While the index trails the engine (a level load's backlog) the whole
     // array is walked instead: about 40 ms a pass, five passes a second, which a joiner felt as stutter for the
-    // seconds after its loading screen dropped.
+    // seconds after its join cover dropped.
     // A scan that may fresh-spawn below (the load tail quiesced, or an entry timed out) acts on a miss, and that "no
     // twin" must be true now: Backlog() is zero only as of the last budgeted drain, so the index is drained whole
     // first (object_index.h: DrainAll answers a miss, never a tick; until then a scan drains nothing extra). A drain
@@ -174,7 +175,7 @@ void ResolvePending() {
         void* obj = R::ObjectAt(i);
         if (!obj) continue;
         void* cls = R::ClassOf(obj);
-        if (!cls || !coop::npc_sync::IsAllowlistedClass(cls)) continue;  // fast lineage prefilter
+        if (!cls || !coop::creature_class::IsCreature(cls)) continue;  // fast lineage prefilter
         if (tracked.count(obj) > 0) continue;                            // already a mirror
         if (!R::IsLive(obj)) continue;
         if (R::NameStartsWith(R::NameOf(obj), L"Default__")) continue;    // CDO (alloc-free prefix test)
@@ -342,6 +343,7 @@ void OnClientWorldReady() {
     // re-sweeps.
     coop::npc_mirror::PruneDeadClientMirrors();
     g_pending.clear();
+    g_boundTwins.clear();
     g_snapshotDelivered = false;
     g_ghostSwept = false;
     coop::kerfur_census::Reset();  // DIAGNOSTIC: re-census the new world
@@ -352,7 +354,10 @@ void OnSessionEnd() {
     g_pending.clear();
     g_snapshotDelivered = false;
     g_ghostSwept = false;
+    g_boundTwins.clear();
     coop::kerfur_census::Reset();  // DIAGNOSTIC
 }
+
+bool BoundTwin(uint32_t eid) { return g_boundTwins.count(eid) != 0; }
 
 }  // namespace coop::npc_adoption

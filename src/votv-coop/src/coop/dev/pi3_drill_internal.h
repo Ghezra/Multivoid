@@ -12,7 +12,7 @@ namespace coop::dev::pi3_drill::detail {
 
 constexpr int kMaxVerbs = 6;
 
-enum class ArmId : uint8_t { Off, WispW, WispO, WispP, Kelura, Orborb, OrbBirth, Grunt, Control, Client };
+enum class ArmId : uint8_t { Off, Kelura, Orborb, OrbBirth, Grunt, Control };
 
 // The spawner's steps: Wait for the session and the observer, Apart (walk away from the still body), Face it, Rest
 // (the body comes to a stand), Spawn the site with the observer armed, Observe until the horizon. Hold is the
@@ -33,19 +33,14 @@ struct Spec {
     int            horizonMs;   // how long the arm watches after its anchor, measured from its red (pi3_arms.cpp)
 };
 
-// The table's rows, in the order the arms use them: a row arm's own, the control's, and the client arm's three legs.
-enum SpecId : int {
-    kSpecWispW, kSpecWispO, kSpecWispP, kSpecKelura, kSpecOrborb, kSpecOrbBirth, kSpecGrunt, kSpecControl,
-    kSpecClientWispW, kSpecClientWispP, kSpecClientReading,
-    kSpecCount
-};
+// The table's rows, in the order the arms use them: a row arm's own, then the control's.
+enum SpecId : int { kSpecKelura, kSpecOrborb, kSpecOrbBirth, kSpecGrunt, kSpecControl, kSpecCount };
 const Spec& SpecOf(int id);
 
-// The arm a config value names (Off for anything else), the config value of an arm, and the row an arm's leg uses
-// (leg 1..3 only matters to Client).
+// The arm a config value names (Off for anything else), the config value of an arm, and the row an arm uses.
 ArmId       ArmFromName(const char* name);
 const char* ArmName(ArmId arm);
-int         SpecIdOf(ArmId arm, int leg);
+int         SpecIdOf(ArmId arm);
 
 // The spec's class: from the index, else loaded by its path; null when neither finds it.
 void* ResolveClass(const Spec& spec);
@@ -74,8 +69,7 @@ bool Complete(const Spec& spec, const Seen* seen, int n);
 // when a required verb is missing, else null.
 const char* Unmet(const Spec& spec, const Seen* seen, int n, bool counterOk);
 
-// The lines. `label` is the arm, or "client leg=<n>".
-void Label(char* out, size_t cap, const Spec& spec, int leg);
+// The lines. `label` is the arm.
 void FormatVerbs(char* out, size_t cap, const Seen* seen, int n);
 void LogSeen(const char* label, bool complete, const Seen* seen, int n, int puppet, int own);
 void LogStill(const char* arm, const Seen* seen, int n, int own);

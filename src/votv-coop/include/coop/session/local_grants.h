@@ -27,7 +27,7 @@ void Install(coop::net::Session* session);
 bool Has(coop::permissions::grants::Projected n);
 
 // True when `Has` is true for any entry of the DevLocal origin (not the cheats right, which the player tools read
-// themselves, and not a moderation action): the F1 dev panes have something to show. Any thread.
+// themselves, and not a moderation action): the developer controls have something to show. Any thread.
 bool AnyDevLocal();
 
 // The serial the stored bits were written for (the packed word's high half; 0 before any write).
@@ -40,10 +40,11 @@ uint32_t AppliedSerial();
 void SetBits(uint32_t serial, uint32_t bits);
 
 // Game thread: adds a function called after each SetBits with the serial and bits just written, so a surface re-reads
-// what it shows. Today the command drill is the one subscriber (it sees each write as an event); the pause menu
-// pages subscribe next. At most kMaxBitsObservers, and a refusal is logged as an error once; a function added twice
-// is kept once. False when the list is full or `fn` is null.
-inline constexpr unsigned kMaxBitsObservers = 4;
+// what it shows: the pause menu's players page, the sandbox gate, the Tools window, the Settings screen, the nameplate's
+// denial line, the guest's word about its cheats right, and drills, which see each write as an event. At most
+// kMaxBitsObservers, and a refusal is logged as an error once; a function added twice is kept once. False when the list is
+// full or `fn` is null.
+inline constexpr unsigned kMaxBitsObservers = 8;
 bool AddBitsObserver(void (*fn)(uint32_t serial, uint32_t bits));
 
 }  // namespace coop::session::local_grants

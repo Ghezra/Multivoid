@@ -3,9 +3,11 @@
 #include "coop/cheats/cheat_run.h"
 
 #include "coop/cheats/item_spawn.h"
+#include "coop/cheats/world_cheats.h"
 #include "coop/config/config.h"
 #include "coop/config/config_registry.h"
 #include "coop/dev/event_trigger.h"
+#include "coop/text/utf8_codec.h"
 #include "ue_wrap/core/game_thread.h"
 #include "ue_wrap/core/hot_path_guard.h"
 #include "ue_wrap/core/log.h"
@@ -86,8 +88,13 @@ Outcome RunSpawn(const Request& r, int senderSlot) {
     const bool inFront = r.target == coop::net::kCheatInFront;
     const int slot = inFront ? senderSlot : r.target;
     int spawned = 0;
-    switch (coop::cheats::item_spawn::Spawn(r.name, r.count, slot, inFront, &spawned)) {
-        case coop::cheats::item_spawn::Result::Ok: return Done(CheatReason::Ok, spawned);
+    std::wstring listed;
+    switch (coop::cheats::item_spawn::Spawn(r.name, r.count, slot, inFront, &spawned, &listed)) {
+        case coop::cheats::item_spawn::Result::Ok: {
+            Outcome ok = Done(CheatReason::Ok, spawned);
+            ok.name = coop::text::ToUtf8(listed);
+            return ok;
+        }
         case coop::cheats::item_spawn::Result::NotReady: return Done(CheatReason::NotReady);
         case coop::cheats::item_spawn::Result::UnknownItem: return Done(CheatReason::UnknownItem);
         case coop::cheats::item_spawn::Result::NoPlace: return Done(inFront ? CheatReason::NotReady : CheatReason::NoTarget);
@@ -108,7 +115,10 @@ Outcome RunPoints(const Request& r, int senderSlot) {
     if (!ue_wrap::economy::ReadPoints(&now)) return Done(CheatReason::NotReady);
     if (amount < 0 && now + amount < 0) amount = -now;
     if (amount == 0) return Done(CheatReason::Failed);
-    return Done(ue_wrap::economy::AddPoints(amount) ? CheatReason::Ok : CheatReason::Failed);
+    if (!ue_wrap::economy::AddPoints(amount)) return Done(CheatReason::Failed);
+    Outcome moved = Done(CheatReason::Ok);
+    moved.points = amount;
+    return moved;
 }
 
 Outcome RunEvent(const Request& r, int senderSlot) {
@@ -122,6 +132,11 @@ Outcome RunEvent(const Request& r, int senderSlot) {
 
 Outcome Run(const Request& r, int senderSlot) {
     UE_ASSERT_GAME_THREAD("cheat_run::Run");
+    // The host's own run. A guest's request is judged where it arrives, by his rights, which ask the switch.
+    if (senderSlot == 0 && !world_cheats::On()) {
+        world_cheats::Refuse("the host's own cheat");
+        return Done(CheatReason::Off);
+    }
     switch (r.op) {
         case CheatOp::SpawnItem: return RunSpawn(r, senderSlot);
         case CheatOp::Points:    return RunPoints(r, senderSlot);

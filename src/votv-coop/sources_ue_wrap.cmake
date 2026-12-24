@@ -40,6 +40,7 @@ set(VOTVCOOP_SOURCES_UE_WRAP_1
     src/ue_wrap/engine/ui_menu.cpp
     src/ue_wrap/engine/actor_end_play.cpp
     src/ue_wrap/engine/vulkan_rhi.cpp
+    src/ue_wrap/engine/present_seam.cpp
     src/ue_wrap/core/ufunction_hook.cpp
     src/ue_wrap/facts/function_row.cpp
     src/ue_wrap/core/script_bytecode.cpp
@@ -178,6 +179,7 @@ set(VOTVCOOP_SOURCES_UE_WRAP_2
     src/ue_wrap/actors/wisp.cpp
     src/ue_wrap/actors/swinger.cpp
     src/ue_wrap/actors/broom.cpp
+    src/ue_wrap/actors/toolgun.cpp
     src/ue_wrap/actors/fire_extinguisher.cpp
     src/ue_wrap/actors/miner.cpp
     src/ue_wrap/actors/bucket.cpp
@@ -210,7 +212,8 @@ set(VOTVCOOP_SOURCES_UE_WRAP_2
     src/ue_wrap/engine/os_cursor.cpp
     src/ue_wrap/engine/text_box_style.cpp
     src/ue_wrap/engine/object_spawn.cpp
-    src/ue_wrap/engine/font_fallback.cpp
+    src/ue_wrap/engine/font_letters.cpp
+    src/ue_wrap/engine/game_language.cpp
     src/ue_wrap/engine/save_browser.cpp
     src/ue_wrap/engine/gvas_meta.cpp
     src/ue_wrap/engine/image_header.cpp
@@ -252,6 +255,7 @@ set(VOTVCOOP_SOURCES_UE_WRAP_2
     src/ue_wrap/actors/int_objects.cpp
     src/ue_wrap/world/votv_lib.cpp
     src/ue_wrap/world/awards.cpp
+    src/ue_wrap/world/hint_rows.cpp
     src/ue_wrap/world/economy.cpp
     src/ue_wrap/world/profile.cpp
     src/ue_wrap/world/save_refusal.cpp
@@ -281,9 +285,9 @@ set(VOTVCOOP_SOURCES_UE_WRAP_2
     src/ue_wrap/world/game_rules.cpp
     src/ue_wrap/world/upgrades.cpp
     src/ue_wrap/world/game_rules_pane.cpp
+    src/ue_wrap/world/game_rules_list.cpp
     src/ue_wrap/engine/spawn_menu.cpp
     src/ue_wrap/actors/whiteboard.cpp
-    src/ue_wrap/chat/emoji_sheet.cpp
     src/ue_wrap/chat/emoji_brush.cpp
     src/ue_wrap/actors/main_gamemode_pictures.cpp
     src/ue_wrap/actors/picture_pieces.cpp

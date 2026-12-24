@@ -15,6 +15,10 @@ namespace ue_wrap::engine {
 // live Character or its movement does not read.
 void* GetCharacterMovementComponent(void* characterPawn);
 
+// The movement component's GravityScale. False for anything but a live Character or when the field does not resolve.
+bool SetCharacterGravityScale(void* characterPawn, float scale);
+bool ReadCharacterGravityScale(void* characterPawn, float& out);
+
 // The UStaticMeshComponent subobject of `actor` (a reflection child walk); nullptr if none. Game
 // thread.
 void* GetStaticMeshComponent(void* actor);
@@ -103,6 +107,10 @@ void* CreateDynamicMaterialInstance(void* component, int32_t elementIndex, void*
 // as 'tex'. Game thread.
 bool SetTextureParameterValue(void* materialInstanceDynamic, const wchar_t* paramName, void* texture);
 void* GetTextureParameterValue(void* materialInstanceDynamic, const wchar_t* paramName);
+
+// UMaterialInstanceDynamic::K2_GetTextureParameterValue: the texture the material holds under this name; null when it
+// has no parameter of that name, or the call does not dispatch. Game thread.
+void* GetTextureParameterValue(void* materialInstanceDynamic, const reflection::FName& param);
 
 // UMaterialInstanceDynamic::SetScalarParameterValue. The name overload takes the parameter that
 // is already an FName on the actor holding the material (grime's cleanParameter, which differs

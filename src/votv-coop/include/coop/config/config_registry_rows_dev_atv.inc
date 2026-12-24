@@ -1,6 +1,6 @@
 // coop/config/config_registry_rows_dev_atv.inc -- the [dev] rows of the ATV lane: its rig probe, the corrector's
 // control arm, the spawn drill and its park, the health drill and its red arm, the eject drill and its red arm, the gate
-// probe and its drill, the riders drill and the part drill.
+// probe and its drill, the riders drill, the part drill and the passenger seats' drill.
 // Included by config_registry_rows_dev.inc after the fire rows, before the PI and NB rows, which stay the last ones,
 // so each row keeps its place in every expansion of the list. The entry forms are config_registry_rows.inc's.
 // The drill's arms: sit, grab, occupied, synced, silent, gate, owner, trap; the red arm's values: back, occupied,
@@ -163,6 +163,14 @@ CFG_ENUM(atv_part_red, "atv_part_red", "dev", "off", "off|cancel_off|tool_judge_
     "wrench's last step runs on the client's own copy and the part drill's first leg must FAIL (no ask was made). "
     "tool_judge_off (HOST): an unbolt is not judged against the tool the sender's hand holds, so the drill's "
     "empty-hand unbolt must FAIL (the host ran it).")
+CFG_ENUM(atv_cut_drill, "atv_cut_drill", "dev", "off", "off|green|keep_speed|axle_wheels|axle_loose|axle_rest|slow_nudge|crawl_off", "VOTVCOOP_ATV_CUT_DRILL",
+    "Drill (set on BOTH peers, with an absolute VOTVCOOP_CAN_DIR). The host parks the ATV of its save. The client logs how its "
+    "parked copy lies, moves it aside, and the corrector's re-place must not drop its body; then it turns and throws it with its rear "
+    "axle turned, and the next cut must leave it at the parked author's speed and lying there. Then the host's ATV crawls, and the copy must follow with no jump. The reds, "
+    "each of which must FAIL: axle_wheels, the re-place by the game's shorter teleport, keep_speed, a cut that writes no velocity, "
+    "axle_loose, a braked copy whose axle is left at its own angle, axle_rest, the same only where its author comes to rest, "
+    "slow_nudge, a slow author followed by velocity alone, and crawl_off, an author that crawls at a speed that reads as rest taken "
+    "for a parked one. MUTATES the ATV.")
 CFG_ENUM(atv_engine_drill, "atv_engine_drill", "dev", "off", "off|on|host_drives|join", "VOTVCOOP_ATV_ENGINE_DRILL",
     "Drill (set on BOTH peers). The peer that drives sits in the host's chosen ATV and holds the throttle; the other peer's "
     "copy must sound it: the engine loop (audio_car_drive_loop) active from the seat's announced change, the drive sound "
@@ -193,3 +201,30 @@ CFG_FLAG(atv_engine_adopt_cue, "atv_engine_adopt_cue", "dev", false, "VOTVCOOP_A
     "Developer red arm: never set (the LISTENING peer, in the join mode). 1 plays the engine's start cue for a seat adopted "
     "from a snapshot, as for a live one, so the ATV engine drill's join arm must FAIL at its first step (the rejoined copy's "
     "start cue component is active).")
+CFG_FLAG(seated_view_drill, "seated_view_drill", "dev", false, "VOTVCOOP_SEATED_VIEW_DRILL",
+    "Drill (the HOST; one client in the session): the host reads its nameplates on foot, in an ATV's seat and off it again. "
+    "'rig: VERDICT seated_view PASS|FAIL|INVALID'; FAIL when no plate, or no mark of its own ping, is made from the seat.")
+CFG_ENUM(atv_seat_drill, "atv_seat_drill", "dev", "off",
+    "off|green|trio|board_off|rows_wire_off|reassign_off|full_off|driver_leave_clears|unsit_row_off|death_off|rejoin_rows_off|"
+    "retire_off|view_lag|resend_rows_off|body_eye_place|capsule_kept|death_leave_off",
+    "VOTVCOOP_ATV_SEAT_DRILL",
+    "Drill (set on the host and every client, with an absolute VOTVCOOP_CAN_DIR). trio, resend_rows_off and rejoin_rows_off: three "
+    "peers, run with mp.py smoke --clients 2 --rejoin --rejoin-role client2 --rejoin-marker \"atv-seat: REJOIN\" --rejoin-env "
+    "VOTVCOOP_ATV_SEAT_REJOIN=1. Every other value: two peers, mp.py smoke. The host drives a spawned ATV and a client takes its "
+    "passenger seats by the use key; each step is decided on the events of coop/interactables/atv_drill_events and the host's "
+    "blocks, and the run ends on rig: VERDICT atv-seat PASS|FAIL|INVALID. green: 1 a boarding and the rider's view on a drive, "
+    "2 the three seats and the leave by the game's key, 3 the judge on a test ATV (a held seat reassigned, a full ATV refused), "
+    "4 the driver's leave, 5 a ragdoll, a teleport, a refused /tp and the game's own teleport, 6 a kerfur beside the rider, "
+    "7 a death, 8 the client drives and the host rides, 9 the driver leaves, the two change places, and the ATV ends under the client. trio: one client "
+    "drives, the other boards, keeps its row through the driver's re-sent blocks and leaves, the host boards, and the second client "
+    "joins again to find it seated. capsule_kept: the run of green with the rider's capsule left as the game's sit made it. "
+    "death_leave_off: the run of green, and the rider's machine sends no leave at its death, so the host frees the row by its own "
+    "sight of it (7). Each other value is a red, read only by the code whose mechanism it turns off, and ends FAIL at "
+    "its step: board_off (the request names no passenger seat, 1), rows_wire_off (a block carries no rows, 1), view_lag (the "
+    "rider is moved by hand, one frame late, 1), body_eye_place (a rider's body stands where the rider's own player does, so it is "
+    "drawn above the deck, 1), unsit_row_off (the game's own unsit is not watched, 2), reassign_off (a taken "
+    "seat is not reassigned, 3), full_off (a full ATV is not refused, 3), driver_leave_clears (a driver's leave frees the rows, "
+    "4), death_off (a death gives up no seat, on the rider's machine or on the host's death and fall edges, 7), retire_off (an ATV's "
+    "end keeps the rows, 9), rejoin_rows_off (a connect block names every row free, trio's t5), resend_rows_off (a driving client's "
+    "block names every row free and the re-send keeps it, "
+    "trio's t1 or t2). MUTATES the ATV.")

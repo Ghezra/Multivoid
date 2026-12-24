@@ -6,10 +6,10 @@
 #include "coop/config/config_registry.h"
 #include "coop/dev/command_drill.h"
 #include "coop/dev/game_window.h"
+#include "coop/input/game_window_proc.h"
 #include "coop/net/session.h"
 #include "coop/session/rig_verdict.h"
 #include "ue_wrap/core/log.h"
-#include "ui/imgui_overlay.h"
 
 #include <windows.h>
 
@@ -29,7 +29,7 @@ constexpr const char* kTag = "solo-tilde";
 // A wait ends INVALID past this, naming what it waited on. It bounds a wait and decides no verdict.
 constexpr uint64_t kBoundMs = 60000;
 
-enum class Step { WaitReady, WaitCapture, Decide, Done };
+enum class Step { WaitReady, Decide, Done };
 
 std::atomic<bool> g_world{false};   // set by the milestone (any thread); the rest is the game thread's
 Step              g_step = Step::WaitReady;
@@ -79,29 +79,15 @@ void Tick(coop::net::Session* session) {
     const uint64_t waited = ::GetTickCount64() - g_stepMs;
     switch (g_step) {
     case Step::WaitReady: {
-        // Without the overlay up the press would pass whatever the filter says: not a measurement.
-        if (!ui::imgui_overlay::ImguiReady()) {
-            if (waited > kBoundMs) Finish(RV::Outcome::Invalid, "the overlay never came up");
+        // The window filter meets a press only once the game's window is subclassed.
+        if (!coop::input::game_window_proc::Hwnd()) {
+            if (waited > kBoundMs) Finish(RV::Outcome::Invalid, "the game window was never subclassed");
             return;
         }
-        // A client's join owns input until it is over (the loading screen), and the filter keeps a key while a surface of
-        // ours captures: the press is posted once the join is idle, as the client drills start.
+        // A client's join owns input until it is over (its cover): the press is posted once the join is idle, as the
+        // client drills start.
         if (session && session->role() == coop::net::Role::Client && !coop::dev::command_drill::ClientReady(session)) {
             if (waited > kBoundMs) Finish(RV::Outcome::Invalid, "the client's join did not finish");
-            return;
-        }
-        Go(Step::WaitCapture);
-        return;
-    }
-    case Step::WaitCapture: {
-        // Nothing of ours may own input when the key is posted, or the filter keeps it by design.
-        const std::string owners = ui::imgui_overlay::CaptureOwners();
-        if (owners != "none") {
-            if (waited > kBoundMs) {
-                char why[160];
-                std::snprintf(why, sizeof(why), "input was still captured by %s", owners.c_str());
-                Finish(RV::Outcome::Invalid, why);
-            }
             return;
         }
         g_watched.store(VK_OEM_3, std::memory_order_relaxed);
@@ -116,11 +102,11 @@ void Tick(coop::net::Session* session) {
             return;
         }
         if (g_kept.load(std::memory_order_relaxed) != 0) {
-            Finish(RV::Outcome::Fail, "the key was kept by the overlay and never reached the game");
+            Finish(RV::Outcome::Fail, "the key was kept by the window filter and never reached the game");
             return;
         }
         Finish(RV::Outcome::Pass,
-               "the overlay passed the key to the game's window procedure; what the game does with it is the game's");
+               "the window filter passed the key to the game's window procedure; what the game does with it is the game's");
         return;
     }
     default: return;

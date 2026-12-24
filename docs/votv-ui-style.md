@@ -3,10 +3,8 @@
 
 The house style every native Multivoid screen must match, measured from eleven captures of the
 game's own menus rather than judged by eye. This governs the native UMG surfaces (the server
-browser, the Host this game window, the menu inject, anything built into the game's menu switcher). It
-does not govern the Dear ImGui overlay, which is a developer surface with its own conventions and
-is not pretending to be part of the game. Read it before building or restyling any native screen,
-and before picking a colour, a border or a hover treatment by eye.
+browser, the Host this game window, the menu inject, anything built into the game's menu switcher). Read it
+before building or restyling any native screen, and before picking a colour, a border or a hover treatment by eye.
 
 ## In one sentence
 
@@ -101,9 +99,9 @@ The game has four screen shapes, and every native screen of ours takes ONE of th
 | Shape | The game's screen | Ours |
 |---|---|---|
 | Pick list | save slots | the server browser |
-| Settings | Settings, Binds | the Host this game window |
+| Settings | Settings, Binds | the Host this game window's rows, in the Prompt's frame (`ui/native_window_frame`) |
 | Text window | Credits | none yet (the thanks roll is the main menu's ambient credits line, not a window) |
-| Prompt | the save screen's Attention pop-up | none: it is no longer ours (see Prompt below) |
+| Prompt | the save screen's Attention pop-up | the native dialogs (`ui/native_dialog`) and the Host this game window, both in `ui/native_window_frame` |
 
 **Pick list** (save slots):
 - window 600 wide x 700 high, centred, the `inst_uiBorder` frame over a full-size
@@ -160,18 +158,22 @@ list column of buttons (labels 12 `#FF8900`) beside a text pane: body 14, wrappi
 line height 1.2, in a ScrollBox with the 16 px scrollbar.
 
 **Prompt** (the Attention pop-up): 800x500, a framed title band 60 high with the title 32 white,
-a button 200x100 with its label 20. This shape is no longer ours: no window of ours is built on it.
+a button 200x100 with its label 24 in linear (1,0.2,0), its upper half behind the window. Our native
+dialogs and the Host this game window take this shape (`ui/native_window_frame`), 800 wide with the
+height of their content; a check about the dialog itself (Remember for this server) is the framed bar at
+the bottom, as the game's is. A title too long for one line wraps inside the window and the title band grows
+with it, in every window of this shape `[?]`.
 Join by IP, Join by code and the password prompt are small windows (620 wide, one label and one field, a
-second pair for the password box) under the one Footer below, and the dialogs that leave Dear
-ImGui take the same small window `[?]`. With Online services off the Join by code window drops its boxes for one
+second pair for the password box) under the one Footer below. With Online services off the Join by code window drops its boxes for one
 sentence and two secondary buttons, Join by IP and Open Settings (the game's Settings at Online services, its Back or Escape returning to the window) `[?]`. A window that takes text uses the Settings search box
 (40 high, font 16, left padding 7).
 
 **Footer** (the one footer of our windows; the server browser's is the standard):
 - a band 64 high, its buttons 44 high, 8 between neighbours;
-- Back at the bottom left, 150 wide, label 12, `#FF8900`;
-- any secondary action after Back at the same height, 150 wide, label 12;
-- the primary action (Join, Connect, the confirm) at the bottom right, 200 wide, label 16;
+- Back at the bottom left, at least 150 wide, label 12, `#FF8900`;
+- any secondary action after Back at the same height, at least 150 wide, label 12;
+- the primary action (Join, Connect, the confirm) at the bottom right, at least 200 wide, label 16; a label longer than
+  its button's least width widens the button, in every language `[?]`;
 - between the secondary and the primary, the status slot: it takes the rest of the row, left-aligned text centred
   vertically, wrapped inside the slot and clipped at its edge, so a status line never shares space with a button.
   It carries the action state only: why Join is off, progress, a refusal or an error (one line, two for an error;
@@ -184,12 +186,15 @@ sentence and two secondary buttons, Join by IP and Open Settings (the game's Set
   the first `[?]`;
 - built by `ui/native_screen_footer` (`BuildFooterBack`, `BuildFooterSecondary`, `BuildFooterStatus`,
   `BuildFooterPrimary`, in that order), used by the server browser and every window of `ui/browser_input_screens`.
-  The Host this game window keeps its own footer.
+  The Host this game window is built in the dialogs' frame (`ui/native_window_frame`), with its two buttons hanging below the
+  frame, and uses no footer.
 
 **Everywhere:**
 - a button is the `inst_uiButton` 9-slice; its hover and press are a tint of the brush (the
   save slots: `#E7E7E7` / `#BCBCBC`; Settings: 0.8 / 0.5), never a text colour;
 - no text inside a window has a shadow; the (2,2) shadow is the main menu's, over the 3D backdrop;
+- the spawn menu's own strip of ours (`ui/host_tools/spawn_menu_strip`) clones the menu's tab button (`inst_uiButton`,
+  label 15 in orange) and writes its labels as the menu writes "Show spoilers" (`font_ui` 16, white, inset 4) `[?]`;
 - `font_ui` everywhere except where the game uses `font_terminal` (the in-row text box, 8).
 
 A native screen that differs from its shape names the reason in a comment beside the code.
@@ -205,8 +210,7 @@ A native screen that differs from its shape names the reason in a comment beside
 
 Hover is a text-colour change, not a background change, and selection is the reverse. So a list
 row owes two independent visual channels: per-cell text colour for hover, and row fill for
-selection. The ImGui overlay does the opposite, painting a hovered background behind unchanged
-text, which is why porting its look would be visibly foreign.
+selection.
 
 This table is the Settings shape's. A pick list's card has no hover, and its selection is the
 body tint `#4A2205` through the brush, the same dark amber as a selected row of the Settings shape.
@@ -368,8 +372,9 @@ borrows the HUD's own pieces: its terminal face, its stat icons and its text sha
   preset and in a Custom plate that picks the green and red colours; every other style uses the white and orange ramp or
   the fixed red. `[?]` the three greens and yellows are ours, not measured from the game.
 - **Fonts.** The name and the health text use the game's menu font (`font_ui`) or the terminal font (`font_terminal`,
-  FSEX300) as the style says, at 16 Slate units times the interface size row; the hunger and sleep numbers always use the
-  terminal face with the HUD's (1.5, 1.5) black shadow. The name keeps a 1 px black outline.
+  FSEX300) as the style says, at 16 Slate units times 1.25 (`kPlayerPlateScale`) times the nameplate size row
+  (`ui.plate.size`) `[?]`; the hunger and sleep numbers always use the terminal face with the HUD's (1.5, 1.5) black
+  shadow. The name keeps a 1 px black outline.
 - **Icons.** Hunger and sleep draw `icon_hunger` and `icon_stamina` at 12 units, tinted as above; the voice icon draws
   `camSound` while the player is heard and `camSoundNo` when they are muted or have voice off, 16 units. They are HUD
   assets, loaded by path where the HUD is not resident (the main menu, for the settings preview).

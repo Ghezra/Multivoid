@@ -5,9 +5,11 @@
 
 #include "coop/session/server_settings_sync.h"
 
+#include "coop/cheats/world_cheats.h"
 #include "coop/notice/hint_feed.h"
 #include "coop/config/config.h"
 #include "coop/config/config_registry.h"
+#include "coop/config/setting_words.h"
 #include "coop/net/protocol.h"
 #include "coop/net/session.h"
 #include "coop/player/roster_ledger.h"
@@ -68,18 +70,25 @@ std::string ShownText(const reg::Row* row) {
 
 // The chat line for a changed notify row: our own label and our own rendering of the value,
 // never the sender's text. Source prints the event's cvar name and value string
-// (clientmode_shared.cpp:1235-1251); we print our label and our own rendering of the held value.
-// The label and a flag's on/off are looked up in this peer's language; an enum or number stays
-// its token, the word the player also types in /set. The log lines keep ShownText's English.
+// (clientmode_shared.cpp:1235-1251); we print our label and our own words for the held value,
+// the ones the Settings screen lists (coop/config/setting_words), in this peer's language; a
+// flag's on/off is lower-case. A flag and a choice made of words of its own stand after a
+// colon, since they do not read as the end of a sentence about a new value; a number follows
+// "is now". The log lines keep ShownText's English.
 void PushAnnouncementLine(const reg::Row* row) {
+    namespace words = coop::config::setting_words;
     const std::string shown = ShownText(row);
-    const char* value = shown.c_str();
-    if (row->kind == reg::Kind::Flag)
-        value = shown == "on" ? l10n::Tc("setting_value", "on") : l10n::Tc("setting_value", "off");
+    const std::string value =
+        row->kind != reg::Kind::Flag ? words::Words(row, shown)
+        : shown == "on"              ? std::string(l10n::Tc("setting_value", "on"))
+                                     : std::string(l10n::Tc("setting_value", "off"));
+    const char* const label = l10n::T(reg::RowLabel(row));
     char line[256];
-    if (l10n::Fmt(line, sizeof(line), l10n::T("Server setting changed: %1$s is now %2$s."),
-                  l10n::T(reg::RowLabel(row)), value) >= 0)
-        coop::hint_feed::Say(std::string(line), coop::hint_feed::Kind::Presence);
+    const int n =
+        words::ReadsAsWords(row, shown)
+            ? l10n::Fmt(line, sizeof(line), l10n::T("Server setting changed: %1$s: %2$s."), label, value.c_str())
+            : l10n::Fmt(line, sizeof(line), l10n::T("Server setting changed: %1$s is now %2$s."), label, value.c_str());
+    if (n >= 0) coop::hint_feed::Say(std::string(line), coop::hint_feed::Kind::RuleChange);
 }
 
 // One row to one slot. The value is printed through the registry's one printed form.
@@ -110,8 +119,8 @@ bool SendRow(Session& s, int slot, const reg::Row* row, uint8_t flags, const cha
 
 // The subscriber, game thread: a replicated row changed on the host, so every slot that holds its
 // snapshot is sent every replicated row again, each as its own message. A subscriber carries no
-// row argument, so a change re-sends all of them (two today; a change is a person's act, so the
-// walk is cold). The session layer's own begin and end notify once per row yet send nothing: at
+// row argument, so a change re-sends all of them (a change is a person's act, so the walk is
+// cold). The session layer's own begin and end notify once per row yet send nothing: at
 // begin no slot holds a snapshot, at end the session no longer runs.
 //
 // It first takes the changed notify rows, before the gate, so a mark made while the gate refuses
@@ -224,7 +233,8 @@ void HandleServerSetting(const Session::ReliableMessage& msg) {
     // any other row reaches no line.
     if (accepted && (p.flags & net::kServerSettingAnnounced) && reg::IsNotify(row)) {
         const uint32_t n = g_announcedCount.fetch_add(1) + 1;
-        PushAnnouncementLine(row);
+        // A guest still joining reads the state of the cheats in one line at the end of its join, not here.
+        if (row != reg::rows::net_cheats.row || coop::cheats::world_cheats::SayChangeLine()) PushAnnouncementLine(row);
         UE_LOGI("server_settings: announced #%u %s=%s", n, row->key, ShownText(row).c_str());
     }
 }

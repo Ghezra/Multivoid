@@ -4,8 +4,8 @@
 // THE SHAPE IS THE GAME'S OWN SUB-WINDOW, not an overlay. VOTV's Language window is a SIBLING
 // SWITCHER SCREEN -- the settings screen is not behind it, it has been replaced -- and that
 // measurement is what ruled out an overlay dialog. So each of these is a real child
-// of `ui_menu_C::switcher_widgets`, built once per menu instance, exactly like the browser and
-// the hosting window.
+// of `ui_menu_C::switcher_widgets`, built once per menu instance, exactly like the browser.
+// A window that stands on the viewport (the dialogs, the Host this game window) is a native surface instead: ui/native_surface.
 
 #pragma once
 
@@ -27,12 +27,16 @@ void OpenPasswordPrompt(const std::string& masterUrl, const std::string& lobbyId
                         const std::string& hostGame, const std::string& hostGameBuild);
 
 // Ask for a screen. Safe from any thread: it records the intent and the next main-menu
-// tick performs it, the same deferral the browser and the hosting window use (the switcher
+// tick performs it, the same deferral the browser uses (the switcher
 // is driven through ProcessEvent, which is game-thread only).
 void Open(Kind kind);
 
 // The status line `kind`'s screen shows under its boxes right now, empty before it is built. Game thread.
 std::string StatusText(Kind kind);
+
+// The mod's language changed (coop/language): an open window closes, and the built windows are let go and built again at
+// the next menu tick. Game thread.
+void OnLanguageChanged();
 
 // Close whichever is open, deferred the same way. `IsOpen` answers for either.
 void Close();

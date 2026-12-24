@@ -1,5 +1,5 @@
 // coop/cheats/item_spawn.h -- spawn props in the host's world by name, beside a player: the one mechanism under the
-// host's Items panel and under a player's request for an item.
+// host's Items tab and under a player's request for an item.
 //
 // A prop is spawned the way the game's own spawners spawn one (a deferred spawn of the class
 // /Game/objects/prop_<name>), on the host, so the host's prop lane expresses it to every client like any other host
@@ -27,7 +27,8 @@ enum class Result : unsigned char {
 bool SpawnClassName(std::string_view name, std::wstring& className);
 
 // Spawn `count` props named `name` beside the player in `slot` (0 = the host's own body): when `inFront`, 2 m ahead
-// of where that player looks, else at the player. `spawned` gets how many came into the world. Game thread.
-Result Spawn(std::string_view name, int count, int slot, bool inFront, int* spawned);
+// of where that player looks, else at the player. `spawned` gets how many came into the world, `listed` (when asked) the
+// name as the game's list spells it (any casing of `name` is taken). Game thread.
+Result Spawn(std::string_view name, int count, int slot, bool inFront, int* spawned, std::wstring* listed = nullptr);
 
 }  // namespace coop::cheats::item_spawn

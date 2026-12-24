@@ -82,6 +82,16 @@ void* Spawn(const wchar_t* cls, void* outer);
 // page, the game instance for a surface on the viewport. False, outs null, when any of the three did not spawn.
 bool SpawnTreeRoot(void* outer, void*& root, void*& overlay);
 
+// A UUserWidget whose tree is a canvas with one auto-sized VerticalBox held in a corner of the screen, `marginX` and
+// `marginY` Slate units inward from it, wired the way a cooked widget is. The caller fills the box and shows the root.
+struct CornerBox {
+    void* root = nullptr;
+    void* box  = nullptr;
+};
+enum class Corner : uint8_t { LowerRight, LowerLeft };
+// False, `out` untouched, when a part did not spawn or the canvas slot did not take its values.
+bool BuildCornerBox(void* outer, Corner corner, float marginX, float marginY, CornerBox& out);
+
 // One styled UTextBlock in `panel`; fillWeight > 0 makes it a filling horizontal-box slot
 // (clipped, with a right gutter), 0 leaves the slot auto-sized.
 void* AddText(void* panel, const wchar_t* initial, int32_t size, const FLinearColor& col,
@@ -103,7 +113,9 @@ void SetVSlot(void* slot, float weight, uint8_t h, uint8_t v);
 void* SlotOf(void* widget);
 
 // A slot's FMargin padding {left, top, right, bottom}; padOff is the slot type's own Padding
-// offset, per box type for the reason above.
+// offset, per box type for the reason above. This and the slot writes above are plain field writes, read when Slate builds
+// the slot: on a box already on the screen they show nothing. What joins a shown screen is built apart, then put whole into a
+// SizeBox laid out with that screen (SetContent; its slot fills by default).
 void SetSlotPadding(void* slot, size_t padOff, float l, float t, float r, float b);
 
 // The frame: a fill and a border image in one overlay, since every panel, row, header strip and
@@ -180,6 +192,10 @@ inline constexpr int32_t kFooterBtnPx = 12;
 
 void* BuildButton(void* parent, void* donorBtn, const wchar_t* label, int32_t fontSize);
 
+// The look of a destructive button: a flat dark red body (the chrome tinted by its background colour) with its label in
+// Bad(). Before or after the button is shown.
+void TintDanger(void* button);
+
 // A button of a fixed size in a HorizontalBox: a SizeBox of widthPx x heightPx (0 leaves that axis to the content) holding
 // BuildButton's button stretched to fill it, attached to `hbox` left-aligned and vertically centred. Returns the button; the
 // SizeBox is its parent, for a caller that sets the outer slot (`outBox`). Null if a widget did not spawn.
@@ -213,9 +229,9 @@ bool BuildWindowShell(void* switcher, float widthPx, float heightPx, const wchar
                       WindowShell& out, float rightReservePx = 0.f);
 
 // The switcher's active index, read once per menu tick: umg::SwitcherIndex is a ParamFrame
-// allocation plus a ProcessEvent dispatch, and four screens compare the live index against
+// allocation plus a ProcessEvent dispatch, and the screens compare the live index against
 // their own in both directions at the menu's ~117 Hz. BeginMenuTick and EndMenuTick bracket the
-// four screens' ticks in the menu observer that drives them; ActiveIndex answers nullopt outside that
+// screens' ticks in the menu observer that drives them; ActiveIndex answers nullopt outside that
 // bracket or on a failed read (umg::SwitcherIndex counts and logs each failure), and the cursor
 // conversion below is kept only inside it. "No reading" is not "another page".
 void    BeginMenuTick(void* switcher);

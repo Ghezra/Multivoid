@@ -44,6 +44,7 @@ constexpr ClientAuthorship AuthorshipOf(ReliableKind k) {
     case ReliableKind::PlantEdit:
     case ReliableKind::HandRecord:
     case ReliableKind::RoombaIntent:
+    case ReliableKind::FileWant:      // a client asks for a file the host announced
     case ReliableKind::RdroneAsk:
     case ReliableKind::BucketPourAsk:
     case ReliableKind::BucketFillAsk:
@@ -52,7 +53,6 @@ constexpr ClientAuthorship AuthorshipOf(ReliableKind k) {
     case ReliableKind::CameraNameAsk:
     case ReliableKind::TvCameraAsk:
     case ReliableKind::BuildPieceAsk:
-    case ReliableKind::PictureWant:   // a client asks for the picture of an id the host announced
     case ReliableKind::PhotoFlashAsk:
     case ReliableKind::SoapUseAsk:
 
@@ -135,7 +135,6 @@ constexpr ClientAuthorship AuthorshipOf(ReliableKind k) {
     case ReliableKind::PropStickState:
     case ReliableKind::DeskLogLine:
     case ReliableKind::SleepState:
-    case ReliableKind::PlayerInventoryBlob:
     case ReliableKind::KerfurCommand:
     case ReliableKind::BuryAsk:           // a client's dig: the host judges it and makes the hole
     case ReliableKind::BuryCarry:         // the held item of a client's use of a hole: the host judges it with the ask
@@ -194,6 +193,8 @@ constexpr ClientAuthorship AuthorshipOf(ReliableKind k) {
     case ReliableKind::UpgradeIntent:
     case ReliableKind::WindowStroke:
     case ReliableKind::WindowWant:    // a client asks for the window's picture
+    case ReliableKind::PingAsk:       // a client asks the host to mark a spot
+    case ReliableKind::WispTouchAnswer:  // whether a wisp's scene began for the player it touched
     case ReliableKind::DoorVerbIntent:
     case ReliableKind::SleepingbagIntent:
     case ReliableKind::KeypadIntent:
@@ -273,6 +274,7 @@ constexpr ClientAuthorship AuthorshipOf(ReliableKind k) {
     case ReliableKind::AssignPeerSlot:
     case ReliableKind::RosterRow:
     case ReliableKind::PlayerHit:
+    case ReliableKind::WispTouch:
     case ReliableKind::BalanceSync:
     case ReliableKind::KeypadState:
     case ReliableKind::SnapshotBegin:
@@ -333,6 +335,7 @@ constexpr ClientAuthorship AuthorshipOf(ReliableKind k) {
     case ReliableKind::DishHashcodes:
     case ReliableKind::ServerSetting:
     case ReliableKind::CommandReply:
+    case ReliableKind::MuteNotice:    // the host's word to a player about their own mute
     case ReliableKind::PermissionGrants:
     case ReliableKind::CoinGunResult:
     case ReliableKind::OrderRefused:
@@ -392,8 +395,10 @@ constexpr ClientAuthorship AuthorshipOf(ReliableKind k) {
     case ReliableKind::SoapCount:
     case ReliableKind::BuildPieceAnswer:
     case ReliableKind::PictureId:     // the host's picture table: no client authors a row
-    case ReliableKind::PictureDeny:   // the host's refusal of a Want: no client authors one
+    case ReliableKind::FileDeny:      // the host's refusal of a Want: no client authors one
+    case ReliableKind::ContentListEnd: // the host has announced every file it offers: no client authors it
     case ReliableKind::WindowDraw:    // the host's numbered draw of its window: no client authors one
+    case ReliableKind::Ping:          // the host's mark for everybody: a client's copy is a forged ping
     case ReliableKind::CraftRecipe:
     case ReliableKind::CrematorFuel:
     case ReliableKind::WireBorn:
@@ -426,6 +431,7 @@ constexpr ClientAuthorship AuthorshipOf(ReliableKind k) {
     case ReliableKind::OrbEvent:
     case ReliableKind::UfoEvent:
     case ReliableKind::CheatResult:
+    case ReliableKind::CheatNotice:   // the host's word on a guest's cheats: a client authors none
     case ReliableKind::PryState:
     case ReliableKind::DingusFound:
     case ReliableKind::BucketState:

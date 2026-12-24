@@ -7,8 +7,8 @@
 
 #include "coop/comms/chat_feed.h"          // ToUtf8 of the device's name
 #include "coop/notice/hint_feed.h"          // the host-ended and refused notices
-#include "coop/comms/peer_action_feed.h"  // the busy-notice chat line (AnnounceDirect)
-#include "coop/interactables/atv_passenger.h"  // the passenger spot: the ask, and the use key while riding
+#include "coop/comms/peer_action_feed.h"  // the busy-notice line
+#include "coop/interactables/atv_passenger.h"  // IsRiderPress, TryBoard: a rider's press, and the press at a driven ATV with a free passenger seat
 #include "coop/interactables/atv_sync.h"  // IsOccupiedByOther -> ATV seating deny gate
 #include "coop/net/session.h"
 #include "coop/player/chair_seat.h"  // a sofa's own sit boxes: the aimed seat, and a seat another holds
@@ -109,12 +109,6 @@ void OnUseInputPre(void* self, void*, void*) {
     void* aimed = ue_wrap::engine::ReadMainPlayerLookAtActor(self);
     if (!aimed) return;
 
-    // A passenger only looks around: the use key does nothing while it rides (or asks to).
-    if (coop::atv_passenger::Riding()) {
-        DS::ClearAimForDispatch(self);
-        return;
-    }
-
     // A prop that carries more than one sit box (a sofa): the press seats this player on the box he aimed at, and a
     // box another player holds refuses here, before the sit -- nothing is stood up, nothing is clipped.
     if (coop::chair_seat::OnAimSit(self, aimed)) {
@@ -122,15 +116,22 @@ void OnUseInputPre(void* self, void*, void*) {
         return;
     }
 
-    // The ATV occupancy gate: if another peer is already seated on this ATV, the press asks for the passenger spot
-    // behind them, and a spot that is taken too is denied.
+    // The ATV occupancy gate: if another peer is already seated on this ATV, the press asks for a free passenger
+    // seat, and with none free it is denied.
     if (ue_wrap::atv::EnsureResolved() && ue_wrap::atv::IsAtv(aimed)) {
-        uint8_t holder = 0xFF;
-        if (coop::atv_sync::IsOccupiedByOther(aimed, &holder) && coop::atv_passenger::OnUseAtOccupied(aimed)) {
+        // A rider's press at any ATV is consumed, whether or not anyone drives it: the native chain would run the driver's sit
+        // on a player that already sits. No request goes out and no deny is shown.
+        if (coop::atv_passenger::IsRiderPress()) {
             DS::ClearAimForDispatch(self);
             return;
         }
+        uint8_t holder = 0xFF;
         if (coop::atv_sync::IsOccupiedByOther(aimed, &holder)) {
+            // The press is the boarding's when a passenger seat is free: the native chain is no-opped and no deny is shown.
+            if (coop::atv_passenger::TryBoard(aimed)) {
+                DS::ClearAimForDispatch(self);
+                return;
+            }
             g_memoName = L"the ATV";
             g_memoKey = L"atv";
             g_memoLastTick = coop::net_pump::TickSerial() + kMemoFreshTicks;
@@ -182,9 +183,9 @@ bool g_observersInstalled = false;
 
 }  // namespace
 
-// Push the local-only deny notice. A lost race says "<nick> is using <device>", through the feed's direct
-// announce, ungated by the cosmetic peer-actions chat toggle: deny feedback is functional, since without it the
-// deny is a bare click. The host's end and its refusal name no peer, so they are this peer's own transient notice.
+// Push the local-only deny notice. A lost race says "<nick> is using <device>", through the peer-action feed: a refusal,
+// which no setting hides, since without it the deny is a bare click. The host's end and its refusal name no peer, so they are
+// this peer's own transient notice.
 // An empty device name falls back to the claim key in a lost race, and to "this device" in the other two.
 void PushLoseLine(LoseWhy why, const std::wstring& key, const std::wstring& deviceName, uint8_t holder) {
     const auto now = std::chrono::steady_clock::now();
@@ -195,7 +196,7 @@ void PushLoseLine(LoseWhy why, const std::wstring& key, const std::wstring& devi
     const std::wstring fallback = key.rfind(L"sat_", 0) == 0 ? std::wstring(L"a SAT console") : key;
     const std::wstring& name = deviceName.empty() ? fallback : deviceName;
     if (why == LoseWhy::Race) {
-        coop::peer_action_feed::AnnounceDirect(holder, coop::peer_action_feed::Action::UsingDevice, name);
+        coop::peer_action_feed::Announce(holder, coop::peer_action_feed::Action::UsingDevice, name);
         return;
     }
     const std::string utf8 = deviceName.empty() ? std::string(l10n::T("this device")) : coop::chat_feed::ToUtf8(deviceName);

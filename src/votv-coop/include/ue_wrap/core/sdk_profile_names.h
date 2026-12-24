@@ -47,10 +47,9 @@ inline constexpr const wchar_t* GameplayStaticsClass = L"GameplayStatics";
 // actor of class" graph compiles to; intercepting it is one engine-level hook for every NPC and
 // spawner class (the constant is BeginDeferredSpawnFn below).
 
-// The NPC class allowlist. On a client every BeginDeferredActorSpawnFromClass for a class in this
-// list is suppressed (the interceptor returns true with ActorClass zeroed, so the BP graph
-// receives nullptr and bails); the host runs its spawners and the client's NPCs arrive through
-// the EntityPose batch. All are targeting-compatible with the mainPlayer_C orphan puppet
+// The NPC class allowlist. A guest's game bears none of these but what coop/creatures/creature_births
+// lets through (the caller reads null); the host's births are enrolled and reach the guest as
+// EntitySpawn, their moves in the EntityPose batch. All are targeting-compatible with the mainPlayer_C orphan puppet
 // (AIPerception, PawnSensing or a Cast to mainPlayer_C reach a real Pawn of the same class).
 inline constexpr const wchar_t* NpcClass_Zombie       = L"npc_zombie_C";
 inline constexpr const wchar_t* NpcClass_KerfurOmega  = L"kerfurOmega_C";
@@ -70,8 +69,8 @@ inline constexpr const wchar_t* NpcClass_AriralPigBeater = L"npc_ariral_pigBeate
 // killerwisp_C (Akillerwisp_C : ACharacter, the lethal yellow Killer Wisp, not the base wisp_C
 // swarm nor the coloured per-player wisps; AIPerception plus a Target APawn; spawned by
 // ticker_yellowWispSpawner_C late in the game) and ventCrawler_C (AventCrawler_C : ACharacter, the
-// ventCrawler event). Both ride the BeginDeferred interceptor and the pose stream; the vent
-// crawler's wall crawl is a known yaw-only gap.
+// ventCrawler event). Both ride the npc lane's spawn catch and pose stream; the vent crawler's
+// wall crawl is a known yaw-only gap.
 inline constexpr const wchar_t* NpcClass_KillerWisp   = L"killerwisp_C";
 inline constexpr const wchar_t* NpcClass_VentCrawler  = L"ventCrawler_C";
 // The other story-event creatures. Their packages are hard imports of the eventer and of the
@@ -85,8 +84,7 @@ inline constexpr const wchar_t* NpcClass_Kavotia      = L"kavotia_C";       // r
 // wisp_C (Awisp_C : ACharacter): the wispSwarm-event wisp and the ambient sky wisp
 // (ticker_wispSpawner_C spawns at absolute map coordinates, world-anchored, so host-authoritative
 // too). Both spawn paths are EX_CallMath, caught by the ufunction_hook Func thunk on
-// BeginDeferred, source-gated by FFrame::Object's class. A mirror spawns invisible and fades in
-// at the tick-driven landing edge, so it keeps its actor tick (CMC parked) and the pose lane
+// BeginDeferred. A mirror spawns invisible and fades in at the tick-driven landing edge, so it keeps its actor tick (CMC parked) and the pose lane
 // drives the landing (ue_wrap::wisp::DriveWispLanding). The 8 colour variants are direct
 // ACharacter subclasses, not wisp_C children, so each is listed.
 inline constexpr const wchar_t* NpcClass_Wisp         = L"wisp_C";
@@ -113,9 +111,9 @@ inline constexpr const wchar_t* NpcClass_Rufus        = L"rufus_C";
 inline constexpr const wchar_t* NpcClass_Puddle       = L"puddle_C";
 inline constexpr const wchar_t* NpcClass_Noiser       = L"noiser_C";
 
-// The allowlist array: resolved once at install through R::FindClass and cached. The classes load
-// on the first gameplay-level transition, not at the menu, so the install retries until every
-// entry resolves. sizeof-derived, so a new entry binds everywhere.
+// The allowlist array: a class is a creature when it or an ancestor carries one of these names,
+// compared as engine FNames (coop/creatures/creature_class), so no class has to be loaded. sizeof-derived,
+// so a new entry binds everywhere.
 inline constexpr const wchar_t* kNpcAllowlist[] = {
     NpcClass_Zombie,
     NpcClass_KerfurOmega,
@@ -154,7 +152,7 @@ inline constexpr size_t kNpcAllowlistSize = sizeof(kNpcAllowlist) / sizeof(kNpcA
 
 // The non-Character event actors the Character-only NPC mirror cannot replicate: npc_pose_drive
 // drives position, yaw and the CMC, so these AActor/APawn ships and saucers get a transform-only
-// full-rotation mirror (coop::element::WorldActor, coop/world_actor_sync). A second BeginDeferred
+// full-rotation mirror (coop::element::WorldActor, coop/world_actor_sync). Its BeginDeferred
 // interceptor consumes this list, disjoint from kNpcAllowlist. Verified AActor/APawn in the CXX
 // header dump; matched by name and kept curated.
 inline constexpr const wchar_t* kWorldActorAllowlist[] = {
@@ -384,6 +382,7 @@ inline constexpr const wchar_t* GetControlRotationFn = L"GetControlRotation";
 // resolved, and every caller took the direct field write.
 inline constexpr const wchar_t* SetControlRotationFn = L"SetControlRotation";
 inline constexpr const wchar_t* PlayerControllerClassName = L"PlayerController";
+inline constexpr const wchar_t* AddYawInputFn = L"AddYawInput";  // APlayerController, (float Val)
 // APlayerController::ProjectWorldLocationToScreen(FVector, FVector2D&, bool
 // bPlayerViewportRelative) -> bool: the world-to-viewport projection of the screen-space nameplates
 // (false behind the camera).
@@ -490,6 +489,7 @@ inline constexpr const wchar_t* ContentWidgetClass = L"ContentWidget";        //
 inline constexpr const wchar_t* SetContentFn = L"SetContent";                 // UContentWidget::SetContent(UWidget*)->UPanelSlot*
 inline constexpr const wchar_t* GetContentFn = L"GetContent";                 // UContentWidget::GetContent() -> UWidget*
 inline constexpr const wchar_t* WidgetIsHoveredFn = L"IsHovered";             // UWidget::IsHovered()->bool ReturnValue
+inline constexpr const wchar_t* WidgetHasMouseCaptureFn = L"HasMouseCapture"; // UWidget::HasMouseCapture()->bool ReturnValue
 inline constexpr const wchar_t* ButtonIsPressedFn = L"IsPressed";            // UButton::IsPressed()->bool ReturnValue
 inline constexpr const wchar_t* ClearChildrenFn = L"ClearChildren";           // UPanelWidget::ClearChildren() -- detach all children (objects survive); for the insert-at-top reorder
 
@@ -588,13 +588,6 @@ inline constexpr const wchar_t* MainPlayerForceWakeupFn = L"forceWakeup";
 // spaces.
 inline constexpr const wchar_t* MainPlayerAddPlayerDamageFn = L"Add Player Damage";
 
-// The damage body pulse: the puppet's skin exposes no drivable tint parameter, so the hurt flash
-// swaps the body mesh materials to an existing pak material and restores them. It must be a
-// skeletal-character material: a static-mesh or particle material has no GPUSkinVertexFactory
-// permutation and UE substitutes its default grey. inst_goregibs_organsSK is a gore skin material
-// and renders its bloody-red texture on the kerfur; swapped onto both visible body meshes
-// (Mesh@0x280 and mesh_playerVisible).
-inline constexpr const wchar_t* PlayerHurtFlashMaterialName = L"inst_goregibs_organsSK";
 inline constexpr const wchar_t* MaterialInstanceConstantClassName = L"MaterialInstanceConstant";
 
 // A fresh USpotLightComponent is spawned on the puppet through AddComponentByClass +
