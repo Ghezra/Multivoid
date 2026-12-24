@@ -13,11 +13,6 @@
 // and a gravity gun's microwave, a gray boar's drive and punch, a popcorn bag's pops): the host's
 // result crosses as its births, destroys and poses, and a copy of the client's own keeps its body.
 
-// The host asks of a press what the game's own body asks of its caller: a flip's asker holds a
-// spatula, a safe is locked and its typed code is the safe's `password` (a hack types none: the asker holds a hacksaw). An
-// armed grenade, lemonade or pipe bomb of the host's ends on the host alone: a client's copy counts down and is held one
-// step short until the host's destroy (a throw not yet answered ends untold). Ported from Ghezra/Multivoid's prop verb lane.
-
 #include "prop_act_kit.h"  // co-located private header
 
 #include "coop/config/config.h"
@@ -53,6 +48,11 @@
 #include <optional>
 #include <string>
 #include <unordered_set>
+
+// The host asks of a press what the game's own body asks of its caller: a flip's asker holds a
+// spatula, a safe is locked and its typed code is the safe's `password` (a hack types none: the asker holds a hacksaw). An
+// armed grenade, lemonade or pipe bomb of the host's ends on the host alone: a client's copy counts down and is held one
+// step short until the host's destroy (a throw not yet answered ends untold). Ported from Ghezra/Multivoid's prop verb lane.
 
 namespace coop::prop_act_touch {
 namespace {
