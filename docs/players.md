@@ -105,58 +105,56 @@ each peer's battery drained in turn).
 A carried trash clump is driven to the puppet's hand on
 the host each tick (`coop/player/puppet_carry_drive`); a held physics prop is on the props lane.
 
-The mirror is spawned from the class alone, so it showed the class's defaults: a held can opened and eaten
-from was full and shut to the others. The hand's owner reads its hand item's record through the item's own
-`getData` when its hold changes (the game's `updateHold`, watched at the script gate) or a held can's `init`
-runs, and sends it chunked (`HandRecord`) once its hand lane has announced the item, the hold transform left
-out: a client's to the host, which parks it as bytes (the newest per sender, within a 4 KB lane ceiling, a record
-that arrives while the hand state it follows is owed waits for it), decodes it once the sender's pacing token is
-taken, and refuses it, counted per reason and never stored or relayed, when it is keyless, not finite, past the
-lane's field bounds, or of a class the sender's applied hand does not hold (a class the sender held a moment ago
-is an honest race and dropped silently). Every class its `classes[]` names must resolve to a class in the host's
-class index: one the index has not drained yet waits under the index's window, one that resolves to none is
-refused (an order box's record names its items' classes, so no blanket refusal of `classes[]` stands: the five
-drill arms hold a can, whose record names none) `[?]`. The host stores its own copy and sends that on to every
-other world-ready peer, the host's to everyone, every hand's to a joiner (a send the joiner's link refused is owed
-to it); the host clears a
-record when the hand empties or changes class and sends an empty one, so the next item is not shown it. Each peer
-writes it into its mirror through the item's own `loadData`, the leaf state only (a client waits for a class the
-record names to load, inside the per-tick budget), and again when the mirror is made anew (`coop/player/hand_record_sync`) `[?]` (a state changed in the hand of another class, an
-extinguisher's charge, is not announced and shows the record of the hold). A prop's own `loadData` turns its physics back on,
-which also detaches it, so each write leaves the mirror held again (`hand_item::HoldCopy`, the one the mirror's spawn uses too) `[?]`.
-The two-peer drill is `coop/dev/hand_record_drill`
-(`hand_record_drill=can|hand|joiner|forge|hostile|keyless|oversize|bounds|nonfinite|box|display`, the host's one verdict, four
-red arms: `display`'s is `hand_display_redo_off`).
+The mirror is spawned from the class alone, so it showed the class's defaults: a held can opened and eaten from was
+full and shut to the others. The hand's owner reads its hand item's record through the item's own `getData` when its
+hold changes (the game's `updateHold`, watched at the script gate) or a held can's `init` runs, and sends it chunked
+(`HandRecord`) once its hand lane has announced the item, the hold transform left out: a client's to the host, which
+parks it as bytes (the newest per sender, within a 4 KB lane ceiling, a record that arrives while the hand state it
+follows is owed waits for it), decodes it once the sender's pacing token is taken, and refuses it, counted per reason
+and never stored or relayed, when it is keyless, not finite, past the lane's field bounds, or of a class the sender's
+applied hand does not hold (a class the sender held a moment ago is an honest race and dropped silently). Every class
+its `classes[]` names must resolve to a class in the host's class index: one the index has not drained yet waits under
+the index's window, one that resolves to none is refused (an order box's record names its items' classes, so no
+blanket refusal of `classes[]` stands: the five drill arms hold a can, whose record names none) `[?]`. The host stores
+its own copy and sends that on to every other world-ready peer, the host's to everyone, every hand's to a joiner (a
+send the joiner's link refused is owed to it); the host clears a record when the hand empties or changes class and
+sends an empty one, so the next item is not shown it. Each peer writes it into its mirror through the item's own
+`loadData`, the leaf state only (a client waits for a class the record names to load, inside the per-tick budget), and
+again when the mirror is made anew (`coop/player/hand_record_sync`) `[?]` (a state changed in the hand of another
+class, an extinguisher's charge, is not announced and shows the record of the hold). A prop's own `loadData` turns its
+physics back on, which also detaches it, so each write leaves the mirror held again (`hand_item::HoldCopy`, the one
+the mirror's spawn uses too) `[?]`. The two-peer drill is `coop/dev/hand_record_drill`
+(`hand_record_drill=can|hand|joiner|forge|hostile|keyless|oversize|bounds|nonfinite|box|display`, the host's one
+verdict, four red arms: `display`'s is `hand_display_redo_off`).
 
 A fire extinguisher (`prop_fireExt_C`) sprays from the hand: its `fire`, the hand's LMB press and release, turns its
 spray effect and sound on, and its tick aims the spray along that machine's camera, drains the charge and casts the
 game's `extinguishRay`, which puts out what it touches. Hit hard or burnt in the world, its `shoot` sends it thrusting
 with its own foam and rays until the charge is gone. Each ran on the one machine, so the other players saw no foam.
 Every peer now shows it: a player's spray goes to the host (`FireExtIntent`), which spends one of the sender's spray
-tokens, checks the sender's hand holds an extinguisher, shows the spray on its mirror of that hand and tells every peer
-(`FireExtState`), each showing it on its mirror of that hand. Every peer casts the game's extinguishing ray from its
-mirror of the sprayer's hand, from the puppet's synced eye along its synced aim, each frame the spray is on, and the
-sprayer's own tick casts its own, so the fire in a peer's own world goes out when that peer's ray reaches it. Each peer
-rolls its own scatter and aims along the puppet's interpolated aim, a frame or more behind the sprayer's camera, so a
-fire at the edge of the reach can go out on one machine and burn on another. That is transitional: fire runs on every
-peer separately until fire itself is synced, and a peer's own ray is the only way its fire goes out; once fire is the
-host's, the host's ray becomes the only one. A hand's let-go and this player's own hold change end the spray as events,
-and the host's count of a client's charge starts afresh with each new hold. The runaway thrust is the host's: a client's
-copy never runs its `shoot` (a client's own held extinguisher is refused too, and its damage reaches nobody), and a
-client's damage to a world copy asks the host (`FireExtIntent` op 3), which judges the sender's ask budget, its reach
-and the copy and runs the game's own verb on its copy. The host says each thrust and its charge to every peer
-(`FireExtState` op 0), when it begins, twice a second while it runs and when it ends, and a client's copy shows the
-thrust's foam and sound (`coop/props/fireext_sync`, `coop/props/fireext_thrust_sync`)
-`[V]` (`coop/dev/fireext_drill`'s spray, spray_join and runaway arms each PASS on the rig and each
-red arm FAILs). A joiner is told, at its ready edge, every spray under way (the host's own, read off
-its hand, and each client's) and every extinguisher that thrusts or has lost charge; a client's ask in
-flight is a one-shot and is not replayed. A thrust is shown, not re-cast: a client's copy casts none
-of the thrust's rays, and a thrust of an extinguisher in the host's own hand is shown to nobody, until
-fire itself is synced and a held prop's thrust has a lane. The charge in a client's hand is the host's count: the spray's
-start and end carry the hand's charge, the host drains its own count at the game's rate while it runs,
-never above the hand's word, and sends it twice a second and at the end, so the hand, every mirror of
-it and a drop carry it `[V]` (`VOTVCOOP_ITEM_TRIP_ITEM=ext` of the item trip probe: six seconds' spray
-read 0.900 in the hand, on the host and on both copies after the drop, either player spraying).
+tokens, checks the sender's hand holds an extinguisher, shows the spray on its mirror of that hand and tells every
+peer (`FireExtState`), each showing it on its mirror of that hand. Every peer casts the game's extinguishing ray from
+its mirror of the sprayer's hand, from the puppet's synced eye along its synced aim, each frame the spray is on, and
+the sprayer's own tick casts its own, so the fire in a peer's own world goes out when that peer's ray reaches it. Each
+peer rolls its own scatter and aims along the puppet's interpolated aim, a frame or more behind the sprayer's camera,
+so a fire at the edge of the reach can go out on one machine and burn on another. That is transitional: fire runs on
+every peer separately until fire itself is synced, and a peer's own ray is the only way its fire goes out; once fire
+is the host's, the host's ray becomes the only one. A hand's let-go and this player's own hold change end the spray as
+events, and the host's count of a client's charge starts afresh with each new hold. The runaway thrust is the host's:
+a client's copy never runs its `shoot` (a client's own held extinguisher is refused too, and its damage reaches
+nobody), and a client's damage to a world copy asks the host (`FireExtIntent` op 3), which judges the sender's ask
+budget, its reach and the copy and runs the game's own verb on its copy. The host says each thrust and its charge to
+every peer (`FireExtState` op 0), when it begins, twice a second while it runs and when it ends, and a client's copy
+shows the thrust's foam and sound (`coop/props/fireext_sync`, `coop/props/fireext_thrust_sync`) `[V]`
+(`coop/dev/fireext_drill`'s spray, spray_join and runaway arms each PASS on the rig and each red arm FAILs). A joiner
+is told, at its ready edge, every spray under way (the host's own, read off its hand, and each client's) and every
+extinguisher that thrusts or has lost charge; a client's ask in flight is a one-shot and is not replayed. A thrust is
+shown, not re-cast: a client's copy casts none of the thrust's rays, and a thrust of an extinguisher in the host's own
+hand is shown to nobody, until fire itself is synced and a held prop's thrust has a lane. The charge in a client's
+hand is the host's count: the spray's start and end carry the hand's charge, the host drains its own count at the
+game's rate while it runs, never above the hand's word, and sends it twice a second and at the end, so the hand, every
+mirror of it and a drop carry it `[V]` (`VOTVCOOP_ITEM_TRIP_ITEM=ext` of the item trip probe: six seconds' spray read
+0.900 in the hand, on the host and on both copies after the drop, either player spraying).
 
 ### Name, colour and nameplate
 
@@ -188,21 +186,19 @@ surface (plate, chat, the Players page) reads from one store (`coop/player/nick_
 
 ### Skins
 
-A body, whatever its skin, does not block the game's sound occlusion channel: it muffles no sound, the wearer's own or another's.
-Every player carries a body-skin name, kept in the ini, announced in the Join and on change, and
-applied through one path to both body slots of a pawn (`coop/player/client_model`). A skin is a
-cooked skeletal mesh on the game's own anthro skeleton, so the animation Blueprint drives any
-skin unchanged; only the mesh and one texture parameter swap. Three sources
-(`coop/player/skin_registry`): the stock body; the game's own kerfur-robot bodies, loaded by
-asset path, with the variant's effect rig rebuilt on the player body, the face screen, the glow
-and the particles (`coop/player/skin_effects`); and converter paks under the game's mod pak
-folder, where a single-skin pak's file stem is the skin's name. The starter bundle carries four
-scientists, and a new identity rolls one of them at random. The local first-person body wears the
-same skin as the puppet and is re-applied across pawn generations (`coop/player/local_body`).
-A peer without a pak sees the stock body, by design; nothing is downloaded from another peer.
-The Settings > Multiplayer: Profile section lists the skins with a picture of each, shot from a live mannequin
-(`coop/player/skin_preview`, `ui/skin_thumbs`). Making a skin from a GoldSrc model, without the editor, is
-a converter that needs no editor; the starter bundle is `assets/paks/README.md`.
+A body, whatever its skin, does not block the game's sound occlusion channel: it muffles no sound, the wearer's own or
+another's. Every player carries a body-skin name, kept in the ini, announced in the Join and on change, and applied
+through one path to both body slots of a pawn (`coop/player/client_model`). A skin is a cooked skeletal mesh on the
+game's own anthro skeleton, so the animation Blueprint drives any skin unchanged; only the mesh and one texture
+parameter swap. Three sources (`coop/player/skin_registry`): the stock body; the game's own kerfur-robot bodies,
+loaded by asset path, with the variant's effect rig rebuilt on the player body, the face screen, the glow and the
+particles (`coop/player/skin_effects`); and converter paks under the game's mod pak folder, where a single-skin pak's
+file stem is the skin's name. The starter bundle carries four scientists, and a new identity rolls one of them at
+random. The local first-person body wears the same skin as the puppet and is re-applied across pawn generations
+(`coop/player/local_body`). A peer without a pak sees the stock body, by design; nothing is downloaded from another
+peer. The Settings > Multiplayer: Profile section lists the skins with a picture of each, shot from a live mannequin
+(`coop/player/skin_preview`, `ui/skin_thumbs`). Making a skin from a GoldSrc model, without the editor, is a converter
+that needs no editor; the starter bundle is `assets/paks/README.md`.
 
 The Profile section offers Maid on four Kerfur-O bodies and Gamer. The ini stores the base with optional `:maid` and migrates `kerfur_maid` to `kerfur_omega_nc:maid`. Live Gamer bodies share a 256 x 256 glow target at about 30 Hz. `[RD]`
 Join, RosterRow and SkinChange carry an outfit byte after the skin (0 none, 1 Maid). The dress follows the visible mesh, switches to the simulated mesh during falls, and takes the hurt flash. `[V]`

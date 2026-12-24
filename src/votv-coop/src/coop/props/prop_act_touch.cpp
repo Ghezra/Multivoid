@@ -1,6 +1,6 @@
 // coop/props/prop_act_touch.cpp -- the Touch family (family 30 of prop_act's registry): a client's press on a prop of no state family,
 // run by the host; and the bodies of the host's alone that a client's copy never runs.
-//
+
 // 0.9.0n. A spatula's right use adds (0, 0, 300) cm/s and a spin of its player's facing times 300 deg/s to what its trace hits; a
 // spooky pumpkin's take (action 4) counts it on the gamemode's Halloween master and ends it; a food's `slice` (the kitchen knife's
 // left use) spawns its pieces and destroys it; a safe cracked or hacked unlocks and `opened` spawns its loot. Each ran on the
@@ -11,8 +11,9 @@
 // A client's swing at a Tio is the hit lane's (coop/player/hit_intent), not asked here. A client's
 // copy of a shared prop also runs none of the host's bodies below (a dirty jar's wash by either water entry, a soft physgun's tick and charge, an IGP's
 // and a gravity gun's microwave, a gray boar's drive and punch, a popcorn bag's pops): the host's
-// result crosses as its births,
-// destroys and poses, and a copy of the client's own keeps its body. The host asks of a press what the game's own body asks of its caller: a flip's asker holds a
+// result crosses as its births, destroys and poses, and a copy of the client's own keeps its body.
+
+// The host asks of a press what the game's own body asks of its caller: a flip's asker holds a
 // spatula, a safe is locked and its typed code is the safe's `password` (a hack types none: the asker holds a hacksaw). An
 // armed grenade, lemonade or pipe bomb of the host's ends on the host alone: a client's copy counts down and is held one
 // step short until the host's destroy (a throw not yet answered ends untold). Ported from Ghezra/Multivoid's prop verb lane.

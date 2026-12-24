@@ -11,43 +11,41 @@ task. The rule under all of it: shared-world randomness is rolled once, on the h
 
 ### The clock and the sky
 
-The game's clock lives on one actor, the day-night cycle, and the sun is a pure function of it. The
-host streams its clock -- the within-day time, the absolute time and the day number. On a client,
-right before each tick of its world's cycle (the menu scene's own cycle is left alone), the lane
-holds the cycle's rate at zero and writes the host's last sample in, a newly arrived one or else
-the last one again, so the client's clock advances only with the host's and neither its own advance
-nor a write on the client (its cheat menu's day buttons, which do nothing there) reaches a
-midnight: the midnight's shared outputs (the dish hash codes, the daily task, the Bad Sun roll, the
-results mail) are the host's, and the host's midnight reaches a client as one sample carrying the
-next day number `[V]` (`coop/world/time_sync`). At that sample a client performs its own share of
-the rollover, the part each machine keeps for its own player: its profile's days lived, its count
-of midnights since its world loaded (the insomniac achievement at seven), the day's music flags set
-again, and game mode 0's day-number achievements `[RD]` (`coop/world/day_edge`). Its hour pulses
-still run, so the game's automatic 6 am drone order is latched on a client: its slot can load the
-flag open from the save, and the midnight that re-opens it daily is the host's alone; the weather
-births and the event walk are held too (below), and the sky eye is the host's (a client's own noon
-roll is refused) `[V]`, and so are the jellyfish (a client's own 18:00 spawn is refused) `[V]` and
-the red sky (a client's own toggle is refused, its start and its end alike: `[V]` on a reflected
-call, the noon's own route `[RD]` by the gate's every-route design), the flesh rain is the host's
-roll and rains on every player (`coop/world/flesh_rain_sync`), and a Christmas tree's midnight gifts are the host's, once a
-night: a client's are asked of the host (`AnomalyAsk` op 4, `coop/creatures/nisse_sync`) `[V]`. Game mode 5 resets the time
-of day every second on every machine; a client refuses its own copy of that loop at the loop's
-once-a-second resume, after the one pass its begin-play runs, which the clock takes back `[V]`, and
-the mode's other flows run on: its needs restore `[V]`, its ambience, insomniac and eyer, each player's own `[RD]`, while
-its Furfur and hourly garbage clumps are the host's, a client's own ended at their births (`coop/creatures/npc_world_enum`;
-the Furfur `[V]`, the clumps `[RD]`) (measured on a master spawned in a joined world; one a mode-5 world loads with is `[RD]`). A sample is sent
-each time the host's clock has moved half a game minute, and at least twice a second: every 500 ms
-at the normal speed, where a game minute holds about six, so a client's own minute and hour pulses,
-its sun, sounds, decals and weekday, follow the host's minute for minute `[RD]`; in the shared
-sleep (on [players.md](players.md)) one comes about every 80 ms `[RD]`, and a frame longer than
-that on either peer can merge two and skip a minute's pulse `[RD]` -- one night gave 44 of 45
-`[V]`. The star dome's random orientation, the save-derived moon phase and the sky eye stream from
-the host once a second (`coop/world/sky_sync`) `[V]`. So does the earth teleport's black hole: the event's `tp` hides the
-day sky and shows the black hole 20 s in and turns them back 86 s later, unless a game rule keeps the black hole. A
-client refuses its own `tp`, takes the host's flip through the sky's own `skyVisibility` and the black hole's light,
-and reads the emails from the host's feed; its two 2D sounds are carried as EventCue ids 100 and 101 (`coop/world/world_sound_sync`). A joiner gets the flip with the sky
-(`harness/autotest/autotest_sky_tp.cpp`, `sky_tp_drill`) `[?]`: the client's sky flips and turns back with the host's, and a
-client that joins mid-flip gets the black hole at its join (the drill's first rig run is pending).
+The game's clock lives on one actor, the day-night cycle, and the sun is a pure function of it. The host streams its
+clock -- the within-day time, the absolute time and the day number. On a client, right before each tick of its world's
+cycle (the menu scene's own cycle is left alone), the lane holds the cycle's rate at zero and writes the host's last
+sample in, a newly arrived one or else the last one again, so the client's clock advances only with the host's and
+neither its own advance nor a write on the client (its cheat menu's day buttons, which do nothing there) reaches a
+midnight: the midnight's shared outputs (the dish hash codes, the daily task, the Bad Sun roll, the results mail) are
+the host's, and the host's midnight reaches a client as one sample carrying the next day number `[V]`
+(`coop/world/time_sync`). At that sample a client performs its own share of the rollover, the part each machine keeps
+for its own player: its profile's days lived, its count of midnights since its world loaded (the insomniac achievement
+at seven), the day's music flags set again, and game mode 0's day-number achievements `[RD]` (`coop/world/day_edge`).
+Its hour pulses still run, so the game's automatic 6 am drone order is latched on a client: its slot can load the flag
+open from the save, and the midnight that re-opens it daily is the host's alone; the weather births and the event walk
+are held too (below), and the sky eye is the host's (a client's own noon roll is refused) `[V]`, and so are the
+jellyfish (a client's own 18:00 spawn is refused) `[V]` and the red sky (a client's own toggle is refused, its start
+and its end alike: `[V]` on a reflected call, the noon's own route `[RD]` by the gate's every-route design), the flesh
+rain is the host's roll and rains on every player (`coop/world/flesh_rain_sync`), and a Christmas tree's midnight
+gifts are the host's, once a night: a client's are asked of the host (`AnomalyAsk` op 4, `coop/creatures/nisse_sync`)
+`[V]`. Game mode 5 resets the time of day every second on every machine; a client refuses its own copy of that loop at
+the loop's once-a-second resume, after the one pass its begin-play runs, which the clock takes back `[V]`, and the
+mode's other flows run on: its needs restore `[V]`, its ambience, insomniac and eyer, each player's own `[RD]`, while
+its Furfur and hourly garbage clumps are the host's, a client's own ended at their births
+(`coop/creatures/npc_world_enum`; the Furfur `[V]`, the clumps `[RD]`) (measured on a master spawned in a joined
+world; one a mode-5 world loads with is `[RD]`). A sample is sent each time the host's clock has moved half a game
+minute, and at least twice a second: every 500 ms at the normal speed, where a game minute holds about six, so a
+client's own minute and hour pulses, its sun, sounds, decals and weekday, follow the host's minute for minute `[RD]`;
+in the shared sleep (on [players.md](players.md)) one comes about every 80 ms `[RD]`, and a frame longer than that on
+either peer can merge two and skip a minute's pulse `[RD]` -- one night gave 44 of 45 `[V]`. The star dome's random
+orientation, the save-derived moon phase and the sky eye stream from the host once a second (`coop/world/sky_sync`)
+`[V]`. So does the earth teleport's black hole: the event's `tp` hides the day sky and shows the black hole 20 s in
+and turns them back 86 s later, unless a game rule keeps the black hole. A client refuses its own `tp`, takes the
+host's flip through the sky's own `skyVisibility` and the black hole's light, and reads the emails from the host's
+feed; its two 2D sounds are carried as EventCue ids 100 and 101 (`coop/world/world_sound_sync`). A joiner gets the
+flip with the sky (`harness/autotest/autotest_sky_tp.cpp`, `sky_tp_drill`) `[?]`: the client's sky flips and turns
+back with the host's, and a client that joins mid-flip gets the black hole at its join (the drill's first rig run is
+pending).
 
 ### Weather
 
@@ -110,16 +108,15 @@ date logic and says so once. `[?]` the rig's drill (`coop/dev/holiday_drill`: jo
 
 ### Who rolls
 
-A connected client ticks no shared-world spawner and rolls no shared-world spawn
-(`coop/world/spawn_authority`), by one table of the bodies a client must not run, a spawner's
-tick or its entry function, each refused at the script gate by a watch on its class and function
-names while a client session runs. Shared-world content then arrives only from the host
-through the character, world-actor and prop mirrors. A spawner anchored to the player's camera
-(the pinecone drops) is the exception: each peer rolls its own; the host's drops reach the
-others as keyed props, and a client's stay its own. The remaining randomness is closed shape by shape:
-a mirror where the host owns the roll and the state, an intent where a client's action makes
-the host roll (a shop delivery time, a signal catch, a device claim), and a shared seed where
-the game already uses a seeded stream. Cosmetic-local randomness (view bob, flicker, exhaust) is left alone.
+A connected client ticks no shared-world spawner and rolls no shared-world spawn (`coop/world/spawn_authority`), by
+one table of the bodies a client must not run, a spawner's tick or its entry function, each refused at the script gate
+by a watch on its class and function names while a client session runs. Shared-world content then arrives only from
+the host through the character, world-actor and prop mirrors. A spawner anchored to the player's camera (the pinecone
+drops) is the exception: each peer rolls its own; the host's drops reach the others as keyed props, and a client's
+stay its own. The remaining randomness is closed shape by shape: a mirror where the host owns the roll and the state,
+an intent where a client's action makes the host roll (a shop delivery time, a signal catch, a device claim), and a
+shared seed where the game already uses a seeded stream. Cosmetic-local randomness (view bob, flicker, exhaust)  is
+left alone.
 
 The gamemode's night roll is the host's. It is a one-shot timer, re-armed every two to five minutes, that in a
 night from the fourth day rolls a three-percent chance of a visitor: a Geom Octa four times in ten, else a night
@@ -129,29 +126,26 @@ a mirror `[V]` (`octa_drill` births). The Octa's attack on a player is relayed f
 
 ### Story and scheduled events
 
-The scheduler is the save's own time step: it walks the event table and runs each due row
-through the eventer, all inside Blueprints. The host sees each fire at the verbs: script-body
-watches on the eventer's `runEvent` and `runSpecialEvent` broadcast every call whose body completed --
-a scheduled row's, a dev-menu fire's, the game's own menus', and, for the prank roll, the case
-`summonArirPrank` actually picked, one broadcast per occurrence (`coop/world/event_fire_sync`).
-The client keeps its own copy of the walkable event list empty, a one-integer write held right
-before each tick of the clock's cycle, which the game rebuilds unconditionally at every world
-load, so its scheduler fires nothing as the host's clock moves it. What a client does with a
-received fire is a per-row policy kept in the code: rows whose outputs already ride a lane
-(props, creatures, the ATV, sleep, the wisps, the cues, the devices) are not replayed, because
-replaying them would deliver the effect twice; the level flips, story flags and cosmetic sounds
-no lane carries are replayed through the same native verb. A prank's rolled case arrives as its
-own `runSpecialEvent` fire and meets the same policy: a graffiti decal, a scare box's arm or the
-a scare box's arm are replayed, the outcome the host rolled (the alien sounds' noisers are the host's, below);
-a case whose output rides a lane or stays on the host is not. A client runs no eventer verb of its own: the game's event and cheat menus are refused there,
-and the one eventer call it runs is the replay's own. A replay is skipped when the client's own
-passed list already carries the row, unless the host says the event is in flight; one whose world
-or eventer is not up yet waits and is retried each second. A special fired before a peer joins is
-not replayed to it: a scare box armed earlier stays unarmed on the joiner, and a decal it spawned
-reaches the joiner only if a lane carries it. The Tools window's Events tab runs an event through the same host path, so a
-forced event broadcasts like a scheduled one. It refuses running clients, including a join in
-progress, and a queued trigger is bound to the submitting session's start serial and world
-generation, so restarting the same session object cannot carry an old request into the next run.
+The scheduler is the save's own time step: it walks the event table and runs each due row through the eventer, all
+inside Blueprints. The host sees each fire at the verbs: script-body watches on the eventer's `runEvent` and
+`runSpecialEvent` broadcast every call whose body completed -- a scheduled row's, a dev-menu fire's, the game's own
+menus', and, for the prank roll, the case `summonArirPrank` actually picked, one broadcast per occurrence
+(`coop/world/event_fire_sync`). The client keeps its own copy of the walkable event list empty, a one-integer write
+held right before each tick of the clock's cycle, which the game rebuilds unconditionally at every world load, so its
+scheduler fires nothing as the host's clock moves it. What a client does with a received fire is a per-row policy kept
+in the code: rows whose outputs already ride a lane (props, creatures, the ATV, sleep, the wisps, the cues, the
+devices) are not replayed, because replaying them would deliver the effect twice; the level flips, story flags and
+cosmetic sounds no lane carries are replayed through the same native verb. A prank's rolled case arrives as its own
+`runSpecialEvent` fire and meets the same policy: a graffiti decal, a scare box's arm or the a scare box's arm are
+replayed, the outcome the host rolled (the alien sounds' noisers are the host's, below); a case whose output rides a
+lane or stays on the host is not. A client runs no eventer verb of its own: the game's event and cheat menus are
+refused there, and the one eventer call it runs is the replay's own. A replay is skipped when the client's own passed
+list already carries the row, unless the host says the event is in flight; one whose world or eventer is not up yet
+waits and is retried each second. A special fired before a peer joins is not replayed to it: a scare box armed earlier
+stays unarmed on the joiner, and a decal it spawned reaches the joiner only if a lane carries it. The Tools window's
+Events tab runs an event through the same host path, so a forced event broadcasts like a scheduled one. It refuses
+running clients, including a join in progress, and a queued trigger is bound to the submitting session's start serial
+and world generation, so restarting the same session object cannot carry an old request into the next run.
 
 The game keeps a registry of in-flight events: a reference count and the live event actors,
 maintained by the actors themselves. The host sees each event begin and end at `lib_C::setEvent`
