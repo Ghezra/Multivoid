@@ -56,12 +56,6 @@ void OnReliable(const coop::net::AtvStatePayload& payload, uint8_t senderPeerSlo
 // rider's module (atv_passenger.h) instead, so a rider's copy never becomes a syncer. Called from event_feed.
 void OnAnswer(const coop::net::AtvAnswerPayload& payload);
 
-// This machine's own passenger sit (`sit`) or leave on `actor`. The host's table judges the host's own at once
-// (Granted or Refused); a client sends AtvSeat for the passenger spot (Sent), whose answer reaches
-// coop::atv_passenger::OnAnswer. Failed when the ATV is not indexed or the send did not go. Game thread.
-enum class PassengerAsk : uint8_t { Granted, Refused, Sent, Failed };
-PassengerAsk AskPassenger(void* actor, bool sit);
-
 // Receiver entry (CLIENT-only): an AtvSpawn arrived. The host announces an ATV of its world under
 // its game Key. A key that cannot name an ATV is dropped. The ATV this world already holds under the
 // Key -- a row of the index, else the game's own key map (the save's copy) -- is adopted and nothing

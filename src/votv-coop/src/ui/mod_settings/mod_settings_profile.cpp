@@ -73,7 +73,7 @@ std::wstring Wide(const std::string& s) { return std::wstring(s.begin(), s.end()
 
 // A skin's label: its name with the underscores as spaces and the first letter in capitals.
 std::wstring LabelOf(const std::string& name) {
-    std::wstring w = Wide(name);
+    std::wstring w = coop::text::FromUtf8Lossy(coop::skins::ShownAppearance(name, l10n::T("maid")).c_str());
     for (wchar_t& c : w)
         if (c == L'_') c = L' ';
     if (!w.empty()) w[0] = static_cast<wchar_t>(std::towupper(w[0]));
@@ -263,7 +263,7 @@ std::string SkinRead() {
 }
 
 bool SkinWrite(const std::string& token) {
-    if (!coop::skins::IsValidSkinName(token)) return false;
+    if (!coop::skins::IsValidAppearance(token)) return false;
     if (g_skipSkinWrite) return true;
     ++g_skinWrites;
     coop::local_body::RequestSkin(token);

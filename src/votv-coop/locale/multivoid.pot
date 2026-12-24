@@ -4514,7 +4514,7 @@ msgstr ""
 msgid "loss %d%%"
 msgstr ""
 
-#: src/coop/session/player_handshake_prefs.cpp
+#: src/coop/session/player_handshake_prefs.cpp src/ui/mod_settings/mod_settings_profile.cpp
 msgid "maid"
 msgstr ""
 

@@ -42,11 +42,6 @@ void OnTakeover(const coop::net::AtvTakeoverPayload& p, uint8_t slot);
 // may cheat; it is its own authority). True when the table granted it. Called from atv_sync's Tick.
 bool JudgeLocal(coop::atv_sync::AtvEntry& e, AtvRequest req);
 
-// HOST: the host's own player's passenger sit (`sit`) or leave on `e`, judged by the table's tests only: a sit is
-// refused by `already_seated`, `occupied` and `no_driver`, a leave when the host is not the passenger. True when the
-// table took it. Called from atv_passenger's Tick.
-bool JudgeLocalPassenger(coop::atv_sync::AtvEntry& e, bool sit);
-
 // HOST: whether `slot` is the syncer a hand-back just replaced, inside the window its late block is still honest: a
 // round trip and two sends of it. AdmitBlock counts such a block `late_syncer` and the explosion request's judge
 // admits the death report of that syncer; one window for both.

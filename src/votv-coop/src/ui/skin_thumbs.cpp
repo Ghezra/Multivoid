@@ -91,7 +91,10 @@ std::wstring PathFor(const std::wstring& dir, const std::string& name) {
     wchar_t tail[48];
     std::swprintf(tail, sizeof(tail) / sizeof(tail[0]), L".v%d.%016llx.png", kBakeVersion,
                   static_cast<unsigned long long>(coop::skins::PakStamp(name)));
-    return (fs::path(dir) / (std::wstring(name.begin(), name.end()) + tail)).wstring();   // a skin name is [A-Za-z0-9_-]
+    std::wstring file(name.begin(), name.end());   // a skin name is [A-Za-z0-9_-]
+    for (wchar_t& c : file)
+        if (c == L':') c = L'+';   // an outfit's mark, which no file name may hold
+    return (fs::path(dir) / (file + tail)).wstring();
 }
 
 bool FileHasBytes(const std::wstring& path) {
@@ -184,7 +187,7 @@ void Request(const std::vector<std::string>& names) {
     if (dir.empty()) return;
     bool dirMade = false;
     for (const std::string& name : names) {
-        if (!coop::skins::IsValidSkinName(name)) continue;
+        if (!coop::skins::IsValidAppearance(name)) continue;
         const std::wstring path = PathFor(dir, name);
         Entry* e = Find(name);
         if (e && e->path == path) continue;   // a skin already known under this stamp: no file is touched

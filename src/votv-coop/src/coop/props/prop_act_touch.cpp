@@ -6,7 +6,9 @@
 // left use) spawns its pieces and destroys it; a safe cracked or hacked unlocks and `opened` spawns its loot. Each ran on the
 // machine that did it: the flip moved one copy the host's drive put back, the pieces and the loot stood there alone. Now a client's
 // press is cancelled and asked (Apply::HostRun): the host runs it on its copy for the asker's body, inside its feedback scope, and
-// what it makes is its birth. A client's swing at a Tio is the hit lane's (coop/player/hit_intent), not asked here. A client's
+// what it makes is its birth.
+
+// A client's swing at a Tio is the hit lane's (coop/player/hit_intent), not asked here. A client's
 // copy of a shared prop also runs none of the host's bodies below (a dirty jar's wash by either water entry, a soft physgun's tick and charge, an IGP's
 // and a gravity gun's microwave, a gray boar's drive and punch, a popcorn bag's pops): the host's
 // result crosses as its births,

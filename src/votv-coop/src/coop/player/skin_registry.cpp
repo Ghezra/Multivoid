@@ -237,7 +237,10 @@ const std::vector<SkinEntry>& Entries(bool rescan) {
 
     // Builtin kerfur skins: always offered (game assets, no pak).
     std::error_code ec;
-    for (const auto& b : kBuiltinSkins) g_entries.push_back({b.name});
+    for (const auto& b : kBuiltinSkins) {
+        g_entries.push_back({b.name});
+        if (SupportsOutfit(b.name)) g_entries.push_back({Appearance(b.name, Outfit::Maid)});
+    }
 
     if (dirs.empty()) {
         UE_LOGW("skin_registry: no LogicMods pak subdirectory found -- dr_kel + builtins only");
@@ -331,7 +334,7 @@ void ResolvePending(int budget) {
         // The stock body, because reaching here means no starter pak is installed. The retired
         // kDefaultSkinName was itself a pak skin, so naming it here handed a fresh identity a skin
         // that by construction could not resolve either. dr_kel needs no pak.
-        if (name.empty() || name == kNativeSkinName || BuiltinSkinPath(name)) {
+        if (name.empty() || name == kNativeSkinName || BuiltinSkinPath(BaseSkin(name))) {
             g_verdicts[std::move(name)] = Usable::Yes;
             continue;   // deliberately NOT charged against `budget`
         }
