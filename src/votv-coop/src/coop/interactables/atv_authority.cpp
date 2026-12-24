@@ -123,7 +123,6 @@ coop::net::AtvAnswerPayload Verdict(uint8_t slot, const coop::net::WireKey& key,
     a.admitted = why == AtvRefusal::Admitted ? 1 : 0;
     a.occupantSlot = e ? e->seatOccupant : kNoSeat;
     a.syncerSlot = e ? e->seatSyncer : uint8_t{0};
-    a.passengerSlot = e ? e->seatPassenger : kNoSeat;
     a.reason = static_cast<uint8_t>(why);
     a.passengerSeat = passengerSeat;
     if (why == AtvRefusal::Admitted) ++g_counters.admitted; else Count(slot, why);
@@ -348,17 +347,6 @@ bool JudgeLocal(AtvEntry& e, AtvRequest req) {
     return false;
 }
 
-bool JudgeLocalPassenger(AtvEntry& e, bool sit) {
-    if (!sit) {
-        if (e.seatPassenger != 0) return false;
-        coop::atv_seat_table::SetPassenger(e, kNoSeat, "host passenger leave");
-        return true;
-    }
-    if (PassengerTests(e, 0) != AtvRefusal::Admitted) return false;
-    coop::atv_seat_table::SetPassenger(e, 0, "host passenger sit");
-    return true;
-}
-
 bool IsLateSyncer(const AtvEntry& e, uint8_t slot, uint64_t nowMs) {
     coop::net::Session* s = coop::atv_sync::LaneSession();
     const int rtt = s ? s->rttMsForSlot(slot) : -1;
@@ -481,7 +469,6 @@ void ClearTable(AtvEntry& e) {
     e.blownBy = 0xFF;
     e.haveSyncerHealth = false;
     coop::atv_seat_table::SetSeat(e, kNoSeat, 0, "table cleared", /*forgetHorn*/true);
-    coop::atv_seat_table::SetPassenger(e, kNoSeat, "table cleared");
     e.stampDue = true;
 }
 

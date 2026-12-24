@@ -1263,12 +1263,6 @@ msgstr "[[Hide Join a game in the main menu]]"
 msgid "Hide the thanks list in the main menu"
 msgstr "[[Hide the thanks list in the main menu]]"
 
-msgid "Hold this key to be heard only by players close to you."
-msgstr "[[Hold this key to be heard only by players close to you.]]"
-
-msgid "Hold this key to talk to every player at once, at any distance, over static."
-msgstr "[[Hold this key to talk to every player at once, at any distance, over static.]]"
-
 msgid "Holidays"
 msgstr "[[Holidays]]"
 
@@ -1316,9 +1310,6 @@ msgstr "[[I am stuck]]"
 
 msgid "In Open mic, how loud you must be to be heard. Set it just above the noise in your room."
 msgstr "[[In Open mic, how loud you must be to be heard. Set it just above the noise in your room.]]"
-
-msgid "In Push to talk, hold this key to be heard. Keys the game or Multivoid already uses are not listed."
-msgstr "[[In Push to talk, hold this key to be heard. Keys the game or Multivoid already uses are not listed.]]"
 
 msgid "In front of me"
 msgstr "[[In front of me]]"
@@ -1510,9 +1501,6 @@ msgstr "[[Mute for everyone]]"
 
 msgid "Mute for me"
 msgstr "[[Mute for me]]"
-
-msgid "Mute key"
-msgstr "[[Mute key]]"
 
 msgid "Mute microphone"
 msgstr "[[Mute microphone]]"
@@ -1901,9 +1889,6 @@ msgstr "[[Port to open:]]"
 msgid "Press a key, Esc cancels"
 msgstr "[[Press a key, Esc cancels]]"
 
-msgid "Press this key to mute or unmute your microphone."
-msgstr "[[Press this key to mute or unmute your microphone.]]"
-
 msgid "Preview (enlarged)"
 msgstr "[[Preview (enlarged)]]"
 
@@ -1924,9 +1909,6 @@ msgstr "[[Push to talk: players near you hear you while you hold the key. The ra
 
 msgid "Radio interference: nobody hears your radio."
 msgstr "[[Radio interference: nobody hears your radio.]]"
-
-msgid "Radio key"
-msgstr "[[Radio key]]"
 
 msgid "Radio push to talk"
 msgstr "[[Radio push to talk]]"
@@ -2287,9 +2269,6 @@ msgstr "[[Takes our line off the main menu. Untick it to join a game. Hosting fr
 
 msgid "Takes the list of people behind Multivoid off the main menu."
 msgstr "[[Takes the list of people behind Multivoid off the main menu.]]"
-
-msgid "Talk key"
-msgstr "[[Talk key]]"
 
 msgid "Talk mode"
 msgstr "[[Talk mode]]"
@@ -3147,9 +3126,6 @@ msgstr "[[While you are connected to other players: your ping and how much data 
 
 msgid "Whisper"
 msgstr "[[Whisper]]"
-
-msgid "Whisper key"
-msgstr "[[Whisper key]]"
 
 msgid "White"
 msgstr "[[White]]"

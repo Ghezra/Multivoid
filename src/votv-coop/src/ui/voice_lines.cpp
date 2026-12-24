@@ -48,14 +48,14 @@ constexpr float kMarginUnits = 10.f;    // from the left edge, Slate units
 constexpr float kBottomUnits = 150.f;   // from the bottom: the game's lower left box (ui_UI's HorizontalBox_105) is 140 high
 constexpr uint8_t kCollapsed = 1, kHitTestInvisible = 3;   // ESlateVisibility
 constexpr int kMaxRows = coop::players::kMaxPeers;         // every other player on the radio, and the own line
-static_assert(kMaxRows <= 32, "Key::radio holds a bit per slot");
+static_assert(kMaxRows <= 64, "Key::radio holds a bit per slot");
 
 // The player's own line, none while there is nothing to say about his voice.
 enum class Own : uint8_t { None, Muted, NoMic, ServerMuted, Whisper, Radio, Talk };
 
 // What a look reduces the voice to. The screen is written only when it changes.
 struct Key {
-    uint32_t radio = 0;      // the other players heard over the radio, a bit per slot
+    uint64_t radio = 0;      // the other players heard over the radio, a bit per slot
     Own      own = Own::None;
     bool     shown = false;  // connected, voice running, no pause menu
 
@@ -195,7 +195,7 @@ bool Write(const Key& key) {
         coop::roster::Snapshot rs;
         coop::roster::GetSnapshot(rs);
         for (int slot = 0; slot < coop::players::kMaxPeers; ++slot) {
-            if (!(key.radio & (1u << slot))) continue;
+            if (!(key.radio & (1ull << slot))) continue;
             const char* nick = nullptr;
             for (int i = 0; i < rs.count; ++i)
                 if (rs.rows[i].slot == slot) nick = rs.rows[i].nick;
@@ -252,7 +252,7 @@ Key Read(const coop::net::Session* session) {
     key.shown = session && session->running() && session->connected() && !ui::pause_menu_state::IsPauseMenuOpen() &&
                 VC::Enabled();
     for (int slot = 0; slot < coop::players::kMaxPeers; ++slot)
-        if (VC::HeardOnRadio(slot)) key.radio |= 1u << slot;
+        if (VC::HeardOnRadio(slot)) key.radio |= 1ull << slot;
     key.own = OwnNow();
     return key;
 }

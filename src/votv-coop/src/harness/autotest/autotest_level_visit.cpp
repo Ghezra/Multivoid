@@ -570,20 +570,16 @@ bool SkyBack() {
 }
 
 // The visitor's half of a pair: the trip, the stay until the watcher has judged its copy hidden, the end, the return, the sky.
-// In the map a ping is no one's: the press sends no ask (a client) and broadcasts nothing (the host).
+// In the map a ping is no one's: the ask is refused before anything is sent.
 bool PingRefused() {
-    bool asked = false;
-    uint32_t before = 0, after = 0;
+    uint32_t before = 0;
     OnGameThread([&] {
-        before = coop::ping::GetCounts().sent;
-        ue_wrap::FVector at{};
-        E::TryGetActorLocation(Me(), at);
-        asked = coop::ping::PingAt(at.X, at.Y, at.Z);
-        after = coop::ping::GetCounts().sent;
+        before = coop::ping::VisitRefused();
+        coop::ping::Ask();
     });
-    const bool none = !asked && after == before;
-    return Emit("pinged", none ? Res::Pass : Res::Fail,
-                none ? "a ping in the map was not sent" : "a ping in the map was sent to the session");
+    const bool refused = PS::WaitFor("the ping refused in the map", 15, [&] { return coop::ping::VisitRefused() > before; });
+    return Emit("pinged", refused ? Res::Pass : Res::Fail,
+                refused ? "a ping in the map was not sent" : "a ping in the map was not refused");
 }
 
 bool Visit(const Plan& p) {

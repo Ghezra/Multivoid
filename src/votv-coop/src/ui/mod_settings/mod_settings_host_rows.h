@@ -32,6 +32,8 @@ struct Flag {
 
 // An enum row's token. A fail-closed row whose saved value cannot be read shows no choice, as in the player's own sections.
 inline std::string EnumToken(const CR::EnumRow& row) { return CF::ResolveEnum(row); }
+// A number row shown as a combo (the player limit).
+inline std::string EnumToken(const CR::IntRow& row) { return std::to_string(CF::ResolveInt(row)); }
 inline std::string EnumToken(const CR::FailClosedEnumRow& row) {
     std::string token;
     return CF::ResolveFailClosed(row, token) == CF::FailClosedRead::Value ? token : std::string();

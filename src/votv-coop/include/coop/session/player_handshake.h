@@ -68,13 +68,7 @@ bool IsValidGuid(const std::string& guid);
 // Game thread only.
 const std::string& SkinForSlot(int slot);
 
-// [dev], for the a1 drill alone (game thread): the "<nick> changed skin to <skin>" lines this peer has said, and the ones the
-// host's chat.skin_changes or this player's own ui.chat.skin_changes held back.
-struct SkinLineCounts {
-    uint32_t shown;
-    uint32_t hidden;
-};
-SkinLineCounts DevSkinLines();
+// [dev], for the a1 drill alone: whether the local skin is still owed to a peer. Game thread.
 bool DevLocalSkinOwed();
 
 // Announce the local player's skin change mid-session: client to host, host to every ready

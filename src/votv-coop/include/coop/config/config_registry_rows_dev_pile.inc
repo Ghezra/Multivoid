@@ -228,11 +228,8 @@ CFG_FLAG(world_speed_apply_off, "world_speed_apply_off", "dev", false, "VOTVCOOP
     "Never set in a shipped run: a client ignores the host's world speed and keeps its own (the sibling drill's "
     "timeclock red: it must FAIL).")
 CFG_STRING(fix1220_drill, "fix1220_drill", "dev", "", "VOTVCOOP_FIX1220_DRILL", false,
-    "Drill (BOTH peers): the bug-report arms (Ghezra/Multivoid issues 94-101), a comma list run in order (nick, water, ping_desk, sat_near, sat_note). The host says "
+    "Drill (BOTH peers): the bug-report arms (Ghezra/Multivoid issues 94-101), a comma list run in order (nick, water, sat_near, sat_note). The host says "
     "`rig: VERDICT fix1220_<arm>`. Lines tagged [FIX1220]. Each arm names its red in its own row.")
-CFG_FLAG(ping_console_off, "ping_console_off", "dev", false, "VOTVCOOP_PING_CONSOLE_OFF",
-    "Never set in a shipped run: a ping aimed at a console the player works is sent (the fix1220 ping_desk arm's red: "
-    "it must FAIL).")
 CFG_FLAG(sat_note_off, "sat_note_off", "dev", false, "VOTVCOOP_SAT_NOTE_OFF",
     "Never set in a shipped run (HOST): a line a typist ran itself is not printed on its console's terminal, so its "
     "lines stay on its own screen (the SAT console drill's note arms' red: it must FAIL).")

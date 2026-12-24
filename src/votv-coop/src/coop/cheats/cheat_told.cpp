@@ -67,11 +67,11 @@ void Send(const Told& t) {
     p.slot = t.slot;
     p.op = static_cast<uint8_t>(t.op);
     std::memcpy(p.name, t.name.data(), t.name.size() < sizeof(p.name) ? t.name.size() : sizeof(p.name) - 1);
-    uint16_t receivers = 0;
+    uint64_t receivers = 0;
     for (int slot = 1; slot < coop::players::kMaxPeers; ++slot) {
         if ((slot == t.slot && !s_always) || !s->IsSlotWorldReady(slot)) continue;
         if (s->SendReliableToSlot(slot, coop::net::ReliableKind::CheatNotice, &p, sizeof(p)))
-            receivers = static_cast<uint16_t>(receivers | (1u << slot));
+            receivers |= 1ull << slot;
     }
     ++g_sentSeq;
     g_sent[g_sentSeq % kSentKept] = SentNotice{g_sentSeq, t.slot, receivers};

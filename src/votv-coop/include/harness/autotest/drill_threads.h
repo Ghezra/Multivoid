@@ -262,9 +262,6 @@ DWORD WINAPI MushroomThread(LPVOID arg);
 // VOTVCOOP_RUN_CROWBAR, both peers -- harness/autotest/autotest_crowbar.cpp
 DWORD WINAPI CrowbarThread(LPVOID arg);
 
-// VOTVCOOP_RUN_ATV_PASSENGER, both peers -- harness/autotest/autotest_atv_passenger.cpp
-DWORD WINAPI AtvPassengerThread(LPVOID arg);
-
 // VOTVCOOP_RUN_KERFUS_WHEELS, both peers -- harness/autotest/autotest_kerfus_wheels.cpp
 DWORD WINAPI KerfusWheelsThread(LPVOID arg);
 

@@ -1867,14 +1867,6 @@ msgstr "在主菜单中隐藏「加入游戏」"
 msgid "Hide the thanks list in the main menu"
 msgstr "在主菜单中隐藏鸣谢名单"
 
-#: include/ui/mod_settings/mod_settings_rows.inc
-msgid "Hold this key to be heard only by players close to you."
-msgstr ""
-
-#: include/ui/mod_settings/mod_settings_rows.inc
-msgid "Hold this key to talk to every player at once, at any distance, over static."
-msgstr ""
-
 #: include/coop/config/config_registry_rows.inc
 #, fuzzy
 msgid "Holidays"
@@ -1955,10 +1947,6 @@ msgstr "我卡住了"
 #| msgid "In Open mic, speech louder than this level is sent. Set it just above the noise in your room."
 msgid "In Open mic, how loud you must be to be heard. Set it just above the noise in your room."
 msgstr "开放麦克风模式下，多大声才会被听到。设置得略高于房间里的噪音。"
-
-#: include/ui/mod_settings/mod_settings_rows.inc
-msgid "In Push to talk, hold this key to be heard. Keys the game or Multivoid already uses are not listed."
-msgstr ""
 
 #: src/ui/host_tools/host_tools_items.cpp src/ui/host_tools/spawn_menu_strip.cpp
 #, fuzzy
@@ -2267,10 +2255,6 @@ msgstr "对所有人禁言"
 #: src/ui/pause_players/pause_players_details.cpp
 msgid "Mute for me"
 msgstr "为我静音"
-
-#: include/ui/mod_settings/mod_settings_rows.inc
-msgid "Mute key"
-msgstr ""
 
 #: src/ui/mod_settings/mod_settings_binds_rows.cpp
 #, fuzzy
@@ -2894,10 +2878,6 @@ msgstr "需开放的端口："
 msgid "Press a key, Esc cancels"
 msgstr "按一个键，Esc 取消"
 
-#: include/ui/mod_settings/mod_settings_rows.inc
-msgid "Press this key to mute or unmute your microphone."
-msgstr ""
-
 #: src/ui/mod_settings/mod_settings_nameplates.cpp
 #, fuzzy
 msgid "Preview (enlarged)"
@@ -2930,10 +2910,6 @@ msgstr "按键说话：按住按键时，附近的玩家能听到你。电台键
 
 #: src/coop/voice/voice_chat.cpp
 msgid "Radio interference: nobody hears your radio."
-msgstr ""
-
-#: include/ui/mod_settings/mod_settings_rows.inc
-msgid "Radio key"
 msgstr ""
 
 #: src/ui/mod_settings/mod_settings_binds_rows.cpp
@@ -3512,10 +3488,6 @@ msgstr "从主菜单移除我们的那一行。要加入游戏请取消勾选。
 #: include/ui/mod_settings/mod_settings_rows.inc
 msgid "Takes the list of people behind Multivoid off the main menu."
 msgstr "从主菜单移除 Multivoid 背后人员的名单。"
-
-#: include/ui/mod_settings/mod_settings_rows.inc
-msgid "Talk key"
-msgstr ""
 
 #: include/ui/mod_settings/mod_settings_rows.inc
 #, fuzzy
@@ -4915,10 +4887,6 @@ msgstr "当你与其他玩家连接时：在右下角显示你的延迟以及游
 #, fuzzy
 msgid "Whisper"
 msgstr "耳语"
-
-#: include/ui/mod_settings/mod_settings_rows.inc
-msgid "Whisper key"
-msgstr ""
 
 #: src/ui/mod_settings/mod_settings_profile.cpp src/ui/mod_settings/mod_settings_rows.cpp
 #, fuzzy

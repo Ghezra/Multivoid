@@ -65,6 +65,7 @@ MS_SERVER_ENUM(world_sleep_speedup, kCoopRules, OptionsSleep)
 MS_SERVER_CHECK(net_hunger_shared, kCoopRules)
 MS_SERVER_PICK(world_holidays, kCoopRules, OptionsHolidays)
 MS_SERVER_CHECK(world_backrooms, kCoopRules)
+MS_SERVER_CHECK(world_walker_any_gaze, kCoopRules)
 MS_SERVER_CHECK(world_ragdoll_plush, kCoopRules)
 
 MS_SECTION(kContent, L10N_MARK_C("settings section", "Multiplayer: Custom content"))
@@ -97,15 +98,6 @@ MS_ENUM(voice_mode, kVoice, L10N_MARK("Talk mode"),
                   "distance but is jammed while an event runs. If the host turned Radio reaches everyone off, it carries like "
                   "a normal voice. Open mic: whenever you are louder than the activation level. Keys: Settings, Binds."),
         OptionsTalkMode)
-MS_PICK(voice_ptt_key, kVoice, L10N_MARK("Talk key"),
-        L10N_MARK("In Push to talk, hold this key to be heard. Keys the game or Multivoid already uses are not listed."),
-        OptionsTalkKey)
-MS_PICK(voice_radio_ptt_key, kVoice, L10N_MARK("Radio key"),
-        L10N_MARK("Hold this key to talk to every player at once, at any distance, over static."), OptionsRadioKey)
-MS_PICK(voice_whisper_key, kVoice, L10N_MARK("Whisper key"),
-        L10N_MARK("Hold this key to be heard only by players close to you."), OptionsWhisperKey)
-MS_PICK(voice_mute_key, kVoice, L10N_MARK("Mute key"),
-        L10N_MARK("Press this key to mute or unmute your microphone."), OptionsMuteKey)
 MS_FLOAT(voice_threshold_db, kVoice, L10N_MARK("Voice activation level"),
          L10N_MARK("In Open mic, how loud you must be to be heard. Set it just above the noise in your room."),
          -100.0, 0.0, 0)

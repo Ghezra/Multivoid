@@ -2,11 +2,9 @@
 
 #include "coop/dev/fix1220_drill.h"
 
-#include "coop/comms/ping.h"
 #include "coop/config/config.h"
 #include "coop/config/config_registry.h"
 #include "coop/dev/drill_chat.h"
-#include "coop/dev/game_window.h"
 #include "coop/interactables/sat_console_near.h"
 #include "coop/interactables/sat_console_terminals.h"
 #include "coop/net/net_clock.h"
@@ -115,42 +113,6 @@ void HostWater() {
     Ends(after == before + 1 ? RV::Outcome::Pass : RV::Outcome::Fail, why);
 }
 
-// ping_desk: stand where the player who reported it stood working the signal desk, face its screens as they did, press the
-// ping key. The press is judged by what the ping did with it.
-void HostPingDesk() {
-    void* const me = coop::players::Registry::Get().Local();
-    const coop::ping::Counts c = coop::ping::GetCounts();
-    if (g_step == 0) {
-        if (!me) return;
-        coop::ping::SetKey("0x7C");   // F13: a posted key no game screen takes (a posted Alt reached no ping)
-        // The reporter's pose at the desk (the host's log of Ghezra/Multivoid issue 97), through the game's own teleport
-        // that keeps the clip check's backrooms trip away (a bare move tripped it).
-        coop::teleport_client::ApplyLocally({132.f, 1730.f, 6346.f, 0.f, -112.4f, 0.f});
-        if (void* const pc = E::GetController(me)) E::SetControlRotation(pc, ue_wrap::FRotator{0.f, -112.4f, 0.f});
-        g_before = c.sent + c.missed + c.onCooldown;
-        g_step = 1;
-        g_ms = Now();
-        return;
-    }
-    if (g_step == 1) {
-        if (Now() - g_ms < 1500) return;   // the camera follows the pose (a setup wait, not the judged event)
-        coop::dev::game_window::PostKeyDown(VK_F13);
-        coop::dev::game_window::PostKeyUp(VK_F13);
-        g_step = 2;
-        g_ms = Now();
-        return;
-    }
-    if (c.sent + c.missed + c.onCooldown == g_before) {
-        if (Late()) Ends(RV::Outcome::Invalid, "the key press reached no ping");
-        return;
-    }
-    char why[160];
-    std::snprintf(why, sizeof(why), "at the desk: sent %u, refused at the console %u", c.sent, c.atConsole);
-    if (c.atConsole > 0) Ends(RV::Outcome::Pass, why);
-    else if (c.sent > 0) Ends(RV::Outcome::Fail, why);
-    else Ends(RV::Outcome::Invalid, why);   // the ray hit something else
-}
-
 // sat_near: slot 1's puppet ordered to a SAT console; the host's terminal keeps the name it was given.
 void HostSatNear(coop::net::Session* s) {
     void* const term = SC::LocalTerminal();
@@ -225,7 +187,6 @@ void HostTick(coop::net::Session* s) {
     const std::string& a = Arm();
     if (a == "nick") HostNick();
     else if (a == "water") HostWater();
-    else if (a == "ping_desk") HostPingDesk();
     else if (a == "sat_near") HostSatNear(s);
     else if (a == "sat_note") HostSatNote();
     else Ends(RV::Outcome::Invalid, "no such arm");

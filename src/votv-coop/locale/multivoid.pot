@@ -1626,14 +1626,6 @@ msgstr ""
 msgid "Hide the thanks list in the main menu"
 msgstr ""
 
-#: include/ui/mod_settings/mod_settings_rows.inc
-msgid "Hold this key to be heard only by players close to you."
-msgstr ""
-
-#: include/ui/mod_settings/mod_settings_rows.inc
-msgid "Hold this key to talk to every player at once, at any distance, over static."
-msgstr ""
-
 #: include/coop/config/config_registry_rows.inc
 msgid "Holidays"
 msgstr ""
@@ -1696,10 +1688,6 @@ msgstr ""
 
 #: include/ui/mod_settings/mod_settings_rows.inc
 msgid "In Open mic, how loud you must be to be heard. Set it just above the noise in your room."
-msgstr ""
-
-#: include/ui/mod_settings/mod_settings_rows.inc
-msgid "In Push to talk, hold this key to be heard. Keys the game or Multivoid already uses are not listed."
 msgstr ""
 
 #: src/ui/host_tools/host_tools_items.cpp src/ui/host_tools/spawn_menu_strip.cpp
@@ -1952,10 +1940,6 @@ msgstr ""
 
 #: src/ui/pause_players/pause_players_details.cpp
 msgid "Mute for me"
-msgstr ""
-
-#: include/ui/mod_settings/mod_settings_rows.inc
-msgid "Mute key"
 msgstr ""
 
 #: src/ui/mod_settings/mod_settings_binds_rows.cpp
@@ -2464,10 +2448,6 @@ msgstr ""
 msgid "Press a key, Esc cancels"
 msgstr ""
 
-#: include/ui/mod_settings/mod_settings_rows.inc
-msgid "Press this key to mute or unmute your microphone."
-msgstr ""
-
 #: src/ui/mod_settings/mod_settings_nameplates.cpp
 msgid "Preview (enlarged)"
 msgstr ""
@@ -2494,10 +2474,6 @@ msgstr ""
 
 #: src/coop/voice/voice_chat.cpp
 msgid "Radio interference: nobody hears your radio."
-msgstr ""
-
-#: include/ui/mod_settings/mod_settings_rows.inc
-msgid "Radio key"
 msgstr ""
 
 #: src/ui/mod_settings/mod_settings_binds_rows.cpp
@@ -2974,10 +2950,6 @@ msgstr ""
 
 #: include/ui/mod_settings/mod_settings_rows.inc
 msgid "Takes the list of people behind Multivoid off the main menu."
-msgstr ""
-
-#: include/ui/mod_settings/mod_settings_rows.inc
-msgid "Talk key"
 msgstr ""
 
 #: include/ui/mod_settings/mod_settings_rows.inc
@@ -4111,10 +4083,6 @@ msgstr ""
 
 #: src/ui/mod_settings/mod_settings_binds_rows.cpp
 msgid "Whisper"
-msgstr ""
-
-#: include/ui/mod_settings/mod_settings_rows.inc
-msgid "Whisper key"
 msgstr ""
 
 #: src/ui/mod_settings/mod_settings_profile.cpp src/ui/mod_settings/mod_settings_rows.cpp

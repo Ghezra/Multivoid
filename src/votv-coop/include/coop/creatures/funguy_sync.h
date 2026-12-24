@@ -25,8 +25,8 @@ namespace coop::funguy_sync {
 inline constexpr const wchar_t* kFunguyClass = L"npc_funguy_C";
 
 // The EventCue ids; the cue registry's ids are append-only (168 and 169 were a voice mode each until the mode rode in y).
-inline constexpr uint32_t kCueState = 166;  // x = the Duende's element id, y = its state (1 landed, 2 awake)
-inline constexpr uint32_t kCueVoice = 167;  // x = the Duende's element id, y = the voice mode it plays (0, 1 or 2)
+inline constexpr uint32_t kCueState = 202;  // x = the Duende's element id, y = its state (1 landed, 2 awake)
+inline constexpr uint32_t kCueVoice = 203;  // x = the Duende's element id, y = the voice mode it plays (0, 1 or 2)
 
 // [dev] False with the red funguy_park_off: the Duende is no parked family and nothing of it is sent, as before.
 bool Active();

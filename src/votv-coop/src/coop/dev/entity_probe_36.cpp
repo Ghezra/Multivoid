@@ -198,8 +198,8 @@ void GapsStep(coop::net::Session& session, bool host, uint64_t t) {
             static_cast<unsigned long long>(SA::RefusalCount("gap.murderfur.ReceiveTick")),
             static_cast<unsigned long long>(SA::RefusalCount("gap.murderfur.attackSphere")),
             static_cast<unsigned long long>(SA::RefusalCount("gap.tardis.sphere")), coop::murderfur_sync::DevSent(),
-            coop::murderfur_sync::DevApplied(), coop::murderfur_sync::DevAsks(), coop::screen_visit_sync::DevSent(),
-            coop::screen_visit_sync::DevApplied());
+            coop::murderfur_sync::DevApplied(), coop::murderfur_sync::DevAsks(), coop::screen_visit_sync::LeaveCues(),
+            0u);
 }
 
 }  // namespace coop::dev::entity_probe::detail

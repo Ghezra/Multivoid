@@ -252,7 +252,6 @@ void SpawnEnvGatedTests(coop::net::Role role) {
     SpawnIf("VOTVCOOP_RUN_DATA_CASE", "data case drill", &DataCaseThread, role);
     // The ATV: what of it the host owns, from a client's refuel to its horn.
     // The ATV's passenger: a player in the kerfur's spot.
-    SpawnIf("VOTVCOOP_RUN_ATV_PASSENGER", "ATV passenger drill", &AtvPassengerThread, role);
     SpawnIf("VOTVCOOP_RUN_KERFUS_WHEELS", "kerfus wheels probe", &KerfusWheelsThread, role);
     SpawnIf("VOTVCOOP_RUN_VIDCAM_DROP", "vidcam drop probe", &VidcamDropThread, role);
     SpawnIf("VOTVCOOP_RUN_BACKROOMS_PROBE", "backrooms probe", &BackroomsProbeThread, role);

@@ -134,10 +134,10 @@ std::vector<TD::SentNotice> SentSince(uint64_t seq) {
     return out;
 }
 
-std::string Slots(uint16_t mask) {
+std::string Slots(uint64_t mask) {
     std::string out;
     for (int slot = 0; slot < coop::players::kMaxPeers; ++slot)
-        if (mask & (1u << slot)) out += " " + std::to_string(slot);
+        if (mask & (1ull << slot)) out += " " + std::to_string(slot);
     return out.empty() ? std::string(" none") : out;
 }
 
@@ -165,7 +165,7 @@ void HostFirstCheat() {
         char why[200];
         std::snprintf(why, sizeof(why), "slot %u's cheat was sent with chat.player_cheats off, to slots%s, the cheater's "
                       "own slot %u %s", static_cast<unsigned>(n.slot), Slots(n.receivers).c_str(),
-                      static_cast<unsigned>(n.slot), (n.receivers & (1u << n.slot)) ? "among them" : "not among them");
+                      static_cast<unsigned>(n.slot), (n.receivers & (1ull << n.slot)) ? "among them" : "not among them");
         UE_LOGW("msgplace: FAIL record: %s", why);
         g_recordFail = why;
         g_recordFailMs = ::GetTickCount64();
@@ -177,8 +177,8 @@ void HostFirstCheat() {
 // The second cheat, with the rule on: one notice about B, to A and not to B.
 void HostSecondCheat() {
     const std::vector<TD::SentNotice> sent = SentSince(g_sentBase);
-    if (sent.size() != 1 || sent[0].slot != kSlotB || !(sent[0].receivers & (1u << kSlotA)) ||
-        (sent[0].receivers & (1u << kSlotB))) {
+    if (sent.size() != 1 || sent[0].slot != kSlotB || !(sent[0].receivers & (1ull << kSlotA)) ||
+        (sent[0].receivers & (1ull << kSlotB))) {
         End(RV::Outcome::Fail, "the second cheat's record holds %zu notices, the first about slot %d to slots%s",
             sent.size(), sent.empty() ? -1 : static_cast<int>(sent[0].slot),
             sent.empty() ? " none" : Slots(sent[0].receivers).c_str());

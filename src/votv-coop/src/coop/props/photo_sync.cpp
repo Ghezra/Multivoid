@@ -459,8 +459,7 @@ bool KindFacts(OC::Key key, OC::ObjectFacts& out) {
     return IsUpload(key) || key < static_cast<OC::Key>(kMaxIndex);
 }
 
-OC::FormatResult KindFormat(OC::Key, const uint8_t* bytes, size_t len, const OC::ObjectFacts& facts, const OC::Expected&,
-                            OC::DecodedPtr&) {
+OC::FormatResult KindFormat(const uint8_t* bytes, size_t len, const OC::ObjectFacts& facts) {
     return OC::formats::WalkJpeg(bytes, len, facts);
 }
 

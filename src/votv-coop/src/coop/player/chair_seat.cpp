@@ -222,7 +222,7 @@ bool ResolveChair(const std::wstring& key, uint8_t seatIndex, void*& chair, int3
 void Show(int slot, uint32_t eid, int seat) {
     if (slot < 0 || slot >= kSlots || slot == coop::players::Registry::Get().LocalPeerId()) return;
     if (g_shown[slot] == eid && g_shownSeat[slot] == static_cast<uint8_t>(seat)) return;
-    if (g_shown[slot] != kNone) coop::puppet_seat::Clear(static_cast<uint8_t>(slot), KeyOf(g_shown[slot]));
+    if (g_shown[slot] != kNone) coop::puppet_seat::Clear(static_cast<uint8_t>(slot), KeyOf(g_shown[slot]), g_shownSeat[slot]);
     g_shown[slot] = eid;
     g_shownSeat[slot] = static_cast<uint8_t>(seat);
     if (eid != kNone) coop::puppet_seat::Set(static_cast<uint8_t>(slot), KeyOf(eid), static_cast<uint8_t>(seat));

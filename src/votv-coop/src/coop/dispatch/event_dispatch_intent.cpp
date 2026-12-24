@@ -820,29 +820,6 @@ bool HandleIntentEvent(net::Session& session,
         coop::church_state_sync::OnState(p.angry != 0, p.harvests);
         break;
     }
-    case net::ReliableKind::PingAsk: {  // CLIENT->HOST -- a player's ping (coop/comms/ping)
-        if (session.role() != net::Role::Host || msg.senderPeerSlot < 1 || msg.senderPeerSlot >= coop::players::kMaxPeers ||
-            msg.payloadLen != sizeof(net::PingAskPayload)) {
-            UE_LOGW("event_feed: PingAsk dropped (role, sender slot %d or length %zu)", msg.senderPeerSlot,
-                    static_cast<size_t>(msg.payloadLen));
-            break;
-        }
-        net::PingAskPayload p{};
-        std::memcpy(&p, msg.payload, sizeof(p));
-        coop::ping::OnAsk(static_cast<uint8_t>(msg.senderPeerSlot), p);
-        break;
-    }
-    case net::ReliableKind::Ping: {  // HOST->CLIENT -- a player's ping (coop/comms/ping)
-        if (session.role() != net::Role::Client || msg.senderPeerSlot != 0 || msg.payloadLen != sizeof(net::PingPayload)) {
-            UE_LOGW("event_feed: Ping dropped (role, sender slot %d or length %zu)", msg.senderPeerSlot,
-                    static_cast<size_t>(msg.payloadLen));
-            break;
-        }
-        net::PingPayload p{};
-        std::memcpy(&p, msg.payload, sizeof(p));
-        coop::ping::OnPing(p);
-        break;
-    }
     case net::ReliableKind::WorldSpeed: {  // HOST->CLIENT -- a time clock's world speed (coop/world/world_speed_sync)
         if (session.role() != net::Role::Client || msg.senderPeerSlot != 0 ||
             msg.payloadLen != sizeof(net::WorldSpeedPayload)) {

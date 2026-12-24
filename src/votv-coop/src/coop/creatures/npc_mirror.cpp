@@ -16,6 +16,7 @@
 #include "coop/element/mirror_defer.h"  // a fresh mirror stays hidden until the reveal
 #include "coop/net/protocol.h"
 #include "coop/net/session.h"
+#include "coop/player/players_registry.h"
 #include "coop/creatures/creature_class.h"
 #include "coop/creatures/npc_adoption.h"
 #include "coop/creatures/kerfur_dress_sync.h"  // OnMirrorBound / OnMirrorEnded: an Omega's outfit the host said before the bind

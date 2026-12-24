@@ -34,7 +34,7 @@ its chase, its timers and its stab radius, whose `lib.getMainPlayer` names the m
 stabbed whoever stood by it (bg436); its mesh attach and hint are redone (`ue_wrap/actors/krampus`), and the host's
 stab on a puppet is delivered. The Mushroom Duende's is refused whole as well: its copy woke on its own roll, dug its own
 holes, knocked out its own player and left on its own timer. Its mesh attach is redone (`ue_wrap/actors/funguy`), the
-host's landing, wake and voices are sent by element id (`EventCue` 166 and 167, `coop/creatures/funguy_sync`), the
+host's landing, wake and voices are sent by element id (`EventCue` 202 and 203, `coop/creatures/funguy_sync`), the
 first two to a joiner at its world-ready, and the host's knockout of a puppet is delivered `[V]` (`funguy_drill`). The Geom Octa is parked the other way
 round: its BeginPlay, tick, timelines and sounds run on a mirror, with its actor tick kept for the turn toward its
 target, and only the twelve entries that decide (the wander, the target, the leave, the fire verdict) are refused

@@ -6,7 +6,6 @@
 
 #include "coop/interactables/atv_sync.h"
 #include "coop/interactables/atv_authority.h"
-#include "coop/interactables/atv_passenger.h"
 #include "coop/interactables/atv_sync_internal.h"
 #include "coop/interactables/atv_index_internal.h"
 #include "coop/interactables/atv_seat_table.h"
@@ -35,7 +34,6 @@ using coop::net::StringFromWireKey;
 using detail::g_atvs;
 
 uint8_t  g_lastSeq      = 0;      // this client's one request counter (1..255, wrapping to 1)
-uint8_t  g_passengerSeq = 0;      // the passenger request sent and not yet answered (0 = none)
 
 // This machine's own body against `e`, the one place the local seat and carry are written. A rising carry
 // edge owes a takeover (a falling one sends nothing: the carrier stays the syncer until the ATV settles).
@@ -188,15 +186,6 @@ void OnAnswer(const coop::net::AtvAnswerPayload& a) {
         return;
     }
     AtvEntry& e = it->second;
-    if (a.seq != 0 && a.seq == g_passengerSeq) {
-        // The answer to this client's passenger request: the table, then the passenger lane's own step.
-        g_passengerSeq = 0;
-        if (!R::IsLiveByIndex(e.actor, e.idx)) return;
-        coop::atv_seat_table::SetSeat(e, a.occupantSlot, a.syncerSlot, "answer", /*forgetHorn*/false);
-        coop::atv_seat_table::SetPassenger(e, a.passengerSlot, "answer");
-        coop::atv_passenger::OnAnswer(e.actor, a.admitted != 0, a.reason);
-        return;
-    }
     if (a.seq != e.pendingSeq) {
         UE_LOGI("atv: answer for '%ls' seq %u is not the latest request (%u) -- older, logged only", key.c_str(),
                 static_cast<unsigned>(a.seq), static_cast<unsigned>(e.pendingSeq));
@@ -208,7 +197,6 @@ void OnAnswer(const coop::net::AtvAnswerPayload& a) {
     if (!R::IsLiveByIndex(e.actor, e.idx)) return;
     const uint8_t localSlot = coop::players::Registry::Get().LocalPeerId();
     coop::atv_seat_table::SetSeat(e, a.occupantSlot, a.syncerSlot, "answer", /*forgetHorn*/false);
-    coop::atv_seat_table::SetPassenger(e, a.passengerSlot, "answer");
     UE_LOGI("atv: host %s '%ls' seq %u (reason %u) -- seat %u, syncer %u", a.admitted ? "granted" : "refused",
             key.c_str(), static_cast<unsigned>(a.seq), static_cast<unsigned>(a.reason),
             static_cast<unsigned>(a.occupantSlot), static_cast<unsigned>(a.syncerSlot));

@@ -277,12 +277,6 @@ CFG_STRING(nick_color, "nick_color", "player", "unset", nullptr, false,
 CFG_SCOPE(nick_color, Player)
 CFG_PLACE(nick_color, Settings)
 CFG_BOUND(nick_color, Unbounded, "none by design: kick and ban are the host's tool")
-CFG_STRING(ping_key, "ping.key", "player", "alt", nullptr, false,
-    "The key that pings the point you look at for every player: alt (a tap of Alt alone, so the game's held-Alt "
-    "actions never ping), middle (the middle mouse button), off, or any key as a letter, a digit or a virtual-key "
-    "number (0x05 and 0x06 are the side mouse buttons). Set it in the F1 menu: Interface, Ping.")
-CFG_SCOPE(ping_key, Machine)
-
 // The [ui] section.
 CFG_FLAG(ui_netstats, "ui.netstats", "ui", false, nullptr,
     "While you are connected to other players, shows your ping and how much data the game sends and receives, in the "

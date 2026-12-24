@@ -61,7 +61,6 @@
 #include "coop/dev/food_tick_drill.h"  // [dev] the food tick gate on its untested classes
 #include "coop/dev/sibling_drill.h"  // [dev] the one-class lanes
 #include "coop/dev/ping_drill.h"  // [dev] a ping shown on both peers
-#include "coop/dev/ping_key_drill.h"  // [dev] the ping key and view ray, pressed
 #include "coop/dev/fix1220_drill.h"  // [dev] the bug-report arms of issues 94-101
 #include "coop/dev/ping_perf.h"  // [dev] the ping under load, for the perf probe
 #include "coop/dev/holder_drill.h"  // [dev] the own-player items stay on their user
@@ -465,8 +464,6 @@ void EndSession() {
     coop::dev::open_container_drill::OnDisconnect();  // [dev] the containers belong to one session
     coop::dev::food_tick_drill::OnDisconnect();  // [dev] the foods belong to one session
     coop::dev::sibling_drill::OnDisconnect();  // [dev] the arm's prop belongs to one session
-    coop::dev::ping_drill::OnDisconnect();  // [dev] the drill's steps belong to one session
-    coop::dev::ping_key_drill::OnDisconnect();  // [dev] the arms belong to one session
     coop::dev::fix1220_drill::OnDisconnect();   // [dev] the rename drill gives the name back
     coop::dev::holder_drill::OnDisconnect();  // [dev] the arms belong to one session
     coop::dev::copy_drill::OnDisconnect();  // [dev] the laid props belong to one session
@@ -705,7 +702,6 @@ void TickDrills(coop::net::Session& session) {
     coop::dev::food_tick_drill::Tick(&session);  // [dev] the food tick drill (a latched read when off)
     coop::dev::sibling_drill::Tick(&session);  // [dev] the one-class lanes' drill (a latched read when off)
     coop::dev::ping_drill::Tick(&session);  // [dev] the ping drill (a latched read when off)
-    coop::dev::ping_key_drill::Tick(&session);  // [dev] the ping key drill (a latched read when off)
     coop::dev::fix1220_drill::Tick(&session);   // [dev] the bug-report arms of issues 94-101 (a latched read when off)
     coop::dev::ping_perf::Tick(&session);  // [dev] the ping perf run (a latched read when off)
     coop::dev::holder_drill::Tick(&session);  // [dev] the holder drill (a latched read when off)

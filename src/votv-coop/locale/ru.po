@@ -1647,14 +1647,6 @@ msgstr "Скрыть «Присоединиться к игре» в главн�
 msgid "Hide the thanks list in the main menu"
 msgstr "Скрыть список благодарностей в главном меню"
 
-#: include/ui/mod_settings/mod_settings_rows.inc
-msgid "Hold this key to be heard only by players close to you."
-msgstr ""
-
-#: include/ui/mod_settings/mod_settings_rows.inc
-msgid "Hold this key to talk to every player at once, at any distance, over static."
-msgstr ""
-
 #: include/coop/config/config_registry_rows.inc
 msgid "Holidays"
 msgstr "Праздники"
@@ -1718,10 +1710,6 @@ msgstr "Я застрял"
 #: include/ui/mod_settings/mod_settings_rows.inc
 msgid "In Open mic, how loud you must be to be heard. Set it just above the noise in your room."
 msgstr "В режиме «Открытый микрофон» — насколько громко нужно говорить, чтобы вас слышали. Поставьте чуть выше шума в вашей комнате."
-
-#: include/ui/mod_settings/mod_settings_rows.inc
-msgid "In Push to talk, hold this key to be heard. Keys the game or Multivoid already uses are not listed."
-msgstr ""
 
 #: src/ui/host_tools/host_tools_items.cpp src/ui/host_tools/spawn_menu_strip.cpp
 msgid "In front of me"
@@ -1975,10 +1963,6 @@ msgstr "Заглушить для всех"
 #: src/ui/pause_players/pause_players_details.cpp
 msgid "Mute for me"
 msgstr "Заглушить для меня"
-
-#: include/ui/mod_settings/mod_settings_rows.inc
-msgid "Mute key"
-msgstr ""
 
 #: src/ui/mod_settings/mod_settings_binds_rows.cpp
 msgid "Mute microphone"
@@ -2491,10 +2475,6 @@ msgstr "Откройте порт:"
 msgid "Press a key, Esc cancels"
 msgstr "Нажмите клавишу, Esc -- отмена"
 
-#: include/ui/mod_settings/mod_settings_rows.inc
-msgid "Press this key to mute or unmute your microphone."
-msgstr ""
-
 #: src/ui/mod_settings/mod_settings_nameplates.cpp
 msgid "Preview (enlarged)"
 msgstr "Предпросмотр (увеличен)"
@@ -2521,10 +2501,6 @@ msgstr "«Нажми и говори»: игроки рядом слышат в�
 
 #: src/coop/voice/voice_chat.cpp
 msgid "Radio interference: nobody hears your radio."
-msgstr ""
-
-#: include/ui/mod_settings/mod_settings_rows.inc
-msgid "Radio key"
 msgstr ""
 
 #: src/ui/mod_settings/mod_settings_binds_rows.cpp
@@ -3003,10 +2979,6 @@ msgstr "Убирает наш пункт из главного меню. Сни�
 #: include/ui/mod_settings/mod_settings_rows.inc
 msgid "Takes the list of people behind Multivoid off the main menu."
 msgstr "Убирает из главного меню список людей, стоящих за Multivoid."
-
-#: include/ui/mod_settings/mod_settings_rows.inc
-msgid "Talk key"
-msgstr ""
 
 #: include/ui/mod_settings/mod_settings_rows.inc
 msgid "Talk mode"
@@ -4145,10 +4117,6 @@ msgstr "Пока вы подключены к другим игрокам: ва�
 #: src/ui/mod_settings/mod_settings_binds_rows.cpp
 msgid "Whisper"
 msgstr "Шёпот"
-
-#: include/ui/mod_settings/mod_settings_rows.inc
-msgid "Whisper key"
-msgstr ""
 
 #: src/ui/mod_settings/mod_settings_profile.cpp src/ui/mod_settings/mod_settings_rows.cpp
 msgid "White"

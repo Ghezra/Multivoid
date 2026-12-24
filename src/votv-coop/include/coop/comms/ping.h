@@ -71,4 +71,7 @@ bool LastEnd(int slot, const char*& cause, float& ageSec);
 // row by the config's notice, which the game thread runs after the write. Reads no file. Any thread.
 int KeyVk();
 
+// [dev] The asks refused because this player was in a visited map.
+uint32_t VisitRefused();
+
 }  // namespace coop::ping

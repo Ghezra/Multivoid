@@ -170,7 +170,8 @@ void ProbeAndSetSoundClass(void* wave) {
     const char* probe = std::getenv("VOTVCOOP_VOICE_CLASS_PROBE");
     if (!s_probed && probe && probe[0] == '1') {
         s_probed = true;
-        UE_LOGI("voice_class: a voice wave carries SoundClass '%ls'", *slot ? R::ToString(R::NameOf(*slot)).c_str() : L"(none)");
+        const std::wstring carried = *slot ? R::ToString(R::NameOf(*slot)) : std::wstring(L"(none)");
+        UE_LOGI("voice_class: a voice wave carries SoundClass '%ls'", carried.c_str());
         for (void* c : R::FindObjectsByClass(L"SoundClass")) {
             const int32_t parOff = R::FindPropertyOffset(R::ClassOf(c), L"ParentClass");
             void* const parent = parOff >= 0 ? *reinterpret_cast<void**>(static_cast<uint8_t*>(c) + parOff) : nullptr;

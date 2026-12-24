@@ -6,6 +6,7 @@
 #include "ue_wrap/core/component_calls.h"
 #include "ue_wrap/core/trace.h"
 #include "ue_wrap/devices/atv.h"
+#include "coop/interactables/atv_passenger_places.h"
 #include "ue_wrap/devices/atv_passenger_seat.h"
 #include "ue_wrap/engine/engine_component.h"
 #include "ue_wrap/engine/engine_pawn.h"
@@ -162,10 +163,11 @@ void AtvLookStep(bool host, uint64_t t) {
     // HOST, the client driving: what a passenger's ear has between it and the engine, the driver's body among it.
     if (host && s_step == 4 && atv && coop::atv_sync::ActorSeatedBy(1) == atv && t >= s_from) {
         s_from = t + 10000u;
-        ue_wrap::FVector seatAt{};
-        ue_wrap::FRotator seatRot{};
+        ue_wrap::FVector seatAt{}, rootAt{};
+        ue_wrap::FRotator seatRot{}, rootRot{};
         void* const engine = Obj(atv, L"audio_car_drive_loop");
-        if (engine && ue_wrap::atv_passenger_seat::SitBoxTransform(atv, seatAt, seatRot))
+        if (engine && E::TryGetActorLocation(atv, rootAt) && E::TryGetActorRotation(atv, rootRot) &&
+            coop::atv_passenger_places::PlaceOf(1, rootAt, rootRot, seatAt, seatRot))
             UE_LOGI("[ATVLOOK] a passenger's ear behind slot 1: %d thing(s) muffle the engine",
                     SayBlockers(me, atv, seatAt, E::GetComponentLocation(engine)));
     }
@@ -202,7 +204,11 @@ void AtvLookStep(bool host, uint64_t t) {
             s_step = 4;
             return;
         }
-        void* const box = ue_wrap::atv_passenger_seat::SpawnSitBox(atv);
+        ue_wrap::FVector rootAt{}, seatAt{};
+        ue_wrap::FRotator rootRot{}, seatRot{};
+        const bool placed = E::TryGetActorLocation(atv, rootAt) && E::TryGetActorRotation(atv, rootRot) &&
+                            coop::atv_passenger_places::PlaceOf(1, rootAt, rootRot, seatAt, seatRot);
+        void* const box = placed ? ue_wrap::atv_passenger_seat::SpawnSitBox(atv, seatAt, seatRot) : nullptr;
         const bool sat = box && ue_wrap::atv_passenger_seat::Sit(me, atv, box);
         UE_LOGI("[ATVLOOK] the passenger's sit ran=%d", sat ? 1 : 0);
         s_step = 3;

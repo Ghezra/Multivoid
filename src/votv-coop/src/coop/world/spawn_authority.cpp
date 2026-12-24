@@ -571,7 +571,6 @@ constexpr Row kRows[] = {
     {&kRowBeginPlaySlither, "slitherUnderground.ReceiveBeginPlay"},
     {&kRowKrampusXmasTree, "xmastree.spawnKrampus"},
     {&kRowSkerfuroPossessor, "kerfusPossessor.skerfuro"},
-    {&kRowSpawnGoreSlithers, "goreSlithersSpawner.Spawn"},
     {&kRowTickGrayBoarSpawner, "grayBoarSpawner.ReceiveTick"},
     {&kRowSpawnSugarcane, "sugarcaneGrower.Spawn"},
     {&kRowTickFurfurAltar, "furfurAltarSpawner.ReceiveTick"},
@@ -677,7 +676,7 @@ constexpr Row kRows[] = {
     {&kRowReceiveTickBlackballSpawner,       "blackballSpawner.ReceiveTick"},
     // The gore slithers' spawner: spawn() puts a dirt hole and props beside the slither it births, so
     // the birth rule alone would leave a client its own of those; the whole body is refused.
-    {&kRowSpawnGoreSlithersSpawner,          "goreSlithersSpawner.spawn"},
+    {&kRowSpawnGoreSlithers,          "goreSlithersSpawner.spawn"},
     // The plant spawners: each product is a growingPlant_C, which the host's plant_sync sends as PlantState, so a
     // client's own would stand apart from the host's under another key. The winter bush ticker's timer entry plants
     // one bush on a random trace (ticker_bushSpawning UG @206, spawnBush). A spore's hit plants a shroom_7 at the hit

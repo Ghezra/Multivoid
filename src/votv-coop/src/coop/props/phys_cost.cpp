@@ -48,16 +48,12 @@ void Tick() {
     bool any = false;
     for (const Acc& a : g_acc) any = any || a.frames;
     if (!any) return;
-    char line[256];
-    int n = 0;
     for (int i = 0; i < static_cast<int>(Pass::kCount); ++i) {
         const Acc& a = g_acc[i];
-        n += std::snprintf(line + n, sizeof(line) - n, " %s mean %.1f max %llu us (%llu)", kNames[i],
-                           a.frames ? static_cast<double>(a.sumUs) / static_cast<double>(a.frames) : 0.0,
-                           static_cast<unsigned long long>(a.maxUs), static_cast<unsigned long long>(a.frames));
-        if (n >= static_cast<int>(sizeof(line))) break;
+        UE_LOGI("[PHYS-COST] the last 10 s per frame: %s mean %.1f max %llu us (%llu)", kNames[i],
+                a.frames ? static_cast<double>(a.sumUs) / static_cast<double>(a.frames) : 0.0,
+                static_cast<unsigned long long>(a.maxUs), static_cast<unsigned long long>(a.frames));
     }
-    UE_LOGI("[PHYS-COST] the last 10 s per frame:%s", line);
     for (Acc& a : g_acc) a = Acc{};
 }
 

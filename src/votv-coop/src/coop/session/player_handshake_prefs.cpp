@@ -190,7 +190,8 @@ void ApplyNickChange(uint8_t slot, const std::wstring& asked) {
     if (!was.empty()) PushRenamedLine(was, nick);
     MarkRosterChanged();
     ++g_nickApplies[slot];
-    UE_LOGI("player_handshake: slot %u renamed '%ls' -> '%ls'", static_cast<unsigned>(slot), was.c_str(), nick.c_str());
+    UE_LOGI("player_handshake: slot %u renamed '%s' -> '%s'", static_cast<unsigned>(slot), ue_wrap::log::Name(was).c_str(),
+            ue_wrap::log::Name(nick).c_str());
 }
 
 // The budgets, each above the most an honest player sent in the archived logs. A skin's application puts a persistent
@@ -349,7 +350,6 @@ uint32_t PrefAnswers(int slot, net::ReliableKind kind) {
     return fam < 0 || slot < 0 || slot >= net::kMaxPeers ? 0 : g_prefAnswered[slot][fam];
 }
 
-SkinLineCounts DevSkinLines() { return {g_devSkinShown, g_devSkinHidden}; }
 bool DevLocalSkinOwed() { return g_skinAnnouncement.owed.any(); }
 
 void AnnounceLocalSkin(net::Session& session, const std::string& name) {

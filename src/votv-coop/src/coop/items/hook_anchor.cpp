@@ -108,11 +108,12 @@ bool Parse(const std::vector<uint8_t>& b, uint16_t& seq, uint8_t& classId, uint8
 // The minted key has to be unique against the SAVE, not just against this session: it persists, and the nonce drawn
 // once per process keeps two launches apart. Within a process the slot and the sequence do not tell two adoptions
 // apart -- a player who restarts his game, or another one in his slot, starts again at sequence 1 -- so the key ends
-// in a count of adoptions that is never reset. All in hex: the widest key is exactly the 31 characters of a WireKey.
-static_assert(coop::players::kMaxPeers <= 16, "MintKey gives the slot one hex digit");
+// in a count of adoptions that is never reset. The slot is one character, the rest hex: the widest key is exactly the 31 characters of a WireKey.
+constexpr wchar_t kSlotDigits[] = L"0123456789abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ";
+static_assert(coop::players::kMaxPeers <= 62, "MintKey gives the slot one character");
 std::wstring MintKey(uint8_t ownerSlot, uint16_t seq) {
     wchar_t buf[48];
-    swprintf(buf, 48, L"mvhook_%08x_%x_%x_%x", g_keyNonce, static_cast<unsigned>(ownerSlot),
+    swprintf(buf, 48, L"mvhook_%08x_%c_%x_%x", g_keyNonce, kSlotDigits[ownerSlot < 62 ? ownerSlot : 0],
              static_cast<unsigned>(seq), ++g_adoptions);
     return std::wstring(buf);
 }

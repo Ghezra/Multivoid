@@ -14,6 +14,7 @@
 #include "coop/config/config.h"
 #include "coop/config/config_registry.h"
 #include "coop/creatures/npc_sync.h"
+#include "coop/props/prop_echo_suppress.h"
 #include "coop/creatures/served_player.h"
 #include "coop/element/element.h"
 #include "coop/element/registry.h"
@@ -288,13 +289,12 @@ sg::Verdict PrePuddleArrive(const sg::Call& c) {
     return sg::Verdict::Cancel;
 }
 
-// The client's own puddle: an NPC-lane class, so the lane's client filter is told to let this one spawn through.
+// The client's own puddle, born as a mirror: a client's game bears no creature of its own (coop/creatures/creature_births).
 void* MakePuddle(const ue_wrap::FVector& at) {
     const CR::Resolved r = CR::ResolveClass(L"puddle_C", CR::AnyFamily(), CR::Load::Immediate);
     if (r.state != CR::ClassState::Found || !r.cls) return nullptr;
-    coop::npc_sync::MarkIncomingNpcSpawn(r.cls);
+    const coop::prop_echo_suppress::ScopedMirrorSpawn scope;   // the birth rule lets a mirror through
     void* const a = E::BeginDeferredSpawn(r.cls, at, ue_wrap::FRotator{});
-    coop::npc_sync::ClearIncomingNpcSpawn();
     return a && E::FinishDeferredSpawn(a, at, ue_wrap::FRotator{}) ? a : nullptr;
 }
 

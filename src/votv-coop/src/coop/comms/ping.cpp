@@ -147,10 +147,18 @@ bool TraceView(FVector& out) {
     return true;
 }
 
+uint32_t g_visitRefused = 0;   // [dev] asks refused in a visited map
+
 void RunAsked() {
     if (!g_session || !g_session->running()) return;
     const bool host = g_session->role() == N::Role::Host;
     if (!host && !g_session->connected()) return;
+    static const bool s_visitOff = coop::config::ResolveFlag(coop::config_registry::rows::ping_visit_off);  // [dev] red
+    if (!s_visitOff && coop::level_visit::Visiting()) {   // the point is in a map no other player stands in
+        ++g_visitRefused;
+        UE_LOGI("ping: key refused: this player is in another level");
+        return;
+    }
     const uint64_t now = Now();
     if (g_lastSentMs != 0 && now - g_lastSentMs < kCooldownMs) {
         UE_LOGI("ping: key refused: one ping per 5 s");
@@ -242,6 +250,8 @@ void SubscribeRows() {
 }
 
 void Ask() { g_asked = true; }
+
+uint32_t VisitRefused() { return g_visitRefused; }
 
 void Update() {
     coop::dev::perf_probe::Scope perf(coop::dev::perf_probe::Bucket::Ping);

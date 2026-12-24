@@ -84,10 +84,10 @@ void OnNotice(const coop::net::CheatNoticePayload& p);
 struct SentNotice {
     uint64_t seq = 0;
     uint8_t  slot = 0;
-    uint16_t receivers = 0;
+    uint64_t receivers = 0;
 };
 inline constexpr uint64_t kSentKept = 16;
-static_assert(coop::players::kMaxPeers <= 16, "a receiver's bit per slot");
+static_assert(coop::players::kMaxPeers <= 64, "a receiver's bit per slot");
 void ForEachSent(const std::function<void(const SentNotice&)>& fn);   // oldest first
 
 // The run arithmetic's checks against a clock they drive, and CheatNoticeValid's. Once per process, the first answer

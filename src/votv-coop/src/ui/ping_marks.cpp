@@ -177,7 +177,7 @@ struct View {
 };
 
 View g_views[kMaxSlots];
-uint32_t g_shown = 0;           // one bit per slot whose widget is visible
+uint64_t g_shown = 0;           // one bit per slot whose widget is visible
 bool g_worldChanged = false;    // set on the game thread by the world identity's listener
 
 void OnWorldChange() noexcept { g_worldChanged = true; }
@@ -245,7 +245,7 @@ bool Build(View& v) {
 
 void Hide(int slot) {
     View& v = g_views[slot];
-    g_shown &= ~(1u << slot);
+    g_shown &= ~(1ull << slot);
     if (!Alive(v) || v.vis == kCollapsed) return;
     E::SetWidgetVisibility(v.root, kCollapsed);
     v.vis = kCollapsed;
@@ -370,7 +370,7 @@ void Tick() {
         View& v = g_views[slot];
         if (v.root && !Alive(v)) {
             Forget(v);
-            g_shown &= ~(1u << slot);
+            g_shown &= ~(1ull << slot);
         }
         const coop::ping::Mark* const m = bySlot[slot];
         if (!m || suppressed) {
@@ -409,7 +409,7 @@ void Tick() {
             E::SetWidgetVisibility(v.root, kVisible);
             v.vis = kVisible;
         }
-        g_shown |= 1u << slot;
+        g_shown |= 1ull << slot;
     }
 }
 

@@ -76,7 +76,6 @@ bool ReadPayload(AtvEntry& e, const std::wstring& key, uint8_t occupantSlot, uin
     // The riding kerfur is the host's word: every block it sends names it, a client's carries 0.
     static const bool s_redStamp = coop::dev::atv_riders_arm::Is("rider_stamp_off");   // the riders drill's red
     p.riderEid = (host && !s_redStamp) ? e.seatRider : 0;
-    p.passengerSlot = host ? e.seatPassenger : 0xFF;   // the passenger spot is the host's word too
     // The condition block (tires, spare, dirt, fuel, health), filled at this one site so the
     // syncer, the idle syncer and the adopt seed cannot fork; a failed read leaves it zeroed
     // with tiresValid 0, and receivers touch nothing.

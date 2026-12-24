@@ -143,6 +143,8 @@ DrawResult DrawTexture(void* worldContext, void* rt, void* texture, int32_t widt
 // its blend writes the target's alpha, which a cut-out material reads.
 DrawResult DrawTextureTinted(void* worldContext, void* rt, void* texture, int32_t width, int32_t height, const FLinearColor& keep,
                              const FLinearColor& add);
+// Full-target opaque redraw for an animated tint. The game thread reuses the three parameter frames.
+bool DrawTintedTexture(void* worldContext, void* rt, void* texture, int32_t width, int32_t height, const float (&rgba)[4]);
 
 // A texture's size in pixels: a render target's own SizeX and SizeY, else whichever accessor the live class exposes
 // (UTexture2D's Blueprint_GetSizeX and Y, else UTexture's GetSurfaceWidth and Height). False when the texture is not live or
