@@ -16,6 +16,8 @@
 #include "coop/player/players_registry.h"
 #include "coop/player/remote_player.h"
 #include "coop/session/net_pump.h"  // IsInAnnouncedWorld: an ATV of a world still loading is not asked about
+#include "coop/world/act_sounds.h"
+#include "coop/world/sound_relay.h"  // the sender's press is heard at the device
 #include "ue_wrap/core/hot_path_guard.h"
 #include "ue_wrap/core/log.h"
 #include "ue_wrap/core/reflection.h"
@@ -425,7 +427,16 @@ void OnIntent(coop::net::Session& session, const coop::net::AtvPartIntentPayload
     }
     Got got = Got::kNothing;
     if (!why) {
-        got = Run(view.actor, payload, snap, senderSlot);
+        if (coop::act_sounds::Off()) {
+            got = Run(view.actor, payload, snap, senderSlot);
+        } else {
+            // The bolt's sound is the host's copy's alone and is heard at the ATV by all; the sender's own copy ends the
+            // hold (resetUnscrew), whose toolbox sound its machine sends.
+            coop::sound_relay::ScopedSuppress2D quiet;
+            got = Run(view.actor, payload, snap, senderSlot);
+            if (const int placed = quiet.PlaceForAll(view.actor, L"car_fix"))
+                UE_LOGI("atv_part: %d sound(s) of slot %u's ask played at the ATV", placed, static_cast<unsigned>(senderSlot));
+        }
         if (got == Got::kNothing) why = "the change did not take on the host's copy";
     }
     if (why) {

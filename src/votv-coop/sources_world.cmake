@@ -17,6 +17,7 @@ set(VOTVCOOP_WORLD_SOURCES
     src/coop/world/sound_relay.cpp
     src/coop/world/water_sound.cpp
     src/coop/world/sound_catalog.cpp
+    src/coop/world/act_sounds.cpp
     src/coop/world/sound_judge.cpp
     src/coop/world/host_event_presence.cpp
     src/coop/world/obelisk_sync.cpp

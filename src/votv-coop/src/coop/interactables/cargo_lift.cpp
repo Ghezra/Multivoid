@@ -15,6 +15,8 @@
 #include "coop/player/roster_ledger.h"  // PerSlotState
 #include "coop/props/prop_drive_host.h"
 #include "coop/session/net_pump.h"      // IsInAnnouncedWorld: a client's own world load runs natively
+#include "coop/world/act_sounds.h"
+#include "coop/world/sound_relay.h"  // the sender's press is heard at the device
 
 #include "ue_wrap/core/cached_obj_ref.h"
 #include "ue_wrap/core/log.h"
@@ -125,7 +127,17 @@ bool Execute(coop::net::Session& s, const coop::net::KeyedTogglePayload& p, uint
         ++g_moving;
         return true;
     }
-    if (L::Press(lift)) {
+    // The host's copy runs the button for the sender: its 2D click is heard at the lift, as every client's channel plays it.
+    bool pressed = false;
+    if (coop::act_sounds::Off()) {
+        pressed = L::Press(lift);
+    } else {
+        coop::sound_relay::ScopedSuppress2D quiet;
+        pressed = L::Press(lift);
+        const int placed = quiet.PlaceAt(lift);
+        UE_LOGI("[CARGO-LIFT] the press's sound is played at the lift (%d)", placed);
+    }
+    if (pressed) {
         ++g_ran;
         UE_LOGI("[CARGO-LIFT] host pressed '%ls' for slot %u (sent %s)", key.c_str(), static_cast<unsigned>(slot),
                 wantUp ? "up" : "down");

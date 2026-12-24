@@ -2,10 +2,9 @@
 // same way, so the wire names a sound by its place in the table and never by a path.
 //
 // An entry is every distinct sound the game's `list_physSound` table names in its impact column (what a melee hit plays
-// for the struck material, and a prop's physics impact for the surface it struck),
-// plus the vent knocker's knock, the church's bell, a scrubbed grime decal's squelch and the
-// sounds a hand item plays to its own player alone (a mop's or a sponge's dip, a bucket's scoop, its
-// water thrown out, its fuel poured, the effect items' fire sound and the RPG's mode switch). The entries are sorted by path, so the
+// for the struck material, and a prop's physics impact for the surface it struck), plus the vent knocker's knock, the
+// church's bell, a scrubbed grime decal's squelch, the sounds a hand item plays to its own player alone (a mop's dip, a
+// bucket's scoop, the RPG's mode switch) and every row of coop/world/act_sounds. Sorted by path, the
 // order is the same on every peer whatever order the game's table stores its rows in, and a peer's table is identified
 // by a digest of the paths (FNV-1a over the sorted paths joined by newlines): a receiver whose own digest differs drops
 // the sound. Each entry carries what the game does with it: the callers that play it, its attenuation, and the volume and
@@ -31,6 +30,7 @@ enum Caller : uint8_t {
     kHand   = 16,  // a held item's PlaySound2D, sent placed at its player, from its machine
     kArir   = 32,  // npc_arirFollower_C's ubergraph (the lantern prank's slapper too): an actor of the host's world
     kImpact = 64,  // comp_physicsImpact_C's ubergraph (hitcpp): a prop's landing or knock, from the host's physics
+    kAct    = 128, // a player's act on its body or a device (coop/world/act_sounds), from its machine
 };
 
 struct Entry {

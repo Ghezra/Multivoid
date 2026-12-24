@@ -7,6 +7,7 @@
 #include "coop/element/registry.h"
 #include "coop/net/session.h"
 #include "coop/props/prop_act_request.h"
+#include "coop/props/prop_sound.h"
 
 #include "ue_wrap/core/cached_obj_ref.h"
 #include "ue_wrap/core/call.h"
@@ -240,7 +241,7 @@ void SetVisible(void* o, const wchar_t* name, bool v) {
 void PlayAt(void* o, const wchar_t* sound) {
     void* const snd = SoundAsset(sound);
     ue_wrap::FVector at{};
-    if (snd && E::TryGetActorLocation(o, at)) E::PlaySoundAtLocation(o, snd, at, nullptr);
+    if (snd && E::TryGetActorLocation(o, at)) E::PlaySoundAtLocation(o, snd, at, coop::prop_sound::NearFieldAttenuation());
 }
 
 void Play2D(void* ctx, const wchar_t* sound, float volume, float pitch) {

@@ -14,6 +14,7 @@
 #include "coop/net/session.h"
 #include "coop/net/wire_key_util.h"
 #include "coop/props/prop_key_index.h"
+#include "coop/props/prop_sound.h"
 #include "coop/props/prop_syncer.h"
 #include "coop/props/remote_prop.h"
 #include "ue_wrap/core/cached_obj_ref.h"
@@ -122,7 +123,8 @@ void Apply(void* prop, const N::VelocityStickPayload& p) {
         const std::wstring sk = N::StringFromWireKey(p.struckKey);
         if (void* const struck = sk.empty() ? nullptr : coop::prop_key_index::Find(sk))
             E::AttachActorToActorKeepWorld(prop, struck, false);
-        if (void* const cue = StickCue()) E::PlaySoundAtLocation(prop, cue, ue_wrap::FVector{p.x, p.y, p.z}, nullptr);
+        if (void* const cue = StickCue()) E::PlaySoundAtLocation(prop, cue, ue_wrap::FVector{p.x, p.y, p.z},
+                                                                 coop::prop_sound::NearFieldAttenuation());
         g_stuck.insert(prop);
     } else {
         if (ue_wrap::prop::IsFrozen(prop)) ue_wrap::prop::CallAwakeUnfreeze(prop);

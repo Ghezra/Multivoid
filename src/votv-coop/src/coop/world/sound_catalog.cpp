@@ -4,6 +4,7 @@
 
 #include "coop/config/config.h"
 #include "coop/config/config_registry.h"  // the sound drill's red arm of the index check
+#include "coop/world/act_sounds.h"
 
 #include "ue_wrap/core/log.h"
 #include "ue_wrap/world/physsound_table.h"
@@ -134,6 +135,11 @@ bool Ready() {
     Add(entries, {kArirFirePath, kHand, kAttDefault, 0.25f, 1.f, 1.f, 2.f});
     if (!coop::config::ResolveFlag(coop::config_registry::rows::rpg_warn_catalog_off))
         Add(entries, {kRpgModePath, kHand, kAttDefault, 1.f, 1.f, 1.f, 1.f});
+    size_t acts = 0;
+    const coop::act_sounds::Row* const act = coop::act_sounds::Rows(acts);
+    for (size_t i = 0; i < acts; ++i)
+        Add(entries, {act[i].path, act[i].cls ? static_cast<uint8_t>(kAct) : static_cast<uint8_t>(kHand), kAttDefault,
+                      act[i].volumeMin, act[i].volumeMax, act[i].pitchMin, act[i].pitchMax});
     std::sort(entries.begin(), entries.end(), [](const Entry& a, const Entry& b) { return a.path < b.path; });
     // A path named twice would give one sound two indexes: not a table to speak by.
     if (std::adjacent_find(entries.begin(), entries.end(), [](const Entry& a, const Entry& b) { return a.path == b.path; }) !=
@@ -147,7 +153,7 @@ bool Ready() {
     for (size_t i = 0; i < g_entries.size(); ++i) g_index.emplace(g_entries[i].path, static_cast<uint16_t>(i + 1));
     g_digest = DigestOf(g_entries);
     g_built = true;
-    UE_LOGI("sound_catalog: n=%zu digest=0x%08X (%zu impact sounds; door, bell, hand and Ariral sounds)",
+    UE_LOGI("sound_catalog: n=%zu digest=0x%08X (%zu impact sounds; door, bell, hand, act and Ariral sounds)",
             g_entries.size(), g_digest, cues.size());
     return true;
 }

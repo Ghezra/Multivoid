@@ -8,6 +8,9 @@ CFG_FLAG(sound_send_off, "sound_send_off", "dev", false, "VOTVCOOP_SOUND_SEND_OF
 CFG_FLAG(sound_judge_off, "sound_judge_off", "dev", false, "VOTVCOOP_SOUND_JUDGE_OFF",
     "Developer red arm of the sound drill: never set. The host does not judge a client's sound (its caller, its budget, "
     "its place): it plays what it is asked and sends it on.")
+CFG_FLAG(act_sound_off, "act_sound_off", "dev", false, "VOTVCOOP_ACT_SOUND_OFF",
+    "Never set in a shipped run: a tool's, a body's and a device's 2D sounds stay its maker's alone, and a press the host "
+    "runs for a client sounds 2D on the host (entity_probe actsound's red: it must FAIL).")
 CFG_FLAG(sound_index_check_off, "sound_index_check_off", "dev", false, "VOTVCOOP_SOUND_INDEX_CHECK_OFF",
     "Developer red arm of the sound drill: never set. A peer that receives a sound whose index is past its table takes "
     "the index modulo the table's size and plays that sound, instead of refusing it.")

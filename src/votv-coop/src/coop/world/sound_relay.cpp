@@ -9,6 +9,8 @@
 #include "coop/player/players_registry.h"
 #include "coop/props/prop_rest_park.h"
 #include "coop/props/prop_sound.h"        // ScopedSuppress2D::PlaceAt plays a cancelled sound at its actor
+#include "coop/requester_feedback/requester_feedback.h"  // the slot a host-run verb is for
+#include "coop/world/act_sounds.h"
 #include "coop/world/sound_catalog.h"
 #include "coop/world/sound_judge.h"
 
@@ -108,6 +110,7 @@ std::unordered_set<void*> g_notCaller;   // functions judged not to be a listed 
 bool g_cancelSaid[kCallerCount] = {};
 bool g_notReadySaid = false;
 Counts g_counts;
+std::unordered_map<uint16_t, uint32_t> g_playedOf;   // [dev] by index, how often a peer's sound played here
 uint64_t g_nextRefusalSayMs[static_cast<int>(Refusal::kCount)] = {};
 std::unordered_set<std::wstring> g_uncataloguedSaid;
 std::unordered_set<std::wstring> g_loadFailedSaid;
@@ -248,6 +251,8 @@ void Refuse(int senderSlot, Refusal why, unsigned index) {
 // True when the table does not hold the sound for that caller (said once per path); the caller may then skip it by name.
 bool SendSound(N::Session& s, void* sound, uint8_t bit, const float at[3], float volume, float pitch, const wchar_t* cls,
                const wchar_t* fn);
+void SendIndex(N::Session& s, uint16_t index, const C::Entry& entry, uint8_t bit, const float at[3], float volume, float pitch,
+               int skipSlot);
 
 Verdict OnPlacedPre(const PlacedFn& at, void* source, const uint8_t* parms) {
     const int i = CallerIndex(H::CurrentCallerFrame().function);
@@ -358,13 +363,21 @@ bool SendSound(N::Session& s, void* sound, uint8_t bit, const float at[3], float
                     "relayed", path.c_str(), cls, fn);
         return true;
     }
+    SendIndex(s, index, *entry, bit, at, volume, pitch, -1);
+    return false;
+}
+
+// The table's sound at `index`, played here at `at`, to every other peer: a client's to the host, the host's to every client
+// but `skipSlot`.
+void SendIndex(N::Session& s, uint16_t index, const C::Entry& entry, uint8_t bit, const float at[3], float volume, float pitch,
+               int skipSlot) {
     ++g_counts.playedHere;
     g_counts.lastPlayedHere = index;
     const bool impact = bit == C::kImpact;   // a pile lands in dozens: counted, said at the session's end
-    if (!impact) UE_LOGI("sound_relay: played here index %u '%ls'", static_cast<unsigned>(index), path.c_str());
+    if (!impact) UE_LOGI("sound_relay: played here index %u '%ls'", static_cast<unsigned>(index), entry.path.c_str());
     if (SendOff()) {
         UE_LOGI("sound_relay: sound_send_off: index %u is not sent", static_cast<unsigned>(index));
-        return false;
+        return;
     }
     N::SoundAtPayload p{};
     p.sound = index;
@@ -372,14 +385,30 @@ bool SendSound(N::Session& s, void* sound, uint8_t bit, const float at[3], float
     p.volume = volume;
     p.pitch = pitch;
     p.catalogue = C::Digest();
-    s.SendReliable(N::ReliableKind::SoundAt, &p, sizeof(p));
+    s.SendReliable(N::ReliableKind::SoundAt, &p, sizeof(p), skipSlot);
     ++g_counts.sent;
     if (impact) {
         if (++g_impactSent <= 3) UE_LOGI("sound_relay: a prop's impact sent, index %u (#%u)", static_cast<unsigned>(index), g_impactSent);
     } else {
         UE_LOGI("sound_relay: sent index %u at (%.0f,%.0f,%.0f)", static_cast<unsigned>(index), p.loc[0], p.loc[1], p.loc[2]);
     }
-    return false;
+}
+
+// An act's sound (coop/world/act_sounds) to the other peers, at the device that plays it, or at this player for its body, its
+// hand's item and a thing its own act just destroyed.
+void SendAct(N::Session& s, const coop::act_sounds::Row& row, void* source, bool held, float volume, float pitch, int skipSlot) {
+    if (!C::Ready()) {
+        ++g_counts.notReadyHere;
+        return;
+    }
+    const uint16_t index = C::IndexOf(row.path);
+    const C::Entry* const entry = C::Find(index);
+    void* const me = coop::players::Registry::Get().Local();
+    ue_wrap::FVector where{};
+    const bool atSource = !held && ue_wrap::engine::TryGetActorLocation(source, where);
+    if (!entry || (!atSource && (!me || !ue_wrap::engine::TryGetActorLocation(me, where)))) return;
+    const float at[3] = {where.X, where.Y, where.Z};
+    SendIndex(s, index, *entry, C::kAct, at, volume, pitch, skipSlot);
 }
 
 // A 2D sound (GameplayStatics::PlaySound2D) is heard by this machine's player alone, wherever it is. The item in this player's
@@ -454,9 +483,20 @@ Verdict OnPlaySound2DPre(void* /*context*/, void* source, const uint8_t* parms) 
     if (!s || !s->connected() || !source) return Verdict::Run;
     void* const me = coop::players::Registry::Get().Local();
     ue_wrap::engine::MainPlayerGrabState gs{};
-    if (!me || !ue_wrap::engine::ReadMainPlayerGrabState(me, gs) || !gs.holdingActor || gs.holdingActor != source)
-        return Verdict::Run;
+    if (!me) return Verdict::Run;
+    const bool held = ue_wrap::engine::ReadMainPlayerGrabState(me, gs) && gs.holdingActor && gs.holdingActor == source;
     void* const sound = *reinterpret_cast<void* const*>(parms + g_off2DSound);
+    // A verb the host runs for a client is that client's act: its feedback scope sends it (OnFeedbackSound).
+    if (!coop::act_sounds::Off() && coop::requester_feedback::CurrentSlot() == 0xFF) {
+        const coop::act_sounds::Row* const row = coop::act_sounds::Match(source, sound, held);
+        if (row && coop::act_sounds::IsBody(*row) && source != me) return Verdict::Run;   // a puppet's body
+        if (row) {
+            SendAct(*s, *row, source, held, g_off2DVol >= 0 ? *reinterpret_cast<const float*>(parms + g_off2DVol) : 1.f,
+                    g_off2DPitch >= 0 ? *reinterpret_cast<const float*>(parms + g_off2DPitch) : 1.f, -1);
+            return Verdict::Run;
+        }
+    }
+    if (!held) return Verdict::Run;
     ue_wrap::FVector where{};
     if (!sound || !ue_wrap::engine::TryGetActorLocation(me, where)) return Verdict::Run;
     const float at[3] = {where.X, where.Y, where.Z};
@@ -578,6 +618,35 @@ int ScopedSuppress2D::PlaceAt(void* actor) {
     return played;
 }
 
+int ScopedSuppress2D::PlaceForAll(void* actor, const wchar_t* sound) {
+    N::Session* const s = g_session.load(std::memory_order_acquire);
+    const bool host = s && s->connected() && s->role() == N::Role::Host;
+    int played = 0;
+    for (int i = m_keptBase; host && i < g_keptCount; ++i) {
+        const CancelledSound& k = g_kept[i];
+        const coop::act_sounds::Row* const row = coop::act_sounds::Match(actor, k.sound, /*held=*/false);
+        if (!row || !R::NameEquals(R::NameOf(k.sound), sound)) continue;
+        SendAct(*s, *row, actor, /*held=*/false, k.volume, k.pitch, -1);
+        if (coop::prop_sound::PlaySoundAtActor(actor, k.sound, k.volume, k.pitch)) ++played;
+    }
+    g_keptCount = m_keptBase;
+    return played;
+}
+
+void OnFeedbackSound(void* source, void* sound, float volume, float pitch, uint8_t slot) {
+    N::Session* const s = g_session.load(std::memory_order_acquire);
+    if (!s || !s->connected() || !source || !R::IsLive(source) || coop::act_sounds::Off()) return;
+    const coop::act_sounds::Row* const row = coop::act_sounds::Match(source, sound, /*held=*/false);
+    if (!row || coop::act_sounds::IsBody(*row)) return;
+    SendAct(*s, *row, source, /*held=*/false, volume, pitch, slot);
+    coop::prop_sound::PlaySoundAtActor(source, sound, volume, pitch);
+}
+
+uint32_t PlayedOf(uint16_t index) {
+    const auto it = g_playedOf.find(index);
+    return it == g_playedOf.end() ? 0 : it->second;
+}
+
 void Install(N::Session* session) {
     g_session.store(session, std::memory_order_release);
     InstallHook();
@@ -647,6 +716,7 @@ void OnSoundAt(int senderSlot, const N::SoundAtPayload& p) {
     C::Clamp(*entry, out.volume, out.pitch);
     ue_wrap::engine::PlaySoundAtLocation(local, sound, {out.loc[0], out.loc[1], out.loc[2]}, att, out.volume, out.pitch);
     ++g_counts.played;
+    ++g_playedOf[p.sound];
     g_counts.lastPlayed = p.sound;
     if (!impact || g_impactPlayed <= 3)
         UE_LOGI("sound_relay: slot %d's index %u played '%ls' at (%.0f,%.0f,%.0f)", senderSlot, static_cast<unsigned>(p.sound),

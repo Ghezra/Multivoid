@@ -6,6 +6,7 @@
 #include "coop/config/config_registry.h"
 #include "coop/interactables/interactable_sync.h"  // the lane's key, and the host's edge
 #include "coop/net/session.h"
+#include "coop/world/sound_relay.h"  // the driven lever sounds at the machine
 
 #include "ue_wrap/core/cached_obj_ref.h"
 #include "ue_wrap/core/hot_path_guard.h"
@@ -113,7 +114,13 @@ void Drive(void* cremator) {
         return;
     }
     w->doorSaid = false;
-    const bool ran = C::CallUseLever(cremator);
+    bool ran = false;
+    {
+        // The host's run shown on this copy: the lever's 2D sound is heard at the machine, not in this player's ear.
+        coop::sound_relay::ScopedSuppress2D quiet;
+        ran = C::CallUseLever(cremator);
+        quiet.PlaceAt(cremator);
+    }
     ++g_drives;
     UE_LOGI("[CREMATOR-STATE] key='%ls': this copy's handle driven to %s (isActive %d) ran=%d",
             coop::interactable_sync::CrematorKey(cremator).c_str(), w->on ? "ON" : "OFF", active ? 1 : 0, ran ? 1 : 0);

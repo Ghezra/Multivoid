@@ -424,8 +424,11 @@ is sent by the machine whose player cleaned it, since another peer takes the cle
 runs `clean`. A cleaning item's use sounds are `PlaySound2D`, heard by its own player alone: the mop's and the sponge's
 dip, the bucket's scoop, its water thrown out and its fuel poured (`wade_Cue`, `water_splash_Cue`, `poop_Cue`, `fuel1`).
 A second pre hook sends catalogued sounds from the item in the local player's hand, including the RPG mode switch
-`rpgMode` `[RD]`. Receivers play them at the sender with the game's `att_default`. `[V]` the squelch (`coop/dev/cleansound_drill`: the host's five
-strokes of a decal played on slot 1 five times; before, none). The dip is `[?]`: the drill's sponge never dipped.
+`rpgMode` `[RD]`. Receivers play them at the sender with the game's `att_default`. `[V]` the squelch
+(`coop/dev/cleansound_drill`); the dip is `[?]`. A player's other acts are `PlaySound2D` too: a tool in the hand, the body (a
+fall, drowning, burning), a mined vein, an ATV's repair, a safe's dial. The same hook sends each one `coop/world/act_sounds`
+lists, placed at the device, or at the player for its hand and body; its maker keeps the game's own sound `[V]` (entity_probe
+`actsound`). What the host runs for a client (a lift's button, a cremator's lever, an ATV's unbolt) sounds at the device.
 
 A client's sound is an ask, not a state: the host judges it (`coop/world/sound_judge`) before any peer plays it. The
 entry must be a player's own sound, its melee hit, its scrub or its hand item's use (a knock or a bell is refused

@@ -22,8 +22,8 @@ namespace coop::dev::entity_probe::detail {
 // down at it). HOST, 25 s on: an ATV beside it, its driver's seat taken, every other sound off. The view is held 3 s each at
 // the ATV, ahead, up, to the side and back, twice, then with the engine loop off; the same from the passenger's sit box; then
 // CLIENT does the driver's part, its second round in the native body. `rig: VERDICT atvlook` PASS when nothing blocks the
-// occlusion channel at any look; red body_muffles, seen in a kerfur skin. Each `[ATVLOOK] POSE` line is matched by the clock
-// with the output level read from outside (the audio session's peak), and each `HELD` one names what stands on the line.
+// occlusion channel at any look; red body_muffles, seen in a kerfur skin. Each POSE line is matched by the clock
+// with the output level read from outside (the audio session's peak), and each HELD one names what stands on the line.
 bool AtvLookMode() {
     return ArmIs("atvlook");
 }

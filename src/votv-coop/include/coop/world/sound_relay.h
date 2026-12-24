@@ -52,6 +52,9 @@ struct Counts {
 };
 Counts GetCounts();
 
+// [dev] How often a peer's sound at this table index played here, since the process began.
+uint32_t PlayedOf(uint16_t index);
+
 // Store the session, put the hook on once and arm it while a session is connected. Called every load tick. Game thread.
 void Install(coop::net::Session* session);
 
@@ -70,6 +73,10 @@ void OnDisconnect();
 // that client should hear (coop/world/flesh_rain_sync). Eight at once; a dead one's place is reused. Game thread.
 void Mute2DFrom(void* actor);
 
+// HOST: a verb run for the client in `slot` played `sound` in 2D from `source`; that client is sent it (requester_feedback).
+// An act's sound (coop/world/act_sounds) is also played here at `source` and sent to the other clients. Game thread.
+void OnFeedbackSound(void* source, void* sound, float volume, float pitch, uint8_t slot);
+
 class ScopedSuppress2D {
 public:
     ScopedSuppress2D();
@@ -79,6 +86,9 @@ public:
     int Cancelled() const;
     // Plays the sounds cancelled under this scope at `actor`; returns how many played.
     int PlaceAt(void* actor);
+    // HOST, a verb run for a client: plays the kept `sound`, an act's (coop/world/act_sounds), at `actor` and sends it to
+    // every client. The others kept are dropped: the asker's own copy plays and sends them.
+    int PlaceForAll(void* actor, const wchar_t* sound);
 
 private:
     int m_before;

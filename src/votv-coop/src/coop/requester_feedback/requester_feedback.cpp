@@ -10,6 +10,7 @@
 #include "coop/notice/hint_feed.h"
 #include "coop/player/players_registry.h"
 #include "coop/text/utf8_codec.h"
+#include "coop/world/sound_relay.h"
 
 #include "ue_wrap/core/cached_obj_ref.h"
 #include "ue_wrap/core/ftext_utils.h"
@@ -182,7 +183,7 @@ sg::Verdict OnGlossPre(const sg::Call& c) {
 }
 
 // A 2D sound a scope's verb plays is heard by its requester: refused here, sent there.
-sg::Verdict OnSound2DPre(void*, void*, const uint8_t* parms) {
+sg::Verdict OnSound2DPre(void*, void* source, const uint8_t* parms) {
     if (!g_open) return sg::Verdict::Run;
     void* sound = *reinterpret_cast<void* const*>(parms + g_offSound);
     RequesterFeedbackPayload p{};
@@ -191,6 +192,7 @@ sg::Verdict OnSound2DPre(void*, void*, const uint8_t* parms) {
     p.pitch = *reinterpret_cast<const float*>(parms + g_offPitch);
     p.startTime = *reinterpret_cast<const float*>(parms + g_offStart);
     p.uiSound = parms[g_offUi] ? 1 : 0;
+    coop::sound_relay::OnFeedbackSound(source, sound, p.volume, p.pitch, g_slot);   // the players beside it
     const std::wstring name = sound ? E::SoundName(sound) : std::wstring();
     if (!PutText(p, name)) {
         ++g_counts.lost;

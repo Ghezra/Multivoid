@@ -539,6 +539,8 @@ bool StackGrabMode();
 void StackGrabStep(coop::net::Session& session, bool host, uint64_t t);
 bool CrateShakeMode();
 bool CamTurnMode();
+bool ActSoundMode();
+void ActSoundStep(coop::net::Session& session, bool host, uint64_t t);
 bool AtvLookMode();
 void AtvLookStep(bool host, uint64_t t);
 void CamTurnStep(coop::net::Session& session, bool host, uint64_t t);

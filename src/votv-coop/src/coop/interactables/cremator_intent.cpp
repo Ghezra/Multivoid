@@ -13,6 +13,8 @@
 #include "coop/net/wire_key_util.h"
 #include "coop/player/roster_ledger.h"  // PerSlotState
 #include "coop/session/net_pump.h"      // IsInAnnouncedWorld: a client's own world load runs natively
+#include "coop/world/act_sounds.h"
+#include "coop/world/sound_relay.h"  // the sender's press is heard at the device
 
 #include "ue_wrap/core/log.h"
 #include "ue_wrap/core/reflection.h"
@@ -198,7 +200,17 @@ bool Execute(coop::net::Session& s, const coop::net::KeyedTogglePayload& p, uint
         Refuse(kDoorOpen, slot, key, nullptr);
         return true;
     }
-    if (!C::CallUseLever(cremator)) {
+    // The lever's 2D sound is heard at the machine: the sender pulled it, not this player.
+    bool pulled = false;
+    if (coop::act_sounds::Off()) {
+        pulled = C::CallUseLever(cremator);
+    } else {
+        coop::sound_relay::ScopedSuppress2D quiet;
+        pulled = C::CallUseLever(cremator);
+        const int placed = quiet.PlaceAt(cremator);
+        UE_LOGI("[CREMATOR-INTENT] the lever's sound is played at the machine (%d)", placed);
+    }
+    if (!pulled) {
         Refuse(kNotRun, slot, key, nullptr);
         return true;
     }
