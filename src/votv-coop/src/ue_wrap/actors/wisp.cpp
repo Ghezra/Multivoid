@@ -328,13 +328,6 @@ bool CallVerb(void* wisp, void* fn) {
 bool MoveToTarget(void* wisp) { return EnsureResolved() && CallVerb(wisp, g_moveFn); }
 bool Walk(void* wisp) { return EnsureResolved() && CallVerb(wisp, g_walkFn); }
 
-bool ClearKilled(void* wisp) {
-    if (!wisp || !EnsureResolved() || !IsKillerWisp(wisp)) return false;
-    *(reinterpret_cast<uint8_t*>(wisp) + g_killedOff) = 0;
-    *(reinterpret_cast<uint8_t*>(wisp) + g_playerDmgOff) = 0;  // the next grab's, or it could not be released
-    return true;
-}
-
 // ---- tear-mirror substrate -----------------------------------------------------------
 
 namespace {

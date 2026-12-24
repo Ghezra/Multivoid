@@ -18,6 +18,7 @@
 #include "coop/creatures/wisp_grab_hold.h"
 #include "coop/creatures/wisp_tear_mirror.h"
 
+#include "ue_wrap/core/cached_obj_ref.h"
 #include "ue_wrap/engine/engine.h"
 #include "ue_wrap/core/game_thread.h"
 #include "ue_wrap/core/script_gate.h"
@@ -43,7 +44,7 @@ namespace R = ue_wrap::reflection;
 namespace sg = ue_wrap::script_gate;
 namespace E = ue_wrap::engine;
 
-// The tear length: the victim ragdolls and the wisp lets go this long after the grab, so the tear
+// The tear length: the victim ragdolls and the wisp goes this long after the grab, so the tear
 // animation plays first. Host-decided; carried in the grab and the tear.
 constexpr uint32_t kKillDelayMs = 3500;
 
@@ -59,8 +60,9 @@ constexpr int kReachTag = 1, kScanTag = 2;
 
 std::unordered_set<uint32_t> g_relayed;  // wisp eids whose grab was already relayed
 // The grab window: until the deadline the host lifts the wisp, the native kill's signature rise; the pose stream carries
-// the lift to every peer, and the attached victim and the held puppet ride. Then the wisp lets go and hunts on.
-struct GrabWindow { uint32_t eid; uint64_t deadlineMs; uint64_t lastLiftMs; };
+// the lift to every peer, and the attached victim and the held puppet ride. Then the wisp goes.
+// The entry holds the actor, not only its eid: the last guest's leave drains the elements, and the wisp still has to go.
+struct GrabWindow { ue_wrap::CachedObjRef wisp; uint32_t eid; uint64_t deadlineMs; uint64_t lastLiftMs; };
 std::vector<GrabWindow> g_grabWindows;
 
 // A victim is no candidate from its grab until its death was seen here and it has lived again for kWakeMs: the death is on
@@ -201,7 +203,7 @@ void TickTaken() {
 using coop::element::NpcMirrors;   // canonical accessor (coop/element/mirror_managers.h)
 
 // Relay one client-victim grab: the grab to the victim slot, the tear to all, the tear run on
-// the host's own wisp, and the window in which it is lifted and after which it hunts on.
+// the host's own wisp, and the window in which it is lifted and after which it goes.
 void RelayGrab(coop::net::Session* s, void* wispActor, uint32_t wispEid, void* victimActor) {
     const uint8_t victimSlot = coop::players::Registry::Get().PeerIdOfActor(victimActor);
     if (victimSlot == coop::players::kPeerIdUnknown || victimSlot == coop::players::kPeerIdHost) {
@@ -233,10 +235,12 @@ void RelayGrab(coop::net::Session* s, void* wispActor, uint32_t wispEid, void* v
     coop::wisp_grab_hold::EngagePuppet(wispEid, victimSlot, kKillDelayMs);
 
     const uint64_t now = NowMs();
-    g_grabWindows.push_back({wispEid, now + kKillDelayMs, now});
+    ue_wrap::CachedObjRef wisp;
+    wisp.Set(wispActor);
+    g_grabWindows.push_back({wisp, wispEid, now + kKillDelayMs, now});
     g_taken[victimSlot] = Taken{true, false, 0, now + kTakenMs};
     UE_LOGI("wisp_attack: RELAYED grab -- wispEid=%u victimSlot=%u victimEid=%u (WispGrab->slot, "
-            "WispTear->all, local tear+hold, lift armed, the wisp lets go in %ums)",
+            "WispTear->all, local tear+hold, lift armed, the wisp goes in %ums)",
             wispEid, victimSlot, victimEid, kKillDelayMs);
 }
 
@@ -244,15 +248,7 @@ void DischargeGrabWindows() {
     if (g_grabWindows.empty()) return;
     const uint64_t now = NowMs();
     for (size_t i = 0; i < g_grabWindows.size();) {
-        // Resolve the wisp actor by eid, the host's own NPC Element, and re-check the class: the
-        // window could rarely see the wisp die and its eid recycle to a different NPC, and lifting that
-        // would be a wrong-actor hit. Liveness-gated before any dereference.
-        void* actor = nullptr;
-        if (auto* el = coop::element::Registry::Get().Get(
-                static_cast<coop::element::ElementId>(g_grabWindows[i].eid))) {
-            void* a = el->LiveActor();  // slot-validated
-            if (a && ue_wrap::wisp::IsKillerWisp(a)) actor = a;
-        }
+        void* const actor = g_grabWindows[i].wisp.Get();   // null once this wisp is gone
         if (now < g_grabWindows[i].deadlineMs) {
             // The grab window still open: lift the wisp, the native kill's signature rise. The pose
             // stream mirrors it everywhere; the attached victim and the held puppet ride the socket
@@ -271,16 +267,10 @@ void DischargeGrabWindows() {
             ++i;
             continue;
         }
-        const uint32_t eid = g_grabWindows[i].eid;
-        // Every peer lets the victim go by its own hold's clock; here the wisp forgets it and wanders until the selector
-        // picks again, as the graph's own drop ends in walk().
-        g_relayed.erase(eid);
-        g_aggro.erase(eid);
-        g_closing.erase(eid);
+        // The hunt is over: the wisp goes, and its destroy takes every peer's copy. The holds end by their own clocks.
         if (actor) {
-            ue_wrap::wisp::WriteTarget(actor, nullptr);
-            const bool ok = ue_wrap::wisp::Walk(actor);
-            UE_LOGI("wisp_attack: wisp eid=%u let its victim go and hunts on (walk=%d)", eid, ok ? 1 : 0);
+            UE_LOGI("wisp_attack: wisp eid=%u finished its hunt and goes", g_grabWindows[i].eid);
+            E::DestroyActor(actor);
         }
         g_grabWindows.erase(g_grabWindows.begin() + i);
     }
@@ -339,7 +329,10 @@ void Install(coop::net::Session* session) {
 
 void Tick() {
     auto* s = g_session.load(std::memory_order_acquire);
-    if (!s || !s->connected() || s->role() != coop::net::Role::Host) return;
+    if (!s || !s->connected() || s->role() != coop::net::Role::Host) {
+        DischargeGrabWindows();   // a host alone: the open windows still end
+        return;
+    }
     TickTaken();
     // Walk the host's tracked NPC Elements, a small set, not the object array, and find the
     // killer wisps.
@@ -360,12 +353,13 @@ void Tick() {
         void* victim = st.target;
         auto& reg = coop::players::Registry::Get();
 
-        // The graph's kill of the host latches `killed` and never hunts again, since alone the game ends there. Here the
-        // host wakes at its bed, so the latch goes once the grab is over.
-        if (st.killed && !st.grab && ue_wrap::wisp::ClearKilled(actor)) {
-            st.killed = false;
+        // The graph's kill of the host is a finished hunt too: the wisp goes once its grab is over. The host is no other
+        // wisp's candidate until it has woken.
+        if (st.killed && !st.grab) {
             g_taken[coop::players::kPeerIdHost] = Taken{true, false, 0, NowMs() + kTakenMs};
-            UE_LOGI("wisp_attack: wisp eid=%u killed the host and hunts on", eid);
+            UE_LOGI("wisp_attack: wisp eid=%u killed the host and goes", eid);
+            E::DestroyActor(actor);
+            continue;
         }
 
         // The aggro selector, one owner (see its state comment). Hands off our relayed grab window and the graph's own
@@ -513,11 +507,12 @@ void Tick() {
         it = liveWispEids.count(*it) ? std::next(it) : g_relayed.erase(it);
 }
 
-void OnDisconnect() {
+void OnDisconnect(coop::subsystems::DisconnectEdge edge) {
     g_aggro.clear();
     g_closing.clear();
     g_relayed.clear();
-    g_grabWindows.clear();
+    // A host whose last guest left lives on, and a wisp still holding that guest goes at its deadline.
+    if (edge == coop::subsystems::DisconnectEdge::SessionEnd) g_grabWindows.clear();
     for (Taken& k : g_taken) k = Taken{};
     g_firstPick = -1;
     g_npcKillWatch.clear();

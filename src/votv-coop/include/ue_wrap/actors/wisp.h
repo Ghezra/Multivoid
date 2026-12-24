@@ -104,9 +104,6 @@ bool ReleaseGrabOnLocalPlayer(void* localPlayer);
 bool MoveToTarget(void* wisp);
 bool Walk(void* wisp);
 
-// Clear `killed` and `playerDamaged`, which the graph's kill of player 0 sets for good, so the wisp hunts again. Game thread.
-bool ClearKilled(void* wisp);
-
 // The tear-mirror substrate. On a peer that is not the victim, the mirrored wisp is a
 // kinematic puppet (npc_sync parked its actor and movement tick), so it never plays the
 // fatality montage itself; the tear mirror drives the visual explicitly through these.

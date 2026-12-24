@@ -7,13 +7,15 @@
 // client the blueprint's reach question, which asks about the host, is answered no at the script-body
 // gate, so it never grabs the host instead; this module closes the wisp on the client itself and on
 // contact relays the grab to the victim's slot and the tear to everyone. When the grab is over, on a
-// client or on the host, the wisp hunts on; the victim counts again once it died and lives again. A
+// client or on the host, the wisp goes; the victim counts for another once it died and lives again. A
 // wisp that kills a kerfur or a hound is watched for that NPC's blueprint-internal self-destroy,
 // which no observer sees, so the mirrors despawn with it.
 //
 // Each stage carries its reasoning beside the code in wisp_attack_sync.cpp. Game thread.
 
 #pragma once
+
+#include "coop/session/disconnect_edge.h"
 
 #include <cstdint>
 
@@ -32,8 +34,9 @@ void Install(coop::net::Session* session);
 // whether or not one is closing. Game thread.
 void Tick();
 
-// Clear per-session state: the victim picks, the closing and grab windows, the victims taken.
-void OnDisconnect();
+// Clear per-session state: the victim picks, the closing and grab windows, the victims taken. When the
+// last guest left, the open grab windows stay and Tick ends them with the host alone.
+void OnDisconnect(coop::subsystems::DisconnectEdge edge);
 
 // [dev] The next pick takes `slot` when it is a candidate, in place of the roll (entity_probe wisphunt). Game thread.
 void DevPickFirst(uint8_t slot);

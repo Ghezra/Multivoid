@@ -21,8 +21,7 @@ namespace coop::dev::entity_probe::detail {
 // its escape award and vanished). HOST, once slot 1 lives and t >= 45 s: a killerwisp_C on the nearest NavMesh point 9 m (else
 // 7 m) from slot 1 that sees it, its first pick slot 1, the host standing where it joined, beside slot 1. Each second its
 // place, its distances and its flags. `rig: VERDICT wisphunt`, 60 s after slot 1's death, or after the spawn: PASS when it
-// killed slot 1, never grabbed the host nor hurt it before that, and 10 s after the death lived and had travelled over 2 m since
-// it let go, no client was killed again within 15 s of waking, slot 1's body here had fallen 4 s after the death (its head under
+// killed slot 1, never grabbed the host nor hurt it before that, and 10 s after the death was gone, its hunt over; no client was killed again within 15 s of waking, slot 1's body here had fallen 4 s after the death (its head under
 // the height its middle stood at) and stood again 3 s after it woke. Reds: dead_stands (the body hangs where the lift left it),
 // wisp_move_off (the wisp stands), wisp_answer_off (it grabs the host).
 bool WispHuntMode() {
@@ -48,12 +47,12 @@ void WispHuntStep(coop::net::Session& session, bool host, uint64_t t) {
     static void* s_wisp = nullptr;
     static int32_t s_idx = 0;
     static uint64_t s_born = 0, s_died = 0, s_next = 0;
-    static float s_hp0 = 0.f, s_path = 0.f, s_pathAt10 = -1.f;
+    static float s_hp0 = 0.f, s_path = 0.f;
     static uint64_t s_woke[3] = {};
     static bool s_dead[3] = {};
     static float s_stood = 0.f, s_head = 0.f;
     static bool s_fell = false, s_looked = false, s_rose = false, s_lookedUp = false;
-    static bool s_hostGrab = false, s_hostHurt = false, s_aliveAt10 = false, s_again = false;
+    static bool s_hostGrab = false, s_hostHurt = false, s_read10 = false, s_gone = false, s_again = false;
     static ue_wrap::FVector s_last{};
     auto& reg = coop::players::Registry::Get();
     void* const me = reg.Local();
@@ -104,13 +103,12 @@ void WispHuntStep(coop::net::Session& session, bool host, uint64_t t) {
         if (hp < s_hp0 - 1.f) s_hostHurt = true;
         if (!reg.SlotAlive(1)) {
             s_died = t;
-            s_path = 0.f;
             UE_LOGI("[WHUNT] slot 1 died %.1f s after the spawn; the wisp lives %d", static_cast<double>(t - s_born) / 1000.0,
                     live ? 1 : 0);
         }
-    } else if (s_pathAt10 < 0.f && t >= s_died + 10000u) {
-        s_aliveAt10 = live;
-        s_pathAt10 = s_path;
+    } else if (!s_read10 && t >= s_died + 10000u) {
+        s_read10 = true;
+        s_gone = !live;
     }
     if (s_died && !s_looked && t >= s_died + 4000u) {
         s_looked = true;
@@ -146,10 +144,10 @@ void WispHuntStep(coop::net::Session& session, bool host, uint64_t t) {
     }
     if (s_died ? t < s_died + 60000u : t < s_born + 60000u) return;
     s_step = 3;
-    const bool killed = s_died != 0, spared = !s_hostGrab && !s_hostHurt, on = s_aliveAt10 && s_pathAt10 > 200.f;
-    UE_LOGI("rig: VERDICT wisphunt %s -- slot 1 %s%s, the host %s, the wisp %s (%.0f cm in the 10 s after), the body %s",
-            killed && spared && on && !s_again && s_fell && s_rose ? "PASS" : "FAIL", killed ? "killed" : "NEVER reached", s_again ? " and a client AGAIN as it woke" : "", spared ? "spared" : "GRABBED or hurt",
-            !killed ? "has no kill to go on from" : on ? "hunts on" : s_aliveAt10 ? "STANDS" : "is GONE", s_pathAt10,
+    const bool killed = s_died != 0, spared = !s_hostGrab && !s_hostHurt;
+    UE_LOGI("rig: VERDICT wisphunt %s -- slot 1 %s%s, the host %s, the wisp %s (10 s after), the body %s",
+            killed && spared && s_gone && !s_again && s_fell && s_rose ? "PASS" : "FAIL", killed ? "killed" : "NEVER reached", s_again ? " and a client AGAIN as it woke" : "", spared ? "spared" : "GRABBED or hurt",
+            !killed ? "has no kill to go after" : s_gone ? "is gone" : "is STILL there",
             !s_fell ? "did NOT fall" : s_rose ? "fell and stood again" : "fell and did NOT stand again");
     ArmDone();
 }
