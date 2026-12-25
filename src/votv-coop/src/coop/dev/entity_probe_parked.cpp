@@ -140,9 +140,16 @@ void ParkedStep(coop::net::Session& session, bool host, uint64_t t) {
         E::TryGetActorLocation(follower, at);
         const bool moved = E::TeleportTo(me, ue_wrap::FVector{at.X + 300.f, at.Y, at.Z + 50.f}, ue_wrap::FRotator{});
         UE_LOGI("[PARKED] slot 1: 3 m from the follower (ok=%d)", moved ? 1 : 0);
-    } else if (!host && s_step == 1 && on >= 41000u && follower) {   // its pose here has reached the host by now
+    } else if (!host && s_step == 1 && on >= 41000u && follower) {   // the follower walks, so the player goes to it again
         s_step = 2;
-        UE_LOGI("[PARKED] slot 1: its swing (ran=%d)", Run(follower, L"playerSwing") ? 1 : 0);
+        ue_wrap::FVector at{};
+        E::TryGetActorLocation(follower, at);
+        E::TeleportTo(me, ue_wrap::FVector{at.X + 150.f, at.Y, at.Z + 50.f}, ue_wrap::FRotator{});
+        ue_wrap::FVector mine{};
+        E::TryGetActorLocation(me, mine);
+        const bool ran = Run(follower, L"playerSwing");
+        UE_LOGI("[PARKED] slot 1: its swing %.0f cm from the follower (ran=%d)",
+                std::hypot(std::hypot(mine.X - at.X, mine.Y - at.Y), mine.Z - at.Z), ran ? 1 : 0);
     }
     for (int i = 0; i < kParkedCount; ++i) {
         void* const c = First(kParked[i]);
