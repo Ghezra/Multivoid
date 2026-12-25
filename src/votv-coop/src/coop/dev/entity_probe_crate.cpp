@@ -28,8 +28,11 @@ namespace DC = coop::dev::drill_chat;
 // (the word "spare <eid>"). Slot 1, 8 s after it sees them: the spare into its hand, a turn to the heap, a throw at it
 // (the word "c drop <round>"). From that word each peer follows every scrap for 20 s; one still moving (over 10 cm of path)
 // from 6 s on is a mover. Slot 1 says its count; the host logs both, each scrap's place at the end (eid keyed, for the
-// offset), and after three rounds `rig: VERDICT crateshake`: PASS when no round had a mover on either peer. Run at
-// 200 ms (VOTVCOOP_NET_FAKELAG_MS=100 on every peer). Red: VOTVCOOP_CLIENT_PARK_REST=0 on every peer.
+// offset), and after three rounds `rig: VERDICT crateshake`: PASS when no round had a mover on either peer. The
+// game throws straight down at times and misses the heap: a round whose scraps moved under kStruckCm on the host is no
+// round, and a run with none that struck is INVALID. Run at 200 ms (VOTVCOOP_NET_FAKELAG_MS=100 on every peer). It has no red
+// arm any more: the heap that came apart (28 of 30 with client_park_rest off) settles since a row's End puts its copy to
+// sleep and a row's copy is locked, so it guards that the heap stays so.
 bool CrateShakeMode() {
     return ArmIs("crateshake");
 }
@@ -63,6 +66,7 @@ void* SpawnScrap(const ue_wrap::FVector& where) {
 
 constexpr uint64_t kFirstMs = 50000, kEveryMs = 45000, kWatchMs = 20000, kLateMs = 6000;
 constexpr float kMoverCm = 10.f;
+constexpr float kStruckCm = 20.f;
 
 std::vector<void*> Live(const wchar_t* cls) {
     std::vector<void*> out;
@@ -116,6 +120,8 @@ struct Watch {
         }
         return n;
     }
+    // The path of all in the first three seconds: whether the throw struck.
+    float Struck() const { return sec[0] + sec[1] + sec[2]; }
     void Log(const char* who, int round) const {
         std::string line;
         char b[24];
@@ -135,7 +141,7 @@ Watch g_watch;
 std::string g_spareWord;   // said once the spare has its eid
 
 void HostStep(coop::net::Session& session, uint64_t t) {
-    static int s_spawned = 0, s_judged = 0, s_bad = 0;
+    static int s_spawned = 0, s_judged = 0, s_bad = 0, s_struck = 0;
     static bool s_watching = false, s_done = false;
     if (s_done) return;
     if (s_watching) {
@@ -152,12 +158,13 @@ void HostStep(coop::net::Session& session, uint64_t t) {
         UE_LOGI("[CRATE] round %d: host movers %d (worst %.1f cm late), client movers %d (%s) (park %d)", s_judged + 1, mine,
                 worst, theirs, rest.c_str(), coop::prop_rest_park::FlagSet() ? 1 : 0);
         if (mine > 0 || theirs > 0) ++s_bad;
+        if (g_watch.Struck() >= kStruckCm) ++s_struck;
         ++s_judged;
         s_watching = false;
         if (s_judged == kRounds) {
             s_done = true;
-            UE_LOGI("rig: VERDICT crateshake %s -- %d of %d rounds had a scrap still moving 6 s after the let-go (park %d)",
-                    s_bad ? "FAIL" : "PASS", s_bad, kRounds, coop::prop_rest_park::FlagSet() ? 1 : 0);
+            UE_LOGI("rig: VERDICT crateshake %s -- %d of %d rounds had a scrap still moving 6 s after the let-go, the throw struck in %d "
+                    "(park %d)", s_bad ? "FAIL" : s_struck ? "PASS" : "INVALID", s_bad, kRounds, s_struck, coop::prop_rest_park::FlagSet() ? 1 : 0);
             ArmDone();
         }
         return;

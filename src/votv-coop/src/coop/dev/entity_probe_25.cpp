@@ -285,6 +285,12 @@ void StackGrabStep(coop::net::Session& session, bool host, uint64_t t) {
         static int s_round = 0;
         static std::vector<void*> s_made;
         static bool s_done = false;
+        static bool s_basket = false;   // the arm this state is of: a list may run both
+        if (s_basket != BasketArm()) {
+            s_basket = BasketArm();
+            s_round = 0;
+            s_done = false;
+        }
         if (s_round >= kRounds) {   // the client's last round ends inside 20 s of its pair
             if (!s_done && t >= kFirstMs + kRounds * kEveryMs) {
                 s_done = true;
@@ -321,6 +327,13 @@ void StackGrabStep(coop::net::Session& session, bool host, uint64_t t) {
     static void* s_b = nullptr;
     static ue_wrap::FVector s_a0{}, s_b0{};
     static std::unique_ptr<coop::director::AimedGrab> s_grab;
+    static bool s_basket = false;
+    if (s_basket != BasketArm()) {
+        s_basket = BasketArm();
+        s_step = s_round = s_pass = 0;
+        s_at = 0;
+        s_grab.reset();
+    }
     if (s_round >= kRounds) return;
     const wchar_t* const baseCls = BasketArm() ? L"prop_container_pbasket_C" : L"prop_box_C";
     const wchar_t* const topCls = BasketArm() ? L"prop_floppyDisc_C" : L"prop_box_C";

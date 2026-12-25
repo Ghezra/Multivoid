@@ -13,6 +13,7 @@
 #include "coop/props/prop_drive_stream.h"
 #include "coop/props/prop_element_tracker.h"
 #include "coop/props/prop_rest_park.h"
+#include "coop/props/prop_syncer.h"
 #include "coop/props/prop_stick_sync.h"
 #include "coop/props/prop_wire_parity.h"
 #include "coop/props/remote_prop.h"
@@ -270,11 +271,11 @@ std::unordered_map<uint32_t, Corrected> g_corrected;
 uint64_t g_applied = 0, g_agreed = 0, g_skipped = 0;
 float g_maxCm = 0.f;
 
-// The copy is the stream's or the hand's now: whatever it carries is the truth, not a rest row.
+// The copy is the stream's, the hand's or this client's own rows' now: whatever it carries is the truth, not a rest row.
 bool Streamed(void* actor) {
     void* me = coop::players::Registry::Get().Local();
     return (me && E::IsMainPlayerGrabbing(me, actor)) || coop::remote_prop::IsActorUnderAnyDrive(actor) ||
-           coop::prop_drive_stream::IsParked(actor);
+           coop::prop_drive_stream::IsParked(actor) || coop::prop_syncer::AuthorsActorHere(actor);
 }
 
 void SendAsk() {
@@ -373,6 +374,7 @@ void Apply(const N::PropRestRow& r) {
         return;
     }
     ++c.n;
+    coop::prop_rest_park::Forget(actor);   // its lock would hold it to the old place through the move
     coop::prop_wire_parity::NoteCorrection(actor, to, "rest-sync");
     E::SetActorLocation(actor, to);
     E::SetActorRotation(actor, toRot);

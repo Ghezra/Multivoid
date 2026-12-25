@@ -3,6 +3,7 @@
 #include "coop/props/prop_rest_park.h"
 
 #include "coop/props/named_child.h"
+#include "coop/props/coast_grab.h"   // IsNailEnd
 #include "coop/props/copy_lock.h"
 #include "coop/props/phys_cost.h"
 
@@ -13,6 +14,7 @@
 #include "coop/player/players_registry.h"
 #include "coop/props/prop_drive_stream.h"
 #include "coop/props/prop_park.h"
+#include "coop/props/prop_rest_sync.h"
 #include "coop/props/prop_syncer.h"
 #include "ue_wrap/actors/prop.h"
 #include "ue_wrap/actors/prop_flags.h"
@@ -53,6 +55,7 @@ struct Entry {
     FVector loc{};
     FRotator rot{};
     bool yielded = false;
+    bool locked = false;     // held by its lock (copy_lock), its physics on; else parked, its simulation off
     uint64_t lookedAt = 0;   // when this player last looked at the yielded copy
 };
 std::unordered_map<void*, Entry> g_parked;
@@ -82,11 +85,33 @@ bool OwnMotion(void* actor) {
            coop::prop_syncer::AuthorsActorHere(actor);
 }
 
-void ParkBody(void* actor) { coop::prop_park::Park(actor, PR::GetStaticMesh(actor)); }
+// Holds `actor` where it stands: by its lock, asleep, when it can take one, else parked. True for the lock. The physics is on
+// before the lock (a copy a stream or a birth left without gets it), its speed gone, so nothing is left to move it.
+bool HoldBody(void* actor) {
+    void* const mesh = PR::GetStaticMesh(actor);
+    if (mesh && coop::copy_lock::On() && !StaysOff(actor) && !coop::coast_grab::IsNailEnd(actor)) {
+        if (!E::IsComponentSimulatingPhysics(mesh)) {
+            coop::copy_lock::ReleaseProp(actor);   // by its own word, ahead of the unpark's: no loss is told back here
+            coop::prop_park::Unpark(actor, mesh, /*rootSimulates=*/true);
+        }
+        if (E::IsComponentSimulatingPhysics(mesh)) {
+            E::SetComponentLinearVelocity(mesh, 0.f, 0.f, 0.f);
+            E::SetComponentAngularVelocity(mesh, 0.f, 0.f, 0.f);
+        }
+        if (coop::copy_lock::HoldProp(actor, mesh)) {
+            E::PutComponentToSleep(mesh);
+            return true;
+        }
+    }
+    coop::copy_lock::ReleaseProp(actor);
+    coop::prop_park::Park(actor, mesh);
+    return false;
+}
 
 // A parked copy's physics back, at rest: no speed left over from the moves that placed it while parked, which the body would
 // otherwise carry into its first contact as an impact (a basket broke on the grab that unparked it).
 void GiveBody(void* actor) {
+    coop::copy_lock::ReleaseProp(actor);
     void* const mesh = PR::GetStaticMesh(actor);
     coop::prop_park::Unpark(actor, mesh, !StaysOff(actor));
     if (mesh && E::IsComponentSimulatingPhysics(mesh)) {
@@ -99,8 +124,29 @@ void GiveBody(void* actor) {
 void Repark(void* actor, Entry& e) {
     E::SetActorLocation(actor, e.loc);
     E::SetActorRotation(actor, e.rot);
-    ParkBody(actor);
+    e.locked = HoldBody(actor);
     e.yielded = false;
+}
+
+// The lock of a resting copy went by another lane's word, or a row or a hand has the copy now: it is held at rest here no
+// longer. One left free is asked of the host once it is still (prop_rest_sync), whose answer holds it again.
+void OnLockLost(void* actor, bool owned) {
+    g_parked.erase(actor);
+    g_yielded.erase(actor);
+    if (!owned && !coop::prop_drive_stream::IsParked(actor)) coop::prop_rest_sync::NoteLocalMove(actor);
+}
+
+// What this player's hand holds is its own from the first frame, whichever way the game took it.
+void FreeInHand() {
+    void* const me = coop::players::Registry::Get().Local();
+    E::MainPlayerGrabState grab{};
+    void* const grabbed = me && E::ReadMainPlayerGrabState(me, grab) ? grab.grabbingActor : nullptr;
+    for (void* const held : {grabbed, coop::local_streams::LastHeldActor()}) {
+        const auto it = held ? g_parked.find(held) : g_parked.end();
+        if (it == g_parked.end() || !it->second.locked || it->second.yielded) continue;
+        coop::copy_lock::ReleaseProp(held);
+        g_parked.erase(it);
+    }
 }
 
 void Guard(uint64_t now) {
@@ -109,7 +155,8 @@ void Guard(uint64_t now) {
         g_nextGuard = now + kGuardOrderMs;
         g_order.clear();
         g_order.reserve(g_parked.size());
-        for (const auto& [k, e] : g_parked) g_order.push_back(k);
+        for (const auto& [k, e] : g_parked)
+            if (!e.locked) g_order.push_back(k);   // a locked copy simulates by design; copy_lock tells its end
         if (g_cursor >= g_order.size()) g_cursor = 0;
     }
     for (size_t i = 0; i < kGuardPerFrame && !g_order.empty(); ++i) {
@@ -120,7 +167,7 @@ void Guard(uint64_t now) {
         Entry& e = found->second;
         void* const actor = e.ref.Get();
         if (!actor || actor != k) { g_parked.erase(found); g_yielded.erase(k); continue; }
-        if (e.yielded) continue;
+        if (e.yielded || e.locked) continue;
         // The one read most copies stop at (a parked copy does not simulate) comes first; the dearer tests after it.
         void* const mesh = PR::GetStaticMesh(actor);
         if (!mesh || !E::IsComponentSimulatingPhysics(mesh)) continue;
@@ -171,12 +218,17 @@ void ParkAtRest(void* actor) {
     E::TryGetActorLocation(actor, e.loc);
     E::TryGetActorRotation(actor, e.rot);
     e.yielded = false;
-    ParkBody(actor);
+    e.locked = HoldBody(actor);
 }
 
 bool IsParked(void* actor) {
     const auto it = g_parked.find(actor);
     return it != g_parked.end() && !it->second.yielded && it->second.ref.Get() == actor;
+}
+
+bool IsLocked(void* actor) {
+    const auto it = g_parked.find(actor);
+    return it != g_parked.end() && it->second.locked && !it->second.yielded && it->second.ref.Get() == actor;
 }
 
 bool YieldToLook(void* actor) {
@@ -191,7 +243,10 @@ bool YieldToLook(void* actor) {
     return true;
 }
 
-void Forget(void* actor) { g_parked.erase(actor); }
+void Forget(void* actor) {
+    coop::copy_lock::ReleaseProp(actor);
+    g_parked.erase(actor);
+}
 
 namespace {
 
@@ -219,6 +274,7 @@ void FreeTouching(void* mover, bool body = false) {
         }
         GiveBody(other);
         it = g_parked.erase(it);
+        coop::prop_rest_sync::NoteLocalMove(other);   // held again at the host's rest once it is still
         hit.push_back(other);
         if (++g_touchFreed <= 3 || (g_touchFreed % 50) == 0)
             UE_LOGI("prop_rest_park: a parked '%ls' touched by %s -- given its physics (#%u)", R::ClassNameOf(other).c_str(),
@@ -301,6 +357,7 @@ void FreeStackOn(void* actor) {
                 }
                 GiveBody(other);
                 it = g_parked.erase(it);
+                coop::prop_rest_sync::NoteLocalMove(other);
                 next.push_back(other);
                 ++freed;
                 if (++g_stackFreed <= 3 || (g_stackFreed % 50) == 0)
@@ -316,6 +373,8 @@ void Tick(coop::net::Session& session) {
     coop::phys_cost::Tick();
     g_client = session.running() && session.connected() && session.role() == coop::net::Role::Client;
     if (!On()) return;
+    coop::copy_lock::SetPropLost(&OnLockLost);
+    FreeInHand();
     const uint64_t now = ::GetTickCount64();
     {
         coop::phys_cost::Scope cost(coop::phys_cost::Pass::Look);
@@ -332,7 +391,7 @@ void Tick(coop::net::Session& session) {
 void OnDisconnect() {
     for (auto& [k, e] : g_parked) {
         void* const actor = e.ref.Get();
-        if (actor && actor == k && !e.yielded) coop::prop_park::Unpark(actor, PR::GetStaticMesh(actor), !StaysOff(actor));
+        if (actor && actor == k && !e.yielded && !e.locked) coop::prop_park::Unpark(actor, PR::GetStaticMesh(actor), !StaysOff(actor));
     }
     if (!g_parked.empty() || g_reparks)
         UE_LOGI("prop_rest_park: session end -- %zu copies parked at rest, %u given to the look or grab, %u re-parked by the guard",
@@ -356,7 +415,10 @@ void OnDisconnect() {
 Stats StatsNow() {
     Stats s;
     for (const auto& [k, e] : g_parked)
-        if (!e.yielded) ++s.parked;
+        if (!e.yielded) {
+            ++s.parked;
+            s.locked += e.locked ? 1 : 0;
+        }
     s.yields = g_yields;
     s.reparks = g_reparks;
     return s;

@@ -1,9 +1,9 @@
 // coop/props/copy_lock.h -- a copy of another peer's prop held at its pose while its body goes on simulating.
 //
 // A parked copy (coop/props/prop_park) has its simulation off, and the game lets a hand take only a simulating body. A
-// locked one is held by the body's axis lock (ue_wrap/engine/body_lock) and answers the game as a free one does. Two hold
+// locked one is held by the body's axis lock (ue_wrap/engine/body_lock) and answers the game as a free one does. Three hold
 // copies so: the row of a drive that moves the copy (prop_drive_stream) and, on a client, a part of the base computer at
-// rest. The lock goes ahead of whatever needs the body free: a hand, a park, this peer's claim, its hit on a copy no row
+// rest and any other prop at rest (prop_rest_park). The lock goes ahead of whatever needs the body free: a hand, a park, this peer's claim, its hit on a copy no row
 // moves, another lane's write to the copy, the actor's end and the session's. Each gives the body its own settings back. A
 // player who walks into a locked copy does not move it. No lock is made on a host. [dev] copy_lock_off: no copy takes a
 // lock. Game thread.
@@ -30,7 +30,16 @@ void Unlock(void* actor, const char* why);
 // host's next row for it ends.
 void HoldAtRest(void* actor);
 
-// Whether `actor` is held at rest now, its lock on, and how many props are. For the drill of the computer's parts.
+// CLIENT: any other resting prop, which prop_rest_park holds: Holdable, at the pose it stands at. False when it took no
+// lock. ReleaseProp gives it back at that lane's own word; every other way its lock ends or passes to a row is told to the
+// lane once, after the fact (`owned`: a row or a hand has the copy from here, or it is gone).
+bool On();
+bool HoldProp(void* actor, void* mesh);
+void ReleaseProp(void* actor);
+using PropLost = void (*)(void* actor, bool owned);
+void SetPropLost(PropLost lost);
+
+// Whether `actor` is held at rest now, its lock on, and how many parts are. For the drill of the computer's parts.
 bool HeldAtRest(void* actor);
 size_t HeldAtRestCount();
 

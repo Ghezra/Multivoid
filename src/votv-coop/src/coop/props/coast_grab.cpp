@@ -60,6 +60,8 @@ struct NailEndAsk {
     void* actor;
     bool found;
 };
+}  // namespace
+
 bool IsNailEnd(void* actor) {
     NailEndAsk ask{actor, false};
     ue_wrap::nail::ForEachLiveNail(
@@ -72,6 +74,8 @@ bool IsNailEnd(void* actor) {
         &ask);
     return ask.found;
 }
+
+namespace {
 
 bool Off() {
     // The drill's red arm: no yield, so a coasting copy stays parked under the look and the grab.
@@ -123,7 +127,8 @@ void Look() {
         // The game asks a prop's lookAt again only when what the player looks at changes, so the answer it took while
         // the copy was parked (no) would stand: its cached look-at is cleared, and its next look asks again.
         ue_wrap::engine::WriteMainPlayerLookAtActor(me, nullptr);
-    } else if (at && !justLetGo && coop::prop_rest_park::IsParked(at) && !IsNailEnd(at) && coop::prop_rest_park::YieldToLook(at)) {
+    } else if (at && !justLetGo && coop::prop_rest_park::IsParked(at) &&
+               !coop::prop_rest_park::IsLocked(at) && !IsNailEnd(at) && coop::prop_rest_park::YieldToLook(at)) {
         // client_park_rest: a copy parked at the host's rest is given its physics, asleep, while it is looked at; the rest park
         // takes it back once the look leaves without a grab (prop_rest_park).
         ++g_yields;

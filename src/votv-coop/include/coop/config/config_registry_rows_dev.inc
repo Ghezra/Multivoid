@@ -513,10 +513,10 @@ CFG_FLAG(impact_far_off, "impact_far_off", "dev", false, "VOTVCOOP_IMPACT_FAR_OF
     "Developer red: the host plays and sends a prop's impact only within its own camera's 85 m, as the game does; a box "
     "landing beside a client far from the host is then silent there (coop/world/sound_relay).")
 CFG_FLAG(client_park_rest, "client_park_rest", "dev", true, "VOTVCOOP_CLIENT_PARK_REST",
-    "The host physics model (BOTH peers set it alike): a client's copy of a resting prop is parked at the host's pose with no "
-    "physics of its own, and a client's puppet's touch on the host is a push the host streams (coop/props/prop_rest_park). "
-    "Off is the developer red: copies run their own physics at rest, so a heap a client disturbs keeps knocking itself apart "
-    "there as the host's rows put each copy back (entity_probe crateshake).")
+    "The host physics model (BOTH peers set it alike): a client's copy of a resting prop is held at the host's pose by its "
+    "body's axis lock, and a client's puppet's touch on the host is a push the host streams (coop/props/prop_rest_park). "
+    "Off is the developer red: copies run their own physics at rest, so what a client disturbs rests where its own "
+    "physics leaves it (entity_probe parkrest).")
 CFG_FLAG(nail_guard_off, "nail_guard_off", "dev", false, "VOTVCOOP_NAIL_GUARD_OFF",
     "Developer red: no peer reads a nail as pinning a prop to the world, so a client's grab and push of one are taken, "
     "and the host takes a client's nail into a prop that is held or moving (entity_probe pinned's and nailheld's red).")

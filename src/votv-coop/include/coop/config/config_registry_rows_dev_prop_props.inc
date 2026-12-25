@@ -103,7 +103,7 @@ CFG_FLAG(collision_probe, "collision_probe", "dev", false, "VOTVCOOP_COLLISION_P
     "mutual response, the engine's overlap flag, the distance). Lines start [COLLISION-PROBE]; no verdict reads them.")
 CFG_FLAG(copy_lock_off, "copy_lock_off", "dev", false, "VOTVCOOP_COPY_LOCK_OFF",
     "Developer red arm (a client): never set. A copy a drive's row moves is parked, its simulation off, in place of the "
-    "body's axis lock, and no part of the base computer is kept locked after an End, so a drill in which the guest takes a "
+    "body's axis lock, and no part of the base computer or other resting prop is locked, so a drill in which the guest takes a "
     "thing under an open row must say FAIL.")
 CFG_FLAG(end_trace, "end_trace", "dev", false, "VOTVCOOP_END_TRACE",
     "Measure (either peer, default off): on the receiver of a prop's drive End, for the two ticks after the End put the copy "

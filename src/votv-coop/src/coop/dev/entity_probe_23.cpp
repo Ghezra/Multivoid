@@ -326,7 +326,7 @@ void NailHeldStep(coop::net::Session& session, bool host, uint64_t t) {
 // pose (its pre lines), 3 s after that it walks 8 m straight through them (run with VOTVCOOP_DRILL_DELETE=0 on the client),
 // and 40 s after seeing them it logs each pose again (its post lines) with the rest park's counts. HOST: each box's pose at
 // spawn+20 s and at spawn+60 s, then done. The verdict is offline: each client post line is paired with the host's by eid
-// (2 cm, 3 degrees, no client copy simulating). Red: client_park_rest off.
+// (2 cm, 3 degrees, every client copy held, by its lock). Red: client_park_rest off.
 bool ParkRestMode() {
     return ArmIs("parkrest");
 }
@@ -343,8 +343,9 @@ void LogBoxes(const char* who, const char* when, const ue_wrap::FVector& around,
             continue;
         const uint32_t eid = coop::element::Registry::Get().EidForActor(o);
         void* const mesh = ue_wrap::prop::GetStaticMesh(o);
-        UE_LOGI("[PARK] %s %s eid=%u at %.2f %.2f %.2f rot %.2f %.2f %.2f sim=%d", who, when, eid, at.X, at.Y, at.Z, rot.Pitch,
-                rot.Yaw, rot.Roll, mesh && E::IsComponentSimulatingPhysics(mesh) ? 1 : 0);
+        UE_LOGI("[PARK] %s %s eid=%u at %.2f %.2f %.2f rot %.2f %.2f %.2f sim=%d held=%d locked=%d", who, when, eid, at.X, at.Y, at.Z, rot.Pitch,
+                rot.Yaw, rot.Roll, mesh && E::IsComponentSimulatingPhysics(mesh) ? 1 : 0,
+                coop::prop_rest_park::IsParked(o) ? 1 : 0, coop::prop_rest_park::IsLocked(o) ? 1 : 0);
         ++n;
     }
     UE_LOGI("[PARK] %s %s: %d box(es) within %.0f m", who, when, n, withinCm / 100.f);

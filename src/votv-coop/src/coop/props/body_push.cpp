@@ -12,6 +12,7 @@
 #include "coop/props/prop_drive_host.h"
 #include "coop/props/prop_drive_stream.h"
 #include "coop/props/prop_hold_claim.h"
+#include "coop/props/prop_rest_park.h"
 #include "coop/props/prop_rest_sync.h"
 #include "coop/props/prop_syncer.h"
 #include "coop/shots/shot_rows.h"
@@ -404,6 +405,8 @@ void Tick(coop::net::Session& s, bool isHost) {
                 UE_LOGI("body_push: a body pushed '%ls' %p -- the host coasts it (#%u)", R::ClassNameOf(actor).c_str(), actor,
                         g_pushes);
         } else {
+            // Held at the host's rest here: what moved it is the correction that placed it, no push of this player's.
+            if (coop::prop_rest_park::IsParked(actor)) { NoteSkip(Skip::Parked, actor); continue; }
             // Not this client's own body's push (a fall, or a move with its body away): its copy moved alone, unless a
             // stream parks it. If the host's copy fell too, the host's settle coast parks it; if not, the host's rest is
             // asked for once it rests.
