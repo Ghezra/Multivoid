@@ -269,7 +269,8 @@ bool WalkToPart(void* player, void* part) {
     if (!E::GetActorBounds(part, true, centre, extent) || !E::TryGetActorLocation(player, playerAt)) return false;
     const float eye = E::GetCameraLocation().Z - playerAt.Z;
     for (const float ring : {95.f, 65.f, 125.f}) {
-        const auto stands = D::ReachableStandpoints(player, centre, ring, 12, 28.f);
+        // At the part's own height: the walker may start on another floor.
+        const auto stands = D::ReachableStandpoints(player, centre, ring, 12, 28.f, &centre.Z);
         const auto goal = std::find_if(stands.begin(), stands.end(), [&](const auto& at) {
             ue_wrap::trace::Hit hit{};
             return ue_wrap::trace::LineHitStatDyn(player, {at.X, at.Y, at.Z + eye}, centre, &hit) &&

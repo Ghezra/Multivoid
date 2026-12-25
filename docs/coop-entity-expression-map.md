@@ -120,10 +120,10 @@ enrolled or tracked, and only the join sweep and the save-transfer key diff coun
   the host's save and every transferred world for an actor that lives to a save; an actor
   that a save's load destroys and re-creates from its records takes its throwaway key with it.
   A dead incumbent's recreate inherits its identity. Clients never re-key. `[V]`
-- **A client never authors a save-loaded prop.** Three intent doors route around it: the drop
-  intent for a parked key placed after a pickup, the whitelisted births (a reel, a module, a
-  drive, a container extract) the client cannot avoid, and a birth a PLAYER's own spawn verb
-  asked for; the host performs all three. Any other client-born keyed prop is dropped at the door. `[V]`
+- **A client never authors a save-loaded prop.** Three intent doors route around it: the drop intent for a parked key
+  placed after a pickup, the whitelisted births (a reel, a module, a drive, a container extract) the client cannot
+  avoid, and a birth a PLAYER's own spawn verb asked for; the host performs all three. Any other client-born keyed
+  prop is dropped at the door. `[V]`
 - **Who asked, for a client's fresh birth.** The third door cannot be a class list, because the
   spawn menu is the whole catalog and every class on it is also what the world's own spawners,
   morphs and impacts mint for themselves on each peer independently -- a class test would double
@@ -401,8 +401,7 @@ registry recycled that id. `[V]`
   anchored hook is in the host's save and a joiner boots it as a real actor; the host also replays
   every hook it has adopted at the joiner's ready edge, for the window between that joiner's save
   capture and its world-ready, and the joiner skips the ones whose key the game already resolves.
-  The load path is what registers a key, so a resolvable key is exactly the set the save gave it.
-  `[V]`
+  The load path is what registers a key, so a resolvable key is exactly the set the save gave it. `[V]`
 - **A prop a hook is tied to.** The constraint exists on the HOST and nowhere else, whichever
   peer fired the hook (`coop/items/hook_constraint`): a client's game breaks every tie a hook of
   the lane's classes builds on it, in the frame that built it (a post watch on `makeAttachments`, `[V]` on the rig: `hookdrag` on `72742a09`, every role), and the host ties

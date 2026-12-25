@@ -16,16 +16,12 @@
 
 namespace coop::config {
 
-// An environment variable, whole and converted losslessly to UTF-8 (a control character kept, a
-// lone surrogate as U+FFFD), so a caller that shows or trusts it sanitises it itself; empty if
-// unset.
+// An environment variable, whole and converted losslessly to UTF-8 (a control character kept, a lone surrogate as
+// U+FFFD), so a caller that shows or trusts it sanitises it itself; empty if unset.
 std::string ReadEnv(const char* name);
 
 // The launch scenario: the VOTVCOOP_SCENARIO env var, or menu on a native launch.
 std::string ReadScenario();
-
-// The string-keyed ini read is internal; product reads go through the typed Resolve functions
-// below.
 
 // Seed a fresh multivoid.ini skeleton: the ordered section headers from the registry and the
 // one seeded-active line, net.nick. Runs only when the ini is authoritatively absent; an

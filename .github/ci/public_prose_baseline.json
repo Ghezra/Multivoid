@@ -2,7 +2,7 @@
   "as_of": "8d5647d3d",
   "note": "measured on the working tree; as_of is HEAD at that moment",
   "counters": {
-    "md.files": 118,
+    "md.files": 119,
     "md.lines": 16129,
     "md.over_600": 0,
     "md.cyrillic": 71,
