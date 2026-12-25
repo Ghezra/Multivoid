@@ -58,7 +58,9 @@ uint32_t g_heldDropped = 0;
 std::unordered_set<void*> g_tagSaid;  // classes whose lists differ, each said once
 
 bool g_inApply = false;  // [dev] a show is being played now
+LookObserver g_lookObserver = nullptr;  // [dev] the drill's
 std::unordered_map<uint32_t, uint32_t> g_received;  // [dev] eid -> shows come, while the drill is on
+std::unordered_map<uint32_t, uint32_t> g_refused;   // [dev] eid -> shows refused, while the drill is on
 
 // A state waiting for its copy, and when it came.
 struct Held {
@@ -68,7 +70,19 @@ struct Held {
 // eid -> the states waiting for its copy, the newest of each place.
 std::unordered_map<uint32_t, std::vector<Held>> g_held;
 
+// The looks waiting for a copy, by their place in its family's row, the newest of each. Outside the caps on held
+// states, as a row that hides or shows a creature must not be lost to them; the host-allocated ids bound how many there
+// are.
+struct HeldLooks {
+    uint8_t has = 0;  // a bit per place
+    N::CreatureShowPayload at[N::kCreatureShowLooks];
+    uint64_t since[N::kCreatureShowLooks] = {};  // when each came
+};
+static_assert(N::kCreatureShowLooks <= 8, "HeldLooks' mask holds a bit per place");
+std::unordered_map<uint32_t, HeldLooks> g_heldLooks;
+
 void Refuse(Miss why, const N::CreatureShowPayload& p) {
+    if (coop::dev::show_red::DrillOn()) ++g_refused[p.eid];
     const uint32_t n = ++g_missed[static_cast<int>(why)];
     if (n != 1 && n != 2 && n != 4 && n != 8) return;
     UE_LOGW("creature_show: CLIENT eid=%u op=%u not played -- %s (%u so far)", p.eid, static_cast<unsigned>(p.op),
@@ -86,10 +100,9 @@ bool IsState(const N::CreatureShowPayload& p) {
            (p.op == N::kCreatureShowAudioPlay && (p.flags & N::kCreatureShowLooping) != 0);
 }
 
-// Which of a creature's states a message replaces: a montage or a sound by its component, a look by its place.
+// Which of a creature's states a message replaces: a montage or a sound, each by its component.
 uint32_t PlaceOf(const N::CreatureShowPayload& p) {
     if (p.op == N::kCreatureShowMontage) return 0x10000u | p.component;
-    if (p.op == N::kCreatureShowLook) return 0x30000u | p.section;
     return 0x20000u | p.component;
 }
 
@@ -105,6 +118,16 @@ void Unhold(std::vector<Held>& states, uint32_t place) {
 // CPedRPCs.cpp:250-251), its state rides in the add packet; here a copy binds after its spawn.
 void Hold(const N::CreatureShowPayload& p) {
     if (coop::dev::show_red::DropsHeld()) return;
+    if (p.op == N::kCreatureShowLook) {
+        if (p.section >= N::kCreatureShowLooks) return Refuse(Miss::Look, p);
+        if (!g_heldLooks.count(p.eid))
+            UE_LOGI("creature_show: CLIENT eid=%u has no bound copy -- its looks wait for the bind", p.eid);
+        HeldLooks& looks = g_heldLooks[p.eid];
+        looks.at[p.section] = p;
+        looks.since[p.section] = coop::net::NowMs();
+        looks.has |= static_cast<uint8_t>(1u << p.section);
+        return;
+    }
     auto it = g_held.find(p.eid);
     if (it == g_held.end()) {
         if (g_held.size() >= kMaxHeldCreatures) {
@@ -145,11 +168,41 @@ void* ComponentAt(const T::Lists& lists, void* mirror, uint8_t index) {
     return component && R::IsLive(component) ? component : nullptr;
 }
 
+// The lists a message names things in: those of the mirror's class, when the host's are alike; null, the refusal said,
+// otherwise.
+const T::Lists* ListsFor(void* mirror, const N::CreatureShowPayload& p) {
+    void* const cls = R::ClassOf(mirror);
+    const T::Lists* const lists = T::Of(cls);
+    if (!lists) {
+        Refuse(Miss::NoLists, p);
+        return nullptr;
+    }
+    if (p.tag != lists->tag) {
+        if (g_tagSaid.insert(cls).second)
+            UE_LOGW("creature_show: CLIENT the lists of %ls differ from the host's (tag %04x, %04x here) -- what "
+                    "names an asset or a component is not played (said once)", R::ToString(R::NameOf(cls)).c_str(),
+                    static_cast<unsigned>(p.tag), static_cast<unsigned>(lists->tag));
+        Refuse(Miss::Tag, p);
+        return nullptr;
+    }
+    return lists;
+}
+
 void ApplyLook(void* mirror, const coop::npc_mirror_brain::Family& family, const N::CreatureShowPayload& p) {
     if (p.section >= family.lookCount) return Refuse(Miss::Look, p);
     const coop::npc_mirror_brain::Look& look = family.looks[p.section];
     if (p.value < look.min || p.value > look.max) return Refuse(Miss::Look, p);
-    if (!coop::creature_look::Write(mirror, p.eid, look, p.value)) Refuse(Miss::Failed, p);
+    void* asset = nullptr;
+    if (look.kind == coop::npc_mirror_brain::Look::Kind::Asset) {
+        const T::Lists* const lists = ListsFor(mirror, p);
+        if (!lists) return;
+        asset = AssetAt(*lists, static_cast<uint16_t>(p.value), look.asset);
+        if (!asset) return Refuse(Miss::Index, p);
+    }
+    if (g_lookObserver) g_lookObserver(LookPoint::Writing, p.eid, mirror, &look, p.value);
+    const bool written = coop::creature_look::Write(mirror, p.eid, family, look, p.value, asset);
+    if (g_lookObserver) g_lookObserver(LookPoint::Written, p.eid, mirror, &look, p.value);
+    if (!written) Refuse(Miss::Failed, p);
 }
 
 // Play `p` on `mirror`. Every index is checked against the mirror's own class before anything is done with it.
@@ -163,17 +216,10 @@ void Apply(void* mirror, const N::CreatureShowPayload& p) {
             ? coop::npc_mirror_brain::ParkedFamilyOf(R::ClassOf(mirror))
             : nullptr;
     if (!family) return Refuse(Miss::NotAMirror, p);
-    void* const cls = R::ClassOf(mirror);
-    const T::Lists* const lists = T::Of(cls);
-    if (!lists) return Refuse(Miss::NoLists, p);
-    if (p.tag != lists->tag) {
-        if (g_tagSaid.insert(cls).second)
-            UE_LOGW("creature_show: CLIENT the lists of %ls differ from the host's (tag %04x, %04x here) -- its "
-                    "shows are not played (said once)", R::ToString(R::NameOf(cls)).c_str(),
-                    static_cast<unsigned>(p.tag), static_cast<unsigned>(lists->tag));
-        return Refuse(Miss::Tag, p);
-    }
+    // Before the lists are asked for: a look that names no asset needs none, so a machine whose lists differ shows it.
     if (p.op == N::kCreatureShowLook) return ApplyLook(mirror, *family, p);
+    const T::Lists* const lists = ListsFor(mirror, p);
+    if (!lists) return;
 
     ue_wrap::FVector place{p.place[0], p.place[1], p.place[2]};
     bool ran = false;
@@ -263,14 +309,49 @@ bool Aged(const T::Lists& lists, N::CreatureShowPayload& p, float seconds) {
     return !walk.ended;
 }
 
+// A held timeline look is aged by the time it waited, as a held montage is.
+void AgeLook(void* mirror, N::CreatureShowPayload& p, uint64_t waitedMs) {
+    const coop::npc_mirror_brain::Family* const family = coop::npc_mirror_brain::ParkedFamilyOf(R::ClassOf(mirror));
+    if (!family || p.section >= family->lookCount) return;
+    const coop::npc_mirror_brain::Look& look = family->looks[p.section];
+    if (look.kind != coop::npc_mirror_brain::Look::Kind::Timeline) return;
+    p.value = coop::creature_look::AgedPlace(p.value, waitedMs, coop::creature_look::LengthMs(mirror, look));
+}
+
 void DropHeld() {
     g_held.clear();
-    coop::mirror_defer::ForgetAllHostHidden();
+    g_heldLooks.clear();
+    coop::mirror_defer::ForgetAllHostWords();
 }
 
 void OnWorldChange() noexcept { DropHeld(); }
 
 }  // namespace
+
+bool RunSelftest() {
+    using Kind = coop::npc_mirror_brain::Look::Kind;
+    namespace L = coop::creature_look;
+    int checks = 0, failed = 0;
+    const auto holds = [&](const char* what, bool held) {
+        ++checks;
+        if (held) return;
+        ++failed;
+        UE_LOGE("creature_show_copy selftest FAIL: %s", what);
+    };
+    holds("a resting timeline stays at rest however long it waited", L::AgedPlace(-1, 9000, 5000) == -1);
+    holds("a running one that did not wait keeps its place", L::AgedPlace(0, 0, 5000) == 0);
+    holds("one that waited goes on by that time", L::AgedPlace(1200, 800, 5000) == 2000);
+    holds("one a millisecond short of its length still runs", L::AgedPlace(4800, 199, 5000) == 4999);
+    holds("one that reached its length is at rest", L::AgedPlace(4800, 200, 5000) == -1);
+    holds("an unknown length ends nothing", L::AgedPlace(4800, 900, 0) == 5700);
+    holds("two places of a running timeline are the same news", L::Same(Kind::Timeline, 0, 4000));
+    holds("a timeline that started or stopped is news",
+          !L::Same(Kind::Timeline, -1, 0) && !L::Same(Kind::Timeline, 4000, -1));
+    holds("two resting timelines are the same news", L::Same(Kind::Timeline, -1, -1));
+    holds("another look is compared by its value", L::Same(Kind::Int, 3, 3) && !L::Same(Kind::Int, 3, 4));
+    if (failed == 0) UE_LOGI("creature_show_copy selftest: ALL PASS (%d checks)", checks);
+    return failed == 0;
+}
 
 void Install(N::Session* session) {
     g_session = session;
@@ -297,30 +378,50 @@ void OnMirrorBound(uint32_t eid) {
     void* const mirror = MirrorActor(eid);
     void* const cls = mirror ? R::ClassOf(mirror) : nullptr;
     const T::Lists* const lists = cls && coop::npc_mirror_brain::ParkedFamilyOf(cls) ? T::Of(cls) : nullptr;
+    if (g_lookObserver && mirror) g_lookObserver(LookPoint::Bind, eid, mirror, nullptr, 0);  // [dev]
     const auto it = g_held.find(eid);
-    if (it == g_held.end()) return;
+    const auto lit = g_heldLooks.find(eid);
+    if (it == g_held.end() && lit == g_heldLooks.end()) return;
     if (!mirror) {
         UE_LOGW("creature_show: CLIENT eid=%u has no live copy at its bind -- its states stay held", eid);
         return;
     }
-    const std::vector<Held> states = std::move(it->second);
-    g_held.erase(it);
-    const uint64_t now = coop::net::NowMs();
-    size_t played = 0;
-    for (const Held& held : states) {
-        N::CreatureShowPayload p = held.p;
-        if (lists && !coop::dev::show_red::PlaysHeldAsSent() &&  // [dev] red aged
-            !Aged(*lists, p, static_cast<float>(now - held.at) / 1000.f))
-            continue;
-        Apply(mirror, p);
-        ++played;
+    size_t played = 0, held = 0;
+    // The looks first, in the row's order: no state is played on the creature before its look.
+    if (lit != g_heldLooks.end()) {
+        const HeldLooks looks = lit->second;
+        g_heldLooks.erase(lit);
+        const uint64_t now = coop::net::NowMs();
+        for (int i = 0; i < N::kCreatureShowLooks; ++i) {
+            if (!(looks.has & (1u << i))) continue;
+            N::CreatureShowPayload p = looks.at[i];
+            if (!coop::dev::show_red::PlaysHeldAsSent()) AgeLook(mirror, p, now - looks.since[i]);  // [dev] red aged
+            Apply(mirror, p);
+            ++played;
+            ++held;
+        }
     }
-    UE_LOGI("creature_show: CLIENT eid=%u bound -- %zu of %zu held state(s) played", eid, played, states.size());
+    if (it != g_held.end()) {
+        const std::vector<Held> states = std::move(it->second);
+        g_held.erase(it);
+        const uint64_t now = coop::net::NowMs();
+        held += states.size();
+        for (const Held& state : states) {
+            N::CreatureShowPayload p = state.p;
+            if (lists && !coop::dev::show_red::PlaysHeldAsSent() &&  // [dev] red aged
+                !Aged(*lists, p, static_cast<float>(now - state.at) / 1000.f))
+                continue;
+            Apply(mirror, p);
+            ++played;
+        }
+    }
+    UE_LOGI("creature_show: CLIENT eid=%u bound -- %zu of %zu held state(s) played", eid, played, held);
 }
 
 void OnMirrorEnded(uint32_t eid) {
     if (!g_held.empty()) g_held.erase(eid);
-    coop::mirror_defer::ForgetHostHidden(eid);
+    if (!g_heldLooks.empty()) g_heldLooks.erase(eid);
+    coop::mirror_defer::ForgetHostWords(eid);
 }
 
 void OnDisconnect() {
@@ -329,14 +430,24 @@ void OnDisconnect() {
         missed += n;
         n = 0;
     }
-    if (missed > 0 || !g_held.empty())
+    if (missed > 0 || !g_held.empty() || !g_heldLooks.empty())
         UE_LOGI("creature_show: CLIENT session end -- %u show(s) not played (%u state(s) past the hold's bounds), %zu "
-                "creature(s) still held", missed, g_heldDropped, g_held.size());
+                "creature(s) still held, %zu with looks", missed, g_heldDropped, g_held.size(), g_heldLooks.size());
     g_heldDropped = 0;
     g_tagSaid.clear();
     g_received.clear();
+    g_refused.clear();
     DropHeld();
 }
+
+void SetLookObserver(LookObserver observer) { g_lookObserver = observer; }
+
+uint32_t Missed(uint32_t eid) {
+    const auto it = g_refused.find(eid);
+    return it == g_refused.end() ? 0 : it->second;
+}
+
+bool Holds(uint32_t eid) { return g_held.count(eid) || g_heldLooks.count(eid); }
 
 bool InApply() { return g_inApply; }
 

@@ -1,12 +1,11 @@
 // coop/dev/entity_probe_35.cpp -- the entity probe's p5 mode: Krampus's chase on navmesh, a fossilhound's dig-out
-// (coop/creatures/hound_sync),
+// (coop/creatures/creature_show),
 // (coop/creatures/hunt_target), the Cookier's walk (coop/world/cookier_sync) and a client's carry of the living Erie
 // (coop/creatures/erie_sync).
 
 #include "entity_probe_detail.h"   // co-located private header
 #include "coop/config/config.h"
 #include "coop/creatures/erie_sync.h"
-#include "coop/creatures/hound_sync.h"
 #include "coop/creatures/served_player.h"
 #include "coop/net/session.h"
 #include "coop/player/players_registry.h"
@@ -207,14 +206,13 @@ void P5Step(coop::net::Session& session, bool host, uint64_t t) {
         drags = ue_wrap::world_instances::Find(L"erieDrag_C", all, 32);
     }
     UE_LOGI("[P5] %s%u t=%llu: krampus %d mode %d to slot 1 %.1f m served %u | hound %d hidden %d digout %d | trasher %d served %u "
-            "box to me %.1f m, to slot 1 %.1f m, count %d | cookier %d shown %d at (%.0f, %.0f) | erie %d drag %d | I am %s | hound "
-            "outs %u/%u hidden %u | erie takes %u lands %u held %u asks %u",
+            "box to me %.1f m, to slot 1 %.1f m, count %d | cookier %d shown %d at (%.0f, %.0f) | erie %d drag %d | I am %s | "
+            "erie takes %u lands %u held %u asks %u",
             host ? "host" : "slot ", host ? 0u : slot, static_cast<unsigned long long>(t / 1000u), kr ? 1 : 0, PByte(kr, L"mode"),
             kr && p1 ? PDistA(kr, p1) : -1.f, kr && host ? SP::ServedSlot(kr) : 99u, hd ? 1 : 0, PBool(hd, L"bHidden") ? 1 : 0,
             PBool(hd, L"digout") ? 1 : 0, tr ? 1 : 0, tr && host ? SP::ServedSlot(tr) : 99u, haveBox ? PDist(box, mine) : -1.f,
             haveBox && have1 ? PDist(box, at1) : -1.f, PInt(tr, L"count"), ck ? 1 : 0, ckShown ? 1 : 0, haveCk ? ckAt.X : 0.f,
             haveCk ? ckAt.Y : 0.f, eries, drags, reg.SlotAlive(reg.LocalPeerId()) ? "alive" : "dead",
-            coop::hound_sync::DevOutsSent(), coop::hound_sync::DevOutsShown(), coop::hound_sync::DevHidden(),
             coop::erie_sync::DevTakes(), coop::erie_sync::DevLands(),
             coop::erie_sync::DevHeld(), coop::erie_sync::DevLandAsks());
 }

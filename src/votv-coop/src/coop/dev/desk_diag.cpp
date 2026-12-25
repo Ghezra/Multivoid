@@ -14,6 +14,7 @@
 
 #include "coop/config/config.h"
 #include "coop/interactables/device_occupancy.h"
+#include "coop/interactables/server_farm.h"
 #include "coop/net/session.h"
 
 #include "ue_wrap/desk/comp_pane.h"
@@ -26,6 +27,7 @@
 #include "ue_wrap/core/log.h"
 #include "ue_wrap/core/reflection.h"
 
+#include <algorithm>
 #include <atomic>
 #include <chrono>
 #include <cmath>
@@ -121,7 +123,7 @@ char RoleChar(coop::net::Session* s) {
 
 // What the day rollover and a world load roll per machine, as digests to diff across peers: the
 // dish hash codes, the coordinate towers' repair state (by tower id), each server's upgrade level
-// (by its index in the gamemode's list) and how many upgrade spawners are alive.
+// (by its id in the farm) and how many upgrade spawners are alive.
 std::string RollLine() {
     // Every piece is its own snprintf with a literal format, so the compiler checks each one, and
     // is bounded by its own buffer; the line grows as a string.
@@ -154,14 +156,17 @@ std::string RollLine() {
         }
         line += ")";
     }
-    std::vector<void*> servers;
-    ue_wrap::serverbox::ReadServers(servers);
+    // By id, so the two peers' lines compare box by box.
+    std::vector<coop::server_farm::Box> servers;
+    coop::server_farm::Read(servers);
+    std::sort(servers.begin(), servers.end(),
+              [](const coop::server_farm::Box& a, const coop::server_farm::Box& b) { return a.id < b.id; });
     std::snprintf(part, sizeof(part), " serverUpgrades(%zu:", servers.size());
     line += part;
-    for (size_t i = 0; i < servers.size(); ++i) {
+    for (const coop::server_farm::Box& b : servers) {
         int32_t up = -1;
-        if (servers[i] && R::IsLive(servers[i])) ue_wrap::serverbox::ReadUpgrades(servers[i], up);
-        std::snprintf(part, sizeof(part), " %d", up);
+        ue_wrap::serverbox::ReadUpgrades(b.box, up);
+        std::snprintf(part, sizeof(part), " %08x=%d", b.id, up);
         line += part;
     }
     std::snprintf(part, sizeof(part), ") upgradeSpawnersAlive=%d", ue_wrap::serverbox::CountUpgradeSpawners());

@@ -25,6 +25,9 @@ constexpr const wchar_t* kKnockPath = L"/Game/audio/effects/metalDoorKnock_Cue.m
 constexpr const wchar_t* kBellPath = L"/Game/audio/effects/churchbell.churchbell";
 constexpr const wchar_t* kAttDefault = L"/Game/audio/misc/att_default.att_default";
 constexpr const wchar_t* kAttDefaultNoAo = L"/Game/audio/misc/att_default_noAO.att_default_noAO";
+// The lightning analyzer's spark, with what lightningHeightAnalyzer_C's call passes: volume 1, pitch 0.75.
+constexpr const wchar_t* kSparkPath = L"/Game/audio/newsounds/effects/sparksZaps/spark_shortArc_Cue.spark_shortArc_Cue";
+constexpr const wchar_t* kAttFarNoAo = L"/Game/audio/misc/att_far_noAO.att_far_noAO";
 // The cleaning sounds (grime_C's clean; prop_mop_C's, prop_sponge_C's and prop_bucket_C's PlaySound2D calls), with the
 // volume and pitch ranges those calls pass. The bucket's fuel pour is `fuel1`, named by its full path like the rest, so the
 // table is the same on every peer and builds without waiting for any of these sounds to be loaded.
@@ -116,13 +119,14 @@ bool Ready() {
         return false;
     }
     std::vector<Entry> entries;
-    entries.reserve(cues.size() + 13);
+    entries.reserve(cues.size() + 14);
     for (const std::wstring& c : cues)
-        entries.push_back({c, static_cast<uint8_t>(kAttack | kArir | kImpact), kAttDefault, 1.f, 1.f, 1.f, 1.f});
+        entries.push_back({c, static_cast<uint16_t>(kAttack | kArir | kImpact), kAttDefault, 1.f, 1.f, 1.f, 1.f});
     entries.push_back({kKnockPath, kKnock, kAttDefaultNoAo, 1.f, 1.f, 0.5f, 0.5f});
     entries.push_back({kBellPath, kBell, nullptr, 1.f, 1.f, 0.8f, 1.f});
+    Add(entries, {kSparkPath, kSpark, kAttFarNoAo, 1.f, 1.f, 0.75f, 0.75f});
     // A path the impact column names already takes the cleaning callers on its one entry.
-    Add(entries, {kPoopPath, static_cast<uint8_t>(kGrime | kHand), kAttDefault, 0.1f, 1.f, 0.75f, 1.5f});
+    Add(entries, {kPoopPath, static_cast<uint16_t>(kGrime | kHand), kAttDefault, 0.1f, 1.f, 0.75f, 1.5f});
     Add(entries, {kWadePath, kHand, kAttDefault, 0.5f, 1.f, 1.f, 1.5f});
     Add(entries, {kSplashPath, kHand, kAttDefault, 0.5f, 0.5f, 1.f, 1.f});
     Add(entries, {kFuelPath, kHand, kAttDefault, 0.5f, 0.5f, 1.f, 1.f});
@@ -138,7 +142,7 @@ bool Ready() {
     size_t acts = 0;
     const coop::act_sounds::Row* const act = coop::act_sounds::Rows(acts);
     for (size_t i = 0; i < acts; ++i)
-        Add(entries, {act[i].path, act[i].cls ? static_cast<uint8_t>(kAct) : static_cast<uint8_t>(kHand), kAttDefault,
+        Add(entries, {act[i].path, act[i].cls ? static_cast<uint16_t>(kAct) : static_cast<uint16_t>(kHand), kAttDefault,
                       act[i].volumeMin, act[i].volumeMax, act[i].pitchMin, act[i].pitchMax});
     std::sort(entries.begin(), entries.end(), [](const Entry& a, const Entry& b) { return a.path < b.path; });
     // A path named twice would give one sound two indexes: not a table to speak by.
@@ -153,7 +157,7 @@ bool Ready() {
     for (size_t i = 0; i < g_entries.size(); ++i) g_index.emplace(g_entries[i].path, static_cast<uint16_t>(i + 1));
     g_digest = DigestOf(g_entries);
     g_built = true;
-    UE_LOGI("sound_catalog: n=%zu digest=0x%08X (%zu impact sounds; door, bell, hand, act and Ariral sounds)",
+    UE_LOGI("sound_catalog: n=%zu digest=0x%08X (%zu impact sounds; door, bell, spark, hand, act and Ariral sounds)",
             g_entries.size(), g_digest, cues.size());
     return true;
 }
@@ -172,7 +176,7 @@ const Entry* Find(uint16_t index) {
     return &g_entries[index - 1];
 }
 
-uint16_t FirstFor(uint8_t caller) {
+uint16_t FirstFor(uint16_t caller) {
     if (!g_built) return 0;
     for (size_t i = 0; i < g_entries.size(); ++i)
         if (g_entries[i].callers & caller) return static_cast<uint16_t>(i + 1);

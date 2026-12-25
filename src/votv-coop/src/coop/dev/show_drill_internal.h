@@ -4,11 +4,17 @@
 
 #pragma once
 
+#include "coop/net/protocol.h"  // kCreatureShowLooks
+
 #include "ue_wrap/core/cached_obj_ref.h"
 #include "ue_wrap/core/types.h"
 
 #include <cstdint>
 #include <string>
+
+namespace ue_wrap::facts {
+class Function;
+}  // namespace ue_wrap::facts
 
 namespace coop::dev::show_drill {
 
@@ -41,15 +47,23 @@ struct SentStat {
     uint32_t messages = 0;  // every show put for this creature
     uint32_t toJoiner = 0;  // of those, the ones put to one slot
     uint32_t outside = 0;   // of those to everybody, the ones that are no look
-    int32_t lastLook = -1;  // the value of the last look
+    int32_t looks[coop::net::kCreatureShowLooks] = {};  // the value of the last look at each place
+    uint8_t looked = 0;                                 // a bit per place a look was sent for
     float montageAt = -1.f;  // the position the last montage was sent with
 };
 SentStat StatOf(uint32_t eid);
+// The value last sent for `eid` at the row of `cls`'s family that says `what`; -1 when none was. Game thread.
+enum class Shown : uint8_t { Armour, Hidden };
+int32_t LastLook(uint32_t eid, void* cls, Shown what);
 
 // What a step expects of the sends. Game thread; `actor` is the live host creature.
 enum class Want { Attack, Impact, Voice, AnyMontage, AngryHum, Plays, HelmetBreak };
 uint32_t CountSent(uint32_t eid, void* actor, Want want);
 uint32_t CountKept(uint32_t eid, void* actor, Want want);  // of those, the ones a birth kept
+
+// A sound at a place whose asset's path has `part` in it, for `eid` of class `cls`: sent by the host, or, with
+// `played`, played on the guest for the host. Game thread.
+bool NamedSound(uint32_t eid, void* cls, const wchar_t* part, bool played);
 
 // `op.index.variant=sent/held,...`, or `-`: the judge command's list.
 std::string SentList(uint32_t eid, bool octa);
@@ -101,6 +115,14 @@ bool RaiseIdle(Cls kind, const ue_wrap::FVector& want, Body& out, void (*spawned
 bool Seen(const Body& b);     // the guest's mirror of it stands
 void Destroy(const Body& b);
 
+// The zombie family's event graph, as a row the drill's own watches name.
+const ue_wrap::facts::Function& ZombieGraph();
+
+// The guest rejoined and guarded again, or a verdict is said; and the number the host knows the body by since then,
+// false with none (show_drill_states.cpp). Renumber: game thread.
+bool Rejoined();
+bool Renumber(Body& b);
+
 // The steps of a joiner's states and of a state for a copy not there yet (show_drill_states.cpp).
 bool StepRejoin();
 bool StepHeld();
@@ -112,5 +134,12 @@ void RestoreWave();  // the sound a step set to loop, as it was
 void RunHost();
 void RunAlone();
 void RunGuestSide();
+void RunLooksHost();   // show_drill=looks (show_drill_looks.cpp)
+void RunLooksGuest();
+
+// The guest's `load`: the hooks in, the classes pinned; `ok` or why not. And the rig's --rejoin-marker line.
+std::string GuestSeen(uint32_t eid);  // the answer to Seen, in every run of the drill
+std::string GuestLoad();
+void GuestSayReady();
 
 }  // namespace coop::dev::show_drill

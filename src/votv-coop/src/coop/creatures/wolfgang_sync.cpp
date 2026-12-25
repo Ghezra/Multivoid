@@ -74,7 +74,7 @@ void Tick() {
         void* const a = e.obj;
         if (e.kind != coop::ambient_births::Kind::Birth || !R::IsLiveByIndex(a, e.index)) continue;
         if (host) {
-            WA::HostEnrollExSpawn(a);   // the save's and any the catch missed; the enrolled answer at once
+            WA::HostEnroll(a);   // the save's and any the catch missed; the enrolled answer at once
         } else if (a != WA::MaterializingActor() && !WA::IsMirroredActor(a) && E::DestroyActor(a) && (++g_ended == 1 || (g_ended & (g_ended - 1)) == 0)) {
             UE_LOGI("wolfgang: this client's own %ls ended at its birth -- the host's crosses (%d so far)",
                     R::ClassNameOf(a).c_str(), g_ended);

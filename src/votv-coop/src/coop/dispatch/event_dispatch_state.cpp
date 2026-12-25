@@ -1,9 +1,9 @@
 // coop/dispatch/event_dispatch_state.cpp -- the keyed device-state reliable-kind case bodies:
 // the keyed toggle family, the keypad, the power panel, the ATV, the drone, the window and
 // grime scalars, the trash pile counters, the kerfur convert, the device claim, the PC user's tab, sleep, email,
-// voice, the host's server-scope settings, a machine's local dev grants, and an admin's stat orders and queries. The client-to-host intent cases live in
-// event_dispatch_intent.cpp and the signal-pipeline cases in event_dispatch_signal.cpp; see
-// coop/dispatch/event_dispatch.h.
+// voice, the host's server-scope settings, a machine's local dev grants, and an admin's stat orders and queries. The
+// client-to-host intent cases live in event_dispatch_intent.cpp and event_dispatch_device_intent.cpp, the
+// signal-pipeline cases in event_dispatch_signal.cpp; see coop/dispatch/event_dispatch.h.
 
 #include "event_dispatch.h"  // co-located private header (src tree, not include/)
 
@@ -28,7 +28,6 @@
 #include "coop/interactables/keypad_sync.h"
 #include "coop/interactables/laptop_power.h"  // HOST->CLIENT the base computer's power level
 #include "coop/interactables/laptop_tab.h"  // HOST->CLIENT the PC user's tab
-#include "coop/interactables/laptop_parts.h"
 #include "coop/interactables/portable_pc_lid.h"  // a portable PC's lid, both directions
 #include "coop/world/power_panel.h"
 #include "coop/session/grants_sync.h"  // this machine's local dev grants, from the host
@@ -472,30 +471,6 @@ bool HandleStateEvent(net::Session& session,
         coop::laptop_tab::OnState(session, p, tslot);
         break;
     }
-    case net::ReliableKind::LaptopEquipmentState: {
-        if (session.role() != net::Role::Client || msg.senderPeerSlot != 0 ||
-            msg.payloadLen != sizeof(net::LaptopEquipmentStatePayload)) break;
-        net::LaptopEquipmentStatePayload p{};
-        std::memcpy(&p, msg.payload, sizeof(p));
-        coop::laptop_parts::OnState(p);
-        break;
-    }
-    case net::ReliableKind::LaptopEquipmentIntent: {
-        if (session.role() != net::Role::Host || msg.senderPeerSlot <= 0 || msg.senderPeerSlot >= net::kMaxPeers ||
-            msg.payloadLen != sizeof(net::LaptopEquipmentIntentPayload)) break;
-        net::LaptopEquipmentIntentPayload p{};
-        std::memcpy(&p, msg.payload, sizeof(p));
-        coop::laptop_parts::OnIntent(session, static_cast<uint8_t>(msg.senderPeerSlot), p);
-        break;
-    }
-    case net::ReliableKind::LaptopEquipmentAnswer: {
-        if (session.role() != net::Role::Client || msg.senderPeerSlot != 0 ||
-            msg.payloadLen != sizeof(net::LaptopEquipmentAnswerPayload)) break;
-        net::LaptopEquipmentAnswerPayload p{};
-        std::memcpy(&p, msg.payload, sizeof(p));
-        coop::laptop_parts::OnAnswer(p);
-        break;
-    }
     case net::ReliableKind::LaptopPowerState: {
         // HOST->CLIENT: the base computer's power level. Host authored: the host's receive edge refuses a client's copy
         // (client_authorship.h) and the host relays none. The values are checked here; coop::laptop_power::OnState.
@@ -660,9 +635,9 @@ bool HandleStateEvent(net::Session& session,
         coop::voice_chat::OnVoiceState(vp, slot);
         break;
     }
-    // The client-to-host requests (the door open, the kerfur convert and command, the grab and
+    // The client-to-host requests (the kerfur convert and command, the grab and
     // throw intents, the prop drop, and the pile resync kept for its planned sender) are in
-    // event_dispatch_intent.cpp.
+    // event_dispatch_intent.cpp, the door open in event_dispatch_device_intent.cpp.
     case net::ReliableKind::KerfurConvert: {
         // The host-to-all kerfur form-transition broadcast, the sole conversion-transition signal. Client-only
         // apply: the host converged its own conversion inline through the silent element ops, so it never applies

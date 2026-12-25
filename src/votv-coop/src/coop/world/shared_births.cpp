@@ -1,0 +1,211 @@
+// coop/world/shared_births.cpp -- see coop/world/shared_births.h.
+
+#include "coop/world/shared_births.h"
+
+#include "coop/cheats/birth_press.h"
+#include "coop/config/config.h"
+#include "coop/config/config_registry.h"
+#include "coop/creatures/creature_class.h"  // IsCreature
+#include "coop/dev/births_red.h"            // [dev] the drill's red arms
+#include "coop/dev/rng_roll_census.h"       // channel (a): the guest's deferred spawns the rule leaves alone
+#include "coop/player/level_visit.h"        // InVisitedMap
+#include "coop/props/prop_echo_suppress.h"  // InMirrorSpawnScope
+#include "coop/world/spawn_authority.h"     // IsActiveClientSession
+#include "coop/world/world_actor_sync.h"    // IsListed
+#include "ue_wrap/core/class_ready.h"
+#include "ue_wrap/core/fname_utils.h"
+#include "ue_wrap/core/game_thread.h"
+#include "ue_wrap/core/log.h"
+#include "ue_wrap/core/reflection.h"
+#include "ue_wrap/core/types.h"
+#include "ue_wrap/core/ufunction_hook.h"
+#include "ue_wrap/facts/function_row.h"
+#include "ue_wrap/world/world_instances.h"  // IsActorClass
+
+#include <cstdint>
+#include <cstring>
+#include <iterator>
+#include <unordered_map>
+
+namespace coop::shared_births {
+namespace {
+
+namespace GT = ue_wrap::game_thread;
+namespace R  = ue_wrap::reflection;
+namespace SG = ue_wrap::script_gate;
+namespace UH = ue_wrap::ufunction_hook;
+
+UE_FACT_FN(kRowBeginDeferred, "shared_births", L"GameplayStatics", L"BeginDeferredActorSpawnFromClass", Declared);
+
+// The births that are one player's own, each told by the class of the object whose code bears it, the class born and, where
+// that object bears it elsewhere too, the calling function. Each runs for one machine's own player: its camera, its sleep
+// roll, its punch, its hands, its bed, its seat.
+struct Each {
+    const wchar_t* source;
+    const wchar_t* born;
+    const wchar_t* within;  // null: from any of the source's code
+    Own            own;
+};
+// The creatures' rows come first: red `table` (coop/dev/births_red) reads them alone.
+constexpr size_t kCreatureRows = 4;
+constexpr Each kEach[] = {
+    {L"treehouse_C", L"arirSlapper_C", nullptr, Own::EachPlayers},
+    {L"mainGamemode_C", L"arirSlapper_C", L"ExecuteUbergraph_mainGamemode", Own::EachPlayers},  // the wake
+    {L"slapperSummoner_C", L"arirSlapper_C", nullptr, Own::EachPlayers},                       // a stolen thing's component
+    {L"wolfgangEggs_C", L"antibreather_C", nullptr, Own::EachAndShared},                       // the punch in the main cave
+    // A guest's own shot or throw, held on its machine until the host's own is confirmed (coop/shots/shot_hosted).
+    {L"prop_funGun_fireballgun_C", L"fireball_C", nullptr, Own::EachAndShared},
+    {L"prop_plunger_C", L"plungerProjectile_C", nullptr, Own::EachAndShared},
+    {L"prop_erieHold_evil_C", L"erieDrag_C", nullptr, Own::EachAndShared},
+    {L"prop_erieHold_C", L"erieDrag_C", nullptr, Own::EachAndShared},  // the plain hold's throw branches on a null
+    // A guest's own cigarette burns its own bed. A bottle or a nest it breaks goes in its game alone, and the host only
+    // destroys its own copy, so what they bear would be nobody's. A swarm stings its own machine's player only.
+    {L"cig_C", L"fire_C", nullptr, Own::EachAndShared},
+    {L"prop_bombBottle_C", L"fire_C", nullptr, Own::EachAndShared},
+    {L"prop_beebox_C", L"waspSwarm_C", nullptr, Own::EachAndShared},  // the host's apply of a guest's honey bears none
+    {L"prop_waspnest_C", L"waspSwarm_C", nullptr, Own::EachAndShared},
+    {L"prop_waspnest_bee_C", L"waspSwarm_C", nullptr, Own::EachAndShared},
+    // The Erie alive a guest picks up: its game makes the drag for its own hands, and the host shows one in the puppet's
+    // (coop/creatures/erie_sync).
+    {L"eriePlushLive_C", L"erieDrag_C", nullptr, Own::EachAndShared},
+    {L"eriePlushLive_evil_C", L"erieDrag_evil_C", nullptr, Own::EachAndShared},
+    {L"eriePlushLive_good_C", L"erieDrag_good_C", nullptr, Own::EachAndShared},
+    // A held Kavotia or Igetis gun's shot: a guest's is taken back as its fire returns and asked of the host
+    // (coop/shots/shot_hosted), a host's is drawn by its fire cue (coop/shots/shot_show).
+    {L"prop_funGun_kavotia_C", L"kavotiaShot_C", nullptr, Own::EachPlayers},
+    {L"prop_funGun_igetis_C", L"tentacleBallShot_C", nullptr, Own::EachPlayers},
+    // The Hole's guards' and Igetis's shots cross on their own lane (coop/world/hole_sync).
+    {L"kavotia_C", L"kavotiaShot_C", nullptr, Own::EachPlayers},
+    {L"igetis_C", L"kavotiaShot_C", nullptr, Own::EachPlayers},
+    {L"prop_ceilingstarsSpawn_C", L"ceilingstars_C", nullptr, Own::EachAndShared},  // held as a shot is
+    {L"prop_arirGun_C", L"arirGun_shoot_C", nullptr, Own::EachPlayers},  // every peer's copy fires (coop/props/arir_gun_sync)
+    {L"toilet_C", L"wendussy_C", nullptr, Own::EachAndShared},  // the 03:33 scare of whoever sat there
+};
+
+// [dev] The red arms that let a guest's copy of one source bear its own, as before its lane: the week six drill's boars
+// arm's (ariral_shot_off) and the xmasgifts drill's (gifts_furfur_off).
+bool GuestBearsByRed(void* source) {
+    static const bool s_shooter = coop::config::ResolveFlag(::coop::config_registry::rows::ariral_shot_off);
+    static const bool s_halloween = coop::config::ResolveFlag(::coop::config_registry::rows::gifts_furfur_off);
+    if (!source || (!s_shooter && !s_halloween)) return false;
+    const R::FName& name = R::NameOf(R::ClassOf(source));
+    return (s_shooter && R::NameEquals(name, L"npc_ariral_shooter_C")) ||
+           (s_halloween && R::NameEquals(name, L"halloweenMaster_C"));
+}
+
+int32_t g_classOff = -1;  // ActorClass in the call's parameters
+int32_t g_xformOff = -1;  // SpawnTransform: the point a guest's refused press chose
+bool    g_hooked = false;
+
+// The guest's refusals by the born class's name, packed; each is said at its 1st, 2nd, 4th, 8th... Game thread.
+std::unordered_map<uint64_t, uint32_t> g_refused;
+uint32_t g_refusedTotal = 0;  // every refusal, game thread
+
+// The save load bears the saved followers from these two functions of the gamemode, and the join adopts them.
+bool IsSaveLoad(void* function) {
+    if (!function) return false;
+    const R::FName& name = R::NameOf(function);
+    if (!R::NameEquals(name, L"loadObjects") && !R::NameEquals(name, L"loadTriggers")) return false;
+    void* cls = R::OuterOf(function);
+    return cls && R::NameEquals(R::NameOf(cls), L"mainGamemode_C");
+}
+
+// A source in a visited map: the actor itself, or a component's owner. Any other source is in none.
+bool SourceIsVisited(void* source) {
+    if (!source || !coop::level_visit::Visiting()) return false;
+    void* actor = source;
+    if (!ue_wrap::world_instances::IsActorClass(R::ClassOf(actor))) {
+        actor = R::OuterOf(source);
+        if (!actor || !ue_wrap::world_instances::IsActorClass(R::ClassOf(actor))) return false;
+    }
+    return coop::level_visit::InVisitedMap(actor);
+}
+
+uint64_t KeyOf(const R::FName& name) {
+    return (static_cast<uint64_t>(static_cast<uint32_t>(name.ComparisonIndex)) << 32) |
+           static_cast<uint32_t>(name.Number);
+}
+
+void CountRefusal(void* cls, void* source) {
+    const R::FName& name = R::NameOf(cls);
+    const uint32_t n = ++g_refused[KeyOf(name)];
+    ++g_refusedTotal;
+    if ((n & (n - 1)) != 0) return;
+    UE_LOGI("shared-births: client-refuse '%ls' (source '%ls', call #%u)", R::ToString(name).c_str(),
+            source ? R::ToString(R::NameOf(R::ClassOf(source))).c_str() : L"none", n);
+}
+
+SG::Verdict OnBirth(void* /*context*/, void* source, const uint8_t* parms) {
+    if (!coop::spawn_authority::IsActiveClientSession() || coop::dev::births_red::GuestBears()) return SG::Verdict::Run;
+    void* const cls = *reinterpret_cast<void* const*>(parms + g_classOff);
+    const bool mirror = coop::prop_echo_suppress::InMirrorSpawnScope();
+    if (!IsShared(cls)) {
+        // Our own mirror spawns are left out of the census, or they would inflate what it counts.
+        if (!mirror) coop::dev::rng_roll_census::NotePassThrough(cls, /*isHostRole=*/false);
+        return SG::Verdict::Run;
+    }
+    if (mirror || GuestBearsByRed(source)) return SG::Verdict::Run;
+    const UH::CallerFrame frame = UH::CurrentCallerFrame();
+    const bool saveLoad = !coop::dev::births_red::LoadStruck() && IsSaveLoad(frame.function);
+    if (saveLoad || SourceIsVisited(source) || OwnOf(source, cls, frame) != Own::Hosts)
+        return SG::Verdict::Run;
+    CountRefusal(cls, source);
+    ue_wrap::FTransform at;
+    if (g_xformOff >= 0) std::memcpy(&at, parms + g_xformOff, sizeof(at));
+    coop::cheats::birth_press::OnRefusedBirth(cls, source, frame, g_xformOff >= 0 ? &at : nullptr);
+    return SG::Verdict::Cancel;
+}
+
+// A posted task of the group's ready: GameplayStatics is listed, so the row resolves or never will.
+void InstallHook() {
+    if (g_hooked) return;
+    const ue_wrap::facts::Resolved fn = ue_wrap::facts::Resolve(kRowBeginDeferred);
+    g_classOff = fn ? R::FindParamOffset(fn.Fn(), L"ActorClass") : -1;
+    g_xformOff = fn ? R::FindParamOffset(fn.Fn(), L"SpawnTransform") : -1;
+    if (g_classOff >= 0 && UH::InstallPreHook(fn, &OnBirth, /*armed=*/true)) {
+        g_hooked = true;
+        UE_LOGI("shared-births: the guest's refusal is live on BeginDeferredActorSpawnFromClass");
+    } else {
+        UE_LOGE("shared-births: BeginDeferredActorSpawnFromClass is not hooked (the row, its ActorClass or the hook was "
+                "refused) -- a guest's game bears creatures and world actors of its own");
+    }
+}
+
+// The class is listed in the index's drain, where nothing is created: the install is posted.
+bool OnStaticsReady(void* /*ctx*/, void* const* /*classes*/) {
+    GT::Post([] { InstallHook(); });
+    return true;
+}
+
+}  // namespace
+
+bool IsShared(void* cls) {
+    return cls && (coop::creature_class::IsCreature(cls) || coop::world_actor_sync::IsListed(cls));
+}
+
+Own OwnOf(void* source, void* cls, const UH::CallerFrame& frame) {
+    if (!source) return Own::Hosts;
+    const R::FName& born = R::NameOf(cls);
+    const size_t rows = coop::dev::births_red::TableStruck() ? kCreatureRows : std::size(kEach);
+    for (size_t i = 0; i < rows; ++i) {
+        const Each& e = kEach[i];
+        if (!R::NameEquals(born, e.born) || !R::NameEquals(R::NameOf(R::ClassOf(source)), e.source)) continue;
+        if (!e.within || (frame.function && R::NameEquals(R::NameOf(frame.function), e.within))) return e.own;
+    }
+    return Own::Hosts;
+}
+
+void Install() {
+    static ue_wrap::class_ready::Group* s_group = nullptr;
+    static const wchar_t* const kNames[] = {L"GameplayStatics"};
+    if (!s_group) s_group = ue_wrap::class_ready::Watch(kNames, 1, &OnStaticsReady, nullptr, nullptr);
+}
+
+uint32_t RefusalTotal() { return g_refusedTotal; }
+
+uint32_t RefusalsOf(const wchar_t* className) {
+    const auto it = g_refused.find(KeyOf(ue_wrap::fname_utils::StringToFName(className)));
+    return it == g_refused.end() ? 0 : it->second;
+}
+
+}  // namespace coop::shared_births

@@ -2,6 +2,8 @@
 
 #include "coop/props/prop_rest_park.h"
 
+#include "coop/props/named_child.h"
+#include "coop/props/copy_lock.h"
 #include "coop/props/phys_cost.h"
 
 #include "coop/config/config.h"
@@ -160,6 +162,10 @@ bool FlagSet() { return Flag(); }
 
 void ParkAtRest(void* actor) {
     if (!On() || !actor || !R::IsLive(actor) || !PR::IsDescendantOfProp(actor) || OwnMotion(actor)) return;
+    if (coop::named_child::IsNamedKey(PR::GetInteractableKeyString(actor))) {   // a part of the base computer keeps its body
+        coop::copy_lock::HoldAtRest(actor);
+        return;
+    }
     Entry& e = g_parked[actor];
     e.ref.Set(actor);
     E::TryGetActorLocation(actor, e.loc);

@@ -36,9 +36,9 @@ namespace E  = ue_wrap::engine;
 namespace WS = ue_wrap::world_singleton;
 
 UE_FACT_FN(kRowSpawnFog, "weather_fog", L"daynightCycle_C", L"spawnFog", Declared);
-// The black fog's eyes: its timer spawns eyer_C creatures round the world that stalk the local player. Each player's copy of
-// the fog makes its own, seen by that player alone (coop/creatures/owner_entity_sync keeps a fog's eye off the wire), as
-// one player's fog makes them for that player. The red arm (fog_eyes_host_only) refuses a client's at the script gate.
+// The black fog's eyes: its timer spawns eyer_C creatures round the world. The host's fog makes them, and the others
+// see them as copies (coop/creatures/owner_entity_sync); a client's copy of the fog makes none (refused at the script
+// gate).
 UE_FACT_FN(kRowSpawnGhost, "weather_fog", L"blackFog_C", L"spawnGhost", Declared);
 namespace sg = ue_wrap::script_gate;
 constexpr int kGhostTag = 0x42464731;  // 'BFG1'
@@ -194,8 +194,7 @@ void StepBlackEnd() {
 }
 
 sg::Verdict OnSpawnGhostPre(const sg::Call&) {
-    static const bool hostOnly = ::coop::config::ResolveFlag(::coop::config_registry::rows::fog_eyes_host_only);
-    return hostOnly && g_isClient.load(std::memory_order_acquire) ? sg::Verdict::Cancel : sg::Verdict::Run;
+    return g_isClient.load(std::memory_order_acquire) ? sg::Verdict::Cancel : sg::Verdict::Run;
 }
 
 // weather_fog_time_off, the a1 drill's red arm (fog): never set; the client leaves the noise as it rolled it.

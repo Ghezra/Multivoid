@@ -10,6 +10,7 @@
 #pragma once
 
 #include "coop/net/link_kind.h"
+#include "coop/player/roster_ledger.h"  // BuildMark
 
 #include <cstdint>
 #include <string>
@@ -20,7 +21,9 @@ struct Entry {
     int            slot = -1;
     unsigned short playerNo = 0;
     std::string    nick;        // UTF-8
-    std::string    skin;        // body-skin name; empty = the native body
+    std::string    worn;        // the skin their record says they wear; empty = nothing said
+    std::string    shown;       // the skin on their body and picture (one's own from local_body); "" = the native body
+    bool           notHere = false;  // the pak they wear cannot be worn on this machine
     uint32_t       color = 0;   // nick_color's packed colour; 0 = the default
     int            ping = -1;
     coop::net::LinkKind link = coop::net::LinkKind::Unknown;
@@ -35,6 +38,7 @@ struct Entry {
     bool voiceDisabled = false;
     bool muted = false;         // the host muted this player on this server (the roster row's flag)
     bool moderator = false;     // host viewer only: the player helps run the game (coop/permissions/moderators)
+    coop::roster_ledger::BuildMark build = coop::roster_ledger::BuildMark::Unknown;  // the host's mark (the roster row's)
 };
 
 // What a change did. Row: one entry's fields moved, `rank` is its place. Rank: a row appeared, went or was replaced, so the
@@ -64,7 +68,7 @@ const Entry* ByPlayerNo(unsigned short playerNo, int* rank = nullptr);
 // The row observer's entry: re-reads `slot` from the roster snapshot. The mic and skin entries re-read their one fact.
 Change ApplySlot(int slot);
 Change ApplyMic(int slot);
-Change ApplySkin(int slot, const std::string& skin);
+Change ApplySkin(int slot);
 // The permission answers moved: every row's moderator mark is read again. Rank when any changed.
 Change ApplyModerators();
 

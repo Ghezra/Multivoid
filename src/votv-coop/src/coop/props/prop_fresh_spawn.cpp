@@ -113,9 +113,8 @@ void* Materialize(const coop::net::PropSpawnPayload& payload, int senderSlot,
     xform.SY = payload.scaleY;
     xform.SZ = payload.scaleZ;
     // Phase 1: the deferred spawn, an uninitialised actor. The mirror-spawn scope: this UFunction
-    // call dispatches through ProcessEvent, so the ambient broadcaster's spawn POST observer fires
-    // inside it, before the actor exists to be marked a mirror; the scope is its re-entrancy guard
-    // (see prop_echo_suppress.h).
+    // call dispatches through ProcessEvent, so the spawn watchers run inside it, before the actor
+    // exists to be marked a mirror; the scope tells them so (see prop_echo_suppress.h).
     constexpr uint8_t kAlwaysSpawn = 1;
     void* spawned = nullptr;
     {
@@ -229,25 +228,6 @@ void* Materialize(const coop::net::PropSpawnPayload& payload, int senderSlot,
         ue_wrap::container_inventory::ClearLoot(ue_wrap::container_inventory::InventoryOf(spawned));
     UE_LOGI("remote_prop::OnSpawn: spawned %p of '%ls' at (%.1f, %.1f, %.1f)",
             spawned, classW.c_str(), payload.locX, payload.locY, payload.locZ);
-    // Ambient owner-effect mirrors (the pinecone, stick and crystal): the native prop
-    // self-expires by the spawner's lifespan, and the mirror's despawn normally arrives through
-    // the owner's death-watch destroy, but an owner that disconnects would leave the mirror
-    // orphaned forever. So the mirror gets its own lifespan, longer than the native one, so the
-    // wire destroy wins in the normal case and an orphan self-reaps.
-    if (payload.key.len == 0) {
-        for (size_t i = 0; i < P::name::kAmbientPropSpawnMirrorClassesSize; ++i) {
-            if (classW != P::name::kAmbientPropSpawnMirrorClasses[i]) continue;
-            if (!ue_wrap::engine::SetActorLifeSpan(spawned, 900.f)) {
-                static bool s_said = false;   // GT-only path (event drain)
-                if (!s_said) {
-                    s_said = true;
-                    UE_LOGW("remote_prop::OnSpawn: Actor.SetLifeSpan did not run -- "
-                            "ambient-mirror orphan backstop disabled");
-                }
-            }
-            break;
-        }
-    }
     // Stamp the trash variant and keep the mirror clump from self-converting. The wire chipType,
     // read off the held clump at grab time, is authoritative for the variant; chipPiles are not
     // co-located cross-peer (the spawner places them with the unseeded RNG and the client boots a
@@ -289,7 +269,7 @@ void* Materialize(const coop::net::PropSpawnPayload& payload, int senderSlot,
         // client_park_rest: the copy is born parked at the host's pose (prop_rest_park); a birth that moves is the host's
         // coast to stream, and a moving one the host does not stream is asked for once it rests (prop_rest_sync).
         // A birth launched at speed (a client's throw) flies here until the host's stream parks it (prop_drive_stream),
-        // launched one snapshot buffer late so its flight keeps the stream's time: launched at once it ran ahead of the
+        // launched one slide delay late so its flight keeps the stream's time: launched at once it ran ahead of the
         // host's rows, and the first row pulled it back (a 15 m/s throw: 40-78 cm).
         const bool hasLinVel =
             payload.initLinVelX != 0.f || payload.initLinVelY != 0.f || payload.initLinVelZ != 0.f;
@@ -309,7 +289,7 @@ void* Materialize(const coop::net::PropSpawnPayload& payload, int senderSlot,
         } else {
             if (coop::prop_rest_park::On()) coop::prop_rest_sync::NoteLocalMove(spawned);   // no stream: its rest asked
             if (later) {
-                coop::prop_drive_stream::LaunchAfterBuffer(
+                coop::prop_drive_stream::LaunchAfterSlideDelay(
                     spawned, mesh, ue_wrap::FVector{payload.initLinVelX, payload.initLinVelY, payload.initLinVelZ},
                     ue_wrap::FVector{payload.initAngVelX, payload.initAngVelY, payload.initAngVelZ});
             } else {

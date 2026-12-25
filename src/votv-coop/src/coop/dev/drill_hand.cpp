@@ -6,9 +6,12 @@
 
 #include "ue_wrap/actors/inventory.h"
 #include "ue_wrap/actors/prop_gather.h"
+#include "ue_wrap/core/call.h"
 #include "ue_wrap/core/log.h"
 #include "ue_wrap/core/object_index.h"
 #include "ue_wrap/core/reflection.h"
+#include "ue_wrap/core/reflection.h"
+#include "ue_wrap/core/sdk_profile.h"
 #include "ue_wrap/engine/engine_mainplayer.h"
 
 #include <cwctype>
@@ -44,6 +47,14 @@ bool TakeRowMatching(const wchar_t* needle, const wchar_t* cls) {
 
 void SayListedOnHost(const wchar_t* cls) {
     UE_LOGI("held-class: %ls listed on the host: %s", cls, ue_wrap::object_index::ClassByName(cls) ? "yes" : "no");
+}
+
+bool PressFire(void* player) {
+    namespace R = ue_wrap::reflection;
+    void* const fn = R::FindDispatchFunctionCached(R::ClassOf(player), ue_wrap::profile::name::MainPlayerFireInputEventFn58);
+    if (!fn) return false;
+    ue_wrap::ParamFrame f(fn);
+    return f.valid() && ue_wrap::Call(player, f);
 }
 
 }  // namespace coop::dev::drill_hand

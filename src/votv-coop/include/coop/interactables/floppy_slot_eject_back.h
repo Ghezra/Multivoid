@@ -4,6 +4,8 @@
 
 #pragma once
 
+#include "coop/interactables/floppy_device_key.h"
+
 #include <cstdint>
 
 namespace coop::floppy_slot_sync::dev {
@@ -25,7 +27,7 @@ SwapCounts Counts();
 // peer's own disc back out (EjectedBack), or written over this peer's own disc (Overwrote). Called after the slot holds
 // what it will hold, on the game thread, from a chunk or from the finish watch.
 enum class Landing : uint8_t { Landed, EjectedBack, Overwrote };
-using LandingFn = void (*)(uint8_t deviceKind, uint8_t index, Landing how);
+using LandingFn = void (*)(DeviceKey key, Landing how);
 void SetLandingObserver(LandingFn fn);
 
 }  // namespace coop::floppy_slot_sync::dev

@@ -21,6 +21,7 @@
 #include "coop/player/players_registry.h"
 #include "coop/player/roster_ledger.h"   // PerSlotState: the refusal throttle leaves with its sender
 #include "coop/player/remote_player.h"   // the sender's puppet body, its reach
+#include "coop/props/named_child.h"   // IsNamedKey: a part of the base computer
 #include "coop/props/remote_prop.h"   // the sold prop's end
 #include "coop/props/prop_hold.h"       // who holds or has reserved it
 #include "coop/props/prop_element_tracker.h"
@@ -269,6 +270,15 @@ void OnReliable(const uint8_t* payload, int len, uint8_t senderSlot) {
         }
     }
 
+    // A part of the base computer is not sold: its destroy for a guest is refused (remote_prop), so it would stand after it
+    // was paid for. Read off the host's own copy. [dev] sale: the parts drill's red arm leaves the test out.
+    if (coop::named_child::IsNamedKey(ue_wrap::prop::GetInteractableKeyString(prop)) && !coop::named_child::Red("sale")) {
+        if (Refuse(s, senderSlot, p.seq, coop::net::CoinGunResultCode::NotSellable))
+            UE_LOGW("coingun[host]: REFUSED slot=%u artifact='%ls' -- REASON=a-part-of-the-base-computer", senderSlot,
+                    artifact.c_str());
+        return;
+    }
+
     // A prop another player holds, hooks, throws or has reserved is not sold: it would end in his hands, or be taken and
     // paid for. MTA's server checks the claimant before it acts (CGame.cpp:3152).
     // The coinsale drill's heldsale red: the sale is made whoever holds the prop.
@@ -417,8 +427,7 @@ void LiftSaleRefusal() { g_refusalLifted = true; }
 namespace internal {
 
 void InstallArbiter() {
-    // Called from the sale lane's Install inside its throttle, one tick in 125: a class or object that
-    // is absent is a whole-array walk per try.
+    // Called from the sale lane's Install inside its throttle, one tick in 125.
     if (!g_libCdo)        g_libCdo        = R::FindClassDefaultObject(L"lib_C");
     if (!g_sellObjectFn && g_libCdo)
         g_sellObjectFn = R::FindFunction(R::ClassOf(g_libCdo), L"sellObject");

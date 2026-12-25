@@ -1,16 +1,17 @@
 // coop/creatures/npc_world_enum.cpp -- see the header. The host's enrolment of creatures and
-// sourced world actors: the deferred-spawn catch and the level-load object-array walk, both
-// funnelled into one enrol body for creatures (an Npc Element, the bound actor, the reverse map,
-// the spawn's broadcast). The two pieces of host-side npc_sync state this needs (the
-// host-sync-disabled gate and the actor-to-eid reverse-map insert) go through npc_sync's public
-// accessors; the NPC Element store is the shared mirror manager singleton.
+// world actors: the deferred-spawn catch and the level-load pass over the world's creatures, that pass
+// and the drain's creatures funnelled into one enrol body (an Npc Element, the bound actor, the reverse
+// map, the spawn's broadcast), the drain's world actors into the world-actor lane's. The two
+// pieces of host-side npc_sync state this needs (the host-sync-disabled gate and the
+// actor-to-eid reverse-map insert) go through npc_sync's public accessors; the NPC Element store
+// is the shared mirror manager singleton.
 
 #include "coop/creatures/npc_world_enum.h"
 
 #include "coop/config/config.h"
 #include "coop/config/config_registry.h"
 #include "coop/creatures/creature_class.h"
-#include "coop/creatures/creature_births.h"  // OwnOf: the births each player's game makes for itself
+#include "coop/world/shared_births.h"  // IsShared, and OwnOf: the births each player's game makes for itself
 #include "coop/dev/births_red.h"             // [dev] the drill's red arm
 #include "coop/dev/rng_roll_census.h"        // channel (a): the spawns the lane does not enrol
 #include "coop/player/level_visit.h"         // InVisitedMap: a visitor's creature is its own
@@ -22,17 +23,17 @@
 #include "coop/net/session.h"
 #include "coop/creatures/kerfur_entity.h"  // reserve the stable kerfur id when a kerfur NPC is registered
 #include "coop/creatures/npc_sync.h"
-#include "coop/world/madness_sync.h"  // the madness master's guns, per player
-#include "coop/creatures/erie_hunt_sync.h"  // the Erie zone's plush ends its rise
-#include "coop/world/bed_fire.h"  // a client's cigarette fire, asked of the host before it ends
-#include "coop/world/world_actor_sync.h"  // HostEnrollExSpawn -- the WA branch of the EX-catch drain
+#include "creature_show_looks.h"  // HiddenOnHost
+#include "coop/creatures/erie_hunt_sync.h"  // NoteSpawn
+#include "coop/world/bed_fire.h"            // AskFromClient: a guest's cigarette fire is the host's to start
+#include "coop/world/madness_sync.h"        // NoteSpawn
+#include "coop/world/world_actor_sync.h"  // HostEnroll: the drain's world actors
 #include "ue_wrap/engine/engine.h"   // TryGetActorLocation / TryGetActorRotation
-#include "ue_wrap/engine/engine_pawn.h"  // DestroyActor: a client's own Antibreather ends
 #include "ue_wrap/actors/kerfur.h"   // HasSaveKey -- the walk's savePersisted gate
 #include "ue_wrap/core/log.h"
 #include "ue_wrap/core/object_index.h"
 #include "ue_wrap/core/reflection.h"
-#include "ue_wrap/core/sdk_profile.h"      // the world actors' allowlist; creature class names (the red arms)
+#include "ue_wrap/core/sdk_profile.h"      // creature class names (the red arms)
 #include "ue_wrap/core/ufunction_hook.h"   // the spawn-catch thunk
 #include "ue_wrap/facts/function_row.h"
 
@@ -129,6 +130,7 @@ coop::element::ElementId EnrollUntrackedNpcActor(void* obj, const std::wstring& 
         p.rotPitch = rot.Pitch; p.rotYaw = rot.Yaw; p.rotRoll = rot.Roll;
         p.scaleX = scl.X; p.scaleY = scl.Y; p.scaleZ = scl.Z;
         p.savePersisted = savePersisted ? 1 : 0;
+        p.hostHidden = coop::creature_show_looks::HiddenOnHost(obj) ? 1 : 0;
         // Carry the off-to-active dupe retire key for a window-turned-on kerfur (see
         // npc_pose_host.cpp). Stamped for every enrolment, harmless when no off-prop mirror is bound at
         // that eid, since the eid-keyed sweep finds nothing.
@@ -147,279 +149,38 @@ coop::element::ElementId EnrollUntrackedNpcActor(void* obj, const std::wstring& 
     return eid;
 }
 
-// The world actors the spawn catch mirrors, each source with its outputs. A creature needs no row: every
-// creature's birth is enrolled, whoever bore it (coop/creatures/creature_births says which are each player's
-// own). A world actor is told by its source, since BeginDeferred is bytecode-internal in these (a CallFunc in
-// their ubergraph, never ProcessEvent-dispatched) and no interceptor sees it: the piramid chain's pyramid, the
-// sell gun's coin mint (the host's own sale and the re-commit of a client's alike; without its row the coin
-// allowlist entry is inert), the jellyfish path's seven and the story-event spawners' craft. `outputs` narrows
-// a source to the outputs whose client copies the spawn authority makes inert: the eventer also mints world
-// actors whose BeginPlay plays gameplay on a mirror (soltomiaCleaning_C writes the client's ATV and mints a
-// sponge), so they stay unmirrored until they have refusal rows. Outputs still pass the world-actor allowlist.
-struct ExSpawnSource {
-    const wchar_t* cls;
-    const wchar_t* const* outputs;   // null-terminated; null: any allowlisted output
-};
-// The sixth week's flyovers are mirrored with a lane for what their actor pose does not carry (coop/world/flyover_sync).
-constexpr const wchar_t* kEventerOutputs[] = {L"ventCrawler_C",     L"superEgger_C",     L"morningUfo_C", L"rozitBorg_C",
-                                              L"ufoDropper_body_C", L"ufoDropper_car_C", L"ufoDropper_tank_C",
-                                              L"ufoDropper_pig_C",  L"alienJump_C",      L"saltpile_C",   L"noiser_C",
-                                              nullptr};
-// The body saucer's drop (its `drop`, the falling flesh body), on the host: a world-actor mirror on a client, whose park
-// stops its tick and its physics, so the impact's blood and props are the host's alone and cross on their own lanes.
-constexpr const wchar_t* kBodyDropOutputs[] = {L"fallingBody_C", nullptr};
-// The lantern prank's notepad mints the Ariral that bashes the door (a follower child) when it is used, on the host.
-constexpr const wchar_t* kBusterNoteOutputs[] = {L"arirSlapper_C", nullptr};
-// The arirFollower event's trigger mints the hunting Ariral at its own place, on the host (a client's event is not run).
-constexpr const wchar_t* kFollowerTriggerOutputs[] = {L"npc_arirFollower_C", nullptr};
-// The basalt stone mints the first pillar, and each pillar the next (coop/world/hexpillar_sync).
-constexpr const wchar_t* kPillarOutputs[] = {L"hexpillar_C", nullptr};
-// The Christmas tree's wake and the vengeful soul mint the Nisse (coop/creatures/nisse_sync).
-constexpr const wchar_t* kNisseOutputs[] = {L"tomtenisse_C", nullptr};
-// The Christmas tree also mints its Krampus at a new day (a client's is refused, coop/world/spawn_authority).
-constexpr const wchar_t* kTreeOutputs[] = {L"tomtenisse_C", L"npc_krampus_C", nullptr};
-// A dead deer's night roll, a totem's burn, an underground slither, an Erie hold and the Erie plush's burst and anger.
-constexpr const wchar_t* kDeadDeerOutputs[] = {L"deer_ded_C", nullptr};
-constexpr const wchar_t* kTotemOutputs[] = {L"wendussy_C", nullptr};
-constexpr const wchar_t* kSlitherOutputs[] = {L"npc_goreSlither_C", nullptr};
-constexpr const wchar_t* kErieHoldOutputs[] = {L"eriePlushLive_C", L"erieDrag_C", nullptr};
-constexpr const wchar_t* kEriePlushOutputs[] = {L"eriePlushLive_C", L"npc_angryErieFlesh_C", nullptr};
-// Wolfgang: the cave spawner mints her head, a head its body, young and nest, the nest the nesting Wolfgang
-// (coop/creatures/wolfgang_sync). The cave spawner also mints its Antibreather, which a client ends at its birth.
-// The cave also mints Wolfgang's egg pile beside a standing nest (its feed is coop/creatures/nest_feed's).
-constexpr const wchar_t* kCaveOutputs[] = {L"centipedeHead_C", L"antibreather_C", L"wolfgangEggs_C", nullptr};
-constexpr const wchar_t* kWolfgangOutputs[] = {L"centipedeSegmet_C", L"centipedeSegmet_jr_C", L"wolfgangJr_C",
-                                               L"eggyWolfgang_C", nullptr};
-constexpr const wchar_t* kNestOutputs[] = {L"parentWolfgang_C", nullptr};
-// The Killer Birch's spawner (coop/creatures/birch_sync).
-constexpr const wchar_t* kBirchOutputs[] = {L"birch_C", nullptr};
-// The gamemode mints many classes besides these, and most of its other spawners are not refused on a client yet,
-// so its source is narrowed to the outputs whose client roll the spawn authority refuses: the night roll's
-// (mainGamemode_C::CustomEvent_5, an Octa or a night egg), the four ambient UFO timers' (coop/world/ufo_sync), and
-// The Body's and the Mushroom Duende's timers (tickerBody, tickerFunguy).
-constexpr const wchar_t* kGamemodeOutputs[] = {L"geomOcta_C",   L"eg_C",       L"ufo_ballfo_C", L"ufo_boofo_spawn1_C",
-                                               L"ufo_pillfo_C", L"ufo_joel_C", L"theBody_C",    L"npc_funguy_C",
-                                               L"lockerCorpse_C", nullptr};
-// The super fog mints its Thunder Wisp; the signal screen, among its other births, the TriFO.
-constexpr const wchar_t* kSuperFogOutputs[] = {L"HoelUfo_C", nullptr};
-constexpr const wchar_t* kSignalScreenOutputs[] = {L"ufo_trifo_C", nullptr};
-// A wasp nest's loop mints its swarms; the nest's client copy never runs it (coop/props/prop_act_nest). A bee box's honey
-// take mints one; a client's replay of it undoes its own (coop/props/prop_act_hive).
-constexpr const wchar_t* kWaspNestOutputs[] = {L"waspSwarm_C", nullptr};
-// A woken dodecahedron's shot timer mints its lasers; its client copy never runs the tick that arms it.
-constexpr const wchar_t* kDodecOutputs[] = {L"doohickeyLazer_C", nullptr};
-// The wend skull's ignite mints its wendigo and ten; a mature puffball's break mints its burst, and the burst its spores. Each one's
-// client copy is refused that body (coop/world/spawn_authority).
-constexpr const wchar_t* kWendSkullOutputs[] = {L"wendigoDreamer_C", L"wendussy_C", nullptr};
-constexpr const wchar_t* kPuffballOutputs[] = {L"puffballExplosion_C", nullptr};
-constexpr const wchar_t* kPuffBurstOutputs[] = {L"mushroomSpore_C", nullptr};
-// A bomb bottle's break mints two ground fires; a lit cigarette left burning in a bed mints one. A client's bottle copy is refused that
-// body (coop/world/spawn_authority); a client's own cigarette's fire is asked of the host and ended (kClientEnds).
-constexpr const wchar_t* kFireOutputs[] = {L"fire_C", nullptr};
-// Ghezra/Multivoid's own sources' outputs:
-// A goose plush's break mints a hundred Rufus (the host's break).
-constexpr const wchar_t* kGooseOutputs[] = {L"rufus_C", nullptr};
-// An arir crate's first use mints an Ariral slapper (a client's is asked of the host, coop/props/prop_act_curio).
-constexpr const wchar_t* kArirCrateOutputs[] = {L"arirSlapper_C", nullptr};
-// A wire gun fires one of three shots, by its `type`, from the host's circuit (a client's wirePass is refused).
-constexpr const wchar_t* kRozgunOutputs[] = {L"arirGun_shoot_C", L"tentacleBallShot_C", L"kavotiaShot_C", nullptr};
-// An eaten bunny egg's spawner mints the angry bunny, and the bunny its lasers (the egg's eat is the host's,
-// coop/props/prop_act_request).
-constexpr const wchar_t* kBunnySpawnerOutputs[] = {L"superHolyShitAngryBunny_C", nullptr};
-constexpr const wchar_t* kAngryBunnyOutputs[] = {L"doohickeyLazer_red_C", nullptr};
-// A rolling snowball's action 4 mints its snowman (a client's is asked of the host, coop/props/prop_act_request).
-constexpr const wchar_t* kSnowballOutputs[] = {L"snowman_C", nullptr};
-// The moon's fossilhound roll and the boar war's hounds, the late-game Killer Wisp, the blue brain cheese's slither and
-// the slither field's (each a client's own refused: coop/world/spawn_authority, coop/props/food_tick_gate), the
-// treehouse's Ariral shooters, the Firetank's UFO and the console's Rufus and thiccfus (host commands).
-constexpr const wchar_t* kFossilhoundOutputs[] = {L"fossilhound_C", nullptr};
-constexpr const wchar_t* kKillerWispOutputs[] = {L"killerwisp_C", nullptr};
-constexpr const wchar_t* kBrainCheeseOutputs[] = {L"npc_goreSlither_cheese_C", nullptr};
-constexpr const wchar_t* kSlitherFieldOutputs[] = {L"npc_goreSlither_C", nullptr};
-constexpr const wchar_t* kTreehouseOutputs[] = {L"npc_ariral_shooter_C", L"npc_ariral_pigBeater_C", nullptr};
-constexpr const wchar_t* kFiretankOutputs[] = {L"ufoAbducter_C", nullptr};
-constexpr const wchar_t* kConsoleOutputs[] = {L"rufus_C", L"thiccfus_C", nullptr};
-// The living Erie's spawns (its forms, its drag, its chop, its white fire), the dragged Erie's and the chop's Erie, a dug
-// hole's rise and the angry flesh's missiles: each one's client copy is refused the body that spawns them.
-constexpr const wchar_t* kErieLiveOutputs[] = {L"eriePlushLive_C", L"eriePlushLive_evil_C", L"eriePlushLive_good_C",
-                                               L"erieDrag_C", L"erieDrag_evil_C", L"erieDrag_good_C", L"erieChop_C",
-                                               L"fire_white_C", nullptr};
-constexpr const wchar_t* kErieAgainOutputs[] = {L"eriePlushLive_C", L"eriePlushLive_evil_C", L"eriePlushLive_good_C", nullptr};
-constexpr const wchar_t* kDugHoleOutputs[] = {L"erieRise_C", nullptr};
-constexpr const wchar_t* kFleshOutputs[] = {L"artilleryMissle_C", nullptr};
-// A Rufus's death mints its corpse (only the host's Rufus dies: a mirror's ImpactDamage is refused).
-constexpr const wchar_t* kRufusOutputs[] = {L"rufusCorpse_C", nullptr};
-// The Easter zone's animation mints the ominous bunny; the bunny's end without its eggs, the angry bunny.
-constexpr const wchar_t* kEasterZoneOutputs[] = {L"ominousBunny_C", nullptr};
-// The green fire spawner mints its green fire.
-constexpr const wchar_t* kGreenFireOutputs[] = {L"greenfire_C", nullptr};
-// The green fire checker's roll mints the puddle (coop/world/shared_scare_sync: the host's alone, served a player).
-constexpr const wchar_t* kPuddleOutputs[] = {L"puddle_C", nullptr};
-// The oil prank's spawners mint its stains.
-constexpr const wchar_t* kOilOutputs[] = {L"grime_oil_C", nullptr};
-// The alien summoner zombie's landing mints the alien dropper.
-constexpr const wchar_t* kSummonerOutputs[] = {L"ufoAlienDropper_C", nullptr};
-// The star spawner's ceiling stars; a client's are the host's to make (coop/shots/shot_hosted).
-constexpr const wchar_t* kStarsOutputs[] = {L"ceilingstars_C", nullptr};
-// The fireball gun's fire spawns a fireball_C; a client's is the host's to make (coop/shots/shot_hosted).
-constexpr const wchar_t* kFireballGunOutputs[] = {L"fireball_C", nullptr};
-// A Krampus's throwFireball spawns a fireball_C at its hand: the host's Krampus, so the host's fireball crosses as the gun's does.
-constexpr const wchar_t* kKrampusOutputs[] = {L"fireball_C", nullptr};
-// An Ariral shooter's CustomEvent (its shot timer) spawns an arirGun_shoot_C at its shootDir: the boar war's and the treehouse's,
-// the host's (a client's copy fires none), so its shots cross as a wire gun's do.
-constexpr const wchar_t* kArirShooterOutputs[] = {L"arirGun_shoot_C", nullptr};
-// A Rozital scout ball's Timeline_0 end spawns its tentacleBallShot_C: the host's pack (a client's copy runs no timeline), so its
-// shots cross as a wire gun's do.
-constexpr const wchar_t* kScoutBallOutputs[] = {L"tentacleBallShot_C", nullptr};
-// The evil Erie hold's 100th hit leaves its drag-off; a client's is the host's to make (coop/shots/shot_hosted).
-constexpr const wchar_t* kEvilErieOutputs[] = {L"erieDrag_C", nullptr};
-// A thrown plunger's projectile; a client's is the host's to make (coop/shots/shot_hosted).
-constexpr const wchar_t* kPlungerOutputs[] = {L"plungerProjectile_C", nullptr};
-constexpr ExSpawnSource kExSpawnSources[] = {
-    {L"prop_bombBottle_C",       kFireOutputs},       // a bomb bottle's ground fires
-    {L"cig_C",                   kFireOutputs},       // a cigarette's fire in the bed
-    {L"prop_waspnest_C",         kWaspNestOutputs},   // a wasp nest's swarms
-    {L"prop_beebox_C",           kWaspNestOutputs},   // a bee box's swarm at a honey take
-    {L"prop_dodec_C",            kDodecOutputs},      // a woken dodecahedron's lasers
-    {L"prop_wendSkull_C",        kWendSkullOutputs},  // the wend skull's wendigo
-    {L"prop_puffballMature_C",   kPuffballOutputs},   // a mature puffball's burst
-    {L"puffballExplosion_C",     kPuffBurstOutputs},  // the burst's spores
-    {L"prop_waspnest_bee_C",     kWaspNestOutputs},   // and the bee nest's, a wasp nest of its own kind
-    {L"prop_goose_C",            kGooseOutputs},      // a goose plush's hundred Rufus
-    {L"prop_arirContainer_v2_C", kArirCrateOutputs},  // an arir crate's slapper
-    {L"prop_wireComponent_rozgun_C", kRozgunOutputs}, // a wire gun's shots
-    {L"prop_snowballRoll_C",     kSnowballOutputs}, // a rolling snowball's snowman
-    {L"bunnySpawner_C",          kBunnySpawnerOutputs}, // an eaten bunny egg's angry bunny
-    {L"superHolyShitAngryBunny_C", kAngryBunnyOutputs}, // the angry bunny's lasers
-    {L"trigger_wispSwarm_C",     nullptr},          // the wisps event swarm
-    {L"piramidSpawner_C",        nullptr},          // the piramid event chain
-    {L"ticker_wispSpawner_C",    nullptr},          // the ambient sky wisps
-    {L"ticker_egSpawner_C",      nullptr},          // the ambient night eggs, one eg_C per roll
-    {L"ticker_deerSpawner_C",    nullptr},          // the ambient deer
-    {L"ticker_treeSpawner_C",    nullptr},          // the walking trees
-    {L"prop_coingun_C",          nullptr},          // the sell gun's coin mint
-    {L"jellyfishPath_C",         nullptr},          // the space jellyfish's seven (world-actor lane)
-    {L"trigger_eventer_C",       kEventerOutputs},  // the scheduler's dispatcher
-    {L"mainGamemode_C",          kGamemodeOutputs}, // the night roll's Octa or egg, the spawn menu's Octa, the UFOs
-    {L"grayEventController_C",   nullptr},          // graysforest: spawn() mints the grayTest_C pack
-    {L"superEgger_C",            nullptr},          // eggvasion: spwn() mints the eg_C children
-    {L"tentacleBallsFollower_C", nullptr},          // tentacleBalls: runTrigger() mints the pack
-    {L"kavotiaPatrolController_C", nullptr},        // rozitalHole: its begin play mints the guards and the Igetis
-    {L"ufoDropper_tank_C",       nullptr},          // graystank: the saucer's drop mints the Firetank's box
-    {L"ufoDropper_body_C",       kBodyDropOutputs}, // fallbody: the saucer's falling body
-    {L"firetankDeploy_C",        nullptr},          // the box's spawnParts mints the Firetank
-    {L"boarInvasion_C",          nullptr},          // boarwar: the Firetanks and the Ariral shooters (boars are props)
-    {L"superFog_C",              kSuperFogOutputs}, // the super fog: its spawnUfo mints the Thunder Wisp
-    {L"analogDScreenTest_C",     kSignalScreenOutputs},  // the signal screen: spawn_trifo mints the TriFO
-    {L"prop_hexpillar_C",        kPillarOutputs},   // the basalt stone: its digUp mints the first pillar
-    {L"hexpillar_C",             kPillarOutputs},   // a basalt pillar: its tick mints the next
-    {L"prop_xmastree_C",         kTreeOutputs},     // the Christmas tree: its woken mints three Nisse, a new day a Krampus
-    {L"prop_deadDeer_C",         kDeadDeerOutputs}, // a dead deer's night roll
-    {L"prop_wtotem_1_C",         kTotemOutputs},    // a wendigo totem's burn
-    {L"prop_slitherUnderground_C", kSlitherOutputs}, // an underground slither
-    {L"prop_erieHold_C",         kErieHoldOutputs}, // an Erie hold's Erie
-    {L"prop_erieHold_evil_C",    kErieHoldOutputs}, // an evil Erie hold's drag-off at its 100th bonk
-    {L"prop_ceilingstarsSpawn_C", kStarsOutputs},   // the star spawner's ceiling stars
-    {L"prop_plunger_C",          kPlungerOutputs},  // a thrown plunger's flight
-    {L"prop_eriePlush_C",        kEriePlushOutputs}, // the Erie plush's burst and anger
-    {L"nisse_soul_C",            kNisseOutputs},    // the vengeful soul: its tick mints Nisse
-    {L"antibreatherSPawner_C",   kCaveOutputs},     // the cave: cencipede mints Wolfgang
-    {L"centipedeHead_C",         kWolfgangOutputs}, // Wolfgang: her body, young and nest
-    {L"wolfgangJr_C",            kWolfgangOutputs}, // her young: their bodies
-    {L"parentWolfgang_C",        kWolfgangOutputs}, // the nesting Wolfgang: her body
-    {L"eggyWolfgang_C",          kNestOutputs},     // the nest: the nesting Wolfgang
-    {L"birchSpawner_C",          kBirchOutputs},    // the Killer Birch's spawner
-    {L"blackballSpawner_C",      nullptr},          // the orb event: its ubergraph mints npc_orborb_C
-    {L"prop_notebook_busterSpawner_C", kBusterNoteOutputs},  // the lantern prank's notepad: arirSlapper_C
-    {L"trigger_spawnFollowingArir_C", kFollowerTriggerOutputs},  // the arirFollower event: the hunting Ariral
-    {L"ticker_fossilhoundSpawner_C", kFossilhoundOutputs},   // the moon's fossilhound
-    {L"event_fossilBoarWar_C",   kFossilhoundOutputs},       // the boar war's hounds (its boars are props)
-    {L"ticker_yellowWispSpawner_C", kKillerWispOutputs},     // the late-game Killer Wisp
-    {L"prop_food_blueBrainCheese_C", kBrainCheeseOutputs},   // the blue brain cheese's slither
-    {L"goreSlithersSpawner_C",   kSlitherFieldOutputs},      // the slither field's gore slither
-    {L"shroomCircle_C",          nullptr},                   // a fairy ring's special
-    {L"treehouse_C",             kTreehouseOutputs},         // the treehouse's Ariral shooters
-    {L"firetank_C",              kFiretankOutputs},          // the UFO that lifts a beaten Firetank
-    {L"ui_console_C",            kConsoleOutputs},           // the console's Rufus and thiccfus
-    {L"eriePlushLive_C",         kErieLiveOutputs},          // the living Erie's spawns, and its evil and good forms'
-    {L"eriePlushLive_evil_C",    kErieLiveOutputs},
-    {L"eriePlushLive_good_C",    kErieLiveOutputs},
-    {L"erieDrag_C",              kErieAgainOutputs},         // the dragged Erie lets its Erie go
-    {L"erieDrag_evil_C",         kErieAgainOutputs},
-    {L"erieDrag_good_C",         kErieAgainOutputs},
-    {L"erieChop_C",              kErieAgainOutputs},         // the chop's new Erie
-    {L"dirthole_C",              kDugHoleOutputs},           // a dug hole's rising Erie
-    {L"npc_angryErieFlesh_C",    kFleshOutputs},             // the angry flesh's missiles
-    {L"rufus_C",                 kRufusOutputs},             // a Rufus's corpse
-    {L"npc_zombie_alienSummoner_C", kSummonerOutputs},       // the alien summoner's dropper
-    {L"ufoAlienDropper_C",       nullptr},                   // the dropper's alien zombies, missiles, wisps and ship
-    {L"zombieHordeController_C", nullptr},                   // the Halloween horde's zombies
-    {L"npc_zombie_corpse_C",     nullptr},                   // the corpse zombie's bloody skeleton
-    {L"npc_zombie_skerfuro_C",   nullptr},                   // the skerfuro's summoned skeletons
-    {L"oilStainSpawn_C",         kOilOutputs},               // the oil prank's stains
-    {L"easterZone_C",            kEasterZoneOutputs},        // the Easter bunny
-    {L"greenFireSpawner_C",      kGreenFireOutputs},         // a green fire
-    {L"greenfireChecker_C",      kPuddleOutputs},            // the green-fire puddle
-    {L"ominousBunny_C",          kBunnySpawnerOutputs},      // the angry bunny its end mints
-    {L"event_arirFuelsAtv_C",    nullptr},                   // the Ariral that fuels and mends the ATV
-    {L"event_arirFuelsAtv_toolbox_C", nullptr},
-    {L"prop_funGun_fireballgun_C", kFireballGunOutputs},  // the fireball gun's fireball
-    {L"npc_krampus_C",           kKrampusOutputs},         // a Krampus's fireballs
-    {L"npc_ariral_shooter_C",    kArirShooterOutputs},     // an Ariral shooter's shots
-    {L"tentacleBall_C",          kScoutBallOutputs},       // a scout ball's shots
-};
+// Two drills' red arms leave one creature class out of the enrolment: [dev] octa_red=no_source the Geom Octa,
+// [dev] prop_act_ariral_off the Arir Slapper. A third, [dev] births_red=host, leaves out every shared birth of a
+// drill step's body.
+bool LeftOutByRed(void* cls) {
+    if (coop::dev::births_red::HostLeavesOut()) return true;
+    static const bool s_noOcta = coop::config::ResolveEnum(::coop::config_registry::rows::octa_red) == "no_source";
+    static const bool s_noAriral = coop::config::ResolveFlag(::coop::config_registry::rows::prop_act_ariral_off);
+    const R::FName& name = R::NameOf(cls);
+    return (s_noOcta && R::NameEquals(name, P::name::NpcClass_GeomOcta)) ||
+           (s_noAriral && R::NameEquals(name, L"arirSlapper_C"));
+}
 
-// The spawns a client's copy of a source makes that no refusal reaches: the cave spawner's begin-play loop mints its
-// Antibreather beside the rock and the Wolfgang roll it must keep. The client ends its own at the next drain, and
-// the host's crosses through the catch. A client's own cigarette's fire in its bed is first asked of the host, which
-// starts it (coop/world/bed_fire): `beforeEnd` sends the ask and says whether to end the client's own.
+// A guest's own births of what the host makes too, that no refusal reaches: its cigarette's fire in its bed is each player's
+// (coop/world/shared_births) and is first asked of the host, which starts it (coop/world/bed_fire): `beforeEnd` sends the
+// ask and says whether to end the guest's own. Game mode 5's master mints two garbage clumps every hour on every machine;
+// a clump is a prop, no shared birth, and the host's cross on the prop lane.
 struct ClientEnd {
     const wchar_t* source;
     const wchar_t* output;
     bool (*beforeEnd)(void* actor);  // null: always end
 };
 constexpr ClientEnd kClientEnds[] = {
-    {L"antibreatherSPawner_C", L"antibreather_C", nullptr},
     {L"cig_C", L"fire_C", &coop::bed_fire::AskFromClient},
-    {L"npc_ariral_shooter_C", L"arirGun_shoot_C", nullptr},   // a client's shooter copy's shot timer; the host's shots cross
-    // Game mode 5's master mints a Furfur at player 0 every ten minutes and two garbage clumps every hour, on every
-    // machine: the host's cross (the Furfur as a world actor that haunts one player, coop/creatures/furfur_haunt; the
-    // clumps on the prop lane), so a client's own end at their births.
-    {L"halloweenMaster_C", L"wendussy_C", nullptr},
     {L"halloweenMaster_C", L"prop_garbageClump_C", nullptr},
 };
 
-// [dev] gifts_furfur_off, the xmasgifts drill's red arm: a client keeps game mode 5's Furfur and clumps of its own.
-bool HalloweenOff() {
-    static const bool v = coop::config::ResolveFlag(::coop::config_registry::rows::gifts_furfur_off);
-    return v;
-}
-
-// Whether `cls`'s own name is one of `names` (null-terminated). One render, then plain compares.
-bool NamesOneOf(void* cls, const wchar_t* const* names) {
-    const std::wstring n = R::ToString(R::NameOf(cls));
-    for (const wchar_t* const* o = names; *o; ++o)
-        if (_wcsicmp(n.c_str(), *o) == 0) return true;
-    return false;
-}
-
-// A world-actor-lane class (the pyramid): the same catch seam, drained to the world-actor sync's
-// own enrol instead of the NPC one. The same name-equality walk the world-actor sync uses
-// (allocation-free; each compare renders the name through the engine scratch), and it sits
-// strictly behind the source-class match, so ambient spawns never reach it.
-bool IsWaAllowlistedClass(void* cls) {
-    if (!cls) return false;
-    const auto& nm = R::NameOf(cls);
-    for (size_t i = 0; i < P::name::kWorldActorAllowlistSize; ++i)
-        if (R::NameEquals(nm, P::name::kWorldActorAllowlist[i])) return true;
-    return false;
-}
-
-// [dev] The drills' red arms that leave one source's row out of the catch, so its world actors are not mirrored: the wire
+// [dev] The drills' red arms that leave one source's world actors out of the enrolment, so they are not mirrored: the wire
 // parts drill's (wire_gun_mirror_off), the verb drill's (prop_act_hive_swarm_off), the krampusfire drill's
 // (krampus_fireball_off), the week six drill's boars and dropbody arms' (ariral_shot_off, falling_body_off) and the week
 // five drill's scouts' (scout_shot_off).
-bool SourceLeftOutByRed(const std::wstring& srcName) {
+bool SourceLeftOutByRed(void* source) {
+    if (!source) return false;
     namespace CR = coop::config_registry;
     struct Red { const wchar_t* source; bool on; };
     static const Red s_reds[] = {
@@ -431,65 +192,31 @@ bool SourceLeftOutByRed(const std::wstring& srcName) {
         {L"ufoDropper_body_C", coop::config::ResolveFlag(CR::rows::falling_body_off)},
     };
     for (const Red& r : s_reds)
-        if (r.on && _wcsicmp(srcName.c_str(), r.source) == 0) return true;
+        if (r.on && R::NameEquals(R::NameOf(R::ClassOf(source)), r.source)) return true;
     return false;
-}
-
-// Whether `spawned`'s class `cls` is a world actor one of the sources bore.
-bool IsSourcedWorldActor(void* srcObj, void* cls) {
-    void* srcCls = R::ClassOf(srcObj);
-    if (!srcCls) return false;
-    // One render of the source's name, then plain compares: every host deferred spawn that bears no creature
-    // reaches here.
-    const std::wstring srcName = R::ToString(R::NameOf(srcCls));
-    for (const ExSpawnSource& e : kExSpawnSources) {
-        if (_wcsicmp(srcName.c_str(), e.cls) != 0) continue;
-        // A scoped source's outputs first: one render, before the world-actor list's per-entry renders.
-        if (e.outputs && !NamesOneOf(cls, e.outputs)) return false;
-        if (SourceLeftOutByRed(srcName)) return false;
-        return IsWaAllowlistedClass(cls);
-    }
-    return false;
-}
-
-// Two drills' red arms leave one creature class out of the enrolment: [dev] octa_red=no_source the Geom Octa,
-// [dev] prop_act_ariral_off the Arir Slapper. A third, [dev] births_red=host, leaves out every creature born while a
-// drill step's body runs.
-bool LeftOutByRed(void* cls) {
-    if (coop::dev::births_red::HostLeavesOut()) return true;
-    static const bool s_noOcta = coop::config::ResolveEnum(::coop::config_registry::rows::octa_red) == "no_source";
-    static const bool s_noAriral = coop::config::ResolveFlag(::coop::config_registry::rows::prop_act_ariral_off);
-    const R::FName& name = R::NameOf(cls);
-    return (s_noOcta && R::NameEquals(name, P::name::NpcClass_GeomOcta)) ||
-           (s_noAriral && R::NameEquals(name, L"arirSlapper_C"));
 }
 
 // Queue entries carry the internal index captured at catch time, so the drain validates with
 // the index-paired liveness check; a raw pointer cached across a tick boundary is the recycle
 // hazard. Cleared on disconnect.
-struct PendingExSpawn { void* actor; int32_t internalIdx; bool (*beforeEnd)(void*) = nullptr; };
+struct PendingExSpawn { void* actor; int32_t internalIdx; };
 std::mutex g_pendingMx;
 std::vector<PendingExSpawn> g_pendingExSpawns;        // queued actors awaiting the GT drain
 constexpr size_t kMaxPendingExSpawns = 256;           // sanity cap (a swarm is 32)
 
-// A client's own spawn the host makes too (kClientEnds), queued for the drain to end. Cheap first: the source's
-// class name against the one or two rows, only while connected.
-std::vector<PendingExSpawn> g_clientEnds;
+// A guest's own spawn the host makes too (kClientEnds), queued for the drain to end. Integers only, while connected.
+struct PendingEnd { void* actor; int32_t internalIdx; bool (*beforeEnd)(void*); };
+std::vector<PendingEnd> g_clientEnds;
 void NoteClientEnd(void* srcObj, void* spawned) {
     auto* s = coop::npc_sync::GetSession();
     if (!s || !s->connected()) return;
-    void* srcCls = R::ClassOf(srcObj);
-    void* cls = R::ClassOf(spawned);
-    if (!srcCls || !cls) return;
-    const std::wstring srcName = R::ToString(R::NameOf(srcCls));
-    // [dev] ariral_shot_off, the week six boars arm's red arm: a client's shooter copy keeps its own shots, as before.
-    static const bool s_keepShooterShots = coop::config::ResolveFlag(::coop::config_registry::rows::ariral_shot_off);
+    // [dev] gifts_furfur_off, the xmasgifts drill's red arm: a guest keeps game mode 5's clumps of its own.
+    static const bool s_keepClumps = coop::config::ResolveFlag(::coop::config_registry::rows::gifts_furfur_off);
+    const R::FName& src = R::NameOf(R::ClassOf(srcObj));
+    const R::FName& born = R::NameOf(R::ClassOf(spawned));
     for (const ClientEnd& e : kClientEnds) {
-        if (_wcsicmp(srcName.c_str(), e.source) != 0) continue;
-        if (s_keepShooterShots && _wcsicmp(e.source, L"npc_ariral_shooter_C") == 0) return;
-        if (HalloweenOff() && _wcsicmp(e.source, L"halloweenMaster_C") == 0) return;
-        const wchar_t* one[] = {e.output, nullptr};
-        if (!NamesOneOf(cls, one)) continue;
+        if (!R::NameEquals(born, e.output) || !R::NameEquals(src, e.source)) continue;
+        if (s_keepClumps && !e.beforeEnd) return;
         std::lock_guard<std::mutex> lk(g_pendingMx);
         if (g_clientEnds.size() < kMaxPendingExSpawns)
             g_clientEnds.push_back({spawned, R::InternalIndexOf(spawned), e.beforeEnd});
@@ -519,8 +246,8 @@ void Queue(void* spawned) {
 // The Func-thunk post-native callback: fires for every deferred-spawn dispatch, visible or
 // EX_CallMath, deep inside the engine spawn, so it stays cheap. The session, role and lifecycle
 // gates first, so a client exits in nanoseconds for every ambient spawn in the game; then the
-// creature's class walk (integers), and only a birth that is no creature renders names. It fires
-// before the finish, so it only queues; the drain reads the real transform next pump tick.
+// shared-birth test (integers). It fires before the finish, so it only queues; the drain reads the
+// real transform next pump tick.
 // Hosting-gated, not connected-gated: an event that fires while the host is alone (the pyramid
 // walking before the first client joins) must still enrol its actors, since identity and tracking
 // are connection-independent and only the send is peer-dependent, with the join snapshot replaying
@@ -536,9 +263,7 @@ void OnBeginDeferredExSpawn(void* /*context*/, void* srcObj, void* spawned) {
     }
     // A stopped session keeps its role, and nothing drains the queue without a running one.
     if (!s || !s->running() || s->role() != coop::net::Role::Host) return;
-    // IsInstalled is the lifecycle-armed proxy for both lanes (they install together at session
-    // start). The NPC-specific disabled gate lives in the drain's NPC branch, so a degraded NPC
-    // lifecycle cannot silently drop world-actor catches.
+    // A creature lane whose lifecycle is disabled still catches the world actors: its own gate is in the drain.
     if (!coop::npc_sync::IsInstalled()) return;
     if (srcObj) {
         coop::madness_sync::NoteSpawn(srcObj, spawned, /*host=*/true);
@@ -546,14 +271,13 @@ void OnBeginDeferredExSpawn(void* /*context*/, void* srcObj, void* spawned) {
     }
     void* cls = R::ClassOf(spawned);
     if (!cls) return;
-    if (coop::creature_class::IsCreature(cls)) {
-        // Every creature's birth, but the ones each player's game makes for itself.
-        const auto own = coop::creature_births::OwnOf(srcObj, cls, ue_wrap::ufunction_hook::CurrentCallerFrame());
-        if (own == coop::creature_births::Own::EachPlayers || LeftOutByRed(cls)) return;
-    } else {
+    if (!coop::shared_births::IsShared(cls)) {
         coop::dev::rng_roll_census::NotePassThrough(cls, /*isHostRole=*/true);
-        if (!srcObj || !IsSourcedWorldActor(srcObj, cls)) return;
+        return;
     }
+    // Every shared birth, but the ones each player's game makes for itself.
+    const auto own = coop::shared_births::OwnOf(srcObj, cls, ue_wrap::ufunction_hook::CurrentCallerFrame());
+    if (own == coop::shared_births::Own::EachPlayers || LeftOutByRed(cls) || SourceLeftOutByRed(srcObj)) return;
     Queue(spawned);
 }
 
@@ -561,14 +285,14 @@ void OnBeginDeferredExSpawn(void* /*context*/, void* srcObj, void* spawned) {
 
 void InstallExSpawnCatch() {
     // Idempotent per UFunction and callback inside the hook install; it chains after any other
-    // Func thunk on the same UFunction (the trash collect's ambient-prop observer), and both fire.
+    // Func thunk on the same UFunction (the trash collect's re-pile patch), and both fire.
     if (ue_wrap::ufunction_hook::InstallPostHook(ue_wrap::facts::Resolve(kRowBeginDeferredSpawn),
                                                  &OnBeginDeferredExSpawn)) {
-        UE_LOGI("npc-sync[births]: live -- every creature born in the host's game is enrolled at the next pump, "
-                "world actors by their source");
+        UE_LOGI("npc-sync[births]: live -- every creature and listed world actor born in the host's game is enrolled "
+                "at the next pump");
     } else {
         UE_LOGW("npc-sync[births]: InstallPostHook FAILED -- a creature born this session is not mirrored until "
-                "a guest's join finds it");
+                "a guest's join finds it, and a world actor not at all");
     }
 }
 
@@ -588,19 +312,17 @@ void DrainPendingExSpawns() {
         if (!obj || !R::IsLiveByIndex(obj, e.internalIdx)) continue;  // died before Finish / recycled
         void* cls = R::ClassOf(obj);
         if (!cls) continue;
+        // A visited map's birth is the visitor's alone. The actor is asked, placed by now.
+        if (coop::level_visit::InVisitedMap(obj)) continue;
         if (!coop::creature_class::IsCreature(cls)) {
-            // World-actor-lane output (the pyramid): hand it to the world-actor sync's own enrol,
-            // which re-gates on its allowlist and lifecycle, dedups through its reverse map and
-            // broadcasts.
-            if (IsWaAllowlistedClass(cls))
-                coop::world_actor_sync::HostEnrollExSpawn(obj);
+            // A world actor: the world-actor lane's own enrol, which re-gates on its list and lifecycle, dedups through
+            // its reverse map and broadcasts.
+            coop::world_actor_sync::HostEnroll(obj);
             continue;
         }
         // The NPC-specific lifecycle gate: without a working destroy observer an NPC Element would
         // leak, so the enrol is skipped, not the world-actor branch above.
         if (coop::npc_sync::IsHostNpcSyncDisabled()) continue;
-        // A visited map's creature is the visitor's alone. The actor is asked, placed by now.
-        if (coop::level_visit::InVisitedMap(obj)) continue;
         // Already tracked: a kerfur the conversion registered at its verb's return.
         if (coop::npc_sync::GetNpcIdForActor(obj) != coop::element::kInvalidId) continue;
         const std::wstring clsName = R::ToString(R::NameOf(cls));
@@ -617,14 +339,14 @@ void DrainPendingExSpawns() {
 }
 
 void DrainClientEnds() {
-    std::vector<PendingExSpawn> ends;
+    std::vector<PendingEnd> ends;
     {
         std::lock_guard<std::mutex> lk(g_pendingMx);
         if (g_clientEnds.empty()) return;
         ends.swap(g_clientEnds);
     }
     static int s_ended = 0;
-    for (const PendingExSpawn& e : ends) {
+    for (const PendingEnd& e : ends) {
         if (!e.actor || !R::IsLiveByIndex(e.actor, e.internalIdx)) continue;
         if (coop::npc_sync::GetNpcIdForActor(e.actor) != coop::element::kInvalidId) continue;  // a mirror: never ours
         if (coop::world_actor_sync::IsMirroredActor(e.actor)) continue;

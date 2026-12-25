@@ -359,12 +359,12 @@ msgstr ""
 
 #: src/coop/session/player_handshake_version.cpp
 #, c-format
-msgid "%1$s was turned away: official build %2$s [%3$s]"
+msgid "%1$s was turned away: release build %2$s [%3$s]"
 msgstr ""
 
 #: src/coop/session/player_handshake_version.cpp
 #, c-format
-msgid "%1$s was turned away: unofficial build %2$s [%3$s]"
+msgid "%1$s was turned away: unsigned build %2$s [%3$s]"
 msgstr ""
 
 #: src/ui/host_tools/event_words.cpp
@@ -582,6 +582,11 @@ msgstr ""
 msgid "%s server list address is not valid"
 msgstr ""
 
+#: src/ui/server_browser_pane.cpp
+#, c-format
+msgid "%s, unsigned build"
+msgstr ""
+
 #: src/ui/multiplayer_menu.cpp
 #, c-format
 msgid "%s, updates not checked"
@@ -630,8 +635,8 @@ msgstr ""
 msgid "(unnamed)"
 msgstr ""
 
-#: src/coop/build_trust/self_identity.cpp
-msgid "(unofficial build)"
+#: src/coop/build_trust/build_claim.cpp
+msgid "(unsigned build)"
 msgstr ""
 
 #: src/coop/session/session_manager.cpp
@@ -857,7 +862,7 @@ msgid "All of them are the game's defaults."
 msgstr ""
 
 #: include/coop/config/config_registry_rows.inc
-msgid "Allow other mod versions"
+msgid "Allow other mod builds"
 msgstr ""
 
 #: include/coop/config/config_registry_rows.inc
@@ -986,6 +991,10 @@ msgstr ""
 
 #: include/ui/mod_settings/mod_settings_rows.inc
 msgid "Backdrop"
+msgstr ""
+
+#: include/ui/mod_settings/mod_settings_rows.inc
+msgid "Backup skin"
 msgstr ""
 
 #: src/coop/dev/event_trigger.cpp
@@ -1156,7 +1165,7 @@ msgid "Cheats are off in this game."
 msgstr ""
 
 #: src/coop/cheats/world_cheats.cpp
-msgid "Cheats are on in this game."
+msgid "Cheats are on in this game: for the host, and for the players the host allows."
 msgstr ""
 
 #: include/ui/mod_settings/mod_settings_rows.inc
@@ -1800,7 +1809,7 @@ msgid "How many can play at once, you included. A lower number removes nobody wh
 msgstr ""
 
 #: include/ui/mod_settings/mod_settings_rows.inc
-msgid "How other players see you. It changes when you press Apply."
+msgid "How you look. Players who don't have a skin mod see your backup skin."
 msgstr ""
 
 #: include/ui/mod_settings/mod_settings_rows.inc
@@ -1952,7 +1961,7 @@ msgid "Let them run the game"
 msgstr ""
 
 #: include/coop/config/config_registry_rows.inc
-msgid "Lets in players with an unofficial build of the mod when yours is official, or the other way round. The game version and build number must still match."
+msgid "Lets in players with an unsigned build of the mod when yours is a release build, or the other way round. The game version and build number must still match."
 msgstr ""
 
 #: src/ui/mod_settings/mod_settings_profile.cpp
@@ -2067,7 +2076,7 @@ msgstr ""
 msgid "Multiplayer: Keys"
 msgstr ""
 
-#: src/ui/server_browser_pane.cpp
+#: src/ui/pause_players/pause_players_details.cpp src/ui/server_browser_pane.cpp
 msgid "Multivoid"
 msgstr ""
 
@@ -2470,6 +2479,10 @@ msgstr ""
 msgid "Online services: server list, hosting list, relay"
 msgstr ""
 
+#: src/coop/interactables/world_repair.cpp
+msgid "Only the host can use this button."
+msgstr ""
+
 #: include/ui/mod_settings/mod_settings_rows.inc
 msgid "Only the host gets these. With Enable info popups off in the game's own settings, popups go to the chat."
 msgstr ""
@@ -2482,8 +2495,8 @@ msgstr ""
 msgid "Only the host sleeping"
 msgstr ""
 
-#: src/coop/cheats/creature_press.cpp
-msgid "Only the host's game can make creatures here."
+#: src/coop/cheats/birth_press.cpp
+msgid "Only the host's game can make this here."
 msgstr ""
 
 #: include/coop/permissions/rights_lines.h
@@ -2630,6 +2643,10 @@ msgstr ""
 #: src/ui/server_browser_pane.cpp
 #, c-format
 msgid "Players (%1$d/%2$d)"
+msgstr ""
+
+#: include/ui/mod_settings/mod_settings_rows.inc
+msgid "Players who don't have your skin see this one."
 msgstr ""
 
 #: src/ui/pause_players/pause_players_records.cpp
@@ -3078,6 +3095,10 @@ msgstr ""
 #: src/coop/player/local_body.cpp
 #, c-format
 msgid "Skin '%s' is not installed here -- keeping your current one"
+msgstr ""
+
+#: src/ui/pause_players/pause_players_details.cpp
+msgid "Skin (not installed)"
 msgstr ""
 
 #: include/coop/config/config_registry_rows.inc
@@ -4011,6 +4032,10 @@ msgstr ""
 msgid "This can wreck a save."
 msgstr ""
 
+#: src/ui/pause_players/pause_players_details.cpp
+msgid "This copy of the mod carries no signature of a Multivoid release. A build someone compiled themselves looks the same. It says nothing about the player."
+msgstr ""
+
 #: src/ui/host_tools/event_words.cpp
 msgid "This event can wreck a save, so only a Ctrl combination can be bound to it."
 msgstr ""
@@ -4073,7 +4098,7 @@ msgid "This player is banned. Unban is on the Banned tab."
 msgstr ""
 
 #: src/coop/net/end_reason.cpp
-msgid "This server admits only the official Multivoid build. Install the official release (the whole zip)."
+msgid "This server admits only the Multivoid release build. Install it from the releases page (the whole zip)."
 msgstr ""
 
 #: src/coop/player/plate_right.cpp
@@ -4105,7 +4130,11 @@ msgid "This server needs a password."
 msgstr ""
 
 #: src/coop/net/end_reason.cpp
-msgid "This server runs a modified (unofficial) Multivoid build and admits only modified builds."
+msgid "This server runs an unsigned Multivoid build and admits only unsigned builds."
+msgstr ""
+
+#: src/ui/server_browser_pane.cpp
+msgid "This server's copy of the mod carries no signature of a Multivoid release. A build someone compiled themselves looks the same."
 msgstr ""
 
 #: src/ui/content_offer_dialog.cpp
@@ -5209,6 +5238,10 @@ msgstr ""
 
 #: src/ui/server_browser_pane.cpp src/ui/server_browser_table.cpp
 msgid "unknown"
+msgstr ""
+
+#: src/ui/pause_players/pause_players_details.cpp
+msgid "unsigned build"
 msgstr ""
 
 #: src/ui/net_stats_panel.cpp

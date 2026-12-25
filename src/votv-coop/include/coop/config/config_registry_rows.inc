@@ -269,6 +269,12 @@ CFG_IDENTITY(player_skin, "player_skin", "player",
 CFG_SCOPE(player_skin, Player)
 CFG_PLACE(player_skin, Settings)
 CFG_BOUND(player_skin, Validated, "IsValidSkinName")
+CFG_STRING(player_backup_skin, "player_backup_skin", "player", "", nullptr, false,
+    "The built-in skin other players see on you where your own skin is a pak they do not have. Empty: the last "
+    "built-in skin you picked, else the stock body. Picking a built-in skin sets it.")
+CFG_SCOPE(player_backup_skin, Player)
+CFG_PLACE(player_backup_skin, Settings)
+CFG_BOUND(player_backup_skin, Validated, "ShippedNumber")
 CFG_FLAG(nameplate, "nameplate", "player", true, nullptr,
     "Show my name above my head. Off: other players no longer see the floating name and health over your "
     "head, including players who join later (also a row in Settings > Multiplayer: Nameplates).")
@@ -577,12 +583,12 @@ CFG_PLACE(chat_player_cheats, Settings)
 CFG_ROWFLAGS(chat_player_cheats, kRowServer | kRowReplicated | kRowLive | kRowNotify)
 CFG_LABEL(chat_player_cheats, L10N_MARK("Tell everyone when a player uses cheats"))
 CFG_FLAG(net_allow_other_builds, "net.allow_other_builds", "net", false, "VOTVCOOP_NET_ALLOW_OTHER_BUILDS",
-    L10N_MARK("Lets in players with an unofficial build of the mod when yours is official, or the other way round. The game "
-              "version and build number must still match."))
+    L10N_MARK("Lets in players with an unsigned build of the mod when yours is a release build, or the other way round. "
+              "The game version and build number must still match."))
 CFG_SCOPE(net_allow_other_builds, Host)
 CFG_PLACE(net_allow_other_builds, Settings)
 CFG_ROWFLAGS(net_allow_other_builds, kRowServer | kRowReplicated | kRowLive | kRowNotify)
-CFG_LABEL(net_allow_other_builds, L10N_MARK("Allow other mod versions"))
+CFG_LABEL(net_allow_other_builds, L10N_MARK("Allow other mod builds"))
 CFG_INT(net_max_players, "net.max_players", "net", 2, 2, ::coop::players::kMaxPeers, "VOTVCOOP_NET_MAX_PLAYERS",
     L10N_MARK("How many can play at once, you included. A lower number removes nobody who is already in."))
 CFG_SCOPE(net_max_players, Host)
@@ -736,6 +742,8 @@ CFG_DEV_DEFAULT_SCOPE
 #include "coop/config/config_registry_rows_dev_voice_engine.inc"
 // The computer's power drill's arm and red arms: their own file, one concept.
 #include "coop/config/config_registry_rows_dev_laptop_power.inc"
+// The base computer's loose parts: their drill's arm and red arms: their own file, one concept.
+#include "coop/config/config_registry_rows_dev_pc_parts.inc"
 // The [net] and [voice] rows only a test or a drill sets (the fake link, the send-rate knobs, the role and peer, the
 // voice tone and loopback): their own file, one concept.
 #include "coop/config/config_registry_rows_dev_test_knobs.inc"

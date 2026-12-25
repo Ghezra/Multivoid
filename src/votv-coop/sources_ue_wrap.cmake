@@ -14,8 +14,11 @@ set(VOTVCOOP_SOURCES_UE_WRAP_1
     src/ue_wrap/core/gc_pin.cpp
     src/ue_wrap/core/reflection.cpp
     src/ue_wrap/core/reflection_call.cpp
+    src/ue_wrap/core/reflection_find.cpp
+    src/ue_wrap/core/reflection_health.cpp
     src/ue_wrap/core/uobject_listeners.cpp
     src/ue_wrap/core/object_index.cpp
+    src/ue_wrap/core/object_index_find.cpp
     src/ue_wrap/core/object_index_selftest.cpp
     src/ue_wrap/core/class_cache.cpp
     src/ue_wrap/core/class_ready.cpp
@@ -120,6 +123,7 @@ set(VOTVCOOP_SOURCES_UE_WRAP_2
     src/ue_wrap/world/bad_sun.cpp
     src/ue_wrap/world/flesh_rain.cpp
     src/ue_wrap/world/red_sky.cpp
+    src/ue_wrap/world/lightning_strike.cpp
     src/ue_wrap/world/explosion.cpp
     src/ue_wrap/world/explosion_source.cpp
     src/ue_wrap/world/skysphere.cpp
@@ -164,7 +168,6 @@ set(VOTVCOOP_SOURCES_UE_WRAP_2
     src/ue_wrap/devices/floppy_slot.cpp
     src/ue_wrap/devices/atm.cpp
     src/ue_wrap/devices/laptop.cpp
-    src/ue_wrap/devices/laptop_equipment.cpp
     src/ue_wrap/devices/portable_pc.cpp
     src/ue_wrap/devices/floppybox.cpp
     src/ue_wrap/devices/serverbox.cpp
@@ -198,9 +201,12 @@ set(VOTVCOOP_SOURCES_UE_WRAP_2
     src/ue_wrap/engine/engine_pawn.cpp
     src/ue_wrap/engine/engine_spawn.cpp
     src/ue_wrap/engine/engine_physics.cpp
+    src/ue_wrap/engine/body_contacts.cpp
+    src/ue_wrap/engine/body_lock.cpp
     src/ue_wrap/engine/world_identity.cpp
     src/ue_wrap/engine/engine_nav.cpp
     src/ue_wrap/engine/engine_cvar.cpp
+    src/ue_wrap/engine/particle_collision.cpp
     src/ue_wrap/engine/engine_widget.cpp
     src/ue_wrap/engine/widget_click.cpp
     src/ue_wrap/engine/bound_event.cpp
@@ -243,8 +249,11 @@ set(VOTVCOOP_SOURCES_UE_WRAP_2
     src/ue_wrap/actors/kerfur_dress.cpp
     src/ue_wrap/actors/kerfus.cpp
     src/ue_wrap/actors/zombie.cpp
-    src/ue_wrap/actors/funguy.cpp
+    src/ue_wrap/actors/creature_body.cpp
     src/ue_wrap/actors/krampus.cpp
+    src/ue_wrap/actors/funguy.cpp
+    src/ue_wrap/actors/gore_slither.cpp
+    src/ue_wrap/actors/antibreather.cpp
     src/ue_wrap/actors/creature_look.cpp
     src/ue_wrap/actors/rufus.cpp
     src/ue_wrap/actors/wisp_zap.cpp

@@ -20,7 +20,8 @@ bool Frames(int n);                       // waits for n presented frames; the d
 bool GuestReady();                        // on the guest: its player stands and its join is done. Game thread
 void* MirrorOf(const std::wstring& cls);  // on the guest, the mirror of `cls` nearest this player. Game thread
 
-// The guest's turns every creature drill takes: `guard`, `unguard`, `axe`, `swing <cls>`; empty for any other command.
+// The guest's turns every creature drill takes: `guard`, `unguard`, `axe`, `swing <cls>`, `backswing <cls>` (looking
+// away); empty for any other command.
 std::string GuestCommand(const std::string& command);
 
 // This machine's player held invincible (startInvinc), or put back. False when the hold does not stand. Game thread.
@@ -34,10 +35,11 @@ bool Night();       // a time of day with the sun low, or a verdict is said
 // cannot be read.
 bool PlaceAhead(void* of, float cm, ue_wrap::FVector& out, float turn = 0.f);
 
-// Game thread: `cls`, loaded from `path`, stood at `want` on the host. `spawned`, when given, runs between the spawn
-// and the drain that enrols it. `actor` is the body when one was spawned; true when it has its element too.
+// Game thread: `cls`, loaded from `path`, stood at `want` on the host. `beforeFinish`, when given, runs on the begun
+// actor before its BeginPlay, `spawned` between the spawn and the drain that enrols it. `actor` is the body when one
+// was spawned; true when it has its element too.
 bool StandAt(const wchar_t* cls, const wchar_t* path, const ue_wrap::FVector& want, void*& actor,
-             void (*spawned)(void* actor) = nullptr);
+             void (*spawned)(void* actor) = nullptr, void (*beforeFinish)(void* actor) = nullptr);
 
 // One hit of the guest's axe on its mirror of `cls` that the host applied; false, and said, when none was.
 bool Strike(const wchar_t* cls, const char* what);

@@ -24,7 +24,9 @@
 #include "coop/dev/join_minimized_drill.h"  // [dev] minimizes the window at boot, before its first frame
 #include "coop/dev/chat_drill.h"  // [dev] OnBoot: the readers of presented frames ask for them at boot
 #include "coop/dev/show_census.h"  // [dev] OnBoot: its frame timing
+#include "coop/dev/rows_drill.h"
 #include "coop/dev/show_drill.h"   // [dev] OnBoot: the same
+#include "coop/dev/backup_skin_drill.h"  // [dev] stages its pick before the skin is read
 #include "coop/dev/input_focus_probe.h"
 #include "coop/dev/join_abort_drill.h"
 #include "coop/dev/join_cover_drill.h"
@@ -32,6 +34,7 @@
 #include "coop/dev/perf_probe.h"
 #include "coop/dev/ragdoll_body_drill.h"
 #include "coop/dev/object_index_probe.h"
+#include "coop/dev/class_index_parity.h"
 #include "coop/dev/tick_probe.h"
 #include "coop/dev/worldless_frames.h"
 #include "coop/dev/language_probe.h"  // [dev] what language the game runs in
@@ -59,6 +62,7 @@
 #include "coop/session/teleport_client.h"
 #include "coop/player/players_registry.h"
 #include "coop/config/config.h"
+#include "coop/build_trust/build_trust.h"   // PublishClaim
 #include "coop/config/config_review.h"      // RunBootSweep, the settings check
 #include "coop/mod_data/legacy_note.h"      // the old-place notices, the empty-folder warning
 #include "coop/net/master_slots.h"         // the master list and the chosen slot
@@ -245,11 +249,16 @@ DWORD WINAPI TimelineThread(LPVOID param) {
         ui::identity_notice::Tell(key.trouble == coop::net::peer_identity::KeyTrouble::Unsaved, key.where);
     }
     // The persisted body skin; local_body owns it and the Join reads it from there.
-    coop::local_body::SetInitialSkin(cfg::ReadPlayerSkin());
+    coop::dev::backup_skin_drill::StageAtBoot();  // [dev] writes the drill's pick before it is read
+    const std::string skin = cfg::ReadPlayerSkin();
+    coop::local_body::SetInitialSkin(skin, cfg::ReadBackupSkin(skin));
     // The boot file-versus-schema sweep, after the mints above so the post-mint file is what is
     // reviewed; it never rewrites. The Settings file dialog then says the findings at the main menu.
     coop::config_review::RunBootSweep();
     ui::settings_check_dialog::Arm();
+    // What this process says about its build, made now that the settings are readable and before anything hosts,
+    // joins or lists.
+    coop::build_trust::PublishClaim();
 
     // The census of the other mods in this process: file-system reads, posted so a slow disk cannot
     // stall the boot thread. Above the scenario branch, since every scenario reaches this line;
@@ -546,9 +555,7 @@ DWORD WINAPI TimelineThread(LPVOID param) {
         // The native launch (no test env, so the scenario defaults to menu): VOTV's own main menu,
         // where the Join a game button drives coop, and no auto-load into gameplay (a test-only
         // behaviour). RunPlayLoop drains browser-initiated sessions and keeps the shutdown hooks
-        // live at the menu; the coop observers install when a session starts, and the world-scoped
-        // ones the moment this launch reaches a gameplay world, which is the whole point of the
-        // parameter being a boot fact and nothing else.
+        // live at the menu; the coop observers install when a session starts.
         UE_LOGI("harness: ==== MENU mode (native launch) -- Join a game button drives coop ====");
         ue_wrap::log::Flush();  // the boot sequence lands on disk
         // [dev] menu_autoload=1, TEST ONLY: the save load a player reaches through the menu's own
@@ -662,7 +669,7 @@ void Start() {
     coop::content_policy::Init();  // the servers this client answered for, and the row that decides what it takes of their content
     coop::content_fetch::Init();   // the files kept of what servers sent: the scan begins
     ui::net_stats_panel::SubscribeRow();
-    coop::voice_chat::SubscribeRows();
+    coop::voice_chat::SubscribeRows(session_runtime::Session());
     coop::ping::SubscribeRows();  // before the window filter, which asks for the ping's key on every press
     ui::mod_keys::SubscribeRows();  // and for the chat, menu and screenshot keys
     ui::mod_settings::InstallCheatKeys();  // what says, in the main menu, whether the cheats' keys hold
@@ -704,10 +711,12 @@ void Start() {
     coop::dev::join_abort_drill::OnBoot();
     coop::dev::chat_drill::OnBoot();
     coop::dev::show_census::OnBoot();
+    coop::dev::rows_drill::OnBoot();
     coop::dev::show_drill::OnBoot();
     coop::dev::nameplate_probe::OnBoot();
     coop::dev::ragdoll_body_drill::OnBoot();
     coop::dev::object_index_probe::OnBoot();  // [dev] the red of the index's share inside a load
+    coop::dev::class_index_parity::OnBoot();  // [dev] the index's answers to the class finders against the walk
     coop::dev::tick_probe::OnBoot();  // [dev] the world tick's detour goes in here when the row is on
 
     // The Join entry point: the native button injected above NEW GAME in VOTV's main menu,

@@ -291,12 +291,12 @@ msgid "%1$s was turned away: malformed join (version field missing) [%2$s]"
 msgstr "[[%1$s was turned away: malformed join (version field missing) [%2$s]]]"
 
 #, c-format
-msgid "%1$s was turned away: official build %2$s [%3$s]"
-msgstr "[[%1$s was turned away: official build %2$s [%3$s]]]"
+msgid "%1$s was turned away: release build %2$s [%3$s]"
+msgstr "[[%1$s was turned away: release build %2$s [%3$s]]]"
 
 #, c-format
-msgid "%1$s was turned away: unofficial build %2$s [%3$s]"
-msgstr "[[%1$s was turned away: unofficial build %2$s [%3$s]]]"
+msgid "%1$s was turned away: unsigned build %2$s [%3$s]"
+msgstr "[[%1$s was turned away: unsigned build %2$s [%3$s]]]"
 
 #, c-format
 msgid "%1$s would take the game's key %2$s (\"%3$s\") whenever you hold %4$s (\"%5$s\")."
@@ -473,6 +473,10 @@ msgid "%s server list address is not valid"
 msgstr "[[%s server list address is not valid]]"
 
 #, c-format
+msgid "%s, unsigned build"
+msgstr "[[%s, unsigned build]]"
+
+#, c-format
 msgid "%s, updates not checked"
 msgstr "[[%s, updates not checked]]"
 
@@ -511,8 +515,8 @@ msgstr "[[(now: %s)]]"
 msgid "(unnamed)"
 msgstr "[[(unnamed)]]"
 
-msgid "(unofficial build)"
-msgstr "[[(unofficial build)]]"
+msgid "(unsigned build)"
+msgstr "[[(unsigned build)]]"
 
 msgid "(untested game version)"
 msgstr "[[(untested game version)]]"
@@ -681,8 +685,8 @@ msgstr "[[Against a griefer use Ban.]]"
 msgid "All of them are the game's defaults."
 msgstr "[[All of them are the game's defaults.]]"
 
-msgid "Allow other mod versions"
-msgstr "[[Allow other mod versions]]"
+msgid "Allow other mod builds"
+msgstr "[[Allow other mod builds]]"
 
 msgid "Allow the backrooms"
 msgstr "[[Allow the backrooms]]"
@@ -779,6 +783,9 @@ msgstr "[[Back]]"
 
 msgid "Backdrop"
 msgstr "[[Backdrop]]"
+
+msgid "Backup skin"
+msgstr "[[Backup skin]]"
 
 msgid "Bad food is thrown to you; do not eat it."
 msgstr "[[Bad food is thrown to you; do not eat it.]]"
@@ -910,8 +917,8 @@ msgstr "[[Cheats]]"
 msgid "Cheats are off in this game."
 msgstr "[[Cheats are off in this game.]]"
 
-msgid "Cheats are on in this game."
-msgstr "[[Cheats are on in this game.]]"
+msgid "Cheats are on in this game: for the host, and for the players the host allows."
+msgstr "[[Cheats are on in this game: for the host, and for the players the host allows.]]"
 
 msgid "Cheats players use"
 msgstr "[[Cheats players use]]"
@@ -1396,8 +1403,8 @@ msgstr "[[How loud you are at this moment. You are heard when it passes the acti
 msgid "How many can play at once, you included. A lower number removes nobody who is already in."
 msgstr "[[How many can play at once, you included. A lower number removes nobody who is already in.]]"
 
-msgid "How other players see you. It changes when you press Apply."
-msgstr "[[How other players see you. It changes when you press Apply.]]"
+msgid "How you look. Players who don't have a skin mod see your backup skin."
+msgstr "[[How you look. Players who don't have a skin mod see your backup skin.]]"
 
 msgid "How you see the plates over others. Off: hides them all on your screen. Minimal: the name, the health only when hurt. HUD stats: the health number, hunger and sleep. Terminal: the terminal font on a dark box, with ping and ten health sticks. Classic bar: the name over a health bar. Custom: choose the parts below; they are grey for the ready styles."
 msgstr "[[How you see the plates over others. Off: hides them all on your screen. Minimal: the name, the health only when hurt. HUD stats: the health number, hunger and sleep. Terminal: the terminal font on a dark box, with ping and ten health sticks. Classic bar: the name over a health bar. Custom: choose the parts below; they are grey for the ready styles.]]"
@@ -1515,8 +1522,8 @@ msgstr "[[Let players use cheats]]"
 msgid "Let them run the game"
 msgstr "[[Let them run the game]]"
 
-msgid "Lets in players with an unofficial build of the mod when yours is official, or the other way round. The game version and build number must still match."
-msgstr "[[Lets in players with an unofficial build of the mod when yours is official, or the other way round. The game version and build number must still match.]]"
+msgid "Lets in players with an unsigned build of the mod when yours is a release build, or the other way round. The game version and build number must still match."
+msgstr "[[Lets in players with an unsigned build of the mod when yours is a release build, or the other way round. The game version and build number must still match.]]"
 
 msgid "Lime"
 msgstr "[[Lime]]"
@@ -1911,6 +1918,9 @@ msgstr "[[Online services are off. Turn them on in Settings > Multiplayer: Conne
 msgid "Online services: server list, hosting list, relay"
 msgstr "[[Online services: server list, hosting list, relay]]"
 
+msgid "Only the host can use this button."
+msgstr "[[Only the host can use this button.]]"
+
 msgid "Only the host gets these. With Enable info popups off in the game's own settings, popups go to the chat."
 msgstr "[[Only the host gets these. With Enable info popups off in the game's own settings, popups go to the chat.]]"
 
@@ -1920,8 +1930,8 @@ msgstr "[[Only the host gives this right.]]"
 msgid "Only the host sleeping"
 msgstr "[[Only the host sleeping]]"
 
-msgid "Only the host's game can make creatures here."
-msgstr "[[Only the host's game can make creatures here.]]"
+msgid "Only the host's game can make this here."
+msgstr "[[Only the host's game can make this here.]]"
 
 msgid "Only you can lift a ban."
 msgstr "[[Only you can lift a ban.]]"
@@ -2035,6 +2045,9 @@ msgstr "[[Players]]"
 #, c-format
 msgid "Players (%1$d/%2$d)"
 msgstr "[[Players (%1$d/%2$d)]]"
+
+msgid "Players who don't have your skin see this one."
+msgstr "[[Players who don't have your skin see this one.]]"
 
 msgid "Playing"
 msgstr "[[Playing]]"
@@ -2374,6 +2387,9 @@ msgstr "[[Skin]]"
 #, c-format
 msgid "Skin '%s' is not installed here -- keeping your current one"
 msgstr "[[Skin '%s' is not installed here -- keeping your current one]]"
+
+msgid "Skin (not installed)"
+msgstr "[[Skin (not installed)]]"
 
 msgid "Skin change messages"
 msgstr "[[Skin change messages]]"
@@ -3079,6 +3095,9 @@ msgstr "[[This board is still being saved.]]"
 msgid "This can wreck a save."
 msgstr "[[This can wreck a save.]]"
 
+msgid "This copy of the mod carries no signature of a Multivoid release. A build someone compiled themselves looks the same. It says nothing about the player."
+msgstr "[[This copy of the mod carries no signature of a Multivoid release. A build someone compiled themselves looks the same. It says nothing about the player.]]"
+
 msgid "This event can wreck a save, so only a Ctrl combination can be bound to it."
 msgstr "[[This event can wreck a save, so only a Ctrl combination can be bound to it.]]"
 
@@ -3125,8 +3144,8 @@ msgstr "[[This paper is still being saved.]]"
 msgid "This player is banned. Unban is on the Banned tab."
 msgstr "[[This player is banned. Unban is on the Banned tab.]]"
 
-msgid "This server admits only the official Multivoid build. Install the official release (the whole zip)."
-msgstr "[[This server admits only the official Multivoid build. Install the official release (the whole zip).]]"
+msgid "This server admits only the Multivoid release build. Install it from the releases page (the whole zip)."
+msgstr "[[This server admits only the Multivoid release build. Install it from the releases page (the whole zip).]]"
 
 msgid "This server does not let you hide your nameplate."
 msgstr "[[This server does not let you hide your nameplate.]]"
@@ -3149,8 +3168,11 @@ msgstr "[[This server needs a password, and nothing told this machine which host
 msgid "This server needs a password."
 msgstr "[[This server needs a password.]]"
 
-msgid "This server runs a modified (unofficial) Multivoid build and admits only modified builds."
-msgstr "[[This server runs a modified (unofficial) Multivoid build and admits only modified builds.]]"
+msgid "This server runs an unsigned Multivoid build and admits only unsigned builds."
+msgstr "[[This server runs an unsigned Multivoid build and admits only unsigned builds.]]"
+
+msgid "This server's copy of the mod carries no signature of a Multivoid release. A build someone compiled themselves looks the same."
+msgstr "[[This server's copy of the mod carries no signature of a Multivoid release. A build someone compiled themselves looks the same.]]"
 
 msgid "This server's identity is not known, so an answer cannot be remembered."
 msgstr "[[This server's identity is not known, so an answer cannot be remembered.]]"
@@ -3994,6 +4016,9 @@ msgstr "[[turn cheats on and off]]"
 
 msgid "unknown"
 msgstr "[[unknown]]"
+
+msgid "unsigned build"
+msgstr "[[unsigned build]]"
 
 #, c-format
 msgid "up %1$s  %2$s"

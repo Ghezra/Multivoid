@@ -332,11 +332,11 @@ stars are removed when its use returns and asked of the host (a hosted shot, `co
 every peer mirrors. `[V]` (`stars`, three peers): slot 1's stars stood on the host and both clients.
 A held evil Erie hold's hits are its holder's (each throws a small fireball at the holder); its 100th drags it off as an
 `erieDrag_C`. A client holder's drag is removed and asked of the host as a shot is, and a host holder's is caught as the
-Erie hold's own births are (`kExSpawnSources`); the host's drag is a world actor every peer mirrors. `[V]` (`evilerie`,
+Erie hold's own births are (`coop/world/shared_births`); the host's drag is a world actor every peer mirrors. `[V]` (`evilerie`,
 three peers): slot 1's 100th hit left the host's drag, mirrored on slot 1 until the host's ended.
 A bunny egg's last bite (`eaten`) starts the easter bunny's anger (a `bunnySpawner_C`, if none runs). A client's is refused
 on its machine and asked of the host (op 38), whose spawner mints the angry bunny and the bunny its lasers, world actors
-every peer mirrors (both in `kExSpawnSources`); the bunny hunts the host's player. `[V]` (`bunny`, three peers): slot 1's
+every peer mirrors (both the host's births, `coop/world/shared_births`); the bunny hunts the host's player. `[V]` (`bunny`, three peers): slot 1's
 four bites started the host's spawner, and the bunny and its lasers stood on both clients.
 A custom plank (`customPlank_C`) is an Aprop_C whose construction never mints a Key, so no plank crossed, the saw's halves
 included. It now takes a synthetic Key at its birth (`coop/props/prop_synth_key`), on the host and for a client's own cut,

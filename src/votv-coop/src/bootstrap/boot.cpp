@@ -17,6 +17,8 @@
 #endif
 #include "ui/browser_input_screens.h"  // the input windows' table check
 #include "ui/game_build_dialog.h"    // the popup naming a game this Multivoid was not made for
+#include "coop/config/config.h"
+#include "coop/config/config_registry.h"
 #include "coop/build_trust/build_trust.h"  // ComputeSelf -- this DLL's hash and type
 #include "coop/dev/rig_window.h"           // [dev] the rig's games open off screen
 #include "coop/game_build/game_build.h"    // which game build runs, and what it means for us
@@ -48,6 +50,7 @@
 #include "ue_wrap/core/uobject_listeners.h"
 #include "ue_wrap/core/world_tick.h"
 #include "ue_wrap/engine/actor_end_play.h"
+#include "ue_wrap/engine/particle_collision.h"
 #include "ue_wrap/engine/save_to_slot_hook.h"
 
 #include <windows.h>
@@ -223,7 +226,7 @@ DWORD WINAPI BootThread(LPVOID rawTag) {
                                 !coop::dev::data_drill::SkipsSealJudging());
     }
     // Build triage lines: the compile time below, then build_trust's line with this DLL's own hash
-    // and its type (official, signed by the test key, or unofficial and why). The exe identity
+    // and its type (release, signed by the test key, or unsigned and why). The exe identity
     // beside kGameTarget makes an install-skew report (mod built for cook X running on exe Y)
     // one-look diagnosable from the log.
     UE_LOGI("boot: compiled %s %s", __DATE__, __TIME__);
@@ -308,6 +311,7 @@ DWORD WINAPI BootThread(LPVOID rawTag) {
         StandDownUnsupportedBuild();
         return 0;
     }
+    ue_wrap::object_index::AnswerFinders();  // reflection's finders by class name ask the index once it is seeded
     // Every function lookup below waits for the engine object: the boot thread races the engine's PreInit, where a class object
     // exists before its functions are built.
     if (!WaitForEngineObject()) return 0;
@@ -328,6 +332,12 @@ DWORD WINAPI BootThread(LPVOID rawTag) {
         StandDownUnsupportedBuild();
         return 0;
     }
+    // Past the last stand-down, which promises an unchanged game, and as early as that allows: a particle system asks its
+    // modules once, at its first tick, and nothing here waits for that tick.
+    if (coop::config::ResolveFlag(::coop::config_registry::rows::particle_workers_red))
+        UE_LOGW("boot: RED ARM particle_workers_red -- the colliding particles stay on the engine's workers");
+    else
+        ue_wrap::particle_collision::KeepOnGameThread();  // logs its own failure
     // The boot passed: the world checks are owed, and the report says so until they write. The popup that names
     // a game this Multivoid was not made for is armed now, so it shows with the first native screen.
     harness::compat_boot::WritePassed();

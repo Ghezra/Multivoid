@@ -365,13 +365,13 @@ msgstr "%1$s: вход отклонён, некорректное подключ
 
 #: src/coop/session/player_handshake_version.cpp
 #, c-format
-msgid "%1$s was turned away: official build %2$s [%3$s]"
-msgstr "%1$s: вход отклонён, официальная сборка %2$s [%3$s]"
+msgid "%1$s was turned away: release build %2$s [%3$s]"
+msgstr "%1$s: вход отклонён, релизная сборка %2$s [%3$s]"
 
 #: src/coop/session/player_handshake_version.cpp
 #, c-format
-msgid "%1$s was turned away: unofficial build %2$s [%3$s]"
-msgstr "%1$s: вход отклонён, неофициальная сборка %2$s [%3$s]"
+msgid "%1$s was turned away: unsigned build %2$s [%3$s]"
+msgstr "%1$s: вход отклонён, сборка %2$s без подписи [%3$s]"
 
 #: src/ui/host_tools/event_words.cpp
 #, c-format
@@ -595,6 +595,11 @@ msgstr "%s теперь помогает вести игру."
 msgid "%s server list address is not valid"
 msgstr "Адрес списка серверов %s недействителен"
 
+#: src/ui/server_browser_pane.cpp
+#, c-format
+msgid "%s, unsigned build"
+msgstr "%s, сборка без подписи"
+
 #: src/ui/multiplayer_menu.cpp
 #, c-format
 msgid "%s, updates not checked"
@@ -646,9 +651,9 @@ msgstr "(сейчас: %s)"
 msgid "(unnamed)"
 msgstr "(без названия)"
 
-#: src/coop/build_trust/self_identity.cpp
-msgid "(unofficial build)"
-msgstr "(неофициальная сборка)"
+#: src/coop/build_trust/build_claim.cpp
+msgid "(unsigned build)"
+msgstr "(сборка без подписи)"
 
 #: src/coop/session/session_manager.cpp
 msgid "(untested game version)"
@@ -873,8 +878,8 @@ msgid "All of them are the game's defaults."
 msgstr "У всех правил значения игры по умолчанию."
 
 #: include/coop/config/config_registry_rows.inc
-msgid "Allow other mod versions"
-msgstr "Разрешить другие версии мода"
+msgid "Allow other mod builds"
+msgstr "Разрешить другие сборки мода"
 
 #: include/coop/config/config_registry_rows.inc
 msgid "Allow the backrooms"
@@ -1003,6 +1008,10 @@ msgstr "Назад"
 #: include/ui/mod_settings/mod_settings_rows.inc
 msgid "Backdrop"
 msgstr "Подложка"
+
+#: include/ui/mod_settings/mod_settings_rows.inc
+msgid "Backup skin"
+msgstr "Запасной скин"
 
 #: src/coop/dev/event_trigger.cpp
 msgid "Bad food is thrown to you; do not eat it."
@@ -1175,8 +1184,8 @@ msgid "Cheats are off in this game."
 msgstr "Читы в этой игре выключены."
 
 #: src/coop/cheats/world_cheats.cpp
-msgid "Cheats are on in this game."
-msgstr "В этой игре включены читы."
+msgid "Cheats are on in this game: for the host, and for the players the host allows."
+msgstr "В этой игре включены читы: для хоста и для тех, кому он их разрешает."
 
 #: include/ui/mod_settings/mod_settings_rows.inc
 msgid "Cheats players use"
@@ -1821,8 +1830,8 @@ msgid "How many can play at once, you included. A lower number removes nobody wh
 msgstr "Сколько человек может играть одновременно, считая вас. Если уменьшить, уже вошедшие останутся."
 
 #: include/ui/mod_settings/mod_settings_rows.inc
-msgid "How other players see you. It changes when you press Apply."
-msgstr "Как вы выглядите для других игроков. Меняется по кнопке «Применить»."
+msgid "How you look. Players who don't have a skin mod see your backup skin."
+msgstr "Так вы выглядите. Те, у кого нет мода с этим скином, видят ваш запасной скин."
 
 #: include/ui/mod_settings/mod_settings_rows.inc
 msgid "How you see the plates over others. Off: hides them all on your screen. Minimal: the name, the health only when hurt. HUD stats: the health number, hunger and sleep. Terminal: the terminal font on a dark box, with ping and ten health sticks. Classic bar: the name over a health bar. Custom: choose the parts below; they are grey for the ready styles."
@@ -1977,8 +1986,8 @@ msgid "Let them run the game"
 msgstr "Доверить вести игру"
 
 #: include/coop/config/config_registry_rows.inc
-msgid "Lets in players with an unofficial build of the mod when yours is official, or the other way round. The game version and build number must still match."
-msgstr "Пускает игроков с неофициальной сборкой мода, когда у вас официальная, и наоборот. Версия игры и номер сборки всё равно должны совпадать."
+msgid "Lets in players with an unsigned build of the mod when yours is a release build, or the other way round. The game version and build number must still match."
+msgstr "Пускает игроков со сборкой мода без подписи, когда у вас релизная, и наоборот. Версия игры и номер сборки всё равно должны совпадать."
 
 #: src/ui/mod_settings/mod_settings_profile.cpp
 msgid "Lime"
@@ -2092,7 +2101,7 @@ msgstr "Мультиплеер может не работать: другие и
 msgid "Multiplayer: Keys"
 msgstr "Мультиплеер: Клавиши"
 
-#: src/ui/server_browser_pane.cpp
+#: src/ui/pause_players/pause_players_details.cpp src/ui/server_browser_pane.cpp
 msgid "Multivoid"
 msgstr "Multivoid"
 
@@ -2498,6 +2507,10 @@ msgstr "Онлайн-сервисы выключены. Чтобы пользо�
 msgid "Online services: server list, hosting list, relay"
 msgstr "Онлайн-сервисы: список серверов, публикация игры, ретранслятор"
 
+#: src/coop/interactables/world_repair.cpp
+msgid "Only the host can use this button."
+msgstr "Эта кнопка доступна только хосту."
+
 #: include/ui/mod_settings/mod_settings_rows.inc
 msgid "Only the host gets these. With Enable info popups off in the game's own settings, popups go to the chat."
 msgstr "Эти сообщения получает только хост. Если в настройках самой игры выключено «Enable info popups», всплывающие сообщения идут в чат."
@@ -2510,9 +2523,9 @@ msgstr "Это право даёт только хост."
 msgid "Only the host sleeping"
 msgstr "Спит только хост"
 
-#: src/coop/cheats/creature_press.cpp
-msgid "Only the host's game can make creatures here."
-msgstr "Существ здесь может создавать только игра хоста."
+#: src/coop/cheats/birth_press.cpp
+msgid "Only the host's game can make this here."
+msgstr "Это может создать только игра хоста."
 
 #: include/coop/permissions/rights_lines.h
 msgid "Only you can lift a ban."
@@ -2661,6 +2674,10 @@ msgstr "Игроки"
 #, c-format
 msgid "Players (%1$d/%2$d)"
 msgstr "Игроки (%1$d/%2$d)"
+
+#: include/ui/mod_settings/mod_settings_rows.inc
+msgid "Players who don't have your skin see this one."
+msgstr "Его видят игроки, у которых нет вашего скина."
 
 #: src/ui/pause_players/pause_players_records.cpp
 msgid "Playing"
@@ -3110,6 +3127,10 @@ msgstr "Скин"
 #, c-format
 msgid "Skin '%s' is not installed here -- keeping your current one"
 msgstr "Скин «%s» здесь не установлен -- остаётся текущий"
+
+#: src/ui/pause_players/pause_players_details.cpp
+msgid "Skin (not installed)"
+msgstr "Скин (не установлен)"
 
 #: include/coop/config/config_registry_rows.inc
 msgid "Skin change messages"
@@ -4045,6 +4066,10 @@ msgstr "Эта доска ещё сохраняется."
 msgid "This can wreck a save."
 msgstr "Это может испортить сохранение."
 
+#: src/ui/pause_players/pause_players_details.cpp
+msgid "This copy of the mod carries no signature of a Multivoid release. A build someone compiled themselves looks the same. It says nothing about the player."
+msgstr "У этой сборки нет подписи релиза Multivoid. Так же выглядит мод, собранный самостоятельно. Об игроке это ничего не говорит."
+
 #: src/ui/host_tools/event_words.cpp
 msgid "This event can wreck a save, so only a Ctrl combination can be bound to it."
 msgstr "Это событие может испортить сохранение, поэтому ему можно назначить только сочетание с Ctrl."
@@ -4107,8 +4132,8 @@ msgid "This player is banned. Unban is on the Banned tab."
 msgstr "Этот игрок забанен. Разбанить можно на вкладке «Забаненные»."
 
 #: src/coop/net/end_reason.cpp
-msgid "This server admits only the official Multivoid build. Install the official release (the whole zip)."
-msgstr "Этот сервер допускает только официальную сборку Multivoid. Установите официальный выпуск (zip-архив целиком)."
+msgid "This server admits only the Multivoid release build. Install it from the releases page (the whole zip)."
+msgstr "На этот сервер пускают только с релизной сборкой Multivoid. Скачайте её со страницы релизов и установите всё, что есть в zip-архиве."
 
 #: src/coop/player/plate_right.cpp
 msgid "This server does not let you hide your nameplate."
@@ -4139,8 +4164,12 @@ msgid "This server needs a password."
 msgstr "Этому серверу нужен пароль."
 
 #: src/coop/net/end_reason.cpp
-msgid "This server runs a modified (unofficial) Multivoid build and admits only modified builds."
-msgstr "Этот сервер использует изменённую (неофициальную) сборку Multivoid и допускает только изменённые сборки."
+msgid "This server runs an unsigned Multivoid build and admits only unsigned builds."
+msgstr "На этом сервере сборка Multivoid без подписи. Войти можно только со сборкой без подписи."
+
+#: src/ui/server_browser_pane.cpp
+msgid "This server's copy of the mod carries no signature of a Multivoid release. A build someone compiled themselves looks the same."
+msgstr "У сборки на этом сервере нет подписи релиза Multivoid. Так же выглядит мод, собранный самостоятельно."
 
 #: src/ui/content_offer_dialog.cpp
 msgid "This server's identity is not known, so an answer cannot be remembered."
@@ -5250,6 +5279,10 @@ msgstr "включать и выключать читы"
 #: src/ui/server_browser_pane.cpp src/ui/server_browser_table.cpp
 msgid "unknown"
 msgstr "неизвестно"
+
+#: src/ui/pause_players/pause_players_details.cpp
+msgid "unsigned build"
+msgstr "сборка без подписи"
 
 #: src/ui/net_stats_panel.cpp
 #, c-format

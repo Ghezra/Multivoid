@@ -52,7 +52,7 @@ bool Breaks() {
 std::string ReadBoxes(unsigned long long* maskOut = nullptr) {
     namespace SB = ue_wrap::serverbox;
     std::vector<void*> boxes;
-    SB::ReadServers(boxes);
+    SB::ReadServerList(boxes);
     const bool repair = SB::EnsureRepairResolved();
     unsigned long long mask = 0;
     std::string types;
@@ -120,7 +120,7 @@ void HostTick(coop::net::Session* s) {
         if (Breaks()) {
             // Every box the save holds broken is fixed first, so the rows' breaks read as new bits.
             std::vector<void*> boxes;
-            ue_wrap::serverbox::ReadServers(boxes);
+            ue_wrap::serverbox::ReadServerList(boxes);
             int fixed = 0;
             for (void* b : boxes)
                 if (b && R::IsLive(b) && ue_wrap::serverbox::ReadIsBroken(b) && ue_wrap::serverbox::CallFix(b)) ++fixed;

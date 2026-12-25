@@ -86,14 +86,14 @@ bool MeasureLocalHoldRelative(void* local, void* held, float outPos[3], float ou
     return true;
 }
 
-// Re-command the mirror to the puppet's view-space hold point every tick: rebuild the roll-0
+// Re-command the mirror to the puppet's view-space hold point: rebuild the roll-0
 // view basis from the synced aim and re-compose the owner-measured transform onto it. With
 // the fallback this degrades to the camera-front placement, facing along the look.
 void DriveMirror(void* mirrorActor, coop::RemotePlayer* pup, const float relPos[3], const float relRot[3]) {
     ue_wrap::FVector eye{};
-    if (!pup->TryGetPlateAnchor(eye)) return;   // no anchor this tick: the last placement stays
+    if (!pup->TryGetPlateAnchor(eye)) return;   // no anchor: the last placement stays
     const ue_wrap::FVector fwd = pup->GetSyncedAimDirection();
-    // A degenerate near-vertical aim keeps the last tick's placement.
+    // A degenerate near-vertical aim keeps the last placement.
     const float rl = std::sqrt(fwd.X * fwd.X + fwd.Y * fwd.Y);
     if (rl < 1e-3f) return;
     const float yawDeg   = std::atan2(fwd.Y, fwd.X) * kRadToDeg;
@@ -112,8 +112,7 @@ void DriveMirror(void* mirrorActor, coop::RemotePlayer* pup, const float relPos[
     for (int i = 0; i < 3; ++i)
         for (int j = 0; j < 3; ++j)
             W[i][j] = Q[i][0] * V[0][j] + Q[i][1] * V[1][j] + Q[i][2] * V[2][j];
-    E::SetActorLocation(mirrorActor, pos);
-    E::SetActorRotation(mirrorActor, RotatorFromRows(W));
+    E::SetActorLocationAndRotation(mirrorActor, pos, RotatorFromRows(W));
 }
 
 }  // namespace coop::hand_item_pose

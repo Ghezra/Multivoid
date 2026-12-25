@@ -3,6 +3,7 @@
 #include "ue_wrap/devices/serverbox.h"
 
 #include "ue_wrap/actors/item_spawn.h"
+#include "ue_wrap/actors/prop.h"            // ReadActorSaveKey: a box's name across peers
 #include "ue_wrap/core/cached_obj_ref.h"
 #include "ue_wrap/core/call.h"
 #include "ue_wrap/core/class_ready.h"
@@ -10,6 +11,7 @@
 #include "ue_wrap/core/log.h"
 #include "ue_wrap/core/object_index.h"
 #include "ue_wrap/core/reflection.h"
+#include "ue_wrap/desk/dish.h"              // each dish's server box, a part of the farm
 #include "ue_wrap/world/economy.h"          // SaveSlotPtr: the repair record's saveSlot
 #include "ue_wrap/world/world_singleton.h"
 #include "ue_wrap/core/sdk_profile_names.h"
@@ -173,7 +175,7 @@ bool EnsureResolved() {
     return g_resolved;
 }
 
-size_t ReadServers(std::vector<void*>& out) {
+size_t ReadServerList(std::vector<void*>& out) {
     if (!EnsureServersResolved()) return 0;
     void* gm = world_singleton::Gamemode();
     if (!gm) return 0;
@@ -184,6 +186,31 @@ size_t ReadServers(std::vector<void*>& out) {
     const size_t before = out.size();
     for (int32_t i = 0; i < arr->num; ++i) out.push_back(elems[i]);
     return out.size() - before;
+}
+
+namespace {
+
+// Adds a live box once; `listed` is whether the gamemode's list gave it.
+void AddToFarm(std::vector<FarmBox>& out, void* box, bool listed) {
+    if (!box || !R::IsLive(box)) return;
+    for (const FarmBox& b : out)
+        if (b.box == box) return;
+    out.push_back({box, prop::ReadActorSaveKey(box), listed});
+}
+
+}  // namespace
+
+void ReadFarm(std::vector<FarmBox>& out) {
+    out.clear();
+    if (!EnsureServersResolved()) return;
+    static std::vector<void*> listed;  // game thread; reused, so a poll allocates no list in the steady state
+    listed.clear();
+    ReadServerList(listed);
+    for (void* box : listed) AddToFarm(out, box, true);
+    if (!dish::EnsureServerResolved()) return;
+    const int32_t dishes = dish::Count();
+    for (int32_t i = 0; i < dishes; ++i)
+        if (void* const d = dish::DishByIndex(i)) AddToFarm(out, dish::ReadServerBox(d), false);
 }
 
 std::wstring ReadName(void* box) {
@@ -399,15 +426,6 @@ bool WriteUpgrades(void* box, int32_t level) {
     return f.valid() && Call(box, f);
 }
 
-int32_t IndexOf(void* box) {
-    if (!box) return -1;
-    std::vector<void*> servers;
-    ReadServers(servers);
-    for (size_t i = 0; i < servers.size(); ++i)
-        if (servers[i] == box) return static_cast<int32_t>(i);
-    return -1;
-}
-
 bool IsUpgradeClass(void* cls) {
     if (!cls) return false;
     if (!g_upgPropCls.Alive()) {
@@ -476,8 +494,8 @@ bool CallTakeOut(void* box, void* player) {
 
 int32_t CountUpgradeSpawners() {
     if (!g_spawnerCls.Alive()) {
-        // A class lookup that misses walks the object array, so after a miss the next lookup waits
-        // for a new world: the class loads with a world or not at all.
+        // After a miss the next lookup waits for a new world: the class loads with a world or not at
+        // all.
         const uint32_t gen = world_identity::Generation();
         if (g_spawnerMissed && gen == g_spawnerMissGen) return 0;
         void* cls = R::FindClass(L"initialServerUpgradeSpawn_C");

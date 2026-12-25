@@ -22,11 +22,14 @@
 #include "coop/dev/drive_deny_drill.h"
 #include "coop/dev/roach_drill.h"
 #include "coop/dev/npc_rest_drill.h"
+#include "coop/dev/rows_drill.h"
 #include "coop/dev/a1_drill.h"
 #include "coop/dev/births_drill.h"
 #include "coop/dev/show_census.h"
 #include "coop/dev/show_drill.h"
+#include "coop/dev/backup_skin_drill.h"
 #include "coop/dev/wisp_drill.h"
+#include "coop/dev/dish_server_drill.h"
 #include "coop/dev/lobby_facts_drill.h"
 #include "coop/dev/native_dialog_drill.h"
 #include "coop/dev/report_window_drill.h"
@@ -329,12 +332,13 @@ void SpawnEnvGatedTests(coop::net::Role role) {
     SpawnIf("VOTVCOOP_RUN_SLIP_DRILL", "slip / death re-entry drill", &SlipDrillThread, role);
     SpawnIf("VOTVCOOP_RUN_SPILL", "spill drill", &SpillThread, role);
     SpawnIf("VOTVCOOP_RUN_GROUND_HOSE", "garden hose drill", &GroundHoseThread, role);
+    // A friend's body near a radioactive crystal, and what it does to the host's saved maximum health.
+    SpawnIf("VOTVCOOP_RUN_RADIATION", "radiation drill", &RadiationThread, role);
 
-    // The ambient creatures: deer and walking trees; dirt holes and beehive branches; a sus hole around a client.
+    // The ambient creatures: deer and walking trees; dirt holes and beehive branches; what a spawner's own roll bears.
     SpawnIf("VOTVCOOP_RUN_AMBIENT_CREATURE", "ambient creature drill", &AmbientCreatureThread, role);
     SpawnIf("VOTVCOOP_RUN_AMBIENT_FIELD", "ambient field drill", &AmbientFieldThread, role);
-    // The whiteboard drill: the host's join answer carries a board's picture to the client, which must apply it.
-    SpawnIf("VOTVCOOP_RUN_SUS_HOLE", "sus hole drill", &SusHoleThread, role);
+    SpawnIf("VOTVCOOP_RUN_SPAWNER_ROLL", "spawner roll drill", &SpawnerRollThread, role);
     // The cremator drill: the host pulls its lever and the client's copy must show the run, then show it again after a
     // rejoin (1); a client sent into the running machine must die by it (g3).
     SpawnIfEnum(coop::config_registry::rows::cremator_drill, "cremator drill", &coop::dev::cremator_drill::Thread, role);
@@ -379,16 +383,30 @@ void SpawnEnvGatedTests(coop::net::Role role) {
         UE_LOGI("harness: wisp_drill set (%s) -- spawning wisp drill thread", RoleStr(role));
         if (HANDLE h = ::CreateThread(nullptr, 0, &coop::dev::wisp_drill::Thread, nullptr, 0, nullptr)) ::CloseHandle(h);
     }
+    // What the servers' respawn button does to the farm, read on both peers.
+    if (!cfg::ResolveString(coop::config_registry::rows::dish_server_drill).empty()) {
+        UE_LOGI("harness: dish_server_drill set (%s) -- spawning dish server drill thread", RoleStr(role));
+        if (HANDLE h = ::CreateThread(nullptr, 0, &coop::dev::dish_server_drill::Thread, nullptr, 0, nullptr)) ::CloseHandle(h);
+    }
     // Who bears a creature in a two-player game: both peers, or the host alone.
     const std::string births = cfg::ResolveString(coop::config_registry::rows::births_drill);
     if (!births.empty() && births != "off") {
         UE_LOGI("harness: births_drill set (%s) -- spawning births drill thread", RoleStr(role));
         if (HANDLE h = ::CreateThread(nullptr, 0, &coop::dev::births_drill::Thread, nullptr, 0, nullptr)) ::CloseHandle(h);
     }
+    // What a guest's copies of the Krampus, the Duende, the goreSlither and the antibreather do.
+    const std::string rows = cfg::ResolveString(coop::config_registry::rows::rows_drill);
+    if (!rows.empty() && rows != "off") {
+        UE_LOGI("harness: rows_drill set (%s) -- spawning rows drill thread", RoleStr(role));
+        if (HANDLE h = ::CreateThread(nullptr, 0, &coop::dev::rows_drill::Thread, nullptr, 0, nullptr)) ::CloseHandle(h);
+    }
     // What creatures show: the host raises them beside the guest and counts.
     SpawnIfEnum(coop::config_registry::rows::show_census, "show census", &coop::dev::show_census::Thread, role);
     // What creatures show: the copy's plays against the host's sends, and the states of a join.
     SpawnIfEnum(coop::config_registry::rows::show_drill, "show drill", &coop::dev::show_drill::Thread, role);
+    // The backup skin: who sees the pak, who sees the shipped skin chosen behind it.
+    SpawnIfEnum(coop::config_registry::rows::backup_skin_drill, "backup skin drill",
+                &coop::dev::backup_skin_drill::Thread, role);
     // The earth teleport: the host's black hole reaches a client's sky, and a joiner's at its ready edge.
     SpawnIfEnum(coop::config_registry::rows::sky_tp_drill, "sky tp drill", &SkyTpDrillThread, role);
     // The robot cleaner: the host runs it, a client's press is asked of the host, its copies follow the drive.

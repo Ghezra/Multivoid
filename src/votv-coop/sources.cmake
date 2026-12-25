@@ -38,6 +38,9 @@ set(VOTVCOOP_SOURCES
     src/coop/player/client_model.cpp
     src/coop/player/skin_effects.cpp
     src/coop/player/skin_registry.cpp
+    src/coop/player/skin_registry_selftest.cpp
+    src/coop/player/skin_shown.cpp
+    src/coop/player/skin_shown_selftest.cpp
     src/coop/player/local_body.cpp
     src/coop/requester_feedback/requester_feedback.cpp
     src/coop/save/save_block.cpp
@@ -77,6 +80,7 @@ set(VOTVCOOP_SOURCES
     src/coop/dispatch/event_dispatch_economy.cpp
     src/coop/dispatch/event_dispatch_entity.cpp
     src/coop/dispatch/event_dispatch_intent.cpp
+    src/coop/dispatch/event_dispatch_device_intent.cpp
     src/coop/dispatch/event_dispatch_prop_drive.cpp
     src/coop/dispatch/event_dispatch_prop_device.cpp
     src/coop/dispatch/event_dispatch_food.cpp
@@ -151,8 +155,11 @@ set(VOTVCOOP_SOURCES
     src/coop/interactables/atv_hit_guard.cpp
     src/coop/interactables/atv_damage_gate.cpp
     src/coop/interactables/drone_sync.cpp
+    src/coop/interactables/server_farm.cpp
+    src/coop/interactables/server_farm_selftest.cpp
     src/coop/interactables/serverbox_sync.cpp
     src/coop/interactables/server_upgrade_sync.cpp
+    src/coop/interactables/world_repair.cpp
     src/coop/interactables/sat_console_table.cpp
     src/coop/interactables/sat_console_near.cpp
     src/coop/interactables/sat_console_screen.cpp
@@ -176,6 +183,7 @@ set(VOTVCOOP_SOURCES
     src/coop/session/player_handshake_nick.cpp
     src/coop/session/player_handshake_roster.cpp
     src/coop/session/player_handshake_selftest.cpp
+    src/coop/session/player_handshake_signature.cpp
     src/coop/session/player_handshake_version.cpp
     src/coop/session/player_prefs_wire.cpp
     src/coop/session/player_prefs_wire_selftest.cpp
@@ -219,10 +227,10 @@ set(VOTVCOOP_SOURCES
     src/coop/creatures/walker_target.cpp
     src/coop/creatures/walker_target_rule.cpp
     src/coop/creatures/walker_target_rule_selftest.cpp
-    src/coop/creatures/creature_births.cpp
     src/coop/creatures/creature_look.cpp
     src/coop/creatures/creature_show_copy.cpp
     src/coop/creatures/creature_show_host.cpp
+    src/coop/creatures/creature_show_looks.cpp
     src/coop/creatures/creature_show_table.cpp
     src/coop/creatures/creature_show_wire.cpp
     src/coop/creatures/creature_hit.cpp
@@ -237,6 +245,7 @@ set(VOTVCOOP_SOURCES
     src/coop/creatures/npc_world_enum.cpp
     src/coop/creatures/piramid_sync.cpp
     src/coop/creatures/geom_octa_sync.cpp
+    src/coop/creatures/krampus_stab.cpp
     src/coop/creatures/orb_authority.cpp
     src/coop/creatures/geom_octa_relay.cpp
     src/coop/creatures/roach_consume.cpp
@@ -352,6 +361,7 @@ set(VOTVCOOP_SOURCES
     src/coop/session/local_grants.cpp
     src/coop/session/grants_sync.cpp
     src/coop/session/net_pump.cpp
+    src/coop/session/frame_step.cpp
     src/coop/session/session_ended.cpp
     src/coop/session/rig_ready.cpp
     src/coop/session/host_world_settle.cpp
@@ -416,6 +426,7 @@ set(VOTVCOOP_SOURCES
     src/coop/interactables/laptop_tab.cpp
     src/coop/interactables/laptop_power.cpp
     src/coop/interactables/laptop_power_intent.cpp
+    src/coop/interactables/laptop_parts_reset.cpp
     src/coop/interactables/portable_pc_lid.cpp
     src/coop/interactables/swinger_join_pose.cpp
     src/coop/interactables/laptop_buffer_sync.cpp
@@ -441,6 +452,7 @@ set(VOTVCOOP_SOURCES
     src/coop/player/stat_orders.cpp
     src/coop/player/stat_orders_wire.cpp
     src/coop/player/stat_orders_wire_selftest.cpp
+    src/coop/build_trust/build_claim.cpp
     src/coop/build_trust/build_trust.cpp
     src/coop/build_trust/build_trust_selftest.cpp
     src/coop/build_trust/self_identity.cpp
@@ -590,8 +602,14 @@ set(VOTVCOOP_SOURCES
     src/harness/autotest/ground_hose_drill_forge.cpp
     src/harness/autotest/autotest_ambient_creature.cpp
     src/harness/autotest/autotest_ambient_field.cpp
-    src/harness/autotest/autotest_sus_hole.cpp
+    src/harness/autotest/autotest_spawner_roll.cpp
+    src/harness/autotest/autotest_spawner_roll_copy.cpp
+    src/harness/autotest/autotest_spawner_roll_eyes.cpp
+    src/harness/autotest/autotest_spawner_roll_join.cpp
+    src/harness/autotest/autotest_spawner_roll_judge.cpp
+    src/harness/autotest/spawner_roll_drill_common.cpp
     src/harness/autotest/autotest_cargo_lift.cpp
+    src/harness/autotest/autotest_radiation.cpp
     src/harness/autotest/autotest_cover.cpp
     src/harness/autotest/autotest_cover_measure.cpp
     src/harness/autotest/autotest_woodchipper.cpp

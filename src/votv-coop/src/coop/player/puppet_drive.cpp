@@ -11,12 +11,14 @@
 #include "coop/dev/perf_probe.h"
 #include "coop/net/protocol.h"
 #include "coop/net/session.h"
+#include "coop/player/hand_item.h"
 #include "coop/player/nightmare_roll.h"
 #include "coop/player/players_registry.h"
 #include "coop/player/puppet_events.h"
 #include "coop/player/puppet_hide.h"
 #include "coop/player/puppet_seat.h"
 #include "coop/player/remote_player.h"
+#include "coop/player/skin_shown.h"
 #include "coop/session/player_handshake.h"
 
 #include "ue_wrap/core/game_thread.h"
@@ -81,6 +83,20 @@ bool DestroySlot(int slot) {
     return had;
 }
 
+void StepBodies() {
+    UE_ASSERT_GAME_THREAD("g_puppets (puppet_drive::StepBodies)");
+    // Every live puppet, whether or not a fresh pose arrived: the interpolation is what moves it between poses.
+    for (int slot = 0; slot < coop::players::kMaxPeers; ++slot) {
+        if (g_puppets[slot].valid()) g_puppets[slot].Tick();
+    }
+    // Killer-wisp grab-window body placement. MUST run AFTER the puppet Tick loop above: a held
+    // victim puppet is snapped to the wisp's 'playerGrab' socket, overwriting the streamed pose
+    // for the hold window. Cheap no-op when nothing is held.
+    coop::wisp_grab_hold::PlaceHeld();
+    // The hand copies go on after the bodies that carry them have moved.
+    coop::hand_item::PlaceMirrors();
+}
+
 void DriveTick(coop::net::Session& session, bool worldReadyAnnounced) {
     UE_ASSERT_GAME_THREAD("g_puppets (puppet_drive::DriveTick)");
     namespace PP = coop::dev::perf_probe;
@@ -140,13 +156,12 @@ void DriveTick(coop::net::Session& session, bool worldReadyAnnounced) {
                 // The ATV riders drill's hold: the rejoined watcher's driver is born after its first applied ATV stamp.
                 if (coop::dev::atv_riders_join_hold::BirthHeld(static_cast<uint8_t>(slot))) continue;
                 UE_LOGI("net: first remote pose on slot %d -> auto-spawning puppet", slot);
-                // The puppet wears the skin this peer announced (the Join field
-                // or a later SkinChange), any slot incl. the
-                // host. Empty (not yet announced) -> kel baseline; the skin re-applies
-                // live when it lands (player_handshake::StoreSkinForSlot).
+                // The puppet wears the name skin_shown decided from this peer's record,
+                // any slot incl. the host. Empty (nothing said yet) -> kel baseline; the
+                // skin re-applies live when a record lands.
                 // The spawn registers the puppet with the central Registry (peerId == slot directly)
                 // before its BeginPlay.
-                if (!g_puppets[slot].Spawn(coop::player_handshake::SkinForSlot(slot),
+                if (!g_puppets[slot].Spawn(coop::skin_shown::Of(slot).shown,
                                            static_cast<uint8_t>(slot))) {
                     UE_LOGW("net: slot %d puppet spawn failed; will retry in 1 s", slot);
                     sNextSpawnAttempt[slot] = now + seconds(1);
@@ -211,18 +226,11 @@ void DriveTick(coop::net::Session& session, bool worldReadyAnnounced) {
         }
     }
 
-    // Tick every live puppet (independent of which slot received pose data
-    // this frame -- the per-puppet interpolation needs Tick every frame even
-    // when no fresh pose arrived).
     for (int slot = 0; slot < coop::players::kMaxPeers; ++slot) {
-        if (g_puppets[slot].valid()) g_puppets[slot].Tick();
-        else g_puppets[slot].ReleaseHurtFlash();  // a body gone mid-flash: its pins go with it
+        if (!g_puppets[slot].valid()) g_puppets[slot].ReleaseHurtFlash();  // a body gone mid-flash: its pins go with it
     }
-
-    // Killer-wisp grab-window body placement. MUST run AFTER the puppet Tick loop above: a held
-    // victim puppet is snapped to the wisp's 'playerGrab' socket, overwriting the streamed pose
-    // for the hold window (the module's own liveness guards release it). Cheap no-op when
-    // nothing is held.
+    StepBodies();
+    // The grab's own upkeep: the victim's attach retry and the end of a hold whose wisp or puppet is gone.
     coop::wisp_grab_hold::Tick();
 
     // Pose-apply diagnostic emit (once/sec). target = the latest pose received for this slot;

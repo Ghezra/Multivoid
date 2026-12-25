@@ -1,8 +1,6 @@
 // coop/dispatch/event_feed.cpp -- the per-tick reliable-message drain: the per-slot Join edge, then the
-// ReliableKind dispatch switch. The kind-to-handler table lives here; the case bodies for the
-// eleven families (entity, state, signal, intent, container-act, requester-feedback, kerfur-command, economy,
-// prop-drive, world, cremator) live in event_dispatch_<family>.cpp. Session, handshake, snapshot and dev-key cases
-// stay inline.
+// ReliableKind dispatch switch. The kind-to-handler table lives here; the families' case bodies live in
+// event_dispatch_<family>.cpp, a file a family. Session, handshake, snapshot and dev-key cases stay inline.
 
 #include "coop/dispatch/event_feed.h"
 
@@ -41,6 +39,7 @@
 #include "coop/player/nick_color.h"  // ResetSlots() at bringup -- a colour lands before its row
 #include "coop/player/nameplate.h"   // ResetSlots() at bringup -- so does a hidden-plate pref
 #include "coop/session/player_handshake.h"
+#include "coop/session/player_handshake_signature.h"
 #include "coop/session/world_ready_answer.h"  // the host's answer to ClientWorldReady
 #include "coop/session/grants_sync.h"  // HostTick: the local dev grants to a proved slot
 #include "coop/session/server_settings_sync.h"  // HostTick: the snapshot to a ready slot
@@ -146,7 +145,7 @@ void Update(net::Session& session, void* localPlayer) {
     // and be dropped. Row zero is seeded here as a precondition rather than left to the pump;
     // idempotent and role-gated, it also keeps the host's name current.
     coop::roster_ledger::EnsureRowZeroSeeded(session, coop::player_handshake::LocalNickname(),
-                                             coop::local_body::LocalSkinName());
+                                             coop::local_body::LocalSkinRecord());
     coop::roster_ledger::ReconcileFromSession(session);   // host: conform to the generations
     coop::player_handshake::PulseRosterRows(session);     // host: re-assert to clients
     // Host: the newest client display changes that arrived past their budget, applied once it allows. Here, after the
@@ -211,6 +210,11 @@ void Update(net::Session& session, void* localPlayer) {
         switch (msg.kind) {
         case net::ReliableKind::Join: {
             coop::player_handshake::HandleJoinMessage(session, msg);
+            break;
+        }
+        case net::ReliableKind::BuildSignature: {
+            // The signature a client sends ahead of its Join, held until that Join is judged.
+            coop::player_handshake::HandleBuildSignature(session, msg);
             break;
         }
         case net::ReliableKind::SaveTransferRequest: {
@@ -472,6 +476,7 @@ void Update(net::Session& session, void* localPlayer) {
             if (HandleStateEvent(session, msg, localPlayer)) break;
             if (HandleSignalEvent(session, msg)) break;
             if (HandleIntentEvent(session, msg)) break;
+            if (HandleDeviceIntentEvent(session, msg)) break;
             if (HandleContainerActEvent(session, msg)) break;
             if (HandleCrematorEvent(session, msg)) break;
             if (HandleCargoLiftEvent(session, msg)) break;

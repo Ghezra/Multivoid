@@ -17,6 +17,7 @@
 #include <string>
 #include <string_view>
 #include <unordered_map>
+#include <utility>
 #include <vector>
 
 namespace ue_wrap::object_index {
@@ -48,9 +49,8 @@ std::vector<size_t>                      g_loadWaiting;
 // the class of an indexed object's class is, so the metas are learned from the objects themselves,
 // never by name. Each class object is listed under its short name, hashed and compared without case
 // (as the engine compares names), when it links and dropped when it unlinks: a class loaded with no instance is
-// found as surely as one with many, and a class never loaded answers null in one lookup, where
-// reflection::FindClass walks the whole array on every miss.
-std::unordered_map<std::wstring, std::vector<int32_t>, ClassNameHash, ClassNameEq> g_classSlotsByName; // name -> class-object slots
+// found as surely as one with many, and a class never loaded answers null in one lookup.
+std::unordered_map<std::wstring, std::vector<NamedSlot>, ClassNameHash, ClassNameEq> g_classSlotsByName; // name -> class objects
 std::unordered_map<int32_t, std::wstring>                             g_classNameBySlot;   // the key each listed slot is under
 }  // namespace detail
 
@@ -75,8 +75,16 @@ struct ClassEntry {
 // Game thread only, all of it.
 std::vector<Slot>                        g_slots;
 std::unordered_map<void*, ClassEntry>    g_classes;
-std::vector<Event>                       g_pending;  // drained events not yet applied
+std::vector<Event>                       g_pending;  // events taken from the listeners, not yet applied
 size_t                                   g_pendingHead = 0;
+// The events compaction has removed from the front of g_pending: g_pending[k] is event number g_pendingBase + k.
+uint64_t                                 g_pendingBase = 0;
+// The unapplied class births (WaitingClassBirths), and the number below which the events have been looked at.
+std::vector<ClassBirth>                  g_classBirths;
+uint64_t                                 g_classLookedAt = 0;
+// What a drain took and has not applied yet: Backlog(). The pending list itself also holds what a
+// finder moved there to look at (UnappliedEvents), which no drain has taken.
+size_t                                   g_leftByDrain = 0;
 bool                                     g_installed = false;
 // Holds the drain flag for a scope: a drain, and a late listener's replay, run callbacks that may not change the list.
 struct DrainFlag {
@@ -121,10 +129,10 @@ uint64_t g_classUnlistVersion = 0;
 namespace detail {
 
 // List the class object `classObj` in `index` under `key`: the engine-free half of ListClassName.
-void ListClassNamed(int32_t index, void* classObj, std::wstring key) {
+void ListClassNamed(int32_t index, void* classObj, std::wstring key, R::FName name) {
     if (g_classNameBySlot.count(index)) return;   // listed already
     if (key.empty()) return;
-    g_classSlotsByName[key].push_back(index);
+    g_classSlotsByName[key].push_back(NamedSlot{index, name});
     g_classNameBySlot.emplace(index, std::move(key));
     g_classLogPosBySlot[index] = g_classLog.size();
     g_classLogPosByObj[classObj] = g_classLog.size();
@@ -153,7 +161,7 @@ void UnlistClassName(int32_t index) {
     if (it != g_classSlotsByName.end()) {
         auto& v = it->second;
         for (size_t i = 0; i < v.size(); ++i)
-            if (v[i] == index) { v[i] = v.back(); v.pop_back(); break; }
+            if (v[i].index == index) { v[i] = v.back(); v.pop_back(); break; }
         if (v.empty()) g_classSlotsByName.erase(it);
     }
     g_classNameBySlot.erase(k);
@@ -167,7 +175,8 @@ namespace {
 
 void ListClassName(int32_t index, void* classObj) {
     if (g_classNameBySlot.count(index)) return;   // listed already
-    ListClassNamed(index, classObj, R::ToString(R::NameOf(classObj)));
+    const R::FName name = R::NameOf(classObj);
+    ListClassNamed(index, classObj, R::ToString(name), name);
 }
 
 // The meta-class of `cls`, the class of an object just linked. A meta first seen here lists the
@@ -424,6 +433,13 @@ bool Install() {
 }
 
 namespace {
+// The drain applied every event before the pending head: the class births among them are listed now.
+void DropAppliedClassBirths() {
+    size_t n = 0;
+    while (n < g_classBirths.size() && g_classBirths[n].number < g_pendingBase + g_pendingHead) ++n;
+    g_classBirths.erase(g_classBirths.begin(), g_classBirths.begin() + static_cast<ptrdiff_t>(n));
+}
+
 // The drain with a budget: Drain's per-batch one, or none for DrainAll. The caller checked the thread.
 size_t DrainWith(size_t budget) {
     if (!g_installed || g_draining) return 0;
@@ -433,20 +449,25 @@ size_t DrainWith(size_t budget) {
         Seed();
     }
     uobject_listeners::Drain(g_pending);
+    g_leftByDrain = g_pending.size() - g_pendingHead;
     size_t applied = 0;
     while (g_pendingHead < g_pending.size() && applied < budget) {
         const Event& ev = g_pending[g_pendingHead++];
+        --g_leftByDrain;
         if (ev.created) ApplyCreated(ev);
         else            ApplyDeleted(ev);
         ++applied;
     }
     if (g_pendingHead == g_pending.size()) {
+        g_pendingBase += g_pendingHead;
         g_pending.clear();
         g_pendingHead = 0;
     } else if (g_pendingHead > (g_pending.size() / 2)) {
+        g_pendingBase += g_pendingHead;
         g_pending.erase(g_pending.begin(), g_pending.begin() + static_cast<ptrdiff_t>(g_pendingHead));
         g_pendingHead = 0;
     }
+    DropAppliedClassBirths();
     game_thread::NoteIndexBacklog(-static_cast<int>(applied));
     AnnounceLoaded(&ClassLogAt);
     g_applied += applied;
@@ -524,7 +545,7 @@ bool IsDeadTenant(void* obj, int32_t index, void* cls) { return TenantOf(index, 
 
 bool IsSeeded() { return g_seeded; }
 
-size_t Backlog() { return g_pending.size() - g_pendingHead; }
+size_t Backlog() { return g_leftByDrain; }
 
 size_t ForEachInstance(void* cls, InstanceFn fn, void* ctx) {
     auto it = g_classes.find(cls);
@@ -547,22 +568,7 @@ size_t ForEachInstance(void* cls, InstanceFn fn, void* ctx) {
     return n;
 }
 
-void* DefaultObjectOf(void* cls) {
-    const auto it = g_classes.find(cls);
-    if (it == g_classes.end()) return nullptr;
-    for (int32_t i = it->second.head; i >= 0;) {
-        const Slot& s = g_slots[static_cast<size_t>(i)];
-        const int32_t next = s.next;
-        if (TenantOf(i, s.obj, cls) == Tenant::Named && R::NameStartsWith(R::NameOf(s.obj), L"Default__")) return s.obj;
-        i = next;
-    }
-    return nullptr;
-}
-
 size_t ForEachClass(ClassFn fn, void* ctx, size_t* unreadable) {
-    // Every class the index holds, a callback each (~1.5 ms): counted with the array walks, so a caller that runs it per
-    // frame or per message shows in the perf probe's finder-walk lines by its call site.
-    walk_census::NoteArrayWalk(_ReturnAddress());
     size_t n = 0;
     if (unreadable) *unreadable = 0;
     for (const auto& kv : g_classes) {
@@ -588,31 +594,6 @@ size_t ForEachInstanceOfKind(void* base, InstanceFn fn, void* ctx) {
     return n;
 }
 
-namespace {
-void AppendLive(void* cls, std::vector<void*>& out) {
-    ForEachInstance(cls, [](void* ctx, void* obj, int32_t index) {
-        if (R::SlotFlags(index) & (R::slot_flags::Dying | R::slot_flags::NotYetReadable)) return;
-        if (!R::NameStartsWith(R::NameOf(obj), L"Default__")) static_cast<std::vector<void*>*>(ctx)->push_back(obj);
-    }, &out);
-}
-}  // namespace
-
-std::vector<void*> InstancesOf(const wchar_t* className) {
-    std::vector<void*> out;
-    DrainAll();
-    if (void* const cls = ClassByName(className)) AppendLive(cls, out);
-    return out;
-}
-
-std::vector<void*> InstancesWhere(bool (*accept)(void* cls, void* anyInstance)) {
-    std::vector<void*> out;
-    DrainAll();
-    for (const auto& kv : g_classes)
-        if (void* const inst = ReadableInstance(kv.first, kv.second); inst && accept(kv.first, inst))
-            AppendLive(kv.first, out);
-    return out;
-}
-
 uint64_t ClassSetVersion() { return g_classSetVersion; }
 
 size_t ClassLogSize() { return g_classLog.size(); }
@@ -636,35 +617,64 @@ uint64_t ClassListingId(void* cls) {
     return it == g_classLogPosByObj.end() ? 0 : static_cast<uint64_t>(it->second) + 1;
 }
 
-void* ClassByName(const wchar_t* name) {
-    UE_ASSERT_GAME_THREAD("object_index::ClassByName");
-    if (!name || !*name) return nullptr;
-    const auto it = g_classSlotsByName.find(std::wstring_view(name));
-    if (it == g_classSlotsByName.end()) return nullptr;
-    void* best = nullptr;
-    size_t bestPos = 0;
-    for (int32_t i : it->second) {
-        const Slot& s = g_slots[static_cast<size_t>(i)];
-        if (TenantOf(i, s.obj, s.cls) != Tenant::Named) continue;
-        // A class still being loaded is not found yet, as reflection::FindClass answers.
-        if (R::SlotFlags(i) & R::slot_flags::NotYetReadable) continue;
-        if (it->second.size() == 1) return s.obj;
-        const auto pos = g_classLogPosByObj.find(s.obj);
-        const size_t at = pos == g_classLogPosByObj.end() ? 0 : static_cast<size_t>(pos->second);
-        if (!best || at > bestPos) {
-            best = s.obj;
-            bestPos = at;
-        }
-    }
-    return best;
+namespace detail {
+
+void* ReadListedSlot(int32_t slot, R::FName* now) {
+    if (slot >= static_cast<int32_t>(g_slots.size())) return nullptr;
+    const Slot& s = g_slots[static_cast<size_t>(slot)];
+    if (TenantOf(slot, s.obj, s.cls) != Tenant::Named) return nullptr;
+    *now = R::NameOf(s.obj);
+    return s.obj;
 }
+
+void* NamedTenant(const NamedSlot& listed, SlotRead read) {
+    R::FName now{};
+    void* const obj = read(listed.index, &now);
+    // The tenant test compares the meta-class, which every Blueprint class shares: a class unloaded, its slot and address
+    // taken by another before the death drains, passes it. The other's name does not.
+    return obj && SameFName(now, listed.name) ? obj : nullptr;
+}
+
+const wchar_t* ListedNameOf(int32_t slot, void* cls, SlotRead read) {
+    const auto listed = g_classNameBySlot.find(slot);
+    if (listed == g_classNameBySlot.end()) return nullptr;
+    for (const NamedSlot& e : g_classSlotsByName.find(listed->second)->second)
+        if (e.index == slot) return NamedTenant(e, read) == cls ? listed->second.c_str() : nullptr;
+    return nullptr;
+}
+
+bool UnappliedEvents(const Event** first, size_t* count) {
+    if (g_draining) return false;
+    uobject_listeners::Drain(g_pending);
+    *first = g_pending.data() + g_pendingHead;
+    *count = g_pending.size() - g_pendingHead;
+    return true;
+}
+
+bool StillBorn(const Event& ev) { return ev.created && !IsDeadTenant(ev.obj, ev.index, ev.cls); }
+
+const std::vector<ClassBirth>* WaitingClassBirths() {
+    const Event* events = nullptr;
+    size_t count = 0;
+    if (!UnappliedEvents(&events, &count)) return nullptr;
+    const uint64_t first = g_pendingBase + g_pendingHead;  // the number of events[0]
+    // Every class's class derives from the class of classes: a birth is asked that by pointers, with no name read.
+    void* const classOfClasses = g_metas.empty() ? nullptr : R::ClassOf(g_metas.front());
+    for (size_t i = g_classLookedAt > first ? static_cast<size_t>(g_classLookedAt - first) : 0; i < count; ++i)
+        if (StillBorn(events[i]) && R::IsDescendantOfAny(events[i].cls, &classOfClasses, 1))
+            g_classBirths.push_back(ClassBirth{first + i, events[i]});
+    g_classLookedAt = first + count;
+    return &g_classBirths;
+}
+
+}  // namespace detail
 
 const wchar_t* ClassListedName(void* cls) {
     UE_ASSERT_GAME_THREAD("object_index::ClassListedName");
     const auto pos = g_classLogPosByObj.find(cls);
     if (pos == g_classLogPosByObj.end()) return nullptr;
-    const auto listed = g_classNameBySlot.find(g_classLog[pos->second].index);
-    return listed == g_classNameBySlot.end() ? nullptr : listed->second.c_str();
+    // Read only while its slot holds it: a class unloaded since, its death not applied, has no name here.
+    return ListedNameOf(g_classLog[pos->second].index, cls, &ReadListedSlot);
 }
 
 Parity DebugCompareWithWalk() {

@@ -15,6 +15,7 @@
 #include "coop/comms/chat_rate.h"
 #include "coop/comms/chat_sync.h"
 #include "coop/comms/mute_notice.h"
+#include "coop/creatures/creature_show_copy.h"
 #include "coop/creatures/creature_show_wire.h"
 #include "coop/creatures/kerfur_command_wire.h"
 #include "coop/creatures/walker_target_rule.h"
@@ -115,6 +116,8 @@ void RunAll() {
     // And a creature's show: one good message of every op is taken and one bad value of every field refused, since a
     // hostile host's bytes would otherwise reach a mirror's components.
     coop::creature_show_wire::RunSelftest();
+    // And a held climb's age and what counts as news of a look: only a join that waits long shows either.
+    coop::creature_show_copy::RunSelftest();
     // And the deferred-destroy table's retire rule: a destroy naming an element leaves with a spawn of
     // that element only, a key-only destroy with a spawn of its key, a None or empty key with nothing.
     coop::element::quiescence_drain::RunDestroyDeferSelftest();
@@ -138,7 +141,7 @@ void RunAll() {
     // order nobody sent.
     coop::stat_orders::RunSelftest();
     // And the build's own type: a parser that accepts a bent line, or a verifier that trusts an
-    // unknown key, makes a fork read as official.
+    // unknown key, makes a fork read as a release.
     coop::build_trust::RunSelftest();
     // And the per-slot hand history: a ring that forgets a held class early, or keeps one forever,
     // answers "held it within N ms" wrongly in both directions, and no honest run notices.

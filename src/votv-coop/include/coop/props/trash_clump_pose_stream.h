@@ -4,7 +4,7 @@
 // is dead), so the host ORIGINATES a per-eid pose batch (MsgType::TrashCarryPose) that EVERY client
 // renders: the relay cannot echo a pose back to its origin, so the grabber would never see its own
 // carried clump through the per-slot PropPose relay. This module drains that batch each game tick
-// and drives the matching trash MIRROR through the SAME fixed-delay snapshot interp the per-slot
+// and drives the matching trash MIRROR through the SAME delayed snapshot interp the per-slot
 // held-prop receiver uses (coop/props/active_drive.h), keyed by eid -- so a client-grabbed clump
 // carries and throws as smoothly as the host's own, and scales to as many simultaneous client grabs
 // as there are peers. The drive ends at the ToPile convert: the carry latch closes host-side, the
@@ -26,6 +26,10 @@ namespace coop::trash_clump_pose_stream {
 // AdvanceLerp every live drive every tick (smooth follow + freeze on a stream gap). No-op on the host /
 // when no batch. Game thread.
 void TickApplyAndDrive(coop::net::Session& s);
+
+// Every live carry drive advanced along its buffered poses, with nothing drained and no drive dropped. TickApplyAndDrive
+// ends with it. Game thread.
+void StepDrives();
 
 // Drop the per-eid carry drive for `eid` (the carry ended: a ToPile land convert, or the proxy retired).
 // Idempotent. Game thread.

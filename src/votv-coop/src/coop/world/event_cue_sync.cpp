@@ -32,11 +32,9 @@
 #include "coop/creatures/firetank_sync.h"
 #include "coop/creatures/wisp_zap_sync.h"
 #include "coop/world/alien_dropper_sync.h"
-#include "coop/creatures/hound_sync.h"
 #include "coop/world/flesh_rain_sync.h"
 #include "coop/world/madness_sync.h"
 #include "coop/creatures/erie_hunt_sync.h"
-#include "coop/creatures/funguy_sync.h"
 #include "coop/creatures/nisse_sync.h"
 #include "coop/creatures/murderfur_sync.h"
 #include "coop/world/screen_visit_sync.h"
@@ -198,8 +196,8 @@ void Send(coop::net::Session& s, int slot, int cueId, const ue_wrap::FVector& lo
     g_sent.fetch_add(1, std::memory_order_relaxed);
 }
 
-// A born cue's template is matched by its name: the pointer lookup (CueTemplate) walks the object array
-// on a miss, and every component born would ask. Made once.
+// A born cue's template is matched by its name: the pointer lookup (CueTemplate) looks through every loaded
+// particle system until it finds it, and every component born would ask. Made once.
 void MintBornNames() {
     if (g_cueNamesResolved) return;
     for (int i = 0; i < kCueCount; ++i)
@@ -336,11 +334,9 @@ void OnReliable(const coop::net::EventCuePayload& payload) {
     if (coop::wisp_zap_sync::OnCue(payload)) return;  // the Thunder Wisp's zap
     if (coop::boar_war_sync::OnCue(payload)) return;  // the boar war's rumble
     if (coop::alien_dropper_sync::OnCue(payload)) return;  // the alien dropper's hints
-    if (coop::hound_sync::OnCue(payload)) return;  // a fossilhound's hit sound
     if (coop::flesh_rain_sync::OnCue(payload)) return;  // the host's flesh rain
     if (coop::madness_sync::OnCue(payload)) return;  // the host's madness combat
     if (coop::erie_hunt_sync::OnCue(payload)) return;  // the Erie zone's rise and the angry flesh's target
-    if (coop::funguy_sync::OnCue(payload)) return;     // the Mushroom Duende's wake and voice
     if (coop::nisse_sync::OnCue(payload)) return;      // the Nisse's look and gift drop
     if (coop::murderfur_sync::OnCue(payload)) return;  // the murderfur's dig born, risen and ended
     if (coop::screen_visit_sync::OnCue(payload)) return;  // the TARDIS and the toilet Duende

@@ -93,10 +93,22 @@ CFG_FLAG(selftest_break_build_trust, "selftest_break_build_trust", "dev", false,
     "Makes the build-trust selftest fail one check on purpose (a red arm).")
 CFG_FLAG(build_trust_test_key, "build_trust_test_key", "dev", false, "VOTVCOOP_BUILD_TRUST_TEST_KEY",
     "Trust the build-trust selftest's TEST key as a release key on this peer, so a rig build signed with it reads "
-    "as official here. Never set on a player's install.")
-CFG_FLAG(build_claim_foreign, "build_claim_foreign", "dev", false, "VOTVCOOP_BUILD_CLAIM_FOREIGN",
-    "Send this peer's Join with its build hash's first byte flipped, so a host reads it as another build (an arm of "
-    "the build-trust drill).")
+    "as a release here. Never set on a player's install.")
+CFG_STRING(build_claim_file, "build_claim_file", "dev", "", "VOTVCOOP_BUILD_CLAIM_FILE", false,
+    "What this peer says about its build, in place of its own main.dll.sig. none: its hash with no signature. An "
+    "absolute path: the hash and signature of that file, taken only when the test key signed it over a hash that "
+    "begins with TEST. Read once at start.")
+CFG_ROWFLAGS(build_claim_file, kRowPersonText)
+CFG_ENUM(buildmark_drill, "buildmark_drill", "dev", "off", "off|list|send|page|browser", "VOTVCOOP_BUILDMARK_DRILL",
+    "Drill of the build mark. list: prints each player's mark from the roster when it changes, and the Players page's "
+    "picked player while it is open. send (the host): the same, and one BuildSignature to a client whose world is ready. "
+    "page (a client): the same, and opens the Players page and picks the host's card, then its own. browser (solo, main "
+    "menu, drill_cursor on, build_trust_test_key on, net.master_custom at tools/fake_master.py --build-marks): picks each "
+    "of its rows and reads More info's Multivoid line; says 'rig: VERDICT buildmark-browser'. Writes nothing.")
+CFG_ENUM(buildmark_red, "buildmark_red", "dev", "off", "off|trust|row|hash|browser|size", "VOTVCOOP_BUILDMARK_RED",
+    "Developer red arm of the build mark's proof: never set on a player's install. trust: a host takes any signature as "
+    "good. row: a host leaves a player's mark out of the roster row. hash: a host marks by an equal hash instead of a "
+    "signature. browser: a server list row's claim is not checked. size: a host takes a signature of any size.")
 CFG_FLAG(selftest_break_identity, "selftest_break_identity", "dev", false, "VOTVCOOP_SELFTEST_BREAK_IDENTITY",
     "Makes the identity selftest's key-write case fail on purpose (a red arm).")
 CFG_ENUM(subject_drill, "subject_drill", "dev", "off", "off|insert|own|carry|carryred", "VOTVCOOP_SUBJECT_DRILL",
@@ -179,14 +191,15 @@ CFG_FLAG(egg_drill, "egg_drill", "dev", false, "VOTVCOOP_EGG_DRILL",
     "npc lane's largest population); the client says how many NPC mirrors it holds every 5 s and "
     "DONE 30 s after more than 100 exist, so the run's [perf] lines show what the eggs cost it. "
     "MUTATES the world (an event), so it is armed per run.")
-CFG_ENUM(command_drill, "command_drill", "dev", "off", "off|on|red|grant|grantred|hostdeny|goto|gotored|gotodeny|gotostate|perm|permred",
+CFG_ENUM(command_drill, "command_drill", "dev", "off", "off|on|red|grant|grantred|hostdeny|spot|goto|gotored|gotodeny|gotostate|perm|permred",
     "VOTVCOOP_COMMAND_DRILL",
     "Commands drill: once its world is ready, this peer submits /help and an unknown command, then a "
     "line one byte too long for a request (and, on the host, one of exactly the limit), then (a "
     "client) six unknown commands at once, and checks the replies in order. red expects a wrong first "
     "line, so it must fail. grant / grantred: a client runs a command and reports whether the host's "
     "permissions allowed it (grant: one the rig's fixture grants; grantred: one it does not); hostdeny: "
-    "the host runs a command its own permission file denies it and reports the refusal. goto / gotored "
+    "the host runs a command its own permission file denies it and reports the refusal; spot: the host "
+    "alone, with [dev] spots on, saves the place it stands at by /save. goto / gotored "
     "/ gotodeny / gotostate (the host, a client and a second client that stands; the host grants the client "
     "the tp nodes with /mv and revokes them at the end, gotodeny grants nothing): players "
     "are moved to players by /tp and /tphere and the peer that ran the command judges it; gotored "
@@ -406,6 +419,21 @@ CFG_ENUM(world_roll_drill, "world_roll_drill", "dev", "off",
     "joiner's copy must show it within 20 s, and then the joiner's own toggle, as its noon would run it with "
     "a red sky live, must be refused, its sky still red. Run it on a fresh host world; every refused step is "
     "logged and ends the arm as invalid.")
+CFG_FLAG(particle_workers_red, "particle_workers_red", "dev", false, "VOTVCOOP_PARTICLE_WORKERS_RED",
+    "Developer red arm: never set. The colliding particles stay on the engine's worker threads, so a particle component "
+    "stopped inside the physics step can hang the game for good.")
+CFG_ENUM(strike_drill, "strike_drill", "dev", "off", "off|on", "VOTVCOOP_STRIKE_DRILL",
+    "Drill (BOTH peers, one client), lightning: the host forces rain and bears three lightning analyzers, on "
+    "sand, 5 m from the client's puppet and 5 m from itself; each strike must cross to the client, do nothing "
+    "to its world and be heard sparking first, and the near one must hurt it once. Then the client's own "
+    "church roll must be refused, and the host's must reach the client's puppet. It ends on 'rig: VERDICT "
+    "strike'.")
+CFG_ENUM(strike_red, "strike_red", "dev", "none", "none|no_send|own_damage|own_roll|host_only|no_sparks",
+    "VOTVCOOP_STRIKE_RED",
+    "Drill red arms (BOTH peers) of strike_drill, each of which must make it FAIL: no_send, the host does not "
+    "send its strikes; own_damage, a client's strikes are not muted; own_roll, a client's church roll is not "
+    "refused; host_only, a roll picked for a client serves no one; no_sparks, the analyzer's sparks are not "
+    "sent.")
 CFG_ENUM(pry_drill, "pry_drill", "dev", "off", "off|host|client|join",
     "VOTVCOOP_PRY_DRILL",
     "Drill (BOTH peers): a stuck pryable (a sign, a torch holder) pried off its wall by its own "
@@ -489,12 +517,6 @@ CFG_FLAG(client_park_rest, "client_park_rest", "dev", true, "VOTVCOOP_CLIENT_PAR
     "physics of its own, and a client's puppet's touch on the host is a push the host streams (coop/props/prop_rest_park). "
     "Off is the developer red: copies run their own physics at rest, so a heap a client disturbs keeps knocking itself apart "
     "there as the host's rows put each copy back (entity_probe crateshake).")
-CFG_FLAG(drive_buffer_off, "drive_buffer_off", "dev", false, "VOTVCOOP_DRIVE_BUFFER_OFF",
-    "Developer red: a host-streamed prop's copy follows the rows by their arrival, one row's gap behind, as before; a fast "
-    "prop's copy then stops and jumps as rows bunch (coop/props/prop_drive_stream).")
-CFG_INT(drive_buffer_ms, "drive_buffer_ms", "dev", 60, 0, 500, "VOTVCOOP_DRIVE_BUFFER_MS",
-    "How far behind the syncer's newest possible row a host-streamed prop's copy is drawn, in ms of the syncer's clock: the "
-    "rows' bunching it absorbs (coop/props/prop_drive_stream).")
 CFG_FLAG(nail_guard_off, "nail_guard_off", "dev", false, "VOTVCOOP_NAIL_GUARD_OFF",
     "Developer red: no peer reads a nail as pinning a prop to the world, so a client's grab and push of one are taken, "
     "and the host takes a client's nail into a prop that is held or moving (entity_probe pinned's and nailheld's red).")
@@ -634,14 +656,6 @@ CFG_STRING(notebook_drill, "notebook_drill", "dev", "", "VOTVCOOP_NOTEBOOK_DRILL
     "--observer) reads the page too. rejoin -- the same, and the client's first life ends on \"client LIFE DONE\"; its "
     "second life reads the page from the snapshot. red -- the editor is closed with the game's discard (skipEdit), "
     "so no page is carried and the host's read must fail. Lines tagged [NOTE-DRILL]; each peer's DONE line ends it.")
-CFG_FLAG(laptop_cable_bind_off, "laptop_cable_bind_off", "dev", false, "VOTVCOOP_LAPTOP_CABLE_BIND_OFF",
-    "Leave the base PC's cable endpoints as authored (cable drill red arm).")
-CFG_FLAG(laptop_part_hold_off, "laptop_part_hold_off", "dev", false, "VOTVCOOP_LAPTOP_PART_HOLD_OFF",
-    "Red arm for the laptop part drill: disable equipment replication.")
-CFG_STRING(laptop_part_drill, "laptop_part_drill", "dev", "", "VOTVCOOP_LAPTOP_PART_DRILL", false,
-    "Walk one peer to the base PC while the other observes. host/client exercise all five parts. "
-    "host-case/client-case or host-zip/client-zip pull one cable to its limit on a fresh setup. "
-    "host-throw/client-throw use the fire input to throw the mouse.")
 CFG_STRING(laptop_tab_drill, "laptop_tab_drill", "dev", "", "VOTVCOOP_LAPTOP_TAB_DRILL", false,
     "Drill (BOTH peers): everyone sees the tab the base computer's user is on. The user walks to the PC with the "
     "director, enters it and switches tabs; the other peer judges the LAST tab on arrival of a state carrying it. tab "
@@ -882,9 +896,6 @@ CFG_FLAG(gray_look_off, "gray_look_off", "dev", false, "VOTVCOOP_GRAY_LOOK_OFF",
 CFG_FLAG(ball_look_off, "ball_look_off", "dev", false, "VOTVCOOP_BALL_LOOK_OFF",
     "Developer red arm of the week five drill's scouts arm: never set. A client's scout ball mirror is left as its "
     "refused BeginPlay leaves it, its mesh off the spring arm and its chatter silent, as before.")
-CFG_FLAG(hound_feedback_off, "hound_feedback_off", "dev", false, "VOTVCOOP_HOUND_FEEDBACK_OFF",
-    "Developer red arm of the creature hit drill's fossilhound arm: never set. A client's fossilhound copy bites "
-    "without its scream and is hit in silence, as before.")
 CFG_FLAG(flesh_rain_off, "flesh_rain_off", "dev", false, "VOTVCOOP_FLESH_RAIN_OFF",
     "Developer red arm of the entity probe's fleshrain mode: never set. Each machine's flesh rain is its own roll "
     "and falls about its own player alone, as before.")
@@ -904,9 +915,6 @@ CFG_FLAG(hunt_deer_off, "hunt_deer_off", "dev", false, "VOTVCOOP_HUNT_DEER_OFF",
 CFG_FLAG(falling_body_off, "falling_body_off", "dev", false, "VOTVCOOP_FALLING_BODY_OFF",
     "Developer red arm of the week six drill's dropbody arm: never set. The body saucer's falling body is left out of "
     "the catch and falls on the host alone, as before.")
-CFG_FLAG(fog_eyes_host_only, "fog_eyes_host_only", "dev", false, "VOTVCOOP_FOG_EYES_HOST_ONLY",
-    "Developer red arm of the entity probe's fogeyes mode: never set. A client's black fog is refused its eyes and "
-    "the host's fog eyes are shown to every player, as before.")
 CFG_FLAG(boar_war_rumble_off, "boar_war_rumble_off", "dev", false, "VOTVCOOP_BOAR_WAR_RUMBLE_OFF",
     "Developer red arm of the entity probe's spawners mode: never set. The boar war's two sounds and camera shake "
     "play for the host alone, as before.")
@@ -981,15 +989,9 @@ CFG_FLAG(hunt_more_off, "hunt_more_off", "dev", false, "VOTVCOOP_HUNT_MORE_OFF",
 CFG_FLAG(erie_hunt_off, "erie_hunt_off", "dev", false, "VOTVCOOP_ERIE_HUNT_OFF",
     "Developer red arm of the entity probe's hunt5 mode: never set. The Erie zone and the angry flesh read the host "
     "alone, the zone's rise shows on the host alone, and each machine's angry flesh kills that machine's player, as before.")
-CFG_FLAG(funguy_park_off, "funguy_park_off", "dev", false, "VOTVCOOP_FUNGUY_PARK_OFF",
-    "Developer red arm of the entity probe's nisse mode: never set. The Mushroom Duende is no parked family: a client's copy "
-    "runs its own graph (its wake, dig, knockout and despawn) and the host sends no wake or voice, as before.")
 CFG_FLAG(nisse_look_off, "nisse_look_off", "dev", false, "VOTVCOOP_NISSE_LOOK_OFF",
     "Developer red arm of the entity probe's nisse mode: never set. The Nisse read the host's camera alone for their despawn, "
     "a client's copy runs its own timers (despawn, doors, sight, walk), and the host sends no look or gift drop, as before.")
-CFG_FLAG(hound_dig_off, "hound_dig_off", "dev", false, "VOTVCOOP_HOUND_DIG_OFF",
-    "Developer red arm of the entity probe's p5 mode: never set. A fossilhound's copy shows at once and the host sends no "
-    "dig-out, as before (coop/creatures/hound_sync).")
 CFG_FLAG(trasher_hunt_off, "trasher_hunt_off", "dev", false, "VOTVCOOP_TRASHER_HUNT_OFF",
     "Developer red arm of the entity probe's p5 mode: never set. The trashBase Ariral reads the host alone, so it throws the "
     "base's props while a client stands there, as before (coop/creatures/hunt_target).")

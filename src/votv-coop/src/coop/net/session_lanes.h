@@ -204,6 +204,7 @@ constexpr bool IsClientRelayableReliableKind(ReliableKind k) {
     // PortablePcLidState is not relayable: the host applies a client's lid line and sends it on itself, the author included.
     // Nor is LaptopPowerIntent (a request to the host alone) or LaptopPowerState (the host's own). Both ride Default, and
     // the state is not pre-world: a joiner gets it at its world-ready.
+    // PcPartsResetIntent is a request to the host alone too: not relayed, on Default, not pre-world.
     case ReliableKind::DeskLogLine:     // producer-symmetric
     case ReliableKind::ReelSlot:          // presser-authored
     case ReliableKind::MeadowAppend:      // presser-symmetric
@@ -221,11 +222,13 @@ constexpr bool IsClientRelayableReliableKind(ReliableKind k) {
 inline bool IsPreWorldSendableKind(ReliableKind k) {
     switch (k) {
     case ReliableKind::Join:
+    case ReliableKind::BuildSignature:  // goes ahead of the Join, on its lane
     case ReliableKind::AssignPeerSlot:
-    case ReliableKind::RosterRow:        // roster identity -- engine-free on the receiver
-    // SkinChange is the same roster-identity family, and its receiver only caches the name (the
-    // puppet reads it when it spawns); gated, a skin changed during a joiner's load window would be
-    // dropped, and the joiner would render the old skin all session.
+    case ReliableKind::RosterRow:        // roster identity; its receiver needs no world
+    // SkinChange is the same roster-identity family; its receiver stores the record and asks the skin resolver,
+    // which needs no world either, whether a pak can be worn here (the puppet reads the result when it spawns); gated,
+    // a skin changed during a joiner's load window would be dropped, and the joiner would render the old skin all
+    // session.
     case ReliableKind::SkinChange:
     // The nameplate preference: the same family, a plain per-slot flag store.
     case ReliableKind::NameplateChange:

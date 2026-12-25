@@ -2,7 +2,6 @@
 # per line. Split when that list passed the 800-line cap; it is included at its end and appends to the same
 # VOTVCOOP_DEV_SOURCES.
 list(APPEND VOTVCOOP_DEV_SOURCES
-    src/coop/dev/funguy_drill.cpp
     src/coop/dev/photo_tape_drill_client.cpp
     src/coop/dev/photo_tape_drill_host.cpp
     src/coop/dev/add_component_probe.cpp
@@ -39,7 +38,6 @@ list(APPEND VOTVCOOP_DEV_SOURCES
     src/coop/dev/building_laid_drill_acts_host.cpp
     src/coop/dev/building_laid_drill_client.cpp
     src/coop/dev/building_laid_drill_host.cpp
-    src/coop/dev/laptop_part_drill.cpp
     src/coop/dev/perf_sweep.cpp
     src/coop/dev/director/rest_tool_probe.cpp
     src/coop/dev/hang_watch.cpp

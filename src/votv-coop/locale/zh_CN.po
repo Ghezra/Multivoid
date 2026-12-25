@@ -359,13 +359,13 @@ msgstr "%1$s 被拒绝加入：加入请求格式有误（缺少版本字段）[
 
 #: src/coop/session/player_handshake_version.cpp
 #, c-format
-msgid "%1$s was turned away: official build %2$s [%3$s]"
-msgstr "%1$s 被拒绝加入：官方版本 %2$s [%3$s]"
+msgid "%1$s was turned away: release build %2$s [%3$s]"
+msgstr "%1$s 被拒绝加入：正式版 %2$s [%3$s]"
 
 #: src/coop/session/player_handshake_version.cpp
 #, c-format
-msgid "%1$s was turned away: unofficial build %2$s [%3$s]"
-msgstr "%1$s 被拒绝加入：非官方版本 %2$s [%3$s]"
+msgid "%1$s was turned away: unsigned build %2$s [%3$s]"
+msgstr "%1$s 被拒绝加入：未签名版本 %2$s [%3$s]"
 
 #: src/ui/host_tools/event_words.cpp
 #, c-format
@@ -579,6 +579,11 @@ msgstr "%s 现在帮你管理游戏。"
 msgid "%s server list address is not valid"
 msgstr "%s 服务器列表的地址无效"
 
+#: src/ui/server_browser_pane.cpp
+#, c-format
+msgid "%s, unsigned build"
+msgstr "%s（未签名版本）"
+
 #: src/ui/multiplayer_menu.cpp
 #, c-format
 msgid "%s, updates not checked"
@@ -624,9 +629,9 @@ msgstr "（当前：%s）"
 msgid "(unnamed)"
 msgstr "（未命名）"
 
-#: src/coop/build_trust/self_identity.cpp
-msgid "(unofficial build)"
-msgstr "（非官方版本）"
+#: src/coop/build_trust/build_claim.cpp
+msgid "(unsigned build)"
+msgstr "（未签名版本）"
 
 #: src/coop/session/session_manager.cpp
 msgid "(untested game version)"
@@ -851,8 +856,8 @@ msgid "All of them are the game's defaults."
 msgstr "全部为游戏默认值。"
 
 #: include/coop/config/config_registry_rows.inc
-msgid "Allow other mod versions"
-msgstr "允许其他模组版本"
+msgid "Allow other mod builds"
+msgstr "允许混用正式版与未签名版"
 
 #: include/coop/config/config_registry_rows.inc
 msgid "Allow the backrooms"
@@ -981,6 +986,10 @@ msgstr "返回"
 #: include/ui/mod_settings/mod_settings_rows.inc
 msgid "Backdrop"
 msgstr "底框"
+
+#: include/ui/mod_settings/mod_settings_rows.inc
+msgid "Backup skin"
+msgstr "备用皮肤"
 
 #: src/coop/dev/event_trigger.cpp
 msgid "Bad food is thrown to you; do not eat it."
@@ -1153,8 +1162,8 @@ msgid "Cheats are off in this game."
 msgstr "本局游戏已关闭作弊。"
 
 #: src/coop/cheats/world_cheats.cpp
-msgid "Cheats are on in this game."
-msgstr "本局游戏已启用作弊。"
+msgid "Cheats are on in this game: for the host, and for the players the host allows."
+msgstr "本局游戏已启用作弊：仅限房主和房主允许的玩家使用。"
 
 #: include/ui/mod_settings/mod_settings_rows.inc
 msgid "Cheats players use"
@@ -1797,8 +1806,8 @@ msgid "How many can play at once, you included. A lower number removes nobody wh
 msgstr "可同时游玩的人数，包括你。调低人数不会踢出已经在游戏中的玩家。"
 
 #: include/ui/mod_settings/mod_settings_rows.inc
-msgid "How other players see you. It changes when you press Apply."
-msgstr "其他玩家看到的你的样子。按下“应用”后生效。"
+msgid "How you look. Players who don't have a skin mod see your backup skin."
+msgstr "你的外观。没有安装对应皮肤模组的玩家会看到你的备用皮肤。"
 
 #: include/ui/mod_settings/mod_settings_rows.inc
 msgid "How you see the plates over others. Off: hides them all on your screen. Minimal: the name, the health only when hurt. HUD stats: the health number, hunger and sleep. Terminal: the terminal font on a dark box, with ping and ten health sticks. Classic bar: the name over a health bar. Custom: choose the parts below; they are grey for the ready styles."
@@ -1953,8 +1962,8 @@ msgid "Let them run the game"
 msgstr "让对方管理游戏"
 
 #: include/coop/config/config_registry_rows.inc
-msgid "Lets in players with an unofficial build of the mod when yours is official, or the other way round. The game version and build number must still match."
-msgstr "当你使用官方版本时，允许使用非官方模组版本的玩家加入，反之亦然。游戏版本和构建号仍须一致。"
+msgid "Lets in players with an unsigned build of the mod when yours is a release build, or the other way round. The game version and build number must still match."
+msgstr "允许正式版与未签名版本的玩家一起联机。游戏版本和构建号仍须一致。"
 
 #: src/ui/mod_settings/mod_settings_profile.cpp
 msgid "Lime"
@@ -2068,7 +2077,7 @@ msgstr "多人游戏可能无法正常工作：你可能看不到其他玩家，
 msgid "Multiplayer: Keys"
 msgstr "多人游戏：按键"
 
-#: src/ui/server_browser_pane.cpp
+#: src/ui/pause_players/pause_players_details.cpp src/ui/server_browser_pane.cpp
 msgid "Multivoid"
 msgstr "Multivoid"
 
@@ -2474,6 +2483,10 @@ msgstr "在线服务已关闭。要使用中继，请在“设置 > 多人游戏
 msgid "Online services: server list, hosting list, relay"
 msgstr "在线服务：服务器列表、房间列表、中继"
 
+#: src/coop/interactables/world_repair.cpp
+msgid "Only the host can use this button."
+msgstr "只有房主可以使用此按钮。"
+
 #: include/ui/mod_settings/mod_settings_rows.inc
 msgid "Only the host gets these. With Enable info popups off in the game's own settings, popups go to the chat."
 msgstr "只有房主会收到这些消息。如果游戏自身设置中的“Enable info popups”已关闭，弹出提示会改在聊天中显示。"
@@ -2486,9 +2499,9 @@ msgstr "只有房主能授予这项权限。"
 msgid "Only the host sleeping"
 msgstr "仅房主睡觉"
 
-#: src/coop/cheats/creature_press.cpp
-msgid "Only the host's game can make creatures here."
-msgstr "这里只有房主的游戏能生成生物。"
+#: src/coop/cheats/birth_press.cpp
+msgid "Only the host's game can make this here."
+msgstr "这个只能由房主的游戏生成。"
 
 #: include/coop/permissions/rights_lines.h
 msgid "Only you can lift a ban."
@@ -2637,6 +2650,10 @@ msgstr "玩家"
 #, c-format
 msgid "Players (%1$d/%2$d)"
 msgstr "玩家（%1$d/%2$d）"
+
+#: include/ui/mod_settings/mod_settings_rows.inc
+msgid "Players who don't have your skin see this one."
+msgstr "未安装你当前皮肤的玩家会看到这个皮肤。"
 
 #: src/ui/pause_players/pause_players_records.cpp
 msgid "Playing"
@@ -3086,6 +3103,10 @@ msgstr "皮肤"
 #, c-format
 msgid "Skin '%s' is not installed here -- keeping your current one"
 msgstr "这里没有安装皮肤“%s”——继续使用你当前的皮肤"
+
+#: src/ui/pause_players/pause_players_details.cpp
+msgid "Skin (not installed)"
+msgstr "皮肤（未安装）"
 
 #: include/coop/config/config_registry_rows.inc
 msgid "Skin change messages"
@@ -4019,6 +4040,10 @@ msgstr "这块板子还在保存中。"
 msgid "This can wreck a save."
 msgstr "这可能会毁掉存档。"
 
+#: src/ui/pause_players/pause_players_details.cpp
+msgid "This copy of the mod carries no signature of a Multivoid release. A build someone compiled themselves looks the same. It says nothing about the player."
+msgstr "该玩家的模组没有 Multivoid 正式版的签名，自行编译的版本也会这样显示。这与该玩家本人无关。"
+
 #: src/ui/host_tools/event_words.cpp
 msgid "This event can wreck a save, so only a Ctrl combination can be bound to it."
 msgstr "这个事件可能毁掉存档，所以只能绑定 Ctrl 组合键。"
@@ -4081,8 +4106,8 @@ msgid "This player is banned. Unban is on the Banned tab."
 msgstr "该玩家已被封禁。可在“已封禁”标签页解除封禁。"
 
 #: src/coop/net/end_reason.cpp
-msgid "This server admits only the official Multivoid build. Install the official release (the whole zip)."
-msgstr "这个服务器只接受官方 Multivoid 版本。请安装官方发布版（整个压缩包）。"
+msgid "This server admits only the Multivoid release build. Install it from the releases page (the whole zip)."
+msgstr "这个服务器只接受 Multivoid 正式版。请到发布页面下载完整压缩包并安装。"
 
 #: src/coop/player/plate_right.cpp
 msgid "This server does not let you hide your nameplate."
@@ -4113,8 +4138,12 @@ msgid "This server needs a password."
 msgstr "这个服务器需要密码。"
 
 #: src/coop/net/end_reason.cpp
-msgid "This server runs a modified (unofficial) Multivoid build and admits only modified builds."
-msgstr "这个服务器运行的是修改过的（非官方）Multivoid 版本，只接受修改版。"
+msgid "This server runs an unsigned Multivoid build and admits only unsigned builds."
+msgstr "这个服务器用的是未签名的 Multivoid 版本，只接受未签名版本。"
+
+#: src/ui/server_browser_pane.cpp
+msgid "This server's copy of the mod carries no signature of a Multivoid release. A build someone compiled themselves looks the same."
+msgstr "该服务器的模组没有 Multivoid 正式版的签名，自行编译的版本也会这样显示。"
 
 #: src/ui/content_offer_dialog.cpp
 msgid "This server's identity is not known, so an answer cannot be remembered."
@@ -5222,6 +5251,10 @@ msgstr "开启和关闭作弊"
 #: src/ui/server_browser_pane.cpp src/ui/server_browser_table.cpp
 msgid "unknown"
 msgstr "未知"
+
+#: src/ui/pause_players/pause_players_details.cpp
+msgid "unsigned build"
+msgstr "未签名版本"
 
 #: src/ui/net_stats_panel.cpp
 #, c-format

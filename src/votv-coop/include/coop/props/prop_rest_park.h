@@ -25,7 +25,8 @@ bool On();
 bool FlagSet();
 
 // CLIENT: `actor` rests where the host's does; it is parked here at its current pose, which the caller has just written. A copy
-// this player's hand holds, or that this client syncs, is left alone. Idempotent: a parked copy takes the new pose.
+// this player's hand holds, or that this client syncs, is left alone, and a part of the base computer
+// takes its lock instead (coop/props/copy_lock). Idempotent: a parked copy takes the new pose.
 void ParkAtRest(void* actor);
 
 // Whether `actor` is parked at rest here (and not given to this player's look).

@@ -159,9 +159,9 @@ void HillRollStep(coop::net::Session& session, bool host, uint64_t t) {
     if (host && t >= 112000u) ArmDone();
 }
 
-// VOTVCOOP_ENTITY_PROBE=zswing: a zombie's attack on every peer (coop/creatures/npc_montage_relay). HOST 60 s: an
-// npc_zombie_C 1.5 m before the host's player, which it attacks; 90 s it ends. The relay's own lines say each montage the
-// host's zombie started and each a client's copy played (`npc_montage:`); every peer counts them by its log.
+// VOTVCOOP_ENTITY_PROBE=zswing: a zombie's attack on every peer (coop/creatures/creature_show_host). HOST 60 s: an
+// npc_zombie_C 1.5 m before the host's player, which it attacks; 90 s it ends. The shows' own lines say each montage the
+// host's zombie started and each a client's copy played; every peer counts them by its log.
 bool ZSwingMode() {
     return ArmIs("zswing");
 }

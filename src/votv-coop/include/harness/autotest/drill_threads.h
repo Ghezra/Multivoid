@@ -209,8 +209,9 @@ DWORD WINAPI AmbientCreatureThread(LPVOID arg);
 // VOTVCOOP_RUN_AMBIENT_FIELD -- one set of hexahive holes, sus holes and beehive branches
 DWORD WINAPI AmbientFieldThread(LPVOID arg);
 
-// VOTVCOOP_RUN_SUS_HOLE -- a sus hole a client rolls, made by the host
-DWORD WINAPI SusHoleThread(LPVOID arg);
+// VOTVCOOP_RUN_SPAWNER_ROLL, both peers -- what the cone, sus hole and eye spawners bear --
+// harness/autotest/autotest_spawner_roll.cpp
+DWORD WINAPI SpawnerRollThread(LPVOID arg);
 // VOTVCOOP_RUN_PLANT_STATE, both peers -- harness/autotest/autotest_plant_state.cpp
 DWORD WINAPI PlantStateThread(LPVOID arg);
 
@@ -342,6 +343,9 @@ DWORD WINAPI SwitchDrillThread(LPVOID arg);
 
 // churn_drill, both peers -- harness/autotest/autotest_churn.cpp
 DWORD WINAPI ChurnDrillThread(LPVOID arg);
+
+// VOTVCOOP_RUN_RADIATION, both peers -- harness/autotest/autotest_radiation.cpp
+DWORD WINAPI RadiationThread(LPVOID arg);
 
 
 // wire_drill, the host and client 1 (client 2 for the join arm) -- harness/autotest/autotest_wire_drill.cpp

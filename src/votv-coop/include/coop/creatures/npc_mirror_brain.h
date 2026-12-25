@@ -1,18 +1,18 @@
 // coop/creatures/npc_mirror_brain.h -- a creature mirror's Blueprint makes only what its family's row lets run.
-// A mirror is the creature's whole Blueprint running on a client: every body its BeginPlay armed (timers, delay
-// resumes, overlap and montage delegates, move callbacks) fires on the client's clock and acts there. The host's
-// copy decides; the pose stream moves the mirror. So a mirror of a parked class has its event graph refused
-// entry by entry but the few its family's row lists; the row's setUp shows what a refused BeginPlay would have.
-//   - FAMILIES (by class name, IsParkedClass; rows in npc_mirror_families.cpp): the zombie and every class below it,
-//     the fossilhound, the eight coloured wisps (only what a viewer sees runs) and the Geom Octa (only its twelve
-//     decisions refused, relayed by coop/creatures/geom_octa_sync). Every other family keeps its own hits for now.
+// A mirror is the creature's whole Blueprint running on a client: every body its BeginPlay armed (timers, delay resumes,
+// overlap and montage delegates, move callbacks) fires on the client's clock and acts there. The host's copy decides;
+// the pose stream moves the mirror. So a mirror of a parked class has its event graph refused entry by entry but the few
+// its family's row lists; the row's presentation (mesh parent, animation instance, setUp) shows what BeginPlay would.
+//   - FAMILIES (by class name, IsParkedClass; rows in npc_mirror_families.cpp): the zombie, the fossilhound, the eight
+//     coloured wisps (only what a viewer sees runs), the Geom Octa (only its twelve decisions refused, relayed by
+//     coop/creatures/geom_octa_sync), the Krampus, the Duende, the goreSlither and the antibreather, each with every
+//     class below it, and the night eyes' copies (coop/creatures/owner_entity_sync). Others keep their own hits.
 //   - THE MARK: set when a mirror is born, or when a client's own save-loaded twin is bound; a client's own creature
 //     is never marked and runs whole. It is the actor's slot and the slot's serial, true only while the slot holds
 //     that serial, so a recycled address is never a mirror and a mark nothing removed matches nothing.
 //   - THE WATCHES: a script-gate name watch per class that owns an event graph, before the body and after it.
 //   - THE END: the death seam's end of an Npc mirror removes its mark after the engine's own end, so the mirror's
-//     ReceiveDestroyed is still refused.
-// Coop layer; game thread.
+//     ReceiveDestroyed is still refused. An eye's copy is no Npc element: its lane removes the mark. Game thread.
 
 #pragma once
 
@@ -59,15 +59,20 @@ void PrepareBirth(void* actor);
 enum class Origin : uint8_t { Spawned, Adopted };
 
 // After the mirror is installed: the presentation its class's BeginPlay set up and the refused graph no longer
-// does. On an adopted twin the zombie's setup is run again (it writes the same animation instance, and the walk
-// blend is picked again); only the hound's per-viewer loop is not kicked a second time, since its own BeginPlay
-// started it. A no-op for an actor that is not a marked mirror. A family with nothing to set up (the Octa, whose
-// BeginPlay ran, and every coloured wisp but the fire one) is said as `presentation none`. Game thread.
+// does. On an adopted twin it is run again (the mesh and the animation instance are written the same); only the hound's
+// per-viewer loop is not kicked a second time, since its own BeginPlay started it. A no-op for an actor that is not a
+// marked mirror. A family with nothing to set up (the Octa, whose BeginPlay ran, and every coloured wisp but the fire
+// one) is said as `presentation none`. Game thread.
 void SetUpPresentation(void* actor, Origin origin);
 
 // [dev], for the drill alone: how many times SetUpPresentation left the hound's per-viewer kick out for an adopted
 // twin, whose own BeginPlay ran it (counted each time).
 uint32_t AdoptedKickSkips();
+
+// [dev], for a drill: on a client, the graph runs refused on mirrors since the session began, and the mirrors set up,
+// for the family whose row names the class `className` (a child class is its parent's row). Game thread.
+uint32_t RefusedRuns(const wchar_t* className);
+uint32_t SetUps(const wchar_t* className);
 
 // Register the watches and subscribe to the death seam, each once per process. Called every pump tick by the
 // install fanout, which is also the retry until each piece latches. Game thread.

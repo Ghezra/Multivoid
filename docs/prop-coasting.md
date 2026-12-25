@@ -2,7 +2,7 @@
 
 A prop nobody holds can still move: a hook pulls it, a broom pushes it, a body walks into it, it is born falling, or a hand
 lets go of it. This page is how the host streams such a prop to rest. The holding, throwing and dropping that precede it are
-in [props.md](props.md).
+in [props.md](props.md), and how a copy moves between two poses in [motion.md](motion.md).
 
 ## The set of driven props
 
@@ -71,14 +71,30 @@ with the rule its End goes 5 s after it stops and the records land `[V]` (`coffe
 that first ends this way is said once (`<class> rest awake`). An awake prop in contact with a moving pawn moves past the
 epsilons and keeps its row, at one 1 Hz beat while it is still. The body-push drill has the pusher step back 150 cm after each End before it marks the rest, so a prop is
 not held awake by the pawn it was measured against; a dev row (`open_row_trace`, default off) says each open row's awake flag
-and pose delta once a second. A hand always wins: a claimed prop
+and pose delta once a second. While the host's row is open on a body that stands still, the host says its pose again
+once a second (`prop_drive_rules::kStillAgainMs`), since a pose is a datagram: one lost, or one that reached a client
+still authoring the prop, would leave that client's copy to its own physics `[?]` until the parts' rest drill reads
+it. A hand always wins: a claimed prop
 somebody grabs leaves the set and rides the held-prop stream, and a receiver yields at once to its own player's grab,
-which no stream from the host knows of yet, handing back the physics its park took. A client whose first pose of a let-go row
+which no stream from the host knows of yet, handing back what its park or lock took. A claim or a grant of this peer's does
+the same: from there this peer authors the prop, the host's poses for it are skipped, and its drive here goes, the
+generation still open for the host's End (`coop/props/prop_drive_stream`) `[?]`. A client whose first pose of a let-go row
 finds a remote hand still holding the copy (the pose stream beat that hand's reliable release) keeps the yield pending on that
-release and lifts it there, so the row parks the copy and its End applies where the host's did; an End that comes before the
+release and lifts it there, so the row takes the copy and its End applies where the host's did; an End that comes before the
 release is the host's "taken by a hand" End and is dropped (`coop/props/prop_drive_stream`) `[V]` (the coast drill's let-go
 arm with `letgo_release_delay_ms` 250: the yield was kept and lifted at the release and the copies rest within 1 cm; with
 `letgo_unyield_off` too, the same arm fails with the copies 2.4 cm apart).
+
+A client also holds some copies at rest. After a resting End, and after a joiner's snapshot has put or found it at the
+host's pose, each of the base computer's five loose parts ([base-computer.md](base-computer.md)) that passes the lock's
+test keeps the lock at that pose for as long as it rests; every other prop is freed and put to sleep. The lock goes
+ahead of whatever needs the body free: a hand, a park, this peer's claim, its hit on a prop no row moves, another lane's
+write to the copy, the actor's end and the session's. A guest who walks into a held part does not move it. A hit the host
+refuses (out of reach, too soon) opens no row, so the part it hit stays free on that guest's screen until the host's next
+row for it ends.
+A part that wakes on the host by itself, by a thing thrown at it or a support that leaves, gets a row of its own: while a
+guest is connected the host reads its five parts four times a second, since nothing announces the wake
+(`coop/props/part_wake`) `[V]` (`pc_parts_drill=woken`).
 
 A copy parked for a coast could not be taken by its own client at all: a prop's `lookAt` answers only while its body
 simulates, the player's use picks up only what it is looking at, and the player's tick asks `lookAt` again only when what

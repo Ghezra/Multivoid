@@ -1,6 +1,5 @@
 #include "ragdoll_body_drill_detail.h"
 
-#include "coop/net/join_wire.h"
 #include "coop/player/local_body.h"
 #include "coop/player/puppet_drive.h"
 #include "coop/player/remote_player.h"
@@ -145,54 +144,13 @@ void Wear() {
     }
 }
 
-bool CheckJoinLength() {
-    net::JoinFields fields;
-    fields.skin = kGamer;
-    fields.outfit = 1;
-    fields.gameBuild = "build";
-    auto bytes = net::EncodeJoin(fields);
-    std::string game, build;
-    const uint8_t* sha = nullptr;
-    bool official = false;
-    uint8_t prefs = 0, colorHas = 0;
-    const auto parse = [&] {
-        return net::ExtractJoinVersionFields(bytes.data(), bytes.size(), &game, nullptr, nullptr,
-                                             &sha, &official, &build, &prefs, &colorHas);
-    };
-    if (!parse() || build != fields.gameBuild) {
-        Fail("exact Join failed to decode");
-        return false;
-    }
-    bytes.push_back(0);
-    const bool acceptedTail = skin_outfit::DrillDisables("repair_join")
-        ? net::DevWalkJoinWithoutTailGuard(bytes.data(), bytes.size()) : parse();
-    if (acceptedTail) {
-        Fail("Join accepted a trailing byte");
-        return false;
-    }
-    bytes.resize(bytes.size() - 2);
-    if (parse()) {
-        Fail("Join accepted a truncated build key");
-        return false;
-    }
-    Fact("exact Join accepted, trailing and truncated Join rejected");
-    return true;
-}
-
 void RepairTick() {
     using skin_outfit::RepairFault;
     if (!IsHost()) {
         if (state.step != Step::Start) return;
         state.original = local_body::LocalSkinName();
         state.step = Step::Staged;
-        local_body::SetInitialSkin(kDressed);
-        skin_outfit::SetRepairFault(RepairFault::Send);
-        player_handshake::AnnounceLocalSkin(*Session(), kDressed);
-        if (!player_handshake::DevLocalSkinOwed()) {
-            Fail("failed announcement was dropped instead of kept for retry");
-            return;
-        }
-        Fact("injected failed SkinChange enqueue; latest choice is owed");
+        local_body::RequestSkin(kDressed);
         return;
     }
     auto& peer = puppet_drive::Puppet(1);
@@ -202,8 +160,8 @@ void RepairTick() {
     void* target = E::GetTextureParameterValue(body, L"ag");
     void* dress = skin_effects::OutfitComponent(actor);
     if (state.step == Step::Start) {
-        if (!Standing(actor) || !CheckJoinLength()) return;
-        Fact("host applied retried skin announcement");
+        if (!Standing(actor)) return;
+        Fact("host shows the announced outfit");
         if (!target) {
             Fail("Gamer has no target before the fault");
             return;
@@ -244,7 +202,7 @@ void RepairTick() {
         Fail("retry did not remove the old Maid layer and apply the new rig");
         return;
     }
-    Pass("Join length, send retry, flash faults, Gamer rebuild and Maid teardown verified");
+    Pass("flash faults, Gamer rebuild and Maid teardown verified");
 }
 }  // namespace
 

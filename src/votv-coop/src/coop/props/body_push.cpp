@@ -1,6 +1,5 @@
 // coop/props/body_push.cpp -- see coop/props/body_push.h.
 
-#include "coop/props/prop_drive_rules.h"
 #include "coop/props/body_push.h"
 
 #include "coop/config/config.h"
@@ -27,7 +26,7 @@
 #include "ue_wrap/core/reflection.h"
 #include "ue_wrap/core/walk_timer.h"
 #include "ue_wrap/devices/atv.h"
-#include "ue_wrap/devices/laptop.h"
+#include "ue_wrap/engine/engine.h"
 #include "ue_wrap/engine/engine_attach.h"
 #include "ue_wrap/engine/world_identity.h"
 
@@ -78,7 +77,7 @@ uint64_t g_cut = 0;   // the refreshes that found more props in reach than the l
 // and each doubling, so a push that opened no claim or row names the test that stopped it.
 enum class Skip : uint8_t { NotPushable, Parked, ClaimNotSent, Driven, Capped, NotCoasted, kCount };
 constexpr const char* kSkipName[] = {"not a prop this lane pushes (unkeyed, held, a vehicle's or on one)",
-                                     "the copy is parked by a stream", "no claim was sent (held off, open or refused)",
+                                     "a stream moves the copy", "no claim was sent (held off, open or refused)",
                                      "a row already streams it", "the coast cap is reached", "the coast opened no row"};
 uint32_t g_skips[static_cast<size_t>(Skip::kCount)] = {};
 
@@ -202,8 +201,6 @@ void EachProp(void* ctx, void* obj, int32_t) {
     if (!E::TryGetRootPoseRaw(obj, loc, rot)) return;
     const float near2 = NearestCm2(*c->body, loc);
     if (near2 > kListCm * kListCm) return;
-    // The equipment snapshot carries these bodies' motion, including pushes and settling.
-    if (ue_wrap::laptop::OwnsEquipmentActor(obj)) return;
     Watched w;
     w.ref.Set(obj);
     w.loc = loc;
@@ -379,7 +376,7 @@ void Tick(coop::net::Session& s, bool isHost) {
         }
         // The move is from an anchor, not from the last read: a prop slid at under 3 cm per read (a heavy one a pawn shoves)
         // would otherwise never be a push. The anchor follows a prop that no body is near and is re-set by each move read.
-        const bool moved = Dist2(loc, w.loc) > kMoveCm * kMoveCm || coop::prop_drive_rules::TurnDeg(rot, w.rot) > kTurnDeg;
+        const bool moved = Dist2(loc, w.loc) > kMoveCm * kMoveCm || ue_wrap::engine::RotatorAngleDeg(rot, w.rot) > kTurnDeg;
         const bool fell = moved && Fell(w.loc, loc);
         if (moved || BodyCm2(body, loc) > kTouchCm * kTouchCm) {
             w.loc = loc;

@@ -8,6 +8,7 @@
 #include "world_actor_detail.h"  // co-located private header (src tree, not include/)
 
 #include "coop/creatures/piramid_sync.h"  // the heading, look and wisp-target consumers
+#include "coop/dev/births_drill.h"   // [dev] the births drill: a mirror made
 #include "coop/dev/wa_keep_drill.h"  // [dev] the keep drill: a mirror materialized
 
 #include "coop/element/identity_create.h"  // the single WorldActor mirror create funnel
@@ -21,6 +22,7 @@
 #include "coop/element/world_actor.h"
 #include "coop/net/protocol.h"
 #include "coop/net/session.h"
+#include "coop/props/prop_echo_suppress.h"  // ScopedMirrorSpawn: the guest's birth rule lets it through
 #include "coop/world/ufo_sync.h"  // a UFO copy flies again; one the host ends gives back its event
 #include "coop/creatures/erie_sync.h"  // the host's showing of a carried Erie is inert here
 #include "coop/world/cookier_sync.h"
@@ -124,9 +126,8 @@ void OnWorldActorSpawn(const coop::net::WorldActorSpawnPayload& payload) {
         UE_LOGW("world-actor[client OnSpawn]: loc out of bounds -- dropping (eid=%u)", payload.elementId);
         return;
     }
-    // Trust-boundary allowlist gate: only allowlisted class names materialise (a peer could send
-    // an arbitrary class name, which would otherwise force class-lookup walks of the object
-    // array).
+    // Trust-boundary allowlist gate: only allowlisted class names materialise, since a peer could send
+    // an arbitrary class name.
     if (!D::IsAllowlistedClassNameW(classW)) {
         UE_LOGW("world-actor[client OnSpawn]: class '%ls' not on WA allowlist -- rejecting (eid=%u)",
                 classW.c_str(), payload.elementId);
@@ -207,9 +208,7 @@ void OnWorldActorSpawn(const coop::net::WorldActorSpawnPayload& payload) {
     // identity source instead of hunting for a row that does not exist yet.
     coop::world_actor_sync::MaterializeScope materializeScope(payload.elementId);
 
-    // Bypass our own client interceptor for this spawn, then deferred-begin and finish-spawn the
-    // mirror.
-    D::SetIncomingClass(actorClass);
+    // Deferred-begin and finish-spawn the mirror.
     constexpr uint8_t kAlwaysSpawn = 1;
     void* spawned = nullptr;
     {
@@ -217,7 +216,6 @@ void OnWorldActorSpawn(const coop::net::WorldActorSpawnPayload& payload) {
         if (!begin.valid()) {
             UE_LOGE("world-actor[client OnSpawn]: ParamFrame(BeginDeferred) invalid -- dropping eid=%u",
                     payload.elementId);
-            D::ClearIncomingClass();
             return;
         }
         begin.Set<void*>(L"WorldContextObject", worldCtx);
@@ -225,18 +223,19 @@ void OnWorldActorSpawn(const coop::net::WorldActorSpawnPayload& payload) {
         begin.SetRaw(L"SpawnTransform", &xform, sizeof(xform));
         begin.Set<uint8_t>(L"CollisionHandlingOverride", kAlwaysSpawn);
         begin.Set<void*>(L"Owner", nullptr);
+        // Our own mirror: the guest's birth rule (coop/world/shared_births) lets this spawn through. Around the begin
+        // alone, so what the mirror's begin play bears is still judged.
+        const coop::prop_echo_suppress::ScopedMirrorSpawn mirror;
         if (!Call(sp.gsCdo, begin)) {
             UE_LOGE("world-actor[client OnSpawn]: BeginDeferred call failed for '%ls' eid=%u",
                     classW.c_str(), payload.elementId);
-            D::ClearIncomingClass();
             return;
         }
         spawned = begin.Get<void*>(L"ReturnValue");
     }
     if (!spawned) {
-        UE_LOGE("world-actor[client OnSpawn]: BeginDeferred returned null for '%ls' eid=%u (suppressor "
-                "swallowed it?)", classW.c_str(), payload.elementId);
-        D::ClearIncomingClass();
+        UE_LOGE("world-actor[client OnSpawn]: BeginDeferred returned null for '%ls' eid=%u (the birth rule "
+                "refused it?)", classW.c_str(), payload.elementId);
         return;
     }
     // The actor exists and its mirror row does not: publish it into the open window so a consumer
@@ -249,7 +248,6 @@ void OnWorldActorSpawn(const coop::net::WorldActorSpawnPayload& payload) {
         UE_LOGE("world-actor[client OnSpawn]: '%ls' eid=%u could not be stamped as its spawner stamps it -- dropped",
                 classW.c_str(), payload.elementId);
         if (sp.k2DestroyFn && R::IsLive(spawned)) R::CallFunction(spawned, sp.k2DestroyFn, nullptr);
-        D::ClearIncomingClass();
         return;
     }
     // Seed the birth value before FinishSpawning runs BeginPlay. The coin's BeginPlay reads its
@@ -343,6 +341,7 @@ void OnWorldActorSpawn(const coop::net::WorldActorSpawnPayload& payload) {
                 payload.locX, payload.locY, payload.locZ, xform.SX, xform.SY, xform.SZ);
     }
     coop::dev::wa_keep_drill::NoteMirrorMaterialized(classW.c_str());  // [dev] the keep drill's client verdict point
+    coop::dev::births_drill::NoteMirror(classW.c_str());              // [dev] the births drill's mirrors made
 }
 
 void OnWorldActorDestroy(const coop::net::EntityDestroyPayload& payload) {
@@ -428,8 +427,14 @@ void TickClientWorldActors() {
             UE_LOGI("world-actor-pose: client applying %zu WorldActor pose(s) (first batch)", batch.size()); }
     }
 
-    // Second, advance the interpolation and drive every live mirror, every frame (smooth between
-    // packets). Reused scratch, no per-tick heap allocation; client game thread only.
+    // Second, advance the interpolation and drive every live mirror.
+    StepMirrors();
+}
+
+void StepMirrors() {
+    auto* s = D::Session();
+    if (!s || s->role() == coop::net::Role::Host) return;  // client-only
+    // Smooth between packets. Reused scratch, no heap allocation; game thread only.
     static std::vector<coop::element::WorldActor*> elems;
     WaMirrors().Snapshot(elems);
     for (coop::element::WorldActor* el : elems) {

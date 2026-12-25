@@ -5,14 +5,20 @@
 #include "coop/dev/building_nail_selftest.h"
 #include "coop/dev/join_code_handoff.h"
 #include "coop/interactables/atv_seat_table.h"
+#include "coop/interactables/server_farm.h"
 #include "coop/net/beat_gap.h"
+#include "coop/net/join_wire.h"
 #include "coop/player/nickname_arbiter.h"
+#include "coop/player/skin_registry.h"
+#include "coop/player/skin_shown.h"
+#include "coop/props/active_drive.h"
 #include "coop/props/prop_drive_rules.h"
 #include "coop/props/prop_record_claims.h"
 #include "coop/session/code_join_end.h"
 #include "coop/session/host_code.h"
 #include "coop/session/join_beacon.h"
 #include "coop/session/player_handshake.h"
+#include "coop/session/player_handshake_signature.h"
 #include "coop/session/player_prefs_wire.h"
 #include "coop/text/novelty_ledger.h"
 
@@ -24,13 +30,15 @@ void RunOnce() {
     // several peers with chosen names to stage), the nickname's trims, and the novelty cap's
     // diverse-alphabet peer (its first draft passed by construction above a budget of 32), and the
     // drive's turn measure on a prop lying on its side, and the record lane's keep of a lane's own fields against a
-    // forged, empty or longer record: none of them is staged by a LAN drill.
+    // forged, empty or longer record, and the slide's uneven arrivals and turn past pitch 90, which no drill stages
+    // at will: none of them is staged by a LAN drill.
     static const bool kJoinDrainingOk = coop::join_beacon::RunDrainingSelftest();
     static const bool kNickArbiterOk = coop::nickname_arbiter::RunNicknameArbiterSelftest();
     static const bool kNickSanitizerOk = coop::player_handshake::RunNicknameSanitizerSelftest();
     static const bool kNoveltyOk = coop::text::RunNoveltyLedgerSelftest();
-    static const bool kTurnDegOk = coop::prop_drive_rules::RunTurnDegSelftest();
+    static const bool kTurnOk = coop::prop_drive_rules::RunTurnSelftest();
     static const bool kKeepOk = coop::prop_record_claims::RunKeepSelftest();
+    static const bool kSlideOk = coop::active_drive::RunSlideSelftest();
     // And a client's nail link: a copy waiting on its two ends links only when both have bound, which no live run can force
     // (a live run cannot make a nail arrive ahead of its ends). It drives game-thread state, so it is posted there.
     static const bool kNailLinkOk = coop::dev::building_nail_selftest::RunOnce();
@@ -53,14 +61,29 @@ void RunOnce() {
     static const bool kSeatRowsOk = coop::atv_seat_table::RunRowsSelftest();
     // And the bound on the lobby heartbeat's asked beats, from given times: a drill would need a clock to see it.
     static const bool kBeatGapOk = coop::net::RunBeatGapSelftest();
+    // And the shipped skins' numbers, which peers of other versions read: each pinned to its name.
+    static const bool kShippedSkinsOk = coop::skins::RunSelftest();
+    // What is shown for each record and verdict, and the bound on the pak names asked for one player.
+    static const bool kShownSkinOk = coop::skin_shown::RunSelftest();
+    (void)kShippedSkinsOk;
+    // And the signature ahead of a client's Join: it rides the Join's lane, and the hold the host keeps it in refuses a
+    // second one and gives another connection nothing. No honest run sends two, or one for a connection that has gone.
+    static const bool kJoinLaneOk = coop::net::RunJoinLaneSelftest();
+    static const bool kSignatureHoldOk = coop::player_handshake::RunSignatureHoldSelftest();
+    (void)kJoinLaneOk;
+    (void)kSignatureHoldOk;
     (void)kBeatGapOk;
+    // And the signal servers' names across peers: a box with no key, or two of one key, is named in no message.
+    static const bool kServerFarmOk = coop::server_farm::RunSelftest();
+    (void)kServerFarmOk;
     (void)kSeatRowsOk;
     (void)kJoinDrainingOk;
     (void)kNickArbiterOk;
     (void)kNickSanitizerOk;
     (void)kNoveltyOk;
-    (void)kTurnDegOk;
+    (void)kTurnOk;
     (void)kKeepOk;
+    (void)kSlideOk;
     (void)kNailLinkOk;
     (void)kPrefsWireOk;
     (void)kBuildersOk;

@@ -17,6 +17,7 @@
 #include "coop/player/remote_player.h"
 #include "coop/player/roster_ledger.h"
 #include "coop/player/skin_registry.h"
+#include "coop/player/skin_shown.h"
 #include "coop/session/rig_verdict.h"
 #include "coop/session/teleport_client.h"
 #include "harness/screenshot.h"
@@ -73,7 +74,7 @@ Step        g_step = Step::Wait;
 uint64_t    g_stepMs = 0, g_lastHitMs = 0;
 int         g_ticks = 0;
 Slots       g_base, g_red;  // the slots before a hit, and on the first red tick
-std::string g_skin;         // the guest's own skin, put back on every ending
+coop::net::SkinRecord g_record;  // the guest's own skin record, put back on every ending
 bool        g_skinSaved = false, g_clockSaved = false;
 int         g_hour = 0, g_minute = 0, g_day = 0;
 ue_wrap::CachedObjRef g_wide;  // the picture that is not square
@@ -85,9 +86,12 @@ void Go(Step next) {
     g_ticks = 0;
 }
 
+// The name a skin record says its player wears.
+std::string Worn(const coop::net::SkinRecord& record) { return coop::net::WornName(record, &coop::skins::BackupName); }
+
 // The guest's skin in the roster row, which the converge re-applies every 2 s, and on the puppet now.
 bool PutOn(coop::RemotePlayer& puppet, const std::string& skin) {
-    coop::roster_ledger::SetSkin(kGuest, skin);
+    coop::roster_ledger::SetRecord(kGuest, coop::skins::RecordOf(skin, {}));
     puppet.ApplySkin(skin);
     return puppet.AppliedSkin() == skin;
 }
@@ -104,11 +108,12 @@ void Finish(RV::Outcome outcome, const char* fmt, ...) {
     std::vsnprintf(why, sizeof(why), fmt, args);
     va_end(args);
     if (g_skinSaved) {
-        coop::roster_ledger::SetSkin(kGuest, g_skin);
+        coop::roster_ledger::SetRecord(kGuest, g_record);
         coop::RemotePlayer& puppet = coop::puppet_drive::Puppet(kGuest);
         // Off the body that shows the drill's own picture first: a skin already worn is not put on again.
         if (puppet.valid() && g_wide.Get()) puppet.ApplySkin(coop::skins::kNativeSkinName);
-        if (puppet.valid()) puppet.ApplySkin(g_skin.empty() ? std::string(coop::skins::kNativeSkinName) : g_skin);
+        const std::string own = Worn(g_record);
+        if (puppet.valid()) puppet.ApplySkin(own.empty() ? std::string(coop::skins::kNativeSkinName) : own);
     }
     if (g_clockSaved) SC::SetClock(g_day, g_hour, g_minute);
     DropWide();
@@ -253,9 +258,10 @@ void Run(const coop::net::Session& session, coop::RemotePlayer& puppet) {
             return Within(kBootBoundMs, "the guest's puppet");
         const coop::roster_ledger::Row& row = coop::roster_ledger::Get(kGuest);
         FVector at{};
-        if (!row.occupied() || !puppet.TryGetStreamedLocation(at) || (!row.skin.empty() && puppet.AppliedSkin() != row.skin))
+        const std::string& shown = coop::skin_shown::Of(kGuest).shown;
+        if (!row.occupied() || !puppet.TryGetStreamedLocation(at) || (!shown.empty() && puppet.AppliedSkin() != shown))
             return Within(kBootBoundMs, "the puppet's first pose and its skin");
-        g_skin = row.skin;
+        g_record = row.record;
         g_skinSaved = true;
         E::SetHurtTintLeavesPicture(CF::ResolveEnum(CR::rows::hurt_tint_drill) == "red");
         return Go(Step::Stage);

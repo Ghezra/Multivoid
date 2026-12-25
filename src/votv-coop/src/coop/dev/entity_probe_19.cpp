@@ -133,7 +133,7 @@ void KfixStep(bool host, uint64_t t) {
     if (host && s_step == 1 && t >= 45000u) {
         s_step = 2;
         std::vector<void*> boxes;
-        ue_wrap::serverbox::ReadServers(boxes);
+        ue_wrap::serverbox::ReadServerList(boxes);
         int broke = 0;
         for (size_t i = 0; i < boxes.size() && broke < 2; ++i)
             if (boxes[i] && !ue_wrap::serverbox::ReadIsBroken(boxes[i]) && ue_wrap::serverbox::CallBreakServer(boxes[i])) ++broke;
@@ -207,7 +207,7 @@ void KfixStep(bool host, uint64_t t) {
     if (t < 42000u || t > 225000u || t < s_report) return;
     s_report = t + 3000u;
     std::vector<void*> boxes;
-    ue_wrap::serverbox::ReadServers(boxes);
+    ue_wrap::serverbox::ReadServerList(boxes);
     int broken = 0;
     for (void* b : boxes)
         if (b && ue_wrap::serverbox::ReadIsBroken(b)) ++broken;
@@ -228,8 +228,8 @@ void KfixStep(bool host, uint64_t t) {
 // (mainGamemode spawnBlackFog). Every peer each 10 s from 50 s to 105 s: its own fog made whole once, and its spawnGhost,
 // which makes an eye while the fog holds. HOST 110 s: the hold spent, so the fog destroys its eyes and fades out, and a
 // client's copy follows. Every peer, each 3 s from 50 s (`[FOGEYES]`): its black fogs, its eyes (eyer_C) with the first four's
-// places, and how many are a fog's own (`fog` set; a shown mirror has none). Fixed: each peer holds its own fog's eyes and
-// no other's. Red (fog_eyes_host_only): a client holds none of its own and the host's as mirrors.
+// places, and how many are a fog's own (`fog` set; a shown mirror has none). A client's fog
+// makes none of its own (coop/world/weather_fog): it holds the host's, as mirrors.
 float ProbeGetFloat(void* o, const wchar_t* n);   // entity_probe_18.cpp
 bool FogEyesMode() {
     return ArmIs("fogeyes");

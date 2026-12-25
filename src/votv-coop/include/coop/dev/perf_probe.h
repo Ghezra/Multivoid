@@ -28,7 +28,7 @@ enum class Bucket {
     Interactable,   // interactable_sync::Tick (door/light/container poll)
     WeatherConnect, // weather_sync::TickConnect
     ItemConnect,    // item_activate::TickConnect
-    TrashWatch,     // host_spawn_watcher::TickWatchedProps (ambient-prop despawn) + kerfur/stick drains etc.
+    TrashWatch,     // host_spawn_watcher::DrainPendingSpawns + the throw, kerfur, stick drains etc.
     Balance,        // balance_sync::Tick
     SnapshotDrain,  // prop_snapshot::DrainChunk
     RemoteProp,     // remote_prop::Tick
@@ -40,6 +40,7 @@ enum class Bucket {
     PingDraw,       // ping_marks::Tick while a mark lives (harness post)
     Roster,         // roster::Refresh (harness post)
     ObjectLabels,   // ui::object_labels::Tick on a new snapshot (harness post)
+    FrameStep,      // the whole work of a frame between two ticks (harness/pump)
     Count
 };
 

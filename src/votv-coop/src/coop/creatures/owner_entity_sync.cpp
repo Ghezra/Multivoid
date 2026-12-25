@@ -1,14 +1,12 @@
 // coop/creatures/owner_entity_sync.cpp -- see the header for the tier design.
-// Shapes reused: host_spawn_watcher (BeginDeferred POST + param-transform
-// read), roach_sync (lazy resolve + keepalive), npc_mirror (mirror park via
-// puppet::DisableCharacterTicks), prop_echo_suppress::ScopedMirrorSpawn (the
-// receiver's own spawn call must not re-trigger the owner observer).
+// Shapes reused: host_spawn_watcher (the post hook on FinishSpawningActor),
+// roach_sync (lazy resolve + keepalive), npc_mirror (the copy's mark,
+// npc_mirror_brain, and its tick park), prop_echo_suppress::ScopedMirrorSpawn
+// (the receiver's own spawn call must not be recorded by the owner's catch).
 
 #include "coop/creatures/owner_entity_sync.h"
 
-#include "coop/config/config.h"
-#include "coop/config/config_registry.h"
-
+#include "coop/creatures/npc_mirror_brain.h"  // PrepareBirth / UnmarkMirror: a copy's graph decides nothing
 #include "coop/net/protocol.h"
 #include "coop/net/session.h"
 #include "coop/player/players_registry.h"    // kMaxPeers
@@ -18,6 +16,7 @@
 #include "coop/element/class_load_wait.h"
 #include "ue_wrap/core/class_resolve.h"
 #include "ue_wrap/engine/engine.h"
+#include "ue_wrap/engine/engine_component.h"          // SetComponentTickEnabled (a copy's radiation)
 #include "ue_wrap/core/fname_utils.h"
 #include "ue_wrap/core/game_thread.h"
 #include "ue_wrap/core/log.h"
@@ -27,6 +26,7 @@
 #include "ue_wrap/core/script_gate.h"
 #include "ue_wrap/core/sdk_profile.h"
 #include "ue_wrap/core/types.h"
+#include "ue_wrap/core/ufunction_hook.h"             // the FinishSpawningActor hook, the owner's catch
 #include "ue_wrap/facts/function_row.h"
 
 #include <atomic>
@@ -46,12 +46,7 @@ namespace P  = ue_wrap::profile;
 
 UE_FACT_FN(kRowBeginDeferredSpawn, "owner_entity_sync", L"GameplayStatics", L"BeginDeferredActorSpawnFromClass",
            Declared);
-// An eye's own begin play: a Blueprint's spawn (the black fog's spawnGhost, ticker_eyers' roll) calls the spawn native from
-// its bytecode, which the native observer above does not see, so an eye is also owned at its begin play, which the script
-// gate sees on every route (Ghezra/Multivoid issue 80: the host's fog eyes reached no client).
-UE_FACT_FN(kRowEyerBeginPlay, "owner_entity_sync", L"eyer_C", L"ReceiveBeginPlay", Declared);
-constexpr int kTagEyerBeginPlay = 0x4F454231;   // 'OEB1'
-bool g_beginPlayWatch = false;
+UE_FACT_FN(kRowFinishSpawningActor, "owner_entity_sync", L"GameplayStatics", L"FinishSpawningActor", Declared);
 
 std::atomic<coop::net::Session*> g_session{nullptr};
 
@@ -63,14 +58,14 @@ bool OwnerSide(const coop::net::Session* s) {
 // ---- the member-class table (classId = index). Extend here for the next
 // stalker-entity member; every row is per-peer-owned + cross-peer mirrored.
 constexpr const wchar_t* kOwnerEntityClasses[] = {
-    L"eyer_C",   // classId 0: the night "Eyes" stalker (ticker_eyers)
+    P::name::NpcClass_Eyer,   // classId 0: the night "Eyes" stalker (ticker_eyers)
 };
 constexpr size_t kOwnerEntityClassCount =
     sizeof(kOwnerEntityClasses) / sizeof(kOwnerEntityClasses[0]);
 
-// Each row's class is judged by its name, which lives for the process, so the observer can arm before
-// the class loads and no class pointer is held. Resolved by Install before the observer arms, read by
-// the POST observer, both on the game thread. The receiver looks the class up where it spawns.
+// Each row's class is judged by its name, which lives for the process, so the catch can be hooked before
+// the class loads and no class pointer is held. Resolved by Install before it hooks the catch, read by
+// the catch, both on the game thread. The receiver looks the class up where it spawns.
 R::FName g_classNames[kOwnerEntityClassCount] = {};
 
 int ClassIdOf(void* cls) {
@@ -82,13 +77,13 @@ int ClassIdOf(void* cls) {
     return -1;
 }
 
-// ---- BeginDeferred seam (own resolve; host_spawn_watcher pattern) ----
-ue_wrap::facts::Resolved g_beginDeferredFn;
-int32_t g_classParamOff   = -1;
-int32_t g_returnParamOff  = -1;
-int32_t g_xformParamOff   = -1;
-bool    g_observerArmed   = false;   // also the permanent give-up latch
-void*   g_k2DestroyFn     = nullptr; // AActor::K2_DestroyActor (mirror teardown)
+// ---- The engine's functions and the catch's latches ----
+ue_wrap::facts::Resolved g_beginDeferredFn;  // the copy's own begin
+ue_wrap::facts::Resolved g_finishSpawnFn;    // the copy's own finish, and the function the owner's catch is hooked on
+void* g_k2DestroyFn = nullptr;               // AActor::K2_DestroyActor (mirror teardown)
+bool  g_installDone = false;                 // also the permanent give-up latch
+bool  g_catchHooked = false;
+bool  g_catchArmed  = false;
 
 constexpr long long kTickPeriodMs      = 250;    // 4 Hz driver
 constexpr long long kKeepaliveMs       = 10000;  // Spawn re-announce (late-join delivery)
@@ -111,12 +106,14 @@ struct Owned {
 };
 std::vector<Owned> g_owned;
 uint16_t g_nextSeq = 1;
-constexpr size_t kMaxOwned = 8;   // eyers are rare singletons; runaway backstop
+// A black fog bears an eye every 40 s for the 180 s it stands full, so four or five. A backstop.
+constexpr size_t kMaxOwned = 16;
 
 // ---- RECEIVER side: mirrors of other peers' entities ----
 struct Mirror {
     void*   actor;
     int32_t idx;
+    int32_t serial;  // the slot's serial when the copy was marked, for the mark's removal
 };
 std::unordered_map<uint32_t, Mirror> g_mirrors;  // key = (slot << 16) | seq
 
@@ -127,35 +124,59 @@ uint32_t Key(int slot, uint16_t seq) {
 // Inverse of Key's slot half -- used by the W5 receive-side per-sender mirror cap.
 int SlotOfKey(uint32_t key) { return static_cast<int>(key >> 16); }
 
-float YawOfQuat(float qx, float qy, float qz, float qw) {
-    constexpr float kRadToDeg = 57.29577951308232f;
-    return std::atan2(2.f * (qw * qz + qx * qy), 1.f - 2.f * (qy * qy + qz * qz)) * kRadToDeg;
+// The copy's end: destroyed while its mark stands, so its ReceiveDestroyed is refused, then unmarked. Game thread.
+void DestroyMirrorActor(void* actor, int32_t idx, int32_t serial) {
+    if (actor && g_k2DestroyFn && R::IsLiveByIndex(actor, idx)) R::CallFunction(actor, g_k2DestroyFn, nullptr);
+    coop::npc_mirror_brain::UnmarkMirror(idx, serial);
 }
 
-void DestroyMirrorActor(void* actor, int32_t idx) {
-    if (!actor || !R::IsLiveByIndex(actor, idx)) return;
-    if (!g_k2DestroyFn) return;
-    R::CallFunction(actor, g_k2DestroyFn, nullptr);
+// A copy's radiation is a component with a tick of its own, which the actor's park leaves running: near it, it
+// irradiates this machine's player and lowers the saved max health. The eye is its owner's threat and is only seen
+// here. False when the component does not read or its tick was not stopped.
+R::InstanceOffset g_radiationOff{L"comp_radiation"};
+
+// A class whose copy's radiation once could not be stopped: the owner's keepalive would bear and end a copy every 10 s.
+bool g_uncopyable[kOwnerEntityClassCount] = {};
+
+bool StopRadiation(void* actor) {
+    const int32_t off = g_radiationOff.Of(actor);
+    if (off < 0) return false;
+    void* const comp = *reinterpret_cast<void* const*>(static_cast<const uint8_t*>(actor) + off);
+    return comp && R::IsLive(comp) && E::SetComponentTickEnabled(comp, false);
 }
 
-// A member-class actor this peer spawned: owned, and announced to every peer. Once per actor: the native observer and the
-// begin-play watch may both see one spawn.
-void Own(coop::net::Session* s, void* actor, int classId, float x, float y, float z, float yaw) {
-    for (const Owned& o : g_owned)
-        if (o.actor == actor) return;
+// The owner's catch, after every native finish of a spawn: a member-class actor born on this machine, whatever
+// code bore it (its ticker, an event, a dev spawn). Every spawn finishes through this native, so the tests run cheapest
+// first, with no string, allocation or walk before the class. Our own copies finish inside the mirror scope. Game
+// thread.
+void OnSpawnFinished(void* /*context*/, void* /*source*/, void* spawned) {
+    if (!spawned) return;  // a refused birth finishes with null
+    auto* s = g_session.load(std::memory_order_acquire);
+    if (!OwnerSide(s)) return;
+    if (coop::prop_echo_suppress::InMirrorSpawnScope()) return;  // our own mirror spawn
+    const int classId = ClassIdOf(R::ClassOf(spawned));           // two integer compares a row
+    if (classId < 0 || !R::IsLive(spawned)) return;
     if (g_owned.size() >= kMaxOwned) {
         UE_LOGW("owner_entity: owned cap %zu hit -- NOT broadcasting this '%ls' spawn",
                 kMaxOwned, kOwnerEntityClasses[classId]);
         return;
     }
+    ue_wrap::FVector loc{};  // a finished actor stands at its place
+    if (!E::TryGetActorLocation(spawned, loc)) {
+        UE_LOGW("owner_entity: the place of a new '%ls' did not read -- NOT broadcasting it",
+                kOwnerEntityClasses[classId]);
+        return;
+    }
+    ue_wrap::FRotator rot{};  // unread: zero, until a later tick reads it
+    E::TryGetActorRotation(spawned, rot);
     Owned o{};
     o.seq = g_nextSeq++;
     if (g_nextSeq == 0) g_nextSeq = 1;
     o.classId = static_cast<uint8_t>(classId);
-    o.actor = actor;
-    o.idx = R::InternalIndexOf(actor);
-    o.x = x; o.y = y; o.z = z;
-    o.yaw = yaw;
+    o.actor = spawned;
+    o.idx = R::InternalIndexOf(spawned);
+    o.x = loc.X; o.y = loc.Y; o.z = loc.Z;
+    o.yaw = rot.Yaw;
     o.lastAnnounceMs = NowMs();
     g_owned.push_back(o);
 
@@ -175,61 +196,6 @@ void Own(coop::net::Session* s, void* actor, int classId, float x, float y, floa
     }
 }
 
-// The OWNER observer: a member-class actor spawned LOCALLY (native ticker
-// roll or the F1 dev test). Mirror spawns are excluded by the mirror scope.
-// GT-only (actor spawning is GT); engine calls are safe here.
-void OnSpawnPost(void* /*self*/, void* /*function*/, void* params) {
-    if (!GT::IsGameThread()) return;
-    if (!params || g_classParamOff < 0 || g_returnParamOff < 0 || g_xformParamOff < 0) return;
-    auto* s = g_session.load(std::memory_order_acquire);
-    if (!OwnerSide(s)) return;
-    if (coop::prop_echo_suppress::InMirrorSpawnScope()) return;  // our own mirror spawn
-
-    void* actorClass = *reinterpret_cast<void**>(
-        reinterpret_cast<uint8_t*>(params) + g_classParamOff);
-    const int classId = ClassIdOf(actorClass);   // two integer compares a row
-    if (classId < 0) return;
-    void* actor = *reinterpret_cast<void**>(
-        reinterpret_cast<uint8_t*>(params) + g_returnParamOff);
-    if (!actor || !R::IsLive(actor)) return;
-    // The actor is NOT positioned at Begin POST -- read the SpawnTransform
-    // param -- ue_wrap::FTransform IS the engine's layout, so the cast is exact.
-    const auto* xt = reinterpret_cast<const ue_wrap::FTransform*>(
-        reinterpret_cast<const uint8_t*>(params) + g_xformParamOff);
-    Own(s, actor, classId, xt->TX, xt->TY, xt->TZ, YawOfQuat(xt->RotX, xt->RotY, xt->RotZ, xt->RotW));
-}
-
-// Whether the eye is a black fog's (its `fog`, written before its begin play by the fog's spawnGhost): each player's fog makes
-// its own eyes for that player, seen there alone, so a fog's eye is not owned on the lane. The red arm (fog_eyes_host_only)
-// owns it, as before: the host's alone, since a client's fog is refused its eyes there.
-bool LocalFogEye(void* eye) {
-    static const bool hostOnly = coop::config::ResolveFlag(coop::config_registry::rows::fog_eyes_host_only);
-    int32_t off = -1;
-    uint8_t mask = 0;
-    return !hostOnly && R::FindBoolProperty(R::ClassOf(eye), L"fog", off, mask) &&
-           (static_cast<const uint8_t*>(eye)[off] & mask) != 0;
-}
-
-// The eye's begin play, POST: it stands at its spawn transform now. A mirror's runs inside its spawn's mirror scope.
-void OnEyerBeginPlayPost(const ue_wrap::script_gate::Call& c) {
-    if (!c.object || !GT::IsGameThread() || coop::prop_echo_suppress::InMirrorSpawnScope()) return;
-    auto* s = g_session.load(std::memory_order_acquire);
-    if (!OwnerSide(s)) return;
-    if (LocalFogEye(c.object)) {
-        static uint32_t s_local = 0;
-        if (++s_local <= 3 || (s_local % 50) == 0)
-            UE_LOGI("owner_entity: a black fog's eye stays this player's own, not announced (#%u)", s_local);
-        return;
-    }
-    for (const auto& m : g_mirrors)
-        if (m.second.actor == c.object) return;
-    ue_wrap::FVector at{};
-    ue_wrap::FRotator rot{};
-    if (!E::TryGetActorLocation(c.object, at)) return;
-    E::TryGetActorRotation(c.object, rot);
-    Own(s, c.object, 0, at.X, at.Y, at.Z, rot.Yaw);
-}
-
 void AnnounceOwned(coop::net::Session* s, Owned& o, long long now) {
     coop::net::OwnerEntitySpawnPayload p{};
     p.seq = o.seq; p.classId = o.classId;
@@ -242,24 +208,21 @@ void AnnounceOwned(coop::net::Session* s, Owned& o, long long now) {
 
 void Install(coop::net::Session* session) {
     g_session.store(session, std::memory_order_release);
-    if (g_observerArmed) return;
+    // A session's end disarms the catch, and the next session's first call here arms it again.
+    if (g_catchHooked && !g_catchArmed)
+        g_catchArmed = ue_wrap::ufunction_hook::SetArmed(g_finishSpawnFn.Fn(), &OnSpawnFinished, true);
+    if (g_installDone) return;
 
-    // Native classes, in the index from boot: the observer arms on the first call.
-    if (!g_beginDeferredFn) {
+    // Native classes, in the index from boot: the catch is hooked on the first call.
+    if (!g_beginDeferredFn || !g_finishSpawnFn) {
         void* gsCls = ue_wrap::object_index::ClassByName(P::name::GameplayStaticsClass);
         if (!gsCls) return;
         g_beginDeferredFn = ue_wrap::facts::ResolveOn(kRowBeginDeferredSpawn, gsCls);
-        if (!g_beginDeferredFn) {
-            UE_LOGW("owner_entity: BeginDeferred not found -- lane disabled for process lifetime");
-            g_observerArmed = true;  // give up
-            return;
-        }
-        g_classParamOff  = R::FindParamOffset(g_beginDeferredFn.Fn(), L"ActorClass");
-        g_returnParamOff = R::FindParamOffset(g_beginDeferredFn.Fn(), L"ReturnValue");
-        g_xformParamOff  = R::FindParamOffset(g_beginDeferredFn.Fn(), L"SpawnTransform");
-        if (g_classParamOff < 0 || g_returnParamOff < 0 || g_xformParamOff < 0) {
-            UE_LOGW("owner_entity: BeginDeferred param offsets missing -- lane disabled");
-            g_observerArmed = true;
+        g_finishSpawnFn = ue_wrap::facts::ResolveOn(kRowFinishSpawningActor, gsCls);
+        if (!g_beginDeferredFn || !g_finishSpawnFn) {
+            UE_LOGW("owner_entity: BeginDeferred or FinishSpawningActor not found -- lane disabled for process "
+                    "lifetime");
+            g_installDone = true;  // give up
             return;
         }
     }
@@ -269,7 +232,7 @@ void Install(coop::net::Session* session) {
         g_k2DestroyFn = R::FindFunction(actorCls, L"K2_DestroyActor");
         if (!g_k2DestroyFn) {
             UE_LOGW("owner_entity: Actor has no K2_DestroyActor -- lane disabled");
-            g_observerArmed = true;
+            g_installDone = true;
             return;
         }
     }
@@ -277,21 +240,17 @@ void Install(coop::net::Session* session) {
         g_classNames[i] = ue_wrap::fname_utils::StringToFName(kOwnerEntityClasses[i]);
         if (g_classNames[i].ComparisonIndex == 0) {
             UE_LOGW("owner_entity: the name '%ls' did not convert -- lane disabled", kOwnerEntityClasses[i]);
-            g_observerArmed = true;
+            g_installDone = true;
             return;
         }
     }
 
-    if (!g_beginPlayWatch) {
-        g_beginPlayWatch = ue_wrap::script_gate::WatchName(kRowEyerBeginPlay, kTagEyerBeginPlay, nullptr, &OnEyerBeginPlayPost);
-        if (!g_beginPlayWatch) UE_LOGW("owner_entity: the eye's begin play is not watched -- a Blueprint-spawned eye stays its peer's alone");
-    }
-    if (!GT::RegisterPostObserver(g_beginDeferredFn, &OnSpawnPost)) {
-        UE_LOGE("owner_entity: RegisterPostObserver FAILED (table full?) -- lane disabled");
-        g_observerArmed = true;
+    if (!ue_wrap::ufunction_hook::InstallPostHook(g_finishSpawnFn, &OnSpawnFinished)) {
+        UE_LOGE("owner_entity: the hook on FinishSpawningActor was refused (table full?) -- lane disabled");
+        g_installDone = true;
         return;
     }
-    g_observerArmed = true;
+    g_installDone = g_catchHooked = g_catchArmed = true;
     UE_LOGI("owner_entity: armed (%zu member class(es); eyer_C classId=0) -- per-peer owned, "
             "cross-peer mirrored", kOwnerEntityClassCount);
 }
@@ -354,8 +313,9 @@ void Tick() {
 
     // RECEIVER: prune mirrors whose actor the engine reclaimed (world change).
     for (auto it = g_mirrors.begin(); it != g_mirrors.end();) {
-        if (!R::IsLiveByIndex(it->second.actor, it->second.idx)) it = g_mirrors.erase(it);
-        else ++it;
+        if (R::IsLiveByIndex(it->second.actor, it->second.idx)) { ++it; continue; }
+        coop::npc_mirror_brain::UnmarkMirror(it->second.idx, it->second.serial);
+        it = g_mirrors.erase(it);
     }
 }
 
@@ -378,10 +338,10 @@ void OnSpawnMsg(const coop::net::OwnerEntitySpawnPayload& p, int senderPeerSlot)
     if (it != g_mirrors.end()) {
         // Keepalive re-announce of a known entity: refresh the pose.
         if (R::IsLiveByIndex(it->second.actor, it->second.idx)) {
-            E::SetActorLocation(it->second.actor, {p.x, p.y, p.z});
-            E::SetActorRotation(it->second.actor, {0.f, p.yaw, 0.f});
+            E::SetActorLocationAndRotation(it->second.actor, {p.x, p.y, p.z}, {0.f, p.yaw, 0.f});
             return;
         }
+        coop::npc_mirror_brain::UnmarkMirror(it->second.idx, it->second.serial);
         g_mirrors.erase(it);   // dead mirror (engine reclaim) -- respawn below
     }
     // SECURITY: kMaxOwned bounds the SEND side (g_owned above) --
@@ -402,6 +362,7 @@ void OnSpawnMsg(const coop::net::OwnerEntitySpawnPayload& p, int senderPeerSlot)
     }
     // The class comes from this peer's own id table, not from a wire name: the table is the bound. A class this
     // peer has not loaded loads inside the per-tick budget; past it the spawn is parked and runs next tick.
+    if (g_uncopyable[p.classId]) return;
     const auto resolved = ue_wrap::class_resolve::ResolveClass(kOwnerEntityClasses[p.classId],
                                                               ue_wrap::class_resolve::AnyFamily(),
                                                               ue_wrap::class_resolve::Load::Budgeted);
@@ -413,16 +374,11 @@ void OnSpawnMsg(const coop::net::OwnerEntitySpawnPayload& p, int senderPeerSlot)
     }
     void* cls = resolved.cls;
     if (!cls) return;  // absent here: said once by the resolver, and the sender's keepalive re-delivery is refused alike
-    // Resolve-once statics (GT-only path): the GameplayStatics CDO + Finish fn.
+    // Resolve-once static (GT-only path): the GameplayStatics CDO.
     static void* s_gsCdo = R::FindClassDefaultObject(P::name::GameplayStaticsClass);
-    static void* s_finishFn = [] {
-        void* gsCls = ue_wrap::object_index::ClassByName(P::name::GameplayStaticsClass);
-        return gsCls ? R::FindFunction(gsCls, P::name::FinishSpawningActorFn) : nullptr;
-    }();
     void* gsCdo = s_gsCdo;
-    void* finishFn = s_finishFn;
     void* worldCtx = E::GetWorldContext();
-    if (!gsCdo || !worldCtx || !g_beginDeferredFn || !finishFn) return;
+    if (!gsCdo || !worldCtx || !g_beginDeferredFn || !g_finishSpawnFn) return;
 
     ue_wrap::FTransform xform{};
     E::RotatorToQuat(0.f, p.yaw, 0.f, xform.RotX, xform.RotY, xform.RotZ, xform.RotW);
@@ -430,9 +386,11 @@ void OnSpawnMsg(const coop::net::OwnerEntitySpawnPayload& p, int senderPeerSlot)
     xform.SX = xform.SY = xform.SZ = 1.f;
     constexpr uint8_t kAlwaysSpawn = 1;
     void* spawned = nullptr;
+    int32_t idx = -1;
+    int32_t serial = 0;
     {
-        // The scope excludes this spawn from BOTH owner observers (ours and
-        // the ambient broadcaster) -- the receiver's spawn is never re-announced.
+        // The scope keeps this spawn out of every spawn catch that asks, ours among
+        // them: the receiver's own spawn is never recorded or announced.
         coop::prop_echo_suppress::ScopedMirrorSpawn scope;
         ue_wrap::ParamFrame begin(g_beginDeferredFn.Fn());
         if (!begin.valid()) return;
@@ -452,19 +410,33 @@ void OnSpawnMsg(const coop::net::OwnerEntitySpawnPayload& p, int senderPeerSlot)
         // standing at the wire transform must not be overlap-killed by the
         // killsphere during that one frame.
         E::SetActorEnableCollision(spawned, false);
-        ue_wrap::ParamFrame finish(finishFn);
-        if (!finish.valid()) return;
+        // Marked before the Finish too: BeginPlay runs inside it, and the graph watches refuse by the mark.
+        coop::npc_mirror_brain::PrepareBirth(spawned);
+        idx = R::InternalIndexOf(spawned);
+        serial = R::SlotSerial(idx);
+        ue_wrap::ParamFrame finish(g_finishSpawnFn.Fn());
+        if (!finish.valid()) {
+            DestroyMirrorActor(spawned, idx, serial);
+            return;
+        }
         finish.Set<void*>(L"Actor", spawned);
         finish.SetRaw(L"SpawnTransform", &xform, sizeof(xform));
         if (!ue_wrap::Call(gsCdo, finish)) {
-            DestroyMirrorActor(spawned, R::InternalIndexOf(spawned));
+            DestroyMirrorActor(spawned, idx, serial);
             return;
         }
     }
-    // PARK the mirror: no AI (actor + CMC ticks off -> no isLooking/anger/dash
-    // loop). Collision was already dropped pre-Finish (F-4).
+    // PARK the copy: the actor's and its movement's ticks off (collision went off before the Finish). Its timers are
+    // not ticks; the mark above is what keeps the bodies they enter from deciding anything.
     ue_wrap::puppet::DisableCharacterTicks(spawned);
-    g_mirrors[key] = Mirror{spawned, R::InternalIndexOf(spawned)};
+    if (!StopRadiation(spawned)) {
+        g_uncopyable[p.classId] = true;
+        UE_LOGE("owner_entity: the radiation of a '%ls' copy could not be stopped -- it is destroyed, and no other copy "
+                "of the class is made", kOwnerEntityClasses[p.classId]);
+        DestroyMirrorActor(spawned, idx, serial);
+        return;
+    }
+    g_mirrors[key] = Mirror{spawned, idx, serial};
     UE_LOGI("owner_entity: mirror '%ls' materialized for slot=%d seq=%u at (%.0f,%.0f,%.0f) "
             "(brain-parked, collision-off)",
             kOwnerEntityClasses[p.classId], senderPeerSlot, p.seq, p.x, p.y, p.z);
@@ -475,9 +447,12 @@ void OnPoseMsg(const coop::net::OwnerEntityPosePayload& p, int senderPeerSlot) {
     if (!FiniteVec(p.x, p.y, p.z, p.yaw)) return;  // wire NaN/Inf guard
     auto it = g_mirrors.find(Key(senderPeerSlot, p.seq));
     if (it == g_mirrors.end()) return;  // unknown: the keepalive Spawn re-delivers
-    if (!R::IsLiveByIndex(it->second.actor, it->second.idx)) { g_mirrors.erase(it); return; }
-    E::SetActorLocation(it->second.actor, {p.x, p.y, p.z});
-    E::SetActorRotation(it->second.actor, {0.f, p.yaw, 0.f});
+    if (!R::IsLiveByIndex(it->second.actor, it->second.idx)) {
+        coop::npc_mirror_brain::UnmarkMirror(it->second.idx, it->second.serial);
+        g_mirrors.erase(it);
+        return;
+    }
+    E::SetActorLocationAndRotation(it->second.actor, {p.x, p.y, p.z}, {0.f, p.yaw, 0.f});
 }
 
 void OnDestroyMsg(const coop::net::OwnerEntityDestroyPayload& p, int senderPeerSlot) {
@@ -500,7 +475,7 @@ void OnDestroyMsg(const coop::net::OwnerEntityDestroyPayload& p, int senderPeerS
     }
     auto it = g_mirrors.find(Key(slot, p.seq));
     if (it == g_mirrors.end()) return;
-    DestroyMirrorActor(it->second.actor, it->second.idx);
+    DestroyMirrorActor(it->second.actor, it->second.idx, it->second.serial);
     g_mirrors.erase(it);
     UE_LOGI("owner_entity: mirror slot=%d seq=%u destroyed (owner announced death)",
             slot, p.seq);
@@ -512,7 +487,7 @@ void OnPeerLeftSlot(int slot) {
     int destroyed = 0;
     for (auto it = g_mirrors.begin(); it != g_mirrors.end();) {
         if (static_cast<int>(it->first >> 16) == slot) {
-            DestroyMirrorActor(it->second.actor, it->second.idx);
+            DestroyMirrorActor(it->second.actor, it->second.idx, it->second.serial);
             it = g_mirrors.erase(it);
             ++destroyed;
         } else {
@@ -542,12 +517,16 @@ void OnDisconnect(coop::subsystems::DisconnectEdge edge) {
     // Mirrors are OUR spawned actors -- they must not linger into SP. The
     // fanout runs on the game thread (net_pump teardown).
     if (GT::IsGameThread()) {
-        for (auto& kv : g_mirrors) DestroyMirrorActor(kv.second.actor, kv.second.idx);
+        for (auto& kv : g_mirrors) DestroyMirrorActor(kv.second.actor, kv.second.idx, kv.second.serial);
     }
     g_mirrors.clear();
     if (edge == coop::subsystems::DisconnectEdge::LastPeerLeft) return;  // the host's own entities stay recorded
     g_owned.clear();
     g_session.store(nullptr, std::memory_order_release);
+    if (g_catchArmed) {
+        ue_wrap::ufunction_hook::SetArmed(g_finishSpawnFn.Fn(), &OnSpawnFinished, false);
+        g_catchArmed = false;
+    }
 }
 
 namespace dev {
@@ -556,9 +535,15 @@ uint16_t OwnedSeq(const void* actor) {
         if (actor && o.actor == actor) return o.seq;
     return 0;
 }
-bool MirrorLive(int ownerSlot, uint16_t seq) {
+void* MirrorActor(int ownerSlot, uint16_t seq) {
     const auto it = g_mirrors.find(Key(ownerSlot, seq));
-    return it != g_mirrors.end() && R::IsLiveByIndex(it->second.actor, it->second.idx);
+    return it != g_mirrors.end() && R::IsLiveByIndex(it->second.actor, it->second.idx) ? it->second.actor : nullptr;
+}
+int MirrorCount() {
+    int n = 0;
+    for (const auto& kv : g_mirrors)
+        if (R::IsLiveByIndex(kv.second.actor, kv.second.idx)) ++n;
+    return n;
 }
 }  // namespace dev
 

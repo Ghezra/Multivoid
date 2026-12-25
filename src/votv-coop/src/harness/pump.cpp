@@ -11,9 +11,11 @@
 #include "coop/props/constraint_ties.h"
 #include "coop/props/prop_key_index.h"
 #include "coop/dev/bug_report_drill.h"
+#include "coop/dev/class_index_parity.h"
 #include "coop/dev/class_lifetime_probe.h"
 #include "coop/dev/class_load_probe.h"
 #include "coop/dev/class_ready_drill.h"
+#include "coop/dev/buildmark_drill.h"
 #include "coop/dev/pause_players_drill.h"
 #include "coop/dev/hint_feed_drill.h"
 #include "coop/dev/mods_drill.h"
@@ -26,6 +28,7 @@
 #include "coop/dev/ping_drill.h"
 #include "coop/dev/voice_key_drill.h"
 #include "coop/dev/ping_perf.h"
+#include "coop/dev/perf_probe.h"
 #include "coop/dev/host_tools_drill.h"
 #include "coop/dev/keys_drill.h"
 #include "coop/dev/world_rules_drill.h"
@@ -67,6 +70,7 @@
 #include "coop/player/vidcam_hint.h"
 #include "coop/save/new_save_forget.h"
 #include "coop/session/host_intent.h"
+#include "coop/session/frame_step.h"
 #include "coop/session/join_progress.h"
 #include "coop/session/net_pump.h"
 #include "coop/session/shutdown.h"
@@ -103,10 +107,19 @@ PlayBody g_play = nullptr;  // written before the callback is registered
 std::atomic<Phase> g_phase{Phase::Off};
 std::mutex         g_body;           // held by the callback while a body runs
 bool               g_scopeHolds = false;  // [dev] red: the outermost scope keeps g_body
+bool               g_frameStepOff = false;  // [dev] red: a frame without a tick does nothing
 int                g_openScopes = 0;      // timeline thread: the red's open scopes
 
 // The barrier of a phase change: taken and let go at once, so a body now running has ended.
 void WaitForBody() { const std::lock_guard<std::mutex> lock(g_body); }
+
+// A phase change asked on the game thread is refused its wait: inside the frame's body that wait is for the body's own
+// lock. The caller has stored the phase, the place is named in the log, and nothing is waited for or held.
+bool RefusedOnGameThread(const char* place) {
+    if (!ue_wrap::game_thread::IsGameThread()) return false;
+    UE_LOGE("pump: %s was asked on the game thread -- the phase is stored, the frame's body is not waited for", place);
+    return true;
+}
 
 // The session tick's pace, at most sixty a second whatever the frame rate. A frame takes a slot when it lies nearer
 // to it than the next frame would, so sixty frames a second give sixty ticks. At most one slot is carried, so a
@@ -130,14 +143,29 @@ bool PaceDue() {
     return due;
 }
 
-// The frame's callback. It tries the body's mutex, so a phase change under way skips the tick, and reads
-// the phase under it.
+// A frame without a tick, in the play phase: what is shown is moved, and the plates and the ping marks are moved over
+// it, in the order the tick and its tail run them. Nothing is built, read for their look or counted.
+void StepBetweenTicks(coop::net::Session& s) {
+    const coop::dev::perf_probe::Scope perf(coop::dev::perf_probe::Bucket::FrameStep);
+    coop::frame_step::Run(s);
+    coop::ping::ProjectMarks();
+    coop::nameplate::PlaceShown();
+    ui::nameplate_widget::Place();
+    ui::ping_marks::Place();
+}
+
+// The frame's callback: the tick when one is due, else the step between two ticks. It tries the body's mutex, so a
+// phase change under way skips the frame, and reads the phase under it.
 void OnFrame() {
-    if (!PaceDue()) return;
+    const bool due = PaceDue();
     const std::unique_lock<std::mutex> body(g_body, std::try_to_lock);
     if (!body.owns_lock()) return;
     coop::net::Session* const s = g_session.load(std::memory_order_acquire);
     if (!s) return;
+    if (!due) {
+        if (!g_frameStepOff && g_phase.load(std::memory_order_acquire) == Phase::Play) StepBetweenTicks(*s);
+        return;
+    }
     switch (g_phase.load(std::memory_order_acquire)) {
     case Phase::Off:
         return;
@@ -169,7 +197,7 @@ void TickShutdownHooks() {
 }
 
 // Republishes "does the game own typed text" on two cadences (coop/input/input_owner.h): the cheap
-// path at ~10 Hz, the GUObjectArray walk at ~1 Hz. Driven from the frame tail, so it runs at the
+// path at ~10 Hz, the scan of every widget at ~1 Hz. Driven from the frame tail, so it runs at the
 // menu and in a world alike with no present involved; the tail runs on the game thread, which is
 // where the tick's UFunction calls belong. Game thread only, so plain state.
 void TickInputOwner() {
@@ -188,6 +216,8 @@ void Start(coop::net::Session* session, PlayBody play) {
     g_scopeHolds = coop::config::ResolveFlag(::coop::config_registry::rows::phase_scope_held);
     if (g_scopeHolds)
         UE_LOGW("pump: RED ARM phase_scope_held -- the outermost quiet scope keeps the frame's tick out");
+    g_frameStepOff = coop::config::ResolveFlag(::coop::config_registry::rows::frame_step_off);
+    if (g_frameStepOff) UE_LOGW("pump: RED ARM frame_step_off -- a frame without a tick moves nothing");
     g_play = play;
     g_session.store(session, std::memory_order_release);
     ue_wrap::game_thread::SetFrameCallback(&OnFrame);
@@ -195,10 +225,12 @@ void Start(coop::net::Session* session, PlayBody play) {
 
 void SetPhase(Phase phase) {
     g_phase.store(phase, std::memory_order_release);
+    if (RefusedOnGameThread("SetPhase")) return;
     WaitForBody();
 }
 
 PhaseScope::PhaseScope(Phase phase) : found_(g_phase.exchange(phase, std::memory_order_acq_rel)) {
+    if (RefusedOnGameThread("PhaseScope's opening")) return;
     if (!g_scopeHolds) {
         WaitForBody();
         return;
@@ -208,6 +240,7 @@ PhaseScope::PhaseScope(Phase phase) : found_(g_phase.exchange(phase, std::memory
 
 PhaseScope::~PhaseScope() {
     g_phase.store(found_, std::memory_order_release);
+    if (RefusedOnGameThread("PhaseScope's end")) return;
     if (!g_scopeHolds) {
         WaitForBody();
         return;
@@ -274,6 +307,9 @@ void TickFrameTail() {
     // a class the menu loads is judged too; each a latched read when off.
     coop::dev::world_singleton_parity::Tick();
     coop::dev::function_lookup_parity::Tick();
+    // [dev] The index's answers to the class finders against the walk, twice after the world is ready; a latched
+    // read when off.
+    coop::dev::class_index_parity::Tick();
     // [dev] Whether a class and its functions outlive the world that loaded them; a latched read when off.
     coop::dev::class_lifetime_probe::Tick();
     // [dev] When each class was listed, read loaded, and met its default object and first instance, from the first tick to a world;
@@ -331,6 +367,7 @@ void TickFrameTail() {
     coop::dev::language_probe::OnFrameTail();
     coop::dev::language_drill::OnFrameTail();
     coop::dev::pause_players_drill::OnFrameTail();
+    coop::dev::buildmark_drill::OnFrameTail(g_session.load(std::memory_order_acquire));   // [dev] a latched read when off
     coop::dev::mute_drill::Tick(g_session.load(std::memory_order_acquire));   // [dev] a latched read when off
     coop::dev::radio_rule_drill::Tick(g_session.load(std::memory_order_acquire));   // [dev] a latched read when off
     ui::host_tools::window::Tick();   // the Tools window's timed reads; a flag read while it is closed

@@ -78,11 +78,11 @@ bool EnsureResolved() {
         g_group = class_ready::Watch(kNames, 2, &OnReady, &OnGone, nullptr);
     }
     if (!class_ready::IsReady(g_group)) return false;
-    // The default object is an instance, so it keeps its own wait: asked again by each call until the index lists it, and the
-    // lane is not resolved while time dilation has no receiver.
+    // A class can be loaded before it has made its default object, so that keeps its own wait: asked again by each call
+    // until the class holds it, and the lane is not resolved while time dilation has no receiver.
     if (!g_gsCdo) {
-        g_gsCdo = object_index::DefaultObjectOf(g_gsCls);
-        if (g_gsCdo) UE_LOGI("sleep: the GameplayStatics default object is listed (%p) -- time dilation on", g_gsCdo);
+        g_gsCdo = R::DefaultObjectOf(g_gsCls);
+        if (g_gsCdo) UE_LOGI("sleep: the GameplayStatics default object is there (%p) -- time dilation on", g_gsCdo);
     }
     return g_gsCdo != nullptr;
 }
@@ -212,15 +212,10 @@ void OnBedInstance(void* ctx, void* obj, int32_t) {
 }  // namespace
 
 void* FindBed() {
-    const std::vector<void*> beds = object_index::InstancesWhere([](void* cls, void*) {
-        void* const base = BedBase();
-        return base && IsBedClass(cls, base);
-    });
-    // The oldest slot, as a walk of the object array met it: the index lists the newest first.
-    void* first = nullptr;
-    for (void* bed : beds)
-        if (!first || R::InternalIndexOf(bed) < R::InternalIndexOf(first)) first = bed;
-    return first;
+    // The bed in the lowest slot; a one-shot, never on a hot path.
+    const std::vector<void*> beds = object_index::InstancesWhere(
+        [](void* cls, void*) { return IsBedClass(cls, BedBase()); });
+    return beds.empty() ? nullptr : beds.front();
 }
 
 void* NearestBed(const FVector& from) {

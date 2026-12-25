@@ -7,6 +7,7 @@
 
 #include "coop/world/hole_sync.h"
 
+#include "coop/props/prop_echo_suppress.h"  // ScopedMirrorSpawn
 #include "coop/config/config.h"
 #include "coop/config/config_registry.h"
 #include "coop/net/protocol.h"
@@ -338,6 +339,7 @@ void MakeShot(const N::EventCuePayload& p) {
     if (!cls) cls = R::FindClass(kShot);
     if (!cls) return;
     const ue_wrap::FVector at{p.x, p.y, p.z};
+    coop::prop_echo_suppress::ScopedMirrorSpawn scope;   // a copy for its beam, no birth of this guest's own game
     void* const shot = ue_wrap::engine::BeginDeferredSpawn(cls, at, g_shotRot);
     if (!shot) return;
     // Its beam is the point; the damage is the host's shot's. A thousandth of a point keeps the shot on the same

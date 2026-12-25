@@ -49,9 +49,6 @@ bool ReadMainPlayerCameraLocation(void* mainPlayer, FVector& out);
 // pawn or an unresolved field. Game thread.
 bool ReadMainPlayerArmLength(void* mainPlayer, float& out);
 
-// Run pickupObject with its checked use trace on a puppet whose look-at tick is disabled.
-bool CallMainPlayerPickupFromUseTrace(void* puppet, ParamFrame& pickup);
-
 // The AmainPlayer_C grab-state properties, read in one dispatch: grabbingActor and holdingActor
 // cover the two carry paths (the physics handle vs the chipPile/clump carry). False on a null or
 // dead pawn; `holdingActor` stays null when MainPlayer_holding_actor() is unresolved (a later

@@ -27,7 +27,7 @@ Start here, in this order:
 | [scope.md](scope.md) | What is and is not replicated. This one is law: anything not listed is deliberately not synced |
 | [devs-gauntlet.md](devs-gauntlet.md) | The game developers' public statement on why multiplayer mods fail, and the answer to each claim. It is the bar this project builds to |
 | [feasibility.md](feasibility.md) | Whether this is possible at all, answered with measurements |
-| [roadmap.md](roadmap.md) | Where it is going: the phases and where we are in them |
+| [roadmap.md](roadmap.md) | Where it is going in the long run |
 | [../CONTRIBUTING.md](../CONTRIBUTING.md) | The rules a change must respect, and the shape a commit and a doc must have |
 
 Then, if you are going to touch code:
@@ -58,6 +58,7 @@ messages, the late-join answer, the known limits with their evidence, and the co
 |---|---|
 | [join.md](join.md) | Joining a game: admission, the save transfer, the connect replay, the join window, and the late-join rule every lane answers |
 | [players.md](players.md) | The remote player: the puppet, the pose stream, names, skins, damage, death, sleep, inventory |
+| [motion.md](motion.md) | Smooth motion: the three clocks, the window and the delayed ring, what a jump or a silence shows, what still moves 60 times a second |
 | [moderation.md](moderation.md) | The roster, kick and ban, the host's commands, the rights a friend is given, the cheats |
 | [props.md](props.md) | Props: identity, the birth and death seams, holding and throwing, containers, the props that change on their own |
 | [props-switches.md](props-switches.md) | A light's, the hot plate's or the smoke alarm's switch, the butter churn and a custom picture: the host's state, a client's press asked and judged, the plate's heat level, the joiner's snapshot |

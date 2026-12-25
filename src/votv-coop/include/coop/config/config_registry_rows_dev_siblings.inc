@@ -206,7 +206,6 @@
 // The host's join code state and its drill: their own file, one concept.
 #include "coop/config/config_registry_rows_dev_host_code.inc"
 // The Mushroom Duende drill's row: its own file, one concept.
-#include "coop/config/config_registry_rows_dev_funguy.inc"
 // The network stats drill and its red arm: their own file, one concept.
 #include "coop/config/config_registry_rows_dev_netstats.inc"
 // The voice lines drill and its red arm: their own file, one concept.
@@ -262,3 +261,11 @@
 #include "coop/config/config_registry_rows_dev_frame.inc"
 // The red of the fade after a revive: its own file, one concept.
 #include "coop/config/config_registry_rows_dev_death_fade.inc"
+// The backup skin's drill and its red arms: their own file, one concept.
+#include "coop/config/config_registry_rows_dev_backup_skin.inc"
+// The servers' respawn drill: its own file, one concept.
+#include "coop/config/config_registry_rows_dev_dish_server.inc"
+// The four creature rows' drill and its reds: their own file, one concept.
+#include "coop/config/config_registry_rows_dev_rows.inc"
+// The /save command's row: its own file, one concept.
+#include "coop/config/config_registry_rows_dev_spots.inc"

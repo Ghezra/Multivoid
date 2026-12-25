@@ -38,7 +38,7 @@ namespace {
 // element in the same call drains after it (npc_world_enum::DrainPendingExSpawns). This is
 // the ONLY programmatic NPC-spawn trigger (VOTV NPCs spawn only from purchase/scripted
 // events). Game thread only. The spawn refs come from npc_sync::GetDevSpawnRefs.
-void* SpawnNpcAt(const wchar_t* className, const ue_wrap::FTransform& xform) {
+void* SpawnNpcAt(const wchar_t* className, const ue_wrap::FTransform& xform, void (*beforeFinish)(void*) = nullptr) {
     using ue_wrap::ParamFrame;
     using ue_wrap::Call;
     coop::npc_sync::DevSpawnRefs refs;
@@ -81,6 +81,7 @@ void* SpawnNpcAt(const wchar_t* className, const ue_wrap::FTransform& xform) {
                 className);
         return nullptr;
     }
+    if (beforeFinish) beforeFinish(spawned);
     {
         ParamFrame finish(refs.finishSpawnFn);
         if (!finish.valid()) {
@@ -218,12 +219,12 @@ DWORD WINAPI FileTriggerThread(LPVOID) {
 }  // namespace
 
 // A drill's door alone, so net.cheats is not asked here: no player path calls it.
-void* SpawnAt(const wchar_t* className, const ue_wrap::FVector& at) {
+void* SpawnAt(const wchar_t* className, const ue_wrap::FVector& at, void (*beforeFinish)(void*)) {
     ue_wrap::FTransform xform{};
     xform.TX = at.X;
     xform.TY = at.Y;
     xform.TZ = at.Z;
-    return SpawnNpcAt(className, xform);
+    return SpawnNpcAt(className, xform, beforeFinish);
 }
 
 void SpawnKerfurOmega() { PostSpawnKerfur(); }
@@ -231,10 +232,10 @@ void SpawnKillerWisp()  { PostSpawnClass(P::name::NpcClass_KillerWisp); }
 void SpawnVentCrawler() { PostSpawnClass(P::name::NpcClass_VentCrawler); }
 void SpawnGeomOcta()    { PostSpawnClass(P::name::NpcClass_GeomOcta); }
 // OWNER-ENTITY test: eyer_C is NOT in the npc allowlist by design -- the
-// birth catch leaves it out and owner_entity_sync's own BeginDeferred
-// POST observer catches it as a LOCALLY-OWNED entity + announces it to peers
-// (the per-peer-owned + cross-peer-visible lane). Spawning it here is the
-// end-to-end test of that lane.
+// birth catch leaves it out and owner_entity_sync's own catch at the spawn's
+// finish records it as a LOCALLY-OWNED entity + announces it to peers (the
+// per-peer-owned + cross-peer-visible lane). Spawning it here is the end-to-end
+// test of that lane.
 void SpawnEyer()        { PostSpawnClass(L"eyer_C"); }
 
 void SpawnKillerWispOnClient() {

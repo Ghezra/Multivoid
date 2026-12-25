@@ -13,6 +13,7 @@
 #include "coop/config/config.h"
 #include "coop/config/config_registry.h"
 #include "coop/element/death_seam.h"
+#include "coop/props/prop_echo_suppress.h"
 #include "coop/world/world_actor_sync.h"
 #include "coop/element/intent_authority.h"
 #include "coop/element/registry.h"
@@ -260,7 +261,7 @@ bool MakeErie(int slot, const ue_wrap::FVector& at, float yaw, bool follow) {
         std::memcpy(static_cast<uint8_t*>(erie) + an, &n, sizeof(n));
     }
     if (!E::FinishDeferredSpawn(erie, at, ue_wrap::FRotator{0.f, yaw, 0.f})) return false;
-    coop::world_actor_sync::HostEnrollExSpawn(erie);
+    coop::world_actor_sync::HostEnroll(erie);
     if (c.shown && R::IsLiveByIndex(c.shown, c.shownIdx)) E::DestroyActor(c.shown);
     c = Carry{};
     return true;
@@ -287,7 +288,7 @@ void ShowCarried(int slot, uint8_t form, float rep) {
     const int32_t meshOff = R::FindPropertyOffset(R::ClassOf(drag), L"skeletalmesh");
     void* const mesh = meshOff >= 0 ? *reinterpret_cast<void**>(static_cast<uint8_t*>(drag) + meshOff) : nullptr;
     if (mesh && R::IsLive(mesh)) E::SetComponentSimulatePhysics(mesh, false);
-    coop::world_actor_sync::HostEnrollExSpawn(drag);
+    coop::world_actor_sync::HostEnroll(drag);
     const bool held = E::AttachActorToActorKeepWorld(drag, body, false);
     g_carry[slot].shown = drag;
     g_carry[slot].shownIdx = R::InternalIndexOf(drag);
@@ -494,9 +495,8 @@ void OnAnswerChunk(const N::BlobChunkPayload& p) {
         ue_wrap::FRotator rot{};
         void* drag = nullptr;
         if (me && cls && E::TryGetActorLocation(me, at) && E::TryGetActorRotation(me, rot)) {
-            coop::world_actor_sync::AllowNextLocalSpawn(cls);
+            const coop::prop_echo_suppress::ScopedMirrorSpawn scope;   // made here on purpose: not refused as a birth
             drag = E::BeginDeferredSpawn(cls, at, rot);
-            coop::world_actor_sync::AllowNextLocalSpawn(nullptr);
             if (drag) {
                 SetFloat(drag, L"rep", value);
                 if (!E::FinishDeferredSpawn(drag, at, rot)) drag = nullptr;

@@ -183,7 +183,7 @@ void Choose(void* f, Haunt& h, const char* why) {
 void SendState(void* f, uint8_t slot, bool shown) {
     N::Session* const s = Live(N::Role::Host);
     if (!s || slot == 0) return;
-    const unsigned int eid = coop::world_actor_sync::HostEnrollExSpawn(f);
+    const unsigned int eid = coop::world_actor_sync::HostEnroll(f);
     if (!eid) {
         UE_LOGW("furfur_haunt: the Furfur %p has no world-actor id -- slot %u is not told it %s", f, slot,
                 shown ? "shows" : "vanishes");
@@ -326,7 +326,7 @@ void Tick() {
         auto [it, fresh] = g_haunts.emplace(f, Haunt{});
         Haunt& h = it->second;
         if (fresh) {
-            coop::world_actor_sync::HostEnrollExSpawn(f);  // the level's own Furfur too: the haunted client needs a copy
+            coop::world_actor_sync::HostEnroll(f);  // the level's own Furfur too: the haunted client needs a copy
             h.skull = F::IsSkullBorn(f);
             Choose(f, h, "first met");
             h.wasShown = !F::IsHidden(f);

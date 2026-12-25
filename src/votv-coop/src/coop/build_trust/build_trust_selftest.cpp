@@ -1,7 +1,7 @@
 // coop/build_trust/build_trust_selftest.cpp -- the un-gated selftest of the signed message, the .sig
 // parser and the verifier, run once per process (shape: coop/player/stat_orders_wire_selftest.cpp).
 // About a millisecond (a handful of signature verifies and one config read), no engine: a parser
-// that accepts a bent line, or a verifier that trusts an unknown key, makes a fork read as official.
+// that accepts a bent line, or a verifier that trusts an unknown key, makes a fork read as a release.
 //
 // The vector is signed by the TEST key (id 255), which only a peer with the dev knob trusts. Red arm:
 // with the dev row selftest_break_build_trust check 2 expects the opposite, so the run must fail.
@@ -10,6 +10,7 @@
 
 #include "coop/config/config.h"
 #include "coop/config/config_registry.h"
+#include "coop/player/roster_ledger.h"  // BuildMark
 #include "ue_wrap/core/log.h"
 
 #include <cstring>
@@ -154,6 +155,36 @@ void RunParser(Tally& check) {
     check(!Parses(l), "parse: a seventh line was accepted");
 }
 
+// The claim file a drill's row names (build_claim.cpp): what may stand for this peer's claim.
+void RunClaimFile(Tally& check) {
+    SigFile f = Vector();
+    std::memcpy(f.sha256, "TEST", 4);
+    check(ClaimFileRefusal(f) == nullptr, "claim file: a test-key file over a TEST hash was refused");
+    f.keyId = 1;
+    check(ClaimFileRefusal(f) != nullptr, "claim file: a release key's file was taken");
+    check(ClaimFileRefusal(Vector()) != nullptr, "claim file: a hash without TEST was taken");
+}
+
+// The mark a server list row's claim gets (MarkOfLobby), over the vector and the ways a row can fail to say it.
+void RunLobbyMark(Tally& check) {
+    using coop::roster_ledger::BuildMark;
+    check(MarkOfLobby(kShaHex, kTestKeyId, kSigHex, kTarget, kBuild, true) == BuildMark::Signed,
+          "lobby mark: a good claim is not signed");
+    check(MarkOfLobby(kShaHex, kTestKeyId, kSigHex, kTarget, kBuild + 1, true) == BuildMark::Unsigned,
+          "lobby mark: a signature of another build number is not unsigned");
+    check(MarkOfLobby(kShaHex, kTestKeyId, kSigHex, kTarget, kBuild, false) == BuildMark::Unsigned,
+          "lobby mark: the test key without the dev row is not unsigned");
+    check(MarkOfLobby(kShaHex, 0, "", kTarget, kBuild, true) == BuildMark::Unsigned,
+          "lobby mark: key 0 is not unsigned");
+    check(MarkOfLobby(kShaHex, 7, kSigHex, kTarget, kBuild, true) == BuildMark::Unknown,
+          "lobby mark: an unheld key id is not unknown");
+    check(MarkOfLobby("", 0, "", kTarget, kBuild, true) == BuildMark::Unknown, "lobby mark: no claim is not unknown");
+    check(MarkOfLobby(std::string_view(kShaHex, 63), kTestKeyId, kSigHex, kTarget, kBuild, true) == BuildMark::Unknown,
+          "lobby mark: a 63-character hash is not unknown");
+    check(MarkOfLobby(kShaHex, kTestKeyId, "00ff", kTarget, kBuild, true) == BuildMark::Unknown,
+          "lobby mark: a short signature is not unknown");
+}
+
 void RunTable(Tally& check) {
     bool noTestKey = true;
     for (size_t i = 0; i < ReleaseKeyCount(); ++i)
@@ -181,6 +212,8 @@ bool RunSelftestBody() {
     const bool breakIt = coop::config::ResolveFlag(coop::config_registry::rows::selftest_break_build_trust);
     RunMessage(check, breakIt);
     RunParser(check);
+    RunClaimFile(check);
+    RunLobbyMark(check);
     RunTable(check);
     if (check.pass == check.total) {
         UE_LOGI("build_trust selftest: ALL PASS (%d checks, %zu release key(s))", check.total,

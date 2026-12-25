@@ -36,6 +36,10 @@ size_t Drain();
 
 bool IsSeeded();
 
+// Hand reflection's finders the index's answers (reflection::SetClassIndex). Once, at boot beside Install: they ask only on
+// the game thread once the index is seeded, and walk the object array until then.
+void AnswerFinders();
+
 // True while the drain's callbacks run (a listener's OnClassLoaded, a class_ready `ready`): the engine's object array is
 // being walked, so a callback there may read and may not create or destroy an object; it posts the work to the game thread
 // instead. engine::DestroyActor and the spawn wrappers assert it false. Game thread.
@@ -47,6 +51,11 @@ bool InDrain();
 // load may be missing until then: the events apply in order, so at zero every one is in. Game thread.
 size_t Backlog();
 
+// The births the engine has announced and no drain has applied, at this instant: a level load leaves many. It
+// moves what the listeners queued behind the pending events, as a finder does, and applies nothing; it costs a
+// pass over them. Zero before the seed and inside a drain. Game thread.
+size_t UnappliedBirths();
+
 using InstanceFn = void (*)(void* ctx, void* obj, int32_t index);
 using ClassFn    = void (*)(void* ctx, void* cls, void* anyInstance);
 
@@ -54,11 +63,6 @@ using ClassFn    = void (*)(void* ctx, void* cls, void* anyInstance);
 // slot still holds it, it is not unreachable, and its class is `cls`. Returns the count handed out.
 // Game thread; the callback must not create or destroy objects.
 size_t ForEachInstance(void* cls, InstanceFn fn, void* ctx);
-
-// The default object of `cls`: the listed instance of exactly `cls` named Default__*, found through the index and never by a
-// walk of the object array; the walk stops at the first one. Null when the index lists none (the class has no default object
-// yet, or its birth has not drained). Game thread.
-void* DefaultObjectOf(void* cls);
 
 // Every class with at least one such instance, with one of them. Same contract.
 // `unreadable` receives how many listed classes were passed over, no instance of theirs being readable yet: their
@@ -70,12 +74,17 @@ size_t ForEachClass(ClassFn fn, void* ctx, size_t* unreadable = nullptr);
 // Same contract; a walk of the listed classes per call.
 size_t ForEachInstanceOfKind(void* base, InstanceFn fn, void* ctx);
 
-// Lists of live objects at the index's cost, for a caller that would else walk the object array: every instance of the loaded
-// class named (exactly it, not its subclasses), and every instance of each class `accept` takes, asked once a class with one of
-// its instances. Default objects and objects still loading or dying are left out. Current to the call (DrainAll), and copied, so
-// the caller may create or destroy objects as it goes and re-checks liveness when it does. Game thread; event or 1 Hz rate.
-std::vector<void*> InstancesOf(const wchar_t* className);
+// Every instance of each loaded class `accept` takes, copied, in slot order, for a caller that would else
+// walk the object array. `accept` is asked once a class, with one of its instances. Default objects and
+// objects still loading or dying are left out. It counts the births no drain has applied and applies none;
+// before the seed and inside a drain it walks the object array. The list is a copy, so the caller may
+// create or destroy objects as it goes and re-checks liveness when it does. Game thread; event or 1 Hz
+// rate. `accept` may ask a finder; it must not drain (Drain, DrainAll): it is asked while the lists are walked.
 std::vector<void*> InstancesWhere(bool (*accept)(void* cls, void* anyInstance));
+
+// Every instance of the loaded class named (exactly it, not its subclasses): InstancesWhere's list, contract and order
+// for one class.
+std::vector<void*> InstancesOf(const wchar_t* className);
 
 // A number that moves whenever a class gains its first listed instance or loses its last. ClassByName
 // answers null while a class loads, and the class finishing moves no number, so a list derived from
@@ -111,10 +120,10 @@ uint64_t ClassListingId(void* cls);
 // Game thread.
 void* ClassByName(const wchar_t* name);
 
-// The short name the index lists the class object `cls` under now, or null when it lists no such class. Reads the index's
-// own listing, never the object: a pointer to a class unloaded since answers null. The text is the index's own, valid until
-// the next drain or the class's unlisting, so a caller compares it at once and keeps no pointer to it. One hash lookup, no
-// allocation. Game thread (asserted).
+// The short name the index lists the class object `cls` under now, or null when it lists no such class. `cls` is read only
+// while its listed slot holds it: a pointer to a class unloaded since answers null, its death applied or not. The text is
+// the index's own, valid until the next drain or the class's unlisting, so a caller compares it at once and keeps no
+// pointer to it. No allocation. Game thread (asserted).
 const wchar_t* ClassListedName(void* cls);
 
 // Every birth and death of a listed object, and every class's first appearance and last departure, at the drain

@@ -41,31 +41,35 @@ The two machines a gas can fuels and a button starts are the host's, each a smal
 ## The signal servers
 
 A base runs dozens of signal boxes, and the game breaks them on its own timer and on world events: lightning, damage,
-triggers, the desk's virus. Three verbs write a box's state -- its break, the virus's typed break and its fix -- and
-the script-body gate watches all three by name. A client refuses every one of them through its whole connected
-session, since each break is a world event the host's own game makes, and its player's own repair -- the fix the
-gamemode's repair widget calls when the minigame succeeds -- goes to the host as an intent, which the host runs on its
-box when it is broken and within the player's reach, answering a refusal with its state to that player alone. The
-widget's points are the shared balance's, so a client's own credit from the widget is refused and the intent carries
-what the reward reads (the lol mode and the solve time): the host pays the repair (15, or 50 in lol mode, nothing for
-a box broken by damage) and a record under its own best time (30, or 100) in the same step as the fix, and a repair it
-refuses pays nothing. The lol mode and the solve time are the client's report, which the host cannot check: a time
-under a second settles no record, and the host's best rides the server row to every peer, so each widget judges a
-record against the best the host pays from. The repair count stays the player's; the points total is the host's, its
-payment counting it. The host polls each box's broken and damaged flags, the repair type its break rolled, and the
-three totals the gamemode keeps for the farm, broadcasts a change at once after a repair and within a second
-otherwise, and a client writes the flags and the type and calls the box's own re-skin, which is notify-free and so
-repaints without firing the notice a real break fires. The box list, the verbs, the label, the break state and the
-repair widget resolve in one engine wrapper (`ue_wrap/devices/serverbox`); the lane beside it owns the wire half --
-the row, its width, the poll, the repair intent and who may author any of it (`coop/interactables/serverbox_sync`).
+triggers, the desk's virus. Three verbs write a box's state -- its break, the virus's typed break and its fix -- and the
+script-body gate watches all three by name. A client refuses every one of them through its whole connected session, since
+each break is a world event the host's own game makes, and its player's own repair -- the fix the gamemode's repair widget
+calls when the minigame succeeds -- goes to the host as an intent, which the host runs on its box when it is broken and
+within the player's reach, answering a refusal with its state to that player alone. The widget's points are the shared
+balance's, so a client's own credit from the widget is refused and the intent carries what the reward reads (the lol mode
+and the solve time): the host pays the repair (15, or 50 in lol mode, nothing for a box broken by damage) and a record under
+its own best time (30, or 100) in the same step as the fix, and a repair it refuses pays nothing. The lol mode and the solve
+time are the client's report, which the host cannot check: a time under a second settles no record, and the host's best
+rides the server row to every peer, so each widget judges a record against the best the host pays from. The repair count
+stays the player's; the points total is the host's, its payment counting it. A box is named on the wire by its id, a hash of
+its save key, over the live farm (`coop/interactables/server_farm`). The host polls each box's broken and damaged flags, the
+repair type its break rolled, and the farm's three totals on the gamemode, broadcasts a change, in pages, at once after a
+repair and within a second otherwise, and a client writes the flags and the type and calls the box's own re-skin, which is
+notify-free and so repaints without firing the notice a real break fires. The farm, the verbs, the label, the break state
+and the repair widget resolve in one engine wrapper (`ue_wrap/devices/serverbox`); the lane beside it owns the wire half --
+the pages, the poll, the repair intent and who may author any of it (`coop/interactables/serverbox_sync`).
 
-A box also takes up to three physical upgrades, a count of its own that its break dice weigh. A player
-installs one by using a held upgrade on the box, which destroys the upgrade, and takes one out with E at
-the box's upgrade bay, which hands a new upgrade over; both run on the machine of the player who acted.
-The two verbs are watched on the box's class at the script-body gate, and each sends what its body
-changed: a client sends the host an install or a take-out, naming the box by its place in the
-gamemode's list; the host applies it within the game's own limits, re-meshes the box and sends every
-box's count, which every peer adopts. An op that lost a race goes back to its author with the counts --
-a refused install is refunded by an upgrade the host spawns at the box, a refused take-out's upgrade is
-removed from its author's hand -- and a joiner gets every box's count at its world-ready
-(`coop/interactables/server_upgrade_sync`).
+The settings screen's three repairs of the whole world are the host's: a connected client's calls of
+`dish_C::respawnServer`, `ui_settings_C::deleteErrors` and `ui_settings_C::deleteWalls` are cancelled at the script-body
+gate and it is told so in one line (`coop/interactables/world_repair`), while a host alone gets the game's own work. A
+respawn is not sent as such: the server row and the discs are polled and carry the new boxes under their old keys, and the
+host sends the upgrades once after a press `[V]` (`coop/dev/dish_server_drill`, two players and a host alone).
+
+A box also takes up to three physical upgrades, a count of its own that its break dice weigh. A player installs one by using
+a held upgrade on the box, which destroys the upgrade, and takes one out with E at the box's upgrade bay, which hands a new
+upgrade over; both run on the machine of the player who acted. The two verbs are watched on the box's class at the
+script-body gate, and each sends what its body changed: a client sends the host an install or a take-out, naming the box by
+its id; the host applies it within the game's own limits, re-meshes the box and sends every box's count, in pages, which
+every peer adopts. An op that lost a race goes back to its author with the counts -- a refused install is refunded by an
+upgrade the host spawns at the box, a refused take-out's upgrade is removed from its author's hand -- and a joiner gets
+every box's count at its world-ready (`coop/interactables/server_upgrade_sync`).

@@ -1,8 +1,8 @@
 // coop/props/remote_prop.h -- the receiver-side held-prop driver, RemotePlayer's shape for
 // physics-prop grab replication: on the first pose of a new hold the local prop is looked up
 // by key string, woken and unfrozen as the holder's grab did, its mesh stops simulating so
-// physics leaves it alone, and the pointer is cached for the hold; each later pose writes the
-// location and rotation on the cached actor;
+// physics leaves it alone, and the pointer is cached for the hold; each later pose is
+// slid to, two pose intervals behind (coop/props/active_drive.h);
 // a release (or a pose gap over half a second, an implicit release) re-enables simulation,
 // applies the launch velocity and clears the cache. The MTA-style ownership transfer: the
 // sender is authoritative for the held prop and the receiver displays it kinematically; on
@@ -28,6 +28,11 @@ namespace coop::remote_prop {
 // writes after), and handles the timeout-implicit release when the stream stops. Idempotent;
 // runs only while the session is connected.
 void Tick(coop::net::Session& session);
+
+// A frame without a session tick (coop/session/frame_step): every slot's drive slides on. A drive at rest, of a dead
+// actor or whose mesh simulates is left alone, as by the tick's own slide; the tick parks a simulating copy again and
+// writes it back. Game thread.
+void StepDrives();
 
 // Handle an incoming reliable release: the receiver closes the hold it names and, unless another
 // owner moves the prop now (this peer's own grab, another slot's drive, the host's driven-prop
@@ -100,6 +105,9 @@ bool CarriesClassA(int slot, const wchar_t* base);
 // Whether the drive of `slot` itself moves `actor` (the question DrivingSlotOf cannot answer when two slots drive one).
 // Game thread.
 bool IsDrivenBy(void* actor, int slot);
+// The actor the drive of `slot` moves, slot-validated, or null when it has none. Game thread.
+void* DrivenActorOf(int slot);
+
 // The prop `slot` carries, when it is of the class named `base` or below (CarriesClassA's question), else null: the host
 // reads what the carried can can hold from it. Game thread only.
 void* CarriedActorOfClassA(int slot, const wchar_t* base);
@@ -247,10 +255,10 @@ void EndAnyHoldOn(void* actor);
 // onto it (a local element through the tracker, a mirror through the in-place rebind), then
 // echo-destroys the old rendering: spawn, rebind, then destroy, so E never resolves to a dead
 // actor. Idempotent: a convert whose target rendering already matches (an echo, or a
-// grab-race loser's convert) is a no-op. Returns the new rendering, or null on a spawn
-// failure. Only the host sends a convert, so only a client applies one: a client's copy is refused at the
+// grab-race loser's convert) is a no-op. A convert it cannot apply says why in the
+// log. Only the host sends a convert, so only a client applies one: a client's copy is refused at the
 // host's receive edge (client_authorship.h). Game thread only.
-void* OnConvert(const coop::net::PropConvertPayload& payload, void* localPlayer, int senderSlot);
+void OnConvert(const coop::net::PropConvertPayload& payload, int senderSlot);
 
 // The echo-suppressed local destroy of an actor we own a copy of: the incoming-destroy mark
 // makes our destroy observer skip the re-broadcast. Used by ForceRelease to tear down a

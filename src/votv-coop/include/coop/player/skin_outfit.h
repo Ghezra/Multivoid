@@ -10,7 +10,7 @@
 namespace coop::skin_outfit {
 
 bool DrillDisables(const char* action);
-enum class RepairFault { None, Send, Dress, Draw };
+enum class RepairFault { None, Dress, Draw };
 void SetRepairFault(RepairFault fault, void* actor = nullptr);
 bool TakeRepairFault(RepairFault fault, void* actor = nullptr);
 

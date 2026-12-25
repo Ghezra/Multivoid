@@ -129,13 +129,11 @@ set(VOTVCOOP_PROPS_SOURCES
     src/coop/building/building_ask.cpp
     src/coop/creatures/kerfur_hold_sync.cpp
     src/coop/creatures/erie_sync.cpp
-    src/coop/creatures/zombie_sync.cpp
     src/coop/world/halloween_sync.cpp
     src/coop/world/prank_sync.cpp
     src/coop/world/easter_sync.cpp
     src/coop/creatures/hunt_target.cpp
     src/coop/creatures/erie_hunt_sync.cpp
-    src/coop/creatures/funguy_sync.cpp
     src/coop/props/doll_sync.cpp
     src/coop/props/prop_drop_intent.cpp
     src/coop/props/hit_target_prop.cpp
@@ -167,6 +165,8 @@ set(VOTVCOOP_PROPS_SOURCES
     src/coop/props/prop_pry_host.cpp
     src/coop/props/child_prop_break.cpp
     src/coop/props/prop_synth_key.cpp
+    src/coop/props/named_child.cpp
+    src/coop/props/part_wake.cpp
     src/coop/props/prop_fresh_spawn.cpp
     src/coop/props/prop_wire_parity.cpp
     src/coop/props/remote_prop_spawn.cpp
@@ -188,10 +188,12 @@ set(VOTVCOOP_PROPS_SOURCES
     src/coop/props/phys_cost.cpp
     src/coop/props/prop_rest_park.cpp
     src/coop/props/prop_drive_rules_selftest.cpp
+    src/coop/props/active_drive_selftest.cpp
     src/coop/props/prop_drive_stream.cpp
     src/coop/props/prop_syncer_host.cpp
     src/coop/props/prop_syncer_client.cpp
     src/coop/props/prop_child_release.cpp
+    src/coop/props/copy_lock.cpp
     src/coop/props/prop_park.cpp
     src/coop/props/rider_hold.cpp
     src/coop/props/registry_reaper.cpp

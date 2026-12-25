@@ -10,6 +10,7 @@
 #include "coop/moderation/seen_players.h"
 #include "coop/player/roster.h"
 #include "coop/player/roster_ledger.h"
+#include "coop/player/skin_shown.h"
 #include "coop/session/host_code.h"
 #include "coop/session/local_grants.h"
 #include "coop/session/rig_ready.h"
@@ -201,17 +202,19 @@ void RequestSkins() {
     std::vector<std::string> names;
     for (int i = 0; i < M::Count(); ++i) {
         const M::Entry* e = M::At(i);
-        if (e && !e->synthetic && !e->skin.empty()) names.push_back(e->skin);
+        if (e && !e->synthetic && !e->shown.empty()) names.push_back(e->shown);
     }
     if (!names.empty()) ui::skin_thumbs::Request(names);
 }
 
 // Always registered; acts only while the page is shown.
-void OnSkin(int slot, const std::string& skin) {
+void OnSkin(int slot) {
     Validate();
     if (!g_owner.Shown() || !g_pageBuilt) return;
-    if (!skin.empty()) ui::skin_thumbs::Request({skin});
-    Redraw(M::ApplySkin(slot, skin));
+    const M::Change change = M::ApplySkin(slot);
+    const M::Entry* e = M::At(M::RankOfSlot(slot));
+    if (e && !e->shown.empty()) ui::skin_thumbs::Request({e->shown});
+    Redraw(change);
 }
 
 // ---- the page's close work -----------------------------------------------------------------------------------------
@@ -579,7 +582,7 @@ void Install() {
     ui::world_rules_window::Install();
     coop::host_code::changed.Add(&OnHostCodeChanged);
     page_state::SetPageProbes(&PageLive, &PageShown);
-    coop::roster_ledger::SubscribeSkin(&OnSkin);
+    coop::skin_shown::Subscribe(&OnSkin);
     coop::session::local_grants::AddBitsObserver(&OnBits);
     coop::content_policy::offer::OnCanReopen(&OnCanReopenChanged);
     coop::session_ended::surfaces.Add(&OnSessionEnd);
@@ -606,6 +609,12 @@ std::wstring CountLine() { return detail::CountTextNow(); }
 std::wstring DescLine() { return detail::DescNow(); }
 std::wstring OwnRightsLine() { return detail::OwnRightsNow(); }
 std::wstring CardMark(int rank) { return pool::CardMarkNow(rank); }
+void OpenPage() { OnPlayersClicked(nullptr, nullptr); }
+void PickCard(int rank) { OnCardClicked(rank); }
+std::wstring SkinLine() { return detail::SkinNow(); }
+bool NotHereShown() { return detail::NotHereNow(); }
+bool BuildRowNow(BuildRowView& out) { return detail::BuildRowNow(out); }
+void* CardPicture(int rank) { return pool::CardPictureNow(rank); }
 uint16_t OpenPort() { return detail::OpenPortNow(); }
 std::wstring PortLine() { return detail::PortTextNow(); }
 void* PortCopyButton() { return detail::PortCopyButtonNow(); }

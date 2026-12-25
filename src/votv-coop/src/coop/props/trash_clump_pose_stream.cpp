@@ -59,7 +59,6 @@ void TickApplyAndDrive(coop::net::Session& s) {
                 AD::ResetDriveState(d);
                 d.actor    = mirror;
                 d.actorIdx = R::InternalIndexOf(mirror);  // rooted + live here; cache for IsLiveByIndex
-                d.isTrashMirror = true;       // host-authoritative follower: freeze on a gap, never drop to physics
                 d.lastEid  = snap.eid;
             }
             AD::BeginLerpToPose(d, ue_wrap::FVector{snap.x, snap.y, snap.z},
@@ -73,14 +72,21 @@ void TickApplyAndDrive(coop::net::Session& s) {
         g_batch.clear();   // capacity kept; the session's buffer must come back empty on the next take
     }
 
-    // 2. Advance EVERY drive one tick (whether or not a new pose arrived): smooth follow between sendHz
-    //    poses + freeze at the last target on a stream gap. Prune a drive whose mirror actor died (a retire
-    //    that did not route through ClearDriveForEid -- defensive; AdvanceLerp itself no-ops on a dead actor).
+    // 2. Prune a drive whose mirror actor died (a retire that did not route through ClearDriveForEid --
+    //    defensive; AdvanceLerp itself no-ops on a dead actor), then advance EVERY drive (whether or not a
+    //    new pose arrived): smooth follow between sendHz poses + freeze at the last target on a stream gap.
     for (auto it = g_carryDrives.begin(); it != g_carryDrives.end(); ) {
-        AD::ActiveDrive& d = it->second;
-        if (!d.LiveActor()) { it = g_carryDrives.erase(it); continue; }  // slot-validated
-        AD::AdvanceLerp(d, nowMs);
+        if (!it->second.LiveActor()) { it = g_carryDrives.erase(it); continue; }  // slot-validated
         ++it;
+    }
+    StepDrives();
+}
+
+void StepDrives() {
+    UE_ASSERT_GAME_THREAD("trash_clump_pose_stream::StepDrives");
+    const uint64_t nowMs = AD::NowMs();
+    for (auto& [eid, d] : g_carryDrives) {
+        if (d.LiveActor()) AD::AdvanceLerp(d, nowMs);
     }
 }
 

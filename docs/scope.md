@@ -35,7 +35,7 @@ the commit that ships the change.
 | Inventory contents: slot order, stack counts, what is in a pocket | per-peer and private; the UI stays responsive and each player's kit is their own. The world-side effect of a pickup or drop is synced |
 | Unreal's built-in replication | the game's Blueprints are single-player; enabling it means editing assets, which the mod never does |
 | Outdoor lamp posts | driven by the shared day and night cycle on every machine; they toggle in lockstep without traffic |
-| Custom content paks and asset replication | a peer without a skin pak sees the default body, by design. The files that cross are the host's custom pictures and the models it prints on the 3D printer, to a client that said yes, and a printed object and the printing mesh of the printer there show it. Nothing is downloaded from another client and nothing is uploaded to the host [?] |
+| Custom content paks and asset replication | a peer without a player's skin pak sees that player's backup skin, a shipped one, by design. The files that cross are the host's custom pictures and the models it prints on the 3D printer, to a client that said yes, and a printed object and the printing mesh of the printer there show it. Nothing is downloaded from another client and nothing is uploaded to the host [?] |
 | Anti-cheat | the host is trusted and is the admin; every bound and sanity check applies to clients only |
 | The cremator's fuel and its pour: the fuel the machine makes (`gasAmount`, which the info gauge reads), the valve (`pouring`), the nozzle and the gas can it fills | the host's: each is told as the machine's own functions run (`CrematorFuel`), the can it fills is its own record, and a client's valve press is an ask the host judges |
 | The cremator's fireballs and the Erie plush banging | stay the host's local acts |
@@ -54,7 +54,7 @@ the commit that ships the change.
 5. **Every lane answers the late join.** A peer that joins mid-event, mid-download or mid-drive
    sees the current state; a lane is not done until that answer exists.
 6. **Per-peer things stay per-peer.** Own vitals, own inventory, own view.
-7. **Fifty players is the ceiling; the host's limit (`net.max_players`: any whole number from 2 to 50, default 2) is what
+7. **Fifty players is today's ceiling; the host's limit (`net.max_players`: any whole number from 2 to 50, default 2) is what
    a session seats, and about a hundred active entities is the scale everything was sized for.** Measured with load peers
    (dev-only clients with no game behind them) up to 16 seats, when 16 was the ceiling (more is unmeasured): a host at 16 seated a real client with 6 load
    peers and a real client with 14, each world-ready after the join replay, and at the default limit a third

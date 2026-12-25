@@ -10,6 +10,7 @@
 #include "coop/net/lobby_detail.h"
 #include "coop/net/master_slots.h"
 #include "coop/net/protocol.h"  // BuildTag, SameLine
+#include "coop/player/roster_ledger.h"  // BuildMark, the picked row's
 #include "coop/session/session_manager.h"
 #include "coop/text/utf8_codec.h"
 #include "ui/native_screen.h"
@@ -129,6 +130,7 @@ Header  g_playersH, g_moreH;
 void*   g_playersBody = nullptr;
 void*   g_moreBody    = nullptr;
 Txt     g_name, g_facts, g_day, g_version, g_desc, g_playersNote, g_playersFoot;
+Txt     g_buildNote;   // More info, under "Multivoid": what "unsigned build" means, for an unsigned server alone
 Fact    g_fDesc, g_fName, g_fConnection, g_fIn, g_fGame, g_fMultivoid, g_fWorld, g_fMode, g_fCheats, g_fCustom, g_fKey,
         g_fListed;
 PlayerRow g_players[LD::kMaxPlayers];
@@ -387,8 +389,12 @@ bool Build(void* parent, void* barDonor, float heightPx, WC::Handler onHeaderCli
     if (!moreScroll) return false;
     if (!BuildFact(moreScroll, l10n::T("Name"), g_fName) ||
         !BuildFact(moreScroll, l10n::T("Connection"), g_fConnection) || !BuildFact(moreScroll, l10n::T("Already in"), g_fIn) ||
-        !BuildFact(moreScroll, l10n::T("Game"), g_fGame) || !BuildFact(moreScroll, l10n::T("Multivoid"), g_fMultivoid) ||
-        !BuildFact(moreScroll, l10n::T("World"), g_fWorld) || !BuildFact(moreScroll, l10n::T("Mode"), g_fMode) ||
+        !BuildFact(moreScroll, l10n::T("Game"), g_fGame) || !BuildFact(moreScroll, l10n::T("Multivoid"), g_fMultivoid))
+        return false;
+    g_buildNote.w = WrapText(moreScroll, kRowPx, NS::Dim());
+    if (!g_buildNote.w) return false;
+    E::SetWidgetVisibility(g_buildNote.w, 1);   // born empty, so born collapsed (Txt::SetShown)
+    if (!BuildFact(moreScroll, l10n::T("World"), g_fWorld) || !BuildFact(moreScroll, l10n::T("Mode"), g_fMode) ||
         !BuildFact(moreScroll, l10n::T("Cheats"), g_fCheats) ||
         !BuildFact(moreScroll, l10n::T("Custom content"), g_fCustom) || !BuildFact(moreScroll, l10n::T("Host key"), g_fKey) ||
         !BuildFact(moreScroll, l10n::T("Listed"), g_fListed) || !BuildFact(moreScroll, l10n::T("Description"), g_fDesc))
@@ -415,7 +421,7 @@ void Forget() {
     g_headersBound = false;
     g_playersH = g_moreH = Header{};
     g_playersBody = g_moreBody = nullptr;
-    g_name = g_facts = g_day = g_version = g_desc = g_playersNote = g_playersFoot = Txt{};
+    g_name = g_facts = g_day = g_version = g_desc = g_playersNote = g_playersFoot = g_buildNote = Txt{};
     g_fDesc = g_fName = g_fConnection = g_fIn = g_fGame = g_fMultivoid = g_fWorld = g_fMode = g_fCheats = g_fCustom = g_fKey =
         g_fListed = Fact{};
     for (PlayerRow& p : g_players) p = PlayerRow{};
@@ -492,6 +498,7 @@ void Sync() {
         for (Fact* f : {&g_fDesc, &g_fName, &g_fConnection, &g_fIn, &g_fGame, &g_fMultivoid, &g_fWorld, &g_fMode, &g_fCheats,
                         &g_fCustom, &g_fKey, &g_fListed})
             f->Show(false);
+        g_buildNote.SetShown(std::string());
         g_picked = 0;
         ApplyOpen();
         return;
@@ -539,7 +546,16 @@ void Sync() {
     g_fGame.Show(true);
     g_fGame.Set(r.gameBuild.empty() ? r.game : coop::game_build::VersionText(r.gameBuild));
     g_fMultivoid.Show(true);
-    g_fMultivoid.Set(r.proto > 0 ? coop::net::BuildTag(static_cast<uint32_t>(r.proto)) : r.version);
+    const std::string build = r.proto > 0 ? coop::net::BuildTag(static_cast<uint32_t>(r.proto)) : r.version;
+    const bool unsignedBuild = r.build == coop::roster_ledger::BuildMark::Unsigned;
+    char buildLine[256];
+    const bool worded =
+        unsignedBuild && l10n::Fmt(buildLine, sizeof(buildLine), l10n::T("%s, unsigned build"), build.c_str()) >= 0;
+    g_fMultivoid.Set(worded ? std::string(buildLine) : build);
+    g_buildNote.SetShown(unsignedBuild ? std::string(l10n::T("This server's copy of the mod carries no signature of a "
+                                                             "Multivoid release. A build someone compiled themselves "
+                                                             "looks the same."))
+                                       : std::string());
     g_fWorld.Show(true);
     g_fWorld.Set(r.world.empty() ? l10n::T("(unnamed)") : r.world);
     g_fMode.Show(r.mode >= 0);
@@ -573,5 +589,7 @@ void*   PlayersBody() { return g_playersBody; }
 void*   MoreInfoBody() { return g_moreBody; }
 void*   ConnectionLine() { return g_fConnection.ValueWidget(); }
 void*   AlreadyInLine() { return g_fIn.ValueWidget(); }
+void*   MultivoidLine() { return g_fMultivoid.ValueWidget(); }
+void*   BuildNoteLine() { return g_buildNote.w; }
 
 }  // namespace ui::server_browser_pane

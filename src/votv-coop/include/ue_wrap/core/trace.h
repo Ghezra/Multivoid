@@ -45,11 +45,6 @@ struct Hit {
     bool    startInside = false;  // it began inside what it hit
 };
 
-// The player's useArm shape: a one-centimetre sphere on its interaction channel.
-// Copy the complete blocking hit into a Blueprint's hit-result parameter after checking the actor.
-bool WriteUseArmHit(void* player, const FVector& start, const FVector& end, void* actor,
-                    ParamFrame& frame, const wchar_t* param);
-
 // The same trace as LineBlockedStatDyn, over the object types `objectTypes[0..nTypes)` (EObjectTypeQuery
 // values, one byte each: 0 WorldStatic, 1 WorldDynamic, 2 Pawn, 3 PhysicsBody) and ignoring the actors
 // `ignore[0..nIgnore)` (null when nIgnore is 0). The arrays are only read, for the length of the call.
@@ -76,8 +71,13 @@ bool CapsuleDrop(void* worldCtx, const FVector& centre, float radius, float half
 bool LineHitChannel(void* worldCtx, const FVector& start, const FVector& end, uint8_t channel, void* const* ignore,
                     int32_t nIgnore, Hit* out);
 
-// The same trace swept by a sphere of `radius` cm (KismetSystemLibrary::SphereTraceSingleForObjects), the shape the disintegrator's
-// own shoot uses. False for a radius that is not above 0, and as LineHitForObjects otherwise. Game thread only.
+// The same line swept by a sphere of `radius` cm (KismetSystemLibrary::SphereTraceSingle), as the player's own look is. False for
+// a radius that is not above 0, and as LineHitChannel otherwise. Game thread only.
+bool SphereHitChannel(void* worldCtx, const FVector& start, const FVector& end, float radius, uint8_t channel,
+                      void* const* ignore, int32_t nIgnore, Hit* out);
+
+// The object-type trace swept by a sphere of `radius` cm (KismetSystemLibrary::SphereTraceSingleForObjects), the shape the
+// disintegrator's own shoot uses. False for a radius that is not above 0, and as LineHitForObjects otherwise. Game thread only.
 bool SphereHitForObjects(void* worldCtx, const FVector& start, const FVector& end, float radius, const uint8_t* objectTypes,
                          int32_t nTypes, void* const* ignore, int32_t nIgnore, Hit* out);
 
@@ -91,5 +91,9 @@ bool LineHitStatDyn(void* worldCtx, const FVector& start, const FVector& end, Hi
 // False when unresolvable. Game thread only.
 bool SphereOverlapActors(void* worldCtx, const FVector& center, float radius, const uint8_t* objectTypes, int32_t nTypes,
                          void* const* ignore, int32_t nIgnore, void** out, int32_t maxOut, int32_t* count);
+
+// The same over an axis-aligned box of `halfExtent` around `center` (KismetSystemLibrary::BoxOverlapActors). Game thread.
+bool BoxOverlapActors(void* worldCtx, const FVector& center, const FVector& halfExtent, const uint8_t* objectTypes,
+                      int32_t nTypes, void* const* ignore, int32_t nIgnore, void** out, int32_t maxOut, int32_t* count);
 
 }  // namespace ue_wrap::trace

@@ -9,6 +9,7 @@
 #include <cstdint>
 #include <cstdio>
 #include <string>
+#include <vector>
 
 #include "coop/config/config.h"
 #include "coop/config/config_registry.h"
@@ -126,8 +127,7 @@ bool UiInputModeUp() {
 // later, parked immediately. So it installs from Init on the first
 // posted task, and the 1 Hz tick retries a BOUNDED number of times.
 //
-// Bounded, and on the slow cadence: a seam that has not taken in ten tries is not going to, and a
-// class that is not found costs a whole-array walk per try (FindClass caches only a hit).
+// Bounded, and on the slow cadence: a seam that has not taken in ten tries is not going to.
 enum class SeamState { Pending, Installed, GaveUp };
 SeamState g_seam = SeamState::Pending;
 int  g_seamTries = 0;
@@ -372,15 +372,13 @@ void Init() {
 
 // Two cadences. The fast path is a pointer read plus one UFunction call and covers every
 // surface reached through Enter Interface (the console, the notebook, the laptop, the
-// inventory). The full path walks GUObjectArray and catches the menu-only fields (the
-// save-slot rename, the settings search); at 10 Hz that would be a per-frame full-array scan,
-// so it runs at 1 Hz -- and only while a widget can hold focus at all. A field in one of those
-// surfaces can be focused for up to a second
-// before a hotkey stops taking its key.
+// inventory). The full path asks every live widget and catches the menu-only fields (the
+// save-slot rename, the settings search); two dispatches a widget is too much for 10 Hz, so it
+// runs at 1 Hz -- and only while a widget can hold focus at all. A field in one of those
+// surfaces can be focused for up to a second before a hotkey stops taking its key.
 void TickGameThread(bool doFullScan) {
     // Both cadences ride one bucket. The fast path is two field reads, so the bucket's ms/second
-    // is what ONE full scan costs -- the number the scan's own widget list and its two reflected
-    // calls per widget were never measured against.
+    // is what ONE full scan costs, its two reflected calls per widget among it.
     coop::dev::perf_probe::Scope perfScope(coop::dev::perf_probe::Bucket::InputOwner);
     // The refresh floor for world_identity, and it comes first. CurrentWorld memoises on a 100 ms
     // timer and is refreshed by whoever calls it, which is not a floor; this tick is one: 10 Hz,
@@ -389,8 +387,8 @@ void TickGameThread(bool doFullScan) {
     // after it resumes must already know the new world, or it resolves the pawn against the
     // previous one, the dead-pawn read this term exists to refuse.
     (void)ue_wrap::world_identity::CurrentWorld();
-    // On the slow cadence only: once installed this is one compare, but a retry walks the object
-    // array, so it may not ride the 10 Hz path.
+    // On the slow cadence only: once installed this is one compare, but a retry looks six verbs up
+    // by name, so it may not ride the 10 Hz path.
     if (doFullScan) InstallInputModeSeam();
     ResolveOnce();
     if (!g_fnHasKeyboardFocus || !g_clsUserWidget) {
@@ -451,7 +449,7 @@ void TickGameThread(bool doFullScan) {
 
     // The pass instrument. The bucket above accumulates, so it can only say what the two cadences
     // cost per second together; this says what ONE pass costs in the one frame it runs in, which
-    // is what the ask of every live widget has to be judged against. The call count is the reflected
+    // is what that frame has to be judged against. The call count is the reflected
     // counter's own delta, not two per widget: the sticky-owner check below pays calls too, and a
     // widget that answers the first question never gets asked the second.
     const unsigned long long passT0 = PP::Armed() ? PP::NowTicks() : 0;
@@ -466,9 +464,11 @@ void TickGameThread(bool doFullScan) {
         Remember(lastOwner);
     }
 
+    // The widgets, from the object index, listed only when the sticky owner did not answer.
     std::vector<void*> widgets;
     if (!owns)
-        widgets = ue_wrap::object_index::InstancesWhere([](void* cls, void*) { return DerivesFromUserWidget(cls); });
+        widgets = ue_wrap::object_index::InstancesWhere(
+            [](void* cls, void*) { return DerivesFromUserWidget(cls); });
     for (void* o : widgets) {
         if (owns) break;
         if (o == g_lastOwner.Raw()) continue;  // already asked (identity compare only)
@@ -582,7 +582,7 @@ bool KeyFreeOfTextOwner(unsigned vk) {
     // entering an interface, and every hotkey dead for up to a second after leaving one. Checked,
     // not assumed: off the game thread the published atomic is used.
     if (ue_wrap::game_thread::IsGameThread()) {
-        // The interface term live; the scan term as published, since it walks GUObjectArray and
+        // The interface term live; the scan term as published, since it sweeps every widget and
         // covers menu-only surfaces whose staleness costs a hotkey, never a character.
         if (InterfaceOwnsTextLive(/*resolving=*/false)) return false;
         return !g_scanOwnsText.load(std::memory_order_relaxed);

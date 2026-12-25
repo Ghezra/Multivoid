@@ -5,6 +5,7 @@
 #pragma once
 
 #include "coop/permissions/grants_core.h"
+#include "coop/player/roster_ledger.h"  // BuildMark, the build row's
 
 #include <cstdint>
 #include <string>
@@ -76,6 +77,14 @@ std::wstring DescLine();
 // The guest's own row ("The host lets you: ..."), and the mark beside the name on the card showing `rank`.
 std::wstring OwnRightsLine();
 std::wstring CardMark(int rank);
+// The page opened as the Players button's press does, and the card of `rank` picked as its press does; the details
+// column's "Skin" value, whether the line under it about a skin that is not here stands, and the texture the image of
+// the card of `rank` holds.
+void OpenPage();
+void PickCard(int rank);
+std::wstring SkinLine();
+bool NotHereShown();
+void* CardPicture(int rank);
 
 // The host's rights block (ui/pause_players/pause_players_rights.h): `records` names the one under Seen before, else the
 // seated player's. Every button is null, and the head empty, while the block or the part is not shown. A check is named
@@ -89,6 +98,17 @@ void* RightsRunButton(bool records);
 void* RightsClearButton(bool records);
 // The text the page gives an answer on the cheats button, in the interface's language.
 std::wstring RightsCheatsAnswer(coop::permissions::grants::OwnAnswer answer);
+
+// The details column's build row for the picked player, read off the widgets: the text of the "Multivoid" row, empty
+// while the row is collapsed, and whether the column's text holds the paragraph that says what it means. False with no
+// pick (playerNo is then 0), and when a widget could not be read.
+struct BuildRowView {
+    uint16_t playerNo = 0;
+    coop::roster_ledger::BuildMark mark = coop::roster_ledger::BuildMark::Unknown;   // what the page was drawn from
+    std::wstring row;
+    bool help = false;
+};
+bool BuildRowNow(BuildRowView& out);
 
 // Synthetic rows through the model's entry (replacing earlier ones; 0 removes them), redrawn as the observers redraw.
 void SetSynthetic(int count);

@@ -56,7 +56,7 @@ UE_FACT_FN(kRowPlaySound2D, "sound_relay", L"GameplayStatics", L"PlaySound2D", D
 UE_FACT_FN(kRowSpawnSoundAt, "sound_relay", L"GameplayStatics", L"SpawnSoundAtLocation", Dispatch);
 UE_FACT_FN(kRowDistanceTo, "sound_relay", L"Actor", L"GetDistanceTo", Declared);
 
-constexpr uint64_t kRefusalSayMs = 10000;
+constexpr uint64_t kRepeatSayMs = 10000;  // how often a repeating line is said
 
 // The Blueprint functions whose sounds are relayed, with the class that declares each. kOwnPlayer: sent by the machine
 // whose own player ran it, either role. kHostWorld: an actor that lives on the host alone, sent by the host. kGrime: a
@@ -72,7 +72,7 @@ struct Caller {
     const wchar_t* cls;
     const wchar_t* fn;
     From from;
-    uint8_t bit;
+    uint16_t bit;
 };
 constexpr Caller kCallers[] = {
     {L"mainPlayer_C", L"attack", From::kOwnPlayer, C::kAttack},   // a melee hit's impact sound
@@ -88,6 +88,8 @@ constexpr Caller kCallers[] = {
     // A prop's impact sound (hitcpp, a custom event, so its frame is the component's ubergraph): the struck surface's
     // sound from the impact column, played where the game played it, after every test the game made there.
     {L"comp_physicsImpact_C", L"ExecuteUbergraph_comp_physicsImpact", From::kHostProp, C::kImpact},
+    // The sparks a lightning analyzer throws over its point before it strikes; the host's roll bears it.
+    {L"lightningHeightAnalyzer_C", L"ExecuteUbergraph_lightningHeightAnalyzer", From::kHostWorld, C::kSpark},
 };
 constexpr int kCallerCount = static_cast<int>(sizeof(kCallers) / sizeof(kCallers[0]));
 
@@ -150,6 +152,12 @@ bool NearOwnImpact(const float at[3]) {
 
 bool SendOff() {
     static const bool s = coop::config::ResolveFlag(coop::config_registry::rows::sound_send_off);
+    return s;
+}
+
+// The strike drill's red arm: a lightning analyzer's sparks are not sent.
+bool SparksOff() {
+    static const bool s = coop::config::ResolveEnum(::coop::config_registry::rows::strike_red) == "no_sparks";
     return s;
 }
 
@@ -237,21 +245,44 @@ void OnDistanceToPost(void* /*context*/, void* source, void* /*result*/) {
     ++g_counts.impactTestsForClient;
 }
 
-// Counts a refusal and says it, the first of its kind at once and then at most every kRefusalSayMs.
+// An analyzer throws fifty sparks in seven seconds, and no receiver can tell one analyzer's from another's, so each
+// per-sound line of an entry a spark may play is said at most every kRepeatSayMs, the rest counted.
+struct Repeat {
+    uint64_t nextMs = 0;
+    unsigned held = 0;
+};
+Repeat g_sparkPlayedHere, g_sparkSent, g_sparkPlayed;
+
+// Whether to say `entry`'s line now; `held` is how many went unsaid since the last one said.
+bool SayNow(const C::Entry& entry, Repeat& r, unsigned& held) {
+    held = 0;
+    if (!(entry.callers & C::kSpark)) return true;
+    const uint64_t now = ::GetTickCount64();
+    if (now < r.nextMs) {
+        ++r.held;
+        return false;
+    }
+    r.nextMs = now + kRepeatSayMs;
+    held = r.held;
+    r.held = 0;
+    return true;
+}
+
+// Counts a refusal and says it, the first of its kind at once and then at most every kRepeatSayMs.
 void Refuse(int senderSlot, Refusal why, unsigned index) {
     const int w = static_cast<int>(why);
     ++g_counts.refused[w];
     const uint64_t now = ::GetTickCount64();
     if (now < g_nextRefusalSayMs[w]) return;
-    g_nextRefusalSayMs[w] = now + kRefusalSayMs;
+    g_nextRefusalSayMs[w] = now + kRepeatSayMs;
     UE_LOGI("sound_relay: refused %s -- slot %d's sound index %u (%u so far)", RefusalName(why), senderSlot, index,
             g_counts.refused[w]);
 }
 
 // True when the table does not hold the sound for that caller (said once per path); the caller may then skip it by name.
-bool SendSound(N::Session& s, void* sound, uint8_t bit, const float at[3], float volume, float pitch, const wchar_t* cls,
+bool SendSound(N::Session& s, void* sound, uint16_t bit, const float at[3], float volume, float pitch, const wchar_t* cls,
                const wchar_t* fn);
-void SendIndex(N::Session& s, uint16_t index, const C::Entry& entry, uint8_t bit, const float at[3], float volume, float pitch,
+void SendIndex(N::Session& s, uint16_t index, const C::Entry& entry, uint16_t bit, const float at[3], float volume, float pitch,
                int skipSlot);
 
 Verdict OnPlacedPre(const PlacedFn& at, void* source, const uint8_t* parms) {
@@ -342,7 +373,7 @@ void OnSpawnSoundAtPost(void* /*context*/, void* source, void* result) {
 }
 
 // A sound this machine played for a listed caller, sent by its index when the table holds it for that caller.
-bool SendSound(N::Session& s, void* sound, uint8_t bit, const float at[3], float volume, float pitch, const wchar_t* cls,
+bool SendSound(N::Session& s, void* sound, uint16_t bit, const float at[3], float volume, float pitch, const wchar_t* cls,
                const wchar_t* fn) {
     // Until this peer's table is built it sends nothing (the next sound tries again), and says so once.
     if (!C::Ready()) {
@@ -369,16 +400,20 @@ bool SendSound(N::Session& s, void* sound, uint8_t bit, const float at[3], float
 
 // The table's sound at `index`, played here at `at`, to every other peer: a client's to the host, the host's to every client
 // but `skipSlot`.
-void SendIndex(N::Session& s, uint16_t index, const C::Entry& entry, uint8_t bit, const float at[3], float volume, float pitch,
+void SendIndex(N::Session& s, uint16_t index, const C::Entry& entry, uint16_t bit, const float at[3], float volume, float pitch,
                int skipSlot) {
     ++g_counts.playedHere;
     g_counts.lastPlayedHere = index;
     const bool impact = bit == C::kImpact;   // a pile lands in dozens: counted, said at the session's end
-    if (!impact) UE_LOGI("sound_relay: played here index %u '%ls'", static_cast<unsigned>(index), entry.path.c_str());
+    unsigned held = 0;
+    if (!impact && SayNow(entry, g_sparkPlayedHere, held))
+        UE_LOGI("sound_relay: played here index %u '%ls' (%u unsaid before it)", static_cast<unsigned>(index),
+                entry.path.c_str(), held);
     if (SendOff()) {
         UE_LOGI("sound_relay: sound_send_off: index %u is not sent", static_cast<unsigned>(index));
         return;
     }
+    if (SparksOff() && (entry.callers & C::kSpark)) return;
     N::SoundAtPayload p{};
     p.sound = index;
     std::memcpy(p.loc, at, sizeof(p.loc));
@@ -389,8 +424,9 @@ void SendIndex(N::Session& s, uint16_t index, const C::Entry& entry, uint8_t bit
     ++g_counts.sent;
     if (impact) {
         if (++g_impactSent <= 3) UE_LOGI("sound_relay: a prop's impact sent, index %u (#%u)", static_cast<unsigned>(index), g_impactSent);
-    } else {
-        UE_LOGI("sound_relay: sent index %u at (%.0f,%.0f,%.0f)", static_cast<unsigned>(index), p.loc[0], p.loc[1], p.loc[2]);
+    } else if (SayNow(entry, g_sparkSent, held)) {
+        UE_LOGI("sound_relay: sent index %u at (%.0f,%.0f,%.0f) (%u unsaid before it)", static_cast<unsigned>(index),
+                p.loc[0], p.loc[1], p.loc[2], held);
     }
 }
 
@@ -717,10 +753,12 @@ void OnSoundAt(int senderSlot, const N::SoundAtPayload& p) {
     ue_wrap::engine::PlaySoundAtLocation(local, sound, {out.loc[0], out.loc[1], out.loc[2]}, att, out.volume, out.pitch);
     ++g_counts.played;
     ++g_playedOf[p.sound];
+    if (entry->callers & C::kSpark) ++g_counts.playedSparks;
     g_counts.lastPlayed = p.sound;
-    if (!impact || g_impactPlayed <= 3)
-        UE_LOGI("sound_relay: slot %d's index %u played '%ls' at (%.0f,%.0f,%.0f)", senderSlot, static_cast<unsigned>(p.sound),
-                entry->path.c_str(), p.loc[0], p.loc[1], p.loc[2]);
+    unsigned held = 0;
+    if ((!impact || g_impactPlayed <= 3) && SayNow(*entry, g_sparkPlayed, held))
+        UE_LOGI("sound_relay: slot %d's index %u played '%ls' at (%.0f,%.0f,%.0f) (%u unsaid before it)", senderSlot,
+                static_cast<unsigned>(p.sound), entry->path.c_str(), p.loc[0], p.loc[1], p.loc[2], held);
     // The host sends a client's judged sound to every other client, with the digest and the values it played.
     if (host) s->SendReliable(N::ReliableKind::SoundAt, &out, sizeof(out), senderSlot);
 }

@@ -1,5 +1,10 @@
-// coop/player/remote_player.h -- the streamed pose, interpolation and vitals of a remote puppet.
-// The puppet is an inert mainPlayer_C. ApplyToEngine drives its movement component and AnimBP.
+// coop/player/remote_player.h -- the network-driven remote player. RemotePlayer owns the network
+// state (the streamed pose, the interpolation, the vitals) and a pointer to the engine actor it
+// renders through: a mainPlayer_C orphan spawned inert, its per-screen systems stripped, its
+// GameMode pointer nulled and its actor and movement ticks disabled. The puppet's AnimBP reads
+// its own movement component's Velocity for locomotion, and ApplyToEngine writes that field
+// (and MovementMode, which the AnimBP does not read) each frame from the streamed pose, as the
+// local player's possessed component does. Engine memory is reached only through ue_wrap.
 
 #pragma once
 
@@ -37,8 +42,10 @@ public:
     bool Spawn(const std::string& skinName = std::string(),
                uint8_t peerSlot = players::kPeerIdUnknown);
 
-    // Apply a new appearance or rebuild an invalidated rig on the game thread.
-    void ApplySkin(const std::string& skinName);
+    // Re-skin a live puppet (a mid-session SkinChange, or a Join that raced the first pose). A
+    // no-op without a puppet (the next Spawn reads skin_shown) or with the name already applied.
+    // True when the body wears the name. Game thread only.
+    bool ApplySkin(const std::string& skinName);
 
     bool valid() const;
 

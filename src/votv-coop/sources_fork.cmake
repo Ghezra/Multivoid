@@ -64,11 +64,9 @@ set(VOTVCOOP_FORK_SOURCES
     src/coop/voice/repeater_voice.cpp
     src/coop/voice/jam_notice.cpp
     src/coop/world/cave_rock_sync.cpp
-    src/coop/interactables/laptop_parts.cpp
     src/coop/player/skin_outfit.cpp
     src/coop/player/run_end_quit.cpp
     src/coop/player/run_end_deliver.cpp
-    src/coop/creatures/hound_sync.cpp
     src/coop/creatures/murderfur_sync.cpp
     src/coop/player/level_visit_maps.cpp
     src/coop/player/level_visit_cave.cpp

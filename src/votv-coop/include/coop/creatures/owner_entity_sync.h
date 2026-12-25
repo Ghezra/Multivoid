@@ -29,10 +29,11 @@ struct OwnerEntityDestroyPayload;
 
 namespace coop::owner_entity_sync {
 
-// Cache the session, resolve the member classes' names (the observer judges a spawn by its class's
-// name, so it arms before a member class loads), and register the BeginDeferred POST observer that
-// catches a local native spawn of a member class and broadcasts OwnerEntitySpawn. ScopedMirrorSpawn
-// excludes our own mirror spawns from it. Net-pump ensure.
+// Cache the session, resolve the member classes' names (the catch judges a spawn by its class's name,
+// so it is hooked before a member class loads), and hook the native finish of a spawn, which every
+// spawn a Blueprint or our own code makes passes: a member class born here is recorded and, with a
+// peer, broadcast as OwnerEntitySpawn. ScopedMirrorSpawn keeps our own mirror spawns out of it. The
+// catch is armed from its hook to a session's end. Net-pump ensure.
 void Install(coop::net::Session* session);
 
 // 4 Hz driver (TickGameplay), the OWNER side of the lane: stream OwnerEntityPose while the entity
@@ -43,11 +44,13 @@ void Install(coop::net::Session* session);
 void Tick();
 
 // Receivers (event_feed drain, game thread); senderPeerSlot keys the mirror. A spawn materializes
-// the class at the wire transform inside a ScopedMirrorSpawn and then PARKS it:
-// DisableCharacterTicks on the actor and its movement component, so no AI, no anger loop and no
-// dash, and SetActorEnableCollision(false), so the killsphere can never overlap-kill a viewing
-// peer. Pose messages drive SetActorLocation and SetActorRotation. All three kinds are
-// client-relayable, client to host to other clients, and the origin never receives its own send.
+// the class at the wire transform inside a ScopedMirrorSpawn. Before its BeginPlay the copy is marked
+// (coop/creatures/npc_mirror_brain), so its graph runs only what its family's row lists: it decides
+// nothing here, neither anger, dash nor its own end. SetActorEnableCollision(false) keeps the
+// killsphere off a viewing peer, DisableCharacterTicks stops the actor and its movement, and the
+// radiation component's tick is stopped: a copy whose component does not read is destroyed. Pose
+// messages drive SetActorLocation and SetActorRotation. All three kinds are client-relayable, client
+// to host to other clients, and the origin never receives its own send.
 void OnSpawnMsg(const coop::net::OwnerEntitySpawnPayload& p, int senderPeerSlot);
 void OnPoseMsg(const coop::net::OwnerEntityPosePayload& p, int senderPeerSlot);
 void OnDestroyMsg(const coop::net::OwnerEntityDestroyPayload& p, int senderPeerSlot);
@@ -60,12 +63,14 @@ void OnPeerLeftSlot(int slot);
 // this host's own and still stand.
 void OnDisconnect(coop::subsystems::DisconnectEdge edge);
 
-namespace dev {   // the host-keeps drill reads both tables
+namespace dev {   // the drills and the fog probe read both tables
 // The sequence number of this peer's own entity on `actor`, 0 when the owned list holds no row for it. Compares the
 // pointer and reads nothing through it. Game thread.
 uint16_t OwnedSeq(const void* actor);
-// Whether a live mirror of `ownerSlot`'s entity `seq` stands here. Game thread.
-bool MirrorLive(int ownerSlot, uint16_t seq);
+// The live mirror of `ownerSlot`'s entity `seq` that stands here, or null. Game thread.
+void* MirrorActor(int ownerSlot, uint16_t seq);
+// How many live mirrors of other peers' entities stand here. Game thread.
+int MirrorCount();
 }  // namespace dev
 
 }  // namespace coop::owner_entity_sync

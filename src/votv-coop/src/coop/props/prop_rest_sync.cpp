@@ -299,7 +299,7 @@ void TickClient(Clock::time_point now) {
         FRotator rot{};
         bool drop = !actor || now >= w.until || Streamed(actor) || !E::TryGetActorLocation(actor, loc) ||
                     !E::TryGetActorRotation(actor, rot);
-        if (!drop && (Dist2(loc, w.loc) > kOffCm * kOffCm || coop::prop_drive_rules::TurnDeg(rot, w.rot) > kOffDeg)) {
+        if (!drop && (Dist2(loc, w.loc) > kOffCm * kOffCm || ue_wrap::engine::RotatorAngleDeg(rot, w.rot) > kOffDeg)) {
             ++g_endMoves;
             if (g_endMoves <= 3 || (g_endMoves & (g_endMoves - 1)) == 0)
                 UE_LOGI("prop_rest_sync: '%ls' moved %.1f cm by itself after its End -- the host's rest is asked for (#%llu)",
@@ -323,7 +323,7 @@ void TickClient(Clock::time_point now) {
             it = g_pending.erase(it);
             continue;
         }
-        if (Dist2(loc, pd.loc) > 0.25f || coop::prop_drive_rules::TurnDeg(rot, pd.rot) > 0.5f) {
+        if (Dist2(loc, pd.loc) > 0.25f || ue_wrap::engine::RotatorAngleDeg(rot, pd.rot) > 0.5f) {
             pd.loc = loc;
             pd.rot = rot;
             pd.stillSince = now;
@@ -352,7 +352,7 @@ void Apply(const N::PropRestRow& r) {
     const FVector to{r.loc[0], r.loc[1], r.loc[2]};
     const FRotator toRot{Deg(r.rotCdeg[0]), Deg(r.rotCdeg[1]), Deg(r.rotCdeg[2])};
     const float cm2 = Dist2(cur, to);
-    const float turn = coop::prop_drive_rules::TurnDeg(curRot, toRot);
+    const float turn = ue_wrap::engine::RotatorAngleDeg(curRot, toRot);
     if (cm2 <= kOffCm * kOffCm && turn <= kOffDeg) {
         ++g_agreed;
         coop::prop_rest_park::ParkAtRest(actor);   // client_park_rest: it rests here, with no physics of its own

@@ -110,7 +110,8 @@ slots and a reliable inbox.
 One connection carries two kinds of traffic, split by reliability rather than by transport:
 
 - **Unreliable streams**, sent with no delay and freely dropped: the pose snapshot and the other
-  per-tick state streams (`MsgType`, fifteen kinds), plus voice. State streams keep the newest value.
+  per-tick state streams (`MsgType`, fifteen kinds), plus voice. State streams keep the newest value
+  ([motion.md](motion.md)).
 - **The reliable ordered channel**: every discrete event and state change, routed by
   `ReliableKind` (over a hundred kinds, from Join and Chat to the prop, container, workstation
   and vehicle lanes). Routing is `coop/dispatch/`: one drain and eleven family routers, each owning

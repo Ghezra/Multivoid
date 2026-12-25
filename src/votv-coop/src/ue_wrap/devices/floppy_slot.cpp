@@ -7,7 +7,6 @@
 #include "ue_wrap/core/component_calls.h"
 #include "ue_wrap/core/field_io.h"
 #include "ue_wrap/core/log.h"
-#include "ue_wrap/core/object_index.h"
 #include "ue_wrap/core/reflection.h"
 #include "ue_wrap/engine/engine_component.h"  // SetStaticMesh
 #include "ue_wrap/facts/function_row.h"
@@ -47,8 +46,8 @@ uint64_t NowMs() {
 // element counts the engine wrote, and anything outside this is not one.
 constexpr int32_t kMaxCount = 200000;
 
-// How many passes a delegate name gets before the resolver stops asking. Each miss is a full
-// object-array walk with no cache, so a name this build does not have must not be asked forever.
+// How many passes a delegate name gets before the resolver stops asking. A miss is not cached,
+// so a name this build does not have must not be asked forever.
 constexpr int kMaxOverlapTries = 30;
 
 // One device class's slot. `hasZip` and `hasNametype` say which members the CLASS declares, so
@@ -145,7 +144,7 @@ bool MeshForType(void* worldContext, int32_t type, void*& out) {
     // of range -- which is the game's own array-bounds warning, once per box, on every join.
     if (type < 0) { out = nullptr; return true; }
     if (!EnsureLib()) return false;
-    if (!g_libCdo) g_libCdo = object_index::DefaultObjectOf(g_libCls);
+    if (!g_libCdo) g_libCdo = R::DefaultObjectOf(g_libCls);
     if (!g_libCdo) return false;
     ParamFrame f(g_fnFloppyFromType);
     if (!f.valid()) return false;

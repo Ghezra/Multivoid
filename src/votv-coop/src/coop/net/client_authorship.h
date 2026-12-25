@@ -35,6 +35,7 @@ enum class ClientAuthorship : uint8_t { Client, Host, NotAKind };
 constexpr ClientAuthorship AuthorshipOf(ReliableKind k) {
     switch (k) {
     case ReliableKind::Join:
+    case ReliableKind::BuildSignature:  // a client's signature of its build claim, ahead of its Join
     case ReliableKind::PropRelease:
     case ReliableKind::FoodBite:
     case ReliableKind::FoodRelease:
@@ -156,6 +157,7 @@ constexpr ClientAuthorship AuthorshipOf(ReliableKind k) {
     case ReliableKind::DeskSndFx:
     case ReliableKind::PortablePcLidState:
     case ReliableKind::LaptopPowerIntent:
+    case ReliableKind::PcPartsResetIntent:  // a client's reset of the computer's parts, which the host performs
     case ReliableKind::PlayDeckEvent:
     case ReliableKind::PhysModsState:
     case ReliableKind::DriveSlotState:
@@ -235,10 +237,9 @@ constexpr ClientAuthorship AuthorshipOf(ReliableKind k) {
     case ReliableKind::PropActCommit:
     case ReliableKind::ContainerActRequest:
     case ReliableKind::ContainerActCommit:
-    case ReliableKind::SusHoleIntent:
+    case ReliableKind::SpawnerRollIntent:
     case ReliableKind::CameraToggleIntent:
     case ReliableKind::LaptopTabReport:
-    case ReliableKind::LaptopEquipmentIntent:
     case ReliableKind::PropDriveEnd:
     case ReliableKind::PropSyncClaim:
     case ReliableKind::DevParityReport:
@@ -289,7 +290,6 @@ constexpr ClientAuthorship AuthorshipOf(ReliableKind k) {
     case ReliableKind::KerfurDressState:
     case ReliableKind::KerfurHoldState:
     case ReliableKind::KerfurHoldAnswer:
-    case ReliableKind::ZombieState:
     case ReliableKind::HalloweenPumpkins:
     case ReliableKind::EriePlushAnswer:
     case ReliableKind::CaveRockState:
@@ -372,8 +372,6 @@ constexpr ClientAuthorship AuthorshipOf(ReliableKind k) {
     case ReliableKind::NestFeedAnswer:
     case ReliableKind::LockerHeadState:
     case ReliableKind::LaptopTabState:
-    case ReliableKind::LaptopEquipmentState:
-    case ReliableKind::LaptopEquipmentAnswer:
     case ReliableKind::LaptopPowerState:  // the computer's level is the host's: a client asks with LaptopPowerIntent
     case ReliableKind::AtvSetComplete:
     case ReliableKind::PropSyncAnswer:

@@ -8,7 +8,6 @@
 #include "coop/creatures/birch_sync.h"    // the Killer Birch is the host's
 #include "coop/creatures/erie_sync.h"
 #include "coop/creatures/erie_hunt_sync.h"  // the Erie zone's rise and the angry flesh's hunt
-#include "coop/creatures/funguy_sync.h"     // the Mushroom Duende's wake and voice
 #include "coop/world/cookier_sync.h"        // the Cookier's walk on every machine
 #include "coop/creatures/murderfur_sync.h"  // the murderfur's dig is the host's
 #include "coop/world/screen_visit_sync.h"   // the signal screen's visitors on every machine
@@ -17,7 +16,6 @@
 #include "coop/creatures/firetank_sync.h"  // the Firetank's flame on every machine
 #include "coop/creatures/wisp_zap_sync.h"  // the Thunder Wisp's zap on every machine
 #include "coop/world/alien_dropper_sync.h"  // the alien dropper's hints, power and heal on every machine
-#include "coop/creatures/hound_sync.h"      // a fossilhound's hit sound on every machine
 #include "coop/world/flesh_rain_sync.h"     // the host's flesh rain on every player
 #include "coop/world/madness_sync.h"        // the host's madness combat, every player in it
 #include "coop/world/boar_war_sync.h"      // the boar war's rumble on every machine
@@ -31,7 +29,6 @@
 #include "coop/creatures/npc_montage_relay.h"  // a creature's montage starts on every copy
 #include "coop/creatures/scout_target.h"   // the Rozital scouts hunt and pin any player
 #include "coop/creatures/wolfgang_sync.h" // Wolfgang is the host's
-#include "coop/creatures/zombie_sync.h"
 #include "coop/interactables/atv_passenger.h"
 #include "coop/interactables/battery_charger_sync.h"
 #include "coop/interactables/camera_aim_sync.h"
@@ -42,8 +39,6 @@
 #include "coop/player/chair_seat.h"      // a player sitting on a chair
 #include "coop/props/arir_gun_sync.h"  // an arir gun's beam is every player's, its hits the host's
 #include "coop/props/bucket_pour.h"  // a client's tipped bucket pours on the host
-#include "coop/interactables/laptop_parts.h"
-#include "coop/dev/laptop_part_drill.h"
 #include "coop/props/coast_grab.h"
 #include "coop/props/prop_rest_park.h"
 #include "coop/props/container_view_close.h"  // a view into a container ends where the player's reach does
@@ -104,7 +99,6 @@ coop::net::Session* g_session = nullptr;  // the process's one Session, for the 
 
 void InstallLoadWatchers(coop::net::Session& session) {
     coop::erie_sync::Install(&session);  // a client's acts on the living Erie
-    coop::zombie_sync::Install(&session);      // a zombie's skin and its rise from the ground
     coop::halloween_sync::Install(&session);   // the Halloween pumpkins, and the alien dropper's descent
     coop::prank_sync::Install(&session);       // the hidden flag of the jumping alien and the ominous bunny
     coop::easter_sync::Install(&session);      // a client's Easter egg for the ominous bunny
@@ -116,7 +110,6 @@ void Install(coop::net::Session& session) {
     g_session = &session;
     coop::coast_grab::Install();     // a coasting prop's grab prelude
     coop::kerfur_camera::Install();  // the laptop's camera list's two writers
-    coop::laptop_parts::Install();   // the laptop parts' pickupObject guard
     coop::wire_sync::Install(&session);  // a wire, its circuit and its parts, the host's
     coop::joint_sync::Install(&session);  // a weld, a strut and a glue point, the host's
     coop::photo_sync::Install(&session);  // a printed photo's picture is the host's save's on every peer
@@ -133,11 +126,9 @@ void Install(coop::net::Session& session) {
     coop::wisp_zap_sync::Install(&session);  // the Thunder Wisp's zap on every machine
     coop::boar_war_sync::Install(&session);  // the boar war's rumble on every machine
     coop::alien_dropper_sync::Install(&session);  // the alien dropper's hints, power and heal on every machine
-    coop::hound_sync::Install(&session);          // a fossilhound's hit sound on every machine
     coop::flesh_rain_sync::Install(&session);     // the host's flesh rain on every player
     coop::madness_sync::Install(&session);        // the host's madness combat, every player in it
     coop::erie_hunt_sync::Install(&session);      // the Erie zone's rise and the angry flesh's hunt
-    coop::funguy_sync::Install(&session);         // the Mushroom Duende's wake and voice
     coop::cookier_sync::Install(&session);        // the Cookier's walk on every machine
     coop::murderfur_sync::Install(&session);      // the murderfur's dig is the host's
     coop::screen_visit_sync::Install(&session);   // the signal screen's visitors on every machine
@@ -197,10 +188,6 @@ void DisconnectSlot(coop::net::Session& session, int slot) {
 }
 
 void ConnectReplayForSlot(int slot) {
-    if (g_session) coop::laptop_parts::SendJoinState(*g_session, slot);  // the laptop parts' holds and layout
-    coop::zombie_sync::OnPeerWorldReady(slot);        // every zombie's skin, hidden flag and rise
-    coop::funguy_sync::SendJoin(slot);                // every Mushroom Duende that has landed
-    coop::hound_sync::OnPeerWorldReady(slot);         // every hound out of the ground
     coop::murderfur_sync::OnPeerWorldReady(slot);     // the murderfur's digs and their steps
     coop::flesh_rain_sync::OnPeerWorldReady(slot);    // a rain falling as it joins
     coop::world_relay_sync::OnPeerWorldReady(slot);   // the sky UFOs where the host's are
@@ -221,8 +208,6 @@ void Tick(coop::net::Session& session) {
     { PP::Scope _s{PP::Bucket::Interactable}; ue_wrap::ScopedWalkTimer _w{"sync:joint_sync"}; coop::joint_sync::Tick(); }
     { PP::Scope _s{PP::Bucket::Interactable}; ue_wrap::ScopedWalkTimer _w{"sync:wire_sync"}; coop::wire_sync::Tick(); }
     { PP::Scope _s{PP::Bucket::Interactable}; ue_wrap::ScopedWalkTimer _w{"sync:photo_sync"}; coop::photo_sync::Tick(); }
-    coop::laptop_parts::Tick(session);  // the laptop's case, screen and mouse: asks, holds and the host's layout
-    coop::dev::laptop_part_drill::Tick(session);
     coop::kerfur_color_sync::Tick();  // the picker's watches, a client's asks and the colours it parked
     coop::kerfur_convert::PaintGamerCopies();  // a client's gamer Omega copy gets the rainbow its own tick paints
     coop::battery_charger_sync::Tick();  // the host's rows of the chargers that changed, a client's parked rows
@@ -272,7 +257,6 @@ void Tick(coop::net::Session& session) {
     coop::rdrone_sync::Tick();
     coop::scout_target::Tick();
     coop::wolfgang_sync::Tick();
-    coop::zombie_sync::Tick();
 }
 
 }  // namespace coop::fork_subsystems

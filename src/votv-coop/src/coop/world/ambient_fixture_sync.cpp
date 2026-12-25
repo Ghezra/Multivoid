@@ -15,7 +15,7 @@
 #include "coop/session/net_pump.h"
 #include "coop/world/ambient_births.h"
 #include "coop/world/spawn_authority.h"
-#include "coop/world/sus_hole_intent.h"
+#include "coop/world/spawner_roll_intent.h"
 
 #include "ue_wrap/actors/ambient_creature.h"
 #include "ue_wrap/core/log.h"
@@ -217,7 +217,7 @@ void DrainHost() {
         if (e.cls == AB::Class::Ship && RedWeek2NoShips()) continue;
         const uint8_t family = e.cls == AB::Class::Hole ? fam::kHole : e.cls == AB::Class::Ship ? fam::kShip : fam::kBranch;
         if (e.kind == AB::Kind::Death) {
-            if (family == fam::kHole) coop::sus_hole_intent::OnHoleEnded(e.obj, e.index);  // a client's hole stops counting for it
+            if (family == fam::kHole) coop::spawner_roll_intent::OnHoleEnded(e.obj, e.index);  // it stops counting
             const auto it = g_known.find(e.obj);
             if (it == g_known.end() || it->second.index != e.index) continue;
             Retire(it->second);

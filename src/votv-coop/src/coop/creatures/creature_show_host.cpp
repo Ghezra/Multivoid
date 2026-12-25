@@ -18,7 +18,8 @@
 #include "coop/net/intent_bucket.h"
 #include "coop/net/net_clock.h"
 #include "coop/net/session.h"
-#include "creature_look.h"
+#include "creature_look.h"  // Forget
+#include "creature_show_looks.h"
 #include "npc_mirror_families.h"  // ParkedFamilyOf: ownStates, the looks
 
 #include "ue_wrap/core/cached_obj_ref.h"
@@ -43,6 +44,7 @@ namespace N  = coop::net;
 namespace B  = coop::npc_mirror_brain;
 namespace T  = coop::creature_show_table;
 namespace W  = coop::creature_show_wire;
+namespace L  = coop::creature_show_looks;
 namespace R  = ue_wrap::reflection;
 namespace sg = ue_wrap::script_gate;
 namespace H  = ue_wrap::ufunction_hook;
@@ -126,8 +128,7 @@ struct Creature {
     uint64_t marked[N::kMaxPeers] = {};  // components, by their index in the lists
     uint16_t looksMarked = 0;            // a bit per slot
     uint64_t nextRead = 0;               // no read of the marked before it
-    uint8_t looksSent = 0;    // a bit per look's place that was broadcast
-    int32_t looks[N::kCreatureShowLooks] = {};
+    L::Told told;                        // the looks every guest was told
 };
 
 // An audio component's verbs inside one shown run, read when the run ends.
@@ -526,40 +527,33 @@ void SendState(void* creature, uint32_t eid, const T::Lists& lists, size_t index
 
 // The row's looks: the changed ones to every guest, or all of them to the joiner of `slot` or behind a birth.
 void SendLooks(void* creature, uint32_t eid, const B::Family& family, int slot, bool all) {
-    const T::Lists* const lists = family.lookCount ? T::Peek(R::ClassOf(creature)) : nullptr;
-    if (!lists) return;
+    if (!family.lookCount) return;
     Creature& record = RecordOf(eid, creature);
-    for (size_t i = 0; i < family.lookCount && i < N::kCreatureShowLooks; ++i) {
-        const B::Look& look = family.looks[i];
-        int32_t value = 0;
-        if (!coop::creature_look::Read(creature, look, value)) continue;
-        const uint8_t bit = static_cast<uint8_t>(1u << i);
-        if (!all && (record.looksSent & bit) && record.looks[i] == value) continue;
-        const int who = slot < 0 ? 0 : slot;
-        if (value < look.min || value > look.max) {
-            Drop(Why::Invalid);
-            continue;
-        }
-        const N::CreatureShowPayload p = W::Look(eid, lists->tag, static_cast<uint16_t>(i), value);
-        if (!record.states.Take(kCreatureBudget, coop::net::NowMs()) || !Put(p, slot)) {
-            if (slot < 0) record.looksSent &= static_cast<uint8_t>(~bit);  // read again, and sent to all
-            record.looksMarked |= static_cast<uint16_t>(1u << who);
-            g_anyMarked = true;
-        } else if (slot < 0) {
-            record.looks[i] = value;
-            record.looksSent |= bit;
-        }
+    // While any guest is still owed the whole set, no single row goes ahead of it: the retry gives everybody the set.
+    if (!all && record.looksMarked) {
+        record.looksMarked |= 1u;
+        g_anyMarked = true;
+        return;
+    }
+    const T::Lists* const lists = T::Peek(R::ClassOf(creature));
+    const L::Way way{lists, record.states, kCreatureBudget,
+                     [](const N::CreatureShowPayload& p, int to) { return Put(p, to); },
+                     [] { Drop(Why::Invalid); }};
+    if (!L::Send(creature, eid, family, slot, all, record.told, way)) {
+        record.looksMarked |= static_cast<uint16_t>(1u << (slot < 0 ? 0 : slot));
+        g_anyMarked = true;
     }
 }
 
 // Everything the creature holds as a state, read from it.
 void SendStates(void* creature, uint32_t eid, const B::Family& family, int slot) {
+    if (slot >= 0 && coop::dev::show_red::DropsStates()) return;
+    // The looks first: a new mesh starts its animation over, so it is worn before any montage is played on it.
+    SendLooks(creature, eid, family, slot, /*all=*/true);
     const T::Lists* const lists = T::Peek(R::ClassOf(creature));
-    if (!lists || (slot >= 0 && coop::dev::show_red::DropsStates())) return;
-    if (!family.ownStates)
+    if (lists && !family.ownStates)
         for (size_t i = 0; i < lists->components.size() && i < kMaxComponents; ++i)
             SendState(creature, eid, *lists, i, slot, /*marked=*/false);
-    SendLooks(creature, eid, family, slot, /*all=*/true);
 }
 
 bool Marked(const Creature& record) {
@@ -588,11 +582,12 @@ void ReadMarked() {
             const bool looks = (record.looksMarked & (1u << who)) != 0;
             record.marked[who] = 0;
             record.looksMarked &= static_cast<uint16_t>(~(1u << who));
-            if (!lists || !family) continue;
+            if (!family) continue;
             const int slot = who ? who : -1;
-            for (size_t i = 0; i < lists->components.size() && i < kMaxComponents; ++i)
-                if (marked & (uint64_t{1} << i)) SendState(creature, eid, *lists, i, slot, /*marked=*/true);
-            if (looks) SendLooks(creature, eid, *family, slot, /*all=*/slot >= 0);
+            if (looks) SendLooks(creature, eid, *family, slot, /*all=*/true);
+            if (lists)
+                for (size_t i = 0; i < lists->components.size() && i < kMaxComponents; ++i)
+                    if (marked & (uint64_t{1} << i)) SendState(creature, eid, *lists, i, slot, /*marked=*/true);
         }
     }
 }
@@ -605,7 +600,8 @@ void OnSpawnSent(uint32_t eid, void* actor, const char* /*className*/, size_t /*
     if (!g_armed || !actor) return;
     void* const cls = R::ClassOf(actor);
     const B::Family* const family = cls ? B::ParkedFamilyOf(cls) : nullptr;
-    if (!family || !T::Of(cls)) return;
+    if (!family) return;
+    T::Of(cls);  // a class whose lists fail still sends its asset-less looks
     RecordOf(eid, actor);
     if (slot < 0) {
         for (auto b = g_births.begin(); b != g_births.end();) {
@@ -661,6 +657,11 @@ void OnRunEnd(void* creature, int depth) {
     }
     const B::Family* const family = B::ParkedFamilyOf(R::ClassOf(creature));
     if (!family || !family->lookCount) return;
+    // The looks are read when the creature's whole run is over. A run may run the graph again inside itself (a
+    // timeline's first update comes while the call that plays it is still on the stack), and in the middle of it the
+    // creature is half changed: shown, its climb not yet started. A post runs after its own scope ended, so a marked
+    // run of this creature found here is one above this one.
+    if (sg::FindMarkedScope(creature, g_runBit, nullptr) > 0) return;
     const coop::element::ElementId eid = coop::element::Registry::Get().EidForActor(creature);
     if (eid != coop::element::kInvalidId)
         SendLooks(creature, static_cast<uint32_t>(eid), *family, -1, /*all=*/false);
@@ -741,7 +742,9 @@ void OnDisconnect() {
         B::SetShowMarks(false);
         uint32_t dropped = 0;
         for (uint32_t n : g_dropped) dropped += n;
-        UE_LOGI("creature_show: HOST disarmed -- %u show(s) sent, %u not sent", g_sent, dropped);
+        const L::Cost cost = L::TakeCost();
+        UE_LOGI("creature_show: HOST disarmed -- %u show(s) sent, %u not sent; %u look(s) read in %llu us", g_sent,
+                dropped, cost.reads, static_cast<unsigned long long>(cost.nanos / 1000));
     }
     for (uint32_t& n : g_dropped) n = 0;
     g_sent = 0;

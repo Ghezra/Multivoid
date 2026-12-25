@@ -1,9 +1,8 @@
 // coop/dev/entity_probe_34.cpp -- the entity probe's nisse mode: the Nisse's acts and look and the Mushroom Duende are the
-// host's (coop/creatures/nisse_sync, coop/creatures/funguy_sync).
+// host's (coop/creatures/nisse_sync, coop/creatures/creature_show).
 
 #include "entity_probe_detail.h"   // co-located private header
 #include "coop/config/config.h"
-#include "coop/creatures/funguy_sync.h"
 #include "coop/player/player_damage.h"
 #include "coop/creatures/nisse_sync.h"
 #include "coop/creatures/served_player.h"
@@ -14,7 +13,6 @@
 #include "coop/session/teleport_client.h"
 #include "coop/world/spawn_authority.h"
 #include "coop/world/world_actor_sync.h"
-#include "ue_wrap/actors/funguy.h"
 #include "ue_wrap/core/call.h"
 #include "ue_wrap/core/class_resolve.h"
 #include "ue_wrap/core/log.h"
@@ -33,7 +31,6 @@ namespace E  = ue_wrap::engine;
 namespace R  = ue_wrap::reflection;
 namespace SP = coop::served_player;
 namespace NS = coop::nisse_sync;
-namespace FS = coop::funguy_sync;
 namespace CR = ue_wrap::class_resolve;
 
 // The nisse arm. HOST 45 s: the clock set to 01:00 (a Nisse ends itself after 03:59) and slot 1 ordered 25 m off (client2
@@ -54,6 +51,12 @@ bool NBool(void* o, const wchar_t* name) {
     int32_t off = -1;
     uint8_t mask = 0;
     return o && R::FindBoolProperty(R::ClassOf(o), name, off, mask) && off >= 0 && (static_cast<uint8_t*>(o)[off] & mask);
+}
+
+// A Duende's `voicemode` byte or int, -1 for none.
+int VoiceOf(void* o) {
+    const int32_t off = o ? R::FindPropertyOffset(R::ClassOf(o), L"voicemode") : -1;
+    return off >= 0 ? *reinterpret_cast<int32_t*>(static_cast<uint8_t*>(o) + off) : -1;
 }
 
 void* NObj(void* o, const wchar_t* name) {
@@ -165,21 +168,21 @@ void NisseStep(coop::net::Session& session, bool host, uint64_t t) {
         s_lastCount = -1;
         s_duendeAt = ue_wrap::FVector{at1.X + 300.f, at1.Y, at1.Z + 50.f};
         UE_LOGI("[NISSE] host: the Nisse ended (%d); a Duende 3 m from slot 1 (ok=%d)", n,
-                SpawnStamped(FS::kFunguyClass, s_duendeAt) ? 1 : 0);
+                SpawnStamped(L"npc_funguy_C", s_duendeAt) ? 1 : 0);
     } else if (host && s_did == 4 && t >= 110000u) {
         s_did = 5;
-        UE_LOGI("[NISSE] host: the Duende's awake (ran=%d)", RunOn(First(FS::kFunguyClass), L"awake") ? 1 : 0);
+        UE_LOGI("[NISSE] host: the Duende's awake (ran=%d)", RunOn(First(L"npc_funguy_C"), L"awake") ? 1 : 0);
     } else if (host && s_did == 5 && t >= 114000u) {
         s_did = 6;
         ue_wrap::FVector d{};
-        void* const f = First(FS::kFunguyClass);
+        void* const f = First(L"npc_funguy_C");
         const bool got = f && E::TryGetActorLocation(f, d);
         UE_LOGI("[NISSE] host: slot 1 ordered onto the Duende (ok=%d)",
                 got && coop::teleport_client::OrderToPose(session, 1, ue_wrap::FVector{d.X, d.Y, d.Z + 60.f}, ue_wrap::FRotator{})
                     ? 1 : 0);
     } else if (host && s_did == 6 && t >= 170000u) {
         s_did = 7;
-        E::DestroyActor(First(FS::kFunguyClass));
+        E::DestroyActor(First(L"npc_funguy_C"));
         ArmDone();
     }
     if (t < 50000u || t > 171000u) return;
@@ -218,7 +221,7 @@ void NisseStep(coop::net::Session& session, bool host, uint64_t t) {
             const float d = NDist(gn, gifts[i]);
             if (d >= 0.f && (giftToNisse < 0.f || d < giftToNisse)) giftToNisse = d;
         }
-    void* const fg = First(FS::kFunguyClass);
+    void* const fg = First(L"npc_funguy_C");
     ue_wrap::FVector fa{};
     const bool haveF = fg && E::TryGetActorLocation(fg, fa);
     const ue_wrap::FVector by = haveF ? fa : s_duendeAt;
@@ -227,20 +230,20 @@ void NisseStep(coop::net::Session& session, bool host, uint64_t t) {
         coop::RemotePlayer* const rp = reg.Puppet(1);
         UE_LOGI("[NISSE] host t=%llu: nisse %d (ends by itself %d), gifts %d, nearest to the gift Nisse %.1f m, slot 1 %.1f m from "
                 "the host |%ls | duende %d awoken %d inground %d voice %d, holes %d, spawners %d, slot 1 ragdoll %d | looks %u "
-                "drops %u states %u voices %u hits %u",
+                "drops %u hits %u",
                 static_cast<unsigned long long>(t / 1000u), n, s_hostEnds, g, giftToNisse, NDist(mine, p1) , line.c_str(),
-                fg ? 1 : 0, NBool(fg, L"awoken") ? 1 : 0, inground, ue_wrap::funguy::VoiceMode(fg),
+                fg ? 1 : 0, NBool(fg, L"awoken") ? 1 : 0, inground, VoiceOf(fg),
                 CountNear(L"dirthole_C", by, 15.f), CountNear(L"mushroomSpawner_C", by, 15.f),
                 rp && rp->valid() && rp->IsRagdollDisplayed() ? 1 : 0, NS::DevLooksSent(), NS::DevDropsSent(),
-                FS::DevStatesSent(), FS::DevVoicesSent(), coop::player_damage::DeliveredCount());
+                coop::player_damage::DeliveredCount());
         return;
     }
     UE_LOGI("[NISSE] slot %u t=%llu: nisse %d (mirrors %d), gifts %d, nearest to the gift Nisse %.1f m |%ls | duende %d mirror "
-            "inground %d voice %d, holes %d, spawners %d | looks shown %u, drops shown %u, states shown %u, voices shown %u | "
+            "inground %d voice %d, holes %d, spawners %d | looks shown %u, drops shown %u | "
             "refused despawn %llu doors %llu vision %llu",
             slot, static_cast<unsigned long long>(t / 1000u), n, mirrors, g, giftToNisse, line.c_str(), fg ? 1 : 0, inground,
-            ue_wrap::funguy::VoiceMode(fg), CountNear(L"dirthole_C", by, 15.f), CountNear(L"mushroomSpawner_C", by, 15.f),
-            NS::DevLooksShown(), NS::DevDropsShown(), FS::DevStatesShown(), FS::DevVoicesShown(),
+            VoiceOf(fg), CountNear(L"dirthole_C", by, 15.f), CountNear(L"mushroomSpawner_C", by, 15.f),
+            NS::DevLooksShown(), NS::DevDropsShown(),
             static_cast<unsigned long long>(coop::spawn_authority::RefusalCount("tomtenisse.tryToDespawn")),
             static_cast<unsigned long long>(coop::spawn_authority::RefusalCount("tomtenisse.timerOpenDoors")),
             static_cast<unsigned long long>(coop::spawn_authority::RefusalCount("tomtenisse.timerVision")));

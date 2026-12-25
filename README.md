@@ -25,15 +25,15 @@ You need Voices of the Void 0.9.0n ([free on itch.io](https://mrdrnose.itch.io/v
 
 1. Install through **r2modman** (recommended: it sets up the loader for you), or by hand.
 2. **Back up your saves.**
-3. Start the game. A **Multiplayer** button appears in the main menu.
+3. Start the game. A **Join a game** button appears in the main menu.
 
 Manual install, updating, Linux (Proton), troubleshooting and uninstalling: [docs/install.md](docs/install.md).
 
 ## Play
 
-- **Host:** Multiplayer, then host your save. You set the player limit, yourself included: 2 (the default), 4, 8 or 16.
-- **Join:** pick a game in the built-in **server browser**, or use **Join by IP** with the host's address.
-- **Online services:** the fork build starts with **Online services** on (Settings > Multiplayer: General). Turn it off and Multivoid contacts no server, ours or anyone's. Playing on your own network, with Join by IP, or over a VPN LAN such as Radmin needs nothing else. Turn it on for the public server list, listing your hosted game (a hosted game registers with the list, hidden or listed, so the list then knows its address; that is how a join code works), joining through our relay without port forwarding, and update and credits checks. A game in progress keeps its connections until it ends. Join by code also uses the server list, so it needs Online services.
+- **Host:** **Start game** in the main menu, pick a save, then **Host this game (multiplayer)**. For a new world, make it with New game first. You set the player limit, yourself included: 2 (the default), 4, 8 or 16.
+- **Join:** **Join a game** in the main menu opens the **server browser**: pick a game there, or use **Join by code**, or **Join by IP** with the host's address.
+- **Online services:** the fork build starts with **Online services** on (Settings > Multiplayer: General). Turn it off and Multivoid contacts no server, ours or anyone's. Playing on your own network, with Join by IP, or over a VPN LAN such as Radmin needs nothing else. Turn it on for the public server list, listing your hosted game (a hosted game registers with the list, hidden or listed, so the list then knows its address; that is how a join code works), joining through our relay without port forwarding, and update and credits checks. Turned off during a game, it takes effect when that game ends. Join by code also uses the server list, so it needs Online services.
 - **Ports:** an **Automatic** game needs Online services and no other setup: the server list introduces you, so nobody forwards a port. In an **Open port** game friends connect straight to the host's PC: the host forwards a UDP port to it, or you all play on your own network, where no forwarding is needed.
 - **Without the server list:** host an Open port game set to **Hidden**, and friends use Join by IP on your own network or over a VPN LAN such as Radmin. With Online services on, a hidden Open port game still registers its address, name, version and player count with the server list (no player names) so friends can join by code; with Online services off, nothing is sent to our servers.
 - **F1** opens the server browser in the main menu, and in a world the cheat menu, once "Cheats" is turned on in Settings > Multiplayer: Co-op rules (it is off by default); with cheats on, **Home** turns the free camera on and off. **T** opens chat and **F12** saves a screenshot. These keys and the voice keys can be changed in Settings > Binds. Voice chat is built in.
@@ -58,13 +58,13 @@ How far each system is: [docs/status.md](docs/status.md).
 
 ## Languages
 
-English and Chinese (partial) ship today. Anyone can translate the interface, no programming needed: [src/votv-coop/locale/README.md](src/votv-coop/locale/README.md).
+The interface ships in English, Russian and Chinese and follows the language you choose in the game. Anyone can add another or correct one of these, no programming needed: [src/votv-coop/locale/README.md](src/votv-coop/locale/README.md).
 
 ## How it works
 
 Multivoid is one DLL in a standard UE4SS mod folder. UE4SS only loads it: the DLL imports nothing from it and brings its own reflection, hooks, networking and UI. It drives the game's own classes through reflection, so there are no asset edits and no repacked game files.
 
-The host is authoritative for the world, randomness and creatures; a client names what it wants to do and the host performs it. The network carries 14 unreliable pose and state streams, a voice stream, and a reliable ordered channel on three priority lanes carrying 309 message kinds.
+The host is authoritative for the world, randomness and creatures; a client names what it wants to do and the host performs it. The network carries 14 unreliable pose and state streams, a voice stream, and a reliable ordered channel on three priority lanes carrying 311 message kinds.
 
 More: [docs/architecture.md](docs/architecture.md) (the overview), [docs/rules.md](docs/rules.md) (which settings the host decides and which are yours) and [docs/code-map.md](docs/code-map.md) (where everything lives). The version is the pair *game version + build number*, shown as `Multivoid 0.9.0n b<N>` in the game: [docs/release.md](docs/release.md).
 
@@ -76,10 +76,11 @@ More: [docs/architecture.md](docs/architecture.md) (the overview), [docs/rules.m
 
 ## Roadmap
 
-What comes next:
-- **Co-op for every system** of the game. Building by clients and the remaining world events are being worked on now.
-- **Voices of the Void 0.10:** 0.10 is out as an alpha preview. Multivoid stays on 0.9.0n, the stable version, and moves to 0.10 once a stable 0.10 build ships.
-- **Russian interface,** and the mod following the language chosen in the game.
+Where this is going:
+- **The whole game together.** Every creature, event and machine the same for all players, guests who build the base as the host does, and the caves, which a co-op game keeps closed for now.
+- **A server that stays on.** The game running by itself, with nobody at the screen: friends come and go, and the world is there without its host.
+- **Bigger servers.** More than the sixteen players of today, and the tools a host needs to keep such a crowd in order.
+- **Voices of the Void 0.10,** once it has a stable build. Until then Multivoid stays on 0.9.0n.
 
 ## About the project
 
@@ -95,7 +96,7 @@ I design the architecture, direct the work, test it and make every release decis
 
 Everyone who changed the mod, in code, reports or review, is in [docs/credits.md](docs/credits.md), with what each one did:
 
-**Code:** [Ghezra](https://github.com/Ghezra) · [arigalit](https://github.com/arigalit) · [petmav](https://github.com/petmav) · [Shinobu2](https://github.com/Shinobu2) · [Wigard](https://github.com/wigarddev) · [Prys](https://github.com/prysthedev) · Tarangok · Marlore · [gust138](https://github.com/gust138) · [AwazonDotCom](https://github.com/AwazonDotCom) · [huoyan1231](https://github.com/huoyan1231) · [Slintchen](https://github.com/Slintchen) · [archhn0madd](https://github.com/archhn0madd) · hediiiqq · [ElvardFIC](https://github.com/ElvardFIC) and [AquaFishhh](https://github.com/AquaFishhh)
+**Code:** [Ghezra](https://github.com/Ghezra) · [arigalit](https://github.com/arigalit) · [petmav](https://github.com/petmav) · [Shinobu2](https://github.com/Shinobu2) · [Wigard](https://github.com/wigarddev) · [Prys](https://github.com/prysthedev) · [rqwq](https://github.com/rqwq) · Tarangok · Marlore · [gust138](https://github.com/gust138) · [AwazonDotCom](https://github.com/AwazonDotCom) · [huoyan1231](https://github.com/huoyan1231) · [Slintchen](https://github.com/Slintchen) · [archhn0madd](https://github.com/archhn0madd) · hediiiqq · [ElvardFIC](https://github.com/ElvardFIC) and [AquaFishhh](https://github.com/AquaFishhh)
 
 **Review and design:** Moddy ([Relay](https://github.com/modestimpala/Relay)) · SentientYeet
 

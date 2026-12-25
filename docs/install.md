@@ -42,7 +42,7 @@ uninstall.
 ## What you need
 
 - **Voices of the Void 0.9.0n** (each mod build targets one game version; the
-  release page and the in-game Multiplayer entry both show the pair).
+  release page and the main menu both show the pair).
 - A mod manager -- [r2modman](https://thunderstore.io/c/voices-of-the-void/) or
   the Thunderstore Mod Manager. Every route below except the last one uses it,
   and it installs the loader for you.
@@ -109,12 +109,12 @@ and no listing, and it is shorter than what follows.
    inside your game install -- so that the file
    `...\Mods\Multivoid\dlls\main.dll` exists.
    That folder holds `dlls\main.dll.sig`, the release signature: without it the game reports
-   the build as unofficial.
+   the build as unsigned.
 3. If the zip has a `pak\` folder (the player-model skins), copy its **contents**
    into `WindowsNoEditor\VotV\Content\Paks\LogicMods\multivoid`
    (create the folder if it does not exist). Without this step other players'
    scientist models fall back to the stock body on your screen.
-4. Start the game. The main menu now has a **Multiplayer** entry showing the
+4. Start the game. The main menu now has a **Join a game** entry and shows the
    Multivoid version -- that is how you know the mod loaded.
 
 ## Linux (Steam Proton)
@@ -157,10 +157,10 @@ from the folder that contains `VotV-Win64-Shipping.exe`, then install normally.
 
 ## Playing
 
-- **Host**: Multiplayer menu → host. Your world and save are the session's
-  single source of truth.
-- **Join**: pick a lobby in the server browser, or use **Join by IP** with the host's address
-  (an Open port game; see the README's Play section).
+- **Host**: in the main menu choose Start game, pick a save, then **Host this game
+  (multiplayer)**. Your world and save are the session's single source of truth.
+- **Join**: in the main menu choose **Join a game**, then a server of the list, **Join by code**,
+  or **Join by IP** with the host's address (an Open port game; see the README's Play section).
 
 ## Uninstall
 
@@ -267,7 +267,7 @@ running game.)
   restart the game.
 - **Version-mismatch popup when joining** — host and client run different
   builds. Whoever is older updates (see [Updating](#updating)).
-- **No Multiplayer entry in the main menu** — the mod did not load. Manager
+- **No Join a game entry in the main menu** — the mod did not load. Manager
   lane: make sure you launched through the manager. Manual lane: check that
   `...\Mods\Multivoid\dlls\main.dll` exists and that UE4SS is installed next to
   `VotV-Win64-Shipping.exe`.

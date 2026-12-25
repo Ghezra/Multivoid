@@ -289,7 +289,7 @@ sg::Verdict PrePuddleArrive(const sg::Call& c) {
     return sg::Verdict::Cancel;
 }
 
-// The client's own puddle, born as a mirror: a client's game bears no creature of its own (coop/creatures/creature_births).
+// The client's own puddle, born as a mirror: a client's game bears no creature of its own (coop/world/shared_births).
 void* MakePuddle(const ue_wrap::FVector& at) {
     const CR::Resolved r = CR::ResolveClass(L"puddle_C", CR::AnyFamily(), CR::Load::Immediate);
     if (r.state != CR::ClassState::Found || !r.cls) return nullptr;

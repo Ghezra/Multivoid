@@ -170,8 +170,8 @@ bool HandleWorldEvent(const net::Session::ReliableMessage& msg) {
         // The host-authoritative signal-server state, host to clients only; the client drives the
         // real actor (a raw write of the broken flag and the reflected check). A client's copy is
         // refused at the host's receive edge (client_authorship.h).
-        if (msg.payloadLen < sizeof(net::ServerStatePayload)) {
-            UE_LOGW("event_feed: ServerState payload too short (%zu < %zu)",
+        if (msg.payloadLen != sizeof(net::ServerStatePayload)) {
+            UE_LOGW("event_feed: ServerState payload of the wrong size (%zu, not %zu)",
                     static_cast<size_t>(msg.payloadLen), sizeof(net::ServerStatePayload));
             break;
         }
@@ -183,8 +183,8 @@ bool HandleWorldEvent(const net::Session::ReliableMessage& msg) {
     case net::ReliableKind::ServerRepair: {
         // A client's finished repair of a server box, client to host only; the module runs it or answers the
         // presser with the state row, and drops it on a client.
-        if (msg.payloadLen < sizeof(net::ServerRepairPayload)) {
-            UE_LOGW("event_feed: ServerRepair payload too short (%zu < %zu)", static_cast<size_t>(msg.payloadLen),
+        if (msg.payloadLen != sizeof(net::ServerRepairPayload)) {
+            UE_LOGW("event_feed: ServerRepair payload of the wrong size (%zu, not %zu)", static_cast<size_t>(msg.payloadLen),
                     sizeof(net::ServerRepairPayload));
             break;
         }
@@ -194,20 +194,28 @@ bool HandleWorldEvent(const net::Session::ReliableMessage& msg) {
         break;
     }
     case net::ReliableKind::ServerUpgradeState: {
-        // A box's upgrade op (client to host), every box's level (host to all) or a refusal (host to
-        // the op's author). Role and trust gates live in server_upgrade_sync::OnState.
-        if (msg.payloadLen < sizeof(net::ServerUpgradeStatePayload)) {
-            UE_LOGW("event_feed: ServerUpgradeState payload too short (%zu < %zu)",
-                    static_cast<size_t>(msg.payloadLen), sizeof(net::ServerUpgradeStatePayload));
-            break;
-        }
-        net::ServerUpgradeStatePayload up{};
-        std::memcpy(&up, msg.payload, sizeof(up));
+        // A box's upgrade op (client to host) or a refusal (host to the op's author), and a page of every box's level
+        // (host to all), told apart by the op byte. Role and trust gates live in server_upgrade_sync.
         const uint8_t upslot =
             (msg.senderPeerSlot >= 0 && msg.senderPeerSlot < net::kMaxPeers)
                 ? static_cast<uint8_t>(msg.senderPeerSlot)
                 : static_cast<uint8_t>(0xFF);
-        coop::server_upgrade_sync::OnState(up, upslot);
+        const bool page = msg.payloadLen >= 1 && msg.payload[0] == net::kServerUpgradeCanonical;
+        const size_t want = page ? sizeof(net::ServerUpgradeCanonicalPayload) : sizeof(net::ServerUpgradeOpPayload);
+        if (msg.payloadLen != want) {
+            UE_LOGW("event_feed: ServerUpgradeState payload of the wrong size (%zu, not %zu)",
+                    static_cast<size_t>(msg.payloadLen), want);
+            break;
+        }
+        if (page) {
+            net::ServerUpgradeCanonicalPayload cp{};
+            std::memcpy(&cp, msg.payload, sizeof(cp));
+            coop::server_upgrade_sync::OnCanonical(cp, upslot);
+        } else {
+            net::ServerUpgradeOpPayload op{};
+            std::memcpy(&op, msg.payload, sizeof(op));
+            coop::server_upgrade_sync::OnOp(op, upslot);
+        }
         break;
     }
     case net::ReliableKind::PowerGridState: {
@@ -492,10 +500,8 @@ bool HandleWorldEvent(const net::Session::ReliableMessage& msg) {
         break;
     }
     case net::ReliableKind::LightningStrike: {
-        // The discrete lightning strike: the host's POST observer on the deferred spawn caught a
-        // strike spawn (a blueprint-internal spawn inside the cycle's lightning timer) and
-        // broadcast its world location. The client suppressed its own lightning timer through the
-        // interceptor, so no local strike happened; this packet drives the visual.
+        // A lightning strike of the host's world, sent as its begin play left it on the ground: the client
+        // bears its own copy there, a show only (coop/world/weather_lightning).
         if (msg.payloadLen < sizeof(net::LightningStrikePayload)) {
             UE_LOGW("event_feed: LightningStrike payload too short (%zu < %zu)",
                     static_cast<size_t>(msg.payloadLen), sizeof(net::LightningStrikePayload));

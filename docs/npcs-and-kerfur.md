@@ -14,7 +14,7 @@ are on the events page.
 
 The host runs every shared-world creature's AI, and a client spawns none of its own: a hook on the
 engine's deferred-spawn call refuses an allowlisted class there, but for our mirror, the save load's,
-a visited map's and the births that are each player's own (`coop/creatures/creature_births`). On the
+a visited map's and the births that are each player's own (`coop/world/shared_births`). On the
 host a catch on that call enrols every creature born there, whoever bore it, but the births each
 player's game makes for itself: it allocates the element and broadcasts it at the next pose tick
 (`coop/creatures/npc_world_enum`, `npc_sync`) `[?]`. Characters that loaded with the level are
@@ -29,18 +29,21 @@ such as the wisp's fade and bob (`ue_wrap/actors/kerfur`, `ue_wrap/actors/wisp`)
 machine's own player (`coop/player/puppet_identity`): a puppet's touch of wisp_g's backrooms sphere or wisp_blu's
 float field is cancelled, and wisp_red's blast at itself is the host's copy's alone, for any toucher. The zombie family, the fossilhound
 and the eight coloured wisps go further: a mirror's event graph is refused but for what a viewer sees (the footstep, the
-hound's per-viewer loop, a wisp's fade and look; `coop/creatures/npc_mirror_brain`; the wisps' effects on a guest, `wisp_field` and `wisp_touch` `[V]`). Krampus's is refused whole: its copy ran
+zombie's climb, the hound's per-viewer loop, a wisp's fade and look; `coop/creatures/npc_mirror_brain`; the wisps' effects on a guest, `wisp_field` and `wisp_touch` `[V]`). Krampus's is refused whole: its copy ran
 its chase, its timers and its stab radius, whose `lib.getMainPlayer` names the machine's own player, so every copy
 stabbed whoever stood by it (bg436); its mesh attach and hint are redone (`ue_wrap/actors/krampus`), and the host's
 stab on a puppet is delivered. The Mushroom Duende's is refused whole as well: its copy woke on its own roll, dug its own
-holes, knocked out its own player and left on its own timer. Its mesh attach is redone (`ue_wrap/actors/funguy`), the
-host's landing, wake and voices are sent by element id (`EventCue` 202 and 203, `coop/creatures/funguy_sync`), the
-first two to a joiner at its world-ready, and the host's knockout of a puppet is delivered `[V]` (`funguy_drill`). What a parked
+holes, knocked out its own player and left on its own timer. Its mesh attach is redone (`ue_wrap/actors/funguy`) and the
+host's knockout of a puppet is delivered. What a parked
 creature shows on the host from inside a run its mirror refuses (a sound, an effect, a montage, an audio
 component's play or stop, a particle burst) crosses as `CreatureShow` and is played on the mirror `[V]` (`show_drill`)
 (`creature_show_host`, `creature_show_copy`). A blow's own sound and effect, placed at the struck point, go to every
-guest but the one who struck, whose machine has played them `[?]`, and a helmeted zombie's armour crosses as a look,
-so its helmet falls on every guest `[V]`. The Geom Octa is parked the other way
+guest but the one who struck, whose machine has played them `[?]`. The zombie family's skin and the gait it walks with
+cross as looks, each a place in the class's own asset list, so every guest sees the host's `[?]`, and a helmeted zombie's
+armour crosses as one, so its helmet falls on every guest `[V]`. Whether a zombie or a fossilhound is hidden and solid is
+the host's as well, its spawn already saying a hidden one, so a creature that waits under the ground is not seen on any
+screen `[?]`. A zombie's climb out of the ground is told as where its timeline stands; the copy starts its own there and
+the mesh climbs as the host's does, a guest who joins in the middle of it included `[?]`. The Geom Octa is parked the other way
 round: its BeginPlay, tick, timelines and sounds run on a mirror, with its actor tick kept for the turn toward its
 target, and only the twelve entries that decide (the wander, the target, the leave, the fire verdict) are refused
 `[V]` (`octa_drill`). What the host decides crosses as `GeomOctaEvent` (`coop/creatures/geom_octa_sync` on the
@@ -54,12 +57,21 @@ the next tick reads its anim instance's montage on an Npc element and sends its 
 the mesh component's name, the montage, its section, rate and position). A client plays it on the copy's named
 component (`Montage_Play`, then `Montage_JumpToSection`) and stops a start its copy's own graph made. It is a start, not
 a stream: each copy plays the montage out with its own animation. The classes whose montages cross on a lane of their
-own are left out (the Geom Octa, the kerfurs, the wisps, the Igetis, the pyramid, the Soltomia). `[V]` (`coop/dev/
+own are left out (the Geom Octa, the kerfurs, the wisps, the Igetis, the pyramid, the Soltomia), and so is every class
+whose copy is parked, whose montages cross as `CreatureShow`. `[V]` (`coop/dev/
 entity_probe`, mode `feed`, three peers: the hunting Ariral's idle and attack, the lantern prank's Ariral, a pig-beater
 Ariral's and a deer's montages played on the clients' copies, each copy's own start stopped); the other creatures'
 are `[?]`.
 
-The host
+The Krampus,
+the Mushroom Duende, the gore slithers (their cheese kind too) and the antibreather are parked as
+the zombie is: a copy runs what shows the creature (the footstep, the squirm, the antibreather's gait and
+its check of what this camera sees) and nothing that decides `[?]`. The Duende's pose in the ground and
+its hidden flag, and the antibreather's mouth mushroom, cross as looks, and each guest whose copy of the
+Krampus is born is told it is there `[?]`. What any of them does to a guest is the host's hit, delivered
+(`coop/player/player_damage`); the stab and the slap sound for the player hit and not for the host, and
+the Krampus stabs the guest who walks into it, not the player it last hunted
+(`coop/creatures/krampus_stab`) `[?]`. The host
 streams a pose batch every tick, rotated fair-share when more characters are tracked than a batch
 holds, and the mirror interpolates it in the same window a remote player uses
 (`coop/creatures/npc_pose_drive`); a landing edge that depends on movement-component state is
@@ -100,7 +112,7 @@ The living Erie (`eriePlushLive_C`, and its evil and good forms) is the host's. 
 
 ### Zombies and the Halloween mode
 
-A zombie's skin is rolled by its construction script from its `randomZombieSkin` list on every copy, and its rise from the ground (hidden, the animation's `rise`, then `riseTL` lifting the mesh 3 m) is started by its landing, which a mirror's refused graph never runs. The host reads each zombie's skin (its place in the list), hidden flag, `rise` and mesh height ten times a second and sends a change to every client, the set to a joiner (`ZombieState`, `coop/creatures/zombie_sync`); a client's copy wears that skin and rises with the host's. The alien summoner's dropper, the dropper's alien zombies, missiles, wisps and ship, the horde's zombies, the corpse zombie's bloody skeleton and the skerfuro's skeletons are catch sources, so the host's cross. A client refuses the dropper's begin play and arrival, the horde's waves and the Halloween master's pumpkin count (`coop/world/spawn_authority`); its mirror of the dropper plays its own descent (`forceDeploy`). The Halloween pumpkins are the host's set (`HalloweenPumpkins`, `coop/world/halloween_sync`): a client ends the pumpkins the host lacks, makes the ones it lacks and writes the master's count, and its take is asked of the host (`AnomalyAsk` op 3), which runs it with the asker's body. `[V]` (`coop/dev/entity_probe`, `halloween`, three peers: the host's three pumpkins made on both clients and slot 1's own ended; slot 1's take run on the host, counted 1, and the pumpkin gone on every peer; a zombie dropped 3 m rose on both clients as on the host; the alien summoner's dropper mirrored with its begin play refused and its descent played, its alien zombies the host's). The dropper's hints and its heal of the player are the host's alone.
+A zombie's skin is rolled by its construction script from its `randomZombieSkin` list on every copy, and its rise from the ground (hidden, the animation's `rise`, then `riseTL` lifting the mesh 3 m) is started by its landing, which a mirror's refused graph never runs. The host's skin, gait, hidden flag and climb cross as looks (`coop/creatures/creature_show_looks`), so a client's copy wears that skin and rises with the host's. The alien summoner's dropper, the dropper's alien zombies, missiles, wisps and ship, the horde's zombies, the corpse zombie's bloody skeleton and the skerfuro's skeletons are the host's births, so they cross. A client refuses the dropper's begin play and arrival, the horde's waves and the Halloween master's pumpkin count (`coop/world/spawn_authority`); its mirror of the dropper plays its own descent (`forceDeploy`). The Halloween pumpkins are the host's set (`HalloweenPumpkins`, `coop/world/halloween_sync`): a client ends the pumpkins the host lacks, makes the ones it lacks and writes the master's count, and its take is asked of the host (`AnomalyAsk` op 3), which runs it with the asker's body. `[V]` (`coop/dev/entity_probe`, `halloween`, three peers: the host's three pumpkins made on both clients and slot 1's own ended; slot 1's take run on the host, counted 1, and the pumpkin gone on every peer; a zombie dropped 3 m rose on both clients as on the host; the alien summoner's dropper mirrored with its begin play refused and its descent played, its alien zombies the host's). The dropper's hints and its heal of the player are the host's alone.
 
 ### The hunters
 
@@ -143,7 +155,7 @@ leaving one leaves nothing to restore.
 | yellow wisp spawner | tick refused | anchors on a random navmesh point; the product is host-mirrored |
 | sky wisp spawner | tick refused | absolute map coordinates, not player-anchored |
 | night egg spawner | tick refused | a weighted night roll mints one egg at random absolute map coordinates; the host's egg is enrolled as every creature's birth is `[?]` |
-| jellyfish path | spawn refused | its seven fish are made inside its graph; the host's run is mirrored through the source-gated catch |
+| jellyfish path | spawn refused | its seven fish are made inside its graph; the host's run is mirrored through the spawn catch |
 | vent crawler, grays, eggs, tentacle balls | gameplay entries refused (BeginPlay, tick, overlaps, AI and despawn verbs); the AnimBP and the pose stay | on a client they exist only as host mirrors through the npc lane's allowlist. A mirror loses what its BeginPlay also set up: a ball's and a gray's mesh attach, a ball's ambient loop. The crawler's crawl is the host's (any player's body in its box starts it there), and a client plays what its graph plays beside the pose: the vent steps, the steps along the crawl, the metal break and its burst, the vent's swing and the signal room door's power, from one EventCue at the crawl's start (`coop/world/vent_crawler_sync`) A peer that joins mid-event gets every living creature from the npc lane's join census; the event's own scene is not replayed |
 | the siren post (`sirenpost_C`) | its tick refused on a client | it walks while off screen, by each machine's own view, so each player's post and radar dot stood elsewhere; the host's walks, and its place and its normal's turn cross each 0.5 s it moves and to a joiner at its world-ready (`EventCue` 125 and 126; `coop/world/sirenpost_sync`; a joiner's took the place at its world-ready, where before it waited for the post's next step). The host's view alone gates the walk. `[V]` (on the fork's build with a radar probe: before, the three peers' dots stood up to 60 m apart; after, within the last half second's walk) |
 | the super fog's Thunder Wisp and the TriFO (`HoelUfo_C`, `ufo_trifo_C`) | the super fog's `spawnUfo` refused on a client | the super fog (`superFog_C`) and the signal screen (`analogDScreenTest_C`) mint them inside their graphs, so neither crossed; they are catch sources now, scoped to these two, and both classes cross as world-actor mirrors. A client runs its own super fog while the host's stands (`coop/world/weather_fog`), its own Thunder Wisp refused, and the Wisp's zap on a puppet is delivered. `[V]` on the fork's build of the same change (before, neither reached a client; after, each peer had the one super fog, the host's Thunder Wisp and the host's TriFO, a joiner too) |
@@ -166,21 +178,22 @@ prop only when that one has no id (`[V]`, `auditleft`: three bulbs 50 cm apart, 
 | the Grays at the transformer (`graysforest`) | the Grays' gameplay entries refused on a client (above) | on the host a Gray taken by any player's body runs its controller's Despawn, which punched `getMainPlayer` -- the host's player -- so a client walking into them knocked the host down. While Grays stand the controller is served a client (`coop/creatures/served_player`), the toucher's slot at the touch, and its punch on a puppet is delivered; the controller's ATV zap crosses (`EventCue` 124) (`coop/creatures/gray_sync`). `[V]` (`coop/dev/week6_drill`, arm `grays`: before, slot 1 onto a Gray knocked the host down; after, slot 1 ragdolled and the host did not; slot 1's ATV took the zap) |
 | the Gray Firetank and its box (`firetank_C`, `firetankDeploy_C`) | the box's `spawnParts`, and the Firetank's tick, drive, sight, fire, `Activate` and flame overlaps, refused on a client | the tank saucer's drop, the box's spawn and the boar invasion are catch sources, so the box and the Firetank cross as world-actor mirrors. The flame (`flamethrower_C`) is its own actor: its `Activate` crosses (122 and 123) and a client's copy shows its effect and loop with its burning tick off (`coop/creatures/firetank_sync`); its ignite of a puppet reaches the owner as a third player-hit verb. `[V]` (arm `droptank`: before, slot 1 had no saucer, box or Firetank; after, it had all three, saw the flame and burned to death) |
 | the Gray Invasion's spawns (`boarInvasion_C`) | as above | the boars cross as props; the Firetanks and the Ariral shooters it mints cross as its catch. `[V]` (arm `boars`: slot 1's boars and shooters tracked the host's; no Firetank came in 4 minutes) |
-| gray controller, balls follower, super egger, the gore slithers' spawner | the mint and activation bodies, and the slithers' `spawn`, refused | the bodies do more than bear (`spawn` puts a dirt hole and props beside its slither), so they are refused whole, with the creature birth rule behind them (`coop/creatures/creature_births`); the blue brain cheese's tick, its slither roll, is refused on every copy, the held one too (`coop/props/food_tick_gate`) `[?]` |
+| gray controller, balls follower, super egger, the gore slithers' spawner | the mint and activation bodies, and the slithers' `spawn`, refused | the bodies do more than bear (`spawn` puts a dirt hole and props beside its slither), so they are refused whole, with the creature birth rule behind them (`coop/world/shared_births`); the blue brain cheese's tick, its slither roll, is refused on every copy, the held one too (`coop/props/food_tick_gate`) `[?]` |
 | black orb spawner | tick refused | its tick counts the local player's laps around it and, past 240, mints an orb 200 m from that player's camera: a client's own would be a private orb. The host counts each client's laps by the same rule, from the client's streamed eye, and mints that client's orb, which crosses as any orb (`coop/creatures/orb_authority`) |
 | firefly | left running | anchored on the local player's camera: each peer owns its roll and the others render a mirror |
-| pinecone | left running | anchored on the local player's camera. Its drops (pinecones, sticks, crystals, forage) are spawned by a direct engine call that the ambient mirror's observer cannot see, so only the host's reach the others, through the keyed spawn seam; a client's drops stay its own |
-| eyer | left running | it stalks its own peer's player: each peer owns its eyer and the others render a mirror (`coop/creatures/owner_entity_sync`) |
+| pinecone | left running | rolled by each peer's own spawner around its own camera and made by the host: a client's drop or crystal is never born, its birth refused and its product and place sent (`coop/world/spawner_roll_intent`), and the host's drops cross as keyed world props `[V]` (the drill `spawner_roll`); a visited map's stay the visitor's `[?]` |
+| eyer | left running | it stalks its own peer's player: each peer owns its eyer and the others render a mirror that decides nothing (`coop/creatures/owner_entity_sync`); an eye that turned angry on its owner's machine still looks calm on the others' |
 | underground garbage | `timer` refused once the client's world is announced (`coop/world/bury/bury_choke`) | its mounds are the host's: the host holds them and a joining client binds its save-loaded copies to them; a client's own roll would be a mound the host never made |
 | deer, walking tree | tick refused | they roll absolute map points, so the host rolls and the npc lane mirrors (`coop/creatures/ambient_creature_sync`); a client's own roll would be a second, unsynced creature |
 | hexahive | tick refused | a hexahive is a field of dirt holes, so the host's holes cross by place (`coop/world/ambient_fixture_sync`) |
 | beehive | the timer's handler (`spawn`) refused | it runs on a repeating timer with no tick to take off, so the row is on the handler. The host's branch crosses by place and by the key its nest was born with, its nest as a prop; a joiner binds the loaded branch of that key, spawns a copy only when none is, and a census-end ends the loaded branches the host lacks. A class that answers to its name only after the births record began is seeded when it first does (`coop/world/ambient_births`), so the host names every standing branch; before, a joiner's census ended all 21 of the rig save's `[RD]` (the fork's run of the same change: 0 ended) |
-| sus hole | left running | rolled by each peer's own spawner around its own camera and made by the host: a client's hole is destroyed at its birth and its place sent (`coop/world/sus_hole_intent`), and the host's holes cross by place (`coop/world/ambient_fixture_sync`) |
+| sus hole | left running | rolled by each peer's own spawner around its own camera and made by the host: a client's hole is never born, its birth refused and its place sent (`coop/world/spawner_roll_intent`), and the host's holes cross by place (`coop/world/ambient_fixture_sync`) |
 | walking mannequin | tick refused | its tick is the only root of the spawner's graph, so the walker's spawn, its delays and the reap of its walkers are refused with it `[?]`. The host's walker crosses as a prop, its brain gated on a client (every entry of its graph but the begin play and the destroy is refused, and its nav pawn takes no controller, `coop/creatures/walker_brain` `[?]`), and the host's drive stream carries its walking. A walker freezes while watched and resumes when all players look away `[V]` (the walker drill's step 9, three players). Each client evaluates the frustum and recent rendering of its bound copies within 30000 uu and reports visibility changes with `WalkerSeen`. The host keeps one viewer bit per client and walker, clears it on death or departure, and treats the gaze reads as true while any client bit is set. The host's own readings apply when the mask is empty. The Blueprint's timer still controls when movement resumes (`coop/creatures/walker_gaze_host`, `walker_gaze` `[?]`). The host's `world.walker_any_gaze` (on by default, "Any player's gaze stops a walking mannequin") picks that rule; off, only the hunted player's gaze freezes it, as in single player: a client target's level answers the reads, the host's camera included, and a host target leaves them to the game. The host sends `WalkerState` {key, `looking`, target slot} on each edge of either field (the `looking` edge is the Blueprint's own damping write, a post hook on `SetAngularDamping` armed only while a walker is held, `coop/creatures/walker_state_host` `[?]`) and again to a joiner at its ready edge; a client writes `looking` onto its copy's `anim.stand` and holds a state whose copy is not born yet until the prop lane binds it (`coop/creatures/walker_state_client` `[?]`). The walker's anger does not cross: its `looking` reads false while it is angry and crosses as such. The ticker's statue route runs on the host alone: the statue's end, the broken mannequin left in its place and the walker at a spawn point nobody sees each reach a client on their own lanes |
 | bp7, bush, tick | left running | the product has no mirror of its own for these, and refusing a spawner whose output nothing replaces would just remove the content |
 | winter bush ticker | spawn refused | its timer plants one bush on a random trace, and a bush is a `growingPlant_C`: the host's crosses as `PlantState` (`coop/world/plant_sync`, `docs/events-and-weather.md`), so a client's own would stand beside it under another key `[?]` |
 | mushroom spore | hit refused | a spore's hit plants a `shroom_7` plant where it lands. The host's plant crosses as `PlantState`; a client's own spore hit is refused and plants nothing on either peer `[V]` (`harness/autotest/autotest_mushroom`, driving the spore's hit on grass) |
 | outside church | herb roll refused | `trySpawnHerb` rolls the stolas herb while it rains; the host's herb crosses as `PlantState` `[?]` |
+| outside church | lightning roll refused | `fireLightningAtPlayer` puts an analyzer around player 0 that then strikes: the host rolls it, around one player it picks (`coop/world/storm_target`), and the strike crosses as `LightningStrike` `[?]` |
 | plants, sprinklers, growth area | tick, the herb's `grown` and the sprinkler's watering refused | not spawners, but what changes a plant on its own: the host runs them and sends the result (`coop/world/plant_gate`); the growth area's glow, which its refused tick does not spawn on a client, crosses as an EventCue born at the plant (`coop/world/event_cue_sync`) `[?]` |
 
 ### The killer wisp
@@ -399,7 +412,7 @@ pat and the join is the drill's, `kdress_drill`; the forged asks and pats are `h
 
 | State | Owner | Shape |
 |---|---|---|
-| a shared-world character: existence, pose, death | the host | a catch on the spawn, a pose batch, a destroy broadcast; a client's own births are refused (`creature_births`) |
+| a shared-world character: existence, pose, death | the host | a catch on the spawn, a pose batch, a destroy broadcast; a client's own births are refused (`shared_births`) |
 | a stalker creature | the peer it rolled for | native on the owner, a display mirror elsewhere |
 | the killer wisp's kill | the host detects, the victim dies | a grab message to the victim, the tear to all |
 | the black orb's encounter and verdict | the host | its begin to all, a caught player's death to that player; the orb destroyed either way |
@@ -412,7 +425,6 @@ pat and the join is the drill's, `kdress_drill`; the forged asks and pats are `h
 | Kind | Direction | Carries |
 |---|---|---|
 | `AnomalyAsk` | a client to the host | an Anomalous act this client's game ran and the host runs instead: op 1 the basalt stone's dig at a place, op 2 its player woke with the Christmas tree up, op 3 its take of a Halloween pumpkin at a place, op 4 its player slept through midnight with the Christmas tree up (the tree's gifts) |
-| `ZombieState` | the host to all and to a joiner | a zombie's skin, hidden flag, `rise` and mesh height |
 | `HalloweenPumpkins` | the host to all and to a joiner | the Halloween pumpkins' places and the master's count |
 | `EntitySpawn`, `EntityDestroy` | the host to all | class, id, transform, scale, whether save-persisted; the id |
 | `EntityPose` (stream) | the host to all | a pose batch of the characters that move, fair-share rotated; one at rest goes for a tenth of each second (`npc_pose_rest`) |
@@ -455,7 +467,8 @@ to `[V]` (`show_drill`).
 | Three ambient spawner families (bp7, the bush and the tick) are neither mirrored nor refused, so each peer grows its own | `[V]` they appear in no lane under `coop/creatures` and in no row of `coop/world/spawn_authority` |
 | A walking mannequin freezes while any player watches it, or with the host's `world.walker_any_gaze` off only while the player it hunts does `[V]` (the walker drill's step 9, three players). It goes for the nearest player within its range and keeps that player until it is lost (the player left, died, the host included, or is beyond the range), and the host's walker lands the hit, which runs on the victim's machine with its sound: the host refuses its own 2D copy of a hit on a peer. Its anger does not cross: a copy holds the host's `looking`, which reads false while the walker is angry | `[V]` `prop_wMannequin_C`'s tick and `timer_damage`; `coop/player/player_damage` (the hit relay and the sound hush), `coop/creatures/walker_target` (its target, and the walker served as that player: `coop/creatures/served_player`), `coop/creatures/walker_state_host`, `coop/creatures/walker_gaze_host` |
 | A dirt hole's own end is each viewer's: past 10 minutes, one its viewer has not had on screen in the last second and is not within 50 m of goes for that viewer, and a client's copy can go while the host's stands. No hole's end crosses: each peer's copy ends by its own viewer, the host's included | `[V]` `susDirtHole_C`'s begin play; `coop/world/ambient_fixture_sync` |
-| A client's sus hole roll can be lost: the host judges the point (100 to 500 m from the player's body, on grass by its own trace, at most 4 of that player's holes standing, a burst of 2 then one in 300 s) and a refusal costs that roll, the next being 300 to 600 s away. A drone's camera can be far from the body, so its roll is refused | `[?]` `coop/world/sus_hole_intent` |
+| A client's sus hole roll can be lost: the host judges the point (100 to 500 m from the player's body, on grass by its own trace, at most 4 of that player's holes standing, a burst of 2 then one in 300 s) and a refusal costs that roll, the next being 300 to 600 s away. A drone's camera can be far from the body, so its roll is refused | the distance `[V]`, the rest `[?]`; `coop/world/spawner_roll_intent` |
+| A client's forest drop can be lost: the host judges it only within 107 m of the player's body, a burst of 2 then one in 15 s (a crystal: one, then one in 600 s, past day 10, or day 20 for the exploding one), so a roll judged late at a join or made under a drone's camera far from the body is refused | the distance, the crystal's day and the late roll at a join `[V]`, the rest `[?]`; `coop/world/spawner_roll_intent` |
 | A deer's dissolve is each viewer's: one a client walked up to is gone for that client and stands on the host until the host comes near. A walking tree halts and wanders by the host's view alone, so a client can watch one move | `[V]` `deer_C` and `walkingTree_C` read local player and render state; the deer mirror keeps its actor tick (`coop/creatures/npc_mirror_families`) and its pose drive refreshes the floor that tick reads `[?]` |
 | The host's own camera coming near a deer ends it on the host, and that end crosses as any NPC end: the deer is gone for every peer, however far from the host | `[I]` read from the deer's tick and the NPC end lane; no run measured it (the drill ends a deer on the host with a direct dissolve, not by the host's camera) |
 
@@ -463,16 +476,16 @@ to `[V]` (`show_drill`).
 
 | Concept | Files |
 |---|---|
-| host-owned characters | `coop/creatures/npc_sync`, `coop/creatures/creature_class`, `coop/creatures/creature_births`, `coop/cheats/creature_press`, `coop/creatures/npc_mirror`, `coop/creatures/npc_world_enum`, `coop/creatures/npc_adoption`, `coop/creatures/npc_pose_host.cpp`, `coop/creatures/npc_pose_drive.cpp` |
+| host-owned characters | `coop/creatures/npc_sync`, `coop/creatures/creature_class`, `coop/world/shared_births`, `coop/cheats/birth_press`, `coop/creatures/npc_mirror`, `coop/creatures/npc_world_enum`, `coop/creatures/npc_adoption`, `coop/creatures/npc_pose_host.cpp`, `coop/creatures/npc_pose_drive.cpp` |
 | the engine wrappers | `ue_wrap/actors/kerfur`, `ue_wrap/actors/wisp` |
 | per-peer creatures | `coop/creatures/owner_entity_sync` |
 | the killer wisp | `coop/creatures/wisp_attack_sync`, `coop/creatures/wisp_grab_hold`, `coop/creatures/wisp_tear_mirror` |
 | the black orb | `coop/creatures/orb_authority`, `coop/player/puppet_identity` (its touch row); `harness/autotest/autotest_orb.cpp` (`orb_drill` `1`), `harness/autotest/autotest_orb_leave.cpp` (`orb_drill` `leave`) |
 | roaches | `coop/creatures/roach_sync`, `roach_glide`, `roach_consume` |
-| zombies and Halloween | `coop/creatures/zombie_sync`, `coop/world/halloween_sync` |
+| zombies and Halloween | `coop/creatures/creature_show_looks`, `coop/world/halloween_sync` |
 | the hunters | `coop/creatures/hunt_target`, `coop/creatures/served_player`, `coop/creatures/erie_hunt_sync` |
 | the murderfur | `coop/creatures/murderfur_sync`, `coop/world/spawn_authority`; `coop/dev/entity_probe` (`gaps`) |
-| the Mushroom Duende and the Nisse | `coop/creatures/funguy_sync`, `ue_wrap/actors/funguy`, `coop/creatures/nisse_sync` |
+| the Mushroom Duende and the Nisse | `coop/creatures/creature_show_looks`, `ue_wrap/actors/funguy`, `coop/creatures/nisse_sync` |
 | the kerfur | `coop/creatures/kerfur_entity`, `coop/creatures/kerfur_convert` with its host and client halves, `coop/creatures/kerfur_form_assembler`, `coop/creatures/kerfur_command`, `coop/creatures/kerfur_command_seat`, `coop/creatures/kerfur_command_answer`, `coop/creatures/kerfur_command_wire`, `coop/creatures/kerfur_disc_carry`, `coop/creatures/kerfur_prop_adoption`, `coop/creatures/kerfur_reconcile`, `coop/creatures/served_player`, `coop/creatures/kerfur_dress_sync` with `ue_wrap/actors/kerfur_dress`, `coop/creatures/kerfur_color_sync` |
 | the dingus | `coop/props/dingus_sync` with `dingus_judge`; `ue_wrap/actors/dingus` |
 | the kerfus | `coop/creatures/kerfus_lanes` with `kerfus_brain`, `kerfus_state`, `kerfus_intent` and `kerfus_follow`; `ue_wrap/actors/kerfus` |

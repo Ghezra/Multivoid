@@ -191,7 +191,7 @@ void HostTakeBirths() {
             continue;
         }
         if (!R::IsLiveByIndex(e.obj, e.index)) continue;
-        if (WA::HostEnrollExSpawn(e.obj) != 0) ++enrolled;
+        if (WA::HostEnroll(e.obj) != 0) ++enrolled;
         g_sentRise[e.obj] = std::nanf("");   // not sent yet (a new pillar's `a` starts below 0)
     }
     if (enrolled) UE_LOGI("hexpillar: %d pillar(s) born and enrolled as the host's (%zu standing)", enrolled, g_sentRise.size());

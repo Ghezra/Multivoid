@@ -12,7 +12,7 @@
 // master's tick drives roach movement, the food-eat mutation and crush traces, which a client running
 // it would diverge, so it and its summoner are refused while the roach sync drives the client
 // population. The jellyfish path's spawn makes seven fish inside its graph, and the host's are
-// mirrored through the source-gated catch, so a client's own, its 18:00 roll's, is refused.
+// mirrored through the spawn catch, so a client's own, its 18:00 roll's, is refused.
 
 #include "coop/world/spawn_authority.h"
 
@@ -22,6 +22,7 @@
 #include "coop/config/config.h"
 #include "coop/config/config_registry.h"
 #include "coop/net/session.h"
+#include "coop/world/world_actor_sync.h"  // a mirrors-only row: whether the actor is a mirror
 #include "ue_wrap/core/log.h"
 #include "ue_wrap/core/script_gate.h"
 #include "ue_wrap/facts/function_row.h"
@@ -148,6 +149,7 @@ UE_FACT_FN(kRowSphereHitMushroomSpore, "spawn_authority", L"mushroomSpore_C",
            L"BndEvt__mushroomSpore_Sphere_K2Node_ComponentBoundEvent_0_ComponentHitSignature__DelegateSignature",
            Declared);
 UE_FACT_FN(kRowTrySpawnHerbOutsideChurch, "spawn_authority", L"outsideChurch_C", L"trySpawnHerb", Declared);
+UE_FACT_FN(kRowFireLightningOutsideChurch, "spawn_authority", L"outsideChurch_C", L"fireLightningAtPlayer", Declared);
 UE_FACT_FN(kRowReceiveTickBlackballSpawner, "spawn_authority", L"blackballSpawner_C", L"ReceiveTick", Declared);
 UE_FACT_FN(kRowUfoBallGamemode, "spawn_authority", L"mainGamemode_C", L"ufo_ball", Declared);
 UE_FACT_FN(kRowUfoBooGamemode, "spawn_authority", L"mainGamemode_C", L"ufo_boo", Declared);
@@ -357,10 +359,12 @@ UE_FACT_FN(kRowSpookerTick, "spawn_authority", L"spooker_C", L"ReceiveTick", Dec
 // The UFO that lifts a Firetank picks a Kerfur on its own timer and turns it into its prop: the host's pick crosses.
 UE_FACT_FN(kRowKillKerfurUfoAbducter, "spawn_authority", L"ufoAbducter_C", L"killKerfur", Declared);
 
-// One row: the facts row a client must not run, and the tag its refusal log carries.
+// One row: the facts row a client must not run, and the tag its refusal log carries. A mirrorsOnly row is refused only
+// for the host's copy, and a client's own actor runs it.
 struct Row {
     const ue_wrap::facts::Function* row;
     const char* tag;
+    bool mirrorsOnly = false;
 };
 constexpr Row kRows[] = {
     {&kRowSpawnMushroomMaster,            "mushroomMaster.Spawn"},
@@ -375,7 +379,7 @@ constexpr Row kRows[] = {
     // writing gamemode->eg (ticker_egSpawner_C UG:6-44). The host rolls, the catch mirrors the
     // egg; a client's own tick would mint a second, unsynced egg.
     {&kRowReceiveTickTickerEgSpawner,     "egSpawner.ReceiveTick"},
-    // The space jellyfish: the host's run is mirrored through the source-gated catch.
+    // The space jellyfish: the host's run is mirrored through the spawn catch.
     {&kRowSpawnJellyfishPath,             "jellyfishPath.spawn"},
     // The roach sim's entries: the ticker's cross-object call and the three looping timer
     // delegates. The roach sync drives the client population instead.
@@ -476,7 +480,7 @@ constexpr Row kRows[] = {
 
     // The event spawners themselves: a client's copies must never mint children. The bodies that
     // hold the spawns are refused whole, so their other writes are refused with them; the creature
-    // birth rule (coop/creatures/creature_births) stands behind.
+    // birth rule (coop/world/shared_births) stands behind.
     // grayEventController_C (level-placed on both sides): spawn() is the only body with the
     // grayTest BeginDeferred (@2617, the marker loop) -- it also plays the Audio, writes
     // isRaining=false and runs the deac-cams SphereOverlap. begin() (@3064) is the eventer's
@@ -526,6 +530,7 @@ constexpr Row kRows[] = {
     // The host's minted bodies are inert on a client's mirror where they act on the shared world. A dodecahedron's laser shoots at
     // its begin play and every 0.05 s after: it damages whatever it hits, pushes physics bodies and bounces itself. A wendussy
     // mints a totem every 30 s (spawnTotem), which crosses from the host; its vanishing in view is coop/creatures/furfur_sight's.
+    // The toilet's wendussy is a client's own and leaves by disappear, so only a mirror is refused that one.
     // Its scare, its owner (player 0) and its camera reads stay the local player's own. A wasp swarm only chases and
     // stings player 0, the local player, and the dreamer and spore bodies hold no other world effect, so they run.
     {&kRowBeginPlayLaser,                 "doohickeyLazer.ReceiveBeginPlay"},
@@ -537,7 +542,7 @@ constexpr Row kRows[] = {
     // own held one, flies and blasts none.
     {&kRowBeginPlayFireball,              "fireball.ReceiveBeginPlay"},
     {&kRowSpawnTotemWendussy,             "wendussy.spawnTotem"},
-    {&kRowDisappearWendussy,              "wendussy.disappear"},
+    {&kRowDisappearWendussy,              "wendussy.disappear", /*mirrorsOnly=*/true},
     // The Killer Birch: its spawner mints the birch in its tick when its player is in its area; the host's spawner
     // reads every player's body, and its birch crosses (coop/creatures/birch_sync).
     {&kRowReceiveTickBirchSpawner,        "birchSpawner.ReceiveTick"},
@@ -685,6 +690,9 @@ constexpr Row kRows[] = {
     {&kRowSpawnBushTickerBushSpawning,    "bushSpawning.spawnBush"},
     {&kRowSphereHitMushroomSpore,         "mushroomSpore.SphereHit"},
     {&kRowTrySpawnHerbOutsideChurch,      "outsideChurch.trySpawnHerb"},
+    // The church's lightning roll, which puts an analyzer around player 0 that then strikes: the host rolls it, around
+    // one player it picks (coop/world/storm_target), so a client's own roll would be a second storm.
+    {&kRowFireLightningOutsideChurch,     "outsideChurch.fireLightningAtPlayer"},
 };
 constexpr int kRowCount = static_cast<int>(std::size(kRows));
 constexpr int kTagBase = 0x53410000;   // 'SA', then the row
@@ -701,6 +709,10 @@ SG::Verdict OnRowPre(const SG::Call& call) {
     if (kRows[row].row == &kRowErieDragTick && call.object && !coop::world_actor_sync::IsMirroredActor(call.object) &&
         coop::erie_sync::CarryActive())
         return SG::Verdict::Run;
+    // The materialising test is for the mirror's begin play, which runs before the mirror is noted.
+    if (kRows[row].mirrorsOnly && !coop::world_actor_sync::IsMirroredActor(call.object) &&
+        coop::world_actor_sync::MaterializingActor() != call.object)
+        return SG::Verdict::Run;
     const std::uint64_t n = ++g_refused[row];
     if ((n & (n - 1)) == 0)
         UE_LOGI("spawn_authority[%s]: client-refuse %p (call #%llu)", kRows[row].tag, call.object,
@@ -716,7 +728,8 @@ std::atomic<bool> g_watched{false};
 // the laser drill's (`red`) the laser emitter's damage, the nisse drill's (nisse_look_off) the Nisse's five, the gaps
 // drill's (entity_gaps_off) the `gap.` rows. Read once, at the install.
 // the Cookier drill's (`rows`) the Cookier's two runs. Read once, at the install.
-// the visitors drill's (`screen_visit_sphere_off`) the TARDIS's sphere. Read once, at the install.
+// the visitors drill's (`screen_visit_sphere_off`) the TARDIS's sphere, the strike drill's (`own_roll`) the church's
+// lightning roll.
 bool LeftOutByRedArm(const char* tag) {
     const bool fixtureRow = std::strcmp(tag, "hexahiveSpawner.ReceiveTick") == 0 || std::strcmp(tag, "beehiveSpawner.spawn") == 0;
     const bool creatureRow = std::strcmp(tag, "deerSpawner.ReceiveTick") == 0 || std::strcmp(tag, "treeSpawner.ReceiveTick") == 0;
@@ -740,6 +753,8 @@ bool LeftOutByRedArm(const char* tag) {
     static const bool possessorArm = coop::config::ResolveFlag(::coop::config_registry::rows::possessor_rows_off);
     if (possessorArm && std::strncmp(tag, "kerfusPossessor.", 16) == 0) return true;
     static const bool tardisArm = coop::config::ResolveFlag(::coop::config_registry::rows::screen_visit_sphere_off);
+    static const bool strikeArm = coop::config::ResolveEnum(::coop::config_registry::rows::strike_red) == "own_roll";
+    if (strikeArm && std::strcmp(tag, "outsideChurch.fireLightningAtPlayer") == 0) return true;
     return (creatureArm && (creatureRow || fixtureRow)) || (fieldArm && fixtureRow) || (mannequinArm && mannequinRow) ||
            (mushroomArm == "no_spawner_row" && mushroomSpawnerRow) || (mushroomArm == "no_spore_row" && mushroomSporeRow) ||
            (tardisArm && tardisRow) || (laserArm && laserRow) || (nisseArm && nisseRow) || (gapArm && gapRow);

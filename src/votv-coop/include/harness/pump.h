@@ -1,6 +1,7 @@
 // harness/pump.h -- the frame's callback: the mod's session tick, on the game thread once a frame of the
-// game and at most sixty times a second, in the phase the timeline thread set, and the watchdogs that
-// deliberately do not ride inside it. The join's two waits hold the menu's phase.
+// game and at most sixty times a second, in the phase the timeline thread set; in the play phase the frames
+// between two ticks move what is shown (coop/session/frame_step); and the watchdogs that deliberately do
+// not ride inside it. The join's two waits hold the menu's phase.
 
 #pragma once
 
@@ -20,7 +21,8 @@ using PlayBody = void (*)(coop::net::Session& session);
 void Start(coop::net::Session* session, PlayBody play);
 
 // The phase from here on. Returns after a callback now running has ended, so nothing of the old phase
-// runs later. Timeline thread.
+// runs later. Timeline thread; asked on the game thread (PhaseScope too), the phase is stored without the
+// wait and the call is logged as an error.
 void SetPhase(Phase phase);
 
 // SetPhase for a stretch of the timeline thread, putting back at its end the phase it found, with the

@@ -34,11 +34,13 @@ struct Driven {
     bool                  unreadSaid = false;  // the unreadable-location line went out for this row
     bool                  dead     = false;  // closed this tick; erased after the pass
     CoastCause            cause    = CoastCause::Verb;   // who asked for this coast (a host row opened by Coast)
+    bool                  endsStill = false;  // a coast that ends once the body stood still, asleep or not (CoastAfterClientEnd)
     uint32_t              leaderEid = 0;     // a Joined row: the element id of the prop whose drive it joined
     ue_wrap::FVector      sentLoc{};
     ue_wrap::FRotator     sentRot{};
     uint64_t              openMs      = 0;   // when the row opened: the host's rows count their sendTimeMs from here
     uint64_t              lastMoveMs  = 0;
+    uint64_t              sentMs      = 0;       // when the last pose went out
     uint64_t              nextProbeMs = 0;   // 0 = every tick; set while resting
 
     // A client row (syncer != 0): the last pose the host admitted from the syncer, when, and whether

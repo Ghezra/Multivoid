@@ -11,23 +11,27 @@ inventory) and who owns it. The roster and the host's moderation of it are on
 
 ### The puppet
 
-The remote player follows the parallel class hierarchy: `RemotePlayer` (`coop/player/remote_player`) owns the network
-state, the interpolation window and a pointer to the engine actor it renders through, and the engine actor owns
-rendering, animation and physics. That actor is the game's own player class, `mainPlayer_C`, spawned as an unpossessed
-orphan: no controller, auto-possession and the AI controller disabled at spawn, the per-screen systems (post-process,
-microphone, first-person arms) stripped, the game-mode pointer cleared, and both the actor tick and the
-movement-component tick disabled, because a ticking player brain would run the whole single-player logic and clobber
-global camera state. The puppet's animation Blueprint reads its own movement component's velocity and mode, and every
-tick the mod writes those fields from the streamed pose, exactly what the possessed pawn does for the local player, so
-locomotion and leg IK come from the engine with real floor-trace context. Whether an actor has a controller is the
-local-versus-puppet test everywhere in the code (`coop/player/players_registry`).
+The remote player follows the parallel class hierarchy: `RemotePlayer`
+(`coop/player/remote_player`) owns the network state, the interpolation window and a pointer to
+the engine actor it renders through, and the engine actor owns rendering, animation and physics.
+That actor is the game's own player class, `mainPlayer_C`, spawned as an unpossessed orphan: no
+controller, auto-possession and the AI controller disabled at spawn, the per-screen systems
+(post-process, microphone, first-person arms) stripped, the game-mode pointer cleared, and both
+the actor tick and the movement-component tick disabled, because a ticking player brain would
+run the whole single-player logic and clobber global camera state. The puppet's animation
+Blueprint reads its own movement component's velocity and mode, and every frame the mod writes
+those fields from the streamed pose, exactly what the possessed pawn does for the local player,
+so locomotion and leg IK come from the engine with real floor-trace context. Whether an actor
+has a controller is the local-versus-puppet test everywhere in the code
+(`coop/player/players_registry`).
 
 ### The pose stream
 
 Each peer streams its own pose per tick as an unreliable, newest-wins message: position, yaw, pitch, the head-to-body
 yaw delta, speed, a byte of state bits, and health, food and sleep as fractions (`coop/player/local_streams`). Receivers
 interpolate in MTA's fixed-window linear form (`coop/element/lerp_window`): the error is cached once when a packet
-arrives and applied linearly over the window, then the target is snapped so float drift cannot accumulate.
+arrives and applied linearly over the window, then the target is snapped so float drift cannot accumulate. How
+every copy is kept smooth between messages, at any frame rate: [motion.md](motion.md).
 
 Two things the game's first-person pawn never produces are synthesised on the receiver. Turning
 in place (`coop/player/puppet_body_yaw`): standing, the body yaw holds and the head leads,
@@ -89,7 +93,7 @@ and files that cushion (`coop/interactables/claim_deny_gate`, [Ghezra/Multivoid#
 
 The item in a player's hand is player state, not a world entity: the game destroys and respawns
 the held actor on every hotbar switch. The owner polls its own holding actor and broadcasts the
-class and name on change, and every peer keeps a display-only mirror, placed each tick at the native hold transform and held as the game holds its item: physics
+class and name on change, and every peer keeps a display-only mirror, placed each frame at the native hold transform and held as the game holds its item: physics
 and collision off, `ignoreSave` on so no world save lists it, attached to the puppet's body (`coop/player/hand_item`, `HoldCopy`), and a container's copy takes no slot in the watcher's save (`container_inventory::SkipInit`; drill `carried_drill=display`). Unattached, a held Erie's mirror spawns a live Erie
 and destroys itself; a mirror that does is not built again until the item or the puppet changes `[?]` (drill: `coop/dev/hand_copy_drill`). The flashlight rides the item-activation kind: the receiver toggles
 the puppet's own light and plays a positional click (`coop/player/item_activate`,
@@ -187,24 +191,30 @@ surface (plate, chat, the Players page) reads from one store (`coop/player/nick_
 
 ### Skins
 
-A body, whatever its skin, does not block the game's sound occlusion channel: it muffles no sound, the wearer's own or
-another's. Every player carries a body-skin name, kept in the ini, announced in the Join and on change, and applied
-through one path to both body slots of a pawn (`coop/player/client_model`). A skin is a cooked skeletal mesh on the
-game's own anthro skeleton, so the animation Blueprint drives any skin unchanged; only the mesh and one texture
-parameter swap. Three sources (`coop/player/skin_registry`): the stock body; the game's own kerfur-robot bodies,
-loaded by asset path, with the variant's effect rig rebuilt on the player body, the face screen, the glow and the
-particles (`coop/player/skin_effects`); and converter paks under the game's mod pak folder, where a single-skin pak's
-file stem is the skin's name. The starter bundle carries four scientists, and a new identity rolls one of them at
-random. The local first-person body wears the same skin as the puppet and is re-applied across pawn generations
-(`coop/player/local_body`). A peer without a pak sees the stock body, by design; nothing is downloaded from another
-peer. The Settings > Multiplayer: Profile section lists the skins with a picture of each, shot from a live mannequin
-(`coop/player/skin_preview`, `ui/skin_thumbs`). Making a skin from a GoldSrc model, without the editor, is a converter
-that needs no editor; the starter bundle is `assets/paks/README.md`.
-
-The Profile section offers Maid on four Kerfur-O bodies and Gamer. The ini stores the base with optional `:maid` and migrates `kerfur_maid` to `kerfur_omega_nc:maid`. Live Gamer bodies share a 256 x 256 glow target at about 30 Hz. `[RD]`
-Join, RosterRow and SkinChange carry an outfit byte after the skin (0 none, 1 Maid). The dress follows the visible mesh, switches to the simulated mesh during falls, and takes the hurt flash. `[V]`
-Gamer's body and face share the hue that tints the ears and head ring in `ag`. `[V]` Hiding the dress under the plush in `RisePlush` remains unverified. `[?]`
-The latest skin choice stays queued on send refusal. A failed Gamer material update schedules an appearance rebuild. `[RD]`
+Every player carries a body-skin name and a backup, one of the shipped skins, kept in the ini,
+announced as one record in the Join and on change (`coop/net/skin_record`), and
+applied through one path to both body slots of a pawn (`coop/player/client_model`). A skin is a
+cooked skeletal mesh on the game's own anthro skeleton, so the animation Blueprint drives any
+skin unchanged; only the mesh and one texture parameter swap. Three sources
+(`coop/player/skin_registry`): the stock body; the game's own kerfur-robot bodies, loaded by
+asset path, with the variant's effect rig rebuilt on the player body, the face screen, the glow
+and the particles (`coop/player/skin_effects`); and converter paks under the game's mod pak
+folder, where a single-skin pak's file stem is the skin's name. The starter bundle carries four
+scientists, and a new identity rolls one of them at random. The local first-person body wears the
+same skin as the puppet and is re-applied across pawn generations (`coop/player/local_body`).
+Where a pak cannot be worn, its player shows their backup, by design, and nothing is downloaded
+from another peer. Each machine decides it for itself: for the other players' bodies in
+`coop/player/skin_shown`, the same code on host and guest, and for its own body in
+`coop/player/local_body`, by the same order: the pick, the backup, the stock body.
+The Settings > Multiplayer: Profile section lists the skins with a picture of each, shot from a live mannequin
+(`coop/player/skin_preview`, `ui/skin_thumbs`). While the skin picked is one another install may not have, a
+second row under it, "Backup skin", picks the shipped skin seen by players who lack the picked one; a shipped pick
+becomes the backup, and a hidden row keeps its value (`ui/mod_settings/mod_settings_profile`). On the Players
+page a card's picture is the skin on that player's body here and "Skin" names what they wear; while that is a
+pak this machine cannot wear, its label reads "Skin (not installed)". A row "Multivoid" stands there only for a player whose build is
+unsigned ([versioning.md](versioning.md)). Your own card reads both skin lines from
+`coop/player/local_body` [V]. Making a skin from a GoldSrc model, without the editor, is
+a converter that needs no editor; the starter bundle is `assets/paks/README.md`.
 
 ### Vitals, damage and death
 
@@ -516,7 +526,7 @@ unless `[dev] sub_level_block`; a host with nobody seated or knocking (`coop/net
 | the local player's outbound streams | `coop/player/local_streams`, `coop/player/movement_ledger` |
 | identity and the roster | `coop/player/players_registry`, `coop/player/roster_ledger`, `coop/player/roster`, `coop/player/nickname_arbiter` |
 | name, colour, nameplate | `coop/player/nameplate`, `coop/player/nick_color`, `ui/nameplate_widget` |
-| skins | `coop/player/client_model`, `coop/player/skin_registry`, `coop/player/skin_effects`, `coop/player/local_body`, `coop/player/skin_preview`, `ui/skin_thumbs`, `ui/mod_settings/mod_settings_profile`, `assets/paks/` |
+| skins | `coop/player/client_model`, `coop/player/skin_registry`, `coop/player/skin_shown`, `coop/net/skin_record`, `coop/player/skin_effects`, `coop/player/local_body`, `coop/player/skin_preview`, `ui/skin_thumbs`, `ui/mod_settings/mod_settings_profile`, `assets/paks/` |
 | held and toggled items | `coop/player/hand_item`, `coop/player/item_activate`, `coop/player/flashlight_click_sound` |
 | a held item's record on its mirrors, and what the host counts of the player's items | `coop/player/hand_record_sync`, `coop/items/item_contents` ([fuel-machines.md](fuel-machines.md)), `coop/player/player_profile_store` (the amender) |
 | an extinguisher's foam | `coop/props/fireext_sync`, `coop/props/fireext_thrust_sync`, `coop/props/fireext_runaway_ask` |

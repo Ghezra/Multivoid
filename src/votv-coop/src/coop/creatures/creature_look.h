@@ -10,12 +10,26 @@
 
 namespace coop::creature_look {
 
-// The look's value on `creature`; false when it cannot be read there. Where a property sits is kept per class and
-// look, so a read after every run looks no name up.
-bool Read(void* creature, const coop::npc_mirror_brain::Look& look, int32_t& out);
+// The look's value on `creature`; false when it cannot be read there, or names no asset of `lists` (the creature's
+// class's, null when not built). Where a property sits is kept per class and look, so a read after every run looks no
+// name up.
+bool Read(void* creature, const coop::npc_mirror_brain::Look& look, const coop::creature_show_table::Lists* lists,
+          int32_t& out);
 
-// `value` on the copy `mirror` (the element `eid`), then the row's repaint function; false when either did not go.
-bool Write(void* mirror, uint32_t eid, const coop::npc_mirror_brain::Look& look, int32_t value);
+// `value` on the copy `mirror` (the element `eid`) of `family`, then the row's repaint function; false when either did
+// not go. `asset` is what an Asset look's value names in the copy's lists; other kinds take null.
+bool Write(void* mirror, uint32_t eid, const coop::npc_mirror_brain::Family& family,
+           const coop::npc_mirror_brain::Look& look, int32_t value, void* asset);
+
+// Whether two values of a look of `kind` tell a guest the same: a timeline's, by running or not; another's, by value.
+bool Same(coop::npc_mirror_brain::Look::Kind kind, int32_t a, int32_t b);
+
+// A timeline look that waited `waitedMs` for its copy: where the host's has come to, or -1 (at rest, at the end) from
+// `lengthMs` on; a resting one stays. A length of 0 is not known and ends nothing.
+int32_t AgedPlace(int32_t value, uint64_t waitedMs, int32_t lengthMs);
+
+// The length of the timeline a Timeline look names on `creature`, ms; 0 when it cannot be read.
+int32_t LengthMs(void* creature, const coop::npc_mirror_brain::Look& look);
 
 // The kept places go: a class of another world may stand where one of this world did.
 void Forget();

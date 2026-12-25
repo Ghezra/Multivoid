@@ -184,7 +184,7 @@ long long g_lastPollMs = 0;
 // The client reads the same pace off a snapshot's page count, the time its roaches take to walk to its poses.
 long long SendEveryMs(int pages) { return std::max(250LL, 100LL * pages); }
 
-// A rotation axis on the wire, as UE's FRotator::CompressAxisToShort packs it: 65536 a turn.
+// A rotation axis on the wire: 65536 steps a turn, a whole turn wrapping to 0.
 uint16_t PackAxis(float deg) {
     return static_cast<uint16_t>(static_cast<int32_t>(std::lround(deg * 65536.f / 360.f)) & 0xFFFF);
 }
@@ -397,10 +397,9 @@ bool FindLookMeshes() {
 }
 
 // The summoner's tick interval, read once from its class default object (the way lib_C's and GameplayStatics' defaults are
-// reached, R::FindClassDefaultObject, a walk of the object array). 0 while it cannot be read: the class is not loaded yet
-// (the object index says so without a walk, and only a loaded class is walked for its default object), or the read
-// failed or gave no interval, which is tried again after kIntervalRetryMs, never at every poll. Nothing is latched
-// but a value read.
+// reached, R::FindClassDefaultObject). 0 while it cannot be read: the class is not loaded yet, or the read failed or
+// gave no interval, which is tried again after kIntervalRetryMs, never at every poll. Nothing is latched but a value
+// read.
 constexpr long long kIntervalRetryMs = 30000;
 long long g_intervalRetryMs = 0;
 long long SummonEveryMs() {

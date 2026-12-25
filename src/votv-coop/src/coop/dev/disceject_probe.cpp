@@ -59,7 +59,7 @@ void* Box() {
     FD::EnsureResolved();
     SB::EnsureResolved();
     std::vector<void*> boxes;
-    SB::ReadServers(boxes);
+    SB::ReadServerList(boxes);
     return boxes.empty() ? nullptr : boxes[0];
 }
 

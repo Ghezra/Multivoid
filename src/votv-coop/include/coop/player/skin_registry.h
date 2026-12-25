@@ -5,7 +5,7 @@
 // by game asset path, so no pak is needed; converter paks under LogicMods carry the rest,
 // a single-skin pak's stem being both the skin name and the package name the runtime
 // loads. A BUNDLE pak carries several skins, and since assets are addressed by their
-// internal paths its filename says nothing: kSkinBundles maps a stem to its members. A skin's
+// internal paths its filename says nothing: the shipped table names a bundle's members. A skin's
 // picture is not read from a file beside the pak: ui/skin_thumbs shoots it from the preview mannequin.
 //
 // The catalog half is filesystem only and Entries() has game-thread callers only (the Profile
@@ -15,7 +15,10 @@
 
 #pragma once
 
+#include "coop/net/skin_record.h"
+
 #include <cstdint>
+#include <span>
 #include <string>
 #include <vector>
 
@@ -34,6 +37,41 @@ std::string ShownAppearance(const std::string& key, const char* outfitWord);
 // The native (pak-less) skin: Dr. Kel, the stock player body.
 inline constexpr const char* kNativeSkinName = "dr_kel";
 
+// A shipped skin: one that every install of this game and mod has a name for. Its number crosses the wire, so it is
+// written beside the name and the table is append-only: a number never moves and is never reused, since a host may
+// admit another mod version. Numbers do not follow what lies on the disk: a scientist's number stands where the
+// scientists' pak is missing.
+struct ShippedSkin {
+    uint8_t number;
+    const char* name;
+    const wchar_t* builtinPath;  // the game's own body mesh; nullptr for the stock body and a pak skin
+    const char* bundle;          // the stem of the bundle pak that carries it; nullptr for every other
+};
+
+// The table, in number order; the number of a name (0 = not shipped); the name of a number (nullptr = a number this
+// build does not know). Pure table lookups, any thread.
+std::span<const ShippedSkin> ShippedSkins();
+uint8_t ShippedNumber(const std::string& name);
+const char* ShippedName(uint8_t number);
+
+// Whether another install may not have the skin a player picked, so that the backup is what others see: a pak skin, a
+// name the shipped table does not hold. Any thread.
+bool OthersMayLack(const std::string& pick);
+
+// The name a record's backup number stands for: the shipped one, and dr_kel for a number this build does not know (a
+// record from another mod version).
+const char* BackupName(uint8_t number);
+
+// The record a peer sends about its pick and its backup: a shipped pick as {its number, 0}; a pak pick as the backup's
+// number with the pak's name (a backup that is not shipped counts as dr_kel). No pick = nothing said.
+coop::net::SkinRecord RecordOf(const std::string& pick, const std::string& backup);
+
+// The backup a player has: the stored one when it is shipped, else the pick when that is, else dr_kel.
+std::string BackupFrom(const std::string& stored, const std::string& pick);
+
+// The boot selftest (once per process): every number that exists, pinned to its name, and the two rules above. Logs
+// `skin_registry selftest: N/N PASS` or the first failing case. Returns the verdict.
+bool RunSelftest();
 
 // Pick a random skin for a NEW player identity from the curated starter list, filtered to
 // what the installed paks actually PROVIDE. "Provides" is the load-bearing word: it asks

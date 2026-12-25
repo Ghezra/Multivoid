@@ -8,16 +8,17 @@
 
 #include "coop/config/config.h"
 #include "coop/config/config_registry.h"
-#include "coop/creatures/funguy_sync.h"
-#include "coop/creatures/hound_sync.h"
 #include "coop/creatures/npc_mirror_brain.h"  // AdoptedKickSkips, defined here beside its count
-#include "coop/dev/show_red.h"              // [dev] the drill: the hound's row with a look
 #include "coop/element/mirror_managers.h"     // NpcMirrors
 #include "coop/element/npc.h"
+#include "coop/net/protocol.h"              // kCreatureShowLooks
 
-#include "ue_wrap/actors/creature_look.h"  // a Gray's and a scout ball's mirror presentation
+#include "ue_wrap/actors/antibreather.h"
+#include "ue_wrap/actors/creature_body.h"   // Present sets up what a row says of the mesh and `anim`
+#include "ue_wrap/actors/creature_look.h"   // a Gray's and a scout ball's presentation
 #include "ue_wrap/actors/fossilhound.h"
 #include "ue_wrap/actors/funguy.h"
+#include "ue_wrap/actors/gore_slither.h"
 #include "ue_wrap/actors/kerfur.h"
 #include "ue_wrap/actors/krampus.h"
 #include "ue_wrap/actors/puppet.h"
@@ -61,15 +62,22 @@ UE_FACT_FN(kRowWispG, "npc_mirror_brain", L"wisp_g_C", L"ExecuteUbergraph_wisp_g
 UE_FACT_FN(kRowWispBlu, "npc_mirror_brain", L"wisp_blu_C", L"ExecuteUbergraph_wisp_blu", Declared);
 UE_FACT_FN(kRowWispRed, "npc_mirror_brain", L"wisp_red_C", L"ExecuteUbergraph_wisp_red", Declared);
 UE_FACT_FN(kRowWispB, "npc_mirror_brain", L"wisp_b_C", L"ExecuteUbergraph_wisp_b", Declared);
+UE_FACT_FN(kRowEyer, "npc_mirror_brain", L"eyer_C", L"ExecuteUbergraph_eyer", Declared);
 UE_FACT_FN(kRowKrampus, "npc_mirror_brain", L"npc_krampus_C", L"ExecuteUbergraph_npc_krampus", Declared);
-UE_FACT_FN(kRowRufus, "npc_mirror_brain", L"rufus_C", L"ExecuteUbergraph_rufus", Declared);
 UE_FACT_FN(kRowFunguy, "npc_mirror_brain", L"npc_funguy_C", L"ExecuteUbergraph_npc_funguy", Declared);
+UE_FACT_FN(kRowGoreSlither, "npc_mirror_brain", L"npc_goreSlither_C", L"ExecuteUbergraph_npc_goreSlither",
+           Declared);
+UE_FACT_FN(kRowRufus, "npc_mirror_brain", L"rufus_C", L"ExecuteUbergraph_rufus", Declared);
+UE_FACT_FN(kRowAntibreather, "npc_mirror_brain", L"antibreather_C", L"ExecuteUbergraph_antibreather", Declared);
 
 // npc_zombie_C
 constexpr int32_t kZombie[] = {
     // step: the walk's footstep notify reaches it through the animation-events interface. It calls the library's
     // step (a footstep sound and emitter) and the zombie's own empty `stepped`; it spawns nothing.
     19490,
+    // riseTL's update: the mesh raised out of the ground by the timeline's place. The climb's look starts the copy's
+    // own timeline; its finish, which makes the zombie solid and walking, stays refused.
+    24548,
 };
 
 // npc_zombie_alienSummoner_C, npc_zombie_corpse_C and npc_zombie_skerfuro_C own a graph of their own and allow none
@@ -161,6 +169,54 @@ constexpr int32_t kGeomOcta[] = {
     1064, 1826, 1854, 1882,
 };
 
+// The four below copy their creature's look and sound, and nothing they decide: what each shows beside these entries
+// (a montage, a sound, an emitter, a hit on a player) the host's creature sends.
+
+// npc_krampus_C. Refused with the rest: BeginPlay (it walks off, takes this machine's player as its owner, arms its
+// timers and counts its event; the mesh's parent and the hint are set up for the copy), the hunt with its leap and
+// fireballs, the stab sphere's overlap (the host's stabs a guest, coop/creatures/krampus_stab, delivered by
+// coop/player/player_damage) and ReceiveDestroyed (it gives back a count a copy never took).
+constexpr int32_t kKrampus[] = {
+    // step: the footstep notify. It plays a sound at the creature and nothing more.
+    8937,
+};
+
+// npc_funguy_C, the Duende. Refused with the rest: the event count's begin and end (10589, 10695) and
+// ReceiveDestroyed (10796, which also bears mushroom spawners when nobody has seen it), all three, so no count is taken
+// that is not given back; BeginPlay, the landing (it unhides him and bears spawners), the wake (`inGround` and the jump
+// montage, which the look and the host's shows carry), the senses, the walk, the voice's timer and the knock-out
+// sphere.
+constexpr int32_t kFunguy[] = {
+    // step: the footstep notify. It plays the floor's own step sound, which is in no list of the class, so the host
+    // cannot send it, and counts `i` down, ending there above zero. At zero it bears a mushroom spawner, the host's to
+    // bear: the copy's `i` is held at the most an int holds (ue_wrap::funguy), so it never gets there.
+    4222,
+};
+
+// npc_goreSlither_C. Refused with the rest: BeginPlay (it starts the walk and the sight timer; the mesh's parent and
+// the squirm's phase are set up for the copy), the senses, the walk, the jump and its landing, the bite, its own
+// addDamage (a guest's swing is judged on the host) and the water.
+constexpr int32_t kGoreSlither[] = {
+    // ReceiveTick: the squirm, the spring arm swung and the mesh turned by the walking speed, which the pose drive
+    // writes. Its other branches act on a movement this machine does not tick, or need `underwater`, which only a
+    // refused entry sets.
+    6594,
+};
+
+// antibreather_C. Refused with the rest: BeginPlay (the mesh's parent, `anim`, the check timer and the Halloween
+// pumpkin are set up for the copy), the sight of a pawn, the wander and the dash, the punch, the boar's touch, the door
+// and the mushroom roll (the look carries the mushroom).
+constexpr int32_t kAntibreather[] = {
+    // ReceiveTick: the feet turned along the way walked and the walk's blend on the animation instance. Its bite is for
+    // a player near `player`, which only refused entries write.
+    4489,
+    // checkVisible, on the 0.25 s timer the set-up arms: this machine's camera within 10000 and the event count that
+    // goes with it, each viewer's own, as the class counts it.
+    11016,
+    // ReceiveDestroyed: gives that count back when `rendered`, as the hound's.
+    10320,
+};
+
 // The entries a lane replays on a mirror with a ScopedEntryPass, each in the graph of its row. geomOcta_C
 // (coop/creatures/geom_octa_relay): `aggro` for a relayed aggro, "fire"'s finish notify for a relayed verdict.
 constexpr int32_t kGeomOctaReplayed[] = {3592, 1092};
@@ -170,11 +226,67 @@ constexpr int32_t kWispBlReplayed[] = {2890};
 constexpr int32_t kWispOPReplayed[] = {3433};
 constexpr int32_t kWispGReplayed[] = {3021};
 
-bool SetUpZombie(void* actor, bool) { return ue_wrap::zombie::ApplyBeginPlayPresentation(actor); }
+// eyer_C, the night eyes. Its copy is coop/creatures/owner_entity_sync's, no Npc element: that lane marks it and
+// removes the mark. The eye is judged on its owner's machine, so a copy runs only what shows it. Refused with the rest:
+// the tick, the look and anger bodies (they turn it angry at this machine's player, start the event music and the
+// dash), `del` and `despawn` (they end it by day or near this player), the kill sphere and the landing.
+constexpr int32_t kEyer[] = {
+    // BeginPlay: it keeps the gamemode, starts the blink, the 300 s despawn and the 1 s look timers, takes the teeth's
+    // animation instance and binds the photo delegate. Of what those later enter, only the blink is listed.
+    4389,
+    // BeginPlay's 1 s resume: the eyes' particles start when they are not on screen, and the 0.5 s `del` timer, whose
+    // body is refused.
+    85,
+    // blink: the eyes' particles hidden, for 0.25-0.5 s.
+    5003,
+    // blink's resume: the eyes' particles shown again.
+    16,
+};
 
-// The armour a helmeted zombie takes its hits on. Only its refused addDamage lowers it, so without the host's value a
-// copy keeps its helmet and answers its player's every hit with the helmet's clang.
-constexpr Look kZombieLooks[] = {{Look::Where::Actor, L"headArmor", Look::Kind::Float, 0, 1000, L"updHeadArmor"}};
+// What the zombie family shows that each machine would pick for itself or never learn, in the order of writing: the
+// skin (the construction script picks one of `randomZombieSkin` on every machine), the gait the animation walks with,
+// the animation's `rise` and the climb out of the ground (before the hidden row, so the mesh is down when the copy
+// shows), whether it is solid and whether it is hidden (it waits in the ground until it rises), and the armour a
+// helmeted zombie takes its hits on, which only its refused addDamage lowers, so without the host's value a copy keeps
+// its helmet and answers its player's every hit with the helmet's clang. An asset that is in no list of the class (a
+// child's fixed skin) sends no row.
+constexpr int32_t kLastAsset = 32767;
+constexpr Look kZombieLooks[] = {
+    {Look::Where::Mesh, L"SkeletalMesh", Look::Kind::Asset, 0, kLastAsset, nullptr,
+     coop::creature_show_table::AssetKind::SkeletalMesh},
+    {Look::Where::Anim, L"walk_blend", Look::Kind::Asset, 0, kLastAsset, nullptr,
+     coop::creature_show_table::AssetKind::BlendSpace},
+    {Look::Where::Anim, L"rise", Look::Kind::Bool, 0, 1, nullptr},
+    {Look::Where::Actor, L"riseTL", Look::Kind::Timeline, -1, kTimelineMaxMs, nullptr},
+    {Look::Where::Actor, nullptr, Look::Kind::ActorSolid, 0, 1, nullptr},
+    {Look::Where::Actor, nullptr, Look::Kind::ActorHidden, 0, 1, nullptr},
+    {Look::Where::Actor, L"headArmor", Look::Kind::Float, 0, 1000, L"updHeadArmor"},
+};
+
+// The hound waits under the ground, hidden and not solid, until its landing digs it out.
+constexpr Look kHoundLooks[] = {
+    {Look::Where::Actor, nullptr, Look::Kind::ActorSolid, 0, 1, nullptr},
+    {Look::Where::Actor, nullptr, Look::Kind::ActorHidden, 0, 1, nullptr},
+};
+
+// The Duende waits in the ground, hidden and `inGround`, until its landing and its wake; the pose is written before
+// the hidden flag, so it is right when the copy shows. The antibreather's mouth mushroom, -1 for none, is rolled on a
+// timer; updShroom sets its mesh.
+constexpr Look kFunguyLooks[] = {
+    {Look::Where::Anim, L"inGround", Look::Kind::Bool, 0, 1, nullptr},
+    {Look::Where::Actor, nullptr, Look::Kind::ActorHidden, 0, 1, nullptr},
+};
+constexpr Look kAntibreatherLooks[] = {
+    {Look::Where::Actor, L"mouthshroomType", Look::Kind::Int, -1, 7, L"updShroom"},
+};
+
+// Where each BeginPlay hangs its mesh; the rules are KeepRelative but for the antibreather's location and scale,
+// which are KeepWorld.
+constexpr MeshParent kHoundMesh{L"SpringArm"};
+constexpr MeshParent kKrampusMesh{L"lag"};
+constexpr MeshParent kFunguyMesh{L"SpringArm"};
+constexpr MeshParent kGoreSlitherMesh{L"SpringArm"};
+constexpr MeshParent kAntibreatherMesh{L"SpringArm", {1, 0, 1}};
 
 // [dev], for the drill alone: the per-viewer kicks left out for a twin whose own BeginPlay ran.
 uint32_t g_adoptedKickSkips = 0;
@@ -183,29 +295,28 @@ bool SetUpFossilhound(void* actor, bool adopted) {
     // An adopted twin's own BeginPlay ran as the client's creature and already started the per-viewer loop.
     const bool ok = ue_wrap::fossilhound::ApplyBeginPlayPresentation(actor, adopted);
     if (adopted) ++g_adoptedKickSkips;
-    // Its BeginPlay hid it until its dig-out, which the host sends (coop/creatures/hound_sync).
-    else coop::hound_sync::OnMirrorBorn(actor);
     return ok;
 }
 
-// npc_krampus_C allows none: its BeginPlay starts the chase, the stab's overlap read (getMainPlayer: this machine's
-// player), the despawn and the safe teleport, and its stab radius's overlap punches that player.
-bool SetUpKrampus(void* actor, bool) { return ue_wrap::krampus::ApplyBeginPlayPresentation(actor); }
+// A guest the Krampus meets is stabbed (the host's hit, delivered), so its arrival is said here too. He is not saved,
+// so a joiner's copy is a spawned one and is warned as well, while he is there.
+bool SetUpKrampus(void* actor, bool adopted) { return adopted || ue_wrap::krampus::ShowArrivalHint(actor); }
+
+// Every copy's: a twin's own count would bear a spawner as surely.
+bool SetUpFunguy(void* actor, bool) { return ue_wrap::funguy::HoldStepCount(actor); }
+
+// An adopted twin of either ran its own BeginPlay, which did both.
+bool SetUpGoreSlither(void* actor, bool adopted) { return adopted || ue_wrap::gore_slither::SeedSquirmPhase(actor); }
+
+bool SetUpAntibreather(void* actor, bool adopted) {
+    return adopted || ue_wrap::antibreather::ApplyBeginPlayPresentation(actor);
+}
 
 // rufus_C allows none: its BeginPlay (4128) starts the walk to this machine's camera and runs the first pass of the grab
 // poll, whose grab freezes this machine's player and whose 0.3 s resume repeats it; its ReceiveDestroyed (4430) ends the
 // setEvent and screen overlay that BeginPlay made. The host's Rufus grabs and its hurt is delivered
 // (coop/player/player_damage).
 bool SetUpRufus(void* actor, bool) { return ue_wrap::rufus::ApplyBeginPlayPresentation(actor); }
-
-// npc_funguy_C allows none: its BeginPlay arms the wake roll and the despawn, its radii wake it, punch the player they
-// touch and set its event, its landing digs a hole and mints mushroom spawners, and its voice's finish re-rolls the
-// voice. The host's wake and voice are sent (coop/creatures/funguy_sync).
-bool SetUpFunguy(void* actor, bool) {
-    const bool ok = ue_wrap::funguy::ApplyBeginPlayPresentation(actor);
-    coop::funguy_sync::OnMirrorReady(actor);
-    return ok;
-}
 
 // wisp_b's BeginPlay, refused on a mirror, leaves the body dark until it lands. An adopted twin ran its own, and
 // its landing may already have lit it.
@@ -278,14 +389,18 @@ void ArmBallLook(coop::element::ElementId eid) {
 // nearness, each viewer's own) and for the lean of its body on the floor; the floor the tick reads is the pose drive's
 // to refresh.
 constexpr Family kFamilies[] = {
-    // class, graph, allowed, count, replayed, replayedCount, setUp, keepActorTick, onMirror, ownStates
-    {P::name::NpcClass_Zombie, &kRowZombie, kZombie, std::size(kZombie), nullptr, 0, &SetUpZombie, false, nullptr,
-     false, kZombieLooks, std::size(kZombieLooks)},
-    {L"npc_zombie_alienSummoner_C", &kRowSummoner, nullptr, 0, nullptr, 0, &SetUpZombie, false, nullptr},
-    {L"npc_zombie_corpse_C", &kRowCorpse, nullptr, 0, nullptr, 0, &SetUpZombie, false, nullptr},
-    {L"npc_zombie_skerfuro_C", &kRowSkerfuro, nullptr, 0, nullptr, 0, &SetUpZombie, false, nullptr},
+    // class, graph, allowed, count, replayed, replayedCount, setUp, keepActorTick, onMirror, ownStates, looks,
+    // lookCount, meshParent, animClass
+    {P::name::NpcClass_Zombie, &kRowZombie, kZombie, std::size(kZombie), nullptr, 0, nullptr, false, nullptr,
+     false, kZombieLooks, std::size(kZombieLooks), {}, ue_wrap::zombie::kAnimClass},
+    {L"npc_zombie_alienSummoner_C", &kRowSummoner, nullptr, 0, nullptr, 0, nullptr, false, nullptr, false,
+     kZombieLooks, std::size(kZombieLooks), {}, ue_wrap::zombie::kAnimClass},
+    {L"npc_zombie_corpse_C", &kRowCorpse, nullptr, 0, nullptr, 0, nullptr, false, nullptr, false, kZombieLooks,
+     std::size(kZombieLooks), {}, ue_wrap::zombie::kAnimClass},
+    {L"npc_zombie_skerfuro_C", &kRowSkerfuro, nullptr, 0, nullptr, 0, nullptr, false, nullptr, false, kZombieLooks,
+     std::size(kZombieLooks), {}, ue_wrap::zombie::kAnimClass},
     {P::name::NpcClass_Fossilhound, &kRowHound, kFossilhound, std::size(kFossilhound), nullptr, 0, &SetUpFossilhound,
-     false, nullptr},
+     false, nullptr, false, kHoundLooks, std::size(kHoundLooks), kHoundMesh, ue_wrap::fossilhound::kAnimClass},
     {P::name::NpcClass_GeomOcta, &kRowGeomOcta, kGeomOcta, std::size(kGeomOcta), kGeomOctaReplayed,
      std::size(kGeomOctaReplayed), nullptr, true, nullptr, true},
     {P::name::NpcClass_WispW, &kRowWispW, kWispW, std::size(kWispW), kWispWReplayed, std::size(kWispWReplayed), nullptr,
@@ -306,9 +421,17 @@ constexpr Family kFamilies[] = {
      true},
     {P::name::NpcClass_Wisp, nullptr, nullptr, 0, nullptr, 0, nullptr, true, &ArmWispLanding, true},
     {P::name::NpcClass_Deer, nullptr, nullptr, 0, nullptr, 0, nullptr, true, &ArmDeerFloor},
-    {P::name::NpcClass_Krampus, &kRowKrampus, nullptr, 0, nullptr, 0, &SetUpKrampus, false, nullptr},
+    {P::name::NpcClass_Eyer, &kRowEyer, kEyer, std::size(kEyer), nullptr, 0, nullptr, false, nullptr},
+    {P::name::NpcClass_Krampus, &kRowKrampus, kKrampus, std::size(kKrampus), nullptr, 0, &SetUpKrampus, false, nullptr,
+     false, nullptr, 0, kKrampusMesh},
+    {P::name::NpcClass_Funguy, &kRowFunguy, kFunguy, std::size(kFunguy), nullptr, 0, &SetUpFunguy, false, nullptr,
+     false, kFunguyLooks, std::size(kFunguyLooks), kFunguyMesh},
+    {P::name::NpcClass_GoreSlither, &kRowGoreSlither, kGoreSlither, std::size(kGoreSlither), nullptr, 0,
+     &SetUpGoreSlither, true, nullptr, false, nullptr, 0, kGoreSlitherMesh},
+    {P::name::NpcClass_Antibreather, &kRowAntibreather, kAntibreather, std::size(kAntibreather), nullptr, 0,
+     &SetUpAntibreather, true, nullptr, false, kAntibreatherLooks, std::size(kAntibreatherLooks), kAntibreatherMesh,
+     ue_wrap::antibreather::kAnimClass},
     {P::name::NpcClass_Rufus, &kRowRufus, nullptr, 0, nullptr, 0, &SetUpRufus, false, nullptr},
-    {P::name::NpcClass_Funguy, &kRowFunguy, nullptr, 0, nullptr, 0, &SetUpFunguy, false, nullptr},
     {P::name::NpcClass_GrayTest, nullptr, nullptr, 0, nullptr, 0, nullptr, false, &ArmGrayLook},
     {P::name::NpcClass_TentacleBall, nullptr, nullptr, 0, nullptr, 0, nullptr, false, &ArmBallLook},
 };
@@ -316,19 +439,12 @@ static_assert(std::size(kFamilies) == kFamilyCount);
 
 namespace {
 
-// [dev] The creature shows' drill: the hound's row with one look, its hidden flag, so that the drill can hide it on the
-// host and see its copy hide. ParkedFamilyOf answers with it while the drill runs; no shipping row has a look. It is
-// no row of kFamilies, so it is never given to ChainHasFamily.
-constexpr size_t kHoundRow = 4;
-constexpr Look kHoundDrillLooks[] = {{Look::Where::Actor, nullptr, Look::Kind::ActorHidden, 0, 1, nullptr}};
-constexpr Family HoundWithLook() {
-    Family f = kFamilies[kHoundRow];
-    f.looks = kHoundDrillLooks;
-    f.lookCount = std::size(kHoundDrillLooks);
-    return f;
+constexpr bool LooksFit() {
+    for (const Family& f : kFamilies)
+        if (f.lookCount > coop::net::kCreatureShowLooks) return false;
+    return true;
 }
-static_assert(kFamilies[kHoundRow].graph == &kRowHound);
-constexpr Family kHoundDrillRow = HoundWithLook();
+static_assert(LooksFit(), "a family holds more looks than CreatureShow has places for");
 
 }  // namespace
 
@@ -354,14 +470,12 @@ bool NamesReady() {
 }
 
 // [dev] The parked families a drill's red leaves unparked, as before: the mirror runs its own graph (krampus_park_off,
-// rufus_hunt_off, funguy_park_off).
+// rufus_hunt_off).
 bool LeftUnparked(const Family& f) {
     namespace CR = coop::config_registry;
     static const bool krampusOff = coop::config::ResolveFlag(CR::rows::krampus_park_off);
     static const bool rufusOff = coop::config::ResolveFlag(CR::rows::rufus_hunt_off);
-    static const bool funguyOff = coop::config::ResolveFlag(CR::rows::funguy_park_off);
-    return (krampusOff && f.graph == &kRowKrampus) || (rufusOff && f.graph == &kRowRufus) ||
-           (funguyOff && f.graph == &kRowFunguy);
+    return (krampusOff && f.graph == &kRowKrampus) || (rufusOff && f.graph == &kRowRufus);
 }
 
 }  // namespace
@@ -397,10 +511,7 @@ const Family* ParkedFamilyOf(void* cls) {
     for (; cls && hops < 16; cls = R::SuperStructOf(cls), ++hops) {
         const R::FName& name = R::NameOf(cls);
         for (size_t i = 0; i < kFamilyCount; ++i)
-            if (kFamilies[i].graph && Same(name, g_names[i])) {
-                if (LeftUnparked(kFamilies[i])) return nullptr;
-                return i == kHoundRow && coop::dev::show_red::DrillOn() ? &kHoundDrillRow : &kFamilies[i];
-            }
+            if (kFamilies[i].graph && Same(name, g_names[i])) return LeftUnparked(kFamilies[i]) ? nullptr : &kFamilies[i];
     }
     return nullptr;
 }
@@ -423,8 +534,20 @@ const Family* FamilyOfClass(void* cls) {
     return nullptr;
 }
 
+bool Present(const Family& family, void* actor, bool adopted) {
+    bool ran = true;
+    if (family.meshParent.component)
+        ran = ue_wrap::creature_body::AttachMesh(actor, family.meshParent.component, family.meshParent.rules);
+    if (family.animClass) ran = ue_wrap::creature_body::KeepAnim(actor, family.animClass) && ran;
+    if (family.setUp) ran = family.setUp(actor, adopted) && ran;
+    return ran;
+}
+
 void ParkMirror(void* actor, coop::element::ElementId eid) {
-    const Family* const family = FamilyOfClass(R::ClassOf(actor));
+    // A class with no row of its own takes the nearest parked row up its chain, as the graph watch and the set-up do.
+    void* const cls = R::ClassOf(actor);
+    const Family* family = FamilyOfClass(cls);
+    if (!family) family = ParkedFamilyOf(cls);
     if (family && family->keepActorTick)
         ue_wrap::puppet::DisableMovementTick(actor);
     else

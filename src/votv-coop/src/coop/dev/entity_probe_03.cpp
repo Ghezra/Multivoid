@@ -3,6 +3,7 @@
 
 #include "entity_probe_detail.h"   // co-located private header
 #include "coop/interactables/device_occupancy.h"
+#include "coop/player/local_body.h"
 #include "ue_wrap/desk/device_screen.h"
 
 namespace coop::dev::entity_probe::detail {
@@ -475,7 +476,7 @@ void SkinMsgStep(coop::net::Session& session, bool host, uint64_t t) {
     const bool slot1 = !host && coop::players::Registry::Get().LocalPeerId() == 1;
     if (slot1 && (s_step == 0 || s_step == 1) && t >= (s_step == 0 ? 50000u : 70000u) && skins.size() >= 2) {
         const std::string& name = skins[s_step].name;
-        coop::player_handshake::AnnounceLocalSkin(session, name);
+        coop::local_body::RequestSkin(name);
         UE_LOGI("[SKIN] client: changed its skin to '%s'", name.c_str());
         ++s_step;
     }

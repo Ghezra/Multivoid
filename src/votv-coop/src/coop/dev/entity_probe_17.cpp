@@ -405,7 +405,7 @@ void DollStep(coop::net::Session& session, bool host, uint64_t t) {
 }
 
 // VOTVCOOP_ENTITY_PROBE=halloween: the Halloween pumpkins, a zombie's rise and the alien dropper (coop/world/
-// halloween_sync, coop/creatures/zombie_sync). HOST 60 s: a Halloween master named the gamemode's, three pumpkins 2 to 4 m
+// halloween_sync, coop/creatures/creature_show_looks). HOST 60 s: a Halloween master named the gamemode's, three pumpkins 2 to 4 m
 // before it, slot 1 sent 1 m before it. Slot 1, 64 s: a pumpkin of its own beside it (the host has none there); 72 s
 // the take of the nearest pumpkin (actionOptionIndex). HOST 80 s: a zombie 3 m up beside it (its landing rises it);
 // 100 s: the alien summoner 4 m up 15 m away. Every peer, each 2 s from 62 s (`[HLW]`): pumpkins, the master's count,

@@ -404,7 +404,7 @@ void FurfurStep(coop::net::Session& session, bool host, uint64_t t) {
         coop::teleport_client::OrderToPose(session, 1, off, ue_wrap::FRotator{});
         void* const ff = SpawnStamped(L"wendussy_C", ue_wrap::FVector{off.X + 1000.f, off.Y, off.Z});
         UE_LOGI("[FURFUR] host: slot 1 sent to %.0f %.0f %.0f; a Furfur (ok=%d, element %u)", off.X, off.Y, off.Z,
-                ff ? 1 : 0, ff ? coop::world_actor_sync::HostEnrollExSpawn(ff) : 0u);
+                ff ? 1 : 0, ff ? coop::world_actor_sync::HostEnroll(ff) : 0u);
     }
     void* const ff = FirstFurfur(at);
     ue_wrap::FVector fa{};
@@ -553,7 +553,7 @@ void FurfurHauntStep(coop::net::Session& session, bool host, uint64_t t) {
             static const bool farArm = coop::config::ReadEnv("VOTVCOOP_FURFUR_DRILL") == "far";
             s_ff = SpawnStamped(L"wendussy_C", ue_wrap::FVector{off.X + (farArm ? 8000.f : 1000.f), off.Y, off.Z});
             UE_LOGI("[FURFUR-H] host: slot 1 sent to %.0f %.0f %.0f; a Furfur (ok=%d, element %u)", off.X, off.Y, off.Z,
-                    s_ff ? 1 : 0, s_ff ? coop::world_actor_sync::HostEnrollExSpawn(s_ff) : 0u);
+                    s_ff ? 1 : 0, s_ff ? coop::world_actor_sync::HostEnroll(s_ff) : 0u);
         }
     }
     if (host && s_h == 1 && t >= 42000u) {
@@ -809,7 +809,7 @@ void BunnyHitStep(coop::net::Session& session, bool host, uint64_t t) {
         if (d < 50.f) { dx = 1.f; dy = 0.f; } else { dx /= d; dy /= d; }
         s_bunny = SpawnStamped(L"superHolyShitAngryBunny_C", ue_wrap::FVector{p1.X + dx * 800.f, p1.Y + dy * 800.f, p1.Z + 300.f});
         UE_LOGI("[BUNNY] host: an angry bunny 8 m past slot 1 (ok=%d, element %u)", s_bunny ? 1 : 0,
-                s_bunny ? coop::world_actor_sync::HostEnrollExSpawn(s_bunny) : 0u);
+                s_bunny ? coop::world_actor_sync::HostEnroll(s_bunny) : 0u);
     } else if (host && s_did == 1 && t < s_at + 50000u) {
         // The players stand together at the base, and its hunt keeps a target until another is 3 m nearer: served slot 1
         // here, it keeps slot 1.

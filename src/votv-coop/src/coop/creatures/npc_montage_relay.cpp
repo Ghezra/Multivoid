@@ -2,16 +2,14 @@
 
 #include "coop/creatures/npc_montage_relay.h"
 
-#include "coop/config/config.h"
-#include "coop/config/config_registry.h"
 #include "coop/creatures/erie_hunt_sync.h"
+#include "coop/creatures/npc_mirror_brain.h"  // IsParkedClass
 #include "coop/element/element.h"
 #include "coop/element/registry.h"
 #include "coop/net/protocol.h"
 #include "coop/net/session.h"
 
 #include "ue_wrap/core/cached_obj_ref.h"
-#include "ue_wrap/actors/fossilhound.h"
 #include "ue_wrap/core/call.h"
 #include "ue_wrap/core/fname_utils.h"
 #include "ue_wrap/core/log.h"
@@ -40,19 +38,9 @@ UE_FACT_FN(kRowPlayMontage, "npc_montage_relay", L"PlayMontageCallbackProxy", L"
 // and the Soltomia.
 constexpr const wchar_t* kOwnLane[] = {L"geomocta", L"kerfur", L"wisp", L"igetis", L"piramid", L"soltomia"};
 
-// What the class's graph runs on the montage's own start besides the montage, which the copy's parked graph does not:
-// the fossilhound's bite (its only montage) activates its `scr` scream.
-struct AfterPlay {
-    const wchar_t* cls;
-    bool (*run)(void* actor);
-};
-constexpr AfterPlay kAfterPlay[] = {
-    {L"fossilhound_C", &ue_wrap::fossilhound::Scream},
-};
-
 std::atomic<N::Session*> g_session{nullptr};
 bool g_hooked = false, g_refused = false;
-uint32_t g_sent = 0, g_ownStopped = 0, g_played = 0, g_after = 0;
+uint32_t g_sent = 0, g_ownStopped = 0, g_played = 0;
 
 // The proxies the call returned since the last tick: read there, off the engine call the hook runs inside.
 struct Pending {
@@ -63,6 +51,7 @@ constexpr size_t kPendingCap = 64;
 Pending g_pending[kPendingCap];
 size_t g_pendingN = 0;
 
+// A parked class's montages cross with its shows (coop/creatures/creature_show_host), so Drain leaves it out too.
 bool OwnLane(void* actor) {
     std::wstring n = R::ClassNameOf(actor);
     for (wchar_t& ch : n) ch = static_cast<wchar_t>(std::towlower(ch));
@@ -142,7 +131,7 @@ void Drain(N::Session& s) {
         void* const owner = mesh ? R::OuterOf(mesh) : nullptr;
         if (s.role() == N::Role::Host && coop::erie_hunt_sync::OnZoneMontage(owner)) continue;   // the Erie zone's rise
         const EL::ElementId eid = NpcEid(owner);
-        if (eid == EL::kInvalidId || OwnLane(owner)) continue;
+        if (eid == EL::kInvalidId || OwnLane(owner) || coop::npc_mirror_brain::IsParkedClass(R::ClassOf(owner))) continue;
         void* const montage = CallObj(anim, L"GetCurrentActiveMontage");
         if (!montage) continue;
         if (s.role() == N::Role::Client) {
@@ -260,14 +249,6 @@ void OnReliable(const N::NpcMontagePayload& p) {
             }
         }
     }
-    // [dev] hound_feedback_off, the creature hit drill's fossilhound red arm: the copy bites in silence, as before.
-    static const bool s_afterOff = coop::config::ResolveFlag(coop::config_registry::rows::hound_feedback_off);
-    for (const AfterPlay& a : kAfterPlay)
-        if (played && !s_afterOff && ClassIsNamed(actor, a.cls)) {
-            const bool ran = a.run(actor);
-            if (++g_after <= 5 || (g_after % 100) == 0)
-                UE_LOGI("npc_montage: %ls's start companion ran here (ok=%d, #%u)", a.cls, ran ? 1 : 0, g_after);
-        }
     if (++g_played <= 5 || (g_played % 100) == 0 || !played)
         UE_LOGI("npc_montage: the host's %s on %ls's %s, section %s, played here (mesh=%d anim=%d montage=%d played=%d "
                 "jumped=%d)", p.montage, R::ClassNameOf(actor).c_str(), p.component, p.section, mesh ? 1 : 0,

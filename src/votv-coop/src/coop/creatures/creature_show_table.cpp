@@ -7,7 +7,6 @@
 #include "ue_wrap/core/cached_obj_ref.h"
 #include "ue_wrap/core/hot_path_guard.h"
 #include "ue_wrap/core/log.h"
-#include "ue_wrap/core/object_index.h"
 #include "ue_wrap/core/object_path.h"
 #include "ue_wrap/core/reflection.h"
 #include "ue_wrap/core/reflection_props.h"
@@ -34,6 +33,8 @@ struct Bases {
     void* effect = nullptr;
     void* montage = nullptr;
     void* attenuation = nullptr;
+    void* mesh = nullptr;
+    void* blendSpace = nullptr;
     void* component = nullptr;
 };
 
@@ -43,6 +44,8 @@ const Bases& EngineBases() {
     if (!s_bases.effect) s_bases.effect = R::FindClass(L"ParticleSystem");
     if (!s_bases.montage) s_bases.montage = R::FindClass(L"AnimMontage");
     if (!s_bases.attenuation) s_bases.attenuation = R::FindClass(L"SoundAttenuation");
+    if (!s_bases.mesh) s_bases.mesh = R::FindClass(L"SkeletalMesh");
+    if (!s_bases.blendSpace) s_bases.blendSpace = R::FindClass(L"BlendSpaceBase");
     if (!s_bases.component) s_bases.component = R::FindClass(L"ActorComponent");
     return s_bases;
 }
@@ -59,8 +62,9 @@ void Build(void* cls, void* defaults, Lists& out) {
     for (void* f : functions)
         if (!R::ScriptObjectReferences(f, named)) ++out.unread;
 
-    // The object members of the whole chain, the root class's first: what the default object holds in one is an asset
-    // the class can show without a body naming it, and a member typed with a component is one of the components.
+    // The object members of the whole chain, the root class's first: what the default object holds in one, or in
+    // an array of them, is an asset the class can show without a body naming it, and a member typed with a component is
+    // one of the components.
     void* const component = EngineBases().component;
     for (auto c = chain.rbegin(); c != chain.rend(); ++c) {
         for (const R::ObjectPropertyInfo& p : R::ObjectProperties(*c)) {
@@ -68,6 +72,7 @@ void Build(void* cls, void* defaults, Lists& out) {
             void* const held = *reinterpret_cast<void**>(static_cast<uint8_t*>(defaults) + p.offset);
             if (held && R::IsLive(held)) named.push_back(held);
         }
+        R::ObjectArrayValues(*c, defaults, named);
     }
 
     std::sort(named.begin(), named.end());
@@ -87,17 +92,6 @@ void Build(void* cls, void* defaults, Lists& out) {
     out.tag = static_cast<uint16_t>(h ^ (h >> 16) ^ (h >> 32) ^ (h >> 48));
 }
 
-// The default object of `cls`. One just loaded may wait in the index's queue; a miss here would leave lists that differ
-// from a peer's, so the queue is applied before it is believed.
-void* DefaultsOf(void* cls) {
-    void* defaults = ue_wrap::object_index::DefaultObjectOf(cls);
-    if (!defaults) {
-        ue_wrap::object_index::DrainAll();
-        defaults = ue_wrap::object_index::DefaultObjectOf(cls);
-    }
-    return defaults;
-}
-
 }  // namespace
 
 AssetKind KindOf(void* asset) {
@@ -108,6 +102,8 @@ AssetKind KindOf(void* asset) {
     if (Is(cls, bases.effect)) return AssetKind::Effect;
     if (Is(cls, bases.montage)) return AssetKind::Montage;
     if (Is(cls, bases.attenuation)) return AssetKind::Attenuation;
+    if (Is(cls, bases.mesh)) return AssetKind::SkeletalMesh;
+    if (Is(cls, bases.blendSpace)) return AssetKind::BlendSpace;
     return AssetKind::None;
 }
 
@@ -126,7 +122,7 @@ const Lists* Of(void* cls) {
     g_cached.erase(std::remove_if(g_cached.begin(), g_cached.end(),
                                   [](const std::unique_ptr<Cached>& c) { return !c->cls.Alive(); }),
                    g_cached.end());
-    void* const defaults = DefaultsOf(cls);
+    void* const defaults = R::DefaultObjectOf(cls);
     if (!defaults) {
         static bool s_said = false;
         if (!s_said) {

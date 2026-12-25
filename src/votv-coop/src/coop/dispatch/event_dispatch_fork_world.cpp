@@ -11,7 +11,6 @@
 #include "coop/building/building_ask.h"
 #include "coop/creatures/kerfur_hold_sync.h"
 #include "coop/creatures/erie_sync.h"
-#include "coop/creatures/zombie_sync.h"
 #include "coop/world/halloween_sync.h"
 #include "coop/world/easter_sync.h"
 #include "coop/world/arir_rep_sync.h"
@@ -149,15 +148,6 @@ bool HandleForkWorldEvent(net::Session& session, const net::Session::ReliableMes
         net::EasterEggGivePayload p{};
         std::memcpy(&p, msg.payload, sizeof(p));
         ::coop::easter_sync::OnGive(p, msg.senderPeerSlot);
-        break;
-    }
-    case net::ReliableKind::ZombieState: {
-        if (!ToClient(session, msg)) { DropWay(msg); break; }
-        // HOST->ALL a zombie's skin and rise (coop/creatures/zombie_sync); the handler takes a client's.
-        if (msg.payloadLen != sizeof(net::ZombieStatePayload)) break;
-        net::ZombieStatePayload p{};
-        std::memcpy(&p, msg.payload, sizeof(p));
-        ::coop::zombie_sync::OnState(p);
         break;
     }
     case net::ReliableKind::HalloweenPumpkins: {

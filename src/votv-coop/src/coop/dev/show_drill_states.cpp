@@ -94,8 +94,6 @@ void RestoreWave() {
     });
 }
 
-namespace {
-
 bool Rejoined() {
     if (!TU::Asked("rejoin", 60)) return false;
     if (!TU::Poll("the guest to leave", 300, [] { return !harness::session_runtime::Session().IsSlotWorldReady(1); })) {
@@ -116,8 +114,6 @@ bool Renumber(Body& b) {
     return true;
 }
 
-}  // namespace
-
 bool StepRejoin() {
     TU::StepIs("e");
     Body hound, zombie;
@@ -126,7 +122,8 @@ bool StepRejoin() {
     if (!FarSpot(2, zombieAt) || !RaiseIdle(kZombie, zombieAt, zombie) || !Seen(hound) || !Seen(zombie)) return false;
     std::string wavePath;
     if (!GiveStates(hound, zombie, wavePath)) return false;
-    if (!TU::Poll("the hidden hound's look to be sent", 30, [&] { return StatOf(hound.eid).lastLook == 1; })) {
+    if (!TU::Poll("the hidden hound's look to be sent", 30,
+                  [&] { return LastLook(hound.eid, hound.cls, Shown::Hidden) == 1; })) {
         TU::Invalid("no hidden look was sent for the hound");
         return false;
     }

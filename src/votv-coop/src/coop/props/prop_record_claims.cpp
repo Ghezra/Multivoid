@@ -85,7 +85,7 @@ std::set<std::pair<std::wstring, uint32_t>> g_refusedSaid;
 
 // The claim is by NAME because a lane declares its class before that class is loaded; the
 // resolved answer is cached per UClass, so the name compare happens once per class. ClassByName is one hash probe, a miss
-// (a claimed class this world has not loaded) included: FindClass would walk the whole object array for each such name.
+// (a claimed class this world has not loaded) included.
 const table::Resolved& ResolveFor(void* cls) {
     const auto it = g_resolved.find(cls);
     if (it != g_resolved.end()) return it->second;
@@ -104,8 +104,8 @@ void DeclareClassOwnedElsewhere(const wchar_t* className) {
     // Only a claim that is actually NEW invalidates the cache. Every caller declares from its
     // lane's Install, and subsystems::Install is a retry pump re-entered every net_pump tick, so
     // clearing unconditionally emptied this cache ~60 times a second: Covers then re-resolved every
-    // claimed name with FindClass per UClass forever, and a name whose class this world never loads
-    // is a miss, which walks the whole object array and is never cached.
+    // claimed name with FindClass per UClass forever, a name whose class this world never loads
+    // among them, since a miss is never cached.
     if (table::AddWhole(g_claims, className)) g_resolved.clear();
 }
 

@@ -10,6 +10,10 @@
 
 #include <cstdint>
 
+namespace coop::npc_mirror_brain {
+struct Look;
+}  // namespace coop::npc_mirror_brain
+
 namespace coop::net {
 class Session;
 }  // namespace coop::net
@@ -25,11 +29,24 @@ void OnShow(const coop::net::CreatureShowPayload& p);
 // The mirror of `eid` was bound (spawned or adopted): its class's lists are built, the states held for it are played.
 void OnMirrorBound(uint32_t eid);
 
-// The creature of `eid` ended: what was held for it, and the host's word that it is hidden, go.
+// The creature of `eid` ended: what was held for it, and the host's words about its copy, go.
 void OnMirrorEnded(uint32_t eid);
 
-// Session end: the held states and the hidden words go, and what was refused is said.
+// Session end: the held states and the host's words go, and what was refused is said.
 void OnDisconnect();
+
+// A boot check of what a held timeline look is aged to and of what counts as news of a look.
+bool RunSelftest();
+
+// [dev] The drill's observer of a copy's looks: at its bind, before what was held for it is applied, and before and
+// after each look is written. `look` and `value` are the written one's, null and 0 at a bind. Game thread.
+enum class LookPoint : uint8_t { Bind, Writing, Written };
+using LookObserver = void (*)(LookPoint point, uint32_t eid, void* mirror, const coop::npc_mirror_brain::Look* look,
+                              int32_t value);
+void SetLookObserver(LookObserver observer);
+// [dev] The shows for `eid` refused so far while the drill is on, and whether anything waits for its copy.
+uint32_t Missed(uint32_t eid);
+bool Holds(uint32_t eid);
 
 // [dev] The drill's seams. InApply: a show is being played on a copy now, so the drill's hooks tell the copy's own
 // calls from the host's. Received: how many CreatureShows for `eid` have come to this guest while the drill is on.

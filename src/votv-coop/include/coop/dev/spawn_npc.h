@@ -26,9 +26,9 @@ void Init();
 void SpawnKerfurOmega();
 
 // Spawn `className` (an allowlisted NPC) at `at`, unrotated, through the same deferred pair, so the host's lane
-// announces it; the actor, or null when the refs, the class or the spawn fail. A drill's entry: the caller is on
-// the game thread, and on the host. Game thread.
-void* SpawnAt(const wchar_t* className, const ue_wrap::FVector& at);
+// announces it; the actor, or null when the refs, the class or the spawn fail. `beforeFinish`, when given, runs on the
+// begun actor before its BeginPlay. A drill's entry: the caller is on the game thread, and on the host. Game thread.
+void* SpawnAt(const wchar_t* className, const ue_wrap::FVector& at, void (*beforeFinish)(void*) = nullptr);
 
 // Test-spawn the classes the npc_sync allowlist added, in front of the host -- THE reliable mirror
 // test. The game's wisps and ventCrawler events do not reliably produce a creature in front of the
@@ -42,7 +42,7 @@ void SpawnVentCrawler();
 void SpawnGeomOcta();
 
 // OWNER-ENTITY lane test (the Tools window's Creatures tab): spawn an eyer_C in front of the local player.
-// eyer is NOT npc-allowlisted by design -- the owner_entity_sync BeginDeferred observer catches it
+// eyer is NOT npc-allowlisted by design -- owner_entity_sync's catch at the spawn's finish records it
 // as a LOCALLY-OWNED entity and announces it, so every peer materializes a brain-parked,
 // collision-off display mirror. Host-only trigger (dev_gate); the client-owned direction is
 // exercised by the native ticker roll.

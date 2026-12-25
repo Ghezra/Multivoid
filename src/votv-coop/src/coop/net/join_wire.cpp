@@ -2,6 +2,7 @@
 
 #include "coop/net/join_wire.h"
 
+#include "coop/net/protocol.h"  // kMaxReliablePayload
 #include "coop/text/utf8_codec.h"
 #include "ue_wrap/core/game_build.h"
 
@@ -11,9 +12,15 @@
 namespace coop::net {
 
 namespace {
-constexpr size_t kSkinMax = 48;
-constexpr size_t kGameMax = 23;
+constexpr size_t kGameMax = 21;
 constexpr size_t kShaBytes = coop::build_trust::kShaBytes;
+
+// Every field at its cap: the eid, the nick, the skin record, the prefs byte, the colour, the game target, the hash
+// and the game build key, each text with its length byte. The game target's cap is what the others leave.
+static_assert(4 + (1 + coop::text::kNickMaxBytes) + (kSkinRecordMinBytes + kSkinValueMaxBytes) + 1 + 4 +
+                      (1 + kGameMax) + kShaBytes + (1 + ue_wrap::game_build::kKeyMax) <=
+                  static_cast<size_t>(kMaxReliablePayload),
+              "a Join with every field at its cap must fit one reliable payload");
 
 void PutText(std::vector<uint8_t>& out, const std::string& s, size_t cap) {
     const size_t n = std::min(s.size(), cap);
@@ -28,8 +35,7 @@ std::vector<uint8_t> EncodeJoin(const JoinFields& f) {
     // Capped on a character boundary: a raw resize manufactures the ill-formed tail the receive
     // boundary refuses.
     PutText(out, coop::text::CapUtf8Bytes(f.nick, coop::text::kNickMaxBytes), coop::text::kNickMaxBytes);
-    PutText(out, f.skin, kSkinMax);
-    out.push_back(f.outfit);
+    AppendSkinRecord(out, f.skin);
     out.push_back(f.prefsFlags);
     out.push_back(f.colorCustom ? 1 : 0);
     out.push_back(f.colorR);
@@ -37,16 +43,14 @@ std::vector<uint8_t> EncodeJoin(const JoinFields& f) {
     out.push_back(f.colorB);
     PutText(out, f.game, kGameMax);
     out.insert(out.end(), f.buildSha, f.buildSha + kShaBytes);
-    out.push_back(f.buildFlags);
     PutText(out, f.gameBuild, ue_wrap::game_build::kKeyMax);
     return out;
 }
 
-namespace {
-bool WalkJoin(const uint8_t* payload, size_t len, std::string* outGame,
-              std::string* outNickUtf8, bool* outNickGiven, const uint8_t** outSha,
-              bool* outOfficial, std::string* outGameBuild, uint8_t* outPrefsFlags,
-              uint8_t* outColorHas, bool rejectTrailing) {
+bool ExtractJoinVersionFields(const uint8_t* payload, size_t len, std::string* outGame,
+                              std::string* outNickUtf8, bool* outNickGiven, const uint8_t** outSha,
+                              std::string* outGameBuild, uint8_t* outPrefsFlags,
+                              uint8_t* outColorHas) {
     size_t off = 4;  // [u32 eid]
     // [u8 nicklen][nick]
     if (off + 1 > len) return false;
@@ -59,12 +63,12 @@ bool WalkJoin(const uint8_t* payload, size_t len, std::string* outGame,
         }
         off += 1 + n;
     }
-    // [u8 skinlen][skin][u8 outfit]
+    // [skin record]
     {
-        if (off + 1 > len) return false;
-        const size_t n = payload[off];
-        if (n > kSkinMax || off + 2 + n > len || payload[off + 1 + n] > 1) return false;
-        off += 2 + n;
+        SkinRecord skin;
+        const size_t used = ReadSkinRecord(payload + off, len - off, &skin);
+        if (used == 0) return false;
+        off += used;
     }
     // [u8 flags] + [u8 has][r][g][b]
     if (off + 1 + 4 > len) return false;
@@ -77,35 +81,16 @@ bool WalkJoin(const uint8_t* payload, size_t len, std::string* outGame,
     if (off + 1 + n > len || n > kGameMax) return false;
     outGame->assign(reinterpret_cast<const char*>(payload + off + 1), n);
     off += 1 + n;
-    // [sha256 32][u8 flags] -- the build claim; bit 0 = the build verified its own release signature.
-    if (off + kShaBytes + 1 > len) return false;
+    // [sha256 32] -- the build claim's hash.
+    if (off + kShaBytes > len) return false;
     *outSha = payload + off;
-    *outOfficial = (payload[off + kShaBytes] & 1) != 0;
-    off += kShaBytes + 1;
+    off += kShaBytes;
     // [u8 len][game build key]
     if (off + 1 > len) return false;
     const size_t k = payload[off];
-    const size_t end = off + 1 + k;
-    if (end > len || (rejectTrailing && end != len) || k > ue_wrap::game_build::kKeyMax) return false;
+    if (off + 1 + k > len || k > ue_wrap::game_build::kKeyMax) return false;
     outGameBuild->assign(reinterpret_cast<const char*>(payload + off + 1), k);
     return true;
-}
-}  // namespace
-
-bool ExtractJoinVersionFields(const uint8_t* payload, size_t len, std::string* outGame,
-                              std::string* outNickUtf8, bool* outNickGiven, const uint8_t** outSha,
-                              bool* outOfficial, std::string* outGameBuild, uint8_t* outPrefsFlags,
-                              uint8_t* outColorHas) {
-    return WalkJoin(payload, len, outGame, outNickUtf8, outNickGiven, outSha, outOfficial, outGameBuild, outPrefsFlags,
-                    outColorHas, true);
-}
-
-bool DevWalkJoinWithoutTailGuard(const uint8_t* payload, size_t len) {
-    std::string game, build;
-    const uint8_t* sha = nullptr;
-    bool official = false;
-    uint8_t prefs = 0, colorHas = 0;
-    return WalkJoin(payload, len, &game, nullptr, nullptr, &sha, &official, &build, &prefs, &colorHas, false);
 }
 
 }  // namespace coop::net

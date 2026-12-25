@@ -2,16 +2,12 @@
 
 #include "ue_wrap/actors/fossilhound.h"
 
-#include "ue_wrap/core/cached_obj_ref.h"
 #include "ue_wrap/core/call.h"
-#include "ue_wrap/core/component_calls.h"
 #include "ue_wrap/core/fname_utils.h"
 #include "ue_wrap/core/log.h"
-#include "ue_wrap/core/object_index.h"
 #include "ue_wrap/core/reflection.h"
 #include "ue_wrap/core/sdk_profile.h"
 #include "ue_wrap/engine/engine.h"
-#include "ue_wrap/engine/engine_audio.h"
 
 #include <cstddef>
 #include <cstdint>
@@ -23,17 +19,9 @@ namespace {
 namespace P = profile;
 namespace R = reflection;
 
-constexpr const wchar_t* kAnimClass = L"fossilhound_Skeleton_AnimBlueprint_C";
-
 R::InstanceOffset g_springArm{L"SpringArm"};
 R::InstanceOffset g_anim{L"anim"};
 R::InstanceOffset g_owner{L"owner"};  // on the AnimBP: the creature whose velocity it reads
-
-// EAttachmentRule::KeepRelative, which BeginPlay passes for all three rules.
-constexpr uint8_t kKeepRelative = 0;
-
-// addDamage's PlaySoundAtLocation(impact_rock_Cue, the hound's place, volume 1, pitch 1.5, att_default).
-constexpr float kHitPitch = 1.5f;
 
 // A live object in the pointer slot `off` bytes into `base`, or null.
 void* LiveAt(void* base, size_t off) {
@@ -60,34 +48,14 @@ bool Failed(void* hound, const char* step) {
     return false;
 }
 
-// Mesh->K2_AttachToComponent(SpringArm, None, KeepRelative x3, true).
-bool AttachMesh(void* hound, void* mesh) {
-    const int32_t off = g_springArm.Of(hound);
-    void* arm = off >= 0 ? LiveAt(hound, static_cast<size_t>(off)) : nullptr;
-    void* fn = arm ? R::FindDispatchFunctionCached(R::ClassOf(mesh), L"K2_AttachToComponent") : nullptr;
-    ParamFrame f(fn);
-    if (!fn || !f.valid()) return false;
-    const R::FName none{};
-    f.Set<void*>(L"Parent", arm);
-    f.SetRaw(L"SocketName", &none, sizeof(none));
-    f.Set<uint8_t>(L"LocationRule", kKeepRelative);
-    f.Set<uint8_t>(L"RotationRule", kKeepRelative);
-    f.Set<uint8_t>(L"ScaleRule", kKeepRelative);
-    f.Set<bool>(L"bWeldSimulatedBodies", true);
-    return Call(mesh, f);
-}
-
-// this.anim = the mesh's animation instance, this.anim.owner = this, when that instance is the class's AnimBP.
-// A mesh with another animation blueprint is the game's own failed cast: nothing to write.
-bool WriteAnim(void* hound, void* mesh) {
-    void* anim = LiveAt(mesh, P::off::USkeletalMesh_AnimScriptInstance);
-    void* base = object_index::ClassByName(kAnimClass);
-    void* animCls = anim ? R::ClassOf(anim) : nullptr;
-    if (!animCls || !base || !R::IsDescendantOfAny(animCls, &base, 1)) return true;
+// this.anim.owner = this, when `anim` holds an instance: a mesh with another animation blueprint is the game's own
+// failed cast, and then `anim` stays empty and there is nothing to write.
+bool WriteAnimOwner(void* hound) {
     const int32_t animOff = g_anim.Of(hound);
+    void* anim = animOff >= 0 ? LiveAt(hound, static_cast<size_t>(animOff)) : nullptr;
+    if (!anim) return true;
     const int32_t ownerOff = g_owner.Of(anim);
-    if (animOff < 0 || ownerOff < 0) return false;
-    *reinterpret_cast<void**>(static_cast<uint8_t*>(hound) + animOff) = anim;
+    if (ownerOff < 0) return false;
     *reinterpret_cast<void**>(static_cast<uint8_t*>(anim) + ownerOff) = hound;
     return true;
 }
@@ -135,34 +103,10 @@ void* SpringArm(void* hound) {
     return off >= 0 ? LiveAt(hound, static_cast<size_t>(off)) : nullptr;
 }
 
-bool Scream(void* hound) {
-    static R::InstanceOffset s_scr{L"scr"};
-    const int32_t off = hound && R::IsLive(hound) ? s_scr.Of(hound) : -1;
-    void* const scr = off >= 0 ? LiveAt(hound, static_cast<size_t>(off)) : nullptr;
-    return scr && component_calls::Activate(scr, true);
-}
-
-bool PlayHitSound(void* worldContext, const FVector& at) {
-    static CachedObjRef s_cue;
-    static CachedObjRef s_att;
-    if (!s_cue.Alive()) s_cue.Set(R::FindObject(L"impact_rock_Cue", nullptr));
-    if (!s_att.Alive()) s_att.Set(R::FindObject(L"att_default", nullptr));
-    void* const cue = s_cue.Get();
-    if (!cue || !worldContext) return false;
-    engine::PlaySoundAtLocation(worldContext, cue, at, s_att.Get(), 1.f, kHitPitch);
-    return true;
-}
-
 bool ApplyBeginPlayPresentation(void* hound, bool ownBeginPlayRan) {
     if (!hound || !R::IsLive(hound)) return false;
     bool ok = true;
-    void* mesh = LiveAt(hound, P::off::ACharacter_Mesh);
-    if (!mesh) {
-        ok = Failed(hound, "mesh");
-    } else {
-        if (!AttachMesh(hound, mesh)) ok = Failed(hound, "attach");
-        if (!WriteAnim(hound, mesh)) ok = Failed(hound, "anim");
-    }
+    if (!WriteAnimOwner(hound)) ok = Failed(hound, "anim");
     if (ownBeginPlayRan) {
         static bool sSaid = false;
         if (!sSaid) {

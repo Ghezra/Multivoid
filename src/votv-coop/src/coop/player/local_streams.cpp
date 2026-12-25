@@ -25,6 +25,7 @@
 #include "coop/props/prop_element_tracker.h"
 #include "coop/props/prop_drive_host.h"    // Coast: the host's own throw streams to rest
 #include "coop/props/prop_drive_join.h"    // Owe: what a constraint ties to a prop the host takes joins its drive
+#include "coop/props/prop_drive_stream.h"  // IsParked: a parent a stream moves is not claimed
 #include "coop/props/prop_hold_claim.h"    // AdmitLocalGrab, IsOwnHoldRefused: one hold per keyed prop
 #include "coop/props/prop_syncer.h"        // Claim: a dragged swinger's parent prop
 #include "coop/props/prop_throw.h"        // ThrowSeqFor: a release of a prop the game's throw launched
@@ -33,7 +34,6 @@
 #include "coop/props/trash_collect_sync.h"
 
 #include "ue_wrap/devices/atv.h"
-#include "ue_wrap/devices/laptop.h"
 #include "ue_wrap/core/cached_obj_ref.h"
 #include "ue_wrap/engine/engine.h"
 #include "ue_wrap/engine/engine_attach.h"   // IsActorRootBodyAtRest: a released swinger stops coasting
@@ -254,13 +254,14 @@ int g_coastStill = 0;                  // ticks within tolerance of that pose
 
 // A swinger on a prop (a barrel's cap on its barrel) is joined to it by a constraint, so the drag rolls the parent
 // too, and no channel carries that motion: the dragging peer syncs the parent (prop_syncer.h), claimed every tick of
-// the hold and of the coast. A parent that does not simulate (a static frame) is not claimed.
+// the hold and of the coast. A parent that does not simulate (a static frame) is not claimed, nor one a stream moves.
 void FeedSwingerParent(void* door) {
     static const bool sRedNoClaim =
         ::coop::config::ResolveEnum(::coop::config_registry::rows::swinger_drill_red) == "no_parent_claim";
     if (sRedNoClaim) return;
     void* const parent = ue_wrap::engine::ParentActorOf(door);
     if (!parent || !R::IsLive(parent) || !ue_wrap::engine::IsActorRootSimulatingPhysics(parent)) return;
+    if (coop::prop_drive_stream::IsParked(parent)) return;   // under an open row its copy simulates, held by its lock
     coop::prop_syncer::Claim(parent, coop::net::PropSyncReason::SwingerParent);
 }
 
@@ -538,8 +539,6 @@ void Tick(coop::net::Session& session, void* local, void* controller) {
         }
     }
     // A grab of a prop another peer's hold drives here is not this player's: it is let go, and nothing streams.
-    // The laptop lane publishes host physics for all five connected parts together.
-    if (ue_wrap::laptop::OwnsEquipmentActor(heldActor)) heldActor = nullptr;
     if (heldActor && heldActor == gs.grabbingActor && heldActor != g_lastHeldProp.Raw() &&
         !coop::prop_hold_claim::AdmitLocalGrab(local, heldActor))
         heldActor = nullptr;

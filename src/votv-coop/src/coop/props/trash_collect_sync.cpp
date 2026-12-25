@@ -121,8 +121,8 @@ void OnBeginDeferredSpawnObserve(void* /*context*/, void* srcObj, void* newActor
             // mainGamemode's BP functions, so the source object is the gamemode. Without this gate
             // every client chipPile spawn while connected (our own wire-driven landings and mirror
             // spawns included) consumed the keyless cursor and shifted every later bind by one. The
-            // class resolve is latched, and a miss is retried at most every 2 s (FindClass is a
-            // full walk; an unthrottled retry would run it per spawn); until it resolves, spawns
+            // class resolve is latched, and a miss is retried at most every 2 s, not once per
+            // spawn; until it resolves, spawns
             // count as non-load, which is correct, since a save-load spawn cannot precede its own
             // gamemode.
             static void* sGmCls = nullptr;
@@ -292,6 +292,11 @@ bool EnsureHeldItemBroadcast(void* heldActor, coop::net::Session* s) {
         return false;  // keyed AND tracker-known: the peer has it; pose stream suffices
     }
 
+    // No child actor is announced from a hand: each machine holds its own copy, and announced it went out as a spawn
+    // under a key minted here and no element id. A named part of the base computer with no row yet (coop/props/
+    // named_child) stays local until the row comes, or this would mint a second identity for it.
+    if (ue_wrap::engine::IsChildActor(heldActor)) return false;
+
     const std::wstring cls = R::ClassNameOf(heldActor);
     // Aprop_C items get a force-minted Key (their construction script holds it). The non-Aprop_C
     // clump is not keyable (setKey does not stick), so it rides the same pipeline identified by
@@ -379,8 +384,8 @@ void Install(coop::net::Session* session) {
 
     // The Func patch on BeginDeferredActorSpawnFromClass, so the clump's chipPile spawn (an
     // EX_CallMath, invisible to ProcessEvent) is caught. Its own latch, retried until
-    // GameplayStatics resolves; host_spawn_watcher's observer on the same UFunction is a separate
-    // mechanism, and the forwarder is transparent.
+    // GameplayStatics resolves; the other hooks on the same UFunction are separate mechanisms, and
+    // the forwarder is transparent.
     if (!g_repileThunkInstalled) {
         const ue_wrap::facts::Resolved bdFn = ue_wrap::facts::Resolve(kRowBeginDeferredSpawn);
         if (bdFn) {

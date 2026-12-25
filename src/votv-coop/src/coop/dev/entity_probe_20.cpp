@@ -211,7 +211,7 @@ void SrvAlertStep(bool host, uint64_t t) {
     if (t >= 55000u && t <= 80000u && t >= s_report) {
         s_report = t + 3000u;
         std::vector<void*> boxes;
-        ue_wrap::serverbox::ReadServers(boxes);
+        ue_wrap::serverbox::ReadServerList(boxes);
         int broken = 0;
         for (void* b : boxes)
             if (b && ue_wrap::serverbox::ReadIsBroken(b)) ++broken;
@@ -266,7 +266,7 @@ void SrvAlertStep(bool host, uint64_t t) {
     } else if (s_step == 1 && t >= 60000u) {
         s_step = 2;
         std::vector<void*> boxes;
-        ue_wrap::serverbox::ReadServers(boxes);
+        ue_wrap::serverbox::ReadServerList(boxes);
         bool broke = false;
         // The server breaker's own path, break_type(its type), which calls the console's Server Alert (breakServer does not).
         for (void* b : boxes) {

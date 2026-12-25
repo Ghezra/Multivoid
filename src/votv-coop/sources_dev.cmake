@@ -67,6 +67,9 @@ set(VOTVCOOP_DEV_SOURCES
     src/coop/dev/text_field_drill.cpp
     src/coop/dev/direct_password_drill.cpp
     src/coop/dev/connwords_drill.cpp
+    src/coop/dev/buildmark_drill.cpp
+    src/coop/dev/buildmark_drill_browser.cpp
+    src/coop/dev/buildmark_red.cpp
     src/coop/dev/offline_drill.cpp
     src/coop/dev/hint_feed_drill.cpp
     src/coop/dev/voice_lines_drill.cpp
@@ -142,9 +145,11 @@ set(VOTVCOOP_DEV_SOURCES
     src/coop/dev/hostile_drill_remover.cpp
     src/coop/dev/hostile_drill_latest.cpp
     src/coop/dev/hostile_drill_prefs.cpp
+    src/coop/dev/hostile_drill_buildsig.cpp
     src/coop/dev/hostile_drill_world.cpp
     src/coop/dev/hostile_drill_walk.cpp
     src/coop/dev/world_roll_drill.cpp
+    src/coop/dev/strike_drill.cpp
     src/coop/dev/wa_keep_drill.cpp
     src/coop/dev/host_keep_drill.cpp
     src/coop/dev/host_keep_things.cpp
@@ -218,6 +223,7 @@ set(VOTVCOOP_DEV_SOURCES
     src/coop/dev/run_and_wait_selftest.cpp
     src/coop/dev/world_singleton_parity.cpp
     src/coop/dev/function_lookup_parity.cpp
+    src/coop/dev/class_index_parity.cpp
     src/coop/dev/container_opener_probe.cpp
     src/coop/dev/container_writer_probe.cpp
     src/coop/dev/container_view_drill.cpp
@@ -349,6 +355,15 @@ set(VOTVCOOP_DEV_SOURCES
     src/coop/dev/laptop_power_drill_host.cpp
     src/coop/dev/laptop_power_drill_arms.cpp
     src/coop/dev/laptop_power_drill_client.cpp
+    src/coop/dev/pc_parts_drill.cpp
+    src/coop/dev/pc_parts_drill_parts.cpp
+    src/coop/dev/pc_parts_drill_act.cpp
+    src/coop/dev/pc_parts_drill_host.cpp
+    src/coop/dev/pc_parts_drill_late.cpp
+    src/coop/dev/pc_parts_drill_gone.cpp
+    src/coop/dev/pc_parts_drill_pairs.cpp
+    src/coop/dev/pc_parts_drill_alone.cpp
+    src/coop/dev/pc_parts_drill_client.cpp
     src/coop/dev/explosion_drill.cpp
     src/coop/dev/explosion_drill_client.cpp
     src/coop/dev/explosion_drill_fixture.cpp
@@ -540,7 +555,6 @@ set(VOTVCOOP_DEV_SOURCES
     src/coop/dev/atv_seat_drill_steps.cpp
     src/coop/dev/atv_seat_drill_view.cpp
     src/coop/dev/atv_tire_probe.cpp
-    src/coop/dev/pinecone_probe.cpp
     src/coop/dev/event_trigger.cpp
     src/coop/dev/event_force.cpp
     src/coop/dev/light_group_census.cpp
@@ -556,6 +570,7 @@ set(VOTVCOOP_DEV_SOURCES
     src/coop/dev/director/peer_stand.cpp
     src/coop/dev/director/goal_stand.cpp
     src/coop/dev/director/stand_check.cpp
+    src/coop/dev/director/spot_save.cpp
     src/coop/dev/director/stuck_watch.cpp
     src/coop/dev/director/detour.cpp
     src/coop/dev/director/leg_blocker.cpp
@@ -590,6 +605,13 @@ set(VOTVCOOP_DEV_SOURCES
     src/coop/dev/save_backups_selftest.cpp
     src/coop/dev/pi3_observer.cpp
     src/coop/dev/drill_turns.cpp
+    src/coop/dev/dish_server_drill.cpp
+    src/coop/dev/dish_server_drill_table.cpp
+    src/coop/dev/dish_server_drill_stage.cpp
+    src/coop/dev/dish_server_drill_buttons.cpp
+    src/coop/dev/dish_server_drill_repair.cpp
+    src/coop/dev/dish_server_drill_repair_guest.cpp
+    src/coop/dev/dish_server_drill_alone.cpp
     src/coop/dev/births_red.cpp
     src/coop/dev/births_drill.cpp
     src/coop/dev/births_drill_world.cpp

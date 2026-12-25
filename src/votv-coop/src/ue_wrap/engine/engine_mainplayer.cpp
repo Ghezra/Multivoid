@@ -237,23 +237,6 @@ bool CallPutObjectInventory2(void* mainPlayer, void* target, bool noNotify, bool
     return true;
 }
 
-bool CallMainPlayerPickupFromUseTrace(void* puppet, ParamFrame& pickup) {
-    if (!puppet || !R::IsLive(puppet) || !pickup.valid()) return false;
-    int32_t offset = -1;
-    uint8_t mask = 0;
-    if (!R::FindBoolProperty(R::ClassOf(puppet), L"isLookingAt", offset, mask)) return false;
-    // A puppet never ticks lookAtFunction. The checked host trace supplies that input to
-    // pickupObject, which still runs the hit actor's own lookAt and grab checks.
-    auto& field = static_cast<uint8_t*>(puppet)[offset];
-    const uint8_t wasLooking = field & mask;
-    field |= mask;
-    CachedObjRef live;
-    live.Set(puppet);
-    const bool called = Call(puppet, pickup);
-    if (live.Get()) field = (field & ~mask) | wasLooking;
-    return called;
-}
-
 bool ReadInputRun(void* mainPlayer, bool& out) {
     static void* sCls = nullptr;   // the class the bitfield was read from; asked again when it changes
     static int32_t sOff = -1;

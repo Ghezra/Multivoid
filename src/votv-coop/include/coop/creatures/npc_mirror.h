@@ -47,11 +47,11 @@ void OnEntitySpawn(const coop::net::EntitySpawnPayload& payload);
 // timeout fallback when a save-persisted NPC's local twin never materialised. The begun actor is
 // stamped as the class's native spawner stamps it (ue_wrap/actors/spawner_stamp.h) before it is
 // finished; a stamp that cannot be written destroys the begun actor and returns false, as every
-// other failure does: a mirror that would end this machine's game is never finished. Game thread;
-// requires SetClientRefs to have run.
+// other failure does: a mirror that would end this machine's game is never finished. `hostHidden`: the host's copy is
+// hidden, so the mirror is from its birth. Game thread; requires SetClientRefs to have run.
 bool SpawnFreshNpcMirror(const std::wstring& classW, void* actorClass, uint32_t elementId,
                          float locX, float locY, float locZ,
-                         float rotPitch, float rotYaw, float rotRoll,
+                         float rotPitch, float rotYaw, float rotRoll, bool hostHidden,
                          float scaleX = 1.f, float scaleY = 1.f, float scaleZ = 1.f);  // the spawn scale, sanitised by the caller; the adopt paths bind existing actors
 
 // The client-side receiver for a host EntityDestroy: takes the mirror out of the manager,
@@ -75,12 +75,16 @@ void PruneDeadClientMirrors();
 // on. Returns the count.
 // Order-independent of mirror arrival: a tracked mirror is kept whether it materialised before
 // or after the sweep, so it may run any time after the allowlist resolves. A no-op off the
-// client. Game thread; one object-array walk per call, fired once per announce.
+// client. Game thread; one pass over the world's creatures per call, fired once per announce.
 int DestroyUntrackedClientNpcs();
 
 // The client pose drive: drain the latest EntityPose batch, open an interpolation window per
 // NPC, then advance and drive every live mirror so they move and animate. A no-op on the host
 // or with no mirrors. Every gameplay tick on the game thread.
 void TickClientNpcs();
+
+// The drive alone: every live mirror advanced and driven from its open window, with no batch taken and no adoption or
+// sweep run. A no-op on the host. TickClientNpcs calls it. Game thread.
+void StepMirrors();
 
 }  // namespace coop::npc_mirror

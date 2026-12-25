@@ -2,53 +2,35 @@
 
 #include "ue_wrap/actors/krampus.h"
 
-#include "ue_wrap/core/call.h"
-#include "ue_wrap/core/log.h"
+#include "ue_wrap/core/field_io.h"
 #include "ue_wrap/core/reflection.h"
 #include "ue_wrap/core/reflection_props.h"
-#include "ue_wrap/core/sdk_profile.h"
 #include "ue_wrap/world/votv_lib.h"
 
-#include <cstddef>
 #include <cstdint>
 
 namespace ue_wrap::krampus {
 namespace {
 
-namespace P = profile;
-namespace R = reflection;
+namespace R = ue_wrap::reflection;
 
-bool g_failSaid = false;
+constexpr uint8_t kHintKind = 1;  // the enum_notifyType the class passes
 
-void* LiveAt(void* base, size_t off) {
-    void* const v = base ? *reinterpret_cast<void* const*>(static_cast<const uint8_t*>(base) + off) : nullptr;
-    return v && R::IsLive(v) ? v : nullptr;
-}
-
-bool Failed(const char* step) {
-    if (!g_failSaid) {
-        g_failSaid = true;
-        UE_LOGW("krampus: the mirror's BeginPlay presentation did not run its %s -- said once", step);
-    }
-    return false;
-}
+R::InstanceOffset g_stabPlayer{L"stabPlayer"};
 
 }  // namespace
 
-bool ApplyBeginPlayPresentation(void* krampus) {
-    if (!krampus || !R::IsLive(krampus)) return false;
-    static R::InstanceOffset s_lag(L"lag");
-    void* const mesh = LiveAt(krampus, P::off::ACharacter_Mesh);
-    const int32_t lagOff = s_lag.Of(krampus);
-    void* const lag = lagOff >= 0 ? LiveAt(krampus, static_cast<size_t>(lagOff)) : nullptr;
-    if (!mesh || !lag) return Failed("mesh attach (no mesh or lag)");
-    ParamFrame f(R::FindDispatchFunctionCached(R::ClassOf(mesh), L"K2_AttachToComponent"));
-    if (!f.valid() || !f.Set<void*>(L"Parent", lag) || !f.Set<uint8_t>(L"LocationRule", 0) ||
-        !f.Set<uint8_t>(L"RotationRule", 0) || !f.Set<uint8_t>(L"ScaleRule", 0) || !f.Set<bool>(L"bWeldSimulatedBodies", true) ||
-        !Call(mesh, f))
-        return Failed("mesh attach");
-    if (!votv_lib::AddHint(L"Krampus is here", 1, krampus)) return Failed("hint");
+bool ShowArrivalHint(void* krampus) { return ue_wrap::votv_lib::AddHint(L"Krampus is here", kHintKind, krampus); }
+
+bool ReadStabPlayer(void* krampus, void*& player) {
+    const int32_t off = krampus ? g_stabPlayer.Of(krampus) : -1;
+    if (off < 0) return false;
+    player = *reinterpret_cast<void* const*>(static_cast<const uint8_t*>(krampus) + off);
     return true;
+}
+
+bool WriteStabPlayer(void* krampus, void* player) {
+    return krampus && ue_wrap::field_io::WriteObjectProperty(krampus, L"stabPlayer", player);
 }
 
 }  // namespace ue_wrap::krampus

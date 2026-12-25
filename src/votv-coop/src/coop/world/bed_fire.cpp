@@ -79,7 +79,7 @@ void OnAsk(const coop::net::FireAskPayload& p, uint8_t senderSlot) {
     if (!g_bucket[senderSlot].Take(kBudget, coop::net::NowMs())) return refuse("asked again too soon");
     void* const fire = ue_wrap::ground_fire::Spawn(ue_wrap::FVector{p.x, p.y, p.z}, p.fuel, ue_wrap::FVector{p.ex, p.ey, p.ez});
     if (!fire) return refuse("the fire did not spawn");
-    const unsigned eid = coop::world_actor_sync::HostEnrollExSpawn(fire);
+    const unsigned eid = coop::world_actor_sync::HostEnroll(fire);
     ++g_dev.started;
     UE_LOGI("bed_fire: slot %u's cigarette fire started at %.0f %.0f %.0f (fuel %.1f, element %u)", senderSlot, p.x, p.y,
             p.z, p.fuel, eid);

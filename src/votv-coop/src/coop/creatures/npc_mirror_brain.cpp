@@ -23,6 +23,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <cstring>
+#include <cwchar>
 #include <string>
 
 namespace coop::npc_mirror_brain {
@@ -37,14 +38,14 @@ namespace EL = coop::element;
 // A fixed open-addressed table, linear probing, no tombstones (a removal shifts the chain back). A slot's `index` is
 // the actor's object index (-1 empty) and `serial` the slot's serial when it was marked. A mark of a dead world matches
 // nothing, its slot holding another serial, so no world change empties the table: a live mirror stays marked.
-constexpr size_t kMarkSlots = 256;  // a power of two: Home takes the hash's top eight bits
+constexpr size_t kMarkSlots = 512;  // a power of two: Home takes the hash's top nine bits
 struct Mark {
     int32_t index  = -1;
     int32_t serial = 0;
 };
 Mark g_marks[kMarkSlots];
 
-size_t Home(int32_t index) { return (static_cast<uint32_t>(index) * 2654435761u) >> 24; }
+size_t Home(int32_t index) { return (static_cast<uint32_t>(index) * 2654435761u) >> 23; }
 
 void ClearMarks() {
     for (Mark& m : g_marks) m = Mark{};
@@ -115,6 +116,7 @@ struct Watch {
     bool           liveWarned = false;
 };
 Watch g_watches[kFamilyCount];
+uint32_t g_setUps[kFamilyCount];  // [dev] the mirrors each row set up
 
 // [dev] mirror_brain_red names the one class whose graph watch a run leaves unregistered, so that class's mirror keeps
 // every decision and its drill must see it act on its own.
@@ -403,9 +405,26 @@ void SetUpPresentation(void* actor, Origin origin) {
     if (!actor || !R::IsLive(actor) || !IsMarkedMirror(actor)) return;
     const Family* const family = ParkedFamilyOf(R::ClassOf(actor));
     const char* presentation = "none";
-    if (family && family->setUp)
-        presentation = family->setUp(actor, origin == Origin::Adopted) ? "set up" : "incomplete";
+    if (family && HasPresentation(*family)) {
+        const bool all = Present(*family, actor, origin == Origin::Adopted);
+        presentation = all ? "set up" : "incomplete";
+        if (all) ++g_setUps[family - kFamilies];
+    }
     UE_LOGI("npc_mirror_brain: %ls mirror brain off, presentation %s", R::ClassNameOf(actor).c_str(), presentation);
+}
+
+uint32_t RefusedRuns(const wchar_t* className) {
+    uint32_t n = 0;
+    for (size_t i = 0; i < g_refusalCount; ++i)
+        if (std::wcscmp(kFamilies[g_refusals[i].row].cls, className) == 0) n += g_refusals[i].count;
+    return n;
+}
+
+uint32_t SetUps(const wchar_t* className) {
+    uint32_t n = 0;
+    for (size_t i = 0; i < kFamilyCount; ++i)
+        if (std::wcscmp(kFamilies[i].cls, className) == 0) n += g_setUps[i];
+    return n;
 }
 
 void Install() {
