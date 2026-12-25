@@ -8,8 +8,7 @@
 // player: its forceDrop of the puppet spends the owner's food (coop/player/hand_spend) into the puppet's droppedItem, which
 // its pickup eats, and the owner is told to empty its hand (EventCue kCueArirAte). Should it punch such a puppet anyway,
 // the punch is the feed instead (HostFeed); any other punch reaches its owner (coop/creatures/creature_hit). CLIENT: a
-// follower copy's pickup, forceDrop and punch on this machine's player are refused (the last in coop/player/
-// player_damage). A puppet's own forceDrop is refused on every machine: its body is the machine's own save slot's hand.
+// follower's copy is parked (coop/creatures/npc_mirror_families), so it grabs and punches no one. A puppet's own forceDrop is refused on every machine: its body is the machine's own save slot's hand.
 
 #pragma once
 

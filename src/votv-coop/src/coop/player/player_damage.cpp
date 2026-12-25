@@ -584,24 +584,11 @@ void WatchMirrorHit(const sg::Call& c) {
                 R::ClassNameOf(c.callerObject).c_str());
 }
 
-// CLIENT: the hunting Ariral's copy punches the bodies beside it from its own graph; the host's follower is the one
-// that hits, and its hit on this player arrives as a PlayerHit (coop/creatures/arir_feed).
-bool RefuseFollowerCopyHit(const sg::Call& c) {
-    if (!c.callerObject || coop::player_hit::InApply()) return false;
-    auto* s = g_session.load(std::memory_order_acquire);
-    if (!s || !s->connected() || s->role() != coop::net::Role::Client) return false;
-    if (!coop::players::Registry::Get().IsLocal(c.object) || !coop::arir_feed::IsFollower(c.callerObject)) return false;
-    static uint32_t s_refused = 0;
-    if (++s_refused <= 3) UE_LOGI("player_damage: the hunting Ariral copy's own hit on this player refused -- the host's lands");
-    return true;
-}
-
 sg::Verdict OnHitVerbPre(const sg::Call& c) {
     if (!c.object) return sg::Verdict::Run;
     const bool ragdoll = c.tag == kRagdollTag;
     const bool punch   = c.tag == kPunchTag;
     if (!coop::players::Registry::Get().IsPuppet(c.object)) {
-        if (!ragdoll && RefuseFollowerCopyHit(c)) return sg::Verdict::Cancel;
         if (!ragdoll) WatchMirrorHit(c);
         return sg::Verdict::Run;
     }

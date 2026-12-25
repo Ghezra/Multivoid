@@ -895,7 +895,7 @@ CFG_FLAG(gray_look_off, "gray_look_off", "dev", false, "VOTVCOOP_GRAY_LOOK_OFF",
     "BeginPlay leaves it, its mesh off the spring arm and its hum silent, as before.")
 CFG_FLAG(ball_look_off, "ball_look_off", "dev", false, "VOTVCOOP_BALL_LOOK_OFF",
     "Developer red arm of the week five drill's scouts arm: never set. A client's scout ball mirror is left as its "
-    "refused BeginPlay leaves it, its mesh off the spring arm and its chatter silent, as before.")
+    "refused BeginPlay leaves it, its mesh off the spring arm and its own animation blueprint unset, as before.")
 CFG_FLAG(flesh_rain_off, "flesh_rain_off", "dev", false, "VOTVCOOP_FLESH_RAIN_OFF",
     "Developer red arm of the entity probe's fleshrain mode: never set. Each machine's flesh rain is its own roll "
     "and falls about its own player alone, as before.")

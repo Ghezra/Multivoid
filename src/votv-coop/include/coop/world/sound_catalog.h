@@ -29,7 +29,7 @@ enum Caller : uint16_t {
     kGrime  = 8,   // grime_C's clean: a scrubbed decal's squelch, from the machine whose player cleaned it
     kHand   = 16,  // a held item's PlaySound2D, sent placed at its player, from its machine
     kSpark  = 32,  // lightningHeightAnalyzer_C's sparks, an actor of the host's world
-    kArir   = 256, // npc_arirFollower_C's ubergraph (the lantern prank's slapper too): an actor of the host's world
+    kArir   = 256, // npc_arirFollower_C's ubergraph: the door it punches, an actor of the host's world
     kImpact = 64,  // comp_physicsImpact_C's ubergraph (hitcpp): a prop's landing or knock, from the host's physics
     kAct    = 128, // a player's act on its body or a device (coop/world/act_sounds), from its machine
 };

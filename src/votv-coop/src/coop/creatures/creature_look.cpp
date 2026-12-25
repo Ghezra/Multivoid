@@ -4,6 +4,8 @@
 
 #include "coop/dev/show_red.h"          // [dev] the drill's red arm
 #include "coop/element/mirror_defer.h"  // the host's words about a copy
+#include "coop/player/players_registry.h"
+#include "coop/player/remote_player.h"
 
 #include "ue_wrap/core/component_calls.h"
 #include "ue_wrap/core/field_io.h"
@@ -55,7 +57,7 @@ const LookAt* PlaceOf(void* target, const B::Look& look) {
         if (at.cls == cls && at.look == &look) return at.offset < 0 ? nullptr : &at;
     LookAt at{cls, &look, -1, 0};
     if (look.kind == B::Look::Kind::Int || look.kind == B::Look::Kind::Float || look.kind == B::Look::Kind::Asset ||
-        look.kind == B::Look::Kind::Timeline) {
+        look.kind == B::Look::Kind::Timeline || look.kind == B::Look::Kind::Player) {
         at.offset = R::FindPropertyOffset(cls, look.property);
     } else {
         const wchar_t* const name = look.kind == B::Look::Kind::ActorHidden  ? L"bHidden"
@@ -82,6 +84,23 @@ bool WriteAsset(void* mirror, const B::Family& family, const B::Look& look, void
         return ue_wrap::field_io::WriteObjectProperty(target, look.property, asset);
     if (!ue_wrap::engine::SetSkeletalMesh(target, asset)) return false;
     return B::Present(family, mirror, /*adopted=*/true);
+}
+
+// The slot of the player whose body `body` is here, -1 for no body and for one that is no player's.
+int32_t SlotOf(void* body) {
+    auto& players = coop::players::Registry::Get();
+    if (!body) return -1;
+    if (players.IsLocal(body)) return players.LocalPeerId();
+    return players.IsPuppet(body) ? players.PeerIdOfActor(body) : -1;
+}
+
+// The body of the player of `slot` here; null for -1 and for one with no body yet.
+void* BodyOf(int32_t slot) {
+    auto& players = coop::players::Registry::Get();
+    if (slot < 0) return nullptr;
+    if (slot == players.LocalPeerId()) return players.Local();
+    coop::RemotePlayer* const puppet = players.Puppet(static_cast<uint8_t>(slot));
+    return puppet && puppet->valid() ? puppet->actor() : nullptr;
 }
 
 // The timeline a Timeline look names on `creature`; null when the class has no such member.
@@ -130,6 +149,8 @@ bool Read(void* creature, const B::Look& look, const T::Lists* lists, int32_t& o
         const int index = lists ? T::AssetIndex(*lists, ObjectAt(target, at->offset)) : -1;
         if (index < 0 || lists->assets[index].kind != look.asset) return false;
         out = index;
+    } else if (look.kind == B::Look::Kind::Player) {
+        out = SlotOf(ObjectAt(target, at->offset));
     } else if (look.kind == B::Look::Kind::Timeline) {
         TL::State state;
         if (!TL::Read(ObjectAt(target, at->offset), state) || !std::isfinite(state.position)) return false;
@@ -158,6 +179,8 @@ bool Write(void* mirror, uint32_t eid, const B::Family& family, const B::Look& l
             target && (look.kind == B::Look::Kind::Bool    ? F::WriteBoolProperty(target, look.property, value != 0)
                        : look.kind == B::Look::Kind::Float ? F::WriteFloatProperty(target, look.property,
                                                                                    static_cast<float>(value))
+                       : look.kind == B::Look::Kind::Player
+                           ? F::WriteObjectProperty(target, look.property, BodyOf(value))
                                                            : F::WriteIntProperty(target, look.property, value));
         if (!written) return false;
     }

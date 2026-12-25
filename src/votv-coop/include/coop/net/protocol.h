@@ -1642,10 +1642,6 @@ enum class ReliableKind : uint16_t {
     // Not pre-world. ArirGunPayload.
     ArirGun = 683,
 
-    // HOST->ALL: a montage a creature's graph started on the host, on an Npc element (coop/creatures/npc_montage_relay):
-    // each client's copy plays it on the named component. A start, sent once; never relayed; not pre-world. Late join:
-    // none. NpcMontagePayload.
-    NpcMontage = 685,
     // CLIENT->HOST: this client's fishing rod, as its hand holds it (coop/props/fishing_sync): a cast, the line's length,
     // the reel-in and the bait its new rod came with, and the asks to load an aimed-at bait or give the loaded one back.
     // The host judges the sender's hand and the rod's state, does it on its mirror of that hand and tells the others.
@@ -3787,18 +3783,6 @@ struct ArirRepIntentPayload {
     uint8_t _pad[3];   // 3 -- zero
 };
 static_assert(sizeof(ArirRepIntentPayload) == 8, "ArirRepIntentPayload must be 8 bytes");
-
-// A creature's montage start (NpcMontage): its element, the mesh component's name, the montage's object name and the
-// section it is in, ASCII and zero-terminated, and its play rate and position.
-struct NpcMontagePayload {
-    uint32_t eid;            // 4  -- the Npc element
-    float    rate;           // 4
-    float    start;          // 4  -- s into the montage
-    char     component[32];  // 32
-    char     montage[64];    // 64
-    char     section[32];    // 32
-};
-static_assert(sizeof(NpcMontagePayload) == 140, "NpcMontagePayload must be 140 bytes");
 
 // An Anomalous entity's act a client asks of the host (AnomalyAsk): which, and where.
 inline constexpr uint8_t kAnomalyAskDigPillar = 1;   // the basalt pillar's stone, dug up at the place

@@ -26,7 +26,6 @@
 #include "coop/interactables/car_charger_sync.h"
 #include "coop/world/agrav_sync.h"
 #include "coop/world/anomaly_ask.h"
-#include "coop/creatures/npc_montage_relay.h"
 #include "coop/player/level_visit_cave.h"
 
 #include "ue_wrap/core/log.h"
@@ -386,19 +385,6 @@ bool HandleForkWorldEvent(net::Session& session, const net::Session::ReliableMes
             if (!p.eid || !inRange(p.hsv[0], 360.f) || !inRange(p.hsv[1], 1.f) || !inRange(p.hsv[2], 64.f)) break;
             ::coop::kerfur_color_sync::OnState(p);
         }
-        break;
-    }
-    case net::ReliableKind::NpcMontage: {
-        // HOST->ALL a creature's montage start (coop/creatures/npc_montage_relay).
-        if (session.role() == net::Role::Host || msg.payloadLen != sizeof(net::NpcMontagePayload)) {
-            UE_LOGW("event_feed: a creature montage the wrong way or of %zu bytes from slot %d -- dropping",
-                    static_cast<size_t>(msg.payloadLen), msg.senderPeerSlot);
-            break;
-        }
-        net::NpcMontagePayload p{};
-        std::memcpy(&p, msg.payload, sizeof(p));
-        p.component[sizeof(p.component) - 1] = p.montage[sizeof(p.montage) - 1] = p.section[sizeof(p.section) - 1] = 0;
-        ::coop::npc_montage_relay::OnReliable(p);
         break;
     }
     case net::ReliableKind::ArirRepIntent: {

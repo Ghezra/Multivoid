@@ -210,7 +210,6 @@
 #include "coop/creatures/kerfur_camera.h"   // a client's Omega camera on its laptop list
 #include "coop/world/arir_rep_sync.h"   // the Arirals' reputation is the host's
 #include "coop/creatures/arir_feed.h"      // the hunting Ariral's grab at a client's hand is the host's
-#include "coop/creatures/npc_montage_relay.h"  // a creature's montage starts on every copy
 #include "coop/world/arir_ship_sync.h"   // the Ariral ship in the sky
 #include "coop/world/arir_tower_ship_sync.h"   // the tower's Ariral ship is the host's
 #include "coop/world/event_box_authority.h"   // a shared event box fires on the host alone
@@ -505,7 +504,6 @@ DisconnectStats DisconnectAll(DisconnectEdge edge) {
     coop::shrimp_eater_authority::OnDisconnect();
     coop::arir_rep_sync::OnDisconnect();
     coop::arir_feed::OnDisconnect();
-    coop::npc_montage_relay::OnDisconnect();
     coop::scout_target::OnDisconnect();
     coop::hole_sync::OnDisconnect();
     coop::firetank_sync::OnDisconnect();

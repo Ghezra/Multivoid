@@ -52,6 +52,7 @@ namespace OI = ue_wrap::object_index;
 
 UE_FACT_FN(kRowPunch, "erie_hunt_sync", L"mainPlayer_C", L"punch", Declared);
 UE_FACT_FN(kRowPawn, "erie_hunt_sync", L"GameplayStatics", L"GetPlayerPawn", Declared);
+UE_FACT_FN(kRowMontage, "erie_hunt_sync", L"PlayMontageCallbackProxy", L"CreateProxyObjectForPlayMontage", Declared);
 constexpr int kTagPunch = 0x45485055;   // 'EHPU'
 
 constexpr float kZoneMatchCm = 500.f;    // a cue's place names the zone standing within this of it
@@ -59,6 +60,8 @@ constexpr float kZoneHearCm = 3000.f;    // a client player this near a rising z
 
 std::atomic<N::Session*> g_session{nullptr};
 bool g_watched = false;
+bool g_montageHooked = false;
+bool g_montageRefused = false;
 bool g_pawnHooked = false;
 bool g_pawnRefused = false;
 bool g_pawnArmed = false;
@@ -123,6 +126,16 @@ sg::Verdict OnPunchPre(const sg::Call& c) {
     UE_LOGI("erie_hunt: the host's angry flesh caught slot %u's body -- its punch delivered to that player; the flesh ends "
             "here before its black screen", static_cast<unsigned>(reg.PeerIdOfActor(c.object)));
     return sg::Verdict::Run;
+}
+
+// HOST: a zone's tick starts its plush's rise, the one montage a zone plays: sent to every client.
+void OnMontagePost(void* /*context*/, void* source, void* /*proxy*/) {
+    if (!GT::IsGameThread() || !Is(source, kZoneClass) || !Active() || !IsHost()) return;
+    ue_wrap::FVector at{};
+    if (!E::TryGetActorLocation(source, at)) return;
+    Send(kCueZoneRise, at);
+    ++g_risesSent;
+    UE_LOGI("erie_hunt: the host's Erie zone rises -- sent (#%u)", g_risesSent);
 }
 
 // CLIENT: a copy's GetPlayerPawn(0) answers the body of the player the host's flesh hunts, so its trail grows toward it.
@@ -255,6 +268,14 @@ void Tick() {
                         E::DestroyActor(e.flesh) ? 1 : 0);
             }
         g_end.clear();
+        if (!g_montageHooked && !g_montageRefused) {
+            const ue_wrap::facts::Resolved fn = ue_wrap::facts::Resolve(kRowMontage);
+            if (fn) {
+                g_montageHooked = UH::InstallPostHook(fn, &OnMontagePost);
+                g_montageRefused = !g_montageHooked;
+                if (g_montageRefused) UE_LOGE("erie_hunt: no hook on a montage's start -- a zone's rise shows on the host alone");
+            }
+        }
         return;
     }
     if (!g_pawnHooked && !g_pawnRefused) {
@@ -297,16 +318,6 @@ void OnAngerServed(void* flesh, uint8_t slot) {
     const bool stopped = f.valid() && ue_wrap::Call(ctrl, f);
     UE_LOGI("erie_hunt: the host's angry flesh hunts %s%u (walk restarted=%d)", slot ? "slot " : "the host ",
             static_cast<unsigned>(slot), stopped ? 1 : 0);
-}
-
-bool OnZoneMontage(void* owner) {
-    if (!Active() || !IsHost() || !Is(owner, kZoneClass)) return false;
-    ue_wrap::FVector at{};
-    if (!E::TryGetActorLocation(owner, at)) return true;
-    Send(kCueZoneRise, at);
-    ++g_risesSent;
-    UE_LOGI("erie_hunt: the host's Erie zone rises -- sent (#%u)", g_risesSent);
-    return true;
 }
 
 void NoteSpawn(void* src, void* spawned, bool host) {

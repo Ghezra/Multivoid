@@ -548,6 +548,8 @@ void CamTurnStep(coop::net::Session& session, bool host, uint64_t t);
 // `tab`: 0 under way, 1 in, -1 refused. In entity_probe_breaker.cpp.
 void PowerThePc(void* me, uint64_t t);
 int EnterPcOn(coop::net::Session& session, void* me, uint64_t t, int tab);
+bool ParkedMode();
+void ParkedStep(coop::net::Session& session, bool host, uint64_t t);
 bool WispHuntMode();
 void WispHuntStep(coop::net::Session& session, bool host, uint64_t t);
 bool BreakerMode();

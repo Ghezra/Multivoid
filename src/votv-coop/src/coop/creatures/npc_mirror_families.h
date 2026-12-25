@@ -27,7 +27,9 @@ struct Look {
     // ActorHidden and ActorSolid are the actor's own flags, its hidden one and whether its collision is on.
     // Timeline crosses as where the member timeline the property names stands while it runs, in ms, or -1 at rest;
     // it is told again when it starts or stops, as the copy's own timeline runs on by itself.
-    enum class Kind : uint8_t { Bool, Int, ActorHidden, Float, Asset, ActorSolid, Timeline };
+    // Player crosses as the slot of the player whose body the property holds, or -1 for none and for any other body; the
+    // copy's holds that player's body here.
+    enum class Kind : uint8_t { Bool, Int, ActorHidden, Float, Asset, ActorSolid, Timeline, Player };
     Where where;
     const wchar_t* property;  // unused for ActorHidden and ActorSolid
     Kind kind;
@@ -87,7 +89,7 @@ inline bool HasPresentation(const Family& family) {
     return family.meshParent.component || family.animClass || family.setUp;
 }
 
-inline constexpr size_t kFamilyCount = 24;
+inline constexpr size_t kFamilyCount = 29;
 extern const Family kFamilies[];  // kFamilyCount rows
 
 // Resolve every row's class name to an FName; true once they all are. Install asks for it, and the lookups below ask

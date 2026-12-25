@@ -13,14 +13,13 @@
 #include "ue_wrap/core/log.h"
 #include "ue_wrap/core/reflection.h"
 #include "ue_wrap/core/reflection_props.h"
-#include "ue_wrap/core/script_gate.h"
 #include "ue_wrap/core/types.h"
 #include "ue_wrap/engine/engine.h"
 #include "ue_wrap/engine/engine_component.h"
-#include "ue_wrap/facts/function_row.h"
 
 #include <windows.h>
 
+#include <algorithm>
 #include <cmath>
 #include <cstdint>
 #include <cstring>
@@ -45,15 +44,19 @@ uint64_t g_startAt = 0, g_nextLog = 0;
 int g_step = 0;
 int g_pinFrames = 0;
 
-// The scouts arm counts each ball's chatter: its own `talk`, which the goTalk timer calls.
-UE_FACT_FN(kRowBallTalk, "dev.week5_drill", L"tentacleBall_C", L"talk", Declared);
-constexpr int kTagBallTalk = 0x57355442;   // 'W5TB'
+// The scouts arm counts each ball's chatter here: a start of its talking component, by its own graph on the host and by
+// the host's show on a client's copy.
 uint32_t g_talks = 0;
-bool g_talkWatched = false;
+std::vector<void*> g_talking;
 
-ue_wrap::script_gate::Verdict OnBallTalkPre(const ue_wrap::script_gate::Call&) {
-    ++g_talks;
-    return ue_wrap::script_gate::Verdict::Run;
+void CountTalks(const std::vector<void*>& balls) {
+    std::vector<void*> now;
+    for (void* b : balls)
+        if (ue_wrap::creature_look::AudioPlaying(b, L"tentacleballtalk_cue")) {
+            now.push_back(b);
+            if (std::find(g_talking.begin(), g_talking.end(), b) == g_talking.end()) ++g_talks;
+        }
+    g_talking.swap(now);
 }
 
 std::vector<void*> Live(const wchar_t* cls) {
@@ -111,10 +114,9 @@ void TickScouts(bool host, int slot, uint64_t t) {
         g_step = 1;
         UE_LOGI("[WEEK5] host: the scouts' row fired (ok=%d)", Fire("tentacleBalls") ? 1 : 0);
     }
-    if (!g_talkWatched)
-        g_talkWatched = ue_wrap::script_gate::WatchName(kRowBallTalk, kTagBallTalk, &OnBallTalkPre, nullptr);
     void* const me = coop::players::Registry::Get().Local();
     const std::vector<void*> balls = Live(L"tentacleBall_C");
+    CountTalks(balls);
     static uint64_t s_shotAt = 90000u;
     if (host && !balls.empty() && t >= s_shotAt && s_shotAt <= 110000u) {
         s_shotAt += 10000u;

@@ -46,10 +46,6 @@ void* KillTarget(void* flesh);
 // HOST: hunt_target switched `flesh` to `slot`. Game thread.
 void OnAngerServed(void* flesh, uint8_t slot);
 
-// HOST: a montage started on `owner`'s component (coop/creatures/npc_montage_relay); true when it is a zone's rise, sent
-// here. Game thread.
-bool OnZoneMontage(void* owner);
-
 // A deferred spawn whose source is `src` (coop/creatures/npc_world_enum). HOST: a zone's plush ends its rise. Game thread.
 void NoteSpawn(void* src, void* spawned, bool host);
 

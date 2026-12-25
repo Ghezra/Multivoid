@@ -12,10 +12,11 @@
 #include "coop/element/mirror_managers.h"     // NpcMirrors
 #include "coop/element/npc.h"
 #include "coop/net/protocol.h"              // kCreatureShowLooks
+#include "coop/player/players_registry.h"   // kMaxPeers
 
 #include "ue_wrap/actors/antibreather.h"
 #include "ue_wrap/actors/creature_body.h"   // Present sets up what a row says of the mesh and `anim`
-#include "ue_wrap/actors/creature_look.h"   // a Gray's and a scout ball's presentation
+#include "ue_wrap/actors/creature_look.h"   // a Gray's presentation
 #include "ue_wrap/actors/fossilhound.h"
 #include "ue_wrap/actors/funguy.h"
 #include "ue_wrap/actors/gore_slither.h"
@@ -69,6 +70,14 @@ UE_FACT_FN(kRowGoreSlither, "npc_mirror_brain", L"npc_goreSlither_C", L"ExecuteU
            Declared);
 UE_FACT_FN(kRowRufus, "npc_mirror_brain", L"rufus_C", L"ExecuteUbergraph_rufus", Declared);
 UE_FACT_FN(kRowAntibreather, "npc_mirror_brain", L"antibreather_C", L"ExecuteUbergraph_antibreather", Declared);
+UE_FACT_FN(kRowFollower, "npc_mirror_brain", L"npc_arirFollower_C", L"ExecuteUbergraph_npc_arirFollower", Declared);
+UE_FACT_FN(kRowPigBeater, "npc_mirror_brain", L"npc_ariral_pigBeater_C", L"ExecuteUbergraph_npc_ariral_pigBeater",
+           Declared);
+UE_FACT_FN(kRowSlapper, "npc_mirror_brain", L"arirSlapper_C", L"ExecuteUbergraph_arirSlapper", Declared);
+UE_FACT_FN(kRowShooter, "npc_mirror_brain", L"npc_ariral_shooter_C", L"ExecuteUbergraph_npc_ariral_shooter", Declared);
+UE_FACT_FN(kRowKavotia, "npc_mirror_brain", L"kavotia_C", L"ExecuteUbergraph_kavotia", Declared);
+UE_FACT_FN(kRowTentacleBall, "npc_mirror_brain", L"tentacleBall_C", L"ExecuteUbergraph_tentacleBall", Declared);
+UE_FACT_FN(kRowDeer, "npc_mirror_brain", L"deer_C", L"ExecuteUbergraph_deer", Declared);
 
 // npc_zombie_C
 constexpr int32_t kZombie[] = {
@@ -217,6 +226,62 @@ constexpr int32_t kAntibreather[] = {
     10320,
 };
 
+// npc_arirFollower_C, the hunting Ariral. Refused with the rest: BeginPlay (the event count, the idle hands' montage and
+// every sense, walk and grab loop), the pickup's reach, the throw and ReceiveDestroyed (it gives back a count a copy never
+// took and lets go of what a copy never held).
+constexpr int32_t kFollowerBindSwing = 18642;
+constexpr int32_t kFollower[] = {
+    // step: the footstep notify, the library's step (a sound and an emitter).
+    27046,
+    // ReceiveTick: the arms' bob by the walking speed and the clock, and the throw's aim, which only a refused entry reads.
+    22437,
+    // BeginPlay's bind of playerswing to this machine's player's melee swing, alone: the set-up enters it.
+    kFollowerBindSwing,
+    // playerswing: this machine's player swung within 5 m, two off the Arirals' reputation, which coop/world/arir_rep_sync
+    // asks of the host.
+    26812,
+};
+
+// npc_ariral_pigBeater_C and arirSlapper_C stand on the follower's graph and own a small one of their own, of which none is
+// allowed: the boar it hunts and the thing it brings back are the host's. Their BeginPlay calls the follower's.
+
+// npc_ariral_shooter_C. Refused with the rest: BeginPlay (the event count, the sight and the shot's timer), the shot (it
+// turns the body and bears the bullet) and the walk.
+constexpr int32_t kShooter[] = {
+    // ReceiveTick: the gun laid between the two hands. Its step away needs `target`, which only refused entries write.
+    3684,
+    // step: the footstep notify.
+    4951,
+};
+
+// kavotia_C, the Hole's guard. Refused with the rest: BeginPlay, the sight, the walk, the doors, the talk, the charge and
+// its end (the shots), the lying down and addDamage (a guest's hit is judged on the host, whose guards it wakes).
+constexpr int32_t kKavotia[] = {
+    // ReceiveTick: the aim's place written from where `lookingAt` stands, which the look carries.
+    4950,
+    // The charge timeline's update: the charging sound's pitch. The look starts the timeline.
+    6787,
+};
+
+// tentacleBall_C, the scout ball. Refused with the rest: BeginPlay, the tick (its whole hunt), the walk, the talk and its
+// timer, the charge and its end (the shot), the stare and the sphere's touch.
+constexpr int32_t kTentacleBall[] = {
+    // The talk light's update (two lights' strength) and the charge timeline's (the charging sound's pitch).
+    5246, 8458,
+};
+
+// deer_C. Refused with the rest: BeginPlay (the walk and the head's montage, which the host's shows carry), the walk's
+// waits and the montage's.
+constexpr int32_t kDeerMaterial = 1198;
+constexpr int32_t kDeer[] = {
+    // BeginPlay's dissolve material, alone: the set-up enters it.
+    kDeerMaterial,
+    // ReceiveTick: the lean on the floor, and the dissolve once this machine's camera is within 50 m.
+    1395,
+    // disappear, its timeline's update and its finish: each viewer's own dissolve, which ends that viewer's copy.
+    1947, 1283, 1380,
+};
+
 // The entries a lane replays on a mirror with a ScopedEntryPass, each in the graph of its row. geomOcta_C
 // (coop/creatures/geom_octa_relay): `aggro` for a relayed aggro, "fire"'s finish notify for a relayed verdict.
 constexpr int32_t kGeomOctaReplayed[] = {3592, 1092};
@@ -280,6 +345,18 @@ constexpr Look kAntibreatherLooks[] = {
     {Look::Where::Actor, L"mouthshroomType", Look::Kind::Int, -1, 7, L"updShroom"},
 };
 
+// A guard's pose, the player it aims at and its charge; the ball's talk light and its charge.
+constexpr Look kKavotiaLooks[] = {
+    {Look::Where::Anim, L"isLaying", Look::Kind::Bool, 0, 1, nullptr},
+    {Look::Where::Actor, L"lookingAt", Look::Kind::Player, -1, coop::players::kMaxPeers - 1, nullptr},
+    {Look::Where::Anim, L"isShooting", Look::Kind::Bool, 0, 1, nullptr},
+    {Look::Where::Actor, L"Timeline_0", Look::Kind::Timeline, -1, kTimelineMaxMs, nullptr},
+};
+constexpr Look kTentacleBallLooks[] = {
+    {Look::Where::Actor, L"talkLight", Look::Kind::Timeline, -1, kTimelineMaxMs, nullptr},
+    {Look::Where::Actor, L"Timeline_0", Look::Kind::Timeline, -1, kTimelineMaxMs, nullptr},
+};
+
 // Where each BeginPlay hangs its mesh; the rules are KeepRelative but for the antibreather's location and scale,
 // which are KeepWorld.
 constexpr MeshParent kHoundMesh{L"SpringArm"};
@@ -287,6 +364,10 @@ constexpr MeshParent kKrampusMesh{L"lag"};
 constexpr MeshParent kFunguyMesh{L"SpringArm"};
 constexpr MeshParent kGoreSlitherMesh{L"SpringArm"};
 constexpr MeshParent kAntibreatherMesh{L"SpringArm", {1, 0, 1}};
+constexpr MeshParent kKavotiaMesh{L"SpringArm"};
+constexpr MeshParent kTentacleBallMesh{L"SpringArm"};
+constexpr const wchar_t* kKavotiaAnim = L"kavotia_Skeleton_AnimBlueprint_C";
+constexpr const wchar_t* kTentacleBallAnim = L"tentacleBall_prot_Skeleton_AnimBlueprint1_C";
 
 // [dev], for the drill alone: the per-viewer kicks left out for a twin whose own BeginPlay ran.
 uint32_t g_adoptedKickSkips = 0;
@@ -310,6 +391,15 @@ bool SetUpGoreSlither(void* actor, bool adopted) { return adopted || ue_wrap::go
 
 bool SetUpAntibreather(void* actor, bool adopted) {
     return adopted || ue_wrap::antibreather::ApplyBeginPlayPresentation(actor);
+}
+
+// An adopted twin of either ran its own BeginPlay, which did this.
+bool SetUpFollower(void* actor, bool adopted) {
+    return adopted ||
+           ue_wrap::creature_body::EnterGraph(actor, L"ExecuteUbergraph_npc_arirFollower", kFollowerBindSwing);
+}
+bool SetUpDeer(void* actor, bool adopted) {
+    return adopted || ue_wrap::creature_body::EnterGraph(actor, L"ExecuteUbergraph_deer", kDeerMaterial);
 }
 
 // rufus_C allows none: its BeginPlay (4128) starts the walk to this machine's camera and runs the first pass of the grab
@@ -363,18 +453,11 @@ void ArmLook(coop::element::ElementId eid, const char* what, bool (*apply)(void*
     UE_LOGI("npc-sync[client OnSpawn]: %s mirror eid=%u presentation %s", what, eid, apply(actor) ? "set up" : "incomplete");
 }
 
-// The Gray: the mesh on the spring arm and the hum's own timer.
+// The Gray, whose brain is not parked here: the mesh on the spring arm and the hum's own timer.
 void ArmGrayLook(coop::element::ElementId eid) {
     // [dev] gray_look_off, the week six drill's grays red arm: the mirror stays as the refused BeginPlay left it.
     static const bool s_off = coop::config::ResolveFlag(::coop::config_registry::rows::gray_look_off);
     if (!s_off) ArmLook(eid, "gray", &ue_wrap::creature_look::ApplyGray);
-}
-
-// The scout ball: the mesh on the spring arm, its AnimBP reference and its chatter timer.
-void ArmBallLook(coop::element::ElementId eid) {
-    // [dev] ball_look_off, the week five drill's scouts red arm.
-    static const bool s_off = coop::config::ResolveFlag(::coop::config_registry::rows::ball_look_off);
-    if (!s_off) ArmLook(eid, "scout ball", &ue_wrap::creature_look::ApplyTentacleBall);
 }
 
 }  // namespace
@@ -420,7 +503,14 @@ constexpr Family kFamilies[] = {
     {P::name::NpcClass_WispB, &kRowWispB, kWispB, std::size(kWispB), nullptr, 0, &SetUpWispB, true, &ArmWispLanding,
      true},
     {P::name::NpcClass_Wisp, nullptr, nullptr, 0, nullptr, 0, nullptr, true, &ArmWispLanding, true},
-    {P::name::NpcClass_Deer, nullptr, nullptr, 0, nullptr, 0, nullptr, true, &ArmDeerFloor},
+    {P::name::NpcClass_Deer, &kRowDeer, kDeer, std::size(kDeer), nullptr, 0, &SetUpDeer, true, &ArmDeerFloor},
+    {P::name::NpcClass_ArirFollower, &kRowFollower, kFollower, std::size(kFollower), nullptr, 0, &SetUpFollower, true,
+     nullptr},
+    {L"npc_ariral_pigBeater_C", &kRowPigBeater, nullptr, 0, nullptr, 0, &SetUpFollower, true, nullptr},
+    {L"arirSlapper_C", &kRowSlapper, nullptr, 0, nullptr, 0, &SetUpFollower, true, nullptr},
+    {L"npc_ariral_shooter_C", &kRowShooter, kShooter, std::size(kShooter), nullptr, 0, nullptr, true, nullptr},
+    {L"kavotia_C", &kRowKavotia, kKavotia, std::size(kKavotia), nullptr, 0, nullptr, true, nullptr, false,
+     kKavotiaLooks, std::size(kKavotiaLooks), kKavotiaMesh, kKavotiaAnim},
     {P::name::NpcClass_Eyer, &kRowEyer, kEyer, std::size(kEyer), nullptr, 0, nullptr, false, nullptr},
     {P::name::NpcClass_Krampus, &kRowKrampus, kKrampus, std::size(kKrampus), nullptr, 0, &SetUpKrampus, false, nullptr,
      false, nullptr, 0, kKrampusMesh},
@@ -433,7 +523,8 @@ constexpr Family kFamilies[] = {
      ue_wrap::antibreather::kAnimClass},
     {P::name::NpcClass_Rufus, &kRowRufus, nullptr, 0, nullptr, 0, &SetUpRufus, false, nullptr},
     {P::name::NpcClass_GrayTest, nullptr, nullptr, 0, nullptr, 0, nullptr, false, &ArmGrayLook},
-    {P::name::NpcClass_TentacleBall, nullptr, nullptr, 0, nullptr, 0, nullptr, false, &ArmBallLook},
+    {P::name::NpcClass_TentacleBall, &kRowTentacleBall, kTentacleBall, std::size(kTentacleBall), nullptr, 0, nullptr,
+     false, nullptr, false, kTentacleBallLooks, std::size(kTentacleBallLooks), kTentacleBallMesh, kTentacleBallAnim},
 };
 static_assert(std::size(kFamilies) == kFamilyCount);
 
@@ -535,6 +626,9 @@ const Family* FamilyOfClass(void* cls) {
 }
 
 bool Present(const Family& family, void* actor, bool adopted) {
+    // [dev] ball_look_off, the week five drill's scouts red arm: the ball stays as its refused BeginPlay left it.
+    static const bool ballOff = coop::config::ResolveFlag(coop::config_registry::rows::ball_look_off);
+    if (ballOff && family.graph == &kRowTentacleBall) return true;
     bool ran = true;
     if (family.meshParent.component)
         ran = ue_wrap::creature_body::AttachMesh(actor, family.meshParent.component, family.meshParent.rules);

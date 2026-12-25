@@ -26,7 +26,6 @@
 #include "coop/creatures/kerfur_hold_sync.h"
 #include "coop/creatures/kerfur_reports_guard.h"  // an Omega's get-reports walks the dishes once, on the host
 #include "coop/creatures/nisse_sync.h"    // the Nisse are the host's
-#include "coop/creatures/npc_montage_relay.h"  // a creature's montage starts on every copy
 #include "coop/creatures/scout_target.h"   // the Rozital scouts hunt and pin any player
 #include "coop/creatures/wolfgang_sync.h" // Wolfgang is the host's
 #include "coop/interactables/atv_passenger.h"
@@ -119,7 +118,6 @@ void Install(coop::net::Session& session) {
     coop::arir_ship_sync::Install(&session);  // the Ariral ship in the sky
     coop::arir_rep_sync::Install(&session);  // the Arirals' reputation is the host's
     coop::arir_feed::Install(&session);  // the hunting Ariral's grab at a client's hand is the host's
-    coop::npc_montage_relay::Install(&session);  // a creature's montage starts on every copy
     coop::scout_target::Install(&session);  // the Rozital scouts hunt and pin any player
     coop::hole_sync::Install(&session);      // the Hole Repair opens on every machine
     coop::firetank_sync::Install(&session);  // the Firetank's flame on every machine
@@ -253,7 +251,6 @@ void Tick(coop::net::Session& session) {
     coop::snowball_scale::Tick();
     coop::furfur_sight::Tick();
     coop::furfur_haunt::Tick();
-    coop::npc_montage_relay::Tick();
     coop::rdrone_sync::Tick();
     coop::scout_target::Tick();
     coop::wolfgang_sync::Tick();

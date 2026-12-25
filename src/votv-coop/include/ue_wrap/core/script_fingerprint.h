@@ -35,6 +35,11 @@ Result Of(void* ufunction);
 // class's function of one name depends on. Game thread; a fault reads as a zero hash.
 Result SignatureOf(void* ufunction);
 
+// A function's statements in memory order, each at its real byte offset, with an ubergraph's entries (offset and stub) listed
+// first: what an entry list (coop/creatures/npc_mirror_families) is written from. The fingerprint's text hides both. For
+// the class dump; empty when the script does not decode. Game thread; a fault while reading is absorbed.
+std::string ListingOf(void* ufunction);
+
 // A census pass: between the two, every script decoded is kept (an ubergraph once however many event stubs
 // follow it, and a stub read for its ubergraph's entries is not decoded again for its own row), every
 // function's result, and every name rendered. The census begins a new pass when a class unloads, so nothing

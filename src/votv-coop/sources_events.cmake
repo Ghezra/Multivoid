@@ -8,7 +8,6 @@
 set(VOTVCOOP_EVENTS_SOURCES
     src/coop/world/arir_rep_sync.cpp
     src/coop/creatures/arir_feed.cpp
-    src/coop/creatures/npc_montage_relay.cpp
     src/coop/world/arir_ship_sync.cpp
     src/coop/world/hole_sync.cpp
     src/coop/creatures/firetank_sync.cpp

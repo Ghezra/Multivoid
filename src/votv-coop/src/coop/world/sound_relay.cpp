@@ -4,6 +4,8 @@
 
 #include "coop/config/config.h"
 #include "coop/config/config_registry.h"  // the sound drill's red arm of the send, impact_far_off
+#include "coop/creatures/creature_show_table.h"  // a parked creature's own sounds cross with its shows
+#include "coop/creatures/npc_mirror_brain.h"
 #include "coop/net/protocol.h"
 #include "coop/net/session.h"
 #include "coop/player/players_registry.h"
@@ -81,9 +83,9 @@ constexpr Caller kCallers[] = {
     // ubergraph holds every PlaySoundAtLocation of the chime, so that is the frame the call is seen from.
     {L"church_C", L"ExecuteUbergraph_church", From::kHostWorld, C::kBell},
     {L"grime_C", L"ExecuteUbergraph_grime", From::kGrime, C::kGrime},   // a scrubbed decal's squelch (its clean's Sound)
-    // The Ariral follower (Ghezra/Multivoid#63), the lantern prank's slapper among them: the npc lane's puppet on a client
-    // runs none of it, so its eating, swing, scream, slap, a door's punch (SpawnSoundAtLocation) and its laugh are the
-    // host's. A subclass's calls are this function's.
+    // The Ariral follower (Ghezra/Multivoid#63), the lantern prank's slapper among them: the punched door's impact sound
+    // (SpawnSoundAtLocation), which comes from the door's surface and so stands in none of the class's own lists. Its other
+    // sounds are in them and cross with its shows (coop/creatures/creature_show_host). A subclass's calls are this function's.
     {L"npc_arirFollower_C", L"ExecuteUbergraph_npc_arirFollower", From::kHostWorld, C::kArir},
     // A prop's impact sound (hitcpp, a custom event, so its frame is the component's ubergraph): the struck surface's
     // sound from the impact column, played where the game played it, after every test the game made there.
@@ -285,6 +287,14 @@ bool SendSound(N::Session& s, void* sound, uint16_t bit, const float at[3], floa
 void SendIndex(N::Session& s, uint16_t index, const C::Entry& entry, uint16_t bit, const float at[3], float volume, float pitch,
                int skipSlot);
 
+// Whether `source` is a parked creature whose own lists hold `sound`: its shows carry it to every copy.
+bool ShownByCreature(void* source, void* sound) {
+    void* const cls = source ? R::ClassOf(source) : nullptr;
+    if (!cls || !coop::npc_mirror_brain::IsParkedClass(cls)) return false;
+    const coop::creature_show_table::Lists* const lists = coop::creature_show_table::Peek(cls);
+    return lists && coop::creature_show_table::AssetIndex(*lists, sound) >= 0;
+}
+
 Verdict OnPlacedPre(const PlacedFn& at, void* source, const uint8_t* parms) {
     const int i = CallerIndex(H::CurrentCallerFrame().function);
     if (i < 0) return Verdict::Run;
@@ -331,7 +341,7 @@ Verdict OnPlacedPre(const PlacedFn& at, void* source, const uint8_t* parms) {
                                  : s->role() != N::Role::Host)
         return Verdict::Run;
     void* const sound = *reinterpret_cast<void* const*>(parms + at.offSound);
-    if (!sound) return Verdict::Run;
+    if (!sound || ShownByCreature(source, sound)) return Verdict::Run;
     float loc[3];
     std::memcpy(loc, parms + at.offLoc, sizeof(loc));
     SendSound(*s, sound, kCallers[i].bit, loc, at.offVol >= 0 ? *reinterpret_cast<const float*>(parms + at.offVol) : 1.f,
@@ -365,6 +375,7 @@ void OnSpawnSoundAtPost(void* /*context*/, void* source, void* result) {
         if (g_offAcSound < 0) return;
     }
     void* const sound = *reinterpret_cast<void* const*>(static_cast<const uint8_t*>(ac) + g_offAcSound);
+    if (ShownByCreature(source, sound)) return;
     ue_wrap::FVector where{};
     if (!sound || !ue_wrap::engine::TryGetComponentLocation(ac, where)) return;
     const float at[3] = {where.X, where.Y, where.Z};

@@ -35,14 +35,6 @@ constexpr const wchar_t* kWadePath = L"/Game/audio/effects/physics/footsteps/wad
 constexpr const wchar_t* kSplashPath = L"/Game/audio/effects/physics/water/water_splash_Cue.water_splash_Cue";
 constexpr const wchar_t* kPoopPath = L"/Game/audio/effects/poop_Cue.poop_Cue";
 constexpr const wchar_t* kFuelPath = L"/Game/audio/effects/fuel1.fuel1";
-// The Ariral follower's own sounds (npc_arirFollower_C's ubergraph; arirSlapper_C, the lantern prank's, is one): its eating,
-// its swing, its scream, a slap, and the laugh as it runs from a door it punched. The punch's own sound is the door's
-// impact sound, which the impact column holds.
-constexpr const wchar_t* kArirEatPath = L"/Game/audio/effects/eat.eat";
-constexpr const wchar_t* kArirSwingPath = L"/Game/audio/effects/swing.swing";
-constexpr const wchar_t* kArirScreamPath = L"/Game/audio/effects/argemusScream.argemusScream";
-constexpr const wchar_t* kArirSlapPath = L"/Game/audio/effects/physics/impact/impact_bodyH_slap_Cue.impact_bodyH_slap_Cue";
-constexpr const wchar_t* kArirLaughPath = L"/Game/audio/effects/outsideAlien_Cue.outsideAlien_Cue";
 // The effect items' fire sound (prop_zerogun_C: volume 1, pitch 1; prop_arirDisint_C: 1, 2; prop_inator_C, the cookinator's left use:
 // 0.25, 2): one sound, three PlaySound2D calls, so one entry holding all three ranges.
 constexpr const wchar_t* kArirFirePath = L"/Game/audio/effects/arirGunFire1.arirGunFire1";
@@ -119,7 +111,7 @@ bool Ready() {
         return false;
     }
     std::vector<Entry> entries;
-    entries.reserve(cues.size() + 14);
+    entries.reserve(cues.size() + 9);
     for (const std::wstring& c : cues)
         entries.push_back({c, static_cast<uint16_t>(kAttack | kArir | kImpact), kAttDefault, 1.f, 1.f, 1.f, 1.f});
     entries.push_back({kKnockPath, kKnock, kAttDefaultNoAo, 1.f, 1.f, 0.5f, 0.5f});
@@ -130,12 +122,6 @@ bool Ready() {
     Add(entries, {kWadePath, kHand, kAttDefault, 0.5f, 1.f, 1.f, 1.5f});
     Add(entries, {kSplashPath, kHand, kAttDefault, 0.5f, 0.5f, 1.f, 1.f});
     Add(entries, {kFuelPath, kHand, kAttDefault, 0.5f, 0.5f, 1.f, 1.f});
-    Add(entries, {kArirEatPath, kArir, kAttDefault, 1.f, 1.f, 1.1f, 1.1f});
-    Add(entries, {kArirSwingPath, kArir, kAttDefault, 1.f, 1.f, 1.1f, 1.1f});
-    Add(entries, {kArirScreamPath, kArir, kAttDefault, 5.f, 5.f, 1.5f, 1.5f});
-    Add(entries, {kArirSlapPath, kArir, kAttDefault, 1.f, 1.f, 0.75f, 0.75f});
-    // Its pitch is 0.5 to 1.5 at the door, and 0 (the engine's floor) with a louder 1.5 as it runs.
-    Add(entries, {kArirLaughPath, kArir, kAttDefaultNoAo, 1.f, 1.5f, 0.f, 1.5f});
     Add(entries, {kArirFirePath, kHand, kAttDefault, 0.25f, 1.f, 1.f, 2.f});
     if (!coop::config::ResolveFlag(coop::config_registry::rows::rpg_warn_catalog_off))
         Add(entries, {kRpgModePath, kHand, kAttDefault, 1.f, 1.f, 1.f, 1.f});

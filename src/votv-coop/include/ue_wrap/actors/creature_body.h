@@ -27,4 +27,9 @@ bool AttachMesh(void* creature, const wchar_t* component, const AttachRules& rul
 // mesh, or another animation blueprint); false, and said once per class, when the class has no `anim`. Game thread.
 bool KeepAnim(void* creature, const wchar_t* animClass);
 
+// One entry of `creature`'s event graph, the function `graph`, run once: a step of a refused BeginPlay that stands at an
+// offset of its own. False, and said once per class, when the function, its EntryPoint parameter or the call is not
+// there. Game thread.
+bool EnterGraph(void* creature, const wchar_t* graph, int32_t entry);
+
 }  // namespace ue_wrap::creature_body

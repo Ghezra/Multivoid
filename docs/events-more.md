@@ -47,9 +47,9 @@ reaches every peer through the explosion lane, and its destroy removes the box e
 
 The Ariral's punch (Ghezra/Multivoid issue 63): the follower stands on every peer through the npc lane, and a client's
 copy ran its own ubergraph, whose sounds came from its own copy's moves, while the host's door was hit and a client's
-was not, so its leaves stood shut there. Now the follower's ubergraph is a host-world caller of the sound relay
-(`coop/world/sound_relay`, bit `kArir` in `coop/world/sound_catalog`): the host sends its sounds as `SoundAt`, and a
-client's own are refused. `SpawnSoundAtLocation` returns the AudioComponent it plays through, so it is watched after the
+was not, so its leaves stood shut there. Now the punched door's impact sound is the sound relay's (`coop/world/
+sound_relay`, bit `kArir` in `coop/world/sound_catalog`, sent as `SoundAt`), and the follower's own sounds cross with its
+shows (`docs/npcs-and-kerfur.md`), its copy being parked. `SpawnSoundAtLocation` returns the AudioComponent it plays through, so it is watched after the
 call: the host reads the sound, the place, the volume and the pitch off that component, and a client stops its own.
 After every `addDamage` on a door the door lane indexes, the host sends the two leaves' places when they moved
 (`coop/interactables/door_dent_sync`, `DoorDentState`); a client writes them unless its copy is swinging, where the

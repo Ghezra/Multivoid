@@ -33,9 +33,7 @@ namespace R  = ue_wrap::reflection;
 namespace E  = ue_wrap::engine;
 namespace sg = ue_wrap::script_gate;
 
-UE_FACT_FN(kRowPickup, "arir_feed", L"npc_arirFollower_C", L"pickup", Declared);
 UE_FACT_FN(kRowForceDrop, "arir_feed", L"mainPlayer_C", L"forceDrop", Declared);
-constexpr int kPickupTag = 0x41524650;     // 'ARFP'
 constexpr int kForceDropTag = 0x41524644;  // 'ARFD'
 constexpr float kLendCm = 300.f;   // a follower this near a puppet with food in hand gets the hand lent
 constexpr const wchar_t* kFollowerClass = L"npc_arirFollower_C";
@@ -43,8 +41,8 @@ constexpr const wchar_t* kFoodBase = L"prop_food_C";
 constexpr float kFoodRiseCm = 50.f;   // the food is spawned this far above the puppet's centre, in its hands' reach
 
 std::atomic<N::Session*> g_session{nullptr};
-bool g_pickupWatched = false, g_dropWatched = false;
-uint32_t g_refusedPickups = 0, g_refusedDrops = 0, g_takes = 0;
+bool g_dropWatched = false;
+uint32_t g_refusedDrops = 0, g_takes = 0;
 
 bool IsClient() {
     N::Session* const s = g_session.load(std::memory_order_acquire);
@@ -158,15 +156,7 @@ void LendHands() {
     }
 }
 
-// CLIENT: a follower copy's pickup takes what its own player's forceDrop left; the host's follower is the one that eats.
-sg::Verdict OnPickupPre(const sg::Call& c) {
-    if (c.tag != kPickupTag || !IsClient() || c.fromOurCode) return sg::Verdict::Run;
-    if (++g_refusedPickups <= 3) UE_LOGI("arir_feed: this client's follower copy's pickup refused -- the host's eats");
-    return sg::Verdict::Cancel;
-}
-
-// A puppet's forceDrop would drop this machine's own hand (its body reads the save slot's hold); a follower copy's
-// forceDrop of this client's player would rob it on its own. HOST: a follower's forceDrop of a puppet whose hand is lent
+// A puppet's forceDrop would drop this machine's own hand (its body reads the save slot's hold). HOST: a follower's forceDrop of a puppet whose hand is lent
 // (LendHands) is its take: the owner's food goes into the puppet's droppedItem, which the follower's next call hands to
 // its own pickup.
 sg::Verdict OnForceDropPre(const sg::Call& c) {
@@ -188,10 +178,8 @@ sg::Verdict OnForceDropPre(const sg::Call& c) {
         }
         return sg::Verdict::Cancel;
     }
-    const bool robbed = !puppet && IsClient() && reg.IsLocal(c.object) && IsFollower(c.callerObject);
-    if (!puppet && !robbed) return sg::Verdict::Run;
-    if (++g_refusedDrops <= 3)
-        UE_LOGI("arir_feed: forceDrop refused on %s", puppet ? "a peer's puppet" : "this player, by a follower copy");
+    if (!puppet) return sg::Verdict::Run;
+    if (++g_refusedDrops <= 3) UE_LOGI("arir_feed: forceDrop refused on a peer's puppet");
     return sg::Verdict::Cancel;
 }
 
@@ -199,11 +187,9 @@ sg::Verdict OnForceDropPre(const sg::Call& c) {
 
 void Install(N::Session* session) {
     g_session.store(session, std::memory_order_release);
-    if (!g_pickupWatched && (g_pickupWatched = sg::WatchName(kRowPickup, kPickupTag, &OnPickupPre, nullptr)))
-        UE_LOGI("arir_feed: the hunting Ariral's pickup is watched");
     if (!g_dropWatched && (g_dropWatched = sg::WatchName(kRowForceDrop, kForceDropTag, &OnForceDropPre, nullptr)))
         UE_LOGI("arir_feed: a player's forceDrop is watched");
-    if (!g_pickupWatched || !g_dropWatched) UE_LOGE("arir_feed: the gate took no watch on the pickup or the forceDrop");
+    if (!g_dropWatched) UE_LOGE("arir_feed: the gate took no watch on the forceDrop");
 }
 
 void Tick() {

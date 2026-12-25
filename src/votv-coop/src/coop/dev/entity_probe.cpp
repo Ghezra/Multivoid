@@ -439,6 +439,10 @@ void Tick(coop::net::Session* session) {
         CamTurnStep(*session, host, t);
         return;
     }
+    if (ParkedMode()) {
+        ParkedStep(*session, host, t);
+        return;
+    }
     if (WispHuntMode()) {
         WispHuntStep(*session, host, t);
         return;

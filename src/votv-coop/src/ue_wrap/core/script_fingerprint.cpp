@@ -315,6 +315,36 @@ int BuildSEH(void* fn, Result* r, Ctx* c) {
     }
 }
 
+void Listing(void* fn, std::string& text, Ctx& c) {
+    const uint8_t* s = Rd<const uint8_t*>(fn, P::off::UStruct_Script);
+    const int32_t n = Rd<int32_t>(fn, P::off::UStruct_ScriptNum);
+    if (!s || n <= 0) return;
+    Decoded d;
+    if (!Decode(c, s, static_cast<size_t>(n), d, /*wantCalls=*/false)) return;
+    std::unordered_map<uint32_t, int> own;  // every offset is its own label
+    for (const Stmt& st : d.stmts) own[st.off] = static_cast<int>(st.off);
+    if (IsUbergraph(c, fn)) {
+        std::vector<Entry> entries;
+        if (!UberEntries(c, fn, entries)) return;
+        for (const Entry& e : entries) text += "entry " + std::to_string(e.entry) + " " + e.stubName + "\n";
+    }
+    const Labels labels{&own, nullptr, nullptr};
+    for (const Stmt& st : d.stmts) {
+        text += std::to_string(st.off) + " ";
+        RenderExpr(c, s, static_cast<size_t>(n), st.off, labels, text);
+        text += "\n";
+    }
+}
+
+int ListingSEH(void* fn, std::string* text, Ctx* c) {
+    __try {
+        Listing(fn, *text, *c);
+        return 0;
+    } __except (ReadFaultFilter(GetExceptionCode())) {
+        return 1;
+    }
+}
+
 void SignatureLine(void* fn, Result& r, Ctx& c) { r.text = SigLine(c, fn); }
 
 int SignatureSEH(void* fn, Result* r, Ctx* c) {
@@ -459,6 +489,15 @@ std::string PathOf(void* uobject) {
     Ctx c;
     if (g_pass) c.names = &g_pass->names;
     return uobject ? ObjPath(c, uobject) : std::string();
+}
+
+std::string ListingOf(void* ufunction) {
+    UE_ASSERT_GAME_THREAD("script_fingerprint::ListingOf");
+    Ctx c;
+    if (g_pass) c.names = &g_pass->names;
+    std::string text;
+    if (!ufunction || ListingSEH(ufunction, &text, &c) || !c.problem.empty()) text.clear();
+    return text;
 }
 
 Result Of(void* ufunction) {

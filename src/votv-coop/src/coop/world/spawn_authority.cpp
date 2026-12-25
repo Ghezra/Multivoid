@@ -75,18 +75,6 @@ UE_FACT_FN(kRowReceiveBeginPlayEg, "spawn_authority", L"eg_C", L"ReceiveBeginPla
 UE_FACT_FN(kRowReceiveTickEg, "spawn_authority", L"eg_C", L"ReceiveTick", Declared);
 UE_FACT_FN(kRowOnLandedEg, "spawn_authority", L"eg_C", L"OnLanded", Declared);
 UE_FACT_FN(kRowRetrieveEg, "spawn_authority", L"eg_C", L"retrieve", Declared);
-UE_FACT_FN(kRowReceiveBeginPlayTentacleBall, "spawn_authority", L"tentacleBall_C", L"ReceiveBeginPlay",
-           Declared);
-UE_FACT_FN(kRowReceiveTickTentacleBall, "spawn_authority", L"tentacleBall_C", L"ReceiveTick", Declared);
-UE_FACT_FN(kRowMoveTentacleBall, "spawn_authority", L"tentacleBall_C", L"move", Declared);
-UE_FACT_FN(kRowSphereHitTentacleBall, "spawn_authority", L"tentacleBall_C",
-           L"BndEvt__tentacleBall_Sphere_K2Node_ComponentBoundEvent_0_ComponentHitSignature__DelegateSignature",
-           Declared);
-UE_FACT_FN(kRowReceiveBeginPlayKavotia, "spawn_authority", L"kavotia_C", L"ReceiveBeginPlay", Declared);
-UE_FACT_FN(kRowReceiveTickKavotia, "spawn_authority", L"kavotia_C", L"ReceiveTick", Declared);
-UE_FACT_FN(kRowSenseKavotia, "spawn_authority", L"kavotia_C", L"Sense", Declared);
-UE_FACT_FN(kRowRandChargeKavotia, "spawn_authority", L"kavotia_C", L"randCharge", Declared);
-UE_FACT_FN(kRowChargeEndKavotia, "spawn_authority", L"kavotia_C", L"Timeline_0__FinishedFunc", Declared);
 UE_FACT_FN(kRowReceiveBeginPlayIgetis, "spawn_authority", L"igetis_C", L"ReceiveBeginPlay", Declared);
 UE_FACT_FN(kRowReceiveTickIgetis, "spawn_authority", L"igetis_C", L"ReceiveTick", Declared);
 UE_FACT_FN(kRowSphereBeginOverlapIgetis, "spawn_authority", L"igetis_C",
@@ -422,24 +410,6 @@ constexpr Row kRows[] = {
     {&kRowReceiveTickEg,                  "eg.ReceiveTick"},
     {&kRowOnLandedEg,                     "eg.OnLanded"},
     {&kRowRetrieveEg,                     "eg.retrieve"},
-    // tentacleBall_C: BeginPlay resolves the anim instance, starts Timeline_0 and the ambient
-    // loop, and arms the 15-30 s timer and the first move (@7603). The tick is the brain:
-    // proximity scans, the pindown/chase decision, the stare updates (@8872). move() is the
-    // MoveTo verb it reaches (@10046); the sphere hit is the melee contact (@10314). The
-    // montage-notify talk/light callbacks and step() stay -- sound and light presentation.
-    {&kRowReceiveBeginPlayTentacleBall,   "tentacleBall.ReceiveBeginPlay"},
-    {&kRowReceiveTickTentacleBall,        "tentacleBall.ReceiveTick"},
-    {&kRowMoveTentacleBall,               "tentacleBall.move"},
-    {&kRowSphereHitTentacleBall,          "tentacleBall.SphereHit"},
-    // kavotia_C (rozitalHole's guards): BeginPlay arms the walk, the 1 s `sense` timer, the charge and talk timers.
-    // The tick aims the anim's shoot target at `lookingAt`; `Sense` picks a pawn from this machine's (the target, the
-    // walk to it); `randCharge` starts the charge timeline, whose finish spawns the kavotiaShot_C. The talk, step
-    // and charge sound stay -- presentation, which a refused BeginPlay leaves unarmed on the mirror.
-    {&kRowReceiveBeginPlayKavotia,        "kavotia.ReceiveBeginPlay"},
-    {&kRowReceiveTickKavotia,             "kavotia.ReceiveTick"},
-    {&kRowSenseKavotia,                   "kavotia.Sense"},
-    {&kRowRandChargeKavotia,              "kavotia.randCharge"},
-    {&kRowChargeEndKavotia,               "kavotia.Timeline_0__FinishedFunc"},
     // igetis_C (rozitalHole's overseer, a world-actor mirror): BeginPlay and the tick drive its idle and its look;
     // its two spheres are a player's approach, which starts its walk and `throw`, the capsule's take and its drop
     // into the hole.

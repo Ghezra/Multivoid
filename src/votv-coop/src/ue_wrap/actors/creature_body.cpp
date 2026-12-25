@@ -80,4 +80,12 @@ bool KeepAnim(void* creature, const wchar_t* animClass) {
     return true;
 }
 
+bool EnterGraph(void* creature, const wchar_t* graph, int32_t entry) {
+    if (!creature || !R::IsLive(creature)) return false;
+    void* const fn = R::FindDispatchFunctionCached(R::ClassOf(creature), graph);
+    if (!fn || R::FindParamOffset(fn, L"EntryPoint") < 0) return Failed(creature, "graph entry");
+    ParamFrame f(fn);
+    return (f.valid() && f.Set<int32_t>(L"EntryPoint", entry) && Call(creature, f)) || Failed(creature, "graph entry");
+}
+
 }  // namespace ue_wrap::creature_body

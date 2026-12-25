@@ -20,10 +20,7 @@ namespace {
 namespace P = profile;
 namespace R = reflection;
 
-constexpr const wchar_t* kBallAnimClass = L"tentacleBall_prot_Skeleton_AnimBlueprint1_C";
-
 R::InstanceOffset g_springArm{L"SpringArm"};
-R::InstanceOffset g_ballAnim{L"anim"};
 
 void* LiveAt(void* base, size_t off) {
     void* const v = base ? *reinterpret_cast<void* const*>(static_cast<const uint8_t*>(base) + off) : nullptr;
@@ -70,24 +67,6 @@ bool ApplyGray(void* gray) {
     if (!AttachMeshToArm(gray)) return Failed("Gray", "mesh attach");
     if (!RunEvent(gray, L"sound")) return Failed("Gray", "sound");
     return true;
-}
-
-bool ApplyTentacleBall(void* ball) {
-    if (!ball || !R::IsLive(ball)) return false;
-    bool ok = true;
-    if (!AttachMeshToArm(ball)) ok = Failed("scout ball", "mesh attach");
-    // anim = Cast<the ball's AnimBP>(Mesh->GetAnimInstance()); another animation blueprint is the game's own failed cast.
-    void* const mesh = LiveAt(ball, P::off::ACharacter_Mesh);
-    void* const anim = mesh ? LiveAt(mesh, P::off::USkeletalMesh_AnimScriptInstance) : nullptr;
-    void* const animBase = object_index::ClassByName(kBallAnimClass);
-    void* const animCls = anim ? R::ClassOf(anim) : nullptr;
-    const int32_t animOff = g_ballAnim.Of(ball);
-    if (animCls && animBase && R::IsDescendantOfAny(animCls, &animBase, 1) && animOff >= 0)
-        *reinterpret_cast<void**>(static_cast<uint8_t*>(ball) + animOff) = anim;
-    else if (animOff < 0 || !mesh)
-        ok = Failed("scout ball", "anim");
-    if (!RunEvent(ball, L"goTalk")) ok = Failed("scout ball", "goTalk");
-    return ok;
 }
 
 bool MeshOnArm(void* character) {

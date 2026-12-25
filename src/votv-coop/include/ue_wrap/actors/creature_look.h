@@ -14,12 +14,6 @@ namespace ue_wrap::creature_look {
 // step, when one did not.
 bool ApplyGray(void* gray);
 
-// tentacleBall_C: the mesh attached to the `SpringArm` as above, `anim` set to the mesh's animation instance when it is
-// the ball's AnimBP (the stare timeline writes through it), and the ball's own `goTalk` run once, which arms its 15-30 s
-// chatter timer on this machine. Its `loop` ambience starts on its own (the component auto-activates); its move, its
-// buddies and its speed are not reproduced. True when every step ran; false, said once per step, when one did not.
-bool ApplyTentacleBall(void* ball);
-
 // [dev], for the drills: is the mesh attached to the SpringArm, and is the audio component in the property `audio`
 // playing now?
 bool MeshOnArm(void* character);
