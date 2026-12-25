@@ -56,7 +56,9 @@ charge are the host's shows and none is its own. An Ariral copy keeps its footst
 machine's own swing, whose loss of reputation the host settles; a shooter's gun is laid between its hands; a guard lies,
 aims at the player the host's aims at (that player's slot crosses as a look) and charges as the host's does; a ball's
 talk light and charge cross as looks; a deer dissolves for each viewer on its own. The follower's punched door sounds
-by the door's surface, which no list of the class holds, so that one sound stays the sound relay's (`kArir`) `[?]`.
+by the door's surface, which no list of the class holds, so that one sound stays the sound relay's (`kArir`).
+`[V]` (`coop/dev/entity_probe`, mode `parked`, three peers: each one's montages, sounds and pose on both clients as on
+the host, and a client's swing off the reputation; the deer's dissolve `[?]`).
 
 The Krampus,
 the Mushroom Duende, the gore slithers (their cheese kind too) and the antibreather are parked as

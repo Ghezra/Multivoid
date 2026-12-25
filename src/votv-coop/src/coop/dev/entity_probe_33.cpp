@@ -10,10 +10,12 @@
 #include "coop/player/puppet_drive.h"
 #include "coop/player/remote_player.h"
 #include "coop/session/teleport_client.h"
+#include "ue_wrap/actors/creature_body.h"
 #include "ue_wrap/core/call.h"
 #include "ue_wrap/core/log.h"
 #include "ue_wrap/core/reflection.h"
 #include "ue_wrap/core/reflection_props.h"
+#include "ue_wrap/core/script_fingerprint.h"
 #include "ue_wrap/core/trace.h"
 #include "ue_wrap/engine/engine.h"
 #include "ue_wrap/engine/engine_component.h"
@@ -21,8 +23,8 @@
 
 #include <cmath>
 #include <cstdint>
+#include <cstdlib>
 #include <cstring>
-#include <cwctype>
 #include <string>
 
 namespace coop::dev::entity_probe::detail {
@@ -81,23 +83,16 @@ const char* Whom(void* stab, void* p1) {
     return stab == p1 ? "slot 1" : "another";
 }
 
-// HOST: the zone's rise montage, started as its tick starts it.
+// HOST: the zone's rise montage, started by the zone's own graph, entered at the statement that starts it: the call the
+// game makes, from the script the lane's hook looks for (coop/creatures/erie_hunt_sync).
 bool StartRise(void* zone) {
-    void* const comp = H5Obj(zone, L"erieplushrise");
-    void* montage = nullptr;
-    for (void* o : R::FindObjectsByClass(L"AnimMontage")) {
-        if (!o) continue;
-        std::wstring n = R::ToString(R::NameOf(o));
-        for (wchar_t& ch : n) ch = static_cast<wchar_t>(std::towlower(ch));
-        if (n.find(L"erieplushrise") != std::wstring::npos) {
-            montage = o;
-            break;
-        }
-    }
-    void* const cdo = R::FindClassDefaultObject(L"PlayMontageCallbackProxy");
-    ue_wrap::ParamFrame f(cdo ? R::FindDispatchFunctionCached(R::ClassOf(cdo), L"CreateProxyObjectForPlayMontage") : nullptr);
-    return comp && montage && f.valid() && f.Set<void*>(L"InSkeletalMeshComponent", comp) &&
-           f.Set<void*>(L"MontageToPlay", montage) && f.Set<float>(L"PlayRate", 1.f) && ue_wrap::Call(cdo, f);
+    constexpr const wchar_t* kGraph = L"ExecuteUbergraph_erieZone";
+    const std::string listing = ue_wrap::script_fingerprint::ListingOf(zone ? R::FindFunction(R::ClassOf(zone), kGraph) : nullptr);
+    const size_t call = listing.find("CallMath(o:playmontagecallbackproxy.createproxyobjectforplaymontage");
+    if (call == std::string::npos) return false;
+    const size_t line = listing.rfind('\n', call);
+    const int entry = std::atoi(listing.c_str() + (line == std::string::npos ? 0 : line + 1));
+    return entry > 0 && ue_wrap::creature_body::EnterGraph(zone, kGraph, entry);
 }
 
 }  // namespace
