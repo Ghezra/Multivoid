@@ -5,8 +5,9 @@ CFG_ENUM(skin_load_drill, "skin_load_drill", "dev", "off", "off|cost|look", "VOT
     "Drill (the HOST alone in a world, no client): what custom skins cost. Every `.mvskin` of skin_load_dir is checked and built "
     "on one worker thread, then written, mounted, loaded and textured, each step timed ('[SKIN-LOAD]' lines). cost: files "
     "load00..load14.mvskin; fifteen standing bodies, windows of presented frames uncapped (none, Dr. Kel, the shipped "
-    "scientists, one custom skin, fifteen), the memory as the skins are let go, and a second mount. look: sci.mvskin beside "
-    "the shipped scientist at 2, 10 and 30 m, a window shot each ('rig: SHOT-READY skin_look_<m>'). Verdict "
+    "scientists, one custom skin, fifteen), the memory as the skins are let go, and a second mount. look: real_sci.mvskin beside "
+    "the shipped scientist, seen from 60 m over the landscape at 2, 10 and 30 m, two window shots each ('rig: SHOT-READY "
+    "skin_look_<m>a' and 'b', the view 0.2 degrees apart). Verdict "
     "'rig: VERDICT skin-load PASS|FAIL|INVALID'; PASS means everything was measured.")
 CFG_STRING(skin_load_dir, "skin_load_dir", "dev", "", "VOTVCOOP_SKIN_LOAD_DIR", false,
     "[dev] The folder of `.mvskin` files the skin load drill reads (row skin_load_drill).")

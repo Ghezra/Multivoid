@@ -1,9 +1,10 @@
 // coop/dev/skin_load_drill_detail.h -- private to skin_load_drill*.cpp: what the drill's plumbing and skins
-// (skin_load_drill.cpp) and its arms (skin_load_drill_steps.cpp) share. See coop/dev/skin_load_drill.h.
+// (skin_load_drill.cpp) and its arms (skin_load_drill_steps.cpp, skin_load_drill_look.cpp) share. See coop/dev/skin_load_drill.h.
 
 #pragma once
 
 #include "ue_wrap/cooked/skeletal_mesh_data.h"
+#include "ue_wrap/core/types.h"
 
 #include <cstdint>
 #include <string>
@@ -58,5 +59,14 @@ void StepsTick(coop::net::Session& session);
 // The bodies destroyed, the frame rate given back and the frame clock stopped. Idempotent.
 void StepsCleanup();
 void StepsReset();                    // back to the first step
+// 1 when a body mesh of `body` was drawn in the last 0.2 s, 0 when neither was, -1 when the engine cannot be asked.
+int Drawn(void* body);
+// A standing body at `at`, turned to `faceYaw`, collision off, in Dr. Kel's mesh and the local player's animation.
+void* SpawnBody(void* local, const ue_wrap::FVector& at, float faceYaw);
+
+// ---- the look arm (skin_load_drill_look.cpp) ------------------------------------------------------------------------------------
+void LookTick(void* local);           // one step of the arm, from the landing to its verdict
+void LookCleanup();                   // its bodies destroyed, the viewer's movement given back, its frame clock stopped
+void LookReset();
 
 }  // namespace coop::dev::skin_load_drill::detail

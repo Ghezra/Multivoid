@@ -1,23 +1,20 @@
 // coop/dev/skin_load_drill_steps.cpp -- the skin load drill's arms (coop/dev/skin_load_drill.h), a step a tick. Both wait for a
 // host's world, read Dr. Kel's skeleton off a component with no anim class and have the skins made. cost then lands on the
-// landscape, uncaps, measures the windows, lets the skins go and reads the memory, and mounts one again. look stands a
-// scientist and a custom skin side by side at three distances and takes a window shot of each. A step ends on an event or on a
-// count of presented frames; a time bound says INVALID only.
+// landscape, uncaps, measures the windows, lets the skins go and reads the memory, and mounts one again; its steps are here,
+// and look's are in skin_load_drill_look.cpp. A step ends on an event or on a count of presented frames; a time bound says
+// INVALID only.
 
 #include "skin_load_drill_detail.h"
 
 #include "frame_window.h"
 
-#include "coop/dev/director/director.h"
 #include "coop/dev/frame_gaps.h"
-#include "coop/dev/set_clock.h"
 #include "coop/net/session.h"
 #include "coop/player/client_model.h"
 #include "coop/player/local_body.h"
 #include "coop/player/players_registry.h"
 #include "coop/player/skin_effects.h"
 #include "coop/session/host_world_settle.h"
-#include "harness/screenshot.h"
 
 #include "ue_wrap/actors/puppet.h"
 #include "ue_wrap/core/cached_obj_ref.h"
@@ -56,13 +53,10 @@ namespace fs = std::filesystem;
 using ue_wrap::FVector;
 
 constexpr uint64_t kWorldBoundMs = 300000, kStepBoundMs = 120000, kMakeBoundMs = 900000, kWindowMs = 10000;
-constexpr uint64_t kGcFrames = 30, kWornFrames = 120, kShotFrames = 30;
+constexpr uint64_t kGcFrames = 30, kWornFrames = 120;
 constexpr int kSettleTicks = 5;                 // ticks for a spawned component to stand in its pose, and for a moved camera
 constexpr int kRows = 3, kCols = 5;
 constexpr float kRowFirstCm = 500.f, kRowStepCm = 200.f, kColStepCm = 150.f, kLandedCm = 100.f;
-constexpr float kLookCm[3] = {200.f, 1000.f, 3000.f};
-constexpr float kLookSideCm = 60.f;
-constexpr float kNoon = 0.5f;                   // the look arm's time of day: a picture at 30 m needs daylight
 constexpr float kFloorNormalZ = 0.7f;           // a hit steeper than this is no floor to stand on
 constexpr const char* kScientists[4] = {"sci_v1sc", "walter_v1sc", "rvi_scientist_v1sc", "luther_v1sc"};
 
@@ -71,8 +65,6 @@ enum class Step {
     // cost
     Land, View, Uncap, Warm, Spawn, Dress, Settle, Measure, Release, Collect2, AfterCollect, Unmounted, Collect3, Collect4,
     Remount, RemountSettle, Worn,
-    // look
-    LookView, LookPlace, LookSettle, LookNext,
     Done
 };
 
@@ -89,11 +81,11 @@ constexpr int kKel = 1;   // the window every other one is compared with
 
 Step g_step = Step::World;
 uint64_t g_stepMs = 0, g_mark = 0, g_serial0 = 0;
-int g_ticks = 0, g_window = 0, g_body = 0, g_look = 0;
+int g_ticks = 0, g_window = 0, g_body = 0;
 bool g_clockOn = false, g_landTried = false, g_drawnUnchecked = false, g_secondMount = false;
 float g_yaw = 0.f, g_half = 0.f;
 FVector g_landAt{}, g_stand{};
-std::vector<FVector> g_spots;            // where the bodies stand: the cost arm's 15, or the look arm's pair at each distance
+std::vector<FVector> g_spots;            // where the 15 bodies stand
 std::vector<double> g_wears;             // the ms of each custom wear of the window being dressed
 FW::Stats g_stats[kWindowCount];
 FW::Uncap g_cap;
@@ -136,21 +128,6 @@ void MemLine(const char* when) {
          "%d of %d",
          when, mb, CountOf(L"SkeletalMesh"), CountOf(L"Texture2D"), SkinsMeshesAlive(), SkinsCount(), SkinsTexturesAlive(),
          SkinsCount());
-}
-
-// 1 when a body mesh of `body` was drawn in the last 0.2 s, 0 when neither was, -1 when the engine cannot be asked.
-int Drawn(void* body) {
-    int answer = -1;
-    for (void* const comp : {Pup::GetMeshPlayerVisibleComponent(body), Pup::GetNativeBodyMeshComponent(body)}) {
-        if (!comp) continue;
-        void* const fn = R::FindDispatchFunctionCached(R::ClassOf(comp), L"WasRecentlyRendered");
-        if (!fn) continue;
-        ue_wrap::ParamFrame f(fn);
-        if (!f.valid() || !f.Set<float>(L"Tolerance", 0.2f) || !ue_wrap::Call(comp, f)) continue;
-        if (f.Get<bool>(L"ReturnValue")) return 1;
-        answer = 0;
-    }
-    return answer;
 }
 
 FVector Forward(float yaw) {
@@ -203,15 +180,6 @@ bool PickView(void* local, const std::vector<std::pair<float, float>>& places) {
     }
     Invalid("no direction has a floor and a clear sight for the bodies");
     return false;
-}
-
-// A standing body at `at`, facing the camera, collision off, in Dr. Kel's mesh and the local player's animation.
-void* SpawnBody(void* local, const FVector& at) {
-    void* const actor = Pup::SpawnPuppet(at, g_native.Get(), Pup::GetMeshPlayerVisibleAnimClass(local));
-    if (!actor) return nullptr;
-    E::SetActorEnableCollision(actor, false);
-    E::SetActorRotation(actor, ue_wrap::FRotator{0.f, g_yaw + 180.f, 0.f});
-    return actor;
 }
 
 // One body into what the window wears. False after a FAIL.
@@ -321,7 +289,7 @@ bool WorldReady(coop::net::Session& session) {
             files.push_back(name);
         }
     } else {
-        files.push_back("sci.mvskin");
+        files.push_back("real_sci.mvskin");
     }
     for (const std::string& f : files) {
         if (!fs::is_regular_file(fs::path(dir) / std::wstring(f.begin(), f.end()), ec)) {
@@ -392,7 +360,7 @@ void ReadAndMake() {
             files.push_back(file);
         }
     } else {
-        files.push_back("sci.mvskin");
+        files.push_back("real_sci.mvskin");
     }
     SkinsBegin(files, skeleton);
 }
@@ -452,7 +420,7 @@ void CostTick() {
         return;
     case Step::Spawn: {
         if (g_body < kSkins) {
-            void* const actor = SpawnBody(local, g_spots[static_cast<size_t>(g_body)]);
+            void* const actor = SpawnBody(local, g_spots[static_cast<size_t>(g_body)], g_yaw + 180.f);
             if (!actor) {
                 Invalid("body %d did not spawn", g_body);
                 return;
@@ -611,99 +579,30 @@ void CostTick() {
     }
 }
 
-// The look arm's pair: the scientist left of the custom skin, at the spots of distance g_look.
-bool PlacePair(void* local) {
-    for (int side = 0; side < 2; ++side) {
-        const FVector at = g_spots[static_cast<size_t>(side)];
-        void* body = g_bodies[side].Get();
-        if (body) {
-            E::SetActorLocationAndRotation(body, at, ue_wrap::FRotator{0.f, g_yaw + 180.f, 0.f});
-            continue;
-        }
-        body = SpawnBody(local, at);
-        if (!body) {
-            Invalid("body %d did not spawn", side);
-            return false;
-        }
-        g_bodies[side].Set(body);
-        double ms = 0.0;
-        if (side == 0 && !coop::client_model::ApplySkinToBody(body, kScientists[0], g_native.Get())) {
-            Fail("the left body did not wear %s", kScientists[0]);
-            return false;
-        }
-        if (side == 1 && !SkinWear(body, 0, ms)) {
-            Fail("%s was not worn", SkinFile(0));
-            return false;
-        }
-        if (side == 1) Fact("wear %s: %.2f ms", SkinFile(0), ms);
-    }
-    return true;
-}
-
-void LookTick() {
-    void* const local = Local();
-    void* const ctrl = local ? E::GetController(local) : nullptr;
-    if (!ctrl) {
-        Invalid("the local player is gone");
-        return;
-    }
-    switch (g_step) {
-    case Step::Land: LandTick(local, Step::LookView); return;
-    case Step::LookView:
-        if (g_look == 0 && g_ticks == 0 && !coop::dev::set_clock::ApplyTimeFraction(kNoon)) {
-            Invalid("the clock was not set to noon");
-            return;
-        }
-        if (++g_ticks < kSettleTicks) return;   // the camera follows the landed body
-        if (!PickView(local, {{kLookCm[g_look], -kLookSideCm}, {kLookCm[g_look], kLookSideCm}})) return;
-        if (!g_clockOn) Clock();
-        Next(Step::LookPlace);
-        return;
-    case Step::LookPlace: {
-        if (!PlacePair(local)) return;
-        const FVector l = g_spots[0], r = g_spots[1];
-        const FVector middle{(l.X + r.X) * 0.5f, (l.Y + r.Y) * 0.5f, (l.Z + r.Z) * 0.5f};
-        E::SetControlRotation(ctrl, coop::director::LookAt(E::GetCameraLocation(), middle));
-        Frames(FW::kWarmFrames);
-        Next(Step::LookSettle);
-        return;
-    }
-    case Step::LookSettle: {
-        if (!FramesPassed()) return;
-        const int metres = static_cast<int>(std::lround(kLookCm[g_look] / 100.f));
-        void* const left = g_bodies[0].Get();
-        void* const right = g_bodies[1].Get();
-        const int dl = left ? Drawn(left) : 0, dr = right ? Drawn(right) : 0;
-        Fact("look %d m: drawn left=%d right=%d (-1: not checked)", metres, dl, dr);
-        if (dl == 0 || dr == 0) {
-            Invalid("at %d m a body was not drawn", metres);
-            return;
-        }
-        wchar_t file[40];
-        std::swprintf(file, 40, L"skin_look_%d.png", metres);
-        const bool saved = harness::screenshot::CaptureNamed(file);
-        UE_LOGI("rig: SHOT-READY skin_look_%d -> coop-screenshots/skin_look_%d.png saved=%d", metres, metres, saved ? 1 : 0);
-        if (!saved) {
-            Invalid("the window shot at %d m could not be taken", metres);
-            return;
-        }
-        Frames(kShotFrames);
-        Next(Step::LookNext);
-        return;
-    }
-    case Step::LookNext:
-        if (!FramesPassed()) return;
-        if (++g_look < static_cast<int>(std::size(kLookCm))) {
-            Next(Step::LookView);
-            return;
-        }
-        Pass("look: three shots, a scientist left and %s right, at 2, 10 and 30 m", SkinFile(0));
-        return;
-    default: return;
-    }
-}
-
 }  // namespace
+
+// 1 when a body mesh of `body` was drawn in the last 0.2 s, 0 when neither was, -1 when the engine cannot be asked.
+int Drawn(void* body) {
+    int answer = -1;
+    for (void* const comp : {Pup::GetMeshPlayerVisibleComponent(body), Pup::GetNativeBodyMeshComponent(body)}) {
+        if (!comp) continue;
+        void* const fn = R::FindDispatchFunctionCached(R::ClassOf(comp), L"WasRecentlyRendered");
+        if (!fn) continue;
+        ue_wrap::ParamFrame f(fn);
+        if (!f.valid() || !f.Set<float>(L"Tolerance", 0.2f) || !ue_wrap::Call(comp, f)) continue;
+        if (f.Get<bool>(L"ReturnValue")) return 1;
+        answer = 0;
+    }
+    return answer;
+}
+
+void* SpawnBody(void* local, const FVector& at, float faceYaw) {
+    void* const actor = Pup::SpawnPuppet(at, g_native.Get(), Pup::GetMeshPlayerVisibleAnimClass(local));
+    if (!actor) return nullptr;
+    E::SetActorEnableCollision(actor, false);
+    E::SetActorRotation(actor, ue_wrap::FRotator{0.f, faceYaw, 0.f});
+    return actor;
+}
 
 void StepsTick(coop::net::Session& session) {
     if (g_step == Step::Done || (session.running() && session.role() != coop::net::Role::Host)) return;   // the host measures
@@ -740,12 +639,14 @@ void StepsTick(coop::net::Session& session) {
         return;
     default:
         if (ArmOf() == Arm::Cost) CostTick();
-        else LookTick();
+        else if (void* const local = Local()) LookTick(local);
+        else Invalid("the local player is gone");
         return;
     }
 }
 
 void StepsCleanup() {
+    LookCleanup();
     for (ue_wrap::CachedObjRef& body : g_bodies) {
         if (void* const actor = body.Get()) {
             coop::skin_effects::OnBodyDestroyed(actor);
@@ -765,13 +666,14 @@ void StepsCleanup() {
 void StepsReset() {
     g_step = Step::World;
     g_stepMs = g_mark = g_serial0 = 0;
-    g_ticks = g_window = g_body = g_look = 0;
+    g_ticks = g_window = g_body = 0;
     g_landTried = g_drawnUnchecked = g_secondMount = false;
     g_spots.clear();
     g_wears.clear();
     for (FW::Stats& s : g_stats) s = {};
     g_cap = {};
     g_native.Reset();
+    LookReset();
 }
 
 }  // namespace coop::dev::skin_load_drill::detail

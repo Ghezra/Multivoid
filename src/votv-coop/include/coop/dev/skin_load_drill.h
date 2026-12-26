@@ -4,8 +4,8 @@
 // cost: fifteen standing bodies in the view, the same bodies wearing no skin of the mod (Dr. Kel), the shipped scientists, one
 // custom skin and fifteen different ones, each window's frame time judged by the gap between presents, uncapped; then memory
 // as the custom skins are let go, and a second mount of one of them. look: a scientist and a custom skin side by side at 2, 10
-// and 30 m, one window shot each. It ends on `rig: VERDICT skin-load`: PASS means everything was measured (the numbers are the
-// result), FAIL that a legal skin did not check, build, mount, load or wear, INVALID that it could not measure.
+// and 30 m, the viewer held in the air over the landscape, two window shots each. It ends on `rig: VERDICT skin-load`: PASS
+// means everything was measured (the numbers are the result), FAIL that a legal skin did not check, build, mount, load or wear, INVALID that it could not measure.
 // Run: `mp.py menudrill --host-world --verdict-tag skin-load`. DEV-ONLY, default off.
 
 #pragma once
