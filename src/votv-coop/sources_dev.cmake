@@ -502,6 +502,7 @@ set(VOTVCOOP_DEV_SOURCES
     src/coop/dev/frame_gaps.cpp
     src/coop/dev/presented_frame.cpp
     src/coop/dev/frame_uncap.cpp
+    src/coop/dev/frame_window.cpp
     src/coop/dev/perf_probe.cpp
     src/coop/dev/tick_probe.cpp
     src/coop/dev/tick_probe_plate.cpp
@@ -715,7 +716,6 @@ set(VOTVCOOP_DEV_SOURCES
     src/coop/dev/ragdoll_body_drill_join.cpp
     src/coop/dev/ragdoll_body_drill_push.cpp
     src/coop/dev/ragdoll_body_drill_rounds.cpp
-    src/coop/dev/ragdoll_body_drill_stand.cpp
     src/coop/dev/ragdoll_body_drill_view.cpp
     src/coop/dev/sound_drill.cpp
     src/coop/dev/generator_drill.cpp
