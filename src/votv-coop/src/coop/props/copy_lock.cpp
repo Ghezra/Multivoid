@@ -271,7 +271,10 @@ void Tick(bool (*inAHand)(void* actor)) {
             g_propSlip.cm = std::max(g_propSlip.cm, s.cm);
             g_propSlip.deg = std::max(g_propSlip.deg, s.deg);
             if (s.cm <= kPropSlipCm && s.deg <= kPropSlipDeg) continue;
-            ++g_propSlipped;
+            // Said for the first 8 and at each doubling.
+            if (const uint64_t n = ++g_propSlipped; n <= 8 || (n & (n - 1)) == 0)
+                UE_LOGI("copy_lock: %p was pushed %.1f cm %.1f deg off its rest -- let go, the host asked (#%llu)", raw,
+                        static_cast<double>(s.cm), static_cast<double>(s.deg), static_cast<unsigned long long>(n));
         }
         Erase(g_propCursor, !actor ? "it is gone" : taken ? "a hand took it" : "it was pushed off its place");
         if (g_propLost) g_propLost(raw, /*owned=*/taken);

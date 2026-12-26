@@ -93,6 +93,7 @@ struct Watch {
         for (void* d : ds) {
             Track k;
             k.a = d;
+            if (!d || !R::IsLive(d)) continue;   // the spare: the take into the hand destroyed it
             E::TryGetActorLocation(d, k.last);
             discs.push_back(k);
         }
